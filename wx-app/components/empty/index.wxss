@@ -1,0 +1,44 @@
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 120rpx 40rpx;
+  color: #A8A294;
+}
+
+.empty-ic {
+  margin-bottom: 26rpx;
+  opacity: 0.9;
+}
+.empty-ic-lg {
+  width: 128rpx;
+  height: 128rpx;
+}
+.empty-ic-md {
+  width: 88rpx;
+  height: 88rpx;
+}
+
+.empty-t {
+  font-size: 27rpx;
+  color: #A8A294;
+}
+
+.empty-d {
+  font-size: 23rpx;
+  color: #A8A294;
+  margin-top: 12rpx;
+  text-align: center;
+  line-height: 1.6;
+}
+
+.empty-btn {
+  margin-top: 30rpx;
+  background: #2E6B4A;
+  color: #fff;
+  border-radius: 999rpx;
+  padding: 17rpx 50rpx;
+  font-size: 25rpx;
+  font-weight: 600;
+}

@@ -1,0 +1,77 @@
+<view class="page">
+  <nav-bar mode="title" title="材料访问记录" back="{{true}}" bg="#FFFFFF" />
+
+  <view wx:if="{{loading}}" class="fm-body">
+    <view class="fm-sk sk"></view>
+    <view class="fm-sk fm-sk-sm sk"></view>
+  </view>
+
+  <view wx:elif="{{failed}}" class="fm-body">
+    <empty
+      icon="warn"
+      iconColor="ink3"
+      text="访问记录加载失败"
+      desc="请检查网络后重试"
+      actionText="重新加载"
+      bind:action="onRetry"
+    />
+  </view>
+
+  <block wx:else>
+    <view class="fm-body">
+      <!-- 合规说明 -->
+      <view class="fm-notice">
+        <view class="fm-notice-hd">
+          <view class="ic ic-shield-check-green fm-notice-ic"></view>
+          <view class="fm-notice-t">合规留痕说明</view>
+        </view>
+        <view class="fm-notice-p">{{notice}}</view>
+        <view class="fm-notice-row">
+          <view class="fm-chip">保留 {{retentionHours}} 小时</view>
+          <view class="fm-chip fm-chip-{{materialDeleted ? 'green' : 'ink3'}}">{{materialDeleted ? '证件材料已删除' : '材料当前保留'}}</view>
+          <view class="fm-chip">{{certText}}</view>
+        </view>
+      </view>
+
+      <!-- 记录列表 -->
+      <view class="fm-list">
+        <view wx:if="{{!hasLog}}" class="fm-empty">
+          <empty
+            icon="shield"
+            iconColor="ink3"
+            text="暂无材料查看记录"
+            desc="提交认证材料后，审核人员的每次查看都会留痕并在此展示"
+            actionText="去提交认证"
+            bind:action="onGoCert"
+          />
+        </view>
+
+        <view wx:for="{{list}}" wx:key="logId" class="fm-item">
+          <view class="fm-dot"></view>
+          <view class="fm-card">
+            <view class="fm-card-hd">
+              <view class="fm-card-t">{{item.action}}</view>
+              <view class="fm-card-time">{{item.timeText}}</view>
+            </view>
+            <view class="fm-card-mat">
+              <text>{{item.materialName}}</text>
+              <text class="fm-card-type">{{item.materialTypeText}}</text>
+            </view>
+            <view class="fm-card-ft">
+              <view class="ic ic-user-ink3 fm-card-ic"></view>
+              <text>{{item.adminName}}</text>
+              <text class="fm-sep">|</text>
+              <text>{{item.purpose}}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <view class="fm-foot">
+        <view class="fm-foot-p">· 记录由系统自动生成，不可编辑、不可删除。</view>
+        <view class="fm-foot-p">· 如发现异常查看，可通过「帮助与客服」反馈，平台将在 1 个工作日内核查。</view>
+      </view>
+    </view>
+    <view class="pb-bar"></view>
+  </block>
+</view>

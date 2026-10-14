@@ -1,0 +1,225 @@
+.page {
+  min-height: 100vh;
+  background: #F6F2E9;
+}
+
+.rf-card {
+  background: #fff;
+  border-radius: 27rpx;
+  margin: 23rpx 27rpx 0;
+  padding: 23rpx;
+  border: 1rpx solid #E9E3D6;
+}
+.rf-card:first-child {
+  margin-top: 4rpx;
+}
+
+.rf-title {
+  font-size: 25rpx;
+  font-weight: 600;
+  margin-bottom: 19rpx;
+}
+.rf-required {
+  font-size: 19rpx;
+  color: #D64541;
+  font-weight: 400;
+  margin-left: 8rpx;
+}
+
+/* ---------------- 商品 ---------------- */
+.rf-item {
+  display: flex;
+  gap: 19rpx;
+  align-items: center;
+}
+.rf-item + .rf-item {
+  margin-top: 19rpx;
+  padding-top: 19rpx;
+  border-top: 1rpx solid #E9E3D6;
+}
+.rf-img {
+  width: 108rpx;
+  height: 108rpx;
+  border-radius: 17rpx;
+  flex-shrink: 0;
+  background: #EFEBE0;
+}
+.rf-info {
+  flex: 1;
+  min-width: 0;
+}
+.rf-nm {
+  font-size: 24rpx;
+  line-height: 1.4;
+}
+.rf-sp {
+  font-size: 20rpx;
+  color: #A8A294;
+  margin-top: 6rpx;
+}
+.rf-qty {
+  font-size: 22rpx;
+  color: #6F6A5E;
+  flex-shrink: 0;
+}
+
+/* ---------------- 原因 ---------------- */
+.rf-reason {
+  display: flex;
+  align-items: center;
+  padding: 19rpx 0;
+  border-top: 1rpx solid #F2EFE7;
+}
+.rf-reason:first-of-type {
+  border-top: none;
+}
+.rf-reason-t {
+  flex: 1;
+  font-size: 25rpx;
+  color: #26231E;
+}
+.rf-radio {
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 50%;
+  border: 3rpx solid #C9C4B8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+.rf-radio.on {
+  border-color: #2E6B4A;
+  background: #2E6B4A;
+}
+.rf-radio-ic {
+  width: 20rpx;
+  height: 20rpx;
+  opacity: 0;
+}
+.rf-radio.on .rf-radio-ic {
+  opacity: 1;
+}
+
+/* ---------------- 描述 ---------------- */
+.rf-textarea {
+  width: 100%;
+  height: 170rpx;
+  background: #FAF8F2;
+  border-radius: 19rpx;
+  padding: 19rpx;
+  font-size: 25rpx;
+  box-sizing: border-box;
+}
+.rf-ph {
+  color: #A8A294;
+  font-size: 24rpx;
+}
+
+.rf-upload {
+  display: flex;
+  gap: 15rpx;
+  margin-top: 19rpx;
+  flex-wrap: wrap;
+}
+.rf-thumb {
+  position: relative;
+  width: 140rpx;
+  height: 140rpx;
+  border-radius: 19rpx;
+  overflow: hidden;
+}
+.rf-thumb-img {
+  width: 100%;
+  height: 100%;
+}
+.rf-thumb-del {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 40rpx;
+  height: 40rpx;
+  background: rgba(28, 32, 26, 0.6);
+  border-radius: 0 0 0 19rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.rf-thumb-del-ic {
+  width: 22rpx;
+  height: 22rpx;
+}
+.rf-add {
+  width: 140rpx;
+  height: 140rpx;
+  border-radius: 19rpx;
+  border: 1rpx dashed #C9C4B8;
+  background: #FAF8F2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  font-size: 20rpx;
+  color: #A8A294;
+}
+.rf-add-ic {
+  width: 40rpx;
+  height: 40rpx;
+}
+
+/* ---------------- 金额 ---------------- */
+.rf-amount {
+  display: flex;
+  align-items: baseline;
+  gap: 17rpx;
+}
+.rf-amount-num {
+  font-size: 44rpx;
+  color: #26231E;
+}
+.rf-amount-num .cur {
+  font-size: 24rpx;
+}
+.rf-amount-tip {
+  font-size: 20rpx;
+  color: #A8A294;
+}
+.rf-note {
+  display: flex;
+  gap: 10rpx;
+  margin-top: 19rpx;
+  background: #FAF8F2;
+  border-radius: 15rpx;
+  padding: 17rpx;
+}
+.rf-note-ic {
+  width: 26rpx;
+  height: 26rpx;
+  flex-shrink: 0;
+  margin-top: 2rpx;
+}
+.rf-note text {
+  font-size: 21rpx;
+  color: #6F6A5E;
+  line-height: 1.7;
+  flex: 1;
+}
+
+/* ---------------- 底部 ---------------- */
+.rf-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 96;
+  background: #fff;
+  padding: 19rpx 27rpx;
+  border-top: 1rpx solid #E9E3D6;
+}
+.rf-submit {
+  background: #2E6B4A;
+  color: #fff;
+  width: 100%;
+}

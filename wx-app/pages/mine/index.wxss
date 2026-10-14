@@ -1,0 +1,400 @@
+.page {
+  min-height: 100vh;
+  background: #F6F2E9;
+}
+
+/* ---------------- 头部 ---------------- */
+.mine-head {
+  background: linear-gradient(140deg, #2E6B4A, #17452E);
+  color: #fff;
+  padding-left: 35rpx;
+  padding-right: 35rpx;
+  padding-bottom: 42rpx;
+  border-radius: 0 0 46rpx 46rpx;
+}
+
+.mine-user {
+  display: flex;
+  align-items: center;
+  gap: 25rpx;
+}
+.mine-av {
+  width: 100rpx;
+  height: 100rpx;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.mine-av-img {
+  width: 100%;
+  height: 100%;
+}
+.mine-av-ic {
+  width: 50rpx;
+  height: 50rpx;
+}
+
+.mine-user-info {
+  flex: 1;
+  min-width: 0;
+}
+.mine-nm {
+  font-size: 33rpx;
+  font-weight: 600;
+}
+.mine-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  font-size: 19rpx;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1rpx solid rgba(255, 255, 255, 0.3);
+  border-radius: 999rpx;
+  padding: 6rpx 17rpx;
+  margin-top: 10rpx;
+}
+.mine-role-ic {
+  width: 21rpx;
+  height: 21rpx;
+}
+
+/* 未完善微信资料时的登录引导胶囊 */
+.mine-role-tip {
+  gap: 4rpx;
+  padding-right: 10rpx;
+}
+.mine-role-arr {
+  width: 21rpx;
+  height: 21rpx;
+}
+
+/* ---------------- 微信资料弹层（头像昵称填写能力） ---------------- */
+.dlg-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 300;
+  background: rgba(20, 26, 21, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 60rpx;
+}
+
+.dlg {
+  width: 100%;
+  background: #fff;
+  border-radius: 31rpx;
+  padding: 46rpx 40rpx 34rpx;
+}
+
+.dlg-title {
+  font-size: 34rpx;
+  font-weight: 600;
+  text-align: center;
+  color: #26231E;
+}
+
+.dlg-sub {
+  margin-top: 12rpx;
+  font-size: 22rpx;
+  line-height: 1.5;
+  color: #A8A294;
+  text-align: center;
+}
+
+.dlg-avatar {
+  width: 180rpx;
+  height: 180rpx;
+  margin: 40rpx auto 0;
+  padding: 0;
+  border-radius: 50%;
+  background: #F6F2E9;
+  border: 1rpx dashed #E9E3D6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  line-height: 1;
+}
+.dlg-avatar::after {
+  border: none;
+}
+.dlg-avatar-img {
+  width: 100%;
+  height: 100%;
+}
+.dlg-avatar-ph {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10rpx;
+}
+.dlg-avatar-ic {
+  width: 46rpx;
+  height: 46rpx;
+}
+.dlg-avatar-t {
+  font-size: 20rpx;
+  color: #A8A294;
+}
+
+.dlg-field {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  margin-top: 34rpx;
+  padding: 0 26rpx;
+  height: 92rpx;
+  border-radius: 18rpx;
+  background: #F6F2E9;
+}
+.dlg-label {
+  font-size: 26rpx;
+  color: #6F6A5E;
+  flex-shrink: 0;
+}
+.dlg-input {
+  flex: 1;
+  min-width: 0;
+  font-size: 28rpx;
+  color: #26231E;
+}
+.dlg-ph {
+  color: #A8A294;
+  font-size: 26rpx;
+}
+
+.dlg-ops {
+  display: flex;
+  gap: 20rpx;
+  margin-top: 40rpx;
+}
+.dlg-btn {
+  flex: 1;
+  height: 84rpx;
+  border-radius: 999rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28rpx;
+  font-weight: 600;
+}
+.dlg-btn-ghost {
+  background: #F6F2E9;
+  color: #26231E;
+  font-weight: 400;
+}
+.dlg-btn-green {
+  background: #2E6B4A;
+  color: #fff;
+}
+.dlg-btn-dis {
+  opacity: 0.5;
+}
+
+.dlg-note {
+  margin-top: 22rpx;
+  font-size: 20rpx;
+  line-height: 1.5;
+  color: #A8A294;
+  text-align: center;
+}
+
+.mine-gear {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.mine-gear-ic {
+  width: 33rpx;
+  height: 33rpx;
+}
+
+.mine-stat {
+  display: flex;
+  margin-top: 38rpx;
+}
+.mine-stat-it {
+  flex: 1;
+  text-align: center;
+}
+.mine-stat-n {
+  font-size: 31rpx;
+  font-weight: 700;
+}
+.mine-stat-l {
+  font-size: 19rpx;
+  color: rgba(255, 255, 255, 0.75);
+  margin-top: 4rpx;
+}
+
+/* ---------------- 订单入口 ---------------- */
+.order-entries {
+  display: flex;
+  background: #fff;
+  border-radius: 31rpx;
+  margin: 27rpx 27rpx 0;
+  padding: 31rpx 8rpx;
+  border: 1rpx solid #E9E3D6;
+}
+.order-entry {
+  flex: 1;
+  text-align: center;
+  position: relative;
+}
+.order-entry-ic-wrap {
+  position: relative;
+  width: 50rpx;
+  height: 50rpx;
+  margin: 0 auto 12rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.order-entry-ic {
+  width: 42rpx;
+  height: 42rpx;
+}
+.order-entry-badge {
+  position: absolute;
+  top: -10rpx;
+  right: -14rpx;
+  min-width: 28rpx;
+  height: 28rpx;
+  padding: 0 6rpx;
+  border-radius: 999rpx;
+  background: #D64541;
+  color: #fff;
+  font-size: 17rpx;
+  line-height: 28rpx;
+  text-align: center;
+  box-sizing: border-box;
+}
+.order-entry-lb {
+  font-size: 19rpx;
+  color: #6F6A5E;
+}
+
+/* ---------------- 功能列表 ---------------- */
+.mine-card {
+  background: #fff;
+  border-radius: 31rpx;
+  margin: 27rpx 27rpx 0;
+  padding: 12rpx 0;
+  border: 1rpx solid #E9E3D6;
+}
+.mine-row {
+  display: flex;
+  align-items: center;
+  gap: 19rpx;
+  padding: 23rpx 27rpx;
+  font-size: 25rpx;
+}
+.mine-row + .mine-row {
+  border-top: 1rpx solid #E9E3D6;
+}
+.mine-row-ic {
+  width: 50rpx;
+  height: 50rpx;
+  border-radius: 15rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.mine-row-icn {
+  width: 29rpx;
+  height: 29rpx;
+}
+.mine-row-lb {
+  flex: 1;
+  color: #26231E;
+}
+.mine-row-arr {
+  width: 27rpx;
+  height: 27rpx;
+}
+
+/* ---------------- 农户中心入口 ---------------- */
+.mine-farmer {
+  display: flex;
+  align-items: center;
+  gap: 21rpx;
+  margin: 0 27rpx 23rpx;
+  padding: 25rpx 27rpx;
+  border-radius: 27rpx;
+  background: linear-gradient(135deg, #3E8E5F 0%, #2E6B4A 100%);
+}
+.mine-farmer-ic {
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 21rpx;
+  background: rgba(255, 255, 255, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.mine-farmer-icn {
+  width: 40rpx;
+  height: 40rpx;
+}
+.mine-farmer-info {
+  flex: 1;
+  min-width: 0;
+}
+.mine-farmer-hd {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+.mine-farmer-t {
+  font-size: 29rpx;
+  font-weight: 700;
+  color: #fff;
+}
+.mine-farmer-tag {
+  font-size: 19rpx;
+  padding: 4rpx 15rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+.mine-farmer-d {
+  margin-top: 8rpx;
+  font-size: 21rpx;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.82);
+}
+.mine-farmer-arr {
+  width: 30rpx;
+  height: 30rpx;
+  opacity: 0.7;
+}
+
+/* ---------------- 页脚 ---------------- */
+.mine-foot {
+  text-align: center;
+  padding: 50rpx 0 20rpx;
+  color: #A8A294;
+  font-size: 19rpx;
+  line-height: 1.8;
+}
+.mine-foot-brand {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #2E6B4A;
+  margin-bottom: 6rpx;
+}

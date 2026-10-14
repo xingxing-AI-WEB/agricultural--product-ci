@@ -1,0 +1,194 @@
+@import "utils/icons.wxss";
+
+/* ============================================================
+ * 乡助优选 · 全局样式与设计 Token
+ * 设计稿基线宽度 390px，统一换算为 rpx（1px ≈ 1.923rpx）
+ * ============================================================ */
+
+page {
+  /* 主色 · 乡助绿 */
+  --green-900: #17452E;
+  --green-700: #2E6B4A;
+  --green-500: #3E8E5F;
+  --green-300: #7DBB99;
+  --green-100: #E4F1E9;
+  /* 点缀色 · 助农橙 */
+  --amber-700: #C96A20;
+  --amber-600: #D97A2E;
+  --amber-500: #E8933F;
+  --amber-100: #FBEEDD;
+  /* 中性色 */
+  --cream: #F6F2E9;
+  --paper: #FFFFFF;
+  --ink: #26231E;
+  --ink-2: #6F6A5E;
+  --ink-3: #A8A294;
+  --line: #E9E3D6;
+  --red: #D64541;
+
+  background-color: #F6F2E9;
+  color: #26231E;
+  font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  font-size: 28rpx;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+view, text, button, input, textarea, image, scroll-view, swiper, navigator {
+  box-sizing: border-box;
+}
+
+button {
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: inherit;
+  border-radius: 0;
+}
+button::after {
+  border: none;
+}
+
+/* ---------- 排版 ---------- */
+.serif {
+  font-family: "Noto Serif SC", "Songti SC", "SimSun", serif;
+  letter-spacing: 0.5rpx;
+}
+.bold { font-weight: 700; }
+.ellipsis {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.clamp2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+/* 单行省略（v0.4 门店名等一行展示的场景用） */
+.clamp1 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+}
+
+/* ---------- 价格 ---------- */
+.price {
+  font-family: "Noto Serif SC", "Songti SC", serif;
+  font-weight: 700;
+  color: #D97A2E;
+}
+.price .cur { font-size: 0.72em; font-style: normal; }
+
+/* ---------- 卡片 ---------- */
+.card {
+  background: #FFFFFF;
+  border-radius: 27rpx;
+  border: 1rpx solid #E9E3D6;
+}
+.card-lg {
+  background: #FFFFFF;
+  border-radius: 31rpx;
+}
+
+/* ---------- 布局工具 ---------- */
+.row { display: flex; align-items: center; }
+.row-between { display: flex; align-items: center; justify-content: space-between; }
+.col { display: flex; flex-direction: column; }
+.center { display: flex; align-items: center; justify-content: center; }
+.flex1 { flex: 1; min-width: 0; }
+.gap8 { gap: 15rpx; }
+.gap10 { gap: 19rpx; }
+.gap12 { gap: 23rpx; }
+
+/* ---------- 通用色 ---------- */
+.c-ink { color: #26231E; }
+.c-ink2 { color: #6F6A5E; }
+.c-ink3 { color: #A8A294; }
+.c-green { color: #2E6B4A; }
+.c-amber { color: #E8933F; }
+.c-amber6 { color: #D97A2E; }
+.c-red { color: #D64541; }
+
+/* ---------- 标签胶囊 ---------- */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999rpx;
+  font-size: 20rpx;
+  padding: 6rpx 18rpx;
+}
+.pill-green { background: #E4F1E9; color: #2E6B4A; }
+.pill-amber { background: #FBEEDD; color: #C96A20; }
+.pill-outline {
+  border: 1rpx solid rgba(255, 255, 255, 0.35);
+  color: rgba(255, 255, 255, 0.85);
+}
+.tag-chip {
+  font-size: 20rpx;
+  padding: 6rpx 15rpx;
+  border-radius: 11rpx;
+  background: #E4F1E9;
+  color: #2E6B4A;
+}
+.tag-chip.am { background: #FBEEDD; color: #C96A20; }
+
+/* ---------- 按钮 ---------- */
+.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+  height: 80rpx;
+}
+.btn-green { background: #2E6B4A; color: #fff; }
+.btn-amber { background: #E8933F; color: #fff; }
+.btn-ghost {
+  border: 1rpx solid #E9E3D6;
+  background: #fff;
+  color: #26231E;
+  font-weight: 400;
+}
+.btn-sm {
+  height: 60rpx;
+  font-size: 24rpx;
+  padding: 0 28rpx;
+}
+.btn-disabled { opacity: 0.45; }
+
+/* ---------- 安全区 ---------- */
+.safe-bottom { padding-bottom: constant(safe-area-inset-bottom); padding-bottom: env(safe-area-inset-bottom); }
+.safe-bottom-bar {
+  padding-bottom: calc(20rpx + constant(safe-area-inset-bottom));
+  padding-bottom: calc(20rpx + env(safe-area-inset-bottom));
+}
+
+/* ---------- 骨架屏 ---------- */
+.sk {
+  background: linear-gradient(90deg, #EFEBE0 25%, #F7F4EC 37%, #EFEBE0 63%);
+  background-size: 400% 100%;
+  animation: sk-loading 1.4s ease infinite;
+  border-radius: 11rpx;
+}
+@keyframes sk-loading {
+  0% { background-position: 100% 50%; }
+  100% { background-position: 0 50%; }
+}
+
+/* ---------- 分隔线 ---------- */
+.hairline { height: 1rpx; background: #E9E3D6; }
+
+/* ---------- 底部占位（避免固定栏遮挡） ---------- */
+.pb-bar { height: 140rpx; }
+.pb-tab {
+  height: 160rpx;
+  height: calc(160rpx + constant(safe-area-inset-bottom));
+  height: calc(160rpx + env(safe-area-inset-bottom));
+}

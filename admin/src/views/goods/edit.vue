@@ -1,0 +1,252 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { goodsApi, type SkuItem } from '@/api/goods'
+import { farmerApi, type FarmerListItem } from '@/api/farmer'
+import { CATEGORIES } from '@/config/constants'
+import PanelCard from '@/components/PanelCard.vue'
+import ImageUploader from '@/components/ImageUploader.vue'
+import SkuEditor, { type SkuRow } from '@/components/SkuEditor.vue'
+
+const route = useRoute()
+const router = useRouter()
+
+const goodsId = computed(() => {
+  const id = route.params.id
+  return id ? Number(id) : 0
+})
+
+const loading = ref(false)
+const saving = ref(false)
+const farmers = ref<FarmerListItem[]>([])
+
+const form = reactive({
+  id: 0,
+  name: '',
+  categoryKey: 'veg',
+  farmerName: '',
+  priceFen: 0,
+  stock: 0,
+  isHandmade: false,
+  description: '',
+  image: '',
+  specs: ['默认'] as string[],
+  skus: [] as SkuRow[],
+})
+
+const priceYuan = computed({
+  get: () => Number((form.priceFen / 100).toFixed(2)),
+  set: (v: number) => {
+    form.priceFen = Math.round((v || 0) * 100)
+  },
+})
+
+const newSpec = ref('')
+
+function addSpec(): void {
+  const v = newSpec.value.trim()
+  if (!v) return
+  if (form.specs.includes(v)) {
+    ElMessage.warning('该规格已存在')
+    return
+  }
+  if (form.specs.length === 1 && form.specs[0] === '默认') form.specs = []
+  form.specs.push(v)
+  newSpec.value = ''
+}
+
+function removeSpec(v: string): void {
+  form.specs = form.specs.filter((s) => s !== v)
+  form.skus = form.skus.filter((s) => s.spec !== v)
+  if (!form.specs.length) form.specs = ['默认']
+}
+
+async function loadDetail(): Promise<void> {
+  if (!goodsId.value) return
+  loading.value = true
+  try {
+    const d = await goodsApi.detail(goodsId.value)
+    form.id = d.id
+    form.name = d.name
+    form.categoryKey = d.categoryKey
+    form.farmerName = d.farmerName
+    form.priceFen = d.priceFen
+    form.stock = d.stock
+    form.isHandmade = d.isHandmade
+    form.description = d.description
+    form.image = d.image
+    form.specs = d.specs?.length ? [...d.specs] : ['默认']
+    form.skus = (d.skus ?? []).map((s: SkuItem) => ({
+      skuId: s.skuId,
+      spec: s.spec,
+      priceFen: s.priceFen,
+      stock: s.stock,
+    }))
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadFarmers(): Promise<void> {
+  const res = await farmerApi.list({ certStatus: 1, pageNum: 1, pageSize: 100 })
+  farmers.value = res.list
+}
+
+async function save(): Promise<void> {
+  if (!form.name.trim()) {
+    ElMessage.warning('请填写商品名称')
+    return
+  }
+  if (!form.farmerName) {
+    ElMessage.warning('请选择关联的助残农户（仅可选择已认证农户）')
+    return
+  }
+  if (form.priceFen <= 0) {
+    ElMessage.warning('请填写商品价格')
+    return
+  }
+  saving.value = true
+  try {
+    await goodsApi.save({
+      id: form.id,
+      name: form.name,
+      categoryKey: form.categoryKey,
+      farmerName: form.farmerName,
+      priceFen: form.priceFen,
+      stock: form.stock,
+      isHandmade: form.isHandmade,
+      image: form.image,
+      specs: form.specs,
+    })
+    ElMessage.success(form.id ? '已保存' : '已新增（默认下架，需显式上架）')
+    router.push('/goods')
+  } finally {
+    saving.value = false
+  }
+}
+
+onMounted(async () => {
+  await Promise.all([loadFarmers(), loadDetail()])
+})
+</script>
+
+<template>
+  <div v-loading="loading" class="page">
+    <PanelCard :title="form.id ? '编辑商品' : '新增商品'" subtitle="含规格模板、SKU 批量维护与图片上传">
+      <template #extra>
+        <el-button @click="router.back()">返回</el-button>
+        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+      </template>
+
+      <el-form label-width="110px" label-position="right">
+        <el-form-item label="商品名称" required>
+          <el-input v-model="form.name" placeholder="如：高山有机番茄 3斤装" maxlength="60" show-word-limit />
+        </el-form-item>
+
+        <el-form-item label="商品分类" required>
+          <el-select v-model="form.categoryKey" style="width: 220px">
+            <el-option v-for="c in CATEGORIES" :key="c.categoryKey" :label="c.name" :value="c.categoryKey" />
+          </el-select>
+          <span class="tip">仅一级分类（7 类），不做二级下钻</span>
+        </el-form-item>
+
+        <el-form-item label="关联农户" required>
+          <el-select v-model="form.farmerName" filterable placeholder="仅可选已认证农户" style="width: 280px">
+            <el-option v-for="f in farmers" :key="f.id" :label="`${f.name}（${f.region}）`" :value="f.name" />
+          </el-select>
+          <span class="tip">农户须先认证通过</span>
+        </el-form-item>
+
+        <el-form-item label="助残角标">
+          <el-radio-group v-model="form.isHandmade">
+            <el-radio :value="false">助残直供（绿）</el-radio>
+            <el-radio :value="true">助残手作（橙）</el-radio>
+          </el-radio-group>
+        </el-form-item>
+
+        <el-form-item label="售价 / 库存" required>
+          <el-input-number v-model="priceYuan" :min="0" :precision="2" :step="1" controls-position="right" />
+          <span class="tip unit">元</span>
+          <el-input-number v-model="form.stock" :min="0" style="margin-left: 16px" controls-position="right" />
+          <span class="tip unit">件</span>
+        </el-form-item>
+
+        <el-form-item label="商品主图">
+          <ImageUploader v-model="form.image" :width="160" :height="120" hint="建议 1:1，≤ 500KB" />
+        </el-form-item>
+
+        <el-form-item label="规格模板">
+          <div class="spec-box">
+            <div class="spec-tags">
+              <el-tag
+                v-for="s in form.specs"
+                :key="s"
+                closable
+                :disable-transitions="true"
+                @close="removeSpec(s)"
+              >
+                {{ s }}
+              </el-tag>
+              <span v-if="!form.specs.length" class="text-dim">暂无规格</span>
+            </div>
+            <div class="spec-add">
+              <el-input
+                v-model="newSpec"
+                size="small"
+                placeholder="新增规格，如 5斤装 / 礼盒装"
+                style="width: 200px"
+                @keyup.enter="addSpec"
+              />
+              <el-button size="small" @click="addSpec">添加</el-button>
+            </div>
+          </div>
+        </el-form-item>
+
+        <el-form-item label="SKU 批量维护">
+          <SkuEditor v-model="form.skus" :spec-options="form.specs" />
+        </el-form-item>
+
+        <el-form-item label="商品简介">
+          <el-input
+            v-model="form.description"
+            type="textarea"
+            :rows="3"
+            maxlength="300"
+            show-word-limit
+            placeholder="产地、工艺、助残故事说明等"
+          />
+        </el-form-item>
+      </el-form>
+    </PanelCard>
+  </div>
+</template>
+
+<style scoped lang="scss">
+.tip {
+  margin-left: 10px;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.unit {
+  margin-left: 6px;
+}
+
+.spec-box {
+  width: 100%;
+}
+
+.spec-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.spec-add {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+</style>

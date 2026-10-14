@@ -1,0 +1,188 @@
+.page {
+  min-height: 100vh;
+  background: #F6F2E9;
+}
+
+/* ---------------- Tabs ---------------- */
+.otabs {
+  position: sticky;
+  z-index: 30;
+  display: flex;
+  background: #fff;
+  border-bottom: 1rpx solid #E9E3D6;
+}
+.otab {
+  flex: 1;
+  text-align: center;
+  padding: 23rpx 0;
+  font-size: 25rpx;
+  color: #6F6A5E;
+  position: relative;
+}
+.otab.on {
+  color: #2E6B4A;
+  font-weight: 600;
+}
+.otab.on::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 0;
+  width: 42rpx;
+  height: 6rpx;
+  border-radius: 4rpx;
+  background: #2E6B4A;
+}
+
+/* ---------------- 列表 ---------------- */
+.olist {
+  display: flex;
+  flex-direction: column;
+  gap: 19rpx;
+  padding: 23rpx 27rpx 40rpx;
+}
+.olist-sk {
+  display: flex;
+  flex-direction: column;
+  gap: 19rpx;
+}
+.osk {
+  height: 260rpx;
+  border-radius: 27rpx;
+}
+
+.ocard {
+  background: #fff;
+  border-radius: 27rpx;
+  border: 1rpx solid #E9E3D6;
+  overflow: hidden;
+}
+.ocard-hd {
+  display: flex;
+  align-items: center;
+  padding: 19rpx 23rpx;
+  font-size: 21rpx;
+  color: #A8A294;
+  border-bottom: 1rpx solid #E9E3D6;
+}
+.ocard-st {
+  margin-left: auto;
+  color: #D97A2E;
+  font-weight: 600;
+}
+
+.ocard-timer {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 13rpx 23rpx;
+  background: #FBEEDD;
+  color: #C96A20;
+  font-size: 21rpx;
+}
+.ocard-timer-ic {
+  width: 24rpx;
+  height: 24rpx;
+}
+
+.ocard-bd {
+  display: flex;
+  gap: 19rpx;
+  padding: 19rpx 23rpx;
+  align-items: center;
+}
+.ocard-img {
+  width: 108rpx;
+  height: 108rpx;
+  border-radius: 17rpx;
+  flex-shrink: 0;
+  background: #EFEBE0;
+}
+.ocard-info {
+  flex: 1;
+  min-width: 0;
+}
+.ocard-nm {
+  font-size: 24rpx;
+  line-height: 1.4;
+}
+.ocard-sp {
+  font-size: 20rpx;
+  color: #A8A294;
+  margin-top: 6rpx;
+}
+.ocard-qty {
+  font-size: 23rpx;
+  color: #6F6A5E;
+  flex-shrink: 0;
+}
+
+.ocard-ft {
+  display: flex;
+  align-items: center;
+  gap: 15rpx;
+  padding: 16rpx 23rpx;
+  border-top: 1rpx solid #E9E3D6;
+}
+.ocard-amt {
+  flex: 1;
+  min-width: 0;
+  font-size: 21rpx;
+  color: #6F6A5E;
+}
+.ocard-amt-num {
+  font-size: 29rpx;
+}
+.ocard-amt-num .cur {
+  font-size: 19rpx;
+}
+.ocard-btns {
+  display: flex;
+  gap: 12rpx;
+  flex-shrink: 0;
+}
+.ocard-btn {
+  border: 1rpx solid #E9E3D6;
+  background: #fff;
+  border-radius: 999rpx;
+  padding: 11rpx 26rpx;
+  font-size: 21rpx;
+  color: #26231E;
+}
+.ocard-btn.primary {
+  background: #2E6B4A;
+  border-color: #2E6B4A;
+  color: #fff;
+  font-weight: 600;
+}
+
+.olist-tip {
+  text-align: center;
+  font-size: 22rpx;
+  color: #A8A294;
+  padding: 26rpx 0;
+}
+
+/* ---------------- v0.4 履约标签 ---------------- */
+.ocard-ff {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  color: #2E6B4A;
+}
+.ocard-ff-ic {
+  font-size: 26rpx;
+}
+.ocard-ff-tx {
+  color: #4A6B58;
+}
+.ocard-ff-code {
+  margin-left: 8rpx;
+  color: #9A5B22;
+  background: #FBEEE0;
+  padding: 2rpx 10rpx;
+  border-radius: 8rpx;
+}

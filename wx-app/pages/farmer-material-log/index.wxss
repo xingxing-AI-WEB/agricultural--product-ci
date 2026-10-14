@@ -1,0 +1,166 @@
+.page {
+  min-height: 100vh;
+  background: #F6F2E9;
+}
+
+.fm-body {
+  padding: 23rpx 27rpx 0;
+}
+.fm-sk {
+  height: 260rpx;
+  border-radius: 31rpx;
+  margin-bottom: 23rpx;
+}
+.fm-sk-sm {
+  height: 200rpx;
+}
+
+/* ---------- 合规说明 ---------- */
+.fm-notice {
+  padding: 27rpx;
+  background: #fff;
+  border-radius: 31rpx;
+  border: 1rpx solid #E9E3D6;
+}
+.fm-notice-hd {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+.fm-notice-ic {
+  width: 32rpx;
+  height: 32rpx;
+}
+.fm-notice-t {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #26231E;
+}
+.fm-notice-p {
+  margin-top: 12rpx;
+  font-size: 22rpx;
+  line-height: 1.75;
+  color: #6F6A5E;
+}
+.fm-notice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 19rpx;
+}
+.fm-chip {
+  font-size: 20rpx;
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  background: #EFEBE0;
+  color: #6F6A5E;
+}
+.fm-chip-green {
+  background: #E4F1E9;
+  color: #2E6B4A;
+}
+
+/* ---------- 记录时间轴 ---------- */
+.fm-list {
+  margin-top: 27rpx;
+}
+.fm-empty {
+  padding: 31rpx 0;
+}
+.fm-item {
+  position: relative;
+  padding-left: 39rpx;
+  padding-bottom: 23rpx;
+}
+.fm-item::before {
+  content: "";
+  position: absolute;
+  left: 11rpx;
+  top: 27rpx;
+  bottom: 0;
+  width: 1rpx;
+  background: #E0DACB;
+}
+.fm-item:last-child::before {
+  display: none;
+}
+.fm-dot {
+  position: absolute;
+  left: 0;
+  top: 23rpx;
+  width: 23rpx;
+  height: 23rpx;
+  border-radius: 50%;
+  background: #7DBB99;
+  border: 5rpx solid #E4F1E9;
+  box-sizing: content-box;
+}
+.fm-card {
+  padding: 25rpx 27rpx;
+  background: #fff;
+  border-radius: 27rpx;
+  border: 1rpx solid #E9E3D6;
+}
+.fm-card-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 19rpx;
+}
+.fm-card-t {
+  font-size: 27rpx;
+  font-weight: 600;
+  color: #26231E;
+}
+.fm-card-time {
+  font-size: 20rpx;
+  color: #A8A294;
+  flex-shrink: 0;
+}
+.fm-card-mat {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-top: 10rpx;
+  font-size: 23rpx;
+  color: #2E6B4A;
+}
+.fm-card-type {
+  font-size: 19rpx;
+  padding: 3rpx 14rpx;
+  border-radius: 999rpx;
+  background: #E4F1E9;
+  color: #2E6B4A;
+}
+.fm-card-ft {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8rpx;
+  margin-top: 15rpx;
+  padding-top: 15rpx;
+  border-top: 1rpx solid #F1ECE1;
+  font-size: 21rpx;
+  color: #6F6A5E;
+}
+.fm-card-ic {
+  width: 26rpx;
+  height: 26rpx;
+}
+.fm-sep {
+  color: #C9C3B4;
+}
+
+/* ---------- 页脚 ---------- */
+.fm-foot {
+  margin-top: 15rpx;
+  padding: 23rpx 27rpx;
+  background: #fff;
+  border-radius: 27rpx;
+  border: 1rpx solid #E9E3D6;
+}
+.fm-foot-p {
+  font-size: 21rpx;
+  line-height: 1.75;
+  color: #6F6A5E;
+}

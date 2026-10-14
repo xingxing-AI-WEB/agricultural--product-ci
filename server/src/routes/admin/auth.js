@@ -1,0 +1,75 @@
+/** 认证与权限（/admin/auth/*） */
+
+const auth = require('../../auth');
+const adminRules = require('../../adminRules');
+const { bizError } = require('../../http');
+
+module.exports = {
+  'POST /api/admin/auth/login': {
+    handle: function (ctx) {
+      const account = String(ctx.q.account || '').trim();
+      const password = String(ctx.q.password || '');
+      if (!account || !password) throw bizError(40001, '请输入账号与密码');
+      let result;
+      try {
+        result = auth.adminLogin(account, password);
+      } catch (e) {
+        // 登录失败计数必须落库（失败请求不走快照提交）
+        if (e && typeof e.defer === 'function') {
+          return e.defer().then(function () { throw e; });
+        }
+        throw e;
+      }
+      if (result.mfaRequired) return result;
+      adminRules.writeOperationLog(ctx.d, ctx.admin || { adminId: 0, name: account }, '登录', '登录成功', account, account, {}, { result: 'success' });
+      ctx.save();
+      return result;
+    },
+  },
+
+  /** 动态口令绑定信息（TOTP 密钥 + 可扫描链接） */
+  'GET /api/admin/auth/mfa-binding': {
+    auth: 'admin',
+    handle: function (ctx) {
+      return auth.mfaBinding(ctx.admin);
+    },
+  },
+
+  'POST /api/admin/auth/mfa': {
+    handle: function (ctx) {
+      const mfaToken = String(ctx.q.mfaToken || '');
+      const code = String(ctx.q.code || '');
+      if (!mfaToken) throw bizError(40100, 'MFA 会话已失效，请重新登录');
+      const result = auth.adminMfa(mfaToken, code);
+      const admin = ctx.d.adminUsers.filter(function (a) { return a.adminId === result.userInfo.id; })[0];
+      adminRules.writeOperationLog(ctx.d, admin, '登录', 'MFA 校验通过', admin.account, admin.name, {}, { result: 'success' });
+      ctx.save();
+      return result;
+    },
+  },
+
+  'POST /api/admin/auth/logout': {
+    auth: 'admin',
+    handle: function (ctx) {
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '登录', '退出登录', ctx.admin.account, ctx.admin.name, {}, {});
+      ctx.save();
+      return true;
+    },
+  },
+
+  'GET /api/admin/auth/profile': {
+    auth: 'admin',
+    handle: function (ctx) {
+      return {
+        userInfo: {
+          id: ctx.admin.adminId,
+          account: ctx.admin.account,
+          name: ctx.admin.name,
+          orgName: ctx.admin.orgName || '乡村振兴项目组',
+        },
+        roleCodes: ctx.admin.roleCodes || [],
+        permissions: adminRules.permissionsOf(ctx.d, ctx.admin),
+      };
+    },
+  },
+};

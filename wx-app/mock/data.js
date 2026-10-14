@@ -1,0 +1,397 @@
+/**
+ * Mock 数据集（模拟服务端）
+ * 金额一律以「分」为整数；图片使用本地 assets（离线可跑）
+ */
+
+const IMG = {
+  tomato: '/assets/images/goods-tomato.jpg',
+  greens: '/assets/images/goods-greens.jpg',
+  apple: '/assets/images/goods-apple.jpg',
+  rice: '/assets/images/goods-rice.jpg',
+  eggs: '/assets/images/goods-eggs.jpg',
+  fungus: '/assets/images/goods-fungus.jpg',
+  honey: '/assets/images/goods-honey.jpg',
+  basket: '/assets/images/goods-basket.jpg',
+  banner1: '/assets/images/banner-1.jpg',
+  banner2: '/assets/images/banner-2.jpg',
+  charity1: '/assets/images/charity-1.jpg',
+  charity2: '/assets/images/charity-2.jpg',
+  catVeg: '/assets/images/cat-veg.jpg',
+  catFruit: '/assets/images/cat-fruit.jpg',
+  catGrain: '/assets/images/cat-grain.jpg',
+  catEgg: '/assets/images/cat-egg.jpg',
+  catDry: '/assets/images/cat-dry.jpg',
+  catHoney: '/assets/images/cat-honey.jpg',
+  catHand: '/assets/images/cat-hand.jpg',
+};
+
+/** 农户（残疾人农户，敏感信息一律不落前端，仅保留脱敏字段） */
+const FARMERS = [
+  { farmerId: 1, name: '李大哥家庭农场', region: '湖南湘西', village: '十八洞村', regionFull: '湖南湘西·十八洞村', disabilityType: '肢体', businessType: '种植', certStatus: 1, incomeTotal: 3865000, story: '李大哥因工致残后回乡务农，把自家山坡地改造成有机菜园。如今他带着村里 6 户残疾人家庭一起种菜，订单收益直接打进每户的账户。' },
+  { farmerId: 2, name: '王阿姨蔬菜基地', region: '江西赣州', village: '潭头村', regionFull: '江西赣州·潭头村', disabilityType: '听力', businessType: '种植', certStatus: 1, incomeTotal: 2748000, story: '王阿姨听力不便，靠着一手好菜园把两个女儿送出大山。她的菜心清晨现摘，当天发出。' },
+  { farmerId: 3, name: '赵大叔果园', region: '陕西延安', village: '梁家河村', regionFull: '陕西延安·梁家河村', disabilityType: '言语', businessType: '种植', certStatus: 1, incomeTotal: 2210000, story: '赵大叔说不了话，但种出的苹果又脆又甜。他把果园当作自己的语言，用果实和顾客交流。' },
+  { farmerId: 4, name: '陈大哥合作社', region: '黑龙江五常', village: '民乐村', regionFull: '黑龙江五常·民乐村', disabilityType: '肢体', businessType: '种植', certStatus: 1, incomeTotal: 1965000, story: '陈大哥联合 12 户残疾人家庭成立合作社，种五常稻花香，从育秧到碾米全程自己盯。' },
+  { farmerId: 5, name: '刘姐生态养殖场', region: '河南信阳', village: '郝堂村', regionFull: '河南信阳·郝堂村', disabilityType: '视力', businessType: '养殖', certStatus: 1, incomeTotal: 1652000, story: '刘姐视力受损，却记得住每一只鸡的叫声。她在林下散养土鸡，鸡蛋当天捡当天发。' },
+  { farmerId: 6, name: '孙叔山货坊', region: '云南昭通', village: '洒渔村', regionFull: '云南昭通·洒渔村', disabilityType: '肢体', businessType: '加工', certStatus: 1, incomeTotal: 1387000, story: '孙叔拄着拐杖上山收木耳、采香菇，回来自家晾晒分装，把山里的味道送到城里。' },
+  { farmerId: 7, name: '周叔养蜂场', region: '湖北神农架', village: '红举村', regionFull: '湖北神农架·红举村', disabilityType: '听力', businessType: '养殖', certStatus: 1, incomeTotal: 1124000, story: '周叔在神农架林区放蜂三十多年，一年只取一次蜜，蜜色深、味道醇。' },
+  { farmerId: 8, name: '张大姐竹编工坊', region: '四川青神', village: '兰沟村', regionFull: '四川青神·兰沟村', disabilityType: '肢体', businessType: '手作', certStatus: 1, incomeTotal: 986000, story: '张大姐双腿不便，坐在工作台前编竹编已有二十年。每一只竹篮都出自她一个人之手。' },
+];
+
+/** 分类（一级，7 类） */
+const CATEGORIES = [
+  { categoryKey: 'veg', name: '时令蔬菜', heroImage: IMG.catVeg, sort: 1 },
+  { categoryKey: 'fruit', name: '新鲜水果', heroImage: IMG.catFruit, sort: 2 },
+  { categoryKey: 'grain', name: '生态粮油', heroImage: IMG.catGrain, sort: 3 },
+  { categoryKey: 'egg', name: '散养禽蛋', heroImage: IMG.catEgg, sort: 4 },
+  { categoryKey: 'dry', name: '山野干货', heroImage: IMG.catDry, sort: 5 },
+  { categoryKey: 'honey', name: '天然蜂蜜', heroImage: IMG.catHoney, sort: 6 },
+  { categoryKey: 'hand', name: '竹编手作', heroImage: IMG.catHand, sort: 7 },
+];
+
+/** 商品（16 个，覆盖 7 个一级分类） */
+const RAW_GOODS = [
+  { id: 1, cat: 'veg', name: '高山有机番茄 3斤装', price: 1280, origin: 1580, img: 'tomato', farmerId: 1, sold: 326, stock: 356, specs: [['3斤装', 1280, 200], ['5斤装', 2080, 156]] },
+  { id: 2, cat: 'veg', name: '现摘菜心 2斤装', price: 890, origin: 1090, img: 'greens', farmerId: 2, sold: 214, stock: 320, specs: [['2斤装', 890, 240], ['4斤装', 1680, 80]] },
+  { id: 3, cat: 'fruit', name: '红富士苹果 5斤装', price: 1990, origin: 2490, img: 'apple', farmerId: 3, sold: 189, stock: 270, specs: [['5斤装', 1990, 180], ['10斤装', 3680, 90]] },
+  { id: 4, cat: 'grain', name: '生态五常大米 5kg', price: 3990, origin: 4990, img: 'rice', farmerId: 4, sold: 152, stock: 180, specs: [['5kg', 3990, 120], ['10kg', 7580, 60]] },
+  { id: 5, cat: 'egg', name: '散养土鸡蛋 30枚', price: 2580, origin: 3280, img: 'eggs', farmerId: 5, sold: 278, stock: 290, specs: [['30枚装', 2580, 200], ['60枚装', 4980, 90]] },
+  { id: 6, cat: 'dry', name: '野生黑木耳 250g', price: 2250, origin: 2690, img: 'fungus', farmerId: 6, sold: 96, stock: 220, specs: [['250g', 2250, 150], ['500g', 4280, 70]] },
+  { id: 7, cat: 'honey', name: '深山土蜂蜜 500g', price: 5800, origin: 6800, img: 'honey', farmerId: 7, sold: 143, stock: 150, specs: [['500g', 5800, 100], ['1000g', 10800, 50]] },
+  { id: 8, cat: 'hand', name: '手工竹编收纳篮', price: 4500, origin: 5500, img: 'basket', farmerId: 8, sold: 67, stock: 65, handmade: true, specs: [['标准款', 4500, 40], ['加大款', 5800, 25]] },
+  { id: 9, cat: 'veg', name: '有机小白菜 1.5斤装', price: 690, origin: 890, img: 'greens', farmerId: 2, sold: 132, stock: 260, specs: [['1.5斤装', 690, 160], ['3斤装', 1280, 100]] },
+  { id: 10, cat: 'fruit', name: '山地蜜桔 5斤装', price: 1680, origin: 2180, img: 'apple', farmerId: 3, sold: 201, stock: 240, specs: [['5斤装', 1680, 150], ['10斤装', 3180, 90]] },
+  { id: 11, cat: 'fruit', name: '高山脆桃 3斤装', price: 2380, origin: 2980, img: 'apple', farmerId: 3, sold: 88, stock: 120, specs: [['3斤装', 2380, 80], ['6斤装', 4480, 40]] },
+  { id: 12, cat: 'grain', name: '农家自磨面粉 2.5kg', price: 1880, origin: 2380, img: 'rice', farmerId: 4, sold: 76, stock: 160, specs: [['2.5kg', 1880, 110], ['5kg', 3480, 50]] },
+  { id: 13, cat: 'egg', name: '流油咸鸭蛋 20枚', price: 2980, origin: 3580, img: 'eggs', farmerId: 5, sold: 118, stock: 140, specs: [['20枚装', 2980, 100], ['40枚装', 5680, 40]] },
+  { id: 14, cat: 'dry', name: '深山干香菇 200g', price: 2680, origin: 3180, img: 'fungus', farmerId: 6, sold: 64, stock: 130, specs: [['200g', 2680, 90], ['400g', 4980, 40]] },
+  { id: 15, cat: 'honey', name: '蜂巢蜜 350g', price: 8800, origin: 9800, img: 'honey', farmerId: 7, sold: 41, stock: 60, specs: [['350g', 8800, 40], ['700g', 16800, 20]] },
+  { id: 16, cat: 'hand', name: '手工竹编果盘', price: 6800, origin: 8000, img: 'basket', farmerId: 8, sold: 53, stock: 44, handmade: true, specs: [['标准款', 6800, 28], ['加大款', 8600, 16]] },
+];
+
+/** 展开为商品表 + SKU 表（同规格同价，Q3） */
+const GOODS = [];
+const GOODS_SKU = [];
+RAW_GOODS.forEach(function (g) {
+  const farmer = FARMERS.filter(function (f) { return f.farmerId === g.farmerId; })[0] || FARMERS[0];
+  const mainImage = IMG[g.img];
+  const skus = g.specs.map(function (s, i) {
+    const sku = {
+      skuId: g.id * 100 + i + 1,
+      goodsId: g.id,
+      specName: s[0],
+      price: s[1],
+      stock: s[2],
+      soldCount: Math.round(g.sold / g.specs.length),
+    };
+    GOODS_SKU.push(sku);
+    return sku;
+  });
+  GOODS.push({
+    goodsId: g.id,
+    name: g.name,
+    categoryId: g.cat,
+    categoryKey: g.cat,
+    farmerId: g.farmerId,
+    farmerName: farmer.name,
+    farmerRegion: farmer.regionFull,
+    farmerDisability: farmer.disabilityType,
+    farmerBusiness: farmer.businessType,
+    price: g.price,
+    originPrice: g.origin,
+    mainImage: mainImage,
+    images: [mainImage, IMG[g.img === 'basket' ? 'fungus' : 'basket'], IMG['honey']],
+    tags: g.handmade ? ['助残手作', '乡村振兴', '产地直发'] : ['助残直供', '乡村振兴', '产地直发'],
+    isCharity: 1,
+    isHandmade: g.handmade ? 1 : 0,
+    soldCount: g.sold,
+    soldText: '月销' + g.sold,
+    stock: g.stock,
+    status: 1,
+    sort: 100 - g.id,
+    services: ['到店自提', '门店配送', '坏果包赔'],
+    desc: '来自' + farmer.regionFull + '的' + farmer.name + '，' + farmer.businessType + '直供，订单收益直达农户。',
+    skus: skus,
+    // v0.4 社区电商：挂农户自己的社区直供点（shopId = farmerId + 12，与 mock/shops.js 对齐）
+    shopId: g.farmerId > 0 && g.farmerId <= 8 ? g.farmerId + 12 : 0,
+    fulfillTypes: ['pickup', 'delivery'],
+  });
+});
+
+/** 首页 Banner（支持跳转类型配置：goods / category / content / link） */
+const BANNERS = [
+  { id: 1, image: IMG.banner1, linkType: 'category', linkValue: 'veg', sort: 1, title: '助残增收 · 农货直供' },
+  { id: 2, image: IMG.banner2, linkType: 'content', linkValue: 'charity', sort: 2, title: '助残手作 · 爱心直达' },
+];
+
+/** 助残专区 */
+const CHARITY_ZONE = {
+  title: '助残增收专区',
+  subTitle: '收益直达农户',
+  desc: '残疾人农户直供农货与手作，订单收益直达农户。',
+  images: [
+    { image: IMG.charity1, label: '助残手作 · 爱心直达' },
+    { image: IMG.charity2, label: '竹编工坊 · 非遗传承' },
+  ],
+  link: '/pages/farmer-list/index',
+};
+
+/** 平台数据（服务端统一计算；此处为累计口径） */
+const PLATFORM_STAT = {
+  incomeTotal: 128000000,
+  farmerCount: 46,
+  villageCount: 12,
+};
+
+/** 收货地址 */
+/**
+ * 收货地址
+ *
+ * lng/lat 不能省：v0.4 起「拿不到可信坐标就不给配送」
+ * （缺坐标会用长沙市中心兜底点算出假距离，把几公里外判成在范围内）。
+ * 真实链路里地址是地图选点产生的，必然带经纬度，演示数据必须对齐。
+ *
+ * 坐标取值经过校验（对 9/11/12 号配送门店分别约 0.9 / 1.0 / 0.5km，稳稳落在
+ * 2km 范围内，留足余量，避免贴着边界在数据微调后翻车）；开福区那个刻意放到
+ * 8km 外，用于演示「超配送范围」时把配送置灰。
+ */
+const ADDRESSES = [
+  { addressId: 1, name: '杨小满', phone: '13800001234', region: '湖南省 长沙市 岳麓区', detail: '麓谷大道 88 号 创客大厦 12F', lng: 112.9455, lat: 28.1785, isDefault: 1 },
+  { addressId: 2, name: '杨小满', phone: '13800001234', region: '湖南省 长沙市 开福区', detail: '湘江北路 66 号 2 栋 1803', lng: 112.9905, lat: 28.2386, isDefault: 0 },
+];
+
+/** 消息中心（仅 3 类：认证 / 订单 / 资金） */
+const MESSAGES = [
+  { msgId: 1, type: 'order', title: '商家已接单', content: '您的订单 20260927003 商家已接单，正在由门店配送，请留意收货。', time: '2026-09-28 18:20', read: false },
+  { msgId: 2, type: 'fund', title: '农户收益已结算', content: '本期助农增收 ¥1,286.30 已按 T+1 人工结算完成。', time: '2026-09-28 09:00', read: false },
+  { msgId: 3, type: 'cert', title: '农户认证通过', content: '「李大哥家庭农场」的助残农户认证已通过审核，感谢您的支持。', time: '2026-09-26 15:42', read: true },
+  { msgId: 4, type: 'order', title: '待付款提醒', content: '订单 20260930001 将在 15 分钟内自动取消，请尽快完成支付。', time: '2026-09-29 10:13', read: true },
+];
+
+/** 搜索热词 */
+const HOT_KEYWORDS = ['土鸡蛋', '五常大米', '竹编', '土蜂蜜', '有机番茄', '黑木耳', '苹果'];
+
+/**
+ * 初始订单（演示数据）
+ * v0.4 社区履约：全部为挂店订单，fulfillType 1 到店自提 / 2 商家配送，
+ * 旧的快递发货单已移除；配送单的 express 仅承载「门店配送」轨迹。
+ */
+function buildInitialOrders() {
+  const now = Date.now();
+  const min = 60 * 1000;
+  function mkItem(goodsId, skuIndex, qty) {
+    const g = GOODS.filter(function (x) { return x.goodsId === goodsId; })[0];
+    const sku = g.skus[skuIndex] || g.skus[0];
+    return {
+      goodsId: g.goodsId,
+      skuId: sku.skuId,
+      goodsName: g.name,
+      spec: sku.specName,
+      image: g.mainImage,
+      price: sku.price,
+      qty: qty,
+      farmerId: g.farmerId,
+      farmerName: g.farmerName,
+      farmerIncome: Math.round(sku.price * qty * 0.75),
+    };
+  }
+  function sumItems(items) {
+    return items.reduce(function (s, i) { return s + i.price * i.qty; }, 0);
+  }
+  function mk(o) {
+    const total = sumItems(o.items);
+    // 配送费按门店口径（演示单统一 ¥3）；自提免配送费
+    const deliveryFee = o.fulfillType === 2 ? 300 : 0;
+    const isPickup = o.fulfillType === 1;
+    return {
+      orderNo: o.orderNo,
+      userId: 1,
+      status: o.status,
+      createTime: o.createTime,
+      payTime: o.payTime || null,
+      shipTime: o.shipTime || null,
+      receiveTime: o.receiveTime || null,
+      finishTime: o.finishTime || null,
+      cancelTime: o.cancelTime || null,
+      totalAmount: total,
+      freightAmount: deliveryFee,
+      payAmount: total + deliveryFee,
+      remark: '',
+      // 自提单无收货地址，到店取货
+      receiverName: isPickup ? '' : '杨小满',
+      receiverPhone: isPickup ? '' : '13800001234',
+      receiverAddress: isPickup ? '' : '湖南省长沙市岳麓区 麓谷大道 88 号 创客大厦 12F',
+      // v0.4 社区履约字段
+      shopId: o.shopId,
+      fulfillType: o.fulfillType,
+      pickupCode: o.pickupCode || '',
+      pickupTime: o.pickupTime || null,
+      deliverTime: o.deliverTime || null,
+      deliveryFee: deliveryFee,
+      distanceM: o.distanceM || 0,
+      parentOrderNo: '',
+      inviterUserId: 0,
+      express: o.express || null,
+      refund: o.refund || null,
+      items: o.items,
+    };
+  }
+  return [
+    // 待付款：自提单，创建于 3 分钟前，倒计时剩余约 12 分钟
+    mk({
+      orderNo: '20260930001', status: 0, createTime: now - 3 * min,
+      shopId: 14, fulfillType: 1,
+      items: [mkItem(2, 0, 2)],
+    }),
+    // 待接单：配送单（超 24h 未接单，演示运营端逾期提醒）
+    mk({
+      orderNo: '20260928002', status: 1, createTime: now - 2 * 24 * 60 * min, payTime: now - 2 * 24 * 60 * min + 90 * 1000,
+      shopId: 14, fulfillType: 2,
+      items: [mkItem(2, 0, 1), mkItem(9, 0, 2)],
+    }),
+    // 待收货：配送单，门店已接单配送中
+    mk({
+      orderNo: '20260927003', status: 2, createTime: now - 3 * 24 * 60 * min, payTime: now - 3 * 24 * 60 * min + 60 * 1000,
+      shipTime: now - 3 * 24 * 60 * min + 6 * 60 * min,
+      shopId: 17, fulfillType: 2,
+      items: [mkItem(5, 0, 2)],
+      express: {
+        company: '刘姐生态养殖场·社区直供点配送',
+        no: 'PS60927003',
+        traces: [
+          { time: '2026-09-27 20:12', text: '【配送中】骑手正在赶往您所在的小区，请保持电话畅通' },
+          { time: '2026-09-27 18:40', text: '【门店已接单】商品备货完成，已交由骑手配送' },
+          { time: '2026-09-27 18:20', text: '【门店已接单】正在备货，预计 35 分钟内送达' },
+        ],
+      },
+    }),
+    // 已完成：自提单（自提码 4321 与运营端审计日志口径一致）
+    mk({
+      orderNo: '20260925004', status: 3, createTime: now - 5 * 24 * 60 * min, payTime: now - 5 * 24 * 60 * min + 60 * 1000,
+      shipTime: null, receiveTime: now - 2 * 24 * 60 * min, finishTime: now - 2 * 24 * 60 * min,
+      shopId: 19, fulfillType: 1, pickupCode: '4321', pickupTime: now - 5 * 24 * 60 * min + 5 * 60 * min,
+      items: [mkItem(7, 0, 1)],
+    }),
+    // 已完成：配送单，已送达
+    mk({
+      orderNo: '20260922005', status: 3, createTime: now - 8 * 24 * 60 * min, payTime: now - 8 * 24 * 60 * min + 30 * 1000,
+      shipTime: now - 8 * 24 * 60 * min + 4 * 60 * min, receiveTime: now - 5 * 24 * 60 * min, finishTime: now - 5 * 24 * 60 * min,
+      shopId: 15, fulfillType: 2,
+      items: [mkItem(3, 0, 1), mkItem(10, 0, 1)],
+      express: {
+        company: '赵大叔果园·社区直供点配送',
+        no: 'PS60922005',
+        traces: [
+          { time: '2026-09-22 17:20', text: '【已送达】商品已送达，感谢您对社区门店的信任' },
+          { time: '2026-09-22 16:45', text: '【配送中】骑手正在赶往您所在的小区' },
+          { time: '2026-09-22 16:10', text: '【门店已接单】商品备货完成，已交由骑手配送' },
+        ],
+      },
+    }),
+    // 已退款：自提单，完成后申请售后退款
+    mk({
+      orderNo: '20260915006', status: 6, createTime: now - 15 * 24 * 60 * min, payTime: now - 15 * 24 * 60 * min + 30 * 1000,
+      shipTime: null, receiveTime: now - 12 * 24 * 60 * min, finishTime: now - 12 * 24 * 60 * min,
+      shopId: 18, fulfillType: 1,
+      items: [mkItem(6, 0, 1)],
+      refund: { refundNo: 'RF20260916001', reason: '商品变质或损坏', desc: '到家后发现木耳受潮。', amount: 2250, status: 3, applyTime: '2026-09-16 10:20' },
+    }),
+  ];
+}
+
+/** 用户初始信息 */
+const USER = {
+  userId: 1,
+  nickname: '爱心用户 1234',
+  avatar: '',
+  roleTag: '助残同行者',
+  couponCount: 2,
+  isLogin: false,
+};
+
+/* ==================================================================
+ * 农户侧（助残农户端，M8）
+ * 小程序端只承载「农户本人」的认证材料提交、认证状态、只读收益账单
+ * 与材料访问记录；审核动作在运营端 admin-web 完成（一级审核，提交人不可自审）。
+ * 合规红线：身份证号 / 残疾证号一律不入前端数据，证件材料认证通过后 24h 内删除。
+ * ================================================================== */
+
+/** 当前登录用户绑定的农户档案（默认未入驻，可完整走「提交认证 → 待审核 → 已认证」） */
+const FARMER_SELF = {
+  farmerId: 1,
+  name: '',
+  contactName: '',
+  phone: '',
+  region: [],
+  regionText: '',
+  disabilityType: '',
+  manageType: '',
+  certStatus: -1, // -1 未入驻 / 0 待审核 / 1 已认证 / 2 已驳回
+  submitTime: 0,
+  certTime: 0,
+  rejectReason: '',
+  materialDeleted: false,
+  materials: [], // [{ type, name, uploadTime }]
+};
+
+/** 收益明细种子（只读；农户到手 = 订单实付 × 0.68，与运营端 seed 口径一致） */
+const FARMER_INCOME_SEED = [
+  { orderNo: '20260928150231', date: '2026-09-28', goodsName: '高山有机番茄 3斤装', spec: '3斤装', qty: 2, amountFen: 2560, settleStatus: 0, settleDate: '' },
+  { orderNo: '20260928104412', date: '2026-09-28', goodsName: '现摘菜心 2斤装', spec: '2斤装', qty: 3, amountFen: 2670, settleStatus: 0, settleDate: '' },
+  { orderNo: '20260927193005', date: '2026-09-27', goodsName: '有机小白菜 1.5斤装', spec: '1.5斤装', qty: 4, amountFen: 2760, settleStatus: 0, settleDate: '' },
+  { orderNo: '20260927151220', date: '2026-09-27', goodsName: '高山有机番茄 3斤装', spec: '5斤装', qty: 1, amountFen: 2080, settleStatus: 0, settleDate: '' },
+  { orderNo: '20260926180833', date: '2026-09-26', goodsName: '现摘菜心 2斤装', spec: '4斤装', qty: 2, amountFen: 3360, settleStatus: 1, settleDate: '2026-09-27' },
+  { orderNo: '20260926112207', date: '2026-09-26', goodsName: '高山有机番茄 3斤装', spec: '3斤装', qty: 5, amountFen: 6400, settleStatus: 1, settleDate: '2026-09-27' },
+  { orderNo: '20260925164059', date: '2026-09-25', goodsName: '有机小白菜 1.5斤装', spec: '3斤装', qty: 2, amountFen: 2560, settleStatus: 1, settleDate: '2026-09-26' },
+  { orderNo: '20260925093318', date: '2026-09-25', goodsName: '现摘菜心 2斤装', spec: '2斤装', qty: 6, amountFen: 5340, settleStatus: 1, settleDate: '2026-09-26' },
+  { orderNo: '20260924175902', date: '2026-09-24', goodsName: '高山有机番茄 3斤装', spec: '5斤装', qty: 3, amountFen: 6240, settleStatus: 1, settleDate: '2026-09-25' },
+  { orderNo: '20260924120541', date: '2026-09-24', goodsName: '有机小白菜 1.5斤装', spec: '1.5斤装', qty: 2, amountFen: 1380, settleStatus: 1, settleDate: '2026-09-25' },
+  { orderNo: '20260923182116', date: '2026-09-23', goodsName: '现摘菜心 2斤装', spec: '4斤装', qty: 1, amountFen: 1680, settleStatus: 1, settleDate: '2026-09-24' },
+  { orderNo: '20260923140903', date: '2026-09-23', goodsName: '高山有机番茄 3斤装', spec: '3斤装', qty: 4, amountFen: 5120, settleStatus: 1, settleDate: '2026-09-24' },
+  { orderNo: '20260922152744', date: '2026-09-22', goodsName: '有机小白菜 1.5斤装', spec: '3斤装', qty: 3, amountFen: 3840, settleStatus: 1, settleDate: '2026-09-23' },
+  { orderNo: '20260922103827', date: '2026-09-22', goodsName: '现摘菜心 2斤装', spec: '2斤装', qty: 2, amountFen: 1780, settleStatus: 1, settleDate: '2026-09-23' },
+  { orderNo: '20260921154403', date: '2026-09-21', goodsName: '高山有机番茄 3斤装', spec: '5斤装', qty: 12, amountFen: 24960, settleStatus: 1, settleDate: '2026-09-22' },
+  { orderNo: '20260921093310', date: '2026-09-21', goodsName: '现摘菜心 2斤装', spec: '4斤装', qty: 10, amountFen: 16800, settleStatus: 1, settleDate: '2026-09-22' },
+  { orderNo: '20260920162945', date: '2026-09-20', goodsName: '高山有机番茄 3斤装', spec: '3斤装', qty: 15, amountFen: 19200, settleStatus: 1, settleDate: '2026-09-21' },
+  { orderNo: '20260919174002', date: '2026-09-19', goodsName: '有机小白菜 1.5斤装', spec: '1.5斤装', qty: 20, amountFen: 13800, settleStatus: 1, settleDate: '2026-09-20' },
+  { orderNo: '20260919100833', date: '2026-09-19', goodsName: '现摘菜心 2斤装', spec: '2斤装', qty: 16, amountFen: 14240, settleStatus: 1, settleDate: '2026-09-20' },
+  { orderNo: '20260918153921', date: '2026-09-18', goodsName: '高山有机番茄 3斤装', spec: '5斤装', qty: 8, amountFen: 16640, settleStatus: 1, settleDate: '2026-09-19' },
+  { orderNo: '20260830112840', date: '2026-08-30', goodsName: '现摘菜心 2斤装', spec: '2斤装', qty: 9, amountFen: 8010, settleStatus: 1, settleDate: '2026-08-31' },
+  { orderNo: '20260828094512', date: '2026-08-28', goodsName: '高山有机番茄 3斤装', spec: '3斤装', qty: 11, amountFen: 14080, settleStatus: 1, settleDate: '2026-08-29' },
+];
+
+const FARMER_INCOME = FARMER_INCOME_SEED.map(function (r, i) {
+  return {
+    incomeId: i + 1,
+    orderNo: r.orderNo,
+    date: r.date,
+    goodsName: r.goodsName,
+    spec: r.spec,
+    qty: r.qty,
+    amountFen: r.amountFen,
+    incomeFen: Math.round(r.amountFen * 0.68),
+    settleStatus: r.settleStatus,
+    settleDate: r.settleDate,
+  };
+});
+
+/** 材料访问记录（合规留痕；初始为空，认证提交后由审核动作写入） */
+const FARMER_MATERIAL_LOGS = [];
+
+module.exports = {
+  IMG: IMG,
+  FARMERS: FARMERS,
+  CATEGORIES: CATEGORIES,
+  GOODS: GOODS,
+  GOODS_SKU: GOODS_SKU,
+  BANNERS: BANNERS,
+  CHARITY_ZONE: CHARITY_ZONE,
+  PLATFORM_STAT: PLATFORM_STAT,
+  ADDRESSES: ADDRESSES,
+  MESSAGES: MESSAGES,
+  HOT_KEYWORDS: HOT_KEYWORDS,
+  USER: USER,
+  FARMER_SELF: FARMER_SELF,
+  FARMER_INCOME: FARMER_INCOME,
+  FARMER_MATERIAL_LOGS: FARMER_MATERIAL_LOGS,
+  buildInitialOrders: buildInitialOrders,
+};

@@ -1,0 +1,351 @@
+.page {
+  min-height: 100vh;
+  background: #F6F2E9;
+  position: relative;
+}
+
+/* ---------------- 顶部浮层 ---------------- */
+.d-nav {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 95;
+  background: rgba(255, 255, 255, 0.92);
+}
+.d-nav-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 88rpx;
+  padding: 0 27rpx;
+}
+.d-nav-mid {
+  display: flex;
+  gap: 15rpx;
+}
+.d-btn {
+  width: 62rpx;
+  height: 62rpx;
+  border-radius: 50%;
+  background: #fff;
+  border: 1rpx solid #E9E3D6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.08);
+}
+.d-btn-reset {
+  padding: 0;
+  margin: 0;
+  line-height: 1;
+}
+.d-btn-reset::after {
+  border: none;
+}
+.d-btn-ic {
+  width: 31rpx;
+  height: 31rpx;
+}
+
+/* ---------------- 主图 ---------------- */
+.d-hero-wrap {
+  position: relative;
+}
+.d-hero {
+  width: 100%;
+  height: 750rpx;
+  background: #EFEBE0;
+}
+.d-hero-pic {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.d-hero-sk {
+  width: 100%;
+  height: 750rpx;
+  border-radius: 0;
+}
+.d-hero-idx {
+  position: absolute;
+  right: 27rpx;
+  bottom: 60rpx;
+  background: rgba(28, 32, 26, 0.5);
+  color: #fff;
+  font-size: 20rpx;
+  padding: 5rpx 16rpx;
+  border-radius: 999rpx;
+  z-index: 6;
+}
+
+/* ---------------- 内容区（上浮压主图） ---------------- */
+.d-main {
+  background: #F6F2E9;
+  border-radius: 46rpx 46rpx 0 0;
+  margin-top: -38rpx;
+  position: relative;
+  z-index: 2;
+  padding: 31rpx 31rpx 0;
+}
+.d-sk-line {
+  border-radius: 12rpx;
+}
+
+.d-price-row {
+  display: flex;
+  align-items: baseline;
+  gap: 19rpx;
+}
+.d-price {
+  font-size: 50rpx;
+  font-weight: 900;
+  line-height: 1;
+}
+.d-price .cur {
+  font-size: 26rpx;
+}
+.d-origin {
+  font-size: 21rpx;
+  color: #A8A294;
+  text-decoration: line-through;
+}
+.d-sold {
+  margin-left: auto;
+  font-size: 21rpx;
+  color: #A8A294;
+}
+
+.d-name {
+  font-size: 33rpx;
+  font-weight: 600;
+  line-height: 1.5;
+  margin: 15rpx 0 19rpx;
+  color: #26231E;
+}
+
+.d-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+/* ---------------- 农户卡 ---------------- */
+.farmer-card {
+  display: flex;
+  align-items: center;
+  gap: 19rpx;
+  background: #fff;
+  border-radius: 27rpx;
+  padding: 23rpx;
+  margin-top: 27rpx;
+  border: 1rpx solid #E9E3D6;
+}
+.farmer-av {
+  width: 73rpx;
+  height: 73rpx;
+  border-radius: 50%;
+  background: #E4F1E9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.farmer-av-ic {
+  width: 38rpx;
+  height: 38rpx;
+}
+.farmer-tt-wrap {
+  flex: 1;
+  min-width: 0;
+}
+.farmer-tt {
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #26231E;
+}
+.farmer-st {
+  font-size: 20rpx;
+  color: #2E6B4A;
+  margin-top: 4rpx;
+}
+.farmer-more {
+  display: flex;
+  align-items: center;
+  gap: 4rpx;
+  font-size: 20rpx;
+  color: #A8A294;
+  flex-shrink: 0;
+}
+.farmer-more-ic {
+  width: 21rpx;
+  height: 21rpx;
+}
+
+/* ---------------- 规格 / 数量 ---------------- */
+.opt-card {
+  background: #fff;
+  border-radius: 27rpx;
+  margin-top: 23rpx;
+  padding: 27rpx;
+  border: 1rpx solid #E9E3D6;
+}
+.opt-t {
+  font-size: 25rpx;
+  font-weight: 600;
+  margin-bottom: 19rpx;
+  color: #26231E;
+}
+
+.specs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 15rpx;
+}
+.sp {
+  font-size: 23rpx;
+  padding: 13rpx 27rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid #E9E3D6;
+  color: #6F6A5E;
+  background: #FAF8F2;
+}
+.sp.on {
+  border-color: #2E6B4A;
+  color: #2E6B4A;
+  background: #E4F1E9;
+  font-weight: 600;
+}
+.sp.off {
+  color: #C9C4B8;
+  background: #F2EFE7;
+}
+
+.qty-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 27rpx;
+}
+.qty-t {
+  margin-bottom: 0;
+}
+.stock-tip {
+  font-size: 21rpx;
+  color: #A8A294;
+  margin-top: 17rpx;
+}
+
+/* ---------------- 服务承诺 ---------------- */
+.svc {
+  display: flex;
+  gap: 30rpx;
+  margin-top: 27rpx;
+  flex-wrap: wrap;
+}
+.svc-it {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  font-size: 21rpx;
+  color: #6F6A5E;
+}
+.svc-ic {
+  width: 26rpx;
+  height: 26rpx;
+}
+
+.d-desc {
+  font-size: 24rpx;
+  color: #6F6A5E;
+  line-height: 1.8;
+}
+
+/* ---------------- 底部操作栏 ---------------- */
+.d-action {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 96;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  gap: 15rpx;
+  padding: 19rpx 27rpx;
+  border-top: 1rpx solid #E9E3D6;
+}
+.d-mini {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4rpx;
+  font-size: 18rpx;
+  color: #6F6A5E;
+  width: 76rpx;
+  flex-shrink: 0;
+}
+.d-mini-ic {
+  width: 38rpx;
+  height: 38rpx;
+}
+.d-mini-badge {
+  position: absolute;
+  top: -10rpx;
+  right: 4rpx;
+  min-width: 28rpx;
+  height: 28rpx;
+  padding: 0 6rpx;
+  border-radius: 999rpx;
+  background: #D64541;
+  color: #fff;
+  font-size: 17rpx;
+  line-height: 28rpx;
+  text-align: center;
+  box-sizing: border-box;
+}
+.d-btn-addc {
+  flex: 1;
+  background: #E8933F;
+  color: #fff;
+}
+.d-btn-buy {
+  flex: 1;
+  background: #2E6B4A;
+  color: #fff;
+}
+
+/* ---------------- 空态 / 下架 ---------------- */
+.d-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 260rpx 60rpx;
+  color: #A8A294;
+}
+.d-empty-ic {
+  width: 130rpx;
+  height: 130rpx;
+  margin-bottom: 30rpx;
+}
+.d-empty-t {
+  font-size: 31rpx;
+  color: #26231E;
+  font-weight: 600;
+}
+.d-empty-d {
+  font-size: 24rpx;
+  color: #A8A294;
+  margin-top: 14rpx;
+}
+.d-empty-btn {
+  margin-top: 44rpx;
+  background: #2E6B4A;
+  color: #fff;
+  border-radius: 999rpx;
+  padding: 19rpx 60rpx;
+  font-size: 27rpx;
+  font-weight: 600;
+}

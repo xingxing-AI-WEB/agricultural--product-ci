@@ -1,0 +1,79 @@
+<view class="page">
+  <nav-bar mode="title" title="助残专区" back="{{true}}" />
+
+  <!-- 专区头卡 -->
+  <view class="fl-hero">
+    <view class="fl-hero-hd">
+      <text class="fl-hero-t serif">助残增收专区</text>
+      <text class="fl-hero-sub">收益直达农户</text>
+    </view>
+    <view class="fl-hero-desc">每一位农户都已完成残疾人身份认证。订单收益直达农户，平台不抽成、不做资金池。</view>
+  </view>
+
+  <!-- 残疾类型筛选 -->
+  <scroll-view class="fl-filters" scroll-x="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}">
+    <view class="fl-filters-inner">
+      <view
+        wx:for="{{filters}}"
+        wx:key="key"
+        class="chip {{filter === item.key ? 'on' : ''}}"
+        data-key="{{item.key}}"
+        bindtap="onFilterTap"
+      >{{item.name}}</view>
+    </view>
+  </scroll-view>
+
+  <!-- 农户列表 -->
+  <view class="fl-body">
+    <view wx:if="{{firstLoading}}" class="fl-list">
+      <view wx:for="{{[1,2,3]}}" wx:key="*this" class="fl-sk sk"></view>
+    </view>
+
+    <block wx:elif="{{list.length}}">
+      <view class="fl-list">
+        <view
+          wx:for="{{list}}"
+          wx:key="farmerId"
+          class="fl-card"
+          data-id="{{item.farmerId}}"
+          bindtap="onFarmerTap"
+        >
+          <view class="fl-av">
+            <view class="ic ic-user-green fl-av-ic"></view>
+          </view>
+          <view class="fl-info">
+            <view class="fl-nm">{{item.name}}</view>
+            <view class="fl-meta">
+              <text class="fl-tag">{{item.disabilityType}}残疾</text>
+              <text class="fl-tag">{{item.businessType}}</text>
+              <text class="fl-region">{{item.region}}</text>
+            </view>
+            <view class="fl-story ellipsis">{{item.storyBrief}}</view>
+          </view>
+          <view class="fl-right">
+            <view class="fl-income">¥{{item.incomeText}}<text class="fl-income-u">万</text></view>
+            <view class="fl-income-lb">累计增收</view>
+          </view>
+        </view>
+      </view>
+      <view wx:if="{{loading}}" class="fl-tip">正在加载…</view>
+      <view wx:elif="{{!hasMore}}" class="fl-tip">— 已经到底啦 —</view>
+    </block>
+
+    <empty
+      wx:elif="{{failed}}"
+      icon="warn"
+      iconColor="ink3"
+      text="加载失败，请重试"
+      actionText="重新加载"
+      bind:action="onRetry"
+    />
+    <empty wx:else icon="shield" iconColor="ink3" text="该筛选下暂无农户" />
+  </view>
+
+  <!-- 合规说明 -->
+  <view class="fl-notice">
+    <view class="ic ic-shield-check-green fl-notice-ic"></view>
+    <text>为保护残疾人农户隐私，平台仅展示经脱敏处理的身份类型与所在地区，不展示任何证件号码。</text>
+  </view>
+</view>

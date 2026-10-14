@@ -1,0 +1,152 @@
+/**
+ * 助残专区（C 端只读）与农户侧（助残农户端 M8）
+ *
+ * 合规红线：
+ * - C 端**不下发**身份证号 / 残疾证号，只给脱敏字段（残疾类型 + 省·市·村）
+ * - 认证材料仅审核人员在审核期间可查看，且每次查看写 material_access_log
+ * - 认证通过后 24 小时内删除证件材料（定时任务执行，见 sweep.js）
+ */
+
+const rules = require('../rules');
+const sweepTask = require('../sweep');
+const util = require('../util');
+const { bizError } = require('../http');
+
+module.exports = {
+  /* ---------------- 助残专区（买家可见） ---------------- */
+  'GET /api/mp/farmer/list': {
+    handle: function (ctx) {
+      let list = ctx.d.farmers.filter(function (f) { return f.certStatus === 1; });
+      if (ctx.q.disabilityType) {
+        list = list.filter(function (f) { return f.disabilityType === ctx.q.disabilityType; });
+      }
+      const mapped = list.map(rules.farmerBrief);
+      return rules.paginate(mapped, ctx.q.pageNum, ctx.q.pageSize || 20);
+    },
+  },
+
+  'GET /api/mp/farmer/detail': {
+    handle: function (ctx) {
+      const f = ctx.d.farmers.filter(function (x) { return String(x.farmerId) === String(ctx.q.farmerId); })[0];
+      if (!f) throw bizError(40402, '农户不存在');
+      return rules.farmerDetail(f);
+    },
+  },
+
+  /* ---------------- 农户侧（本人视角） ---------------- */
+  'GET /api/mp/farmer/center': {
+    auth: 'mp',
+    handle: function (ctx) {
+      return rules.farmerCenterPayload(ctx.d);
+    },
+  },
+
+  'GET /api/mp/farmer/cert': {
+    auth: 'mp',
+    handle: function (ctx) {
+      return rules.farmerCertPayload(ctx.d);
+    },
+  },
+
+  'POST /api/mp/farmer/cert/submit': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const q = ctx.q;
+      const f = ctx.d.farmerSelf;
+
+      if (!q.name || !String(q.name).trim()) throw bizError(40030, '请填写农户 / 农场名称');
+      if (!q.contactName || !String(q.contactName).trim()) throw bizError(40030, '请填写联系人姓名');
+      if (!/^1[3-9]\d{9}$/.test(String(q.phone || '').trim())) throw bizError(40030, '请填写正确的联系手机号');
+      if (!q.regionText) throw bizError(40030, '请选择所在地区');
+      if (rules.DISABILITY_TYPES.indexOf(q.disabilityType) < 0) throw bizError(40030, '请选择残疾类型');
+      if (rules.MANAGE_TYPES.indexOf(q.manageType) < 0) throw bizError(40030, '请选择经营类型');
+      if (!q.agreed) throw bizError(40030, '请先阅读并同意《认证信息采集与使用授权》');
+
+      const uploaded = q.materials || [];
+      const uploadedKeys = uploaded.map(function (m) { return m.type; });
+      const missing = rules.FARMER_MATERIAL_TYPES.filter(function (t) {
+        return t.required && uploadedKeys.indexOf(t.key) < 0;
+      });
+      if (missing.length) throw bizError(40030, '请上传' + missing[0].name);
+
+      f.name = String(q.name).trim();
+      f.contactName = String(q.contactName).trim();
+      f.phone = String(q.phone).trim();
+      f.region = q.region || [];
+      f.regionText = q.regionText;
+      f.disabilityType = q.disabilityType;
+      f.manageType = q.manageType;
+      f.certStatus = 0;
+      f.submitTime = Date.now();
+      f.certTime = 0;
+      f.rejectReason = '';
+      f.materialDeleted = false;
+      f.materials = uploaded.map(function (m) {
+        return { type: m.type, name: m.name || '', uploadTime: Date.now() };
+      });
+
+      sweepTask.pushMessage(
+        ctx.d,
+        'cert',
+        '认证材料已提交',
+        '「' + f.name + '」的助残农户认证材料已提交，运营会在 1 个工作日内完成审核。'
+      );
+      ctx.save();
+      return rules.farmerCertPayload(ctx.d);
+    },
+  },
+
+  'GET /api/mp/farmer/income': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const f = ctx.d.farmerSelf;
+      const summary = rules.farmerIncomeSummary(ctx.d);
+      const pageSize = ctx.q.pageSize || 10;
+      if (f.certStatus !== 1) {
+        return {
+          certified: false,
+          summary: summary,
+          list: [],
+          total: 0,
+          pageNum: 1,
+          pageSize: pageSize,
+          hasMore: false,
+        };
+      }
+      let rows = ctx.d.farmerIncome.filter(function (r) { return r.farmerId === f.farmerId; });
+      if (ctx.q.settleStatus !== undefined && ctx.q.settleStatus !== '' && ctx.q.settleStatus !== null) {
+        rows = rows.filter(function (r) { return String(r.settleStatus) === String(ctx.q.settleStatus); });
+      }
+      const page = rules.paginate(rows, ctx.q.pageNum, pageSize);
+      page.list = page.list.map(rules.farmerIncomeRow);
+      return Object.assign({ certified: true, summary: summary, settleText: 'T+1 人工结算' }, page);
+    },
+  },
+
+  'GET /api/mp/farmer/material-log': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const f = ctx.d.farmerSelf;
+      // 直接查库（只读、按农户过滤），不把审计表整表读进快照
+      return require('../store').listMaterialLogs({
+        farmerId: f.farmerId,
+        pageNum: 1,
+        pageSize: 50,
+      }).then(function (pageData) {
+        return {
+          list: pageData.list.map(function (l) {
+            const ts = l.time || Date.parse(l.createTime) || Date.now();
+            return Object.assign({}, l, {
+              materialTypeText: rules.materialTypeMeta(l.materialType).name,
+              timeText: util.formatTime(ts, 'YYYY-MM-DD HH:mm'),
+            });
+          }),
+          retentionHours: 24,
+          materialDeleted: !!f.materialDeleted,
+          certStatus: f.certStatus,
+          notice: '认证材料属敏感个人信息，仅认证审核人员在审核期间可查看，且每次查看都会留痕。认证通过后 24 小时内自动删除。',
+        };
+      });
+    },
+  },
+};

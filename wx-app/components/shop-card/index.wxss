@@ -1,0 +1,195 @@
+/* 门店卡片（M2 · LBS） */
+
+.sc {
+  display: flex;
+  gap: 19rpx;
+  background: #fff;
+  border: 1rpx solid #E9E3D6;
+  border-radius: 27rpx;
+  padding: 22rpx;
+  align-items: flex-start;
+}
+
+.sc-logo {
+  width: 108rpx;
+  height: 108rpx;
+  border-radius: 21rpx;
+  background: #E4F1E9;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sc-logo-img {
+  width: 100%;
+  height: 100%;
+}
+.sc-logo-txt {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #2E6B4A;
+  text-align: center;
+  line-height: 30rpx;
+  padding: 0 8rpx;
+  /* 名称过长时省略，保证头像区域不被撑破 */
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+.sc-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+/* 第一行：门店名 + 距离 */
+.sc-row1 {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+.sc-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 29rpx;
+  font-weight: 700;
+  color: #26231C;
+  line-height: 38rpx;
+}
+.sc-dist {
+  display: flex;
+  align-items: center;
+  gap: 4rpx;
+  flex-shrink: 0;
+  font-size: 22rpx;
+  padding: 3rpx 11rpx;
+  border-radius: 999rpx;
+  background: #E4F1E9;
+  color: #2E6B4A;
+}
+.sc-dist-ic {
+  width: 20rpx;
+  height: 20rpx;
+}
+/* 1~2km 档用琥珀色，和 1km 内做视觉区分 */
+.sc-dist.t1 {
+  background: #FBEEDD;
+  color: #C96A20;
+}
+.sc-dist-ic.t1 {
+  background-image: none;
+}
+.sc-dist.t2 {
+  background: #EFEBE0;
+  color: #6F6A5E;
+}
+
+/* 第二行：类型 / 评分 / 销量 */
+.sc-row2 {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  font-size: 22rpx;
+}
+.sc-type {
+  background: #EFEBE0;
+  color: #6F6A5E;
+  padding: 3rpx 11rpx;
+  border-radius: 999rpx;
+}
+.sc-score {
+  color: #C96A20;
+}
+.sc-sold {
+  color: #A8A294;
+}
+
+/* 第三行：履约能力 */
+.sc-row3 {
+  display: flex;
+}
+.sc-ful {
+  display: flex;
+  gap: 16rpx;
+  flex-wrap: wrap;
+}
+.sc-ff {
+  display: flex;
+  align-items: center;
+  gap: 5rpx;
+  font-size: 22rpx;
+  color: #2E6B4A;
+}
+.sc-ff-ic {
+  width: 22rpx;
+  height: 22rpx;
+}
+
+/* 第四行：营业时间 + 地址 */
+.sc-row4 {
+  display: flex;
+  gap: 12rpx;
+  font-size: 21rpx;
+  color: #A8A294;
+}
+.sc-hours {
+  flex-shrink: 0;
+  color: #6F6A5E;
+}
+.sc-addr {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 右侧：档位 + 电话 */
+.sc-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-shrink: 0;
+  align-self: stretch;
+  gap: 12rpx;
+}
+.sc-tier {
+  font-size: 20rpx;
+  padding: 3rpx 9rpx;
+  border-radius: 8rpx;
+  white-space: nowrap;
+  background: #E4F1E9;
+  color: #2E6B4A;
+}
+.sc-tier.t1 {
+  background: #FBEEDD;
+  color: #C96A20;
+}
+.sc-call {
+  width: 40rpx;
+  height: 40rpx;
+}
+
+/* compact 模式：首页横向滑动卡片，纵向排布、宽度固定 */
+.sc-compact {
+  width: 340rpx;
+  flex-direction: column;
+  padding: 19rpx;
+  box-sizing: border-box;
+}
+.sc-compact .sc-logo {
+  width: 100%;
+  height: 176rpx;
+}
+.sc-compact .sc-side {
+  flex-direction: row;
+  align-items: center;
+  align-self: auto;
+}
+.sc-compact .sc-row4 {
+  flex-direction: column;
+  gap: 4rpx;
+}

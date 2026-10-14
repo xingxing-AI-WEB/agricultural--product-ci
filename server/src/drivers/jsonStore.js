@@ -1,0 +1,324 @@
+// 单文件 JSON 驱动（离线演示 / 自动化测试 / 零依赖启动）
+//
+// 与 MySQL 驱动保持**完全相同的作用域语义**：
+//   readScope() 深拷贝出一份请求级快照（互不干扰），commit() 时整体落盘。
+// 差别只在：JSON 驱动按「整份文件」写，MySQL 驱动按「脏实体」写。
+
+const fs = require('fs');
+const path = require('path');
+const config = require('../config');
+const scope = require('../scope');
+const { buildSeed } = require('../seed');
+const { relinkSkus } = require('../hydrate');
+const { trackSnapshot } = require('../track');
+
+const DATA_DIR = config.json.dataDir;
+const DB_FILE = path.join(DATA_DIR, 'db.json');
+
+let db = null;
+let writeQueue = Promise.resolve();
+
+function migrate(d) {
+  const seed = buildSeed();
+  if (!d.farmerSelf) d.farmerSelf = seed.farmerSelf;
+  if (!d.farmerIncome) d.farmerIncome = seed.farmerIncome;
+  if (!d.materialLogs) d.materialLogs = [];
+  if (!d.farmerMaterials) d.farmerMaterials = seed.farmerMaterials;
+  if (!d.carts) d.carts = [];
+  if (!d.auditLogs) d.auditLogs = [];
+  if (!d.idempotents) d.idempotents = {};
+  if (!d.trackEvents) d.trackEvents = [];
+  if (!d.roles) d.roles = seed.roles;
+  if (!d.contents) d.contents = seed.contents;
+  if (!d.settlements) d.settlements = seed.settlements;
+  if (!d.debts) d.debts = seed.debts;
+  if (!d.adminMessages) d.adminMessages = seed.adminMessages;
+  if (!d.adminUsers) d.adminUsers = seed.adminUsers;
+  // ---- v0.4 社区电商转型 ----
+  if (!d.shops) d.shops = seed.shops || [];
+  if (!d.agents) d.agents = seed.agents || [];
+  if (!d.distributors) d.distributors = [];
+  if (!d.commissionRecords) d.commissionRecords = [];
+  if (!d.merchantSettlements) d.merchantSettlements = [];
+  if (!d.platformLedger) d.platformLedger = [];
+  if (!d.pickupRecords) d.pickupRecords = [];
+  // user 单实体新字段
+  if (d.user) {
+    if (d.user.inviteCode === undefined) d.user.inviteCode = '';
+    if (d.user.inviterUserId === undefined) d.user.inviterUserId = 0;
+  }
+  // goods 新字段
+  (d.goods || []).forEach(function (g) {
+    if (g.shopId === undefined) g.shopId = 0;
+    if (g.lng === undefined) g.lng = 0;
+    if (g.lat === undefined) g.lat = 0;
+    if (g.geoHash === undefined) g.geoHash = '';
+    if (!g.fulfillTypes || !g.fulfillTypes.length) g.fulfillTypes = ['pickup', 'delivery'];
+  });
+  // orders 新字段
+  (d.orders || []).forEach(function (o) {
+    if (o.shopId === undefined) o.shopId = 0;
+    if (o.fulfillType === undefined) o.fulfillType = 0;
+    if (o.pickupCode === undefined) o.pickupCode = '';
+    if (o.deliveryFee === undefined) o.deliveryFee = 0;
+    if (o.distanceM === undefined) o.distanceM = 0;
+    if (o.inviterUserId === undefined) o.inviterUserId = 0;
+  });
+  // addresses 新字段
+  (d.addresses || []).forEach(function (a) {
+    if (a.addrType === undefined) a.addrType = 1;
+  });
+  // shops 履约字段（老库补齐，缺省按「支持自提+配送」处理，与 seed 一致）
+  const BIZ_F = require('../../config').BIZ.fulfill;
+  (d.shops || []).forEach(function (s) {
+    if (s.pickupEnabled === undefined) s.pickupEnabled = 1;
+    if (s.deliveryEnabled === undefined) s.deliveryEnabled = 1;
+    if (s.deliveryRangeM === undefined) s.deliveryRangeM = BIZ_F.deliveryRangeM;
+    if (s.deliveryFeeFen === undefined) s.deliveryFeeFen = BIZ_F.deliveryFeeFen;
+    if (s.freeDeliveryFen === undefined) s.freeDeliveryFen = BIZ_F.freeDeliveryFen;
+    if (s.minOrderFen === undefined) s.minOrderFen = BIZ_F.minOrderFen;
+    if (s.agentId === undefined) s.agentId = 0;
+  });
+  // agents 新字段（老库补齐）
+  (d.agents || []).forEach(function (a) {
+    if (a.referralCode === undefined) a.referralCode = '';
+    if (a.settleCycle === undefined) a.settleCycle = 'T+1';
+    if (a.parentAgentId === undefined) a.parentAgentId = 0;
+    if (a.referralBonusFen === undefined) a.referralBonusFen = 0;
+    if (a.boundary === undefined) a.boundary = '';
+  });
+  d.adminUsers.forEach(function (a) {
+    if (!a.roleCodes) {
+      a.roleCodes = a.account === 'superadmin' ? ['SUPER_ADMIN']
+        : a.account === 'auditor' ? ['AUDITOR'] : ['OPERATOR'];
+    }
+    if (a.orgName === undefined) a.orgName = '乡村振兴项目组';
+    if (a.status === undefined) a.status = 1;
+    if (a.mfaEnabled === undefined) a.mfaEnabled = a.account === 'superadmin';
+    if (a.lastLoginTime === undefined) a.lastLoginTime = '';
+    if (a.mfaSecret === undefined) a.mfaSecret = '';
+    if (a.failCount === undefined) a.failCount = 0;
+    if (a.lockedUntil === undefined) a.lockedUntil = 0;
+    if (a.passwordUpdatedAt === undefined) a.passwordUpdatedAt = '';
+  });
+  (d.banners || []).forEach(function (b) {
+    if (b.status === undefined) b.status = 1;
+    if (b.position === undefined) b.position = 'home_main';
+    if (b.impressions === undefined) b.impressions = 0;
+    if (b.clickCount === undefined) b.clickCount = 0;
+    if (b.startTime === undefined) b.startTime = '';
+    if (b.endTime === undefined) b.endTime = '';
+  });
+  if (!d.seq) d.seq = {};
+  ['address', 'order', 'message', 'materialLog', 'cart', 'auditLog', 'goods', 'banner', 'content',
+   'role', 'admin', 'settlement', 'debt', 'adminMessage',
+   'shop', 'agent', 'pickup'].forEach(function (k) {
+    if (d.seq[k] === undefined) d.seq[k] = 100;
+  });
+  // 台账类号段从 1 开始
+  ['commission', 'platformLedger'].forEach(function (k) {
+    if (d.seq[k] === undefined) d.seq[k] = 0;
+  });
+  return d;
+}
+
+function loadFile() {
+  if (db) return db;
+  try {
+    db = migrate(JSON.parse(fs.readFileSync(DB_FILE, 'utf8')));
+  } catch (e) {
+    db = buildSeed();
+    writeFile();
+  }
+  return db;
+}
+
+function writeFile() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const tmp = DB_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
+  fs.renameSync(tmp, DB_FILE);
+}
+
+function clone(v) {
+  return JSON.parse(JSON.stringify(v));
+}
+
+async function init() {
+  loadFile();
+  return true;
+}
+
+function load() {
+  const data = scope.current();
+  if (!data) {
+    throw new Error('不在数据作用域内：请通过 store.readScope() 获取快照后再访问（HTTP 请求由 app.js 自动建立作用域）');
+  }
+  return data;
+}
+
+/** 请求级快照：深拷贝 + 落盘提交 */
+async function readScope() {
+  // 克隆后重新挂链：保证 d.skus 与 goods[].skus 指向同一批对象
+  const snapshot = relinkSkus(clone(loadFile()));
+  const tracker = trackSnapshot(snapshot);
+  return {
+    data: snapshot,
+    tracker: tracker,
+    commit: function () {
+      // 已提交过一次就跳过（幂等）
+      if (snapshot.__committed) return Promise.resolve();
+      snapshot.__committed = true;
+      delete snapshot.__committed;
+      db = snapshot;
+      writeQueue = writeQueue.then(function () {
+        writeFile();
+      }).catch(function (e) {
+        console.error('[store:json] 落盘失败：', e.message);
+      });
+      return writeQueue;
+    },
+  };
+}
+
+async function runInScope(fn) {
+  const sc = await readScope();
+  const result = await scope.run(sc.data, function () { return fn(sc.data); });
+  await sc.commit();
+  return result;
+}
+
+async function reset() {
+  db = buildSeed();
+  writeFile();
+  return db;
+}
+
+async function close() {
+  return writeQueue;
+}
+
+function describe() {
+  return { driver: 'json', target: DB_FILE, mode: '单文件 JSON（请求级快照 + 整份落盘）' };
+}
+
+function query() {
+  throw new Error('JSON 驱动不支持直查 SQL（该接口仅 MySQL 驱动可用）');
+}
+
+/** 与 MySQL 驱动同名的日志查询：JSON 驱动直接在内存里过滤分页 */
+function page(list, pageNum, pageSize) {
+  const pn = Math.max(1, parseInt(pageNum, 10) || 1);
+  const ps = Math.min(50, Math.max(1, parseInt(pageSize, 10) || 20));
+  return {
+    list: list.slice((pn - 1) * ps, pn * ps),
+    total: list.length,
+    pageNum: pn,
+    pageSize: ps,
+    hasMore: pn * ps < list.length,
+  };
+}
+
+async function listOperationLogs(q) {
+  const source = scope.current() || loadFile();
+  let list = (source.auditLogs || []).slice();
+  if (q.module && q.module !== 'all') list = list.filter(function (l) { return l.module === q.module; });
+  if (q.keyword) {
+    list = list.filter(function (l) {
+      return String(l.adminName).indexOf(q.keyword) > -1 ||
+        String(l.targetDesc).indexOf(q.keyword) > -1 ||
+        String(l.action).indexOf(q.keyword) > -1;
+    });
+  }
+  list.sort(function (a, b) { return (b.id || 0) - (a.id || 0); });
+  return page(list, q.pageNum, q.pageSize);
+}
+
+async function listMaterialLogs(q) {
+  const source = scope.current() || loadFile();
+  let list = (source.materialLogs || []).slice();
+  if (q.farmerId !== undefined && q.farmerId !== null && q.farmerId !== '') {
+    list = list.filter(function (l) { return String(l.farmerId) === String(q.farmerId); });
+  }
+  if (q.keyword) {
+    list = list.filter(function (l) {
+      return String(l.farmerName).indexOf(q.keyword) > -1 || String(l.adminName).indexOf(q.keyword) > -1;
+    });
+  }
+  list.sort(function (a, b) { return (b.id || 0) - (a.id || 0); });
+  return page(list, q.pageNum, q.pageSize);
+}
+
+module.exports = {
+  init, load, readScope, runInScope, reset, describe, close, query,
+  listOperationLogs, listMaterialLogs, DB_FILE, DATA_DIR,
+  counts: async function () {
+    const d = scope.current() || loadFile();
+    return { goods: (d.goods || []).length, orders: (d.orders || []).length, farmers: (d.farmers || []).length };
+  },
+  // JSON 驱动为单进程内串行执行，直接在快照上增减库存（照常落盘）
+  claimStock: async function (items) {
+    const d = scope.current() || loadFile();
+    items.forEach(function (it) {
+      const sku = (d.skus || []).filter(function (s) { return String(s.skuId) === String(it.skuId); })[0];
+      if (!sku || sku.stock < it.qty) {
+        const err = new Error('「' + (it.goodsName || '商品') + '」库存不足');
+        err.code = 40005;
+        err.biz = true;
+        throw err;
+      }
+    });
+    items.forEach(function (it) {
+      const sku = (d.skus || []).filter(function (s) { return String(s.skuId) === String(it.skuId); })[0];
+      if (sku) sku.stock = Math.max(0, sku.stock - it.qty);
+      const g = (d.goods || []).filter(function (x) { return String(x.goodsId) === String(it.goodsId); })[0];
+      if (g) g.stock = Math.max(0, g.stock - it.qty);
+    });
+  },
+  releaseStock: async function (items) {
+    const d = scope.current() || loadFile();
+    items.forEach(function (it) {
+      const sku = (d.skus || []).filter(function (s) { return String(s.skuId) === String(it.skuId); })[0];
+      if (sku) sku.stock += it.qty;
+      const g = (d.goods || []).filter(function (x) { return String(x.goodsId) === String(it.goodsId); })[0];
+      if (g) g.stock += it.qty;
+    });
+  },
+  // 账号安全（直写文件，失败请求也要生效）
+  recordLoginFailure: async function (account, maxFails, lockMs) {
+    const d = loadFile();
+    const a = (d.adminUsers || []).filter(function (x) { return x.account === account; })[0];
+    if (!a) return { fail_count: 0, locked_until: 0 };
+    a.failCount = (a.failCount || 0) + 1;
+    a.lockedUntil = a.failCount >= maxFails ? Date.now() + lockMs : 0;
+    writeFile();
+    return { fail_count: a.failCount, locked_until: a.lockedUntil };
+  },
+  clearLoginFailure: async function (adminId) {
+    const d = loadFile();
+    (d.adminUsers || []).forEach(function (a) {
+      if (String(a.adminId) === String(adminId)) { a.failCount = 0; a.lockedUntil = 0; }
+    });
+    writeFile();
+  },
+  setAdminPassword: async function (adminId, passwordHash) {
+    const d = loadFile();
+    (d.adminUsers || []).forEach(function (a) {
+      if (String(a.adminId) === String(adminId)) {
+        a.password = passwordHash;
+        a.passwordUpdatedAt = require('../util').formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+      }
+    });
+    writeFile();
+  },
+  getOrCreateMfaSecret: async function (adminId, generator) {
+    const d = loadFile();
+    const a = (d.adminUsers || []).filter(function (x) { return String(x.adminId) === String(adminId); })[0];
+    if (!a) return '';
+    if (!a.mfaSecret) {
+      a.mfaSecret = generator();
+      writeFile();
+    }
+    return a.mfaSecret;
+  },
+};

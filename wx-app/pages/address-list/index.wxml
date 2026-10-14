@@ -1,0 +1,63 @@
+<view class="page">
+  <nav-bar mode="title" title="收货地址" back="{{true}}" />
+
+  <view class="al-body">
+    <view wx:if="{{loading}}" class="al-list">
+      <view wx:for="{{[1,2]}}" wx:key="*this" class="al-sk sk"></view>
+    </view>
+
+    <block wx:elif="{{list.length}}">
+      <view class="al-list">
+        <view
+          wx:for="{{list}}"
+          wx:key="addressId"
+          class="al-card"
+          data-id="{{item.addressId}}"
+          bindtap="onAddressTap"
+        >
+          <view class="al-main">
+            <view class="al-line1">
+              <text class="al-name">{{item.name}}</text>
+              <text class="al-phone">{{item.phoneMask}}</text>
+              <text wx:if="{{item.isDefault}}" class="al-default">默认</text>
+            </view>
+            <view class="al-detail">{{item.region}} {{item.detail}}</view>
+          </view>
+          <view class="al-acts">
+            <view
+              wx:if="{{!item.isDefault}}"
+              class="al-act"
+              data-id="{{item.addressId}}"
+              catchtap="onSetDefault"
+            >设为默认</view>
+            <view class="al-act" data-id="{{item.addressId}}" catchtap="onEdit">
+              <view class="ic ic-edit-ink3 al-act-ic"></view>
+              <text>编辑</text>
+            </view>
+            <view class="al-act danger" data-id="{{item.addressId}}" catchtap="onDelete">
+              <view class="ic ic-trash-red al-act-ic"></view>
+              <text>删除</text>
+            </view>
+          </view>
+        </view>
+      </view>
+    </block>
+
+    <empty
+      wx:elif="{{failed}}"
+      icon="warn"
+      iconColor="ink3"
+      text="加载失败，请重试"
+      actionText="重新加载"
+      bind:action="onRetry"
+    />
+    <empty wx:else icon="location" iconColor="ink3" text="还没有收货地址" desc="添加地址后即可下单" />
+  </view>
+
+  <view class="al-bar safe-bottom-bar">
+    <view class="btn al-add" bindtap="onAdd">
+      <view class="ic ic-plus-white al-add-ic"></view>
+      <text>新增收货地址</text>
+    </view>
+  </view>
+</view>

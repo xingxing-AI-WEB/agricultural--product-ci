@@ -1,0 +1,241 @@
+/**
+ * 乡助优选 · 后端服务入口
+ *
+ * 特点：
+ * - 零 npm 依赖（只用 Node 内置模块），clone 下来 `node src/app.js` 就能跑
+ * - 同时服务小程序端 `/api/mp/*` 与运营端 `/api/admin/*`
+ * - 统一响应体 {code, message, data, traceId}；业务错误 HTTP 200 + 业务 code
+ * - 权限在服务端二次校验（前端隐藏按钮不算安全）
+ *
+ * 环境变量：
+ *   PORT                监听端口（默认 8080，与运营端 vite proxy target 一致）
+ *   XZ_DATA_DIR         数据目录（默认 server/data）
+ *   XZ_JWT_SECRET       JWT 密钥（生产必须设置）
+ *   WX_APPID/WX_SECRET  微信小程序 appid/secret；配置后 code2session 走真实微信接口
+ *   XZ_DEMO_AUTO_SHIP   演示用「支付 60s 自动发货」，生产置 false
+ *   XZ_DEMO_AUTO_CERT   演示用「认证提交 20s 自动过审」，生产置 false
+ */
+
+const http = require('http');
+const store = require('./store');
+const auth = require('./auth');
+const sweep = require('./sweep');
+const util = require('./util');
+const adminRules = require('./adminRules');
+const staticServer = require('./static');
+const scope = require('./scope');
+const logger = require('./logger');
+const { ok, fail, readBody, parseQuery, corsHeaders } = require('./http');
+
+const routes = Object.assign(
+  {},
+  require('./routes/mp.home'),
+  require('./routes/mp.goods'),
+  require('./routes/mp.trade'),
+  require('./routes/mp.account'),
+  require('./routes/mp.farmer'),
+  require('./routes/mp.shop'),
+  require('./routes/mp.fulfill'),
+  require('./routes/mp.distribute'),
+  require('./routes/mp.track'),
+  require('./routes/admin')
+);
+
+const PORT = parseInt(process.env.PORT, 10) || 8080;
+const START_AT = Date.now();
+
+/** 每个请求的上下文（d 来自请求级数据快照） */
+function buildContext(req, url, body, d) {
+  const ctx = {
+    req: req,
+    method: req.method,
+    path: url.pathname,
+    query: parseQuery(url.search),
+    body: body || {},
+    headers: req.headers,
+    d: d,
+    user: null,
+    admin: null,
+    save: function () {}, // 写回由请求结束时的作用域提交负责
+  };
+  // GET 用 query；POST/PUT 用 body；两者合并后再补 query（便于 POST 带查询参数）
+  ctx.q = Object.assign({}, ctx.query, ctx.body);
+  return ctx;
+}
+
+function handleRequest(req, res) {
+  let url;
+  try {
+    url = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
+  } catch (e) {
+    return fail(res, 40000, '非法请求地址', 400);
+  }
+
+  // CORS 预检
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, corsHeaders());
+    return res.end();
+  }
+
+  // 健康检查
+  if (url.pathname === '/api/health') {
+    return Promise.resolve(store.counts()).then(function (c) {
+      ok(res, {
+        status: 'ok',
+        version: '1.0.0',
+        store: store.driverName,
+        uptimeSec: Math.round((Date.now() - START_AT) / 1000),
+        goods: c.goods,
+        orders: c.orders,
+        wxLogin: auth.wxConfigured ? 'wechat-code2session' : 'demo-openid',
+        time: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
+      });
+    }).catch(function (e) {
+      fail(res, 50000, '健康检查失败：' + e.message);
+    });
+  }
+
+  // 静态资源（运营端构建产物 admin/dist，可选）：非 /api/* 才有机会命中
+  if (url.pathname.indexOf('/api/') !== 0) {
+    if (staticServer.serveAsset(req, res, url.pathname)) return;
+    if (staticServer.serveUpload(req, res, url.pathname)) return;
+    if (staticServer.serve(req, res, url.pathname)) return;
+  }
+
+  const key = req.method + ' ' + url.pathname;
+  const route = routes[key];
+  if (!route) {
+    return fail(res, 40400, '接口不存在：' + key, 404);
+  }
+
+  // 头像上传是唯一允许大请求体的接口（base64 图片，其余接口保持 1MB 上限）
+  readBody(req, url.pathname === '/api/mp/user/avatar' ? 4 * 1024 * 1024 : undefined)
+    .then(function (body) {
+      // 请求级数据快照（直连查库）；处理完成后只把脏数据写回
+      return store.readScope().then(function (sc) {
+        return scope.run(sc.data, function () {
+          const ctx = buildContext(req, url, body, sc.data);
+
+          const respondError = function (err) {
+            const e = err || {};
+            if (e.biz) return fail(res, e.code, e.message);
+            if (e.code && typeof e.code === 'number') return fail(res, e.code, e.message);
+            logger.error('未捕获异常 ' + req.method + ' ' + url.pathname, { message: e.message, stack: String(e.stack || '').slice(0, 800) });
+            console.error('[500]', req.method, url.pathname, e && e.stack ? e.stack : e);
+            fail(res, 50000, '服务器内部错误：' + (e.message || 'unknown'));
+          };
+
+          return Promise.resolve()
+            .then(function () {
+              // 认证与权限：服务端二次校验，前端隐藏按钮不等于安全
+              if (route.auth === 'mp') {
+                ctx.user = auth.currentUser(req.headers);
+                if (!ctx.user) {
+                  fail(res, 40101, '登录态失效，请重新登录');
+                  return null;
+                }
+              } else if (route.auth === 'admin') {
+                ctx.admin = auth.currentAdmin(req.headers);
+                if (!ctx.admin) {
+                  fail(res, 40102, '登录态失效，请重新登录');
+                  return null;
+                }
+                if (route.perm && !adminRules.hasPermission(ctx.d, ctx.admin, route.perm)) {
+                  // 越权访问：返回 403 并落告警日志（合规 C-2）
+                  const log = adminRules.writeOperationLog(ctx.d, ctx.admin, '系统管理', '越权访问被拦截',
+                    key, '缺少权限：' + route.perm, {}, {});
+                  if (log) {
+                    log.alert = true;
+                    log.ip = req.socket.remoteAddress || '';
+                  }
+                  return sc.commit().then(function () {
+                    fail(res, 40302, '无权限访问该资源', 403);
+                    return null;
+                  });
+                }
+              }
+              return route.handle(ctx);
+            })
+            .then(function (data) {
+              if (data === null || res.writableEnded) return null;
+              return sc.commit().then(function () {
+                ok(res, data);
+              });
+            })
+            .catch(respondError);
+        });
+      });
+    })
+    .catch(function (err) {
+      const e = err || {};
+      if (e.biz) return fail(res, e.code, e.message);
+      if (e.code && typeof e.code === 'number') return fail(res, e.code, e.message);
+      console.error('[500]', req.method, url.pathname, e && e.stack ? e.stack : e);
+      fail(res, 50000, '服务器内部错误：' + (e.message || 'unknown'));
+    });
+}
+
+const server = http.createServer(function (req, res) {
+  try {
+    handleRequest(req, res);
+  } catch (e) {
+    console.error('[fatal]', e);
+    fail(res, 50000, '服务器内部错误');
+  }
+});
+
+/** 先初始化存储（MySQL 需要先建表并载入数据），再开始监听 */
+store.init().then(function () {
+  sweep.start();
+  server.listen(PORT, function () {
+    const target = store.describe();
+    console.log('========================================================');
+    console.log('乡助优选 · 后端服务已启动');
+    console.log('  地址      : http://127.0.0.1:' + PORT);
+    console.log('  健康检查  : http://127.0.0.1:' + PORT + '/api/health');
+    console.log('  存储驱动  : ' + target.driver + '  →  ' + target.target);
+    console.log('  存储模式  : ' + (target.mode || '-'));
+    console.log('  路由数量  : ' + Object.keys(routes).length);
+    console.log('  静态托管  : ' + (staticServer.enabled() ? staticServer.ROOT : '未启用（未找到 admin/dist）'));
+    console.log('  微信登录  : ' + (auth.wxConfigured ? '已配置 appid/secret（走真实 code2session）' : '未配置（使用确定性 demo openid）'));
+    console.log('  演示自动接单/自动过审 : ' + (process.env.XZ_DEMO_AUTO_SHIP === 'false' ? '接单已关闭' : '接单开启') +
+      ' / ' + (process.env.XZ_DEMO_AUTO_CERT === 'false' ? '过审已关闭' : '过审开启'));
+    // 记录 PID（按端口命名，避免测试用的临时实例覆盖主服务的 PID 文件）
+    try {
+      const fs = require('fs');
+      const path = require('path');
+      const dir = logger.dir;
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'server-' + PORT + '.pid'), String(process.pid));
+    } catch (e) {}
+    store.counts().then(function (c) {
+      console.log('  数据概览  : 商品 ' + c.goods + ' / 农户 ' + c.farmers + ' / 订单 ' + c.orders);
+      console.log('========================================================');
+    }).catch(function () {
+      console.log('========================================================');
+    });
+  });
+}).catch(function (e) {
+  console.error('启动失败：' + e.message);
+  process.exit(1);
+});
+
+process.on('SIGINT', function () {
+  console.log('\n收到退出信号，正在关闭数据库连接...');
+  Promise.resolve(store.close())
+    .catch(function () {})
+    .then(function () { process.exit(0); });
+});
+
+process.on('exit', function () {
+  try {
+    const fs = require('fs');
+    const path = require('path');
+    const pidFile = path.join(logger.dir, 'server-' + PORT + '.pid');
+    if (fs.existsSync(pidFile) && fs.readFileSync(pidFile, 'utf8').trim() === String(process.pid)) {
+      fs.unlinkSync(pidFile);
+    }
+  } catch (e) {}
+});
+
+module.exports = server;

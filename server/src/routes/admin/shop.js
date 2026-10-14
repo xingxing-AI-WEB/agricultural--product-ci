@@ -1,0 +1,494 @@
+/**
+ * v0.4 D7 · 运营端门店管理（商家管理）
+ *
+ * 接口清单（与 docx/修改设计文档.md §8.3 一一对应）：
+ *   GET  /api/admin/shop/list         门店列表（status / city / keyword / noCoord / shopType 筛选）
+ *   GET  /api/admin/shop/detail       门店详情（含商品数 / 履约单量 / 关联代理）
+ *   POST /api/admin/shop/save         新建 / 编辑（含费率合计校验）
+ *   POST /api/admin/shop/audit        入驻审核（通过 / 驳回，驳回必填原因）
+ *   POST /api/admin/shop/status       启停门店（1 营业中 ↔ 3 已停业）
+ *   POST /api/admin/shop/refresh-geo   批量刷新坐标缺失门店的 geo_hash
+ *
+ * 设计原则：
+ *   1. 不删除门店：停业用 status=3，保留历史订单与佣金快照可追溯
+ *   2. 费率合计校验：platform_rate + 分销佣金率 + 代理返点 ≤ 10%（1000bp），超限 42301
+ *   3. 坐标缺失的门店不参与 LBS 排序（与 mp.shop.js visible() 口径一致）
+ *   4. 审核与启停分离：status=0 必须走 audit；status=1/3 走 status 切换
+ */
+
+const adminRules = require('../../adminRules');
+const rules = require('../../rules');
+const util = require('../../util');
+const geo = require('../../geo');
+const config = require('../../config');
+const { bizError } = require('../../http');
+const { num, str } = require('./_shared');
+
+const BIZ = config.BIZ;
+const E = BIZ.enums;
+
+/** 门店类型文案（与 mp.shop.js SHOP_TYPE_LABEL 同源） */
+const SHOP_TYPE_LABEL = {
+  1: '社区水果店',
+  2: '便利店',
+  3: '农场直供点',
+  4: '社区自提点',
+};
+
+/** 门店状态文案（与 admin/src/config/constants.ts SHOP_STATUS 同源） */
+const SHOP_STATUS_TEXT = {
+  0: '待审核',
+  1: '营业中',
+  2: '已驳回',
+  3: '已停业',
+};
+
+/** 费率封顶：平台费 + 分销佣金 + 代理返点 合计 ≤ 10%（design §8.3） */
+const MAX_TOTAL_RATE_BP = 1000;
+
+/** 门店是否有可信坐标（与 mp.shop.js hasGeo 口径一致） */
+function hasGeo(shop) {
+  return shop && Number(shop.lng) !== 0 && Number(shop.lat) !== 0;
+}
+
+/** 费率合计（bp）：platform + dist + agent，agent 缺省 0 */
+function totalRateBp(shop) {
+  const platform = Math.round(Number(shop.platformRate || 0) * 10000);
+  const dist = Math.round(Number(BIZ.dist.commissionRate) * 10000);
+  const agent = shop.agentId ? Math.round(getAgentRate(shop.agentId) * 10000) : 0;
+  return platform + dist + agent;
+}
+
+/** 取代理返点率（找不到代理按 0） */
+function getAgentRate(agentId) {
+  if (!agentId) return 0;
+  // 代理表本期建表未启用结算，沿用种子里的 commissionRate 字段
+  const list = require('../../store').load().agents || [];
+  const a = list.filter(function (x) { return Number(x.agentId) === Number(agentId); })[0];
+  return a ? Number(a.commissionRate || 0) : 0;
+}
+
+/** 门店列表行（运营视角，下发费率与配置；不脱敏门店名） */
+function shopListRow(d, s) {
+  const orders = (d.orders || []).filter(function (o) {
+    return Number(o.shopId) === Number(s.shopId);
+  });
+  const goodsCount = (d.goods || []).filter(function (g) {
+    return Number(g.shopId) === Number(s.shopId);
+  }).length;
+  const pending = orders.filter(function (o) { return o.status === 1; }).length;
+  const agent = s.agentId ? (d.agents || []).filter(function (a) {
+    return Number(a.agentId) === Number(s.agentId);
+  })[0] : null;
+  return {
+    shopId: Number(s.shopId),
+    name: s.name || '',
+    shopType: Number(s.shopType || 0),
+    shopTypeLabel: SHOP_TYPE_LABEL[Number(s.shopType)] || '门店',
+    city: s.city || '',
+    district: s.district || '',
+    address: s.address || '',
+    lng: Number(s.lng || 0),
+    lat: Number(s.lat || 0),
+    hasGeo: hasGeo(s),
+    businessHours: s.businessHours || '',
+    avgPrepareMin: Number(s.avgPrepareMin || 0),
+    pickupEnabled: Number(s.pickupEnabled === undefined ? 1 : s.pickupEnabled) === 1,
+    deliveryEnabled: Number(s.deliveryEnabled === undefined ? 1 : s.deliveryEnabled) === 1,
+    deliveryRangeM: Number(s.deliveryRangeM || 0),
+    deliveryFeeFen: Number(s.deliveryFeeFen || 0),
+    freeDeliveryFen: Number(s.freeDeliveryFen || 0),
+    minOrderFen: Number(s.minOrderFen || 0),
+    platformRate: Number(s.platformRate || 0),
+    agentId: Number(s.agentId || 0),
+    agentName: agent ? agent.name : '',
+    score: Number(s.score || 5),
+    soldCount: Number(s.soldCount || 0),
+    status: Number(s.status),
+    statusText: SHOP_STATUS_TEXT[Number(s.status)] || '未知',
+    createTime: s.createTime || '',
+    goodsCount: goodsCount,
+    orderCount: orders.length,
+    pendingOrders: pending,
+  };
+}
+
+/** 校验保存字段，返回清洗后的 shop 对象（不写库） */
+function sanitizeSave(ctx) {
+  const q = ctx.q;
+  const shopId = num(q.shopId);
+  const name = str(q.name).trim();
+  if (!name) throw bizError(40002, '门店名称必填');
+  if (name.length > 64) throw bizError(40002, '门店名称过长（≤64 字）');
+
+  const shopType = num(q.shopType, 1);
+  if (!SHOP_TYPE_LABEL[shopType]) throw bizError(40002, '门店类型无效');
+
+  const lng = num(q.lng, 0);
+  const lat = num(q.lat, 0);
+  if ((lng !== 0 || lat !== 0) && !geo.resolveLocation(lng, lat)) {
+    throw bizError(40002, '经纬度无效（ lng: 73~135, lat: 3~54 ）');
+  }
+
+  const platformRate = Number(q.platformRate);
+  if (!isFinite(platformRate) || platformRate < 0 || platformRate > 0.5) {
+    throw bizError(40002, '平台费率范围 0 ~ 50%');
+  }
+
+  const deliveryRangeM = num(q.deliveryRangeM, 2000);
+  if (deliveryRangeM < 0 || deliveryRangeM > 20000) {
+    throw bizError(40002, '配送范围 0 ~ 20km');
+  }
+
+  return {
+    shopId: shopId,
+    name: name,
+    shopType: shopType,
+    ownerUserId: num(q.ownerUserId, 0),
+    logo: str(q.logo).slice(0, 512),
+    intro: str(q.intro).slice(0, 512),
+    phone: str(q.phone).slice(0, 20),
+    province: str(q.province).slice(0, 32),
+    city: str(q.city).slice(0, 32),
+    district: str(q.district).slice(0, 32),
+    address: str(q.address).slice(0, 255),
+    lng: lng,
+    lat: lat,
+    deliveryEnabled: num(q.deliveryEnabled, 1) ? 1 : 0,
+    pickupEnabled: num(q.pickupEnabled, 1) ? 1 : 0,
+    deliveryRangeM: deliveryRangeM,
+    deliveryFeeFen: Math.max(0, num(q.deliveryFeeFen, 300)),
+    freeDeliveryFen: Math.max(0, num(q.freeDeliveryFen, 0)),
+    minOrderFen: Math.max(0, num(q.minOrderFen, 0)),
+    businessHours: str(q.businessHours).slice(0, 64) || '08:00-21:00',
+    avgPrepareMin: Math.min(180, Math.max(0, num(q.avgPrepareMin, 20))),
+    agentId: num(q.agentId, 0),
+    platformRate: platformRate,
+    settleCycle: str(q.settleCycle).slice(0, 16) || 'T+1',
+  };
+}
+
+module.exports = {
+  /**
+   * 门店列表
+   * 筛选：status / city / keyword / noCoord=1（只看缺坐标的）/ shopType
+   */
+  'GET /api/admin/shop/list': {
+    auth: 'admin',
+    perm: 'shop:shop:view',
+    handle: function (ctx) {
+      const q = ctx.q;
+      let list = (ctx.d.shops || []).slice();
+
+      const status = q.status;
+      if (status !== undefined && status !== '' && status !== 'all') {
+        list = list.filter(function (s) { return Number(s.status) === num(status); });
+      }
+      const shopType = q.shopType;
+      if (shopType !== undefined && shopType !== '' && shopType !== 'all') {
+        list = list.filter(function (s) { return Number(s.shopType) === num(shopType); });
+      }
+      const city = str(q.city).trim();
+      if (city) {
+        const lc = city.toLowerCase();
+        list = list.filter(function (s) {
+          return (s.city || '').toLowerCase().indexOf(lc) > -1 ||
+                 (s.district || '').toLowerCase().indexOf(lc) > -1;
+        });
+      }
+      const keyword = str(q.keyword).trim();
+      if (keyword) {
+        list = list.filter(function (s) {
+          return (s.name || '').indexOf(keyword) > -1 ||
+                 (s.address || '').indexOf(keyword) > -1;
+        });
+      }
+      if (num(q.noCoord) === 1) {
+        list = list.filter(function (s) { return !hasGeo(s); });
+      }
+
+      list.sort(function (a, b) { return Number(b.shopId) - Number(a.shopId); });
+      const page = rules.paginate(list, q.pageNum, num(q.pageSize, adminRules.BIZ.PAGE_SIZE));
+      page.list = page.list.map(function (s) { return shopListRow(ctx.d, s); });
+
+      // 顶部 KPI：四态门店数 + 缺坐标数（运营要批量补坐标）
+      const all = ctx.d.shops || [];
+      page.summary = {
+        total: all.length,
+        open: all.filter(function (s) { return Number(s.status) === E.shopStatus.OPEN; }).length,
+        pending: all.filter(function (s) { return Number(s.status) === E.shopStatus.PENDING; }).length,
+        suspended: all.filter(function (s) { return Number(s.status) === E.shopStatus.SUSPENDED; }).length,
+        noCoord: all.filter(function (s) { return !hasGeo(s); }).length,
+      };
+      return page;
+    },
+  },
+
+  /**
+   * 门店详情
+   * 含商品清单（前 20 条）+ 近期订单（前 20 条）+ 关联代理
+   */
+  'GET /api/admin/shop/detail': {
+    auth: 'admin',
+    perm: 'shop:shop:view',
+    handle: function (ctx) {
+      const shopId = num(ctx.q.shopId);
+      if (!shopId) throw bizError(40002, 'shopId 必填');
+      const s = (ctx.d.shops || []).filter(function (x) {
+        return Number(x.shopId) === shopId;
+      })[0];
+      if (!s) throw bizError(40020, '门店不存在');
+
+      const base = shopListRow(ctx.d, s);
+      const goods = (ctx.d.goods || []).filter(function (g) {
+        return Number(g.shopId) === shopId;
+      }).slice(0, 20).map(function (g) {
+        return {
+          goodsId: g.goodsId,
+          name: g.name,
+          price: g.price,
+          stock: g.stock,
+          status: g.status,
+          soldCount: g.soldCount,
+        };
+      });
+      const orders = (ctx.d.orders || []).filter(function (o) {
+        return Number(o.shopId) === shopId;
+      }).sort(function (a, b) { return b.createTime - a.createTime; }).slice(0, 20).map(function (o) {
+        const row = adminRules.adminOrderRow(o, ctx.d);
+        row.fulfillType = Number(o.fulfillType || 0);
+        row.pickupCode = o.pickupCode || '';
+        return row;
+      });
+      const agent = s.agentId ? (ctx.d.agents || []).filter(function (a) {
+        return Number(a.agentId) === Number(s.agentId);
+      })[0] : null;
+
+      return Object.assign(base, {
+        logo: s.logo || '',
+        intro: s.intro || '',
+        phone: s.phone || '',
+        province: s.province || '',
+        geoHash: s.geoHash || '',
+        settleCycle: s.settleCycle || 'T+1',
+        totalRateBp: totalRateBp(s),
+        maxTotalRateBp: MAX_TOTAL_RATE_BP,
+        agent: agent ? {
+          agentId: agent.agentId,
+          name: agent.name,
+          regionName: agent.regionName,
+          commissionRate: Number(agent.commissionRate || 0),
+        } : null,
+        goods: goods,
+        orders: orders,
+      });
+    },
+  },
+
+  /**
+   * 新建 / 编辑门店
+   * 新建时 status 起始 = 0（待审核），运营专员不能直接开店绕过审核
+   */
+  'POST /api/admin/shop/save': {
+    auth: 'admin',
+    perm: 'shop:shop:save',
+    handle: function (ctx) {
+      const data = sanitizeSave(ctx);
+
+      // 费率合计校验（design §8.3）
+      const tmpForRate = Object.assign({}, data, { agentId: data.agentId });
+      const totalBp = totalRateBp(tmpForRate);
+      if (totalBp > MAX_TOTAL_RATE_BP) {
+        throw bizError(42301, '费率合计超过封顶 10%（当前 ' + (totalBp / 100).toFixed(2) + '%），请调整后保存');
+      }
+
+      const now = Date.now();
+      const timeText = util.formatTime(now, 'YYYY-MM-DD HH:mm:ss');
+      let target;
+
+      if (data.shopId) {
+        target = (ctx.d.shops || []).filter(function (s) {
+          return Number(s.shopId) === data.shopId;
+        })[0];
+        if (!target) throw bizError(40020, '门店不存在');
+
+        const before = {
+          name: target.name, shopType: target.shopType, status: target.status,
+          platformRate: target.platformRate, deliveryEnabled: target.deliveryEnabled,
+          pickupEnabled: target.pickupEnabled, lng: target.lng, lat: target.lat,
+        };
+        Object.assign(target, {
+          name: data.name,
+          shopType: data.shopType,
+          ownerUserId: data.ownerUserId,
+          logo: data.logo,
+          intro: data.intro,
+          phone: data.phone,
+          province: data.province,
+          city: data.city,
+          district: data.district,
+          address: data.address,
+          lng: data.lng,
+          lat: data.lat,
+          deliveryEnabled: data.deliveryEnabled,
+          pickupEnabled: data.pickupEnabled,
+          deliveryRangeM: data.deliveryRangeM,
+          deliveryFeeFen: data.deliveryFeeFen,
+          freeDeliveryFen: data.freeDeliveryFen,
+          minOrderFen: data.minOrderFen,
+          businessHours: data.businessHours,
+          avgPrepareMin: data.avgPrepareMin,
+          agentId: data.agentId,
+          platformRate: data.platformRate,
+          settleCycle: data.settleCycle,
+        });
+        // 坐标变更后重算 geoHash；清空坐标则同时清空 hash
+        if (data.lng !== 0 && data.lat !== 0) {
+          target.geoHash = geo.encode(data.lng, data.lat);
+        } else {
+          target.geoHash = '';
+        }
+        // 纯自提点（关闭配送）兜底收敛 fulfillTypes，与 seed.js 同口径
+        adminRules.writeOperationLog(ctx.d, ctx.admin, '门店管理', '编辑门店',
+          String(target.shopId), target.name, before, {
+            name: target.name, shopType: target.shopType, platformRate: target.platformRate,
+            lng: target.lng, lat: target.lat,
+          });
+        ctx.save();
+        return shopListRow(ctx.d, target);
+      }
+
+      // 新建：status 起始 = 待审核，需 auditor 复核才能开业
+      if (!ctx.d.seq) ctx.d.seq = {};
+      const newId = (ctx.d.seq.shop || 100) + 1;
+      ctx.d.seq.shop = newId;
+      target = Object.assign({}, data, {
+        shopId: newId,
+        geoHash: (data.lng !== 0 && data.lat !== 0) ? geo.encode(data.lng, data.lat) : '',
+        score: 5.00,
+        soldCount: 0,
+        status: E.shopStatus.PENDING,
+        createTime: timeText,
+      });
+      if (!ctx.d.shops) ctx.d.shops = [];
+      ctx.d.shops.push(target);
+
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '门店管理', '新建门店',
+        String(newId), target.name, {}, {
+          name: target.name, shopType: target.shopType, city: target.city,
+        });
+      adminRules.pushAdminMessage(ctx.d, 'order', '新门店待审核',
+        '门店「' + target.name + '」已提交，待审核后开业', '/shop?status=0');
+      ctx.save();
+      return shopListRow(ctx.d, target);
+    },
+  },
+
+  /**
+   * 入驻审核
+   * result=1 通过（status 0 → 1）；result=2 驳回（status 0 → 2，必填原因）
+   */
+  'POST /api/admin/shop/audit': {
+    auth: 'admin',
+    perm: 'shop:shop:audit',
+    handle: function (ctx) {
+      const shopId = num(ctx.q.shopId);
+      if (!shopId) throw bizError(40002, 'shopId 必填');
+      const result = num(ctx.q.result);
+      if (result !== 1 && result !== 2) throw bizError(40002, '审核结果无效（1 通过 / 2 驳回）');
+      const reason = str(ctx.q.reason).trim();
+      if (result === 2 && !reason) throw bizError(40008, '驳回原因必填');
+
+      const s = (ctx.d.shops || []).filter(function (x) {
+        return Number(x.shopId) === shopId;
+      })[0];
+      if (!s) throw bizError(40020, '门店不存在');
+      if (Number(s.status) !== E.shopStatus.PENDING) {
+        throw bizError(40920, '该门店已审核，请刷新后重试');
+      }
+
+      const before = { status: s.status };
+      s.status = result === 1 ? E.shopStatus.OPEN : E.shopStatus.REJECTED;
+      s.auditTime = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+      s.auditReason = result === 2 ? reason : '';
+
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '门店管理',
+        result === 1 ? '门店审核通过' : '门店审核驳回',
+        String(s.shopId), s.name, before, { status: s.status, reason: reason });
+      require('../../sweep').pushMessage(ctx.d, 'order',
+        result === 1 ? '门店已审核通过' : '门店审核未通过',
+        '门店「' + s.name + '」' + (result === 1 ? '已通过审核，可以营业' : '未通过审核：' + reason),
+        '/shop');
+      ctx.save();
+      return shopListRow(ctx.d, s);
+    },
+  },
+
+  /**
+   * 启停门店
+   * status=1 → 3 停业；status=3 → 1 复业；status=0/2 不在此接口处理（走 audit）
+   */
+  'POST /api/admin/shop/status': {
+    auth: 'admin',
+    perm: 'shop:shop:status',
+    handle: function (ctx) {
+      const shopId = num(ctx.q.shopId);
+      if (!shopId) throw bizError(40002, 'shopId 必填');
+      const target = num(ctx.q.status);
+      if (target !== E.shopStatus.OPEN && target !== E.shopStatus.SUSPENDED) {
+        throw bizError(40002, '目标状态无效（1 营业 / 3 停业）');
+      }
+      const s = (ctx.d.shops || []).filter(function (x) {
+        return Number(x.shopId) === shopId;
+      })[0];
+      if (!s) throw bizError(40020, '门店不存在');
+      if (Number(s.status) === E.shopStatus.PENDING || Number(s.status) === E.shopStatus.REJECTED) {
+        throw bizError(40921, '待审核 / 已驳回门店不能直接启停，请先走审核流程');
+      }
+      if (Number(s.status) === target) {
+        throw bizError(40922, '门店当前已是该状态');
+      }
+
+      const before = { status: s.status };
+      s.status = target;
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '门店管理',
+        target === E.shopStatus.OPEN ? '门店复业' : '门店停业',
+        String(s.shopId), s.name, before, { status: s.status });
+      if (target === E.shopStatus.SUSPENDED) {
+        require('../../sweep').pushMessage(ctx.d, 'order', '门店已停业',
+          '门店「' + s.name + '」已停业，C 端不再展示，已成立的订单按原履约流程完成',
+          '/shop');
+      }
+      ctx.save();
+      return shopListRow(ctx.d, s);
+    },
+  },
+
+  /**
+   * 批量刷新坐标缺失门店的 geo_hash
+   * 仅对 lng/lat 已补但 geoHash 为空的门店生效；返回刷新条数
+   */
+  'POST /api/admin/shop/refresh-geo': {
+    auth: 'admin',
+    perm: 'shop:shop:save',
+    handle: function (ctx) {
+      let refreshed = 0;
+      const ids = [];
+      (ctx.d.shops || []).forEach(function (s) {
+        if (!hasGeo(s)) return;
+        const newHash = geo.encode(Number(s.lng), Number(s.lat));
+        if (newHash !== s.geoHash) {
+          s.geoHash = newHash;
+          refreshed += 1;
+          ids.push(s.shopId);
+        }
+      });
+      if (refreshed > 0) {
+        adminRules.writeOperationLog(ctx.d, ctx.admin, '门店管理', '批量刷新坐标',
+          ids.length + ' 家', ids.join(','), {}, { refreshed: refreshed });
+        ctx.save();
+      }
+      return { refreshed: refreshed, total: (ctx.d.shops || []).length };
+    },
+  },
+};

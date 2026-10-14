@@ -1,0 +1,18 @@
+<view class="gcard" bindtap="onTap">
+  <view class="gcard-img">
+    <image class="gcard-pic" src="{{goods.mainImage}}" mode="aspectFill" lazy-load="{{true}}" />
+    <view wx:if="{{goods.tag}}" class="gcard-tag {{goods.isHandmade ? 'hand' : ''}}">{{goods.tag}}</view>
+    <view wx:if="{{soldOut}}" class="gcard-mask">已售罄</view>
+  </view>
+  <view class="gcard-bd">
+    <view class="gcard-nm clamp2">{{goods.name}}</view>
+    <view class="gcard-farmer ellipsis">{{goods.farmerName}}</view>
+    <view class="gcard-row">
+      <text class="price gcard-price"><text class="cur">¥</text>{{priceText}}</text>
+      <text class="gcard-sold">{{goods.soldText}}</text>
+      <view class="gcard-add" catchtap="onAdd">
+        <view class="ic ic-plus-white gcard-add-ic"></view>
+      </view>
+    </view>
+  </view>
+</view>

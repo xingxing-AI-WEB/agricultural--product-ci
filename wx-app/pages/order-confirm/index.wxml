@@ -1,0 +1,162 @@
+<view class="page">
+  <nav-bar mode="title" title="确认订单" back="{{true}}" />
+
+  <!-- v0.4 履约方式（社区电商：到店自提 / 商家配送） -->
+  <view wx:if="{{isCommunity}}" class="oc-card">
+    <view class="oc-title">履约方式</view>
+
+    <view wx:if="{{crossShopTip}}" class="ff-warn">{{crossShopTip}}</view>
+
+    <block wx:else>
+      <view class="ff-shop" bindtap="onShopTap">
+        <view class="ic ic-store-green ff-shop-ic"></view>
+        <view class="ff-shop-info">
+          <view class="ff-shop-nm">{{shopName}}</view>
+          <view class="ff-shop-ad">{{shopAddress}}</view>
+        </view>
+        <view class="ff-shop-dist" wx:if="{{distanceText}}">{{distanceText}}</view>
+        <view class="ic ic-chevron-right-ink3"></view>
+      </view>
+
+      <view
+        wx:for="{{fulfillOptions}}"
+        wx:key="type"
+        class="ff-item {{fulfillType === item.type ? 'ff-item-on' : ''}} {{item.available ? '' : 'ff-item-off'}}"
+        data-type="{{item.type}}"
+        bindtap="onFulfillTap"
+      >
+        <view class="ff-radio {{fulfillType === item.type ? 'ff-radio-on' : ''}} {{item.available ? '' : 'ff-radio-off'}}"></view>
+        <view class="ff-info">
+          <view class="ff-name">
+            {{item.name}}
+            <text class="ff-fee">{{item.feeText}}</text>
+          </view>
+          <view class="ff-desc">{{item.desc}}</view>
+          <view class="ff-eta" wx:if="{{item.available && item.prepareMin}}">约 {{item.prepareMin}} 分钟</view>
+        </view>
+      </view>
+    </block>
+  </view>
+
+  <!-- 收货地址（老路径必填；配送时必填，自提隐藏） -->
+  <view wx:if="{{!isCommunity || fulfillType === 2 || (isCommunity && !fulfillType)}}" class="addr-card" bindtap="onAddressTap">
+    <block wx:if="{{address}}">
+      <view class="addr-ic-wrap">
+        <view class="ic ic-location-white addr-ic"></view>
+      </view>
+      <view class="addr-info">
+        <view class="addr-line1">
+          <text class="addr-name">{{address.name}}</text>
+          <text class="addr-phone">{{address.phone}}</text>
+        </view>
+        <view class="addr-detail">{{address.region}} {{address.detail}}</view>
+      </view>
+      <view class="ic ic-chevron-right-ink3 addr-arr"></view>
+    </block>
+    <block wx:else>
+      <view class="addr-ic-wrap">
+        <view class="ic ic-location-white addr-ic"></view>
+      </view>
+      <view class="addr-info">
+        <view class="addr-empty">{{isCommunity ? '配送需要收货地址，请添加' : '请添加收货地址'}}</view>
+      </view>
+      <view class="ic ic-chevron-right-ink3 addr-arr"></view>
+    </block>
+  </view>
+
+  <!-- 自提提示：到店地址与自提码说明 -->
+  <view wx:if="{{isCommunity && fulfillType === 1}}" class="oc-card">
+    <view class="oc-row">
+      <text class="oc-row-lb">自提门店</text>
+      <text class="oc-row-val">{{shopName}}</text>
+    </view>
+    <view class="oc-row oc-row-top">
+      <text class="oc-row-lb">门店地址</text>
+      <text class="oc-row-val oc-row-wrap">{{shopAddress}}</text>
+    </view>
+    <view class="oc-row oc-row-top">
+      <text class="oc-row-lb">取货说明</text>
+      <text class="oc-row-val oc-row-wrap c-ink3">商家接单后生成 6 位自提码，到店出示给店员核销即可</text>
+    </view>
+  </view>
+
+  <!-- 商品清单 -->
+  <view class="oc-card">
+    <view class="oc-title">商品清单</view>
+    <view wx:for="{{items}}" wx:key="skuId" class="oc-item">
+      <image class="oc-img" src="{{item.image}}" mode="aspectFill" />
+      <view class="oc-info">
+        <view class="oc-nm clamp2">{{item.name}}</view>
+        <view class="oc-sp">{{item.spec}}</view>
+      </view>
+      <view class="oc-right">
+        <text class="price oc-price"><text class="cur">¥</text>{{item.priceText}}</text>
+        <text class="oc-qty">x{{item.qty}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 配送费 -->
+  <view class="oc-card">
+    <view class="oc-row">
+      <text class="oc-row-lb">配送方式</text>
+      <text class="oc-row-val">{{fulfillType === 1 ? '到店自提' : (fulfillType === 2 ? '商家配送' : '待选择')}}</text>
+    </view>
+    <view class="oc-row">
+      <text class="oc-row-lb">配送费</text>
+      <text class="oc-row-val {{freightFen === 0 ? 'c-green' : ''}}">{{freightText}}</text>
+    </view>
+    <view class="oc-row" wx:if="{{fulfillTip}}">
+      <text class="oc-row-lb">履约说明</text>
+      <text class="oc-row-val c-ink3">{{fulfillTip}}</text>
+    </view>
+    <view wx:else class="oc-row">
+      <text class="oc-row-lb">费用说明</text>
+      <text class="oc-row-val c-ink3">{{freeShippingTip}}</text>
+    </view>
+  </view>
+
+  <!-- 备注 -->
+  <view class="oc-card">
+    <view class="oc-row oc-row-top">
+      <text class="oc-row-lb">订单备注</text>
+      <input
+        class="oc-input"
+        placeholder="选填，如口味、送达时间等"
+        placeholder-class="oc-ph"
+        value="{{remark}}"
+        bindinput="onRemarkInput"
+        maxlength="60"
+      />
+    </view>
+  </view>
+
+  <!-- 金额明细 -->
+  <view class="oc-card">
+    <view class="oc-row">
+      <text class="oc-row-lb">商品总额</text>
+      <text class="oc-row-val">¥{{totalText}}</text>
+    </view>
+    <view class="oc-row">
+      <text class="oc-row-lb">配送费</text>
+      <text class="oc-row-val {{freightFen === 0 ? 'c-green' : ''}}">{{freightFen === 0 ? '免配送费' : '¥' + freightText}}</text>
+    </view>
+    <view class="oc-total">
+      <text class="oc-total-lb">实付金额</text>
+      <text class="price oc-total-num"><text class="cur">¥</text>{{payText}}</text>
+    </view>
+  </view>
+
+  <view class="pb-bar"></view>
+
+  <!-- 底部提交栏 -->
+  <view class="oc-bar safe-bottom-bar">
+    <view class="oc-bar-amt">
+      <text class="oc-bar-lb">实付</text>
+      <text class="price oc-bar-num"><text class="cur">¥</text>{{payText}}</text>
+    </view>
+    <view class="btn oc-submit {{submitting ? 'btn-disabled' : ''}}" bindtap="onSubmit">
+      {{submitting ? '提交中…' : '提交订单'}}
+    </view>
+  </view>
+</view>

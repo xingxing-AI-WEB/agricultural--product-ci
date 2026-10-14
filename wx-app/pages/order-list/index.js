@@ -1,0 +1,256 @@
+/**
+ * 我的订单
+ * - 状态 Tabs 筛选（全部/待付款/待接单/待收货/已完成）
+ * - 待付款 15 分钟倒计时，到点自动取消并释放库存（服务端为准）
+ * - 按钮按订单状态机映射（config.ORDER_STATUS.mpActions）
+ */
+
+const api = require('../../api/mp');
+const auth = require('../../utils/auth');
+const config = require('../../config/index');
+const money = require('../../utils/money');
+const util = require('../../utils/util');
+const track = require('../../utils/track');
+
+const PAGE_SIZE = 5;
+
+const ACTION_TEXT = {
+  pay: '去支付',
+  cancel: '取消订单',
+  logistics: '查看进度',
+  confirm: '确认收货',
+  detail: '查看详情',
+  refund: '申请售后',
+  'pickup-code': '出示自提码',
+};
+
+Page({
+  data: {
+    tabs: config.ORDER_TABS,
+    status: 'all',
+    navTotalHeight: 64,
+    orders: [],
+    pageNum: 1,
+    hasMore: true,
+    loading: false,
+    firstLoading: true,
+    failed: false,
+  },
+
+  onLoad: function (query) {
+    const q = query || {};
+    const status = q.status || 'all';
+    this._statusMap = config.TAB_STATUS_MAP;
+    this.setData({ status: status, navTotalHeight: (getApp().globalData || {}).navTotalHeight || 64 });
+    this.loadList(true);
+    track.track('page_view', { pageName: 'order_list', status: status }, 'order-list');
+  },
+
+  onShow: function () {
+    // 从详情/支付返回后刷新
+    if (this._needRefresh) {
+      this._needRefresh = false;
+      this.loadList(true);
+    }
+    this.startTick();
+  },
+
+  onHide: function () {
+    this.stopTick();
+  },
+
+  onUnload: function () {
+    this.stopTick();
+    track.flushOnUnload();
+  },
+
+  onPullDownRefresh: function () {
+    this.loadList(true).then(function () {
+      wx.stopPullDownRefresh();
+    });
+  },
+
+  onReachBottom: function () {
+    if (!this.data.hasMore || this.data.loading) return;
+    this.loadList(false);
+  },
+
+  /* ---------------- 倒计时 ---------------- */
+
+  startTick: function () {
+    const self = this;
+    this.stopTick();
+    this._tick = setInterval(function () {
+      self.updateCountdown();
+    }, 1000);
+    this.updateCountdown();
+  },
+
+  stopTick: function () {
+    if (this._tick) {
+      clearInterval(this._tick);
+      this._tick = null;
+    }
+  },
+
+  updateCountdown: function () {
+    const now = Date.now();
+    let needReload = false;
+    const orders = this.data.orders.map(function (o) {
+      if (!o.expireAt) return o;
+      const left = o.expireAt - now;
+      if (left <= 0) {
+        needReload = true;
+        return Object.assign({}, o, { countdown: '00:00', expired: true });
+      }
+      return Object.assign({}, o, { countdown: util.countdownText(left), expired: false });
+    });
+    this.setData({ orders: orders });
+    if (needReload) {
+      this.loadList(true);
+    }
+  },
+
+  /* ---------------- 数据 ---------------- */
+
+  loadList: function (reset) {
+    const self = this;
+    if (this.data.loading) return Promise.resolve();
+    const pageNum = reset ? 1 : this.data.pageNum + 1;
+    this.setData({ loading: true, failed: false });
+
+    const statusFen = this._statusMap[this.data.status];
+    return api
+      .getOrderList({
+        status: statusFen === null || statusFen === undefined ? '' : statusFen,
+        pageNum: pageNum,
+        pageSize: PAGE_SIZE,
+      })
+      .then(function (page) {
+        const list = page.list.map(decorate);
+        self.setData({
+          orders: reset ? list : self.data.orders.concat(list),
+          pageNum: pageNum,
+          hasMore: page.hasMore,
+          loading: false,
+          failed: false,
+          firstLoading: false,
+        });
+        self.updateCountdown();
+        if (getApp().refreshOrderBadges) getApp().refreshOrderBadges();
+      })
+      .catch(function () {
+        self.setData({ loading: false, failed: true, firstLoading: false });
+      });
+  },
+
+  onTabTap: function (e) {
+    const key = e.currentTarget.dataset.key;
+    if (key === this.data.status) return;
+    this.setData({ status: key, orders: [], hasMore: true, firstLoading: true });
+    this.loadList(true);
+    track.track('order_tab_change', { status: key }, 'order-list');
+  },
+
+  onRetry: function () {
+    this.loadList(true);
+  },
+
+  /* ---------------- 操作 ---------------- */
+
+  onOrderTap: function (e) {
+    const orderNo = e.currentTarget.dataset.no;
+    this._needRefresh = true;
+    wx.navigateTo({ url: '/pages/order-detail/index?orderNo=' + orderNo });
+  },
+
+  onAction: function (e) {
+    const action = e.currentTarget.dataset.action;
+    const orderNo = e.currentTarget.dataset.no;
+    const self = this;
+    track.track('order_action_click', { action: action, orderNo: orderNo }, 'order-list');
+
+    if (action === 'detail' || action === 'logistics' || action === 'pickup-code') {
+      this._needRefresh = true;
+      wx.navigateTo({ url: '/pages/order-detail/index?orderNo=' + orderNo });
+      return;
+    }
+    if (action === 'refund') {
+      this._needRefresh = true;
+      wx.navigateTo({ url: '/pages/refund-apply/index?orderNo=' + orderNo });
+      return;
+    }
+    if (action === 'pay') {
+      this.payOrder(orderNo);
+      return;
+    }
+    if (action === 'cancel') {
+      wx.showModal({
+        title: '取消订单',
+        content: '取消后库存将被释放，确定取消吗？',
+        confirmColor: '#2E6B4A',
+        success: function (res) {
+          if (!res.confirm) return;
+          api.cancelOrder({ orderNo: orderNo }).then(function () {
+            wx.showToast({ title: '订单已取消', icon: 'none' });
+            self.loadList(true);
+            if (getApp().refreshOrderBadges) getApp().refreshOrderBadges();
+          });
+        },
+      });
+      return;
+    }
+    if (action === 'confirm') {
+      wx.showModal({
+        title: '确认收货',
+        content: '确认已收到商品？',
+        confirmColor: '#2E6B4A',
+        success: function (res) {
+          if (!res.confirm) return;
+          api.confirmOrder({ orderNo: orderNo }).then(function () {
+            wx.showToast({ title: '已确认收货', icon: 'success' });
+            self.loadList(true);
+            if (getApp().refreshOrderBadges) getApp().refreshOrderBadges();
+          });
+        },
+      });
+    }
+  },
+
+  payOrder: function (orderNo) {
+    const self = this;
+    auth
+      .ensureLogin()
+      .then(function () {
+        return api.payOrder({ orderNo: orderNo });
+      })
+      .then(function () {
+        track.track('pay_result', { orderNo: orderNo, result: 'success' }, 'order-list');
+        wx.showToast({ title: '支付成功', icon: 'success' });
+        self.loadList(true);
+        if (getApp().refreshOrderBadges) getApp().refreshOrderBadges();
+      });
+  },
+});
+
+/** 附加展示字段 */
+function decorate(o) {
+  // v0.4 履约：老路径 fulfill=null，列表不加任何履约标签，零回归
+  const f = o.fulfill || null;
+  return Object.assign({}, o, {
+    payText: money.fen2yuan(o.payAmount),
+    countdown: '',
+    expired: false,
+    fulfillTagText: f ? f.typeName + (f.type === 1 && f.shopName ? ' · ' + f.shopName : '') : '',
+    fulfillIcon: f ? (f.type === 1 ? 'ic-store-green' : 'ic-truck-green') : '',
+    hasFulfill: !!f,
+    pickupCode: f ? f.pickupCode : '',
+    actionList: (o.actions || []).map(function (a) {
+      return {
+        key: a,
+        text: ACTION_TEXT[a] || a,
+        primary: a === 'pay' || a === 'confirm' || a === 'pickup-code',
+      };
+    }),
+  });
+}

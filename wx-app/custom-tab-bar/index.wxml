@@ -1,0 +1,13 @@
+<view class="tabbar">
+  <view
+    wx:for="{{list}}"
+    wx:key="pagePath"
+    class="tabbar-it {{selected === index ? 'on' : ''}}"
+    data-index="{{index}}"
+    bindtap="onTap"
+  >
+    <view class="tab-ic ic ic-{{item.icon}}-{{selected === index ? 'green' : 'ink3'}}"></view>
+    <text class="tab-lb">{{item.text}}</text>
+    <view wx:if="{{item.icon === 'cart' && cartCount > 0}}" class="tab-badge">{{cartCount > 99 ? '99+' : cartCount}}</view>
+  </view>
+</view>

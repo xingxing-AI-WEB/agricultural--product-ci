@@ -1,0 +1,223 @@
+<view class="page">
+  <nav-bar mode="title" title="订单详情" back="{{true}}" />
+
+  <block wx:if="{{loading}}">
+    <view class="od-sk sk" style="height:200rpx;margin:23rpx 27rpx"></view>
+    <view class="od-sk sk" style="height:300rpx;margin:23rpx 27rpx"></view>
+  </block>
+
+  <block wx:elif="{{order}}">
+    <!-- 状态头 -->
+    <view class="od-head tone-{{statusTone}}">
+      <view class="od-head-t">{{order.statusText}}</view>
+      <view wx:if="{{order.expireAt && countdown !== '00:00'}}" class="od-head-d">
+        请在 <text class="od-head-cd">{{countdown}}</text> 内完成支付，超时将自动取消
+      </view>
+      <view wx:elif="{{fulfillSubText}}" class="od-head-d">{{fulfillSubText}}</view>
+      <view wx:elif="{{order.status === 4}}" class="od-head-d">订单已取消，库存已释放</view>
+      <view wx:elif="{{order.status === 1}}" class="od-head-d">商家正在备货，请耐心等待接单</view>
+      <view wx:elif="{{order.status === 2}}" class="od-head-d">商家正在配送，请注意查收</view>
+      <view wx:elif="{{order.status === 3}}" class="od-head-d">订单已完成，感谢您对残疾人农户的支持</view>
+      <view wx:elif="{{order.status === 5}}" class="od-head-d">售后处理中，审核通过后将原路退回</view>
+      <view wx:elif="{{order.status === 6}}" class="od-head-d">退款已完成，款项已原路退回</view>
+    </view>
+
+    <!-- v0.4 自提码（仅自提 + 待取货；老路径整块不渲染） -->
+    <view wx:if="{{order.pickupCodeVisible}}" class="od-card od-pickup">
+      <view class="od-title">自提码</view>
+      <view class="od-pickup-code">{{pickupCode || '——'}}</view>
+      <view class="od-pickup-tip">请向 {{pickupCodeShop || order.fulfill.shopName}} 店员出示此码，核销后订单自动完成</view>
+      <view class="od-pickup-eta" wx:if="{{pickupReadyAtText}}">备货完成时间 {{pickupReadyAtText}}</view>
+      <view class="btn od-pickup-btn" bindtap="onShowPickupCode">出示 / 复制自提码</view>
+    </view>
+
+    <!-- v0.4 履约信息（门店 / 距离 / 配送费） -->
+    <view wx:if="{{order.fulfill}}" class="od-card">
+      <view class="od-title">履约信息</view>
+      <view class="od-row">
+        <text class="od-row-lb">履约方式</text>
+        <text class="od-row-val">{{order.fulfill.typeName}}</text>
+      </view>
+      <view class="od-row">
+        <text class="od-row-lb">履约门店</text>
+        <text class="od-row-val">{{order.fulfill.shopName}}</text>
+      </view>
+      <view wx:if="{{order.fulfill.shopAddress}}" class="od-row od-row-top">
+        <text class="od-row-lb">门店地址</text>
+        <text class="od-row-val od-row-wrap">{{order.fulfill.shopAddress}}</text>
+      </view>
+      <view wx:if="{{order.fulfill.distanceText}}" class="od-row">
+        <text class="od-row-lb">下单距离</text>
+        <text class="od-row-val">{{order.fulfill.distanceText}}</text>
+      </view>
+      <view wx:if="{{order.fulfill.type === 2}}" class="od-row">
+        <text class="od-row-lb">配送费</text>
+        <text class="od-row-val">{{order.fulfill.deliveryFeeText}}</text>
+      </view>
+      <view class="od-row">
+        <text class="od-row-lb">履约提示</text>
+        <text class="od-row-val c-ink3">{{order.fulfill.tips}}</text>
+      </view>
+    </view>
+
+    <!-- 配送进度（商家配送单的门店配送轨迹） -->
+    <view wx:if="{{order.express}}" class="od-card">
+      <view class="od-title">
+        <text>配送进度</text>
+        <text class="od-express-no">{{order.express.company}} {{order.express.no}}</text>
+      </view>
+      <view class="trace">
+        <view wx:for="{{order.express.traces}}" wx:key="time" class="trace-item {{index === 0 ? 'on' : ''}}">
+          <view class="trace-dot"></view>
+          <view class="trace-body">
+            <view class="trace-text">{{item.text}}</view>
+            <view class="trace-time">{{item.time}}</view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 收货信息（自提订单无收货地址，整块不渲染） -->
+    <view wx:if="{{order.fulfill && order.fulfill.type === 1}}"
+      class="od-card od-pickup-shop"
+      bindtap="onShopTap"
+      data-shop-id="{{order.fulfill.shopId}}"
+    >
+      <view class="od-title">自提门店</view>
+      <view class="od-receiver">
+        <view class="ic ic-store-green od-receiver-ic"></view>
+        <view class="od-receiver-info">
+          <view class="od-receiver-line">{{order.fulfill.shopName}}</view>
+          <view class="od-receiver-addr">{{order.fulfill.shopAddress}}</view>
+        </view>
+      </view>
+      <view class="od-pickup-shop-tip">到店时间由你自己掌握，建议 {{order.fulfill.pickupTimeText || '接单后 30 分钟内'}}</view>
+    </view>
+
+    <view wx:elif="{{order.receiverName}}" class="od-card">
+      <view class="od-title">收货信息</view>
+      <view class="od-receiver">
+        <view class="ic ic-location-green od-receiver-ic"></view>
+        <view class="od-receiver-info">
+          <view class="od-receiver-line">{{order.receiverName}} <text class="od-receiver-phone">{{order.receiverPhone}}</text></view>
+          <view class="od-receiver-addr">{{order.receiverAddress}}</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 商品 -->
+    <view class="od-card">
+      <view class="od-title">商品清单</view>
+      <view wx:for="{{order.items}}" wx:key="skuId" class="od-item">
+        <image class="od-img" src="{{item.image}}" mode="aspectFill" />
+        <view class="od-info">
+          <view class="od-nm clamp2">{{item.goodsName}}</view>
+          <view class="od-sp">{{item.spec}}</view>
+          <view class="od-farmer">助残农户 · {{item.farmerName}}</view>
+        </view>
+        <view class="od-right">
+          <text class="price od-price"><text class="cur">¥</text>{{item.priceText}}</text>
+          <text class="od-qty">x{{item.qty}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 金额 -->
+    <view class="od-card">
+      <view class="od-row">
+        <text class="od-row-lb">商品总额</text>
+        <text class="od-row-val">¥{{totalText}}</text>
+      </view>
+      <view class="od-row">
+        <text class="od-row-lb">配送费</text>
+        <text class="od-row-val">{{order.freightAmount === 0 ? '免配送费' : '¥' + freightText}}</text>
+      </view>
+      <view class="od-total">
+        <text class="od-total-lb">实付金额</text>
+        <text class="price od-total-num"><text class="cur">¥</text>{{payText}}</text>
+      </view>
+    </view>
+
+    <!-- 售后信息 -->
+    <view wx:if="{{order.refund}}" class="od-card">
+      <view class="od-title">
+        <text>售后信息</text>
+        <text class="od-refund-st">{{order.refund.statusText}}</text>
+      </view>
+      <view class="od-row">
+        <text class="od-row-lb">退款单号</text>
+        <text class="od-row-val">{{order.refund.refundNo}}</text>
+      </view>
+      <view class="od-row">
+        <text class="od-row-lb">退款原因</text>
+        <text class="od-row-val">{{order.refund.reason}}</text>
+      </view>
+      <view wx:if="{{order.refund.desc}}" class="od-row">
+        <text class="od-row-lb">问题描述</text>
+        <text class="od-row-val">{{order.refund.desc}}</text>
+      </view>
+      <view class="od-row">
+        <text class="od-row-lb">退款金额</text>
+        <text class="od-row-val c-amber6">¥{{order.refund.amountText}}</text>
+      </view>
+      <view class="od-row">
+        <text class="od-row-lb">申请时间</text>
+        <text class="od-row-val">{{order.refund.applyTime}}</text>
+      </view>
+    </view>
+
+    <!-- 订单信息 -->
+    <view class="od-card">
+      <view class="od-title">订单信息</view>
+      <view class="od-row">
+        <text class="od-row-lb">订单编号</text>
+        <view class="od-row-val od-copy" data-text="{{order.orderNo}}" bindtap="onCopy">
+          {{order.orderNo}}
+          <view class="ic ic-copy-ink3 od-copy-ic"></view>
+        </view>
+      </view>
+      <view class="od-row">
+        <text class="od-row-lb">下单时间</text>
+        <text class="od-row-val">{{order.createTimeText}}</text>
+      </view>
+      <view wx:if="{{order.payTimeText}}" class="od-row">
+        <text class="od-row-lb">支付时间</text>
+        <text class="od-row-val">{{order.payTimeText}}</text>
+      </view>
+      <view wx:if="{{order.shipTimeText}}" class="od-row">
+        <text class="od-row-lb">接单时间</text>
+        <text class="od-row-val">{{order.shipTimeText}}</text>
+      </view>
+      <view wx:if="{{order.receiveTimeText}}" class="od-row">
+        <text class="od-row-lb">成交时间</text>
+        <text class="od-row-val">{{order.receiveTimeText}}</text>
+      </view>
+      <view wx:if="{{order.remark}}" class="od-row">
+        <text class="od-row-lb">订单备注</text>
+        <text class="od-row-val">{{order.remark}}</text>
+      </view>
+    </view>
+
+    <view class="pb-bar"></view>
+
+    <!-- 底部操作 -->
+    <view wx:if="{{order.actionList.length}}" class="od-bar safe-bottom-bar">
+      <view
+        wx:for="{{order.actionList}}"
+        wx:key="key"
+        class="btn od-btn {{item.primary ? 'od-btn-primary' : 'od-btn-ghost'}}"
+        data-action="{{item.key}}"
+        bindtap="onAction"
+      >{{item.text}}</view>
+    </view>
+  </block>
+
+  <empty
+    wx:else
+    icon="warn"
+    iconColor="ink3"
+    text="订单加载失败"
+    actionText="重新加载"
+    bind:action="onRetry"
+  />
+</view>

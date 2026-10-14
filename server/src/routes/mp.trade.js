@@ -1,0 +1,364 @@
+/**
+ * 购物车（7.4）与订单（7.5）
+ * 说明：订单状态流转、库存占用、运费试算、15 分钟超时全部在服务端；
+ *      客户端只做展示与触发，不能自行改状态。
+ */
+
+const rules = require('../rules');
+const util = require('../util');
+const fulfill = require('../fulfill');
+const config = require('../config');
+const { bizError } = require('../http');
+
+/** 购物车行：附带实时价格 / 库存 / 失效标记 */
+function cartRow(d, item) {
+  const g = rules.findGoods(item.goodsId);
+  const sku = rules.findSku(item.skuId);
+  const offline = !g || g.status !== 1;
+  const stock = sku ? sku.stock : 0;
+  const invalid = offline || !sku || stock <= 0;
+  // v0.4：门店商品带上 shopId，结算页据此分流履约方式
+  const shopId = g ? Number(g.shopId || 0) : 0;
+  return {
+    cartId: item.cartId,
+    goodsId: item.goodsId,
+    skuId: item.skuId,
+    spec: sku ? sku.specName : '',
+    price: sku ? sku.price : 0,
+    stock: stock,
+    name: g ? g.name : '',
+    image: g ? g.mainImage : '',
+    farmerName: g ? g.farmerName : '',
+    tag: g && g.isHandmade ? '助残手作' : '助残直供',
+    qty: item.qty,
+    checked: invalid ? false : !!item.checked,
+    invalid: invalid,
+    shopId: shopId,
+    isCommunity: shopId > 0,
+    fulfillTypes: (g && g.fulfillTypes) || [],
+  };
+}
+
+module.exports = {
+  /* ---------------- 购物车 ---------------- */
+  'GET /api/mp/cart/list': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const list = ctx.d.carts
+        .filter(function (c) { return c.userId === ctx.user.userId; })
+        .map(function (c) { return cartRow(ctx.d, c); });
+      return { list: list };
+    },
+  },
+
+  'POST /api/mp/cart/add': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const q = ctx.q;
+      const g = rules.findGoods(q.goodsId);
+      const sku = rules.findSku(q.skuId);
+      if (!g || !sku || g.status !== 1) throw bizError(40004, '商品已下架，请重新选择');
+      const qty = Math.max(1, Math.min(rules.CONST.MAX_CART_QTY, parseInt(q.qty, 10) || 1));
+      let item = ctx.d.carts.filter(function (c) {
+        return c.userId === ctx.user.userId && String(c.goodsId) === String(q.goodsId) && String(c.skuId) === String(q.skuId);
+      })[0];
+      if (item) {
+        item.qty = Math.min(rules.CONST.MAX_CART_QTY, item.qty + qty);
+        item.checked = true;
+      } else {
+        ctx.d.seq.cart += 1;
+        item = {
+          cartId: 'c' + ctx.d.seq.cart,
+          userId: ctx.user.userId,
+          goodsId: g.goodsId,
+          skuId: sku.skuId,
+          qty: qty,
+          checked: true,
+          addedAt: Date.now(),
+        };
+        ctx.d.carts.push(item);
+      }
+      ctx.save();
+      return { cartId: item.cartId, qty: item.qty, count: countCart(ctx.d, ctx.user.userId).count };
+    },
+  },
+
+  'POST /api/mp/cart/update': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const qty = parseInt(ctx.q.qty, 10) || 0;
+      const item = ctx.d.carts.filter(function (c) {
+        return c.userId === ctx.user.userId && String(c.cartId) === String(ctx.q.cartId);
+      })[0];
+      if (!item) throw bizError(40404, '购物车条目不存在');
+      if (qty <= 0) {
+        ctx.d.carts = ctx.d.carts.filter(function (c) { return c !== item; });
+      } else {
+        item.qty = Math.min(rules.CONST.MAX_CART_QTY, qty);
+      }
+      ctx.save();
+      return { cartId: ctx.q.cartId, qty: qty <= 0 ? 0 : item.qty, count: countCart(ctx.d, ctx.user.userId).count };
+    },
+  },
+
+  'POST /api/mp/cart/check': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const checked = !!ctx.q.checked;
+      const ids = ctx.q.all ? null : String(ctx.q.cartIds || '').split(',').filter(Boolean);
+      ctx.d.carts.forEach(function (c) {
+        if (c.userId !== ctx.user.userId) return;
+        if (ids && ids.indexOf(String(c.cartId)) === -1) return;
+        const row = cartRow(ctx.d, c);
+        c.checked = row.invalid ? false : checked;
+      });
+      ctx.save();
+      return { ok: true };
+    },
+  },
+
+  'GET /api/mp/cart/count': {
+    auth: 'mp',
+    handle: function (ctx) {
+      return countCart(ctx.d, ctx.user.userId);
+    },
+  },
+
+  /* ---------------- 订单 ---------------- */
+  'GET /api/mp/order/list': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const status = normalizeStatus(ctx.q.status);
+      let list = ctx.d.orders.filter(function (o) { return o.userId === ctx.user.userId; });
+      if (status !== null) list = list.filter(function (o) { return o.status === status; });
+      list = list.slice().sort(function (a, b) { return b.createTime - a.createTime; });
+      return rules.paginate(list.map(function (o) { return rules.orderBrief(o, ctx.d); }), ctx.q.pageNum, ctx.q.pageSize || 5);
+    },
+  },
+
+  'GET /api/mp/order/detail': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const o = rules.findOrder(ctx.q.orderNo);
+      if (!o || o.userId !== ctx.user.userId) throw bizError(40403, '订单不存在');
+      return rules.orderDetail(o, ctx.d);
+    },
+  },
+
+  'GET /api/mp/order/count': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const list = ctx.d.orders.filter(function (o) { return o.userId === ctx.user.userId; });
+      const c = function (s) { return list.filter(function (o) { return o.status === s; }).length; };
+      return { pay: c(0), ship: c(1), receive: c(2), done: c(3), refund: c(6), total: list.length };
+    },
+  },
+
+  'POST /api/mp/order/create': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const q = ctx.q;
+      if (!q.items || !q.items.length) throw bizError(40002, '请先勾选商品');
+
+      // 幂等：同一 idempotentKey 重复提交直接返回同一笔订单
+      if (q.idempotentKey && ctx.d.idempotents[q.idempotentKey]) {
+        const existNo = ctx.d.idempotents[q.idempotentKey];
+        const exist = rules.findOrder(existNo);
+        if (exist) {
+          return { orderNo: exist.orderNo, payAmount: exist.payAmount, freightAmount: exist.freightAmount, idempotent: true };
+        }
+      }
+
+      // v0.4：履约方式必传（1 自提 / 2 配送），不再有快递路径
+      const fulfillType = parseInt(q.fulfillType, 10);
+      if (fulfillType !== config.BIZ.enums.fulfillType.PICKUP && fulfillType !== config.BIZ.enums.fulfillType.DELIVERY) {
+        throw bizError(40008, '请选择履约方式');
+      }
+
+      // 自提不需要收货地址（用户到店），配送必须要
+      let addr = null;
+      if (fulfillType === 2) {
+        addr = ctx.d.addresses.filter(function (a) {
+          return a.userId === ctx.user.userId && String(a.addressId) === String(q.addressId);
+        })[0] || ctx.d.addresses.filter(function (a) { return a.userId === ctx.user.userId; })[0];
+        if (!addr) throw bizError(40003, '配送需要收货地址，请先添加');
+      }
+
+      const items = [];
+      for (let i = 0; i < q.items.length; i++) {
+        const it = q.items[i];
+        const g = rules.findGoods(it.goodsId);
+        const sku = rules.findSku(it.skuId);
+        if (!g || !sku || g.status !== 1) throw bizError(40004, '商品已下架，请重新选择');
+        const qty = Math.max(1, Math.min(rules.CONST.MAX_CART_QTY, parseInt(it.qty, 10) || 1));
+        if (sku.stock < qty) throw bizError(40005, '「' + g.name + '」库存不足');
+        items.push({
+          goodsId: g.goodsId,
+          skuId: sku.skuId,
+          goodsName: g.name,
+          spec: sku.specName,
+          image: g.mainImage,
+          price: sku.price,
+          qty: qty,
+          farmerId: g.farmerId,
+          farmerName: g.farmerName,
+          // 农户收益口径与运营端结算共用同一比例（rules.CONST.INCOME_RATE）
+          farmerIncome: Math.round(sku.price * qty * rules.CONST.INCOME_RATE),
+        });
+      }
+
+      const totalAmount = items.reduce(function (s, i) { return s + i.price * i.qty; }, 0);
+
+      // v0.4 履约校验：门店、履约能力、配送范围、起送价（服务端唯一口径）
+      //
+      // 配送距离必须相对「收货地址」算，不能直接信前端传的 q.lng/lat：
+      // 那两个值来自客户端定位，既可能被篡改，也可能与实际收货地址不是同一处
+      // （用户公司地址 vs 家）。地址自带坐标时以地址为准，地址没坐标才退回定位。
+      const addrLng = addr ? Number(addr.lng) : NaN;
+      const addrLat = addr ? Number(addr.lat) : NaN;
+      const addrHasGeo = Number.isFinite(addrLng) && Number.isFinite(addrLat) &&
+        !(addrLng === 0 && addrLat === 0);
+      const fulfillCtx = fulfill.checkFulfill(ctx, {
+        shopId: q.shopId,
+        fulfillType: fulfillType,
+        goodsAmountFen: totalAmount,
+        lng: addrHasGeo ? addrLng : q.lng,
+        lat: addrHasGeo ? addrLat : q.lat,
+        items: items,
+      });
+
+      // 自提免运费；配送用门店口径
+      const freightAmount = fulfillCtx.deliveryFee;
+      const order = {
+        orderNo: util.genOrderNo(),
+        userId: ctx.user.userId,
+        status: 0,
+        createTime: Date.now(),
+        payTime: null,
+        shipTime: null,
+        receiveTime: null,
+        finishTime: null,
+        cancelTime: null,
+        totalAmount: totalAmount,
+        freightAmount: freightAmount,
+        payAmount: totalAmount + freightAmount,
+        remark: q.remark || '',
+        receiverName: addr ? addr.name : '',
+        receiverPhone: addr ? addr.phone : '',
+        receiverAddress: addr ? addr.region + ' ' + addr.detail : '',
+        express: null,
+        refund: null,
+        items: items,
+        // v0.4 社区电商履约字段
+        shopId: Number(q.shopId),
+        fulfillType: fulfillType,
+        pickupCode: '',
+        pickupTime: null,
+        deliverTime: null,
+        deliveryFee: freightAmount,
+        distanceM: fulfillCtx.distanceM || 0,
+        parentOrderNo: '',
+        // v0.4 一级分销：邀请人快照（下单时定格，避免后续关系变更影响已成立订单）
+        inviterUserId: ctx.d.user.inviterUserId || 0,
+      };
+      ctx.d.orders.unshift(order);
+      if (q.idempotentKey) ctx.d.idempotents[q.idempotentKey] = order.orderNo;
+
+      // 下单成功后移除购物车中对应的勾选条目
+      const keys = items.map(function (i) { return i.goodsId + '-' + i.skuId; });
+      ctx.d.carts = ctx.d.carts.filter(function (c) {
+        if (c.userId !== ctx.user.userId || !c.checked) return true;
+        return keys.indexOf(c.goodsId + '-' + c.skuId) === -1;
+      });
+      // 库存占用走数据库原子更新（多实例下不会超卖），不走快照写回
+      return require('../store').claimStock(items).then(function () {
+        ctx.save();
+        return {
+          orderNo: order.orderNo,
+          payAmount: order.payAmount,
+          freightAmount: freightAmount,
+          fulfillType: order.fulfillType,
+          shopId: order.shopId,
+          // 配送距离（下单时算好的快照），供前端在订单页直接展示
+          distanceM: order.distanceM,
+          pickupCode: order.pickupCode || '',
+        };
+      });
+    },
+  },
+
+  'POST /api/mp/order/pay': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const o = rules.findOrder(ctx.q.orderNo);
+      if (!o || o.userId !== ctx.user.userId) throw bizError(40403, '订单不存在');
+      if (o.status !== 0) throw bizError(40006, '订单状态已变更，请刷新后重试');
+      o.status = 1;
+      o.payTime = Date.now();
+      ctx.save();
+      /*
+       * 真实微信支付接入点：
+       * 1) 服务端调统一下单（JSAPI）换取 prepay_id 并签名；
+       * 2) 返回 { timeStamp, nonceStr, package, signType, paySign } 给小程序调 wx.requestPayment；
+       * 3) 支付结果以微信支付回调为准（需 HTTPS 公网回调地址 + 商户证书）。
+       * 本项目无商户号，故此处按「演示支付」直接置为已支付，联调时替换本段即可。
+       */
+      return { orderNo: o.orderNo, status: o.status, payAmount: o.payAmount, payMode: 'demo' };
+    },
+  },
+
+  'POST /api/mp/order/cancel': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const o = rules.findOrder(ctx.q.orderNo);
+      if (!o || o.userId !== ctx.user.userId) throw bizError(40403, '订单不存在');
+      if (o.status !== 0) throw bizError(40006, '仅待付款订单可取消');
+      o.status = 4;
+      o.cancelTime = Date.now();
+      // 释放库存：数据库原子加回
+      return require('../store').releaseStock(o.items).then(function () {
+        ctx.save();
+        return { orderNo: o.orderNo, status: o.status };
+      });
+    },
+  },
+
+  'POST /api/mp/order/refund': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const q = ctx.q;
+      const o = rules.findOrder(q.orderNo);
+      if (!o || o.userId !== ctx.user.userId) throw bizError(40403, '订单不存在');
+      if (o.status !== 3) throw bizError(40006, '仅已完成订单可申请售后');
+      if (!q.reason) throw bizError(40007, '请选择退款原因');
+      o.refund = {
+        refundNo: 'RF' + util.genOrderNo(),
+        reason: q.reason,
+        desc: q.desc || '',
+        images: q.images || [],
+        amount: o.payAmount, // 仅退款，本期全额（Q15）
+        status: 1, // 1 待审核 / 3 已退款
+        applyTime: util.formatTime(Date.now()),
+        applyAt: Date.now(),
+      };
+      o.status = 5;
+      ctx.save();
+      return { orderNo: o.orderNo, status: o.status, refundNo: o.refund.refundNo };
+    },
+  },
+};
+
+function countCart(d, userId) {
+  const count = d.carts
+    .filter(function (c) { return c.userId === userId; })
+    .reduce(function (s, c) { return s + c.qty; }, 0);
+  return { count: count };
+}
+
+/** 订单列表 status：支持 tab key（pay/ship/receive/done/refund）与数字 */
+function normalizeStatus(raw) {
+  if (raw === '' || raw === undefined || raw === null) return null;
+  if (rules.TAB_STATUS_MAP[raw] !== undefined) return rules.TAB_STATUS_MAP[raw];
+  const n = parseInt(raw, 10);
+  return isNaN(n) ? null : n;
+}

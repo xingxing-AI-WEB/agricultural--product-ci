@@ -1,0 +1,111 @@
+.gcard {
+  background: #fff;
+  border-radius: 27rpx;
+  border: 1rpx solid #E9E3D6;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.gcard-img {
+  position: relative;
+  width: 100%;
+  height: 0;
+  padding-top: 100%; /* 1:1 */
+  background: #EFEBE0;
+  overflow: hidden;
+}
+.gcard-pic {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.gcard-tag {
+  position: absolute;
+  left: 0;
+  top: 15rpx;
+  background: #2E6B4A;
+  color: #fff;
+  font-size: 18rpx;
+  padding: 6rpx 14rpx;
+  border-radius: 0 15rpx 15rpx 0;
+  line-height: 1.2;
+}
+.gcard-tag.hand {
+  background: #D97A2E;
+}
+
+.gcard-mask {
+  position: absolute;
+  inset: 0;
+  background: rgba(20, 24, 18, 0.42);
+  color: #fff;
+  font-size: 24rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gcard-bd {
+  padding: 17rpx 19rpx 21rpx;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.gcard-nm {
+  font-size: 25rpx;
+  line-height: 1.4;
+  min-height: 70rpx;
+  color: #26231E;
+}
+
+.gcard-farmer {
+  font-size: 20rpx;
+  color: #A8A294;
+  margin-top: 8rpx;
+}
+
+.gcard-row {
+  display: flex;
+  align-items: center;
+  margin-top: 12rpx;
+  margin-top: auto;
+  padding-top: 10rpx;
+}
+
+.gcard-price {
+  font-size: 33rpx;
+  line-height: 1;
+}
+
+.gcard-sold {
+  font-size: 20rpx;
+  color: #A8A294;
+  margin-left: 12rpx;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.gcard-add {
+  width: 54rpx;
+  height: 54rpx;
+  border-radius: 50%;
+  background: #2E6B4A;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.gcard-add-ic {
+  width: 25rpx;
+  height: 25rpx;
+}

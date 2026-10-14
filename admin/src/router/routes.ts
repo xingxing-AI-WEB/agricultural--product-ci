@@ -1,0 +1,146 @@
+import type { RouteRecordRaw } from 'vue-router'
+import { PERM } from '@/config/constants'
+
+export const LOGIN_PATH = '/login'
+
+export const routes: RouteRecordRaw[] = [
+  {
+    path: LOGIN_PATH,
+    name: 'login',
+    component: () => import('@/views/login/index.vue'),
+    meta: { public: true, title: '登录' },
+  },
+  {
+    path: '/',
+    component: () => import('@/layouts/BasicLayout.vue'),
+    redirect: '/dashboard',
+    children: [
+      {
+        path: 'dashboard',
+        name: 'dashboard',
+        component: () => import('@/views/dashboard/index.vue'),
+        meta: { title: '工作台', permission: PERM.DASHBOARD_VIEW },
+      },
+      {
+        path: 'goods',
+        name: 'goods',
+        component: () => import('@/views/goods/index.vue'),
+        meta: { title: '商品管理', permission: PERM.GOODS_VIEW },
+      },
+      {
+        path: 'goods/edit/:id?',
+        name: 'goods-edit',
+        component: () => import('@/views/goods/edit.vue'),
+        meta: { title: '新增/编辑', permission: PERM.GOODS_SAVE, hidden: true },
+      },
+      {
+        path: 'order',
+        name: 'order',
+        component: () => import('@/views/order/index.vue'),
+        meta: { title: '订单管理', permission: PERM.ORDER_VIEW },
+      },
+      {
+        path: 'order/detail/:orderNo',
+        name: 'order-detail',
+        component: () => import('@/views/order/detail.vue'),
+        meta: { title: '订单详情', permission: PERM.ORDER_VIEW, hidden: true },
+      },
+      {
+        path: 'farmer',
+        name: 'farmer',
+        component: () => import('@/views/farmer/index.vue'),
+        meta: { title: '农户管理', permission: PERM.FARMER_VIEW },
+      },
+      {
+        path: 'farmer/detail/:id',
+        name: 'farmer-detail',
+        component: () => import('@/views/farmer/detail.vue'),
+        meta: { title: '农户详情', permission: PERM.FARMER_VIEW, hidden: true },
+      },
+      {
+        path: 'shop',
+        name: 'shop',
+        component: () => import('@/views/shop/index.vue'),
+        meta: { title: '门店管理', permission: PERM.SHOP_VIEW },
+      },
+      {
+        path: 'agent',
+        name: 'agent',
+        component: () => import('@/views/agent/index.vue'),
+        meta: { title: '代理管理', permission: PERM.AGENT_VIEW },
+      },
+      {
+        path: 'finance',
+        name: 'finance',
+        component: () => import('@/views/finance/index.vue'),
+        meta: { title: '资金台账', permission: PERM.LEDGER_VIEW },
+      },
+      {
+        path: 'charity',
+        name: 'charity',
+        component: () => import('@/views/charity/index.vue'),
+        meta: { title: '助残专区', permission: PERM.CHARITY_BANNER_VIEW },
+      },
+      {
+        path: 'stats',
+        name: 'stats',
+        component: () => import('@/views/stats/index.vue'),
+        meta: { title: '数据统计', permission: PERM.STATS_VIEW },
+      },
+      {
+        path: 'fulfill',
+        name: 'fulfill',
+        component: () => import('@/views/fulfill/index.vue'),
+        meta: { title: '履约管理', permission: PERM.ORDER_VIEW },
+      },
+      {
+        path: 'commission',
+        name: 'commission',
+        component: () => import('@/views/commission/index.vue'),
+        meta: { title: '分销佣金', permission: PERM.COMMISSION_VIEW },
+      },
+      {
+        path: 'settlement',
+        name: 'settlement',
+        component: () => import('@/views/settlement/index.vue'),
+        meta: { title: '结算管理', permission: PERM.SETTLEMENT_VIEW },
+      },
+      {
+        path: 'message',
+        name: 'message',
+        component: () => import('@/views/message/index.vue'),
+        meta: { title: '消息中心', permission: PERM.MESSAGE_VIEW },
+      },
+      {
+        path: 'system/role',
+        name: 'system-role',
+        component: () => import('@/views/system/role.vue'),
+        meta: { title: '角色管理', permission: PERM.ROLE_VIEW },
+      },
+      {
+        path: 'system/admin',
+        name: 'system-admin',
+        component: () => import('@/views/system/admin.vue'),
+        meta: { title: '账号管理', permission: PERM.ADMIN_VIEW },
+      },
+      {
+        path: 'system/audit',
+        name: 'system-audit',
+        component: () => import('@/views/system/audit.vue'),
+        meta: { title: '操作日志', permission: PERM.AUDIT_VIEW },
+      },
+    ],
+  },
+  {
+    path: '/403',
+    name: 'forbidden',
+    component: () => import('@/views/error/403.vue'),
+    meta: { public: true, title: '无权限' },
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'not-found',
+    component: () => import('@/views/error/404.vue'),
+    meta: { public: true, title: '页面不存在' },
+  },
+]

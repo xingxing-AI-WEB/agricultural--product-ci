@@ -1,0 +1,907 @@
+<script setup lang="ts">
+/**
+ * v0.4 D7 · 门店管理（商家管理）
+ *
+ * 与后端 server/src/routes/admin/shop.js 一一对应：
+ *   - 列表（status / shopType / city / keyword / noCoord 筛选）
+ *   - 详情抽屉（含商品 / 近期订单 / 关联代理）
+ *   - 新建 / 编辑（含费率合计校验）
+ *   - 入驻审核（通过 / 驳回，驳回必填原因）
+ *   - 启停门店（1 营业 ↔ 3 停业）
+ *   - 批量刷新坐标缺失门店的 geo_hash
+ *
+ * 业务规则：
+ *   - 费率合计 ≤ 10%（1000bp），超限由服务端 42301 拦截
+ *   - 待审核 / 已驳回 门店不能直接启停，必须先走 audit 流程
+ *   - 坐标缺失（lng=0 或 lat=0）的门店不参与 LBS 排序
+ */
+import { computed, onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { shopApi, type ShopListItem, type ShopDetail, type ShopSavePayload } from '@/api/shop'
+import {
+  PERM,
+  SHOP_STATUS,
+  SHOP_TYPE_OPTIONS,
+} from '@/config/constants'
+import { fen2yuan } from '@/utils/money'
+import PanelCard from '@/components/PanelCard.vue'
+import StatusBadge from '@/components/StatusBadge.vue'
+import FilterTabs from '@/components/FilterTabs.vue'
+
+/* ---------------- 列表 ---------------- */
+const loading = ref(false)
+const list = ref<ShopListItem[]>([])
+const summary = ref<{ total: number; open: number; pending: number; suspended: number; noCoord: number } | null>(null)
+
+const statusFilter = ref('all')
+const typeFilter = ref('all')
+const noCoordOnly = ref(false)
+const cityInput = ref('')
+const keywordInput = ref('')
+
+const statusTabs = [
+  { key: 'all', name: '全部' },
+  { key: '0', name: '待审核' },
+  { key: '1', name: '营业中' },
+  { key: '2', name: '已驳回' },
+  { key: '3', name: '已停业' },
+]
+
+const typeTabs = [
+  { key: 'all', name: '全部类型' },
+  ...SHOP_TYPE_OPTIONS.map((t) => ({ key: t.key, name: t.name })),
+]
+
+function statusMeta(status: number) {
+  return SHOP_STATUS[status] ?? { text: '未知', tone: 'n' as const }
+}
+
+async function loadList(): Promise<void> {
+  loading.value = true
+  try {
+    const res = await shopApi.list({
+      status: statusFilter.value === 'all' ? '' : statusFilter.value,
+      shopType: typeFilter.value === 'all' ? '' : typeFilter.value,
+      noCoord: noCoordOnly.value ? 1 : '',
+      city: cityInput.value.trim(),
+      keyword: keywordInput.value.trim(),
+      pageNum: 1,
+      pageSize: 50,
+    })
+    list.value = res.list
+    summary.value = res.summary
+  } finally {
+    loading.value = false
+  }
+}
+
+function resetFilters(): void {
+  statusFilter.value = 'all'
+  typeFilter.value = 'all'
+  noCoordOnly.value = false
+  cityInput.value = ''
+  keywordInput.value = ''
+  loadList()
+}
+
+/** 顶部 KPI 点击：切到对应筛选 */
+function quickFilter(status: string): void {
+  statusFilter.value = status
+  noCoordOnly.value = false
+  loadList()
+}
+
+function quickFilterNoCoord(): void {
+  noCoordOnly.value = true
+  statusFilter.value = 'all'
+  loadList()
+}
+
+onMounted(loadList)
+
+/* ---------------- 详情抽屉 ---------------- */
+const detailVisible = ref(false)
+const detailLoading = ref(false)
+const detail = ref<ShopDetail | null>(null)
+
+async function openDetail(row: ShopListItem): Promise<void> {
+  detailVisible.value = true
+  detailLoading.value = true
+  try {
+    detail.value = await shopApi.detail(row.shopId)
+  } finally {
+    detailLoadingLoadingOff()
+  }
+}
+
+function detailLoadingLoadingOff(): void {
+  detailLoading.value = false
+}
+
+const detailRow = computed<ShopListItem | null>(() => {
+  if (!detail.value) return null
+  const d = detail.value
+  return {
+    shopId: d.shopId,
+    name: d.name,
+    shopType: d.shopType,
+    shopTypeLabel: d.shopTypeLabel,
+    city: d.city,
+    district: d.district,
+    address: d.address,
+    lng: d.lng,
+    lat: d.lat,
+    hasGeo: d.hasGeo,
+    businessHours: d.businessHours,
+    avgPrepareMin: d.avgPrepareMin,
+    pickupEnabled: d.pickupEnabled,
+    deliveryEnabled: d.deliveryEnabled,
+    deliveryRangeM: d.deliveryRangeM,
+    deliveryFeeFen: d.deliveryFeeFen,
+    freeDeliveryFen: d.freeDeliveryFen,
+    minOrderFen: d.minOrderFen,
+    platformRate: d.platformRate,
+    agentId: d.agentId,
+    agentName: d.agentName,
+    score: d.score,
+    soldCount: d.soldCount,
+    status: d.status,
+    statusText: d.statusText,
+    createTime: d.createTime,
+    goodsCount: d.goodsCount,
+    orderCount: d.orderCount,
+    pendingOrders: d.pendingOrders,
+  }
+})
+
+/** 费率合计（bp）：详情已由后端 detail.totalRateBp 返回，列表处不展示 */
+
+/* ---------------- 编辑 / 新建弹窗 ---------------- */
+const editorVisible = ref(false)
+const editorSaving = ref(false)
+const editorMode = ref<'create' | 'edit'>('create')
+const editor = reactive<ShopSavePayload>({
+  shopId: 0,
+  name: '',
+  shopType: 1,
+  ownerUserId: 0,
+  logo: '',
+  intro: '',
+  phone: '',
+  province: '湖南',
+  city: '长沙',
+  district: '',
+  address: '',
+  lng: 0,
+  lat: 0,
+  deliveryEnabled: 1,
+  pickupEnabled: 1,
+  deliveryRangeM: 2000,
+  deliveryFeeFen: 300,
+  freeDeliveryFen: 0,
+  minOrderFen: 0,
+  businessHours: '08:00-22:00',
+  avgPrepareMin: 20,
+  agentId: 0,
+  platformRate: 0.06,
+  settleCycle: 'T+1',
+})
+
+function openCreateEditor(): void {
+  editorMode.value = 'create'
+  Object.assign(editor, {
+    shopId: 0,
+    name: '',
+    shopType: 1,
+    ownerUserId: 0,
+    logo: '',
+    intro: '',
+    phone: '',
+    province: '湖南',
+    city: '长沙',
+    district: '',
+    address: '',
+    lng: 0,
+    lat: 0,
+    deliveryEnabled: 1,
+    pickupEnabled: 1,
+    deliveryRangeM: 2000,
+    deliveryFeeFen: 300,
+    freeDeliveryFen: 0,
+    minOrderFen: 0,
+    businessHours: '08:00-22:00',
+    avgPrepareMin: 20,
+    agentId: 0,
+    platformRate: 0.06,
+    settleCycle: 'T+1',
+  })
+  editorVisible.value = true
+}
+
+function openEditEditor(row: ShopListItem): void {
+  editorMode.value = 'edit'
+  Object.assign(editor, {
+    shopId: row.shopId,
+    name: row.name,
+    shopType: row.shopType,
+    ownerUserId: 0,
+    logo: '',
+    intro: '',
+    phone: '',
+    province: '湖南',
+    city: row.city,
+    district: row.district,
+    address: row.address,
+    lng: row.lng,
+    lat: row.lat,
+    deliveryEnabled: row.deliveryEnabled ? 1 : 0,
+    pickupEnabled: row.pickupEnabled ? 1 : 0,
+    deliveryRangeM: row.deliveryRangeM,
+    deliveryFeeFen: row.deliveryFeeFen,
+    freeDeliveryFen: row.freeDeliveryFen,
+    minOrderFen: row.minOrderFen,
+    businessHours: row.businessHours,
+    avgPrepareMin: row.avgPrepareMin,
+    agentId: row.agentId,
+    platformRate: row.platformRate,
+    settleCycle: 'T+1',
+  })
+  editorVisible.value = true
+}
+
+async function onEditorSave(): Promise<void> {
+  if (!editor.name.trim()) {
+    ElMessage.warning('门店名称必填')
+    return
+  }
+  if (editor.platformRate < 0 || editor.platformRate > 0.5) {
+    ElMessage.warning('平台费率范围 0 ~ 50%')
+    return
+  }
+  editorSaving.value = true
+  try {
+    await shopApi.save({ ...editor })
+    ElMessage.success(editorMode.value === 'create' ? '已创建，待审核后开业' : '已保存')
+    editorVisible.value = false
+    loadList()
+  } catch (e: unknown) {
+    // request 拦截器已统一弹错，这里兜底日志
+    console.warn('shop save failed', e)
+  } finally {
+    editorSaving.value = false
+  }
+}
+
+/* ---------------- 入驻审核 ---------------- */
+async function onAudit(row: ShopListItem, result: 1 | 2): Promise<void> {
+  if (result === 1) {
+    try {
+      await ElMessageBox.confirm(
+        `确认通过门店「${row.name}」的入驻审核？通过后即可在 C 端展示与下单。`,
+        '审核通过',
+        { confirmButtonText: '通过', cancelButtonText: '取消', type: 'success' },
+      )
+      await shopApi.audit({ shopId: row.shopId, result: 1 })
+      ElMessage.success('已通过审核')
+      loadList()
+      if (detail.value?.shopId === row.shopId) openDetail(row)
+    } catch (e) {
+      // 用户取消或请求失败
+      if (e !== 'cancel' && e !== 'close') console.warn('audit pass failed', e)
+    }
+    return
+  }
+  // 驳回：必填原因
+  try {
+    const { value } = await ElMessageBox.prompt('请填写驳回原因（必填，将通知门店）', '驳回门店', {
+      confirmButtonText: '驳回',
+      cancelButtonText: '取消',
+      inputType: 'textarea',
+      inputPlaceholder: '示例：营业执照照片不清晰，请重新上传',
+      inputValidator: (v: string) => (v && v.trim().length >= 4) || '驳回原因至少 4 个字',
+    })
+    await shopApi.audit({ shopId: row.shopId, result: 2, reason: value.trim() })
+    ElMessage.success('已驳回并通知门店')
+    loadList()
+    if (detail.value?.shopId === row.shopId) openDetail(row)
+  } catch (e) {
+    if (e !== 'cancel' && e !== 'close') console.warn('audit reject failed', e)
+  }
+}
+
+/* ---------------- 启停门店 ---------------- */
+async function onToggleStatus(row: ShopListItem): Promise<void> {
+  const target: 1 | 3 = row.status === 1 ? 3 : 1
+  const verb = target === 3 ? '停业' : '复业'
+  try {
+    await ElMessageBox.confirm(
+      `确认将门店「${row.name}」切换为「${verb}」？${
+        target === 3 ? '停业后 C 端不再展示，已成立订单按原履约流程完成。' : '复业后即可正常接单。'
+      }`,
+      `门店${verb}`,
+      { confirmButtonText: verb, cancelButtonText: '取消', type: target === 3 ? 'warning' : 'success' },
+    )
+    await shopApi.status({ shopId: row.shopId, status: target })
+    ElMessage.success(`已${verb}`)
+    loadList()
+    if (detail.value?.shopId === row.shopId) openDetail(row)
+  } catch (e) {
+    if (e !== 'cancel' && e !== 'close') console.warn('status toggle failed', e)
+  }
+}
+
+/* ---------------- 批量刷新坐标 ---------------- */
+const refreshing = ref(false)
+async function onRefreshGeo(): Promise<void> {
+  refreshing.value = true
+  try {
+    const res = await shopApi.refreshGeo()
+    if (res.refreshed > 0) {
+      ElMessage.success(`已刷新 ${res.refreshed} 家门店的坐标 Hash`)
+    } else {
+      ElMessage.info('没有需要刷新的坐标')
+    }
+    loadList()
+  } finally {
+    refreshing.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="page">
+    <!-- KPI -->
+    <div class="kpi-row">
+      <div class="kpi kpi-total" @click="quickFilter('all')">
+        <div class="kpi-v">{{ summary?.total ?? 0 }}</div>
+        <div class="kpi-k">门店总数</div>
+      </div>
+      <div class="kpi kpi-green" @click="quickFilter('1')">
+        <div class="kpi-v">{{ summary?.open ?? 0 }}</div>
+        <div class="kpi-k">营业中</div>
+      </div>
+      <div class="kpi kpi-warn" @click="quickFilter('0')">
+        <div class="kpi-v">{{ summary?.pending ?? 0 }}</div>
+        <div class="kpi-k">待审核</div>
+      </div>
+      <div class="kpi kpi-gray" @click="quickFilter('3')">
+        <div class="kpi-v">{{ summary?.suspended ?? 0 }}</div>
+        <div class="kpi-k">已停业</div>
+      </div>
+      <div class="kpi kpi-red" @click="quickFilterNoCoord">
+        <div class="kpi-v">{{ summary?.noCoord ?? 0 }}</div>
+        <div class="kpi-k">坐标缺失（点击筛选）</div>
+      </div>
+    </div>
+
+    <PanelCard body-class="no-pad">
+      <div class="toolbar">
+        <FilterTabs v-model="statusFilter" :options="statusTabs" @update:model-value="loadList" />
+        <FilterTabs v-model="typeFilter" :options="typeTabs" @update:model-value="loadList" />
+        <div class="spacer" />
+        <el-input
+          v-model="cityInput"
+          placeholder="城市 / 区"
+          clearable
+          style="width: 140px"
+          @keyup.enter="loadList"
+          @clear="loadList"
+        />
+        <el-input
+          v-model="keywordInput"
+          placeholder="门店名 / 地址"
+          clearable
+          style="width: 200px"
+          @keyup.enter="loadList"
+          @clear="loadList"
+        />
+        <el-button type="primary" @click="loadList">查询</el-button>
+        <el-button @click="resetFilters">重置</el-button>
+      </div>
+
+      <div class="action-bar">
+        <el-button v-perm="PERM.SHOP_SAVE" type="primary" @click="openCreateEditor">新建门店</el-button>
+        <el-button v-perm="PERM.SHOP_SAVE" :loading="refreshing" @click="onRefreshGeo">
+          批量刷新坐标
+        </el-button>
+        <span class="tip">
+          待审核门店需通过审核才能营业；停业门店 C 端不再展示，保留历史订单与佣金快照
+        </span>
+      </div>
+
+      <el-table v-loading="loading" :data="list" empty-text="暂无门店" style="width: 100%">
+        <el-table-column label="ID" width="70" prop="shopId" />
+        <el-table-column label="门店名称" min-width="200" show-overflow-tooltip>
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openDetail(row)">{{ row.name }}</el-button>
+            <span v-if="!row.hasGeo" class="tag-no-geo">坐标缺失</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="类型" min-width="120">
+          <template #default="{ row }">{{ row.shopTypeLabel }}</template>
+        </el-table-column>
+        <el-table-column label="地区" min-width="140">
+          <template #default="{ row }">{{ row.city }} · {{ row.district }}</template>
+        </el-table-column>
+        <el-table-column label="履约能力" min-width="150">
+          <template #default="{ row }">
+            <el-tag :type="row.pickupEnabled ? 'success' : 'info'" size="small" effect="light">
+              {{ row.pickupEnabled ? '自提' : '不自提' }}
+            </el-tag>
+            <el-tag :type="row.deliveryEnabled ? 'warning' : 'info'" size="small" effect="light" style="margin-left: 4px">
+              {{ row.deliveryEnabled ? '配送' : '不配送' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="平台费率" min-width="100">
+          <template #default="{ row }">{{ (row.platformRate * 100).toFixed(1) }}%</template>
+        </el-table-column>
+        <el-table-column label="商品 / 订单" min-width="120">
+          <template #default="{ row }">
+            <span>{{ row.goodsCount }} / {{ row.orderCount }}</span>
+            <span v-if="row.pendingOrders > 0" class="warn-text"> 待 {{ row.pendingOrders }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" min-width="100">
+          <template #default="{ row }">
+            <StatusBadge :tone="statusMeta(row.status).tone" :text="row.statusText" />
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" min-width="240" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openDetail(row)">详情</el-button>
+            <el-button v-if="row.status === 0" v-perm="PERM.SHOP_AUDIT" link type="success" @click="onAudit(row, 1)">
+              通过
+            </el-button>
+            <el-button v-if="row.status === 0" v-perm="PERM.SHOP_AUDIT" link type="danger" @click="onAudit(row, 2)">
+              驳回
+            </el-button>
+            <el-button
+              v-if="row.status === 1 || row.status === 3"
+              v-perm="PERM.SHOP_STATUS"
+              link
+              :type="row.status === 1 ? 'warning' : 'success'"
+              @click="onToggleStatus(row)"
+            >
+              {{ row.status === 1 ? '停业' : '复业' }}
+            </el-button>
+            <el-button v-perm="PERM.SHOP_SAVE" link @click="openEditEditor(row)">编辑</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <div class="table-foot">
+        <span>共 {{ list.length }} 条</span>
+        <span class="text-dim">费率合计 = 平台费 + 分销佣金（5%）+ 代理返点，封顶 10%（1000bp）</span>
+      </div>
+    </PanelCard>
+
+    <!-- 详情抽屉 -->
+    <el-drawer v-model="detailVisible" title="门店详情" size="55%" direction="rtl">
+      <div v-loading="detailLoading" class="detail">
+        <template v-if="detail">
+          <!-- 基本信息 -->
+          <div class="detail-hd">
+            <div class="detail-title">
+              <span class="name">{{ detail.name }}</span>
+              <StatusBadge :tone="statusMeta(detail.status).tone" :text="detail.statusText" />
+            </div>
+            <div class="detail-sub">
+              <span>{{ detail.shopTypeLabel }}</span>
+              <span class="dot">·</span>
+              <span>{{ detail.city }} · {{ detail.district }}</span>
+              <span class="dot">·</span>
+              <span>{{ detail.address }}</span>
+            </div>
+            <div class="detail-sub">
+              <span>营业时间：{{ detail.businessHours }}</span>
+              <span class="dot">·</span>
+              <span>平均备货：{{ detail.avgPrepareMin }} 分钟</span>
+              <span class="dot">·</span>
+              <span>评分：{{ detail.score.toFixed(2) }}</span>
+              <span class="dot">·</span>
+              <span>已售：{{ detail.soldCount }}</span>
+            </div>
+            <div v-if="detail.intro" class="detail-intro">{{ detail.intro }}</div>
+          </div>
+
+          <!-- 配置网格 -->
+          <div class="grid">
+            <div class="cell"><div class="k">自提</div><div class="v">{{ detail.pickupEnabled ? '支持' : '不支持' }}</div></div>
+            <div class="cell"><div class="k">配送</div><div class="v">{{ detail.deliveryEnabled ? '支持' : '不支持' }}</div></div>
+            <div class="cell"><div class="k">配送范围</div><div class="v">{{ detail.deliveryRangeM >= 1000 ? (detail.deliveryRangeM / 1000).toFixed(1) + 'km' : detail.deliveryRangeM + 'm' }}</div></div>
+            <div class="cell"><div class="k">配送费</div><div class="v"><span class="price"><i>¥</i>{{ fen2yuan(detail.deliveryFeeFen) }}</span></div></div>
+            <div class="cell"><div class="k">免配送费门槛</div><div class="v"><span class="price"><i>¥</i>{{ fen2yuan(detail.freeDeliveryFen) }}</span></div></div>
+            <div class="cell"><div class="k">起送金额</div><div class="v"><span class="price"><i>¥</i>{{ fen2yuan(detail.minOrderFen) }}</span></div></div>
+            <div class="cell"><div class="k">平台费率</div><div class="v">{{ (detail.platformRate * 100).toFixed(1) }}%</div></div>
+            <div class="cell"><div class="k">费率合计</div><div class="v">{{ (detail.totalRateBp / 100).toFixed(2) }}% / {{ detail.maxTotalRateBp / 100 }}%</div></div>
+            <div class="cell"><div class="k">结算周期</div><div class="v">{{ detail.settleCycle }}</div></div>
+            <div class="cell"><div class="k">联系电话</div><div class="v">{{ detail.phone || '—' }}</div></div>
+            <div class="cell"><div class="k">坐标</div><div class="v">{{ detail.hasGeo ? `${detail.lng}, ${detail.lat}` : '缺失（不参与 LBS 排序）' }}</div></div>
+            <div class="cell"><div class="k">GeoHash</div><div class="v code">{{ detail.geoHash || '—' }}</div></div>
+            <div class="cell"><div class="k">关联代理</div><div class="v">{{ detail.agent ? `${detail.agent.name}（${detail.agent.regionName} · ${(detail.agent.commissionRate * 100).toFixed(1)}%）` : '无' }}</div></div>
+            <div class="cell"><div class="k">创建时间</div><div class="v">{{ detail.createTime }}</div></div>
+          </div>
+
+          <!-- 在售商品 -->
+          <div class="sect">
+            <div class="sect-hd">在售商品（{{ detail.goods.length }}）</div>
+            <el-table :data="detail.goods" size="small" empty-text="暂无商品" style="width: 100%">
+              <el-table-column label="ID" width="70" prop="goodsId" />
+              <el-table-column label="名称" min-width="200" prop="name" show-overflow-tooltip />
+              <el-table-column label="价格" min-width="100">
+                <template #default="{ row }"><span class="price"><i>¥</i>{{ fen2yuan(row.price) }}</span></template>
+              </el-table-column>
+              <el-table-column label="库存" min-width="80" prop="stock" />
+              <el-table-column label="销量" min-width="80" prop="soldCount" />
+              <el-table-column label="状态" min-width="80">
+                <template #default="{ row }">
+                  <el-tag :type="row.status === 1 ? 'success' : 'info'" size="small" effect="light">
+                    {{ row.status === 1 ? '在售' : '下架' }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+
+          <!-- 近期订单 -->
+          <div class="sect">
+            <div class="sect-hd">近期订单（{{ detail.orders.length }}）</div>
+            <el-table :data="detail.orders" size="small" empty-text="暂无订单" style="width: 100%">
+              <el-table-column label="订单号" min-width="170" prop="orderNo" />
+              <el-table-column label="买家" min-width="100" prop="buyerName" />
+              <el-table-column label="商品" min-width="200" prop="goodsText" show-overflow-tooltip />
+              <el-table-column label="实付" min-width="100">
+                <template #default="{ row }"><span class="price"><i>¥</i>{{ fen2yuan(row.payAmountFen) }}</span></template>
+              </el-table-column>
+              <el-table-column label="履约" min-width="100">
+                <template #default="{ row }">
+                  <el-tag :type="row.fulfillType === 1 ? 'success' : 'warning'" size="small" effect="light">
+                    {{ row.fulfillType === 2 ? '配送' : '自提' }}
+                  </el-tag>
+                  <span v-if="row.pickupCode" class="code ml">{{ row.pickupCode }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="状态" min-width="100">
+                <template #default="{ row }"><StatusBadge :tone="row.status === 3 ? 'g' : 'b'" :text="row.statusText" /></template>
+              </el-table-column>
+              <el-table-column label="下单时间" min-width="160" prop="createTime" />
+            </el-table>
+          </div>
+
+          <!-- 操作区 -->
+          <div class="detail-actions">
+            <el-button v-if="detail.status === 0" v-perm="PERM.SHOP_AUDIT" type="success" @click="onAudit(detailRow!, 1)">
+              通过审核
+            </el-button>
+            <el-button v-if="detail.status === 0" v-perm="PERM.SHOP_AUDIT" type="danger" @click="onAudit(detailRow!, 2)">
+              驳回审核
+            </el-button>
+            <el-button
+              v-if="detail.status === 1 || detail.status === 3"
+              v-perm="PERM.SHOP_STATUS"
+              :type="detail.status === 1 ? 'warning' : 'success'"
+              @click="onToggleStatus(detailRow!)"
+            >
+              {{ detail.status === 1 ? '停业' : '复业' }}
+            </el-button>
+            <el-button v-perm="PERM.SHOP_SAVE" @click="openEditEditor(detailRow!)">编辑</el-button>
+          </div>
+        </template>
+      </div>
+    </el-drawer>
+
+    <!-- 新建 / 编辑 -->
+    <el-dialog
+      v-model="editorVisible"
+      :title="editorMode === 'create' ? '新建门店' : '编辑门店'"
+      width="640px"
+      :close-on-click-modal="false"
+    >
+      <el-form :model="editor" label-width="100px" label-position="right">
+        <el-form-item label="门店名称" required>
+          <el-input v-model="editor.name" placeholder="示例：鲜果园·麓山店" maxlength="64" show-word-limit />
+        </el-form-item>
+        <el-form-item label="门店类型" required>
+          <el-select v-model="editor.shopType" style="width: 100%">
+            <el-option v-for="t in SHOP_TYPE_OPTIONS" :key="t.key" :label="t.name" :value="Number(t.key)" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="联系电话">
+          <el-input v-model="editor.phone" placeholder="门店联系电话" maxlength="20" />
+        </el-form-item>
+        <el-form-item label="所在地区">
+          <div class="region-row">
+            <el-input v-model="editor.province" placeholder="省" style="flex: 1" />
+            <el-input v-model="editor.city" placeholder="市" style="flex: 1; margin-left: 8px" />
+            <el-input v-model="editor.district" placeholder="区/县" style="flex: 1; margin-left: 8px" />
+          </div>
+        </el-form-item>
+        <el-form-item label="详细地址" required>
+          <el-input v-model="editor.address" placeholder="街道门牌号" maxlength="255" />
+        </el-form-item>
+        <el-form-item label="经纬度">
+          <div class="region-row">
+            <el-input-number v-model="editor.lng" :precision="6" :step="0.001" :min="0" :max="180" placeholder="经度" style="flex: 1" />
+            <el-input-number v-model="editor.lat" :precision="6" :step="0.001" :min="0" :max="90" placeholder="纬度" style="flex: 1; margin-left: 8px" />
+          </div>
+          <div class="form-tip">坐标系 GCJ-02；填 0 表示坐标缺失（不参与 LBS 排序）</div>
+        </el-form-item>
+        <el-form-item label="营业时间">
+          <el-input v-model="editor.businessHours" placeholder="08:00-22:00" maxlength="64" />
+        </el-form-item>
+        <el-form-item label="平均备货">
+          <el-input-number v-model="editor.avgPrepareMin" :min="0" :max="180" :step="5" /> 分钟
+        </el-form-item>
+        <el-form-item label="履约能力">
+          <el-checkbox v-model="editor.pickupEnabled" :true-value="1" :false-value="0">支持自提</el-checkbox>
+          <el-checkbox v-model="editor.deliveryEnabled" :true-value="1" :false-value="0">支持配送</el-checkbox>
+        </el-form-item>
+        <el-form-item v-if="editor.deliveryEnabled === 1" label="配送配置">
+          <div class="region-row">
+            <el-input-number v-model="editor.deliveryRangeM" :min="0" :max="20000" :step="500" placeholder="范围" style="flex: 1" />
+            <span class="unit">m</span>
+            <el-input-number v-model="editor.deliveryFeeFen" :min="0" :step="100" placeholder="配送费" style="flex: 1; margin-left: 8px" />
+            <span class="unit">分</span>
+          </div>
+          <div class="region-row" style="margin-top: 8px">
+            <el-input-number v-model="editor.freeDeliveryFen" :min="0" :step="500" placeholder="免配送费门槛" style="flex: 1" />
+            <span class="unit">分</span>
+            <el-input-number v-model="editor.minOrderFen" :min="0" :step="500" placeholder="起送金额" style="flex: 1; margin-left: 8px" />
+            <span class="unit">分</span>
+          </div>
+        </el-form-item>
+        <el-form-item label="平台费率" required>
+          <el-input-number v-model="editor.platformRate" :precision="4" :step="0.005" :min="0" :max="0.5" />
+          <span class="unit">{{ (editor.platformRate * 100).toFixed(2) }}%</span>
+          <span class="form-tip">平台费 + 分销佣金（5%）+ 代理返点 ≤ 10%</span>
+        </el-form-item>
+        <el-form-item label="关联代理">
+          <el-input-number v-model="editor.agentId" :min="0" :step="1" placeholder="0 表示无代理" />
+          <span class="form-tip">演示：1 = 岳麓区·王代理（返点 2%）</span>
+        </el-form-item>
+        <el-form-item label="结算周期">
+          <el-input v-model="editor.settleCycle" placeholder="T+1" maxlength="16" />
+        </el-form-item>
+        <el-form-item label="门店简介">
+          <el-input v-model="editor.intro" type="textarea" :rows="2" maxlength="512" show-word-limit placeholder="用于 C 端门店详情页" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="editorVisible = false">取消</el-button>
+        <el-button type="primary" :loading="editorSaving" @click="onEditorSave">
+          {{ editorMode === 'create' ? '提交（进入待审核）' : '保存' }}
+        </el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<style scoped lang="scss">
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.kpi {
+  padding: 16px 18px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--line);
+  border-radius: var(--radius, 10px);
+  cursor: pointer;
+  transition: box-shadow 0.15s ease;
+
+  &:hover {
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+  }
+
+  .kpi-v {
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .kpi-k {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+}
+
+.kpi-total .kpi-v { color: var(--green-800, #17452e); }
+.kpi-green .kpi-v { color: var(--green-600, #3d8f5f); }
+.kpi-warn .kpi-v { color: var(--amber, #c96a20); }
+.kpi-gray .kpi-v { color: var(--ink-3); }
+.kpi-red .kpi-v { color: var(--red, #d64541); }
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+
+  .spacer {
+    flex: 1;
+  }
+}
+
+.action-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+
+  .tip {
+    font-size: 12px;
+    color: var(--ink-3);
+    margin-left: auto;
+  }
+}
+
+.tag-no-geo {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  font-size: 11px;
+  color: var(--red, #d64541);
+  background: rgba(214, 69, 65, 0.1);
+  border-radius: 4px;
+}
+
+.table-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  font-size: 12px;
+  color: var(--ink-2);
+  border-top: 1px solid var(--line);
+}
+
+.text-dim {
+  color: var(--ink-3);
+}
+
+.warn-text {
+  color: var(--amber, #c96a20);
+  font-size: 12px;
+  margin-left: 4px;
+}
+
+.price {
+  color: var(--green-700, #2e6b4a);
+
+  i {
+    font-size: 12px;
+    font-style: normal;
+    margin-right: 1px;
+  }
+}
+
+.code {
+  font-family: 'DIN Alternate', 'SF Mono', monospace;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.ml {
+  margin-left: 6px;
+}
+
+/* 详情抽屉 */
+.detail {
+  padding: 0 20px 20px;
+}
+
+.detail-hd {
+  padding: 16px 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.detail-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  .name {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--ink-1, #1f2a24);
+  }
+}
+
+.detail-sub {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--ink-2);
+
+  .dot {
+    margin: 0 6px;
+    color: var(--ink-3);
+  }
+}
+
+.detail-intro {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1px;
+  margin: 12px 0;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.cell {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 14px;
+  background: var(--surface, #fff);
+
+  .k {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .v {
+    font-size: 13px;
+    color: var(--ink-1, #1f2a24);
+    font-weight: 500;
+    text-align: right;
+  }
+}
+
+.sect {
+  margin-top: 16px;
+}
+
+.sect-hd {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-1, #1f2a24);
+  margin-bottom: 8px;
+  padding-left: 8px;
+  border-left: 3px solid var(--green-600, #3d8f5f);
+}
+
+.detail-actions {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  gap: 10px;
+}
+
+/* 编辑表单 */
+.region-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.unit {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.form-tip {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+</style>

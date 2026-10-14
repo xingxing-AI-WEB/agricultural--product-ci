@@ -1,0 +1,99 @@
+<view class="page">
+  <nav-bar mode="title" title="农户中心" back="{{true}}" bg="#F6F2E9" />
+
+  <view wx:if="{{loading}}" class="fc-body">
+    <view class="fc-sk sk"></view>
+    <view class="fc-sk fc-sk-sm sk"></view>
+  </view>
+
+  <view wx:elif="{{failed}}" class="fc-body">
+    <empty
+      icon="warn"
+      iconColor="ink3"
+      text="农户数据加载失败"
+      desc="请检查网络后重试"
+      actionText="重新加载"
+      bind:action="onRetry"
+    />
+  </view>
+
+  <block wx:elif="{{center}}">
+    <view class="fc-body">
+      <!-- 认证状态卡 -->
+      <view class="fc-hero fc-hero-{{certTone}}">
+        <view class="fc-hero-hd">
+          <view class="fc-hero-name">{{center.name || '待认证农户'}}</view>
+          <view class="fc-hero-pill">{{center.certText}}</view>
+        </view>
+
+        <view class="fc-hero-desc">{{center.certDesc}}</view>
+
+        <view wx:if="{{center.rejectReason}}" class="fc-hero-reject">驳回原因：{{center.rejectReason}}</view>
+
+        <view wx:if="{{center.regionText}}" class="fc-hero-meta">
+          <view class="ic ic-location-white fc-hero-mi"></view>
+          <text>{{center.regionText}}</text>
+          <text class="fc-hero-sep">|</text>
+          <text>{{center.disabilityType}}</text>
+          <text class="fc-hero-sep">|</text>
+          <text>{{center.manageType}}</text>
+        </view>
+
+        <view class="fc-hero-cta" bindtap="onCtaTap">
+          <text>{{ctaText}}</text>
+          <view class="ic ic-arrow-right-white fc-hero-arr"></view>
+        </view>
+      </view>
+
+      <!-- 收益概览 -->
+      <view class="fc-stat">
+        <view class="fc-stat-it">
+          <view class="fc-stat-n serif">{{incomeTotalText}}</view>
+          <view class="fc-stat-l">累计增收（元）</view>
+        </view>
+        <view class="fc-stat-line"></view>
+        <view class="fc-stat-it">
+          <view class="fc-stat-n serif">{{incomeMonthText}}</view>
+          <view class="fc-stat-l">本月增收（元）</view>
+        </view>
+        <view class="fc-stat-line"></view>
+        <view class="fc-stat-it">
+          <view class="fc-stat-n serif">{{incomePendingText}}</view>
+          <view class="fc-stat-l">待结算（元）</view>
+        </view>
+      </view>
+
+      <!-- 功能入口 -->
+      <view class="fc-card">
+        <view
+          wx:for="{{entries}}"
+          wx:key="key"
+          class="fc-row"
+          data-item="{{item}}"
+          bindtap="onEntryTap"
+        >
+          <view class="fc-row-ic" style="background:{{item.bg}}">
+            <view class="ic ic-{{item.icon}}-{{item.color}} fc-row-icn"></view>
+          </view>
+          <view class="fc-row-info">
+            <view class="fc-row-lb">{{item.name}}</view>
+            <view class="fc-row-desc">{{item.desc}}</view>
+          </view>
+          <view class="ic ic-chevron-right-ink3 fc-row-arr"></view>
+        </view>
+      </view>
+
+      <!-- 合规与结算说明 -->
+      <view class="fc-note">
+        <view class="fc-note-hd">
+          <view class="ic ic-shield-check-green fc-note-ic"></view>
+          <text>合规说明</text>
+        </view>
+        <view class="fc-note-p">· 身份证号、残疾证号等敏感信息不会在小程序展示，也不会进入前端数据。</view>
+        <view class="fc-note-p">· 认证材料仅审核人员在审核期间可查看，每次查看均留痕，认证通过后 24 小时内自动删除。</view>
+        <view class="fc-note-p">· 收益账单只读，按 T+1 人工结算；本期不支持自助提现与自动分账（主文档 Q12）。</view>
+      </view>
+    </view>
+    <view class="pb-bar"></view>
+  </block>
+</view>

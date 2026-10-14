@@ -1,0 +1,253 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { farmerApi, type FarmerDetail } from '@/api/farmer'
+import { CERT_STATUS, PERM } from '@/config/constants'
+import { fen2yuan, formatWan } from '@/utils/money'
+import { formatDateTime } from '@/utils/date'
+import { useUserStore } from '@/store/user'
+import PanelCard from '@/components/PanelCard.vue'
+import StatusBadge from '@/components/StatusBadge.vue'
+
+const route = useRoute()
+const router = useRouter()
+const user = useUserStore()
+
+const farmerId = computed(() => Number(route.params.id))
+const detail = ref<FarmerDetail | null>(null)
+const loading = ref(false)
+const materialVisible = ref(false)
+const material = ref<{ type: string; name: string; url: string } | null>(null)
+
+const canViewMaterial = computed(() => user.hasPerm(PERM.FARMER_MATERIAL_VIEW))
+
+function certMeta(status: number) {
+  return CERT_STATUS[status] ?? { text: '未知', tone: 'n' as const }
+}
+
+async function load(): Promise<void> {
+  loading.value = true
+  try {
+    detail.value = await farmerApi.detail(farmerId.value)
+  } finally {
+    loading.value = false
+  }
+}
+
+async function viewMaterial(type: string): Promise<void> {
+  try {
+    const res = await farmerApi.material(farmerId.value, type)
+    material.value = res
+    materialVisible.value = true
+    ElMessage.info('本次查看已写入材料访问日志（可被农户查询）')
+  } catch {
+    /* 无权限 403 / 材料已删除 41001 由 request 层提示 */
+  }
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div v-loading="loading" class="page">
+    <PanelCard>
+      <template #extra>
+        <el-button @click="router.back()">返回</el-button>
+      </template>
+      <div v-if="detail" class="head">
+        <div class="left">
+          <span class="avatar"><el-icon><User /></el-icon></span>
+          <div>
+            <div class="name">
+              {{ detail.name }}
+              <StatusBadge :tone="certMeta(detail.certStatus).tone" :text="certMeta(detail.certStatus).text" />
+            </div>
+            <div class="sub">{{ detail.region }} · {{ detail.disabilityType }} · {{ detail.manageType }}</div>
+          </div>
+        </div>
+        <div class="right">
+          <div class="k"><span>累计增收</span><b class="price">{{ formatWan(detail.incomeFen) }}</b></div>
+          <div class="k"><span>在售商品</span><b>{{ detail.goodsCount }} 款</b></div>
+        </div>
+      </div>
+    </PanelCard>
+
+    <div class="two-col">
+      <PanelCard title="认证信息">
+        <el-descriptions :column="1" border size="small">
+          <el-descriptions-item label="联系电话">{{ detail?.phone }}</el-descriptions-item>
+          <el-descriptions-item label="提交时间">{{ formatDateTime(detail?.submitTime) }}</el-descriptions-item>
+          <el-descriptions-item label="审核时间">{{ formatDateTime(detail?.auditTime) }}</el-descriptions-item>
+          <el-descriptions-item label="驳回原因">{{ detail?.auditReason || '—' }}</el-descriptions-item>
+        </el-descriptions>
+
+        <div class="material-box">
+          <div class="mb-title">认证原始材料（敏感）</div>
+          <el-alert
+            v-if="detail?.materialDeleted"
+            type="success"
+            :closable="false"
+            show-icon
+            title="已按合规要求处理"
+            description="认证完成后 24 小时内已删除原图或匿名化，仅保留脱敏值与审核结论（C-1）。"
+          />
+          <template v-else>
+            <div class="mb-tip">
+              查看需独立权限 <code>farmer:material:view</code>，并会写入不可篡改的访问日志。
+            </div>
+            <div class="mb-ops">
+              <el-button v-perm="PERM.FARMER_MATERIAL_VIEW" size="small" @click="viewMaterial('id_card')">
+                查看身份证
+              </el-button>
+              <el-button v-perm="PERM.FARMER_MATERIAL_VIEW" size="small" @click="viewMaterial('disability_card')">
+                查看残疾证
+              </el-button>
+              <span v-if="!canViewMaterial" class="text-dim">当前账号无材料查看权限</span>
+            </div>
+          </template>
+        </div>
+      </PanelCard>
+
+      <PanelCard title="在售商品">
+        <el-table :data="detail?.goods ?? []" size="small" empty-text="暂无在售商品">
+          <el-table-column label="商品" min-width="180" prop="name" show-overflow-tooltip />
+          <el-table-column label="价格" width="100">
+            <template #default="{ row }"><span class="price"><i>¥</i>{{ fen2yuan(row.priceFen) }}</span></template>
+          </el-table-column>
+          <el-table-column label="库存" width="80" prop="stock" />
+          <el-table-column label="状态" width="90">
+            <template #default="{ row }">
+              <StatusBadge :tone="row.status === 1 ? 'g' : 'n'" :text="row.status === 1 ? '上架' : '下架'" />
+            </template>
+          </el-table-column>
+        </el-table>
+
+        <div class="income-title">增收明细（近 8 笔已完成订单）</div>
+        <el-table :data="detail?.incomeList ?? []" size="small" empty-text="暂无增收记录">
+          <el-table-column label="订单号" min-width="150" prop="orderNo" />
+          <el-table-column label="日期" width="110" prop="date" />
+          <el-table-column label="农户收益" width="120">
+            <template #default="{ row }">
+              <span class="price"><i>¥</i>{{ fen2yuan(row.incomeFen) }}</span>
+            </template>
+          </el-table-column>
+        </el-table>
+      </PanelCard>
+    </div>
+
+    <el-dialog v-model="materialVisible" :title="material?.name || '认证材料'" width="520px">
+      <img v-if="material" class="material-img" :src="material.url" :alt="material.name" />
+      <el-alert
+        type="warning"
+        :closable="false"
+        show-icon
+        title="合规提示"
+        description="本次查看已记录操作人 / IP / 地点 / 时间 / 对象 / 类型 / 用途，农户可查询。"
+        style="margin-top: 12px"
+      />
+    </el-dialog>
+  </div>
+</template>
+
+<style scoped lang="scss">
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.head .left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.avatar {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--green-100);
+  color: var(--green-700);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: 'Noto Serif SC', serif;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.sub {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.head .right {
+  display: flex;
+  gap: 26px;
+}
+
+.head .k {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ink-2);
+
+  b {
+    font-size: 18px;
+  }
+}
+
+.material-box {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+}
+
+.mb-title {
+  font-weight: 500;
+  margin-bottom: 8px;
+}
+
+.mb-tip {
+  font-size: 12px;
+  color: var(--ink-2);
+  margin-bottom: 8px;
+
+  code {
+    background: var(--bg);
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 11px;
+  }
+}
+
+.mb-ops {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.income-title {
+  margin: 16px 0 10px;
+  font-weight: 500;
+}
+
+.material-img {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+</style>

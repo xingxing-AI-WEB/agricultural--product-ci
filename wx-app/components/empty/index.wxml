@@ -1,0 +1,6 @@
+<view class="empty">
+  <view class="ic ic-{{icon}}-{{iconColor}} empty-ic empty-ic-{{size}}"></view>
+  <view class="empty-t">{{text}}</view>
+  <view wx:if="{{desc}}" class="empty-d">{{desc}}</view>
+  <view wx:if="{{actionText}}" class="empty-btn" bindtap="onAction">{{actionText}}</view>
+</view>

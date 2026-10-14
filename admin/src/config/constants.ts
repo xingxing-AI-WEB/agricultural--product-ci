@@ -1,0 +1,505 @@
+/**
+ * 全局业务常量（单一数据源）
+ * 与《乡助优选-运营端开发设计文档》第 11 章、wx-app/config/index.js 口径保持一致。
+ */
+
+/** 金额与阈值（一律以「分」为单位） */
+export const BIZ = {
+  /** 待接单超时：按支付时间起算 24 小时（v0.4 社区履约口径） */
+  ACCEPT_TIMEOUT_MS: 24 * 60 * 60 * 1000,
+  /** 催付：同订单最多 2 次，15 分钟 / 2 小时（主文档 Q13） */
+  URGE_MAX_TIMES: 2,
+  URGE_INTERVALS_MIN: [15, 120],
+  /** 认证材料 24 小时内删除或匿名化（主文档 Q8 / C-1） */
+  MATERIAL_RETENTION_MS: 24 * 60 * 60 * 1000,
+  /** 列表分页 */
+  PAGE_SIZE: 20,
+  MAX_PAGE_SIZE: 100,
+  /** 导出同步上限（超出走异步任务） */
+  EXPORT_SYNC_LIMIT: 50000,
+  /** Banner 规格（主文档 Q20 待设计确认，先按默认常量） */
+  BANNER_RATIO: '750×300',
+  BANNER_MAX_SIZE_MB: 0.5,
+  /** 商品轮播图上限 */
+  GOODS_SWIPER_LIMIT: 5,
+  /** 超管账号数上限（主文档 Q8） */
+  SUPER_ADMIN_LIMIT: 2,
+} as const
+
+/** 一级分类（7 类，Q14 不做二级） */
+export interface CategoryItem {
+  categoryKey: string
+  name: string
+}
+
+export const CATEGORIES: CategoryItem[] = [
+  { categoryKey: 'veg', name: '时令蔬菜' },
+  { categoryKey: 'fruit', name: '新鲜水果' },
+  { categoryKey: 'grain', name: '生态粮油' },
+  { categoryKey: 'egg', name: '散养禽蛋' },
+  { categoryKey: 'dry', name: '山野干货' },
+  { categoryKey: 'honey', name: '天然蜂蜜' },
+  { categoryKey: 'hand', name: '竹编手作' },
+]
+
+export const CATEGORY_MAP: Record<string, string> = CATEGORIES.reduce(
+  (acc, cur) => {
+    acc[cur.categoryKey] = cur.name
+    return acc
+  },
+  {} as Record<string, string>,
+)
+
+/** 订单状态机（0–6，两端同一映射） */
+export type Tone = 'g' | 'o' | 'r' | 'b' | 'n'
+
+export interface OrderStatusMeta {
+  text: string
+  tone: Tone
+  adminActions: string[]
+}
+
+export const ORDER_STATUS: Record<number, OrderStatusMeta> = {
+  0: { text: '待付款', tone: 'o', adminActions: ['urge'] },
+  1: { text: '待接单', tone: 'b', adminActions: [] },
+  2: { text: '待收货', tone: 'n', adminActions: [] },
+  3: { text: '已完成', tone: 'g', adminActions: [] },
+  4: { text: '已取消', tone: 'n', adminActions: [] },
+  5: { text: '售后中', tone: 'r', adminActions: ['aftersale'] },
+  6: { text: '已退款', tone: 'n', adminActions: [] },
+}
+
+/** 运营端订单列表 Tab（沿用设计稿 6 项） */
+export const ORDER_TABS = [
+  { key: 'all', name: '全部', status: null as number | null },
+  { key: 'pay', name: '待付款', status: 0 },
+  { key: 'ship', name: '待接单', status: 1 },
+  { key: 'receive', name: '待收货', status: 2 },
+  { key: 'done', name: '已完成', status: 3 },
+  { key: 'aftersale', name: '售后', status: 5 },
+]
+
+/** 时间筛选 */
+export const TIME_RANGES = [
+  { key: '7d', name: '近 7 天', days: 7 },
+  { key: '30d', name: '近 30 天', days: 30 },
+  { key: 'month', name: '本月', days: 0 },
+  { key: 'custom', name: '自定义', days: -1 },
+]
+
+/** 农户认证状态 */
+export const CERT_STATUS: Record<number, { text: string; tone: Tone }> = {
+  0: { text: '待审核', tone: 'o' },
+  1: { text: '已认证', tone: 'g' },
+  2: { text: '已驳回', tone: 'r' },
+}
+
+/** 残疾类型（列表仅展示类型，展示层脱敏硬要求） */
+export const DISABILITY_TYPES = ['肢体残疾', '听力障碍', '言语残疾', '视力残疾']
+
+/** 经营类型 */
+export const MANAGE_TYPES = ['种植', '养殖', '加工', '手作']
+
+/** Banner 位置与跳转类型（主文档 Q7） */
+export const BANNER_POSITIONS = [
+  { key: 'home_main', name: '首页主 Banner' },
+  { key: 'charity', name: '专区 Banner' },
+]
+
+export const BANNER_LINK_TYPES = [
+  { key: 'goods', name: '商品' },
+  { key: 'category', name: '分类' },
+  { key: 'content', name: '内容' },
+  { key: 'url', name: '外链' },
+]
+
+/** 专区内容类型 */
+export const CONTENT_TYPES = ['助残手作故事', '农户故事', '专题报告']
+
+/** 内容状态：0 草稿 / 1 已发布 / 2 已下线；审核：0 待审核 / 1 通过 / 2 驳回 */
+export const CONTENT_STATUS: Record<number, { text: string; tone: Tone }> = {
+  0: { text: '草稿', tone: 'n' },
+  1: { text: '已发布', tone: 'g' },
+  2: { text: '已下线', tone: 'n' },
+}
+
+export const AUDIT_STATUS: Record<number, { text: string; tone: Tone }> = {
+  0: { text: '待审核', tone: 'o' },
+  1: { text: '审核通过', tone: 'g' },
+  2: { text: '审核驳回', tone: 'r' },
+}
+
+/** 结算单状态 */
+export const SETTLEMENT_STATUS: Record<number, { text: string; tone: Tone }> = {
+  0: { text: '待确认', tone: 'o' },
+  1: { text: '已确认', tone: 'b' },
+  2: { text: '已打款', tone: 'n' },
+  3: { text: '已结算', tone: 'g' },
+}
+
+/** 欠款挂账状态 */
+export const DEBT_STATUS: Record<number, { text: string; tone: Tone }> = {
+  0: { text: '挂账中', tone: 'o' },
+  1: { text: '已抵扣', tone: 'g' },
+  2: { text: '追讨中', tone: 'r' },
+  3: { text: '已核销', tone: 'n' },
+}
+
+/* ---------------- v0.4 社区电商：履约 ---------------- */
+
+/** 履约方式文案（v0.4：仅自提 / 商家配送） */
+export const FULFILL_TYPE_LABEL: Record<number, string> = {
+  1: '到店自提',
+  2: '商家配送',
+}
+
+/* ---------------- v0.4 M4 一级分销（口径与后端 config.js 一致） ---------------- */
+
+/** 佣金状态 */
+export const COMMISSION_STATUS: Record<number, { text: string; tone: Tone }> = {
+  0: { text: '冻结中', tone: 'o' },
+  1: { text: '可提现', tone: 'g' },
+  2: { text: '已结算', tone: 'b' },
+  3: { text: '已失效', tone: 'n' },
+}
+
+/** 佣金类型 */
+export const COMMISSION_TYPE: Record<number, string> = {
+  1: '分销佣金',
+  2: '区域代理佣金',
+  3: '履约补贴',
+  4: '入驻奖励',
+  5: '拉新奖励',
+}
+
+/* ---------------- v0.4 D7 门店管理 ---------------- */
+
+/** 门店状态（与后端 config.js BIZ.enums.shopStatus 同源） */
+export const SHOP_STATUS: Record<number, { text: string; tone: Tone }> = {
+  0: { text: '待审核', tone: 'o' },
+  1: { text: '营业中', tone: 'g' },
+  2: { text: '已驳回', tone: 'r' },
+  3: { text: '已停业', tone: 'n' },
+}
+
+/** 门店类型（与后端 mp.shop.js SHOP_TYPE_LABEL 同源） */
+export const SHOP_TYPE: Record<number, string> = {
+  1: '社区水果店',
+  2: '便利店',
+  3: '农场直供点',
+  4: '社区自提点',
+}
+
+/** 门店类型选项（用于筛选与表单） */
+export const SHOP_TYPE_OPTIONS = [
+  { key: '1', name: '社区水果店' },
+  { key: '2', name: '便利店' },
+  { key: '3', name: '农场直供点' },
+  { key: '4', name: '社区自提点' },
+]
+
+/* ---------------- v0.4 D5/D7 代理管理 ---------------- */
+
+/** 区域代理状态（与后端 config.js BIZ.enums.agentStatus 同源） */
+export const AGENT_STATUS: Record<number, { text: string; tone: Tone }> = {
+  0: { text: '待审核', tone: 'o' },
+  1: { text: '正常', tone: 'g' },
+  2: { text: '停用', tone: 'n' },
+  3: { text: '已解约', tone: 'r' },
+}
+
+/** 区域粒度（agentLevel 非代理层级，仅区域粒度） */
+export const AGENT_LEVEL: Record<number, string> = {
+  1: '城市',
+  2: '区县',
+  3: '街道',
+}
+
+/** 区域粒度选项（用于筛选与表单） */
+export const AGENT_LEVEL_OPTIONS = [
+  { key: '1', name: '城市' },
+  { key: '2', name: '区县' },
+  { key: '3', name: '街道' },
+]
+
+/* ---------------- v0.4 D6/D7 资金台账 ---------------- */
+
+/** 台账业务类型文案（与后端 config.js BIZ.enums.ledgerBizType 同源） */
+export const LEDGER_BIZ_TYPE: Record<string, string> = {
+  order_in: '收单入账',
+  refund_out: '退款出账',
+  platform_fee: '平台技术服务费',
+  dist_commission: '分销佣金',
+  agent_bonus: '代理返点',
+  shop_settle: '商家结算',
+  withdraw: '提现',
+  adjust: '人工冲正',
+}
+
+/** 台账业务类型选项（用于筛选） */
+export const LEDGER_BIZ_TYPE_OPTIONS = [
+  { key: 'order_in', name: '收单入账' },
+  { key: 'refund_out', name: '退款出账' },
+  { key: 'platform_fee', name: '平台技术服务费' },
+  { key: 'dist_commission', name: '分销佣金' },
+  { key: 'agent_bonus', name: '代理返点' },
+  { key: 'shop_settle', name: '商家结算' },
+  { key: 'withdraw', name: '提现' },
+  { key: 'adjust', name: '人工冲正' },
+]
+
+/** 台账方向：1 入账 / -1 出账 */
+export const LEDGER_DIRECTION: Record<number, { text: string; tone: Tone }> = {
+  1: { text: '入账', tone: 'g' },
+  [-1]: { text: '出账', tone: 'o' },
+}
+
+/** 消息类型（仅 3 类，主文档 Q14） */
+export const MESSAGE_TYPES = [
+  { key: 'cert', name: '认证' },
+  { key: 'order', name: '订单' },
+  { key: 'fund', name: '资金' },
+]
+
+/** 退款原因（与用户端一致） */
+export const REFUND_REASONS = [
+  '拍错了 / 不想要了',
+  '商品变质或损坏',
+  '商品与描述不符',
+  '配送超时未送达',
+  '其他原因',
+]
+
+/* -------------------------------------------------------------------------- */
+/*                              权限码与权限树                                 */
+/* -------------------------------------------------------------------------- */
+
+export const PERM = {
+  DASHBOARD_VIEW: 'dashboard:view',
+  GOODS_VIEW: 'goods:goods:view',
+  GOODS_SAVE: 'goods:goods:save',
+  GOODS_STATUS: 'goods:goods:status',
+  ORDER_VIEW: 'order:order:view',
+  ORDER_URGE: 'order:order:urge',
+  ORDER_AFTERSALE: 'order:order:aftersale',
+  FARMER_VIEW: 'farmer:farmer:view',
+  FARMER_AUDIT: 'farmer:farmer:audit',
+  FARMER_EXPORT: 'farmer:farmer:export',
+  FARMER_MATERIAL_VIEW: 'farmer:material:view',
+  CHARITY_BANNER_VIEW: 'charity:banner:view',
+  CHARITY_BANNER_SAVE: 'charity:banner:save',
+  CHARITY_BANNER_STATUS: 'charity:banner:status',
+  CHARITY_CONTENT_VIEW: 'charity:content:view',
+  CHARITY_CONTENT_SAVE: 'charity:content:save',
+  CHARITY_CONTENT_PUBLISH: 'charity:content:publish',
+  STATS_VIEW: 'stats:stats:view',
+  STATS_DRILL: 'stats:stats:drill',
+  SETTLEMENT_VIEW: 'settlement:settlement:view',
+  SETTLEMENT_EXPORT: 'settlement:settlement:export',
+  SETTLEMENT_CONFIRM: 'settlement:settlement:confirm',
+  SETTLEMENT_DEBT_VIEW: 'settlement:debt:view',
+  MESSAGE_VIEW: 'message:message:view',
+  ROLE_VIEW: 'system:role:view',
+  ROLE_SAVE: 'system:role:save',
+  ROLE_ASSIGN: 'system:role:assign',
+  ADMIN_VIEW: 'system:admin:view',
+  ADMIN_SAVE: 'system:admin:save',
+  AUDIT_VIEW: 'system:audit:view',
+  MATERIAL_LOG_VIEW: 'system:material-log:view',
+  /* ---------------- v0.4 社区电商：履约 + 一级分销 ---------------- */
+  FULFILL_ACCEPT: 'order:fulfill:accept',
+  FULFILL_VERIFY: 'order:fulfill:verify',
+  COMMISSION_VIEW: 'fund:commission:view',
+  /* ---------------- v0.4 D7 门店管理 ---------------- */
+  SHOP_VIEW: 'shop:shop:view',
+  SHOP_SAVE: 'shop:shop:save',
+  SHOP_AUDIT: 'shop:shop:audit',
+  SHOP_STATUS: 'shop:shop:status',
+  /* ---------------- v0.4 D5/D7 代理管理 ---------------- */
+  AGENT_VIEW: 'agent:agent:view',
+  AGENT_SAVE: 'agent:agent:save',
+  AGENT_AUDIT: 'agent:agent:audit',
+  /* ---------------- v0.4 D6/D7 资金台账 ---------------- */
+  LEDGER_VIEW: 'finance:ledger:view',
+  LEDGER_EXPORT: 'finance:ledger:export',
+  LEDGER_ADJUST: 'finance:ledger:adjust',
+} as const
+
+/** 全部权限码 */
+export const ALL_PERMISSIONS: string[] = Object.values(PERM)
+
+export interface PermNode {
+  label: string
+  code?: string
+  children?: PermNode[]
+}
+
+/** 三级权限树：模块 → 对象 → 动作 */
+export const PERMISSION_TREE: PermNode[] = [
+  {
+    label: '总览',
+    children: [{ label: '工作台', children: [{ label: '查看', code: PERM.DASHBOARD_VIEW }] }],
+  },
+  {
+    label: '业务管理',
+    children: [
+      {
+        label: '商品管理',
+        children: [
+          { label: '查看', code: PERM.GOODS_VIEW },
+          { label: '新增/编辑', code: PERM.GOODS_SAVE },
+          { label: '上架/下架', code: PERM.GOODS_STATUS },
+        ],
+      },
+      {
+        label: '订单管理',
+        children: [
+          { label: '查看', code: PERM.ORDER_VIEW },
+          { label: '催付', code: PERM.ORDER_URGE },
+          { label: '售后处理', code: PERM.ORDER_AFTERSALE },
+        ],
+      },
+      {
+        label: '门店管理',
+        children: [
+          { label: '查看', code: PERM.SHOP_VIEW },
+          { label: '新增/编辑', code: PERM.SHOP_SAVE },
+          { label: '入驻审核', code: PERM.SHOP_AUDIT },
+          { label: '启停门店', code: PERM.SHOP_STATUS },
+        ],
+      },
+      {
+        label: '代理管理',
+        children: [
+          { label: '查看', code: PERM.AGENT_VIEW },
+          { label: '新增/编辑', code: PERM.AGENT_SAVE },
+          { label: '准入审核 / 启停解约', code: PERM.AGENT_AUDIT },
+        ],
+      },
+      {
+        label: '资金台账',
+        children: [
+          { label: '查看', code: PERM.LEDGER_VIEW },
+          { label: '导出', code: PERM.LEDGER_EXPORT },
+          { label: '人工冲正', code: PERM.LEDGER_ADJUST },
+        ],
+      },
+      {
+        label: '农户管理',
+        children: [
+          { label: '查看（脱敏）', code: PERM.FARMER_VIEW },
+          { label: '认证审核', code: PERM.FARMER_AUDIT },
+          { label: '导出名单', code: PERM.FARMER_EXPORT },
+          { label: '查看认证材料（敏感）', code: PERM.FARMER_MATERIAL_VIEW },
+        ],
+      },
+    ],
+  },
+  {
+    label: '内容与数据',
+    children: [
+      {
+        label: '助残专区',
+        children: [
+          { label: 'Banner 查看', code: PERM.CHARITY_BANNER_VIEW },
+          { label: 'Banner 编辑', code: PERM.CHARITY_BANNER_SAVE },
+          { label: 'Banner 上下架', code: PERM.CHARITY_BANNER_STATUS },
+          { label: '内容查看', code: PERM.CHARITY_CONTENT_VIEW },
+          { label: '内容编辑', code: PERM.CHARITY_CONTENT_SAVE },
+          { label: '内容发布/下线', code: PERM.CHARITY_CONTENT_PUBLISH },
+        ],
+      },
+      {
+        label: '数据统计',
+        children: [
+          { label: '查看', code: PERM.STATS_VIEW },
+          { label: '数字下钻', code: PERM.STATS_DRILL },
+        ],
+      },
+    ],
+  },
+  {
+    label: '财务',
+    children: [
+      {
+        label: '结算管理',
+        children: [
+          { label: '查看结算单', code: PERM.SETTLEMENT_VIEW },
+          { label: '导出结算单', code: PERM.SETTLEMENT_EXPORT },
+          { label: '标记已结算', code: PERM.SETTLEMENT_CONFIRM },
+          { label: '查看欠款挂账', code: PERM.SETTLEMENT_DEBT_VIEW },
+        ],
+      },
+    ],
+  },
+  {
+    label: '系统',
+    children: [
+      { label: '消息中心', children: [{ label: '查看', code: PERM.MESSAGE_VIEW }] },
+      {
+        label: '角色管理',
+        children: [
+          { label: '查看', code: PERM.ROLE_VIEW },
+          { label: '新建/编辑', code: PERM.ROLE_SAVE },
+          { label: '分配角色', code: PERM.ROLE_ASSIGN },
+        ],
+      },
+      {
+        label: '账号管理',
+        children: [
+          { label: '查看', code: PERM.ADMIN_VIEW },
+          { label: '新建/编辑', code: PERM.ADMIN_SAVE },
+        ],
+      },
+      {
+        label: '审计',
+        children: [
+          { label: '操作日志', code: PERM.AUDIT_VIEW },
+          { label: '材料访问记录', code: PERM.MATERIAL_LOG_VIEW },
+        ],
+      },
+    ],
+  },
+]
+
+/** 扁平化权限树 → 全部权限码（用于「全选」） */
+export function flattenPermCodes(nodes: PermNode[] = PERMISSION_TREE): string[] {
+  const out: string[] = []
+  const walk = (list: PermNode[]) => {
+    list.forEach((n) => {
+      if (n.code) out.push(n.code)
+      if (n.children?.length) walk(n.children)
+    })
+  }
+  walk(nodes)
+  return out
+}
+
+/** 「运营专员」默认角色权限（演示用） */
+export const OPERATOR_PERMISSIONS: string[] = [
+  PERM.DASHBOARD_VIEW,
+  PERM.GOODS_VIEW,
+  PERM.GOODS_STATUS,
+  PERM.ORDER_VIEW,
+  PERM.ORDER_URGE,
+  PERM.FULFILL_ACCEPT,
+  PERM.FULFILL_VERIFY,
+  PERM.FARMER_VIEW,
+  PERM.CHARITY_BANNER_VIEW,
+  PERM.CHARITY_CONTENT_VIEW,
+  PERM.CHARITY_CONTENT_SAVE,
+  PERM.STATS_VIEW,
+  PERM.MESSAGE_VIEW,
+  /* v0.4 D7 门店管理：演示用，授予查看 + 编辑 + 审核 + 启停 */
+  PERM.SHOP_VIEW,
+  PERM.SHOP_SAVE,
+  PERM.SHOP_AUDIT,
+  PERM.SHOP_STATUS,
+  /* v0.4 D5/D7 代理管理：演示用，授予查看 + 编辑 + 审核 */
+  PERM.AGENT_VIEW,
+  PERM.AGENT_SAVE,
+  PERM.AGENT_AUDIT,
+  /* v0.4 D6/D7 资金台账：演示用，授予查看 + 导出（人工冲正仅 SUPER_ADMIN） */
+  PERM.LEDGER_VIEW,
+  PERM.LEDGER_EXPORT,
+]

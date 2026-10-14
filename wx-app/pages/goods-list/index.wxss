@@ -1,0 +1,96 @@
+.page {
+  min-height: 100vh;
+  background: #F6F2E9;
+}
+
+.gl-search {
+  display: flex;
+  align-items: center;
+  gap: 15rpx;
+  margin: 4rpx 27rpx 16rpx;
+  background: #fff;
+  border: 1rpx solid #E9E3D6;
+  border-radius: 999rpx;
+  padding: 17rpx 27rpx;
+}
+.gl-search-ic {
+  width: 29rpx;
+  height: 29rpx;
+}
+.gl-search-ph {
+  font-size: 25rpx;
+  color: #A8A294;
+}
+
+.gl-chips {
+  white-space: nowrap;
+  width: 100%;
+}
+.gl-chips-inner {
+  display: inline-flex;
+  gap: 15rpx;
+  padding: 0 27rpx 6rpx;
+}
+.chip {
+  flex-shrink: 0;
+  font-size: 23rpx;
+  color: #6F6A5E;
+  background: #fff;
+  border: 1rpx solid #E9E3D6;
+  border-radius: 999rpx;
+  padding: 11rpx 26rpx;
+}
+.chip.on {
+  background: #2E6B4A;
+  border-color: #2E6B4A;
+  color: #fff;
+  font-weight: 600;
+}
+
+.gl-sorts {
+  display: flex;
+  align-items: center;
+  gap: 38rpx;
+  padding: 22rpx 31rpx 6rpx;
+}
+.gl-sort {
+  font-size: 25rpx;
+  color: #6F6A5E;
+  position: relative;
+  padding-bottom: 10rpx;
+}
+.gl-sort.on {
+  color: #2E6B4A;
+  font-weight: 600;
+}
+.gl-sort.on::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 0;
+  width: 40rpx;
+  height: 5rpx;
+  border-radius: 4rpx;
+  background: #2E6B4A;
+}
+
+.gl-body {
+  padding-top: 12rpx;
+}
+.gl-list {
+  display: flex;
+  flex-direction: column;
+  gap: 19rpx;
+  padding: 0 27rpx;
+}
+.gl-sk {
+  height: 180rpx;
+  border-radius: 27rpx;
+}
+.gl-tip {
+  text-align: center;
+  font-size: 22rpx;
+  color: #A8A294;
+  padding: 26rpx 0 40rpx;
+}

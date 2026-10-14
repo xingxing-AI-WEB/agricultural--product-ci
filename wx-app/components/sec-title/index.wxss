@@ -1,0 +1,38 @@
+.sec-hd {
+  display: flex;
+  align-items: baseline;
+  gap: 15rpx;
+  padding: 31rpx 31rpx 19rpx;
+}
+
+.sec-t {
+  font-family: "Noto Serif SC", "Songti SC", "SimSun", serif;
+  font-weight: 700;
+  font-size: 35rpx;
+  color: #26231E;
+  position: relative;
+  padding-left: 22rpx;
+}
+.sec-t::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 8rpx;
+  height: 27rpx;
+  border-radius: 4rpx;
+  background: #E8933F;
+}
+.sec-t-plain {
+  padding-left: 0;
+}
+.sec-t-plain::before {
+  display: none;
+}
+
+.sec-m {
+  margin-left: auto;
+  font-size: 22rpx;
+  color: #A8A294;
+}

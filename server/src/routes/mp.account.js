@@ -1,0 +1,143 @@
+/** 登录 / 用户 / 收货地址 / 消息中心（7.5） */
+
+const auth = require('../auth');
+const rules = require('../rules');
+const { bizError } = require('../http');
+const upload = require('../upload');
+
+module.exports = {
+  'POST /api/mp/auth/login': {
+    handle: function (ctx) {
+      if (!ctx.q.code) throw bizError(40001, '缺少 code');
+      return auth.mpLogin(ctx.q.code);
+    },
+  },
+
+  'GET /api/mp/user/profile': {
+    auth: 'mp',
+    handle: function (ctx) {
+      return rules.profilePayload(ctx.d);
+    },
+  },
+
+  'POST /api/mp/user/profile': {
+    auth: 'mp',
+    handle: function (ctx) {
+      if (ctx.q.nickname) ctx.d.user.nickname = ctx.q.nickname;
+      if (ctx.q.avatar) ctx.d.user.avatar = ctx.q.avatar;
+      ctx.d.user.isLogin = true;
+      ctx.save();
+      return rules.profilePayload(ctx.d);
+    },
+  },
+
+  /**
+   * 微信头像上传（头像昵称填写能力产出的临时文件先在客户端压缩，
+   * 再以 base64 提交到这里落盘，返回可访问的相对路径）
+   */
+  'POST /api/mp/user/avatar': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const previous = ctx.d.user.avatar;
+      const url = upload.saveImage(
+        'avatar-' + ctx.user.userId + '-' + Date.now(),
+        ctx.q.data || ctx.q.base64,
+        ctx.q.ext || 'jpg'
+      );
+      ctx.d.user.avatar = url;
+      ctx.d.user.isLogin = true;
+      ctx.save();
+      upload.removeByUrl(previous);
+      return rules.profilePayload(ctx.d);
+    },
+  },
+
+  /* ---------------- 收货地址 ---------------- */
+  'GET /api/mp/address/list': {
+    auth: 'mp',
+    handle: function (ctx) {
+      return ctx.d.addresses
+        .filter(function (a) { return a.userId === ctx.user.userId; })
+        .slice()
+        .sort(function (a, b) { return b.isDefault - a.isDefault; });
+    },
+  },
+
+  'POST /api/mp/address/save': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const q = ctx.q;
+      if (!q.name || !q.phone || !q.detail) throw bizError(40008, '请完整填写收货信息');
+      if (!/^1[3-9]\d{9}$/.test(String(q.phone))) throw bizError(40008, '请填写正确的手机号');
+      const mine = ctx.d.addresses.filter(function (a) { return a.userId === ctx.user.userId; });
+      let addressId = q.addressId;
+      if (addressId) {
+        const hit = mine.filter(function (a) { return String(a.addressId) === String(addressId); })[0];
+        if (!hit) throw bizError(40405, '地址不存在');
+        Object.assign(hit, q);
+      } else {
+        ctx.d.seq.address += 1;
+        addressId = ctx.d.seq.address;
+        ctx.d.addresses.push(Object.assign({ userId: ctx.user.userId, isDefault: mine.length ? 0 : 1 }, q, { addressId: addressId }));
+      }
+      if (q.isDefault) {
+        ctx.d.addresses.forEach(function (a) {
+          if (a.userId === ctx.user.userId) a.isDefault = String(a.addressId) === String(addressId) ? 1 : 0;
+        });
+      }
+      ctx.save();
+      return { addressId: addressId };
+    },
+  },
+
+  'POST /api/mp/address/delete': {
+    auth: 'mp',
+    handle: function (ctx) {
+      ctx.d.addresses = ctx.d.addresses.filter(function (a) {
+        return !(a.userId === ctx.user.userId && String(a.addressId) === String(ctx.q.addressId));
+      });
+      const mine = ctx.d.addresses.filter(function (a) { return a.userId === ctx.user.userId; });
+      if (mine.length && !mine.some(function (a) { return a.isDefault; })) mine[0].isDefault = 1;
+      ctx.save();
+      return { ok: true };
+    },
+  },
+
+  'POST /api/mp/address/setDefault': {
+    auth: 'mp',
+    handle: function (ctx) {
+      ctx.d.addresses.forEach(function (a) {
+        if (a.userId === ctx.user.userId) a.isDefault = String(a.addressId) === String(ctx.q.addressId) ? 1 : 0;
+      });
+      ctx.save();
+      return { ok: true };
+    },
+  },
+
+  /* ---------------- 消息中心（认证 / 订单 / 资金 3 类） ---------------- */
+  'GET /api/mp/message/list': {
+    auth: 'mp',
+    handle: function (ctx) {
+      let list = ctx.d.messages.filter(function (m) { return m.userId === ctx.user.userId; });
+      if (ctx.q.type) list = list.filter(function (m) { return m.type === ctx.q.type; });
+      const unread = ctx.d.messages.filter(function (m) { return m.userId === ctx.user.userId && !m.read; }).length;
+      return { list: list, unread: unread };
+    },
+  },
+
+  'POST /api/mp/message/read': {
+    auth: 'mp',
+    handle: function (ctx) {
+      ctx.d.messages.forEach(function (m) {
+        if (m.userId !== ctx.user.userId) return;
+        if (ctx.q.msgId) {
+          if (String(m.msgId) === String(ctx.q.msgId)) m.read = true;
+        } else {
+          m.read = true;
+        }
+      });
+      ctx.save();
+      return { ok: true };
+    },
+  },
+};

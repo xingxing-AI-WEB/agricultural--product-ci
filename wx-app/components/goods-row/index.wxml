@@ -1,0 +1,20 @@
+<view class="crow" bindtap="onTap">
+  <view class="crow-img">
+    <image class="crow-pic" src="{{goods.mainImage}}" mode="aspectFill" lazy-load="{{true}}" />
+    <view wx:if="{{soldOut}}" class="crow-mask">售罄</view>
+  </view>
+  <view class="crow-info">
+    <view class="crow-nm clamp2">{{goods.name}}</view>
+    <view class="crow-fm">
+      <text class="crow-tag">{{goods.tag}}</text>
+      <text class="crow-farmer ellipsis">{{goods.farmerName}}</text>
+    </view>
+    <view class="crow-btm">
+      <text class="price crow-price"><text class="cur">¥</text>{{priceText}}</text>
+      <text class="crow-sold">{{goods.soldText}}</text>
+      <view class="crow-add" catchtap="onAdd">
+        <view class="ic ic-plus-white crow-add-ic"></view>
+      </view>
+    </view>
+  </view>
+</view>

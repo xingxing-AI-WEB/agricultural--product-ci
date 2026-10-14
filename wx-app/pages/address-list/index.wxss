@@ -1,0 +1,98 @@
+.page {
+  min-height: 100vh;
+  background: #F6F2E9;
+}
+
+.al-body {
+  padding-top: 4rpx;
+}
+.al-list {
+  display: flex;
+  flex-direction: column;
+  gap: 19rpx;
+  padding: 0 27rpx;
+}
+.al-sk {
+  height: 200rpx;
+  border-radius: 27rpx;
+}
+
+.al-card {
+  background: #fff;
+  border-radius: 27rpx;
+  border: 1rpx solid #E9E3D6;
+  padding: 27rpx 23rpx 17rpx;
+}
+.al-line1 {
+  display: flex;
+  align-items: center;
+  gap: 17rpx;
+}
+.al-name {
+  font-size: 28rpx;
+  font-weight: 600;
+}
+.al-phone {
+  font-size: 24rpx;
+  color: #6F6A5E;
+}
+.al-default {
+  margin-left: auto;
+  font-size: 18rpx;
+  color: #2E6B4A;
+  background: #E4F1E9;
+  border: 1rpx solid #7DBB99;
+  border-radius: 8rpx;
+  padding: 3rpx 12rpx;
+}
+.al-detail {
+  font-size: 24rpx;
+  color: #6F6A5E;
+  margin-top: 12rpx;
+  line-height: 1.6;
+}
+
+.al-acts {
+  display: flex;
+  align-items: center;
+  gap: 30rpx;
+  margin-top: 21rpx;
+  padding-top: 19rpx;
+  border-top: 1rpx solid #F2EFE7;
+}
+.al-act {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  font-size: 22rpx;
+  color: #6F6A5E;
+}
+.al-act.danger {
+  color: #D64541;
+}
+.al-act-ic {
+  width: 26rpx;
+  height: 26rpx;
+}
+
+/* ---------------- 底部按钮 ---------------- */
+.al-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 96;
+  background: #fff;
+  padding: 19rpx 27rpx;
+  border-top: 1rpx solid #E9E3D6;
+}
+.al-add {
+  background: #2E6B4A;
+  color: #fff;
+  width: 100%;
+  gap: 12rpx;
+}
+.al-add-ic {
+  width: 28rpx;
+  height: 28rpx;
+}

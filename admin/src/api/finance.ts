@@ -1,0 +1,72 @@
+import { get, post } from '@/utils/request'
+import type { PageResult } from './types'
+
+/**
+ * v0.4 D6/D7 · 资金台账（platform_ledger）
+ *
+ * 与 docx/修改设计文档.md §8.3 一一对应，字段名与后端
+ * server/src/routes/admin/finance.js 的 ledgerView 严格对齐。
+ */
+
+/** 台账行（运营视角） */
+export interface LedgerItem {
+  id: number
+  bizType: string
+  bizTypeText: string
+  orderNo: string
+  shopId: number
+  shopName: string
+  agentId: number
+  agentName: string
+  userId: number
+  direction: number // 1 入账 / -1 出账
+  directionText: string
+  amountFen: number
+  balanceFen: number
+  reverseOf: number
+  remark: string
+  createTime: string
+}
+
+/** 业务类型汇总 */
+export interface LedgerBizBreakdown {
+  bizType: string
+  bizTypeText: string
+  count: number
+  inFen: number
+  outFen: number
+}
+
+/** 台账汇总（含借贷平衡校验） */
+export interface LedgerSummary {
+  totalCount: number
+  totalInFen: number
+  totalOutFen: number
+  lastBalanceFen: number
+  balanced: boolean
+  balanceCheckText: string
+  bizBreakdown: LedgerBizBreakdown[]
+  filteredCount: number
+  filteredInFen: number
+  filteredOutFen: number
+  filteredNetFen: number
+}
+
+export type LedgerListResult = PageResult<LedgerItem> & { summary: LedgerSummary }
+
+/** CSV 导出结果 */
+export interface LedgerExportResult {
+  csv: string
+  filename: string
+  count: number
+}
+
+export const financeApi = {
+  /** 台账列表（biz_type / 期间 / 门店 / 代理 / 订单号 / 方向筛选） */
+  list: (params: Record<string, unknown>) => get<LedgerListResult>('/admin/finance/ledger', params),
+  /** 导出 CSV（按当前筛选条件全量） */
+  export: (params: Record<string, unknown>) => get<LedgerExportResult>('/admin/finance/ledger/export', params),
+  /** 人工冲正（仅 SUPER_ADMIN，写入反向分录） */
+  adjust: (data: { originalId: number; reason: string }) =>
+    post<LedgerItem>('/admin/finance/ledger/adjust', data as unknown as Record<string, unknown>),
+}

@@ -1,0 +1,86 @@
+<view class="page">
+  <nav-bar mode="title" title="我的订单" back="{{true}}" bg="#FFFFFF" />
+
+  <!-- 状态 Tabs -->
+  <view class="otabs" style="top:{{navTotalHeight}}px">
+    <view
+      wx:for="{{tabs}}"
+      wx:key="key"
+      class="otab {{status === item.key ? 'on' : ''}}"
+      data-key="{{item.key}}"
+      bindtap="onTabTap"
+    >{{item.name}}</view>
+  </view>
+
+  <view class="olist">
+    <view wx:if="{{firstLoading}}" class="olist-sk">
+      <view wx:for="{{[1,2,3]}}" wx:key="*this" class="osk sk"></view>
+    </view>
+
+    <block wx:elif="{{orders.length}}">
+      <view
+        wx:for="{{orders}}"
+        wx:key="orderNo"
+        class="ocard"
+        data-no="{{item.orderNo}}"
+        bindtap="onOrderTap"
+      >
+        <view class="ocard-hd">
+          <text class="ocard-no">订单号 {{item.orderNo}}</text>
+          <text class="ocard-st">{{item.statusText}}</text>
+        </view>
+
+        <!-- v0.4 履约标签：老路径 hasFulfill=false，不渲染 -->
+        <view wx:if="{{item.hasFulfill}}" class="ocard-ff">
+          <view class="ic {{item.fulfillIcon}} ocard-ff-ic"></view>
+          <text class="ocard-ff-tx">{{item.fulfillTagText}}</text>
+          <text wx:if="{{item.pickupCode}}" class="ocard-ff-code">自提码 {{item.pickupCode}}</text>
+        </view>
+
+        <view wx:if="{{item.expireAt && !item.expired}}" class="ocard-timer">
+          <view class="ic ic-clock-amber ocard-timer-ic"></view>
+          <text>剩余 {{item.countdown}} 自动取消</text>
+        </view>
+
+        <view wx:for="{{item.items}}" wx:for-item="g" wx:key="skuId" class="ocard-bd">
+          <image class="ocard-img" src="{{g.image}}" mode="aspectFill" />
+          <view class="ocard-info">
+            <view class="ocard-nm clamp2">{{g.goodsName}}</view>
+            <view class="ocard-sp">{{g.spec}}</view>
+          </view>
+          <text class="ocard-qty">x{{g.qty}}</text>
+        </view>
+
+        <view class="ocard-ft">
+          <text class="ocard-amt">共{{item.totalQty}}件 实付
+            <text class="price ocard-amt-num"><text class="cur">¥</text>{{item.payText}}</text>
+          </text>
+          <view class="ocard-btns">
+            <view
+              wx:for="{{item.actionList}}"
+              wx:for-item="a"
+              wx:key="key"
+              class="ocard-btn {{a.primary ? 'primary' : ''}}"
+              data-action="{{a.key}}"
+              data-no="{{item.orderNo}}"
+              catchtap="onAction"
+            >{{a.text}}</view>
+          </view>
+        </view>
+      </view>
+
+      <view wx:if="{{loading}}" class="olist-tip">正在加载…</view>
+      <view wx:elif="{{!hasMore}}" class="olist-tip">— 已经到底啦 —</view>
+    </block>
+
+    <empty
+      wx:elif="{{failed}}"
+      icon="warn"
+      iconColor="ink3"
+      text="加载失败，请重试"
+      actionText="重新加载"
+      bind:action="onRetry"
+    />
+    <empty wx:else icon="file-text" iconColor="ink3" text="暂无相关订单" />
+  </view>
+</view>

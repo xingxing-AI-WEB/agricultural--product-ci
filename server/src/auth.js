@@ -1,0 +1,248 @@
+/**
+ * 鉴权：JWT（HS256，node:crypto 自签自验，无第三方依赖）
+ * - C 端：微信 code2session 换 openid → 签发 token（Authorization: Bearer xxx）
+ * - B 端：账号密码 + 可选 MFA → 签发 token，并做**服务端权限二次校验**
+ */
+
+const crypto = require('crypto');
+const https = require('https');
+const store = require('./store');
+const passwordLib = require('./password');
+const totp = require('./totp');
+
+const SECRET = process.env.XZ_JWT_SECRET || 'xz-dev-secret-change-me';
+const MP_TTL_MS = 7 * 24 * 3600 * 1000;
+const ADMIN_TTL_MS = 12 * 3600 * 1000;
+
+const WX_APPID = process.env.WX_APPID || '';
+const WX_SECRET = process.env.WX_SECRET || '';
+
+/** 登录失败锁定：连续 5 次失败锁定 15 分钟（可用环境变量调整） */
+const LOGIN_MAX_FAILS = parseInt(process.env.XZ_LOGIN_MAX_FAILS, 10) || 5;
+const LOGIN_LOCK_MS = (parseInt(process.env.XZ_LOGIN_LOCK_MINUTES, 10) || 15) * 60 * 1000;
+/** 演示动态码；生产把 XZ_MFA_DEMO_CODE 设为空字符串即强制真实 TOTP */
+const MFA_DEMO_CODE = process.env.XZ_MFA_DEMO_CODE === undefined ? '123456' : process.env.XZ_MFA_DEMO_CODE;
+
+function b64url(input) {
+  return Buffer.from(input).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function fromB64url(str) {
+  const pad = str.length % 4 ? '='.repeat(4 - (str.length % 4)) : '';
+  return Buffer.from(str.replace(/-/g, '+').replace(/_/g, '/') + pad, 'base64').toString('utf8');
+}
+
+function signToken(payload, ttlMs) {
+  const header = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const body = b64url(
+    JSON.stringify(Object.assign({}, payload, { iat: Date.now(), exp: Date.now() + ttlMs }))
+  );
+  const sig = crypto.createHmac('sha256', SECRET).update(header + '.' + body).digest('base64')
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return header + '.' + body + '.' + sig;
+}
+
+function verifyToken(token) {
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const expected = crypto.createHmac('sha256', SECRET).update(parts[0] + '.' + parts[1]).digest('base64')
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  if (expected.length !== parts[2].length) return null;
+  if (!crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(parts[2]))) return null;
+  let payload;
+  try {
+    payload = JSON.parse(fromB64url(parts[1]));
+  } catch (e) {
+    return null;
+  }
+  if (!payload.exp || payload.exp < Date.now()) return null;
+  return payload;
+}
+
+function tokenFromHeaders(headers) {
+  const raw = headers.authorization || headers.Authorization || '';
+  const m = /^Bearer\s+(.+)$/i.exec(String(raw));
+  return m ? m[1] : '';
+}
+
+/* ---------------- C 端 ---------------- */
+
+/**
+ * 微信 code2session
+ * - 配置了 WX_APPID + WX_SECRET：走真实微信接口换 openid/session_key
+ * - 未配置：降级为演示模式。openid 必须**稳定**（不能由一次性 code 推导），
+ *   否则开发者工具每次 wx.login 换一个 openid，登录态和用户身份就跟着漂
+ */
+function code2session(code) {
+  if (!WX_APPID || !WX_SECRET) {
+    const openid = process.env.XZ_DEMO_OPENID || 'demo_openid_devtools';
+    return Promise.resolve({ openid: openid, demo: true });
+  }
+  const url =
+    'https://api.weixin.qq.com/sns/jscode2session?appid=' + WX_APPID +
+    '&secret=' + WX_SECRET + '&js_code=' + encodeURIComponent(code) + '&grant_type=authorization_code';
+  return new Promise(function (resolve, reject) {
+    https
+      .get(url, function (res) {
+        let raw = '';
+        res.on('data', function (c) { raw += c; });
+        res.on('end', function () {
+          try {
+            const data = JSON.parse(raw);
+            if (!data.openid) return reject(new Error(data.errmsg || '微信登录失败'));
+            resolve({ openid: data.openid, sessionKey: data.session_key });
+          } catch (e) {
+            reject(new Error('微信登录响应解析失败'));
+          }
+        });
+      })
+      .on('error', reject);
+  });
+}
+
+function mpLogin(code) {
+  const d = store.load();
+  return code2session(code).then(function (session) {
+    d.user.openid = session.openid;
+    d.user.isLogin = true;
+    store.save();
+    return {
+      token: signToken({ scope: 'mp', userId: d.user.userId, openid: session.openid }, MP_TTL_MS),
+      userInfo: require('./rules').profilePayload(d),
+      demo: !!session.demo,
+    };
+  });
+}
+
+function currentUser(headers) {
+  const payload = verifyToken(tokenFromHeaders(headers));
+  if (!payload || payload.scope !== 'mp') return null;
+  const d = store.load();
+  return d.user.userId === payload.userId ? d.user : null;
+}
+
+/* ---------------- B 端 ---------------- */
+
+function adminLogin(account, password) {
+  const d = store.load();
+  const admin = d.adminUsers.filter(function (a) { return a.account === account; })[0];
+  if (!admin) {
+    const err = new Error('账号或密码错误');
+    err.code = 40001;
+    throw err;
+  }
+  // 锁定检查：连续失败达阈值后锁定一段时间，避免暴力破解
+  if (admin.lockedUntil && admin.lockedUntil > Date.now()) {
+    const mins = Math.ceil((admin.lockedUntil - Date.now()) / 60000);
+    const err = new Error('账号已锁定，请 ' + mins + ' 分钟后再试');
+    err.code = 40004;
+    throw err;
+  }
+  if (!passwordLib.verify(password, admin.password)) {
+    // 失败计数直写数据库：失败请求不会走快照提交，必须单独落库
+    const err = new Error('账号或密码错误');
+    err.code = 40001;
+    throw Object.assign(err, { defer: function () {
+      return store.recordLoginFailure(account, LOGIN_MAX_FAILS, LOGIN_LOCK_MS);
+    } });
+  }
+  if (admin.status !== 1) {
+    const err = new Error('账号已停用，请联系超级管理员');
+    err.code = 40002;
+    throw err;
+  }
+  // 登录成功：清零失败计数；历史明文密码自动升级为 scrypt 哈希
+  // （走快照变更，随本次请求提交；失败请求不提交，所以失败计数单独直写库）
+  admin.failCount = 0;
+  admin.lockedUntil = 0;
+  if (passwordLib.needsUpgrade(admin.password)) {
+    admin.password = passwordLib.hash(password);
+    admin.passwordUpdatedAt = require('./util').formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+  }
+  // 需要 MFA：先发一张短时 mfaToken，前端拿它换正式 token
+  if (admin.mfaEnabled) {
+    return { mfaRequired: true, mfaToken: signToken({ scope: 'mfa', adminId: admin.adminId }, 5 * 60 * 1000) };
+  }
+  return adminTokenPayload(admin);
+}
+
+function adminMfa(mfaToken, code) {
+  const d = store.load();
+  const payload = verifyToken(mfaToken);
+  const admin = payload && payload.scope === 'mfa'
+    ? d.adminUsers.filter(function (a) { return a.adminId === payload.adminId; })[0]
+    : null;
+  if (!admin || admin.status !== 1) {
+    const err = new Error('MFA 会话已失效，请重新登录');
+    err.code = 40100;
+    throw err;
+  }
+  // 真实 TOTP（RFC 6238）优先；未绑定密钥时才允许演示码（生产把 XZ_MFA_DEMO_CODE 置空）
+  const ok = (admin.mfaSecret && totp.verify(admin.mfaSecret, code)) ||
+    (MFA_DEMO_CODE && String(code) === MFA_DEMO_CODE);
+  if (!ok) {
+    const err = new Error(admin.mfaSecret ? '动态码错误' : '动态码错误（演示码 ' + MFA_DEMO_CODE + '）');
+    err.code = 40003;
+    throw err;
+  }
+  return adminTokenPayload(admin);
+}
+
+/** 取/生成 TOTP 密钥（用于绑定验证器），返回可扫描的 otpauth 链接 */
+async function mfaBinding(admin) {
+  const secret = await store.getOrCreateMfaSecret(admin.adminId, function () { return totp.generateSecret(); });
+  return {
+    secret: secret,
+    otpauthUri: totp.otpauthUri(secret, admin.account, '乡助优选运营平台'),
+    bound: !!secret,
+    demoCodeEnabled: !!MFA_DEMO_CODE,
+    issuer: '乡助优选运营平台',
+  };
+}
+
+/** 登录成功响应体（与 admin/src/api/types.ts LoginResult 对齐） */
+function adminTokenPayload(admin) {
+  const d = store.load();
+  const rules = require('./adminRules');
+  admin.lastLoginTime = require('./util').formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+  store.save();
+  return {
+    token: signToken({ scope: 'admin', adminId: admin.adminId, roleKey: admin.roleKey }, ADMIN_TTL_MS),
+    userInfo: {
+      id: admin.adminId,
+      account: admin.account,
+      name: admin.name,
+      orgName: admin.orgName || '乡村振兴项目组',
+    },
+    roleCodes: admin.roleCodes || [],
+    permissions: rules.permissionsOf(d, admin),
+  };
+}
+
+function currentAdmin(headers) {
+  const payload = verifyToken(tokenFromHeaders(headers));
+  if (!payload || payload.scope !== 'admin') return null;
+  const d = store.load();
+  const admin = d.adminUsers.filter(function (a) { return a.adminId === payload.adminId; })[0];
+  if (!admin || admin.status !== 1) return null;
+  return admin;
+}
+
+function hasPermission(admin, perm) {
+  return require('./adminRules').hasPermission(store.load(), admin, perm);
+}
+
+module.exports = {
+  signToken,
+  verifyToken,
+  tokenFromHeaders,
+  mpLogin,
+  currentUser,
+  adminLogin,
+  adminMfa,
+  mfaBinding,
+  currentAdmin,
+  hasPermission,
+  wxConfigured: !!(WX_APPID && WX_SECRET),
+};

@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>乡助优选 · 残疾人农副产品销售小程序 UI 原型</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%232E6B4A'/%3E%3Cpath d='M20 36c4-8 10-10 16-8 4-6 10-8 12-7-2 5-6 9-10 12 5 3 6 8 3 12-3 4-9 4-13 1-4-2-6-6-8-10z' fill='%23E8933F'/%3E%3Cpath d='M22 40c2-2 5-2 7 0 2 2 2 5 0 7-2 2-5 2-7 0-2-2-2-5 0-7z' fill='%23F6F2E9'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@300;400;500;700&family=Noto+Serif+SC:wght@600;700;900&display=swap">
+<style>
+:root{
+  --green-900:#17452E; --green-700:#2E6B4A; --green-500:#3E8E5F; --green-300:#7DBB99; --green-100:#E4F1E9;
+  --amber-700:#C96A20; --amber-600:#D97A2E; --amber-500:#E8933F; --amber-100:#FBEEDD;
+  --cream:#F6F2E9; --paper:#FFFFFF; --ink:#26231E; --ink-2:#6F6A5E; --ink-3:#A8A294;
+  --line:#E9E3D6; --white:#fff; --red:#D64541; --shadow:0 10px 30px rgba(50,60,40,.12);
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+button{font-family:inherit}
+html,body{height:100%}
+body{
+  font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  background:
+    radial-gradient(1200px 600px at 15% -5%, #DFEBDD 0%, transparent 60%),
+    radial-gradient(1000px 500px at 90% 110%, #F6E7D2 0%, transparent 55%),
+    #ECE9E0;
+  color:var(--ink);
+}
+/* ===== 舞台布局 ===== */
+.stage{min-height:100vh;display:flex;align-items:center;justify-content:center;gap:56px;padding:24px}
+.side-note{width:300px;flex-shrink:0}
+.side-note .brand{font-family:"Noto Serif SC",serif;font-weight:900;font-size:30px;color:var(--green-900);letter-spacing:1px}
+.side-note .slogan{font-size:14px;color:var(--ink-2);margin:10px 0 22px;line-height:1.8}
+.side-note .pages{display:flex;flex-wrap:wrap;gap:8px}
+.side-note .pages span{font-size:12px;color:var(--green-700);background:rgba(255,255,255,.7);border:1px solid var(--line);border-radius:999px;padding:4px 12px}
+.side-note .tip{margin-top:20px;font-size:12px;color:var(--ink-3);line-height:1.7}
+.side-note .tip b{color:var(--amber-600);font-weight:500}
+/* ===== 手机壳 ===== */
+.phone{
+  width:390px;height:850px;border-radius:52px;background:#10181B;padding:10px;
+  box-shadow:0 24px 60px rgba(30,40,32,.35), inset 0 0 0 2px #2A3235;position:relative;flex-shrink:0;
+}
+.phone-notch{position:absolute;top:18px;left:50%;transform:translateX(-50%);width:118px;height:26px;background:#10181B;border-radius:999px;z-index:60}
+.phone-screen{
+  width:100%;height:100%;border-radius:42px;background:var(--cream);overflow:hidden;position:relative;
+  display:flex;flex-direction:column;
+}
+/* 状态栏 */
+.statusbar{
+  height:34px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;
+  padding:0 22px;color:#fff;font-size:13px;font-weight:600;z-index:55;
+}
+.statusbar .right{display:flex;align-items:center;gap:6px}
+/* 滚动内容区 */
+.viewport{flex:1;overflow-y:auto;overflow-x:hidden;position:relative;scrollbar-width:none;background:var(--cream)}
+.viewport::-webkit-scrollbar{display:none}
+/* ===== 页面视图 ===== */
+.page{display:none;min-height:100%}
+.page.active{display:block}
+/* ===== 顶部导航 ===== */
+.nav{
+  position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:10px;
+  padding:8px 14px 10px;background:var(--cream);
+}
+.nav .search{
+  flex:1;display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);
+  border-radius:999px;padding:9px 14px;color:var(--ink-3);font-size:13px;
+}
+.nav .ic{width:34px;height:34px;border-radius:50%;background:#fff;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.nav .ic svg{width:17px;height:17px}
+.nav .badge{position:absolute;top:-2px;right:-4px;min-width:15px;height:15px;border-radius:999px;background:var(--red);color:#fff;font-size:9px;display:flex;align-items:center;justify-content:center;padding:0 3px}
+.nav .title{flex:1;text-align:center;font-size:17px;font-weight:600}
+.nav .back{width:34px;height:34px;border-radius:50%;background:#fff;border:1px solid var(--line);display:flex;align-items:center;justify-content:center}
+.nav .back svg{width:18px;height:18px;stroke:var(--ink)}
+.nav .right{display:flex;gap:8px}
+.nav .rel{position:relative}
+/* ===== 首页 ===== */
+.banner{position:relative;height:126px;margin:0 14px;border-radius:16px;overflow:hidden}
+.banner .slides{height:100%;display:flex;transition:transform .5s ease}
+.banner .slide{min-width:100%;height:100%}
+.banner .slide img{width:100%;height:100%;object-fit:cover;display:block}
+.banner .dots{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);display:flex;gap:5px;z-index:5}
+.banner .dots i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.55);display:block;transition:all .3s}
+.banner .dots i.on{width:16px;background:#fff}
+/* 金刚区 */
+.grid8{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 0;margin:12px 6px 2px;padding:10px 4px;background:#fff;border-radius:16px}
+.grid8 .cell{display:flex;flex-direction:column;align-items:center;gap:7px;font-size:11px;color:var(--ink)}
+.grid8 .cell .icn{width:44px;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center}
+.grid8 .cell .icn svg{width:24px;height:24px}
+/* 助残专区 */
+.charity{margin:16px 14px 0;border-radius:18px;overflow:hidden;background:linear-gradient(135deg,var(--green-700),var(--green-900));color:#fff;padding:16px}
+.charity .hd{display:flex;align-items:center;gap:10px}
+.charity .hd .tag{font-family:"Noto Serif SC",serif;font-weight:700;font-size:17px}
+.charity .hd .sub{margin-left:auto;font-size:10px;color:rgba(255,255,255,.75);border:1px solid rgba(255,255,255,.35);padding:3px 8px;border-radius:999px}
+.charity .desc{font-size:12px;color:rgba(255,255,255,.85);margin:9px 0 12px;line-height:1.7}
+.charity .photos{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.charity .photos .ph{height:68px;border-radius:12px;overflow:hidden;position:relative}
+.charity .photos img{width:100%;height:100%;object-fit:cover;display:block}
+.charity .photos .ph .lbl{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(transparent,rgba(0,0,0,.55));color:#fff;font-size:10px;padding:14px 8px 5px}
+.charity .enter{margin-top:10px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;background:rgba(255,255,255,.14);border-radius:999px;padding:8px 0}
+/* 数据条 */
+.stats{display:flex;margin:12px 14px 0;background:#fff;border-radius:16px;padding:12px 6px}
+.stats .it{flex:1;text-align:center;position:relative}
+.stats .it+.it::before{content:"";position:absolute;left:0;top:16%;height:68%;width:1px;background:var(--line)}
+.stats .it .num{font-family:"Noto Serif SC",serif;font-weight:700;font-size:17px;color:var(--green-700)}
+.stats .it .num small{font-size:11px;font-weight:500}
+.stats .it .lb{font-size:10px;color:var(--ink-3);margin-top:3px}
+/* 推荐区 */
+.sec-hd{display:flex;align-items:baseline;gap:8px;padding:16px 16px 10px}
+.sec-hd .t{font-family:"Noto Serif SC",serif;font-weight:700;font-size:18px;color:var(--ink)}
+.sec-hd .t::before{content:"";display:inline-block;width:4px;height:14px;border-radius:2px;background:var(--amber-500);margin-right:7px;vertical-align:-2px}
+.sec-hd .m{margin-left:auto;font-size:11px;color:var(--ink-3)}
+.goods{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 14px 8px}
+.gcard{background:#fff;border-radius:14px;overflow:hidden;border:1px solid var(--line)}
+.gcard .img{position:relative;aspect-ratio:1;overflow:hidden}
+.gcard .img img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .4s}
+.gcard .img .tag{position:absolute;left:0;top:8px;background:var(--green-700);color:#fff;font-size:9px;padding:3px 7px;border-radius:0 8px 8px 0}
+.gcard .img .tag.hand{background:var(--amber-600)}
+.gcard .bd{padding:9px 10px 11px}
+.gcard .nm{font-size:13px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:36px}
+.gcard .farmer{font-size:10px;color:var(--ink-3);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gcard .row{display:flex;align-items:center;margin-top:6px}
+.gcard .price{font-family:"Noto Serif SC",serif;font-weight:700;font-size:17px;color:var(--amber-600)}
+.gcard .price i{font-style:normal;font-size:11px}
+.gcard .sold{font-size:10px;color:var(--ink-3);margin-left:6px}
+.gcard .add{margin-left:auto;width:28px;height:28px;border-radius:50%;background:var(--green-700);display:flex;align-items:center;justify-content:center;border:none;cursor:pointer}
+.gcard .add svg{width:13px;height:13px;stroke:#fff}
+/* ===== 分类页 ===== */
+.cat-wrap{display:flex;min-height:100%}
+.cat-side{width:92px;flex-shrink:0;background:#EFEBE0}
+.cat-side .it{padding:15px 6px;text-align:center;font-size:12px;color:var(--ink-2);position:relative;cursor:pointer;line-height:1.4}
+.cat-side .it.on{background:var(--cream);color:var(--green-700);font-weight:600}
+.cat-side .it.on::before{content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);width:3px;height:18px;border-radius:2px;background:var(--amber-500)}
+.cat-main{flex:1;padding:12px 12px 20px}
+.cat-hero{height:86px;border-radius:14px;overflow:hidden;margin-bottom:12px}
+.cat-hero img{width:100%;height:100%;object-fit:cover;display:block}
+.cat-list{display:flex;flex-direction:column;gap:10px}
+.crow{display:flex;gap:10px;background:#fff;border-radius:14px;padding:10px;border:1px solid var(--line);align-items:center}
+.crow .img{width:74px;height:74px;border-radius:11px;overflow:hidden;flex-shrink:0}
+.crow .img img{width:100%;height:100%;object-fit:cover;display:block}
+.crow .info{flex:1;min-width:0}
+.crow .nm{font-size:13px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.crow .fm{font-size:10px;color:var(--ink-3);margin-top:4px;display:flex;align-items:center;gap:5px}
+.crow .fm .f-tag{color:var(--green-700);border:1px solid var(--green-300);border-radius:4px;padding:0 4px;font-size:9px;flex-shrink:0}
+.crow .btm{display:flex;align-items:center;margin-top:6px}
+.crow .price{font-family:"Noto Serif SC",serif;font-weight:700;font-size:16px;color:var(--amber-600)}
+.crow .price i{font-style:normal;font-size:10px}
+.crow .add{margin-left:auto;width:28px;height:28px;border-radius:50%;background:var(--green-700);display:flex;align-items:center;justify-content:center;border:none;cursor:pointer}
+.crow .add svg{width:13px;height:13px;stroke:#fff}
+/* ===== 商品详情 ===== */
+.detail-nav{position:absolute;top:34px;left:0;right:0;z-index:45;display:flex;align-items:center;justify-content:space-between;padding:8px 14px;background:transparent}
+.detail-nav .btn{width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,.92);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.detail-nav .btn svg{width:16px;height:16px;stroke:var(--ink)}
+.detail-nav .mid{display:flex;gap:8px}
+.detail-hero{width:100%;aspect-ratio:1;overflow:hidden}
+.detail-hero img{width:100%;height:100%;object-fit:cover;display:block}
+.detail-main{background:var(--cream);border-radius:22px 22px 0 0;margin-top:-20px;position:relative;padding:16px 16px 120px;z-index:2}
+.d-price-row{display:flex;align-items:baseline;gap:10px}
+.d-price{font-family:"Noto Serif SC",serif;font-weight:900;font-size:26px;color:var(--amber-600)}
+.d-price i{font-style:normal;font-size:13px}
+.d-origin{font-size:11px;color:var(--ink-3);text-decoration:line-through}
+.d-sold{margin-left:auto;font-size:11px;color:var(--ink-3)}
+.d-name{font-size:17px;font-weight:600;line-height:1.5;margin:8px 0 10px}
+.d-tags{display:flex;gap:6px;flex-wrap:wrap}
+.d-tags .tg{font-size:10px;padding:3px 8px;border-radius:6px;background:var(--green-100);color:var(--green-700)}
+.d-tags .tg.am{background:var(--amber-100);color:var(--amber-700)}
+.farmer-card{display:flex;align-items:center;gap:10px;background:#fff;border-radius:14px;padding:12px;margin-top:14px;border:1px solid var(--line)}
+.farmer-card .av{width:38px;height:38px;border-radius:50%;background:var(--green-100);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.farmer-card .av svg{width:20px;height:20px;stroke:var(--green-700)}
+.farmer-card .tt{font-size:12px;font-weight:600;color:var(--ink)}
+.farmer-card .st{font-size:10px;color:var(--green-700);margin-top:2px}
+.farmer-card .more{margin-left:auto;font-size:10px;color:var(--ink-3);display:flex;align-items:center;gap:2px}
+.opt-card{background:#fff;border-radius:14px;margin-top:12px;padding:14px;border:1px solid var(--line)}
+.opt-card .ot{font-size:13px;font-weight:600;margin-bottom:10px}
+.specs{display:flex;gap:8px;flex-wrap:wrap}
+.specs .sp{font-size:12px;padding:7px 14px;border-radius:999px;border:1px solid var(--line);color:var(--ink-2);cursor:pointer;background:#FAF8F2}
+.specs .sp.on{border-color:var(--green-700);color:var(--green-700);background:var(--green-100);font-weight:600}
+.qty{display:flex;align-items:center;justify-content:space-between;margin-top:4px}
+.qty .stepper{display:flex;align-items:center;gap:0;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.qty .stepper button{width:30px;height:30px;border:none;background:#fff;font-size:16px;color:var(--ink-2);cursor:pointer}
+.qty .stepper .val{width:34px;text-align:center;font-size:14px;font-weight:600}
+.svc{display:flex;gap:14px;margin-top:14px;color:var(--ink-3);font-size:11px}
+.svc span{display:flex;align-items:center;gap:4px}
+.svc svg{width:13px;height:13px;stroke:var(--green-700)}
+/* 详情底部操作栏 */
+.d-action{position:absolute;bottom:0;left:0;right:0;z-index:50;background:#fff;display:flex;align-items:center;gap:10px;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
+.d-action .mini{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:9px;color:var(--ink-2);width:40px;position:relative;cursor:pointer}
+.d-action .mini svg{width:20px;height:20px;stroke:var(--ink)}
+.d-action .badge{position:absolute;top:-6px;left:22px;min-width:15px;height:15px;border-radius:999px;background:var(--red);color:#fff;font-size:9px;display:flex;align-items:center;justify-content:center;padding:0 3px}
+.d-action .btn{flex:1;border:none;border-radius:999px;padding:11px 0;font-size:14px;font-weight:600;cursor:pointer}
+.d-action .btn.addc{background:var(--amber-500);color:#fff}
+.d-action .btn.buy{background:var(--green-700);color:#fff}
+/* ===== 购物车 ===== */
+.cart-list{display:flex;flex-direction:column;gap:10px;padding:6px 14px 150px}
+.citem{display:flex;gap:10px;background:#fff;border-radius:14px;padding:12px;border:1px solid var(--line);align-items:center}
+.check{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--ink-3);flex-shrink:0;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.check.on{border-color:var(--green-700);background:var(--green-700)}
+.check.on svg{width:11px;height:11px;stroke:#fff}
+.citem .img{width:72px;height:72px;border-radius:11px;overflow:hidden;flex-shrink:0}
+.citem .img img{width:100%;height:100%;object-fit:cover;display:block}
+.citem .info{flex:1;min-width:0}
+.citem .nm{font-size:13px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.citem .sp{font-size:10px;color:var(--ink-3);margin:3px 0 6px}
+.citem .btm{display:flex;align-items:center}
+.citem .price{font-family:"Noto Serif SC",serif;font-weight:700;font-size:15px;color:var(--amber-600)}
+.citem .price i{font-style:normal;font-size:10px}
+.citem .stepper{margin-left:auto;display:flex;align-items:center;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.citem .stepper button{width:26px;height:26px;border:none;background:#fff;font-size:14px;color:var(--ink-2);cursor:pointer}
+.citem .stepper .val{width:28px;text-align:center;font-size:13px;font-weight:600}
+.cart-empty{display:none;flex-direction:column;align-items:center;justify-content:center;padding:80px 0;color:var(--ink-3)}
+.cart-empty svg{width:64px;height:64px;stroke:var(--ink-3);margin-bottom:14px}
+.cart-empty .t{font-size:14px;margin-bottom:16px}
+.cart-empty .go{background:var(--green-700);color:#fff;border:none;border-radius:999px;padding:9px 26px;font-size:13px;cursor:pointer}
+.cart-bar{position:absolute;bottom:62px;left:0;right:0;z-index:50;background:#fff;display:flex;align-items:center;gap:12px;padding:10px 14px;border-top:1px solid var(--line)}
+.cart-bar .all{display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer}
+.cart-bar .total{margin-left:auto;font-size:11px;color:var(--ink-2)}
+.cart-bar .total b{font-family:"Noto Serif SC",serif;font-size:19px;color:var(--amber-600);font-weight:700}
+.cart-bar .total b i{font-style:normal;font-size:11px}
+.cart-bar .settle{background:var(--green-700);color:#fff;border:none;border-radius:999px;padding:10px 20px;font-size:14px;font-weight:600;cursor:pointer}
+/* ===== 我的 ===== */
+.mine-head{background:linear-gradient(140deg,var(--green-700),var(--green-900));color:#fff;padding:26px 18px 22px;border-radius:0 0 24px 24px}
+.mine-user{display:flex;align-items:center;gap:13px}
+.mine-user .av{width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.mine-user .av svg{width:26px;height:26px;stroke:#fff}
+.mine-user .nm{font-size:17px;font-weight:600}
+.mine-user .role{display:inline-flex;align-items:center;gap:4px;font-size:10px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:3px 9px;margin-top:5px}
+.mine-user .role svg{width:11px;height:11px;stroke:#F2C879}
+.mine-user .gear{margin-left:auto;width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center}
+.mine-user .gear svg{width:17px;height:17px;stroke:#fff}
+.mine-stat{display:flex;margin-top:20px}
+.mine-stat .it{flex:1;text-align:center}
+.mine-stat .it .n{font-family:"Noto Serif SC",serif;font-weight:700;font-size:16px}
+.mine-stat .it .l{font-size:10px;color:rgba(255,255,255,.75);margin-top:2px}
+.mine-card{background:#fff;border-radius:16px;margin:14px 14px 0;padding:6px 0;border:1px solid var(--line)}
+.mine-card .row{display:flex;align-items:center;gap:10px;padding:12px 14px;font-size:13px}
+.mine-card .row+.row{border-top:1px solid var(--line)}
+.mine-card .row .ic{width:26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.mine-card .row .ic svg{width:15px;height:15px;stroke:#fff}
+.mine-card .row .arr{margin-left:auto;width:14px;height:14px;stroke:var(--ink-3)}
+.order-entries{display:flex;background:#fff;border-radius:16px;margin:14px 14px 0;padding:16px 4px;border:1px solid var(--line)}
+.order-entries .it{flex:1;text-align:center;cursor:pointer}
+.order-entries .it .ic{width:26px;height:26px;margin:0 auto 6px;display:flex;align-items:center;justify-content:center}
+.order-entries .it .ic svg{width:22px;height:22px;stroke:var(--green-700)}
+.order-entries .it .lb{font-size:10px;color:var(--ink-2)}
+.mine-foot{text-align:center;padding:26px 0 18px;color:var(--ink-3);font-size:10px;line-height:1.8}
+.mine-foot b{font-family:"Noto Serif SC",serif;color:var(--green-700)}
+/* ===== 订单页 ===== */
+.otabs{display:flex;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:50px;z-index:30}
+.otabs .it{flex:1;text-align:center;padding:12px 0;font-size:13px;color:var(--ink-2);position:relative;cursor:pointer}
+.otabs .it.on{color:var(--green-700);font-weight:600}
+.otabs .it.on::after{content:"";position:absolute;left:50%;transform:translateX(-50%);bottom:0;width:22px;height:3px;border-radius:2px;background:var(--green-700)}
+.olist{display:flex;flex-direction:column;gap:10px;padding:12px 14px 20px}
+.ocard{background:#fff;border-radius:14px;border:1px solid var(--line);overflow:hidden}
+.ocard .hd{display:flex;align-items:center;padding:10px 12px;font-size:11px;color:var(--ink-3);border-bottom:1px solid var(--line)}
+.ocard .hd .st{margin-left:auto;color:var(--amber-600);font-weight:600}
+.ocard .bd{display:flex;gap:10px;padding:10px 12px;align-items:center}
+.ocard .bd .img{width:56px;height:56px;border-radius:9px;overflow:hidden;flex-shrink:0}
+.ocard .bd .img img{width:100%;height:100%;object-fit:cover;display:block}
+.ocard .bd .nm{font-size:12px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ocard .bd .sp{font-size:10px;color:var(--ink-3);margin-top:3px}
+.ocard .bd .qt{margin-left:auto;font-size:12px;color:var(--ink-2);flex-shrink:0}
+.ocard .ft{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:8px 12px;border-top:1px solid var(--line);font-size:11px}
+.ocard .ft .amt{color:var(--ink-2)}
+.ocard .ft .amt b{font-family:"Noto Serif SC",serif;font-size:15px;color:var(--amber-600)}
+.ocard .ft .amt b i{font-style:normal;font-size:10px}
+.ocard .ft button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 14px;font-size:11px;cursor:pointer}
+.ocard .ft button.primary{background:var(--green-700);border-color:var(--green-700);color:#fff}
+/* ===== 底部 tab ===== */
+.tabbar{
+  position:absolute;bottom:0;left:0;right:0;z-index:50;height:62px;background:rgba(255,255,255,.97);
+  display:flex;align-items:stretch;border-top:1px solid var(--line);backdrop-filter:blur(6px);
+}
+.tabbar .it{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10px;color:var(--ink-3);position:relative;cursor:pointer}
+.tabbar .it svg{width:21px;height:21px;stroke:currentColor}
+.tabbar .it.on{color:var(--green-700);font-weight:600}
+.tabbar .it .badge{position:absolute;top:6px;left:calc(50% + 8px);min-width:15px;height:15px;border-radius:999px;background:var(--red);color:#fff;font-size:9px;display:flex;align-items:center;justify-content:center;padding:0 3px}
+.tabbar.hidden{display:none}
+/* ===== toast ===== */
+.toast{
+  position:absolute;left:50%;bottom:92px;transform:translate(-50%,16px);z-index:99;
+  background:rgba(28,32,26,.92);color:#fff;font-size:12px;padding:10px 18px;border-radius:999px;
+  opacity:0;pointer-events:none;transition:all .3s;max-width:78%;text-align:center;white-space:nowrap;
+}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+/* 响应式 */
+@media (max-width:860px){
+  .stage{gap:0;padding:0;align-items:flex-start}
+  .side-note{display:none}
+  .phone{width:100vw;height:100vh;border-radius:0;padding:0;box-shadow:none}
+  .phone-notch{display:none}
+  .phone-screen{border-radius:0}
+  .statusbar{display:none}
+  .detail-nav{top:8px}
+}
+</style>
+</head>
+<body>
+<div class="stage">
+
+  <!-- ===== 桌面端说明面板 ===== -->
+  <aside class="side-note">
+    <div class="brand">乡助优选</div>
+    <div class="slogan">残疾人农副产品销售小程序<br>助残增收 · 农货直供</div>
+    <div class="pages">
+      <span>首页</span><span>分类</span><span>商品详情</span><span>购物车</span><span>我的</span><span>订单</span>
+    </div>
+    <div class="tip">可点击操作：底部 Tab 切换，商品卡进详情，加购，分类筛选，订单页。商品与页面均为原型示例数据。</div>
+  </aside>
+
+  <!-- ===== 手机 ===== -->
+  <div class="phone">
+    <div class="phone-notch"></div>
+    <div class="phone-screen">
+      <!-- 状态栏 -->
+      <div class="statusbar">
+        <span>9:41</span>
+        <span class="right">
+          <svg width="15" height="11" viewBox="0 0 15 11" fill="none"><path d="M1 7.5h2v3H1zM4.5 5.5h2v5h-2zM8 3.5h2v7H8zM11.5 1.5h2v9h-2z" fill="#fff"/></svg>
+          <svg width="15" height="11" viewBox="0 0 15 11" fill="none"><path d="M7.5 8.2a1.5 1.5 0 100 3 1.5 1.5 0 000-3zM7.5 5.4a4 4 0 013.7 2.5l1.5-.8A5.8 5.8 0 007.5 3.6a5.8 5.8 0 00-5.2 3.5l1.5.8a4 4 0 013.7-2.5z" fill="#fff"/><path d="M7.5 2.2a7.6 7.6 0 016 3l1.4-1A9.3 9.3 0 007.5.4 9.3 9.3 0 00.1 4.2l1.4 1a7.6 7.6 0 016-3z" fill="#fff" opacity=".6"/></svg>
+          <svg width="24" height="11" viewBox="0 0 24 11" fill="none"><rect x=".5" y=".5" width="20" height="10" rx="3" stroke="#fff" opacity=".55"/><rect x="2" y="2" width="14" height="7" rx="1.5" fill="#fff"/><rect x="22" y="3.5" width="1.5" height="4" rx=".75" fill="#fff" opacity=".55"/></svg>
+        </span>
+      </div>
+
+      <!-- 滚动内容 -->
+      <div class="viewport" id="viewport">
+
+        <!-- ===== 视图：首页 ===== -->
+        <section class="page active" id="page-home">
+          <div class="nav">
+            <div class="search" data-toast="搜索功能演示中">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#A8A294" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+              搜索农副产品 / 助残农户
+            </div>
+            <div class="ic rel" data-toast="暂无新消息">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#26231E" stroke-width="1.8"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M10.3 21a2 2 0 003.4 0"/></svg>
+              <span class="badge">2</span>
+            </div>
+          </div>
+
+          <!-- banner 轮播 -->
+          <div class="banner" id="banner">
+            <div class="slides" id="bannerSlides">
+              <div class="slide"><img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/QQdMbMDHcooDZexUnXKcq9NMnZQ" alt="助残增收农货直供"></div>
+              <div class="slide"><img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/K9XMbO0epo9w2WxzgLjcPknlnsn" alt="助残手作爱心直达"></div>
+            </div>
+            <div class="dots" id="bannerDots"><i class="on"></i><i></i></div>
+          </div>
+
+          <!-- 金刚区 -->
+          <div class="grid8">
+            <div class="cell" data-toast="分类：时令蔬菜">
+              <span class="icn" style="background:#E4F1E9"><svg viewBox="0 0 24 24" fill="none" stroke="#2E6B4A" stroke-width="1.7"><path d="M4 13c0-5 3.5-8 8-8s8 3 8 8v1H4v-1zM4 14v3a3 3 0 003 3c1.5 0 2.6-.8 3-2M20 14v3a3 3 0 01-3 3c-1.5 0-2.6-.8-3-2"/></svg></span>
+              时令蔬菜
+            </div>
+            <div class="cell" data-toast="分类：新鲜水果">
+              <span class="icn" style="background:#FBEEE0"><svg viewBox="0 0 24 24" fill="none" stroke="#D97A2E" stroke-width="1.7"><circle cx="12" cy="14" r="7"/><path d="M9 14c1-3 3-5 5-7 1 2 2.5 3.5 4.5 4M12 21v-4"/></svg></span>
+              新鲜水果
+            </div>
+            <div class="cell" data-toast="分类：生态粮油">
+              <span class="icn" style="background:#EFEBDD"><svg viewBox="0 0 24 24" fill="none" stroke="#8A7A4F" stroke-width="1.7"><path d="M4 21h16M6 21V11l6-7 6 7v10M9.5 21v-4h5v4"/></svg></span>
+              生态粮油
+            </div>
+            <div class="cell" data-toast="分类：散养禽蛋">
+              <span class="icn" style="background:#FBEEDD"><svg viewBox="0 0 24 24" fill="none" stroke="#C96A20" stroke-width="1.7"><ellipse cx="12" cy="13" rx="5.5" ry="7"/><path d="M12 8c2-2 3-4 2.5-6"/></svg></span>
+              散养禽蛋
+            </div>
+            <div class="cell" data-toast="分类：山野干货">
+              <span class="icn" style="background:#EDE9DE"><svg viewBox="0 0 24 24" fill="none" stroke="#6F6A5E" stroke-width="1.7"><path d="M12 3s6 4 6 10a6 6 0 01-12 0c0-6 6-10 6-10z"/><path d="M12 8v6M9 11h6"/></svg></span>
+              山野干货
+            </div>
+            <div class="cell" data-toast="分类：天然蜂蜜">
+              <span class="icn" style="background:#FDF3DC"><svg viewBox="0 0 24 24" fill="none" stroke="#D98E2B" stroke-width="1.7"><path d="M12 3l6 5v4l-6 9-6-9V8l6-5z"/><path d="M6 10h12M12 8v-3"/></svg></span>
+              天然蜂蜜
+            </div>
+            <div class="cell" data-toast="分类：竹编手作">
+              <span class="icn" style="background:#EFE9DC"><svg viewBox="0 0 24 24" fill="none" stroke="#8A7452" stroke-width="1.7"><path d="M12 3l8 6v6l-8 6-8-6V9l8-6z"/><path d="M12 3v18M4 9l16 6M20 9L4 15"/></svg></span>
+              竹编手作
+            </div>
+            <div class="cell" data-toast="更多分类开发中">
+              <span class="icn" style="background:#EFEBE0"><svg viewBox="0 0 24 24" fill="none" stroke="#A8A294" stroke-width="1.7"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></span>
+              更多
+            </div>
+          </div>
+
+          <!-- 助残专区 -->
+          <div class="charity">
+            <div class="hd">
+              <span class="tag">助残增收专区</span>
+              <span class="sub">收益直达农户</span>
+            </div>
+            <div class="desc">残疾人农户直供农货与手作，订单收益直达农户。</div>
+            <div class="photos">
+              <div class="ph"><img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/K9XMbO0epo9w2WxzgLjcPknlnsn" alt="助残手作"><span class="lbl">助残手作 · 爱心直达</span></div>
+              <div class="ph"><img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/WHewbXDsBoNRHQxzH0bc93nPnGg" alt="竹编手作"><span class="lbl">竹编工坊 · 非遗传承</span></div>
+            </div>
+            <div class="enter" data-toast="助残专区建设中，敬请期待">进入助残专区
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+            </div>
+          </div>
+
+          <!-- 数据条 -->
+          <div class="stats">
+            <div class="it"><div class="num"><small>¥</small>128<small>万</small></div><div class="lb">累计带动增收</div></div>
+            <div class="it"><div class="num">46<small>户</small></div><div class="lb">帮扶残疾人农户</div></div>
+            <div class="it"><div class="num">12<small>个</small></div><div class="lb">覆盖乡村</div></div>
+          </div>
+
+          <!-- 推荐商品 -->
+          <div class="sec-hd"><span class="t">助农好物推荐</span><span class="m">全部</span></div>
+          <div class="goods" id="homeGoods"></div>
+          <div style="height:80px"></div>
+        </section>
+
+        <!-- ===== 视图：分类 ===== -->
+        <section class="page" id="page-category">
+          <div class="nav">
+            <div class="search" data-toast="搜索功能演示中">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#A8A294" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+              搜索农副产品
+            </div>
+          </div>
+          <div class="cat-wrap">
+            <div class="cat-side" id="catSide"></div>
+            <div class="cat-main">
+              <div class="cat-hero"><img id="catHero" src="" alt="分类头图"></div>
+              <div class="cat-list" id="catList"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== 视图：商品详情 ===== -->
+        <section class="page" id="page-product">
+          <div id="pBody"></div>
+        </section>
+
+        <!-- ===== 视图：购物车 ===== -->
+        <section class="page" id="page-cart">
+          <div class="nav">
+            <div class="title">购物车</div>
+            <div class="ic" data-toast="管理功能演示中">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#26231E" stroke-width="1.8"><path d="M4 6h16M9 6V4h6v2M6 6l1 13a2 2 0 002 2h6a2 2 0 002-2l1-13"/></svg>
+            </div>
+          </div>
+          <div class="cart-empty" id="cartEmpty">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="1.4"><circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/><path d="M3 4h2.4l2.2 11h10.6l2.1-8H6.1"/></svg>
+            <div class="t">购物车还是空的</div>
+            <button class="go" id="cartGo">去逛逛</button>
+          </div>
+          <div class="cart-list" id="cartList"></div>
+        </section>
+
+        <!-- ===== 视图：我的 ===== -->
+        <section class="page" id="page-mine">
+          <div class="mine-head">
+            <div class="mine-user">
+              <div class="av">
+                <svg viewBox="0 0 24 24" fill="none" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
+              </div>
+              <div>
+                <div class="nm">爱心用户 1234</div>
+                <span class="role">
+                  <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M12 21s-7-4-7-10V6l7-3 7 3v5c0 6-7 10-7 10z"/></svg>
+                  助残同行者
+                </span>
+              </div>
+              <div class="gear" data-toast="设置功能演示中">
+                <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.6 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.6-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3h0a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9v0a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>
+              </div>
+            </div>
+            <div class="mine-stat">
+              <div class="it"><div class="n">8</div><div class="l">爱心订单</div></div>
+              <div class="it"><div class="n">2</div><div class="l">购物券</div></div>
+              <div class="it"><div class="n">126</div><div class="l">爱心值</div></div>
+            </div>
+          </div>
+
+          <div class="order-entries">
+            <div class="it" data-toast="待付款订单：0 笔">
+              <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6"><path d="M4 7l8-4 8 4-8 4-8-4z"/><path d="M4 7v10l8 4 8-4V7M12 11v10"/></svg></span>
+              <div class="lb">待付款</div>
+            </div>
+            <div class="it" data-toast="待发货订单：1 笔">
+              <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6"><path d="M3 7l9-4 9 4v10l-9 4-9-4V7z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg></span>
+              <div class="lb">待发货</div>
+            </div>
+            <div class="it" data-toast="待收货订单：2 笔">
+              <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16M9 4v16"/></svg></span>
+              <div class="lb">待收货</div>
+            </div>
+            <div class="it" data-toast="已完成订单：5 笔">
+              <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg></span>
+              <div class="lb">已完成</div>
+            </div>
+            <div class="it" id="goOrders">
+              <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6"><path d="M6 3h12a2 2 0 012 2v16l-4-2-4 2-4-2-4 2V5a2 2 0 012-2z"/></svg></span>
+              <div class="lb">全部订单</div>
+            </div>
+          </div>
+
+          <div class="mine-card">
+            <div class="row" data-toast="地址管理演示中">
+              <span class="ic" style="background:#E4F1E9"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><path d="M12 21s-7-5.5-7-11a7 7 0 1114 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></span>
+              收货地址
+              <svg class="arr" viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+            </div>
+            <div class="row" data-toast="助残帮扶信息建设中">
+              <span class="ic" style="background:#FBEEDD"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><path d="M12 21s-7-4-7-10V6l7-3 7 3v5c0 6-7 10-7 10z"/></svg></span>
+              助残帮扶
+              <svg class="arr" viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+            </div>
+            <div class="row" data-toast="联系客服：400-000-0000（演示）">
+              <span class="ic" style="background:#E8F1FB"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><path d="M4 13a8 8 0 0116 0M4 13v4a2 2 0 002 2h2v-6H4zM20 13v4a2 2 0 01-2 2h-2v-6h4z"/></svg></span>
+              帮助与客服
+              <svg class="arr" viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+            </div>
+            <div class="row" data-toast="关于乡助优选（演示）">
+              <span class="ic" style="background:#EFE9DC"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/></svg></span>
+              关于我们
+              <svg class="arr" viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+            </div>
+          </div>
+
+          <div class="mine-foot">
+            <b>乡助优选</b> · 助残增收 农货直供<br>
+            乡村振兴公益项目 · 示例原型
+          </div>
+        </section>
+
+        <!-- ===== 视图：订单 ===== -->
+        <section class="page" id="page-orders">
+          <div class="nav">
+            <div class="back" id="oBack">
+              <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+            </div>
+            <div class="title">我的订单</div>
+          </div>
+          <div class="otabs" id="oTabs">
+            <div class="it on" data-otab="all">全部</div>
+            <div class="it" data-otab="pay">待付款</div>
+            <div class="it" data-otab="ship">待发货</div>
+            <div class="it" data-otab="receive">待收货</div>
+            <div class="it" data-otab="done">已完成</div>
+          </div>
+          <div class="olist" id="oList"></div>
+        </section>
+
+      </div><!-- /viewport -->
+
+      <!-- 详情页固定导航 -->
+      <div class="detail-nav" id="pNav">
+        <div class="btn" id="pBack">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+        </div>
+        <div class="mid">
+          <div class="btn" data-toast="分享功能演示中">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="M8.2 10.8l7.6-4.6M8.2 13.2l7.6 4.6"/></svg>
+          </div>
+          <div class="btn" data-toast="更多操作开发中">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+          </div>
+        </div>
+      </div>
+      <!-- 详情页底部操作栏 -->
+      <div class="d-action" id="pAction"></div>
+      <!-- 购物车结算栏 -->
+      <div class="cart-bar" id="cartBar">
+        <div class="all" id="cartAll"><span class="check" id="cartAllCheck"><svg viewBox="0 0 24 24" fill="none" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg></span>全选</div>
+        <div class="total">合计 <b><i>¥</i><span id="cartTotal">0.00</span></b></div>
+        <button class="settle" id="cartSettle">去结算(0)</button>
+      </div>
+
+      <!-- 底部 tab -->
+      <nav class="tabbar" id="tabbar">
+        <div class="it on" data-tab="home">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><path d="M3 10.5L12 3l9 7.5V21a1 1 0 01-1 1h-5v-7h-6v7H4a1 1 0 01-1-1v-10.5z"/></svg>
+          首页
+        </div>
+        <div class="it" data-tab="category">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>
+          分类
+        </div>
+        <div class="it" data-tab="cart">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/><path d="M3 4h2.4l2.2 11h10.6l2.1-8H6.1"/></svg>
+          购物车
+          <span class="badge" id="tabCartBadge" style="display:none">0</span>
+        </div>
+        <div class="it" data-tab="mine">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
+          我的
+        </div>
+      </nav>
+
+      <!-- toast -->
+      <div class="toast" id="toast"></div>
+    </div><!-- /phone-screen -->
+  </div><!-- /phone -->
+</div><!-- /stage -->
+
+<script>
+/* ================= 数据（原型示例数据） ================= */
+var IMG = {
+  tomato:"https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/QxovbDkcYolEkJxkaQbcHpsznEc",
+  greens:"https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/YcWxbonB4oZ9xMxYL4WcXJXBnjg",
+  apple:"https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/FiOIbBM0qoQdIkxpvHwcUe6bnkg",
+  rice:"https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/L25qbgBN8oxFdExD6tZclMQXnUh",
+  eggs:"https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/DlIqblP8Lo0oz7x4NWJc9Y6TnrV",
+  fungus:"https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/TVBobc4JTo94vpxc1T8cM42knXf",
+  honey:"https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/MlDlbFjB5oyCYixx7i3cCYjonqb",
+  basket:"https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/WHewbXDsBoNRHQxzH0bc93nPnGg"
+};
+var GOODS = [
+  {id:1, cat:"veg",  name:"高山有机番茄 3斤装", price:12.8, sold:"月销326", img:"tomato", farmer:"李大哥家庭农场", tag:"助残直供", origin:15.8},
+  {id:2, cat:"veg",  name:"现摘菜心 2斤装",     price:8.9,  sold:"月销214", img:"greens", farmer:"王阿姨蔬菜基地", tag:"助残直供", origin:10.9},
+  {id:3, cat:"fruit",name:"红富士苹果 5斤装",   price:19.9, sold:"月销189", img:"apple",  farmer:"赵大叔果园",     tag:"助残直供", origin:24.9},
+  {id:4, cat:"grain",name:"生态五常大米 5kg",   price:39.9, sold:"月销152", img:"rice",   farmer:"陈大哥合作社",   tag:"助残直供", origin:49.9},
+  {id:5, cat:"egg",  name:"散养土鸡蛋 30枚",    price:25.8, sold:"月销278", img:"eggs",   farmer:"刘姐生态养殖场", tag:"助残直供", origin:32.8},
+  {id:6, cat:"dry",  name:"野生黑木耳 250g",    price:22.5, sold:"月销96",  img:"fungus", farmer:"孙叔山货坊",     tag:"助残直供", origin:26.9},
+  {id:7, cat:"honey",name:"深山土蜂蜜 500g",    price:58,   sold:"月销143", img:"honey",  farmer:"周叔养蜂场",     tag:"助残直供", origin:68},
+  {id:8, cat:"hand", name:"手工竹编收纳篮",     price:45,   sold:"月销67",  img:"basket", farmer:"张大姐竹编工坊", tag:"助残手作", hand:true, origin:55}
+];
+var CATS = [
+  {key:"veg",   name:"时令蔬菜", hero:"greens"},
+  {key:"fruit", name:"新鲜水果", hero:"apple"},
+  {key:"grain", name:"生态粮油", hero:"rice"},
+  {key:"egg",   name:"散养禽蛋", hero:"eggs"},
+  {key:"dry",   name:"山野干货", hero:"fungus"},
+  {key:"honey", name:"天然蜂蜜", hero:"honey"},
+  {key:"hand",  name:"竹编手作", hero:"basket"}
+];
+var ORDERS = [
+  {no:"20260929001", status:"pay",     time:"2026-09-29 10:12", items:[{id:2,qty:2,spec:"2斤装"}], total:17.8},
+  {no:"20260928002", status:"ship",    time:"2026-09-28 16:40", items:[{id:1,qty:1,spec:"3斤装"},{id:8,qty:1,spec:"标准款"}], total:57.8},
+  {no:"20260927003", status:"receive", time:"2026-09-27 09:05", items:[{id:5,qty:2,spec:"30枚装"}], total:51.6},
+  {no:"20260925004", status:"done",    time:"2026-09-25 20:18", items:[{id:7,qty:1,spec:"500g"}], total:58}
+];
+var cart = [
+  {id:1, qty:2, checked:true, spec:"3斤装"},
+  {id:5, qty:1, checked:true, spec:"30枚装"}
+];
+
+/* ================= 状态与工具 ================= */
+var currentRoute = "home";
+var navStack = [];
+var currentCat = "veg";
+var detailId = 1, detailSpec = 0, detailQty = 1;
+var bannerIdx = 0, bannerTimer = null;
+var orderTab = "all";
+
+function $(s, r){ return (r||document).querySelector(s); }
+function money(n){ return n.toFixed(2); }
+function g(id){ for(var i=0;i<GOODS.length;i++) if(GOODS[i].id===id) return GOODS[i]; return GOODS[0]; }
+function cartCount(){ return cart.reduce(function(s,it){return s+it.qty;},0); }
+function cartSelCount(){ return cart.filter(function(it){return it.checked;}).length; }
+function cartSelTotal(){
+  return cart.reduce(function(s,it){ return it.checked ? s + g(it.id).price*it.qty : s; }, 0);
+}
+
+/* ================= 路由 ================= */
+var TAB_ROUTES = {home:0, category:1, cart:2, mine:3};
+function show(route){
+  currentRoute = route;
+  var pages = document.querySelectorAll(".page");
+  for(var i=0;i<pages.length;i++) pages[i].classList.remove("active");
+  $("#page-" + route).classList.add("active");
+  var vp = $("#viewport"); vp.scrollTop = 0;
+  var tabbar = $("#tabbar");
+  if(route in TAB_ROUTES){
+    tabbar.classList.remove("hidden");
+    var its = tabbar.querySelectorAll(".it");
+    for(var j=0;j<its.length;j++) its[j].classList.toggle("on", its[j].getAttribute("data-tab")===route);
+  } else {
+    tabbar.classList.add("hidden");
+  }
+  /* 详情浮层仅在商品详情页显示 */
+  $("#pNav").style.display = route==="product" ? "flex" : "none";
+  $("#pAction").style.display = route==="product" ? "flex" : "none";
+  /* 购物车结算栏 */
+  if(route==="cart"){ renderCart(); $("#cartBar").style.display = cart.length ? "flex" : "none"; }
+  else { $("#cartBar").style.display = "none"; }
+  if(route==="orders") renderOrders();
+  refreshCartBadge();
+}
+function go(route){
+  navStack.push(currentRoute);
+  show(route);
+}
+function back(){
+  if(navStack.length){ show(navStack.pop()); }
+  else { show("home"); }
+}
+
+/* ================= Toast ================= */
+var toastTimer = null;
+function toast(msg){
+  var t = $("#toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 1800);
+}
+
+/* ================= 首页 ================= */
+function renderHomeGoods(){
+  var html = "";
+  for(var i=0;i<GOODS.length;i++){
+    var it = GOODS[i];
+    html += '<div class="gcard" data-gid="'+it.id+'">'
+      + '<div class="img"><img src="'+IMG[it.img]+'" alt="'+it.name+'">'
+      + '<span class="tag'+(it.hand?' hand':'')+'">'+it.tag+'</span></div>'
+      + '<div class="bd"><div class="nm">'+it.name+'</div>'
+      + '<div class="farmer">'+it.farmer+'</div>'
+      + '<div class="row"><span class="price"><i>¥</i>'+money(it.price)+'</span>'
+      + '<span class="sold">'+it.sold+'</span>'
+      + '<button class="add" data-add="'+it.id+'" aria-label="加入购物车"><svg viewBox="0 0 24 24" fill="none" stroke-width="3"><path d="M12 5v14M5 12h14"/></svg></button></div></div></div>';
+  }
+  $("#homeGoods").innerHTML = html;
+}
+function initBanner(){
+  var slides = $("#bannerSlides"), dots = $("#bannerDots").children;
+  var move = function(i){
+    bannerIdx = (i + dots.length) % dots.length;
+    slides.style.transform = "translateX(-" + (bannerIdx*100) + "%)";
+    for(var k=0;k<dots.length;k++) dots[k].classList.toggle("on", k===bannerIdx);
+  };
+  for(var i=0;i<dots.length;i++){
+    (function(idx){ dots[idx].addEventListener("click", function(){ move(idx); restartBanner(); }); })(i);
+  }
+  bannerTimer = setInterval(function(){ move(bannerIdx+1); }, 3500);
+  function restartBanner(){ clearInterval(bannerTimer); bannerTimer = setInterval(function(){ move(bannerIdx+1); }, 3500); }
+}
+
+/* ================= 分类 ================= */
+function renderCatSide(){
+  var html = "";
+  for(var i=0;i<CATS.length;i++){
+    html += '<div class="it'+(CATS[i].key===currentCat?' on':'')+'" data-cat="'+CATS[i].key+'">'+CATS[i].name+'</div>';
+  }
+  $("#catSide").innerHTML = html;
+}
+function renderCatList(){
+  var hero = IMG[CATS.filter(function(c){return c.key===currentCat;})[0].hero];
+  $("#catHero").src = hero;
+  var list = GOODS.filter(function(gd){ return gd.cat===currentCat; });
+  var html = "";
+  for(var i=0;i<list.length;i++){
+    var it = list[i];
+    html += '<div class="crow" data-gid="'+it.id+'">'
+      + '<div class="img"><img src="'+IMG[it.img]+'" alt="'+it.name+'"></div>'
+      + '<div class="info"><div class="nm">'+it.name+'</div>'
+      + '<div class="fm"><span class="f-tag">'+it.tag+'</span><span>'+it.farmer+'</span></div>'
+      + '<div class="btm"><span class="price"><i>¥</i>'+money(it.price)+'</span>'
+      + '<button class="add" data-add="'+it.id+'" aria-label="加入购物车"><svg viewBox="0 0 24 24" fill="none" stroke-width="3"><path d="M12 5v14M5 12h14"/></svg></button></div></div></div>';
+  }
+  $("#catList").innerHTML = html;
+}
+function selectCat(key){
+  currentCat = key;
+  renderCatSide();
+  renderCatList();
+}
+
+/* ================= 详情 ================= */
+function openProduct(id){
+  detailId = id; detailSpec = 0; detailQty = 1;
+  var it = g(id);
+  var specs = (it.cat==="hand") ? ["标准款","加大款"] : (it.id===1 ? ["3斤装","5斤装"] : (it.id===5 ? ["30枚装","60枚装"] : ["标准装","家庭装"]));
+  var html = ''
+    + '<div class="detail-hero"><img src="'+IMG[it.img]+'" alt="'+it.name+'"></div>'
+    + '<div class="detail-main">'
+    + '<div class="d-price-row"><span class="d-price"><i>¥</i>'+money(it.price)+'</span>'
+    + '<span class="d-origin">¥'+money(it.origin)+'</span>'
+    + '<span class="d-sold">'+it.sold+'</span></div>'
+    + '<div class="d-name">'+it.name+'</div>'
+    + '<div class="d-tags"><span class="tg">'+it.tag+'</span><span class="tg am">乡村振兴</span><span class="tg">产地直发</span></div>'
+    + '<div class="farmer-card"><div class="av"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></div>'
+    + '<div><div class="tt">'+it.farmer+'</div><div class="st">助残农户直供 · 收益直达农户</div></div>'
+    + '<div class="more">查看故事<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg></div></div>'
+    + '<div class="opt-card"><div class="ot">规格</div><div class="specs" id="pSpecs"></div>'
+    + '<div class="qty" style="margin-top:12px"><span class="ot" style="margin:0">数量</span>'
+    + '<div class="stepper"><button data-q="-1">−</button><span class="val" id="pQty">1</span><button data-q="1">+</button></div></div></div>'
+    + '<div class="svc"><span><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M4 8h16v12H4zM8 8V6a4 4 0 018 0v2"/></svg>48小时内发货</span>'
+    + '<span><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M12 21s-7-4-7-10V6l7-3 7 3v5c0 6-7 10-7 10z"/></svg>坏果包赔</span>'
+    + '<span><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M6 3h12a2 2 0 012 2v16l-4-2-4 2-4-2-4 2V5a2 2 0 012-2z"/></svg>支持售后</span></div>'
+    + '</div>';
+  $("#pBody").innerHTML = html;
+  var specBox = $("#pSpecs"), spHtml = "";
+  for(var i=0;i<specs.length;i++) spHtml += '<div class="sp'+(i===0?' on':'')+'" data-spec="'+i+'">'+specs[i]+'</div>';
+  specBox.innerHTML = spHtml;
+  $("#pAction").innerHTML = ''
+    + '<div class="mini" data-toast="客服功能演示中"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><path d="M4 13a8 8 0 0116 0M4 13v4a2 2 0 002 2h2v-6H4zM20 13v4a2 2 0 01-2 2h-2v-6h4z"/></svg>客服</div>'
+    + '<div class="mini" id="goCartMini"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/><path d="M3 4h2.4l2.2 11h10.6l2.1-8H6.1"/></svg>购物车<span class="badge" id="miniBadge">'+cartCount()+'</span></div>'
+    + '<button class="btn addc" id="btnAddCart">加入购物车</button>'
+    + '<button class="btn buy" id="btnBuy">立即购买</button>';
+  go("product");
+  bindDetail();
+}
+function bindDetail(){
+  var it = g(detailId);
+  $("#pSpecs").querySelectorAll(".sp").forEach(function(el){
+    el.addEventListener("click", function(){
+      detailSpec = +el.getAttribute("data-spec");
+      $("#pSpecs").querySelectorAll(".sp").forEach(function(x){ x.classList.remove("on"); });
+      el.classList.add("on");
+    });
+  });
+  $("#pBody").querySelectorAll(".stepper button").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      detailQty = Math.max(1, Math.min(99, detailQty + (+btn.getAttribute("data-q"))));
+      $("#pQty").textContent = detailQty;
+    });
+  });
+  $("#btnAddCart").addEventListener("click", function(){
+    var sp = $("#pSpecs .sp.on").textContent;
+    var found = false;
+    for(var i=0;i<cart.length;i++) if(cart[i].id===detailId && cart[i].spec===sp){ cart[i].qty += detailQty; found = true; }
+    if(!found) cart.push({id:detailId, qty:detailQty, checked:true, spec:sp});
+    refreshCartBadge();
+    toast("已加入购物车 · "+it.name);
+  });
+  $("#btnBuy").addEventListener("click", function(){ toast("演示：已生成订单，可到「我的-订单」查看"); });
+  $("#goCartMini").addEventListener("click", function(){ show("cart"); });
+  $("#miniBadge").textContent = cartCount();
+}
+
+/* ================= 购物车 ================= */
+function renderCart(){
+  var box = $("#cartList");
+  if(!cart.length){
+    $("#cartEmpty").style.display = "flex";
+    box.style.display = "none";
+    return;
+  }
+  $("#cartEmpty").style.display = "none";
+  box.style.display = "flex";
+  var html = "";
+  for(var i=0;i<cart.length;i++){
+    var it = cart[i], gd = g(it.id);
+    html += '<div class="citem" data-cid="'+it.id+'">'
+      + '<div class="check'+(it.checked?' on':'')+'" data-ck="'+it.id+'"><svg viewBox="0 0 24 24" fill="none" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg></div>'
+      + '<div class="img"><img src="'+IMG[gd.img]+'" alt="'+gd.name+'"></div>'
+      + '<div class="info"><div class="nm">'+gd.name+'</div>'
+      + '<div class="sp">'+it.spec+'</div>'
+      + '<div class="btm"><span class="price"><i>¥</i>'+money(gd.price)+'</span>'
+      + '<div class="stepper"><button data-d="'+it.id+'">−</button><span class="val">'+it.qty+'</span><button data-a="'+it.id+'">+</button></div></div></div></div>';
+  }
+  box.innerHTML = html;
+  refreshCartBar();
+}
+function refreshCartBar(){
+  var total = cartSelTotal(), n = cartSelCount();
+  $("#cartTotal").textContent = money(total);
+  $("#cartSettle").textContent = "去结算(" + n + ")";
+  var all = cart.length>0 && cart.every(function(it){ return it.checked; });
+  $("#cartAllCheck").classList.toggle("on", all);
+}
+function refreshCartBadge(){
+  var n = cartCount(), b = $("#tabCartBadge");
+  b.textContent = n;
+  b.style.display = n ? "flex" : "none";
+}
+
+/* ================= 订单 ================= */
+function renderOrders(){
+  var list = ORDERS.filter(function(o){ return orderTab==="all" || o.status===orderTab; });
+  var html = "";
+  var stName = {pay:"待付款", ship:"待发货", receive:"待收货", done:"已完成"};
+  for(var i=0;i<list.length;i++){
+    var o = list[i], rows = "";
+    for(var j=0;j<o.items.length;j++){
+      var im = o.items[j], gd = g(im.id);
+      rows += '<div class="bd"><div class="img"><img src="'+IMG[gd.img]+'" alt="'+gd.name+'"></div>'
+        + '<div><div class="nm">'+gd.name+'</div><div class="sp">'+im.spec+'</div></div>'
+        + '<div class="qt">x'+im.qty+'</div></div>';
+    }
+    var btn = o.status==="pay"
+      ? '<button class="primary" data-demo="去支付">去支付</button><button data-demo="取消订单">取消订单</button>'
+      : o.status==="ship" ? '<button data-demo="查看物流">查看物流</button>'
+      : o.status==="receive" ? '<button class="primary" data-demo="确认收货">确认收货</button>'
+      : '<button data-demo="查看详情">查看详情</button>';
+    html += '<div class="ocard"><div class="hd"><span>订单号 '+o.no+'</span><span class="st">'+stName[o.status]+'</span></div>'
+      + rows
+      + '<div class="ft"><span class="amt">共'+o.items.reduce(function(s,x){return s+x.qty;},0)+'件 实付 <b><i>¥</i>'+money(o.total)+'</b></span>'
+      + btn + '</div></div>';
+  }
+  $("#oList").innerHTML = html || '<div style="text-align:center;color:#A8A294;padding:60px 0;font-size:13px">暂无相关订单</div>';
+}
+
+/* ================= 事件绑定 ================= */
+function bindAll(){
+  /* 初始隐藏详情浮层与购物车结算栏 */
+  $("#pNav").style.display = "none";
+  $("#pAction").style.display = "none";
+  $("#cartBar").style.display = "none";
+  renderHomeGoods();
+  renderCatSide();
+  renderCatList();
+  initBanner();
+
+  /* 全局：data-toast */
+  document.querySelectorAll("[data-toast]").forEach(function(el){
+    el.addEventListener("click", function(){ toast(el.getAttribute("data-toast")); });
+  });
+
+  /* 首页：商品卡点击进详情；加购按钮 */
+  $("#homeGoods").addEventListener("click", function(e){
+    var add = e.target.closest("[data-add]");
+    if(add){ e.stopPropagation();
+      var gd = g(+add.getAttribute("data-add"));
+      var found = false;
+      for(var i=0;i<cart.length;i++) if(cart[i].id===gd.id && cart[i].spec==="标准装"){ cart[i].qty++; found = true; }
+      if(!found) cart.push({id:gd.id, qty:1, checked:true, spec: gd.cat==="hand"?"标准款":(gd.id===1?"3斤装":(gd.id===5?"30枚装":"标准装"))});
+      refreshCartBadge();
+      toast("已加入购物车");
+      return;
+    }
+    var card = e.target.closest("[data-gid]");
+    if(card) openProduct(+card.getAttribute("data-gid"));
+  });
+  $("#catList").addEventListener("click", function(e){
+    var add = e.target.closest("[data-add]");
+    if(add){ e.stopPropagation();
+      var gd = g(+add.getAttribute("data-add"));
+      var found = false;
+      for(var i=0;i<cart.length;i++) if(cart[i].id===gd.id && cart[i].spec==="标准装"){ cart[i].qty++; found = true; }
+      if(!found) cart.push({id:gd.id, qty:1, checked:true, spec: gd.cat==="hand"?"标准款":(gd.id===1?"3斤装":(gd.id===5?"30枚装":"标准装"))});
+      refreshCartBadge();
+      toast("已加入购物车");
+      return;
+    }
+    var card = e.target.closest("[data-gid]");
+    if(card) openProduct(+card.getAttribute("data-gid"));
+  });
+
+  /* 分类侧栏 */
+  $("#catSide").addEventListener("click", function(e){
+    var it = e.target.closest("[data-cat]");
+    if(it) selectCat(it.getAttribute("data-cat"));
+  });
+
+  /* tabbar */
+  $("#tabbar").addEventListener("click", function(e){
+    var it = e.target.closest("[data-tab]");
+    if(it) show(it.getAttribute("data-tab"));
+  });
+
+  /* 详情返回 */
+  $("#pBack").addEventListener("click", back);
+
+  /* 购物车 */
+  $("#cartList").addEventListener("click", function(e){
+    var ck = e.target.closest("[data-ck]");
+    if(ck){
+      for(var i=0;i<cart.length;i++) if(cart[i].id===+ck.getAttribute("data-ck")) cart[i].checked = !cart[i].checked;
+      renderCart(); return;
+    }
+    var d = e.target.closest("[data-d]"), a = e.target.closest("[data-a]");
+    if(d || a){
+      var id = +(d?d.getAttribute("data-d"):a.getAttribute("data-a")), delta = d ? -1 : 1;
+      for(var j=0;j<cart.length;j++){
+        if(cart[j].id===id){
+          cart[j].qty += delta;
+          if(cart[j].qty<=0) cart.splice(j,1);
+          break;
+        }
+      }
+      renderCart(); refreshCartBadge(); return;
+    }
+  });
+  $("#cartAll").addEventListener("click", function(){
+    var all = cart.length>0 && cart.every(function(it){ return it.checked; });
+    for(var i=0;i<cart.length;i++) cart[i].checked = !all;
+    renderCart();
+  });
+  $("#cartSettle").addEventListener("click", function(){
+    if(!cartSelCount()) { toast("请先勾选商品"); return; }
+    toast("演示：结算功能待接入支付");
+  });
+  $("#cartGo").addEventListener("click", function(){ show("home"); });
+
+  /* 我的 → 订单 */
+  $("#goOrders").addEventListener("click", function(){ orderTab="all"; syncOTabs(); go("orders"); });
+  /* 订单 */
+  $("#oTabs").addEventListener("click", function(e){
+    var it = e.target.closest("[data-otab]");
+    if(it){ orderTab = it.getAttribute("data-otab"); syncOTabs(); renderOrders(); }
+  });
+  $("#oBack").addEventListener("click", back);
+  $("#oList").addEventListener("click", function(e){
+    var b = e.target.closest("[data-demo]");
+    if(b) toast("演示：" + b.getAttribute("data-demo"));
+  });
+}
+function syncOTabs(){
+  var its = $("#oTabs").querySelectorAll(".it");
+  for(var i=0;i<its.length;i++) its[i].classList.toggle("on", its[i].getAttribute("data-otab")===orderTab);
+}
+
+bindAll();
+show("home");
+</script>
+</body>
+</html>

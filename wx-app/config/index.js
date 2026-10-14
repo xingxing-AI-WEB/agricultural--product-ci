@@ -1,0 +1,255 @@
+/**
+ * 全局配置与业务常量
+ * 单一数据源：所有页面 / 组件从这里取环境、阈值与状态机映射，禁止各自硬编码。
+ */
+
+/**
+ * 运行环境
+ * - 'mock'：走包内 Mock 数据层，**不连后端也能跑通全链路**（离线演示 / 视觉验收用）
+ * - 'dev' ：连本机后端 server/（默认 http://127.0.0.1:8080）
+ * - 'prod'：连生产后端
+ *
+ * 切到真实后端（当前默认 'dev'）：
+ *   1) 启动后端：cd ../server && node src/app.js
+ *   2) 微信开发者工具 → 详情 → 本地设置 → 勾选「不校验合法域名、web-view、TLS 及 HTTPS 证书」
+ *   3) 离线演示时把 ENV 改回 'mock' 即可，无需改其他代码
+ */
+const ENV = 'dev';
+
+const BASE_URL = {
+  // 真机调试须填电脑的局域网 IP（127.0.0.1 在手机上指手机自身，会报 CONNECTION_REFUSED）。
+  // 电脑 IP 变化时用 ipconfig 查询 WLAN IPv4 后同步修改，并保持手机与电脑同一 Wi-Fi。
+  dev: 'http://192.168.0.11:8080',
+  prod: 'https://api.xiangzhu-youxuan.example.com',
+};
+
+const config = {
+  version: '1.0.0',
+  env: ENV,
+  baseUrl: BASE_URL[ENV] || '',
+
+  // Mock 数据层开关（真实联调时置为 false）
+  mock: {
+    enable: ENV === 'mock',
+    minDelay: 160,
+    maxDelay: 420,
+    /**
+     * 演示支付：为 true 时不调起 wx.requestPayment，直接调服务端 order/pay。
+     * 服务端接入微信支付（prepay_id + 签名 + 回调）后置为 false，
+     * 走 wx.requestPayment 分支（见 pages/order-confirm/index.js 的 mockPayOrRealPay）。
+     */
+    pay: true,
+  },
+
+  request: {
+    timeout: 15000,
+    pageSize: 10,
+    maxPageSize: 50,
+  },
+};
+
+/** 业务常量（口径写死，两端一致） */
+config.const = {
+  // 待付款 15 分钟超时自动取消并释放库存（Q5）
+  ORDER_TIMEOUT_MS: 15 * 60 * 1000,
+
+  // 购物车单 SKU 数量上限
+  MAX_CART_QTY: 99,
+
+  // 爱心值：每完成 1 笔订单 +1（只展示不抵扣，Q9）
+  LOVE_POINT_PER_ORDER: 1,
+
+  // 搜索历史条数上限
+  SEARCH_HISTORY_MAX: 10,
+
+  // ---------- v0.4 社区电商（M2~M4） ----------
+  /** 定位降级时展示的默认城市（与后端 config.BIZ.lbs 兜底坐标同区域：长沙岳麓） */
+  defaultCity: '长沙',
+
+  /** LBS 距离分层（米）——与后端 geo.js 完全一致，前端只做展示不做判定 */
+  LBS_NEAR_M: 1000,
+  LBS_MID_M: 2000,
+  /** 「附近好店」默认搜索半径 */
+  LBS_RADIUS_M: 2000,
+  /** 门店列表默认展示上限 */
+  SHOP_LIST_LIMIT: 30,
+
+  /** 履约方式：1 到店自提 / 2 商家配送（v0.4 社区电商，旧快递路径已移除） */
+  FULFILL: {
+    PICKUP: 1,
+    DELIVERY: 2,
+  },
+  /** 履约方式文案 */
+  FULFILL_TEXT: {
+    1: '到店自提',
+    2: '商家配送',
+  },
+  /** 自提/配送图标（用现有图标体系，不引入新资源） */
+  FULFILL_ICON: {
+    1: 'store',
+    2: 'truck',
+  },
+  /** 自提必免配送费 */
+  PICKUP_FEE_FEN: 0,
+  /** 商家配送默认参数（实际以门店配置为准，这里只做展示兜底） */
+  DELIVERY_FEE_FEN: 300,
+  DELIVERY_RANGE_M: 2000,
+
+  /** 门店状态 */
+  SHOP_STATUS: {
+    0: { text: '待审核', tone: 'amber' },
+    1: { text: '营业中', tone: 'green' },
+    2: { text: '暂停营业', tone: 'ink3' },
+    3: { text: '已闭店', tone: 'ink3' },
+  },
+
+  /** 门店类型文案 */
+  SHOP_TYPE_LABEL: {
+    1: '社区水果店',
+    2: '便利店',
+    3: '农场直供点',
+    4: '社区自提点',
+  },
+
+  /* ---------------- v0.4 M4 一级分销（口径与后端 server/src/config.js 一致） ---------------- */
+  DIST: {
+    COMMISSION_RATE: 0.05,  // 一级分销佣金 5%
+    LEVEL: 1,               // 只做一级
+    FREEZE_DAYS: 7,         // 完成后冻结 7 天
+    INCLUDE_FREIGHT: false, // 计佣基数为商品金额，不含运费
+    /** 本期只记账、不打款：true 时前端才会渲染提现入口 */
+    WITHDRAW_ENABLED: false,
+    CODE_LENGTH: 6,
+  },
+
+  /** 佣金状态 */
+  COMMISSION_STATUS: {
+    0: { text: '冻结中', tone: 'amber' },
+    1: { text: '可提现', tone: 'green' },
+    2: { text: '已结算', tone: 'ink' },
+    3: { text: '已失效', tone: 'ink3' },
+  },
+
+  COMMISSION_TYPE_LABEL: {
+    1: '分销佣金',
+    2: '区域代理佣金',
+    3: '履约补贴',
+    4: '入驻奖励',
+    5: '拉新奖励',
+  },
+};
+
+/** 一级分类（7 类，Q14 不做二级） */
+config.CATEGORIES = [
+  { categoryKey: 'veg', name: '时令蔬菜', icon: 'cat-veg', iconColor: 'green', bg: '#E4F1E9' },
+  { categoryKey: 'fruit', name: '新鲜水果', icon: 'cat-fruit', iconColor: 'amber600', bg: '#FBEEE0' },
+  { categoryKey: 'grain', name: '生态粮油', icon: 'cat-grain', iconColor: 'brown', bg: '#EFEBDD' },
+  { categoryKey: 'egg', name: '散养禽蛋', icon: 'cat-egg', iconColor: 'amber700', bg: '#FBEEDD' },
+  { categoryKey: 'dry', name: '山野干货', icon: 'cat-dry', iconColor: 'gray', bg: '#EDE9DE' },
+  { categoryKey: 'honey', name: '天然蜂蜜', icon: 'cat-honey', iconColor: 'honey', bg: '#FDF3DC' },
+  { categoryKey: 'hand', name: '竹编手作', icon: 'cat-hand', iconColor: 'brown2', bg: '#EFE9DC' },
+];
+
+/** 订单状态机（单一映射，两端共用） */
+config.ORDER_STATUS = {
+  0: { text: '待付款', tone: 'amber', mpActions: ['pay', 'cancel'] },
+  1: { text: '待接单', tone: 'green', mpActions: ['detail'] },
+  2: { text: '待收货', tone: 'green', mpActions: ['logistics', 'confirm'] },
+  3: { text: '已完成', tone: 'ink', mpActions: ['detail', 'refund'] },
+  4: { text: '已取消', tone: 'ink3', mpActions: ['detail'] },
+  5: { text: '售后中', tone: 'amber', mpActions: ['detail'] },
+  6: { text: '已退款', tone: 'ink3', mpActions: ['detail'] },
+};
+
+/** 订单 Tab（订单列表页） */
+config.ORDER_TABS = [
+  { key: 'all', name: '全部' },
+  { key: 'pay', name: '待付款' },
+  { key: 'ship', name: '待接单' },
+  { key: 'receive', name: '待收货' },
+  { key: 'done', name: '已完成' },
+];
+
+/** tab 状态键 → 订单状态码 */
+config.TAB_STATUS_MAP = {
+  all: null,
+  pay: 0,
+  ship: 1,
+  receive: 2,
+  done: 3,
+  refund: 6,
+};
+
+/** 「我的」页订单入口（前 4 项带数量角标） */
+config.MINE_ORDER_ENTRIES = [
+  { key: 'pay', name: '待付款', icon: 'wallet' },
+  { key: 'ship', name: '待接单', icon: 'box' },
+  { key: 'receive', name: '待收货', icon: 'truck' },
+  { key: 'done', name: '已完成', icon: 'check-circle' },
+  { key: 'all', name: '全部订单', icon: 'file-text' },
+];
+
+/** 退款原因（仅退款，Q15） */
+config.REFUND_REASONS = [
+  '拍错了 / 不想要了',
+  '商品变质或损坏',
+  '商品与描述不符',
+  '配送超时未送达',
+  '其他原因',
+];
+
+/* ==================================================================
+ * 农户侧（助残农户端，M8）
+ * 口径与运营端 admin-web 保持一致：CERT_STATUS / 残疾类型 / 经营类型 /
+ * 认证材料 24h 内删除（主文档 Q8 · 合规 C-1）。
+ * ================================================================== */
+
+/** 农户认证状态（0 待审核 / 1 已认证 / 2 已驳回），与运营端 CERT_STATUS 同源 */
+config.FARMER_CERT_STATUS = {
+  0: { text: '待审核', tone: 'amber', desc: '材料已提交，运营会在 1 个工作日内完成审核' },
+  1: { text: '已认证', tone: 'green', desc: '认证已通过，商品可正常上架销售' },
+  2: { text: '已驳回', tone: 'red', desc: '认证未通过，请根据驳回原因补充材料后重新提交' },
+};
+
+/** 尚未提交入驻申请（certStatus = -1）的展示口径 */
+config.FARMER_CERT_NONE = {
+  text: '未入驻',
+  tone: 'ink3',
+  desc: '完成助残农户认证后即可开店卖货，订单收益直达本人账户',
+};
+
+/** 残疾类型（对齐运营端字典；前端仅展示类型，禁止展示证件号） */
+config.DISABILITY_TYPES = ['肢体残疾', '听力障碍', '言语残疾', '视力残疾'];
+
+/** 经营类型 */
+config.MANAGE_TYPES = ['种植', '养殖', '加工', '手作'];
+
+/**
+ * 认证材料类型（最小必要采集）
+ * required 为必传项；desc 为合规告知文案，需在提交页原样展示。
+ */
+config.FARMER_MATERIAL_TYPES = [
+  { key: 'id_card', name: '身份证正面', required: true, desc: '仅用于身份核验，认证通过后 24 小时内自动删除' },
+  { key: 'disability_card', name: '残疾人证', required: true, desc: '仅用于助残身份核验，认证通过后 24 小时内自动删除' },
+  { key: 'farm_photo', name: '种养 / 工坊实拍', required: false, desc: '选填，用于商品主图与农户故事素材' },
+];
+
+/** 认证材料保留时长（与运营端 MATERIAL_RETENTION_MS 一致，合规 C-1） */
+config.FARMER_MATERIAL_RETENTION_MS = 24 * 60 * 60 * 1000;
+
+/** 农户收益账单：T+1 人工结算、只读展示、不支持提现（Q12） */
+config.FARMER_INCOME_STATUS = {
+  0: { text: '待结算', tone: 'amber' },
+  1: { text: '已结算', tone: 'green' },
+};
+
+config.FARMER = {
+  /** 收益账单分页大小 */
+  INCOME_PAGE_SIZE: 10,
+  /** 农户到手比例（Mock 演示口径，与运营端 seed 的 0.68 对齐） */
+  INCOME_RATE: 0.68,
+  /** 结算周期文案 */
+  SETTLE_TEXT: 'T+1 人工结算',
+};
+
+module.exports = config;

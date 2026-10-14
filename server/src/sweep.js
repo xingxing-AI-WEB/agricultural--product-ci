@@ -1,0 +1,219 @@
+/**
+ * 定时任务（每 5 秒一次）
+ *
+ * 真实业务：
+ *   ① 待付款 15 分钟超时 → 自动取消并**释放库存**（主文档 Q5）
+ *   ② 认证材料 24 小时内删除（合规 C-1）
+ *
+ * 演示辅助（可用环境变量关闭，生产必须关闭）：
+ *   ③ 支付满 60s 模拟门店自动接单（自提取码 / 配送发出）（XZ_DEMO_AUTO_SHIP=false 关闭）
+ *   ④ 农户认证提交满 20s 模拟运营一级审核通过（XZ_DEMO_AUTO_CERT=false 关闭）
+ */
+
+const store = require('./store');
+const rules = require('./rules');
+const util = require('./util');
+const fulfill = require('./fulfill');
+
+const AUTO_SHIP_AFTER_MS = 60 * 1000;
+const AUTO_CERT_APPROVE_AFTER_MS = 20 * 1000;
+const INTERVAL_MS = 3000;
+
+const DEMO_AUTO_SHIP = process.env.XZ_DEMO_AUTO_SHIP !== 'false';
+const DEMO_AUTO_CERT = process.env.XZ_DEMO_AUTO_CERT !== 'false';
+
+/**
+ * 本次进程启动时间：演示自动化只作用于「本次运行期间新产生」的数据，
+ * 避免把历史种子订单（如留作演示的「待接单」单）在启动瞬间就自动推进掉。
+ */
+const STARTED_AT = Date.now();
+
+/** 本轮超时取消需要释放的库存（提交前统一原子释放） */
+let pendingRelease = [];
+
+/**
+ * 演示自动接单（与 admin/fulfill.js accept 同口径）：
+ *   自提：生成 6 位自提码，status 1 → 2（待取货）
+ *   配送：写门店配送轨迹，status 1 → 2（待收货）
+ */
+function mockAccept(d, order) {
+  const TYPE = fulfill.TYPE;
+  const now = Date.now();
+  order.status = 2;
+  if (Number(order.fulfillType) === TYPE.PICKUP) {
+    order.pickupCode = fulfill.genPickupCode(d);
+    order.pickupTime = now;
+    pushMessage(d, 'order', '商家已接单，请到店自提', '订单 ' + order.orderNo + ' 已备货，自提码 ' + order.pickupCode + '，请前往门店取货。');
+  } else {
+    order.deliverTime = now;
+    order.shipTime = now;
+    order.express = {
+      company: '门店配送',
+      no: 'PS' + String(order.orderNo).slice(-8),
+      traces: [{ time: util.formatTime(now, 'YYYY-MM-DD HH:mm'), text: '【门店已接单】正在备货配送' }],
+    };
+    pushMessage(d, 'order', '商家已发货', '订单 ' + order.orderNo + ' 已由门店发出，正在为你配送。');
+  }
+}
+
+function pushMessage(d, type, title, content) {
+  d.seq.message += 1;
+  d.messages.unshift({
+    msgId: d.seq.message,
+    userId: d.user.userId,
+    type: type,
+    title: title,
+    content: content,
+    time: util.formatTime(Date.now()),
+    read: false,
+  });
+}
+
+/** ① / ③ / ④ */
+function sweepOrdersAndCert(d, now) {
+  let changed = false;
+
+  d.orders.forEach(function (o) {
+    if (o.status === 0 && now - o.createTime >= rules.CONST.ORDER_TIMEOUT_MS) {
+      o.status = 4;
+      o.cancelTime = o.createTime + rules.CONST.ORDER_TIMEOUT_MS;
+      pendingRelease.push(o.items); // 库存在提交前统一原子释放
+      o._cancelReason = 'timeout';
+      pushMessage(d, 'order', '订单已自动取消', '订单 ' + o.orderNo + ' 超过 15 分钟未支付，已自动取消并释放库存。');
+      changed = true;
+      return;
+    }
+    if (DEMO_AUTO_SHIP && o.status === 1 && o.payTime && o.payTime >= STARTED_AT &&
+        now - o.payTime >= AUTO_SHIP_AFTER_MS) {
+      mockAccept(d, o);
+      changed = true;
+    }
+  });
+
+  const f = d.farmerSelf;
+  if (DEMO_AUTO_CERT && f && f.certStatus === 0 && f.submitTime && f.submitTime >= STARTED_AT &&
+      now - f.submitTime >= AUTO_CERT_APPROVE_AFTER_MS) {
+    approveFarmerCert(d, '农户审核员', now);
+    changed = true;
+  }
+  return changed;
+}
+
+/**
+ * 运营端一级审核通过（C 端与 admin 接口共用）
+ * 合规动作：删除证件材料 → 写材料访问留痕 → 推送认证类站内信
+ */
+function approveFarmerCert(d, auditorName, now) {
+  const f = d.farmerSelf;
+  f.certStatus = 1;
+  f.certTime = now;
+  f.rejectReason = '';
+  f.materialDeleted = true;
+
+  const removed = f.materials.filter(function (m) { return m.type !== 'farm_photo'; });
+  f.materials = f.materials.filter(function (m) { return m.type === 'farm_photo'; });
+
+  removed.forEach(function (m, i) {
+    const adminRules = require('./adminRules');
+    const log = adminRules.writeMaterialLog(d, { adminId: 3, name: auditorName }, f.farmerId, f.name, m.type);
+    log.purpose = '助残农户认证一级审核';
+    log.time = now - i * 60 * 1000;
+    log.timeText = require('./util').formatTime(log.time, 'YYYY-MM-DD HH:mm');
+  });
+
+  pushMessage(d, 'cert', '农户认证已通过', '「' + (f.name || '您的农场') + '」的助残农户认证已通过审核，证件材料已按合规要求删除。');
+  require('./adminRules').pushAdminMessage(d, 'cert', '农户认证已通过', (f.name || '农户') + ' · 已短信通知农户', '/farmer');
+}
+
+/** ② 认证材料 24 小时保留期到期清理（合规 C-1） */
+function sweepMaterialRetention(d, now) {
+  let changed = false;
+  d.farmerMaterials.forEach(function (m) {
+    const base = m.auditTime || m.submitTime;
+    if (!m.materialDeleted && base && now - base >= rules.CONST.MATERIAL_RETENTION_MS) {
+      m.materialDeleted = true;
+      m.materials = m.materials.filter(function (x) { return x.type === 'farm_photo'; });
+      changed = true;
+    }
+  });
+  return changed;
+}
+
+/**
+ * v0.4 分销：冻结到期 → 可提现（只改状态，不打款）
+ * 放在 sweep 里而不是请求链路，保证定时推进；金额为 0 的记录直接置失效。
+ */
+function sweepCommissionFreeze(d, now) {
+  let changed = false;
+  (d.commissionRecords || []).forEach(function (c) {
+    if (c.status !== 0) return; // 0 冻结中
+    if (c.amountFen <= 0) {
+      c.status = 3; // 3 已失效
+      changed = true;
+      return;
+    }
+    if (c.freezeUntil && c.freezeUntil <= now) {
+      c.status = 1; // 1 可提现
+      changed = true;
+    }
+  });
+  return changed;
+}
+
+function sweep() {
+  const d = store.load();
+  const now = Date.now();
+  pendingRelease = [];
+  const changed = sweepOrdersAndCert(d, now) || sweepMaterialRetention(d, now);
+  const cChanged = sweepCommissionFreeze(d, now);
+  return { data: d, changed: changed || cChanged, release: pendingRelease };
+}
+
+/**
+ * 独立的定时任务：自带数据作用域 + 多实例互斥
+ * - 两个驱动都通过 runInScope 取快照 → 执行 → 提交
+ * - MySQL 下用命名锁（GET_LOCK）保证同一时刻只有一个实例在跑，避免多实例重复发货/重复过审
+ */
+async function sweepOnce() {
+  if (store.driverName === 'mysql') {
+    const mysqlStore = require('./drivers/mysqlStore');
+    const conn = await mysqlStore.getPool().getConnection();
+    try {
+      const [rows] = await conn.query('SELECT GET_LOCK(?, 0) AS got', ['xz_sweep']);
+      if (!rows.length || Number(rows[0].got) !== 1) return false; // 其它实例正在执行
+      try {
+        const result = await store.runInScope(function () { return sweep(); });
+        // 超时取消的订单：库存在事务提交后原子释放
+        if (result && result.release && result.release.length) {
+          for (let i = 0; i < result.release.length; i++) {
+            await store.releaseStock(result.release[i]);
+          }
+        }
+        return true;
+      } finally {
+        await conn.query('SELECT RELEASE_LOCK(?)', ['xz_sweep']);
+      }
+    } finally {
+      conn.release();
+    }
+  }
+  const result = await store.runInScope(function () { return sweep(); });
+  if (result && result.release && result.release.length) {
+    for (let i = 0; i < result.release.length; i++) {
+      await store.releaseStock(result.release[i]);
+    }
+  }
+  return true;
+}
+
+function start() {
+  const timer = setInterval(function () {
+    sweepOnce().catch(function (e) {
+      console.error('[sweep] 执行失败：', e.message);
+    });
+  }, INTERVAL_MS);
+  timer.unref && timer.unref();
+  return timer;
+}
+
+module.exports = { sweep, sweepOnce, start, approveFarmerCert, pushMessage };

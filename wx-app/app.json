@@ -1,0 +1,51 @@
+{
+  "pages": [
+    "pages/home/index",
+    "pages/category/index",
+    "pages/cart/index",
+    "pages/mine/index",
+    "pages/goods-list/index",
+    "pages/goods-detail/index",
+    "pages/shop-list/index",
+    "pages/shop-detail/index",
+    "pages/order-confirm/index",
+    "pages/order-list/index",
+    "pages/order-detail/index",
+    "pages/refund-apply/index",
+    "pages/search/index",
+    "pages/farmer-list/index",
+    "pages/farmer-story/index",
+    "pages/address-list/index",
+    "pages/address-edit/index",
+    "pages/message/index",
+    "pages/farmer-center/index",
+    "pages/farmer-apply/index",
+    "pages/farmer-income/index",
+    "pages/farmer-material-log/index",
+    "pages/distribute/index"
+  ],
+  "window": {
+    "backgroundTextStyle": "dark",
+    "navigationBarBackgroundColor": "#F6F2E9",
+    "navigationBarTitleText": "乡助优选",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#F6F2E9",
+    "navigationStyle": "custom"
+  },
+  "tabBar": {
+    "custom": true,
+    "color": "#A8A294",
+    "selectedColor": "#2E6B4A",
+    "backgroundColor": "#FFFFFF",
+    "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/home/index", "text": "首页" },
+      { "pagePath": "pages/category/index", "text": "分类" },
+      { "pagePath": "pages/cart/index", "text": "购物车" },
+      { "pagePath": "pages/mine/index", "text": "我的" }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

@@ -1,0 +1,103 @@
+<view class="page">
+  <nav-bar mode="title" title="收益账单" back="{{true}}" bg="#FFFFFF" />
+
+  <view wx:if="{{loading}}" class="fi-body">
+    <view class="fi-sk sk"></view>
+    <view class="fi-sk fi-sk-sm sk"></view>
+  </view>
+
+  <view wx:elif="{{failed}}" class="fi-body">
+    <empty
+      icon="warn"
+      iconColor="ink3"
+      text="账单加载失败"
+      desc="请检查网络后重试"
+      actionText="重新加载"
+      bind:action="onRetry"
+    />
+  </view>
+
+  <block wx:else>
+    <!-- 未认证：引导先完成认证 -->
+    <view wx:if="{{!certified}}" class="fi-body">
+      <view class="fi-lock">
+        <view class="ic ic-shield-check-green fi-lock-ic"></view>
+        <view class="fi-lock-t">认证通过后可查看收益账单</view>
+        <view class="fi-lock-d">收益账单仅对已认证的助残农户开放，订单收益按 T+1 人工结算至农户账户。</view>
+        <view class="fi-lock-btn" bindtap="onGoCert">去完成农户认证</view>
+      </view>
+      <view class="fi-note">
+        <view class="fi-note-p">· 平台不设资金池，订单收益由平台人工打款，系统仅记账（主文档 Q12）。</view>
+        <view class="fi-note-p">· 账单只读，不支持农户端自助提现或分账。</view>
+      </view>
+    </view>
+
+    <block wx:else>
+      <!-- 汇总卡 -->
+      <view class="fi-sum">
+        <view class="fi-sum-lb">累计增收（元）</view>
+        <view class="fi-sum-n serif">{{incomeTotalText}}</view>
+        <view class="fi-sum-sub">共 {{orderCount}} 笔订单 · {{settleText}}</view>
+        <view class="fi-sum-grid">
+          <view class="fi-sum-it">
+            <view class="fi-sum-v serif">{{monthText}}</view>
+            <view class="fi-sum-k">本月增收</view>
+          </view>
+          <view class="fi-sum-it">
+            <view class="fi-sum-v serif">{{pendingText}}</view>
+            <view class="fi-sum-k">待结算</view>
+          </view>
+          <view class="fi-sum-it">
+            <view class="fi-sum-v serif">{{settledText}}</view>
+            <view class="fi-sum-k">已结算</view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 筛选 -->
+      <view class="fi-tabs">
+        <view
+          wx:for="{{tabs}}"
+          wx:key="key"
+          class="fi-tab {{tab === item.key ? 'on' : ''}}"
+          data-key="{{item.key}}"
+          bindtap="onTabTap"
+        >{{item.name}}</view>
+      </view>
+
+      <!-- 明细 -->
+      <view class="fi-list">
+        <view wx:if="{{!list.length}}" class="fi-empty">
+          <empty icon="wallet" iconColor="ink3" text="该条件下暂无收益记录" desc="换个筛选条件试试" />
+        </view>
+
+        <view wx:for="{{list}}" wx:key="incomeId" class="fi-item">
+          <view class="fi-item-hd">
+            <view class="fi-item-goods">{{item.goodsName}}</view>
+            <view class="fi-item-amt serif">+{{item.incomeText}}</view>
+          </view>
+          <view class="fi-item-meta">
+            <text>{{item.spec}} × {{item.qty}}</text>
+            <text class="fi-item-dot">·</text>
+            <text>订单实付 {{item.amountText}} 元</text>
+          </view>
+          <view class="fi-item-ft">
+            <view class="fi-item-no">单号 {{item.orderNo}}</view>
+            <view class="fi-item-tag fi-tag-{{item.settleTone}}">{{item.settleText}}</view>
+          </view>
+          <view class="fi-item-date">{{item.dateText}}</view>
+        </view>
+
+        <view wx:if="{{listLoading}}" class="fi-more">加载中…</view>
+        <view wx:elif="{{!hasMore && list.length}}" class="fi-more">已经到底了</view>
+      </view>
+
+      <view class="fi-note">
+        <view class="fi-note-p">· 账单只读：农户端不支持改价、提现与自动分账，打款由平台人工完成。</view>
+        <view class="fi-note-p">· 收益口径：农户到手 = 订单实付 × 分成比例，退款订单将从账单中扣回。</view>
+      </view>
+    </block>
+  </block>
+
+  <view class="pb-bar"></view>
+</view>

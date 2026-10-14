@@ -1,0 +1,523 @@
+/**
+ * 运营端（B 端）规则与视图组装
+ *
+ * 契约来源：admin/src/api/*.ts + admin/src/mock/index.ts（字段名逐一对齐，
+ * 前端页面零改动即可切到本服务端）。
+ */
+
+const store = require('./store');
+const util = require('./util');
+const rules = require('./rules');
+
+/** 业务常量（与 admin/src/config/constants.ts BIZ 对齐） */
+const BIZ = {
+  /** 待接单超时：按支付时间起算 24 小时（社区履约口径） */
+  ACCEPT_TIMEOUT_MS: 24 * 60 * 60 * 1000,
+  URGE_MAX_TIMES: 2,
+  PAGE_SIZE: 20,
+  SUPER_ADMIN_LIMIT: 2,
+};
+
+const CATEGORY_NAMES = {
+  veg: '时令蔬菜', fruit: '新鲜水果', grain: '生态粮油', egg: '散养禽蛋',
+  dry: '山野干货', honey: '天然蜂蜜', hand: '竹编手作',
+};
+
+/* ---------------- 权限 ---------------- */
+
+/** 角色权限并集（SUPER_ADMIN 视为全量） */
+function permissionsOf(d, admin) {
+  if (!admin) return [];
+  const codes = admin.roleCodes || [];
+  if (codes.indexOf('SUPER_ADMIN') > -1) return ['*'];
+  const set = [];
+  codes.forEach(function (code) {
+    const role = (d.roles || []).filter(function (r) { return r.roleCode === code && r.status === 1; })[0];
+    if (!role) return;
+    (role.permissions || []).forEach(function (p) {
+      if (set.indexOf(p) === -1) set.push(p);
+    });
+  });
+  return set;
+}
+
+/** 权限匹配：支持 * 、模块级 mod:* */
+function hasPermission(d, admin, code) {
+  if (!admin || !code) return false;
+  const owned = permissionsOf(d, admin);
+  if (owned.indexOf('*') > -1) return true;
+  if (owned.indexOf(code) > -1) return true;
+  return owned.indexOf(String(code).split(':')[0] + ':*') > -1;
+}
+
+const PERMISSION_TREE = [
+  { label: '总览', children: [{ label: '工作台', children: [{ label: '查看', code: 'dashboard:view' }] }] },
+  {
+    label: '业务管理',
+    children: [
+      {
+        label: '商品管理',
+        children: [
+          { label: '查看', code: 'goods:goods:view' },
+          { label: '新增/编辑', code: 'goods:goods:save' },
+          { label: '上架/下架', code: 'goods:goods:status' },
+        ],
+      },
+      {
+        label: '订单管理',
+        children: [
+          { label: '查看', code: 'order:order:view' },
+          { label: '催付', code: 'order:order:urge' },
+          { label: '售后处理', code: 'order:order:aftersale' },
+          { label: '履约接单', code: 'order:fulfill:accept' },
+          { label: '自提核销', code: 'order:fulfill:verify' },
+          { label: '佣金台账', code: 'fund:commission:view' },
+        ],
+      },
+      {
+        label: '门店管理',
+        children: [
+          { label: '查看', code: 'shop:shop:view' },
+          { label: '新增/编辑', code: 'shop:shop:save' },
+          { label: '入驻审核', code: 'shop:shop:audit' },
+          { label: '启停门店', code: 'shop:shop:status' },
+        ],
+      },
+      {
+        label: '代理管理',
+        children: [
+          { label: '查看', code: 'agent:agent:view' },
+          { label: '新增/编辑', code: 'agent:agent:save' },
+          { label: '准入审核 / 启停解约', code: 'agent:agent:audit' },
+        ],
+      },
+      {
+        label: '资金台账',
+        children: [
+          { label: '查看', code: 'finance:ledger:view' },
+          { label: '导出', code: 'finance:ledger:export' },
+          { label: '人工冲正', code: 'finance:ledger:adjust' },
+        ],
+      },
+      {
+        label: '农户管理',
+        children: [
+          { label: '查看（脱敏）', code: 'farmer:farmer:view' },
+          { label: '认证审核', code: 'farmer:farmer:audit' },
+          { label: '导出名单', code: 'farmer:farmer:export' },
+          { label: '查看认证材料（敏感）', code: 'farmer:material:view' },
+        ],
+      },
+    ],
+  },
+  {
+    label: '内容与数据',
+    children: [
+      {
+        label: '助残专区',
+        children: [
+          { label: 'Banner 查看', code: 'charity:banner:view' },
+          { label: 'Banner 编辑', code: 'charity:banner:save' },
+          { label: 'Banner 上下架', code: 'charity:banner:status' },
+          { label: '内容查看', code: 'charity:content:view' },
+          { label: '内容编辑', code: 'charity:content:save' },
+          { label: '内容发布/下线', code: 'charity:content:publish' },
+        ],
+      },
+      {
+        label: '数据统计',
+        children: [
+          { label: '查看', code: 'stats:stats:view' },
+          { label: '数字下钻', code: 'stats:stats:drill' },
+        ],
+      },
+    ],
+  },
+  {
+    label: '财务',
+    children: [
+      {
+        label: '结算管理',
+        children: [
+          { label: '查看结算单', code: 'settlement:settlement:view' },
+          { label: '导出结算单', code: 'settlement:settlement:export' },
+          { label: '标记已结算', code: 'settlement:settlement:confirm' },
+          { label: '查看欠款挂账', code: 'settlement:debt:view' },
+        ],
+      },
+    ],
+  },
+  {
+    label: '系统',
+    children: [
+      { label: '消息中心', children: [{ label: '查看', code: 'message:message:view' }] },
+      {
+        label: '角色管理',
+        children: [
+          { label: '查看', code: 'system:role:view' },
+          { label: '新建/编辑', code: 'system:role:save' },
+          { label: '分配角色', code: 'system:role:assign' },
+        ],
+      },
+      {
+        label: '账号管理',
+        children: [
+          { label: '查看', code: 'system:admin:view' },
+          { label: '新建/编辑', code: 'system:admin:save' },
+        ],
+      },
+      {
+        label: '审计',
+        children: [
+          { label: '操作日志', code: 'system:audit:view' },
+          { label: '材料访问记录', code: 'system:material-log:view' },
+        ],
+      },
+    ],
+  },
+];
+
+/* ---------------- 日志 ---------------- */
+
+/**
+ * 操作日志（合规：不可篡改，只 INSERT）
+ * 同时写入 C 端兼容字段（time / target / detail），两端共用一条记录。
+ */
+function writeOperationLog(d, admin, module, action, targetId, targetDesc, before, after) {
+  if (!d.seq.auditLog) d.seq.auditLog = 100;
+  d.seq.auditLog += 1;
+  const now = Date.now();
+  d.auditLogs.unshift({
+    id: d.seq.auditLog,
+    logId: d.seq.auditLog,
+    adminId: admin ? admin.adminId : 0,
+    adminName: admin ? admin.name : '匿名',
+    module: module,
+    action: action,
+    targetId: String(targetId === undefined || targetId === null ? '' : targetId),
+    targetDesc: targetDesc || '',
+    beforeJson: JSON.stringify(before === undefined ? {} : before),
+    afterJson: JSON.stringify(after === undefined ? {} : after),
+    ip: '10.10.1.21',
+    location: '湖南·长沙',
+    createTime: util.formatTime(now, 'YYYY-MM-DD HH:mm:ss'),
+    // C 端兼容字段
+    target: targetDesc || '',
+    detail: action,
+    time: now,
+    timeText: util.formatTime(now, 'YYYY-MM-DD HH:mm:ss'),
+  });
+  if (d.auditLogs.length > 2000) d.auditLogs.length = 2000;
+  return d.auditLogs[0];
+}
+
+/** 材料访问记录（敏感：每次访问必留痕） */
+function writeMaterialLog(d, admin, farmerId, farmerName, materialType) {
+  if (!d.seq.materialLog) d.seq.materialLog = 100;
+  d.seq.materialLog += 1;
+  const now = Date.now();
+  d.materialLogs.unshift({
+    id: d.seq.materialLog,
+    logId: d.seq.materialLog,
+    farmerId: farmerId,
+    farmerName: farmerName,
+    adminId: admin ? admin.adminId : 0,
+    adminName: admin ? admin.name : '匿名',
+    materialType: materialType,
+    materialName: rules.materialTypeMeta(materialType).name + '.jpg',
+    action: 'view',
+    purpose: '农户认证审核',
+    ip: '10.10.2.11',
+    location: '湖南·长沙',
+    createTime: util.formatTime(now, 'YYYY-MM-DD HH:mm:ss'),
+    // C 端兼容字段
+    time: now,
+    timeText: util.formatTime(now, 'YYYY-MM-DD HH:mm'),
+  });
+  return d.materialLogs[0];
+}
+
+/** 运营端站内信（3 类：认证 / 订单 / 资金） */
+function pushAdminMessage(d, type, title, content, link) {
+  if (!d.adminMessages) d.adminMessages = [];
+  d.seq.adminMessage = (d.seq.adminMessage || 100) + 1;
+  d.adminMessages.unshift({
+    id: d.seq.adminMessage,
+    type: type,
+    title: title,
+    content: content,
+    link: link,
+    readFlag: false,
+    createTime: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
+  });
+  return d.adminMessages[0];
+}
+
+/* ---------------- 工具 ---------------- */
+
+function dayKey(v) {
+  return util.formatTime(v, 'YYYY-MM-DD');
+}
+
+function round2(n) {
+  return Math.round(Number(n || 0) * 100) / 100;
+}
+
+function maskName(name) {
+  const s = String(name || '');
+  if (!s) return '-';
+  if (s.length === 1) return s;
+  if (s.length === 2) return s[0] + '*';
+  return s[0] + '*'.repeat(Math.min(s.length - 2, 2)) + s[s.length - 1];
+}
+
+function maskPhone(phone) {
+  const s = String(phone || '');
+  return s.length >= 11 ? s.replace(/(\d{3})\d{4}(\d{4})/, '$1****$2') : util.maskPhone(s);
+}
+
+/** 内联 SVG 占位图（离线可用，避免演示环境加载外链失败） */
+function placeholder(text, color, w, h) {
+  const width = w || 400;
+  const height = h || 400;
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '">' +
+    '<rect width="100%" height="100%" fill="' + (color || '#3E8E5F') + '"/>' +
+    '<text x="50%" y="50%" fill="#ffffff" font-size="' + Math.round(Math.min(width, height) / 8) +
+    '" text-anchor="middle" dominant-baseline="middle">' + String(text || '').slice(0, 12) + '</text></svg>';
+  return 'data:image/svg+xml;base64,' + Buffer.from(svg, 'utf8').toString('base64');
+}
+
+function withinRange(v, range) {
+  const t = new Date(v).getTime();
+  const now = Date.now();
+  if (!range || range === 'all') return true;
+  if (range === 'today') return dayKey(v) === dayKey(now);
+  if (range === '7d') return now - t <= 7 * 86400000;
+  if (range === '30d') return now - t <= 30 * 86400000;
+  if (range === 'month') {
+    const d = new Date(v);
+    const n = new Date();
+    return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth();
+  }
+  return true;
+}
+
+function isAcceptOverdue(o) {
+  if (o.status !== 1 || !o.payTime) return false;
+  return Date.now() - o.payTime > BIZ.ACCEPT_TIMEOUT_MS;
+}
+
+function orderFarmerIncome(o) {
+  return (o.items || []).reduce(function (s, i) { return s + (i.farmerIncome || 0); }, 0);
+}
+
+/* ---------------- 订单视图 ---------------- */
+
+function adminOrderRow(o, d) {
+  const first = (o.items || [])[0] || {};
+  const totalQty = (o.items || []).reduce(function (s, i) { return s + i.qty; }, 0);
+  const goodsText = (o.items || []).length > 1
+    ? first.goodsName + ' ×' + first.qty + ' 等 ' + totalQty + ' 件'
+    : first.goodsName + ' ×' + first.qty;
+  const fv = d ? rules.fulfillView(o, d) : null;
+  return {
+    orderNo: o.orderNo,
+    buyerName: maskName(o.receiverName),
+    goodsText: goodsText,
+    payAmountFen: o.payAmount,
+    status: o.status,
+    // v0.4 履约：老路径为 fulfillType=0 / fulfill=null，前端表格零改动
+    fulfillType: Number(o.fulfillType || 0),
+    fulfillTypeName: fv ? fv.typeName : '',
+    shopName: fv ? fv.shopName : '',
+    statusText: rules.fulfillStatusText(o),
+    createTime: util.formatTime(o.createTime, 'YYYY-MM-DD HH:mm:ss'),
+    payTime: o.payTime ? util.formatTime(o.payTime, 'YYYY-MM-DD HH:mm:ss') : '',
+    urgeCount: o.urgeCount || 0,
+  };
+}
+
+function adminOrderDetail(o, d) {
+  const fv = d ? rules.fulfillView(o, d) : null;
+  return {
+    orderNo: o.orderNo,
+    status: o.status,
+    statusText: rules.fulfillStatusText(o),
+    fulfillType: Number(o.fulfillType || 0),
+    fulfill: fv,
+    buyerName: maskName(o.receiverName),
+    buyerPhone: maskPhone(o.receiverPhone),
+    address: String(o.receiverAddress || '').slice(0, 6) + '***',
+    // v0.4 履约信息（自提码 / 门店 / 配送轨迹）
+    fulfillTypeName: fv ? fv.typeName : '',
+    shopName: fv ? fv.shopName : '',
+    shopAddress: fv ? fv.shopAddress : '',
+    pickupCode: fv ? fv.pickupCode : '',
+    expressTraces: (o.express && o.express.traces) || [],
+    items: (o.items || []).map(function (it) {
+      return Object.assign({}, it, {
+        priceYuan: round2(it.price / 100),
+        farmerIncomeYuan: round2(it.farmerIncome / 100),
+      });
+    }),
+    goodsAmountFen: o.totalAmount,
+    freightFen: o.freightAmount,
+    payAmountFen: o.payAmount,
+    farmerIncomeFen: orderFarmerIncome(o),
+    createTime: util.formatTime(o.createTime, 'YYYY-MM-DD HH:mm:ss'),
+    payTime: o.payTime ? util.formatTime(o.payTime, 'YYYY-MM-DD HH:mm:ss') : '',
+    shipTime: o.shipTime ? util.formatTime(o.shipTime, 'YYYY-MM-DD HH:mm:ss') : '',
+    expressCompany: (o.express && o.express.company) || '',
+    expressNo: (o.express && o.express.no) || '',
+    urgeCount: o.urgeCount || 0,
+    urgeTimes: o.urgeTimes || [],
+    refundReason: (o.refund && o.refund.reason) || '',
+    refundRemark: (o.refund && o.refund.desc) || '',
+    refundVoucher: (o.refund && o.refund.images && o.refund.images[0]) || '',
+    afterSaleResult: o.afterSaleResult || '',
+    acceptOverdue: isAcceptOverdue(o),
+  };
+}
+
+/* ---------------- 商品视图 ---------------- */
+
+function goodsSpecs(g) {
+  if (Array.isArray(g.specs) && g.specs.length) return g.specs.slice();
+  return (g.skus || []).map(function (s) { return s.specName; });
+}
+
+function adminGoodsRow(g, d) {
+  return {
+    id: g.goodsId,
+    name: g.name,
+    categoryKey: g.categoryKey,
+    categoryName: CATEGORY_NAMES[g.categoryKey] || (d && d.categories.filter(function (c) {
+      return c.categoryKey === g.categoryKey;
+    })[0] || {}).name || '',
+    farmerId: g.farmerId,
+    farmerName: g.farmerName,
+    priceFen: g.price,
+    stock: g.stock,
+    status: g.status,
+    image: g.mainImage,
+    isCharity: !!g.isCharity,
+    isHandmade: !!g.isHandmade,
+    sales: g.soldCount || 0,
+  };
+}
+
+function adminGoodsDetail(g, d) {
+  const base = adminGoodsRow(g, d);
+  const specs = goodsSpecs(g);
+  return Object.assign(base, {
+    specs: specs,
+    skus: (g.skus || []).map(function (s) {
+      return {
+        skuId: s.skuId,
+        spec: s.specName,
+        priceFen: s.price,
+        stock: s.stock,
+        image: g.mainImage,
+      };
+    }),
+    swiper: g.images || [g.mainImage],
+    description: g.desc || '',
+  });
+}
+
+/* ---------------- 统计 ---------------- */
+
+function completedOrders(d) {
+  return d.orders.filter(function (o) { return o.status === 3; });
+}
+
+/** 助残增收累计 = 已完成订单里的农户收益之和 + 历史基线 */
+function charityIncomeTotal(d) {
+  return completedOrders(d).reduce(function (s, o) { return s + orderFarmerIncome(o); }, 0);
+}
+
+function trendData(d, days) {
+  const dates = [];
+  const amounts = [];
+  const orders = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const date = new Date(Date.now() - i * 86400000);
+    const key = dayKey(date);
+    const dayOrders = d.orders.filter(function (o) {
+      return dayKey(o.createTime) === key && o.status !== 4;
+    });
+    dates.push((date.getMonth() + 1) + '-' + date.getDate());
+    orders.push(dayOrders.length);
+    amounts.push(round2(dayOrders.reduce(function (s, o) { return s + o.payAmount; }, 0) / 100));
+  }
+  return { dates: dates, amounts: amounts, orders: orders };
+}
+
+function categoryPie(d) {
+  const map = {};
+  const order = [];
+  completedOrders(d).forEach(function (o) {
+    (o.items || []).forEach(function (it) {
+      const g = rules.findGoods(it.goodsId);
+      const name = (g && CATEGORY_NAMES[g.categoryKey]) || '其他';
+      if (!(name in map)) {
+        map[name] = 0;
+        order.push(name);
+      }
+      map[name] += it.price * it.qty;
+    });
+  });
+  return order.map(function (name) {
+    return { name: name, value: round2(map[name] / 100) };
+  });
+}
+
+function farmerTop(d, limit) {
+  return d.farmers
+    .filter(function (f) { return f.certStatus === 1; })
+    .slice()
+    .sort(function (a, b) { return b.incomeTotal - a.incomeTotal; })
+    .slice(0, limit)
+    .map(function (f) {
+      return { name: f.name, value: round2(f.incomeTotal / 100 / 10000) };
+    })
+    .reverse();
+}
+
+/** 平台数据（含历史基线，口径与 C 端一致） */
+function platformStat(d) {
+  const stat = rules.platformStat(d);
+  return stat;
+}
+
+module.exports = {
+  BIZ,
+  CATEGORY_NAMES,
+  PERMISSION_TREE,
+  permissionsOf,
+  hasPermission,
+  writeOperationLog,
+  writeMaterialLog,
+  pushAdminMessage,
+  dayKey,
+  round2,
+  maskName,
+  maskPhone,
+  placeholder,
+  withinRange,
+  isAcceptOverdue,
+  orderFarmerIncome,
+  adminOrderRow,
+  adminOrderDetail,
+  goodsSpecs,
+  adminGoodsRow,
+  adminGoodsDetail,
+  completedOrders,
+  charityIncomeTotal,
+  trendData,
+  categoryPie,
+  farmerTop,
+  platformStat,
+  store: store,
+};

@@ -1,0 +1,113 @@
+/**
+ * 初始化 MySQL：建库 → 建表 → 导入种子数据（可选：创建专用账号）
+ *
+ * 用法：
+ *   node tools/setup_mysql.js                 # 用 server/.env 或环境变量里的连接信息
+ *   node tools/setup_mysql.js --app-user      # 额外创建低权限应用账号 xz_app
+ *
+ * 说明：
+ *   - 需要具备建库/建表权限的账号（一般是 root）
+ *   - 幂等：库、表、种子数据都可重复执行（种子数据会覆盖同主键记录）
+ *   - 只做「建库建表 + 灌种子」，不会 DROP 已有表，安全可重入
+ */
+
+const fs = require('fs');
+const path = require('path');
+const mysql = require('mysql2/promise');
+const config = require('../src/config');
+
+const SCHEMA_FILE = path.join(__dirname, '..', 'sql', 'schema.sql');
+const APP_USER = process.env.DB_APP_USER || 'xz_app';
+const APP_PASSWORD = process.env.DB_APP_PASSWORD || 'xz_app_pwd_2026';
+
+/** 按分号切分 SQL（本项目 schema 里没有存储过程/触发器，简单切分即可） */
+function splitStatements(sql) {
+  return sql
+    .split(/;\s*[\r\n]/)
+    // 逐行去掉注释，避免「注释 + 建表语句」整体被误判为注释而丢掉
+    .map(function (s) {
+      return s
+        .split(/\r?\n/)
+        .filter(function (line) { return !/^\s*--/.test(line) && !/^\s*#/.test(line); })
+        .join('\n')
+        .trim();
+    })
+    .filter(function (s) { return s.length > 0; });
+}
+
+async function main() {
+  const withAppUser = process.argv.indexOf('--app-user') > -1;
+  console.log('MySQL 初始化');
+  console.log('  连接：' + config.mysql.user + '@' + config.mysql.host + ':' + config.mysql.port);
+  console.log('  目标库：' + config.mysql.database);
+
+  const conn = await mysql.createConnection(Object.assign({}, config.mysql, { database: undefined, multipleStatements: false }));
+  try {
+    // 先建库并切到该库（schema.sql 里的 CREATE DATABASE / USE 会被跳过）
+    await conn.query(
+      'CREATE DATABASE IF NOT EXISTS `' + config.mysql.database +
+      '` DEFAULT CHARACTER SET utf8mb4 DEFAULT COLLATE utf8mb4_0900_ai_ci'
+    );
+    await conn.query('USE `' + config.mysql.database + '`');
+
+    const sql = fs.readFileSync(SCHEMA_FILE, 'utf8');
+    const statements = splitStatements(sql.replace(/^USE .*$/gim, ''))
+      .filter(function (s) { return !/^CREATE DATABASE/i.test(s); });
+    for (let i = 0; i < statements.length; i++) {
+      await conn.query(statements[i]);
+    }
+    const [tables] = await conn.query(
+      'SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = ?',
+      [config.mysql.database]
+    );
+    console.log('  建表完成：共 ' + tables[0].n + ' 张表');
+
+    if (withAppUser) {
+      await conn.query(
+        'CREATE USER IF NOT EXISTS ?@? IDENTIFIED BY ?',
+        [APP_USER, '%', APP_PASSWORD]
+      );
+      await conn.query(
+        'GRANT SELECT, INSERT, UPDATE, DELETE ON `' + config.mysql.database + '`.* TO ?@?',
+        [APP_USER, '%']
+      );
+      await conn.query('FLUSH PRIVILEGES');
+      console.log('  应用账号：' + APP_USER + '（仅业务表 CRUD 权限，请把 server/.env 的 DB_USER/DB_PASSWORD 换成它）');
+    }
+  } finally {
+    await conn.end();
+  }
+
+  // 灌种子数据
+  process.env.DB_DRIVER = 'mysql';
+  const store = require('../src/store');
+  const mysqlStore = require('../src/drivers/mysqlStore');
+  // 结构迁移：为已存在的库补齐后加的列（首次建表时 schema.sql 已包含）
+  await store.init();
+  await store.reset();
+  await mysqlStore.close();
+
+  const check = await mysql.createConnection(config.mysql);
+  try {
+    const [goods] = await check.query('SELECT COUNT(*) AS n FROM `goods`');
+    const [farmers] = await check.query('SELECT COUNT(*) AS n FROM `farmers`');
+    const [orders] = await check.query('SELECT COUNT(*) AS n FROM `orders`');
+    const [admins] = await check.query('SELECT COUNT(*) AS n FROM `admin_users`');
+    console.log('  种子数据：商品 ' + goods[0].n + ' / 农户 ' + farmers[0].n + ' / 订单 ' + orders[0].n + ' / 账号 ' + admins[0].n);
+  } finally {
+    await check.end();
+  }
+
+  console.log('完成：现在可以执行 node src/app.js（默认 DB_DRIVER=mysql）');
+}
+
+main().catch(function (e) {
+  console.error('\n初始化失败：' + e.message);
+  if (e.code === 'ER_ACCESS_DENIED_ERROR') {
+    console.error('提示：账号或密码不对。请在 server/.env 里配置 DB_USER / DB_PASSWORD（例如你的 root 密码）后重试。');
+  }
+  if (e.code === 'ECONNREFUSED') {
+    console.error('提示：连不上 MySQL。请确认服务已启动（Windows 服务名 MySQL80），或修改 DB_HOST / DB_PORT。');
+  }
+  process.exit(1);
+});

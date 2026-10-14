@@ -1,0 +1,23 @@
+{
+  "name": "xiangzhu-youxuan-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "乡助优选 · 后端服务（残疾人农副产品销售平台，MySQL 存储 + 单文件 JSON 备用）",
+  "main": "src/app.js",
+  "scripts": {
+    "start": "node src/app.js",
+    "dev": "node src/app.js",
+    "smoke": "node tools/smoke_api.js",
+    "smoke:admin": "node tools/smoke_admin.js",
+    "smoke:mysql": "node tools/smoke_mysql.js",
+    "setup:mysql": "node tools/setup_mysql.js",
+    "migrate:json": "node tools/migrate_json_to_mysql.js",
+    "reset": "node tools/reset_db.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "mysql2": "^3.24.5"
+  }
+}

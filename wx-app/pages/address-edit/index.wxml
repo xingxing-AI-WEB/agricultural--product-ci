@@ -1,0 +1,72 @@
+<view class="page">
+  <nav-bar mode="title" title="{{isEdit ? '编辑地址' : '新增地址'}}" back="{{true}}" />
+
+  <view class="ae-card">
+    <view class="ae-row">
+      <text class="ae-lb">收货人</text>
+      <input
+        class="ae-input"
+        type="text"
+        value="{{name}}"
+        placeholder="请填写收货人姓名"
+        placeholder-class="ae-ph"
+        bindinput="onNameInput"
+        maxlength="20"
+      />
+    </view>
+
+    <view class="ae-row">
+      <text class="ae-lb">手机号</text>
+      <input
+        class="ae-input"
+        type="number"
+        value="{{phone}}"
+        placeholder="请填写收货人手机号"
+        placeholder-class="ae-ph"
+        bindinput="onPhoneInput"
+        maxlength="11"
+      />
+    </view>
+
+    <picker mode="region" value="{{region}}" bindchange="onRegionChange">
+      <view class="ae-row">
+        <text class="ae-lb">所在地区</text>
+        <view class="ae-input ae-picker {{regionText ? '' : 'is-ph'}}">
+          {{regionText || '请选择省 / 市 / 区'}}
+        </view>
+        <view class="ic ic-chevron-right-ink3 ae-arr"></view>
+      </view>
+    </picker>
+
+    <view class="ae-row ae-row-top">
+      <text class="ae-lb">详细地址</text>
+      <textarea
+        class="ae-textarea"
+        value="{{detail}}"
+        placeholder="街道、楼牌号等"
+        placeholder-class="ae-ph"
+        bindinput="onDetailInput"
+        maxlength="80"
+        auto-height="{{true}}"
+      />
+    </view>
+  </view>
+
+  <view class="ae-card ae-card-inline">
+    <text class="ae-lb">设为默认地址</text>
+    <switch
+      class="ae-switch"
+      checked="{{isDefault}}"
+      color="#2E6B4A"
+      bindchange="onDefaultChange"
+    />
+  </view>
+
+  <view class="pb-bar"></view>
+
+  <view class="ae-bar safe-bottom-bar">
+    <view class="btn ae-save {{submitting ? 'btn-disabled' : ''}}" bindtap="onSave">
+      {{submitting ? '保存中…' : '保存'}}
+    </view>
+  </view>
+</view>

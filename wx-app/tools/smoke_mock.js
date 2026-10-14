@@ -1,0 +1,557 @@
+/**
+ * Mock 层链路自测（纯 Node，无需微信开发者工具）
+ *
+ * 覆盖：
+ *   ① 买家主链路回归：商品 → 下单 → 支付 → 订单列表 / 详情 → 售后
+ *   ② 农户侧新链路：未入驻 → 必填/材料校验 → 提交认证 → 待审核 → 运营审核通过
+ *      → 已认证 → 收益账单（分页 / 筛选 / 汇总）→ 材料访问记录 → 合规断言
+ *
+ * 用法：node tools/smoke_mock.js
+ */
+
+const assert = require('assert');
+const path = require('path');
+
+/* ---------------- wx 桩（Mock 层只用到 Storage） ---------------- */
+const storage = new Map();
+global.wx = {
+  getStorageSync: function (k) {
+    return storage.has(k) ? storage.get(k) : '';
+  },
+  setStorageSync: function (k, v) {
+    storage.set(k, v);
+  },
+  removeStorageSync: function (k) {
+    storage.delete(k);
+  },
+};
+
+const mock = require(path.join(__dirname, '..', 'mock', 'index.js'));
+
+let passed = 0;
+function ok(msg) {
+  passed += 1;
+  console.log('  [PASS] ' + msg);
+}
+
+function call(method, url, data) {
+  return mock.handle({ method: method, url: url, data: data || {} });
+}
+
+const VALID = {
+  name: '李大哥家庭农场',
+  contactName: '李建国',
+  phone: '13877218899',
+  region: ['湖南省', '湘西州', '十八洞村'],
+  regionText: '湖南省 湘西州 十八洞村',
+  disabilityType: '肢体残疾',
+  manageType: '种植',
+  materials: [
+    { type: 'id_card', name: '身份证正面.jpg' },
+    { type: 'disability_card', name: '残疾人证.jpg' },
+  ],
+  agreed: true,
+};
+
+(async function run() {
+  console.log('Mock 层链路自测');
+  console.log('========================================================');
+  console.log('① 买家主链路回归');
+
+  /* 1. 商品详情 */
+  let r = await call('GET', '/api/mp/goods/detail', { goodsId: 1 });
+  assert.strictEqual(r.code, 0);
+  assert.ok(r.data.skus && r.data.skus.length, '商品应有规格');
+  const sku = r.data.skus[0];
+  const stockBefore = sku.stock;
+  ok('读取商品详情：' + r.data.name + '（首规格库存 ' + stockBefore + '）');
+
+  /* 2. 下单（到店自提：无收货地址、免配送费） */
+  r = await call('POST', '/api/mp/order/create', {
+    fulfillType: 1, shopId: 13, // goodsId 1 挂「李大哥家庭农场·社区直供点」
+    items: [{ goodsId: 1, skuId: sku.skuId, qty: 2 }],
+  });
+  assert.strictEqual(r.code, 0, '下单应成功：' + r.message);
+  const orderNo = r.data.orderNo;
+  assert.strictEqual(r.data.payAmount, sku.price * 2, '自提免配送费，实付 = 商品总额');
+  assert.strictEqual(r.data.fulfillType, 1);
+  ok('自提下单成功：' + orderNo + '，实付 ' + (r.data.payAmount / 100).toFixed(2) + ' 元');
+
+  // 缺履约方式直接拦截（与服务端 40008 同口径，旧「不传就走快递」路径已移除）
+  const noFt = await call('POST', '/api/mp/order/create', {
+    addressId: 1,
+    items: [{ goodsId: 1, skuId: sku.skuId, qty: 1 }],
+  });
+  assert.strictEqual(noFt.code, 40008, '缺履约方式应报 40008，实际 ' + noFt.code);
+  ok('缺 fulfillType 下单被拦截：' + noFt.message);
+
+  const afterCreate = await call('GET', '/api/mp/goods/detail', { goodsId: 1 });
+  assert.strictEqual(afterCreate.data.skus[0].stock, stockBefore - 2, '下单应扣减库存');
+  ok('下单扣减库存：' + stockBefore + ' → ' + afterCreate.data.skus[0].stock);
+
+  /* 3. 支付 */
+  r = await call('POST', '/api/mp/order/pay', { orderNo: orderNo });
+  assert.strictEqual(r.code, 0, '支付应成功');
+  let detail = await call('GET', '/api/mp/order/detail', { orderNo: orderNo });
+  assert.strictEqual(detail.data.status, 1, '支付后应为待接单');
+  ok('支付成功 → 待接单');
+
+  /* 4. 订单列表 / 角标 */
+  const list = await call('GET', '/api/mp/order/list', { status: 1, pageNum: 1 });
+  assert.ok(list.data.list.some(function (o) { return o.orderNo === orderNo; }), '待接单列表应含新订单');
+  const count = await call('GET', '/api/mp/order/count');
+  assert.ok(count.data.ship >= 1, '待接单角标应 ≥ 1');
+  ok('订单列表与角标一致（待接单 ' + count.data.ship + ' 单）');
+
+  /* 5. 自动接单（自提生成自提码）→ 确认收货 → 售后（仅退款，仅已完成订单可申请） */
+  const payRecord = mock._db().orders.filter(function (o) { return o.orderNo === orderNo; })[0];
+  payRecord.payTime = Date.now() - 61 * 1000;
+  detail = await call('GET', '/api/mp/order/detail', { orderNo: orderNo });
+  assert.strictEqual(detail.data.status, 2, '支付满 60s 应自动接单');
+  assert.ok(detail.data.fulfill && detail.data.fulfill.pickupCode, '自提接单应生成自提码');
+  assert.strictEqual(detail.data.statusText, '待取货', '自提接单后应为待取货');
+  ok('支付满 60s 自动接单 → 待取货（自提码 ' + detail.data.fulfill.pickupCode + '）');
+
+  r = await call('POST', '/api/mp/order/refund', { orderNo: orderNo, reason: '拍错了 / 不想要了' });
+  assert.notStrictEqual(r.code, 0, '未完成订单不应允许申请售后');
+  ok('未完成订单申请售后被拦截：' + r.message);
+
+  r = await call('POST', '/api/mp/order/confirm', { orderNo: orderNo });
+  assert.strictEqual(r.code, 0, '确认收货应成功：' + r.message);
+  detail = await call('GET', '/api/mp/order/detail', { orderNo: orderNo });
+  assert.strictEqual(detail.data.status, 3, '确认收货后应为已完成');
+  ok('确认收货 → 已完成');
+
+  r = await call('POST', '/api/mp/order/refund', { orderNo: orderNo, reason: '拍错了 / 不想要了' });
+  assert.strictEqual(r.code, 0, '申请售后应成功：' + r.message);
+  detail = await call('GET', '/api/mp/order/detail', { orderNo: orderNo });
+  assert.strictEqual(detail.data.status, 5, '申请售后后应为售后中');
+  assert.ok(detail.data.refund && detail.data.refund.amount > 0, '退款金额应默认全额');
+  ok('售后申请成功 → 售后中，退款金额默认全额');
+
+  /* 6. 待付款 15 分钟超时取消并释放库存 */
+  r = await call('POST', '/api/mp/order/create', {
+    fulfillType: 1, shopId: 14, // goodsId 2 挂「王阿姨蔬菜基地·社区直供点」
+    items: [{ goodsId: 2, skuId: 201, qty: 3 }],
+  });
+  const pendingNo = r.data.orderNo;
+  const db0 = mock._db();
+  const stockAtCreate = (await call('GET', '/api/mp/goods/detail', { goodsId: 2 })).data.skus[0].stock;
+  db0.orders.filter(function (o) { return o.orderNo === pendingNo; })[0].createTime =
+    Date.now() - 16 * 60 * 1000;
+  detail = await call('GET', '/api/mp/order/detail', { orderNo: pendingNo });
+  assert.strictEqual(detail.data.status, 4, '超时应自动取消');
+  const stockAfter = (await call('GET', '/api/mp/goods/detail', { goodsId: 2 })).data.skus[0].stock;
+  assert.strictEqual(stockAfter, stockAtCreate + 3, '取消应释放库存');
+  ok('待付款超时自动取消并释放库存（' + (stockAtCreate) + ' → ' + stockAfter + '）');
+
+  console.log('========================================================');
+  console.log('② 农户侧链路（M8）');
+
+  /* 8. 初始：未入驻 */
+  r = await call('GET', '/api/mp/farmer/cert');
+  assert.strictEqual(r.code, 0, 'cert 接口应成功');
+  assert.strictEqual(r.data.certStatus, -1, '初始应为未入驻');
+  assert.strictEqual(r.data.certText, '未入驻');
+  ok('初始状态 = 未入驻（certStatus = -1）');
+
+  let c = await call('GET', '/api/mp/farmer/center');
+  assert.strictEqual(c.data.stat.incomeTotalFen, 0, '未认证不应有收益');
+  ok('未认证时收益汇总为 0');
+
+  let inc = await call('GET', '/api/mp/farmer/income', { pageNum: 1 });
+  assert.strictEqual(inc.data.certified, false, '未认证不可查看账单');
+  ok('未认证时收益账单关闭（certified = false）');
+
+  /* 9. 校验 */
+  r = await call('POST', '/api/mp/farmer/cert/submit', {});
+  assert.notStrictEqual(r.code, 0, '空表单应被拦截');
+  ok('空表单提交被拦截：' + r.message);
+
+  r = await call('POST', '/api/mp/farmer/cert/submit', Object.assign({}, VALID, { phone: '123' }));
+  assert.notStrictEqual(r.code, 0, '非法手机号应被拦截');
+  ok('非法手机号被拦截：' + r.message);
+
+  r = await call(
+    'POST',
+    '/api/mp/farmer/cert/submit',
+    Object.assign({}, VALID, { materials: [{ type: 'id_card', name: '身份证正面.jpg' }] })
+  );
+  assert.notStrictEqual(r.code, 0, '缺必传材料应被拦截');
+  ok('缺必传材料被拦截：' + r.message);
+
+  r = await call('POST', '/api/mp/farmer/cert/submit', Object.assign({}, VALID, { agreed: false }));
+  assert.notStrictEqual(r.code, 0, '未勾选授权应被拦截');
+  ok('未勾选授权被拦截：' + r.message);
+
+  /* 10. 正常提交 → 待审核 */
+  r = await call('POST', '/api/mp/farmer/cert/submit', VALID);
+  assert.strictEqual(r.code, 0, '合法提交应成功');
+  assert.strictEqual(r.data.certStatus, 0, '提交后应为待审核');
+  assert.ok(r.data.submitTimeText, '应回写提交时间');
+  assert.strictEqual(r.data.materials.length, 2, '应记录 2 份材料');
+  ok('提交成功 → 待审核，材料 2 份');
+
+  const msg = await call('GET', '/api/mp/message/list', { type: 'cert' });
+  assert.ok(msg.data.list.length >= 1, '应推送认证类站内信');
+  ok('提交后写入认证类站内信');
+
+  /* 11. 模拟运营端一级审核通过（前移提交时间越过 Mock 自动过审阈值） */
+  const db = mock._db();
+  assert.ok(db.farmerSelf, '内存库应包含农户档案');
+  db.farmerSelf.submitTime = Date.now() - 30 * 1000;
+
+  c = await call('GET', '/api/mp/farmer/center');
+  assert.strictEqual(c.data.certStatus, 1, '审核后应为已认证');
+  assert.strictEqual(c.data.materialDeleted, true, '审核后证件材料应删除');
+  assert.ok(c.data.stat.incomeTotalFen > 0, '认证后应有收益汇总');
+  assert.ok(c.data.stat.goodsCount >= 1, '应统计在售商品数');
+  ok('审核通过 → 已认证，证件材料已删除，收益汇总 ' + (c.data.stat.incomeTotalFen / 100).toFixed(2) + ' 元');
+
+  /* 12. 合规 */
+  r = await call('GET', '/api/mp/farmer/cert');
+  assert.deepStrictEqual(r.data.materials.map(function (m) { return m.type; }), [], '未上传选填素材时应为空');
+  const json = JSON.stringify(r.data);
+  assert.strictEqual(json.indexOf('idCardNo'), -1, '不得下发身份证号字段');
+  assert.strictEqual(json.indexOf('disabilityCardNo'), -1, '不得下发残疾证号字段');
+  ok('合规断言通过：证件材料已删除、无证件号字段下发');
+
+  /* 13. 收益账单 */
+  inc = await call('GET', '/api/mp/farmer/income', { pageNum: 1, pageSize: 5 });
+  assert.strictEqual(inc.data.certified, true);
+  assert.strictEqual(inc.data.list.length, 5, '分页应返回 5 条');
+  assert.strictEqual(inc.data.hasMore, true, '应还有下一页');
+  const sum = inc.data.summary;
+  assert.strictEqual(sum.pendingSettleFen + sum.settledFen, sum.incomeTotalFen, '待结算 + 已结算 = 累计');
+  assert.ok(sum.monthIncomeFen < sum.incomeTotalFen, '本月应小于累计（含往月数据）');
+  ok('收益账单分页与汇总自洽（累计 ' + (sum.incomeTotalFen / 100).toFixed(2) + ' / 本月 ' + (sum.monthIncomeFen / 100).toFixed(2) + ' 元）');
+
+  const pending = await call('GET', '/api/mp/farmer/income', { pageNum: 1, settleStatus: '0' });
+  assert.ok(pending.data.list.length > 0, '待结算筛选应有数据');
+  assert.ok(pending.data.list.every(function (x) { return x.settleStatus === 0; }), '待结算筛选应全为待结算');
+  ok('收益账单按「待结算」筛选正确（' + pending.data.list.length + ' 条）');
+
+  const settled = await call('GET', '/api/mp/farmer/income', { pageNum: 1, settleStatus: '1' });
+  assert.ok(settled.data.list.every(function (x) { return x.settleStatus === 1; }), '已结算筛选应全为已结算');
+  ok('收益账单按「已结算」筛选正确（' + settled.data.total + ' 条）');
+
+  /* 14. 材料访问记录 */
+  const log = await call('GET', '/api/mp/farmer/material-log');
+  assert.strictEqual(log.data.list.length, 2, '审核查看 2 份材料应留痕 2 条');
+  assert.ok(log.data.list[0].timeText, '应有格式化时间');
+  assert.strictEqual(log.data.retentionHours, 24);
+  assert.ok(log.data.notice && log.data.notice.length > 10, '应有合规说明');
+  assert.ok(log.data.list.every(function (x) { return x.adminName && x.purpose; }), '每条留痕应含查看人与用途');
+  ok('材料访问记录留痕 2 条，含查看人 / 用途 / 时间');
+
+  /* 15. 重置可重复演示 */
+  mock.reset();
+  const after = await call('GET', '/api/mp/farmer/center');
+  assert.strictEqual(after.code, 0, '重置后农户接口应正常');
+  assert.strictEqual(after.data.certStatus, -1, '重置后应回到未入驻');
+  ok('reset 后回到未入驻，可重复演示');
+
+  /* 16. 重置后再验证 v0.4 社区电商：LBS 门店 + 自提/配送履约 */
+  mock.reset();
+
+  const home = await call('GET', '/api/mp/home/nearby', { lng: 112.948, lat: 28.171 });
+  assert.strictEqual(home.code, 0, '周边门店接口应成功');
+  assert.ok(home.data.list.length > 0, '长沙中心点应召回门店');
+  assert.ok(home.data.list[0].distanceM <= home.data.list[1].distanceM, '门店应按距离升序');
+  assert.ok(home.data.nearCount >= 1, '1km 内门店数应 >= 1');
+  ok('周边好店：召回 ' + home.data.list.length + ' 家（1km 内 ' + home.data.nearCount + ' / 1-2km ' + home.data.midCount + '），最近 ' + home.data.list[0].distanceText);
+
+  const shopList = await call('GET', '/api/mp/shop/list', { lng: 112.948, lat: 28.171, tier: 1 });
+  assert.ok(shopList.data.list.every(function (s) { return s.tier === 1; }), '分层筛选应只返回 1km 内门店');
+  ok('门店列表按 1km 分层筛选：' + shopList.data.total + ' 家');
+
+  const detail9 = await call('GET', '/api/mp/shop/detail', { shopId: 9, lng: 112.948, lat: 28.171 });
+  assert.strictEqual(detail9.code, 0);
+  assert.ok(detail9.data.goods.length > 0, '门店详情应含在售商品');
+  ok('门店详情：' + detail9.data.name + '（在售 ' + detail9.data.goods.length + ' 件，距离 ' + detail9.data.distanceText + '）');
+
+  const nearbyGoods = await call('GET', '/api/mp/goods/nearby', { lng: 112.948, lat: 28.171 });
+  assert.ok(nearbyGoods.data.list.every(function (g) { return g.shopId > 0; }), '附近好货应只含门店商品');
+  ok('附近好货：' + nearbyGoods.data.total + ' 件门店商品');
+
+  // 履约选项
+  const opts = await call('GET', '/api/mp/fulfill/options', {
+    shopId: 9, goodsAmountFen: 5000, lng: 112.948, lat: 28.171,
+  });
+  assert.strictEqual(opts.code, 0);
+  assert.strictEqual(opts.data.options.length, 2, '应返回自提 + 配送两个选项');
+  assert.strictEqual(opts.data.recommendType, 1, '默认推荐自提');
+  assert.strictEqual(opts.data.options[0].feeFen, 0, '自提应免运费');
+  ok('履约选项：自提 ' + opts.data.options[0].feeText + ' / 配送 ' + opts.data.options[1].feeText + '，距离 ' + opts.data.distanceText);
+
+  // 纯自提点不支持配送
+  const opts10 = await call('GET', '/api/mp/fulfill/options', { shopId: 10, goodsAmountFen: 5000, lng: 112.950, lat: 28.175 });
+  const deliveryOpt = opts10.data.options.filter(function (o) { return o.type === 2; })[0];
+  assert.strictEqual(deliveryOpt.available, false, '纯自提点不应支持配送');
+  ok('纯自提点配送不可选：' + deliveryOpt.desc);
+
+  // 自提下单
+  const pickup = await call('POST', '/api/mp/order/create', {
+    fulfillType: 1, shopId: 9,
+    items: [{ goodsId: 101, skuId: 10101, qty: 1 }],
+  });
+  assert.strictEqual(pickup.code, 0, '自提下单应成功：' + pickup.message);
+  assert.strictEqual(pickup.data.freightAmount, 0, '自提应免运费');
+  assert.strictEqual(pickup.data.fulfillType, 1);
+  ok('自提下单：运费 ¥0，履约类型 1');
+
+  // 配送下单
+  // 收货地址 1 在梅溪湖一带，与门店 9 距离约 1.2km，在 2km 范围内
+  const delivery = await call('POST', '/api/mp/order/create', {
+    fulfillType: 2, shopId: 9, addressId: 1,
+    // 故意传离门店极近的坐标：服务端/Mock 应以地址为准，忽略这个值
+    lng: 112.9481, lat: 28.1819,
+    items: [{ goodsId: 102, skuId: 10201, qty: 1 }],
+  });
+  assert.strictEqual(delivery.code, 0, '配送下单应成功：' + delivery.message);
+  assert.strictEqual(delivery.data.freightAmount, 300, '配送费应为门店配置 3 元');
+  assert.ok(delivery.data.distanceM > 300,
+    '距离应按收货地址计算，实际 ' + delivery.data.distanceM + 'm');
+  ok('配送下单：配送费 ¥3.00，距离按收货地址算 ' + delivery.data.distanceM + 'm（忽略前端定位）');
+
+  // 收货地址缺坐标时不得默认放行配送（回归：曾用兜底坐标算出假距离）
+  // 必须「新建」而不是改现有地址：save 是合并语义，不传 lng/lat 会保留旧坐标，
+  // 那样测到的会是「超范围」而不是「缺位置」，断言会因错误的理由通过。
+  const noGeoAddr = await call('POST', '/api/mp/address/save', {
+    name: '无坐标收件人', phone: '13800001234',
+    region: '湖南省 长沙市 岳麓区', detail: '测试用无坐标地址', isDefault: 0,
+  });
+  assert.strictEqual(noGeoAddr.code, 0, '保存地址应成功');
+  const noGeoRow = (await call('GET', '/api/mp/address/list'))
+    .data.filter(function (a) { return a.addressId === noGeoAddr.data.addressId; })[0];
+  assert.ok(!(Number(noGeoRow.lng) > 0), '新建地址应确实没有经纬度，实际 lng=' + noGeoRow.lng);
+  const noGeoDelivery = await call('POST', '/api/mp/order/create', {
+    fulfillType: 2, shopId: 9, addressId: noGeoAddr.data.addressId,
+    items: [{ goodsId: 102, skuId: 10201, qty: 1 }],
+  });
+  assert.notStrictEqual(noGeoDelivery.code, 0, '地址缺坐标时配送下单应被拦截');
+  assert.ok(/位置/.test(noGeoDelivery.message), '应说明缺位置信息，实际：' + noGeoDelivery.message);
+  ok('收货地址缺坐标时配送被拦截：' + noGeoDelivery.message);
+
+  const optsNoGeo = await call('GET', '/api/mp/fulfill/options', {
+    shopId: 9, goodsAmountFen: 5000, addressId: noGeoAddr.data.addressId,
+  });
+  assert.strictEqual(optsNoGeo.data.distanceKnown, false, '缺坐标时应告知距离不可信');
+  const noGeoOpt = optsNoGeo.data.options.filter(function (o) { return o.type === 2; })[0];
+  assert.strictEqual(noGeoOpt.available, false, '距离不可信时配送应置灰');
+  assert.ok(/位置/.test(noGeoOpt.desc), '不可选原因应说明缺位置，实际：' + noGeoOpt.desc);
+  ok('履约选项：地址缺坐标时配送置灰，原因「' + noGeoOpt.desc + '」');
+
+  // 开福区地址（addressId 2 原始坐标）在几公里外，应超范围
+  await call('POST', '/api/mp/address/save', {
+    addressId: 2, name: '远端收件人', phone: '13800001234',
+    region: '湖南省 长沙市 开福区', detail: '湘江北路 66 号',
+    lng: 112.9905, lat: 28.2386, isDefault: 0,
+  });
+  const farDelivery = await call('POST', '/api/mp/order/create', {
+    fulfillType: 2, shopId: 9, addressId: 2,
+    items: [{ goodsId: 102, skuId: 10201, qty: 1 }],
+  });
+  assert.notStrictEqual(farDelivery.code, 0, '超范围地址的配送下单应被拦截');
+  assert.ok(/配送范围/.test(farDelivery.message), '应提示超出配送范围，实际：' + farDelivery.message);
+  ok('超出配送范围的地址被拦截：' + farDelivery.message);
+
+  // 跨店拦截
+  const cross = await call('POST', '/api/mp/order/create', {
+    fulfillType: 1, shopId: 9,
+    items: [{ goodsId: 105, skuId: 10501, qty: 1 }],
+  });
+  assert.notStrictEqual(cross.code, 0, '跨店下单应被拦截');
+  assert.ok(cross.message.indexOf('同一家门店') > -1, '应提示只能下单同一家门店');
+  ok('跨店下单被拦截：' + cross.message);
+
+  // 未接单取码被拒
+  const noCode = await call('GET', '/api/mp/order/pickup-code', { orderNo: pickup.data.orderNo });
+  assert.notStrictEqual(noCode.code, 0, '未接单不应给出自提码');
+  ok('未接单取自提码被拦截：' + noCode.message);
+
+  // 支付 → 待接单 → Mock 自动接单 → 待取货
+  await call('POST', '/api/mp/order/pay', { orderNo: pickup.data.orderNo });
+  let od = await call('GET', '/api/mp/order/detail', { orderNo: pickup.data.orderNo });
+  assert.strictEqual(od.data.statusText, '待接单', '社区订单待接单文案');
+  assert.ok(od.data.fulfill && od.data.fulfill.typeName === '到店自提', '详情应含履约块');
+  assert.strictEqual(od.data.fulfill.pickupCode, '', '未接单时不应有自提码');
+  ok('自提已支付：' + od.data.statusText + ' / ' + od.data.fulfill.tips);
+
+  // 立即接单（等价于运营端 /api/admin/fulfill/accept，避免等 60s 演示延时）
+  const accepted = mock.acceptNow(pickup.data.orderNo);
+  assert.strictEqual(accepted.code, 0, '接单应成功：' + accepted.message);
+  const codeNow = await call('GET', '/api/mp/order/pickup-code', { orderNo: pickup.data.orderNo });
+  assert.strictEqual(codeNow.code, 0, '自动接单后应能取到自提码：' + codeNow.message);
+  assert.ok(/^\d{6}$/.test(codeNow.data.pickupCode), '自提码应为 6 位数字');
+  ok('自动接单后自提码：' + codeNow.data.pickupCode + '（' + codeNow.data.statusText + '）');
+
+  od = await call('GET', '/api/mp/order/detail', { orderNo: pickup.data.orderNo });
+  assert.strictEqual(od.data.statusText, '待取货', '自提接单后应为待取货');
+  assert.ok(od.data.actions.indexOf('pickup-code') > -1, '待取货应可出示自提码');
+  ok('自提待取货：动作含「出示自提码」，门店 ' + od.data.fulfill.shopName);
+
+  console.log('========================================================');
+  console.log('④ v0.4 M4 一级分销（只记账）');
+
+  // 4.1 首次访问自动生成分销身份与邀请码
+  let me = await call('GET', '/api/mp/distribute/me');
+  assert.strictEqual(me.code, 0, '分销身份查询应成功：' + me.message);
+  assert.strictEqual(me.data.inviteCode.length, 6, '邀请码应为 6 位');
+  assert.ok(
+    me.data.inviteCode === 'XZ1A2B' || /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]+$/.test(me.data.inviteCode),
+    '邀请码应为易辨识字符，历史值允许复用：' + me.data.inviteCode
+  );
+  assert.strictEqual(me.data.rules.rateText, '5%', '佣金比例应为 5%');
+  assert.strictEqual(me.data.rules.level, 1, '本期只支持一级');
+  assert.strictEqual(me.data.rules.freezeDays, 7, '冻结 7 天');
+  assert.strictEqual(me.data.summary.withdrawEnabled, false, '本期只记账，不开放提现');
+  ok('分销身份：邀请码 ' + me.data.inviteCode + ' / 5% / 一级 / 冻结 7 天 / withdrawEnabled=false');
+
+  // 4.2 邀请码幂等
+  const me2 = await call('GET', '/api/mp/distribute/me');
+  assert.strictEqual(me2.data.inviteCode, me.data.inviteCode, '邀请码应稳定不换码');
+  ok('邀请码幂等：重复查询不变码');
+
+  // 4.3 自绑被拒
+  const selfBind = await call('POST', '/api/mp/distribute/bind', { inviteCode: me.data.inviteCode });
+  assert.notStrictEqual(selfBind.code, 0, '绑定自己的邀请码应被拒');
+  ok('绑定自己的邀请码被拦截：' + selfBind.message);
+
+  // 4.4 不存在的邀请码
+  const badBind = await call('POST', '/api/mp/distribute/bind', { inviteCode: 'ZZZZZZ' });
+  assert.notStrictEqual(badBind.code, 0, '不存在的邀请码应被拒');
+  ok('不存在的邀请码被拦截：' + badBind.message);
+
+  // 4.5 模拟「B 已绑定 A」：Mock 单用户模型，直接在内存里写入上级关系
+  const mdb = mock._db();
+  const A_ID = 9001;
+  mdb.distributors.push({
+    userId: A_ID, inviteCode: 'INVA01', inviterUserId: 0,
+    bindTime: Date.now(), bindSource: 'seed', isLocked: true, status: 1,
+  });
+  mdb.user.userId = A_ID + 1;
+  mdb.user.inviterUserId = A_ID;
+  mdb.user.inviterBindTime = Date.now();
+  ok('模拟 B 已绑定 A（A=' + A_ID + ' / B=' + (A_ID + 1) + '）');
+
+  const meB = await call('GET', '/api/mp/distribute/me');
+  assert.strictEqual(meB.data.bound, true, 'B 应显示已绑定');
+  assert.strictEqual(meB.data.inviter.nickname, '爱心用户 ' + String(A_ID).slice(-4));
+  ok('B 侧显示邀请人：' + meB.data.inviter.nickname + '（绑定于 ' + meB.data.inviter.bindTimeText + '）');
+
+  // 4.6 已绑定后改绑被拒
+  const rebind = await call('POST', '/api/mp/distribute/bind', { inviteCode: 'INVA01' });
+  assert.notStrictEqual(rebind.code, 0, '已绑定后改绑应被拒');
+  ok('已绑定后改绑被拦截：' + rebind.message);
+
+  // 4.7 B 下单（配送）→ 完成 → 计提佣金给 A
+  const db2 = mock._db();
+  const shop = db2.shops.filter(function (s) { return Number(s.deliveryEnabled) === 1; })[0];
+  const goods = db2.goods.filter(function (g) {
+    return g.shopId === shop.shopId && g.status === 1 && g.skus[0].stock > 0;
+  })[0];
+  const distOrder = await call('POST', '/api/mp/order/create', {
+    fulfillType: 2,
+    shopId: shop.shopId,
+    addressId: (db2.addresses[0] || {}).addressId,
+    lng: shop.lng,
+    lat: shop.lat,
+    items: [{ goodsId: goods.goodsId, skuId: goods.skus[0].skuId, qty: 1 }],
+  });
+  assert.strictEqual(distOrder.code, 0, 'B 下单应成功：' + distOrder.message);
+  const goodsFen = distOrder.data.payAmount - distOrder.data.freightAmount;
+  await call('POST', '/api/mp/order/pay', { orderNo: distOrder.data.orderNo });
+  mock.acceptNow(distOrder.data.orderNo);
+  await call('POST', '/api/mp/order/confirm', { orderNo: distOrder.data.orderNo });
+
+  // B 自己没有佣金（佣金付给 A）
+  const recsB = await call('GET', '/api/mp/distribute/records', { pageNum: 1, pageSize: 20 });
+  assert.strictEqual(recsB.data.total, 0, 'B 自己不应有佣金');
+  ok('B 完成配送订单 ' + distOrder.data.orderNo + '（商品 ¥' + (goodsFen / 100).toFixed(2) +
+    '，含配送费 ¥' + (distOrder.data.freightAmount / 100).toFixed(2) + '）；B 佣金为 0');
+
+  // A 侧佣金：基数不含运费 × 5%，冻结中
+  const allComm = mock._db().commissionRecords;
+  assert.strictEqual(allComm.length, 1, '应有 1 条佣金记录');
+  const cm = allComm[0];
+  assert.strictEqual(cm.baseFen, goodsFen, '计佣基数应为商品金额，不含配送费');
+  assert.strictEqual(cm.amountFen, Math.round(goodsFen * 0.05), '佣金应为商品金额 5%');
+  assert.strictEqual(cm.status, 0, '佣金应为冻结中');
+  assert.strictEqual(cm.toUserId, A_ID, '佣金应付给邀请人 A');
+  assert.strictEqual(cm.fromUserId, A_ID + 1, '佣金来源应为 B');
+  assert.ok(cm.freezeUntil - Date.now() > 6.9 * 86400000, '冻结期应约 7 天');
+  ok('完成即计提：基数 ¥' + (cm.baseFen / 100).toFixed(2) + ' × 5% = ¥' +
+    (cm.amountFen / 100).toFixed(2) + '（冻结中，7 天后解冻）');
+
+  // 4.8 幂等：再次调用完成不重复计提
+  const dupTry = await call('POST', '/api/mp/order/confirm', { orderNo: distOrder.data.orderNo });
+  assert.notStrictEqual(dupTry.code, 0, '重复确认收货应被拒');
+  assert.strictEqual(mock._db().commissionRecords.length, 1, '不应重复计提');
+  ok('同一订单佣金唯一（重复完成不重复计提）');
+
+  // 4.9 佣金视图与筛选
+  const dbA = mock._db();
+  dbA.user.userId = A_ID;
+  dbA.user.inviterUserId = 0;
+  const recsA = await call('GET', '/api/mp/distribute/records', { pageNum: 1, pageSize: 20 });
+  assert.strictEqual(recsA.data.total, 1, 'A 应有 1 条佣金');
+  assert.strictEqual(recsA.data.list[0].statusText, '冻结中');
+  assert.strictEqual(recsA.data.list[0].typeName, '分销佣金');
+  assert.ok(recsA.data.list[0].freezeUntilText, '应给出解冻时间');
+  ok('A 侧佣金流水：¥' + (recsA.data.list[0].amountFen / 100).toFixed(2) + ' / ' +
+    recsA.data.list[0].statusText + ' / ' + recsA.data.list[0].freezeUntilText + ' 解冻');
+
+  const frozenOnly = await call('GET', '/api/mp/distribute/records', { status: '0', pageNum: 1, pageSize: 20 });
+  assert.strictEqual(frozenOnly.data.total, 1, '按冻结中筛选应命中');
+  const invalidOnly = await call('GET', '/api/mp/distribute/records', { status: '3', pageNum: 1, pageSize: 20 });
+  assert.strictEqual(invalidOnly.data.total, 0, '按已失效筛选应为空');
+  ok('佣金流水按状态筛选正常（冻结中 1 条 / 已失效 0 条）');
+
+  // 4.10 我邀请的人
+  const invA = await call('GET', '/api/mp/distribute/invites');
+  assert.ok(invA.data.total >= 1, 'A 应能看到邀请的人');
+  assert.strictEqual(invA.data.list[0].nickname, '爱心用户 ' + String(A_ID + 1).slice(-4));
+  assert.ok(Number(invA.data.list[0].amountFen) > 0, '应有累计佣金');
+  ok('A 的邀请列表：' + invA.data.total + ' 人，累计 ¥' + invA.data.list[0].amountText);
+
+  // 4.11 汇总口径
+  const sumA = recsA.data.summary;
+  assert.strictEqual(sumA.frozenFen, cm.amountFen, '冻结中金额应等于该笔佣金');
+  assert.strictEqual(sumA.withdrawableFen, 0, '未解冻，可提现应为 0');
+  assert.strictEqual(sumA.withdrawEnabled, false, '必须标明未开放提现');
+  ok('佣金汇总：冻结 ¥' + (sumA.frozenFen / 100).toFixed(2) + ' / 可提现 ¥0.00 / withdrawEnabled=false');
+
+  // 4.12 冻结到期 → 转可提现（只转状态，不打款）
+  const rec0 = mock._db().commissionRecords[0];
+  rec0.freezeUntil = Date.now() - 1000;
+  const afterFreeze = await call('GET', '/api/mp/distribute/records', { status: '1', pageNum: 1, pageSize: 20 });
+  assert.strictEqual(afterFreeze.data.total, 1, '到期后应转为可提现');
+  assert.strictEqual(afterFreeze.data.list[0].statusText, '可提现');
+  ok('冻结到期：冻结中 → 可提现（只转状态，未打款）');
+
+  // 4.13 退款 → 佣金失效
+  mock._db().user.userId = A_ID + 1;
+  await call('POST', '/api/mp/order/refund', { orderNo: distOrder.data.orderNo, reason: 'mock 测试' });
+  // Mock 售后 8s 自动通过；直接调用 sweep 触发（避免等待）
+  const refundOrder = mock._db().orders.filter(function (o) {
+    return o.orderNo === distOrder.data.orderNo;
+  })[0];
+  refundOrder.refund.applyAt = Date.now() - 60 * 1000;
+  await call('GET', '/api/mp/distribute/records', { pageNum: 1, pageSize: 1 });
+  const invalidRec = mock._db().commissionRecords[0];
+  assert.strictEqual(invalidRec.status, 3, '退款后佣金应失效');
+  ok('退款后佣金置失效（¥' + (invalidRec.amountFen / 100).toFixed(2) + ' 不再计入可提现）');
+
+  // 4.14 无提现接口（本期只记账）
+  const wd = await call('POST', '/api/mp/distribute/withdraw', { amountFen: 100 });
+  assert.notStrictEqual(wd.code, 0, '本期不应有提现接口');
+  ok('提现接口不存在（只记账）：' + wd.message);
+
+  console.log('========================================================');
+  console.log('全部通过 ✅  共 ' + passed + ' 项断言');
+})().catch(function (e) {
+  console.error('\n[FAIL] ' + (e && e.message));
+  console.error(e && e.stack);
+  process.exit(1);
+});

@@ -1,0 +1,283 @@
+.page {
+  min-height: 100vh;
+  background: #F6F2E9;
+}
+
+.fa-body {
+  padding: 23rpx 27rpx 0;
+}
+.fa-sk {
+  height: 260rpx;
+  border-radius: 31rpx;
+  margin-bottom: 23rpx;
+}
+.fa-sk-sm {
+  height: 320rpx;
+}
+
+/* ---------- 审核状态条 ---------- */
+.fa-status {
+  border-radius: 27rpx;
+  padding: 25rpx 27rpx;
+  border: 1rpx solid transparent;
+}
+.fa-status-green {
+  background: #E4F1E9;
+  border-color: #7DBB99;
+}
+.fa-status-amber {
+  background: #FBEEDD;
+  border-color: #E8B67C;
+}
+.fa-status-red {
+  background: #FBEAE9;
+  border-color: #E0A19E;
+}
+.fa-status-ink3 {
+  background: #EFEBE0;
+  border-color: #DCD5C6;
+}
+
+.fa-status-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.fa-status-text {
+  font-size: 29rpx;
+  font-weight: 700;
+  color: #26231E;
+}
+.fa-status-time {
+  margin-top: 10rpx;
+  font-size: 20rpx;
+  color: #6F6A5E;
+}
+.fa-status-desc {
+  margin-top: 10rpx;
+  font-size: 23rpx;
+  line-height: 1.6;
+  color: #6F6A5E;
+}
+.fa-status-reject {
+  margin-top: 12rpx;
+  font-size: 23rpx;
+  line-height: 1.6;
+  color: #B03A34;
+}
+
+/* ---------- 卡片与表单 ---------- */
+.fa-card {
+  margin-top: 23rpx;
+  padding: 27rpx;
+  background: #fff;
+  border-radius: 31rpx;
+  border: 1rpx solid #E9E3D6;
+}
+.fa-card-t {
+  font-size: 29rpx;
+  font-weight: 700;
+  color: #26231E;
+}
+.fa-card-sub {
+  margin-top: 8rpx;
+  font-size: 21rpx;
+  color: #A8A294;
+}
+
+.fa-field {
+  margin-top: 25rpx;
+}
+.fa-label {
+  font-size: 24rpx;
+  color: #6F6A5E;
+}
+.fa-req {
+  color: #D64541;
+  margin-left: 6rpx;
+}
+.fa-input {
+  margin-top: 12rpx;
+  height: 84rpx;
+  padding: 0 23rpx;
+  background: #F8F5EE;
+  border-radius: 19rpx;
+  font-size: 27rpx;
+  color: #26231E;
+}
+.fa-ph {
+  color: #A8A294;
+}
+.fa-picker {
+  display: flex;
+  align-items: center;
+}
+.fa-picker-ph {
+  color: #A8A294;
+}
+
+.fa-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 23rpx;
+  padding: 21rpx 0;
+  border-bottom: 1rpx solid #F1ECE1;
+}
+.fa-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+.fa-val {
+  flex: 1;
+  text-align: right;
+  font-size: 26rpx;
+  color: #26231E;
+}
+
+/* ---------- 材料 ---------- */
+.fa-mat {
+  display: flex;
+  align-items: center;
+  gap: 19rpx;
+  margin-top: 23rpx;
+  padding: 21rpx;
+  background: #F8F5EE;
+  border-radius: 23rpx;
+}
+.fa-mat-thumb {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 19rpx;
+  background: #fff;
+  border: 1rpx solid #E9E3D6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.fa-mat-ic {
+  width: 44rpx;
+  height: 44rpx;
+}
+.fa-mat-info {
+  flex: 1;
+  min-width: 0;
+}
+.fa-mat-name {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #26231E;
+}
+.fa-mat-req {
+  font-size: 18rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 6rpx;
+  background: #FBEAE9;
+  color: #B03A34;
+}
+.fa-mat-opt {
+  font-size: 18rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 6rpx;
+  background: #EFEBE0;
+  color: #6F6A5E;
+}
+.fa-mat-desc {
+  margin-top: 6rpx;
+  font-size: 20rpx;
+  line-height: 1.5;
+  color: #A8A294;
+}
+.fa-mat-file {
+  margin-top: 6rpx;
+  font-size: 20rpx;
+  color: #2E6B4A;
+}
+.fa-mat-act {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
+.fa-mat-btn {
+  font-size: 22rpx;
+  color: #2E6B4A;
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid #7DBB99;
+}
+.fa-mat-del {
+  font-size: 20rpx;
+  color: #A8A294;
+}
+
+.fa-mat-deleted {
+  display: flex;
+  align-items: flex-start;
+  gap: 10rpx;
+  margin-top: 23rpx;
+  padding: 19rpx;
+  background: #E4F1E9;
+  border-radius: 19rpx;
+  font-size: 21rpx;
+  line-height: 1.6;
+  color: #2E6B4A;
+}
+.fa-mat-deleted-ic {
+  width: 28rpx;
+  height: 28rpx;
+  margin-top: 2rpx;
+  flex-shrink: 0;
+}
+
+/* ---------- 授权 ---------- */
+.fa-agree {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  margin-top: 23rpx;
+}
+.fa-agree-t {
+  font-size: 23rpx;
+  color: #26231E;
+}
+.fa-auth-toggle {
+  margin-top: 19rpx;
+  font-size: 23rpx;
+  color: #2E6B4A;
+}
+.fa-auth-body {
+  margin-top: 15rpx;
+  padding: 19rpx;
+  background: #F8F5EE;
+  border-radius: 19rpx;
+}
+.fa-auth-p {
+  font-size: 21rpx;
+  line-height: 1.75;
+  color: #6F6A5E;
+}
+
+.fa-note {
+  margin-top: 23rpx;
+  font-size: 21rpx;
+  line-height: 1.7;
+  color: #A8A294;
+}
+
+/* ---------- 底部操作栏 ---------- */
+.fa-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 19rpx 27rpx;
+  background: #fff;
+  border-top: 1rpx solid #E9E3D6;
+  z-index: 20;
+}

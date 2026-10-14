@@ -1,0 +1,236 @@
+@use './var.scss' as *;
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  font-size: 13px;
+}
+
+/* 数字与品牌标题用衬线体 */
+.num-font,
+.brand-font {
+  font-family: 'Noto Serif SC', Georgia, 'Times New Roman', serif;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* ------------------------------ 滚动条 ------------------------------ */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(168, 162, 148, 0.5);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ------------------------------ 通用布局 ------------------------------ */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.toolbar .spacer {
+  flex: 1;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+
+.two-col {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr;
+  gap: 14px;
+}
+
+.two-col-2 {
+  display: grid;
+  grid-template-columns: 0.85fr 1.5fr;
+  gap: 14px;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+}
+
+.panel {
+  background: var(--paper);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.panel-hd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.panel-hd .t {
+  font-family: 'Noto Serif SC', Georgia, serif;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.panel-hd .sub {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.panel-bd {
+  padding: 16px;
+}
+
+.panel-bd.no-pad {
+  padding: 0;
+}
+
+.text-muted {
+  color: var(--ink-2);
+}
+
+.text-dim {
+  color: var(--ink-3);
+}
+
+.price {
+  font-family: 'Noto Serif SC', Georgia, serif;
+  color: var(--amber-600);
+  font-weight: 700;
+}
+
+.price .cny {
+  font-size: 0.75em;
+  margin-right: 1px;
+}
+
+.up {
+  color: var(--green-500);
+}
+
+.down {
+  color: var(--red);
+}
+
+.ellipsis {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ------------------------------ 表格 ------------------------------ */
+.el-table th.el-table__cell {
+  background: #faf8f1 !important;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.el-table td.el-table__cell {
+  font-size: 13px;
+}
+
+.el-table .el-table__row:hover > td.el-table__cell {
+  background: #fbf9f3 !important;
+}
+
+.el-table {
+  --el-table-border-color: var(--line);
+  --el-table-header-text-color: var(--ink-2);
+}
+
+/* ------------------------------ Element Plus 主题覆盖 ------------------------------ */
+.el-card,
+.el-dialog {
+  border-radius: var(--radius);
+}
+
+.el-button--primary {
+  --el-button-bg-color: var(--green-700);
+  --el-button-border-color: var(--green-700);
+  --el-button-hover-bg-color: var(--green-500);
+  --el-button-hover-border-color: var(--green-500);
+  --el-button-active-bg-color: var(--green-800);
+  --el-button-active-border-color: var(--green-800);
+}
+
+.el-tabs__item.is-active,
+.el-radio-button__original-radio:checked + .el-radio-button__inner {
+  color: var(--green-700);
+}
+
+.el-pagination.is-background .el-pager li.is-active {
+  background-color: var(--green-700);
+}
+
+.el-checkbox__input.is-checked .el-checkbox__inner,
+.el-checkbox__input.is-indeterminate .el-checkbox__inner,
+.el-radio__input.is-checked .el-radio__inner {
+  background-color: var(--green-700);
+  border-color: var(--green-700);
+}
+
+.el-checkbox__input.is-checked + .el-checkbox__label,
+.el-radio__input.is-checked + .el-radio__label {
+  color: var(--green-700);
+}
+
+.el-switch.is-checked .el-switch__core {
+  background-color: var(--green-700);
+  border-color: var(--green-700);
+}
+
+.el-tree-node.is-current > .el-tree-node__content {
+  background: var(--green-100);
+}
+
+/* ------------------------------ 响应式断点（1180 / 900 / 640） ------------------------------ */
+@media (max-width: 1180px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .two-col,
+  .two-col-2,
+  .stat-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}

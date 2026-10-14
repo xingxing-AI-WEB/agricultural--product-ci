@@ -1,0 +1,158 @@
+/** 农户管理（/admin/farmer/*） */
+
+const adminRules = require('../../adminRules');
+const rules = require('../../rules');
+const util = require('../../util');
+const { bizError } = require('../../http');
+const { num, str, effectiveCert, farmerRow, applyCertResult } = require('./_shared');
+
+module.exports = {
+  'GET /api/admin/farmer/summary': {
+    auth: 'admin',
+    handle: function (ctx) {
+      const d = ctx.d;
+      const total = d.farmers.length;
+      const certified = d.farmers.filter(function (f) { return effectiveCert(d, f.farmerId).certStatus === 1; }).length;
+      const villages = {};
+      d.farmers.forEach(function (f) { villages[f.regionFull] = 1; });
+      const incomeTotal = d.farmers.reduce(function (s, f) { return s + f.incomeTotal; }, 0);
+      return {
+        total: total,
+        villageCount: Object.keys(villages).length,
+        certified: certified,
+        certRate: total ? adminRules.round2((certified / total) * 100) : 0,
+        incomeTotalFen: incomeTotal,
+        avgIncomeFen: total ? Math.round(incomeTotal / total) : 0,
+        pending: d.farmers.filter(function (f) { return effectiveCert(d, f.farmerId).certStatus === 0; }).length,
+      };
+    },
+  },
+
+  'GET /api/admin/farmer/list': {
+    auth: 'admin',
+    perm: 'farmer:farmer:view',
+    handle: function (ctx) {
+      let list = ctx.d.farmers.slice();
+      const certStatus = ctx.q.certStatus;
+      if (certStatus !== undefined && certStatus !== '' && certStatus !== null && certStatus !== 'all') {
+        list = list.filter(function (f) { return effectiveCert(ctx.d, f.farmerId).certStatus === num(certStatus); });
+      }
+      const keyword = str(ctx.q.keyword).trim();
+      if (keyword) {
+        list = list.filter(function (f) {
+          return f.name.indexOf(keyword) > -1 || f.regionFull.indexOf(keyword) > -1;
+        });
+      }
+      const mapped = list.map(function (f) { return farmerRow(ctx.d, f); });
+      return rules.paginate(mapped, ctx.q.pageNum, num(ctx.q.pageSize, adminRules.BIZ.PAGE_SIZE));
+    },
+  },
+
+  'GET /api/admin/farmer/detail': {
+    auth: 'admin',
+    perm: 'farmer:farmer:view',
+    handle: function (ctx) {
+      const d = ctx.d;
+      const cert = effectiveCert(d, ctx.q.farmerId);
+      const f = cert.row;
+      const canViewMaterial = adminRules.hasPermission(d, ctx.admin, 'farmer:material:view');
+      return {
+        id: f.farmerId,
+        name: cert.isSelf && f.name ? f.name : f.name,
+        region: f.regionFull || f.regionText || '',
+        disabilityType: f.disabilityType,
+        manageType: f.businessType || f.manageType || '',
+        goodsCount: d.goods.filter(function (g) { return g.farmerId === f.farmerId; }).length,
+        incomeFen: f.incomeTotal || 0,
+        certStatus: cert.certStatus,
+        submitTime: cert.submitTime ? util.formatTime(cert.submitTime, 'YYYY-MM-DD HH:mm:ss') : '',
+        auditTime: cert.auditTime ? util.formatTime(cert.auditTime, 'YYYY-MM-DD HH:mm:ss') : '',
+        auditReason: cert.auditReason || '',
+        // 材料查看权：具备 farmer:material:view 时可见完整手机号，否则脱敏
+        phone: canViewMaterial ? f.phone : adminRules.maskPhone(f.phone),
+        materialDeleted: !!cert.materialDeleted,
+        materialCount: (cert.materials || []).length,
+        goods: d.goods
+          .filter(function (g) { return g.farmerId === f.farmerId; })
+          .map(function (g) {
+            return { id: g.goodsId, name: g.name, priceFen: g.price, stock: g.stock, status: g.status };
+          }),
+        incomeList: (d.farmerIncome || [])
+          .filter(function (r) { return String(r.farmerId) === String(f.farmerId); })
+          .slice(0, 8)
+          .map(function (r) {
+            return { orderNo: r.orderNo, date: r.date, incomeFen: r.incomeFen };
+          }),
+      };
+    },
+  },
+
+  /** 认证材料原图（敏感）：需 farmer:material:view，且每次访问落材料访问记录 */
+  'GET /api/admin/farmer/material': {
+    auth: 'admin',
+    perm: 'farmer:material:view',
+    handle: function (ctx) {
+      const cert = effectiveCert(ctx.d, ctx.q.farmerId);
+      if (cert.materialDeleted || !(cert.materials || []).length) {
+        throw bizError(41001, '认证材料已按合规要求（通过/驳回后 24 小时内）删除或匿名化');
+      }
+      const hit = (cert.materials || []).filter(function (m) { return m.type === str(ctx.q.type); })[0] || cert.materials[0];
+      adminRules.writeMaterialLog(ctx.d, ctx.admin, cert.row.farmerId, cert.row.name, hit.type);
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '农户管理', '查看认证材料', String(cert.row.farmerId), hit.name, {}, { type: hit.type });
+      ctx.save();
+      return {
+        type: hit.type,
+        name: hit.name,
+        url: '/api/admin/farmer/material/file?farmerId=' + cert.row.farmerId + '&type=' + hit.type,
+        note: '演示环境返回占位地址；生产对接 OSS 私有读 + 短时签名 URL',
+      };
+    },
+  },
+
+  'POST /api/admin/farmer/audit': {
+    auth: 'admin',
+    perm: 'farmer:farmer:audit',
+    handle: function (ctx) {
+      const cert = effectiveCert(ctx.d, ctx.q.farmerId);
+      if (cert.certStatus !== 0) throw bizError(40905, '该农户已审核，请刷新');
+      const result = num(ctx.q.result);
+      const reason = str(ctx.q.reason).trim();
+      if (result !== 1 && result !== 2) throw bizError(40008, '审核结果只能是 1 通过 / 2 驳回');
+      if (result === 2 && !reason) throw bizError(40008, '驳回原因必填');
+
+      const before = { certStatus: cert.certStatus };
+      applyCertResult(ctx.d, cert, result, reason, ctx.admin);
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '农户管理', result === 1 ? '审核通过' : '审核驳回',
+        String(cert.row.farmerId), cert.row.name, before, { certStatus: result === 1 ? 1 : 2, reason: reason });
+      adminRules.pushAdminMessage(ctx.d, 'cert',
+        result === 1 ? '农户认证已通过' : '农户认证已驳回',
+        cert.row.name + ' · 已短信通知农户', '/farmer');
+      ctx.save();
+      return { farmerId: cert.row.farmerId, certStatus: result === 1 ? 1 : 2 };
+    },
+  },
+
+  'GET /api/admin/farmer/export': {
+    auth: 'admin',
+    perm: 'farmer:farmer:export',
+    handle: function (ctx) {
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '农户管理', '导出名单', '', '导出农户 ' + ctx.d.farmers.length + ' 条', {}, {});
+      ctx.save();
+      return {
+        filename: '农户名单',
+        header: ['农户名称', '所在地区', '帮扶类型', '在售商品', '累计增收(元)', '认证状态'],
+        rows: ctx.d.farmers.map(function (f) {
+          const row = farmerRow(ctx.d, f);
+          return [
+            row.name,
+            row.region,
+            row.disabilityType + ' · ' + row.manageType,
+            row.goodsCount,
+            (row.incomeFen / 100).toFixed(2),
+            row.certStatus === 1 ? '已认证' : row.certStatus === 0 ? '待审核' : row.certStatus === 2 ? '已驳回' : '未入驻',
+          ];
+        }),
+      };
+    },
+  },
+};

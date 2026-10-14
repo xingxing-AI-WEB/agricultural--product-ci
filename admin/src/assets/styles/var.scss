@@ -1,0 +1,53 @@
+// 设计 Token —— 严格来自《乡助优选运营管理平台.html》设计稿
+
+$green-900: #143a28;
+$green-800: #1d4f36;
+$green-700: #2e6b4a;
+$green-500: #3e8e5f;
+$green-300: #7dbb99;
+$green-100: #e4f1e9;
+
+$amber-700: #c96a20;
+$amber-600: #d97a2e;
+$amber-500: #e8933f;
+$amber-100: #fbeedd;
+
+$bg: #f5f2ea;
+$paper: #ffffff;
+$ink: #24211c;
+$ink-2: #6f6a5e;
+$ink-3: #a8a294;
+$line: #e7e1d2;
+
+$red: #d64541;
+$red-100: #fbe9e8;
+$blue: #3b6ea5;
+$blue-100: #eaf1f8;
+
+$radius: 14px;
+$shadow: 0 6px 20px rgba(52, 60, 44, 0.08);
+
+:root {
+  --green-900: #{$green-900};
+  --green-800: #{$green-800};
+  --green-700: #{$green-700};
+  --green-500: #{$green-500};
+  --green-300: #{$green-300};
+  --green-100: #{$green-100};
+  --amber-700: #{$amber-700};
+  --amber-600: #{$amber-600};
+  --amber-500: #{$amber-500};
+  --amber-100: #{$amber-100};
+  --bg: #{$bg};
+  --paper: #{$paper};
+  --ink: #{$ink};
+  --ink-2: #{$ink-2};
+  --ink-3: #{$ink-3};
+  --line: #{$line};
+  --red: #{$red};
+  --red-100: #{$red-100};
+  --blue: #{$blue};
+  --blue-100: #{$blue-100};
+  --shadow: #{$shadow};
+  --radius: #{$radius};
+}

@@ -1,0 +1,97 @@
+.crow {
+  display: flex;
+  gap: 19rpx;
+  background: #fff;
+  border-radius: 27rpx;
+  padding: 19rpx;
+  border: 1rpx solid #E9E3D6;
+  align-items: center;
+}
+
+.crow-img {
+  width: 142rpx;
+  height: 142rpx;
+  border-radius: 21rpx;
+  overflow: hidden;
+  flex-shrink: 0;
+  position: relative;
+  background: #EFEBE0;
+}
+.crow-pic {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.crow-mask {
+  position: absolute;
+  inset: 0;
+  background: rgba(20, 24, 18, 0.42);
+  color: #fff;
+  font-size: 22rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.crow-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.crow-nm {
+  font-size: 25rpx;
+  line-height: 1.4;
+  color: #26231E;
+}
+
+.crow-fm {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  margin-top: 8rpx;
+}
+.crow-tag {
+  font-size: 18rpx;
+  color: #2E6B4A;
+  border: 1rpx solid #7DBB99;
+  border-radius: 8rpx;
+  padding: 0 8rpx;
+  flex-shrink: 0;
+}
+.crow-farmer {
+  font-size: 20rpx;
+  color: #A8A294;
+  flex: 1;
+  min-width: 0;
+}
+
+.crow-btm {
+  display: flex;
+  align-items: center;
+  margin-top: 12rpx;
+}
+.crow-price {
+  font-size: 31rpx;
+  line-height: 1;
+}
+.crow-sold {
+  font-size: 20rpx;
+  color: #A8A294;
+  margin-left: 12rpx;
+  flex: 1;
+  min-width: 0;
+}
+.crow-add {
+  width: 54rpx;
+  height: 54rpx;
+  border-radius: 50%;
+  background: #2E6B4A;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.crow-add-ic {
+  width: 25rpx;
+  height: 25rpx;
+}

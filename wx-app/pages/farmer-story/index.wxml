@@ -1,0 +1,58 @@
+<view class="page">
+  <nav-bar mode="title" title="农户故事" back="{{true}}" />
+
+  <block wx:if="{{farmer}}">
+    <!-- 农户头卡 -->
+    <view class="fs-head">
+      <view class="fs-av">
+        <view class="ic ic-user-white fs-av-ic"></view>
+      </view>
+      <view class="fs-nm">{{farmer.name}}</view>
+      <view class="fs-tags">
+        <text class="fs-tag">{{farmer.disabilityType}}残疾</text>
+        <text class="fs-tag">{{farmer.businessType}}</text>
+        <text class="fs-tag">{{farmer.region}}</text>
+      </view>
+      <view class="fs-income">
+        <text class="fs-income-num serif">¥{{incomeText}}<text class="fs-income-u">万</text></text>
+        <text class="fs-income-lb">平台累计带动增收</text>
+      </view>
+    </view>
+
+    <!-- 故事 -->
+    <view class="fs-card">
+      <view class="fs-title">农户故事</view>
+      <view class="fs-story">{{farmer.story}}</view>
+      <view class="fs-auth">
+        <view class="ic ic-shield-check-green fs-auth-ic"></view>
+        <text>{{farmer.authNote}}</text>
+      </view>
+    </view>
+
+    <!-- 该农户的农货 -->
+    <view wx:if="{{goods.length}}" class="fs-goods-hd">TA 家的农货</view>
+    <view wx:if="{{goods.length}}" class="fs-grid">
+      <goods-card
+        wx:for="{{goods}}"
+        wx:key="goodsId"
+        goods="{{item}}"
+        from="farmer_story"
+        bind:tap="onGoodsTap"
+        bind:add="onGoodsAdd"
+      />
+    </view>
+
+    <!-- 合规提示 -->
+    <view class="fs-notice">
+      <view class="ic ic-shield-green fs-notice-ic"></view>
+      <text>为保护农户隐私，平台不展示其身份证件与残疾证件信息，仅展示经脱敏处理的身份类型与地区。</text>
+    </view>
+  </block>
+
+  <view wx:elif="{{loading}}" class="fs-card sk" style="height:300rpx;margin:23rpx 27rpx"></view>
+
+  <view wx:else class="fs-fail">
+    <view class="fs-fail-t">故事加载失败</view>
+    <view class="fs-fail-btn" bindtap="onRetry">重新加载</view>
+  </view>
+</view>

@@ -1,0 +1,51 @@
+<view class="sc {{mode === 'compact' ? 'sc-compact' : ''}}" bindtap="onTap">
+  <!-- 门店头像：没有 logo 时用名称首字占位，避免图片空白 -->
+  <view class="sc-logo">
+    <image wx:if="{{shop.logo}}" class="sc-logo-img" src="{{shop.logo}}" mode="aspectFill" />
+    <text wx:else class="sc-logo-txt">{{shop.name}}</text>
+  </view>
+
+  <view class="sc-main">
+    <!-- 第一行：门店名 + 距离 -->
+    <view class="sc-row1">
+      <text class="sc-name clamp1">{{shop.name}}</text>
+      <view wx:if="{{distanceText}}" class="sc-dist {{tierClass}}">
+        <view class="ic ic-location-green sc-dist-ic"></view>
+        <text>{{distanceText}}</text>
+      </view>
+    </view>
+
+    <!-- 第二行：类型 + 评分 + 距离档位 -->
+    <view class="sc-row2">
+      <text class="sc-type">{{typeLabel}}</text>
+      <text class="sc-score">{{scoreText}}分</text>
+      <text wx:if="{{soldText}}" class="sc-sold">{{soldText}}</text>
+    </view>
+
+    <!-- 第三行：履约能力（自提 / 配送） -->
+    <view class="sc-row3">
+      <view class="sc-ful">
+        <view wx:if="{{canPickup}}" class="sc-ff">
+          <view class="ic ic-store-green sc-ff-ic"></view>
+          <text>到店自提</text>
+        </view>
+        <view wx:if="{{canDelivery}}" class="sc-ff">
+          <view class="ic ic-truck-green sc-ff-ic"></view>
+          <text>{{feeText}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 第四行：营业时间 + 地址 -->
+    <view class="sc-row4">
+      <text wx:if="{{shop.businessHours}}" class="sc-hours ellipsis">{{shop.businessHours}}</text>
+      <text class="sc-addr ellipsis">{{shop.district}}{{shop.address}}</text>
+    </view>
+  </view>
+
+  <!-- 右侧：档位标签 + 电话 -->
+  <view class="sc-side">
+    <view wx:if="{{showTier}}" class="sc-tier {{tierClass}}">{{tierLabel}}</view>
+    <view wx:if="{{shop.phone}}" class="ic ic-phone-green sc-call" catchtap="onCall"></view>
+  </view>
+</view>

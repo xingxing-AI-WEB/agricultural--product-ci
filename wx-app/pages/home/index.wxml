@@ -1,0 +1,190 @@
+<view class="page">
+  <!-- 顶部导航：搜索框 + 消息铃铛 -->
+  <nav-bar mode="search" searchText="搜索农副产品 / 助残农户" bind:search="onSearchTap">
+    <view slot="right" class="bell" bindtap="onBellTap">
+      <view class="ic ic-bell-ink bell-ic"></view>
+      <view wx:if="{{unread > 0}}" class="bell-badge">{{unread > 99 ? '99+' : unread}}</view>
+    </view>
+  </nav-bar>
+
+  <!-- Banner 轮播 -->
+  <view class="banner-wrap">
+    <swiper
+      wx:if="{{banners.length}}"
+      class="banner"
+      circular="{{banners.length > 1}}"
+      autoplay="{{bannerAutoplay && banners.length > 1}}"
+      interval="3500"
+      duration="500"
+      current="{{bannerIndex}}"
+      bindchange="onBannerChange"
+    >
+      <swiper-item wx:for="{{banners}}" wx:key="id">
+        <view class="banner-item" data-index="{{index}}" bindtap="onBannerTap">
+          <image class="banner-pic" src="{{item.image}}" mode="aspectFill" />
+          <view class="banner-title">{{item.title}}</view>
+        </view>
+      </swiper-item>
+    </swiper>
+    <view wx:else class="banner banner-sk sk"></view>
+
+    <!-- 自定义圆点：当前页为胶囊形 -->
+    <view wx:if="{{banners.length > 1}}" class="banner-dots">
+      <view
+        wx:for="{{banners}}"
+        wx:key="id"
+        class="dot {{bannerIndex === index ? 'on' : ''}}"
+      ></view>
+    </view>
+  </view>
+
+  <!-- 金刚区：4 列 × 2 行 -->
+  <view class="grid8">
+    <view
+      wx:for="{{navs}}"
+      wx:key="categoryKey"
+      class="grid8-cell"
+      data-item="{{item}}"
+      bindtap="onNavTap"
+    >
+      <view class="grid8-icn" style="background:{{item.bg}}">
+        <view class="ic ic-{{item.icon}}-{{item.iconColor}} grid8-ic"></view>
+      </view>
+      <text class="grid8-lb">{{item.name}}</text>
+    </view>
+  </view>
+
+  <!-- v0.4 社区电商：周边好店（转型主路径，置于助残专区之前） -->
+  <view class="nearby">
+    <view class="nearby-hd">
+      <view class="nearby-hd-l">
+        <text class="nearby-title serif">身边的好店</text>
+        <view class="nearby-loc">
+          <view class="ic ic-location-green nearby-loc-ic"></view>
+          <text class="nearby-loc-t">{{locText}}</text>
+          <text wx:if="{{locDenied}}" class="nearby-loc-set" catchtap="onOpenSetting">去设置</text>
+        </view>
+      </view>
+      <view class="nearby-more" bindtap="onGoShopList">
+        <text>全部 {{nearbyShops.length}} 家</text>
+        <view class="ic ic-arrow-right-ink3 nearby-more-ic"></view>
+      </view>
+    </view>
+
+    <!-- 分层提示：告诉用户「优先展示 1km / 1-2km」的口径 -->
+    <view wx:if="{{nearbyShops.length}}" class="nearby-tiers">
+      <view class="nearby-tier t0">
+        <text class="nearby-tier-n">{{nearbyTiers.near}}</text>
+        <text class="nearby-tier-l">1km 内</text>
+      </view>
+      <view class="nearby-tier t1">
+        <text class="nearby-tier-n">{{nearbyTiers.mid}}</text>
+        <text class="nearby-tier-l">1-2km</text>
+      </view>
+      <view class="nearby-hint">{{nearbyHint}}</view>
+    </view>
+
+    <scroll-view
+      wx:if="{{nearbyShops.length}}"
+      class="nearby-scroll"
+      scroll-x="{{true}}"
+      enhanced="{{true}}"
+      show-scrollbar="{{false}}"
+    >
+      <view class="nearby-track">
+        <shop-card
+          wx:for="{{nearbyShops}}"
+          wx:key="shopId"
+          shop="{{item}}"
+          mode="compact"
+          from="home_nearby"
+          bind:tap="onShopTap"
+        />
+      </view>
+    </scroll-view>
+
+    <view wx:elif="{{nearbyLoading}}" class="nearby-scroll">
+      <view class="nearby-track">
+        <view wx:for="{{[1,2]}}" wx:key="*this" class="nearby-sk sk"></view>
+      </view>
+    </view>
+
+    <view wx:else class="nearby-empty" bindtap="onGoShopList">
+      <view class="ic ic-store-ink3 nearby-empty-ic"></view>
+      <text class="nearby-empty-t">附近暂未找到门店，试试扩大范围</text>
+    </view>
+  </view>
+
+  <!-- 助残专区 -->
+  <view wx:if="{{charity}}" class="charity">
+    <view class="charity-hd">
+      <text class="charity-title serif">{{charity.title}}</text>
+      <text class="charity-sub">{{charity.subTitle}}</text>
+    </view>
+    <view class="charity-desc">{{charity.desc}}</view>
+    <view class="charity-photos">
+      <view wx:for="{{charity.images}}" wx:key="image" class="charity-ph">
+        <image class="charity-pic" src="{{item.image}}" mode="aspectFill" />
+        <view class="charity-lbl">{{item.label}}</view>
+      </view>
+    </view>
+    <view class="charity-enter" bindtap="onCharityTap">
+      <text>进入助残专区</text>
+      <view class="ic ic-arrow-right-white charity-enter-ic"></view>
+    </view>
+  </view>
+
+  <!-- 平台数据条 -->
+  <view class="stats">
+    <view class="stats-it">
+      <view class="stats-num serif"><text class="stats-unit">¥</text>{{incomeWan}}<text class="stats-unit">万</text></view>
+      <view class="stats-lb">累计带动增收</view>
+    </view>
+    <view class="stats-it">
+      <view class="stats-num serif">{{stat ? stat.farmerCount : '-'}}<text class="stats-unit">户</text></view>
+      <view class="stats-lb">帮扶残疾人农户</view>
+    </view>
+    <view class="stats-it">
+      <view class="stats-num serif">{{stat ? stat.villageCount : '-'}}<text class="stats-unit">个</text></view>
+      <view class="stats-lb">覆盖乡村</view>
+    </view>
+  </view>
+
+  <!-- 推荐商品 -->
+  <sec-title title="助农好物推荐" extra="全部" bind:extra="onGoAll" />
+
+  <view wx:if="{{firstLoading}}" class="goods-grid">
+    <view wx:for="{{[1,2,3,4]}}" wx:key="*this" class="goods-sk">
+      <view class="goods-sk-img sk"></view>
+      <view class="goods-sk-l1 sk"></view>
+      <view class="goods-sk-l2 sk"></view>
+    </view>
+  </view>
+
+  <block wx:elif="{{goods.length}}">
+    <view class="goods-grid">
+      <goods-card
+        wx:for="{{goods}}"
+        wx:key="goodsId"
+        goods="{{item}}"
+        from="home_rec"
+        bind:tap="onGoodsTap"
+        bind:add="onGoodsAdd"
+      />
+    </view>
+    <view wx:if="{{listLoading}}" class="list-tip">正在加载…</view>
+    <view wx:elif="{{!hasMore}}" class="list-tip">— 已经到底啦 —</view>
+  </block>
+
+  <empty
+    wx:elif="{{listFailed}}"
+    icon="warn"
+    iconColor="ink3"
+    text="推荐商品加载失败"
+    actionText="重新加载"
+    bind:action="onRetryGoods"
+  />
+  <empty wx:else icon="box" iconColor="ink3" text="暂无推荐商品" />
+
+  <view class="pb-tab"></view>
+</view>

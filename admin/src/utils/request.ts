@@ -1,0 +1,108 @@
+/** 统一请求封装：鉴权 / 错误码 / loading / Mock 分流 */
+
+import axios, { type AxiosRequestConfig } from 'axios'
+import { ElMessage } from 'element-plus'
+import { handleMockRequest } from '@/mock'
+import { storage, TOKEN_KEY, USER_KEY } from './storage'
+
+export interface ApiResponse<T = unknown> {
+  code: number
+  message: string
+  data: T
+  traceId: string
+}
+
+export interface RequestOptions {
+  url: string
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
+  params?: Record<string, unknown>
+  data?: Record<string, unknown>
+  /** 静默：不弹全局错误提示，由调用方处理 */
+  silent?: boolean
+}
+
+const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'
+const API_BASE = import.meta.env.VITE_API_BASE || '/api'
+
+let onUnauthorized: (() => void) | null = null
+
+export function setUnauthorizedHandler(fn: () => void): void {
+  onUnauthorized = fn
+}
+
+function getToken(): string {
+  return storage.get<string>(TOKEN_KEY, '')
+}
+
+function handleUnauthorized(): void {
+  storage.remove(TOKEN_KEY)
+  storage.remove(USER_KEY)
+  if (onUnauthorized) onUnauthorized()
+}
+
+const http = axios.create({
+  baseURL: API_BASE,
+  timeout: 15000,
+})
+
+http.interceptors.request.use((config) => {
+  const token = getToken()
+  if (token) {
+    config.headers = config.headers ?? {}
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
+})
+
+export async function request<T = unknown>(options: RequestOptions): Promise<T> {
+  const method = options.method ?? 'GET'
+  const silent = options.silent ?? false
+
+  try {
+    let res: ApiResponse<T>
+
+    if (USE_MOCK) {
+      res = (await handleMockRequest<T>({
+        url: `${API_BASE}${options.url}`,
+        method,
+        params: options.params,
+        data: options.data,
+        token: getToken(),
+      })) as ApiResponse<T>
+    } else {
+      const config: AxiosRequestConfig = {
+        url: options.url,
+        method,
+        params: options.params,
+        data: options.data,
+      }
+      const raw = await http.request<ApiResponse<T>>(config)
+      res = raw.data
+    }
+
+    if (res.code === 0) return res.data
+
+    if (res.code >= 40100 && res.code < 40200) {
+      handleUnauthorized()
+      if (!silent) ElMessage.error(res.message || '登录已失效，请重新登录')
+      throw new Error(res.message || 'unauthorized')
+    }
+
+    if (!silent) ElMessage.error(res.message || '操作失败')
+    throw new Error(res.message || 'business error')
+  } catch (err) {
+    const e = err as Error & { code?: string }
+    if (e?.code === 'ERR_NETWORK') {
+      if (!silent) ElMessage.error('网络异常，请检查服务端是否可用')
+    }
+    throw err
+  }
+}
+
+export const get = <T = unknown>(url: string, params?: Record<string, unknown>, silent = false) =>
+  request<T>({ url, method: 'GET', params, silent })
+
+export const post = <T = unknown>(url: string, data?: Record<string, unknown>, silent = false) =>
+  request<T>({ url, method: 'POST', data, silent })
+
+export const isMockMode = USE_MOCK

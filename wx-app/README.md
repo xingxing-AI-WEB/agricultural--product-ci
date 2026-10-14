@@ -1,0 +1,147 @@
+# 乡助优选 · 微信小程序端（wx-app）
+
+残疾人农副产品销售平台的小程序端。**原生微信小程序**，零 npm 依赖，可直接被微信开发者工具导入运行；内置完整 Mock 数据层，**不连后端也能走通「浏览 → 加购 → 下单 → 支付 → 收货 → 售后」全链路**，并已补齐**农户侧（助残农户端）**：认证材料提交、认证状态、只读收益账单、材料访问记录。
+
+> 需求基线与技术方案见同目录 [`乡助优选-小程序端开发设计文档.md`](./乡助优选-小程序端开发设计文档.md)。
+
+---
+
+## 一、快速开始
+
+### 0. 接真实后端（当前默认，`ENV = 'dev'`）
+
+```bash
+cd ../server && npm install && node tools/setup_mysql.js && node src/app.js
+# 首次需在 server/.env 配置 DB_USER / DB_PASSWORD（MySQL 8）
+# 只想离线演示：DB_DRIVER=json node src/app.js  +  把 config/index.js 的 ENV 改回 'mock'
+```
+
+后端起来后，按下面「1. 用微信开发者工具跑」导入本目录即可；小程序会自动 `wx.login → /api/mp/auth/login` 拿 token。
+`config/index.js` 已把 `dev` 环境的 `baseUrl` 指向 `http://127.0.0.1:8080`。
+
+> 想离线演示（不启动后端）：把 `config/index.js` 的 `ENV` 改回 `'mock'`，走包内 Mock 数据层，其余代码不用动。
+
+### 1. 用微信开发者工具跑
+
+1. 打开**微信开发者工具** → 导入项目 → 目录选择本目录（`wx-app`）。
+2. AppID 选**测试号**或「不使用 AppID（游客模式）」（`project.config.json` 已置 `touristappid`）。
+3. 详情 → 本地设置 → 勾选**「不校验合法域名、web-view（业务域名）、TLS 版本以及 HTTPS 证书」**（连本机后端必须勾）。
+4. 编译即可预览。
+
+### 2. 没装开发者工具（静态校验 + 视觉预览）
+
+```bash
+python tools/verify.py            # 静态校验：语法/路由/组件/图标/资源/接口对齐
+node tools/smoke_mock.js          # 链路自测：买家主链路回归 + 农户侧认证/账单/留痕（27 项断言）
+node tools/e2e_backend.js         # 契约自测：用本工程真实 api/mp.js 打真实后端（37 项断言，需先起 server）
+python tools/render_preview.py    # 生成 preview/index.html（可浏览器直接打开，支持 ?page=N 看单页）
+python tools/shoot_preview.py     # 无头 Chrome 逐页截图到 preview/shots/
+```
+
+`render_preview.py` 每次渲染后都会自检（`{{}}` 是否泄漏、图片是否缺 `src`、页面是否渲染过短），**自检不通过就不要拿预览结果核对视觉**。
+
+> `shoot_preview.py` 会逐页拉起无头 Chrome；若环境限制导致中途失败，可用 `--only farmer` 分批截。
+
+### 3. 切到真实后端
+
+`config/index.js` 顶部三选一：
+
+```js
+const ENV = 'mock';   // 包内 Mock，离线演示
+const ENV = 'dev';    // 本机后端 http://127.0.0.1:8080（默认）
+const ENV = 'prod';   // 生产后端，改 BASE_URL.prod 即可
+```
+
+`ENV` 非 `mock` 时 `config.mock.enable` 自动为 `false`，请求走 `wx.request`；
+上线前在微信公众平台配置 request 合法域名（生产必须 HTTPS）。
+
+> 接口契约、鉴权、状态机、运费、库存、合规删除全部在服务端，见 [`../server/README.md`](../server/README.md)。
+
+---
+
+## 二、目录结构
+
+```
+wx-app/
+├─ app.js / app.json / app.wxss      全局入口、16 页面注册、自定义导航栏、设计 Token
+├─ project.config.json               开发者工具工程配置（touristappid / libVersion 3.5.0）
+├─ config/index.js                   ENV、Mock 开关、业务常量、分类表、订单状态机、文案枚举
+├─ api/mp.js                         34 个接口，路径严格对齐开发文档第 7 章
+├─ mock/
+│  ├─ data.js                        8 农户 / 7 分类 / 16 商品(含 SKU) / 2 Banner / 地址 / 消息 / 热词
+│  └─ index.js                       Mock 路由表 + Storage 持久化 + 订单超时/自动发货/售后审核 sweep
+├─ store/                            极简发布订阅 Store：cart.js（购物车）/ user.js（用户与角标）
+├─ utils/
+│  ├─ request.js                     统一请求：自动带 token、Mock 分流、401 静默重登重放
+│  ├─ auth.js                        wx.login 换 token（并发去重/过期判断）/ saveProfile（头像昵称填写能力）/ logout / relogin
+│  ├─ money.js                       金额：全链路以「分」传输，展示两位小数
+│  ├─ util.js                        时间/倒计时/订单号/脱敏/节流
+│  ├─ track.js                        埋点（Mock 下 console + 缓冲）
+│  └─ icons.wxss                     278 个图标类（由 tools/gen_icons.py 生成，勿手改）
+├─ components/                       nav-bar / goods-card / goods-row / stepper / empty / sec-title
+├─ custom-tab-bar/                   自定义 TabBar（4 项，购物车角标）
+├─ pages/                            16 个页面（home 首页 / category 分类 / goods-list 列表 /
+│                                    goods-detail 详情 / cart 购物车 / order-confirm 下单 /
+│                                    order-list 订单 / order-detail 订单详情 / refund-apply 售后 /
+│                                    mine 我的 / search 搜索 / farmer-list 助残专区 /
+│                                    farmer-story 农户故事 / address-list+address-edit 地址 /
+│                                    message 消息中心 / farmer-center 农户中心 /
+│                                    farmer-apply 农户认证 / farmer-income 收益账单 /
+│                                    farmer-material-log 材料访问记录）
+├─ assets/images/                    19 张本地图（免域名白名单，可离线跑）
+├─ tools/                            gen_icons.py / fetch_images.py / verify.py / smoke_mock.js /
+│                                    e2e_backend.js / render_preview.py / shoot_preview.py
+└─ preview/                          index.html（单页 HTML 预览）+ shots/（逐页截图）
+```
+
+规模：41 个 js / 31 个 json / 20 个页面（各 4 文件）/ 6 个公共组件 / 39 个接口 ↔ 39 条 Mock 路由（同一份契约由 `server/` 真实实现）。
+页面分两段：**买家侧 16 页**（浏览 → 交易 → 售后 → 个人中心）+**农户侧 4 页**（认证 / 工作台 / 收益账单 / 材料留痕）。
+
+---
+
+## 三、关键实现约定
+
+| 主题 | 约定 |
+| --- | --- |
+| 金额 | 全链路以**分**（整数）传输计算，展示统一走 `utils/money.js`。**禁止在 WXML 里做 `/100` 运算** |
+| 订单状态 | 单一映射表 `config.ORDER_STATUS`：0 待付款 / 1 待发货 / 2 待收货 / 3 已完成 / 4 已取消 / 5 售后中 / 6 已退款 |
+| 订单超时 | 待付款 15 分钟自动取消并**释放库存**（Mock 侧 `sweep()` 模拟） |
+| 运费 | 满 ¥99 包邮；偏远地区加收；**互斥不叠加**（已达包邮门槛不再加收） |
+| 购物车 | 按 `goodsId + skuId` 判重合并，单 SKU 上限 99；减到 0 移除（撤销 Toast，非二次确认弹窗） |
+| 爱心值 | 每完成 1 单 +1，**只展示不抵扣**；口径 = 基线 + 已完成订单数 |
+| 合规红线 | 农户信息只输出**脱敏字段**（残疾类型 + 省市级），**不展示**身份证号 / 残疾证号；不碰资金池 |
+| 图片 | 零外链：图标为内联 SVG（`utils/icons.wxss`），实拍图为本地压缩 JPG（`assets/images/`） |
+| 农户侧 | 与运营端同源：认证状态 `0 待审核 / 1 已认证 / 2 已驳回`（未入驻为 `-1`）；**农户端不展示身份证号 / 残疾证号**，证件材料审核通过后 24h 内删除并留痕；收益账单只读、T+1 人工结算、**不支持自助提现**（Q12） |
+
+---
+
+## 四、常见改动入口
+
+- **改文案 / 枚举**：`config/index.js`（分类、订单状态、退款原因、页面文案映射）
+- **改 Mock 数据**：`mock/data.js`（商品、农户、Banner、平台数据）；`mock/index.js`（路由与业务逻辑）
+- **加接口**：先在 `api/mp.js` 加方法，再到 `mock/index.js` 注册同名路由，最后跑 `tools/verify.py` 确认对齐
+- **加图标**：在 `tools/gen_icons.py` 的 `ICONS` 里加 SVG path → 重跑脚本生成 `utils/icons.wxss` → `tools/verify.py` 会校验引用
+- **改配色**：`app.wxss` 顶部的 CSS 变量（`--green-700` 主色 / `--amber-500` 点缀 / `--cream` 背景）
+
+---
+
+## 五、已知问题（需产品/设计拍板）
+
+1. ~~**「我的」功能列表图标几乎不可见**~~ —— **已修复（v1.2）**：改为「浅色底 + 深绿图标」（方案 B），对比度约 5.0:1，与订单入口图标风格一致。改动仅 `pages/mine/index.js` 的 `functions[].color`，回退同样是一行。
+2. **部分素材自带烧字** —— `banner-1.jpg` / `banner-2.jpg` / `charity-1.jpg` / `charity-2.jpg` 是设计稿占位图，图片本身烧了文案（如「助残增收 · 农货直供」「竹编工坊 · 非遗传承」），与页面叠加的文字重复，且被 `aspectFill` 裁切后顶部文字只剩一半。上线前需替换为无文字实拍图。
+3. **全部素材为设计稿占位图** —— `assets/images/` 19 张图与真实拍摄效果有差距，上线前统一替换。
+
+详见设计文档第 16 章。
+
+---
+
+## 六、提交前自检
+
+```bash
+python tools/verify.py            # 必须「全部校验通过 ✅」
+node tools/smoke_mock.js          # 必须「全部通过 ✅ 共 27 项断言」（Mock 层）
+node tools/e2e_backend.js         # 必须「全部通过 ✅ 共 37 项断言」（真实后端契约，需先起 server）
+python tools/render_preview.py    # 必须「全部页面渲染自检通过 ✅」
+```
+
+全绿再提测。

@@ -1,0 +1,111 @@
+.page {
+  min-height: 100vh;
+  background: #F6F2E9;
+}
+
+.msg-readall {
+  font-size: 25rpx;
+  color: #2E6B4A;
+  padding: 0 8rpx;
+}
+
+.msg-tabs {
+  display: flex;
+  background: #fff;
+  border-bottom: 1rpx solid #E9E3D6;
+}
+.msg-tab {
+  flex: 1;
+  text-align: center;
+  padding: 21rpx 0;
+  font-size: 25rpx;
+  color: #6F6A5E;
+  position: relative;
+}
+.msg-tab.on {
+  color: #2E6B4A;
+  font-weight: 600;
+}
+.msg-tab.on::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 0;
+  width: 40rpx;
+  height: 5rpx;
+  border-radius: 4rpx;
+  background: #2E6B4A;
+}
+
+.msg-body {
+  padding-top: 19rpx;
+}
+.msg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 17rpx;
+  padding: 0 27rpx 40rpx;
+}
+.msg-sk {
+  height: 170rpx;
+  border-radius: 27rpx;
+}
+
+.msg-card {
+  display: flex;
+  gap: 19rpx;
+  background: #fff;
+  border-radius: 27rpx;
+  border: 1rpx solid #E9E3D6;
+  padding: 23rpx;
+}
+.msg-card.unread {
+  border-color: #7DBB99;
+  background: #FBFDFA;
+}
+.msg-ic {
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 21rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.msg-icn {
+  width: 38rpx;
+  height: 38rpx;
+}
+.msg-info {
+  flex: 1;
+  min-width: 0;
+}
+.msg-hd {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+.msg-title {
+  font-size: 27rpx;
+  font-weight: 600;
+  color: #26231E;
+}
+.msg-dot {
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  background: #D64541;
+  flex-shrink: 0;
+}
+.msg-content {
+  font-size: 23rpx;
+  color: #6F6A5E;
+  line-height: 1.7;
+  margin-top: 10rpx;
+}
+.msg-time {
+  font-size: 20rpx;
+  color: #A8A294;
+  margin-top: 10rpx;
+}

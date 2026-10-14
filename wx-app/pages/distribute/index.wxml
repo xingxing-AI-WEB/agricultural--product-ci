@@ -1,0 +1,148 @@
+<view class="page">
+  <nav-bar mode="title" title="我的分销" back="{{true}}" bg="#FFFFFF" />
+
+  <view wx:if="{{loading}}" class="dp-body">
+    <view class="dp-sk sk"></view>
+    <view class="dp-sk dp-sk-sm sk"></view>
+  </view>
+
+  <view wx:elif="{{failed}}" class="dp-body">
+    <empty
+      icon="warn"
+      iconColor="ink3"
+      text="分销信息加载失败"
+      desc="请检查网络后重试"
+      actionText="重新加载"
+      bind:action="onRetry"
+    />
+  </view>
+
+  <block wx:else>
+    <!-- 佣金汇总卡 -->
+    <view class="dp-sum">
+      <view class="dp-sum-lb">累计佣金（元）</view>
+      <view class="dp-sum-n serif">{{totalText}}</view>
+      <view class="dp-sum-sub">{{levelText}}分销 · 佣金 {{rateText}} · 下单人完成订单后冻结 {{freezeDaysText}} 天</view>
+      <view class="dp-sum-grid">
+        <view class="dp-sum-it">
+          <view class="dp-sum-v">{{frozenText}}</view>
+          <view class="dp-sum-k">冻结中</view>
+        </view>
+        <view class="dp-sum-it">
+          <view class="dp-sum-v">{{withdrawableText}}</view>
+          <view class="dp-sum-k">可提现</view>
+        </view>
+        <view class="dp-sum-it">
+          <view class="dp-sum-v">{{invalidText}}</view>
+          <view class="dp-sum-k">已失效</view>
+        </view>
+      </view>
+      <!-- 本期只记账：withdrawEnabled 为 false 时不渲染任何提现按钮 -->
+      <view wx:if="{{withdrawEnabled}}" class="dp-sum-btn">申请提现</view>
+      <view wx:else class="dp-sum-lock">本期只记账，暂未开放提现</view>
+    </view>
+
+    <!-- 我的邀请码 -->
+    <view class="dp-code">
+      <view class="dp-code-lb">我的邀请码</view>
+      <view class="dp-code-v serif">{{inviteCode}}</view>
+      <view class="dp-code-btn" bindtap="onCopyCode">复制邀请码</view>
+      <view class="dp-code-tip">好友输入该邀请码后即与你建立一级邀请关系</view>
+    </view>
+
+    <!-- 我的邀请人 -->
+    <view class="dp-card">
+      <view class="dp-card-t">我的邀请人</view>
+      <view wx:if="{{bound}}" class="dp-inv">
+        <view class="dp-inv-n">{{inviterNickname}}</view>
+        <view class="dp-inv-d">绑定于 {{inviterBindTimeText}} · 关系已固定，不可更改</view>
+      </view>
+      <view wx:else class="dp-inv">
+        <view class="dp-inv-d">还没有邀请人。填写好友邀请码即可绑定，绑定后永久有效。</view>
+        <view class="dp-inv-btn" bindtap="onOpenBind">填写邀请码</view>
+      </view>
+    </view>
+
+    <!-- 我邀请的人 -->
+    <view wx:if="{{invites.length}}" class="dp-card">
+      <view class="dp-card-t">我邀请的人（{{invites.length}}）</view>
+      <view wx:for="{{invites}}" wx:key="userId" class="dp-inv-item">
+        <view class="dp-inv-item-l">
+          <view class="dp-inv-item-n">{{item.nickname}}</view>
+          <view class="dp-inv-item-d">{{item.bindTimeText}} 绑定 · {{item.orderCount}} 笔佣金</view>
+        </view>
+        <view class="dp-inv-item-r">+{{item.amountText}}</view>
+      </view>
+    </view>
+
+    <!-- 佣金流水 -->
+    <view class="dp-tabs">
+      <view
+        wx:for="{{tabs}}"
+        wx:key="key"
+        class="dp-tab {{tab === item.key ? 'on' : ''}}"
+        data-key="{{item.key}}"
+        bindtap="onTabTap"
+      >{{item.name}}</view>
+    </view>
+
+    <view class="dp-list">
+      <view wx:if="{{!list.length}}" class="dp-empty">
+        <empty
+          icon="order"
+          iconColor="ink3"
+          text="暂无佣金记录"
+          desc="好友完成订单后，佣金会出现在这里"
+        />
+      </view>
+      <view wx:for="{{list}}" wx:key="id" class="dp-item">
+        <view class="dp-item-hd">
+          <view class="dp-item-t">{{item.typeName}}</view>
+          <view class="dp-item-amt">+{{item.amountText}}</view>
+        </view>
+        <view class="dp-item-meta">
+          <text>订单 {{item.orderNo}}</text>
+          <text class="dp-item-dot">·</text>
+          <text>商品金额 ¥{{item.baseText}} × {{item.rate * 100}}%</text>
+        </view>
+        <view class="dp-item-ft">
+          <view class="dp-item-tag {{item.statusClass}}">{{item.statusText}}</view>
+          <view class="dp-item-date">
+            {{item.status === 0 ? (item.freezeUntilText + ' 解冻') : item.createTime}}
+          </view>
+        </view>
+      </view>
+      <view wx:if="{{list.length && !hasMore}}" class="dp-more">没有更多了</view>
+    </view>
+
+    <!-- 规则说明 -->
+    <view class="dp-note">
+      <view class="dp-note-p">· {{rulesNote}}</view>
+      <view class="dp-note-p">· 计佣基数为商品金额，不含配送费；自己下单不产生佣金。</view>
+      <view class="dp-note-p">· 邀请关系为一级且永久绑定，避免重复返佣；订单退款后该笔佣金失效。</view>
+      <view wx:if="{{nextFreezeText}}" class="dp-note-p">· 最近一笔冻结佣金{{nextFreezeText}}。</view>
+    </view>
+  </block>
+
+  <!-- 绑定邀请码弹层 -->
+  <view wx:if="{{showBind}}" class="dp-mask" bindtap="onCloseBind">
+    <view class="dp-modal" catchtap="noop">
+      <view class="dp-modal-t">填写邀请码</view>
+      <view class="dp-modal-d">请输入好友的 6 位邀请码，绑定后不可更改</view>
+      <input
+        class="dp-modal-input"
+        value="{{inputCode}}"
+        placeholder="例如 8FUJCR"
+        placeholder-class="dp-modal-ph"
+        maxlength="6"
+        bindinput="onInputCode"
+      />
+      <view class="dp-modal-btns">
+        <view class="dp-modal-btn dp-modal-btn-ghost" bindtap="onCloseBind">取消</view>
+        <view class="dp-modal-btn dp-modal-btn-primary {{submitting ? 'is-disabled' : ''}}" bindtap="onSubmitBind">
+          {{submitting ? '绑定中…' : '确认绑定'}}
+        </view>
+      </view>
+    </view>
+  </view>
+</view>

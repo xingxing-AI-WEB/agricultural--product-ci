@@ -1,0 +1,69 @@
+/**
+ * 上传物落盘（小程序头像等）
+ *
+ * 为什么自己落盘：本项目不引入 OSS/对象存储，演示与自测环境也不应依赖外网。
+ * 规则：
+ * - 只接受白名单图片扩展名，避免任意文件写入
+ * - 体积上限 2MB（小程序侧会先用 wx.compressImage 压过再传）
+ * - 落到 server/data/uploads（server/.gitignore 已忽略 data/）
+ * - 返回**相对路径** `/uploads/xxx.jpg`，由各端按自己的域名拼接（与 /assets 一致）
+ */
+
+const fs = require('fs');
+const path = require('path');
+
+const { bizError } = require('./http');
+
+const ROOT = process.env.XZ_UPLOAD_DIR || path.join(__dirname, '..', 'data', 'uploads');
+const MAX_BYTES = 2 * 1024 * 1024;
+
+const EXT_WHITELIST = { jpg: 'jpg', jpeg: 'jpg', png: 'png', webp: 'webp', gif: 'gif' };
+
+function ensureDir() {
+  fs.mkdirSync(ROOT, { recursive: true });
+}
+
+/**
+ * base64（可带 data URI 前缀）落盘
+ * @param {string} name 文件名主体（不含扩展名），调用方负责保证只含安全字符
+ * @param {string} base64 图片内容
+ * @param {string} ext 扩展名（jpg/jpeg/png/webp/gif）
+ * @returns {string} 相对访问路径，如 /uploads/avatar-1.jpg
+ */
+function saveImage(name, base64, ext) {
+  const safeExt = EXT_WHITELIST[String(ext || '').toLowerCase().replace(/^\./, '')];
+  if (!safeExt) throw bizError(40008, '不支持的图片格式（仅支持 jpg/png/webp/gif）');
+
+  const raw = String(base64 || '').replace(/^data:image\/[a-z+]+;base64,/i, '');
+  if (!raw) throw bizError(40008, '缺少图片内容');
+
+  let buf;
+  try {
+    buf = Buffer.from(raw, 'base64');
+  } catch (e) {
+    throw bizError(40008, '图片内容不是合法的 base64');
+  }
+  if (!buf.length) throw bizError(40008, '图片内容为空');
+  if (buf.length > MAX_BYTES) throw bizError(40008, '图片不能超过 2MB');
+
+  const file = String(name).replace(/[^a-zA-Z0-9_-]/g, '') + '.' + safeExt;
+  ensureDir();
+  fs.writeFileSync(path.join(ROOT, file), buf);
+  return '/uploads/' + file;
+}
+
+/**
+ * 删除此前落盘的上传物（换头像时清理旧文件，避免 data/uploads 无限增长）
+ * 只处理本目录内的文件，外部地址（OSS / 空值）直接忽略
+ */
+function removeByUrl(url) {
+  const s = String(url || '');
+  if (s.indexOf('/uploads/') !== 0) return;
+  const name = s.slice('/uploads/'.length);
+  if (!name || name.indexOf('/') > -1 || name.indexOf('..') > -1) return;
+  try {
+    fs.unlinkSync(path.join(ROOT, name));
+  } catch (e) {}
+}
+
+module.exports = { saveImage, removeByUrl, ROOT, MAX_BYTES };

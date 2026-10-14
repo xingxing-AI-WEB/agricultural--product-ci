@@ -1,0 +1,4 @@
+<view class="sec-hd">
+  <view class="sec-t {{plain ? 'sec-t-plain' : ''}}">{{title}}</view>
+  <view wx:if="{{extra}}" class="sec-m" bindtap="onExtra">{{extra}}</view>
+</view>

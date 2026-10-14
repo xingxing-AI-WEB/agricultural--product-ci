@@ -1,0 +1,20 @@
+# 依赖
+node_modules/
+
+# 构建产物
+admin/dist/
+
+# 运行时数据与数据库备份（本地种子数据 / SQL 导出，不入库）
+server/data/
+server/backups/
+
+# 本地环境配置（含数据库口令，模板见 server/.env.example）
+server/.env
+
+# 小程序开发预览产物
+wx-app/preview/
+
+# 日志与系统文件
+*.log
+.DS_Store
+Thumbs.db

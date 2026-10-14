@@ -1,0 +1,2288 @@
+/**
+ * Mock 路由层
+ * - 路由表 + 可变内存数据（下单/接单/审核会真实改数据）
+ * - 数据持久化到 localStorage，刷新不丢
+ * - 单一开关：VITE_USE_MOCK
+ */
+
+import { storage } from '@/utils/storage'
+import { CATEGORIES, PERMISSION_TREE, flattenPermCodes, BIZ } from '@/config/constants'
+import {
+  createSeed,
+  MOCK_DB_KEY,
+  CURRENT_DB_VERSION,
+  placeholder,
+  type MockDb,
+  type OrderRow,
+  type GoodsRow,
+  type AdminRow,
+  type ShopRow,
+  type AgentRow,
+  type LedgerRow,
+  type CommissionRecordRow,
+} from './seed'
+
+export interface MockResult<T = unknown> {
+  code: number
+  message: string
+  data: T
+  traceId: string
+}
+
+export interface MockRequestOptions {
+  url: string
+  method: string
+  params?: Record<string, unknown>
+  data?: Record<string, unknown>
+  token?: string
+}
+
+/* ------------------------------ DB ------------------------------ */
+
+let db: MockDb = loadDb()
+
+function loadDb(): MockDb {
+  const cached = storage.get<MockDb | null>(MOCK_DB_KEY, null)
+  if (cached && cached.version === CURRENT_DB_VERSION) return cached
+  const seed = createSeed()
+  storage.set(MOCK_DB_KEY, seed)
+  return seed
+}
+
+function save(): void {
+  storage.set(MOCK_DB_KEY, db)
+}
+
+export function resetMockDb(): void {
+  db = createSeed()
+  save()
+}
+
+/* ------------------------------ 工具 ------------------------------ */
+
+function ok<T>(data: T, message = 'ok'): MockResult<T> {
+  return { code: 0, message, data, traceId: traceId() }
+}
+
+function fail(code: number, message: string): MockResult<null> {
+  return { code, message, data: null, traceId: traceId() }
+}
+
+function traceId(): string {
+  return Math.random().toString(16).slice(2, 14)
+}
+
+function num(v: unknown, def = 0): number {
+  const n = Number(v)
+  return Number.isFinite(n) ? n : def
+}
+
+function str(v: unknown, def = ''): string {
+  return v === undefined || v === null ? def : String(v)
+}
+
+function paginate<T>(list: T[], pageNum: number, pageSize: number) {
+  const pn = Math.max(1, num(pageNum, 1))
+  const ps = Math.max(1, num(pageSize, BIZ.PAGE_SIZE))
+  return {
+    list: list.slice((pn - 1) * ps, pn * ps),
+    total: list.length,
+    pageNum: pn,
+    pageSize: ps,
+  }
+}
+
+function dayKey(v: string | number | Date): string {
+  const d = new Date(v)
+  const p = (n: number) => (n < 10 ? `0${n}` : String(n))
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100
+}
+
+/* ------------------------------ Token ------------------------------ */
+
+interface TokenPayload {
+  id: number
+  ts: number
+}
+
+function makeToken(adminId: number): string {
+  return btoa(JSON.stringify({ id: adminId, ts: Date.now() } satisfies TokenPayload))
+}
+
+function parseToken(token?: string): TokenPayload | null {
+  if (!token) return null
+  try {
+    const raw = token.replace(/^Bearer\s+/i, '')
+    const payload = JSON.parse(atob(raw)) as TokenPayload
+    return payload && typeof payload.id === 'number' ? payload : null
+  } catch {
+    return null
+  }
+}
+
+function currentAdmin(token?: string): AdminRow | null {
+  const payload = parseToken(token)
+  if (!payload) return null
+  return db.admins.find((a) => a.id === payload.id && a.status === 1) ?? null
+}
+
+function permissionsOf(admin: AdminRow): string[] {
+  const set = new Set<string>()
+  admin.roleCodes.forEach((code) => {
+    const role = db.roles.find((r) => r.roleCode === code && r.status === 1)
+    role?.permissions.forEach((p) => set.add(p))
+  })
+  return [...set]
+}
+
+function matchPerm(owned: string[], code: string): boolean {
+  if (owned.includes('*')) return true
+  if (owned.includes(code)) return true
+  const [mod] = code.split(':')
+  return owned.includes(`${mod}:*`)
+}
+
+/* ------------------------------ 日志 ------------------------------ */
+
+function writeOperationLog(
+  admin: AdminRow | null,
+  module: string,
+  action: string,
+  targetId: string,
+  targetDesc: string,
+  before: unknown,
+  after: unknown,
+): void {
+  const id = (db.seq.operationLog ?? db.operationLogs.length + 1) + 1
+  db.seq.operationLog = id
+  db.operationLogs.unshift({
+    id,
+    adminId: admin?.id ?? 0,
+    adminName: admin?.name ?? '匿名',
+    module,
+    action,
+    targetId,
+    targetDesc,
+    beforeJson: JSON.stringify(before ?? {}),
+    afterJson: JSON.stringify(after ?? {}),
+    ip: '10.10.1.21',
+    location: '湖南·长沙',
+    createTime: new Date().toISOString(),
+  })
+}
+
+function writeMaterialLog(admin: AdminRow, farmerId: number, farmerName: string, materialType: string): void {
+  const id = db.materialLogs.length + 1
+  db.materialLogs.unshift({
+    id,
+    farmerId,
+    farmerName,
+    adminId: admin.id,
+    adminName: admin.name,
+    materialType,
+    action: 'view',
+    purpose: '农户认证审核',
+    ip: '10.10.1.21',
+    location: '湖南·长沙',
+    createTime: new Date().toISOString(),
+  })
+}
+
+function pushMessage(type: 'cert' | 'order' | 'fund', title: string, content: string, link: string): void {
+  const id = db.messages.length + 1
+  db.messages.unshift({ id, type, title, content, link, readFlag: false, createTime: new Date().toISOString() })
+}
+
+/* ------------------------------ 脱敏 ------------------------------ */
+
+function maskName(name: string): string {
+  if (!name) return '-'
+  if (name.length === 1) return name
+  if (name.length === 2) return `${name[0]}*`
+  return `${name[0]}${'*'.repeat(Math.min(name.length - 2, 2))}${name[name.length - 1]}`
+}
+
+/** 按用户 ID 脱敏昵称（与后端 maskNickname 对齐） */
+function maskNickname(db: MockDb, userId: number): string {
+  if (!userId) return '平台'
+  // mock 无 users 表，用「爱心用户」+ ID 后两位作为昵称
+  const tail = String(userId).slice(-2)
+  return '爱心用户 ' + tail.padStart(4, '0')
+}
+
+/** ISO 时间偏移工具（与 seed.ts iso 对齐） */
+function iso(offsetMs: number): string {
+  return new Date(Date.now() + offsetMs).toISOString()
+}
+
+/** 订单状态文案（与 constants.ts ORDER_STATUS 对齐） */
+const ORDER_STATUS: Record<number, { text: string }> = {
+  0: { text: '待付款' }, 1: { text: '待接单' }, 2: { text: '待收货' },
+  3: { text: '已完成' }, 4: { text: '已取消' }, 5: { text: '售后中' }, 6: { text: '已退款' },
+}
+
+/** v0.4 社区履约状态文案（复用订单 status 码，仅改说法） */
+const FULFILL_STATUS: Record<number, Record<number, string>> = {
+  1: { 0: '待付款', 1: '待接单', 2: '待自提', 3: '已自提', 4: '已取消' },
+  2: { 0: '待付款', 1: '待接单', 2: '配送中', 3: '已送达', 4: '已取消' },
+}
+
+function maskOrderForList(o: OrderRow) {
+  const first = o.items[0]
+  const totalQty = o.items.reduce((s, it) => s + it.qty, 0)
+  const goodsText =
+    o.items.length > 1
+      ? `${first.goodsName} ×${first.qty} 等 ${totalQty} 件`
+      : `${first.goodsName} ×${first.qty}`
+  return {
+    orderNo: o.orderNo,
+    buyerName: maskName(o.buyerName),
+    goodsText,
+    payAmountFen: o.payAmountFen,
+    status: o.status,
+    createTime: o.createTime,
+    payTime: o.payTime,
+    urgeCount: o.urgeCount,
+  }
+}
+
+function isAcceptOverdue(o: OrderRow): boolean {
+  if (o.status !== 1 || !o.payTime) return false
+  return Date.now() - new Date(o.payTime).getTime() > BIZ.ACCEPT_TIMEOUT_MS
+}
+
+/* ------------------------------ 统计 ------------------------------ */
+
+function completedOrders(): OrderRow[] {
+  return db.orders.filter((o) => o.status === 3)
+}
+
+function charityIncomeTotal(): number {
+  return completedOrders().reduce((s, o) => s + o.farmerIncomeFen, 0)
+}
+
+function trendData(days: number) {
+  const dates: string[] = []
+  const amounts: number[] = []
+  const orders: number[] = []
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(Date.now() - i * 86400000)
+    const key = dayKey(d)
+    const dayOrders = db.orders.filter((o) => dayKey(o.createTime) === key && o.status !== 4)
+    dates.push(`${d.getMonth() + 1}-${d.getDate()}`)
+    orders.push(dayOrders.length)
+    amounts.push(round2(dayOrders.reduce((s, o) => s + o.payAmountFen, 0) / 100))
+  }
+  return { dates, amounts, orders }
+}
+
+function categoryPie() {
+  const map = new Map<string, number>()
+  completedOrders().forEach((o) => {
+    o.items.forEach((it) => {
+      const g = db.goods.find((x) => x.id === it.goodsId)
+      const name = g?.categoryName ?? '其他'
+      map.set(name, (map.get(name) ?? 0) + it.priceFen * it.qty)
+    })
+  })
+  return [...map.entries()].map(([name, fen]) => ({ name, value: round2(fen / 100) }))
+}
+
+function farmerTop(limit: number) {
+  return [...db.farmers]
+    .filter((f) => f.certStatus === 1)
+    .sort((a, b) => b.incomeFen - a.incomeFen)
+    .slice(0, limit)
+    .map((f) => ({ name: f.name, value: round2(f.incomeFen / 100 / 10000) }))
+    .reverse()
+}
+
+function withinRange(iso: string, range: string): boolean {
+  const t = new Date(iso).getTime()
+  const now = Date.now()
+  if (range === 'today') return dayKey(iso) === dayKey(now)
+  if (range === '7d') return now - t <= 7 * 86400000
+  if (range === '30d') return now - t <= 30 * 86400000
+  if (range === 'month') {
+    const d = new Date(iso)
+    const n = new Date()
+    return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth()
+  }
+  return true
+}
+
+/* ------------------------------ 路由分发 ------------------------------ */
+
+const delay = () => new Promise((r) => setTimeout(r, 120 + Math.random() * 240))
+
+export async function handleMockRequest<T = unknown>(options: MockRequestOptions): Promise<MockResult<T>> {
+  await delay()
+  const { url, method, params = {}, data = {}, token } = options
+  const path = url.split('?')[0].replace(/^\/api\/admin/, '')
+  const m = (method || 'GET').toUpperCase()
+
+  const admin = currentAdmin(token)
+  const perms = admin ? permissionsOf(admin) : []
+  const need = (code: string): MockResult<null> | null =>
+    matchPerm(perms, code) ? null : fail(40300, '无操作权限（服务端校验拦截）')
+
+  switch (`${m} ${path}`) {
+    /* -------------------------- 认证与权限 -------------------------- */
+    case 'POST /auth/login': {
+      const account = str(data.account).trim()
+      const password = str(data.password)
+      const target = db.admins.find((a) => a.account === account)
+      if (!target || target.password !== password) {
+        writeOperationLog(null, '登录', '登录失败', account, `账号 ${account}`, {}, { result: 'fail' })
+        save()
+        return fail(40001, '账号或密码错误') as MockResult<T>
+      }
+      if (target.status !== 1) return fail(40002, '账号已停用，请联系超级管理员') as MockResult<T>
+      if (target.mfaEnabled) {
+        return ok({ mfaRequired: true, mfaToken: makeToken(target.id) }) as MockResult<T>
+      }
+      target.lastLoginTime = new Date().toISOString()
+      writeOperationLog(target, '登录', '登录成功', target.account, target.name, {}, { result: 'success' })
+      save()
+      return ok({
+        token: makeToken(target.id),
+        userInfo: { id: target.id, account: target.account, name: target.name, orgName: target.orgName },
+        roleCodes: target.roleCodes,
+        permissions: permissionsOf(target),
+      }) as MockResult<T>
+    }
+    case 'POST /auth/mfa': {
+      const payload = parseToken(str(data.mfaToken))
+      const target = payload ? db.admins.find((a) => a.id === payload.id) : null
+      if (!target) return fail(40100, 'MFA 会话已失效，请重新登录') as MockResult<T>
+      if (str(data.code) !== '123456') return fail(40003, '动态码错误（演示码 123456）') as MockResult<T>
+      target.lastLoginTime = new Date().toISOString()
+      writeOperationLog(target, '登录', 'MFA 校验通过', target.account, target.name, {}, { result: 'success' })
+      save()
+      return ok({
+        token: makeToken(target.id),
+        userInfo: { id: target.id, account: target.account, name: target.name, orgName: target.orgName },
+        roleCodes: target.roleCodes,
+        permissions: permissionsOf(target),
+      }) as MockResult<T>
+    }
+    case 'POST /auth/logout':
+      return ok(true) as MockResult<T>
+    case 'GET /auth/profile': {
+      if (!admin) return fail(40100, '登录已失效') as MockResult<T>
+      return ok({
+        userInfo: { id: admin.id, account: admin.account, name: admin.name, orgName: admin.orgName },
+        roleCodes: admin.roleCodes,
+        permissions: perms,
+      }) as MockResult<T>
+    }
+
+    /* -------------------------- 工作台 -------------------------- */
+    case 'GET /dashboard/kpi': {
+      const today = db.orders.filter((o) => dayKey(o.createTime) === dayKey(Date.now()))
+      const yesterday = db.orders.filter(
+        (o) => dayKey(o.createTime) === dayKey(Date.now() - 86400000),
+      )
+      const sum = (list: OrderRow[]) => list.reduce((s, o) => s + o.payAmountFen, 0)
+      const delta = (cur: number, prev: number) =>
+        prev === 0 ? (cur > 0 ? 100 : 0) : round2(((cur - prev) / prev) * 100)
+      const pending = db.orders.filter((o) => o.status === 1)
+      return ok({
+        todayOrder: today.length,
+        todayOrderDelta: delta(today.length, yesterday.length),
+        todayAmountFen: sum(today),
+        todayAmountDelta: delta(sum(today), sum(yesterday)),
+        pendingAccept: pending.length,
+        pendingAcceptOverdue: pending.filter(isAcceptOverdue).length,
+        charityIncomeTotalFen: charityIncomeTotal(),
+        farmerCount: db.farmers.filter((f) => f.certStatus === 1).length,
+        villageCount: new Set(db.farmers.map((f) => f.region)).size,
+      }) as MockResult<T>
+    }
+    case 'GET /dashboard/trend':
+      return ok(trendData(num(params.days, 14))) as MockResult<T>
+    case 'GET /dashboard/category-pie':
+      return ok(categoryPie()) as MockResult<T>
+    case 'GET /dashboard/todo': {
+      const pending = db.orders.filter((o) => o.status === 1)
+      const overdue = pending.filter(isAcceptOverdue)
+      const waitAudit = db.farmers.filter((f) => f.certStatus === 0)
+      const items = []
+      if (pending.length) {
+        const earliest = pending.map((o) => o.createTime).sort()[0]
+        const d = new Date(earliest)
+        items.push({
+          type: 'order',
+          title: `${pending.length} 笔订单待接单`,
+          desc: `最早 ${dayKey(d)} 下单 · 超时 ${overdue.length} 笔`,
+          targetPage: '/fulfill',
+        })
+      }
+      if (waitAudit.length) {
+        items.push({
+          type: 'farmer',
+          title: `${waitAudit.length} 位农户认证待审核`,
+          desc: `${waitAudit[0].name} · 提交于 ${Math.max(
+            1,
+            Math.floor((Date.now() - new Date(waitAudit[0].submitTime).getTime()) / 86400000),
+          )} 天前`,
+          targetPage: '/farmer?certStatus=0',
+        })
+      }
+      items.push({
+        type: 'charity',
+        title: '助残专区素材待更新',
+        desc: '建议更新 1 张活动 Banner',
+        targetPage: '/charity',
+      })
+      return ok(items) as MockResult<T>
+    }
+    case 'GET /dashboard/latest-orders': {
+      const list = [...db.orders]
+        .sort((a, b) => +new Date(b.createTime) - +new Date(a.createTime))
+        .slice(0, num(params.limit, 5))
+        .map(maskOrderForList)
+      return ok(list) as MockResult<T>
+    }
+
+    /* -------------------------- 商品 -------------------------- */
+    case 'GET /goods/categories':
+      return ok(CATEGORIES) as MockResult<T>
+    case 'GET /goods/spec-templates':
+      return ok([
+        { name: '重量规格', values: ['250g', '500g', '1kg', '3斤装', '5斤装', '5kg', '10kg'] },
+        { name: '包装规格', values: ['散装', '礼盒装', '家庭装'] },
+        { name: '手作尺寸', values: ['小号', '中号', '大号'] },
+      ]) as MockResult<T>
+    case 'GET /goods/list': {
+      const deny = need('goods:goods:view')
+      if (deny) return deny as MockResult<T>
+      let list = [...db.goods]
+      const categoryKey = str(params.categoryKey)
+      const status = params.status
+      const keyword = str(params.keyword).trim()
+      const farmerId = params.farmerId
+      if (categoryKey && categoryKey !== 'all') list = list.filter((g) => g.categoryKey === categoryKey)
+      if (status !== undefined && status !== '' && status !== null && status !== 'all') {
+        list = list.filter((g) => g.status === num(status))
+      }
+      // 农户筛选：farmerId=0 表示纯商家自营商品（无挂农户）
+      if (farmerId !== undefined && farmerId !== '' && farmerId !== null && farmerId !== 'all') {
+        const fid = num(farmerId)
+        list = list.filter((g) => g.farmerId === fid)
+      }
+      if (keyword) list = list.filter((g) => g.name.includes(keyword) || g.farmerName.includes(keyword))
+      list.sort((a, b) => b.id - a.id)
+      return ok(paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE))) as MockResult<T>
+    }
+    case 'GET /goods/detail': {
+      const g = db.goods.find((x) => x.id === num(params.goodsId))
+      if (!g) return fail(40004, '商品不存在') as MockResult<T>
+      return ok({
+        ...g,
+        skus: g.specs.map((spec, i) => ({
+          skuId: g.id * 100 + i,
+          spec,
+          priceFen: g.priceFen,
+          stock: Math.max(0, Math.round(g.stock / g.specs.length)),
+          image: g.image,
+        })),
+        swiper: [g.image],
+        description: `${g.name} · 产自${g.farmerName}，助残直供，收益直达农户。`,
+      }) as MockResult<T>
+    }
+    case 'POST /goods/save': {
+      const deny = need('goods:goods:save')
+      if (deny) return deny as MockResult<T>
+      const payload = data as Record<string, unknown>
+      const id = num(payload.id, 0)
+      const specs = (payload.specs as string[]) ?? ['默认']
+      const farmerName = str(payload.farmerName)
+      const farmer = db.farmers.find((f) => f.name === farmerName)
+      const catName = CATEGORIES.find((c) => c.categoryKey === str(payload.categoryKey))?.name ?? ''
+      if (id) {
+        const g = db.goods.find((x) => x.id === id)
+        if (!g) return fail(40004, '商品不存在') as MockResult<T>
+        const before = { ...g }
+        Object.assign(g, {
+          name: str(payload.name, g.name),
+          categoryKey: str(payload.categoryKey, g.categoryKey),
+          categoryName: catName || g.categoryName,
+          farmerId: farmer?.id ?? g.farmerId,
+          farmerName: farmerName || g.farmerName,
+          priceFen: num(payload.priceFen, g.priceFen),
+          stock: num(payload.stock, g.stock),
+          specs: specs.length ? specs : g.specs,
+          isHandmade: Boolean(payload.isHandmade),
+          isCharity: !Boolean(payload.isHandmade),
+        })
+        writeOperationLog(admin, '商品管理', '编辑', String(id), g.name, before, g)
+        save()
+        return ok(g) as MockResult<T>
+      }
+      const newId = ++db.seq.goods
+      const row: GoodsRow = {
+        id: newId,
+        name: str(payload.name, '未命名商品'),
+        categoryKey: str(payload.categoryKey, 'veg'),
+        categoryName: catName,
+        farmerId: farmer?.id ?? 1,
+        farmerName: farmerName || (farmer?.name ?? ''),
+        priceFen: num(payload.priceFen, 0),
+        stock: num(payload.stock, 0),
+        status: 0,
+        image: str(payload.image) || placeholder(str(payload.name, '商品').slice(0, 4), '#3E8E5F'),
+        isCharity: !Boolean(payload.isHandmade),
+        isHandmade: Boolean(payload.isHandmade),
+        sales: 0,
+        createdAt: new Date().toISOString(),
+        specs: specs.length ? specs : ['默认'],
+      }
+      db.goods.unshift(row)
+      writeOperationLog(admin, '商品管理', '新增', String(newId), row.name, {}, row)
+      save()
+      return ok(row) as MockResult<T>
+    }
+    case 'POST /goods/status': {
+      const deny = need('goods:goods:status')
+      if (deny) return deny as MockResult<T>
+      const g = db.goods.find((x) => x.id === num(data.goodsId))
+      if (!g) return fail(40004, '商品不存在') as MockResult<T>
+      const before = { status: g.status }
+      g.status = num(data.status) === 1 ? 1 : 0
+      writeOperationLog(admin, '商品管理', g.status === 1 ? '上架' : '下架', String(g.id), g.name, before, {
+        status: g.status,
+      })
+      save()
+      return ok(g) as MockResult<T>
+    }
+    case 'POST /upload/image': {
+      // Mock 环境不做真实上传，返回内联占位图
+      return ok({ url: placeholder('已上传', '#3E8E5F', 400, 400) }) as MockResult<T>
+    }
+
+    /* -------------------------- 订单 -------------------------- */
+    case 'GET /order/list': {
+      const deny = need('order:order:view')
+      if (deny) return deny as MockResult<T>
+      let list = [...db.orders]
+      const status = params.status
+      if (status !== undefined && status !== '' && status !== null && status !== 'all') {
+        list = list.filter((o) => o.status === num(status))
+      }
+      const range = str(params.timeRange)
+      if (range && range !== 'all') list = list.filter((o) => withinRange(o.createTime, range))
+      const orderNo = str(params.orderNo).trim()
+      if (orderNo) list = list.filter((o) => o.orderNo.includes(orderNo))
+      const buyer = str(params.buyer).trim()
+      if (buyer) list = list.filter((o) => o.buyerName.includes(buyer))
+      list.sort((a, b) => +new Date(b.createTime) - +new Date(a.createTime))
+      const page = paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE))
+      return ok({ ...page, list: page.list.map(maskOrderForList) }) as MockResult<T>
+    }
+    case 'GET /order/detail': {
+      const o = db.orders.find((x) => x.orderNo === str(params.orderNo))
+      if (!o) return fail(40005, '订单不存在') as MockResult<T>
+      return ok({
+        orderNo: o.orderNo,
+        status: o.status,
+        buyerName: maskName(o.buyerName),
+        buyerPhone: o.buyerPhone.replace(/(\d{3})\d{4}(\d{4})/, '$1****$2'),
+        address: `${o.address.slice(0, 6)}***`,
+        items: o.items.map((it) => ({
+          ...it,
+          priceYuan: round2(it.priceFen / 100),
+          farmerIncomeYuan: round2(it.farmerIncomeFen / 100),
+        })),
+        goodsAmountFen: o.goodsAmountFen,
+        freightFen: o.freightFen,
+        payAmountFen: o.payAmountFen,
+        farmerIncomeFen: o.farmerIncomeFen,
+        createTime: o.createTime,
+        payTime: o.payTime,
+        shipTime: o.shipTime,
+        // v0.4 履约信息（自提码 / 门店 / 配送轨迹）
+        fulfillType: o.fulfillType,
+        fulfillTypeName: o.fulfillType === 2 ? '商家配送' : '到店自提',
+        shopName: '鲜果园·麓山店',
+        shopAddress: '岳麓区麓山南路 168 号',
+        pickupCode: o.pickupCode,
+        expressTraces: o.expressTraces,
+        expressCompany: o.expressCompany,
+        expressNo: o.expressNo,
+        urgeCount: o.urgeCount,
+        urgeTimes: o.urgeTimes,
+        refundReason: o.refundReason,
+        refundRemark: o.refundRemark,
+        refundVoucher: o.refundVoucher,
+        afterSaleResult: o.afterSaleResult,
+        acceptOverdue: isAcceptOverdue(o),
+      }) as MockResult<T>
+    }
+    case 'POST /order/urge': {
+      const deny = need('order:order:urge')
+      if (deny) return deny as MockResult<T>
+      const o = db.orders.find((x) => x.orderNo === str(data.orderNo))
+      if (!o) return fail(40005, '订单不存在') as MockResult<T>
+      if (o.status !== 0) return fail(40902, '仅待付款订单可催付') as MockResult<T>
+      if (o.urgeCount >= BIZ.URGE_MAX_TIMES) {
+        return fail(40903, `催付已达上限（同一订单最多 ${BIZ.URGE_MAX_TIMES} 次）`) as MockResult<T>
+      }
+      o.urgeCount += 1
+      o.urgeTimes.push(new Date().toISOString())
+      writeOperationLog(admin, '订单管理', '催付', o.orderNo, `第 ${o.urgeCount} 次催付`, {}, {
+        urgeCount: o.urgeCount,
+      })
+      save()
+      return ok({ urgeCount: o.urgeCount, max: BIZ.URGE_MAX_TIMES }) as MockResult<T>
+    }
+    case 'POST /order/aftersale/handle': {
+      const deny = need('order:order:aftersale')
+      if (deny) return deny as MockResult<T>
+      const o = db.orders.find((x) => x.orderNo === str(data.orderNo))
+      if (!o) return fail(40005, '订单不存在') as MockResult<T>
+      if (o.status !== 5) return fail(40904, '订单状态已变更，请刷新') as MockResult<T>
+      const result = str(data.result)
+      const before = { status: o.status }
+      if (result === 'agree') {
+        o.status = 6
+        o.afterSaleResult = '同意'
+        // 场景 B：已结算退款 → 生成欠款挂账（下一期结算时批量抵扣）
+        const settled = db.settlements.some(
+          (s) => s.farmerId === o.items[0].farmerId && s.status === 3,
+        )
+        if (settled) {
+          const id = db.debts.length + 1
+          db.debts.unshift({
+            id,
+            farmerId: o.items[0].farmerId,
+            farmerName: o.items[0].farmerName,
+            orderNo: o.orderNo,
+            refundNo: `TK${o.orderNo.slice(-6)}`,
+            amountFen: o.farmerIncomeFen,
+            status: 0,
+            deductSettlementNo: '',
+            createTime: new Date().toISOString(),
+          })
+          pushMessage('fund', '已生成农户欠款挂账', `订单 ${o.orderNo} 已结算后退款，生成挂账待下期抵扣`, '/settlement')
+        }
+        pushMessage('order', '售后已同意并退款', `订单 ${o.orderNo} 已退款给用户`, '/order')
+      } else {
+        o.status = 3
+        o.afterSaleResult = '驳回'
+      }
+      o.remark = str(data.remark)
+      writeOperationLog(admin, '订单管理', result === 'agree' ? '售后同意' : '售后驳回', o.orderNo, o.orderNo, before, {
+        status: o.status,
+        remark: o.remark,
+      })
+      save()
+      return ok(o) as MockResult<T>
+    }
+
+    /* -------------------------- 农户 -------------------------- */
+    case 'GET /farmer/summary': {
+      const total = db.farmers.length
+      const certified = db.farmers.filter((f) => f.certStatus === 1).length
+      const incomeTotal = db.farmers.reduce((s, f) => s + f.incomeFen, 0)
+      return ok({
+        total,
+        villageCount: new Set(db.farmers.map((f) => f.region)).size,
+        certified,
+        certRate: total ? round2((certified / total) * 100) : 0,
+        incomeTotalFen: incomeTotal,
+        avgIncomeFen: total ? Math.round(incomeTotal / total) : 0,
+        pending: db.farmers.filter((f) => f.certStatus === 0).length,
+      }) as MockResult<T>
+    }
+    case 'GET /farmer/list': {
+      const deny = need('farmer:farmer:view')
+      if (deny) return deny as MockResult<T>
+      let list = [...db.farmers]
+      const certStatus = params.certStatus
+      if (certStatus !== undefined && certStatus !== '' && certStatus !== null && certStatus !== 'all') {
+        list = list.filter((f) => f.certStatus === num(certStatus))
+      }
+      const keyword = str(params.keyword).trim()
+      if (keyword) list = list.filter((f) => f.name.includes(keyword) || f.region.includes(keyword))
+      // 列表仅返回脱敏字段（合规硬要求）
+      const safe = list.map((f) => ({
+        id: f.id,
+        name: f.name,
+        region: f.region,
+        disabilityType: f.disabilityType,
+        manageType: f.manageType,
+        goodsCount: f.goodsCount,
+        incomeFen: f.incomeFen,
+        certStatus: f.certStatus,
+        submitTime: f.submitTime,
+        auditTime: f.auditTime,
+        auditReason: f.auditReason,
+      }))
+      return ok(paginate(safe, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE))) as MockResult<T>
+    }
+    case 'GET /farmer/detail': {
+      const f = db.farmers.find((x) => x.id === num(params.farmerId))
+      if (!f) return fail(40007, '农户不存在') as MockResult<T>
+      return ok({
+        id: f.id,
+        name: f.name,
+        region: f.region,
+        disabilityType: f.disabilityType,
+        manageType: f.manageType,
+        goodsCount: f.goodsCount,
+        incomeFen: f.incomeFen,
+        certStatus: f.certStatus,
+        submitTime: f.submitTime,
+        auditTime: f.auditTime,
+        auditReason: f.auditReason,
+        phone: f.phone.replace(/(\d{3})\d{4}(\d{4})/, '$1****$2'),
+        materialDeleted: f.materialDeleted,
+        materialCount: f.materials.length,
+        goods: db.goods
+          .filter((g) => g.farmerId === f.id)
+          .map((g) => ({ id: g.id, name: g.name, priceFen: g.priceFen, stock: g.stock, status: g.status })),
+        incomeList: db.orders
+          .filter((o) => o.status === 3 && o.items.some((it) => it.farmerId === f.id))
+          .slice(0, 8)
+          .map((o) => ({
+            orderNo: o.orderNo,
+            date: dayKey(o.createTime),
+            incomeFen: o.items.filter((it) => it.farmerId === f.id).reduce((s, it) => s + it.farmerIncomeFen, 0),
+          })),
+      }) as MockResult<T>
+    }
+    case 'GET /farmer/material': {
+      const deny = need('farmer:material:view')
+      if (deny) return deny as MockResult<T>
+      const f = db.farmers.find((x) => x.id === num(params.farmerId))
+      if (!f) return fail(40007, '农户不存在') as MockResult<T>
+      if (f.materialDeleted || !f.materials.length) {
+        return fail(41001, '认证材料已按合规要求（通过/驳回后 24 小时内）删除或匿名化') as MockResult<T>
+      }
+      const type = str(params.type)
+      const material = f.materials.find((x) => x.type === type) ?? f.materials[0]
+      writeMaterialLog(admin as AdminRow, f.id, f.name, material.type)
+      save()
+      return ok({ type: material.type, name: material.name, url: material.url }) as MockResult<T>
+    }
+    case 'POST /farmer/audit': {
+      const deny = need('farmer:farmer:audit')
+      if (deny) return deny as MockResult<T>
+      const f = db.farmers.find((x) => x.id === num(data.farmerId))
+      if (!f) return fail(40007, '农户不存在') as MockResult<T>
+      if (f.certStatus !== 0) return fail(40905, '该农户已审核，请刷新') as MockResult<T>
+      const result = num(data.result)
+      const reason = str(data.reason).trim()
+      if (result === 2 && !reason) return fail(40008, '驳回原因必填') as MockResult<T>
+      const before = { certStatus: f.certStatus }
+      f.certStatus = result === 1 ? 1 : 2
+      f.auditTime = new Date().toISOString()
+      f.auditReason = reason
+      // 合规演示：认证完成后删除原图（C-1，实际由服务端定时任务 24h 内执行）
+      f.materials = []
+      f.materialDeleted = true
+      writeOperationLog(admin, '农户管理', result === 1 ? '审核通过' : '审核驳回', String(f.id), f.name, before, {
+        certStatus: f.certStatus,
+        reason,
+      })
+      pushMessage(
+        'cert',
+        result === 1 ? '农户认证已通过' : '农户认证已驳回',
+        `${f.name} · 已短信通知农户`,
+        '/farmer',
+      )
+      save()
+      return ok({ farmerId: f.id, certStatus: f.certStatus }) as MockResult<T>
+    }
+    case 'GET /farmer/export': {
+      const deny = need('farmer:farmer:export')
+      if (deny) return deny as MockResult<T>
+      writeOperationLog(admin, '农户管理', '导出名单', '', `导出农户 ${db.farmers.length} 条`, {}, {})
+      save()
+      return ok({
+        filename: '农户名单',
+        header: ['农户名称', '所在地区', '帮扶类型', '在售商品', '累计增收(元)', '认证状态'],
+        rows: db.farmers.map((f) => [
+          f.name,
+          f.region,
+          `${f.disabilityType} · ${f.manageType}`,
+          f.goodsCount,
+          (f.incomeFen / 100).toFixed(2),
+          f.certStatus === 1 ? '已认证' : f.certStatus === 0 ? '待审核' : '已驳回',
+        ]),
+      }) as MockResult<T>
+    }
+
+    /* -------------------------- 助残专区 -------------------------- */
+    case 'GET /charity/summary': {
+      const bannerImpressions = db.banners.reduce((s, b) => s + b.impressions, 0)
+      const charityGoods = db.goods.filter((g) => g.isCharity || g.isHandmade)
+      return ok({
+        visitTotal: bannerImpressions,
+        visitDelta: 23,
+        orderCount: 2340,
+        avgAmountFen: 4650,
+        goodsCount: charityGoods.length,
+        handmadeCount: db.goods.filter((g) => g.isHandmade).length,
+      }) as MockResult<T>
+    }
+    case 'GET /charity/banner/list':
+      return ok({
+        list: db.banners
+          .slice()
+          .sort((a, b) => a.sort - b.sort)
+          .map((b) => ({ ...b, ctr: b.impressions ? round2((b.clickCount / b.impressions) * 100) : 0 })),
+        total: db.banners.length,
+        pageNum: 1,
+        pageSize: db.banners.length,
+      }) as MockResult<T>
+    case 'POST /charity/banner/save': {
+      const deny = need('charity:banner:save')
+      if (deny) return deny as MockResult<T>
+      const payload = data as Record<string, unknown>
+      const id = num(payload.id, 0)
+      if (id) {
+        const b = db.banners.find((x) => x.id === id)
+        if (!b) return fail(40009, 'Banner 不存在') as MockResult<T>
+        const before = { ...b }
+        Object.assign(b, {
+          title: str(payload.title, b.title),
+          image: str(payload.image, b.image),
+          position: str(payload.position, b.position),
+          linkType: str(payload.linkType, b.linkType),
+          linkValue: str(payload.linkValue, b.linkValue),
+          sort: num(payload.sort, b.sort),
+          startTime: str(payload.startTime),
+          endTime: str(payload.endTime),
+        })
+        writeOperationLog(admin, '助残专区', '编辑 Banner', String(id), b.title, before, b)
+        save()
+        return ok(b) as MockResult<T>
+      }
+      const newId = ++db.seq.banner
+      const row = {
+        id: newId,
+        title: str(payload.title, '未命名 Banner'),
+        image: str(payload.image) || placeholder('Banner', '#2E6B4A', 750, 300),
+        position: str(payload.position, 'home_main'),
+        linkType: str(payload.linkType, 'category'),
+        linkValue: str(payload.linkValue),
+        status: 1 as const,
+        impressions: 0,
+        clickCount: 0,
+        sort: num(payload.sort, 99),
+        startTime: str(payload.startTime),
+        endTime: str(payload.endTime),
+        createTime: new Date().toISOString(),
+      }
+      db.banners.push(row)
+      writeOperationLog(admin, '助残专区', '新增 Banner', String(newId), row.title, {}, row)
+      save()
+      return ok(row) as MockResult<T>
+    }
+    case 'POST /charity/banner/status': {
+      const deny = need('charity:banner:status')
+      if (deny) return deny as MockResult<T>
+      const b = db.banners.find((x) => x.id === num(data.bannerId))
+      if (!b) return fail(40009, 'Banner 不存在') as MockResult<T>
+      const before = { status: b.status }
+      b.status = num(data.status) === 1 ? 1 : 0
+      writeOperationLog(admin, '助残专区', b.status === 1 ? '启用 Banner' : '下架 Banner', String(b.id), b.title, before, {
+        status: b.status,
+      })
+      save()
+      return ok(b) as MockResult<T>
+    }
+    case 'GET /charity/content/list': {
+      let list = [...db.contents]
+      const status = params.status
+      if (status !== undefined && status !== '' && status !== null && status !== 'all') {
+        list = list.filter((c) => c.status === num(status))
+      }
+      list.sort((a, b) => b.id - a.id)
+      return ok(paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE))) as MockResult<T>
+    }
+    case 'POST /charity/content/save': {
+      const deny = need('charity:content:save')
+      if (deny) return deny as MockResult<T>
+      const payload = data as Record<string, unknown>
+      if (!admin) return fail(40100, '登录已失效') as MockResult<T>
+      const id = num(payload.id, 0)
+      if (id) {
+        const c = db.contents.find((x) => x.id === id)
+        if (!c) return fail(40010, '内容不存在') as MockResult<T>
+        const before = { ...c }
+        Object.assign(c, {
+          title: str(payload.title, c.title),
+          contentType: str(payload.contentType, c.contentType),
+          coverImage: str(payload.coverImage, c.coverImage),
+          body: str(payload.body, c.body),
+          farmerId: payload.farmerId === null || payload.farmerId === '' ? null : num(payload.farmerId, 0) || null,
+          // 编辑后重新进入待审核
+          auditStatus: 0,
+          status: c.status === 1 ? 1 : 0,
+          submitBy: admin.name,
+        })
+        writeOperationLog(admin, '助残专区', '编辑内容', String(id), c.title, before, c)
+        save()
+        return ok(c) as MockResult<T>
+      }
+      const newId = ++db.seq.content
+      const row = {
+        id: newId,
+        title: str(payload.title, '未命名内容'),
+        contentType: str(payload.contentType, '农户故事'),
+        coverImage: str(payload.coverImage) || placeholder('内容封面', '#D97A2E', 400, 240),
+        body: str(payload.body),
+        farmerId: payload.farmerId ? num(payload.farmerId) : null,
+        readCount: 0,
+        status: 0,
+        auditStatus: 0,
+        auditBy: '',
+        auditTime: '',
+        publishTime: '',
+        submitBy: admin.name,
+        createTime: new Date().toISOString(),
+      }
+      db.contents.unshift(row)
+      writeOperationLog(admin, '助残专区', '新增内容', String(newId), row.title, {}, row)
+      save()
+      return ok(row) as MockResult<T>
+    }
+    case 'POST /charity/content/audit': {
+      const deny = need('charity:content:publish')
+      if (deny) return deny as MockResult<T>
+      const c = db.contents.find((x) => x.id === num(data.contentId))
+      if (!c) return fail(40010, '内容不存在') as MockResult<T>
+      if (!admin) return fail(40100, '登录已失效') as MockResult<T>
+      // 一级审核：提交人不得自审（主文档 Q9）
+      if (c.submitBy === admin.name) {
+        return fail(40906, '提交人不得自审，请由其他审核人处理') as MockResult<T>
+      }
+      const result = num(data.result)
+      const reason = str(data.reason).trim()
+      if (result === 2 && !reason) return fail(40011, '驳回原因必填') as MockResult<T>
+      const before = { auditStatus: c.auditStatus }
+      c.auditStatus = result === 1 ? 1 : 2
+      c.auditBy = admin.name
+      c.auditTime = new Date().toISOString()
+      writeOperationLog(admin, '助残专区', result === 1 ? '内容审核通过' : '内容审核驳回', String(c.id), c.title, before, {
+        auditStatus: c.auditStatus,
+        reason,
+      })
+      save()
+      return ok(c) as MockResult<T>
+    }
+    case 'POST /charity/content/publish': {
+      const deny = need('charity:content:publish')
+      if (deny) return deny as MockResult<T>
+      const c = db.contents.find((x) => x.id === num(data.contentId))
+      if (!c) return fail(40010, '内容不存在') as MockResult<T>
+      const target = num(data.status)
+      if (target === 1 && c.auditStatus !== 1) {
+        return fail(40907, '内容需先通过一级审核才能发布') as MockResult<T>
+      }
+      const before = { status: c.status }
+      c.status = target
+      c.publishTime = target === 1 ? new Date().toISOString() : c.publishTime
+      writeOperationLog(admin, '助残专区', target === 1 ? '发布内容' : '下线内容', String(c.id), c.title, before, {
+        status: c.status,
+      })
+      save()
+      return ok(c) as MockResult<T>
+    }
+
+    /* -------------------------- 数据统计 -------------------------- */
+    case 'GET /stats/overview': {
+      const range = str(params.range, '30d')
+      const list = db.orders.filter((o) => withinRange(o.createTime, range) && o.status !== 4)
+      const amountFen = list.reduce((s, o) => s + o.payAmountFen, 0)
+      const count = list.length
+      const buyers = new Set(list.map((o) => o.buyerName))
+      const repeatBuyers = [...buyers].filter(
+        (b) => db.orders.filter((o) => o.buyerName === b && o.status === 3).length > 1,
+      ).length
+      return ok({
+        amountFen,
+        orderCount: count,
+        avgAmountFen: count ? Math.round(amountFen / count) : 0,
+        repurchaseRate: buyers.size ? round2((repeatBuyers / buyers.size) * 100) : 0,
+        delta: { amount: 18.2, order: 9.7, avg: 7.8, repurchase: -1.1 },
+      }) as MockResult<T>
+    }
+    case 'GET /stats/trend':
+      return ok(trendData(num(params.days, 30))) as MockResult<T>
+    case 'GET /stats/order-state': {
+      const states = [0, 1, 2, 5]
+      return ok(
+        states.map((s) => ({
+          status: s,
+          name: ['待付款', '待接单', '待收货', '售后中'][states.indexOf(s)],
+          value: db.orders.filter((o) => o.status === s).length,
+        })),
+      ) as MockResult<T>
+    }
+    case 'GET /stats/category-pie':
+      return ok(categoryPie()) as MockResult<T>
+    case 'GET /stats/farmer-top':
+      return ok(farmerTop(num(params.limit, 5))) as MockResult<T>
+    case 'GET /stats/drill': {
+      const deny = need('stats:stats:drill')
+      if (deny) return deny as MockResult<T>
+      const dimension = str(params.dimension)
+      const value = str(params.value)
+      if (dimension === 'category') {
+        const cat = CATEGORIES.find((c) => c.name === value)
+        return ok({ path: '/goods', query: { categoryKey: cat?.categoryKey ?? '' } }) as MockResult<T>
+      }
+      if (dimension === 'village') {
+        return ok({ path: '/farmer', query: { keyword: value } }) as MockResult<T>
+      }
+      if (dimension === 'order') {
+        return ok({ path: '/order', query: { status: value } }) as MockResult<T>
+      }
+      return ok({ path: '/order', query: {} }) as MockResult<T>
+    }
+
+    /* -------------------------- 结算管理 -------------------------- */
+    case 'GET /settlement/list': {
+      if (!admin) return fail(40100, '登录已失效') as MockResult<T>
+      let list = [...db.settlements]
+      const status = params.status
+      if (status !== undefined && status !== '' && status !== null && status !== 'all') {
+        list = list.filter((s) => s.status === num(status))
+      }
+      const farmerId = params.farmerId
+      if (farmerId !== undefined && farmerId !== '' && farmerId !== null) {
+        list = list.filter((s) => s.farmerId === num(farmerId))
+      }
+      return ok(paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE))) as MockResult<T>
+    }
+    case 'GET /settlement/detail': {
+      const s = db.settlements.find((x) => x.settlementNo === str(params.settlementNo))
+      if (!s) return fail(40012, '结算单不存在') as MockResult<T>
+      return ok({
+        ...s,
+        items: db.orders
+          .filter((o) => o.status === 3 && o.items.some((it) => it.farmerId === s.farmerId))
+          .slice(0, 10)
+          .map((o) => ({
+            orderNo: o.orderNo,
+            date: dayKey(o.createTime),
+            incomeFen: o.items.filter((it) => it.farmerId === s.farmerId).reduce((sum, it) => sum + it.farmerIncomeFen, 0),
+          })),
+        debts: db.debts.filter((d) => d.deductSettlementNo === s.settlementNo),
+      }) as MockResult<T>
+    }
+    case 'POST /settlement/generate': {
+      const deny = need('settlement:settlement:confirm')
+      if (deny) return deny as MockResult<T>
+      // 欠款抵扣只在结算单生成时批量计算（主文档 Q18/Q21 关键约束）
+      let deducted = 0
+      db.debts
+        .filter((d) => d.status === 0)
+        .forEach((d) => {
+          d.status = 1
+          d.deductSettlementNo = 'JS-T+' + String(Date.now()).slice(-8)
+          deducted += d.amountFen
+        })
+      writeOperationLog(admin, '结算管理', '生成结算单', '', `抵扣欠款 ${deducted} 分`, {}, { deducted })
+      pushMessage('fund', '结算单已生成', `本次生成结算单并批量抵扣欠款 ${(deducted / 100).toFixed(2)} 元`, '/settlement')
+      save()
+      return ok({ deductedFen: deducted }) as MockResult<T>
+    }
+    case 'POST /settlement/confirm': {
+      const deny = need('settlement:settlement:confirm')
+      if (deny) return deny as MockResult<T>
+      const s = db.settlements.find((x) => x.settlementNo === str(data.settlementNo))
+      if (!s) return fail(40012, '结算单不存在') as MockResult<T>
+      const before = { status: s.status }
+      s.status = num(data.status, 3)
+      s.voucherUrl = str(data.voucherUrl, s.voucherUrl)
+      s.remark = str(data.remark, s.remark)
+      s.operatorId = admin?.id ?? null
+      s.settleTime = new Date().toISOString()
+      writeOperationLog(admin, '结算管理', '标记已结算', s.settlementNo, s.farmerName, before, { status: s.status })
+      save()
+      return ok(s) as MockResult<T>
+    }
+    case 'GET /settlement/debt/list': {
+      const deny = need('settlement:debt:view')
+      if (deny) return deny as MockResult<T>
+      return ok(paginate(db.debts, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE))) as MockResult<T>
+    }
+    case 'GET /settlement/export': {
+      const deny = need('settlement:settlement:export')
+      if (deny) return deny as MockResult<T>
+      writeOperationLog(admin, '结算管理', '导出结算单', '', `导出 ${db.settlements.length} 条`, {}, {})
+      save()
+      return ok({
+        filename: '结算单',
+        header: ['结算单号', '农户', '结算周期', '订单数', '应结(元)', '抵扣欠款(元)', '实结(元)', '状态'],
+        rows: db.settlements.map((s) => [
+          s.settlementNo,
+          s.farmerName,
+          `${dayKey(s.periodStart)} ~ ${dayKey(s.periodEnd)}`,
+          s.orderCount,
+          (s.incomeFen / 100).toFixed(2),
+          (s.deductDebtFen / 100).toFixed(2),
+          (s.actualFen / 100).toFixed(2),
+          ['待确认', '已确认', '已打款', '已结算'][s.status] ?? '-',
+        ]),
+      }) as MockResult<T>
+    }
+
+    /* -------------------------- 消息中心 -------------------------- */
+    case 'GET /message/list': {
+      let list = [...db.messages]
+      const type = str(params.type)
+      if (type && type !== 'all') list = list.filter((m) => m.type === type)
+      list.sort((a, b) => +new Date(b.createTime) - +new Date(a.createTime))
+      return ok(paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE))) as MockResult<T>
+    }
+    case 'GET /message/unread-count':
+      return ok({ count: db.messages.filter((m) => !m.readFlag).length }) as MockResult<T>
+    case 'POST /message/read': {
+      const ids = (data.ids as number[]) ?? []
+      if (ids.length) {
+        db.messages.forEach((m) => {
+          if (ids.includes(m.id)) m.readFlag = true
+        })
+      } else {
+        db.messages.forEach((m) => (m.readFlag = true))
+      }
+      save()
+      return ok(true) as MockResult<T>
+    }
+
+    /* -------------------------- 角色 / 账号 -------------------------- */
+    case 'GET /system/permission/tree':
+      return ok(PERMISSION_TREE) as MockResult<T>
+    case 'GET /system/role/list':
+      return ok({ list: db.roles, total: db.roles.length, pageNum: 1, pageSize: db.roles.length }) as MockResult<T>
+    case 'POST /system/role/save': {
+      const deny = need('system:role:save')
+      if (deny) return deny as MockResult<T>
+      const payload = data as Record<string, unknown>
+      const id = num(payload.id, 0)
+      const permissions = (payload.permissions as string[]) ?? []
+      if (id) {
+        const r = db.roles.find((x) => x.id === id)
+        if (!r) return fail(40013, '角色不存在') as MockResult<T>
+        if (r.builtin) return fail(40301, '内置角色不可修改') as MockResult<T>
+        const before = { ...r }
+        Object.assign(r, {
+          roleName: str(payload.roleName, r.roleName),
+          remark: str(payload.remark, r.remark),
+          status: num(payload.status, r.status),
+          permissions,
+        })
+        writeOperationLog(admin, '系统管理', '编辑角色', String(id), r.roleName, before, r)
+        save()
+        return ok(r) as MockResult<T>
+      }
+      const newId = ++db.seq.role
+      const row = {
+        id: newId,
+        roleCode: str(payload.roleCode, `ROLE_${newId}`).toUpperCase(),
+        roleName: str(payload.roleName, '未命名角色'),
+        builtin: false,
+        status: 1,
+        remark: str(payload.remark),
+        permissions,
+      }
+      db.roles.push(row)
+      writeOperationLog(admin, '系统管理', '新增角色', String(newId), row.roleName, {}, row)
+      save()
+      return ok(row) as MockResult<T>
+    }
+    case 'POST /system/role/assign': {
+      const deny = need('system:role:assign')
+      if (deny) return deny as MockResult<T>
+      const target = db.admins.find((a) => a.id === num(data.adminId))
+      if (!target) return fail(40014, '账号不存在') as MockResult<T>
+      const roleCodes = (data.roleCodes as string[]) ?? []
+      const before = { roleCodes: target.roleCodes }
+      target.roleCodes = roleCodes
+      writeOperationLog(admin, '系统管理', '分配角色', String(target.id), target.name, before, { roleCodes })
+      save()
+      return ok(target) as MockResult<T>
+    }
+    case 'GET /system/admin/list':
+      return ok({
+        list: db.admins.map((a) => ({ ...a, password: undefined })),
+        total: db.admins.length,
+        pageNum: 1,
+        pageSize: db.admins.length,
+      }) as MockResult<T>
+    case 'POST /system/admin/save': {
+      const deny = need('system:admin:save')
+      if (deny) return deny as MockResult<T>
+      const payload = data as Record<string, unknown>
+      const id = num(payload.id, 0)
+      const roleCodes = (payload.roleCodes as string[]) ?? []
+      const isSuper = roleCodes.includes('SUPER_ADMIN')
+      const superCount = db.admins.filter((a) => a.roleCodes.includes('SUPER_ADMIN') && a.status === 1).length
+      if (isSuper && !id && superCount >= BIZ.SUPER_ADMIN_LIMIT) {
+        return fail(40302, `超级管理员账号数已达上限（≤ ${BIZ.SUPER_ADMIN_LIMIT}）`) as MockResult<T>
+      }
+      if (id) {
+        const a = db.admins.find((x) => x.id === id)
+        if (!a) return fail(40014, '账号不存在') as MockResult<T>
+        const before = { ...a, password: '***' }
+        Object.assign(a, {
+          name: str(payload.name, a.name),
+          orgName: str(payload.orgName, a.orgName),
+          status: num(payload.status, a.status),
+          roleCodes: roleCodes.length ? roleCodes : a.roleCodes,
+          mfaEnabled: roleCodes.includes('SUPER_ADMIN') || a.mfaEnabled,
+        })
+        writeOperationLog(admin, '系统管理', '编辑账号', String(id), a.name, before, { ...a, password: '***' })
+        save()
+        return ok({ ...a, password: undefined }) as MockResult<T>
+      }
+      const newId = ++db.seq.admin
+      const row: AdminRow = {
+        id: newId,
+        account: str(payload.account, `user${newId}`),
+        name: str(payload.name, '未命名账号'),
+        password: str(payload.password, '123456'),
+        orgName: str(payload.orgName, '乡村振兴项目组'),
+        status: 1,
+        mfaEnabled: isSuper,
+        lastLoginTime: '',
+        roleCodes,
+      }
+      db.admins.push(row)
+      writeOperationLog(admin, '系统管理', '新增账号', String(newId), row.name, {}, { ...row, password: '***' })
+      save()
+      return ok({ ...row, password: undefined }) as MockResult<T>
+    }
+
+    /* -------------------------- 审计 -------------------------- */
+    case 'GET /audit/operation/list': {
+      const deny = need('system:audit:view')
+      if (deny) return deny as MockResult<T>
+      let list = [...db.operationLogs]
+      const module = str(params.module)
+      if (module && module !== 'all') list = list.filter((l) => l.module === module)
+      const keyword = str(params.keyword).trim()
+      if (keyword) {
+        list = list.filter(
+          (l) => l.adminName.includes(keyword) || l.targetDesc.includes(keyword) || l.action.includes(keyword),
+        )
+      }
+      const range = str(params.timeRange)
+      if (range && range !== 'all') list = list.filter((l) => withinRange(l.createTime, range))
+      list.sort((a, b) => +new Date(b.createTime) - +new Date(a.createTime))
+      return ok(paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE))) as MockResult<T>
+    }
+    case 'GET /audit/material/list': {
+      const deny = need('system:material-log:view')
+      if (deny) return deny as MockResult<T>
+      let list = [...db.materialLogs]
+      const keyword = str(params.keyword).trim()
+      if (keyword) list = list.filter((l) => l.farmerName.includes(keyword) || l.adminName.includes(keyword))
+      list.sort((a, b) => +new Date(b.createTime) - +new Date(a.createTime))
+      return ok(paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE))) as MockResult<T>
+    }
+
+    /* -------------------------- v0.4 D7 门店管理 -------------------------- */
+    case 'GET /shop/list': {
+      const deny = need('shop:shop:view')
+      if (deny) return deny as MockResult<T>
+      let list = [...db.shops]
+      const status = params.status
+      if (status !== undefined && status !== '' && status !== null && status !== 'all') {
+        list = list.filter((s) => s.status === num(status))
+      }
+      const shopType = params.shopType
+      if (shopType !== undefined && shopType !== '' && shopType !== null && shopType !== 'all') {
+        list = list.filter((s) => s.shopType === num(shopType))
+      }
+      const city = str(params.city).trim().toLowerCase()
+      if (city) {
+        list = list.filter(
+          (s) =>
+            s.city.toLowerCase().includes(city) || s.district.toLowerCase().includes(city),
+        )
+      }
+      const keyword = str(params.keyword).trim()
+      if (keyword) {
+        list = list.filter((s) => s.name.includes(keyword) || s.address.includes(keyword))
+      }
+      if (num(params.noCoord) === 1) {
+        list = list.filter((s) => s.lng === 0 || s.lat === 0)
+      }
+      list.sort((a, b) => b.shopId - a.shopId)
+      const page = paginate(list, num(params.pageNum, 1), num(params.pageSize, 50))
+      const all = db.shops
+      const summary = {
+        total: all.length,
+        open: all.filter((s) => s.status === 1).length,
+        pending: all.filter((s) => s.status === 0).length,
+        suspended: all.filter((s) => s.status === 3).length,
+        noCoord: all.filter((s) => s.lng === 0 || s.lat === 0).length,
+      }
+      return ok({ ...page, list: page.list.map((s) => shopListRow(s)), summary }) as MockResult<T>
+    }
+    case 'GET /shop/detail': {
+      const deny = need('shop:shop:view')
+      if (deny) return deny as MockResult<T>
+      const s = db.shops.find((x) => x.shopId === num(params.shopId))
+      if (!s) return fail(40020, '门店不存在') as MockResult<T>
+      const base = shopListRow(s)
+      const agent = s.agentId ? db.agents.find((a) => a.agentId === s.agentId) ?? null : null
+      // mock 订单 / 商品未挂 shopId，详情页商品 / 订单列表为空（离线演示可接受）
+      return ok({
+        ...base,
+        logo: s.logo,
+        intro: s.intro,
+        phone: s.phone,
+        province: s.province,
+        geoHash: s.geoHash,
+        settleCycle: s.settleCycle,
+        totalRateBp: totalRateBp(s),
+        maxTotalRateBp: 1000,
+        agent: agent
+          ? {
+              agentId: agent.agentId,
+              name: agent.name,
+              regionName: agent.regionName,
+              commissionRate: agent.commissionRate,
+            }
+          : null,
+        goods: [],
+        orders: [],
+      }) as MockResult<T>
+    }
+    case 'POST /shop/save': {
+      const deny = need('shop:shop:save')
+      if (deny) return deny as MockResult<T>
+      if (!admin) return fail(40100, '登录已失效') as MockResult<T>
+      const payload = data as Record<string, unknown>
+      const shopId = num(payload.shopId, 0)
+      const name = str(payload.name).trim()
+      if (!name) return fail(40002, '门店名称必填') as MockResult<T>
+      const platformRate = Number(payload.platformRate)
+      if (!Number.isFinite(platformRate) || platformRate < 0 || platformRate > 0.5) {
+        return fail(40002, '平台费率范围 0 ~ 50%') as MockResult<T>
+      }
+      const lng = num(payload.lng, 0)
+      const lat = num(payload.lat, 0)
+      const tmpForRate = { platformRate, agentId: num(payload.agentId, 0) }
+      if (totalRateBp(tmpForRate) > 1000) {
+        return fail(42301, '费率合计超过封顶 10%') as MockResult<T>
+      }
+      const now = new Date().toISOString()
+      if (shopId) {
+        const s = db.shops.find((x) => x.shopId === shopId)
+        if (!s) return fail(40020, '门店不存在') as MockResult<T>
+        const before = { ...s }
+        Object.assign(s, {
+          name,
+          shopType: num(payload.shopType, s.shopType),
+          ownerUserId: num(payload.ownerUserId, 0),
+          logo: str(payload.logo),
+          intro: str(payload.intro),
+          phone: str(payload.phone),
+          province: str(payload.province, s.province),
+          city: str(payload.city, s.city),
+          district: str(payload.district, s.district),
+          address: str(payload.address, s.address),
+          lng,
+          lat,
+          geoHash: lng !== 0 && lat !== 0 ? `mock_${lng.toFixed(3)}_${lat.toFixed(3)}` : '',
+          deliveryEnabled: num(payload.deliveryEnabled, 1) ? 1 : 0,
+          pickupEnabled: num(payload.pickupEnabled, 1) ? 1 : 0,
+          deliveryRangeM: num(payload.deliveryRangeM, 2000),
+          deliveryFeeFen: Math.max(0, num(payload.deliveryFeeFen, 300)),
+          freeDeliveryFen: Math.max(0, num(payload.freeDeliveryFen, 0)),
+          minOrderFen: Math.max(0, num(payload.minOrderFen, 0)),
+          businessHours: str(payload.businessHours, '08:00-22:00'),
+          avgPrepareMin: Math.min(180, Math.max(0, num(payload.avgPrepareMin, 20))),
+          agentId: num(payload.agentId, 0),
+          platformRate,
+          settleCycle: str(payload.settleCycle, 'T+1'),
+        })
+        writeOperationLog(admin, '门店管理', '编辑门店', String(shopId), s.name, before, {
+          name: s.name,
+          platformRate: s.platformRate,
+        })
+        save()
+        return ok(shopListRow(s)) as MockResult<T>
+      }
+      const newId = ++db.seq.shop
+      const row: ShopRow = {
+        shopId: newId,
+        name,
+        shopType: num(payload.shopType, 1),
+        ownerUserId: num(payload.ownerUserId, 0),
+        logo: str(payload.logo),
+        intro: str(payload.intro),
+        phone: str(payload.phone),
+        province: str(payload.province, '湖南'),
+        city: str(payload.city, '长沙'),
+        district: str(payload.district),
+        address: str(payload.address),
+        lng,
+        lat,
+        geoHash: lng !== 0 && lat !== 0 ? `mock_${lng.toFixed(3)}_${lat.toFixed(3)}` : '',
+        businessHours: str(payload.businessHours, '08:00-22:00'),
+        avgPrepareMin: Math.min(180, Math.max(0, num(payload.avgPrepareMin, 20))),
+        pickupEnabled: num(payload.pickupEnabled, 1) ? 1 : 0,
+        deliveryEnabled: num(payload.deliveryEnabled, 1) ? 1 : 0,
+        deliveryRangeM: num(payload.deliveryRangeM, 2000),
+        deliveryFeeFen: Math.max(0, num(payload.deliveryFeeFen, 300)),
+        freeDeliveryFen: Math.max(0, num(payload.freeDeliveryFen, 0)),
+        minOrderFen: Math.max(0, num(payload.minOrderFen, 0)),
+        platformRate,
+        agentId: num(payload.agentId, 0),
+        settleCycle: str(payload.settleCycle, 'T+1'),
+        score: 5,
+        soldCount: 0,
+        status: 0,
+        auditTime: '',
+        auditReason: '',
+        createTime: now,
+      }
+      db.shops.push(row)
+      writeOperationLog(admin, '门店管理', '新建门店', String(newId), row.name, {}, {
+        name: row.name,
+        shopType: row.shopType,
+        city: row.city,
+      })
+      pushMessage('order', '新门店待审核', `门店「${row.name}」已提交，待审核后开业`, '/shop?status=0')
+      save()
+      return ok(shopListRow(row)) as MockResult<T>
+    }
+    case 'POST /shop/audit': {
+      const deny = need('shop:shop:audit')
+      if (deny) return deny as MockResult<T>
+      if (!admin) return fail(40100, '登录已失效') as MockResult<T>
+      const shopId = num(data.shopId)
+      const result = num(data.result) as 1 | 2
+      if (result !== 1 && result !== 2) {
+        return fail(40002, '审核结果无效（1 通过 / 2 驳回）') as MockResult<T>
+      }
+      const reason = str(data.reason).trim()
+      if (result === 2 && !reason) return fail(40008, '驳回原因必填') as MockResult<T>
+      const s = db.shops.find((x) => x.shopId === shopId)
+      if (!s) return fail(40020, '门店不存在') as MockResult<T>
+      if (s.status !== 0) return fail(40920, '该门店已审核，请刷新后重试') as MockResult<T>
+      const before = { status: s.status }
+      s.status = result === 1 ? 1 : 2
+      s.auditTime = new Date().toISOString()
+      s.auditReason = result === 2 ? reason : ''
+      writeOperationLog(
+        admin,
+        '门店管理',
+        result === 1 ? '门店审核通过' : '门店审核驳回',
+        String(s.shopId),
+        s.name,
+        before,
+        { status: s.status, reason },
+      )
+      pushMessage(
+        'order',
+        result === 1 ? '门店已审核通过' : '门店审核未通过',
+        `门店「${s.name}」${result === 1 ? '已通过审核，可以营业' : '未通过审核：' + reason}`,
+        '/shop',
+      )
+      save()
+      return ok(shopListRow(s)) as MockResult<T>
+    }
+    case 'POST /shop/status': {
+      const deny = need('shop:shop:status')
+      if (deny) return deny as MockResult<T>
+      if (!admin) return fail(40100, '登录已失效') as MockResult<T>
+      const shopId = num(data.shopId)
+      const target = num(data.status) as 1 | 3
+      if (target !== 1 && target !== 3) {
+        return fail(40002, '目标状态无效（1 营业 / 3 停业）') as MockResult<T>
+      }
+      const s = db.shops.find((x) => x.shopId === shopId)
+      if (!s) return fail(40020, '门店不存在') as MockResult<T>
+      if (s.status === 0 || s.status === 2) {
+        return fail(40921, '待审核 / 已驳回门店不能直接启停，请先走审核流程') as MockResult<T>
+      }
+      if (s.status === target) return fail(40922, '门店当前已是该状态') as MockResult<T>
+      const before = { status: s.status }
+      s.status = target
+      writeOperationLog(
+        admin,
+        '门店管理',
+        target === 1 ? '门店复业' : '门店停业',
+        String(s.shopId),
+        s.name,
+        before,
+        { status: s.status },
+      )
+      if (target === 3) {
+        pushMessage(
+          'order',
+          '门店已停业',
+          `门店「${s.name}」已停业，C 端不再展示，已成立的订单按原履约流程完成`,
+          '/shop',
+        )
+      }
+      save()
+      return ok(shopListRow(s)) as MockResult<T>
+    }
+    case 'POST /shop/refresh-geo': {
+      const deny = need('shop:shop:save')
+      if (deny) return deny as MockResult<T>
+      if (!admin) return fail(40100, '登录已失效') as MockResult<T>
+      let refreshed = 0
+      const ids: number[] = []
+      db.shops.forEach((s) => {
+        if (s.lng === 0 || s.lat === 0) return
+        const newHash = `mock_${s.lng.toFixed(3)}_${s.lat.toFixed(3)}`
+        if (newHash !== s.geoHash) {
+          s.geoHash = newHash
+          refreshed += 1
+          ids.push(s.shopId)
+        }
+      })
+      if (refreshed > 0) {
+        writeOperationLog(admin, '门店管理', '批量刷新坐标', `${ids.length} 家`, ids.join(','), {}, {
+          refreshed,
+        })
+        save()
+      }
+      return ok({ refreshed, total: db.shops.length }) as MockResult<T>
+    }
+
+    /* -------------------------- v0.4 D5/D7 代理管理 -------------------------- */
+    case 'GET /agent/list': {
+      const deny = need('agent:agent:view')
+      if (deny) return deny as MockResult<T>
+      let list = [...db.agents]
+      const status = params.status
+      if (status !== undefined && status !== '' && status !== null && status !== 'all') {
+        list = list.filter((a) => a.status === num(status))
+      }
+      const agentLevel = params.agentLevel
+      if (agentLevel !== undefined && agentLevel !== '' && agentLevel !== null && agentLevel !== 'all') {
+        list = list.filter((a) => a.agentLevel === num(agentLevel))
+      }
+      const region = str(params.region).trim().toLowerCase()
+      if (region) {
+        list = list.filter(
+          (a) =>
+            (a.regionName || '').toLowerCase().includes(region) ||
+            (a.regionCode || '').toLowerCase().includes(region),
+        )
+      }
+      const keyword = str(params.keyword).trim()
+      if (keyword) {
+        list = list.filter(
+          (a) =>
+            (a.name || '').includes(keyword) ||
+            (a.contact || '').includes(keyword) ||
+            (a.phone || '').includes(keyword),
+        )
+      }
+      list.sort((a, b) => b.agentId - a.agentId)
+      const page = paginate(list, num(params.pageNum, 1), num(params.pageSize, 50))
+      const all = db.agents
+      const summary = {
+        total: all.length,
+        normal: all.filter((a) => a.status === 1).length,
+        pending: all.filter((a) => a.status === 0).length,
+        disabled: all.filter((a) => a.status === 2).length,
+        terminated: all.filter((a) => a.status === 3).length,
+      }
+      return ok({ ...page, list: page.list.map((a) => agentListRow(a)), summary }) as MockResult<T>
+    }
+    case 'GET /agent/detail': {
+      const deny = need('agent:agent:view')
+      if (deny) return deny as MockResult<T>
+      const a = db.agents.find((x) => x.agentId === num(params.agentId))
+      if (!a) return fail(40020, '代理不存在') as MockResult<T>
+      const base = agentListRow(a)
+      const shops = db.shops
+        .filter((s) => s.agentId === a.agentId)
+        .map((s) => ({
+          shopId: s.shopId,
+          name: s.name,
+          city: s.city,
+          district: s.district,
+          status: s.status,
+          platformRate: s.platformRate,
+        }))
+      const commissionSummary = {
+        totalFen: 0,
+        settledFen: 0,
+        pendingFen: 0,
+        count: 0,
+      }
+      return ok({
+        ...base,
+        userId: a.userId,
+        parentAgentId: a.parentAgentId,
+        boundary: a.boundary,
+        referralBonusFen: a.referralBonusFen,
+        auditTime: a.auditTime,
+        auditReason: a.auditReason,
+        shops,
+        commissionSummary,
+      }) as MockResult<T>
+    }
+    case 'POST /agent/save': {
+      const deny = need('agent:agent:save')
+      if (deny) return deny as MockResult<T>
+      if (!admin) return fail(40100, '登录已失效') as MockResult<T>
+      const payload = data as Record<string, unknown>
+      const agentId = num(payload.agentId, 0)
+      const name = str(payload.name).trim()
+      if (!name) return fail(40002, '代理名称必填') as MockResult<T>
+      const regionName = str(payload.regionName).trim()
+      if (!regionName) return fail(40002, '区域名称必填') as MockResult<T>
+      const commissionRate = Number(payload.commissionRate)
+      if (!Number.isFinite(commissionRate) || commissionRate < 0 || commissionRate > 0.05) {
+        return fail(40002, '代理返点率范围 0 ~ 5%') as MockResult<T>
+      }
+      const now = new Date().toISOString()
+      if (agentId) {
+        const a = db.agents.find((x) => x.agentId === agentId)
+        if (!a) return fail(40020, '代理不存在') as MockResult<T>
+        const before = { name: a.name, commissionRate: a.commissionRate, regionName: a.regionName }
+        Object.assign(a, {
+          name,
+          contact: str(payload.contact).trim() || name,
+          phone: str(payload.phone),
+          agentLevel: num(payload.agentLevel, a.agentLevel),
+          regionCode: str(payload.regionCode),
+          regionName,
+          commissionRate,
+          entryBonusFen: Math.max(0, num(payload.entryBonusFen, a.entryBonusFen)),
+          fulfillBonusFen: Math.max(0, num(payload.fulfillBonusFen, a.fulfillBonusFen)),
+          depositFen: Math.max(0, num(payload.depositFen, a.depositFen)),
+          settleCycle: str(payload.settleCycle, 'T+1'),
+        })
+        writeOperationLog(admin, '代理管理', '编辑代理', String(agentId), a.name, before, {
+          name: a.name,
+          commissionRate: a.commissionRate,
+        })
+        save()
+        return ok(agentListRow(a)) as MockResult<T>
+      }
+      const newId = ++db.seq.agent
+      const row: AgentRow = {
+        agentId: newId,
+        userId: num(payload.userId, 0),
+        name,
+        contact: str(payload.contact).trim() || name,
+        phone: str(payload.phone),
+        agentLevel: num(payload.agentLevel, 2),
+        regionCode: str(payload.regionCode),
+        regionName,
+        commissionRate,
+        entryBonusFen: Math.max(0, num(payload.entryBonusFen, 0)),
+        fulfillBonusFen: Math.max(0, num(payload.fulfillBonusFen, 0)),
+        depositFen: Math.max(0, num(payload.depositFen, 0)),
+        referralCode: 'AGENT0' + newId,
+        settleCycle: str(payload.settleCycle, 'T+1'),
+        parentAgentId: num(payload.parentAgentId, 0),
+        referralBonusFen: 0,
+        boundary: '',
+        status: 0,
+        auditTime: '',
+        auditReason: '',
+        createTime: now,
+      }
+      db.agents.push(row)
+      writeOperationLog(admin, '代理管理', '新建代理', String(newId), row.name, {}, {
+        name: row.name,
+        regionName: row.regionName,
+        commissionRate: row.commissionRate,
+      })
+      pushMessage('order', '新代理待审核', `代理「${row.name}」已提交，待审核后正常运营`, '/agent?status=0')
+      save()
+      return ok(agentListRow(row)) as MockResult<T>
+    }
+    case 'POST /agent/audit': {
+      const deny = need('agent:agent:audit')
+      if (deny) return deny as MockResult<T>
+      if (!admin) return fail(40100, '登录已失效') as MockResult<T>
+      const agentId = num(data.agentId)
+      const result = num(data.result) as 1 | 2
+      if (result !== 1 && result !== 2) {
+        return fail(40002, '审核结果无效（1 通过 / 2 驳回）') as MockResult<T>
+      }
+      const reason = str(data.reason).trim()
+      if (result === 2 && !reason) return fail(40008, '驳回原因必填') as MockResult<T>
+      const a = db.agents.find((x) => x.agentId === agentId)
+      if (!a) return fail(40020, '代理不存在') as MockResult<T>
+      if (a.status !== 0) return fail(40920, '该代理已审核，请刷新后重试') as MockResult<T>
+      const before = { status: a.status }
+      a.status = result === 1 ? 1 : 2
+      a.auditTime = new Date().toISOString()
+      a.auditReason = result === 2 ? reason : ''
+      writeOperationLog(
+        admin,
+        '代理管理',
+        result === 1 ? '代理审核通过' : '代理审核驳回',
+        String(a.agentId),
+        a.name,
+        before,
+        { status: a.status, reason },
+      )
+      pushMessage(
+        'order',
+        result === 1 ? '代理已审核通过' : '代理审核未通过',
+        `代理「${a.name}」${result === 1 ? '已通过审核，可以正常运营' : '未通过审核：' + reason}`,
+        '/agent',
+      )
+      save()
+      return ok(agentListRow(a)) as MockResult<T>
+    }
+    case 'POST /agent/status': {
+      const deny = need('agent:agent:audit')
+      if (deny) return deny as MockResult<T>
+      if (!admin) return fail(40100, '登录已失效') as MockResult<T>
+      const agentId = num(data.agentId)
+      const target = num(data.status) as 1 | 2 | 3
+      if (target !== 1 && target !== 2 && target !== 3) {
+        return fail(40002, '目标状态无效（1 正常 / 2 停用 / 3 解约）') as MockResult<T>
+      }
+      const a = db.agents.find((x) => x.agentId === agentId)
+      if (!a) return fail(40020, '代理不存在') as MockResult<T>
+      if (a.status === 0) return fail(40921, '待审核代理不能直接启停，请先走审核流程') as MockResult<T>
+      if (a.status === 3) return fail(40922, '已解约代理不可恢复，请新建代理') as MockResult<T>
+      if (a.status === target) return fail(40923, '代理当前已是该状态') as MockResult<T>
+      if (target === 3) {
+        const reason = str(data.reason).trim()
+        if (!reason) return fail(40008, '解约原因必填') as MockResult<T>
+        a.auditReason = reason
+      }
+      const before = { status: a.status }
+      a.status = target
+      const actionText = target === 1 ? '代理恢复' : target === 2 ? '代理停用' : '代理解约'
+      writeOperationLog(admin, '代理管理', actionText, String(a.agentId), a.name, before, {
+        status: a.status,
+      })
+      if (target === 2 || target === 3) {
+        pushMessage(
+          'order',
+          actionText,
+          `代理「${a.name}」已${target === 2 ? '停用，停止新增归属' : '解约，名下商家归属由运营端处理'}`,
+          '/agent',
+        )
+      }
+      save()
+      return ok(agentListRow(a)) as MockResult<T>
+    }
+
+    /* -------------------------- v0.4 D6/D7 资金台账 -------------------------- */
+    case 'GET /finance/ledger': {
+      const deny = need('finance:ledger:view')
+      if (deny) return deny as MockResult<T>
+      let list = [...db.platformLedger]
+      const bizType = str(params.bizType).trim()
+      if (bizType && bizType !== 'all') {
+        list = list.filter((r) => r.bizType === bizType)
+      }
+      const direction = params.direction
+      if (direction !== undefined && direction !== '' && direction !== 'all') {
+        const d = num(direction)
+        list = list.filter((r) => r.direction === d)
+      }
+      const shopId = num(params.shopId)
+      if (shopId) list = list.filter((r) => r.shopId === shopId)
+      const agentId = num(params.agentId)
+      if (agentId) list = list.filter((r) => r.agentId === agentId)
+      const orderNo = str(params.orderNo).trim()
+      if (orderNo) list = list.filter((r) => r.orderNo.includes(orderNo))
+      // 期间筛选
+      const startDate = str(params.startDate).trim()
+      const endDate = str(params.endDate).trim()
+      if (startDate || endDate) {
+        list = list.filter((r) => {
+          const t = String(r.createTime || '').slice(0, 10)
+          if (startDate && t < startDate) return false
+          if (endDate && t > endDate) return false
+          return true
+        })
+      }
+      list.sort((a, b) => b.id - a.id)
+      const page = paginate(list, num(params.pageNum, 1), num(params.pageSize, 50)) as ReturnType<
+        typeof paginate<LedgerRow>
+      > & { summary: ReturnType<typeof buildLedgerSummary> }
+      page.list = page.list.map((r) => ledgerView(r))
+      page.summary = buildLedgerSummary(db.platformLedger, list)
+      return ok(page) as MockResult<T>
+    }
+    case 'GET /finance/ledger/export': {
+      const deny = need('finance:ledger:export')
+      if (deny) return deny as MockResult<T>
+      let list = [...db.platformLedger]
+      const bizType = str(params.bizType).trim()
+      if (bizType && bizType !== 'all') {
+        list = list.filter((r) => r.bizType === bizType)
+      }
+      const direction = params.direction
+      if (direction !== undefined && direction !== '' && direction !== 'all') {
+        const d = num(direction)
+        list = list.filter((r) => r.direction === d)
+      }
+      const shopId = num(params.shopId)
+      if (shopId) list = list.filter((r) => r.shopId === shopId)
+      const agentId = num(params.agentId)
+      if (agentId) list = list.filter((r) => r.agentId === agentId)
+      const orderNo = str(params.orderNo).trim()
+      if (orderNo) list = list.filter((r) => r.orderNo.includes(orderNo))
+      const startDate = str(params.startDate).trim()
+      const endDate = str(params.endDate).trim()
+      if (startDate || endDate) {
+        list = list.filter((r) => {
+          const t = String(r.createTime || '').slice(0, 10)
+          if (startDate && t < startDate) return false
+          if (endDate && t > endDate) return false
+          return true
+        })
+      }
+      list.sort((a, b) => a.id - b.id)
+      const header = ['ID', '业务类型', '订单号', '门店', '代理', '方向', '金额(元)', '累计余额(元)', '冲正原分录', '备注', '时间']
+      const rows = list.map((r) => {
+        const v = ledgerView(r)
+        return [
+          v.id, v.bizTypeText, v.orderNo, v.shopName || v.shopId, v.agentName || v.agentId,
+          v.directionText, (v.amountFen / 100).toFixed(2), (v.balanceFen / 100).toFixed(2),
+          v.reverseOf || '', v.remark.replace(/[\r\n,]/g, ' '), v.createTime,
+        ].join(',')
+      })
+      const csv = '\uFEFF' + header.join(',') + '\n' + rows.join('\n')
+      const now = new Date()
+      const pad = (n: number) => (n < 10 ? '0' + n : '' + n)
+      const dateStr = '' + now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + '_' + pad(now.getHours()) + pad(now.getMinutes())
+      return ok({ csv, filename: 'platform_ledger_' + dateStr + '.csv', count: list.length }) as MockResult<T>
+    }
+    case 'POST /finance/ledger/adjust': {
+      const deny = need('finance:ledger:adjust')
+      if (deny) return deny as MockResult<T>
+      if (!admin) return fail(40100, '登录已失效') as MockResult<T>
+      // 角色二次校验：仅 SUPER_ADMIN
+      if (!admin.roleCodes.includes('SUPER_ADMIN')) {
+        return fail(40310, '人工冲正仅限超级管理员操作') as MockResult<T>
+      }
+      const originalId = num(data.originalId)
+      if (!originalId) return fail(40002, 'originalId 必填') as MockResult<T>
+      const reason = str(data.reason).trim()
+      if (reason.length < 4) return fail(40008, '冲正原因至少 4 个字') as MockResult<T>
+      const original = db.platformLedger.find((r) => r.id === originalId)
+      if (!original) return fail(40020, '原分录不存在') as MockResult<T>
+      const alreadyReversed = db.platformLedger.find((r) => r.reverseOf === originalId && r.bizType === 'adjust')
+      if (alreadyReversed) return fail(40930, '该分录已被冲正，不可重复冲正') as MockResult<T>
+      const last = db.platformLedger[db.platformLedger.length - 1]
+      const lastBalance = last ? last.balanceFen : 0
+      const newDirection = original.direction === 1 ? -1 : 1
+      const amountFen = original.amountFen
+      const newBalance = lastBalance + newDirection * amountFen
+      const newId = db.platformLedger.length + 1
+      const now = new Date()
+      const pad = (n: number) => (n < 10 ? '0' + n : '' + n)
+      const createTime = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds())
+      const newRow: LedgerRow = {
+        id: newId,
+        bizType: 'adjust',
+        orderNo: original.orderNo,
+        shopId: original.shopId,
+        agentId: original.agentId,
+        userId: original.userId,
+        direction: newDirection,
+        amountFen,
+        balanceFen: newBalance,
+        reverseOf: originalId,
+        remark: '人工冲正（原分录 id=' + originalId + '）：' + reason,
+        createTime,
+      }
+      db.platformLedger.push(newRow)
+      writeOperationLog(admin, '资金台账', '人工冲正', String(newId), '原分录 #' + originalId, { originalBalance: lastBalance }, { newBalance, direction: newDirection, amountFen, reason })
+      pushMessage('order', '台账人工冲正', 'superadmin 已冲正分录 #' + originalId + '，金额 ¥' + (amountFen / 100).toFixed(2) + '，原因：' + reason, '/finance')
+      save()
+      return ok(ledgerView(newRow)) as MockResult<T>
+    }
+
+    /* ---------------- v0.4 履约（自提 / 配送） ---------------- */
+    case 'GET /fulfill/orders': {
+      const deny = need('order:fulfill:accept')
+      if (deny) return deny as MockResult<T>
+      // 只返回 v0.4 社区履约订单（自提 / 商家配送）
+      // mock 种子订单统一挂麓山店（shopId=9），这里构造 3 条演示订单
+      const now = Date.now()
+      const mkFulfill = (orderNo: string, status: number, fulfillType: number, shopId: number, pickupCode: string, distanceM: number, offsetMin: number) => {
+        const shop = db.shops.find((s) => s.shopId === shopId)
+        const g = db.goods.find((x) => x.id === 1)!
+        return {
+          orderNo,
+          buyerName: '爱心用户 1234',
+          goodsText: g.name + ' × 1',
+          payAmountFen: g.priceFen,
+          status,
+          statusText: FULFILL_STATUS[fulfillType]?.[status] || ORDER_STATUS[status]?.text || '',
+          fulfillType,
+          fulfillTypeName: fulfillType === 1 ? '到店自提' : '商家配送',
+          shopName: shop?.name || '',
+          shopId,
+          pickupCode,
+          distanceM,
+          createTime: iso(-offsetMin * 60000),
+          payTime: iso(-offsetMin * 60000 + 60000),
+          urgeCount: 0,
+        }
+      }
+      let list = [
+        mkFulfill('20261013005', 1, 1, 9, '', 350, 30),
+        mkFulfill('20261012006', 2, 2, 9, '', 350, 22 * 60),
+        mkFulfill('20261010007', 3, 1, 9, '6688', 350, 3 * 24 * 60),
+      ]
+      const fulfillType = params.fulfillType
+      if (fulfillType !== undefined && fulfillType !== '' && fulfillType !== 'all') {
+        list = list.filter((o) => o.fulfillType === num(fulfillType))
+      }
+      const status = params.status
+      if (status !== undefined && status !== '' && status !== 'all') {
+        list = list.filter((o) => o.status === num(status))
+      }
+      const orderNo = str(params.orderNo).trim()
+      if (orderNo) list = list.filter((o) => o.orderNo.includes(orderNo))
+      list.sort((a, b) => +new Date(b.createTime) - +new Date(a.createTime))
+      return ok(paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE))) as MockResult<T>
+    }
+    case 'GET /fulfill/summary': {
+      const deny = need('order:fulfill:accept')
+      if (deny) return deny as MockResult<T>
+      const shops = db.shops.filter((s) => s.status === 1).map((s) => {
+        // 演示数据：每个门店的接单 / 完成统计
+        const seed = (s.shopId * 7) % 10
+        return {
+          shopId: s.shopId,
+          shopName: s.name,
+          status: s.status,
+          pickupEnabled: s.pickupEnabled === 1,
+          deliveryEnabled: s.deliveryEnabled === 1,
+          deliveryRangeM: s.deliveryRangeM || 2000,
+          deliveryRangeText: (s.deliveryRangeM || 2000) + 'm',
+          deliveryFeeFen: s.deliveryFeeFen || 300,
+          deliveryFeeText: '¥' + ((s.deliveryFeeFen || 300) / 100).toFixed(2),
+          minOrderFen: s.minOrderFen || 0,
+          total: seed,
+          pendingAccept: seed > 2 ? 2 : seed,
+          done: seed,
+          doneToday: seed > 3 ? 3 : 1,
+          amountFen: seed * 1280,
+        }
+      })
+      return ok({
+        pickupPending: 1,
+        deliveryPending: 1,
+        pendingAccept: 1,
+        todayCount: 2,
+        todayAmountFen: 2560,
+        pickupDoneToday: 1,
+        deliveryDoneToday: 0,
+        shops,
+      }) as MockResult<T>
+    }
+
+    /* ---------------- v0.4 一级分销佣金（只记账） ---------------- */
+    case 'GET /commission/list': {
+      const deny = need('fund:commission:view')
+      if (deny) return deny as MockResult<T>
+      let list = [...db.commissionRecords]
+      const status = params.status
+      if (status !== undefined && status !== '' && status !== 'all') {
+        list = list.filter((c) => c.status === num(status))
+      }
+      const type = params.commissionType
+      if (type !== undefined && type !== '' && type !== 'all') {
+        list = list.filter((c) => c.commissionType === num(type))
+      }
+      const orderNo = str(params.orderNo).trim()
+      if (orderNo) list = list.filter((c) => c.orderNo.includes(orderNo))
+      const toUserId = num(params.toUserId)
+      if (toUserId) list = list.filter((c) => c.toUserId === toUserId)
+      // 自动解冻：冻结到期 + 状态仍为 FROZEN → 转 WITHDRAWABLE
+      const now = Date.now()
+      list.forEach((c) => {
+        if (c.status === 0 && c.freezeUntil && c.freezeUntil <= now) c.status = 1
+      })
+      list.sort((a, b) => b.id - a.id)
+      const page = paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE)) as any
+      page.list = page.list.map((c: CommissionRecordRow) => commissionView(c))
+      page.freedCount = page.list.filter((c: any) => c.status === 1 && c.freezeUntilText && c.freezeUntil).length
+      return ok(page) as MockResult<T>
+    }
+    case 'GET /commission/summary': {
+      const deny = need('fund:commission:view')
+      if (deny) return deny as MockResult<T>
+      const now = Date.now()
+      // 自动解冻
+      db.commissionRecords.forEach((c) => {
+        if (c.status === 0 && c.freezeUntil && c.freezeUntil <= now) c.status = 1
+      })
+      const dist = db.commissionRecords.filter((c) => c.commissionType === 1)
+      const sumBy = (fn: (c: CommissionRecordRow) => boolean) =>
+        dist.filter(fn).reduce((s, c) => s + c.amountFen, 0)
+      const pendingFen = sumBy((c) => c.status === 0)
+      const payableFen = sumBy((c) => c.status === 1)
+      const invalidFen = db.commissionRecords.filter((c) => c.status === 3).reduce((s, c) => s + c.amountFen, 0)
+      // 按受益人聚合
+      const byUser: Record<number, { userId: number; count: number; amountFen: number; frozenFen: number }> = {}
+      dist.forEach((c) => {
+        if (c.status === 3) return
+        const k = c.toUserId
+        if (!byUser[k]) byUser[k] = { userId: k, count: 0, amountFen: 0, frozenFen: 0 }
+        byUser[k].count += 1
+        byUser[k].amountFen += c.amountFen
+        if (c.status === 0) byUser[k].frozenFen += c.amountFen
+      })
+      const top = Object.values(byUser)
+        .sort((a, b) => b.amountFen - a.amountFen)
+        .slice(0, 10)
+        .map((r) => ({
+          ...r,
+          amountText: (r.amountFen / 100).toFixed(2),
+          frozenText: (r.frozenFen / 100).toFixed(2),
+          nickname: maskNickname(db, r.userId),
+        }))
+      const totalFen = payableFen + pendingFen
+      return ok({
+        rateText: '5%',
+        level: 1,
+        freezeDays: 7,
+        payableFen,
+        payableText: (payableFen / 100).toFixed(2),
+        pendingFen,
+        pendingText: (pendingFen / 100).toFixed(2),
+        invalidFen,
+        invalidText: (invalidFen / 100).toFixed(2),
+        totalFen,
+        totalText: (totalFen / 100).toFixed(2),
+        recordCount: db.commissionRecords.length,
+        distributorCount: db.distributors.length,
+        withdrawEnabled: false,
+        notice: '本期一级分销仅记账，暂不支持提现打款',
+        top,
+        freedCount: 0,
+      }) as MockResult<T>
+    }
+
+    default:
+      return fail(40400, `Mock 未实现的接口：${m} ${path}`) as MockResult<T>
+  }
+}
+
+/** v0.4 D7 门店列表行（与后端 shopListRow 字段一致） */
+function shopListRow(s: ShopRow) {
+  const agent = s.agentId ? db.agents.find((a) => a.agentId === s.agentId) : null
+  const hasGeo = s.lng !== 0 && s.lat !== 0
+  return {
+    shopId: s.shopId,
+    name: s.name,
+    shopType: s.shopType,
+    shopTypeLabel: SHOP_TYPE_LABEL[s.shopType] ?? '门店',
+    city: s.city,
+    district: s.district,
+    address: s.address,
+    lng: s.lng,
+    lat: s.lat,
+    hasGeo,
+    businessHours: s.businessHours,
+    avgPrepareMin: s.avgPrepareMin,
+    pickupEnabled: s.pickupEnabled === 1,
+    deliveryEnabled: s.deliveryEnabled === 1,
+    deliveryRangeM: s.deliveryRangeM,
+    deliveryFeeFen: s.deliveryFeeFen,
+    freeDeliveryFen: s.freeDeliveryFen,
+    minOrderFen: s.minOrderFen,
+    platformRate: s.platformRate,
+    agentId: s.agentId,
+    agentName: agent?.name ?? '',
+    score: s.score,
+    soldCount: s.soldCount,
+    status: s.status,
+    statusText: SHOP_STATUS_TEXT[s.status] ?? '未知',
+    createTime: s.createTime,
+    goodsCount: 0,
+    orderCount: 0,
+    pendingOrders: 0,
+  }
+}
+
+/** 费率合计（bp）：平台 + 分销佣金 5% + 代理返点 */
+function totalRateBp(s: { platformRate: number; agentId?: number }): number {
+  const platform = Math.round(s.platformRate * 10000)
+  const dist = 500
+  const agent = s.agentId
+    ? db.agents.find((a) => a.agentId === s.agentId)?.commissionRate ?? 0
+    : 0
+  return platform + dist + Math.round(agent * 10000)
+}
+
+const SHOP_TYPE_LABEL: Record<number, string> = {
+  1: '社区水果店',
+  2: '便利店',
+  3: '农场直供点',
+  4: '社区自提点',
+}
+
+const SHOP_STATUS_TEXT: Record<number, string> = {
+  0: '待审核',
+  1: '营业中',
+  2: '已驳回',
+  3: '已停业',
+}
+
+/** v0.4 D5/D7 代理列表行（与后端 agentListRow 字段一致） */
+function agentListRow(a: AgentRow) {
+  const shopCount = db.shops.filter((s) => s.agentId === a.agentId).length
+  return {
+    agentId: a.agentId,
+    name: a.name,
+    contact: a.contact,
+    phone: a.phone,
+    agentLevel: a.agentLevel,
+    agentLevelText: AGENT_LEVEL_TEXT[a.agentLevel] ?? '区县',
+    regionCode: a.regionCode,
+    regionName: a.regionName,
+    commissionRate: a.commissionRate,
+    entryBonusFen: a.entryBonusFen,
+    fulfillBonusFen: a.fulfillBonusFen,
+    depositFen: a.depositFen,
+    referralCode: a.referralCode,
+    settleCycle: a.settleCycle,
+    status: a.status,
+    statusText: AGENT_STATUS_TEXT[a.status] ?? '未知',
+    createTime: a.createTime,
+    shopCount,
+    commissionTotalFen: 0,
+  }
+}
+
+const AGENT_LEVEL_TEXT: Record<number, string> = {
+  1: '城市',
+  2: '区县',
+  3: '街道',
+}
+
+const AGENT_STATUS_TEXT: Record<number, string> = {
+  0: '待审核',
+  1: '正常',
+  2: '停用',
+  3: '已解约',
+}
+
+/** v0.4 D6 台账 biz_type 文案 */
+const LEDGER_BIZ_TYPE_TEXT: Record<string, string> = {
+  order_in: '收单入账',
+  refund_out: '退款出账',
+  platform_fee: '平台技术服务费',
+  dist_commission: '分销佣金',
+  agent_bonus: '代理返点',
+  shop_settle: '商家结算',
+  withdraw: '提现',
+  adjust: '人工冲正',
+}
+
+/** 台账行视图（运营视角，补充文案） */
+function ledgerView(r: LedgerRow) {
+  const shop = r.shopId ? db.shops.find((s) => s.shopId === r.shopId) : null
+  const agent = r.agentId ? db.agents.find((a) => a.agentId === r.agentId) : null
+  return {
+    id: r.id,
+    bizType: r.bizType,
+    bizTypeText: LEDGER_BIZ_TYPE_TEXT[r.bizType] || r.bizType,
+    orderNo: r.orderNo,
+    shopId: r.shopId,
+    shopName: shop ? shop.name : '',
+    agentId: r.agentId,
+    agentName: agent ? agent.name : '',
+    userId: r.userId,
+    direction: r.direction,
+    directionText: r.direction === 1 ? '入账' : '出账',
+    amountFen: r.amountFen,
+    balanceFen: r.balanceFen,
+    reverseOf: r.reverseOf,
+    remark: r.remark,
+    createTime: r.createTime,
+  }
+}
+
+/** 台账汇总：按 biz_type 聚合 + 借贷平衡校验 */
+function buildLedgerSummary(all: LedgerRow[], filtered: LedgerRow[]) {
+  const byBiz: Record<string, { bizType: string; bizTypeText: string; count: number; inFen: number; outFen: number }> = {}
+  all.forEach((r) => {
+    const k = r.bizType || 'unknown'
+    if (!byBiz[k]) byBiz[k] = { bizType: k, bizTypeText: LEDGER_BIZ_TYPE_TEXT[k] || k, count: 0, inFen: 0, outFen: 0 }
+    byBiz[k].count += 1
+    if (r.direction === 1) byBiz[k].inFen += r.amountFen
+    else byBiz[k].outFen += r.amountFen
+  })
+  const bizBreakdown = Object.keys(byBiz).map((k) => byBiz[k]).sort((a, b) => (b.inFen + b.outFen) - (a.inFen + a.outFen))
+  const sumDirection = all.reduce((s, r) => s + r.direction * r.amountFen, 0)
+  const lastBalance = all.length ? all[all.length - 1].balanceFen : 0
+  const balanced = sumDirection === lastBalance
+  const filteredIn = filtered.filter((r) => r.direction === 1).reduce((s, r) => s + r.amountFen, 0)
+  const filteredOut = filtered.filter((r) => r.direction === -1).reduce((s, r) => s + r.amountFen, 0)
+  return {
+    totalCount: all.length,
+    totalInFen: all.filter((r) => r.direction === 1).reduce((s, r) => s + r.amountFen, 0),
+    totalOutFen: all.filter((r) => r.direction === -1).reduce((s, r) => s + r.amountFen, 0),
+    lastBalanceFen: lastBalance,
+    balanced,
+    balanceCheckText: balanced
+      ? '借贷平衡：Σ(direction × amount) = ' + (lastBalance / 100).toFixed(2) + ' 元'
+      : '借贷不平：Σ = ' + (sumDirection / 100).toFixed(2) + '，末条余额 = ' + (lastBalance / 100).toFixed(2),
+    bizBreakdown,
+    filteredCount: filtered.length,
+    filteredInFen: filteredIn,
+    filteredOutFen: filteredOut,
+    filteredNetFen: filteredIn - filteredOut,
+  }
+}
+
+/** v0.4 佣金流水视图（与后端 distribute.commissionView 对齐） */
+const COMMISSION_TYPE_TEXT: Record<number, string> = {
+  1: '分销佣金', 2: '区域代理佣金', 3: '履约奖励', 4: '入驻奖励', 5: '推荐奖励',
+}
+const COMMISSION_STATUS_TEXT: Record<number, string> = {
+  0: '冻结中', 1: '可提现', 2: '已结算', 3: '已失效',
+}
+
+function commissionView(c: CommissionRecordRow) {
+  const fmtTime = (t: number) => t ? new Date(t).toISOString().replace('T', ' ').slice(0, 19) : ''
+  return {
+    id: c.id,
+    orderNo: c.orderNo,
+    type: c.commissionType,
+    typeName: COMMISSION_TYPE_TEXT[c.commissionType] || '佣金',
+    baseFen: c.baseFen,
+    rate: c.rate,
+    rateText: (c.rate * 100).toFixed(0) + '%',
+    amountFen: c.amountFen,
+    amountText: (c.amountFen / 100).toFixed(2),
+    status: c.status,
+    statusText: COMMISSION_STATUS_TEXT[c.status] || '',
+    freezeUntil: c.freezeUntil,
+    freezeUntilText: c.freezeUntil ? fmtTime(c.freezeUntil) : '',
+    createTime: c.createTime,
+    shopId: c.shopId,
+    fromUserId: c.fromUserId,
+    toUserId: c.toUserId,
+    distLevel: c.distLevel,
+    agentId: c.agentId,
+    fromUserName: maskNickname(db, c.fromUserId),
+    toUserName: maskNickname(db, c.toUserId),
+  }
+}
+
+/** 供页面使用：权限树（避免重复计算） */
+export const mockPermissionCodes = flattenPermCodes(PERMISSION_TREE)

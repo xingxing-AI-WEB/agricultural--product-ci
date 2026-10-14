@@ -1,0 +1,174 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { orderApi, type OrderDetail } from '@/api/order'
+import { ORDER_STATUS } from '@/config/constants'
+import { fen2yuan } from '@/utils/money'
+import { formatDateTime } from '@/utils/date'
+import PanelCard from '@/components/PanelCard.vue'
+import StatusBadge from '@/components/StatusBadge.vue'
+
+const route = useRoute()
+const router = useRouter()
+const orderNo = computed(() => String(route.params.orderNo))
+
+const detail = ref<OrderDetail | null>(null)
+const loading = ref(false)
+
+function statusMeta(status: number) {
+  return ORDER_STATUS[status] ?? { text: '未知', tone: 'n' as const }
+}
+
+const traces = computed(() => detail.value?.expressTraces ?? [])
+
+async function load(): Promise<void> {
+  loading.value = true
+  try {
+    detail.value = await orderApi.detail(orderNo.value)
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div v-loading="loading" class="page">
+    <PanelCard>
+      <template #extra>
+        <el-button @click="router.back()">返回</el-button>
+      </template>
+      <div v-if="detail" class="head">
+        <div>
+          <div class="title">
+            订单 {{ detail.orderNo }}
+            <StatusBadge :tone="statusMeta(detail.status).tone" :text="statusMeta(detail.status).text" />
+            <el-tag v-if="detail.acceptOverdue" type="danger" size="small" effect="plain" style="margin-left: 8px">
+              已超 24 小时未接单
+            </el-tag>
+          </div>
+          <div class="sub">下单 {{ formatDateTime(detail.createTime) }} · 支付 {{ formatDateTime(detail.payTime) }}</div>
+        </div>
+      </div>
+    </PanelCard>
+
+    <div class="two-col">
+      <PanelCard title="商品清单">
+        <el-table :data="detail?.items ?? []" size="small" border>
+          <el-table-column label="商品" min-width="200">
+            <template #default="{ row }">
+              <div class="gname">{{ row.goodsName }}</div>
+              <div class="gsub">规格：{{ row.spec }} · 农户：{{ row.farmerName }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column label="单价" width="100">
+            <template #default="{ row }"><span class="price"><i>¥</i>{{ fen2yuan(row.priceFen) }}</span></template>
+          </el-table-column>
+          <el-table-column label="数量" width="70" prop="qty" />
+          <el-table-column label="农户收益" width="110">
+            <template #default="{ row }">
+              <span class="price"><i>¥</i>{{ fen2yuan(row.farmerIncomeFen) }}</span>
+            </template>
+          </el-table-column>
+        </el-table>
+
+        <div class="amount-box">
+          <div class="row"><span>商品总额</span><b>¥{{ fen2yuan(detail?.goodsAmountFen) }}</b></div>
+          <div class="row"><span>配送费</span><b>{{ (detail?.freightFen ?? 0) === 0 ? '免配送费' : `¥${fen2yuan(detail?.freightFen)}` }}</b></div>
+          <div class="row total"><span>实付</span><b class="price">¥{{ fen2yuan(detail?.payAmountFen) }}</b></div>
+        </div>
+      </PanelCard>
+
+      <PanelCard title="履约与自提 / 配送" subtitle="买家信息已脱敏">
+        <el-descriptions :column="1" border size="small">
+          <el-descriptions-item label="履约方式">
+            <el-tag size="small" :type="detail?.fulfillType === 1 ? 'success' : 'warning'" effect="light">
+              {{ detail?.fulfillTypeName || (detail?.fulfillType === 2 ? '商家配送' : '到店自提') }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="履约门店">{{ detail?.shopName || '—' }}</el-descriptions-item>
+          <el-descriptions-item v-if="detail?.fulfillType === 1" label="门店地址">{{ detail?.shopAddress || '—' }}</el-descriptions-item>
+          <el-descriptions-item v-else label="收货地址">{{ detail?.address }}</el-descriptions-item>
+          <el-descriptions-item label="买家">{{ detail?.buyerName }}</el-descriptions-item>
+          <el-descriptions-item label="联系电话">{{ detail?.buyerPhone }}</el-descriptions-item>
+          <el-descriptions-item v-if="detail?.pickupCode" label="自提码">
+            <span class="code">{{ detail?.pickupCode }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item v-if="detail?.expressCompany" label="配送单">
+            {{ detail?.expressCompany }} {{ detail?.expressNo || '' }}
+          </el-descriptions-item>
+        </el-descriptions>
+
+        <div class="trace-title">配送轨迹</div>
+        <el-empty v-if="!traces.length" description="暂无配送信息" :image-size="60" />
+        <el-timeline v-else>
+          <el-timeline-item
+            v-for="(t, i) in traces"
+            :key="i"
+            :timestamp="formatDateTime(t.time)"
+            :type="i === 0 ? 'primary' : ''"
+            placement="top"
+          >
+            {{ t.text }}
+          </el-timeline-item>
+        </el-timeline>
+      </PanelCard>
+    </div>
+  </div>
+</template>
+
+<style scoped lang="scss">
+.head .title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: 'Noto Serif SC', serif;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.head .sub {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.gname {
+  font-weight: 500;
+}
+
+.gsub {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.amount-box {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+
+  .row {
+    display: flex;
+    justify-content: space-between;
+    padding: 4px 0;
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+
+  .total b {
+    font-size: 16px;
+  }
+}
+
+.trace-title {
+  margin: 16px 0 10px;
+  font-weight: 500;
+}
+
+.code {
+  font-family: 'DIN Alternate', 'SF Mono', monospace;
+  font-weight: 600;
+  letter-spacing: 1px;
+}
+</style>

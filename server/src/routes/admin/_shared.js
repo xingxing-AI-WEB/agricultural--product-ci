@@ -1,0 +1,111 @@
+/** 运营端路由共用工具 */
+
+const adminRules = require('../../adminRules');
+const rules = require('../../rules');
+const { bizError } = require('../../http');
+
+/** 取第 n 个参数（保留 mock 的 num/str 语义） */
+function num(v, def) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : (def === undefined ? 0 : def);
+}
+
+function str(v, def) {
+  return v === undefined || v === null ? (def === undefined ? '' : def) : String(v);
+}
+
+/** 已认证农户行（C 端提交的认证会覆盖同 id 的种子状态，实现跨端联动） */
+function effectiveCert(d, farmerId) {
+  const self = d.farmerSelf;
+  if (self && String(self.farmerId) === String(farmerId) && self.certStatus > -1) {
+    return {
+      row: Object.assign({}, d.farmers.filter(function (f) {
+        return String(f.farmerId) === String(farmerId);
+      })[0], {
+        name: self.name || '',
+        phone: self.phone || '',
+        regionFull: self.regionText || '',
+      }),
+      isSelf: true,
+      certStatus: self.certStatus,
+      submitTime: self.submitTime,
+      auditTime: self.certTime,
+      auditReason: self.rejectReason,
+      materialDeleted: self.materialDeleted,
+      materials: self.materials || [],
+    };
+  }
+  const row = d.farmers.filter(function (f) { return String(f.farmerId) === String(farmerId); })[0];
+  if (!row) throw bizError(40007, '农户不存在');
+  const meta = d.farmerMaterials.filter(function (m) { return String(m.farmerId) === String(farmerId); })[0] || {};
+  return {
+    row: row,
+    isSelf: false,
+    certStatus: row.certStatus,
+    submitTime: meta.submitTime || 0,
+    auditTime: meta.auditTime || 0,
+    auditReason: meta.auditReason || '',
+    materialDeleted: !!meta.materialDeleted,
+    materials: meta.materials || [],
+    meta: meta,
+  };
+}
+
+/** 农户列表行（脱敏） */
+function farmerRow(d, f) {
+  const cert = effectiveCert(d, f.farmerId);
+  return {
+    id: f.farmerId,
+    name: cert.isSelf && cert.row.name ? cert.row.name : f.name,
+    region: f.regionFull,
+    disabilityType: f.disabilityType,
+    manageType: f.businessType,
+    goodsCount: d.goods.filter(function (g) { return g.farmerId === f.farmerId; }).length,
+    incomeFen: f.incomeTotal,
+    certStatus: cert.certStatus,
+    submitTime: cert.submitTime ? require('../../util').formatTime(cert.submitTime, 'YYYY-MM-DD HH:mm:ss') : '',
+    auditTime: cert.auditTime ? require('../../util').formatTime(cert.auditTime, 'YYYY-MM-DD HH:mm:ss') : '',
+    auditReason: cert.auditReason || '',
+  };
+}
+
+/** 写入审核结果（同时落 C 端 farmerSelf 与运营端 farmerMaterials） */
+function applyCertResult(d, cert, result, reason, admin) {
+  const now = Date.now();
+  if (cert.isSelf) {
+    const f = d.farmerSelf;
+    f.certStatus = result === 1 ? 1 : 2;
+    f.certTime = now;
+    f.rejectReason = result === 2 ? reason : '';
+    if (result === 1) {
+      const removed = (f.materials || []).filter(function (m) { return m.type !== 'farm_photo'; });
+      f.materials = (f.materials || []).filter(function (m) { return m.type === 'farm_photo'; });
+      f.materialDeleted = true;
+      removed.forEach(function (m, i) {
+        const log = adminRules.writeMaterialLog(d, admin, f.farmerId, f.name, m.type);
+        log.time = now - i * 60 * 1000;
+      });
+      require('../../sweep').pushMessage(d, 'cert', '农户认证已通过', '「' + f.name + '」的助残农户认证已通过审核，证件材料已按合规要求删除。');
+    } else {
+      require('../../sweep').pushMessage(d, 'cert', '农户认证被驳回', '「' + f.name + '」的认证未通过：' + reason + '。请补充材料后重新提交。');
+    }
+    return;
+  }
+  const row = cert.row;
+  const meta = cert.meta;
+  row.certStatus = result === 1 ? 1 : 2;
+  if (meta) {
+    meta.certStatus = row.certStatus;
+    meta.auditTime = now;
+    meta.auditReason = result === 2 ? reason : '';
+    if (result === 1) {
+      (meta.materials || []).forEach(function (m) {
+        if (m.type !== 'farm_photo') adminRules.writeMaterialLog(d, admin, row.farmerId, row.name, m.type);
+      });
+      meta.materials = (meta.materials || []).filter(function (m) { return m.type === 'farm_photo'; });
+      meta.materialDeleted = true;
+    }
+  }
+}
+
+module.exports = { num, str, effectiveCert, farmerRow, applyCertResult, adminRules, rules };

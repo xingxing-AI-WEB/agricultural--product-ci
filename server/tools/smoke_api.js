@@ -1,0 +1,504 @@
+/**
+ * 后端接口链路自测（真正起 HTTP 服务，走完整请求/鉴权/落库）
+ *
+ * 覆盖：
+ *   ① 小程序端 39 个接口（首页 / 商品 / 购物车 / 订单 / 用户 / 地址 / 消息 / 助残专区 / 农户侧）
+ *   ② 运营端跨端联动：登录(MFA) → 权限校验 → 履约接单/自提核销 → 农户认证审核 → 材料访问留痕
+ *   ③ 业务规则：15 分钟超时释放库存、履约校验（缺 fulfillType / 超配送范围）、接单与核销幂等、下单幂等、越权 403
+ *   ④ 合规：C 端不下发证件号；材料查看必留痕；材料到期删除
+ *
+ * 用法：node tools/smoke_api.js
+ */
+
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const PORT = 8788;
+const BASE = 'http://127.0.0.1:' + PORT;
+const DATA_DIR = path.join(os.tmpdir(), 'xz-smoke-' + Date.now());
+
+/* 先在进程内把环境变量设好，再加载服务（服务在 require 时开始监听） */
+process.env.PORT = String(PORT);
+process.env.XZ_DATA_DIR = DATA_DIR;
+process.env.DB_DRIVER = 'json'; // 本套件用文件存储保持自洽（MySQL 见 tools/smoke_mysql.js）
+process.env.XZ_JWT_SECRET = 'smoke-secret';
+// 关掉演示自动化，改用运营端真实动作推进状态
+process.env.XZ_DEMO_AUTO_SHIP = 'false';
+process.env.XZ_DEMO_AUTO_CERT = 'false';
+process.env.XZ_ORDER_TIMEOUT_MS = '800';
+
+const server = require(path.join(__dirname, '..', 'src', 'app.js'));
+
+let passed = 0;
+const failures = [];
+
+function ok(msg) {
+  passed += 1;
+  console.log('  [PASS] ' + msg);
+}
+
+async function api(method, url, body, token) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  const res = await fetch(BASE + url, {
+    method: method,
+    headers: headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const json = await res.json();
+  return { status: res.status, code: json.code, message: json.message, data: json.data };
+}
+
+/** 断言业务成功并返回 data */
+async function call(method, url, body, token, label) {
+  const r = await api(method, url, body, token);
+  assert.strictEqual(r.code, 0, (label || url) + ' 应成功，实际：' + r.message);
+  return r.data;
+}
+
+function waitHealthy(timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  return new Promise(function (resolve, reject) {
+    (function poll() {
+      fetch(BASE + '/api/health')
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j.code === 0) return resolve(j.data);
+          throw new Error('health 返回异常');
+        })
+        .catch(function (e) {
+          if (Date.now() > deadline) return reject(new Error('服务启动超时：' + e.message));
+          setTimeout(poll, 200);
+        });
+    })();
+  });
+}
+
+(async function run() {
+  let failed = null;
+  try {
+    await waitHealthy(15000);
+    console.log('后端接口链路自测（服务已在 :' + PORT + ' 启动）');
+    console.log('========================================================');
+    console.log('① 小程序端 · 商品与首页');
+
+    let health = await call('GET', '/api/health', undefined, undefined, '健康检查');
+    assert.ok(health.goods >= 16, '商品数量应 ≥ 16');
+    ok('健康检查通过：商品 ' + health.goods + ' / 订单 ' + health.orders + '，登录方式 ' + health.wxLogin);
+
+    const banners = await call('GET', '/api/mp/home/banner');
+    assert.ok(banners.length >= 2 && banners[0].image.indexOf('/assets/images/') === 0, 'Banner 结构应正确');
+    ok('首页 Banner：' + banners.length + ' 条');
+
+    const navs = await call('GET', '/api/mp/home/nav');
+    assert.strictEqual(navs.length, 8, '金刚区应为 7 分类 + 更多');
+    ok('金刚区 ' + navs.length + ' 项（7 分类 + 更多）');
+
+    const stat = await call('GET', '/api/mp/home/platform-stat');
+    assert.ok(stat.incomeTotal > 0 && stat.farmerCount > 0 && stat.villageCount > 0, '平台数据三项都应 > 0');
+    ok('平台数据（服务端统一口径）：增收 ' + (stat.incomeTotal / 100 / 10000).toFixed(1) + ' 万 / ' + stat.farmerCount + ' 户 / ' + stat.villageCount + ' 个村');
+
+    const zone = await call('GET', '/api/mp/home/charity-zone');
+    assert.ok(zone.title && zone.images.length === 2, '助残专区结构应正确');
+    ok('助残专区：' + zone.title + '（' + zone.images.length + ' 图）');
+
+    const rec = await call('GET', '/api/mp/home/recommend?pageNum=1&pageSize=6');
+    assert.strictEqual(rec.list.length, 6, '推荐商品分页应为 6 条');
+    ok('推荐商品分页 6/' + rec.total);
+
+    const cats = await call('GET', '/api/mp/category/list');
+    assert.strictEqual(cats.length, 7, '一级分类应为 7 类');
+    ok('分类列表 7 类（不做二级分类）');
+
+    const veg = await call('GET', '/api/mp/goods/list?categoryKey=veg&pageNum=1&pageSize=20');
+    assert.ok(veg.list.every(function (g) { return g.categoryKey === 'veg'; }), '分类筛选应只返回该类商品');
+    ok('分类筛选正确（veg ' + veg.total + ' 个商品）');
+
+    const sorted = await call('GET', '/api/mp/goods/list?sort=price_asc&pageNum=1&pageSize=20');
+    const prices = sorted.list.map(function (g) { return g.price; });
+    assert.deepStrictEqual(prices, prices.slice().sort(function (a, b) { return a - b; }), '价格升序应生效');
+    ok('排序生效（价格升序，首件 ' + (prices[0] / 100).toFixed(2) + ' 元）');
+
+    const detail = await call('GET', '/api/mp/goods/detail?goodsId=1');
+    assert.ok(detail.skus.length >= 2 && detail.farmer.farmerId, '商品详情应含 SKU 与农户信息');
+    assert.strictEqual(detail.idCardNo, undefined, '商品详情不应含无关敏感字段');
+    ok('商品详情：' + detail.name + '（' + detail.skus.length + ' 规格，农户 ' + detail.farmer.name + '）');
+
+    const batch = await call('GET', '/api/mp/goods/batch?goodsIds=1,2');
+    assert.ok(batch['1'] && batch['2'], '批量取商品应返回 map');
+    ok('批量取商品（购物车刷新用）正常');
+
+    const hot = await call('GET', '/api/mp/search/hot');
+    assert.ok(Array.isArray(hot) && hot.length > 0, '热搜词应为数组');
+    ok('热搜词 ' + hot.length + ' 个');
+
+    console.log('========================================================');
+    console.log('② 小程序端 · 登录 / 购物车 / 下单');
+
+    const login = await call('POST', '/api/mp/auth/login', { code: 'smoke_code' });
+    const token = login.token;
+    assert.ok(token && login.userInfo.userId === 1, '登录应返回 token 与用户信息');
+    ok('微信登录成功（' + (login.demo ? 'demo openid' : '真实 code2session') + '），爱心订单 ' + login.userInfo.loveOrderCount);
+
+    const unauth = await api('GET', '/api/mp/order/count');
+    assert.strictEqual(unauth.code, 40101, '未带 token 访问受保护接口应 40101');
+    ok('未登录访问受保护接口 → 40101（前端会静默重登）');
+
+    const profile = await call('GET', '/api/mp/user/profile', undefined, token);
+    assert.ok(profile.loveOrderCount >= 0 && profile.lovePoint > 0, '用户信息应含爱心口径');
+    ok('用户信息：爱心订单 ' + profile.loveOrderCount + ' / 爱心值 ' + profile.lovePoint);
+
+    const updated = await call('POST', '/api/mp/user/profile', { nickname: '助农小助手' }, token);
+    assert.strictEqual(updated.nickname, '助农小助手', '昵称应更新');
+    ok('补全昵称成功（授权登录链路）');
+
+    const addr = await call('GET', '/api/mp/address/list', undefined, token);
+    assert.ok(addr.length >= 1 && addr[0].isDefault === 1, '默认地址应排在最前');
+    ok('收货地址 ' + addr.length + ' 条（默认地址置顶）');
+
+    const newAddr = await call('POST', '/api/mp/address/save', {
+      name: '测试收货人', phone: '13712345678', region: '湖南省 长沙市 天心区', detail: '测试路 1 号', isDefault: 0,
+    }, token);
+    assert.ok(newAddr.addressId, '新增地址应返回 addressId');
+    ok('新增收货地址成功（addressId=' + newAddr.addressId + '）');
+
+    await call('POST', '/api/mp/address/setDefault', { addressId: newAddr.addressId }, token);
+    const addr2 = await call('GET', '/api/mp/address/list', undefined, token);
+    assert.strictEqual(String(addr2[0].addressId), String(newAddr.addressId), '新地址应成为默认');
+    ok('设为默认地址生效');
+
+    await call('POST', '/api/mp/address/delete', { addressId: newAddr.addressId }, token);
+    const addr3 = await call('GET', '/api/mp/address/list', undefined, token);
+    assert.ok(!addr3.some(function (a) { return String(a.addressId) === String(newAddr.addressId); }), '地址应被删除');
+    ok('删除地址成功');
+
+    const cartAdd = await call('POST', '/api/mp/cart/add', { goodsId: 1, skuId: 101, qty: 2 }, token);
+    assert.strictEqual(cartAdd.qty, 2, '加购数量应为 2');
+    ok('加入购物车：番茄 3斤装 ×2');
+
+    const cartAdd2 = await call('POST', '/api/mp/cart/add', { goodsId: 1, skuId: 101, qty: 3 }, token);
+    assert.strictEqual(cartAdd2.qty, 5, '同 goodsId+skuId 应合并累加');
+    ok('购物车合并规则正确（2 + 3 = ' + cartAdd2.qty + '）');
+
+    const cart = await call('GET', '/api/mp/cart/list', undefined, token);
+    assert.strictEqual(cart.list.length, 1, '应合并为 1 条');
+    const cartCount = await call('GET', '/api/mp/cart/count', undefined, token);
+    assert.strictEqual(cartCount.count, 5, '角标 = Σ qty');
+    ok('购物车列表/角标一致（角标 ' + cartCount.count + '）');
+
+    await call('POST', '/api/mp/cart/update', { cartId: cart.list[0].cartId, qty: 1 }, token);
+    const cartCount2 = await call('GET', '/api/mp/cart/count', undefined, token);
+    assert.strictEqual(cartCount2.count, 1, '改数量应生效');
+    ok('修改购物车数量生效（改为 1）');
+
+    const sku = detail.skus[0];
+    assert.strictEqual(detail.shopId, 1, '商品详情应下发挂载门店 shopId');
+    const stockBefore = (await call('GET', '/api/mp/goods/detail?goodsId=1')).skus[0].stock;
+    const order = await call('POST', '/api/mp/order/create', {
+      items: [{ goodsId: 1, skuId: sku.skuId, qty: 2 }],
+      fulfillType: 1, shopId: 1, // goodsId 1 挂「李大哥家庭农场·社区直供点」
+      remark: '自提预留',
+      idempotentKey: 'smoke-key-1',
+    }, token);
+    assert.ok(order.orderNo, '下单应返回 orderNo');
+    assert.strictEqual(order.freightAmount, 0, '自提应免配送费');
+    ok('自提下单成功：' + order.orderNo + '，实付 ' + (order.payAmount / 100).toFixed(2) + ' 元（免配送费）');
+
+    const dup = await call('POST', '/api/mp/order/create', {
+      items: [{ goodsId: 1, skuId: sku.skuId, qty: 2 }],
+      fulfillType: 1, shopId: 1,
+      idempotentKey: 'smoke-key-1',
+    }, token);
+    assert.strictEqual(dup.orderNo, order.orderNo, '同 idempotentKey 应返回同一笔订单');
+    ok('防重复提交生效（幂等键命中，未生成新订单）');
+
+    const stockAfterOrder = (await call('GET', '/api/mp/goods/detail?goodsId=1')).skus[0].stock;
+    assert.strictEqual(stockAfterOrder, stockBefore - 2, '下单应占用库存');
+    ok('下单占用库存：' + stockBefore + ' → ' + stockAfterOrder);
+
+    const orderCount = await call('GET', '/api/mp/order/count', undefined, token);
+    assert.ok(orderCount.pay >= 1, '待付款角标应 ≥ 1');
+    ok('订单角标（待付款 ' + orderCount.pay + ' / 待接单 ' + orderCount.ship + '）');
+
+    console.log('========================================================');
+    console.log('③ 交易闭环：支付 → 接单 → 到店核销 → 售后');
+
+    await call('POST', '/api/mp/order/pay', { orderNo: order.orderNo }, token);
+    let od = await call('GET', '/api/mp/order/detail?orderNo=' + order.orderNo, undefined, token);
+    assert.strictEqual(od.status, 1, '支付后应为待接单');
+    ok('支付成功 → 待接单');
+
+    const acceptFail = await api('POST', '/api/admin/fulfill/accept', { orderNo: order.orderNo });
+    assert.strictEqual(acceptFail.code, 40102, '未登录运营端应被拒');
+    ok('运营端接口未登录访问 → 40102');
+
+    // 运营端登录：超管两步（账号密码 → MFA 动态码）
+    const adminStep1 = await call('POST', '/api/admin/auth/login', { account: 'superadmin', password: '123456' });
+    assert.strictEqual(adminStep1.mfaRequired, true, '超管登录应返回 mfaRequired');
+    const adminLogin = await call('POST', '/api/admin/auth/mfa', { mfaToken: adminStep1.mfaToken, code: '123456' });
+    const adminToken = adminLogin.token;
+    assert.ok(adminToken && adminLogin.permissions.indexOf('*') > -1, '超管应返回 token 与全量权限');
+    ok('运营端两步登录成功（MFA 动态码校验通过，权限 ' + adminLogin.permissions.join(',') + '）');
+
+    const badCode = await api('POST', '/api/admin/auth/mfa', { mfaToken: adminStep1.mfaToken, code: '000000' });
+    assert.notStrictEqual(badCode.code, 0, '错误动态码应被拦');
+    ok('错误动态码被拦截（' + badCode.code + '）');
+
+    const kpi = await call('GET', '/api/admin/dashboard/kpi', undefined, adminToken);
+    assert.ok(kpi.farmerCount > 0 && kpi.charityIncomeTotalFen > 0, '工作台 KPI 应含助残口径');
+    assert.ok(kpi.pendingAccept >= 1, '工作台 KPI 应含待接单数');
+    ok('工作台 KPI：今日订单 ' + kpi.todayOrder + ' / 待接单 ' + kpi.pendingAccept + ' / 帮扶农户 ' + kpi.farmerCount);
+
+    // 运营端履约接单：自提生成 6 位一次性自提码
+    const accepted = await call('POST', '/api/admin/fulfill/accept', { orderNo: order.orderNo }, adminToken);
+    assert.strictEqual(accepted.status, 2, '接单后应为待取货');
+    assert.ok(accepted.pickupCode && /^\d{6}$/.test(accepted.pickupCode), '自提接单应生成 6 位自提码');
+    assert.ok(accepted.shopName, '接单返回应带履约门店');
+    ok('运营端接单成功 → 待取货（自提码 ' + accepted.pickupCode + '）');
+
+    const reaccept = await api('POST', '/api/admin/fulfill/accept', { orderNo: order.orderNo }, adminToken);
+    assert.notStrictEqual(reaccept.code, 0, '重复接单应被拒绝');
+    ok('重复接单被拦截（CAS 幂等）：' + reaccept.message);
+
+    od = await call('GET', '/api/mp/order/detail?orderNo=' + order.orderNo, undefined, token);
+    assert.strictEqual(od.statusText, '待取货', '自提单接单后文案应为待取货');
+    assert.ok(od.fulfill && od.fulfill.pickupCode === accepted.pickupCode, 'C 端订单详情应下发同一自提码');
+    assert.ok(od.actions.indexOf('pickup-code') > -1, '自提单应下发「出示自提码」动作');
+    assert.strictEqual(od.actions.indexOf('confirm'), -1, '自提单不应下发「确认收货」（完成走商家核销）');
+    ok('C 端详情已下发自提码与取货动作（门店：' + od.fulfill.shopName + '）');
+
+    const refundTooEarly = await api('POST', '/api/mp/order/refund', { orderNo: order.orderNo, reason: '拍错了 / 不想要了' }, token);
+    assert.notStrictEqual(refundTooEarly.code, 0, '未完成订单不应可售后');
+    ok('未完成订单申请售后被拦截：' + refundTooEarly.message);
+
+    // 到店核销：商家扫自提码完成订单（一次性核销，写核销台账）
+    await call('POST', '/api/admin/fulfill/verify', { orderNo: order.orderNo }, adminToken);
+    od = await call('GET', '/api/mp/order/detail?orderNo=' + order.orderNo, undefined, token);
+    assert.strictEqual(od.status, 3, '核销后应为已完成');
+    ok('到店核销 → 已完成（爱心值 +1）');
+
+    const reverify = await api('POST', '/api/admin/fulfill/verify', { orderNo: order.orderNo }, adminToken);
+    assert.strictEqual(reverify.code, 40902, '已核销的码不能重复使用');
+    ok('重复核销被拦截（一次性核销）：' + reverify.message);
+
+    const records = await call('GET', '/api/admin/fulfill/pickup-records?orderNo=' + order.orderNo, undefined, adminToken);
+    assert.strictEqual(records.list.length, 1, '核销台账应恰好 1 条');
+    assert.strictEqual(records.list[0].status, 1, '台账记录应为已核销');
+    assert.ok(records.list[0].pickupCode === accepted.pickupCode, '台账自提码应与接单生成的一致');
+    ok('核销台账已留痕（' + records.list[0].shopName + ' / 核销时间 ' + records.list[0].verifyTimeText + '）');
+
+    const refund = await call('POST', '/api/mp/order/refund', {
+      orderNo: order.orderNo, reason: '商品变质或损坏', desc: '收到时已破损',
+    }, token);
+    od = await call('GET', '/api/mp/order/detail?orderNo=' + order.orderNo, undefined, token);
+    assert.strictEqual(od.status, 5, '申请售后后应为售后中');
+    assert.strictEqual(od.refund.amount, od.payAmount, '仅退款默认全额');
+    ok('售后申请成功 → 售后中（' + refund.refundNo + '，退款金额全额 ' + (od.refund.amount / 100).toFixed(2) + ' 元）');
+
+    const refundList = await call('GET', '/api/mp/order/list?status=5&pageNum=1&pageSize=5', undefined, token);
+    assert.ok(refundList.list.some(function (o) { return o.orderNo === order.orderNo; }), '按状态码 5 应命中售后中订单');
+    const payList = await call('GET', '/api/mp/order/list?status=pay&pageNum=1&pageSize=5', undefined, token);
+    assert.ok(!payList.list.some(function (o) { return o.orderNo === order.orderNo; }), '已完成售后的订单不应出现在待付款 tab');
+    assert.ok(payList.list.every(function (o) { return o.status === 0; }), 'tab key 应映射为状态码 0');
+    ok('订单列表支持 tab key 与状态码筛选（待付款 ' + payList.list.length + ' 条 / 售后中命中）');
+
+    console.log('========================================================');
+    console.log('④ 业务规则：超时释放库存 / 履约校验');
+
+    // 先等后台任务把种子里的历史「待付款」单清掉（测试环境超时被压到 800ms），
+    // 否则它们会在下面并发释放库存，干扰本次断言
+    for (let i = 0; i < 14; i++) {
+      const cnt = await call('GET', '/api/mp/order/count', undefined, token);
+      if (cnt.pay === 0) break;
+      await new Promise(function (r) { setTimeout(r, 700); });
+    }
+
+    const g2 = await call('GET', '/api/mp/goods/detail?goodsId=2');
+    const stockBeforeTimeout = g2.skus[0].stock;
+    const pendingOrder = await call('POST', '/api/mp/order/create', {
+      items: [{ goodsId: 2, skuId: g2.skus[0].skuId, qty: 3 }],
+      fulfillType: 1, shopId: 2, // goodsId 2 挂「王阿姨蔬菜基地·社区直供点」
+    }, token);
+    const stockHeld = (await call('GET', '/api/mp/goods/detail?goodsId=2')).skus[0].stock;
+    assert.strictEqual(stockHeld, stockBeforeTimeout - 3, '下单应占用 3 件库存');
+    // 超时取消由后台定时任务执行（多实例下带命名锁），这里轮询等待其生效
+    let afterTimeout = null;
+    for (let i = 0; i < 14; i++) {
+      await new Promise(function (r) { setTimeout(r, 700); });
+      afterTimeout = await call('GET', '/api/mp/order/detail?orderNo=' + pendingOrder.orderNo, undefined, token);
+      if (afterTimeout.status === 4) break;
+    }
+    assert.strictEqual(afterTimeout.status, 4, '超时应自动取消');
+    const stockAfterTimeout = (await call('GET', '/api/mp/goods/detail?goodsId=2')).skus[0].stock;
+    // 与「已占用」状态比：应恰好释放这 3 件（避免受其它订单并发影响）
+    assert.strictEqual(stockAfterTimeout - stockHeld, 3, '超时取消应释放这 3 件库存');
+    ok('待付款超时（测试用 800ms）自动取消并释放库存：占用 ' + stockHeld + ' → 释放后 ' + stockAfterTimeout);
+
+    // 履约校验 1：缺 fulfillType 直接拦截（旧「不传就走快递」路径已移除）
+    const noFt = await api('POST', '/api/mp/order/create', {
+      items: [{ goodsId: 4, skuId: 401, qty: 3 }], addressId: 1,
+    }, token);
+    assert.strictEqual(noFt.code, 40008, '缺履约方式应报 40008');
+    ok('缺 fulfillType 下单被拦截（40008）：' + noFt.message);
+
+    // 履约校验 2：配送距离以收货地址坐标为准，默认地址距门店 1 约 4.8km，超出 2km 配送范围
+    const outOfRange = await api('POST', '/api/mp/order/create', {
+      items: [{ goodsId: 1, skuId: sku.skuId, qty: 1 }],
+      addressId: 1, fulfillType: 2, shopId: 1,
+    }, token);
+    assert.strictEqual(outOfRange.code, 40011, '超范围配送应报 40011');
+    ok('超出配送范围被拦截（40011）：' + outOfRange.message);
+
+    // 配送链路：门店旁收货地址 → 配送单可下（配送费按门店口径）→ 接单即发货（门店配送轨迹）→ 确认收货
+    const nearAddr = await call('POST', '/api/mp/address/save', {
+      name: '测试收货人', phone: '13712345678', region: '湖南省 长沙市 岳麓区', detail: '直供点旁 1 号',
+      lng: 112.931, lat: 28.221, isDefault: 0,
+    }, token);
+    const deliveryOrder = await call('POST', '/api/mp/order/create', {
+      items: [{ goodsId: 1, skuId: sku.skuId, qty: 1 }],
+      addressId: nearAddr.addressId, fulfillType: 2, shopId: 1,
+    }, token);
+    assert.strictEqual(deliveryOrder.freightAmount, 300, '配送费按门店口径 ¥3');
+    ok('范围内配送下单成功，配送费 ' + (deliveryOrder.freightAmount / 100).toFixed(2) + ' 元');
+
+    await call('POST', '/api/mp/order/pay', { orderNo: deliveryOrder.orderNo }, token);
+    const dAccepted = await call('POST', '/api/admin/fulfill/accept', { orderNo: deliveryOrder.orderNo }, adminToken);
+    assert.strictEqual(dAccepted.status, 2, '配送接单后应为待收货');
+    assert.ok(dAccepted.expressTraces && dAccepted.expressTraces.length > 0, '配送接单应生成门店配送轨迹');
+    ok('配送单接单即发货 → 待收货（' + dAccepted.shopName + '配送）');
+
+    od = await call('GET', '/api/mp/order/detail?orderNo=' + deliveryOrder.orderNo, undefined, token);
+    assert.ok(od.express && od.express.no.indexOf('PS') === 0, '配送单号应为 PS 前缀（门店配送，非快递）');
+    assert.strictEqual(od.statusText, '待收货', '配送单接单后文案应为待收货');
+    await call('POST', '/api/mp/order/confirm', { orderNo: deliveryOrder.orderNo }, token);
+    od = await call('GET', '/api/mp/order/detail?orderNo=' + deliveryOrder.orderNo, undefined, token);
+    assert.strictEqual(od.status, 3, '确认收货后应为已完成');
+    ok('配送单确认收货 → 已完成');
+
+    console.log('========================================================');
+    console.log('⑤ 农户侧（M8）与运营端审核联动');
+
+    const farmerList = await call('GET', '/api/mp/farmer/list?pageNum=1&pageSize=20');
+    assert.ok(farmerList.total > 0 && farmerList.list[0].region, '助残专区列表应有农户');
+    const farmerJson = JSON.stringify(farmerList);
+    assert.strictEqual(farmerJson.indexOf('idCardNo'), -1, 'C 端农户列表不得含证件号');
+    assert.strictEqual(farmerJson.indexOf('18899'), -1, 'C 端农户列表不得含手机号');
+    ok('助残专区列表 ' + farmerList.total + ' 户（脱敏：无证件号 / 无手机号）');
+
+    const farmerDetail = await call('GET', '/api/mp/farmer/detail?farmerId=1');
+    assert.ok(farmerDetail.story && farmerDetail.authNote, '农户故事应含授权说明');
+    ok('农户故事详情含授权说明（先审后发）');
+
+    let cert = await call('GET', '/api/mp/farmer/cert', undefined, token);
+    assert.strictEqual(cert.certStatus, -1, '初始应为未入驻');
+    assert.strictEqual(JSON.stringify(cert).indexOf('idCardNo'), -1, 'C 端不得下发身份证号字段');
+    ok('农户认证初始状态 = 未入驻（certStatus = -1）');
+
+    let bad = await api('POST', '/api/mp/farmer/cert/submit', { name: 'X' }, token);
+    assert.notStrictEqual(bad.code, 0, '缺字段应被拦');
+    ok('认证提交校验：' + bad.message);
+
+    const certBody = {
+      name: '李大哥家庭农场', contactName: '李建国', phone: '13877218899',
+      region: ['湖南省', '湘西州', '十八洞村'], regionText: '湖南省 湘西州 十八洞村',
+      disabilityType: '肢体残疾', manageType: '种植',
+      materials: [{ type: 'id_card', name: '身份证正面.jpg' }, { type: 'disability_card', name: '残疾人证.jpg' }],
+      agreed: true,
+    };
+    bad = await api('POST', '/api/mp/farmer/cert/submit', Object.assign({}, certBody, { agreed: false }), token);
+    assert.notStrictEqual(bad.code, 0, '未勾选授权应被拦');
+    ok('未勾选授权被拦截：' + bad.message);
+
+    cert = await call('POST', '/api/mp/farmer/cert/submit', certBody, token);
+    assert.strictEqual(cert.certStatus, 0, '提交后应为待审核');
+    ok('认证材料提交成功 → 待审核（材料 ' + cert.materials.length + ' 份）');
+
+    let income = await call('GET', '/api/mp/farmer/income', undefined, token);
+    assert.strictEqual(income.certified, false, '待审核不可查看账单');
+    ok('待审核期间收益账单关闭');
+
+    const auditorLogin = await call('POST', '/api/admin/auth/login', { account: 'auditor', password: '123456' });
+    const auditorToken = auditorLogin.token;
+    const auditDetail = await call('GET', '/api/admin/farmer/detail?farmerId=1', undefined, auditorToken);
+    assert.strictEqual(auditDetail.materialCount, 2, '审核员应看到 2 份待审材料');
+    assert.ok(auditDetail.phone.indexOf('****') === -1, '有材料权限的账号可见完整手机号');
+    ok('审核员查看农户详情（含 2 份认证材料，权限内可见完整手机号）');
+
+    const materialLogsAfterView = await call('GET', '/api/admin/audit/material/list?pageNum=1&pageSize=20', undefined, adminToken);
+    assert.ok(materialLogsAfterView.total >= 2, '查看材料必须留痕');
+    ok('材料访问留痕 ' + materialLogsAfterView.total + ' 条（每次查看都写日志）');
+
+    const selfAudit = await api('POST', '/api/admin/farmer/audit', { farmerId: 1, result: 1 }, auditorToken);
+    assert.strictEqual(selfAudit.code, 0, '审核员有审核权限，可执行审核');
+    cert = await call('GET', '/api/mp/farmer/cert', undefined, token);
+    assert.strictEqual(cert.certStatus, 1, '审核后应为已认证');
+    assert.strictEqual(cert.materialDeleted, true, '通过后证件材料应删除');
+    assert.deepStrictEqual(cert.materials.map(function (m) { return m.type; }), [], '证件材料应已清空');
+    ok('运营端一级审核通过 → 已认证，证件材料已删除');
+
+    income = await call('GET', '/api/mp/farmer/income?pageNum=1&pageSize=5', undefined, token);
+    assert.strictEqual(income.certified, true, '认证后账单开放');
+    assert.strictEqual(income.list.length, 5, '分页应返回 5 条');
+    assert.strictEqual(income.summary.pendingSettleFen + income.summary.settledFen, income.summary.incomeTotalFen, '待结算 + 已结算 = 累计');
+    ok('收益账单开放：累计 ' + (income.summary.incomeTotalFen / 100).toFixed(2) + ' 元 / 待结算 ' + (income.summary.pendingSettleFen / 100).toFixed(2) + ' 元');
+
+    const pendingIncome = await call('GET', '/api/mp/farmer/income?pageNum=1&settleStatus=0', undefined, token);
+    assert.ok(pendingIncome.list.every(function (r) { return r.settleStatus === 0; }), '筛选口径应正确');
+    ok('账单按「待结算」筛选正确（' + pendingIncome.list.length + ' 条）');
+
+    const mlog = await call('GET', '/api/mp/farmer/material-log', undefined, token);
+    assert.ok(mlog.list.length >= 2 && mlog.list[0].adminName, '农户应能看到材料访问记录');
+    assert.strictEqual(mlog.retentionHours, 24, '保留时长应为 24 小时');
+    ok('农户可见材料访问记录 ' + mlog.list.length + ' 条（含查看人 / 用途）');
+
+    const center = await call('GET', '/api/mp/farmer/center', undefined, token);
+    assert.strictEqual(center.certStatus, 1, '工作台应显示已认证');
+    assert.ok(center.stat.incomeTotalFen > 0, '工作台应有收益汇总');
+    ok('农户工作台：' + center.certText + '，累计增收 ' + (center.stat.incomeTotalFen / 100).toFixed(2) + ' 元');
+
+    console.log('========================================================');
+    console.log('⑥ 权限边界与审计');
+
+    const operatorLogin = await call('POST', '/api/admin/auth/login', { account: 'operator', password: '123456' });
+    const operatorToken = operatorLogin.token;
+    const denied = await api('POST', '/api/admin/farmer/audit', { farmerId: 1, result: 2, reason: '测试' }, operatorToken);
+    assert.strictEqual(denied.code, 40302, '运营专员无审核权限应 403');
+    ok('越权审核被拦截 → 40302（服务端权限二次校验）');
+
+    // 运营专员有「农户查看」权限但无「材料查看」权限 → 手机号必须脱敏
+    const maskedDetail = await call('GET', '/api/admin/farmer/detail?farmerId=2', undefined, operatorToken);
+    assert.ok(maskedDetail.phone.indexOf('****') > -1, '无材料权限的账号只能看到脱敏手机号');
+    ok('运营专员查看农户详情：手机号脱敏（' + maskedDetail.phone + '）');
+
+    const deniedSettlement = await api('GET', '/api/admin/settlement/list', undefined, operatorToken);
+    assert.strictEqual(deniedSettlement.code, 40302, '运营专员无结算管理权限应 403');
+    ok('越权访问结算管理被拦截 → 40302');
+
+    const logs = await call('GET', '/api/admin/audit/operation/list?pageNum=1&pageSize=50&keyword=%E8%B6%8A%E6%9D%83', undefined, adminToken);
+    const hasAlert = logs.list.some(function (l) { return l.action === '越权访问被拦截'; });
+    assert.ok(hasAlert, '越权访问应落告警日志');
+    ok('越权行为已落告警日志（共 ' + logs.total + ' 条操作日志）');
+
+    const goodsAdmin = await call('GET', '/api/admin/goods/list?pageNum=1&pageSize=10', undefined, adminToken);
+    assert.ok(goodsAdmin.list.length === 10, '运营端商品列表分页应生效');
+    ok('运营端商品列表 ' + goodsAdmin.total + ' 个商品');
+
+    console.log('========================================================');
+    console.log('全部通过 ✅  共 ' + passed + ' 项断言');
+  } catch (e) {
+    failed = e;
+    failures.push(e);
+    console.error('\n[FAIL] ' + (e && e.message));
+    console.error(e && e.stack);
+  } finally {
+    server.close();
+    setTimeout(function () {
+      try {
+        fs.rmSync(DATA_DIR, { recursive: true, force: true });
+      } catch (err) {}
+      process.exit(failed ? 1 : 0);
+    }, 300);
+  }
+})();

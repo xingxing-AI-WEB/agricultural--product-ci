@@ -1,0 +1,54 @@
+<view class="page">
+  <nav-bar mode="title" title="消息中心" back="{{true}}" bg="#FFFFFF">
+    <view slot="right" class="msg-readall" bindtap="onReadAll">全部已读</view>
+  </nav-bar>
+
+  <!-- 类型 Tabs -->
+  <view class="msg-tabs">
+    <view
+      wx:for="{{tabs}}"
+      wx:key="key"
+      class="msg-tab {{type === item.key ? 'on' : ''}}"
+      data-key="{{item.key}}"
+      bindtap="onTabTap"
+    >{{item.name}}</view>
+  </view>
+
+  <view class="msg-body">
+    <view wx:if="{{loading}}" class="msg-list">
+      <view wx:for="{{[1,2,3]}}" wx:key="*this" class="msg-sk sk"></view>
+    </view>
+
+    <view wx:elif="{{list.length}}" class="msg-list">
+      <view
+        wx:for="{{list}}"
+        wx:key="msgId"
+        class="msg-card {{item.read ? '' : 'unread'}}"
+        data-id="{{item.msgId}}"
+        bindtap="onItemTap"
+      >
+        <view class="msg-ic" style="background:{{item.meta.bg}}">
+          <view class="ic ic-{{item.meta.icon}}-{{item.meta.color}} msg-icn"></view>
+        </view>
+        <view class="msg-info">
+          <view class="msg-hd">
+            <text class="msg-title">{{item.title}}</text>
+            <text wx:if="{{!item.read}}" class="msg-dot"></text>
+          </view>
+          <view class="msg-content">{{item.content}}</view>
+          <view class="msg-time">{{item.time}}</view>
+        </view>
+      </view>
+    </view>
+
+    <empty
+      wx:elif="{{failed}}"
+      icon="warn"
+      iconColor="ink3"
+      text="加载失败，请重试"
+      actionText="重新加载"
+      bind:action="onRetry"
+    />
+    <empty wx:else icon="comment" iconColor="ink3" text="暂无消息" />
+  </view>
+</view>

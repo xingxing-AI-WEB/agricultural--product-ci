@@ -1,0 +1,39 @@
+const money = require('../../utils/money');
+
+/** 分类页 / 列表页横向商品行（crow） */
+Component({
+  options: { styleIsolation: 'apply-shared' },
+
+  properties: {
+    goods: { type: Object, value: {} },
+    from: { type: String, value: 'category' },
+  },
+
+  data: {
+    priceText: '0.00',
+    soldOut: false,
+  },
+
+  observers: {
+    goods: function (g) {
+      if (!g) return;
+      this.setData({
+        priceText: money.fen2yuan(g.price || 0),
+        soldOut: typeof g.stock === 'number' && g.stock <= 0,
+      });
+    },
+  },
+
+  methods: {
+    onTap: function () {
+      this.triggerEvent('tap', { goodsId: this.data.goods.goodsId, from: this.data.from });
+    },
+    onAdd: function () {
+      if (this.data.soldOut) {
+        wx.showToast({ title: '该商品暂时缺货', icon: 'none' });
+        return;
+      }
+      this.triggerEvent('add', { goods: this.data.goods, from: this.data.from });
+    },
+  },
+});

@@ -1,0 +1,66 @@
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  border: 1rpx solid #E9E3D6;
+  border-radius: 999rpx;
+  overflow: hidden;
+  background: #fff;
+}
+
+.stepper-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stepper-val {
+  text-align: center;
+  font-weight: 600;
+  color: #26231E;
+  min-height: 0;
+  padding: 0;
+}
+
+.stepper-ic {
+  width: 50%;
+  height: 50%;
+}
+
+/* md：详情页 */
+.stepper-md .stepper-btn {
+  width: 58rpx;
+  height: 58rpx;
+}
+.stepper-md .stepper-ic {
+  width: 26rpx;
+  height: 26rpx;
+}
+.stepper-md .stepper-val {
+  width: 66rpx;
+  font-size: 27rpx;
+  line-height: 58rpx;
+}
+
+/* sm：购物车 */
+.stepper-sm .stepper-btn {
+  width: 50rpx;
+  height: 50rpx;
+}
+.stepper-sm .stepper-ic {
+  width: 22rpx;
+  height: 22rpx;
+}
+.stepper-sm .stepper-val {
+  width: 54rpx;
+  font-size: 25rpx;
+  line-height: 50rpx;
+}
+
+.stepper .is-min .stepper-ic,
+.stepper .is-max .stepper-ic {
+  opacity: 0.35;
+}
+
+.stepper.is-disabled {
+  opacity: 0.5;
+}

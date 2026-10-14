@@ -1,0 +1,94 @@
+/**
+ * 农户故事（运营后台录入 + 先审后发，Q11）
+ * 合规：前端不展示任何证件号；故事需取得农户本人书面授权后方可发布
+ */
+
+const api = require('../../api/mp');
+const cart = require('../../store/cart');
+const money = require('../../utils/money');
+const track = require('../../utils/track');
+
+Page({
+  data: {
+    farmerId: '',
+    farmer: null,
+    incomeText: '0',
+    goods: [],
+    loading: true,
+    failed: false,
+  },
+
+  onLoad: function (query) {
+    this.setData({ farmerId: (query && query.farmerId) || '' });
+    this.loadFarmer();
+    track.track('page_view', { pageName: 'farmer_story' }, 'farmer-story');
+  },
+
+  onUnload: function () {
+    track.flushOnUnload();
+  },
+
+  loadFarmer: function () {
+    const self = this;
+    return api
+      .getFarmerDetail({ farmerId: this.data.farmerId })
+      .then(function (f) {
+        self.setData({
+          farmer: f,
+          incomeText: money.fen2wan(f.incomeTotal),
+          loading: false,
+          failed: false,
+        });
+        return api.getGoodsList({ keyword: '', pageNum: 1, pageSize: 50 });
+      })
+      .then(function (page) {
+        if (!page) return;
+        const list = (page.list || []).filter(function (g) {
+          return g.farmerName === self.data.farmer.name;
+        });
+        self.setData({ goods: list });
+      })
+      .catch(function () {
+        self.setData({ loading: false, failed: true });
+      });
+  },
+
+  onRetry: function () {
+    this.loadFarmer();
+  },
+
+  onGoodsTap: function (e) {
+    const d = e.detail;
+    wx.navigateTo({ url: '/pages/goods-detail/index?goodsId=' + d.goodsId + '&from=farmer_story' });
+  },
+
+  onGoodsAdd: function (e) {
+    const g = e.detail.goods;
+    if (!g || !g.defaultSku) return;
+    const sku = g.defaultSku;
+    cart.add(
+      {
+        goodsId: g.goodsId,
+        skuId: sku.skuId,
+        spec: sku.spec,
+        price: sku.price,
+        stock: sku.stock,
+        name: g.name,
+        image: g.mainImage,
+        farmerName: g.farmerName,
+        tag: g.tag,
+        shopId: g.shopId || 0,
+        fulfillTypes: g.fulfillTypes || [],
+      },
+      1
+    );
+    wx.showToast({ title: '已加入购物车', icon: 'none' });
+  },
+
+  onShareAppMessage: function () {
+    return {
+      title: this.data.farmer ? this.data.farmer.name + ' · 助残农户故事' : '乡助优选',
+      path: '/pages/farmer-story/index?farmerId=' + this.data.farmerId,
+    };
+  },
+});

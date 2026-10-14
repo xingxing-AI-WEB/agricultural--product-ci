@@ -1,0 +1,206 @@
+/**
+ * C 端 API 层
+ * 接口路径与「小程序端开发文档 第 7 章」一一对应。
+ * 页面禁止直接访问 mock/，一律经此层，切换真实后端时只改 config.mock.enable。
+ */
+
+const http = require('../utils/request');
+
+module.exports = {
+  /* ---------------- 首页 ---------------- */
+  getHomeBanner: function () {
+    return http.get('/api/mp/home/banner');
+  },
+  getHomeNav: function () {
+    return http.get('/api/mp/home/nav');
+  },
+  getPlatformStat: function () {
+    return http.get('/api/mp/home/platform-stat', null, { silent: true });
+  },
+  getCharityZone: function () {
+    return http.get('/api/mp/home/charity-zone');
+  },
+  getRecommend: function (params) {
+    return http.get('/api/mp/home/recommend', params);
+  },
+
+  /* ---------------- 分类 / 商品 ---------------- */
+  getCategoryList: function () {
+    return http.get('/api/mp/category/list');
+  },
+  getGoodsList: function (params) {
+    return http.get('/api/mp/goods/list', params);
+  },
+  getGoodsDetail: function (params) {
+    return http.get('/api/mp/goods/detail', params);
+  },
+  /** 批量取商品（购物车刷新价格/库存/失效态用） */
+  getGoodsBatch: function (params) {
+    return http.get('/api/mp/goods/batch', params, { silent: true });
+  },
+
+  /* ---------------- 助残专区 ---------------- */
+  getFarmerList: function (params) {
+    return http.get('/api/mp/farmer/list', params);
+  },
+  getFarmerDetail: function (params) {
+    return http.get('/api/mp/farmer/detail', params);
+  },
+
+  /* ---------------- 搜索 ---------------- */
+  getHotKeywords: function () {
+    return http.get('/api/mp/search/hot');
+  },
+
+  /* ---------------- 购物车 ---------------- */
+  getCartList: function () {
+    return http.get('/api/mp/cart/list');
+  },
+  addCart: function (data) {
+    return http.post('/api/mp/cart/add', data, { silent: true });
+  },
+  updateCart: function (data) {
+    return http.post('/api/mp/cart/update', data, { silent: true });
+  },
+  checkCart: function (data) {
+    return http.post('/api/mp/cart/check', data, { silent: true });
+  },
+  getCartCount: function () {
+    return http.get('/api/mp/cart/count', null, { silent: true });
+  },
+
+  /* ---------------- 用户 ---------------- */
+  login: function (data) {
+    return http.post('/api/mp/auth/login', data, { silent: true });
+  },
+  getUserProfile: function () {
+    return http.get('/api/mp/user/profile', null, { silent: true });
+  },
+  updateProfile: function (data) {
+    return http.post('/api/mp/user/profile', data);
+  },
+  /** 微信头像上传（base64 落盘，返回带 avatar 的最新资料） */
+  uploadAvatar: function (data) {
+    return http.post('/api/mp/user/avatar', data);
+  },
+
+  /* ---------------- 订单 ---------------- */
+  getOrderList: function (params) {
+    return http.get('/api/mp/order/list', params);
+  },
+  getOrderDetail: function (params) {
+    return http.get('/api/mp/order/detail', params);
+  },
+  getOrderCount: function () {
+    return http.get('/api/mp/order/count', null, { silent: true });
+  },
+  createOrder: function (data) {
+    return http.post('/api/mp/order/create', data);
+  },
+  payOrder: function (data) {
+    return http.post('/api/mp/order/pay', data);
+  },
+  cancelOrder: function (data) {
+    return http.post('/api/mp/order/cancel', data);
+  },
+  confirmOrder: function (data) {
+    return http.post('/api/mp/order/confirm', data);
+  },
+  refundOrder: function (data) {
+    return http.post('/api/mp/order/refund', data);
+  },
+
+  /* ---------------- 地址 ---------------- */
+  getAddressList: function () {
+    return http.get('/api/mp/address/list');
+  },
+  saveAddress: function (data) {
+    return http.post('/api/mp/address/save', data);
+  },
+  deleteAddress: function (data) {
+    return http.post('/api/mp/address/delete', data);
+  },
+  setDefaultAddress: function (data) {
+    return http.post('/api/mp/address/setDefault', data);
+  },
+
+  /* ---------------- 消息中心 ---------------- */
+  getMessageList: function (params) {
+    return http.get('/api/mp/message/list', params);
+  },
+  readMessage: function (data) {
+    return http.post('/api/mp/message/read', data);
+  },
+
+  /* ---------------- 农户侧（助残农户端） ---------------- */
+  /** 农户工作台：认证状态 + 收益汇总 + 在售商品数 */
+  getFarmerCenter: function () {
+    return http.get('/api/mp/farmer/center');
+  },
+  /** 认证档案（材料清单 / 审核状态 / 驳回原因） */
+  getFarmerCert: function () {
+    return http.get('/api/mp/farmer/cert');
+  },
+  /** 提交 / 重新提交认证材料 */
+  submitFarmerCert: function (data) {
+    return http.post('/api/mp/farmer/cert/submit', data);
+  },
+  /** 只读收益账单（分页 + 汇总） */
+  getFarmerIncome: function (params) {
+    return http.get('/api/mp/farmer/income', params);
+  },
+  /** 认证材料访问记录（合规留痕，只读） */
+  getFarmerMaterialLogs: function () {
+    return http.get('/api/mp/farmer/material-log');
+  },
+
+  /* ---------------- v0.4 社区电商：门店 / LBS ---------------- */
+  /** 首页「周边好店」：按距离分层返回门店，params 需带 lng/lat */
+  getNearbyShops: function (params) {
+    return http.get('/api/mp/home/nearby', params);
+  },
+  /** 门店列表：支持 tier / shopType / keyword / radius 筛选 */
+  getShopList: function (params) {
+    return http.get('/api/mp/shop/list', params);
+  },
+  /** 门店详情 + 在售商品 */
+  getShopDetail: function (params) {
+    return http.get('/api/mp/shop/detail', params);
+  },
+  /** 「附近好货」：商品按所属门店距离排序 */
+  getNearbyGoods: function (params) {
+    return http.get('/api/mp/goods/nearby', params);
+  },
+  /** 上报定位（本期只落埋点），返回 LBS 与履约参数供页面初始化 */
+  reportLocation: function (data) {
+    return http.post('/api/mp/location/report', data, { silent: true });
+  },
+
+  /* ---------------- v0.4 M3 履约（自提 / 配送） ---------------- */
+  /** 履约方式选项：结算页渲染「到店自提 / 商家配送」，含不可选原因 */
+  getFulfillOptions: function (params) {
+    return http.get('/api/mp/fulfill/options', params);
+  },
+  /** 自提码（用户出示给店员，仅待取货可取） */
+  getPickupCode: function (params) {
+    return http.get('/api/mp/order/pickup-code', params);
+  },
+
+  /* ---------------- v0.4 M4 一级分销（只记账） ---------------- */
+  /** 我的分销身份：邀请码 / 我的邀请人 / 佣金汇总 / 规则说明 */
+  getDistributeMe: function () {
+    return http.get('/api/mp/distribute/me');
+  },
+  /** 我邀请的人（脱敏：昵称尾号 + 累计佣金） */
+  getDistributeInvites: function () {
+    return http.get('/api/mp/distribute/invites');
+  },
+  /** 我的佣金流水（status: 0 冻结中 / 1 可提现 / 3 已失效） */
+  getDistributeRecords: function (params) {
+    return http.get('/api/mp/distribute/records', params);
+  },
+  /** 绑定邀请码（一级永久绑定，绑定后不可改；不能填自己的码） */
+  bindDistributeInvite: function (data) {
+    return http.post('/api/mp/distribute/bind', data);
+  },
+};

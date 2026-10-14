@@ -1,0 +1,212 @@
+.page {
+  min-height: 100vh;
+  background: #F6F2E9;
+}
+
+.fc-body {
+  padding: 23rpx 27rpx 0;
+}
+
+.fc-sk {
+  height: 300rpx;
+  border-radius: 31rpx;
+  margin-bottom: 23rpx;
+}
+.fc-sk-sm {
+  height: 200rpx;
+}
+
+/* ---------- 认证状态卡 ---------- */
+.fc-hero {
+  border-radius: 31rpx;
+  padding: 31rpx;
+  color: #fff;
+}
+.fc-hero-green {
+  background: linear-gradient(135deg, #2E6B4A 0%, #17452E 100%);
+}
+.fc-hero-amber {
+  background: linear-gradient(135deg, #D97A2E 0%, #A9520F 100%);
+}
+.fc-hero-red {
+  background: linear-gradient(135deg, #C4453F 0%, #8E2C28 100%);
+}
+.fc-hero-ink3 {
+  background: linear-gradient(135deg, #6F6A5E 0%, #45413A 100%);
+}
+
+.fc-hero-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.fc-hero-name {
+  font-size: 34rpx;
+  font-weight: 700;
+  letter-spacing: 0.5rpx;
+}
+.fc-hero-pill {
+  font-size: 21rpx;
+  padding: 6rpx 20rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+
+.fc-hero-desc {
+  margin-top: 15rpx;
+  font-size: 24rpx;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.88);
+}
+.fc-hero-reject {
+  margin-top: 15rpx;
+  font-size: 23rpx;
+  line-height: 1.6;
+  padding: 15rpx 19rpx;
+  border-radius: 15rpx;
+  background: rgba(0, 0, 0, 0.18);
+  color: #FFE7E5;
+}
+
+.fc-hero-meta {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  margin-top: 19rpx;
+  font-size: 22rpx;
+  color: rgba(255, 255, 255, 0.82);
+}
+.fc-hero-mi {
+  width: 26rpx;
+  height: 26rpx;
+}
+.fc-hero-sep {
+  opacity: 0.5;
+}
+
+.fc-hero-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+  margin-top: 27rpx;
+  height: 76rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1rpx solid rgba(255, 255, 255, 0.35);
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #fff;
+}
+.fc-hero-arr {
+  width: 28rpx;
+  height: 28rpx;
+}
+
+/* ---------- 收益概览 ---------- */
+.fc-stat {
+  display: flex;
+  align-items: center;
+  margin-top: 23rpx;
+  padding: 27rpx 0;
+  background: #fff;
+  border-radius: 31rpx;
+  border: 1rpx solid #E9E3D6;
+}
+.fc-stat-it {
+  flex: 1;
+  text-align: center;
+}
+.fc-stat-n {
+  font-size: 36rpx;
+  font-weight: 700;
+  color: #2E6B4A;
+}
+.fc-stat-l {
+  margin-top: 8rpx;
+  font-size: 20rpx;
+  color: #6F6A5E;
+}
+.fc-stat-line {
+  width: 1rpx;
+  height: 54rpx;
+  background: #E9E3D6;
+}
+
+/* ---------- 功能入口 ---------- */
+.fc-card {
+  margin-top: 23rpx;
+  background: #fff;
+  border-radius: 31rpx;
+  border: 1rpx solid #E9E3D6;
+  overflow: hidden;
+}
+.fc-row {
+  display: flex;
+  align-items: center;
+  gap: 23rpx;
+  padding: 25rpx 27rpx;
+  border-bottom: 1rpx solid #F1ECE1;
+}
+.fc-row:last-child {
+  border-bottom: none;
+}
+.fc-row-ic {
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 21rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.fc-row-icn {
+  width: 38rpx;
+  height: 38rpx;
+}
+.fc-row-info {
+  flex: 1;
+  min-width: 0;
+}
+.fc-row-lb {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #26231E;
+}
+.fc-row-desc {
+  margin-top: 6rpx;
+  font-size: 21rpx;
+  color: #A8A294;
+}
+.fc-row-arr {
+  width: 30rpx;
+  height: 30rpx;
+}
+
+/* ---------- 合规说明 ---------- */
+.fc-note {
+  margin-top: 23rpx;
+  padding: 27rpx;
+  background: #fff;
+  border-radius: 27rpx;
+  border: 1rpx solid #E9E3D6;
+}
+.fc-note-hd {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #2E6B4A;
+}
+.fc-note-ic {
+  width: 30rpx;
+  height: 30rpx;
+}
+.fc-note-p {
+  margin-top: 12rpx;
+  font-size: 22rpx;
+  line-height: 1.7;
+  color: #6F6A5E;
+}

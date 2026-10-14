@@ -1,0 +1,62 @@
+# 乡助优选 · Nginx 反向代理示例（HTTPS 终结 + 转发到本机后端 8080）
+#
+# 用途：生产环境用 HTTPS 对外，微信小程序要求 request 合法域名必须 HTTPS。
+# 用法：把本文件内容并入 nginx.conf 的 http {} 块，替换域名与证书路径后 reload。
+
+upstream xiangzhu_backend {
+    server 127.0.0.1:8080;
+    keepalive 32;
+}
+
+server {
+    listen 80;
+    server_name api.example.com;
+    # 强制跳转 HTTPS（微信小程序只允许 https）
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name api.example.com;
+
+    ssl_certificate     /etc/nginx/certs/api.example.com.pem;
+    ssl_certificate_key /etc/nginx/certs/api.example.com.key;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_ciphers         HIGH:!aNULL:!MD5;
+
+    # 认证材料/商品图上传体积（如走直传 OSS 可调小）
+    client_max_body_size 10m;
+
+    # 安全响应头
+    add_header X-Content-Type-Options nosniff;
+    add_header X-Frame-Options SAMEORIGIN;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    # 运营端静态资源（后端已托管 admin/dist，这里只在需要前置缓存时单独反代）
+    location / {
+        proxy_pass http://xiangzhu_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 60s;
+    }
+
+    # API：可单独设置超时与限流
+    location /api/ {
+        proxy_pass http://xiangzhu_backend;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 60s;
+        # limit_req zone=api burst=20 nodelay;   # 如需限流，先在 http{} 定义 zone
+    }
+
+    # 健康检查不记日志
+    location = /api/health {
+        access_log off;
+        proxy_pass http://xiangzhu_backend;
+    }
+}

@@ -1,0 +1,124 @@
+/**
+ * 收益账单（助残农户端）
+ * - 只读：农户端不提供改价 / 提现 / 分账能力（主文档 Q12）
+ * - T+1 人工结算，按「待结算 / 已结算」筛选
+ * - 金额全链路以「分」传输，展示统一走 utils/money.js
+ */
+
+const api = require('../../api/mp');
+const money = require('../../utils/money');
+const track = require('../../utils/track');
+
+const PAGE_SIZE = 10;
+
+const TABS = [
+  { key: 'all', name: '全部' },
+  { key: '0', name: '待结算' },
+  { key: '1', name: '已结算' },
+];
+
+Page({
+  data: {
+    tabs: TABS,
+    tab: 'all',
+    settleStatus: '',
+    loading: true,
+    failed: false,
+    certified: false,
+    summary: null,
+    settleText: '',
+    incomeTotalText: '0.00',
+    monthText: '0.00',
+    pendingText: '0.00',
+    settledText: '0.00',
+    orderCount: 0,
+    list: [],
+    pageNum: 1,
+    hasMore: false,
+    listLoading: false,
+  },
+
+  onLoad: function () {
+    track.track('page_view', { pageName: 'farmer_income' }, 'farmer-income');
+    this.load(true);
+  },
+
+  onShow: function () {
+    // 认证状态可能刚被审核通过，未认证时每次进页都重试一次
+    if (!this.data.certified && !this.data.loading) this.load(true);
+  },
+
+  onUnload: function () {
+    track.flushOnUnload();
+  },
+
+  onPullDownRefresh: function () {
+    const self = this;
+    this.load(true).then(function () {
+      wx.stopPullDownRefresh();
+    });
+  },
+
+  onReachBottom: function () {
+    if (!this.data.hasMore || this.data.listLoading) return;
+    this.load(false);
+  },
+
+  load: function (reset) {
+    const self = this;
+    if (this.data.listLoading) return Promise.resolve();
+    const pageNum = reset ? 1 : this.data.pageNum + 1;
+    this.setData({ listLoading: true, failed: false });
+
+    return api
+      .getFarmerIncome({ pageNum: pageNum, pageSize: PAGE_SIZE, settleStatus: this.data.settleStatus })
+      .then(function (res) {
+        const summary = res.summary || {};
+        const rows = (res.list || []).map(function (r) {
+          return Object.assign({}, r, {
+            incomeText: money.fen2yuan(r.incomeFen),
+            amountText: money.fen2yuan(r.amountFen),
+            dateText: r.date + (r.settleDate ? ' · 结算于 ' + r.settleDate : ''),
+          });
+        });
+        self.setData({
+          loading: false,
+          failed: false,
+          listLoading: false,
+          certified: !!res.certified,
+          summary: summary,
+          settleText: res.settleText || '',
+          incomeTotalText: money.fen2yuan(summary.incomeTotalFen),
+          monthText: money.fen2yuan(summary.monthIncomeFen),
+          pendingText: money.fen2yuan(summary.pendingSettleFen),
+          settledText: money.fen2yuan(summary.settledFen),
+          orderCount: summary.orderCount || 0,
+          list: reset ? rows : self.data.list.concat(rows),
+          pageNum: pageNum,
+          hasMore: !!res.hasMore,
+        });
+        return res;
+      })
+      .catch(function () {
+        self.setData({ loading: false, listLoading: false, failed: true });
+        return null;
+      });
+  },
+
+  onTabTap: function (e) {
+    const key = e.currentTarget.dataset.key;
+    if (key === this.data.tab) return;
+    this.setData({ tab: key, settleStatus: key === 'all' ? '' : key, list: [], pageNum: 1 });
+    track.track('farmer_income_tab', { tab: key }, 'farmer-income');
+    this.load(true);
+  },
+
+  onRetry: function () {
+    this.setData({ loading: true });
+    this.load(true);
+  },
+
+  onGoCert: function () {
+    wx.navigateTo({ url: '/pages/farmer-apply/index' });
+  },
+});

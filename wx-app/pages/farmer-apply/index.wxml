@@ -1,0 +1,161 @@
+<view class="page">
+  <nav-bar mode="title" title="{{title}}" back="{{true}}" bg="#FFFFFF" />
+
+  <view wx:if="{{loading}}" class="fa-body">
+    <view class="fa-sk sk"></view>
+    <view class="fa-sk fa-sk-sm sk"></view>
+  </view>
+
+  <view wx:elif="{{failed}}" class="fa-body">
+    <empty
+      icon="warn"
+      iconColor="ink3"
+      text="认证信息加载失败"
+      desc="请检查网络后重试"
+      actionText="重新加载"
+      bind:action="onRetry"
+    />
+  </view>
+
+  <block wx:elif="{{cert}}">
+    <view class="fa-body">
+      <!-- 审核状态条 -->
+      <view class="fa-status fa-status-{{cert.certTone}}">
+        <view class="fa-status-hd">
+          <view class="fa-status-text">{{cert.certText}}</view>
+          <view wx:if="{{cert.submitTimeText}}" class="fa-status-time">提交 {{cert.submitTimeText}}</view>
+        </view>
+        <view class="fa-status-desc">{{cert.certDesc}}</view>
+        <view wx:if="{{cert.rejectReason}}" class="fa-status-reject">驳回原因：{{cert.rejectReason}}</view>
+        <view wx:if="{{cert.certTimeText}}" class="fa-status-time">审核于 {{cert.certTimeText}}</view>
+      </view>
+
+      <!-- 基本信息 -->
+      <view class="fa-card">
+        <view class="fa-card-t">农户基本信息</view>
+
+        <view wx:if="{{editable}}" class="fa-field">
+          <view class="fa-label">农户 / 农场名称<text class="fa-req">*</text></view>
+          <input class="fa-input" value="{{name}}" placeholder="如：李大哥家庭农场" placeholder-class="fa-ph" bindinput="onNameInput" />
+        </view>
+        <view wx:else class="fa-row">
+          <view class="fa-label">农户 / 农场</view>
+          <view class="fa-val">{{cert.name || '-'}}</view>
+        </view>
+
+        <view wx:if="{{editable}}" class="fa-field">
+          <view class="fa-label">联系人<text class="fa-req">*</text></view>
+          <input class="fa-input" value="{{contactName}}" placeholder="请填写真实姓名" placeholder-class="fa-ph" bindinput="onContactInput" />
+        </view>
+        <view wx:else class="fa-row">
+          <view class="fa-label">联系人</view>
+          <view class="fa-val">{{cert.contactName || '-'}}</view>
+        </view>
+
+        <view wx:if="{{editable}}" class="fa-field">
+          <view class="fa-label">联系手机号<text class="fa-req">*</text></view>
+          <input class="fa-input" type="number" maxlength="11" value="{{phone}}" placeholder="用于接收审核结果通知" placeholder-class="fa-ph" bindinput="onPhoneInput" />
+        </view>
+        <view wx:else class="fa-row">
+          <view class="fa-label">联系手机号</view>
+          <view class="fa-val">{{cert.phoneMasked || '-'}}</view>
+        </view>
+
+        <view wx:if="{{editable}}" class="fa-field">
+          <view class="fa-label">所在地区<text class="fa-req">*</text></view>
+          <picker mode="region" value="{{region}}" bindchange="onRegionChange">
+            <view class="fa-input fa-picker {{regionText ? '' : 'fa-picker-ph'}}">{{regionText || '请选择省 / 市 / 村所在地区'}}</view>
+          </picker>
+        </view>
+        <view wx:else class="fa-row">
+          <view class="fa-label">所在地区</view>
+          <view class="fa-val">{{cert.regionText || '-'}}</view>
+        </view>
+
+        <view wx:if="{{editable}}" class="fa-field">
+          <view class="fa-label">残疾类型<text class="fa-req">*</text></view>
+          <picker mode="selector" range="{{disabilityTypes}}" value="{{disabilityIndex}}" bindchange="onDisabilityChange">
+            <view class="fa-input fa-picker {{disabilityType ? '' : 'fa-picker-ph'}}">{{disabilityType || '请选择残疾类型'}}</view>
+          </picker>
+        </view>
+        <view wx:else class="fa-row">
+          <view class="fa-label">残疾类型</view>
+          <view class="fa-val">{{cert.disabilityType || '-'}}</view>
+        </view>
+
+        <view wx:if="{{editable}}" class="fa-field">
+          <view class="fa-label">经营类型<text class="fa-req">*</text></view>
+          <picker mode="selector" range="{{manageTypes}}" value="{{manageIndex}}" bindchange="onManageChange">
+            <view class="fa-input fa-picker {{manageType ? '' : 'fa-picker-ph'}}">{{manageType || '请选择经营类型'}}</view>
+          </picker>
+        </view>
+        <view wx:else class="fa-row">
+          <view class="fa-label">经营类型</view>
+          <view class="fa-val">{{cert.manageType || '-'}}</view>
+        </view>
+      </view>
+
+      <!-- 认证材料 -->
+      <view class="fa-card">
+        <view class="fa-card-t">认证材料</view>
+        <view class="fa-card-sub">仅用于助残身份核验，不采集身份证号 / 残疾证号</view>
+
+        <view wx:for="{{materialRows}}" wx:key="key" class="fa-mat">
+          <view class="fa-mat-thumb">
+            <view wx:if="{{item.uploaded}}" class="ic ic-check-green fa-mat-ic"></view>
+            <view wx:else class="ic ic-camera-ink3 fa-mat-ic"></view>
+          </view>
+          <view class="fa-mat-info">
+            <view class="fa-mat-name">
+              <text>{{item.name}}</text>
+              <text wx:if="{{item.required}}" class="fa-mat-req">必传</text>
+              <text wx:else class="fa-mat-opt">选填</text>
+            </view>
+            <view class="fa-mat-desc">{{item.desc}}</view>
+            <view wx:if="{{item.uploaded}}" class="fa-mat-file">{{item.fileName}}</view>
+          </view>
+          <view wx:if="{{editable}}" class="fa-mat-act">
+            <view class="fa-mat-btn" data-type="{{item.key}}" bindtap="onUpload">{{item.uploaded ? '重传' : '上传'}}</view>
+            <view wx:if="{{item.uploaded}}" class="fa-mat-del" data-type="{{item.key}}" bindtap="onRemoveMaterial">删除</view>
+          </view>
+        </view>
+
+        <view wx:if="{{cert.materialDeleted}}" class="fa-mat-deleted">
+          <view class="ic ic-shield-check-green fa-mat-deleted-ic"></view>
+          <text>认证已通过，证件类材料已按合规要求于 24 小时内删除。</text>
+        </view>
+      </view>
+
+      <!-- 授权与告知（仅可编辑态） -->
+      <view wx:if="{{editable}}" class="fa-card">
+        <view class="fa-card-t">授权与告知</view>
+        <checkbox-group bindchange="onAgreeChange">
+          <label class="fa-agree">
+            <checkbox value="1" checked="{{agreed}}" color="#2E6B4A" />
+            <text class="fa-agree-t">我已阅读并同意《认证信息采集与使用授权》</text>
+          </label>
+        </checkbox-group>
+        <view class="fa-auth-toggle" bindtap="onAuthToggle">{{authOpen ? '收起授权说明' : '查看授权说明'}}</view>
+        <view wx:if="{{authOpen}}" class="fa-auth-body">
+          <view class="fa-auth-p">1. 采集范围：农户名称、联系人、联系电话、所在地区、残疾类型、经营类型及认证材料影像。</view>
+          <view class="fa-auth-p">2. 使用目的：仅用于助残农户身份核验与商品合规上架，不用于其他商业用途。</view>
+          <view class="fa-auth-p">3. 敏感信息：身份证号、残疾证号不进入小程序前端，仅审核人员在审核期间可查看材料影像，且每次查看均留痕。</view>
+          <view class="fa-auth-p">4. 保存期限：认证通过后 24 小时内删除证件材料；农户可随时申请撤回并注销认证。</view>
+        </view>
+      </view>
+
+      <view class="fa-note">
+        <view wx:if="{{editable}}">提交后由运营在 1 个工作日内完成一级审核，审核结果将通过站内信通知。</view>
+        <view wx:else>认证资料由运营端审核维护，如需变更请联系助农客服。</view>
+      </view>
+    </view>
+
+    <view class="fa-bar safe-bottom-bar">
+      <view wx:if="{{editable}}" class="btn btn-green {{submitting ? 'btn-disabled' : ''}}" bindtap="onSubmit">
+        {{submitting ? '提交中…' : '提交认证'}}
+      </view>
+      <view wx:else class="btn btn-ghost" bindtap="onBackCenter">返回农户中心</view>
+    </view>
+    <view class="pb-bar"></view>
+  </block>
+</view>

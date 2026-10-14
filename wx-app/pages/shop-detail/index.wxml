@@ -1,0 +1,107 @@
+<view class="page sd-page">
+  <nav-bar mode="title" title="{{shop.name || '门店详情'}}" back="{{true}}" />
+
+  <view wx:if="{{failed}}" class="sd-fail">
+    <empty icon="warn" iconColor="amber" text="门店加载失败" desc="门店可能已停业或不存在" actionText="重试" bind:action="onRetry" />
+  </view>
+
+  <block wx:else>
+    <!-- ===== 门店头 ===== -->
+    <view class="sd-hero">
+      <view class="sd-hero-top">
+        <view class="sd-logo">
+          <image wx:if="{{shop.logo}}" class="sd-logo-img" src="{{shop.logo}}" mode="aspectFill" />
+          <text wx:else class="sd-logo-txt">{{shop.name}}</text>
+        </view>
+        <view class="sd-hero-info">
+          <view class="sd-name clamp2">{{shop.name}}</view>
+          <view class="sd-meta">
+            <text class="sd-type">{{typeLabel}}</text>
+            <text class="sd-score">{{scoreText}}分</text>
+            <text wx:if="{{soldText}}" class="sd-sold">{{soldText}}</text>
+          </view>
+          <view wx:if="{{shop.distanceText}}" class="sd-dist">
+            <view class="ic ic-location-green sd-dist-ic"></view>
+            <text>{{shop.distanceText}}</text>
+            <text wx:if="{{shop.tierLabel}}" class="sd-dist-tier">{{shop.tierLabel}}</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 履约能力：这一块是社区电商的核心，必须一眼看清 -->
+      <view class="sd-ful">
+        <view
+          wx:if="{{canPickup}}"
+          class="sd-ful-item"
+          data-type="1"
+          bindtap="onFulfillTap"
+        >
+          <view class="ic ic-store-green sd-ful-ic"></view>
+          <view class="sd-ful-txt">
+            <text class="sd-ful-t">到店自提</text>
+            <text class="sd-ful-d">{{pickupFeeText}}</text>
+          </view>
+        </view>
+        <view
+          wx:if="{{canDelivery}}"
+          class="sd-ful-item"
+          data-type="2"
+          bindtap="onFulfillTap"
+        >
+          <view class="ic ic-truck-green sd-ful-ic"></view>
+          <view class="sd-ful-txt">
+            <text class="sd-ful-t">商家配送</text>
+            <text class="sd-ful-d">{{deliveryFeeText}}{{deliveryRangeText ? ' · ' + deliveryRangeText : ''}}</text>
+          </view>
+        </view>
+        <view wx:if="{{!canPickup && !canDelivery}}" class="sd-ful-none">该门店暂未开通自提或配送</view>
+      </view>
+
+      <!-- 营业与地址信息 -->
+      <view class="sd-info">
+        <view class="sd-info-row">
+          <view class="ic ic-clock-ink3 sd-info-ic"></view>
+          <text class="sd-info-lb">{{hoursText || '营业时间待补充'}}</text>
+          <text wx:if="{{shop.avgPrepareMin}}" class="sd-info-tip">约 {{shop.avgPrepareMin}} 分钟备货</text>
+        </view>
+        <view class="sd-info-row">
+          <view class="ic ic-location-green sd-info-ic"></view>
+          <text class="sd-info-lb sd-info-addr">{{shop.city}}{{shop.district}}{{shop.address}}</text>
+          <view wx:if="{{shop.phone}}" class="ic ic-phone-green sd-info-call" bindtap="onCall"></view>
+        </view>
+        <view wx:if="{{shop.intro}}" class="sd-intro">{{shop.intro}}</view>
+      </view>
+    </view>
+
+    <!-- ===== 在售商品 ===== -->
+    <view class="sd-goods">
+      <sec-title title="在售商品" extra="{{goodsCount ? goodsCount + ' 件' : ''}}" />
+
+      <view wx:if="{{loading && !goods.length}}" class="sd-goods-list">
+        <view wx:for="{{[1,2,3]}}" wx:key="*this" class="sd-sk sk"></view>
+      </view>
+
+      <empty
+        wx:elif="{{!goods.length}}"
+        icon="store"
+        iconColor="ink3"
+        text="该门店暂未上架商品"
+      />
+
+      <view wx:else class="sd-goods-list">
+        <goods-row
+          wx:for="{{goods}}"
+          wx:key="goodsId"
+          goods="{{item}}"
+          from="shop_detail"
+          bind:tap="onGoodsTap"
+          bind:add="onGoodsAdd"
+        />
+      </view>
+    </view>
+
+    <view class="sd-foot">
+      <text>到店请出示订单自提码 · 配送以门店实际发单为准</text>
+    </view>
+  </block>
+</view>

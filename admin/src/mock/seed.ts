@@ -1,0 +1,1021 @@
+/** Mock 种子数据：与设计稿 / wx-app 的口径保持一致（8 商品 / 8 农户 / 订单 / 内容 / Banner） */
+
+import { OPERATOR_PERMISSIONS, PERM } from '@/config/constants'
+
+/* ------------------------------ 类型定义 ------------------------------ */
+
+export interface GoodsRow {
+  id: number
+  name: string
+  categoryKey: string
+  categoryName: string
+  farmerId: number
+  farmerName: string
+  priceFen: number
+  stock: number
+  status: 0 | 1
+  image: string
+  isCharity: boolean
+  isHandmade: boolean
+  sales: number
+  createdAt: string
+  specs: string[]
+}
+
+export interface OrderItemRow {
+  goodsId: number
+  goodsName: string
+  spec: string
+  qty: number
+  priceFen: number
+  farmerId: number
+  farmerName: string
+  farmerIncomeFen: number
+}
+
+export interface OrderRow {
+  orderNo: string
+  buyerName: string
+  buyerPhone: string
+  address: string
+  items: OrderItemRow[]
+  goodsAmountFen: number
+  freightFen: number
+  payAmountFen: number
+  farmerIncomeFen: number
+  status: number
+  createTime: string
+  payTime: string
+  shipTime: string
+  /** v0.4 社区履约：1 到店自提 / 2 商家配送 */
+  fulfillType: number
+  shopId: number
+  pickupCode: string
+  expressTraces: { time: string; text: string }[]
+  expressCompany: string
+  expressNo: string
+  urgeCount: number
+  urgeTimes: string[]
+  refundReason: string
+  refundRemark: string
+  refundVoucher: string
+  afterSaleResult: string
+  remark: string
+}
+
+export interface FarmerRow {
+  id: number
+  name: string
+  region: string
+  village: string
+  disabilityType: string
+  manageType: string
+  goodsCount: number
+  incomeFen: number
+  certStatus: number
+  submitTime: string
+  auditTime: string
+  auditReason: string
+  phone: string
+  idCardNo: string
+  disabilityCardNo: string
+  materialDeleted: boolean
+  materials: { type: string; name: string; url: string }[]
+}
+
+export interface BannerRow {
+  id: number
+  title: string
+  image: string
+  position: string
+  linkType: string
+  linkValue: string
+  status: 0 | 1
+  impressions: number
+  clickCount: number
+  sort: number
+  startTime: string
+  endTime: string
+  createTime: string
+}
+
+export interface ContentRow {
+  id: number
+  title: string
+  contentType: string
+  coverImage: string
+  body: string
+  farmerId: number | null
+  readCount: number
+  status: number
+  auditStatus: number
+  auditBy: string
+  auditTime: string
+  publishTime: string
+  submitBy: string
+  createTime: string
+}
+
+export interface SettlementRow {
+  settlementNo: string
+  farmerId: number
+  farmerName: string
+  periodStart: string
+  periodEnd: string
+  orderCount: number
+  incomeFen: number
+  deductDebtFen: number
+  actualFen: number
+  status: number
+  voucherUrl: string
+  remark: string
+  operatorId: number | null
+  settleTime: string
+  createTime: string
+}
+
+export interface DebtRow {
+  id: number
+  farmerId: number
+  farmerName: string
+  orderNo: string
+  refundNo: string
+  amountFen: number
+  status: number
+  deductSettlementNo: string
+  createTime: string
+}
+
+export interface RoleRow {
+  id: number
+  roleCode: string
+  roleName: string
+  builtin: boolean
+  status: number
+  remark: string
+  permissions: string[]
+}
+
+export interface AdminRow {
+  id: number
+  account: string
+  name: string
+  password: string
+  orgName: string
+  status: number
+  mfaEnabled: boolean
+  lastLoginTime: string
+  roleCodes: string[]
+}
+
+export interface MessageRow {
+  id: number
+  type: 'cert' | 'order' | 'fund'
+  title: string
+  content: string
+  link: string
+  readFlag: boolean
+  createTime: string
+}
+
+export interface OperationLogRow {
+  id: number
+  adminId: number
+  adminName: string
+  module: string
+  action: string
+  targetId: string
+  targetDesc: string
+  beforeJson: string
+  afterJson: string
+  ip: string
+  location: string
+  createTime: string
+}
+
+export interface MaterialLogRow {
+  id: number
+  farmerId: number
+  farmerName: string
+  adminId: number
+  adminName: string
+  materialType: string
+  action: string
+  purpose: string
+  ip: string
+  location: string
+  createTime: string
+}
+
+/** v0.4 D7 门店（与后端 server/src/seed.js SHOPS 字段一致） */
+export interface ShopRow {
+  shopId: number
+  name: string
+  shopType: number
+  ownerUserId: number
+  logo: string
+  intro: string
+  phone: string
+  province: string
+  city: string
+  district: string
+  address: string
+  lng: number
+  lat: number
+  geoHash: string
+  businessHours: string
+  avgPrepareMin: number
+  pickupEnabled: number // 0/1
+  deliveryEnabled: number // 0/1
+  deliveryRangeM: number
+  deliveryFeeFen: number
+  freeDeliveryFen: number
+  minOrderFen: number
+  platformRate: number
+  agentId: number
+  settleCycle: string
+  score: number
+  soldCount: number
+  status: number // 0 待审核 / 1 营业 / 2 驳回 / 3 停业
+  auditTime: string
+  auditReason: string
+  createTime: string
+}
+
+/** v0.4 区域代理 */
+export interface AgentRow {
+  agentId: number
+  userId: number
+  name: string
+  contact: string
+  phone: string
+  agentLevel: number
+  regionCode: string
+  regionName: string
+  commissionRate: number
+  entryBonusFen: number
+  fulfillBonusFen: number
+  depositFen: number
+  referralCode: string
+  settleCycle: string
+  parentAgentId: number
+  referralBonusFen: number
+  boundary: string
+  status: number
+  auditTime: string
+  auditReason: string
+  createTime: string
+}
+
+/** v0.4 D6 平台资金台账（只增表） */
+export interface LedgerRow {
+  id: number
+  bizType: string
+  orderNo: string
+  shopId: number
+  agentId: number
+  userId: number
+  direction: number // 1 入账 / -1 出账
+  amountFen: number
+  balanceFen: number
+  reverseOf: number
+  remark: string
+  createTime: string
+}
+
+/** v0.4 M4 一级分销佣金流水（commissionType: 1=DIST / 2=AGENT） */
+export interface CommissionRecordRow {
+  id: number
+  orderNo: string
+  orderItemId: number
+  fromUserId: number
+  toUserId: number
+  commissionType: number
+  distLevel: number
+  agentId: number
+  shopId: number
+  baseFen: number
+  rate: number
+  amountFen: number
+  status: number // 0 FROZEN / 1 WITHDRAWABLE / 2 SETTLED / 3 INVALID
+  freezeUntil: number
+  settleId: string
+  settleNo: string
+  createTime: string
+}
+
+/** v0.4 M4 分销人 */
+export interface DistributorRow {
+  userId: number
+  inviterUserId: number
+  inviteCode: string
+  distLevel: number
+  totalCommissionFen: number
+  withdrawableFen: number
+  status: number
+  createTime: string
+}
+
+/** v0.4 自提核销台账 */
+export interface PickupRecordRow {
+  id: number
+  pickupCode: string
+  orderNo: string
+  shopId: number
+  shopName: string
+  goodsAmountFen: number
+  status: number
+  verifyAdminName: string
+  verifyTime: number
+  createTime: string
+}
+
+export interface MockDb {
+  version: number
+  goods: GoodsRow[]
+  orders: OrderRow[]
+  farmers: FarmerRow[]
+  banners: BannerRow[]
+  contents: ContentRow[]
+  settlements: SettlementRow[]
+  debts: DebtRow[]
+  roles: RoleRow[]
+  admins: AdminRow[]
+  messages: MessageRow[]
+  operationLogs: OperationLogRow[]
+  materialLogs: MaterialLogRow[]
+  /* v0.4 D7 门店 + 代理 */
+  shops: ShopRow[]
+  agents: AgentRow[]
+  /* v0.4 D6 资金台账 */
+  platformLedger: LedgerRow[]
+  /* v0.4 M4 一级分销（只记账） */
+  commissionRecords: CommissionRecordRow[]
+  distributors: DistributorRow[]
+  /* v0.4 自提核销台账 */
+  pickupRecords: PickupRecordRow[]
+  seq: Record<string, number>
+}
+
+/* ------------------------------ 工具 ------------------------------ */
+
+const DAY = 86400000
+
+/** 确定性伪随机，保证每次生成的种子数据稳定 */
+function mulberry32(seed: number) {
+  let a = seed
+  return function rnd() {
+    a |= 0
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const rnd = mulberry32(20260930)
+
+/** 内联 SVG 占位图：离线可用，避免外链图片在演示环境加载失败 */
+export function placeholder(text: string, color: string, w = 300, h = 300): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0%" stop-color="${color}" stop-opacity="0.92"/>
+<stop offset="100%" stop-color="${color}" stop-opacity="0.62"/>
+</linearGradient></defs>
+<rect width="${w}" height="${h}" rx="18" fill="url(#g)"/>
+<text x="50%" y="52%" text-anchor="middle" font-family="Noto Sans SC, PingFang SC, sans-serif"
+ font-size="${Math.round(Math.min(w, h) / 8)}" fill="#ffffff" fill-opacity="0.94">${text}</text>
+</svg>`
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+}
+
+const CAT_COLOR: Record<string, string> = {
+  veg: '#3E8E5F',
+  fruit: '#D97A2E',
+  grain: '#8A6A3B',
+  egg: '#C96A20',
+  dry: '#6F6A5E',
+  honey: '#E8933F',
+  hand: '#2E6B4A',
+}
+
+function iso(offsetMs: number): string {
+  return new Date(Date.now() + offsetMs).toISOString()
+}
+
+/* ------------------------------ 种子数据 ------------------------------ */
+
+const GOODS_SEED: Array<[string, string, string, number, number, 0 | 1, boolean, number, string[]]> = [
+  ['高山有机番茄 3斤装', 'veg', '李大哥家庭农场', 1280, 356, 1, false, 486, ['3斤装', '5斤装']],
+  ['现摘菜心 2斤装', 'veg', '王阿姨蔬菜基地', 890, 520, 1, false, 372, ['2斤装', '4斤装']],
+  ['红富士苹果 5斤装', 'fruit', '赵大叔果园', 1990, 280, 1, false, 615, ['5斤装', '10斤装']],
+  ['生态五常大米 5kg', 'grain', '陈大哥合作社', 3990, 640, 1, false, 268, ['5kg', '10kg']],
+  ['散养土鸡蛋 30枚', 'egg', '刘姐生态养殖场', 2580, 190, 1, false, 431, ['30枚', '60枚']],
+  ['野生黑木耳 250g', 'dry', '孙叔山货坊', 2250, 120, 0, false, 96, ['250g', '500g']],
+  ['深山土蜂蜜 500g', 'honey', '周叔养蜂场', 5800, 85, 1, false, 152, ['500g']],
+  ['手工竹编收纳篮', 'hand', '张大姐竹编工坊', 4500, 63, 1, true, 88, ['小号', '中号', '大号']],
+]
+
+const FARMER_SEED: Array<[string, string, string, string, string, number, number]> = [
+  ['李大哥家庭农场', '湖南湘西', '十八洞村', '肢体残疾', '种植', 1, 4_200_000],
+  ['王阿姨蔬菜基地', '贵州遵义', '赤水', '听力障碍', '种植', 1, 2_800_000],
+  ['赵大叔果园', '陕西延安', '洛川', '肢体残疾', '种植', 1, 3_500_000],
+  ['陈大哥合作社', '黑龙江', '五常', '视力残疾', '种植', 1, 5_100_000],
+  ['刘姐生态养殖场', '河南信阳', '固始', '言语残疾', '养殖', 1, 3_900_000],
+  ['孙叔山货坊', '云南昭通', '昭阳', '肢体残疾', '加工', 0, 1_600_000],
+  ['周叔养蜂场', '四川阿坝', '若尔盖', '听力障碍', '养殖', 1, 4_800_000],
+  ['张大姐竹编工坊', '浙江湖州', '安吉', '肢体残疾', '手作', 1, 2_200_000],
+]
+
+const BUYER_NAMES = [
+  '张伟', '李芳', '王军', '赵敏', '钱华', '孙杰', '周丽', '吴珍',
+  '郑国', '冯宇', '陈静', '褚磊', '卫红', '蒋涛', '沈燕', '韩雪',
+]
+
+const VILLAGE_POOL = ['湖南湘西', '贵州遵义', '陕西延安', '黑龙江', '河南信阳', '云南昭通', '四川阿坝', '浙江湖州']
+
+export function createSeed(): MockDb {
+  /* ---------------- 农户 ---------------- */
+  const farmers: FarmerRow[] = FARMER_SEED.map((f, i) => {
+    const [name, province, village, disabilityType, manageType, certStatus, incomeFen] = f
+    const goodsCount = GOODS_SEED.filter((g) => g[2] === name).length
+    const submitTime = iso(-1 * (12 + i * 3) * DAY)
+    const certStatusVal = certStatus as number
+    return {
+      id: i + 1,
+      name,
+      region: `${province}·${village}`,
+      village,
+      disabilityType,
+      manageType,
+      goodsCount,
+      incomeFen,
+      certStatus: certStatusVal,
+      submitTime,
+      auditTime: certStatusVal === 1 ? iso(-1 * (10 + i * 3) * DAY) : '',
+      auditReason: '',
+      phone: `13${8 + (i % 3)}${String(10000000 + i * 1234567).slice(0, 8)}`,
+      idCardNo: `43${String(10000000000000000 + i * 987654321).slice(0, 16)}`,
+      disabilityCardNo: `CJ${String(10000000000 + i * 777777).slice(0, 11)}`,
+      // 已认证农户材料已完成 24h 内删除（合规演示）
+      materialDeleted: certStatusVal === 1,
+      materials: certStatusVal === 1 ? [] : [
+        { type: 'id_card', name: '身份证正面.jpg', url: placeholder('身份证', '#8A6A3B', 320, 200) },
+        { type: 'disability_card', name: '残疾人证.jpg', url: placeholder('残疾人证', '#2E6B4A', 320, 200) },
+      ],
+    }
+  })
+
+  /* ---------------- 商品 ---------------- */
+  const goods: GoodsRow[] = GOODS_SEED.map((g, i) => {
+    const [name, categoryKey, farmerName, priceFen, stock, status, isHandmade, sales, specs] = g
+    const farmer = farmers.find((f) => f.name === farmerName)
+    const catName = {
+      veg: '时令蔬菜', fruit: '新鲜水果', grain: '生态粮油', egg: '散养禽蛋',
+      dry: '山野干货', honey: '天然蜂蜜', hand: '竹编手作',
+    }[categoryKey] ?? ''
+    return {
+      id: i + 1,
+      name,
+      categoryKey,
+      categoryName: catName,
+      farmerId: farmer?.id ?? 1,
+      farmerName,
+      priceFen,
+      stock,
+      status: status as 0 | 1,
+      image: placeholder(name.slice(0, 4), CAT_COLOR[categoryKey] ?? '#3E8E5F'),
+      isCharity: !isHandmade,
+      isHandmade,
+      sales,
+      createdAt: iso(-1 * (40 - i * 3) * DAY),
+      specs,
+    }
+  })
+
+  /* ---------------- 订单 ---------------- */
+  const orders: OrderRow[] = []
+  // 状态分布：待付款 6 / 待接单 9 / 待收货 10 / 已完成 30 / 售后中 4 / 已退款 2 / 已取消 2
+  const statusPlan: number[] = [
+    ...Array(6).fill(0),
+    ...Array(9).fill(1),
+    ...Array(10).fill(2),
+    ...Array(30).fill(3),
+    ...Array(4).fill(5),
+    ...Array(2).fill(6),
+    ...Array(2).fill(4),
+  ]
+
+  statusPlan.forEach((status, idx) => {
+    const g = goods[Math.floor(rnd() * goods.length)]
+    const qty = 1 + Math.floor(rnd() * 3)
+    const goodsAmountFen = g.priceFen * qty
+    // v0.4 社区履约：自提免配送费，商家配送收 3 元（与门店 deliveryFeeFen=300 一致）
+    const fulfillType = idx % 2 === 0 ? 1 : 2
+    const freightFen = fulfillType === 2 ? 300 : 0
+    const farmerIncomeFen = Math.round(goodsAmountFen * 0.68)
+
+    // 已完成订单分散在近 30 天；在途订单集中在近 5 天
+    const dayOffset = status === 3 ? -(2 + Math.floor(rnd() * 28)) : -(Math.floor(rnd() * 5))
+    const createTime = iso(dayOffset * DAY - Math.floor(rnd() * 10) * 3600000)
+    const paid = status !== 0 && status !== 4
+    const payTime = paid ? iso(new Date(createTime).getTime() + 3 * 60000) : ''
+    const inProgress = [2, 3, 5, 6].includes(status)
+    // 配送单：接单即发货，express 承载「门店配送」轨迹；自提单：接单后生成自提码
+    const deliverTime = inProgress && fulfillType === 2 ? iso(new Date(payTime || createTime).getTime() + 18 * 3600000) : ''
+    const fmt = (v: string) => v.slice(0, 16).replace('T', ' ')
+    const expressTraces =
+      fulfillType === 2 && deliverTime
+        ? [
+            { time: fmt(iso(new Date(deliverTime).getTime() + 40 * 60000)), text: '【门店配送】骑手正在派送，请注意查收' },
+            { time: fmt(deliverTime), text: '【门店已接单】商家已备货发出' },
+          ]
+        : []
+
+    const buyer = BUYER_NAMES[Math.floor(rnd() * BUYER_NAMES.length)]
+    const area = VILLAGE_POOL[Math.floor(rnd() * VILLAGE_POOL.length)]
+
+    orders.push({
+      orderNo: `2026${String(930 - dayOffset * 0).padStart(4, '0')}${String(100 + idx)}`.slice(0, 12),
+      buyerName: buyer,
+      buyerPhone: `139${String(10000000 + idx * 13571).slice(0, 8)}`,
+      address: `${area}××街道××社区 ${100 + idx} 号`,
+      items: [
+        {
+          goodsId: g.id,
+          goodsName: g.name,
+          spec: g.specs[0],
+          qty,
+          priceFen: g.priceFen,
+          farmerId: g.farmerId,
+          farmerName: g.farmerName,
+          farmerIncomeFen,
+        },
+      ],
+      goodsAmountFen,
+      freightFen,
+      payAmountFen: goodsAmountFen + freightFen,
+      farmerIncomeFen,
+      status,
+      createTime,
+      payTime,
+      shipTime: deliverTime,
+      fulfillType,
+      shopId: 9,
+      pickupCode: fulfillType === 1 && status >= 2 ? String(100000 + idx * 137).slice(0, 6) : '',
+      expressTraces,
+      expressCompany: fulfillType === 2 && deliverTime ? '门店配送' : '',
+      expressNo: fulfillType === 2 && deliverTime ? `PS${String(10000000 + idx).slice(0, 8)}` : '',
+      urgeCount: status === 0 && idx % 3 === 0 ? 1 : 0,
+      urgeTimes: status === 0 && idx % 3 === 0 ? [iso(-1 * 3600000)] : [],
+      refundReason: status === 5 || status === 6 ? '商品变质或损坏' : '',
+      refundRemark: status === 5 || status === 6 ? '收到时已有挤压破损，申请仅退款' : '',
+      refundVoucher: status === 5 || status === 6 ? placeholder('凭证图', '#D64541', 240, 240) : '',
+      afterSaleResult: status === 6 ? '同意' : '',
+      remark: '',
+    })
+  })
+
+  // 修正逾期单：第 2 笔待接单单，支付时间改到 4 天前（>24h）
+  const overdue = orders.filter((o) => o.status === 1)[1]
+  if (overdue) {
+    overdue.createTime = iso(-4 * DAY)
+    overdue.payTime = iso(-4 * DAY + 3 * 60000)
+  }
+
+  /* ---------------- Banner ---------------- */
+  const banners: BannerRow[] = [
+    {
+      id: 1,
+      title: '助残增收 · 农货直供',
+      image: placeholder('助残增收 · 农货直供', '#2E6B4A', 750, 300),
+      position: 'home_main',
+      linkType: 'category',
+      linkValue: 'veg',
+      status: 1,
+      impressions: 324000,
+      clickCount: 22032,
+      sort: 1,
+      startTime: '',
+      endTime: '',
+      createTime: iso(-30 * DAY),
+    },
+    {
+      id: 2,
+      title: '助残手作 · 爱心直达',
+      image: placeholder('助残手作 · 爱心直达', '#D97A2E', 750, 300),
+      position: 'charity',
+      linkType: 'goods',
+      linkValue: '8',
+      status: 1,
+      impressions: 182000,
+      clickCount: 16562,
+      sort: 2,
+      startTime: '',
+      endTime: '',
+      createTime: iso(-20 * DAY),
+    },
+  ]
+
+  /* ---------------- 专区内容 ---------------- */
+  const contents: ContentRow[] = [
+    {
+      id: 1,
+      title: '张大姐的竹编人生',
+      contentType: '助残手作故事',
+      coverImage: placeholder('竹编人生', '#2E6B4A', 400, 240),
+      body: '张大姐因肢体残疾，从 2018 年开始学习竹编，如今带动周边 6 户残疾人家庭一起做手作……（运营后台录入，一级审核后发布）',
+      farmerId: 8,
+      readCount: 23000,
+      status: 1,
+      auditStatus: 1,
+      auditBy: '运营管理员',
+      auditTime: iso(-15 * DAY),
+      publishTime: iso(-14 * DAY),
+      submitBy: '运营专员',
+      createTime: iso(-16 * DAY),
+    },
+    {
+      id: 2,
+      title: '丰收季 · 十八洞村番茄熟了',
+      contentType: '农户故事',
+      coverImage: placeholder('丰收季', '#D97A2E', 400, 240),
+      body: '十八洞村的高山番茄进入采收季，李大哥家庭农场今年扩种 12 亩……',
+      farmerId: 1,
+      readCount: 18000,
+      status: 1,
+      auditStatus: 1,
+      auditBy: '运营管理员',
+      auditTime: iso(-12 * DAY),
+      publishTime: iso(-11 * DAY),
+      submitBy: '运营专员',
+      createTime: iso(-13 * DAY),
+    },
+    {
+      id: 3,
+      title: '助残增收 · 9 月公益报告',
+      contentType: '专题报告',
+      coverImage: placeholder('9月公益报告', '#8A6A3B', 400, 240),
+      body: '9 月累计带动助残增收 128 万元，覆盖 12 个乡村……（草稿，待提交审核）',
+      farmerId: null,
+      readCount: 9000,
+      status: 0,
+      auditStatus: 0,
+      auditBy: '',
+      auditTime: '',
+      publishTime: '',
+      submitBy: '运营管理员',
+      createTime: iso(-2 * DAY),
+    },
+  ]
+
+  /* ---------------- 结算单与欠款 ---------------- */
+  const settlements: SettlementRow[] = farmers
+    .filter((f) => f.certStatus === 1)
+    .map((f, i) => {
+      const incomeFen = Math.round(f.incomeFen * 0.28)
+      const deductDebtFen = i === 1 ? 12000 : 0
+      const status = i < 2 ? 3 : i < 4 ? 2 : 0
+      return {
+        settlementNo: `JS202609${String(10 + i).padStart(2, '0')}00${i + 1}`,
+        farmerId: f.id,
+        farmerName: f.name,
+        periodStart: iso(-32 * DAY),
+        periodEnd: iso(-2 * DAY),
+        orderCount: 3 + i * 2,
+        incomeFen,
+        deductDebtFen,
+        actualFen: incomeFen - deductDebtFen,
+        status,
+        voucherUrl: status === 3 ? placeholder('打款凭证', '#7DBB99', 240, 160) : '',
+        remark: status === 3 ? '已按协议月结打款' : '',
+        operatorId: status === 3 ? 1 : null,
+        settleTime: status === 3 ? iso(-1 * DAY) : '',
+        createTime: iso(-2 * DAY),
+      }
+    })
+
+  const debts: DebtRow[] = [
+    {
+      id: 1,
+      farmerId: 2,
+      farmerName: '王阿姨蔬菜基地',
+      orderNo: orders[0]?.orderNo ?? '20260900100',
+      refundNo: 'TK202609001',
+      amountFen: 12000,
+      status: 1,
+      deductSettlementNo: settlements[1]?.settlementNo ?? '',
+      createTime: iso(-3 * DAY),
+    },
+    {
+      // 待抵扣欠款：演示「生成结算单时批量抵扣」（主文档 Q18/Q21）
+      id: 2,
+      farmerId: 5,
+      farmerName: '刘姐生态养殖场',
+      orderNo: orders[1]?.orderNo ?? '20260900101',
+      refundNo: 'TK202609002',
+      amountFen: 8800,
+      status: 0,
+      deductSettlementNo: '',
+      createTime: iso(-2 * DAY),
+    },
+  ]
+
+  /* ---------------- 角色与账号 ---------------- */
+  const roles: RoleRow[] = [
+    {
+      id: 1,
+      roleCode: 'SUPER_ADMIN',
+      roleName: '超级管理员',
+      builtin: true,
+      status: 1,
+      remark: '内置角色，拥有全部权限；强制 MFA，账号数 ≤ 2',
+      permissions: ['*'],
+    },
+    {
+      id: 2,
+      roleCode: 'OPERATOR',
+      roleName: '运营专员',
+      builtin: false,
+      status: 1,
+      remark: '日常运营：商品上下架、履约接单核销、专区内容',
+      permissions: [...OPERATOR_PERMISSIONS],
+    },
+    {
+      id: 3,
+      roleCode: 'AUDITOR',
+      roleName: '农户审核员',
+      builtin: false,
+      status: 1,
+      remark: '仅农户认证审核相关权限，任务完成即收回材料查看权',
+      permissions: [
+        PERM.DASHBOARD_VIEW,
+        PERM.FARMER_VIEW,
+        PERM.FARMER_AUDIT,
+        PERM.FARMER_MATERIAL_VIEW,
+      ],
+    },
+  ]
+
+  const admins: AdminRow[] = [
+    {
+      id: 1,
+      account: 'superadmin',
+      name: '超级管理员',
+      password: '123456',
+      orgName: '乡村振兴项目组',
+      status: 1,
+      mfaEnabled: true,
+      lastLoginTime: iso(-3600000),
+      roleCodes: ['SUPER_ADMIN'],
+    },
+    {
+      id: 2,
+      account: 'operator',
+      name: '运营管理员',
+      password: '123456',
+      orgName: '乡村振兴项目组',
+      status: 1,
+      mfaEnabled: false,
+      lastLoginTime: iso(-6 * 3600000),
+      roleCodes: ['OPERATOR'],
+    },
+    {
+      id: 3,
+      account: 'auditor',
+      name: '农户审核员',
+      password: '123456',
+      orgName: '乡村振兴项目组',
+      status: 1,
+      mfaEnabled: false,
+      lastLoginTime: iso(-2 * DAY),
+      roleCodes: ['AUDITOR'],
+    },
+  ]
+
+  /* ---------------- 消息 ---------------- */
+  const messages: MessageRow[] = [
+    {
+      id: 1, type: 'cert', title: '1 位农户认证待审核',
+      content: '孙叔山货坊 · 提交于 2 天前', link: '/farmer', readFlag: false, createTime: iso(-2 * DAY),
+    },
+    {
+      id: 2, type: 'order', title: '2 笔订单待接单',
+      content: '最早 2026-09-28 下单 · 超时 1 笔', link: '/fulfill', readFlag: false, createTime: iso(-1 * DAY),
+    },
+    {
+      id: 3, type: 'order', title: '1 笔订单已超 24 小时未接单',
+      content: '订单号 2026092xxxxx，请尽快处理', link: '/fulfill', readFlag: false, createTime: iso(-5 * 3600000),
+    },
+    {
+      id: 4, type: 'fund', title: '结算单已生成',
+      content: '本期结算单共 6 笔，含 1 笔欠款抵扣', link: '/settlement', readFlag: false, createTime: iso(-1 * DAY),
+    },
+    {
+      id: 5, type: 'cert', title: '农户认证已通过',
+      content: '李大哥家庭农场 · 已短信通知农户', link: '/farmer', readFlag: true, createTime: iso(-10 * DAY),
+    },
+    {
+      id: 6, type: 'order', title: '售后申请待处理',
+      content: '订单 202609xxxxx 申请仅退款', link: '/order', readFlag: true, createTime: iso(-3 * DAY),
+    },
+    {
+      id: 7, type: 'fund', title: '打款回执已上传',
+      content: '结算单 JS20260910001 已标记已结算', link: '/settlement', readFlag: true, createTime: iso(-1 * DAY),
+    },
+  ]
+
+  /* ---------------- 审计日志 ---------------- */
+  const operationLogs: OperationLogRow[] = [
+    {
+      id: 1, adminId: 1, adminName: '超级管理员', module: '履约管理', action: '自提核销',
+      targetId: orders[10]?.orderNo ?? '', targetDesc: '自提核销（自提码已核验）',
+      beforeJson: '{"status":2}', afterJson: '{"status":3}', ip: '10.10.1.21', location: '湖南·湘西',
+      createTime: iso(-2 * DAY),
+    },
+    {
+      id: 2, adminId: 2, adminName: '运营管理员', module: '商品管理', action: '下架',
+      targetId: '6', targetDesc: '野生黑木耳 250g',
+      beforeJson: '{"status":1}', afterJson: '{"status":0}', ip: '10.10.1.35', location: '湖南·长沙',
+      createTime: iso(-3 * DAY),
+    },
+    {
+      id: 3, adminId: 1, adminName: '超级管理员', module: '农户管理', action: '审核通过',
+      targetId: '1', targetDesc: '李大哥家庭农场',
+      beforeJson: '{"certStatus":0}', afterJson: '{"certStatus":1}', ip: '10.10.1.21', location: '湖南·湘西',
+      createTime: iso(-10 * DAY),
+    },
+    {
+      id: 4, adminId: 2, adminName: '运营管理员', module: '助残专区', action: '发布内容',
+      targetId: '1', targetDesc: '张大姐的竹编人生',
+      beforeJson: '{"status":0}', afterJson: '{"status":1}', ip: '10.10.1.35', location: '湖南·长沙',
+      createTime: iso(-14 * DAY),
+    },
+    {
+      id: 5, adminId: 1, adminName: '超级管理员', module: '结算管理', action: '标记已结算',
+      targetId: settlements[0]?.settlementNo ?? '', targetDesc: '李大哥家庭农场 结算单',
+      beforeJson: '{"status":2}', afterJson: '{"status":3}', ip: '10.10.1.21', location: '湖南·湘西',
+      createTime: iso(-1 * DAY),
+    },
+  ]
+
+  const materialLogs: MaterialLogRow[] = [
+    {
+      id: 1, farmerId: 6, farmerName: '孙叔山货坊', adminId: 3, adminName: '农户审核员',
+      materialType: 'id_card', action: 'view', purpose: '农户认证审核',
+      ip: '10.10.2.11', location: '湖南·长沙', createTime: iso(-2 * DAY + 3600000),
+    },
+    {
+      id: 2, farmerId: 6, farmerName: '孙叔山货坊', adminId: 3, adminName: '农户审核员',
+      materialType: 'disability_card', action: 'view', purpose: '农户认证审核',
+      ip: '10.10.2.11', location: '湖南·长沙', createTime: iso(-2 * DAY + 3620000),
+    },
+  ]
+
+  /* ---------------- v0.4 D7 门店 + 代理 ---------------- */
+  // 与后端 server/src/seed.js SHOPS 字段一致；14 家覆盖全部演示场景：
+  //   1-8 农场直供点（与 farmer 同 ID） / 9 社区水果店 / 10 纯自提点
+  //   11-12 便利店与水果店（1km/2km 档位演示）/ 13 待审核 / 14 缺坐标
+  const shops: ShopRow[] = [
+    { shopId: 1, name: '李大哥家庭农场·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区西湖街道十八洞村直供点', lng: 112.93, lat: 28.22, businessHours: '06:00-20:00', avgPrepareMin: 30, platformRate: 0.06, status: 1 },
+    { shopId: 2, name: '王阿姨蔬菜基地·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '雨花区', address: '雨花区侯家塘潭头村直供点', lng: 112.998, lat: 28.137, businessHours: '06:00-20:00', avgPrepareMin: 25, platformRate: 0.06, status: 1 },
+    { shopId: 3, name: '赵大叔果园·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '天心区', address: '天心区坡子街梁家河村直供点', lng: 112.973, lat: 28.19, businessHours: '07:00-21:00', avgPrepareMin: 40, platformRate: 0.06, status: 1 },
+    { shopId: 4, name: '陈大哥合作社·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '开福区', address: '开福区芙蓉北路民乐村直供点', lng: 112.985, lat: 28.245, businessHours: '07:00-20:00', avgPrepareMin: 30, platformRate: 0.06, status: 1 },
+    { shopId: 5, name: '刘姐生态养殖场·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '芙蓉区', address: '芙蓉区五一大道郝堂村直供点', lng: 113.018, lat: 28.196, businessHours: '06:00-19:00', avgPrepareMin: 20, platformRate: 0.06, status: 1 },
+    { shopId: 6, name: '孙叔山货坊·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '望城区', address: '望城区高塘岭街道洒渔村直供点', lng: 112.815, lat: 28.295, businessHours: '08:00-19:00', avgPrepareMin: 30, platformRate: 0.06, status: 3 },
+    { shopId: 7, name: '周叔养蜂场·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区梅溪湖红举村直供点', lng: 112.88, lat: 28.18, businessHours: '08:00-20:00', avgPrepareMin: 30, platformRate: 0.06, status: 1 },
+    { shopId: 8, name: '张大姐竹编工坊·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '雨花区', address: '雨花区洞井街道兰沟村直供点', lng: 113.02, lat: 28.105, businessHours: '09:00-18:00', avgPrepareMin: 60, platformRate: 0.06, status: 1 },
+    { shopId: 9, name: '鲜果园·麓山店', shopType: 1, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区麓山南路 168 号', lng: 112.948, lat: 28.171, businessHours: '07:00-22:00', avgPrepareMin: 15, platformRate: 0.08, status: 1, agentId: 1 },
+    { shopId: 10, name: '社区自提点·金星中路', shopType: 4, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区金星中路 288 号 1 楼', lng: 112.95, lat: 28.175, businessHours: '08:00-21:00', avgPrepareMin: 10, platformRate: 0.05, status: 1, deliveryEnabled: 0 },
+    { shopId: 11, name: '好邻居便利店·梅溪湖店', shopType: 2, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区梅溪湖街道枫林三路 32 号', lng: 112.9481, lat: 28.1873, businessHours: '07:00-23:00', avgPrepareMin: 12, platformRate: 0.06, status: 1 },
+    { shopId: 12, name: '果鲜生·观沙岭店', shopType: 1, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区观沙岭路 66 号', lng: 112.9481, lat: 28.1819, businessHours: '07:00-22:00', avgPrepareMin: 15, platformRate: 0.07, status: 1 },
+    // 13 待审核：演示「入驻审核」流程
+    { shopId: 13, name: '鲜果篮·洋湖店', shopType: 1, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区洋湖街道先导路 88 号', lng: 112.9461, lat: 28.146, businessHours: '08:00-22:00', avgPrepareMin: 18, platformRate: 0.06, status: 0 },
+    // 14 缺坐标：演示「批量刷新坐标」与「坐标缺失」筛选
+    { shopId: 14, name: '蔬菜公社·望城直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '望城区', address: '望城区月亮岛街道办', lng: 0, lat: 0, businessHours: '07:00-19:00', avgPrepareMin: 25, platformRate: 0.06, status: 1 },
+  ].map((s) => ({
+    ...s,
+    logo: '',
+    intro: '',
+    phone: '',
+    province: '湖南',
+    geoHash: s.lng !== 0 && s.lat !== 0 ? `mock_${s.lng.toFixed(3)}_${s.lat.toFixed(3)}` : '',
+    deliveryEnabled: s.deliveryEnabled === 0 ? 0 : 1,
+    pickupEnabled: 1,
+    deliveryRangeM: 2000,
+    deliveryFeeFen: 300,
+    freeDeliveryFen: 0,
+    minOrderFen: 0,
+    agentId: s.agentId ?? 0,
+    settleCycle: 'T+1',
+    score: 5,
+    soldCount: Math.floor(rnd() * 500),
+    auditTime: '',
+    auditReason: '',
+    createTime: iso(-10 * DAY),
+  }))
+
+  const agents: AgentRow[] = [
+    {
+      agentId: 1, userId: 0, name: '岳麓区·王代理', contact: '王代理', phone: '13800000001', agentLevel: 3,
+      regionCode: '430104', regionName: '长沙市·岳麓区', commissionRate: 0.02,
+      entryBonusFen: 20000, fulfillBonusFen: 50, depositFen: 1000000, status: 1,
+      createTime: iso(-30 * DAY),
+    },
+    // 2 待审核：演示「准入审核」流程
+    {
+      agentId: 2, userId: 0, name: '雨花区·李代理', contact: '李代理', phone: '13800000002', agentLevel: 3,
+      regionCode: '430111', regionName: '长沙市·雨花区', commissionRate: 0.015,
+      entryBonusFen: 15000, fulfillBonusFen: 50, depositFen: 500000, status: 0,
+      createTime: iso(-3 * DAY),
+    },
+    // 3 停用：演示「停用 / 恢复 / 解约」流程
+    {
+      agentId: 3, userId: 0, name: '天心区·张代理', contact: '张代理', phone: '13800000003', agentLevel: 3,
+      regionCode: '430103', regionName: '长沙市·天心区', commissionRate: 0.018,
+      entryBonusFen: 18000, fulfillBonusFen: 40, depositFen: 800000, status: 2,
+      createTime: iso(-20 * DAY),
+    },
+  ].map((a) => ({
+    ...a,
+    referralCode: 'AGENT0' + a.agentId,
+    settleCycle: 'T+1',
+    parentAgentId: 0,
+    referralBonusFen: 0,
+    boundary: '',
+    auditTime: '',
+    auditReason: '',
+  }))
+
+  /* ---------------- v0.4 D6 平台资金台账（演示数据） ----------------
+   * INV-5：Σ(direction × amount_fen) = 末条 balance_fen
+   */
+  const platformLedger: LedgerRow[] = [
+    // 订单 1：¥100 收单 → 平台费 ¥5 → 分销佣金 ¥5 → 代理返点 ¥1
+    { id: 1, bizType: 'order_in', orderNo: '20260927151220', shopId: 9, agentId: 1, userId: 0, direction: 1, amountFen: 10000, balanceFen: 10000, reverseOf: 0, remark: '收单入账：高山有机番茄 5斤装', createTime: iso(-16 * DAY + 51220000) },
+    { id: 2, bizType: 'platform_fee', orderNo: '20260927151220', shopId: 9, agentId: 1, userId: 0, direction: -1, amountFen: 500, balanceFen: 9500, reverseOf: 0, remark: '平台技术服务费 5%', createTime: iso(-16 * DAY + 51221000) },
+    { id: 3, bizType: 'dist_commission', orderNo: '20260927151220', shopId: 9, agentId: 1, userId: 0, direction: -1, amountFen: 500, balanceFen: 9000, reverseOf: 0, remark: '一级分销佣金 5%（冻结 7 天）', createTime: iso(-16 * DAY + 51222000) },
+    { id: 4, bizType: 'agent_bonus', orderNo: '20260927151220', shopId: 9, agentId: 1, userId: 0, direction: -1, amountFen: 100, balanceFen: 8900, reverseOf: 0, remark: '区域代理返点 1%（岳麓区·王代理）', createTime: iso(-16 * DAY + 51223000) },
+
+    // 订单 2：¥25.60 收单 → 平台费 ¥1.28 → 分销佣金 ¥1.28
+    { id: 5, bizType: 'order_in', orderNo: '20260928150231', shopId: 9, agentId: 1, userId: 0, direction: 1, amountFen: 2560, balanceFen: 11460, reverseOf: 0, remark: '收单入账：高山有机番茄 3斤装 × 2', createTime: iso(-15 * DAY + 54151000) },
+    { id: 6, bizType: 'platform_fee', orderNo: '20260928150231', shopId: 9, agentId: 1, userId: 0, direction: -1, amountFen: 128, balanceFen: 11332, reverseOf: 0, remark: '平台技术服务费 5%', createTime: iso(-15 * DAY + 54152000) },
+    { id: 7, bizType: 'dist_commission', orderNo: '20260928150231', shopId: 9, agentId: 1, userId: 0, direction: -1, amountFen: 128, balanceFen: 11204, reverseOf: 0, remark: '一级分销佣金 5%（冻结 7 天）', createTime: iso(-15 * DAY + 54153000) },
+
+    // 退款演示：订单 2 用户退款 → 原路退回 ¥25.60
+    { id: 8, bizType: 'refund_out', orderNo: '20260928150231', shopId: 9, agentId: 1, userId: 0, direction: -1, amountFen: 2560, balanceFen: 8644, reverseOf: 5, remark: '退款出账（原路退回），冲正 id=5', createTime: iso(-14 * DAY + 58200000) },
+
+    // 人工冲正演示：客服核查发现 id=3 分销佣金多计提 ¥1，冲正补回
+    { id: 9, bizType: 'adjust', orderNo: '20260927151220', shopId: 9, agentId: 1, userId: 0, direction: 1, amountFen: 100, balanceFen: 8744, reverseOf: 3, remark: '人工冲正：id=3 分销佣金多计提 ¥1.00，由 superadmin 核查后冲回', createTime: iso(-13 * DAY + 64800000) },
+  ]
+
+  /* ---------------- v0.4 M4 分销佣金流水（与 platform_ledger 一一对应） ---------------- */
+  const now = Date.now()
+  const commissionRecords: CommissionRecordRow[] = [
+    // 订单 20260927151220：分销佣金 5%（WITHDRAWABLE，已解冻）
+    { id: 1, orderNo: '20260927151220', orderItemId: 0, fromUserId: 1, toUserId: 2, commissionType: 1, distLevel: 1, agentId: 1, shopId: 9, baseFen: 10000, rate: 0.05, amountFen: 500, status: 1, freezeUntil: now - 2 * DAY, settleId: '', settleNo: '', createTime: iso(-16 * DAY + 51222000) },
+    // 订单 20260927151220：代理返点 1%（SETTLED，已结算）
+    { id: 2, orderNo: '20260927151220', orderItemId: 0, fromUserId: 1, toUserId: 0, commissionType: 2, distLevel: 0, agentId: 1, shopId: 9, baseFen: 10000, rate: 0.01, amountFen: 100, status: 2, freezeUntil: 0, settleId: 'SETTLE-20261001-001', settleNo: 'BANK-2026100101', createTime: iso(-16 * DAY + 51223000) },
+    // 订单 20260928150231：分销佣金 5%（FROZEN，冻结中）
+    { id: 3, orderNo: '20260928150231', orderItemId: 0, fromUserId: 1, toUserId: 2, commissionType: 1, distLevel: 1, agentId: 1, shopId: 9, baseFen: 2560, rate: 0.05, amountFen: 128, status: 0, freezeUntil: now + 5 * DAY, settleId: '', settleNo: '', createTime: iso(-15 * DAY + 54153000) },
+    // 订单 20260928150231：退款触发 → 分销佣金失效（INVALID）
+    { id: 4, orderNo: '20260928150231', orderItemId: 0, fromUserId: 1, toUserId: 2, commissionType: 1, distLevel: 1, agentId: 1, shopId: 9, baseFen: 2560, rate: 0.05, amountFen: 128, status: 3, freezeUntil: 0, settleId: '', settleNo: '', createTime: iso(-14 * DAY + 58200000) },
+  ]
+
+  const distributors: DistributorRow[] = [
+    { userId: 2, inviterUserId: 0, inviteCode: 'XZ2026', distLevel: 1, totalCommissionFen: 628, withdrawableFen: 500, status: 1, createTime: iso(-23 * DAY) },
+  ]
+
+  /* ---------------- v0.4 自提核销台账 ---------------- */
+  const pickupRecords: PickupRecordRow[] = [
+    { id: 1, pickupCode: '6688', orderNo: '20261010007', shopId: 9, shopName: '鲜果园·麓山店', goodsAmountFen: 3840, status: 1, verifyAdminName: '运营专员', verifyTime: now - 3 * DAY, createTime: iso(-3 * DAY) },
+  ]
+
+  return {
+    version: CURRENT_DB_VERSION,
+    goods,
+    orders,
+    farmers,
+    banners,
+    contents,
+    settlements,
+    debts,
+    roles,
+    admins,
+    messages,
+    operationLogs,
+    materialLogs,
+    shops,
+    agents,
+    platformLedger,
+    commissionRecords,
+    distributors,
+    pickupRecords,
+    seq: { goods: 100, banner: 100, content: 100, role: 100, admin: 100, settlement: 100, debt: 100, shop: 100, agent: 100, platformLedger: 100, commission: 100, pickup: 100 },
+  }
+}
+
+export const MOCK_DB_KEY = 'mock_db'
+
+/** 种子数据结构版本：调整种子数据时递增，使浏览器中的旧缓存自动失效 */
+export const CURRENT_DB_VERSION = 3
