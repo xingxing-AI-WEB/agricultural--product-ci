@@ -7,6 +7,7 @@ admin/dist/
 # 运行时数据与数据库备份（本地种子数据 / SQL 导出，不入库）
 server/data/
 server/backups/
+server/logs/
 
 # 本地环境配置（含数据库口令，模板见 server/.env.example）
 server/.env
