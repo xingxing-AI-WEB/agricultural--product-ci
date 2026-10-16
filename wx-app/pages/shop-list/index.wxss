@@ -5,6 +5,16 @@
   background: #F6F2E9;
 }
 
+/* ---------- 下单选店模式提示 ---------- */
+.sl-select-tip {
+  margin: 14rpx 31rpx 0;
+  padding: 14rpx 20rpx;
+  border-radius: 14rpx;
+  background: #FBEEDD;
+  color: #C96A20;
+  font-size: 22rpx;
+}
+
 /* ---------- 定位状态条 ---------- */
 .sl-loc {
   display: flex;

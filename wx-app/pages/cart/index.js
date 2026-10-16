@@ -114,7 +114,8 @@ Page({
   },
 
   onQtyOverMax: function () {
-    wx.showToast({ title: '单个规格最多购买 99 件', icon: 'none' });
+    // stepper 的 max 已按库存封顶（refreshFromServer 同步库存），这里给统一解释
+    wx.showToast({ title: '已达可购上限（库存或 99 件封顶）', icon: 'none' });
   },
 
   onDelete: function (e) {

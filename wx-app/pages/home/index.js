@@ -172,6 +172,44 @@ Page({
     wx.navigateTo({ url: '/pages/shop-list/index' });
   },
 
+  /**
+   * 首页定位条可点：默认城市 ≠ 你的真实位置
+   * 与门店列表页同款两个修正入口：重新定位 / 地图选点
+   */
+  onLocTap: function () {
+    const self = this;
+    const items = ['重新定位', '在地图上选择位置'];
+    if (this.data.locDenied) items.push('去设置开启定位');
+    wx.showActionSheet({
+      itemList: items,
+      success: function (res) {
+        const choice = items[res.tapIndex];
+        if (choice === '重新定位') {
+          location.clearCache();
+          location.current({
+            force: true,
+            silent: true,
+            done: function (loc) {
+              self.applyLocation(loc);
+              self.loadNearby({ force: true });
+              api.reportLocation(location.toParams(loc)).catch(function () {});
+            },
+          });
+        } else if (choice === '在地图上选择位置') {
+          location.chooseOnMap({
+            done: function (loc) {
+              if (loc.source !== 'manual') return; // 用户取消，保持原状
+              self.applyLocation(loc);
+              self.loadNearby({ force: true });
+            },
+          });
+        } else {
+          self.onOpenSetting();
+        }
+      },
+    });
+  },
+
   onOpenSetting: function () {
     location.openSetting(function () {
       location.clearCache();
@@ -270,6 +308,14 @@ Page({
 
   onBannerChange: function (e) {
     this.setData({ bannerIndex: e.detail.current });
+  },
+
+  /** Banner 图加载失败兜底：标记 broken，渲染层换品牌渐变块，轮播结构不塌 */
+  onBannerImgError: function (e) {
+    const index = Number(e.currentTarget.dataset.index);
+    if (!(index >= 0 && index < this.data.banners.length)) return;
+    const key = 'banners[' + index + '].broken';
+    this.setData({ [key]: true });
   },
 
   onBannerTap: function (e) {

@@ -200,11 +200,25 @@ Page({
     const item = e.currentTarget.dataset.item;
     track.track('mine_function_click', { function: item.key }, 'mine');
     if (!item.url) {
-      const msg = item.key === 'help' ? '客服热线：400-000-0000' : '乡助优选 · 乡村振兴公益项目';
-      wx.showToast({ title: msg, icon: 'none', duration: 2000 });
+      if (item.key === 'help') return this.onHelpTap();
+      wx.navigateTo({ url: '/pages/about/index' });
       return;
     }
     wx.navigateTo({ url: item.url });
+  },
+
+  /** 帮助与客服：演示用占位热线，上线前替换为真实客服号或 button open-type="contact" */
+  onHelpTap: function () {
+    wx.showModal({
+      title: '联系客服',
+      content: '客服热线：400-000-0000\n服务时间 9:00 - 21:00',
+      confirmText: '拨打',
+      confirmColor: '#2E6B4A',
+      success: function (res) {
+        if (!res.confirm) return;
+        wx.makePhoneCall({ phoneNumber: '4000000000' }).catch(function () {});
+      },
+    });
   },
 
   onFarmerTap: function () {
@@ -215,7 +229,16 @@ Page({
   onSettingTap: function () {
     const self = this;
     if (!auth.isLogin()) {
-      wx.showToast({ title: '当前未登录', icon: 'none' });
+      // 未登录不冷拒绝：引导走微信登录，成功后回来刷新资料
+      auth
+        .ensureLogin()
+        .then(function () {
+          wx.showToast({ title: '登录成功', icon: 'success' });
+          self.loadProfile();
+          self.loadBadges();
+          self.loadFarmer();
+        })
+        .catch(function () {});
       return;
     }
     wx.showModal({
@@ -227,7 +250,7 @@ Page({
         if (!res.confirm) return;
         auth.logout();
         userStore.setProfile(null);
-        userStore.setOrderBadges({ pay: 0, ship: 0, receive: 0, done: 0, refund: 0, total: 0 });
+        userStore.setOrderBadges({ pay: 0, ship: 0, receive: 0, done: 0, total: 0 });
         userStore.setUnread(0);
         self.setData({
           profile: null,

@@ -251,7 +251,8 @@ Page({
           wx.showToast({ title: '支付成功', icon: 'success' });
           self.loadDetail();
           if (getApp().refreshOrderBadges) getApp().refreshOrderBadges();
-        });
+        })
+        .catch(function () {});
       return;
     }
     if (action === 'cancel') {
@@ -261,11 +262,12 @@ Page({
         confirmColor: '#2E6B4A',
         success: function (res) {
           if (!res.confirm) return;
+          // 失败提示由 request 层统一 toast，这里只兜底防 unhandled
           api.cancelOrder({ orderNo: orderNo }).then(function () {
             wx.showToast({ title: '订单已取消', icon: 'none' });
             self.loadDetail();
             if (getApp().refreshOrderBadges) getApp().refreshOrderBadges();
-          });
+          }).catch(function () {});
         },
       });
       return;
@@ -281,7 +283,7 @@ Page({
             wx.showToast({ title: '已确认收货', icon: 'success' });
             self.loadDetail();
             if (getApp().refreshOrderBadges) getApp().refreshOrderBadges();
-          });
+          }).catch(function () {});
         },
       });
     }

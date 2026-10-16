@@ -348,10 +348,29 @@ Page({
     track.track('fulfill_select', { type: type, orderAmount: this.data.totalFen }, 'order-confirm');
   },
 
-  /** 打开门店详情（自提时看地址） */
+  /**
+   * 门店行点击：切换自提/配送门店
+   * 跳门店列表选店模式（select=1），选中后回传 shopId 并重载履约方案与金额
+   */
   onShopTap: function () {
-    if (!this.data.shopId) return;
-    wx.navigateTo({ url: '/pages/shop-detail/index?shopId=' + this.data.shopId });
+    const self = this;
+    wx.navigateTo({
+      url: '/pages/shop-list/index?select=1',
+      events: {
+        selectShop: function (payload) {
+          const shopId = Number(payload && payload.shopId);
+          if (!shopId || shopId === self.data.shopId) return;
+          // 换店后旧门店信息先清空，避免闪现上一家的名称/距离
+          self.setData({
+            shopId: shopId,
+            shopName: '',
+            shopAddress: '',
+            distanceText: '',
+          });
+          self.loadFulfillOptions();
+        },
+      },
+    });
   },
 
   onSubmit: function () {

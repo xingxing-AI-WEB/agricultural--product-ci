@@ -22,7 +22,8 @@
     "pages/farmer-apply/index",
     "pages/farmer-income/index",
     "pages/farmer-material-log/index",
-    "pages/distribute/index"
+    "pages/distribute/index",
+    "pages/about/index"
   ],
   "window": {
     "backgroundTextStyle": "dark",
@@ -47,5 +48,11 @@
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json",
-  "lazyCodeLoading": "requiredComponents"
+  "lazyCodeLoading": "requiredComponents",
+  "permission": {
+    "scope.userLocation": {
+      "desc": "用于计算你与自提门店的距离，推荐附近的社区门店"
+    }
+  },
+  "requiredPrivateInfos": ["getLocation", "chooseLocation"]
 }

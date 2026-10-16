@@ -17,10 +17,13 @@ const track = require('../../utils/track');
 Page({
   data: {
     title: '周边门店',
-    /** 定位状态：wx 实时 / cache 缓存 / fallback 降级 */
+    /** 定位状态：wx 实时 / cache 缓存 / manual 地图选点 / fallback 降级 */
     locSource: 'pending',
     locText: '',
     locDenied: false,
+
+    /** 下单选店模式：从 order-confirm 进入，点击门店即选中返回 */
+    selectMode: false,
 
     /** 分层筛选 */
     tiers: [],
@@ -48,6 +51,7 @@ Page({
   onLoad: function (query) {
     const q = query || {};
     this.location = null;
+    this.setData({ selectMode: q.select === '1' });
 
     // 定位是异步的：先用降级值把骨架渲染出来，拿到真坐标后自动重刷
     const initial = location.current({
@@ -171,8 +175,61 @@ Page({
 
   onShopTap: function (e) {
     const d = e.detail;
+    // 下单选店模式：点击即选中返回给确认订单页，不进详情
+    if (this.data.selectMode) {
+      const opener = this.getOpenerEventChannel && this.getOpenerEventChannel();
+      if (opener && opener.emit) opener.emit('selectShop', { shopId: d.shopId });
+      wx.navigateBack();
+      return;
+    }
     track.track('shop_click', { shopId: d.shopId, from: d.from }, 'shop-list');
     wx.navigateTo({ url: '/pages/shop-detail/index?shopId=' + d.shopId });
+  },
+
+  /**
+   * 顶栏定位入口：默认城市 ≠ 你的真实位置，这里提供两种修正方式
+   *   ① 重新定位（授权后走真实坐标）
+   *   ② 地图选点（拒绝授权也能用，选点结果 30 分钟内全局复用）
+   */
+  onLocTap: function () {
+    const self = this;
+    const items = ['重新定位', '在地图上选择位置'];
+    // 明确被拒时把「去设置」并入同一个入口，替代单独的「去设置」链接
+    if (this.data.locDenied) items.push('去设置开启定位');
+    wx.showActionSheet({
+      itemList: items,
+      success: function (res) {
+        const choice = items[res.tapIndex];
+        if (choice === '重新定位') {
+          self.relocate();
+        } else if (choice === '在地图上选择位置') {
+          location.chooseOnMap({
+            done: function (loc) {
+              if (loc.source !== 'manual') return; // 用户取消，保持原状
+              self.applyLocation(loc);
+              self.loadList();
+            },
+          });
+        } else {
+          self.onOpenSetting();
+        }
+      },
+    });
+  },
+
+  /** 强制重新定位并刷新列表 */
+  relocate: function () {
+    const self = this;
+    location.clearCache();
+    location.current({
+      force: true,
+      silent: true,
+      done: function (loc) {
+        self.applyLocation(loc);
+        self.loadList();
+        api.reportLocation(location.toParams(loc)).catch(function () {});
+      },
+    });
   },
 
   /** 定位被拒：引导去设置页，而不是反复弹授权框 */

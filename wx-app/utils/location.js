@@ -37,10 +37,9 @@ function readCache() {
   }
   return null;
 }
-
-/** 写缓存 */
+/** 写缓存（source 一并落库：手动选点后缓存也能还原来源） */
 function writeCache(loc) {
-  const payload = { lng: loc.lng, lat: loc.lat, time: Date.now() };
+  const payload = { lng: loc.lng, lat: loc.lat, time: Date.now(), source: loc.source || 'wx' };
   memoryCache = payload;
   try {
     wx.setStorageSync(CACHE_KEY, payload);
@@ -128,12 +127,13 @@ function current(opts) {
   if (!options.force) {
     const cached = readCache();
     if (cached) {
+      const manual = cached.source === 'manual';
       const loc = {
         lng: cached.lng, lat: cached.lat,
-        source: 'cache',
+        source: manual ? 'manual' : 'cache',
         reason: '',
         denied: false,
-        text: '已使用上次定位',
+        text: manual ? '已使用地图选点' : '已使用上次定位',
       };
       cb(loc);
       return loc;
@@ -230,6 +230,9 @@ function statusText(location) {
   if (loc.source === 'wx') {
     return { text: config.defaultCity || '当前定位', denied: false, canRetry: false };
   }
+  if (loc.source === 'manual') {
+    return { text: '地图选点', denied: false, canRetry: false };
+  }
   if (loc.source === 'cache') {
     return { text: '上次定位', denied: false, canRetry: false };
   }
@@ -239,10 +242,52 @@ function statusText(location) {
   return { text: config.defaultCity || '默认城市', denied: false, canRetry: true };
 }
 
+/**
+ * 打开地图手动选点（定位被拒 / 定位不准时的兜底能力）
+ * 选点结果写入定位缓存（30 分钟内所有页面复用），source 标记为 manual。
+ *
+ * @param {object} [opts]
+ * @param {function} [opts.done] 回调 (location) => {}，取消时回调 fallback 定位
+ * @param {boolean} [opts.silent=true] 取消/失败时是否 toast
+ */
+function chooseOnMap(opts) {
+  const options = opts || {};
+  const cb = options.done || function () {};
+
+  if (!wx.chooseLocation) {
+    const loc = fallback('unsupported');
+    if (!options.silent) {
+      wx.showToast({ title: '当前版本不支持地图选点', icon: 'none' });
+    }
+    cb(loc);
+    return;
+  }
+
+  wx.chooseLocation({
+    success: function (res) {
+      const loc = {
+        lng: res.longitude,
+        lat: res.latitude,
+        source: 'manual',
+        reason: '',
+        denied: false,
+        text: '地图选点',
+      };
+      writeCache(loc);
+      cb(loc);
+    },
+    fail: function () {
+      // 用户取消：保持原状，回调降级定位（不写缓存）
+      cb(fallback('cancelled'));
+    },
+  });
+}
+
 module.exports = {
   current: current,
   toParams: toParams,
   statusText: statusText,
+  chooseOnMap: chooseOnMap,
   clearCache: clearCache,
   openSetting: openSetting,
   readSetting: readSetting,

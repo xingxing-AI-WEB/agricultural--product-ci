@@ -1,11 +1,14 @@
 <view class="page sl-page">
   <nav-bar mode="title" title="{{title}}" back="{{true}}" />
 
-  <!-- 定位状态条：降级时给「去设置」入口，不反复弹授权 -->
-  <view class="sl-loc">
+  <!-- 下单选店模式提示 -->
+  <view wx:if="{{selectMode}}" class="sl-select-tip">请选择自提门店，点击门店卡片即可返回</view>
+
+  <!-- 定位状态条：点击可重新定位 / 地图选点；降级时给「去设置」入口，不反复弹授权 -->
+  <view class="sl-loc" bindtap="onLocTap">
     <view class="ic ic-location-green sl-loc-ic"></view>
     <text class="sl-loc-txt">{{locText}}</text>
-    <text wx:if="{{locDenied}}" class="sl-loc-set" bindtap="onOpenSetting">去设置</text>
+    <text class="sl-loc-set">{{locDenied ? '去设置' : '切换'}}</text>
   </view>
 
   <!-- 搜索条 -->

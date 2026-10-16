@@ -1,0 +1,89 @@
+.page {
+  min-height: 100vh;
+  background: #F6F2E9;
+  padding-bottom: 60rpx;
+}
+
+/* 品牌区 */
+.ab-hero {
+  padding: 70rpx 40rpx 50rpx;
+  text-align: center;
+}
+.ab-logo {
+  font-size: 56rpx;
+  font-weight: 700;
+  color: #1D4F36;
+  letter-spacing: 0.12em;
+}
+.ab-slogan {
+  margin-top: 18rpx;
+  font-size: 24rpx;
+  color: #6B7A6E;
+  letter-spacing: 0.28em;
+}
+
+/* 卡片 */
+.ab-card {
+  margin: 24rpx 27rpx;
+  background: #ffffff;
+  border-radius: 24rpx;
+  padding: 36rpx 32rpx;
+}
+.ab-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #24352A;
+  margin-bottom: 24rpx;
+}
+.ab-p {
+  font-size: 26rpx;
+  line-height: 1.8;
+  color: #56635B;
+}
+
+/* 条目行 */
+.ab-row {
+  display: flex;
+  align-items: flex-start;
+}
+.ab-row + .ab-row {
+  margin-top: 28rpx;
+}
+.ab-ic {
+  width: 40rpx;
+  height: 40rpx;
+  margin-right: 20rpx;
+  flex-shrink: 0;
+}
+.ab-row-bd {
+  flex: 1;
+  min-width: 0;
+}
+.ab-row-t {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #24352A;
+}
+.ab-row-d {
+  margin-top: 6rpx;
+  font-size: 24rpx;
+  line-height: 1.7;
+  color: #6B7A6E;
+}
+
+/* 底部 */
+.ab-foot {
+  margin-top: 40rpx;
+  text-align: center;
+}
+.ab-ver {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #4A5A4F;
+}
+.ab-copy {
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  color: #9AA69E;
+  letter-spacing: 0.06em;
+}

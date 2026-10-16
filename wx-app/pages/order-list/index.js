@@ -191,11 +191,12 @@ Page({
         confirmColor: '#2E6B4A',
         success: function (res) {
           if (!res.confirm) return;
+          // 失败提示由 request 层统一 toast，这里只兜底防 unhandled
           api.cancelOrder({ orderNo: orderNo }).then(function () {
             wx.showToast({ title: '订单已取消', icon: 'none' });
             self.loadList(true);
             if (getApp().refreshOrderBadges) getApp().refreshOrderBadges();
-          });
+          }).catch(function () {});
         },
       });
       return;
@@ -211,7 +212,7 @@ Page({
             wx.showToast({ title: '已确认收货', icon: 'success' });
             self.loadList(true);
             if (getApp().refreshOrderBadges) getApp().refreshOrderBadges();
-          });
+          }).catch(function () {});
         },
       });
     }
@@ -229,13 +230,14 @@ Page({
         wx.showToast({ title: '支付成功', icon: 'success' });
         self.loadList(true);
         if (getApp().refreshOrderBadges) getApp().refreshOrderBadges();
-      });
+      })
+      .catch(function () {});
   },
 });
 
 /** 附加展示字段 */
 function decorate(o) {
-  // v0.4 履约：老路径 fulfill=null，列表不加任何履约标签，零回归
+  // v0.4 社区履约：全部订单 fulfill 非空，列表展示履约标签（自提带店名）
   const f = o.fulfill || null;
   return Object.assign({}, o, {
     payText: money.fen2yuan(o.payAmount),

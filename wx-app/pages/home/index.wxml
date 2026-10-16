@@ -21,7 +21,16 @@
     >
       <swiper-item wx:for="{{banners}}" wx:key="id">
         <view class="banner-item" data-index="{{index}}" bindtap="onBannerTap">
-          <image class="banner-pic" src="{{item.image}}" mode="aspectFill" />
+          <!-- 图片加载失败兜底：渲染品牌渐变块 + 标题，保持轮播结构不塌 -->
+          <view wx:if="{{item.broken}}" class="banner-fallback serif">{{item.title}}</view>
+          <image
+            wx:else
+            class="banner-pic"
+            src="{{item.image}}"
+            mode="aspectFill"
+            data-index="{{index}}"
+            binderror="onBannerImgError"
+          />
           <view class="banner-title">{{item.title}}</view>
         </view>
       </swiper-item>
@@ -59,14 +68,15 @@
     <view class="nearby-hd">
       <view class="nearby-hd-l">
         <text class="nearby-title serif">身边的好店</text>
-        <view class="nearby-loc">
+        <!-- 定位条可点：重新定位 / 地图选点，默认城市时可手动修正 -->
+        <view class="nearby-loc" catchtap="onLocTap">
           <view class="ic ic-location-green nearby-loc-ic"></view>
           <text class="nearby-loc-t">{{locText}}</text>
-          <text wx:if="{{locDenied}}" class="nearby-loc-set" catchtap="onOpenSetting">去设置</text>
+          <text class="nearby-loc-set">{{locDenied ? '去设置' : '切换'}}</text>
         </view>
       </view>
       <view class="nearby-more" bindtap="onGoShopList">
-        <text>全部 {{nearbyShops.length}} 家</text>
+        <text>更多门店</text>
         <view class="ic ic-arrow-right-ink3 nearby-more-ic"></view>
       </view>
     </view>
