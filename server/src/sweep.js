@@ -34,7 +34,8 @@ let pendingRelease = [];
 /**
  * 演示自动接单（与 admin/fulfill.js accept 同口径）：
  *   自提：生成 6 位自提码，status 1 → 2（待取货）
- *   配送：写门店配送轨迹，status 1 → 2（待收货）
+ *   商家配送：商家自己（骑手）送货上门，写门店配送轨迹，status 1 → 2（待收货）
+ *   老路径（快递）已删除，这里只处理 fulfillType 1 / 2
  */
 function mockAccept(d, order) {
   const TYPE = fulfill.TYPE;
@@ -45,14 +46,15 @@ function mockAccept(d, order) {
     order.pickupTime = now;
     pushMessage(d, 'order', '商家已接单，请到店自提', '订单 ' + order.orderNo + ' 已备货，自提码 ' + order.pickupCode + '，请前往门店取货。');
   } else {
+    const shop = (d.shops || []).filter(function (s) { return Number(s.shopId) === Number(order.shopId); })[0];
     order.deliverTime = now;
     order.shipTime = now;
     order.express = {
-      company: '门店配送',
+      company: (shop ? shop.name : '门店') + '配送',
       no: 'PS' + String(order.orderNo).slice(-8),
-      traces: [{ time: util.formatTime(now, 'YYYY-MM-DD HH:mm'), text: '【门店已接单】正在备货配送' }],
+      traces: [{ time: util.formatTime(now, 'YYYY-MM-DD HH:mm'), text: '【门店已接单】商家骑手正在赶往您的位置' }],
     };
-    pushMessage(d, 'order', '商家已发货', '订单 ' + order.orderNo + ' 已由门店发出，正在为你配送。');
+    pushMessage(d, 'order', '骑手配送中', '订单 ' + order.orderNo + ' 商家已接单，骑手正在赶往您的位置，请保持联系畅通。');
   }
 }
 
@@ -83,7 +85,10 @@ function sweepOrdersAndCert(d, now) {
       changed = true;
       return;
     }
-    if (DEMO_AUTO_SHIP && o.status === 1 && o.payTime && o.payTime >= STARTED_AT &&
+    // 只自动推进门店履约单（自提 / 商家配送）
+    const ft = Number(o.fulfillType || 0);
+    const isCommunity = ft === fulfill.TYPE.PICKUP || ft === fulfill.TYPE.DELIVERY;
+    if (DEMO_AUTO_SHIP && isCommunity && o.status === 1 && o.payTime && o.payTime >= STARTED_AT &&
         now - o.payTime >= AUTO_SHIP_AFTER_MS) {
       mockAccept(d, o);
       changed = true;

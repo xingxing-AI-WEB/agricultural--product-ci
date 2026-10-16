@@ -831,4 +831,4 @@ function buildSeed() {
   };
 }
 
-module.exports = { buildSeed, IMG, CATEGORIES, FARMERS };
+module.exports = { buildSeed, IMG, CATEGORIES, FARMERS, SHOPS, COMMUNITY_GOODS };

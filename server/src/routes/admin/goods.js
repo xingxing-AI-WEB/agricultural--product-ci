@@ -153,7 +153,8 @@ module.exports = {
         stock: num(p.stock, 0),
         status: 0,
         sort: 100 - newId,
-        services: ['48小时内发货', '坏果包赔', '支持售后'],
+        // v0.4 社区电商口径：门店自提 / 商家配送，不再出现「48 小时发货」这类快递话术
+        services: ['到店自提', '门店配送', '坏果包赔'],
         desc: str(p.description) || (catName + ' · 助残直供，订单收益直达农户。'),
         specs: [],
         skus: [],

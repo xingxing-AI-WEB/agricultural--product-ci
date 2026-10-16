@@ -36,6 +36,19 @@
     </view>
   </block>
 
+  <!-- 加载失败（网络 / 超时 / 服务端异常）：商品还在，别对用户说「商品不存在」 -->
+  <block wx:elif="{{loadError}}">
+    <view class="d-empty">
+      <view class="ic ic-warn-amber d-empty-ic"></view>
+      <view class="d-empty-t">加载失败</view>
+      <view class="d-empty-d">网络开小差了，商品还在，点一下重新加载</view>
+      <view class="d-empty-btn" bindtap="onReload">
+        <view class="ic ic-refresh-white d-empty-btn-ic"></view>
+        <text>重新加载</text>
+      </view>
+    </view>
+  </block>
+
   <!-- 正常 -->
   <block wx:else>
     <view class="d-hero-wrap">

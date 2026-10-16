@@ -195,13 +195,14 @@ function pickGoods(dump, shopId, need) {
     ok('配送下单成功：配送费 ¥' + (expectFee / 100).toFixed(2) +
       '，距离按收货地址算 ' + deliveryCreate.distanceM + 'm（忽略前端传的定位）');
 
-    // 1.4 老路径下单：不传 fulfillType，运费走原规则
-    const legacyCreate = await call('POST', '/api/mp/order/create', {
+    // 1.4 履约方式必传：v0.4 起 C 端不再产生「不传 fulfillType 就走快递」的老路径订单
+    //     （与 smoke_api / smoke_mock 同口径）；历史老路径订单只作为只读数据存在，见第 ④ 段
+    const noFt = await expectFail('POST', '/api/mp/order/create', {
       addressId: (dump.addresses[0] || {}).addressId,
       items: [{ goodsId: 1, skuId: dump.goods[0].skus[0].skuId, qty: 1 }],
-    }, token);
-    assert.strictEqual(legacyCreate.fulfillType, 0, '不传 fulfillType 应是老路径');
-    ok('老路径下单不受影响：fulfillType=0，运费 ¥' + (legacyCreate.freightAmount / 100).toFixed(2));
+    }, token, '缺 fulfillType');
+    assert.strictEqual(noFt.message, '请选择履约方式');
+    ok('缺 fulfillType 下单被拦截（40008）：' + noFt.message);
 
     // 1.5 非法履约方式
     await expectFail('POST', '/api/mp/order/create', {
@@ -414,20 +415,66 @@ function pickGoods(dump, shopId, need) {
     console.log('========================================================');
     console.log('④ 隔离性与台账');
 
+    // 老路径历史订单（fulfillType=0，v0.4 之前的农产物流单）：
+    // 现在只能作为**历史数据**存在（老库升级后就是这个形态），直接写进快照来验证隔离性
+    const legacyOrder = {
+      orderNo: '20250801001',
+      userId: dump.user.userId,
+      status: 1,
+      createTime: Date.now() - 3 * 3600 * 1000,
+      payTime: Date.now() - 3 * 3600 * 1000 + 60000,
+      shipTime: null,
+      receiveTime: null,
+      finishTime: null,
+      cancelTime: null,
+      totalAmount: 1280,
+      freightAmount: 800,
+      payAmount: 2080,
+      remark: '',
+      receiverName: '杨小满',
+      receiverPhone: '13800001234',
+      receiverAddress: '湖南省长沙市岳麓区 麓谷大道 88 号',
+      // 故意带上快递时代的运单与轨迹：接口层不能把它下发给前端
+      express: {
+        company: '圆通速递',
+        no: '75543426495895',
+        traces: [{ time: '2026-08-01 10:00', text: '【圆通速递】快件已揽收' }],
+      },
+      refund: null,
+      items: dump.orders[0].items,
+      shopId: 0,
+      fulfillType: 0,
+      pickupCode: '',
+      deliveryFee: 0,
+      distanceM: 0,
+      parentOrderNo: '',
+      inviterUserId: 0,
+    };
+    await store.runInScope(function (d) { d.orders.push(legacyOrder); });
+
     // 4.1 老路径订单不能走履约接单
-    await expectFail('POST', '/api/admin/fulfill/accept', { orderNo: legacyCreate.orderNo }, adminToken, '老路径接单');
+    await expectFail('POST', '/api/admin/fulfill/accept', { orderNo: legacyOrder.orderNo }, adminToken, '老路径接单');
     ok('老农产物流订单不能走履约接单（提示回订单管理发货）');
 
     // 4.2 老路径订单详情无履约块
-    det = await call('GET', '/api/mp/order/detail?orderNo=' + legacyCreate.orderNo, undefined, token);
+    det = await call('GET', '/api/mp/order/detail?orderNo=' + legacyOrder.orderNo, undefined, token);
     assert.strictEqual(det.fulfill, null, '老路径详情 fulfill 应为 null');
-    assert.strictEqual(det.statusText, '待付款');
-    ok('老路径订单详情保持原样（fulfill=null，文案未变）');
+    assert.strictEqual(det.express, null, '老路径详情不得下发快递公司 / 运单号');
+    assert.strictEqual(det.statusText, '待接单');
+    ok('老路径订单详情不下发履约块与快递信息（fulfill=null / express=null）');
+
+    // 4.2b 运营端订单详情同样不下发快递信息
+    const adminDet = await call('GET', '/api/admin/order/detail?orderNo=' + legacyOrder.orderNo, undefined, adminToken);
+    assert.strictEqual(adminDet.expressCompany, '', '运营端不应显示快递公司');
+    assert.strictEqual(adminDet.expressNo, '', '运营端不应显示运单号');
+    assert.strictEqual((adminDet.expressTraces || []).length, 0, '运营端不应显示快递轨迹');
+    ok('运营端订单详情也不下发快递公司 / 运单号 / 轨迹');
 
     // 4.3 履约订单列表
     const fl = await call('GET', '/api/admin/fulfill/orders?pageNum=1&pageSize=20', undefined, adminToken);
     assert.ok(fl.total >= 2, '履约订单列表应至少有 2 单');
     assert.ok(fl.list.every(function (r) { return r.fulfillType === 1 || r.fulfillType === 2; }), '不应混进老路径订单');
+    assert.ok(!fl.list.some(function (r) { return r.orderNo === legacyOrder.orderNo; }), '老路径订单不应出现在履约列表');
     ok('履约订单列表 ' + fl.total + ' 单，与老路径完全隔离');
 
     // 4.4 履约看板

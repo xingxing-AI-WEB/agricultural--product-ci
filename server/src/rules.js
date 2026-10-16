@@ -128,6 +128,11 @@ function briefGoods(g) {
     farmerName: g.farmerName,
     farmerRegion: g.farmerRegion,
     status: g.status,
+    // v0.4 社区电商：列表卡片快捷加购要能带上门店归属，否则结算页会
+    // 误报「部分商品未关联门店，暂时无法下单」（与 wx-app/mock 的 briefGoods 同口径）
+    shopId: Number(g.shopId || 0),
+    isCommunity: Number(g.shopId || 0) > 0,
+    fulfillTypes: g.fulfillTypes || [],
     defaultSku: g.skus && g.skus.length
       ? { skuId: g.skus[0].skuId, spec: g.skus[0].specName, price: g.skus[0].price, stock: g.skus[0].stock }
       : null,
@@ -139,6 +144,9 @@ function briefGoods(g) {
  */
 function fulfillView(o, d) {
   const ft = Number(o.fulfillType || 0);
+  // 老路径（fulfillType=0，v0.4 之前的农产物流单）没有门店履约信息：
+  // 一律返回 null，让 C 端 / 运营端按「无履约块」渲染（历史单零改动）。
+  if (ft !== 1 && ft !== 2) return null;
   const shops = (d && d.shops) || [];
   const shop = shops.filter(function (s) { return s.shopId === Number(o.shopId); })[0] || null;
   return {
@@ -194,7 +202,9 @@ function orderDetail(o, d) {
     payTimeText: o.payTime ? util.formatTime(o.payTime, 'YYYY-MM-DD HH:mm:ss') : '',
     shipTimeText: o.shipTime ? util.formatTime(o.shipTime, 'YYYY-MM-DD HH:mm:ss') : '',
     receiveTimeText: o.receiveTime ? util.formatTime(o.receiveTime, 'YYYY-MM-DD HH:mm:ss') : '',
-    express: o.express,
+    // 只有商家配送单（fulfillType=2）才有「配送轨迹」；
+    // 老路径历史单里残留的快递公司 / 运单号一律不下发（老路径已删除）
+    express: Number(o.fulfillType || 0) === 2 ? o.express : null,
     refund: o.refund
       ? {
           refundNo: o.refund.refundNo,

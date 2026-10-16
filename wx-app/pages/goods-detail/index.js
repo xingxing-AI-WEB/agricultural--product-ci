@@ -19,6 +19,7 @@ Page({
     statusBarHeight: 20,
     loading: true,
     notFound: false,
+    loadError: false,
     offline: false,
     // 商品
     images: [],
@@ -59,18 +60,32 @@ Page({
     track.flushOnUnload();
   },
 
-  loadDetail: function () {
+  /**
+   * 加载详情
+   * 注意：只有服务端明确回 40401 才是「商品不存在或已删除」。
+   * 网络抖动 / 超时 / 服务端 5xx 不能骗用户说商品没了 —— 列表里明明还有这件商品
+   * （旧实现把所有失败都渲染成「商品不存在或已删除」，正是用户反馈的第 1 个问题）。
+   * 因此：非 404 失败先自动重试一次，仍失败才展示「加载失败 + 重新加载」。
+   */
+  loadDetail: function (opts) {
     const self = this;
-    this.setData({ loading: true, notFound: false, offline: false });
+    const isRetry = !!(opts && opts.retry);
+    const goodsId = this.data.goodsId;
+    if (!goodsId) {
+      // 没带 goodsId（分享链接被裁剪 / 手动改参）时不能发一次注定 404 的请求
+      this.setData({ loading: false, notFound: true, loadError: false, offline: false });
+      return Promise.resolve();
+    }
+    this.setData({ loading: true, notFound: false, loadError: false, offline: false });
     return api
-      .getGoodsDetail({ goodsId: this.data.goodsId })
+      .getGoodsDetail({ goodsId: goodsId }, { silent: true })
       .then(function (d) {
         if (!d) {
           self.setData({ loading: false, notFound: true });
           return;
         }
         if (d.status !== 1) {
-          self.setData({ loading: false, offline: true, name: d.name });
+          self.setData({ loading: false, offline: true, notFound: false, loadError: false, name: d.name });
           return;
         }
         const skuIndex = 0;
@@ -78,6 +93,7 @@ Page({
         self.setData({
           loading: false,
           notFound: false,
+          loadError: false,
           offline: false,
           images: d.images || [],
           imageIndex: 0,
@@ -103,9 +119,37 @@ Page({
         });
         track.track('goods_detail_view', { goodsId: d.goodsId, from: self.data.from }, 'goods-detail');
       })
-      .catch(function () {
-        self.setData({ loading: false, notFound: true });
+      .catch(function (err) {
+        const e = err || {};
+        const reallyNotFound = String(e.code) === '40401';
+        if (!reallyNotFound && !isRetry) {
+          // 网络/超时/5xx：自动重试一次再定性（服务端刚重启时偶发，重试基本能恢复）
+          return new Promise(function (resolve) { setTimeout(resolve, 500); }).then(function () {
+            return self.loadDetail({ retry: true });
+          });
+        }
+        self.setData({
+          loading: false,
+          notFound: reallyNotFound,
+          loadError: !reallyNotFound,
+          offline: false,
+        });
+        if (!reallyNotFound) {
+          // 落一条埋点：线上排查「明明有商品却提示不存在」时能区分是 404 还是网络/服务端异常
+          track.track('goods_detail_load_fail', {
+            goodsId: goodsId,
+            code: e.code || -1,
+            message: e.message || '',
+            retried: isRetry,
+          }, 'goods-detail');
+        }
       });
+  },
+
+  /** 加载失败后的手动重试 */
+  onReload: function () {
+    if (this.data.loading) return;
+    this.loadDetail();
   },
 
   /* ---------------- 交互 ---------------- */

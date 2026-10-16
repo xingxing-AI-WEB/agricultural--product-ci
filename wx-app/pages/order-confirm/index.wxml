@@ -1,8 +1,8 @@
 <view class="page">
   <nav-bar mode="title" title="确认订单" back="{{true}}" />
 
-  <!-- v0.4 履约方式（社区电商：到店自提 / 商家配送） -->
-  <view wx:if="{{isCommunity}}" class="oc-card">
+  <!-- v0.4 履约方式（社区电商：到店自提 / 商家配送）；门店数据缺失时也保留这一块，把原因说清楚 -->
+  <view wx:if="{{isCommunity || crossShopTip}}" class="oc-card">
     <view class="oc-title">履约方式</view>
 
     <view wx:if="{{crossShopTip}}" class="ff-warn">{{crossShopTip}}</view>
@@ -100,19 +100,19 @@
   <view class="oc-card">
     <view class="oc-row">
       <text class="oc-row-lb">配送方式</text>
-      <text class="oc-row-val">{{fulfillType === 1 ? '到店自提' : (fulfillType === 2 ? '商家配送' : '待选择')}}</text>
+      <text class="oc-row-val">{{fulfillText}}</text>
     </view>
     <view class="oc-row">
       <text class="oc-row-lb">配送费</text>
       <text class="oc-row-val {{freightFen === 0 ? 'c-green' : ''}}">{{freightText}}</text>
     </view>
-    <view class="oc-row" wx:if="{{fulfillTip}}">
-      <text class="oc-row-lb">履约说明</text>
-      <text class="oc-row-val c-ink3">{{fulfillTip}}</text>
-    </view>
-    <view wx:else class="oc-row">
+    <view class="oc-row oc-row-top">
       <text class="oc-row-lb">费用说明</text>
-      <text class="oc-row-val c-ink3">{{freeShippingTip}}</text>
+      <text class="oc-row-val c-ink3 oc-row-wrap">{{feeNote}}</text>
+    </view>
+    <view class="oc-row oc-row-top" wx:if="{{fulfillTip}}">
+      <text class="oc-row-lb">履约说明</text>
+      <text class="oc-row-val c-ink3 oc-row-wrap">{{fulfillTip}}</text>
     </view>
   </view>
 

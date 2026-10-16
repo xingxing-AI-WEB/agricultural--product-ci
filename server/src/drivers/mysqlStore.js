@@ -9,7 +9,7 @@
 
 const config = require('../config');
 const scope = require('../scope');
-const { trackSnapshot, COLLECTION_PK } = require('../track');
+const { trackSnapshot, wrapSnapshot, COLLECTION_PK } = require('../track');
 const { buildSeed } = require('../seed');
 const BIZ = config.BIZ;
 const { relinkSkus } = require('../hydrate');
@@ -762,7 +762,10 @@ async function readScope() {
     d.trackEvents = [];
 
     const tracker = trackSnapshot(d);
-    return { data: d, tracker: tracker, commit: function () { return commitScope(d, tracker); } };
+    // 根对象也包一层：拦截 `d.addresses = d.addresses.filter(...)` 这类整体替换，
+    // 否则 MySQL 驱动「只写脏实体」会漏掉删除（删地址/删购物车条目不落库）
+    const root = wrapSnapshot(d, tracker);
+    return { data: root, tracker: tracker, commit: function () { return commitScope(d, tracker); } };
   } finally {
     conn.release();
   }
@@ -794,15 +797,24 @@ async function writeEntity(conn, spec, entity) {
   }
 }
 
+/** 列名 → 内存字段名（snake_case → camelCase）：shop_id → shopId */
+function toCamel(col) {
+  return String(col).replace(/_([a-z0-9])/g, function (m, c) { return c.toUpperCase(); });
+}
+
+/**
+ * 取实体主键值（内存字段名）。
+ *
+ * 早期实现是一张**写死的列名映射表**，只覆盖了 v0.4 之前的集合；v0.4 新增的
+ * shops / agents / distributors / merchantSettlements 没有登记，导致
+ * `byPk` 用 undefined 作键、这些集合的写回被静默跳过（运营端新建门店不落库）。
+ * 这里改成按列名推导 camelCase，任何新集合都自动适配。
+ */
 function pkValue(entity, spec) {
+  if (!entity) return undefined;
   const col = spec.pk;
-  const map = {
-    category_key: 'categoryKey', farmer_id: 'farmerId', goods_id: 'goodsId', sku_id: 'skuId',
-    address_id: 'addressId', cart_id: 'cartId', order_no: 'orderNo', msg_id: 'msgId', id: 'id',
-    income_id: 'incomeId', settlement_no: 'settlementNo', admin_id: 'adminId',
-  };
-  const key = map[col] || col;
-  return entity ? entity[key] : undefined;
+  if (entity[col] !== undefined) return entity[col];
+  return entity[toCamel(col)];
 }
 
 async function commitScope(d, tracker) {

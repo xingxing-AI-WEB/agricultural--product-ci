@@ -116,8 +116,11 @@ async function reachable() {
     const stockBefore = sku.stock;
     // 幂等键带时间戳：避免上一次运行的订单被幂等命中（那样不会扣库存）
     const idempotentKey = 'mysql-smoke-' + Date.now();
+    // v0.4：履约方式必传（到店自提），与 smoke_api / smoke_mock / smoke_fulfill 同口径
+    assert.strictEqual(detail.shopId, 1, '商品应挂 1 号门店（结算页据此给履约方式）');
     const order = await call('POST', '/api/mp/order/create', {
-      items: [{ goodsId: 1, skuId: sku.skuId, qty: 2 }], addressId: 1, idempotentKey: idempotentKey,
+      items: [{ goodsId: 1, skuId: sku.skuId, qty: 2 }], fulfillType: 1, shopId: detail.shopId,
+      idempotentKey: idempotentKey,
     }, mpToken);
     assert.ok(order.orderNo);
     ok('下单成功 ' + order.orderNo + '（orders + order_items 落库，幂等键入表）');
@@ -210,15 +213,31 @@ async function reachable() {
       );
       ok('库中共 ' + tables[0].n + ' 张表');
 
+      // 删除类操作必须真的删库：路由层用的是 `d.addresses = d.addresses.filter(...)`
+      // 这种「整份替换集合」写法，早期 MySQL 驱动会漏掉删除（删了地址刷新又回来）
+      const tmpAddr = await call('POST', '/api/mp/address/save', {
+        name: '待删地址', phone: '13800001234',
+        region: '湖南省 长沙市 岳麓区', detail: '待删地址 1 号', isDefault: 0,
+      }, mpToken);
+      await call('POST', '/api/mp/address/delete', { addressId: tmpAddr.addressId }, mpToken);
+      const [addrLeft] = await conn.query('SELECT COUNT(*) AS n FROM `addresses` WHERE `address_id` = ?', [tmpAddr.addressId]);
+      assert.strictEqual(Number(addrLeft[0].n), 0, '删除地址必须真的删库（整份替换集合的删除不能漏写）');
+      ok('删除地址落库：address_id ' + tmpAddr.addressId + ' 已从 addresses 表移除');
+
       console.log('========================================================');
       console.log('⑥ 并发安全（库存原子扣减，不超卖）');
 
       // 把某个 SKU 的库存压到 1，然后并发下两单，应该只有一单成功
       await conn.query('UPDATE `skus` SET `stock` = 1 WHERE `sku_id` = 201');
       await conn.query('UPDATE `goods` SET `stock` = 1 WHERE `goods_id` = 2');
+      // v0.4：履约方式必传（goodsId 2 挂 2 号门店；自提免配送费，与库存断言无关）
       const results = await Promise.all([
-        api('POST', '/api/mp/order/create', { items: [{ goodsId: 2, skuId: 201, qty: 1 }], addressId: 1 }, mpToken),
-        api('POST', '/api/mp/order/create', { items: [{ goodsId: 2, skuId: 201, qty: 1 }], addressId: 1 }, mpToken),
+        api('POST', '/api/mp/order/create', {
+          items: [{ goodsId: 2, skuId: 201, qty: 1 }], fulfillType: 1, shopId: 2,
+        }, mpToken),
+        api('POST', '/api/mp/order/create', {
+          items: [{ goodsId: 2, skuId: 201, qty: 1 }], fulfillType: 1, shopId: 2,
+        }, mpToken),
       ]);
       const successCount = results.filter(function (r) { return r.code === 0; }).length;
       assert.strictEqual(successCount, 1, '并发下单应只有一单成功（另一单库存不足）');

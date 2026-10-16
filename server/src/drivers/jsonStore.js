@@ -10,7 +10,7 @@ const config = require('../config');
 const scope = require('../scope');
 const { buildSeed } = require('../seed');
 const { relinkSkus } = require('../hydrate');
-const { trackSnapshot } = require('../track');
+const { trackSnapshot, wrapSnapshot } = require('../track');
 
 const DATA_DIR = config.json.dataDir;
 const DB_FILE = path.join(DATA_DIR, 'db.json');
@@ -69,7 +69,10 @@ function migrate(d) {
     if (a.addrType === undefined) a.addrType = 1;
   });
   // shops 履约字段（老库补齐，缺省按「支持自提+配送」处理，与 seed 一致）
-  const BIZ_F = require('../../config').BIZ.fulfill;
+  // 注意：这里必须用已导入的 ../config —— 写成 ../../config 会 MODULE_NOT_FOUND，
+  // 而 loadFile() 的 catch 会把异常当成「文件不可用」，于是每次启动都静默
+  // 用 buildSeed() 覆盖落盘（表现为「JSON 驱动重启后数据被重置」）。
+  const BIZ_F = config.BIZ.fulfill;
   (d.shops || []).forEach(function (s) {
     if (s.pickupEnabled === undefined) s.pickupEnabled = 1;
     if (s.deliveryEnabled === undefined) s.deliveryEnabled = 1;
@@ -162,8 +165,10 @@ async function readScope() {
   // 克隆后重新挂链：保证 d.skus 与 goods[].skus 指向同一批对象
   const snapshot = relinkSkus(clone(loadFile()));
   const tracker = trackSnapshot(snapshot);
+  // 与 MySQL 驱动同语义：根对象包一层，`d.carts = d.carts.filter(...)` 也能被追踪
+  const root = wrapSnapshot(snapshot, tracker);
   return {
-    data: snapshot,
+    data: root,
     tracker: tracker,
     commit: function () {
       // 已提交过一次就跳过（幂等）

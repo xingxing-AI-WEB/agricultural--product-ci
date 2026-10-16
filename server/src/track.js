@@ -43,6 +43,18 @@ function isPlainObject(v) {
 }
 
 /**
+ * 已经包装过的代理集合。
+ *
+ * 为什么需要：实体被包成深层代理后，子对象/数组（如 goods.skus / goods.tags）
+ * 也各有一个代理，并且会被写回父对象的字段上。读取时若再包一次，
+ * `wrapChildren()` 会通过**外层代理**写回子元素，从而触发 `set` → `touch()` →
+ * 把父实体标成脏 —— 于是一个纯读请求（商品详情 / 购物车列表）也会带着
+ * 快照值回写实体，把「数据库原子扣库存」的结果覆盖回去（超卖风险）。
+ * 这里记住「已经是代理」的对象，重复读取直接返回同一个代理。
+ */
+const TRACKED_PROXIES = typeof WeakSet === 'function' ? new WeakSet() : null;
+
+/**
  * 创建一个追踪器
  * @returns {{ mark:Function, markDeleted:Function, markInserted:Function,
  *             dirty:Function, deleted:Function, inserted:Function, reset:Function }}
@@ -104,6 +116,7 @@ function createTracker() {
 /** 把实体（含嵌套结构）包成会向上标脏的深层代理 */
 function trackEntity(collection, pk, value, tracker, seen) {
   if (value === null || typeof value !== 'object') return value;
+  if (TRACKED_PROXIES && TRACKED_PROXIES.has(value)) return value;
   seen = seen || new WeakMap();
   if (seen.has(value)) return seen.get(value);
 
@@ -141,6 +154,7 @@ function trackEntity(collection, pk, value, tracker, seen) {
       },
     });
     seen.set(value, proxy);
+    if (TRACKED_PROXIES) TRACKED_PROXIES.add(proxy);
     const wrapChildren = function () {
       for (let i = 0; i < value.length; i++) {
         value[i] = trackEntity(collection, pk, value[i], tracker, seen);
@@ -172,6 +186,7 @@ function trackEntity(collection, pk, value, tracker, seen) {
     },
   });
   seen.set(value, proxy);
+  if (TRACKED_PROXIES) TRACKED_PROXIES.add(proxy);
   // 先包装已有子对象，保证后续深层修改也能冒泡
   Object.keys(value).forEach(function (k) {
     const v = value[k];
@@ -303,4 +318,60 @@ function trackSnapshot(data) {
   return tracker;
 }
 
-module.exports = { createTracker, trackEntity, trackCollection, trackSnapshot, COLLECTION_PK };
+/**
+ * 把快照根对象包一层代理：拦截「整份替换集合」的写法
+ * （`d.addresses = d.addresses.filter(...)` / `d.carts = d.carts.filter(...)`）。
+ *
+ * 为什么需要：路由层大量使用这种写法来删除条目（删地址、删购物车、清理消息）。
+ * 直接给 `d.xxx` 赋值不会经过集合代理，脏标记收不到通知，MySQL 驱动「只写脏实体」
+ * 就会漏掉删除 —— 表现为「删了地址刷新又回来」「清掉的消息还在」。这里在赋值时
+ * 比对主键集合，把移除的标记为删除、新增的标记为插入，再把新数组重新装成受管代理。
+ *
+ * @param {object} data 已由 trackSnapshot 处理过的快照
+ * @param {object} tracker 追踪器
+ * @returns {object} 根代理（当 data 用）
+ */
+function wrapSnapshot(data, tracker) {
+  const pkFields = {};
+  const keysOf = function (list, pkField) {
+    const set = {};
+    (list || []).forEach(function (it) {
+      const k = it && it[pkField];
+      if (k !== undefined && k !== null) set[String(k)] = true;
+    });
+    return set;
+  };
+
+  return new Proxy(data, {
+    set: function (target, prop, value) {
+      const key = typeof prop === 'string' ? prop : '';
+      const pkField = COLLECTION_PK[key];
+      if (!pkField || !Array.isArray(value)) {
+        target[prop] = value;
+        return true;
+      }
+      if (!pkFields[key]) pkFields[key] = pkField;
+      const prev = target[key];
+      const prevKeys = keysOf(prev, pkField);
+      const nextKeys = keysOf(value, pkField);
+      (prev || []).forEach(function (it) {
+        const k = it && it[pkField];
+        if (k === undefined || k === null) return;
+        if (!nextKeys[String(k)]) tracker.markDeleted(key, k);
+      });
+      value.forEach(function (it) {
+        const k = it && it[pkField];
+        if (k === undefined || k === null) return;
+        if (!prevKeys[String(k)]) tracker.markInserted(key, k);
+        else tracker.mark(key, k);
+      });
+      // 新数组继续受管，保证后续 push/splice 也能标脏
+      target[key] = trackCollection(key, value, tracker);
+      return true;
+    },
+  });
+}
+
+module.exports = {
+  createTracker, trackEntity, trackCollection, trackSnapshot, wrapSnapshot, COLLECTION_PK,
+};

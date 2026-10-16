@@ -6,20 +6,25 @@
 /**
  * 运行环境
  * - 'mock'：走包内 Mock 数据层，**不连后端也能跑通全链路**（离线演示 / 视觉验收用）
- * - 'dev' ：连本机后端 server/（默认 http://127.0.0.1:8080）
- * - 'prod'：连生产后端
+ * - 'dev' ：连已部署的云服务器后端（当前 http://8.140.54.21，nginx 反代到本机 8080）
+ * - 'prod'：连生产后端（HTTPS 备案域名，配置见 server/scripts/nginx.conf.example）
  *
- * 切到真实后端（当前默认 'dev'）：
- *   1) 启动后端：cd ../server && node src/app.js
- *   2) 微信开发者工具 → 详情 → 本地设置 → 勾选「不校验合法域名、web-view、TLS 及 HTTPS 证书」
- *   3) 离线演示时把 ENV 改回 'mock' 即可，无需改其他代码
+ * 注意：dev 现在指向**服务器**，不再是本机后端。
+ *   1) 模拟器 / 预览 / 真机调试：微信开发者工具 → 详情 → 本地设置 → 勾选
+ *      「不校验合法域名、web-view、TLS 及 HTTPS 证书」。
+ *      裸 IP + HTTP 只在开发期能用，体验版/正式版一定发不出请求（见第 3 条）。
+ *   2) 本地联调想连自己机器的后端时，把 dev 改回 'http://127.0.0.1:8080'
+ *      并在 server/ 下 `node src/app.js`。
+ *   3) 上线前必须走 prod：微信只放行 HTTPS、且已在公众平台
+ *      「开发 → 开发设置 → 服务器域名」里配置过的 request 合法域名，裸 IP 不行。
+ *   4) 纯离线演示把 ENV 改回 'mock' 即可，无需改其他代码。
  */
 const ENV = 'dev';
 
 const BASE_URL = {
-  // 真机调试须填电脑的局域网 IP（127.0.0.1 在手机上指手机自身，会报 CONNECTION_REFUSED）。
-  // 电脑 IP 变化时用 ipconfig 查询 WLAN IPv4 后同步修改，并保持手机与电脑同一 Wi-Fi。
-  dev: 'http://192.168.0.11:8080',
+  // 云服务器：nginx 监听 80，反代到服务器本机的 127.0.0.1:8080。
+  // 8080 未对公网开放（安全组未放行），小程序端必须走 80，别写成 :8080。
+  dev: 'http://8.140.54.21',
   prod: 'https://api.xiangzhu-youxuan.example.com',
 };
 

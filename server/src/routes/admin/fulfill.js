@@ -35,7 +35,9 @@ module.exports = {
     perm: 'order:order:view',
     handle: function (ctx) {
       const q = ctx.q;
-      let list = ctx.d.orders.slice();
+      // 老路径订单（fulfillType=0，v0.4 之前的农产物流单）没有门店履约，
+      // 不进履约看板，否则运营会对着「待接单」的快递单点接单。
+      let list = ctx.d.orders.filter(function (o) { return Number(o.fulfillType || 0) > 0; });
       const shopId = num(q.shopId);
       if (shopId) list = list.filter(function (o) { return Number(o.shopId) === shopId; });
       const ft = num(q.fulfillType);
@@ -72,6 +74,11 @@ module.exports = {
     handle: function (ctx) {
       const o = communityOrder(ctx, 1, '接单');
       const ft = Number(o.fulfillType);
+      // 老路径（快递）已删除：非门店履约订单不允许走接单，
+      // 否则会被伪造成「商家配送」轨迹，履约看板与配送口径都会对不上账
+      if (ft !== TYPE.PICKUP && ft !== TYPE.DELIVERY) {
+        throw bizError(40006, '该订单不是门店履约订单（老路径快递已下线，请联系技术清理历史数据）');
+      }
       const before = { status: o.status };
       const now = Date.now();
       const shopName = (ctx.d.shops || []).filter(function (s) {
@@ -98,8 +105,8 @@ module.exports = {
             text: '【门店已接单】正在备货，预计 ' + (shopName && shopName.avgPrepareMin ? shopName.avgPrepareMin : 15) + ' 分钟后送达',
           }],
         };
-        require('../../sweep').pushMessage(ctx.d, 'order', '商家已发货',
-          '订单 ' + o.orderNo + ' 已由门店发出，正在为你配送。');
+        require('../../sweep').pushMessage(ctx.d, 'order', '骑手配送中',
+          '订单 ' + o.orderNo + ' 商家已接单，骑手正在赶往您的位置，请保持联系畅通。');
       }
 
       adminRules.pushAdminMessage(ctx.d, 'order',

@@ -212,6 +212,13 @@ Page({
 
   onGoodsTap: function (e) {
     const id = e.currentTarget.dataset.id;
+    // 失效商品（下架 / 售罄 / 已删除）不要跳详情：跳过去只会看到「商品不存在或已删除」，
+    // 回到购物车却还在列表里，用户会以为商品还在卖（反馈里的第 1 个问题就是这个观感）。
+    const item = cart.getItems().filter(function (i) { return String(i.goodsId) === String(id); })[0];
+    if (item && item.invalid) {
+      wx.showToast({ title: '该商品已失效，请在「管理」里删除后重新选购', icon: 'none' });
+      return;
+    }
     wx.navigateTo({ url: '/pages/goods-detail/index?goodsId=' + id + '&from=cart' });
   },
 });

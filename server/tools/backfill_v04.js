@@ -87,17 +87,19 @@ async function main() {
       });
     }
 
-    // ── 3. orders.fulfill_type：老订单显式标 0 ──
+    // ── 3. orders.fulfill_type：老路径订单只报告，不在这里改 ──
+    // 快递路径已整条删除（只保留 1 自提 / 2 商家配送），所以老订单标记成 0 没有意义，
+    // 应该直接清理：node tools/purge_legacy_path.js --apply
     if (!ADDRESSES_ONLY) {
-      const [res] = await conn.query(
-        'UPDATE orders SET fulfill_type = 0 WHERE fulfill_type IS NULL'
+      const [legacy] = await conn.query(
+        'SELECT COUNT(*) AS n FROM orders WHERE fulfill_type IS NULL OR fulfill_type NOT IN (1, 2)'
       );
       summary.push({
-        name: 'orders.fulfill_type',
-        total: 0,
-        fixable: 0,
+        name: 'orders（老路径快递单）',
+        total: Number(legacy[0].n),
+        fixable: Number(legacy[0].n),
         unfixable: 0,
-        note: '已把 NULL 的老订单显式标为 0（老农产物流路径），影响 ' + (res.affectedRows || 0) + ' 行',
+        note: '快递路径已删除，请执行 node tools/purge_legacy_path.js --apply 清理这些历史单与快递话术站内信',
       });
     }
 

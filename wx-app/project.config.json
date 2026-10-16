@@ -3,7 +3,7 @@
   "appid": "wx0e5fc786ec0c3dab",
   "projectname": "xiangzhu-youxuan-mp",
   "compileType": "miniprogram",
-  "libVersion": "3.5.0",
+  "libVersion": "3.17.3",
   "miniprogramRoot": "./",
   "setting": {
     "urlCheck": false,
@@ -74,12 +74,12 @@
   "packOptions": {
     "ignore": [
       {
-        "type": "folder",
-        "value": "preview"
+        "value": "preview",
+        "type": "folder"
       },
       {
-        "type": "file",
-        "value": "README.md"
+        "value": "README.md",
+        "type": "file"
       }
     ],
     "include": []

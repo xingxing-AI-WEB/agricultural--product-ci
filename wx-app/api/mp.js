@@ -31,8 +31,9 @@ module.exports = {
   getGoodsList: function (params) {
     return http.get('/api/mp/goods/list', params);
   },
-  getGoodsDetail: function (params) {
-    return http.get('/api/mp/goods/detail', params);
+  /** 商品详情；options.silent=true 时由页面自己决定失败文案（详情页要区分 404 与网络异常） */
+  getGoodsDetail: function (params, options) {
+    return http.get('/api/mp/goods/detail', params, options);
   },
   /** 批量取商品（购物车刷新价格/库存/失效态用） */
   getGoodsBatch: function (params) {

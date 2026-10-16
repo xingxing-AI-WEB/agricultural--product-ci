@@ -82,6 +82,13 @@ const api = require('../api/mp');
 const cartStore = require('../store/cart');
 const money = require('../utils/money');
 
+/**
+ * 本套件需要一个**可控的本地后端**（隔离数据、可反复重置），而 config 的 dev
+ * 现在指向云服务器（8.140.54.21）。这里只覆盖本次进程的 baseUrl，
+ * 小程序端的页面调用代码一行不动，契约断言才有意义。
+ */
+config.baseUrl = 'http://127.0.0.1:' + (process.env.PORT || '8080');
+
 let passed = 0;
 function ok(msg) {
   passed += 1;

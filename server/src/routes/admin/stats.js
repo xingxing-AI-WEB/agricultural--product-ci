@@ -45,7 +45,8 @@ module.exports = {
     auth: 'admin',
     perm: 'stats:stats:view',
     handle: function (ctx) {
-      const names = ['待付款', '待发货', '待收货', '售后中'];
+      // v0.4：status=1 是「待接单」（门店履约），不再是快递时代的「待发货」
+      const names = ['待付款', '待接单', '待收货', '售后中'];
       return [0, 1, 2, 5].map(function (s, i) {
         return {
           status: s,

@@ -923,7 +923,8 @@ PAGE_DATA['pages/order-confirm/index'] = {
     'totalText': '59.80', 'freightFen': 0, 'freightText': '0.00', 'payText': '59.80',
     'remark': '',
     'fulfillType': 1,
-    'freeShippingTip': '到店自提免配送费',
+    'fulfillText': '到店自提',
+    'feeNote': '自提免运费（不产生配送费）',
     'fulfillTip': '到店出示自提码，店员核销后完成订单',
     'address': None,
     'fulfillOptions': [

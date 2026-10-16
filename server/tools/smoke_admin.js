@@ -137,9 +137,10 @@ async function login(account) {
     console.log('② 工作台');
 
     const kpi = await call('GET', '/api/admin/dashboard/kpi', null, superToken);
-    hasFields(kpi, ['todayOrder', 'todayOrderDelta', 'todayAmountFen', 'todayAmountDelta', 'pendingShip',
-      'pendingShipOverdue', 'charityIncomeTotalFen', 'farmerCount', 'villageCount'], 'DashboardKpi');
-    ok('KPI 9 个字段齐备（今日订单 ' + kpi.todayOrder + ' / 待发货 ' + kpi.pendingShip + ' / 帮扶农户 ' + kpi.farmerCount + '）');
+    // v0.4：「待发货」口径改为门店履约的「待接单」（pendingAccept / pendingAcceptOverdue）
+    hasFields(kpi, ['todayOrder', 'todayOrderDelta', 'todayAmountFen', 'todayAmountDelta', 'pendingAccept',
+      'pendingAcceptOverdue', 'charityIncomeTotalFen', 'farmerCount', 'villageCount'], 'DashboardKpi');
+    ok('KPI 9 个字段齐备（今日订单 ' + kpi.todayOrder + ' / 待接单 ' + kpi.pendingAccept + ' / 帮扶农户 ' + kpi.farmerCount + '）');
 
     const trend = await call('GET', '/api/admin/dashboard/trend', null, superToken, { days: 14 });
     hasFields(trend, ['dates', 'amounts', 'orders'], 'TrendData');
@@ -233,13 +234,17 @@ async function login(account) {
     const od = await call('GET', '/api/admin/order/detail', null, superToken, { orderNo: pendingOrder.orderNo });
     hasFields(od, ['orderNo', 'status', 'buyerName', 'buyerPhone', 'address', 'items', 'goodsAmountFen',
       'freightFen', 'payAmountFen', 'farmerIncomeFen', 'createTime', 'payTime', 'shipTime', 'expressCompany',
-      'expressNo', 'urgeCount', 'refundReason', 'refundRemark', 'refundVoucher', 'afterSaleResult', 'shipOverdue'], 'OrderDetail');
+      'expressNo', 'urgeCount', 'refundReason', 'refundRemark', 'refundVoucher', 'afterSaleResult', 'acceptOverdue'], 'OrderDetail');
     assert.ok(od.buyerPhone.indexOf('****') > -1, '买家手机号应脱敏');
     ok('订单详情 21 个字段齐备（手机号脱敏，农户收益 ' + (od.farmerIncomeFen / 100).toFixed(2) + ' 元）');
 
-    const companies = await call('GET', '/api/admin/express/companies', null, superToken);
-    assert.ok(companies.length >= 5);
-    ok('快递公司字典 ' + companies.length + ' 家');
+    // v0.4：独立的「订单发货 / 快递公司 / 物流轨迹」接口已下线 ——
+    // 发货语义并入门店履约（自提核销 / 商家配送 = 接单即发货），详见 smoke_fulfill.js
+    const legacyShip = await api('POST', '/api/admin/order/ship', {
+      orderNo: pendingOrder.orderNo, expressCompany: '顺丰速运', expressNo: 'SF1',
+    }, superToken);
+    assert.strictEqual(legacyShip.code, 40400, '旧「订单发货」接口应已下线（发货统一走履约接单）');
+    ok('旧「订单发货 / 快递公司 / 物流轨迹」接口已下线（统一走履约管理 → 履约接单）');
 
     // 待付款订单：催付 2 次后应达上限
     if (pendingOrder.status === 0) {
@@ -250,25 +255,6 @@ async function login(account) {
       const u3 = await api('POST', '/api/admin/order/urge', { orderNo: pendingOrder.orderNo }, superToken);
       assert.notStrictEqual(u3.code, 0, '第 3 次催付应被拦');
       ok('催付限次规则生效（2 次后拦截：' + u3.message + '）');
-    }
-
-    // 发货：走一笔待发货订单
-    const shipTarget = orderList.list.filter(function (o) { return o.status === 1; })[0];
-    if (shipTarget) {
-      const shipped = await call('POST', '/api/admin/order/ship', {
-        orderNo: shipTarget.orderNo, expressCompany: '顺丰速运', expressNo: 'SF1234567890',
-      }, superToken);
-      assert.strictEqual(shipped.status, 2);
-      assert.strictEqual(shipped.expressCompany, '顺丰速运');
-      const reShip = await api('POST', '/api/admin/order/ship', {
-        orderNo: shipTarget.orderNo, expressCompany: '中通快递', expressNo: 'ZT1',
-      }, superToken);
-      assert.notStrictEqual(reShip.code, 0, '重复发货应被拦');
-      ok('发货成功 + 重复发货拦截（CAS 幂等）');
-
-      const trace = await call('GET', '/api/admin/express/trace', null, superToken, { orderNo: shipTarget.orderNo });
-      assert.ok(trace.length >= 1 && trace[0].time && trace[0].text, '物流轨迹字段齐备');
-      ok('物流轨迹 ' + trace.length + ' 条（最新在上）');
     }
 
     console.log('========================================================');

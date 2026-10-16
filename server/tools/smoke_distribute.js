@@ -442,8 +442,14 @@ async function adminLogin() {
     assert.strictEqual(sumA.level, 1);
     assert.strictEqual(sumA.withdrawEnabled, false, '运营台账也必须标明不打款');
     assert.ok(sumA.pendingFen >= c.amountFen, '待解冻金额应含这笔佣金');
-    assert.strictEqual(sumA.recordCount, 1);
-    assert.ok(sumA.top.length >= 1 && sumA.top[0].userId === A_ID, 'Top 受益人应为 A');
+    // 种子库自带 3 条分销佣金（运营端台账演示：可提现 / 冻结中 / 已失效各一条），
+    // 这里断言的是「在种子基础上新增了本单这一条」，而不是「全库只有一条」
+    const seedDistCount = dump.commissionRecords.filter(function (r) {
+      return r.commissionType === E.commissionType.DIST;
+    }).length;
+    assert.strictEqual(sumA.recordCount, seedDistCount + 1, '台账应新增本单这一条分销佣金');
+    const topA = sumA.top.filter(function (t) { return t.userId === A_ID; })[0];
+    assert.ok(topA && topA.frozenFen >= c.amountFen, '受益 A 应在台账 Top 榜且含本单冻结佣金');
     assert.ok(/只记账/.test(sumA.notice), '应明确只记账说明');
     ok('GET /commission/summary：待解冻 ¥' + sumA.pendingText + ' / 受益人 ' + sumA.distributorCount +
       ' 个 / withdrawEnabled=false');

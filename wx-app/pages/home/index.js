@@ -59,8 +59,10 @@ Page({
     location.current({
       silent: true,
       done: function (loc) {
-        self.applyLocation(loc);
-        self.loadNearby({ force: true });
+        // 注意：回调里用 this（下面 .bind(this) 绑定到页面实例），
+        // 本方法内没有 const self = this，写 self 会抛 undefined
+        this.applyLocation(loc);
+        this.loadNearby({ force: true });
         api.reportLocation(location.toParams(loc)).catch(function () {});
       }.bind(this),
     });

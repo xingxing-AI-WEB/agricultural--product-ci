@@ -23,7 +23,10 @@ Page({
     totalText: '0.00',
     freightText: '0.00',
     payText: '0.00',
-    freeShippingTip: '',
+    /** 费用说明：任何情况下都给出一句人话，不留空块（旧实现只有未选履约时才有值） */
+    feeNote: '',
+    /** 配送方式文案 */
+    fulfillText: '待选择',
     remark: '',
     submitting: false,
     loading: true,
@@ -124,7 +127,50 @@ Page({
       };
     });
     this.setItems(sel);
-    return Promise.resolve();
+    // 本地购物车可能是「列表卡片快捷加购」来的（旧数据没有 shopId），
+    // 这里再按服务端口径刷一次门店归属/履约方式，避免误报「部分商品未关联门店」。
+    return this.refreshItemsFromServer();
+  },
+
+  /** 用服务端口径（goods/batch）刷新购物车条目的门店归属 / 履约能力 / 实时价 */
+  refreshItemsFromServer: function () {
+    const self = this;
+    const items = this.data.items || [];
+    if (!items.length) return Promise.resolve();
+    const ids = items.map(function (i) { return i.goodsId; });
+    return api
+      .getGoodsBatch({ goodsIds: ids.join(',') })
+      .then(function (map) {
+        const fresh = self.data.items.map(function (i) {
+          const g = (map || {})[i.goodsId];
+          if (!g) return i;
+          const sku = (g.skus || []).filter(function (s) { return String(s.skuId) === String(i.skuId); })[0];
+          const price = sku ? sku.price : i.price;
+          const shopId = Number(g.shopId || 0);
+          return Object.assign({}, i, {
+            name: g.name || i.name,
+            image: g.mainImage || i.image,
+            price: price,
+            priceText: money.fen2yuan(price),
+            shopId: shopId,
+            isCommunity: shopId > 0,
+            fulfillTypes: g.fulfillTypes || [],
+          });
+        });
+        // 门店归属/履约方式没变就不重复拉一次履约选项（避免结算页闪一下）
+        const shopChanged = fresh.some(function (f, idx) {
+          const old = items[idx] || {};
+          return Number(f.shopId) !== Number(old.shopId)
+            || String((f.fulfillTypes || []).join(',')) !== String((old.fulfillTypes || []).join(','));
+        });
+        self.setData({ items: fresh }, function () {
+          if (shopChanged) self.resolveFulfill();
+          else self.calcAmount();
+        });
+      })
+      .catch(function () {
+        // 刷新失败不阻塞：按本地数据继续（服务端下单时还会再校验一次）
+      });
   },
 
   setItems: function (items) {
@@ -156,12 +202,17 @@ Page({
 
     const noShop = items.filter(function (i) { return !i.shopId; });
     if (noShop.length) {
+      const names = noShop.slice(0, 2).map(function (i) { return '「' + i.name + '」'; }).join('');
       this.setData({
         isCommunity: false,
         shopId: 0,
         fulfillOptions: [],
         fulfillType: 0,
-        crossShopTip: '部分商品未关联门店，暂时无法下单',
+        shopName: '',
+        shopAddress: '',
+        distanceText: '',
+        crossShopTip: names + (noShop.length > 2 ? '等商品' : '商品')
+          + '暂未配置履约门店，无法选择自提 / 配送，暂时无法下单。已反馈运营补配门店，请稍后再试。',
       });
       return;
     }
@@ -231,18 +282,33 @@ Page({
   /** 金额试算（费用按所选履约方式取服务端给的费用） */
   calcAmount: function () {
     const total = this.data.items.reduce(function (s, i) { return s + i.price * i.qty; }, 0);
-    const isCom = this.data.isCommunity && this.data.fulfillType > 0;
+    const isCom = this.data.isCommunity;
+    const ft = this.data.fulfillType;
     let freight = 0;
-    let freeTip = '';
+    let feeNote = '';
+    let fulfillTip = '';
 
-    if (isCom) {
+    if (isCom && ft > 0) {
       const opt = (this.data.fulfillOptions || []).filter(function (o) {
-        return o.type === this.data.fulfillType;
+        return o.type === ft;
       }, this)[0];
       freight = opt && opt.available ? Number(opt.feeFen || 0) : 0;
-      freeTip = opt ? opt.desc || '' : '';
+      // 费用说明：自提免运费 / 门店配送费口径（含满额免配送费）
+      feeNote = ft === 1
+        ? '自提免运费（不产生配送费）'
+        : (opt && opt.desc ? opt.desc : (freight === 0 ? '免配送费' : '配送费 ¥' + money.fen2yuan(freight)));
+      fulfillTip = ft === 1
+        ? '商家接单后生成 6 位自提码，到店出示给店员核销即可'
+        : (this.data.distanceText
+          ? '门店距你约 ' + this.data.distanceText + '，接单后由门店配送上门'
+          : '接单后由门店配送上门');
     } else if (this.data.isCommunity) {
-      freeTip = this.data.crossShopTip || '请选择履约方式';
+      // 跨店拦截时把原因写在费用说明里；否则提示「先选履约方式」
+      feeNote = this.data.crossShopTip || '请先选择到店自提或商家配送，配送费按门店标准收取';
+      fulfillTip = '';
+    } else {
+      // 没有门店归属（数据未配全）：把原因写在费用说明里，不留一块空白
+      feeNote = this.data.crossShopTip || '暂无可用的履约方式';
     }
 
     const pay = total + freight;
@@ -253,12 +319,9 @@ Page({
       totalText: money.fen2yuan(total),
       freightText: freight === 0 ? '免配送费' : money.fen2yuan(freight),
       payText: money.fen2yuan(pay),
-      freeShippingTip: freeTip,
-      fulfillTip: isCom && this.data.fulfillType === 1
-        ? '自提免配送费，请到店出示自提码取货'
-        : (isCom && this.data.fulfillType === 2
-          ? (this.data.distanceText ? '门店距你约 ' + this.data.distanceText : '') + '，由门店配送上门'
-          : ''),
+      feeNote: feeNote,
+      fulfillTip: fulfillTip,
+      fulfillText: ft === 1 ? '到店自提' : (ft === 2 ? '商家配送' : (isCom ? '待选择' : '暂不可用')),
     });
   },
 
@@ -302,7 +365,14 @@ Page({
 
     // 社区路径：跨店 / 未选履约方式直接拦
     if (this.data.crossShopTip) {
-      wx.showToast({ title: this.data.crossShopTip, icon: 'none' });
+      // 用弹窗而不是 Toast：这段话说的是「为什么下不了单」，两行 Toast 会被截断
+      wx.showModal({
+        title: '暂时无法下单',
+        content: this.data.crossShopTip,
+        showCancel: false,
+        confirmText: '知道了',
+        confirmColor: '#2E6B4A',
+      });
       return;
     }
     if (!this.data.fulfillType) {

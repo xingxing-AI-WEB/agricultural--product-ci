@@ -94,7 +94,11 @@ function handleRequest(req, res) {
       fail(res, 50000, '健康检查失败：' + e.message);
     });
   }
-
+ // 路径重写：前端 /admin/xxx → 后端 /api/admin/xxx
+  if (url.pathname.startsWith('/admin/')) {
+    url
+.pathname = '/api' + url.pathname;
+  }
   // 静态资源（运营端构建产物 admin/dist，可选）：非 /api/* 才有机会命中
   if (url.pathname.indexOf('/api/') !== 0) {
     if (staticServer.serveAsset(req, res, url.pathname)) return;
@@ -186,6 +190,16 @@ const server = http.createServer(function (req, res) {
 
 /** 先初始化存储（MySQL 需要先建表并载入数据），再开始监听 */
 store.init().then(function () {
+  // v0.4 社区电商数据自检：门店缺失 / 商品未挂门店时，C 端结算页会直接下不了单
+  // （提示「部分商品未关联门店，暂时无法下单」）。这里按 seed 的确定性规则补齐，
+  // 只补不删、可重复执行；如需人工介入，置 XZ_AUTO_REPAIR_COMMUNITY=false 只告警不写库。
+  return require('./communityData').ensureData(store).then(function (r) {
+    // 老路径（快递）残留只报警、绝不自动删数据（删订单要走 purge_legacy_path.js --apply）
+    return require('./legacyCleanup').inspect(store).then(function (l) {
+      return { community: r, legacy: l };
+    });
+  });
+}).then(function (repair) {
   sweep.start();
   server.listen(PORT, function () {
     const target = store.describe();
@@ -200,6 +214,8 @@ store.init().then(function () {
     console.log('  微信登录  : ' + (auth.wxConfigured ? '已配置 appid/secret（走真实 code2session）' : '未配置（使用确定性 demo openid）'));
     console.log('  演示自动接单/自动过审 : ' + (process.env.XZ_DEMO_AUTO_SHIP === 'false' ? '接单已关闭' : '接单开启') +
       ' / ' + (process.env.XZ_DEMO_AUTO_CERT === 'false' ? '过审已关闭' : '过审开启'));
+    if (repair && repair.community) console.log('  社区数据自检 : ' + repair.community.message);
+    if (repair && repair.legacy && repair.legacy.needed) console.log('  老路径残留   : ' + repair.legacy.message);
     // 记录 PID（按端口命名，避免测试用的临时实例覆盖主服务的 PID 文件）
     try {
       const fs = require('fs');

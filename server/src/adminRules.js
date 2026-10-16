@@ -340,6 +340,8 @@ function adminOrderRow(o, d) {
 
 function adminOrderDetail(o, d) {
   const fv = d ? rules.fulfillView(o, d) : null;
+  // 只有商家配送单才有配送轨迹：老路径历史单里的快递公司 / 运单号不再下发
+  const isDelivery = Number(o.fulfillType || 0) === 2;
   return {
     orderNo: o.orderNo,
     status: o.status,
@@ -354,7 +356,7 @@ function adminOrderDetail(o, d) {
     shopName: fv ? fv.shopName : '',
     shopAddress: fv ? fv.shopAddress : '',
     pickupCode: fv ? fv.pickupCode : '',
-    expressTraces: (o.express && o.express.traces) || [],
+    expressTraces: isDelivery ? ((o.express && o.express.traces) || []) : [],
     items: (o.items || []).map(function (it) {
       return Object.assign({}, it, {
         priceYuan: round2(it.price / 100),
@@ -368,8 +370,8 @@ function adminOrderDetail(o, d) {
     createTime: util.formatTime(o.createTime, 'YYYY-MM-DD HH:mm:ss'),
     payTime: o.payTime ? util.formatTime(o.payTime, 'YYYY-MM-DD HH:mm:ss') : '',
     shipTime: o.shipTime ? util.formatTime(o.shipTime, 'YYYY-MM-DD HH:mm:ss') : '',
-    expressCompany: (o.express && o.express.company) || '',
-    expressNo: (o.express && o.express.no) || '',
+    expressCompany: isDelivery ? ((o.express && o.express.company) || '') : '',
+    expressNo: isDelivery ? ((o.express && o.express.no) || '') : '',
     urgeCount: o.urgeCount || 0,
     urgeTimes: o.urgeTimes || [],
     refundReason: (o.refund && o.refund.reason) || '',
