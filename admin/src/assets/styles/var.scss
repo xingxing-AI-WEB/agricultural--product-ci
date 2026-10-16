@@ -27,6 +27,12 @@ $blue-100: #eaf1f8;
 $radius: 14px;
 $shadow: 0 6px 20px rgba(52, 60, 44, 0.08);
 
+/* ------------------------------ 字体体系 ------------------------------ */
+/* 正文字体：Noto Sans SC（本地 webfont，@fontsource 按需分片加载） */
+$font-sans: 'Noto Sans SC', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+/* 展示字体：品牌标题 / 大数字 / 价格，衬线更有质感 */
+$font-serif: 'Noto Serif SC', 'Source Han Serif SC', Georgia, 'Times New Roman', serif;
+
 :root {
   --green-900: #{$green-900};
   --green-800: #{$green-800};
@@ -50,4 +56,21 @@ $shadow: 0 6px 20px rgba(52, 60, 44, 0.08);
   --blue-100: #{$blue-100};
   --shadow: #{$shadow};
   --radius: #{$radius};
+
+  /* 字体族 */
+  --font-sans: #{$font-sans};
+  --font-serif: #{$font-serif};
+
+  /* 字号阶梯（12 辅助 / 13 表格与次级 / 14 正文 / 16 面板题 / 20 页题 / 28 数据大屏） */
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --fs-num: 28px;
+
+  /* 字重阶梯 */
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-bold: 700;
 }

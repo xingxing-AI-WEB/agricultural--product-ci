@@ -5,6 +5,13 @@ import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import 'element-plus/dist/index.css'
 
+/* 本地 webfont（@fontsource 按 unicode-range 分片，浏览器只加载用到的字形） */
+import '@fontsource/noto-sans-sc/400.css'
+import '@fontsource/noto-sans-sc/500.css'
+import '@fontsource/noto-sans-sc/700.css'
+import '@fontsource/noto-serif-sc/600.css'
+import '@fontsource/noto-serif-sc/700.css'
+
 import App from './App.vue'
 import router from './router'
 import { permDirective } from './directives/permission'
