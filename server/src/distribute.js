@@ -1,11 +1,11 @@
 /**
- * M4 · 一级分销规则（只记账）
+ * M4 · 一级分销规则（只记账，转爱心值）
  *
  * 口径（与设计文档一致，用户已确认）：
  *   - 只做一级分销，不做二级/三级，不做拉人头奖励，不收入门费
- *   - 佣金比例 5%（config.BIZ.dist.commissionRate）
+ *   - 佣金比例没有硬编码：一律读结算配置层（三科目 + 佣金池，三层就近生效）
  *   - 计佣基数：商品金额（不含运费），与农户收益口径分开，避免用运费抽佣
- *   - 订单「完成」时才计佣，随后冻结 7 天 → 可提现
+ *   - 订单「完成」时才计佣，随后冻结 T+N 天 → 解冻转爱心值（单轨，不发现金）
  *   - 退款 / 售后通过 → 该单佣金置失效（status=3）
  *   - 本期只记账，不打款：withdrawEnabled=false，接口一律不下发提现入口
  *
@@ -153,17 +153,6 @@ function bindInvite(ctx, code) {
   return { userId: ctx.user.userId, inviterUserId: inviter.userId };
 }
 
-/**
- * 计佣基数
- * 只算商品金额，不含运费（config.BIZ.dist.includeFreight=false）
- * 门店自营商品没有农户收益，但分销佣金照算，基数同样是商品金额。
- */
-function calcBaseFen(order) {
-  const goods = Number(order.totalAmount || 0);
-  if (D.includeFreight) return goods + Number(order.freightAmount || 0);
-  return goods;
-}
-
 function distOf(d, userId) {
   const id = Number(userId || 0);
   if (!id) return null;
@@ -213,7 +202,7 @@ function pushCommission(d, fields, now, freezeUntil) {
 }
 
 /**
- * 订单完成 → 按结算快照的佣金池份额记账（新口径，单轨）
+ * 订单完成 → 按结算快照的佣金池份额记账（唯一计佣口径）
  *
  *   P（直接推广员）有有效直属上级 U → P 记佣金池 − U 的份额、U 记推荐奖励
  *   P 无上级 / 上级失效           → P 记佣金池全额（钱不会凭空消失）
@@ -224,9 +213,11 @@ function pushCommission(d, fields, now, freezeUntil) {
  *
  * 快照已配置但佣金池没配（poolFen 为空）→ 不计佣，返回 null。
  *
+ * @param {number} [baseTime] 冻结期起算点（默认当前时间）；补算补记时传确认收货时间，
+ *                            避免「配置晚上线 → 爱心值凭空多冻 T+N 天」
  * @returns {Array|null} 本次新建的佣金记录
  */
-function createPoolSplit(ctx, order, snap) {
+function createPoolSplit(ctx, order, snap, baseTime) {
   const d = ctx.d;
   const poolFen = Number(snap && snap.poolFen);
   if (!(poolFen > 0)) return null;
@@ -268,7 +259,8 @@ function createPoolSplit(ctx, order, snap) {
   const now = Date.now();
   const days = snap.settleDays === null || snap.settleDays === undefined
     ? Number(D.freezeDays) : Number(snap.settleDays);
-  const freezeUntil = now + days * 24 * 3600 * 1000;
+  const start = Number(baseTime || 0) || now;
+  const freezeUntil = start + days * 24 * 3600 * 1000;
   const created = [];
 
   if (selfFen > 0 && !hasCommission(d, order.orderNo, inviterUserId, 'self')) {
@@ -299,84 +291,26 @@ function createPoolSplit(ctx, order, snap) {
 }
 
 /**
- * 订单完成 → 生成佣金（冻结 7 天）—— 过渡期旧口径
+ * 订单完成 → 计提佣金（唯一入口，T7 已删过渡期 5% 旧口径）
  *
- * 三处硬编码（INCOME_RATE / platform_rate / dist.commissionRate）尚未清理，
- * 且结算配置未就绪时订单不能「确认收货后一无所有」，故暂按老规则 5% 记账。
- * 工单 T7 清理硬编码时删除本函数；此前生成的记录由 T6 补算作业作废后按佣金池重算。
+ * 口径派发：
+ *   快照已配置 → 按佣金池拆分记账（单轨：只作爱心值基数 + 冻结控制）
+ *   快照挂起   → 不记账，等配置补齐后由分账引擎在补算成功时补记
+ *   无快照 / 已回冲 → 不记账
  *
- * 幂等：同一订单同一类型只生成一次，重复调用直接跳过。
+ * 为什么「挂起不记账」而不是兜一个默认比例：
+ *   兜底比例会让账上多出一笔事后无法解释的佣金；补算路径
+ *   （settlementEngine.runDue → recalc → createPoolSplit）能用成交时点口径补记，
+ *   且冻结期从确认收货起算，不会因为配置晚上线而二次冻结。
  *
- * @returns {object|null} 新建的佣金记录；未计佣返回 null
+ * @returns {Array|null} 新建的佣金记录；不满足计佣条件返回 null
  */
-function createLegacyCommission(ctx, order) {
-  const d = ctx.d;
-  if (!d.commissionRecords) d.commissionRecords = [];
-
-  // v0.4 全部为社区履约单（自提/配送），均参与分销，本期不区分履约方式
-  const inviterUserId = Number(order.inviterUserId || 0);
-  if (!inviterUserId) return null;
-  if (inviterUserId === order.userId) return null; // 自购不计佣
-
-  // 幂等：该订单已存在分销佣金则不重复生成
-  const dup = d.commissionRecords.filter(function (c) {
-    return c.orderNo === order.orderNo && c.commissionType === E.commissionType.DIST;
-  })[0];
-  if (dup) return null;
-
-  const inviter = (d.distributors || []).filter(function (x) {
-    return x.userId === inviterUserId;
-  })[0];
-  // 邀请人分销身份被停用 / 风控锁定 → 不计佣
-  if (inviter && (Number(inviter.status) !== 1 || inviter.isLocked === false)) return null;
-
-  const baseFen = calcBaseFen(order);
-  if (baseFen <= 0) return null;
-  if (Number(D.minBaseFen) > 0 && baseFen < Number(D.minBaseFen)) return null;
-
-  const amountFen = Math.round(baseFen * Number(D.commissionRate));
-  if (amountFen <= 0) return null;
-
-  const now = Date.now();
-  d.seq.commission = (d.seq.commission || 0) + 1;
-  const rec = {
-    id: d.seq.commission,
-    orderNo: order.orderNo,
-    orderItemId: 0,
-    fromUserId: order.userId,
-    toUserId: inviterUserId,
-    commissionType: E.commissionType.DIST,
-    distLevel: Number(D.level),
-    shareRole: 'self',
-    agentId: 0,
-    shopId: Number(order.shopId || 0),
-    baseFen: baseFen,
-    rate: Number(D.commissionRate),
-    amountFen: amountFen,
-    // 冻结中，等 freezeUntil 到期后才转可提现
-    status: E.commissionStatus.FROZEN,
-    freezeUntil: now + D.freezeMs,
-    settleId: '',
-    createTime: utilFormat(now),
-    // 仅记账，本期无打款单号
-    settleNo: '',
-  };
-  d.commissionRecords.unshift(rec);
-  return rec;
-}
-
-/**
- * 订单完成 → 计提佣金（口径派发）
- *
- * 结算快照已配置 → 按佣金池拆分（单轨，转爱心值基数）
- * 无快照 / 快照挂起 → 过渡期旧口径 5%（T7 删除）
- */
-function createCommissionOnDone(ctx, order) {
+function createCommissionOnDone(ctx, order, baseTime) {
   const snap = require('./settlementSnapshot').find(ctx.d, order.orderNo);
-  if (snap && snap.status !== require('./settlementSnapshot').STATUS.PENDING_CONFIG) {
-    return createPoolSplit(ctx, order, snap);
-  }
-  return createLegacyCommission(ctx, order);
+  if (!snap) return null;
+  const S = require('./settlementSnapshot').STATUS;
+  if (snap.status !== S.CONFIGURED && snap.status !== S.SETTLED) return null;
+  return createPoolSplit(ctx, order, snap, baseTime);
 }
 
 /** 退款 / 售后通过 → 该单佣金置失效 */
@@ -437,6 +371,26 @@ function commissionView(c) {
   };
 }
 
+/**
+ * 当前生效的推广员科目比例（万分比，L1 全局口径）
+ *
+ * T7 起不再有 dist.commissionRate 这个硬编码常量：对外展示与费率校验
+ * 一律读结算配置层；未配置返回 null，由调用方显示「未配置」而不是兜默认值。
+ */
+function promoterRateBpOf(d) {
+  const bp = require('./settlementConfig').effective(d, {}).config.promoterRateBp;
+  if (bp === null || bp === undefined) return null;
+  const n = Number(bp);
+  return isFinite(n) ? n : null;
+}
+
+/** 比例文案：万分比 → '20%' / '12.5%'；未配置返回 '未配置' */
+function promoterRateText(d) {
+  const bp = promoterRateBpOf(d);
+  if (bp === null) return '未配置';
+  return (bp / 100).toFixed(2).replace(/\.?0+$/, '') + '%';
+}
+
 /** 我的佣金汇总（服务端唯一口径，前端只展示） */
 function summaryOf(d, userId) {
   const list = (d.commissionRecords || []).filter(function (c) { return c.toUserId === userId; });
@@ -457,8 +411,9 @@ function summaryOf(d, userId) {
     settledText: (sum(settled) / 100).toFixed(2),
     invalidFen: sum(invalid),
     invalidText: (sum(invalid) / 100).toFixed(2),
-    rate: Number(D.commissionRate),
-    rateText: (Number(D.commissionRate) * 100).toFixed(0) + '%',
+    // 比例不再来自硬编码常量：读结算配置层，未配置时 rate=null / rateText='未配置'
+    rate: promoterRateBpOf(d) === null ? null : promoterRateBpOf(d) / 10000,
+    rateText: promoterRateText(d),
     freezeDays: Number(D.freezeDays),
     // 本期只记账，不开放提现
     withdrawEnabled: !!BIZ.platform.withdrawEnabled,
@@ -480,11 +435,11 @@ module.exports = {
   ensureDistributor: ensureDistributor,
   isCodeTaken: isCodeTaken,
   bindInvite: bindInvite,
-  calcBaseFen: calcBaseFen,
   distOf: distOf,
   createPoolSplit: createPoolSplit,
-  createLegacyCommission: createLegacyCommission,
   createCommissionOnDone: createCommissionOnDone,
+  promoterRateBpOf: promoterRateBpOf,
+  promoterRateText: promoterRateText,
   invalidateByOrder: invalidateByOrder,
   sweepFreeze: sweepFreeze,
   commissionView: commissionView,

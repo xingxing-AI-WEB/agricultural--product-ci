@@ -10,6 +10,7 @@ const fulfill = require('../fulfill');
 const config = require('../config');
 const distribute = require('../distribute');
 const settlementSnapshot = require('../settlementSnapshot');
+const settlementConfig = require('../settlementConfig');
 const { bizError } = require('../http');
 
 /** 购物车行：附带实时价格 / 库存 / 失效标记 */
@@ -193,7 +194,22 @@ module.exports = {
         const sku = rules.findSku(it.skuId);
         if (!g || !sku || g.status !== 1) throw bizError(40004, '商品已下架，请重新选择');
         const qty = Math.max(1, Math.min(rules.CONST.MAX_CART_QTY, parseInt(it.qty, 10) || 1));
-        if (sku.stock < qty) throw bizError(40005, '「' + g.name + '」库存不足');
+        if (sku.stock < qty) {
+          // 售罄与「库存不足」分开报：售罄是商品级状态，前端要据此隐藏推广/分享入口
+          throw bizError(40005, rules.isSoldOut(ctx.d, g.goodsId)
+            ? '「' + g.name + '」已售罄'
+            : '「' + g.name + '」库存不足');
+        }
+        /*
+         * 农户到手 = 该行命中的「供货方科目」比例 × 行金额（T7 起不再有农户到手率硬编码）。
+         * 逐行取配置：单品/品类单独配了比例时，农户收益也跟着变，与分账口径同源。
+         * 三科目未配置期间落 0（不兜默认值），运营端配好比例后新订单自动生效。
+         */
+        const effCfg = settlementConfig.effective(ctx.d, {
+          categoryKey: String(g.categoryKey || ''),
+          skuId: sku.skuId,
+        }).config;
+        const supplierBp = effCfg.supplierRateBp;
         items.push({
           goodsId: g.goodsId,
           skuId: sku.skuId,
@@ -204,8 +220,9 @@ module.exports = {
           qty: qty,
           farmerId: g.farmerId,
           farmerName: g.farmerName,
-          // 农户收益口径与运营端结算共用同一比例（rules.CONST.INCOME_RATE）
-          farmerIncome: Math.round(sku.price * qty * rules.CONST.INCOME_RATE),
+          farmerIncome: supplierBp === null || supplierBp === undefined
+            ? 0
+            : Math.round(sku.price * qty * Number(supplierBp) / 10000),
         });
       }
 

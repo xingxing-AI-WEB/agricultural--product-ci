@@ -200,6 +200,7 @@ server/
 │  ├─ smoke_commission_split.js    佣金池拆分自测（支付即推广员/A→B→C→D/自购抵扣）
 │  ├─ smoke_love_value.js         爱心值自测（10:1 换算/解冻计入/失效不计入/余额校验）
 │  ├─ smoke_settlement_engine.js  自动分账自测（到期分账/补算/退款回冲/收款方恒 2）
+│  ├─ smoke_goods_l3_cleanup.js   单品覆盖与清理自测（L3 就近命中/售罄停分发/硬编码清零）
 │  ├─ ui_check.js         CDP 驱动无头 Chrome 的运营端 UI 冒烟（登录 + 逐页截图）
 │  └─ reset_db.js         数据重置
 ├─ scripts/               运维脚本：start/stop-server、install/uninstall-service、nginx.conf.example
@@ -328,6 +329,11 @@ node tools/backup_db.js --keep 30 --out D:\bak
 | 提交人不可自审（内容一级审核） | `routes/admin/charity.js` |
 | 结算生成时批量抵扣欠款（Q18/Q21） | `routes/admin/settlement.js` |
 | 发货 / 催付幂等与限次（48h 超时、催付 ≤2 次） | `routes/admin/order.js` |
+| 分账比例唯一来源（三科目 / 佣金池 / T+N / 汇率） | `settlementConfig.effective`（三层就近生效，**无硬编码比例**） |
+| 成交即定格：配置事后改动不影响已成交订单 | `settlementSnapshot.record`（一单一快照，行级留痕） |
+| 售罄商品停止推广分发（US29） | `rules.isSoldOut` + `goods/detail` 的 `promotion` 段（售罄不下发比例、不可下单） |
+| 单品比例覆盖（L3） | `GET /api/admin/settlement-config/goods`（只回显生效值 + 覆盖项，不预置默认值） |
+| 自动分账与退款回冲（借贷平衡） | `settlementEngine.runDue` / `reverse`（现金收款方恒 2：供货方 + 平台） |
 
 ---
 

@@ -1,7 +1,36 @@
 /** 分类 / 商品 / 搜索（7.2、7.3） */
 
 const rules = require('../rules');
+const distribute = require('../distribute');
 const { bizError } = require('../http');
+
+/**
+ * 推广承诺面（US29）
+ *
+ * 商家口径：商品售罄后自动停止佣金分发，避免卖空后仍产生推广承诺。
+ * 落地为「不再向分享页/推广入口下发承诺」——售罄时 enabled=false 且比例置空，
+ * 前端据此隐藏「分享得爱心值」。已成交订单的快照与佣金不受影响：
+ * 那是成交时点已经产生的承诺，事后取消等于单方改约。
+ */
+function promotionOf(d, g, soldOut) {
+  if (soldOut) {
+    return {
+      enabled: false,
+      soldOut: true,
+      reason: '该商品已售罄，已停止推广分发',
+      promoterRateText: '',
+      promoterRateConfigured: false,
+    };
+  }
+  const bp = distribute.promoterRateBpOf(d);
+  return {
+    enabled: true,
+    soldOut: false,
+    reason: '',
+    promoterRateText: distribute.promoterRateText(d),
+    promoterRateConfigured: bp !== null,
+  };
+}
 
 /** 商品所属门店摘要（老路径商品返回 null） */
 function shopBriefOf(d, g) {
@@ -44,7 +73,7 @@ module.exports = {
       else if (q.sort === 'price_asc') list = list.slice().sort(function (a, b) { return a.price - b.price; });
       else if (q.sort === 'price_desc') list = list.slice().sort(function (a, b) { return b.price - a.price; });
       else list = list.slice().sort(function (a, b) { return b.sort - a.sort; });
-      return rules.paginate(list.map(rules.briefGoods), q.pageNum, q.pageSize);
+      return rules.paginate(list.map(function (g) { return rules.briefGoods(g, ctx.d); }), q.pageNum, q.pageSize);
     },
   },
 
@@ -53,6 +82,7 @@ module.exports = {
       const g = rules.findGoods(ctx.q.goodsId);
       if (!g) throw bizError(40401, '商品不存在或已删除');
       const farmer = ctx.d.farmers.filter(function (f) { return f.farmerId === g.farmerId; })[0] || {};
+      const soldOut = rules.isSoldOut(ctx.d, g.goodsId);
       return {
         goodsId: g.goodsId,
         name: g.name,
@@ -63,6 +93,8 @@ module.exports = {
         tags: g.tags,
         services: g.services,
         stock: g.stock,
+        soldOut: soldOut,
+        promotion: promotionOf(ctx.d, g, soldOut),
         status: g.status,
         desc: g.desc,
         categoryKey: g.categoryKey,
@@ -100,6 +132,8 @@ module.exports = {
           name: g.name,
           mainImage: g.mainImage,
           stock: g.stock,
+          // 售罄即停止推广分发（购物车/结算页据此置灰并隐藏分享入口）
+          soldOut: rules.isSoldOut(ctx.d, g.goodsId),
           status: g.status,
           // v0.4 社区电商：购物车刷新要带回门店归属，否则结算页无法分流履约方式
           shopId: Number(g.shopId || 0),

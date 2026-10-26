@@ -266,13 +266,14 @@ const L1 = {
     assert.strictEqual(d5.commissionRecords.length, 0);
     ok('自购（无上级）不计佣：佣金改为货款抵扣');
 
-    console.log("⑤ 快照挂起时的过渡口径");
+    console.log("⑤ 挂起快照不记账（T7 已删旧 5% 过渡口径）");
     const d6 = chainDb();
     d6.settlementSnapshots.push(mkSnap('XZ4F', D_ID, null, 0));
-    const legacy = distribute.createCommissionOnDone(fakeCtx(d6), mkOrder('XZ4F', D_ID, C_ID, 10000));
-    assert.strictEqual(d6.commissionRecords.length, 1, '挂起时仍按过渡口径记一条，保证链路不断档');
-    assert.strictEqual(legacy.rate, 0.05, '过渡口径沿用旧 5%（T7 清理硬编码时删除）');
-    ok('挂起订单走过渡口径 5%（已注释标记，T7 删除并由 T6 补算重算）');
+    const pendingRet = distribute.createCommissionOnDone(fakeCtx(d6), mkOrder('XZ4F', D_ID, C_ID, 10000));
+    assert.strictEqual(pendingRet, null, '挂起快照不应计佣');
+    assert.strictEqual(d6.commissionRecords.length, 0, '挂起期间台账不新增');
+    assert.strictEqual(distribute.createLegacyCommission, undefined, '旧 5% 计佣函数已删除');
+    ok('挂起快照不记账：等配置补齐后由分账引擎补算补记（不再兜 5%）');
 
     console.log("⑥ 退款回冲两行");
     const n = distribute.invalidateByOrder(fakeCtx(d1), 'XZ4A');

@@ -58,11 +58,14 @@ module.exports = {
         })(),
         summary: summary,
         rules: {
-          rateText: (Number(BIZ.dist.commissionRate) * 100).toFixed(0) + '%',
+          // 比例来自结算配置层（T7 起无硬编码）；未配置显示「未配置」而不是兜默认值
+          rateText: distribute.promoterRateText(ctx.d),
+          rateConfigured: distribute.promoterRateBpOf(ctx.d) !== null,
           level: Number(BIZ.dist.level),
           freezeDays: Number(BIZ.dist.freezeDays),
-          includeFreight: !!BIZ.dist.includeFreight,
-          note: '一级分销，订单完成后佣金冻结 ' + BIZ.dist.freezeDays + ' 天；本期只记账，未开放提现。',
+          // 计佣基数固定为商品实付（不含运费），不再作为开关下发
+          baseText: '商品实付金额（不含运费）',
+          note: '一级分销，佣金解冻后按汇率转为爱心值（不发现金）；本期只记账，未开放提现。',
         },
       };
     },

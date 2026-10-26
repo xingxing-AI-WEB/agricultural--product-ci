@@ -14,7 +14,6 @@ const CONST = {
   ORDER_TIMEOUT_MS: parseInt(process.env.XZ_ORDER_TIMEOUT_MS, 10) || 15 * 60 * 1000,
   MAX_CART_QTY: 99,
   LOVE_POINT_PER_ORDER: 1,
-  INCOME_RATE: 0.68,
   MATERIAL_RETENTION_MS: 24 * 60 * 60 * 1000,
   PAGE_SIZE: 10,
   MAX_PAGE_SIZE: 50,
@@ -79,6 +78,20 @@ function findGoods(goodsId) {
   return store.load().goods.filter(function (g) { return String(g.goodsId) === String(goodsId); })[0];
 }
 
+/**
+ * 商品是否售罄（该商品下所有 SKU 都无货）
+ * 用途：售罄后自动停止佣金分发（US29「避免卖空后仍产生推广承诺」）
+ */
+function isSoldOut(d, goodsId) {
+  const g = (d && d.goods ? d.goods : []).filter(function (x) {
+    return String(x.goodsId) === String(goodsId);
+  })[0];
+  if (!g) return false;
+  const skus = (d.skus || []).filter(function (s) { return String(s.goodsId) === String(g.goodsId); });
+  if (!skus.length) return Number(g.stock || 0) <= 0;
+  return skus.every(function (s) { return Number(s.stock || 0) <= 0; });
+}
+
 function findSku(skuId) {
   return store.load().skus.filter(function (s) { return String(s.skuId) === String(skuId); })[0];
 }
@@ -112,7 +125,8 @@ function changeStock(items, direction) {
 
 /* ---------------- 商品 / 订单视图 ---------------- */
 
-function briefGoods(g) {
+function briefGoods(g, d) {
+  const stock = Number(g.stock || 0);
   return {
     goodsId: g.goodsId,
     name: g.name,
@@ -123,6 +137,12 @@ function briefGoods(g) {
     soldText: g.soldText,
     soldCount: g.soldCount,
     stock: g.stock,
+    /*
+     * 售罄即停止推广分发（US29）：前端据此隐藏「分享得爱心值」入口。
+     * 传 d 时用 isSoldOut（以 SKU 行为准），不传则退回 goods.stock 聚合值，
+     * 保证列表、详情、下单校验三处判定同源，不会出现「详情说售罄、列表还能分享」。
+     */
+    soldOut: d ? isSoldOut(d, g.goodsId) : stock <= 0,
     tag: g.isHandmade ? '助残手作' : '助残直供',
     isHandmade: !!g.isHandmade,
     farmerName: g.farmerName,
@@ -397,6 +417,7 @@ module.exports = {
   FARMER_MATERIAL_TYPES,
   PLATFORM_BASE,
   findGoods,
+  isSoldOut,
   findSku,
   findOrder,
   paginate,

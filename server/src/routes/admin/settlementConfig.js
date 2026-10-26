@@ -19,6 +19,17 @@ module.exports = {
     },
   },
 
+  /** 单品比例覆盖入口：某商品每个 SKU 的生效值与自身覆盖（不预置默认值） */
+  'GET /api/admin/settlement-config/goods': {
+    auth: 'admin',
+    perm: 'fund:settlement:view',
+    handle: function (ctx) {
+      const goodsId = str(ctx.q.goodsId);
+      if (!goodsId) throw bizError(40065, '请指定商品 goodsId');
+      return settlementConfig.goodsDetail(ctx.d, goodsId);
+    },
+  },
+
   /** 保存一层配置（追加新版本） */
   'POST /api/admin/settlement-config/save': {
     auth: 'admin',

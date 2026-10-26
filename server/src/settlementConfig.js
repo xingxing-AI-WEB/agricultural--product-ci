@@ -227,9 +227,58 @@ function listLayers(d) {
   return { global: viewOf(latestOf(d, 1, '0')), category: byScope(2), sku: byScope(3) };
 }
 
+/**
+ * 单品比例覆盖入口（运营端「单品比例设置」页的数据源）
+ *
+ * 运营端不应该自己拼「三层就近生效」，界面上也不该让人选层级（选项本身就容易点错）。
+ * 这里一次性给出：该商品每个 SKU「当前生效什么」+「它自己覆盖了什么」，
+ * 未覆盖的字段一律 null（不预置默认值），前端只做只读回显 + 覆盖项输入。
+ *
+ * 售罄标记一并下发：售罄商品在 C 端已停止推广分发，配置页也要能看出来。
+ */
+function goodsDetail(d, goodsId) {
+  const rules = require('./rules');
+  const g = (d.goods || []).filter(function (x) {
+    return String(x.goodsId) === String(goodsId);
+  })[0];
+  if (!g) throw bizError(40401, '商品不存在或已删除');
+
+  const categoryKey = String(g.categoryKey || '');
+  const skus = (d.skus || []).filter(function (s) { return String(s.goodsId) === String(g.goodsId); });
+
+  return {
+    goodsId: g.goodsId,
+    name: g.name,
+    categoryKey: categoryKey,
+    soldOut: rules.isSoldOut(d, g.goodsId),
+    // 商品级只读回显：上层（L1 全局 / L2 品类）现在生效的值
+    global: viewOf(latestOf(d, 1, '0')),
+    category: categoryKey ? viewOf(latestOf(d, 2, categoryKey)) : null,
+    skus: skus.map(function (s) {
+      const eff = effective(d, { categoryKey: categoryKey, skuId: s.skuId });
+      const own = latestOf(d, 3, String(s.skuId));
+      return {
+        skuId: s.skuId,
+        spec: s.specName,
+        price: s.price,
+        stock: Number(s.stock || 0),
+        soldOut: Number(s.stock || 0) <= 0,
+        // 当前生效（三层合并后的结果，前端只读）
+        effective: {
+          sourceLevel: eff.sourceLevel,
+          chain: eff.chain,
+          config: eff.config,
+          configured: isConfigured(eff.config),
+        },
+        // 单品自身覆盖：没设置过就是 null（不预置默认值）
+        override: viewOf(own),
+      };
+    }),
+  };
+}
+
 /** 变更记录（含改前配置，只增不删） */
-function history(d, level, scopeId) {
-  const list = recordsOf(d, level, scopeId).slice().sort(function (a, b) { return a.version - b.version; });
+function history(d, level, scopeId) {  const list = recordsOf(d, level, scopeId).slice().sort(function (a, b) { return a.version - b.version; });
   return list.map(function (r, i) {
     return {
       id: r.id, version: r.version, scopeId: r.scopeId,
@@ -352,5 +401,5 @@ function isConfigured(config) {
 module.exports = {
   LEVEL_NAME, CONFIG_FIELDS, DEFAULTS, POOL_MAX, TECH_FEE_MODES,
   validate, save, rollback, history, listLayers, effective, breakdown, trial,
-  isConfigured, viewOf,
+  isConfigured, viewOf, goodsDetail,
 };

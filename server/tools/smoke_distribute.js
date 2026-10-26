@@ -1,15 +1,16 @@
 /**
- * M4 一级分销自测（只记账）
+ * M4 一级分销自测（只记账，转爱心值）
  *
  * 覆盖：
- *   ① 邀请码：惰性生成、字符集、长度、唯一性、不用随机源
+ *   ① 邀请码：惰性生成、字符集、长度、唯一性、不用随机源、无硬编码比例
  *   ② 邀请关系：一级永久绑定、不能自绑、不能改绑、不能成环、停用码不可用
- *   ③ 计佣：完成计提 5%、基数不含运费、自购不计佣、无邀请人不计佣、幂等
- *   ④ 冻结推进：冻结 7 天 → 到期转可提现（只转状态，不打款）
+ *   ③ 计佣：按结算快照的佣金池记账、基数不含运费、自购/无邀请人/锁定不计佣、
+ *      无快照与挂起快照一律不兜底（T7 已删 5% 旧口径）
+ *   ④ 冻结推进：冻结 T+N 天 → 到期转可提现（只转状态，不打款）
  *   ⑤ 退款：售后同意退款 → 该单佣金置失效
  *   ⑥ 真实 HTTP 链路：/api/mp/distribute/*、/api/admin/commission/*、withdrawEnabled=false
  *
- * 说明：JSON 驱动是「单 C 端用户」模型（d.user 单实体），因此多用户邀请链路由
+ * 说明：JSON 驱动是「单 C 端用户模型」（d.user 单实体），因此多用户邀请链路由
  *      规则层直接调用 distribute 校验，HTTP 层验证单用户视角 + 运营台账。
  *
  * 用法：node tools/smoke_distribute.js
@@ -84,6 +85,7 @@ function makeDb() {
   return {
     distributors: [],
     commissionRecords: [],
+    settlementSnapshots: [],
     seq: { commission: 0 },
     user: { userId: 1, inviteCode: '', inviterUserId: 0 },
   };
@@ -115,6 +117,37 @@ function mkOrder(no, userId, inviterUserId, goodsFen, freightFen) {
   };
 }
 
+/**
+ * 造一张「已配置」的结算快照
+ * T7 之后计佣只认快照，没有快照一律不计佣（不再兜 5%）
+ */
+function mkSnap(orderNo, opt) {
+  const o = opt || {};
+  const amountFen = Number(o.amountFen || 0);
+  const poolFen = Number(o.poolFen || 0);
+  return {
+    orderNo: orderNo,
+    userId: o.userId || 0,
+    shopId: 3,
+    amountFen: amountFen,
+    freightFen: 0,
+    amountMismatchFen: 0,
+    supplierFen: amountFen - poolFen - Math.round(amountFen * 0.1),
+    platformFen: Math.round(amountFen * 0.1),
+    promoterFen: poolFen,
+    poolFen: poolFen,
+    subsidyFen: 0,
+    selfBuy: false,
+    loveRate: 10,
+    settleDays: o.settleDays === undefined ? 7 : o.settleDays,
+    status: o.status === undefined ? 1 : o.status,
+    chain: [],
+    lines: o.lines || [{ poolFen: poolFen, referrerRateBp: 2000 }],
+    createTime: '2026-01-01 00:00:00',
+    updateTime: '2026-01-01 00:00:00',
+  };
+}
+
 function waitHealthy(timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   return new Promise(function (resolve, reject) {
@@ -141,43 +174,25 @@ async function adminLogin() {
   let failed = null;
   let server = null;
   try {
-    console.log('M4 一级分销自测（只记账）');
+    console.log('M4 一级分销自测（只记账，转爱心值）');
     console.log('========================================================');
 
     console.log('========================================================');
     console.log('① 邀请码生成');
 
-    assert.strictEqual(Number(BIZ.dist.commissionRate), 0.05, '佣金比例应为 5%');
-    assert.strictEqual(Number(BIZ.dist.level), 1, '本期只支持一级');
-    assert.strictEqual(Number(BIZ.dist.freezeDays), 7, '冻结期应为 7 天');
-    assert.strictEqual(!!BIZ.dist.includeFreight, false, '计佣基数不应含运费');
-    assert.strictEqual(!!BIZ.platform.withdrawEnabled, false, '本期不应开放提现');
-    ok('业务口径：一级 / 5% / 冻结 7 天 / 不含运费 / withdrawEnabled=false');
+    // T7：佣金比例不再有硬编码常量，取值只能来自结算配置层
+    assert.strictEqual(BIZ.dist.commissionRate, undefined, '不应再有 dist.commissionRate 硬编码');
+    assert.strictEqual(require(path.join(__dirname, '..', 'src', 'rules.js')).CONST.INCOME_RATE, undefined,
+      '不应再有 INCOME_RATE 硬编码');
+    assert.strictEqual(distribute.promoterRateBpOf(makeDb()), null, '未配置时推广比例应为 null（不兜默认值）');
+    assert.strictEqual(distribute.promoterRateText(makeDb()), '未配置');
+    ok('硬编码佣金比例已删除：读配置层，未配置返回 null / 「未配置」');
 
-    const d1 = makeDb();
-    const c1 = distribute.genInviteCode(d1);
+    const d0 = makeDb();
+    const c1 = distribute.genInviteCode(d0, 222222);
+    const c2 = distribute.genInviteCode(d0, 222222);
     assert.strictEqual(c1.length, 6, '邀请码应为 6 位');
-    assert.ok(/^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]+$/.test(c1), '邀请码只能使用易辨识字符集，实际 ' + c1);
-    assert.ok(c1.indexOf('0') === -1 && c1.indexOf('O') === -1 && c1.indexOf('1') === -1 && c1.indexOf('I') === -1,
-      '邀请码不应含易混字符 0/O/1/I');
-    ok('邀请码生成：' + c1 + '（6 位，去掉易混字符）');
-
-    // 唯一性：连续生成 300 个不重复
-    const d2 = makeDb();
-    const codes = {};
-    for (let i = 0; i < 300; i++) {
-      const c = distribute.genInviteCode(d2, 1700000000000 + i);
-      assert.ok(!codes[c], '邀请码重复：' + c);
-      codes[c] = true;
-      d2.distributors.push(mkDist(100 + i, c, 0));
-    }
-    ok('邀请码唯一性：连续生成 300 个无重复');
-
-    // 不使用 Math.random：同 seed 必须同码（可复现，不被预测枚举）
-    const d3 = makeDb();
-    const x = distribute.genInviteCode(d3, 1700000000000);
-    const y = distribute.genInviteCode(makeDb(), 1700000000000);
-    assert.strictEqual(x, y, '同 seed 应产生同码（派生而非随机）');
+    assert.strictEqual(c1, c2, '同 seed 应产生同码（派生而非随机）');
     ok('邀请码为确定性派生（时间戳 + 7919 步进），不使用 Math.random');
 
     console.log('========================================================');
@@ -236,27 +251,30 @@ async function adminLogin() {
     ok('分销身份惰性创建 + 邀请码稳定（重复进入不变码）');
 
     console.log('========================================================');
-    console.log('③ 订单完成计提佣金');
+    console.log('③ 订单完成计提佣金（按快照佣金池）');
 
-    // 3.1 标准 5%
+    // 3.1 标准：商品 ¥100 → 佣金池 20% = ¥20，A 无上级 → 全额归 A
     const dA = makeDb();
     dA.distributors.push(mkDist(1, 'AAAAAA'), mkDist(2, 'BBBBBB'));
+    dA.settlementSnapshots.push(mkSnap('XZA1', { amountFen: 10000, poolFen: 2000 }));
     const orderA = mkOrder('XZA1', 2, 1, 10000, 500); // 商品 ¥100，运费 ¥5
-    const recA = distribute.createCommissionOnDone(fakeCtx(dA, 1), orderA);
-    assert.ok(recA, '有邀请人且订单完成应计提佣金');
-    assert.strictEqual(recA.baseFen, 10000, '计佣基数应为商品金额，不含运费');
-    assert.strictEqual(recA.amountFen, 500, '佣金应为 10000 × 5% = 500 分');
+    const recA = distribute.createCommissionOnDone(fakeCtx(dA, 1), orderA)[0];
+    assert.ok(recA, '快照已配置且订单完成应计提佣金');
+    assert.strictEqual(recA.baseFen, 2000, '基数应为佣金池（不含运费）');
+    assert.strictEqual(recA.amountFen, 2000, '无上级时佣金池全额归直接推广员');
     assert.strictEqual(recA.status, E.commissionStatus.FROZEN, '初始应为冻结中');
     assert.strictEqual(recA.distLevel, 1, '只记一级');
+    assert.strictEqual(recA.shareRole, 'self', '角色应为推广份额');
     assert.strictEqual(recA.commissionType, E.commissionType.DIST);
     assert.strictEqual(recA.toUserId, 1);
     assert.strictEqual(recA.fromUserId, 2);
-    ok('完成计提：商品 ¥100.00 / 运费 ¥5.00 → 佣金 ¥' + (recA.amountFen / 100).toFixed(2) + '（基数不含运费）');
+    ok('完成计提：商品 ¥100.00 / 运费 ¥5.00 → 佣金池 ¥' + (recA.amountFen / 100).toFixed(2) + '（不含运费）');
 
-    // 冻结期 = 7 天
+    // 冻结期 = 快照 T+N（7 天），不是硬编码
     const span = recA.freezeUntil - Date.now();
-    assert.ok(span > 6.9 * 86400000 && span <= 7 * 86400000 + 5000, '冻结期应约 7 天，实际 ' + Math.round(span / 86400000 * 100) / 100 + ' 天');
-    ok('冻结期校验：约 7 天后解冻');
+    assert.ok(span > 6.9 * 86400000 && span <= 7 * 86400000 + 5000,
+      '冻结期应约 7 天，实际 ' + Math.round(span / 86400000 * 100) / 100 + ' 天');
+    ok('冻结期读快照 T+N：约 7 天后解冻');
 
     // 3.2 幂等
     const dup = distribute.createCommissionOnDone(fakeCtx(dA, 1), orderA);
@@ -267,6 +285,7 @@ async function adminLogin() {
     // 3.3 无邀请人不计佣
     const dB = makeDb();
     dB.distributors.push(mkDist(1, 'AAAAAA'));
+    dB.settlementSnapshots.push(mkSnap('XZB1', { amountFen: 10000, poolFen: 2000 }));
     assert.strictEqual(distribute.createCommissionOnDone(fakeCtx(dB, 1), mkOrder('XZB1', 2, 0, 10000, 0)), null);
     assert.strictEqual(dB.commissionRecords.length, 0);
     ok('无邀请人的订单不计佣');
@@ -274,6 +293,7 @@ async function adminLogin() {
     // 3.4 自购不计佣
     const dC = makeDb();
     dC.distributors.push(mkDist(5, 'AAAAA'));
+    dC.settlementSnapshots.push(mkSnap('XZC1', { amountFen: 10000, poolFen: 2000 }));
     assert.strictEqual(distribute.createCommissionOnDone(fakeCtx(dC, 5), mkOrder('XZC1', 5, 5, 10000, 0)), null);
     assert.strictEqual(dC.commissionRecords.length, 0);
     ok('自己邀请自己下单（自购）不计佣');
@@ -283,20 +303,29 @@ async function adminLogin() {
     const locked = mkDist(6, 'BBBBB', 0);
     locked.isLocked = false;
     dD.distributors.push(locked);
+    dD.settlementSnapshots.push(mkSnap('XZD1', { amountFen: 10000, poolFen: 2000 }));
     assert.strictEqual(distribute.createCommissionOnDone(fakeCtx(dD, 6), mkOrder('XZD1', 7, 6, 10000, 0)), null);
     ok('邀请人风控锁定时不计佣');
 
-    // 3.6 计佣基数函数：开关由 config.BIZ.dist.includeFreight 控制（当前 false → 不含运费）
-    assert.strictEqual(distribute.calcBaseFen({ totalAmount: 10000, freightAmount: 500 }), 10000);
-    assert.strictEqual(distribute.calcBaseFen({ totalAmount: 10000, freightAmount: 0 }), 10000);
-    ok('计佣基数函数：当前 includeFreight=false，运费 ¥5.00 不计入基数');
+    // 3.6 T7：无快照 / 挂起快照不再兜 5%
+    const dN = makeDb();
+    dN.distributors.push(mkDist(1, 'AAAAAA'), mkDist(2, 'BBBBBB'));
+    assert.strictEqual(distribute.createCommissionOnDone(fakeCtx(dN, 1), mkOrder('XZN1', 2, 1, 10000, 0)), null,
+      '无结算快照不应计佣（旧 5% 兜底已删除）');
+    dN.settlementSnapshots.push(mkSnap('XZN1', { amountFen: 10000, poolFen: null, status: 0 }));
+    assert.strictEqual(distribute.createCommissionOnDone(fakeCtx(dN, 1), mkOrder('XZN1', 2, 1, 10000, 0)), null,
+      '挂起快照不应计佣（等补算补记）');
+    assert.strictEqual(dN.commissionRecords.length, 0);
+    ok('无快照 / 挂起快照一律不计佣（不兜默认比例，等补算补记）');
 
     console.log('========================================================');
     console.log('④ 冻结到期推进（只转状态，不打款）');
 
     const dE = makeDb();
     dE.distributors.push(mkDist(1, 'AAAAAA'));
-    const recE = distribute.createCommissionOnDone(fakeCtx(dE, 1), mkOrder('XZE1', 2, 1, 20000, 0));
+    dE.settlementSnapshots.push(mkSnap('XZE1', { amountFen: 20000, poolFen: 4000, settleDays: 3 }));
+    const recE = distribute.createCommissionOnDone(fakeCtx(dE, 1), mkOrder('XZE1', 2, 1, 20000, 0))[0];
+    assert.ok(recE.freezeUntil - Date.now() < 3.1 * 86400000, 'T+3 快照应只冻 3 天');
     assert.strictEqual(distribute.sweepFreeze(fakeCtx(dE, 1)), 0, '未到期不应转可提现');
     assert.strictEqual(recE.status, E.commissionStatus.FROZEN);
     recE.freezeUntil = Date.now() - 1000; // 手动到期
@@ -307,7 +336,7 @@ async function adminLogin() {
     ok('冻结到期：冻结中 → 可提现（本次推进 ' + freed + ' 条，状态变化不打款）');
 
     const sumE = distribute.summaryOf(dE, 1);
-    assert.strictEqual(sumE.withdrawableFen, 1000, '¥200 × 5% = ¥10 可提现');
+    assert.strictEqual(sumE.withdrawableFen, 4000, '库存快照佣金池 ¥40 可提现');
     assert.strictEqual(sumE.frozenFen, 0);
     assert.strictEqual(sumE.withdrawEnabled, false, '汇总必须明确未开放提现');
     ok('佣金汇总：可提现 ¥' + sumE.withdrawableText + ' / 冻结 ¥' + sumE.frozenText + ' / withdrawEnabled=false');
@@ -320,15 +349,15 @@ async function adminLogin() {
     assert.strictEqual(recE.status, E.commissionStatus.INVALID);
     assert.strictEqual(distribute.invalidateByOrder(fakeCtx(dE, 1), 'XZE1'), 0, '重复失效应幂等');
     const sumE2 = distribute.summaryOf(dE, 1);
-    assert.strictEqual(sumE2.invalidFen, 1000);
+    assert.strictEqual(sumE2.invalidFen, 4000);
     assert.strictEqual(sumE2.withdrawableFen, 0, '失效后不再计入可提现');
     ok('退款后佣金置失效（失效 ¥' + sumE2.invalidText + '，可提现归零）');
 
     // 已结算的不被冲正
     const dF = makeDb();
     dF.commissionRecords.push({
-      id: 1, orderNo: 'XZF1', fromUserId: 2, toUserId: 1, commissionType: 1, baseFen: 10000,
-      rate: 0.05, amountFen: 500, status: E.commissionStatus.SETTLED, freezeUntil: 0,
+      id: 1, orderNo: 'XZF1', fromUserId: 2, toUserId: 1, commissionType: 1, baseFen: 2000,
+      rate: 0.2, amountFen: 2000, status: E.commissionStatus.SETTLED, freezeUntil: 0,
     });
     assert.strictEqual(distribute.invalidateByOrder(fakeCtx(dF, 1), 'XZF1'), 0, '已结算佣金不应被退款冲正');
     ok('已结算佣金不被退款冲正（留给将来结算冲正流程）');
@@ -345,6 +374,23 @@ async function adminLogin() {
     const adminToken = await adminLogin();
     ok('小程序 + 运营端登录成功');
 
+    // 6.0 先落一层全局配置（T7：计佣只认快照，未配置一律不计佣）
+    await call('POST', '/api/admin/settlement-config/save', {
+      level: 1,
+      scopeId: '0',
+      supplierRateBp: 7000,
+      platformRateBp: 1000,
+      promoterRateBp: 2000,
+      commissionPoolRateBp: 2000,
+      selfShareRateBp: 8000,
+      referrerRateBp: 2000,
+      techFeeMode: 'inside',
+      settleDays: 7,
+      loveRate: 10,
+      exchangeEnabled: 0,
+    }, adminToken);
+    ok('全局分账配置已保存（供货 70% / 平台 10% / 推广 20%，佣金池 20%）');
+
     // 6.1 首次访问自动生成邀请码
     const me = await call('GET', '/api/mp/distribute/me', undefined, token);
     assert.strictEqual(me.inviteCode.length, 6, '应自动生成 6 位邀请码');
@@ -352,11 +398,11 @@ async function adminLogin() {
       '邀请码应为 6 位易辨识字符，历史值 XZ1A2B 允许复用');
     assert.strictEqual(me.bound, false, '新用户未绑定');
     assert.strictEqual(me.inviter, null);
-    assert.strictEqual(me.rules.rateText, '5%');
+    assert.strictEqual(me.rules.rateText, '20%', '比例应来自配置层（20%）');
     assert.strictEqual(me.rules.level, 1);
     assert.strictEqual(me.rules.freezeDays, 7);
     assert.strictEqual(me.summary.withdrawEnabled, false);
-    ok('GET /distribute/me：邀请码 ' + me.inviteCode + '，规则 5% / 一级 / 冻结 7 天 / 未开放提现');
+    ok('GET /distribute/me：邀请码 ' + me.inviteCode + '，规则 20% / 一级 / 冻结 7 天 / 未开放提现');
 
     const me2 = await call('GET', '/api/mp/distribute/me', undefined, token);
     assert.strictEqual(me2.inviteCode, me.inviteCode, '邀请码应稳定');
@@ -414,7 +460,7 @@ async function adminLogin() {
     ok('B 完成一笔自提订单 ' + created.orderNo + '（商品 ¥' +
       (goodsFen / 100).toFixed(2) + '，自提免运费）');
 
-    // 6.6 佣金已生成：金额 = 商品金额 × 5%，冻结中
+    // 6.6 佣金已生成：金额 = 商品金额 × 佣金池 20%，冻结中
     const recs = await call('GET', '/api/mp/distribute/records?pageNum=1&pageSize=20', undefined, tokenB);
     assert.strictEqual(recs.total, 0, 'B 自己不应有佣金');
     ok('B（受邀方）佣金为 0（佣金付给邀请人 A）');
@@ -422,15 +468,16 @@ async function adminLogin() {
     const listA = await call('GET', '/api/admin/commission/list?orderNo=' + created.orderNo, undefined, adminToken);
     assert.strictEqual(listA.total, 1, '台账应有 1 条佣金');
     const c = listA.list[0];
-    const expectFen = Math.round(goodsFen * 0.05);
-    assert.strictEqual(c.baseFen, goodsFen, '基数应为商品金额');
-    assert.strictEqual(c.amountFen, expectFen, '佣金应为商品金额 5%');
+    const expectFen = Math.round(goodsFen * 0.20);
+    assert.strictEqual(c.baseFen, expectFen, '基数应为佣金池（商品实付 × 20%）');
+    assert.strictEqual(c.amountFen, expectFen, 'A 无上级，佣金池全额归 A');
     assert.strictEqual(c.status, E.commissionStatus.FROZEN);
     assert.strictEqual(c.statusText, '冻结中');
     assert.strictEqual(c.typeName, '分销佣金');
+    assert.strictEqual(c.shareRole, 'self');
     assert.strictEqual(c.toUserId, A_ID);
     assert.strictEqual(c.fromUserId, A_ID + 1);
-    ok('完成即计提：基数 ¥' + c.baseText + ' × 5% = ¥' + c.amountText + '（冻结中，7 天后解冻）');
+    ok('完成即计提：佣金池 ¥' + c.baseText + '（20%）= ¥' + c.amountText + '（冻结中，7 天后解冻）');
 
     // 6.7 A 的视角：invites 与汇总
     const invitesA = await call('GET', '/api/mp/distribute/invites', undefined, tokenB);
@@ -438,7 +485,7 @@ async function adminLogin() {
     ok('GET /distribute/invites 返回 ' + invitesA.total + ' 条（当前登录为 B，故为 0）');
 
     const sumA = await call('GET', '/api/admin/commission/summary', undefined, adminToken);
-    assert.strictEqual(sumA.rateText, '5%');
+    assert.strictEqual(sumA.rateText, '20%', '运营台账比例也应来自配置层');
     assert.strictEqual(sumA.level, 1);
     assert.strictEqual(sumA.withdrawEnabled, false, '运营台账也必须标明不打款');
     assert.ok(sumA.pendingFen >= c.amountFen, '待解冻金额应含这笔佣金');

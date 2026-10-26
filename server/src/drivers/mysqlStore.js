@@ -486,7 +486,8 @@ const SPECS = [
         business_hours: s.businessHours || '08:00-21:00',
         avg_prepare_min: s.avgPrepareMin || BIZ.fulfill.avgPrepareMin,
         agent_id: s.agentId || 0,
-        platform_rate: s.platformRate !== undefined ? s.platformRate : BIZ.platform.rate,
+        // 门店平台费率只作历史字段保留（不参与分账）；不再兜 BIZ.platform.rate 硬编码
+        platform_rate: s.platformRate !== undefined ? s.platformRate : 0,
         settle_cycle: s.settleCycle || 'T+1',
         status: s.status === undefined ? 1 : s.status,
         score: s.score || 5.00, sold_count: s.soldCount || 0,

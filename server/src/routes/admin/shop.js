@@ -51,10 +51,17 @@ function hasGeo(shop) {
   return shop && Number(shop.lng) !== 0 && Number(shop.lat) !== 0;
 }
 
-/** 费率合计（bp）：platform + dist + agent，agent 缺省 0 */
-function totalRateBp(shop) {
+/**
+ * 费率合计（bp）：平台费 + 分销佣金 + 代理返点，agent 缺省 0
+ *
+ * T7 起分销佣金率不再取 dist.commissionRate 硬编码，改读结算配置层的
+ * 推广员科目比例（L1 全局口径）；未配置时不占额度（0），
+ * 让「配置还没填」不会反过来卡住门店保存。
+ */
+function totalRateBp(d, shop) {
   const platform = Math.round(Number(shop.platformRate || 0) * 10000);
-  const dist = Math.round(Number(BIZ.dist.commissionRate) * 10000);
+  const promoterBp = require('../../distribute').promoterRateBpOf(d);
+  const dist = promoterBp === null ? 0 : promoterBp;
   const agent = shop.agentId ? Math.round(getAgentRate(shop.agentId) * 10000) : 0;
   return platform + dist + agent;
 }
@@ -271,7 +278,7 @@ module.exports = {
         province: s.province || '',
         geoHash: s.geoHash || '',
         settleCycle: s.settleCycle || 'T+1',
-        totalRateBp: totalRateBp(s),
+        totalRateBp: totalRateBp(d, s),
         maxTotalRateBp: MAX_TOTAL_RATE_BP,
         agent: agent ? {
           agentId: agent.agentId,
@@ -297,7 +304,7 @@ module.exports = {
 
       // 费率合计校验（design §8.3）
       const tmpForRate = Object.assign({}, data, { agentId: data.agentId });
-      const totalBp = totalRateBp(tmpForRate);
+      const totalBp = totalRateBp(ctx.d, tmpForRate);
       if (totalBp > MAX_TOTAL_RATE_BP) {
         throw bizError(42301, '费率合计超过封顶 10%（当前 ' + (totalBp / 100).toFixed(2) + '%），请调整后保存');
       }

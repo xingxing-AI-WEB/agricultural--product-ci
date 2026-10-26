@@ -19,6 +19,7 @@ const config = require('./config');
 const util = require('./util');
 const rules = require('./rules');
 const settlementSnapshot = require('./settlementSnapshot');
+const distribute = require('./distribute');
 
 const BIZ = config.BIZ;
 const DAY_MS = 24 * 3600 * 1000;
@@ -301,16 +302,20 @@ function reverse(d, order) {
 
   snap.status = STATUS.REVERSED;
   snap.updateTime = ts;
-  snap.reverseReason = '已按快照比例回冲三科目';
   return { reversed: true, cash: true, reason: '已分账，按快照回冲' };
 }
 
 /**
  * 扫描一遍到期订单（供 sweep 调用，也可单独跑补算）
- * @returns {{recalc:number, settled:number, held:number}}
+ *
+ * 补算成功后**立即补记佣金**：T7 删掉旧 5% 兜底口径后，挂起期订单在
+ * 确认收货时不会产生佣金记录，若这里不补，配置补齐后这笔推广承诺就永久丢了。
+ * 冻结期从「确认收货」起算，不用当前时间，避免配置晚上线导致二次冻结。
+ *
+ * @returns {{recalc:number, settled:number, held:number, commissioned:number}}
  */
 function runDue(d, now) {
-  const out = { recalc: 0, settled: 0, held: 0 };
+  const out = { recalc: 0, settled: 0, held: 0, commissioned: 0 };
   const t = now || Date.now();
   const ts = nowText(t);
 
@@ -324,6 +329,13 @@ function runDue(d, now) {
 
     const order = orderOf(d, snap.orderNo);
     if (!order) return;
+
+    // ② 补记佣金（幂等：已记账的订单 createPoolSplit 内部会跳过）
+    const created = distribute.createCommissionOnDone(
+      { d: d }, order, Number(order.receiveTime || order.finishTime || 0) || t
+    );
+    if (created) out.commissioned += created.length;
+
     if (!dueAt(snap, order, t)) return;
 
     const hold = anomalyOf(d, snap, order);

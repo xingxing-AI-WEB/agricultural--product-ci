@@ -116,7 +116,9 @@ module.exports = {
       const invalidFen = sumBy(function (c) { return c.status === E.commissionStatus.INVALID; });
 
       return {
-        rateText: (Number(BIZ.dist.commissionRate) * 100).toFixed(0) + '%',
+        // 比例读结算配置层（三层就近生效），未配置则明示「未配置」，不兜默认值
+        rateText: distribute.promoterRateText(ctx.d),
+        rateConfigured: distribute.promoterRateBpOf(ctx.d) !== null,
         level: Number(BIZ.dist.level),
         freezeDays: Number(BIZ.dist.freezeDays),
         // 只记账：应付金额是「记账口径」，不是实际待打款
