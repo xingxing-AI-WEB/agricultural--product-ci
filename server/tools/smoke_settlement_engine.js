@@ -23,8 +23,14 @@ const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-engine-smoke-' + Date.now());
 
 process.env.PORT = String(PORT);
-process.env.XZ_DATA_DIR = DATA_DIR;
-process.env.DB_DRIVER = 'json';
+const USE_MYSQL = /^mysql$/i.test(process.env.SMOKE_DRIVER || '');
+if (USE_MYSQL) {
+  process.env.DB_DRIVER = 'mysql';
+  if (!process.env.DB_NAME) process.env.DB_NAME = 'xiangzhu_youxuan_smoke';
+} else {
+  process.env.XZ_DATA_DIR = DATA_DIR;
+  process.env.DB_DRIVER = 'json';
+}
 process.env.XZ_JWT_SECRET = 'engine-smoke-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
@@ -32,6 +38,13 @@ process.env.XZ_DEMO_AUTO_SHIP = 'false';
 const engine = require(path.join(__dirname, '..', 'src', 'settlementEngine.js'));
 const snapshot = require(path.join(__dirname, '..', 'src', 'settlementSnapshot.js'));
 const E = require(path.join(__dirname, '..', 'src', 'config.js')).BIZ.enums;
+
+// 读库内快照：MySQL 模式下没有 db.json，统一走 store.readScope()
+// 注意不能叫 snapshot —— 本文件已有 settlementSnapshot 模块别名
+const SCOPE = require(path.join(__dirname, '..', 'src', 'store'));
+async function readData() {
+  return (await SCOPE.readScope()).data;
+}
 
 let passed = 0;
 function ok(msg) {
@@ -302,14 +315,21 @@ function ledgerBalanced(d) {
 
     server = require(path.join(__dirname, '..', 'src', 'app.js'));
     await waitHealthy(15000);
+    if (USE_MYSQL) {
+      // 断言依赖种子事实，先重灌保证可重复（只在独立测试库上执行）
+      const st = require(path.join(__dirname, '..', 'src', 'store'));
+      await st.init();
+      await st.reset();
+      const cfg = require(path.join(__dirname, '..', 'src', 'config'));
+      console.log('驱动：mysql → ' + cfg.mysql.user + '@' + cfg.mysql.host + ':' + cfg.mysql.port +
+        '/' + cfg.mysql.database + '（已重灌种子）');
+    }
     const superToken = (await loginAdmin('superadmin')).token;
     const operatorToken = (await loginAdmin('operator')).token;
     const mp = await call('POST', '/api/mp/auth/login', { code: 't6-engine-user' });
     const mpToken = mp.token;
 
-    const fsx = require('fs');
-    const dbFile = path.join(DATA_DIR, 'db.json');
-    const dump = JSON.parse(fsx.readFileSync(dbFile, 'utf8'));
+    const dump = await readData();
     const shop = dump.shops.filter(function (s) { return Number(s.pickupEnabled) === 1; })[0];
     const goods = dump.goods.filter(function (g) {
       return g.shopId === shop.shopId && g.status === 1 && g.skus[0].stock > 3;
@@ -322,7 +342,7 @@ function ledgerBalanced(d) {
     ok('HTTP 造单并支付成功 ' + created.orderNo);
 
     // 直接把订单推到「确认收货 + 8 天前」，并按已配置快照注入，然后跑扫描
-    const store = require(path.join(__dirname, '..', 'src', 'drivers', 'jsonStore.js'));
+    const store = require(path.join(__dirname, '..', 'src', 'store'));
     let ran = null;
     await store.runInScope(function (d) {
       const o = d.orders.filter(function (x) { return x.orderNo === created.orderNo; })[0];

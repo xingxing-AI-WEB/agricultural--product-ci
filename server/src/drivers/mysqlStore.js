@@ -642,18 +642,41 @@ const SPECS = [
   },
   {
     collection: 'pickupRecords', table: 'pickup_records', pk: 'id',
+    /*
+     * 这里曾经只映射 7 个字段，业务侧写的 shopName / goodsAmountFen /
+     * verifyTimeText / verifyAdminName 在 MySQL 下被静默丢弃（JSON 驱动下正常），
+     * 结果是运营端核销台账门店名与核销时间空白、重复核销提示变成「（undefined）」。
+     * 实体字段与表列必须一一对应，多一个少一个都不会报错，只会悄悄丢掉数据。
+     */
     to: function (p) {
       return {
         id: p.id,
-        order_no: p.orderNo, shop_id: p.shopId, pickup_code: p.pickupCode || '',
-        verify_time: p.verifyTime || '', verify_by: p.verifyBy || 0,
+        order_no: p.orderNo, shop_id: p.shopId,
+        shop_name: p.shopName || '',
+        pickup_code: p.pickupCode || '',
+        user_id: p.userId || 0,
+        goods_amount_fen: p.goodsAmountFen || 0,
+        accept_time: p.acceptTime || 0,
+        verify_time: p.verifyTimeText || '',
+        verify_time_ms: p.verifyTime || 0,
+        verify_by: p.verifyAdminId || 0,
+        verify_admin_name: p.verifyAdminName || '',
         status: p.status === undefined ? 0 : p.status,
       };
     },
     from: function (r) {
       return {
-        id: r.id, orderNo: r.order_no, shopId: r.shop_id, pickupCode: r.pickup_code,
-        verifyTime: r.verify_time, verifyBy: r.verify_by, status: r.status,
+        id: r.id, orderNo: r.order_no, shopId: r.shop_id,
+        shopName: r.shop_name || '',
+        pickupCode: r.pickup_code,
+        userId: Number(r.user_id || 0),
+        goodsAmountFen: Number(r.goods_amount_fen || 0),
+        acceptTime: Number(r.accept_time || 0),
+        verifyTime: Number(r.verify_time_ms || 0),
+        verifyTimeText: r.verify_time || '',
+        verifyAdminId: Number(r.verify_by || 0),
+        verifyAdminName: r.verify_admin_name || '',
+        status: r.status,
       };
     },
   },
@@ -1204,6 +1227,18 @@ const COLUMN_MIGRATIONS = [
     table: 'commission_records',
     columns: [
       { name: 'share_role', ddl: "ADD COLUMN `share_role` VARCHAR(16) NOT NULL DEFAULT ''" },
+    ],
+  },
+  {
+    // 核销台账字段对不齐：业务侧写 12 个字段，老表只有 7 列，MySQL 下其余字段被静默丢弃
+    table: 'pickup_records',
+    columns: [
+      { name: 'shop_name', ddl: "ADD COLUMN `shop_name` VARCHAR(64) NOT NULL DEFAULT ''" },
+      { name: 'user_id', ddl: 'ADD COLUMN `user_id` BIGINT NOT NULL DEFAULT 0' },
+      { name: 'goods_amount_fen', ddl: 'ADD COLUMN `goods_amount_fen` BIGINT NOT NULL DEFAULT 0' },
+      { name: 'accept_time', ddl: 'ADD COLUMN `accept_time` BIGINT NOT NULL DEFAULT 0' },
+      { name: 'verify_time_ms', ddl: 'ADD COLUMN `verify_time_ms` BIGINT NOT NULL DEFAULT 0' },
+      { name: 'verify_admin_name', ddl: "ADD COLUMN `verify_admin_name` VARCHAR(64) NOT NULL DEFAULT ''" },
     ],
   },
 ];

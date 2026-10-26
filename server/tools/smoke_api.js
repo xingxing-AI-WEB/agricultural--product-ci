@@ -7,7 +7,14 @@
  *   ③ 业务规则：15 分钟超时释放库存、履约校验（缺 fulfillType / 超配送范围）、接单与核销幂等、下单幂等、越权 403
  *   ④ 合规：C 端不下发证件号；材料查看必留痕；材料到期删除
  *
- * 用法：node tools/smoke_api.js
+ * 用法：
+ *   node tools/smoke_api.js                        # 默认 JSON 驱动（临时目录，与机器状态无关）
+ *   SMOKE_DRIVER=mysql node tools/smoke_api.js     # 同一批断言跑真 MySQL（生产驱动）
+ *
+ * 为什么要有 MySQL 模式：生产跑 MySQL，而所有业务断言长期只在 JSON 驱动上验证过。
+ * 两个驱动的差异是真实存在过的（schemas 缺表、整份替换集合的删除漏写库），
+ * 这类问题只在 MySQL 上暴露。mysql 模式会先 store.reset() 重灌种子，保证可重复执行；
+ * 用的是独立库（默认 xiangzhu_youxuan_smoke），不会碰开发库。
  */
 
 const assert = require('assert');
@@ -18,11 +25,18 @@ const path = require('path');
 const PORT = 8788;
 const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-smoke-' + Date.now());
+const USE_MYSQL = /^mysql$/i.test(process.env.SMOKE_DRIVER || '');
 
 /* 先在进程内把环境变量设好，再加载服务（服务在 require 时开始监听） */
 process.env.PORT = String(PORT);
-process.env.XZ_DATA_DIR = DATA_DIR;
-process.env.DB_DRIVER = 'json'; // 本套件用文件存储保持自洽（MySQL 见 tools/smoke_mysql.js）
+if (USE_MYSQL) {
+  process.env.DB_DRIVER = 'mysql';
+  // 默认指向独立测试库：本套件会 reset，绝不能落到开发库上
+  if (!process.env.DB_NAME) process.env.DB_NAME = 'xiangzhu_youxuan_smoke';
+} else {
+  process.env.XZ_DATA_DIR = DATA_DIR;
+  process.env.DB_DRIVER = 'json';
+}
 process.env.XZ_JWT_SECRET = 'smoke-secret';
 // 关掉演示自动化，改用运营端真实动作推进状态
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
@@ -80,6 +94,16 @@ function waitHealthy(timeoutMs) {
   let failed = null;
   try {
     await waitHealthy(15000);
+    if (USE_MYSQL) {
+      // 断言依赖种子事实，先重灌一遍保证可重复；JSON 模式靠临时目录天然干净
+      const store = require(path.join(__dirname, '..', 'src', 'store'));
+      await store.init();
+      await store.reset();
+      const cfg = require(path.join(__dirname, '..', 'src', 'config'));
+      console.log('驱动：mysql → ' + cfg.mysql.user + '@' + cfg.mysql.host + ':' + cfg.mysql.port + '/' + cfg.mysql.database + '（已重灌种子）');
+    } else {
+      console.log('驱动：json → 临时目录（与机器状态无关）');
+    }
     console.log('后端接口链路自测（服务已在 :' + PORT + ' 启动）');
     console.log('========================================================');
     console.log('① 小程序端 · 商品与首页');
@@ -281,13 +305,24 @@ function waitHealthy(timeoutMs) {
 
     const reverify = await api('POST', '/api/admin/fulfill/verify', { orderNo: order.orderNo }, adminToken);
     assert.strictEqual(reverify.code, 40902, '已核销的码不能重复使用');
+    // 提示里出现 undefined 基本只有一种原因：驱动映射漏字段，实体有值但库里没存下来
+    assert.ok(String(reverify.message).indexOf('undefined') === -1,
+      '错误提示不应出现 undefined（实际：' + reverify.message + '）');
     ok('重复核销被拦截（一次性核销）：' + reverify.message);
 
     const records = await call('GET', '/api/admin/fulfill/pickup-records?orderNo=' + order.orderNo, undefined, adminToken);
     assert.strictEqual(records.list.length, 1, '核销台账应恰好 1 条');
-    assert.strictEqual(records.list[0].status, 1, '台账记录应为已核销');
-    assert.ok(records.list[0].pickupCode === accepted.pickupCode, '台账自提码应与接单生成的一致');
-    ok('核销台账已留痕（' + records.list[0].shopName + ' / 核销时间 ' + records.list[0].verifyTimeText + '）');
+    const pickRec = records.list[0];
+    assert.strictEqual(pickRec.status, 1, '台账记录应为已核销');
+    assert.ok(pickRec.pickupCode === accepted.pickupCode, '台账自提码应与接单生成的一致');
+    // 以下四项都是「JSON 存得下、MySQL 表里没这几列」的高危字段，必须逐项断言而不是打印出来看
+    assert.ok(pickRec.shopName, '台账应带门店名快照（为空通常是驱动映射漏字段）');
+    assert.ok(pickRec.verifyTimeText, '台账应带核销时间文本');
+    assert.ok(Number(pickRec.goodsAmountFen) > 0, '台账应带货款金额');
+    assert.ok(pickRec.verifyAdminName, '台账应带核销人姓名');
+    assert.ok(Number(pickRec.verifyTime) > 0, '台账应带毫秒级核销时间');
+    ok('核销台账已留痕（' + pickRec.shopName + ' / 核销时间 ' + pickRec.verifyTimeText +
+      ' / 核销人 ' + pickRec.verifyAdminName + ' / 货款 ' + (pickRec.goodsAmountFen / 100).toFixed(2) + ' 元）');
 
     const refund = await call('POST', '/api/mp/order/refund', {
       orderNo: order.orderNo, reason: '商品变质或损坏', desc: '收到时已破损',
@@ -494,6 +529,19 @@ function waitHealthy(timeoutMs) {
     console.error(e && e.stack);
   } finally {
     server.close();
+    if (USE_MYSQL) {
+      // MySQL 模式没有临时目录要清，收掉连接池即可（否则进程挂着不退）
+      const mysqlStore = require(path.join(__dirname, '..', 'src', 'drivers', 'mysqlStore'));
+      setTimeout(function () {
+        mysqlStore
+          .close()
+          .catch(function () {})
+          .then(function () {
+            process.exit(failed ? 1 : 0);
+          });
+      }, 300);
+      return;
+    }
     setTimeout(function () {
       try {
         fs.rmSync(DATA_DIR, { recursive: true, force: true });

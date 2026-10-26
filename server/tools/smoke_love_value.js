@@ -24,8 +24,14 @@ const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-love-smoke-' + Date.now());
 
 process.env.PORT = String(PORT);
-process.env.XZ_DATA_DIR = DATA_DIR;
-process.env.DB_DRIVER = 'json';
+const USE_MYSQL = /^mysql$/i.test(process.env.SMOKE_DRIVER || '');
+if (USE_MYSQL) {
+  process.env.DB_DRIVER = 'mysql';
+  if (!process.env.DB_NAME) process.env.DB_NAME = 'xiangzhu_youxuan_smoke';
+} else {
+  process.env.XZ_DATA_DIR = DATA_DIR;
+  process.env.DB_DRIVER = 'json';
+}
 process.env.XZ_JWT_SECRET = 'love-smoke-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
@@ -302,13 +308,22 @@ function mkOrder(no, userId, receiveDaysAgo) {
 
     server = require(path.join(__dirname, '..', 'src', 'app.js'));
     await waitHealthy(15000);
+    if (USE_MYSQL) {
+      // 断言依赖种子事实，先重灌保证可重复（只在独立测试库上执行）
+      const st = require(path.join(__dirname, '..', 'src', 'store'));
+      await st.init();
+      await st.reset();
+      const cfg = require(path.join(__dirname, '..', 'src', 'config'));
+      console.log('驱动：mysql → ' + cfg.mysql.user + '@' + cfg.mysql.host + ':' + cfg.mysql.port +
+        '/' + cfg.mysql.database + '（已重灌种子）');
+    }
     const superToken = (await loginAdmin('superadmin')).token;
     const operatorToken = (await loginAdmin('operator')).token;
     const mp = await call('POST', '/api/mp/auth/login', { code: 't5-love-user' });
     const mpToken = mp.token;
     const uid = mp.userInfo.userId;
 
-    const store = require(path.join(__dirname, '..', 'src', 'drivers', 'jsonStore.js'));
+    const store = require(path.join(__dirname, '..', 'src', 'store'));
     let credited = 0;
     await store.runInScope(function (d) {
       // 清掉种子里的演示佣金，保证本次断言只反映注入的两条

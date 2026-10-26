@@ -105,6 +105,17 @@ cd server && node tools/ui_check.js          # 运营端 UI 冒烟（需先构�
 > DB_NAME=xiangzhu_youxuan_smoke node tools/setup_mysql.js   # 一次性：建独立测试库
 > DB_NAME=xiangzhu_youxuan_smoke node tools/smoke_mysql.js   # 反复跑
 > ```
+>
+> **同一批断言跑生产驱动**（json 与 mysql 的差异是真出过问题的：表缺列、整份替换集合的删除漏写库、
+> 核销台账字段被静默丢弃）。加 `SMOKE_DRIVER=mysql` 即可，会先 `store.reset()` 重灌独立测试库：
+> ```bash
+> cd server
+> for f in smoke_api smoke_fulfill smoke_settlement_config smoke_settlement_snapshot \
+>          smoke_settlement_engine smoke_love_value smoke_commission_split; do
+>   SMOKE_DRIVER=mysql DB_USER=root DB_PASSWORD=… node tools/$f.js
+> done   # 7 套件合计 198 项，与 JSON 侧同口径
+> ```
+> `smoke_distribute.js` 暂无 MySQL 模式：⑥ 段夹具依赖 JSON 单用户模型，改造需先把 A/B 做成真实双用户。
 > `tools/e2e_backend.js` 需独占 8080 端口；若本机已有后端在跑会主动 SKIP 并提示。
 >
 > **运营端 UI 冒烟怎么跑**（`seed_ui_host` 会自己把后端拉起来并造好演示数据，

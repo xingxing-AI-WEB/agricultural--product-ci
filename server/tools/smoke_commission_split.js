@@ -23,8 +23,14 @@ const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-split-smoke-' + Date.now());
 
 process.env.PORT = String(PORT);
-process.env.XZ_DATA_DIR = DATA_DIR;
-process.env.DB_DRIVER = 'json';
+const USE_MYSQL = /^mysql$/i.test(process.env.SMOKE_DRIVER || '');
+if (USE_MYSQL) {
+  process.env.DB_DRIVER = 'mysql';
+  if (!process.env.DB_NAME) process.env.DB_NAME = 'xiangzhu_youxuan_smoke';
+} else {
+  process.env.XZ_DATA_DIR = DATA_DIR;
+  process.env.DB_DRIVER = 'json';
+}
 process.env.XZ_JWT_SECRET = 'split-smoke-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
@@ -32,6 +38,12 @@ process.env.XZ_DEMO_AUTO_SHIP = 'false';
 const distribute = require(path.join(__dirname, '..', 'src', 'distribute.js'));
 const settlementSnapshot = require(path.join(__dirname, '..', 'src', 'settlementSnapshot.js'));
 const E = require(path.join(__dirname, '..', 'src', 'config.js')).BIZ.enums;
+
+// 读库内快照：MySQL 模式下没有 db.json，统一走 store.readScope()
+const SCOPE = require(path.join(__dirname, '..', 'src', 'store'));
+async function snapshot() {
+  return (await SCOPE.readScope()).data;
+}
 
 let passed = 0;
 function ok(msg) {
@@ -285,13 +297,21 @@ const L1 = {
 
     server = require(path.join(__dirname, '..', 'src', 'app.js'));
     await waitHealthy(15000);
+    if (USE_MYSQL) {
+      // 断言依赖种子事实，先重灌保证可重复（只在独立测试库上执行）
+      const st = require(path.join(__dirname, '..', 'src', 'store'));
+      await st.init();
+      await st.reset();
+      const cfg = require(path.join(__dirname, '..', 'src', 'config'));
+      console.log('驱动：mysql → ' + cfg.mysql.user + '@' + cfg.mysql.host + ':' + cfg.mysql.port +
+        '/' + cfg.mysql.database + '（已重灌种子）');
+    }
     const superToken = (await loginAdmin('superadmin')).token;
     const mp = await call('POST', '/api/mp/auth/login', { code: 't4-split-user' });
     const mpToken = mp.token;
     const mpUserId = mp.userInfo.userId;
 
-    const dbFile = path.join(DATA_DIR, 'db.json');
-    const dump = JSON.parse(fs.readFileSync(dbFile, 'utf8'));
+    const dump = await snapshot();
     const shop = dump.shops.filter(function (s) { return Number(s.pickupEnabled) === 1; })[0];
     const goods = dump.goods.filter(function (g) {
       return g.shopId === shop.shopId && g.status === 1 && g.skus[0].stock > 5;
@@ -299,11 +319,11 @@ const L1 = {
     const sku = goods.skus[0];
     const unitFen = sku.price;
 
-    const countDist = function () {
-      const snap = JSON.parse(fs.readFileSync(dbFile, 'utf8'));
+    const countDist = async function () {
+      const snap = await snapshot();
       return snap.distributors.filter(function (x) { return Number(x.userId) === mpUserId; }).length;
     };
-    assert.strictEqual(countDist(), 0, '登录后还不是推广员（支付成功才成为）');
+    assert.strictEqual(await countDist(), 0, '登录后还不是推广员（支付成功才成为）');
     ok('新用户初始不是推广员');
 
     // 未配置期间：自购不打折
@@ -341,7 +361,7 @@ const L1 = {
     ok('未登录调用试算接口被拒（40101）');
 
     await call('POST', '/api/mp/order/pay', { orderNo: o2.orderNo }, mpToken);
-    assert.strictEqual(countDist(), 1, '支付成功应自动创建推广员身份');
+    assert.strictEqual(await countDist(), 1, '支付成功应自动创建推广员身份');
     ok('支付成功 → 自动成为爱心推广员（1 条身份）');
 
     // 复购：自购抵扣 = 佣金池 20%
@@ -381,7 +401,7 @@ const L1 = {
 
     // 已有身份时再支付：身份幂等，不重复建；重复支付本身被状态机拦下
     await call('POST', '/api/mp/order/pay', { orderNo: o3.orderNo }, mpToken);
-    assert.strictEqual(countDist(), 1, '已有推广员身份时支付不应新建身份');
+    assert.strictEqual(await countDist(), 1, '已有推广员身份时支付不应新建身份');
     const pay2 = await api('POST', '/api/mp/order/pay', { orderNo: o3.orderNo }, mpToken);
     assert.notStrictEqual(pay2.code, 0, '已支付订单再次支付应被拦下');
     ok('已有身份时支付：幂等不重复建；重复支付被状态机拦下');

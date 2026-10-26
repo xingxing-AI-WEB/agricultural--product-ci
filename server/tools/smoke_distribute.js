@@ -13,6 +13,13 @@
  * 说明：JSON 驱动是「单 C 端用户模型」（d.user 单实体），因此多用户邀请链路由
  *      规则层直接调用 distribute 校验，HTTP 层验证单用户视角 + 运营台账。
  *
+ * ⚠️ 本套件暂不支持 SMOKE_DRIVER=mysql：⑥ 段的夹具直接把「当前登录用户改写成 B」
+ *    （d.user.userId = A_ID + 1），而 MySQL 的 mp_users 虽也是单行模型，登录却会按
+ *    openid 重定位并重写该行，预置的上级关系会被冲掉，后续「佣金落在 A 账上」的
+ *    一串断言随之失真。要做 MySQL 化，需要先把 A/B 夹具改造成真实双用户（mp_users 两行 +
+ *    两套 token），工作量独立，别在这里打补丁。其余资金类套件（settlement_config /
+ *    settlement_snapshot / settlement_engine / love_value / commission_split）已支持两种驱动。
+ *
  * 用法：node tools/smoke_distribute.js
  */
 

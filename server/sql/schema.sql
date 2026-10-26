@@ -596,17 +596,28 @@ CREATE TABLE IF NOT EXISTS `platform_ledger` (
 ) ENGINE=InnoDB COMMENT='平台资金台账（可对账/可审计）';
 
 -- ---------------------------------------------------------------- 新表：自提核销
+-- 注意：这张表早期只建了 7 列，业务侧写的是 12 个字段（门店名 / 金额 / 核销人姓名等），
+-- 多出来的字段在 JSON 驱动下能存，在 MySQL 下被静默丢弃 —— 表现为运营端台账
+-- 门店名与核销时间空白、「该自提码已核销（undefined）」这种错误提示。
+-- 新增字段必须同时登记到 mysqlStore 的 pickupRecords 映射与 ensureColumns 迁移清单。
 CREATE TABLE IF NOT EXISTS `pickup_records` (
-  `id`            BIGINT NOT NULL COMMENT '应用侧 sequences.pickup 生成',
-  `order_no`      VARCHAR(32) NOT NULL,
-  `shop_id`       INT NOT NULL,
-  `pickup_code`   VARCHAR(12) NOT NULL,
-  `verify_time`   VARCHAR(32) NOT NULL DEFAULT '',
-  `verify_by`     INT NOT NULL DEFAULT 0,
-  `status`        TINYINT NOT NULL DEFAULT 0 COMMENT '0 待核销/1 已核销/2 已过期',
+  `id`                BIGINT NOT NULL COMMENT '应用侧 sequences.pickup 生成',
+  `order_no`          VARCHAR(32) NOT NULL,
+  `shop_id`           INT NOT NULL,
+  `shop_name`         VARCHAR(64) NOT NULL DEFAULT '' COMMENT '门店名快照（门店改名不影响历史台账）',
+  `pickup_code`       VARCHAR(12) NOT NULL,
+  `user_id`           BIGINT NOT NULL DEFAULT 0 COMMENT '买家，用于按用户查台账',
+  `goods_amount_fen`  BIGINT NOT NULL DEFAULT 0 COMMENT '货款金额（分），核销台账对账用',
+  `accept_time`       BIGINT NOT NULL DEFAULT 0 COMMENT '门店接单时间（毫秒）',
+  `verify_time`       VARCHAR(32) NOT NULL DEFAULT '' COMMENT '核销时间文本（YYYY-MM-DD HH:mm:ss，展示用）',
+  `verify_time_ms`    BIGINT NOT NULL DEFAULT 0 COMMENT '核销时间（毫秒，比较/排序用）',
+  `verify_by`         INT NOT NULL DEFAULT 0 COMMENT '核销操作人 admin_id',
+  `verify_admin_name` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '核销操作人姓名快照',
+  `status`            TINYINT NOT NULL DEFAULT 0 COMMENT '0 待核销/1 已核销/2 已过期',
   PRIMARY KEY (`id`),
   KEY `idx_order` (`order_no`),
-  KEY `idx_code` (`pickup_code`)
+  KEY `idx_code` (`pickup_code`),
+  KEY `idx_user` (`user_id`)
 ) ENGINE=InnoDB COMMENT='自提核销记录';
 
 -- ---------------------------------------------------------------- sequences：补新自增号

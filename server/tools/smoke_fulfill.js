@@ -7,7 +7,9 @@
  *   ③ 自提码：接单才生成、6 位、一次性、重复核销被拒
  *   ④ 越权与幂等：老路径不受影响、非社区订单不能走履约接口
  *
- * 用法：node tools/smoke_fulfill.js
+ * 用法：
+ *   node tools/smoke_fulfill.js                      # 默认 JSON 驱动
+ *   SMOKE_DRIVER=mysql node tools/smoke_fulfill.js   # 同一批断言跑真 MySQL（会 reset 独立测试库）
  */
 
 const assert = require('assert');
@@ -18,16 +20,23 @@ const path = require('path');
 const PORT = 8791;
 const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-smoke-fulfill-' + Date.now());
+const USE_MYSQL = /^mysql$/i.test(process.env.SMOKE_DRIVER || '');
 
 process.env.PORT = String(PORT);
-process.env.XZ_DATA_DIR = DATA_DIR;
-process.env.DB_DRIVER = 'json';
+if (USE_MYSQL) {
+  process.env.DB_DRIVER = 'mysql';
+  if (!process.env.DB_NAME) process.env.DB_NAME = 'xiangzhu_youxuan_smoke';
+} else {
+  process.env.XZ_DATA_DIR = DATA_DIR;
+  process.env.DB_DRIVER = 'json';
+}
 process.env.XZ_JWT_SECRET = 'smoke-fulfill-secret';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 
 const server = require(path.join(__dirname, '..', 'src', 'app.js'));
-const store = require(path.join(__dirname, '..', 'src', 'drivers', 'jsonStore.js'));
+// 用通用 store 而非 jsonStore：两种驱动都支持 runInScope，套件本身与存储无关
+const store = require(path.join(__dirname, '..', 'src', 'store'));
 
 let passed = 0;
 
@@ -105,6 +114,14 @@ function pickGoods(dump, shopId, need) {
   let failed = null;
   try {
     await waitHealthy(15000);
+    if (USE_MYSQL) {
+      // 断言依赖种子事实（门店、商品、初始订单数），先重灌保证可重复
+      await store.init();
+      await store.reset();
+      const cfg = require(path.join(__dirname, '..', 'src', 'config'));
+      console.log('驱动：mysql → ' + cfg.mysql.user + '@' + cfg.mysql.host + ':' + cfg.mysql.port +
+        '/' + cfg.mysql.database + '（已重灌种子）');
+    }
     console.log('M3 履约链路自测（服务已在 :' + PORT + ' 启动）');
     console.log('========================================================');
 
@@ -115,10 +132,10 @@ function pickGoods(dump, shopId, need) {
     const adminToken = await adminLogin();
     ok('运营端登录成功');
 
-    // 直接从数据快照拿门店/商品，避免依赖列表接口分页
-    const fs2 = require('fs');
-    const dbFile = path.join(DATA_DIR, 'db.json');
-    const dump = JSON.parse(fs2.readFileSync(dbFile, 'utf8'));
+    // 直接从数据快照拿门店/商品，避免依赖列表接口分页。
+    // 走 store.readScope() 而不是直读 db.json：后者只在 JSON 驱动下存在
+    const sc = await store.readScope();
+    const dump = sc.data;
 
     // 自提样本与配送样本必须来自不同门店，才能验证跨店拦截
     const pickupShop = dump.shops.filter(function (s) {
@@ -380,8 +397,15 @@ function pickGoods(dump, shopId, need) {
     // 2.9 核销记录已落台账
     const recs = await call('GET', '/api/admin/fulfill/pickup-records?pickupCode=' + code, undefined, adminToken);
     assert.strictEqual(recs.list.length, 1, '应落 1 条核销记录');
-    assert.strictEqual(recs.list[0].statusText, '已核销');
-    ok('自提核销记录已落台账（' + recs.list[0].verifyTimeText + '，核销人 ' + recs.list[0].verifyAdminName + '）');
+    const rec0 = recs.list[0];
+    assert.strictEqual(rec0.statusText, '已核销');
+    // 这三个字段曾经只有 JSON 驱动存得下（MySQL 表里没这几列），必须在断言里卡住
+    assert.ok(rec0.shopName, '台账应带门店名快照');
+    assert.ok(rec0.verifyTimeText, '台账应带核销时间文本');
+    assert.ok(rec0.verifyAdminName, '台账应带核销人姓名');
+    assert.ok(Number(rec0.goodsAmountFen) > 0, '台账应带货款金额');
+    ok('自提核销记录已落台账（' + rec0.shopName + ' / ' + rec0.verifyTimeText +
+      ' / 核销人 ' + rec0.verifyAdminName + '）');
 
     // 2.10 无效自提码
     await expectFail('POST', '/api/admin/fulfill/verify', { pickupCode: '000000' }, adminToken, '无效自提码');
@@ -529,6 +553,13 @@ function pickGoods(dump, shopId, need) {
     console.error(e && e.stack);
   } finally {
     server.close();
+    if (USE_MYSQL) {
+      const mysqlStore = require(path.join(__dirname, '..', 'src', 'drivers', 'mysqlStore'));
+      setTimeout(function () {
+        mysqlStore.close().catch(function () {}).then(function () { process.exit(failed ? 1 : 0); });
+      }, 300);
+      return;
+    }
     setTimeout(function () {
       try { fs.rmSync(DATA_DIR, { recursive: true, force: true }); } catch (err) {}
       process.exit(failed ? 1 : 0);
