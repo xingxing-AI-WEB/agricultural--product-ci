@@ -69,13 +69,14 @@ C 端与运营端均不下发提现 / 打款入口，仅保留完整台账与冻
 ## 四、自测套件（无需微信开发者工具）
 
 ```bash
-cd server && node tools/smoke_api.js         # 小程序端链路 62 项（含鉴权 / 权限 / 合规）
-cd server && node tools/smoke_admin.js       # 运营端接口契约 68 项（逐条对齐 admin/src/api/*.ts）
+cd server && node tools/smoke_api.js         # 小程序端链路 67 项（含鉴权 / 权限 / 合规）
+cd server && node tools/smoke_admin.js       # 运营端接口契约 66 项（逐条对齐 admin/src/api/*.ts）
 cd server && node tools/smoke_security.js    # 安全合规 12 项（密码哈希 / 越权告警 / 材料删除）
-cd server && node tools/smoke_fulfill.js     # v0.4 履约链路 37 项（自提 / 配送 / 跨店 / 核销台账 / 配送距离口径）
+cd server && node tools/smoke_fulfill.js     # v0.4 履约链路 38 项（自提 / 配送 / 跨店 / 核销台账 / 配送距离口径）
 cd server && node tools/smoke_distribute.js  # v0.4 一级分销 40 项（邀请码 / 绑定 / 计佣 / 冻结 / 退款）
 cd server && node tools/smoke_settlement_config.js  # 分账配置 23 项（三层就近生效 / 校验 / 审计 / 回滚 / 试算）
 cd server && node tools/smoke_settlement_snapshot.js  # 结算快照 9 项（成交定格 / 未配置挂起 / 命中链 / 一单一快照）
+cd server && node tools/smoke_mp_settlement_params.js  # C 端展示参数 8 项（免登录 / 字段最小集 / 未配置降级 / 即时生效）
 cd server && node tools/smoke_mysql.js       # MySQL 存储 17 项（无镜像 / 持久化 / SQL 直查 / 并发不超卖）
 cd wx-app && node tools/smoke_mock.js        # Mock 层 61 项（离线链路回归，含 M4 分销与配送距离口径）
 cd wx-app && python tools/verify.py          # 静态校验：语法 / 路由 / 组件 / 图标 / 接口与 Mock 对齐
@@ -85,7 +86,7 @@ cd server && node tools/seed_ui_host.js      # 运营端 UI 演示数据宿主�
 cd server && node tools/ui_check.js          # 运营端 UI 冒烟（需先构建 admin/dist + 无头 Chrome 调试端口）
 ```
 
-> **后端合计 251 项断言**（62 + 68 + 12 + 37 + 40 + 23 + 9），小程序 Mock 层 61 项。
+> **后端合计 263 项断言**（67 + 66 + 12 + 38 + 40 + 23 + 9 + 8），小程序 Mock 层 61 项。
 > `tools/e2e_backend.js` 需独占 8080 端口；若本机已有后端在跑会主动 SKIP 并提示。
 >
 > **运营端 UI 冒烟怎么跑**（`seed_ui_host` 会自己把后端拉起来并造好演示数据，

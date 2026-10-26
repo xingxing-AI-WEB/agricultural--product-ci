@@ -10,8 +10,8 @@ node tools/setup_mysql.js
 # 3) 启动
 node src/app.js             # http://127.0.0.1:8080
 
-node tools/smoke_api.js     # 小程序端链路自测（62 项断言，文件驱动，自洽）
-node tools/smoke_admin.js   # 运营端接口契约自测（67 项断言，逐条对齐 admin/src/api/*.ts）
+node tools/smoke_api.js     # 小程序端链路自测（67 项断言，文件驱动，自洽）
+node tools/smoke_admin.js   # 运营端接口契约自测（66 项断言，逐条对齐 admin/src/api/*.ts）
 node tools/smoke_mysql.js   # MySQL 存储自测（含「重启后数据仍在」+ 直连 SQL 校验）
 node tools/reset_db.js      # 数据重置为初始种子（按当前驱动）
 ```
@@ -181,6 +181,7 @@ server/
 │     ├─ mp.account.js    登录/用户/地址/消息 9 个
 │     ├─ mp.farmer.js     助残专区 2 + 农户侧 5 个
 │     ├─ mp.track.js      埋点批量上报
+│     ├─ mp.settlement.js C 端分账展示参数 1 个（免登录，仅下发展示字段）
 │     └─ admin/           运营端（按 admin/src/api/*.ts 拆分 10 个模块）
 │        ├─ index.js     路由汇总      ├─ auth.js / dashboard.js
 │        ├─ goods.js     order.js      ├─ farmer.js / charity.js
@@ -195,6 +196,7 @@ server/
 │  ├─ smoke_admin.js      运营端接口契约自测（逐一核对页面读取字段）
 │  ├─ smoke_settlement_config.js  分账配置自测（三层/校验/审计/回滚/试算）
 │  ├─ smoke_settlement_snapshot.js 结算快照自测（成交定格/挂起/命中链）
+│  ├─ smoke_mp_settlement_params.js C 端展示参数自测（免登录/字段最小集/未配置降级）
 │  ├─ ui_check.js         CDP 驱动无头 Chrome 的运营端 UI 冒烟（登录 + 逐页截图）
 │  └─ reset_db.js         数据重置
 ├─ scripts/               运维脚本：start/stop-server、install/uninstall-service、nginx.conf.example
