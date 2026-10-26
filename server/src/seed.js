@@ -806,6 +806,8 @@ function buildSeed() {
     pickupRecords: [],
     // 分账配置版本记录（只增不删；初始为空 = 未配置，分账走挂起）
     settlementConfigs: [],
+    // 结算快照（一单一快照，下单时定格）
+    settlementSnapshots: [],
     // 兼容旧数据：已认证农户的材料在合规期内删除
     farmerMaterials: FARMERS.map(function (f) {
       return {

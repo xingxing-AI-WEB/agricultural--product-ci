@@ -213,6 +213,13 @@ async function reachable() {
       );
       ok('库中共 ' + tables[0].n + ' 张表');
 
+      // 分账新表：配置版本表与结算快照表必须随 schema.sql 一起建出来
+      const [newTables] = await conn.query(
+        "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = ? AND table_name IN ('settlement_configs','settlement_snapshots')",
+        [config.mysql.database]
+      );
+      assert.strictEqual(Number(newTables[0].n), 2, 'settlement_configs / settlement_snapshots 应已建表');
+
       // 删除类操作必须真的删库：路由层用的是 `d.addresses = d.addresses.filter(...)`
       // 这种「整份替换集合」写法，早期 MySQL 驱动会漏掉删除（删了地址刷新又回来）
       const tmpAddr = await call('POST', '/api/mp/address/save', {

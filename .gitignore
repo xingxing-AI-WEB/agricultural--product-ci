@@ -19,3 +19,9 @@ wx-app/preview/
 *.log
 .DS_Store
 Thumbs.db
+
+# AI 助手本地技能副本（工具产物，不入库）
+.agents/
+.claude/
+agent/
+skills-lock.json

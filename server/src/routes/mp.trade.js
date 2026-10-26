@@ -262,6 +262,8 @@ module.exports = {
         inviterUserId: ctx.d.user.inviterUserId || 0,
       };
       ctx.d.orders.unshift(order);
+      // 结算快照：把成交那一刻的分账口径（命中链 + 三科目金额 + T+N）整体定格
+      require('../settlementSnapshot').record(ctx.d, order);
       if (q.idempotentKey) ctx.d.idempotents[q.idempotentKey] = order.orderNo;
 
       // 下单成功后移除购物车中对应的勾选条目

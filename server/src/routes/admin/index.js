@@ -19,6 +19,7 @@ module.exports = Object.assign(
   require('./stats'),
   require('./settlement'),
   require('./settlementConfig'),
+  require('./settlementSnapshot'),
   require('./message'),
   require('./system')
 );

@@ -632,3 +632,26 @@ CREATE TABLE IF NOT EXISTS `settlement_configs` (
 
 -- ---------------------------------------------------------------- sequences：补分账配置号段
 INSERT IGNORE INTO `sequences` (`name`, `value`) VALUES ('settlementConfig', 100);
+
+-- ---------------------------------------------------------------- 新表：结算快照（一单一快照）
+CREATE TABLE IF NOT EXISTS `settlement_snapshots` (
+  `order_no`      VARCHAR(32) NOT NULL,
+  `user_id`       BIGINT NOT NULL DEFAULT 0,
+  `shop_id`       INT NOT NULL DEFAULT 0,
+  `amount_fen`    BIGINT NOT NULL DEFAULT 0 COMMENT '商品金额（不含运费）',
+  `amount_mismatch_fen` BIGINT NOT NULL DEFAULT 0 COMMENT '行合计与实付差额（对账用）',
+  `freight_fen`   BIGINT NOT NULL DEFAULT 0,
+  `supplier_fen`  BIGINT NULL COMMENT '供货方科目（未配置挂起时为 NULL）',
+  `platform_fen`  BIGINT NULL,
+  `promoter_fen`  BIGINT NULL COMMENT '推广员科目（单轨：不发现金，转爱心值）',
+  `pool_fen`      BIGINT NULL COMMENT '佣金池',
+  `subsidy_fen`   BIGINT NOT NULL DEFAULT 0 COMMENT '自购抵扣额',
+  `settle_days`   INT NULL COMMENT 'T+N 快照（未配置挂起时为 NULL，补算时回填）',
+  `status`        TINYINT NOT NULL DEFAULT 0 COMMENT '0 未配置挂起/1 已配置/2 已分账/3 已回冲',
+  `chain_json`    TEXT NOT NULL COMMENT '命中配置链（层级+字段清单）',
+  `lines_json`    TEXT NOT NULL COMMENT '明细行拆分',
+  `create_time`   VARCHAR(32) NOT NULL DEFAULT '',
+  `update_time`   VARCHAR(32) NOT NULL DEFAULT '',
+  PRIMARY KEY (`order_no`),
+  KEY `idx_status` (`status`)
+) ENGINE=InnoDB COMMENT='结算快照';

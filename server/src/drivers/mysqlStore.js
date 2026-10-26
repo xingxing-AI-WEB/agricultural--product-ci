@@ -33,6 +33,11 @@ function getPool() {
   return pool;
 }
 
+/** null 透传（快照里「未配置」用 NULL 表达，不能落成 0） */
+function nullOr(v) {
+  return v === null || v === undefined ? null : Number(v);
+}
+
 function parseJson(v, fallback) {
   if (v === null || v === undefined) return fallback;
   if (typeof v === 'object') return v;
@@ -669,6 +674,46 @@ const SPECS = [
         config: parseJson(r.config_json, {}),
         version: r.version, operatorId: r.operator_id,
         operatorName: r.operator_name, createTime: r.create_time,
+      };
+    },
+  },
+  {
+    collection: 'settlementSnapshots', table: 'settlement_snapshots', pk: 'order_no',
+    to: function (s) {
+      return {
+        order_no: s.orderNo,
+        user_id: s.userId || 0,
+        shop_id: s.shopId || 0,
+        amount_fen: s.amountFen || 0,
+        amount_mismatch_fen: s.amountMismatchFen || 0,
+        freight_fen: s.freightFen || 0,
+        supplier_fen: nullOr(s.supplierFen),
+        platform_fen: nullOr(s.platformFen),
+        promoter_fen: nullOr(s.promoterFen),
+        pool_fen: nullOr(s.poolFen),
+        subsidy_fen: s.subsidyFen || 0,
+        settle_days: nullOr(s.settleDays),
+        status: s.status === undefined ? 0 : s.status,
+        chain_json: JSON.stringify(s.chain || []),
+        lines_json: JSON.stringify(s.lines || []),
+        create_time: s.createTime || '',
+        update_time: s.updateTime || '',
+      };
+    },
+    from: function (r) {
+      return {
+        orderNo: r.order_no, userId: r.user_id, shopId: r.shop_id,
+        amountFen: Number(r.amount_fen), freightFen: Number(r.freight_fen),
+        amountMismatchFen: Number(r.amount_mismatch_fen),
+        supplierFen: nullOr(r.supplier_fen),
+        platformFen: nullOr(r.platform_fen),
+        promoterFen: nullOr(r.promoter_fen),
+        poolFen: nullOr(r.pool_fen),
+        subsidyFen: Number(r.subsidy_fen),
+        settleDays: nullOr(r.settle_days), status: r.status,
+        chain: parseJson(r.chain_json, []),
+        lines: parseJson(r.lines_json, []),
+        createTime: r.create_time, updateTime: r.update_time,
       };
     },
   },

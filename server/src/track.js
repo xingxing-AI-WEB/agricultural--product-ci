@@ -38,6 +38,7 @@ const COLLECTION_PK = {
   pickupRecords: 'id',
   // ---- 分账配置（只增不删的版本记录） ----
   settlementConfigs: 'id',
+  settlementSnapshots: 'orderNo',
 };
 
 function isPlainObject(v) {
