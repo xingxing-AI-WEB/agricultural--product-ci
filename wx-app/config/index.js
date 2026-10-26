@@ -274,7 +274,7 @@ config.FARMER_MATERIAL_TYPES = [
 /** 认证材料保留时长（与运营端 MATERIAL_RETENTION_MS 一致，合规 C-1） */
 config.FARMER_MATERIAL_RETENTION_MS = 24 * 60 * 60 * 1000;
 
-/** 农户收益账单：T+1 人工结算、只读展示、不支持提现（Q12） */
+/** 农户收益账单：T+1 人工结算、只读展示、不支持自助结款（Q12） */
 config.FARMER_INCOME_STATUS = {
   0: { text: '待结算', tone: 'amber' },
   1: { text: '已结算', tone: 'green' },

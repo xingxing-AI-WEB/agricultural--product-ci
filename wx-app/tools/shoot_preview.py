@@ -10,30 +10,47 @@
 - 每页用固定窗口 782×1680 截一张，尺寸写死为常量，不依赖几何推算。
   早期版本用连通域检测机壳再裁剪，圆角与内容贴边会让边界抖动、偶发截断，已弃用。
 """
-import argparse, os, subprocess, sys, threading, time
+import argparse, json, os, subprocess, sys, threading, time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, '..'))
 DEFAULT_CHROME = r'C:\Program Files\Google\Chrome\Application\chrome.exe'
 
-# 与 render_preview.py 的 PAGES 顺序一致
+# 与 render_preview.py 的 PAGES + EXTRA_STATES 顺序一致
 def page_names():
     """
-    截图顺序必须与 render_preview.py 的 PAGES + EXTRA_STATES 一致。
-    之前两边各自硬编码，新增页面时只改一处就会漏截，
-    「预览通过」并不代表新页面被看过 —— 改为直接读 app.json 的注册顺序。
+    截图顺序必须与 render_preview.py 的 PAGES + EXTRA_STATES 逐帧对应，
+    因为 index.html?page=N 的 N 就是那个数组的下标。
+
+    这里曾经硬编码了「再加一张 order-detail-pickup」，结果后面新增的
+    售罄态 / 自购抵扣 / 搜索·结果态三帧压根没被截过 —— 截图脚本自己
+    也在犯它在注释里批判的毛病。改为直接 import render_preview.EXTRA_STATES，
+    只保留一处事实源。
     """
     import json
     app = json.load(open(os.path.join(ROOT, 'app.json'), encoding='utf-8'))
     names = [p.split('/')[1] for p in app.get('pages', [])]
-    # 同页第二状态（M3 自提订单详情）也需单独截一张
-    if 'order-detail' in names:
-        names.append('order-detail-pickup')
-    return names
+
+    if HERE not in sys.path:
+        sys.path.insert(0, HERE)
+    import render_preview as rp
+
+    # data_key 是「状态键」不是真页面（如 goods-detail-soldout），
+    # 真正校验的是它复用的 src_page 必须是已注册页面
+    extra = [key.split('/')[1] for key, _label, _src in rp.EXTRA_STATES]
+    missing = [src for _k, _l, src in rp.EXTRA_STATES if src not in [p for p in app.get('pages', [])]]
+    if missing:
+        sys.exit('EXTRA_STATES 复用的页面不在 app.json：' + ', '.join(missing))
+    return names + extra
 
 
 PAGE_NAMES = page_names()
+# EXTRA_STATES 帧追加在 PAGES 之后：这些是「同页第二状态」，内容常超一屏
+# （如确认订单·自购抵扣的金额明细卡），用加高窗口 + full 模式截全，
+# 否则被截掉的部分等于没被核对。
+EXTRA_START = len(json.load(open(os.path.join(ROOT, 'app.json'), encoding='utf-8')).get('pages', []))
+TALL_H = 2500   # full 模式下壳随内容撑开，窗口给足高度即可，底部多余部分是页面背景
 
 PHONE_W = 782    # 750 + 16*2 内边距
 PHONE_H = 1592   # 1560 + 16*2 内边距
@@ -82,9 +99,11 @@ def main():
             keys = [k.strip() for k in args.only.split(',') if k.strip()]
             if not any(k in name for k in keys):
                 continue
+        # EXTRA_STATES 帧：壳随内容撑开，用加高窗口截全整页
+        tall = i >= EXTRA_START
         p = os.path.join(args.out, f'{i + 1:02d}-{name}.png')
-        url = f'http://127.0.0.1:{args.port}/preview/index.html?page={i}'
-        shoot(args.chrome, url, p, w, h)
+        url = f'http://127.0.0.1:{args.port}/preview/index.html?page={i}' + ('&full=1' if tall else '')
+        shoot(args.chrome, url, p, w, TALL_H if tall else h)
         print('  ->', os.path.basename(p))
 
     httpd.shutdown()

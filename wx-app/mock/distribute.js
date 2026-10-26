@@ -229,7 +229,7 @@ function invalidateByOrder(d, orderNo) {
   return n;
 }
 
-/** 冻结到期 → 转可提现（只转状态，不打款） */
+/** 冻结到期 → 转已解冻（只转状态，不打款） */
 function sweepFreeze(d) {
   if (!d.commissionRecords) return 0;
   const now = Date.now();

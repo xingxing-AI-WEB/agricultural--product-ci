@@ -6,7 +6,7 @@
  *   GET  /api/mp/distribute/records  我的佣金流水
  *   POST /api/mp/distribute/bind     绑定邀请码（一级，永久）
  *
- * 本期只记账不打款，接口一律不下发提现入口（withdrawEnabled 由 config.BIZ.platform 控制）。
+ * 本期只记账不打款，接口一律不下发任何现金出款入口（withdrawEnabled 由 config.BIZ.platform 控制）。
  */
 
 const distribute = require('../distribute');
@@ -47,7 +47,7 @@ module.exports = {
         })(),
         bound: !!self.inviterUserId,
         inviteCount: invites.length,
-        // 冻结中最近一笔的解冻时间，给「还有 X 天可提现」提示
+        // 冻结中最近一笔的解冻时间，给「还有 X 天解冻」提示
         nextFreezeText: (function () {
           const frozen = ctx.d.commissionRecords.filter(function (c) {
             return c.toUserId === ctx.user.userId && c.status === E.commissionStatus.FROZEN && c.freezeUntil;
@@ -65,7 +65,7 @@ module.exports = {
           freezeDays: Number(BIZ.dist.freezeDays),
           // 计佣基数固定为商品实付（不含运费），不再作为开关下发
           baseText: '商品实付金额（不含运费）',
-          note: '一级分销，佣金解冻后按汇率转为爱心值（不发现金）；本期只记账，未开放提现。',
+          note: '一级分销，佣金解冻后按汇率转为爱心值（不发现金）；爱心值可在平台内兑换零钱。',
         },
       };
     },

@@ -145,7 +145,7 @@ function sweepMaterialRetention(d, now) {
 }
 
 /**
- * v0.4 分销：冻结到期 → 可提现（只改状态，不打款）
+ * v0.4 分销：冻结到期 → 已解冻（单轨：只改状态，解冻后折算爱心值，全程不发现金）
  * 放在 sweep 里而不是请求链路，保证定时推进；金额为 0 的记录直接置失效。
  */
 function sweepCommissionFreeze(d, now) {
@@ -158,7 +158,7 @@ function sweepCommissionFreeze(d, now) {
       return;
     }
     if (c.freezeUntil && c.freezeUntil <= now) {
-      c.status = 1; // 1 可提现
+      c.status = 1; // 1 已解冻（爱心值已折算入账）
       changed = true;
     }
   });

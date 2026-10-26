@@ -37,9 +37,8 @@
           <view class="dp-sum-k">已失效</view>
         </view>
       </view>
-      <!-- 单轨：佣金份额不发现金，解冻时折算爱心值；withdrawEnabled 恒为 false，不渲染提现按钮 -->
-      <view wx:if="{{withdrawEnabled}}" class="dp-sum-btn">申请提现</view>
-      <view wx:else class="dp-sum-lock">佣金不发现金：解冻时按 1 元 = {{loveRate}} 爱心值计入爱心账户</view>
+      <!-- 单轨：佣金份额不发现金，解冻时折算爱心值。这里不设任何提现入口（连隐藏分支也不留） -->
+      <view class="dp-sum-lock">佣金不发现金：解冻时按 1 元 = {{loveRate}} 爱心值计入爱心账户</view>
     </view>
 
     <!-- 我的邀请码 -->

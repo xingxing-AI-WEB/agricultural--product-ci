@@ -159,7 +159,7 @@ var PLATFORM_LEDGER = [
  *   - 订单 20260928150231：分销佣金 ¥1.28（一级分销，无代理返点演示）
  *
  * 状态机（config.js commissionStatus）：
- *   0 FROZEN 冻结中 → 1 WITHDRAWABLE 可提现 → 2 SETTLED 已结算
+ *   0 FROZEN 冻结中 → 1 WITHDRAWABLE 已解冻（折爱心值） → 2 SETTLED 已结算
  *   退款触发 → 3 INVALID 失效
  *
  * 冻结期 7 天（distribute.freezeMs），2026-09-27 的订单佣金 2026-10-04 解冻

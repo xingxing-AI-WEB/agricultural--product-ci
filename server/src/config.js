@@ -116,7 +116,7 @@ const BIZ = {
      */
     /** 计佣层级：本期固定 1，只有一级 */
     level: 1,
-    /** 订单完成后再冻结 N 天才可提现（防退款）；快照缺 T+N 时的兜底 */
+    /** 订单完成后再冻结 N 天才解冻（解冻时折算爱心值，防退款）；快照缺 T+N 时的兜底 */
     freezeDays: 7,
     /** 冻结天数 → 毫秒 */
     get freezeMs() { return this.freezeDays * 24 * 3600 * 1000; },
@@ -158,7 +158,10 @@ const BIZ = {
      * 合规提示：平台代收再结算涉「二清」，需走微信电商收付通（需 ICP/EDI 许可证）
      */
     payChannel: 'pending',
-    /** 是否允许提现：本期 false，页面上不展示提现入口 */
+    /**
+     * 佣金现金出款开关：单轨口径下恒 false —— 佣金份额不发现金，
+     * 解冻时折算爱心值；C 端与运营端均不渲染任何出款入口。
+     */
     withdrawEnabled: false,
   },
 
@@ -188,7 +191,7 @@ const BIZ = {
       DIST_COMMISSION: 'dist_commission', // 分销佣金
       AGENT_BONUS: 'agent_bonus',     // 代理返点
       SHOP_SETTLE: 'shop_settle',     // 商家结算
-      WITHDRAW: 'withdraw',           // 提现
+      WITHDRAW: 'withdraw',           // 出款（历史枚举位，单轨下不再产生新记录）
       ADJUST: 'adjust',               // 人工冲正
     },
     /** 台账方向：1 入账 / -1 出账 */

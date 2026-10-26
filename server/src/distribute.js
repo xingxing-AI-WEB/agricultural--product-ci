@@ -7,7 +7,7 @@
  *   - 计佣基数：商品金额（不含运费），与农户收益口径分开，避免用运费抽佣
  *   - 订单「完成」时才计佣，随后冻结 T+N 天 → 解冻转爱心值（单轨，不发现金）
  *   - 退款 / 售后通过 → 该单佣金置失效（status=3）
- *   - 本期只记账，不打款：withdrawEnabled=false，接口一律不下发提现入口
+ *   - 本期只记账，不打款：withdrawEnabled=false，接口一律不下发任何现金出款入口
  *
  * 风控设计（避免自刷与退款套利）：
  *   1. 关系永久绑定，一级；下单时把 inviterUserId 快照写进订单，后续改关系不影响已成立订单
@@ -22,10 +22,10 @@ const BIZ = config.BIZ;
 const D = BIZ.dist;
 const E = BIZ.enums;
 
-/** 佣金状态文案 */
+/** 佣金状态文案（C 端可见：单轨下 status=1 表示「已解冻」，即已折算爱心值，不是可出款） */
 const COMMISSION_STATUS_TEXT = {
   0: '冻结中',
-  1: '可提现',
+  1: '已解冻',
   2: '已结算',
   3: '已失效',
 };
@@ -189,7 +189,7 @@ function pushCommission(d, fields, now, freezeUntil) {
     baseFen: fields.baseFen,
     rate: fields.rate,
     amountFen: fields.amountFen,
-    // 冻结中，等 freezeUntil 到期后才转可提现（单轨：解冻转爱心值，T5）
+    // 冻结中，等 freezeUntil 到期后才转「已解冻」（单轨：解冻即折算爱心值，T5）
     status: E.commissionStatus.FROZEN,
     freezeUntil: freezeUntil,
     settleId: '',
@@ -331,8 +331,8 @@ function invalidateByOrder(ctx, orderNo) {
 }
 
 /**
- * 冻结到期 → 转可提现（本期只转状态，不打款）
- * @returns {number} 本次转为可提现的条数
+ * 冻结到期 → 转「已解冻」（单轨：解冻即折算爱心值，全程不发现金）
+ * @returns {number} 本次转为已解冻的条数
  */
 function sweepFreeze(ctx) {
   const d = ctx.d;
@@ -415,7 +415,8 @@ function summaryOf(d, userId) {
     rate: promoterRateBpOf(d) === null ? null : promoterRateBpOf(d) / 10000,
     rateText: promoterRateText(d),
     freezeDays: Number(D.freezeDays),
-    // 本期只记账，不开放提现
+    // 单轨：佣金份额不发现金，恒 false；页面据此不渲染任何出款入口
+    // （字段名保持 withdrawEnabled 仅为兼容运营端既有契约，语义是「是否允许现金出款」）
     withdrawEnabled: !!BIZ.platform.withdrawEnabled,
     records: list.length,
   };

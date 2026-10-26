@@ -91,7 +91,7 @@
         </view>
         <view class="fc-note-p">· 身份证号、残疾证号等敏感信息不会在小程序展示，也不会进入前端数据。</view>
         <view class="fc-note-p">· 认证材料仅审核人员在审核期间可查看，每次查看均留痕，认证通过后 24 小时内自动删除。</view>
-        <view class="fc-note-p">· 收益账单只读，按 T+1 人工结算；本期不支持自助提现与自动分账（主文档 Q12）。</view>
+        <view class="fc-note-p">· 收益账单只读，按 T+1 人工结算；平台不设资金池，打款由平台人工完成（主文档 Q12）。</view>
       </view>
     </view>
     <view class="pb-bar"></view>

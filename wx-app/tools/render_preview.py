@@ -952,10 +952,18 @@ PAGE_DATA['pages/order-confirm/index'] = {
     ],
 }
 
-# 自购抵扣态：推广员复购，货款 59.80 − 抵扣 11.96 + 配送费 0 = 实付 47.84
+# 自购抵扣态：推广员复购。特意选「商家配送」场景 —— 它同时演示两条口径：
+# ① 抵扣只抵货款不抵运费：59.80 − 11.96 + 3.00 = 50.84；
+# ② 自提三行卡换成两行地址卡，金额明细区才能整体进入截图视口（否则抵扣行永远被截掉）。
 PAGE_DATA['pages/order-confirm-deduct/index'] = dict(
     PAGE_DATA['pages/order-confirm/index'],
-    deductFen=1196, deductText='11.96', selfBuy=True, payText='47.84',
+    fulfillType=2, fulfillText='商家配送',
+    freightFen=300, freightText='3.00',
+    feeNote='配送费不参与自购抵扣；抵扣部分不再产生佣金',
+    fulfillTip='',
+    address={'name': '李大哥', 'phone': '138****8899',
+             'region': '湖南省 长沙市 岳麓区', 'detail': '麓山南路 128 号 3 栋 501'},
+    deductFen=1196, deductText='11.96', selfBuy=True, payText='50.84',
 )
 
 # 我的分销（M4 / T7 后口径）：
@@ -1092,11 +1100,23 @@ PAGE_DATA['pages/message/index'] = {
 }
 
 PAGE_DATA['pages/search/index'] = {
-    'loading': False, 'failed': False, 'keyword': '脐橙',
+    'loading': False, 'failed': False, 'keyword': '脐橙', 'searched': False,
     'history': ['脐橙', '土蜂蜜', '五常大米'],
     'hots': [{'keyword': '脐橙', 'countText': '1.2万'}, {'keyword': '土蜂蜜', 'countText': '8600'},
              {'keyword': '五常大米', 'countText': '7200'}],
     'goods': [dict(GOODS_BRIEF[0], priceText='%.2f' % (GOODS_BRIEF[0]['price'] / 100))],
+}
+
+# 搜索·结果态：走 wx:else 分支（结果头 + 商品网格 + 到底提示），默认态完全不渲染
+PAGE_DATA['pages/search-result/index'] = {
+    'loading': False, 'failed': False, 'keyword': '脐橙', 'searched': True,
+    'hasMore': False,
+    'history': ['脐橙', '土蜂蜜', '五常大米'],
+    'hots': [],
+    'goods': [
+        dict(GOODS_BRIEF[0], priceText='%.2f' % (GOODS_BRIEF[0]['price'] / 100)),
+        dict(GOODS_BRIEF[1], priceText='%.2f' % (GOODS_BRIEF[1]['price'] / 100)),
+    ],
 }
 
 PAGE_DATA['pages/farmer-story/index'] = {
@@ -1162,7 +1182,19 @@ EXTRA_STATES = [
      'pages/goods-detail/index'),
     ('pages/order-confirm-deduct/index', '确认订单·自购抵扣',
      'pages/order-confirm/index'),
+    # 搜索页默认态是「未搜索」：历史 + 热搜。结果态整块在 wx:else 里，
+    # 不给第二份数据就永远没人核对过结果列表与「到底啦」提示。
+    ('pages/search-result/index', '搜索·结果态',
+     'pages/search/index'),
 ]
+
+# 结构天生就短的页面：表单、单一列表、纯提示页。用 1500B 阈值量它们没有意义，
+# 但也不能一律放过 —— 只要白名单里的页面渲染出来的关键文案对不上，仍然报错。
+SHORT_PAGE_OK = {
+    'pages/address-edit/index': '新增 / 编辑地址表单，4 行输入 + 开关 + 保存按钮',
+    # 默认态只有「搜索框 + 历史 + 热搜」三块，结果列表在 EXTRA_STATES 里单独核对
+    'pages/search/index': '搜索页未搜索态，纯入口页',
+}
 
 
 def _check_coverage():
@@ -1280,6 +1312,10 @@ body{{margin:0;background:#ECE9E0;font-family:"Noto Sans SC","PingFang SC","Micr
 .screen{{width:100%;height:100%;border-radius:44px;background:#F6F2E9;overflow:hidden;position:relative;transform:translateZ(0)}}
 .viewport{{width:100%;height:100%;overflow-y:auto;overflow-x:hidden}}
 .viewport::-webkit-scrollbar{{display:none}}
+/* ?full=1：壳高随内容撑开，配合截图脚本对超一屏的状态帧截全 */
+html.full .phone{{height:auto;min-height:1560px}}
+html.full .screen,html.full .viewport{{height:auto;min-height:1560px}}
+html.full .stage{{align-items:flex-start}}
 {'.page{min-height:100%}' if True else ''}
 /* 小程序默认样式补偿 */
 img{{display:block}}
@@ -1291,9 +1327,12 @@ button{{border:none;background:transparent;padding:0}}
 </head>
 <body><div class="stage">{''.join(frames)}</div>
 <script>
-/* 单页模式：?page=N 只显示第 N 台手机，便于逐页精确截图（tools/shoot_preview.py 使用） */
+/* 单页模式：?page=N 只显示第 N 台手机，便于逐页精确截图（tools/shoot_preview.py 使用）。
+   ?full=1 额外让手机壳高度随内容撑开（下限仍 1560px），用于内容超过一屏的
+   状态帧 —— 否则金额明细这类靠下的卡片永远被截在视口外，等于没被核对。 */
 (function () {{
-  var q = new URLSearchParams(location.search).get('page');
+  var sp = new URLSearchParams(location.search);
+  var q = sp.get('page');
   if (q === null) return;
   var devs = document.querySelectorAll('.dev');
   for (var i = 0; i < devs.length; i++) {{
@@ -1302,6 +1341,9 @@ button{{border:none;background:transparent;padding:0}}
   var st = document.querySelector('.stage');
   st.style.padding = '0';
   st.style.gap = '0';
+  if (sp.get('full')) {{
+    document.documentElement.className += ' full';
+  }}
 }})();
 </script>
 </body></html>"""
@@ -1359,12 +1401,19 @@ def check(frames):
         n = len(no_src.findall(frag))
         if n:
             problems.append(f'{n} 张图缺 src')
+        # 长度只能证明「渲染了东西」，不能证明「渲染对了」。表单页天然短，
+        # 已在 SHORT_PAGE_OK 里声明的走低水位（600B）兜底，防止真的渲染成空白。
+        short_ok = SHORT_PAGE_OK.get(page)
         if len(frag) < 1500:
-            problems.append(f'内容过短({len(frag)}B)')
+            if not short_ok:
+                problems.append(f'内容过短({len(frag)}B)')
+            elif len(frag) < 600:
+                problems.append(f'渲染疑似空白({len(frag)}B < 短页下限 600B)')
         if problems:
             bad += 1
+        note = '  （已声明为短页）' if (short_ok and not problems) else ''
         print(f'{"OK " if not problems else "WARN"} {label:<6} {page:<26} {len(frag):>6}B  '
-              + '; '.join(problems))
+              + '; '.join(problems) + note)
     print('-' * 56)
     if bad:
         print(f'⚠️  {bad} 个页面存在问题，请先修渲染引擎再看视觉')

@@ -59,7 +59,7 @@ Page({
     frozenCount: 0,
     withdrawableText: '0.00',
     invalidText: '0.00',
-    // 单轨：佣金永不发现金，服务端恒下发 false，前端据此不渲染任何提现入口
+    // 单轨：佣金永不发现金，服务端恒下发 false。此处只记录口径，页面不渲染任何提现入口
     withdrawEnabled: false,
 
     // 邀请码输入
