@@ -27,8 +27,15 @@ const STATUS = {
 
 const STATUS_TEXT = { 0: '未配置挂起', 1: '已配置', 2: '已分账', 3: '已回冲' };
 
-function categoryOf(goodsId) {
-  const g = rules.findGoods(goodsId);
+/**
+ * 取商品品类 key（L2 就近生效的前提）
+ * 只读作用域快照里的 d.goods，不绕 store.load()：快照模块因此是纯函数，
+ * 下单链路、补算、单测都可以直接算，不必先建数据作用域。
+ */
+function categoryOf(d, goodsId) {
+  const g = (d && d.goods ? d.goods : []).filter(function (x) {
+    return String(x.goodsId) === String(goodsId);
+  })[0];
   return g ? String(g.categoryKey || '') : '';
 }
 
@@ -65,7 +72,7 @@ function quote(d, input) {
     const lineAmount = Math.round((it.price || 0) * (it.qty || 0));
     if (lineAmount <= 0) return 0;
     const eff = settlementConfig.effective(d, {
-      categoryKey: categoryOf(it.goodsId),
+      categoryKey: categoryOf(d, it.goodsId),
       skuId: it.skuId,
     });
     if (!settlementConfig.isConfigured(eff.config)) return 0;
@@ -111,7 +118,7 @@ function record(d, order, plan) {
   let subsidyFen = 0;
 
   (order.items || []).forEach(function (it, idx) {
-    const categoryKey = categoryOf(it.goodsId);
+    const categoryKey = categoryOf(d, it.goodsId);
     const eff = settlementConfig.effective(d, { categoryKey: categoryKey, skuId: it.skuId });
     const listFen = Math.round((it.price || 0) * (it.qty || 0));
     const deductFen = Number((p.deductLines && p.deductLines[idx]) || 0);
@@ -200,6 +207,97 @@ function find(d, orderNo) {
   })[0] || null;
 }
 
+/**
+ * 补算：把「未配置挂起」的快照按**当前**配置回填（T6）
+ *
+ * 口径边界（重要）：
+ *   - 只补三科目拆分、佣金池、T+N、汇率、命中链，不改订单已收的钱
+ *     （用户当初按全价付的款，事后配置生效不能倒推优惠）
+ *   - 所以自购抵扣（subsidyFen）与 selfBuy 不追溯，保持 0 / false
+ *   - 仍在补算时点取「当前生效配置」，并在快照上留 recalcAt 说明这不是成交时点口径
+ *
+ * @returns {boolean} 是否补算成功（三科目已配齐）
+ */
+function recalc(d, rec) {
+  if (!rec || rec.status !== STATUS.PENDING_CONFIG) return false;
+  const order = (d.orders || []).filter(function (o) {
+    return String(o.orderNo) === String(rec.orderNo);
+  })[0];
+  if (!order) return false;
+
+  const lines = [];
+  const chainMap = {};
+  const chain = [];
+  let configured = true;
+  let settleDays = null;
+  let lineSumFen = 0;
+  let loveRate = null;
+
+  (order.items || []).forEach(function (it) {
+    const categoryKey = categoryOf(d, it.goodsId);
+    const eff = settlementConfig.effective(d, { categoryKey: categoryKey, skuId: it.skuId });
+    const lineAmount = Math.round((it.price || 0) * (it.qty || 0));
+    lineSumFen += lineAmount;
+    const canSplit = settlementConfig.isConfigured(eff.config);
+    if (!canSplit) configured = false;
+    eff.chain.forEach(function (step) {
+      const key = step.level + ':' + step.scopeId;
+      if (!chainMap[key]) {
+        chainMap[key] = true;
+        chain.push(step);
+      }
+    });
+    if (canSplit) {
+      const days = Number(eff.config.settleDays);
+      settleDays = settleDays === null ? days : Math.max(settleDays, days);
+      if (loveRate === null) loveRate = eff.config.loveRate;
+    }
+    const bd = canSplit
+      ? settlementConfig.breakdown(lineAmount, eff.config)
+      : { supplierFen: null, platformFen: null, promoterFen: null, poolFen: null };
+    lines.push({
+      goodsId: it.goodsId,
+      skuId: it.skuId,
+      goodsName: it.goodsName,
+      categoryKey: categoryKey,
+      listFen: lineAmount,
+      deductFen: 0,
+      amountFen: lineAmount,
+      sourceLevel: eff.sourceLevel,
+      chain: eff.chain,
+      supplierFen: bd.supplierFen,
+      platformFen: bd.platformFen,
+      promoterFen: bd.promoterFen,
+      poolFen: bd.poolFen,
+      selfShareRateBp: canSplit ? eff.config.selfShareRateBp : null,
+      referrerRateBp: canSplit ? eff.config.referrerRateBp : null,
+      loveRate: canSplit ? eff.config.loveRate : null,
+    });
+  });
+
+  if (!configured) return false;
+
+  const sumOf = function (field) {
+    return lines.reduce(function (s, l) { return s + (l[field] || 0); }, 0);
+  };
+  const ts = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+  rec.amountFen = Math.max(0, (order.payAmount || 0) - (order.freightAmount || 0));
+  rec.freightFen = order.freightAmount || 0;
+  rec.amountMismatchFen = rec.amountFen - lineSumFen;
+  rec.supplierFen = sumOf('supplierFen');
+  rec.platformFen = sumOf('platformFen');
+  rec.promoterFen = sumOf('promoterFen');
+  rec.poolFen = sumOf('poolFen');
+  rec.settleDays = settleDays;
+  rec.loveRate = loveRate;
+  rec.chain = chain;
+  rec.lines = lines;
+  rec.status = STATUS.CONFIGURED;
+  rec.recalcAt = ts;
+  rec.updateTime = ts;
+  return true;
+}
+
 function viewOf(rec) {
   if (!rec) return null;
   const configured = rec.status !== STATUS.PENDING_CONFIG;
@@ -214,6 +312,9 @@ function viewOf(rec) {
     settleDays: rec.settleDays,
     status: rec.status, statusText: STATUS_TEXT[rec.status] || '',
     configured: configured,
+    holdReason: rec.holdReason || '',
+    settleTime: rec.settleTime || '',
+    recalcAt: rec.recalcAt || '',
     chain: rec.chain || [], lines: rec.lines || [],
     createTime: rec.createTime, updateTime: rec.updateTime,
   };
@@ -238,4 +339,4 @@ function detail(d, orderNo) {
   return viewOf(rec);
 }
 
-module.exports = { STATUS, STATUS_TEXT, record, find, viewOf, list, detail, isSelfBuy, quote };
+module.exports = { STATUS, STATUS_TEXT, record, recalc, find, viewOf, list, detail, isSelfBuy, quote };

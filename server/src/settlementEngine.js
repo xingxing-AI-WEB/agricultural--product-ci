@@ -1,0 +1,397 @@
+/**
+ * 自动分账引擎（T6）
+ *
+ * 复用现有定时扫描器（sweep）：确认收货 + T+N 且无售后的订单，按结算快照做**记账级**分账。
+ *
+ * 单轨口径下的现金侧（硬约束）：
+ *   收款方恒为 2 个 —— 供货方（商家结算台账）+ 平台（技术服务费），
+ *   推广员科目不进现金分账（它解冻后转爱心值，见 loveValue），
+ *   因此天然满足微信服务商分账「≤2 收款方」的限制。
+ *
+ * pending 通道（资管资质到位前的降级开关）：
+ *   只写台账、不发起任何真实打款；台账行 pay_channel 一律 'pending'。
+ *
+ * 幂等：以快照状态机为准（1 已配置 → 2 已分账 / 3 已回冲），
+ *   重复跑扫描不会重复写台账；台账行另以 (orderNo + bizType) 兜底查重。
+ */
+
+const config = require('./config');
+const util = require('./util');
+const rules = require('./rules');
+const settlementSnapshot = require('./settlementSnapshot');
+
+const BIZ = config.BIZ;
+const DAY_MS = 24 * 3600 * 1000;
+const STATUS = settlementSnapshot.STATUS;
+
+/** 单轨现金收款方（供货方 + 平台），常量 2 个 */
+const CASH_RECEIVERS = ['supplier', 'platform'];
+
+function nowText(ts) {
+  return util.formatTime(ts, 'YYYY-MM-DD HH:mm:ss');
+}
+
+function orderOf(d, orderNo) {
+  return (d.orders || []).filter(function (o) {
+    return String(o.orderNo) === String(orderNo);
+  })[0] || null;
+}
+
+function shopOf(d, shopId) {
+  return (d.shops || []).filter(function (s) { return Number(s.shopId) === Number(shopId); })[0] || null;
+}
+
+function ledgerOf(d) {
+  if (!d.platformLedger) d.platformLedger = [];
+  return d.platformLedger;
+}
+
+function merchantsOf(d) {
+  if (!d.merchantSettlements) d.merchantSettlements = [];
+  return d.merchantSettlements;
+}
+
+/** 台账余额必须链式衔接（运营端对账做「借贷平衡」校验，断了会报不平） */
+function lastBalance(d) {
+  const list = ledgerOf(d);
+  if (!list.length) return 0;
+  let maxId = -Infinity;
+  let row = null;
+  list.forEach(function (r) {
+    if (Number(r.id) >= maxId) { maxId = Number(r.id); row = r; }
+  });
+  return Number(row.balanceFen || 0);
+}
+
+function nextLedgerId(d) {
+  let maxId = 0;
+  ledgerOf(d).forEach(function (r) { maxId = Math.max(maxId, Number(r.id) || 0); });
+  d.seq.platformLedger = Math.max(Number(d.seq.platformLedger || 0), maxId) + 1;
+  return d.seq.platformLedger;
+}
+
+/** 追加一行平台台账（自动补平衡额与前序余额） */
+function appendLedger(d, row) {
+  const amount = Math.round(Number(row.amountFen || 0));
+  if (!amount) return null;
+  const direction = Number(row.direction) === -1 ? -1 : 1;
+  const balance = lastBalance(d) + direction * amount;
+  const rec = {
+    id: nextLedgerId(d),
+    bizType: row.bizType,
+    orderNo: row.orderNo || '',
+    shopId: Number(row.shopId || 0),
+    agentId: 0,
+    userId: Number(row.userId || 0),
+    direction: direction,
+    amountFen: amount,
+    balanceFen: balance,
+    reverseOf: Number(row.reverseOf || 0),
+    payChannel: BIZ.platform.payChannel || 'pending',
+    remark: row.remark || '',
+    createTime: row.createTime || nowText(Date.now()),
+  };
+  ledgerOf(d).push(rec);
+  return rec;
+}
+
+/**
+ * 现金收款方清单（单轨，恒为 2 个）
+ * 推广员科目只在台账里以「非现金」形式留痕，不构成收款方。
+ */
+function receiversOf(snap) {
+  const list = [
+    { role: 'supplier', roleText: '供货方', fen: Number(snap.supplierFen || 0) },
+    { role: 'platform', roleText: '平台', fen: Number(snap.platformFen || 0) },
+  ];
+  return list;
+}
+
+/** 分账台账是否已写过该单该类型（幂等兜底） */
+function hasLedger(d, orderNo, bizType) {
+  return ledgerOf(d).some(function (r) {
+    return String(r.orderNo) === String(orderNo) && r.bizType === bizType;
+  });
+}
+
+/**
+ * 异常订单挂起（等人工真实性审核）
+ * @returns {string} 挂起原因；正常返回空串
+ */
+function anomalyOf(d, snap, order) {
+  const sum = Number(snap.supplierFen || 0) + Number(snap.platformFen || 0) + Number(snap.promoterFen || 0);
+  if (sum !== Number(snap.amountFen || 0)) {
+    return '三科目合计与实付不符（' + sum + ' ≠ ' + snap.amountFen + '）';
+  }
+  if (Number(snap.amountMismatchFen || 0) !== 0) {
+    return '明细行合计与实付不符（差额 ' + snap.amountMismatchFen + ' 分）';
+  }
+  if (!shopOf(d, snap.shopId)) return '门店不存在（shopId=' + snap.shopId + '）';
+  if (!order.receiveTime) return '缺少确认收货时间';
+  return '';
+}
+
+/** 是否到分账点：确认收货 + T+N，且订单已完成（无售后中） */
+function dueAt(snap, order, now) {
+  if (!order || order.status !== BIZ.enums.orderStatus.DONE) return false;
+  const base = Number(order.receiveTime || order.finishTime || 0);
+  if (!base) return false;
+  const days = snap.settleDays === null || snap.settleDays === undefined
+    ? Number(BIZ.dist.freezeDays) : Number(snap.settleDays);
+  const t = now === undefined || now === null ? Date.now() : Number(now);
+  return base + days * DAY_MS <= t;
+}
+
+/**
+ * 真正落账：平台台账 3 行（收单 / 结算供货方 / 平台费）+ 商家结算台账 1 行
+ *
+ * 推广员科目不写现金行 —— 它留在平台侧作为「待转爱心值」负债，
+ * 台账余额因此会增加推广员科目的金额，这是单轨口径的正常结果。
+ */
+function settle(d, snap, order, ts) {
+  const amountFen = Number(snap.amountFen || 0);
+  const supplierFen = Number(snap.supplierFen || 0);
+  const platformFen = Number(snap.platformFen || 0);
+  const promoterFen = Number(snap.promoterFen || 0);
+  const shop = shopOf(d, snap.shopId);
+  const shopName = shop ? shop.name : '门店' + snap.shopId;
+
+  appendLedger(d, {
+    bizType: 'order_in', orderNo: snap.orderNo, shopId: snap.shopId,
+    direction: 1, amountFen: amountFen,
+    remark: '分账收单入账：实付 ¥' + (amountFen / 100).toFixed(2) + '（不含运费）',
+    createTime: ts,
+  });
+  appendLedger(d, {
+    bizType: 'shop_settle', orderNo: snap.orderNo, shopId: snap.shopId,
+    direction: -1, amountFen: supplierFen,
+    remark: '结算供货方「' + shopName + '」供货方科目 ¥' + (supplierFen / 100).toFixed(2),
+    createTime: ts,
+  });
+  appendLedger(d, {
+    bizType: 'platform_fee', orderNo: snap.orderNo, shopId: snap.shopId,
+    direction: -1, amountFen: platformFen,
+    remark: '平台技术服务费 ¥' + (platformFen / 100).toFixed(2) +
+      (promoterFen > 0 ? '（推广员科目 ¥' + (promoterFen / 100).toFixed(2) + ' 转爱心值，不参与现金分账）' : ''),
+    createTime: ts,
+  });
+
+  // 商家结算台账：一单一行的供货方应收（pending：只记账不打款）
+  const settlementNo = 'MS' + snap.orderNo;
+  const exists = merchantsOf(d).some(function (m) { return m.settlementNo === settlementNo; });
+  if (!exists) {
+    merchantsOf(d).push({
+      settlementNo: settlementNo,
+      shopId: Number(snap.shopId),
+      shopName: shopName,
+      periodStart: String(ts).slice(0, 10),
+      periodEnd: String(ts).slice(0, 10),
+      orderCount: 1,
+      gmvFen: amountFen,
+      platformFeeFen: platformFen,
+      distFeeFen: promoterFen,
+      agentFeeFen: 0,
+      deductDebtFen: 0,
+      actualFen: supplierFen,
+      payChannel: BIZ.platform.payChannel || 'pending',
+      status: 0,
+      voucherUrl: '',
+      remark: '按结算快照自动分账（推广员科目不进现金）',
+      operatorId: null,
+      settleTime: '',
+      createTime: ts,
+    });
+  }
+
+  snap.status = STATUS.SETTLED;
+  snap.settleTime = ts;
+  snap.updateTime = ts;
+  snap.holdReason = '';
+  return snap;
+}
+
+/**
+ * 退款回冲（挂在售后同意退款的处理点）
+ *
+ * 已分账（status=2）→ 反向写台账（每行 reverseOf 指回原行）+ 商家结算台账冲正行 + 置 status=3
+ * 未分账（status=0/1）→ 直接作废，无需冲正（钱没动过）
+ * 已回冲 → 幂等返回
+ */
+function reverse(d, order) {
+  const snap = settlementSnapshot.find(d, order.orderNo);
+  if (!snap) return { reversed: false, reason: '无结算快照' };
+  if (snap.status === STATUS.REVERSED) return { reversed: false, reason: '已回冲' };
+
+  const ts = nowText(Date.now());
+  if (snap.status !== STATUS.SETTLED) {
+    snap.status = STATUS.REVERSED;
+    snap.updateTime = ts;
+    snap.holdReason = '';
+    return { reversed: true, cash: false, reason: '未分账，直接作废' };
+  }
+
+  const amountFen = Number(snap.amountFen || 0);
+  const supplierFen = Number(snap.supplierFen || 0);
+  const platformFen = Number(snap.platformFen || 0);
+  const promoterFen = Number(snap.promoterFen || 0);
+  const shop = shopOf(d, snap.shopId);
+  const shopName = shop ? shop.name : '门店' + snap.shopId;
+
+  const findId = function (bizType) {
+    const row = ledgerOf(d).filter(function (r) {
+      return String(r.orderNo) === String(snap.orderNo) && r.bizType === bizType;
+    })[0];
+    return row ? Number(row.id) : 0;
+  };
+
+  // 三行反向冲正：金额取反、方向取反、reverseOf 指原行
+  const inId = findId('order_in');
+  if (inId && !hasLedger(d, snap.orderNo, 'refund_out')) {
+    appendLedger(d, {
+      bizType: 'refund_out', orderNo: snap.orderNo, shopId: snap.shopId,
+      direction: -1, amountFen: amountFen, reverseOf: inId,
+      remark: '退款回冲：原路退回用户 ¥' + (amountFen / 100).toFixed(2) + '，冲正 id=' + inId,
+      createTime: ts,
+    });
+  }
+  const settleId = findId('shop_settle');
+  if (settleId) {
+    appendLedger(d, {
+      bizType: 'shop_settle', orderNo: snap.orderNo, shopId: snap.shopId,
+      direction: 1, amountFen: supplierFen, reverseOf: settleId,
+      remark: '退款回冲：向「' + shopName + '」冲回供货方科目 ¥' + (supplierFen / 100).toFixed(2),
+      createTime: ts,
+    });
+  }
+  const feeId = findId('platform_fee');
+  if (feeId) {
+    appendLedger(d, {
+      bizType: 'platform_fee', orderNo: snap.orderNo, shopId: snap.shopId,
+      direction: 1, amountFen: platformFen, reverseOf: feeId,
+      remark: '退款回冲：平台技术服务费冲正 ¥' + (platformFen / 100).toFixed(2),
+      createTime: ts,
+    });
+  }
+
+  // 商家结算台账冲正行（台账只增不删，用负数行表达回冲）
+  const revNo = 'MSR' + snap.orderNo;
+  if (!merchantsOf(d).some(function (m) { return m.settlementNo === revNo; })) {
+    merchantsOf(d).push({
+      settlementNo: revNo,
+      shopId: Number(snap.shopId),
+      shopName: shopName,
+      periodStart: String(ts).slice(0, 10),
+      periodEnd: String(ts).slice(0, 10),
+      orderCount: 0,
+      gmvFen: -amountFen,
+      platformFeeFen: -platformFen,
+      distFeeFen: -promoterFen,
+      agentFeeFen: 0,
+      deductDebtFen: 0,
+      actualFen: -supplierFen,
+      payChannel: BIZ.platform.payChannel || 'pending',
+      status: 0,
+      voucherUrl: '',
+      remark: '退款回冲（原结算单 MS' + snap.orderNo + '）',
+      operatorId: null,
+      settleTime: '',
+      createTime: ts,
+    });
+  }
+
+  snap.status = STATUS.REVERSED;
+  snap.updateTime = ts;
+  snap.reverseReason = '已按快照比例回冲三科目';
+  return { reversed: true, cash: true, reason: '已分账，按快照回冲' };
+}
+
+/**
+ * 扫描一遍到期订单（供 sweep 调用，也可单独跑补算）
+ * @returns {{recalc:number, settled:number, held:number}}
+ */
+function runDue(d, now) {
+  const out = { recalc: 0, settled: 0, held: 0 };
+  const t = now || Date.now();
+  const ts = nowText(t);
+
+  (d.settlementSnapshots || []).forEach(function (snap) {
+    // ① 补算：配置生效后把挂起快照补齐三科目
+    if (snap.status === STATUS.PENDING_CONFIG) {
+      if (settlementSnapshot.recalc(d, snap)) out.recalc += 1;
+      else return;
+    }
+    if (snap.status !== STATUS.CONFIGURED) return;
+
+    const order = orderOf(d, snap.orderNo);
+    if (!order) return;
+    if (!dueAt(snap, order, t)) return;
+
+    const hold = anomalyOf(d, snap, order);
+    if (hold) {
+      if (snap.holdReason !== hold) {
+        snap.holdReason = hold;
+        snap.updateTime = ts;
+      }
+      out.held += 1;
+      return;
+    }
+    settle(d, snap, order, ts);
+    out.settled += 1;
+  });
+
+  return out;
+}
+
+/** 分账台账视图（运营端对账用） */
+function merchantView(m) {
+  return {
+    settlementNo: m.settlementNo,
+    shopId: m.shopId,
+    shopName: m.shopName,
+    periodStart: m.periodStart,
+    periodEnd: m.periodEnd,
+    orderCount: m.orderCount,
+    gmvFen: m.gmvFen,
+    platformFeeFen: m.platformFeeFen,
+    distFeeFen: m.distFeeFen,
+    agentFeeFen: m.agentFeeFen,
+    actualFen: m.actualFen,
+    actualText: (Number(m.actualFen || 0) / 100).toFixed(2),
+    payChannel: m.payChannel || 'pending',
+    status: m.status,
+    remark: m.remark,
+    createTime: m.createTime,
+  };
+}
+
+/** 商家结算台账列表（运营端） */
+function listMerchantSettlements(d, q) {
+  let list = merchantsOf(d).slice();
+  if (q && q.shopId) {
+    list = list.filter(function (m) { return Number(m.shopId) === Number(q.shopId); });
+  }
+  const kw = q && q.keyword ? String(q.keyword).trim() : '';
+  if (kw) {
+    list = list.filter(function (m) {
+      return String(m.settlementNo).indexOf(kw) > -1 || String(m.remark || '').indexOf(kw) > -1;
+    });
+  }
+  list.sort(function (a, b) { return String(b.createTime).localeCompare(String(a.createTime)); });
+  const page = rules.paginate(list, q && q.pageNum, q && q.pageSize);
+  page.list = page.list.map(merchantView);
+  page.totalActualFen = list.reduce(function (s, m) { return s + Number(m.actualFen || 0); }, 0);
+  return page;
+}
+
+module.exports = {
+  CASH_RECEIVERS: CASH_RECEIVERS,
+  appendLedger: appendLedger,
+  receiversOf: receiversOf,
+  anomalyOf: anomalyOf,
+  dueAt: dueAt,
+  settle: settle,
+  reverse: reverse,
+  runDue: runDue,
+  listMerchantSettlements: listMerchantSettlements,
+  merchantView: merchantView,
+};

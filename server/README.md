@@ -199,6 +199,7 @@ server/
 │  ├─ smoke_mp_settlement_params.js C 端展示参数自测（免登录/字段最小集/未配置降级）
 │  ├─ smoke_commission_split.js    佣金池拆分自测（支付即推广员/A→B→C→D/自购抵扣）
 │  ├─ smoke_love_value.js         爱心值自测（10:1 换算/解冻计入/失效不计入/余额校验）
+│  ├─ smoke_settlement_engine.js  自动分账自测（到期分账/补算/退款回冲/收款方恒 2）
 │  ├─ ui_check.js         CDP 驱动无头 Chrome 的运营端 UI 冒烟（登录 + 逐页截图）
 │  └─ reset_db.js         数据重置
 ├─ scripts/               运维脚本：start/stop-server、install/uninstall-service、nginx.conf.example

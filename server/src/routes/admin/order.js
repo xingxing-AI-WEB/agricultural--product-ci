@@ -81,6 +81,12 @@ module.exports = {
           adminRules.pushAdminMessage(ctx.d, 'fund', '分销佣金已置失效',
             '订单 ' + o.orderNo + ' 退款，其 ' + invalidCount + ' 条分销佣金已置失效', '/commission');
         }
+        // T6：结算快照回冲 —— 已分账的按快照比例反向写台账，未分账的直接作废
+        const rev = require('../../settlementEngine').reverse(ctx.d, o);
+        if (rev.reversed) {
+          adminRules.pushAdminMessage(ctx.d, 'fund', '结算台账已回冲',
+            '订单 ' + o.orderNo + ' 退款：' + rev.reason, '/settlement-config');
+        }
         // 场景 B：农户已结算后退款 → 生成欠款挂账，下期结算批量抵扣（Q18/Q21）
         const farmerId = o.items[0] && o.items[0].farmerId;
         const settled = ctx.d.settlements.some(function (s) {

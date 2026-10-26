@@ -175,6 +175,15 @@ function sweepLoveValue(d, now) {
   return !!(r.commission || r.referral || r.selfDeduct || r.buyBonus);
 }
 
+/**
+ * 自动分账（T6）：确认收货 + T+N 的订单按快照记账分账，挂起快照顺带补算
+ */
+function sweepSettlement(d, now) {
+  const engine = require('./settlementEngine');
+  const r = engine.runDue(d, now);
+  return !!(r.recalc || r.settled || r.held);
+}
+
 function sweep() {
   const d = store.load();
   const now = Date.now();
@@ -182,7 +191,8 @@ function sweep() {
   const changed = sweepOrdersAndCert(d, now) || sweepMaterialRetention(d, now);
   const cChanged = sweepCommissionFreeze(d, now);
   const lChanged = sweepLoveValue(d, now);
-  return { data: d, changed: changed || cChanged || lChanged, release: pendingRelease };
+  const sChanged = sweepSettlement(d, now);
+  return { data: d, changed: changed || cChanged || lChanged || sChanged, release: pendingRelease };
 }
 
 /**
