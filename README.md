@@ -38,6 +38,9 @@ node tools/smoke_mysql.js             # 验证迁移结果
 node tools/backup_db.js                     # 先备份（写 server/backups/，保留 14 份）
 node tools/setup_mysql.js --schema-only     # 只补结构：建缺的表 + 补缺的列，数据原样
 
+# 1d) 改动表结构 / 表映射前后，跑一次一致性审计
+node tools/audit_roundtrip.js               # schema 列 ↔ 映射列 ↔ 种子实体往返，抓「静默丢字段」
+
 # 2) 运营端（二选一）
 npm.cmd run build --prefix admin      # 免构建：构建后直接访问 http://127.0.0.1:8080/（后端托管 dist）
 cd admin && npm install && npm run dev   # 或开发模式：http://localhost:5173（vite proxy /api → 8080）
@@ -76,7 +79,7 @@ C 端与运营端均不下发提现 / 打款入口，仅保留完整台账与冻
 ## 四、自测套件（无需微信开发者工具）
 
 ```bash
-cd server && node tools/smoke_api.js         # 小程序端链路 68 项（含鉴权 / 权限 / 合规 / 退款回收）
+cd server && node tools/smoke_api.js         # 小程序端链路 71 项（含鉴权 / 权限 / 合规 / 退款回收 / 结构往返守卫）
 cd server && node tools/smoke_admin.js       # 运营端接口契约 66 项（逐条对齐 admin/src/api/*.ts）
 cd server && node tools/smoke_security.js    # 安全合规 12 项（密码哈希 / 越权告警 / 材料删除）
 cd server && node tools/smoke_fulfill.js     # v0.4 履约链路 38 项（自提 / 配送 / 跨店 / 核销台账 / 配送距离口径）
@@ -88,17 +91,18 @@ cd server && node tools/smoke_commission_split.js     # 佣金池拆分 20 项�
 cd server && node tools/smoke_love_value.js           # 爱心值账户 28 项（10:1 换算 / 解冻计入 / 到账提醒 / 退款回收 / 余额校验）
 cd server && node tools/smoke_settlement_engine.js    # 自动分账 20 项（到期分账 / 补算 / 退款回冲 / 收款方恒 2）
 cd server && node tools/smoke_goods_l3_cleanup.js     # 单品覆盖与清理 16 项（L3 就近命中 / 售罄停分发 / 硬编码清零）
-cd server && node tools/smoke_mysql.js       # MySQL 存储 19 项（无镜像 / 持久化 / SQL 直查 / 新表建出 / 并发不超卖）
+cd server && node tools/smoke_mysql.js       # MySQL 存储 20 项（无镜像 / 持久化 / SQL 直查 / 新表建出 / 高风险列就位 / 并发不超卖）
 cd wx-app && node tools/smoke_mock.js        # Mock 层 74 项（离线链路回归，含 M4 分销 + v0.5 爱心值/自购抵扣/到账提醒）
 cd wx-app && python tools/verify.py          # 静态校验：语法 / 路由 / 组件 / 图标 / 接口与 Mock 对齐
 cd wx-app && python tools/render_preview.py  # 25 页渲染自检（+2 个关键状态）+ 视觉预览
 cd wx-app && python tools/shoot_preview.py   # 小程序端逐页截图（25 张，含爱心值页与自提订单详情）
 cd server && node tools/seed_ui_host.js      # 运营端 UI 演示数据宿主（自带服务 + 造数，保持运行）
 cd server && node tools/ui_check.js          # 运营端 UI 冒烟（需先构建 admin/dist + 无头 Chrome 调试端口）
+cd server && node tools/audit_roundtrip.js   # 驱动一致性审计：schema 列 / 映射列 / 种子实体往返，抓「静默丢字段」
 ```
 
-> **后端合计 364 项断言**（68 + 66 + 23 + 9 + 20 + 20 + 28 + 8 + 39 + 16 + 38 + 12 + 10 + 7），小程序 Mock 层 74 项。
-> `smoke_mysql.js` 另有 19 项，只在 MySQL 驱动下跑（JSON 驱动自动 SKIP）。
+> **后端合计 367 项断言**（71 + 66 + 23 + 9 + 20 + 20 + 28 + 8 + 39 + 16 + 38 + 12 + 10 + 7），小程序 Mock 层 74 项。
+> `smoke_mysql.js` 另有 20 项，只在 MySQL 驱动下跑（JSON 驱动自动 SKIP）。
 > 它会真的写数据（下单、扣库存到 0），**别指向开发库**：
 > ```bash
 > cd server
@@ -113,10 +117,16 @@ cd server && node tools/ui_check.js          # 运营端 UI 冒烟（需先构�
 > for f in smoke_api smoke_fulfill smoke_settlement_config smoke_settlement_snapshot \
 >          smoke_settlement_engine smoke_love_value smoke_commission_split; do
 >   SMOKE_DRIVER=mysql DB_USER=root DB_PASSWORD=… node tools/$f.js
-> done   # 7 套件合计 206 项，与 JSON 侧同口径
+> done   # 7 套件合计 209 项，与 JSON 侧同口径
 > ```
 > `smoke_distribute.js` 暂无 MySQL 模式：⑥ 段夹具依赖 JSON 单用户模型，改造需先把 A/B 做成真实双用户。
 > `tools/e2e_backend.js` 需独占 8080 端口；若本机已有后端在跑会主动 SKIP 并提示。
+>
+> **加字段的三处齐改**（少一处就静默丢数据，JSON 驱动还查不出来）：
+> ① `sql/schema.sql` 建表语句里补列；② `drivers/mysqlStore.js` 对应 SPEC 的 `to()` / `from()` 都补；
+> ③ 同文件 `COLUMN_MIGRATIONS` 登记该列（老库靠它自愈）。改完跑 `node tools/audit_roundtrip.js`。
+> 2026-10-26 连撞两次：`pickup_records` 丢门店名/核销时间（运营端一片空白 + 提示出现 undefined）、
+> `platform_ledger` 丢 `reverse_of`（重复冲正防护失效，账目可被重复调整）、`agents` 丢邀请码（查重形同虚设）。
 >
 > **运营端 UI 冒烟怎么跑**（`seed_ui_host` 会自己把后端拉起来并造好演示数据，
 > 不用碰你的 MySQL 库）：

@@ -517,8 +517,9 @@ const SPECS = [
     to: function (a) {
       return {
         agent_id: a.agentId, user_id: a.userId || 0, name: a.name || '', contact: a.contact || '',
-        phone: a.phone || '', agent_level: a.agentLevel || 2,
+        phone: a.phone || '',         agent_level: a.agentLevel || 2,
         region_code: a.regionCode || '', region_name: a.regionName || '',
+        referral_code: a.referralCode || '',
         boundary: JSON.stringify(a.boundary || null), parent_agent_id: a.parentAgentId || 0,
         commission_rate: a.commissionRate !== undefined ? a.commissionRate : BIZ.agent.commissionRate,
         entry_bonus_fen: a.entryBonusFen || 0, fulfill_bonus_fen: a.fulfillBonusFen || 0,
@@ -531,6 +532,7 @@ const SPECS = [
       return {
         agentId: r.agent_id, userId: r.user_id, name: r.name, contact: r.contact, phone: r.phone,
         agentLevel: r.agent_level, regionCode: r.region_code, regionName: r.region_name,
+        referralCode: r.referral_code || '',
         boundary: parseJson(r.boundary, null), parentAgentId: r.parent_agent_id,
         commissionRate: Number(r.commission_rate),
         entryBonusFen: Number(r.entry_bonus_fen), fulfillBonusFen: Number(r.fulfill_bonus_fen),
@@ -573,6 +575,7 @@ const SPECS = [
         base_fen: c.baseFen || 0, rate: c.rate || 0, amount_fen: c.amountFen || 0,
         status: c.status === undefined ? 0 : c.status,
         freeze_until: c.freezeUntil || 0, settle_id: c.settleId || '',
+        settle_no: c.settleNo || '',
         create_time: c.createTime || '',
       };
     },
@@ -585,6 +588,7 @@ const SPECS = [
         agentId: r.agent_id, shopId: r.shop_id,
         baseFen: Number(r.base_fen), rate: Number(r.rate), amountFen: Number(r.amount_fen),
         status: r.status, freezeUntil: Number(r.freeze_until), settleId: r.settle_id,
+        settleNo: r.settle_no || '',
         createTime: r.create_time,
       };
     },
@@ -626,7 +630,11 @@ const SPECS = [
         biz_type: p.bizType || 'order_in', order_no: p.orderNo || '',
         shop_id: p.shopId || 0, agent_id: p.agentId || 0, user_id: p.userId || 0,
         direction: p.direction || 1, amount_fen: p.amountFen || 0,
-        balance_fen: p.balanceFen || 0, remark: p.remark || '',
+        balance_fen: p.balanceFen || 0,
+        // 冲正链：运营端靠 reverse_of 判断「这笔已经冲过了」，漏映射会让重复冲正防护失效
+        reverse_of: p.reverseOf || 0,
+        pay_channel: p.payChannel || 'pending',
+        remark: p.remark || '',
         create_time: p.createTime || '',
       };
     },
@@ -635,7 +643,10 @@ const SPECS = [
         id: r.id, bizType: r.biz_type, orderNo: r.order_no,
         shopId: r.shop_id, agentId: r.agent_id, userId: r.user_id,
         direction: r.direction, amountFen: Number(r.amount_fen),
-        balanceFen: Number(r.balance_fen), remark: r.remark,
+        balanceFen: Number(r.balance_fen),
+        reverseOf: Number(r.reverse_of || 0),
+        payChannel: r.pay_channel || 'pending',
+        remark: r.remark,
         createTime: r.create_time,
       };
     },
@@ -1239,6 +1250,29 @@ const COLUMN_MIGRATIONS = [
       { name: 'accept_time', ddl: 'ADD COLUMN `accept_time` BIGINT NOT NULL DEFAULT 0' },
       { name: 'verify_time_ms', ddl: 'ADD COLUMN `verify_time_ms` BIGINT NOT NULL DEFAULT 0' },
       { name: 'verify_admin_name', ddl: "ADD COLUMN `verify_admin_name` VARCHAR(64) NOT NULL DEFAULT ''" },
+    ],
+  },
+  {
+    // 冲正链：运营端靠 reverse_of 拦「同一笔重复冲正」，漏了这列防护会静默失效；
+    // pay_channel 是打款通道留痕（本期恒 pending），一起补齐避免再漏
+    table: 'platform_ledger',
+    columns: [
+      { name: 'reverse_of', ddl: 'ADD COLUMN `reverse_of` BIGINT NOT NULL DEFAULT 0' },
+      { name: 'pay_channel', ddl: "ADD COLUMN `pay_channel` VARCHAR(16) NOT NULL DEFAULT 'pending'" },
+    ],
+  },
+  {
+    // 代理邀请码：运营端列表要展示、新建时要查重，MySQL 下丢字段会让查重形同虚设
+    table: 'agents',
+    columns: [
+      { name: 'referral_code', ddl: "ADD COLUMN `referral_code` VARCHAR(32) NOT NULL DEFAULT ''" },
+    ],
+  },
+  {
+    // 佣金打款凭证号（单轨本期恒空，留痕占位）
+    table: 'commission_records',
+    columns: [
+      { name: 'settle_no', ddl: "ADD COLUMN `settle_no` VARCHAR(32) NOT NULL DEFAULT ''" },
     ],
   },
 ];

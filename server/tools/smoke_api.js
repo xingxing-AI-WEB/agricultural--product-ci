@@ -44,6 +44,8 @@ process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_ORDER_TIMEOUT_MS = '800';
 
 const server = require(path.join(__dirname, '..', 'src', 'app.js'));
+// 结构往返守卫要用：从库里重新读一遍，而不是信内存里的对象
+const store = require(path.join(__dirname, '..', 'src', 'store.js'));
 
 let passed = 0;
 const failures = [];
@@ -533,6 +535,67 @@ function waitHealthy(timeoutMs) {
     const goodsAdmin = await call('GET', '/api/admin/goods/list?pageNum=1&pageSize=10', undefined, adminToken);
     assert.ok(goodsAdmin.list.length === 10, '运营端商品列表分页应生效');
     ok('运营端商品列表 ' + goodsAdmin.total + ' 个商品');
+
+    console.log('========================================================');
+    console.log('⑦ 结构往返：映射漏字段守卫（JSON 驱动看不出来，MySQL 下会静默丢）');
+
+    /*
+     * 这一段的来历：2026-10-26 连续发现两次「业务侧写 N 个字段、映射只带 M 个」的静默丢字段
+     * —— pickup_records 丢门店名/核销时间，platform_ledger 丢冲正链、agents 丢邀请码。
+     * 共同点是 JSON 驱动整对象落盘所以永远正常，测试也一直是绿的。
+     * 所以这里不只断言接口返回，还要 readScope() 从库里重新读一遍：
+     * 只有真正落库的字段才算数。
+     */
+
+    // 7.1 代理邀请码：列表读回非空、互不重复；新建不与已有撞码
+    const agentPage = await call('GET', '/api/admin/agent/list?pageNum=1&pageSize=50', undefined, adminToken);
+    assert.ok(agentPage.list.length >= 3, '种子应有 3 个代理');
+    const blankCodes = agentPage.list.filter(function (a) { return !a.referralCode; });
+    assert.strictEqual(blankCodes.length, 0,
+      '代理邀请码不能为空（MySQL 漏映射会让整列为空）');
+    const existCodes = agentPage.list.map(function (a) { return a.referralCode; });
+    assert.strictEqual(new Set(existCodes).size, existCodes.length, '已有代理邀请码应互不相同');
+    ok('代理邀请码从库里读回：' + existCodes.join(' / '));
+
+    const agentCreated = await call('POST', '/api/admin/agent/save', {
+      name: '冒烟测试代理', contact: '冒烟', phone: '13900000000',
+      agentLevel: 2, regionCode: '430104', regionName: '岳麓区',
+      commissionRate: 0.02, entryBonusFen: 20000, fulfillBonusFen: 50,
+      depositFen: 1000000, settleCycle: 'T+1',
+    }, adminToken);
+    assert.ok(agentCreated.referralCode, '新建代理应生成邀请码');
+    assert.strictEqual(existCodes.indexOf(agentCreated.referralCode), -1,
+      '新邀请码必须与已有代理不重复（查重依赖从库里读回的历史码）');
+    const agentBack = (await store.readScope()).data.agents.filter(function (a) {
+      return Number(a.agentId) === Number(agentCreated.agentId);
+    })[0];
+    assert.strictEqual(agentBack && agentBack.referralCode, agentCreated.referralCode,
+      '邀请码必须真正落库，不能只活在内存里');
+    ok('新建代理邀请码 ' + agentCreated.referralCode + ' 已落库且不撞码');
+
+    // 7.2 平台台账冲正链：reverse_of 必须落库，否则「重复冲正」防护形同虚设
+    const ledgerPage = await call('GET', '/api/admin/finance/ledger?pageNum=1&pageSize=50', undefined, adminToken);
+    const originRow = ledgerPage.list.filter(function (r) {
+      return r.bizType === 'order_in' && !r.reverseOf;
+    })[0];
+    assert.ok(originRow, '种子应有未冲正的 order_in 原始分录');
+
+    const adjustRow = await call('POST', '/api/admin/finance/ledger/adjust',
+      { originalId: originRow.id, reason: '冒烟测试：核对冲正链是否落库' }, adminToken);
+    assert.strictEqual(Number(adjustRow.reverseOf), Number(originRow.id),
+      '冲正分录应指回原分录');
+
+    const adjustDup = await api('POST', '/api/admin/finance/ledger/adjust',
+      { originalId: originRow.id, reason: '重复冲正应被拦住' }, adminToken);
+    assert.strictEqual(adjustDup.code, 40930, '同一笔分录不可重复冲正');
+
+    const ledgerBack = (await store.readScope()).data.platformLedger.filter(function (r) {
+      return Number(r.id) === Number(adjustRow.id);
+    })[0];
+    assert.strictEqual(Number(ledgerBack && ledgerBack.reverseOf), Number(originRow.id),
+      'reverse_of 必须落库（缺列会让重复冲正防护静默失效，账目可被重复调整）');
+    ok('冲正链落库：adjust id=' + adjustRow.id + ' → 原分录 id=' + originRow.id +
+      '，重复冲正拦截 40930');
 
     console.log('========================================================');
     console.log('全部通过 ✅  共 ' + passed + ' 项断言');

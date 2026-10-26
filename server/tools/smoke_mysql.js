@@ -222,6 +222,41 @@ async function reachable() {
         'settlement_configs / settlement_snapshots / love_accounts / love_transactions 应已建表');
       ok('分账与爱心值 4 张新表已随 schema.sql 建出（老库升级请用 setup_mysql.js --schema-only）');
 
+      /*
+       * 高风险列就位检查
+       *
+       * 这几张表都栽过同一类跟头：业务侧写了字段、表里没这列，MySQL 静默丢弃，JSON 驱动
+       * 因为整对象落盘所以毫无异常。所以这里不查「表存不存在」，而是逐列点名：
+       * 新加映射列时，schema.sql 与 ensureColumns 的 COLUMN_MIGRATIONS 两处都得改，
+       * 漏了任何一处，这条断言会红。
+       */
+      const CRITICAL_COLUMNS = [
+        ['platform_ledger', ['reverse_of', 'pay_channel'], '冲正链（缺了重复冲正防护失效）'],
+        ['agents', ['referral_code'], '代理邀请码（缺了查重形同虚设）'],
+        ['commission_records', ['share_role', 'settle_no'], '份额归属 / 打款凭证号'],
+        ['pickup_records', ['shop_name', 'user_id', 'goods_amount_fen', 'accept_time',
+          'verify_time_ms', 'verify_admin_name'], '核销台账明细（缺了运营端一片空白）'],
+        ['admin_users', ['mfa_secret', 'fail_count', 'locked_until', 'password_updated_at'],
+          '两步验证与锁定策略'],
+      ];
+      let checkedCols = 0;
+      for (let i = 0; i < CRITICAL_COLUMNS.length; i++) {
+        const table = CRITICAL_COLUMNS[i][0];
+        const need = CRITICAL_COLUMNS[i][1];
+        const [rows] = await conn.query(
+          'SELECT `column_name` AS c FROM information_schema.`columns` WHERE `table_schema` = ? AND `table_name` = ?',
+          [config.mysql.database, table]
+        );
+        const have = rows.map(function (r) { return r.c; });
+        const missing = need.filter(function (c) { return have.indexOf(c) === -1; });
+        assert.strictEqual(missing.length, 0,
+          table + ' 缺列 ' + missing.join('/') + ' —— ' + CRITICAL_COLUMNS[i][2] +
+          '；补 schema.sql 并在 ensureColumns 的 COLUMN_MIGRATIONS 登记');
+        checkedCols += need.length;
+      }
+      ok('高风险列全部就位：' + checkedCols + ' 列 / ' + CRITICAL_COLUMNS.length +
+        ' 张表（映射与表结构漏一处就红）');
+
       // 删除类操作必须真的删库：路由层用的是 `d.addresses = d.addresses.filter(...)`
       // 这种「整份替换集合」写法，早期 MySQL 驱动会漏掉删除（删了地址刷新又回来）
       const tmpAddr = await call('POST', '/api/mp/address/save', {
