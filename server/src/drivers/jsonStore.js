@@ -44,6 +44,8 @@ function migrate(d) {
   if (!d.pickupRecords) d.pickupRecords = [];
   if (!d.settlementConfigs) d.settlementConfigs = [];
   if (!d.settlementSnapshots) d.settlementSnapshots = [];
+  if (!d.loveAccounts) d.loveAccounts = [];
+  if (!d.loveTransactions) d.loveTransactions = [];
   // user 单实体新字段
   if (d.user) {
     if (d.user.inviteCode === undefined) d.user.inviteCode = '';

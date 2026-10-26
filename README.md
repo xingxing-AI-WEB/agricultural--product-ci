@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | [`wx-app/`](./wx-app) | 微信小程序端（买家侧 18 页 + 农户侧 4 页） | 原生小程序，零 npm 依赖 | — |
 | [`admin/`](./admin) | 运营管理平台（Web 中后台） | Vue 3 + Vite + TS + Element Plus + Pinia + ECharts | 5173 |
-| [`server/`](./server) | 后端服务（小程序端 + 运营端共用） | Node.js + **MySQL 8 直连查库**（36 张表，无内存镜像、可多实例；另留 JSON 驱动供离线演示） | 8080 |
+| [`server/`](./server) | 后端服务（小程序端 + 运营端共用） | Node.js + **MySQL 8 直连查库**（38 张表，无内存镜像、可多实例；另留 JSON 驱动供离线演示） | 8080 |
 | [`docx/`](./docx) | 需求与设计文档（项目主文档、两端开发文档、UI 原型、转型设计文档） | Markdown / HTML | — |
 
 > 交付文档补充：[社区电商转型产品修改文档](<./docx/乡助优选-社区电商转型产品修改文档.md>)、[修改设计文档](./docx/修改设计文档.md)、[测试用例](<./docx/乡助优选-测试用例.md>)、[待确认项与评审说明](./wx-app/乡助优选-小程序端-待确认项与评审说明.md)。
@@ -19,7 +19,7 @@
 # 1) 数据库（MySQL 8，只需一次）
 cd server && npm install              # 安装 mysql2
 copy .env.example .env                # 填 DB_USER / DB_PASSWORD
-node tools/setup_mysql.js             # 建库 + 建表（36 张）+ 灌种子数据
+node tools/setup_mysql.js             # 建库 + 建表（38 张）+ 灌种子数据
 node src/app.js                       # http://127.0.0.1:8080
 
 # 1b) ⚠️ 老库升级到 v0.4（社区电商）必做，否则启动后登录会 500
@@ -78,6 +78,7 @@ cd server && node tools/smoke_settlement_config.js  # 分账配置 23 项（三�
 cd server && node tools/smoke_settlement_snapshot.js  # 结算快照 9 项（成交定格 / 未配置挂起 / 命中链 / 一单一快照）
 cd server && node tools/smoke_mp_settlement_params.js  # C 端展示参数 8 项（免登录 / 字段最小集 / 未配置降级 / 即时生效）
 cd server && node tools/smoke_commission_split.js     # 佣金池拆分 19 项（支付即推广员 / A→B→C→D 拆分 / 自购抵扣 / 单轨）
+cd server && node tools/smoke_love_value.js           # 爱心值账户 19 项（10:1 换算 / 解冻计入 / 失效不计入 / 余额校验）
 cd server && node tools/smoke_mysql.js       # MySQL 存储 17 项（无镜像 / 持久化 / SQL 直查 / 并发不超卖）
 cd wx-app && node tools/smoke_mock.js        # Mock 层 61 项（离线链路回归，含 M4 分销与配送距离口径）
 cd wx-app && python tools/verify.py          # 静态校验：语法 / 路由 / 组件 / 图标 / 接口与 Mock 对齐
@@ -87,7 +88,7 @@ cd server && node tools/seed_ui_host.js      # 运营端 UI 演示数据宿主�
 cd server && node tools/ui_check.js          # 运营端 UI 冒烟（需先构建 admin/dist + 无头 Chrome 调试端口）
 ```
 
-> **后端合计 282 项断言**（67 + 66 + 12 + 38 + 40 + 23 + 9 + 8 + 19），小程序 Mock 层 61 项。
+> **后端合计 301 项断言**（67 + 66 + 12 + 38 + 40 + 23 + 9 + 8 + 19 + 19），小程序 Mock 层 61 项。
 > `tools/e2e_backend.js` 需独占 8080 端口；若本机已有后端在跑会主动 SKIP 并提示。
 >
 > **运营端 UI 冒烟怎么跑**（`seed_ui_host` 会自己把后端拉起来并造好演示数据，
@@ -111,7 +112,7 @@ cd server && node tools/ui_check.js          # 运营端 UI 冒烟（需先构�
 
 ## 五、关键约定
 
-- **存储**：MySQL 8 直连查库（`server/sql/schema.sql`，36 张表）；金额一律 `BIGINT` 存「分」；审计表只增不删；
+- **存储**：MySQL 8 直连查库（`server/sql/schema.sql`，38 张表）；金额一律 `BIGINT` 存「分」；审计表只增不删；
   库存原子扣减、写事务死锁自动重试、定时任务命名锁互斥 —— 可多实例部署。
 - **金额**：全链路以「分」传输，展示两位小数（`utils/money.js`）。
 - **订单状态机**：0 待付款 / 1 待发货 / 2 待收货 / 3 已完成 / 4 已取消 / 5 售后中 / 6 已退款，**服务端唯一口径**；

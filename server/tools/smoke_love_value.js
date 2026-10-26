@@ -1,0 +1,370 @@
+/**
+ * 爱心值账户与流水自测（T5）
+ *
+ * 覆盖：
+ *   ① 10:1 换算（分 → 爱心值）
+ *   ② 佣金冻结期满 → 按份额 ×10 计入；未到期不计入
+ *   ③ 退款失效的佣金永不产生爱心值
+ *   ④ 上级推荐奖励来源类型单列
+ *   ⑤ 自购抵扣额在「确认收货 + T+N」同步计入
+ *   ⑥ 买货赠送系数留空 = 不发放；配置后发放
+ *   ⑦ 幂等：重复跑不重复入账
+ *   ⑧ 余额 = 累计发放 − 累计消耗，不平可查出
+ *   ⑨ HTTP：C 端余额/流水、运营端台账与余额校验、未登录拦截
+ *
+ * 用法：node tools/smoke_love_value.js
+ */
+
+const assert = require('assert');
+const path = require('path');
+const os = require('os');
+
+const PORT = 8799;
+const BASE = 'http://127.0.0.1:' + PORT;
+const DATA_DIR = path.join(os.tmpdir(), 'xz-love-smoke-' + Date.now());
+
+process.env.PORT = String(PORT);
+process.env.XZ_DATA_DIR = DATA_DIR;
+process.env.DB_DRIVER = 'json';
+process.env.XZ_JWT_SECRET = 'love-smoke-secret';
+process.env.XZ_DEMO_AUTO_CERT = 'false';
+process.env.XZ_DEMO_AUTO_SHIP = 'false';
+
+const loveValue = require(path.join(__dirname, '..', 'src', 'loveValue.js'));
+const E = require(path.join(__dirname, '..', 'src', 'config.js')).BIZ.enums;
+
+let passed = 0;
+function ok(msg) {
+  passed += 1;
+  console.log('  [PASS] ' + msg);
+}
+
+async function api(method, url, body, token, params) {
+  const qs = params
+    ? '?' + Object.keys(params).filter(function (k) {
+        return params[k] !== undefined && params[k] !== null;
+      }).map(function (k) {
+        return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]);
+      }).join('&')
+    : '';
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  const res = await fetch(BASE + url + qs, {
+    method: method,
+    headers: headers,
+    body: method === 'GET' ? undefined : JSON.stringify(body || {}),
+  });
+  const json = await res.json();
+  return { status: res.status, code: json.code, message: json.message, data: json.data };
+}
+
+async function call(method, url, body, token, params) {
+  const r = await api(method, url, body, token, params);
+  assert.strictEqual(r.code, 0, url + ' 应成功，实际：' + r.message);
+  return r.data;
+}
+
+async function loginAdmin(account) {
+  const first = await call('POST', '/api/admin/auth/login', { account: account, password: '123456' });
+  if (first.mfaRequired) {
+    return call('POST', '/api/admin/auth/mfa', { mfaToken: first.mfaToken, code: '123456' });
+  }
+  return first;
+}
+
+function waitHealthy(timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  return new Promise(function (resolve, reject) {
+    (function poll() {
+      fetch(BASE + '/api/health')
+        .then(function (r) { return r.json(); })
+        .then(function (j) { resolve(j.data); })
+        .catch(function () {
+          if (Date.now() > deadline) return reject(new Error('服务启动超时'));
+          setTimeout(poll, 200);
+        });
+    })();
+  });
+}
+
+const DAY = 24 * 3600 * 1000;
+
+function makeDb() {
+  return {
+    orders: [],
+    commissionRecords: [],
+    settlementSnapshots: [],
+    loveAccounts: [],
+    loveTransactions: [],
+    settlementConfigs: [],
+    seq: { commission: 0, loveTx: 0 },
+    user: { userId: 1 },
+  };
+}
+
+function mkCommission(no, toUserId, amountFen, opts) {
+  const o = opts || {};
+  return {
+    id: 1,
+    orderNo: no,
+    fromUserId: o.fromUserId || 2,
+    toUserId: toUserId,
+    commissionType: E.commissionType.DIST,
+    distLevel: 1,
+    shareRole: o.shareRole || 'self',
+    shopId: 9,
+    baseFen: amountFen,
+    rate: 0.8,
+    amountFen: amountFen,
+    status: o.status === undefined ? E.commissionStatus.FROZEN : o.status,
+    freezeUntil: o.freezeUntil === undefined ? Date.now() - 1000 : o.freezeUntil,
+    settleId: '',
+    createTime: '2026-10-01 10:00:00',
+    settleNo: '',
+  };
+}
+
+function mkSnap(no, userId, opts) {
+  const o = opts || {};
+  return {
+    orderNo: no,
+    userId: userId,
+    shopId: 9,
+    amountFen: o.amountFen === undefined ? 10000 : o.amountFen,
+    freightFen: 0,
+    amountMismatchFen: 0,
+    supplierFen: 7000,
+    platformFen: 1000,
+    promoterFen: 2000,
+    poolFen: 2000,
+    subsidyFen: o.subsidyFen || 0,
+    selfBuy: !!o.selfBuy,
+    settleDays: o.settleDays === undefined ? 7 : o.settleDays,
+    loveRate: o.loveRate === undefined ? 10 : o.loveRate,
+    status: 1,
+    chain: [],
+    lines: [],
+  };
+}
+
+function mkOrder(no, userId, receiveDaysAgo) {
+  const t = Date.now() - (receiveDaysAgo || 0) * DAY;
+  return {
+    orderNo: no,
+    userId: userId,
+    status: E.orderStatus.DONE,
+    totalAmount: 10000,
+    freightAmount: 0,
+    payAmount: 10000,
+    receiveTime: t,
+    finishTime: t,
+  };
+}
+
+(async function run() {
+  let failed = null;
+  let server = null;
+  try {
+    console.log('爱心值账户与流水自测（T5）');
+    console.log('========================================================');
+    console.log('① 10:1 换算');
+
+    assert.strictEqual(loveValue.loveOfFen(1600, 10), 160, '¥16.00 × 10 = 160 爱心值');
+    assert.strictEqual(loveValue.loveOfFen(2000, 20), 400, '¥20.00 × 20 = 400 爱心值');
+    assert.strictEqual(loveValue.loveOfFen(0, 10), 0, '金额 0 不产生爱心值');
+    assert.strictEqual(loveValue.loveOfFen(1600, 0), 0, '汇率为 0 不产生爱心值');
+    ok('换算：分 × 汇率 ÷ 100（¥16 × 10 = 160 爱心值）');
+
+    console.log('② 佣金冻结期满计入');
+    const d1 = makeDb();
+    d1.commissionRecords.push(mkCommission('XZLV01', 7, 1600));
+    d1.settlementSnapshots.push(mkSnap('XZLV01', 7, { loveRate: 10 }));
+    let r1 = loveValue.runDue(d1, Date.now());
+    assert.strictEqual(r1.commission, 1, '应入账 1 条卖货佣金');
+    const acc7 = loveValue.findAccount(d1, 7);
+    assert.strictEqual(acc7.balance, 160, '余额应为 160 爱心值');
+    assert.strictEqual(acc7.totalIn, 160, '累计发放应为 160');
+    const tx1 = d1.loveTransactions[0];
+    assert.strictEqual(tx1.type, 'commission');
+    assert.strictEqual(tx1.typeText, '卖货佣金');
+    assert.strictEqual(tx1.direction, 1);
+    assert.strictEqual(tx1.balanceAfter, 160);
+    assert.strictEqual(tx1.loveRate, 10, '流水应留换算快照');
+    assert.strictEqual(tx1.refNo, 'XZLV01');
+    ok('解冻计入：佣金 ¥16.00 → 160 爱心值（含汇率快照与关联单号）');
+
+    console.log('③ 未到期 / 已失效');
+    const d2 = makeDb();
+    d2.commissionRecords.push(mkCommission('XZLV02', 8, 1600, { freezeUntil: Date.now() + DAY }));
+    loveValue.runDue(d2, Date.now());
+    assert.strictEqual(loveValue.findAccount(d2, 8), null, '未到解冻点不应建账户');
+    ok('冻结期未满：不产生爱心值（与佣金同步解冻）');
+
+    const d3 = makeDb();
+    d3.commissionRecords.push(mkCommission('XZLV03', 9, 1600, { status: E.commissionStatus.INVALID }));
+    loveValue.runDue(d3, Date.now());
+    assert.strictEqual(loveValue.findAccount(d3, 9), null, '失效佣金不应产生爱心值');
+    ok('退款置失效的佣金：永不产生爱心值');
+
+    console.log('④ 上级推荐奖励来源');
+    const d4 = makeDb();
+    d4.commissionRecords.push(mkCommission('XZLV04', 10, 400, { shareRole: 'upline' }));
+    d4.settlementSnapshots.push(mkSnap('XZLV04', 11, {}));
+    loveValue.runDue(d4, Date.now());
+    const tx4 = d4.loveTransactions[0];
+    assert.strictEqual(tx4.type, 'referral', '上级份额来源类型应为 referral');
+    assert.strictEqual(tx4.typeText, '推荐奖励');
+    assert.strictEqual(tx4.amount, 40, '¥4.00 × 10 = 40 爱心值');
+    ok('上级份额来源单列「推荐奖励」（¥4.00 → 40 爱心值）');
+
+    console.log('⑤ 自购抵扣计入');
+    const d5 = makeDb();
+    d5.orders.push(mkOrder('XZLV05', 12, 8));
+    d5.settlementSnapshots.push(mkSnap('XZLV05', 12, { selfBuy: true, subsidyFen: 512 }));
+    const r5 = loveValue.runDue(d5, Date.now());
+    assert.strictEqual(r5.selfDeduct, 1, '应入账 1 条自购抵扣');
+    const tx5 = d5.loveTransactions[0];
+    assert.strictEqual(tx5.type, 'self_deduct');
+    assert.strictEqual(tx5.typeText, '自购抵扣');
+    assert.strictEqual(tx5.amount, 51, '抵扣 ¥5.12 × 10 ≈ 51 爱心值');
+    ok('自购抵扣：抵扣额 ¥5.12 → 51 爱心值（确认收货 + T+N 时计入）');
+
+    const d6 = makeDb();
+    d6.orders.push(mkOrder('XZLV06', 13, 1));
+    d6.settlementSnapshots.push(mkSnap('XZLV06', 13, { selfBuy: true, subsidyFen: 512, settleDays: 7 }));
+    loveValue.runDue(d6, Date.now());
+    assert.strictEqual(loveValue.findAccount(d6, 13), null, '未满 T+N 不应计入');
+    ok('自购未满 T+N：暂不计入');
+
+    console.log('⑥ 买货赠送（系数留空不发放）');
+    const d7 = makeDb();
+    d7.orders.push(mkOrder('XZLV07', 14, 8));
+    d7.settlementSnapshots.push(mkSnap('XZLV07', 14, { amountFen: 10000 }));
+    loveValue.runDue(d7, Date.now());
+    assert.strictEqual(loveValue.findAccount(d7, 14), null, '系数留空时不发放买货赠送');
+    ok('买货赠送系数留空：不发放任何爱心值');
+
+    const d8 = makeDb();
+    d8.orders.push(mkOrder('XZLV08', 15, 8));
+    d8.settlementSnapshots.push(mkSnap('XZLV08', 15, { amountFen: 10000 }));
+    d8.seq.loveTx = 0;
+    d8.settlementConfigs.push({
+      id: 1, level: 1, scopeId: '0', version: 1,
+      config: { buyLoveRateBp: 5000 }, operatorId: 0, operatorName: '', createTime: '',
+    });
+    const r8 = loveValue.runDue(d8, Date.now());
+    assert.strictEqual(r8.buyBonus, 1, '配置系数后应发放买货赠送');
+    // 实付 ¥100 × 系数 50% = 基数 ¥50 → ×10 = 500 爱心值
+    assert.strictEqual(d8.loveTransactions[0].amount, 500, '买货赠送应为 500 爱心值');
+    assert.strictEqual(d8.loveTransactions[0].type, 'buy_bonus');
+    ok('买货赠送系数 50%：实付 ¥100 → 500 爱心值');
+
+    console.log('⑦ 幂等与余额校验');
+    const before = d1.loveTransactions.length;
+    loveValue.runDue(d1, Date.now());
+    loveValue.runDue(d1, Date.now());
+    assert.strictEqual(d1.loveTransactions.length, before, '重复执行不应重复入账');
+    assert.strictEqual(loveValue.findAccount(d1, 7).balance, 160, '余额不变');
+    ok('幂等：重复跑扫描不重复入账（按 userId + 来源 + 单号去重）');
+
+    const check1 = loveValue.verify(d1);
+    assert.strictEqual(check1.balanced, true, '正常数据应天平');
+    assert.strictEqual(check1.mismatch.length, 0);
+    ok('余额校验：账户数 ' + check1.accounts + ' / 流水 ' + check1.transactions + '，全部对平');
+
+    // 人为制造不平，校验必须报出来
+    d1.loveAccounts[0].balance += 999;
+    const check2 = loveValue.verify(d1);
+    assert.strictEqual(check2.balanced, false, '被篡改的余额应校验失败');
+    assert.strictEqual(check2.mismatch.length, 1);
+    assert.ok(check2.mismatch[0].reason, '不平项应带原因');
+    d1.loveAccounts[0].balance -= 999;
+    ok('不平可查出（余额被篡改时 mismatch 命中并带原因）');
+
+    console.log('========================================================');
+    console.log('⑧ HTTP：C 端与运营端');
+
+    server = require(path.join(__dirname, '..', 'src', 'app.js'));
+    await waitHealthy(15000);
+    const superToken = (await loginAdmin('superadmin')).token;
+    const operatorToken = (await loginAdmin('operator')).token;
+    const mp = await call('POST', '/api/mp/auth/login', { code: 't5-love-user' });
+    const mpToken = mp.token;
+    const uid = mp.userInfo.userId;
+
+    const store = require(path.join(__dirname, '..', 'src', 'drivers', 'jsonStore.js'));
+    let credited = 0;
+    await store.runInScope(function (d) {
+      // 清掉种子里的演示佣金，保证本次断言只反映注入的两条
+      d.commissionRecords = [];
+      d.commissionRecords.unshift({
+        id: 9001, orderNo: 'XZLVH1', fromUserId: uid + 1, toUserId: uid,
+        commissionType: E.commissionType.DIST, distLevel: 1, shareRole: 'self',
+        shopId: 9, baseFen: 5000, rate: 0.8, amountFen: 4000,
+        status: E.commissionStatus.FROZEN, freezeUntil: Date.now() - 1000,
+        settleId: '', createTime: '2026-10-01 10:00:00', settleNo: '',
+      });
+      d.commissionRecords.unshift({
+        id: 9002, orderNo: 'XZLVH1', fromUserId: uid + 1, toUserId: uid + 2,
+        commissionType: E.commissionType.DIST, distLevel: 1, shareRole: 'upline',
+        shopId: 9, baseFen: 5000, rate: 0.2, amountFen: 1000,
+        status: E.commissionStatus.INVALID, freezeUntil: Date.now() - 1000,
+        settleId: '', createTime: '2026-10-01 10:00:00', settleNo: '',
+      });
+      d.settlementSnapshots.push({
+        orderNo: 'XZLVH1', userId: uid, shopId: 9, amountFen: 5000, freightFen: 0,
+        amountMismatchFen: 0, supplierFen: null, platformFen: null, promoterFen: null,
+        poolFen: 1000, subsidyFen: 0, selfBuy: false, settleDays: 7, loveRate: 10,
+        status: 1, chain: [], lines: [],
+      });
+      const r = loveValue.runDue(d, Date.now());
+      credited = r.commission;
+    });
+    assert.strictEqual(credited, 1, '扫描应入账 1 条（失效那条跳过）');
+    ok('扫描作业：入账 1 条，退款失效的上级份额被跳过');
+
+    const sum = await call('GET', '/api/mp/love/summary', null, mpToken);
+    assert.strictEqual(sum.balance, 400, '余额应为 ¥40.00 × 10 = 400');
+    assert.strictEqual(sum.monthIn, 400, '本月累计应为 400');
+    assert.strictEqual(sum.loveRate, 10, '应下发汇率');
+    assert.strictEqual(sum.withdrawEnabled, false, '不开放提现（唯一出口是换零钱）');
+    ok('GET /love/summary：余额 400 / 本月累计 400 / 汇率 10（提现关闭）');
+
+    const unauth = await api('GET', '/api/mp/love/summary');
+    assert.strictEqual(unauth.code, 40101, '未登录应被拦（40101）');
+    ok('未登录访问爱心值接口被拒（40101）');
+
+    const recs = await call('GET', '/api/mp/love/records', null, mpToken, { pageNum: 1, pageSize: 10 });
+    assert.strictEqual(recs.total, 1, '流水应 1 条');
+    assert.strictEqual(recs.list[0].typeText, '卖货佣金');
+    assert.strictEqual(recs.list[0].directionText, '收入');
+    const recsEmpty = await call('GET', '/api/mp/love/records', null, mpToken, { type: 'exchange' });
+    assert.strictEqual(recsEmpty.total, 0, '按来源筛选应生效');
+    ok('GET /love/records：分页与来源筛选生效');
+
+    const accounts = await call('GET', '/api/admin/love/accounts', null, operatorToken, { pageNum: 1, pageSize: 20 });
+    assert.ok(accounts.total >= 1, '运营端应能看账户列表');
+    const mine = accounts.list.filter(function (a) { return a.userId === uid; })[0];
+    assert.strictEqual(mine.balance, 400);
+    assert.strictEqual(mine.balanced, true, '账户自身应天平');
+    ok('运营端账户列表（运营专员可看，账户标记已对平）');
+
+    const txs = await call('GET', '/api/admin/love/transactions', null, operatorToken, { userId: uid });
+    assert.strictEqual(txs.total, 1, '运营端流水应可按用户筛选');
+    ok('运营端全量流水（按用户筛选）');
+
+    const check = await call('GET', '/api/admin/love/check', null, operatorToken);
+    assert.strictEqual(check.balanced, true, '余额校验应通过');
+    assert.strictEqual(check.mismatch.length, 0);
+    ok('运营端余额校验：' + check.accounts + ' 账户 / ' + check.transactions + ' 流水，全部对平');
+  } catch (e) {
+    failed = e;
+    console.error('\n[FAIL] ' + (e && e.message ? e.message : e));
+    if (e && e.stack) console.error(String(e.stack).split('\n').slice(0, 6).join('\n'));
+  } finally {
+    console.log('========================================================');
+    console.log(failed ? '爱心值账户与流水自测失败' : ('爱心值账户与流水自测通过：' + passed + ' 项'));
+    try { if (server && server.close) server.close(); } catch (e) {}
+    setTimeout(function () { process.exit(failed ? 1 : 0); }, 250);
+  }
+})();

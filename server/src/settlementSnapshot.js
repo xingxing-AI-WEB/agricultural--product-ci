@@ -152,6 +152,8 @@ function record(d, order, plan) {
       // 佣金池在「直接推广员 / 直属上级」之间的拆分口径，此处一并定格
       selfShareRateBp: canSplit ? eff.config.selfShareRateBp : null,
       referrerRateBp: canSplit ? eff.config.referrerRateBp : null,
+      // 爱心值汇率（1 元 = N 爱心值）：解冻计入时按此换算，事后改汇率不影响已成交订单
+      loveRate: canSplit ? eff.config.loveRate : null,
     });
   });
 
@@ -176,6 +178,11 @@ function record(d, order, plan) {
     // 自购抵扣额（T4）：从推广员科目自身消化，不是平台补贴
     subsidyFen: subsidyFen,
     selfBuy: !!p.selfBuy,
+    // 整单换算汇率（取首个有配置的明细行；汇率是全局口径，行级差异仅在货品单独配了 L2/L3 时出现）
+    loveRate: (function () {
+      const hit = lines.filter(function (l) { return l.loveRate !== null && l.loveRate !== undefined; })[0];
+      return hit ? hit.loveRate : null;
+    })(),
     settleDays: configured ? settleDays : null,
     status: configured ? STATUS.CONFIGURED : STATUS.PENDING_CONFIG,
     chain: chain,
@@ -203,6 +210,7 @@ function viewOf(rec) {
     supplierFen: rec.supplierFen, platformFen: rec.platformFen,
     promoterFen: rec.promoterFen, poolFen: rec.poolFen, subsidyFen: rec.subsidyFen,
     selfBuy: !!rec.selfBuy,
+    loveRate: rec.loveRate === undefined ? null : rec.loveRate,
     settleDays: rec.settleDays,
     status: rec.status, statusText: STATUS_TEXT[rec.status] || '',
     configured: configured,

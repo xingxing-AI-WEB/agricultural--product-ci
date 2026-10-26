@@ -165,13 +165,24 @@ function sweepCommissionFreeze(d, now) {
   return changed;
 }
 
+/**
+ * 爱心值到点计入（T5）：佣金解冻、自购抵扣、买货赠送三路，幂等可重跑
+ * 与佣金解冻放在同一个扫描节拍里，保证「爱心值与佣金同步解冻」（US26）
+ */
+function sweepLoveValue(d, now) {
+  const loveValue = require('./loveValue');
+  const r = loveValue.runDue(d, now);
+  return !!(r.commission || r.referral || r.selfDeduct || r.buyBonus);
+}
+
 function sweep() {
   const d = store.load();
   const now = Date.now();
   pendingRelease = [];
   const changed = sweepOrdersAndCert(d, now) || sweepMaterialRetention(d, now);
   const cChanged = sweepCommissionFreeze(d, now);
-  return { data: d, changed: changed || cChanged, release: pendingRelease };
+  const lChanged = sweepLoveValue(d, now);
+  return { data: d, changed: changed || cChanged || lChanged, release: pendingRelease };
 }
 
 /**

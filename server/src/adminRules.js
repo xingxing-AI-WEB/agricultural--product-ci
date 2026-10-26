@@ -152,6 +152,12 @@ const PERMISSION_TREE = [
           { label: '修改配置 / 回滚', code: 'fund:settlement:edit' },
         ],
       },
+      {
+        label: '爱心值台账',
+        children: [
+          { label: '查看账户与流水', code: 'fund:love:view' },
+        ],
+      },
     ],
   },
   {

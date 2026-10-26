@@ -39,6 +39,9 @@ const COLLECTION_PK = {
   // ---- 分账配置（只增不删的版本记录） ----
   settlementConfigs: 'id',
   settlementSnapshots: 'orderNo',
+  // ---- 爱心值账户与流水 ----
+  loveAccounts: 'userId',
+  loveTransactions: 'id',
 };
 
 function isPlainObject(v) {

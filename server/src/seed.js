@@ -439,6 +439,7 @@ const ROLES = [
     permissions: [
       'dashboard:view', 'goods:goods:view', 'goods:goods:status', 'order:order:view',
       'order:order:urge', 'order:fulfill:accept', 'order:fulfill:verify', 'fund:commission:view',
+      'fund:love:view',
       'farmer:farmer:view', 'charity:banner:view', 'charity:content:view',
       'charity:content:save', 'stats:stats:view', 'message:message:view',
       'shop:shop:view', 'shop:shop:save', 'shop:shop:status',
@@ -808,6 +809,9 @@ function buildSeed() {
     settlementConfigs: [],
     // 结算快照（一单一快照，下单时定格）
     settlementSnapshots: [],
+    // 爱心值账户与全量流水（存量爱心数据只读展示，不迁移）
+    loveAccounts: [],
+    loveTransactions: [],
     // 兼容旧数据：已认证农户的材料在合规期内删除
     farmerMaterials: FARMERS.map(function (f) {
       return {
@@ -831,7 +835,7 @@ function buildSeed() {
       adminMessage: 100,
       // 社区电商 v0.4 新增号段（与 migrate_v0.4.sql 的 sequences 对齐）
       shop: 100, agent: 100, pickup: 100, commission: 0, platformLedger: 0,
-      settlementConfig: 100,
+      settlementConfig: 100, loveTx: 0,
     },
   };
 }

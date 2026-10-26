@@ -31,14 +31,14 @@ cd server
 cp .env.example .env      # Windows: copy .env.example .env
 # 编辑 .env：DB_USER / DB_PASSWORD 填你的 MySQL 账号（默认库名 xiangzhu_youxuan）
 npm install               # 安装 mysql2
-node tools/setup_mysql.js # 建库 + 建表（36 张）+ 灌种子数据；幂等可重复执行
+node tools/setup_mysql.js # 建库 + 建表（38 张）+ 灌种子数据；幂等可重复执行
 node tools/setup_mysql.js --app-user   # 可选：额外创建低权限应用账号 xz_app（仅业务表 CRUD）
 node src/app.js
 ```
 
 已有 JSON 演示数据想迁进来：`node tools/migrate_json_to_mysql.js`（默认读 `data/db.json`）。
 
-### 0.2 表结构（36 张，见 `sql/schema.sql`）
+### 0.2 表结构（38 张，见 `sql/schema.sql`）
 
 | 分组 | 表 |
 | --- | --- |
@@ -198,10 +198,11 @@ server/
 │  ├─ smoke_settlement_snapshot.js 结算快照自测（成交定格/挂起/命中链）
 │  ├─ smoke_mp_settlement_params.js C 端展示参数自测（免登录/字段最小集/未配置降级）
 │  ├─ smoke_commission_split.js    佣金池拆分自测（支付即推广员/A→B→C→D/自购抵扣）
+│  ├─ smoke_love_value.js         爱心值自测（10:1 换算/解冻计入/失效不计入/余额校验）
 │  ├─ ui_check.js         CDP 驱动无头 Chrome 的运营端 UI 冒烟（登录 + 逐页截图）
 │  └─ reset_db.js         数据重置
 ├─ scripts/               运维脚本：start/stop-server、install/uninstall-service、nginx.conf.example
-├─ sql/schema.sql         MySQL 表结构（36 张，含注释与合规说明）
+├─ sql/schema.sql         MySQL 表结构（38 张，含注释与合规说明）
 ├─ .env.example           连接与开关配置模板
 └─ data/db.json           JSON 驱动的运行时数据（已 .gitignore）
 ```
@@ -337,7 +338,7 @@ node tools/backup_db.js --keep 30 --out D:\bak
 | 微信登录 | 未配 appid/secret 时用 demo openid | `auth.code2session`：配好环境变量即走真实接口 |
 | 短信 / 订阅消息 | 仅站内信（消息中心） | `sweep.pushMessage` 处扩展 |
 | 文件上传（商品图 / 认证材料） | 只记录文件名 | 建议对接 OSS：服务端签发直传凭证，材料存私有桶 + 短时签名 URL |
-| 数据库 | **已切 MySQL 8**（36 张表）；JSON 驱动保留作离线演示 | 表结构 `sql/schema.sql`；多实例部署需去掉内存镜像（见 0.3） |
+| 数据库 | **已切 MySQL 8**（38 张表）；JSON 驱动保留作离线演示 | 表结构 `sql/schema.sql`；多实例部署需去掉内存镜像（见 0.3） |
 | 定时任务 | 进程内 `setInterval` | 多实例部署时换成独立调度（如 cron / 分布式锁） |
 
 ---

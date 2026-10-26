@@ -39,6 +39,7 @@ const routes = Object.assign(
   require('./routes/mp.distribute'),
   require('./routes/mp.track'),
   require('./routes/mp.settlement'),
+  require('./routes/mp.love'),
   require('./routes/admin')
 );
 

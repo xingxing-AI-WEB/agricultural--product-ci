@@ -721,6 +721,47 @@ const SPECS = [
       };
     },
   },
+  {
+    collection: 'loveAccounts', table: 'love_accounts', pk: 'user_id',
+    to: function (a) {
+      return {
+        user_id: a.userId, balance: a.balance || 0,
+        total_in: a.totalIn || 0, total_out: a.totalOut || 0,
+        create_time: a.createTime || '', update_time: a.updateTime || '',
+      };
+    },
+    from: function (r) {
+      return {
+        userId: Number(r.user_id), balance: Number(r.balance),
+        totalIn: Number(r.total_in), totalOut: Number(r.total_out),
+        createTime: r.create_time, updateTime: r.update_time,
+      };
+    },
+  },
+  {
+    collection: 'loveTransactions', table: 'love_transactions', pk: 'id',
+    to: function (t) {
+      return {
+        id: t.id, user_id: t.user_id === undefined ? t.userId : t.user_id,
+        type: t.type || '', type_text: t.typeText || '',
+        direction: t.direction || 1, direction_text: t.directionText || '',
+        amount: t.amount || 0, balance_after: t.balanceAfter || 0,
+        base_fen: t.baseFen || 0, love_rate: t.loveRate || 0,
+        ref_no: t.refNo || '', remark: t.remark || '',
+        create_time: t.createTime || '',
+      };
+    },
+    from: function (r) {
+      return {
+        id: Number(r.id), userId: Number(r.user_id),
+        type: r.type, typeText: r.type_text,
+        direction: Number(r.direction), directionText: r.direction_text,
+        amount: Number(r.amount), balanceAfter: Number(r.balance_after),
+        baseFen: Number(r.base_fen), loveRate: Number(r.love_rate),
+        refNo: r.ref_no, remark: r.remark, createTime: r.create_time,
+      };
+    },
+  },
 ];
 
 const BY_COLLECTION = {};
