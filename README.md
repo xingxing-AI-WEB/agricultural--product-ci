@@ -76,7 +76,7 @@ C 端与运营端均不下发提现 / 打款入口，仅保留完整台账与冻
 ## 四、自测套件（无需微信开发者工具）
 
 ```bash
-cd server && node tools/smoke_api.js         # 小程序端链路 67 项（含鉴权 / 权限 / 合规）
+cd server && node tools/smoke_api.js         # 小程序端链路 68 项（含鉴权 / 权限 / 合规 / 退款回收）
 cd server && node tools/smoke_admin.js       # 运营端接口契约 66 项（逐条对齐 admin/src/api/*.ts）
 cd server && node tools/smoke_security.js    # 安全合规 12 项（密码哈希 / 越权告警 / 材料删除）
 cd server && node tools/smoke_fulfill.js     # v0.4 履约链路 38 项（自提 / 配送 / 跨店 / 核销台账 / 配送距离口径）
@@ -85,7 +85,7 @@ cd server && node tools/smoke_settlement_config.js  # 分账配置 23 项（三�
 cd server && node tools/smoke_settlement_snapshot.js  # 结算快照 9 项（成交定格 / 未配置挂起 / 命中链 / 一单一快照）
 cd server && node tools/smoke_mp_settlement_params.js  # C 端展示参数 8 项（免登录 / 字段最小集 / 未配置降级 / 即时生效）
 cd server && node tools/smoke_commission_split.js     # 佣金池拆分 20 项（支付即推广员 / A→B→C→D 拆分 / 自购抵扣 / 单轨）
-cd server && node tools/smoke_love_value.js           # 爱心值账户 21 项（10:1 换算 / 解冻计入 / 失效不计入 / 到账提醒 / 余额校验）
+cd server && node tools/smoke_love_value.js           # 爱心值账户 28 项（10:1 换算 / 解冻计入 / 到账提醒 / 退款回收 / 余额校验）
 cd server && node tools/smoke_settlement_engine.js    # 自动分账 20 项（到期分账 / 补算 / 退款回冲 / 收款方恒 2）
 cd server && node tools/smoke_goods_l3_cleanup.js     # 单品覆盖与清理 16 项（L3 就近命中 / 售罄停分发 / 硬编码清零）
 cd server && node tools/smoke_mysql.js       # MySQL 存储 19 项（无镜像 / 持久化 / SQL 直查 / 新表建出 / 并发不超卖）
@@ -97,7 +97,7 @@ cd server && node tools/seed_ui_host.js      # 运营端 UI 演示数据宿主�
 cd server && node tools/ui_check.js          # 运营端 UI 冒烟（需先构建 admin/dist + 无头 Chrome 调试端口）
 ```
 
-> **后端合计 356 项断言**（67 + 66 + 23 + 9 + 20 + 20 + 21 + 8 + 39 + 16 + 38 + 12 + 10 + 7），小程序 Mock 层 74 项。
+> **后端合计 364 项断言**（68 + 66 + 23 + 9 + 20 + 20 + 28 + 8 + 39 + 16 + 38 + 12 + 10 + 7），小程序 Mock 层 74 项。
 > `smoke_mysql.js` 另有 19 项，只在 MySQL 驱动下跑（JSON 驱动自动 SKIP）。
 > 它会真的写数据（下单、扣库存到 0），**别指向开发库**：
 > ```bash
@@ -113,7 +113,7 @@ cd server && node tools/ui_check.js          # 运营端 UI 冒烟（需先构�
 > for f in smoke_api smoke_fulfill smoke_settlement_config smoke_settlement_snapshot \
 >          smoke_settlement_engine smoke_love_value smoke_commission_split; do
 >   SMOKE_DRIVER=mysql DB_USER=root DB_PASSWORD=… node tools/$f.js
-> done   # 7 套件合计 198 项，与 JSON 侧同口径
+> done   # 7 套件合计 206 项，与 JSON 侧同口径
 > ```
 > `smoke_distribute.js` 暂无 MySQL 模式：⑥ 段夹具依赖 JSON 单用户模型，改造需先把 A/B 做成真实双用户。
 > `tools/e2e_backend.js` 需独占 8080 端口；若本机已有后端在跑会主动 SKIP 并提示。

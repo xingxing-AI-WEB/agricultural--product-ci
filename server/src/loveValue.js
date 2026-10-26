@@ -12,8 +12,9 @@
  *
  * 硬约束：
  *   - 退款 / 售后置为失效（status=3）的佣金永不产生爱心值（扫描时直接跳过）
- *   - 已发放的不回冲：爱心值只有「收入/支出」正向流水，不做负数冲正（规格要求）
- *   - 幂等键 = (userId, type, refNo)：同一单同一来源只入账一次
+ *   - **退款要回收已发放的爱心值**（客户 2026-10-26 拍板，取代旧「已发放不回冲」）：
+ *     回收不改历史流水，只追加一条 `refund_reverse` 的支出流水，审计链完整可追
+ *   - 幂等键 = (userId, type, refNo)：同一单同一来源只入账一次、只回收一次
  *   - 余额 = 累计发放 − 累计消耗，任何写操作后都能对平（verify 可核对）
  *
  * 换算快照：流水记下入账当时的汇率与基数金额，事后改汇率不影响已入账记录。
@@ -35,6 +36,7 @@ const TX_TYPE = {
   SELF_DEDUCT: 'self_deduct',    // 自购抵扣额计入
   BUY_BONUS: 'buy_bonus',        // 买货赠送（系数配置，留空不发放）
   EXCHANGE: 'exchange',          // 兑换消耗（去向；接口属批次 3，本期不开放）
+  REFUND_REVERSE: 'refund_reverse', // 退款回收（把已发放的收回）
 };
 
 const TX_TYPE_TEXT = {
@@ -43,9 +45,16 @@ const TX_TYPE_TEXT = {
   self_deduct: '自购抵扣',
   buy_bonus: '买货赠送',
   exchange: '兑换消耗',
+  refund_reverse: '退款回收',
 };
 
-/** 方向：1 收入 / -1 支出（爱心值恒为非负，只有这两个方向，无负数冲正） */
+/** 可被退款回收的来源类型（兑换消耗是支出，不在其列） */
+const REVOKABLE_TYPES = [TX_TYPE.COMMISSION, TX_TYPE.REFERRAL, TX_TYPE.SELF_DEDUCT, TX_TYPE.BUY_BONUS];
+
+/**
+ * 方向：1 收入 / -1 支出。回收也是「支出」而不是负数冲正 —— 入账那条流水原样留着。
+ * 余额正常应 ≥ 0；被回收扣成负数属异常，由 verify() 报出来。
+ */
 const DIRECTION = { IN: 1, OUT: -1 };
 
 const DIRECTION_TEXT = { 1: '收入', '-1': '支出' };
@@ -293,6 +302,85 @@ function runDue(d, now) {
   return out;
 }
 
+/**
+ * 退款回收：把该单已入账的爱心值收回来
+ *
+ * 口径来源：客户 2026-10-26 拍板「退款要回收爱心值」，取代此前「已发放不回冲」。
+ * PPT 与旧规格写的是不回冲，以客户口头拍板为准（PPT 存疑，已知差异）。
+ *
+ * 三条实现约束：
+ *   ① 不改历史流水，只**追加**一条 `refund_reverse` 支出流水 —— 入账与回收各自留痕，
+ *      运营对账能看到「先给后收」的完整链路，而不是把入账记录抹掉。
+ *   ② 幂等键带来源类型（refNo = 单号:来源类型）：同一单的佣金、推荐奖励、自购抵扣
+ *      各自可以被回收一次，重复调用不会重复扣。
+ *   ③ 只回收已入账的（解冻后的）；未解冻就退款的单根本没有流水，佣金置失效即永不产生。
+ *
+ * @returns {{count:number, amount:number, overdraft:number[]}}
+ */
+function revokeByOrder(d, orderNo) {
+  const no = String(orderNo || '');
+  const result = { count: 0, amount: 0, overdraft: [] };
+  if (!no) return result;
+
+  const origins = txsOf(d).filter(function (t) {
+    return String(t.refNo) === no &&
+      t.direction === DIRECTION.IN &&
+      REVOKABLE_TYPES.indexOf(t.type) > -1;
+  });
+
+  const ts = nowText(Date.now());
+  origins.forEach(function (origin) {
+    const userId = Number(origin.userId || 0);
+    if (!userId) return;
+    // 幂等：同一单同一来源类型只回收一次
+    const refNo = no + ':' + origin.type;
+    if (hasTx(d, userId, TX_TYPE.REFUND_REVERSE, refNo)) return;
+
+    const amount = Math.round(Number(origin.amount || 0));
+    if (!(amount > 0)) return;
+
+    const acc = accountOf(d, userId);
+    // 全额扣回，不截断：账要真。本期爱心值没有消耗出口（兑换属批次 3），
+    // 余额被扣成负数只可能是数据异常，verify() 会把负余额当异常报出来。
+    acc.balance -= amount;
+    acc.totalOut += amount;
+    acc.updateTime = ts;
+    if (acc.balance < 0 && result.overdraft.indexOf(userId) === -1) result.overdraft.push(userId);
+
+    d.seq.loveTx = (d.seq.loveTx || 0) + 1;
+    const tx = {
+      id: d.seq.loveTx,
+      userId: userId,
+      type: TX_TYPE.REFUND_REVERSE,
+      typeText: TX_TYPE_TEXT[TX_TYPE.REFUND_REVERSE],
+      direction: DIRECTION.OUT,
+      directionText: DIRECTION_TEXT[-1],
+      amount: amount,
+      balanceAfter: acc.balance,
+      // 沿用原流水的基数与汇率：回收多少由当时怎么算的说了算，不看今天的配置
+      baseFen: Number(origin.baseFen || 0),
+      loveRate: Number(origin.loveRate || 0),
+      refNo: refNo,
+      remark: '订单 ' + no + ' 退款，收回' +
+        (TX_TYPE_TEXT[origin.type] || origin.type) + ' ' + amount + ' 爱心值',
+      createTime: ts,
+    };
+    txsOf(d).unshift(tx);
+
+    result.count += 1;
+    result.amount += amount;
+
+    notify.push(
+      d, userId, notify.TYPE.FUND,
+      '退款回收 爱心值 -' + amount,
+      '订单 ' + no + ' 已退款，此前按 1 元 = ' + (tx.loveRate || 0) +
+        ' 爱心值折算的 ' + amount + ' 爱心值已收回，当前余额 ' + acc.balance + ' 爱心值。'
+    );
+  });
+
+  return result;
+}
+
 /** 账户视图（C 端与服务端共用口径）；纯查询，不建账户 */
 function summaryOf(d, userId) {
   const acc = findAccount(d, userId);
@@ -411,7 +499,10 @@ function verify(d) {
     const okSelf = Number(a.balance) === Number(a.totalIn) - Number(a.totalOut);
     const okFlow = Number(a.balance) === flowIn - flowOut &&
       Number(a.totalIn) === flowIn && Number(a.totalOut) === flowOut;
-    if (!okSelf || !okFlow) {
+    // 负余额：退款回收是「全额扣回」，理论上一单一人只回收自己入账的那份，
+    // 扣成负数只可能是流水异常或有人先花后撤 —— 必须当异常报出来，不能默默放过
+    const okNonNegative = Number(a.balance) >= 0;
+    if (!okSelf || !okFlow || !okNonNegative) {
       mismatch.push({
         userId: uid,
         balance: a.balance,
@@ -419,7 +510,9 @@ function verify(d) {
         totalOut: a.totalOut,
         flowIn: flowIn,
         flowOut: flowOut,
-        reason: !okSelf ? '余额 ≠ 累计发放 − 累计消耗' : '账户累计与流水累计不一致',
+        reason: !okSelf
+          ? '余额 ≠ 累计发放 − 累计消耗'
+          : (!okFlow ? '账户累计与流水累计不一致' : '余额为负（回收后透支）'),
       });
     }
   });
@@ -445,7 +538,9 @@ module.exports = {
   findAccount: findAccount,
   credit: credit,
   debit: debit,
+  revokeByOrder: revokeByOrder,
   runDue: runDue,
+  REVOKABLE_TYPES: REVOKABLE_TYPES,
   summaryOf: summaryOf,
   txView: txView,
   myRecords: myRecords,

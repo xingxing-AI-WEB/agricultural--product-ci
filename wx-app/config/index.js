@@ -169,6 +169,8 @@ config.LOVE = {
     self_deduct: { text: '自购抵扣', desc: '复购自购时佣金池抵货款，同额折算', tone: 'amber' },
     buy_bonus: { text: '买货赠送', desc: '活动期间买货额外赠送', tone: 'amber' },
     exchange: { text: '兑换', desc: '兑换零钱 / 公益捐赠', tone: 'ink' },
+    // 退款回收：客户 2026-10-26 拍板，退款时把已发放的爱心值收回（追加支出流水，不改历史）
+    refund_reverse: { text: '退款回收', desc: '订单退款，已发放的爱心值收回', tone: 'ink' },
   },
   /** 方向：1 收入 / -1 支出（与 server/src/loveValue.js 的 DIRECTION 同值，无负数冲正） */
   DIRECTION: { IN: 1, OUT: -1 },

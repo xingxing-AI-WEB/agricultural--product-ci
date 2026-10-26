@@ -339,6 +339,20 @@ function waitHealthy(timeoutMs) {
     assert.ok(payList.list.every(function (o) { return o.status === 0; }), 'tab key 应映射为状态码 0');
     ok('订单列表支持 tab key 与状态码筛选（待付款 ' + payList.list.length + ' 条 / 售后中命中）');
 
+    // 客户 2026-10-26 拍板：退款要回收已发放的爱心值。
+    // 本单刚核销、佣金还在冻结期（没有解冻入账），所以这里回收 0 笔 ——
+    // 正好验证规则的另一半：没入账就没有可回收的东西，佣金失效即永不产生。
+    const agree = await call('POST', '/api/admin/order/aftersale/handle', {
+      orderNo: order.orderNo, result: 'agree',
+    }, adminToken);
+    assert.strictEqual(agree.status, 6, '同意售后后订单应为已退款');
+    const loveSum = await call('GET', '/api/mp/love/summary', undefined, token);
+    const loveRecs = await call('GET', '/api/mp/love/records?type=refund_reverse&pageNum=1&pageSize=20', undefined, token);
+    assert.strictEqual(loveRecs.total, 0, '未解冻就退款的单不应产生回收流水');
+    const commList = await call('GET', '/api/admin/commission/list?orderNo=' + order.orderNo, undefined, adminToken);
+    assert.ok(commList.list.every(function (c) { return c.status === 3; }), '退款后该单佣金应全部置失效');
+    ok('退款链路：佣金置失效 → 未解冻无爱心值可回收（余额 ' + loveSum.balance + '）');
+
     console.log('========================================================');
     console.log('④ 业务规则：超时释放库存 / 履约校验');
 

@@ -81,6 +81,15 @@ module.exports = {
           adminRules.pushAdminMessage(ctx.d, 'fund', '分销佣金已置失效',
             '订单 ' + o.orderNo + ' 退款，其 ' + invalidCount + ' 条分销佣金已置失效', '/commission');
         }
+        // 客户 2026-10-26 拍板：退款要回收已发放的爱心值。
+        // 只回收「已解冻入账」的那部分；没解冻就退款的单本来就没有流水（佣金失效即永不产生）。
+        const revoke = require('../../loveValue').revokeByOrder(ctx.d, o.orderNo);
+        if (revoke.count) {
+          adminRules.pushAdminMessage(ctx.d, 'fund', '爱心值已回收',
+            '订单 ' + o.orderNo + ' 退款：收回 ' + revoke.count + ' 笔共 ' + revoke.amount +
+              ' 爱心值' + (revoke.overdraft.length ? '，其中 ' + revoke.overdraft.length +
+              ' 个账户余额不足已扣成负数（需人工核对）' : ''), '/love-records');
+        }
         // T6：结算快照回冲 —— 已分账的按快照比例反向写台账，未分账的直接作废
         const rev = require('../../settlementEngine').reverse(ctx.d, o);
         if (rev.reversed) {

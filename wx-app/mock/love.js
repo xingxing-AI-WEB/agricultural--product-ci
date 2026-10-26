@@ -6,7 +6,8 @@
  *   - 幂等键 = (userId, type, refNo)，扫描可重复执行
  *   - 账户余额 = 累计发放 − 累计消耗，且逐笔流水的 balanceAfter 与之衔接
  *   - 佣金「解冻」时按到账金额折算计入（status 0 → 1 之后）；已失效的佣金永不产生爱心值
- *   - 无负流水回冲：入账后订单再退款不回收（后端同口径，属待客户确认项）
+ *   - 退款回收：订单退款时把已发放的收回（客户 2026-10-26 拍板，取代旧「已发放不回冲」）；
+ *     追加一条 refund_reverse 支出流水，不改历史入账记录
  *
  * 单轨：爱心值是推广员唯一可变现资产，兑换（换零钱/捐赠）属批次 3，本期只展示。
  */
@@ -17,6 +18,9 @@ const SET = require('./settlement');
 
 const LOVE = config.LOVE;
 const DIRECTION = LOVE.DIRECTION;
+
+/** 可被退款回收的来源类型（兑换消耗是支出，不在其列） */
+const REVOKABLE = ['commission', 'referral', 'self_deduct', 'buy_bonus'];
 
 function accountsOf(d) {
   if (!d.loveAccounts) d.loveAccounts = [];
@@ -68,7 +72,9 @@ function hasTx(d, userId, type, refNo) {
  * 不推这条消息，推广员永远不知道自己赚到了。
  * Mock 是单用户环境，消息不带 userId（与 mock 消息中心结构一致）。
  */
-function pushFundMessage(d, typeText, amount, refNo, loveRate, balance) {
+function pushFundMessage(d, typeText, amount, refNo, loveRate, balance, opts) {
+  const o = opts || {};
+  const sign = o.sign || '+';
   if (!Array.isArray(d.messages)) d.messages = [];
   if (!d.seq) d.seq = {};
   if (d.seq.message === undefined) d.seq.message = d.messages.length;
@@ -76,9 +82,9 @@ function pushFundMessage(d, typeText, amount, refNo, loveRate, balance) {
   d.messages.unshift({
     msgId: d.seq.message,
     type: 'fund',
-    title: typeText + ' 爱心值 +' + amount,
-    content: '订单 ' + (refNo || '本单') + ' 已按 1 元 = ' + loveRate +
-      ' 爱心值折算入账，当前余额 ' + balance + ' 爱心值。爱心值可在平台内兑换零钱或捐赠助残项目。',
+    title: typeText + ' 爱心值 ' + sign + amount,
+    content: o.content || ('订单 ' + (refNo || '本单') + ' 已按 1 元 = ' + loveRate +
+      ' 爱心值折算入账，当前余额 ' + balance + ' 爱心值。爱心值可在平台内兑换零钱或捐赠助残项目。'),
     time: util.formatTime(Date.now()),
     read: false,
   });
@@ -185,6 +191,71 @@ function runDue(d, now) {
     if (tx) n += 1;
   });
   return n;
+}
+
+/**
+ * 退款回收：把该单已入账的爱心值收回（客户 2026-10-26 拍板）
+ *
+ * 与后端 loveValue.revokeByOrder 同口径：
+ *   - 只追加 refund_reverse 支出流水，不抹掉原入账记录
+ *   - 幂等键 (userId, type, refNo) 含来源类型，一单多来源各回收一次
+ *   - 只回收已入账的（解冻后）；未解冻就退款没有流水可回收
+ * @returns {{count:number, amount:number}}
+ */
+function revokeByOrder(d, orderNo) {
+  const no = String(orderNo || '');
+  const result = { count: 0, amount: 0 };
+  if (!no) return result;
+
+  const origins = txsOf(d).filter(function (t) {
+    return t.direction === DIRECTION.IN &&
+      orderNoOf(t.refNo) === no &&
+      REVOKABLE.indexOf(t.type) > -1;
+  });
+
+  origins.forEach(function (origin) {
+    const userId = origin.userId;
+    const refNo = no + ':' + origin.type;
+    if (hasTx(d, userId, 'refund_reverse', refNo)) return;
+    const amount = Math.round(Number(origin.amount || 0));
+    if (!(amount > 0)) return;
+
+    const acc = ensureAccount(d, userId);
+    const now = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+    acc.balance -= amount;
+    acc.totalOut += amount;
+    acc.updateTime = now;
+
+    const id = nextTxId(d);
+    txsOf(d).unshift({
+      id: id,
+      userId: userId,
+      type: 'refund_reverse',
+      typeText: (LOVE.TYPES.refund_reverse || {}).text || '退款回收',
+      direction: DIRECTION.OUT,
+      directionText: LOVE.DIRECTION_TEXT[-1],
+      amount: amount,
+      balanceAfter: acc.balance,
+      baseFen: Number(origin.baseFen || 0),
+      baseText: (Number(origin.baseFen || 0) / 100).toFixed(2),
+      loveRate: Number(origin.loveRate || 0),
+      refNo: refNo,
+      orderNo: no,
+      remark: '订单 ' + no + ' 退款，收回' + (origin.typeText || '') + ' ' + amount + ' 爱心值',
+      createTime: now,
+    });
+
+    result.count += 1;
+    result.amount += amount;
+
+    pushFundMessage(d, '退款回收', amount, no, origin.loveRate || SET.loveRate(), acc.balance, {
+      sign: '-',
+      content: '订单 ' + no + ' 已退款，此前折算的 ' + amount + ' 爱心值已收回，当前余额 ' +
+        acc.balance + ' 爱心值。',
+    });
+  });
+
+  return result;
 }
 
 /** 从幂等键还原订单号：'20261020154403:self' → '20261020154403'（后端不下发 orderNo） */
@@ -296,6 +367,7 @@ module.exports = {
   credit: credit,
   debit: debit,
   runDue: runDue,
+  revokeByOrder: revokeByOrder,
   summaryOf: summaryOf,
   txView: txView,
   orderNoOf: orderNoOf,

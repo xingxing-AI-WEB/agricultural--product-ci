@@ -566,11 +566,18 @@ const VALID = {
   assert.strictEqual(invalidRec.status, 3, '退款后佣金应失效');
   ok('退款后佣金置失效（¥' + (invalidRec.amountFen / 100).toFixed(2) + ' 不再计入已解冻）');
 
-  // 4.13b 已发放的爱心值不回冲：退款后流水与余额都不变
+  // 4.13b 退款回收（客户 2026-10-26 拍板，取代旧「已发放不回冲」）
   const txsAfterRefund = loveOfOrder();
-  assert.strictEqual(txsAfterRefund.length, 1, '退款不应新增/删除爱心值流水');
-  assert.strictEqual(txsAfterRefund[0].amount, Math.round(cm.amountFen * 10 / 100), '已入账金额不变');
-  ok('已发放的爱心值不回冲（退款只让佣金失效，不扣减爱心值）');
+  assert.strictEqual(txsAfterRefund.length, 2, '退款应追加一条回收流水（原入账保留）');
+  const revokeTx = txsAfterRefund.filter(function (t) { return t.type === 'refund_reverse'; })[0];
+  assert.ok(revokeTx, '应生成 refund_reverse 流水');
+  assert.strictEqual(revokeTx.direction, -1, '回收是支出方向');
+  assert.strictEqual(revokeTx.amount, Math.round(cm.amountFen * 10 / 100), '回收金额等于原入账额');
+  assert.strictEqual(revokeTx.balanceAfter, 0, '回收后余额应归 0');
+  assert.ok(String(revokeTx.remark).indexOf('收回') > -1, '备注应写明收回');
+  const revokeMsg = (mock._db().messages || []).filter(function (m) { return /退款回收/.test(m.title); })[0];
+  assert.ok(revokeMsg, '应推一条退款回收提醒');
+  ok('退款回收：' + revokeTx.amount + ' 爱心值原路收回，余额归 0（追加支出流水，不抹历史）');
 
   // 4.14 无提现接口（单轨：现金出口只有换零钱）
   const wd = await call('POST', '/api/mp/distribute/withdraw', { amountFen: 100 });

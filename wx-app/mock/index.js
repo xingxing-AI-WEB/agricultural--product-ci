@@ -276,6 +276,8 @@ function sweep() {
       o.status = 6;
       // v0.4 一级分销：退款 → 该单佣金置失效，避免「下单返佣再退款」套利
       DIST.invalidateByOrder(d, o.orderNo);
+      // 客户 2026-10-26 拍板：退款要回收已发放的爱心值（未解冻的无流水，回收 0 笔）
+      LOVE.revokeByOrder(d, o.orderNo);
       changed = true;
     }
   });

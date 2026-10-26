@@ -8,8 +8,8 @@
  *   ④ 上级推荐奖励来源类型单列
  *   ⑤ 自购抵扣额在「确认收货 + T+N」同步计入
  *   ⑥ 买货赠送系数留空 = 不发放；配置后发放
- *   ⑦ 幂等：重复跑不重复入账
- *   ⑧ 余额 = 累计发放 − 累计消耗，不平可查出
+ *   ⑦ 幂等：重复跑不重复入账；到账提醒；余额 = 累计发放 − 累计消耗
+ *   ⑧ 退款回收：已入账的原路收回、幂等、未解冻不回收、负余额算异常
  *   ⑨ HTTP：C 端余额/流水、运营端台账与余额校验、未登录拦截
  *
  * 用法：node tools/smoke_love_value.js
@@ -304,7 +304,92 @@ function mkOrder(no, userId, receiveDaysAgo) {
     ok('不平可查出（余额被篡改时 mismatch 命中并带原因）');
 
     console.log('========================================================');
-    console.log('⑧ HTTP：C 端与运营端');
+    console.log('⑧ 退款回收（客户 2026-10-26 拍板，取代旧「已发放不回冲」）');
+
+    // 已解冻入账 → 退款 → 原路收回
+    const d9 = makeDb();
+    d9.commissionRecords.push(mkCommission('XZLV09', 16, 1600));
+    loveValue.runDue(d9, Date.now());
+    assert.strictEqual(loveValue.findAccount(d9, 16).balance, 160, '前置：应先入账 160');
+
+    const rv9 = loveValue.revokeByOrder(d9, 'XZLV09');
+    assert.strictEqual(rv9.count, 1, '应有 1 笔回收');
+    assert.strictEqual(rv9.amount, 160, '回收金额应等于原入账额');
+    const acc9 = loveValue.findAccount(d9, 16);
+    assert.strictEqual(acc9.balance, 0, '回收后余额应回到 0');
+    assert.strictEqual(acc9.totalIn, 160, '累计发放保持 160（入账记录不改）');
+    assert.strictEqual(acc9.totalOut, 160, '累计消耗增加 160');
+
+    const rt9 = d9.loveTransactions[0];
+    assert.strictEqual(rt9.type, 'refund_reverse');
+    assert.strictEqual(rt9.typeText, '退款回收');
+    assert.strictEqual(rt9.direction, -1, '回收是支出方向');
+    assert.strictEqual(rt9.amount, 160);
+    assert.strictEqual(rt9.balanceAfter, 0);
+    assert.strictEqual(rt9.loveRate, 10, '回收沿用原流水的汇率快照，不看今天的配置');
+    assert.ok(rt9.remark.indexOf('XZLV09') > -1 && rt9.remark.indexOf('收回') > -1, '备注应写明单号与收回');
+    assert.strictEqual(d9.loveTransactions.length, 2, '入账与回收各留一条（不抹掉历史）');
+    ok('退款回收：160 爱心值原路收回，余额归 0（追加支出流水，历史不变）');
+
+    const rv9b = loveValue.revokeByOrder(d9, 'XZLV09');
+    assert.strictEqual(rv9b.count, 0, '重复回收应被幂等拦住');
+    assert.strictEqual(loveValue.findAccount(d9, 16).balance, 0, '幂等重跑不应再扣');
+    ok('回收幂等：(userId, refund_reverse, 单号:来源) 去重，重复调用不重复扣');
+
+    const rmsg9 = (d9.messages || []).filter(function (m) { return /退款回收/.test(m.title); });
+    assert.strictEqual(rmsg9.length, 1, '应推一条回收提醒');
+    assert.ok(/爱心值 -160/.test(rmsg9[0].title), '提醒标题应形如「退款回收 爱心值 -160」，实际：' + rmsg9[0].title);
+    ok('回收提醒已推送：' + rmsg9[0].title);
+
+    const check9 = loveValue.verify(d9);
+    assert.strictEqual(check9.balanced, true, '回收后账仍应对平');
+    assert.strictEqual(check9.totalBalance, 0);
+    ok('回收后对账：余额 0 / 发放 ' + check9.totalIn + ' / 消耗 ' + check9.totalOut + '，天平');
+
+    // 未解冻就退款：没有流水可回收（佣金失效即永不产生）
+    const d10 = makeDb();
+    d10.commissionRecords.push(mkCommission('XZLV10', 17, 1600, { freezeUntil: Date.now() + DAY }));
+    const rv10 = loveValue.revokeByOrder(d10, 'XZLV10');
+    assert.strictEqual(rv10.count, 0, '未解冻的单没有流水，不应回收');
+    assert.strictEqual(d10.loveTransactions.length, 0);
+    ok('未解冻即退款：没有流水可回收（佣金置失效后永不产生）');
+
+    // 一单多来源：佣金与买货赠送各回收一次
+    const d11 = makeDb();
+    d11.commissionRecords.push(mkCommission('XZLV11', 18, 1600));
+    d11.orders.push(mkOrder('XZLV11', 18, 8));
+    d11.settlementSnapshots.push(mkSnap('XZLV11', 18, { amountFen: 10000 }));
+    d11.settlementConfigs.push({
+      id: 1, level: 1, scopeId: '0', version: 1,
+      config: { buyLoveRateBp: 5000 }, operatorId: 0, operatorName: '', createTime: '',
+    });
+    loveValue.runDue(d11, Date.now());
+    const rv11 = loveValue.revokeByOrder(d11, 'XZLV11');
+    assert.strictEqual(rv11.count, 2, '佣金与买货赠送应各回收一次');
+    assert.strictEqual(loveValue.findAccount(d11, 18).balance, 0, '两个来源都收回后余额归 0');
+    ok('一单多来源：佣金 160 + 买货赠送 500 各回收一次，余额归 0');
+
+    // 负余额要当异常报出来（扣成负数说明流水有问题，不能默默放过）
+    const d12 = makeDb();
+    d12.commissionRecords.push(mkCommission('XZLV12', 19, 1600));
+    loveValue.runDue(d12, Date.now());
+    loveValue.findAccount(d12, 19).balance -= 200; // 模拟「先花后撤」
+    loveValue.findAccount(d12, 19).totalOut += 200;
+    d12.seq.loveTx += 1;
+    d12.loveTransactions.unshift({
+      id: d12.seq.loveTx, userId: 19, type: 'exchange', typeText: '兑换消耗',
+      direction: -1, directionText: '支出', amount: 200, balanceAfter: -40,
+      baseFen: 0, loveRate: 0, refNo: '', remark: '测试：先兑后撤', createTime: '2026-10-26 10:00:00',
+    });
+    const rv12 = loveValue.revokeByOrder(d12, 'XZLV12');
+    assert.strictEqual(rv12.overdraft.indexOf(19) > -1, true, '余额不足应记入 overdraft');
+    const check12 = loveValue.verify(d12);
+    assert.strictEqual(check12.balanced, false, '负余额应被判为异常');
+    assert.ok(/余额为负/.test(check12.mismatch[0].reason), '原因应指出负余额，实际：' + check12.mismatch[0].reason);
+    ok('负余额算异常：回收致透支时 verify 报「余额为负」，供运营人工核对');
+
+    console.log('========================================================');
+    console.log('⑨ HTTP：C 端与运营端');
 
     server = require(path.join(__dirname, '..', 'src', 'app.js'));
     await waitHealthy(15000);

@@ -1013,11 +1013,12 @@ PAGE_DATA['pages/distribute/index'] = {
 }
 
 # 我的爱心值（v0.5）：数值取自 mock/love.js 的种子流水，
-# 585 + 120 + 51 = 756，与 balanceAfter 衔接；兑换按钮恒为「即将开放」
+# 585 + 120 + 51 = 756 为累计获得；最新一笔是退款回收（-160），余额 596。
+# 回收笔刻意留在这里：负号、refresh-ink3 图标、out 色值只有这条能覆盖到。
 PAGE_DATA['pages/love/index'] = {
     'loading': False, 'failed': False,
-    'balanceText': '756', 'totalInText': '756', 'totalOutText': '0',
-    'monthInText': '756', 'recordCount': 3,
+    'balanceText': '596', 'totalInText': '756', 'totalOutText': '160',
+    'monthInText': '756', 'recordCount': 4,
     'loveRate': 10, 'rateText': '1 元 = 10 爱心值',
     'exchangeEnabled': False,
     'exchangeTip': '兑换功能即将开放，届时可换零钱或捐给助残项目',
@@ -1025,6 +1026,11 @@ PAGE_DATA['pages/love/index'] = {
              {'key': 'referral', 'name': '推荐奖励'}, {'key': 'self_deduct', 'name': '自购抵扣'}],
     'tab': 'all', 'pageNum': 1, 'hasMore': False, 'listLoading': False,
     'list': [
+        {'id': 4, 'type': 'refund_reverse', 'typeText': '退款回收', 'direction': -1,
+         'icon': 'refresh-ink3', 'sign': '-', 'amountText': '160', 'balanceAfterText': '596',
+         'hasBase': False, 'baseFen': 0, 'baseText': '',
+         'rateText': '1 元 = 10 爱心值', 'orderNoText': '20261020154403',
+         'createTime': '2026-10-22 10:08:00'},
         {'id': 3, 'type': 'self_deduct', 'typeText': '自购抵扣', 'direction': 1,
          'icon': 'cart-amber', 'sign': '+', 'amountText': '51', 'balanceAfterText': '756',
          'hasBase': True, 'baseFen': 512, 'baseText': '5.12',
