@@ -261,6 +261,70 @@
   line-height: 1.8;
 }
 
+/* ---------------- 推广承诺 ---------------- */
+.promo {
+  margin-top: 23rpx;
+  padding: 25rpx 27rpx;
+  background: linear-gradient(135deg, #F3F9F5, #FFFFFF 70%);
+  border: 1rpx solid #D8E8DE;
+  border-radius: 27rpx;
+}
+.promo-off {
+  background: #FAF8F3;
+  border-color: #E9E3D6;
+}
+.promo-hd {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+.promo-hd-ic {
+  width: 30rpx;
+  height: 30rpx;
+}
+.promo-hd-t {
+  font-size: 27rpx;
+  font-weight: 600;
+  color: #26231E;
+}
+.promo-d {
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  line-height: 1.7;
+  color: #6F6A5E;
+}
+.promo-strong {
+  font-weight: 700;
+  color: #2E6B4A;
+}
+.promo-ft {
+  display: flex;
+  align-items: center;
+  gap: 15rpx;
+  margin-top: 17rpx;
+}
+.promo-share {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0 25rpx;
+  height: 56rpx;
+  line-height: 56rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #fff;
+  background: #2E6B4A;
+  border-radius: 999rpx;
+}
+.promo-share::after {
+  border: none;
+}
+.promo-tip {
+  flex: 1;
+  font-size: 19rpx;
+  line-height: 1.5;
+  color: #A8A294;
+}
+
 /* ---------------- 底部操作栏 ---------------- */
 .d-action {
   position: fixed;

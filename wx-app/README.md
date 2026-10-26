@@ -66,7 +66,7 @@ wx-app/
 ├─ app.js / app.json / app.wxss      全局入口、25 页面注册、自定义导航栏、设计 Token
 ├─ project.config.json               开发者工具工程配置（touristappid / libVersion 3.5.0）
 ├─ config/index.js                   ENV、Mock 开关、业务常量、分类表、订单状态机、文案枚举
-├─ api/mp.js                         54 个接口，路径严格对齐开发文档第 7 章
+├─ api/mp.js                         55 个接口，路径严格对齐开发文档第 7 章
 ├─ mock/
 │  ├─ data.js                        8 农户 / 7 分类 / 26 商品(含 SKU) / 2 Banner / 地址 / 消息 / 热词
 │  ├─ shops.js                       门店 / 门店商品 / 履约口径
@@ -101,7 +101,7 @@ wx-app/
 └─ preview/                          index.html（单页 HTML 预览）+ shots/（逐页截图）
 ```
 
-规模：54 个 js / 37 个 json / 25 个页面（各 4 文件）/ 6 个公共组件 / 54 个接口 ↔ 54 条 Mock 路由（同一份契约由 `server/` 真实实现）。
+规模：54 个 js / 37 个 json / 25 个页面（各 4 文件）/ 6 个公共组件 / 55 个接口 ↔ 55 条 Mock 路由（同一份契约由 `server/` 真实实现）。
 页面分五类：**交易主链 12 页** + **个人中心 6 页**（含「我的分销」「我的爱心值」）+ **助残内容 2 页** + **农户侧 4 页** + **说明 1 页**（关于我们），合计 25 页。
 
 ---

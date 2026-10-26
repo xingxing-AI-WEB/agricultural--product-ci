@@ -620,6 +620,113 @@ const VALID = {
   ok('逐笔余额衔接：末笔 balanceAfter ' + asc[asc.length - 1].balanceAfter + ' = 账户余额');
 
   console.log('========================================================');
+  console.log('⑥ v0.5 D5/D6 推广承诺与自购抵扣');
+
+  // 6.1 详情页推广承诺：有货 → enabled + 配置比例
+  const d0 = mock._db();
+  const shop0 = d0.shops.filter(function (s) { return Number(s.deliveryEnabled) === 1; })[0];
+  const g0 = d0.goods.filter(function (g) {
+    return g.shopId === shop0.shopId && g.status === 1 && g.skus[0].stock > 0;
+  })[0];
+  const det0 = await call('GET', '/api/mp/goods/detail', { goodsId: g0.goodsId });
+  assert.strictEqual(det0.data.soldOut, false, '有货商品不应标记售罄');
+  assert.strictEqual(det0.data.promotion.enabled, true, '有货商品应允许推广');
+  assert.strictEqual(det0.data.promotion.promoterRateText, '20%', '推广比例应读结算配置');
+  assert.strictEqual(det0.data.promotion.promoterRateConfigured, true);
+  ok('商品详情推广承诺：enabled=true / 佣金池 20%（来自配置层）');
+
+  // 6.2 全部规格清零 → 商品级售罄 + 停止分发
+  const soldGoods = mock._db().goods.filter(function (g) {
+    return g.shopId === shop0.shopId && g.status === 1 && g.goodsId !== g0.goodsId;
+  })[0];
+  const soldSkuIds = mock._db().skus
+    .filter(function (s) { return String(s.goodsId) === String(soldGoods.goodsId); })
+    .map(function (s) { return s.skuId; });
+  mock._db().skus.forEach(function (s) {
+    if (soldSkuIds.indexOf(s.skuId) > -1) s.stock = 0;
+  });
+  soldGoods.skus.forEach(function (s) { s.stock = 0; });
+  soldGoods.stock = 0;
+  const detSold = await call('GET', '/api/mp/goods/detail', { goodsId: soldGoods.goodsId });
+  assert.strictEqual(detSold.data.soldOut, true, '全部规格无货应判商品级售罄');
+  assert.strictEqual(detSold.data.promotion.enabled, false, '售罄应停止推广分发');
+  assert.ok(detSold.data.promotion.reason.indexOf('售罄') > -1, '应给出停发原因');
+  assert.strictEqual(detSold.data.promotion.promoterRateText, '', '停发时不下发比例');
+  ok('售罄停分发：soldOut=true / promotion.enabled=false /「' + detSold.data.promotion.reason + '」');
+
+  // 6.3 只要还有一个规格有货 → 不算售罄（不能因为某个规格缺货就停发）
+  mock._db().skus.forEach(function (s) {
+    if (String(s.goodsId) === String(soldGoods.goodsId)) s.stock = 0;
+  });
+  const oneSku = mock._db().skus.filter(function (s) {
+    return String(s.goodsId) === String(soldGoods.goodsId);
+  })[0];
+  oneSku.stock = 5;
+  soldGoods.skus.forEach(function (s) {
+    s.stock = String(s.skuId) === String(oneSku.skuId) ? 5 : 0;
+  });
+  const detOne = await call('GET', '/api/mp/goods/detail', { goodsId: soldGoods.goodsId });
+  assert.strictEqual(detOne.data.soldOut, false, '单个规格有货即不算商品售罄');
+  assert.strictEqual(detOne.data.promotion.enabled, true, '仍有货可售 → 继续允许推广');
+  ok('售罄判定以 SKU 为准：1 个规格有货即恢复推广（商品级 soldOut=false）');
+
+  // 6.4 自购抵扣：先清掉历史推广员身份，验证「非推广员一分不抵」
+  mock._db().distributors = [];
+  const buyGoods = d0.goods.filter(function (g) {
+    return g.shopId === shop0.shopId && g.status === 1 && g.skus[0].stock > 3;
+  })[0];
+  const buySku = mock._db().skus.filter(function (s) {
+    return String(s.goodsId) === String(buyGoods.goodsId) && s.stock > 3;
+  })[0];
+  const q1 = await call('POST', '/api/mp/order/quote', {
+    items: [{ goodsId: buyGoods.goodsId, skuId: buySku.skuId, qty: 2 }],
+  });
+  const expectTotal = buySku.price * 2;
+  assert.strictEqual(q1.data.totalAmount, expectTotal, '试算货款 = 单价 × 数量');
+  assert.strictEqual(q1.data.selfBuy, false, '非推广员不算自购');
+  assert.strictEqual(q1.data.deductFen, 0, '非推广员不应有抵扣');
+  assert.strictEqual(q1.data.payAmountAfterDeduct, q1.data.totalAmount, '无抵扣时抵扣后货款 = 货款');
+  ok('试算接口（非推广员）：货款 ¥' + (q1.data.totalAmount / 100).toFixed(2) + ' / 抵扣 ¥0.00');
+
+  // 6.5 走一遍「下单 → 支付成为推广员 → 复购」验证抵扣真的生效
+  const o1 = await call('POST', '/api/mp/order/create', {
+    fulfillType: 1, shopId: shop0.shopId,
+    items: [{ goodsId: buyGoods.goodsId, skuId: buySku.skuId, qty: 1 }],
+  });
+  assert.strictEqual(o1.code, 0, '首单应成功：' + o1.message);
+  await call('POST', '/api/mp/order/pay', { orderNo: o1.data.orderNo });
+  const isPromoter = mock._db().distributors.some(function (x) {
+    return Number(x.userId) === Number(mock._db().user.userId);
+  });
+  assert.strictEqual(isPromoter, true, '支付成功应自动成为推广员');
+
+  const q2 = await call('POST', '/api/mp/order/quote', {
+    items: [{ goodsId: buyGoods.goodsId, skuId: buySku.skuId, qty: 2 }],
+  });
+  const o2 = await call('POST', '/api/mp/order/create', {
+    fulfillType: 1, shopId: shop0.shopId,
+    items: [{ goodsId: buyGoods.goodsId, skuId: buySku.skuId, qty: 2 }],
+  });
+  assert.strictEqual(q2.data.selfBuy, true, '复购应识别为自购');
+  assert.strictEqual(o2.data.selfBuy, true, '下单也应识别为自购');
+  assert.ok(q2.data.deductFen > 0, '复购应有抵扣');
+  assert.strictEqual(q2.data.deductFen, o2.data.deductFen, '试算抵扣必须等于下单抵扣');
+  assert.strictEqual(q2.data.payAmountAfterDeduct + o2.data.freightAmount, o2.data.payAmount,
+    '抵扣后货款 + 运费 = 实付（试算与下单必须对得上）');
+  ok('复购自购抵扣生效：抵扣 ¥' + (o2.data.deductFen / 100).toFixed(2) +
+    ' / 实付 ¥' + (o2.data.payAmount / 100).toFixed(2) + '（试算与下单一致）');
+
+  // 6.6 抵扣后不再产生佣金（自购不计佣）
+  await call('POST', '/api/mp/order/pay', { orderNo: o2.data.orderNo });
+  mock.acceptNow(o2.data.orderNo);
+  await call('POST', '/api/mp/order/confirm', { orderNo: o2.data.orderNo });
+  const selfComm = mock._db().commissionRecords.filter(function (c) {
+    return String(c.orderNo) === String(o2.data.orderNo);
+  });
+  assert.strictEqual(selfComm.length, 0, '自购订单不应产生佣金（已用抵扣兑现）');
+  ok('自购订单不计佣：佣金池以抵扣形式兑现，不再重复发放');
+
+  console.log('========================================================');
   console.log('全部通过 ✅  共 ' + passed + ' 项断言');
 })().catch(function (e) {
   console.error('\n[FAIL] ' + (e && e.message));

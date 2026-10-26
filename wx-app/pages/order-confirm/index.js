@@ -23,6 +23,10 @@ Page({
     totalText: '0.00',
     freightText: '0.00',
     payText: '0.00',
+    /** 自购抵扣（推广员复购时佣金池抵货款，只抵货款不抵配送费） */
+    deductFen: 0,
+    deductText: '0.00',
+    selfBuy: false,
     /** 费用说明：任何情况下都给出一句人话，不留空块（旧实现只有未选履约时才有值） */
     feeNote: '',
     /** 配送方式文案 */
@@ -166,6 +170,7 @@ Page({
         self.setData({ items: fresh }, function () {
           if (shopChanged) self.resolveFulfill();
           else self.calcAmount();
+          self.loadSelfBuyQuote();
         });
       })
       .catch(function () {
@@ -177,6 +182,8 @@ Page({
     this.setData({ items: items, loading: false }, function () {
       this.resolveFulfill();
       this.calcAmount();
+      // 抵扣与商品行强相关（逐行按各行比例算），商品一变就得重新问服务端
+      this.loadSelfBuyQuote();
     });
   },
 
@@ -311,18 +318,59 @@ Page({
       feeNote = this.data.crossShopTip || '暂无可用的履约方式';
     }
 
-    const pay = total + freight;
+    // 自购抵扣只抵货款：pay = 货款 − 抵扣 + 配送费
+    const deduct = Math.min(Number(this.data.deductFen || 0), total);
+    const pay = Math.max(0, total - deduct) + freight;
     this.setData({
       totalFen: total,
       freightFen: freight,
       payFen: pay,
       totalText: money.fen2yuan(total),
+      deductText: money.fen2yuan(deduct),
       freightText: freight === 0 ? '免配送费' : money.fen2yuan(freight),
       payText: money.fen2yuan(pay),
       feeNote: feeNote,
       fulfillTip: fulfillTip,
       fulfillText: ft === 1 ? '到店自提' : (ft === 2 ? '商家配送' : (isCom ? '待选择' : '暂不可用')),
     });
+  },
+
+  /**
+   * 拉自购抵扣（服务端唯一口径）
+   *
+   * 抵扣是「逐行 × 该行命中的佣金池比例」，L2/L3 单品覆盖会让各行比例不同，
+   * 前端无法用单一比例复现 —— 所以一律问服务端，不在本地估。
+   * 失败时按 0 处理（宁可不显示优惠，也不能报一个付不出去的价）。
+   */
+  loadSelfBuyQuote: function () {
+    const self = this;
+    const items = (this.data.items || []).map(function (i) {
+      return { goodsId: i.goodsId, skuId: i.skuId, qty: i.qty };
+    });
+    if (!items.length) return Promise.resolve();
+    return api
+      .quoteOrder({ items: items })
+      .then(function (res) {
+        const data = res || {};
+        self.setData(
+          {
+            selfBuy: !!data.selfBuy,
+            deductFen: Number(data.deductFen || 0),
+          },
+          function () {
+            self.calcAmount();
+          }
+        );
+        return res;
+      })
+      .catch(function () {
+        if (self.data.deductFen !== 0) {
+          self.setData({ selfBuy: false, deductFen: 0 }, function () {
+            self.calcAmount();
+          });
+        }
+        return null;
+      });
   },
 
   onRemarkInput: function (e) {

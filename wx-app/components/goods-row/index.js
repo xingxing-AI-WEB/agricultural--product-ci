@@ -19,7 +19,8 @@ Component({
       if (!g) return;
       this.setData({
         priceText: money.fen2yuan(g.price || 0),
-        soldOut: typeof g.stock === 'number' && g.stock <= 0,
+        // 商品级售罄以服务端为准（按 SKU 全无货判定）；老数据没有 soldOut 字段时回退 stock
+        soldOut: typeof g.soldOut === 'boolean' ? g.soldOut : (typeof g.stock === 'number' && g.stock <= 0),
       });
     },
   },

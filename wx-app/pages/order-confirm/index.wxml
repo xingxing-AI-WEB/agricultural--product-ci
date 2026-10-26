@@ -141,9 +141,20 @@
       <text class="oc-row-lb">配送费</text>
       <text class="oc-row-val {{freightFen === 0 ? 'c-green' : ''}}">{{freightFen === 0 ? '免配送费' : '¥' + freightText}}</text>
     </view>
+    <!-- 自购抵扣：推广员复购时佣金池直接抵货款（只抵货款，不抵配送费） -->
+    <view wx:if="{{deductFen > 0}}" class="oc-row">
+      <text class="oc-row-lb">
+        自购抵扣
+        <text class="oc-row-hint">推广员复购</text>
+      </text>
+      <text class="oc-row-val c-green">-¥{{deductText}}</text>
+    </view>
     <view class="oc-total">
       <text class="oc-total-lb">实付金额</text>
       <text class="price oc-total-num"><text class="cur">¥</text>{{payText}}</text>
+    </view>
+    <view wx:if="{{deductFen > 0}}" class="oc-deduct-note">
+      自购抵扣来自本单佣金池：抵后不再产生佣金，抵扣额在确认收货后按汇率折算爱心值
     </view>
   </view>
 

@@ -164,6 +164,21 @@
   flex: 1;
   min-width: 0;
 }
+/* 抵扣行的小标签：说明为什么能便宜（推广员复购） */
+.oc-row-hint {
+  margin-left: 8rpx;
+  font-size: 19rpx;
+  color: #2E6B4A;
+  background: #E4F1E9;
+  border-radius: 999rpx;
+  padding: 3rpx 12rpx;
+}
+.oc-deduct-note {
+  margin-top: 12rpx;
+  font-size: 19rpx;
+  line-height: 1.6;
+  color: #A8A294;
+}
 .oc-input {
   flex: 1;
   min-width: 0;

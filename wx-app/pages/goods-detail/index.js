@@ -4,6 +4,8 @@
  * - 内容区上浮压在主图上
  * - 规格单选（默认第 1 项）；数量 1~99 且不超过库存
  * - 加购按「商品 + 当前规格」合并，成功后不跳转
+ * - 售罄分两级：goodsSoldOut（全部规格无货，停分发）/ 当前规格缺货，文案要分开
+ * - 推广承诺由服务端 promotion 字段决定：售罄时 enabled=false 并给出原因
  */
 
 const api = require('../../api/mp');
@@ -35,7 +37,14 @@ Page({
     originText: '',
     soldText: '',
     stock: 0,
+    /** 当前规格是否缺货 */
+    skuSoldOut: false,
+    /** 商品级售罄：全部规格无货，已停止推广分发 */
+    goodsSoldOut: false,
+    /** 是否不可购买（商品售罄 或 当前规格缺货） */
     soldOut: false,
+    /** 推广承诺：{ enabled, reason, promoterRateText, promoterRateConfigured } */
+    promotion: null,
     farmer: null,
     qty: 1,
     maxQty: 99,
@@ -90,6 +99,9 @@ Page({
         }
         const skuIndex = 0;
         const sku = d.skus[skuIndex] || { price: d.price, stock: d.stock, spec: '' };
+        // 商品级售罄以服务端为准（= 全部 SKU 无货）；当前规格缺货单独标记
+        const goodsSoldOut = !!d.soldOut;
+        const skuSoldOut = sku.stock <= 0;
         self.setData({
           loading: false,
           notFound: false,
@@ -108,7 +120,10 @@ Page({
           originText: d.originPrice ? money.fen2yuan(d.originPrice) : '',
           soldText: d.soldText || '',
           stock: sku.stock,
-          soldOut: sku.stock <= 0,
+          goodsSoldOut: goodsSoldOut,
+          skuSoldOut: skuSoldOut,
+          soldOut: goodsSoldOut || skuSoldOut,
+          promotion: d.promotion || null,
           farmer: d.farmer || null,
           qty: 1,
           // v0.4 社区电商：门店归属（加购随单落库，结算页据此分流履约方式）
@@ -163,12 +178,14 @@ Page({
     const sku = this.data.skus[index];
     if (!sku) return;
     const maxQty = Math.max(1, Math.min(config.const.MAX_CART_QTY, sku.stock));
+    const skuSoldOut = sku.stock <= 0;
     this.setData({
       skuIndex: index,
       spec: sku.spec,
       priceText: money.fen2yuan(sku.price),
       stock: sku.stock,
-      soldOut: sku.stock <= 0,
+      skuSoldOut: skuSoldOut,
+      soldOut: this.data.goodsSoldOut || skuSoldOut,
       maxQty: maxQty,
       qty: Math.min(this.data.qty, maxQty),
     });
@@ -191,14 +208,24 @@ Page({
     return this.data.skus[this.data.skuIndex] || null;
   },
 
+  /** 不可购买时的统一提示：商品售罄与单规格缺货要分开说 */
+  soldOutToast: function () {
+    if (this.data.goodsSoldOut) {
+      wx.showToast({ title: '该商品已售罄', icon: 'none' });
+      return true;
+    }
+    if (this.data.skuSoldOut) {
+      wx.showToast({ title: '该规格暂时缺货，换个规格看看', icon: 'none' });
+      return true;
+    }
+    return false;
+  },
+
   onAddCart: function () {
     const sku = this.currentSku();
     if (!sku) return;
     if (skulessGuard(this.data)) return;
-    if (this.data.soldOut) {
-      wx.showToast({ title: '该规格暂时缺货', icon: 'none' });
-      return;
-    }
+    if (this.soldOutToast()) return;
     cart.add(
       {
         goodsId: this.data.goodsId,
@@ -224,10 +251,7 @@ Page({
     const sku = this.currentSku();
     if (!sku) return;
     if (skulessGuard(this.data)) return;
-    if (this.data.soldOut) {
-      wx.showToast({ title: '该规格暂时缺货', icon: 'none' });
-      return;
-    }
+    if (this.soldOutToast()) return;
     track.track('buy_now_click', { goodsId: this.data.goodsId, skuId: sku.skuId, qty: this.data.qty }, 'goods-detail');
     wx.navigateTo({
       url:

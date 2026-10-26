@@ -324,13 +324,36 @@ const L1 = {
     }, mpToken);
     assert.strictEqual(o2.selfBuy, false, '首单时买家还不是推广员，不算自购');
     assert.strictEqual(o2.deductFen, 0, '首单无抵扣');
-    ok('首单（付款前）仍全价：抵扣只对已有推广员身份的复购生效');
+    // 试算同样不能凭空打折
+    const q2 = await call('POST', '/api/mp/order/quote', {
+      items: [{ goodsId: goods.goodsId, skuId: sku.skuId, qty: 2 }],
+    }, mpToken);
+    assert.strictEqual(q2.selfBuy, false, '首单试算不算自购');
+    assert.strictEqual(q2.deductFen, 0, '首单试算无抵扣');
+    assert.strictEqual(q2.payAmountAfterDeduct, q2.totalAmount, '无抵扣时试算实付 = 货款');
+    ok('首单（付款前）仍全价：抵扣只对已有推广员身份的复购生效（试算同口径）');
+
+    // 未登录不能试算（价格与抵扣都属用户维度信息）
+    const qAnon = await api('POST', '/api/mp/order/quote', {
+      items: [{ goodsId: goods.goodsId, skuId: sku.skuId, qty: 1 }],
+    });
+    assert.strictEqual(qAnon.code, 40101, '未登录试算应被拦（40101）');
+    ok('未登录调用试算接口被拒（40101）');
 
     await call('POST', '/api/mp/order/pay', { orderNo: o2.orderNo }, mpToken);
     assert.strictEqual(countDist(), 1, '支付成功应自动创建推广员身份');
     ok('支付成功 → 自动成为爱心推广员（1 条身份）');
 
     // 复购：自购抵扣 = 佣金池 20%
+    const q3 = await call('POST', '/api/mp/order/quote', {
+      items: [{ goodsId: goods.goodsId, skuId: sku.skuId, qty: 2 }],
+    }, mpToken);
+    assert.strictEqual(q3.selfBuy, true, '试算也应识别自购');
+    assert.strictEqual(q3.deductFen, Math.round(unitFen * 2 * 0.2), '试算抵扣应与下单同源同值');
+    assert.strictEqual(q3.payAmountAfterDeduct, unitFen * 2 - q3.deductFen, '试算后货款 = 原价 − 抵扣');
+    assert.strictEqual(q3.deductLines.length, 1, '行级抵扣应逐行返回（L2/L3 混合时各行比例不同）');
+    assert.strictEqual(q3.totalAmount, unitFen * 2, '试算货款合计不含运费');
+
     const o3 = await call('POST', '/api/mp/order/create', {
       fulfillType: 1, shopId: shop.shopId,
       items: [{ goodsId: goods.goodsId, skuId: sku.skuId, qty: 2 }],
@@ -339,8 +362,11 @@ const L1 = {
     assert.strictEqual(o3.selfBuy, true, '复购应识别为自购');
     assert.strictEqual(o3.deductFen, expectDeduct, '自购抵扣应为佣金池 20%');
     assert.strictEqual(o3.payAmount, unitFen * 2 - expectDeduct, '实付 = 原价 − 佣金池全额');
-    ok('复购自购：原价 ¥' + ((unitFen * 2) / 100).toFixed(2) + ' − 抵扣 ¥' +
-      (expectDeduct / 100).toFixed(2) + ' = 实付 ¥' + (o3.payAmount / 100).toFixed(2));
+    // 确认页显示多少，就该扣多少（自提无运费，两者必须相等）
+    assert.strictEqual(q3.payAmountAfterDeduct, o3.payAmount, '试算实付必须等于实际下单实付');
+    ok('复购自购：试算 ¥' + (q3.payAmountAfterDeduct / 100).toFixed(2) +
+      ' = 下单实付 ¥' + (o3.payAmount / 100).toFixed(2) + '（原价 − 抵扣 ¥' +
+      (expectDeduct / 100).toFixed(2) + '，自提无运费）');
 
     const snap3 = await call('GET', '/api/admin/settlement-snapshot/detail',
       null, superToken, { orderNo: o3.orderNo });

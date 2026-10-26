@@ -142,6 +142,39 @@ function findOrder(orderNo) {
   return load().orders.filter(function (o) { return String(o.orderNo) === String(orderNo); })[0];
 }
 
+/**
+ * 商品级售罄：全部 SKU 无货（与后端 rules.isSoldOut 同口径）
+ * 只要有任一个规格还有货，就不算售罄 —— 前端据此区分「商品卖完了」和「这个规格缺货」
+ */
+function isSoldOut(g) {
+  if (!g) return false;
+  const d = load();
+  const list = (d.skus || []).filter(function (s) { return String(s.goodsId) === String(g.goodsId); });
+  if (!list.length) return Number(g.stock || 0) <= 0;
+  return list.every(function (s) { return Number(s.stock) <= 0; });
+}
+
+/** 推广承诺：售罄即停分发，比例读结算配置（与后端 mp.goods.promotionOf 同构） */
+function promotionOf(g) {
+  const soldOut = isSoldOut(g);
+  if (soldOut) {
+    return {
+      enabled: false,
+      soldOut: true,
+      reason: '该商品已售罄，已停止推广分发',
+      promoterRateText: '',
+      promoterRateConfigured: false,
+    };
+  }
+  return {
+    enabled: true,
+    soldOut: false,
+    reason: '',
+    promoterRateText: SET.promoterRateText(),
+    promoterRateConfigured: SET.isConfigured(),
+  };
+}
+
 function paginate(list, pageNum, pageSize) {
   const pn = Math.max(1, parseInt(pageNum, 10) || 1);
   const ps = Math.min(config.request.maxPageSize, Math.max(1, parseInt(pageSize, 10) || config.request.pageSize));
@@ -168,6 +201,8 @@ function briefGoods(g) {
     soldText: g.soldText,
     soldCount: g.soldCount,
     stock: g.stock,
+    // 商品级售罄（SKU 全无货）：卡片据此显示「已售罄」并拦截快捷加购
+    soldOut: isSoldOut(g),
     tag: g.isHandmade ? '助残手作' : '助残直供',
     isHandmade: g.isHandmade,
     farmerName: g.farmerName,
@@ -192,7 +227,12 @@ function changeStock(items, direction) {
     const delta = direction * it.qty;
     sku.stock = Math.max(0, sku.stock - delta);
     const g = findGoods(it.goodsId);
-    if (g) g.stock = Math.max(0, g.stock - delta);
+    if (g) {
+      g.stock = Math.max(0, g.stock - delta);
+      // 商品内嵌的 skus 也要同步：详情页读的是 g.skus，不同步会出现「刚下单库存还没变」
+      const inG = (g.skus || []).filter(function (x) { return String(x.skuId) === String(it.skuId); })[0];
+      if (inG) inG.stock = sku.stock;
+    }
   });
 }
 
@@ -353,6 +393,9 @@ const routes = {
       status: g.status,
       desc: g.desc,
       categoryKey: g.categoryKey,
+      // 商品级售罄 + 推广承诺（售罄即 enabled=false）
+      soldOut: isSoldOut(g),
+      promotion: promotionOf(g),
       skus: g.skus.map(function (s) {
         return { skuId: s.skuId, spec: s.specName, price: s.price, stock: s.stock };
       }),
@@ -639,6 +682,40 @@ const routes = {
     function c(s) { return d.orders.filter(function (o) { return o.status === s; }).length; }
     return ok({ pay: c(0), ship: c(1), receive: c(2), done: c(3), refund: c(6), total: d.orders.length });
   },
+  /**
+   * 下单前金额试算（只算货款侧，运费另由 fulfill/options 给）
+   * 确认页据此展示「自购抵扣 -¥X」，避免前端用单一比例瞎估（L2/L3 各行比例不同）
+   */
+  'POST /api/mp/order/quote': function (q) {
+    const d = load();
+    if (!q.items || !q.items.length) return fail(40002, '请先选择商品');
+    const items = [];
+    for (let i = 0; i < q.items.length; i++) {
+      const it = q.items[i];
+      const g = findGoods(it.goodsId);
+      const sku = findSku(it.skuId);
+      if (!g || !sku || g.status !== 1) return fail(40004, '商品已下架，请重新选择');
+      const qty = Math.max(1, Math.min(config.const.MAX_CART_QTY, parseInt(it.qty, 10) || 1));
+      if (sku.stock < qty) return fail(40005, '「' + g.name + '」库存不足');
+      // 价格只认库里的，不信前端传的 price
+      items.push({ goodsId: g.goodsId, skuId: sku.skuId, price: sku.price, qty: qty });
+    }
+    const totalAmount = items.reduce(function (s, i) { return s + i.price * i.qty; }, 0);
+    const plan = DIST.selfBuyQuote(d, {
+      items: items,
+      userId: (d.user && d.user.userId) || 1,
+      inviterUserId: (d.user && d.user.inviterUserId) || 0,
+    });
+    return ok({
+      totalAmount: totalAmount,
+      selfBuy: plan.selfBuy,
+      deductFen: plan.deductFen,
+      deductLines: plan.deductLines,
+      payAmountAfterDeduct: Math.max(0, totalAmount - plan.deductFen),
+      items: items,
+    });
+  },
+
   'POST /api/mp/order/create': function (q) {
     const d = load();
     if (!q.items || !q.items.length) return fail(40002, '请先勾选商品');
@@ -672,7 +749,8 @@ const routes = {
         qty: qty,
         farmerId: g.farmerId,
         farmerName: g.farmerName,
-        farmerIncome: Math.round(sku.price * qty * 0.75),
+        // 农户到手 = 供货方科目比例 × 行金额（不再写死 0.75）
+        farmerIncome: Math.round(sku.price * qty * SET.supplierRateBp() / 10000),
       });
     }
 
@@ -690,6 +768,15 @@ const routes = {
       : {}), totalAmount, items);
     if (fctx && fctx.code) return fctx;
     const freightAmount = fctx.deliveryFee;
+
+    // 自购抵扣：买家已是推广员且本单无上级 → 实付 = 原价 − 佣金池全额（只抵货款）
+    const selfPlan = DIST.selfBuyQuote(d, {
+      items: items,
+      userId: (d.user && d.user.userId) || 1,
+      inviterUserId: (d.user && d.user.inviterUserId) || 0,
+    });
+    const deductFen = selfPlan.deductFen;
+
     const orderNo = util.genOrderNo();
     const order = {
       orderNo: orderNo,
@@ -704,7 +791,10 @@ const routes = {
       cancelTime: null,
       totalAmount: totalAmount,
       freightAmount: freightAmount,
-      payAmount: totalAmount + freightAmount,
+      // 自购抵扣额（0 = 非自购或佣金池未配置）
+      deductFen: deductFen,
+      selfBuy: selfPlan.selfBuy,
+      payAmount: Math.max(0, totalAmount - deductFen) + freightAmount,
       remark: q.remark || '',
       receiverName: addr ? addr.name : '',
       receiverPhone: addr ? addr.phone : '',
@@ -730,6 +820,9 @@ const routes = {
       orderNo: orderNo,
       payAmount: order.payAmount,
       freightAmount: freightAmount,
+      // 自购抵扣：前端支付结果面板可展示「已抵 ¥X」
+      deductFen: deductFen,
+      selfBuy: selfPlan.selfBuy,
       fulfillType: fulfillType,
       shopId: order.shopId,
       // 配送距离（下单时算好的快照），供前端在订单页直接展示
@@ -739,13 +832,16 @@ const routes = {
   },
   'POST /api/mp/order/pay': function (q) {
     sweep();
+    const d = load();
     const o = findOrder(q.orderNo);
     if (!o) return fail(40403, '订单不存在');
     if (o.status !== 0) return fail(40006, '订单状态已变更，请刷新后重试');
     o.status = 1;
     o.payTime = Date.now();
+    // 支付成功即自动成为爱心推广员（与后端一致，幂等）——这也是复购自购抵扣的前提
+    DIST.ensureDistributor(d);
     save();
-    return ok({ orderNo: o.orderNo, status: o.status, payAmount: o.payAmount });
+    return ok({ orderNo: o.orderNo, status: o.status, payAmount: o.payAmount, deductFen: o.deductFen || 0 });
   },
   'POST /api/mp/order/cancel': function (q) {
     sweep();

@@ -157,6 +157,61 @@ module.exports = {
     },
   },
 
+  /**
+   * 下单前金额试算（货款侧）
+   *
+   * 为什么要有这个接口：自购抵扣（T4）是「逐行 × 该行命中的佣金池比例」，
+   * L2/L3 单品覆盖会让每行比例不同 —— 前端无法用单一比例复现，
+   * 旧实现里确认页直接 `pay = 货款 + 运费`，推广员复购时会比实际付款多报一笔钱。
+   * 这里只算货款与抵扣，运费仍由 /api/mp/fulfill/options 给（同源 fulfill 模块），
+   * 两者相加即确认页显示的实付。
+   *
+   * 只读：不写任何实体，可随履约方式切换反复调用。
+   */
+  'POST /api/mp/order/quote': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const raw = ctx.q.items || [];
+      if (!raw.length) throw bizError(40002, '请先选择商品');
+
+      const items = [];
+      for (let i = 0; i < raw.length; i++) {
+        const it = raw[i];
+        const g = rules.findGoods(it.goodsId);
+        const sku = rules.findSku(it.skuId);
+        if (!g || !sku || g.status !== 1) throw bizError(40004, '商品已下架，请重新选择');
+        const qty = Math.max(1, Math.min(rules.CONST.MAX_CART_QTY, parseInt(it.qty, 10) || 1));
+        if (sku.stock < qty) {
+          throw bizError(40005, rules.isSoldOut(ctx.d, g.goodsId)
+            ? '「' + g.name + '」已售罄'
+            : '「' + g.name + '」库存不足');
+        }
+        // 价格只认库里的，不信前端传的 price
+        items.push({ goodsId: g.goodsId, skuId: sku.skuId, price: sku.price, qty: qty });
+      }
+
+      const totalAmount = items.reduce(function (s, i) { return s + i.price * i.qty; }, 0);
+      const plan = settlementSnapshot.quote(ctx.d, {
+        items: items,
+        userId: ctx.user.userId,
+        inviterUserId: ctx.d.user.inviterUserId || 0,
+      });
+      const afterDeduct = Math.max(0, totalAmount - plan.deductFen);
+
+      return {
+        // 货款合计（不含运费）
+        totalAmount: totalAmount,
+        // 自购抵扣：只抵货款不抵运费；非自购或佣金池未配置时为 0
+        selfBuy: plan.selfBuy,
+        deductFen: plan.deductFen,
+        deductLines: plan.deductLines,
+        // 抵扣后货款，前端 + 运费 = 实付
+        payAmountAfterDeduct: afterDeduct,
+        items: items,
+      };
+    },
+  },
+
   'POST /api/mp/order/create': {
     auth: 'mp',
     handle: function (ctx) {

@@ -98,6 +98,13 @@ module.exports = {
   createOrder: function (data) {
     return http.post('/api/mp/order/create', data);
   },
+  /**
+   * 下单前金额试算（货款侧）：返回自购抵扣与抵扣后货款。
+   * 运费由 getFulfillOptions 给，两者相加才是实付 —— 前端不得自己按比例估抵扣。
+   */
+  quoteOrder: function (data) {
+    return http.post('/api/mp/order/quote', data, { silent: true });
+  },
   payOrder: function (data) {
     return http.post('/api/mp/order/pay', data);
   },

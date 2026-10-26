@@ -109,6 +109,42 @@ function calcBaseFen(order) {
 }
 
 /**
+ * 自购判定（与 server/src/settlementSnapshot.js 的 isSelfBuy 同义）
+ * 买家已有推广员身份、且本单没有上级 → 视为自购复购。
+ * 所以首单是全价的（付款后才成为推广员），复购才打折。
+ */
+function isSelfBuy(d, input) {
+  const userId = Number(input.userId || 0);
+  if (!userId) return false;
+  const inviter = Number(input.inviterUserId || 0);
+  if (inviter && inviter !== userId) return false;
+  return (d.distributors || []).some(function (x) { return Number(x.userId) === userId; });
+}
+
+/**
+ * 下单前试算：自购时逐行「佣金池全额抵扣」，只抵货款不抵运费。
+ * 与后端 settlementSnapshot.quote 同口径：逐行取整后再相加，保证合计 = 各行之和。
+ * 佣金池未配置（null）时抵扣恒为 0 —— 未配置期间自购不打折。
+ *
+ * @returns {{selfBuy:boolean, deductFen:number, deductLines:number[]}}
+ */
+function selfBuyQuote(d, input) {
+  const items = input.items || [];
+  const selfBuy = isSelfBuy(d, input);
+  const poolBp = SET.poolRateBp();
+  let deductFen = 0;
+  const deductLines = items.map(function (it) {
+    if (!selfBuy || poolBp === null) return 0;
+    const lineAmount = Math.round(Number(it.price || 0) * Number(it.qty || 0));
+    if (lineAmount <= 0) return 0;
+    const dv = Math.round(lineAmount * Number(poolBp) / 10000);
+    deductFen += dv;
+    return dv;
+  });
+  return { selfBuy: selfBuy, deductFen: deductFen, deductLines: deductLines };
+}
+
+/**
  * 订单完成 → 计提佣金（冻结 T+N 天，解冻后转爱心值）
  *
  * 幂等：同一订单同一受益人同一角色只生成一次；自购、无邀请人、风控锁定均不计佣。
@@ -270,4 +306,6 @@ module.exports = {
   sweepFreeze: sweepFreeze,
   commissionView: commissionView,
   summaryOf: summaryOf,
+  isSelfBuy: isSelfBuy,
+  selfBuyQuote: selfBuyQuote,
 };

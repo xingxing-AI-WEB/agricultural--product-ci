@@ -197,7 +197,7 @@ server/
 │  ├─ smoke_settlement_config.js  分账配置自测（三层/校验/审计/回滚/试算）
 │  ├─ smoke_settlement_snapshot.js 结算快照自测（成交定格/挂起/命中链）
 │  ├─ smoke_mp_settlement_params.js C 端展示参数自测（免登录/字段最小集/未配置降级）
-│  ├─ smoke_commission_split.js    佣金池拆分自测（支付即推广员/A→B→C→D/自购抵扣）
+│  ├─ smoke_commission_split.js    佣金池拆分自测（支付即推广员/A→B→C→D/自购抵扣/试算与下单一致）
 │  ├─ smoke_love_value.js         爱心值自测（10:1 换算/解冻计入/失效不计入/余额校验）
 │  ├─ smoke_settlement_engine.js  自动分账自测（到期分账/补算/退款回冲/收款方恒 2）
 │  ├─ smoke_goods_l3_cleanup.js   单品覆盖与清理自测（L3 就近命中/售罄停分发/硬编码清零）

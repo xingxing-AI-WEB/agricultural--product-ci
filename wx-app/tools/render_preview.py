@@ -625,10 +625,24 @@ DETAIL_DATA = {
     'skus': DETAIL_SKUS, 'skuIndex': 0, 'spec': DETAIL_SKUS[0]['spec'],
     'priceText': f"{DETAIL['price'] / 100:.2f}",
     'originText': f"{DETAIL['originPrice'] / 100:.2f}",
-    'soldText': DETAIL['soldText'], 'stock': DETAIL_SKUS[0]['stock'], 'soldOut': False,
+    'soldText': DETAIL['soldText'], 'stock': DETAIL_SKUS[0]['stock'],
+    # 有货态：promotion.enabled=true，比例来自结算配置（示例 20%）
+    'goodsSoldOut': False, 'skuSoldOut': False, 'soldOut': False,
+    'promotion': {'enabled': True, 'soldOut': False, 'reason': '',
+                  'promoterRateText': '20%', 'promoterRateConfigured': True},
     'farmer': {'farmerId': 1, 'name': DETAIL['farmerName'], 'desc': '助残农户直供 · 收益直达农户', 'storyEntry': True},
     'qty': 1, 'maxQty': 99, 'cartCount': 3,
 }
+
+# 售罄态：全部规格无货 → promotion.enabled=false + 原因，底部按钮改「已售罄」、顶部收起分享
+DETAIL_SOLDOUT_DATA = dict(
+    DETAIL_DATA,
+    stock=0, skuSoldOut=True, goodsSoldOut=True, soldOut=True,
+    skus=[dict(s, stock=0) for s in DETAIL_SKUS],
+    promotion={'enabled': False, 'soldOut': True,
+               'reason': '该商品已售罄，已停止推广分发',
+               'promoterRateText': '', 'promoterRateConfigured': False},
+)
 
 PAGE_DATA = {
     'pages/home/index': {
@@ -655,11 +669,13 @@ PAGE_DATA = {
                     {'key': 'receive', 'name': '待收货', 'icon': 'truck'}, {'key': 'done', 'name': '已完成', 'icon': 'check-circle'},
                     {'key': 'all', 'name': '全部订单', 'icon': 'file-text'}],
         'functions': [
+            {'key': 'love', 'name': '我的爱心值', 'icon': 'star', 'bg': '#FDF6E3', 'color': 'gold'},
             {'key': 'address', 'name': '收货地址', 'icon': 'location', 'bg': '#E4F1E9', 'color': 'green'},
             {'key': 'charity', 'name': '助残帮扶', 'icon': 'shield', 'bg': '#FBEEDD', 'color': 'green'},
             {'key': 'help', 'name': '帮助与客服', 'icon': 'headset', 'bg': '#E8F1FB', 'color': 'green'},
             {'key': 'about', 'name': '关于我们', 'icon': 'info', 'bg': '#EFE9DC', 'color': 'green'},
         ],
+        'loveText': '756', 'loveLoaded': True,
         'loading': False,
     },
     'pages/order-list/index': {
@@ -927,6 +943,7 @@ PAGE_DATA['pages/order-confirm/index'] = {
     'feeNote': '自提免运费（不产生配送费）',
     'fulfillTip': '到店出示自提码，店员核销后完成订单',
     'address': None,
+    'deductFen': 0, 'deductText': '0.00', 'selfBuy': False,
     'fulfillOptions': [
         {'type': 1, 'name': '到店自提', 'available': True, 'feeText': '免配送费',
          'desc': '到店出示自提码，店员核销后完成', 'prepareMin': 15},
@@ -934,6 +951,12 @@ PAGE_DATA['pages/order-confirm/index'] = {
          'desc': '门店配送上门，2km 内可达', 'prepareMin': 15},
     ],
 }
+
+# 自购抵扣态：推广员复购，货款 59.80 − 抵扣 11.96 + 配送费 0 = 实付 47.84
+PAGE_DATA['pages/order-confirm-deduct/index'] = dict(
+    PAGE_DATA['pages/order-confirm/index'],
+    deductFen=1196, deductText='11.96', selfBuy=True, payText='47.84',
+)
 
 # 我的分销（M4 / T7 后口径）：
 # 比例来自结算配置层（示例 20%），withdrawEnabled 恒为 false —— 单轨下佣金不发现金，
@@ -1022,6 +1045,8 @@ _ADDR = [
      'region': ['湖南省', '长沙市', '岳麓区'], 'regionText': '湖南省 长沙市 岳麓区',
      'detail': '桐梓坡西路 32 号 2 单元 1203', 'isDefault': False, 'addrTypeName': '收货地址'},
 ]
+
+PAGE_DATA['pages/goods-detail-soldout/index'] = DETAIL_SOLDOUT_DATA
 
 PAGE_DATA['pages/goods-list/index'] = {
     'loading': False, 'failed': False, 'firstLoading': False,
@@ -1132,6 +1157,11 @@ PAGES = [(p, PAGE_LABELS.get(p, p.split('/')[1])) for p in _registered_pages()]
 EXTRA_STATES = [
     ('pages/order-detail-pickup/index', '订单详情·待取货',
      'pages/order-detail/index'),
+    # 售罄态与自购抵扣都是「同页不同状态」，默认态压根看不到这几块 UI
+    ('pages/goods-detail-soldout/index', '商品详情·已售罄',
+     'pages/goods-detail/index'),
+    ('pages/order-confirm-deduct/index', '确认订单·自购抵扣',
+     'pages/order-confirm/index'),
 ]
 
 
