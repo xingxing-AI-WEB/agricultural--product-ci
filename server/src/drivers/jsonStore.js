@@ -42,6 +42,7 @@ function migrate(d) {
   if (!d.merchantSettlements) d.merchantSettlements = [];
   if (!d.platformLedger) d.platformLedger = [];
   if (!d.pickupRecords) d.pickupRecords = [];
+  if (!d.settlementConfigs) d.settlementConfigs = [];
   // user 单实体新字段
   if (d.user) {
     if (d.user.inviteCode === undefined) d.user.inviteCode = '';

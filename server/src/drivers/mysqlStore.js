@@ -649,6 +649,29 @@ const SPECS = [
       };
     },
   },
+  {
+    collection: 'settlementConfigs', table: 'settlement_configs', pk: 'id',
+    to: function (c) {
+      return {
+        id: c.id,
+        level: c.level || 1,
+        scope_id: String(c.scopeId === undefined || c.scopeId === null ? '0' : c.scopeId),
+        config_json: typeof c.config === 'string' ? c.config : JSON.stringify(c.config || {}),
+        version: c.version || 1,
+        operator_id: c.operatorId || 0,
+        operator_name: c.operatorName || '',
+        create_time: c.createTime || '',
+      };
+    },
+    from: function (r) {
+      return {
+        id: r.id, level: r.level, scopeId: r.scope_id,
+        config: parseJson(r.config_json, {}),
+        version: r.version, operatorId: r.operator_id,
+        operatorName: r.operator_name, createTime: r.create_time,
+      };
+    },
+  },
 ];
 
 const BY_COLLECTION = {};

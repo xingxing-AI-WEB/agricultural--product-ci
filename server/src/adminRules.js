@@ -145,6 +145,13 @@ const PERMISSION_TREE = [
           { label: '查看欠款挂账', code: 'settlement:debt:view' },
         ],
       },
+      {
+        label: '分账参数配置',
+        children: [
+          { label: '查看配置', code: 'fund:settlement:view' },
+          { label: '修改配置 / 回滚', code: 'fund:settlement:edit' },
+        ],
+      },
     ],
   },
   {

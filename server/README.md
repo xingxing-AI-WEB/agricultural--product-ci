@@ -31,14 +31,14 @@ cd server
 cp .env.example .env      # Windows: copy .env.example .env
 # 编辑 .env：DB_USER / DB_PASSWORD 填你的 MySQL 账号（默认库名 xiangzhu_youxuan）
 npm install               # 安装 mysql2
-node tools/setup_mysql.js # 建库 + 建表（27 张）+ 灌种子数据；幂等可重复执行
+node tools/setup_mysql.js # 建库 + 建表（35 张）+ 灌种子数据；幂等可重复执行
 node tools/setup_mysql.js --app-user   # 可选：额外创建低权限应用账号 xz_app（仅业务表 CRUD）
 node src/app.js
 ```
 
 已有 JSON 演示数据想迁进来：`node tools/migrate_json_to_mysql.js`（默认读 `data/db.json`）。
 
-### 0.2 表结构（27 张，见 `sql/schema.sql`）
+### 0.2 表结构（35 张，见 `sql/schema.sql`）
 
 | 分组 | 表 |
 | --- | --- |
@@ -49,6 +49,7 @@ node src/app.js
 | 专区内容 | `banners`、`contents` |
 | 农户侧 | `farmer_profiles`、`farmer_cert_records`、`farmer_income`、`material_logs` |
 | 结算 | `settlements`、`debts` |
+| 分账配置 | `settlement_configs`（三层就近生效、只增不删的版本记录） |
 | 运营端账号 | `roles`、`role_permissions`、`admin_users`、`admin_roles`、`operation_logs` |
 | 其它 | `track_events`、`sequences` |
 
@@ -191,10 +192,11 @@ server/
 │  ├─ backup_db.js        数据库备份（mysqldump 优先，JS 导出兜底，自动保留 14 份）
 │  ├─ smoke_api.js        小程序端链路自测（真起服务 + 真发 HTTP）
 │  ├─ smoke_admin.js      运营端接口契约自测（逐一核对页面读取字段）
+│  ├─ smoke_settlement_config.js  分账配置自测（三层/校验/审计/回滚/试算）
 │  ├─ ui_check.js         CDP 驱动无头 Chrome 的运营端 UI 冒烟（登录 + 逐页截图）
 │  └─ reset_db.js         数据重置
 ├─ scripts/               运维脚本：start/stop-server、install/uninstall-service、nginx.conf.example
-├─ sql/schema.sql         MySQL 表结构（27 张，含注释与合规说明）
+├─ sql/schema.sql         MySQL 表结构（35 张，含注释与合规说明）
 ├─ .env.example           连接与开关配置模板
 └─ data/db.json           JSON 驱动的运行时数据（已 .gitignore）
 ```
@@ -330,7 +332,7 @@ node tools/backup_db.js --keep 30 --out D:\bak
 | 微信登录 | 未配 appid/secret 时用 demo openid | `auth.code2session`：配好环境变量即走真实接口 |
 | 短信 / 订阅消息 | 仅站内信（消息中心） | `sweep.pushMessage` 处扩展 |
 | 文件上传（商品图 / 认证材料） | 只记录文件名 | 建议对接 OSS：服务端签发直传凭证，材料存私有桶 + 短时签名 URL |
-| 数据库 | **已切 MySQL 8**（27 张表）；JSON 驱动保留作离线演示 | 表结构 `sql/schema.sql`；多实例部署需去掉内存镜像（见 0.3） |
+| 数据库 | **已切 MySQL 8**（35 张表）；JSON 驱动保留作离线演示 | 表结构 `sql/schema.sql`；多实例部署需去掉内存镜像（见 0.3） |
 | 定时任务 | 进程内 `setInterval` | 多实例部署时换成独立调度（如 cron / 分布式锁） |
 
 ---

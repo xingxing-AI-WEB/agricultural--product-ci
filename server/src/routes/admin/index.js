@@ -18,6 +18,7 @@ module.exports = Object.assign(
   require('./charity'),
   require('./stats'),
   require('./settlement'),
+  require('./settlementConfig'),
   require('./message'),
   require('./system')
 );

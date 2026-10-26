@@ -36,6 +36,8 @@ const COLLECTION_PK = {
   merchantSettlements: 'settlementNo',
   platformLedger: 'id',
   pickupRecords: 'id',
+  // ---- 分账配置（只增不删的版本记录） ----
+  settlementConfigs: 'id',
 };
 
 function isPlainObject(v) {
