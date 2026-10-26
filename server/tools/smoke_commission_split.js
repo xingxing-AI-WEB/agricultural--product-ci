@@ -1,0 +1,371 @@
+/**
+ * 推广员身份、佣金池拆分与自购抵扣自测（T4）
+ *
+ * 覆盖：
+ *   ① 支付成功自动建推广员（幂等、退款不回收）
+ *   ② 佣金池 A→B→C→D 链拆分：D 成交 → C 记 80%、B 记 20%、A 无记录
+ *   ③ 无上级拿全额；上级失效时份额归直接推广员（不挂空账）
+ *   ④ 幂等：重复确认收货不重复记账
+ *   ⑤ 自购不计佣；快照挂起走过渡口径
+ *   ⑥ 自购抵扣：首单全价 → 支付后成为推广员 → 复购按佣金池全额抵扣
+ *   ⑦ 单轨：佣金记录只有账面，无现金打款出口
+ *
+ * 用法：node tools/smoke_commission_split.js
+ */
+
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const PORT = 8798;
+const BASE = 'http://127.0.0.1:' + PORT;
+const DATA_DIR = path.join(os.tmpdir(), 'xz-split-smoke-' + Date.now());
+
+process.env.PORT = String(PORT);
+process.env.XZ_DATA_DIR = DATA_DIR;
+process.env.DB_DRIVER = 'json';
+process.env.XZ_JWT_SECRET = 'split-smoke-secret';
+process.env.XZ_DEMO_AUTO_CERT = 'false';
+process.env.XZ_DEMO_AUTO_SHIP = 'false';
+
+const distribute = require(path.join(__dirname, '..', 'src', 'distribute.js'));
+const settlementSnapshot = require(path.join(__dirname, '..', 'src', 'settlementSnapshot.js'));
+const E = require(path.join(__dirname, '..', 'src', 'config.js')).BIZ.enums;
+
+let passed = 0;
+function ok(msg) {
+  passed += 1;
+  console.log('  [PASS] ' + msg);
+}
+
+async function api(method, url, body, token, params) {
+  const qs = params
+    ? '?' + Object.keys(params).filter(function (k) {
+        return params[k] !== undefined && params[k] !== null;
+      }).map(function (k) {
+        return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]);
+      }).join('&')
+    : '';
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  const res = await fetch(BASE + url + qs, {
+    method: method,
+    headers: headers,
+    body: method === 'GET' ? undefined : JSON.stringify(body || {}),
+  });
+  const json = await res.json();
+  return { status: res.status, code: json.code, message: json.message, data: json.data };
+}
+
+async function call(method, url, body, token, params) {
+  const r = await api(method, url, body, token, params);
+  assert.strictEqual(r.code, 0, url + ' 应成功，实际：' + r.message);
+  return r.data;
+}
+
+async function loginAdmin(account) {
+  const first = await call('POST', '/api/admin/auth/login', { account: account, password: '123456' });
+  if (first.mfaRequired) {
+    return call('POST', '/api/admin/auth/mfa', { mfaToken: first.mfaToken, code: '123456' });
+  }
+  return first;
+}
+
+function waitHealthy(timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  return new Promise(function (resolve, reject) {
+    (function poll() {
+      fetch(BASE + '/api/health')
+        .then(function (r) { return r.json(); })
+        .then(function (j) { resolve(j.data); })
+        .catch(function () {
+          if (Date.now() > deadline) return reject(new Error('服务启动超时'));
+          setTimeout(poll, 200);
+        });
+    })();
+  });
+}
+
+function fakeCtx(d) {
+  return { d: d, user: { userId: 0 }, save: function () {} };
+}
+
+function mkDist(userId, code, inviterUserId, status) {
+  return {
+    userId: userId,
+    inviteCode: code,
+    inviterUserId: inviterUserId || 0,
+    bindTime: 0,
+    bindSource: '',
+    isLocked: true,
+    status: status === undefined ? 1 : status,
+  };
+}
+
+function mkSnap(orderNo, userId, poolFen, status, settleDays) {
+  return {
+    orderNo: orderNo,
+    userId: userId,
+    shopId: 9,
+    amountFen: 10000,
+    freightFen: 0,
+    amountMismatchFen: 0,
+    supplierFen: poolFen === null ? null : 7000,
+    platformFen: poolFen === null ? null : 1000,
+    promoterFen: poolFen,
+    poolFen: poolFen,
+    subsidyFen: 0,
+    settleDays: settleDays === undefined ? 7 : settleDays,
+    status: status === undefined ? 1 : status,
+    chain: [],
+    lines: [{
+      goodsId: 1, skuId: 101, amountFen: 10000,
+      supplierFen: poolFen === null ? null : 7000,
+      platformFen: poolFen === null ? null : 1000,
+      promoterFen: poolFen, poolFen: poolFen,
+      selfShareRateBp: poolFen === null ? null : 8000,
+      referrerRateBp: poolFen === null ? null : 2000,
+    }],
+  };
+}
+
+function mkOrder(no, userId, inviterUserId, goodsFen) {
+  return {
+    orderNo: no,
+    userId: userId,
+    shopId: 9,
+    inviterUserId: inviterUserId || 0,
+    totalAmount: goodsFen,
+    freightAmount: 0,
+    payAmount: goodsFen,
+    status: 3,
+  };
+}
+
+/** A←B←C 链：A 顶层、B 挂 A、C 挂 B；D 是买单人 */
+const A_ID = 1001;
+const B_ID = 1002;
+const C_ID = 1003;
+const D_ID = 1004;
+
+function chainDb() {
+  return {
+    distributors: [mkDist(A_ID, 'AAAAAA', 0), mkDist(B_ID, 'BBBBBB', A_ID), mkDist(C_ID, 'CCCCCC', B_ID)],
+    commissionRecords: [],
+    settlementSnapshots: [],
+    seq: { commission: 0 },
+    user: { userId: D_ID, inviteCode: '', inviterUserId: C_ID },
+  };
+}
+
+const L1 = {
+  level: 1, scopeId: '0',
+  supplierRateBp: 7000, platformRateBp: 1000, promoterRateBp: 2000,
+  commissionPoolRateBp: 2000, selfShareRateBp: 8000, referrerRateBp: 2000,
+  techFeeMode: 'separate', settleDays: 7, loveRate: 10, exchangeEnabled: 1,
+};
+
+(async function run() {
+  let failed = null;
+  let server = null;
+  try {
+    console.log('推广员身份与佣金池拆分自测（T4）');
+    console.log('========================================================');
+    console.log('① 模块层：A→B→C→D 链拆分');
+
+    const d1 = chainDb();
+    d1.settlementSnapshots.push(mkSnap('XZ4A', D_ID, 2000, 1));
+    const order1 = mkOrder('XZ4A', D_ID, C_ID, 10000);
+    const created1 = distribute.createCommissionOnDone(fakeCtx(d1), order1);
+    assert.ok(Array.isArray(created1) && created1.length === 2, '应生成 2 条佣金记录（C 与 B）');
+    ok('D 成交（商品 ¥100 / 佣金池 ¥20）→ 生成 2 条记录');
+
+    const recC = d1.commissionRecords.filter(function (c) { return c.toUserId === C_ID; })[0];
+    const recB = d1.commissionRecords.filter(function (c) { return c.toUserId === B_ID; })[0];
+    const recA = d1.commissionRecords.filter(function (c) { return c.toUserId === A_ID; })[0];
+    assert.strictEqual(recC.amountFen, 1600, 'C（直接推广员）应记 1600 分（80%）');
+    assert.strictEqual(recB.amountFen, 400, 'B（直属上级）应记 400 分（20%）');
+    assert.strictEqual(recA, undefined, 'A（上上级）不应有任何记录：只此一层');
+    assert.strictEqual(recC.amountFen + recB.amountFen, 2000, '两条合计必须正好等于佣金池');
+    ok('C 记 ¥16.00（80%）/ B 记 ¥4.00（20%）/ A 无记录，合计 = 佣金池 ¥20.00');
+
+    assert.strictEqual(recC.shareRole, 'self', 'C 的份额角色应为 self');
+    assert.strictEqual(recB.shareRole, 'upline', 'B 的份额角色应为 upline');
+    assert.strictEqual(distribute.commissionView(recB).shareRoleText, '推荐奖励', '上级记录文案应为「推荐奖励」');
+    ok('份额角色可区分：直接推广员「推广份额」/ 上级「推荐奖励」');
+
+    const days = (recC.freezeUntil - Date.now()) / (24 * 3600 * 1000);
+    assert.ok(days > 6.9 && days <= 7, '冻结期应按快照 T+7 天，实际 ' + days.toFixed(3) + ' 天');
+    assert.strictEqual(recC.settleNo, '', '单轨：不产生打款单号');
+    assert.strictEqual(recC.status, E.commissionStatus.FROZEN, '记录初始为冻结中');
+    ok('冻结期按快照 T+N 定格；无现金打款单号（单轨，解冻转爱心值）');
+
+    console.log('② 无上级 / 上级失效');
+    const d2 = chainDb();
+    d2.distributors.push(mkDist(D_ID, 'DDDDDD', 0));
+    d2.settlementSnapshots.push(mkSnap('XZ4B', 1005, 2000, 1));
+    distribute.createCommissionOnDone(fakeCtx(d2), mkOrder('XZ4B', 1005, D_ID, 10000));
+    const soloRec = d2.commissionRecords[0];
+    assert.strictEqual(d2.commissionRecords.length, 1, '无上级时只生成 1 条');
+    assert.strictEqual(soloRec.amountFen, 2000, '无上级应拿佣金池全额 2000 分');
+    assert.strictEqual(soloRec.shareRole, 'self');
+    ok('无上级：直接推广员拿佣金池全额（¥20.00）');
+
+    const d3 = chainDb();
+    d3.distributors[1].status = 2; // B 被停用
+    d3.settlementSnapshots.push(mkSnap('XZ4C', D_ID, 2000, 1));
+    distribute.createCommissionOnDone(fakeCtx(d3), mkOrder('XZ4C', D_ID, C_ID, 10000));
+    assert.strictEqual(d3.commissionRecords.length, 1, '上级失效时只给直接推广员记账');
+    assert.strictEqual(d3.commissionRecords[0].amountFen, 2000, '上级失效时份额归直接推广员，不挂空账');
+    ok('上级被停用：20% 归直接推广员，钱不会凭空消失');
+
+    console.log('③ 拆分比例可配置 + 多行订单逐行拆分');
+    const d3b = chainDb();
+    const snapCfg = mkSnap('XZ4G', D_ID, 2000, 1);
+    snapCfg.lines[0].selfShareRateBp = 7000;
+    snapCfg.lines[0].referrerRateBp = 3000;
+    d3b.settlementSnapshots.push(snapCfg);
+    distribute.createCommissionOnDone(fakeCtx(d3b), mkOrder('XZ4G', D_ID, C_ID, 10000));
+    const p70 = d3b.commissionRecords.filter(function (c) { return c.shareRole === 'self'; })[0];
+    const u30 = d3b.commissionRecords.filter(function (c) { return c.shareRole === 'upline'; })[0];
+    assert.strictEqual(p70.amountFen, 1400, '推荐奖励比改 30% 后直接推广员应记 1400');
+    assert.strictEqual(u30.amountFen, 600, '上级应记 600');
+    ok('拆分比例按快照读（推荐奖励比 20%→30% 生效：¥14.00 / ¥6.00）');
+
+    // 多行订单：一行全价、一行来自不同品类池，逐行取整后再汇总
+    const d3c = chainDb();
+    const snapMulti = mkSnap('XZ4H', D_ID, 2000, 1);
+    snapMulti.poolFen = 1667 + 333; // 10000×2000bp/10000 + 3333×1000bp/10000
+    snapMulti.lines = [
+      { goodsId: 1, skuId: 101, amountFen: 10000, poolFen: 1667, referrerRateBp: 2000 },
+      { goodsId: 2, skuId: 102, amountFen: 3333, poolFen: 333, referrerRateBp: 2000 },
+    ];
+    d3c.settlementSnapshots.push(snapMulti);
+    distribute.createCommissionOnDone(fakeCtx(d3c), mkOrder('XZ4H', D_ID, C_ID, 13333));
+    const multiSelf = d3c.commissionRecords.filter(function (c) { return c.shareRole === 'self'; })[0];
+    const multiUp = d3c.commissionRecords.filter(function (c) { return c.shareRole === 'upline'; })[0];
+    assert.strictEqual(multiSelf.amountFen + multiUp.amountFen, 2000, '多行订单合计仍应等于佣金池');
+    assert.strictEqual(multiUp.amountFen, 333 + 67, '上级份额逐行取整后汇总（333+67=400）');
+    ok('多行订单逐行拆分：上级 ¥4.00 / 本人 ¥16.00，合计正好等于佣金池');
+
+    console.log('④ 幂等与自购');
+    const d4 = chainDb();
+    d4.settlementSnapshots.push(mkSnap('XZ4D', D_ID, 2000, 1));
+    const o4 = mkOrder('XZ4D', D_ID, C_ID, 10000);
+    distribute.createCommissionOnDone(fakeCtx(d4), o4);
+    const again = distribute.createCommissionOnDone(fakeCtx(d4), o4);
+    assert.strictEqual(again, null, '重复计提应返回 null');
+    assert.strictEqual(d4.commissionRecords.length, 2, '重复计提不应追加记录');
+    ok('确认收货重复触发：仍为 2 条记录（幂等）');
+
+    const d5 = chainDb();
+    d5.settlementSnapshots.push(mkSnap('XZ4E', D_ID, 2000, 1));
+    const selfRet = distribute.createCommissionOnDone(fakeCtx(d5), mkOrder('XZ4E', D_ID, 0, 10000));
+    assert.strictEqual(selfRet, null, '自购不计佣');
+    assert.strictEqual(d5.commissionRecords.length, 0);
+    ok('自购（无上级）不计佣：佣金改为货款抵扣');
+
+    console.log("⑤ 快照挂起时的过渡口径");
+    const d6 = chainDb();
+    d6.settlementSnapshots.push(mkSnap('XZ4F', D_ID, null, 0));
+    const legacy = distribute.createCommissionOnDone(fakeCtx(d6), mkOrder('XZ4F', D_ID, C_ID, 10000));
+    assert.strictEqual(d6.commissionRecords.length, 1, '挂起时仍按过渡口径记一条，保证链路不断档');
+    assert.strictEqual(legacy.rate, 0.05, '过渡口径沿用旧 5%（T7 清理硬编码时删除）');
+    ok('挂起订单走过渡口径 5%（已注释标记，T7 删除并由 T6 补算重算）');
+
+    console.log("⑥ 退款回冲两行");
+    const n = distribute.invalidateByOrder(fakeCtx(d1), 'XZ4A');
+    assert.strictEqual(n, 2, '退款应把本人与上级两条都置失效');
+    ok('退款/售后通过：本人与上级两条记录同时失效');
+
+    console.log('========================================================');
+    console.log("⑦ HTTP 链路：支付成功成为推广员 + 自购抵扣");
+
+    server = require(path.join(__dirname, '..', 'src', 'app.js'));
+    await waitHealthy(15000);
+    const superToken = (await loginAdmin('superadmin')).token;
+    const mp = await call('POST', '/api/mp/auth/login', { code: 't4-split-user' });
+    const mpToken = mp.token;
+    const mpUserId = mp.userInfo.userId;
+
+    const dbFile = path.join(DATA_DIR, 'db.json');
+    const dump = JSON.parse(fs.readFileSync(dbFile, 'utf8'));
+    const shop = dump.shops.filter(function (s) { return Number(s.pickupEnabled) === 1; })[0];
+    const goods = dump.goods.filter(function (g) {
+      return g.shopId === shop.shopId && g.status === 1 && g.skus[0].stock > 5;
+    })[0];
+    const sku = goods.skus[0];
+    const unitFen = sku.price;
+
+    const countDist = function () {
+      const snap = JSON.parse(fs.readFileSync(dbFile, 'utf8'));
+      return snap.distributors.filter(function (x) { return Number(x.userId) === mpUserId; }).length;
+    };
+    assert.strictEqual(countDist(), 0, '登录后还不是推广员（支付成功才成为）');
+    ok('新用户初始不是推广员');
+
+    // 未配置期间：自购不打折
+    const o1 = await call('POST', '/api/mp/order/create', {
+      fulfillType: 1, shopId: shop.shopId,
+      items: [{ goodsId: goods.goodsId, skuId: sku.skuId, qty: 2 }],
+    }, mpToken);
+    assert.strictEqual(o1.deductFen, 0, '未配置期间自购不打折');
+    assert.strictEqual(o1.payAmount, unitFen * 2, '未配置时应为全价');
+    ok('未配置期间下单：全价 ¥' + ((unitFen * 2) / 100).toFixed(2) + '（不打折）');
+
+    await call('POST', '/api/admin/settlement-config/save', L1, superToken);
+
+    // 已配置但还没付过款 → 仍不是推广员 → 首单全价
+    const o2 = await call('POST', '/api/mp/order/create', {
+      fulfillType: 1, shopId: shop.shopId,
+      items: [{ goodsId: goods.goodsId, skuId: sku.skuId, qty: 2 }],
+    }, mpToken);
+    assert.strictEqual(o2.selfBuy, false, '首单时买家还不是推广员，不算自购');
+    assert.strictEqual(o2.deductFen, 0, '首单无抵扣');
+    ok('首单（付款前）仍全价：抵扣只对已有推广员身份的复购生效');
+
+    await call('POST', '/api/mp/order/pay', { orderNo: o2.orderNo }, mpToken);
+    assert.strictEqual(countDist(), 1, '支付成功应自动创建推广员身份');
+    ok('支付成功 → 自动成为爱心推广员（1 条身份）');
+
+    // 复购：自购抵扣 = 佣金池 20%
+    const o3 = await call('POST', '/api/mp/order/create', {
+      fulfillType: 1, shopId: shop.shopId,
+      items: [{ goodsId: goods.goodsId, skuId: sku.skuId, qty: 2 }],
+    }, mpToken);
+    const expectDeduct = Math.round(unitFen * 2 * 0.2);
+    assert.strictEqual(o3.selfBuy, true, '复购应识别为自购');
+    assert.strictEqual(o3.deductFen, expectDeduct, '自购抵扣应为佣金池 20%');
+    assert.strictEqual(o3.payAmount, unitFen * 2 - expectDeduct, '实付 = 原价 − 佣金池全额');
+    ok('复购自购：原价 ¥' + ((unitFen * 2) / 100).toFixed(2) + ' − 抵扣 ¥' +
+      (expectDeduct / 100).toFixed(2) + ' = 实付 ¥' + (o3.payAmount / 100).toFixed(2));
+
+    const snap3 = await call('GET', '/api/admin/settlement-snapshot/detail',
+      null, superToken, { orderNo: o3.orderNo });
+    assert.strictEqual(snap3.selfBuy, true, '快照应标记自购');
+    assert.strictEqual(snap3.subsidyFen, expectDeduct, '快照应单列自购抵扣额');
+    assert.strictEqual(snap3.amountFen, o3.payAmount, '快照金额应为抵扣后实付（不含运费）');
+    assert.strictEqual(snap3.lines[0].deductFen, expectDeduct, '行级应留痕抵扣额');
+    assert.strictEqual(snap3.lines[0].amountFen, unitFen * 2 - expectDeduct, '行金额为抵扣后实付');
+    assert.strictEqual(snap3.lines[0].promoterFen, Math.round((unitFen * 2 - expectDeduct) * 0.2),
+      '推广员科目按抵扣后实付拆分（抵扣从推广员科目自身消化）');
+    ok('快照单列抵扣额，三科目按抵扣后实付拆分');
+
+    // 已有身份时再支付：身份幂等，不重复建；重复支付本身被状态机拦下
+    await call('POST', '/api/mp/order/pay', { orderNo: o3.orderNo }, mpToken);
+    assert.strictEqual(countDist(), 1, '已有推广员身份时支付不应新建身份');
+    const pay2 = await api('POST', '/api/mp/order/pay', { orderNo: o3.orderNo }, mpToken);
+    assert.notStrictEqual(pay2.code, 0, '已支付订单再次支付应被拦下');
+    ok('已有身份时支付：幂等不重复建；重复支付被状态机拦下');
+  } catch (e) {
+    failed = e;
+    console.error('\n[FAIL] ' + (e && e.message ? e.message : e));
+    if (e && e.stack) console.error(String(e.stack).split('\n').slice(0, 6).join('\n'));
+  } finally {
+    console.log('========================================================');
+    console.log(failed ? '推广员身份与佣金池拆分自测失败' : ('推广员身份与佣金池拆分自测通过：' + passed + ' 项'));
+    try { if (server && server.close) server.close(); } catch (e) {}
+    setTimeout(function () { process.exit(failed ? 1 : 0); }, 250);
+  }
+})();

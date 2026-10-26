@@ -197,6 +197,7 @@ server/
 │  ├─ smoke_settlement_config.js  分账配置自测（三层/校验/审计/回滚/试算）
 │  ├─ smoke_settlement_snapshot.js 结算快照自测（成交定格/挂起/命中链）
 │  ├─ smoke_mp_settlement_params.js C 端展示参数自测（免登录/字段最小集/未配置降级）
+│  ├─ smoke_commission_split.js    佣金池拆分自测（支付即推广员/A→B→C→D/自购抵扣）
 │  ├─ ui_check.js         CDP 驱动无头 Chrome 的运营端 UI 冒烟（登录 + 逐页截图）
 │  └─ reset_db.js         数据重置
 ├─ scripts/               运维脚本：start/stop-server、install/uninstall-service、nginx.conf.example

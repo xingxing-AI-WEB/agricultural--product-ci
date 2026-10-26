@@ -8,6 +8,8 @@ const rules = require('../rules');
 const util = require('../util');
 const fulfill = require('../fulfill');
 const config = require('../config');
+const distribute = require('../distribute');
+const settlementSnapshot = require('../settlementSnapshot');
 const { bizError } = require('../http');
 
 /** 购物车行：附带实时价格 / 库存 / 失效标记 */
@@ -229,6 +231,19 @@ module.exports = {
 
       // 自提免运费；配送用门店口径
       const freightAmount = fulfillCtx.deliveryFee;
+
+      /*
+       * 自购抵扣（T4）：买家已是爱心推广员且本单无上级 → 实付 = 原价 − 佣金池全额。
+       * 抵扣只抵货款不抵运费；佣金池未配置期间不打折。
+       * 逐行算完再定点数，与快照落库口径完全一致（快照里也是逐行扣）。
+       */
+      const settlePlan = settlementSnapshot.quote(ctx.d, {
+        items: items,
+        userId: ctx.user.userId,
+        inviterUserId: ctx.d.user.inviterUserId || 0,
+      });
+      const payAmount = Math.max(0, totalAmount - settlePlan.deductFen) + freightAmount;
+
       const order = {
         orderNo: util.genOrderNo(),
         userId: ctx.user.userId,
@@ -241,7 +256,10 @@ module.exports = {
         cancelTime: null,
         totalAmount: totalAmount,
         freightAmount: freightAmount,
-        payAmount: totalAmount + freightAmount,
+        payAmount: payAmount,
+        // 自购抵扣额（0 = 非自购或佣金池未配置）
+        deductFen: settlePlan.deductFen,
+        selfBuy: settlePlan.selfBuy,
         remark: q.remark || '',
         receiverName: addr ? addr.name : '',
         receiverPhone: addr ? addr.phone : '',
@@ -262,8 +280,8 @@ module.exports = {
         inviterUserId: ctx.d.user.inviterUserId || 0,
       };
       ctx.d.orders.unshift(order);
-      // 结算快照：把成交那一刻的分账口径（命中链 + 三科目金额 + T+N）整体定格
-      require('../settlementSnapshot').record(ctx.d, order);
+      // 结算快照：把成交那一刻的分账口径（命中链 + 三科目金额 + T+N + 自购抵扣）整体定格
+      settlementSnapshot.record(ctx.d, order, settlePlan);
       if (q.idempotentKey) ctx.d.idempotents[q.idempotentKey] = order.orderNo;
 
       // 下单成功后移除购物车中对应的勾选条目
@@ -279,6 +297,8 @@ module.exports = {
           orderNo: order.orderNo,
           payAmount: order.payAmount,
           freightAmount: freightAmount,
+          deductFen: order.deductFen,
+          selfBuy: order.selfBuy,
           fulfillType: order.fulfillType,
           shopId: order.shopId,
           // 配送距离（下单时算好的快照），供前端在订单页直接展示
@@ -297,6 +317,12 @@ module.exports = {
       if (o.status !== 0) throw bizError(40006, '订单状态已变更，请刷新后重试');
       o.status = 1;
       o.payTime = Date.now();
+      /*
+       * 支付成功即自动成为爱心推广员（幂等：已有身份不重建）。
+       * 退款不回收身份 —— 退款链路不碰 distributors，身份一次获得长期有效。
+       * 这也是「复购自购抵扣」的前提：首单还没身份所以全价，付完款才享折扣。
+       */
+      distribute.ensureDistributor(ctx);
       ctx.save();
       /*
        * 真实微信支付接入点：

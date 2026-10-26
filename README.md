@@ -77,6 +77,7 @@ cd server && node tools/smoke_distribute.js  # v0.4 一级分销 40 项（邀请
 cd server && node tools/smoke_settlement_config.js  # 分账配置 23 项（三层就近生效 / 校验 / 审计 / 回滚 / 试算）
 cd server && node tools/smoke_settlement_snapshot.js  # 结算快照 9 项（成交定格 / 未配置挂起 / 命中链 / 一单一快照）
 cd server && node tools/smoke_mp_settlement_params.js  # C 端展示参数 8 项（免登录 / 字段最小集 / 未配置降级 / 即时生效）
+cd server && node tools/smoke_commission_split.js     # 佣金池拆分 19 项（支付即推广员 / A→B→C→D 拆分 / 自购抵扣 / 单轨）
 cd server && node tools/smoke_mysql.js       # MySQL 存储 17 项（无镜像 / 持久化 / SQL 直查 / 并发不超卖）
 cd wx-app && node tools/smoke_mock.js        # Mock 层 61 项（离线链路回归，含 M4 分销与配送距离口径）
 cd wx-app && python tools/verify.py          # 静态校验：语法 / 路由 / 组件 / 图标 / 接口与 Mock 对齐
@@ -86,7 +87,7 @@ cd server && node tools/seed_ui_host.js      # 运营端 UI 演示数据宿主�
 cd server && node tools/ui_check.js          # 运营端 UI 冒烟（需先构建 admin/dist + 无头 Chrome 调试端口）
 ```
 
-> **后端合计 263 项断言**（67 + 66 + 12 + 38 + 40 + 23 + 9 + 8），小程序 Mock 层 61 项。
+> **后端合计 282 项断言**（67 + 66 + 12 + 38 + 40 + 23 + 9 + 8 + 19），小程序 Mock 层 61 项。
 > `tools/e2e_backend.js` 需独占 8080 端口；若本机已有后端在跑会主动 SKIP 并提示。
 >
 > **运营端 UI 冒烟怎么跑**（`seed_ui_host` 会自己把后端拉起来并造好演示数据，

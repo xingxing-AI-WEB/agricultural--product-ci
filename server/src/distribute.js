@@ -39,6 +39,14 @@ const COMMISSION_TYPE_TEXT = {
   5: '拉新奖励',
 };
 
+/**
+ * 佣金池份额角色（单轨口径）
+ *   self   —— 直接推广员自己的份额（无上级时拿全额）
+ *   upline —— 直属上级的推荐奖励（只此一层）
+ * 两者都只是「爱心值计算基数 + 冻结期控制」，不发现金。
+ */
+const SHARE_ROLE_TEXT = { self: '推广份额', upline: '推荐奖励' };
+
 /** 邀请码字符集：去掉了 0/O/1/I/L 等易混字符，减少口播与截图误读 */
 const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const CODE_LENGTH = 6;
@@ -156,13 +164,152 @@ function calcBaseFen(order) {
   return goods;
 }
 
+function distOf(d, userId) {
+  const id = Number(userId || 0);
+  if (!id) return null;
+  return (d.distributors || []).filter(function (x) { return Number(x.userId) === id; })[0] || null;
+}
+
+function isValidDist(row) {
+  return !!row && Number(row.status) === 1 && row.isLocked !== false;
+}
+
+/** 同一订单同一受益人的分销佣金是否已记账（幂等键含受益人与角色） */
+function hasCommission(d, orderNo, toUserId, shareRole) {
+  return (d.commissionRecords || []).some(function (c) {
+    return c.orderNo === orderNo &&
+      c.commissionType === E.commissionType.DIST &&
+      Number(c.toUserId) === Number(toUserId) &&
+      String(c.shareRole || '') === String(shareRole || '');
+  });
+}
+
+function pushCommission(d, fields, now, freezeUntil) {
+  d.seq.commission = (d.seq.commission || 0) + 1;
+  const rec = {
+    id: d.seq.commission,
+    orderNo: fields.orderNo,
+    orderItemId: 0,
+    fromUserId: fields.fromUserId,
+    toUserId: fields.toUserId,
+    commissionType: E.commissionType.DIST,
+    distLevel: Number(D.level),
+    shareRole: fields.shareRole || '',
+    agentId: 0,
+    shopId: fields.shopId || 0,
+    baseFen: fields.baseFen,
+    rate: fields.rate,
+    amountFen: fields.amountFen,
+    // 冻结中，等 freezeUntil 到期后才转可提现（单轨：解冻转爱心值，T5）
+    status: E.commissionStatus.FROZEN,
+    freezeUntil: freezeUntil,
+    settleId: '',
+    createTime: utilFormat(now),
+    // 单轨口径：不发现金，settleNo 永远为空（唯一现金出口是爱心值换零钱）
+    settleNo: '',
+  };
+  d.commissionRecords.unshift(rec);
+  return rec;
+}
+
 /**
- * 订单完成 → 生成佣金（冻结 7 天）
+ * 订单完成 → 按结算快照的佣金池份额记账（新口径，单轨）
+ *
+ *   P（直接推广员）有有效直属上级 U → P 记佣金池 − U 的份额、U 记推荐奖励
+ *   P 无上级 / 上级失效           → P 记佣金池全额（钱不会凭空消失）
+ *
+ * 拆分比例读快照（成交时点口径），不读当前配置；金额逐明细行算再汇总，
+ * 且「上级份额 = round(行池 × 推荐奖励比)、本人份额 = 行池 − 上级份额」，
+ * 保证两行合计恒等于佣金池，不会因取整多出或漏掉一分钱。
+ *
+ * 快照已配置但佣金池没配（poolFen 为空）→ 不计佣，返回 null。
+ *
+ * @returns {Array|null} 本次新建的佣金记录
+ */
+function createPoolSplit(ctx, order, snap) {
+  const d = ctx.d;
+  const poolFen = Number(snap && snap.poolFen);
+  if (!(poolFen > 0)) return null;
+
+  const inviterUserId = Number(order.inviterUserId || 0);
+  if (!inviterUserId || inviterUserId === Number(order.userId)) return null; // 自购不计佣
+  const inviter = distOf(d, inviterUserId);
+  if (!isValidDist(inviter)) return null;
+
+  const upId = Number(inviter.inviterUserId || 0);
+  const upline = (upId && upId !== inviterUserId && upId !== Number(order.userId)) ? distOf(d, upId) : null;
+  // 上级身份失效 / 停用 → 这 20% 归直接推广员，不挂空账
+  const hasUpline = isValidDist(upline);
+
+  let selfFen = 0;
+  let upFen = 0;
+  let anyLine = false;
+  (snap.lines || []).forEach(function (l) {
+    const pool = Number(l.poolFen || 0);
+    if (!pool) return;
+    anyLine = true;
+    if (!hasUpline) {
+      selfFen += pool;
+      return;
+    }
+    const rBp = l.referrerRateBp === null || l.referrerRateBp === undefined
+      ? Number(D.referrerRateBp) : Number(l.referrerRateBp);
+    const up = Math.round(pool * rBp / 10000);
+    upFen += up;
+    selfFen += pool - up;
+  });
+  // 老快照可能只有整单 poolFen、没有行级金额：退回整单口径
+  if (!anyLine) {
+    selfFen = hasUpline ? poolFen - Math.round(poolFen * Number(D.referrerRateBp) / 10000) : poolFen;
+    upFen = hasUpline ? poolFen - selfFen : 0;
+  }
+  if (selfFen <= 0 && upFen <= 0) return null;
+
+  const now = Date.now();
+  const days = snap.settleDays === null || snap.settleDays === undefined
+    ? Number(D.freezeDays) : Number(snap.settleDays);
+  const freezeUntil = now + days * 24 * 3600 * 1000;
+  const created = [];
+
+  if (selfFen > 0 && !hasCommission(d, order.orderNo, inviterUserId, 'self')) {
+    created.push(pushCommission(d, {
+      orderNo: order.orderNo,
+      fromUserId: order.userId,
+      toUserId: inviterUserId,
+      shareRole: 'self',
+      shopId: order.shopId,
+      baseFen: poolFen,
+      rate: Math.round(selfFen / poolFen * 10000) / 10000,
+      amountFen: selfFen,
+    }, now, freezeUntil));
+  }
+  if (upFen > 0 && hasUpline && !hasCommission(d, order.orderNo, upId, 'upline')) {
+    created.push(pushCommission(d, {
+      orderNo: order.orderNo,
+      fromUserId: order.userId,
+      toUserId: upId,
+      shareRole: 'upline',
+      shopId: order.shopId,
+      baseFen: poolFen,
+      rate: Math.round(upFen / poolFen * 10000) / 10000,
+      amountFen: upFen,
+    }, now, freezeUntil));
+  }
+  return created.length ? created : null;
+}
+
+/**
+ * 订单完成 → 生成佣金（冻结 7 天）—— 过渡期旧口径
+ *
+ * 三处硬编码（INCOME_RATE / platform_rate / dist.commissionRate）尚未清理，
+ * 且结算配置未就绪时订单不能「确认收货后一无所有」，故暂按老规则 5% 记账。
+ * 工单 T7 清理硬编码时删除本函数；此前生成的记录由 T6 补算作业作废后按佣金池重算。
+ *
  * 幂等：同一订单同一类型只生成一次，重复调用直接跳过。
  *
  * @returns {object|null} 新建的佣金记录；未计佣返回 null
  */
-function createCommissionOnDone(ctx, order) {
+function createLegacyCommission(ctx, order) {
   const d = ctx.d;
   if (!d.commissionRecords) d.commissionRecords = [];
 
@@ -200,6 +347,7 @@ function createCommissionOnDone(ctx, order) {
     toUserId: inviterUserId,
     commissionType: E.commissionType.DIST,
     distLevel: Number(D.level),
+    shareRole: 'self',
     agentId: 0,
     shopId: Number(order.shopId || 0),
     baseFen: baseFen,
@@ -215,6 +363,20 @@ function createCommissionOnDone(ctx, order) {
   };
   d.commissionRecords.unshift(rec);
   return rec;
+}
+
+/**
+ * 订单完成 → 计提佣金（口径派发）
+ *
+ * 结算快照已配置 → 按佣金池拆分（单轨，转爱心值基数）
+ * 无快照 / 快照挂起 → 过渡期旧口径 5%（T7 删除）
+ */
+function createCommissionOnDone(ctx, order) {
+  const snap = require('./settlementSnapshot').find(ctx.d, order.orderNo);
+  if (snap && snap.status !== require('./settlementSnapshot').STATUS.PENDING_CONFIG) {
+    return createPoolSplit(ctx, order, snap);
+  }
+  return createLegacyCommission(ctx, order);
 }
 
 /** 退款 / 售后通过 → 该单佣金置失效 */
@@ -259,6 +421,8 @@ function commissionView(c) {
     orderNo: c.orderNo,
     type: c.commissionType,
     typeName: COMMISSION_TYPE_TEXT[c.commissionType] || '佣金',
+    shareRole: c.shareRole || '',
+    shareRoleText: SHARE_ROLE_TEXT[c.shareRole] || '',
     baseFen: c.baseFen,
     baseText: (c.baseFen / 100).toFixed(2),
     rate: c.rate,
@@ -309,6 +473,7 @@ function utilFormat(ts) {
 module.exports = {
   COMMISSION_STATUS_TEXT: COMMISSION_STATUS_TEXT,
   COMMISSION_TYPE_TEXT: COMMISSION_TYPE_TEXT,
+  SHARE_ROLE_TEXT: SHARE_ROLE_TEXT,
   CODE_ALPHABET: CODE_ALPHABET,
   CODE_LENGTH: CODE_LENGTH,
   genInviteCode: genInviteCode,
@@ -316,6 +481,9 @@ module.exports = {
   isCodeTaken: isCodeTaken,
   bindInvite: bindInvite,
   calcBaseFen: calcBaseFen,
+  distOf: distOf,
+  createPoolSplit: createPoolSplit,
+  createLegacyCommission: createLegacyCommission,
   createCommissionOnDone: createCommissionOnDone,
   invalidateByOrder: invalidateByOrder,
   sweepFreeze: sweepFreeze,

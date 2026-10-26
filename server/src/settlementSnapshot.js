@@ -33,17 +33,73 @@ function categoryOf(goodsId) {
 }
 
 /**
+ * 自购判定：买家已是爱心推广员，且本单没有上级（无推荐人）。
+ *
+ * 首单时买家还不是推广员（支付成功才自动成为，见 mp.trade 支付链路），
+ * 所以首单全价、复购才享抵扣 —— 与「复购享折扣」的对外口径一致。
+ * 被他人邀请来的推广员下单不算自购（那一单要给上级记账）。
+ */
+function isSelfBuy(d, input) {
+  const userId = Number(input.userId || 0);
+  if (!userId) return false;
+  const inviter = Number(input.inviterUserId || 0);
+  if (inviter && inviter !== userId) return false;
+  return (d.distributors || []).some(function (x) { return Number(x.userId) === userId; });
+}
+
+/**
+ * 下单前试算：自购时逐行算「佣金池全额抵扣」，供 create 先得出实付金额。
+ *
+ * 抵扣只抵货款、不抵运费；逐行按该行命中的佣金池比例算，行级取整后再相加，
+ * 保证「抵扣合计 = 各行抵扣之和」，不会出现整单取整导致的对不上账。
+ * 佣金池未配置（null）时抵扣为 0 —— 未配置期间自购不打折。
+ *
+ * @returns {{selfBuy:boolean, deductFen:number, deductLines:number[]}}
+ */
+function quote(d, input) {
+  const items = input.items || [];
+  const selfBuy = isSelfBuy(d, input);
+  let deductFen = 0;
+  const deductLines = items.map(function (it) {
+    if (!selfBuy) return 0;
+    const lineAmount = Math.round((it.price || 0) * (it.qty || 0));
+    if (lineAmount <= 0) return 0;
+    const eff = settlementConfig.effective(d, {
+      categoryKey: categoryOf(it.goodsId),
+      skuId: it.skuId,
+    });
+    if (!settlementConfig.isConfigured(eff.config)) return 0;
+    const poolBp = eff.config.commissionPoolRateBp;
+    if (poolBp === null || poolBp === undefined) return 0;
+    const dv = Math.round(lineAmount * Number(poolBp) / 10000);
+    deductFen += dv;
+    return dv;
+  });
+  return { selfBuy: selfBuy, deductFen: deductFen, deductLines: deductLines };
+}
+
+/**
  * 为订单生成并挂上快照（由下单链路调用）
  *
  * - 明细行各算各的：多品类订单每行命中各自的 L2/L3，行级保留 chain 与 T+N
  * - 整单 chain = 各行链去重合并（US30「命中配置链整体序列化」）
  * - 整单 T+N = 各行中的最大值（保守：等最长的那个）
  * - 未配置时 T+N 留 null（不固化默认值，补算时按当时配置回填）
+ * - 自购抵扣逐行定格（plan 由下单前的 quote 传入），三科目按「抵扣后实付」拆分
+ * - 拆分比例（自卖分配比 / 推荐奖励比）一并定格：确认收货分账时不再读当时配置
  * - 幂等：同一订单重复调用返回已有快照，不再追加
+ *
+ * @param {object} [plan] quote() 的结果；不传则现算（自购为 false 的历史调用路径）
  */
-function record(d, order) {
+function record(d, order, plan) {
   const existed = find(d, order.orderNo);
   if (existed) return existed;
+
+  const p = plan || quote(d, {
+    items: order.items || [],
+    userId: order.userId,
+    inviterUserId: order.inviterUserId,
+  });
 
   const amountFen = Math.max(0, (order.payAmount || 0) - (order.freightAmount || 0));
   const lines = [];
@@ -52,12 +108,17 @@ function record(d, order) {
   const chainMap = {};
   const chain = [];
   let lineSumFen = 0;
+  let subsidyFen = 0;
 
-  (order.items || []).forEach(function (it) {
+  (order.items || []).forEach(function (it, idx) {
     const categoryKey = categoryOf(it.goodsId);
     const eff = settlementConfig.effective(d, { categoryKey: categoryKey, skuId: it.skuId });
-    const lineAmount = Math.round((it.price || 0) * (it.qty || 0));
+    const listFen = Math.round((it.price || 0) * (it.qty || 0));
+    const deductFen = Number((p.deductLines && p.deductLines[idx]) || 0);
+    // 行实付 = 原价 − 自购抵扣：三科目按实付拆分，抵扣从推广员科目自身消化
+    const lineAmount = Math.max(0, listFen - deductFen);
     lineSumFen += lineAmount;
+    subsidyFen += deductFen;
     const canSplit = settlementConfig.isConfigured(eff.config);
     if (!canSplit) configured = false;
     eff.chain.forEach(function (step) {
@@ -79,6 +140,8 @@ function record(d, order) {
       skuId: it.skuId,
       goodsName: it.goodsName,
       categoryKey: categoryKey,
+      listFen: listFen,
+      deductFen: deductFen,
       amountFen: lineAmount,
       sourceLevel: eff.sourceLevel,
       chain: eff.chain,
@@ -86,6 +149,9 @@ function record(d, order) {
       platformFen: bd.platformFen,
       promoterFen: bd.promoterFen,
       poolFen: bd.poolFen,
+      // 佣金池在「直接推广员 / 直属上级」之间的拆分口径，此处一并定格
+      selfShareRateBp: canSplit ? eff.config.selfShareRateBp : null,
+      referrerRateBp: canSplit ? eff.config.referrerRateBp : null,
     });
   });
 
@@ -107,7 +173,9 @@ function record(d, order) {
     platformFen: sumOf('platformFen'),
     promoterFen: sumOf('promoterFen'),
     poolFen: sumOf('poolFen'),
-    subsidyFen: 0,           // 自购抵扣额，T4 写入
+    // 自购抵扣额（T4）：从推广员科目自身消化，不是平台补贴
+    subsidyFen: subsidyFen,
+    selfBuy: !!p.selfBuy,
     settleDays: configured ? settleDays : null,
     status: configured ? STATUS.CONFIGURED : STATUS.PENDING_CONFIG,
     chain: chain,
@@ -134,6 +202,7 @@ function viewOf(rec) {
     amountMismatchFen: rec.amountMismatchFen || 0,
     supplierFen: rec.supplierFen, platformFen: rec.platformFen,
     promoterFen: rec.promoterFen, poolFen: rec.poolFen, subsidyFen: rec.subsidyFen,
+    selfBuy: !!rec.selfBuy,
     settleDays: rec.settleDays,
     status: rec.status, statusText: STATUS_TEXT[rec.status] || '',
     configured: configured,
@@ -161,4 +230,4 @@ function detail(d, orderNo) {
   return viewOf(rec);
 }
 
-module.exports = { STATUS, STATUS_TEXT, record, find, viewOf, list, detail };
+module.exports = { STATUS, STATUS_TEXT, record, find, viewOf, list, detail, isSelfBuy, quote };
