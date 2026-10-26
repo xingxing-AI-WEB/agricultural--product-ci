@@ -1,16 +1,19 @@
 /**
- * Mock · 一级分销规则（只记账）
+ * Mock · 一级分销规则（单轨：只记账，解冻转爱心值）
  *
- * 口径与后端 server/src/distribute.js 严格一致：
- *   - 一级分销，佣金 5%，计佣基数为商品金额（不含运费）
+ * 口径与后端 server/src/distribute.js 一致：
+ *   - 佣金比例没有硬编码：读结算配置层的佣金池比例（Mock 见 mock/settlement.js）
+ *   - 计佣基数 = 订单商品实付（不含运费）
+ *   - 佣金池在「直接推广员 / 直属上级」之间拆分：上级 = round(池 × 推荐奖励比)，本人 = 池 − 上级
+ *     只此一层；上级失效或不存在时本人拿全额（钱不会凭空消失）
  *   - 邀请关系一级永久绑定，绑定后不可改；不能自绑；不能成环
- *   - 订单「完成」时计提佣金，随后冻结 7 天
- *   - 退款 → 该单佣金置失效
- *   - 本期只记账，不打款（WITHDRAW_ENABLED = false）
+ *   - 订单「完成」时计提佣金，随后冻结 T+N 天，解冻后按汇率转爱心值（不发现金）
+ *   - 退款 → 该单佣金置失效，且永不产生爱心值
  */
 
 const config = require('../config/index');
 const util = require('../utils/util');
+const SET = require('./settlement');
 
 const D = config.const.DIST;
 
@@ -100,55 +103,81 @@ function bindInvite(d, input) {
   return '';
 }
 
-/** 计佣基数：商品金额，不含运费 */
+/** 计佣基数：商品实付，不含运费（单轨下不再有「是否含运费」开关） */
 function calcBaseFen(order) {
-  const goods = Number(order.totalAmount || 0);
-  if (D.INCLUDE_FREIGHT) return goods + Number(order.freightAmount || 0);
-  return goods;
+  return Number(order.totalAmount || 0);
 }
 
 /**
- * 订单完成 → 计提佣金（冻结 7 天）
- * 幂等：同一订单只生成一次；自购、无邀请人、风控锁定均不计佣。
+ * 订单完成 → 计提佣金（冻结 T+N 天，解冻后转爱心值）
+ *
+ * 幂等：同一订单同一受益人同一角色只生成一次；自购、无邀请人、风控锁定均不计佣。
+ * @returns {Array|null} 新建的佣金记录
  */
 function createCommissionOnDone(d, order) {
   if (!d.commissionRecords) d.commissionRecords = [];
+  const poolBp = SET.poolRateBp();
+  if (poolBp === null) return null; // 运营端未配置佣金池：不计佣（等配置生效后补算）
+
   const inviterUserId = Number(order.inviterUserId || 0);
   if (!inviterUserId) return null;
-  if (inviterUserId === order.userId) return null;
+  if (inviterUserId === Number(order.userId)) return null;
 
-  const dup = d.commissionRecords.filter(function (c) {
-    return c.orderNo === order.orderNo && c.commissionType === 1;
-  })[0];
-  if (dup) return null;
-
-  const inviter = (d.distributors || []).filter(function (x) { return x.userId === inviterUserId; })[0];
+  const inviter = (d.distributors || []).filter(function (x) { return Number(x.userId) === inviterUserId; })[0];
   if (inviter && (Number(inviter.status) !== 1 || inviter.isLocked === false)) return null;
 
   const baseFen = calcBaseFen(order);
   if (baseFen <= 0) return null;
 
-  const amountFen = Math.round(baseFen * D.COMMISSION_RATE);
-  if (amountFen <= 0) return null;
+  // 佣金池：商品实付 × 佣金池比例（逐行逐单，Mock 单行即可）
+  const poolFen = Math.round(baseFen * poolBp / 10000);
+  if (poolFen <= 0) return null;
+
+  const upId = Number((inviter && inviter.inviterUserId) || 0);
+  const upline = upId && upId !== inviterUserId && upId !== Number(order.userId)
+    ? (d.distributors || []).filter(function (x) { return Number(x.userId) === upId; })[0]
+    : null;
+  const hasUpline = !!upline && Number(upline.status) === 1 && upline.isLocked !== false;
+  const referrerBp = Number(SET.cfg().referrerRateBp || 2000);
+  const upFen = hasUpline ? Math.round(poolFen * referrerBp / 10000) : 0;
+  const selfFen = poolFen - upFen;
 
   const now = Date.now();
-  d.seq.commission = (d.seq.commission || 0) + 1;
-  const rec = {
-    id: d.seq.commission,
-    orderNo: order.orderNo,
-    fromUserId: order.userId,
-    toUserId: inviterUserId,
-    commissionType: 1,
-    distLevel: D.LEVEL,
-    baseFen: baseFen,
-    rate: D.COMMISSION_RATE,
-    amountFen: amountFen,
-    status: 0, // 冻结中
-    freezeUntil: now + D.FREEZE_DAYS * 24 * 3600 * 1000,
-    createTime: util.formatTime(now, 'YYYY-MM-DD HH:mm:ss'),
+  const days = Number(SET.settleDays() || D.FREEZE_DAYS);
+  const freezeUntil = now + days * 24 * 3600 * 1000;
+  const created = [];
+
+  const push = function (toUserId, shareRole, amountFen) {
+    const dup = d.commissionRecords.filter(function (c) {
+      return c.orderNo === order.orderNo && c.commissionType === 1 &&
+        Number(c.toUserId) === Number(toUserId) && String(c.shareRole || '') === shareRole;
+    })[0];
+    if (dup || amountFen <= 0) return;
+    d.seq.commission = (d.seq.commission || 0) + 1;
+    const rec = {
+      id: d.seq.commission,
+      orderNo: order.orderNo,
+      fromUserId: order.userId,
+      toUserId: toUserId,
+      commissionType: 1,
+      distLevel: D.LEVEL,
+      shareRole: shareRole,
+      baseFen: poolFen,       // 基数 = 佣金池（与后端口径一致）
+      rate: Math.round(amountFen / poolFen * 10000) / 10000,
+      amountFen: amountFen,
+      // 解冻后按快照汇率折算爱心值：汇率在入账时定格，事后改配置不影响已入账
+      loveRate: SET.loveRate(),
+      status: 0,              // 冻结中
+      freezeUntil: freezeUntil,
+      createTime: util.formatTime(now, 'YYYY-MM-DD HH:mm:ss'),
+    };
+    d.commissionRecords.unshift(rec);
+    created.push(rec);
   };
-  d.commissionRecords.unshift(rec);
-  return rec;
+
+  push(inviterUserId, 'self', selfFen);
+  if (hasUpline) push(upId, 'upline', upFen);
+  return created.length ? created : null;
 }
 
 /** 退款 → 该单佣金置失效（幂等：已失效的不重复计数） */
@@ -187,6 +216,9 @@ function commissionView(c) {
     orderNo: c.orderNo,
     type: c.commissionType,
     typeName: config.const.COMMISSION_TYPE_LABEL[c.commissionType] || '佣金',
+    // 只此一层：self = 直接推广员的份额，upline = 直属上级的推荐奖励
+    shareRole: c.shareRole || 'self',
+    shareRoleText: config.const.COMMISSION_SHARE_ROLE[c.shareRole || 'self'] || '',
     baseFen: c.baseFen,
     rate: c.rate,
     amountFen: c.amountFen,
@@ -215,11 +247,14 @@ function summaryOf(d, userId) {
     withdrawableFen: sum(withdrawable),
     settledFen: sum(settled),
     invalidFen: sum(invalid),
-    rate: D.COMMISSION_RATE,
-    rateText: (D.COMMISSION_RATE * 100).toFixed(0) + '%',
-    freezeDays: D.FREEZE_DAYS,
-    // 本期只记账，不开放提现
-    withdrawEnabled: !!D.WITHDRAW_ENABLED,
+    // 比例来自结算配置层；未配置时 null /「未配置」，不兜默认值
+    rate: SET.isConfigured() ? SET.promoterRateBp() / 10000 : null,
+    rateText: SET.promoterRateText(),
+    rateConfigured: SET.isConfigured(),
+    loveRate: SET.loveRate(),
+    freezeDays: SET.settleDays() || D.FREEZE_DAYS,
+    // 单轨：佣金永不发现金，爱心值的唯一出口是兑换（批次 3）
+    withdrawEnabled: false,
     records: list.length,
   };
 }

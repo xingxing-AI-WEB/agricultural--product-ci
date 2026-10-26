@@ -23,6 +23,7 @@
     "pages/farmer-income/index",
     "pages/farmer-material-log/index",
     "pages/distribute/index",
+    "pages/love/index",
     "pages/about/index"
   ],
   "window": {

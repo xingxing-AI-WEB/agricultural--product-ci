@@ -3,6 +3,9 @@
  * 金额一律以「分」为整数；图片使用本地 assets（离线可跑）
  */
 
+/** 结算配置（农户到手等比例口径不再写死在这里） */
+const SET = require('./settlement');
+
 const IMG = {
   tomato: '/assets/images/goods-tomato.jpg',
   greens: '/assets/images/goods-greens.jpg',
@@ -333,7 +336,7 @@ const FARMER_SELF = {
   materials: [], // [{ type, name, uploadTime }]
 };
 
-/** 收益明细种子（只读；农户到手 = 订单实付 × 0.68，与运营端 seed 口径一致） */
+/** 收益明细种子（只读；农户到手 = 订单实付 × 供货方科目比例，与结算配置同源） */
 const FARMER_INCOME_SEED = [
   { orderNo: '20260928150231', date: '2026-09-28', goodsName: '高山有机番茄 3斤装', spec: '3斤装', qty: 2, amountFen: 2560, settleStatus: 0, settleDate: '' },
   { orderNo: '20260928104412', date: '2026-09-28', goodsName: '现摘菜心 2斤装', spec: '2斤装', qty: 3, amountFen: 2670, settleStatus: 0, settleDate: '' },
@@ -368,7 +371,8 @@ const FARMER_INCOME = FARMER_INCOME_SEED.map(function (r, i) {
     spec: r.spec,
     qty: r.qty,
     amountFen: r.amountFen,
-    incomeFen: Math.round(r.amountFen * 0.68),
+    // 供货方科目比例来自结算配置层（默认 70%）；不再有 0.68 硬编码
+    incomeFen: Math.round(r.amountFen * SET.supplierRateBp() / 10000),
     settleStatus: r.settleStatus,
     settleDate: r.settleDate,
   };

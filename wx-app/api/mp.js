@@ -187,7 +187,7 @@ module.exports = {
     return http.get('/api/mp/order/pickup-code', params);
   },
 
-  /* ---------------- v0.4 M4 一级分销（只记账） ---------------- */
+  /* ---------------- v0.4 M4 一级分销（单轨：记账，解冻转爱心值） ---------------- */
   /** 我的分销身份：邀请码 / 我的邀请人 / 佣金汇总 / 规则说明 */
   getDistributeMe: function () {
     return http.get('/api/mp/distribute/me');
@@ -196,12 +196,32 @@ module.exports = {
   getDistributeInvites: function () {
     return http.get('/api/mp/distribute/invites');
   },
-  /** 我的佣金流水（status: 0 冻结中 / 1 可提现 / 3 已失效） */
+  /** 我的佣金流水（status: 0 冻结中 / 1 已解冻 / 3 已失效） */
   getDistributeRecords: function (params) {
     return http.get('/api/mp/distribute/records', params);
   },
   /** 绑定邀请码（一级永久绑定，绑定后不可改；不能填自己的码） */
   bindDistributeInvite: function (data) {
     return http.post('/api/mp/distribute/bind', data);
+  },
+
+  /* ---------------- v0.5 分账展示参数（免登录） ---------------- */
+  /**
+   * 运营端分账配置的 C 端展示口径：推广员比例 / 自购抵扣口径 / 爱心值汇率 / 兑换开关。
+   * 未配置时返回 status='pending' + 比例 null（页面显示「未配置」，不兜默认值）。
+   * 可带 categoryKey / skuId 命中更细的配置层（商品详情用）。
+   */
+  getSettlementParams: function (params) {
+    return http.get('/api/mp/settlement/params', params, { silent: true });
+  },
+
+  /* ---------------- v0.5 爱心值账户 ---------------- */
+  /** 爱心值账户摘要：余额 / 累计获得 / 累计消耗 / 本月获得 / 汇率 / 兑换开关 */
+  getLoveSummary: function () {
+    return http.get('/api/mp/love/summary');
+  },
+  /** 爱心值流水（type: commission / referral / self_deduct / buy_bonus / exchange） */
+  getLoveRecords: function (params) {
+    return http.get('/api/mp/love/records', params);
   },
 };

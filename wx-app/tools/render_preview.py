@@ -935,15 +935,17 @@ PAGE_DATA['pages/order-confirm/index'] = {
     ],
 }
 
-# 我的分销（M4）：同时渲染「已绑定」与「可提现/冻结/失效」三档金额，
-# withdrawEnabled=false 时前端不渲染提现按钮，这里也保持一致
+# 我的分销（M4 / T7 后口径）：
+# 比例来自结算配置层（示例 20%），withdrawEnabled 恒为 false —— 单轨下佣金不发现金，
+# 解冻时按汇率折算爱心值，所以这里也绝不渲染提现按钮。
 PAGE_DATA['pages/distribute/index'] = {
     'loading': False, 'failed': False, 'submitting': False,
     'inviteCode': '8FUJCR', 'bound': True,
     'inviterNickname': '爱心用户 1234', 'inviterBindTimeText': '2026-09-20 14:32',
     'inviteCount': 3, 'nextFreezeText': '5 天后解冻',
-    'rateText': '5%', 'levelText': '一级', 'freezeDaysText': '7',
-    'rulesNote': '一级分销，订单完成后佣金冻结 7 天；本期只记账，未开放提现。',
+    'rateText': '20%', 'rateConfigured': True, 'loveRate': 10,
+    'levelText': '一级', 'freezeDaysText': '7',
+    'rulesNote': '一级分销，订单完成后佣金冻结 7 天；佣金不发现金，解冻时折算爱心值。',
     'totalText': '18.60', 'frozenText': '12.75', 'frozenCount': 2,
     'withdrawableText': '5.85', 'invalidText': '0.00', 'withdrawEnabled': False,
     'showBind': False, 'inputCode': '',
@@ -956,23 +958,60 @@ PAGE_DATA['pages/distribute/index'] = {
          'orderCount': 0, 'amountText': '0.00', 'statusText': '正常'},
     ],
     'tabs': [{'key': 'all', 'name': '全部'}, {'key': '0', 'name': '冻结中'},
-             {'key': '1', 'name': '可提现'}, {'key': '3', 'name': '已失效'}],
+             {'key': '1', 'name': '已解冻'}, {'key': '3', 'name': '已失效'}],
     'tab': 'all', 'pageNum': 1, 'hasMore': True, 'listLoading': False,
     'list': [
-        {'id': 4, 'orderNo': '20261011103812', 'typeName': '分销佣金', 'amountText': '7.88',
-         'baseText': '157.60', 'rate': 0.05, 'status': 0, 'statusText': '冻结中',
-         'statusClass': 'dp-tag-amber', 'freezeUntilText': '2026-10-18 10:38',
-         'createTime': '2026-10-11 10:38:22'},
-        {'id': 3, 'orderNo': '20261009142255', 'typeName': '分销佣金', 'amountText': '4.87',
-         'baseText': '97.40', 'rate': 0.05, 'status': 0, 'statusText': '冻结中',
-         'statusClass': 'dp-tag-amber', 'freezeUntilText': '2026-10-16 14:22',
-         'createTime': '2026-10-09 14:22:40'},
-        {'id': 2, 'orderNo': '20260930090511', 'typeName': '分销佣金', 'amountText': '5.85',
-         'baseText': '117.00', 'rate': 0.05, 'status': 1, 'statusText': '可提现',
-         'statusClass': 'dp-tag-green', 'freezeUntilText': '',
-         'createTime': '2026-09-30 09:05:12'},
+        {'id': 4, 'orderNo': '20261011103812', 'typeName': '分销佣金',
+         'shareRoleText': '推广份额', 'amountText': '7.88',
+         'baseText': '157.60', 'rate': 0.2, 'rateText': '20%', 'status': 0,
+         'statusText': '冻结中', 'statusClass': 'dp-tag-amber',
+         'freezeUntilText': '2026-10-18 10:38', 'createTime': '2026-10-11 10:38:22'},
+        {'id': 3, 'orderNo': '20261009142255', 'typeName': '分销佣金',
+         'shareRoleText': '推荐奖励', 'amountText': '4.87',
+         'baseText': '97.40', 'rate': 0.2, 'rateText': '20%', 'status': 0,
+         'statusText': '冻结中', 'statusClass': 'dp-tag-amber',
+         'freezeUntilText': '2026-10-16 14:22', 'createTime': '2026-10-09 14:22:40'},
+        {'id': 2, 'orderNo': '20260930090511', 'typeName': '分销佣金',
+         'shareRoleText': '推广份额', 'amountText': '5.85',
+         'baseText': '117.00', 'rate': 0.2, 'rateText': '20%', 'status': 1,
+         'statusText': '已解冻', 'statusClass': 'dp-tag-green',
+         'freezeUntilText': '', 'createTime': '2026-09-30 09:05:12'},
     ],
 }
+
+# 我的爱心值（v0.5）：数值取自 mock/love.js 的种子流水，
+# 585 + 120 + 51 = 756，与 balanceAfter 衔接；兑换按钮恒为「即将开放」
+PAGE_DATA['pages/love/index'] = {
+    'loading': False, 'failed': False,
+    'balanceText': '756', 'totalInText': '756', 'totalOutText': '0',
+    'monthInText': '756', 'recordCount': 3,
+    'loveRate': 10, 'rateText': '1 元 = 10 爱心值',
+    'exchangeEnabled': False,
+    'exchangeTip': '兑换功能即将开放，届时可换零钱或捐给助残项目',
+    'tabs': [{'key': 'all', 'name': '全部'}, {'key': 'commission', 'name': '卖货佣金'},
+             {'key': 'referral', 'name': '推荐奖励'}, {'key': 'self_deduct', 'name': '自购抵扣'}],
+    'tab': 'all', 'pageNum': 1, 'hasMore': False, 'listLoading': False,
+    'list': [
+        {'id': 3, 'type': 'self_deduct', 'typeText': '自购抵扣', 'direction': 1,
+         'icon': 'cart-amber', 'sign': '+', 'amountText': '51', 'balanceAfterText': '756',
+         'hasBase': True, 'baseFen': 512, 'baseText': '5.12',
+         'rateText': '1 元 = 10 爱心值', 'orderNoText': '',
+         'createTime': '2026-10-19 11:30:00'},
+        {'id': 2, 'type': 'referral', 'typeText': '推荐奖励', 'direction': 1,
+         'icon': 'gift-green', 'sign': '+', 'amountText': '120', 'balanceAfterText': '705',
+         'hasBase': True, 'baseFen': 1200, 'baseText': '12.00',
+         'rateText': '1 元 = 10 爱心值', 'orderNoText': '',
+         'createTime': '2026-10-20 20:05:00'},
+        {'id': 1, 'type': 'commission', 'typeText': '卖货佣金', 'direction': 1,
+         'icon': 'wallet-green', 'sign': '+', 'amountText': '585', 'balanceAfterText': '585',
+         'hasBase': True, 'baseFen': 5850, 'baseText': '58.50',
+         'rateText': '1 元 = 10 爱心值', 'orderNoText': '',
+         'createTime': '2026-10-21 09:12:00'},
+    ],
+}
+
+# 关于我们：纯静态文案页，无数据依赖
+PAGE_DATA['pages/about/index'] = {}
 
 # 其余未覆盖页面：给最小可用数据，避免渲染出空壳后「预览通过」却等于没看
 _ADDR = [
@@ -1082,6 +1121,8 @@ PAGE_LABELS = {
     'pages/farmer-center/index': '农户中心', 'pages/farmer-apply/index': '农户认证',
     'pages/farmer-income/index': '收益账单', 'pages/farmer-material-log/index': '材料访问记录',
     'pages/distribute/index': '我的分销',
+    'pages/love/index': '我的爱心值',
+    'pages/about/index': '关于我们',
 }
 PAGES = [(p, PAGE_LABELS.get(p, p.split('/')[1])) for p in _registered_pages()]
 

@@ -402,11 +402,13 @@ const VALID = {
     me.data.inviteCode === 'XZ1A2B' || /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]+$/.test(me.data.inviteCode),
     '邀请码应为易辨识字符，历史值允许复用：' + me.data.inviteCode
   );
-  assert.strictEqual(me.data.rules.rateText, '5%', '佣金比例应为 5%');
+  assert.strictEqual(me.data.rules.rateText, '20%', '佣金池比例应来自结算配置（示例 20%）');
+  assert.strictEqual(me.data.rules.rateConfigured, true, '应标记比例已配置');
+  assert.strictEqual(me.data.rules.loveRate, 10, '爱心值汇率 1 元 = 10');
   assert.strictEqual(me.data.rules.level, 1, '本期只支持一级');
   assert.strictEqual(me.data.rules.freezeDays, 7, '冻结 7 天');
-  assert.strictEqual(me.data.summary.withdrawEnabled, false, '本期只记账，不开放提现');
-  ok('分销身份：邀请码 ' + me.data.inviteCode + ' / 5% / 一级 / 冻结 7 天 / withdrawEnabled=false');
+  assert.strictEqual(me.data.summary.withdrawEnabled, false, '单轨：佣金不发现金，不开放提现');
+  ok('分销身份：邀请码 ' + me.data.inviteCode + ' / 20%（配置层）/ 一级 / 冻结 7 天 / withdrawEnabled=false');
 
   // 4.2 邀请码幂等
   const me2 = await call('GET', '/api/mp/distribute/me');
@@ -471,18 +473,29 @@ const VALID = {
   ok('B 完成配送订单 ' + distOrder.data.orderNo + '（商品 ¥' + (goodsFen / 100).toFixed(2) +
     '，含配送费 ¥' + (distOrder.data.freightAmount / 100).toFixed(2) + '）；B 佣金为 0');
 
-  // A 侧佣金：基数不含运费 × 5%，冻结中
+  // A 侧佣金：基数为佣金池（商品实付 × 20%），冻结中；A 无上级 → 佣金池全额归 A
   const allComm = mock._db().commissionRecords;
   assert.strictEqual(allComm.length, 1, '应有 1 条佣金记录');
   const cm = allComm[0];
-  assert.strictEqual(cm.baseFen, goodsFen, '计佣基数应为商品金额，不含配送费');
-  assert.strictEqual(cm.amountFen, Math.round(goodsFen * 0.05), '佣金应为商品金额 5%');
+  const poolFen = Math.round(goodsFen * 0.2);
+  assert.strictEqual(cm.baseFen, poolFen, '计佣基数应为佣金池（商品实付 × 20%，不含配送费）');
+  assert.strictEqual(cm.amountFen, poolFen, 'A 无上级，佣金池全额归 A');
+  assert.strictEqual(cm.shareRole, 'self', '无上级时份额角色为 self');
   assert.strictEqual(cm.status, 0, '佣金应为冻结中');
   assert.strictEqual(cm.toUserId, A_ID, '佣金应付给邀请人 A');
   assert.strictEqual(cm.fromUserId, A_ID + 1, '佣金来源应为 B');
   assert.ok(cm.freezeUntil - Date.now() > 6.9 * 86400000, '冻结期应约 7 天');
-  ok('完成即计提：基数 ¥' + (cm.baseFen / 100).toFixed(2) + ' × 5% = ¥' +
-    (cm.amountFen / 100).toFixed(2) + '（冻结中，7 天后解冻）');
+  ok('完成即计提：商品 ¥' + (goodsFen / 100).toFixed(2) + ' × 20% = 佣金池 ¥' +
+    (cm.amountFen / 100).toFixed(2) + '（无上级全额归 A，冻结中，7 天后解冻）');
+
+  // 4.7b 单轨：佣金冻结期间不产生爱心值（解冻才折算）
+  const loveOfOrder = function () {
+    return (mock._db().loveTransactions || []).filter(function (t) {
+      return String(t.refNo).indexOf(distOrder.data.orderNo) === 0;
+    });
+  };
+  assert.strictEqual(loveOfOrder().length, 0, '冻结中的佣金不应产生爱心值');
+  ok('冻结中的佣金不产生爱心值（解冻后才按汇率折算）');
 
   // 4.8 幂等：再次调用完成不重复计提
   const dupTry = await call('POST', '/api/mp/order/confirm', { orderNo: distOrder.data.orderNo });
@@ -518,17 +531,27 @@ const VALID = {
   // 4.11 汇总口径
   const sumA = recsA.data.summary;
   assert.strictEqual(sumA.frozenFen, cm.amountFen, '冻结中金额应等于该笔佣金');
-  assert.strictEqual(sumA.withdrawableFen, 0, '未解冻，可提现应为 0');
-  assert.strictEqual(sumA.withdrawEnabled, false, '必须标明未开放提现');
-  ok('佣金汇总：冻结 ¥' + (sumA.frozenFen / 100).toFixed(2) + ' / 可提现 ¥0.00 / withdrawEnabled=false');
+  assert.strictEqual(sumA.withdrawableFen, 0, '未解冻，已解冻金额应为 0');
+  assert.strictEqual(sumA.withdrawEnabled, false, '单轨下必须标明不发现金');
+  assert.strictEqual(sumA.rateText, '20%', '汇总里的比例应来自配置层');
+  ok('佣金汇总：冻结 ¥' + (sumA.frozenFen / 100).toFixed(2) + ' / 已解冻 ¥0.00 / 20% / withdrawEnabled=false');
 
-  // 4.12 冻结到期 → 转可提现（只转状态，不打款）
+  // 4.12 冻结到期 → 转已解冻（只转状态，不打款）
   const rec0 = mock._db().commissionRecords[0];
   rec0.freezeUntil = Date.now() - 1000;
   const afterFreeze = await call('GET', '/api/mp/distribute/records', { status: '1', pageNum: 1, pageSize: 20 });
-  assert.strictEqual(afterFreeze.data.total, 1, '到期后应转为可提现');
-  assert.strictEqual(afterFreeze.data.list[0].statusText, '可提现');
-  ok('冻结到期：冻结中 → 可提现（只转状态，未打款）');
+  assert.strictEqual(afterFreeze.data.total, 1, '到期后应转为已解冻');
+  assert.strictEqual(afterFreeze.data.list[0].statusText, '已解冻');
+  ok('冻结到期：冻结中 → 已解冻（只转状态，未打款）');
+
+  // 4.12b 单轨核心：解冻即按汇率折算爱心值（10 爱心值 / 元）
+  const txs = loveOfOrder();
+  assert.strictEqual(txs.length, 1, '解冻后应产生 1 条爱心值流水');
+  assert.strictEqual(txs[0].type, 'commission', '来源类型应为卖货佣金');
+  assert.strictEqual(txs[0].amount, Math.round(cm.amountFen * 10 / 100), '爱心值 = 佣金 × 汇率 ÷ 100');
+  assert.strictEqual(txs[0].direction, 1, '方向为收入');
+  ok('佣金解冻 → 爱心值入账 ¥' + (cm.amountFen / 100).toFixed(2) + ' × 10 = ' +
+    txs[0].amount + ' 爱心值（幂等键 ' + txs[0].refNo + '）');
 
   // 4.13 退款 → 佣金失效
   mock._db().user.userId = A_ID + 1;
@@ -541,12 +564,60 @@ const VALID = {
   await call('GET', '/api/mp/distribute/records', { pageNum: 1, pageSize: 1 });
   const invalidRec = mock._db().commissionRecords[0];
   assert.strictEqual(invalidRec.status, 3, '退款后佣金应失效');
-  ok('退款后佣金置失效（¥' + (invalidRec.amountFen / 100).toFixed(2) + ' 不再计入可提现）');
+  ok('退款后佣金置失效（¥' + (invalidRec.amountFen / 100).toFixed(2) + ' 不再计入已解冻）');
 
-  // 4.14 无提现接口（本期只记账）
+  // 4.13b 已发放的爱心值不回冲：退款后流水与余额都不变
+  const txsAfterRefund = loveOfOrder();
+  assert.strictEqual(txsAfterRefund.length, 1, '退款不应新增/删除爱心值流水');
+  assert.strictEqual(txsAfterRefund[0].amount, Math.round(cm.amountFen * 10 / 100), '已入账金额不变');
+  ok('已发放的爱心值不回冲（退款只让佣金失效，不扣减爱心值）');
+
+  // 4.14 无提现接口（单轨：现金出口只有换零钱）
   const wd = await call('POST', '/api/mp/distribute/withdraw', { amountFen: 100 });
   assert.notStrictEqual(wd.code, 0, '本期不应有提现接口');
-  ok('提现接口不存在（只记账）：' + wd.message);
+  ok('提现接口不存在（爱心值才是唯一可变现资产）：' + wd.message);
+
+  console.log('========================================================');
+  console.log('⑤ v0.5 爱心值账户（D2 页面数据源）');
+
+  // 5.1 汇总：账户余额 = 累计收入 − 累计消耗
+  mock._db().user.userId = A_ID;
+  const loveSum = await call('GET', '/api/mp/love/summary');
+  assert.strictEqual(loveSum.code, 0, '爱心值汇总应成功：' + loveSum.message);
+  assert.strictEqual(loveSum.data.loveRate, 10, '汇率应为 10');
+  assert.strictEqual(loveSum.data.withdrawEnabled, false, '爱心值不可提现');
+  assert.strictEqual(loveSum.data.exchangeEnabled, false, '兑换接口未上线');
+  assert.strictEqual(loveSum.data.balance, loveSum.data.totalIn - loveSum.data.totalOut,
+    '余额必须等于累计收入 − 累计消耗');
+  ok('爱心值汇总：余额 ' + loveSum.data.balance + ' / 累计获得 ' + loveSum.data.totalIn +
+    ' / 累计消耗 ' + loveSum.data.totalOut + ' / 汇率 10');
+
+  // 5.2 流水：类型文案 + 方向 + 随页返回汇总（翻页不用再打 summary）
+  const loveRecs = await call('GET', '/api/mp/love/records', { pageNum: 1, pageSize: 10 });
+  assert.ok(loveRecs.data.total >= 1, '流水不应为空');
+  assert.ok(loveRecs.data.summary, '流水应随页返回 summary');
+  assert.strictEqual(loveRecs.data.summary.balance, loveSum.data.balance, '随页汇总应与 summary 一致');
+  const firstTx = loveRecs.data.list[0];
+  assert.ok(firstTx.typeText, '应有类型文案');
+  assert.strictEqual(firstTx.directionText, '收入');
+  assert.strictEqual(firstTx.balanceAfter !== undefined, true, '应带逐笔余额快照');
+  ok('爱心值流水：' + loveRecs.data.total + ' 条，首条「' + firstTx.typeText + ' +' +
+    firstTx.amount + '」（随页返回汇总）');
+
+  // 5.3 按来源筛选（演示账户自带 commission / referral / self_deduct 三类种子流水）
+  const onlyReferral = await call('GET', '/api/mp/love/records', { type: 'referral', pageNum: 1, pageSize: 10 });
+  assert.strictEqual(onlyReferral.data.total, 1, '推荐奖励流水 1 条（种子）');
+  assert.strictEqual(onlyReferral.data.list[0].type, 'referral');
+  const onlyCommission = await call('GET', '/api/mp/love/records', { type: 'commission', pageNum: 1, pageSize: 10 });
+  assert.strictEqual(onlyCommission.data.total, 2, '卖货佣金流水 2 条（种子 1 + 本单 1）');
+  ok('爱心值流水分来源筛选：commission ' + onlyCommission.data.total + ' 条 / referral ' +
+    onlyReferral.data.total + ' 条');
+
+  // 5.4 逐笔余额衔接（页面上「余额 xxx」必须能对上账）
+  const asc = loveRecs.data.list.slice().sort(function (a, b) { return a.id - b.id; });
+  assert.strictEqual(asc[asc.length - 1].balanceAfter, loveSum.data.balance,
+    '最后一笔的余额快照应等于账户余额');
+  ok('逐笔余额衔接：末笔 balanceAfter ' + asc[asc.length - 1].balanceAfter + ' = 账户余额');
 
   console.log('========================================================');
   console.log('全部通过 ✅  共 ' + passed + ' 项断言');

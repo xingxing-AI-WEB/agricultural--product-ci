@@ -1,6 +1,10 @@
 /**
  * 我的
- * - 爱心口径（Q9）：爱心订单数 = 已完成订单数；爱心值 = 每完成 1 单 +1（只展示不抵扣）
+ * - 爱心值口径（v0.5 单轨）：佣金池份额不发现金，确认收货 + T+N 解冻时按汇率
+ *   （默认 1 元 = 10 爱心值）折算入账；数字以 /api/mp/love/summary 为准，
+ *   接口失败时回退到 profile.lovePoint（服务端同源的账户余额）。
+ *   旧口径「每完成 1 单 +1」已废止，勿再按订单数推算。
+ * - 爱心订单数 = 已完成订单数（只统计，不代表爱心值）
  * - 订单入口 4 个角标与订单列表各状态数量一致（来自服务端 order/count）
  */
 
@@ -8,6 +12,7 @@ const api = require('../../api/mp');
 const auth = require('../../utils/auth');
 const userStore = require('../../store/user');
 const config = require('../../config/index');
+const money = require('../../utils/money');
 const track = require('../../utils/track');
 const util = require('../../utils/util');
 
@@ -24,12 +29,16 @@ Page({
        * 原设计稿为「浅底 + stroke:#fff」，实测对比度约 1.1:1，肉眼几乎不可见；
        * 见《小程序端-待确认项与评审说明》事项 1（方案 B），此处按方案 B 落地。
        */
+      { key: 'love', name: '我的爱心值', icon: 'star', bg: '#FDF6E3', color: 'gold', url: '/pages/love/index' },
       { key: 'distribute', name: '邀请与佣金', icon: 'gift', bg: '#E4F1E9', color: 'green', url: '/pages/distribute/index' },
       { key: 'address', name: '收货地址', icon: 'location', bg: '#E4F1E9', color: 'green', url: '/pages/address-list/index' },
       { key: 'charity', name: '助残帮扶', icon: 'shield', bg: '#FBEEDD', color: 'green', url: '/pages/farmer-list/index' },
       { key: 'help', name: '帮助与客服', icon: 'headset', bg: '#E8F1FB', color: 'green', url: '' },
       { key: 'about', name: '关于我们', icon: 'info', bg: '#EFE9DC', color: 'green', url: '' },
     ],
+    // 爱心值展示（love/summary 优先，未回来前用 profile 兜底）
+    loveText: '-',
+    loveLoaded: false,
     // 农户中心入口（认证状态摘要）
     farmerTag: '农户入驻',
     farmerDesc: '完成助残农户认证，订单收益直达本人账户',
@@ -62,6 +71,7 @@ Page({
     this.loadProfile();
     this.loadBadges();
     this.loadFarmer();
+    this.loadLove();
   },
 
   onUnload: function () {
@@ -70,9 +80,34 @@ Page({
 
   onPullDownRefresh: function () {
     const self = this;
-    Promise.all([this.loadProfile(), this.loadBadges(), this.loadFarmer()]).then(function () {
+    Promise.all([
+      this.loadProfile(),
+      this.loadBadges(),
+      this.loadFarmer(),
+      this.loadLove(),
+    ]).then(function () {
       wx.stopPullDownRefresh();
     });
+  },
+
+  /**
+   * 爱心值余额：以账户接口为准（爱心值页与这里必须同源）
+   * 失败时不报错也不清零——保留 profile.lovePoint 兜底值，避免数字闪成 0。
+   */
+  loadLove: function () {
+    const self = this;
+    return api
+      .getLoveSummary()
+      .then(function (s) {
+        self.setData({
+          loveLoaded: true,
+          loveText: money.groupInt((s || {}).balance),
+        });
+        return s;
+      })
+      .catch(function () {
+        return null;
+      });
   },
 
   /** 农户中心入口摘要：未认证也照常展示，作为入驻入口 */
@@ -112,12 +147,17 @@ Page({
   /** 资料 → 视图状态（头像走绝对地址，服务端只存相对路径） */
   applyProfile: function (p) {
     const profile = p || null;
-    this.setData({
+    const patch = {
       profile: profile,
       profileDone: auth.profileCompleted(profile),
       avatarUrl: profile ? util.absoluteUrl(profile.avatar) : '',
       loading: false,
-    });
+    };
+    // 爱心值以 love/summary 为准；它还没回来之前，先用资料里的余额兜底，避免出现 0
+    if (!this.data.loveLoaded) {
+      patch.loveText = profile ? money.groupInt(profile.lovePoint) : '-';
+    }
+    this.setData(patch);
   },
 
   loadBadges: function () {
@@ -196,6 +236,12 @@ Page({
     wx.navigateTo({ url: '/pages/order-list/index?status=' + key });
   },
 
+  /** 头部爱心值数字 → 爱心值账户页 */
+  onLoveTap: function () {
+    track.track('mine_love_click', {}, 'mine');
+    wx.navigateTo({ url: '/pages/love/index' });
+  },
+
   onFunctionTap: function (e) {
     const item = e.currentTarget.dataset.item;
     track.track('mine_function_click', { function: item.key }, 'mine');
@@ -256,6 +302,8 @@ Page({
           profile: null,
           profileDone: false,
           avatarUrl: '',
+          loveText: '-',
+          loveLoaded: false,
           badges: { pay: 0, ship: 0, receive: 0, done: 0, total: 0 },
         });
         wx.showToast({ title: '已退出登录', icon: 'none' });

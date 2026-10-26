@@ -1,0 +1,174 @@
+/**
+ * 我的爱心值
+ *
+ * 口径与 server/src/loveValue.js 一致：
+ *   - 爱心值 = round(金额分 × 汇率 ÷ 100)，汇率读结算配置（默认 1 元 = 10 爱心值）
+ *   - 计入时机 = 确认收货 + T+N 解冻，与佣金同步，避免入账后再回冲
+ *   - 单轨：佣金份额不发现金，爱心值是推广员唯一可变现资产
+ *   - 现金出口只有「换零钱」（兑换接口属批次 3，本页只出按钮 + 即将开放提示）
+ *   - 已发放不回冲：入账后订单再退款不回收（属待客户确认项）；退款失效的佣金永不产生爱心值
+ *   - 余额 = 累计获得 − 累计消耗，逐笔流水 balanceAfter 与之衔接
+ *
+ * 文案约定：不出现「提现」，现金出口只说「换零钱」。
+ */
+
+const api = require('../../api/mp');
+const config = require('../../config/index');
+const money = require('../../utils/money');
+const track = require('../../utils/track');
+
+const PAGE_SIZE = config.LOVE.PAGE_SIZE || 10;
+const LOVE = config.LOVE;
+
+const TABS = [
+  { key: 'all', name: '全部' },
+  { key: 'commission', name: '卖货佣金' },
+  { key: 'referral', name: '推荐奖励' },
+  { key: 'self_deduct', name: '自购抵扣' },
+];
+
+/** 爱心值是整数，展示加千分位（不走 money.fen2yuan，那个是「分 → 元」） */
+const fmt = money.groupInt;
+
+/** 来源类型 → 图标（复用现有 icon 体系，无 heart 图标时用 star 兜底） */
+const TYPE_ICON = {
+  commission: 'wallet-green',
+  referral: 'gift-green',
+  self_deduct: 'cart-amber',
+  buy_bonus: 'star-gold',
+  exchange: 'wallet-ink3',
+};
+
+Page({
+  data: {
+    loading: true,
+    failed: false,
+
+    // 账户汇总
+    balanceText: '0',
+    totalInText: '0',
+    totalOutText: '0',
+    monthInText: '0',
+    recordCount: 0,
+    loveRate: 10,
+    exchangeEnabled: false,
+    exchangeTip: LOVE.EXCHANGE_TIP,
+    // 汇率文案：1 元 → N 爱心值（配置可改，不能写死 10）
+    rateText: '1 元 = 10 爱心值',
+
+    // 流水
+    tabs: TABS,
+    tab: 'all',
+    list: [],
+    pageNum: 1,
+    hasMore: false,
+    listLoading: false,
+  },
+
+  onLoad: function () {
+    track.track('page_view', { pageName: 'love' }, 'love');
+    this.load(true);
+  },
+
+  onUnload: function () {
+    track.flushOnUnload();
+  },
+
+  onPullDownRefresh: function () {
+    const self = this;
+    this.load(true).then(function () {
+      wx.stopPullDownRefresh();
+    });
+  },
+
+  onReachBottom: function () {
+    if (!this.data.hasMore || this.data.listLoading) return;
+    this.load(false);
+  },
+
+  /**
+   * 拉流水（响应体随页带 summary，翻页时余额不必再打一次接口）
+   * @param {boolean} reset 是否从第一页开始
+   */
+  load: function (reset) {
+    const self = this;
+    if (this.data.listLoading) return Promise.resolve();
+    const pageNum = reset ? 1 : this.data.pageNum + 1;
+    this.setData({ listLoading: true, failed: false });
+
+    return api
+      .getLoveRecords({ pageNum: pageNum, pageSize: PAGE_SIZE, type: this.data.tab })
+      .then(function (res) {
+        const sum = (res && res.summary) || {};
+        const rows = ((res && res.list) || []).map(function (t) {
+          return Object.assign({}, t, {
+            icon: TYPE_ICON[t.type] || 'star-gold',
+            sign: t.direction === 1 ? '+' : '-',
+            amountText: fmt(t.amount),
+            balanceAfterText: fmt(t.balanceAfter),
+            // 流水里只有收入带换算基数；消耗（兑换）不展示基数
+            hasBase: t.direction === 1 && Number(t.baseFen) > 0,
+            rateText: '1 元 = ' + (t.loveRate || 10) + ' 爱心值',
+            orderNoText: String(t.refNo || '').indexOf(':') > -1
+              ? String(t.refNo).split(':')[0]
+              : '',
+          });
+        });
+
+        const loveRate = Number(sum.loveRate) || 10;
+        self.setData({
+          loading: false,
+          failed: false,
+          listLoading: false,
+          balanceText: fmt(sum.balance),
+          totalInText: fmt(sum.totalIn),
+          totalOutText: fmt(sum.totalOut),
+          monthInText: fmt(sum.monthIn),
+          recordCount: Number(sum.records || 0),
+          loveRate: loveRate,
+          rateText: '1 元 = ' + loveRate + ' 爱心值',
+          exchangeEnabled: !!sum.exchangeEnabled,
+          list: reset ? rows : self.data.list.concat(rows),
+          pageNum: pageNum,
+          hasMore: !!(res && res.hasMore),
+        });
+        return res;
+      })
+      .catch(function () {
+        self.setData({ loading: false, listLoading: false, failed: true });
+        return null;
+      });
+  },
+
+  onTabTap: function (e) {
+    const key = e.currentTarget.dataset.key;
+    if (key === this.data.tab) return;
+    this.setData({ tab: key, list: [], pageNum: 1 });
+    track.track('love_tab', { tab: key }, 'love');
+    this.load(true);
+  },
+
+  onRetry: function () {
+    this.setData({ loading: true });
+    this.load(true);
+  },
+
+  /**
+   * 兑换入口：本期只出按钮（批次 3 才接兑换页）。
+   * exchangeEnabled 为 false 时明确告知「即将开放」，不做任何假跳转。
+   */
+  onExchange: function () {
+    track.track('love_exchange_tap', { enabled: this.data.exchangeEnabled }, 'love');
+    wx.showModal({
+      title: this.data.exchangeEnabled ? '兑换' : '兑换即将开放',
+      content: this.data.exchangeTip,
+      showCancel: false,
+      confirmText: '知道了',
+    });
+  },
+
+  /** 去分销页看佣金来源 */
+  onGoDistribute: function () {
+    wx.navigateTo({ url: '/pages/distribute/index' });
+  },
+});

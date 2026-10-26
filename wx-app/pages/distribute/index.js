@@ -1,11 +1,13 @@
 /**
  * 我的分销（邀请与佣金）
  *
- * 口径与后端 server/src/distribute.js 保持一致：
- *   - 一级分销，佣金 5%，计佣基数为商品金额（不含运费）
- *   - 邀请关系一级永久绑定，绑定后不可改
- *   - 订单完成后计提佣金，冻结 7 天
- *   - 本期只记账、不打款：页面不提供任何提现入口
+ * 口径与后端 server/src/distribute.js 一致：
+ *   - 一级分销，只此一层（结构级，不出现层级下拉）
+ *   - 佣金池比例来自结算配置层（运营端配置，L1/L2/L3 就近生效），未配置时显示「未配置」不兜默认值
+ *   - 计佣基数为商品金额（不含运费）；成交时定格进结算快照，事后改配置不影响历史订单
+ *   - 佣金池拆分：我有上级 → 我 80% / 上级 20%（推荐奖励）；我没有上级 → 我 100%
+ *   - 单轨口径：佣金份额不发现金，确认收货 + T+N 解冻时按汇率折算为爱心值
+ *   - 现金出口只有兑换（换零钱），属批次 3，本页不提供任何提现入口
  */
 
 const api = require('../../api/mp');
@@ -17,9 +19,16 @@ const PAGE_SIZE = 10;
 const TABS = [
   { key: 'all', name: '全部' },
   { key: '0', name: '冻结中' },
-  { key: '1', name: '可提现' },
+  { key: '1', name: '已解冻' },
   { key: '3', name: '已失效' },
 ];
+
+/** 记录上的定格比例（小数）→ 百分比文案：0.2 → '20%'，0.2555 → '25.55%' */
+function ratePct(rate) {
+  const bp = Math.round(Number(rate || 0) * 10000);
+  if (!bp) return '—';
+  return String(bp / 100) + '%';
+}
 
 Page({
   data: {
@@ -36,7 +45,10 @@ Page({
     inviterBindTimeText: '',
     inviteCount: 0,
     nextFreezeText: '',
-    rateText: '5%',
+    // 比例由结算配置层决定；未配置时后端下发「未配置」，前端不兜 5%
+    rateText: '未配置',
+    rateConfigured: false,
+    loveRate: 10,
     levelText: '一级',
     freezeDaysText: '7',
     rulesNote: '',
@@ -47,7 +59,7 @@ Page({
     frozenCount: 0,
     withdrawableText: '0.00',
     invalidText: '0.00',
-    // 本期只记账：服务端明确下发 false，前端据此隐藏提现
+    // 单轨：佣金永不发现金，服务端恒下发 false，前端据此不渲染任何提现入口
     withdrawEnabled: false,
 
     // 邀请码输入
@@ -111,7 +123,9 @@ Page({
           inviterBindTimeText: (me.inviter && me.inviter.bindTimeText) || '',
           inviteCount: me.inviteCount || 0,
           nextFreezeText: me.nextFreezeText || '',
-          rateText: rules.rateText || '5%',
+          rateText: rules.rateText || '未配置',
+          rateConfigured: !!rules.rateConfigured,
+          loveRate: rules.loveRate || 10,
           levelText: (rules.level || 1) === 1 ? '一级' : String(rules.level) + '级',
           freezeDaysText: String(rules.freezeDays || 7),
           rulesNote: rules.note || '',
@@ -149,6 +163,7 @@ Page({
           return Object.assign({}, r, {
             amountText: money.fen2yuan(r.amountFen),
             baseText: money.fen2yuan(r.baseFen),
+            rateText: ratePct(r.rate),
             statusClass: r.status === 0 ? 'dp-tag-amber' : r.status === 1 ? 'dp-tag-green' : 'dp-tag-gray',
           });
         });
@@ -168,6 +183,12 @@ Page({
 
   /** 弹层内容区阻止冒泡（catchtap 需要一个空处理器） */
   noop: function () {},
+
+  /** 跳转爱心值账户（单轨：佣金解冻后折算入账，唯一变现资产） */
+  onOpenLove: function () {
+    track.track('distribute_to_love', {}, 'distribute');
+    wx.navigateTo({ url: '/pages/love/index' });
+  },
 
   onRetry: function () {
     this.setData({ loading: true });

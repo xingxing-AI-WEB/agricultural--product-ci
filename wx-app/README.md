@@ -63,39 +63,46 @@ const ENV = 'prod';   // 生产后端，改 BASE_URL.prod 即可
 
 ```
 wx-app/
-├─ app.js / app.json / app.wxss      全局入口、16 页面注册、自定义导航栏、设计 Token
+├─ app.js / app.json / app.wxss      全局入口、25 页面注册、自定义导航栏、设计 Token
 ├─ project.config.json               开发者工具工程配置（touristappid / libVersion 3.5.0）
 ├─ config/index.js                   ENV、Mock 开关、业务常量、分类表、订单状态机、文案枚举
-├─ api/mp.js                         34 个接口，路径严格对齐开发文档第 7 章
+├─ api/mp.js                         54 个接口，路径严格对齐开发文档第 7 章
 ├─ mock/
-│  ├─ data.js                        8 农户 / 7 分类 / 16 商品(含 SKU) / 2 Banner / 地址 / 消息 / 热词
-│  └─ index.js                       Mock 路由表 + Storage 持久化 + 订单超时/自动发货/售后审核 sweep
+│  ├─ data.js                        8 农户 / 7 分类 / 26 商品(含 SKU) / 2 Banner / 地址 / 消息 / 热词
+│  ├─ shops.js                       门店 / 门店商品 / 履约口径
+│  ├─ settlement.js                  结算配置层（三科目 / 佣金池 / 汇率，未配置时降级）
+│  ├─ love.js                        爱心值账户与流水（幂等键 / 解冻记账 / 余额衔接）
+│  ├─ distribute.js                  一级分销（邀请码 / 佣金池拆分 / 自购抵扣）
+│  └─ index.js                       Mock 路由表 + Storage 持久化 + 订单超时/自动发货/售后审核/解冻 sweep
 ├─ store/                            极简发布订阅 Store：cart.js（购物车）/ user.js（用户与角标）
 ├─ utils/
 │  ├─ request.js                     统一请求：自动带 token、Mock 分流、401 静默重登重放
 │  ├─ auth.js                        wx.login 换 token（并发去重/过期判断）/ saveProfile（头像昵称填写能力）/ logout / relogin
-│  ├─ money.js                       金额：全链路以「分」传输，展示两位小数
+│  ├─ money.js                       金额：全链路以「分」传输，展示两位小数；groupInt 用于爱心值千分位
 │  ├─ util.js                        时间/倒计时/订单号/脱敏/节流
 │  ├─ track.js                        埋点（Mock 下 console + 缓冲）
-│  └─ icons.wxss                     278 个图标类（由 tools/gen_icons.py 生成，勿手改）
+│  └─ icons.wxss                     283 个图标类（由 tools/gen_icons.py 生成，勿手改）
 ├─ components/                       nav-bar / goods-card / goods-row / stepper / empty / sec-title
 ├─ custom-tab-bar/                   自定义 TabBar（4 项，购物车角标）
-├─ pages/                            16 个页面（home 首页 / category 分类 / goods-list 列表 /
-│                                    goods-detail 详情 / cart 购物车 / order-confirm 下单 /
-│                                    order-list 订单 / order-detail 订单详情 / refund-apply 售后 /
-│                                    mine 我的 / search 搜索 / farmer-list 助残专区 /
-│                                    farmer-story 农户故事 / address-list+address-edit 地址 /
-│                                    message 消息中心 / farmer-center 农户中心 /
-│                                    farmer-apply 农户认证 / farmer-income 收益账单 /
-│                                    farmer-material-log 材料访问记录）
+├─ pages/                            25 个页面，按区块：
+│                                    · 交易主链 12：home 首页 / category 分类 / goods-list 列表 /
+│                                      goods-detail 详情 / search 搜索 / shop-list 门店列表 /
+│                                      shop-detail 门店详情 / cart 购物车 / order-confirm 下单 /
+│                                      order-list 订单 / order-detail 订单详情 / refund-apply 售后
+│                                    · 个人中心 6：mine 我的 / address-list+address-edit 地址 /
+│                                      message 消息中心 / distribute 我的分销 / love 我的爱心值
+│                                    · 助残内容 2：farmer-list 助残专区 / farmer-story 农户故事
+│                                    · 农户侧 4：farmer-center 农户中心 / farmer-apply 农户认证 /
+│                                      farmer-income 收益账单 / farmer-material-log 材料访问记录
+│                                    · 说明 1：about 关于我们
 ├─ assets/images/                    19 张本地图（免域名白名单，可离线跑）
 ├─ tools/                            gen_icons.py / fetch_images.py / verify.py / smoke_mock.js /
 │                                    e2e_backend.js / render_preview.py / shoot_preview.py
 └─ preview/                          index.html（单页 HTML 预览）+ shots/（逐页截图）
 ```
 
-规模：41 个 js / 31 个 json / 20 个页面（各 4 文件）/ 6 个公共组件 / 39 个接口 ↔ 39 条 Mock 路由（同一份契约由 `server/` 真实实现）。
-页面分两段：**买家侧 16 页**（浏览 → 交易 → 售后 → 个人中心）+**农户侧 4 页**（认证 / 工作台 / 收益账单 / 材料留痕）。
+规模：54 个 js / 37 个 json / 25 个页面（各 4 文件）/ 6 个公共组件 / 54 个接口 ↔ 54 条 Mock 路由（同一份契约由 `server/` 真实实现）。
+页面分五类：**交易主链 12 页** + **个人中心 6 页**（含「我的分销」「我的爱心值」）+ **助残内容 2 页** + **农户侧 4 页** + **说明 1 页**（关于我们），合计 25 页。
 
 ---
 

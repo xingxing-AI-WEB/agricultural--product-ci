@@ -61,8 +61,8 @@ config.const = {
   // 购物车单 SKU 数量上限
   MAX_CART_QTY: 99,
 
-  // 爱心值：每完成 1 笔订单 +1（只展示不抵扣，Q9）
-  LOVE_POINT_PER_ORDER: 1,
+  // 爱心值：不再按「每完成 1 单 +1」计数（旧口径已废止）。
+  // 现行口径见 config.LOVE：佣金解冻时按金额 × 汇率折算，数据源 /api/mp/love/summary。
 
   // 搜索历史条数上限
   SEARCH_HISTORY_MAX: 10,
@@ -117,22 +117,29 @@ config.const = {
   },
 
   /* ---------------- v0.4 M4 一级分销（口径与后端 server/src/config.js 一致） ---------------- */
+  /* ---------------- 分销（M4）----------------
+   * 口径与后端一致（单轨）：佣金不发现金，解冻后按汇率折算为爱心值。
+   * 佣金比例没有前端常量：一律读 GET /api/mp/settlement/params（运营端配置），
+   * 未配置时服务端返回 null，页面显示「未配置」而不是兜一个默认比例。
+   */
   DIST: {
-    COMMISSION_RATE: 0.05,  // 一级分销佣金 5%
     LEVEL: 1,               // 只做一级
-    FREEZE_DAYS: 7,         // 完成后冻结 7 天
-    INCLUDE_FREIGHT: false, // 计佣基数为商品金额，不含运费
-    /** 本期只记账、不打款：true 时前端才会渲染提现入口 */
-    WITHDRAW_ENABLED: false,
+    FREEZE_DAYS: 7,         // 快照缺 T+N 时的兜底（真实值以快照为准）
     CODE_LENGTH: 6,
   },
 
-  /** 佣金状态 */
+  /** 佣金状态（status 1 = 解冻，此后按汇率转爱心值，不发现金） */
   COMMISSION_STATUS: {
     0: { text: '冻结中', tone: 'amber' },
-    1: { text: '可提现', tone: 'green' },
+    1: { text: '已解冻', tone: 'green' },
     2: { text: '已结算', tone: 'ink' },
     3: { text: '已失效', tone: 'ink3' },
+  },
+
+  /** 佣金池份额角色：直接推广员的份额 / 直属上级的推荐奖励（只此一层） */
+  COMMISSION_SHARE_ROLE: {
+    self: '推广份额',
+    upline: '推荐奖励',
   },
 
   COMMISSION_TYPE_LABEL: {
@@ -143,6 +150,31 @@ config.const = {
     5: '拉新奖励',
   },
 };
+
+/* ==================================================================
+ * 爱心值（单轨口径：推广员唯一可变现资产）
+ * 口径与后端 server/src/loveValue.js 一致：
+ *   爱心值 = round(金额分 × 汇率 ÷ 100)，汇率由运营端配置（默认 10，即 1 元 = 10 爱心值）
+ *   兑换（换零钱 / 公益捐赠）属批次 3，本期只出按钮占位，不调接口
+ * ================================================================== */
+config.LOVE = {
+  PAGE_SIZE: 10,
+  /** 兑换入口：后端兑换接口未上线前保持占位提示 */
+  EXCHANGE_PLACEHOLDER: true,
+  EXCHANGE_TIP: '兑换功能即将开放，届时可换零钱或捐给助残项目',
+  /** 流水来源/去向类型（与后端 love_transactions.type 枚举一一对应） */
+  TYPES: {
+    commission: { text: '卖货佣金', desc: '订单确认收货后佣金解冻折算', tone: 'green' },
+    referral: { text: '推荐奖励', desc: '直属上级的推荐奖励折算', tone: 'green' },
+    self_deduct: { text: '自购抵扣', desc: '复购自购时佣金池抵货款，同额折算', tone: 'amber' },
+    buy_bonus: { text: '买货赠送', desc: '活动期间买货额外赠送', tone: 'amber' },
+    exchange: { text: '兑换', desc: '兑换零钱 / 公益捐赠', tone: 'ink' },
+  },
+  /** 方向：1 收入 / -1 支出（与 server/src/loveValue.js 的 DIRECTION 同值，无负数冲正） */
+  DIRECTION: { IN: 1, OUT: -1 },
+  DIRECTION_TEXT: { 1: '收入', '-1': '支出' },
+};
+
 
 /** 一级分类（7 类，Q14 不做二级） */
 config.CATEGORIES = [
@@ -251,8 +283,10 @@ config.FARMER_INCOME_STATUS = {
 config.FARMER = {
   /** 收益账单分页大小 */
   INCOME_PAGE_SIZE: 10,
-  /** 农户到手比例（Mock 演示口径，与运营端 seed 的 0.68 对齐） */
-  INCOME_RATE: 0.68,
+  /*
+   * 农户到手比例不再有前端常量：口径 = 该行命中的「供货方科目」比例，
+   * 由运营端分账配置决定，页面如需展示走 GET /api/mp/settlement/params。
+   */
   /** 结算周期文案 */
   SETTLE_TEXT: 'T+1 人工结算',
 };

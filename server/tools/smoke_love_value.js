@@ -340,7 +340,11 @@ function mkOrder(no, userId, receiveDaysAgo) {
     assert.strictEqual(recs.list[0].directionText, '收入');
     const recsEmpty = await call('GET', '/api/mp/love/records', null, mpToken, { type: 'exchange' });
     assert.strictEqual(recsEmpty.total, 0, '按来源筛选应生效');
-    ok('GET /love/records：分页与来源筛选生效');
+    // 前端流水页翻页时余额/累计不必再打一次 summary
+    assert.ok(recs.summary, 'records 应随页返回 summary');
+    assert.strictEqual(recs.summary.balance, 400, 'summary.balance 应与账户余额一致');
+    assert.strictEqual(recs.summary.loveRate, 10);
+    ok('GET /love/records：分页与来源筛选生效（随页返回 summary）');
 
     const accounts = await call('GET', '/api/admin/love/accounts', null, operatorToken, { pageNum: 1, pageSize: 20 });
     assert.ok(accounts.total >= 1, '运营端应能看账户列表');

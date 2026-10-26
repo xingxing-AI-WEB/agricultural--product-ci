@@ -1,0 +1,276 @@
+/**
+ * Mock · 爱心值账户与流水
+ *
+ * 口径与后端 server/src/loveValue.js 一致：
+ *   - 爱心值 = round(金额分 × 汇率 ÷ 100)；汇率读结算配置（默认 1 元 = 10 爱心值）
+ *   - 幂等键 = (userId, type, refNo)，扫描可重复执行
+ *   - 账户余额 = 累计发放 − 累计消耗，且逐笔流水的 balanceAfter 与之衔接
+ *   - 佣金「解冻」时按到账金额折算计入（status 0 → 1 之后）；已失效的佣金永不产生爱心值
+ *   - 无负流水回冲：入账后订单再退款不回收（后端同口径，属待客户确认项）
+ *
+ * 单轨：爱心值是推广员唯一可变现资产，兑换（换零钱/捐赠）属批次 3，本期只展示。
+ */
+
+const config = require('../config/index');
+const util = require('../utils/util');
+const SET = require('./settlement');
+
+const LOVE = config.LOVE;
+const DIRECTION = LOVE.DIRECTION;
+
+function accountsOf(d) {
+  if (!d.loveAccounts) d.loveAccounts = [];
+  return d.loveAccounts;
+}
+
+function txsOf(d) {
+  if (!d.loveTransactions) d.loveTransactions = [];
+  return d.loveTransactions;
+}
+
+function findAccount(d, userId) {
+  const id = Number(userId || 0);
+  return accountsOf(d).filter(function (a) { return Number(a.userId) === id; })[0] || null;
+}
+
+function ensureAccount(d, userId) {
+  const id = Number(userId || 0);
+  let acc = findAccount(d, id);
+  if (acc) return acc;
+  const now = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+  acc = { userId: id, balance: 0, totalIn: 0, totalOut: 0, createTime: now, updateTime: now };
+  accountsOf(d).push(acc);
+  return acc;
+}
+
+function nextTxId(d) {
+  if (!d.seq) d.seq = {};
+  let maxId = 0;
+  txsOf(d).forEach(function (t) { maxId = Math.max(maxId, Number(t.id) || 0); });
+  d.seq.loveTx = Math.max(Number(d.seq.loveTx || 0), maxId) + 1;
+  return d.seq.loveTx;
+}
+
+function hasTx(d, userId, type, refNo) {
+  return txsOf(d).some(function (t) {
+    return Number(t.userId) === Number(userId) && t.type === type && String(t.refNo) === String(refNo);
+  });
+}
+
+/**
+ * 入账（幂等）
+ * @returns {object|null} 新建的流水；重复或金额为 0 返回 null
+ */
+function credit(d, input) {
+  const userId = Number(input.userId || 0);
+  const type = input.type;
+  const refNo = String(input.refNo || '');
+  if (!userId || !type || !refNo) return null;
+  if (hasTx(d, userId, type, refNo)) return null;
+
+  const loveRate = input.loveRate === undefined || input.loveRate === null ? SET.loveRate() : Number(input.loveRate);
+  const baseFen = Number(input.baseFen || 0);
+  const amount = input.amount !== undefined ? Number(input.amount) : Math.round(baseFen * loveRate / 100);
+  if (!(amount > 0)) return null;
+
+  const acc = ensureAccount(d, userId);
+  const meta = LOVE.TYPES[type] || { text: type };
+  const now = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+  acc.balance = Number(acc.balance || 0) + amount;
+  acc.totalIn = Number(acc.totalIn || 0) + amount;
+  acc.updateTime = now;
+
+  const tx = {
+    id: nextTxId(d),
+    userId: userId,
+    type: type,
+    typeText: meta.text,
+    direction: DIRECTION.IN,
+    directionText: LOVE.DIRECTION_TEXT[1],
+    amount: amount,
+    balanceAfter: acc.balance,
+    // 换算快照：事后改汇率不影响已入账
+    baseFen: baseFen,
+    baseText: (baseFen / 100).toFixed(2),
+    loveRate: loveRate,
+    refNo: refNo,
+    orderNo: input.orderNo || '',
+    remark: input.remark || meta.desc || '',
+    createTime: input.createTime || now,
+  };
+  txsOf(d).unshift(tx);
+  return tx;
+}
+
+/**
+ * 消耗（本批次无兑换接口，保留给批次 3 与种子数据构造）
+ * @returns {object|null} 余额不足返回 null
+ */
+function debit(d, input) {
+  const userId = Number(input.userId || 0);
+  const amount = Number(input.amount || 0);
+  const acc = ensureAccount(d, userId);
+  if (!(amount > 0) || Number(acc.balance || 0) < amount) return null;
+  const now = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+  acc.balance -= amount;
+  acc.totalOut = Number(acc.totalOut || 0) + amount;
+  acc.updateTime = now;
+  const tx = {
+    id: nextTxId(d),
+    userId: userId,
+    type: input.type || 'exchange',
+    typeText: (LOVE.TYPES[input.type || 'exchange'] || {}).text || '兑换',
+    direction: DIRECTION.OUT,
+    directionText: LOVE.DIRECTION_TEXT[-1],
+    amount: amount,
+    balanceAfter: acc.balance,
+    baseFen: 0,
+    baseText: '0.00',
+    loveRate: SET.loveRate(),
+    refNo: String(input.refNo || ''),
+    orderNo: '',
+    remark: input.remark || '',
+    createTime: now,
+  };
+  txsOf(d).unshift(tx);
+  return tx;
+}
+
+/**
+ * 到期计入：佣金解冻（status 0→1 由 DIST.sweepFreeze 完成）后折算爱心值
+ * 已失效（status 3）的佣金永不产生爱心值；幂等键带 shareRole，本人与上级各算各的。
+ * @returns {number} 本次新增流水数
+ */
+function runDue(d, now) {
+  let n = 0;
+  (d.commissionRecords || []).forEach(function (c) {
+    if (c.status !== 1 && c.status !== 2) return; // 只认已解冻/已结算
+    if (Number(c.toUserId) !== Number((d.user || {}).userId)) return; // Mock 单用户模型
+    const tx = credit(d, {
+      userId: c.toUserId,
+      type: c.shareRole === 'upline' ? 'referral' : 'commission',
+      refNo: c.orderNo + ':' + (c.shareRole || 'self'),
+      orderNo: c.orderNo,
+      baseFen: c.amountFen,
+      loveRate: c.loveRate || SET.loveRate(),
+      createTime: util.formatTime(c.freezeUntil || Date.now(), 'YYYY-MM-DD HH:mm:ss'),
+    });
+    if (tx) n += 1;
+  });
+  return n;
+}
+
+/** 从幂等键还原订单号：'20261020154403:self' → '20261020154403'（后端不下发 orderNo） */
+function orderNoOf(refNo) {
+  const s = String(refNo || '');
+  const i = s.indexOf(':');
+  return i > -1 ? s.slice(0, i) : s;
+}
+
+/** 汇总（字段与后端 loveValue.summaryOf 一致） */
+function summaryOf(d, userId) {
+  const acc = findAccount(d, userId);
+  const monthKey = util.formatTime(Date.now(), 'YYYY-MM');
+  const mine = txsOf(d).filter(function (t) { return Number(t.userId) === Number(userId); });
+  const monthIn = mine.filter(function (t) {
+    return t.direction === DIRECTION.IN && String(t.createTime).slice(0, 7) === monthKey;
+  }).reduce(function (s, t) { return s + t.amount; }, 0);
+
+  return {
+    userId: Number(userId),
+    balance: acc ? Number(acc.balance) : 0,
+    totalIn: acc ? Number(acc.totalIn) : 0,
+    totalOut: acc ? Number(acc.totalOut) : 0,
+    monthIn: monthIn,
+    loveRate: SET.loveRate(),
+    exchangeEnabled: SET.exchangeEnabled(),
+    // 单轨：佣金不发现金，爱心值的出口只有兑换（批次 3）
+    withdrawEnabled: false,
+    records: mine.length,
+  };
+}
+
+/** 流水视图（字段与后端 txView 一致） */
+function txView(t) {
+  return {
+    id: t.id,
+    type: t.type,
+    typeText: t.typeText || (LOVE.TYPES[t.type] || {}).text || '',
+    direction: t.direction,
+    directionText: t.directionText || LOVE.DIRECTION_TEXT[t.direction] || '',
+    amount: t.amount,
+    balanceAfter: t.balanceAfter,
+    baseFen: t.baseFen,
+    baseText: (Number(t.baseFen || 0) / 100).toFixed(2),
+    loveRate: t.loveRate,
+    refNo: t.refNo,
+    remark: t.remark,
+    createTime: t.createTime,
+  };
+}
+
+/** 我的流水（分页 + 按来源筛选） */
+function myRecords(d, userId, q) {
+  let list = txsOf(d).filter(function (t) { return Number(t.userId) === Number(userId); });
+  const type = q && q.type;
+  if (type && type !== 'all') {
+    list = list.filter(function (t) { return t.type === type; });
+  }
+  list.sort(function (a, b) { return Number(b.id) - Number(a.id); });
+  const pn = Math.max(1, parseInt(q && q.pageNum, 10) || 1);
+  const ps = Math.min(50, Math.max(1, parseInt(q && q.pageSize, 10) || LOVE.PAGE_SIZE));
+  const start = (pn - 1) * ps;
+  return {
+    list: list.slice(start, start + ps).map(txView),
+    total: list.length,
+    pageNum: pn,
+    pageSize: ps,
+    hasMore: start + ps < list.length,
+  };
+}
+
+/**
+ * 种子：给演示用户造 3 条历史流水（含三类来源），让页面空态之外也有内容可看
+ * 真实环境这些流水由分账引擎与佣金解冻产生，Mock 没有历史分账，故一次性铺底。
+ *
+ * 判定条件用「是否已有 SEED- 前缀流水」而不是「账户余额是否为 0」：
+ * 否则先发生真实入账（如跑一遍下单）就再也铺不上了，演示页会空得像坏了。
+ * 种子与真实流水互不干扰，两者可以叠加。
+ */
+function seed(d, userId) {
+  const acc = ensureAccount(d, userId);
+  const hasSeed = txsOf(d).some(function (t) {
+    return Number(t.userId) === Number(userId) && String(t.refNo).indexOf('SEED-') === 0;
+  });
+  if (hasSeed) return acc;
+  credit(d, {
+    userId: userId, type: 'commission', refNo: 'SEED-1', orderNo: '20261020154403',
+    baseFen: 5850, loveRate: 10, remark: '订单 20261020154403 佣金解冻折算',
+    createTime: '2026-10-21 09:12:00',
+  });
+  credit(d, {
+    userId: userId, type: 'referral', refNo: 'SEED-2', orderNo: '20261019100833',
+    baseFen: 1200, loveRate: 10, remark: '直属下级订单的推荐奖励折算',
+    createTime: '2026-10-20 20:05:00',
+  });
+  credit(d, {
+    userId: userId, type: 'self_deduct', refNo: 'SEED-3', orderNo: '20261018153921',
+    baseFen: 512, loveRate: 10, remark: '复购自购：佣金池抵货款同额折算',
+    createTime: '2026-10-19 11:30:00',
+  });
+  return acc;
+}
+
+module.exports = {
+  DIRECTION: DIRECTION,
+  findAccount: findAccount,
+  ensureAccount: ensureAccount,
+  credit: credit,
+  debit: debit,
+  runDue: runDue,
+  summaryOf: summaryOf,
+  txView: txView,
+  orderNoOf: orderNoOf,
+  myRecords: myRecords,
+  seed: seed,
+};

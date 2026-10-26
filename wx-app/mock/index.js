@@ -12,6 +12,8 @@ const D = require('./data');
 const S = require('./shops');
 const G = require('./geo');
 const DIST = require('./distribute');
+const SET = require('./settlement');
+const LOVE = require('./love');
 const util = require('../utils/util');
 
 /** v2：v0.4 社区履约 seed；升 key 使旧版（含快递订单）缓存整体失效 */
@@ -40,7 +42,6 @@ function buildDb() {
     messages: util.clone(D.MESSAGES),
     orders: D.buildInitialOrders(),
     user: util.clone(D.USER),
-    stats: { baseLoveOrderCount: 5, baseLovePoint: 123 }, // 历史累计（服务端维护）
     // 农户侧
     farmerSelf: util.clone(D.FARMER_SELF),
     farmerIncome: util.clone(D.FARMER_INCOME),
@@ -51,7 +52,13 @@ function buildDb() {
     // v0.4 M4 一级分销（只记账）
     distributors: [],
     commissionRecords: [],
-    seq: { address: 100, order: 100, message: 100, materialLog: 100, pickup: 100, commission: 0 },
+    // v0.5 爱心值：账户 + 全量流水（与后端 love_accounts / love_transactions 同构）
+    loveAccounts: [],
+    loveTransactions: [],
+    seq: {
+      address: 100, order: 100, message: 100, materialLog: 100, pickup: 100,
+      commission: 0, loveTx: 0,
+    },
   };
 }
 
@@ -76,6 +83,10 @@ function load() {
       if (db.seq.commission === undefined) db.seq.commission = 0;
       if (!db.distributors) db.distributors = [];
       if (!db.commissionRecords) db.commissionRecords = [];
+      // v0.5 爱心值：旧缓存补齐（不破坏已有订单/购物车数据）
+      if (!db.loveAccounts) db.loveAccounts = [];
+      if (!db.loveTransactions) db.loveTransactions = [];
+      if (db.seq.loveTx === undefined) db.seq.loveTx = 0;
       if (db.user) {
         if (db.user.inviteCode === undefined) db.user.inviteCode = '';
         if (db.user.inviterUserId === undefined) db.user.inviterUserId = 0;
@@ -230,6 +241,8 @@ function sweep() {
   });
   if (sweepFarmerCert(d, now)) changed = true;
   if (DIST.sweepFreeze(d)) changed = true;
+  // 佣金解冻（0→1）后按汇率折算爱心值；幂等键含订单号+角色，重复扫描不会重复入账
+  if (LOVE.runDue(d, now)) changed = true;
   if (changed) save();
   return d;
 }
@@ -821,11 +834,15 @@ const routes = {
       nextFreezeText: nextFreezeText,
       summary: summary,
       rules: {
-        rateText: (D.COMMISSION_RATE * 100).toFixed(0) + '%',
+        // 比例来自结算配置层（运营端填写）；未配置时「未配置」，不兜默认值
+        rateText: SET.promoterRateText(),
+        rateConfigured: SET.isConfigured(),
         level: D.LEVEL,
-        freezeDays: D.FREEZE_DAYS,
-        includeFreight: D.INCLUDE_FREIGHT,
-        note: '一级分销，订单完成后佣金冻结 ' + D.FREEZE_DAYS + ' 天；本期只记账，未开放提现。',
+        freezeDays: SET.settleDays() || D.FREEZE_DAYS,
+        baseText: '商品实付金额（不含运费）',
+        loveRate: SET.loveRate(),
+        note: '一级分销：佣金在订单完成后冻结 ' + (SET.settleDays() || D.FREEZE_DAYS) +
+          ' 天，解冻后按 1 元 = ' + SET.loveRate() + ' 爱心值折算（不发现金）。',
       },
     });
   },
@@ -884,6 +901,37 @@ const routes = {
       me: self,
       summary: DIST.summaryOf(d, self.userId),
     });
+  },
+
+  /* ---------------- 分账展示参数（免登录） ---------------- */
+  /**
+   * 与后端 GET /api/mp/settlement/params 同构：只下发展示必需字段。
+   * 内部口径（供货方/平台科目、佣金池内部分配、技术服务费、税金、T+N）一律不下发。
+   */
+  'GET /api/mp/settlement/params': function () {
+    return ok(SET.paramsView());
+  },
+
+  /* ---------------- 爱心值 ---------------- */
+  'GET /api/mp/love/summary': function () {
+    sweep();
+    const d = load();
+    const userId = (d.user || {}).userId || 1;
+    LOVE.seed(d, userId);
+    const summary = LOVE.summaryOf(d, userId);
+    save();
+    return ok(summary);
+  },
+
+  'GET /api/mp/love/records': function (q) {
+    sweep();
+    const d = load();
+    const userId = (d.user || {}).userId || 1;
+    LOVE.seed(d, userId);
+    const page = LOVE.myRecords(d, userId, q || {});
+    page.summary = LOVE.summaryOf(d, userId);
+    save();
+    return ok(page);
   },
 
   /* ---------------- 地址 ---------------- */
@@ -1043,14 +1091,18 @@ const routes = {
 function profilePayload() {
   const d = load();
   const completed = d.orders.filter(function (o) { return o.status === 3; }).length;
+  // 爱心值改读账户余额（旧口径「每完成 1 单 +1」已废止），保证与 /api/mp/love/summary 同源
+  LOVE.seed(d, d.user.userId);
+  const love = LOVE.summaryOf(d, d.user.userId);
+  save();
   return {
     userId: d.user.userId,
     nickname: d.user.nickname,
     avatar: d.user.avatar,
     roleTag: d.user.roleTag,
     couponCount: d.user.couponCount,
-    loveOrderCount: d.stats.baseLoveOrderCount + completed,
-    lovePoint: d.stats.baseLovePoint + completed * config.const.LOVE_POINT_PER_ORDER,
+    loveOrderCount: completed,
+    lovePoint: love.balance,
     isLogin: d.user.isLogin,
   };
 }

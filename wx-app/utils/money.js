@@ -29,9 +29,19 @@ function fen2wan(fen) {
   return (Math.round(wan * 10) / 10).toString();
 }
 
+/**
+ * 整数千分位（爱心值是「个」，不是「分」，不能走 fen2yuan）
+ * 75620 → '75,620'
+ */
+function groupInt(n) {
+  const v = Math.round(Number(n) || 0);
+  return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
 module.exports = {
   fen2yuan,
   yuan2fen,
   formatPrice,
   fen2wan,
+  groupInt,
 };

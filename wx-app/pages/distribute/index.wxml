@@ -22,7 +22,7 @@
     <view class="dp-sum">
       <view class="dp-sum-lb">累计佣金（元）</view>
       <view class="dp-sum-n serif">{{totalText}}</view>
-      <view class="dp-sum-sub">{{levelText}}分销 · 佣金 {{rateText}} · 下单人完成订单后冻结 {{freezeDaysText}} 天</view>
+      <view class="dp-sum-sub">{{levelText}}分销 · 佣金池 {{rateText}} · 确认收货后冻结 {{freezeDaysText}} 天</view>
       <view class="dp-sum-grid">
         <view class="dp-sum-it">
           <view class="dp-sum-v">{{frozenText}}</view>
@@ -30,16 +30,16 @@
         </view>
         <view class="dp-sum-it">
           <view class="dp-sum-v">{{withdrawableText}}</view>
-          <view class="dp-sum-k">可提现</view>
+          <view class="dp-sum-k">已解冻</view>
         </view>
         <view class="dp-sum-it">
           <view class="dp-sum-v">{{invalidText}}</view>
           <view class="dp-sum-k">已失效</view>
         </view>
       </view>
-      <!-- 本期只记账：withdrawEnabled 为 false 时不渲染任何提现按钮 -->
+      <!-- 单轨：佣金份额不发现金，解冻时折算爱心值；withdrawEnabled 恒为 false，不渲染提现按钮 -->
       <view wx:if="{{withdrawEnabled}}" class="dp-sum-btn">申请提现</view>
-      <view wx:else class="dp-sum-lock">本期只记账，暂未开放提现</view>
+      <view wx:else class="dp-sum-lock">佣金不发现金：解冻时按 1 元 = {{loveRate}} 爱心值计入爱心账户</view>
     </view>
 
     <!-- 我的邀请码 -->
@@ -97,13 +97,16 @@
       </view>
       <view wx:for="{{list}}" wx:key="id" class="dp-item">
         <view class="dp-item-hd">
-          <view class="dp-item-t">{{item.typeName}}</view>
+          <view class="dp-item-t">
+            {{item.typeName}}
+            <text wx:if="{{item.shareRoleText}}" class="dp-item-role">{{item.shareRoleText}}</text>
+          </view>
           <view class="dp-item-amt">+{{item.amountText}}</view>
         </view>
         <view class="dp-item-meta">
           <text>订单 {{item.orderNo}}</text>
           <text class="dp-item-dot">·</text>
-          <text>商品金额 ¥{{item.baseText}} × {{item.rate * 100}}%</text>
+          <text>商品金额 ¥{{item.baseText}} × {{item.rateText}}</text>
         </view>
         <view class="dp-item-ft">
           <view class="dp-item-tag {{item.statusClass}}">{{item.statusText}}</view>
@@ -118,9 +121,12 @@
     <!-- 规则说明 -->
     <view class="dp-note">
       <view class="dp-note-p">· {{rulesNote}}</view>
-      <view class="dp-note-p">· 计佣基数为商品金额，不含配送费；自己下单不产生佣金。</view>
-      <view class="dp-note-p">· 邀请关系为一级且永久绑定，避免重复返佣；订单退款后该笔佣金失效。</view>
+      <view class="dp-note-p">· 计佣基数为商品金额（不含配送费），比例取自平台结算配置，成交时定格，事后调整不影响历史订单。</view>
+      <view class="dp-note-p">· 佣金池归属只有一层：我有推荐人时，按平台配置的推荐奖励比例分给推荐人，其余归我；我没有推荐人时全部归我。自购复购时佣金池直接抵扣货款，不再发放。</view>
+      <view class="dp-note-p">· 佣金不发现金：解冻时按 1 元 = {{loveRate}} 爱心值折算入账，可在「我的爱心值」查看；兑换功能即将开放。</view>
+      <view class="dp-note-p">· 邀请关系一级且永久绑定，避免重复返佣；订单退款后该笔佣金失效，不产生爱心值。</view>
       <view wx:if="{{nextFreezeText}}" class="dp-note-p">· 最近一笔冻结佣金{{nextFreezeText}}。</view>
+      <view class="dp-note-link" bindtap="onOpenLove">查看我的爱心值 ›</view>
     </view>
   </block>
 

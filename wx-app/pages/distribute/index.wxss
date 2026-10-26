@@ -235,6 +235,13 @@
   font-weight: 600;
   color: #26231E;
 }
+/* 份额角色：推广份额 / 推荐奖励（只此一层，不分级） */
+.dp-item-role {
+  margin-left: 10rpx;
+  font-size: 19rpx;
+  font-weight: 400;
+  color: #A8A294;
+}
 .dp-item-amt {
   font-size: 32rpx;
   font-weight: 700;
@@ -298,6 +305,12 @@
   font-size: 21rpx;
   line-height: 1.75;
   color: #6F6A5E;
+}
+.dp-note-link {
+  margin-top: 18rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #2E6B4A;
 }
 
 /* ---------- 弹层 ---------- */

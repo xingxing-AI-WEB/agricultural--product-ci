@@ -31,9 +31,12 @@
         <view class="mine-stat-n serif">{{profile ? profile.couponCount : '-'}}</view>
         <view class="mine-stat-l">购物券</view>
       </view>
-      <view class="mine-stat-it">
-        <view class="mine-stat-n serif">{{profile ? profile.lovePoint : '-'}}</view>
-        <view class="mine-stat-l">爱心值</view>
+      <view class="mine-stat-it mine-stat-it-link" bindtap="onLoveTap">
+        <view class="mine-stat-n serif">{{loveText}}</view>
+        <view class="mine-stat-l">
+          爱心值
+          <view class="ic ic-chevron-right-white mine-stat-arr"></view>
+        </view>
       </view>
     </view>
   </view>

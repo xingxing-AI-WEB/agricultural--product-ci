@@ -1,0 +1,113 @@
+<view class="page">
+  <nav-bar mode="title" title="我的爱心值" back="{{true}}" bg="#FFFFFF" />
+
+  <view wx:if="{{loading}}" class="lv-body">
+    <view class="lv-sk sk"></view>
+    <view class="lv-sk lv-sk-sm sk"></view>
+  </view>
+
+  <view wx:elif="{{failed}}" class="lv-body">
+    <empty
+      icon="warn"
+      iconColor="ink3"
+      text="爱心值加载失败"
+      desc="请检查网络后重试"
+      actionText="重新加载"
+      bind:action="onRetry"
+    />
+  </view>
+
+  <block wx:else>
+    <!-- 余额卡 -->
+    <view class="lv-card">
+      <view class="lv-card-hd">
+        <view class="lv-card-lb">可用爱心值</view>
+        <view class="lv-card-btn" bindtap="onExchange">兑换</view>
+      </view>
+      <view class="lv-card-n">
+        <text class="lv-card-v serif">{{balanceText}}</text>
+        <view class="lv-card-ic ic ic-star-gold"></view>
+      </view>
+      <view class="lv-card-sub">累计获得 {{totalInText}} · 累计消耗 {{totalOutText}}</view>
+      <view class="lv-card-grid">
+        <view class="lv-card-it">
+          <view class="lv-card-gv serif">{{monthInText}}</view>
+          <view class="lv-card-gk">本月获得</view>
+        </view>
+        <view class="lv-card-it">
+          <view class="lv-card-gv serif">{{totalInText}}</view>
+          <view class="lv-card-gk">累计获得</view>
+        </view>
+        <view class="lv-card-it">
+          <view class="lv-card-gv serif">{{recordCount}}</view>
+          <view class="lv-card-gk">流水笔数</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 汇率与出口说明 -->
+    <view class="lv-rate">
+      <view class="ic ic-star-gold lv-rate-ic"></view>
+      <view class="lv-rate-txt">
+        <text class="lv-rate-strong">{{rateText}}</text>
+        <text>　佣金解冻时自动折算入账，兑换功能即将开放</text>
+      </view>
+    </view>
+
+    <!-- 来源筛选 -->
+    <view class="lv-tabs">
+      <view
+        wx:for="{{tabs}}"
+        wx:key="key"
+        class="lv-tab {{tab === item.key ? 'on' : ''}}"
+        data-key="{{item.key}}"
+        bindtap="onTabTap"
+      >{{item.name}}</view>
+    </view>
+
+    <!-- 流水 -->
+    <view class="lv-list">
+      <view wx:if="{{!list.length}}" class="lv-empty">
+        <empty
+          icon="gift"
+          iconColor="ink3"
+          text="{{tab === 'all' ? '还没有爱心值记录' : '该来源暂无记录'}}"
+          desc="{{tab === 'all' ? '好友通过你的邀请码下单、佣金解冻后，爱心值会出现在这里' : '换个来源看看'}}"
+        />
+      </view>
+
+      <view wx:for="{{list}}" wx:key="id" class="lv-item">
+        <view class="lv-item-icw">
+          <view class="ic ic-{{item.icon}} lv-item-ic"></view>
+        </view>
+        <view class="lv-item-main">
+          <view class="lv-item-hd">
+            <text class="lv-item-t">{{item.typeText}}</text>
+            <text class="lv-item-amt {{item.direction === 1 ? 'in' : 'out'}}">{{item.sign}}{{item.amountText}}</text>
+          </view>
+          <view wx:if="{{item.hasBase}}" class="lv-item-meta">
+            ¥{{item.baseText}} × {{item.rateText}}
+          </view>
+          <view wx:elif="{{item.orderNoText}}" class="lv-item-meta">订单 {{item.orderNoText}}</view>
+          <view class="lv-item-ft">
+            <text class="lv-item-date">{{item.createTime}}</text>
+            <text class="lv-item-bal">余额 {{item.balanceAfterText}}</text>
+          </view>
+        </view>
+      </view>
+
+      <view wx:if="{{listLoading}}" class="lv-more">加载中…</view>
+      <view wx:elif="{{!hasMore && list.length}}" class="lv-more">已经到底了</view>
+    </view>
+
+    <!-- 规则说明 -->
+    <view class="lv-note">
+      <view class="lv-note-p">· 爱心值不发现金，也不是余额：它只在平台内用于兑换零钱或捐赠助残项目，不可转让、不可提现。</view>
+      <view class="lv-note-p">· 入账时机为「确认收货 + 平台结算期」，与佣金同步解冻；退款失效的订单不产生爱心值。</view>
+      <view class="lv-note-p">· 每笔流水记下了入账当时的汇率与金额，事后平台调整汇率不影响已入账的爱心值。</view>
+      <view class="lv-note-p">· 爱心值从哪里来？<text class="lv-note-link" bindtap="onGoDistribute">查看我的分销 ›</text></view>
+    </view>
+  </block>
+
+  <view class="pb-bar"></view>
+</view>
