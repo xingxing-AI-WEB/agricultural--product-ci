@@ -259,13 +259,29 @@ function mkOrder(no, userId, receiveDaysAgo) {
     assert.strictEqual(d8.loveTransactions[0].type, 'buy_bonus');
     ok('买货赠送系数 50%：实付 ¥100 → 500 爱心值');
 
-    console.log('⑦ 幂等与余额校验');
+    console.log('⑦ 幂等、到账提醒与余额校验');
+
+    // 到账提醒：解冻发生在定时扫描里，用户不会在看某个页面时"顺手发现"，
+    // 所以每笔入账必须配一条站内消息，否则推广员永远不知道自己赚到了。
+    const fundMsgs = (d1.messages || []).filter(function (m) { return m.type === 'fund'; });
+    const inTxs = d1.loveTransactions.filter(function (t) { return t.direction === 1; });
+    assert.ok(inTxs.length > 0, '本用例应已产生入账流水');
+    assert.strictEqual(fundMsgs.length, inTxs.length, '每笔入账应有一条到账提醒');
+    assert.ok(/爱心值 \+\d+/.test(fundMsgs[0].title), '提醒标题应形如「卖货佣金 爱心值 +585」，实际：' + fundMsgs[0].title);
+    assert.ok(fundMsgs[0].content.indexOf('折算入账') > -1, '正文应说明折算口径');
+    assert.strictEqual(fundMsgs[0].read, false, '新消息应为未读');
+    assert.ok(fundMsgs[0].userId > 0, '消息应带收件人（受益推广员，不是当前登录用户）');
+    ok('到账提醒：' + inTxs.length + ' 笔入账 → ' + fundMsgs.length + ' 条消息（「' + fundMsgs[0].title + '」）');
+
+    const msgBefore = fundMsgs.length;
     const before = d1.loveTransactions.length;
     loveValue.runDue(d1, Date.now());
     loveValue.runDue(d1, Date.now());
     assert.strictEqual(d1.loveTransactions.length, before, '重复执行不应重复入账');
     assert.strictEqual(loveValue.findAccount(d1, 7).balance, 160, '余额不变');
-    ok('幂等：重复跑扫描不重复入账（按 userId + 来源 + 单号去重）');
+    assert.strictEqual((d1.messages || []).filter(function (m) { return m.type === 'fund'; }).length,
+      msgBefore, '幂等重跑不应重复推到账提醒');
+    ok('幂等：重复跑扫描不重复入账、不重复推消息（userId + 来源 + 单号去重）');
 
     const check1 = loveValue.verify(d1);
     assert.strictEqual(check1.balanced, true, '正常数据应天平');
@@ -329,6 +345,14 @@ function mkOrder(no, userId, receiveDaysAgo) {
     assert.strictEqual(sum.loveRate, 10, '应下发汇率');
     assert.strictEqual(sum.withdrawEnabled, false, '不开放提现（唯一出口是换零钱）');
     ok('GET /love/summary：余额 400 / 本月累计 400 / 汇率 10（提现关闭）');
+
+    // 到账提醒必须真的能送到 C 端：解冻是扫描触发的，用户不会主动刷新爱心值页
+    const msgs = await call('GET', '/api/mp/message/list', null, mpToken, { type: 'fund' });
+    const hit = msgs.list.filter(function (m) { return m.title.indexOf('爱心值') > -1; })[0];
+    assert.ok(hit, '消息中心应能读到爱心值到账提醒');
+    assert.strictEqual(hit.read, false, '刚到账的提醒应为未读');
+    assert.ok(msgs.unread >= 1, '未读计数应包含该提醒');
+    ok('消息中心：fund 分类可见「' + hit.title + '」，未读 ' + msgs.unread + ' 条');
 
     const unauth = await api('GET', '/api/mp/love/summary');
     assert.strictEqual(unauth.code, 40101, '未登录应被拦（40101）');

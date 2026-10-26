@@ -22,6 +22,7 @@
 const config = require('./config');
 const rules = require('./rules');
 const util = require('./util');
+const notify = require('./notify');
 const settlementConfig = require('./settlementConfig');
 
 const BIZ = config.BIZ;
@@ -156,6 +157,18 @@ function credit(d, input) {
     createTime: ts,
   };
   txsOf(d).unshift(tx);
+
+  // 到账提醒：单轨下爱心值是佣金唯一的可见形态。
+  // 解冻发生在定时扫描里，用户不会在看某个页面时「顺手发现」，
+  // 不推这条消息，推广员永远不知道自己赚到了。
+  // 幂等已由上面的 hasTx 保证，同单同来源不会重复提醒。
+  notify.push(
+    d, userId, notify.TYPE.FUND,
+    tx.typeText + ' 爱心值 +' + amount,
+    '订单 ' + (tx.refNo || '本单') + ' 已按 1 元 = ' + loveRate +
+      ' 爱心值折算入账，当前余额 ' + acc.balance +
+      ' 爱心值。爱心值可在平台内兑换零钱或捐赠助残项目。'
+  );
   return tx;
 }
 

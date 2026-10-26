@@ -619,6 +619,22 @@ const VALID = {
     '最后一笔的余额快照应等于账户余额');
   ok('逐笔余额衔接：末笔 balanceAfter ' + asc[asc.length - 1].balanceAfter + ' = 账户余额');
 
+  // 5.5 到账提醒：解冻由扫描触发，用户不会主动刷新爱心值页，必须推站内消息
+  const fundMsgs = await call('GET', '/api/mp/message/list', { type: 'fund' });
+  assert.strictEqual(fundMsgs.code, 0);
+  const loveMsg = (fundMsgs.data.list || []).filter(function (m) {
+    return String(m.title).indexOf('爱心值 +') > -1;
+  })[0];
+  assert.ok(loveMsg, '消息中心应有爱心值到账提醒');
+  assert.strictEqual(loveMsg.read, false, '刚到账的提醒应为未读');
+  assert.ok(String(loveMsg.content).indexOf('折算入账') > -1, '正文应说明折算口径');
+  // 铺底三条（SEED-）走 silent，不该出现在消息里，否则真实业务提醒会被盖住
+  const seedLeak = (fundMsgs.data.list || []).filter(function (m) {
+    return String(m.content).indexOf('SEED-') > -1;
+  });
+  assert.strictEqual(seedLeak.length, 0, '铺底数据不应推到账提醒');
+  ok('到账提醒：fund 分类「' + loveMsg.title + '」，铺底数据静默（未读 ' + fundMsgs.data.unread + '）');
+
   console.log('========================================================');
   console.log('⑥ v0.5 D5/D6 推广承诺与自购抵扣');
 

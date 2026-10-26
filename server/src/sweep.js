@@ -14,6 +14,7 @@ const store = require('./store');
 const rules = require('./rules');
 const util = require('./util');
 const fulfill = require('./fulfill');
+const notify = require('./notify');
 
 const AUTO_SHIP_AFTER_MS = 60 * 1000;
 const AUTO_CERT_APPROVE_AFTER_MS = 20 * 1000;
@@ -58,17 +59,13 @@ function mockAccept(d, order) {
   }
 }
 
+/**
+ * 推给当前登录用户（订单 / 认证这类由请求上下文驱动的场景）
+ * 爱心值到账不走这里：它由 loveValue 触发，收件人是受益人而不是当前用户，
+ * 见 notify.push()。
+ */
 function pushMessage(d, type, title, content) {
-  d.seq.message += 1;
-  d.messages.unshift({
-    msgId: d.seq.message,
-    userId: d.user.userId,
-    type: type,
-    title: title,
-    content: content,
-    time: util.formatTime(Date.now()),
-    read: false,
-  });
+  notify.pushToCurrent(d, type, title, content);
 }
 
 /** ① / ③ / ④ */

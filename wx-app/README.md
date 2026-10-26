@@ -32,7 +32,7 @@ cd ../server && npm install && node tools/setup_mysql.js && node src/app.js
 
 ```bash
 python tools/verify.py            # 静态校验：语法/路由/组件/图标/资源/接口对齐
-node tools/smoke_mock.js          # 链路自测：买家主链路回归 + 农户侧认证/账单/留痕（27 项断言）
+node tools/smoke_mock.js          # 链路自测：买家主链路 + 农户侧 + 分销拆分 + 爱心值/自购抵扣/到账提醒（74 项断言）
 node tools/e2e_backend.js         # 契约自测：用本工程真实 api/mp.js 打真实后端（37 项断言，需先起 server）
 python tools/render_preview.py    # 生成 preview/index.html（可浏览器直接打开，支持 ?page=N 看单页）
 python tools/shoot_preview.py     # 无头 Chrome 逐页截图到 preview/shots/
@@ -146,7 +146,7 @@ wx-app/
 
 ```bash
 python tools/verify.py            # 必须「全部校验通过 ✅」
-node tools/smoke_mock.js          # 必须「全部通过 ✅ 共 27 项断言」（Mock 层）
+node tools/smoke_mock.js          # 必须「全部通过 ✅ 共 74 项断言」（Mock 层）
 node tools/e2e_backend.js         # 必须「全部通过 ✅ 共 37 项断言」（真实后端契约，需先起 server）
 python tools/render_preview.py    # 必须「全部页面渲染自检通过 ✅」
 ```

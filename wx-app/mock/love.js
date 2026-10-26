@@ -61,6 +61,29 @@ function hasTx(d, userId, type, refNo) {
  * 入账（幂等）
  * @returns {object|null} 新建的流水；重复或金额为 0 返回 null
  */
+/**
+ * 到账提醒（与后端 notify.push 同口径）
+ *
+ * 解冻由扫描触发，用户不会在看某个页面时"顺手发现"，
+ * 不推这条消息，推广员永远不知道自己赚到了。
+ * Mock 是单用户环境，消息不带 userId（与 mock 消息中心结构一致）。
+ */
+function pushFundMessage(d, typeText, amount, refNo, loveRate, balance) {
+  if (!Array.isArray(d.messages)) d.messages = [];
+  if (!d.seq) d.seq = {};
+  if (d.seq.message === undefined) d.seq.message = d.messages.length;
+  d.seq.message += 1;
+  d.messages.unshift({
+    msgId: d.seq.message,
+    type: 'fund',
+    title: typeText + ' 爱心值 +' + amount,
+    content: '订单 ' + (refNo || '本单') + ' 已按 1 元 = ' + loveRate +
+      ' 爱心值折算入账，当前余额 ' + balance + ' 爱心值。爱心值可在平台内兑换零钱或捐赠助残项目。',
+    time: util.formatTime(Date.now()),
+    read: false,
+  });
+}
+
 function credit(d, input) {
   const userId = Number(input.userId || 0);
   const type = input.type;
@@ -99,6 +122,10 @@ function credit(d, input) {
     createTime: input.createTime || now,
   };
   txsOf(d).unshift(tx);
+  // 铺底数据不推提醒：3 条种子会把消息中心刷成同名的「爱心值 +N」，反而盖住真实业务
+  if (!input.silent) {
+    pushFundMessage(d, meta.text, amount, refNo, loveRate, acc.balance);
+  }
   return tx;
 }
 
@@ -243,20 +270,21 @@ function seed(d, userId) {
     return Number(t.userId) === Number(userId) && String(t.refNo).indexOf('SEED-') === 0;
   });
   if (hasSeed) return acc;
+  // 铺底三条：silent 不推消息（真实入账才会提醒）
   credit(d, {
     userId: userId, type: 'commission', refNo: 'SEED-1', orderNo: '20261020154403',
     baseFen: 5850, loveRate: 10, remark: '订单 20261020154403 佣金解冻折算',
-    createTime: '2026-10-21 09:12:00',
+    createTime: '2026-10-21 09:12:00', silent: true,
   });
   credit(d, {
     userId: userId, type: 'referral', refNo: 'SEED-2', orderNo: '20261019100833',
     baseFen: 1200, loveRate: 10, remark: '直属下级订单的推荐奖励折算',
-    createTime: '2026-10-20 20:05:00',
+    createTime: '2026-10-20 20:05:00', silent: true,
   });
   credit(d, {
     userId: userId, type: 'self_deduct', refNo: 'SEED-3', orderNo: '20261018153921',
     baseFen: 512, loveRate: 10, remark: '复购自购：佣金池抵货款同额折算',
-    createTime: '2026-10-19 11:30:00',
+    createTime: '2026-10-19 11:30:00', silent: true,
   });
   return acc;
 }
