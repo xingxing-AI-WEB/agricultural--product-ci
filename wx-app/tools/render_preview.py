@@ -670,12 +670,14 @@ PAGE_DATA = {
                     {'key': 'all', 'name': '全部订单', 'icon': 'file-text'}],
         'functions': [
             {'key': 'love', 'name': '我的爱心值', 'icon': 'star', 'bg': '#FDF6E3', 'color': 'gold'},
+            {'key': 'distribute', 'name': '邀请与佣金', 'icon': 'gift', 'bg': '#E4F1E9', 'color': 'green'},
+            {'key': 'message', 'name': '消息中心', 'icon': 'bell', 'bg': '#E8F1FB', 'color': 'green'},
             {'key': 'address', 'name': '收货地址', 'icon': 'location', 'bg': '#E4F1E9', 'color': 'green'},
             {'key': 'charity', 'name': '助残帮扶', 'icon': 'shield', 'bg': '#FBEEDD', 'color': 'green'},
             {'key': 'help', 'name': '帮助与客服', 'icon': 'headset', 'bg': '#E8F1FB', 'color': 'green'},
             {'key': 'about', 'name': '关于我们', 'icon': 'info', 'bg': '#EFE9DC', 'color': 'green'},
         ],
-        'loveText': '756', 'loveLoaded': True,
+        'loveText': '756', 'loveLoaded': True, 'msgUnread': 3,
         'loading': False,
     },
     'pages/order-list/index': {

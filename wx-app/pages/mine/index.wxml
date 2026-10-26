@@ -86,6 +86,7 @@
         <view class="ic ic-{{item.icon}}-{{item.color}} mine-row-icn"></view>
       </view>
       <text class="mine-row-lb">{{item.name}}</text>
+      <view wx:if="{{item.key === 'message' && msgUnread > 0}}" class="mine-row-num">{{msgUnread > 99 ? '99+' : msgUnread}}</view>
       <view class="ic ic-chevron-right-ink3 mine-row-arr"></view>
     </view>
   </view>

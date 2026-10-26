@@ -338,6 +338,21 @@
   height: 27rpx;
 }
 
+/* 消息中心未读数：与订单入口角标同色系，但用行内胶囊（不压在图标上） */
+.mine-row-num {
+  min-width: 32rpx;
+  height: 32rpx;
+  padding: 0 9rpx;
+  border-radius: 999rpx;
+  background: #D64541;
+  color: #fff;
+  font-size: 19rpx;
+  line-height: 32rpx;
+  text-align: center;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
 /* ---------------- 农户中心入口 ---------------- */
 .mine-farmer {
   display: flex;

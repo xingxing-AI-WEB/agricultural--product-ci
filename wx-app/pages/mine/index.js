@@ -31,6 +31,12 @@ Page({
        */
       { key: 'love', name: '我的爱心值', icon: 'star', bg: '#FDF6E3', color: 'gold', url: '/pages/love/index' },
       { key: 'distribute', name: '邀请与佣金', icon: 'gift', bg: '#E4F1E9', color: 'green', url: '/pages/distribute/index' },
+      /*
+       * 消息中心：设计稿只给了首页铃铛一个入口，但「我的」是用户最常停留的页面，
+       * 爱心值到账提醒（fund 类站内信）如果只能从首页进，等于没有入口。
+       * 这里复用同一份未读数（store/user 的 unreadMessage），不额外打接口。
+       */
+      { key: 'message', name: '消息中心', icon: 'bell', bg: '#E8F1FB', color: 'green', url: '/pages/message/index' },
       { key: 'address', name: '收货地址', icon: 'location', bg: '#E4F1E9', color: 'green', url: '/pages/address-list/index' },
       { key: 'charity', name: '助残帮扶', icon: 'shield', bg: '#FBEEDD', color: 'green', url: '/pages/farmer-list/index' },
       { key: 'help', name: '帮助与客服', icon: 'headset', bg: '#E8F1FB', color: 'green', url: '' },
@@ -39,6 +45,8 @@ Page({
     // 爱心值展示（love/summary 优先，未回来前用 profile 兜底）
     loveText: '-',
     loveLoaded: false,
+    // 消息中心未读数（与首页铃铛同源：store 缓存 + app.refreshUnread）
+    msgUnread: 0,
     // 农户中心入口（认证状态摘要）
     farmerTag: '农户入驻',
     farmerDesc: '完成助残农户认证，订单收益直达本人账户',
@@ -58,6 +66,8 @@ Page({
     this.setData({
       statusBarHeight: g.statusBarHeight || 20,
       navBarHeight: g.navBarHeight || 44,
+      // 先用缓存值上屏，避免未读数从 0 闪成 N
+      msgUnread: userStore.getUnread(),
     });
     const cached = userStore.getProfile();
     if (cached) this.setData({ profile: cached });
@@ -72,6 +82,7 @@ Page({
     this.loadBadges();
     this.loadFarmer();
     this.loadLove();
+    this.loadUnread();
   },
 
   onUnload: function () {
@@ -85,9 +96,29 @@ Page({
       this.loadBadges(),
       this.loadFarmer(),
       this.loadLove(),
+      this.loadUnread(),
     ]).then(function () {
       wx.stopPullDownRefresh();
     });
+  },
+
+  /**
+   * 消息未读数：复用 app.refreshUnread（内部打 message/list 并回写 store），
+   * 首页铃铛与这里读的是同一个 store 字段，不会出现两处数字不一致。
+   */
+  loadUnread: function () {
+    const self = this;
+    const app = getApp();
+    if (!app || !app.refreshUnread) return Promise.resolve(0);
+    return app
+      .refreshUnread()
+      .then(function (n) {
+        self.setData({ msgUnread: n || 0 });
+        return n;
+      })
+      .catch(function () {
+        return 0;
+      });
   },
 
   /**
@@ -283,6 +314,7 @@ Page({
           self.loadProfile();
           self.loadBadges();
           self.loadFarmer();
+          self.loadUnread();
         })
         .catch(function () {});
       return;
@@ -304,6 +336,7 @@ Page({
           avatarUrl: '',
           loveText: '-',
           loveLoaded: false,
+          msgUnread: 0,
           badges: { pay: 0, ship: 0, receive: 0, done: 0, total: 0 },
         });
         wx.showToast({ title: '已退出登录', icon: 'none' });
