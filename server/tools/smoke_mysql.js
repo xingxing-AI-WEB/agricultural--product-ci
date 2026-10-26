@@ -220,6 +220,7 @@ async function reachable() {
       );
       assert.strictEqual(Number(newTables[0].n), 4,
         'settlement_configs / settlement_snapshots / love_accounts / love_transactions 应已建表');
+      ok('分账与爱心值 4 张新表已随 schema.sql 建出（老库升级请用 setup_mysql.js --schema-only）');
 
       // 删除类操作必须真的删库：路由层用的是 `d.addresses = d.addresses.filter(...)`
       // 这种「整份替换集合」写法，早期 MySQL 驱动会漏掉删除（删了地址刷新又回来）

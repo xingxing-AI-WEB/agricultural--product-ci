@@ -111,8 +111,9 @@ const L1 = {
     ok('免登录可访问；未配置返回 pending + 空比例（不报错、不填 0）');
 
     assert.strictEqual(init.loveRate, 10, '爱心值汇率有安全默认（1 元 = 10 爱心值）');
-    assert.strictEqual(init.exchangeEnabled, true, '兑换开关默认开启');
-    ok('汇率与兑换开关有默认值，未配置也能展示');
+    // 兑换接口属批次 3，本期不存在：开关默认必须是关闭，与 Mock 口径一致
+    assert.strictEqual(init.exchangeEnabled, false, '兑换开关默认关闭（接口未上线）');
+    ok('汇率与兑换开关有默认值，未配置也能展示（兑换默认关闭）');
 
     INTERNAL_FIELDS.forEach(function (f) {
       assert.strictEqual(init[f], undefined, 'C 端不应下发内部口径字段：' + f);

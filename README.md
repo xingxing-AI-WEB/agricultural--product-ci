@@ -31,6 +31,13 @@ node tools/migrate_v04.js --dry-run   # 先看会执行什么（只读，不落�
 node tools/migrate_v04.js             # 实际执行：建 7 表 + 加 17 字段 + 加 5 索引
 node tools/smoke_mysql.js             # 验证迁移结果
 
+# 1c) ⚠️ 老库升级到 v0.5（分账 + 爱心值）必做，否则爱心值/结算接口会报「表不存在」
+#     只补结构、不动数据：建 4 张新表（settlement_configs / settlement_snapshots /
+#     love_accounts / love_transactions）+ 给 commission_records 补 share_role 列。
+#     ⚠️ 不要用不带参数的 setup_mysql.js 升级老库——它会 store.reset() 清空并重灌种子。
+node tools/backup_db.js                     # 先备份（写 server/backups/，保留 14 份）
+node tools/setup_mysql.js --schema-only     # 只补结构：建缺的表 + 补缺的列，数据原样
+
 # 2) 运营端（二选一）
 npm.cmd run build --prefix admin      # 免构建：构建后直接访问 http://127.0.0.1:8080/（后端托管 dist）
 cd admin && npm install && npm run dev   # 或开发模式：http://localhost:5173（vite proxy /api → 8080）
@@ -77,11 +84,11 @@ cd server && node tools/smoke_distribute.js  # v0.4 一级分销 39 项（邀请
 cd server && node tools/smoke_settlement_config.js  # 分账配置 23 项（三层就近生效 / 校验 / 审计 / 回滚 / 试算）
 cd server && node tools/smoke_settlement_snapshot.js  # 结算快照 9 项（成交定格 / 未配置挂起 / 命中链 / 一单一快照）
 cd server && node tools/smoke_mp_settlement_params.js  # C 端展示参数 8 项（免登录 / 字段最小集 / 未配置降级 / 即时生效）
-cd server && node tools/smoke_commission_split.js     # 佣金池拆分 19 项（支付即推广员 / A→B→C→D 拆分 / 自购抵扣 / 单轨）
-cd server && node tools/smoke_love_value.js           # 爱心值账户 19 项（10:1 换算 / 解冻计入 / 失效不计入 / 余额校验）
+cd server && node tools/smoke_commission_split.js     # 佣金池拆分 20 项（支付即推广员 / A→B→C→D 拆分 / 自购抵扣 / 单轨）
+cd server && node tools/smoke_love_value.js           # 爱心值账户 21 项（10:1 换算 / 解冻计入 / 失效不计入 / 到账提醒 / 余额校验）
 cd server && node tools/smoke_settlement_engine.js    # 自动分账 20 项（到期分账 / 补算 / 退款回冲 / 收款方恒 2）
 cd server && node tools/smoke_goods_l3_cleanup.js     # 单品覆盖与清理 16 项（L3 就近命中 / 售罄停分发 / 硬编码清零）
-cd server && node tools/smoke_mysql.js       # MySQL 存储 17 项（无镜像 / 持久化 / SQL 直查 / 并发不超卖）
+cd server && node tools/smoke_mysql.js       # MySQL 存储 19 项（无镜像 / 持久化 / SQL 直查 / 新表建出 / 并发不超卖）
 cd wx-app && node tools/smoke_mock.js        # Mock 层 74 项（离线链路回归，含 M4 分销 + v0.5 爱心值/自购抵扣/到账提醒）
 cd wx-app && python tools/verify.py          # 静态校验：语法 / 路由 / 组件 / 图标 / 接口与 Mock 对齐
 cd wx-app && python tools/render_preview.py  # 25 页渲染自检（+2 个关键状态）+ 视觉预览
@@ -91,6 +98,13 @@ cd server && node tools/ui_check.js          # 运营端 UI 冒烟（需先构�
 ```
 
 > **后端合计 356 项断言**（67 + 66 + 23 + 9 + 20 + 20 + 21 + 8 + 39 + 16 + 38 + 12 + 10 + 7），小程序 Mock 层 74 项。
+> `smoke_mysql.js` 另有 19 项，只在 MySQL 驱动下跑（JSON 驱动自动 SKIP）。
+> 它会真的写数据（下单、扣库存到 0），**别指向开发库**：
+> ```bash
+> cd server
+> DB_NAME=xiangzhu_youxuan_smoke node tools/setup_mysql.js   # 一次性：建独立测试库
+> DB_NAME=xiangzhu_youxuan_smoke node tools/smoke_mysql.js   # 反复跑
+> ```
 > `tools/e2e_backend.js` 需独占 8080 端口；若本机已有后端在跑会主动 SKIP 并提示。
 >
 > **运营端 UI 冒烟怎么跑**（`seed_ui_host` 会自己把后端拉起来并造好演示数据，

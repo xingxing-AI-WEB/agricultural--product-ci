@@ -1181,27 +1181,51 @@ async function init() {
   return true;
 }
 
-/** 结构迁移：为已存在的库补齐安全相关列（幂等） */
+/**
+ * 结构迁移：为已存在的库补齐后加的列（幂等）
+ *
+ * 为什么必须有：schema.sql 里全是 `CREATE TABLE IF NOT EXISTS`，对**已建好的表**完全不生效。
+ * 表能补上（新表会建），但「给老表加一列」这件事 IF NOT EXISTS 管不了 ——
+ * 老库升级后会缺列，代码读不到就当作 undefined，表现为「功能静默失效」而不是报错。
+ * 每新增一列，这里都要登记一次（新装用户走 schema.sql，老库走这里）。
+ */
+const COLUMN_MIGRATIONS = [
+  {
+    table: 'admin_users',
+    columns: [
+      { name: 'mfa_secret', ddl: "ADD COLUMN `mfa_secret` VARCHAR(64) NOT NULL DEFAULT ''" },
+      { name: 'fail_count', ddl: 'ADD COLUMN `fail_count` INT NOT NULL DEFAULT 0' },
+      { name: 'locked_until', ddl: 'ADD COLUMN `locked_until` BIGINT NOT NULL DEFAULT 0' },
+      { name: 'password_updated_at', ddl: "ADD COLUMN `password_updated_at` VARCHAR(32) NOT NULL DEFAULT ''" },
+    ],
+  },
+  {
+    // 分账改造 T4：佣金记录要能回答「这笔归属谁」——本人 / 上级，运营端据此展示 shareRoleText
+    table: 'commission_records',
+    columns: [
+      { name: 'share_role', ddl: "ADD COLUMN `share_role` VARCHAR(16) NOT NULL DEFAULT ''" },
+    ],
+  },
+];
+
 async function ensureColumns() {
-  const wanted = [
-    { name: 'mfa_secret', ddl: "ADD COLUMN `mfa_secret` VARCHAR(64) NOT NULL DEFAULT ''" },
-    { name: 'fail_count', ddl: 'ADD COLUMN `fail_count` INT NOT NULL DEFAULT 0' },
-    { name: 'locked_until', ddl: 'ADD COLUMN `locked_until` BIGINT NOT NULL DEFAULT 0' },
-    { name: 'password_updated_at', ddl: "ADD COLUMN `password_updated_at` VARCHAR(32) NOT NULL DEFAULT ''" },
-  ];
-  try {
-    const rows = await query(
-      'SELECT `column_name` AS c FROM information_schema.`columns` WHERE `table_schema` = ? AND `table_name` = ?',
-      [config.mysql.database, 'admin_users']
-    );
-    const have = rows.map(function (r) { return r.c; });
-    for (let i = 0; i < wanted.length; i++) {
-      if (have.indexOf(wanted[i].name) > -1) continue;
-      await query('ALTER TABLE `admin_users` ' + wanted[i].ddl);
-      console.log('[store:mysql] 结构迁移：admin_users 新增列 ' + wanted[i].name);
+  for (let t = 0; t < COLUMN_MIGRATIONS.length; t++) {
+    const target = COLUMN_MIGRATIONS[t];
+    try {
+      const rows = await query(
+        'SELECT `column_name` AS c FROM information_schema.`columns` WHERE `table_schema` = ? AND `table_name` = ?',
+        [config.mysql.database, target.table]
+      );
+      const have = rows.map(function (r) { return r.c; });
+      for (let i = 0; i < target.columns.length; i++) {
+        const col = target.columns[i];
+        if (have.indexOf(col.name) > -1) continue;
+        await query('ALTER TABLE `' + target.table + '` ' + col.ddl);
+        console.log('[store:mysql] 结构迁移：' + target.table + ' 新增列 ' + col.name);
+      }
+    } catch (e) {
+      // 表还没建（首次 setup）时忽略，schema.sql 里已包含这些列
     }
-  } catch (e) {
-    // 表还没建（首次 setup）时忽略，schema.sql 里已包含这些列
   }
 }
 

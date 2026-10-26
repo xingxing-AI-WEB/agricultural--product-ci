@@ -33,8 +33,13 @@ cp .env.example .env      # Windows: copy .env.example .env
 npm install               # 安装 mysql2
 node tools/setup_mysql.js # 建库 + 建表（38 张）+ 灌种子数据；幂等可重复执行
 node tools/setup_mysql.js --app-user   # 可选：额外创建低权限应用账号 xz_app（仅业务表 CRUD）
+node tools/setup_mysql.js --schema-only # 已有数据的库升级：只补结构（建缺的表 + 补缺的列），不灌种子、不清库
 node src/app.js
 ```
+
+> ⚠️ 不带参数会执行 `store.reset()` —— **清空并重灌**业务数据，这是给新库用的。
+> 老库升级（例如 v0.5 的 4 张分账/爱心值表 + `commission_records.share_role` 列）请走
+> `--schema-only`，先 `node tools/backup_db.js` 备份。
 
 已有 JSON 演示数据想迁进来：`node tools/migrate_json_to_mysql.js`（默认读 `data/db.json`）。
 
@@ -187,7 +192,7 @@ server/
 │        ├─ goods.js     order.js      ├─ farmer.js / charity.js
 │        └─ stats.js     settlement.js ├─ message.js / system.js
 ├─ tools/
-│  ├─ setup_mysql.js      建库建表 + 灌种子（可 --app-user 建低权限账号）
+│  ├─ setup_mysql.js      建库建表 + 灌种子（--app-user 建低权限账号；--schema-only 老库只补结构不清数据）
 │  ├─ migrate_json_to_mysql.js  JSON → MySQL 数据迁移
 │  ├─ smoke_mysql.js      MySQL 存储自测（持久化 + 直连 SQL 校验）
 │  ├─ smoke_security.js   账号安全自测（scrypt / 口令策略 / TOTP / 登录锁定）

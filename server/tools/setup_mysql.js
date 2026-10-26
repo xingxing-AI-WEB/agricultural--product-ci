@@ -4,11 +4,14 @@
  * 用法：
  *   node tools/setup_mysql.js                 # 用 server/.env 或环境变量里的连接信息
  *   node tools/setup_mysql.js --app-user      # 额外创建低权限应用账号 xz_app
+ *   node tools/setup_mysql.js --schema-only   # 只补结构（建表 + 补列），不灌种子、不清库
  *
  * 说明：
  *   - 需要具备建库/建表权限的账号（一般是 root）
  *   - 幂等：库、表、种子数据都可重复执行（种子数据会覆盖同主键记录）
  *   - 只做「建库建表 + 灌种子」，不会 DROP 已有表，安全可重入
+ *   - ⚠️ 默认会走 store.reset() **清空并重灌业务数据**；已有数据的库只想升级结构，
+ *     必须加 --schema-only，否则数据会被种子覆盖
  */
 
 const fs = require('fs');
@@ -37,7 +40,8 @@ function splitStatements(sql) {
 
 async function main() {
   const withAppUser = process.argv.indexOf('--app-user') > -1;
-  console.log('MySQL 初始化');
+  const schemaOnly = process.argv.indexOf('--schema-only') > -1;
+  console.log('MySQL 初始化' + (schemaOnly ? '（仅结构，不动数据）' : ''));
   console.log('  连接：' + config.mysql.user + '@' + config.mysql.host + ':' + config.mysql.port);
   console.log('  目标库：' + config.mysql.database);
 
@@ -84,21 +88,47 @@ async function main() {
   const mysqlStore = require('../src/drivers/mysqlStore');
   // 结构迁移：为已存在的库补齐后加的列（首次建表时 schema.sql 已包含）
   await store.init();
-  await store.reset();
-  await mysqlStore.close();
 
-  const check = await mysql.createConnection(config.mysql);
-  try {
-    const [goods] = await check.query('SELECT COUNT(*) AS n FROM `goods`');
-    const [farmers] = await check.query('SELECT COUNT(*) AS n FROM `farmers`');
-    const [orders] = await check.query('SELECT COUNT(*) AS n FROM `orders`');
-    const [admins] = await check.query('SELECT COUNT(*) AS n FROM `admin_users`');
-    console.log('  种子数据：商品 ' + goods[0].n + ' / 农户 ' + farmers[0].n + ' / 订单 ' + orders[0].n + ' / 账号 ' + admins[0].n);
-  } finally {
-    await check.end();
+  if (schemaOnly) {
+    // 只补结构：绝不 reset，已有业务数据原样保留
+    await mysqlStore.close();
+    await report(true);
+    console.log('完成（--schema-only）：结构已与代码对齐，业务数据未改动');
+    return;
   }
 
+  await store.reset();
+  await mysqlStore.close();
+  await report(false);
+
   console.log('完成：现在可以执行 node src/app.js（默认 DB_DRIVER=mysql）');
+}
+
+/** 打印库内现状（表数 + 主要业务表行数），让人一眼看出「结构补齐了没有、数据还在不在」 */
+async function report(schemaOnly) {
+  const conn = await mysql.createConnection(config.mysql);
+  try {
+    const [tables] = await conn.query(
+      'SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = ?',
+      [config.mysql.database]
+    );
+    const [goods] = await conn.query('SELECT COUNT(*) AS n FROM `goods`');
+    const [farmers] = await conn.query('SELECT COUNT(*) AS n FROM `farmers`');
+    const [orders] = await conn.query('SELECT COUNT(*) AS n FROM `orders`');
+    const [admins] = await conn.query('SELECT COUNT(*) AS n FROM `admin_users`');
+    const [newTables] = await conn.query(
+      "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = ? AND table_name IN " +
+        "('settlement_configs','settlement_snapshots','love_accounts','love_transactions')",
+      [config.mysql.database]
+    );
+    console.log('  表：共 ' + tables[0].n + ' 张（分账/爱心值 4 张新表 ' + newTables[0].n + '/4）');
+    console.log(
+      '  ' + (schemaOnly ? '现有数据（未改动）' : '种子数据') + '：商品 ' + goods[0].n +
+        ' / 农户 ' + farmers[0].n + ' / 订单 ' + orders[0].n + ' / 账号 ' + admins[0].n
+    );
+  } finally {
+    await conn.end();
+  }
 }
 
 main().catch(function (e) {

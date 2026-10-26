@@ -38,7 +38,13 @@ const DEFAULTS = {
   taxRateBp: 0,
   settleDays: 7,
   loveRate: 10,
-  exchangeEnabled: 1,
+  /**
+   * 兑换开关默认关闭：兑换接口属批次 3，本期不存在。
+   * 默认成 1 会让运营端配置页显示「兑换已开启」、让 C 端拿到 exchangeEnabled=true，
+   * 而用户点下去什么也打不开 —— 开关只能表示「这个能力真的可用」，不能表示「规划里有」。
+   * 批次 3 接口落地后再把默认值改回 1。
+   */
+  exchangeEnabled: 0,
   buyLoveRateBp: 0,
   noReferrerOwner: '',
 };
