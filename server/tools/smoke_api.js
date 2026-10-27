@@ -172,9 +172,19 @@ function waitHealthy(timeoutMs) {
     assert.strictEqual(unauth.code, 40101, '未带 token 访问受保护接口应 40101');
     ok('未登录访问受保护接口 → 40101（前端会静默重登）');
 
+    /*
+     * 爱心值只认新账户余额（存量不追溯，2026-10-27 拍板）。
+     * 这里同时验证「不是旧计数」：种子里 love_point_base = 123、已完成订单 N 单，
+     * 谁要是把旧口径改回来，profile.lovePoint 立刻变成 123 + N，断言就挂。
+     */
     const profile = await call('GET', '/api/mp/user/profile', undefined, token);
-    assert.ok(profile.loveOrderCount >= 0 && profile.lovePoint > 0, '用户信息应含爱心口径');
-    ok('用户信息：爱心订单 ' + profile.loveOrderCount + ' / 爱心值 ' + profile.lovePoint);
+    const loveSumEarly = await call('GET', '/api/mp/love/summary', undefined, token);
+    assert.strictEqual(profile.lovePoint, loveSumEarly.balance,
+      '用户资料里的爱心值必须等于账户余额（同一屏不能有两个数），实际 ' +
+      profile.lovePoint + ' vs ' + loveSumEarly.balance);
+    assert.ok(profile.loveOrderCount >= 0, '爱心订单数应含历史累计');
+    ok('用户信息：爱心订单 ' + profile.loveOrderCount + ' / 爱心值 ' + profile.lovePoint +
+      '（= 账户余额，旧计数不并入）');
 
     const updated = await call('POST', '/api/mp/user/profile', { nickname: '助农小助手' }, token);
     assert.strictEqual(updated.nickname, '助农小助手', '昵称应更新');

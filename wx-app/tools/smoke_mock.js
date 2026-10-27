@@ -697,6 +697,14 @@ const VALID = {
   ok('爱心值汇总：余额 ' + loveSum.data.balance + ' / 累计获得 ' + loveSum.data.totalIn +
     ' / 累计消耗 ' + loveSum.data.totalOut + ' / 汇率 10');
 
+  // 5.1b 资料页爱心值必须与账户余额同源（存量不追溯：种子 lovePointBase=123 不并入）
+  const profLove = await call('GET', '/api/mp/user/profile');
+  assert.strictEqual(profLove.data.lovePoint, loveSum.data.balance,
+    '资料页爱心值必须等于账户余额（我的页失败时会回退到它，两个数就会跳变）');
+  assert.ok(profLove.data.loveOrderCount >= 5, '爱心订单数应含历史累计（种子 5 单）');
+  ok('资料页爱心值 ' + profLove.data.lovePoint + ' = 账户余额 / 爱心订单 ' +
+    profLove.data.loveOrderCount + ' 单（旧计数 123 不并入）');
+
   // 5.2 流水：类型文案 + 方向 + 随页返回汇总（翻页不用再打 summary）
   const loveRecs = await call('GET', '/api/mp/love/records', { pageNum: 1, pageSize: 10 });
   assert.ok(loveRecs.data.total >= 1, '流水不应为空');

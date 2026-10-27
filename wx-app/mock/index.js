@@ -1345,7 +1345,7 @@ function profilePayload() {
     avatar: d.user.avatar,
     roleTag: d.user.roleTag,
     couponCount: d.user.couponCount,
-    loveOrderCount: completed,
+    loveOrderCount: (d.user.loveOrderCountBase || 0) + completed,
     lovePoint: love.balance,
     isLogin: d.user.isLogin,
   };

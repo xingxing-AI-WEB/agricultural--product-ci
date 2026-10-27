@@ -13,7 +13,8 @@ const CONST = {
   /** 待付款超时（默认 15 分钟；可用 XZ_ORDER_TIMEOUT_MS 覆盖，便于自动化测试） */
   ORDER_TIMEOUT_MS: parseInt(process.env.XZ_ORDER_TIMEOUT_MS, 10) || 15 * 60 * 1000,
   MAX_CART_QTY: 99,
-  LOVE_POINT_PER_ORDER: 1,
+  // 旧口径「每完成 1 单 +1 爱心值」的常量已删：爱心值改由 loveValue 按金额 × 汇率计算，
+  // 留着它早晚有人拿去做乘法（2026-10-27 存量不追溯时一并清掉）
   MATERIAL_RETENTION_MS: 24 * 60 * 60 * 1000,
   PAGE_SIZE: 10,
   MAX_PAGE_SIZE: 50,
@@ -243,9 +244,21 @@ function orderDetail(o, d) {
   });
 }
 
-/** 爱心口径（Q9）：爱心订单数 = 已完成订单数；爱心值 = 每完成 1 单 +1，只展示不抵扣 */
+/**
+ * 用户资料口径
+ *
+ * 爱心订单数 = 历史累计（`love_order_count_base`）+ 平台内已完成订单数。
+ * 爱心值 = **新账户余额**（`love_accounts.balance`），唯一口径见 `loveValue`。
+ *
+ * 旧口径（Q9「每完成 1 单 +1」）已废止：爱心值现在是可变现资产（10 爱心值 = 1 元、能换零钱），
+ * 沿用它会让同一屏出现两个数 —— 我的页优先读 `/love/summary`，接口失败时回退这里的旧计数，
+ * 网络一抖数字就从余额跳成旧值。`love_point_base` 只做历史留档，**不参与任何展示与计算**
+ * （存量不追溯，2026-10-27 客户拍板）。
+ */
 function profilePayload(d) {
   const completed = d.orders.filter(function (o) { return o.status === 3; }).length;
+  // 延迟 require：loveValue 顶部 require 了本模块，放顶层会成环
+  const account = require('./loveValue').findAccount(d, d.user.userId);
   return {
     userId: d.user.userId,
     nickname: d.user.nickname,
@@ -253,7 +266,7 @@ function profilePayload(d) {
     roleTag: d.user.roleTag,
     couponCount: d.user.couponCount,
     loveOrderCount: d.user.loveOrderCountBase + completed,
-    lovePoint: d.user.lovePointBase + completed * CONST.LOVE_POINT_PER_ORDER,
+    lovePoint: account ? Number(account.balance) || 0 : 0,
     isLogin: d.user.isLogin,
   };
 }

@@ -92,7 +92,7 @@ cd server && node tools/smoke_love_value.js           # 爱心值账户 28 项�
 cd server && node tools/smoke_settlement_engine.js    # 自动分账 20 项（到期分账 / 补算 / 退款回冲 / 收款方恒 2）
 cd server && node tools/smoke_goods_l3_cleanup.js     # 单品覆盖与清理 16 项（L3 就近命中 / 售罄停分发 / 硬编码清零）
 cd server && node tools/smoke_mysql.js       # MySQL 存储 20 项（无镜像 / 持久化 / SQL 直查 / 新表建出 / 高风险列就位 / 并发不超卖）
-cd wx-app && node tools/smoke_mock.js        # Mock 层 82 项（离线链路回归，含故事流 / 助农凭证 / 我的小摊 / 爱心值 / 自购抵扣）
+cd wx-app && node tools/smoke_mock.js        # Mock 层 84 项（离线链路回归，含故事流 / 助农凭证 / 我的小摊 / 爱心值 / 自购抵扣）
 cd wx-app && python tools/verify.py          # 静态校验：语法 / 路由 / 组件 / 图标 / 接口与 Mock 对齐
 cd wx-app && python tools/render_preview.py  # 23 页渲染自检（+6 个关键状态）+ 视觉预览
 cd wx-app && python tools/shoot_preview.py   # 小程序端逐页截图（26 张，含故事流 / 助农凭证 / 爱心值页）
@@ -101,7 +101,7 @@ cd server && node tools/ui_check.js          # 运营端 UI 冒烟（需先构�
 cd server && node tools/audit_roundtrip.js   # 驱动一致性审计：schema 列 / 映射列 / 种子实体往返，抓「静默丢字段」
 ```
 
-> **后端合计 383 项断言**（78 + 66 + 30 + 9 + 20 + 21 + 28 + 8 + 40 + 16 + 38 + 12 + 10 + 7），小程序 Mock 层 83 项。
+> **后端合计 383 项断言**（78 + 66 + 30 + 9 + 20 + 21 + 28 + 8 + 40 + 16 + 38 + 12 + 10 + 7），小程序 Mock 层 84 项。
 > `smoke_mysql.js` 另有 20 项，只在 MySQL 驱动下跑（JSON 驱动自动 SKIP）。
 > 它会真的写数据（下单、扣库存到 0），**别指向开发库**：
 > ```bash
