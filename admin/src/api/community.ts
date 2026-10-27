@@ -1,9 +1,9 @@
 import { get, post } from '@/utils/request'
 import type { PageResult } from './types'
 
-/* ---------------- v0.4 社区电商：履约（自提 / 配送） ---------------- */
+/* ---------------- v0.4 社区电商：履约（全国快递，批次 4） ---------------- */
 
-/** 履约订单行（与后端 adminOrderRow 字段一致；老路径字段恒为空，不改原表格） */
+/** 履约订单行（与后端 adminOrderRow 字段一致；自提码/距离字段已随自提删除） */
 export interface FulfillOrderItem {
   orderNo: string
   buyerName: string
@@ -15,57 +15,47 @@ export interface FulfillOrderItem {
   fulfillTypeName: string
   shopName: string
   shopId: number
-  pickupCode: string
-  distanceM: number
   createTime: string
   payTime: string
   urgeCount: number
 }
 
-/** 接单 / 核销返回的订单详情（与后端 adminOrderDetail 一致） */
+/** 接单（发货）返回的订单详情（与后端 adminOrderDetail 一致） */
 export interface FulfillOrderDetail {
   orderNo: string
   status: number
   statusText: string
   fulfillType: number
+  /** 与后端 rules.fulfillView 一致；自提字段已删，ft=1 历史单 tips = 「该订单为历史自提订单」 */
   fulfill: {
     type: number
     typeName: string
+    shopId: number
     shopName: string
-    pickupCode: string
+    shopAddress: string
+    shopPhone: string
     deliveryFee: number
+    deliverTimeText: string
     tips: string
   } | null
   buyerName: string
   goodsAmountFen: number
   freightFen: number
   payAmountFen: number
-}
-
-export interface PickupRecordItem {
-  id: number
-  pickupCode: string
-  orderNo: string
-  shopId: number
-  shopName: string
-  goodsAmountFen: number
-  status: number
-  statusText: string
-  verifyAdminName: string
-  verifyTime: number
-  verifyTimeText: string
+  expressTraces: { time: string; text: string }[]
+  expressCompany: string
+  expressNo: string
 }
 
 export interface FulfillShopRow {
   shopId: number
   shopName: string
   status: number
-  pickupEnabled: boolean
   deliveryEnabled: boolean
-  deliveryRangeM: number
-  deliveryRangeText: string
   deliveryFeeFen: number
   deliveryFeeText: string
+  /** 满额包邮门槛（分），0 = 不包邮 */
+  freeDeliveryFen: number
   minOrderFen: number
   total: number
   pendingAccept: number
@@ -75,12 +65,10 @@ export interface FulfillShopRow {
 }
 
 export interface FulfillSummary {
-  pickupPending: number
   deliveryPending: number
   pendingAccept: number
   todayCount: number
   todayAmountFen: number
-  pickupDoneToday: number
   deliveryDoneToday: number
   shops: FulfillShopRow[]
 }
@@ -89,14 +77,12 @@ export const fulfillApi = {
   /** 履约订单列表（只看社区订单，与老农产物流路径隔离） */
   orders: (params: Record<string, unknown>) =>
     get<PageResult<FulfillOrderItem>>('/admin/fulfill/orders', params),
-  /** 商家接单（自提生成自提码 / 配送标记发货） */
-  accept: (orderNo: string) => post<FulfillOrderItem>('/admin/fulfill/accept', { orderNo }),
-  /** 自提核销：按自提码核销（与订单号二选一） */
-  verify: (data: { orderNo?: string; pickupCode?: string }) =>
-    post<FulfillOrderItem>('/admin/fulfill/verify', data),
-  /** 核销台账 */
-  pickupRecords: (params: Record<string, unknown>) =>
-    get<PageResult<PickupRecordItem>>('/admin/fulfill/pickup-records', params),
+  /**
+   * 接单即发货（批次 4）：expressCompany / expressNo 必填，缺一 40002。
+   * 不存在「先接单、后补单号」的两步流程 —— 接单和发货是同一个动作。
+   */
+  accept: (data: { orderNo: string; expressCompany: string; expressNo: string }) =>
+    post<FulfillOrderDetail>('/admin/fulfill/accept', data),
   /** 履约看板 */
   summary: () => get<FulfillSummary>('/admin/fulfill/summary'),
 }

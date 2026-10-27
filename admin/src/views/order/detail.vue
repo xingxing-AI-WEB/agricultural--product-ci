@@ -80,11 +80,11 @@ onMounted(load)
         </div>
       </PanelCard>
 
-      <PanelCard title="履约与自提 / 配送" subtitle="买家信息已脱敏">
+      <PanelCard title="履约与配送" subtitle="买家信息已脱敏">
         <el-descriptions :column="1" border size="small">
           <el-descriptions-item label="履约方式">
-            <el-tag size="small" :type="detail?.fulfillType === 1 ? 'success' : 'warning'" effect="light">
-              {{ detail?.fulfillTypeName || (detail?.fulfillType === 2 ? '商家配送' : '到店自提') }}
+            <el-tag size="small" :type="detail?.fulfillType === 2 ? 'warning' : 'info'" effect="light">
+              {{ detail?.fulfillTypeName || (detail?.fulfillType === 2 ? '全国快递' : detail?.fulfillType === 1 ? '到店自提（历史订单）' : '—') }}
             </el-tag>
           </el-descriptions-item>
           <el-descriptions-item label="履约门店">{{ detail?.shopName || '—' }}</el-descriptions-item>
@@ -92,16 +92,13 @@ onMounted(load)
           <el-descriptions-item v-else label="收货地址">{{ detail?.address }}</el-descriptions-item>
           <el-descriptions-item label="买家">{{ detail?.buyerName }}</el-descriptions-item>
           <el-descriptions-item label="联系电话">{{ detail?.buyerPhone }}</el-descriptions-item>
-          <el-descriptions-item v-if="detail?.pickupCode" label="自提码">
-            <span class="code">{{ detail?.pickupCode }}</span>
-          </el-descriptions-item>
-          <el-descriptions-item v-if="detail?.expressCompany" label="配送单">
+          <el-descriptions-item v-if="detail?.expressCompany" label="快递单">
             {{ detail?.expressCompany }} {{ detail?.expressNo || '' }}
           </el-descriptions-item>
         </el-descriptions>
 
-        <div class="trace-title">配送轨迹</div>
-        <el-empty v-if="!traces.length" description="暂无配送信息" :image-size="60" />
+        <div class="trace-title">物流轨迹</div>
+        <el-empty v-if="!traces.length" description="暂无物流信息" :image-size="60" />
         <el-timeline v-else>
           <el-timeline-item
             v-for="(t, i) in traces"

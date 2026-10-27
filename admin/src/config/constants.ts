@@ -147,10 +147,13 @@ export const DEBT_STATUS: Record<number, { text: string; tone: Tone }> = {
 
 /* ---------------- v0.4 社区电商：履约 ---------------- */
 
-/** 履约方式文案（v0.4：仅自提 / 商家配送） */
+/**
+ * 履约方式文案（批次 4：履约只剩全国快递）。
+ * 1 = 历史自提单的业务不认值，label 仅用于历史数据兜底显示，不允许新单出现。
+ */
 export const FULFILL_TYPE_LABEL: Record<number, string> = {
-  1: '到店自提',
-  2: '商家配送',
+  1: '到店自提（历史订单）',
+  2: '全国快递',
 }
 
 /* ---------------- v0.4 M4 一级分销（口径与后端 config.js 一致） ---------------- */
@@ -187,7 +190,7 @@ export const SHOP_TYPE: Record<number, string> = {
   1: '社区水果店',
   2: '便利店',
   3: '农场直供点',
-  4: '社区自提点',
+  4: '直供服务点',
 }
 
 /** 门店类型选项（用于筛选与表单） */
@@ -195,7 +198,7 @@ export const SHOP_TYPE_OPTIONS = [
   { key: '1', name: '社区水果店' },
   { key: '2', name: '便利店' },
   { key: '3', name: '农场直供点' },
-  { key: '4', name: '社区自提点' },
+  { key: '4', name: '直供服务点' },
 ]
 
 /* ---------------- v0.4 D5/D7 代理管理 ---------------- */
@@ -308,7 +311,7 @@ export const PERM = {
   MATERIAL_LOG_VIEW: 'system:material-log:view',
   /* ---------------- v0.4 社区电商：履约 + 一级分销 ---------------- */
   FULFILL_ACCEPT: 'order:fulfill:accept',
-  FULFILL_VERIFY: 'order:fulfill:verify',
+  // order:fulfill:verify 已随自提核销一起删除（批次 4）
   COMMISSION_VIEW: 'fund:commission:view',
   /* ---------------- v0.4 D7 门店管理 ---------------- */
   SHOP_VIEW: 'shop:shop:view',
@@ -483,7 +486,6 @@ export const OPERATOR_PERMISSIONS: string[] = [
   PERM.ORDER_VIEW,
   PERM.ORDER_URGE,
   PERM.FULFILL_ACCEPT,
-  PERM.FULFILL_VERIFY,
   PERM.FARMER_VIEW,
   PERM.CHARITY_BANNER_VIEW,
   PERM.CHARITY_CONTENT_VIEW,

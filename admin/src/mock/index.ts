@@ -225,10 +225,9 @@ const ORDER_STATUS: Record<number, { text: string }> = {
   3: { text: '已完成' }, 4: { text: '已取消' }, 5: { text: '售后中' }, 6: { text: '已退款' },
 }
 
-/** v0.4 社区履约状态文案（复用订单 status 码，仅改说法） */
+/** 社区履约状态文案（批次 4：快递口径，与后端 fulfill.statusText 一致，不分履约方式） */
 const FULFILL_STATUS: Record<number, Record<number, string>> = {
-  1: { 0: '待付款', 1: '待接单', 2: '待自提', 3: '已自提', 4: '已取消' },
-  2: { 0: '待付款', 1: '待接单', 2: '配送中', 3: '已送达', 4: '已取消' },
+  2: { 0: '待付款', 1: '待接单', 2: '待收货', 3: '已完成', 4: '已取消', 5: '售后中', 6: '已退款' },
 }
 
 function maskOrderForList(o: OrderRow) {
@@ -605,15 +604,14 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         createTime: o.createTime,
         payTime: o.payTime,
         shipTime: o.shipTime,
-        // v0.4 履约信息（自提码 / 门店 / 配送轨迹）
+        // 批次 4 履约信息（快递公司 / 运单号轨迹；自提字段已删，与后端 adminOrderDetail 一致）
         fulfillType: o.fulfillType,
-        fulfillTypeName: o.fulfillType === 2 ? '商家配送' : '到店自提',
+        fulfillTypeName: o.fulfillType === 2 ? '全国快递' : o.fulfillType === 1 ? '到店自提（历史订单）' : '',
         shopName: '鲜果园·麓山店',
         shopAddress: '岳麓区麓山南路 168 号',
-        pickupCode: o.pickupCode,
-        expressTraces: o.expressTraces,
-        expressCompany: o.expressCompany,
-        expressNo: o.expressNo,
+        expressTraces: o.fulfillType === 2 ? o.expressTraces : [],
+        expressCompany: o.fulfillType === 2 ? o.expressCompany : '',
+        expressNo: o.fulfillType === 2 ? o.expressNo : '',
         urgeCount: o.urgeCount,
         urgeTimes: o.urgeTimes,
         refundReason: o.refundReason,
@@ -1910,14 +1908,14 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       return ok(ledgerView(newRow)) as MockResult<T>
     }
 
-    /* ---------------- v0.4 履约（自提 / 配送） ---------------- */
+    /* ---------------- 批次 4 履约（全国快递） ---------------- */
     case 'GET /fulfill/orders': {
       const deny = need('order:fulfill:accept')
       if (deny) return deny as MockResult<T>
-      // 只返回 v0.4 社区履约订单（自提 / 商家配送）
+      // 只返回社区履约订单（批次 4：全国快递；fulfillType=1 为历史自提单，仅展示不可操作）
       // mock 种子订单统一挂麓山店（shopId=9），这里构造 3 条演示订单
       const now = Date.now()
-      const mkFulfill = (orderNo: string, status: number, fulfillType: number, shopId: number, pickupCode: string, distanceM: number, offsetMin: number) => {
+      const mkFulfill = (orderNo: string, status: number, fulfillType: number, shopId: number, offsetMin: number) => {
         const shop = db.shops.find((s) => s.shopId === shopId)
         const g = db.goods.find((x) => x.id === 1)!
         return {
@@ -1926,22 +1924,20 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
           goodsText: g.name + ' × 1',
           payAmountFen: g.priceFen,
           status,
-          statusText: FULFILL_STATUS[fulfillType]?.[status] || ORDER_STATUS[status]?.text || '',
+          statusText: FULFILL_STATUS[2]?.[status] || ORDER_STATUS[status]?.text || '',
           fulfillType,
-          fulfillTypeName: fulfillType === 1 ? '到店自提' : '商家配送',
+          fulfillTypeName: fulfillType === 2 ? '全国快递' : fulfillType === 1 ? '到店自提（历史订单）' : '',
           shopName: shop?.name || '',
           shopId,
-          pickupCode,
-          distanceM,
           createTime: iso(-offsetMin * 60000),
           payTime: iso(-offsetMin * 60000 + 60000),
           urgeCount: 0,
         }
       }
       let list = [
-        mkFulfill('20261013005', 1, 1, 9, '', 350, 30),
-        mkFulfill('20261012006', 2, 2, 9, '', 350, 22 * 60),
-        mkFulfill('20261010007', 3, 1, 9, '6688', 350, 3 * 24 * 60),
+        mkFulfill('20261013005', 1, 2, 9, 30),
+        mkFulfill('20261012006', 2, 2, 9, 22 * 60),
+        mkFulfill('20261010007', 3, 2, 9, 3 * 24 * 60),
       ]
       const fulfillType = params.fulfillType
       if (fulfillType !== undefined && fulfillType !== '' && fulfillType !== 'all') {
@@ -1956,6 +1952,39 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       list.sort((a, b) => +new Date(b.createTime) - +new Date(a.createTime))
       return ok(paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE))) as MockResult<T>
     }
+    case 'POST /fulfill/accept': {
+      const deny = need('order:fulfill:accept')
+      if (deny) return deny as MockResult<T>
+      // 接单即发货：expressCompany / expressNo 必填，缺一 40002（与后端 fulfill.js 同口径）
+      const orderNo = str(params.orderNo).trim()
+      const company = str(params.expressCompany || '').trim()
+      const no = str(params.expressNo || '').trim()
+      const o = db.orders.find((x) => x.orderNo === orderNo)
+      if (!o) return fail(40005, '订单不存在') as MockResult<T>
+      if (o.status !== 1) return fail(40901, '订单状态已变更，请刷新') as MockResult<T>
+      if (Number(o.fulfillType) !== 2) {
+        return fail(40006, '该订单不是快递履约订单（自提已下线，老路径请联系技术清理历史数据）') as MockResult<T>
+      }
+      if (!company) return fail(40002, '请填写快递公司') as MockResult<T>
+      if (!no) return fail(40002, '请填写快递运单号') as MockResult<T>
+      if (no.length > 64) return fail(40002, '运单号过长（64 位以内）') as MockResult<T>
+      const now = Date.now()
+      o.status = 2
+      o.shipTime = iso(now)
+      o.expressTraces = [
+        { time: iso(now), text: '【已发货】' + company.slice(0, 32) + ' ' + no + '，包裹已交快递揽收' },
+      ]
+      o.expressCompany = company
+      o.expressNo = no
+      return ok({
+        orderNo: o.orderNo,
+        status: o.status,
+        statusText: FULFILL_STATUS[2]?.[o.status] || '',
+        expressCompany: o.expressCompany,
+        expressNo: o.expressNo,
+        expressTraces: o.expressTraces,
+      }) as MockResult<T>
+    }
     case 'GET /fulfill/summary': {
       const deny = need('order:fulfill:accept')
       if (deny) return deny as MockResult<T>
@@ -1966,12 +1995,10 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
           shopId: s.shopId,
           shopName: s.name,
           status: s.status,
-          pickupEnabled: s.pickupEnabled === 1,
           deliveryEnabled: s.deliveryEnabled === 1,
-          deliveryRangeM: s.deliveryRangeM || 2000,
-          deliveryRangeText: (s.deliveryRangeM || 2000) + 'm',
           deliveryFeeFen: s.deliveryFeeFen || 300,
           deliveryFeeText: '¥' + ((s.deliveryFeeFen || 300) / 100).toFixed(2),
+          freeDeliveryFen: s.freeDeliveryFen || 0,
           minOrderFen: s.minOrderFen || 0,
           total: seed,
           pendingAccept: seed > 2 ? 2 : seed,
@@ -1981,12 +2008,10 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         }
       })
       return ok({
-        pickupPending: 1,
         deliveryPending: 1,
         pendingAccept: 1,
         todayCount: 2,
         todayAmountFen: 2560,
-        pickupDoneToday: 1,
         deliveryDoneToday: 0,
         shops,
       }) as MockResult<T>
@@ -2131,7 +2156,7 @@ const SHOP_TYPE_LABEL: Record<number, string> = {
   1: '社区水果店',
   2: '便利店',
   3: '农场直供点',
-  4: '社区自提点',
+  4: '直供服务点',
 }
 
 const SHOP_STATUS_TEXT: Record<number, string> = {

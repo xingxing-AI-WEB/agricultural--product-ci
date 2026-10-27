@@ -71,7 +71,7 @@ const brandStats = [
   { num: '26', label: '在售山货' },
 ]
 
-const brandPoints = ['到店自提 · 商家配送 双履约链路', '分销佣金自动分账', '农户资质与合规审计']
+const brandPoints = ['全国快递 · 接单即发货', '分账参数三层可配 · 订单快照固化', '农户资质与合规审计']
 </script>
 
 <template>
@@ -95,7 +95,7 @@ const brandPoints = ['到店自提 · 商家配送 双履约链路', '分销佣�
 
       <div class="hero-body">
         <h1 class="slogan">让每一份山货<br />都被看见</h1>
-        <p class="slogan-sub">残疾人农户的农副产品，从田间到社区——到店自提或商家配送，每笔订单都在支持助残事业。</p>
+        <p class="slogan-sub">残疾人农户的农副产品，从田间直达餐桌——产地直发全国快递，每笔订单都在支持助残事业。</p>
 
         <div class="hero-stats">
           <div v-for="s in brandStats" :key="s.label" class="stat">

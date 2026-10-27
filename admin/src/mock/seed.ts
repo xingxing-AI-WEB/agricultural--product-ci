@@ -47,10 +47,9 @@ export interface OrderRow {
   createTime: string
   payTime: string
   shipTime: string
-  /** v0.4 社区履约：1 到店自提 / 2 商家配送 */
+  /** 批次 4 履约：只剩全国快递（2）；1 为历史值业务不认 */
   fulfillType: number
   shopId: number
-  pickupCode: string
   expressTraces: { time: string; text: string }[]
   expressCompany: string
   expressNo: string
@@ -316,19 +315,7 @@ export interface DistributorRow {
   createTime: string
 }
 
-/** v0.4 自提核销台账 */
-export interface PickupRecordRow {
-  id: number
-  pickupCode: string
-  orderNo: string
-  shopId: number
-  shopName: string
-  goodsAmountFen: number
-  status: number
-  verifyAdminName: string
-  verifyTime: number
-  createTime: string
-}
+/** （已删除）自提核销台账 —— 核销接口与集合已随批次 4 一起下线 */
 
 export interface MockDb {
   version: number
@@ -352,8 +339,6 @@ export interface MockDb {
   /* v0.4 M4 一级分销（只记账） */
   commissionRecords: CommissionRecordRow[]
   distributors: DistributorRow[]
-  /* v0.4 自提核销台账 */
-  pickupRecords: PickupRecordRow[]
   seq: Record<string, number>
 }
 
@@ -510,9 +495,9 @@ export function createSeed(): MockDb {
     const g = goods[Math.floor(rnd() * goods.length)]
     const qty = 1 + Math.floor(rnd() * 3)
     const goodsAmountFen = g.priceFen * qty
-    // v0.4 社区履约：自提免配送费，商家配送收 3 元（与门店 deliveryFeeFen=300 一致）
-    const fulfillType = idx % 2 === 0 ? 1 : 2
-    const freightFen = fulfillType === 2 ? 300 : 0
+    // 批次 4 履约：全国快递，运费 = 店铺固定快递费（与门店 deliveryFeeFen=300 一致，满额包邮门槛由结算页按单判断）
+    const fulfillType = 2
+    const freightFen = 300
     const farmerIncomeFen = Math.round(goodsAmountFen * 0.68)
 
     // 已完成订单分散在近 30 天；在途订单集中在近 5 天
@@ -521,14 +506,14 @@ export function createSeed(): MockDb {
     const paid = status !== 0 && status !== 4
     const payTime = paid ? iso(new Date(createTime).getTime() + 3 * 60000) : ''
     const inProgress = [2, 3, 5, 6].includes(status)
-    // 配送单：接单即发货，express 承载「门店配送」轨迹；自提单：接单后生成自提码
+    // 快递单：接单即发货，express 承载快递轨迹（文案与后端 accept 写入格式一致）
     const deliverTime = inProgress && fulfillType === 2 ? iso(new Date(payTime || createTime).getTime() + 18 * 3600000) : ''
     const fmt = (v: string) => v.slice(0, 16).replace('T', ' ')
     const expressTraces =
       fulfillType === 2 && deliverTime
         ? [
-            { time: fmt(iso(new Date(deliverTime).getTime() + 40 * 60000)), text: '【门店配送】骑手正在派送，请注意查收' },
-            { time: fmt(deliverTime), text: '【门店已接单】商家已备货发出' },
+            { time: fmt(iso(new Date(deliverTime).getTime() + 40 * 60000)), text: '【运输中】包裹已到达长沙转运中心' },
+            { time: fmt(deliverTime), text: '【已发货】中通快递 ZT7852012345678，包裹已交快递揽收' },
           ]
         : []
 
@@ -562,10 +547,9 @@ export function createSeed(): MockDb {
       shipTime: deliverTime,
       fulfillType,
       shopId: 9,
-      pickupCode: fulfillType === 1 && status >= 2 ? String(100000 + idx * 137).slice(0, 6) : '',
       expressTraces,
-      expressCompany: fulfillType === 2 && deliverTime ? '门店配送' : '',
-      expressNo: fulfillType === 2 && deliverTime ? `PS${String(10000000 + idx).slice(0, 8)}` : '',
+      expressCompany: fulfillType === 2 && deliverTime ? '中通快递' : '',
+      expressNo: fulfillType === 2 && deliverTime ? `ZT${String(100000000 + idx * 137).slice(0, 14)}` : '',
       urgeCount: status === 0 && idx % 3 === 0 ? 1 : 0,
       urgeTimes: status === 0 && idx % 3 === 0 ? [iso(-1 * 3600000)] : [],
       refundReason: status === 5 || status === 6 ? '商品变质或损坏' : '',
@@ -828,8 +812,8 @@ export function createSeed(): MockDb {
   /* ---------------- 审计日志 ---------------- */
   const operationLogs: OperationLogRow[] = [
     {
-      id: 1, adminId: 1, adminName: '超级管理员', module: '履约管理', action: '自提核销',
-      targetId: orders[10]?.orderNo ?? '', targetDesc: '自提核销（自提码已核验）',
+      id: 1, adminId: 1, adminName: '超级管理员', module: '履约管理', action: '快递发货',
+      targetId: orders[10]?.orderNo ?? '', targetDesc: '接单发货（中通快递，运单号已录入）',
       beforeJson: '{"status":2}', afterJson: '{"status":3}', ip: '10.10.1.21', location: '湖南·湘西',
       createTime: iso(-2 * DAY),
     },
@@ -874,7 +858,7 @@ export function createSeed(): MockDb {
 
   /* ---------------- v0.4 D7 门店 + 代理 ---------------- */
   // 与后端 server/src/seed.js SHOPS 字段一致；14 家覆盖全部演示场景：
-  //   1-8 农场直供点（与 farmer 同 ID） / 9 社区水果店 / 10 纯自提点
+  //   1-8 农场直供点（与 farmer 同 ID） / 9 社区水果店 / 10 直供服务点
   //   11-12 便利店与水果店（1km/2km 档位演示）/ 13 待审核 / 14 缺坐标
   const shops: ShopRow[] = [
     { shopId: 1, name: '李大哥家庭农场·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区西湖街道十八洞村直供点', lng: 112.93, lat: 28.22, businessHours: '06:00-20:00', avgPrepareMin: 30, platformRate: 0.06, status: 1 },
@@ -886,7 +870,7 @@ export function createSeed(): MockDb {
     { shopId: 7, name: '周叔养蜂场·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区梅溪湖红举村直供点', lng: 112.88, lat: 28.18, businessHours: '08:00-20:00', avgPrepareMin: 30, platformRate: 0.06, status: 1 },
     { shopId: 8, name: '张大姐竹编工坊·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '雨花区', address: '雨花区洞井街道兰沟村直供点', lng: 113.02, lat: 28.105, businessHours: '09:00-18:00', avgPrepareMin: 60, platformRate: 0.06, status: 1 },
     { shopId: 9, name: '鲜果园·麓山店', shopType: 1, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区麓山南路 168 号', lng: 112.948, lat: 28.171, businessHours: '07:00-22:00', avgPrepareMin: 15, platformRate: 0.08, status: 1, agentId: 1 },
-    { shopId: 10, name: '社区自提点·金星中路', shopType: 4, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区金星中路 288 号 1 楼', lng: 112.95, lat: 28.175, businessHours: '08:00-21:00', avgPrepareMin: 10, platformRate: 0.05, status: 1, deliveryEnabled: 0 },
+    { shopId: 10, name: '直供服务点·金星中路', shopType: 4, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区金星中路 288 号 1 楼', lng: 112.95, lat: 28.175, businessHours: '08:00-21:00', avgPrepareMin: 10, platformRate: 0.05, status: 1, deliveryEnabled: 0 },
     { shopId: 11, name: '好邻居便利店·梅溪湖店', shopType: 2, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区梅溪湖街道枫林三路 32 号', lng: 112.9481, lat: 28.1873, businessHours: '07:00-23:00', avgPrepareMin: 12, platformRate: 0.06, status: 1 },
     { shopId: 12, name: '果鲜生·观沙岭店', shopType: 1, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区观沙岭路 66 号', lng: 112.9481, lat: 28.1819, businessHours: '07:00-22:00', avgPrepareMin: 15, platformRate: 0.07, status: 1 },
     // 13 待审核：演示「入驻审核」流程
@@ -986,11 +970,6 @@ export function createSeed(): MockDb {
     { userId: 2, inviterUserId: 0, inviteCode: 'XZ2026', distLevel: 1, totalCommissionFen: 628, withdrawableFen: 500, status: 1, createTime: iso(-23 * DAY) },
   ]
 
-  /* ---------------- v0.4 自提核销台账 ---------------- */
-  const pickupRecords: PickupRecordRow[] = [
-    { id: 1, pickupCode: '6688', orderNo: '20261010007', shopId: 9, shopName: '鲜果园·麓山店', goodsAmountFen: 3840, status: 1, verifyAdminName: '运营专员', verifyTime: now - 3 * DAY, createTime: iso(-3 * DAY) },
-  ]
-
   return {
     version: CURRENT_DB_VERSION,
     goods,
@@ -1010,12 +989,11 @@ export function createSeed(): MockDb {
     platformLedger,
     commissionRecords,
     distributors,
-    pickupRecords,
-    seq: { goods: 100, banner: 100, content: 100, role: 100, admin: 100, settlement: 100, debt: 100, shop: 100, agent: 100, platformLedger: 100, commission: 100, pickup: 100 },
+    seq: { goods: 100, banner: 100, content: 100, role: 100, admin: 100, settlement: 100, debt: 100, shop: 100, agent: 100, platformLedger: 100, commission: 100 },
   }
 }
 
 export const MOCK_DB_KEY = 'mock_db'
 
 /** 种子数据结构版本：调整种子数据时递增，使浏览器中的旧缓存自动失效 */
-export const CURRENT_DB_VERSION = 3
+export const CURRENT_DB_VERSION = 4

@@ -423,14 +423,12 @@ async function onRefreshGeo(): Promise<void> {
         <el-table-column label="地区" min-width="140">
           <template #default="{ row }">{{ row.city }} · {{ row.district }}</template>
         </el-table-column>
-        <el-table-column label="履约能力" min-width="150">
+        <el-table-column label="履约能力" min-width="170">
           <template #default="{ row }">
-            <el-tag :type="row.pickupEnabled ? 'success' : 'info'" size="small" effect="light">
-              {{ row.pickupEnabled ? '自提' : '不自提' }}
+            <el-tag :type="row.deliveryEnabled ? 'warning' : 'info'" size="small" effect="light">
+              {{ row.deliveryEnabled ? '全国快递' : '已关闭' }}
             </el-tag>
-            <el-tag :type="row.deliveryEnabled ? 'warning' : 'info'" size="small" effect="light" style="margin-left: 4px">
-              {{ row.deliveryEnabled ? '配送' : '不配送' }}
-            </el-tag>
+            <span v-if="row.freeDeliveryFen > 0" class="form-tip" style="margin-left: 4px">满{{ fen2yuan(row.freeDeliveryFen) }}包邮</span>
           </template>
         </el-table-column>
         <el-table-column label="平台费率" min-width="100">
@@ -507,11 +505,9 @@ async function onRefreshGeo(): Promise<void> {
 
           <!-- 配置网格 -->
           <div class="grid">
-            <div class="cell"><div class="k">自提</div><div class="v">{{ detail.pickupEnabled ? '支持' : '不支持' }}</div></div>
-            <div class="cell"><div class="k">配送</div><div class="v">{{ detail.deliveryEnabled ? '支持' : '不支持' }}</div></div>
-            <div class="cell"><div class="k">配送范围</div><div class="v">{{ detail.deliveryRangeM >= 1000 ? (detail.deliveryRangeM / 1000).toFixed(1) + 'km' : detail.deliveryRangeM + 'm' }}</div></div>
-            <div class="cell"><div class="k">配送费</div><div class="v"><span class="price"><i>¥</i>{{ fen2yuan(detail.deliveryFeeFen) }}</span></div></div>
-            <div class="cell"><div class="k">免配送费门槛</div><div class="v"><span class="price"><i>¥</i>{{ fen2yuan(detail.freeDeliveryFen) }}</span></div></div>
+            <div class="cell"><div class="k">快递配送</div><div class="v">{{ detail.deliveryEnabled ? '开启' : '关闭' }}</div></div>
+            <div class="cell"><div class="k">快递费</div><div class="v"><span class="price"><i>¥</i>{{ fen2yuan(detail.deliveryFeeFen) }}</span></div></div>
+            <div class="cell"><div class="k">满额包邮门槛</div><div class="v"><span class="price"><i>¥</i>{{ fen2yuan(detail.freeDeliveryFen) }}</span></div></div>
             <div class="cell"><div class="k">起送金额</div><div class="v"><span class="price"><i>¥</i>{{ fen2yuan(detail.minOrderFen) }}</span></div></div>
             <div class="cell"><div class="k">平台费率</div><div class="v">{{ (detail.platformRate * 100).toFixed(1) }}%</div></div>
             <div class="cell"><div class="k">费率合计</div><div class="v">{{ (detail.totalRateBp / 100).toFixed(2) }}% / {{ detail.maxTotalRateBp / 100 }}%</div></div>
@@ -556,10 +552,9 @@ async function onRefreshGeo(): Promise<void> {
               </el-table-column>
               <el-table-column label="履约" min-width="100">
                 <template #default="{ row }">
-                  <el-tag :type="row.fulfillType === 1 ? 'success' : 'warning'" size="small" effect="light">
-                    {{ row.fulfillType === 2 ? '配送' : '自提' }}
+                  <el-tag :type="row.fulfillType === 2 ? 'warning' : 'info'" size="small" effect="light">
+                    {{ row.fulfillType === 2 ? '全国快递' : row.fulfillType === 1 ? '到店自提（历史订单）' : '—' }}
                   </el-tag>
-                  <span v-if="row.pickupCode" class="code ml">{{ row.pickupCode }}</span>
                 </template>
               </el-table-column>
               <el-table-column label="状态" min-width="100">
@@ -634,14 +629,11 @@ async function onRefreshGeo(): Promise<void> {
           <el-input-number v-model="editor.avgPrepareMin" :min="0" :max="180" :step="5" /> 分钟
         </el-form-item>
         <el-form-item label="履约能力">
-          <el-checkbox v-model="editor.pickupEnabled" :true-value="1" :false-value="0">支持自提</el-checkbox>
-          <el-checkbox v-model="editor.deliveryEnabled" :true-value="1" :false-value="0">支持配送</el-checkbox>
+          <el-checkbox v-model="editor.deliveryEnabled" :true-value="1" :false-value="0">开启快递配送</el-checkbox>
         </el-form-item>
         <el-form-item v-if="editor.deliveryEnabled === 1" label="配送配置">
           <div class="region-row">
-            <el-input-number v-model="editor.deliveryRangeM" :min="0" :max="20000" :step="500" placeholder="范围" style="flex: 1" />
-            <span class="unit">m</span>
-            <el-input-number v-model="editor.deliveryFeeFen" :min="0" :step="100" placeholder="配送费" style="flex: 1; margin-left: 8px" />
+            <el-input-number v-model="editor.deliveryFeeFen" :min="0" :step="100" placeholder="快递费" style="flex: 1" />
             <span class="unit">分</span>
           </div>
           <div class="region-row" style="margin-top: 8px">

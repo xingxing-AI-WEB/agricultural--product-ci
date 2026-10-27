@@ -20,11 +20,10 @@ export interface OrderDetail {
   buyerName: string
   buyerPhone: string
   address: string
-  /** v0.4 履约信息：自提码 / 门店 / 配送轨迹 */
+  /** 批次 4 履约信息（快递公司 / 运单号轨迹；自提字段已删） */
   fulfillTypeName: string
   shopName: string
   shopAddress: string
-  pickupCode: string
   expressTraces: { time: string; text: string }[]
   items: {
     goodsId: number
