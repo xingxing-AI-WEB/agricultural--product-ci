@@ -27,11 +27,11 @@ const geo = require('./geo');
 /** 社区自营商品（seed 里的 101~110）起始号段 */
 const COMMUNITY_GOODS_ID_FROM = 100;
 
-/** 门店履约口径的服务承诺（与 seed 的社区商品一致） */
-const COMMUNITY_SERVICES = ['到店自提', '门店配送', '坏果包赔'];
+/** 店铺履约口径的服务承诺（批次 4 起统一为全国快递） */
+const COMMUNITY_SERVICES = ['全国快递', '坏果包赔'];
 
-/** 老路径（快递）话术：命中的服务承诺需要改写成门店履约口径 */
-const LEGACY_SERVICE_WORDS = ['发货', '快递', '物流', '包邮', '产地直发'];
+/** 旧履约话术（自提/门店配送）：命中的服务承诺需要改写成快递口径 */
+const LEGACY_SERVICE_WORDS = ['自提', '到店', '门店配送', '同城配送', '骑手'];
 
 function hasLegacyServiceWords(g) {
   const services = g.services || [];
@@ -47,9 +47,9 @@ function clone(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
-/** 门店能力 → 商品可履约方式（与 seed 的 buildGoods 同口径） */
+/** 履约方式（批次 4：只剩全国快递；店铺不支持时给空数组 = 商品不限制但下单会被店铺校验拦） */
 function fulfillTypesOfShop(shop) {
-  return Number(shop.deliveryEnabled) === 0 ? ['pickup'] : ['pickup', 'delivery'];
+  return Number(shop.deliveryEnabled) === 1 ? ['delivery'] : [];
 }
 
 /**
@@ -190,12 +190,12 @@ function describe(p, result) {
     lines.push('门店 +' + result.shopsInserted + ' 家');
     lines.push('商品挂门店 ' + result.goodsLinked + ' 件');
     lines.push('社区自营商品 +' + result.communityGoodsInserted + ' 件 / SKU +' + result.skusInserted);
-    lines.push('服务承诺改为门店履约口径 ' + result.servicesFixed + ' 件');
+    lines.push('服务承诺改为快递口径 ' + result.servicesFixed + ' 件');
   } else {
     lines.push('门店缺 ' + p.shopsMissing.length + ' 家');
     lines.push('待挂门店商品 ' + p.goodsToLink.length + ' 件');
     lines.push('社区自营商品缺 ' + p.communityGoodsMissing.length + ' 件');
-    lines.push('服务承诺含快递话术 ' + p.servicesToFix.length + ' 件');
+    lines.push('服务承诺含自提话术 ' + p.servicesToFix.length + ' 件');
   }
   if (p.unlinkableGoods.length) {
     lines.push('无法自动归属（需人工挂门店）' + p.unlinkableGoods.length + ' 件：'

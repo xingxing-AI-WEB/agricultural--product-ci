@@ -58,7 +58,7 @@
       <view wx:if="{{hasPromoter && promoterLove}}" class="pr-note-p">· 爱心值在订单完成解冻后到账；这一单退款时，已发放的爱心值会同步回收。</view>
     </view>
 
-    <!-- 不留死胡同：想去看物流 / 自提码的人从这里走 -->
+    <!-- 不留死胡同：想去看物流进度的人从这里走 -->
     <view class="pr-more" bindtap="onOrderDetail">
       <text>查看订单详情</text>
       <view class="pr-more-arw ic ic-chevron-right-ink3"></view>

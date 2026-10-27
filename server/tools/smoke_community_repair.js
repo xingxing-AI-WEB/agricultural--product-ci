@@ -11,7 +11,7 @@
  *   ① 造一份「老库形态」的数据（无门店 + 16 件商品全部未挂门店）
  *   ② 断言这份数据确实是坏的（plan() 能体检出来）
  *   ③ 用真实后端启动（启动自检会按 seed 的确定性规则补齐）
- *   ④ 断言补齐后：门店可选、履约选项两种、自提/配送都能下单、社区自营商品在架
+ *   ④ 断言补齐后：店铺可选、履约选项（批次 4 只剩快递）、快递可下单、社区自营商品在架
  *
  * 用法：node tools/smoke_community_repair.js
  */
@@ -129,8 +129,9 @@ async function main() {
   assert.strictEqual(detail.isCommunity, true, '商品详情应标记为社区门店商品');
   assert.strictEqual(detail.shopId, 1, 'goodsId=1 应挂 1 号门店（farmerId=1 的社区直供点），实际 ' + detail.shopId);
   assert.ok(detail.shop && detail.shop.name, '商品详情应带门店摘要');
-  assert.ok(detail.fulfillTypes.indexOf('pickup') > -1, '应下发门店履约能力');
-  ok('商品详情：' + detail.name + ' → 门店「' + detail.shop.name + '」（' + detail.fulfillTypes.join('/') + '）');
+  // 批次 4：履约只剩快递
+  assert.deepStrictEqual(detail.fulfillTypes, ['delivery'], '应下发快递履约能力');
+  ok('商品详情：' + detail.name + ' → 店铺「' + detail.shop.name + '」（' + detail.fulfillTypes.join('/') + '）');
 
   const homeList = await call('GET', '/api/mp/home/recommend?pageNum=1&pageSize=4');
   assert.ok(homeList.list.every(function (g) { return Number(g.shopId) > 0; }),
@@ -154,33 +155,25 @@ async function main() {
   const login = await call('POST', '/api/mp/auth/login', { code: 'smoke-community' });
   const token = login.token;
 
-  const opts = await call('GET', '/api/mp/fulfill/options?shopId=1&goodsAmountFen=1280&lng=112.93&lat=28.22', undefined, token);
-  assert.strictEqual(opts.options.length, 2, '应返回自提 + 配送两个选项');
+  // 批次 4：履约只剩全国快递（单选项，不再有定位/距离参数）
+  const opts = await call('GET', '/api/mp/fulfill/options?shopId=1&goodsAmountFen=1280', undefined, token);
+  assert.strictEqual(opts.options.length, 1, '履约选项应只剩快递 1 项');
+  assert.strictEqual(opts.options[0].type, 2, '唯一选项应为快递');
   assert.ok(opts.options[0].feeText, '履约选项必须带费用说明');
   ok('履约选项：' + opts.options.map(function (o) { return o.name + '（' + o.feeText + '）'; }).join(' / '));
 
-  // 自提：免配送费
-  const pickup = await call('POST', '/api/mp/order/create', {
-    fulfillType: 1, shopId: 1,
-    items: [{ goodsId: 1, skuId: 101, qty: 1 }],
-  }, token);
-  assert.strictEqual(pickup.freightAmount, 0, '自提应免配送费');
-  ok('自提下单成功：' + pickup.orderNo + '（实付 ¥' + (pickup.payAmount / 100).toFixed(2) + '）');
-
-  // 配送：先加一条门店附近的收货地址，再下单（服务端按收货地址算距离）
+  // 快递下单：先加收货地址（快递必填），坐标不再参与任何校验
   const addr = await call('POST', '/api/mp/address/save', {
     name: '自测收件人', phone: '13800001234',
     region: '湖南省 长沙市 岳麓区', detail: '十八洞村直供点旁',
-    lng: 112.9305, lat: 28.2205, isDefault: 1,
+    isDefault: 1,
   }, token);
   const delivery = await call('POST', '/api/mp/order/create', {
     fulfillType: 2, shopId: 1, addressId: addr.addressId,
     items: [{ goodsId: 1, skuId: 101, qty: 1 }],
   }, token);
-  assert.strictEqual(delivery.freightAmount, 300, '配送费应按门店配置 ¥3');
-  assert.ok(delivery.distanceM > 0, '应返回配送距离快照');
-  ok('配送下单成功：' + delivery.orderNo + '（配送费 ¥' + (delivery.freightAmount / 100).toFixed(2)
-    + '，距离 ' + delivery.distanceM + 'm）');
+  assert.strictEqual(delivery.freightAmount, 300, '快递费应按店铺配置 ¥3');
+  ok('快递下单成功：' + delivery.orderNo + '（快递费 ¥' + (delivery.freightAmount / 100).toFixed(2) + '）');
 
   console.log('========================================================');
   console.log('全部通过 ✅  共 ' + passed + ' 项断言（老库数据 → 启动自检补齐 → 结算下单全链路可跑通）');

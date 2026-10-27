@@ -1,9 +1,9 @@
 <view class="page">
   <nav-bar mode="title" title="确认订单" back="{{true}}" />
 
-  <!-- v0.4 履约方式（社区电商：到店自提 / 商家配送）；门店数据缺失时也保留这一块，把原因说清楚 -->
+  <!-- v0.4 履约方式（批次 4：只剩全国快递）；店铺数据缺失时也保留这一块，把原因说清楚 -->
   <view wx:if="{{isCommunity || crossShopTip}}" class="oc-card">
-    <view class="oc-title">履约方式</view>
+    <view class="oc-title">配送方式</view>
 
     <view wx:if="{{crossShopTip}}" class="ff-warn">{{crossShopTip}}</view>
 
@@ -14,7 +14,6 @@
           <view class="ff-shop-nm">{{shopName}}</view>
           <view class="ff-shop-ad">{{shopAddress}}</view>
         </view>
-        <view class="ff-shop-dist" wx:if="{{distanceText}}">{{distanceText}}</view>
         <view class="ic ic-chevron-right-ink3"></view>
       </view>
 
@@ -32,14 +31,13 @@
             <text class="ff-fee">{{item.feeText}}</text>
           </view>
           <view class="ff-desc">{{item.desc}}</view>
-          <view class="ff-eta" wx:if="{{item.available && item.prepareMin}}">约 {{item.prepareMin}} 分钟</view>
         </view>
       </view>
     </block>
   </view>
 
-  <!-- 收货地址（老路径必填；配送时必填，自提隐藏） -->
-  <view wx:if="{{!isCommunity || fulfillType === 2 || (isCommunity && !fulfillType)}}" class="addr-card" bindtap="onAddressTap">
+  <!-- 收货地址（全国快递必填，始终显示） -->
+  <view class="addr-card" bindtap="onAddressTap">
     <block wx:if="{{address}}">
       <view class="addr-ic-wrap">
         <view class="ic ic-location-white addr-ic"></view>
@@ -58,26 +56,10 @@
         <view class="ic ic-location-white addr-ic"></view>
       </view>
       <view class="addr-info">
-        <view class="addr-empty">{{isCommunity ? '配送需要收货地址，请添加' : '请添加收货地址'}}</view>
+        <view class="addr-empty">快递配送需要收货地址，请添加</view>
       </view>
       <view class="ic ic-chevron-right-ink3 addr-arr"></view>
     </block>
-  </view>
-
-  <!-- 自提提示：到店地址与自提码说明 -->
-  <view wx:if="{{isCommunity && fulfillType === 1}}" class="oc-card">
-    <view class="oc-row">
-      <text class="oc-row-lb">自提门店</text>
-      <text class="oc-row-val">{{shopName}}</text>
-    </view>
-    <view class="oc-row oc-row-top">
-      <text class="oc-row-lb">门店地址</text>
-      <text class="oc-row-val oc-row-wrap">{{shopAddress}}</text>
-    </view>
-    <view class="oc-row oc-row-top">
-      <text class="oc-row-lb">取货说明</text>
-      <text class="oc-row-val oc-row-wrap c-ink3">商家接单后生成 6 位自提码，到店出示给店员核销即可</text>
-    </view>
   </view>
 
   <!-- 商品清单 -->
@@ -96,14 +78,14 @@
     </view>
   </view>
 
-  <!-- 配送费 -->
+  <!-- 快递费 -->
   <view class="oc-card">
     <view class="oc-row">
       <text class="oc-row-lb">配送方式</text>
       <text class="oc-row-val">{{fulfillText}}</text>
     </view>
     <view class="oc-row">
-      <text class="oc-row-lb">配送费</text>
+      <text class="oc-row-lb">快递费</text>
       <text class="oc-row-val {{freightFen === 0 ? 'c-green' : ''}}">{{freightText}}</text>
     </view>
     <view class="oc-row oc-row-top">
@@ -138,10 +120,10 @@
       <text class="oc-row-val">¥{{totalText}}</text>
     </view>
     <view class="oc-row">
-      <text class="oc-row-lb">配送费</text>
-      <text class="oc-row-val {{freightFen === 0 ? 'c-green' : ''}}">{{freightFen === 0 ? '免配送费' : '¥' + freightText}}</text>
+      <text class="oc-row-lb">快递费</text>
+      <text class="oc-row-val {{freightFen === 0 ? 'c-green' : ''}}">{{freightFen === 0 ? '包邮' : '¥' + freightText}}</text>
     </view>
-    <!-- 自购抵扣：推广员复购时佣金池直接抵货款（只抵货款，不抵配送费） -->
+    <!-- 自购抵扣：推广员复购时佣金池直接抵货款（只抵货款，不抵快递费） -->
     <view wx:if="{{deductFen > 0}}" class="oc-row">
       <text class="oc-row-lb">
         自购抵扣

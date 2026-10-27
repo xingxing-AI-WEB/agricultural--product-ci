@@ -1,9 +1,8 @@
 /**
  * 门店详情（M2 · LBS）
  *
- * 结构：门店头（距离 / 履约能力 / 营业信息） + 在售商品列表
- * 履约说明（自提点地址、备货时长、配送范围）在头部直接讲清，
- * 避免用户下单后才发现不能自提/不能配送。
+ * 结构：门店头（距离 / 配送能力 / 营业信息） + 在售商品列表
+ * 批次 4：履约只剩全国快递，头部直接讲清快递费与包邮门槛。
  */
 
 const api = require('../../api/mp');
@@ -22,11 +21,8 @@ Page({
     scoreText: '5.0',
     soldText: '',
     typeLabel: '',
-    canPickup: false,
     canDelivery: false,
-    pickupFeeText: '自提免配送费',
     deliveryFeeText: '',
-    deliveryRangeText: '',
     hoursText: '',
 
     loading: false,
@@ -84,7 +80,6 @@ Page({
         if (!shop) throw new Error('门店不存在');
         const goods = (res && res.goods) || [];
 
-        const canPickup = !!Number(shop.pickupEnabled);
         const canDelivery = !!Number(shop.deliveryEnabled);
         const free = Number(shop.freeDeliveryFen || 0);
         const fee = Number(shop.deliveryFeeFen || 0);
@@ -96,14 +91,9 @@ Page({
           scoreText: shop.score ? Number(shop.score).toFixed(1) : '5.0',
           soldText: shop.soldCount ? '已售 ' + shop.soldCount : '',
           typeLabel: shop.shopTypeLabel || config.SHOP_TYPE_LABEL[shop.shopType] || '门店',
-          canPickup: canPickup,
           canDelivery: canDelivery,
-          pickupFeeText: '自提免配送费',
           deliveryFeeText: canDelivery
-            ? (free > 0 ? '满 ¥' + (free / 100).toFixed(2) + ' 免配送费' : '配送 ¥' + (fee / 100).toFixed(2))
-            : '',
-          deliveryRangeText: canDelivery && shop.deliveryRangeM
-            ? shop.deliveryRangeM / 1000 + 'km 内配送'
+            ? (free > 0 ? '满 ¥' + (free / 100).toFixed(2) + ' 包邮' : '快递 ¥' + (fee / 100).toFixed(2))
             : '',
           hoursText: shop.businessHours ? '营业 ' + shop.businessHours : '',
           loading: false,
@@ -133,15 +123,10 @@ Page({
     wx.navigateTo({ url: '/pages/goods-detail/index?goodsId=' + d.goodsId + '&from=shop_detail' });
   },
 
-  /** 只有一种履约方式时直接进履约选择，省一步（M3 接入后走完整流程） */
-  onFulfillTap: function (e) {
-    const t = Number(e.currentTarget.dataset.type);
-    if (!t) return;
-    track.track('shop_fulfill_enter', { shopId: this.data.shopId, fulfillType: t }, 'shop-detail');
-    wx.showToast({
-      title: '请在结算页选择' + (config.FULFILL_TEXT[t] || '履约方式'),
-      icon: 'none',
-    });
+  /** 快递说明行点击（批次 4：只剩快递，引导去结算页看运费） */
+  onFulfillTap: function () {
+    track.track('shop_fulfill_enter', { shopId: this.data.shopId, fulfillType: 2 }, 'shop-detail');
+    wx.showToast({ title: '下单时按全国快递配送', icon: 'none' });
   },
 
   onRetry: function () {

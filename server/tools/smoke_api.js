@@ -234,17 +234,17 @@ function waitHealthy(timeoutMs) {
     const stockBefore = (await call('GET', '/api/mp/goods/detail?goodsId=1')).skus[0].stock;
     const order = await call('POST', '/api/mp/order/create', {
       items: [{ goodsId: 1, skuId: sku.skuId, qty: 2 }],
-      fulfillType: 1, shopId: 1, // goodsId 1 挂「李大哥家庭农场·社区直供点」
-      remark: '自提预留',
+      fulfillType: 2, shopId: 1, // goodsId 1 挂「李大哥家庭农场·社区直供点」，全国快递
+      remark: '批次 4 快递单',
       idempotentKey: 'smoke-key-1',
     }, token);
     assert.ok(order.orderNo, '下单应返回 orderNo');
-    assert.strictEqual(order.freightAmount, 0, '自提应免配送费');
-    ok('自提下单成功：' + order.orderNo + '，实付 ' + (order.payAmount / 100).toFixed(2) + ' 元（免配送费）');
+    assert.strictEqual(order.freightAmount, 300, '快递费应取店铺配置（种子 300 分，未达包邮门槛）');
+    ok('快递下单成功：' + order.orderNo + '，实付 ' + (order.payAmount / 100).toFixed(2) + ' 元（含快递费 ¥3）');
 
     const dup = await call('POST', '/api/mp/order/create', {
       items: [{ goodsId: 1, skuId: sku.skuId, qty: 2 }],
-      fulfillType: 1, shopId: 1,
+      fulfillType: 2, shopId: 1,
       idempotentKey: 'smoke-key-1',
     }, token);
     assert.strictEqual(dup.orderNo, order.orderNo, '同 idempotentKey 应返回同一笔订单');
@@ -315,7 +315,7 @@ function waitHealthy(timeoutMs) {
     }, adminToken);
     const cfgOrder = await call('POST', '/api/mp/order/create', {
       items: [{ goodsId: 1, skuId: sku.skuId, qty: 1 }],
-      fulfillType: 1, shopId: 1, idempotentKey: 'smoke-receipt-1',
+      fulfillType: 2, shopId: 1, idempotentKey: 'smoke-receipt-1',
     }, token);
     await call('POST', '/api/mp/order/pay', { orderNo: cfgOrder.orderNo }, token);
     const rc = await call('GET', '/api/mp/order/receipt?orderNo=' + cfgOrder.orderNo, undefined, token);
@@ -369,54 +369,53 @@ function waitHealthy(timeoutMs) {
     assert.ok(kpi.pendingAccept >= 1, '工作台 KPI 应含待接单数');
     ok('工作台 KPI：今日订单 ' + kpi.todayOrder + ' / 待接单 ' + kpi.pendingAccept + ' / 帮扶农户 ' + kpi.farmerCount);
 
-    // 运营端履约接单：自提生成 6 位一次性自提码
-    const accepted = await call('POST', '/api/admin/fulfill/accept', { orderNo: order.orderNo }, adminToken);
-    assert.strictEqual(accepted.status, 2, '接单后应为待取货');
-    assert.ok(accepted.pickupCode && /^\d{6}$/.test(accepted.pickupCode), '自提接单应生成 6 位自提码');
-    assert.ok(accepted.shopName, '接单返回应带履约门店');
-    ok('运营端接单成功 → 待取货（自提码 ' + accepted.pickupCode + '）');
+    // 运营端接单即发货（批次 4：必填快递公司 + 运单号）
+    const missingNo = await api('POST', '/api/admin/fulfill/accept', { orderNo: order.orderNo }, adminToken);
+    assert.strictEqual(missingNo.code, 40002, '缺运单号应 40002，实际：' + missingNo.message);
+    ok('发货缺运单号被拦截（40002）');
 
-    const reaccept = await api('POST', '/api/admin/fulfill/accept', { orderNo: order.orderNo }, adminToken);
-    assert.notStrictEqual(reaccept.code, 0, '重复接单应被拒绝');
-    ok('重复接单被拦截（CAS 幂等）：' + reaccept.message);
+    const accepted = await call('POST', '/api/admin/fulfill/accept', {
+      orderNo: order.orderNo, expressCompany: '中通快递', expressNo: 'ZT7531289900567',
+    }, adminToken);
+    assert.strictEqual(accepted.status, 2, '发货后应为待收货');
+    assert.ok(accepted.expressTraces && accepted.expressTraces.length >= 1, '发货应写物流轨迹');
+    ok('运营端接单即发货 → 待收货（中通快递 ZT7531289900567）');
+
+    const reaccept = await api('POST', '/api/admin/fulfill/accept', {
+      orderNo: order.orderNo, expressCompany: '中通快递', expressNo: 'ZT-X2',
+    }, adminToken);
+    assert.notStrictEqual(reaccept.code, 0, '重复发货应被拒绝');
+    ok('重复发货被拦截（状态机 CAS）：' + reaccept.message);
 
     od = await call('GET', '/api/mp/order/detail?orderNo=' + order.orderNo, undefined, token);
-    assert.strictEqual(od.statusText, '待取货', '自提单接单后文案应为待取货');
-    assert.ok(od.fulfill && od.fulfill.pickupCode === accepted.pickupCode, 'C 端订单详情应下发同一自提码');
-    assert.ok(od.actions.indexOf('pickup-code') > -1, '自提单应下发「出示自提码」动作');
-    assert.strictEqual(od.actions.indexOf('confirm'), -1, '自提单不应下发「确认收货」（完成走商家核销）');
-    ok('C 端详情已下发自提码与取货动作（门店：' + od.fulfill.shopName + '）');
+    assert.strictEqual(od.statusText, '待收货', '快递单发货后文案应为待收货');
+    assert.ok(od.express && od.express.company === '中通快递' && od.express.no === 'ZT7531289900567',
+      'C 端订单详情应下发快递公司与运单号');
+    assert.ok(od.actions.indexOf('confirm') > -1, '快递单应下发「确认收货」动作');
+    ok('C 端详情已下发物流信息与确认收货动作（' + od.express.company + ' ' + od.express.no + '）');
 
     const refundTooEarly = await api('POST', '/api/mp/order/refund', { orderNo: order.orderNo, reason: '拍错了 / 不想要了' }, token);
     assert.notStrictEqual(refundTooEarly.code, 0, '未完成订单不应可售后');
     ok('未完成订单申请售后被拦截：' + refundTooEarly.message);
 
-    // 到店核销：商家扫自提码完成订单（一次性核销，写核销台账）
-    await call('POST', '/api/admin/fulfill/verify', { orderNo: order.orderNo }, adminToken);
+    // 确认收货：快递单由用户完成（一次性，重复确认被状态机拦下）
+    await call('POST', '/api/mp/order/confirm', { orderNo: order.orderNo }, token);
     od = await call('GET', '/api/mp/order/detail?orderNo=' + order.orderNo, undefined, token);
-    assert.strictEqual(od.status, 3, '核销后应为已完成');
-    ok('到店核销 → 已完成（爱心值 +1）');
+    assert.strictEqual(od.status, 3, '确认收货后应为已完成');
+    ok('用户确认收货 → 已完成');
 
-    const reverify = await api('POST', '/api/admin/fulfill/verify', { orderNo: order.orderNo }, adminToken);
-    assert.strictEqual(reverify.code, 40902, '已核销的码不能重复使用');
-    // 提示里出现 undefined 基本只有一种原因：驱动映射漏字段，实体有值但库里没存下来
-    assert.ok(String(reverify.message).indexOf('undefined') === -1,
-      '错误提示不应出现 undefined（实际：' + reverify.message + '）');
-    ok('重复核销被拦截（一次性核销）：' + reverify.message);
+    const reconfirm = await api('POST', '/api/mp/order/confirm', { orderNo: order.orderNo }, token);
+    assert.notStrictEqual(reconfirm.code, 0, '重复确认收货应被拒绝');
+    assert.ok(String(reconfirm.message).indexOf('undefined') === -1,
+      '错误提示不应出现 undefined（实际：' + reconfirm.message + '）');
+    ok('重复确认收货被拦截：' + reconfirm.message);
 
-    const records = await call('GET', '/api/admin/fulfill/pickup-records?orderNo=' + order.orderNo, undefined, adminToken);
-    assert.strictEqual(records.list.length, 1, '核销台账应恰好 1 条');
-    const pickRec = records.list[0];
-    assert.strictEqual(pickRec.status, 1, '台账记录应为已核销');
-    assert.ok(pickRec.pickupCode === accepted.pickupCode, '台账自提码应与接单生成的一致');
-    // 以下四项都是「JSON 存得下、MySQL 表里没这几列」的高危字段，必须逐项断言而不是打印出来看
-    assert.ok(pickRec.shopName, '台账应带门店名快照（为空通常是驱动映射漏字段）');
-    assert.ok(pickRec.verifyTimeText, '台账应带核销时间文本');
-    assert.ok(Number(pickRec.goodsAmountFen) > 0, '台账应带货款金额');
-    assert.ok(pickRec.verifyAdminName, '台账应带核销人姓名');
-    assert.ok(Number(pickRec.verifyTime) > 0, '台账应带毫秒级核销时间');
-    ok('核销台账已留痕（' + pickRec.shopName + ' / 核销时间 ' + pickRec.verifyTimeText +
-      ' / 核销人 ' + pickRec.verifyAdminName + ' / 货款 ' + (pickRec.goodsAmountFen / 100).toFixed(2) + ' 元）');
+    // 自提三接口已随自提一起删除（批次 4）
+    const goneVerify = await api('POST', '/api/admin/fulfill/verify', { pickupCode: '123456' }, adminToken);
+    assert.notStrictEqual(goneVerify.code, 0, '核销接口应已下线');
+    const goneRecords = await api('GET', '/api/admin/fulfill/pickup-records', undefined, adminToken);
+    assert.notStrictEqual(goneRecords.code, 0, '核销台账接口应已下线');
+    ok('自提核销与核销台账接口均已下线');
 
     const refund = await call('POST', '/api/mp/order/refund', {
       orderNo: order.orderNo, reason: '商品变质或损坏', desc: '收到时已破损',
@@ -462,7 +461,7 @@ function waitHealthy(timeoutMs) {
     const stockBeforeTimeout = g2.skus[0].stock;
     const pendingOrder = await call('POST', '/api/mp/order/create', {
       items: [{ goodsId: 2, skuId: g2.skus[0].skuId, qty: 3 }],
-      fulfillType: 1, shopId: 2, // goodsId 2 挂「王阿姨蔬菜基地·社区直供点」
+      fulfillType: 2, shopId: 2, // goodsId 2 挂「王阿姨蔬菜基地·社区直供点」，全国快递
     }, token);
     const stockHeld = (await call('GET', '/api/mp/goods/detail?goodsId=2')).skus[0].stock;
     assert.strictEqual(stockHeld, stockBeforeTimeout - 3, '下单应占用 3 件库存');
@@ -486,39 +485,30 @@ function waitHealthy(timeoutMs) {
     assert.strictEqual(noFt.code, 40008, '缺履约方式应报 40008');
     ok('缺 fulfillType 下单被拦截（40008）：' + noFt.message);
 
-    // 履约校验 2：配送距离以收货地址坐标为准，默认地址距门店 1 约 4.8km，超出 2km 配送范围
-    const outOfRange = await api('POST', '/api/mp/order/create', {
+    // 履约校验 2（批次 4）：全国快递不再看距离 —— 默认地址在 4.8km 外也照样能下，
+    // 这正是距离校验删除的意义（以前这个单会被 2km 范围拦下）
+    const farOrder = await call('POST', '/api/mp/order/create', {
       items: [{ goodsId: 1, skuId: sku.skuId, qty: 1 }],
       addressId: 1, fulfillType: 2, shopId: 1,
     }, token);
-    assert.strictEqual(outOfRange.code, 40011, '超范围配送应报 40011');
-    ok('超出配送范围被拦截（40011）：' + outOfRange.message);
+    assert.strictEqual(farOrder.freightAmount, 300, '远地址下单也按店铺快递费 ¥3');
+    ok('远地址（约 4.8km）下单成功：距离校验已删，全国快递不受范围限制');
 
-    // 配送链路：门店旁收货地址 → 配送单可下（配送费按门店口径）→ 接单即发货（门店配送轨迹）→ 确认收货
-    const nearAddr = await call('POST', '/api/mp/address/save', {
-      name: '测试收货人', phone: '13712345678', region: '湖南省 长沙市 岳麓区', detail: '直供点旁 1 号',
-      lng: 112.931, lat: 28.221, isDefault: 0,
-    }, token);
-    const deliveryOrder = await call('POST', '/api/mp/order/create', {
-      items: [{ goodsId: 1, skuId: sku.skuId, qty: 1 }],
-      addressId: nearAddr.addressId, fulfillType: 2, shopId: 1,
-    }, token);
-    assert.strictEqual(deliveryOrder.freightAmount, 300, '配送费按门店口径 ¥3');
-    ok('范围内配送下单成功，配送费 ' + (deliveryOrder.freightAmount / 100).toFixed(2) + ' 元');
+    await call('POST', '/api/mp/order/pay', { orderNo: farOrder.orderNo }, token);
+    const dAccepted = await call('POST', '/api/admin/fulfill/accept', {
+      orderNo: farOrder.orderNo, expressCompany: '圆通速递', expressNo: 'YT75543426495895',
+    }, adminToken);
+    assert.strictEqual(dAccepted.status, 2, '发货后应为待收货');
+    assert.ok(dAccepted.expressTraces && dAccepted.expressTraces.length > 0, '发货应生成快递轨迹');
+    ok('快递单接单即发货 → 待收货（圆通速递 YT75543426495895）');
 
-    await call('POST', '/api/mp/order/pay', { orderNo: deliveryOrder.orderNo }, token);
-    const dAccepted = await call('POST', '/api/admin/fulfill/accept', { orderNo: deliveryOrder.orderNo }, adminToken);
-    assert.strictEqual(dAccepted.status, 2, '配送接单后应为待收货');
-    assert.ok(dAccepted.expressTraces && dAccepted.expressTraces.length > 0, '配送接单应生成门店配送轨迹');
-    ok('配送单接单即发货 → 待收货（' + dAccepted.shopName + '配送）');
-
-    od = await call('GET', '/api/mp/order/detail?orderNo=' + deliveryOrder.orderNo, undefined, token);
-    assert.ok(od.express && od.express.no.indexOf('PS') === 0, '配送单号应为 PS 前缀（门店配送，非快递）');
-    assert.strictEqual(od.statusText, '待收货', '配送单接单后文案应为待收货');
-    await call('POST', '/api/mp/order/confirm', { orderNo: deliveryOrder.orderNo }, token);
-    od = await call('GET', '/api/mp/order/detail?orderNo=' + deliveryOrder.orderNo, undefined, token);
+    od = await call('GET', '/api/mp/order/detail?orderNo=' + farOrder.orderNo, undefined, token);
+    assert.ok(od.express && od.express.no.indexOf('YT') === 0, '运单号应取运营端填写的真实单号');
+    assert.strictEqual(od.statusText, '待收货', '快递单发货后文案应为待收货');
+    await call('POST', '/api/mp/order/confirm', { orderNo: farOrder.orderNo }, token);
+    od = await call('GET', '/api/mp/order/detail?orderNo=' + farOrder.orderNo, undefined, token);
     assert.strictEqual(od.status, 3, '确认收货后应为已完成');
-    ok('配送单确认收货 → 已完成');
+    ok('快递单确认收货 → 已完成');
 
     console.log('========================================================');
     console.log('⑤ 农户侧（M8）与运营端审核联动');

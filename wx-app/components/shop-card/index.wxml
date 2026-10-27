@@ -22,13 +22,9 @@
       <text wx:if="{{soldText}}" class="sc-sold">{{soldText}}</text>
     </view>
 
-    <!-- 第三行：履约能力（自提 / 配送） -->
+    <!-- 第三行：配送能力（批次 4：全国快递） -->
     <view class="sc-row3">
       <view class="sc-ful">
-        <view wx:if="{{canPickup}}" class="sc-ff">
-          <view class="ic ic-store-green sc-ff-ic"></view>
-          <text>到店自提</text>
-        </view>
         <view wx:if="{{canDelivery}}" class="sc-ff">
           <view class="ic ic-truck-green sc-ff-ic"></view>
           <text>{{feeText}}</text>

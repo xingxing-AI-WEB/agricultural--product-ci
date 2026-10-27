@@ -330,12 +330,12 @@ function ledgerBalanced(d) {
     const mpToken = mp.token;
 
     const dump = await readData();
-    const shop = dump.shops.filter(function (s) { return Number(s.pickupEnabled) === 1; })[0];
+    const shop = dump.shops.filter(function (s) { return Number(s.deliveryEnabled) === 1; })[0];
     const goods = dump.goods.filter(function (g) {
       return g.shopId === shop.shopId && g.status === 1 && g.skus[0].stock > 3;
     })[0];
     const created = await call('POST', '/api/mp/order/create', {
-      fulfillType: 1, shopId: shop.shopId,
+      fulfillType: 2, shopId: shop.shopId,
       items: [{ goodsId: goods.goodsId, skuId: goods.skus[0].skuId, qty: 1 }],
     }, mpToken);
     await call('POST', '/api/mp/order/pay', { orderNo: created.orderNo }, mpToken);

@@ -163,7 +163,7 @@ function briefGoods(g, d) {
 }
 
 /**
- * v0.4 履约视图（自提 / 配送）
+ * 履约视图（批次 4：全国快递；fulfillType=1 自提已下线，仅为旧数据兼容保留文案）
  */
 function fulfillView(o, d) {
   const ft = Number(o.fulfillType || 0);
@@ -174,21 +174,17 @@ function fulfillView(o, d) {
   const shop = shops.filter(function (s) { return s.shopId === Number(o.shopId); })[0] || null;
   return {
     type: ft,
-    typeName: ft === 1 ? '到店自提' : '商家配送',
+    typeName: ft === 2 ? '全国快递' : '到店自提',
     shopId: Number(o.shopId || 0),
     shopName: shop ? shop.name : '',
     shopAddress: shop ? shop.address || '' : '',
     shopPhone: shop ? shop.phone || '' : '',
-    distanceM: Number(o.distanceM || 0),
-    distanceText: o.distanceM ? Math.round(o.distanceM) + 'm' : '',
     deliveryFee: Number(o.deliveryFee || 0),
-    pickupCode: ft === 1 && o.pickupCode ? o.pickupCode : '',
-    pickupTimeText: o.pickupTime ? util.formatTime(o.pickupTime, 'YYYY-MM-DD HH:mm') : '',
     deliverTimeText: o.deliverTime ? util.formatTime(o.deliverTime, 'YYYY-MM-DD HH:mm') : '',
-    // 用户侧提示文案
+    // 用户侧提示文案（自提分支只为旧数据兜底，新单不会出现）
     tips: ft === 1
-      ? (o.status === 2 ? '请出示自提码，由门店核销后完成订单' : '到店自提免运费')
-      : (o.status === 2 ? '商家正在配送，请注意查收' : '商家配送上门'),
+      ? '该订单为历史自提订单'
+      : (o.status === 2 ? '包裹已发出，请注意查收' : '产地直发，全国包邮门槛见结算页'),
   };
 }
 

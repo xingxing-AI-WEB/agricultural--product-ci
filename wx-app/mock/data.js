@@ -111,12 +111,12 @@ RAW_GOODS.forEach(function (g) {
     stock: g.stock,
     status: 1,
     sort: 100 - g.id,
-    services: ['到店自提', '门店配送', '坏果包赔'],
+    services: ['全国快递', '坏果包赔'],
     desc: '来自' + farmer.regionFull + '的' + farmer.name + '，' + farmer.businessType + '直供，订单收益直达农户。',
     skus: skus,
     // v0.4 社区电商：挂农户自己的社区直供点（shopId = farmerId + 12，与 mock/shops.js 对齐）
     shopId: g.farmerId > 0 && g.farmerId <= 8 ? g.farmerId + 12 : 0,
-    fulfillTypes: ['pickup', 'delivery'],
+    fulfillTypes: ['delivery'],
   });
 });
 
@@ -149,13 +149,9 @@ const PLATFORM_STAT = {
 /**
  * 收货地址
  *
- * lng/lat 不能省：v0.4 起「拿不到可信坐标就不给配送」
- * （缺坐标会用长沙市中心兜底点算出假距离，把几公里外判成在范围内）。
- * 真实链路里地址是地图选点产生的，必然带经纬度，演示数据必须对齐。
- *
- * 坐标取值经过校验（对 9/11/12 号配送门店分别约 0.9 / 1.0 / 0.5km，稳稳落在
- * 2km 范围内，留足余量，避免贴着边界在数据微调后翻车）；开福区那个刻意放到
- * 8km 外，用于演示「超配送范围」时把配送置灰。
+ * 批次 4 起履约只剩全国快递：不再做距离/坐标校验，经纬度仅作留档
+ * （快照里保留原始选点，方便排查与演示）。
+ * 开福区的远地址保留，用于验证「全国快递不看距离，远地址照样能发」。
  */
 const ADDRESSES = [
   { addressId: 1, name: '杨小满', phone: '13800001234', region: '湖南省 长沙市 岳麓区', detail: '麓谷大道 88 号 创客大厦 12F', lng: 112.9455, lat: 28.1785, isDefault: 1 },
@@ -164,7 +160,7 @@ const ADDRESSES = [
 
 /** 消息中心（仅 3 类：认证 / 订单 / 资金） */
 const MESSAGES = [
-  { msgId: 1, type: 'order', title: '商家已接单', content: '您的订单 20260927003 商家已接单，正在由门店配送，请留意收货。', time: '2026-09-28 18:20', read: false },
+  { msgId: 1, type: 'order', title: '商家已发货', content: '您的订单 20260927003 已由中通快递揽收，运单号 ZT27003881，请注意查收。', time: '2026-09-28 18:20', read: false },
   { msgId: 2, type: 'fund', title: '农户收益已结算', content: '本期助农增收 ¥1,286.30 已按 T+1 人工结算完成。', time: '2026-09-28 09:00', read: false },
   { msgId: 3, type: 'cert', title: '农户认证通过', content: '「李大哥家庭农场」的助残农户认证已通过审核，感谢您的支持。', time: '2026-09-26 15:42', read: true },
   { msgId: 4, type: 'order', title: '待付款提醒', content: '订单 20260930001 将在 15 分钟内自动取消，请尽快完成支付。', time: '2026-09-29 10:13', read: true },
@@ -175,8 +171,7 @@ const HOT_KEYWORDS = ['土鸡蛋', '五常大米', '竹编', '土蜂蜜', '有�
 
 /**
  * 初始订单（演示数据）
- * v0.4 社区履约：全部为挂店订单，fulfillType 1 到店自提 / 2 商家配送，
- * 旧的快递发货单已移除；配送单的 express 仅承载「门店配送」轨迹。
+ * 批次 4：履约只剩全国快递（fulfillType 恒 2），express 为真实快递轨迹。
  */
 function buildInitialOrders() {
   const now = Date.now();
@@ -202,9 +197,8 @@ function buildInitialOrders() {
   }
   function mk(o) {
     const total = sumItems(o.items);
-    // 配送费按门店口径（演示单统一 ¥3）；自提免配送费
-    const deliveryFee = o.fulfillType === 2 ? 300 : 0;
-    const isPickup = o.fulfillType === 1;
+    // 快递费按店铺口径（演示单统一 ¥3）
+    const deliveryFee = 300;
     return {
       orderNo: o.orderNo,
       userId: 1,
@@ -219,18 +213,14 @@ function buildInitialOrders() {
       freightAmount: deliveryFee,
       payAmount: total + deliveryFee,
       remark: '',
-      // 自提单无收货地址，到店取货
-      receiverName: isPickup ? '' : '杨小满',
-      receiverPhone: isPickup ? '' : '13800001234',
-      receiverAddress: isPickup ? '' : '湖南省长沙市岳麓区 麓谷大道 88 号 创客大厦 12F',
-      // v0.4 社区履约字段
+      receiverName: '杨小满',
+      receiverPhone: '13800001234',
+      receiverAddress: '湖南省长沙市岳麓区 麓谷大道 88 号 创客大厦 12F',
+      // 批次 4 快递履约字段
       shopId: o.shopId,
-      fulfillType: o.fulfillType,
-      pickupCode: o.pickupCode || '',
-      pickupTime: o.pickupTime || null,
+      fulfillType: 2,
       deliverTime: o.deliverTime || null,
       deliveryFee: deliveryFee,
-      distanceM: o.distanceM || 0,
       parentOrderNo: '',
       inviterUserId: 0,
       express: o.express || null,
@@ -239,62 +229,65 @@ function buildInitialOrders() {
     };
   }
   return [
-    // 待付款：自提单，创建于 3 分钟前，倒计时剩余约 12 分钟
+    // 待付款：快递单，创建于 3 分钟前，倒计时剩余约 12 分钟
     mk({
       orderNo: '20260930001', status: 0, createTime: now - 3 * min,
-      shopId: 14, fulfillType: 1,
+      shopId: 14,
       items: [mkItem(2, 0, 2)],
     }),
-    // 待接单：配送单（超 24h 未接单，演示运营端逾期提醒）
+    // 待接单：快递单（超 24h 未接单，演示运营端逾期提醒）
     mk({
       orderNo: '20260928002', status: 1, createTime: now - 2 * 24 * 60 * min, payTime: now - 2 * 24 * 60 * min + 90 * 1000,
-      shopId: 14, fulfillType: 2,
+      shopId: 14,
       items: [mkItem(2, 0, 1), mkItem(9, 0, 2)],
     }),
-    // 待收货：配送单，门店已接单配送中
+    // 待收货：快递单，商家已发货，运输中
     mk({
       orderNo: '20260927003', status: 2, createTime: now - 3 * 24 * 60 * min, payTime: now - 3 * 24 * 60 * min + 60 * 1000,
       shipTime: now - 3 * 24 * 60 * min + 6 * 60 * min,
-      shopId: 17, fulfillType: 2,
+      deliverTime: now - 3 * 24 * 60 * min + 6 * 60 * min,
+      shopId: 17,
       items: [mkItem(5, 0, 2)],
       express: {
-        company: '刘姐生态养殖场·社区直供点配送',
-        no: 'PS60927003',
+        company: '中通快递',
+        no: 'ZT60927003',
         traces: [
-          { time: '2026-09-27 20:12', text: '【配送中】骑手正在赶往您所在的小区，请保持电话畅通' },
-          { time: '2026-09-27 18:40', text: '【门店已接单】商品备货完成，已交由骑手配送' },
-          { time: '2026-09-27 18:20', text: '【门店已接单】正在备货，预计 35 分钟内送达' },
+          { time: '2026-09-27 20:12', text: '【运输中】包裹已到达长沙转运中心，即将派送' },
+          { time: '2026-09-27 18:40', text: '【已发货】包裹已交中通快递揽收' },
         ],
       },
     }),
-    // 已完成：自提单（自提码 4321 与运营端审计日志口径一致）
+    // 已完成：快递单，用户已确认收货
     mk({
       orderNo: '20260925004', status: 3, createTime: now - 5 * 24 * 60 * min, payTime: now - 5 * 24 * 60 * min + 60 * 1000,
-      shipTime: null, receiveTime: now - 2 * 24 * 60 * min, finishTime: now - 2 * 24 * 60 * min,
-      shopId: 19, fulfillType: 1, pickupCode: '4321', pickupTime: now - 5 * 24 * 60 * min + 5 * 60 * min,
+      shipTime: now - 4 * 24 * 60 * min, receiveTime: now - 2 * 24 * 60 * min, finishTime: now - 2 * 24 * 60 * min,
+      deliverTime: now - 4 * 24 * 60 * min,
+      shopId: 19,
       items: [mkItem(7, 0, 1)],
     }),
-    // 已完成：配送单，已送达
+    // 已完成：快递单，已送达
     mk({
       orderNo: '20260922005', status: 3, createTime: now - 8 * 24 * 60 * min, payTime: now - 8 * 24 * 60 * min + 30 * 1000,
       shipTime: now - 8 * 24 * 60 * min + 4 * 60 * min, receiveTime: now - 5 * 24 * 60 * min, finishTime: now - 5 * 24 * 60 * min,
-      shopId: 15, fulfillType: 2,
+      deliverTime: now - 8 * 24 * 60 * min + 4 * 60 * min,
+      shopId: 15,
       items: [mkItem(3, 0, 1), mkItem(10, 0, 1)],
       express: {
-        company: '赵大叔果园·社区直供点配送',
-        no: 'PS60922005',
+        company: '韵达快递',
+        no: 'YD60922005',
         traces: [
-          { time: '2026-09-22 17:20', text: '【已送达】商品已送达，感谢您对社区门店的信任' },
-          { time: '2026-09-22 16:45', text: '【配送中】骑手正在赶往您所在的小区' },
-          { time: '2026-09-22 16:10', text: '【门店已接单】商品备货完成，已交由骑手配送' },
+          { time: '2026-09-22 17:20', text: '【已签收】包裹已送达，感谢您的信任' },
+          { time: '2026-09-22 16:45', text: '【派送中】快递员正在派送，请保持电话畅通' },
+          { time: '2026-09-22 16:10', text: '【已发货】包裹已交韵达快递揽收' },
         ],
       },
     }),
-    // 已退款：自提单，完成后申请售后退款
+    // 已退款：快递单，完成后申请售后退款
     mk({
       orderNo: '20260915006', status: 6, createTime: now - 15 * 24 * 60 * min, payTime: now - 15 * 24 * 60 * min + 30 * 1000,
-      shipTime: null, receiveTime: now - 12 * 24 * 60 * min, finishTime: now - 12 * 24 * 60 * min,
-      shopId: 18, fulfillType: 1,
+      shipTime: now - 14 * 24 * 60 * min, receiveTime: now - 12 * 24 * 60 * min, finishTime: now - 12 * 24 * 60 * min,
+      deliverTime: now - 14 * 24 * 60 * min,
+      shopId: 18,
       items: [mkItem(6, 0, 1)],
       refund: { refundNo: 'RF20260916001', reason: '商品变质或损坏', desc: '到家后发现木耳受潮。', amount: 2250, status: 3, applyTime: '2026-09-16 10:20' },
     }),

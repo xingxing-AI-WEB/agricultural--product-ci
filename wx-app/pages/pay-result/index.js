@@ -114,7 +114,7 @@ Page({
     wx.navigateTo({ url: '/pages/farmer-story/index?farmerId=' + this.data.farmerId });
   },
 
-  /** 订单详情：物流 / 自提码 / 售后都还在那一页，凭证页不留死胡同 */
+  /** 订单详情：物流进度 / 售后都还在那一页，凭证页不留死胡同 */
   onOrderDetail: function () {
     if (!this.data.orderNo) return;
     wx.navigateTo({ url: '/pages/order-detail/index?orderNo=' + this.data.orderNo });

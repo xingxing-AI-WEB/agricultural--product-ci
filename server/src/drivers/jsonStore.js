@@ -41,7 +41,7 @@ function migrate(d) {
   if (!d.commissionRecords) d.commissionRecords = [];
   if (!d.merchantSettlements) d.merchantSettlements = [];
   if (!d.platformLedger) d.platformLedger = [];
-  if (!d.pickupRecords) d.pickupRecords = [];
+  // pickupRecords 已随自提下线删除（批次 4，2026-10-27）
   if (!d.settlementConfigs) d.settlementConfigs = [];
   if (!d.settlementSnapshots) d.settlementSnapshots = [];
   if (!d.loveAccounts) d.loveAccounts = [];
@@ -58,34 +58,40 @@ function migrate(d) {
     if (g.lng === undefined) g.lng = 0;
     if (g.lat === undefined) g.lat = 0;
     if (g.geoHash === undefined) g.geoHash = '';
-    if (!g.fulfillTypes || !g.fulfillTypes.length) g.fulfillTypes = ['pickup', 'delivery'];
+    // 批次 4：履约只剩快递，旧数据里的 pickup 值清掉（pickup 单不再被业务认）
+    if (!g.fulfillTypes || !g.fulfillTypes.length) g.fulfillTypes = ['delivery'];
+    else g.fulfillTypes = g.fulfillTypes.filter(function (t) { return t === 'delivery'; });
   });
   // orders 新字段
   (d.orders || []).forEach(function (o) {
     if (o.shopId === undefined) o.shopId = 0;
     if (o.fulfillType === undefined) o.fulfillType = 0;
-    if (o.pickupCode === undefined) o.pickupCode = '';
     if (o.deliveryFee === undefined) o.deliveryFee = 0;
-    if (o.distanceM === undefined) o.distanceM = 0;
     if (o.inviterUserId === undefined) o.inviterUserId = 0;
+    // 自提（ft=1）是已下线履约的残留：不改值、不下发，交给 legacyCleanup 识别清理
+    //（启动自检只报警，node tools/purge_legacy_path.js --apply 才删）
+    if (o.pickupCode !== undefined) delete o.pickupCode;
+    if (o.pickupTime !== undefined) delete o.pickupTime;
+    if (o.distanceM !== undefined) delete o.distanceM;
   });
   // addresses 新字段
   (d.addresses || []).forEach(function (a) {
     if (a.addrType === undefined) a.addrType = 1;
   });
-  // shops 履约字段（老库补齐，缺省按「支持自提+配送」处理，与 seed 一致）
+  // shops 履约字段（老库补齐；自提/距离字段已随批次 4 删除）
   // 注意：这里必须用已导入的 ../config —— 写成 ../../config 会 MODULE_NOT_FOUND，
   // 而 loadFile() 的 catch 会把异常当成「文件不可用」，于是每次启动都静默
   // 用 buildSeed() 覆盖落盘（表现为「JSON 驱动重启后数据被重置」）。
   const BIZ_F = config.BIZ.fulfill;
   (d.shops || []).forEach(function (s) {
-    if (s.pickupEnabled === undefined) s.pickupEnabled = 1;
     if (s.deliveryEnabled === undefined) s.deliveryEnabled = 1;
-    if (s.deliveryRangeM === undefined) s.deliveryRangeM = BIZ_F.deliveryRangeM;
     if (s.deliveryFeeFen === undefined) s.deliveryFeeFen = BIZ_F.deliveryFeeFen;
     if (s.freeDeliveryFen === undefined) s.freeDeliveryFen = BIZ_F.freeDeliveryFen;
     if (s.minOrderFen === undefined) s.minOrderFen = BIZ_F.minOrderFen;
     if (s.agentId === undefined) s.agentId = 0;
+    // 旧库残留的自提/距离字段清掉，防止误用
+    if (s.pickupEnabled !== undefined) delete s.pickupEnabled;
+    if (s.deliveryRangeM !== undefined) delete s.deliveryRangeM;
   });
   // agents 新字段（老库补齐）
   (d.agents || []).forEach(function (a) {
@@ -120,7 +126,7 @@ function migrate(d) {
   if (!d.seq) d.seq = {};
   ['address', 'order', 'message', 'materialLog', 'cart', 'auditLog', 'goods', 'banner', 'content',
    'role', 'admin', 'settlement', 'debt', 'adminMessage',
-   'shop', 'agent', 'pickup'].forEach(function (k) {
+   'shop', 'agent'].forEach(function (k) {
     if (d.seq[k] === undefined) d.seq[k] = 100;
   });
   // 台账类号段从 1 开始

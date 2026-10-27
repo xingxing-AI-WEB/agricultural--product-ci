@@ -22,49 +22,44 @@
       <view wx:elif="{{order.status === 6}}" class="od-head-d">退款已完成，款项已原路退回</view>
     </view>
 
-    <!-- v0.4 自提码（仅自提 + 待取货；老路径整块不渲染） -->
-    <view wx:if="{{order.pickupCodeVisible}}" class="od-card od-pickup">
-      <view class="od-title">自提码</view>
-      <view class="od-pickup-code">{{pickupCode || '——'}}</view>
-      <view class="od-pickup-tip">请向 {{pickupCodeShop || order.fulfill.shopName}} 店员出示此码，核销后订单自动完成</view>
-      <view class="od-pickup-eta" wx:if="{{pickupReadyAtText}}">备货完成时间 {{pickupReadyAtText}}</view>
-      <view class="btn od-pickup-btn" bindtap="onShowPickupCode">出示 / 复制自提码</view>
-    </view>
-
-    <!-- v0.4 履约信息（门店 / 距离 / 配送费） -->
+    <!-- v0.4 履约信息（批次 4：全国快递；ft=1 仅历史单兜底渲染） -->
     <view wx:if="{{order.fulfill}}" class="od-card">
-      <view class="od-title">履约信息</view>
+      <view class="od-title">配送信息</view>
       <view class="od-row">
-        <text class="od-row-lb">履约方式</text>
+        <text class="od-row-lb">配送方式</text>
         <text class="od-row-val">{{order.fulfill.typeName}}</text>
       </view>
       <view class="od-row">
-        <text class="od-row-lb">履约门店</text>
+        <text class="od-row-lb">发货店铺</text>
         <text class="od-row-val">{{order.fulfill.shopName}}</text>
       </view>
       <view wx:if="{{order.fulfill.shopAddress}}" class="od-row od-row-top">
-        <text class="od-row-lb">门店地址</text>
+        <text class="od-row-lb">店铺地址</text>
         <text class="od-row-val od-row-wrap">{{order.fulfill.shopAddress}}</text>
       </view>
-      <view wx:if="{{order.fulfill.distanceText}}" class="od-row">
-        <text class="od-row-lb">下单距离</text>
-        <text class="od-row-val">{{order.fulfill.distanceText}}</text>
-      </view>
       <view wx:if="{{order.fulfill.type === 2}}" class="od-row">
-        <text class="od-row-lb">配送费</text>
+        <text class="od-row-lb">快递费</text>
         <text class="od-row-val">{{order.fulfill.deliveryFeeText}}</text>
       </view>
       <view class="od-row">
-        <text class="od-row-lb">履约提示</text>
+        <text class="od-row-lb">配送提示</text>
         <text class="od-row-val c-ink3">{{order.fulfill.tips}}</text>
       </view>
     </view>
 
-    <!-- 配送进度（商家配送单的门店配送轨迹） -->
+    <!-- 配送进度（快递公司 + 运单号 + 轨迹，运单号可复制） -->
     <view wx:if="{{order.express}}" class="od-card">
-      <view class="od-title">
-        <text>配送进度</text>
-        <text class="od-express-no">{{order.express.company}} {{order.express.no}}</text>
+      <view class="od-title">配送进度</view>
+      <view class="od-row">
+        <text class="od-row-lb">快递公司</text>
+        <text class="od-row-val">{{order.express.company}}</text>
+      </view>
+      <view class="od-row">
+        <text class="od-row-lb">运单号</text>
+        <view class="od-row-val od-copy" data-text="{{order.express.no}}" bindtap="onCopy">
+          {{order.express.no}}
+          <view class="ic ic-copy-ink3 od-copy-ic"></view>
+        </view>
       </view>
       <view class="trace">
         <view wx:for="{{order.express.traces}}" wx:key="time" class="trace-item {{index === 0 ? 'on' : ''}}">
@@ -77,24 +72,8 @@
       </view>
     </view>
 
-    <!-- 收货信息（自提订单无收货地址，整块不渲染） -->
-    <view wx:if="{{order.fulfill && order.fulfill.type === 1}}"
-      class="od-card od-pickup-shop"
-      bindtap="onShopTap"
-      data-shop-id="{{order.fulfill.shopId}}"
-    >
-      <view class="od-title">自提门店</view>
-      <view class="od-receiver">
-        <view class="ic ic-store-green od-receiver-ic"></view>
-        <view class="od-receiver-info">
-          <view class="od-receiver-line">{{order.fulfill.shopName}}</view>
-          <view class="od-receiver-addr">{{order.fulfill.shopAddress}}</view>
-        </view>
-      </view>
-      <view class="od-pickup-shop-tip">到店时间由你自己掌握，建议 {{order.fulfill.pickupTimeText || '接单后 30 分钟内'}}</view>
-    </view>
-
-    <view wx:elif="{{order.receiverName}}" class="od-card">
+    <!-- 收货信息 -->
+    <view wx:if="{{order.receiverName}}" class="od-card">
       <view class="od-title">收货信息</view>
       <view class="od-receiver">
         <view class="ic ic-location-green od-receiver-ic"></view>
@@ -129,8 +108,8 @@
         <text class="od-row-val">¥{{totalText}}</text>
       </view>
       <view class="od-row">
-      <text class="od-row-lb">配送费</text>
-      <text class="od-row-val {{order.freightAmount === 0 ? 'c-green' : ''}}">{{order.freightAmount === 0 ? '免配送费' : '¥' + freightText}}</text>
+      <text class="od-row-lb">快递费</text>
+      <text class="od-row-val {{order.freightAmount === 0 ? 'c-green' : ''}}">{{order.freightAmount === 0 ? '包邮' : '¥' + freightText}}</text>
       </view>
       <view class="od-total">
         <text class="od-total-lb">实付金额</text>

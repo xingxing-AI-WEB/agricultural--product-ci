@@ -111,6 +111,13 @@ function waitHealthy(timeoutMs) {
 
 /** 运营端动作（小程序端不调，用直连 HTTP 模拟运营在后台操作） */
 async function adminCall(pathname, body, token) {
+  const json = await adminCallRaw(pathname, body, token);
+  assert.strictEqual(json.code, 0, pathname + ' 应成功：' + json.message);
+  return json.data;
+}
+
+/** 同 adminCall，但不断言业务码 —— 用来验证「应当被拦截」的运营动作 */
+async function adminCallRaw(pathname, body, token) {
   const headers = { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = 'Bearer ' + token;
   const res = await fetch('http://127.0.0.1:8080' + pathname, {
@@ -118,9 +125,7 @@ async function adminCall(pathname, body, token) {
     headers: headers,
     body: JSON.stringify(body || {}),
   });
-  const json = await res.json();
-  assert.strictEqual(json.code, 0, pathname + ' 应成功：' + json.message);
-  return json.data;
+  return res.json();
 }
 
 /** 运营端登录（超管两步：账号密码 → MFA 动态码） */
@@ -226,35 +231,56 @@ async function adminLogin(account) {
     ok('批量取商品正常（海报 / 分享卡等批量刷新场景）');
 
     console.log('========================================================');
-    console.log('③ 自提链路：下单 → 支付 → 运营接单 → 到店核销 → 售后');
+    console.log('③ 快递链路（批次 4）：下单 → 支付 → 运营接单发货 → 确认收货 → 售后');
 
     const addrList = await api.getAddressList();
     assert.ok(addrList.length > 0 && addrList[0].addressId, '地址簿可用');
     assert.strictEqual(addrList[0].isDefault, 1, '默认地址置顶');
     ok('收货地址 ' + addrList.length + ' 条（默认地址置顶）');
 
-    assert.strictEqual(detail.shopId, 1, '商品详情应下发挂载门店 shopId');
-    assert.ok(detail.fulfillTypes && detail.fulfillTypes.indexOf('pickup') > -1, '商品详情应下发履约方式');
-    ok('商品挂载门店：' + detail.shopId + '（支持 ' + detail.fulfillTypes.join('/') + '）');
+    assert.strictEqual(detail.shopId, 1, '商品详情应下发挂载店铺 shopId');
+    assert.deepStrictEqual(detail.fulfillTypes, ['delivery'], '商品详情应下发快递履约方式');
+    ok('商品挂载店铺：' + detail.shopId + '（履约 ' + detail.fulfillTypes.join('/') + '）');
 
-    // 到店自提：无收货地址、免配送费
+    // 服务端口径：不传 addressId 时回落地址簿第一条；地址簿为空才 40003
+    const fbCreated = await api.createOrder({
+      items: [{ goodsId: detail.goodsId, skuId: buySku.skuId, qty: 1 }],
+      fulfillType: 2, shopId: detail.shopId,
+      idempotentKey: 'e2e-addrfb',
+    });
+    const fbDetail = await api.getOrderDetail({ orderNo: fbCreated.orderNo });
+    assert.ok(fbDetail.receiverName && fbDetail.receiverAddress, '应按地址簿回落落收件快照');
+    ok('不传 addressId 回落地址簿第一条（' + fbDetail.receiverName + ' / ' + fbDetail.receiverAddress + '）');
+    await api.cancelOrder({ orderNo: fbCreated.orderNo });
+
+    // 自提已下线：历史枚举值必须被拒绝
+    const ftPickup = await api.createOrder({
+      items: [{ goodsId: detail.goodsId, skuId: buySku.skuId, qty: 1 }],
+      fulfillType: 1, shopId: detail.shopId, addressId: addrList[0].addressId,
+    }).catch(function (e) { return e; });
+    assert.ok(ftPickup && ftPickup.code === 40008 && /自提已下线/.test(ftPickup.message),
+      '自提应已下线（40008），实际 ' + JSON.stringify(ftPickup));
+    ok('fulfillType=1（自提）下单被拒：' + ftPickup.message);
+
+    // 全国快递下单：远地址照样能发（不再有配送范围拦截）
     const created = await api.createOrder({
       items: [{ goodsId: detail.goodsId, skuId: buySku.skuId, qty: 2 }],
-      fulfillType: 1, shopId: detail.shopId,
+      fulfillType: 2, shopId: detail.shopId, addressId: addrList[0].addressId,
       remark: '契约自测单',
       idempotentKey: 'e2e-1',
     });
     assert.ok(created.orderNo && created.payAmount > 0, '下单应返回 orderNo / payAmount');
-    assert.strictEqual(created.freightAmount, 0, '自提应免配送费');
-    ok('自提下单成功 ' + created.orderNo + '（实付 ' + money.fen2yuan(created.payAmount) + ' 元，免配送费）');
+    assert.strictEqual(created.fulfillType, 2, '履约方式应为快递');
+    ok('快递下单成功 ' + created.orderNo + '（实付 ' + money.fen2yuan(created.payAmount) +
+      ' 元，含快递费 ' + money.fen2yuan(created.freightAmount) + '）');
 
     const pending = await api.getOrderDetail({ orderNo: created.orderNo });
     assert.strictEqual(pending.statusText, '待付款', '订单详情状态文案应与状态机一致');
     assert.ok(pending.expireAt > Date.now(), '待付款应返回倒计时截止时间');
     assert.ok(pending.actions.indexOf('pay') > -1 && pending.actions.indexOf('cancel') > -1, '按钮应由状态机下发');
     assert.strictEqual(pending.items[0].goodsName, detail.name, '订单明细字段齐备');
-    assert.ok(pending.fulfill && pending.fulfill.shopName, '订单详情应下发履约门店');
-    ok('订单详情：' + pending.statusText + '，履约门店「' + pending.fulfill.shopName + '」');
+    assert.ok(pending.fulfill && pending.fulfill.shopName, '订单详情应下发发货店铺');
+    ok('订单详情：' + pending.statusText + '，发货店铺「' + pending.fulfill.shopName + '」');
 
     await api.payOrder({ orderNo: created.orderNo });
     const paid = await api.getOrderDetail({ orderNo: created.orderNo });
@@ -286,23 +312,31 @@ async function adminLogin(account) {
     }
     ok('海报小程序码：' + (poster.configured ? '已出码' : '未配置 AppSecret，降级为推荐码 ' + poster.scene));
 
-    // 运营端履约接单（真实后台动作，自提生成一次性自提码）
+    // 运营端接单即发货：必填快递公司 + 运单号
     const adminToken = await adminLogin('superadmin');
-    await adminCall('/api/admin/fulfill/accept', { orderNo: created.orderNo }, adminToken);
-    const accepted = await api.getOrderDetail({ orderNo: created.orderNo });
-    assert.strictEqual(accepted.status, 2, '运营接单后应为待取货');
-    assert.strictEqual(accepted.statusText, '待取货', '自提单接单后文案应为待取货');
-    assert.ok(accepted.fulfill && accepted.fulfill.pickupCode, '自提接单应生成 6 位自提码');
-    assert.strictEqual(accepted.actions.indexOf('confirm'), -1, '自提单不应下发「确认收货」（完成走商家核销）');
-    ok('运营端接单 → 待取货（自提码 ' + accepted.fulfill.pickupCode + '）');
+    const missingNo = await adminCallRaw('/api/admin/fulfill/accept',
+      { orderNo: created.orderNo, expressCompany: '中通快递' }, adminToken);
+    assert.ok(missingNo && missingNo.code === 40002, '缺运单号应 40002，实际 ' + JSON.stringify(missingNo));
+    ok('发货缺运单号被拦截：' + missingNo.message);
 
-    // 到店核销：商家扫自提码完成订单
-    await adminCall('/api/admin/fulfill/verify', { orderNo: created.orderNo }, adminToken);
+    await adminCall('/api/admin/fulfill/accept',
+      { orderNo: created.orderNo, expressCompany: '中通快递', expressNo: 'ZT7852012345678' }, adminToken);
+    const accepted = await api.getOrderDetail({ orderNo: created.orderNo });
+    assert.strictEqual(accepted.status, 2, '接单即发货 → 待收货');
+    assert.strictEqual(accepted.statusText, '待收货');
+    assert.ok(accepted.express && accepted.express.company === '中通快递', '应回显快递公司');
+    assert.strictEqual(accepted.express.no, 'ZT7852012345678', '应回显运单号');
+    assert.ok(accepted.express.traces.length >= 1, '应带发货轨迹');
+    assert.ok(accepted.actions.indexOf('confirm') > -1, '待收货应可确认收货');
+    ok('运营端接单发货 → 待收货（' + accepted.express.company + ' ' + accepted.express.no + '）');
+
+    // 确认收货 → 已完成
+    await api.confirmOrder({ orderNo: created.orderNo });
     const doneDetail = await api.getOrderDetail({ orderNo: created.orderNo });
-    assert.strictEqual(doneDetail.status, 3, '核销后应为已完成');
+    assert.strictEqual(doneDetail.status, 3, '确认收货后应为已完成');
     assert.strictEqual(doneDetail.statusText, '已完成');
     assert.ok(doneDetail.actions.indexOf('refund') > -1, '已完成订单应下发「申请售后」');
-    ok('到店核销 → 已完成（可申请售后）');
+    ok('确认收货 → 已完成（可申请售后）');
 
     const refund = await api.refundOrder({ orderNo: created.orderNo, reason: config.REFUND_REASONS[1], desc: '测试售后' });
     const refundDetail = await api.getOrderDetail({ orderNo: created.orderNo });
@@ -315,7 +349,7 @@ async function adminLogin(account) {
     const stockBefore = (await api.getGoodsDetail({ goodsId: 2 })).skus[0].stock;
     const order2 = await api.createOrder({
       items: [{ goodsId: 2, skuId: 201, qty: 3 }],
-      fulfillType: 1, shopId: 2, // goodsId 2 挂「王阿姨蔬菜基地·社区直供点」
+      fulfillType: 2, shopId: 2, addressId: addrList[0].addressId, // goodsId 2 挂「王阿姨蔬菜基地·社区直供点」
     });
     const stockHeld = (await api.getGoodsDetail({ goodsId: 2 })).skus[0].stock;
     assert.strictEqual(stockHeld, stockBefore - 3, '下单应占用库存');
@@ -323,41 +357,6 @@ async function adminLogin(account) {
     const stockBack = (await api.getGoodsDetail({ goodsId: 2 })).skus[0].stock;
     assert.strictEqual(stockBack, stockBefore, '取消应释放库存');
     ok('取消订单释放库存：' + stockBefore + ' → ' + stockHeld + ' → ' + stockBack);
-
-    console.log('========================================================');
-    console.log('④ 配送链路：接单即发货 → 确认收货');
-
-    // 商家配送：收货地址坐标决定距离与范围（默认地址距门店超 2km，先验证拦截）
-    const outOfRange = await api.createOrder({
-      items: [{ goodsId: detail.goodsId, skuId: buySku.skuId, qty: 1 }],
-      addressId: addrList[0].addressId, fulfillType: 2, shopId: detail.shopId,
-    }).catch(function (e) { return e; });
-    assert.ok(outOfRange && outOfRange.code === 40011, '默认地址超出配送范围应被拦截（40011），实际 ' + JSON.stringify(outOfRange));
-    ok('超出配送范围被拦截：' + outOfRange.message);
-
-    const nearAddr = await api.saveAddress({
-      name: '契约自测', phone: '13800001234', region: '湖南省 长沙市 岳麓区', detail: '十八洞村直供点旁',
-      lng: 112.931, lat: 28.221, isDefault: 0,
-    });
-    const deliveryOrder = await api.createOrder({
-      items: [{ goodsId: detail.goodsId, skuId: buySku.skuId, qty: 1 }],
-      addressId: nearAddr.addressId, fulfillType: 2, shopId: detail.shopId,
-      idempotentKey: 'e2e-d1',
-    });
-    assert.strictEqual(deliveryOrder.freightAmount, 300, '配送费按门店口径 ¥3');
-    await api.payOrder({ orderNo: deliveryOrder.orderNo });
-    await adminCall('/api/admin/fulfill/accept', { orderNo: deliveryOrder.orderNo }, adminToken);
-    const delivering = await api.getOrderDetail({ orderNo: deliveryOrder.orderNo });
-    assert.strictEqual(delivering.status, 2, '配送接单后应为待收货');
-    assert.strictEqual(delivering.statusText, '待收货');
-    assert.ok(delivering.express && delivering.express.traces.length, '配送单应下发门店配送轨迹');
-    assert.strictEqual(String(delivering.express.no).indexOf('PS'), 0, '配送单号应为 PS 前缀（门店配送，非快递）');
-    ok('接单即发货 → 待收货（' + delivering.express.company + ' ' + delivering.express.no + '）');
-
-    await api.confirmOrder({ orderNo: deliveryOrder.orderNo });
-    const deliveryDone = await api.getOrderDetail({ orderNo: deliveryOrder.orderNo });
-    assert.strictEqual(deliveryDone.status, 3, '确认收货后应为已完成');
-    ok('配送单确认收货 → 已完成');
 
     const badges = await api.getOrderCount();
     assert.ok(['pay', 'ship', 'receive', 'done', 'refund'].every(function (k) { return badges[k] !== undefined; }), '我的页角标字段齐备');

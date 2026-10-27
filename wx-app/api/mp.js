@@ -167,14 +167,10 @@ module.exports = {
     return http.post('/api/mp/location/report', data, { silent: true });
   },
 
-  /* ---------------- v0.4 M3 履约（自提 / 配送） ---------------- */
-  /** 履约方式选项：结算页渲染「到店自提 / 商家配送」，含不可选原因 */
+  /* ---------------- v0.4 M3 履约（批次 4：只剩全国快递） ---------------- */
+  /** 履约方式选项：结算页展示「全国快递」单选项，含不可用原因 */
   getFulfillOptions: function (params) {
     return http.get('/api/mp/fulfill/options', params);
-  },
-  /** 自提码（用户出示给店员，仅待取货可取） */
-  getPickupCode: function (params) {
-    return http.get('/api/mp/order/pickup-code', params);
   },
 
   /* ---------------- v0.4 M4 一级分销（单轨：记账，解冻转爱心值） ---------------- */

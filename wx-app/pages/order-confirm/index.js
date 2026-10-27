@@ -1,8 +1,8 @@
 /**
  * 下单确认
  * - 来源：from=buynow（单品直购）。v2 起没有购物车，所有入口都是直购
- * - v0.4 社区电商：商品挂门店，下单必须选择「到店自提 / 商家配送」，
- *   费用与可用性由服务端口径决定（旧快递运费路径已移除）
+ * - v0.4 社区电商：商品挂店铺，批次 4 起履约只剩「全国快递」（自提已删除），
+ *   费用与可用性由服务端口径决定，页面不再调 wx.getLocation
  * - 防重复提交：按钮 loading + 幂等 token
  * - 支付：Mock 环境直接走支付成功分支；真实环境调起 wx.requestPayment
  */
@@ -12,7 +12,6 @@ const auth = require('../../utils/auth');
 const config = require('../../config/index');
 const money = require('../../utils/money');
 const track = require('../../utils/track');
-const location = require('../../utils/location');
 
 Page({
   data: {
@@ -22,7 +21,7 @@ Page({
     totalText: '0.00',
     freightText: '0.00',
     payText: '0.00',
-    /** 自购抵扣（推广员复购时佣金池抵货款，只抵货款不抵配送费） */
+    /** 自购抵扣（推广员复购时佣金池抵货款，只抵货款不抵快递费） */
     deductFen: 0,
     deductText: '0.00',
     selfBuy: false,
@@ -38,13 +37,11 @@ Page({
     payFen: 0,
     payAmountFen: 0,
 
-    /* v0.4 履约 */
+    /* v0.4 履约（批次 4：只剩全国快递） */
     isCommunity: false,
     shopId: 0,
     shopName: '',
     shopAddress: '',
-    distanceText: '',
-    distanceKnown: true,
     fulfillOptions: [],
     fulfillType: 0,
     fulfillTip: '',
@@ -203,7 +200,7 @@ Page({
         shopAddress: '',
         distanceText: '',
         crossShopTip: names + (noShop.length > 2 ? '等商品' : '商品')
-          + '暂未配置履约门店，无法选择自提 / 配送，暂时无法下单。已反馈运营补配门店，请稍后再试。',
+          + '暂未配置发货店铺，暂时无法下单。已反馈运营补配，请稍后再试。',
       });
       return;
     }
@@ -232,18 +229,15 @@ Page({
     this.loadFulfillOptions();
   },
 
-  /** 拉取履约选项（服务端唯一口径：距离、起送价、配送费、门店能力） */
+  /** 拉取履约选项（服务端唯一口径：起送价、快递费、店铺能力；页面不再上报定位） */
   loadFulfillOptions: function () {
     const self = this;
     if (!this.data.isCommunity || !this.data.shopId) return Promise.resolve();
-    const loc = location.toParams(location.current());
     return api
       .getFulfillOptions({
         shopId: this.data.shopId,
         goodsAmountFen: this.data.totalFen,
         addressId: this.data.address ? this.data.address.addressId : '',
-        lng: loc.lng,
-        lat: loc.lat,
       })
       .then(function (res) {
         const options = res.options || [];
@@ -257,15 +251,12 @@ Page({
           fulfillType: picked,
           shopName: res.shopName || self.data.shopName,
           shopAddress: (res.address || self.data.shopAddress) || self.data.shopAddress,
-          distanceText: res.distanceText || '',
-          // 距离算不出来时把配送置灰，页面需要能解释原因（否则用户只看到「不可选」）
-          distanceKnown: res.distanceKnown !== false,
         }, function () {
           self.calcAmount();
         });
       })
       .catch(function () {
-        // 定位或网络异常时不阻塞下单，服务端仍会二次校验
+        // 网络异常时不阻塞下单，服务端仍会二次校验
         self.setData({ fulfillOptions: [], fulfillType: 0 });
       });
   },
@@ -284,21 +275,15 @@ Page({
         return o.type === ft;
       }, this)[0];
       freight = opt && opt.available ? Number(opt.feeFen || 0) : 0;
-      // 费用说明：自提免运费 / 门店配送费口径（含满额免配送费）
-      feeNote = ft === 1
-        ? '自提免运费（不产生配送费）'
-        : (opt && opt.desc ? opt.desc : (freight === 0 ? '免配送费' : '配送费 ¥' + money.fen2yuan(freight)));
-      fulfillTip = ft === 1
-        ? '商家接单后生成 6 位自提码，到店出示给店员核销即可'
-        : (this.data.distanceText
-          ? '门店距你约 ' + this.data.distanceText + '，接单后由门店配送上门'
-          : '接单后由门店配送上门');
+      // 费用说明：快递费口径（含满额包邮）
+      feeNote = opt && opt.desc ? opt.desc : (freight === 0 ? '包邮' : '快递费 ¥' + money.fen2yuan(freight));
+      fulfillTip = '商家接单后由产地发出，全国快递配送上门';
     } else if (this.data.isCommunity) {
-      // 跨店拦截时把原因写在费用说明里；否则提示「先选履约方式」
-      feeNote = this.data.crossShopTip || '请先选择到店自提或商家配送，配送费按门店标准收取';
+      // 跨店拦截时把原因写在费用说明里
+      feeNote = this.data.crossShopTip || '快递费按店铺标准收取';
       fulfillTip = '';
     } else {
-      // 没有门店归属（数据未配全）：把原因写在费用说明里，不留一块空白
+      // 没有店铺归属（数据未配全）：把原因写在费用说明里，不留一块空白
       feeNote = this.data.crossShopTip || '暂无可用的履约方式';
     }
 
@@ -311,11 +296,11 @@ Page({
       payFen: pay,
       totalText: money.fen2yuan(total),
       deductText: money.fen2yuan(deduct),
-      freightText: freight === 0 ? '免配送费' : money.fen2yuan(freight),
+      freightText: freight === 0 ? '包邮' : money.fen2yuan(freight),
       payText: money.fen2yuan(pay),
       feeNote: feeNote,
       fulfillTip: fulfillTip,
-      fulfillText: ft === 1 ? '到店自提' : (ft === 2 ? '商家配送' : (isCom ? '待选择' : '暂不可用')),
+      fulfillText: ft === 2 ? '全国快递' : (isCom ? '待选择' : '暂不可用'),
     });
   },
 
@@ -413,20 +398,18 @@ Page({
       return;
     }
     if (!this.data.fulfillType) {
-      wx.showToast({ title: '请选择自提或配送', icon: 'none' });
+      wx.showToast({ title: '请选择配送方式', icon: 'none' });
       return;
     }
 
-    // 配送必须选地址
+    // 快递必须选地址
     if (this.data.fulfillType === 2 && !this.data.address) {
-      wx.showToast({ title: '配送需要收货地址，请先添加', icon: 'none' });
+      wx.showToast({ title: '快递配送需要收货地址，请先添加', icon: 'none' });
       wx.navigateTo({ url: '/pages/address-list/index?select=1' });
       return;
     }
 
     this.setData({ submitting: true });
-
-    const loc = location.toParams(location.current());
 
     auth
       .ensureLogin()
@@ -437,11 +420,9 @@ Page({
           }),
           remark: self.data.remark,
           idempotentKey: self._idempotentKey,
-          // 履约方式必传：1 到店自提 / 2 商家配送
+          // 履约方式必传：2 全国快递（1 自提已下线，服务端会拒绝）
           fulfillType: self.data.fulfillType,
           shopId: self.data.shopId,
-          lng: loc.lng,
-          lat: loc.lat,
         };
         if (self.data.fulfillType === 2 && self.data.address) {
           payload.addressId = self.data.address.addressId;

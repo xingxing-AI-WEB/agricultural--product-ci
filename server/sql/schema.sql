@@ -168,14 +168,11 @@ CREATE TABLE IF NOT EXISTS `orders` (
   `urge_times`       JSON NULL,
   `after_sale_result` VARCHAR(16) NOT NULL DEFAULT '' COMMENT '同意 / 驳回',
   `cancel_reason`    VARCHAR(32) NOT NULL DEFAULT '' COMMENT 'timeout / user',
-  -- v0.4 社区电商转型：门店 + 到店自提/商家配送（express 保留给老农产路径）
-  `shop_id`        INT NOT NULL DEFAULT 0 COMMENT '下单门店',
-  `fulfill_type`   TINYINT NOT NULL DEFAULT 0 COMMENT '0 老路径/1 到店自提/2 商家配送',
-  `pickup_code`    VARCHAR(12) NOT NULL DEFAULT '' COMMENT '自提码（6 位数字，一次性核销）',
-  `pickup_time`    BIGINT NULL,
+  -- 批次 4 社区电商履约：全国发快递（自提已下线，2026-10-27）
+  `shop_id`        INT NOT NULL DEFAULT 0 COMMENT '发货店铺',
+  `fulfill_type`   TINYINT NOT NULL DEFAULT 0 COMMENT '0 老路径/2 全国快递（1 自提已下线）',
   `deliver_time`   BIGINT NULL,
-  `delivery_fee`   BIGINT NOT NULL DEFAULT 0 COMMENT '配送费（分），自提恒为 0',
-  `distance_m`     INT NOT NULL DEFAULT 0 COMMENT '下单时用户↔门店距离（米）',
+  `delivery_fee`   BIGINT NOT NULL DEFAULT 0 COMMENT '快递费（分），满额包邮为 0',
   `parent_order_no` VARCHAR(32) NOT NULL DEFAULT '' COMMENT '拆单父单号（预留）',
   `inviter_user_id` INT NOT NULL DEFAULT 0 COMMENT '邀请人快照（佣金冻结/解冻用）',
   PRIMARY KEY (`order_no`),
@@ -473,9 +470,7 @@ CREATE TABLE IF NOT EXISTS `shops` (
   `lng`               DECIMAL(10,7) NOT NULL DEFAULT 0,
   `lat`               DECIMAL(10,7) NOT NULL DEFAULT 0,
   `geo_hash`          VARCHAR(16) NOT NULL DEFAULT '',
-  `delivery_enabled`  TINYINT NOT NULL DEFAULT 1,
-  `pickup_enabled`    TINYINT NOT NULL DEFAULT 1,
-  `delivery_range_m`  INT NOT NULL DEFAULT 2000,
+  `delivery_enabled`  TINYINT NOT NULL DEFAULT 1 COMMENT '1 支持全国快递（批次 4 起）',
   `delivery_fee_fen`  BIGINT NOT NULL DEFAULT 300,
   `free_delivery_fen` BIGINT NOT NULL DEFAULT 0,
   `min_order_fen`     BIGINT NOT NULL DEFAULT 0,
@@ -492,7 +487,7 @@ CREATE TABLE IF NOT EXISTS `shops` (
   KEY `idx_geo` (`geo_hash`),
   KEY `idx_agent` (`agent_id`),
   KEY `idx_status` (`status`)
-) ENGINE=InnoDB COMMENT='商家/门店（含自提点）';
+) ENGINE=InnoDB COMMENT='商家/店铺（发货方，全国快递）';
 
 -- ---------------------------------------------------------------- 新表：区域代理人
 CREATE TABLE IF NOT EXISTS `agents` (
@@ -605,36 +600,11 @@ CREATE TABLE IF NOT EXISTS `platform_ledger` (
   KEY `idx_order` (`order_no`)
 ) ENGINE=InnoDB COMMENT='平台资金台账（可对账/可审计）';
 
--- ---------------------------------------------------------------- 新表：自提核销
--- 注意：这张表早期只建了 7 列，业务侧写的是 12 个字段（门店名 / 金额 / 核销人姓名等），
--- 多出来的字段在 JSON 驱动下能存，在 MySQL 下被静默丢弃 —— 表现为运营端台账
--- 门店名与核销时间空白、「该自提码已核销（undefined）」这种错误提示。
--- 新增字段必须同时登记到 mysqlStore 的 pickupRecords 映射与 ensureColumns 迁移清单。
-CREATE TABLE IF NOT EXISTS `pickup_records` (
-  `id`                BIGINT NOT NULL COMMENT '应用侧 sequences.pickup 生成',
-  `order_no`          VARCHAR(32) NOT NULL,
-  `shop_id`           INT NOT NULL,
-  `shop_name`         VARCHAR(64) NOT NULL DEFAULT '' COMMENT '门店名快照（门店改名不影响历史台账）',
-  `pickup_code`       VARCHAR(12) NOT NULL,
-  `user_id`           BIGINT NOT NULL DEFAULT 0 COMMENT '买家，用于按用户查台账',
-  `goods_amount_fen`  BIGINT NOT NULL DEFAULT 0 COMMENT '货款金额（分），核销台账对账用',
-  `accept_time`       BIGINT NOT NULL DEFAULT 0 COMMENT '门店接单时间（毫秒）',
-  `verify_time`       VARCHAR(32) NOT NULL DEFAULT '' COMMENT '核销时间文本（YYYY-MM-DD HH:mm:ss，展示用）',
-  `verify_time_ms`    BIGINT NOT NULL DEFAULT 0 COMMENT '核销时间（毫秒，比较/排序用）',
-  `verify_by`         INT NOT NULL DEFAULT 0 COMMENT '核销操作人 admin_id',
-  `verify_admin_name` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '核销操作人姓名快照',
-  `status`            TINYINT NOT NULL DEFAULT 0 COMMENT '0 待核销/1 已核销/2 已过期',
-  PRIMARY KEY (`id`),
-  KEY `idx_order` (`order_no`),
-  KEY `idx_code` (`pickup_code`),
-  KEY `idx_user` (`user_id`)
-) ENGINE=InnoDB COMMENT='自提核销记录';
-
 -- ---------------------------------------------------------------- sequences：补新自增号
+-- （pickup 序列随自提下线删除，2026-10-27）
 INSERT IGNORE INTO `sequences` (`name`, `value`) VALUES
   ('shop', 100),
   ('agent', 100),
-  ('pickup', 100),
   ('platformLedger', 0),
   ('commission', 0);
 

@@ -69,8 +69,7 @@ const PERMISSION_TREE = [
           { label: '查看', code: 'order:order:view' },
           { label: '催付', code: 'order:order:urge' },
           { label: '售后处理', code: 'order:order:aftersale' },
-          { label: '履约接单', code: 'order:fulfill:accept' },
-          { label: '自提核销', code: 'order:fulfill:verify' },
+          { label: '快递发货', code: 'order:fulfill:accept' },
           { label: '佣金台账', code: 'fund:commission:view' },
         ],
       },
@@ -365,11 +364,10 @@ function adminOrderDetail(o, d) {
     buyerName: maskName(o.receiverName),
     buyerPhone: maskPhone(o.receiverPhone),
     address: String(o.receiverAddress || '').slice(0, 6) + '***',
-    // v0.4 履约信息（自提码 / 门店 / 配送轨迹）
+    // 批次 4 履约信息（快递公司 / 运单号轨迹；自提字段已删）
     fulfillTypeName: fv ? fv.typeName : '',
     shopName: fv ? fv.shopName : '',
     shopAddress: fv ? fv.shopAddress : '',
-    pickupCode: fv ? fv.pickupCode : '',
     expressTraces: isDelivery ? ((o.express && o.express.traces) || []) : [],
     items: (o.items || []).map(function (it) {
       return Object.assign({}, it, {

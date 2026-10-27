@@ -72,7 +72,7 @@ ATTR_RE = re.compile(r'([\w:.\-]+)(?:\s*=\s*"([^"]*)")?')
 COMPONENT_NAMES = {'nav-bar', 'goods-card', 'goods-row', 'stepper', 'empty', 'sec-title', 'shop-card'}
 
 # 与 config/index.js 的 config.SHOP_TYPE_LABEL 保持一致
-_SHOP_TYPE_LABEL = {1: '社区水果店', 2: '便利店', 3: '农场直供点', 4: '社区自提点'}
+_SHOP_TYPE_LABEL = {1: '社区水果店', 2: '便利店', 3: '农场直供点', 4: '直供服务点'}
 
 
 def _num(v):
@@ -559,23 +559,13 @@ def render_component(tag, node, ctx):
         s = sub.get('shop') or {}
         if not isinstance(s, dict):
             s = {}
-        can_pickup = bool(_num(s.get('pickupEnabled')))
         can_delivery = bool(_num(s.get('deliveryEnabled')))
         if can_delivery:
             free = _num(s.get('freeDeliveryFen'))
             fee = _num(s.get('deliveryFeeFen'))
-            sub['feeText'] = ('满 %.2f 免配送费' % (free / 100)) if free > 0 else ('配送 ¥%.2f' % (fee / 100))
+            sub['feeText'] = ('满 %.2f 包邮' % (free / 100)) if free > 0 else ('快递 ¥%.2f' % (fee / 100))
         else:
             sub['feeText'] = ''
-        if can_pickup and can_delivery:
-            sub['fulfillText'] = '可自提 · 可配送'
-        elif can_pickup:
-            sub['fulfillText'] = '仅到店自提'
-        elif can_delivery:
-            sub['fulfillText'] = '仅商家配送'
-        else:
-            sub['fulfillText'] = ''
-        sub['canPickup'] = can_pickup
         sub['canDelivery'] = can_delivery
         sub['typeLabel'] = s.get('shopTypeLabel') or _SHOP_TYPE_LABEL.get(s.get('shopType'), '门店')
         sub['distanceText'] = s.get('distanceText', '')
@@ -880,34 +870,32 @@ ORDER = [
 # order-detail 页 wxml 读的是 data.order.*，同时还有若干同级字段（statusTone / payText ...）
 PAGE_DATA['pages/order-detail/index'] = dict(ORDER, order=ORDER)
 
-# 订单详情页的履约块（M3）：
-# 原先只用老路径订单渲染，导致「自提码大码卡片 / 履约信息卡 / 自提门店卡」这三个
-# 本期新增 UI 从未被肉眼核对过 —— 这里补一份待取货的自提订单。
-ORDER_PICKUP = dict(ORDER)
-ORDER_PICKUP.update({
+# 订单详情页的快递履约块（批次 4）：
+# 「快递公司 + 运单号 + 轨迹」这三块 UI 只在待收货状态出现，
+# 默认态（待付款）永远渲染不到，必须单独出一份肉眼核对。
+ORDER_EXPRESS = dict(ORDER)
+ORDER_EXPRESS.update({
     'orderNo': '20261011103812',
-    # 自提订单没有快递单号：页面用 wx:if="{{order.express}}" 隐藏轨迹，
-    # 预览数据也必须置空，否则会看到「自提订单却显示中通快递」这种假象
-    'express': None,
-    'statusText': '待取货',
-    'fulfillSubText': '到店自提',
-    'pickupCode': '613023',
-    'pickupCodeVisible': True,
-    'pickupCodeShop': '鲜果园·麓山店',
-    'pickupReadyAtText': '2026-10-11 10:38',
-    'actionList': [{'key': 'pickup-code', 'text': '出示自提码', 'primary': True},
-                   {'key': 'detail', 'text': '订单详情', 'primary': False}],
+    'express': {
+        'company': '中通快递',
+        'no': 'ZT7852012345678',
+        'traces': [
+            {'time': '2026-10-11 10:38', 'text': '【已发货】包裹已交中通快递揽收'},
+        ],
+    },
+    'statusText': '待收货',
+    'fulfillSubText': '包裹已发出，请注意查收',
+    'actionList': [{'key': 'logistics', 'text': '查看进度', 'primary': False},
+                   {'key': 'confirm', 'text': '确认收货', 'primary': True}],
     'fulfill': {
-        'type': 1, 'typeName': '到店自提', 'shopId': 1,
+        'type': 2, 'typeName': '全国快递', 'shopId': 1,
         'shopName': '鲜果园·麓山店', 'shopAddress': '岳麓区麓山南路 168 号',
-        'pickupCode': '613023', 'pickupTimeText': '2026-10-11 10:38',
-        'deliveryFee': 0, 'distanceText': '480m',
-        'tips': '到店出示自提码，店员核销后完成订单',
+        'deliveryFee': 300, 'tips': '包裹已发出，请注意查收',
     },
 })
-# 注意：不能 ORDER_PICKUP['order'] = ORDER_PICKUP（自引用会让 wrap_ctx 递归爆栈），
+# 注意：不能 ORDER_EXPRESS['order'] = ORDER_EXPRESS（自引用会让 wrap_ctx 递归爆栈），
 # 复制一份浅层快照即可，wxml 读的都是同级标量字段。
-PAGE_DATA['pages/order-detail-pickup/index'] = dict(ORDER_PICKUP, order=dict(ORDER_PICKUP))
+PAGE_DATA['pages/order-detail-express/index'] = dict(ORDER_EXPRESS, order=dict(ORDER_EXPRESS))
 
 # ------------------------------------------------------------------ #
 # v0.4 社区电商：门店 / 履约 / 分销
@@ -931,18 +919,18 @@ def load_shops():
 SHOPS = load_shops()
 
 _SHOP = dict(SHOPS[0]) if SHOPS else {
-    'shopId': 1, 'name': '鲜果园·麓山店', 'shopType': 1, 'pickupEnabled': 1, 'deliveryEnabled': 1,
-    'deliveryFeeFen': 300, 'freeDeliveryFen': 4900, 'deliveryRangeM': 2000,
+    'shopId': 1, 'name': '鲜果园·麓山店', 'shopType': 1, 'deliveryEnabled': 1,
+    'deliveryFeeFen': 300, 'freeDeliveryFen': 4900,
 }
 
 # 门店列表页已下线（原型 v2 不做主动找货），这里保留 shop-detail 的数据：
-# 「她的店」页面仍然复用门店卡片与履约信息。
+# 「她的店」页面仍然复用门店卡片与快递信息。
 PAGE_DATA['pages/shop-detail/index'] = {
     'loading': False, 'failed': False,
-    # 该页把 shop 摊平成同级字段（wxml 直接读 canPickup / hoursText ...），不是 shop.xxx
+    # 该页把 shop 摊平成同级字段（wxml 直接读 canDelivery / hoursText ...），不是 shop.xxx
     'typeLabel': _SHOP_TYPE_LABEL.get(1, '门店'),
-    'canPickup': True, 'canDelivery': True,
-    'deliveryFeeText': '¥3.00', 'pickupFeeText': '免配送费', 'deliveryRangeText': '2km 内配送',
+    'canDelivery': True,
+    'deliveryFeeText': '满 ¥49.00 包邮',
     'hoursText': '07:00-22:00', 'scoreText': '4.8', 'soldText': '已售 320', 'goodsCount': 4,
     'address': '岳麓区麓山南路 168 号', 'distanceText': '480m', 'tierLabel': '1km 内',
     'shop': dict(_SHOP, distanceText='480m', tier=0, tierLabel='1km 内',
@@ -951,40 +939,36 @@ PAGE_DATA['pages/shop-detail/index'] = {
               dict(GOODS_BRIEF[1], priceText='24.90', origin='海南三亚')],
 }
 
-# 结算页：履约方式选择（M3）
+# 结算页：配送方式（批次 4：唯一选项 = 全国快递）
 # 字段名严格对齐 pages/order-confirm/index.wxml 里用到的 isCommunity / fulfillOptions /
 # shopName / fulfillTip 等，之前的预览数据字段名对不上，导致整页退化成老路径样式
 PAGE_DATA['pages/order-confirm/index'] = {
     'loading': False, 'submitting': False,
-    'isCommunity': True, 'crossShopTip': '', 'distanceText': '480m',
+    'isCommunity': True, 'crossShopTip': '',
     'shopName': '鲜果园·麓山店', 'shopAddress': '岳麓区麓山南路 168 号',
     'items': [{'goodsId': 101, 'name': '赣南脐橙 5 斤装', 'image': GOODS_BRIEF[0]['mainImage'],
                'spec': '5 斤装', 'priceText': '29.90', 'qty': 2, 'amountText': '59.80'}],
-    'totalText': '59.80', 'freightFen': 0, 'freightText': '0.00', 'payText': '59.80',
+    'totalText': '59.80', 'freightFen': 0, 'freightText': '包邮', 'payText': '59.80',
     'remark': '',
-    'fulfillType': 1,
-    'fulfillText': '到店自提',
-    'feeNote': '自提免运费（不产生配送费）',
-    'fulfillTip': '到店出示自提码，店员核销后完成订单',
+    'fulfillType': 2,
+    'fulfillText': '全国快递',
+    'feeNote': '满 49.00 元包邮，未满收快递费 3.00 元',
+    'fulfillTip': '商家接单后由产地发出，全国快递配送上门',
     'address': None,
     'deductFen': 0, 'deductText': '0.00', 'selfBuy': False,
     'fulfillOptions': [
-        {'type': 1, 'name': '到店自提', 'available': True, 'feeText': '免配送费',
-         'desc': '到店出示自提码，店员核销后完成', 'prepareMin': 15},
-        {'type': 2, 'name': '商家配送', 'available': True, 'feeText': '¥3.00',
-         'desc': '门店配送上门，2km 内可达', 'prepareMin': 15},
+        {'type': 2, 'name': '全国快递', 'available': True, 'feeText': '包邮',
+         'desc': '满 49.00 元包邮，未满收快递费 3.00 元'},
     ],
 }
 
-# 自购抵扣态：推广员复购。特意选「商家配送」场景 —— 它同时演示两条口径：
-# ① 抵扣只抵货款不抵运费：59.80 − 11.96 + 3.00 = 50.84；
-# ② 自提三行卡换成两行地址卡，金额明细区才能整体进入截图视口（否则抵扣行永远被截掉）。
+# 自购抵扣态：推广员复购。它同时演示两条口径：
+# ① 抵扣只抵货款不抵快递费：59.80 − 11.96 + 3.00 = 50.84；
+# ② 地址卡 + 快递费行同屏，金额明细区才能整体进入截图视口（否则抵扣行永远被截掉）。
 PAGE_DATA['pages/order-confirm-deduct/index'] = dict(
     PAGE_DATA['pages/order-confirm/index'],
-    fulfillType=2, fulfillText='商家配送',
     freightFen=300, freightText='3.00',
-    feeNote='配送费不参与自购抵扣；抵扣部分不再产生佣金',
-    fulfillTip='',
+    feeNote='快递费不参与自购抵扣；抵扣部分不再产生爱心值',
     address={'name': '李大哥', 'phone': '138****8899',
              'region': '湖南省 长沙市 岳麓区', 'detail': '麓山南路 128 号 3 栋 501'},
     deductFen=1196, deductText='11.96', selfBuy=True, payText='50.84',
@@ -1141,7 +1125,7 @@ PAGE_DATA['pages/about/index'] = {}
 _ADDR = [
     {'addressId': 1, 'name': '李大哥', 'phone': '13877218899', 'phoneMask': '138****8899',
      'region': ['湖南省', '长沙市', '岳麓区'], 'regionText': '湖南省 长沙市 岳麓区',
-     'detail': '麓山南路 128 号 3 栋 501', 'isDefault': True, 'addrTypeName': '自提点'},
+     'detail': '麓山南路 128 号 3 栋 501', 'isDefault': True, 'addrTypeName': '公司'},
     {'addressId': 2, 'name': '王女士', 'phone': '13900001111', 'phoneMask': '139****1111',
      'region': ['湖南省', '长沙市', '岳麓区'], 'regionText': '湖南省 长沙市 岳麓区',
      'detail': '桐梓坡西路 32 号 2 单元 1203', 'isDefault': False, 'addrTypeName': '收货地址'},
@@ -1176,8 +1160,8 @@ PAGE_DATA['pages/message/index'] = {
              {'key': 'order', 'name': '订单'}, {'key': 'fund', 'name': '资金'}],
     'tab': 'all',
     'list': [
-        {'msgId': 1, 'key': 'order', 'type': 'order', 'title': '商家已接单，请到店自提',
-         'content': '订单 20261011103812 已备货，自提码 613023，请前往鲜果园·麓山店取货。',
+        {'msgId': 1, 'key': 'order', 'type': 'order', 'title': '商家已发货',
+         'content': '订单 20261011103812 已由中通快递揽收，运单号 ZT7852012345678，请注意查收。',
          'time': '10 分钟前', 'read': False,
          'meta': {'icon': 'box', 'color': 'green', 'bg': '#E4F1E9'}},
         {'msgId': 2, 'key': 'fund', 'type': 'fund', 'title': '分销佣金已置失效',
@@ -1302,11 +1286,11 @@ PAGE_LABELS = {
 }
 PAGES = [(p, PAGE_LABELS.get(p, p.split('/')[1])) for p in _registered_pages()]
 
-# 关键状态补充：同一个页面往往有多套 UI（老路径 / 社区自提 / 已完成…），
+# 关键状态补充：同一个页面往往有多套 UI（老路径 / 快递待收货 / 已完成…），
 # 只渲染「默认状态」等于漏检。EXTRA_STATES 声明同页的第二个状态，
 # 复用同一份 wxml/wxss，只换 PAGE_DATA。
 EXTRA_STATES = [
-    ('pages/order-detail-pickup/index', '订单详情·待取货',
+    ('pages/order-detail-express/index', '订单详情·待收货',
      'pages/order-detail/index'),
     # 售罄态与自购抵扣都是「同页不同状态」，默认态压根看不到这几块 UI
     ('pages/goods-detail-soldout/index', '商品详情·已售罄',

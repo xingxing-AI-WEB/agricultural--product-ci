@@ -1,11 +1,11 @@
 /**
- * M3 履约链路自测（自提 / 配送）
+ * M3 履约链路自测（批次 4：全国发快递，自提已删除）
  *
  * 覆盖：
- *   ① 下单：履约选项、自提免运费、配送费、配送范围、跨店拦截、纯自提点拦截、起送价
- *   ② 状态机：自提 0→1→2→3（商家核销）、配送 0→1→2→3（用户确认）
- *   ③ 自提码：接单才生成、6 位、一次性、重复核销被拒
- *   ④ 越权与幂等：老路径不受影响、非社区订单不能走履约接口
+ *   ① 下单：履约选项唯一（快递）、运费/满额包邮/起送价、店铺开关、商品限制、跨店拦截
+ *   ② 状态机：快递 0→1→2→3（接单即发货必填快递公司+运单号 → 用户确认收货）
+ *   ③ 自提接口已删：pickup-code / verify / pickup-records 不再存在
+ *   ④ 越权与隔离：老路径订单不能走履约接口、看板/列表新口径
  *
  * 用法：
  *   node tools/smoke_fulfill.js                      # 默认 JSON 驱动
@@ -63,10 +63,16 @@ async function call(method, url, body, token, label) {
   return r.data;
 }
 
-/** 断言业务失败并返回 code */
+/** 断言业务失败并返回响应 */
 async function expectFail(method, url, body, token, label) {
   const r = await api(method, url, body, token);
   assert.notStrictEqual(r.code, 0, (label || url) + ' 应被拦截，但成功了');
+  return r;
+}
+
+async function expectCode(method, url, body, token, code, label) {
+  const r = await api(method, url, body, token);
+  assert.strictEqual(r.code, code, (label || url) + ' 应返回 ' + code + '，实际：' + r.code + ' ' + r.message);
   return r;
 }
 
@@ -93,19 +99,15 @@ async function adminLogin() {
   return second.token;
 }
 
-/** 取某门店（shopId 为 null 表示任意）第一个支持指定履约方式的商品 */
-function pickGoods(dump, shopId, need) {
-  for (const s of dump.shops) {
-    if (shopId !== null && shopId !== undefined && s.shopId !== shopId) continue;
-    if (need === 'pickup' && Number(s.pickupEnabled) !== 1) continue;
-    if (need === 'delivery' && Number(s.deliveryEnabled) !== 1) continue;
-    for (const g of dump.goods) {
-      if (shopId !== null && shopId !== undefined && g.shopId !== shopId) continue;
-      const types = g.fulfillTypes || [];
-      if (types.length && types.indexOf(need) === -1) continue;
-      if (g.skus[0].stock <= 0) continue;
-      return { shop: s, goods: g, sku: g.skus[0] };
-    }
+/** 取指定店铺第一个可下单商品 */
+function pickGoods(dump, shopId) {
+  for (const g of dump.goods) {
+    if (g.shopId !== shopId) continue;
+    if (g.status !== 1) continue;
+    const types = g.fulfillTypes || [];
+    if (types.length && types.indexOf('delivery') === -1) continue;
+    if (g.skus[0].stock <= 0) continue;
+    return { goods: g, sku: g.skus[0] };
   }
   return null;
 }
@@ -115,14 +117,14 @@ function pickGoods(dump, shopId, need) {
   try {
     await waitHealthy(15000);
     if (USE_MYSQL) {
-      // 断言依赖种子事实（门店、商品、初始订单数），先重灌保证可重复
+      // 断言依赖种子事实（店铺、商品、初始订单数），先重灌保证可重复
       await store.init();
       await store.reset();
       const cfg = require(path.join(__dirname, '..', 'src', 'config'));
       console.log('驱动：mysql → ' + cfg.mysql.user + '@' + cfg.mysql.host + ':' + cfg.mysql.port +
         '/' + cfg.mysql.database + '（已重灌种子）');
     }
-    console.log('M3 履约链路自测（服务已在 :' + PORT + ' 启动）');
+    console.log('M3 履约链路自测（批次 4：全国发快递）');
     console.log('========================================================');
 
     const login = await call('POST', '/api/mp/auth/login', { code: 'fulfill_code' });
@@ -132,315 +134,255 @@ function pickGoods(dump, shopId, need) {
     const adminToken = await adminLogin();
     ok('运营端登录成功');
 
-    // 直接从数据快照拿门店/商品，避免依赖列表接口分页。
+    // 直接从数据快照拿店铺/商品，避免依赖列表接口分页。
     // 走 store.readScope() 而不是直读 db.json：后者只在 JSON 驱动下存在
     const sc = await store.readScope();
     const dump = sc.data;
 
-    // 自提样本与配送样本必须来自不同门店，才能验证跨店拦截
-    const pickupShop = dump.shops.filter(function (s) {
-      return Number(s.pickupEnabled) === 1 && Number(s.deliveryEnabled) === 1;
-    })[0];
-    const deliveryShop = dump.shops.filter(function (s) {
-      return Number(s.pickupEnabled) === 1 && Number(s.deliveryEnabled) === 1 && s.shopId !== pickupShop.shopId;
-    })[0];
-    const pickupTarget = pickGoods(dump, pickupShop.shopId, 'pickup');
-    const deliveryTarget = pickGoods(dump, deliveryShop.shopId, 'delivery');
-    const pickupOnlyShop = dump.shops.filter(function (s) {
-      return Number(s.pickupEnabled) === 1 && Number(s.deliveryEnabled) !== 1;
-    })[0];
-    const pickupOnlyGoods = pickupOnlyShop
-      ? (dump.goods.filter(function (g) {
-        return g.shopId === pickupOnlyShop.shopId && g.status === 1 && g.skus[0].stock > 0;
-      })[0] || null)
-      : null;
+    // 两个不同店铺的样本（验证跨店拦截）
+    const shopsWithGoods = dump.shops.filter(function (s) {
+      return Number(s.deliveryEnabled) === 1 && pickGoods(dump, s.shopId);
+    });
+    const shopA = shopsWithGoods[0];
+    const shopB = shopsWithGoods[1];
+    const targetA = pickGoods(dump, shopA.shopId);
+    const targetB = pickGoods(dump, shopB.shopId);
+    assert.ok(targetA && targetB, '至少两家店铺有可下单商品');
+    console.log('  · 样本店铺 A：' + shopA.name + ' / 商品：' + targetA.goods.name);
+    console.log('  · 样本店铺 B：' + shopB.name + ' / 商品：' + targetB.goods.name);
 
-    assert.ok(pickupTarget, '应有支持自提的门店商品');
-    assert.ok(deliveryTarget, '应有支持配送的门店商品');
-    console.log('  · 自提样本门店：' + pickupTarget.shop.name + ' / 商品：' + pickupTarget.goods.name);
-    console.log('  · 配送样本门店：' + deliveryTarget.shop.name + ' / 商品：' + deliveryTarget.goods.name);
+    // 测试用户先有收货地址（快递必填）
+    await call('POST', '/api/mp/address/save', {
+      name: '快递测试收件人', phone: '13800001234',
+      region: '湖南省 长沙市 岳麓区', detail: '麓谷大道 88 号 创客大厦 12F', isDefault: 1,
+    }, token);
+    const addr = (await call('GET', '/api/mp/address/list', undefined, token))
+      .filter(function (a) { return a.isDefault; })[0] || (await call('GET', '/api/mp/address/list', undefined, token))[0];
+    assert.ok(addr, '测试用户应有收货地址');
 
     console.log('========================================================');
     console.log('① 履约选项与下单校验');
 
-    // 1.1 履约选项接口
-    const opts = await call('GET', '/api/mp/fulfill/options?shopId=' + deliveryTarget.shop.shopId +
-      '&goodsAmountFen=5000&lng=' + deliveryTarget.shop.lng + '&lat=' + deliveryTarget.shop.lat,
+    // 1.1 履约选项：快递是唯一方式，不再有定位/距离参数
+    const opts = await call('GET', '/api/mp/fulfill/options?shopId=' + shopA.shopId +
+      '&goodsAmountFen=5000&lng=' + shopA.lng + '&lat=' + shopA.lat,
     undefined, token);
-    assert.strictEqual(opts.options.length, 2, '应返回自提 + 配送两个选项');
-    assert.strictEqual(opts.options[0].type, 1, '第一个选项应为自提');
-    assert.strictEqual(opts.options[1].type, 2, '第二个选项应为配送');
-    assert.strictEqual(opts.recommendType, 1, '默认应推荐自提（免运费）');
-    ok('履约选项接口：自提 ' + opts.options[0].feeText + ' / 配送 ' + opts.options[1].feeText + '，推荐 ' + opts.recommendType);
+    assert.strictEqual(opts.options.length, 1, '履约选项应只剩快递 1 项，实际 ' + opts.options.length);
+    assert.strictEqual(opts.options[0].type, 2, '唯一选项应为快递（type=2）');
+    assert.strictEqual(opts.options[0].name, '全国快递');
+    assert.strictEqual(opts.recommendType, 2, '默认应推荐快递');
+    assert.strictEqual(opts.distanceKnown, undefined, '不应再下发距离字段（全国范围无意义）');
+    ok('履约选项：唯一「全国快递」，运费 ' + opts.options[0].feeText);
 
-    // 1.2 自提下单：免运费
-    const pickupCreate = await call('POST', '/api/mp/order/create', {
-      fulfillType: 1,
-      shopId: pickupTarget.shop.shopId,
-      items: [{ goodsId: pickupTarget.goods.goodsId, skuId: pickupTarget.sku.skuId, qty: 1 }],
-    }, token);
-    assert.strictEqual(pickupCreate.freightAmount, 0, '自提必须免运费');
-    assert.strictEqual(pickupCreate.fulfillType, 1);
-    ok('自提下单成功：运费 ¥0，履约类型 ' + pickupCreate.fulfillType);
-
-    // 1.3 配送下单：有配送费
-    //
-    // 这里刻意把收货地址挪到配送门店附近：服务端 v0.4 起以「收货地址坐标」为准
-    // 算距离（不再信前端传的定位），种子里的默认地址在开福/岳麓北侧，
-    // 离门店几公里，配的配送门店会超范围 —— 这是正确行为，不是 bug。
-    const deliverAddr = { lng: Number(deliveryTarget.shop.lng) + 0.004, lat: Number(deliveryTarget.shop.lat) + 0.002 };
-    await call('POST', '/api/mp/address/save', {
-      name: '配送测试收件人', phone: '13800001234',
-      region: '湖南省 长沙市 岳麓区', detail: '门店附近测试地址',
-      lng: deliverAddr.lng, lat: deliverAddr.lat, isDefault: 1,
-    }, token);
-    const addrList = await call('GET', '/api/mp/address/list', undefined, token);
-    const nearAddr = (addrList.filter(function (a) { return a.isDefault; })[0]) || addrList[0];
-    const deliveryCreate = await call('POST', '/api/mp/order/create', {
+    // 1.2 快递下单：运费取店铺配置；传不传定位都一样（坐标已不参与任何判断）
+    const create1 = await call('POST', '/api/mp/order/create', {
       fulfillType: 2,
-      shopId: deliveryTarget.shop.shopId,
-      addressId: nearAddr.addressId,
-      // 故意传门店坐标：服务端应忽略它、以地址坐标为准
-      lng: deliveryTarget.shop.lng,
-      lat: deliveryTarget.shop.lat,
-      items: [{ goodsId: deliveryTarget.goods.goodsId, skuId: deliveryTarget.sku.skuId, qty: 1 }],
+      shopId: shopA.shopId,
+      addressId: addr.addressId,
+      items: [{ goodsId: targetA.goods.goodsId, skuId: targetA.sku.skuId, qty: 1 }],
     }, token);
-    const expectFee = Number(deliveryTarget.shop.deliveryFeeFen || 300);
-    assert.strictEqual(deliveryCreate.freightAmount, expectFee, '配送费应取门店配置');
-    assert.ok(deliveryCreate.distanceM > 300 && deliveryCreate.distanceM < 700,
-      '距离应相对收货地址计算（约 300~700m），实际 ' + deliveryCreate.distanceM + 'm');
-    ok('配送下单成功：配送费 ¥' + (expectFee / 100).toFixed(2) +
-      '，距离按收货地址算 ' + deliveryCreate.distanceM + 'm（忽略前端传的定位）');
+    const expectFee = Number(shopA.deliveryFeeFen === undefined ? 300 : shopA.deliveryFeeFen);
+    assert.strictEqual(create1.freightAmount, expectFee, '快递费应取店铺配置');
+    assert.strictEqual(create1.fulfillType, 2);
+    ok('快递下单成功：运费 ¥' + (expectFee / 100).toFixed(2) + '（未传坐标，服务端也不再需要）');
 
-    // 1.4 履约方式必传：v0.4 起 C 端不再产生「不传 fulfillType 就走快递」的老路径订单
-    //     （与 smoke_api / smoke_mock 同口径）；历史老路径订单只作为只读数据存在，见第 ④ 段
+    // 1.3 传伪造坐标也不影响运费与下单（距离校验已随自提一起删除）
+    const create2 = await call('POST', '/api/mp/order/create', {
+      fulfillType: 2,
+      shopId: shopA.shopId,
+      addressId: addr.addressId,
+      lng: 116.404, lat: 39.915, // 故意传北京坐标：应被完全忽略
+      items: [{ goodsId: targetA.goods.goodsId, skuId: targetA.sku.skuId, qty: 1 }],
+    }, token);
+    assert.strictEqual(create2.freightAmount, expectFee, '伪造坐标不得影响运费');
+    ok('伪造定位坐标被忽略（北京坐标下单成功，运费不变）——距离攻击面随自提一起删除');
+
+    // 1.4 缺 fulfillType
     const noFt = await expectFail('POST', '/api/mp/order/create', {
-      addressId: (dump.addresses[0] || {}).addressId,
-      items: [{ goodsId: 1, skuId: dump.goods[0].skus[0].skuId, qty: 1 }],
+      shopId: shopA.shopId,
+      addressId: addr.addressId,
+      items: [{ goodsId: targetA.goods.goodsId, skuId: targetA.sku.skuId, qty: 1 }],
     }, token, '缺 fulfillType');
-    assert.strictEqual(noFt.message, '请选择履约方式');
+    assert.strictEqual(noFt.code, 40008);
     ok('缺 fulfillType 下单被拦截（40008）：' + noFt.message);
 
-    // 1.5 非法履约方式
+    // 1.5 自提已下线：传 fulfillType=1 明确告知
+    const oldPickup = await expectCode('POST', '/api/mp/order/create', {
+      fulfillType: 1,
+      shopId: shopA.shopId,
+      addressId: addr.addressId,
+      items: [{ goodsId: targetA.goods.goodsId, skuId: targetA.sku.skuId, qty: 1 }],
+    }, token, 40008, '自提已下线');
+    assert.ok(/自提已下线/.test(oldPickup.message), '错误信息应说明自提已下线，实际：' + oldPickup.message);
+    ok('fulfillType=1 被拒（40008）：' + oldPickup.message);
+
+    // 1.6 非法履约方式
     await expectFail('POST', '/api/mp/order/create', {
       fulfillType: 9,
-      shopId: deliveryTarget.shop.shopId,
-      items: [{ goodsId: deliveryTarget.goods.goodsId, skuId: deliveryTarget.sku.skuId, qty: 1 }],
+      shopId: shopA.shopId,
+      addressId: addr.addressId,
+      items: [{ goodsId: targetA.goods.goodsId, skuId: targetA.sku.skuId, qty: 1 }],
     }, token, '非法履约方式');
     ok('非法履约方式被拦截');
 
-    // 1.6 跨店商品拦截
+    // 1.7 跨店商品拦截
     await expectFail('POST', '/api/mp/order/create', {
-      fulfillType: 1,
-      shopId: pickupTarget.shop.shopId,
-      items: [{ goodsId: deliveryTarget.goods.goodsId, skuId: deliveryTarget.sku.skuId, qty: 1 }],
+      fulfillType: 2,
+      shopId: shopA.shopId,
+      addressId: addr.addressId,
+      items: [{ goodsId: targetB.goods.goodsId, skuId: targetB.sku.skuId, qty: 1 }],
     }, token, '跨店下单');
     ok('跨店下单被拦截（本期不支持拆单）');
 
-    // 1.7 纯自提点选配送被拦截
-    if (pickupOnlyGoods) {
-      await expectFail('POST', '/api/mp/order/create', {
-        fulfillType: 2,
-        shopId: pickupOnlyShop.shopId,
-        addressId: (dump.addresses[0] || {}).addressId,
-        items: [{ goodsId: pickupOnlyGoods.goodsId, skuId: pickupOnlyGoods.skus[0].skuId, qty: 1 }],
-      }, token, '纯自提点选配送');
-      ok('纯自提点选择配送被拦截（' + pickupOnlyShop.name + '）');
-    } else {
-      ok('（种子无纯自提点，跳过该断言）');
-    }
-
-    // 1.8 配送超范围拦截
-//     注意：服务端以收货地址坐标为准，所以要先把地址挪到远处，
-//     只改前端传的 lng/lat 不再能触发超范围（那正是修复的目的）。
-    await call('POST', '/api/mp/address/save', {
-      addressId: nearAddr.addressId,
-      name: nearAddr.name, phone: nearAddr.phone,
-      region: nearAddr.region, detail: nearAddr.detail,
-      lng: 112.938, lat: 28.113, isDefault: 1,
-    }, token);
-    await expectFail('POST', '/api/mp/order/create', {
-      fulfillType: 2,
-      shopId: deliveryTarget.shop.shopId,
-      addressId: nearAddr.addressId,
-      // 前端传门店坐标也不管用：地址才是准的
-      lng: deliveryTarget.shop.lng,
-      lat: deliveryTarget.shop.lat,
-      items: [{ goodsId: deliveryTarget.goods.goodsId, skuId: deliveryTarget.sku.skuId, qty: 1 }],
-    }, token, '配送超范围');
-    ok('配送超范围被拦截（按收货地址算，不采信前端传的定位）');
-
-    // 1.9 地址缺坐标不得默认放行配送（回归：曾用兜底坐标算出假距离，把几公里外判成范围内）
-    // 必须「新建」而不是改现有地址：save 是合并语义，不传 lng/lat 会保留旧坐标，
-    // 那样测到的会是「超范围」而不是「缺位置」，断言会因错误的理由通过。
-    const createdNoGeo = await call('POST', '/api/mp/address/save', {
-      name: '无坐标收件人', phone: '13800001234',
-      region: '湖南省 长沙市 岳麓区', detail: '测试用无坐标地址',
-      isDefault: 0,
-    }, token);
-    const noGeoAddrRow = (await call('GET', '/api/mp/address/list', undefined, token))
-      .filter(function (a) { return a.addressId === createdNoGeo.addressId; })[0];
-    assert.ok(!(Number(noGeoAddrRow.lng) > 0),
-      '新建地址应确实没有经纬度，实际 lng=' + noGeoAddrRow.lng);
-    await expectFail('POST', '/api/mp/order/create', {
-      fulfillType: 2,
-      shopId: deliveryTarget.shop.shopId,
-      addressId: createdNoGeo.addressId,
-      items: [{ goodsId: deliveryTarget.goods.goodsId, skuId: deliveryTarget.sku.skuId, qty: 1 }],
-    }, token, '地址缺坐标的配送单');
-    ok('收货地址缺坐标时配送下单被拦截（不拿兜底坐标默认放行）');
-
-    // 地址无坐标 → 履约选项应把配送置灰并说明原因
-    const optsNoLoc = await call('GET', '/api/mp/fulfill/options?shopId=' + deliveryTarget.shop.shopId +
-      '&goodsAmountFen=5000&addressId=' + createdNoGeo.addressId, undefined, token);
-    assert.strictEqual(optsNoLoc.distanceKnown, false, '地址缺坐标时应明确告知距离不可信');
-    const deliveryOpt = optsNoLoc.options.filter(function (o) { return o.type === 2; })[0];
-    assert.strictEqual(deliveryOpt.available, false, '距离不可信时配送应置灰不可选');
-    assert.ok(/位置/.test(deliveryOpt.desc), '不可选原因应说明缺位置信息，实际：' + deliveryOpt.desc);
-    ok('履约选项：缺坐标时配送置灰，原因「' + deliveryOpt.desc + '」');
-
-    // 1.10 门店未配坐标也不得放行配送
-    const noGeoShop = await store.runInScope(function (d) {
-      const s = d.shops.filter(function (x) { return x.shopId === deliveryTarget.shop.shopId; })[0];
-      const backup = { lng: s.lng, lat: s.lat };
-      s.lng = 0;
-      s.lat = 0;
-      return backup;
+    // 1.8 店铺不支持快递（店铺级开关，动态造）
+    const disabledShopId = await store.runInScope(function (d) {
+      const s = d.shops.filter(function (x) { return x.shopId === shopB.shopId; })[0];
+      s.deliveryEnabled = 0;
+      return s.shopId;
     });
-    try {
-      await expectFail('POST', '/api/mp/order/create', {
-        fulfillType: 2,
-        shopId: deliveryTarget.shop.shopId,
-        addressId: nearAddr.addressId,
-        lng: nearAddr.lng,
-        lat: nearAddr.lat,
-        items: [{ goodsId: deliveryTarget.goods.goodsId, skuId: deliveryTarget.sku.skuId, qty: 1 }],
-      }, token, '门店无坐标的配送单');
-      ok('门店未配置坐标时配送下单被拦截');
-    } finally {
-      await store.runInScope(function (d) {
-        const s = d.shops.filter(function (x) { return x.shopId === deliveryTarget.shop.shopId; })[0];
-        s.lng = noGeoShop.lng;
-        s.lat = noGeoShop.lat;
-      });
-      // 把地址坐标补回来，供 1.11 使用
-      await call('POST', '/api/mp/address/save', {
-        addressId: nearAddr.addressId,
-        name: nearAddr.name, phone: nearAddr.phone,
-        region: nearAddr.region, detail: nearAddr.detail,
-        lng: nearAddr.lng, lat: nearAddr.lat, isDefault: 1,
-      }, token);
-    }
-
-    // 1.11 前端传近点、地址在远处时，以地址为准（防篡改）
-    const distCreate = await call('POST', '/api/mp/order/create', {
+    const offRes = await expectCode('POST', '/api/mp/order/create', {
       fulfillType: 2,
-      shopId: deliveryTarget.shop.shopId,
-      addressId: nearAddr.addressId,
-      // 故意传一个离门店几乎重合的坐标，若被采信则距离会接近 0
-      lng: deliveryTarget.shop.lng,
-      lat: deliveryTarget.shop.lat,
-      items: [{ goodsId: deliveryTarget.goods.goodsId, skuId: deliveryTarget.sku.skuId, qty: 1 }],
+      shopId: disabledShopId,
+      addressId: addr.addressId,
+      items: [{ goodsId: targetB.goods.goodsId, skuId: targetB.sku.skuId, qty: 1 }],
+    }, token, 40011, '店铺不支持快递');
+    assert.ok(/不支持快递/.test(offRes.message), '错误应说明店铺不支持快递，实际：' + offRes.message);
+    const optsOff = await call('GET', '/api/mp/fulfill/options?shopId=' + disabledShopId + '&goodsAmountFen=5000',
+      undefined, token);
+    assert.strictEqual(optsOff.options[0].available, false, '店铺关闭快递时选项应置灰');
+    await store.runInScope(function (d) {
+      const s = d.shops.filter(function (x) { return x.shopId === shopB.shopId; })[0];
+      s.deliveryEnabled = 1;
+    });
+    ok('店铺级开关生效：关闭快递后下单 40011 / 选项置灰');
+
+    // 1.9 商品级限制：fulfillTypes 不含 delivery → 拒；空数组 = 不限制 → 过
+    await store.runInScope(function (d) {
+      const g = d.goods.filter(function (x) { return x.goodsId === targetB.goods.goodsId; })[0];
+      g.fulfillTypes = ['pickup'];
+    });
+    await expectCode('POST', '/api/mp/order/create', {
+      fulfillType: 2,
+      shopId: shopB.shopId,
+      addressId: addr.addressId,
+      items: [{ goodsId: targetB.goods.goodsId, skuId: targetB.sku.skuId, qty: 1 }],
+    }, token, 40011, '商品不支持快递');
+    await store.runInScope(function (d) {
+      const g = d.goods.filter(function (x) { return x.goodsId === targetB.goods.goodsId; })[0];
+      g.fulfillTypes = [];
+    });
+    await call('POST', '/api/mp/order/create', {
+      fulfillType: 2,
+      shopId: shopB.shopId,
+      addressId: addr.addressId,
+      items: [{ goodsId: targetB.goods.goodsId, skuId: targetB.sku.skuId, qty: 1 }],
     }, token);
-    assert.ok(distCreate.distanceM > 300 && distCreate.distanceM < 700,
-      '距离应按收货地址算（约 300~700m），若采信前端传的坐标则会接近 0，实际 ' + distCreate.distanceM + 'm');
-    ok('配送下单以收货地址为准：' + distCreate.distanceM + 'm（忽略前端传的门店坐标）');
+    await store.runInScope(function (d) {
+      const g = d.goods.filter(function (x) { return x.goodsId === targetB.goods.goodsId; })[0];
+      g.fulfillTypes = ['delivery'];
+    });
+    ok('商品级限制：不含 delivery 拒（40011）、空数组不限制、恢复 delivery 可下单');
+
+    // 1.10 起送价与满额包邮（动态改店铺配置，改完必须还原）
+    await store.runInScope(function (d) {
+      const s = d.shops.filter(function (x) { return x.shopId === shopA.shopId; })[0];
+      s.minOrderFen = 100000; // ¥1000 起送
+    });
+    const minRes = await expectCode('POST', '/api/mp/order/create', {
+      fulfillType: 2,
+      shopId: shopA.shopId,
+      addressId: addr.addressId,
+      items: [{ goodsId: targetA.goods.goodsId, skuId: targetA.sku.skuId, qty: 1 }],
+    }, token, 40011, '未达起送价');
+    assert.ok(/起送/.test(minRes.message), '错误应说明未达起送价，实际：' + minRes.message);
+    await store.runInScope(function (d) {
+      const s = d.shops.filter(function (x) { return x.shopId === shopA.shopId; })[0];
+      s.minOrderFen = 0;
+      s.freeDeliveryFen = 100; // 满 ¥1 包邮
+    });
+    const freeCreate = await call('POST', '/api/mp/order/create', {
+      fulfillType: 2,
+      shopId: shopA.shopId,
+      addressId: addr.addressId,
+      items: [{ goodsId: targetA.goods.goodsId, skuId: targetA.sku.skuId, qty: 1 }],
+    }, token);
+    assert.strictEqual(freeCreate.freightAmount, 0, '满额后运费应为 0（包邮）');
+    await store.runInScope(function (d) {
+      const s = d.shops.filter(function (x) { return x.shopId === shopA.shopId; })[0];
+      s.freeDeliveryFen = 0;
+    });
+    ok('起送价（40011）与满额包邮（运费 0）按店铺配置即时生效');
 
     console.log('========================================================');
-    console.log('② 自提全链路（0→1→2→3）');
+    console.log('② 快递全链路（0→1→2→3）');
 
-    // 2.1 未支付时状态文案与动作
-    let det = await call('GET', '/api/mp/order/detail?orderNo=' + pickupCreate.orderNo, undefined, token);
+    // 2.1 待付款
+    let det = await call('GET', '/api/mp/order/detail?orderNo=' + create1.orderNo, undefined, token);
     assert.strictEqual(det.status, 0);
     assert.strictEqual(det.statusText, '待付款');
-    assert.ok(det.fulfill && det.fulfill.typeName === '到店自提', '详情应含履约信息');
+    assert.ok(det.fulfill && det.fulfill.typeName === '全国快递', '详情应含快递履约信息');
     assert.deepStrictEqual(det.actions, ['pay', 'cancel']);
-    ok('自提待付款：' + det.statusText + ' / ' + det.fulfill.typeName + ' / ' + det.fulfill.tips);
+    ok('待付款：' + det.statusText + ' / ' + det.fulfill.typeName + ' / ' + det.fulfill.tips);
 
-    // 2.2 未接单时取自提码应被拒
-    await expectFail('GET', '/api/mp/order/pickup-code?orderNo=' + pickupCreate.orderNo, undefined, token, '未接单取码');
-    ok('未接单取自提码被拦截');
-
-    // 2.3 支付 → 待接单
-    await call('POST', '/api/mp/order/pay', { orderNo: pickupCreate.orderNo }, token);
-    det = await call('GET', '/api/mp/order/detail?orderNo=' + pickupCreate.orderNo, undefined, token);
+    // 2.2 支付 → 待接单
+    await call('POST', '/api/mp/order/pay', { orderNo: create1.orderNo }, token);
+    det = await call('GET', '/api/mp/order/detail?orderNo=' + create1.orderNo, undefined, token);
     assert.strictEqual(det.status, 1);
     assert.strictEqual(det.statusText, '待接单');
     assert.deepStrictEqual(det.adminActions, ['accept']);
-    ok('自提已支付：状态「待接单」，运营端动作为接单');
+    ok('已支付：状态「待接单」，运营端动作为发货');
 
-    // 2.4 未接单不能核销
-    await expectFail('POST', '/api/admin/fulfill/verify', { orderNo: pickupCreate.orderNo }, adminToken, '未接单核销');
-    ok('未接单核销被拦截');
+    // 2.3 缺快递公司 / 缺运单号
+    await expectCode('POST', '/api/admin/fulfill/accept', { orderNo: create1.orderNo }, adminToken,
+      40002, '缺快递公司');
+    await expectCode('POST', '/api/admin/fulfill/accept',
+      { orderNo: create1.orderNo, expressCompany: '中通快递' }, adminToken, 40002, '缺运单号');
+    ok('发货必填快递公司与运单号（缺一 40002）——不打真单号用户端查不到物流');
 
-    // 2.5 接单 → 生成自提码
-    const acc = await call('POST', '/api/admin/fulfill/accept', { orderNo: pickupCreate.orderNo }, adminToken);
+    // 2.4 接单即发货
+    const acc = await call('POST', '/api/admin/fulfill/accept', {
+      orderNo: create1.orderNo,
+      expressCompany: '中通快递',
+      expressNo: 'ZT7531289900567',
+    }, adminToken);
     assert.strictEqual(acc.status, 2);
-    assert.ok(/^\d{6}$/.test(acc.fulfill.pickupCode), '自提码应为 6 位数字，实际 ' + acc.fulfill.pickupCode);
-    const code = acc.fulfill.pickupCode;
-    ok('自提接单成功：状态「待取货」，自提码 ' + code);
+    assert.ok(acc.expressTraces && acc.expressTraces.length >= 1, '发货应写物流轨迹');
+    ok('接单即发货：状态「待收货」，中通快递 ZT7531289900567');
 
-    // 2.6 用户可取码
-    const codeInfo = await call('GET', '/api/mp/order/pickup-code?orderNo=' + pickupCreate.orderNo, undefined, token);
-    assert.strictEqual(codeInfo.pickupCode, code, '用户看到的自提码应与商家一致');
-    ok('用户可出示自提码：' + codeInfo.statusText);
+    // 2.5 C 端详情：动作与状态
+    det = await call('GET', '/api/mp/order/detail?orderNo=' + create1.orderNo, undefined, token);
+    assert.deepStrictEqual(det.actions, ['logistics', 'confirm'], '待收货应可确认收货');
+    assert.ok(det.express && det.express.company === '中通快递' && det.express.no === 'ZT7531289900567',
+      'C 端详情应下发快递公司与运单号');
+    ok('C 端可见物流：' + det.express.company + ' ' + det.express.no);
 
-    // 2.7 核销 → 已完成
-    const done = await call('POST', '/api/admin/fulfill/verify', { pickupCode: code }, adminToken);
-    assert.strictEqual(done.status, 3);
-    ok('自提核销成功：订单已完成');
+    // 2.6 重复发货被拒（状态机）
+    await expectCode('POST', '/api/admin/fulfill/accept',
+      { orderNo: create1.orderNo, expressCompany: '中通快递', expressNo: 'ZTx2' }, adminToken, 40901, '重复发货');
+    ok('重复发货被拦截（40901）：状态已是待收货，运费/单号不可被二次改写');
 
-    // 2.8 一次性：同码不能重复核销
-    await expectFail('POST', '/api/admin/fulfill/verify', { pickupCode: code }, adminToken, '重复核销');
-    ok('自提码重复核销被拦截（一次性生效）');
-
-    // 2.9 核销记录已落台账
-    const recs = await call('GET', '/api/admin/fulfill/pickup-records?pickupCode=' + code, undefined, adminToken);
-    assert.strictEqual(recs.list.length, 1, '应落 1 条核销记录');
-    const rec0 = recs.list[0];
-    assert.strictEqual(rec0.statusText, '已核销');
-    // 这三个字段曾经只有 JSON 驱动存得下（MySQL 表里没这几列），必须在断言里卡住
-    assert.ok(rec0.shopName, '台账应带门店名快照');
-    assert.ok(rec0.verifyTimeText, '台账应带核销时间文本');
-    assert.ok(rec0.verifyAdminName, '台账应带核销人姓名');
-    assert.ok(Number(rec0.goodsAmountFen) > 0, '台账应带货款金额');
-    ok('自提核销记录已落台账（' + rec0.shopName + ' / ' + rec0.verifyTimeText +
-      ' / 核销人 ' + rec0.verifyAdminName + '）');
-
-    // 2.10 无效自提码
-    await expectFail('POST', '/api/admin/fulfill/verify', { pickupCode: '000000' }, adminToken, '无效自提码');
-    ok('无效自提码被拦截');
-
-    console.log('========================================================');
-    console.log('③ 配送全链路（0→1→2→3）');
-
-    await call('POST', '/api/mp/order/pay', { orderNo: deliveryCreate.orderNo }, token);
-    det = await call('GET', '/api/mp/order/detail?orderNo=' + deliveryCreate.orderNo, undefined, token);
-    assert.strictEqual(det.statusText, '待接单');
-    ok('配送已支付：状态「待接单」');
-
-    const dAcc = await call('POST', '/api/admin/fulfill/accept', { orderNo: deliveryCreate.orderNo }, adminToken);
-    assert.strictEqual(dAcc.status, 2);
-    assert.ok(dAcc.fulfill.pickupCode === '', '配送订单不应有自提码');
-    ok('配送接单（=发货）成功：状态「待收货」，配送费 ¥' + (dAcc.fulfill.deliveryFee / 100).toFixed(2));
-
-    det = await call('GET', '/api/mp/order/detail?orderNo=' + deliveryCreate.orderNo, undefined, token);
-    assert.deepStrictEqual(det.actions, ['logistics', 'confirm'], '配送待收货应可确认收货');
-    ok('配送待收货：C 端动作含确认收货');
-
-    const c = await call('POST', '/api/mp/order/confirm', { orderNo: deliveryCreate.orderNo }, token);
+    // 2.7 确认收货 → 已完成
+    const c = await call('POST', '/api/mp/order/confirm', { orderNo: create1.orderNo }, token);
     assert.strictEqual(c.status, 3);
     ok('用户确认收货：订单已完成');
-
-    // 重复确认应被拒
-    await expectFail('POST', '/api/mp/order/confirm', { orderNo: deliveryCreate.orderNo }, token, '重复确认收货');
+    await expectFail('POST', '/api/mp/order/confirm', { orderNo: create1.orderNo }, token, '重复确认收货');
     ok('重复确认收货被拦截');
+
+    console.log('========================================================');
+    console.log('③ 自提接口已随自提一起删除');
+
+    const gone1 = await api('GET', '/api/mp/order/pickup-code?orderNo=' + create1.orderNo, undefined, token);
+    assert.notStrictEqual(gone1.code, 0, 'pickup-code 接口应已不存在');
+    const gone2 = await api('POST', '/api/admin/fulfill/verify', { pickupCode: '123456' }, adminToken);
+    assert.notStrictEqual(gone2.code, 0, 'verify 接口应已不存在');
+    const gone3 = await api('GET', '/api/admin/fulfill/pickup-records', undefined, adminToken);
+    assert.notStrictEqual(gone3.code, 0, 'pickup-records 接口应已不存在');
+    ok('自提三接口（取码 / 核销 / 核销台账）均已下线');
 
     console.log('========================================================');
     console.log('④ 隔离性与台账');
 
-    // 老路径历史订单（fulfillType=0，v0.4 之前的农产物流单）：
-    // 现在只能作为**历史数据**存在（老库升级后就是这个形态），直接写进快照来验证隔离性
+    // 老路径历史订单（fulfillType=0）：只能作为**历史数据**存在，直接写进快照来验证隔离性
     const legacyOrder = {
       orderNo: '20250801001',
       userId: dump.user.userId,
@@ -458,7 +400,7 @@ function pickGoods(dump, shopId, need) {
       receiverName: '杨小满',
       receiverPhone: '13800001234',
       receiverAddress: '湖南省长沙市岳麓区 麓谷大道 88 号',
-      // 故意带上快递时代的运单与轨迹：接口层不能把它下发给前端
+      // 旧快递时代的运单：接口层不能把它当当前履约下发
       express: {
         company: '圆通速递',
         no: '75543426495895',
@@ -468,17 +410,17 @@ function pickGoods(dump, shopId, need) {
       items: dump.orders[0].items,
       shopId: 0,
       fulfillType: 0,
-      pickupCode: '',
       deliveryFee: 0,
-      distanceM: 0,
       parentOrderNo: '',
       inviterUserId: 0,
     };
     await store.runInScope(function (d) { d.orders.push(legacyOrder); });
 
-    // 4.1 老路径订单不能走履约接单
-    await expectFail('POST', '/api/admin/fulfill/accept', { orderNo: legacyOrder.orderNo }, adminToken, '老路径接单');
-    ok('老农产物流订单不能走履约接单（提示回订单管理发货）');
+    // 4.1 老路径订单不能走履约发货
+    await expectFail('POST', '/api/admin/fulfill/accept', {
+      orderNo: legacyOrder.orderNo, expressCompany: '中通快递', expressNo: 'ZTx',
+    }, adminToken, '老路径发货');
+    ok('老农产物流订单不能走履约发货（提示回订单管理发货）');
 
     // 4.2 老路径订单详情无履约块
     det = await call('GET', '/api/mp/order/detail?orderNo=' + legacyOrder.orderNo, undefined, token);
@@ -487,63 +429,49 @@ function pickGoods(dump, shopId, need) {
     assert.strictEqual(det.statusText, '待接单');
     ok('老路径订单详情不下发履约块与快递信息（fulfill=null / express=null）');
 
-    // 4.2b 运营端订单详情同样不下发快递信息
-    const adminDet = await call('GET', '/api/admin/order/detail?orderNo=' + legacyOrder.orderNo, undefined, adminToken);
-    assert.strictEqual(adminDet.expressCompany, '', '运营端不应显示快递公司');
-    assert.strictEqual(adminDet.expressNo, '', '运营端不应显示运单号');
-    assert.strictEqual((adminDet.expressTraces || []).length, 0, '运营端不应显示快递轨迹');
-    ok('运营端订单详情也不下发快递公司 / 运单号 / 轨迹');
-
     // 4.3 履约订单列表
     const fl = await call('GET', '/api/admin/fulfill/orders?pageNum=1&pageSize=20', undefined, adminToken);
     assert.ok(fl.total >= 2, '履约订单列表应至少有 2 单');
-    assert.ok(fl.list.every(function (r) { return r.fulfillType === 1 || r.fulfillType === 2; }), '不应混进老路径订单');
+    assert.ok(fl.list.every(function (r) { return r.fulfillType === 2; }), '不应混进老路径/自提订单');
     assert.ok(!fl.list.some(function (r) { return r.orderNo === legacyOrder.orderNo; }), '老路径订单不应出现在履约列表');
-    ok('履约订单列表 ' + fl.total + ' 单，与老路径完全隔离');
+    ok('履约订单列表 ' + fl.total + ' 单，全是快递单，与旧履约完全隔离');
 
-    // 4.4 履约看板
+    // 4.4 履约看板（新口径：无 pickup 指标，店铺行带快递费口径）
     const sum = await call('GET', '/api/admin/fulfill/summary', undefined, adminToken);
-    assert.ok(sum.pickupDoneToday >= 1 && sum.deliveryDoneToday >= 1, '今日完成应含自提与配送各 1');
-    assert.ok(Array.isArray(sum.shops) && sum.shops.length >= 12, '看板应含门店维度');
-    ok('履约看板：今日自提完成 ' + sum.pickupDoneToday + ' / 配送完成 ' + sum.deliveryDoneToday + '，待接单 ' + sum.pendingAccept);
+    assert.strictEqual(sum.pickupPending, undefined, '看板不应再有自提指标');
+    assert.ok(sum.deliveryDoneToday >= 1, '今日完成应含快递单');
+    assert.ok(Array.isArray(sum.shops) && sum.shops.length >= 12, '看板应含店铺维度');
+    const shopRow = (sum.shops || []).filter(function (s) { return s.shopId === shopA.shopId; })[0];
+    assert.ok(shopRow, '看板应含样本店铺维度');
+    assert.strictEqual(shopRow.deliveryRangeText, undefined, '店铺行不应再下发配送范围');
+    assert.ok(shopRow.deliveryFeeText, '店铺行应下发快递费文案');
+    assert.ok('freeDeliveryFen' in shopRow, '店铺行应下发包邮门槛');
+    assert.ok('doneToday' in shopRow, '店铺行应下发今日完成数');
+    ok('履约看板：快递费 ' + shopRow.deliveryFeeText + ' / 包邮门槛 ' + shopRow.freeDeliveryFen +
+      ' 分 / 今日完成 ' + shopRow.doneToday);
 
-    // 4.5 运营专员按角色权限执行履约接单（OPERATOR 已在 seed 授予 order:fulfill:accept）
+    // 4.5 运营专员按角色权限执行发货（OPERATOR 已在 seed 授予 order:fulfill:accept）
     const opFirst = await call('POST', '/api/admin/auth/login', { account: 'operator', password: '123456' });
     const opToken = opFirst.token;
     const opOrder = await call('POST', '/api/mp/order/create', {
-      fulfillType: 1,
-      shopId: pickupTarget.shop.shopId,
-      items: [{ goodsId: pickupTarget.goods.goodsId, skuId: pickupTarget.sku.skuId, qty: 1 }],
+      fulfillType: 2,
+      shopId: shopB.shopId,
+      addressId: addr.addressId,
+      items: [{ goodsId: targetB.goods.goodsId, skuId: targetB.sku.skuId, qty: 1 }],
     }, token);
     await call('POST', '/api/mp/order/pay', { orderNo: opOrder.orderNo }, token);
-    const opAccept = await call('POST', '/api/admin/fulfill/accept', { orderNo: opOrder.orderNo }, opToken);
+    const opAccept = await call('POST', '/api/admin/fulfill/accept', {
+      orderNo: opOrder.orderNo, expressCompany: '韵达快递', expressNo: 'YD1000001',
+    }, opToken);
     assert.strictEqual(opAccept.status, 2);
-    assert.ok(/^\d{6}$/.test(opAccept.fulfill.pickupCode), '运营专员接单也应生成 6 位自提码');
-    ok('运营专员按角色权限可执行履约接单（权限矩阵生效，自提码 ' + opAccept.fulfill.pickupCode + '）');
+    ok('运营专员按角色权限可执行发货（权限矩阵生效，韵达 YD1000001）');
 
-    // 4.6 自提码唯一性：两次接单生成不同码
-    assert.ok(opAccept.fulfill.pickupCode !== code, '不同订单的自提码不能相同');
-    ok('自提码全局唯一（' + code + ' ≠ ' + opAccept.fulfill.pickupCode + '）');
-
-    // 4.7 后台履约看板门店维度字段（供 admin 履约管理页渲染，前端不硬编码口径）
-    const shopRow = (sum.shops || []).filter(function (s) { return s.shopId === deliveryTarget.shop.shopId; })[0];
-    assert.ok(shopRow, '看板应含该门店维度');
-    assert.ok(shopRow.deliveryRangeText, '门店应下发配送范围文案');
-    assert.ok(shopRow.deliveryFeeText, '门店应下发配送费文案');
-    assert.ok('doneToday' in shopRow, '门店应下发今日完成数');
-    ok('履约看板门店口径下发：配送范围 ' + shopRow.deliveryRangeText + ' / 配送费 ' + shopRow.deliveryFeeText +
-      ' / 今日完成 ' + shopRow.doneToday);
-
-    // 4.8 履约订单列表带 shopId（后台按门店筛选依赖该字段）
-    const fl2 = await call('GET', '/api/admin/fulfill/orders?shopId=' + deliveryTarget.shop.shopId,
-      undefined, adminToken);
-    assert.ok(fl2.total >= 1, '按门店筛选应有结果');
-    assert.ok(fl2.list.every(function (r) { return r.shopId === deliveryTarget.shop.shopId; }),
-      '按门店筛选不应混入其他门店');
-    assert.ok(fl2.list[0].pickupCode !== undefined && fl2.list[0].distanceM !== undefined,
-      '履约列表应带自提码与距离字段');
-    ok('履约列表按门店筛选正常（' + fl2.total + ' 单，带 shopId / pickupCode / distanceM）');
-    
+    // 4.6 履约订单列表带 shopId（后台按店铺筛选依赖该字段）
+    const fl2 = await call('GET', '/api/admin/fulfill/orders?shopId=' + shopB.shopId, undefined, adminToken);
+    assert.ok(fl2.total >= 1, '按店铺筛选应有结果');
+    assert.ok(fl2.list.every(function (r) { return r.shopId === shopB.shopId; }),
+      '按店铺筛选不应混入其他店铺');
+    ok('履约列表按店铺筛选正常（' + fl2.total + ' 单，带 shopId）');
 
     console.log('========================================================');
     console.log('全部通过 ✅  共 ' + passed + ' 项断言');

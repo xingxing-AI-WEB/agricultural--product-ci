@@ -22,7 +22,7 @@ const SHOP_TYPE_LABEL = {
   1: '社区水果店',
   2: '便利店',
   3: '农场直供点',
-  4: '社区自提点',
+  4: '直供服务点',
 };
 
 /** 取当前定位（缺省回落兜底点） */
@@ -72,9 +72,8 @@ function shopView(shop, loc) {
     status: shop.status,
     // 履约能力（C 端只看到「支持/不支持」，不看到具体费率）
     // 注意：库/seed 里是 0/1 数字，这里统一按「非 1 即关闭」判断，避免 false/0 类型不一致
-    pickupEnabled: Number(shop.pickupEnabled === undefined ? 1 : shop.pickupEnabled) ? 1 : 0,
+    // 批次 4：只剩全国快递，自提/距离字段已删
     deliveryEnabled: Number(shop.deliveryEnabled === undefined ? 1 : shop.deliveryEnabled) ? 1 : 0,
-    deliveryRangeM: shop.deliveryRangeM || BIZ.fulfill.deliveryRangeM,
     deliveryFeeFen: shop.deliveryFeeFen === undefined ? BIZ.fulfill.deliveryFeeFen : shop.deliveryFeeFen,
     freeDeliveryFen: shop.freeDeliveryFen || 0,
     minOrderFen: shop.minOrderFen || 0,
@@ -98,13 +97,8 @@ function goodsWithDistance(goods, shopMap, loc, opts) {
     out.distanceText = geo.describe(d);
     out.tier = geo.tierOf(d);
     out.tierLabel = geo.TIER_LABEL[out.tier];
-    // 该商品可用的履约方式（门店不支持的要去掉）
-    const shopTypes = [];
-    if (shop.pickupEnabled === undefined || Number(shop.pickupEnabled)) shopTypes.push('pickup');
-    if (shop.deliveryEnabled === undefined || Number(shop.deliveryEnabled)) shopTypes.push('delivery');
-    out.fulfillTypes = (goods.fulfillTypes || []).filter(function (t) {
-      return shopTypes.indexOf(t) > -1;
-    });
+    // 该商品可用的履约方式：批次 4 只剩快递，店铺不支持则视为无履约方式
+    out.fulfillTypes = Number(shop.deliveryEnabled) === 1 ? ['delivery'] : [];
   } else {
     // 老农产路径：无门店、无距离，走原来的物流履约
     out.shopName = '';
@@ -326,10 +320,8 @@ module.exports = {
           labels: geo.TIER_LABEL,
         },
         fulfill: {
-          pickupFeeFen: BIZ.fulfill.pickupFeeFen,
           deliveryFeeFen: BIZ.fulfill.deliveryFeeFen,
-          deliveryRangeM: BIZ.fulfill.deliveryRangeM,
-          types: [enums.fulfillType.PICKUP, enums.fulfillType.DELIVERY],
+          types: [enums.fulfillType.DELIVERY],
         },
       };
     },

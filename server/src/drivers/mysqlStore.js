@@ -132,7 +132,7 @@ const SPECS = [
         // v0.4 社区电商
         shop_id: g.shopId || 0,
         lng: g.lng || 0, lat: g.lat || 0, geo_hash: g.geoHash || '',
-        fulfill_types: JSON.stringify(g.fulfillTypes || ['pickup', 'delivery']),
+        fulfill_types: JSON.stringify(g.fulfillTypes || ['delivery']),
       };
     },
     from: function (r) {
@@ -147,7 +147,7 @@ const SPECS = [
         // v0.4
         shopId: r.shop_id || 0,
         lng: Number(r.lng), lat: Number(r.lat), geoHash: r.geo_hash,
-        fulfillTypes: parseJson(r.fulfill_types, ['pickup', 'delivery']),
+        fulfillTypes: parseJson(r.fulfill_types, ['delivery']),
       };
     },
     /** SKU 视作商品的子表：商品被改写（如运营端重建规格）时一并重建 */
@@ -234,11 +234,10 @@ const SPECS = [
         urge_times: JSON.stringify(o.urgeTimes || []),
         after_sale_result: o.afterSaleResult || '',
         cancel_reason: o._cancelReason || '',
-        // v0.4
+        // 批次 4：全国快递（自提与距离字段已删）
         shop_id: o.shopId || 0, fulfill_type: o.fulfillType || 0,
-        pickup_code: o.pickupCode || '',
-        pickup_time: o.pickupTime || null, deliver_time: o.deliverTime || null,
-        delivery_fee: o.deliveryFee || 0, distance_m: o.distanceM || 0,
+        deliver_time: o.deliverTime || null,
+        delivery_fee: o.deliveryFee || 0,
         parent_order_no: o.parentOrderNo || '',
         inviter_user_id: o.inviterUserId || 0,
       };
@@ -257,12 +256,10 @@ const SPECS = [
         express: parseJson(r.express, null), refund: parseJson(r.refund, null),
         urgeCount: r.urge_count, urgeTimes: parseJson(r.urge_times, []),
         afterSaleResult: r.after_sale_result, _cancelReason: r.cancel_reason || '',
-        // v0.4
+        // 批次 4：全国快递（自提与距离字段已删）
         shopId: r.shop_id || 0, fulfillType: r.fulfill_type || 0,
-        pickupCode: r.pickup_code || '',
-        pickupTime: r.pickup_time === null ? null : Number(r.pickup_time),
         deliverTime: r.deliver_time === null ? null : Number(r.deliver_time),
-        deliveryFee: Number(r.delivery_fee), distanceM: r.distance_m || 0,
+        deliveryFee: Number(r.delivery_fee),
         parentOrderNo: r.parent_order_no || '',
         inviterUserId: r.inviter_user_id || 0,
       };
@@ -483,8 +480,7 @@ const SPECS = [
         logo: s.logo || '', cover: JSON.stringify(s.cover || []), intro: s.intro || '', phone: s.phone || '',
         province: s.province || '', city: s.city || '', district: s.district || '', address: s.address || '',
         lng: s.lng || 0, lat: s.lat || 0, geo_hash: s.geoHash || '',
-        delivery_enabled: s.deliveryEnabled === false ? 0 : 1, pickup_enabled: s.pickupEnabled === false ? 0 : 1,
-        delivery_range_m: s.deliveryRangeM || BIZ.fulfill.deliveryRangeM,
+        delivery_enabled: s.deliveryEnabled === false ? 0 : 1,
         delivery_fee_fen: s.deliveryFeeFen || BIZ.fulfill.deliveryFeeFen,
         free_delivery_fen: s.freeDeliveryFen || BIZ.fulfill.freeDeliveryFen,
         min_order_fen: s.minOrderFen || BIZ.fulfill.minOrderFen,
@@ -505,8 +501,8 @@ const SPECS = [
         logo: r.logo, cover: parseJson(r.cover, []), intro: r.intro, phone: r.phone,
         province: r.province, city: r.city, district: r.district, address: r.address,
         lng: Number(r.lng), lat: Number(r.lat), geoHash: r.geo_hash,
-        deliveryEnabled: !!r.delivery_enabled, pickupEnabled: !!r.pickup_enabled,
-        deliveryRangeM: r.delivery_range_m, deliveryFeeFen: Number(r.delivery_fee_fen),
+        deliveryEnabled: !!r.delivery_enabled,
+        deliveryFeeFen: Number(r.delivery_fee_fen),
         freeDeliveryFen: Number(r.free_delivery_fen), minOrderFen: Number(r.min_order_fen),
         businessHours: r.business_hours, avgPrepareMin: r.avg_prepare_min,
         agentId: r.agent_id,
@@ -656,46 +652,7 @@ const SPECS = [
       };
     },
   },
-  {
-    collection: 'pickupRecords', table: 'pickup_records', pk: 'id',
-    /*
-     * 这里曾经只映射 7 个字段，业务侧写的 shopName / goodsAmountFen /
-     * verifyTimeText / verifyAdminName 在 MySQL 下被静默丢弃（JSON 驱动下正常），
-     * 结果是运营端核销台账门店名与核销时间空白、重复核销提示变成「（undefined）」。
-     * 实体字段与表列必须一一对应，多一个少一个都不会报错，只会悄悄丢掉数据。
-     */
-    to: function (p) {
-      return {
-        id: p.id,
-        order_no: p.orderNo, shop_id: p.shopId,
-        shop_name: p.shopName || '',
-        pickup_code: p.pickupCode || '',
-        user_id: p.userId || 0,
-        goods_amount_fen: p.goodsAmountFen || 0,
-        accept_time: p.acceptTime || 0,
-        verify_time: p.verifyTimeText || '',
-        verify_time_ms: p.verifyTime || 0,
-        verify_by: p.verifyAdminId || 0,
-        verify_admin_name: p.verifyAdminName || '',
-        status: p.status === undefined ? 0 : p.status,
-      };
-    },
-    from: function (r) {
-      return {
-        id: r.id, orderNo: r.order_no, shopId: r.shop_id,
-        shopName: r.shop_name || '',
-        pickupCode: r.pickup_code,
-        userId: Number(r.user_id || 0),
-        goodsAmountFen: Number(r.goods_amount_fen || 0),
-        acceptTime: Number(r.accept_time || 0),
-        verifyTime: Number(r.verify_time_ms || 0),
-        verifyTimeText: r.verify_time || '',
-        verifyAdminId: Number(r.verify_by || 0),
-        verifyAdminName: r.verify_admin_name || '',
-        status: r.status,
-      };
-    },
-  },
+  // pickupRecords 集合已随自提下线删除（2026-10-27 批次 4），不再映射
   {
     collection: 'settlementConfigs', table: 'settlement_configs', pk: 'id',
     to: function (c) {
@@ -1282,18 +1239,7 @@ const COLUMN_MIGRATIONS = [
       { name: 'share_role', ddl: "ADD COLUMN `share_role` VARCHAR(16) NOT NULL DEFAULT ''" },
     ],
   },
-  {
-    // 核销台账字段对不齐：业务侧写 12 个字段，老表只有 7 列，MySQL 下其余字段被静默丢弃
-    table: 'pickup_records',
-    columns: [
-      { name: 'shop_name', ddl: "ADD COLUMN `shop_name` VARCHAR(64) NOT NULL DEFAULT ''" },
-      { name: 'user_id', ddl: 'ADD COLUMN `user_id` BIGINT NOT NULL DEFAULT 0' },
-      { name: 'goods_amount_fen', ddl: 'ADD COLUMN `goods_amount_fen` BIGINT NOT NULL DEFAULT 0' },
-      { name: 'accept_time', ddl: 'ADD COLUMN `accept_time` BIGINT NOT NULL DEFAULT 0' },
-      { name: 'verify_time_ms', ddl: 'ADD COLUMN `verify_time_ms` BIGINT NOT NULL DEFAULT 0' },
-      { name: 'verify_admin_name', ddl: "ADD COLUMN `verify_admin_name` VARCHAR(64) NOT NULL DEFAULT ''" },
-    ],
-  },
+  // pickup_records 迁移块已随自提下线删除（批次 4，2026-10-27）
   {
     // 冲正链：运营端靠 reverse_of 拦「同一笔重复冲正」，漏了这列防护会静默失效；
     // pay_channel 是打款通道留痕（本期恒 pending），一起补齐避免再漏

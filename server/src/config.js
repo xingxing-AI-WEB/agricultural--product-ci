@@ -86,24 +86,17 @@ const BIZ = {
     fallbackLat: 28.171,
   },
 
-  // ---------------------------------------------------------------- 履约（M3）
+  // ---------------------------------------------------------------- 履约（M3，批次 4：只剩全国快递）
   fulfill: {
-    /** 履约方式：1 到店自提 / 2 商家配送（0 保留给老农产物流路径） */
-    typePickup: 1,
+    /** 履约方式：2 全国快递（0 保留给老农产物流路径；1 自提已下线，枚举值仅为防旧数据报错保留） */
     typeDelivery: 2,
-    /** 自提恒免运费 */
-    pickupFeeFen: 0,
-    /** 商家配送基础配送费（分） */
+    /** 快递基础运费（分）——店铺可覆盖 */
     deliveryFeeFen: 300,
-    /** 商家配送最大范围（米），超范围不允许选配送 */
-    deliveryRangeM: 2000,
-    /** 满额免配送费（分），0 = 不设门槛 */
+    /** 满额包邮门槛（分），0 = 不设门槛 */
     freeDeliveryFen: 0,
     /** 起送门槛（分），0 = 不限制 */
     minOrderFen: 0,
-    /** 自提码长度（纯数字，一次性核销） */
-    pickupCodeLength: 6,
-    /** 门店平均备货时长（分钟），用于「预计可取时间」提示 */
+    /** 店铺平均备货时长（分钟），用于发货时效提示 */
     avgPrepareMin: 15,
   },
 
@@ -182,12 +175,10 @@ const BIZ = {
     commissionType: { DIST: 1, AGENT: 2, FULFILL_BONUS: 3, ENTRY_BONUS: 4, REFERRAL_BONUS: 5 },
     /** 门店状态：0 待审核 / 1 营业中 / 2 已驳回 / 3 已停业 */
     shopStatus: { PENDING: 0, OPEN: 1, REJECTED: 2, SUSPENDED: 3 },
-    /** 门店类型 */
+    /** 店铺类型（4 原为「纯自提点」，批次 4 起仅作为历史类型值保留） */
     shopType: { FRUIT: 1, CONVENIENCE: 2, FARM_DIRECT: 3, PICKUP_ONLY: 4 },
     /** 区域代理状态：0 待审核 / 1 正常 / 2 停用 / 3 已解约 */
     agentStatus: { PENDING: 0, NORMAL: 1, DISABLED: 2, TERMINATED: 3 },
-    /** 自提核销记录状态 */
-    pickupStatus: { PENDING: 0, VERIFIED: 1, EXPIRED: 2 },
     /** 平台台账业务类型（biz_type 字符串枚举，用于筛选） */
     ledgerBizType: {
       ORDER_IN: 'order_in',           // 收单入账

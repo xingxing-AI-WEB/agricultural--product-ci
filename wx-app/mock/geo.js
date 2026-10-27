@@ -82,22 +82,6 @@ function sortByDistance(rows, lng, lat, radiusM) {
     });
 }
 
-/** 生成 6 位自提码（时间戳派生 + 去重，不用 Math.random） */
-function genPickupCode(db) {
-  const len = 6;
-  const used = {};
-  (db.pickupRecords || []).forEach(function (r) { used[r.pickupCode] = true; });
-  (db.orders || []).forEach(function (o) { if (o.pickupCode) used[o.pickupCode] = true; });
-
-  const base = Date.now() % 100000000;
-  for (let i = 0; i < 1000; i++) {
-    const n = (base + i * 7919) % Math.pow(10, len);
-    const code = String(n).padStart(len, '0');
-    if (!used[code]) return code;
-  }
-  return null;
-}
-
 module.exports = {
   NEAR_M: NEAR_M,
   MID_M: MID_M,
@@ -109,5 +93,4 @@ module.exports = {
   TIER_LABEL: TIER_LABEL,
   distanceText: distanceText,
   sortByDistance: sortByDistance,
-  genPickupCode: genPickupCode,
 };

@@ -116,10 +116,10 @@ async function main() {
     // 选一个「有 2 个以上 SKU + 支持自提 + 库存充足」的商品：单品覆盖需要同商品多 SKU 对比
     const goods = dump.goods.filter(function (g) {
       const shop = shopById[g.shopId];
-      return g.status === 1 && g.skus.length >= 2 && shop && Number(shop.pickupEnabled) === 1 &&
+      return g.status === 1 && g.skus.length >= 2 && shop && Number(shop.deliveryEnabled) === 1 &&
         g.skus.every(function (s) { return Number(s.stock) > 3; });
     })[0];
-    assert.ok(goods, '种子数据里应存在多 SKU 且支持自提的商品');
+    assert.ok(goods, '种子数据里应存在多 SKU 且支持快递的商品');
     const skuA = goods.skus[0];
     const skuB = goods.skus[1];
     const categoryKey = String(goods.categoryKey || '');
@@ -173,7 +173,7 @@ async function main() {
     console.log('② 下单快照真按 L3 命中（不是只在下发接口里生效）');
 
     const created = await call('POST', '/api/mp/order/create', {
-      fulfillType: 1,
+      fulfillType: 2,
       shopId: goods.shopId,
       items: [
         { goodsId: goods.goodsId, skuId: skuA.skuId, qty: 1 },
@@ -249,7 +249,7 @@ async function main() {
     ok('商品列表 soldOut 标记生效（前端据此隐藏「分享得爱心值」）');
 
     const blocked = await api('POST', '/api/mp/order/create', {
-      fulfillType: 1,
+      fulfillType: 2,
       shopId: goods.shopId,
       items: [{ goodsId: goods.goodsId, skuId: skuA.skuId, qty: 1 }],
     }, mpToken);

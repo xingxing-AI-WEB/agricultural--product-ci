@@ -119,16 +119,22 @@ const L1 = {
 
     // 取一个支持自提且有库存的商品（seed 的社区商品挂在 9-12 号门店）
     const dump = await snapshot();
-    const shop = dump.shops.filter(function (s) { return Number(s.pickupEnabled) === 1; })[0];
+    const shop = dump.shops.filter(function (s) { return Number(s.deliveryEnabled) === 1; })[0];
     const goods = dump.goods.filter(function (g) {
       return g.shopId === shop.shopId && g.status === 1 && g.skus[0].stock > 0;
     })[0];
     const sku = goods.skus[0];
     ok('选取商品「' + goods.name + '」（' + sku.specName + '，¥' + (sku.price / 100).toFixed(2) + '）');
 
+    // 批次 4：快递必填收货地址（测试账号若为新用户需先添加）
+    await call('POST', '/api/mp/address/save', {
+      name: '快照测试', phone: '13800001234',
+      region: '湖南省 长沙市 岳麓区', detail: '快照测试地址', isDefault: 1,
+    }, mpToken);
+
     console.log('① 未配置期间：订单照常成交，快照挂起');
     const order1 = await call('POST', '/api/mp/order/create', {
-      fulfillType: 1, shopId: shop.shopId,
+      fulfillType: 2, shopId: shop.shopId,
       items: [{ goodsId: goods.goodsId, skuId: sku.skuId, qty: 1 }],
     }, mpToken);
     assert.ok(order1.orderNo, '未配置时下单不应被拦截');
@@ -146,7 +152,7 @@ const L1 = {
     console.log('② 配置生效后：新订单快照已配置且金额正确');
     await call('POST', '/api/admin/settlement-config/save', L1, superToken);
     const order2 = await call('POST', '/api/mp/order/create', {
-      fulfillType: 1, shopId: shop.shopId,
+      fulfillType: 2, shopId: shop.shopId,
       items: [{ goodsId: goods.goodsId, skuId: sku.skuId, qty: 2 }],
     }, mpToken);
     const snap2 = await call('GET', '/api/admin/settlement-snapshot/detail',

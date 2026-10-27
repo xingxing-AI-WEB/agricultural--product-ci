@@ -48,7 +48,6 @@ function buildDb() {
     farmerMaterialLogs: util.clone(D.FARMER_MATERIAL_LOGS),
     // v0.4 社区电商：门店 / 门店商品 / 履约台账
     shops: util.clone(S.SHOPS),
-    pickupRecords: [],
     // v0.4 M4 一级分销（只记账）
     distributors: [],
     commissionRecords: [],
@@ -58,7 +57,7 @@ function buildDb() {
     // 兑换单（换零钱）：主表，流水只是它的账务投影
     loveExchanges: [],
     seq: {
-      address: 100, order: 100, message: 100, materialLog: 100, pickup: 100,
+      address: 100, order: 100, message: 100, materialLog: 100,
       commission: 0, loveTx: 0,
     },
   };
@@ -80,8 +79,9 @@ function load() {
       if (!db.seq.materialLog) db.seq.materialLog = 100;
       // v0.4 兼容旧缓存
       if (!db.shops) db.shops = util.clone(S.SHOPS);
-      if (!db.pickupRecords) db.pickupRecords = [];
-      if (db.seq.pickup === undefined) db.seq.pickup = 100;
+      // 批次 4：自提已删除，清掉旧缓存里的自提台账与序号段
+      if (db.pickupRecords) delete db.pickupRecords;
+      if (db.seq && db.seq.pickup !== undefined) delete db.seq.pickup;
       if (db.seq.commission === undefined) db.seq.commission = 0;
       if (!db.distributors) db.distributors = [];
       if (!db.commissionRecords) db.commissionRecords = [];
@@ -256,21 +256,14 @@ function sweep() {
       return;
     }
     if (o.status === 1 && o.payTime && now - o.payTime >= AUTO_ACCEPT_AFTER_MS) {
-      // v0.4 社区订单：支付后自动「接单」，自提生成自提码，配送标记发货
-      if (Number(o.fulfillType) === 2) {
-        o.deliverTime = now;
-        o.shipTime = now;
-        const shop = findShop(d, o.shopId);
-        o.express = {
-          company: (shop ? shop.name : '门店') + '配送',
-          no: 'PS' + String(o.orderNo).slice(-8),
-          traces: [{ time: util.formatTime(now, 'YYYY-MM-DD HH:mm'), text: '【门店已接单】正在备货，即将送达' }],
-        };
-      } else {
-        // 自提（fulfillType 1）
-        o.pickupCode = G.genPickupCode(d) || '';
-        o.pickupTime = now;
-      }
+      // 批次 4：支付后自动「接单即发货」（演示链路；真实链路由运营端填真实单号）
+      o.deliverTime = now;
+      o.shipTime = now;
+      o.express = {
+        company: '中通快递',
+        no: 'ZT' + String(o.orderNo).slice(-8),
+        traces: [{ time: util.formatTime(now, 'YYYY-MM-DD HH:mm'), text: '【已发货】包裹已交中通快递揽收' }],
+      };
       o.status = 2;
       changed = true;
       return;
@@ -459,10 +452,8 @@ const routes = {
           lat: sh.lat,
           businessHours: sh.businessHours || '',
           avgPrepareMin: sh.avgPrepareMin || 15,
-          pickupEnabled: Number(sh.pickupEnabled) === 1,
           deliveryEnabled: Number(sh.deliveryEnabled) === 1,
           deliveryFeeFen: sh.deliveryFeeFen || 0,
-          deliveryRangeM: sh.deliveryRangeM || 0,
         };
       })(),
     });
@@ -683,25 +674,18 @@ const routes = {
     });
   },
 
-  /* ---------------- v0.4 M3 履约（自提 / 配送） ---------------- */
+  /* ---------------- v0.4 M3 履约（批次 4：全国快递） ---------------- */
 
   'GET /api/mp/fulfill/options': function (q) {
     const d = load();
     const shopId = Number(q.shopId || 0);
-    if (!shopId) return fail(40008, '请先选择门店');
+    if (!shopId) return fail(40008, '请先选择店铺');
     const shop = findShop(d, shopId);
-    if (!shop) return fail(40011, '门店不存在，请重新选择');
-    if (Number(shop.status) !== 1) return fail(40011, '该门店暂停营业，请选择其他门店');
+    if (!shop) return fail(40011, '店铺不存在，请重新选择');
+    if (Number(shop.status) !== 1) return fail(40011, '该店铺暂停营业，请选择其他店铺');
 
-    const amount = Number(q.goodsAmountFen || 0);
-    const loc = G.resolveLocation(q.lng, q.lat);
-    // 与服务端同口径：门店没坐标、或用户位置不可信（退兜底点）时距离算不出来
-    const hasShopGeo = Number(shop.lng) !== 0 && Number(shop.lat) !== 0;
-    const distKnown = hasShopGeo && !loc.fallback;
-    const distance = distKnown
-      ? G.distanceM(loc.lng, loc.lat, Number(shop.lng), Number(shop.lat))
-      : 0;
-    const options = fulfillOptions(shop, amount, distance);
+    // 批次 4：唯一方式 = 全国快递，不再接收/返回定位与距离
+    const options = fulfillOptions(shop, Number(q.goodsAmountFen || 0));
     const addr = d.addresses.filter(function (a) {
       return String(a.addressId) === String(q.addressId);
     })[0];
@@ -709,28 +693,9 @@ const routes = {
     return ok({
       shopId: shop.shopId,
       shopName: shop.name,
-      distanceM: Math.round(distance),
-      distanceText: distKnown ? G.distanceText(distance) : '',
-      distanceKnown: distKnown,
       options: options,
       recommendType: (options.filter(function (o) { return o.available; })[0] || {}).type || 0,
       address: addr ? addr.detail || '' : '',
-    });
-  },
-
-  'GET /api/mp/order/pickup-code': function (q) {
-    sweep();
-    const o = findOrder(q.orderNo);
-    if (!o) return fail(40403, '订单不存在');
-    if (Number(o.fulfillType || 0) !== 1) return fail(40006, '该订单不是到店自提');
-    if (o.status !== 2) return fail(40006, '商家尚未接单，请稍后再试');
-    const shop = findShop(load(), o.shopId);
-    return ok({
-      orderNo: o.orderNo,
-      pickupCode: o.pickupCode,
-      shopName: shop ? shop.name : '',
-      readyAtText: o.pickupTime ? util.formatTime(o.pickupTime, 'YYYY-MM-DD HH:mm') : '',
-      statusText: '请向门店店员出示此码',
     });
   },
 
@@ -778,16 +743,15 @@ const routes = {
     const d = load();
     if (!q.items || !q.items.length) return fail(40002, '请先勾选商品');
 
-    // v0.4 履约方式（1 到店自提 / 2 商家配送），与服务端同口径：缺省直接拦截
+    // 批次 4：履约只剩全国快递（fulfillType=2）；自提已下线
     const fulfillType = parseInt(q.fulfillType, 10) || 0;
-    if (fulfillType !== 1 && fulfillType !== 2) return fail(40008, '请选择履约方式');
+    if (fulfillType !== 2) return fail(40008, fulfillType === 1 ? '自提已下线，请选择快递配送' : '请选择快递配送');
 
-    // 自提不需要收货地址；配送必须要
-    let addr = null;
-    if (fulfillType === 2) {
-      addr = d.addresses.filter(function (a) { return String(a.addressId) === String(q.addressId); })[0] || null;
-      if (!addr) return fail(40003, '配送需要收货地址，请先添加');
-    }
+    // 快递必须要收货地址（与 server/src/routes/mp.trade.js 同口径：不传 addressId 回落地址簿第一条）
+    const addr = d.addresses.filter(function (a) { return String(a.addressId) === String(q.addressId); })[0]
+      || d.addresses[0]
+      || null;
+    if (!addr) return fail(40003, '快递配送需要收货地址，请先添加');
 
     const items = [];
     for (let i = 0; i < q.items.length; i++) {
@@ -814,16 +778,8 @@ const routes = {
 
     const totalAmount = items.reduce(function (s, i) { return s + i.price * i.qty; }, 0);
 
-    // v0.4 履约校验（自提免配送费 / 配送按门店口径）
-    // 配送距离以「收货地址坐标」为准，不采信前端传的定位（同服务端）：
-    // 前端值可被篡改，也可能与实际收货地址不是同一处
-    const addrLng = addr ? Number(addr.lng) : NaN;
-    const addrLat = addr ? Number(addr.lat) : NaN;
-    const addrHasGeo = Number.isFinite(addrLng) && Number.isFinite(addrLat) &&
-      !(addrLng === 0 && addrLat === 0);
-    const fctx = checkFulfill(d, Object.assign({}, q, addrHasGeo
-      ? { lng: addrLng, lat: addrLat }
-      : {}), totalAmount, items);
+    // 批次 4 履约校验：只认快递；距离/坐标校验已删，q.lng/lat 不再参与任何判断
+    const fctx = checkFulfill(d, q, totalAmount, items);
     if (fctx && fctx.code) return fctx;
     const freightAmount = fctx.deliveryFee;
 
@@ -860,14 +816,11 @@ const routes = {
       express: null,
       refund: null,
       items: items,
-      // v0.4 履约字段
+      // 批次 4 快递履约字段
       shopId: Number(q.shopId),
       fulfillType: fulfillType,
-      pickupCode: '',
-      pickupTime: null,
       deliverTime: null,
       deliveryFee: freightAmount,
-      distanceM: fctx.distanceM || 0,
       parentOrderNo: '',
       inviterUserId: d.user && d.user.inviterUserId ? d.user.inviterUserId : 0,
     };
@@ -883,9 +836,6 @@ const routes = {
       selfBuy: selfPlan.selfBuy,
       fulfillType: fulfillType,
       shopId: order.shopId,
-      // 配送距离（下单时算好的快照），供前端在订单页直接展示
-      distanceM: order.distanceM || 0,
-      pickupCode: order.pickupCode || '',
     });
   },
   'POST /api/mp/order/pay': function (q) {
@@ -1385,32 +1335,22 @@ function profilePayload() {
 }
 
 /* ------------------------------------------------------------------ *
- * v0.4 履约规则（自提 / 配送）—— 与后端 server/src/fulfill.js 同口径
+ * 批次 4 履约规则（全国发快递，自提已删除）—— 与后端 server/src/fulfill.js 同口径
  * ------------------------------------------------------------------ */
 
-const FULFILL_STATUS_TEXT = {
-  1: { 1: '待接单', 2: '待接单' },
-  2: { 1: '待取货', 2: '待收货' },
-  3: { 1: '已完成', 2: '已完成' },
-};
-
 function isCommunity(o) {
-  return Number(o.fulfillType) === 1 || Number(o.fulfillType) === 2;
+  return Number(o.fulfillType) === 2;
 }
 
 function fulfillStatusText(o) {
-  const ft = Number(o.fulfillType);
-  const byS = FULFILL_STATUS_TEXT[o.status];
-  if (byS && byS[ft]) return byS[ft];
   return (config.ORDER_STATUS[o.status] || {}).text || '';
 }
 
 function fulfillMpActions(o) {
-  const ft = Number(o.fulfillType);
   const st = o.status;
   if (st === 0) return ['pay', 'cancel'];
   if (st === 1) return ['detail'];
-  if (st === 2) return ft === 1 ? ['pickup-code', 'detail'] : ['logistics', 'confirm'];
+  if (st === 2) return ['logistics', 'confirm'];
   if (st === 3) return ['detail', 'refund'];
   return ['detail'];
 }
@@ -1419,98 +1359,63 @@ function findShop(d, shopId) {
   return (d.shops || []).filter(function (s) { return s.shopId === Number(shopId); })[0];
 }
 
-/** 配送费试算 */
+/** 快递费试算（批次 4：固定运费 + 满额包邮，与服务端 calcDeliveryFee 同口径） */
 function calcDeliveryFee(shop, goodsAmountFen) {
   const fee = Number(shop.deliveryFeeFen || 0);
-  const range = Number(shop.deliveryRangeM || 2000);
-  if (range <= 0) return { fee: fee, reason: 'normal' };
-  return { fee: fee, reason: 'normal' };
+  const freeThreshold = Number(shop.freeDeliveryFen || 0);
+  const minOrder = Number(shop.minOrderFen || 0);
+  if (minOrder > 0 && goodsAmountFen < minOrder) {
+    return { fee: fee, free: false, reason: 'minOrder', msg: '未达起送价，还差 ¥' + ((minOrder - goodsAmountFen) / 100).toFixed(2) };
+  }
+  if (freeThreshold > 0 && goodsAmountFen >= freeThreshold) {
+    return { fee: 0, free: true, reason: 'threshold', msg: '已满额包邮' };
+  }
+  return { fee: fee, free: false, reason: 'normal', msg: '快递费 ¥' + (fee / 100).toFixed(2) };
 }
 
-/** 履约方式选项（含不可选原因，与服务端一致） */
-function fulfillOptions(shop, goodsAmountFen, distanceM) {
-  const out = [];
-  const pickupOk = Number(shop.pickupEnabled) === 1;
-  out.push({
-    type: 1,
-    name: '到店自提',
-    available: pickupOk,
-    feeFen: 0,
-    feeText: '自提免配送费',
-    rangeText: '',
-    prepareMin: Number(shop.avgPrepareMin || 15),
-    desc: pickupOk ? '骑车到店，凭自提码取货' : '该门店暂不支持自提',
-    address: shop.address || '',
-  });
-
+/** 履约选项（批次 4：唯一方式 = 全国快递；保留数组结构便于将来扩展） */
+function fulfillOptions(shop, goodsAmountFen) {
   const deliveryOk = Number(shop.deliveryEnabled) === 1;
-  const range = Number(shop.deliveryRangeM || 2000);
-  // distanceM 为 0 表示「没算出来」（缺门店坐标或缺用户坐标），不等于「就在旁边」。
-  // 与服务端 fulfill.optionsFor 同口径：算不出来就把配送置灰，不默认放行。
-  const distKnown = Number(distanceM) > 0;
-  const inRange = deliveryOk && distKnown && Number(distanceM) <= range;
   const fee = calcDeliveryFee(shop, goodsAmountFen);
-  let desc = fee.fee === 0 ? '免配送费' : '¥' + (fee.fee / 100).toFixed(2);
-  if (!deliveryOk) desc = '该门店暂不支持配送';
-  else if (!distKnown) desc = '需补充位置信息后才能判断是否可配送';
-  else if (!inRange) desc = '超出 ' + range / 1000 + 'km 配送范围';
-
-  out.push({
+  let desc = fee.msg;
+  if (!deliveryOk) desc = '该店铺暂不支持快递配送';
+  else if (fee.reason === 'minOrder') desc = fee.msg;
+  return [{
     type: 2,
-    name: '商家配送',
-    available: deliveryOk && inRange,
+    name: '全国快递',
+    available: deliveryOk && fee.reason !== 'minOrder',
     feeFen: fee.fee,
-    feeText: fee.fee === 0 ? '免配送费' : '¥' + (fee.fee / 100).toFixed(2),
-    rangeText: range ? range / 1000 + 'km 内配送' : '',
-    prepareMin: Number(shop.avgPrepareMin || 15) + 20,
+    feeText: fee.free ? '包邮' : '¥' + (fee.fee / 100).toFixed(2),
+    rangeText: '',
     desc: desc,
     address: shop.address || '',
-  });
-  return out;
+  }];
 }
 
-/** 下单前履约校验（Mock 侧同样要做，服务端仍会二次校验） */
+/** 下单前履约校验（批次 4：只认快递；距离/坐标校验已随自提删除，服务端仍会二次校验） */
 function checkFulfill(d, q, totalAmount, items) {
   const ft = Number(q.fulfillType || 0);
   const shop = findShop(d, q.shopId);
-  if (!shop) return fail(40011, '门店不存在，请重新选择');
-  if (Number(shop.status) !== 1) return fail(40011, '该门店暂停营业，请选择其他门店');
-  if (ft === 1 && Number(shop.pickupEnabled) !== 1) return fail(40011, '该门店不支持到店自提');
-  if (ft === 2 && Number(shop.deliveryEnabled) !== 1) return fail(40011, '该门店不支持配送，请改为到店自提');
+  if (!shop) return fail(40011, '店铺不存在，请重新选择');
+  if (Number(shop.status) !== 1) return fail(40011, '该店铺暂停营业，请选择其他店铺');
+  if (ft !== 2) return fail(40008, ft === 1 ? '自提已下线，请选择快递配送' : '请选择快递配送');
+  if (Number(shop.deliveryEnabled) !== 1) return fail(40011, '该店铺暂不支持快递配送');
 
   for (let i = 0; i < items.length; i++) {
     const g = findGoods(items[i].goodsId);
     if (!g) return fail(40011, '商品不存在');
     if (Number(g.shopId || 0) !== Number(shop.shopId)) {
-      return fail(40011, '一次只能下单同一家门店的商品');
+      return fail(40011, '一次只能下单同一家店铺的商品');
     }
     const types = g.fulfillTypes || [];
-    const need = ft === 1 ? 'pickup' : 'delivery';
-    if (types.length && types.indexOf(need) === -1) {
-      return fail(40011, '「' + g.name + '」不支持' + (need === 'pickup' ? '到店自提' : '配送'));
+    if (types.length && types.indexOf('delivery') === -1) {
+      return fail(40011, '「' + g.name + '」不支持快递配送');
     }
   }
 
-  let distance = 0;
-  let deliveryFee = 0;
-  if (ft === 2) {
-    const loc = G.resolveLocation(q.lng, q.lat);
-    const shopHasGeo = Number(shop.lng) !== 0 && Number(shop.lat) !== 0;
-    // 拿不到可信坐标不能默认放行（同服务端）：否则会把几公里外的用户判成在范围内
-    if (!shopHasGeo) {
-      return fail(40011, '该门店尚未配置位置信息，暂不支持配送，请改为到店自提');
-    }
-    if (loc.fallback) {
-      return fail(40011, '无法确定你的位置，无法判断是否在配送范围内，请补充收货地址坐标或改为到店自提');
-    }
-    distance = G.distanceM(loc.lng, loc.lat, Number(shop.lng), Number(shop.lat));
-    const range = Number(shop.deliveryRangeM || 2000);
-    if (distance > range) {
-      return fail(40011, '超出配送范围（' + range / 1000 + 'km），请改为到店自提');
-    }
-    deliveryFee = calcDeliveryFee(shop, totalAmount).fee;
-  }
-  return { shop: shop, distanceM: Math.round(distance), deliveryFee: deliveryFee };
+  const fee = calcDeliveryFee(shop, totalAmount);
+  if (fee.reason === 'minOrder') return fail(40011, fee.msg);
+  return { shop: shop, deliveryFee: fee.fee };
 }
 
 /** 门店视图 */
@@ -1538,10 +1443,8 @@ function shopView(shop, loc) {
     distanceText: loc && hasGeo ? G.distanceText(dist) : '',
     tier: tier,
     tierLabel: G.TIER_LABEL[tier],
-    pickupEnabled: Number(shop.pickupEnabled) === 1,
     deliveryEnabled: Number(shop.deliveryEnabled) === 1,
     deliveryFeeFen: shop.deliveryFeeFen,
-    deliveryRangeM: shop.deliveryRangeM,
     goodsCount: (load().goods || []).filter(function (g) {
       return Number(g.shopId || 0) === shop.shopId && g.status === 1;
     }).length,
@@ -1553,27 +1456,23 @@ function IMG_OF(shop) {
   return (require('./data').IMG || {})[map[shop.shopType] || 'tomato'];
 }
 
-/** 订单履约视图 */
+/** 订单履约视图（批次 4：全国快递；ft=1 旧自提单按历史兜底渲染） */
 function fulfillView(o, d) {
   if (!isCommunity(o)) return null;
   const shop = findShop(d, o.shopId);
   const ft = Number(o.fulfillType);
   return {
     type: ft,
-    typeName: ft === 1 ? '到店自提' : '商家配送',
+    typeName: ft === 2 ? '全国快递' : '到店自提',
     shopId: Number(o.shopId || 0),
     shopName: shop ? shop.name : '',
     shopAddress: shop ? shop.address || '' : '',
     shopPhone: shop ? shop.phone || '' : '',
-    distanceM: Number(o.distanceM || 0),
-    distanceText: o.distanceM ? Math.round(o.distanceM) + 'm' : '',
     deliveryFee: Number(o.deliveryFee || 0),
-    pickupCode: ft === 1 && o.pickupCode ? o.pickupCode : '',
-    pickupTimeText: o.pickupTime ? util.formatTime(o.pickupTime, 'YYYY-MM-DD HH:mm') : '',
     deliverTimeText: o.deliverTime ? util.formatTime(o.deliverTime, 'YYYY-MM-DD HH:mm') : '',
     tips: ft === 1
-      ? (o.status === 2 ? '请出示自提码，由门店核销后完成订单' : '到店自提免配送费')
-      : (o.status === 2 ? '商家正在配送，请注意查收' : '商家配送上门'),
+      ? '该订单为历史自提订单'
+      : (o.status === 2 ? '包裹已发出，请注意查收' : '产地直发，全国包邮门槛见结算页'),
   };
 }
 
@@ -1764,29 +1663,23 @@ function handle(payload) {
 /**
  * 供调试/自测：立即为「待接单」订单接单
  * 真实链路由运营端 /api/admin/fulfill/accept 完成；这里只是把 60s 演示等待去掉。
- * 自提生成 6 位自提码，配送标记发货。
+ * 批次 4：接单即发货（演示用通用快递公司；真实单号由运营端填写）。
  */
 function acceptNow(orderNo) {
   sweep();
   const o = findOrder(orderNo);
   if (!o || o.status !== 1) return fail(40006, '订单不存在或非待接单');
   const now = Date.now();
-  if (Number(o.fulfillType || 0) === 1) {
-    o.pickupCode = G.genPickupCode(load()) || '';
-    o.pickupTime = now;
-  } else if (Number(o.fulfillType || 0) === 2) {
-    o.deliverTime = now;
-    o.shipTime = now;
-    const shop = findShop(load(), o.shopId);
-    o.express = {
-      company: (shop ? shop.name : '门店') + '配送',
-      no: 'PS' + String(o.orderNo).slice(-8),
-      traces: [{ time: util.formatTime(now, 'YYYY-MM-DD HH:mm'), text: '【门店已接单】正在备货，即将送达' }],
-    };
-  }
+  o.deliverTime = now;
+  o.shipTime = now;
+  o.express = {
+    company: '中通快递',
+    no: 'ZT' + String(o.orderNo).slice(-8),
+    traces: [{ time: util.formatTime(now, 'YYYY-MM-DD HH:mm'), text: '【已发货】包裹已交中通快递揽收' }],
+  };
   o.status = 2;
   save();
-  return ok({ orderNo: o.orderNo, status: o.status, pickupCode: o.pickupCode || '' });
+  return ok({ orderNo: o.orderNo, status: o.status });
 }
 
 module.exports = {

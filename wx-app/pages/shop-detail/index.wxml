@@ -28,33 +28,20 @@
         </view>
       </view>
 
-      <!-- 履约能力：这一块是社区电商的核心，必须一眼看清 -->
+      <!-- 配送能力（批次 4：全国快递）：这一块是核心，必须一眼看清 -->
       <view class="sd-ful">
-        <view
-          wx:if="{{canPickup}}"
-          class="sd-ful-item"
-          data-type="1"
-          bindtap="onFulfillTap"
-        >
-          <view class="ic ic-store-green sd-ful-ic"></view>
-          <view class="sd-ful-txt">
-            <text class="sd-ful-t">到店自提</text>
-            <text class="sd-ful-d">{{pickupFeeText}}</text>
-          </view>
-        </view>
         <view
           wx:if="{{canDelivery}}"
           class="sd-ful-item"
-          data-type="2"
           bindtap="onFulfillTap"
         >
           <view class="ic ic-truck-green sd-ful-ic"></view>
           <view class="sd-ful-txt">
-            <text class="sd-ful-t">商家配送</text>
-            <text class="sd-ful-d">{{deliveryFeeText}}{{deliveryRangeText ? ' · ' + deliveryRangeText : ''}}</text>
+            <text class="sd-ful-t">全国快递</text>
+            <text class="sd-ful-d">{{deliveryFeeText}}</text>
           </view>
         </view>
-        <view wx:if="{{!canPickup && !canDelivery}}" class="sd-ful-none">该门店暂未开通自提或配送</view>
+        <view wx:if="{{!canDelivery}}" class="sd-ful-none">该店铺暂未开通快递配送</view>
       </view>
 
       <!-- 营业与地址信息 -->
@@ -62,7 +49,6 @@
         <view class="sd-info-row">
           <view class="ic ic-clock-ink3 sd-info-ic"></view>
           <text class="sd-info-lb">{{hoursText || '营业时间待补充'}}</text>
-          <text wx:if="{{shop.avgPrepareMin}}" class="sd-info-tip">约 {{shop.avgPrepareMin}} 分钟备货</text>
         </view>
         <view class="sd-info-row">
           <view class="ic ic-location-green sd-info-ic"></view>
@@ -100,7 +86,7 @@
     </view>
 
     <view class="sd-foot">
-      <text>到店请出示订单自提码 · 配送以门店实际发单为准</text>
+      <text>产地直发 · 全国快递配送上门</text>
     </view>
   </block>
 </view>

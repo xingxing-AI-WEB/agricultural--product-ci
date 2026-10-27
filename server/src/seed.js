@@ -70,8 +70,8 @@ const SHOPS = [
   { shopId: 8, name: '张大姐竹编工坊·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '雨花区', address: '雨花区洞井街道兰沟村直供点', lng: 113.020, lat: 28.105, businessHours: '09:00-18:00', avgPrepareMin: 60, platformRate: 0.0600, status: 1 },
   // 9 社区水果店（同城自营，归属岳麓区·王代理）
   { shopId: 9, name: '鲜果园·麓山店', shopType: 1, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区麓山南路 168 号', lng: 112.948, lat: 28.171, businessHours: '07:00-22:00', avgPrepareMin: 15, platformRate: 0.0800, status: 1, agentId: 1 },
-  // 10 纯自提点（仅自提，不配送）
-  { shopId: 10, name: '社区自提点·金星中路', shopType: 4, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区金星中路 288 号 1 楼', lng: 112.950, lat: 28.175, businessHours: '08:00-21:00', avgPrepareMin: 10, platformRate: 0.0500, status: 1, deliveryEnabled: 0 },
+  // 10 原为「纯自提点」，批次 4 起改为普通快递直供点（自提已下线）
+  { shopId: 10, name: '农场直供点·金星中路', shopType: 4, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区金星中路 288 号 1 楼', lng: 112.950, lat: 28.175, businessHours: '08:00-21:00', avgPrepareMin: 10, platformRate: 0.0500, status: 1 },
   // 11–12 社区便利店（补齐 1~2km 档位，便于演示「1km / 1-2km / 2km外」三层）
   // 坐标按「以麓山店为原点向北偏移 1.2km / 1.8km」换算（纬度 1° ≈ 111.32km）
   { shopId: 11, name: '好邻居便利店·梅溪湖店', shopType: 2, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区梅溪湖街道枫林三路 32 号', lng: 112.9481, lat: 28.1873, businessHours: '07:00-23:00', avgPrepareMin: 12, platformRate: 0.0600, status: 1 },
@@ -84,9 +84,8 @@ const SHOPS = [
 // 计算 geoHash 字段：缺坐标（lng=0 或 lat=0）的门店不写 hash，与 hasGeo 口径一致
 SHOPS.forEach(function (s) {
   s.geoHash = (Number(s.lng) !== 0 && Number(s.lat) !== 0) ? geoHashPrefix(s.lng, s.lat) : '';
+  // 批次 4：履约只剩全国快递（自提与配送范围字段已删）
   s.deliveryEnabled = s.deliveryEnabled === 0 ? 0 : 1;
-  s.pickupEnabled = 1;
-  s.deliveryRangeM = 2000;
   s.deliveryFeeFen = 300;
   s.freeDeliveryFen = 0;
   s.minOrderFen = 0;
@@ -260,20 +259,20 @@ function buildGoods() {
       stock: g.stock,
       status: 1,
       sort: 100 - g.id,
-      services: ['到店自提', '门店配送', '坏果包赔'],
+      services: ['全国快递', '坏果包赔'],
       desc: '来自' + farmer.regionFull + '的' + farmer.name + '，' + farmer.businessType + '直供，订单收益直达农户。',
       skus: goodsSkus,
-      // v0.4 社区电商
+      // v0.4 社区电商 → 批次 4：履约只剩快递
       shopId: shop ? shop.shopId : 0,
       lng: shop ? shop.lng : 0,
       lat: shop ? shop.lat : 0,
       geoHash: shop ? shop.geoHash : '',
-      fulfillTypes: ['pickup', 'delivery'],
+      fulfillTypes: ['delivery'],
     });
   });
 
   // v0.4：纯商家自营商品（无挂农户，社区水果店/便利店在售）
-  // 与老「助残农货」商品并存：前者走门店自提/配送，后者保留原产地直发路径
+  // 批次 4 起统一全国快递发货（自提已下线）
   COMMUNITY_GOODS.forEach(function (g) {
     const shop = SHOPS.filter(function (s) { return s.shopId === g.shopId; })[0];
     if (!shop) return;
@@ -306,7 +305,7 @@ function buildGoods() {
       originPrice: g.origin,
       mainImage: mainImage,
       images: [mainImage, IMG.apple, IMG.greens],
-      tags: ['社区门店', '到店自提', '同城配送'],
+      tags: ['产地直供', '全国快递', '坏果包赔'],
       isCharity: 0,
       isHandmade: 0,
       soldCount: g.sold,
@@ -314,15 +313,14 @@ function buildGoods() {
       stock: g.stock,
       status: 1,
       sort: 100 - goodsId,
-      services: ['门店现拣', '坏果包赔', '支持到店自提'],
-      desc: shop.name + ' 在售，' + shop.district + '门店自提或同城配送，下单后约 ' + shop.avgPrepareMin + ' 分钟可取。',
+      services: ['产地现发', '坏果包赔', '全国快递'],
+      desc: shop.name + ' 在售，产地直发全国，快递费以结算页为准。',
       skus: goodsSkus,
       shopId: shop.shopId,
       lng: shop.lng,
       lat: shop.lat,
       geoHash: shop.geoHash,
-      // 纯自提点只支持自提
-      fulfillTypes: shop.deliveryEnabled === 0 ? ['pickup'] : ['pickup', 'delivery'],
+      fulfillTypes: ['delivery'],
     });
   });
 
@@ -330,18 +328,17 @@ function buildGoods() {
 }
 
 /**
- * v0.4 社区门店自营商品（挂 9/10/11/12 号城市门店，用于演示 LBS 商品流）
+ * v0.4 社区门店自营商品（挂 9/10/11/12 号城市门店）
  *
- * 10 号是「纯自提点」（deliveryEnabled=0）：必须挂商品，否则它会出现在附近门店
- * 列表里、点进去却是空页面。fulfillTypes 由 buildGoods 按门店能力自动推导，
- * 这里不用手写。
+ * 批次 4 起 10 号也是普通快递直供点（原「纯自提点」已随自提下线改造）。
+ * fulfillTypes 统一 ['delivery']，这里不用按门店能力推导。
  */
 const COMMUNITY_GOODS = [
   { id: 101, shopId: 9, cat: 'fruit', name: '当季赣南脐橙（现摘现发）', price: 1980, origin: 2980, img: 'apple', sold: 268, stock: 160, specs: [['3斤装', 1980, 60], ['5斤装', 2980, 70], ['9斤装', 4980, 30]] },
   { id: 102, shopId: 9, cat: 'fruit', name: '海南贵妃芒 5 斤', price: 2580, origin: 3580, img: 'apple', sold: 194, stock: 90, specs: [['5斤装', 2580, 60], ['10斤装', 4580, 30]] },
   { id: 103, shopId: 9, cat: 'fruit', name: '本地水蜜桃（当日现摘）', price: 3280, origin: 4280, img: 'apple', sold: 87, stock: 40, specs: [['4个装', 3280, 25], ['6个装', 4580, 15]] },
   { id: 104, shopId: 9, cat: 'veg', name: '现摘小青菜 500g', price: 680, origin: 980, img: 'tomato', sold: 512, stock: 200, specs: [['500g', 680, 120], ['1kg', 1280, 80]] },
-  // 10 号纯自提点：只支持自提，fillGoods 会把 fulfillTypes 收敛成 ['pickup']
+  // 10 号（原纯自提点）：批次 4 起支持快递
   { id: 109, shopId: 10, cat: 'veg', name: '小区现磨豆浆（每日现磨）', price: 800, origin: 1200, img: 'eggs', sold: 430, stock: 60, specs: [['500ml', 800, 40], ['1L', 1500, 20]] },
   { id: 110, shopId: 10, cat: 'veg', name: '放心豆芽 400g', price: 480, origin: 680, img: 'tomato', sold: 268, stock: 80, specs: [['400g', 480, 60], ['800g', 880, 20]] },
   { id: 105, shopId: 11, cat: 'veg', name: '土鸡蛋 10 枚装', price: 1980, origin: 2580, img: 'eggs', sold: 336, stock: 150, specs: [['10枚', 1980, 100], ['20枚', 3580, 50]] },
@@ -390,7 +387,7 @@ const ADDRESSES = [
 ];
 
 const MESSAGES = [
-  { msgId: 1, userId: 1, type: 'order', title: '商家已接单，请到店自提', content: '订单 20260928002 已备货，自提码 668812，请前往鲜果园·麓山店取货。', time: '2026-09-28 18:20', read: false },
+  { msgId: 1, userId: 1, type: 'order', title: '商家已发货', content: '订单 20260928002 已由中通快递发出，运单号 ZT20260928002，请注意查收。', time: '2026-09-28 18:20', read: false },
   { msgId: 2, userId: 1, type: 'fund', title: '农户收益已结算', content: '本期助农增收 ¥1,286.30 已按 T+1 人工结算完成。', time: '2026-09-28 09:00', read: false },
   { msgId: 3, userId: 1, type: 'cert', title: '农户认证通过', content: '「李大哥家庭农场」的助残农户认证已通过审核，感谢您的支持。', time: '2026-09-26 15:42', read: true },
   { msgId: 4, userId: 1, type: 'order', title: '待付款提醒', content: '订单 20260929001 将在 15 分钟内自动取消，请尽快完成支付。', time: '2026-09-29 10:13', read: true },
@@ -557,70 +554,49 @@ function buildOrders() {
       items: items,
     };
   };
-  // v0.4 社区履约订单构造器：fulfillType=1 自提 / =2 商家配送（旧快递路径已移除）
+  // 批次 4 社区履约订单构造器：履约只剩全国快递（fulfillType=2）
   const mkCommunity = function (orderNo, status, itemsSpec, offsetMinutes, opts) {
     const o = mk(orderNo, status, itemsSpec, offsetMinutes);
-    o.fulfillType = opts.fulfillType;       // 1 自提 / 2 配送
-    o.shopId = opts.shopId;                  // 关联门店
-    o.distanceM = opts.distanceM || 0;        // 下单时距离
-    o.deliveryFee = opts.deliveryFee || 0;   // 配送费（分）
-    o.freightAmount = o.deliveryFee;         // 社区订单运费 = 配送费（自提为 0）
+    o.fulfillType = 2;
+    o.shopId = opts.shopId;                  // 发货店铺
+    o.deliveryFee = opts.deliveryFee || 0;   // 快递费（分，满额包邮为 0）
+    o.freightAmount = o.deliveryFee;         // 社区订单运费 = 快递费
     o.payAmount = o.totalAmount + o.deliveryFee;
-    o.pickupCode = opts.pickupCode || '';    // 自提码（接单后生成）
-    if (opts.fulfillType === 1 && status >= 2) {
-      o.pickupTime = o.createTime + 60 * 60 * 1000;
-    }
-    if (opts.fulfillType === 2 && status >= 2) {
+    if (status >= 2) {
       o.deliverTime = o.createTime + 90 * 60 * 1000;
-      // 配送没有快递单号，用 express 承载「门店配送」轨迹（与 admin/fulfill.js accept 同口径）
+      // 快递轨迹（与 admin/fulfill.js accept 同口径：真实快递公司 + 运单号）
       const fmt = function (ts) {
         const dte = new Date(ts);
         const p = function (n) { return (n < 10 ? '0' : '') + n; };
         return dte.getFullYear() + '-' + p(dte.getMonth() + 1) + '-' + p(dte.getDate()) + ' ' + p(dte.getHours()) + ':' + p(dte.getMinutes());
       };
       o.express = {
-        company: '门店配送',
-        no: 'PS' + String(orderNo).slice(-8),
+        company: opts.company || '中通快递',
+        no: opts.expressNo || 'ZT' + String(orderNo).slice(-8),
         traces: [
-          { time: fmt(o.deliverTime + 40 * 60 * 1000), text: '【门店配送】骑手正在派送，请注意查收' },
-          { time: fmt(o.deliverTime), text: '【门店已接单】商家已备货发出' },
+          { time: fmt(o.deliverTime + 40 * 60 * 1000), text: '【运输中】包裹已到达长沙转运中心' },
+          { time: fmt(o.deliverTime), text: '【已发货】包裹已交 ' + (opts.company || '中通快递') + ' 揽收' },
         ],
       };
     }
-    // 自提订单无配送轨迹
-    if (opts.fulfillType === 1) o.express = null;
     return o;
   };
   return [
-    // 全部为 v0.4 社区履约订单（挂麓山店 shopId=9）
-    // 1 待付款的自提订单
-    mkCommunity('20260929001', 0, [[2, '2斤装', 2]], 12, {
-      fulfillType: 1, shopId: 9, distanceM: 350,
-    }),
-    // 2 待接单的自提订单（支付后等门店接单，自提码未生成）
-    mkCommunity('20260928002', 1, [[1, '3斤装', 1], [8, '标准款', 1]], 26 * 60, {
-      fulfillType: 1, shopId: 9, distanceM: 350,
-    }),
-    // 3 配送中的商家配送订单：fulfillType=2，门店配送轨迹
-    mkCommunity('20260927003', 2, [[5, '30枚装', 2]], 2 * 24 * 60, {
-      fulfillType: 2, shopId: 9, distanceM: 350, deliveryFee: 300,
-    }),
-    // 4 已完成的自提订单：已核销
-    mkCommunity('20260925004', 3, [[7, '500g', 1]], 5 * 24 * 60, {
-      fulfillType: 1, shopId: 9, distanceM: 350, pickupCode: '4321',
-    }),
-    // 5 待接单的自提订单：fulfillType=1，待门店接单（自提码接单后才生成）
-    mkCommunity('20261013005', 1, [[1, '3斤装', 1]], 30, {
-      fulfillType: 1, shopId: 9, distanceM: 350,
-    }),
-    // 6 配送中的商家配送订单：fulfillType=2，已发货配送中
-    mkCommunity('20261012006', 2, [[101, '当季赣南脐橙', 2]], 22 * 60, {
-      fulfillType: 2, shopId: 9, distanceM: 350, deliveryFee: 300,
-    }),
-    // 7 已完成的自提订单：fulfillType=1，已核销
-    mkCommunity('20261010007', 3, [[104, '现摘小青菜 500g', 3]], 3 * 24 * 60, {
-      fulfillType: 1, shopId: 9, distanceM: 350, pickupCode: '6688', pickupTime: 0,
-    }),
+    // 全部为社区履约订单（挂麓山店 shopId=9），统一全国快递
+    // 1 待付款的快递订单
+    mkCommunity('20260929001', 0, [[2, '2斤装', 2]], 12, { shopId: 9 }),
+    // 2 待接单的快递订单（支付后等商家接单发货）
+    mkCommunity('20260928002', 1, [[1, '3斤装', 1], [8, '标准款', 1]], 26 * 60, { shopId: 9 }),
+    // 3 运输中的快递订单：已发货，物流轨迹
+    mkCommunity('20260927003', 2, [[5, '30枚装', 2]], 2 * 24 * 60, { shopId: 9, deliveryFee: 300 }),
+    // 4 已完成的快递订单：用户已确认收货
+    mkCommunity('20260925004', 3, [[7, '500g', 1]], 5 * 24 * 60, { shopId: 9, deliveryFee: 300 }),
+    // 5 待接单的快递订单
+    mkCommunity('20261013005', 1, [[1, '3斤装', 1]], 30, { shopId: 9 }),
+    // 6 运输中的快递订单
+    mkCommunity('20261012006', 2, [[101, '当季赣南脐橙', 2]], 22 * 60, { shopId: 9, deliveryFee: 300 }),
+    // 7 已完成的快递订单
+    mkCommunity('20261010007', 3, [[104, '现摘小青菜 500g', 3]], 3 * 24 * 60, { shopId: 9, deliveryFee: 300 }),
   ];
 }
 
@@ -804,7 +780,6 @@ function buildSeed() {
     commissionRecords: COMMISSION_RECORDS,
     merchantSettlements: [],
     platformLedger: PLATFORM_LEDGER,
-    pickupRecords: [],
     // 分账配置版本记录（只增不删；初始为空 = 未配置，分账走挂起）
     settlementConfigs: [],
     // 结算快照（一单一快照，下单时定格）
@@ -835,8 +810,8 @@ function buildSeed() {
       address: 100, order: 100, message: 100, materialLog: 100, cart: 100, auditLog: 100,
       goods: 100, banner: 100, content: 100, role: 100, admin: 100, settlement: 100, debt: 100,
       adminMessage: 100,
-      // 社区电商 v0.4 新增号段（与 migrate_v0.4.sql 的 sequences 对齐）
-      shop: 100, agent: 100, pickup: 100, commission: 0, platformLedger: 0,
+      // 社区电商 v0.4 号段（批次 4 起 pickup 序列已随自提下线删除）
+      shop: 100, agent: 100, commission: 0, platformLedger: 0,
       settlementConfig: 100, loveTx: 0,
     },
   };

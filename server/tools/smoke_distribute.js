@@ -448,24 +448,30 @@ async function adminLogin() {
     assert.strictEqual(meB.inviter.nickname, '爱心用户 ' + String(A_ID).slice(-4));
     ok('模拟 B 已绑定 A（A=' + A_ID + ' / B=' + (A_ID + 1) + '，B 侧显示邀请人：' + meB.inviter.nickname + '）');
 
-    // 6.5 B 下单（快照 inviterUserId）
-    const shop = dump.shops.filter(function (s) { return Number(s.pickupEnabled) === 1; })[0];
+    // 6.5 B 下单（快照 inviterUserId）；批次 4 快递必填收货地址，先给 B 添加
+    await call('POST', '/api/mp/address/save', {
+      name: '分销测试B', phone: '13800001235',
+      region: '湖南省 长沙市 岳麓区', detail: '测试地址 2 号', isDefault: 1,
+    }, tokenB);
+    const shop = dump.shops.filter(function (s) { return Number(s.deliveryEnabled) === 1; })[0];
     const goods = dump.goods.filter(function (g) {
       return g.shopId === shop.shopId && g.status === 1 && g.skus[0].stock > 0;
     })[0];
     const created = await call('POST', '/api/mp/order/create', {
-      fulfillType: 1,
+      fulfillType: 2,
       shopId: shop.shopId,
       items: [{ goodsId: goods.goodsId, skuId: goods.skus[0].skuId, qty: 2 }],
     }, tokenB);
     await call('POST', '/api/mp/order/pay', { orderNo: created.orderNo }, tokenB);
-    const acc = await call('POST', '/api/admin/fulfill/accept', { orderNo: created.orderNo }, adminToken);
-    assert.ok(/^\d{6}$/.test(acc.fulfill.pickupCode));
-    await call('POST', '/api/admin/fulfill/verify', { pickupCode: acc.fulfill.pickupCode }, adminToken);
+    // 批次 4：接单即发货（必填快递公司 + 运单号），完成走用户确认收货
+    await call('POST', '/api/admin/fulfill/accept', {
+      orderNo: created.orderNo, expressCompany: '中通快递', expressNo: 'ZT-DIST-0001',
+    }, adminToken);
+    await call('POST', '/api/mp/order/confirm', { orderNo: created.orderNo }, tokenB);
     const goodsFen = created.payAmount - created.freightAmount;
-    assert.strictEqual(created.freightAmount, 0, '自提免运费');
-    ok('B 完成一笔自提订单 ' + created.orderNo + '（商品 ¥' +
-      (goodsFen / 100).toFixed(2) + '，自提免运费）');
+    assert.strictEqual(created.freightAmount, 300, '快递费按店铺配置 ¥3（种子，未达包邮门槛）');
+    ok('B 完成一笔快递订单 ' + created.orderNo + '（商品 ¥' +
+      (goodsFen / 100).toFixed(2) + '，快递费 ¥3）');
 
     // 6.6 佣金已生成：金额 = 商品金额 × 佣金池 20%，冻结中
     const recs = await call('GET', '/api/mp/distribute/records?pageNum=1&pageSize=20', undefined, tokenB);

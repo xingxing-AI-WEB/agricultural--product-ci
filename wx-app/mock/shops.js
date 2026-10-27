@@ -4,24 +4,24 @@
  * 与后端 seed 保持同一口径：
  *   - 坐标 GCJ-02，与 wx.getLocation(type:'gcj02') 一致
  *   - 距离分层：≤1km / 1–2km / >2km
- *   - 门店 12 家（含 1 个纯自提点），商品 8 件门店自营
+ *   - 店铺 12 家（批次 4：统一全国快递发货），商品 8 件店铺自营
  */
 
 const IMG = require('./data').IMG;
 
 const SHOPS = [
-  { shopId: 9, name: '鲜果园·麓山店', shopType: 1, city: '长沙', district: '岳麓区', address: '岳麓区麓山南路 168 号', lng: 112.948, lat: 28.171, businessHours: '07:00-22:00', avgPrepareMin: 15, score: 4.9, deliveryFeeFen: 300, deliveryRangeM: 2000, pickupEnabled: 1, deliveryEnabled: 1, status: 1 },
-  { shopId: 10, name: '社区自提点·金星中路', shopType: 4, city: '长沙', district: '岳麓区', address: '岳麓区金星中路 288 号 1 楼', lng: 112.950, lat: 28.175, businessHours: '08:00-21:00', avgPrepareMin: 10, score: 4.8, deliveryFeeFen: 300, deliveryRangeM: 2000, pickupEnabled: 1, deliveryEnabled: 0, status: 1 },
-  { shopId: 11, name: '好邻居便利店·梅溪湖店', shopType: 2, city: '长沙', district: '岳麓区', address: '岳麓区梅溪湖街道枫林三路 32 号', lng: 112.9481, lat: 28.1873, businessHours: '07:00-23:00', avgPrepareMin: 12, score: 4.7, deliveryFeeFen: 200, deliveryRangeM: 1500, pickupEnabled: 1, deliveryEnabled: 1, status: 1 },
-  { shopId: 12, name: '果鲜生·观沙岭店', shopType: 1, city: '长沙', district: '岳麓区', address: '岳麓区观沙岭路 66 号', lng: 112.9481, lat: 28.1819, businessHours: '07:00-22:00', avgPrepareMin: 15, score: 4.6, deliveryFeeFen: 300, deliveryRangeM: 2000, pickupEnabled: 1, deliveryEnabled: 1, status: 1 },
-  { shopId: 13, name: '李大哥家庭农场·社区直供点', shopType: 3, city: '长沙', district: '岳麓区', address: '岳麓区西湖街道十八洞村直供点', lng: 112.930, lat: 28.220, businessHours: '06:00-20:00', avgPrepareMin: 30, score: 4.9, deliveryFeeFen: 300, deliveryRangeM: 3000, pickupEnabled: 1, deliveryEnabled: 1, status: 1 },
-  { shopId: 14, name: '王阿姨蔬菜基地·社区直供点', shopType: 3, city: '长沙', district: '雨花区', address: '雨花区侯家塘潭头村直供点', lng: 112.998, lat: 28.137, businessHours: '06:00-20:00', avgPrepareMin: 25, score: 4.8, deliveryFeeFen: 300, deliveryRangeM: 3000, pickupEnabled: 1, deliveryEnabled: 1, status: 1 },
-  { shopId: 15, name: '赵大叔果园·社区直供点', shopType: 3, city: '长沙', district: '天心区', address: '天心区坡子街梁家河村直供点', lng: 112.973, lat: 28.190, businessHours: '07:00-21:00', avgPrepareMin: 40, score: 4.9, deliveryFeeFen: 300, deliveryRangeM: 3000, pickupEnabled: 1, deliveryEnabled: 1, status: 1 },
-  { shopId: 16, name: '陈大哥合作社·社区直供点', shopType: 3, city: '长沙', district: '开福区', address: '开福区芙蓉北路民乐村直供点', lng: 112.985, lat: 28.245, businessHours: '07:00-20:00', avgPrepareMin: 30, score: 4.7, deliveryFeeFen: 300, deliveryRangeM: 3000, pickupEnabled: 1, deliveryEnabled: 1, status: 1 },
-  { shopId: 17, name: '刘姐生态养殖场·社区直供点', shopType: 3, city: '长沙', district: '芙蓉区', address: '芙蓉区五一大道郝堂村直供点', lng: 113.018, lat: 28.196, businessHours: '06:00-19:00', avgPrepareMin: 20, score: 4.8, deliveryFeeFen: 300, deliveryRangeM: 3000, pickupEnabled: 1, deliveryEnabled: 1, status: 1 },
-  { shopId: 18, name: '孙叔山货坊·社区直供点', shopType: 3, city: '长沙', district: '望城区', address: '望城区高塘岭街道洒渔村直供点', lng: 112.815, lat: 28.295, businessHours: '08:00-19:00', avgPrepareMin: 30, score: 4.6, deliveryFeeFen: 400, deliveryRangeM: 5000, pickupEnabled: 1, deliveryEnabled: 1, status: 1 },
-  { shopId: 19, name: '周叔养蜂场·社区直供点', shopType: 3, city: '长沙', district: '岳麓区', address: '岳麓区梅溪湖红举村直供点', lng: 112.880, lat: 28.180, businessHours: '08:00-20:00', avgPrepareMin: 30, score: 4.9, deliveryFeeFen: 300, deliveryRangeM: 3000, pickupEnabled: 1, deliveryEnabled: 1, status: 1 },
-  { shopId: 20, name: '张大姐竹编工坊·社区直供点', shopType: 3, city: '长沙', district: '雨花区', address: '雨花区洞井街道兰沟村直供点', lng: 113.020, lat: 28.105, businessHours: '09:00-18:00', avgPrepareMin: 60, score: 4.8, deliveryFeeFen: 400, deliveryRangeM: 5000, pickupEnabled: 1, deliveryEnabled: 1, status: 1 },
+  { shopId: 9, name: '鲜果园·麓山店', shopType: 1, city: '长沙', district: '岳麓区', address: '岳麓区麓山南路 168 号', lng: 112.948, lat: 28.171, businessHours: '07:00-22:00', avgPrepareMin: 15, score: 4.9, deliveryFeeFen: 300, deliveryEnabled: 1, status: 1 },
+  { shopId: 10, name: '农场直供点·金星中路', shopType: 4, city: '长沙', district: '岳麓区', address: '岳麓区金星中路 288 号 1 楼', lng: 112.950, lat: 28.175, businessHours: '08:00-21:00', avgPrepareMin: 10, score: 4.8, deliveryFeeFen: 300, deliveryEnabled: 0, status: 1 },
+  { shopId: 11, name: '好邻居便利店·梅溪湖店', shopType: 2, city: '长沙', district: '岳麓区', address: '岳麓区梅溪湖街道枫林三路 32 号', lng: 112.9481, lat: 28.1873, businessHours: '07:00-23:00', avgPrepareMin: 12, score: 4.7, deliveryFeeFen: 200, deliveryEnabled: 1, status: 1 },
+  { shopId: 12, name: '果鲜生·观沙岭店', shopType: 1, city: '长沙', district: '岳麓区', address: '岳麓区观沙岭路 66 号', lng: 112.9481, lat: 28.1819, businessHours: '07:00-22:00', avgPrepareMin: 15, score: 4.6, deliveryFeeFen: 300, deliveryEnabled: 1, status: 1 },
+  { shopId: 13, name: '李大哥家庭农场·社区直供点', shopType: 3, city: '长沙', district: '岳麓区', address: '岳麓区西湖街道十八洞村直供点', lng: 112.930, lat: 28.220, businessHours: '06:00-20:00', avgPrepareMin: 30, score: 4.9, deliveryFeeFen: 300, deliveryEnabled: 1, status: 1 },
+  { shopId: 14, name: '王阿姨蔬菜基地·社区直供点', shopType: 3, city: '长沙', district: '雨花区', address: '雨花区侯家塘潭头村直供点', lng: 112.998, lat: 28.137, businessHours: '06:00-20:00', avgPrepareMin: 25, score: 4.8, deliveryFeeFen: 300, deliveryEnabled: 1, status: 1 },
+  { shopId: 15, name: '赵大叔果园·社区直供点', shopType: 3, city: '长沙', district: '天心区', address: '天心区坡子街梁家河村直供点', lng: 112.973, lat: 28.190, businessHours: '07:00-21:00', avgPrepareMin: 40, score: 4.9, deliveryFeeFen: 300, deliveryEnabled: 1, status: 1 },
+  { shopId: 16, name: '陈大哥合作社·社区直供点', shopType: 3, city: '长沙', district: '开福区', address: '开福区芙蓉北路民乐村直供点', lng: 112.985, lat: 28.245, businessHours: '07:00-20:00', avgPrepareMin: 30, score: 4.7, deliveryFeeFen: 300, deliveryEnabled: 1, status: 1 },
+  { shopId: 17, name: '刘姐生态养殖场·社区直供点', shopType: 3, city: '长沙', district: '芙蓉区', address: '芙蓉区五一大道郝堂村直供点', lng: 113.018, lat: 28.196, businessHours: '06:00-19:00', avgPrepareMin: 20, score: 4.8, deliveryFeeFen: 300, deliveryEnabled: 1, status: 1 },
+  { shopId: 18, name: '孙叔山货坊·社区直供点', shopType: 3, city: '长沙', district: '望城区', address: '望城区高塘岭街道洒渔村直供点', lng: 112.815, lat: 28.295, businessHours: '08:00-19:00', avgPrepareMin: 30, score: 4.6, deliveryFeeFen: 400, deliveryEnabled: 1, status: 1 },
+  { shopId: 19, name: '周叔养蜂场·社区直供点', shopType: 3, city: '长沙', district: '岳麓区', address: '岳麓区梅溪湖红举村直供点', lng: 112.880, lat: 28.180, businessHours: '08:00-20:00', avgPrepareMin: 30, score: 4.9, deliveryFeeFen: 300, deliveryEnabled: 1, status: 1 },
+  { shopId: 20, name: '张大姐竹编工坊·社区直供点', shopType: 3, city: '长沙', district: '雨花区', address: '雨花区洞井街道兰沟村直供点', lng: 113.020, lat: 28.105, businessHours: '09:00-18:00', avgPrepareMin: 60, score: 4.8, deliveryFeeFen: 400, deliveryEnabled: 1, status: 1 },
 ];
 
 /** 门店自营商品（挂 9/11/12 号城市门店，用于演示 LBS 商品流） */
@@ -52,7 +52,7 @@ function buildShopGoods() {
       originPrice: g.origin,
       mainImage: mainImage,
       images: [mainImage, IMG.basket, IMG.honey],
-      tags: ['门店现拣', '坏果包赔', '同城即时'],
+      tags: ['产地现发', '坏果包赔', '全国快递'],
       isCharity: 0,
       isHandmade: 0,
       soldCount: g.sold,
@@ -60,14 +60,15 @@ function buildShopGoods() {
       stock: g.stock,
       status: 1,
       sort: 100 - (g.id % 100),
-      services: ['门店现拣', '坏果包赔', '支持到店自提'],
-      desc: shop.name + ' 在售，' + shop.district + '门店自提或同城配送，下单后约 ' + shop.avgPrepareMin + ' 分钟可取。',
+      services: ['产地现发', '坏果包赔', '全国快递'],
+      desc: shop.name + ' 在售，产地直发全国快递，' + (shop.deliveryEnabled === 0
+        ? '当前快递配送暂停'
+        : (Number(shop.freeDeliveryFen) > 0 ? '满 ' + (shop.freeDeliveryFen / 100) + ' 元包邮' : '快递费 ' + (shop.deliveryFeeFen / 100) + ' 元')) + '。',
       shopId: shop.shopId,
       lng: shop.lng,
       lat: shop.lat,
       geoHash: '',
-      // 纯自提点只支持自提
-      fulfillTypes: shop.deliveryEnabled === 0 ? ['pickup'] : ['pickup', 'delivery'],
+      fulfillTypes: shop.deliveryEnabled === 0 ? [] : ['delivery'],
       skus: g.specs.map(function (s, i) {
         return {
           skuId: g.id * 100 + i + 1,

@@ -13,21 +13,21 @@
     <view class="ab-p">乡助优选是一个聚焦乡村振兴的社区电商公益项目：残疾人农户在自家田间养殖种植，农产品经由社区门店与农户直供点直达邻里餐桌，减少中间环节，让每一份收入都更多落到农户手里。</view>
   </view>
 
-  <!-- 社区履约模式 -->
+  <!-- 配送模式 -->
   <view class="ab-card">
     <view class="ab-title serif">怎么买东西</view>
     <view class="ab-row">
-      <view class="ab-ic ic-store-green"></view>
+      <view class="ab-ic ic-truck-green"></view>
       <view class="ab-row-bd">
-        <view class="ab-row-t">到店自提</view>
-        <view class="ab-row-d">下单免配送费，商家接单后生成 6 位自提码，到店出示核销即可。</view>
+        <view class="ab-row-t">全国快递</view>
+        <view class="ab-row-d">下单选好收货地址，商家接单即发货，订单内可实时查看物流进度。</view>
       </view>
     </view>
     <view class="ab-row">
-      <view class="ab-ic ic-truck-green"></view>
+      <view class="ab-ic ic-store-green"></view>
       <view class="ab-row-bd">
-        <view class="ab-row-t">商家配送</view>
-        <view class="ab-row-d">商家接单即安排配送，订单内可实时查看门店配送进度。</view>
+        <view class="ab-row-t">产地直发</view>
+        <view class="ab-row-d">农产品由残疾人农户产地现发现寄，减少中间环节。</view>
       </view>
     </view>
   </view>

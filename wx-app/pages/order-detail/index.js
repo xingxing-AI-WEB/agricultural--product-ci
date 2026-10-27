@@ -1,8 +1,7 @@
 /**
  * 订单详情
  * - 状态头 + 待付款 15 分钟倒计时
- * - 配送进度时间轴（商家配送单展示门店配送轨迹）
- * - v0.4 社区履约：自提码大码展示 / 配送进度 / 门店信息
+ * - 批次 4：履约只剩全国快递，展示快递公司 + 运单号（可复制）
  * - 金额明细、订单信息（订单号可复制）
  * - 底部操作按状态机映射
  */
@@ -21,22 +20,18 @@ const ACTION_TEXT = {
   confirm: '确认收货',
   detail: '查看详情',
   refund: '申请售后',
-  'pickup-code': '出示自提码',
 };
 
-/** 社区订单状态头副文案（按履约方式区分，不复用快递文案） */
+/** 状态头副文案（快递单口径；ft=1 仅作历史自提单兜底） */
 function communitySubText(ft, status) {
   if (ft === 1) {
-    if (status === 1) return '门店已收到订单，正在备货';
-    if (status === 2) return '货已备好，请到店出示自提码取货';
-    if (status === 3) return '已到店取货，感谢支持社区门店';
-    return '到店自提免配送费';
+    return '该订单为历史自提订单';
   }
   if (ft === 2) {
-    if (status === 1) return '门店已收到订单，正在备货';
-    if (status === 2) return '门店正在配送，请注意查收';
-    if (status === 3) return '已送达，感谢支持社区门店';
-    return '由门店配送上门';
+    if (status === 1) return '商家已收到订单，正在备货发货';
+    if (status === 2) return '包裹已发出，请注意查收';
+    if (status === 3) return '已签收，感谢支持助农';
+    return '产地直发，全国快递配送上门';
   }
   return '';
 }
@@ -53,11 +48,8 @@ Page({
     loading: true,
     failed: false,
     statusTone: 'green',
-    /* v0.4 履约 */
+    /* v0.4 履约（批次 4：全国快递） */
     fulfillSubText: '',
-    pickupCode: '',
-    pickupCodeShop: '',
-    pickupReadyAtText: '',
   },
 
   onLoad: function (query) {
@@ -130,9 +122,9 @@ Page({
           : null;
         // v0.4 履约视图：全部订单均为社区履约单，fulfill 由服务端统一返回
         const f = o.fulfill || null;
-        // 预格式化配送费文案（WXML 不支持 .toFixed() 方法调用）
+        // 预格式化快递费文案（WXML 不支持 .toFixed() 方法调用）
         const fulfill = f ? Object.assign({}, f, {
-          deliveryFeeText: f.deliveryFee === 0 ? '免配送费' : '¥' + money.fen2yuan(f.deliveryFee),
+          deliveryFeeText: f.deliveryFee === 0 ? '包邮' : '¥' + money.fen2yuan(f.deliveryFee),
         }) : null;
         self.setData({
           loading: false,
@@ -141,20 +133,17 @@ Page({
             items: items,
             refund: refund,
             fulfill: fulfill,
-            // 自提码单独拉取：只有待取货才有码，未接单时不暴露
-            pickupCodeVisible: !!(f && f.type === 1 && o.status === 2),
             actionList: (o.actions || []).map(function (a) {
-              return { key: a, text: ACTION_TEXT[a] || a, primary: a === 'pay' || a === 'confirm' || a === 'pickup-code' };
+              return { key: a, text: ACTION_TEXT[a] || a, primary: a === 'pay' || a === 'confirm' };
             }),
           }),
           fulfillSubText: f ? communitySubText(f.type, o.status) : '',
           totalText: money.fen2yuan(o.totalAmount),
-          freightText: o.freightAmount === 0 ? '免配送费' : money.fen2yuan(o.freightAmount),
+          freightText: o.freightAmount === 0 ? '包邮' : money.fen2yuan(o.freightAmount),
           payText: money.fen2yuan(o.payAmount),
           itemTotalQty: (o.items || []).reduce(function (s, i) { return s + i.qty; }, 0),
           statusTone: st.tone || 'green',
         });
-        if (self.data.order.pickupCodeVisible) self.loadPickupCode();
         self.updateCountdown();
       })
       .catch(function () {
@@ -164,47 +153,6 @@ Page({
 
   onRetry: function () {
     this.loadDetail();
-  },
-
-  /** 拉取自提码（仅自提待取货可用；失败不阻断详情展示） */
-  loadPickupCode: function () {
-    const self = this;
-    return api
-      .getPickupCode({ orderNo: this.data.orderNo })
-      .then(function (res) {
-        self.setData({
-          pickupCode: res.pickupCode,
-          pickupCodeShop: res.shopName,
-          pickupReadyAtText: res.readyAtText || '',
-        });
-      })
-      .catch(function () {});
-  },
-
-  /** 打开门店详情 */
-  onShopTap: function (e) {
-    const shopId = e.currentTarget.dataset.shopId;
-    if (!shopId) return;
-    wx.navigateTo({ url: '/pages/shop-detail/index?shopId=' + shopId });
-  },
-
-  /** 出示自提码：弹大码，方便店员扫码/核对 */
-  onShowPickupCode: function () {
-    if (!this.data.pickupCode) return;
-    const self = this;
-    wx.showModal({
-      title: '自提码',
-      content: self.data.pickupCode,
-      confirmText: '复制',
-      confirmColor: '#2E6B4A',
-      success: function (res) {
-        if (!res.confirm) return;
-        wx.setClipboardData({
-          data: self.data.pickupCode,
-          success: function () { wx.showToast({ title: '自提码已复制', icon: 'none' }); },
-        });
-      },
-    });
   },
 
   /* ---------------- 操作 ---------------- */
@@ -229,10 +177,6 @@ Page({
     if (action === 'refund') {
       this._needRefresh = true;
       wx.navigateTo({ url: '/pages/refund-apply/index?orderNo=' + orderNo });
-      return;
-    }
-    if (action === 'pickup-code') {
-      this.onShowPickupCode();
       return;
     }
     if (action === 'logistics') {

@@ -21,7 +21,6 @@ const ACTION_TEXT = {
   confirm: '确认收货',
   detail: '查看详情',
   refund: '申请售后',
-  'pickup-code': '出示自提码',
 };
 
 Page({
@@ -170,7 +169,7 @@ Page({
     const self = this;
     track.track('order_action_click', { action: action, orderNo: orderNo }, 'order-list');
 
-    if (action === 'detail' || action === 'logistics' || action === 'pickup-code') {
+    if (action === 'detail' || action === 'logistics') {
       this._needRefresh = true;
       wx.navigateTo({ url: '/pages/order-detail/index?orderNo=' + orderNo });
       return;
@@ -237,21 +236,20 @@ Page({
 
 /** 附加展示字段 */
 function decorate(o) {
-  // v0.4 社区履约：全部订单 fulfill 非空，列表展示履约标签（自提带店名）
+  // v0.4 社区履约：全部订单 fulfill 非空，列表展示配送标签（批次 4：全国快递）
   const f = o.fulfill || null;
   return Object.assign({}, o, {
     payText: money.fen2yuan(o.payAmount),
     countdown: '',
     expired: false,
-    fulfillTagText: f ? f.typeName + (f.type === 1 && f.shopName ? ' · ' + f.shopName : '') : '',
+    fulfillTagText: f ? f.typeName : '',
     fulfillIcon: f ? (f.type === 1 ? 'ic-store-green' : 'ic-truck-green') : '',
     hasFulfill: !!f,
-    pickupCode: f ? f.pickupCode : '',
     actionList: (o.actions || []).map(function (a) {
       return {
         key: a,
         text: ACTION_TEXT[a] || a,
-        primary: a === 'pay' || a === 'confirm' || a === 'pickup-code',
+        primary: a === 'pay' || a === 'confirm',
       };
     }),
   });

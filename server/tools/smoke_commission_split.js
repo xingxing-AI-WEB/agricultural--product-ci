@@ -312,12 +312,21 @@ const L1 = {
     const mpUserId = mp.userInfo.userId;
 
     const dump = await snapshot();
-    const shop = dump.shops.filter(function (s) { return Number(s.pickupEnabled) === 1; })[0];
+    const shop = dump.shops.filter(function (s) { return Number(s.deliveryEnabled) === 1; })[0];
     const goods = dump.goods.filter(function (g) {
       return g.shopId === shop.shopId && g.status === 1 && g.skus[0].stock > 5;
     })[0];
     const sku = goods.skus[0];
     const unitFen = sku.price;
+
+    // 批次 4：快递必填收货地址（测试账号是新注册用户，无地址）；运费会污染「全价」断言，清零
+    await call('POST', '/api/mp/address/save', {
+      name: '分账测试', phone: '13800001234',
+      region: '湖南省 长沙市 岳麓区', detail: '测试地址 1 号', isDefault: 1,
+    }, mpToken);
+    await SCOPE.runInScope(function (d) {
+      (d.shops || []).forEach(function (s) { s.deliveryFeeFen = 0; });
+    });
 
     const countDist = async function () {
       const snap = await snapshot();
@@ -328,7 +337,7 @@ const L1 = {
 
     // 未配置期间：自购不打折
     const o1 = await call('POST', '/api/mp/order/create', {
-      fulfillType: 1, shopId: shop.shopId,
+      fulfillType: 2, shopId: shop.shopId,
       items: [{ goodsId: goods.goodsId, skuId: sku.skuId, qty: 2 }],
     }, mpToken);
     assert.strictEqual(o1.deductFen, 0, '未配置期间自购不打折');
@@ -339,7 +348,7 @@ const L1 = {
 
     // 已配置但还没付过款 → 仍不是推广员 → 首单全价
     const o2 = await call('POST', '/api/mp/order/create', {
-      fulfillType: 1, shopId: shop.shopId,
+      fulfillType: 2, shopId: shop.shopId,
       items: [{ goodsId: goods.goodsId, skuId: sku.skuId, qty: 2 }],
     }, mpToken);
     assert.strictEqual(o2.selfBuy, false, '首单时买家还不是推广员，不算自购');
@@ -375,7 +384,7 @@ const L1 = {
     assert.strictEqual(q3.totalAmount, unitFen * 2, '试算货款合计不含运费');
 
     const o3 = await call('POST', '/api/mp/order/create', {
-      fulfillType: 1, shopId: shop.shopId,
+      fulfillType: 2, shopId: shop.shopId,
       items: [{ goodsId: goods.goodsId, skuId: sku.skuId, qty: 2 }],
     }, mpToken);
     const expectDeduct = Math.round(unitFen * 2 * 0.2);

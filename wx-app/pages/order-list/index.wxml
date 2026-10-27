@@ -30,11 +30,10 @@
           <text class="ocard-st">{{item.statusText}}</text>
         </view>
 
-        <!-- v0.4 履约标签：老路径 hasFulfill=false，不渲染 -->
+        <!-- v0.4 履约标签（批次 4：全国快递） -->
         <view wx:if="{{item.hasFulfill}}" class="ocard-ff">
           <view class="ic {{item.fulfillIcon}} ocard-ff-ic"></view>
           <text class="ocard-ff-tx">{{item.fulfillTagText}}</text>
-          <text wx:if="{{item.pickupCode}}" class="ocard-ff-code">自提码 {{item.pickupCode}}</text>
         </view>
 
         <view wx:if="{{item.expireAt && !item.expired}}" class="ocard-timer">

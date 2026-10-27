@@ -35,7 +35,7 @@ const COLLECTION_PK = {
   commissionRecords: 'id',
   merchantSettlements: 'settlementNo',
   platformLedger: 'id',
-  pickupRecords: 'id',
+  // pickupRecords 已随自提下线删除（批次 4，2026-10-27）
   // ---- 分账配置（只增不删的版本记录） ----
   settlementConfigs: 'id',
   settlementSnapshots: 'orderNo',

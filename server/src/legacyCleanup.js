@@ -1,17 +1,18 @@
 /**
- * 老路径（快递）数据清理
+ * 已下线履约（老路径 / 自提）数据清理
  *
- * v0.4 起平台只做「到店自提 + 商家配送（商家自己骑车送上门）」，快递路径整条删除。
- * 但升级上来的库里还留着快递时代的东西，它们会以非常奇怪的方式冒出来：
- *   - 老订单 `fulfill_type = 0`，却带着「圆通速递 / 中通快递」的运单号与轨迹；
- *   - 站内信「您的订单 xxx 已由圆通速递发出，运单号 xxx」。
- * 代码侧已经不再下发这些快递信息（见 rules.orderDetail / adminRules.adminOrderDetail），
+ * 批次 4（2026-10-27）起平台履约只剩「全国发快递」（fulfillType=2）。
+ * 升级上来的库里可能还留着两代旧履约的数据，它们会以非常奇怪的方式冒出来：
+ *   - 老路径订单 `fulfill_type = 0`（v0.4 之前的农产物流单）；
+ *   - 自提订单 `fulfill_type = 1`（批次 4 已下线，带自提码）；
+ *   - 站内信「请到店自提 / 自提码 668812 / 骑手配送」。
+ * 代码侧已不再认这两种履约（下单传 1 → 40008；核销接口已删），
  * 本模块负责把数据本身也清掉。
  *
- * 判定口径（只认这两类，不做模糊猜测）：
- *   ① 老路径订单：`fulfill_type` 不是 1（自提）/ 2（商家配送）
- *   ② 快递话术站内信：标题+内容命中 /快递|速递|运单号|发货/
- *      （v0.4 门店履约的口径是「接单 / 骑手配送」，站内信里不该再出现「发货」字样）
+ * 判定口径（只认这几类，不做模糊猜测）：
+ *   ① 残留订单：`fulfillType` 不是 2（快递）
+ *   ② 自提话术站内信：标题+内容命中 /自提|骑手|门店配送/
+ *      （快递是现在的唯一履约方式，「已发货 / 运单号」是合法话术，不能误删）
  *
  * 安全约定：
  *   - 默认只预演（plan），写库必须显式 --apply；
@@ -19,16 +20,15 @@
  *   - 删除走集合的 splice，保证两个驱动（MySQL / JSON）都能真正落库。
  */
 
-const ORDER_FULFILL = { PICKUP: 1, DELIVERY: 2 };
-const COURIER_RE = /快递|速递|运单号|发货/;
+const EXPRESS_FULFILL = 2;
+const LEGACY_FULFILL_RE = /自提|骑手|门店配送/;
 
 function isLegacyOrder(o) {
-  const ft = Number(o.fulfillType || 0);
-  return ft !== ORDER_FULFILL.PICKUP && ft !== ORDER_FULFILL.DELIVERY;
+  return Number(o.fulfillType || 0) !== EXPRESS_FULFILL;
 }
 
-function isCourierMessage(m) {
-  return COURIER_RE.test(String(m.title || '') + ' ' + String(m.content || ''));
+function isLegacyMessage(m) {
+  return LEGACY_FULFILL_RE.test(String(m.title || '') + ' ' + String(m.content || ''));
 }
 
 /**
@@ -36,8 +36,8 @@ function isCourierMessage(m) {
  */
 function plan(d) {
   const orders = (d.orders || []).filter(isLegacyOrder);
-  const messages = (d.messages || []).filter(isCourierMessage);
-  const adminMessages = (d.adminMessages || []).filter(isCourierMessage);
+  const messages = (d.messages || []).filter(isLegacyMessage);
+  const adminMessages = (d.adminMessages || []).filter(isLegacyMessage);
   const orderNos = {};
   orders.forEach(function (o) { orderNos[String(o.orderNo)] = true; });
 
@@ -71,10 +71,10 @@ function apply(d) {
     if (isLegacyOrder(d.orders[i])) d.orders.splice(i, 1);
   }
   for (let i = (d.messages || []).length - 1; i >= 0; i--) {
-    if (isCourierMessage(d.messages[i])) d.messages.splice(i, 1);
+    if (isLegacyMessage(d.messages[i])) d.messages.splice(i, 1);
   }
   for (let i = (d.adminMessages || []).length - 1; i >= 0; i--) {
-    if (isCourierMessage(d.adminMessages[i])) d.adminMessages.splice(i, 1);
+    if (isLegacyMessage(d.adminMessages[i])) d.adminMessages.splice(i, 1);
   }
   // 幂等键指向已删订单的一并清掉，避免重复提交记录命中不存在的订单
   Object.keys(d.idempotents || {}).forEach(function (k) {
@@ -90,7 +90,7 @@ function apply(d) {
 }
 
 /**
- * 启动自检用：只报告有没有老路径残留（绝不自动删数据）
+ * 启动自检用：只报告有没有已下线履约残留（绝不自动删数据）
  */
 function inspect(store) {
   const st = store || require('./store');
@@ -100,19 +100,19 @@ function inspect(store) {
     if (!p.needed) return { needed: false, message: '' };
     return {
       needed: true,
-      message: '检测到老路径（快递）残留：订单 ' + p.orders.length + ' 笔 / 站内信 '
+      message: '检测到已下线履约（老路径/自提）残留：订单 ' + p.orders.length + ' 笔 / 站内信 '
         + (p.messages.length + p.adminMessages.length) + ' 条 → 执行 node tools/purge_legacy_path.js --apply 清理',
     };
   }).catch(function (e) {
-    return { needed: false, message: '老路径数据自检失败（不影响启动）：' + (e && e.message) };
+    return { needed: false, message: '履约残留自检失败（不影响启动）：' + (e && e.message) };
   });
 }
 
 module.exports = {
-  ORDER_FULFILL: ORDER_FULFILL,
-  COURIER_RE: COURIER_RE,
+  EXPRESS_FULFILL: EXPRESS_FULFILL,
+  LEGACY_FULFILL_RE: LEGACY_FULFILL_RE,
   isLegacyOrder: isLegacyOrder,
-  isCourierMessage: isCourierMessage,
+  isLegacyMessage: isLegacyMessage,
   plan: plan,
   apply: apply,
   inspect: inspect,

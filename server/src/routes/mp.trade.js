@@ -290,20 +290,19 @@ module.exports = {
         }
       }
 
-      // v0.4：履约方式必传（1 自提 / 2 配送），不再有快递路径
+      // 批次 4（2026-10-27）：履约只剩全国发快递；自提已下线（枚举 1 仅为防旧数据报错保留）
       const fulfillType = parseInt(q.fulfillType, 10);
-      if (fulfillType !== config.BIZ.enums.fulfillType.PICKUP && fulfillType !== config.BIZ.enums.fulfillType.DELIVERY) {
-        throw bizError(40008, '请选择履约方式');
+      if (fulfillType !== config.BIZ.enums.fulfillType.DELIVERY) {
+        throw bizError(40008, fulfillType === config.BIZ.enums.fulfillType.PICKUP
+          ? '自提已下线，请选择快递配送'
+          : '请选择快递配送');
       }
 
-      // 自提不需要收货地址（用户到店），配送必须要
-      let addr = null;
-      if (fulfillType === 2) {
-        addr = ctx.d.addresses.filter(function (a) {
-          return a.userId === ctx.user.userId && String(a.addressId) === String(q.addressId);
-        })[0] || ctx.d.addresses.filter(function (a) { return a.userId === ctx.user.userId; })[0];
-        if (!addr) throw bizError(40003, '配送需要收货地址，请先添加');
-      }
+      // 快递必须要收货地址
+      const addr = ctx.d.addresses.filter(function (a) {
+        return a.userId === ctx.user.userId && String(a.addressId) === String(q.addressId);
+      })[0] || ctx.d.addresses.filter(function (a) { return a.userId === ctx.user.userId; })[0];
+      if (!addr) throw bizError(40003, '快递配送需要收货地址，请先添加');
 
       const items = [];
       for (let i = 0; i < q.items.length; i++) {
@@ -346,25 +345,16 @@ module.exports = {
 
       const totalAmount = items.reduce(function (s, i) { return s + i.price * i.qty; }, 0);
 
-      // v0.4 履约校验：门店、履约能力、配送范围、起送价（服务端唯一口径）
-      //
-      // 配送距离必须相对「收货地址」算，不能直接信前端传的 q.lng/lat：
-      // 那两个值来自客户端定位，既可能被篡改，也可能与实际收货地址不是同一处
-      // （用户公司地址 vs 家）。地址自带坐标时以地址为准，地址没坐标才退回定位。
-      const addrLng = addr ? Number(addr.lng) : NaN;
-      const addrLat = addr ? Number(addr.lat) : NaN;
-      const addrHasGeo = Number.isFinite(addrLng) && Number.isFinite(addrLat) &&
-        !(addrLng === 0 && addrLat === 0);
+      // 批次 4 履约校验：店铺、快递能力、商品限制、起送价（服务端唯一口径）。
+      // 全国快递不看坐标不算距离 —— q.lng/lat 不再参与任何判断，坐标造假失去意义。
       const fulfillCtx = fulfill.checkFulfill(ctx, {
         shopId: q.shopId,
         fulfillType: fulfillType,
         goodsAmountFen: totalAmount,
-        lng: addrHasGeo ? addrLng : q.lng,
-        lat: addrHasGeo ? addrLat : q.lat,
         items: items,
       });
 
-      // 自提免运费；配送用门店口径
+      // 快递费（店铺级：固定运费 + 满额包邮）
       const freightAmount = fulfillCtx.deliveryFee;
 
       /*
@@ -402,14 +392,11 @@ module.exports = {
         express: null,
         refund: null,
         items: items,
-        // v0.4 社区电商履约字段
+        // 批次 4 快递履约字段
         shopId: Number(q.shopId),
         fulfillType: fulfillType,
-        pickupCode: '',
-        pickupTime: null,
         deliverTime: null,
         deliveryFee: freightAmount,
-        distanceM: fulfillCtx.distanceM || 0,
         parentOrderNo: '',
         // v0.4 一级分销：邀请人快照（下单时定格，避免后续关系变更影响已成立订单）
         inviterUserId: ctx.d.user.inviterUserId || 0,
@@ -436,9 +423,6 @@ module.exports = {
           selfBuy: order.selfBuy,
           fulfillType: order.fulfillType,
           shopId: order.shopId,
-          // 配送距离（下单时算好的快照），供前端在订单页直接展示
-          distanceM: order.distanceM,
-          pickupCode: order.pickupCode || '',
         };
       });
     },
