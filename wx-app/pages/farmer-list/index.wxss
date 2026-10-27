@@ -9,7 +9,7 @@
   margin: 4rpx 27rpx 0;
   border-radius: 31rpx;
   padding: 31rpx;
-  background: linear-gradient(135deg, #2E6B4A, #17452E);
+  background: linear-gradient(135deg, #4F6B58, #26382E);
   color: #fff;
 }
 .fl-hero-hd {
@@ -57,8 +57,8 @@
   padding: 11rpx 26rpx;
 }
 .chip.on {
-  background: #2E6B4A;
-  border-color: #2E6B4A;
+  background: #4F6B58;
+  border-color: #4F6B58;
   color: #fff;
   font-weight: 600;
 }
@@ -91,7 +91,7 @@
   width: 88rpx;
   height: 88rpx;
   border-radius: 50%;
-  background: #E4F1E9;
+  background: #E6EDE7;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -120,8 +120,8 @@
 }
 .fl-tag {
   font-size: 18rpx;
-  color: #2E6B4A;
-  background: #E4F1E9;
+  color: #4F6B58;
+  background: #E6EDE7;
   border-radius: 8rpx;
   padding: 3rpx 12rpx;
   flex-shrink: 0;
@@ -146,7 +146,7 @@
   font-family: "Noto Serif SC", "Songti SC", serif;
   font-size: 29rpx;
   font-weight: 700;
-  color: #2E6B4A;
+  color: #4F6B58;
 }
 .fl-income-u {
   font-size: 19rpx;
@@ -170,7 +170,7 @@
   gap: 12rpx;
   margin: 31rpx 27rpx 0;
   padding: 23rpx;
-  background: #E4F1E9;
+  background: #E6EDE7;
   border-radius: 23rpx;
 }
 .fl-notice-ic {
@@ -182,6 +182,6 @@
 .fl-notice text {
   flex: 1;
   font-size: 21rpx;
-  color: #2E6B4A;
+  color: #4F6B58;
   line-height: 1.7;
 }

@@ -5,7 +5,7 @@
 
 .msg-readall {
   font-size: 25rpx;
-  color: #2E6B4A;
+  color: #4F6B58;
   padding: 0 8rpx;
 }
 
@@ -23,7 +23,7 @@
   position: relative;
 }
 .msg-tab.on {
-  color: #2E6B4A;
+  color: #4F6B58;
   font-weight: 600;
 }
 .msg-tab.on::after {
@@ -35,7 +35,7 @@
   width: 40rpx;
   height: 5rpx;
   border-radius: 4rpx;
-  background: #2E6B4A;
+  background: #4F6B58;
 }
 
 .msg-body {
@@ -61,7 +61,7 @@
   padding: 23rpx;
 }
 .msg-card.unread {
-  border-color: #7DBB99;
+  border-color: #93AB9E;
   background: #FBFDFA;
 }
 .msg-ic {

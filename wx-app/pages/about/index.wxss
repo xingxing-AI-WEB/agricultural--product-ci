@@ -32,7 +32,7 @@
 .ab-title {
   font-size: 32rpx;
   font-weight: 700;
-  color: #24352A;
+  color: #2E3F34;
   margin-bottom: 24rpx;
 }
 .ab-p {
@@ -62,7 +62,7 @@
 .ab-row-t {
   font-size: 28rpx;
   font-weight: 600;
-  color: #24352A;
+  color: #2E3F34;
 }
 .ab-row-d {
   margin-top: 6rpx;

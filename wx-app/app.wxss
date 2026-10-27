@@ -7,11 +7,11 @@
 
 page {
   /* 主色 · 乡助绿 */
-  --green-900: #17452E;
-  --green-700: #2E6B4A;
-  --green-500: #3E8E5F;
-  --green-300: #7DBB99;
-  --green-100: #E4F1E9;
+  --green-900: #26382E;
+  --green-700: #4F6B58;
+  --green-500: #62826F;
+  --green-300: #93AB9E;
+  --green-100: #E6EDE7;
   /* 点缀色 · 助农橙 */
   --amber-700: #C96A20;
   --amber-600: #D97A2E;
@@ -117,7 +117,7 @@ button::after {
 .c-ink { color: #26231E; }
 .c-ink2 { color: #6F6A5E; }
 .c-ink3 { color: #A8A294; }
-.c-green { color: #2E6B4A; }
+.c-green { color: #4F6B58; }
 .c-gold { color: #C9A24B; }
 .c-amber { color: #E8933F; }
 .c-amber6 { color: #D97A2E; }
@@ -126,17 +126,17 @@ button::after {
 /* ---------- 质感工具（v1.15） ---------- */
 /* 墨绿渐变面：余额卡 / 头部 / 强调卡共用同一梯度，全站只此一份 */
 .grad-green {
-  background: linear-gradient(150deg, #357A54 0%, #2E6B4A 46%, #17452E 100%);
+  background: linear-gradient(150deg, #5A7365 0%, #4F6B58 46%, #26382E 100%);
 }
 /* 主按钮：同梯度渐变 + 落影（替代纯色，视线自然落到 CTA 上） */
 .btn-green {
-  background: linear-gradient(135deg, #3E8E5F 0%, #2E6B4A 58%, #265C40 100%);
+  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
   color: #fff;
-  box-shadow: 0 8rpx 20rpx rgba(23, 69, 46, 0.26);
+  box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
 }
 .btn-gold {
   background: linear-gradient(135deg, #D9B366 0%, #C9A24B 100%);
-  color: #17452E;
+  color: #26382E;
   box-shadow: 0 8rpx 20rpx rgba(168, 132, 47, 0.24);
 }
 
@@ -148,7 +148,7 @@ button::after {
   font-size: 20rpx;
   padding: 6rpx 18rpx;
 }
-.pill-green { background: #E4F1E9; color: #2E6B4A; }
+.pill-green { background: #E6EDE7; color: #4F6B58; }
 .pill-amber { background: #FBEEDD; color: #C96A20; }
 .pill-outline {
   border: 1rpx solid rgba(255, 255, 255, 0.35);
@@ -158,8 +158,8 @@ button::after {
   font-size: 20rpx;
   padding: 6rpx 15rpx;
   border-radius: 11rpx;
-  background: #E4F1E9;
-  color: #2E6B4A;
+  background: #E6EDE7;
+  color: #4F6B58;
 }
 .tag-chip.am { background: #FBEEDD; color: #C96A20; }
 

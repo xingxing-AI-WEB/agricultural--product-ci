@@ -23,7 +23,7 @@
   color: #fff;
 }
 .fc-hero-green {
-  background: linear-gradient(135deg, #2E6B4A 0%, #17452E 100%);
+  background: linear-gradient(135deg, #4F6B58 0%, #26382E 100%);
 }
 .fc-hero-amber {
   background: linear-gradient(135deg, #D97A2E 0%, #A9520F 100%);
@@ -121,7 +121,7 @@
 .fc-stat-n {
   font-size: 36rpx;
   font-weight: 700;
-  color: #2E6B4A;
+  color: #4F6B58;
 }
 .fc-stat-l {
   margin-top: 8rpx;
@@ -198,7 +198,7 @@
   gap: 10rpx;
   font-size: 25rpx;
   font-weight: 600;
-  color: #2E6B4A;
+  color: #4F6B58;
 }
 .fc-note-ic {
   width: 30rpx;

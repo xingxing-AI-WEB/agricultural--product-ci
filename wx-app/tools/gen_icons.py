@@ -71,7 +71,7 @@ STROKE_ICONS = {
 
 COLORS = {
     "ink": "#26231E", "ink2": "#6F6A5E", "ink3": "#A8A294", "white": "#FFFFFF",
-    "green": "#2E6B4A", "green300": "#7DBB99", "amber": "#E8933F", "amber600": "#D97A2E",
+    "green": "#4F6B58", "green300": "#93AB9E", "amber": "#E8933F", "amber600": "#D97A2E",
     "amber700": "#C96A20", "brown": "#8A7A4F", "brown2": "#8A7452", "gray": "#6F6A5E",
     "honey": "#D98E2B", "red": "#D64541", "gold": "#F2C879",
 }

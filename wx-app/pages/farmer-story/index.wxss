@@ -9,7 +9,7 @@
   margin: 4rpx 27rpx 0;
   padding: 42rpx 31rpx 35rpx;
   border-radius: 35rpx;
-  background: linear-gradient(150deg, #2E6B4A, #17452E);
+  background: linear-gradient(150deg, #4F6B58, #26382E);
   color: #fff;
   text-align: center;
 }
@@ -138,7 +138,7 @@
   gap: 12rpx;
   margin: 31rpx 27rpx 0;
   padding: 23rpx;
-  background: #E4F1E9;
+  background: #E6EDE7;
   border-radius: 23rpx;
 }
 .fs-notice-ic {
@@ -150,7 +150,7 @@
 .fs-notice text {
   flex: 1;
   font-size: 21rpx;
-  color: #2E6B4A;
+  color: #4F6B58;
   line-height: 1.7;
 }
 
@@ -166,10 +166,10 @@
 .fs-fail-btn {
   display: inline-block;
   margin-top: 30rpx;
-  background: linear-gradient(135deg, #3E8E5F 0%, #2E6B4A 58%, #265C40 100%);
+  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
   color: #fff;
   border-radius: 999rpx;
   padding: 15rpx 46rpx;
   font-size: 25rpx;
-  box-shadow: 0 8rpx 20rpx rgba(23, 69, 46, 0.26);
+  box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
 }

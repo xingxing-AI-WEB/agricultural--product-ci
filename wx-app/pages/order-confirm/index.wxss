@@ -28,8 +28,8 @@
     #E8933F 18rpx,
     transparent 18rpx,
     transparent 30rpx,
-    #2E6B4A 30rpx,
-    #2E6B4A 48rpx,
+    #4F6B58 30rpx,
+    #4F6B58 48rpx,
     transparent 48rpx,
     transparent 60rpx
   );
@@ -40,7 +40,7 @@
   width: 56rpx;
   height: 56rpx;
   border-radius: 50%;
-  background: #2E6B4A;
+  background: #4F6B58;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -169,8 +169,8 @@
 .oc-row-hint {
   margin-left: 8rpx;
   font-size: 19rpx;
-  color: #2E6B4A;
-  background: #E4F1E9;
+  color: #4F6B58;
+  background: #E6EDE7;
   border-radius: 999rpx;
   padding: 3rpx 12rpx;
 }
@@ -241,11 +241,11 @@
   font-size: 22rpx;
 }
 .oc-submit {
-  background: linear-gradient(135deg, #3E8E5F 0%, #2E6B4A 58%, #265C40 100%);
+  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
   color: #fff;
   padding: 0 60rpx;
   flex-shrink: 0;
-  box-shadow: 0 8rpx 20rpx rgba(23, 69, 46, 0.26);
+  box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
 }
 
 /* ---------------- v0.4 履约方式 ---------------- */
@@ -271,7 +271,7 @@
 }
 .ff-shop-ic {
   font-size: 34rpx;
-  color: #2E6B4A;
+  color: #4F6B58;
 }
 .ff-shop-info {
   flex: 1;
@@ -298,8 +298,8 @@
   background: #FCFBF7;
 }
 .ff-item-on {
-  border-color: #2E6B4A;
-  background: #F2F8F4;
+  border-color: #4F6B58;
+  background: #F1F5F1;
 }
 .ff-item-off {
   opacity: 0.55;
@@ -314,8 +314,8 @@
   position: relative;
 }
 .ff-radio-on {
-  border-color: #2E6B4A;
-  background: #2E6B4A;
+  border-color: #4F6B58;
+  background: #4F6B58;
 }
 .ff-radio-on::after {
   content: '';
@@ -344,7 +344,7 @@
 .ff-fee {
   font-size: 23rpx;
   font-weight: 400;
-  color: #2E6B4A;
+  color: #4F6B58;
   margin-left: 12rpx;
 }
 .ff-desc {

@@ -52,8 +52,8 @@
 }
 .crow-tag {
   font-size: 18rpx;
-  color: #2E6B4A;
-  border: 1rpx solid #7DBB99;
+  color: #4F6B58;
+  border: 1rpx solid #93AB9E;
   border-radius: 8rpx;
   padding: 0 8rpx;
   flex-shrink: 0;
@@ -85,7 +85,7 @@
   width: 54rpx;
   height: 54rpx;
   border-radius: 50%;
-  background: #2E6B4A;
+  background: #4F6B58;
   display: flex;
   align-items: center;
   justify-content: center;

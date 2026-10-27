@@ -85,7 +85,7 @@
   font-size: 44rpx;
   font-weight: 700;
   letter-spacing: 4rpx;
-  color: #2E6B4A;
+  color: #4F6B58;
 }
 .ps-code-k {
   margin-top: 10rpx;
@@ -140,14 +140,14 @@
   border: 0;
 }
 .ps-btn-ghost {
-  color: #2E6B4A;
+  color: #4F6B58;
   background: #fff;
   border: 1rpx solid #DCE5DE;
 }
 .ps-btn-primary {
   color: #fff;
-  background: linear-gradient(135deg, #3E8E5F 0%, #2E6B4A 58%, #265C40 100%);
-  box-shadow: 0 8rpx 20rpx rgba(23, 69, 46, 0.26);
+  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
+  box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
 }
 .ps-btn.is-disabled {
   opacity: 0.6;

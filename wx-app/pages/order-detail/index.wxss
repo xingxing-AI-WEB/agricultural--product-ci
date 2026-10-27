@@ -12,9 +12,9 @@
   margin: 4rpx 27rpx 0;
   padding: 35rpx 31rpx;
   border-radius: 31rpx;
-  background: linear-gradient(150deg, #357A54 0%, #2E6B4A 46%, #17452E 100%);
+  background: linear-gradient(150deg, #5A7365 0%, #4F6B58 46%, #26382E 100%);
   color: #fff;
-  box-shadow: 0 12rpx 30rpx rgba(23, 69, 46, 0.2);
+  box-shadow: 0 12rpx 30rpx rgba(38, 56, 46, 0.2);
 }
 .od-head.tone-amber {
   background: linear-gradient(135deg, #E8933F, #C96A20);
@@ -91,8 +91,8 @@
   z-index: 2;
 }
 .trace-item.on .trace-dot {
-  background: #2E6B4A;
-  box-shadow: 0 0 0 6rpx rgba(46, 107, 74, 0.14);
+  background: #4F6B58;
+  box-shadow: 0 0 0 6rpx rgba(79, 107, 88, 0.14);
 }
 .trace-item::before {
   content: "";
@@ -190,7 +190,7 @@
 }
 .od-farmer {
   font-size: 20rpx;
-  color: #2E6B4A;
+  color: #4F6B58;
   margin-top: 6rpx;
 }
 .od-right {
@@ -287,11 +287,11 @@
   font-weight: 400;
 }
 .od-btn-primary {
-  background: linear-gradient(135deg, #3E8E5F 0%, #2E6B4A 58%, #265C40 100%);
+  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
   color: #fff;
   border-radius: 999rpx;
   font-weight: 600;
-  box-shadow: 0 8rpx 20rpx rgba(23, 69, 46, 0.26);
+  box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
 }
 
 /* ---------------- v0.4 社区履约 ---------------- */

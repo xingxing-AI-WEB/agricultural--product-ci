@@ -21,9 +21,9 @@
   margin: 23rpx 27rpx 0;
   border-radius: 31rpx;
   padding: 31rpx 33rpx 27rpx;
-  background: linear-gradient(150deg, #357A54 0%, #2E6B4A 46%, #17452E 100%);
+  background: linear-gradient(150deg, #5A7365 0%, #4F6B58 46%, #26382E 100%);
   color: #fff;
-  box-shadow: 0 14rpx 34rpx rgba(23, 69, 46, 0.22);
+  box-shadow: 0 14rpx 34rpx rgba(38, 56, 46, 0.22);
 }
 .st-card-lb {
   font-size: 23rpx;
@@ -147,7 +147,7 @@
 }
 .st-sec-more {
   font-size: 22rpx;
-  color: #2E6B4A;
+  color: #4F6B58;
 }
 .st-lite {
   padding: 30rpx 0;
@@ -212,8 +212,8 @@
   line-height: 56rpx;
   font-size: 23rpx;
   font-weight: 600;
-  color: #2E6B4A;
-  background: #EAF2EC;
+  color: #4F6B58;
+  background: #E9EFE9;
   border-radius: 999rpx;
   border: 0;
 }
@@ -279,8 +279,8 @@
   flex: 0 0 auto;
   font-size: 23rpx;
   font-weight: 600;
-  color: #2E6B4A;
-  background: #EAF2EC;
+  color: #4F6B58;
+  background: #E9EFE9;
   border-radius: 999rpx;
   padding: 12rpx 30rpx;
 }
@@ -312,10 +312,10 @@
   font-size: 23rpx;
   font-weight: 600;
   color: #fff;
-  background: linear-gradient(135deg, #3E8E5F 0%, #2E6B4A 58%, #265C40 100%);
+  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
   border-radius: 999rpx;
   padding: 12rpx 32rpx;
-  box-shadow: 0 8rpx 20rpx rgba(23, 69, 46, 0.26);
+  box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
 }
 
 /* ---------- 最近流水 ---------- */
@@ -350,7 +350,7 @@
   flex: 0 0 auto;
   font-size: 26rpx;
   font-weight: 700;
-  color: #2E6B4A;
+  color: #4F6B58;
   font-variant-numeric: tabular-nums;
 }
 .st-tx-amt.is-out {
@@ -370,7 +370,7 @@
 .st-note-link {
   margin-top: 14rpx;
   font-size: 22rpx;
-  color: #2E6B4A;
+  color: #4F6B58;
   font-weight: 600;
 }
 
@@ -440,8 +440,8 @@
 }
 .st-modal-btn-primary {
   color: #fff;
-  background: linear-gradient(135deg, #3E8E5F 0%, #2E6B4A 58%, #265C40 100%);
-  box-shadow: 0 8rpx 20rpx rgba(23, 69, 46, 0.26);
+  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
+  box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
 }
 .st-modal-btn.is-disabled {
   opacity: 0.6;

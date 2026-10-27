@@ -393,7 +393,7 @@ Page({
         content: this.data.crossShopTip,
         showCancel: false,
         confirmText: '知道了',
-        confirmColor: '#2E6B4A',
+        confirmColor: '#4F6B58',
       });
       return;
     }

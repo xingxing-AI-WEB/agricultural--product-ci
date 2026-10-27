@@ -242,8 +242,8 @@
 
 .act.primary {
   color: #FFFFFF;
-  background: linear-gradient(135deg, #3E8E5F 0%, #2E6B4A 58%, #265C40 100%);
-  box-shadow: 0 10rpx 26rpx rgba(46, 107, 74, 0.42);
+  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
+  box-shadow: 0 10rpx 26rpx rgba(79, 107, 88, 0.42);
 }
 
 /* ---------------- 骨架 / 失败 / 空态 ---------------- */
@@ -296,6 +296,6 @@
   padding: 14rpx 44rpx;
   border-radius: 999rpx;
   border: 2rpx solid rgba(185, 210, 198, 0.55);
-  color: #D8E8DF;
+  color: #D9E2DA;
   font-size: 26rpx;
 }

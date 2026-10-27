@@ -40,7 +40,7 @@
 }
 
 .tabbar-it.on .tab-lb {
-  color: #2E6B4A;
+  color: #4F6B58;
   font-weight: 600;
 }
 

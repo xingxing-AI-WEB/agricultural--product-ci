@@ -20,9 +20,9 @@
   margin: 23rpx 27rpx 0;
   padding: 31rpx 33rpx 27rpx;
   border-radius: 31rpx;
-  background: linear-gradient(150deg, #357A54 0%, #2E6B4A 46%, #17452E 100%);
+  background: linear-gradient(150deg, #5A7365 0%, #4F6B58 46%, #26382E 100%);
   color: #fff;
-  box-shadow: 0 14rpx 34rpx rgba(23, 69, 46, 0.22);
+  box-shadow: 0 14rpx 34rpx rgba(38, 56, 46, 0.22);
 }
 .lv-card-hd {
   display: flex;
@@ -36,7 +36,7 @@
 .lv-card-btn {
   font-size: 21rpx;
   font-weight: 600;
-  color: #17452E;
+  color: #26382E;
   background: linear-gradient(135deg, #E4C37B 0%, #C9A24B 100%);
   box-shadow: 0 6rpx 16rpx rgba(168, 132, 47, 0.32);
   border-radius: 999rpx;
@@ -129,8 +129,8 @@
 }
 .lv-tab.on {
   color: #fff;
-  background: #2E6B4A;
-  border-color: #2E6B4A;
+  background: #4F6B58;
+  border-color: #4F6B58;
   font-weight: 600;
 }
 
@@ -186,7 +186,7 @@
   font-family: 'Songti SC', 'STSong', serif;
 }
 .lv-item-amt.in {
-  color: #2E6B4A;
+  color: #4F6B58;
 }
 .lv-item-amt.out {
   color: #A8A294;
@@ -231,7 +231,7 @@
   color: #6F6A5E;
 }
 .lv-note-link {
-  color: #2E6B4A;
+  color: #4F6B58;
   font-weight: 600;
 }
 

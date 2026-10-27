@@ -56,8 +56,8 @@
   color: #6F6A5E;
 }
 .fm-chip-green {
-  background: #E4F1E9;
-  color: #2E6B4A;
+  background: #E6EDE7;
+  color: #4F6B58;
 }
 
 /* ---------- 记录时间轴 ---------- */
@@ -91,8 +91,8 @@
   width: 23rpx;
   height: 23rpx;
   border-radius: 50%;
-  background: #7DBB99;
-  border: 5rpx solid #E4F1E9;
+  background: #93AB9E;
+  border: 5rpx solid #E6EDE7;
   box-sizing: content-box;
 }
 .fm-card {
@@ -123,14 +123,14 @@
   gap: 12rpx;
   margin-top: 10rpx;
   font-size: 23rpx;
-  color: #2E6B4A;
+  color: #4F6B58;
 }
 .fm-card-type {
   font-size: 19rpx;
   padding: 3rpx 14rpx;
   border-radius: 999rpx;
-  background: #E4F1E9;
-  color: #2E6B4A;
+  background: #E6EDE7;
+  color: #4F6B58;
 }
 .fm-card-ft {
   display: flex;

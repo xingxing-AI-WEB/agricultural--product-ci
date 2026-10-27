@@ -21,7 +21,7 @@
   height: 128rpx;
   margin: 0 auto 24rpx;
   border-radius: 50%;
-  background: linear-gradient(135deg, #2E6B4A, #17452E);
+  background: linear-gradient(135deg, #4F6B58, #26382E);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -105,7 +105,7 @@
 }
 
 .pr-v.strong {
-  color: #2E6B4A;
+  color: #4F6B58;
   font-size: 32rpx;
 }
 
@@ -157,15 +157,15 @@
 }
 
 .pr-act.ghost {
-  color: #2E6B4A;
+  color: #4F6B58;
   border: 2rpx solid #BFD3C7;
   background: transparent;
 }
 
 .pr-act.primary {
   color: #fff;
-  background: linear-gradient(135deg, #3E8E5F 0%, #2E6B4A 58%, #265C40 100%);
-  box-shadow: 0 8rpx 20rpx rgba(23, 69, 46, 0.26);
+  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
+  box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
 }
 
 /* 去订单详情：凭证页不留死胡同 */

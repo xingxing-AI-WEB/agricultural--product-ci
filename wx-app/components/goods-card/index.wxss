@@ -29,7 +29,7 @@
   position: absolute;
   left: 0;
   top: 15rpx;
-  background: #2E6B4A;
+  background: #4F6B58;
   color: #fff;
   font-size: 18rpx;
   padding: 6rpx 14rpx;
@@ -99,7 +99,7 @@
   width: 54rpx;
   height: 54rpx;
   border-radius: 50%;
-  background: #2E6B4A;
+  background: #4F6B58;
   display: flex;
   align-items: center;
   justify-content: center;

@@ -30,7 +30,7 @@ const C = {
   ink: '#3B352B',
   ink2: '#5C5449',
   ink3: '#8C897F',
-  brand: '#2E6B4A',
+  brand: '#4F6B58',
   white: '#FFFFFF',
 };
 

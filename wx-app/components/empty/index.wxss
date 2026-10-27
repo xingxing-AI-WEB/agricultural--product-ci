@@ -35,11 +35,11 @@
 
 .empty-btn {
   margin-top: 30rpx;
-  background: linear-gradient(135deg, #3E8E5F 0%, #2E6B4A 58%, #265C40 100%);
+  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
   color: #fff;
   border-radius: 999rpx;
   padding: 17rpx 50rpx;
   font-size: 25rpx;
   font-weight: 600;
-  box-shadow: 0 8rpx 20rpx rgba(23, 69, 46, 0.26);
+  box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
 }

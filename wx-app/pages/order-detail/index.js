@@ -203,7 +203,7 @@ Page({
       wx.showModal({
         title: '取消订单',
         content: '取消后库存将被释放，确定取消吗？',
-        confirmColor: '#2E6B4A',
+        confirmColor: '#4F6B58',
         success: function (res) {
           if (!res.confirm) return;
           // 失败提示由 request 层统一 toast，这里只兜底防 unhandled
@@ -220,7 +220,7 @@ Page({
       wx.showModal({
         title: '确认收货',
         content: '确认已收到商品？',
-        confirmColor: '#2E6B4A',
+        confirmColor: '#4F6B58',
         success: function (res) {
           if (!res.confirm) return;
           api.confirmOrder({ orderNo: orderNo }).then(function () {

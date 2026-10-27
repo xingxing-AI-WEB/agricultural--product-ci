@@ -297,7 +297,7 @@ Page({
       title: '联系客服',
       content: '客服热线：400-000-0000\n服务时间 9:00 - 21:00',
       confirmText: '拨打',
-      confirmColor: '#2E6B4A',
+      confirmColor: '#4F6B58',
       success: function (res) {
         if (!res.confirm) return;
         wx.makePhoneCall({ phoneNumber: '4000000000' }).catch(function () {});

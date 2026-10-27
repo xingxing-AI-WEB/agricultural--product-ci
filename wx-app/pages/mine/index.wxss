@@ -5,7 +5,7 @@
 
 /* ---------------- 头部 ---------------- */
 .mine-head {
-  background: linear-gradient(150deg, #357A54 0%, #2E6B4A 46%, #17452E 100%);
+  background: linear-gradient(150deg, #5A7365 0%, #4F6B58 46%, #26382E 100%);
   color: #fff;
   padding-left: 35rpx;
   padding-right: 35rpx;
@@ -192,9 +192,9 @@
   font-weight: 400;
 }
 .dlg-btn-green {
-  background: linear-gradient(135deg, #3E8E5F 0%, #2E6B4A 58%, #265C40 100%);
+  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
   color: #fff;
-  box-shadow: 0 8rpx 20rpx rgba(23, 69, 46, 0.26);
+  box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
 }
 .dlg-btn-dis {
   opacity: 0.5;
@@ -364,7 +364,7 @@
   margin: 0 27rpx 23rpx;
   padding: 25rpx 27rpx;
   border-radius: 27rpx;
-  background: linear-gradient(135deg, #3E8E5F 0%, #2E6B4A 100%);
+  background: linear-gradient(135deg, #62826F 0%, #4F6B58 100%);
 }
 .mine-farmer-ic {
   width: 76rpx;
@@ -424,6 +424,6 @@
 .mine-foot-brand {
   font-size: 28rpx;
   font-weight: 700;
-  color: #2E6B4A;
+  color: #4F6B58;
   margin-bottom: 6rpx;
 }

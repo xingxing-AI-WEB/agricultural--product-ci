@@ -48,18 +48,18 @@
   height: 76rpx;
   padding: 0 46rpx;
   border-radius: 999rpx;
-  background: linear-gradient(135deg, #3E8E5F 0%, #2E6B4A 58%, #265C40 100%);
+  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
   color: #fff;
   font-size: 27rpx;
   font-weight: 600;
-  box-shadow: 0 8rpx 20rpx rgba(23, 69, 46, 0.26);
+  box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
 }
 
 /* ---------- 汇总卡 ---------- */
 .fi-sum {
   border-radius: 31rpx;
   padding: 31rpx;
-  background: linear-gradient(135deg, #2E6B4A 0%, #17452E 100%);
+  background: linear-gradient(135deg, #4F6B58 0%, #26382E 100%);
   color: #fff;
 }
 .fi-sum-lb {
@@ -112,9 +112,9 @@
   color: #6F6A5E;
 }
 .fi-tab.on {
-  background: #E4F1E9;
-  border-color: #7DBB99;
-  color: #2E6B4A;
+  background: #E6EDE7;
+  border-color: #93AB9E;
+  color: #4F6B58;
   font-weight: 600;
 }
 
@@ -178,8 +178,8 @@
   border-radius: 999rpx;
 }
 .fi-tag-green {
-  background: #E4F1E9;
-  color: #2E6B4A;
+  background: #E6EDE7;
+  color: #4F6B58;
 }
 .fi-tag-amber {
   background: #FBEEDD;
