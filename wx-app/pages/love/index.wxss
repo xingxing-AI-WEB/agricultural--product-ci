@@ -232,3 +232,9 @@
   color: #2E6B4A;
   font-weight: 600;
 }
+
+/* 自定义 TabBar 是 fixed 浮层（100rpx + 安全区）：
+   底部垫块把最后一条流水与规则说明抬出页签区，否则滚到底也会被压住 */
+.pb-bar {
+  height: calc(env(safe-area-inset-bottom) + 120rpx);
+}

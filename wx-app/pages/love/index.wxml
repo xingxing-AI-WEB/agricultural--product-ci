@@ -1,5 +1,5 @@
 <view class="page">
-  <nav-bar mode="title" title="我的爱心值" back="{{true}}" bg="#FFFFFF" />
+  <nav-bar mode="title" title="我的爱心" bg="#FFFFFF" />
 
   <view wx:if="{{loading}}" class="lv-body">
     <view class="lv-sk sk"></view>

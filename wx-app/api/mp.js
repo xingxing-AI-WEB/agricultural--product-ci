@@ -23,11 +23,12 @@ module.exports = {
   getRecommend: function (params) {
     return http.get('/api/mp/home/recommend', params);
   },
-
-  /* ---------------- 分类 / 商品 ---------------- */
-  getCategoryList: function () {
-    return http.get('/api/mp/category/list');
+  /** 故事流（原型 v2 首页）：一次拿全量，前端本地轮换 */
+  getStoryFeed: function () {
+    return http.get('/api/mp/story/feed');
   },
+
+  /* ---------------- 商品 ---------------- */
   getGoodsList: function (params) {
     return http.get('/api/mp/goods/list', params);
   },
@@ -46,28 +47,6 @@ module.exports = {
   },
   getFarmerDetail: function (params) {
     return http.get('/api/mp/farmer/detail', params);
-  },
-
-  /* ---------------- 搜索 ---------------- */
-  getHotKeywords: function () {
-    return http.get('/api/mp/search/hot');
-  },
-
-  /* ---------------- 购物车 ---------------- */
-  getCartList: function () {
-    return http.get('/api/mp/cart/list');
-  },
-  addCart: function (data) {
-    return http.post('/api/mp/cart/add', data, { silent: true });
-  },
-  updateCart: function (data) {
-    return http.post('/api/mp/cart/update', data, { silent: true });
-  },
-  checkCart: function (data) {
-    return http.post('/api/mp/cart/check', data, { silent: true });
-  },
-  getCartCount: function () {
-    return http.get('/api/mp/cart/count', null, { silent: true });
   },
 
   /* ---------------- 用户 ---------------- */
@@ -168,9 +147,6 @@ module.exports = {
     return http.get('/api/mp/home/nearby', params);
   },
   /** 门店列表：支持 tier / shopType / keyword / radius 筛选 */
-  getShopList: function (params) {
-    return http.get('/api/mp/shop/list', params);
-  },
   /** 门店详情 + 在售商品 */
   getShopDetail: function (params) {
     return http.get('/api/mp/shop/detail', params);

@@ -9,7 +9,6 @@
  */
 
 const api = require('../../api/mp');
-const cart = require('../../store/cart');
 const money = require('../../utils/money');
 const track = require('../../utils/track');
 const config = require('../../config/index');
@@ -48,7 +47,6 @@ Page({
     farmer: null,
     qty: 1,
     maxQty: 99,
-    cartCount: 0,
   },
 
   onLoad: function (query) {
@@ -62,7 +60,6 @@ Page({
   },
 
   onShow: function () {
-    this.setData({ cartCount: cart.count() });
   },
 
   onUnload: function () {
@@ -130,7 +127,6 @@ Page({
           shopId: Number(d.shopId || 0),
           fulfillTypes: d.fulfillTypes || [],
           maxQty: Math.max(1, Math.min(config.const.MAX_CART_QTY, sku.stock)),
-          cartCount: cart.count(),
         });
         track.track('goods_detail_view', { goodsId: d.goodsId, from: self.data.from }, 'goods-detail');
       })
@@ -221,32 +217,6 @@ Page({
     return false;
   },
 
-  onAddCart: function () {
-    const sku = this.currentSku();
-    if (!sku) return;
-    if (skulessGuard(this.data)) return;
-    if (this.soldOutToast()) return;
-    cart.add(
-      {
-        goodsId: this.data.goodsId,
-        skuId: sku.skuId,
-        spec: sku.spec,
-        price: sku.price,
-        stock: sku.stock,
-        name: this.data.name,
-        image: this.data.images[0] || '',
-        farmerName: this.data.farmer ? this.data.farmer.name : '',
-        tag: this.data.tags[0] || '',
-        shopId: this.data.shopId || 0,
-        fulfillTypes: this.data.fulfillTypes || [],
-      },
-      this.data.qty
-    );
-    this.setData({ cartCount: cart.count() });
-    track.track('add_to_cart', { goodsId: this.data.goodsId, skuId: sku.skuId, qty: this.data.qty, from: 'detail' }, 'goods-detail');
-    wx.showToast({ title: '已加入购物车 · ' + this.data.name, icon: 'none', duration: 1800 });
-  },
-
   onBuyNow: function () {
     const sku = this.currentSku();
     if (!sku) return;
@@ -262,10 +232,6 @@ Page({
         '&qty=' +
         this.data.qty,
     });
-  },
-
-  onGoCart: function () {
-    wx.switchTab({ url: '/pages/cart/index' });
   },
 
   onService: function () {

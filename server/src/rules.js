@@ -129,6 +129,8 @@ function briefGoods(g, d) {
   const stock = Number(g.stock || 0);
   return {
     goodsId: g.goodsId,
+    // 卡片要能跳回「她的店」：用 farmerId，别用 farmerName 反查（同名会串）
+    farmerId: Number(g.farmerId || 0),
     name: g.name,
     categoryKey: g.categoryKey,
     price: g.price,

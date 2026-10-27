@@ -16,6 +16,8 @@ const money = require('../../utils/money');
 const track = require('../../utils/track');
 const util = require('../../utils/util');
 
+const TAB_PAGES = ['/pages/home/index', '/pages/love/index', '/pages/mine/index'];
+
 Page({
   data: {
     statusBarHeight: 20,
@@ -267,10 +269,10 @@ Page({
     wx.navigateTo({ url: '/pages/order-list/index?status=' + key });
   },
 
-  /** 头部爱心值数字 → 爱心值账户页 */
+  /** 头部爱心值数字 → 爱心值账户页（v2 起是 TabBar 页，必须 switchTab） */
   onLoveTap: function () {
     track.track('mine_love_click', {}, 'mine');
-    wx.navigateTo({ url: '/pages/love/index' });
+    wx.switchTab({ url: '/pages/love/index' });
   },
 
   onFunctionTap: function (e) {
@@ -279,6 +281,11 @@ Page({
     if (!item.url) {
       if (item.key === 'help') return this.onHelpTap();
       wx.navigateTo({ url: '/pages/about/index' });
+      return;
+    }
+    // TabBar 页只能用 switchTab，用 navigateTo 会静默失败
+    if (TAB_PAGES.indexOf(item.url) > -1) {
+      wx.switchTab({ url: item.url });
       return;
     }
     wx.navigateTo({ url: item.url });

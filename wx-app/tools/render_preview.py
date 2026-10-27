@@ -571,26 +571,20 @@ def brief(g):
 
 
 GOODS_BRIEF = [brief(g) for g in D['GOODS']]
-NAVS = [{'categoryKey': c['categoryKey'], 'name': c['name']} for c in D['CATEGORIES']]
-NAV_ICON = {'veg': ('cat-veg', 'green', '#E4F1E9'), 'fruit': ('cat-fruit', 'amber600', '#FBEEE0'),
-            'grain': ('cat-grain', 'brown', '#EFEBDD'), 'egg': ('cat-egg', 'amber700', '#FBEEDD'),
-            'dry': ('cat-dry', 'gray', '#EDE9DE'), 'honey': ('cat-honey', 'honey', '#FDF3DC'),
-            'hand': ('cat-hand', 'brown2', '#EFE9DC')}
-navs = []
-for n in NAVS:
-    ic, col, bg = NAV_ICON[n['categoryKey']]
-    navs.append({'categoryKey': n['categoryKey'], 'name': n['name'], 'icon': ic, 'iconColor': col, 'bg': bg})
-navs.append({'categoryKey': '', 'name': '更多', 'icon': 'cat-more', 'iconColor': 'ink3', 'bg': '#EFEBE0'})
 
-CART_ITEMS = [
-    {'cartId': 'c1', 'goodsId': 1, 'skuId': 101, 'name': D['GOODS'][0]['name'], 'spec': '3斤装',
-     'image': D['GOODS'][0]['mainImage'], 'price': 1280, 'priceText': '12.80', 'qty': 2, 'checked': True, 'invalid': False},
-    {'cartId': 'c2', 'goodsId': 5, 'skuId': 501, 'name': D['GOODS'][4]['name'], 'spec': '30枚装',
-     'image': D['GOODS'][4]['mainImage'], 'price': 2580, 'priceText': '25.80', 'qty': 1, 'checked': True, 'invalid': False},
-    {'cartId': 'c3', 'goodsId': 9, 'skuId': 901, 'name': D['GOODS'][8]['name'], 'spec': '1.5斤装',
-     'image': D['GOODS'][8]['mainImage'], 'price': 690, 'priceText': '6.90', 'qty': 1, 'checked': False,
-     'invalid': True, 'priceChanged': True},
-]
+# 首页故事流（原型 v2）：拿农户种子数据 + 各自首个商品主图当分镜，
+# 与后端 GET /api/mp/story/feed 的字段一一对应（story / coverImage / goodsCount / minPriceFen）
+STORY_FEED = []
+for _f in D['FARMERS']:
+    _mine = [g for g in D['GOODS'] if g['farmerId'] == _f['farmerId']]
+    if not _mine:
+        continue
+    STORY_FEED.append({
+        'farmerId': _f['farmerId'], 'name': _f['name'], 'region': _f['regionFull'],
+        'disabilityType': _f['disabilityType'], 'businessType': _f['businessType'],
+        'story': _f['story'], 'coverImage': _mine[0]['mainImage'],
+        'goodsCount': len(_mine), 'minPriceFen': min(g['price'] for g in _mine),
+    })
 
 PROFILE = {'nickname': '爱心用户 1234', 'avatar': '', 'roleTag': '助残同行者',
            'loveOrderCount': 8, 'couponCount': 2, 'lovePoint': 126}
@@ -645,23 +639,15 @@ DETAIL_SOLDOUT_DATA = dict(
 )
 
 PAGE_DATA = {
+    # 首页 = 故事流（原型 v2）：没有 banner / 分类九宫格 / 搜索框 / 种草列表，
+    # 只有「一条故事 + 分段进度 + 两个按钮」。extra 的两种态在 EXTRA_STATES 里补。
     'pages/home/index': {
-        'banners': D['BANNERS'], 'bannerIndex': 0, 'bannerAutoplay': False, 'navs': navs,
-        'stat': {'incomeTotal': D['PLATFORM_STAT']['incomeTotal'], 'farmerCount': 46, 'villageCount': 12},
-        'statFailed': False, 'incomeWan': '128', 'charity': D['CHARITY_ZONE'],
-        'goods': GOODS_BRIEF[:6], 'pageNum': 1, 'hasMore': True, 'listLoading': False,
-        'listFailed': False, 'firstLoading': False, 'unread': 2,
-    },
-    'pages/category/index': {
-        'categories': D['CATEGORIES'], 'currentKey': 'veg', 'currentName': '时令蔬菜',
-        'heroImage': D['CATEGORIES'][0]['heroImage'], 'goods': [g for g in GOODS_BRIEF if g['goodsId'] in (1, 2, 9)],
-        'loading': False, 'failed': False, 'contentHeight': 1240,
+        'loading': False, 'failed': False,
+        'stories': STORY_FEED, 'total': len(STORY_FEED),
+        'index': 0, 'current': STORY_FEED[0] if STORY_FEED else None,
+        'statusBarHeight': 44, 'showWho': True, 'unread': 2,
     },
     'pages/goods-detail/index': DETAIL_DATA,
-    'pages/cart/index': {
-        'list': CART_ITEMS, 'totalText': '38.60', 'selCount': 2, 'allChecked': False,
-        'cartCount': 3, 'manage': False, 'loaded': True, 'undoItem': None,
-    },
     'pages/mine/index': {
         'statusBarHeight': 44 * PX2, 'navBarHeight': 44 * PX2, 'profile': PROFILE, 'badges': BADGES,
         'farmerTag': '已认证', 'farmerDesc': '查看收益账单与材料访问记录',
@@ -888,34 +874,8 @@ _SHOP = dict(SHOPS[0]) if SHOPS else {
     'deliveryFeeFen': 300, 'freeDeliveryFen': 4900, 'deliveryRangeM': 2000,
 }
 
-# 门店列表页：距离分层是 M2 的核心，preview 必须能看到 tier / distanceText 真实分层
-_PREVIEW_SHOPS = []
-for _s in SHOPS[:4]:
-    _row = dict(_s)
-    _row['distanceText'] = '480m'
-    _row['tier'] = 0
-    _row['tierLabel'] = '1km 内'
-    _row['score'] = 4.8
-    _row['soldCount'] = 320
-    _PREVIEW_SHOPS.append(_row)
-if len(_PREVIEW_SHOPS) > 1:
-    _PREVIEW_SHOPS[1].update({'distanceText': '1.7km', 'tier': 1, 'tierLabel': '1-2km'})
-if len(_PREVIEW_SHOPS) > 2:
-    _PREVIEW_SHOPS[2].update({'distanceText': '2.6km', 'tier': 2, 'tierLabel': ''})
-
-PAGE_DATA['pages/shop-list/index'] = {
-    'loading': False, 'failed': False, 'firstLoading': False,
-    'title': '附近门店', 'keyword': '', 'locText': '长沙市 · 岳麓区', 'locDenied': False,
-    'radiusM': 2000, 'total': len(_PREVIEW_SHOPS), 'tier': '', 'shopType': '',
-    'tiers': [{'key': '', 'name': '全部', 'count': len(_PREVIEW_SHOPS)},
-              {'key': '0', 'name': '1km 内', 'count': 1},
-              {'key': '1', 'name': '1-2km', 'count': 1},
-              {'key': '2', 'name': '2km 外', 'count': 1}],
-    'types': [{'shopType': 1, 'name': '社区水果店'}, {'shopType': 2, 'name': '便利店'},
-              {'shopType': 3, 'name': '农场直供点'}, {'shopType': 4, 'name': '社区自提点'}],
-    'shops': _PREVIEW_SHOPS,
-}
-
+# 门店列表页已下线（原型 v2 不做主动找货），这里保留 shop-detail 的数据：
+# 「她的店」页面仍然复用门店卡片与履约信息。
 PAGE_DATA['pages/shop-detail/index'] = {
     'loading': False, 'failed': False,
     # 该页把 shop 摊平成同级字段（wxml 直接读 canPickup / hoursText ...），不是 shop.xxx
@@ -924,7 +884,8 @@ PAGE_DATA['pages/shop-detail/index'] = {
     'deliveryFeeText': '¥3.00', 'pickupFeeText': '免配送费', 'deliveryRangeText': '2km 内配送',
     'hoursText': '07:00-22:00', 'scoreText': '4.8', 'soldText': '已售 320', 'goodsCount': 4,
     'address': '岳麓区麓山南路 168 号', 'distanceText': '480m', 'tierLabel': '1km 内',
-    'shop': dict(_PREVIEW_SHOPS[0], intro='门店自营水果，当天采摘当日达'),
+    'shop': dict(_SHOP, distanceText='480m', tier=0, tierLabel='1km 内',
+                 score=4.8, soldCount=320, intro='门店自营水果，当天采摘当日达'),
     'goods': [dict(GOODS_BRIEF[0], priceText='29.90', origin='江西赣州'),
               dict(GOODS_BRIEF[1], priceText='24.90', origin='海南三亚')],
 }
@@ -1064,15 +1025,14 @@ _ADDR = [
 
 PAGE_DATA['pages/goods-detail-soldout/index'] = DETAIL_SOLDOUT_DATA
 
+# 「她的产品」：从「她的店」点「全部 N 件」进来，只按 farmerId 列货。
+# 没有分类 chips / 搜索 / 排序 —— 这几块 UI 随分类页一起下线了。
 PAGE_DATA['pages/goods-list/index'] = {
     'loading': False, 'failed': False, 'firstLoading': False,
-    'categories': [{'categoryKey': c['categoryKey'], 'name': c['name']} for c in D['CATEGORIES']],
-    'categoryKey': 'fruit', 'sort': 'all',
-    'sorts': [{'key': 'all', 'name': '综合'}, {'key': 'sales', 'name': '销量'},
-              {'key': 'price', 'name': '价格'}],
+    'farmerId': 1, 'farmerName': D['FARMERS'][0]['name'] if D['FARMERS'] else '',
+    'title': '她的产品',
     'goods': [dict(GOODS_BRIEF[0], priceText='%.2f' % (GOODS_BRIEF[0]['price'] / 100)),
               dict(GOODS_BRIEF[1], priceText='%.2f' % (GOODS_BRIEF[1]['price'] / 100))],
-    'title': '全部商品',
     'pageNum': 1, 'hasMore': True,
 }
 
@@ -1107,26 +1067,6 @@ PAGE_DATA['pages/message/index'] = {
     ],
 }
 
-PAGE_DATA['pages/search/index'] = {
-    'loading': False, 'failed': False, 'keyword': '脐橙', 'searched': False,
-    'history': ['脐橙', '土蜂蜜', '五常大米'],
-    'hots': [{'keyword': '脐橙', 'countText': '1.2万'}, {'keyword': '土蜂蜜', 'countText': '8600'},
-             {'keyword': '五常大米', 'countText': '7200'}],
-    'goods': [dict(GOODS_BRIEF[0], priceText='%.2f' % (GOODS_BRIEF[0]['price'] / 100))],
-}
-
-# 搜索·结果态：走 wx:else 分支（结果头 + 商品网格 + 到底提示），默认态完全不渲染
-PAGE_DATA['pages/search-result/index'] = {
-    'loading': False, 'failed': False, 'keyword': '脐橙', 'searched': True,
-    'hasMore': False,
-    'history': ['脐橙', '土蜂蜜', '五常大米'],
-    'hots': [],
-    'goods': [
-        dict(GOODS_BRIEF[0], priceText='%.2f' % (GOODS_BRIEF[0]['price'] / 100)),
-        dict(GOODS_BRIEF[1], priceText='%.2f' % (GOODS_BRIEF[1]['price'] / 100)),
-    ],
-}
-
 PAGE_DATA['pages/farmer-story/index'] = {
     'loading': False,
     'farmer': {
@@ -1152,6 +1092,13 @@ PAGE_DATA['pages/refund-apply/index'] = {
     },
 }
 
+# 故事流空态：所有农户都没在售商品。默认态永远不会走这条分支，
+# 不给第二份数据，「暂时还没有故事」这屏就没人核对过。
+PAGE_DATA['pages/home-empty/index'] = dict(
+    PAGE_DATA['pages/home/index'],
+    stories=[], total=0, index=0, current=None, showWho=False,
+)
+
 
 def _registered_pages():
     """从 app.json 读真实注册的页面，避免 PAGES 清单与实际注册脱节。"""
@@ -1163,18 +1110,18 @@ def _registered_pages():
 # 曾经这里手写一份顺序、shoot_preview.py 又硬编码另一份名字列表，
 # 两边不一致导致截图文件名与内容整体错位 —— 现在只保留 app.json 这一个事实源。
 PAGE_LABELS = {
-    'pages/home/index': '首页', 'pages/category/index': '分类', 'pages/cart/index': '购物车',
-    'pages/mine/index': '我的', 'pages/goods-list/index': '商品列表', 'pages/goods-detail/index': '商品详情',
-    'pages/shop-list/index': '附近门店', 'pages/shop-detail/index': '门店详情',
+    'pages/home/index': '故事', 'pages/mine/index': '我的',
+    'pages/goods-list/index': '她的产品', 'pages/goods-detail/index': '商品详情',
+    'pages/shop-detail/index': '门店详情',
     'pages/order-confirm/index': '确认订单', 'pages/order-list/index': '我的订单',
     'pages/order-detail/index': '订单详情', 'pages/refund-apply/index': '申请售后',
-    'pages/search/index': '搜索', 'pages/farmer-list/index': '助残专区',
+    'pages/farmer-list/index': '助残专区',
     'pages/farmer-story/index': '农户故事', 'pages/address-list/index': '地址管理',
     'pages/address-edit/index': '编辑地址', 'pages/message/index': '消息中心',
     'pages/farmer-center/index': '农户中心', 'pages/farmer-apply/index': '农户认证',
     'pages/farmer-income/index': '收益账单', 'pages/farmer-material-log/index': '材料访问记录',
     'pages/distribute/index': '我的分销',
-    'pages/love/index': '我的爱心值',
+    'pages/love/index': '我的爱心',
     'pages/about/index': '关于我们',
 }
 PAGES = [(p, PAGE_LABELS.get(p, p.split('/')[1])) for p in _registered_pages()]
@@ -1190,18 +1137,22 @@ EXTRA_STATES = [
      'pages/goods-detail/index'),
     ('pages/order-confirm-deduct/index', '确认订单·自购抵扣',
      'pages/order-confirm/index'),
-    # 搜索页默认态是「未搜索」：历史 + 热搜。结果态整块在 wx:else 里，
-    # 不给第二份数据就永远没人核对过结果列表与「到底啦」提示。
-    ('pages/search-result/index', '搜索·结果态',
-     'pages/search/index'),
+    # 首页故事流的三态里，「加载失败 / 还没有故事」只有 wx:elif/else 分支才渲染，
+    # 默认有故事态永远看不到，必须单独出一份
+    ('pages/home-empty/index', '故事·空态',
+     'pages/home/index'),
 ]
 
 # 结构天生就短的页面：表单、单一列表、纯提示页。用 1500B 阈值量它们没有意义，
-# 但也不能一律放过 —— 只要白名单里的页面渲染出来的关键文案对不上，仍然报错。
+# 但也不能一律放过 —— 所以白名单不是「免检」而是「改查关键文案」：
+# 每条写清为什么短 + 渲染结果里必须出现的文案，文案对不上照样报错。
+# 这样纯提示页（如故事流空态，只有两行字 < 600B）不会被长度误判成空白。
 SHORT_PAGE_OK = {
-    'pages/address-edit/index': '新增 / 编辑地址表单，4 行输入 + 开关 + 保存按钮',
-    # 默认态只有「搜索框 + 历史 + 热搜」三块，结果列表在 EXTRA_STATES 里单独核对
-    'pages/search/index': '搜索页未搜索态，纯入口页',
+    'pages/address-edit/index': ('新增 / 编辑地址表单，4 行输入 + 开关 + 保存按钮', ['保存']),
+    # 分类 / 搜索 / 排序全部下线后，这页就只剩一串商品 + 到底提示
+    'pages/goods-list/index': ('她的产品：单一商品列表，无筛选无搜索', ['她的产品']),
+    # 空态本就只有一句话 + 一行说明
+    'pages/home-empty/index': ('故事流空态，纯提示页', ['暂时还没有故事']),
 }
 
 
@@ -1280,14 +1231,15 @@ def build():
         ctx = wrap_ctx(PAGE_DATA.get(page, {}))
         body = render_nodes(tree['children'], ctx)
         tabbar = ''
-        if page in ('pages/home/index', 'pages/category/index', 'pages/cart/index', 'pages/mine/index'):
+        # 三个 tab 页才挂页签；自定义 TabBar 是 fixed 浮层，预览里必须一起渲染，
+        # 否则「按钮被页签压住」这类问题截图看不出来
+        TAB_INDEX = {'pages/home/index': 0, 'pages/love/index': 1, 'pages/mine/index': 2}
+        if page in TAB_INDEX:
             tb = load_component('tabbar')
-            sel = {'pages/home/index': 0, 'pages/category/index': 1, 'pages/cart/index': 2, 'pages/mine/index': 3}[page]
             tabbar = render_nodes(tb["children"], wrap_ctx({
-                'selected': sel, 'cartCount': 3,
-                'list': [{'pagePath': '/pages/home/index', 'text': '首页', 'icon': 'home'},
-                         {'pagePath': '/pages/category/index', 'text': '分类', 'icon': 'grid'},
-                         {'pagePath': '/pages/cart/index', 'text': '购物车', 'icon': 'cart'},
+                'selected': TAB_INDEX[page],
+                'list': [{'pagePath': '/pages/home/index', 'text': '故事', 'icon': 'leaf'},
+                         {'pagePath': '/pages/love/index', 'text': '我的爱心', 'icon': 'star'},
                          {'pagePath': '/pages/mine/index', 'text': '我的', 'icon': 'user'}],
             }))
         frames.append(
@@ -1410,13 +1362,16 @@ def check(frames):
         if n:
             problems.append(f'{n} 张图缺 src')
         # 长度只能证明「渲染了东西」，不能证明「渲染对了」。表单页天然短，
-        # 已在 SHORT_PAGE_OK 里声明的走低水位（600B）兜底，防止真的渲染成空白。
-        short_ok = SHORT_PAGE_OK.get(page)
+        # 已在 SHORT_PAGE_OK 里声明的页改查关键文案 —— 文案对得上就放行，
+        # 对不上就报错，比一律按字节数卡更准（纯提示页只有两行字）。
+        short_ok, short_must = SHORT_PAGE_OK.get(page, (None, []))
         if len(frag) < 1500:
             if not short_ok:
                 problems.append(f'内容过短({len(frag)}B)')
-            elif len(frag) < 600:
-                problems.append(f'渲染疑似空白({len(frag)}B < 短页下限 600B)')
+            else:
+                miss = [t for t in short_must if t not in frag]
+                if miss:
+                    problems.append(f'短页关键文案缺失({"/".join(miss)})')
         if problems:
             bad += 1
         note = '  （已声明为短页）' if (short_ok and not problems) else ''

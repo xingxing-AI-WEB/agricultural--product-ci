@@ -72,6 +72,13 @@ Page({
     this.load(true);
   },
 
+  /** v2 起爱心值是 TabBar 第二页：同步选中态（不设的话切回来高亮会停在上一个 tab） */
+  onShow: function () {
+    if (typeof this.getTabBar === 'function' && this.getTabBar()) {
+      this.getTabBar().setData({ selected: 1 });
+    }
+  },
+
   onUnload: function () {
     track.flushOnUnload();
   },

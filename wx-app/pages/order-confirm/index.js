@@ -1,6 +1,6 @@
 /**
  * 下单确认
- * - 来源：from=cart（购物车勾选项）/ from=buynow（单品直购）
+ * - 来源：from=buynow（单品直购）。v2 起没有购物车，所有入口都是直购
  * - v0.4 社区电商：商品挂门店，下单必须选择「到店自提 / 商家配送」，
  *   费用与可用性由服务端口径决定（旧快递运费路径已移除）
  * - 防重复提交：按钮 loading + 幂等 token
@@ -9,7 +9,6 @@
 
 const api = require('../../api/mp');
 const auth = require('../../utils/auth');
-const cart = require('../../store/cart');
 const config = require('../../config/index');
 const money = require('../../utils/money');
 const track = require('../../utils/track');
@@ -17,7 +16,7 @@ const location = require('../../utils/location');
 
 Page({
   data: {
-    from: 'cart',
+    from: 'buynow',
     items: [],
     address: null,
     totalText: '0.00',
@@ -55,7 +54,7 @@ Page({
 
   onLoad: function (query) {
     const q = query || {};
-    this._from = q.from || 'cart';
+    this._from = q.from || 'buynow';
     this._buyNow = {
       goodsId: q.goodsId || '',
       skuId: q.skuId || '',
@@ -115,25 +114,10 @@ Page({
         });
     }
 
-    const sel = cart.selectedItems().map(function (i) {
-      return {
-        goodsId: i.goodsId,
-        skuId: i.skuId,
-        name: i.name,
-        spec: i.spec,
-        image: i.image,
-        price: i.price,
-        qty: i.qty,
-        priceText: money.fen2yuan(i.price),
-        shopId: i.shopId || 0,
-        isCommunity: !!i.isCommunity,
-        fulfillTypes: i.fulfillTypes || [],
-      };
-    });
-    this.setItems(sel);
-    // 本地购物车可能是「列表卡片快捷加购」来的（旧数据没有 shopId），
-    // 这里再按服务端口径刷一次门店归属/履约方式，避免误报「部分商品未关联门店」。
-    return this.refreshItemsFromServer();
+    // 没有购物车了：非直购入口一律当作缺参，别渲染一个空结算页
+    this.setData({ loading: false });
+    wx.showToast({ title: '商品信息缺失，请重新选择', icon: 'none' });
+    return Promise.resolve();
   },
 
   /** 用服务端口径（goods/batch）刷新购物车条目的门店归属 / 履约能力 / 实时价 */
@@ -397,28 +381,14 @@ Page({
   },
 
   /**
-   * 门店行点击：切换自提/配送门店
-   * 跳门店列表选店模式（select=1），选中后回传 shopId 并重载履约方案与金额
+   * 门店行点击
+   *
+   * v2 起没有门店列表页：一家农户就是一个发货点，门店跟着商品走（原型的「她的店」）。
+   * 所以这里不再提供换店 —— 换了店就不是她家的货了。点一下只说清楚这件事。
    */
   onShopTap: function () {
-    const self = this;
-    wx.navigateTo({
-      url: '/pages/shop-list/index?select=1',
-      events: {
-        selectShop: function (payload) {
-          const shopId = Number(payload && payload.shopId);
-          if (!shopId || shopId === self.data.shopId) return;
-          // 换店后旧门店信息先清空，避免闪现上一家的名称/距离
-          self.setData({
-            shopId: shopId,
-            shopName: '',
-            shopAddress: '',
-            distanceText: '',
-          });
-          self.loadFulfillOptions();
-        },
-      },
-    });
+    track.track('shop_row_tap', { shopId: this.data.shopId }, 'order-confirm');
+    wx.showToast({ title: '门店由商品归属决定，无需选择', icon: 'none' });
   },
 
   onSubmit: function () {
@@ -485,7 +455,6 @@ Page({
           from: self._from,
           fulfillType: res.fulfillType,
         }, 'order-confirm');
-        if (self._from === 'cart') cart.removeSelected();
         return self.mockPayOrRealPay(res);
       })
       .then(function (orderNo) {

@@ -5,6 +5,11 @@
  *   ① 买家主链路回归：商品 → 下单 → 支付 → 订单列表 / 详情 → 售后
  *   ② 农户侧新链路：未入驻 → 必填/材料校验 → 提交认证 → 待审核 → 运营审核通过
  *      → 已认证 → 收益账单（分页 / 筛选 / 汇总）→ 材料访问记录 → 合规断言
+ *   ③ 门店履约（自提 / 配送）与故事流：故事流每条都要有故事 + 主图 + 在售商品，
+ *      「看看她的店」按 farmerId 过滤不串店
+ *   ④ 一级分销（只记账）⑤ 爱心值账户 ⑥ 推广承诺与自购抵扣
+ *
+ * 原型 v2 起不再有购物车：下单只走单品直购，购物车相关断言随页面一起删除。
  *
  * 用法：node tools/smoke_mock.js
  */
@@ -261,9 +266,22 @@ const VALID = {
   assert.ok(home.data.nearCount >= 1, '1km 内门店数应 >= 1');
   ok('周边好店：召回 ' + home.data.list.length + ' 家（1km 内 ' + home.data.nearCount + ' / 1-2km ' + home.data.midCount + '），最近 ' + home.data.list[0].distanceText);
 
-  const shopList = await call('GET', '/api/mp/shop/list', { lng: 112.948, lat: 28.171, tier: 1 });
-  assert.ok(shopList.data.list.every(function (s) { return s.tier === 1; }), '分层筛选应只返回 1km 内门店');
-  ok('门店列表按 1km 分层筛选：' + shopList.data.total + ' 家');
+  /* 门店列表页已按原型 v2 砍掉（TabBar 只留故事 / 我的爱心 / 我的），
+     这里改验故事流：首屏唯一入口，每条必须能点进去、且点进去不是空店。 */
+  const feed = await call('GET', '/api/mp/story/feed');
+  assert.strictEqual(feed.code, 0, '故事流接口应成功');
+  assert.ok(feed.data.list.length > 0, '故事流应有内容');
+  assert.ok(feed.data.list.every(function (s) { return !!s.story; }), '每条故事都应有故事文案');
+  assert.ok(feed.data.list.every(function (s) { return s.goodsCount > 0; }), '没在售商品的农户不得进故事流');
+  assert.ok(feed.data.list.every(function (s) { return s.coverImage; }), '每条故事应有主图');
+  ok('故事流：' + feed.data.total + ' 条，全部有故事 / 主图 / 在售商品');
+
+  const one = feed.data.list[0];
+  const herGoods = await call('GET', '/api/mp/goods/list', { farmerId: one.farmerId, pageNum: 1, pageSize: 50 });
+  assert.ok(herGoods.data.list.length > 0, '「看看她的店」应能取到货');
+  assert.ok(herGoods.data.list.every(function (g) { return g.farmerId === one.farmerId; }),
+    'farmerId 过滤不得串到别家');
+  ok('她的店：' + one.name + ' 在售 ' + herGoods.data.list.length + ' 件（farmerId 过滤无串店）');
 
   const detail9 = await call('GET', '/api/mp/shop/detail', { shopId: 9, lng: 112.948, lat: 28.171 });
   assert.strictEqual(detail9.code, 0);

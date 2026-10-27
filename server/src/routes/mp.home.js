@@ -47,4 +47,42 @@ module.exports = {
       return rules.paginate(list, ctx.q.pageNum, ctx.q.pageSize || 6);
     },
   },
+
+  /**
+   * 故事流（原型 v2 的首页，取代 banner / 分类宫格 / 推荐位）
+   *
+   * 一条故事 = 一个已认证助残农户 + 他的一句话 + 一张主图 + 在售商品数。
+   * 首页只做这一件事：打开就是一条故事，下面两个按钮（我也来卖 / 看看她的店），
+   * 不做主动找货的路径。所以这里一次给全量，前端本地轮换，切换不用再请求。
+   *
+   * 只收「有在售商品」的农户：故事讲得再好，点进去没货可买就是断链。
+   */
+  'GET /api/mp/story/feed': {
+    handle: function (ctx) {
+      const list = ctx.d.farmers
+        .filter(function (f) { return f.certStatus === 1; })
+        .map(function (f) {
+          const goods = ctx.d.goods.filter(function (g) {
+            return Number(g.farmerId) === Number(f.farmerId) && g.status === 1;
+          });
+          const prices = goods.map(function (g) { return Number(g.price) || 0; })
+            .filter(function (p) { return p > 0; });
+          return {
+            farmerId: f.farmerId,
+            name: f.name,
+            region: f.regionFull || f.region || '',
+            disabilityType: f.disabilityType || '',
+            businessType: f.businessType || '',
+            story: f.story || '',
+            // 封面用首个在售商品主图：故事流要的是画面，农户资料本身没有图
+            coverImage: goods[0] ? goods[0].mainImage : '',
+            goodsCount: goods.length,
+            minPriceFen: prices.length ? Math.min.apply(null, prices) : 0,
+          };
+        })
+        .filter(function (s) { return s.goodsCount > 0; });
+
+      return { list: list, total: list.length };
+    },
+  },
 };

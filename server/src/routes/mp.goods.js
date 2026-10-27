@@ -64,6 +64,8 @@ module.exports = {
     handle: function (ctx) {
       const q = ctx.q;
       let list = ctx.d.goods.filter(function (g) { return g.status === 1; });
+      // 「她的店」按农户列商品：按 farmerId 命中，别拿名字过滤（同名农户会串）
+      if (q.farmerId) list = list.filter(function (g) { return String(g.farmerId) === String(q.farmerId); });
       if (q.categoryKey) list = list.filter(function (g) { return g.categoryKey === q.categoryKey; });
       if (q.keyword) {
         const kw = String(q.keyword).trim().toLowerCase();

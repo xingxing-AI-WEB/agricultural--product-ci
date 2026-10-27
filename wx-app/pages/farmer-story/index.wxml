@@ -38,7 +38,6 @@
         goods="{{item}}"
         from="farmer_story"
         bind:tap="onGoodsTap"
-        bind:add="onGoodsAdd"
       />
     </view>
 

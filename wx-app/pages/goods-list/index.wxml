@@ -1,38 +1,7 @@
 <view class="page">
   <nav-bar mode="title" title="{{title}}" back="{{true}}" />
 
-  <!-- 搜索入口 -->
-  <view class="gl-search" bindtap="onSearchTap">
-    <view class="ic ic-search-ink3 gl-search-ic"></view>
-    <text class="gl-search-ph">搜索农副产品</text>
-  </view>
-
-  <!-- 分类筛选 -->
-  <scroll-view class="gl-chips" scroll-x="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}">
-    <view class="gl-chips-inner">
-      <view class="chip {{categoryKey === '' ? 'on' : ''}}" data-key="" bindtap="onChipTap">全部</view>
-      <view
-        wx:for="{{categories}}"
-        wx:key="categoryKey"
-        class="chip {{categoryKey === item.categoryKey ? 'on' : ''}}"
-        data-key="{{item.categoryKey}}"
-        bindtap="onChipTap"
-      >{{item.name}}</view>
-    </view>
-  </scroll-view>
-
-  <!-- 排序 -->
-  <view class="gl-sorts">
-    <view
-      wx:for="{{sorts}}"
-      wx:key="key"
-      class="gl-sort {{sort === item.key ? 'on' : ''}}"
-      data-key="{{item.key}}"
-      bindtap="onSortTap"
-    >{{item.name}}</view>
-  </view>
-
-  <!-- 列表 -->
+  <!-- 列表：没有分类筛选、没有搜索、没有排序，就一串商品 -->
   <view class="gl-body">
     <view wx:if="{{firstLoading}}" class="gl-list">
       <view wx:for="{{[1,2,3,4]}}" wx:key="*this" class="gl-sk sk"></view>
@@ -44,9 +13,8 @@
           wx:for="{{goods}}"
           wx:key="goodsId"
           goods="{{item}}"
-          from="goods_list"
+          from="farmer_goods"
           bind:tap="onGoodsTap"
-          bind:add="onGoodsAdd"
         />
       </view>
       <view wx:if="{{loading}}" class="gl-tip">正在加载…</view>
@@ -61,6 +29,6 @@
       actionText="重新加载"
       bind:action="onRetry"
     />
-    <empty wx:else icon="box" iconColor="ink3" text="没有找到相关商品" />
+    <empty wx:else icon="box" iconColor="ink3" text="她还没有上架商品" />
   </view>
 </view>

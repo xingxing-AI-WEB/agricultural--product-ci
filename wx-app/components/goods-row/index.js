@@ -6,7 +6,12 @@ Component({
 
   properties: {
     goods: { type: Object, value: {} },
-    from: { type: String, value: 'category' },
+    from: { type: String, value: 'goods_list' },
+    /**
+     * 加购按钮开关。v2 起全站不做购物车（下单只走单品直购），默认关闭；
+     * 留着这个属性是为了将来真要恢复加购时不必再改组件。
+     */
+    showAdd: { type: Boolean, value: false },
   },
 
   data: {

@@ -4,7 +4,6 @@
  */
 
 const api = require('../../api/mp');
-const cart = require('../../store/cart');
 const money = require('../../utils/money');
 const track = require('../../utils/track');
 
@@ -39,14 +38,12 @@ Page({
           loading: false,
           failed: false,
         });
-        return api.getGoodsList({ keyword: '', pageNum: 1, pageSize: 50 });
+        // 按 farmerId 取她家的货（后端支持 farmerId 过滤）；别用 farmerName 比对，同名会串
+        return api.getGoodsList({ farmerId: f.farmerId, pageNum: 1, pageSize: 50 });
       })
       .then(function (page) {
         if (!page) return;
-        const list = (page.list || []).filter(function (g) {
-          return g.farmerName === self.data.farmer.name;
-        });
-        self.setData({ goods: list });
+        self.setData({ goods: page.list || [] });
       })
       .catch(function () {
         self.setData({ loading: false, failed: true });
@@ -60,29 +57,6 @@ Page({
   onGoodsTap: function (e) {
     const d = e.detail;
     wx.navigateTo({ url: '/pages/goods-detail/index?goodsId=' + d.goodsId + '&from=farmer_story' });
-  },
-
-  onGoodsAdd: function (e) {
-    const g = e.detail.goods;
-    if (!g || !g.defaultSku) return;
-    const sku = g.defaultSku;
-    cart.add(
-      {
-        goodsId: g.goodsId,
-        skuId: sku.skuId,
-        spec: sku.spec,
-        price: sku.price,
-        stock: sku.stock,
-        name: g.name,
-        image: g.mainImage,
-        farmerName: g.farmerName,
-        tag: g.tag,
-        shopId: g.shopId || 0,
-        fulfillTypes: g.fulfillTypes || [],
-      },
-      1
-    );
-    wx.showToast({ title: '已加入购物车', icon: 'none' });
   },
 
   onShareAppMessage: function () {

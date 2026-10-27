@@ -12,7 +12,7 @@
     <view class="crow-btm">
       <text class="price crow-price"><text class="cur">¥</text>{{priceText}}</text>
       <text class="crow-sold">{{goods.soldText}}</text>
-      <view class="crow-add" catchtap="onAdd">
+      <view wx:if="{{showAdd}}" class="crow-add" catchtap="onAdd">
         <view class="ic ic-plus-white crow-add-ic"></view>
       </view>
     </view>

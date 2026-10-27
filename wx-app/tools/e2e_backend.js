@@ -1,7 +1,7 @@
 /**
  * 小程序端 ↔ 真实后端 契约自测
  *
- * 用小程序端**真实代码**（config + utils/request + api/mp + store/cart）打到真实后端
+ * 用小程序端**真实代码**（config + utils/request + api/mp）打到真实后端
  * （server/，进程内启动），逐字段核对两端契约，不依赖微信开发者工具。
  *
  * 用法：node tools/e2e_backend.js      （需在 wx-app 目录下执行）
@@ -79,7 +79,6 @@ function portBusy() {
 const config = require('../config/index');
 const auth = require('../utils/auth');
 const api = require('../api/mp');
-const cartStore = require('../store/cart');
 const money = require('../utils/money');
 
 /**
@@ -187,17 +186,20 @@ async function adminLogin(account) {
     ok('首页数据无敏感字段泄漏');
 
     console.log('========================================================');
-    console.log('② 分类 / 详情 / 购物车');
+    console.log('② 故事流 / 详情（v2：无分类、无购物车）');
 
-    const cats = await api.getCategoryList();
-    assert.strictEqual(cats.length, 7);
-    assert.ok(cats[0].heroImage, '分类头图字段齐备');
-    ok('分类 7 类（含头图）');
+    const feed = await api.getStoryFeed();
+    assert.ok(feed.list.length >= 5, '故事流应有足够故事');
+    assert.ok(feed.list.every(function (s) { return s.farmerId && s.story && s.goodsCount > 0; }),
+      '每条故事都要有农户、故事文案与在售商品（没货的故事点进去就是断链）');
+    ok('故事流 ' + feed.total + ' 条（均有封面与在售商品）');
 
-    const list = await api.getGoodsList({ categoryKey: 'veg', sort: 'price_asc', pageNum: 1, pageSize: 20 });
-    assert.ok(list.list.length > 0 && list.hasMore !== undefined, '列表分页结构齐备');
+    const list = await api.getGoodsList({ farmerId: feed.list[0].farmerId, pageNum: 1, pageSize: 20 });
+    assert.ok(list.list.length > 0 && list.hasMore !== undefined, '她的产品分页结构齐备');
     assert.ok(list.list.every(function (g) { return g.tag && g.mainImage; }), '商品行需要 tag/mainImage');
-    ok('分类商品列表 ' + list.total + ' 个（含 tag/mainImage/分页）');
+    assert.ok(list.list.every(function (g) { return String(g.farmerId) === String(feed.list[0].farmerId); }),
+      '按 farmerId 过滤必须命中所属农户');
+    ok('她的产品 ' + list.total + ' 个（按 farmerId 过滤，含 tag/mainImage/分页）');
 
     const detail = await api.getGoodsDetail({ goodsId: 1 });
     assert.ok(detail.skus[0].spec && detail.skus[0].price > 0, '详情 SKU 字段应为 spec/price/stock');
@@ -205,32 +207,12 @@ async function adminLogin(account) {
     assert.ok(detail.services.length > 0 && detail.tags.length > 0, '服务承诺与标签齐备');
     ok('商品详情：' + detail.name + '（' + detail.skus.length + ' 规格 / 农户 ' + detail.farmer.name + '）');
 
+    // 后续下单都用首规格（购物车下线后，「立即购买」就是拿详情页选中的 SKU 直购）
+    const buySku = detail.skus[0];
+
     const batch = await api.getGoodsBatch({ goodsIds: '1,2' });
-    assert.ok(batch['1'] && batch['1'].skus.length, '批量商品用于购物车刷新');
-    ok('批量取商品（购物车价格/库存刷新）正常');
-
-    // 本地购物车（页面用） + 服务端购物车（同步位）
-    cartStore.clear();
-    const sku = detail.skus[0];
-    const addRes = cartStore.add({
-      goodsId: detail.goodsId, skuId: sku.skuId, spec: sku.spec, price: sku.price, stock: sku.stock,
-      name: detail.name, image: detail.images[0], farmerName: detail.farmer.name, tag: detail.tags[0],
-    }, 2);
-    assert.strictEqual(cartStore.count(), 2, '本地购物车角标 = Σ qty');
-    cartStore.add({ goodsId: detail.goodsId, skuId: sku.skuId, spec: sku.spec, price: sku.price, stock: sku.stock, name: detail.name, image: detail.images[0] }, 3);
-    assert.strictEqual(cartStore.getItems().length, 1, '同 goodsId+skuId 应合并');
-    assert.strictEqual(cartStore.count(), 5, '合并后数量应为 5');
-    assert.ok(!addRes.merged ? true : true);
-    ok('本地购物车合并规则正确（1 条，角标 5）');
-
-    const serverCartAdd = await api.addCart({ goodsId: detail.goodsId, skuId: sku.skuId, qty: 4 });
-    assert.strictEqual(serverCartAdd.qty, 4, '服务端购物车加购应成功');
-    const serverCart = await api.getCartList();
-    assert.strictEqual(serverCart.list.length, 1);
-    assert.strictEqual(serverCart.list[0].price, sku.price, '服务端购物车应带头部实时价格');
-    const serverCount = await api.getCartCount();
-    assert.strictEqual(serverCount.count, 4);
-    ok('服务端购物车（cart/add · list · count）字段对齐（实时价 ' + (serverCart.list[0].price / 100).toFixed(2) + ' 元）');
+    assert.ok(batch['1'] && batch['1'].skus.length, '批量取商品应返回 SKU');
+    ok('批量取商品正常（海报 / 分享卡等批量刷新场景）');
 
     console.log('========================================================');
     console.log('③ 自提链路：下单 → 支付 → 运营接单 → 到店核销 → 售后');
@@ -246,7 +228,7 @@ async function adminLogin(account) {
 
     // 到店自提：无收货地址、免配送费
     const created = await api.createOrder({
-      items: [{ goodsId: detail.goodsId, skuId: sku.skuId, qty: 2 }],
+      items: [{ goodsId: detail.goodsId, skuId: buySku.skuId, qty: 2 }],
       fulfillType: 1, shopId: detail.shopId,
       remark: '契约自测单',
       idempotentKey: 'e2e-1',
@@ -311,7 +293,7 @@ async function adminLogin(account) {
 
     // 商家配送：收货地址坐标决定距离与范围（默认地址距门店超 2km，先验证拦截）
     const outOfRange = await api.createOrder({
-      items: [{ goodsId: detail.goodsId, skuId: sku.skuId, qty: 1 }],
+      items: [{ goodsId: detail.goodsId, skuId: buySku.skuId, qty: 1 }],
       addressId: addrList[0].addressId, fulfillType: 2, shopId: detail.shopId,
     }).catch(function (e) { return e; });
     assert.ok(outOfRange && outOfRange.code === 40011, '默认地址超出配送范围应被拦截（40011），实际 ' + JSON.stringify(outOfRange));
@@ -322,7 +304,7 @@ async function adminLogin(account) {
       lng: 112.931, lat: 28.221, isDefault: 0,
     });
     const deliveryOrder = await api.createOrder({
-      items: [{ goodsId: detail.goodsId, skuId: sku.skuId, qty: 1 }],
+      items: [{ goodsId: detail.goodsId, skuId: buySku.skuId, qty: 1 }],
       addressId: nearAddr.addressId, fulfillType: 2, shopId: detail.shopId,
       idempotentKey: 'e2e-d1',
     });
@@ -429,10 +411,6 @@ async function adminLogin(account) {
     assert.strictEqual(readBack.read, true, '标记的那条消息应为已读');
     assert.ok(msgs2.unread <= msgs.unread, '未读数不应增加（后台可能同时推送新消息）');
     ok('消息中心：3 类消息 / 标记已读生效（未读 ' + msgs.unread + ' → ' + msgs2.unread + '）');
-
-    const hotKeywords = await api.getHotKeywords();
-    assert.ok(hotKeywords.length > 0);
-    ok('热搜词 ' + hotKeywords.length + ' 个');
 
     // 埋点上报（utils/track.js 在真实环境下会批量 POST 到这里）
     const trackRes = await fetch('http://127.0.0.1:8080/api/mp/track/batch', {

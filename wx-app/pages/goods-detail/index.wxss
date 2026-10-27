@@ -369,15 +369,15 @@
   text-align: center;
   box-sizing: border-box;
 }
-.d-btn-addc {
-  flex: 1;
-  background: #E8933F;
-  color: #fff;
-}
 .d-btn-buy {
   flex: 1;
   background: #2E6B4A;
   color: #fff;
+}
+/* 加购下线后「立即购买」独占剩余宽度，按钮更宽更好点 */
+.d-btn-full {
+  flex: 1;
+  min-width: 0;
 }
 
 /* ---------------- 空态 / 下架 ---------------- */

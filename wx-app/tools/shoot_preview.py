@@ -90,6 +90,15 @@ def main():
         sys.exit(f'找不到 Chrome: {args.chrome}，请用 --chrome 指定')
 
     os.makedirs(args.out, exist_ok=True)
+
+    # 清掉上一轮的陈旧截图：页面改名 / 下线后，旧 PNG 会混在新截图里
+    # 冒充「最新视觉」（就发生过已删的 cart / search 页截图还躺在目录里被当成现状看）。
+    keep = {f'{i + 1:02d}-{n}.png' for i, n in enumerate(PAGE_NAMES)}
+    for f in os.listdir(args.out):
+        if f.endswith('.png') and f not in keep:
+            os.remove(os.path.join(args.out, f))
+            print('  清理陈旧截图:', f)
+
     httpd = serve(args.port)
     time.sleep(0.3)
 

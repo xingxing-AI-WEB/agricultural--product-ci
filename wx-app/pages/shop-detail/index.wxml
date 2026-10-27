@@ -95,7 +95,6 @@
           goods="{{item}}"
           from="shop_detail"
           bind:tap="onGoodsTap"
-          bind:add="onGoodsAdd"
         />
       </view>
     </view>

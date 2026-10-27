@@ -175,19 +175,17 @@
       <view class="pb-bar"></view>
     </view>
 
-    <!-- 底部操作栏 -->
+    <!-- 底部操作栏：v2 起只留「客服 + 立即购买」，购物车与加购下线 -->
     <view class="d-action safe-bottom-bar">
       <view class="d-mini" bindtap="onService">
         <view class="ic ic-headset-ink d-mini-ic"></view>
         <text>客服</text>
       </view>
-      <view class="d-mini" bindtap="onGoCart">
-        <view class="ic ic-cart-ink d-mini-ic"></view>
-        <text>购物车</text>
-        <view wx:if="{{cartCount > 0}}" class="d-mini-badge">{{cartCount > 99 ? '99+' : cartCount}}</view>
+      <view class="d-mini" bindtap="onFarmerStory">
+        <view class="ic ic-store-ink d-mini-ic"></view>
+        <text>她的店</text>
       </view>
-      <view class="btn d-btn-addc {{soldOut ? 'btn-disabled' : ''}}" bindtap="onAddCart">{{goodsSoldOut ? '已售罄' : '加入购物车'}}</view>
-      <view class="btn d-btn-buy {{soldOut ? 'btn-disabled' : ''}}" bindtap="onBuyNow">{{goodsSoldOut ? '已售罄' : '立即购买'}}</view>
+      <view class="btn d-btn-buy d-btn-full {{soldOut ? 'btn-disabled' : ''}}" bindtap="onBuyNow">{{goodsSoldOut ? '已售罄' : '立即购买'}}</view>
     </view>
   </block>
 </view>

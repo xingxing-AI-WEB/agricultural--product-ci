@@ -1,13 +1,7 @@
 {
   "navigationStyle": "custom",
   "enablePullDownRefresh": true,
-  "backgroundColor": "#F6F2E9",
-  "backgroundTextStyle": "dark",
-  "usingComponents": {
-    "nav-bar": "/components/nav-bar/index",
-    "goods-card": "/components/goods-card/index",
-    "shop-card": "/components/shop-card/index",
-    "sec-title": "/components/sec-title/index",
-    "empty": "/components/empty/index"
-  }
+  "backgroundColor": "#1B1A17",
+  "backgroundTextStyle": "light",
+  "usingComponents": {}
 }

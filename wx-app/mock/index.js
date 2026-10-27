@@ -193,6 +193,8 @@ function paginate(list, pageNum, pageSize) {
 function briefGoods(g) {
   return {
     goodsId: g.goodsId,
+    // 卡片要能跳回「她的店」：用 farmerId，别用 farmerName 反查（同名会串）
+    farmerId: Number(g.farmerId || 0),
     name: g.name,
     categoryKey: g.categoryKey,
     price: g.price,
@@ -360,13 +362,36 @@ const routes = {
     const list = load().goods.filter(function (g) { return g.status === 1; }).map(briefGoods);
     return ok(paginate(list, q.pageNum, q.pageSize || 6));
   },
-
-  /* ---------------- 分类 / 商品 ---------------- */
-  'GET /api/mp/category/list': function () {
-    return ok(load().categories);
+  /** 故事流：只收「有在售商品」的农户，一条故事对应一个农户（与后端同口径） */
+  'GET /api/mp/story/feed': function () {
+    const d = load();
+    const list = d.farmers
+      .filter(function (f) { return f.certStatus === 1; })
+      .map(function (f) {
+        const goods = d.goods.filter(function (g) {
+          return g.farmerId === f.farmerId && g.status === 1;
+        });
+        const prices = goods.map(function (g) { return g.price || 0; }).filter(function (p) { return p > 0; });
+        return {
+          farmerId: f.farmerId,
+          name: f.name,
+          region: f.region || '',
+          disabilityType: f.disabilityType || '',
+          businessType: f.businessType || '',
+          story: f.story || '',
+          coverImage: goods[0] ? goods[0].mainImage : '',
+          goodsCount: goods.length,
+          minPriceFen: prices.length ? Math.min.apply(null, prices) : 0,
+        };
+      })
+      .filter(function (s) { return s.goodsCount > 0; });
+    return ok({ list: list, total: list.length });
   },
+
+  /* ---------------- 商品 ---------------- */
   'GET /api/mp/goods/list': function (q) {
     let list = load().goods.filter(function (g) { return g.status === 1; });
+    if (q.farmerId) list = list.filter(function (g) { return String(g.farmerId) === String(q.farmerId); });
     if (q.categoryKey) list = list.filter(function (g) { return g.categoryKey === q.categoryKey; });
     if (q.keyword) {
       const kw = String(q.keyword).trim().toLowerCase();
@@ -491,28 +516,6 @@ const routes = {
     });
   },
 
-  /* ---------------- 搜索 ---------------- */
-  'GET /api/mp/search/hot': function () {
-    return ok(D.HOT_KEYWORDS);
-  },
-
-  /* ---------------- 购物车（客户端本地为准，此处仅保留服务端同步位） ---------------- */
-  'GET /api/mp/cart/list': function () {
-    return ok({ list: [] });
-  },
-  'POST /api/mp/cart/add': function () {
-    return ok({ ok: true });
-  },
-  'POST /api/mp/cart/update': function () {
-    return ok({ ok: true });
-  },
-  'POST /api/mp/cart/check': function () {
-    return ok({ ok: true });
-  },
-  'GET /api/mp/cart/count': function () {
-    return ok({ count: 0 });
-  },
-
   /* ---------------- 用户 ---------------- */
   'POST /api/mp/auth/login': function (q) {
     if (!q || !q.code) return fail(40001, '缺少 code');
@@ -573,24 +576,6 @@ const routes = {
     });
   },
 
-  'GET /api/mp/shop/list': function (q) {
-    const d = load();
-    const loc = G.resolveLocation(q.lng, q.lat);
-    const radius = Number(q.radius || 20000);
-    let list = G.sortByDistance(d.shops || [], loc.lng, loc.lat, radius);
-
-    const tier = Number(q.tier || 0);
-    if (tier) list = list.filter(function (s) { return s.tier === tier; });
-    const shopType = Number(q.shopType || 0);
-    if (shopType) list = list.filter(function (s) { return s.shopType === shopType; });
-    const kw = String(q.keyword || '').trim();
-    if (kw) {
-      list = list.filter(function (s) {
-        return (s.name || '').indexOf(kw) > -1 || (s.district || '').indexOf(kw) > -1;
-      });
-    }
-    return ok(paginate(list, q.pageNum, q.pageSize));
-  },
 
   'GET /api/mp/shop/detail': function (q) {
     const d = load();

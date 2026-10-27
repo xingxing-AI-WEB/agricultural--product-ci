@@ -125,8 +125,9 @@ for wxml in collect('**/*.wxml'):
 for i in sorted(dy_icons):
     for c in sorted(dy_colors):
         used.add(f'ic-{i}-{c}')
-# custom-tab-bar：4 个 tab × 2 态
-for i in ('home', 'grid', 'cart', 'user'):
+# custom-tab-bar：3 个 tab × 2 态（图标名写在 custom-tab-bar/index.js 的 list 里，
+# wxml 用 {{item.icon}} 拼类名，正则扫不到，只能在这里点名）
+for i in ('leaf', 'star', 'user'):
     for c in ('ink3', 'green'):
         used.add(f'ic-{i}-{c}')
 

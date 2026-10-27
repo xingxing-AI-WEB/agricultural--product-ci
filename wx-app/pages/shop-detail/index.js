@@ -7,7 +7,6 @@
  */
 
 const api = require('../../api/mp');
-const cart = require('../../store/cart');
 const config = require('../../config/index');
 const location = require('../../utils/location');
 const track = require('../../utils/track');
@@ -132,32 +131,6 @@ Page({
   onGoodsTap: function (e) {
     const d = e.detail;
     wx.navigateTo({ url: '/pages/goods-detail/index?goodsId=' + d.goodsId + '&from=shop_detail' });
-  },
-
-  onGoodsAdd: function (e) {
-    const g = e.detail.goods;
-    if (!g || !g.defaultSku) {
-      wx.showToast({ title: '该商品暂不支持快捷加购', icon: 'none' });
-      return;
-    }
-    const sku = g.defaultSku;
-    cart.add(
-      {
-        goodsId: g.goodsId,
-        skuId: sku.skuId,
-        spec: sku.spec,
-        price: sku.price,
-        stock: sku.stock,
-        name: g.name,
-        image: g.mainImage,
-        farmerName: g.farmerName,
-        tag: g.tag,
-        shopId: g.shopId || 0,
-        fulfillTypes: g.fulfillTypes || [],
-      },
-      1
-    );
-    wx.showToast({ title: '已加入购物车', icon: 'none' });
   },
 
   /** 只有一种履约方式时直接进履约选择，省一步（M3 接入后走完整流程） */
