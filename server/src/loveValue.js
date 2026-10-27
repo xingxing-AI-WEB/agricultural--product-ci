@@ -3,8 +3,7 @@
  *
  * 单轨口径下的唯一可变现资产（2026-10-26 拍板、2026-10-27 二次确认）：
  * 推广员拿到的**只有爱心值**，佣金池份额不发现金，解冻时按金额 × 汇率（默认 10：1）计入；
- * 想用钱走「换零钱」这一个出口，**不是零钱 + 爱心值同时发**（兑换接口属批次 3，
- * 本期只留能力与枚举，C 端按钮是「即将开放」占位）。
+ * 想用钱走「换零钱」这一个出口，**不是零钱 + 爱心值同时发**。
  *
  * 计入时机（与佣金同步解冻，避免回冲）：
  *   ① 卖货佣金       —— 佣金记录冻结期满（确认收货 + T+N）时按本人份额计入
@@ -16,6 +15,10 @@
  *                      `TX_TYPE.SELF_DEDUCT` 与历史流水保留，只读展示，不再新增。
  *   ④ 买货赠送       —— 买货赠送系数（配置，万分比）留空则完全不发放
  *
+ * 出去只有一个口子：**换零钱**（批次 3，见本文档下半部分）。
+ * 兑换单 `love_exchanges` 是主表，爱心值流水只是它的账务投影 ——
+ * 流水只记「扣了多少」，记不下打款状态、通道单号、拒绝原因，也记不下「钱到底付了没」。
+ *
  * 硬约束：
  *   - 退款 / 售后置为失效（status=3）的佣金永不产生爱心值（扫描时直接跳过）
  *   - **退款要回收已发放的爱心值**（客户 2026-10-26 拍板，取代旧「已发放不回冲」）：
@@ -23,7 +26,8 @@
  *   - 幂等键 = (userId, type, refNo)：同一单同一来源只入账一次、只回收一次
  *   - 余额 = 累计发放 − 累计消耗，任何写操作后都能对平（verify 可核对）
  *
- * 换算快照：流水记下入账当时的汇率与基数金额，事后改汇率不影响已入账记录。
+ * 换算快照：流水记下入账当时的汇率与基数金额，事后改汇率不影响已入账记录；
+ * 兑换单同样定格 `love_rate`，提交时的汇率说了算，之后调汇率不动已提交的单。
  */
 
 const config = require('./config');
@@ -31,6 +35,7 @@ const rules = require('./rules');
 const util = require('./util');
 const notify = require('./notify');
 const settlementConfig = require('./settlementConfig');
+const { bizError } = require('./http');
 
 const BIZ = config.BIZ;
 const DAY_MS = 24 * 3600 * 1000;
@@ -41,7 +46,8 @@ const TX_TYPE = {
   REFERRAL: 'referral',          // 推荐奖励（直属上级份额）
   SELF_DEDUCT: 'self_deduct',    // 自购抵扣额计入
   BUY_BONUS: 'buy_bonus',        // 买货赠送（系数配置，留空不发放）
-  EXCHANGE: 'exchange',          // 兑换消耗（去向；接口属批次 3，本期不开放）
+  EXCHANGE: 'exchange',          // 兑换消耗（去向）
+  EXCHANGE_REFUND: 'exchange_refund', // 兑换被拒退回（收入，把扣掉的还回去）
   REFUND_REVERSE: 'refund_reverse', // 退款回收（把已发放的收回）
 };
 
@@ -51,6 +57,7 @@ const TX_TYPE_TEXT = {
   self_deduct: '自购抵扣',
   buy_bonus: '买货赠送',
   exchange: '兑换消耗',
+  exchange_refund: '兑换退回',
   refund_reverse: '退款回收',
 };
 
@@ -67,11 +74,21 @@ const TX_TYPE_TEXT_MP = {
   self_deduct: '自购抵扣',
   buy_bonus: '购货赠送',
   exchange: '换零钱',
+  exchange_refund: '换零钱退回',
   refund_reverse: '退款收回',
 };
 
-/** 可被退款回收的来源类型（兑换消耗是支出，不在其列） */
+/** 可被退款回收的来源类型（兑换消耗 / 兑换退回不在其列，它们由兑换单自己管） */
 const REVOKABLE_TYPES = [TX_TYPE.COMMISSION, TX_TYPE.REFERRAL, TX_TYPE.SELF_DEDUCT, TX_TYPE.BUY_BONUS];
+
+/**
+ * 兑换单状态机
+ *   0 待打款 → 1 已打款（终态）
+ *           → 2 已拒绝（终态，爱心值原额退回）
+ * 只有 0 能被处理，其余再点一次都是 40077 —— 打款是资金动作，不能重放。
+ */
+const EXCHANGE_STATUS = { PENDING: 0, PAID: 1, REJECTED: 2 };
+const EXCHANGE_STATUS_TEXT = ['待打款', '已打款', '已拒绝'];
 
 /**
  * 方向：1 收入 / -1 支出。回收也是「支出」而不是负数冲正 —— 入账那条流水原样留着。
@@ -194,18 +211,20 @@ function credit(d, input) {
   // 不推这条消息，推广员永远不知道自己赚到了。
   // 幂等已由上面的 hasTx 保证，同单同来源不会重复提醒。
   // 标题走 C 端文案（不说「佣金」，见 TX_TYPE_TEXT_MP 的注释）。
+  // 兑换退回这类「不是订单带来的」入账，用 notifyTitle / notifyBody 自带文案，
+  // 否则正文会写成「订单 EX2026...」——兑换单号不是订单号。
   notify.push(
     d, userId, notify.TYPE.FUND,
-    TX_TYPE_TEXT_MP[type] + ' 爱心值 +' + amount,
-    '订单 ' + (tx.refNo || '本单') + ' 已按 1 元 = ' + loveRate +
+    input.notifyTitle || (TX_TYPE_TEXT_MP[type] + ' 爱心值 +' + amount),
+    input.notifyBody || ('订单 ' + (tx.refNo || '本单') + ' 已按 1 元 = ' + loveRate +
       ' 爱心值折算入账，当前余额 ' + acc.balance +
-      ' 爱心值。爱心值可在平台内兑换零钱或捐赠助残项目。'
+      ' 爱心值。爱心值可在平台内兑换零钱或捐赠助残项目。')
   );
   return tx;
 }
 
 /**
- * 出账（支出方向，仅兑换用；本期不开放接口，留能力给批次 3）
+ * 出账（支出方向，目前只给兑换用）
  * 余额不足直接拒，保证不会出现负余额。
  */
 function debit(d, input) {
@@ -214,7 +233,6 @@ function debit(d, input) {
   if (!userId || !(amount > 0)) return null;
   const acc = accountOf(d, userId);
   if (acc.balance < amount) {
-    const { bizError } = require('./http');
     throw bizError(40072, '爱心值余额不足');
   }
   const ts = nowText(Date.now());
@@ -232,14 +250,274 @@ function debit(d, input) {
     directionText: DIRECTION_TEXT[-1],
     amount: amount,
     balanceAfter: acc.balance,
-    baseFen: 0,
-    loveRate: 0,
+    // 兑换支出同样定格换算口径：事后改汇率不动已提交的单
+    baseFen: Math.max(0, Number(input.baseFen || 0)),
+    loveRate: Math.max(0, Number(input.loveRate || 0)),
     refNo: input.refNo || '',
     remark: input.remark || '',
     createTime: ts,
   };
   txsOf(d).unshift(tx);
   return tx;
+}
+
+/* ---------------- 换零钱（兑换单） ---------------- */
+
+function exchangesOf(d) {
+  if (!d.loveExchanges) d.loveExchanges = [];
+  return d.loveExchanges;
+}
+
+function findExchange(d, exchangeNo) {
+  const no = String(exchangeNo || '');
+  if (!no) return null;
+  return exchangesOf(d).filter(function (x) { return String(x.exchangeNo) === no; })[0] || null;
+}
+
+/** 分 → 元（两位小数字符串），只用于文案 */
+function fenText(fen) {
+  return (Number(fen || 0) / 100).toFixed(2);
+}
+
+/** 兑换单号：EX + yyyyMMdd + 6 位；撞号重摇（订单号同款规则，人可读优先于全局唯一序列） */
+function genExchangeNo(d) {
+  const head = 'EX' + util.formatTime(Date.now(), 'YYYYMMDD');
+  for (let i = 0; i < 20; i++) {
+    const no = head + String(util.randInt(100000, 999999));
+    if (!findExchange(d, no)) return no;
+  }
+  return head + String(Date.now()).slice(-6);
+}
+
+/**
+ * 分 → 本次兑换要扣的爱心值
+ *
+ * 与入账复用**同一个公式**（loveOfFen），不写第二份：两处一旦分叉，
+ * 就会出现「入账按 10 算、出账按 9.8 算」这种谁也解释不清的偏差。
+ * 因为限制「只兑整数元」，amountFen 必是 100 的倍数，结果是精确整数，不存在取整误差。
+ */
+function loveOfExchange(amountFen, loveRate) {
+  return loveOfFen(amountFen, loveRate);
+}
+
+/**
+ * 兑换参数：展示与校验共用一套口径
+ * 起兑额 / 单笔上限都来自分层配置（L1 全局起步，运营端可改）。
+ */
+function exchangePolicy(d) {
+  const cfg = settlementConfig.effective(d, {}).config;
+  const rate = Number(cfg.loveRate);
+  return {
+    enabled: !!cfg.exchangeEnabled,
+    loveRate: Number.isFinite(rate) && rate > 0 ? rate : Number(settlementConfig.DEFAULTS.loveRate),
+    minFen: Math.max(0, Number(cfg.exchangeMinFen || 0)),
+    maxFen: Math.max(0, Number(cfg.exchangeMaxFen || 0)), // 0 = 不限
+  };
+}
+
+/**
+ * 提交兑换申请（换零钱）
+ *
+ * 校验顺序有意如此，报错才有意义：
+ *   开关 → 金额合法（整数元）→ ≥ 起兑额 → ≤ 单笔上限 → 爱心值够不够
+ * 先判余额的话，一个填了 3.5 元的用户会先被告知「余额不足」，
+ * 改到余额够了才发现「不能有角分」，两次都白填。
+ *
+ * 扣减走 debit()：余额不足在那里兜底（40072），
+ * 兑换单与流水的关联靠 refNo = exchangeNo，一单一流水，不多不少。
+ */
+function exchangeApply(d, userId, input) {
+  const id = Number(userId || 0);
+  if (!id) throw bizError(40001, '请先登录');
+  const p = exchangePolicy(d);
+  if (!p.enabled) throw bizError(40071, '换零钱暂未开放，请稍后再试');
+
+  const src = input || {};
+  const amountFen = Math.round(Number(src.amountFen || 0));
+  if (!(amountFen > 0)) throw bizError(40073, '请输入兑换金额');
+  /*
+   * 只允许整数元：余额是「整数个爱心值」，而 1 元 = loveRate 个爱心值。
+   * 允许角分就会出现「兑 1.23 元需 12.3 个爱心值」—— 爱心值没有小数，
+   * 四舍五入等于平台暗补或暗扣，账永远对不平。余数留在账户里，下次再兑。
+   */
+  if (amountFen % 100 !== 0) throw bizError(40073, '兑换金额须为整数元');
+  if (amountFen < p.minFen) throw bizError(40074, '单笔最低兑换 ' + fenText(p.minFen) + ' 元');
+  if (p.maxFen > 0 && amountFen > p.maxFen) {
+    throw bizError(40075, '单笔最多兑换 ' + fenText(p.maxFen) + ' 元');
+  }
+
+  const loveAmount = loveOfExchange(amountFen, p.loveRate);
+  if (!(loveAmount > 0)) throw bizError(40073, '兑换金额过小，无法折算爱心值');
+
+  const acc = findAccount(d, id);
+  const balance = acc ? Number(acc.balance) : 0;
+  if (balance < loveAmount) {
+    throw bizError(40072, '爱心值余额不足，当前 ' + balance + ' 爱心值，本次需 ' + loveAmount + ' 爱心值');
+  }
+
+  const ts = nowText(Date.now());
+  const rec = {
+    exchangeNo: genExchangeNo(d),
+    userId: id,
+    loveAmount: loveAmount,
+    amountFen: amountFen,
+    loveRate: p.loveRate,          // 汇率快照：之后调汇率不影响这张单
+    channel: 'manual',             // 出金通道：当前人工打款，微信零钱通道接入后另开
+    status: EXCHANGE_STATUS.PENDING,
+    channelNo: '',
+    remark: '',
+    auditAdminId: 0,
+    auditAdminName: '',
+    auditTime: '',
+    createTime: ts,
+    updateTime: ts,
+  };
+  exchangesOf(d).unshift(rec);
+
+  debit(d, {
+    userId: id,
+    amount: loveAmount,
+    baseFen: amountFen,
+    loveRate: p.loveRate,
+    refNo: rec.exchangeNo,
+    remark: '换零钱 ' + fenText(amountFen) + ' 元',
+  });
+
+  notify.push(
+    d, id, notify.TYPE.FUND,
+    '换零钱申请已提交',
+    '已扣减 ' + loveAmount + ' 爱心值，兑换 ' + fenText(amountFen) +
+      ' 元（1 元 = ' + p.loveRate + ' 爱心值）。兑换单号 ' + rec.exchangeNo +
+      '，打款完成后会再通知你。当前余额 ' + (balance - loveAmount) + ' 爱心值。'
+  );
+  return exchangeView(rec, true);
+}
+
+function exchangeView(x, forMp) {
+  if (!x) return null;
+  const v = {
+    exchangeNo: x.exchangeNo,
+    userId: Number(x.userId),
+    loveAmount: x.loveAmount,
+    amountFen: x.amountFen,
+    amountText: fenText(x.amountFen),
+    loveRate: x.loveRate,
+    channel: x.channel || 'manual',
+    status: x.status,
+    statusText: EXCHANGE_STATUS_TEXT[x.status] || '',
+    channelNo: x.channelNo || '',
+    // 拒绝原因写在这里，C 端要能看到「为什么没兑成」
+    remark: x.remark || '',
+    createTime: x.createTime,
+    updateTime: x.updateTime || x.createTime,
+  };
+  if (!forMp) {
+    v.auditAdminId = Number(x.auditAdminId || 0);
+    v.auditAdminName = x.auditAdminName || '';
+    v.auditTime = x.auditTime || '';
+  } else {
+    // C 端不下发审核人身份：用户要知道「能不能兑」，不需要知道「谁审的」
+    v.auditTime = x.auditTime || '';
+  }
+  return v;
+}
+
+/** 我的兑换记录（C 端，按时间倒序 = 集合本身顺序） */
+function myExchanges(d, userId, q) {
+  const id = Number(userId || 0);
+  let list = exchangesOf(d).filter(function (x) { return Number(x.userId) === id; });
+  const st = q && q.status;
+  if (st !== undefined && st !== '' && st !== null && st !== 'all') {
+    list = list.filter(function (x) { return Number(x.status) === Number(st); });
+  }
+  list = list.slice().sort(function (a, b) {
+    return String(b.createTime).localeCompare(String(a.createTime));
+  });
+  const page = rules.paginate(list, q && q.pageNum, q && q.pageSize);
+  page.list = page.list.map(function (x) { return exchangeView(x, true); });
+  return page;
+}
+
+/** 运营端兑换单列表 */
+function listExchanges(d, q) {
+  let list = exchangesOf(d).slice();
+  const st = q && q.status;
+  if (st !== undefined && st !== '' && st !== null && st !== 'all') {
+    list = list.filter(function (x) { return Number(x.status) === Number(st); });
+  }
+  const kw = q && q.keyword ? String(q.keyword).trim() : '';
+  if (kw) {
+    list = list.filter(function (x) {
+      return String(x.exchangeNo).indexOf(kw) > -1 || String(x.userId).indexOf(kw) > -1;
+    });
+  }
+  list.sort(function (a, b) {
+    // 待打款的排前面：运营打开页面第一件事是处理积压，不是考古
+    const sa = Number(a.status) === EXCHANGE_STATUS.PENDING ? 0 : 1;
+    const sb = Number(b.status) === EXCHANGE_STATUS.PENDING ? 0 : 1;
+    if (sa !== sb) return sa - sb;
+    return String(b.createTime).localeCompare(String(a.createTime));
+  });
+  const page = rules.paginate(list, q && q.pageNum, q && q.pageSize);
+  page.list = page.list.map(function (x) { return exchangeView(x, false); });
+  return page;
+}
+
+/**
+ * 运营端处理兑换单
+ *
+ * paid  ：标记已打款（人工转账后回来登记，可填通道单号）
+ * reject：拒绝，**原额退回爱心值** —— 退的是这张单扣掉的那份，不是「按今天的汇率重算」
+ *
+ * 只有 status=0 能被处理，其余一律 40077：打款是资金动作，
+ * 重复处理等于重复付款或重复退款，宁可让运营刷新页面也不能让它悄悄成功。
+ */
+function handleExchange(d, admin, input) {
+  const src = input || {};
+  const rec = findExchange(d, src.exchangeNo);
+  if (!rec) throw bizError(40076, '兑换单不存在');
+  const action = String(src.action || '');
+  if (Number(rec.status) !== EXCHANGE_STATUS.PENDING) {
+    throw bizError(40077, '兑换单已是「' + (EXCHANGE_STATUS_TEXT[rec.status] || '未知状态') + '」，不能重复处理');
+  }
+  if (action !== 'paid' && action !== 'reject') {
+    throw bizError(40078, '处理动作非法：只能是 paid（已打款）/ reject（拒绝）');
+  }
+
+  const ts = nowText(Date.now());
+  if (action === 'paid') {
+    rec.status = EXCHANGE_STATUS.PAID;
+    rec.channelNo = String(src.channelNo || '').slice(0, 64);
+    if (src.remark !== undefined && src.remark !== null && src.remark !== '') {
+      rec.remark = String(src.remark).slice(0, 128);
+    }
+  } else {
+    rec.status = EXCHANGE_STATUS.REJECTED;
+    rec.remark = String(src.remark || '不符合兑换条件').slice(0, 128);
+    /*
+     * 退回：amountFen 与 loveRate 都取兑换单快照，退的就是当初扣的那一份。
+     * 若改用今天的汇率重算，汇率上调那天拒绝一张老单就会多退爱心值 ——
+     * 平台凭空多出一笔可兑现金的负债，且没有任何人批准过。
+     * 幂等：refNo = 兑换单号，同一张单只退一次。
+     */
+    credit(d, {
+      userId: rec.userId,
+      type: TX_TYPE.EXCHANGE_REFUND,
+      baseFen: rec.amountFen,
+      loveRate: rec.loveRate,
+      refNo: rec.exchangeNo,
+      remark: '兑换 ' + rec.exchangeNo + ' 未通过，退回 ' + rec.loveAmount + ' 爱心值',
+      notifyTitle: '换零钱申请未通过',
+      notifyBody: '兑换单 ' + rec.exchangeNo + ' 未通过，原因：' + rec.remark +
+        '。已退回 ' + rec.loveAmount + ' 爱心值，可稍后重新提交。',
+    });
+  }
+
+  rec.auditAdminId = admin ? Number(admin.adminId || 0) : 0;
+  rec.auditAdminName = admin ? String(admin.name || '') : '';
+  rec.auditTime = ts;
+  rec.updateTime = ts;
+  return exchangeView(rec, false);
 }
 
 function orderOf(d, orderNo) {
@@ -407,16 +685,20 @@ function summaryOf(d, userId) {
     return t.direction === DIRECTION.IN && String(t.createTime).slice(0, 7) === monthKey;
   }).reduce(function (s, t) { return s + t.amount; }, 0);
 
-  const eff = settlementConfig.effective(d, {});
+  const p = exchangePolicy(d);
   return {
     userId: Number(userId),
     balance: acc ? acc.balance : 0,
     totalIn: acc ? acc.totalIn : 0,
     totalOut: acc ? acc.totalOut : 0,
     monthIn: monthIn,
-    // 展示参数：汇率与兑换开关（兑换接口批次 3 才开放）
-    loveRate: eff.config.loveRate,
-    exchangeEnabled: !!eff.config.exchangeEnabled,
+    // 展示参数：汇率、兑换开关、起兑额与单笔上限（C 端兑换页直接用，不在前端另存一份默认值）
+    loveRate: p.loveRate,
+    exchangeEnabled: p.enabled,
+    exchangeMinFen: p.minFen,
+    exchangeMinText: fenText(p.minFen),
+    exchangeMaxFen: p.maxFen,
+    exchangeMaxText: p.maxFen > 0 ? fenText(p.maxFen) : '',
     withdrawEnabled: false,
     records: mine.length,
   };
@@ -612,6 +894,8 @@ module.exports = {
   TX_TYPE_TEXT_MP: TX_TYPE_TEXT_MP,
   DIRECTION: DIRECTION,
   DIRECTION_TEXT: DIRECTION_TEXT,
+  EXCHANGE_STATUS: EXCHANGE_STATUS,
+  EXCHANGE_STATUS_TEXT: EXCHANGE_STATUS_TEXT,
   loveOfFen: loveOfFen,
   loveRateOf: loveRateOf,
   accountOf: accountOf,
@@ -628,5 +912,14 @@ module.exports = {
   myRecords: myRecords,
   listAccounts: listAccounts,
   listTransactions: listTransactions,
+  // ---- 换零钱（批次 3） ----
+  exchangePolicy: exchangePolicy,
+  loveOfExchange: loveOfExchange,
+  exchangeApply: exchangeApply,
+  myExchanges: myExchanges,
+  listExchanges: listExchanges,
+  handleExchange: handleExchange,
+  findExchange: findExchange,
+  exchangeView: exchangeView,
   verify: verify,
 };

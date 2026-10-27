@@ -156,6 +156,7 @@ const PERMISSION_TREE = [
         label: '爱心值台账',
         children: [
           { label: '查看账户与流水', code: 'fund:love:view' },
+          { label: '处理换零钱（打款/拒绝）', code: 'fund:love:exchange' },
         ],
       },
     ],

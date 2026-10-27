@@ -42,6 +42,7 @@ const COLLECTION_PK = {
   // ---- 爱心值账户与流水 ----
   loveAccounts: 'userId',
   loveTransactions: 'id',
+  loveExchanges: 'exchangeNo',
 };
 
 function isPlainObject(v) {

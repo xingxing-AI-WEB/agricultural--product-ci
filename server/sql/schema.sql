@@ -715,3 +715,30 @@ CREATE TABLE IF NOT EXISTS `love_transactions` (
 ) ENGINE=InnoDB COMMENT='爱心值全量流水';
 
 INSERT IGNORE INTO `sequences` (`name`, `value`) VALUES ('loveTx', 0);
+
+-- ---------------------------------------------------------------- 新表：爱心值兑换单（换零钱，批次 3）
+/*
+ * 为什么单列一张表而不是只看 love_transactions：
+ * 扣爱心值是一条流水（type=exchange），但「这笔钱有没有真的打到用户手上」是另一条命
+ * —— 流水只记「扣了多少」，记不下待打款 / 已打款 / 已拒绝，也没法挂通道单号与拒绝原因。
+ * 所以兑换单是主表（状态机在这里），流水是它的账务投影（ref_no = exchange_no）。
+ */
+CREATE TABLE IF NOT EXISTS `love_exchanges` (
+  `exchange_no`      VARCHAR(32) NOT NULL COMMENT '兑换单号 EX+日期+序号',
+  `user_id`          BIGINT NOT NULL DEFAULT 0,
+  `love_amount`      BIGINT NOT NULL DEFAULT 0 COMMENT '扣减爱心值（整数个，= amount_fen/100 × love_rate）',
+  `amount_fen`       BIGINT NOT NULL DEFAULT 0 COMMENT '兑现金额（分，只允许整数元）',
+  `love_rate`        BIGINT NOT NULL DEFAULT 0 COMMENT '换算快照：1 元 = N 爱心值（事后改汇率不影响已提交的单）',
+  `channel`          VARCHAR(16) NOT NULL DEFAULT 'manual' COMMENT '出金通道：manual 人工打款 / wxpay 商家转账到零钱',
+  `status`           TINYINT NOT NULL DEFAULT 0 COMMENT '0 待打款 / 1 已打款 / 2 已拒绝（爱心值已退回）',
+  `channel_no`       VARCHAR(64) NOT NULL DEFAULT '' COMMENT '通道转账单号（人工打款可留空）',
+  `remark`           VARCHAR(128) NOT NULL DEFAULT '' COMMENT '用户备注 / 拒绝原因',
+  `audit_admin_id`   BIGINT NOT NULL DEFAULT 0 COMMENT '处理人',
+  `audit_admin_name` VARCHAR(64) NOT NULL DEFAULT '',
+  `audit_time`       VARCHAR(32) NOT NULL DEFAULT '',
+  `create_time`      VARCHAR(32) NOT NULL DEFAULT '',
+  `update_time`      VARCHAR(32) NOT NULL DEFAULT '',
+  PRIMARY KEY (`exchange_no`),
+  KEY `idx_user_time` (`user_id`, `create_time`),
+  KEY `idx_status` (`status`)
+) ENGINE=InnoDB COMMENT='爱心值兑换单（换零钱）';

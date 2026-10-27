@@ -21,6 +21,8 @@ const RATE_FULL = 10000;   // 100%
 const POOL_MAX = 4000;     // 佣金池上限 40%（PPT 第 14 页）
 const MAX_SETTLE_DAYS = 365;
 const MAX_LOVE_RATE = 1000;
+/** 兑换金额上限天花板（分）：20 万元，纯粹防手抖输入，正常业务永远碰不到 */
+const MAX_EXCHANGE_FEN = 20000000;
 const TECH_FEE_MODES = ['inside', 'separate'];  // 含在平台服务费内 / 单独收取
 const NO_REFERRER_OWNERS = ['', 'platform', 'supplier', 'charity'];
 
@@ -29,7 +31,7 @@ const CONFIG_FIELDS = [
   'supplierRateBp', 'platformRateBp', 'promoterRateBp',
   'commissionPoolRateBp', 'selfShareRateBp', 'referrerRateBp',
   'techFeeMode', 'taxRateBp', 'settleDays',
-  'loveRate', 'exchangeEnabled', 'buyLoveRateBp', 'noReferrerOwner',
+  'loveRate', 'exchangeEnabled', 'exchangeMinFen', 'exchangeMaxFen', 'buyLoveRateBp', 'noReferrerOwner',
 ];
 
 const DEFAULTS = {
@@ -46,12 +48,20 @@ const DEFAULTS = {
   settleDays: 7,
   loveRate: 10,
   /**
-   * 兑换开关默认关闭：兑换接口属批次 3，本期不存在。
-   * 默认成 1 会让运营端配置页显示「兑换已开启」、让 C 端拿到 exchangeEnabled=true，
-   * 而用户点下去什么也打不开 —— 开关只能表示「这个能力真的可用」，不能表示「规划里有」。
-   * 批次 3 接口落地后再把默认值改回 1。
+   * 兑换开关：批次 3 接口已落地，默认打开（2026-10-27）。
+   * 开关的语义始终是「这个能力现在真的可用」—— 曾经默认 0 是因为接口不存在，
+   * 默认成 1 会让用户点了什么也打不开；现在接口在了，默认就该是 1。
+   * 需要临时停兑（比如通道对账中）把这里或运营端配置改成 0 即可，C 端会回到「即将开放」。
    */
-  exchangeEnabled: 0,
+  exchangeEnabled: 1,
+  /** 起兑额（分）：客户 2026-10-27 拍板「最低 1 元」，对应 10 爱心值 */
+  exchangeMinFen: 100,
+  /**
+   * 单笔兑换上限（分），0 = 不限。
+   * 留 0 而不是拍一个数：上限取决于出金通道限额与风控，客户还没给数，
+   * 写死一个「好看的值」等于替客户做决定。要限制时在运营端填具体金额即可。
+   */
+  exchangeMaxFen: 0,
   buyLoveRateBp: 0,
   noReferrerOwner: '',
 };
@@ -131,6 +141,24 @@ function validate(input) {
   if (loveRate !== null && (loveRate < 0 || loveRate > MAX_LOVE_RATE)) {
     throw bizError(40065, '爱心值汇率应在 0–' + MAX_LOVE_RATE + ' 之间');
   }
+  /*
+   * 兑换金额门槛：起兑额与单笔上限。
+   * 上限低于起兑额的话，用户永远无法满足「既 ≥ 起兑额 又 ≤ 上限」——存进去就是死配置，
+   * 保存时直接拒（0 表示不限，不与起兑额比较）。
+   */
+  const exchangeMinFen = intOf(src.exchangeMinFen, null);
+  if (exchangeMinFen !== null && (exchangeMinFen < 0 || exchangeMinFen > MAX_EXCHANGE_FEN)) {
+    throw bizError(40065, '起兑额应在 0–' + (MAX_EXCHANGE_FEN / 100) + ' 元之间');
+  }
+  const exchangeMaxFen = intOf(src.exchangeMaxFen, null);
+  if (exchangeMaxFen !== null && (exchangeMaxFen < 0 || exchangeMaxFen > MAX_EXCHANGE_FEN)) {
+    throw bizError(40065, '单笔兑换上限应在 0–' + (MAX_EXCHANGE_FEN / 100) + ' 元之间（0 = 不限）');
+  }
+  if (exchangeMaxFen !== null && exchangeMaxFen > 0 && exchangeMinFen !== null && exchangeMaxFen < exchangeMinFen) {
+    throw bizError(40070, '单笔兑换上限不得低于起兑额，当前上限 ' +
+      (exchangeMaxFen / 100).toFixed(2) + ' 元 < 起兑额 ' + (exchangeMinFen / 100).toFixed(2) + ' 元');
+  }
+
   const buyLoveRateBp = intOf(src.buyLoveRateBp, null);
   if (buyLoveRateBp !== null && (buyLoveRateBp < 0 || buyLoveRateBp > RATE_FULL)) {
     throw bizError(40065, '买货赠送系数应在 0–100% 之间');
@@ -185,6 +213,8 @@ function validate(input) {
     settleDays: settleDays,
     loveRate: loveRate,
     exchangeEnabled: exchangeEnabled,
+    exchangeMinFen: exchangeMinFen,
+    exchangeMaxFen: exchangeMaxFen,
     buyLoveRateBp: buyLoveRateBp,
     noReferrerOwner: owner,
   };

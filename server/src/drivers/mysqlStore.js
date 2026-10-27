@@ -788,6 +788,43 @@ const SPECS = [
     },
   },
   {
+    collection: 'loveExchanges', table: 'love_exchanges', pk: 'exchange_no',
+    to: function (x) {
+      return {
+        exchange_no: x.exchangeNo,
+        user_id: x.userId || 0,
+        love_amount: x.loveAmount || 0,
+        amount_fen: x.amountFen || 0,
+        love_rate: x.loveRate || 0,
+        channel: x.channel || 'manual',
+        status: x.status || 0,
+        channel_no: x.channelNo || '',
+        remark: x.remark || '',
+        audit_admin_id: x.auditAdminId || 0,
+        audit_admin_name: x.auditAdminName || '',
+        audit_time: x.auditTime || '',
+        create_time: x.createTime || '', update_time: x.updateTime || '',
+      };
+    },
+    from: function (r) {
+      return {
+        exchangeNo: r.exchange_no,
+        userId: Number(r.user_id),
+        loveAmount: Number(r.love_amount),
+        amountFen: Number(r.amount_fen),
+        loveRate: Number(r.love_rate),
+        channel: r.channel || 'manual',
+        status: Number(r.status),
+        channelNo: r.channel_no || '',
+        remark: r.remark || '',
+        auditAdminId: Number(r.audit_admin_id),
+        auditAdminName: r.audit_admin_name || '',
+        auditTime: r.audit_time || '',
+        createTime: r.create_time, updateTime: r.update_time,
+      };
+    },
+  },
+  {
     collection: 'loveTransactions', table: 'love_transactions', pk: 'id',
     to: function (t) {
       return {

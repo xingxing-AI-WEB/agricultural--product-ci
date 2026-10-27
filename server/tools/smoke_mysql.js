@@ -213,14 +213,14 @@ async function reachable() {
       );
       ok('库中共 ' + tables[0].n + ' 张表');
 
-      // 分账新表：配置版本表、结算快照表与爱心值两表必须随 schema.sql 一起建出来
+      // 分账新表：配置版本表、结算快照表、爱心值两表 + 兑换单表必须随 schema.sql 一起建出来
       const [newTables] = await conn.query(
-        "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = ? AND table_name IN ('settlement_configs','settlement_snapshots','love_accounts','love_transactions')",
+        "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = ? AND table_name IN ('settlement_configs','settlement_snapshots','love_accounts','love_transactions','love_exchanges')",
         [config.mysql.database]
       );
-      assert.strictEqual(Number(newTables[0].n), 4,
-        'settlement_configs / settlement_snapshots / love_accounts / love_transactions 应已建表');
-      ok('分账与爱心值 4 张新表已随 schema.sql 建出（老库升级请用 setup_mysql.js --schema-only）');
+      assert.strictEqual(Number(newTables[0].n), 5,
+        'settlement_configs / settlement_snapshots / love_accounts / love_transactions / love_exchanges 应已建表');
+      ok('分账与爱心值 5 张新表已随 schema.sql 建出（老库升级请用 setup_mysql.js --schema-only）');
 
       /*
        * 高风险列就位检查

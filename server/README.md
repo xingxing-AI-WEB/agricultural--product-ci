@@ -31,14 +31,14 @@ cd server
 cp .env.example .env      # Windows: copy .env.example .env
 # 编辑 .env：DB_USER / DB_PASSWORD 填你的 MySQL 账号（默认库名 xiangzhu_youxuan）
 npm install               # 安装 mysql2
-node tools/setup_mysql.js # 建库 + 建表（38 张）+ 灌种子数据；幂等可重复执行
+node tools/setup_mysql.js # 建库 + 建表（39 张）+ 灌种子数据；幂等可重复执行
 node tools/setup_mysql.js --app-user   # 可选：额外创建低权限应用账号 xz_app（仅业务表 CRUD）
 node tools/setup_mysql.js --schema-only # 已有数据的库升级：只补结构（建缺的表 + 补缺的列），不灌种子、不清库
 node src/app.js
 ```
 
 > ⚠️ 不带参数会执行 `store.reset()` —— **清空并重灌**业务数据，这是给新库用的。
-> 老库升级（例如 v0.5 的 4 张分账/爱心值表 + `commission_records.share_role` 列 +
+> 老库升级（例如 v0.5 的 4 张分账/爱心值表、v0.6 的 `love_exchanges` 兑换单表 + `commission_records.share_role` 列 +
 > 故事流视频通道的 `farmers.video_url / video_poster / video_duration_sec`）请走
 > `--schema-only`，先 `node tools/backup_db.js` 备份。
 > 注意：`farmers` 那三列也已登记在 `src/drivers/mysqlStore.js` 的 `COLUMN_MIGRATIONS` 里，
@@ -46,7 +46,7 @@ node src/app.js
 
 已有 JSON 演示数据想迁进来：`node tools/migrate_json_to_mysql.js`（默认读 `data/db.json`）。
 
-### 0.2 表结构（38 张，见 `sql/schema.sql`）
+### 0.2 表结构（39 张，见 `sql/schema.sql`）
 
 | 分组 | 表 |
 | --- | --- |
@@ -207,12 +207,13 @@ server/
 │  ├─ smoke_mp_settlement_params.js C 端展示参数自测（免登录/字段最小集/未配置降级）
 │  ├─ smoke_commission_split.js    佣金池拆分自测（支付即推广员/A→B→C→D/自购抵扣/试算与下单一致）
 │  ├─ smoke_love_value.js         爱心值自测（10:1 换算/解冻计入/失效不计入/余额校验）
+│  ├─ smoke_love_exchange.js      换零钱自测（整数元/起兑额/上限/拒绝退回/状态机/权限分离）
 │  ├─ smoke_settlement_engine.js  自动分账自测（到期分账/补算/退款回冲/收款方恒 2）
 │  ├─ smoke_goods_l3_cleanup.js   单品覆盖与清理自测（L3 就近命中/售罄停分发/硬编码清零）
 │  ├─ ui_check.js         CDP 驱动无头 Chrome 的运营端 UI 冒烟（登录 + 逐页截图）
 │  └─ reset_db.js         数据重置
 ├─ scripts/               运维脚本：start/stop-server、install/uninstall-service、nginx.conf.example
-├─ sql/schema.sql         MySQL 表结构（38 张，含注释与合规说明）
+├─ sql/schema.sql         MySQL 表结构（39 张，含注释与合规说明）
 ├─ .env.example           连接与开关配置模板
 └─ data/db.json           JSON 驱动的运行时数据（已 .gitignore）
 ```
@@ -353,7 +354,7 @@ node tools/backup_db.js --keep 30 --out D:\bak
 | 微信登录 | 未配 appid/secret 时用 demo openid | `auth.code2session`：配好环境变量即走真实接口 |
 | 短信 / 订阅消息 | 仅站内信（消息中心） | `sweep.pushMessage` 处扩展 |
 | 文件上传（商品图 / 认证材料） | 只记录文件名 | 建议对接 OSS：服务端签发直传凭证，材料存私有桶 + 短时签名 URL |
-| 数据库 | **已切 MySQL 8**（38 张表）；JSON 驱动保留作离线演示 | 表结构 `sql/schema.sql`；多实例部署需去掉内存镜像（见 0.3） |
+| 数据库 | **已切 MySQL 8**（39 张表）；JSON 驱动保留作离线演示 | 表结构 `sql/schema.sql`；多实例部署需去掉内存镜像（见 0.3） |
 | 定时任务 | 进程内 `setInterval` | 多实例部署时换成独立调度（如 cron / 分布式锁） |
 
 ---

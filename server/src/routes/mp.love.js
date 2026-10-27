@@ -1,7 +1,13 @@
-/** 爱心值账户与流水（C 端）：余额/本月累计/全量流水 */
-/* 文案约定：不出现「提现」，现金出口只有「换零钱」（兑换接口属批次 3） */
+/** 爱心值账户与流水（C 端）：余额/本月累计/全量流水 + 换零钱 */
+/* 文案约定：不出现「提现」，现金出口只有「换零钱」 */
 
 const loveValue = require('../loveValue');
+
+/** 取整数参数（前端可能传 "500" 或 500） */
+function intOf(v, def) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.round(n) : def;
+}
 
 module.exports = {
   'GET /api/mp/love/summary': {
@@ -18,6 +24,30 @@ module.exports = {
       // 随页返回汇总：前端翻页时余额/累计不必再打一次 summary（与分销流水页同构）
       page.summary = loveValue.summaryOf(ctx.d, ctx.user.userId);
       return page;
+    },
+  },
+
+  /**
+   * 提交兑换申请（换零钱）
+   * 入参 amountFen 为分；校验（整数元 / 起兑额 / 上限 / 余额）全部在服务端，
+   * 前端那点校验只是让用户少点一次提交，不能当成防线。
+   */
+  'POST /api/mp/love/exchange': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const out = loveValue.exchangeApply(ctx.d, ctx.user.userId, { amountFen: intOf(ctx.q.amountFen, 0) });
+      // 兑换后余额变了：随结果带回最新账户，前端不必再刷一次
+      out.summary = loveValue.summaryOf(ctx.d, ctx.user.userId);
+      ctx.save();
+      return out;
+    },
+  },
+
+  /** 我的兑换记录 */
+  'GET /api/mp/love/exchanges': {
+    auth: 'mp',
+    handle: function (ctx) {
+      return loveValue.myExchanges(ctx.d, ctx.user.userId, ctx.q);
     },
   },
 };

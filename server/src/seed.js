@@ -812,6 +812,8 @@ function buildSeed() {
     // 爱心值账户与全量流水（存量爱心数据只读展示，不迁移）
     loveAccounts: [],
     loveTransactions: [],
+    // 爱心值兑换单（换零钱）：新库为空，运营端列表空态即正常
+    loveExchanges: [],
     // 兼容旧数据：已认证农户的材料在合规期内删除
     farmerMaterials: FARMERS.map(function (f) {
       return {
