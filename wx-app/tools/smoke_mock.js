@@ -801,12 +801,14 @@ const VALID = {
 
   /*
    * 页面口径：输入框只收整数元，且「全部兑出」按余额整除到元。
-   * 这里断言算术本身 —— 596 爱心值 = 59 元（余 6 个留账户），不是 59.6 元。
+   *
+   * 不用 Math.floor(b/r)*r <= b 来验 —— 那是恒真算术，floor 写错成 ceil、写错成
+   * round，它照样绿。改用接口证伪：多兑 1 元必须被余额挡住，才说明算出来的就是上限。
    */
   const maxYuan = Math.floor(sumAfterEx.data.balance / sumAfterEx.data.loveRate);
-  assert.strictEqual(maxYuan * sumAfterEx.data.loveRate <= sumAfterEx.data.balance, true,
-    '全部兑出的金额不得超过余额');
-  ok('全部兑出算术：' + sumAfterEx.data.balance + ' 爱心值 → ' + maxYuan + ' 元（余数留账户，不四舍五入）');
+  const exOver = await call('POST', '/api/mp/love/exchange', { amountFen: (maxYuan + 1) * 100 });
+  assert.strictEqual(exOver.code, 40072, '多兑 1 元必须余额不足，实际：' + exOver.code + ' ' + exOver.message);
+  ok('全部兑出上限：余额 ' + sumAfterEx.data.balance + ' 爱心值最多兑 ' + maxYuan + ' 元，+1 元即 40072（余数留账户）');
 
   console.log('========================================================');
   console.log('⑥ v0.5 D5/D6 推广承诺与自购抵扣');

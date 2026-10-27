@@ -3,14 +3,14 @@
  *
  * 口径来源：客户 2026-10-27 拍板 —— 1 元 = 10 爱心值（= loveRate），最低起兑 1 元。
  *
- * 覆盖：
- *   ① 换算：只兑整数元，1 元 = loveRate 爱心值，与入账同一公式
+ * 覆盖（每段都断言在公共接口上，期望值取自「客户拍板的数字」而不是重算一遍实现）：
+ *   ① 换算：只兑整数元，出账与入账两侧都用字面量钉住
  *   ② 提交：扣减余额、建兑换单、写支出流水（refNo = 兑换单号）、汇率快照
- *   ③ 校验：未开放 / 非整数元 / 低于起兑额 / 超单笔上限 / 余额不足（含连点两次）
+ *   ③ 校验：未开放 / 非整数元 / 负数与非数字 / 起兑额 / 单笔上限 / 余额不足（含连点两次）
  *   ④ 起兑额与上限来自分层配置，改配置即时生效（0 = 不限）
- *   ⑤ 拒绝：原额按**单内快照**退回，改汇率后仍退原数；幂等只退一次
- *   ⑥ 状态机：已打款 / 已拒绝不能再处理；单号不存在、动作非法各有错误码
- *   ⑦ 对账：打款后、退回后账都平（余额 = 累计发放 − 累计消耗 = 流水累计）
+ *   ⑤ 汇率快照：老单定格、**新单跟随**、拒绝按单内快照原额退回、幂等只退一次
+ *   ⑥ 退回后可重来（新单号）与按状态筛（C 端与运营端同一口径）
+ *   ⑦ 状态机：已打款 / 已拒绝不能再处理；单号不存在、动作非法各有错误码；账务天平
  *   ⑧ HTTP：C 端提交/记录、运营端列表与处理、权限点分离、未登录拦截
  *
  * 用法：node tools/smoke_love_exchange.js
@@ -146,6 +146,15 @@ function withConfig(d, config) {
   return d;
 }
 
+/**
+ * 按兑换单号取流水，不按下标取。
+ * 下标（loveTransactions[0]）会随夹具插入顺序变化而误报，那是测试在测「数组长什么样」，
+ * 不是在测「这笔兑换扣了多少钱」——单号才是这两个对象之间真正的关联键。
+ */
+function txOf(d, refNo) {
+  return (d.loveTransactions || []).filter(function (t) { return t.refNo === refNo; });
+}
+
 (async function run() {
   let failed = null;
   let server = null;
@@ -157,9 +166,15 @@ function withConfig(d, config) {
     assert.strictEqual(loveValue.loveOfExchange(100, 10), 10, '¥1.00 应为 10 爱心值');
     assert.strictEqual(loveValue.loveOfExchange(2500, 10), 250, '¥25.00 应为 250 爱心值');
     assert.strictEqual(loveValue.loveOfExchange(100, 20), 20, '汇率 20 时 ¥1.00 应为 20 爱心值');
-    assert.strictEqual(loveValue.loveOfExchange(100, 10), loveValue.loveOfFen(100, 10),
-      '出账与入账必须同一公式（分 × 汇率 ÷ 100）');
-    ok('换算：¥1 → 10 爱心值，与入账共用 loveOfFen（不写第二份公式）');
+    /*
+     * 出入账同一刻度：两侧都用**字面量**钉住，不拿一个函数去证明另一个函数。
+     * 写成 loveOfExchange(x) === loveOfFen(x) 是恒真的 —— 前者就是后者的转发，
+     * 哪天有人给兑换单独改一份公式，这条断言照样绿，等于没测。
+     */
+    assert.strictEqual(loveValue.loveOfFen(100, 10), 10, '入账：¥1.00 → 10 爱心值');
+    assert.strictEqual(loveValue.loveOfExchange(100, 10), 10, '出账：¥1.00 → 10 爱心值（与入账同刻度）');
+    assert.strictEqual(loveValue.loveOfExchange(3000, 10), 300, '出账：¥30.00 → 300 爱心值');
+    ok('换算：¥1 → 10 爱心值，出账与入账两侧都用字面量钉住（不写第二份公式）');
 
     console.log('② 提交兑换');
     const d1 = makeDb(500);
@@ -171,14 +186,17 @@ function withConfig(d, config) {
     assert.strictEqual(r1.loveAmount, 250, '¥25 × 10 = 250 爱心值');
     assert.strictEqual(r1.loveRate, 10, '兑换单应定格汇率快照');
     assert.ok(/^EX\d{14}$/.test(r1.exchangeNo), '单号应形如 EX + yyyyMMdd + 6 位，实际：' + r1.exchangeNo);
-    assert.strictEqual(d1.loveExchanges.length, 1, '兑换单应落到 loveExchanges');
+    // 通过读接口确认落库，而不是数内部数组长度
+    assert.strictEqual(loveValue.myExchanges(d1, 21, {}).total, 1, '我的兑换记录里应有 1 张单');
 
     const acc1 = loveValue.findAccount(d1, 21);
     assert.strictEqual(acc1.balance, 250, '余额应扣到 250');
     assert.strictEqual(acc1.totalIn, 500, '累计发放不变');
     assert.strictEqual(acc1.totalOut, 250, '累计消耗增加 250');
 
-    const tx1 = d1.loveTransactions[0];
+    const txs1 = txOf(d1, r1.exchangeNo);
+    assert.strictEqual(txs1.length, 1, '一张兑换单只应产生一笔支出流水');
+    const tx1 = txs1[0];
     assert.strictEqual(tx1.type, 'exchange');
     assert.strictEqual(tx1.direction, -1, '兑换是支出方向');
     assert.strictEqual(tx1.amount, 250);
@@ -205,6 +223,21 @@ function withConfig(d, config) {
       function (e) { return e.code === 40073; }, '带角分应 40073');
     ok('金额非法：0 元与 3.50 元都拒（40073，爱心值没有小数，兑不了角分）');
 
+    /*
+     * 负数与非数字必须由「金额」这道校验拦住，不能漏到余额判断里去。
+     * 起兑额故意配成 0：这样 40074 不可能触发，负数若没被 40073 拦下，
+     * 就会一路走到 debit(-1000) —— 那是给用户白加 100 爱心值，不是扣。
+     */
+    const dZeroMin = withConfig(makeDb(500), { exchangeMinFen: 0 });
+    assert.throws(function () { loveValue.exchangeApply(dZeroMin, 21, { amountFen: -1000 }); },
+      function (e) { return e.code === 40073; }, '负数应被金额校验拦下（40073）');
+    assert.throws(function () { loveValue.exchangeApply(dZeroMin, 21, { amountFen: 'abc' }); },
+      function (e) { return e.code === 40073; }, '非数字应 40073');
+    assert.throws(function () { loveValue.exchangeApply(dZeroMin, 21, {}); },
+      function (e) { return e.code === 40073; }, '不传金额应 40073');
+    assert.strictEqual(loveValue.findAccount(dZeroMin, 21).balance, 500, '被拒的请求不得动余额');
+    ok('负数 / 非数字 / 缺参一律 40073，且不动余额（起兑额配 0 也拦得住，不靠 40074 兜）');
+
     // 起兑额默认 ¥1.00，低于它的金额本身就凑不成整数元，会先被 40073 拦下 ——
     // 「低于起兑额」（40074）只在起兑额被调高到 > ¥1 时才可能出现（见 ④）。
     // 这不是漏判：金额格式先于业务门槛，报错才对得上用户手上的输入。
@@ -227,7 +260,7 @@ function withConfig(d, config) {
     assert.throws(function () { loveValue.exchangeApply(dTwice, 21, { amountFen: 1000 }); },
       function (e) { return e.code === 40072; }, '连点第二次应余额不足');
     assert.strictEqual(loveValue.findAccount(dTwice, 21).balance, 0, '余额应停在 0，不出现负数');
-    assert.strictEqual(dTwice.loveExchanges.length, 1, '只应生成一张单');
+    assert.strictEqual(loveValue.myExchanges(dTwice, 21, {}).total, 1, '只应生成一张单');
     ok('连点两次：第二单被余额挡住，余额停在 0、只生成一张单（不出现负余额）');
 
     console.log('④ 起兑额 / 上限来自配置');
@@ -244,7 +277,7 @@ function withConfig(d, config) {
     assert.strictEqual(rUn.amountFen, 5000, '默认上限 0 = 不限，¥50 可以一次兑完');
     ok('上限默认 0：不限单笔，¥50 可一次兑完（客户未给限额，不替客户拍数）');
 
-    console.log('⑤ 拒绝退回（原额、单内汇率）');
+    console.log('⑤ 汇率快照：老单定格、退回原额');
     const dRej = makeDb(500);
     const rRej = loveValue.exchangeApply(dRej, 21, { amountFen: 2000 });
     // 提交后把全局汇率改成 20：退回仍应按单内快照 10 退 200，而不是 400
@@ -257,7 +290,14 @@ function withConfig(d, config) {
     assert.strictEqual(rejOut.remark, '收款账户信息有误', '拒绝原因应留痕');
     assert.strictEqual(rejOut.auditAdminName, '超级管理员');
     assert.strictEqual(loveValue.findAccount(dRej, 21).balance, 500, '余额应回到 500（退 200，不是 400）');
-    const refundTx = dRej.loveTransactions[0];
+    // 同一张兑换单号下正常会有两笔流水：提交时扣、拒绝时退。
+    // 所以「退回只有一笔」必须按 type 区分，光看单号会数到扣的那笔。
+    const refundTxs = txOf(dRej, rRej.exchangeNo).filter(function (t) {
+      return t.type === 'exchange_refund';
+    });
+    assert.strictEqual(refundTxs.length, 1, '一张兑换单只应有一笔退回流水');
+    assert.strictEqual(txOf(dRej, rRej.exchangeNo).length, 2, '这张单共两笔流水（扣 + 退），不多不少');
+    const refundTx = refundTxs[0];
     assert.strictEqual(refundTx.type, 'exchange_refund');
     assert.strictEqual(refundTx.direction, 1, '退回是收入方向');
     assert.strictEqual(refundTx.amount, 200, '按单内快照汇率 10 退 200');
@@ -284,7 +324,42 @@ function withConfig(d, config) {
     ok('退回后对账：余额 ' + checkRej.totalBalance + ' / 发放 ' + checkRej.totalIn +
       ' / 消耗 ' + checkRej.totalOut + '，天平');
 
-    console.log('⑥ 状态机与打款');
+    /*
+     * 快照的另一半：老单定格，但**新单必须跟随当前汇率**。
+     * 只测「改了汇率老单不变」，会漏掉「把汇率写死在创建时的那份配置里」这种实现 ——
+     * 那会让汇率调整永远不生效，运营改了配置却不生效比改了生效更危险。
+     */
+    const rNewRate = loveValue.exchangeApply(dRej, 21, { amountFen: 1000 });
+    assert.strictEqual(rNewRate.loveRate, 20, '新单应定格当前汇率 20');
+    assert.strictEqual(rNewRate.loveAmount, 200, '¥10 × 20 = 200 爱心值（新单跟随新汇率）');
+    assert.strictEqual(loveValue.findAccount(dRej, 21).balance, 300, '500 − 200 = 300');
+    ok('新单跟随新汇率：汇率调 20 后兑 ¥10 扣 200（老单仍是 200/汇率10，不受影响）');
+
+    console.log('⑥ 退回后可重来、按状态筛');
+    const dRetry = makeDb(500);
+    const rR0 = loveValue.exchangeApply(dRetry, 21, { amountFen: 1000 });
+    loveValue.handleExchange(dRetry, { adminId: 1, name: '超级管理员' },
+      { exchangeNo: rR0.exchangeNo, action: 'reject', remark: '收款账号填错' });
+    const rR1 = loveValue.exchangeApply(dRetry, 21, { amountFen: 1000 });
+    assert.strictEqual(rR1.status, 0, '退回后可以重新提交');
+    assert.notStrictEqual(rR1.exchangeNo, rR0.exchangeNo, '重新提交是新单号，不是复活老单');
+    assert.strictEqual(loveValue.findAccount(dRetry, 21).balance, 400, '500 − 100 = 400');
+    assert.strictEqual(loveValue.myExchanges(dRetry, 21, {}).total, 2, '两张单都留在记录里（含被拒的那张）');
+    ok('退回后可重来：余额回到 500，重新提交生成新单并再扣 100，被拒的那张仍留痕');
+
+    const dFilter = makeDb(500);
+    const f0 = loveValue.exchangeApply(dFilter, 21, { amountFen: 1000 });
+    loveValue.exchangeApply(dFilter, 21, { amountFen: 1000 });
+    loveValue.handleExchange(dFilter, { adminId: 1, name: '超级管理员' },
+      { exchangeNo: f0.exchangeNo, action: 'paid', channelNo: 'WXFILTER001' });
+    assert.strictEqual(loveValue.myExchanges(dFilter, 21, { status: 0 }).total, 1, '只看待打款应 1 条');
+    assert.strictEqual(loveValue.myExchanges(dFilter, 21, { status: 1 }).total, 1, '只看已打款应 1 条');
+    assert.strictEqual(loveValue.myExchanges(dFilter, 21, {}).total, 2, '不筛应 2 条');
+    assert.strictEqual(loveValue.listExchanges(dFilter, { status: 1 }).list[0].exchangeNo,
+      f0.exchangeNo, '运营端按状态筛出的正是那张已打款单');
+    ok('按状态筛：C 端与运营端 status=0/1 各出 1 条，不筛 2 条');
+
+    console.log('⑦ 状态机与打款');
     const dPaid = makeDb(500);
     const rPaid = loveValue.exchangeApply(dPaid, 21, { amountFen: 1000 });
     const txCountBefore = dPaid.loveTransactions.length;
@@ -323,7 +398,7 @@ function withConfig(d, config) {
     ok('打款后对账：余额 ' + checkPaid.totalBalance + '，天平');
 
     console.log('========================================================');
-    console.log('⑦ HTTP：C 端与运营端');
+    console.log('⑧ HTTP：C 端与运营端');
 
     server = require(path.join(__dirname, '..', 'src', 'app.js'));
     await waitHealthy(15000);

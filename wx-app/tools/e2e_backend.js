@@ -461,9 +461,11 @@ async function adminLogin(account) {
       const yuan = Math.max(1, Math.floor(loveSum.balance / loveSum.loveRate));
       const ex = await api.exchangeLove({ amountFen: yuan * 100 });
       assert.ok(/^EX\d{14}$/.test(ex.exchangeNo), '单号格式，实际：' + ex.exchangeNo);
-      assert.strictEqual(ex.loveAmount, yuan * loveSum.loveRate, '爱心值 = 元数 × 汇率');
+      // 期望值取「客户拍板的 1 元 = 10」这个规格常量，不拿 loveSum.loveRate 当期望 ——
+      // 用服务端下发的参数去验服务端自己的计算，汇率下发错了这条也照样绿
+      assert.strictEqual(ex.loveAmount, yuan * 10, '爱心值 = 元数 × 10（1 元 = 10 爱心值）');
       assert.strictEqual(ex.status, 0, '新单待打款');
-      assert.strictEqual(ex.summary.balance, loveSum.balance - ex.loveAmount, '余额已同步扣减');
+      assert.strictEqual(ex.summary.balance, loveSum.balance - yuan * 10, '余额已同步扣减');
 
       const mine = await api.getLoveExchanges({ pageNum: 1, pageSize: 10 });
       assert.strictEqual(mine.list[0].exchangeNo, ex.exchangeNo, '兑换记录应能看到刚提交的单');
