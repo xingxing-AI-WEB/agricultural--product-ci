@@ -606,6 +606,21 @@ const VALID = {
   ok('比例未配置：分享位全部返回 null（不猜数），规则文案显示「未配置」');
   SET.setConfigured(true);
 
+  // 4.14 海报小程序码：演示环境没有 AppSecret，必须走降级分支
+  const poster = await call('GET', '/api/mp/poster/wxacode', { page: 'pages/goods-detail/index' });
+  assert.strictEqual(poster.data.configured, false, '未配置 AppSecret 时必须诚实降级');
+  assert.strictEqual(poster.data.scene.length, 6, 'scene 应是 6 位推荐码');
+  assert.strictEqual(poster.data.imageBase64, '', '没有码就不要给一张假图（扫不出来比没有更糟）');
+  assert.ok(poster.data.tip.indexOf(poster.data.scene) > -1, '降级文案要告诉用户改怎么找到我');
+  ok('海报码降级：configured=false / scene=' + poster.data.scene + ' / 文案含推荐码');
+
+  // 海报这句提示会直接印在图上发到朋友圈，措辞同样受红线约束
+  const posterRaw = JSON.stringify(poster.data);
+  ['佣金', '返利', '代理', '上级', '下级', '团队', '层级', '下线'].forEach(function (w) {
+    assert.ok(posterRaw.indexOf(w) === -1, '海报文案不应出现「' + w + '」');
+  });
+  ok('海报文案无红线词（要发朋友圈的图，措辞不能像招代理）');
+
   // 4.12 冻结到期 → 转已解冻（只转状态，不打款）
   const rec0 = mock._db().commissionRecords[0];
   rec0.freezeUntil = Date.now() - 1000;

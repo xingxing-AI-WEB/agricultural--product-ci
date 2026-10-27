@@ -1101,6 +1101,23 @@ PAGE_DATA['pages/refund-apply/index'] = {
     },
 }
 
+# 生成海报（原型第三屏）：屏幕这张卡与 canvas 出图同一套坐标。
+# 用「未配置小程序码」这一态做默认预览 —— 它是当前真实状态（服务端没有 AppSecret），
+# 走的是「推荐码 + 微信搜索」分支；有码分支靠 e2e 断言守，不靠截图。
+PAGE_DATA['pages/poster/index'] = {
+    'loading': False, 'failed': False, 'saving': False,
+    'goodsId': 3101,
+    'mainImage': '/assets/img/goods-1.png',
+    'name': '手工晒萝卜干',
+    'quote': '她一个人种两亩地，晒的萝卜够脆，一冬天能切八百斤。',
+    'sign': '王秀兰 · 助残农户',
+    'region': '河北保定 · 肢体残疾',
+    'hasCode': False, 'codeSrc': '', 'codeBase64': '',
+    'inviteCode': '8FUJCR',
+    'codeTip': '微信搜索「乡助优选」小程序\n填推荐码 8FUJCR 找到我',
+    'tip': '朋友在微信里搜「乡助优选」小程序，填推荐码 8FUJCR 也能找到你',
+}
+
 # 小摊的未配置 + 未绑定态：比例没配时分享位显示「比例待配置」，
 # 未绑定时显示「填推荐码」。默认态这两块 UI 都不出现，必须单独出一帧。
 PAGE_DATA['pages/stall-noconfig/index'] = dict(
@@ -1140,6 +1157,7 @@ PAGE_LABELS = {
     'pages/goods-list/index': '她的产品', 'pages/goods-detail/index': '商品详情',
     'pages/shop-detail/index': '门店详情',
     'pages/order-confirm/index': '确认订单', 'pages/pay-result/index': '支付成功·助农凭证',
+    'pages/poster/index': '生成海报',
     'pages/order-list/index': '我的订单',
     'pages/order-detail/index': '订单详情', 'pages/refund-apply/index': '申请售后',
     'pages/farmer-list/index': '助残专区',
@@ -1188,6 +1206,8 @@ SHORT_PAGE_OK = {
     'pages/home-empty/index': ('故事流空态，纯提示页', ['暂时还没有故事']),
     # 未配置态比默认态少了抵扣 / 推广人两行，但必须出现「配置生效后自动计算」这句兜底文案
     'pages/pay-result-pending/index': ('助农凭证未配置态，少两行明细', ['结算配置生效后自动计算']),
+    # 海报页没有列表，只有一张卡：字节数天然少，必须核对「码位降级」这两句在不在
+    'pages/poster/index': ('海报单卡，无列表', ['每一单都帮到一个具体的人', '微信搜索小程序', '8FUJCR']),
 }
 
 

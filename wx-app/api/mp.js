@@ -195,6 +195,14 @@ module.exports = {
     return http.post('/api/mp/distribute/bind', data);
   },
 
+  /**
+   * 海报用的小程序码（scene = 我的推荐码）
+   * 平台未配置 AppSecret 时 configured=false，海报改画推荐码区块
+   */
+  getPosterCode: function (params) {
+    return http.get('/api/mp/poster/wxacode', params);
+  },
+
   /* ---------------- v0.5 分账展示参数（免登录） ---------------- */
   /**
    * 运营端分账配置的 C 端展示口径：推广员比例 / 自购抵扣口径 / 爱心值汇率 / 兑换开关。

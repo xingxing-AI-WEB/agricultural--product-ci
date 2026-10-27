@@ -79,7 +79,7 @@ C 端与运营端均不下发提现 / 打款入口，仅保留完整台账与冻
 ## 四、自测套件（无需微信开发者工具）
 
 ```bash
-cd server && node tools/smoke_api.js         # 小程序端链路 75 项（含鉴权 / 权限 / 合规 / 退款回收 / 助农凭证 / 结构往返守卫）
+cd server && node tools/smoke_api.js         # 小程序端链路 77 项（含鉴权 / 权限 / 合规 / 退款回收 / 助农凭证 / 结构往返守卫）
 cd server && node tools/smoke_admin.js       # 运营端接口契约 66 项（逐条对齐 admin/src/api/*.ts）
 cd server && node tools/smoke_security.js    # 安全合规 12 项（密码哈希 / 越权告警 / 材料删除）
 cd server && node tools/smoke_fulfill.js     # v0.4 履约链路 38 项（自提 / 配送 / 跨店 / 核销台账 / 配送距离口径）
@@ -92,16 +92,16 @@ cd server && node tools/smoke_love_value.js           # 爱心值账户 28 项�
 cd server && node tools/smoke_settlement_engine.js    # 自动分账 20 项（到期分账 / 补算 / 退款回冲 / 收款方恒 2）
 cd server && node tools/smoke_goods_l3_cleanup.js     # 单品覆盖与清理 16 项（L3 就近命中 / 售罄停分发 / 硬编码清零）
 cd server && node tools/smoke_mysql.js       # MySQL 存储 20 项（无镜像 / 持久化 / SQL 直查 / 新表建出 / 高风险列就位 / 并发不超卖）
-cd wx-app && node tools/smoke_mock.js        # Mock 层 80 项（离线链路回归，含故事流 / 助农凭证 / 我的小摊 / 爱心值 / 自购抵扣）
+cd wx-app && node tools/smoke_mock.js        # Mock 层 82 项（离线链路回归，含故事流 / 助农凭证 / 我的小摊 / 爱心值 / 自购抵扣）
 cd wx-app && python tools/verify.py          # 静态校验：语法 / 路由 / 组件 / 图标 / 接口与 Mock 对齐
-cd wx-app && python tools/render_preview.py  # 22 页渲染自检（+4 个关键状态）+ 视觉预览
+cd wx-app && python tools/render_preview.py  # 23 页渲染自检（+6 个关键状态）+ 视觉预览
 cd wx-app && python tools/shoot_preview.py   # 小程序端逐页截图（26 张，含故事流 / 助农凭证 / 爱心值页）
 cd server && node tools/seed_ui_host.js      # 运营端 UI 演示数据宿主（自带服务 + 造数，保持运行）
 cd server && node tools/ui_check.js          # 运营端 UI 冒烟（需先构建 admin/dist + 无头 Chrome 调试端口）
 cd server && node tools/audit_roundtrip.js   # 驱动一致性审计：schema 列 / 映射列 / 种子实体往返，抓「静默丢字段」
 ```
 
-> **后端合计 372 项断言**（75 + 66 + 23 + 9 + 20 + 20 + 28 + 8 + 40 + 16 + 38 + 12 + 10 + 7），小程序 Mock 层 80 项。
+> **后端合计 374 项断言**（77 + 66 + 23 + 9 + 20 + 20 + 28 + 8 + 40 + 16 + 38 + 12 + 10 + 7），小程序 Mock 层 82 项。
 > `smoke_mysql.js` 另有 20 项，只在 MySQL 驱动下跑（JSON 驱动自动 SKIP）。
 > 它会真的写数据（下单、扣库存到 0），**别指向开发库**：
 > ```bash

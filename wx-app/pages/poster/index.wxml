@@ -1,0 +1,61 @@
+<view class="page">
+  <nav-bar mode="title" title="生成海报" back="{{true}}" bg="#F6F2E9" />
+
+  <view wx:if="{{loading}}" class="ps-stage">
+    <view class="ps-card ps-card-loading sk"></view>
+  </view>
+
+  <view wx:elif="{{failed}}" class="ps-stage">
+    <empty
+      icon="warn"
+      iconColor="ink3"
+      text="海报生成失败"
+      desc="请检查网络后重试"
+      actionText="重新加载"
+      bind:action="onRetry"
+    />
+  </view>
+
+  <block wx:else>
+    <!-- 屏幕上这张卡与 canvas 出图一一对应（单位同为 750 宽的坐标系，故直接用 rpx） -->
+    <view class="ps-stage">
+      <view class="ps-card">
+        <image wx:if="{{mainImage}}" class="ps-img" src="{{mainImage}}" mode="aspectFill" />
+        <view wx:else class="ps-img ps-img-empty"></view>
+
+        <view class="ps-body">
+          <view class="ps-quote serif">{{quote}}</view>
+          <view class="ps-sign">{{sign}}</view>
+          <view wx:if="{{region}}" class="ps-region">{{region}}</view>
+        </view>
+
+        <view class="ps-codebox">
+          <image wx:if="{{hasCode && codeSrc}}" class="ps-code-img" src="{{codeSrc}}" />
+          <block wx:else>
+            <view class="ps-code-v serif">{{inviteCode}}</view>
+            <view class="ps-code-k">推荐码</view>
+          </block>
+        </view>
+
+        <view class="ps-hint">
+          <view class="ps-hint-t">{{hasCode ? '长按识别小程序码' : '微信搜索小程序'}}</view>
+          <view class="ps-hint-d">{{hasCode ? '扫码看她的故事，也能直接下单' : codeTip}}</view>
+        </view>
+
+        <view class="ps-foot">乡助优选 · 每一单都帮到一个具体的人</view>
+      </view>
+    </view>
+
+    <view class="ps-acts">
+      <button class="ps-btn ps-btn-ghost {{saving ? 'is-disabled' : ''}}" bindtap="onSave">
+        {{saving ? '生成中…' : '保存图片'}}
+      </button>
+      <button class="ps-btn ps-btn-primary" open-type="share">发给微信好友</button>
+    </view>
+
+    <view class="ps-note">这张图会出现在别人的朋友圈里，所以不含「佣金」「返利」「代理」等字样</view>
+  </block>
+
+  <!-- 导出用的画布：不显示在页面上，只负责把这张卡画成一张图 -->
+  <canvas type="2d" id="poster" class="ps-canvas"></canvas>
+</view>

@@ -72,10 +72,9 @@
         </view>
         <button
           class="st-good-btn"
-          open-type="share"
           data-id="{{item.goodsId}}"
-          bindtap="onShareGoods"
-        >分享</button>
+          bindtap="onPoster"
+        >生成海报</button>
       </view>
     </view>
 

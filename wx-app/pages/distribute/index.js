@@ -10,6 +10,7 @@
  *   - 待入账 = 已赚到但还没写进余额的部分（冻结中 + 到点未跑批），由服务端 pendingOf 判定
  *   - 比例未配置时，分享位的「成交约赚 X」显示「比例待配置」，绝不猜一个数
  *   - 现金出口只有「换零钱」（批次 3），本页任何位置不出现提现入口
+ *   - 每款商品的入口是「生成海报」（原型第三屏），不是直接转发卡片
  *
  * 文案红线（原型 v2）：卖货人端不出现「佣金 / 返利 / 代理 / 上级 / 下级 / 团队 / 层级 / 下线」。
  * 这不只是措辞偏好——这些词出现在页面里就是将来被认定传销的书面证据。
@@ -212,9 +213,16 @@ Page({
     };
   },
 
-  onShareGoods: function (e) {
-    // 按钮走 open-type="share"，这里只做埋点兜底（部分基础库不触发 share 时给个提示）
-    track.track('stall_share_click', { goodsId: e.currentTarget.dataset.id }, 'distribute');
+  /**
+   * 生成海报（原型第三屏）
+   * 原型的小摊里每款商品就一个「生成海报」按钮：海报才是能带走、能二次传播的东西，
+   * 直接转发卡片只能在当前会话里活着。
+   */
+  onPoster: function (e) {
+    const goodsId = Number(e.currentTarget.dataset.id || 0);
+    if (!goodsId) return;
+    track.track('stall_poster_click', { goodsId: goodsId }, 'distribute');
+    wx.navigateTo({ url: '/pages/poster/index?goodsId=' + goodsId });
   },
 
   // ---------- 推荐码 ----------

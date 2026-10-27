@@ -263,6 +263,18 @@ async function adminLogin(account) {
     ok('助农凭证：帮到「' + receipt.farmer.name + '」' +
       (receipt.configured ? '，农户实得 ¥' + money.fen2yuan(receipt.farmerIncomeFen) : '（结算配置未就绪，金额留空）'));
 
+    // 海报小程序码：服务端没有 AppSecret 时必须走降级分支，不能返回一张假图
+    const poster = await api.getPosterCode({ page: 'pages/goods-detail/index' });
+    assert.ok(poster.scene && poster.scene.length === 6, '海报 scene 应是我的 6 位推荐码');
+    assert.strictEqual(poster.page, 'pages/goods-detail/index');
+    if (poster.configured) {
+      assert.ok(poster.imageBase64.length > 100, '已配置时应返回可用的小程序码图');
+    } else {
+      assert.strictEqual(poster.imageBase64, '', '未配置 AppSecret 时不得下发空图或假图');
+      assert.ok(poster.tip.indexOf(poster.scene) > -1, '降级文案要给出替代路径');
+    }
+    ok('海报小程序码：' + (poster.configured ? '已出码' : '未配置 AppSecret，降级为推荐码 ' + poster.scene));
+
     // 运营端履约接单（真实后台动作，自提生成一次性自提码）
     const adminToken = await adminLogin('superadmin');
     await adminCall('/api/admin/fulfill/accept', { orderNo: created.orderNo }, adminToken);

@@ -323,6 +323,19 @@ function waitHealthy(timeoutMs) {
     assert.notStrictEqual(rcGuest.code, 0, '未登录不应可看助农凭证');
     ok('未登录查看助农凭证被拒：' + rcGuest.message);
 
+    // 海报小程序码：无 AppSecret 时必须诚实降级（返回空图 + 替代文案），不能给假码
+    const poster = await call('GET', '/api/mp/poster/wxacode?page=pages/goods-detail/index', undefined, token);
+    assert.strictEqual(poster.configured, false, '未配置 AppSecret 时应降级，实际 ' + poster.configured);
+    assert.strictEqual(poster.imageBase64, '', '未配置时不得下发假码');
+    assert.ok(poster.scene && poster.scene.length === 6, 'scene 应是我的 6 位推荐码');
+    assert.ok(poster.tip.indexOf(poster.scene) > -1, '降级文案要给替代路径');
+    ok('海报码降级：scene=' + poster.scene + ' / 不下发假图');
+
+    // 海报落地页白名单：码指向哪里由服务端决定
+    const posterBad = await api('GET', '/api/mp/poster/wxacode?page=pages/admin/index', undefined, token);
+    assert.notStrictEqual(posterBad.code, 0, '不在白名单里的落地页应被拒，实际 ' + posterBad.code);
+    ok('海报落地页白名单生效：' + posterBad.message);
+
     const kpi = await call('GET', '/api/admin/dashboard/kpi', undefined, adminToken);
     assert.ok(kpi.farmerCount > 0 && kpi.charityIncomeTotalFen > 0, '工作台 KPI 应含助残口径');
     assert.ok(kpi.pendingAccept >= 1, '工作台 KPI 应含待接单数');

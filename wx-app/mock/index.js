@@ -1104,6 +1104,28 @@ const routes = {
     return ok(page);
   },
 
+  /* ---------------- 海报小程序码 ---------------- */
+  /**
+   * 演示环境不持有微信 AppSecret（真机才配），因此恒定 configured=false：
+   * 海报改画「推荐码 + 微信搜索」。这条分支是必须被走到的 ——
+   * 否则线上第一次没配 Secret 时会渲染出一个扫不出东西的方框。
+   */
+  'GET /api/mp/poster/wxacode': function (q) {
+    const d = load();
+    const self = DIST.ensureDistributor(d);
+    save();
+    const page = String(q.page || 'pages/home/index');
+    return ok({
+      configured: false,
+      scene: self.inviteCode,
+      page: page,
+      mimeType: 'image/png',
+      imageBase64: '',
+      reason: '演示环境未配置微信 AppSecret',
+      tip: '朋友在微信里搜「乡助优选」小程序，填推荐码 ' + self.inviteCode + ' 也能找到你',
+    });
+  },
+
   'POST /api/mp/distribute/bind': function (q) {
     const d = load();
     if (config.const.DIST.LEVEL !== 1) return fail(40023, '当前仅支持一级分销');
