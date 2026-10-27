@@ -202,6 +202,59 @@ function pushCommission(d, fields, now, freezeUntil) {
 }
 
 /**
+ * 佣金池在「直接推广员 / 直属上级」之间的拆分口径（纯函数，不写库）
+ *
+ * 抽出来的原因：真实记账（createPoolSplit）和「支付成功 · 助农凭证」的预计金额
+ * 必须用同一套算法。两处各写一遍，早晚会出现「凭证说 32 爱心值、到账 30」的对不上账。
+ *
+ * @returns {{selfFen:number, upFen:number, selfToUserId:number, upToUserId:number, hasUpline:boolean}}
+ */
+function splitOf(d, order, snap) {
+  const out = { selfFen: 0, upFen: 0, selfToUserId: 0, upToUserId: 0, hasUpline: false };
+  const poolFen = Number(snap && snap.poolFen);
+  if (!(poolFen > 0)) return out;
+
+  const inviterUserId = Number(order.inviterUserId || 0);
+  if (!inviterUserId || inviterUserId === Number(order.userId)) return out; // 自购不计佣
+  const inviter = distOf(d, inviterUserId);
+  if (!isValidDist(inviter)) return out;
+
+  const upId = Number(inviter.inviterUserId || 0);
+  const upline = (upId && upId !== inviterUserId && upId !== Number(order.userId)) ? distOf(d, upId) : null;
+  const hasUpline = isValidDist(upline);
+
+  let selfFen = 0;
+  let upFen = 0;
+  let anyLine = false;
+  (snap.lines || []).forEach(function (l) {
+    const pool = Number(l.poolFen || 0);
+    if (!pool) return;
+    anyLine = true;
+    if (!hasUpline) {
+      selfFen += pool;
+      return;
+    }
+    const rBp = l.referrerRateBp === null || l.referrerRateBp === undefined
+      ? Number(D.referrerRateBp) : Number(l.referrerRateBp);
+    const up = Math.round(pool * rBp / 10000);
+    upFen += up;
+    selfFen += pool - up;
+  });
+  // 老快照可能只有整单 poolFen、没有行级金额：退回整单口径
+  if (!anyLine) {
+    selfFen = hasUpline ? poolFen - Math.round(poolFen * Number(D.referrerRateBp) / 10000) : poolFen;
+    upFen = hasUpline ? poolFen - selfFen : 0;
+  }
+
+  out.selfFen = selfFen;
+  out.upFen = upFen;
+  out.hasUpline = hasUpline;
+  out.selfToUserId = inviterUserId;
+  out.upToUserId = hasUpline ? upId : 0;
+  return out;
+}
+
+/**
  * 订单完成 → 按结算快照的佣金池份额记账（唯一计佣口径）
  *
  *   P（直接推广员）有有效直属上级 U → P 记佣金池 − U 的份额、U 记推荐奖励
@@ -227,33 +280,12 @@ function createPoolSplit(ctx, order, snap, baseTime) {
   const inviter = distOf(d, inviterUserId);
   if (!isValidDist(inviter)) return null;
 
-  const upId = Number(inviter.inviterUserId || 0);
-  const upline = (upId && upId !== inviterUserId && upId !== Number(order.userId)) ? distOf(d, upId) : null;
-  // 上级身份失效 / 停用 → 这 20% 归直接推广员，不挂空账
-  const hasUpline = isValidDist(upline);
+  const sp = splitOf(d, order, snap);
+  const selfFen = sp.selfFen;
+  const upFen = sp.upFen;
+  const hasUpline = sp.hasUpline;
+  const upId = sp.upToUserId;
 
-  let selfFen = 0;
-  let upFen = 0;
-  let anyLine = false;
-  (snap.lines || []).forEach(function (l) {
-    const pool = Number(l.poolFen || 0);
-    if (!pool) return;
-    anyLine = true;
-    if (!hasUpline) {
-      selfFen += pool;
-      return;
-    }
-    const rBp = l.referrerRateBp === null || l.referrerRateBp === undefined
-      ? Number(D.referrerRateBp) : Number(l.referrerRateBp);
-    const up = Math.round(pool * rBp / 10000);
-    upFen += up;
-    selfFen += pool - up;
-  });
-  // 老快照可能只有整单 poolFen、没有行级金额：退回整单口径
-  if (!anyLine) {
-    selfFen = hasUpline ? poolFen - Math.round(poolFen * Number(D.referrerRateBp) / 10000) : poolFen;
-    upFen = hasUpline ? poolFen - selfFen : 0;
-  }
   if (selfFen <= 0 && upFen <= 0) return null;
 
   const now = Date.now();
@@ -437,6 +469,7 @@ module.exports = {
   isCodeTaken: isCodeTaken,
   bindInvite: bindInvite,
   distOf: distOf,
+  splitOf: splitOf,
   createPoolSplit: createPoolSplit,
   createCommissionOnDone: createCommissionOnDone,
   promoterRateBpOf: promoterRateBpOf,

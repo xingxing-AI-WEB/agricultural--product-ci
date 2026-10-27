@@ -71,6 +71,13 @@ module.exports = {
   getOrderDetail: function (params) {
     return http.get('/api/mp/order/detail', params);
   },
+  /**
+   * 支付成功 · 助农凭证：农户实得 / 分享者爱心值，全部来自成交时的结算快照。
+   * 结算口径未就绪时金额为 null（页面显示「配置生效后自动计算」），前端不得自行估算。
+   */
+  getOrderReceipt: function (params) {
+    return http.get('/api/mp/order/receipt', params);
+  },
   getOrderCount: function () {
     return http.get('/api/mp/order/count', null, { silent: true });
   },

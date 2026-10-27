@@ -1,0 +1,186 @@
+/* 支付成功 · 助农凭证：一屏讲完「帮到了谁 / 她实得多少 / 钱怎么到她手里」 */
+
+.page {
+  min-height: 100vh;
+  background: #F6F2E9;
+  padding-bottom: 200rpx;
+}
+
+.pr-sk {
+  border-radius: 27rpx;
+}
+
+/* ---------------- 头部 ---------------- */
+.pr-hero {
+  padding: 40rpx 40rpx 8rpx;
+  text-align: center;
+}
+
+.pr-ok {
+  width: 128rpx;
+  height: 128rpx;
+  margin: 0 auto 24rpx;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #2E6B4A, #17452E);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pr-ok-ic {
+  width: 64rpx;
+  height: 64rpx;
+}
+
+.pr-t {
+  font-size: 28rpx;
+  color: #6F6A5E;
+}
+
+.pr-name {
+  margin-top: 8rpx;
+  font-size: 46rpx;
+  font-weight: 700;
+  color: #2A2620;
+  font-family: "Noto Serif SC", "Songti SC", serif;
+  line-height: 1.35;
+}
+
+.pr-d {
+  margin-top: 10rpx;
+  font-size: 23rpx;
+  color: #8C8778;
+}
+
+.pr-amount {
+  margin-top: 22rpx;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 10rpx;
+}
+
+.pr-amount-k {
+  font-size: 23rpx;
+  color: #8C8778;
+}
+
+.pr-amount-v {
+  font-size: 44rpx;
+  font-weight: 700;
+  color: #C9722A;
+  font-family: "Noto Serif SC", "Songti SC", serif;
+}
+
+/* ---------------- 明细卡 ---------------- */
+.pr-card {
+  margin: 28rpx 27rpx 0;
+  padding: 10rpx 27rpx;
+  background: #fff;
+  border: 1rpx solid #E9E3D6;
+  border-radius: 27rpx;
+}
+
+.pr-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24rpx 0;
+  border-bottom: 1rpx solid #F1ECE1;
+}
+
+.pr-line:last-child {
+  border-bottom: none;
+}
+
+.pr-k {
+  font-size: 26rpx;
+  color: #6F6A5E;
+}
+
+.pr-v {
+  font-size: 28rpx;
+  color: #2A2620;
+  font-weight: 600;
+}
+
+.pr-v.strong {
+  color: #2E6B4A;
+  font-size: 32rpx;
+}
+
+.pr-v.pending {
+  font-size: 23rpx;
+  font-weight: 400;
+  color: #A8A294;
+}
+
+/* ---------------- 说明 ---------------- */
+.pr-note {
+  margin: 22rpx 27rpx 0;
+  padding: 22rpx 24rpx;
+  background: #F1EDE2;
+  border-radius: 19rpx;
+}
+
+.pr-note-p {
+  font-size: 21rpx;
+  line-height: 1.8;
+  color: #6F6A5E;
+}
+
+/* ---------------- 底部两个按钮 ---------------- */
+.pr-acts {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  gap: 16rpx;
+  padding: 18rpx 27rpx calc(env(safe-area-inset-bottom) + 18rpx);
+  background: rgba(246, 242, 233, 0.97);
+  border-top: 1rpx solid #E9E3D6;
+}
+
+.pr-act {
+  flex: 1;
+  height: 88rpx;
+  line-height: 88rpx;
+  text-align: center;
+  border-radius: 18rpx;
+  font-size: 28rpx;
+  font-weight: 500;
+}
+
+.pr-act-hover {
+  opacity: 0.82;
+}
+
+.pr-act.ghost {
+  color: #2E6B4A;
+  border: 2rpx solid #BFD3C7;
+  background: transparent;
+}
+
+.pr-act.primary {
+  color: #fff;
+  background: #2E6B4A;
+}
+
+/* 去订单详情：凭证页不留死胡同 */
+.pr-more {
+  margin: 24rpx 27rpx 0;
+  padding: 22rpx 24rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  font-size: 24rpx;
+  color: #6F6A5E;
+}
+
+.pr-more-arw {
+  width: 22rpx;
+  height: 22rpx;
+  opacity: 0.7;
+}

@@ -561,6 +561,68 @@ const routes = {
     if (!o) return fail(40403, '订单不存在');
     return ok(orderDetail(o));
   },
+  /**
+   * 支付成功 · 助农凭证（与 server/src/routes/mp.trade.js 同口径）
+   * Mock 只有一层比例，因此按整单实付折算；服务端按行算（L2/L3 各行比例可能不同），
+   * 单层配置下两者结果一致。
+   */
+  'GET /api/mp/order/receipt': function (q) {
+    sweep();
+    const d = load();
+    const o = findOrder(q.orderNo);
+    if (!o) return fail(40403, '订单不存在');
+    if (o.status === 0) return fail(40901, '订单还未支付');
+
+    const baseFen = Math.max(0, Number(o.payAmount || 0) - Number(o.freightAmount || 0));
+    const configured = SET.isConfigured();
+    const loveRate = SET.loveRate();
+
+    const firstGoodsId = (o.items && o.items[0] ? o.items[0].goodsId : 0);
+    const g = (d.goods || []).filter(function (x) { return x.goodsId === firstGoodsId; })[0];
+    const f = g ? (d.farmers || []).filter(function (x) { return x.farmerId === g.farmerId; })[0] : null;
+
+    // 分享者佣金：与 DIST.createCommissionOnDone 同一套拆分（单级，上级取推荐奖励比）
+    let selfFen = 0;
+    let upFen = 0;
+    const inviterUserId = Number(o.inviterUserId || 0);
+    const poolBp = SET.poolRateBp();
+    if (configured && poolBp && inviterUserId && inviterUserId !== Number(o.userId)) {
+      const inviter = (d.distributors || []).filter(function (x) { return Number(x.userId) === inviterUserId; })[0];
+      if (inviter && Number(inviter.status) === 1 && inviter.isLocked !== false) {
+        const poolFen = Math.round(baseFen * poolBp / 10000);
+        const upId = Number(inviter.inviterUserId || 0);
+        const up = upId && upId !== inviterUserId
+          ? (d.distributors || []).filter(function (x) { return Number(x.userId) === upId; })[0]
+          : null;
+        const hasUp = !!up && Number(up.status) === 1 && up.isLocked !== false;
+        const upRate = Number(SET.cfg().referrerRateBp || 2000);
+        upFen = hasUp ? Math.round(poolFen * upRate / 10000) : 0;
+        selfFen = poolFen - upFen;
+      }
+    }
+    const loveOf = function (fen) {
+      if (!loveRate || !(fen > 0)) return null;
+      return Math.round(fen * loveRate / 100);
+    };
+    const supplierBp = SET.supplierRateBp();
+
+    return ok({
+      orderNo: o.orderNo,
+      status: o.status,
+      payAmountFen: o.payAmount,
+      freightFen: o.freightAmount || 0,
+      deductFen: o.deductFen || 0,
+      payTimeText: o.payTime ? util.formatTime(o.payTime, 'YYYY-MM-DD HH:mm') : '',
+      farmer: f ? { farmerId: f.farmerId, name: f.name, region: f.regionFull || f.region || '' } : null,
+      configured: configured,
+      farmerIncomeFen: configured && supplierBp ? Math.round(baseFen * supplierBp / 10000) : null,
+      promoterLove: configured ? loveOf(selfFen) : null,
+      uplineLove: configured ? loveOf(upFen) : null,
+      hasPromoter: selfFen > 0,
+      loveRate: loveRate,
+      settleDays: SET.settleDays(),
+    });
+  },
   /* ---------------- v0.4 M2 社区电商：门店 / LBS ---------------- */
 
   'GET /api/mp/home/nearby': function (q) {

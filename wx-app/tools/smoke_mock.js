@@ -94,12 +94,31 @@ const VALID = {
   assert.strictEqual(afterCreate.data.skus[0].stock, stockBefore - 2, '下单应扣减库存');
   ok('下单扣减库存：' + stockBefore + ' → ' + afterCreate.data.skus[0].stock);
 
+  /* 2.5 支付成功 · 助农凭证：未支付不可看，支付后金额按快照口径算 */
+  const rcUnpaid = await call('GET', '/api/mp/order/receipt', { orderNo: orderNo });
+  assert.strictEqual(rcUnpaid.code, 40901, '未支付订单不应可看助农凭证');
+  ok('未支付订单查看助农凭证被拒：' + rcUnpaid.message);
+
   /* 3. 支付 */
   r = await call('POST', '/api/mp/order/pay', { orderNo: orderNo });
   assert.strictEqual(r.code, 0, '支付应成功');
   let detail = await call('GET', '/api/mp/order/detail', { orderNo: orderNo });
   assert.strictEqual(detail.data.status, 1, '支付后应为待接单');
   ok('支付成功 → 待接单');
+
+  const receipt = await call('GET', '/api/mp/order/receipt', { orderNo: orderNo });
+  assert.strictEqual(receipt.code, 0, '助农凭证接口应成功');
+  assert.ok(receipt.data.farmer && receipt.data.farmer.name, '凭证应定位到帮到的农户');
+  assert.strictEqual(receipt.data.payAmountFen, detail.data.payAmount, '凭证实付应与订单一致');
+  assert.strictEqual(receipt.data.configured, true, 'Mock 演示配置应已就绪');
+  assert.strictEqual(
+    receipt.data.farmerIncomeFen,
+    Math.round((receipt.data.payAmountFen - receipt.data.freightFen) * 7000 / 10000),
+    '农户实得应为「行实付 × 供货方 70%」，实际 ' + receipt.data.farmerIncomeFen
+  );
+  ok('助农凭证：帮到「' + receipt.data.farmer.name + '」，农户实得 ¥' +
+    (receipt.data.farmerIncomeFen / 100).toFixed(2) + '（实付 ¥' +
+    (receipt.data.payAmountFen / 100).toFixed(2) + '）');
 
   /* 4. 订单列表 / 角标 */
   const list = await call('GET', '/api/mp/order/list', { status: 1, pageNum: 1 });

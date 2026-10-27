@@ -148,6 +148,69 @@ module.exports = {
     },
   },
 
+  /**
+   * 支付成功 · 助农凭证（原型 v2）
+   *
+   * 客户卖的不是萝卜干，是「我帮到了一个人」——支付完成这一屏就是这句话的收口。
+   * 数字全部来自成交时定格的结算快照，不读当前配置、不接受前端传参：
+   *   农户实得 = 快照供货方科目；分享者爱心值 = 佣金池份额 × 快照汇率。
+   * 快照挂起（三科目未配置）时金额一律返回 null，前端显示「配置生效后自动计算」，
+   * 绝不给一个事后解释不了的预计数。
+   *
+   * 只读，无副作用；未支付订单不可查看（那时还没有「帮到」这件事）。
+   */
+  'GET /api/mp/order/receipt': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const o = rules.findOrder(ctx.q.orderNo);
+      if (!o || o.userId !== ctx.user.userId) throw bizError(40403, '订单不存在');
+      if (o.status === 0) throw bizError(40901, '订单还未支付');
+
+      const snap = settlementSnapshot.find(ctx.d, o.orderNo);
+      const configured = !!snap && snap.status !== settlementSnapshot.STATUS.PENDING_CONFIG;
+
+      // 农户：取首个能定位到农户的明细行（一张单可能含多户商品，凭证主推第一位）
+      let farmer = null;
+      (o.items || []).forEach(function (it) {
+        if (farmer) return;
+        const g = rules.findGoods(it.goodsId);
+        if (!g) return;
+        const f = (ctx.d.farmers || []).filter(function (x) {
+          return Number(x.farmerId) === Number(g.farmerId);
+        })[0];
+        if (f) farmer = { farmerId: f.farmerId, name: f.name, region: f.regionFull || f.region || '' };
+      });
+
+      const loveRate = snap && snap.loveRate !== null && snap.loveRate !== undefined
+        ? Number(snap.loveRate) : null;
+      // 与真实记账同一套拆分口径（distribute.splitOf），避免「凭证说 32、到账 30」
+      const sp = snap ? distribute.splitOf(ctx.d, o, snap) : { selfFen: 0, upFen: 0, hasUpline: false };
+      const loveOf = function (fen) {
+        if (!loveRate || !(fen > 0)) return null;
+        return Math.round(fen * loveRate / 100);
+      };
+
+      return {
+        orderNo: o.orderNo,
+        status: o.status,
+        payAmountFen: o.payAmount,
+        freightFen: o.freightAmount || 0,
+        deductFen: o.deductFen || 0,
+        payTimeText: o.payTime ? util.formatTime(o.payTime, 'YYYY-MM-DD HH:mm') : '',
+        farmer: farmer,
+        // 结算口径是否已就绪：false 时下列金额全为 null，前端不得自行估算
+        configured: configured,
+        farmerIncomeFen: configured ? snap.supplierFen : null,
+        // 本单分享者（订单上级）可得爱心值：单轨下佣金解冻即折算爱心值
+        promoterLove: configured ? loveOf(sp.selfFen) : null,
+        uplineLove: configured ? loveOf(sp.upFen) : null,
+        hasPromoter: !!sp.selfFen,
+        loveRate: loveRate,
+        settleDays: snap ? snap.settleDays : null,
+      };
+    },
+  },
+
   'GET /api/mp/order/count': {
     auth: 'mp',
     handle: function (ctx) {

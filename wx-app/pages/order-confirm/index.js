@@ -459,7 +459,9 @@ Page({
       })
       .then(function (orderNo) {
         self.setData({ submitting: false });
-        wx.redirectTo({ url: '/pages/order-detail/index?orderNo=' + orderNo });
+        // 支付完成先进「助农凭证」：这一屏是整套体验的收口（原型 v2），
+        // 直接甩到订单详情等于把「我帮到了一个人」这句话吞掉。
+        wx.redirectTo({ url: '/pages/pay-result/index?orderNo=' + orderNo });
       })
       .catch(function (err) {
         self.setData({ submitting: false });

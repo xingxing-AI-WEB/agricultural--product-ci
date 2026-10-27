@@ -6,6 +6,7 @@
     "pages/goods-detail/index",
     "pages/shop-detail/index",
     "pages/order-confirm/index",
+    "pages/pay-result/index",
     "pages/order-list/index",
     "pages/order-detail/index",
     "pages/refund-apply/index",

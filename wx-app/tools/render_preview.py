@@ -929,6 +929,25 @@ PAGE_DATA['pages/order-confirm-deduct/index'] = dict(
     deductFen=1196, deductText='11.96', selfBuy=True, payText='50.84',
 )
 
+# 支付成功 · 助农凭证（原型 v2）：农户实得取快照供货方科目，推广人爱心值取佣金池份额 × 汇率
+PAGE_DATA['pages/pay-result/index'] = {
+    'loading': False, 'failed': False, 'orderNo': '20261026195960',
+    'farmerId': 1, 'farmerName': D['FARMERS'][0]['name'] if D['FARMERS'] else '这位农户',
+    'farmerRegion': D['FARMERS'][0]['regionFull'] if D['FARMERS'] else '',
+    # 普通单（有推广人带来的成交）：无自购抵扣 —— 抵扣与「有推广人」互斥，
+    # 自购单必然没有上级，两个标签同时出现是假场景
+    'payText': '25.60', 'freightText': '0.00', 'deductText': '0.00',
+    'showFreight': False, 'showDeduct': False,
+    'configured': True, 'farmerIncomeText': '17.92',
+    'hasPromoter': True, 'promoterLove': 32, 'settleDays': 7, 'loveRate': 10,
+}
+
+# 结算配置未就绪：金额必须显示「配置生效后自动计算」，不能给预计数
+PAGE_DATA['pages/pay-result-pending/index'] = dict(
+    PAGE_DATA['pages/pay-result/index'],
+    configured=False, farmerIncomeText='', hasPromoter=False, promoterLove=None,
+)
+
 # 我的分销（M4 / T7 后口径）：
 # 比例来自结算配置层（示例 20%），withdrawEnabled 恒为 false —— 单轨下佣金不发现金，
 # 解冻时按汇率折算爱心值，所以这里也绝不渲染提现按钮。
@@ -1113,7 +1132,8 @@ PAGE_LABELS = {
     'pages/home/index': '故事', 'pages/mine/index': '我的',
     'pages/goods-list/index': '她的产品', 'pages/goods-detail/index': '商品详情',
     'pages/shop-detail/index': '门店详情',
-    'pages/order-confirm/index': '确认订单', 'pages/order-list/index': '我的订单',
+    'pages/order-confirm/index': '确认订单', 'pages/pay-result/index': '支付成功·助农凭证',
+    'pages/order-list/index': '我的订单',
     'pages/order-detail/index': '订单详情', 'pages/refund-apply/index': '申请售后',
     'pages/farmer-list/index': '助残专区',
     'pages/farmer-story/index': '农户故事', 'pages/address-list/index': '地址管理',
@@ -1141,6 +1161,9 @@ EXTRA_STATES = [
     # 默认有故事态永远看不到，必须单独出一份
     ('pages/home-empty/index', '故事·空态',
      'pages/home/index'),
+    # 结算配置未就绪时的凭证：金额整块换成「配置生效后自动计算」，默认态看不到
+    ('pages/pay-result-pending/index', '助农凭证·未配置',
+     'pages/pay-result/index'),
 ]
 
 # 结构天生就短的页面：表单、单一列表、纯提示页。用 1500B 阈值量它们没有意义，
@@ -1153,6 +1176,8 @@ SHORT_PAGE_OK = {
     'pages/goods-list/index': ('她的产品：单一商品列表，无筛选无搜索', ['她的产品']),
     # 空态本就只有一句话 + 一行说明
     'pages/home-empty/index': ('故事流空态，纯提示页', ['暂时还没有故事']),
+    # 未配置态比默认态少了抵扣 / 推广人两行，但必须出现「配置生效后自动计算」这句兜底文案
+    'pages/pay-result-pending/index': ('助农凭证未配置态，少两行明细', ['结算配置生效后自动计算']),
 }
 
 

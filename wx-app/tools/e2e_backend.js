@@ -250,6 +250,19 @@ async function adminLogin(account) {
     assert.strictEqual(paid.status, 1, '支付后应为待接单');
     ok('演示支付成功 → 待接单');
 
+    // 支付成功 · 助农凭证：金额口径来自成交快照；未配置时必须为 null（页面显示「自动计算」）
+    const receipt = await api.getOrderReceipt({ orderNo: created.orderNo });
+    assert.ok(receipt.farmer && receipt.farmer.name, '凭证应定位到这一单帮到的农户');
+    assert.strictEqual(receipt.payAmountFen, paid.payAmount, '凭证实付应与订单详情一致');
+    if (receipt.configured) {
+      assert.ok(receipt.farmerIncomeFen > 0 && receipt.farmerIncomeFen < receipt.payAmountFen,
+        '已配置时农户实得应在 0 与实付之间');
+    } else {
+      assert.strictEqual(receipt.farmerIncomeFen, null, '未配置时不得给估算金额');
+    }
+    ok('助农凭证：帮到「' + receipt.farmer.name + '」' +
+      (receipt.configured ? '，农户实得 ¥' + money.fen2yuan(receipt.farmerIncomeFen) : '（结算配置未就绪，金额留空）'));
+
     // 运营端履约接单（真实后台动作，自提生成一次性自提码）
     const adminToken = await adminLogin('superadmin');
     await adminCall('/api/admin/fulfill/accept', { orderNo: created.orderNo }, adminToken);

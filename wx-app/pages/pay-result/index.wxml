@@ -1,0 +1,72 @@
+<!-- 支付成功 · 助农凭证：帮到了谁 / 她实得多少 / 钱怎么到她手里 -->
+<view class="page">
+  <nav-bar mode="title" title="支付成功" back="{{true}}" />
+
+  <block wx:if="{{loading}}">
+    <view class="pr-sk sk" style="height:160rpx;margin:23rpx 27rpx"></view>
+    <view class="pr-sk sk" style="height:320rpx;margin:23rpx 27rpx"></view>
+  </block>
+
+  <empty
+    wx:elif="{{failed}}"
+    icon="warn"
+    iconColor="ink3"
+    text="凭证没加载出来"
+    desc="可能是网络不稳，点一下再试"
+    actionText="重新加载"
+    bind:action="onRetry"
+  />
+
+  <block wx:else>
+    <view class="pr-hero">
+      <view class="pr-ok"><view class="pr-ok-ic ic ic-check-white"></view></view>
+      <!-- 分两行：「帮到了」是情绪，「谁」是落点。合成一句会读成「帮到了李大哥家庭农场」的怪句子 -->
+      <view class="pr-t">这一单帮到了</view>
+      <view class="pr-name">{{farmerName}}</view>
+      <view class="pr-d">{{farmerRegion}}</view>
+      <view class="pr-amount">
+        <text class="pr-amount-k">订单实付</text>
+        <text class="pr-amount-v">¥{{payText}}</text>
+      </view>
+    </view>
+
+    <view class="pr-card">
+      <view class="pr-line">
+        <text class="pr-k">农户实得</text>
+        <text wx:if="{{configured}}" class="pr-v strong">¥{{farmerIncomeText}}</text>
+        <text wx:else class="pr-v pending">结算配置生效后自动计算</text>
+      </view>
+
+      <view wx:if="{{showDeduct}}" class="pr-line">
+        <text class="pr-k">自购抵扣</text>
+        <text class="pr-v">−¥{{deductText}}</text>
+      </view>
+      <view wx:if="{{showFreight}}" class="pr-line">
+        <text class="pr-k">配送费</text>
+        <text class="pr-v">¥{{freightText}}</text>
+      </view>
+
+      <view wx:if="{{hasPromoter && promoterLove}}" class="pr-line">
+        <text class="pr-k">推广人爱心值</text>
+        <text class="pr-v strong">+{{promoterLove}}</text>
+      </view>
+    </view>
+
+    <view class="pr-note">
+      <view class="pr-note-p">· 收益在确认收货 {{settleDays}} 天后结算，直达农户本人账户，平台不经手现金。</view>
+      <view wx:if="{{loveRate}}" class="pr-note-p">· 佣金不发现金：解冻时按 1 元 = {{loveRate}} 爱心值折算，可用于捐赠给她的店铺或兑换平台内权益。</view>
+      <view wx:if="{{hasPromoter && promoterLove}}" class="pr-note-p">· 爱心值在订单完成解冻后到账；这一单退款时，已发放的爱心值会同步回收。</view>
+    </view>
+
+    <!-- 不留死胡同：想去看物流 / 自提码的人从这里走 -->
+    <view class="pr-more" bindtap="onOrderDetail">
+      <text>查看订单详情</text>
+      <view class="pr-more-arw ic ic-chevron-right-ink3"></view>
+    </view>
+  </block>
+
+  <view class="pr-acts">
+    <view class="pr-act ghost" hover-class="pr-act-hover" bindtap="onAgain">再来一单</view>
+    <view class="pr-act primary" hover-class="pr-act-hover" bindtap="onStory">看她的故事</view>
+  </view>
+</view>

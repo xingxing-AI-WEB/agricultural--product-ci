@@ -248,6 +248,11 @@ function waitHealthy(timeoutMs) {
     assert.ok(orderCount.pay >= 1, '待付款角标应 ≥ 1');
     ok('订单角标（待付款 ' + orderCount.pay + ' / 待接单 ' + orderCount.ship + '）');
 
+    // 未支付就还没有「帮到」这件事：凭证接口必须拒绝
+    const rcUnpaid = await api('GET', '/api/mp/order/receipt?orderNo=' + order.orderNo, undefined, token);
+    assert.strictEqual(rcUnpaid.code, 40901, '未支付订单不应可看助农凭证，实际 ' + rcUnpaid.code);
+    ok('未支付订单查看助农凭证被拒：' + rcUnpaid.message);
+
     console.log('========================================================');
     console.log('③ 交易闭环：支付 → 接单 → 到店核销 → 售后');
 
@@ -255,6 +260,20 @@ function waitHealthy(timeoutMs) {
     let od = await call('GET', '/api/mp/order/detail?orderNo=' + order.orderNo, undefined, token);
     assert.strictEqual(od.status, 1, '支付后应为待接单');
     ok('支付成功 → 待接单');
+
+    /*
+     * 支付成功 · 助农凭证（原型 v2）：数字必须来自成交时定格的结算快照。
+     *
+     * 种子库的三科目是「空」的（运营端还没配），此时凭证必须老实显示「配置生效后
+     * 自动计算」—— 绝不拿当前配置或经验比例倒推一个事后解释不了的数。
+     */
+    const rcPending = await call('GET', '/api/mp/order/receipt?orderNo=' + order.orderNo, undefined, token);
+    assert.ok(rcPending.farmer && rcPending.farmer.name, '凭证应定位到这一单帮到的农户');
+    assert.strictEqual(rcPending.payAmountFen, od.payAmount, '凭证实付应与订单详情一致');
+    assert.strictEqual(rcPending.configured, false, '种子库尚未配置三科目，凭证应标记未就绪');
+    assert.strictEqual(rcPending.farmerIncomeFen, null, '未配置时农户实得必须为 null，不得估算');
+    assert.strictEqual(rcPending.promoterLove, null, '未配置时推广人爱心值必须为 null，不得估算');
+    ok('助农凭证（未配置态）：帮到「' + rcPending.farmer.name + '」，金额留空不估算');
 
     const acceptFail = await api('POST', '/api/admin/fulfill/accept', { orderNo: order.orderNo });
     assert.strictEqual(acceptFail.code, 40102, '未登录运营端应被拒');
@@ -271,6 +290,38 @@ function waitHealthy(timeoutMs) {
     const badCode = await api('POST', '/api/admin/auth/mfa', { mfaToken: adminStep1.mfaToken, code: '000000' });
     assert.notStrictEqual(badCode.code, 0, '错误动态码应被拦');
     ok('错误动态码被拦截（' + badCode.code + '）');
+
+    /*
+     * 助农凭证（已配置态）：运营端配好三科目后，新订单的凭证必须按快照算出真数。
+     * 断言方式刻意「用凭证自己给的实付反算 70%」—— 若凭证偷用了别的基数（原价、
+     * 含运费的实付），这里会立刻对不上。
+     */
+    await call('POST', '/api/admin/settlement-config/save', {
+      level: 1,
+      supplierRateBp: 7000, platformRateBp: 1000, promoterRateBp: 2000,
+      commissionPoolRateBp: 2000, selfShareRateBp: 8000, referrerRateBp: 2000,
+      settleDays: 7, loveRate: 10, techFeeMode: 'inside',
+    }, adminToken);
+    const cfgOrder = await call('POST', '/api/mp/order/create', {
+      items: [{ goodsId: 1, skuId: sku.skuId, qty: 1 }],
+      fulfillType: 1, shopId: 1, idempotentKey: 'smoke-receipt-1',
+    }, token);
+    await call('POST', '/api/mp/order/pay', { orderNo: cfgOrder.orderNo }, token);
+    const rc = await call('GET', '/api/mp/order/receipt?orderNo=' + cfgOrder.orderNo, undefined, token);
+    const baseFen = rc.payAmountFen - rc.freightFen;
+    assert.strictEqual(rc.configured, true, '配好三科目后凭证应就绪');
+    assert.strictEqual(rc.farmerIncomeFen, Math.round(baseFen * 7000 / 10000),
+      '农户实得 = 行实付 × 供货方科目 70%，实际 ' + rc.farmerIncomeFen + ' / 基数 ' + baseFen);
+    assert.strictEqual(rc.loveRate, 10, '汇率应沿用快照');
+    assert.strictEqual(rc.settleDays, 7, 'T+N 应沿用快照');
+    assert.ok(rc.promoterLove === null || rc.promoterLove > 0, '推广人爱心值要么为空（无推荐人）要么为正');
+    ok('助农凭证（已配置态）：实付 ' + (rc.payAmountFen / 100).toFixed(2) +
+      ' 元 → 农户实得 ' + (rc.farmerIncomeFen / 100).toFixed(2) + ' 元（70%）');
+
+    // 未登录不得看别人的凭证
+    const rcGuest = await api('GET', '/api/mp/order/receipt?orderNo=' + cfgOrder.orderNo);
+    assert.notStrictEqual(rcGuest.code, 0, '未登录不应可看助农凭证');
+    ok('未登录查看助农凭证被拒：' + rcGuest.message);
 
     const kpi = await call('GET', '/api/admin/dashboard/kpi', undefined, adminToken);
     assert.ok(kpi.farmerCount > 0 && kpi.charityIncomeTotalFen > 0, '工作台 KPI 应含助残口径');
