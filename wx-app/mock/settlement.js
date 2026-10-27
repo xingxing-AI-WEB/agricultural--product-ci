@@ -10,7 +10,12 @@
  * 返回 status='pending' + 比例 null，前端据此隐藏推广模块但不影响浏览下单。
  */
 
-/** 演示配置：三科目 70/10/20，佣金池 20%，推荐奖励 20%（本人 80%），T+7，1 元 = 10 爱心值 */
+/**
+ * 演示配置：三科目 70/10/20，佣金池 20%，推荐奖励 20%（本人 80%），T+7，1 元 = 10 爱心值
+ *
+ * exchangeEnabled = 1：后端兑换接口已落地（批次 3），开关语义是「这个能力真的可用」，
+ * 接口在了还关着等于白做。演示环境留 1，才能把兑换页真正走一遍。
+ */
 const DEMO = {
   supplierRateBp: 7000,
   platformRateBp: 1000,
@@ -20,7 +25,9 @@ const DEMO = {
   referrerRateBp: 2000,
   settleDays: 7,
   loveRate: 10,
-  exchangeEnabled: 0,
+  exchangeEnabled: 1,
+  exchangeMinFen: 100,
+  exchangeMaxFen: 0,
   buyLoveRateBp: null,
 };
 
@@ -34,7 +41,10 @@ const EMPTY = {
   referrerRateBp: null,
   settleDays: 7,
   loveRate: 10,
-  exchangeEnabled: 0,
+  // 「未配置」指的是分账比例没填，不影响兑换能力本身（默认开）
+  exchangeEnabled: 1,
+  exchangeMinFen: 100,
+  exchangeMaxFen: 0,
   buyLoveRateBp: null,
 };
 
@@ -97,6 +107,21 @@ function exchangeEnabled() {
   return !!cfg().exchangeEnabled;
 }
 
+/**
+ * 兑换参数（与 server 的 loveValue.exchangePolicy 同口径）
+ * 起兑额 / 单笔上限都读配置，0 = 不限；页面不写死任何一个数。
+ */
+function exchangePolicy() {
+  const c = cfg();
+  const rate = Number(c.loveRate);
+  return {
+    enabled: !!c.exchangeEnabled,
+    loveRate: rate > 0 ? rate : 10,
+    minFen: Math.max(0, Number(c.exchangeMinFen || 0)),
+    maxFen: Math.max(0, Number(c.exchangeMaxFen || 0)),
+  };
+}
+
 function settleDays() {
   return cfg().settleDays;
 }
@@ -119,6 +144,7 @@ module.exports = {
   poolRateBp: poolRateBp,
   loveRate: loveRate,
   exchangeEnabled: exchangeEnabled,
+  exchangePolicy: exchangePolicy,
   settleDays: settleDays,
   supplierRateBp: supplierRateBp,
 };

@@ -179,13 +179,27 @@ config.STORY_VIDEO = {
  * 爱心值（单轨口径：推广员唯一可变现资产）
  * 口径与后端 server/src/loveValue.js 一致：
  *   爱心值 = round(金额分 × 汇率 ÷ 100)，汇率由运营端配置（默认 10，即 1 元 = 10 爱心值）
- *   兑换（换零钱 / 公益捐赠）属批次 3，本期只出按钮占位，不调接口
+ *   兑换（换零钱）批次 3 已接真实接口：1 元 = 10 爱心值，最低起兑 1 元
  * ================================================================== */
 config.LOVE = {
   PAGE_SIZE: 10,
-  /** 兑换入口：后端兑换接口未上线前保持占位提示 */
-  EXCHANGE_PLACEHOLDER: true,
+  /**
+   * 兑换入口是否仍是占位
+   *
+   * 批次 3 接口已落地，这里必须是 false —— 留着 true 会让「兑换」按钮永远弹「即将开放」，
+   * 而真实接口就在旁边没人调。要临时停兑请改运营端配置的 exchangeEnabled，
+   * 页面会读 summary.exchangeEnabled 自动回到占位提示（不靠这个开关）。
+   */
+  EXCHANGE_PLACEHOLDER: false,
   EXCHANGE_TIP: '兑换功能即将开放，届时可换零钱或捐给助残项目',
+  /**
+   * 兑换页参数兜底
+   *
+   * 起兑额与单笔上限一律以 /api/mp/love/summary 下发的为准（运营端可改），
+   * 这里的值只在接口还没返回时用于渲染「最少兑 X 元」的文案，不参与任何校验。
+   */
+  EXCHANGE_MIN_FEN: 100,
+  EXCHANGE_MAX_FEN: 0,
   /** 流水来源/去向类型（与后端 love_transactions.type 枚举一一对应） */
   TYPES: {
     /*
@@ -199,7 +213,9 @@ config.LOVE = {
     // 这条文案只服务历史流水的展示，别写成「同额折算」误导用户以为还能再拿一份
     self_deduct: { text: '自购抵扣', desc: '历史自购订单的抵扣额折算（新订单不再折算）', tone: 'amber' },
     buy_bonus: { text: '购货赠送', desc: '活动期间买货额外赠送', tone: 'amber' },
-    exchange: { text: '换零钱', desc: '换零钱 / 公益捐赠', tone: 'ink' },
+    exchange: { text: '换零钱', desc: '兑换零钱（1 元 = 10 爱心值）', tone: 'ink' },
+    // 兑换被拒时退回：与「换零钱」成对出现，用户能看懂一扣一退
+    exchange_refund: { text: '换零钱退回', desc: '兑换未通过，爱心值已退回', tone: 'ink' },
     // 退款回收：客户 2026-10-26 拍板，退款时把已发放的爱心值收回（追加支出流水，不改历史）
     refund_reverse: { text: '退款收回', desc: '订单退款，已发放的爱心值收回', tone: 'ink' },
   },

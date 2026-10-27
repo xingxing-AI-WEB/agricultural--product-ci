@@ -9,7 +9,10 @@
  *   - 退款回收：订单退款时把已发放的收回（客户 2026-10-26 拍板，取代旧「已发放不回冲」）；
  *     追加一条 refund_reverse 支出流水，不改历史入账记录
  *
- * 单轨：爱心值是推广员唯一可变现资产，兑换（换零钱/捐赠）属批次 3，本期只展示。
+ * 单轨：爱心值是推广员唯一可变现资产，出口只有「换零钱」（批次 3 已接真实接口）。
+ *   - 只兑整数元：角分会让爱心值出现小数，平台暗补或暗扣，账永远对不平
+ *   - 兑换单 loveExchanges 是主表，流水 type=exchange 只是账务投影（refNo = 兑换单号）
+ *   - 拒绝退回用**单内汇率快照**，事后改汇率不动老单
  */
 
 const config = require('../config/index');
@@ -169,6 +172,149 @@ function debit(d, input) {
   return tx;
 }
 
+/* ---------------- 换零钱（兑换单） ---------------- */
+
+function exchangesOf(d) {
+  if (!d.loveExchanges) d.loveExchanges = [];
+  return d.loveExchanges;
+}
+
+function findExchange(d, exchangeNo) {
+  const no = String(exchangeNo || '');
+  if (!no) return null;
+  return exchangesOf(d).filter(function (x) { return String(x.exchangeNo) === no; })[0] || null;
+}
+
+/** 兑换单号：EX + yyyyMMdd + 6 位（与后端 genExchangeNo 同规则） */
+function genExchangeNo(d) {
+  const head = 'EX' + util.formatTime(Date.now(), 'YYYYMMDD');
+  for (let i = 0; i < 20; i++) {
+    const no = head + String(util.randInt(100000, 999999));
+    if (!findExchange(d, no)) return no;
+  }
+  return head + String(Date.now()).slice(-6);
+}
+
+/** 分 → 兑换所需爱心值：与入账复用 loveOfFen，不写第二份公式 */
+function loveOfExchange(amountFen, loveRate) {
+  return loveOfFen(amountFen, loveRate);
+}
+
+function exchangeView(x) {
+  return {
+    exchangeNo: x.exchangeNo,
+    loveAmount: x.loveAmount,
+    amountFen: x.amountFen,
+    amountText: (Number(x.amountFen || 0) / 100).toFixed(2),
+    loveRate: x.loveRate,
+    status: x.status,
+    statusText: ['待打款', '已打款', '已拒绝'][x.status] || '',
+    remark: x.remark || '',
+    createTime: x.createTime,
+    updateTime: x.updateTime || x.createTime,
+  };
+}
+
+/**
+ * 提交兑换申请
+ *
+ * 失败不抛异常，返回 { ok:false, code, message }：
+ * Mock 的 handle() 把异常统一包成 50000「Mock 内部错误」，
+ * 那样 40073 / 40072 这些**用户看得懂**的提示就全被吞成「内部错误」了。
+ * 错误码与后端 loveValue.exchangeApply 一一对应。
+ */
+function exchangeApply(d, userId, input) {
+  const id = Number(userId || 0);
+  const p = SET.exchangePolicy();
+  if (!id) return { ok: false, code: 40001, message: '请先登录' };
+  if (!p.enabled) return { ok: false, code: 40071, message: '换零钱暂未开放，请稍后再试' };
+
+  const amountFen = Math.round(Number((input || {}).amountFen || 0));
+  if (!(amountFen > 0)) return { ok: false, code: 40073, message: '请输入兑换金额' };
+  if (amountFen % 100 !== 0) return { ok: false, code: 40073, message: '兑换金额须为整数元' };
+  if (amountFen < p.minFen) {
+    return { ok: false, code: 40074, message: '单笔最低兑换 ' + (p.minFen / 100).toFixed(2) + ' 元' };
+  }
+  if (p.maxFen > 0 && amountFen > p.maxFen) {
+    return { ok: false, code: 40075, message: '单笔最多兑换 ' + (p.maxFen / 100).toFixed(2) + ' 元' };
+  }
+  const loveAmount = loveOfExchange(amountFen, p.loveRate);
+  if (!(loveAmount > 0)) return { ok: false, code: 40073, message: '兑换金额过小，无法折算爱心值' };
+
+  const acc = findAccount(d, id);
+  const balance = acc ? Number(acc.balance) : 0;
+  if (balance < loveAmount) {
+    return {
+      ok: false, code: 40072,
+      message: '爱心值余额不足，当前 ' + balance + ' 爱心值，本次需 ' + loveAmount + ' 爱心值',
+    };
+  }
+
+  const now = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+  const rec = {
+    exchangeNo: genExchangeNo(d),
+    userId: id,
+    loveAmount: loveAmount,
+    amountFen: amountFen,
+    loveRate: p.loveRate,
+    channel: 'manual',
+    status: 0,
+    channelNo: '',
+    remark: '',
+    createTime: now,
+    updateTime: now,
+  };
+  exchangesOf(d).unshift(rec);
+
+  // 扣减：走 debit()，流水 refNo = 兑换单号
+  const tx = debit(d, {
+    userId: id,
+    amount: loveAmount,
+    refNo: rec.exchangeNo,
+    remark: '换零钱 ' + (amountFen / 100).toFixed(2) + ' 元',
+  });
+  if (!tx) {
+    // 理论上走不到（上面已判余额），兜底回滚单据，别留一张没扣钱的单
+    const i = exchangesOf(d).indexOf(rec);
+    if (i > -1) exchangesOf(d).splice(i, 1);
+    return { ok: false, code: 40072, message: '爱心值余额不足' };
+  }
+  tx.baseFen = amountFen;
+  tx.baseText = (amountFen / 100).toFixed(2);
+  tx.loveRate = p.loveRate;
+
+  pushFundMessage(d, '换零钱', loveAmount, rec.exchangeNo, p.loveRate, balance - loveAmount, {
+    sign: '-',
+    content: '已扣减 ' + loveAmount + ' 爱心值，兑换 ' + (amountFen / 100).toFixed(2) +
+      ' 元（1 元 = ' + p.loveRate + ' 爱心值）。兑换单号 ' + rec.exchangeNo +
+      '，打款完成后会再通知你。当前余额 ' + (balance - loveAmount) + ' 爱心值。',
+  });
+  return { ok: true, data: exchangeView(rec) };
+}
+
+/** 我的兑换记录 */
+function myExchanges(d, userId, q) {
+  const id = Number(userId || 0);
+  let list = exchangesOf(d).filter(function (x) { return Number(x.userId) === id; });
+  const st = q && q.status;
+  if (st !== undefined && st !== '' && st !== null && st !== 'all') {
+    list = list.filter(function (x) { return Number(x.status) === Number(st); });
+  }
+  list = list.slice().sort(function (a, b) {
+    return String(b.createTime).localeCompare(String(a.createTime));
+  });
+  const pn = Math.max(1, parseInt(q && q.pageNum, 10) || 1);
+  const ps = Math.min(50, Math.max(1, parseInt(q && q.pageSize, 10) || LOVE.PAGE_SIZE));
+  const start = (pn - 1) * ps;
+  return {
+    list: list.slice(start, start + ps).map(exchangeView),
+    total: list.length,
+    pageNum: pn,
+    pageSize: ps,
+    hasMore: start + ps < list.length,
+  };
+}
+
 /**
  * 到期计入：佣金解冻（status 0→1 由 DIST.sweepFreeze 完成）后折算爱心值
  * 已失效（status 3）的佣金永不产生爱心值；幂等键带 shareRole，本人与上级各算各的。
@@ -273,6 +419,7 @@ function summaryOf(d, userId) {
   const monthIn = mine.filter(function (t) {
     return t.direction === DIRECTION.IN && String(t.createTime).slice(0, 7) === monthKey;
   }).reduce(function (s, t) { return s + t.amount; }, 0);
+  const p = SET.exchangePolicy();
 
   return {
     userId: Number(userId),
@@ -280,9 +427,13 @@ function summaryOf(d, userId) {
     totalIn: acc ? Number(acc.totalIn) : 0,
     totalOut: acc ? Number(acc.totalOut) : 0,
     monthIn: monthIn,
-    loveRate: SET.loveRate(),
-    exchangeEnabled: SET.exchangeEnabled(),
-    // 单轨：佣金不发现金，爱心值的出口只有兑换（批次 3）
+    loveRate: p.loveRate,
+    exchangeEnabled: p.enabled,
+    exchangeMinFen: p.minFen,
+    exchangeMinText: (p.minFen / 100).toFixed(2),
+    exchangeMaxFen: p.maxFen,
+    exchangeMaxText: p.maxFen > 0 ? (p.maxFen / 100).toFixed(2) : '',
+    // 单轨：佣金不发现金，爱心值的出口只有换零钱
     withdrawEnabled: false,
     records: mine.length,
   };
@@ -446,5 +597,11 @@ module.exports = {
   loveRateOf: loveRateOf,
   orderNoOf: orderNoOf,
   myRecords: myRecords,
+  // ---- 换零钱（批次 3） ----
+  findExchange: findExchange,
+  loveOfExchange: loveOfExchange,
+  exchangeApply: exchangeApply,
+  myExchanges: myExchanges,
+  exchangeView: exchangeView,
   seed: seed,
 };

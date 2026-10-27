@@ -22,6 +22,7 @@
     "pages/farmer-material-log/index",
     "pages/distribute/index",
     "pages/love/index",
+    "pages/love-exchange/index",
     "pages/about/index"
   ],
   "window": {

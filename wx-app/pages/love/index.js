@@ -5,7 +5,7 @@
  *   - 爱心值 = round(金额分 × 汇率 ÷ 100)，汇率读结算配置（默认 1 元 = 10 爱心值）
  *   - 计入时机 = 确认收货 + T+N 解冻，与佣金同步，避免入账后再回冲
  *   - 单轨：佣金份额不发现金，爱心值是推广员唯一可变现资产
- *   - 现金出口只有「换零钱」（兑换接口属批次 3，本页只出按钮 + 即将开放提示）
+ *   - 现金出口只有「换零钱」（批次 3 已接真实接口，点按钮进 pages/love-exchange）
  *   - 退款回收：已发放的爱心值在订单退款时按原路收回（客户 2026-10-26 拍板，取代旧「已发放不回冲」）；
  *     回收记一条 direction=−1 的 refund_reverse 支出流水，不改写原入账记录；未解冻的佣金永不产生爱心值，无可回收
  *   - 余额 = 累计获得 − 累计消耗，逐笔流水 balanceAfter 与之衔接
@@ -38,6 +38,7 @@ const TYPE_ICON = {
   self_deduct: 'cart-amber',
   buy_bonus: 'star-gold',
   exchange: 'wallet-ink3',
+  exchange_refund: 'refresh-ink3',
   refund_reverse: 'refresh-ink3',
 };
 
@@ -163,13 +164,20 @@ Page({
   },
 
   /**
-   * 兑换入口：本期只出按钮（批次 3 才接兑换页）。
-   * exchangeEnabled 为 false 时明确告知「即将开放」，不做任何假跳转。
+   * 兑换入口：接口可用就真跳兑换页，不可用才出「即将开放」提示。
+   *
+   * 开关读服务端下发的 exchangeEnabled（运营端可临时停兑），
+   * 不用 config.LOVE.EXCHANGE_PLACEHOLDER —— 那是开发期的常量，
+   * 拿它当运行开关会导致「后端关了、前端还能点进去提交」。
    */
   onExchange: function () {
     track.track('love_exchange_tap', { enabled: this.data.exchangeEnabled }, 'love');
+    if (this.data.exchangeEnabled) {
+      wx.navigateTo({ url: '/pages/love-exchange/index' });
+      return;
+    }
     wx.showModal({
-      title: this.data.exchangeEnabled ? '兑换' : '兑换即将开放',
+      title: '兑换即将开放',
       content: this.data.exchangeTip,
       showCancel: false,
       confirmText: '知道了',

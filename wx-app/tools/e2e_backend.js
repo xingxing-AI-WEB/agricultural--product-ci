@@ -435,7 +435,54 @@ async function adminLogin(account) {
     ok('材料访问记录 ' + logs.list.length + ' 条（查看人 / 用途 / 时间 / 24h 保留）');
 
     console.log('========================================================');
-    console.log('⑥ 消息中心与埋点');
+    console.log('⑥ 换零钱（批次 3，真服务端）');
+
+    /*
+     * 这一段的用处：验证 api/mp.js 的两个新方法在**真后端**上的请求/响应契约。
+     * smoke_mock 验的是 Mock 口径、server/tools/smoke_love_exchange 验的是后端逻辑，
+     * 只有这里能同时证明「小程序发出的字段名」和「服务端读的字段名」是同一个。
+     */
+    const loveSum = await api.getLoveSummary();
+    assert.strictEqual(loveSum.exchangeEnabled, true, '兑换接口已上线，开关默认开');
+    assert.strictEqual(loveSum.exchangeMinFen, 100, '起兑额 1 元');
+    assert.strictEqual(loveSum.loveRate, 10, '汇率 1 元 = 10 爱心值');
+
+    // 余额不足/金额非法都该被服务端挡住，且错误码是业务码（不是 500）
+    let bizCode = 0;
+    try {
+      await api.exchangeLove({ amountFen: 350 });
+    } catch (e) {
+      bizCode = e.code;
+    }
+    assert.strictEqual(bizCode, 40073, '带角分应被服务端拒（40073），实际：' + bizCode);
+
+    // 用余额能覆盖的整数元提交；余额为 0 时跳过（e2e 账号是新注册用户，可能没有爱心值）
+    if (loveSum.balance >= 10) {
+      const yuan = Math.max(1, Math.floor(loveSum.balance / loveSum.loveRate));
+      const ex = await api.exchangeLove({ amountFen: yuan * 100 });
+      assert.ok(/^EX\d{14}$/.test(ex.exchangeNo), '单号格式，实际：' + ex.exchangeNo);
+      assert.strictEqual(ex.loveAmount, yuan * loveSum.loveRate, '爱心值 = 元数 × 汇率');
+      assert.strictEqual(ex.status, 0, '新单待打款');
+      assert.strictEqual(ex.summary.balance, loveSum.balance - ex.loveAmount, '余额已同步扣减');
+
+      const mine = await api.getLoveExchanges({ pageNum: 1, pageSize: 10 });
+      assert.strictEqual(mine.list[0].exchangeNo, ex.exchangeNo, '兑换记录应能看到刚提交的单');
+      ok('真后端兑换：兑 ¥' + yuan + ' 扣 ' + ex.loveAmount + ' 爱心值，单号 ' + ex.exchangeNo);
+    } else {
+      // 余额不够时必须是业务码 40072 而不是 500：新用户点兑换要看到「爱心值不够」，
+      // 而不是「服务器开小差」——这条比"能不能兑成功"更常被用户碰到
+      let poor = 0;
+      try {
+        await api.exchangeLove({ amountFen: 100 });
+      } catch (e) {
+        poor = e.code;
+      }
+      assert.strictEqual(poor, 40072, '余额不足应 40072，实际：' + poor);
+      ok('真后端兑换：余额 ' + loveSum.balance + ' 时兑 ¥1 被拒（40072 余额不足，不是 500）');
+    }
+
+    console.log('========================================================');
+    console.log('⑦ 消息中心与埋点');
 
     const msgs = await api.getMessageList({});
     assert.ok(msgs.list.length > 0 && msgs.unread >= 0, '消息列表结构齐备');

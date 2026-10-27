@@ -691,7 +691,8 @@ const VALID = {
   assert.strictEqual(loveSum.code, 0, '爱心值汇总应成功：' + loveSum.message);
   assert.strictEqual(loveSum.data.loveRate, 10, '汇率应为 10');
   assert.strictEqual(loveSum.data.withdrawEnabled, false, '爱心值不可提现');
-  assert.strictEqual(loveSum.data.exchangeEnabled, false, '兑换接口未上线');
+  // 兑换接口批次 3 已落地：开关语义是「这个能力真的可用」，默认就必须是开
+  assert.strictEqual(loveSum.data.exchangeEnabled, true, '兑换接口已上线，开关默认开');
   assert.strictEqual(loveSum.data.balance, loveSum.data.totalIn - loveSum.data.totalOut,
     '余额必须等于累计收入 − 累计消耗');
   ok('爱心值汇总：余额 ' + loveSum.data.balance + ' / 累计获得 ' + loveSum.data.totalIn +
@@ -747,6 +748,65 @@ const VALID = {
   });
   assert.strictEqual(seedLeak.length, 0, '铺底数据不应推到账提醒');
   ok('到账提醒：fund 分类「' + loveMsg.title + '」，铺底数据静默（未读 ' + fundMsgs.data.unread + '）');
+
+  // 5.6 换零钱（批次 3）：与后端 loveValue.exchangeApply 同一套校验顺序
+  assert.strictEqual(loveSum.data.exchangeMinFen, 100, '起兑额 1 元（客户 2026-10-27 拍板）');
+  assert.strictEqual(loveSum.data.exchangeMinText, '1.00', '起兑额应带可直接展示的文案');
+  assert.strictEqual(loveSum.data.exchangeMaxFen, 0, '单笔上限默认 0 = 不限（客户未给数）');
+  assert.strictEqual(loveSum.data.exchangeMaxText, '', '不限时不给上限文案');
+
+  const balBefore = loveSum.data.balance;
+  // 只兑整数元：3.50 元与 0.50 元都先被「整数元」拦下（起兑额默认 1 元，低于它的数本身就不是整数元）
+  const exFrac = await call('POST', '/api/mp/love/exchange', { amountFen: 350 });
+  assert.strictEqual(exFrac.code, 40073, '带角分应 40073，实际：' + exFrac.code + ' ' + exFrac.message);
+  const exZero = await call('POST', '/api/mp/love/exchange', { amountFen: 0 });
+  assert.strictEqual(exZero.code, 40073, '金额 0 应 40073');
+  // 余额不足要用「整数元」的金额去试，否则先被 40073 拦住，测不到余额那条分支
+  const overYuan = Math.ceil(balBefore / loveSum.data.loveRate) + 1;
+  const exPoor = await call('POST', '/api/mp/love/exchange', { amountFen: overYuan * 100 });
+  assert.strictEqual(exPoor.code, 40072, '余额不足应 40072，实际：' + exPoor.code + ' ' + exPoor.message);
+  ok('换零钱校验：角分 40073 / 金额 0 40073 / 余额不足 40072（文案透传，不吞成内部错误）');
+
+  const exOk = await call('POST', '/api/mp/love/exchange', { amountFen: 1000 });
+  assert.strictEqual(exOk.code, 0, '兑 ¥10 应成功，实际：' + exOk.message);
+  assert.strictEqual(exOk.data.loveAmount, 100, '¥10 × 10 = 100 爱心值');
+  assert.strictEqual(exOk.data.amountText, '10.00');
+  assert.strictEqual(exOk.data.status, 0, '新单应为待打款');
+  assert.strictEqual(exOk.data.statusText, '待打款');
+  assert.ok(/^EX\d{14}$/.test(exOk.data.exchangeNo), '单号应形如 EX+日期+6 位，实际：' + exOk.data.exchangeNo);
+  assert.strictEqual(exOk.data.summary.balance, balBefore - 100, '结果应随单带回扣减后的余额');
+  ok('换零钱提交：¥10 → 扣 100 爱心值，单号 ' + exOk.data.exchangeNo + '，余额 ' + exOk.data.summary.balance);
+
+  const sumAfterEx = await call('GET', '/api/mp/love/summary');
+  assert.strictEqual(sumAfterEx.data.balance, balBefore - 100, '再次查询余额应与结果一致');
+  assert.strictEqual(sumAfterEx.data.balance,
+    sumAfterEx.data.totalIn - sumAfterEx.data.totalOut, '兑换后账户恒等式仍成立');
+  ok('兑换后对账：余额 ' + sumAfterEx.data.balance + ' = 累计获得 − 累计消耗');
+
+  const myEx = await call('GET', '/api/mp/love/exchanges', { pageNum: 1, pageSize: 10 });
+  assert.strictEqual(myEx.code, 0, '兑换记录应可查');
+  assert.strictEqual(myEx.data.total, 1, '应有 1 条兑换记录');
+  assert.strictEqual(myEx.data.list[0].exchangeNo, exOk.data.exchangeNo);
+  assert.strictEqual(myEx.data.list[0].loveAmount, 100);
+  // loveAmountText 是页面自己 format 出来的（后端不下发），这里断言原始值
+  ok('我的兑换记录：1 条，' + myEx.data.list[0].amountText + ' 元 / ' +
+    myEx.data.list[0].loveAmount + ' 爱心值 / ' + myEx.data.list[0].statusText);
+
+  const exTxPage = await call('GET', '/api/mp/love/records', { type: 'exchange', pageNum: 1, pageSize: 10 });
+  assert.strictEqual(exTxPage.data.total, 1, '流水里应出现 1 笔兑换消耗');
+  assert.strictEqual(exTxPage.data.list[0].typeText, '换零钱', 'C 端文案是「换零钱」不是「提现」');
+  assert.strictEqual(exTxPage.data.list[0].directionText, '支出');
+  assert.strictEqual(exTxPage.data.list[0].refNo, exOk.data.exchangeNo, '流水应挂到兑换单号上');
+  ok('流水联动：出现「换零钱」支出 100，refNo = 兑换单号（不出现「提现」）');
+
+  /*
+   * 页面口径：输入框只收整数元，且「全部兑出」按余额整除到元。
+   * 这里断言算术本身 —— 596 爱心值 = 59 元（余 6 个留账户），不是 59.6 元。
+   */
+  const maxYuan = Math.floor(sumAfterEx.data.balance / sumAfterEx.data.loveRate);
+  assert.strictEqual(maxYuan * sumAfterEx.data.loveRate <= sumAfterEx.data.balance, true,
+    '全部兑出的金额不得超过余额');
+  ok('全部兑出算术：' + sumAfterEx.data.balance + ' 爱心值 → ' + maxYuan + ' 元（余数留账户，不四舍五入）');
 
   console.log('========================================================');
   console.log('⑥ v0.5 D5/D6 推广承诺与自购抵扣');

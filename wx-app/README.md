@@ -34,8 +34,8 @@ cd ../server && npm install && node tools/setup_mysql.js && node src/app.js
 
 ```bash
 python tools/verify.py            # 静态校验：语法/路由/组件/图标/资源/接口对齐
-node tools/smoke_mock.js          # 链路自测：买家主链路 + 故事流 + 农户侧 + 我的小摊 + 爱心值/自购抵扣（83 项断言）
-node tools/e2e_backend.js         # 契约自测：用本工程真实 api/mp.js 打真实后端（41 项断言，需先起 server）
+node tools/smoke_mock.js          # 链路自测：买家主链路 + 故事流 + 农户侧 + 我的小摊 + 爱心值/换零钱（90 项断言）
+node tools/e2e_backend.js         # 契约自测：用本工程真实 api/mp.js 打真实后端（42 项断言，需先起 server）
 python tools/render_preview.py    # 生成 preview/index.html（可浏览器直接打开，支持 ?page=N 看单页）
 python tools/shoot_preview.py     # 无头 Chrome 逐页截图到 preview/shots/
 ```
@@ -65,7 +65,7 @@ const ENV = 'prod';   // 生产后端，改 BASE_URL.prod 即可
 
 ```
 wx-app/
-├─ app.js / app.json / app.wxss      全局入口、23 页面注册、自定义导航栏、设计 Token
+├─ app.js / app.json / app.wxss      全局入口、24 页面注册、自定义导航栏、设计 Token
 ├─ project.config.json               开发者工具工程配置（touristappid / libVersion 3.5.0）
 ├─ config/index.js                   ENV、Mock 开关、业务常量、分类表、订单状态机、文案枚举
 ├─ api/mp.js                         50 个接口，路径严格对齐开发文档第 7 章
@@ -86,7 +86,7 @@ wx-app/
 │  └─ icons.wxss                     291 个图标类（由 tools/gen_icons.py 生成，勿手改）
 ├─ components/                       nav-bar / goods-card / goods-row / stepper / empty / sec-title
 ├─ custom-tab-bar/                   自定义 TabBar（3 项：故事 / 我的爱心 / 我的，无角标）
-├─ pages/                            23 个页面，按区块：
+├─ pages/                            24 个页面，按区块：
 │                                    · 交易主链 8：home 故事流（首屏） / goods-list 她的产品 /
 │                                      goods-detail 详情（立即购买直购） / shop-detail 门店详情 /
 │                                      order-confirm 下单 / pay-result 支付成功·助农凭证 /
@@ -94,7 +94,7 @@ wx-app/
 │                                    · 售后 1：refund-apply
 │                                    · 个人中心 5：mine 我的 / address-list+address-edit 地址 /
 │                                      message 消息中心 / distribute 我的小摊
-│                                    · 爱心值 1：love 我的爱心（TabBar 第二项）
+│                                    · 爱心值 2：love 我的爱心（TabBar 第二项）/ love-exchange 换零钱
 │                                    · 助残内容 2：farmer-list 助残专区 / farmer-story 农户故事（她的店）
 │                                    · 农户侧 4：farmer-center 农户中心 / farmer-apply 农户认证 /
 │                                      farmer-income 收益账单 / farmer-material-log 材料访问记录
@@ -107,8 +107,8 @@ wx-app/
 └─ preview/                          index.html（单页 HTML 预览）+ shots/（逐页截图）
 ```
 
-规模：51 个 js / 35 个 json / 23 个页面（各 4 文件）/ 6 个公共组件 / 50 个接口 ↔ 50 条 Mock 路由（同一份契约由 `server/` 真实实现）。
-页面分五类：**交易主链 10 页**（含支付成功凭证、生成海报、售后）+ **个人中心 6 页**（含「我的小摊」「我的爱心」）+ **助残内容 2 页** + **农户侧 4 页** + **说明 1 页**（关于我们），合计 23 页。
+规模：52 个 js / 36 个 json / 24 个页面（各 4 文件）/ 6 个公共组件 / 52 个接口 ↔ 52 条 Mock 路由（同一份契约由 `server/` 真实实现）。
+页面分五类：**交易主链 10 页**（含支付成功凭证、生成海报、售后）+ **个人中心 7 页**（含「我的小摊」「我的爱心」「换零钱」）+ **助残内容 2 页** + **农户侧 4 页** + **说明 1 页**（关于我们），合计 24 页。
 
 ---
 
@@ -152,8 +152,8 @@ wx-app/
 
 ```bash
 python tools/verify.py            # 必须「全部校验通过 ✅」
-node tools/smoke_mock.js          # 必须「全部通过 ✅ 共 83 项断言」（Mock 层）
-node tools/e2e_backend.js         # 必须「全部通过 ✅ 共 41 项断言」（真实后端契约，需先起 server）
+node tools/smoke_mock.js          # 必须「全部通过 ✅ 共 90 项断言」（Mock 层）
+node tools/e2e_backend.js         # 必须「全部通过 ✅ 共 42 项断言」（真实后端契约，需先起 server）
 python tools/render_preview.py    # 必须「全部页面渲染自检通过 ✅」
 ```
 

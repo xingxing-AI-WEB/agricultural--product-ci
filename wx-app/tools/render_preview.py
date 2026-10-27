@@ -505,6 +505,12 @@ def render_node(node, ctx, slots=None):
         html_attrs.append(f'{k}="{html_escape(val)}"')
     if html_tag == 'img':
         html_attrs.append('loading="lazy"')
+    # 输入框的已填值单独透传：value 不能走通用循环（它在跳过名单里，避免给非输入节点挂 value），
+    # 但预览里「用户已经填了 5 元」这件事必须看得见 —— 否则兑换页的金额行永远像空表单。
+    if html_tag in ('input', 'textarea') and 'value' in attrs:
+        v = interp(attrs['value'], ctx)
+        if v:
+            html_attrs.append('value="' + html_escape(v) + '"')
 
     inner = render_nodes(node['children'], ctx, slots)
     attr_str = (' ' + ' '.join(html_attrs)) if html_attrs else ''
@@ -1045,7 +1051,7 @@ PAGE_DATA['pages/love/index'] = {
     'balanceText': '596', 'totalInText': '756', 'totalOutText': '160',
     'monthInText': '756', 'recordCount': 4,
     'loveRate': 10, 'rateText': '1 元 = 10 爱心值',
-    'exchangeEnabled': False,
+    'exchangeEnabled': True,
     'exchangeTip': '兑换功能即将开放，届时可换零钱或捐给助残项目',
     'tabs': [{'key': 'all', 'name': '全部'}, {'key': 'commission', 'name': '卖货佣金'},
              {'key': 'referral', 'name': '推荐奖励'}, {'key': 'self_deduct', 'name': '自购抵扣'}],
@@ -1073,6 +1079,60 @@ PAGE_DATA['pages/love/index'] = {
          'createTime': '2026-10-21 09:12:00'},
     ],
 }
+
+# 换零钱（批次 3）：默认态 = 已输入 5 元、余额 596（最多兑 59 元）。
+# 596 / 10 = 59 元整，除不尽的情况在结果态与提示文案里覆盖。
+PAGE_DATA['pages/love-exchange/index'] = {
+    'loading': False, 'failed': False,
+    'balance': 596, 'balanceText': '596',
+    'loveRate': 10, 'rateText': '1 元 = 10 爱心值',
+    'minYuan': 1, 'minText': '1.00', 'maxFen': 0, 'maxYuanText': '',
+    'maxYuan': 59, 'canExchange': True, 'shortTip': '',
+    'amount': '5', 'amountText': '5', 'loveAmount': 50, 'loveAmountText': '50',
+    'inputTip': '',
+    'submitting': False, 'result': None,
+    'list': [
+        {'exchangeNo': 'EX20261026000001', 'amountText': '10.00', 'loveAmount': 100,
+         'loveAmountText': '100', 'loveRate': 10, 'status': 1, 'statusText': '已打款',
+         'tone': 'green', 'remark': '', 'rateText': '1 元 = 10 爱心值',
+         'createTime': '2026-10-26 09:12:00'},
+        {'exchangeNo': 'EX20261024000002', 'amountText': '5.00', 'loveAmount': 50,
+         'loveAmountText': '50', 'loveRate': 10, 'status': 2, 'statusText': '已拒绝',
+         'tone': 'ink', 'remark': '收款账户信息有误', 'rateText': '1 元 = 10 爱心值',
+         'createTime': '2026-10-24 15:30:00'},
+    ],
+    'total': 2, 'pageNum': 1, 'hasMore': False, 'listLoading': False,
+}
+
+# 结果态：提交成功后整块换成结果卡 + 记录列表，输入区消失 —— 不单独出一帧就永远看不到
+PAGE_DATA['pages/love-exchange-done/index'] = dict(
+    PAGE_DATA['pages/love-exchange/index'],
+    **{
+        'balance': 546, 'balanceText': '546', 'maxYuan': 54,
+        'amount': '', 'amountText': '', 'loveAmount': 0, 'loveAmountText': '0',
+        'result': {
+            'exchangeNo': 'EX20261027000003', 'amountText': '5.00', 'loveAmount': 50,
+            'loveAmountText': '50', 'loveRate': 10, 'status': 0, 'statusText': '待打款',
+            'tone': 'amber',
+        },
+        'list': [{'exchangeNo': 'EX20261027000003', 'amountText': '5.00', 'loveAmount': 50,
+                  'loveAmountText': '50', 'loveRate': 10, 'status': 0, 'statusText': '待打款',
+                  'tone': 'amber', 'remark': '', 'rateText': '1 元 = 10 爱心值',
+                  'createTime': '2026-10-27 10:08:00'}],
+        'total': 1,
+    }
+)
+
+# 余额不够起兑：输入区整块换成一句说明，canExchange=false 的分支只有这一帧能看到
+PAGE_DATA['pages/love-exchange-short/index'] = dict(
+    PAGE_DATA['pages/love-exchange/index'],
+    **{
+        'balance': 5, 'balanceText': '5', 'maxYuan': 0, 'canExchange': False,
+        'shortTip': '当前爱心值不足 10 个，攒够就能换零钱啦',
+        'amount': '', 'amountText': '', 'loveAmount': 0, 'loveAmountText': '0',
+        'list': [], 'total': 0,
+    }
+)
 
 # 关于我们：纯静态文案页，无数据依赖
 PAGE_DATA['pages/about/index'] = {}
@@ -1237,6 +1297,7 @@ PAGE_LABELS = {
     'pages/farmer-income/index': '收益账单', 'pages/farmer-material-log/index': '材料访问记录',
     'pages/distribute/index': '我的小摊',
     'pages/love/index': '我的爱心',
+    'pages/love-exchange/index': '换零钱',
     'pages/about/index': '关于我们',
 }
 PAGES = [(p, PAGE_LABELS.get(p, p.split('/')[1])) for p in _registered_pages()]
@@ -1265,6 +1326,12 @@ EXTRA_STATES = [
     # 小摊未配置 + 未绑定：「比例待配置」「填推荐码」两块只在降级态出现
     ('pages/stall-noconfig/index', '我的小摊·未配置',
      'pages/distribute/index'),
+    # 兑换页两态：提交成功后的结果卡、余额不够起兑的锁定说明，
+    # 默认态（有输入框）都渲染不到，不各出一帧等于这两块 UI 永远没被核对过
+    ('pages/love-exchange-done/index', '换零钱·已提交',
+     'pages/love-exchange/index'),
+    ('pages/love-exchange-short/index', '换零钱·不足起兑额',
+     'pages/love-exchange/index'),
 ]
 
 # 结构天生就短的页面：表单、单一列表、纯提示页。用 1500B 阈值量它们没有意义，

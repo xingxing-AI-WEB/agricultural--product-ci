@@ -50,7 +50,7 @@
       <view class="ic ic-star-gold lv-rate-ic"></view>
       <view class="lv-rate-txt">
         <text class="lv-rate-strong">{{rateText}}</text>
-        <text>　成交后解冻即自动折算入账，换零钱即将开放</text>
+        <text>　成交后解冻即自动折算入账{{exchangeEnabled ? '，可换零钱' : '，换零钱即将开放'}}</text>
       </view>
     </view>
 

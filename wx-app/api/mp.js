@@ -218,8 +218,22 @@ module.exports = {
   getLoveSummary: function () {
     return http.get('/api/mp/love/summary');
   },
-  /** 爱心值流水（type: commission / referral / self_deduct / buy_bonus / exchange） */
+  /** 爱心值流水（type: commission / referral / self_deduct / buy_bonus / exchange / exchange_refund） */
   getLoveRecords: function (params) {
     return http.get('/api/mp/love/records', params);
+  },
+  /**
+   * 提交兑换申请（换零钱）
+   * @param {{amountFen:number}} data 兑现金额（分，只能是整数元）
+   *
+   * 金额校验（整数元 / 起兑额 / 单笔上限 / 余额）全部在服务端：
+   * 页面上的校验只是让用户少点一次提交，不能当成防线。
+   */
+  exchangeLove: function (data) {
+    return http.post('/api/mp/love/exchange', data);
+  },
+  /** 我的兑换记录 */
+  getLoveExchanges: function (params) {
+    return http.get('/api/mp/love/exchanges', params);
   },
 };

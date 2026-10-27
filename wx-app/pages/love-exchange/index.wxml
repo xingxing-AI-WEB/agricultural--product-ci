@@ -1,0 +1,143 @@
+<view class="page">
+  <nav-bar mode="title" title="换零钱" back="{{true}}" />
+
+  <view wx:if="{{loading}}" class="lx-body">
+    <view class="lx-sk sk"></view>
+    <view class="lx-sk lx-sk-sm sk"></view>
+  </view>
+
+  <view wx:elif="{{failed}}" class="lx-body">
+    <empty
+      icon="warn"
+      iconColor="ink3"
+      text="加载失败"
+      desc="请检查网络后重试"
+      actionText="重新加载"
+      bind:action="onRetry"
+    />
+  </view>
+
+  <block wx:else>
+    <!-- 余额 -->
+    <view class="lx-card lx-bal">
+      <view class="lx-bal-lb">可用爱心值</view>
+      <view class="lx-bal-n">
+        <text class="lx-bal-v serif">{{balanceText}}</text>
+        <view class="ic ic-star-gold lx-bal-ic"></view>
+      </view>
+      <view class="lx-bal-sub">{{rateText}}{{canExchange ? '　·　最多可兑 ' + maxYuan + ' 元' : ''}}</view>
+    </view>
+
+    <!-- 结果卡：提交成功后就地展示，不跳页 -->
+    <view wx:if="{{result}}" class="lx-card lx-result">
+      <view class="lx-result-hd">
+        <view class="ic ic-check-green lx-result-ic"></view>
+        <text class="lx-result-t">申请已提交</text>
+        <view class="lx-tag lx-tag-{{result.tone}}">{{result.statusText}}</view>
+      </view>
+      <view class="lx-result-amt">
+        <text class="lx-result-v serif">¥{{result.amountText}}</text>
+        <text class="lx-result-k">已扣 {{result.loveAmountText}} 爱心值</text>
+      </view>
+      <view class="lx-result-row">
+        <text class="lx-result-rk">兑换单号</text>
+        <text class="lx-result-rv">{{result.exchangeNo}}</text>
+      </view>
+      <view class="lx-result-row">
+        <text class="lx-result-rk">打款说明</text>
+        <text class="lx-result-rv">平台将在 1–3 个工作日内处理，到账后会发消息通知你</text>
+      </view>
+      <view class="lx-result-ft">
+        <view class="lx-result-btn" bindtap="onGoRecords">看爱心明细</view>
+        <view class="lx-result-btn lx-result-btn-pri" bindtap="onResultClose">再兑一笔</view>
+      </view>
+    </view>
+
+    <!-- 输入 -->
+    <view wx:if="{{!result}}" class="lx-card">
+      <view class="lx-title">兑现金额</view>
+
+      <view wx:if="{{!canExchange}}" class="lx-lock">
+        <view class="ic ic-info-ink3 lx-lock-ic"></view>
+        <text>{{shortTip || '换零钱暂未开放'}}</text>
+      </view>
+
+      <block wx:else>
+        <view class="lx-input-row">
+          <text class="lx-cur">¥</text>
+          <input
+            class="lx-input"
+            type="number"
+            value="{{amount}}"
+            placeholder="0"
+            placeholder-class="lx-ph"
+            bindinput="onAmountInput"
+            confirm-type="done"
+          />
+          <view class="lx-all" bindtap="onAllTap">全部兑出</view>
+        </view>
+
+        <view class="lx-hint {{inputTip ? 'warn' : ''}}">
+          <text wx:if="{{inputTip}}">{{inputTip}}</text>
+          <text wx:else>最少兑 {{minText}} 元{{maxYuanText ? '　·　单笔最多 ' + maxYuanText + ' 元' : ''}}　·　只能兑整数元</text>
+        </view>
+
+        <view class="lx-calc">
+          <text class="lx-calc-k">预计扣减</text>
+          <text class="lx-calc-v">{{loveAmountText}} 爱心值</text>
+        </view>
+      </block>
+    </view>
+
+    <!-- 记录 -->
+    <view wx:if="{{!result}}" class="lx-sec">
+      <view class="lx-sec-hd">
+        <text class="lx-sec-t">兑换记录</text>
+        <text wx:if="{{total}}" class="lx-sec-more">共 {{total}} 笔</text>
+      </view>
+
+      <view wx:if="{{!list.length}}" class="lx-empty">
+        <empty
+          icon="wallet"
+          iconColor="ink3"
+          text="还没有兑换记录"
+          desc="换过零钱后，这里能看到每一笔的状态"
+        />
+      </view>
+
+      <view wx:for="{{list}}" wx:key="exchangeNo" class="lx-item">
+        <view class="lx-item-main">
+          <view class="lx-item-hd">
+            <text class="lx-item-amt serif">¥{{item.amountText}}</text>
+            <view class="lx-tag lx-tag-{{item.tone}}">{{item.statusText}}</view>
+          </view>
+          <view class="lx-item-meta">{{item.loveAmountText}} 爱心值　·　{{item.rateText}}</view>
+          <view wx:if="{{item.remark}}" class="lx-item-remark">原因：{{item.remark}}</view>
+          <view class="lx-item-ft">
+            <text>{{item.createTime}}</text>
+            <text class="lx-item-no">{{item.exchangeNo}}</text>
+          </view>
+        </view>
+      </view>
+
+      <view wx:if="{{listLoading}}" class="lx-more">加载中…</view>
+      <view wx:elif="{{!hasMore && list.length}}" class="lx-more">已经到底了</view>
+    </view>
+
+    <!-- 规则 -->
+    <view class="lx-note">
+      <view class="lx-note-p">· 1 元 = {{loveRate}} 爱心值，只能兑整数元；除不尽的余数留在账户里，下次再兑。</view>
+      <view class="lx-note-p">· 提交后爱心值立即扣减，平台打款完成才算兑现；未通过审核的，爱心值原额退回。</view>
+      <view class="lx-note-p">· 换零钱是把你的卖货回馈变成现金的唯一方式，爱心值不可转赠他人。</view>
+    </view>
+
+    <view class="pb-bar"></view>
+
+    <view wx:if="{{!result}}" class="lx-bar safe-bottom-bar">
+      <view
+        class="btn lx-submit {{(!canExchange || submitting || !amount || inputTip) ? 'btn-disabled' : ''}}"
+        bindtap="onSubmit"
+      >{{submitting ? '提交中…' : '确认兑换'}}</view>
+    </view>
+  </block>
+</view>

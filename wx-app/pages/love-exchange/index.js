@@ -1,0 +1,314 @@
+/**
+ * 换零钱（爱心值 → 现金）
+ *
+ * 口径（客户 2026-10-27 拍板）：
+ *   - 1 元 = 10 爱心值，与入账汇率同向（读 summary.loveRate，配置可改，不写死 10）
+ *   - 最低起兑 1 元（summary.exchangeMinFen），单笔上限默认不限（exchangeMaxFen = 0）
+ *   - **只兑整数元**：爱心值是整数个，允许角分就会出现「1.23 元 = 12.3 个爱心值」，
+ *     四舍五入等于平台暗补或暗扣，账永远对不平。余数留在账户里，下次再兑
+ *
+ * 分工：
+ *   - 页面上的校验只负责「别让用户白点一次」；
+ *   - 真正的校验（整数元 / 起兑额 / 上限 / 余额）全在服务端，报错文案直接透传
+ *
+ * 单轨：这是爱心值唯一的现金出口，不出现「提现」二字。
+ */
+
+const api = require('../../api/mp');
+const config = require('../../config/index');
+const money = require('../../utils/money');
+const track = require('../../utils/track');
+
+const LOVE = config.LOVE;
+const PAGE_SIZE = LOVE.PAGE_SIZE || 10;
+
+/** 兑换单状态：0 待打款 / 1 已打款 / 2 已拒绝（与后端 EXCHANGE_STATUS 同值） */
+const STATUS_TONE = { 0: 'amber', 1: 'green', 2: 'ink' };
+
+Page({
+  data: {
+    loading: true,
+    failed: false,
+
+    // 账户
+    balance: 0,
+    balanceText: '0',
+    loveRate: 10,
+    rateText: '1 元 = 10 爱心值',
+    /** 起兑额（元，整数）：minFen 是 100 的倍数，除下来一定是整数 */
+    minYuan: 1,
+    minText: '1.00',
+    /** 单笔上限（分），0 = 不限 */
+    maxFen: 0,
+    maxYuanText: '',
+    /** 当前余额最多能兑几元（整除，余数留账户） */
+    maxYuan: 0,
+    canExchange: false,
+    /** 余额不够起兑额时的说明 */
+    shortTip: '',
+
+    // 输入
+    amount: '',
+    amountText: '',
+    /** 本次预计扣减的爱心值 */
+    loveAmount: 0,
+    loveAmountText: '0',
+    inputTip: '',
+
+    // 提交
+    submitting: false,
+    /** 提交成功后的结果卡：null 时不展示 */
+    result: null,
+
+    // 兑换记录
+    list: [],
+    total: 0,
+    pageNum: 1,
+    hasMore: false,
+    listLoading: false,
+  },
+
+  onLoad: function () {
+    track.track('page_view', { pageName: 'love_exchange' }, 'love');
+    const self = this;
+    this.loadSummary().then(function () {
+      self.loadList(true);
+    });
+  },
+
+  onUnload: function () {
+    track.flushOnUnload();
+  },
+
+  onPullDownRefresh: function () {
+    const self = this;
+    this.loadSummary().then(function () {
+      return self.loadList(true);
+    }).then(function () {
+      wx.stopPullDownRefresh();
+    });
+  },
+
+  onReachBottom: function () {
+    if (!this.data.hasMore || this.data.listLoading) return;
+    this.loadList(false);
+  },
+
+  /**
+   * 拉账户与兑换参数
+   *
+   * 起兑额、上限、汇率一律以服务端下发为准：运营端改配置后页面立刻跟着变，
+   * 前端另存一份「默认值」迟早会和后端对不上（用户按页面算的数兑不了）。
+   */
+  loadSummary: function () {
+    const self = this;
+    return api
+      .getLoveSummary()
+      .then(function (sum) {
+        const s = sum || {};
+        const loveRate = Number(s.loveRate) || 10;
+        const minFen = Number(s.exchangeMinFen) >= 0 ? Number(s.exchangeMinFen) : LOVE.EXCHANGE_MIN_FEN;
+        const maxFen = Number(s.exchangeMaxFen) >= 0 ? Number(s.exchangeMaxFen) : LOVE.EXCHANGE_MAX_FEN;
+        const balance = Number(s.balance) || 0;
+        // 只能兑整数元：余额除不尽的部分留在账户，不四舍五入
+        const maxYuan = loveRate > 0 ? Math.floor(balance / loveRate) : 0;
+        const minYuan = Math.ceil(minFen / 100);
+        const canExchange = !!s.exchangeEnabled && maxYuan >= minYuan;
+
+        self.setData({
+          loading: false,
+          failed: false,
+          balance: balance,
+          balanceText: money.groupInt(balance),
+          loveRate: loveRate,
+          rateText: '1 元 = ' + loveRate + ' 爱心值',
+          minYuan: minYuan,
+          minText: money.fen2yuan(minFen),
+          maxFen: maxFen,
+          maxYuanText: maxFen > 0 ? money.fen2yuan(maxFen) : '',
+          maxYuan: maxYuan,
+          canExchange: canExchange,
+          shortTip: s.exchangeEnabled
+            ? (maxYuan < minYuan
+              ? '当前爱心值不足 ' + minYuan * loveRate + ' 个，攒够就能换零钱啦'
+              : '')
+            : '换零钱暂未开放',
+        });
+        return s;
+      })
+      .catch(function () {
+        self.setData({ loading: false, failed: true });
+        return null;
+      });
+  },
+
+  /** 拉兑换记录 */
+  loadList: function (reset) {
+    const self = this;
+    if (this.data.listLoading) return Promise.resolve();
+    const pageNum = reset ? 1 : this.data.pageNum + 1;
+    this.setData({ listLoading: true });
+
+    return api
+      .getLoveExchanges({ pageNum: pageNum, pageSize: PAGE_SIZE })
+      .then(function (res) {
+        const rows = ((res && res.list) || []).map(function (x) {
+          return Object.assign({}, x, {
+            tone: STATUS_TONE[x.status] || 'ink',
+            loveAmountText: money.groupInt(x.loveAmount),
+            rateText: '1 元 = ' + (x.loveRate || 10) + ' 爱心值',
+          });
+        });
+        self.setData({
+          listLoading: false,
+          list: reset ? rows : self.data.list.concat(rows),
+          total: Number((res && res.total) || 0),
+          pageNum: pageNum,
+          hasMore: !!(res && res.hasMore),
+        });
+        return res;
+      })
+      .catch(function () {
+        self.setData({ listLoading: false });
+        return null;
+      });
+  },
+
+  /**
+   * 金额输入：只留数字
+   *
+   * 不用 type="digit"（那个允许小数点），直接在输入层把非数字剔掉 ——
+   * 用户按不出「.」，就不会提交后再被服务端退回来说「须为整数元」。
+   */
+  onAmountInput: function (e) {
+    let v = String(e.detail.value || '').replace(/\D/g, '');
+    // 去掉前导 0（"05" → "5"），但保留单个 "0" 以便用户继续输入
+    v = v.replace(/^0+(?=\d)/, '');
+    if (v.length > 7) v = v.slice(0, 7); // 上限 999 万元，防手抖
+    this.applyAmount(v);
+  },
+
+  /** 全部兑出：按余额整除到元 */
+  onAllTap: function () {
+    if (!this.data.canExchange) return;
+    let yuan = this.data.maxYuan;
+    if (this.data.maxFen > 0) {
+      const cap = Math.floor(this.data.maxFen / 100);
+      if (cap < yuan) yuan = cap;
+    }
+    track.track('love_exchange_all', { yuan: yuan }, 'love');
+    this.applyAmount(String(yuan));
+  },
+
+  /** 统一从「元字符串」推出金额、爱心值与提示，避免多处各算一遍 */
+  applyAmount: function (v) {
+    const yuan = v ? parseInt(v, 10) : 0;
+    const loveRate = this.data.loveRate || 10;
+    const amountFen = (Number.isFinite(yuan) ? yuan : 0) * 100;
+    const loveAmount = Math.round(amountFen * loveRate / 100);
+    const minFen = this.data.minYuan * 100;
+
+    let tip = '';
+    if (amountFen > 0 && amountFen < minFen) tip = '最少兑 ' + this.data.minText + ' 元';
+    else if (this.data.maxFen > 0 && amountFen > this.data.maxFen) {
+      tip = '单笔最多兑 ' + this.data.maxYuanText + ' 元';
+    } else if (loveAmount > this.data.balance) tip = '爱心值不够，当前 ' + this.data.balanceText;
+
+    this.setData({
+      amount: v,
+      amountText: v,
+      loveAmount: loveAmount,
+      loveAmountText: money.groupInt(loveAmount),
+      inputTip: tip,
+    });
+  },
+
+  /**
+   * 提交兑换
+   *
+   * 成功后不做整页跳转：留在本页展示结果卡（单号 + 待打款说明），
+   * 同时刷新余额与记录 —— 用户最想确认的是「扣了多少、单号是多少、钱什么时候到」。
+   */
+  onSubmit: function () {
+    const self = this;
+    if (this.data.submitting) return;
+    // 锁定态（余额不足 / 未开放）按钮是灰的，但仍可点：这里给回真正的原因，
+    // 否则用户会看到「请输入兑换金额」——明明他连输入框都没有
+    if (!this.data.canExchange) {
+      wx.showToast({ title: this.data.shortTip || '换零钱暂未开放', icon: 'none' });
+      return;
+    }
+    const amountFen = (parseInt(this.data.amount, 10) || 0) * 100;
+    if (!(amountFen > 0)) {
+      wx.showToast({ title: '请输入兑换金额', icon: 'none' });
+      return;
+    }
+    if (this.data.inputTip) {
+      wx.showToast({ title: this.data.inputTip, icon: 'none' });
+      return;
+    }
+
+    this.setData({ submitting: true });
+    track.track('love_exchange_submit', { amountFen: amountFen }, 'love');
+
+    api
+      .exchangeLove({ amountFen: amountFen })
+      .then(function (res) {
+        self.setData({
+          submitting: false,
+          amount: '',
+          amountText: '',
+          loveAmount: 0,
+          loveAmountText: '0',
+          inputTip: '',
+          result: Object.assign({}, res, {
+            tone: STATUS_TONE[res.status] || 'amber',
+            loveAmountText: money.groupInt(res.loveAmount),
+          }),
+        });
+        wx.showToast({ title: '已提交，等待打款', icon: 'success' });
+        // 用提交结果里带回的 summary 立即更新余额，再拉一次记录
+        const sum = (res && res.summary) || null;
+        if (sum) {
+          const loveRate = Number(sum.loveRate) || self.data.loveRate;
+          const balance = Number(sum.balance) || 0;
+          const maxYuan = loveRate > 0 ? Math.floor(balance / loveRate) : 0;
+          self.setData({
+            balance: balance,
+            balanceText: money.groupInt(balance),
+            maxYuan: maxYuan,
+            canExchange: !!sum.exchangeEnabled && maxYuan >= self.data.minYuan,
+            shortTip: maxYuan < self.data.minYuan
+              ? '当前爱心值不足 ' + self.data.minYuan * loveRate + ' 个，攒够就能换零钱啦'
+              : '',
+          });
+        } else {
+          self.loadSummary();
+        }
+        self.loadList(true);
+      })
+      .catch(function () {
+        // 错误提示由 utils/request 统一弹（服务端文案直接透传：
+        // 余额不足 / 须为整数元 / 未开放 都是后端判定的），这里只恢复按钮
+        self.setData({ submitting: false });
+      });
+  },
+
+  /** 结果卡关闭：「再兑一笔」回到输入态 */
+  onResultClose: function () {
+    this.setData({ result: null });
+  },
+
+  /** 去爱心值明细，看看这一笔扣在哪 */
+  onGoRecords: function () {
+    wx.navigateTo({ url: '/pages/love/index' });
+  },
+
+  onRetry: function () {
+    const self = this;
+    this.setData({ loading: true, failed: false });
+    this.loadSummary().then(function () {
+      self.loadList(true);
+    });
+  },
+});

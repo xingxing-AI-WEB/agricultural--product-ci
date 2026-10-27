@@ -55,6 +55,8 @@ function buildDb() {
     // v0.5 爱心值：账户 + 全量流水（与后端 love_accounts / love_transactions 同构）
     loveAccounts: [],
     loveTransactions: [],
+    // 兑换单（换零钱）：主表，流水只是它的账务投影
+    loveExchanges: [],
     seq: {
       address: 100, order: 100, message: 100, materialLog: 100, pickup: 100,
       commission: 0, loveTx: 0,
@@ -86,6 +88,7 @@ function load() {
       // v0.5 爱心值：旧缓存补齐（不破坏已有订单/购物车数据）
       if (!db.loveAccounts) db.loveAccounts = [];
       if (!db.loveTransactions) db.loveTransactions = [];
+      if (!db.loveExchanges) db.loveExchanges = [];
       if (db.seq.loveTx === undefined) db.seq.loveTx = 0;
       if (db.user) {
         if (db.user.inviteCode === undefined) db.user.inviteCode = '';
@@ -1174,6 +1177,36 @@ const routes = {
     LOVE.seed(d, userId);
     const page = LOVE.myRecords(d, userId, q || {});
     page.summary = LOVE.summaryOf(d, userId);
+    save();
+    return ok(page);
+  },
+
+  /**
+   * 提交兑换申请（换零钱）
+   *
+   * 失败以 fail(code, message) 返回，不抛异常：handle() 会把异常包成
+   * 50000「Mock 内部错误」，那样用户就看不到「余额不足 / 须为整数元」这类提示了。
+   */
+  'POST /api/mp/love/exchange': function (q) {
+    sweep();
+    const d = load();
+    const userId = (d.user || {}).userId || 1;
+    LOVE.seed(d, userId);
+    const r = LOVE.exchangeApply(d, userId, q || {});
+    save();
+    if (!r.ok) return fail(r.code, r.message);
+    const data = r.data;
+    // 兑换后余额变了：随结果带回最新账户，页面不必再刷一次
+    data.summary = LOVE.summaryOf(d, userId);
+    return ok(data);
+  },
+
+  'GET /api/mp/love/exchanges': function (q) {
+    sweep();
+    const d = load();
+    const userId = (d.user || {}).userId || 1;
+    LOVE.seed(d, userId);
+    const page = LOVE.myExchanges(d, userId, q || {});
     save();
     return ok(page);
   },
