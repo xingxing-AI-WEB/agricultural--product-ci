@@ -90,7 +90,8 @@ function waitHealthy(timeoutMs) {
 const L1 = {
   level: 1, scopeId: '0',
   supplierRateBp: 7000, platformRateBp: 1000, promoterRateBp: 2000,
-  commissionPoolRateBp: 2000, selfShareRateBp: 10000, referrerRateBp: 2000,
+  // 本人份额 / 推荐奖励比互补，合计 100%（2026-10-27 客户拍板；曾经写成 10000+2000=120%）
+  commissionPoolRateBp: 2000, selfShareRateBp: 8000, referrerRateBp: 2000,
   techFeeMode: 'separate', taxRateBp: 0, settleDays: 7,
   loveRate: 10, exchangeEnabled: 1, buyLoveRateBp: 0, noReferrerOwner: '',
 };
@@ -204,6 +205,49 @@ const L1 = {
     assert.strictEqual(trialDraft.before.supplierFen, 7000, '改前应为当前生效值 7000');
     assert.strictEqual(trialDraft.after.supplierFen, 6900, '改后应按草稿 6900');
     ok('试算面板：改前 vs 改后对比正确');
+
+    /*
+     * ③b 本人份额 ↔ 推荐奖励比：互补约束
+     * 这两项是同一个佣金池的两半。之前 selfShareRateBp 只落快照不参与计算，
+     * 运营填 70% 也会按 80% 算（倒算「池 − 上级」），配置与账目对不上还没人发现。
+     */
+    console.log('③b 本人份额 ↔ 推荐奖励比（互补，合计 100%）');
+    const badShare = Object.assign({}, L1, { selfShareRateBp: 9000, referrerRateBp: 2000 });
+    expectBiz(await api('POST', '/api/admin/settlement-config/save', badShare, superToken),
+      '互补不成立（90%+20%）', 40068);
+    ok('本人份额 + 推荐奖励比 ≠100% 被拒（40068）');
+
+    // 只填一个 → 另一个按互补补出来（运营只想改「推荐奖励给多少」，不该让他手算另一边）
+    const onlyRef = { level: 2, scopeId: 'fruit', referrerRateBp: 3000 };
+    const refSaved = await call('POST', '/api/admin/settlement-config/save', onlyRef, superToken);
+    assert.strictEqual(refSaved.config.referrerRateBp, 3000, '推荐奖励比应回显 30%');
+    assert.strictEqual(refSaved.config.selfShareRateBp, 7000, '只填推荐奖励比时应自动补出本人份额 70%');
+    ok('只填推荐奖励比 30% → 本人份额自动补成 70%（互补，不用手算）');
+
+    const trialShare = await call('POST', '/api/admin/settlement-config/trial',
+      { amountFen: 10000, categoryKey: 'fruit' }, superToken);
+    assert.strictEqual(trialShare.before.selfShareRateBp + trialShare.before.referrerRateBp, 10000,
+      '生效配置里两个比例必须恒为互补，实际 ' + trialShare.before.selfShareRateBp + ' + ' + trialShare.before.referrerRateBp);
+    ok('生效配置互补：本人 ' + (trialShare.before.selfShareRateBp / 100) + '% + 推荐奖励 ' +
+      (trialShare.before.referrerRateBp / 100) + '% = 100%');
+
+    // 老数据兜底：互补约束之前存过的 100% + 20% 在生效时必须被拉回 80% + 20%，
+    // 否则正算会凭空多出 20% 的佣金池 —— 这是真金白银的差错，不是显示问题
+    const settlementConfig = require('../src/settlementConfig');
+    const legacyEff = settlementConfig.effective({
+      settlementConfigs: [{ id: 1, level: 1, scopeId: '0', version: 1, config: { selfShareRateBp: 10000, referrerRateBp: 2000 } }],
+    }, {});
+    assert.strictEqual(legacyEff.config.selfShareRateBp, 8000, '老配置 100%+20% 应在生效时归一为 80%+20%');
+    assert.strictEqual(legacyEff.config.referrerRateBp, 2000, '归一以推荐奖励比为准，不擅自改它');
+    ok('历史配置 100%+20% → 生效时归一为 80%+20%（不会多分 20% 的池）');
+
+    // 面板展示也必须是互补值：显示 100% 却按 80% 算，运营会拿一个不生效的数去对账
+    const listNow = await call('GET', '/api/admin/settlement-config/list', null, superToken);
+    assert.strictEqual(listNow.global.config.selfShareRateBp + listNow.global.config.referrerRateBp, 10000,
+      'list 返回的两个比例必须互补（当前 ' + listNow.global.config.selfShareRateBp +
+      ' + ' + listNow.global.config.referrerRateBp + '）');
+    ok('配置面板展示互补值（本人 ' + (listNow.global.config.selfShareRateBp / 100) + '% + 推荐奖励 ' +
+      (listNow.global.config.referrerRateBp / 100) + '%）');
 
     console.log('④ 变更记录与回滚');
     const hit = await call('GET', '/api/admin/settlement-config/history', null, superToken,

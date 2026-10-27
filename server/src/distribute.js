@@ -213,7 +213,34 @@ function pushCommission(d, fields, now, freezeUntil) {
 }
 
 /**
+ * 单行佣金池拆分（纯整数运算，唯一取整口径）
+ *
+ * 两个比例互补（`selfShareRateBp + referrerRateBp === 10000`），两边都正算，
+ * 再把取整残差补给本人 —— 这样 selfShareRateBp 真的参与计算，同时保证
+ * `self + up === pool`，永远不会多出或漏掉一分钱。
+ * 若只靠「池 − 上级」倒算，本人份额比填什么都不影响结果，配置就成了摆设。
+ *
+ * @param {number} poolFen 行佣金池
+ * @param {number} rBp 推荐奖励比（万分比）
+ * @param {number} sBp 本人份额比（万分比）
+ * @param {boolean} hasUpline 是否存在有效上级；没有时整池归本人
+ * @returns {{self:number, up:number}}
+ */
+function splitPoolFen(poolFen, rBp, sBp, hasUpline) {
+  const pool = Number(poolFen) || 0;
+  if (!(pool > 0)) return { self: 0, up: 0 };
+  if (!hasUpline) return { self: pool, up: 0 };
+  const up = Math.round(pool * (Number(rBp) || 0) / 10000);
+  const selfPart = Math.round(pool * (Number(sBp) || 0) / 10000);
+  return { self: selfPart + (pool - up - selfPart), up: up };
+}
+
+/**
  * 佣金池在「直接推广员 / 直属上级」之间的拆分口径（纯函数，不写库）
+ *
+ * 两个比例互补（合计 100%，2026-10-27 客户拍板）：
+ *   `selfShareRateBp` = 本人份额，`referrerRateBp` = 上级推荐奖励。
+ *   快照缺某一列时按互补推出来，不会拿「池 − 上级」反算本人份额。
  *
  * 抽出来的原因：真实记账（createPoolSplit）和「支付成功 · 助农凭证」的预计金额
  * 必须用同一套算法。两处各写一遍，早晚会出现「凭证说 32 爱心值、到账 30」的对不上账。
@@ -241,20 +268,22 @@ function splitOf(d, order, snap) {
     const pool = Number(l.poolFen || 0);
     if (!pool) return;
     anyLine = true;
-    if (!hasUpline) {
-      selfFen += pool;
-      return;
-    }
     const rBp = l.referrerRateBp === null || l.referrerRateBp === undefined
       ? Number(D.referrerRateBp) : Number(l.referrerRateBp);
-    const up = Math.round(pool * rBp / 10000);
-    upFen += up;
-    selfFen += pool - up;
+    // 本人份额与推荐奖励比互补（合计 100%），老快照没落这一列时按 100% − 推荐奖励比 推出来
+    const sBp = l.selfShareRateBp === null || l.selfShareRateBp === undefined
+      ? 10000 - rBp : Number(l.selfShareRateBp);
+    const row = splitPoolFen(pool, rBp, sBp, hasUpline);
+    selfFen += row.self;
+    upFen += row.up;
   });
+
   // 老快照可能只有整单 poolFen、没有行级金额：退回整单口径
   if (!anyLine) {
-    selfFen = hasUpline ? poolFen - Math.round(poolFen * Number(D.referrerRateBp) / 10000) : poolFen;
-    upFen = hasUpline ? poolFen - selfFen : 0;
+    const rBp = Number(D.referrerRateBp);
+    const row = splitPoolFen(poolFen, rBp, 10000 - rBp, hasUpline);
+    selfFen = row.self;
+    upFen = row.up;
   }
 
   out.selfFen = selfFen;
@@ -268,12 +297,15 @@ function splitOf(d, order, snap) {
 /**
  * 订单完成 → 按结算快照的佣金池份额记账（唯一计佣口径）
  *
- *   P（直接推广员）有有效直属上级 U → P 记佣金池 − U 的份额、U 记推荐奖励
+ *   P（直接推广员）有有效直属上级 U → P 按本人份额、U 按推荐奖励比，两边正算
  *   P 无上级 / 上级失效           → P 记佣金池全额（钱不会凭空消失）
  *
- * 拆分比例读快照（成交时点口径），不读当前配置；金额逐明细行算再汇总，
- * 且「上级份额 = round(行池 × 推荐奖励比)、本人份额 = 行池 − 上级份额」，
- * 保证两行合计恒等于佣金池，不会因取整多出或漏掉一分钱。
+ * 拆分比例读快照（成交时点口径），不读当前配置。两个比例**互补，合计 100%**
+ * （2026-10-27 客户拍板，保存时由 settlementConfig.validate 强制）：
+ *   上级份额 = round(行池 × 推荐奖励比)
+ *   本人份额 = round(行池 × 本人份额比) + 逐行取整残差
+ * 两边都正算而不是「池 − 上级」倒算，selfShareRateBp 才真的参与计算；
+ * 残差补给本人（通常 0 或 ±1 分），保证两条记录合计恒等于佣金池，不多不少一分钱。
  *
  * 快照已配置但佣金池没配（poolFen 为空）→ 不计佣，返回 null。
  *
@@ -518,8 +550,12 @@ function shareGoodsOf(d, self, limit) {
     let love = null;
     if (priceFen > 0 && poolBp > 0 && loveRate > 0) {
       const poolFen = Math.round(priceFen * poolBp / 10000);
-      const upFen = inviterUserId ? Math.round(poolFen * refBp / 10000) : 0;
-      love = lv.loveOfFen(poolFen - upFen, loveRate);
+      // 与真实记账同一套拆分（splitPoolFen）：本人份额按 selfShareRateBp 正算、残差归本人。
+      // 这里若写「池 − 上级」也能凑出同样的数字，但两套算法并存迟早会走岔
+      const selfBpNum = Number(eff.config.selfShareRateBp);
+      const myBp = Number.isFinite(selfBpNum) ? selfBpNum : 10000 - refBp;
+      const row = splitPoolFen(poolFen, refBp, myBp, !!inviterUserId);
+      love = lv.loveOfFen(row.self, loveRate);
     }
 
     out.push({
@@ -550,6 +586,8 @@ module.exports = {
   bindInvite: bindInvite,
   distOf: distOf,
   splitOf: splitOf,
+  // 单行拆分（纯函数）：真实记账 / 助农凭证 / 小摊预计爱心值三处共用同一取整口径
+  splitPoolFen: splitPoolFen,
   createPoolSplit: createPoolSplit,
   createCommissionOnDone: createCommissionOnDone,
   promoterRateBpOf: promoterRateBpOf,

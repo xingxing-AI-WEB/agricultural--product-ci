@@ -33,7 +33,14 @@ const CONFIG_FIELDS = [
 ];
 
 const DEFAULTS = {
-  selfShareRateBp: 10000,
+  /**
+   * 本人份额 / 推荐奖励比：**同一个佣金池的两半，合计恒为 100%**（2026-10-27 客户拍板）。
+   *
+   * 曾经默认 10000 + 2000 = 120%，两个数加起来超过池子，等于把「语义没定」写进了默认值；
+   * 而且实际计算只读 referrerRateBp、本人份额靠「池 − 上级」倒算，selfShareRateBp 填什么都无效。
+   * 现在两个字段都真正参与计算，保存时校验互补。
+   */
+  selfShareRateBp: 8000,
   referrerRateBp: 2000,
   taxRateBp: 0,
   settleDays: 7,
@@ -116,11 +123,31 @@ function validate(input) {
     throw bizError(40065, '买货赠送系数应在 0–100% 之间');
   }
   const taxRateBp = intOf(src.taxRateBp, null);
-  const selfShareRateBp = intOf(src.selfShareRateBp, null);
-  const referrerRateBp = intOf(src.referrerRateBp, null);
-  [selfShareRateBp, referrerRateBp, taxRateBp].forEach(function (v) {
+  if (taxRateBp !== null && (taxRateBp < 0 || taxRateBp > RATE_FULL)) {
+    throw bizError(40065, '比例字段应在 0–100% 之间');
+  }
+
+  /*
+   * 本人份额 ↔ 推荐奖励比：互补，合计必须 100%。
+   *
+   * 这两项是同一个佣金池的两半，不是两个独立开关：
+   *   - 只填一个 → 另一个按 100% 补出来（运营想改「推荐奖励给多少」，没必要让他手算另一边）；
+   *   - 两个都填但合计 ≠ 100% → 直接拒绝。
+   * 放过去就会同时存在「70%+30% 能存」和「90%+5% 也能存」，后者的 5% 归谁没人能回答 ——
+   * 分账口径最怕这种「差一点点」的配置，对账时查不出来，只能靠人肉翻流水。
+   */
+  let selfShareRateBp = intOf(src.selfShareRateBp, null);
+  let referrerRateBp = intOf(src.referrerRateBp, null);
+  [selfShareRateBp, referrerRateBp].forEach(function (v) {
     if (v !== null && (v < 0 || v > RATE_FULL)) throw bizError(40065, '比例字段应在 0–100% 之间');
   });
+  if (selfShareRateBp === null && referrerRateBp !== null) selfShareRateBp = RATE_FULL - referrerRateBp;
+  if (referrerRateBp === null && selfShareRateBp !== null) referrerRateBp = RATE_FULL - selfShareRateBp;
+  if (selfShareRateBp !== null && selfShareRateBp + referrerRateBp !== RATE_FULL) {
+    throw bizError(40068, '本人份额与推荐奖励比必须合计 100%，当前 ' +
+      (selfShareRateBp / 100).toFixed(2) + '% + ' + (referrerRateBp / 100).toFixed(2) + '% = ' +
+      ((selfShareRateBp + referrerRateBp) / 100).toFixed(2) + '%');
+  }
 
   const owner = src.noReferrerOwner === undefined || src.noReferrerOwner === null ? '' : String(src.noReferrerOwner);
   if (NO_REFERRER_OWNERS.indexOf(owner) === -1) {
@@ -219,6 +246,26 @@ function viewOf(rec) {
   };
 }
 
+/**
+ * 「当前生效」口径的配置视图
+ *
+ * 与 `viewOf` 的差别：本人份额按推荐奖励比归一到互补。
+ * 老记录可能存着「本人 100% + 推荐奖励 20%」（互补约束之前没有校验），
+ * 生效时已被 effective() 拉回 80% —— 如果面板还显示 100%，
+ * 运营就会拿一个不会生效的数去对账。历史留痕走 history()，那里保留原值。
+ */
+function normView(rec) {
+  const v = viewOf(rec);
+  if (!v) return v;
+  const cfg = Object.assign({}, v.config);
+  const ref = cfg.referrerRateBp;
+  if (ref !== null && ref !== undefined) {
+    cfg.selfShareRateBp = Math.max(0, RATE_FULL - Number(ref));
+  }
+  v.config = cfg;
+  return v;
+}
+
 /** 三层清单：全局最新 + 各品类/单品最新 */
 function listLayers(d) {
   const byScope = function (level) {
@@ -228,9 +275,9 @@ function listLayers(d) {
         const k = String(r.scopeId);
         if (!map[k] || r.version > map[k].version) map[k] = r;
       });
-    return Object.keys(map).sort().map(function (k) { return viewOf(map[k]); });
+    return Object.keys(map).sort().map(function (k) { return normView(map[k]); });
   };
-  return { global: viewOf(latestOf(d, 1, '0')), category: byScope(2), sku: byScope(3) };
+  return { global: normView(latestOf(d, 1, '0')), category: byScope(2), sku: byScope(3) };
 }
 
 /**
@@ -258,8 +305,8 @@ function goodsDetail(d, goodsId) {
     categoryKey: categoryKey,
     soldOut: rules.isSoldOut(d, g.goodsId),
     // 商品级只读回显：上层（L1 全局 / L2 品类）现在生效的值
-    global: viewOf(latestOf(d, 1, '0')),
-    category: categoryKey ? viewOf(latestOf(d, 2, categoryKey)) : null,
+    global: normView(latestOf(d, 1, '0')),
+    category: categoryKey ? normView(latestOf(d, 2, categoryKey)) : null,
     skus: skus.map(function (s) {
       const eff = effective(d, { categoryKey: categoryKey, skuId: s.skuId });
       const own = latestOf(d, 3, String(s.skuId));
@@ -277,7 +324,7 @@ function goodsDetail(d, goodsId) {
           configured: isConfigured(eff.config),
         },
         // 单品自身覆盖：没设置过就是 null（不预置默认值）
-        override: viewOf(own),
+        override: normView(own),
       };
     }),
   };
@@ -347,6 +394,22 @@ function effective(d, opts) {
     }
   });
   const sourceLevel = chain.length ? chain[chain.length - 1].level : 0;
+
+  /*
+   * 互补归一（兜老数据）：互补约束是 2026-10-27 才定的。
+   * 之前存过的记录可能是「本人 100% + 推荐奖励 20% = 120%」——三层各自回退拼起来也可能凑出
+   * 一个不互补的组合（L2 只改过 referrer、L1 的 self 还是 100%）。
+   * 合并完在这里按「推荐奖励比」重算本人份额，保证运行时交给 splitOf 的两个比例一定互补，
+   * 否则正算会凭空多出 20% 的池 —— 那是真金白银的差错，不是显示问题。
+   * 新数据在 validate 里已强制互补，这一步等于空转。
+   */
+  const refBp = merged.referrerRateBp;
+  if (refBp !== null && refBp !== undefined) {
+    // max(0, …) 是防御：脏数据里若出现 referrer > 100%，本人份额会变负数，
+    // 那会让 splitOf 算出负佣金、账目倒挂 —— 宁可本人份额为 0，也不能给出负数
+    merged.selfShareRateBp = Math.max(0, RATE_FULL - Number(refBp));
+  }
+
   return { sourceLevel: sourceLevel, chain: chain, config: merged };
 }
 

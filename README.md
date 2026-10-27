@@ -84,7 +84,7 @@ cd server && node tools/smoke_admin.js       # 运营端接口契约 66 项（�
 cd server && node tools/smoke_security.js    # 安全合规 12 项（密码哈希 / 越权告警 / 材料删除）
 cd server && node tools/smoke_fulfill.js     # v0.4 履约链路 38 项（自提 / 配送 / 跨店 / 核销台账 / 配送距离口径）
 cd server && node tools/smoke_distribute.js  # v0.4 一级分销 40 项（邀请码 / 绑定 / 按快照佣金池计佣 / 冻结 / 退款 / 小摊口径与文案红线）
-cd server && node tools/smoke_settlement_config.js  # 分账配置 23 项（三层就近生效 / 校验 / 审计 / 回滚 / 试算）
+cd server && node tools/smoke_settlement_config.js  # 分账配置 28 项（三层就近生效 / 互补校验 / 审计 / 回滚 / 试算）
 cd server && node tools/smoke_settlement_snapshot.js  # 结算快照 9 项（成交定格 / 未配置挂起 / 命中链 / 一单一快照）
 cd server && node tools/smoke_mp_settlement_params.js  # C 端展示参数 8 项（免登录 / 字段最小集 / 未配置降级 / 即时生效）
 cd server && node tools/smoke_commission_split.js     # 佣金池拆分 20 项（支付即推广员 / A→B→C→D 拆分 / 自购抵扣 / 单轨）
@@ -101,7 +101,7 @@ cd server && node tools/ui_check.js          # 运营端 UI 冒烟（需先构�
 cd server && node tools/audit_roundtrip.js   # 驱动一致性审计：schema 列 / 映射列 / 种子实体往返，抓「静默丢字段」
 ```
 
-> **后端合计 374 项断言**（77 + 66 + 23 + 9 + 20 + 20 + 28 + 8 + 40 + 16 + 38 + 12 + 10 + 7），小程序 Mock 层 82 项。
+> **后端合计 381 项断言**（78 + 66 + 28 + 9 + 20 + 21 + 28 + 8 + 40 + 16 + 38 + 12 + 10 + 7），小程序 Mock 层 83 项。
 > `smoke_mysql.js` 另有 20 项，只在 MySQL 驱动下跑（JSON 驱动自动 SKIP）。
 > 它会真的写数据（下单、扣库存到 0），**别指向开发库**：
 > ```bash

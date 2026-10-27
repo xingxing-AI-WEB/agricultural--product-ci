@@ -405,6 +405,24 @@ const L1 = {
     const pay2 = await api('POST', '/api/mp/order/pay', { orderNo: o3.orderNo }, mpToken);
     assert.notStrictEqual(pay2.code, 0, '已支付订单再次支付应被拦下');
     ok('已有身份时支付：幂等不重复建；重复支付被状态机拦下');
+
+    /*
+     * 单行拆分：证明 selfShareRateBp 真的参与计算
+     * 只验「合计等于池」是不够的 —— 倒算「池 − 上级」也满足这条，
+     * 所以这里直接打纯函数，看换比例会不会换结果。
+     */
+    console.log('④ 单行拆分：两个比例都正算，取整残差归本人');
+    assert.deepStrictEqual(distribute.splitPoolFen(2000, 2000, 8000, true), { self: 1600, up: 400 },
+      '80/20：本人 1600 / 上级 400');
+    assert.deepStrictEqual(distribute.splitPoolFen(2000, 3000, 7000, true), { self: 1400, up: 600 },
+      '70/30：本人 1400 / 上级 600（换比例必须换结果，否则 selfShareRateBp 是摆设）');
+    assert.deepStrictEqual(distribute.splitPoolFen(2000, 2000, 8000, false), { self: 2000, up: 0 },
+      '无有效上级：整池归本人，不挂空账');
+    // 各 50% 时 round 会各进 1 分、合计比池多 1 分 —— 残差必须由本人让出来，不能凭空造钱
+    const half = distribute.splitPoolFen(1005, 5000, 5000, true);
+    assert.strictEqual(half.up + half.self, 1005, '两侧各 50% 时取整会多 1 分，合计仍须等于池');
+    assert.strictEqual(half.self, 502, '多的 1 分从本人份额里让出（503 + 502 = 1005）');
+    ok('单行拆分：80/20 与 70/30 结果不同；取整残差归本人，合计恒等于池');
   } catch (e) {
     failed = e;
     console.error('\n[FAIL] ' + (e && e.message ? e.message : e));

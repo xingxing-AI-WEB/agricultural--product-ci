@@ -122,6 +122,7 @@ const BIZ = {
     get freezeMs() { return this.freezeDays * 24 * 3600 * 1000; },
     /**
      * 推荐奖励比兜底（万分比，20%）：佣金池在「直接推广员 / 直属上级」之间拆分。
+     * 两个比例互补，合计 100%（上级 20% → 本人 80%），由结算配置层校验。
      * 真实取值一律读结算配置的快照（selfShareRateBp / referrerRateBp），
      * 这里只用于老快照缺行级比例时兜底。
      */
