@@ -321,6 +321,10 @@ export const PERM = {
   FULFILL_ACCEPT: 'order:fulfill:accept',
   // order:fulfill:verify 已随自提核销一起删除（批次 4）
   COMMISSION_VIEW: 'fund:commission:view',
+  /* ---------------- v2.0 分账参数配置 / 爱心值台账 ---------------- */
+  FUND_SETTLEMENT_VIEW: 'fund:settlement:view',
+  FUND_SETTLEMENT_EDIT: 'fund:settlement:edit',
+  FUND_LOVE_VIEW: 'fund:love:view',
   /* ---------------- v0.4 D7 门店管理 ---------------- */
   SHOP_VIEW: 'shop:shop:view',
   SHOP_SAVE: 'shop:shop:save',
@@ -441,6 +445,17 @@ export const PERMISSION_TREE: PermNode[] = [
           { label: '查看欠款挂账', code: PERM.SETTLEMENT_DEBT_VIEW },
         ],
       },
+      {
+        label: '分账参数配置',
+        children: [
+          { label: '查看配置', code: PERM.FUND_SETTLEMENT_VIEW },
+          { label: '修改配置 / 回滚', code: PERM.FUND_SETTLEMENT_EDIT },
+        ],
+      },
+      {
+        label: '爱心值台账',
+        children: [{ label: '查看账户与流水', code: PERM.FUND_LOVE_VIEW }],
+      },
     ],
   },
   {
@@ -512,4 +527,41 @@ export const OPERATOR_PERMISSIONS: string[] = [
   /* v0.4 D6/D7 资金台账：演示用，授予查看 + 导出（人工冲正仅 SUPER_ADMIN） */
   PERM.LEDGER_VIEW,
   PERM.LEDGER_EXPORT,
+]
+
+/* ---------------- v2.0 分账参数配置 / 结算快照 / 爱心值台账 ---------------- */
+
+/** 结算快照状态（与后端 settlementSnapshot.STATUS 同源） */
+export const SNAPSHOT_STATUS: Record<number, { text: string; tone: Tone }> = {
+  0: { text: '未配置挂起', tone: 'r' },
+  1: { text: '已配置', tone: 'b' },
+  2: { text: '已分账', tone: 'g' },
+  3: { text: '已回冲', tone: 'n' },
+}
+
+/** 爱心值流水类型（与后端 loveValue.TX_TYPE 同源） */
+export const LOVE_TX_TYPE: Record<string, string> = {
+  commission: '卖货佣金',
+  referral: '推荐奖励',
+  self_deduct: '自购抵扣',
+  buy_bonus: '买货赠送',
+  exchange: '兑换消耗',
+  refund_reverse: '退款回收',
+}
+
+/** 配置层级 */
+export const SETTLE_LEVEL: Record<number, string> = { 1: '全局', 2: '品类', 3: '单品' }
+
+/** 技术服务费口径 */
+export const TECH_FEE_MODES = [
+  { key: 'inside', name: '含在平台服务费内' },
+  { key: 'separate', name: '单独收取' },
+]
+
+/** 无推荐人时佣金池归属（'' 有意义 = 挂起，不能被 compact 丢掉） */
+export const NO_REFERRER_OWNERS = [
+  { key: '', name: '暂不决定（挂起）' },
+  { key: 'platform', name: '归平台' },
+  { key: 'supplier', name: '归供货方' },
+  { key: 'charity', name: '归公益池' },
 ]

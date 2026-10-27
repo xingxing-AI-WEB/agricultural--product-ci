@@ -1,0 +1,787 @@
+<script setup lang="ts">
+/**
+ * O-06 分账参数配置（改动文档 3.5，布局按「分账配置页原型」双栏）
+ *
+ * 布局 = 原型：顶部警示条 + 左列表单卡（生效范围 / 三方分成 / 佣金池 / 内部分配 /
+ * 技术服务费与税金 / 结算与爱心值 / 买货赠送 / 无推荐人归属）+ 右栏试算面板（改前→改后）；
+ * 底部追加文档要求的「变更记录 + 回滚」区。
+ *
+ * 铁律：
+ * - 空 ≠ 0：留空 = 未设置继承上层，保存时空值不提交（compact），noReferrerOwner='' 例外；
+ * - 比例界面按 % 展示，提交转万分比（pct2bp）；
+ * - selfShare / referrer 输入联动补 100%，保存前先拦 40068；
+ * - 佣金池 ≤ 40% 且 ≤ 推广员科目（40069 前端先拦）；
+ * - 保存 = 新版本，只增不删；回滚 = 把旧版本写成新版本。
+ * - 金额一律服务端算：试算走 POST trial，前端不做本地金额换算。
+ */
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { settlementConfigApi, type SettleConfigRecord, type TrialSide } from '@/api/settlementConfig'
+import { CATEGORIES, NO_REFERRER_OWNERS, PERM, TECH_FEE_MODES } from '@/config/constants'
+import { bp2pct, compact, pct2bp } from '@/utils/rate'
+import PanelCard from '@/components/PanelCard.vue'
+import StatusBadge from '@/components/StatusBadge.vue'
+
+const loading = ref(false)
+const saving = ref(false)
+
+/* ---------------- 层级选择（内嵌第一张卡，不做层级手选器） ---------------- */
+
+type Scope = { level: 1 | 2 | 3; scopeId: string; label: string }
+
+const listData = ref<{
+  global: SettleConfigRecord | null
+  category: SettleConfigRecord[]
+  sku: SettleConfigRecord[]
+} | null>(null)
+
+const scopeLevel = ref<'global' | 'category' | 'item'>('global')
+const scopeCategoryKey = ref('')
+const scopeSkuId = ref<number | ''>('')
+const skuKeyword = ref('')
+const skuOptions = ref<{ id: number; name: string }[]>([])
+
+const currentScope = computed<Scope>(() => {
+  if (scopeLevel.value === 'category' && scopeCategoryKey.value) {
+    const c = CATEGORIES.find((x) => x.categoryKey === scopeCategoryKey.value)
+    return { level: 2, scopeId: scopeCategoryKey.value, label: `品类 · ${c?.name ?? scopeCategoryKey.value}` }
+  }
+  if (scopeLevel.value === 'item' && scopeSkuId.value) {
+    const g = skuOptions.value.find((x) => x.id === scopeSkuId.value)
+    return { level: 3, scopeId: String(scopeSkuId.value), label: `单品 · ${g?.name ?? scopeSkuId.value}` }
+  }
+  return { level: 1, scopeId: '0', label: '全局默认' }
+})
+
+const currentRecord = computed<SettleConfigRecord | null>(() => {
+  const d = listData.value
+  if (!d) return null
+  if (currentScope.value.level === 1) return d.global
+  if (currentScope.value.level === 2) return d.category.find((c) => c.scopeId === currentScope.value.scopeId) ?? null
+  return d.sku.find((c) => c.scopeId === currentScope.value.scopeId) ?? null
+})
+
+/* ---------------- 表单（未设置的显示空，不显示上层的值） ---------------- */
+
+const form = reactive({
+  supplierPct: null as number | null,
+  platformPct: null as number | null,
+  promoterPct: null as number | null,
+  poolPct: null as number | null,
+  selfSharePct: null as number | null,
+  referrerPct: null as number | null,
+  techFeeMode: '',
+  taxPct: null as number | null,
+  settleDays: null as number | null,
+  loveRate: null as number | null,
+  exchangeEnabled: 1,
+  buyLovePct: null as number | null,
+  noReferrerOwner: '',
+})
+
+function fillForm(rec: SettleConfigRecord | null): void {
+  const c = rec?.config
+  form.supplierPct = bp2pct(c?.supplierRateBp)
+  form.platformPct = bp2pct(c?.platformRateBp)
+  form.promoterPct = bp2pct(c?.promoterRateBp)
+  form.poolPct = bp2pct(c?.commissionPoolRateBp)
+  form.selfSharePct = bp2pct(c?.selfShareRateBp)
+  form.referrerPct = bp2pct(c?.referrerRateBp)
+  form.techFeeMode = c?.techFeeMode ?? ''
+  form.taxPct = bp2pct(c?.taxRateBp)
+  form.settleDays = c?.settleDays ?? null
+  form.loveRate = c?.loveRate ?? null
+  form.exchangeEnabled = c?.exchangeEnabled ?? 1
+  form.buyLovePct = bp2pct(c?.buyLoveRateBp)
+  form.noReferrerOwner = c?.noReferrerOwner ?? ''
+}
+
+/* ---------------- 实时校验提示 ---------------- */
+
+const threeSum = computed(() => {
+  const vals = [form.supplierPct, form.platformPct, form.promoterPct]
+  if (vals.some((v) => v === null || v === undefined || v === ('' as unknown as number))) return null
+  return vals.reduce((s: number, v) => s + Number(v), 0)
+})
+const threeState = computed(() => {
+  const filled = [form.supplierPct, form.platformPct, form.promoterPct].filter(
+    (v) => v !== null && v !== undefined && v !== ('' as unknown as number),
+  ).length
+  if (filled === 0) return 'empty'
+  if (filled < 3) return 'partial'
+  return Math.abs((threeSum.value ?? 0) - 100) < 0.005 ? 'ok' : 'bad'
+})
+const shareSum = computed(() => {
+  if (form.selfSharePct === null || form.referrerPct === null) return null
+  return Number(form.selfSharePct) + Number(form.referrerPct)
+})
+const shareState = computed(() => {
+  if (form.selfSharePct === null && form.referrerPct === null) return 'empty'
+  if (shareSum.value === null) return 'partial'
+  return Math.abs(shareSum.value - 100) < 0.005 ? 'ok' : 'bad'
+})
+/** 40069：佣金池 > 推广员科目时自购抵扣会扣穿 */
+const poolOverPromoter = computed(
+  () => form.poolPct !== null && form.promoterPct !== null && Number(form.poolPct) > Number(form.promoterPct),
+)
+const poolState = computed(() => {
+  if (form.poolPct === null) return 'empty'
+  if (Number(form.poolPct) > 40) return 'bad'
+  return poolOverPromoter.value ? 'bad' : 'ok'
+})
+
+/** selfShare / referrer 联动：改任意一个，另一个自动补成 100 − 值 */
+function onSelfShareInput(): void {
+  if (form.selfSharePct === null || form.selfSharePct === ('' as unknown as number)) return
+  form.referrerPct = Math.round((100 - Number(form.selfSharePct)) * 100) / 100
+}
+function onReferrerInput(): void {
+  if (form.referrerPct === null || form.referrerPct === ('' as unknown as number)) return
+  form.selfSharePct = Math.round((100 - Number(form.referrerPct)) * 100) / 100
+}
+
+/* ---------------- 保存 ---------------- */
+
+function validateBeforeSave(): string | null {
+  if (threeState.value === 'partial') return '三科目比例必须整层填写：要么全空，要么全填'
+  if (threeState.value === 'bad') return `三科目合计必须为 100%，当前 ${(threeSum.value ?? 0).toFixed(2)}%`
+  if (threeState.value === 'ok' && !form.techFeeMode) return '请选择技术服务费口径'
+  if (form.poolPct !== null && Number(form.poolPct) > 40) return '佣金池比例不得超过 40%'
+  if (poolOverPromoter.value) return '佣金池比例不得超过推广员科目比例（自购抵扣会扣穿推广员科目）'
+  if (shareState.value === 'bad') return '本人份额 + 推荐奖励比必须合计 100%'
+  return null
+}
+
+async function onSave(): Promise<void> {
+  const err = validateBeforeSave()
+  if (err) {
+    ElMessage.error(err)
+    return
+  }
+  saving.value = true
+  try {
+    const payload: Record<string, unknown> = {
+      level: currentScope.value.level,
+      scopeId: currentScope.value.scopeId,
+      ...compact({
+        supplierRateBp: pct2bp(form.supplierPct),
+        platformRateBp: pct2bp(form.platformPct),
+        promoterRateBp: pct2bp(form.promoterPct),
+        commissionPoolRateBp: pct2bp(form.poolPct),
+        selfShareRateBp: pct2bp(form.selfSharePct),
+        referrerRateBp: pct2bp(form.referrerPct),
+        taxRateBp: pct2bp(form.taxPct),
+        buyLoveRateBp: pct2bp(form.buyLovePct),
+        settleDays: form.settleDays,
+        loveRate: form.loveRate,
+        exchangeEnabled: form.exchangeEnabled,
+        techFeeMode: form.techFeeMode, // '' 会被 compact 丢掉
+      }),
+    }
+    // noReferrerOwner 例外：'' 有意义（挂起），单独补回
+    payload.noReferrerOwner = form.noReferrerOwner
+    await settlementConfigApi.save(payload)
+    ElMessage.success('保存成功，新配置对之后的订单生效；已成交订单按成交时点口径执行，不受影响')
+    await load()
+  } finally {
+    saving.value = false
+  }
+}
+
+/* ---------------- 变更记录 / 回滚 ---------------- */
+
+const history = ref<(SettleConfigRecord & { beforeConfig: Record<string, unknown> })[]>([])
+const historyLoading = ref(false)
+
+const CONFIG_FIELD_LABEL: Record<string, string> = {
+  supplierRateBp: '供货方',
+  platformRateBp: '平台',
+  promoterRateBp: '推广员',
+  commissionPoolRateBp: '佣金池',
+  selfShareRateBp: '本人份额',
+  referrerRateBp: '推荐奖励',
+  techFeeMode: '技术服务费',
+  taxRateBp: '税金',
+  settleDays: '结算周期',
+  loveRate: '爱心值汇率',
+  exchangeEnabled: '兑换开关',
+  buyLoveRateBp: '买货赠送',
+  noReferrerOwner: '无推荐人归属',
+}
+
+/** 版本差异：只列有变化的字段（改前 → 改后） */
+function diffOf(rec: SettleConfigRecord & { beforeConfig: Record<string, unknown> }): string[] {
+  const out: string[] = []
+  for (const [k, label] of Object.entries(CONFIG_FIELD_LABEL)) {
+    const before = rec.beforeConfig?.[k]
+    const after = (rec.config as unknown as Record<string, unknown>)[k]
+    if (String(before ?? '') === String(after ?? '')) continue
+    out.push(`${label} ${fmtVal(k, before)} → ${fmtVal(k, after)}`)
+  }
+  return out
+}
+
+function fmtVal(k: string, v: unknown): string {
+  if (v === null || v === undefined || v === '') return '未设置'
+  if (k.endsWith('Bp') && k !== 'techFeeMode') return `${bp2pct(Number(v))}%`
+  if (k === 'techFeeMode') return v === 'inside' ? '含在平台内' : '单独收取'
+  if (k === 'noReferrerOwner') return NO_REFERRER_OWNERS.find((o) => o.key === v)?.name ?? String(v)
+  if (k === 'exchangeEnabled') return Number(v) === 1 ? '开' : '关'
+  return String(v)
+}
+
+async function loadHistory(): Promise<void> {
+  historyLoading.value = true
+  try {
+    const res = await settlementConfigApi.history(
+      currentScope.value.level,
+      currentScope.value.level === 1 ? undefined : currentScope.value.scopeId,
+    )
+    history.value = res.items
+  } finally {
+    historyLoading.value = false
+  }
+}
+
+async function onRollback(rec: SettleConfigRecord): Promise<void> {
+  await ElMessageBox.confirm(
+    `将版本 v${rec.version} 的配置写为一条新版本（历史记录保留不动），确定回滚？`,
+    '回滚确认',
+    { confirmButtonText: '回滚', cancelButtonText: '取消', type: 'warning' },
+  )
+  await settlementConfigApi.rollback(rec.id)
+  ElMessage.success('已按所选版本生成新配置，对之后的订单生效')
+  await load()
+}
+
+/* ---------------- 试算面板（改前 → 改后，服务端计算） ---------------- */
+
+const trialAmountYuan = ref<number | string>(100)
+const trialing = ref(false)
+const trial = ref<{ before: TrialSide; after: TrialSide } | null>(null)
+
+function money(fen: number | null): string {
+  return fen === null ? '—' : '¥' + (fen / 100).toFixed(2)
+}
+
+let trialTimer: ReturnType<typeof setTimeout> | null = null
+function scheduleTrial(): void {
+  if (trialTimer) clearTimeout(trialTimer)
+  trialTimer = setTimeout(runTrial, 400)
+}
+
+async function runTrial(): Promise<void> {
+  const yuan = Number(trialAmountYuan)
+  if (!Number.isFinite(yuan) || yuan <= 0) return
+  trialing.value = true
+  try {
+    // 表单草稿直接当 draft 传（空值不传），改前/改后由服务端合并重算
+    const draft = compact({
+      supplierRateBp: pct2bp(form.supplierPct),
+      platformRateBp: pct2bp(form.platformPct),
+      promoterRateBp: pct2bp(form.promoterPct),
+      commissionPoolRateBp: pct2bp(form.poolPct),
+      selfShareRateBp: pct2bp(form.selfSharePct),
+      referrerRateBp: pct2bp(form.referrerPct),
+      techFeeMode: form.techFeeMode,
+      taxRateBp: pct2bp(form.taxPct),
+    }) as Record<string, unknown>
+    const res = await settlementConfigApi.trial({
+      amountFen: Math.round(yuan * 100),
+      skuId: scopeLevel.value === 'item' && scopeSkuId.value ? Number(scopeSkuId.value) : undefined,
+      categoryKey: scopeLevel.value === 'category' ? scopeCategoryKey.value : undefined,
+      draft,
+    })
+    trial.value = { before: res.before, after: res.after }
+  } finally {
+    trialing.value = false
+  }
+}
+
+/* ---------------- 数据加载 ---------------- */
+
+async function load(): Promise<void> {
+  loading.value = true
+  try {
+    listData.value = await settlementConfigApi.list()
+    fillForm(currentRecord.value)
+    await loadHistory()
+    scheduleTrial()
+  } finally {
+    loading.value = false
+  }
+}
+
+async function searchSku(): Promise<void> {
+  // 商品选择器数据：复用商品列表接口（mock 与 server 同路径）
+  const { get } = await import('@/utils/request')
+  const res = await get<{ list: { id: number; name: string }[] }>('/admin/goods/list', {
+    name: skuKeyword.value,
+    pageNum: 1,
+    pageSize: 20,
+  })
+  skuOptions.value = res.list
+}
+
+watch([scopeLevel, scopeCategoryKey, scopeSkuId], () => {
+  fillForm(currentRecord.value)
+  loadHistory()
+  scheduleTrial()
+})
+
+onMounted(() => {
+  load()
+  searchSku()
+})
+</script>
+
+<template>
+  <div class="page" v-loading="loading">
+    <!-- 顶部警示条 -->
+    <div class="banner">
+      <b>比例未配置前，配置范围的所有订单将挂起（不计佣、不自购抵扣）。</b>
+      三项留空即代表「未设置，继承上层」，填完且合计为 100% 才能保存生效。填错比不填更危险。
+    </div>
+
+    <div class="main-grid">
+      <!-- 左列：表单卡流 -->
+      <div class="col-form">
+        <!-- ① 生效范围 -->
+        <PanelCard title="① 生效范围">
+          <p class="hint">先选这版比例作用在哪个层级，再填下面的数字。层级由这里的选择决定，不做手选。</p>
+          <div class="row">
+            <div class="lbl">配置层级</div>
+            <el-radio-group v-model="scopeLevel">
+              <el-radio-button value="global">全局默认</el-radio-button>
+              <el-radio-button value="category">按品类</el-radio-button>
+              <el-radio-button value="item">按单品</el-radio-button>
+            </el-radio-group>
+            <el-tag size="small" effect="plain">{{ currentScope.label }}</el-tag>
+          </div>
+          <div v-if="scopeLevel === 'category'" class="row">
+            <div class="lbl">选择品类</div>
+            <el-select v-model="scopeCategoryKey" placeholder="— 请选择 —" style="width: 220px">
+              <el-option v-for="c in CATEGORIES" :key="c.categoryKey" :label="c.name" :value="c.categoryKey" />
+            </el-select>
+          </div>
+          <div v-if="scopeLevel === 'item'" class="row">
+            <div class="lbl">选择单品</div>
+            <el-select
+              v-model="scopeSkuId"
+              filterable
+              remote
+              clearable
+              placeholder="输入商品名搜索"
+              :remote-method="(q: string) => { skuKeyword = q; searchSku() }"
+              style="width: 260px"
+            >
+              <el-option v-for="g in skuOptions" :key="g.id" :label="g.name" :value="g.id" />
+            </el-select>
+          </div>
+          <div class="row">
+            <div class="lbl">当前版本</div>
+            <span v-if="currentRecord">
+              v{{ currentRecord.version }} · {{ currentRecord.operatorName }} · {{ currentRecord.createTime }}
+            </span>
+            <span v-else class="text-dim">尚未配置（继承上层 / 默认值）</span>
+          </div>
+        </PanelCard>
+
+        <!-- ② 三方分成 -->
+        <PanelCard title="② 三方分成">
+          <p class="hint">供货方 + 平台 + 爱心推广员，三者之和必须等于 100%。整层填写：要么全空（继承上层），要么全填。</p>
+          <div class="row">
+            <div class="lbl">供货方分成<small>残疾人 / 农户实际所得</small></div>
+            <el-input-number v-model="form.supplierPct" :min="0" :max="100" :precision="2" :controls="false" placeholder="?" style="width: 120px" @input="scheduleTrial" />
+            <span class="unit">%</span>
+          </div>
+          <div class="row">
+            <div class="lbl">平台服务费<small>平台收益</small></div>
+            <el-input-number v-model="form.platformPct" :min="0" :max="100" :precision="2" :controls="false" placeholder="?" style="width: 120px" @input="scheduleTrial" />
+            <span class="unit">%</span>
+          </div>
+          <div class="row">
+            <div class="lbl">爱心推广员科目<small>佣金池从这里切出</small></div>
+            <el-input-number v-model="form.promoterPct" :min="0" :max="100" :precision="2" :controls="false" placeholder="?" style="width: 120px" @input="scheduleTrial" />
+            <span class="unit">%</span>
+            <span class="sum" :class="threeState">
+              {{ threeState === 'empty' ? '合计 ?（未填 = 继承上层）' : threeState === 'partial' ? '只填了一部分' : `合计 ${threeSum?.toFixed(2)}%` }}
+            </span>
+          </div>
+        </PanelCard>
+
+        <!-- ③ 佣金池 -->
+        <PanelCard title="③ 佣金池占比">
+          <p class="hint">佣金池从「推广员科目」里切出，不是另外加钱。<b>必须 ≤ 推广员科目比例</b>（自购抵扣会扣穿推广员科目，后端 40069）。</p>
+          <div class="row">
+            <div class="lbl">佣金池占比<small>上限 40%</small></div>
+            <el-input-number v-model="form.poolPct" :min="0" :max="40" :precision="2" :controls="false" placeholder="?" style="width: 120px" @input="scheduleTrial" />
+            <span class="unit">%</span>
+            <span class="sum" :class="poolState">
+              {{ poolState === 'empty' ? '未设置' : poolOverPromoter ? `超过推广员科目 ${form.promoterPct}%` : `占推广员科目 ${form.promoterPct !== null && form.poolPct !== null && Number(form.promoterPct) > 0 ? ((Number(form.poolPct) / Number(form.promoterPct)) * 100).toFixed(1) : '—'}%` }}
+            </span>
+          </div>
+        </PanelCard>
+
+        <!-- ④ 佣金池内部分配 -->
+        <PanelCard title="④ 佣金池内部分配">
+          <p class="hint">仅决定佣金池在两个人之间怎么拆。两个输入框联动，合计必须 100%（后端 40068）。只做一层：上级拿推荐奖励，剩下归本人。</p>
+          <div class="row">
+            <div class="lbl">出单人（被推荐人自己卖）</div>
+            <el-input-number v-model="form.selfSharePct" :min="0" :max="100" :precision="2" :controls="false" placeholder="?" style="width: 120px" @input="onSelfShareInput(); scheduleTrial()" />
+            <span class="unit">%</span>
+          </div>
+          <div class="row">
+            <div class="lbl">推荐人（直接推荐人）</div>
+            <el-input-number v-model="form.referrerPct" :min="0" :max="100" :precision="2" :controls="false" placeholder="?" style="width: 120px" @input="onReferrerInput(); scheduleTrial()" />
+            <span class="unit">%</span>
+            <span class="sum" :class="shareState">
+              {{ shareState === 'empty' ? '未设置（默认 80 / 20）' : shareState === 'partial' ? '填一个会自动补齐另一个' : `合计 ${shareSum?.toFixed(2)}%` }}
+            </span>
+          </div>
+          <div class="locked"><span class="dot" />佣金层级已锁定为 <b>最多 1 层</b>：推荐人之上再无人参与分配，界面不提供二级及以上选项。</div>
+        </PanelCard>
+
+        <!-- ⑤ 技术服务费与税金 -->
+        <PanelCard title="⑤ 技术服务费与税金">
+          <p class="hint">两项不参与 100% 切分。技术服务费只定口径（三科目填满时必选，后端 40064）；税金留空 = 继承上层，填 0 = 本层不收税。</p>
+          <div class="row">
+            <div class="lbl">技术服务费口径</div>
+            <el-radio-group v-model="form.techFeeMode">
+              <el-radio v-for="m in TECH_FEE_MODES" :key="m.key" :value="m.key">{{ m.name }}</el-radio>
+            </el-radio-group>
+          </div>
+          <div class="row">
+            <div class="lbl">税金税率<small>空 = 继承上层；0 = 本层不收税</small></div>
+            <el-input-number v-model="form.taxPct" :min="0" :max="100" :precision="2" :controls="false" placeholder="?" style="width: 120px" />
+            <span class="unit">%</span>
+          </div>
+        </PanelCard>
+
+        <!-- ⑥ 结算与爱心值 -->
+        <PanelCard title="⑥ 结算与爱心值">
+          <div class="row">
+            <div class="lbl">结算周期 T + N<small>确认收货后 N 天</small></div>
+            <el-input-number v-model="form.settleDays" :min="0" :max="365" :controls="false" placeholder="?" style="width: 120px" />
+            <span class="unit">天</span>
+          </div>
+          <div class="row">
+            <div class="lbl">爱心值汇率<small>1 元 = N 爱心值</small></div>
+            <el-input-number v-model="form.loveRate" :min="0" :max="1000" :precision="0" :controls="false" placeholder="?" style="width: 120px" />
+            <span class="unit">个</span>
+          </div>
+          <div class="row">
+            <div class="lbl">爱心值兑换开关</div>
+            <el-switch v-model="form.exchangeEnabled" :active-value="1" :inactive-value="0" />
+            <span class="unit">{{ form.exchangeEnabled === 1 ? 'C 端可兑换零钱' : 'C 端显示「即将开放」' }}</span>
+          </div>
+        </PanelCard>
+
+        <!-- ⑦ 买货赠送与无推荐人归属 -->
+        <PanelCard title="⑦ 买货赠送与无推荐人归属">
+          <div class="row">
+            <div class="lbl">买货赠送系数<small>解冻时按实付货款计爱心值</small></div>
+            <el-input-number v-model="form.buyLovePct" :min="0" :max="100" :precision="2" :controls="false" placeholder="?" style="width: 120px" />
+            <span class="unit">%</span>
+          </div>
+          <div class="row">
+            <div class="lbl">无推荐人时佣金归属</div>
+            <el-select v-model="form.noReferrerOwner" style="width: 220px">
+              <el-option v-for="o in NO_REFERRER_OWNERS" :key="o.key" :label="o.name" :value="o.key" />
+            </el-select>
+          </div>
+        </PanelCard>
+
+        <div class="foot">
+          <el-button v-perm="PERM.FUND_SETTLEMENT_EDIT" type="primary" :loading="saving" @click="onSave">保存为新版本</el-button>
+          <span class="tag">三项比例未填齐或合计不为 100% 时不可保存；已成交订单不受影响</span>
+        </div>
+
+        <!-- 变更记录 -->
+        <PanelCard title="变更记录（只增不删，回滚 = 写新版本）" class="mt">
+          <el-table v-loading="historyLoading" :data="history" size="small" empty-text="当前层级暂无历史版本" style="width: 100%">
+            <el-table-column label="版本" width="70">
+              <template #default="{ row }"><b>v{{ row.version }}</b></template>
+            </el-table-column>
+            <el-table-column label="操作人" min-width="110" prop="operatorName" />
+            <el-table-column label="时间" min-width="150" prop="createTime" />
+            <el-table-column label="变更内容" min-width="320">
+              <template #default="{ row }">
+                <template v-if="diffOf(row).length">
+                  <div v-for="(d, i) in diffOf(row)" :key="i" class="diff-line">{{ d }}</div>
+                </template>
+                <span v-else class="text-dim">首次配置</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="90" fixed="right">
+              <template #default="{ row }">
+                <el-button v-perm="PERM.FUND_SETTLEMENT_EDIT" link type="primary" @click="onRollback(row)">回滚到此版</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </PanelCard>
+      </div>
+
+      <!-- 右栏：试算面板（sticky） -->
+      <div class="col-calc">
+        <PanelCard title="试算面板" :body-class="'trial-body'">
+          <div class="amt">
+            <span class="lbl-inline">订单金额</span>
+            <el-input-number v-model="trialAmountYuan" :min="1" :precision="2" :controls="false" style="width: 110px" @input="scheduleTrial" />
+            <span class="unit">元</span>
+            <i v-if="trialing" class="trial-loading">计算中…</i>
+          </div>
+
+          <template v-if="trial">
+            <div class="trial-head">
+              <span />
+              <span>改前</span><span>改后</span>
+            </div>
+            <div class="line">
+              <span class="name">供货方所得</span>
+              <span class="val">{{ money(trial.before.supplierFen) }}</span>
+              <span class="val after" :class="{ changed: trial.after.supplierFen !== trial.before.supplierFen }">{{ money(trial.after.supplierFen) }}</span>
+            </div>
+            <div class="line">
+              <span class="name">平台服务费</span>
+              <span class="val">{{ money(trial.before.platformFen) }}</span>
+              <span class="val after" :class="{ changed: trial.after.platformFen !== trial.before.platformFen }">{{ money(trial.after.platformFen) }}</span>
+            </div>
+            <div class="line">
+              <span class="name">推广员科目<small class="sub">（佣金池来源）</small></span>
+              <span class="val">{{ money(trial.before.promoterFen) }}</span>
+              <span class="val after" :class="{ changed: trial.after.promoterFen !== trial.before.promoterFen }">{{ money(trial.after.promoterFen) }}</span>
+            </div>
+            <div class="line">
+              <span class="name">佣金池<small class="sub">（本人 / 推荐人）</small></span>
+              <span class="val">{{ money(trial.before.poolFen) }}</span>
+              <span class="val after" :class="{ changed: trial.after.poolFen !== trial.before.poolFen }">{{ money(trial.after.poolFen) }}</span>
+            </div>
+            <div class="check" :class="threeState === 'bad' || shareState === 'bad' || poolState === 'bad' ? 'bad' : 'ok'">
+              {{ threeState === 'bad' ? `✗ 三科目合计 ${threeSum?.toFixed(2)}% ≠ 100%` :
+                 shareState === 'bad' ? '✗ 佣金池内部两项合计需等于 100%' :
+                 poolState === 'bad' ? (Number(form.poolPct) > 40 ? '✗ 佣金池不得超过 40%' : '✗ 佣金池超过推广员科目') :
+                 '✓ 校验通过，可保存（金额由服务端按命中链计算）' }}
+            </div>
+            <p class="note">试算仅用于确认影响面；实际记账以成交时点的订单快照固化为准。</p>
+          </template>
+          <el-empty v-else description="输入金额后显示试算" :image-size="60" />
+        </PanelCard>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped lang="scss">
+.banner {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  background: #fbf1e6;
+  border: 1px solid #f0d9be;
+  border-radius: 10px;
+  color: #7a4a16;
+  font-size: 13px;
+
+  b {
+    color: var(--amber, #c96a20);
+  }
+}
+
+.main-grid {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.col-form {
+  flex: 1 1 560px;
+  min-width: 340px;
+}
+
+.col-calc {
+  flex: 1 1 320px;
+  min-width: 300px;
+  position: sticky;
+  top: 16px;
+}
+
+.hint {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+
+  .lbl {
+    width: 180px;
+    flex: none;
+    font-size: 13px;
+
+    small {
+      display: block;
+      color: var(--ink-3);
+      font-size: 11px;
+    }
+  }
+}
+
+.unit {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+.sum {
+  margin-left: auto;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  background: var(--green-50, #e8f1ec);
+  color: var(--green-700, #2e6b4a);
+
+  &.ok {
+    background: #eaf3de;
+    color: #3b6d11;
+  }
+
+  &.bad,
+  &.partial {
+    background: #fbeaea;
+    color: #a32d2d;
+  }
+}
+
+.locked {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: #f2f5f3;
+  border: 1px dashed #9dbcae;
+  border-radius: 8px;
+  color: var(--green-700, #2e6b4a);
+  font-size: 12px;
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--green-700, #2e6b4a);
+    flex: none;
+  }
+}
+
+.foot {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 16px 0;
+
+  .tag {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+}
+
+.mt {
+  margin-top: 4px;
+}
+
+.diff-line {
+  font-size: 12px;
+  line-height: 1.8;
+  font-variant-numeric: tabular-nums;
+}
+
+.amt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+
+  .lbl-inline {
+    font-size: 13px;
+  }
+}
+
+.trial-loading {
+  font-size: 12px;
+  color: var(--ink-3);
+  font-style: normal;
+}
+
+.trial-head {
+  display: grid;
+  grid-template-columns: 1fr 84px 84px;
+  font-size: 11px;
+  color: var(--ink-3);
+  padding-bottom: 4px;
+
+  span:not(:first-child) {
+    text-align: right;
+  }
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--line);
+  font-size: 12px;
+
+  .name {
+    flex: 1;
+
+    .sub {
+      display: block;
+      color: var(--ink-3);
+      font-size: 10px;
+    }
+  }
+
+  .val {
+    width: 84px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+
+    &.after.changed {
+      color: var(--amber, #c96a20);
+    }
+  }
+}
+
+.check {
+  margin-top: 12px;
+  padding: 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  text-align: center;
+
+  &.ok {
+    background: #eaf3de;
+    color: #3b6d11;
+  }
+
+  &.bad {
+    background: #fbeaea;
+    color: #a32d2d;
+  }
+}
+
+.note {
+  margin: 10px 0 0;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.text-dim {
+  color: var(--ink-3);
+}
+</style>

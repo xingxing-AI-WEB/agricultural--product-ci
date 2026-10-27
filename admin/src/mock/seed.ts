@@ -319,6 +319,34 @@ export interface DistributorRow {
 
 /** （已删除）自提核销台账 —— 核销接口与集合已随批次 4 一起下线 */
 
+/** v2.0 分账参数配置记录（与后端 settlementConfigs 集合同构；config 里未设置的字段为 null） */
+export interface SettleConfigRow {
+  id: number
+  level: 1 | 2 | 3
+  scopeId: string
+  version: number
+  config: {
+    supplierRateBp: number | null
+    platformRateBp: number | null
+    promoterRateBp: number | null
+    commissionPoolRateBp: number | null
+    selfShareRateBp: number | null
+    referrerRateBp: number | null
+    techFeeMode: string
+    taxRateBp: number | null
+    settleDays: number | null
+    loveRate: number | null
+    exchangeEnabled: number | null
+    exchangeMinFen: number | null
+    exchangeMaxFen: number | null
+    buyLoveRateBp: number | null
+    noReferrerOwner: string
+  }
+  operatorId: number
+  operatorName: string
+  createTime: string
+}
+
 export interface MockDb {
   version: number
   goods: GoodsRow[]
@@ -341,6 +369,8 @@ export interface MockDb {
   /* v0.4 M4 一级分销（只记账） */
   commissionRecords: CommissionRecordRow[]
   distributors: DistributorRow[]
+  /* v2.0 分账参数配置（只增不删，回滚 = 写新版本） */
+  settlementConfigs: SettleConfigRow[]
   seq: Record<string, number>
 }
 
@@ -972,6 +1002,33 @@ export function createSeed(): MockDb {
     { userId: 2, inviterUserId: 0, inviteCode: 'XZ2026', distLevel: 1, totalCommissionFen: 628, withdrawableFen: 500, status: 1, createTime: iso(-23 * DAY) },
   ]
 
+  /* ---------------- v2.0 分账参数配置（比例一律万分比；selfShare/referrer 互补 80/20） ---------------- */
+  const settlementConfigs: SettleConfigRow[] = [
+    {
+      id: 101, level: 1, scopeId: '0', version: 1,
+      config: {
+        supplierRateBp: 6800, platformRateBp: 600, promoterRateBp: 2600,
+        commissionPoolRateBp: 2000, selfShareRateBp: 8000, referrerRateBp: 2000,
+        techFeeMode: 'inside', taxRateBp: 0, settleDays: 7, loveRate: 10,
+        exchangeEnabled: 1, exchangeMinFen: 100, exchangeMaxFen: 0,
+        buyLoveRateBp: 0, noReferrerOwner: '',
+      },
+      operatorId: 1, operatorName: '超级管理员', createTime: '2026-10-26 10:20:31',
+    },
+    {
+      // L2 品类演示「字段级回退」：只覆盖佣金池与推广员科目，其余字段继承 L1
+      id: 110, level: 2, scopeId: 'fruit', version: 1,
+      config: {
+        supplierRateBp: null, platformRateBp: null, promoterRateBp: 2800,
+        commissionPoolRateBp: 2500, selfShareRateBp: null, referrerRateBp: null,
+        techFeeMode: '', taxRateBp: null, settleDays: null, loveRate: null,
+        exchangeEnabled: null, exchangeMinFen: null, exchangeMaxFen: null,
+        buyLoveRateBp: null, noReferrerOwner: '',
+      },
+      operatorId: 1, operatorName: '超级管理员', createTime: '2026-10-26 14:02:11',
+    },
+  ]
+
   return {
     version: CURRENT_DB_VERSION,
     goods,
@@ -991,7 +1048,8 @@ export function createSeed(): MockDb {
     platformLedger,
     commissionRecords,
     distributors,
-    seq: { goods: 100, banner: 100, content: 100, role: 100, admin: 100, settlement: 100, debt: 100, shop: 100, agent: 100, platformLedger: 100, commission: 100 },
+    settlementConfigs,
+    seq: { goods: 100, banner: 100, content: 100, role: 100, admin: 100, settlement: 100, debt: 100, shop: 100, agent: 100, platformLedger: 100, commission: 100, settleConfig: 100 },
   }
 }
 

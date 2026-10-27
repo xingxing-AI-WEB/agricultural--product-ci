@@ -106,6 +106,12 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '结算管理', permission: PERM.SETTLEMENT_VIEW },
       },
       {
+        path: 'fund/settlement-config',
+        name: 'fund-settlement-config',
+        component: () => import('@/views/fund/settlement-config.vue'),
+        meta: { title: '分账参数配置', permission: PERM.FUND_SETTLEMENT_VIEW },
+      },
+      {
         path: 'message',
         name: 'message',
         component: () => import('@/views/message/index.vue'),

@@ -2104,6 +2104,246 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       }) as MockResult<T>
     }
 
+    /* ---------------- v2.0 分账参数配置（与后端 settlementConfig.js 同码） ---------------- */
+    case 'GET /settlement-config/list': {
+      const deny = need('fund:settlement:view')
+      if (deny) return deny as MockResult<T>
+      const latest = (level: number, scopeId: string) =>
+        db.settlementConfigs
+          .filter((c) => c.level === level && c.scopeId === scopeId)
+          .sort((a, b) => b.version - a.version)[0] ?? null
+      return ok({
+        global: latest(1, '0'),
+        category: CATEGORIES.map((c) => latest(2, c.categoryKey)).filter(Boolean),
+        sku: db.settlementConfigs.filter((c) => c.level === 3),
+      }) as MockResult<T>
+    }
+    case 'GET /settlement-config/goods': {
+      const deny = need('fund:settlement:view')
+      if (deny) return deny as MockResult<T>
+      const goodsId = num(params.goodsId)
+      const g = db.goods.find((x) => x.id === goodsId)
+      if (!g) return fail(40401, '商品不存在或已删除') as MockResult<T>
+      const latest = (level: number, scopeId: string) =>
+        db.settlementConfigs
+          .filter((c) => c.level === level && c.scopeId === scopeId)
+          .sort((a, b) => b.version - a.version)[0] ?? null
+      // 字段级回退：L1 全局 → L2 品类 → L3 单品，未设置的取上层，最缺的用默认值兜底
+      const SETTLE_DEFAULTS = {
+        supplierRateBp: null, platformRateBp: null, promoterRateBp: null,
+        commissionPoolRateBp: null, selfShareRateBp: 8000, referrerRateBp: 2000,
+        techFeeMode: '', taxRateBp: 0, settleDays: 7, loveRate: 10,
+        exchangeEnabled: 1, exchangeMinFen: 100, exchangeMaxFen: 0,
+        buyLoveRateBp: 0, noReferrerOwner: '',
+      }
+      const cfg1 = latest(1, '0')
+      const cfg2 = latest(2, g.categoryKey)
+      const merged: Record<string, unknown> = { ...SETTLE_DEFAULTS }
+      const chain: { level: number; scopeId: string; recordId: number; version: number; fields: string[] }[] = []
+      for (const cfg of [cfg1, cfg2]) {
+        if (!cfg) continue
+        const fields: string[] = []
+        for (const [k, v] of Object.entries(cfg.config)) {
+          if (v !== null && v !== '' && merged[k] !== v) {
+            merged[k] = v
+            fields.push(k)
+          }
+        }
+        if (fields.length) chain.push({ level: cfg.level, scopeId: cfg.scopeId, recordId: cfg.id, version: cfg.version, fields })
+      }
+      const configured = ['supplierRateBp', 'platformRateBp', 'promoterRateBp'].every((k) => merged[k] !== null)
+      const skus = (g.specs.length ? g.specs : ['默认规格']).map((spec, i) => {
+        const skuId = goodsId * 100 + i
+        const skuMerged = { ...merged }
+        const own = latest(3, String(skuId))
+        if (own) {
+          const fields: string[] = []
+          for (const [k, v] of Object.entries(own.config)) {
+            if (v !== null && v !== '' && skuMerged[k] !== v) {
+              skuMerged[k] = v
+              fields.push(k)
+            }
+          }
+          if (fields.length) chain.push({ level: 3, scopeId: String(skuId), recordId: own.id, version: own.version, fields })
+        }
+        return {
+          skuId,
+          spec,
+          price: g.priceFen,
+          stock: g.stock,
+          soldOut: g.stock <= 0,
+          effective: {
+            sourceLevel: own ? 3 : cfg2 ? 2 : cfg1 ? 1 : 0,
+            chain,
+            config: skuMerged,
+            configured,
+          },
+          // 覆盖表单只回显自己设置的值，未设置的显示空（继承上层）
+          override: own ? own.config : null,
+        }
+      })
+      return ok({
+        goodsId,
+        name: g.name,
+        categoryKey: g.categoryKey,
+        soldOut: g.stock <= 0,
+        global: cfg1,
+        category: cfg2,
+        skus,
+      }) as MockResult<T>
+    }
+    case 'POST /settlement-config/save': {
+      const deny = need('fund:settlement:edit')
+      if (deny) return deny as MockResult<T>
+      const payload = data as Record<string, unknown>
+      const level = num(payload.level)
+      if (![1, 2, 3].includes(level)) return fail(40065, '层级非法') as MockResult<T>
+      const scopeId = level === 1 ? '0' : str(payload.scopeId ?? '').trim()
+      if (level > 1 && !scopeId) return fail(40065, '未指定 scopeId') as MockResult<T>
+      const d = payload as Record<string, unknown>
+      const pct = (v: unknown) => (v === null || v === undefined || v === '' ? null : Math.round(Number(v)))
+      const three = ['supplierRateBp', 'platformRateBp', 'promoterRateBp'].map((k) => pct(d[k]))
+      const filled = three.filter((v) => v !== null).length
+      if (filled > 0 && filled < 3) return fail(40062, '三科目比例必须整层填写：要么全空，要么全填') as MockResult<T>
+      if (filled === 3 && three.reduce((s: number, v) => s + (v ?? 0), 0) !== 10000) {
+        return fail(40061, '三科目合计必须为 100%') as MockResult<T>
+      }
+      const pool = pct(d.commissionPoolRateBp)
+      if (pool !== null && pool > 4000) return fail(40063, '佣金池比例不得超过 40%') as MockResult<T>
+      if (filled === 3 && pool !== null && three[2] !== null && pool > (three[2] as number)) {
+        return fail(40069, '佣金池比例不得超过推广员科目比例（自购抵扣会扣穿推广员科目）') as MockResult<T>
+      }
+      const tech = str(d.techFeeMode ?? '')
+      if (filled === 3 && !['inside', 'separate'].includes(tech)) {
+        return fail(40064, '请选择技术服务费口径') as MockResult<T>
+      }
+      const selfBp = pct(d.selfShareRateBp)
+      const refBp = pct(d.referrerRateBp)
+      if (selfBp !== null && refBp !== null && selfBp + refBp !== 10000) {
+        return fail(40068, '本人份额 + 推荐奖励比必须合计 100%，当前合计 ' + ((selfBp + refBp) / 100).toFixed(2) + '%') as MockResult<T>
+      }
+      const noRef = str(d.noReferrerOwner ?? '')
+      if (!['', 'platform', 'supplier', 'charity'].includes(noRef)) {
+        return fail(40065, '无推荐人归属取值非法') as MockResult<T>
+      }
+      const sameLayer = db.settlementConfigs.filter((c) => c.level === level && c.scopeId === scopeId)
+      const nextVersion = sameLayer.reduce((m, c) => Math.max(m, c.version), 0) + 1
+      const rec = {
+        id: ++db.seq.settleConfig,
+        level: level as 1 | 2 | 3,
+        scopeId,
+        version: nextVersion,
+        config: {
+          supplierRateBp: three[0], platformRateBp: three[1], promoterRateBp: three[2],
+          commissionPoolRateBp: pool, selfShareRateBp: selfBp, referrerRateBp: refBp,
+          techFeeMode: tech, taxRateBp: pct(d.taxRateBp),
+          settleDays: d.settleDays === '' || d.settleDays === undefined || d.settleDays === null ? null : num(d.settleDays),
+          loveRate: d.loveRate === '' || d.loveRate === undefined || d.loveRate === null ? null : num(d.loveRate),
+          exchangeEnabled: d.exchangeEnabled === '' || d.exchangeEnabled === undefined || d.exchangeEnabled === null ? null : num(d.exchangeEnabled),
+          exchangeMinFen: null, exchangeMaxFen: null,
+          buyLoveRateBp: pct(d.buyLoveRateBp),
+          noReferrerOwner: noRef,
+        },
+        operatorId: 1, operatorName: '超级管理员', createTime: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      }
+      // 保存 = 追加新版本，绝不覆盖（否则历史/回滚测不出来）
+      db.settlementConfigs.push(rec)
+      return ok(rec) as MockResult<T>
+    }
+    case 'GET /settlement-config/history': {
+      const deny = need('fund:settlement:view')
+      if (deny) return deny as MockResult<T>
+      const level = num(params.level)
+      const scopeId = level === 1 ? '0' : str(params.scopeId ?? '').trim()
+      const items = db.settlementConfigs
+        .filter((c) => c.level === level && c.scopeId === scopeId)
+        .sort((a, b) => b.version - a.version)
+        .map((c, i, arr) => ({ ...c, beforeConfig: i + 1 < arr.length ? arr[i + 1].config : {} }))
+      return ok({ items }) as MockResult<T>
+    }
+    case 'POST /settlement-config/rollback': {
+      const deny = need('fund:settlement:edit')
+      if (deny) return deny as MockResult<T>
+      const payload = data as Record<string, unknown>
+      const target = db.settlementConfigs.find((c) => c.id === num(payload.id))
+      if (!target) return fail(40066, '配置版本不存在') as MockResult<T>
+      // 回滚 = 把目标版本的配置写成一 条新版本（不改历史记录）
+      const nextVersion = db.settlementConfigs
+        .filter((c) => c.level === target.level && c.scopeId === target.scopeId)
+        .reduce((m, c) => Math.max(m, c.version), 0) + 1
+      const rec = {
+        ...target,
+        id: ++db.seq.settleConfig,
+        version: nextVersion,
+        operatorId: 1, operatorName: '超级管理员', createTime: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      }
+      db.settlementConfigs.push(rec)
+      return ok(rec) as MockResult<T>
+    }
+    case 'POST /settlement-config/trial': {
+      const deny = need('fund:settlement:view')
+      if (deny) return deny as MockResult<T>
+      const payload = data as Record<string, unknown>
+      const amountFen = Math.max(0, num(payload.amountFen) || 0)
+      const goodsId = num(payload.goodsId)
+      let categoryKey = str(payload.categoryKey ?? '')
+      let skuId = num(payload.skuId) || 0
+      if (goodsId) {
+        const g = db.goods.find((x) => x.id === goodsId)
+        if (g) {
+          categoryKey = g.categoryKey
+          if (!skuId) skuId = goodsId * 100
+        }
+      }
+      const SETTLE_DEFAULTS = {
+        supplierRateBp: null, platformRateBp: null, promoterRateBp: null,
+        commissionPoolRateBp: null, selfShareRateBp: 8000, referrerRateBp: 2000,
+        techFeeMode: '', taxRateBp: 0, settleDays: 7, loveRate: 10,
+        exchangeEnabled: 1, exchangeMinFen: 100, exchangeMaxFen: 0,
+        buyLoveRateBp: 0, noReferrerOwner: '',
+      }
+      const chain: { level: number; scopeId: string; recordId: number; version: number; fields: string[] }[] = []
+      const merged: Record<string, unknown> = { ...SETTLE_DEFAULTS }
+      const latest = (level: number, scopeId: string) =>
+        db.settlementConfigs
+          .filter((c) => c.level === level && c.scopeId === scopeId)
+          .sort((a, b) => b.version - a.version)[0] ?? null
+      for (const cfg of [latest(1, '0'), categoryKey ? latest(2, categoryKey) : null, skuId ? latest(3, String(skuId)) : null]) {
+        if (!cfg) continue
+        const fields: string[] = []
+        for (const [k, v] of Object.entries(cfg.config)) {
+          if (v !== null && v !== '' && merged[k] !== v) {
+            merged[k] = v
+            fields.push(k)
+          }
+        }
+        if (fields.length) chain.push({ level: cfg.level, scopeId: cfg.scopeId, recordId: cfg.id, version: cfg.version, fields })
+      }
+      const part = (bp: unknown) => (typeof bp === 'number' ? Math.round(amountFen * bp / 10000) : null)
+      const side = () => ({
+        sourceLevel: chain.length ? chain[chain.length - 1].level : 0,
+        amountFen,
+        supplierFen: part(merged.supplierRateBp),
+        platformFen: part(merged.platformRateBp),
+        promoterFen: part(merged.promoterRateBp),
+        poolFen: part(merged.commissionPoolRateBp),
+        settleDays: merged.settleDays as number,
+        loveRate: merged.loveRate as number,
+        exchangeEnabled: merged.exchangeEnabled as number,
+        techFeeMode: merged.techFeeMode as string,
+        selfShareRateBp: merged.selfShareRateBp as number,
+        referrerRateBp: merged.referrerRateBp as number,
+      })
+      const before = side()
+      const draft = (payload.draft ?? {}) as Record<string, unknown>
+      for (const [k, v] of Object.entries(draft)) {
+        if (v !== null && v !== undefined && v !== '') merged[k] = v
+      }
+      // trial 的 draft 只用于预览：after 必须按合并后重算，不能把 before 原样复制
+      const after = side()
+      return ok({ sourceLevel: before.sourceLevel, chain, before, after }) as MockResult<T>
+    }
+
     default:
       return fail(40400, `Mock 未实现的接口：${m} ${path}`) as MockResult<T>
   }
