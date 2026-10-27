@@ -17,16 +17,20 @@ page {
   --amber-600: #D97A2E;
   --amber-500: #E8933F;
   --amber-100: #FBEEDD;
+  /* 点缀色 · 暖金（爱心值 / 高级感强调，v1.15） */
+  --gold-700: #A8842F;
+  --gold-500: #C9A24B;
+  --gold-100: #F7EED8;
   /* 中性色 */
-  --cream: #F6F2E9;
+  --cream: #F7F4ED;
   --paper: #FFFFFF;
   --ink: #26231E;
   --ink-2: #6F6A5E;
   --ink-3: #A8A294;
-  --line: #E9E3D6;
+  --line: #EAE4D7;
   --red: #D64541;
 
-  background-color: #F6F2E9;
+  background-color: #F7F4ED;
   color: #26231E;
   font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
   font-size: 28rpx;
@@ -86,14 +90,17 @@ button::after {
 .price .cur { font-size: 0.72em; font-style: normal; }
 
 /* ---------- 卡片 ---------- */
+/* 质感件：柔影为主、描边只留 8% 存在感（v1.15 高级感整改） */
 .card {
   background: #FFFFFF;
   border-radius: 27rpx;
-  border: 1rpx solid #E9E3D6;
+  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  box-shadow: 0 6rpx 24rpx rgba(38, 35, 30, 0.05);
 }
 .card-lg {
   background: #FFFFFF;
   border-radius: 31rpx;
+  box-shadow: 0 8rpx 28rpx rgba(38, 35, 30, 0.06);
 }
 
 /* ---------- 布局工具 ---------- */
@@ -111,9 +118,27 @@ button::after {
 .c-ink2 { color: #6F6A5E; }
 .c-ink3 { color: #A8A294; }
 .c-green { color: #2E6B4A; }
+.c-gold { color: #C9A24B; }
 .c-amber { color: #E8933F; }
 .c-amber6 { color: #D97A2E; }
 .c-red { color: #D64541; }
+
+/* ---------- 质感工具（v1.15） ---------- */
+/* 墨绿渐变面：余额卡 / 头部 / 强调卡共用同一梯度，全站只此一份 */
+.grad-green {
+  background: linear-gradient(150deg, #357A54 0%, #2E6B4A 46%, #17452E 100%);
+}
+/* 主按钮：同梯度渐变 + 落影（替代纯色，视线自然落到 CTA 上） */
+.btn-green {
+  background: linear-gradient(135deg, #3E8E5F 0%, #2E6B4A 58%, #265C40 100%);
+  color: #fff;
+  box-shadow: 0 8rpx 20rpx rgba(23, 69, 46, 0.26);
+}
+.btn-gold {
+  background: linear-gradient(135deg, #D9B366 0%, #C9A24B 100%);
+  color: #17452E;
+  box-shadow: 0 8rpx 20rpx rgba(168, 132, 47, 0.24);
+}
 
 /* ---------- 标签胶囊 ---------- */
 .pill {
@@ -148,10 +173,10 @@ button::after {
   font-weight: 600;
   height: 80rpx;
 }
-.btn-green { background: #2E6B4A; color: #fff; }
 .btn-amber { background: #E8933F; color: #fff; }
+/* .btn-green / .btn-gold 渐变定义见上方「质感工具」段 */
 .btn-ghost {
-  border: 1rpx solid #E9E3D6;
+  border: 1rpx solid rgba(234, 228, 215, 0.9);
   background: #fff;
   color: #26231E;
   font-weight: 400;

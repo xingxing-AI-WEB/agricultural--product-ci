@@ -2,7 +2,7 @@
 
 .sd-page {
   min-height: 100vh;
-  background: #F6F2E9;
+  background: #F7F4ED;
   padding-bottom: 40rpx;
 }
 .sd-fail {

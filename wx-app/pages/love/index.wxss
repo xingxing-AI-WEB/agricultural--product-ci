@@ -1,6 +1,6 @@
 .page {
   min-height: 100vh;
-  background: #F6F2E9;
+  background: #F7F4ED;
 }
 
 .lv-body {
@@ -20,9 +20,9 @@
   margin: 23rpx 27rpx 0;
   padding: 31rpx 33rpx 27rpx;
   border-radius: 31rpx;
-  background: linear-gradient(140deg, #2E6B4A, #17452E);
+  background: linear-gradient(150deg, #357A54 0%, #2E6B4A 46%, #17452E 100%);
   color: #fff;
-  box-shadow: 0 12rpx 30rpx rgba(23, 69, 46, 0.18);
+  box-shadow: 0 14rpx 34rpx rgba(23, 69, 46, 0.22);
 }
 .lv-card-hd {
   display: flex;
@@ -37,9 +37,10 @@
   font-size: 21rpx;
   font-weight: 600;
   color: #17452E;
-  background: #F2D68C;
+  background: linear-gradient(135deg, #E4C37B 0%, #C9A24B 100%);
+  box-shadow: 0 6rpx 16rpx rgba(168, 132, 47, 0.32);
   border-radius: 999rpx;
-  padding: 8rpx 25rpx;
+  padding: 8rpx 27rpx;
 }
 .lv-card-n {
   display: flex;
@@ -145,7 +146,8 @@
   gap: 19rpx;
   padding: 25rpx 27rpx;
   background: #fff;
-  border: 1rpx solid #E9E3D6;
+  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  box-shadow: 0 6rpx 20rpx rgba(38, 35, 30, 0.04);
   border-radius: 27rpx;
   margin-bottom: 15rpx;
 }
@@ -153,7 +155,7 @@
   width: 73rpx;
   height: 73rpx;
   border-radius: 50%;
-  background: #F6F2E9;
+  background: #F1EDE2;
   display: flex;
   align-items: center;
   justify-content: center;

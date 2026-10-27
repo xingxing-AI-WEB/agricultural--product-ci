@@ -1,6 +1,6 @@
 .page {
   min-height: 100vh;
-  background: #F6F2E9;
+  background: #F7F4ED;
   position: relative;
 }
 
@@ -29,11 +29,11 @@
   height: 62rpx;
   border-radius: 50%;
   background: #fff;
-  border: 1rpx solid #E9E3D6;
+  border: 1rpx solid rgba(234, 228, 215, 0.8);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.08);
+  box-shadow: 0 4rpx 18rpx rgba(0, 0, 0, 0.10);
 }
 .d-btn-reset {
   padding: 0;
@@ -81,7 +81,7 @@
 
 /* ---------------- 内容区（上浮压主图） ---------------- */
 .d-main {
-  background: #F6F2E9;
+  background: #F7F4ED;
   border-radius: 46rpx 46rpx 0 0;
   margin-top: -38rpx;
   position: relative;
@@ -337,7 +337,8 @@
   align-items: center;
   gap: 15rpx;
   padding: 19rpx 27rpx;
-  border-top: 1rpx solid #E9E3D6;
+  border-top: 1rpx solid rgba(234, 228, 215, 0.8);
+  box-shadow: 0 -6rpx 24rpx rgba(38, 35, 30, 0.06);
 }
 .d-mini {
   position: relative;
@@ -371,8 +372,10 @@
 }
 .d-btn-buy {
   flex: 1;
-  background: #2E6B4A;
+  background: linear-gradient(135deg, #3E8E5F 0%, #2E6B4A 58%, #265C40 100%);
   color: #fff;
+  box-shadow: 0 8rpx 20rpx rgba(23, 69, 46, 0.26);
+  border-radius: 999rpx;
 }
 /* 加购下线后「立即购买」独占剩余宽度，按钮更宽更好点 */
 .d-btn-full {
