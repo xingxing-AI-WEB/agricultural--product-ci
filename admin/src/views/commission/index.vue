@@ -1,12 +1,11 @@
 <script setup lang="ts">
 /**
- * v0.4 M4 · 分销佣金台账（只记账）
+ * 分销佣金台账（只记账）
  *
- * 口径与后端 server/src/distribute.js 一致：
- *   一级分销 / 佣金 5% / 基数为商品金额（不含运费）/ 完成后冻结 7 天 / 退款即失效
- *
- * 本期不打款：页面不提供任何打款、提现、结算按钮，
- * withdrawEnabled 为 false 时连「批量操作」也不渲染，避免运营误以为已能出款。
+ * 口径与后端一致（单轨，2026-10-27 拍板）：
+ *   比例来自分账参数配置（三层就近生效，未配置显示「未配置」），无硬编码；
+ *   佣金解冻时按汇率折算爱心值发放，现金侧不另发佣金；
+ *   页面不设任何出款入口。
  */
 import { computed, onMounted, ref } from 'vue'
 import {
@@ -32,7 +31,7 @@ const freedCount = ref(0)
 const statusTabs = [
   { key: 'all', name: '全部' },
   { key: '0', name: '冻结中' },
-  { key: '1', name: '可提现' },
+  { key: '1', name: '已解冻' },
   { key: '2', name: '已结算' },
   { key: '3', name: '已失效' },
 ]
@@ -43,7 +42,8 @@ const typeTabs = [
   { key: 'all', name: '全部类型' },
 ]
 
-const rateText = computed(() => summary.value?.rateText ?? '5%')
+/** 比例读分账配置（后端下发），未配置明示「未配置」，不兜默认值 */
+const rateText = computed(() => summary.value?.rateText ?? '未配置')
 
 function statusMeta(status: number) {
   return COMMISSION_STATUS[status] ?? { text: '未知', tone: 'n' as const }
@@ -99,8 +99,8 @@ onMounted(load)
       type="warning"
       :closable="false"
       show-icon
-      title="本期分销只记账，不打款"
-      :description="summary?.notice ?? '佣金冻结 7 天后可提现（功能暂未开放）。'"
+      title="分销只记账，不发现金"
+      :description="summary?.notice ?? '佣金冻结期满解冻后按汇率折算爱心值，不发现金；爱心值可在平台内兑换零钱。'"
     />
 
     <!-- 汇总 -->
@@ -115,7 +115,7 @@ onMounted(load)
       </div>
       <div class="kpi kpi-green">
         <div class="kpi-v"><i>¥</i>{{ summary?.payableText ?? '0.00' }}</div>
-        <div class="kpi-k">已解冻（可提现）</div>
+        <div class="kpi-k">已解冻（折爱心值）</div>
       </div>
       <div class="kpi kpi-gray">
         <div class="kpi-v"><i>¥</i>{{ summary?.invalidText ?? '0.00' }}</div>
@@ -166,13 +166,19 @@ onMounted(load)
         type="success"
         :closable="false"
         show-icon
-        :title="`本次查询有 ${freedCount} 笔佣金冻结到期，已自动转为「可提现」（仅记账，未打款）`"
+        :title="`本次查询有 ${freedCount} 笔佣金冻结到期，已自动解冻（按汇率折算爱心值，未发现金）`"
       />
 
       <el-table v-loading="loading" :data="list" empty-text="暂无佣金记录" style="width: 100%">
         <el-table-column label="订单号" min-width="170" prop="orderNo" />
         <el-table-column label="类型" min-width="110">
           <template #default="{ row }">{{ typeName(row.type) }}</template>
+        </el-table-column>
+        <el-table-column label="份额角色" min-width="100">
+          <template #default="{ row }">
+            <span v-if="row.shareRoleText">{{ row.shareRoleText }}</span>
+            <span v-else class="text-dim">—</span>
+          </template>
         </el-table-column>
         <el-table-column label="来源用户（受邀）" min-width="130">
           <template #default="{ row }">{{ row.fromUserName }}<span class="text-dim"> #{{ row.fromUserId }}</span></template>
@@ -206,7 +212,7 @@ onMounted(load)
       <div class="table-foot">
         <span>共 {{ list.length }} 条</span>
         <span class="text-dim">
-          计佣基数为商品金额，不含配送费；自购不计佣；退款后该笔佣金自动失效。
+          计佣基数为商品金额，不含快递费；佣金池按「推广份额 / 推荐奖励」拆分，取整残差归本人；退款后该笔佣金自动失效。
         </span>
       </div>
     </PanelCard>
@@ -232,7 +238,7 @@ onMounted(load)
         :closable="false"
         show-icon
         title="为什么没有打款按钮"
-        description="平台资质与微信支付服务商分账尚未落地，本期分销佣金仅记账。冻结到期只把状态转为「可提现」，实际出款需待资质齐备后单独上线打款流程。"
+        description="冻结到期即解冻并按汇率折算爱心值；平台不设现金打款出口，爱心值可在平台内兑换零钱。"
       />
     </PanelCard>
   </div>

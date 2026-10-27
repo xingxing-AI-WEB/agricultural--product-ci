@@ -94,6 +94,9 @@ export interface CommissionItem {
   orderNo: string
   type: number
   typeName: string
+  /** 份额角色：self=推广份额 / upline=推荐奖励（同一佣金池的两半，后端下发文案） */
+  shareRole: string
+  shareRoleText: string
   baseFen: number
   rate: number
   amountFen: number
@@ -125,7 +128,7 @@ export interface CommissionSummary {
   totalText: string
   recordCount: number
   distributorCount: number
-  /** 本期只记账：为 false 时前端不得渲染打款 / 提现入口 */
+  /** 永久 false（单轨口径）：前端不得渲染任何打款 / 出款入口 */
   withdrawEnabled: boolean
   notice: string
   top: {

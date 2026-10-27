@@ -296,7 +296,9 @@ export interface CommissionRecordRow {
   baseFen: number
   rate: number
   amountFen: number
-  status: number // 0 FROZEN / 1 WITHDRAWABLE / 2 SETTLED / 3 INVALID
+  status: number // 0 FROZEN / 1 UNFROZEN（解冻折爱心值）/ 2 SETTLED / 3 INVALID
+  /** 份额角色：self=推广份额 / upline=推荐奖励（同一佣金池的两半） */
+  shareRole: string
   freezeUntil: number
   settleId: string
   settleNo: string
@@ -956,14 +958,14 @@ export function createSeed(): MockDb {
   /* ---------------- v0.4 M4 分销佣金流水（与 platform_ledger 一一对应） ---------------- */
   const now = Date.now()
   const commissionRecords: CommissionRecordRow[] = [
-    // 订单 20260927151220：分销佣金 5%（WITHDRAWABLE，已解冻）
-    { id: 1, orderNo: '20260927151220', orderItemId: 0, fromUserId: 1, toUserId: 2, commissionType: 1, distLevel: 1, agentId: 1, shopId: 9, baseFen: 10000, rate: 0.05, amountFen: 500, status: 1, freezeUntil: now - 2 * DAY, settleId: '', settleNo: '', createTime: iso(-16 * DAY + 51222000) },
+    // 订单 20260927151220：分销佣金（UNFROZEN，已解冻 → 折爱心值）—— upline 推荐奖励
+    { id: 1, orderNo: '20260927151220', orderItemId: 0, fromUserId: 1, toUserId: 2, commissionType: 1, distLevel: 1, agentId: 1, shopId: 9, baseFen: 10000, rate: 0.05, amountFen: 500, status: 1, shareRole: 'upline', freezeUntil: now - 2 * DAY, settleId: '', settleNo: '', createTime: iso(-16 * DAY + 51222000) },
     // 订单 20260927151220：代理返点 1%（SETTLED，已结算）
-    { id: 2, orderNo: '20260927151220', orderItemId: 0, fromUserId: 1, toUserId: 0, commissionType: 2, distLevel: 0, agentId: 1, shopId: 9, baseFen: 10000, rate: 0.01, amountFen: 100, status: 2, freezeUntil: 0, settleId: 'SETTLE-20261001-001', settleNo: 'BANK-2026100101', createTime: iso(-16 * DAY + 51223000) },
-    // 订单 20260928150231：分销佣金 5%（FROZEN，冻结中）
-    { id: 3, orderNo: '20260928150231', orderItemId: 0, fromUserId: 1, toUserId: 2, commissionType: 1, distLevel: 1, agentId: 1, shopId: 9, baseFen: 2560, rate: 0.05, amountFen: 128, status: 0, freezeUntil: now + 5 * DAY, settleId: '', settleNo: '', createTime: iso(-15 * DAY + 54153000) },
+    { id: 2, orderNo: '20260927151220', orderItemId: 0, fromUserId: 1, toUserId: 0, commissionType: 2, distLevel: 0, agentId: 1, shopId: 9, baseFen: 10000, rate: 0.01, amountFen: 100, status: 2, shareRole: '', freezeUntil: 0, settleId: 'SETTLE-20261001-001', settleNo: 'BANK-2026100101', createTime: iso(-16 * DAY + 51223000) },
+    // 订单 20260928150231：分销佣金（FROZEN，冻结中）—— self 推广份额
+    { id: 3, orderNo: '20260928150231', orderItemId: 0, fromUserId: 1, toUserId: 2, commissionType: 1, distLevel: 1, agentId: 1, shopId: 9, baseFen: 2560, rate: 0.05, amountFen: 128, status: 0, shareRole: 'self', freezeUntil: now + 5 * DAY, settleId: '', settleNo: '', createTime: iso(-15 * DAY + 54153000) },
     // 订单 20260928150231：退款触发 → 分销佣金失效（INVALID）
-    { id: 4, orderNo: '20260928150231', orderItemId: 0, fromUserId: 1, toUserId: 2, commissionType: 1, distLevel: 1, agentId: 1, shopId: 9, baseFen: 2560, rate: 0.05, amountFen: 128, status: 3, freezeUntil: 0, settleId: '', settleNo: '', createTime: iso(-14 * DAY + 58200000) },
+    { id: 4, orderNo: '20260928150231', orderItemId: 0, fromUserId: 1, toUserId: 2, commissionType: 1, distLevel: 1, agentId: 1, shopId: 9, baseFen: 2560, rate: 0.05, amountFen: 128, status: 3, shareRole: 'self', freezeUntil: 0, settleId: '', settleNo: '', createTime: iso(-14 * DAY + 58200000) },
   ]
 
   const distributors: DistributorRow[] = [

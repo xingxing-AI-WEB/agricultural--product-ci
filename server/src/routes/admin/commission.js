@@ -132,9 +132,9 @@ module.exports = {
         totalText: ((payableFen + pendingFen) / 100).toFixed(2),
         recordCount: dist.length,
         distributorCount: Object.keys(byUser).length,
-        // 本期只记账：明确告知前端不开放打款
+        // 本期只记账：明确告知前端不开放打款（单轨口径：解冻折爱心值，不发现金）
         withdrawEnabled: !!BIZ.platform.withdrawEnabled,
-        notice: '本期分销只记账，不打款；佣金冻结 ' + BIZ.dist.freezeDays + ' 天后可提现（功能暂未开放）。',
+        notice: '佣金冻结 ' + BIZ.dist.freezeDays + ' 天期满后解冻，按汇率折算为爱心值发放（不发现金）；爱心值可在平台内兑换零钱。',
         top: top,
         freedCount: freed,
       };

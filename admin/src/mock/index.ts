@@ -2079,8 +2079,12 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
           nickname: maskNickname(db, r.userId),
         }))
       const totalFen = payableFen + pendingFen
+      // 比例读分账配置层（批次③补 settlementConfigs 种子后自动显示比例值），未配置明示「未配置」
+      const cfgL1 = (db as { settlementConfigs?: { level: number; config: { promoterRateBp?: number | null } }[] }).settlementConfigs?.find((c) => c.level === 1)
+      const promoBp = cfgL1?.config?.promoterRateBp
+      const rateText = typeof promoBp === 'number' ? (promoBp / 100).toFixed(2).replace(/\.?0+$/, '') + '%' : '未配置'
       return ok({
-        rateText: '5%',
+        rateText,
         level: 1,
         freezeDays: 7,
         payableFen,
@@ -2094,7 +2098,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         recordCount: db.commissionRecords.length,
         distributorCount: db.distributors.length,
         withdrawEnabled: false,
-        notice: '本期一级分销仅记账，暂不支持提现打款',
+        notice: '佣金冻结 7 天期满后解冻，按汇率折算为爱心值发放（不发现金）；爱心值可在平台内兑换零钱。',
         top,
         freedCount: 0,
       }) as MockResult<T>
@@ -2278,9 +2282,12 @@ function buildLedgerSummary(all: LedgerRow[], filtered: LedgerRow[]) {
 const COMMISSION_TYPE_TEXT: Record<number, string> = {
   1: '分销佣金', 2: '区域代理佣金', 3: '履约奖励', 4: '入驻奖励', 5: '推荐奖励',
 }
+/** 单轨口径：解冻即折爱心值，不再有「可提现」态 */
 const COMMISSION_STATUS_TEXT: Record<number, string> = {
-  0: '冻结中', 1: '可提现', 2: '已结算', 3: '已失效',
+  0: '冻结中', 1: '已解冻', 2: '已结算', 3: '已失效',
 }
+/** 份额角色（与后端 distribute.SHARE_ROLE_TEXT 同源） */
+const SHARE_ROLE_TEXT: Record<string, string> = { self: '推广份额', upline: '推荐奖励' }
 
 function commissionView(c: CommissionRecordRow) {
   const fmtTime = (t: number) => t ? new Date(t).toISOString().replace('T', ' ').slice(0, 19) : ''
@@ -2289,6 +2296,8 @@ function commissionView(c: CommissionRecordRow) {
     orderNo: c.orderNo,
     type: c.commissionType,
     typeName: COMMISSION_TYPE_TEXT[c.commissionType] || '佣金',
+    shareRole: c.shareRole || '',
+    shareRoleText: SHARE_ROLE_TEXT[c.shareRole] || '',
     baseFen: c.baseFen,
     rate: c.rate,
     rateText: (c.rate * 100).toFixed(0) + '%',

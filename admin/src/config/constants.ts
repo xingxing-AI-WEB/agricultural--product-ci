@@ -158,10 +158,12 @@ export const FULFILL_TYPE_LABEL: Record<number, string> = {
 
 /* ---------------- v0.4 M4 一级分销（口径与后端 config.js 一致） ---------------- */
 
-/** 佣金状态 */
+/**
+ * 佣金状态（单轨口径：解冻时按汇率折算爱心值，现金侧不另发佣金，无「提现」态）
+ */
 export const COMMISSION_STATUS: Record<number, { text: string; tone: Tone }> = {
   0: { text: '冻结中', tone: 'o' },
-  1: { text: '可提现', tone: 'g' },
+  1: { text: '已解冻', tone: 'g' },
   2: { text: '已结算', tone: 'b' },
   3: { text: '已失效', tone: 'n' },
 }
@@ -173,6 +175,12 @@ export const COMMISSION_TYPE: Record<number, string> = {
   3: '履约补贴',
   4: '入驻奖励',
   5: '拉新奖励',
+}
+
+/** 份额角色（与后端 distribute.SHARE_ROLE_TEXT 同源）：同一佣金池在「本人 / 上级」之间的两半 */
+export const COMMISSION_SHARE_ROLE: Record<string, string> = {
+  self: '推广份额',
+  upline: '推荐奖励',
 }
 
 /* ---------------- v0.4 D7 门店管理 ---------------- */
@@ -227,7 +235,7 @@ export const AGENT_LEVEL_OPTIONS = [
 
 /* ---------------- v0.4 D6/D7 资金台账 ---------------- */
 
-/** 台账业务类型文案（与后端 config.js BIZ.enums.ledgerBizType 同源） */
+/** 台账业务类型文案（与后端 config.js BIZ.enums.ledgerBizType 同源；withdraw 为历史枚举位，单轨下不再产生新记录） */
 export const LEDGER_BIZ_TYPE: Record<string, string> = {
   order_in: '收单入账',
   refund_out: '退款出账',
@@ -235,7 +243,7 @@ export const LEDGER_BIZ_TYPE: Record<string, string> = {
   dist_commission: '分销佣金',
   agent_bonus: '代理返点',
   shop_settle: '商家结算',
-  withdraw: '提现',
+  withdraw: '出款（历史）',
   adjust: '人工冲正',
 }
 
@@ -247,7 +255,7 @@ export const LEDGER_BIZ_TYPE_OPTIONS = [
   { key: 'dist_commission', name: '分销佣金' },
   { key: 'agent_bonus', name: '代理返点' },
   { key: 'shop_settle', name: '商家结算' },
-  { key: 'withdraw', name: '提现' },
+  { key: 'withdraw', name: '出款（历史）' },
   { key: 'adjust', name: '人工冲正' },
 ]
 

@@ -546,7 +546,8 @@ async function adminLogin() {
     assert.strictEqual(sumA.recordCount, seedDistCount + 1, '台账应新增本单这一条分销佣金');
     const topA = sumA.top.filter(function (t) { return t.userId === A_ID; })[0];
     assert.ok(topA && topA.frozenFen >= c.amountFen, '受益 A 应在台账 Top 榜且含本单冻结佣金');
-    assert.ok(/只记账/.test(sumA.notice), '应明确只记账说明');
+    // 单轨口径（2026-10-27 拍板）：解冻折爱心值不发现金，notice 必须同时说清「折爱心值」与「不发现金」
+    assert.ok(/爱心值/.test(sumA.notice) && /不发现金/.test(sumA.notice), 'notice 应说明解冻折爱心值且不发现金');
     ok('GET /commission/summary：待解冻 ¥' + sumA.pendingText + ' / 受益人 ' + sumA.distributorCount +
       ' 个 / withdrawEnabled=false');
 
