@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>乡助优选 · 界面设计方案 v1.0</title>
+<style>
+  :root {
+    --g900: #26382E; --g700: #4F6B58; --g500: #62826F; --g300: #93AB9E; --g100: #E6EDE7;
+    --gold: #C9A24B; --gold-100: #F7EED8;
+    --amber: #D97A2E; --amber-100: #FBEEDD;
+    --cream: #F7F4ED; --paper: #FFFFFF;
+    --ink: #26231E; --ink2: #6F6A5E; --ink3: #A8A294; --line: #EAE4D7;
+    --red: #D64541;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--cream); color: var(--ink); font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif; line-height: 1.7; }
+  .serif { font-family: "Noto Serif SC", "Songti SC", serif; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 48px 24px 96px; }
+  .cover { background: linear-gradient(150deg, #5A7365 0%, #4F6B58 46%, #26382E 100%); color: #fff; border-radius: 20px; padding: 56px 48px; margin-bottom: 40px; }
+  .cover .kicker { font-size: 13px; letter-spacing: 4px; color: rgba(255,255,255,.72); }
+  .cover h1 { font-size: 34px; margin: 10px 0 6px; font-weight: 600; letter-spacing: 1px; }
+  .cover p { color: rgba(255,255,255,.85); font-size: 14px; }
+  section { background: var(--paper); border: 1px solid rgba(234,228,215,.7); border-radius: 16px; box-shadow: 0 6px 22px rgba(38,35,30,.05); padding: 36px 40px; margin-bottom: 28px; }
+  h2 { font-size: 20px; font-weight: 600; display: flex; align-items: baseline; gap: 12px; margin-bottom: 18px; }
+  h2 .no { font-family: "Noto Serif SC", serif; color: var(--g500); font-size: 15px; }
+  h3 { font-size: 15px; font-weight: 600; margin: 22px 0 10px; color: var(--g900); }
+  p.lead { color: var(--ink2); font-size: 14px; margin-bottom: 14px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 680px) { .cols { grid-template-columns: 1fr; } }
+  .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+  .sw { width: 108px; border-radius: 10px; overflow: hidden; border: 1px solid rgba(234,228,215,.8); }
+  .sw .chip { height: 52px; }
+  .sw .lb { padding: 6px 9px; font-size: 11px; background: #fff; }
+  .sw .lb b { display: block; font-weight: 600; font-size: 12px; }
+  .sw .lb span { color: var(--ink3); font-size: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid rgba(234,228,215,.8); vertical-align: top; }
+  th { color: var(--ink2); font-weight: 500; font-size: 12px; }
+  td code { background: var(--cream); padding: 1px 6px; border-radius: 5px; font-size: 12px; font-family: Consolas, monospace; color: var(--g900); }
+  .demo { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-top: 10px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; font-size: 14px; padding: 11px 26px; }
+  .btn-pri { background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%); color: #fff; box-shadow: 0 8px 20px rgba(38,56,46,.26); }
+  .btn-ghost { border: 1px solid var(--line); background: #fff; color: var(--ink); }
+  .btn-gold { background: linear-gradient(135deg, #D9B366, #C9A24B); color: #26382E; }
+  .btn-dis { background: var(--g100); color: var(--ink3); }
+  .card-demo { background: #fff; border: 1px solid rgba(234,228,215,.7); border-radius: 14px; box-shadow: 0 6px 24px rgba(38,35,30,.05); padding: 16px 18px; }
+  .pill { display: inline-block; border-radius: 999px; font-size: 11px; padding: 3px 10px; }
+  .pill-g { background: var(--g100); color: var(--g700); }
+  .pill-a { background: var(--amber-100); color: #C96A20; }
+  .pill-gd { background: var(--gold-100); color: #A8842F; }
+  .phone { width: 200px; background: #fff; border: 1px solid rgba(234,228,215,.8); border-radius: 18px; overflow: hidden; box-shadow: 0 8px 26px rgba(38,35,30,.07); }
+  .phone .bar { height: 54px; color: #fff; padding: 10px 12px; font-size: 12px; }
+  .phone .bar small { display: block; opacity: .72; font-size: 10px; }
+  .phone .body { padding: 12px; }
+  .wire { background: var(--cream); border-radius: 8px; height: 10px; margin-bottom: 7px; }
+  .wire.w40 { width: 40%; } .wire.w70 { width: 70%; } .wire.w100 { width: 100%; }
+  .muted { color: var(--ink2); font-size: 13px; }
+  ul.plain { list-style: none; }
+  ul.plain li { padding: 7px 0 7px 22px; position: relative; font-size: 14px; border-bottom: 1px dashed rgba(234,228,215,.9); }
+  ul.plain li:last-child { border-bottom: none; }
+  ul.plain li::before { content: ""; position: absolute; left: 4px; top: 15px; width: 7px; height: 7px; border-radius: 50%; background: var(--g500); }
+  .tag-line { font-size: 12px; color: var(--ink3); margin-top: 26px; padding-top: 14px; border-top: 1px dashed var(--line); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="cover">
+    <div class="kicker">XIANGZHU · DESIGN SYSTEM</div>
+    <h1 class="serif">乡助优选 · 界面设计方案</h1>
+    <p>公益助残分销平台小程序端 · v1.0 · 2026-10-27</p>
+    <p style="margin-top:14px; max-width:560px;">以「可信的公益气质」与「微信用户既有习惯」为双地基：松烟灰绿定调、暖金点缀、柔影卡片、沉浸式故事流。所有规范均已在 wx-app 代码中落地，本文档是唯一视觉口径。</p>
+  </div>
+
+  <section>
+    <h2><span class="no">01</span>设计原则</h2>
+    <div class="cols">
+      <div class="card-demo"><h3 style="margin-top:0;">内容优先，界面退后</h3><p class="muted">用户是来「认识一位农户、帮一个人」的。界面只做两件事：把故事讲清楚、把下单路径铺平。装饰元素一律不给独立视觉权重。</p></div>
+      <div class="card-demo"><h3 style="margin-top:0;">符合微信既有习惯</h3><p class="muted">左上返回、下拉刷新、底部弹层、Modal 二次确认——不发明新交互。用户在微信里养成的肌肉记忆就是这个产品的交互规范。</p></div>
+      <div class="card-demo"><h3 style="margin-top:0;">可信感高于漂亮感</h3><p class="muted">涉及钱（爱心值、换零钱）与助农凭证的界面，宁可信息密一点也要把口径讲透；配色克制、不玩视觉噱头。</p></div>
+      <div class="card-demo"><h3 style="margin-top:0;">状态永远有回应</h3><p class="muted">每个列表有空态、每次请求有骨架屏、每次失败有重试按钮。不出现白屏、死页和「转圈到天荒地老」。</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="no">02</span>色彩系统</h2>
+    <p class="lead">主色「松烟灰绿」：色相取自田野，饱和度刻意压低——公益属性还在，宣传腔褪掉。暖金只用于爱心值与强调位，助农橙只用于价格。</p>
+    <h3>主色阶 · 松烟灰绿</h3>
+    <div class="swatches">
+      <div class="sw"><div class="chip" style="background:#5A7365"></div><div class="lb"><b>green-浅</b><span>#5A7365 · 渐变起</span></div></div>
+      <div class="sw"><div class="chip" style="background:#4F6B58"></div><div class="lb"><b>green-主</b><span>#4F6B58 · 品牌主色</span></div></div>
+      <div class="sw"><div class="chip" style="background:#3A5045"></div><div class="lb"><b>green-深</b><span>#3A5045 · 按钮尾</span></div></div>
+      <div class="sw"><div class="chip" style="background:#26382E"></div><div class="lb"><b>green-最深</b><span>#26382E · 渐变头尾</span></div></div>
+      <div class="sw"><div class="chip" style="background:#E6EDE7"></div><div class="lb"><b>green-淡</b><span>#E6EDE7 · 标签底</span></div></div>
+    </div>
+    <h3>点缀与中性</h3>
+    <div class="swatches">
+      <div class="sw"><div class="chip" style="background:#C9A24B"></div><div class="lb"><b>暖金</b><span>#C9A24B · 爱心值</span></div></div>
+      <div class="sw"><div class="chip" style="background:#D97A2E"></div><div class="lb"><b>助农橙</b><span>#D97A2E · 价格</span></div></div>
+      <div class="sw"><div class="chip" style="background:#F7F4ED"></div><div class="lb"><b>暖白底</b><span>#F7F4ED · 全局</span></div></div>
+      <div class="sw"><div class="chip" style="background:#FFFFFF; border-bottom:1px solid #eee"></div><div class="lb"><b>纸白</b><span>#FFFFFF · 卡片</span></div></div>
+      <div class="sw"><div class="chip" style="background:#26231E"></div><div class="lb"><b>墨</b><span>#26231E · 正文</span></div></div>
+      <div class="sw"><div class="chip" style="background:#D64541"></div><div class="lb"><b>警示红</b><span>#D64541 · 角标</span></div></div>
+    </div>
+    <h3>使用铁律</h3>
+    <ul class="plain">
+      <li>同一屏主色面积 ≤ 40%：绿色只出现在「头 / 按钮 / 关键标签」，列表正文区永远纸白。</li>
+      <li>暖金 = 爱心值专属；助农橙 = 价格专属。两者不跨界使用，用户扫一眼就知道「哪个数是钱、哪个数是心意」。</li>
+      <li>语义红只用于角标与警示文案，禁止大面积铺红。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2><span class="no">03</span>字体与排版</h2>
+    <table>
+      <tr><th>层级</th><th>字号 / 字重</th><th>用途</th></tr>
+      <tr><td><span class="serif" style="font-size:22px;">故事标题</span></td><td>40rpx / 衬线 700</td><td>首页故事流字幕、大标题</td></tr>
+      <tr><td><span class="serif" style="font-size:20px;">爱心值余额</span></td><td>76rpx / 衬线 700</td><td>余额大数字（衬线体是数字资产感的来源）</td></tr>
+      <tr><td><b style="font-size:17px;">页面标题</b></td><td>33rpx / 600</td><td>商品名、模块标题</td></tr>
+      <tr><td style="font-size:14px;">正文</td><td>28rpx / 400</td><td>默认正文</td></tr>
+      <tr><td style="font-size:12px;">辅助</td><td>25–21rpx / 400</td><td>说明、时间、口径注释（ink-2 / ink-3）</td></tr>
+    </table>
+    <p class="muted" style="margin-top:12px;">正文永远 #26231E on #FFFFFF；辅助信息降明度不降字号过多——老人也能看清。</p>
+  </section>
+
+  <section>
+    <h2><span class="no">04</span>几何与质感</h2>
+    <div class="cols">
+      <div>
+        <h3>圆角</h3>
+        <table>
+          <tr><td><code>999rpx</code></td><td>按钮 / 胶囊 / 头像（圆的绝不用小圆角）</td></tr>
+          <tr><td><code>31rpx</code></td><td>大卡（余额卡、功能卡）</td></tr>
+          <tr><td><code>27rpx</code></td><td>标准卡 / 流水行</td></tr>
+          <tr><td><code>19rpx</code></td><td>小件（提示条、输入内嵌块）</td></tr>
+        </table>
+      </div>
+      <div>
+        <h3>阴影与描边</h3>
+        <p class="muted">描边只保留 7 成存在感：<code>1rpx solid rgba(234,228,215,.7)</code>；层级靠两档柔影表达——</p>
+        <table>
+          <tr><td><code>0 6 24 · .05</code></td><td>静态卡</td></tr>
+          <tr><td><code>0 8 28 · .06</code></td><td>大卡 / 上浮内容区</td></tr>
+          <tr><td><code>0 8 20 · .26</code></td><td>主按钮（落影深=可按）</td></tr>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="no">05</span>组件规范</h2>
+    <h3>按钮（一个页面至多一个主按钮）</h3>
+    <div class="demo">
+      <span class="btn btn-pri">主操作 · 渐变落影</span>
+      <span class="btn btn-ghost">次操作 · 描边</span>
+      <span class="btn btn-gold">爱心值专属 · 暖金</span>
+      <span class="btn btn-dis">禁用 · 45% 不透明</span>
+    </div>
+    <h3>卡片 / 标签</h3>
+    <div class="demo">
+      <div class="card-demo" style="flex:1; min-width:220px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <b style="font-size:14px;">标准卡</b><span class="pill pill-g">快递标签</span>
+        </div>
+        <p class="muted" style="margin-top:6px;">纸白底 + 半透描边 + 柔影；行内信息用发丝线分隔。</p>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:8px; justify-content:center;">
+        <span class="pill pill-g" style="width:max-content;">绿 · 属性 / 状态</span>
+        <span class="pill pill-a" style="width:max-content;">橙 · 价格 / 促销</span>
+        <span class="pill pill-gd" style="width:max-content;">金 · 爱心值 / 回馈</span>
+      </div>
+    </div>
+    <h3>反馈三件套</h3>
+    <table>
+      <tr><th>场景</th><th>规范</th></tr>
+      <tr><td>加载</td><td>骨架屏（同布局灰块微动画），禁止白屏裸转圈</td></tr>
+      <tr><td>失败</td><td>inline 空态组件：图标 + 一句人话 + 重试按钮</td></tr>
+      <tr><td>确认</td><td>资金动作（支付/取消/确认收货）必走 Modal 二次确认，confirmColor 用主绿</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2><span class="no">06</span>页面模式</h2>
+    <div class="cols">
+      <div>
+        <h3>沉浸式头图（首页 / 商品详情）</h3>
+        <div class="phone">
+          <div class="bar" style="background:linear-gradient(150deg,#5A7365,#26382E);">故事 / 主图<small>全出血 · 白字叠印 · 底部渐变遮罩</small></div>
+          <div class="body">
+            <div class="wire w40"></div><div class="wire w100"></div><div class="wire w70"></div>
+            <div style="margin-top:10px; display:flex; gap:6px;">
+              <div style="flex:1; border:1px solid var(--line); border-radius:999px; text-align:center; font-size:11px; padding:5px 0; color:var(--ink2);">次操作</div>
+              <div style="flex:1; background:linear-gradient(135deg,#62826F,#3A5045); border-radius:999px; text-align:center; font-size:11px; padding:5px 0; color:#fff;">主操作</div>
+            </div>
+          </div>
+        </div>
+        <p class="muted" style="margin-top:8px;">图占半屏以上，文字叠印在遮罩上；操作区从画面「渐隐长出来」。</p>
+      </div>
+      <div>
+        <h3>渐变头 + 柔影卡（我的 / 爱心 / 小摊）</h3>
+        <div class="phone">
+          <div class="bar" style="background:linear-gradient(150deg,#5A7365,#26382E); border-radius:0 0 22px 22px;">渐变头部<small>用户/余额信息 · 白字</small></div>
+          <div class="body" style="background:#F7F4ED;">
+            <div style="background:#fff; border-radius:12px; padding:10px; box-shadow:0 4px 14px rgba(38,35,30,.06); margin-top:-24px;">
+              <div class="wire w40"></div><div class="wire w70"></div>
+            </div>
+            <div style="background:#fff; border-radius:12px; padding:10px; margin-top:8px;">
+              <div class="wire w100"></div><div class="wire w70"></div>
+            </div>
+          </div>
+        </div>
+        <p class="muted" style="margin-top:8px;">内容卡上浮压住头部 -24rpx，是两段空间的「缝合点」。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="no">07</span>交互与用户习惯</h2>
+    <ul class="plain">
+      <li>触控热区 ≥ 88rpx；可点的整行都绑 tap，图标小按钮（收藏/客服）扩到 62rpx 圆形热区。</li>
+      <li>列表页支持下拉刷新 + 触底分页，页尾给「已经到底了」；分页 5 条/页，弱网不白等。</li>
+      <li>表单即时校验：失焦即校、错误文案跟在字段下方；提交后按钮进 loading 防重复（幂等 token 后端兜底）。</li>
+      <li>Toast 只用于「成功了」这类一句话反馈；需要用户做决定的场景一律 Modal，两行以上的解释不给 Toast。</li>
+      <li>金额、爱心值一律服务端计算下发，前端只渲染不估算——页面上的每个数字都可信。</li>
+      <li>文案禁语：「提现 / 下线 / 团队 / 志愿北京」；爱心值永远描述为「心意」而非「余额」。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2><span class="no">08</span>落地对照</h2>
+    <p class="lead">本文档与代码一一对应，新页面开发直接引用令牌，不写死色值：</p>
+    <table>
+      <tr><th>设计令牌</th><th>代码位置</th><th>说明</th></tr>
+      <tr><td>色板 / 柔影 / 渐变按钮</td><td><code>wx-app/app.wxss</code> CSS 变量 + .grad-green / .btn-green / .btn-gold</td><td>全局唯一定义处</td></tr>
+      <tr><td>图标色</td><td><code>wx-app/tools/gen_icons.py</code></td><td>改色后重新生成 icons.wxss</td></tr>
+      <tr><td>页面视觉核对</td><td><code>python tools/render_preview.py</code></td><td>24 页自动渲染 + 覆盖检查</td></tr>
+      <tr><td>现状全量预览</td><td><code>wx-app/preview/index.html</code></td><td>每次改动后重新生成</td></tr>
+    </table>
+    <p class="tag-line">乡助优选 · 界面设计方案 v1.0 · 与 master 分支 <code style="font-size:11px;">4aabc0a</code> 实现同步</p>
+  </section>
+
+</div>
+</body>
+</html>
