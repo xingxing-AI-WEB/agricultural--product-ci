@@ -135,9 +135,10 @@ async function main() {
       techFeeMode: 'inside', settleDays: 7, loveRate: 10, exchangeEnabled: 0,
     }, superToken);
     // 品类层（只改比例与佣金池，T+N / 汇率留空 → 验证字段级回退）
+    // 佣金池 30% 必须装得进推广员科目（40069），所以这里把推广员科目配到 30%、平台降到 5%
     await call('POST', '/api/admin/settlement-config/save', {
       level: 2, scopeId: categoryKey,
-      supplierRateBp: 6500, platformRateBp: 1000, promoterRateBp: 2500,
+      supplierRateBp: 6500, platformRateBp: 500, promoterRateBp: 3000,
       commissionPoolRateBp: 3000, techFeeMode: 'inside',
     }, superToken);
     // 单品层：只覆盖 skuA

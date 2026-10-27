@@ -9,7 +9,11 @@
  * 计入时机（与佣金同步解冻，避免回冲）：
  *   ① 卖货佣金       —— 佣金记录冻结期满（确认收货 + T+N）时按本人份额计入
  *   ② 推荐奖励       —— 直属上级的份额同样在冻结期满时计入，来源类型单列
- *   ③ 自购抵扣       —— 自购单的抵扣额在「确认收货 + T+N」时按同汇率计入
+ *   ③ 自购抵扣       —— **不再计入**（2026-10-27 拍板）：抵扣额就是佣金池那一份钱，
+ *                      下单时已经以「少付现金」的形式给过买家，再记一遍爱心值等于同一份钱付两次
+ *                      （付 80 拿回 20，等于 4 折）。自购想要额外积分请用「买货赠送系数」（④），
+ *                      那是明着配的营销成本，不会静默摊到供货方头上。
+ *                      `TX_TYPE.SELF_DEDUCT` 与历史流水保留，只读展示，不再新增。
  *   ④ 买货赠送       —— 买货赠送系数（配置，万分比）留空则完全不发放
  *
  * 硬约束：
@@ -283,20 +287,14 @@ function runDue(d, now) {
     if (tx) out[type === TX_TYPE.REFERRAL ? 'referral' : 'commission'] += 1;
   });
 
-  // ② 自购抵扣：自购单的钱变成了货款抵扣，但仍按同汇率计入爱心值
-  (d.settlementSnapshots || []).forEach(function (s) {
-    if (!s.selfBuy || !(Number(s.subsidyFen) > 0)) return;
-    if (!maturedOrder(d, s.orderNo, s.settleDays, t)) return;
-    const tx = credit(d, {
-      userId: s.userId,
-      type: TX_TYPE.SELF_DEDUCT,
-      baseFen: s.subsidyFen,
-      loveRate: loveRateOf(d, s.orderNo),
-      refNo: s.orderNo,
-      remark: '订单 ' + s.orderNo + ' 自购抵扣计入',
-    });
-    if (tx) out.selfDeduct += 1;
-  });
+  /*
+   * ② 自购抵扣：不再计入爱心值（2026-10-27 拍板）。
+   *
+   * 抵扣额 = 佣金池全额，已经在「实付 = 原价 − 抵扣」里以现金形式给过买家；
+   * 这里再按同汇率记一遍，等于同一份钱发两次（付 80 又拿回 20，实打 4 折）。
+   * 想要自购也给积分，请改用买货赠送系数（下面 ③），那是明着配的营销支出。
+   * 历史流水里已有的 self_deduct 记录保持原样，只读不撤、不再新增。
+   */
 
   // ③ 买货赠送：系数留空（null/0）= 不发放
   const eff = settlementConfig.effective(d, {});
@@ -506,9 +504,7 @@ function pendingOf(d, userId) {
 
   (d.settlementSnapshots || []).forEach(function (s) {
     if (Number(s.userId) !== id) return;
-    if (s.selfBuy && Number(s.subsidyFen) > 0 && !done[id + '|' + TX_TYPE.SELF_DEDUCT + '|' + s.orderNo]) {
-      bump('selfDeduct', loveOfFen(s.subsidyFen, loveRateOf(d, s.orderNo)), 0);
-    }
+    // 自购抵扣不再计入爱心值（2026-10-27 拍板），此处不排 selfDeduct 待入账
     const bonusBp = Number(settlementConfig.effective(d, {}).config.buyLoveRateBp);
     if (bonusBp > 0 && Number(s.amountFen) > 0 && !done[id + '|' + TX_TYPE.BUY_BONUS + '|' + s.orderNo]) {
       bump('buyBonus', loveOfFen(Math.round(Number(s.amountFen) * bonusBp / 10000), loveRateOf(d, s.orderNo)), 0);

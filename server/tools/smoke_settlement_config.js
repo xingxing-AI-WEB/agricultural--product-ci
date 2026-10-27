@@ -249,6 +249,22 @@ const L1 = {
     ok('配置面板展示互补值（本人 ' + (listNow.global.config.selfShareRateBp / 100) + '% + 推荐奖励 ' +
       (listNow.global.config.referrerRateBp / 100) + '%）');
 
+    /*
+     * ③c 佣金池必须装得进推广员科目
+     * 自购抵扣额 = 佣金池全额，而且只能从推广员科目自身出（供货方一分不能少）。
+     * 池比推广员科目还大时，多出来的部分没有承担方：要么倒扣供货方（客户明确反对），
+     * 要么把推广员科目扣成负数（账目倒挂）。属于保存时就该拦掉的配置。
+     */
+    console.log('③c 佣金池必须装得进推广员科目（池 ≤ 推广员科目）');
+    expectBiz(await api('POST', '/api/admin/settlement-config/save',
+      Object.assign({}, L1, { commissionPoolRateBp: 3000 }), superToken),
+      '池 30% > 推广员科目 20%', 40069);
+    ok('佣金池 30% > 推广员科目 20% 被拒（40069）：自购抵扣会扣穿推广员科目');
+
+    // 边界「池 = 推广员科目」是合法配置，由 ① 的 L1 基线（20% / 20%）已覆盖，
+    // 这里不再重复保存 —— 多存一版会把下面 ④ 的版本号断言带偏
+    ok('佣金池 = 推广员科目（L1 基线 20%/20%）保存通过，只有「池 > 推广员科目」才拦');
+
     console.log('④ 变更记录与回滚');
     const hit = await call('GET', '/api/admin/settlement-config/history', null, superToken,
       { level: 1, scopeId: '0' });

@@ -395,9 +395,23 @@ const L1 = {
     assert.strictEqual(snap3.amountFen, o3.payAmount, '快照金额应为抵扣后实付（不含运费）');
     assert.strictEqual(snap3.lines[0].deductFen, expectDeduct, '行级应留痕抵扣额');
     assert.strictEqual(snap3.lines[0].amountFen, unitFen * 2 - expectDeduct, '行金额为抵扣后实付');
-    assert.strictEqual(snap3.lines[0].promoterFen, Math.round((unitFen * 2 - expectDeduct) * 0.2),
-      '推广员科目按抵扣后实付拆分（抵扣从推广员科目自身消化）');
-    ok('快照单列抵扣额，三科目按抵扣后实付拆分');
+    /*
+     * 三科目按「行原价」拆分，抵扣只从推广员科目自身出（2026-10-27 客户拍板）。
+     * 老口径按「原价 − 抵扣」拆，等于让供货方与平台按比例分摊买家的折扣 ——
+     * 100 元自购单里供货方少拿 14 元，客户明确要求「不从供货方身上扣钱」。
+     */
+    const listFen3 = unitFen * 2;
+    assert.strictEqual(snap3.lines[0].supplierFen, Math.round(listFen3 * 0.7),
+      '供货方科目按原价算，不受自购抵扣影响');
+    assert.strictEqual(snap3.lines[0].platformFen, Math.round(listFen3 * 0.1),
+      '平台科目同样按原价算');
+    assert.strictEqual(snap3.lines[0].promoterFen, Math.round(listFen3 * 0.2) - expectDeduct,
+      '推广员科目 = 原价池额 − 抵扣');
+    assert.strictEqual(snap3.lines[0].promoterFen, 0, '本单池比 20% = 推广员科目比 20%，扣完正好为 0');
+    assert.strictEqual(snap3.supplierFen + snap3.platformFen + snap3.promoterFen, snap3.amountFen,
+      '三科目合计必须等于抵扣后实付（分账引擎的挂起校验就查这一条）');
+    ok('快照单列抵扣额；三科目按原价拆分、抵扣只减推广员科目（供货方 ¥' +
+      (snap3.supplierFen / 100).toFixed(2) + ' 一分未少）');
 
     // 已有身份时再支付：身份幂等，不重复建；重复支付本身被状态机拦下
     await call('POST', '/api/mp/order/pay', { orderNo: o3.orderNo }, mpToken);

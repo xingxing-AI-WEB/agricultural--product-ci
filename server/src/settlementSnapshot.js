@@ -60,6 +60,8 @@ function isSelfBuy(d, input) {
  * 抵扣只抵货款、不抵运费；逐行按该行命中的佣金池比例算，行级取整后再相加，
  * 保证「抵扣合计 = 各行抵扣之和」，不会出现整单取整导致的对不上账。
  * 佣金池未配置（null）时抵扣为 0 —— 未配置期间自购不打折。
+ * 行抵扣额以该行「推广员科目」为上限：抵扣定义上就是佣金池全额，而佣金池长在推广员科目里，
+ * 正常配置（池 ≤ 推广员科目）下永远打不到上限，只有跨层配错时才封顶兜底。
  *
  * @returns {{selfBuy:boolean, deductFen:number, deductLines:number[]}}
  */
@@ -69,8 +71,8 @@ function quote(d, input) {
   let deductFen = 0;
   const deductLines = items.map(function (it) {
     if (!selfBuy) return 0;
-    const lineAmount = Math.round((it.price || 0) * (it.qty || 0));
-    if (lineAmount <= 0) return 0;
+    const listFen = Math.round((it.price || 0) * (it.qty || 0));
+    if (listFen <= 0) return 0;
     const eff = settlementConfig.effective(d, {
       categoryKey: categoryOf(d, it.goodsId),
       skuId: it.skuId,
@@ -78,7 +80,12 @@ function quote(d, input) {
     if (!settlementConfig.isConfigured(eff.config)) return 0;
     const poolBp = eff.config.commissionPoolRateBp;
     if (poolBp === null || poolBp === undefined) return 0;
-    const dv = Math.round(lineAmount * Number(poolBp) / 10000);
+    // 抵扣只能从推广员科目里出：跨层配置把池配得比推广员科目还大时，按推广员科目封顶，
+    // 与 record() 的兜底同口径 —— 两处不同口径就会出现「报价减 20、落账减 10」
+    const promoterBp = eff.config.promoterRateBp;
+    const cap = promoterBp === null || promoterBp === undefined
+      ? Infinity : Math.round(listFen * Number(promoterBp) / 10000);
+    const dv = Math.min(Math.round(listFen * Number(poolBp) / 10000), cap);
     deductFen += dv;
     return dv;
   });
@@ -92,7 +99,7 @@ function quote(d, input) {
  * - 整单 chain = 各行链去重合并（US30「命中配置链整体序列化」）
  * - 整单 T+N = 各行中的最大值（保守：等最长的那个）
  * - 未配置时 T+N 留 null（不固化默认值，补算时按当时配置回填）
- * - 自购抵扣逐行定格（plan 由下单前的 quote 传入），三科目按「抵扣后实付」拆分
+ * - 自购抵扣逐行定格（plan 由下单前的 quote 传入），三科目按「行原价」拆分、抵扣只减推广员科目
  * - 拆分比例（自卖分配比 / 推荐奖励比）一并定格：确认收货分账时不再读当时配置
  * - 幂等：同一订单重复调用返回已有快照，不再追加
  *
@@ -121,12 +128,26 @@ function record(d, order, plan) {
     const categoryKey = categoryOf(d, it.goodsId);
     const eff = settlementConfig.effective(d, { categoryKey: categoryKey, skuId: it.skuId });
     const listFen = Math.round((it.price || 0) * (it.qty || 0));
-    const deductFen = Number((p.deductLines && p.deductLines[idx]) || 0);
-    // 行实付 = 原价 − 自购抵扣：三科目按实付拆分，抵扣从推广员科目自身消化
+    const canSplit = settlementConfig.isConfigured(eff.config);
+    /*
+     * 三科目按「行原价」拆分，抵扣只从推广员科目自身出（2026-10-27 客户拍板）。
+     *
+     * 曾经的错法：先算「原价 − 抵扣」再按三科目比例切，等于让供货方与平台按比例
+     * 分摊买家的折扣（100 元自购单里供货方少拿 14 元），客户明确要求「不从供货方身上扣钱」。
+     * 现在供货方与平台按原价拿满，推广员科目扣净额 —— 抵扣额的定义就是佣金池全额，
+     * 而佣金池本来就长在推广员科目里，所以扣完通常正好为 0，三方合计仍等于行实付。
+     */
+    const bd = canSplit
+      ? settlementConfig.breakdown(listFen, eff.config)
+      : { supplierFen: null, platformFen: null, promoterFen: null, poolFen: null };
+    // 抵扣上限 = 推广员科目：跨层配置不匹配（L1 池 20% + L2 推广员 10%）时兜底，
+    // 否则推广员科目会被扣成负数，settlementEngine 的「三科目合计 = 实付」校验直接挂起
+    const rawDeductFen = Number((p.deductLines && p.deductLines[idx]) || 0);
+    const deductFen = bd.promoterFen === null
+      ? rawDeductFen : Math.min(rawDeductFen, Math.max(0, bd.promoterFen));
     const lineAmount = Math.max(0, listFen - deductFen);
     lineSumFen += lineAmount;
     subsidyFen += deductFen;
-    const canSplit = settlementConfig.isConfigured(eff.config);
     if (!canSplit) configured = false;
     eff.chain.forEach(function (step) {
       const key = step.level + ':' + step.scopeId;
@@ -139,9 +160,6 @@ function record(d, order, plan) {
       const days = Number(eff.config.settleDays);
       settleDays = settleDays === null ? days : Math.max(settleDays, days);
     }
-    const bd = canSplit
-      ? settlementConfig.breakdown(lineAmount, eff.config)
-      : { supplierFen: null, platformFen: null, promoterFen: null, poolFen: null };
     lines.push({
       goodsId: it.goodsId,
       skuId: it.skuId,
@@ -154,7 +172,8 @@ function record(d, order, plan) {
       chain: eff.chain,
       supplierFen: bd.supplierFen,
       platformFen: bd.platformFen,
-      promoterFen: bd.promoterFen,
+      // 推广员科目落「扣过抵扣后的净额」：台账与爱心值都按净额走，不另存毛额再减一次
+      promoterFen: bd.promoterFen === null ? null : bd.promoterFen - deductFen,
       poolFen: bd.poolFen,
       // 佣金池在「直接推广员 / 直属上级」之间的拆分口径，此处一并定格
       selfShareRateBp: canSplit ? eff.config.selfShareRateBp : null,

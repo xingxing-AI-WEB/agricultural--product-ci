@@ -6,7 +6,7 @@
  *   ② 佣金冻结期满 → 按份额 ×10 计入；未到期不计入
  *   ③ 退款失效的佣金永不产生爱心值
  *   ④ 上级推荐奖励来源类型单列
- *   ⑤ 自购抵扣额在「确认收货 + T+N」同步计入
+ *   ⑤ 自购抵扣**不**折算爱心值（抵扣已用现金给过，同一份钱不重复发）
  *   ⑥ 买货赠送系数留空 = 不发放；配置后发放
  *   ⑦ 幂等：重复跑不重复入账；到账提醒；余额 = 累计发放 − 累计消耗
  *   ⑧ 退款回收：已入账的原路收回、幂等、未解冻不回收、负余额算异常
@@ -223,24 +223,29 @@ function mkOrder(no, userId, receiveDaysAgo) {
     assert.strictEqual(tx4.amount, 40, '¥4.00 × 10 = 40 爱心值');
     ok('上级份额来源单列「推荐奖励」（¥4.00 → 40 爱心值）');
 
-    console.log('⑤ 自购抵扣计入');
+    /*
+     * ⑤ 自购抵扣不再折算爱心值（2026-10-27 拍板）
+     *
+     * 抵扣额就是佣金池全额，下单时已经以「少付现金」的形式给过买家；
+     * 解冻时再折算一遍等于同一份钱发两次（100 元自购单：付 80 又拿回 20，实打 4 折）。
+     * 这里断言「不产生任何流水」，防止有人后来又把这段加回来。
+     */
+    console.log('⑤ 自购抵扣不再折算爱心值');
     const d5 = makeDb();
     d5.orders.push(mkOrder('XZLV05', 12, 8));
     d5.settlementSnapshots.push(mkSnap('XZLV05', 12, { selfBuy: true, subsidyFen: 512 }));
     const r5 = loveValue.runDue(d5, Date.now());
-    assert.strictEqual(r5.selfDeduct, 1, '应入账 1 条自购抵扣');
-    const tx5 = d5.loveTransactions[0];
-    assert.strictEqual(tx5.type, 'self_deduct');
-    assert.strictEqual(tx5.typeText, '自购抵扣');
-    assert.strictEqual(tx5.amount, 51, '抵扣 ¥5.12 × 10 ≈ 51 爱心值');
-    ok('自购抵扣：抵扣额 ¥5.12 → 51 爱心值（确认收货 + T+N 时计入）');
+    assert.strictEqual(r5.selfDeduct, 0, '自购抵扣不入账（抵扣已用现金给过）');
+    assert.strictEqual(d5.loveTransactions.length, 0, '自购单解冻后不应产生爱心值流水');
+    assert.strictEqual(loveValue.findAccount(d5, 12), null, '不应因自购抵扣建账户');
+    ok('自购抵扣：只减现金不打折上折（¥5.12 抵扣 → 0 爱心值，避免同一份钱发两次）');
 
     const d6 = makeDb();
     d6.orders.push(mkOrder('XZLV06', 13, 1));
     d6.settlementSnapshots.push(mkSnap('XZLV06', 13, { selfBuy: true, subsidyFen: 512, settleDays: 7 }));
     loveValue.runDue(d6, Date.now());
-    assert.strictEqual(loveValue.findAccount(d6, 13), null, '未满 T+N 不应计入');
-    ok('自购未满 T+N：暂不计入');
+    assert.strictEqual(loveValue.findAccount(d6, 13), null, '自购单无论是否满 T+N 都不入账');
+    ok('自购单：满不满 T+N 都不产生爱心值（口径与时间无关）');
 
     console.log('⑥ 买货赠送（系数留空不发放）');
     const d7 = makeDb();
