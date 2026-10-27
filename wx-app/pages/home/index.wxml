@@ -21,7 +21,33 @@
 
   <!-- 故事本体 -->
   <view wx:else class="story">
-    <image wx:if="{{current.coverImage}}" class="story-img" src="{{current.coverImage}}" mode="aspectFill" />
+    <!--
+      视频通道（原型 v2 分镜的最终形态）：
+      开关打开（config.STORY_VIDEO.enabled）且这条故事真的配了 videoUrl 才走这里。
+      现在默认关着，线上渲染的仍是下面的商品主图分支 —— 两条分支结构等价，
+      客户给了竖版视频后只改一个开关 + 运营端填地址，不用再改页面。
+    -->
+    <video
+      wx:if="{{videoOn}}"
+      id="storyVideo"
+      class="story-video"
+      src="{{current.videoUrl}}"
+      poster="{{current.videoPoster}}"
+      object-fit="cover"
+      autoplay="{{true}}"
+      loop="{{false}}"
+      muted="{{videoMuted}}"
+      controls="{{false}}"
+      show-center-play-btn="{{false}}"
+      show-play-btn="{{false}}"
+      show-fullscreen-btn="{{false}}"
+      show-progress="{{false}}"
+      enable-progress-gesture="{{false}}"
+      bindtimeupdate="onVideoTime"
+      bindended="onVideoEnded"
+      binderror="onVideoError"
+    ></video>
+    <image wx:elif="{{current.coverImage}}" class="story-img" src="{{current.coverImage}}" mode="aspectFill" />
     <view wx:else class="story-img story-img-empty"></view>
     <view class="story-veil"></view>
 
@@ -33,14 +59,25 @@
           wx:for="{{stories}}"
           wx:for-index="i"
           wx:key="farmerId"
-          class="bar {{i <= index ? 'on' : ''}}"
-        ></view>
+          class="bar"
+        >
+          <!-- 已过 = 满格；当前 = 视频播放进度（无视频恒 100%）；后面 = 空格 -->
+          <view class="bar-in" style="width: {{i < index ? 100 : (i === index ? videoRatio : 0)}}%"></view>
+        </view>
       </view>
-      <view class="skip" bindtap="onNext">
-        <text>{{index + 1}} / {{total}}</text>
-        <text class="skip-sep">·</text>
-        <text>可跳过</text>
-        <view class="skip-arw ic ic-chevron-right-white"></view>
+      <view class="top-row">
+        <!-- 静音开关只在视频分支出现：图片分支没有声音，按钮是多余的 -->
+        <view wx:if="{{videoOn}}" class="mute" hover-class="mute-hover" bindtap="onToggleMute">
+          <view class="mute-ic ic {{videoMuted ? 'ic-volume-off-white' : 'ic-volume-white'}}"></view>
+          <text class="mute-t">{{videoMuted ? '开启声音' : '静音'}}</text>
+        </view>
+        <view wx:else class="mute-ph"></view>
+        <view class="skip" bindtap="onNext">
+          <text>{{index + 1}} / {{total}}</text>
+          <text class="skip-sep">·</text>
+          <text>可跳过</text>
+          <view class="skip-arw ic ic-chevron-right-white"></view>
+        </view>
       </view>
     </view>
 

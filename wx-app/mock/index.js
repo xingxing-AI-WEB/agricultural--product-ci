@@ -372,6 +372,7 @@ const routes = {
           return g.farmerId === f.farmerId && g.status === 1;
         });
         const prices = goods.map(function (g) { return g.price || 0; }).filter(function (p) { return p > 0; });
+        const cover = goods[0] ? goods[0].mainImage : '';
         return {
           farmerId: f.farmerId,
           name: f.name,
@@ -379,9 +380,14 @@ const routes = {
           disabilityType: f.disabilityType || '',
           businessType: f.businessType || '',
           story: f.story || '',
-          coverImage: goods[0] ? goods[0].mainImage : '',
+          coverImage: cover,
           goodsCount: goods.length,
           minPriceFen: prices.length ? Math.min.apply(null, prices) : 0,
+          // 视频通道与后端同口径：种子数据没有视频 → 空串 / 0，
+          // 页面据此走图片分支（config.STORY_VIDEO.enabled 也默认关着）
+          videoUrl: f.videoUrl || '',
+          videoPoster: f.videoPoster || cover,
+          videoDurationSec: Number(f.videoDurationSec) || 0,
         };
       })
       .filter(function (s) { return s.goodsCount > 0; });

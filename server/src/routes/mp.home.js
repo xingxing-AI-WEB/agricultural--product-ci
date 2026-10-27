@@ -56,6 +56,10 @@ module.exports = {
    * 不做主动找货的路径。所以这里一次给全量，前端本地轮换，切换不用再请求。
    *
    * 只收「有在售商品」的农户：故事讲得再好，点进去没货可买就是断链。
+   *
+   * 视频通道（字段已埋好，开关在小程序端）：`videoUrl` 为空就代表这条没有视频，
+   * 前端据此走「商品主图 + 字幕」的老分支。**不返回任何占位视频地址** ——
+   * 假视频比没视频更糟：用户点开一片黑，会以为小程序坏了。
    */
   'GET /api/mp/story/feed': {
     handle: function (ctx) {
@@ -67,6 +71,7 @@ module.exports = {
           });
           const prices = goods.map(function (g) { return Number(g.price) || 0; })
             .filter(function (p) { return p > 0; });
+          const cover = goods[0] ? goods[0].mainImage : '';
           return {
             farmerId: f.farmerId,
             name: f.name,
@@ -75,9 +80,13 @@ module.exports = {
             businessType: f.businessType || '',
             story: f.story || '',
             // 封面用首个在售商品主图：故事流要的是画面，农户资料本身没有图
-            coverImage: goods[0] ? goods[0].mainImage : '',
+            coverImage: cover,
             goodsCount: goods.length,
             minPriceFen: prices.length ? Math.min.apply(null, prices) : 0,
+            // 视频通道：无视频时给空串 / 0；封面留空则回落到商品主图（起播前画面不空白）
+            videoUrl: f.videoUrl || '',
+            videoPoster: f.videoPoster || cover,
+            videoDurationSec: Number(f.videoDurationSec) || 0,
           };
         })
         .filter(function (s) { return s.goodsCount > 0; });

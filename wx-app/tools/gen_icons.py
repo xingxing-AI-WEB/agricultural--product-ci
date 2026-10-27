@@ -55,6 +55,9 @@ STROKE_ICONS = {
     "smile": '<circle cx="12" cy="12" r="9"/><path d="M8.5 14a4 4 0 007 0M9 9.5v.5M15 9.5v.5"/>',
     "ticket": '<path d="M3 8a2 2 0 012-2h14a2 2 0 012 2v2a2 2 0 000 4v2a2 2 0 01-2 2H5a2 2 0 01-2-2v-2a2 2 0 000-4V8z"/><path d="M12 7v10" stroke-dasharray="2 2"/>',
     "list": '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.6" cy="6" r="1.1"/><circle cx="3.6" cy="12" r="1.1"/><circle cx="3.6" cy="18" r="1.1"/>',
+    # ---- 故事流视频通道（首页静音开关，只在视频分支出现）----
+    "volume": '<path d="M4 9.5h3.6L12 6v12l-4.4-3.5H4v-5z"/><path d="M16 9.2a4 4 0 010 5.6"/><path d="M18.6 6.6a8 8 0 010 10.8"/>',
+    "volume-off": '<path d="M4 9.5h3.6L12 6v12l-4.4-3.5H4v-5z"/><path d="M16.4 9.6l5 4.8M21.4 9.6l-5 4.8"/>',
     # ---- 分类（金刚区） ----
     "cat-veg": '<path d="M4 13c0-5 3.5-8 8-8s8 3 8 8v1H4v-1z"/><path d="M4 14v3a3 3 0 003 3c1.5 0 2.6-.8 3-2M20 14v3a3 3 0 01-3 3c-1.5 0-2.6-.8-3-2"/>',
     "cat-fruit": '<circle cx="12" cy="14" r="7"/><path d="M9 14c1-3 3-5 5-7 1 2 2.5 3.5 4.5 4M12 21v-4"/>',
@@ -117,6 +120,9 @@ ICON_COLORS = {
     "camera": ["ink3", "ink", "white"],
     "plus-circle": ["green", "ink3", "white"],
     "list": ["ink3", "ink", "green", "white"],
+    # 静音开关叠在深色视频上，只用白色一档（其余通用色由 ALWAYS_COLORS 补齐）
+    "volume": ["white"],
+    "volume-off": ["white"],
 }
 DEFAULT_COLORS = BASE + ["ink2", "green300", "amber600", "red"]
 
@@ -167,8 +173,16 @@ def check():
         for fp in glob.glob(os.path.join(root, pat), recursive=True):
             with open(fp, encoding="utf-8") as f:
                 txt = f.read()
-            for m in re.findall(r"\bic-[a-z0-9-]+", txt):
-                used.add(m)
+            # 只在 class 属性里取类名，再按非标识符字符切开逐 token 判断。
+            # 早先直接在整段 wxml 上跑 `\bic-[a-z0-9-]+`，会把普通类名
+            # `order-entry-ic-wrap` 里的 `ic-wrap` 也当成图标（连字符是词边界），
+            # 结果 --check 天天报一个根本不存在的 MISSING: ic-wrap，等于把告警教会了人忽略。
+            for attr in re.findall(r'class\s*=\s*"([^"]*)"', txt):
+                for tok in re.findall(r"[a-z0-9-]+", attr):
+                    # 动态拼的类名（`ic-{{item.icon}}-{{item.color}}`）切开后只剩 `ic-`，
+                    # 不是真类名，跳过；真正的图标名至少 `ic-x`
+                    if tok.startswith("ic-") and len(tok) > 3 and not tok.endswith("-"):
+                        used.add(tok)
     css, _ = render()
     defined = set(re.findall(r"\.(ic-[a-z0-9-]+)\{", css))
     missing = sorted(used - defined)

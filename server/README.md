@@ -10,7 +10,7 @@ node tools/setup_mysql.js
 # 3) 启动
 node src/app.js             # http://127.0.0.1:8080
 
-node tools/smoke_api.js     # 小程序端链路自测（67 项断言，文件驱动，自洽）
+node tools/smoke_api.js     # 小程序端链路自测（78 项断言，文件驱动，自洽）
 node tools/smoke_admin.js   # 运营端接口契约自测（66 项断言，逐条对齐 admin/src/api/*.ts）
 node tools/smoke_mysql.js   # MySQL 存储自测（含「重启后数据仍在」+ 直连 SQL 校验）
 node tools/reset_db.js      # 数据重置为初始种子（按当前驱动）
@@ -38,8 +38,11 @@ node src/app.js
 ```
 
 > ⚠️ 不带参数会执行 `store.reset()` —— **清空并重灌**业务数据，这是给新库用的。
-> 老库升级（例如 v0.5 的 4 张分账/爱心值表 + `commission_records.share_role` 列）请走
+> 老库升级（例如 v0.5 的 4 张分账/爱心值表 + `commission_records.share_role` 列 +
+> 故事流视频通道的 `farmers.video_url / video_poster / video_duration_sec`）请走
 > `--schema-only`，先 `node tools/backup_db.js` 备份。
+> 注意：`farmers` 那三列也已登记在 `src/drivers/mysqlStore.js` 的 `COLUMN_MIGRATIONS` 里，
+> 服务启动时会自愈补齐；即便如此也建议先备份 —— 迁移逻辑能补列，补不了被改写的数据。
 
 已有 JSON 演示数据想迁进来：`node tools/migrate_json_to_mysql.js`（默认读 `data/db.json`）。
 

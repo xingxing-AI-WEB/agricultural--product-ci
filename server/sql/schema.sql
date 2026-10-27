@@ -39,6 +39,12 @@ CREATE TABLE IF NOT EXISTS `farmers` (
   `id_card_no`          VARCHAR(32)  NOT NULL DEFAULT '',
   `disability_card_no`  VARCHAR(32)  NOT NULL DEFAULT '',
   `story`               TEXT NULL COMMENT '农户故事（取得书面授权后发布）',
+  -- 故事流视频通道（原型 v2 分镜）：客户给了竖版视频直接填这里，
+  -- 小程序端由 config.STORY_VIDEO.enabled 决定是否启用；没有视频时全为空，
+  -- 接口如实下发空值 / 0，前端走「商品主图 + 字幕」老分支（绝不伪造占位视频）
+  `video_url`           VARCHAR(512) NOT NULL DEFAULT '' COMMENT '竖版故事视频地址（mp4，建议 9:16）',
+  `video_poster`        VARCHAR(512) NOT NULL DEFAULT '' COMMENT '视频封面；留空时前端用商品主图兜底',
+  `video_duration_sec`  INT NOT NULL DEFAULT 0 COMMENT '视频时长（秒），0 = 未知',
   PRIMARY KEY (`farmer_id`),
   KEY `idx_cert_status` (`cert_status`)
 ) ENGINE=InnoDB COMMENT='残疾人农户档案';

@@ -295,6 +295,19 @@ const VALID = {
   assert.ok(feed.data.list.every(function (s) { return s.coverImage; }), '每条故事应有主图');
   ok('故事流：' + feed.data.total + ' 条，全部有故事 / 主图 / 在售商品');
 
+  /* 视频通道：字段必须每个都在，且「没视频就是空」—— 接口不能编一条占位地址，
+     否则首页会拿假地址去起播，用户看到一片黑还以为小程序坏了。 */
+  assert.ok(feed.data.list.every(function (s) { return typeof s.videoUrl === 'string'; }),
+    '每条故事都应带 videoUrl 字段（没视频时为空串）');
+  assert.ok(feed.data.list.every(function (s) { return typeof s.videoDurationSec === 'number'; }),
+    'videoDurationSec 必须是数字，0 表示未知（前端按它算分段进度）');
+  assert.ok(feed.data.list.every(function (s) { return s.videoUrl ? s.videoDurationSec >= 0 : s.videoDurationSec === 0; }),
+    '没视频就不该有时长，避免前端误判成「有视频但读不到」');
+  assert.ok(feed.data.list.every(function (s) { return !!s.videoPoster; }),
+    '视频封面留空时要回落到商品主图，否则起播前是一片黑');
+  ok('视频通道：字段齐全，无视频时为「空串 + 0」，封面回落主图（' +
+    feed.data.list.length + ' 条均无视频）');
+
   const one = feed.data.list[0];
   const herGoods = await call('GET', '/api/mp/goods/list', { farmerId: one.farmerId, pageNum: 1, pageSize: 50 });
   assert.ok(herGoods.data.list.length > 0, '「看看她的店」应能取到货');

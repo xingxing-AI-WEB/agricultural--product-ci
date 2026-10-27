@@ -336,6 +336,20 @@ function waitHealthy(timeoutMs) {
     assert.notStrictEqual(posterBad.code, 0, '不在白名单里的落地页应被拒，实际 ' + posterBad.code);
     ok('海报落地页白名单生效：' + posterBad.message);
 
+    // 故事流视频通道：字段必须齐，且「没视频就是空」—— 不下发占位地址，
+    // 假视频比没视频更糟：用户点开一片黑，会以为小程序坏了
+    const storyFeed = await call('GET', '/api/mp/story/feed');
+    assert.ok(storyFeed.list.length > 0, '故事流应有内容');
+    assert.ok(storyFeed.list.every(function (s) {
+      return typeof s.videoUrl === 'string' && typeof s.videoPoster === 'string' &&
+        typeof s.videoDurationSec === 'number';
+    }), '每条故事都要下发 videoUrl / videoPoster / videoDurationSec');
+    assert.ok(storyFeed.list.every(function (s) { return s.videoUrl ? s.videoDurationSec > 0 : s.videoDurationSec === 0; }),
+      '没视频就不该有播放时长');
+    assert.ok(storyFeed.list.every(function (s) { return !!s.videoPoster; }),
+      '视频封面留空时要回落到商品主图，否则起播前是一片黑');
+    ok('故事流视频通道：' + storyFeed.list.length + ' 条字段齐备（视频 0 条，如实为空）');
+
     const kpi = await call('GET', '/api/admin/dashboard/kpi', undefined, adminToken);
     assert.ok(kpi.farmerCount > 0 && kpi.charityIncomeTotalFen > 0, '工作台 KPI 应含助残口径');
     assert.ok(kpi.pendingAccept >= 1, '工作台 KPI 应含待接单数');

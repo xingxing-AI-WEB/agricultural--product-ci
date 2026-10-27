@@ -194,6 +194,17 @@ async function adminLogin(account) {
       '每条故事都要有农户、故事文案与在售商品（没货的故事点进去就是断链）');
     ok('故事流 ' + feed.total + ' 条（均有封面与在售商品）');
 
+    // 视频通道走真实后端：字段必须齐、且「没视频就是空」，不能返回占位地址
+    assert.ok(feed.list.every(function (s) {
+      return typeof s.videoUrl === 'string' && typeof s.videoPoster === 'string' &&
+        typeof s.videoDurationSec === 'number';
+    }), '故事流每条都要下发 videoUrl / videoPoster / videoDurationSec');
+    assert.ok(feed.list.every(function (s) { return s.videoUrl ? s.videoDurationSec > 0 : s.videoDurationSec === 0; }),
+      '没视频就不该有播放时长');
+    assert.ok(feed.list.every(function (s) { return !!s.videoPoster; }), '视频封面需回落到商品主图');
+    ok('视频通道：字段齐备（当前 ' + feed.list.filter(function (s) { return s.videoUrl; }).length +
+      '/' + feed.list.length + ' 条有视频，其余如实为空）');
+
     const list = await api.getGoodsList({ farmerId: feed.list[0].farmerId, pageNum: 1, pageSize: 20 });
     assert.ok(list.list.length > 0 && list.hasMore !== undefined, '她的产品分页结构齐备');
     assert.ok(list.list.every(function (g) { return g.tag && g.mainImage; }), '商品行需要 tag/mainImage');

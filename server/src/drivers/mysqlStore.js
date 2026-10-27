@@ -101,6 +101,9 @@ const SPECS = [
         business_type: f.businessType || '', cert_status: f.certStatus || 0,
         income_total: f.incomeTotal || 0, phone: f.phone || '',
         id_card_no: f.idCardNo || '', disability_card_no: f.disabilityCardNo || '', story: f.story || '',
+        // 故事流视频通道：三列都必须在这里落地，否则 MySQL 下视频地址会被静默丢弃
+        video_url: f.videoUrl || '', video_poster: f.videoPoster || '',
+        video_duration_sec: Number(f.videoDurationSec) || 0,
       };
     },
     from: function (r) {
@@ -109,6 +112,8 @@ const SPECS = [
         regionFull: r.region_full, disabilityType: r.disability_type, businessType: r.business_type,
         certStatus: r.cert_status, incomeTotal: Number(r.income_total),
         phone: r.phone, idCardNo: r.id_card_no, disabilityCardNo: r.disability_card_no, story: r.story,
+        videoUrl: r.video_url || '', videoPoster: r.video_poster || '',
+        videoDurationSec: Number(r.video_duration_sec || 0),
       };
     },
   },
@@ -1273,6 +1278,16 @@ const COLUMN_MIGRATIONS = [
     table: 'commission_records',
     columns: [
       { name: 'settle_no', ddl: "ADD COLUMN `settle_no` VARCHAR(32) NOT NULL DEFAULT ''" },
+    ],
+  },
+  {
+    // 故事流视频通道：老库升级后这三列不存在，视频地址写进 scope 也存不下去，
+    // 表现为「运营端填了视频，小程序永远看不到」的静默失效 —— 必须登记自愈
+    table: 'farmers',
+    columns: [
+      { name: 'video_url', ddl: "ADD COLUMN `video_url` VARCHAR(512) NOT NULL DEFAULT ''" },
+      { name: 'video_poster', ddl: "ADD COLUMN `video_poster` VARCHAR(512) NOT NULL DEFAULT ''" },
+      { name: 'video_duration_sec', ddl: 'ADD COLUMN `video_duration_sec` INT NOT NULL DEFAULT 0' },
     ],
   },
 ];

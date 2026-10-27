@@ -34,8 +34,8 @@ cd ../server && npm install && node tools/setup_mysql.js && node src/app.js
 
 ```bash
 python tools/verify.py            # 静态校验：语法/路由/组件/图标/资源/接口对齐
-node tools/smoke_mock.js          # 链路自测：买家主链路 + 故事流 + 农户侧 + 我的小摊 + 爱心值/自购抵扣（82 项断言）
-node tools/e2e_backend.js         # 契约自测：用本工程真实 api/mp.js 打真实后端（40 项断言，需先起 server）
+node tools/smoke_mock.js          # 链路自测：买家主链路 + 故事流 + 农户侧 + 我的小摊 + 爱心值/自购抵扣（83 项断言）
+node tools/e2e_backend.js         # 契约自测：用本工程真实 api/mp.js 打真实后端（41 项断言，需先起 server）
 python tools/render_preview.py    # 生成 preview/index.html（可浏览器直接打开，支持 ?page=N 看单页）
 python tools/shoot_preview.py     # 无头 Chrome 逐页截图到 preview/shots/
 ```
@@ -83,7 +83,7 @@ wx-app/
 │  ├─ money.js                       金额：全链路以「分」传输，展示两位小数；groupInt 用于爱心值千分位
 │  ├─ util.js                        时间/倒计时/订单号/脱敏/节流
 │  ├─ track.js                        埋点（Mock 下 console + 缓冲）
-│  └─ icons.wxss                     283 个图标类（由 tools/gen_icons.py 生成，勿手改）
+│  └─ icons.wxss                     291 个图标类（由 tools/gen_icons.py 生成，勿手改）
 ├─ components/                       nav-bar / goods-card / goods-row / stepper / empty / sec-title
 ├─ custom-tab-bar/                   自定义 TabBar（3 项：故事 / 我的爱心 / 我的，无角标）
 ├─ pages/                            23 个页面，按区块：
@@ -152,8 +152,8 @@ wx-app/
 
 ```bash
 python tools/verify.py            # 必须「全部校验通过 ✅」
-node tools/smoke_mock.js          # 必须「全部通过 ✅ 共 82 项断言」（Mock 层）
-node tools/e2e_backend.js         # 必须「全部通过 ✅ 共 40 项断言」（真实后端契约，需先起 server）
+node tools/smoke_mock.js          # 必须「全部通过 ✅ 共 83 项断言」（Mock 层）
+node tools/e2e_backend.js         # 必须「全部通过 ✅ 共 41 项断言」（真实后端契约，需先起 server）
 python tools/render_preview.py    # 必须「全部页面渲染自检通过 ✅」
 ```
 

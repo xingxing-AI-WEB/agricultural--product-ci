@@ -55,6 +55,9 @@ TAG_MAP = {
     'swiper': 'div', 'swiper-item': 'div', 'block': None, 'picker': 'div',
     'navigator': 'a', 'button': 'button', 'input': 'input', 'textarea': 'textarea',
     'switch': 'div', 'slot': 'slot',
+    # video 是原生组件，预览里没有播放器 → 用 div 兜底，把 poster 铺成背景，
+    # 这样「视频分支」的排版（遮罩 / 进度条 / 字幕是否压住画面）仍然能被核对
+    'video': 'div',
 }
 
 # 注意：属性值里可能出现 `>`（如 autoplay="{{a.length > 1}}"），
@@ -221,8 +224,42 @@ def split_ternary(e):
 CONCAT_FIX_RE = re.compile(r"(?<=')\s*\+\s*([A-Za-z_][\w.]*)\s*\+\s*(?=')")
 
 
+def strip_parens(e):
+    """
+    去掉整体包裹的括号：`(a ? b : c)` → `a ? b : c`
+
+    为什么需要：split_ternary 只在「深度 0」上认 ? 和 :，
+    所以 `x ? 1 : (y ? 2 : 0)` 的 else 分支被括号包住时，
+    三元永远匹配不到，落到 Python eval 直接语法错、整段属性插值成空。
+    表现为「预览里样式全是空值」，但真机是好的 —— 这种假告警最容易让人误判。
+    """
+    e = e.strip()
+    while len(e) > 1 and e.startswith('(') and e.endswith(')'):
+        depth = 0
+        quote = None
+        wraps = True
+        for i, ch in enumerate(e):
+            if quote:
+                if ch == quote:
+                    quote = None
+                continue
+            if ch in '"\'':
+                quote = ch
+            elif ch == '(':
+                depth += 1
+            elif ch == ')':
+                depth -= 1
+                if depth == 0 and i != len(e) - 1:
+                    wraps = False
+                    break
+        if not wraps:
+            break
+        e = e[1:-1].strip()
+    return e
+
+
 def eval_expr(expr, ctx):
-    e = expr.strip()
+    e = strip_parens(expr)
     t = split_ternary(e)
     if t:
         cond, a, b = t
@@ -436,6 +473,18 @@ def render_node(node, ctx, slots=None):
         return (f'<div class="{html_escape(cls)}"' + (f' style="{html_escape(style)}"' if style else '')
                 + f'>{inner}</div>')
 
+    # video：预览里没有播放器，poster 铺成背景图充当首帧，
+    # 其余播放控制属性（autoplay / muted / show-*）对 div 无意义，直接丢弃
+    if tag == 'video':
+        cls = interp(attrs.get('class', ''), ctx)
+        style = interp(attrs.get('style', ''), ctx)
+        poster = interp(attrs.get('poster', ''), ctx)
+        if poster:
+            style = (style + ';' if style else '') + (
+                'background-image:url(' + poster + ');background-size:cover;background-position:center')
+        return (f'<div class="{html_escape(cls)}"' + (f' style="{html_escape(style)}"' if style else '')
+                + '></div>')
+
     # 属性
     html_attrs = []
     for k, v in attrs.items():
@@ -573,7 +622,8 @@ def brief(g):
 GOODS_BRIEF = [brief(g) for g in D['GOODS']]
 
 # 首页故事流（原型 v2）：拿农户种子数据 + 各自首个商品主图当分镜，
-# 与后端 GET /api/mp/story/feed 的字段一一对应（story / coverImage / goodsCount / minPriceFen）
+# 与后端 GET /api/mp/story/feed 的字段一一对应
+# （story / coverImage / goodsCount / minPriceFen / videoUrl / videoPoster / videoDurationSec）
 STORY_FEED = []
 for _f in D['FARMERS']:
     _mine = [g for g in D['GOODS'] if g['farmerId'] == _f['farmerId']]
@@ -584,6 +634,9 @@ for _f in D['FARMERS']:
         'disabilityType': _f['disabilityType'], 'businessType': _f['businessType'],
         'story': _f['story'], 'coverImage': _mine[0]['mainImage'],
         'goodsCount': len(_mine), 'minPriceFen': min(g['price'] for g in _mine),
+        # 视频通道：种子农户还没有视频，与接口同口径给空串 / 0，封面回落到商品主图
+        'videoUrl': _f.get('videoUrl', ''), 'videoPoster': _f.get('videoPoster') or _mine[0]['mainImage'],
+        'videoDurationSec': _f.get('videoDurationSec', 0),
     })
 
 PROFILE = {'nickname': '爱心用户 1234', 'avatar': '', 'roleTag': '助残同行者',
@@ -646,6 +699,8 @@ PAGE_DATA = {
         'stories': STORY_FEED, 'total': len(STORY_FEED),
         'index': 0, 'current': STORY_FEED[0] if STORY_FEED else None,
         'statusBarHeight': 44, 'showWho': True, 'unread': 2,
+        # 视频通道默认关着（config.STORY_VIDEO.enabled=false），进度条按「这一段已看完」满格
+        'videoOn': False, 'videoMuted': True, 'videoRatio': 100,
     },
     'pages/goods-detail/index': DETAIL_DATA,
     'pages/mine/index': {
@@ -1142,6 +1197,21 @@ PAGE_DATA['pages/home-empty/index'] = dict(
     stories=[], total=0, index=0, current=None, showWho=False,
 )
 
+# 故事流视频态：config.STORY_VIDEO.enabled 打开 + 这条真的配了竖版视频才走 video 分支。
+# 线上开关默认关着，所以默认帧永远看不到这块 UI —— 单独出一帧，
+# 将来客户给了视频、「只改一个开关」就上线时，至少这段排版是被核对过的。
+_STORY_VIDEO_ONE = dict(
+    STORY_FEED[0],
+    videoUrl='https://cdn.x-zhu.example.com/story/demo-9x16.mp4',
+    videoDurationSec=15,
+)
+PAGE_DATA['pages/home-video/index'] = dict(
+    PAGE_DATA['pages/home/index'],
+    stories=[_STORY_VIDEO_ONE] + STORY_FEED[1:],
+    current=_STORY_VIDEO_ONE,
+    videoOn=True, videoMuted=True, videoRatio=38,
+)
+
 
 def _registered_pages():
     """从 app.json 读真实注册的页面，避免 PAGES 清单与实际注册脱节。"""
@@ -1185,6 +1255,9 @@ EXTRA_STATES = [
     # 首页故事流的三态里，「加载失败 / 还没有故事」只有 wx:elif/else 分支才渲染，
     # 默认有故事态永远看不到，必须单独出一份
     ('pages/home-empty/index', '故事·空态',
+     'pages/home/index'),
+    # 视频通道默认关着，video 分支 + 静音开关只有开关打开才渲染
+    ('pages/home-video/index', '故事·视频通道',
      'pages/home/index'),
     # 结算配置未就绪时的凭证：金额整块换成「配置生效后自动计算」，默认态看不到
     ('pages/pay-result-pending/index', '助农凭证·未配置',
