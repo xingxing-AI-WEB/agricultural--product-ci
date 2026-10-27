@@ -20,7 +20,7 @@
 .al-card {
   background: #fff;
   border-radius: 27rpx;
-  border: 1rpx solid #E9E3D6;
+  border: 1rpx solid rgba(234, 228, 215, 0.7);
   padding: 27rpx 23rpx 17rpx;
 }
 .al-line1 {
@@ -84,7 +84,7 @@
   z-index: 96;
   background: #fff;
   padding: 19rpx 27rpx;
-  border-top: 1rpx solid #E9E3D6;
+  border-top: 1rpx solid rgba(234, 228, 215, 0.8);
 }
 .al-add {
   background: #2E6B4A;

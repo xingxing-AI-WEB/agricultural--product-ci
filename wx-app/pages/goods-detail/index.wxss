@@ -139,7 +139,7 @@
   border-radius: 27rpx;
   padding: 23rpx;
   margin-top: 27rpx;
-  border: 1rpx solid #E9E3D6;
+  border: 1rpx solid rgba(234, 228, 215, 0.7);
 }
 .farmer-av {
   width: 73rpx;
@@ -188,7 +188,7 @@
   border-radius: 27rpx;
   margin-top: 23rpx;
   padding: 27rpx;
-  border: 1rpx solid #E9E3D6;
+  border: 1rpx solid rgba(234, 228, 215, 0.7);
 }
 .opt-t {
   font-size: 25rpx;
@@ -206,7 +206,7 @@
   font-size: 23rpx;
   padding: 13rpx 27rpx;
   border-radius: 999rpx;
-  border: 1rpx solid #E9E3D6;
+  border: 1rpx solid rgba(234, 228, 215, 0.7);
   color: #6F6A5E;
   background: #FAF8F2;
 }
@@ -409,12 +409,13 @@
 }
 .d-empty-btn {
   margin-top: 44rpx;
-  background: #2E6B4A;
+  background: linear-gradient(135deg, #3E8E5F 0%, #2E6B4A 58%, #265C40 100%);
   color: #fff;
   border-radius: 999rpx;
   padding: 19rpx 60rpx;
   font-size: 27rpx;
   font-weight: 600;
+  box-shadow: 0 8rpx 20rpx rgba(23, 69, 46, 0.26);
 }
 
 /* 「重新加载」按钮内的刷新图标 */

@@ -21,7 +21,7 @@
   border-radius: 27rpx;
   margin: 23rpx 27rpx 0;
   padding: 27rpx;
-  border: 1rpx solid #E9E3D6;
+  border: 1rpx solid rgba(234, 228, 215, 0.7);
 }
 
 /* ---------------- 余额 ---------------- */
@@ -114,7 +114,7 @@
   flex: 1;
   height: 76rpx;
   border-radius: 999rpx;
-  border: 1rpx solid #E9E3D6;
+  border: 1rpx solid rgba(234, 228, 215, 0.7);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -122,10 +122,11 @@
   color: #3A362E;
 }
 .lx-result-btn-pri {
-  background: #2E6B4A;
+  background: linear-gradient(135deg, #3E8E5F 0%, #2E6B4A 58%, #265C40 100%);
   border-color: #2E6B4A;
   color: #fff;
   font-weight: 600;
+  box-shadow: 0 8rpx 20rpx rgba(23, 69, 46, 0.26);
 }
 
 /* ---------------- 标签 ---------------- */
@@ -177,7 +178,7 @@
   display: flex;
   align-items: center;
   gap: 10rpx;
-  border-bottom: 1rpx solid #E9E3D6;
+  border-bottom: 1rpx solid rgba(234, 228, 215, 0.8);
   padding-bottom: 14rpx;
 }
 .lx-cur {
@@ -255,14 +256,14 @@
 .lx-empty {
   background: #fff;
   border-radius: 27rpx;
-  border: 1rpx solid #E9E3D6;
+  border: 1rpx solid rgba(234, 228, 215, 0.7);
   padding: 33rpx 0;
 }
 
 .lx-item {
   background: #fff;
   border-radius: 21rpx;
-  border: 1rpx solid #E9E3D6;
+  border: 1rpx solid rgba(234, 228, 215, 0.7);
   padding: 23rpx;
 }
 .lx-item + .lx-item {
@@ -329,13 +330,14 @@
   right: 0;
   bottom: 0;
   background: #fff;
-  border-top: 1rpx solid #E9E3D6;
+  border-top: 1rpx solid rgba(234, 228, 215, 0.8);
   padding: 18rpx 27rpx;
 }
 .lx-submit {
   height: 84rpx;
-  background: #2E6B4A;
+  background: linear-gradient(135deg, #3E8E5F 0%, #2E6B4A 58%, #265C40 100%);
   color: #fff;
   font-size: 27rpx;
   font-weight: 600;
+  box-shadow: 0 8rpx 20rpx rgba(23, 69, 46, 0.26);
 }

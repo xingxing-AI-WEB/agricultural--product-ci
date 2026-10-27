@@ -192,8 +192,9 @@
   font-weight: 400;
 }
 .dlg-btn-green {
-  background: #2E6B4A;
+  background: linear-gradient(135deg, #3E8E5F 0%, #2E6B4A 58%, #265C40 100%);
   color: #fff;
+  box-shadow: 0 8rpx 20rpx rgba(23, 69, 46, 0.26);
 }
 .dlg-btn-dis {
   opacity: 0.5;

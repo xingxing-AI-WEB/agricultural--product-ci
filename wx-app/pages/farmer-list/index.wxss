@@ -52,7 +52,7 @@
   font-size: 23rpx;
   color: #6F6A5E;
   background: #fff;
-  border: 1rpx solid #E9E3D6;
+  border: 1rpx solid rgba(234, 228, 215, 0.7);
   border-radius: 999rpx;
   padding: 11rpx 26rpx;
 }
@@ -83,7 +83,7 @@
   gap: 19rpx;
   background: #fff;
   border-radius: 27rpx;
-  border: 1rpx solid #E9E3D6;
+  border: 1rpx solid rgba(234, 228, 215, 0.7);
   padding: 23rpx;
   align-items: center;
 }

@@ -312,9 +312,10 @@
   font-size: 23rpx;
   font-weight: 600;
   color: #fff;
-  background: #2E6B4A;
+  background: linear-gradient(135deg, #3E8E5F 0%, #2E6B4A 58%, #265C40 100%);
   border-radius: 999rpx;
   padding: 12rpx 32rpx;
+  box-shadow: 0 8rpx 20rpx rgba(23, 69, 46, 0.26);
 }
 
 /* ---------- 最近流水 ---------- */
@@ -439,7 +440,8 @@
 }
 .st-modal-btn-primary {
   color: #fff;
-  background: #2E6B4A;
+  background: linear-gradient(135deg, #3E8E5F 0%, #2E6B4A 58%, #265C40 100%);
+  box-shadow: 0 8rpx 20rpx rgba(23, 69, 46, 0.26);
 }
 .st-modal-btn.is-disabled {
   opacity: 0.6;

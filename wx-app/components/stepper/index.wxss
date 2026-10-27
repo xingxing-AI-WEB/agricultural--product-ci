@@ -1,7 +1,7 @@
 .stepper {
   display: inline-flex;
   align-items: center;
-  border: 1rpx solid #E9E3D6;
+  border: 1rpx solid rgba(234, 228, 215, 0.7);
   border-radius: 999rpx;
   overflow: hidden;
   background: #fff;
