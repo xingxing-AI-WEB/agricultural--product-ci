@@ -491,6 +491,42 @@ async function adminLogin() {
     assert.ok(Array.isArray(invitesA.list));
     ok('GET /distribute/invites 返回 ' + invitesA.total + ' 条（当前登录为 B，故为 0）');
 
+    // 6.7b A 的「我的小摊」视角：爱心值口径 + 原型文案红线
+    //    C 端鉴权是 d.user.userId === token.userId，所以换身份要同时换 token
+    await store.runInScope(function (d) {
+      d.user.userId = A_ID;
+      d.user.inviterUserId = 0;
+    });
+    const tokenA = require(path.join(__dirname, '..', 'src', 'auth.js'))
+      .signToken({ scope: 'mp', userId: A_ID, openid: 'demo_a' }, 3600 * 1000);
+    const meA = await call('GET', '/api/mp/distribute/me', undefined, tokenA);
+    assert.strictEqual(meA.stall.monthOrderCount, 1, '本月成交应为 B 这一单');
+    assert.strictEqual(meA.stall.inviteeCount, 1, '我推荐的人应为 1');
+    const expectLove = Math.round(c.amountFen * 10 / 100);
+    assert.strictEqual(meA.stall.pendingLove, expectLove, '待入账爱心值 = 冻结份额 × 快照汇率');
+    assert.strictEqual(meA.stall.pendingCount, 1, '待入账应为 1 笔');
+    assert.strictEqual(meA.love.balance, 0, '还没解冻，余额应为 0');
+    assert.strictEqual(meA.love.loveRate, 10);
+    assert.strictEqual(meA.earn30.total, 0, '近 30 天已入账应为 0（都还在冻结期）');
+    assert.ok(meA.shareGoods.length > 0, '应能拉到可分享的在售商品');
+    assert.ok(meA.shareGoods.every(function (g) { return g.love === null || g.love > 0; }),
+      '每款商品的预计爱心值要么是正数要么是 null（比例未配置），不能是 0 或负数');
+    /*
+     * 文案红线（原型 v2）：卖货人端全站不得出现这些词 ——
+     * 出现一次就是将来被认定传销的书面证据。这里直接扫整个响应体，
+     * 而不是只扫页面模板，避免某个字段悄悄把内部口径漏出去。
+     */
+    const stallRaw = JSON.stringify(meA);
+    ['佣金', '返利', '代理', '上级', '下级', '团队', '层级', '下线', '提现'].forEach(function (w) {
+      assert.ok(stallRaw.indexOf(w) === -1, '小摊接口不应出现「' + w + '」，实际响应含该词');
+    });
+    ok('小摊：待入账 ' + meA.stall.pendingLove + ' 爱心值 / 可分享 ' +
+      meA.shareGoods.length + ' 款 / 全文无红线词');
+    await store.runInScope(function (d) {
+      d.user.userId = A_ID + 1;
+      d.user.inviterUserId = A_ID;
+    });
+
     const sumA = await call('GET', '/api/admin/commission/summary', undefined, adminToken);
     assert.strictEqual(sumA.rateText, '20%', '运营台账比例也应来自配置层');
     assert.strictEqual(sumA.level, 1);

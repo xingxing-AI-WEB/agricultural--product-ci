@@ -54,7 +54,7 @@
 
     <view class="pr-note">
       <view class="pr-note-p">· 收益在确认收货 {{settleDays}} 天后结算，直达农户本人账户，平台不经手现金。</view>
-      <view wx:if="{{loveRate}}" class="pr-note-p">· 佣金不发现金：解冻时按 1 元 = {{loveRate}} 爱心值折算，可用于捐赠给她的店铺或兑换平台内权益。</view>
+      <view wx:if="{{loveRate}}" class="pr-note-p">· 回馈不发现金：解冻时按 1 元 = {{loveRate}} 爱心值折算，可用于捐赠给她的店铺或兑换平台内权益。</view>
       <view wx:if="{{hasPromoter && promoterLove}}" class="pr-note-p">· 爱心值在订单完成解冻后到账；这一单退款时，已发放的爱心值会同步回收。</view>
     </view>
 

@@ -155,14 +155,14 @@
         </view>
         <view wx:if="{{promotion.enabled}}" class="promo-d">
           <block wx:if="{{promotion.promoterRateConfigured}}">
-            好友通过你的分享下单，成交后佣金池 <text class="promo-strong">{{promotion.promoterRateText}}</text> 按你的份额折算爱心值（基数不含配送费）
+            好友通过你的分享下单，成交后平台回馈 <text class="promo-strong">{{promotion.promoterRateText}}</text> 按你的份额折算爱心值（基数不含配送费）
           </block>
           <block wx:else>推广奖励比例待平台公布，配置后本页自动更新</block>
         </view>
         <view wx:else class="promo-d">{{promotion.reason}}</view>
         <view wx:if="{{promotion.enabled}}" class="promo-ft">
           <button class="promo-share" open-type="share">分享给好友</button>
-          <text class="promo-tip">你自己复购时，佣金池直接抵货款，结算页显示抵扣金额</text>
+          <text class="promo-tip">你自己复购时，平台回馈直接抵货款，结算页显示抵扣金额</text>
         </view>
       </view>
 

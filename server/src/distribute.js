@@ -40,7 +40,18 @@ const COMMISSION_TYPE_TEXT = {
 };
 
 /**
- * 佣金池份额角色（单轨口径）
+ * C 端回馈类型文案（原型红线：卖货人端不出现「佣金」）
+ * 运营端台账仍用 COMMISSION_TYPE_TEXT，两套分开，互不影响。
+ */
+const COMMISSION_TYPE_TEXT_MP = {
+  1: '卖货回馈',
+  2: '区域回馈',
+  3: '履约补贴',
+  4: '入驻奖励',
+  5: '邀请奖励',
+};
+
+/** 佣金池份额角色（单轨口径）
  *   self   —— 直接推广员自己的份额（无上级时拿全额）
  *   upline —— 直属上级的推荐奖励（只此一层）
  * 两者都只是「爱心值计算基数 + 冻结期控制」，不发现金。
@@ -403,6 +414,16 @@ function commissionView(c) {
   };
 }
 
+/** C 端视图：类型名换成爱心值口径，并补一份爱心值金额（前端不再自己换算） */
+function commissionViewMp(d, c) {
+  const lv = require('./loveValue');
+  const v = commissionView(c);
+  v.typeName = COMMISSION_TYPE_TEXT_MP[c.commissionType] || '回馈';
+  // 汇率读成交时快照，不用当前配置 —— 否则事后改汇率会把老订单的爱心值算歪
+  v.amountLove = lv.loveOfFen(c.amountFen, lv.loveRateOf(d, c.orderNo));
+  return v;
+}
+
 /**
  * 当前生效的推广员科目比例（万分比，L1 全局口径）
  *
@@ -458,6 +479,65 @@ function utilFormat(ts) {
   return require('./util').formatTime(ts, 'YYYY-MM-DD HH:mm:ss');
 }
 
+/**
+ * 「去分享」选品：在售商品 + 成交约可得爱心值
+ *
+ * 估算口径与记账完全一致（同一个 splitOf 思路）：行实付 × 佣金池比例（三层就近生效），
+ * 若我本人有推荐人，再扣掉推荐人那一份，最后按汇率折成爱心值。
+ *
+ * 比例没配置时返回 love = null —— 页面显示「比例待配置」，不猜一个好看的数：
+ * 一个猜出来的「约赚 320」在配置落地后变成 180，比不显示更伤信任。
+ */
+function shareGoodsOf(d, self, limit) {
+  const sc = require('./settlementConfig');
+  const lv = require('./loveValue');
+  const rules = require('./rules');
+  const inviterUserId = Number((self && self.inviterUserId) || 0);
+  const cap = Number(limit) > 0 ? Number(limit) : 4;
+  const out = [];
+
+  const list = (d.goods || []).filter(function (g) {
+    // 售罄即停止分发（与列表/详情/下单三处同源判定），不给分享入口
+    return Number(g.status) === 1 && !rules.isSoldOut(d, g.goodsId);
+  }).sort(function (a, b) {
+    return Number(b.soldCount || 0) - Number(a.soldCount || 0);
+  });
+
+  for (let i = 0; i < list.length && out.length < cap; i++) {
+    const g = list[i];
+    const sku = (g.skus || [])[0] || null;
+    const priceFen = Number((sku && sku.price) || g.price || 0);
+    const eff = sc.effective(d, {
+      categoryKey: g.categoryKey,
+      skuId: sku ? sku.skuId : null,
+    });
+    const poolBp = Number(eff.config.commissionPoolRateBp);
+    const refBp = Number(eff.config.referrerRateBp) || 0;
+    const loveRate = Number(eff.config.loveRate) || 0;
+
+    let love = null;
+    if (priceFen > 0 && poolBp > 0 && loveRate > 0) {
+      const poolFen = Math.round(priceFen * poolBp / 10000);
+      const upFen = inviterUserId ? Math.round(poolFen * refBp / 10000) : 0;
+      love = lv.loveOfFen(poolFen - upFen, loveRate);
+    }
+
+    out.push({
+      goodsId: g.goodsId,
+      name: g.name,
+      mainImage: g.mainImage,
+      farmerName: g.farmerName || '',
+      priceFen: priceFen,
+      priceText: (priceFen / 100).toFixed(2),
+      love: love,
+      loveText: love === null ? '' : String(love),
+      // 让我知道这个估算是在什么比例下调出来的
+      poolRateText: poolBp > 0 ? (poolBp / 100).toFixed(2).replace(/\.?0+$/, '') + '%' : '',
+    });
+  }
+  return out;
+}
+
 module.exports = {
   COMMISSION_STATUS_TEXT: COMMISSION_STATUS_TEXT,
   COMMISSION_TYPE_TEXT: COMMISSION_TYPE_TEXT,
@@ -478,4 +558,5 @@ module.exports = {
   sweepFreeze: sweepFreeze,
   commissionView: commissionView,
   summaryOf: summaryOf,
+  shareGoodsOf: shareGoodsOf,
 };

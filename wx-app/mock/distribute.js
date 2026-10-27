@@ -266,6 +266,18 @@ function commissionView(c) {
   };
 }
 
+/** C 端回馈类型文案（红线：卖货人端不出现「佣金」） */
+const TYPE_TEXT_MP = { 1: '卖货回馈', 2: '区域回馈', 3: '履约补贴', 4: '入驻奖励', 5: '邀请奖励' };
+
+/** C 端视图：类型名与爱心值金额都由服务端口径给，前端不自己换算 */
+function commissionViewMp(d, c) {
+  const LOVE = require('./love');
+  const v = commissionView(c);
+  v.typeName = TYPE_TEXT_MP[c.commissionType] || '回馈';
+  v.amountLove = LOVE.loveOfFen(c.amountFen, LOVE.loveRateOf(d, c.orderNo));
+  return v;
+}
+
 /** 我的佣金汇总 */
 function summaryOf(d, userId) {
   sweepFreeze(d);
@@ -295,6 +307,65 @@ function summaryOf(d, userId) {
   };
 }
 
+/**
+ * 「去分享」选品：在售商品 + 成交约可得爱心值
+ *
+ * 与后端 shareGoodsOf 同口径：行实付 × 佣金池比例（三层就近）→ 扣掉推荐人那份 → 折爱心值。
+ * 比例没配置时 love = null，页面显示「比例待配置」，不猜一个数。
+ */
+function shareGoodsOf(d, self, limit) {
+  const LOVE = require('./love');
+  const inviterUserId = Number((self && self.inviterUserId) || 0);
+  const cap = Number(limit) > 0 ? Number(limit) : 4;
+  const out = [];
+
+  const list = (d.goods || []).filter(function (g) {
+    return Number(g.status) === 1 && !isSoldOut(d, g.goodsId);
+  }).sort(function (a, b) {
+    return Number(b.soldCount || 0) - Number(a.soldCount || 0);
+  });
+
+  for (let i = 0; i < list.length && out.length < cap; i++) {
+    const g = list[i];
+    const sku = (g.skus || [])[0] || null;
+    const priceFen = Number((sku && sku.price) || g.price || 0);
+    const c = SET.cfg();
+    const poolBp = Number(SET.poolRateBp());
+    const refBp = Number(c.referrerRateBp) || 0;
+    const loveRate = Number(SET.loveRate()) || 0;
+
+    let love = null;
+    if (priceFen > 0 && poolBp > 0 && loveRate > 0) {
+      const poolFen = Math.round(priceFen * poolBp / 10000);
+      const upFen = inviterUserId ? Math.round(poolFen * refBp / 10000) : 0;
+      love = LOVE.loveOfFen(poolFen - upFen, loveRate);
+    }
+
+    out.push({
+      goodsId: g.goodsId,
+      name: g.name,
+      mainImage: g.mainImage,
+      farmerName: g.farmerName || '',
+      priceFen: priceFen,
+      priceText: (priceFen / 100).toFixed(2),
+      love: love,
+      loveText: love === null ? '' : String(love),
+      poolRateText: poolBp > 0 ? (poolBp / 100).toFixed(2).replace(/\.?0+$/, '') + '%' : '',
+    });
+  }
+  return out;
+}
+
+/** 是否售罄（全部 SKU 无货）—— 与后端 rules.isSoldOut 同口径 */
+function isSoldOut(d, goodsId) {
+  const skus = (d.skus || []).filter(function (s) { return Number(s.goodsId) === Number(goodsId); });
+  if (!skus.length) {
+    const g = (d.goods || []).filter(function (x) { return Number(x.goodsId) === Number(goodsId); })[0];
+    return !g || Number(g.stock || 0) <= 0;
+  }
+  return skus.every(function (s) { return Number(s.stock || 0) <= 0; });
+}
+
 module.exports = {
   genInviteCode: genInviteCode,
   ensureDistributor: ensureDistributor,
@@ -305,7 +376,10 @@ module.exports = {
   invalidateByOrder: invalidateByOrder,
   sweepFreeze: sweepFreeze,
   commissionView: commissionView,
+  commissionViewMp: commissionViewMp,
   summaryOf: summaryOf,
   isSelfBuy: isSelfBuy,
   selfBuyQuote: selfBuyQuote,
+  shareGoodsOf: shareGoodsOf,
+  isSoldOut: isSoldOut,
 };

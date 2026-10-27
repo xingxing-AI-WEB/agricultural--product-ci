@@ -328,6 +328,77 @@ function myRecords(d, userId, q) {
 }
 
 /**
+ * C 端流水视图：备注里残留的内部口径换成 C 端说法
+ * 与后端 txViewMp 同口径 —— 老流水写死的字不回改，只在视图层归一。
+ */
+function txViewMp(t) {
+  const v = txView(t);
+  v.remark = String(v.remark || '')
+    .replace(/佣金/g, '回馈')
+    .replace(/提现/g, '换零钱')
+    .replace(/直属下级|下线/g, '你推荐的人');
+  return v;
+}
+
+/** 分 → 爱心值（与后端 loveOfFen 同口径：1 元 = loveRate 爱心值） */
+function loveOfFen(baseFen, loveRate) {
+  const fen = Number(baseFen || 0);
+  const rate = Number(loveRate || 0);
+  if (!(fen > 0) || !(rate > 0)) return 0;
+  return Math.round(fen * rate / 100);
+}
+
+/** 汇率读成交时的快照，没有快照才退回当前配置（事后改汇率不影响老订单） */
+function loveRateOf(d, orderNo) {
+  const snap = (d.settlementSnapshots || []).filter(function (s) {
+    return String(s.orderNo) === String(orderNo);
+  })[0];
+  if (snap && snap.loveRate !== null && snap.loveRate !== undefined) return Number(snap.loveRate);
+  return SET.loveRate();
+}
+
+/**
+ * 待入账爱心值：已赚到、还没写进余额的部分
+ * 判定与 runDue 同源（该入的账没有对应流水），与后端 pendingOf 一致。
+ */
+function pendingOf(d, userId) {
+  const id = Number(userId || 0);
+  const out = { total: 0, commission: 0, referral: 0, selfDeduct: 0, buyBonus: 0, count: 0, nextFreezeAt: 0 };
+  if (!id) return out;
+
+  const done = {};
+  txsOf(d).forEach(function (t) {
+    if (t.direction !== DIRECTION.IN) return;
+    done[Number(t.userId) + '|' + t.type + '|' + t.refNo] = true;
+  });
+
+  const bump = function (key, amount, freezeUntil) {
+    out[key] += amount;
+    out.total += amount;
+    out.count += 1;
+    const at = Number(freezeUntil || 0);
+    if (at && (!out.nextFreezeAt || at < out.nextFreezeAt)) out.nextFreezeAt = at;
+  };
+
+  (d.commissionRecords || []).forEach(function (c) {
+    if (Number(c.toUserId) !== id) return;
+    if (Number(c.status) === 3) return; // 已失效（退款）永不产生爱心值
+    const type = c.shareRole === 'upline' ? 'referral' : 'commission';
+    if (done[id + '|' + type + '|' + c.orderNo]) return;
+    bump(type === 'referral' ? 'referral' : 'commission', loveOfFen(c.amountFen, loveRateOf(d, c.orderNo)), c.freezeUntil);
+  });
+
+  (d.settlementSnapshots || []).forEach(function (s) {
+    if (Number(s.userId) !== id) return;
+    if (s.selfBuy && Number(s.subsidyFen) > 0 && !done[id + '|self_deduct|' + s.orderNo]) {
+      bump('selfDeduct', loveOfFen(s.subsidyFen, loveRateOf(d, s.orderNo)), 0);
+    }
+  });
+
+  return out;
+}
+
+/**
  * 种子：给演示用户造 3 条历史流水（含三类来源），让页面空态之外也有内容可看
  * 真实环境这些流水由分账引擎与佣金解冻产生，Mock 没有历史分账，故一次性铺底。
  *
@@ -341,20 +412,20 @@ function seed(d, userId) {
     return Number(t.userId) === Number(userId) && String(t.refNo).indexOf('SEED-') === 0;
   });
   if (hasSeed) return acc;
-  // 铺底三条：silent 不推消息（真实入账才会提醒）
+  // 铺底三条：silent 不推消息（真实入账才会提醒）；备注按 C 端口径写，不出现「佣金 / 下级」
   credit(d, {
     userId: userId, type: 'commission', refNo: 'SEED-1', orderNo: '20261020154403',
-    baseFen: 5850, loveRate: 10, remark: '订单 20261020154403 佣金解冻折算',
+    baseFen: 5850, loveRate: 10, remark: '订单 20261020154403 回馈解冻折算',
     createTime: '2026-10-21 09:12:00', silent: true,
   });
   credit(d, {
     userId: userId, type: 'referral', refNo: 'SEED-2', orderNo: '20261019100833',
-    baseFen: 1200, loveRate: 10, remark: '直属下级订单的推荐奖励折算',
+    baseFen: 1200, loveRate: 10, remark: '你推荐的人成交，推荐奖励折算',
     createTime: '2026-10-20 20:05:00', silent: true,
   });
   credit(d, {
     userId: userId, type: 'self_deduct', refNo: 'SEED-3', orderNo: '20261018153921',
-    baseFen: 512, loveRate: 10, remark: '复购自购：佣金池抵货款同额折算',
+    baseFen: 512, loveRate: 10, remark: '复购自购：抵扣货款的部分同额折算',
     createTime: '2026-10-19 11:30:00', silent: true,
   });
   return acc;
@@ -370,6 +441,10 @@ module.exports = {
   revokeByOrder: revokeByOrder,
   summaryOf: summaryOf,
   txView: txView,
+  txViewMp: txViewMp,
+  pendingOf: pendingOf,
+  loveOfFen: loveOfFen,
+  loveRateOf: loveRateOf,
   orderNoOf: orderNoOf,
   myRecords: myRecords,
   seed: seed,

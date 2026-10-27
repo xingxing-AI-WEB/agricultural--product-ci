@@ -48,6 +48,22 @@ const TX_TYPE_TEXT = {
   refund_reverse: '退款回收',
 };
 
+/*
+ * C 端文案：与运营端台账分开两套。
+ *
+ * 原型 v2 的硬红线——卖货人端全站不得出现「佣金 / 返利 / 代理 / 上级 / 团队」，
+ * 这些词出现一次就是将来被认定传销的书面证据。运营端台账仍用「佣金」因为那是
+ * 内部对账口径，C 端一律说成「回馈」。
+ */
+const TX_TYPE_TEXT_MP = {
+  commission: '卖货回馈',
+  referral: '推荐奖励',
+  self_deduct: '自购抵扣',
+  buy_bonus: '购货赠送',
+  exchange: '换零钱',
+  refund_reverse: '退款收回',
+};
+
 /** 可被退款回收的来源类型（兑换消耗是支出，不在其列） */
 const REVOKABLE_TYPES = [TX_TYPE.COMMISSION, TX_TYPE.REFERRAL, TX_TYPE.SELF_DEDUCT, TX_TYPE.BUY_BONUS];
 
@@ -171,9 +187,10 @@ function credit(d, input) {
   // 解冻发生在定时扫描里，用户不会在看某个页面时「顺手发现」，
   // 不推这条消息，推广员永远不知道自己赚到了。
   // 幂等已由上面的 hasTx 保证，同单同来源不会重复提醒。
+  // 标题走 C 端文案（不说「佣金」，见 TX_TYPE_TEXT_MP 的注释）。
   notify.push(
     d, userId, notify.TYPE.FUND,
-    tx.typeText + ' 爱心值 +' + amount,
+    TX_TYPE_TEXT_MP[type] + ' 爱心值 +' + amount,
     '订单 ' + (tx.refNo || '本单') + ' 已按 1 元 = ' + loveRate +
       ' 爱心值折算入账，当前余额 ' + acc.balance +
       ' 爱心值。爱心值可在平台内兑换零钱或捐赠助残项目。'
@@ -259,7 +276,7 @@ function runDue(d, now) {
       baseFen: c.amountFen,
       loveRate: loveRateOf(d, c.orderNo),
       refNo: c.orderNo,
-      remark: '订单 ' + c.orderNo + (type === TX_TYPE.REFERRAL ? ' 推荐奖励解冻' : ' 佣金解冻'),
+      remark: '订单 ' + c.orderNo + (type === TX_TYPE.REFERRAL ? ' 推荐奖励解冻' : ' 回馈解冻'),
     });
     if (tx) out[type === TX_TYPE.REFERRAL ? 'referral' : 'commission'] += 1;
   });
@@ -423,6 +440,21 @@ function txView(t) {
   };
 }
 
+/**
+ * C 端流水视图：正文与备注一律换成爱心值口径
+ *
+ * 老流水的 typeText / remark 是入账当时写死的（带「佣金」二字），这里在视图层
+ * 归一到 C 端口径，不回改历史数据 —— 与「退款回收不改历史流水」同一个原则。
+ */
+function txViewMp(t) {
+  const v = txView(t);
+  v.typeText = TX_TYPE_TEXT_MP[t.type] || v.typeText;
+  v.remark = String(v.remark || '')
+    .replace(/佣金/g, '回馈')
+    .replace(/提现/g, '换零钱');
+  return v;
+}
+
 /** 我的流水（分页 + 按来源筛选） */
 function myRecords(d, userId, q) {
   let list = txsOf(d).filter(function (t) { return Number(t.userId) === Number(userId); });
@@ -431,8 +463,57 @@ function myRecords(d, userId, q) {
     list = list.filter(function (t) { return t.type === type; });
   }
   const page = rules.paginate(list, q && q.pageNum, q && q.pageSize);
-  page.list = page.list.map(txView);
+  page.list = page.list.map(txViewMp);
   return page;
+}
+
+/**
+ * 待入账爱心值：已经赚到、但还没写进余额的那部分
+ *
+ * 判定与 runDue 严格同源 —— 「该入的账没有对应流水」就是待入账。
+ * 不按 status / freezeUntil 推断，因为跑批有节拍差：刚过解冻点、还没轮到扫描的
+ * 那几分钟里，按状态判断会同时看到「冻结中 0」和「余额没涨」，凭空少一笔。
+ */
+function pendingOf(d, userId) {
+  const id = Number(userId || 0);
+  const out = { total: 0, commission: 0, referral: 0, selfDeduct: 0, buyBonus: 0, count: 0, nextFreezeAt: 0 };
+  if (!id) return out;
+
+  const done = {};
+  txsOf(d).forEach(function (t) {
+    if (t.direction !== DIRECTION.IN) return;
+    done[Number(t.userId) + '|' + t.type + '|' + t.refNo] = true;
+  });
+
+  const bump = function (key, amount, freezeUntil) {
+    out[key] += amount;
+    out.total += amount;
+    out.count += 1;
+    const at = Number(freezeUntil || 0);
+    if (at && (!out.nextFreezeAt || at < out.nextFreezeAt)) out.nextFreezeAt = at;
+  };
+
+  (d.commissionRecords || []).forEach(function (c) {
+    if (Number(c.toUserId) !== id) return;
+    if (Number(c.status) === BIZ.enums.commissionStatus.INVALID) return;
+    const type = c.shareRole === 'upline' ? TX_TYPE.REFERRAL : TX_TYPE.COMMISSION;
+    if (done[id + '|' + type + '|' + c.orderNo]) return;
+    bump(type === TX_TYPE.REFERRAL ? 'referral' : 'commission',
+      loveOfFen(c.amountFen, loveRateOf(d, c.orderNo)), c.freezeUntil);
+  });
+
+  (d.settlementSnapshots || []).forEach(function (s) {
+    if (Number(s.userId) !== id) return;
+    if (s.selfBuy && Number(s.subsidyFen) > 0 && !done[id + '|' + TX_TYPE.SELF_DEDUCT + '|' + s.orderNo]) {
+      bump('selfDeduct', loveOfFen(s.subsidyFen, loveRateOf(d, s.orderNo)), 0);
+    }
+    const bonusBp = Number(settlementConfig.effective(d, {}).config.buyLoveRateBp);
+    if (bonusBp > 0 && Number(s.amountFen) > 0 && !done[id + '|' + TX_TYPE.BUY_BONUS + '|' + s.orderNo]) {
+      bump('buyBonus', loveOfFen(Math.round(Number(s.amountFen) * bonusBp / 10000), loveRateOf(d, s.orderNo)), 0);
+    }
+  });
+
+  return out;
 }
 
 /** 运营端账户列表 */
@@ -530,6 +611,7 @@ function verify(d) {
 module.exports = {
   TX_TYPE: TX_TYPE,
   TX_TYPE_TEXT: TX_TYPE_TEXT,
+  TX_TYPE_TEXT_MP: TX_TYPE_TEXT_MP,
   DIRECTION: DIRECTION,
   DIRECTION_TEXT: DIRECTION_TEXT,
   loveOfFen: loveOfFen,
@@ -540,9 +622,11 @@ module.exports = {
   debit: debit,
   revokeByOrder: revokeByOrder,
   runDue: runDue,
+  pendingOf: pendingOf,
   REVOKABLE_TYPES: REVOKABLE_TYPES,
   summaryOf: summaryOf,
   txView: txView,
+  txViewMp: txViewMp,
   myRecords: myRecords,
   listAccounts: listAccounts,
   listTransactions: listTransactions,

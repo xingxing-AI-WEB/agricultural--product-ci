@@ -34,7 +34,7 @@ cd ../server && npm install && node tools/setup_mysql.js && node src/app.js
 
 ```bash
 python tools/verify.py            # 静态校验：语法/路由/组件/图标/资源/接口对齐
-node tools/smoke_mock.js          # 链路自测：买家主链路 + 故事流 + 农户侧 + 分销拆分 + 爱心值/自购抵扣（77 项断言）
+node tools/smoke_mock.js          # 链路自测：买家主链路 + 故事流 + 农户侧 + 我的小摊 + 爱心值/自购抵扣（80 项断言）
 node tools/e2e_backend.js         # 契约自测：用本工程真实 api/mp.js 打真实后端（39 项断言，需先起 server）
 python tools/render_preview.py    # 生成 preview/index.html（可浏览器直接打开，支持 ?page=N 看单页）
 python tools/shoot_preview.py     # 无头 Chrome 逐页截图到 preview/shots/
@@ -93,7 +93,7 @@ wx-app/
 │                                      order-list 订单 / order-detail 订单详情
 │                                    · 售后 1：refund-apply
 │                                    · 个人中心 5：mine 我的 / address-list+address-edit 地址 /
-│                                      message 消息中心 / distribute 我的分销
+│                                      message 消息中心 / distribute 我的小摊
 │                                    · 爱心值 1：love 我的爱心（TabBar 第二项）
 │                                    · 助残内容 2：farmer-list 助残专区 / farmer-story 农户故事（她的店）
 │                                    · 农户侧 4：farmer-center 农户中心 / farmer-apply 农户认证 /
@@ -108,7 +108,7 @@ wx-app/
 ```
 
 规模：50 个 js / 34 个 json / 22 个页面（各 4 文件）/ 6 个公共组件 / 49 个接口 ↔ 49 条 Mock 路由（同一份契约由 `server/` 真实实现）。
-页面分五类：**交易主链 9 页**（含支付成功凭证、售后）+ **个人中心 6 页**（含「我的分销」「我的爱心」）+ **助残内容 2 页** + **农户侧 4 页** + **说明 1 页**（关于我们），合计 22 页。
+页面分五类：**交易主链 9 页**（含支付成功凭证、售后）+ **个人中心 6 页**（含「我的小摊」「我的爱心」）+ **助残内容 2 页** + **农户侧 4 页** + **说明 1 页**（关于我们），合计 22 页。
 
 ---
 
@@ -152,7 +152,7 @@ wx-app/
 
 ```bash
 python tools/verify.py            # 必须「全部校验通过 ✅」
-node tools/smoke_mock.js          # 必须「全部通过 ✅ 共 77 项断言」（Mock 层）
+node tools/smoke_mock.js          # 必须「全部通过 ✅ 共 80 项断言」（Mock 层）
 node tools/e2e_backend.js         # 必须「全部通过 ✅ 共 39 项断言」（真实后端契约，需先起 server）
 python tools/render_preview.py    # 必须「全部页面渲染自检通过 ✅」
 ```

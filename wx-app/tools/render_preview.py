@@ -656,7 +656,7 @@ PAGE_DATA = {
                     {'key': 'all', 'name': '全部订单', 'icon': 'file-text'}],
         'functions': [
             {'key': 'love', 'name': '我的爱心值', 'icon': 'star', 'bg': '#FDF6E3', 'color': 'gold'},
-            {'key': 'distribute', 'name': '邀请与佣金', 'icon': 'gift', 'bg': '#E4F1E9', 'color': 'green'},
+            {'key': 'distribute', 'name': '我的小摊', 'icon': 'gift', 'bg': '#E4F1E9', 'color': 'green'},
             {'key': 'message', 'name': '消息中心', 'icon': 'bell', 'bg': '#E8F1FB', 'color': 'green'},
             {'key': 'address', 'name': '收货地址', 'icon': 'location', 'bg': '#E4F1E9', 'color': 'green'},
             {'key': 'charity', 'name': '助残帮扶', 'icon': 'shield', 'bg': '#FBEEDD', 'color': 'green'},
@@ -948,48 +948,38 @@ PAGE_DATA['pages/pay-result-pending/index'] = dict(
     configured=False, farmerIncomeText='', hasPromoter=False, promoterLove=None,
 )
 
-# 我的分销（M4 / T7 后口径）：
-# 比例来自结算配置层（示例 20%），withdrawEnabled 恒为 false —— 单轨下佣金不发现金，
-# 解冻时按汇率折算爱心值，所以这里也绝不渲染提现按钮。
+# 我的小摊（原型 v2 第一屏 + 第二屏合并）：
+# 全页只谈爱心值，不谈钱；比例来自结算配置层（示例 20%），
+# 换零钱/捐赠属批次 3，页面只出占位提示，不渲染任何提现入口。
 PAGE_DATA['pages/distribute/index'] = {
     'loading': False, 'failed': False, 'submitting': False,
+    'monthInText': '4,860', 'balanceText': '5,596', 'yuanText': '559.60', 'loveRate': 10,
+    'monthOrderCount': 28, 'pendingLoveText': '512', 'pendingCount': 2,
+    'nextFreezeText': '5 天后到账', 'inviteeCount': 6,
+    'earnTotalText': '4,860', 'earnSelfText': '4,480', 'earnSelfCount': 28,
+    'earnReferralText': '380', 'earnReferralCount': 3,
+    'earnDeductText': '0', 'earnDeductCount': 0,
+    'shareGoods': [
+        {'goodsId': 3101, 'name': '王秀兰 · 手工晒萝卜干', 'mainImage': '/assets/img/goods-1.png',
+         'priceFen': 2560, 'priceText': '25.60', 'love': 512, 'loveText': '512',
+         'loveLabel': '成交约 512 爱心值', 'poolRateText': '20%'},
+        {'goodsId': 3102, 'name': '咸水湖小米 · 当季新米', 'mainImage': '/assets/img/goods-2.png',
+         'priceFen': 3800, 'priceText': '38.00', 'love': 760, 'loveText': '760',
+         'loveLabel': '成交约 760 爱心值', 'poolRateText': '20%'},
+    ],
     'inviteCode': '8FUJCR', 'bound': True,
     'inviterNickname': '爱心用户 1234', 'inviterBindTimeText': '2026-09-20 14:32',
-    'inviteCount': 3, 'nextFreezeText': '5 天后解冻',
-    'rateText': '20%', 'rateConfigured': True, 'loveRate': 10,
-    'levelText': '一级', 'freezeDaysText': '7',
-    'rulesNote': '一级分销，订单完成后佣金冻结 7 天；佣金不发现金，解冻时折算爱心值。',
-    'totalText': '18.60', 'frozenText': '12.75', 'frozenCount': 2,
-    'withdrawableText': '5.85', 'invalidText': '0.00', 'withdrawEnabled': False,
-    'showBind': False, 'inputCode': '',
-    'invites': [
-        {'userId': 21, 'nickname': '爱心用户 9021', 'bindTimeText': '2026-09-21 10:02',
-         'orderCount': 4, 'amountText': '12.75', 'statusText': '正常'},
-        {'userId': 22, 'nickname': '爱心用户 9022', 'bindTimeText': '2026-09-25 19:41',
-         'orderCount': 2, 'amountText': '5.85', 'statusText': '正常'},
-        {'userId': 23, 'nickname': '爱心用户 9023', 'bindTimeText': '2026-10-02 08:15',
-         'orderCount': 0, 'amountText': '0.00', 'statusText': '正常'},
+    'inputCode': '', 'showBind': False,
+    'recent': [
+        {'id': 9, 'typeText': '卖货回馈', 'remark': '订单 20261020154403 回馈解冻',
+         'amountText': '585', 'out': False},
+        {'id': 8, 'typeText': '推荐奖励', 'remark': '你推荐的人成交，推荐奖励折算',
+         'amountText': '120', 'out': False},
+        {'id': 7, 'typeText': '退款收回', 'remark': '订单 20261018153921 退款收回',
+         'amountText': '160', 'out': True},
     ],
-    'tabs': [{'key': 'all', 'name': '全部'}, {'key': '0', 'name': '冻结中'},
-             {'key': '1', 'name': '已解冻'}, {'key': '3', 'name': '已失效'}],
-    'tab': 'all', 'pageNum': 1, 'hasMore': True, 'listLoading': False,
-    'list': [
-        {'id': 4, 'orderNo': '20261011103812', 'typeName': '分销佣金',
-         'shareRoleText': '推广份额', 'amountText': '7.88',
-         'baseText': '157.60', 'rate': 0.2, 'rateText': '20%', 'status': 0,
-         'statusText': '冻结中', 'statusClass': 'dp-tag-amber',
-         'freezeUntilText': '2026-10-18 10:38', 'createTime': '2026-10-11 10:38:22'},
-        {'id': 3, 'orderNo': '20261009142255', 'typeName': '分销佣金',
-         'shareRoleText': '推荐奖励', 'amountText': '4.87',
-         'baseText': '97.40', 'rate': 0.2, 'rateText': '20%', 'status': 0,
-         'statusText': '冻结中', 'statusClass': 'dp-tag-amber',
-         'freezeUntilText': '2026-10-16 14:22', 'createTime': '2026-10-09 14:22:40'},
-        {'id': 2, 'orderNo': '20260930090511', 'typeName': '分销佣金',
-         'shareRoleText': '推广份额', 'amountText': '5.85',
-         'baseText': '117.00', 'rate': 0.2, 'rateText': '20%', 'status': 1,
-         'statusText': '已解冻', 'statusClass': 'dp-tag-green',
-         'freezeUntilText': '', 'createTime': '2026-09-30 09:05:12'},
-    ],
+    'rateText': '20%', 'rateConfigured': True, 'freezeDaysText': '7',
+    'rulesNote': '推荐关系只有一层：你直接推荐的人成交，回馈归你；他们再推荐的人，与你无关。',
 }
 
 # 我的爱心值（v0.5）：数值取自 mock/love.js 的种子流水，
@@ -1111,6 +1101,23 @@ PAGE_DATA['pages/refund-apply/index'] = {
     },
 }
 
+# 小摊的未配置 + 未绑定态：比例没配时分享位显示「比例待配置」，
+# 未绑定时显示「填推荐码」。默认态这两块 UI 都不出现，必须单独出一帧。
+PAGE_DATA['pages/stall-noconfig/index'] = dict(
+    PAGE_DATA['pages/distribute/index'],
+    bound=False, inviterNickname='', inviterBindTimeText='',
+    rateText='未配置', rateConfigured=False,
+    pendingLoveText='0', pendingCount=0, nextFreezeText='',
+    earnTotalText='0', earnSelfText='0', earnSelfCount=0,
+    earnReferralText='0', earnReferralCount=0,
+    recent=[],
+    shareGoods=[
+        {'goodsId': 3101, 'name': '王秀兰 · 手工晒萝卜干', 'mainImage': '/assets/img/goods-1.png',
+         'priceFen': 2560, 'priceText': '25.60', 'love': None, 'loveText': '',
+         'loveLabel': '比例待配置', 'poolRateText': ''},
+    ],
+)
+
 # 故事流空态：所有农户都没在售商品。默认态永远不会走这条分支，
 # 不给第二份数据，「暂时还没有故事」这屏就没人核对过。
 PAGE_DATA['pages/home-empty/index'] = dict(
@@ -1140,7 +1147,7 @@ PAGE_LABELS = {
     'pages/address-edit/index': '编辑地址', 'pages/message/index': '消息中心',
     'pages/farmer-center/index': '农户中心', 'pages/farmer-apply/index': '农户认证',
     'pages/farmer-income/index': '收益账单', 'pages/farmer-material-log/index': '材料访问记录',
-    'pages/distribute/index': '我的分销',
+    'pages/distribute/index': '我的小摊',
     'pages/love/index': '我的爱心',
     'pages/about/index': '关于我们',
 }
@@ -1164,6 +1171,9 @@ EXTRA_STATES = [
     # 结算配置未就绪时的凭证：金额整块换成「配置生效后自动计算」，默认态看不到
     ('pages/pay-result-pending/index', '助农凭证·未配置',
      'pages/pay-result/index'),
+    # 小摊未配置 + 未绑定：「比例待配置」「填推荐码」两块只在降级态出现
+    ('pages/stall-noconfig/index', '我的小摊·未配置',
+     'pages/distribute/index'),
 ]
 
 # 结构天生就短的页面：表单、单一列表、纯提示页。用 1500B 阈值量它们没有意义，

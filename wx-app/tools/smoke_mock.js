@@ -547,7 +547,9 @@ const VALID = {
   const recsA = await call('GET', '/api/mp/distribute/records', { pageNum: 1, pageSize: 20 });
   assert.strictEqual(recsA.data.total, 1, 'A 应有 1 条佣金');
   assert.strictEqual(recsA.data.list[0].statusText, '冻结中');
-  assert.strictEqual(recsA.data.list[0].typeName, '分销佣金');
+  // C 端文案红线：不说「佣金」；同一笔记录在运营端台账仍叫「分销佣金」
+  assert.strictEqual(recsA.data.list[0].typeName, '卖货回馈');
+  assert.ok(recsA.data.list[0].amountLove > 0, 'C 端应直接给爱心值金额，前端不自己换算');
   assert.ok(recsA.data.list[0].freezeUntilText, '应给出解冻时间');
   ok('A 侧佣金流水：¥' + (recsA.data.list[0].amountFen / 100).toFixed(2) + ' / ' +
     recsA.data.list[0].statusText + ' / ' + recsA.data.list[0].freezeUntilText + ' 解冻');
@@ -572,6 +574,37 @@ const VALID = {
   assert.strictEqual(sumA.withdrawEnabled, false, '单轨下必须标明不发现金');
   assert.strictEqual(sumA.rateText, '20%', '汇总里的比例应来自配置层');
   ok('佣金汇总：冻结 ¥' + (sumA.frozenFen / 100).toFixed(2) + ' / 已解冻 ¥0.00 / 20% / withdrawEnabled=false');
+
+  // 4.12 我的小摊：爱心值口径 + 三个数 + 收益构成 + 去分享
+  //      d.user 此刻是 A（4.9 切的），A 有 1 笔冻结中的回馈
+  const stall = await call('GET', '/api/mp/distribute/me');
+  const expectLove = Math.round(cm.amountFen * 10 / 100);
+  assert.strictEqual(stall.data.stall.pendingLove, expectLove, '待入账爱心值 = 冻结份额 × 汇率');
+  assert.strictEqual(stall.data.stall.pendingCount, 1, '待入账应为 1 笔');
+  assert.ok(stall.data.stall.monthOrderCount >= 1, '本月成交应含 B 这一单');
+  assert.strictEqual(stall.data.love.loveRate, 10);
+  assert.ok(stall.data.shareGoods.length > 0, '应能拉到可分享的在售商品');
+  assert.ok(stall.data.shareGoods.every(function (g) { return g.love === null || g.love > 0; }),
+    '预计爱心值要么是正数要么是 null（比例未配置），不能是 0 或负数');
+  ok('小摊：待入账 ' + stall.data.stall.pendingLove + ' 爱心值 / 可分享 ' +
+    stall.data.shareGoods.length + ' 款 / 本月成交 ' + stall.data.stall.monthOrderCount + ' 单');
+
+  // 文案红线（原型 v2）：卖货人端全站不得出现这些词 —— 直接扫整个响应体
+  const stallRaw = JSON.stringify(stall.data);
+  ['佣金', '返利', '代理', '上级', '下级', '团队', '层级', '下线', '提现'].forEach(function (w) {
+    assert.ok(stallRaw.indexOf(w) === -1, '小摊接口不应出现「' + w + '」');
+  });
+  ok('小摊接口全文无红线词（佣金 / 返利 / 代理 / 上级 / 下级 / 团队 / 层级 / 下线 / 提现）');
+
+  // 4.13 运营端还没配比例时：预计爱心值必须是 null，页面显示「比例待配置」
+  const SET = require(path.join(__dirname, '..', 'mock', 'settlement.js'));
+  SET.setConfigured(false);
+  const stallEmpty = await call('GET', '/api/mp/distribute/me');
+  assert.strictEqual(stallEmpty.data.rules.rateText, '未配置');
+  assert.ok(stallEmpty.data.shareGoods.every(function (g) { return g.love === null; }),
+    '比例未配置时不得给出一个猜的预计爱心值');
+  ok('比例未配置：分享位全部返回 null（不猜数），规则文案显示「未配置」');
+  SET.setConfigured(true);
 
   // 4.12 冻结到期 → 转已解冻（只转状态，不打款）
   const rec0 = mock._db().commissionRecords[0];

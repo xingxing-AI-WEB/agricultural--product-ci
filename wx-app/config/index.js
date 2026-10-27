@@ -164,13 +164,18 @@ config.LOVE = {
   EXCHANGE_TIP: '兑换功能即将开放，届时可换零钱或捐给助残项目',
   /** 流水来源/去向类型（与后端 love_transactions.type 枚举一一对应） */
   TYPES: {
-    commission: { text: '卖货佣金', desc: '订单确认收货后佣金解冻折算', tone: 'green' },
-    referral: { text: '推荐奖励', desc: '直属上级的推荐奖励折算', tone: 'green' },
-    self_deduct: { text: '自购抵扣', desc: '复购自购时佣金池抵货款，同额折算', tone: 'amber' },
-    buy_bonus: { text: '买货赠送', desc: '活动期间买货额外赠送', tone: 'amber' },
-    exchange: { text: '兑换', desc: '兑换零钱 / 公益捐赠', tone: 'ink' },
+    /*
+     * C 端文案一律不说「佣金」：原型 v2 的红线是「卖货人端全站不得出现
+     * 佣金 / 返利 / 代理 / 上级 / 下级 / 团队 / 层级 / 下线」。
+     * 运营端台账仍叫「佣金」（内部对账口径），两端文案分开。
+     */
+    commission: { text: '卖货回馈', desc: '订单确认收货后解冻折算', tone: 'green' },
+    referral: { text: '推荐奖励', desc: '你推荐的人成交后折算', tone: 'green' },
+    self_deduct: { text: '自购抵扣', desc: '复购自购时抵扣货款的部分同额折算', tone: 'amber' },
+    buy_bonus: { text: '购货赠送', desc: '活动期间买货额外赠送', tone: 'amber' },
+    exchange: { text: '换零钱', desc: '换零钱 / 公益捐赠', tone: 'ink' },
     // 退款回收：客户 2026-10-26 拍板，退款时把已发放的爱心值收回（追加支出流水，不改历史）
-    refund_reverse: { text: '退款回收', desc: '订单退款，已发放的爱心值收回', tone: 'ink' },
+    refund_reverse: { text: '退款收回', desc: '订单退款，已发放的爱心值收回', tone: 'ink' },
   },
   /** 方向：1 收入 / -1 支出（与 server/src/loveValue.js 的 DIRECTION 同值，无负数冲正） */
   DIRECTION: { IN: 1, OUT: -1 },

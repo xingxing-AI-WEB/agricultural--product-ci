@@ -18,12 +18,15 @@ App({
     systemInfo: null,
   },
 
-  onLaunch: function () {
+  onLaunch: function (options) {
     this.initSystemInfo();
+    this.captureInviteCode(options);
     this.initLogin();
   },
 
-  onShow: function () {
+  onShow: function (options) {
+    // 热启动从分享卡片进来时也要接住推荐码（冷启动在 onLaunch 里已处理）
+    this.captureInviteCode(options);
     this.refreshOrderBadges();
   },
 
@@ -65,6 +68,57 @@ App({
         if (profile) userStore.setProfile(profile);
         self.refreshOrderBadges();
         self.refreshUnread();
+        // 登录后才能调带鉴权的接口，推荐码只能在这之后绑定
+        return self.consumeInviteCode();
+      });
+  },
+
+  /**
+   * 接住分享链接里的推荐码
+   *
+   * 卖货人分享出去的商品卡片带 inviteCode，朋友点进来如果什么都不做，
+   * 这条链路就是断的 —— 对方成交了也不会有任何回馈，卖货人白分享。
+   * 这里只负责「落到本地」，绑定放在登录成功之后（接口要鉴权）。
+   */
+  captureInviteCode: function (options) {
+    const q = (options && options.query) || {};
+    const raw = String(q.inviteCode || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+    if (raw.length !== 6) return;
+    try {
+      wx.setStorageSync('pendingInviteCode', raw);
+    } catch (e) {}
+  },
+
+  /**
+   * 消费本地暂存的推荐码：绑定一级推荐关系（永久，只绑一次）
+   *
+   * 兜住三种必然失败的情况，都不打扰用户：
+   *   ① 自己点开自己的分享 —— 后端拒（不能填自己的推荐码）
+   *   ② 已经绑过别人 —— 后端拒（关系固定，不可更改）
+   *   ③ 码对应的账号已停用 —— 后端拒
+   * 无论成败都清掉暂存，避免每次启动都重试一遍。
+   */
+  consumeInviteCode: function () {
+    let code = '';
+    try {
+      code = wx.getStorageSync('pendingInviteCode') || '';
+    } catch (e) {
+      code = '';
+    }
+    if (!code) return Promise.resolve(null);
+    try {
+      wx.removeStorageSync('pendingInviteCode');
+    } catch (e) {}
+
+    return api
+      .bindDistributeInvite({ inviteCode: code })
+      .then(function () {
+        // 绑成功了要说一声：关系是永久的，用户有权知道它什么时候建立的
+        wx.showToast({ title: '已绑定好友的推荐码', icon: 'none' });
+        return true;
+      })
+      .catch(function () {
+        return null;
       });
   },
 

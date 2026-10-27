@@ -460,7 +460,9 @@ function mkOrder(no, userId, receiveDaysAgo) {
 
     const recs = await call('GET', '/api/mp/love/records', null, mpToken, { pageNum: 1, pageSize: 10 });
     assert.strictEqual(recs.total, 1, '流水应 1 条');
-    assert.strictEqual(recs.list[0].typeText, '卖货佣金');
+    // C 端文案红线：不说「佣金」，同一笔流水在运营端台账仍是「卖货佣金」
+    assert.strictEqual(recs.list[0].typeText, '卖货回馈');
+    assert.ok(!/佣金/.test(recs.list[0].remark || ''), 'C 端备注不应出现「佣金」：' + recs.list[0].remark);
     assert.strictEqual(recs.list[0].directionText, '收入');
     const recsEmpty = await call('GET', '/api/mp/love/records', null, mpToken, { type: 'exchange' });
     assert.strictEqual(recsEmpty.total, 0, '按来源筛选应生效');

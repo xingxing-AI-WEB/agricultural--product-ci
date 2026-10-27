@@ -23,7 +23,7 @@ const LOVE = config.LOVE;
 
 const TABS = [
   { key: 'all', name: '全部' },
-  { key: 'commission', name: '卖货佣金' },
+  { key: 'commission', name: '卖货回馈' },
   { key: 'referral', name: '推荐奖励' },
   { key: 'self_deduct', name: '自购抵扣' },
 ];

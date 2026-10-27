@@ -32,7 +32,7 @@ Page({
        * 见《小程序端-待确认项与评审说明》事项 1（方案 B），此处按方案 B 落地。
        */
       { key: 'love', name: '我的爱心值', icon: 'star', bg: '#FDF6E3', color: 'gold', url: '/pages/love/index' },
-      { key: 'distribute', name: '邀请与佣金', icon: 'gift', bg: '#E4F1E9', color: 'green', url: '/pages/distribute/index' },
+      { key: 'distribute', name: '我的小摊', icon: 'gift', bg: '#E4F1E9', color: 'green', url: '/pages/distribute/index' },
       /*
        * 消息中心：设计稿只给了首页铃铛一个入口，但「我的」是用户最常停留的页面，
        * 爱心值到账提醒（fund 类站内信）如果只能从首页进，等于没有入口。

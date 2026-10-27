@@ -938,17 +938,22 @@ const routes = {
   },
 
   /* ---------------- v0.4 M4 一级分销（只记账） ---------------- */
+  /**
+   * 我的小摊：与后端 server/src/routes/mp.distribute.js 的 /distribute/me 同构
+   * 全页只谈爱心值，金额（分）不出现在 C 端响应里；比例未配置时 love = null。
+   */
   'GET /api/mp/distribute/me': function () {
     sweep();
     const d = load();
-    const me = d.user || {};
     const self = DIST.ensureDistributor(d);
     const summary = DIST.summaryOf(d, self.userId);
     const invites = d.distributors.filter(function (x) {
       return x.inviterUserId === self.userId && x.status === 1;
     });
     const now = Date.now();
-    save();
+
+    const love = LOVE.summaryOf(d, self.userId);
+    const pending = LOVE.pendingOf(d, self.userId);
 
     let inviter = null;
     if (self.inviterUserId) {
@@ -961,33 +966,94 @@ const routes = {
       }
     }
 
+    // 三个数①：本月我带来的有效订单（已支付且未取消/未退款）
+    const monthKey = util.formatTime(now, 'YYYY-MM');
+    const DONE_STATUS = [1, 2, 3, 5];
+    const monthOrderCount = (d.orders || []).filter(function (o) {
+      return Number(o.inviterUserId) === Number(self.userId) &&
+        DONE_STATUS.indexOf(Number(o.status)) > -1 &&
+        util.formatTime(o.createTime, 'YYYY-MM') === monthKey;
+    }).length;
+
+    // 三个数②：待入账（冻结中 + 到点未跑批）
     let nextFreezeText = '';
-    const frozen = d.commissionRecords.filter(function (c) {
-      return c.toUserId === self.userId && c.status === 0 && c.freezeUntil;
-    }).sort(function (a, b) { return a.freezeUntil - b.freezeUntil; })[0];
-    if (frozen) {
-      const days = Math.max(0, Math.ceil((frozen.freezeUntil - now) / 86400000));
-      nextFreezeText = days > 0 ? days + ' 天后解冻' : '即将解冻';
+    if (pending.nextFreezeAt) {
+      const days = Math.max(0, Math.ceil((pending.nextFreezeAt - now) / 86400000));
+      nextFreezeText = days > 0 ? days + ' 天后到账' : '即将到账';
     }
 
+    // 收益构成（近 30 天已入账）：按流水来源分组
+    const since = util.formatTime(now - 30 * 86400000, 'YYYY-MM-DD HH:mm:ss');
+    const recent = (d.loveTransactions || []).filter(function (t) {
+      return Number(t.userId) === Number(self.userId) &&
+        t.direction === LOVE.DIRECTION.IN &&
+        String(t.createTime) >= since;
+    });
+    const bucket = function (type) {
+      const rows = recent.filter(function (t) { return t.type === type; });
+      const refs = {};
+      rows.forEach(function (t) { refs[t.refNo || ('id' + t.id)] = true; });
+      return {
+        love: rows.reduce(function (s, t) { return s + Number(t.amount || 0); }, 0),
+        count: Object.keys(refs).length,
+      };
+    };
+    const selfB = bucket('commission');
+    const refB = bucket('referral');
+    const dedB = bucket('self_deduct');
+
     const D = config.const.DIST;
+    const rateText = SET.promoterRateText();
+    save();
+
     return ok({
       inviteCode: self.inviteCode,
       inviter: inviter,
       bound: !!self.inviterUserId,
       inviteCount: invites.length,
-      nextFreezeText: nextFreezeText,
+
+      love: {
+        balance: love.balance,
+        monthIn: love.monthIn,
+        totalIn: love.totalIn,
+        totalOut: love.totalOut,
+        loveRate: love.loveRate,
+        yuanText: love.loveRate > 0 ? (love.balance / love.loveRate).toFixed(2) : '0.00',
+        exchangeEnabled: love.exchangeEnabled,
+        records: love.records,
+      },
+
+      stall: {
+        monthOrderCount: monthOrderCount,
+        inviteeCount: invites.length,
+        pendingLove: pending.total,
+        pendingCount: pending.count,
+        nextFreezeText: nextFreezeText,
+      },
+
+      earn30: {
+        days: 30,
+        selfLove: selfB.love,
+        selfCount: selfB.count,
+        referralLove: refB.love,
+        referralCount: refB.count,
+        selfDeductLove: dedB.love,
+        selfDeductCount: dedB.count,
+        total: selfB.love + refB.love + dedB.love,
+      },
+
+      shareGoods: DIST.shareGoodsOf(d, self, 4),
+
       summary: summary,
       rules: {
         // 比例来自结算配置层（运营端填写）；未配置时「未配置」，不兜默认值
-        rateText: SET.promoterRateText(),
+        rateText: rateText,
         rateConfigured: SET.isConfigured(),
         level: D.LEVEL,
         freezeDays: SET.settleDays() || D.FREEZE_DAYS,
-        baseText: '商品实付金额（不含运费）',
         loveRate: SET.loveRate(),
-        note: '一级分销：佣金在订单完成后冻结 ' + (SET.settleDays() || D.FREEZE_DAYS) +
-          ' 天，解冻后按 1 元 = ' + SET.loveRate() + ' 爱心值折算（不发现金）。',
+        baseText: '商品实付金额（不含运费）',
+        note: '推荐关系只有一层：你直接推荐的人成交，回馈归你；他们再推荐的人，与你无关。',
       },
     });
   },
@@ -1003,6 +1069,9 @@ const routes = {
       });
       const valid = comms.filter(function (c) { return c.status !== 3; });
       const amountFen = valid.reduce(function (s, c) { return s + c.amountFen; }, 0);
+      const amountLove = valid.reduce(function (s, c) {
+        return s + LOVE.loveOfFen(c.amountFen, LOVE.loveRateOf(d, c.orderNo));
+      }, 0);
       return {
         userId: x.userId,
         nickname: '爱心用户 ' + String(x.userId).slice(-4),
@@ -1010,6 +1079,8 @@ const routes = {
         orderCount: comms.length,
         amountFen: amountFen,
         amountText: (amountFen / 100).toFixed(2),
+        // C 端只展示爱心值，金额留给内部对账
+        amountLove: amountLove,
         statusText: Number(x.status) === 1 ? '正常' : '已停用',
       };
     });
@@ -1027,7 +1098,7 @@ const routes = {
     }
     list.sort(function (a, b) { return b.id - a.id; });
     const page = paginate(list, q.pageNum, Number(q.pageSize) || 10);
-    page.list = page.list.map(DIST.commissionView);
+    page.list = page.list.map(function (c) { return DIST.commissionViewMp(d, c); });
     page.summary = DIST.summaryOf(d, self.userId);
     save();
     return ok(page);

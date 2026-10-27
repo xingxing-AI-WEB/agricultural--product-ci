@@ -1,16 +1,16 @@
 <view class="page">
-  <nav-bar mode="title" title="我的分销" back="{{true}}" bg="#FFFFFF" />
+  <nav-bar mode="title" title="我的小摊" back="{{true}}" bg="#FFFFFF" />
 
-  <view wx:if="{{loading}}" class="dp-body">
-    <view class="dp-sk sk"></view>
-    <view class="dp-sk dp-sk-sm sk"></view>
+  <view wx:if="{{loading}}" class="st-body">
+    <view class="st-sk st-sk-card sk"></view>
+    <view class="st-sk sk"></view>
   </view>
 
-  <view wx:elif="{{failed}}" class="dp-body">
+  <view wx:elif="{{failed}}" class="st-body">
     <empty
       icon="warn"
       iconColor="ink3"
-      text="分销信息加载失败"
+      text="小摊加载失败"
       desc="请检查网络后重试"
       actionText="重新加载"
       bind:action="onRetry"
@@ -18,133 +18,165 @@
   </view>
 
   <block wx:else>
-    <!-- 佣金汇总卡 -->
-    <view class="dp-sum">
-      <view class="dp-sum-lb">累计佣金（元）</view>
-      <view class="dp-sum-n serif">{{totalText}}</view>
-      <view class="dp-sum-sub">{{levelText}}分销 · 佣金池 {{rateText}} · 确认收货后冻结 {{freezeDaysText}} 天</view>
-      <view class="dp-sum-grid">
-        <view class="dp-sum-it">
-          <view class="dp-sum-v">{{frozenText}}</view>
-          <view class="dp-sum-k">冻结中</view>
-        </view>
-        <view class="dp-sum-it">
-          <view class="dp-sum-v">{{withdrawableText}}</view>
-          <view class="dp-sum-k">已解冻</view>
-        </view>
-        <view class="dp-sum-it">
-          <view class="dp-sum-v">{{invalidText}}</view>
-          <view class="dp-sum-k">已失效</view>
-        </view>
+    <!-- 爱心值卡：这一页唯一的主角 -->
+    <view class="st-card">
+      <view class="st-card-lb">本月爱心值</view>
+      <view class="st-card-n">
+        <text class="st-card-v serif">{{monthInText}}</text>
+        <view class="st-card-ic ic ic-star-gold"></view>
       </view>
-      <!-- 单轨：佣金份额不发现金，解冻时折算爱心值。这里不设任何提现入口（连隐藏分支也不留） -->
-      <view class="dp-sum-lock">佣金不发现金：解冻时按 1 元 = {{loveRate}} 爱心值计入爱心账户</view>
-    </view>
-
-    <!-- 我的邀请码 -->
-    <view class="dp-code">
-      <view class="dp-code-lb">我的邀请码</view>
-      <view class="dp-code-v serif">{{inviteCode}}</view>
-      <view class="dp-code-btn" bindtap="onCopyCode">复制邀请码</view>
-      <view class="dp-code-tip">好友输入该邀请码后即与你建立一级邀请关系</view>
-    </view>
-
-    <!-- 我的邀请人 -->
-    <view class="dp-card">
-      <view class="dp-card-t">我的邀请人</view>
-      <view wx:if="{{bound}}" class="dp-inv">
-        <view class="dp-inv-n">{{inviterNickname}}</view>
-        <view class="dp-inv-d">绑定于 {{inviterBindTimeText}} · 关系已固定，不可更改</view>
-      </view>
-      <view wx:else class="dp-inv">
-        <view class="dp-inv-d">还没有邀请人。填写好友邀请码即可绑定，绑定后永久有效。</view>
-        <view class="dp-inv-btn" bindtap="onOpenBind">填写邀请码</view>
+      <view class="st-card-sub">余额 {{balanceText}} · 约合 ¥{{yuanText}}</view>
+      <view class="st-card-btns">
+        <view class="st-card-btn" bindtap="onExchange">换零钱</view>
+        <view class="st-card-btn" bindtap="onDonate">捐赠</view>
       </view>
     </view>
 
-    <!-- 我邀请的人 -->
-    <view wx:if="{{invites.length}}" class="dp-card">
-      <view class="dp-card-t">我邀请的人（{{invites.length}}）</view>
-      <view wx:for="{{invites}}" wx:key="userId" class="dp-inv-item">
-        <view class="dp-inv-item-l">
-          <view class="dp-inv-item-n">{{item.nickname}}</view>
-          <view class="dp-inv-item-d">{{item.bindTimeText}} 绑定 · {{item.orderCount}} 笔佣金</view>
-        </view>
-        <view class="dp-inv-item-r">+{{item.amountText}}</view>
+    <!-- 三个数：只回答「我帮成了多少」 -->
+    <view class="st-nums">
+      <view class="st-num">
+        <view class="st-num-v">{{monthOrderCount}}</view>
+        <view class="st-num-k">本月成交</view>
+      </view>
+      <view class="st-num">
+        <view class="st-num-v">{{pendingLoveText}}</view>
+        <view class="st-num-k">待入账爱心值</view>
+      </view>
+      <view class="st-num">
+        <view class="st-num-v">{{inviteeCount}}</view>
+        <view class="st-num-k">我推荐的人</view>
       </view>
     </view>
-
-    <!-- 佣金流水 -->
-    <view class="dp-tabs">
-      <view
-        wx:for="{{tabs}}"
-        wx:key="key"
-        class="dp-tab {{tab === item.key ? 'on' : ''}}"
-        data-key="{{item.key}}"
-        bindtap="onTabTap"
-      >{{item.name}}</view>
+    <view wx:if="{{nextFreezeText}}" class="st-tip">
+      <view class="ic ic-clock-ink3 st-tip-ic"></view>
+      <text>{{nextFreezeText}}，确认收货后满 {{freezeDaysText}} 天自动入账</text>
     </view>
 
-    <view class="dp-list">
-      <view wx:if="{{!list.length}}" class="dp-empty">
-        <empty
-          icon="order"
-          iconColor="ink3"
-          text="暂无佣金记录"
-          desc="好友完成订单后，佣金会出现在这里"
-        />
+    <!-- 去分享 -->
+    <view class="st-sec">
+      <view class="st-sec-hd">
+        <text class="st-sec-t">去分享</text>
+        <text class="st-sec-sub">好友成交，你也有回馈</text>
       </view>
-      <view wx:for="{{list}}" wx:key="id" class="dp-item">
-        <view class="dp-item-hd">
-          <view class="dp-item-t">
-            {{item.typeName}}
-            <text wx:if="{{item.shareRoleText}}" class="dp-item-role">{{item.shareRoleText}}</text>
-          </view>
-          <view class="dp-item-amt">+{{item.amountText}}</view>
-        </view>
-        <view class="dp-item-meta">
-          <text>订单 {{item.orderNo}}</text>
-          <text class="dp-item-dot">·</text>
-          <text>商品金额 ¥{{item.baseText}} × {{item.rateText}}</text>
-        </view>
-        <view class="dp-item-ft">
-          <view class="dp-item-tag {{item.statusClass}}">{{item.statusText}}</view>
-          <view class="dp-item-date">
-            {{item.status === 0 ? (item.freezeUntilText + ' 解冻') : item.createTime}}
+
+      <view wx:if="{{!shareGoods.length}}" class="st-lite">暂时没有可分享的商品</view>
+
+      <view wx:for="{{shareGoods}}" wx:key="goodsId" class="st-good">
+        <image class="st-good-img" src="{{item.mainImage}}" mode="aspectFill" lazy-load />
+        <view class="st-good-bd">
+          <view class="st-good-n">{{item.name}}</view>
+          <view class="st-good-d">
+            <text class="st-good-price">¥{{item.priceText}}</text>
+            <text class="st-good-love {{item.love === null ? 'is-pending' : ''}}">{{item.loveLabel}}</text>
           </view>
         </view>
+        <button
+          class="st-good-btn"
+          open-type="share"
+          data-id="{{item.goodsId}}"
+          bindtap="onShareGoods"
+        >分享</button>
       </view>
-      <view wx:if="{{list.length && !hasMore}}" class="dp-more">没有更多了</view>
     </view>
 
-    <!-- 规则说明 -->
-    <view class="dp-note">
-      <view class="dp-note-p">· {{rulesNote}}</view>
-      <view class="dp-note-p">· 计佣基数为商品金额（不含配送费），比例取自平台结算配置，成交时定格，事后调整不影响历史订单。</view>
-      <view class="dp-note-p">· 佣金池归属只有一层：我有推荐人时，按平台配置的推荐奖励比例分给推荐人，其余归我；我没有推荐人时全部归我。自购复购时佣金池直接抵扣货款，不再发放。</view>
-      <view class="dp-note-p">· 佣金不发现金：解冻时按 1 元 = {{loveRate}} 爱心值折算入账，可在「我的爱心值」查看；兑换功能即将开放。</view>
-      <view class="dp-note-p">· 邀请关系一级且永久绑定，避免重复返佣；订单退款后该笔佣金失效，不产生爱心值。</view>
-      <view wx:if="{{nextFreezeText}}" class="dp-note-p">· 最近一笔冻结佣金{{nextFreezeText}}。</view>
-      <view class="dp-note-link" bindtap="onOpenLove">查看我的爱心值 ›</view>
+    <!-- 回馈构成（近 30 天，已入账） -->
+    <view class="st-sec">
+      <view class="st-sec-hd">
+        <text class="st-sec-t">近 30 天回馈</text>
+        <text class="st-sec-sub">合计 {{earnTotalText}} 爱心值</text>
+      </view>
+
+      <view class="st-calc">
+        <view class="st-calc-row">
+          <text class="st-calc-k">我自己卖出 · {{earnSelfCount}} 单</text>
+          <text class="st-calc-v">{{earnSelfText}}</text>
+        </view>
+        <view class="st-calc-row">
+          <text class="st-calc-k">我推荐的人卖出 · {{earnReferralCount}} 单</text>
+          <text class="st-calc-v">{{earnReferralText}}</text>
+        </view>
+        <view wx:if="{{earnDeductCount}}" class="st-calc-row">
+          <text class="st-calc-k">我自己买 · 自购抵扣 {{earnDeductCount}} 单</text>
+          <text class="st-calc-v">{{earnDeductText}}</text>
+        </view>
+        <view class="st-calc-row st-calc-sum">
+          <text class="st-calc-k">合计</text>
+          <text class="st-calc-v">{{earnTotalText}}</text>
+        </view>
+      </view>
+
+      <view class="st-note-sm">{{rulesNote}}</view>
+    </view>
+
+    <!-- 推荐码 / 推荐人 -->
+    <view class="st-sec">
+      <view class="st-code">
+        <view class="st-code-l">
+          <view class="st-code-lb">我的推荐码</view>
+          <view class="st-code-v serif">{{inviteCode}}</view>
+        </view>
+        <view class="st-code-btn" bindtap="onCopyCode">复制</view>
+      </view>
+      <view class="st-code-tip">朋友下单前填这个码，之后他成交你就有回馈</view>
+
+      <view class="st-bind">
+        <block wx:if="{{bound}}">
+          <view class="st-bind-t">我的推荐人 · {{inviterNickname}}</view>
+          <view class="st-bind-d">{{inviterBindTimeText}} 绑定 · 关系固定，不可更改</view>
+        </block>
+        <block wx:else>
+          <view class="st-bind-t">还没有推荐人</view>
+          <view class="st-bind-d">填朋友的推荐码，绑定后永久有效</view>
+          <view class="st-bind-btn" bindtap="onOpenBind">填推荐码</view>
+        </block>
+      </view>
+    </view>
+
+    <!-- 最近爱心流水 -->
+    <view class="st-sec">
+      <view class="st-sec-hd">
+        <text class="st-sec-t">最近爱心流水</text>
+        <text class="st-sec-more" bindtap="onOpenLove">全部 ›</text>
+      </view>
+
+      <view wx:if="{{!recent.length}}" class="st-lite">还没有爱心值记录，分享出去就有了</view>
+
+      <view wx:for="{{recent}}" wx:key="id" class="st-tx">
+        <view class="st-tx-l">
+          <view class="st-tx-t">{{item.typeText}}</view>
+          <view class="st-tx-d">{{item.remark || item.createTime}}</view>
+        </view>
+        <view class="st-tx-amt {{item.out ? 'is-out' : ''}}">{{item.out ? '-' : '+'}}{{item.amountText}}</view>
+      </view>
+    </view>
+
+    <!-- 规则：写清楚，别让用户自己猜 -->
+    <view class="st-note">
+      <view class="st-note-p">· 回馈比例 {{rateText}}，由平台配置；成交时定格，事后调整不影响已成交的订单。</view>
+      <view class="st-note-p">· 计算基数为商品实付金额，不含配送费。</view>
+      <view class="st-note-p">· 确认收货后冻结 {{freezeDaysText}} 天，解冻时按 1 元 = {{loveRate}} 爱心值入账，不发现金。</view>
+      <view class="st-note-p">· 订单退款后，这一单的回馈失效，不产生爱心值；已入账的会一并收回。</view>
+      <view class="st-note-p">· 推荐关系只有一层，你推荐的人再推荐的人，与你无关。</view>
+      <view class="st-note-link" bindtap="onOpenLove">查看我的爱心值明细 ›</view>
     </view>
   </block>
 
-  <!-- 绑定邀请码弹层 -->
-  <view wx:if="{{showBind}}" class="dp-mask" bindtap="onCloseBind">
-    <view class="dp-modal" catchtap="noop">
-      <view class="dp-modal-t">填写邀请码</view>
-      <view class="dp-modal-d">请输入好友的 6 位邀请码，绑定后不可更改</view>
+  <!-- 填推荐码弹层 -->
+  <view wx:if="{{showBind}}" class="st-mask" bindtap="onCloseBind">
+    <view class="st-modal" catchtap="noop">
+      <view class="st-modal-t">填写推荐码</view>
+      <view class="st-modal-d">请输入朋友的 6 位推荐码，绑定后不可更改</view>
       <input
-        class="dp-modal-input"
+        class="st-modal-input"
         value="{{inputCode}}"
         placeholder="例如 8FUJCR"
-        placeholder-class="dp-modal-ph"
+        placeholder-class="st-modal-ph"
         maxlength="6"
         bindinput="onInputCode"
       />
-      <view class="dp-modal-btns">
-        <view class="dp-modal-btn dp-modal-btn-ghost" bindtap="onCloseBind">取消</view>
-        <view class="dp-modal-btn dp-modal-btn-primary {{submitting ? 'is-disabled' : ''}}" bindtap="onSubmitBind">
+      <view class="st-modal-btns">
+        <view class="st-modal-btn st-modal-btn-ghost" bindtap="onCloseBind">取消</view>
+        <view class="st-modal-btn st-modal-btn-primary {{submitting ? 'is-disabled' : ''}}" bindtap="onSubmitBind">
           {{submitting ? '绑定中…' : '确认绑定'}}
         </view>
       </view>
