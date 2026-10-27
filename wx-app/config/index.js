@@ -195,7 +195,9 @@ config.LOVE = {
      */
     commission: { text: '卖货回馈', desc: '订单确认收货后解冻折算', tone: 'green' },
     referral: { text: '推荐奖励', desc: '你推荐的人成交后折算', tone: 'green' },
-    self_deduct: { text: '自购抵扣', desc: '复购自购时抵扣货款的部分同额折算', tone: 'amber' },
+    // 自购抵扣不再折算爱心值（2026-10-27 拍板）：抵扣已用现金给过，新订单不会产生这类流水，
+    // 这条文案只服务历史流水的展示，别写成「同额折算」误导用户以为还能再拿一份
+    self_deduct: { text: '自购抵扣', desc: '历史自购订单的抵扣额折算（新订单不再折算）', tone: 'amber' },
     buy_bonus: { text: '购货赠送', desc: '活动期间买货额外赠送', tone: 'amber' },
     exchange: { text: '换零钱', desc: '换零钱 / 公益捐赠', tone: 'ink' },
     // 退款回收：客户 2026-10-26 拍板，退款时把已发放的爱心值收回（追加支出流水，不改历史）

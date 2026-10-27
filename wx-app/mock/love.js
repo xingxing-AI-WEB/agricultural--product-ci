@@ -388,12 +388,11 @@ function pendingOf(d, userId) {
     bump(type === 'referral' ? 'referral' : 'commission', loveOfFen(c.amountFen, loveRateOf(d, c.orderNo)), c.freezeUntil);
   });
 
-  (d.settlementSnapshots || []).forEach(function (s) {
-    if (Number(s.userId) !== id) return;
-    if (s.selfBuy && Number(s.subsidyFen) > 0 && !done[id + '|self_deduct|' + s.orderNo]) {
-      bump('selfDeduct', loveOfFen(s.subsidyFen, loveRateOf(d, s.orderNo)), 0);
-    }
-  });
+  /*
+   * 自购抵扣不再折算爱心值（2026-10-27 拍板，与 server/src/loveValue.js 同口径）：
+   * 抵扣已用「少付现金」的形式给过买家，再折算一遍等于同一份钱发两次。
+   * 所以这里只排佣金与推荐奖励，不再排 self_deduct 待入账。
+   */
 
   return out;
 }
@@ -424,8 +423,8 @@ function seed(d, userId) {
     createTime: '2026-10-20 20:05:00', silent: true,
   });
   credit(d, {
-    userId: userId, type: 'self_deduct', refNo: 'SEED-3', orderNo: '20261018153921',
-    baseFen: 512, loveRate: 10, remark: '复购自购：抵扣货款的部分同额折算',
+    userId: userId, type: 'buy_bonus', refNo: 'SEED-3', orderNo: '20261018153921',
+    baseFen: 512, loveRate: 10, remark: '活动期间买货赠送折算',
     createTime: '2026-10-19 11:30:00', silent: true,
   });
   return acc;

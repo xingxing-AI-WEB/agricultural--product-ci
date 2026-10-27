@@ -154,7 +154,7 @@
       <text class="price oc-total-num"><text class="cur">¥</text>{{payText}}</text>
     </view>
     <view wx:if="{{deductFen > 0}}" class="oc-deduct-note">
-      自购抵扣来自本单平台回馈：抵后不再产生回馈，抵扣额在确认收货后按汇率折算爱心值
+      自购抵扣来自本单回馈额度：已直接抵扣货款，抵扣部分不再折算爱心值
     </view>
   </view>
 
