@@ -43,9 +43,8 @@ function mockAccept(d, order) {
   const now = Date.now();
   order.status = 2;
   if (Number(order.fulfillType) === TYPE.PICKUP) {
-    order.pickupCode = fulfill.genPickupCode(d);
-    order.pickupTime = now;
-    pushMessage(d, 'order', '商家已接单，请到店自提', '订单 ' + order.orderNo + ' 已备货，自提码 ' + order.pickupCode + '，请前往门店取货。');
+    // 自提已下线（批次 4）：此处仅剩历史枚举兜底，不应再产生新单
+    pushMessage(d, order.userId, 'order', '订单状态更新', '订单 ' + order.orderNo + ' 已接单。');
   } else {
     const shop = (d.shops || []).filter(function (s) { return Number(s.shopId) === Number(order.shopId); })[0];
     order.deliverTime = now;
@@ -55,7 +54,7 @@ function mockAccept(d, order) {
       no: 'PS' + String(order.orderNo).slice(-8),
       traces: [{ time: util.formatTime(now, 'YYYY-MM-DD HH:mm'), text: '【门店已接单】商家骑手正在赶往您的位置' }],
     };
-    pushMessage(d, 'order', '骑手配送中', '订单 ' + order.orderNo + ' 商家已接单，骑手正在赶往您的位置，请保持联系畅通。');
+    pushMessage(d, order.userId, 'order', '商家已发货', '订单 ' + order.orderNo + ' 已发货（演示快递），请注意查收。');
   }
 }
 
@@ -64,8 +63,10 @@ function mockAccept(d, order) {
  * 爱心值到账不走这里：它由 loveValue 触发，收件人是受益人而不是当前用户，
  * 见 notify.push()。
  */
-function pushMessage(d, type, title, content) {
-  notify.pushToCurrent(d, type, title, content);
+function pushMessage(d, userId, type, title, content) {
+  // sweep 是后台定时任务，没有请求上下文；多用户下必须按事件主体（订单/认证的主人）推送，
+  // 原实现取「当前用户」在单用户时代凑巧等价，多用户会推错人
+  notify.push(d, Number(userId) || 0, type, title, content);
 }
 
 /** ① / ③ / ④ */
@@ -78,7 +79,7 @@ function sweepOrdersAndCert(d, now) {
       o.cancelTime = o.createTime + rules.CONST.ORDER_TIMEOUT_MS;
       pendingRelease.push(o.items); // 库存在提交前统一原子释放
       o._cancelReason = 'timeout';
-      pushMessage(d, 'order', '订单已自动取消', '订单 ' + o.orderNo + ' 超过 15 分钟未支付，已自动取消并释放库存。');
+      pushMessage(d, o.userId, 'order', '订单已自动取消', '订单 ' + o.orderNo + ' 超过 15 分钟未支付，已自动取消并释放库存。');
       changed = true;
       return;
     }
@@ -123,7 +124,7 @@ function approveFarmerCert(d, auditorName, now) {
     log.timeText = require('./util').formatTime(log.time, 'YYYY-MM-DD HH:mm');
   });
 
-  pushMessage(d, 'cert', '农户认证已通过', '「' + (f.name || '您的农场') + '」的助残农户认证已通过审核，证件材料已按合规要求删除。');
+  pushMessage(d, f.userId, 'cert', '农户认证已通过', '「' + (f.name || '您的农场') + '」的助残农户认证已通过审核，证件材料已按合规要求删除。');
   require('./adminRules').pushAdminMessage(d, 'cert', '农户认证已通过', (f.name || '农户') + ' · 已短信通知农户', '/farmer');
 }
 

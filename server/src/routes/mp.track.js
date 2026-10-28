@@ -14,7 +14,7 @@ module.exports = {
           params: (e && e.params) || {},
           page: (e && e.page) || '',
           ts: (e && e.ts) || Date.now(),
-          userId: ctx.d.user.userId,
+          userId: ctx.user.userId,
         });
       });
       // 只保留最近 1000 条，避免演示环境数据无限增长

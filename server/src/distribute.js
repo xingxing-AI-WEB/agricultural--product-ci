@@ -67,10 +67,10 @@ const CODE_LENGTH = 6;
  * 用「时间戳 + 计数器」派生而非 Math.random：
  * Math.random 可被预测，一旦被枚举就能伪造他人邀请码。
  */
-function genInviteCode(d, seed) {
+function genInviteCode(d, seed, excludeCode) {
   const used = {};
   (d.distributors || []).forEach(function (x) { used[x.inviteCode] = true; });
-  if (d.user && d.user.inviteCode) used[d.user.inviteCode] = true;
+  if (excludeCode) used[excludeCode] = true;
 
   const base = Math.floor(seed || Date.now());
   for (let i = 0; i < 2000; i++) {
@@ -98,30 +98,30 @@ function ensureDistributor(ctx) {
   if (row) {
     // 老数据补齐邀请码
     if (!row.inviteCode) {
-      row.inviteCode = genInviteCode(d);
+      row.inviteCode = genInviteCode(d, 0, ctx.user.inviteCode);
       ctx.save && ctx.save();
     }
     return row;
   }
 
   // 用户实体上也存一份，首页/我的页面直接读，避免每次 join
-  const userInvite = (d.user && d.user.inviteCode) || '';
-  const code = userInvite && !isCodeTaken(d, userInvite) ? userInvite : genInviteCode(d);
+  const userInvite = ctx.user.inviteCode || '';
+  const code = userInvite && !isCodeTaken(d, userInvite) ? userInvite : genInviteCode(d, 0, userInvite);
 
   row = {
     userId: ctx.user.userId,
     inviteCode: code,
     // 以用户实体上的上级为准（历史数据/后台补录可能先写在 user 上），
     // 否则会出现「user.inviterUserId 有值但 distributors 行为 0」的两侧不一致
-    inviterUserId: Number((d.user && d.user.inviterUserId) || 0),
-    bindTime: Number((d.user && d.user.inviterBindTime) || 0),
-    bindSource: (d.user && d.user.inviterUserId) ? 'code' : '',
+    inviterUserId: Number(ctx.user.inviterUserId) || 0,
+    bindTime: Number(ctx.user.inviterBindTime) || 0,
+    bindSource: Number(ctx.user.inviterUserId) ? 'code' : '',
     isLocked: true,
     status: 1,
   };
   d.distributors.push(row);
-  if (d.user) d.user.inviteCode = code;
-  if (d.user && d.user.inviterUserId === undefined) d.user.inviterUserId = 0;
+  ctx.user.inviteCode = code;
+  if (ctx.user.inviterUserId === undefined) ctx.user.inviterUserId = 0;
   if (ctx.save) ctx.save();
   return row;
 }
@@ -159,7 +159,9 @@ function bindInvite(ctx, code) {
   self.inviterUserId = inviter.userId;
   self.bindTime = Date.now();
   self.bindSource = 'code';
-  if (d.user) d.user.inviterUserId = inviter.userId;
+  // user 实体同步存一份（首页/我的页直读）；bindTime 此前从未落过 user 上，一并补齐
+  ctx.user.inviterUserId = inviter.userId;
+  ctx.user.inviterBindTime = Date.now();
   ctx.save();
   return { userId: ctx.user.userId, inviterUserId: inviter.userId };
 }

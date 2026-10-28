@@ -728,6 +728,28 @@ const SPECS = [
     },
   },
   {
+    // 多用户改造（A3，2026-10-28）：mp_users 从单实体（LIMIT 1）变真集合
+    collection: 'users', table: 'mp_users', pk: 'user_id',
+    to: function (u) {
+      return {
+        user_id: u.userId, openid: u.openid || '', nickname: u.nickname || '', avatar: u.avatar || '',
+        role_tag: u.roleTag || '', coupon_count: u.couponCount || 0, is_login: bool(u.isLogin),
+        love_order_count_base: u.loveOrderCountBase || 0, love_point_base: u.lovePointBase || 0,
+        invite_code: u.inviteCode || '', inviter_user_id: u.inviterUserId || 0,
+        inviter_bind_time: u.inviterBindTime || 0,
+      };
+    },
+    from: function (r) {
+      return {
+        userId: Number(r.user_id), openid: r.openid, nickname: r.nickname, avatar: r.avatar,
+        roleTag: r.role_tag, couponCount: Number(r.coupon_count), isLogin: !!r.is_login,
+        loveOrderCountBase: Number(r.love_order_count_base), lovePointBase: Number(r.love_point_base),
+        inviteCode: r.invite_code || '', inviterUserId: Number(r.inviter_user_id) || 0,
+        inviterBindTime: Number(r.inviter_bind_time) || 0,
+      };
+    },
+  },
+  {
     collection: 'loveAccounts', table: 'love_accounts', pk: 'user_id',
     to: function (a) {
       return {
@@ -811,26 +833,8 @@ const BY_COLLECTION = {};
 SPECS.forEach(function (s) { BY_COLLECTION[s.collection] = s; });
 
 // 单实体（非集合）映射
+// user 已随多用户改造（A3，2026-10-28）移入 SPECS（collection: 'users'）
 const SINGLE_SPECS = {
-  user: {
-    table: 'mp_users', pk: 'user_id',
-    to: function (u) {
-      return {
-        user_id: u.userId, openid: u.openid || '', nickname: u.nickname || '', avatar: u.avatar || '',
-        role_tag: u.roleTag || '', coupon_count: u.couponCount || 0, is_login: bool(u.isLogin),
-        love_order_count_base: u.loveOrderCountBase || 0, love_point_base: u.lovePointBase || 0,
-        invite_code: u.inviteCode || '', inviter_user_id: u.inviterUserId || 0,
-      };
-    },
-    from: function (r) {
-      return {
-        userId: r.user_id, openid: r.openid, nickname: r.nickname, avatar: r.avatar,
-        roleTag: r.role_tag, couponCount: r.coupon_count, isLogin: !!r.is_login,
-        loveOrderCountBase: r.love_order_count_base, lovePointBase: r.love_point_base,
-        inviteCode: r.invite_code || '', inviterUserId: r.inviter_user_id || 0,
-      };
-    },
-  },
   farmerSelf: {
     table: 'farmer_profiles', pk: 'user_id',
     to: function (f) {
@@ -870,8 +874,8 @@ async function readScope() {
       d[spec.collection] = rows.map(spec.from);
     }
 
-    const [userRows] = await conn.query('SELECT * FROM `mp_users` LIMIT 1');
-    d.user = userRows.length ? SINGLE_SPECS.user.from(userRows[0]) : seed.user;
+    // users 集合由上方 SPECS 循环读入（多用户改造 A3，原 LIMIT 1 单实体读法已退役）
+    d.users = d.users && d.users.length ? d.users : seed.users;
     const [profileRows] = await conn.query('SELECT * FROM `farmer_profiles` LIMIT 1');
     d.farmerSelf = profileRows.length ? SINGLE_SPECS.farmerSelf.from(profileRows[0]) : seed.farmerSelf;
 
@@ -1032,9 +1036,7 @@ async function commitOnce(d, tracker) {
       }
     }
 
-    // 3) 单实体（用户 / 农户档案）
-    const singleDirty = tracker.dirty('user');
-    if (singleDirty.length) await writeEntity(conn, SINGLE_SPECS.user, d.user);
+    // 3) 单实体（农户档案；用户已随多用户改造 A3 移入 SPECS 集合保存）
     const profileDirty = tracker.dirty('farmerSelf');
     if (profileDirty.length) await writeEntity(conn, SINGLE_SPECS.farmerSelf, d.farmerSelf);
 
@@ -1224,6 +1226,13 @@ async function init() {
  */
 const COLUMN_MIGRATIONS = [
   {
+    // 多用户改造（A3，2026-10-28）：inviterBindTime 一直在 JSON 里有、表里没有（静默丢字段）
+    table: 'mp_users',
+    columns: [
+      { name: 'inviter_bind_time', ddl: 'ADD COLUMN `inviter_bind_time` BIGINT NOT NULL DEFAULT 0' },
+    ],
+  },
+  {
     table: 'admin_users',
     columns: [
       { name: 'mfa_secret', ddl: "ADD COLUMN `mfa_secret` VARCHAR(64) NOT NULL DEFAULT ''" },
@@ -1338,7 +1347,6 @@ async function importSnapshot(data) {
         await writeEntity(conn, spec, list[k]);
       }
     }
-    await writeEntity(conn, SINGLE_SPECS.user, data.user);
     await writeEntity(conn, SINGLE_SPECS.farmerSelf, data.farmerSelf);
     const seqRows = Object.keys(data.seq || {}).map(function (k) { return [k, data.seq[k]]; });
     if (seqRows.length) await conn.query('INSERT INTO `sequences` (`name`,`value`) VALUES ?', [seqRows]);

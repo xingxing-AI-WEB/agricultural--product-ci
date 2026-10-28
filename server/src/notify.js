@@ -47,10 +47,7 @@ function push(d, userId, type, title, content) {
   return msg;
 }
 
-/** 推给当前登录用户（订单/认证这类由请求上下文驱动的场景） */
-function pushToCurrent(d, type, title, content) {
-  const uid = d && d.user ? d.user.userId : 0;
-  return push(d, uid, type, title, content);
-}
+// pushToCurrent 已随多用户改造（A3，2026-10-28）删除：没有「当前用户」这种全局上下文，
+// 调用方必须显式给 userId（见 sweep.pushMessage 与各路由 notify.push(d, ctx.user.userId, ...)）
 
-module.exports = { TYPE, push, pushToCurrent };
+module.exports = { TYPE, push };

@@ -16,18 +16,18 @@ module.exports = {
   'GET /api/mp/user/profile': {
     auth: 'mp',
     handle: function (ctx) {
-      return rules.profilePayload(ctx.d);
+      return rules.profilePayload(ctx.d, ctx.user);
     },
   },
 
   'POST /api/mp/user/profile': {
     auth: 'mp',
     handle: function (ctx) {
-      if (ctx.q.nickname) ctx.d.user.nickname = ctx.q.nickname;
-      if (ctx.q.avatar) ctx.d.user.avatar = ctx.q.avatar;
-      ctx.d.user.isLogin = true;
+      if (ctx.q.nickname) ctx.user.nickname = ctx.q.nickname;
+      if (ctx.q.avatar) ctx.user.avatar = ctx.q.avatar;
+      ctx.user.isLogin = true;
       ctx.save();
-      return rules.profilePayload(ctx.d);
+      return rules.profilePayload(ctx.d, ctx.user);
     },
   },
 
@@ -38,17 +38,17 @@ module.exports = {
   'POST /api/mp/user/avatar': {
     auth: 'mp',
     handle: function (ctx) {
-      const previous = ctx.d.user.avatar;
+      const previous = ctx.user.avatar;
       const url = upload.saveImage(
         'avatar-' + ctx.user.userId + '-' + Date.now(),
         ctx.q.data || ctx.q.base64,
         ctx.q.ext || 'jpg'
       );
-      ctx.d.user.avatar = url;
-      ctx.d.user.isLogin = true;
+      ctx.user.avatar = url;
+      ctx.user.isLogin = true;
       ctx.save();
       upload.removeByUrl(previous);
-      return rules.profilePayload(ctx.d);
+      return rules.profilePayload(ctx.d, ctx.user);
     },
   },
 

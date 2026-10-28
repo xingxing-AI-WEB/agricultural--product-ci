@@ -151,6 +151,38 @@ async function login(account, password) {
     ok('全部 ' + sc.data.adminUsers.length + ' 个账号密码均为 scrypt 哈希，库内无明文');
 
     console.log('========================================================');
+    console.log('⑥ 多用户登录与数据隔离（A3，2026-10-28）');
+
+    // multi: 前缀 → openid 稳定映射（同 code 恒同用户），真实微信 code 不含冒号不会命中
+    async function mpLogin(code) {
+      const r = await api('POST', '/api/mp/auth/login', { code: code });
+      assert.strictEqual(r.code, 0, '登录 ' + code + ' 应成功：' + r.message);
+      return r.data;
+    }
+    const alice = await mpLogin('multi:sec-alice');
+    const bob = await mpLogin('multi:sec-bob');
+    assert.ok(alice.userInfo.userId !== bob.userInfo.userId, '不同 openid 必须得到不同 userId');
+    const again = await mpLogin('multi:sec-alice');
+    assert.strictEqual(again.userInfo.userId, alice.userInfo.userId, '同 openid 再次登录必须回到同一用户');
+    ok('多用户建号与复登：alice=' + alice.userInfo.userId + ' / bob=' + bob.userInfo.userId + '（互不串号）');
+
+    // 数据隔离：alice 的地址 bob 看不到
+    await api('POST', '/api/mp/address/save', {
+      name: 'alice专属', phone: '13800009999',
+      region: '湖南省 长沙市 岳麓区', detail: '隔离测试 1 号', isDefault: 1,
+    }, alice.token);
+    const bobAddrs = await api('GET', '/api/mp/address/list', null, bob.token);
+    assert.strictEqual(bobAddrs.code, 0);
+    assert.ok((bobAddrs.data || []).every(function (a) { return a.name !== 'alice专属'; }),
+      'bob 的地址簿不得出现 alice 的地址');
+    ok('地址簿按 userId 隔离（bob 看不到 alice 的地址）');
+
+    // 预置用户认领：openid 为空的种子用户被首个普通登录继承（保住 userId=1 的演示语义）
+    const claim = await mpLogin('plain_code_claim');
+    assert.strictEqual(claim.userInfo.userId, 1, '首个普通登录应认领预置用户 userId=1');
+    ok('预置用户认领：普通登录继承 userId=1（演示数据不漂移）');
+
+    console.log('========================================================');
     console.log('全部通过 ✅  共 ' + passed + ' 项断言');
     await store.close();
     if (app && app.close) app.close();

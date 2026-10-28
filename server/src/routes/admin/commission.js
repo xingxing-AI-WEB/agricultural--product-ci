@@ -20,7 +20,7 @@ const E = BIZ.enums;
 
 /** 脱敏昵称：不返回真实昵称，避免佣金台账泄露用户信息 */
 function maskNickname(d, userId) {
-  const u = d.user && Number(d.user.userId) === Number(userId) ? d.user : null;
+  const u = (d.users || []).filter(function (x) { return Number(x.userId) === Number(userId); })[0] || null;
   if (u && u.nickname) {
     const n = String(u.nickname);
     return n.length <= 2 ? n : n.slice(0, 1) + '**' + n.slice(-2);

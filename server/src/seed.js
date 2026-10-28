@@ -756,7 +756,7 @@ function buildSeed() {
     addresses: ADDRESSES,
     messages: MESSAGES,
     hotKeywords: HOT_KEYWORDS,
-    user: Object.assign({}, USER),
+    users: [Object.assign({}, USER)], // 多用户改造（A3）：mp_users 是真集合，原单实体 user 已退役
     roles: ROLES,
     adminUsers: ADMIN_USERS,
     orders: orders,

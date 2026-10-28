@@ -251,19 +251,24 @@ function orderDetail(o, d) {
  * 网络一抖数字就从余额跳成旧值。`love_point_base` 只做历史留档，**不参与任何展示与计算**
  * （存量不追溯，2026-10-27 客户拍板）。
  */
-function profilePayload(d) {
-  const completed = d.orders.filter(function (o) { return o.status === 3; }).length;
+function profilePayload(d, user) {
+  // 多用户改造（A3，2026-10-28）：签名加 user（调用方传 ctx.user / 登录用户），
+  // 「已完成订单数」按该用户过滤（原来数的是全平台订单，单用户时代凑巧等价）
+  const u = user || (d.users || [])[0];
+  const completed = d.orders.filter(function (o) {
+    return o.status === 3 && Number(o.userId) === Number(u.userId);
+  }).length;
   // 延迟 require：loveValue 顶部 require 了本模块，放顶层会成环
-  const account = require('./loveValue').findAccount(d, d.user.userId);
+  const account = require('./loveValue').findAccount(d, u.userId);
   return {
-    userId: d.user.userId,
-    nickname: d.user.nickname,
-    avatar: d.user.avatar,
-    roleTag: d.user.roleTag,
-    couponCount: d.user.couponCount,
-    loveOrderCount: d.user.loveOrderCountBase + completed,
+    userId: u.userId,
+    nickname: u.nickname,
+    avatar: u.avatar,
+    roleTag: u.roleTag,
+    couponCount: u.couponCount,
+    loveOrderCount: (u.loveOrderCountBase || 0) + completed,
     lovePoint: account ? Number(account.balance) || 0 : 0,
-    isLogin: d.user.isLogin,
+    isLogin: u.isLogin,
   };
 }
 

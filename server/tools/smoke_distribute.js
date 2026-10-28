@@ -80,9 +80,16 @@ function expectBiz(fn, label, code) {
 /** 构造一个最小 ctx（规则层直接调用用） */
 function fakeCtx(d, userId) {
   let saved = 0;
+  // 与真实 currentUser 同语义：user 是 users 集合里的同一引用；
+  // 测试里的临时 userId（如 77）直接补一个登录用户行
+  let user = (d.users || []).filter(function (u) { return u.userId === userId; })[0];
+  if (!user) {
+    user = { userId: userId, openid: '', inviteCode: '', inviterUserId: 0, inviterBindTime: 0 };
+    d.users.push(user);
+  }
   return {
     d: d,
-    user: { userId: userId },
+    user: user,
     save: function () { saved += 1; },
     savedCount: function () { return saved; },
   };
@@ -94,7 +101,7 @@ function makeDb() {
     commissionRecords: [],
     settlementSnapshots: [],
     seq: { commission: 0 },
-    user: { userId: 1, inviteCode: '', inviterUserId: 0 },
+    users: [{ userId: 1, openid: '', inviteCode: '', inviterUserId: 0, inviterBindTime: 0 }],
   };
 }
 
@@ -252,7 +259,8 @@ async function adminLogin() {
     assert.strictEqual(lazy.userId, 77);
     assert.strictEqual(lazy.inviteCode.length, 6);
     assert.strictEqual(lazy.inviterUserId, 0);
-    assert.strictEqual(d8.user.inviteCode, lazy.inviteCode, '用户实体应同步邀请码');
+    assert.strictEqual((d8.users.filter(function (u) { return u.userId === lazy.userId; })[0] || {}).inviteCode,
+      lazy.inviteCode, '用户实体应同步邀请码');
     const again = distribute.ensureDistributor(fakeCtx(d8, 77));
     assert.strictEqual(again.inviteCode, lazy.inviteCode, '重复进入不应换码');
     ok('分销身份惰性创建 + 邀请码稳定（重复进入不变码）');
@@ -426,23 +434,27 @@ async function adminLogin() {
     ok('HTTP 不存在的邀请码被拦截：' + badBind.message);
 
     // 6.4 造一个「B 已绑定 A」的真实数据状态：
-    //     JSON 驱动是单 C 端用户模型（d.user 单实体），因此把当前登录用户设为 B，
-    //     并给 d.user 写入上级 A，使下单时能真实快照 inviterUserId。
+    //     多用户改造（A3）后 users 是集合；直接造 B 的用户行（openid 与登录 code
+    //     'multi:distB' 稳定映射），user.inviterUserId 预置 A，下单时能真实快照。
     const A_ID = 9001; // 模拟邀请人 A
+    const B_ID = A_ID + 1;
     const store = require(path.join(__dirname, '..', 'src', 'drivers', 'jsonStore.js'));
     await store.runInScope(function (d) {
       d.distributors.push(mkDist(A_ID, 'INVA01', 0));
-      d.user.userId = A_ID + 1;   // 当前登录用户视为 B
-      d.user.inviterUserId = A_ID;
+      d.users.push({
+        userId: B_ID, openid: 'demo_multi:distB', nickname: '', avatar: '',
+        roleTag: '', couponCount: 0, isLogin: true, loveOrderCountBase: 0, lovePointBase: 0,
+        inviteCode: '', inviterUserId: A_ID, inviterBindTime: Date.now(),
+      });
     });
 
     const dbFile = path.join(DATA_DIR, 'db.json');
     const dump = JSON.parse(fs.readFileSync(dbFile, 'utf8'));
 
     // 重新登录拿 B 身份 token
-    const loginB = await call('POST', '/api/mp/auth/login', { code: 'dist_code_b' });
+    const loginB = await call('POST', '/api/mp/auth/login', { code: 'multi:distB' });
     const tokenB = loginB.token;
-    assert.strictEqual(loginB.userInfo.userId, A_ID + 1, '登录用户应切换为 B');
+    assert.strictEqual(loginB.userInfo.userId, B_ID, '登录用户应为预置的 B');
     const meB = await call('GET', '/api/mp/distribute/me', undefined, tokenB);
     assert.strictEqual(meB.bound, true, 'B 应已绑定上级');
     assert.strictEqual(meB.inviter.nickname, '爱心用户 ' + String(A_ID).slice(-4));
@@ -500,8 +512,11 @@ async function adminLogin() {
     // 6.7b A 的「我的小摊」视角：爱心值口径 + 原型文案红线
     //    C 端鉴权是 d.user.userId === token.userId，所以换身份要同时换 token
     await store.runInScope(function (d) {
-      d.user.userId = A_ID;
-      d.user.inviterUserId = 0;
+      if (!d.users.some(function (u) { return u.userId === A_ID; })) {
+        d.users.push({ userId: A_ID, openid: 'demo_multi:distA', nickname: '', avatar: '',
+          roleTag: '', couponCount: 0, isLogin: true, loveOrderCountBase: 0, lovePointBase: 0,
+          inviteCode: 'INVA01', inviterUserId: 0, inviterBindTime: 0 });
+      }
     });
     const tokenA = require(path.join(__dirname, '..', 'src', 'auth.js'))
       .signToken({ scope: 'mp', userId: A_ID, openid: 'demo_a' }, 3600 * 1000);
@@ -528,11 +543,6 @@ async function adminLogin() {
     });
     ok('小摊：待入账 ' + meA.stall.pendingLove + ' 爱心值 / 可分享 ' +
       meA.shareGoods.length + ' 款 / 全文无红线词');
-    await store.runInScope(function (d) {
-      d.user.userId = A_ID + 1;
-      d.user.inviterUserId = A_ID;
-    });
-
     const sumA = await call('GET', '/api/admin/commission/summary', undefined, adminToken);
     assert.strictEqual(sumA.rateText, '20%', '运营台账比例也应来自配置层');
     assert.strictEqual(sumA.level, 1);

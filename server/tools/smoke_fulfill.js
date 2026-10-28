@@ -385,7 +385,7 @@ function pickGoods(dump, shopId) {
     // 老路径历史订单（fulfillType=0）：只能作为**历史数据**存在，直接写进快照来验证隔离性
     const legacyOrder = {
       orderNo: '20250801001',
-      userId: dump.user.userId,
+      userId: dump.users[0].userId,
       status: 1,
       createTime: Date.now() - 3 * 3600 * 1000,
       payTime: Date.now() - 3 * 3600 * 1000 + 60000,

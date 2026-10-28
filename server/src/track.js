@@ -43,6 +43,8 @@ const COLLECTION_PK = {
   loveAccounts: 'userId',
   loveTransactions: 'id',
   loveExchanges: 'exchangeNo',
+  // ---- 多用户改造（A3，2026-10-28）：mp_users 从单实体变真集合 ----
+  users: 'userId',
 };
 
 function isPlainObject(v) {

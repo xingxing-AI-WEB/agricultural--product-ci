@@ -26,11 +26,11 @@
     - [ ] 微信公众平台「开发 → 开发设置 → 服务器域名」配置 request 合法域名
     - [ ] 微信支付回调域名同步配置（A1）
 
-- [ ] **A3 WX_SECRET 配置**
-  - 现状：`server/.env` 的 `WX_SECRET` 为空 → 登录走确定性 demo openid，**所有人都是 userId=1 同一个用户**。
+- [ ] **A3 WX_SECRET 配置**（代码侧已完成，2026-10-28：多用户改造落地）
+  - ~~现状~~ 已解决：登录曾是单用户模型（`d.user` 单实体，后登录覆盖前者 openid，所有人共用 userId=1 的数据）。已改造为多用户：`mp_users` 变真集合、openid ↔ 用户一一对应、建号/认领/数据隔离，见 `smoke_security` ⑥ 段 3 项新断言。
   - 待办：
-    - [ ] 微信公众平台拿 AppSecret 填入生产 `.env`
-    - [ ] 验证真实 `code2session` 登录链路（不同微信 ↔ 不同 userId）
+    - [ ] 微信公众平台拿 AppSecret 填入生产 `.env`（本机 `server/.env` 的 `WX_SECRET` 仍留空 = 继续演示模式）
+    - [ ] 真机验证：不同微信登录 → 各自 userId（健康检查 `wxLogin` 字段显示 `code2session` 即已生效）
 
 - [x] **A4 生产数据库 MySQL 落地**（2026-10-28 完成）
   - 本机已落地：`server/.env` 配置 MySQL（root@127.0.0.1），`setup_mysql.js` 建库 38 张 + 种子，`smoke_mysql` 21 项全绿（修复其未跟上批次 4 快递口径的两处 `fulfillType:1`，新增批次 4 反向断言），`audit_roundtrip` 一致性审计通过。

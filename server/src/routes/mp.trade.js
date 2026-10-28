@@ -257,7 +257,7 @@ module.exports = {
       const plan = settlementSnapshot.quote(ctx.d, {
         items: items,
         userId: ctx.user.userId,
-        inviterUserId: ctx.d.user.inviterUserId || 0,
+        inviterUserId: ctx.user.inviterUserId || 0,
       });
       const afterDeduct = Math.max(0, totalAmount - plan.deductFen);
 
@@ -365,7 +365,7 @@ module.exports = {
       const settlePlan = settlementSnapshot.quote(ctx.d, {
         items: items,
         userId: ctx.user.userId,
-        inviterUserId: ctx.d.user.inviterUserId || 0,
+        inviterUserId: ctx.user.inviterUserId || 0,
       });
       const payAmount = Math.max(0, totalAmount - settlePlan.deductFen) + freightAmount;
 
@@ -399,7 +399,7 @@ module.exports = {
         deliveryFee: freightAmount,
         parentOrderNo: '',
         // v0.4 一级分销：邀请人快照（下单时定格，避免后续关系变更影响已成立订单）
-        inviterUserId: ctx.d.user.inviterUserId || 0,
+        inviterUserId: ctx.user.inviterUserId || 0,
       };
       ctx.d.orders.unshift(order);
       // 结算快照：把成交那一刻的分账口径（命中链 + 三科目金额 + T+N + 自购抵扣）整体定格

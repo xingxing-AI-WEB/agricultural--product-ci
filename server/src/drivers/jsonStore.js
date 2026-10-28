@@ -47,11 +47,16 @@ function migrate(d) {
   if (!d.loveAccounts) d.loveAccounts = [];
   if (!d.loveTransactions) d.loveTransactions = [];
   if (!d.loveExchanges) d.loveExchanges = [];
-  // user 单实体新字段
-  if (d.user) {
-    if (d.user.inviteCode === undefined) d.user.inviteCode = '';
-    if (d.user.inviterUserId === undefined) d.user.inviterUserId = 0;
+  // user 单实体 → users 集合（多用户改造 A3，2026-10-28）：旧库把 d.user 挪进 d.users
+  if (!d.users) {
+    d.users = d.user ? [d.user] : JSON.parse(JSON.stringify(seed.users));
   }
+  delete d.user;
+  d.users.forEach(function (u) {
+    if (u.inviteCode === undefined) u.inviteCode = '';
+    if (u.inviterUserId === undefined) u.inviterUserId = 0;
+    if (u.inviterBindTime === undefined) u.inviterBindTime = 0;
+  });
   // goods 新字段
   (d.goods || []).forEach(function (g) {
     if (g.shopId === undefined) g.shopId = 0;

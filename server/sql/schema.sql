@@ -109,6 +109,7 @@ CREATE TABLE IF NOT EXISTS `mp_users` (
   -- v0.4 社区电商转型：一级分销邀请关系
   `invite_code`      VARCHAR(16) NOT NULL DEFAULT '' COMMENT '用户专属邀请码',
   `inviter_user_id`  INT NOT NULL DEFAULT 0,
+  `inviter_bind_time` BIGINT NOT NULL DEFAULT 0 COMMENT '绑定上级时间戳（毫秒）',
   PRIMARY KEY (`user_id`),
   KEY `idx_openid` (`openid`),
   KEY `idx_invite_code` (`invite_code`)

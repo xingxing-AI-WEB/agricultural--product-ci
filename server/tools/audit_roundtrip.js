@@ -65,7 +65,7 @@ const seed = buildSeed();
 
 const specs = store.SPECS.map(function (s) { return Object.assign({ single: false }, s); })
   .concat([
-    Object.assign({ collection: 'user', single: true }, store.SINGLE_SPECS.user),
+    // user 已随多用户改造（A3，2026-10-28）移入 SPECS（collection: 'users'）
     Object.assign({ collection: 'farmerSelf', single: true }, store.SINGLE_SPECS.farmerSelf),
   ]);
 

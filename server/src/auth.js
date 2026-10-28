@@ -76,7 +76,11 @@ function tokenFromHeaders(headers) {
  */
 function code2session(code) {
   if (!WX_APPID || !WX_SECRET) {
-    const openid = process.env.XZ_DEMO_OPENID || 'demo_openid_devtools';
+    // 多用户测试后门：code 以 multi: 开头 → openid = 'demo_multi:<code>'（同 code 恒同 openid，
+    // smoke 用它验证多用户数据隔离；真实微信 code 不含冒号，不会命中此分支）
+    const openid = code && String(code).indexOf('multi:') === 0
+      ? 'demo_' + code
+      : (process.env.XZ_DEMO_OPENID || 'demo_openid_devtools');
     return Promise.resolve({ openid: openid, demo: true });
   }
   const url =
@@ -104,12 +108,38 @@ function code2session(code) {
 function mpLogin(code) {
   const d = store.load();
   return code2session(code).then(function (session) {
-    d.user.openid = session.openid;
-    d.user.isLogin = true;
+    // 多用户改造（A3，2026-10-28）：openid ↔ 用户一一对应
+    let user = (d.users || []).filter(function (u) { return u.openid === session.openid; })[0];
+    if (!user && String(session.openid).indexOf('demo_multi:') !== 0) {
+      // 认领：库里有未绑定 openid 的预置用户（种子 / 后台录入），首个登录者继承它，
+      // 保住「预置用户 = userId 1」的现状（演示数据、e2e 断言都挂在 userId 1 上）。
+      // multi: 前缀（多用户测试后门）跳过认领，保证测试与预置数据互不污染
+      user = (d.users || []).filter(function (u) { return !u.openid; })[0];
+    }
+    if (!user) {
+      const maxId = (d.users || []).reduce(function (m, u) { return Math.max(m, Number(u.userId) || 0); }, 0);
+      user = {
+        userId: maxId + 1,
+        openid: session.openid,
+        nickname: '爱心用户 ' + String(1000 + maxId + 1).slice(-4),
+        avatar: '',
+        roleTag: '助残同行者',
+        couponCount: 0,
+        isLogin: true,
+        loveOrderCountBase: 0,
+        lovePointBase: 0,
+        inviteCode: '',
+        inviterUserId: 0,
+        inviterBindTime: 0,
+      };
+      d.users.push(user);
+    }
+    user.openid = session.openid;
+    user.isLogin = true;
     store.save();
     return {
-      token: signToken({ scope: 'mp', userId: d.user.userId, openid: session.openid }, MP_TTL_MS),
-      userInfo: require('./rules').profilePayload(d),
+      token: signToken({ scope: 'mp', userId: user.userId, openid: session.openid }, MP_TTL_MS),
+      userInfo: require('./rules').profilePayload(d, user),
       demo: !!session.demo,
     };
   });
@@ -119,7 +149,7 @@ function currentUser(headers) {
   const payload = verifyToken(tokenFromHeaders(headers));
   if (!payload || payload.scope !== 'mp') return null;
   const d = store.load();
-  return d.user.userId === payload.userId ? d.user : null;
+  return (d.users || []).filter(function (u) { return Number(u.userId) === Number(payload.userId); })[0] || null;
 }
 
 /* ---------------- B 端 ---------------- */
