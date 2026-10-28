@@ -183,6 +183,21 @@ export const COMMISSION_SHARE_ROLE: Record<string, string> = {
   upline: '推荐奖励',
 }
 
+/** 招商线索状态（E 批次）：2/3 为终态，后端 40081 锁定 */
+export const LEAD_STATUS: Record<number, { text: string; tone: Tone }> = {
+  0: { text: '待跟进', tone: 'o' },
+  1: { text: '已联系', tone: 'b' },
+  2: { text: '已入驻', tone: 'g' },
+  3: { text: '无效', tone: 'n' },
+}
+
+/** 曝光位跳转类型 */
+export const EXPOSURE_LINK_TYPE: Record<string, string> = {
+  goods: '商品详情',
+  form: '供货表单',
+  none: '纯展示',
+}
+
 /* ---------------- v0.4 D7 门店管理 ---------------- */
 
 /** 门店状态（与后端 config.js BIZ.enums.shopStatus 同源） */
@@ -332,6 +347,11 @@ export const PERM = {
   SHOP_SAVE: 'shop:shop:save',
   SHOP_AUDIT: 'shop:shop:audit',
   SHOP_STATUS: 'shop:shop:status',
+  /* ---------------- E 批次 内容与荣誉：曝光位 / 招商线索 ---------------- */
+  CONTENT_EXPOSURE_VIEW: 'content:exposure:view',
+  CONTENT_EXPOSURE_EDIT: 'content:exposure:edit',
+  LEAD_VIEW: 'lead:view',
+  LEAD_FOLLOW: 'lead:follow',
   /* ---------------- v0.4 D5/D7 代理管理 ---------------- */
   AGENT_VIEW: 'agent:agent:view',
   AGENT_SAVE: 'agent:agent:save',
@@ -463,6 +483,26 @@ export const PERMISSION_TREE: PermNode[] = [
         children: [
           { label: '查看账户与流水', code: PERM.FUND_LOVE_VIEW },
           { label: '处理换零钱（打款/拒绝）', code: PERM.FUND_LOVE_EXCHANGE },
+        ],
+      },
+    ],
+  },
+  {
+    // 内容与荣誉（E 批次）：曝光位与线索池组成供货人入驻漏斗
+    label: '内容与荣誉',
+    children: [
+      {
+        label: '曝光位管理',
+        children: [
+          { label: '查看', code: PERM.CONTENT_EXPOSURE_VIEW },
+          { label: '新增/编辑/启停/删除', code: PERM.CONTENT_EXPOSURE_EDIT },
+        ],
+      },
+      {
+        label: '线索池',
+        children: [
+          { label: '查看', code: PERM.LEAD_VIEW },
+          { label: '跟进（状态流转/备注）', code: PERM.LEAD_FOLLOW },
         ],
       },
     ],

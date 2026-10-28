@@ -133,6 +133,19 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '爱心值兑换单', permission: PERM.FUND_LOVE_VIEW },
       },
       {
+        // 内容与荣誉（E 批次，2026-10-28）
+        path: 'content/leads',
+        name: 'content-leads',
+        component: () => import('@/views/content/leads.vue'),
+        meta: { title: '线索池', permission: PERM.LEAD_VIEW },
+      },
+      {
+        path: 'content/exposure',
+        name: 'content-exposure',
+        component: () => import('@/views/content/exposure.vue'),
+        meta: { title: '曝光位管理', permission: PERM.CONTENT_EXPOSURE_VIEW },
+      },
+      {
         path: 'message',
         name: 'message',
         component: () => import('@/views/message/index.vue'),

@@ -16,8 +16,9 @@ export interface MenuGroup {
  * 侧栏菜单（按权限过滤后渲染）
  *
  * 分组按「分账配置页原型」导航结构对齐：人和货 / 钱 / 内容与荣誉 / 支撑。
- * 原型中未实现的项（线索池 / 代发布 / 拍摄任务 / 志愿时长 / 证书模板 / 捐赠管理 / 曝光位管理）
- * 不造空壳，页面落地后再归入对应组。
+ * 「内容与荣誉」组 E 批次（2026-10-28）落地两项：曝光位管理、线索池。
+ * 原型中仍未实现的项（代发布 / 拍摄任务 / 志愿时长 / 证书模板 / 捐赠管理）
+ * 不造空壳——志愿时长涉「志愿北京」为禁词，其余依赖捐赠/志愿者体系未启动。
  *
  * 已隐藏（v2 小程序暂不需要，路由保留可直连，恢复 = 加回一行）：
  * - 门店管理 /shop    —— C 端已无门店浏览（附近门店下线），快递费由种子数据配置
@@ -42,6 +43,13 @@ export const MENU_GROUPS: MenuGroup[] = [
       { title: '结算对账', path: '/fund/settlement-audit', permission: PERM.FUND_SETTLEMENT_VIEW, icon: 'DocumentChecked' },
       { title: '爱心值台账', path: '/fund/love', permission: PERM.FUND_LOVE_VIEW, icon: 'Star' },
       { title: '爱心值兑换单', path: '/fund/love-exchange', permission: PERM.FUND_LOVE_VIEW, icon: 'Handbag' },
+    ],
+  },
+  {
+    title: '内容与荣誉',
+    items: [
+      { title: '线索池', path: '/content/leads', permission: PERM.LEAD_VIEW, icon: 'Connection' },
+      { title: '曝光位管理', path: '/content/exposure', permission: PERM.CONTENT_EXPOSURE_VIEW, icon: 'Picture' },
     ],
   },
   {

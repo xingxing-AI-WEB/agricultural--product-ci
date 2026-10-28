@@ -20,6 +20,7 @@ import {
   type AgentRow,
   type LedgerRow,
   type CommissionRecordRow,
+  type ExposureRow,
 } from './seed'
 
 export interface MockResult<T = unknown> {
@@ -2475,6 +2476,103 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         }
       }
       return ok({ ...e, statusText: EX_STATUS_TEXT[e.status] ?? '' }) as MockResult<T>
+    }
+
+    // ---- 内容与荣誉（E 批次）：曝光位管理 ----
+    case 'GET /exposure/list': {
+      const deny = need('content:exposure:view')
+      if (deny) return deny as MockResult<T>
+      const list = [...db.exposures].sort((a, b) => a.sort - b.sort || a.id - b.id)
+      return ok({ list, total: list.length }) as MockResult<T>
+    }
+    case 'POST /exposure/save': {
+      const deny = need('content:exposure:edit')
+      if (deny) return deny as MockResult<T>
+      const payload = data as Record<string, unknown>
+      const title = str(payload.title ?? '').trim()
+      const image = str(payload.image ?? '').trim()
+      const linkType = str(payload.linkType ?? 'none').trim()
+      if (!title) return fail(40001, '请填写标题') as MockResult<T>
+      if (!image) return fail(40001, '请上传卡图') as MockResult<T>
+      if (!['goods', 'form', 'none'].includes(linkType)) return fail(40001, '跳转类型非法') as MockResult<T>
+      const linkValue = str(payload.linkValue ?? '').trim()
+      if (linkType === 'goods' && !Number(linkValue)) return fail(40001, '请填写商品 ID') as MockResult<T>
+      const startAt = Number(payload.startAt ?? 0) || 0
+      const endAt = Number(payload.endAt ?? 0) || 0
+      if (startAt && endAt && endAt < startAt) return fail(40001, '生效结束时间不能早于开始时间') as MockResult<T>
+      const id = Number(payload.id ?? 0)
+      const existing = db.exposures.find((x) => x.id === id)
+      const now = new Date().toISOString().replace('T', ' ').slice(0, 19)
+      if (!existing) {
+        const newId = Math.max(0, ...db.exposures.map((x) => x.id)) + 1
+        db.exposures.push({
+          id: newId, title, image, linkType: (['goods','form','none'].includes(linkType) ? linkType : 'none') as ExposureRow['linkType'],
+          linkValue: linkType === 'form' && !linkValue ? '/pages/lead-form/lead-form' : linkValue,
+          sort: Number(payload.sort ?? newId * 10), enabled: payload.enabled === undefined ? true : !!payload.enabled,
+          startAt, endAt, viewCount: 0, clickCount: 0, createTime: now, updateTime: now,
+        })
+        return ok(db.exposures.find((x) => x.id === newId)) as MockResult<T>
+      }
+      // 编辑：未传字段保留旧值（与后端 prev 回退口径一致）
+      existing.title = title
+      existing.image = image
+      existing.linkType = (['goods','form','none'].includes(linkType) ? linkType : 'none') as ExposureRow['linkType']
+      existing.linkValue = linkType === 'form' && !linkValue ? '/pages/lead-form/lead-form' : linkValue
+      existing.startAt = startAt
+      existing.endAt = endAt
+      if (payload.sort !== undefined) existing.sort = Number(payload.sort) || existing.sort
+      if (payload.enabled !== undefined) existing.enabled = !!payload.enabled
+      existing.updateTime = now
+      return ok(existing) as MockResult<T>
+    }
+    case 'POST /exposure/toggle': {
+      const deny = need('content:exposure:edit')
+      if (deny) return deny as MockResult<T>
+      const payload = data as Record<string, unknown>
+      const e = db.exposures.find((x) => x.id === Number(payload.id))
+      if (!e) return fail(40081, '曝光位不存在') as MockResult<T>
+      e.enabled = !e.enabled
+      e.updateTime = new Date().toISOString().replace('T', ' ').slice(0, 19)
+      return ok(e) as MockResult<T>
+    }
+    case 'POST /exposure/remove': {
+      const deny = need('content:exposure:edit')
+      if (deny) return deny as MockResult<T>
+      const payload = data as Record<string, unknown>
+      const id = Number(payload.id)
+      db.exposures = db.exposures.filter((x) => x.id !== id)
+      return ok({ ok: true }) as MockResult<T>
+    }
+
+    // ---- 内容与荣誉（E 批次）：招商线索池 ----
+    case 'GET /lead/list': {
+      const deny = need('lead:view')
+      if (deny) return deny as MockResult<T>
+      let list = [...db.leads]
+      const status = params.status
+      if (status !== undefined && status !== '' && status !== 'all') list = list.filter((l) => l.status === num(status))
+      const keyword = str(params.keyword ?? '').trim()
+      if (keyword) list = list.filter((l) => l.name.includes(keyword) || l.phone.includes(keyword))
+      list.sort((a, b) => b.createTimeMs - a.createTimeMs)
+      const page = paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE)) as any
+      return ok(page) as MockResult<T>
+    }
+    case 'POST /lead/follow': {
+      const deny = need('lead:follow')
+      if (deny) return deny as MockResult<T>
+      const payload = data as Record<string, unknown>
+      const l = db.leads.find((x) => x.id === Number(payload.id))
+      if (!l) return fail(40081, '线索不存在') as MockResult<T>
+      const status = Number(payload.status ?? 0)
+      if (![0, 1, 2, 3].includes(status)) return fail(40081, '跟进状态非法') as MockResult<T>
+      if (l.status === 2 || l.status === 3) return fail(40081, '该线索已终态（已入驻/无效），不能再次跟进') as MockResult<T>
+      const now = new Date().toISOString().replace('T', ' ').slice(0, 19)
+      l.status = status
+      l.followNote = str(payload.followNote ?? '').trim()
+      l.followTime = now
+      l.followAdminName = '超级管理员'
+      l.updateTime = now
+      return ok(l) as MockResult<T>
     }
 
     default:

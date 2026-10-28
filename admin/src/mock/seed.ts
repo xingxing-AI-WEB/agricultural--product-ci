@@ -480,6 +480,8 @@ export interface MockDb {
   loveAccounts: LoveAccountRow[]
   loveTxs: LoveTxRow[]
   loveExchanges: LoveExchangeRow[]
+  exposures: ExposureRow[]
+  leads: LeadRow[]
   seq: Record<string, number>
 }
 
@@ -1242,11 +1244,57 @@ export function createSeed(): MockDb {
     loveAccounts,
     loveTxs,
     loveExchanges,
+    exposures: [
+      { id: 1, title: '您也想把山货卖出去吗？', image: '/assets/uploads/exposure-recruit.jpg', linkType: 'form', linkValue: '/pages/lead-form/lead-form', sort: 1, enabled: true, startAt: 0, endAt: 0, viewCount: 86, clickCount: 9, createTime: '2026-10-28 09:00:00', updateTime: '2026-10-28 09:00:00' },
+      { id: 2, title: '秋收特惠专场', image: '/assets/uploads/exposure-autumn.jpg', linkType: 'goods', linkValue: '3', sort: 2, enabled: true, startAt: 0, endAt: 0, viewCount: 52, clickCount: 15, createTime: '2026-10-28 09:05:00', updateTime: '2026-10-28 09:05:00' },
+      { id: 3, title: '年货节预热（已下线）', image: '/assets/uploads/exposure-ny.jpg', linkType: 'none', linkValue: '', sort: 3, enabled: false, startAt: 0, endAt: 0, viewCount: 120, clickCount: 30, createTime: '2026-10-20 09:00:00', updateTime: '2026-10-25 09:00:00' },
+    ],
+    leads: [
+      { id: 2, name: '李果商', phone: '13800008888', region: '浏阳市大瑶镇', category: '柑橘', scale: '20 亩', note: '自家果园想上平台', status: 0, followNote: '', followTime: '', followAdminName: '', fromUserId: 1003, createTimeMs: 1793148000000, createTime: '2026-10-28 10:20:00', updateTime: '2026-10-28 10:20:00' },
+      { id: 1, name: '王农户', phone: '13800007777', region: '湘西州十八洞村', category: '猕猴桃', scale: '10 亩', note: '想加入平台卖山货', status: 1, followNote: '已电话联系，约定下周看果园', followTime: '2026-10-27 15:30:00', followAdminName: '超级管理员', fromUserId: 1002, createTimeMs: 1792000000000, createTime: '2026-10-26 14:05:00', updateTime: '2026-10-27 15:30:00' },
+    ],
     seq: { goods: 100, banner: 100, content: 100, role: 100, admin: 100, settlement: 100, debt: 100, shop: 100, agent: 100, platformLedger: 100, commission: 100, settleConfig: 100, loveTx: 40 },
   }
+}
+
+
+/* ---------------- 内容与荣誉（E 批次）：曝光位 / 招商线索 ---------------- */
+
+export interface ExposureRow {
+  id: number
+  title: string
+  image: string
+  linkType: 'goods' | 'form' | 'none'
+  linkValue: string
+  sort: number
+  enabled: boolean
+  startAt: number
+  endAt: number
+  viewCount: number
+  clickCount: number
+  createTime: string
+  updateTime: string
+}
+
+export interface LeadRow {
+  id: number
+  name: string
+  phone: string
+  region: string
+  category: string
+  scale: string
+  note: string
+  status: number
+  followNote: string
+  followTime: string
+  followAdminName: string
+  fromUserId: number
+  createTimeMs: number
+  createTime: string
+  updateTime: string
 }
 
 export const MOCK_DB_KEY = 'mock_db'
 
 /** 种子数据结构版本：调整种子数据时递增，使浏览器中的旧缓存自动失效 */
-export const CURRENT_DB_VERSION = 4
+export const CURRENT_DB_VERSION = 5
