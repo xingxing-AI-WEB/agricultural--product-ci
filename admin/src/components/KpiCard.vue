@@ -12,6 +12,8 @@ const props = withDefaults(
     deltaText?: string
     tone?: 'up-good' | 'down-good' | 'none'
     deltaDanger?: boolean
+    /** 指标口径说明：有值时在标题旁显示问号 tooltip */
+    hint?: string
   }>(),
   {
     unit: '',
@@ -21,6 +23,7 @@ const props = withDefaults(
     deltaText: '',
     tone: 'up-good',
     deltaDanger: false,
+    hint: '',
   },
 )
 
@@ -48,6 +51,9 @@ const deltaLabel = computed(() => {
         <el-icon><component :is="icon" /></el-icon>
       </span>
       {{ label }}
+      <el-tooltip v-if="hint" :content="hint" placement="top">
+        <el-icon class="hint"><QuestionFilled /></el-icon>
+      </el-tooltip>
     </div>
     <div class="num num-font">
       {{ value }}<small v-if="unit"> {{ unit }}</small>
@@ -76,6 +82,12 @@ const deltaLabel = computed(() => {
   gap: 8px;
   font-size: 12px;
   color: var(--ink-2);
+}
+
+.hint {
+  color: var(--ink-3);
+  cursor: help;
+  font-size: 13px;
 }
 
 .ic {

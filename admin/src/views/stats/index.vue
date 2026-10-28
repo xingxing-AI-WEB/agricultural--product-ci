@@ -235,6 +235,7 @@ onMounted(load)
         icon-bg="#A8A294"
         :delta="overview?.delta.repurchase ?? null"
         delta-text="环比"
+        hint="按买家（收货人）去重；仅统计累计已完成订单 ≥2 单的买家，样本少时会偏高"
       />
     </div>
 

@@ -1181,7 +1181,9 @@ function myRecords(d, userId, q) {
   let list = txsOf(d).filter(function (t) { return Number(t.userId) === Number(userId); });
   const type = q && q.type;
   if (type && type !== 'all') {
-    list = list.filter(function (t) { return t.type === type; });
+    // 支出是一类方向而不是某个 type：捐赠 / 公益时长 / 换零钱 / 退款回收都算
+    if (type === 'expense') list = list.filter(function (t) { return Number(t.direction) === -1; });
+    else list = list.filter(function (t) { return t.type === type; });
   }
   const page = rules.paginate(list, q && q.pageNum, q && q.pageSize);
   page.list = page.list.map(txViewMp);

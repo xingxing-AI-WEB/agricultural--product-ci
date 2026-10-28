@@ -196,6 +196,11 @@ function statusText(status: number): string {
       <FilterTabs v-model="statusFilter" :options="statusTabs" @update:model-value="load" />
 
       <el-table v-loading="loading" :data="list" class="table">
+        <template #empty>
+          <el-empty description="还没有拍摄任务，点「新建派单」指派第一单" :image-size="70">
+            <el-button v-perm="PERM.CONTENT_SHOOT_EDIT" type="primary" @click="onEdit()">新建派单</el-button>
+          </el-empty>
+        </template>
         <el-table-column label="任务" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">
             <b>{{ row.title }}</b>

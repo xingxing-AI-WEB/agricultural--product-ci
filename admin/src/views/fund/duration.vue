@@ -118,6 +118,12 @@ onMounted(load)
       />
 
       <el-table v-loading="loading" :data="list" class="table">
+        <template #empty>
+          <el-empty
+            description="还没有公益时长申请；用户在小程序「我的爱心 → 换公益时长」提交后进入这里"
+            :image-size="70"
+          />
+        </template>
         <el-table-column label="申请单" width="90" prop="id" />
         <el-table-column label="用户" width="130">
           <template #default="{ row }">

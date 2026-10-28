@@ -135,6 +135,11 @@ onMounted(load)
       />
 
       <el-table v-loading="loading" :data="list" class="table">
+        <template #empty>
+          <el-empty description="还没有证书；捐赠会自动发证，推广 / 农户荣誉可手动发" :image-size="70">
+            <el-button v-perm="'content:cert:edit'" type="primary" @click="onIssue">手动发证</el-button>
+          </el-empty>
+        </template>
         <el-table-column label="证书编号" min-width="150">
           <template #default="{ row }"><span class="mono">{{ row.certNo }}</span></template>
         </el-table-column>

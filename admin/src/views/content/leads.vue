@@ -122,6 +122,12 @@ function adoptedTip(row: LeadItem): string {
       <FilterTabs v-model="statusFilter" :options="statusTabs" @update:model-value="load" />
 
       <el-table v-loading="loading" :data="list" class="table">
+        <template #empty>
+          <el-empty
+            description="还没有供货线索；用户在小程序「我的 → 我要供货」提交后会进入这里"
+            :image-size="70"
+          />
+        </template>
         <el-table-column label="供货人" min-width="100" prop="name" />
         <el-table-column label="手机号" min-width="120" prop="phone" />
         <el-table-column label="所在村 / 地域" min-width="140" prop="region">

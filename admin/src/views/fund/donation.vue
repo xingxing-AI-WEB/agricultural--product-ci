@@ -54,6 +54,12 @@ onMounted(load)
       />
 
       <el-table v-loading="loading" :data="list" class="table">
+        <template #empty>
+          <el-empty
+            description="还没有捐赠记录；用户在小程序「我的爱心 → 捐出去」后产生"
+            :image-size="70"
+          />
+        </template>
         <el-table-column label="捐赠编号" min-width="170" prop="donationNo" />
         <el-table-column label="用户" width="130">
           <template #default="{ row }">

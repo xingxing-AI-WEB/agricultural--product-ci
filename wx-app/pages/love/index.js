@@ -26,6 +26,8 @@ const TABS = [
   { key: 'commission', name: '卖货回馈' },
   { key: 'referral', name: '推荐奖励' },
   { key: 'self_deduct', name: '自购抵扣' },
+  // 支出不是一个 type，而是 direction=-1（捐赠/公益时长/换零钱/退款回收）
+  { key: 'expense', name: '支出' },
 ];
 
 /** 爱心值是整数，展示加千分位（不走 money.fen2yuan，那个是「分 → 元」） */
