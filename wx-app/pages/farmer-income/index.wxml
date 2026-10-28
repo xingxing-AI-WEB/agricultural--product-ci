@@ -71,21 +71,29 @@
           <empty icon="wallet" iconColor="ink3" text="该条件下暂无收益记录" desc="换个筛选条件试试" />
         </view>
 
-        <view wx:for="{{list}}" wx:key="incomeId" class="fi-item">
-          <view class="fi-item-hd">
-            <view class="fi-item-goods">{{item.goodsName}}</view>
-            <view class="fi-item-amt serif">+{{item.incomeText}}</view>
+        <view wx:for="{{list}}" wx:key="orderNo" class="fi-order">
+          <view class="fi-order-hd" data-index="{{index}}" bindtap="onToggle">
+            <view class="fi-order-l">
+              <view class="fi-order-no">订单 {{item.orderNo}}</view>
+              <view class="fi-order-date">{{item.dateText}} · {{item.count}} 件商品</view>
+            </view>
+            <view class="fi-order-r">
+              <view class="fi-order-amt serif">+{{item.incomeText}}</view>
+              <view class="fi-item-tag fi-tag-{{item.settleTone}}">{{item.settleText}}</view>
+            </view>
+            <view class="ic ic-chevron-right-ink3 fi-order-arr {{item.expanded ? 'on' : ''}}"></view>
           </view>
-          <view class="fi-item-meta">
-            <text>{{item.spec}} × {{item.qty}}</text>
-            <text class="fi-item-dot">·</text>
-            <text>订单实付 {{item.amountText}} 元</text>
+
+          <view wx:if="{{item.expanded}}" class="fi-order-body">
+            <view wx:for="{{item.items}}" wx:for-item="it" wx:key="incomeId" class="fi-sub">
+              <view class="fi-sub-l">
+                <view class="fi-sub-name">{{it.goodsName}}</view>
+                <view class="fi-sub-meta">{{it.spec}} × {{it.qty}} · 订单实付 {{it.amountText}} 元</view>
+              </view>
+              <view class="fi-sub-amt serif">+{{it.incomeText}}</view>
+            </view>
+            <view class="fi-sub-note">订单实付合计 {{item.amountText}} 元 · T+1 人工结算</view>
           </view>
-          <view class="fi-item-ft">
-            <view class="fi-item-no">单号 {{item.orderNo}}</view>
-            <view class="fi-item-tag fi-tag-{{item.settleTone}}">{{item.settleText}}</view>
-          </view>
-          <view class="fi-item-date">{{item.dateText}}</view>
         </view>
 
         <view wx:if="{{listLoading}}" class="fi-more">加载中…</view>

@@ -11,6 +11,40 @@ const track = require('../../utils/track');
 
 const PAGE_SIZE = 10;
 
+/**
+ * 同一订单的多行收益合并成一张卡：默认收起只看到「这一单赚了多少」，
+ * 点开再看商品明细。订单跨分页时继续并入已存在的卡片，不重复。
+ */
+function groupByOrder(rows, prev) {
+  const groups = (prev || []).slice();
+  rows.forEach(function (r) {
+    let g = groups.filter(function (x) { return x.orderNo === r.orderNo; })[0];
+    if (!g) {
+      g = {
+        orderNo: r.orderNo,
+        dateText: r.date,
+        settleText: r.settleText,
+        settleTone: r.settleTone,
+        incomeFen: 0,
+        amountFen: 0,
+        items: [],
+        expanded: false,
+      };
+      groups.push(g);
+    }
+    g.incomeFen += Number(r.incomeFen || 0);
+    g.amountFen += Number(r.amountFen || 0);
+    g.items.push(r);
+  });
+  return groups.map(function (g) {
+    return Object.assign({}, g, {
+      incomeText: money.fen2yuan(g.incomeFen),
+      amountText: money.fen2yuan(g.amountFen),
+      count: g.items.length,
+    });
+  });
+}
+
 const TABS = [
   { key: 'all', name: '全部' },
   { key: '0', name: '待结算' },
@@ -93,7 +127,7 @@ Page({
           pendingText: money.fen2yuan(summary.pendingSettleFen),
           settledText: money.fen2yuan(summary.settledFen),
           orderCount: summary.orderCount || 0,
-          list: reset ? rows : self.data.list.concat(rows),
+          list: reset ? groupByOrder(rows, []) : groupByOrder(rows, self.data.list),
           pageNum: pageNum,
           hasMore: !!res.hasMore,
         });
@@ -116,6 +150,17 @@ Page({
   onRetry: function () {
     this.setData({ loading: true });
     this.load(true);
+  },
+
+  /** 展开/收起某一张订单卡 */
+  onToggle: function (e) {
+    const index = Number(e.currentTarget.dataset.index);
+    const item = this.data.list[index];
+    if (!item) return;
+    const patch = {};
+    patch['list[' + index + '].expanded'] = !item.expanded;
+    this.setData(patch);
+    track.track('farmer_income_toggle', { orderNo: item.orderNo, expanded: !item.expanded }, 'farmer-income');
   },
 
   onGoCert: function () {

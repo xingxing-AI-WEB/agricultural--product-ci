@@ -855,22 +855,50 @@ PAGE_DATA['pages/farmer-apply/index'] = {
     'agreed': True, 'authOpen': False, 'submitting': False,
 }
 
+def _group_income(rows):
+    """与 farmer-income/index.js 的 groupByOrder 同口径：一单一卡，卡内是商品行"""
+    groups = []
+    for r in rows:
+        g = next((x for x in groups if x['orderNo'] == r['orderNo']), None)
+        if not g:
+            g = {
+                'orderNo': r['orderNo'], 'dateText': r['date'],
+                'settleText': '待结算' if r['settleStatus'] == 0 else '已结算',
+                'settleTone': 'amber' if r['settleStatus'] == 0 else 'green',
+                'incomeFen': 0, 'amountFen': 0, 'items': [], 'expanded': False,
+            }
+            groups.append(g)
+        g['incomeFen'] += r['incomeFen']
+        g['amountFen'] += r['amountFen']
+        g['items'].append({
+            'incomeId': r['incomeId'], 'goodsName': r['goodsName'], 'spec': r['spec'], 'qty': r['qty'],
+            'incomeText': _fen(r['incomeFen']), 'amountText': _fen(r['amountFen']),
+        })
+    for g in groups:
+        g['incomeText'] = _fen(g['incomeFen'])
+        g['amountText'] = _fen(g['amountFen'])
+        g['count'] = len(g['items'])
+    return groups
+
+
 PAGE_DATA['pages/farmer-income/index'] = {
     'tabs': [{'key': 'all', 'name': '全部'}, {'key': '0', 'name': '待结算'}, {'key': '1', 'name': '已结算'}],
     'tab': 'all', 'settleStatus': '', 'loading': False, 'failed': False, 'certified': True,
     'settleText': 'T+1 人工结算', 'orderCount': len(_INCOME),
     'incomeTotalText': _fen(_income_total), 'monthText': _fen(_income_month),
     'pendingText': _fen(_income_pending), 'settledText': _fen(_income_settled),
-    'list': [
-        {'incomeId': r['incomeId'], 'orderNo': r['orderNo'], 'date': r['date'], 'goodsName': r['goodsName'],
-         'spec': r['spec'], 'qty': r['qty'], 'incomeText': _fen(r['incomeFen']), 'amountText': _fen(r['amountFen']),
-         'settleText': '待结算' if r['settleStatus'] == 0 else '已结算',
-         'settleTone': 'amber' if r['settleStatus'] == 0 else 'green',
-         'dateText': r['date'] + (' · 结算于 ' + r['settleDate'] if r['settleDate'] else '')}
-        for r in _INCOME[:8]
-    ],
+    'list': _group_income(_INCOME[:8]),
     'pageNum': 1, 'hasMore': True, 'listLoading': False,
 }
+
+# 展开态：默认收起，点开才看商品明细，单独出一帧核对
+_income_groups = _group_income(_INCOME[:4])
+if _income_groups:
+    _income_groups[0] = dict(_income_groups[0], expanded=True)
+PAGE_DATA['pages/farmer-income-expanded/index'] = dict(
+    PAGE_DATA['pages/farmer-income/index'],
+    list=_income_groups,
+)
 
 PAGE_DATA['pages/farmer-material-log/index'] = {
     'loading': False, 'failed': False, 'certText': '已认证', 'retentionHours': 24,
@@ -1498,6 +1526,9 @@ EXTRA_STATES = [
     # 农户认证进度：审核中与已通过是两条分支
     ('pages/farmer-center-pending/index', '农户中心·审核中',
      'pages/farmer-center/index'),
+    # 收益账单：默认按订单收起，点开才看商品明细
+    ('pages/farmer-income-expanded/index', '收益账单·展开订单',
+     'pages/farmer-income/index'),
     # 兑换页两态：提交成功后的结果卡、余额不够起兑的锁定说明，
     # 默认态（有输入框）都渲染不到，不各出一帧等于这两块 UI 永远没被核对过
     ('pages/love-exchange-done/index', '换零钱·已提交',

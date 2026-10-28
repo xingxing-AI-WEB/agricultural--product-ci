@@ -210,3 +210,92 @@
   line-height: 1.75;
   color: #6F6A5E;
 }
+
+/* ---------------- 按订单分组：默认收起，点开看商品明细 ---------------- */
+.fi-order {
+  margin-bottom: 19rpx;
+  background: #fff;
+  border-radius: 27rpx;
+  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  overflow: hidden;
+}
+.fi-order-hd {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  padding: 25rpx 27rpx;
+}
+.fi-order-l {
+  flex: 1;
+  min-width: 0;
+}
+.fi-order-no {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #26231E;
+}
+.fi-order-date {
+  margin-top: 8rpx;
+  font-size: 20rpx;
+  color: #A8A294;
+}
+.fi-order-r {
+  flex-shrink: 0;
+  text-align: right;
+}
+.fi-order-amt {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #D97A2E;
+}
+.fi-order-r .fi-item-tag {
+  display: inline-block;
+  margin-top: 8rpx;
+}
+.fi-order-arr {
+  flex-shrink: 0;
+  width: 24rpx;
+  height: 24rpx;
+  transition: transform 0.2s ease;
+}
+.fi-order-arr.on {
+  transform: rotate(90deg);
+}
+.fi-order-body {
+  padding: 0 27rpx 22rpx;
+  border-top: 1rpx dashed rgba(234, 228, 215, 0.9);
+}
+.fi-sub {
+  display: flex;
+  gap: 16rpx;
+  padding: 18rpx 0;
+  border-bottom: 1rpx solid #F3EFE5;
+}
+.fi-sub:last-of-type {
+  border-bottom: none;
+}
+.fi-sub-l {
+  flex: 1;
+  min-width: 0;
+}
+.fi-sub-name {
+  font-size: 24rpx;
+  line-height: 1.5;
+  color: #26231E;
+}
+.fi-sub-meta {
+  margin-top: 4rpx;
+  font-size: 20rpx;
+  color: #8C897F;
+}
+.fi-sub-amt {
+  flex-shrink: 0;
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #4F6B58;
+}
+.fi-sub-note {
+  padding-top: 14rpx;
+  font-size: 20rpx;
+  color: #A8A294;
+}
