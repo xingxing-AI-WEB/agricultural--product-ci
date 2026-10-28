@@ -350,6 +350,9 @@ function farmerCenterPayload(d) {
     certText: meta.text,
     certTone: meta.tone,
     certDesc: meta.desc,
+    // 认证进度用：提交时间 / 出结果时间（脱敏口径下仍可展示到分钟）
+    submitTimeText: f.submitTime ? util.formatTime(f.submitTime, 'YYYY-MM-DD HH:mm') : '',
+    certTimeText: f.certTime ? util.formatTime(f.certTime, 'YYYY-MM-DD HH:mm') : '',
     rejectReason: f.rejectReason || '',
     materialDeleted: !!f.materialDeleted,
     stat: Object.assign({ goodsCount: goodsCount, materialCount: f.materials.length }, summary),

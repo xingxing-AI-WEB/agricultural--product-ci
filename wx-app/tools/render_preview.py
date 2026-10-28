@@ -776,6 +776,7 @@ PAGE_DATA['pages/farmer-center/index'] = {
         'disabilityType': '肢体残疾', 'manageType': '种植',
         'certStatus': 1, 'certText': '已认证', 'certTone': 'green',
         'certDesc': '认证已通过，商品可正常上架销售', 'rejectReason': '',
+        'submitTimeText': '2026-10-20 09:12', 'certTimeText': '2026-10-21 10:05',
         'materialDeleted': True,
         'stat': {'goodsCount': 1, 'materialCount': 1, 'orderCount': len(_INCOME),
                  'incomeTotalFen': _income_total, 'monthIncomeFen': _income_month,
@@ -783,6 +784,11 @@ PAGE_DATA['pages/farmer-center/index'] = {
     },
     'incomeTotalText': _fen(_income_total), 'incomeMonthText': _fen(_income_month),
     'incomePendingText': _fen(_income_pending),
+    'timeline': [
+        {'key': 'submit', 'label': '提交材料', 'desc': '已提交 2026-10-20 09:12', 'state': 'done'},
+        {'key': 'review', 'label': '平台审核', 'desc': '审核通过 · 2026-10-21 10:05', 'state': 'done'},
+        {'key': 'result', 'label': '认证结果', 'desc': '已认证，商品可正常上架', 'state': 'done'},
+    ],
     'entries': [
         {'key': 'income', 'name': '收益账单', 'desc': '只读明细 · T+1 人工结算', 'icon': 'wallet',
          'bg': '#E4F1E9', 'color': 'green', 'url': '/pages/farmer-income/index'},
@@ -792,6 +798,24 @@ PAGE_DATA['pages/farmer-center/index'] = {
          'bg': '#FBEEDD', 'color': 'green', 'url': '/pages/farmer-apply/index'},
     ],
 }
+
+# 农户中心·审核中：认证进度条只在 status=0 时出现「审核中」这一态
+_fc = PAGE_DATA['pages/farmer-center/index']
+PAGE_DATA['pages/farmer-center-pending/index'] = dict(
+    _fc,
+    center=dict(
+        _fc['center'],
+        certStatus=0, certText='待审核', certTone='amber',
+        certDesc='材料已提交，运营会在 1 个工作日内完成审核',
+        rejectReason='', certTimeText='',
+    ),
+    timeline=[
+        {'key': 'submit', 'label': '提交材料', 'desc': '已提交 2026-10-20 09:12', 'state': 'done'},
+        {'key': 'review', 'label': '平台审核', 'desc': '审核中 · 预计 1 个工作日内完成', 'state': 'doing'},
+        {'key': 'result', 'label': '认证结果', 'desc': '待出结果', 'state': 'todo'},
+    ],
+    certified=False,
+)
 
 _MATERIAL_TYPES = [
     {'key': 'id_card', 'name': '身份证正面', 'required': True, 'desc': '仅用于身份核验，认证通过后 24 小时内自动删除'},
@@ -1471,6 +1495,9 @@ EXTRA_STATES = [
     # 已授权但没填昵称/头像：头部文案与角色区是另一条分支
     ('pages/mine-incomplete/index', '我的·未完善资料',
      'pages/mine/index'),
+    # 农户认证进度：审核中与已通过是两条分支
+    ('pages/farmer-center-pending/index', '农户中心·审核中',
+     'pages/farmer-center/index'),
     # 兑换页两态：提交成功后的结果卡、余额不够起兑的锁定说明，
     # 默认态（有输入框）都渲染不到，不各出一帧等于这两块 UI 永远没被核对过
     ('pages/love-exchange-done/index', '换零钱·已提交',

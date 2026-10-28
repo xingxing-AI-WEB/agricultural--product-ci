@@ -45,6 +45,21 @@
         </view>
       </view>
 
+      <!-- 认证进度：提交后能看到走到哪一步 -->
+      <view wx:if="{{timeline.length}}" class="fc-progress">
+        <view class="fc-progress-hd">认证进度</view>
+        <view wx:for="{{timeline}}" wx:key="key" class="fc-pr fc-pr-{{item.state}}">
+          <view class="fc-pr-rail">
+            <view class="fc-pr-dot"></view>
+            <view wx:if="{{index < timeline.length - 1}}" class="fc-pr-line"></view>
+          </view>
+          <view class="fc-pr-main">
+            <view class="fc-pr-t">{{item.label}}</view>
+            <view wx:if="{{item.desc}}" class="fc-pr-d">{{item.desc}}</view>
+          </view>
+        </view>
+      </view>
+
       <!-- 收益概览 -->
       <view class="fc-stat">
         <view class="fc-stat-it">

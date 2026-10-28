@@ -48,6 +48,31 @@ function ctaText(status) {
   return '立即提交认证材料';
 }
 
+/** 认证进度：提交材料 → 平台审核 → 结果，解决「提交后不知道走到哪」 */
+function buildTimeline(c) {
+  const s = c.certStatus;
+  if (s === -1 || s === undefined || s === null) return [];
+  const submitted = c.submitTimeText ? '已提交 ' + c.submitTimeText : '材料已提交';
+  const doneAt = c.certTimeText ? ' · ' + c.certTimeText : '';
+  return [
+    { key: 'submit', label: '提交材料', desc: submitted, state: 'done' },
+    {
+      key: 'review',
+      label: '平台审核',
+      desc: s === 0 ? '审核中 · 预计 1 个工作日内完成'
+        : (s === 1 ? '审核通过' + doneAt : '审核未通过' + doneAt),
+      state: s === 0 ? 'doing' : (s === 1 ? 'done' : 'fail'),
+    },
+    {
+      key: 'result',
+      label: '认证结果',
+      desc: s === 1 ? '已认证，商品可正常上架'
+        : (s === 2 ? '请按驳回原因补充材料后重新提交' : '待出结果'),
+      state: s === 1 ? 'done' : (s === 2 ? 'fail' : 'todo'),
+    },
+  ];
+}
+
 Page({
   data: {
     loading: true,
@@ -60,6 +85,8 @@ Page({
     incomePendingText: '0.00',
     entries: ENTRIES,
     certified: false,
+    timeline: [],
+    certStatus: -1,
   },
 
   onLoad: function () {
@@ -91,6 +118,8 @@ Page({
         self.setData({
           center: c,
           certTone: c.certTone || 'ink3',
+          certStatus: c.certStatus,
+          timeline: buildTimeline(c),
           ctaText: ctaText(c.certStatus),
           certified: c.certStatus === 1,
           incomeTotalText: money.fen2yuan(stat.incomeTotalFen),

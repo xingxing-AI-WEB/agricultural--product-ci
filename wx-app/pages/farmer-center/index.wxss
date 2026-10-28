@@ -210,3 +210,75 @@
   line-height: 1.7;
   color: #6F6A5E;
 }
+
+/* ---------------- 认证进度 ---------------- */
+.fc-progress {
+  margin-top: 20rpx;
+  padding: 26rpx 30rpx 8rpx;
+  border-radius: 24rpx;
+  background: #FFFFFF;
+  box-shadow: 0 8rpx 28rpx rgba(43, 43, 38, 0.06);
+}
+.fc-progress-hd {
+  margin-bottom: 20rpx;
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #2B2B26;
+}
+.fc-pr {
+  display: flex;
+  gap: 16rpx;
+}
+.fc-pr-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 22rpx;
+}
+.fc-pr-dot {
+  width: 14rpx;
+  height: 14rpx;
+  margin-top: 9rpx;
+  border-radius: 50%;
+  background: #D9D3C5;
+}
+.fc-pr-done .fc-pr-dot {
+  background: #4F6B58;
+}
+.fc-pr-doing .fc-pr-dot {
+  background: #C98A22;
+  box-shadow: 0 0 0 7rpx rgba(201, 138, 34, 0.14);
+}
+.fc-pr-fail .fc-pr-dot {
+  background: #C0553B;
+}
+.fc-pr-line {
+  flex: 1;
+  width: 2rpx;
+  min-height: 24rpx;
+  margin: 6rpx 0;
+  background: #E7E1D3;
+}
+.fc-pr-main {
+  flex: 1;
+  padding-bottom: 20rpx;
+}
+.fc-pr-t {
+  font-size: 24rpx;
+  line-height: 1.5;
+  color: #2B2B26;
+}
+.fc-pr-doing .fc-pr-t {
+  color: #A87418;
+  font-weight: 600;
+}
+.fc-pr-fail .fc-pr-t {
+  color: #B0492F;
+}
+.fc-pr-d {
+  margin-top: 4rpx;
+  font-size: 21rpx;
+  line-height: 1.55;
+  color: #8C897F;
+}
+

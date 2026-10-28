@@ -155,6 +155,11 @@ Page({
     this.loadList(true);
   },
 
+  /** 空订单别留死胡同：回故事流继续逛 */
+  onGoHome: function () {
+    wx.switchTab({ url: '/pages/home/index' });
+  },
+
   /* ---------------- 操作 ---------------- */
 
   onOrderTap: function (e) {
