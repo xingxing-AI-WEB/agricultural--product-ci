@@ -91,6 +91,17 @@
 
 ---
 
+## 附：F 批次「爱心值三大出口 + 荣誉证书」已落地（2026-10-28，`9c18704` / `088fb8c` / `f969a71`）
+
+- **F-3 爱心捐赠**（`9c18704`）：10 爱心值=1 元，即时扣减不可撤回；平台 20%/商家 80% 拆分只落台账（donations 表）；错误码 40083/40084/40072；小程序 love 页「捐出去」+ `pages/love-donate`。
+- **F-4 公益时长**（`088fb8c`）：档位制（100→2h / 500→10h / 1000→20h），申请挂单不扣钱、人工审核通过时才扣（pass 前重验余额）；编号 GD+日期+6 位；错误码 40085~40088；运营端公益时长审核页（fund:duration:*）+ `pages/love-duration`。
+- **F-5 证书编号体系**（`f969a71`）：CERT-YYYY-XXXX 全局编号（作废不回收）、幂等键 (type, refNo)、三类证书 + 捐赠联动自动发证（失败不阻断捐赠，响应带 certNo）；李总确认版整版预印底图接入（`assets/images/cert-template.jpg`），C 端叠加持有人/编号；运营端荣誉证书台账（content:cert:*）+ `pages/cert-list`。
+- 回归：server 18 套件全绿（含 smoke_donate 14 / smoke_duration 15 / smoke_content 26 / smoke_mysql 21，schema 44 张表）+ smoke_mock 100 + render_preview 28/28 + admin vue-tsc/build。
+
+上线前无需为此批次追加动作。**注意**：证书底图右下角有「豆包AI生成」水印，正式上线前建议向李总确认换无水印正式素材（只换图片文件 + `CERT_TEMPLATE.bgImage` 路径即可，数据结构不动）。
+
+---
+
 ## 建议排期锚点
 
 1. **立即启动**（周期长）：A2 备案、A1 商户号开通审核
