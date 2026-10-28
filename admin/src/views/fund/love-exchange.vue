@@ -1,0 +1,384 @@
+<script setup lang="ts">
+/**
+ * O-09 爱心值兑换单（改动文档第 8 节）：待打款处理（打款 / 拒绝）。
+ *
+ * 关键口径：
+ * - 这是平台真的往外付现金的动作，权限 fund:love:exchange 与 view 分离（只给超管）；
+ * - 兑现金额直接用后端 amountText，不要 fen2yuan(amountFen) 再算一遍；
+ * - loveAmount 是「爱心值个数」不是「分」，不要过 fen2yuan（差 100 倍）；
+ * - 只有 status=0 可处理，40077 = 已处理过 → 刷新列表，不是重试；
+ * - 拒绝 remark 会原样展示给 C 端用户，必须写用户能看懂的原因；
+ * - 拒绝后爱心值按单内汇率快照原额退回（后端已做，前端只提示）。
+ */
+import { computed, onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+import { loveApi, type LoveExchangeItem } from '@/api/love'
+import { PERM } from '@/config/constants'
+import { fen2yuan } from '@/utils/money'
+import PanelCard from '@/components/PanelCard.vue'
+import StatusBadge from '@/components/StatusBadge.vue'
+import FilterTabs from '@/components/FilterTabs.vue'
+
+const loading = ref(false)
+const list = ref<LoveExchangeItem[]>([])
+const statusFilter = ref('0')
+const keyword = ref('')
+
+const statusTabs = [
+  { key: '0', name: '待打款' },
+  { key: '1', name: '已打款' },
+  { key: '2', name: '已拒绝' },
+  { key: 'all', name: '全部' },
+]
+
+const loading2 = computed(() => loading.value)
+
+/** 顶部统计：待打款单数 / 金额（当前页累计，够运营估工作量用） */
+const pendingCount = computed(() => list.value.filter((x) => x.status === 0).length)
+const pendingFen = computed(() => list.value.filter((x) => x.status === 0).reduce((s, x) => s + x.amountFen, 0))
+
+function statusTone(status: number): 'o' | 'g' | 'n' {
+  if (status === 0) return 'o'
+  if (status === 1) return 'g'
+  return 'n'
+}
+
+async function load(): Promise<void> {
+  loading.value = true
+  try {
+    const res = await loveApi.exchanges({
+      status: statusFilter.value,
+      keyword: keyword.value.trim(),
+      pageNum: 1,
+      pageSize: 20,
+    })
+    list.value = res.list
+  } finally {
+    loading.value = false
+  }
+}
+
+/* ---------------- 打款（二次确认，不可撤销） ---------------- */
+
+const payDialog = reactive({ visible: false, row: null as LoveExchangeItem | null, channelNo: '', saving: false })
+
+function onPay(row: LoveExchangeItem): void {
+  payDialog.row = row
+  payDialog.channelNo = ''
+  payDialog.visible = true
+}
+
+async function onPaySubmit(): Promise<void> {
+  const row = payDialog.row
+  if (!row) return
+  try {
+    await ElMessageBox.confirm(
+      `确认已向用户 #${row.userId} 转账 ¥${row.amountText}？\n\n此操作不可撤销，爱心值将随即扣账。`,
+      '打款二次确认',
+      { confirmButtonText: '确认已打款', cancelButtonText: '再核一下', type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  payDialog.saving = true
+  try {
+    // 40077（已处理）由 request 层弹错误消息；无论成败都刷新，保持与状态机一致
+    await loveApi.handleExchange({
+      exchangeNo: row.exchangeNo,
+      action: 'paid',
+      channelNo: payDialog.channelNo.trim(),
+    })
+    ElMessage.success(`兑换单 ${row.exchangeNo} 已登记打款`)
+    payDialog.visible = false
+    load()
+  } finally {
+    payDialog.saving = false
+  }
+}
+
+/* ---------------- 拒绝（原因必填，会原样给 C 端看） ---------------- */
+
+const REJECT_REASONS = ['收款账户信息有误', '疑似异常账号', '兑换金额超出当日限额']
+
+const rejectDialog = reactive({ visible: false, row: null as LoveExchangeItem | null, remark: '', saving: false })
+const rejectFormRef = ref<FormInstance>()
+const rejectRules: FormRules = {
+  remark: [
+    { required: true, message: '请填写拒绝原因（用户会看到这段文字）', trigger: 'blur' },
+    { max: 100, message: '原因不超过 100 字', trigger: 'blur' },
+  ],
+}
+
+function onReject(row: LoveExchangeItem): void {
+  rejectDialog.row = row
+  rejectDialog.remark = ''
+  rejectDialog.visible = true
+  rejectFormRef.value?.clearValidate()
+}
+
+async function onRejectSubmit(): Promise<void> {
+  const valid = await rejectFormRef.value?.validate().catch(() => false)
+  if (!valid || !rejectDialog.row) return
+  rejectDialog.saving = true
+  try {
+    await loveApi.handleExchange({
+      exchangeNo: rejectDialog.row.exchangeNo,
+      action: 'reject',
+      remark: rejectDialog.remark.trim(),
+    })
+    ElMessage.success('已拒绝，爱心值将按该单汇率快照原额退回用户账户')
+    rejectDialog.visible = false
+    load()
+  } finally {
+    rejectDialog.saving = false
+  }
+}
+
+/** 汇率复核：loveAmount === amountFen / 100 * loveRate（展示一致性提示） */
+function rateCheck(row: LoveExchangeItem): boolean {
+  return row.loveAmount === Math.round((row.amountFen / 100) * row.loveRate)
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div class="page">
+    <!-- 顶部统计 -->
+    <div class="kpi-row">
+      <div class="kpi kpi-warn">
+        <div class="kpi-v">{{ pendingCount }}</div>
+        <div class="kpi-k">待打款单数（当前页）</div>
+      </div>
+      <div class="kpi kpi-warn">
+        <div class="kpi-v"><i>¥</i>{{ fen2yuan(pendingFen) }}</div>
+        <div class="kpi-k">待打款金额</div>
+      </div>
+      <div class="kpi-note">
+        打款 = 平台真实现金流出，只有超级管理员能操作；处理过的单不可重放（后端 40077 拦截）。
+      </div>
+    </div>
+
+    <PanelCard body-class="no-pad">
+      <div class="toolbar">
+        <FilterTabs v-model="statusFilter" :options="statusTabs" @update:model-value="load" />
+        <div class="spacer" />
+        <el-input
+          v-model="keyword"
+          placeholder="兑换单号 / 用户 ID"
+          clearable
+          style="width: 180px"
+          @keyup.enter="load"
+          @clear="load"
+        />
+        <el-button type="primary" @click="load">查询</el-button>
+      </div>
+
+      <el-table v-loading="loading2" :data="list" empty-text="暂无兑换单" style="width: 100%">
+        <el-table-column label="兑换单号" min-width="170">
+          <template #default="{ row }"><span class="code">{{ row.exchangeNo }}</span></template>
+        </el-table-column>
+        <el-table-column label="用户" min-width="80">
+          <template #default="{ row }"><span class="text-dim">#</span>{{ row.userId }}</template>
+        </el-table-column>
+        <el-table-column label="兑现金额" min-width="110">
+          <template #default="{ row }"><span class="price strong"><i>¥</i>{{ row.amountText }}</span></template>
+        </el-table-column>
+        <el-table-column label="扣减爱心值" min-width="110">
+          <template #default="{ row }"><span class="love-num">{{ row.loveAmount }}</span></template>
+        </el-table-column>
+        <el-table-column label="汇率复核" min-width="80">
+          <template #default="{ row }">
+            <span v-if="rateCheck(row)" class="text-dim">{{ row.loveRate }}</span>
+            <el-tooltip v-else content="爱心值 ≠ 金额 × 汇率，请人工核查" placement="top">
+              <span class="warn-text">{{ row.loveRate }} ?</span>
+            </el-tooltip>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" min-width="90">
+          <template #default="{ row }">
+            <StatusBadge :tone="statusTone(row.status)" :text="row.statusText" />
+          </template>
+        </el-table-column>
+        <el-table-column label="提交时间" min-width="150" prop="createTime" />
+        <el-table-column label="处理人" min-width="100">
+          <template #default="{ row }">{{ row.auditAdminName || '—' }}</template>
+        </el-table-column>
+        <el-table-column label="操作" min-width="150" fixed="right">
+          <template #default="{ row }">
+            <template v-if="row.status === 0">
+              <el-button v-perm="PERM.FUND_LOVE_EXCHANGE" link type="primary" @click="onPay(row)">打款</el-button>
+              <el-button v-perm="PERM.FUND_LOVE_EXCHANGE" link type="danger" @click="onReject(row)">拒绝</el-button>
+            </template>
+            <el-tooltip
+              v-else
+              :content="row.status === 1 ? `通道单号：${row.channelNo || '—'}` : `拒绝原因：${row.remark || '—'}`"
+              placement="top"
+            >
+              <span class="text-dim">详情</span>
+            </el-tooltip>
+          </template>
+        </el-table-column>
+      </el-table>
+    </PanelCard>
+
+    <!-- 打款弹窗 -->
+    <el-dialog v-model="payDialog.visible" title="登记打款" width="420px" :close-on-click-modal="false">
+      <div class="pay-brief">
+        <div class="pay-line"><span>用户</span><b>#{{ payDialog.row?.userId }}</b></div>
+        <div class="pay-line"><span>兑现金额</span><b class="price">¥{{ payDialog.row?.amountText }}</b></div>
+        <div class="pay-line"><span>兑换单号</span><b class="code">{{ payDialog.row?.exchangeNo }}</b></div>
+      </div>
+      <el-input v-model="payDialog.channelNo" placeholder="转账流水号（选填，便于日后对账）" maxlength="64" clearable />
+      <template #footer>
+        <el-button @click="payDialog.visible = false">取消</el-button>
+        <el-button type="primary" :loading="payDialog.saving" @click="onPaySubmit">下一步（二次确认）</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 拒绝弹窗 -->
+    <el-dialog v-model="rejectDialog.visible" title="拒绝兑换" width="440px" :close-on-click-modal="false">
+      <el-form ref="rejectFormRef" :model="rejectDialog" :rules="rejectRules" label-width="0">
+        <el-form-item prop="remark">
+          <el-input
+            v-model="rejectDialog.remark"
+            type="textarea"
+            :rows="2"
+            maxlength="100"
+            show-word-limit
+            placeholder="拒绝原因（会原样出现在用户的消息中心，请写清楚）"
+          />
+        </el-form-item>
+      </el-form>
+      <div class="reject-quick">
+        <span class="text-dim">常见原因：</span>
+        <el-button v-for="r in REJECT_REASONS" :key="r" size="small" plain @click="rejectDialog.remark = r">{{ r }}</el-button>
+      </div>
+      <div class="reject-note">拒绝后爱心值按该单提交时的汇率快照原额退回，后续汇率调整不影响退回数量。</div>
+      <template #footer>
+        <el-button @click="rejectDialog.visible = false">取消</el-button>
+        <el-button type="danger" :loading="rejectDialog.saving" @click="onRejectSubmit">确认拒绝</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<style scoped lang="scss">
+.kpi-row {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.kpi {
+  min-width: 160px;
+  padding: 14px 18px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--line);
+  border-radius: var(--radius, 10px);
+
+  .kpi-v {
+    font-size: 22px;
+    font-weight: 600;
+
+    i {
+      font-size: 13px;
+      font-style: normal;
+      margin-right: 2px;
+    }
+  }
+
+  .kpi-k {
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+}
+
+.kpi-warn .kpi-v {
+  color: var(--amber, #c96a20);
+}
+
+.kpi-note {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  padding: 10px 16px;
+  background: #f2f5f3;
+  border: 1px dashed #9dbcae;
+  border-radius: 10px;
+  font-size: 12px;
+  color: var(--green-700, #2e6b4a);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+
+  .spacer {
+    flex: 1;
+  }
+}
+
+.code {
+  font-family: 'DIN Alternate', 'SF Mono', monospace;
+  font-weight: 600;
+}
+
+.love-num {
+  font-family: 'DIN Alternate', 'SF Mono', monospace;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.strong {
+  font-weight: 600;
+}
+
+.warn-text {
+  color: var(--amber, #c96a20);
+  font-weight: 600;
+}
+
+.text-dim {
+  color: var(--ink-3);
+}
+
+.pay-brief {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  background: #fdf6ec;
+  border: 1px solid #f0d9be;
+  border-radius: 8px;
+
+  .pay-line {
+    display: flex;
+    justify-content: space-between;
+    padding: 4px 0;
+    font-size: 13px;
+
+    span {
+      color: var(--ink-3);
+    }
+  }
+}
+
+.reject-quick {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.reject-note {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+</style>

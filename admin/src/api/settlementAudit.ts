@@ -1,0 +1,87 @@
+import { get } from '@/utils/request'
+import type { PageResult } from './types'
+
+/**
+ * 结算对账（改动文档 2.7–2.9）：分账快照 + 商家结算台账，全部只读。
+ * 与「分账参数配置」（settlementConfig.ts）和「农户收益结算单」（settlement.ts）互不相干。
+ */
+
+export interface SnapshotLine {
+  goodsId: number
+  skuId: number
+  goodsName: string
+  categoryKey: string
+  listFen: number
+  deductFen: number
+  amountFen: number
+  sourceLevel: number
+  chain: { level: number; scopeId: string; recordId: number; version: number; fields: string[] }[]
+  supplierFen: number | null
+  platformFen: number | null
+  promoterFen: number | null
+  poolFen: number | null
+  selfShareRateBp: number | null
+  referrerRateBp: number | null
+  loveRate: number | null
+}
+
+export interface SnapshotItem {
+  orderNo: string
+  userId: number
+  shopId: number
+  amountFen: number
+  freightFen: number
+  /** 行合计与实付差额，正常 0，非 0 需人工核查 */
+  amountMismatchFen: number
+  /** 未配置时全为 null；promoterFen 是扣过自购抵扣后的净额 */
+  supplierFen: number | null
+  platformFen: number | null
+  promoterFen: number | null
+  poolFen: number | null
+  /** 自购抵扣合计（只从推广员科目消化） */
+  subsidyFen: number
+  selfBuy: boolean
+  loveRate: number | null
+  settleDays: number | null
+  status: number
+  statusText: string
+  configured: boolean
+  holdReason: string
+  settleTime: string
+  recalcAt: string
+  chain: { level: number; scopeId: string; recordId: number; version: number; fields: string[] }[]
+  lines: SnapshotLine[]
+}
+
+export interface MerchantSettlementItem {
+  settlementNo: string
+  shopId: number
+  shopName: string
+  periodStart: string
+  periodEnd: string
+  orderCount: number
+  gmvFen: number
+  platformFeeFen: number
+  distFeeFen: number
+  agentFeeFen: number
+  actualFen: number
+  actualText: string
+  payChannel: string
+  status: number
+  remark: string
+  createTime: string
+}
+
+export const settlementAuditApi = {
+  /** 快照列表（status: all/0/1/2/3；挂起行整行标黄） */
+  snapshots: (params: Record<string, unknown>) =>
+    get<PageResult<SnapshotItem>>('/admin/settlement-snapshot/list', params),
+  /** 快照详情（排障主入口；无快照 40067 = 历史老订单，属正常） */
+  snapshotDetail: (orderNo: string) => get<SnapshotItem>('/admin/settlement-snapshot/detail', { orderNo }),
+  /** 商家结算台账（分账产物，pending 只记账不打款；MSR 开头 = 冲正行，金额为负） */
+  merchantSettlements: (params: Record<string, unknown>) =>
+    get<PageResult<MerchantSettlementItem> & { totalActualFen: number }>(
+      '/admin/merchant-settlement/list',
+      params,
+    ),
+}

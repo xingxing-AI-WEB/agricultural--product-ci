@@ -43,6 +43,9 @@ export const MENU_GROUPS: MenuGroup[] = [
       { title: '结算管理', path: '/settlement', permission: PERM.SETTLEMENT_VIEW, icon: 'Money' },
       { title: '分销佣金', path: '/commission', permission: PERM.COMMISSION_VIEW, icon: 'Coin' },
       { title: '分账参数配置', path: '/fund/settlement-config', permission: PERM.FUND_SETTLEMENT_VIEW, icon: 'Setting' },
+      { title: '结算对账', path: '/fund/settlement-audit', permission: PERM.FUND_SETTLEMENT_VIEW, icon: 'DocumentChecked' },
+      { title: '爱心值台账', path: '/fund/love', permission: PERM.FUND_LOVE_VIEW, icon: 'Star' },
+      { title: '爱心值兑换单', path: '/fund/love-exchange', permission: PERM.FUND_LOVE_VIEW, icon: 'Wallet' },
     ],
   },
   {

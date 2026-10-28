@@ -347,6 +347,109 @@ export interface SettleConfigRow {
   createTime: string
 }
 
+/** v2.0 结算快照行（与后端 settlementSnapshot 视图同构；科目金额未配置时为 null） */
+export interface SnapshotRow {
+  orderNo: string
+  userId: number
+  shopId: number
+  amountFen: number
+  freightFen: number
+  amountMismatchFen: number
+  supplierFen: number | null
+  platformFen: number | null
+  promoterFen: number | null
+  poolFen: number | null
+  subsidyFen: number
+  selfBuy: boolean
+  loveRate: number | null
+  settleDays: number | null
+  status: number
+  statusText: string
+  configured: boolean
+  holdReason: string
+  settleTime: string
+  recalcAt: string
+  chain: { level: number; scopeId: string; recordId: number; version: number; fields: string[] }[]
+  lines: {
+    goodsId: number
+    skuId: number
+    goodsName: string
+    categoryKey: string
+    listFen: number
+    deductFen: number
+    amountFen: number
+    sourceLevel: number
+    chain: { level: number; scopeId: string; recordId: number; version: number; fields: string[] }[]
+    supplierFen: number | null
+    platformFen: number | null
+    promoterFen: number | null
+    poolFen: number | null
+    selfShareRateBp: number | null
+    referrerRateBp: number | null
+    loveRate: number | null
+  }[]
+}
+
+/** v2.0 商家结算台账行（pending 只记账；MSR 开头 = 冲正行，金额为负） */
+export interface MerchantSettlementRow {
+  settlementNo: string
+  shopId: number
+  shopName: string
+  periodStart: string
+  periodEnd: string
+  orderCount: number
+  gmvFen: number
+  platformFeeFen: number
+  distFeeFen: number
+  agentFeeFen: number
+  actualFen: number
+  payChannel: string
+  status: number
+  remark: string
+  createTime: string
+}
+
+/** v2.0 爱心值账户（balance 是爱心值个数，不是分） */
+export interface LoveAccountRow {
+  userId: number
+  balance: number
+  totalIn: number
+  totalOut: number
+  createTime: string
+  updateTime: string
+}
+
+export interface LoveTxRow {
+  id: number
+  userId: number
+  type: string
+  direction: 1 | -1
+  amount: number
+  balanceAfter: number
+  baseFen: number
+  loveRate: number
+  refNo: string
+  remark: string
+  createTime: string
+}
+
+export interface LoveExchangeRow {
+  exchangeNo: string
+  userId: number
+  loveAmount: number
+  amountFen: number
+  loveRate: number
+  channel: string
+  status: number
+  channelNo: string
+  remark: string
+  createTime: string
+  updateTime: string
+  auditAdminId: number
+  auditAdminName: string
+  auditTime: string
+}
+
 export interface MockDb {
   version: number
   goods: GoodsRow[]
@@ -371,6 +474,12 @@ export interface MockDb {
   distributors: DistributorRow[]
   /* v2.0 分账参数配置（只增不删，回滚 = 写新版本） */
   settlementConfigs: SettleConfigRow[]
+  /* v2.0 结算对账 / 爱心值台账 */
+  settlementSnapshots: SnapshotRow[]
+  merchantSettlements: MerchantSettlementRow[]
+  loveAccounts: LoveAccountRow[]
+  loveTxs: LoveTxRow[]
+  loveExchanges: LoveExchangeRow[]
   seq: Record<string, number>
 }
 
@@ -1029,6 +1138,85 @@ export function createSeed(): MockDb {
     },
   ]
 
+  /* ---------------- v2.0 结算对账 / 爱心值台账演示数据 ---------------- */
+  // 快照 3 条：已分账 / 未配置挂起（带原因）/ 已配置待分账；恒等式 supplier+platform+promoter净 ≡ 行实付
+  const chain1 = [
+    { level: 1, scopeId: '0', recordId: 101, version: 1, fields: ['supplierRateBp', 'platformRateBp', 'promoterRateBp'] },
+  ]
+  const settlementSnapshots: SnapshotRow[] = [
+    {
+      orderNo: '20261026142233', userId: 1001, shopId: 9,
+      amountFen: 9600, freightFen: 300, amountMismatchFen: 0,
+      supplierFen: 6528, platformFen: 576, promoterFen: 2496, poolFen: 1920,
+      subsidyFen: 0, selfBuy: false,
+      loveRate: 10, settleDays: 7,
+      status: 2, statusText: '已分账', configured: true, holdReason: '',
+      settleTime: '2026-10-27 10:00:00', recalcAt: '',
+      chain: chain1,
+      lines: [
+        { goodsId: 1, skuId: 101, goodsName: '高山有机番茄 3 斤装', categoryKey: 'veg', listFen: 9600, deductFen: 0, amountFen: 9600, sourceLevel: 1, chain: chain1, supplierFen: 6528, platformFen: 576, promoterFen: 2496, poolFen: 1920, selfShareRateBp: 8000, referrerRateBp: 2000, loveRate: 10 },
+      ],
+    },
+    {
+      orderNo: '20261025130101', userId: 1002, shopId: 9,
+      amountFen: 5600, freightFen: 300, amountMismatchFen: 0,
+      supplierFen: null, platformFen: null, promoterFen: null, poolFen: null,
+      subsidyFen: 0, selfBuy: false,
+      loveRate: null, settleDays: null,
+      status: 0, statusText: '未配置挂起', configured: false,
+      holdReason: '下单时无可用分账配置（挂起，补算回填后自动记账）',
+      settleTime: '', recalcAt: '',
+      chain: [],
+      lines: [
+        { goodsId: 2, skuId: 201, goodsName: '散养土鸡蛋 30 枚', categoryKey: 'egg', listFen: 5600, deductFen: 0, amountFen: 5600, sourceLevel: 0, chain: [], supplierFen: null, platformFen: null, promoterFen: null, poolFen: null, selfShareRateBp: null, referrerRateBp: null, loveRate: null },
+      ],
+    },
+    {
+      // 自购单：三科目按行原价拆，抵扣 1024 只从推广员科目扣净额
+      orderNo: '20261024091200', userId: 1001, shopId: 9,
+      amountFen: 7680, freightFen: 0, amountMismatchFen: 0,
+      supplierFen: 5376, platformFen: 768, promoterFen: 512, poolFen: 1536,
+      subsidyFen: 1024, selfBuy: true,
+      loveRate: 10, settleDays: 7,
+      status: 1, statusText: '已配置', configured: true, holdReason: '',
+      settleTime: '', recalcAt: '2026-10-26 18:00:00',
+      chain: chain1,
+      lines: [
+        { goodsId: 3, skuId: 301, goodsName: '自购演示商品', categoryKey: 'veg', listFen: 8704, deductFen: 1024, amountFen: 7680, sourceLevel: 1, chain: chain1, supplierFen: 5376, platformFen: 768, promoterFen: 512, poolFen: 1536, selfShareRateBp: 8000, referrerRateBp: 2000, loveRate: 10 },
+      ],
+    },
+  ]
+
+  const merchantSettlements: MerchantSettlementRow[] = [
+    { settlementNo: 'MS20261027100001', shopId: 9, shopName: '鲜果园·麓山店', periodStart: '2026-10-27', periodEnd: '2026-10-27', orderCount: 1, gmvFen: 9600, platformFeeFen: 576, distFeeFen: 2496, agentFeeFen: 0, actualFen: 6528, payChannel: 'pending', status: 0, remark: '按结算快照自动分账（推广员科目不进现金）', createTime: '2026-10-27 10:00:01' },
+    { settlementNo: 'MS20261026143012', shopId: 9, shopName: '鲜果园·麓山店', periodStart: '2026-10-26', periodEnd: '2026-10-26', orderCount: 1, gmvFen: 8704, platformFeeFen: 522, distFeeFen: 2263, agentFeeFen: 0, actualFen: 5919, payChannel: 'pending', status: 0, remark: '按结算快照自动分账（推广员科目不进现金）', createTime: '2026-10-26 14:30:12' },
+    { settlementNo: 'MSR20261025120001', shopId: 9, shopName: '鲜果园·麓山店', periodStart: '2026-10-25', periodEnd: '2026-10-25', orderCount: 1, gmvFen: -5600, platformFeeFen: -336, distFeeFen: -1456, agentFeeFen: 0, actualFen: -3808, payChannel: 'pending', status: 0, remark: '订单全额退款 → 供货方应收回冲', createTime: '2026-10-25 12:00:00' },
+  ]
+
+  // 账户恒等式 balance === totalIn − totalOut；余额是「爱心值个数」
+  const loveAccounts: LoveAccountRow[] = [
+    { userId: 1001, balance: 800, totalIn: 800, totalOut: 0, createTime: '2026-10-20 09:12:00', updateTime: '2026-10-26 10:00:00' },
+    { userId: 1002, balance: 120, totalIn: 120, totalOut: 0, createTime: '2026-10-21 14:00:00', updateTime: '2026-10-25 09:00:00' },
+    { userId: 1003, balance: 180, totalIn: 300, totalOut: 120, createTime: '2026-10-22 11:30:00', updateTime: '2026-10-27 10:08:00' },
+  ]
+
+  const loveTxs: LoveTxRow[] = [
+    { id: 31, userId: 1001, type: 'commission', direction: 1, amount: 585, balanceAfter: 585, baseFen: 5850, loveRate: 10, refNo: '20261026142233', remark: '订单完成，佣金份额解冻折算爱心值', createTime: '2026-10-26 10:05:11' },
+    { id: 32, userId: 1001, type: 'buy_bonus', direction: 1, amount: 215, balanceAfter: 800, baseFen: 7680, loveRate: 10, refNo: '20261024091200', remark: '买货赠送（按实付货款 × 系数）', createTime: '2026-10-26 10:05:12' },
+    { id: 33, userId: 1002, type: 'referral', direction: 1, amount: 120, balanceAfter: 120, baseFen: 1200, loveRate: 10, refNo: '20261025130101', remark: '推荐奖励解冻折算爱心值', createTime: '2026-10-25 09:00:00' },
+    { id: 34, userId: 1003, type: 'commission', direction: 1, amount: 300, balanceAfter: 300, baseFen: 3000, loveRate: 10, refNo: '20261024090001', remark: '订单完成，佣金份额解冻折算爱心值', createTime: '2026-10-24 09:00:00' },
+    { id: 35, userId: 1003, type: 'exchange', direction: -1, amount: 120, balanceAfter: 180, baseFen: 1200, loveRate: 10, refNo: 'EX20261027000045', remark: '兑换零钱 ¥12.00', createTime: '2026-10-27 10:08:00' },
+    { id: 36, userId: 1003, type: 'self_deduct', direction: 1, amount: 0, balanceAfter: 300, baseFen: 0, loveRate: 10, refNo: '20261023120000', remark: '（历史流水）自购抵扣，2026-10-27 起不再产生', createTime: '2026-10-23 12:00:00' },
+  ]
+
+  // 待打款 2 / 已打款 1 / 已拒绝 1；loveAmount === amountFen / 100 × loveRate
+  const loveExchanges: LoveExchangeRow[] = [
+    { exchangeNo: 'EX20261027000123', userId: 1003, loveAmount: 250, amountFen: 2500, loveRate: 10, channel: 'manual', status: 0, channelNo: '', remark: '', createTime: '2026-10-27 14:08:00', updateTime: '2026-10-27 14:08:00', auditAdminId: 0, auditAdminName: '', auditTime: '' },
+    { exchangeNo: 'EX20261027000045', userId: 1003, loveAmount: 120, amountFen: 1200, loveRate: 10, channel: 'manual', status: 0, channelNo: '', remark: '', createTime: '2026-10-27 10:08:00', updateTime: '2026-10-27 10:08:00', auditAdminId: 0, auditAdminName: '', auditTime: '' },
+    { exchangeNo: 'EX20261026000031', userId: 1002, loveAmount: 80, amountFen: 800, loveRate: 10, channel: 'manual', status: 1, channelNo: 'BANK20261026888', remark: '', createTime: '2026-10-26 09:12:00', updateTime: '2026-10-26 15:40:00', auditAdminId: 1, auditAdminName: '超级管理员', auditTime: '2026-10-26 15:40:00' },
+    { exchangeNo: 'EX20261025000012', userId: 1002, loveAmount: 30, amountFen: 300, loveRate: 10, channel: 'manual', status: 2, channelNo: '', remark: '收款账户信息有误，请修改后重新提交', createTime: '2026-10-25 16:00:00', updateTime: '2026-10-25 17:10:00', auditAdminId: 1, auditAdminName: '超级管理员', auditTime: '2026-10-25 17:10:00' },
+  ]
+
   return {
     version: CURRENT_DB_VERSION,
     goods,
@@ -1049,7 +1237,12 @@ export function createSeed(): MockDb {
     commissionRecords,
     distributors,
     settlementConfigs,
-    seq: { goods: 100, banner: 100, content: 100, role: 100, admin: 100, settlement: 100, debt: 100, shop: 100, agent: 100, platformLedger: 100, commission: 100, settleConfig: 100 },
+    settlementSnapshots,
+    merchantSettlements,
+    loveAccounts,
+    loveTxs,
+    loveExchanges,
+    seq: { goods: 100, banner: 100, content: 100, role: 100, admin: 100, settlement: 100, debt: 100, shop: 100, agent: 100, platformLedger: 100, commission: 100, settleConfig: 100, loveTx: 40 },
   }
 }
 

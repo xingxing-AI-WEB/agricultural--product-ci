@@ -112,6 +112,24 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '分账参数配置', permission: PERM.FUND_SETTLEMENT_VIEW },
       },
       {
+        path: 'fund/settlement-audit',
+        name: 'fund-settlement-audit',
+        component: () => import('@/views/fund/settlement-audit.vue'),
+        meta: { title: '结算对账', permission: PERM.FUND_SETTLEMENT_VIEW },
+      },
+      {
+        path: 'fund/love',
+        name: 'fund-love',
+        component: () => import('@/views/fund/love.vue'),
+        meta: { title: '爱心值台账', permission: PERM.FUND_LOVE_VIEW },
+      },
+      {
+        path: 'fund/love-exchange',
+        name: 'fund-love-exchange',
+        component: () => import('@/views/fund/love-exchange.vue'),
+        meta: { title: '爱心值兑换单', permission: PERM.FUND_LOVE_VIEW },
+      },
+      {
         path: 'message',
         name: 'message',
         component: () => import('@/views/message/index.vue'),

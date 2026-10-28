@@ -2344,6 +2344,139 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       return ok({ sourceLevel: before.sourceLevel, chain, before, after }) as MockResult<T>
     }
 
+    /* ---------------- v2.0 结算对账 / 爱心值台账 / 兑换单 ---------------- */
+    case 'GET /settlement-snapshot/list': {
+      const deny = need('fund:settlement:view')
+      if (deny) return deny as MockResult<T>
+      let list = [...db.settlementSnapshots]
+      const status = params.status
+      if (status !== undefined && status !== '' && status !== 'all') {
+        list = list.filter((s) => s.status === num(status))
+      }
+      list.sort((a, b) => b.orderNo.localeCompare(a.orderNo))
+      return ok(paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE))) as MockResult<T>
+    }
+    case 'GET /settlement-snapshot/detail': {
+      const deny = need('fund:settlement:view')
+      if (deny) return deny as MockResult<T>
+      const snap = db.settlementSnapshots.find((s) => s.orderNo === str(params.orderNo).trim())
+      if (!snap) return fail(40067, '该订单暂无结算快照') as MockResult<T>
+      return ok(snap) as MockResult<T>
+    }
+    case 'GET /merchant-settlement/list': {
+      const deny = need('fund:settlement:view')
+      if (deny) return deny as MockResult<T>
+      let list = [...db.merchantSettlements]
+      const keyword = str(params.keyword ?? '').trim()
+      if (keyword) list = list.filter((s) => s.settlementNo.includes(keyword) || s.remark.includes(keyword))
+      list.sort((a, b) => b.createTime.localeCompare(a.createTime))
+      const page = paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE)) as any & { totalActualFen?: number }
+      // totalActualFen 是「当前筛选条件下」的应收合计（不是只算当前页）
+      page.totalActualFen = list.reduce((s, r) => s + r.actualFen, 0)
+      page.list = page.list.map((r: any) => ({ ...r, actualText: (r.actualFen / 100).toFixed(2) }))
+      return ok(page) as MockResult<T>
+    }
+    case 'GET /love/accounts': {
+      const deny = need('fund:love:view')
+      if (deny) return deny as MockResult<T>
+      let list = [...db.loveAccounts]
+      const keyword = str(params.keyword ?? '').trim()
+      if (keyword) list = list.filter((a) => String(a.userId).includes(keyword))
+      return ok(paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE))) as MockResult<T>
+    }
+    case 'GET /love/transactions': {
+      const deny = need('fund:love:view')
+      if (deny) return deny as MockResult<T>
+      let list = [...db.loveTxs]
+      if (params.userId !== undefined && params.userId !== '') list = list.filter((t) => t.userId === num(params.userId))
+      const type = params.type
+      if (type !== undefined && type !== '' && type !== 'all') list = list.filter((t) => t.type === type)
+      list.sort((a, b) => b.id - a.id)
+      const page = paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE)) as any
+      page.list = page.list.map((t: any) => ({
+        ...t,
+        typeText: LOVE_TX_TYPE_TEXT[t.type] ?? t.type,
+        directionText: t.direction === 1 ? '收入' : '支出',
+        baseText: (t.baseFen / 100).toFixed(2),
+      }))
+      return ok(page) as MockResult<T>
+    }
+    case 'GET /love/check': {
+      const deny = need('fund:love:view')
+      if (deny) return deny as MockResult<T>
+      const flow = (userId: number) => {
+        const ins = db.loveTxs.filter((t) => t.userId === userId && t.direction === 1).reduce((s, t) => s + t.amount, 0)
+        const outs = db.loveTxs.filter((t) => t.userId === userId && t.direction === -1).reduce((s, t) => s + t.amount, 0)
+        return { flowIn: ins, flowOut: outs }
+      }
+      const mismatch = db.loveAccounts
+        .filter((a) => {
+          const f = flow(a.userId)
+          return a.balance !== f.flowIn - f.flowOut
+        })
+        .map((a) => {
+          const f = flow(a.userId)
+          return { userId: a.userId, balance: a.balance, totalIn: a.totalIn, totalOut: a.totalOut, flowIn: f.flowIn, flowOut: f.flowOut, reason: '余额 ≠ 累计发放 − 累计消耗' }
+        })
+      return ok({
+        accounts: db.loveAccounts.length,
+        transactions: db.loveTxs.length,
+        totalBalance: db.loveAccounts.reduce((s, a) => s + a.balance, 0),
+        totalIn: db.loveAccounts.reduce((s, a) => s + a.totalIn, 0),
+        totalOut: db.loveAccounts.reduce((s, a) => s + a.totalOut, 0),
+        balanced: mismatch.length === 0,
+        mismatch,
+      }) as MockResult<T>
+    }
+    case 'GET /love/exchanges': {
+      const deny = need('fund:love:view')
+      if (deny) return deny as MockResult<T>
+      let list = [...db.loveExchanges]
+      const status = params.status
+      if (status !== undefined && status !== '' && status !== 'all') list = list.filter((e) => e.status === num(status))
+      const keyword = str(params.keyword ?? '').trim()
+      if (keyword) list = list.filter((e) => e.exchangeNo.includes(keyword) || String(e.userId).includes(keyword))
+      // 与后端同规则：待打款排最前，同状态按提交时间倒序（前端不要再排一遍）
+      list.sort((a, b) => (a.status - b.status) || b.createTime.localeCompare(a.createTime))
+      const page = paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE)) as any
+      page.list = page.list.map((e: any) => ({ ...e, statusText: EX_STATUS_TEXT[e.status] ?? '' }))
+      return ok(page) as MockResult<T>
+    }
+    case 'POST /love/exchanges/handle': {
+      const deny = need('fund:love:exchange')
+      if (deny) return deny as MockResult<T>
+      const payload = data as Record<string, unknown>
+      const e = db.loveExchanges.find((x) => x.exchangeNo === str(payload.exchangeNo ?? '').trim())
+      if (!e) return fail(40076, '兑换单不存在') as MockResult<T>
+      // 状态机：只有 status=0 可处理；打款是资金动作，重放 = 重复付款/重复退款
+      if (e.status !== 0) return fail(40077, '该单已处理过（当前状态：' + (EX_STATUS_TEXT[e.status] ?? e.status) + '），请刷新列表') as MockResult<T>
+      const action = str(payload.action ?? '')
+      if (action !== 'paid' && action !== 'reject') return fail(40078, 'action 非法') as MockResult<T>
+      const now = new Date().toISOString().replace('T', ' ').slice(0, 19)
+      e.status = action === 'paid' ? 1 : 2
+      e.channelNo = action === 'paid' ? str(payload.channelNo ?? '') : ''
+      e.remark = action === 'reject' ? str(payload.remark ?? '').trim() || '不符合兑换条件' : ''
+      e.auditAdminId = 1
+      e.auditAdminName = '超级管理员'
+      e.auditTime = now
+      e.updateTime = now
+      // 拒绝的爱心值退回由后端流水层完成，mock 台账余额同步演示（原额、按单内汇率快照）
+      if (action === 'reject') {
+        const acc = db.loveAccounts.find((a) => a.userId === e.userId)
+        if (acc) {
+          acc.balance += e.loveAmount
+          acc.totalOut -= e.loveAmount
+          acc.updateTime = now
+          db.loveTxs.push({
+            id: ++db.seq.loveTx, userId: e.userId, type: 'exchange_refund', direction: 1,
+            amount: e.loveAmount, balanceAfter: acc.balance, baseFen: e.amountFen, loveRate: e.loveRate,
+            refNo: e.exchangeNo, remark: '兑换被拒绝，按单内汇率快照原额退回', createTime: now,
+          })
+        }
+      }
+      return ok({ ...e, statusText: EX_STATUS_TEXT[e.status] ?? '' }) as MockResult<T>
+    }
+
     default:
       return fail(40400, `Mock 未实现的接口：${m} ${path}`) as MockResult<T>
   }
@@ -2528,6 +2661,13 @@ const COMMISSION_STATUS_TEXT: Record<number, string> = {
 }
 /** 份额角色（与后端 distribute.SHARE_ROLE_TEXT 同源） */
 const SHARE_ROLE_TEXT: Record<string, string> = { self: '推广份额', upline: '推荐奖励' }
+/** 爱心值流水类型（与后端 loveValue.TX_TYPE 同源） */
+const LOVE_TX_TYPE_TEXT: Record<string, string> = {
+  commission: '卖货佣金', referral: '推荐奖励', self_deduct: '自购抵扣',
+  buy_bonus: '买货赠送', exchange: '兑换消耗', exchange_refund: '兑换退回', refund_reverse: '退款回收',
+}
+/** 兑换单状态 */
+const EX_STATUS_TEXT: Record<number, string> = { 0: '待打款', 1: '已打款', 2: '已拒绝' }
 
 function commissionView(c: CommissionRecordRow) {
   const fmtTime = (t: number) => t ? new Date(t).toISOString().replace('T', ' ').slice(0, 19) : ''

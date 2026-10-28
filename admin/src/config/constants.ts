@@ -325,6 +325,8 @@ export const PERM = {
   FUND_SETTLEMENT_VIEW: 'fund:settlement:view',
   FUND_SETTLEMENT_EDIT: 'fund:settlement:edit',
   FUND_LOVE_VIEW: 'fund:love:view',
+  /** 处理换零钱（打款/拒绝）：与 view 分离——把爱心值负债变成现金流出，只给超管 */
+  FUND_LOVE_EXCHANGE: 'fund:love:exchange',
   /* ---------------- v0.4 D7 门店管理 ---------------- */
   SHOP_VIEW: 'shop:shop:view',
   SHOP_SAVE: 'shop:shop:save',
@@ -453,8 +455,15 @@ export const PERMISSION_TREE: PermNode[] = [
         ],
       },
       {
+        label: '结算对账',
+        children: [{ label: '查看快照与商家台账', code: PERM.FUND_SETTLEMENT_VIEW }],
+      },
+      {
         label: '爱心值台账',
-        children: [{ label: '查看账户与流水', code: PERM.FUND_LOVE_VIEW }],
+        children: [
+          { label: '查看账户与流水', code: PERM.FUND_LOVE_VIEW },
+          { label: '处理换零钱（打款/拒绝）', code: PERM.FUND_LOVE_EXCHANGE },
+        ],
       },
     ],
   },
