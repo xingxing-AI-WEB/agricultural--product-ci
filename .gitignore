@@ -25,3 +25,6 @@ Thumbs.db
 .claude/
 agent/
 skills-lock.json
+
+# 本地测试临时目录（测试脚本 / 截图 / 依赖副本，不入库）
+.scratch/
