@@ -215,6 +215,34 @@
   font-size: 20rpx;
   color: #A8A294;
 }
+.fa-mat-fail {
+  border-color: #E7B5AB;
+  background: #FDF6F4;
+}
+.fa-mat-err {
+  color: #C0452F;
+}
+.fa-mat-busy {
+  color: #A87418;
+}
+.fa-mat-ic-busy {
+  animation: fa-pulse 1.1s ease-in-out infinite;
+}
+@keyframes fa-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.9; }
+}
+.fa-mat-btn-busy {
+  color: #A8A294;
+  border-color: #D9D3C5;
+  pointer-events: none;
+}
+.fa-mat-tip {
+  margin-top: 14rpx;
+  font-size: 20rpx;
+  line-height: 1.6;
+  color: #A8A294;
+}
 
 .fa-mat-deleted {
   display: flex;

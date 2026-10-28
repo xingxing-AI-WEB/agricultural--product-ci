@@ -8,6 +8,9 @@
 const api = require('../../api/mp');
 const track = require('../../utils/track');
 
+/** 单张材料上限：超过的手机原图很常见，先挡在提交前 */
+const MAX_MATERIAL_SIZE = 5 * 1024 * 1024;
+
 const PHONE_RE = /^1[3-9]\d{9}$/;
 
 Page({
@@ -35,8 +38,12 @@ Page({
     materialTypes: [],
     /** 材料行（类型定义 + 已上传状态合并，模板只读这一份） */
     materialRows: [],
-    /** [{ type, name, hasFile }]，Mock 环境只记录文件名，不做真实上传 */
+    /** [{ type, name, hasFile }]，演示环境只记录文件名，不做真实上传 */
     materials: [],
+    /** 正在读取/校验的材料类型（行内显示「处理中」，避免重复点击） */
+    choosingType: '',
+    /** 选择失败的类型集合，用于行内「重试」 */
+    materialFailed: {},
 
     agreed: false,
     authOpen: false,
@@ -81,7 +88,7 @@ Page({
           disabilityTypes: c.disabilityTypes || [],
           manageTypes: c.manageTypes || [],
           materialTypes: c.materialTypes || [],
-          materialRows: buildRows(c.materialTypes, materials),
+          materialRows: buildRows(c.materialTypes, materials, {}, ''),
           materials: materials,
         });
         return c;
@@ -132,7 +139,28 @@ Page({
   onUpload: function (e) {
     const type = e.currentTarget.dataset.type;
     const self = this;
+    if (this.data.choosingType) return;
     const meta = this.data.materialTypes.filter(function (t) { return t.key === type; })[0] || {};
+
+    const rows = function (failed, choosing) {
+      return buildRows(self.data.materialTypes, self.data.materials, failed, choosing);
+    };
+
+    this.setData({
+      choosingType: type,
+      materialRows: rows(this.data.materialFailed, type),
+    });
+
+    const finish = function (patch) {
+      self.setData(Object.assign({ choosingType: '' }, patch));
+    };
+
+    const failed = function (msg) {
+      const errs = Object.assign({}, self.data.materialFailed);
+      errs[type] = true;
+      finish({ materialFailed: errs, materialRows: rows(errs, '') });
+      wx.showToast({ title: msg, icon: 'none' });
+    };
 
     wx.chooseMedia({
       count: 1,
@@ -140,23 +168,42 @@ Page({
       sourceType: ['album', 'camera'],
       success: function (res) {
         const file = (res.tempFiles || [])[0] || {};
+        const size = Number(file.size || 0);
+        // 5MB 上限：超过的手机原图很常见，先挡在提交前，避免审核端加载失败
+        if (size > MAX_MATERIAL_SIZE) {
+          return failed('图片超过 5MB，请压缩后重试');
+        }
         const name = (meta.name || '材料') + '.jpg';
         const list = self.data.materials.filter(function (m) { return m.type !== type; });
-        list.push({ type: type, name: name, hasFile: true, size: file.size || 0 });
+        list.push({ type: type, name: name, hasFile: true, size: size });
         const ordered = orderMaterials(list, self.data.materialTypes);
-        self.setData({ materials: ordered, materialRows: buildRows(self.data.materialTypes, ordered) });
+        const errs = Object.assign({}, self.data.materialFailed);
+        delete errs[type];
+        self.setData({ materials: ordered, materialFailed: errs });
+        finish({ materialRows: buildRows(self.data.materialTypes, ordered, errs, '') });
         wx.showToast({ title: '已选择材料', icon: 'none' });
       },
-      fail: function () {},
+      fail: function (err) {
+        const msg = String((err && err.errMsg) || '');
+        // 用户主动取消不算失败，不显示红色重试
+        if (msg.indexOf('cancel') > -1) {
+          finish({ materialRows: rows(self.data.materialFailed, '') });
+          return;
+        }
+        failed('选择失败，请重试');
+      },
     });
   },
 
   onRemoveMaterial: function (e) {
     const type = e.currentTarget.dataset.type;
     const list = this.data.materials.filter(function (m) { return m.type !== type; });
+    const errs = Object.assign({}, this.data.materialFailed);
+    delete errs[type];
     this.setData({
       materials: list,
-      materialRows: buildRows(this.data.materialTypes, list),
+      materialFailed: errs,
+      materialRows: buildRows(this.data.materialTypes, list, errs, ''),
     });
   },
 
@@ -165,6 +212,7 @@ Page({
   onSubmit: function () {
     const self = this;
     if (this.data.submitting) return;
+    if (this.data.choosingType) return toast('材料处理中，请稍候');
 
     const d = this.data;
     if (!d.name.trim()) return toast('请填写农户 / 农场名称');
@@ -221,11 +269,14 @@ function orderMaterials(list, types) {
   return out;
 }
 
-/** 类型定义 + 上传状态合并成材料行 */
-function buildRows(types, materials) {
+/** 类型定义 + 选择状态合并成材料行 */
+function buildRows(types, materials, failed, choosing) {
   const list = materials || [];
+  const bad = failed || {};
   return (types || []).map(function (t) {
     const hit = list.filter(function (m) { return m.type === t.key; })[0];
+    const state = choosing === t.key ? 'choosing' : (hit ? 'done' : (bad[t.key] ? 'fail' : 'idle'));
+    const kb = hit && hit.size ? Math.round(hit.size / 1024) : 0;
     return {
       key: t.key,
       name: t.name,
@@ -233,6 +284,8 @@ function buildRows(types, materials) {
       required: t.required,
       uploaded: !!hit,
       fileName: hit ? hit.name : '',
+      sizeText: !hit || !kb ? '' : (kb >= 1024 ? (kb / 1024).toFixed(1) + 'MB' : kb + 'KB'),
+      state: state,
       placeholder: t.name,
     };
   });

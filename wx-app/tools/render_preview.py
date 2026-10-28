@@ -844,16 +844,39 @@ PAGE_DATA['pages/farmer-apply/index'] = {
     'manageTypes': ['种植', '养殖', '加工', '手作'], 'materialTypes': _MATERIAL_TYPES,
     'materialRows': [
         {'key': 'id_card', 'name': '身份证正面', 'desc': _MATERIAL_TYPES[0]['desc'], 'required': True,
-         'uploaded': True, 'fileName': '身份证正面.jpg'},
+         'uploaded': True, 'fileName': '身份证正面.jpg', 'sizeText': '1.7MB', 'state': 'done'},
         {'key': 'disability_card', 'name': '残疾人证', 'desc': _MATERIAL_TYPES[1]['desc'], 'required': True,
-         'uploaded': True, 'fileName': '残疾人证.jpg'},
+         'uploaded': True, 'fileName': '残疾人证.jpg', 'sizeText': '1.2MB', 'state': 'done'},
         {'key': 'farm_photo', 'name': '种养 / 工坊实拍', 'desc': _MATERIAL_TYPES[2]['desc'], 'required': False,
-         'uploaded': False, 'fileName': ''},
+         'uploaded': False, 'fileName': '', 'sizeText': '', 'state': 'idle'},
     ],
     'materials': [{'type': 'id_card', 'name': '身份证正面.jpg', 'hasFile': True},
                   {'type': 'disability_card', 'name': '残疾人证.jpg', 'hasFile': True}],
     'agreed': True, 'authOpen': False, 'submitting': False,
 }
+
+# 首次认证的可编辑态：已选 / 失败重试 / 未选三种材料状态同屏
+_fa = PAGE_DATA['pages/farmer-apply/index']
+PAGE_DATA['pages/farmer-apply-edit/index'] = dict(
+    _fa,
+    editable=True, readonly=False, agreed=True,
+    cert=dict(
+        _fa['cert'],
+        certStatus=-1, certText='待提交', certTone='ink3',
+        certDesc='填好信息并选择材料后，由运营在 1 个工作日内审核',
+        rejectReason='', materialDeleted=False, materials=[],
+        submitTimeText='', certTimeText='',
+    ),
+    materials=[{'type': 'id_card', 'name': '身份证正面.jpg', 'hasFile': True, 'size': 1782579}],
+    materialRows=[
+        {'key': 'id_card', 'name': '身份证正面', 'desc': _MATERIAL_TYPES[0]['desc'], 'required': True,
+         'uploaded': True, 'fileName': '身份证正面.jpg', 'sizeText': '1.7MB', 'state': 'done'},
+        {'key': 'disability_card', 'name': '残疾人证', 'desc': _MATERIAL_TYPES[1]['desc'], 'required': True,
+         'uploaded': False, 'fileName': '', 'sizeText': '', 'state': 'fail'},
+        {'key': 'farm_photo', 'name': '种养 / 工坊实拍', 'desc': _MATERIAL_TYPES[2]['desc'], 'required': False,
+         'uploaded': False, 'fileName': '', 'sizeText': '', 'state': 'idle'},
+    ],
+)
 
 def _group_income(rows):
     """与 farmer-income/index.js 的 groupByOrder 同口径：一单一卡，卡内是商品行"""
@@ -1529,6 +1552,9 @@ EXTRA_STATES = [
     # 收益账单：默认按订单收起，点开才看商品明细
     ('pages/farmer-income-expanded/index', '收益账单·展开订单',
      'pages/farmer-income/index'),
+    # 首次认证的可编辑态：已选 / 失败重试 / 未选三种材料状态
+    ('pages/farmer-apply-edit/index', '认证档案·可编辑',
+     'pages/farmer-apply/index'),
     # 兑换页两态：提交成功后的结果卡、余额不够起兑的锁定说明，
     # 默认态（有输入框）都渲染不到，不各出一帧等于这两块 UI 永远没被核对过
     ('pages/love-exchange-done/index', '换零钱·已提交',

@@ -100,9 +100,11 @@
         <view class="fa-card-t">认证材料</view>
         <view class="fa-card-sub">仅用于助残身份核验，不采集身份证号 / 残疾证号</view>
 
-        <view wx:for="{{materialRows}}" wx:key="key" class="fa-mat">
+        <view wx:for="{{materialRows}}" wx:key="key" class="fa-mat fa-mat-{{item.state}}">
           <view class="fa-mat-thumb">
-            <view wx:if="{{item.uploaded}}" class="ic ic-check-green fa-mat-ic"></view>
+            <view wx:if="{{item.state === 'choosing'}}" class="ic ic-camera-ink3 fa-mat-ic fa-mat-ic-busy"></view>
+            <view wx:elif="{{item.uploaded}}" class="ic ic-check-green fa-mat-ic"></view>
+            <view wx:elif="{{item.state === 'fail'}}" class="ic ic-warn-red fa-mat-ic"></view>
             <view wx:else class="ic ic-camera-ink3 fa-mat-ic"></view>
           </view>
           <view class="fa-mat-info">
@@ -112,13 +114,21 @@
               <text wx:else class="fa-mat-opt">选填</text>
             </view>
             <view class="fa-mat-desc">{{item.desc}}</view>
-            <view wx:if="{{item.uploaded}}" class="fa-mat-file">{{item.fileName}}</view>
+            <view wx:if="{{item.state === 'choosing'}}" class="fa-mat-file fa-mat-busy">正在读取图片…</view>
+            <view wx:elif="{{item.state === 'fail'}}" class="fa-mat-file fa-mat-err">选择失败，可点「重试」</view>
+            <view wx:elif="{{item.uploaded}}" class="fa-mat-file">{{item.fileName}}<text wx:if="{{item.sizeText}}"> · {{item.sizeText}}</text></view>
           </view>
           <view wx:if="{{editable}}" class="fa-mat-act">
-            <view class="fa-mat-btn" data-type="{{item.key}}" bindtap="onUpload">{{item.uploaded ? '重传' : '上传'}}</view>
+            <view
+              class="fa-mat-btn {{item.state === 'choosing' ? 'fa-mat-btn-busy' : ''}}"
+              data-type="{{item.key}}"
+              bindtap="onUpload"
+            >{{item.state === 'choosing' ? '处理中' : item.uploaded ? '重新选择' : item.state === 'fail' ? '重试' : '选择材料'}}</view>
             <view wx:if="{{item.uploaded}}" class="fa-mat-del" data-type="{{item.key}}" bindtap="onRemoveMaterial">删除</view>
           </view>
         </view>
+
+        <view class="fa-mat-tip">支持 JPG / PNG，单张不超过 5MB；提交后由审核人员在校验期间查看，通过 24 小时内删除。</view>
 
         <view wx:if="{{cert.materialDeleted}}" class="fa-mat-deleted">
           <view class="ic ic-shield-check-green fa-mat-deleted-ic"></view>
