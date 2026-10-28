@@ -889,6 +889,34 @@ const VALID = {
   assert.strictEqual(dnTxPage.data.list[0].refNo, dnOk.data.donationNo, '流水应挂到捐赠编号上');
   ok('流水联动：出现「爱心捐赠」支出 100，refNo = 捐赠编号');
 
+  // 5.8 公益时长（F 批次）：与后端 loveValue.durationApply 同口径（档位制，申请不扣钱）
+  assert.strictEqual(sumAfterDn.data.durationEnabled, true, '时长接口已落地，开关默认开');
+  assert.deepStrictEqual(sumAfterDn.data.durationTiers,
+    [{ love: 100, hours: 2 }, { love: 500, hours: 10 }, { love: 1000, hours: 20 }],
+    '三档字面量钉死（与 server DURATION_POLICY 一致）');
+  const duTier = await call('POST', '/api/mp/love/duration/apply', { amount: 300 });
+  assert.strictEqual(duTier.code, 40086, '档位外 300 应 40086，实际：' + duTier.code + ' ' + duTier.message);
+  const duPoor = await call('POST', '/api/mp/love/duration/apply', { amount: 1000 });
+  assert.strictEqual(duPoor.code, 40072, '余额不足应 40072');
+  ok('时长校验：档位外 40086 / 余额不足 40072');
+
+  const duOk = await call('POST', '/api/mp/love/duration/apply', { amount: 100 });
+  assert.strictEqual(duOk.code, 0, '申 100 个档位应成功，实际：' + duOk.message);
+  assert.strictEqual(duOk.data.hours, 2, '100 个 → 2 小时');
+  assert.strictEqual(duOk.data.status, 0, '挂单待审核');
+  assert.strictEqual(duOk.data.code, '', '编号审核通过时才发');
+  const sumAfterDu = await call('GET', '/api/mp/love/summary');
+  assert.strictEqual(sumAfterDu.data.balance, sumAfterDn.data.balance,
+    '申请不扣钱：余额应保持 ' + sumAfterDn.data.balance);
+  ok('时长申请：100 → 2 小时挂单，余额不变（通过才扣，与捐赠口径相反）');
+
+  const myDu = await call('GET', '/api/mp/love/durations', { pageNum: 1, pageSize: 10 });
+  assert.strictEqual(myDu.code, 0, '申请记录应可查');
+  assert.strictEqual(myDu.data.total, 1, '应有 1 条申请记录');
+  assert.strictEqual(myDu.data.list[0].statusText, '待审核');
+  assert.strictEqual(myDu.data.list[0].reviewAdminName, undefined, 'C 端不下发审核人');
+  ok('我的时长申请：1 条待审核，无审核人身份');
+
   console.log('========================================================');
   console.log('⑥ v0.5 D5/D6 推广承诺与自购抵扣');
 

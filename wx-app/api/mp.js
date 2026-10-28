@@ -246,6 +246,20 @@ module.exports = {
   getMyDonations: function (params) {
     return http.get('/api/mp/love/donations', params);
   },
+  /**
+   * 申请兑换公益时长（F 批次）
+   * @param {{amount:number}} data amount 为爱心值个数，**须命中档位**（summary.durationTiers）
+   *
+   * 申请只挂单不扣钱，人工审核通过时才扣（拒绝不扣）；
+   * 校验（开关 40085 / 档位 40086 / 余额 40072）全在服务端。
+   */
+  applyDuration: function (data) {
+    return http.post('/api/mp/love/duration/apply', data);
+  },
+  /** 我的公益时长申请记录 */
+  getMyDurations: function (params) {
+    return http.get('/api/mp/love/durations', params);
+  },
 
   /* ---------------- E 批次 内容与荣誉 ---------------- */
   /**

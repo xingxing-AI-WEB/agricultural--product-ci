@@ -41,6 +41,7 @@ const TYPE_ICON = {
   exchange_refund: 'refresh-ink3',
   refund_reverse: 'refresh-ink3',
   donate: 'gift-green',
+  duration: 'star-gold',
 };
 
 Page({
@@ -60,6 +61,9 @@ Page({
     /** 捐赠开关与最小额：服务端 summary 下发，前端不写死 */
     donateEnabled: false,
     donateMinLove: 10,
+    /** 公益时长开关与档位：同样服务端下发 */
+    durationEnabled: false,
+    durationTiers: [],
     // 汇率文案：1 元 → N 爱心值（配置可改，不能写死 10）
     rateText: '1 元 = 10 爱心值',
 
@@ -144,6 +148,8 @@ Page({
           exchangeEnabled: !!sum.exchangeEnabled,
           donateEnabled: !!sum.donateEnabled,
           donateMinLove: Number(sum.donateMinLove) || 10,
+          durationEnabled: !!sum.durationEnabled,
+          durationTiers: Array.isArray(sum.durationTiers) ? sum.durationTiers : [],
           list: reset ? rows : self.data.list.concat(rows),
           pageNum: pageNum,
           hasMore: !!(res && res.hasMore),
@@ -203,6 +209,24 @@ Page({
     wx.showModal({
       title: '捐赠即将开放',
       content: '爱心捐赠功能正在准备中，开放后可以把爱心值捐给助残项目。',
+      showCancel: false,
+      confirmText: '知道了',
+    });
+  },
+
+  /**
+   * 公益时长入口：开放就进时长页，未开放给说明。
+   * 对外一律叫「公益时长」，不出现「志愿」等关联词。
+   */
+  onGoDuration: function () {
+    track.track('love_duration_tap', { enabled: this.data.durationEnabled }, 'love');
+    if (this.data.durationEnabled) {
+      wx.navigateTo({ url: '/pages/love-duration/index' });
+      return;
+    }
+    wx.showModal({
+      title: '公益时长即将开放',
+      content: '用爱心值兑换公益时长的功能正在准备中，开放后可以按档位申请兑换。',
       showCancel: false,
       confirmText: '知道了',
     });

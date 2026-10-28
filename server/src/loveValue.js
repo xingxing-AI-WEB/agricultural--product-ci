@@ -50,6 +50,7 @@ const TX_TYPE = {
   EXCHANGE_REFUND: 'exchange_refund', // 兑换被拒退回（收入，把扣掉的还回去）
   REFUND_REVERSE: 'refund_reverse', // 退款回收（把已发放的收回）
   DONATE: 'donate',              // 捐赠消耗（F 批次，不可撤回）
+  DURATION: 'duration',          // 公益时长兑换消耗（F 批次，审核通过时扣）
 };
 
 const TX_TYPE_TEXT = {
@@ -61,6 +62,7 @@ const TX_TYPE_TEXT = {
   exchange_refund: '兑换退回',
   refund_reverse: '退款回收',
   donate: '爱心捐赠',
+  duration: '公益时长',
 };
 
 /*
@@ -79,6 +81,7 @@ const TX_TYPE_TEXT_MP = {
   exchange_refund: '换零钱退回',
   refund_reverse: '退款收回',
   donate: '爱心捐赠',
+  duration: '公益时长',
 };
 
 /** 可被退款回收的来源类型（兑换消耗 / 兑换退回不在其列，它们由兑换单自己管） */
@@ -679,6 +682,241 @@ function listDonations(d, q) {
 }
 
 
+/* ---------------- 公益时长（F 批次） ----------------
+ *
+ * 口径（2026-10-28 拍板）：
+ *   - 爱心值换「公益时长」，**人工审核发放**（无外部系统对接）；
+ *   - 只能按档位捐（个数 → 小时映射），档位外的一律不收 ——
+ *     开放任意个数会出现「1 个 = 0 小时」这种没法解释的账；
+ *   - **申请不扣钱，审核通过才扣**（拒绝不扣）—— 与兑换单「先扣后审」相反：
+ *     兑换是要给钱的负债动作必须先锁仓；时长是平台内部发放，挂单即可，
+ *     审核通过时再验一次余额（不够就 40072，让运营改判拒绝而不是把单挂成已发放）。
+ *
+ * 文案红线：「志愿时长」对外一律叫**「公益时长」**（禁「志愿北京」等关联词）。
+ * 档位当前为代码内常量；将来运营要调，再进 settlementConfig（字段 durationTiers）。
+ */
+
+const DURATION_STATUS = { PENDING: 0, ISSUED: 1, REJECTED: 2 };
+const DURATION_STATUS_TEXT = ['待审核', '已发放', '已拒绝'];
+
+const DURATION_POLICY = {
+  enabled: true,        // 接口已落地，默认开放
+  // 档位：爱心值个数 → 公益时长小时数（拍板演示口径，档位外个数一律 40086）
+  tiers: [
+    { love: 100, hours: 2 },
+    { love: 500, hours: 10 },
+    { love: 1000, hours: 20 },
+  ],
+};
+
+function durationOrdersOf(d) {
+  if (!d.durationOrders) d.durationOrders = [];
+  return d.durationOrders;
+}
+
+function findDurationOrder(d, id) {
+  const n = Number(id || 0);
+  if (!n) return null;
+  return durationOrdersOf(d).filter(function (x) { return Number(x.id) === n; })[0] || null;
+}
+
+function nextDurationId(d) {
+  let maxId = 0;
+  durationOrdersOf(d).forEach(function (x) { maxId = Math.max(maxId, Number(x.id) || 0); });
+  if (!d.seq) d.seq = {};
+  d.seq.durationOrder = Math.max(Number(d.seq.durationOrder || 0), maxId) + 1;
+  return d.seq.durationOrder;
+}
+
+/** 发放编号：GD + yyyyMMdd + 6 位（与 EX / DN 同规则），审核通过时才生成 */
+function genDurationCode(d) {
+  const head = 'GD' + util.formatTime(Date.now(), 'YYYYMMDD');
+  for (let i = 0; i < 20; i++) {
+    const no = head + String(util.randInt(100000, 999999));
+    if (!durationOrdersOf(d).some(function (x) { return x.code === no; })) return no;
+  }
+  return head + String(Date.now()).slice(-6);
+}
+
+function durationPolicy() {
+  return { enabled: DURATION_POLICY.enabled, tiers: DURATION_POLICY.tiers.slice() };
+}
+
+/** 个数命中档位则返回档位（hours），否则 null */
+function durationTierOf(love) {
+  const n = Number(love || 0);
+  for (let i = 0; i < DURATION_POLICY.tiers.length; i++) {
+    if (Number(DURATION_POLICY.tiers[i].love) === n) return DURATION_POLICY.tiers[i];
+  }
+  return null;
+}
+
+/**
+ * 申请单视图。C 端带审核时间与原因（用户要知道为什么没过），
+ * 不带审核人身份（同兑换单口径：知道「能不能」即可，不需要知道「谁审的」）。
+ */
+function durationView(x, forMp) {
+  if (!x) return null;
+  const v = {
+    id: Number(x.id),
+    userId: Number(x.userId),
+    amount: x.amount,
+    hours: x.hours,
+    status: x.status,
+    statusText: DURATION_STATUS_TEXT[x.status] || '',
+    code: x.code || '',
+    reviewNote: x.reviewNote || '',
+    reviewTime: x.reviewTime || '',
+    createTime: x.createTime,
+  };
+  if (!forMp) {
+    v.reviewAdminName = x.reviewAdminName || '';
+  }
+  return v;
+}
+
+/**
+ * 提交公益时长申请。校验顺序：登录 → 开关 → 档位 → 余额预检。
+ * 只挂单不扣钱 —— 真正的扣减在审核通过时（reviewDuration），届时还会再验一次余额。
+ */
+function durationApply(d, userId, input) {
+  const id = Number(userId || 0);
+  if (!id) throw bizError(40001, '请先登录');
+  if (!DURATION_POLICY.enabled) throw bizError(40085, '公益时长暂未开放，请稍后再试');
+
+  const src = input || {};
+  const amount = Math.round(Number(src.amount || 0));
+  const tier = durationTierOf(amount);
+  if (!tier) {
+    throw bizError(40086, '请选择可兑换的爱心值档位（' +
+      DURATION_POLICY.tiers.map(function (t) { return t.love + ' 个'; }).join(' / ') + '）');
+  }
+
+  const acc = findAccount(d, id);
+  const balance = acc ? Number(acc.balance) : 0;
+  if (balance < amount) {
+    throw bizError(40072, '爱心值余额不足，当前 ' + balance + ' 爱心值，本次需 ' + amount + ' 爱心值');
+  }
+
+  const rec = {
+    id: nextDurationId(d),
+    userId: id,
+    amount: amount,
+    hours: tier.hours,
+    status: DURATION_STATUS.PENDING,
+    code: '',
+    reviewNote: '',
+    reviewTime: '',
+    reviewAdminId: 0,
+    reviewAdminName: '',
+    createTime: nowText(Date.now()),
+  };
+  durationOrdersOf(d).unshift(rec);
+  return durationView(rec, true);
+}
+
+/** 我的公益时长申请（C 端） */
+function myDurations(d, userId, q) {
+  const id = Number(userId || 0);
+  let list = durationOrdersOf(d).filter(function (x) { return Number(x.userId) === id; });
+  const st = q && q.status;
+  if (st !== undefined && st !== '' && st !== null && st !== 'all') {
+    list = list.filter(function (x) { return Number(x.status) === Number(st); });
+  }
+  list = list.slice().sort(function (a, b) {
+    return String(b.createTime).localeCompare(String(a.createTime));
+  });
+  const page = rules.paginate(list, q && q.pageNum, q && q.pageSize);
+  page.list = page.list.map(function (x) { return durationView(x, true); });
+  return page;
+}
+
+/** 运营端公益时长申请列表：待审核排前面（同兑换单口径） */
+function listDurations(d, q) {
+  let list = durationOrdersOf(d).slice();
+  const st = q && q.status;
+  if (st !== undefined && st !== '' && st !== null && st !== 'all') {
+    list = list.filter(function (x) { return Number(x.status) === Number(st); });
+  }
+  const kw = q && q.keyword ? String(q.keyword).trim() : '';
+  if (kw) {
+    list = list.filter(function (x) {
+      return String(x.code || '').indexOf(kw) > -1 || String(x.userId).indexOf(kw) > -1;
+    });
+  }
+  list.sort(function (a, b) {
+    const sa = Number(a.status) === DURATION_STATUS.PENDING ? 0 : 1;
+    const sb = Number(b.status) === DURATION_STATUS.PENDING ? 0 : 1;
+    if (sa !== sb) return sa - sb;
+    return String(b.createTime).localeCompare(String(a.createTime));
+  });
+  const page = rules.paginate(list, q && q.pageNum, q && q.pageSize);
+  page.list = page.list.map(function (x) { return durationView(x, false); });
+  return page;
+}
+
+/**
+ * 运营端审核公益时长申请
+ *
+ * pass  ：**此时才扣爱心值**（TX_TYPE.DURATION，refNo = 发放编号）+ 发编号；
+ *         扣之前再验一次余额 —— 申请到审核之间余额可能被兑换/捐赠花掉，
+ *         不足就 40072 让运营改判拒绝，绝不能把单挂成「已发放」却没扣到钱。
+ * reject：不扣钱，记录原因。
+ * 只有 status=0 能被处理，其余一律 40088（资金动作不能重放）。
+ */
+function reviewDuration(d, admin, input) {
+  const src = input || {};
+  const rec = findDurationOrder(d, src.id);
+  if (!rec) throw bizError(40087, '公益时长申请单不存在');
+  if (Number(rec.status) !== DURATION_STATUS.PENDING) {
+    throw bizError(40088, '申请单已是「' + (DURATION_STATUS_TEXT[rec.status] || '未知状态') + '」，不能重复处理');
+  }
+  const action = String(src.action || '');
+  if (action !== 'pass' && action !== 'reject') {
+    throw bizError(40088, '处理动作非法：只能是 pass（通过发放）/ reject（拒绝）');
+  }
+
+  const ts = nowText(Date.now());
+  if (action === 'pass') {
+    const acc = findAccount(d, rec.userId);
+    const balance = acc ? Number(acc.balance) : 0;
+    if (balance < rec.amount) {
+      throw bizError(40072, '用户当前爱心值余额不足（' + balance + ' 个，需 ' + rec.amount +
+        ' 个），无法发放；可改判拒绝');
+    }
+    rec.code = genDurationCode(d);
+    rec.status = DURATION_STATUS.ISSUED;
+    debit(d, {
+      userId: rec.userId,
+      type: TX_TYPE.DURATION,
+      amount: rec.amount,
+      refNo: rec.code,
+      remark: '兑换公益时长 ' + rec.hours + ' 小时',
+    });
+    notify.push(
+      d, rec.userId, notify.TYPE.FUND,
+      '公益时长发放成功',
+      rec.amount + ' 爱心值已兑换 ' + rec.hours + ' 小时公益时长，发放编号 ' + rec.code +
+        '。当前余额 ' + (balance - rec.amount) + ' 爱心值。'
+    );
+  } else {
+    rec.status = DURATION_STATUS.REJECTED;
+    rec.reviewNote = String(src.reviewNote || '不符合兑换条件').slice(0, 128);
+    notify.push(
+      d, rec.userId, notify.TYPE.FUND,
+      '公益时长申请未通过',
+      '用 ' + rec.amount + ' 爱心值兑换 ' + rec.hours + ' 小时公益时长的申请未通过，原因：' +
+        rec.reviewNote + '。爱心值未扣减，可稍后重新提交。'
+    );
+  }
+
+  rec.reviewAdminId = admin ? Number(admin.adminId || 0) : 0;
+  rec.reviewAdminName = admin ? String(admin.name || '') : '';
+  rec.reviewTime = ts;
+  return durationView(rec, false);
+}
+
+
 /**
  * 是否已到解冻点：确认收货（status=3）且满 T+N 天
  * @returns {object|null} 到点的订单
@@ -858,6 +1096,11 @@ function summaryOf(d, userId) {
     // 捐赠出口（F 批次）：C 端入口置灰用
     donateEnabled: dp.enabled,
     donateMinLove: dp.minLove,
+    // 公益时长出口（F 批次）：开关 + 档位（C 端按档位选择，不开放任意个数）
+    durationEnabled: DURATION_POLICY.enabled,
+    durationTiers: DURATION_POLICY.tiers.map(function (t) {
+      return { love: t.love, hours: t.hours };
+    }),
     withdrawEnabled: false,
     records: mine.length,
   };
@@ -1086,5 +1329,13 @@ module.exports = {
   myDonations: myDonations,
   listDonations: listDonations,
   donationView: donationView,
+  // ---- 公益时长（F 批次） ----
+  DURATION_STATUS: DURATION_STATUS,
+  durationPolicy: durationPolicy,
+  durationApply: durationApply,
+  myDurations: myDurations,
+  listDurations: listDurations,
+  reviewDuration: reviewDuration,
+  durationView: durationView,
   verify: verify,
 };

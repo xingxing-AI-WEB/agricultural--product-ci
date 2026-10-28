@@ -458,6 +458,7 @@ export interface MockDb {
   leads: LeadRow[]
   shootTasks: ShootTaskRow[]
   donations: DonationRow[]
+  durationOrders: DurationRow[]
   seq: Record<string, number>
 }
 /* ------------------------------ 工具 ------------------------------ */
@@ -1190,6 +1191,11 @@ export function createSeed(): MockDb {
       { id: 2, farmerId: 2, goodsId: 0, type: 1, title: '王阿姨菜地商品图', note: '日光下的成把蔬菜特写', assignee: '', dueDate: '', status: 0, resultNote: '', resultTime: '', createTime: '2026-10-28 09:30:00', updateTime: '2026-10-28 09:30:00' },
     ],
     donations: [],
+    durationOrders: [
+      { id: 1, userId: 1002, amount: 500, hours: 10, status: 0, code: '', reviewNote: '', reviewTime: '', reviewAdminId: 0, reviewAdminName: '', createTime: '2026-10-28 09:20:00' },
+      { id: 2, userId: 1003, amount: 100, hours: 2, status: 1, code: 'GD20261027000088', reviewNote: '', reviewTime: '2026-10-27 16:40:00', reviewAdminId: 1, reviewAdminName: '超级管理员', createTime: '2026-10-27 10:05:00' },
+      { id: 3, userId: 1004, amount: 300, hours: 0, status: 2, code: '', reviewNote: '档位已调整，请按新档位重新申请', reviewTime: '2026-10-26 15:00:00', reviewAdminId: 1, reviewAdminName: '超级管理员', createTime: '2026-10-26 11:30:00' },
+    ],
     seq: { goods: 100, banner: 100, content: 100, role: 100, admin: 100, settlement: 100, debt: 100, shop: 100, agent: 100, platformLedger: 100, commission: 100, settleConfig: 100, loveTx: 40 },
   }
 }
@@ -1242,6 +1248,26 @@ export interface DonationRow {
   createTime: string
 }
 
+/* ---------------- 内容与荣誉（F 批次）：公益时长申请 ---------------- */
+
+export interface DurationRow {
+  id: number
+  userId: number
+  /** 兑换爱心值（整数个，须命中档位） */
+  amount: number
+  /** 兑换公益时长（小时） */
+  hours: number
+  /** 0 待审核 / 1 已发放 / 2 已拒绝 */
+  status: number
+  /** 发放编号（GD+日期+6位，审核通过时才生成） */
+  code: string
+  reviewNote: string
+  reviewTime: string
+  reviewAdminId: number
+  reviewAdminName: string
+  createTime: string
+}
+
 /* ---------------- 内容与荣誉（F 批次）：拍摄任务 ---------------- */
 
 export interface ShootTaskRow {
@@ -1263,4 +1289,4 @@ export interface ShootTaskRow {
 }
 
 /** 种子数据结构版本：调整种子数据时递增，使浏览器中的旧缓存自动失效 */
-export const CURRENT_DB_VERSION = 7
+export const CURRENT_DB_VERSION = 8

@@ -2678,6 +2678,53 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       return ok(page) as MockResult<T>
     }
 
+    // ---- 内容与荣誉（F 批次）：公益时长审核（通过才扣爱心值，同 server 口径） ----
+    case 'GET /duration/list': {
+      const deny = need('fund:duration:view')
+      if (deny) return deny as MockResult<T>
+      let list = [...db.durationOrders]
+      const st = params.status
+      if (st !== undefined && st !== null && st !== '' && st !== 'all') {
+        list = list.filter((x) => x.status === Number(st))
+      }
+      const keyword = str(params.keyword ?? '').trim()
+      if (keyword) list = list.filter((x) => x.code.includes(keyword) || String(x.userId).includes(keyword))
+      list.sort((a, b) => {
+        const sa = a.status === 0 ? 0 : 1
+        const sb = b.status === 0 ? 0 : 1
+        if (sa !== sb) return sa - sb
+        return b.createTime.localeCompare(a.createTime)
+      })
+      const page = paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE)) as any
+      return ok(page) as MockResult<T>
+    }
+
+    case 'POST /duration/review': {
+      const deny = need('fund:duration:edit')
+      if (deny) return deny as MockResult<T>
+      const payload = data as Record<string, unknown>
+      const row = db.durationOrders.find((x) => x.id === Number(payload.id))
+      if (!row) return fail(40087, '公益时长申请单不存在') as MockResult<T>
+      if (row.status !== 0) return fail(40088, '申请单已处理，不能重复审核') as MockResult<T>
+      const action = str(payload.action ?? '')
+      if (action !== 'pass' && action !== 'reject') {
+        return fail(40088, '处理动作非法：只能是 pass（通过发放）/ reject（拒绝）') as MockResult<T>
+      }
+      const now = new Date().toISOString().replace('T', ' ').slice(0, 19)
+      if (action === 'pass') {
+        row.status = 1
+        row.code = 'GD' + now.replace(/-/g, '').slice(0, 8) + String(row.id).padStart(6, '0')
+      } else {
+        row.status = 2
+        row.reviewNote = str(payload.reviewNote ?? '').trim() || '不符合兑换条件'
+      }
+      row.reviewTime = now
+      // Mock 单管理员环境，审核人硬编码（与兑换单 handle 同口径）
+      row.reviewAdminId = 1
+      row.reviewAdminName = '超级管理员'
+      return ok(row) as MockResult<T>
+    }
+
     default:
       return fail(40400, `Mock 未实现的接口：${m} ${path}`) as MockResult<T>
   }

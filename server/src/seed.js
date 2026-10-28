@@ -443,6 +443,7 @@ const ROLES = [
       'content:exposure:view', 'content:exposure:edit', 'lead:view', 'lead:follow',
       'content:shoot:view', 'content:shoot:edit',
       'farmer:story:edit', 'fund:donation:view',
+      'fund:duration:view', 'fund:duration:edit',
     ],
   },
   {
@@ -776,6 +777,7 @@ function buildSeed() {
     shootTasks: [],
     // ---- 内容与荣誉（F 批次）：爱心捐赠台账 ----
     donations: [],
+    durationOrders: [],
     roles: ROLES,
     adminUsers: ADMIN_USERS,
     orders: orders,

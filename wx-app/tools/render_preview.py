@@ -1184,6 +1184,55 @@ PAGE_DATA['pages/love-donate-short/index'] = dict(
     }
 )
 
+# 公益时长（F 批次）：默认态 = 已选中第二档（500 → 10 小时）。挂单制：申请不扣钱，审核通过才扣
+PAGE_DATA['pages/love-duration/index'] = {
+    'loading': False, 'failed': False,
+    'balance': 596, 'balanceText': '596',
+    'durationEnabled': True,
+    'tiers': [
+        {'love': 100, 'hours': 2, 'loveText': '100'},
+        {'love': 500, 'hours': 10, 'loveText': '500'},
+        {'love': 1000, 'hours': 20, 'loveText': '1000'},
+    ],
+    'tierIndex': 1,
+    'submitting': False, 'result': None,
+    'list': [
+        {'id': 2, 'amount': 100, 'hours': 2, 'status': 1, 'statusText': '已发放',
+         'tone': 'green', 'code': 'GD20261027000088', 'reviewNote': '',
+         'reviewTime': '2026-10-27 16:40:00', 'createTime': '2026-10-27 10:05:00'},
+        {'id': 3, 'amount': 500, 'hours': 10, 'status': 2, 'statusText': '已拒绝',
+         'tone': 'ink', 'code': '', 'reviewNote': '信息待补充',
+         'reviewTime': '2026-10-26 15:00:00', 'createTime': '2026-10-26 11:30:00'},
+    ],
+    'total': 2, 'pageNum': 1, 'hasMore': False, 'listLoading': False,
+}
+
+# 申请结果态：结果卡强调「审核通过才扣减」，默认态（档位选择）渲染不到
+PAGE_DATA['pages/love-duration-done/index'] = dict(
+    PAGE_DATA['pages/love-duration/index'],
+    **{
+        'tierIndex': -1,
+        'result': {
+            'id': 4, 'amount': 500, 'hours': 10, 'status': 0,
+            'statusText': '待审核', 'code': '', 'reviewNote': '', 'reviewTime': '',
+        },
+        'list': [{'id': 4, 'amount': 500, 'hours': 10, 'status': 0, 'statusText': '待审核',
+                  'tone': 'amber', 'code': '', 'reviewNote': '', 'reviewTime': '',
+                  'createTime': '2026-10-28 10:20:00'}] +
+                 PAGE_DATA['pages/love-duration/index']['list'],
+        'total': 3,
+    }
+)
+
+# 未开放态：开关关闭或档位为空 → 整块换成锁定说明
+PAGE_DATA['pages/love-duration-lock/index'] = dict(
+    PAGE_DATA['pages/love-duration/index'],
+    **{
+        'durationEnabled': False, 'tiers': [], 'tierIndex': -1,
+        'list': [], 'total': 0,
+    }
+)
+
 # 关于我们：纯静态文案页，无数据依赖
 PAGE_DATA['pages/about/index'] = {}
 
@@ -1361,6 +1410,7 @@ PAGE_LABELS = {
     'pages/love/index': '我的爱心',
     'pages/love-exchange/index': '换零钱',
     'pages/love-donate/index': '爱心捐赠',
+    'pages/love-duration/index': '公益时长',
     'pages/lead-form/lead-form': '供货入驻',
     'pages/about/index': '关于我们',
 }
@@ -1401,6 +1451,11 @@ EXTRA_STATES = [
      'pages/love-donate/index'),
     ('pages/love-donate-short/index', '爱心捐赠·不足起捐额',
      'pages/love-donate/index'),
+    # 时长页三态：申请结果卡（审核通过才扣减说明）、未开放锁定，默认态都渲染不到
+    ('pages/love-duration-done/index', '公益时长·已申请',
+     'pages/love-duration/index'),
+    ('pages/love-duration-lock/index', '公益时长·未开放',
+     'pages/love-duration/index'),
     # 曝光卡（E 批次）：默认 feed 的 current 是故事卡，曝光卡分支（chip / 标题 / CTA）看不到
     ('pages/home-exposure/index', '故事·曝光卡',
      'pages/home/index'),

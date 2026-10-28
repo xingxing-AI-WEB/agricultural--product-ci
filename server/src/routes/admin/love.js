@@ -73,4 +73,38 @@ module.exports = {
       return loveValue.listDonations(ctx.d, ctx.q);
     },
   },
+
+  /** 公益时长申请列表（F 批次）：待审核排前面 */
+  'GET /api/admin/duration/list': {
+    auth: 'admin',
+    perm: 'fund:duration:view',
+    handle: function (ctx) {
+      return loveValue.listDurations(ctx.d, ctx.q);
+    },
+  },
+
+  /**
+   * 审核公益时长申请：pass（通过发放 = 扣爱心值 + 发编号）/ reject（拒绝不扣）。
+   * 资金动作与打款同级：fund:duration:edit 单独权限点，不给查看者自动带上。
+   */
+  'POST /api/admin/duration/review': {
+    auth: 'admin',
+    perm: 'fund:duration:edit',
+    handle: function (ctx) {
+      const out = loveValue.reviewDuration(ctx.d, ctx.admin, {
+        id: Number(ctx.q.id || 0),
+        action: ctx.q.action,
+        reviewNote: ctx.q.reviewNote,
+      });
+      require('../../adminRules').writeOperationLog(
+        ctx.d, ctx.admin, '公益时长',
+        out.status === loveValue.DURATION_STATUS.ISSUED ? '公益时长已发放' : '公益时长申请已拒绝',
+        out.code || ('#' + out.id),
+        '用户 ' + out.userId + '，' + out.amount + ' 爱心值 / ' + out.hours + ' 小时',
+        {}, { status: out.status, reviewNote: out.reviewNote }
+      );
+      ctx.save();
+      return out;
+    },
+  },
 };

@@ -76,4 +76,23 @@ module.exports = {
       return loveValue.myDonations(ctx.d, ctx.user.userId, ctx.q);
     },
   },
+
+  /**
+   * 申请兑换公益时长（F 批次）：入参 amount 为爱心值个数，**须命中档位**。
+   * 申请只挂单不扣钱，人工审核通过时才扣（拒绝不扣）；前端不做任何资金判定。
+   */
+  'POST /api/mp/love/duration/apply': {
+    auth: 'mp',
+    handle: function (ctx) {
+      return loveValue.durationApply(ctx.d, ctx.user.userId, { amount: intOf(ctx.q.amount, 0) });
+    },
+  },
+
+  /** 我的公益时长申请记录 */
+  'GET /api/mp/love/durations': {
+    auth: 'mp',
+    handle: function (ctx) {
+      return loveValue.myDurations(ctx.d, ctx.user.userId, ctx.q);
+    },
+  },
 };

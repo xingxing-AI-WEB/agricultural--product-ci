@@ -799,3 +799,21 @@ CREATE TABLE IF NOT EXISTS `donations` (
   UNIQUE KEY `uk_donation_no` (`donation_no`),
   KEY `idx_user` (`user_id`)
 ) ENGINE=InnoDB COMMENT='爱心捐赠台账（平台/商家两科目独立核算）';
+
+-- F 批次：公益时长申请单（人工审核发放；审核通过才扣爱心值）
+CREATE TABLE IF NOT EXISTS `duration_orders` (
+  `id`                INT NOT NULL,
+  `user_id`           BIGINT NOT NULL,
+  `amount`            INT NOT NULL DEFAULT 0 COMMENT '兑换爱心值（整数个，须命中档位）',
+  `hours`             INT NOT NULL DEFAULT 0 COMMENT '兑换公益时长（小时）',
+  `status`            TINYINT NOT NULL DEFAULT 0 COMMENT '0 待审核 / 1 已发放 / 2 已拒绝',
+  `code`              VARCHAR(32) NOT NULL DEFAULT '' COMMENT '发放编号 GD+日期+6位，通过时生成',
+  `review_note`       VARCHAR(128) NOT NULL DEFAULT '' COMMENT '审核备注/拒绝原因',
+  `review_time`       VARCHAR(32) NOT NULL DEFAULT '',
+  `review_admin_id`   BIGINT NOT NULL DEFAULT 0,
+  `review_admin_name` VARCHAR(64) NOT NULL DEFAULT '',
+  `create_time`       VARCHAR(32) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  KEY `idx_user` (`user_id`),
+  KEY `idx_status` (`status`)
+) ENGINE=InnoDB COMMENT='公益时长申请单（爱心值人工审核出口）';

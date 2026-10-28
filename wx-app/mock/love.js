@@ -455,6 +455,121 @@ function myDonations(d, userId, q) {
   };
 }
 
+/* ---------------- 公益时长（F 批次） ----------------
+ *
+ * 与后端 loveValue.durationApply 同口径：
+ *   - 只能按档位换（个数 → 小时映射），档位外 40086；
+ *   - **申请不扣钱**，人工审核通过时才扣（拒绝不扣）—— 挂单制，与捐赠「即时扣减」相反；
+ *   - 文案红线：对外叫「公益时长」，禁「志愿」字样。
+ * Mock 环境没有运营审核动作（审核在 admin mock 里），C 端只覆盖申请与记录。
+ */
+
+const DURATION_POLICY = {
+  enabled: true,        // 与后端同默认开放
+  tiers: [
+    { love: 100, hours: 2 },
+    { love: 500, hours: 10 },
+    { love: 1000, hours: 20 },
+  ],
+};
+
+function durationOrdersOf(d) {
+  if (!d.durationOrders) d.durationOrders = [];
+  return d.durationOrders;
+}
+
+function durationTierOf(love) {
+  const n = Number(love || 0);
+  for (let i = 0; i < DURATION_POLICY.tiers.length; i++) {
+    if (Number(DURATION_POLICY.tiers[i].love) === n) return DURATION_POLICY.tiers[i];
+  }
+  return null;
+}
+
+function durationView(x, forMp) {
+  if (!x) return null;
+  const v = {
+    id: Number(x.id),
+    userId: Number(x.userId),
+    amount: x.amount,
+    hours: x.hours,
+    status: x.status,
+    statusText: ['待审核', '已发放', '已拒绝'][x.status] || '',
+    code: x.code || '',
+    reviewNote: x.reviewNote || '',
+    reviewTime: x.reviewTime || '',
+    createTime: x.createTime,
+  };
+  if (!forMp) v.reviewAdminName = x.reviewAdminName || '';
+  return v;
+}
+
+/** 申请兑换公益时长：只挂单不扣钱（真正的扣减在运营审核通过时） */
+function durationApply(d, userId, input) {
+  const id = Number(userId || 0);
+  if (!id) return { ok: false, code: 40001, message: '请先登录' };
+  if (!DURATION_POLICY.enabled) return { ok: false, code: 40085, message: '公益时长暂未开放，请稍后再试' };
+
+  const amount = Math.round(Number((input || {}).amount || 0));
+  const tier = durationTierOf(amount);
+  if (!tier) {
+    return {
+      ok: false, code: 40086,
+      message: '请选择可兑换的爱心值档位（' +
+        DURATION_POLICY.tiers.map(function (t) { return t.love + ' 个'; }).join(' / ') + '）',
+    };
+  }
+
+  const acc = findAccount(d, id);
+  const balance = acc ? Number(acc.balance || 0) : 0;
+  if (balance < amount) {
+    return {
+      ok: false, code: 40072,
+      message: '爱心值余额不足，当前 ' + balance + ' 爱心值，本次需 ' + amount + ' 爱心值',
+    };
+  }
+
+  let maxId = 0;
+  durationOrdersOf(d).forEach(function (x) { maxId = Math.max(maxId, Number(x.id) || 0); });
+  if (!d.seq) d.seq = {};
+  d.seq.durationOrder = Math.max(Number(d.seq.durationOrder || 0), maxId) + 1;
+
+  const rec = {
+    id: d.seq.durationOrder,
+    userId: id,
+    amount: amount,
+    hours: tier.hours,
+    status: 0,
+    code: '',
+    reviewNote: '',
+    reviewTime: '',
+    reviewAdminId: 0,
+    reviewAdminName: '',
+    createTime: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
+  };
+  durationOrdersOf(d).unshift(rec);
+  return { ok: true, data: durationView(rec, true) };
+}
+
+/** 我的公益时长申请（C 端，无审核人身份） */
+function myDurations(d, userId, q) {
+  const id = Number(userId || 0);
+  let list = durationOrdersOf(d).filter(function (x) { return Number(x.userId) === id; });
+  list = list.slice().sort(function (a, b) {
+    return String(b.createTime).localeCompare(String(a.createTime));
+  });
+  const pn = Math.max(1, parseInt(q && q.pageNum, 10) || 1);
+  const ps = Math.min(50, Math.max(1, parseInt(q && q.pageSize, 10) || LOVE.PAGE_SIZE));
+  const start = (pn - 1) * ps;
+  return {
+    list: list.slice(start, start + ps).map(function (x) { return durationView(x, true); }),
+    total: list.length,
+    pageNum: pn,
+    pageSize: ps,
+    hasMore: start + ps < list.length,
+  };
+}
+
 /**
  * 到期计入：佣金解冻（status 0→1 由 DIST.sweepFreeze 完成）后折算爱心值
  * 已失效（status 3）的佣金永不产生爱心值；幂等键带 shareRole，本人与上级各算各的。
@@ -578,6 +693,11 @@ function summaryOf(d, userId) {
     // 捐赠开关与最小额（与 server summaryOf 同字段，C 端入口置灰用）
     donateEnabled: DONATE_POLICY.enabled,
     donateMinLove: DONATE_POLICY.minLove,
+    // 公益时长开关与档位（与 server summaryOf 同字段）
+    durationEnabled: DURATION_POLICY.enabled,
+    durationTiers: DURATION_POLICY.tiers.map(function (t) {
+      return { love: t.love, hours: t.hours };
+    }),
     records: mine.length,
   };
 }
@@ -750,5 +870,9 @@ module.exports = {
   donateApply: donateApply,
   myDonations: myDonations,
   donationView: donationView,
+  // ---- 公益时长（F 批次） ----
+  durationApply: durationApply,
+  myDurations: myDurations,
+  durationView: durationView,
   seed: seed,
 };

@@ -58,6 +58,8 @@ function buildDb() {
     loveExchanges: [],
     // 捐赠单（F 批次）：不可撤回，台账平台 20% / 商家 80% 拆分
     donations: [],
+    // 公益时长申请单（F 批次）：人工审核，通过时才扣爱心值
+    durationOrders: [],
     // E 批次 内容与荣誉：故事流穿插的运营卡 + 招商线索（与 server seed 同口径）
     exposures: util.clone(D.EXPOSURES),
     leads: util.clone(D.LEADS),
@@ -95,6 +97,7 @@ function load() {
       if (!db.loveTransactions) db.loveTransactions = [];
       if (!db.loveExchanges) db.loveExchanges = [];
       if (!db.donations) db.donations = [];
+      if (!db.durationOrders) db.durationOrders = [];
       if (db.seq.loveTx === undefined) db.seq.loveTx = 0;
       if (db.user) {
         if (db.user.inviteCode === undefined) db.user.inviteCode = '';
@@ -1293,6 +1296,31 @@ const routes = {
     const userId = (d.user || {}).userId || 1;
     LOVE.seed(d, userId);
     const page = LOVE.myDonations(d, userId, q || {});
+    save();
+    return ok(page);
+  },
+
+  /**
+   * 申请兑换公益时长（F 批次）。失败以 fail(code, message) 返回（40085/40086/40072）。
+   * 申请只挂单不扣钱，人工审核通过时才扣（审核动作在运营端，Mock 不模拟）。
+   */
+  'POST /api/mp/love/duration/apply': function (q) {
+    sweep();
+    const d = load();
+    const userId = (d.user || {}).userId || 1;
+    LOVE.seed(d, userId);
+    const r = LOVE.durationApply(d, userId, q || {});
+    save();
+    if (!r.ok) return fail(r.code, r.message);
+    return ok(r.data);
+  },
+
+  'GET /api/mp/love/durations': function (q) {
+    sweep();
+    const d = load();
+    const userId = (d.user || {}).userId || 1;
+    LOVE.seed(d, userId);
+    const page = LOVE.myDurations(d, userId, q || {});
     save();
     return ok(page);
   },

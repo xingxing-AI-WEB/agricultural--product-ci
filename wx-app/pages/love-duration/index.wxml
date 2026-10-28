@@ -1,0 +1,138 @@
+<view class="page">
+  <nav-bar mode="title" title="公益时长" back="{{true}}" />
+
+  <view wx:if="{{loading}}" class="lu-body">
+    <view class="lu-sk sk"></view>
+    <view class="lu-sk lu-sk-sm sk"></view>
+  </view>
+
+  <view wx:elif="{{failed}}" class="lu-body">
+    <empty
+      icon="warn"
+      iconColor="ink3"
+      text="加载失败"
+      desc="请检查网络后重试"
+      actionText="重新加载"
+      bind:action="onRetry"
+    />
+  </view>
+
+  <block wx:else>
+    <!-- 余额 -->
+    <view class="lu-card lu-bal">
+      <view class="lu-bal-lb">可用爱心值</view>
+      <view class="lu-bal-n">
+        <text class="lu-bal-v serif">{{balanceText}}</text>
+        <view class="ic ic-star-gold lu-bal-ic"></view>
+      </view>
+      <view class="lu-bal-sub">公益时长由平台人工审核发放，审核通过时才扣减爱心值</view>
+    </view>
+
+    <!-- 结果卡：申请成功后就地展示，不跳页 -->
+    <view wx:if="{{result}}" class="lu-card lu-result">
+      <view class="lu-result-hd">
+        <view class="ic ic-check-green lu-result-ic"></view>
+        <text class="lu-result-t">申请已提交</text>
+        <view class="lu-tag lu-tag-amber">{{result.statusText}}</view>
+      </view>
+      <view class="lu-result-amt">
+        <text class="lu-result-v serif">{{result.hours}}</text>
+        <text class="lu-result-k">小时公益时长 · 待审核</text>
+      </view>
+      <view class="lu-result-row">
+        <text class="lu-result-rk">兑换档位</text>
+        <text class="lu-result-rv">{{result.amount}} 爱心值 → {{result.hours}} 小时</text>
+      </view>
+      <view class="lu-result-row">
+        <text class="lu-result-rk">扣减说明</text>
+        <text class="lu-result-rv">审核通过时才扣减爱心值并发放编号，未通过不扣</text>
+      </view>
+      <view class="lu-result-ft">
+        <view class="lu-result-btn" bindtap="onGoRecords">看爱心明细</view>
+        <view class="lu-result-btn lu-result-btn-pri" bindtap="onResultClose">再申请一单</view>
+      </view>
+    </view>
+
+    <!-- 档位选择 -->
+    <view wx:if="{{!result}}" class="lu-card">
+      <view class="lu-title">选择兑换档位</view>
+
+      <view wx:if="{{!durationEnabled}}" class="lu-lock">
+        <view class="ic ic-info-ink3 lu-lock-ic"></view>
+        <text>公益时长暂未开放，开放后可按档位申请兑换</text>
+      </view>
+
+      <block wx:else>
+        <view
+          wx:for="{{tiers}}"
+          wx:key="love"
+          class="lu-tier {{tierIndex === index ? 'on' : ''}} {{balance < item.love ? 'off' : ''}}"
+          data-index="{{index}}"
+          bindtap="onTierTap"
+        >
+          <view class="lu-tier-main">
+            <text class="lu-tier-love serif">{{item.loveText}}</text>
+            <text class="lu-tier-unit">爱心值</text>
+          </view>
+          <view class="lu-tier-arrow">→</view>
+          <view class="lu-tier-main">
+            <text class="lu-tier-hours serif">{{item.hours}}</text>
+            <text class="lu-tier-unit">小时公益时长</text>
+          </view>
+          <view wx:if="{{balance < item.love}}" class="lu-tier-tag">爱心值不够</view>
+        </view>
+      </block>
+    </view>
+
+    <!-- 记录 -->
+    <view wx:if="{{!result}}" class="lu-sec">
+      <view class="lu-sec-hd">
+        <text class="lu-sec-t">申请记录</text>
+        <text wx:if="{{total}}" class="lu-sec-more">共 {{total}} 单</text>
+      </view>
+
+      <view wx:if="{{!list.length}}" class="lu-empty">
+        <empty
+          icon="star"
+          iconColor="ink3"
+          text="还没有申请记录"
+          desc="选好档位提交申请，审核进度会显示在这里"
+        />
+      </view>
+
+      <view wx:for="{{list}}" wx:key="id" class="lu-item">
+        <view class="lu-item-main">
+          <view class="lu-item-hd">
+            <text class="lu-item-amt serif">{{item.amount}} 爱心值 → {{item.hours}} 小时</text>
+            <view class="lu-tag lu-tag-{{item.tone}}">{{item.statusText}}</view>
+          </view>
+          <view wx:if="{{item.code}}" class="lu-item-meta">发放编号 {{item.code}}</view>
+          <view wx:if="{{item.reviewNote}}" class="lu-item-remark">原因：{{item.reviewNote}}</view>
+          <view class="lu-item-ft">
+            <text>{{item.createTime}}</text>
+            <text wx:if="{{item.reviewTime}}">审核于 {{item.reviewTime}}</text>
+          </view>
+        </view>
+      </view>
+
+      <view wx:if="{{listLoading}}" class="lu-more">加载中…</view>
+      <view wx:elif="{{!hasMore && list.length}}" class="lu-more">已经到底了</view>
+    </view>
+
+    <!-- 规则 -->
+    <view class="lu-note">
+      <view class="lu-note-p">· 只能按档位申请兑换，档位以页面展示为准；余额不足的档位不可选。</view>
+      <view class="lu-note-p">· 提交申请不扣爱心值；平台人工审核，通过时才扣减并发编号，未通过不扣。</view>
+      <view class="lu-note-p">· 公益时长由平台记录与管理，发放后不可撤回。</view>
+    </view>
+
+    <view class="pb-bar"></view>
+
+    <view wx:if="{{!result}}" class="lu-bar safe-bottom-bar">
+      <view
+        class="btn lu-submit {{(!durationEnabled || submitting || tierIndex < 0) ? 'btn-disabled' : ''}}"
+        bindtap="onSubmit"
+      >{{submitting ? '提交中…' : '提交申请'}}</view>
+    </view>
+  </block>
+</view>

@@ -140,6 +140,13 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '爱心捐赠台账', permission: PERM.FUND_DONATION_VIEW },
       },
       {
+        // 公益时长审核（F 批次：人工审核，通过才扣爱心值）
+        path: 'fund/duration',
+        name: 'fund-duration',
+        component: () => import('@/views/fund/duration.vue'),
+        meta: { title: '公益时长审核', permission: PERM.FUND_DURATION_VIEW },
+      },
+      {
         // 内容与荣誉（E 批次，2026-10-28）
         path: 'content/leads',
         name: 'content-leads',

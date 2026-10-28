@@ -93,6 +93,15 @@ export const loveApi = {
     post<LoveExchangeItem>('/admin/love/exchanges/handle', data),  /** 捐赠台账（F 批次，只读：20/80 拆分独立核算；捐赠不可撤回，无处理动作） */
   donations: (params: Record<string, unknown>) =>
     get<PageResult<DonationItem>>('/admin/donation/list', params),
+  /** 公益时长申请列表（F 批次）：待审核排前面 */
+  durations: (params: Record<string, unknown>) =>
+    get<PageResult<DurationItem>>('/admin/duration/list', params),
+  /**
+   * 审核公益时长申请：pass=通过发放（扣爱心值 + 发编号）/ reject=拒绝（不扣）。
+   * 只有 status=0 可处理，重复处理 40088 → 前端应刷新列表而不是重试。
+   */
+  reviewDuration: (data: { id: number; action: 'pass' | 'reject'; reviewNote?: string }) =>
+    post<DurationItem>('/admin/duration/review', data),
 }
 
 /* ---------------- 爱心捐赠台账（F 批次） ---------------- */
@@ -110,4 +119,25 @@ export interface DonationItem {
   platformFen: number
   merchantFen: number
   targetFarmerId: number
+}
+
+/* ---------------- 公益时长申请（F 批次） ---------------- */
+
+export interface DurationItem {
+  id: number
+  userId: number
+  /** 兑换爱心值（整数个，须命中档位） */
+  amount: number
+  /** 兑换公益时长（小时） */
+  hours: number
+  /** 0 待审核 / 1 已发放 / 2 已拒绝 */
+  status: number
+  statusText: string
+  /** 发放编号（GD+日期+6位，审核通过时才生成） */
+  code: string
+  reviewNote: string
+  reviewTime: string
+  createTime: string
+  /** 审核人仅运营端下发 */
+  reviewAdminName: string
 }

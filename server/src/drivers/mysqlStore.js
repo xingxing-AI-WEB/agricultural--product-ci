@@ -861,6 +861,27 @@ const SPECS = [
         };
       },
     },
+    {
+      // ---- 内容与荣誉（F 批次，2026-10-28）：公益时长申请单 ----
+      collection: 'durationOrders', table: 'duration_orders', pk: 'id',
+      to: function (x) {
+        return {
+          id: x.id, user_id: x.userId || 0, amount: x.amount || 0, hours: x.hours || 0,
+          status: x.status || 0, code: x.code || '', review_note: x.reviewNote || '',
+          review_time: x.reviewTime || '', review_admin_id: x.reviewAdminId || 0,
+          review_admin_name: x.reviewAdminName || '', create_time: x.createTime || '',
+        };
+      },
+      from: function (r) {
+        return {
+          id: Number(r.id), userId: Number(r.user_id), amount: Number(r.amount),
+          hours: Number(r.hours), status: Number(r.status), code: r.code,
+          reviewNote: r.review_note, reviewTime: r.review_time,
+          reviewAdminId: Number(r.review_admin_id), reviewAdminName: r.review_admin_name,
+          createTime: r.create_time,
+        };
+      },
+    },
   {
     collection: 'loveExchanges', table: 'love_exchanges', pk: 'exchange_no',
     to: function (x) {

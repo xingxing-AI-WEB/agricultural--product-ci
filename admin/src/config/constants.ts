@@ -199,6 +199,13 @@ export const SHOOT_STATUS: Record<number, { text: string; tone: Tone }> = {
   3: { text: '已作废', tone: 'n' },
 }
 
+/** 公益时长申请状态（F 批次，与后端 DURATION_STATUS 同源） */
+export const DURATION_STATUS: Record<number, { text: string; tone: Tone }> = {
+  0: { text: '待审核', tone: 'o' },
+  1: { text: '已发放', tone: 'g' },
+  2: { text: '已拒绝', tone: 'n' },
+}
+
 /** 拍摄任务类型（F 批次） */
 export const SHOOT_TYPE: Record<number, string> = {
   1: '商品图',
@@ -374,6 +381,9 @@ export const PERM = {
   FARMER_STORY_EDIT: 'farmer:story:edit',
   /* ---------------- F 批次：爱心捐赠台账 ---------------- */
   FUND_DONATION_VIEW: 'fund:donation:view',
+  /* ---------------- F 批次：公益时长审核 ---------------- */
+  FUND_DURATION_VIEW: 'fund:duration:view',
+  FUND_DURATION_EDIT: 'fund:duration:edit',
   /* ---------------- v0.4 D5/D7 代理管理 ---------------- */
   AGENT_VIEW: 'agent:agent:view',
   AGENT_SAVE: 'agent:agent:save',
@@ -507,6 +517,8 @@ export const PERMISSION_TREE: PermNode[] = [
           { label: '查看账户与流水', code: PERM.FUND_LOVE_VIEW },
           { label: '处理换零钱（打款/拒绝）', code: PERM.FUND_LOVE_EXCHANGE },
           { label: '查看捐赠台账', code: PERM.FUND_DONATION_VIEW },
+          { label: '查看公益时长申请', code: PERM.FUND_DURATION_VIEW },
+          { label: '审核公益时长（发放/拒绝）', code: PERM.FUND_DURATION_EDIT },
         ],
       },
     ],
@@ -616,6 +628,8 @@ export const OPERATOR_PERMISSIONS: string[] = [
   PERM.CONTENT_SHOOT_EDIT,
   PERM.FARMER_STORY_EDIT,
   PERM.FUND_DONATION_VIEW,
+  PERM.FUND_DURATION_VIEW,
+  PERM.FUND_DURATION_EDIT,
 ]
 
 /* ---------------- v2.0 分账参数配置 / 结算快照 / 爱心值台账 ---------------- */

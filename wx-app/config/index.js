@@ -216,6 +216,8 @@ config.LOVE = {
     refund_reverse: { text: '退款收回', desc: '订单退款，已发放的爱心值收回', tone: 'ink' },
     // 爱心捐赠（F 批次）：即时扣减、不可撤回，与兑换单「可拒退回」的本质区别
     donate: { text: '爱心捐赠', desc: '捐给助残项目，感谢你的善意', tone: 'ink' },
+    // 公益时长（F 批次）：人工审核发放，通过时才扣（拒绝不扣），对外不叫「志愿时长」
+    duration: { text: '公益时长', desc: '兑换公益时长，人工审核后发放', tone: 'ink' },
   },
   /** 方向：1 收入 / -1 支出（与 server/src/loveValue.js 的 DIRECTION 同值，无负数冲正） */
   DIRECTION: { IN: 1, OUT: -1 },

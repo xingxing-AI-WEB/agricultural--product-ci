@@ -1,0 +1,336 @@
+.page {
+  min-height: 100vh;
+  background: #F7F4ED;
+}
+
+.lu-body {
+  padding: 23rpx 27rpx;
+}
+.lu-sk {
+  height: 220rpx;
+  border-radius: 27rpx;
+}
+.lu-sk-sm {
+  height: 120rpx;
+  margin-top: 23rpx;
+}
+
+/* ---------------- 卡片 ---------------- */
+.lu-card {
+  background: #fff;
+  border-radius: 27rpx;
+  margin: 23rpx 27rpx 0;
+  padding: 27rpx;
+  border: 1rpx solid rgba(234, 228, 215, 0.7);
+}
+
+/* ---------------- 余额 ---------------- */
+.lu-bal {
+  background: linear-gradient(160deg, #4F6B58 0%, #3A7D57 100%);
+  border: none;
+  color: #fff;
+  padding: 31rpx 27rpx;
+}
+.lu-bal-lb {
+  font-size: 23rpx;
+  opacity: 0.82;
+}
+.lu-bal-n {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-top: 10rpx;
+}
+.lu-bal-v {
+  font-size: 66rpx;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.lu-bal-ic {
+  width: 34rpx;
+  height: 34rpx;
+  background-size: 34rpx 34rpx;
+}
+.lu-bal-sub {
+  font-size: 21rpx;
+  opacity: 0.82;
+  margin-top: 10rpx;
+}
+
+/* ---------------- 结果卡 ---------------- */
+.lu-result-hd {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+.lu-result-ic {
+  width: 34rpx;
+  height: 34rpx;
+  background-size: 34rpx 34rpx;
+}
+.lu-result-t {
+  font-size: 27rpx;
+  font-weight: 600;
+  flex: 1;
+}
+.lu-result-amt {
+  display: flex;
+  align-items: baseline;
+  gap: 14rpx;
+  margin: 19rpx 0 8rpx;
+}
+.lu-result-v {
+  font-size: 52rpx;
+  font-weight: 600;
+  color: #4F6B58;
+}
+.lu-result-k {
+  font-size: 21rpx;
+  color: #8C8678;
+}
+.lu-result-row {
+  display: flex;
+  gap: 18rpx;
+  padding: 12rpx 0;
+  border-top: 1rpx solid #F1ECE0;
+  font-size: 22rpx;
+}
+.lu-result-rk {
+  color: #A8A294;
+  width: 110rpx;
+  flex-shrink: 0;
+}
+.lu-result-rv {
+  flex: 1;
+  color: #3A362E;
+  line-height: 1.5;
+}
+.lu-result-ft {
+  display: flex;
+  gap: 18rpx;
+  margin-top: 23rpx;
+}
+.lu-result-btn {
+  flex: 1;
+  height: 76rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 25rpx;
+  color: #3A362E;
+}
+.lu-result-btn-pri {
+  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
+  border-color: #4F6B58;
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
+}
+
+/* ---------------- 标签 ---------------- */
+.lu-tag {
+  font-size: 19rpx;
+  padding: 3rpx 14rpx;
+  border-radius: 999rpx;
+  flex-shrink: 0;
+}
+.lu-tag-amber {
+  background: #FBEEE0;
+  color: #C0761F;
+}
+.lu-tag-green {
+  background: #E6EDE7;
+  color: #4F6B58;
+}
+.lu-tag-ink {
+  background: #EFEBE0;
+  color: #8C8678;
+}
+
+/* ---------------- 档位 ---------------- */
+.lu-title {
+  font-size: 25rpx;
+  font-weight: 600;
+  margin-bottom: 19rpx;
+}
+.lu-lock {
+  display: flex;
+  gap: 10rpx;
+  align-items: flex-start;
+  font-size: 22rpx;
+  color: #8C8678;
+  line-height: 1.6;
+  background: #FAF7EF;
+  border-radius: 17rpx;
+  padding: 19rpx;
+}
+.lu-lock-ic {
+  width: 28rpx;
+  height: 28rpx;
+  background-size: 28rpx 28rpx;
+  flex-shrink: 0;
+  margin-top: 4rpx;
+}
+
+.lu-tier {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 23rpx;
+  border: 2rpx solid rgba(234, 228, 215, 0.9);
+  border-radius: 21rpx;
+  padding: 23rpx 27rpx;
+  margin-bottom: 14rpx;
+  background: #FDFCF8;
+}
+.lu-tier.on {
+  border-color: #4F6B58;
+  background: #F2F6F1;
+  box-shadow: 0 6rpx 16rpx rgba(38, 56, 46, 0.10);
+}
+.lu-tier.off {
+  opacity: 0.55;
+}
+.lu-tier-main {
+  display: flex;
+  align-items: baseline;
+  gap: 8rpx;
+  flex: 1;
+}
+.lu-tier-love,
+.lu-tier-hours {
+  font-size: 38rpx;
+  font-weight: 600;
+  color: #3A362E;
+}
+.lu-tier.on .lu-tier-love,
+.lu-tier.on .lu-tier-hours {
+  color: #4F6B58;
+}
+.lu-tier-unit {
+  font-size: 21rpx;
+  color: #8C8678;
+}
+.lu-tier-arrow {
+  font-size: 25rpx;
+  color: #C9A24B;
+  flex-shrink: 0;
+}
+.lu-tier-tag {
+  position: absolute;
+  right: 19rpx;
+  bottom: 12rpx;
+  font-size: 19rpx;
+  color: #C0761F;
+  background: #FBEEE0;
+  border-radius: 999rpx;
+  padding: 2rpx 12rpx;
+}
+
+/* ---------------- 记录 ---------------- */
+.lu-sec {
+  margin: 33rpx 27rpx 0;
+}
+.lu-sec-hd {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 14rpx;
+}
+.lu-sec-t {
+  font-size: 25rpx;
+  font-weight: 600;
+}
+.lu-sec-more {
+  font-size: 20rpx;
+  color: #A8A294;
+}
+
+.lu-empty {
+  background: #fff;
+  border-radius: 27rpx;
+  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  padding: 33rpx 0;
+}
+
+.lu-item {
+  background: #fff;
+  border-radius: 21rpx;
+  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  padding: 23rpx;
+}
+.lu-item + .lu-item {
+  margin-top: 14rpx;
+}
+.lu-item-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
+}
+.lu-item-amt {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #3A362E;
+}
+.lu-item-meta {
+  font-size: 21rpx;
+  color: #4F6B58;
+  margin-top: 8rpx;
+  font-family: Menlo, Consolas, monospace;
+}
+.lu-item-remark {
+  font-size: 21rpx;
+  color: #D64541;
+  margin-top: 8rpx;
+  line-height: 1.5;
+}
+.lu-item-ft {
+  display: flex;
+  justify-content: space-between;
+  gap: 14rpx;
+  font-size: 19rpx;
+  color: #A8A294;
+  margin-top: 12rpx;
+  padding-top: 12rpx;
+  border-top: 1rpx solid #F5F1E7;
+}
+
+.lu-more {
+  text-align: center;
+  font-size: 20rpx;
+  color: #A8A294;
+  padding: 23rpx 0;
+}
+
+/* ---------------- 规则 ---------------- */
+.lu-note {
+  margin: 27rpx 27rpx 0;
+  padding: 0 4rpx;
+}
+.lu-note-p {
+  font-size: 20rpx;
+  color: #A8A294;
+  line-height: 1.75;
+}
+
+/* ---------------- 底部按钮 ---------------- */
+.lu-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #fff;
+  border-top: 1rpx solid rgba(234, 228, 215, 0.8);
+  padding: 18rpx 27rpx;
+}
+.lu-submit {
+  height: 84rpx;
+  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
+  color: #fff;
+  font-size: 27rpx;
+  font-weight: 600;
+  box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
+}

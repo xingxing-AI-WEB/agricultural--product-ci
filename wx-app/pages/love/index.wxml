@@ -24,6 +24,7 @@
         <view class="lv-card-lb">可用爱心值</view>
         <view class="lv-card-btns">
           <view class="lv-card-btn" bindtap="onGoDonate">捐出去</view>
+          <view class="lv-card-btn" bindtap="onGoDuration">换时长</view>
           <view class="lv-card-btn" bindtap="onExchange">兑换</view>
         </view>
       </view>
