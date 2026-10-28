@@ -234,10 +234,6 @@ Page({
     });
   },
 
-  onService: function () {
-    wx.showToast({ title: '客服功能建设中', icon: 'none' });
-  },
-
   onFarmerStory: function () {
     if (!this.data.farmer || !this.data.farmer.storyEntry) return;
     track.track('farmer_story_click', { farmerId: this.data.farmer.farmerId }, 'goods-detail');

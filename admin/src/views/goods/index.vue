@@ -144,7 +144,14 @@ onMounted(() => {
           </template>
         </el-table-column>
         <el-table-column label="分类" min-width="120" prop="categoryName" />
-        <el-table-column label="助残农户" min-width="170" prop="farmerName" show-overflow-tooltip />
+        <el-table-column label="归属" min-width="200" show-overflow-tooltip>
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.farmerId ? 'success' : 'info'" effect="plain">
+              {{ row.farmerId ? '农户' : '门店' }}
+            </el-tag>
+            <span class="owner-name">{{ row.farmerName }}</span>
+          </template>
+        </el-table-column>
         <el-table-column label="价格" min-width="110">
           <template #default="{ row }">
             <span class="price"><i>¥</i>{{ fen2yuan(row.priceFen) }}</span>
@@ -204,5 +211,10 @@ onMounted(() => {
 .gsub {
   font-size: 11px;
   color: var(--ink-3);
+}
+
+.owner-name {
+  margin-left: 6px;
+  font-size: 13px;
 }
 </style>

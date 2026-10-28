@@ -135,7 +135,7 @@ Page({
             return Object.assign({}, g, {
               // 比例未配置时 love 是 null：不编数字，明确告诉用户为什么看不到
               loveLabel: g.love === null || g.love === undefined
-                ? '比例待配置'
+                ? '配置后可见'
                 : '成交约 ' + money.groupInt(g.love) + ' 爱心值',
             });
           }),

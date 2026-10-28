@@ -34,6 +34,18 @@ module.exports = {
       return rules.platformStat(ctx.d);
     },
   },
+  /** 登录页品牌数字：公开只读，避免前端硬编码与库内数据脱节 */
+  'GET /api/mp/home/brand-stats': {
+    handle: function (ctx) {
+      const d = ctx.d;
+      return {
+        // 农户按「入驻总数」口径（与农户管理列表一致），门店与商品只算在营/在售
+        farmers: d.farmers.length,
+        shops: d.shops.filter(function (s) { return Number(s.status) === 1; }).length,
+        goods: d.goods.filter(function (g) { return Number(g.status) === 1; }).length,
+      };
+    },
+  },
   'GET /api/mp/home/charity-zone': {
     handle: function (ctx) {
       return ctx.d.charityZone;

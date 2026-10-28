@@ -1,15 +1,17 @@
 import { get } from '@/utils/request'
 
 export interface DashboardKpi {
-  todayOrder: number
-  todayOrderDelta: number
-  todayAmountFen: number
-  todayAmountDelta: number
-  pendingAccept: number
-  pendingAcceptOverdue: number
-  charityIncomeTotalFen: number
-  farmerCount: number
-  villageCount: number
+  /** 数据块可见范围：后端按模块权限裁剪，前端据此隐藏区块 */
+  scope?: { order: boolean; stats: boolean }
+  todayOrder?: number
+  todayOrderDelta?: number
+  todayAmountFen?: number
+  todayAmountDelta?: number
+  pendingAccept?: number
+  pendingAcceptOverdue?: number
+  charityIncomeTotalFen?: number
+  farmerCount?: number
+  villageCount?: number
 }
 
 export interface TrendData {

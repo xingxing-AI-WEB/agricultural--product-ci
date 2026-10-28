@@ -9,15 +9,22 @@ import {
   type TodoItem,
   type TrendData,
 } from '@/api/dashboard'
-import { ORDER_STATUS } from '@/config/constants'
+import { ORDER_STATUS, PERM } from '@/config/constants'
 import { fen2yuanThousands, formatWan } from '@/utils/money'
 import { formatShortTime } from '@/utils/date'
+import { useUserStore } from '@/store/user'
 import KpiCard from '@/components/KpiCard.vue'
 import PanelCard from '@/components/PanelCard.vue'
 import ChartBox from '@/components/ChartBox.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 
 const router = useRouter()
+const user = useUserStore()
+
+/** 工作台是聚合页：没有对应模块权限的角色只看到自己能管的块 */
+const showOrder = computed(() => user.hasPerm(PERM.ORDER_VIEW))
+const showStats = computed(() => user.hasPerm(PERM.STATS_VIEW))
+const canReviewFarmer = computed(() => user.hasPerm(PERM.FARMER_VIEW))
 
 const kpi = ref<DashboardKpi | null>(null)
 const trend = ref<TrendData>({ dates: [], amounts: [], orders: [] })
@@ -145,48 +152,51 @@ onMounted(loadAll)
 
 <template>
   <div v-loading="loading" class="page">
-    <div class="kpi-grid">
+    <div v-if="showOrder || showStats" class="kpi-grid">
+      <template v-if="showOrder">
+        <KpiCard
+          label="今日订单"
+          :value="kpi?.todayOrder ?? 0"
+          unit="单"
+          icon="ShoppingCart"
+          icon-bg="#2E6B4A"
+          :delta="kpi?.todayOrderDelta ?? 0"
+          delta-text="较昨日"
+        />
+        <KpiCard
+          label="今日销售额"
+          :value="fen2yuanThousands(kpi?.todayAmountFen ?? 0)"
+          unit="元"
+          icon="Money"
+          icon-bg="#D97A2E"
+          :delta="kpi?.todayAmountDelta ?? 0"
+          delta-text="较昨日"
+        />
+        <KpiCard
+          label="待接单订单"
+          :value="kpi?.pendingAccept ?? 0"
+          unit="单"
+          icon="Van"
+          icon-bg="#3B6EA5"
+          :delta-text="
+            kpi && (kpi.pendingAcceptOverdue ?? 0) > 0
+              ? `超时 ${kpi.pendingAcceptOverdue} 笔（>24h）`
+              : '需尽快接单'
+          "
+          :delta-danger="!!kpi && (kpi.pendingAcceptOverdue ?? 0) > 0"
+        />
+      </template>
       <KpiCard
-        label="今日订单"
-        :value="kpi?.todayOrder ?? 0"
-        unit="单"
-        icon="ShoppingCart"
-        icon-bg="#2E6B4A"
-        :delta="kpi?.todayOrderDelta ?? 0"
-        delta-text="较昨日"
-      />
-      <KpiCard
-        label="今日销售额"
-        :value="fen2yuanThousands(kpi?.todayAmountFen ?? 0)"
-        unit="元"
-        icon="Money"
-        icon-bg="#D97A2E"
-        :delta="kpi?.todayAmountDelta ?? 0"
-        delta-text="较昨日"
-      />
-      <KpiCard
-        label="待接单订单"
-        :value="kpi?.pendingAccept ?? 0"
-        unit="单"
-        icon="Van"
-        icon-bg="#3B6EA5"
-        :delta-text="
-          kpi && kpi.pendingAcceptOverdue > 0
-            ? `超时 ${kpi.pendingAcceptOverdue} 笔（>24h）`
-            : '需尽快接单'
-        "
-        :delta-danger="!!kpi && kpi.pendingAcceptOverdue > 0"
-      />
-      <KpiCard
+        v-if="showStats"
         label="助残增收累计"
         :value="formatWan(kpi?.charityIncomeTotalFen ?? 0)"
         icon="Present"
         icon-bg="#3E8E5F"
-        :delta-text="`帮扶农户 ${kpi?.farmerCount ?? 0} 户`"
+        :delta-text="`帮扶农户 ${kpi?.farmerCount ?? 0} 户 · 含历史累计`"
       />
     </div>
 
-    <div class="two-col">
+    <div v-if="showStats" class="two-col">
       <PanelCard title="销售趋势" subtitle="近 14 日">
         <template #extra>
           <el-button link type="primary" @click="go('/stats')">前往统计 ›</el-button>
@@ -199,9 +209,11 @@ onMounted(loadAll)
       </PanelCard>
     </div>
 
-    <div class="two-col-2">
+    <div :class="showOrder ? 'two-col-2' : ''">
       <PanelCard title="待办事项" :subtitle="`${todos.length} 项待处理`">
-        <el-empty v-if="!todos.length" description="暂无待办" :image-size="70" />
+        <el-empty v-if="!todos.length" description="暂无待办" :image-size="70">
+          <el-button v-if="canReviewFarmer" type="primary" plain @click="go('/farmer')">去农户管理</el-button>
+        </el-empty>
         <div v-else class="todo-list">
           <div v-for="(t, i) in todos" :key="i" class="todo-item">
             <span class="ic" :style="{ background: i === 0 ? '#D97A2E' : i === 1 ? '#3B6EA5' : '#3E8E5F' }">
@@ -216,7 +228,7 @@ onMounted(loadAll)
         </div>
       </PanelCard>
 
-      <PanelCard title="最新订单" subtitle="近 5 笔">
+      <PanelCard v-if="showOrder" title="最新订单" subtitle="近 5 笔">
         <template #extra>
           <el-button link type="primary" @click="go('/order')">查看全部 ›</el-button>
         </template>

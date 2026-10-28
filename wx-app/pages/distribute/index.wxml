@@ -58,6 +58,9 @@
         <text class="st-sec-t">去分享</text>
         <text class="st-sec-sub">好友成交，你也有回馈</text>
       </view>
+      <view wx:if="{{!rateConfigured}}" class="st-rate-tip">
+        平台尚未配置回馈比例，配置后这里会显示每件商品的预计回馈。
+      </view>
 
       <view wx:if="{{!shareGoods.length}}" class="st-lite">暂时没有可分享的商品</view>
 

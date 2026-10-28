@@ -184,7 +184,11 @@ function fulfillView(o, d) {
     // 用户侧提示文案（自提分支只为旧数据兜底，新单不会出现）
     tips: ft === 1
       ? '该订单为历史自提订单'
-      : (o.status === 2 ? '包裹已发出，请注意查收' : '产地直发，全国包邮门槛见结算页'),
+      : (o.status === 2
+        ? '包裹已发出，请注意查收'
+        : '产地直发，' + (Number(o.deliveryFee || 0) > 0
+          ? '运费 ¥' + (Number(o.deliveryFee) / 100).toFixed(2)
+          : '免运费')),
   };
 }
 

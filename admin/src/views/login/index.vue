@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { useUserStore } from '@/store/user'
-import { isMockMode } from '@/utils/request'
+import { get, isMockMode } from '@/utils/request'
 
 const router = useRouter()
 const route = useRoute()
@@ -65,12 +65,25 @@ function useDemo(account: string): void {
   form.password = '123456'
 }
 
-/* 品牌叙事区数据（演示口径，与 dashboard 一致） */
-const brandStats = [
+/* 品牌叙事区数据：公开接口取库内真实数量，取不到时回落到演示值 */
+const brandStats = ref([
   { num: '8', label: '助残农户' },
-  { num: '12', label: '社区门店' },
+  { num: '14', label: '社区门店' },
   { num: '26', label: '在售山货' },
-]
+])
+
+onMounted(async () => {
+  try {
+    const s = await get<{ farmers: number; shops: number; goods: number }>('/mp/home/brand-stats')
+    brandStats.value = [
+      { num: String(s.farmers), label: '助残农户' },
+      { num: String(s.shops), label: '社区门店' },
+      { num: String(s.goods), label: '在售山货' },
+    ]
+  } catch {
+    /* 公开接口失败不影响登录，保留演示值 */
+  }
+})
 
 const brandPoints = ['全国快递 · 接单即发货', '分账参数三层可配 · 订单快照固化', '农户资质与合规审计']
 </script>

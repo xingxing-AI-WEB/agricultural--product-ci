@@ -145,6 +145,15 @@
   font-size: 21rpx;
   color: #8C897F;
 }
+.st-rate-tip {
+  margin-bottom: 16rpx;
+  padding: 14rpx 18rpx;
+  border-radius: 14rpx;
+  background: #FBF3E4;
+  color: #9A7326;
+  font-size: 21rpx;
+  line-height: 1.5;
+}
 .st-sec-more {
   font-size: 22rpx;
   color: #4F6B58;

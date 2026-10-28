@@ -7,7 +7,7 @@
         <view wx:else class="ic ic-user-white mine-av-ic"></view>
       </view>
       <view class="mine-user-info">
-        <view class="mine-nm">{{profileDone ? profile.nickname : '点击登录'}}</view>
+        <view class="mine-nm">{{profileDone ? profile.nickname : '完善资料'}}</view>
         <view wx:if="{{profileDone}}" class="mine-role">
           <view class="ic ic-shield-gold mine-role-ic"></view>
           <text>{{profile.roleTag || '助残同行者'}}</text>
@@ -103,7 +103,7 @@
   <!-- 微信资料：头像昵称填写能力（wx.getUserProfile 已废弃） -->
   <view wx:if="{{profileVisible}}" class="dlg-mask" catchtap="closeProfileDlg">
     <view class="dlg" catchtap="noop">
-      <view class="dlg-title">{{profileDone ? '修改微信资料' : '微信登录'}}</view>
+      <view class="dlg-title">{{profileDone ? '修改微信资料' : '完善资料'}}</view>
       <view class="dlg-sub">完善头像与昵称后，订单与助残身份会跟这个微信号绑定</view>
 
       <button class="dlg-avatar" open-type="chooseAvatar" bind:chooseavatar="onChooseAvatar">

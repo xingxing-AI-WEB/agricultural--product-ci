@@ -299,17 +299,14 @@ Page({
     wx.navigateTo({ url: item.url });
   },
 
-  /** 帮助与客服：演示用占位热线，上线前替换为真实客服号或 button open-type="contact" */
+  /** 帮助与客服：客服尚未接入，禁止暴露假热线；先引导走消息中心留痕 */
   onHelpTap: function () {
     wx.showModal({
-      title: '联系客服',
-      content: '客服热线：400-000-0000\n服务时间 9:00 - 21:00',
-      confirmText: '拨打',
+      title: '客服即将上线',
+      content: '客服功能正在接入中。如有订单或售后问题，请先在「消息中心」留言，运营会尽快回复。',
+      showCancel: false,
+      confirmText: '知道了',
       confirmColor: '#4F6B58',
-      success: function (res) {
-        if (!res.confirm) return;
-        wx.makePhoneCall({ phoneNumber: '4000000000' }).catch(function () {});
-      },
     });
   },
 

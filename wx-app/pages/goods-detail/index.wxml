@@ -175,15 +175,11 @@
       <view class="pb-bar"></view>
     </view>
 
-    <!-- 底部操作栏：v2 起只留「客服 + 立即购买」，购物车与加购下线 -->
+    <!-- 底部操作栏：客服未接入前不暴露入口，只留「TA 的店 + 立即购买」 -->
     <view class="d-action safe-bottom-bar">
-      <view class="d-mini" bindtap="onService">
-        <view class="ic ic-headset-ink d-mini-ic"></view>
-        <text>客服</text>
-      </view>
       <view class="d-mini" bindtap="onFarmerStory">
         <view class="ic ic-store-ink d-mini-ic"></view>
-        <text>她的店</text>
+        <text>TA 的店</text>
       </view>
       <view class="btn d-btn-buy d-btn-full {{soldOut ? 'btn-disabled' : ''}}" bindtap="onBuyNow">{{goodsSoldOut ? '已售罄' : '立即购买'}}</view>
     </view>

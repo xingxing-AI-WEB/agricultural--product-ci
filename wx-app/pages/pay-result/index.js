@@ -15,6 +15,17 @@ const api = require('../../api/mp');
 const money = require('../../utils/money');
 const track = require('../../utils/track');
 
+/**
+ * 从农户主体名里取「人」的称呼：李大哥家庭农场 → 李大哥。
+ * 支付成功页的情绪落点是「帮到了一个人」，主语必须是人；
+ * 主体名（农场/合作社/基地）放到副行，避免读成「帮到了李大哥家庭农场」。
+ */
+function personOf(name) {
+  const text = String(name || '').trim();
+  const person = text.replace(/(家庭农场|合作社|蔬菜基地|竹编工坊|生态养殖场|养殖场|果园|山货坊|养蜂场|农场|基地|工坊)$/, '');
+  return person || text;
+}
+
 Page({
   data: {
     orderNo: '',
@@ -22,6 +33,7 @@ Page({
     failed: false,
     farmerId: 0,
     farmerName: '',
+    farmerPerson: '',
     farmerRegion: '',
     payText: '',
     freightText: '',
@@ -64,6 +76,7 @@ Page({
           loading: false,
           farmerId: f.farmerId || 0,
           farmerName: f.name || '这位农户',
+          farmerPerson: personOf(f.name || '这位农户'),
           farmerRegion: f.region || '',
           payText: money.fen2yuan(res.payAmountFen || 0),
           freightText: money.fen2yuan(freightFen),

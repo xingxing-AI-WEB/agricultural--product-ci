@@ -24,6 +24,17 @@ const H = 1180;
 const PAD = 60;
 const DPR_CAP = 2;
 
+/**
+ * 故事摘要最多 3 行（40rpx 字号约 20 字/行）。
+ * 提前按字数截断并补省略号：只靠 CSS line-clamp，部分基础库不画省略号，
+ * 会出现「6 户残疾」这种半句硬切。
+ */
+const QUOTE_MAX = 60;
+function clipQuote(text) {
+  const s = String(text || '').trim();
+  return s.length > QUOTE_MAX ? s.slice(0, QUOTE_MAX - 1) + '…' : s;
+}
+
 const C = {
   bgFrom: '#EFE8D8',
   bgTo: '#CFC3AA',
@@ -86,7 +97,7 @@ Page({
         const farmer = g.farmer || {};
 
         // 一句话优先用农户自己说的话（故事开头），没有才退回商品名
-        const quote = String(farmer.storyBrief || '').trim() || (g.name || '');
+        const quote = clipQuote(String(farmer.storyBrief || '').trim() || (g.name || ''));
         const inviteCode = code.scene || '';
 
         self.setData({
