@@ -24,7 +24,7 @@
     - [ ] **域名 ICP 备案（仍待办，与小程序备案是两条独立流程）**：小程序「request 合法域名」必须是已 ICP 备案的域名——先买域名，再在云服务器接入商处提交 ICP 备案（周期 1~3 周，最早启动）
     - [ ] SSL 证书（免费版即可）+ nginx HTTPS 配置（参考 `server/scripts/nginx.conf.example`）
     - [ ] `config/index.js` 的 `BASE_URL.prod` 改为真实域名，ENV 切 `prod`
-    - [ ] 微信公众平台「开发 → 开发设置 → 服务器域名」配置 request 合法域名
+    - [ ] 微信公众平台「开发 → 开发设置 → 服务器域名」配置合法域名（2026-10-28 已定位该页：现有 qingmang.mobi 旧域名不影响，追加即可；**request + downloadFile 两栏都要加**，uploadFile 暂无上传场景可不配；域名每月修改次数有限，一次配齐）
     - [ ] 微信支付回调域名同步配置（A1）
 
 - [ ] **A3 WX_SECRET 配置**（代码侧已完成，2026-10-28：多用户改造落地）
