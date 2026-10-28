@@ -455,3 +455,74 @@
 .st-modal-btn.is-disabled {
   opacity: 0.6;
 }
+
+/* ---------------- 我推荐的人 ---------------- */
+.st-inv-list {
+  margin-top: 6rpx;
+}
+.st-inv {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 18rpx 0;
+  border-bottom: 1rpx solid #F1ECE1;
+}
+.st-inv:last-child {
+  padding-bottom: 4rpx;
+  border-bottom: none;
+}
+.st-inv-av {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 50%;
+  background: #E6EDE7;
+  color: #4F6B58;
+  font-size: 26rpx;
+  font-weight: 700;
+}
+.st-inv-main {
+  flex: 1;
+  min-width: 0;
+}
+.st-inv-name {
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #2B2A26;
+}
+.st-inv-meta {
+  margin-top: 5rpx;
+  font-size: 20rpx;
+  color: #A8A294;
+}
+.st-inv-right {
+  flex-shrink: 0;
+  text-align: right;
+}
+.st-inv-love {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #C97B2F;
+}
+.st-inv-lb {
+  margin-top: 4rpx;
+  font-size: 19rpx;
+  color: #A8A294;
+}
+.st-inv-empty {
+  padding: 24rpx 0 10rpx;
+  text-align: center;
+}
+.st-inv-empty-t {
+  font-size: 24rpx;
+  color: #2B2A26;
+}
+.st-inv-empty-d {
+  margin-top: 8rpx;
+  font-size: 21rpx;
+  line-height: 1.6;
+  color: #8C897F;
+}

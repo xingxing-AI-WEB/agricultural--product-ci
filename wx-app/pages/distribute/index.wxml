@@ -134,6 +134,31 @@
       </view>
     </view>
 
+    <!-- 我推荐的人：绑没绑上一眼看到 -->
+    <view class="st-sec">
+      <view class="st-sec-hd">
+        <text class="st-sec-t">我推荐的人</text>
+        <text class="st-sec-sub">{{invitees.length}} 人已绑定</text>
+      </view>
+      <view wx:if="{{!invitees.length}}" class="st-inv-empty">
+        <view class="st-inv-empty-t">还没有好友绑定你的推荐码</view>
+        <view class="st-inv-empty-d">把海报或推荐码发出去，好友填码后这里就能看到他</view>
+      </view>
+      <view wx:else class="st-inv-list">
+        <view wx:for="{{invitees}}" wx:key="userId" class="st-inv">
+          <view class="st-inv-av">{{item.initial}}</view>
+          <view class="st-inv-main">
+            <view class="st-inv-name">{{item.nickname}}</view>
+            <view class="st-inv-meta">{{item.bindTimeText}} 绑定 · {{item.statusText}}</view>
+          </view>
+          <view class="st-inv-right">
+            <view class="st-inv-love">+{{item.loveText}}</view>
+            <view class="st-inv-lb">{{item.orderCount}} 单贡献</view>
+          </view>
+        </view>
+      </view>
+    </view>
+
     <!-- 最近爱心流水 -->
     <view class="st-sec">
       <view class="st-sec-hd">

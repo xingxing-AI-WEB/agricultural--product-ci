@@ -43,6 +43,8 @@ Page({
     pendingCount: 0,
     nextFreezeText: '',
     inviteeCount: 0,
+    /** 已绑定我推荐码的好友（脱敏昵称 + 绑定时间 + 贡献） */
+    invitees: [],
 
     // 收益构成（近 30 天）
     earnTotalText: '0',
@@ -99,10 +101,15 @@ Page({
     const self = this;
     this.setData({ failed: false });
 
-    return Promise.all([api.getDistributeMe(), api.getLoveRecords({ pageNum: 1, pageSize: RECENT_SIZE })])
+    return Promise.all([
+      api.getDistributeMe(),
+      api.getLoveRecords({ pageNum: 1, pageSize: RECENT_SIZE }),
+      api.getDistributeInvites(),
+    ])
       .then(function (res) {
         const me = res[0] || {};
         const rec = res[1] || {};
+        const inv = res[2] || {};
         const love = me.love || {};
         const stall = me.stall || {};
         const earn = me.earn30 || {};
@@ -122,6 +129,12 @@ Page({
           pendingCount: stall.pendingCount || 0,
           nextFreezeText: stall.nextFreezeText || '',
           inviteeCount: stall.inviteeCount || 0,
+          invitees: (inv.list || []).map(function (it) {
+            return Object.assign({}, it, {
+              initial: String(it.nickname || '爱').slice(-1),
+              loveText: money.groupInt(it.amountLove),
+            });
+          }),
 
           earnTotalText: money.groupInt(earn.total),
           earnSelfText: money.groupInt(earn.selfLove),
