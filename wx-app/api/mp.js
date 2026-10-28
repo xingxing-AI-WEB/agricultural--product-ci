@@ -232,4 +232,21 @@ module.exports = {
   getLoveExchanges: function (params) {
     return http.get('/api/mp/love/exchanges', params);
   },
+
+  /* ---------------- E 批次 内容与荣誉 ---------------- */
+  /**
+   * 曝光卡点击上报（跳转前打点，运营端看转化漏斗）。
+   * 服务端对不存在的 id 也返回 ok —— 打点失败不拦跳转，这里同样不做强提示。
+   */
+  reportExposureClick: function (exposureId) {
+    return http.post('/api/mp/exposure/click', { id: exposureId }, { silent: true });
+  },
+  /**
+   * 提交供货/入驻线索（招商表单）。
+   * 服务端校验：name 必填（40001）/ 手机号 1 开头 11 位（40080）/
+   * 同手机号 24h 限频（40079）——限频时提示语由服务端下发，原样展示。
+   */
+  submitLead: function (data) {
+    return http.post('/api/mp/lead/submit', data);
+  },
 };

@@ -204,6 +204,48 @@
   padding: 4rpx 16rpx;
 }
 
+/* ---------------- 曝光卡（E 批次：故事流穿插的运营卡） ----------------
+   与故事卡同一套全屏底图 + 渐变遮罩，文案区换运营口吻；
+   暖金 #C9A24B 是爱心值专属色，这里用主色系（松烟灰绿）不做竞争强调。 */
+
+.ex-chip {
+  display: inline-block;
+  font-size: 20rpx;
+  color: rgba(255, 255, 255, 0.95);
+  background: rgba(79, 107, 88, 0.78);
+  border: 1rpx solid rgba(255, 255, 255, 0.28);
+  border-radius: 999rpx;
+  padding: 6rpx 20rpx;
+  letter-spacing: 0.08em;
+}
+
+.ex-title {
+  margin-top: 20rpx;
+  font-size: 46rpx;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #FFFFFF;
+  text-shadow: 0 2rpx 16rpx rgba(0, 0, 0, 0.45);
+}
+
+.ex-cta {
+  margin-top: 28rpx;
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  font-size: 26rpx;
+  color: rgba(255, 255, 255, 0.95);
+  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
+  box-shadow: 0 8rpx 24rpx rgba(38, 56, 46, 0.26);
+  border-radius: 999rpx;
+  padding: 14rpx 32rpx;
+}
+
+.ex-cta-arw {
+  width: 26rpx;
+  height: 26rpx;
+}
+
 /* ---------------- 两个按钮 ---------------- */
 
 .acts {

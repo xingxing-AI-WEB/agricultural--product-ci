@@ -41,6 +41,12 @@ Page({
       { key: 'message', name: '消息中心', icon: 'bell', bg: '#E8F1FB', color: 'green', url: '/pages/message/index' },
       { key: 'address', name: '收货地址', icon: 'location', bg: '#E4F1E9', color: 'green', url: '/pages/address-list/index' },
       { key: 'charity', name: '助残帮扶', icon: 'shield', bg: '#FBEEDD', color: 'green', url: '/pages/farmer-list/index' },
+      /*
+       * 我要供货（E 批次）：招商线索表单，与「农户中心」的农户认证入口是两回事——
+       * 认证是给已入驻农户用的，这里收的是「想入驻还没入驻」的供货人，
+       * 提交后进运营端线索池人工跟进。命名避开「入驻」字样防混淆。
+       */
+      { key: 'lead', name: '我要供货', icon: 'info', bg: '#E4F1E9', color: 'green', url: '/pages/lead-form/lead-form' },
       { key: 'help', name: '帮助与客服', icon: 'headset', bg: '#E8F1FB', color: 'green', url: '' },
       { key: 'about', name: '关于我们', icon: 'info', bg: '#EFE9DC', color: 'green', url: '' },
     ],

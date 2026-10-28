@@ -89,7 +89,13 @@ Page({
     return api
       .getStoryFeed()
       .then(function (res) {
-        const list = (res && res.list) || [];
+        // 故事卡与曝光卡混排（E 批次）：故事卡没有 farmerId 之外的稳定 key，
+        // 曝光卡根本没有 farmerId —— wx:key 用这里补的 feedKey，别用 farmerId
+        const list = ((res && res.list) || []).map(function (c, i) {
+          c.cardType = c.cardType || 'story';
+          c.feedKey = c.cardType === 'exposure' ? 'e' + c.exposureId : 's' + c.farmerId + '-' + i;
+          return c;
+        });
         const first = list[0] || null;
         const videoOn = self.videoPlayable(first);
         self.setData({
@@ -225,7 +231,27 @@ Page({
       if (videoOn) self.playVideo();
     });
     this.fadeWho();
-    track.track('story_skip', { farmerId: cur.farmerId, index: next }, 'home');
+    // 曝光卡没有 farmerId，埋点分开记，运营端才能区分「看了故事」和「看了广告位」
+    if (cur.cardType === 'exposure') {
+      track.track('story_skip', { exposureId: cur.exposureId, index: next }, 'home');
+    } else {
+      track.track('story_skip', { farmerId: cur.farmerId, index: next }, 'home');
+    }
+  },
+
+  /** 曝光卡点击：先打点再跳转（打点失败不拦跳转，reportExposureClick 本身就是 silent） */
+  onExposureTap: function () {
+    const cur = this.data.current;
+    if (!cur || cur.cardType !== 'exposure') return;
+    track.track('exposure_click', { exposureId: cur.exposureId, linkType: cur.linkType }, 'home');
+    api.reportExposureClick(cur.exposureId);
+    if (cur.linkType === 'goods') {
+      wx.navigateTo({ url: '/pages/goods-detail/index?goodsId=' + cur.linkValue });
+    } else if (cur.linkType === 'form') {
+      // form 卡的 linkValue 就是供货表单页路径（运营端可改），留空回落默认页
+      wx.navigateTo({ url: cur.linkValue || '/pages/lead-form/lead-form' });
+    }
+    // linkType none：纯品牌曝光，只打点不跳转
   },
 
   /** 看看她的店 */

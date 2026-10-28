@@ -1,0 +1,118 @@
+/* 供货入驻 · 招商表单（E 批次）
+   色值铁律：暖白底 #F7F4ED；主色 #4F6B58 / 深 #26382E；
+   卡片半透描边 rgba(234,228,215,.7)。沿用 address-edit 的表单骨架。 */
+
+.page {
+  min-height: 100vh;
+  background: #F7F4ED;
+}
+
+.lf-head {
+  padding: 24rpx 40rpx 8rpx;
+}
+
+.lf-head-t {
+  font-size: 40rpx;
+  font-weight: 600;
+  color: #26382E;
+  line-height: 1.4;
+}
+
+.lf-head-d {
+  margin-top: 12rpx;
+  font-size: 24rpx;
+  color: #6B7A6E;
+  line-height: 1.7;
+}
+
+.lf-card {
+  background: #fff;
+  border-radius: 27rpx;
+  margin: 20rpx 27rpx 0;
+  padding: 0 23rpx;
+  border: 1rpx solid rgba(234, 228, 215, 0.7);
+}
+
+.lf-row {
+  display: flex;
+  align-items: center;
+  gap: 19rpx;
+  min-height: 106rpx;
+  border-bottom: 1rpx solid #F2EFE7;
+}
+.lf-row:last-child {
+  border-bottom: none;
+}
+.lf-row-top {
+  align-items: flex-start;
+  padding: 30rpx 0;
+}
+
+.lf-lb {
+  width: 170rpx;
+  flex-shrink: 0;
+  font-size: 25rpx;
+  color: #26231E;
+}
+
+.lf-req {
+  color: #D97A2E;
+  margin-right: 6rpx;
+}
+
+.lf-input {
+  flex: 1;
+  min-width: 0;
+  font-size: 26rpx;
+}
+.lf-picker {
+  color: #26231E;
+}
+.lf-picker.is-ph {
+  color: #A8A294;
+}
+.lf-ph {
+  color: #A8A294;
+  font-size: 25rpx;
+}
+.lf-textarea {
+  flex: 1;
+  min-width: 0;
+  font-size: 26rpx;
+  line-height: 1.6;
+  min-height: 120rpx;
+}
+
+.lf-arr {
+  width: 28rpx;
+  height: 28rpx;
+  flex-shrink: 0;
+}
+
+.lf-tip {
+  margin: 24rpx 40rpx 0;
+  font-size: 22rpx;
+  color: #A8A294;
+  line-height: 1.7;
+}
+
+.lf-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 20rpx 27rpx calc(20rpx + env(safe-area-inset-bottom));
+  background: rgba(247, 244, 237, 0.96);
+  border-top: 1rpx solid rgba(234, 228, 215, 0.7);
+}
+
+.lf-save {
+  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
+  color: #fff;
+  text-align: center;
+  font-size: 28rpx;
+  font-weight: 600;
+  border-radius: 999rpx;
+  padding: 24rpx 0;
+  box-shadow: 0 8rpx 24rpx rgba(38, 56, 46, 0.26);
+}

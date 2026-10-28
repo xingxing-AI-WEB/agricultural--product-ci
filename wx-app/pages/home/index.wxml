@@ -19,8 +19,14 @@
     <view class="fail-d">运营正在拍摄录入，晚点再来看看</view>
   </view>
 
-  <!-- 故事本体 -->
+  <!-- 故事本体（故事卡 / 曝光卡混排，E 批次起 feed 里会穿插运营卡） -->
   <view wx:else class="story">
+    <!--
+      画面层四分支：曝光卡图 → 视频通道 → 故事主图 → 空态渐变。
+      曝光卡永远没有视频，所以曝光分支放在 videoOn 之前。
+    -->
+    <image wx:if="{{current.cardType === 'exposure' && current.image}}" class="story-img" src="{{current.image}}" mode="aspectFill" />
+    <view wx:elif="{{current.cardType === 'exposure'}}" class="story-img story-img-empty"></view>
     <!--
       视频通道（原型 v2 分镜的最终形态）：
       开关打开（config.STORY_VIDEO.enabled）且这条故事真的配了 videoUrl 才走这里。
@@ -28,7 +34,7 @@
       客户给了竖版视频后只改一个开关 + 运营端填地址，不用再改页面。
     -->
     <video
-      wx:if="{{videoOn}}"
+      wx:elif="{{videoOn}}"
       id="storyVideo"
       class="story-video"
       src="{{current.videoUrl}}"
@@ -53,12 +59,13 @@
 
     <view class="story-top" style="padding-top: {{statusBarHeight + 10}}px">
       <!-- wx:for 的默认索引变量就叫 index，会盖住页面 data.index（当前条序号），
-           所以这里显式改成 i，否则分段进度条永远不亮 -->
+           所以这里显式改成 i，否则分段进度条永远不亮。
+           wx:key 用 js 里补的 feedKey：曝光卡没有 farmerId，旧写法会让曝光卡复用错节点 -->
       <view class="bars">
         <view
           wx:for="{{stories}}"
           wx:for-index="i"
-          wx:key="farmerId"
+          wx:key="feedKey"
           class="bar"
         >
           <!-- 已过 = 满格；当前 = 视频播放进度（无视频恒 100%）；后面 = 空格 -->
@@ -81,7 +88,17 @@
       </view>
     </view>
 
-    <view class="story-body">
+    <!-- 曝光卡：整卡可点（onExposureTap 里先打点再按 linkType 跳转） -->
+    <view wx:if="{{current.cardType === 'exposure'}}" class="story-body" bindtap="onExposureTap">
+      <view class="ex-chip">平台招募</view>
+      <view class="ex-title">{{current.title}}</view>
+      <view class="ex-cta" wx:if="{{current.linkType !== 'none'}}">
+        <text>立即了解</text>
+        <view class="ex-cta-arw ic ic-chevron-right-white"></view>
+      </view>
+    </view>
+
+    <view wx:else class="story-body">
       <view class="story-txt serif">{{current.story}}</view>
       <view class="story-who {{showWho ? 'on' : ''}}">
         <view class="who-av"></view>

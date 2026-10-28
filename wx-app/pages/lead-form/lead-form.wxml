@@ -1,0 +1,94 @@
+<!-- 供货入驻 · 招商表单（E 批次）
+     曝光位「招募卡」和「我的」页入口都落到这里；
+     提交进运营端线索池，由运营人工跟进（24h 内同手机号限频，提示语由服务端下发） -->
+<view class="page">
+  <nav-bar mode="title" title="供货入驻" back="{{true}}" />
+
+  <!-- 顶部说明：说清「提交后会发生什么」，降低填写门槛 -->
+  <view class="lf-head">
+    <view class="lf-head-t serif">您也想把山货卖出去吗？</view>
+    <view class="lf-head-d">留下联系方式，平台会安排专人联系您，
+帮您开通店铺、拍摄故事、上架山货。</view>
+  </view>
+
+  <view class="lf-card">
+    <view class="lf-row">
+      <text class="lf-lb"><text class="lf-req">*</text>姓名</text>
+      <input
+        class="lf-input"
+        type="text"
+        value="{{name}}"
+        placeholder="怎么称呼您"
+        placeholder-class="lf-ph"
+        bindinput="onNameInput"
+        maxlength="20"
+      />
+    </view>
+    <view class="lf-row">
+      <text class="lf-lb"><text class="lf-req">*</text>手机号</text>
+      <input
+        class="lf-input"
+        type="number"
+        value="{{phone}}"
+        placeholder="方便平台联系您"
+        placeholder-class="lf-ph"
+        bindinput="onPhoneInput"
+        maxlength="11"
+      />
+    </view>
+    <picker mode="region" value="{{region}}" bindchange="onRegionChange">
+      <view class="lf-row">
+        <text class="lf-lb">所在地区</text>
+        <view class="lf-input lf-picker {{regionText ? '' : 'is-ph'}}">
+          {{regionText || '请选择省 / 市 / 区'}}
+        </view>
+        <view class="ic ic-chevron-right-ink3 lf-arr"></view>
+      </view>
+    </picker>
+    <view class="lf-row">
+      <text class="lf-lb">经营品类</text>
+      <input
+        class="lf-input"
+        type="text"
+        value="{{category}}"
+        placeholder="如：腊肉、蜂蜜、竹编"
+        placeholder-class="lf-ph"
+        bindinput="onCategoryInput"
+        maxlength="30"
+      />
+    </view>
+    <view class="lf-row">
+      <text class="lf-lb">经营规模</text>
+      <input
+        class="lf-input"
+        type="text"
+        value="{{scale}}"
+        placeholder="如：种植 30 亩 / 年产 2 万斤"
+        placeholder-class="lf-ph"
+        bindinput="onScaleInput"
+        maxlength="30"
+      />
+    </view>
+    <view class="lf-row lf-row-top">
+      <text class="lf-lb">补充说明</text>
+      <textarea
+        class="lf-textarea"
+        value="{{note}}"
+        placeholder="想对平台说的话（选填）"
+        placeholder-class="lf-ph"
+        bindinput="onNoteInput"
+        maxlength="200"
+        auto-height="{{true}}"
+      />
+    </view>
+  </view>
+
+  <view class="lf-tip">提交后平台会在 1–3 个工作日内与您联系；
+信息仅用于供货合作洽谈。</view>
+
+  <view class="lf-bar safe-bottom-bar">
+    <view class="btn lf-save {{submitting ? 'btn-disabled' : ''}}" bindtap="onSubmit">
+      {{submitting ? '提交中…' : '提交，等平台联系我'}}
+    </view>
+  </view>
+</view>

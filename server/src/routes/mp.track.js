@@ -14,7 +14,9 @@ module.exports = {
           params: (e && e.params) || {},
           page: (e && e.page) || '',
           ts: (e && e.ts) || Date.now(),
-          userId: ctx.user.userId,
+          // 匿名（未登录 / 上报先行于登录）ctx.user 为 undefined —— A3 多用户改造后
+          // 不再有「恒存在的 userId=1」兜底，匿名埋点归 0
+          userId: ctx.user ? ctx.user.userId : 0,
         });
       });
       // 只保留最近 1000 条，避免演示环境数据无限增长

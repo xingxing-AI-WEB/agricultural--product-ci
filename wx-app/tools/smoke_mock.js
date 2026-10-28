@@ -326,27 +326,76 @@ const VALID = {
   ok('周边好店：召回 ' + home.data.list.length + ' 家（1km 内 ' + home.data.nearCount + ' / 1-2km ' + home.data.midCount + '），最近 ' + home.data.list[0].distanceText);
 
   /* 门店列表页已按原型 v2 砍掉（TabBar 只留故事 / 我的爱心 / 我的），
-     这里改验故事流：首屏唯一入口，每条必须能点进去、且点进去不是空店。 */
+     这里改验故事流：首屏唯一入口，每条必须能点进去、且点进去不是空店。
+     E 批次起 feed 是故事卡 + 曝光卡混排 —— 故事类断言必须按 cardType 过滤，
+     否则曝光卡（没有 story / goodsCount / coverImage）会把这些断言打挂。 */
   const feed = await call('GET', '/api/mp/story/feed');
   assert.strictEqual(feed.code, 0, '故事流接口应成功');
   assert.ok(feed.data.list.length > 0, '故事流应有内容');
-  assert.ok(feed.data.list.every(function (s) { return !!s.story; }), '每条故事都应有故事文案');
-  assert.ok(feed.data.list.every(function (s) { return s.goodsCount > 0; }), '没在售商品的农户不得进故事流');
-  assert.ok(feed.data.list.every(function (s) { return s.coverImage; }), '每条故事应有主图');
-  ok('故事流：' + feed.data.total + ' 条，全部有故事 / 主图 / 在售商品');
+  const storyCards = feed.data.list.filter(function (c) { return c.cardType !== 'exposure'; });
+  assert.ok(storyCards.length > 0, 'feed 里应有故事卡');
+  assert.ok(storyCards.every(function (c) { return c.cardType === 'story'; }),
+    '非曝光卡必须显式标 cardType=story（首页靠它分支渲染）');
+  assert.ok(storyCards.every(function (s) { return !!s.story; }), '每条故事都应有故事文案');
+  assert.ok(storyCards.every(function (s) { return s.goodsCount > 0; }), '没在售商品的农户不得进故事流');
+  assert.ok(storyCards.every(function (s) { return s.coverImage; }), '每条故事应有主图');
+  ok('故事流：' + storyCards.length + ' 条故事卡，全部有故事 / 主图 / 在售商品');
+
+  /* 曝光卡（E 批次）：穿插口径与后端一致 —— 每 3 张故事卡后插 1 张启用中的
+     （sort 小在前，剩余追加尾部）；下发即计一次曝光；点击走独立上报接口。 */
+  const exposureCards = feed.data.list.filter(function (c) { return c.cardType === 'exposure'; });
+  assert.ok(exposureCards.length === 1, '种子只有 1 张启用曝光卡，feed 里应恰好 1 张');
+  const exCard = exposureCards[0];
+  assert.ok(exCard.exposureId > 0 && !!exCard.title, '曝光卡必须带 exposureId / title');
+  assert.ok(['goods', 'form', 'none'].indexOf(exCard.linkType) > -1, '曝光卡 linkType 必须在枚举内');
+  const exIdx = feed.data.list.indexOf(exCard);
+  assert.strictEqual(exIdx, 3, '曝光卡应插在第 3 张故事卡之后（下标 3，与后端同口径）');
+  ok('曝光卡：第 ' + (exIdx + 1) + ' 位「' + exCard.title + '」（linkType=' + exCard.linkType + '）');
+
+  // 下发即计曝光：mock 种子 viewCount=0，这次 feed 后必须已经 +1（直接回读内存库）
+  const exRow = mock._db().exposures.filter(function (x) { return x.id === exCard.exposureId; })[0];
+  assert.ok(exRow && exRow.viewCount >= 1, '曝光卡下发即应计一次曝光（viewCount >= 1）');
+  assert.strictEqual(exRow.clickCount, 0, '还没人点过，clickCount 应为 0');
+
+  // 点击上报：跳转前打点，运营端看转化漏斗；不存在的 id 也必须 ok（打点失败不拦跳转）
+  const click1 = await call('POST', '/api/mp/exposure/click', { id: exCard.exposureId });
+  const click2 = await call('POST', '/api/mp/exposure/click', { id: exCard.exposureId });
+  const clickMiss = await call('POST', '/api/mp/exposure/click', { id: 999 });
+  assert.strictEqual(click1.code, 0, '点击上报应成功');
+  assert.strictEqual(click2.code, 0, '重复点击也应成功（每次点击都计）');
+  assert.strictEqual(clickMiss.code, 0, '不存在的曝光位点击也应 ok（不拦跳转）');
+  assert.strictEqual(exRow.clickCount, 2, '两次点击后 clickCount 应为 2');
+  ok('曝光点击：clickCount 0→2，未注册 id 不报错');
+
+  /* 招商线索（E 批次）：曝光卡「招募卡」的落点 —— 提交 / 手机号格式 / 24h 限频。 */
+  const leadMiss = await call('POST', '/api/mp/lead/submit', { name: '', phone: '13800001111' });
+  assert.strictEqual(leadMiss.code, 40001, '姓名必填应 40001');
+  const leadPhone = await call('POST', '/api/mp/lead/submit', { name: '老周', phone: '12345' });
+  assert.strictEqual(leadPhone.code, 40080, '手机号格式错应 40080');
+  const leadOk = await call('POST', '/api/mp/lead/submit', {
+    name: '老周', phone: '13877219900', region: '湖南 邵阳 隆回',
+    category: '蜂蜜', scale: '60 箱', note: '山里养蜂 8 年',
+  });
+  assert.strictEqual(leadOk.code, 0, '合规线索应提交成功');
+  const leadDup = await call('POST', '/api/mp/lead/submit', { name: '老周', phone: '13877219900' });
+  assert.strictEqual(leadDup.code, 40079, '同手机号 24h 内重复提交应 40079');
+  const leadRow = mock._db().leads.filter(function (l) { return l.phone === '13877219900'; })[0];
+  assert.ok(leadRow && leadRow.status === 0, '线索应落库且初始待跟进');
+  assert.strictEqual(leadRow.category, '蜂蜜', '线索经营品类应原样落库');
+  ok('招商线索：提交 / 40080 手机号 / 40079 限频 全部命中，状态待跟进');
 
   /* 视频通道：字段必须每个都在，且「没视频就是空」—— 接口不能编一条占位地址，
      否则首页会拿假地址去起播，用户看到一片黑还以为小程序坏了。 */
-  assert.ok(feed.data.list.every(function (s) { return typeof s.videoUrl === 'string'; }),
+  assert.ok(storyCards.every(function (s) { return typeof s.videoUrl === 'string'; }),
     '每条故事都应带 videoUrl 字段（没视频时为空串）');
-  assert.ok(feed.data.list.every(function (s) { return typeof s.videoDurationSec === 'number'; }),
+  assert.ok(storyCards.every(function (s) { return typeof s.videoDurationSec === 'number'; }),
     'videoDurationSec 必须是数字，0 表示未知（前端按它算分段进度）');
-  assert.ok(feed.data.list.every(function (s) { return s.videoUrl ? s.videoDurationSec >= 0 : s.videoDurationSec === 0; }),
+  assert.ok(storyCards.every(function (s) { return s.videoUrl ? s.videoDurationSec >= 0 : s.videoDurationSec === 0; }),
     '没视频就不该有时长，避免前端误判成「有视频但读不到」');
-  assert.ok(feed.data.list.every(function (s) { return !!s.videoPoster; }),
+  assert.ok(storyCards.every(function (s) { return !!s.videoPoster; }),
     '视频封面留空时要回落到商品主图，否则起播前是一片黑');
   ok('视频通道：字段齐全，无视频时为「空串 + 0」，封面回落主图（' +
-    feed.data.list.length + ' 条均无视频）');
+    storyCards.length + ' 条均无视频）');
 
   const one = feed.data.list[0];
   const herGoods = await call('GET', '/api/mp/goods/list', { farmerId: one.farmerId, pageNum: 1, pageSize: 50 });

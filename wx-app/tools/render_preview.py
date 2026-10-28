@@ -635,6 +635,21 @@ for _f in D['FARMERS']:
         'videoDurationSec': _f.get('videoDurationSec', 0),
     })
 
+# 曝光卡（E 批次）：与后端 story/feed 的穿插口径一致——每 3 张故事卡后插 1 张
+# 启用中的运营卡（linkType: goods / form / none）。曝光态单独出预览帧。
+EXPOSURE_CARD = {
+    'cardType': 'exposure', 'feedKey': 'e1', 'exposureId': 1,
+    'title': '您也想把山货卖出去吗？', 'image': D['GOODS'][3]['mainImage'],
+    'linkType': 'form', 'linkValue': '/pages/lead-form/lead-form',
+}
+STORY_FEED_MIXED = STORY_FEED[:3] + [EXPOSURE_CARD] + STORY_FEED[3:]
+
+# 供货入驻表单（E 批次）：曝光位「招募卡」与「我的」页入口的落点
+LEAD_FORM_DATA = {
+    'name': '', 'phone': '', 'region': [], 'regionText': '',
+    'category': '', 'scale': '', 'note': '', 'submitting': False,
+}
+
 PROFILE = {'nickname': '爱心用户 1234', 'avatar': '', 'roleTag': '助残同行者',
            'loveOrderCount': 8, 'couponCount': 2, 'lovePoint': 126}
 
@@ -711,6 +726,7 @@ PAGE_DATA = {
             {'key': 'message', 'name': '消息中心', 'icon': 'bell', 'bg': '#E8F1FB', 'color': 'green'},
             {'key': 'address', 'name': '收货地址', 'icon': 'location', 'bg': '#E4F1E9', 'color': 'green'},
             {'key': 'charity', 'name': '助残帮扶', 'icon': 'shield', 'bg': '#FBEEDD', 'color': 'green'},
+            {'key': 'lead', 'name': '我要供货', 'icon': 'info', 'bg': '#E4F1E9', 'color': 'green'},
             {'key': 'help', 'name': '帮助与客服', 'icon': 'headset', 'bg': '#E8F1FB', 'color': 'green'},
             {'key': 'about', 'name': '关于我们', 'icon': 'info', 'bg': '#EFE9DC', 'color': 'green'},
         ],
@@ -1121,6 +1137,18 @@ PAGE_DATA['pages/love-exchange-short/index'] = dict(
 # 关于我们：纯静态文案页，无数据依赖
 PAGE_DATA['pages/about/index'] = {}
 
+# 曝光卡态（E 批次）：current 指向第 4 张（每 3 张故事卡后插 1 张，与后端穿插口径一致）；
+# 曝光分支的 chip / 标题 / CTA 只有这一帧能看到
+PAGE_DATA['pages/home-exposure/index'] = dict(
+    PAGE_DATA['pages/home/index'],
+    stories=STORY_FEED_MIXED, total=len(STORY_FEED_MIXED),
+    index=3, current=STORY_FEED_MIXED[3], showWho=False,
+)
+
+# 供货入驻（E 批次）：招商表单，曝光位「招募卡」与「我的」页入口的落点
+PAGE_DATA['pages/lead-form/lead-form'] = LEAD_FORM_DATA
+
+
 # 其余未覆盖页面：给最小可用数据，避免渲染出空壳后「预览通过」却等于没看
 _ADDR = [
     {'addressId': 1, 'name': '李大哥', 'phone': '13877218899', 'phoneMask': '138****8899',
@@ -1282,6 +1310,7 @@ PAGE_LABELS = {
     'pages/distribute/index': '我的小摊',
     'pages/love/index': '我的爱心',
     'pages/love-exchange/index': '换零钱',
+    'pages/lead-form/lead-form': '供货入驻',
     'pages/about/index': '关于我们',
 }
 PAGES = [(p, PAGE_LABELS.get(p, p.split('/')[1])) for p in _registered_pages()]
@@ -1316,6 +1345,9 @@ EXTRA_STATES = [
      'pages/love-exchange/index'),
     ('pages/love-exchange-short/index', '换零钱·不足起兑额',
      'pages/love-exchange/index'),
+    # 曝光卡（E 批次）：默认 feed 的 current 是故事卡，曝光卡分支（chip / 标题 / CTA）看不到
+    ('pages/home-exposure/index', '故事·曝光卡',
+     'pages/home/index'),
 ]
 
 # 结构天生就短的页面：表单、单一列表、纯提示页。用 1500B 阈值量它们没有意义，

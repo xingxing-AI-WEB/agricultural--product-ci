@@ -378,6 +378,24 @@ const FARMER_INCOME = FARMER_INCOME_SEED.map(function (r, i) {
 /** 材料访问记录（合规留痕；初始为空，认证提交后由审核动作写入） */
 const FARMER_MATERIAL_LOGS = [];
 
+/**
+ * 曝光位种子（E 批次：故事流穿插的运营卡）。
+ * 与 server/src/seed.js 同口径：招募卡点击跳供货表单，与线索池组成入驻漏斗的第一环。
+ * 卡图用远端占位 —— mock 里没有静态资源服务，data: URI 太长不进种子。
+ */
+const EXPOSURES = [
+  {
+    id: 1, title: '您也想把山货卖出去吗？', image: '',
+    linkType: 'form', linkValue: '/pages/lead-form/lead-form',
+    sort: 1, enabled: true, startAt: 0, endAt: 0,
+    viewCount: 0, clickCount: 0,
+    createTime: '2026-10-28 09:00', updateTime: '2026-10-28 09:00',
+  },
+];
+
+/** 招商线索（供货人表单）：初始为空，由 C 端提交产生 */
+const LEADS = [];
+
 module.exports = {
   IMG: IMG,
   FARMERS: FARMERS,
@@ -394,5 +412,7 @@ module.exports = {
   FARMER_SELF: FARMER_SELF,
   FARMER_INCOME: FARMER_INCOME,
   FARMER_MATERIAL_LOGS: FARMER_MATERIAL_LOGS,
+  EXPOSURES: EXPOSURES,
+  LEADS: LEADS,
   buildInitialOrders: buildInitialOrders,
 };

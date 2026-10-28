@@ -56,6 +56,9 @@ function buildDb() {
     loveTransactions: [],
     // 兑换单（换零钱）：主表，流水只是它的账务投影
     loveExchanges: [],
+    // E 批次 内容与荣誉：故事流穿插的运营卡 + 招商线索（与 server seed 同口径）
+    exposures: util.clone(D.EXPOSURES),
+    leads: util.clone(D.LEADS),
     seq: {
       address: 100, order: 100, message: 100, materialLog: 100,
       commission: 0, loveTx: 0,
@@ -94,6 +97,9 @@ function load() {
         if (db.user.inviteCode === undefined) db.user.inviteCode = '';
         if (db.user.inviterUserId === undefined) db.user.inviterUserId = 0;
       }
+      // E 批次 内容与荣誉：旧缓存补齐（不破坏已有数据）
+      if (!db.exposures) db.exposures = util.clone(D.EXPOSURES);
+      if (!db.leads) db.leads = util.clone(D.LEADS);
       db.goods = db.goods || [];
       db.skus = db.skus || [];
       S.SHOP_GOODS.forEach(function (g) {
@@ -358,7 +364,11 @@ const routes = {
     const list = load().goods.filter(function (g) { return g.status === 1; }).map(briefGoods);
     return ok(paginate(list, q.pageNum, q.pageSize || 6));
   },
-  /** 故事流：只收「有在售商品」的农户，一条故事对应一个农户（与后端同口径） */
+  /**
+   * 故事流：只收「有在售商品」的农户，一条故事对应一个农户（与后端同口径）。
+   * E 批次：每 3 张故事卡穿插 1 张启用中的曝光位（sort 小在前，剩余追加尾部），
+   * 下发即计一次曝光（viewCount），点击走 POST /api/mp/exposure/click 单独上报。
+   */
   'GET /api/mp/story/feed': function () {
     const d = load();
     const list = d.farmers
@@ -370,6 +380,7 @@ const routes = {
         const prices = goods.map(function (g) { return g.price || 0; }).filter(function (p) { return p > 0; });
         const cover = goods[0] ? goods[0].mainImage : '';
         return {
+          cardType: 'story',
           farmerId: f.farmerId,
           name: f.name,
           region: f.region || '',
@@ -387,7 +398,100 @@ const routes = {
         };
       })
       .filter(function (s) { return s.goodsCount > 0; });
-    return ok({ list: list, total: list.length });
+
+    const now = Date.now();
+    const cards = (d.exposures || [])
+      .filter(function (e) {
+        return e.enabled && (!e.startAt || e.startAt <= now) && (!e.endAt || e.endAt >= now);
+      })
+      .sort(function (a, b) { return a.sort - b.sort; });
+    const FEED_INTERVAL = 3;
+    const mixed = [];
+    let ci = 0;
+    list.forEach(function (item, idx) {
+      mixed.push(item);
+      while (ci < cards.length && idx + 1 === (ci + 1) * FEED_INTERVAL) {
+        const c = cards[ci];
+        mixed.push({
+          cardType: 'exposure',
+          exposureId: c.id,
+          title: c.title,
+          image: c.image,
+          linkType: c.linkType,
+          linkValue: c.linkValue,
+        });
+        c.viewCount = (Number(c.viewCount) || 0) + 1; // 下发即计一次曝光
+        ci++;
+      }
+    });
+    while (ci < cards.length) {
+      const c = cards[ci];
+      mixed.push({
+        cardType: 'exposure',
+        exposureId: c.id,
+        title: c.title,
+        image: c.image,
+        linkType: c.linkType,
+        linkValue: c.linkValue,
+      });
+      c.viewCount = (Number(c.viewCount) || 0) + 1;
+      ci++;
+    }
+    save();
+    return ok({ list: mixed, total: list.length });
+  },
+
+  /** 曝光卡点击上报（跳转前打点，供运营端看转化漏斗）；不存在的 id 也返回 ok，不拦跳转 */
+  'POST /api/mp/exposure/click': function (q) {
+    const d = load();
+    const c = (d.exposures || []).filter(function (x) { return x.id === Number(q.id); })[0];
+    if (c) {
+      c.clickCount = (Number(c.clickCount) || 0) + 1;
+      save();
+    }
+    return ok({ ok: true });
+  },
+
+  /**
+   * 提交供货/入驻线索（招商表单）。校验与 server 同口径：
+   * name 必填（40001）→ 手机号格式（40080）→ 同手机号 24h 限频（40079）。
+   * 提交成功同时给运营端发一条站内通知（线索池跟进的入口）。
+   */
+  'POST /api/mp/lead/submit': function (q) {
+    const d = load();
+    const name = String(q.name || '').trim();
+    const phone = String(q.phone || '').trim();
+    if (!name) return fail(40001, '请填写姓名');
+    if (!/^1\d{10}$/.test(phone)) return fail(40080, '请填写正确的手机号');
+    const dayAgo = Date.now() - 24 * 3600 * 1000;
+    const dup = (d.leads || []).some(function (l) {
+      return l.phone === phone && Number(l.createTimeMs || 0) > dayAgo;
+    });
+    if (dup) return fail(40079, '您已提交过，请等待平台联系（24 小时内勿重复提交）');
+    const maxId = (d.leads || []).reduce(function (m, l) { return Math.max(m, Number(l.id) || 0); }, 0);
+    const nowText = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm');
+    const row = {
+      id: maxId + 1,
+      name: name,
+      phone: phone,
+      region: String(q.region || '').trim(),
+      category: String(q.category || '').trim(),
+      scale: String(q.scale || '').trim(),
+      note: String(q.note || '').trim(),
+      status: 0,
+      followNote: '',
+      followTime: '',
+      followAdminName: '',
+      fromUserId: (d.user && d.user.userId) || 0,
+      createTimeMs: Date.now(),
+      createTime: nowText,
+      updateTime: nowText,
+    };
+    d.leads.push(row);
+    save();
+    // 运营端「新线索」通知由真实 server 的 pushAdminMessage 负责；
+    // wx-app 的 mock 没有运营端消息中心（d.messages 是 C 端用户消息），不模拟
+    return ok({ ok: true });
   },
 
   /* ---------------- 商品 ---------------- */

@@ -194,23 +194,32 @@ async function adminLogin(account) {
     console.log('② 故事流 / 详情（v2：无分类、无购物车）');
 
     const feed = await api.getStoryFeed();
-    assert.ok(feed.list.length >= 5, '故事流应有足够故事');
-    assert.ok(feed.list.every(function (s) { return s.farmerId && s.story && s.goodsCount > 0; }),
+    assert.ok(feed.list.length >= 5, '故事流应有足够内容');
+    // E 批次：feed 是故事卡 + 曝光卡混排，故事类断言必须按 cardType 过滤
+    const storyCards = feed.list.filter(function (c) { return c.cardType !== 'exposure'; });
+    assert.ok(storyCards.length >= 5, '故事流应有足够故事卡');
+    assert.ok(storyCards.every(function (s) { return s.farmerId && s.story && s.goodsCount > 0; }),
       '每条故事都要有农户、故事文案与在售商品（没货的故事点进去就是断链）');
-    ok('故事流 ' + feed.total + ' 条（均有封面与在售商品）');
+    const exCards = feed.list.filter(function (c) { return c.cardType === 'exposure'; });
+    exCards.forEach(function (c) {
+      assert.ok(c.exposureId && c.title, '曝光卡必须带 exposureId / title');
+      assert.ok(['goods', 'form', 'none'].indexOf(c.linkType) > -1, '曝光卡 linkType 必须在枚举内');
+    });
+    ok('故事流 ' + storyCards.length + ' 条故事卡（均有封面与在售商品）+ ' +
+      exCards.length + ' 张曝光卡');
 
     // 视频通道走真实后端：字段必须齐、且「没视频就是空」，不能返回占位地址
-    assert.ok(feed.list.every(function (s) {
+    assert.ok(storyCards.every(function (s) {
       return typeof s.videoUrl === 'string' && typeof s.videoPoster === 'string' &&
         typeof s.videoDurationSec === 'number';
     }), '故事流每条都要下发 videoUrl / videoPoster / videoDurationSec');
-    assert.ok(feed.list.every(function (s) { return s.videoUrl ? s.videoDurationSec > 0 : s.videoDurationSec === 0; }),
+    assert.ok(storyCards.every(function (s) { return s.videoUrl ? s.videoDurationSec > 0 : s.videoDurationSec === 0; }),
       '没视频就不该有播放时长');
-    assert.ok(feed.list.every(function (s) { return !!s.videoPoster; }), '视频封面需回落到商品主图');
-    ok('视频通道：字段齐备（当前 ' + feed.list.filter(function (s) { return s.videoUrl; }).length +
-      '/' + feed.list.length + ' 条有视频，其余如实为空）');
+    assert.ok(storyCards.every(function (s) { return !!s.videoPoster; }), '视频封面需回落到商品主图');
+    ok('视频通道：字段齐备（当前 ' + storyCards.filter(function (s) { return s.videoUrl; }).length +
+      '/' + storyCards.length + ' 条有视频，其余如实为空）');
 
-    const list = await api.getGoodsList({ farmerId: feed.list[0].farmerId, pageNum: 1, pageSize: 20 });
+    const list = await api.getGoodsList({ farmerId: storyCards[0].farmerId, pageNum: 1, pageSize: 20 });
     assert.ok(list.list.length > 0 && list.hasMore !== undefined, '她的产品分页结构齐备');
     assert.ok(list.list.every(function (g) { return g.tag && g.mainImage; }), '商品行需要 tag/mainImage');
     assert.ok(list.list.every(function (g) { return String(g.farmerId) === String(feed.list[0].farmerId); }),
