@@ -23,6 +23,7 @@
     "pages/distribute/index",
     "pages/love/index",
     "pages/love-exchange/index",
+    "pages/love-donate/index",
     "pages/lead-form/lead-form",
     "pages/about/index"
   ],

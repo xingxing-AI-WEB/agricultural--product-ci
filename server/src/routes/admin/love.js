@@ -64,4 +64,13 @@ module.exports = {
       return out;
     },
   },
+
+  /** 捐赠台账（F 批次）：平台 20% / 商家 80% 拆分独立核算；只读，捐赠不可撤回 */
+  'GET /api/admin/donation/list': {
+    auth: 'admin',
+    perm: 'fund:donation:view',
+    handle: function (ctx) {
+      return loveValue.listDonations(ctx.d, ctx.q);
+    },
+  },
 };

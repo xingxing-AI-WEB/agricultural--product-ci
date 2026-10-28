@@ -232,6 +232,20 @@ module.exports = {
   getLoveExchanges: function (params) {
     return http.get('/api/mp/love/exchanges', params);
   },
+  /**
+   * 爱心捐赠（F 批次）
+   * @param {{amount:number, targetFarmerId?:number}} data amount 为爱心值个数（整数，≥ donateMinLove）
+   *
+   * 校验（开关 40083 / 个数 40084 / 余额 40072）全部在服务端；
+   * 捐赠不可撤回，页面提交前必须二次确认。
+   */
+  donateLove: function (data) {
+    return http.post('/api/mp/love/donate', data);
+  },
+  /** 我的捐赠记录（C 端无 20/80 拆分字段） */
+  getMyDonations: function (params) {
+    return http.get('/api/mp/love/donations', params);
+  },
 
   /* ---------------- E 批次 内容与荣誉 ---------------- */
   /**

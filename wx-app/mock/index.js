@@ -56,6 +56,8 @@ function buildDb() {
     loveTransactions: [],
     // 兑换单（换零钱）：主表，流水只是它的账务投影
     loveExchanges: [],
+    // 捐赠单（F 批次）：不可撤回，台账平台 20% / 商家 80% 拆分
+    donations: [],
     // E 批次 内容与荣誉：故事流穿插的运营卡 + 招商线索（与 server seed 同口径）
     exposures: util.clone(D.EXPOSURES),
     leads: util.clone(D.LEADS),
@@ -92,6 +94,7 @@ function load() {
       if (!db.loveAccounts) db.loveAccounts = [];
       if (!db.loveTransactions) db.loveTransactions = [];
       if (!db.loveExchanges) db.loveExchanges = [];
+      if (!db.donations) db.donations = [];
       if (db.seq.loveTx === undefined) db.seq.loveTx = 0;
       if (db.user) {
         if (db.user.inviteCode === undefined) db.user.inviteCode = '';
@@ -1261,6 +1264,35 @@ const routes = {
     const userId = (d.user || {}).userId || 1;
     LOVE.seed(d, userId);
     const page = LOVE.myExchanges(d, userId, q || {});
+    save();
+    return ok(page);
+  },
+
+  /**
+   * 爱心捐赠（F 批次）。失败以 fail(code, message) 返回（40083/40084/40072），
+   * 不抛异常——同 exchange 路由的原因：业务提示不能被 50000 吞掉。
+   * 捐赠不可撤回，前端提交前须二次确认。
+   */
+  'POST /api/mp/love/donate': function (q) {
+    sweep();
+    const d = load();
+    const userId = (d.user || {}).userId || 1;
+    LOVE.seed(d, userId);
+    const r = LOVE.donateApply(d, userId, q || {});
+    save();
+    if (!r.ok) return fail(r.code, r.message);
+    const data = r.data;
+    // 捐赠后余额变了：随结果带回最新账户，页面不必再刷一次
+    data.summary = LOVE.summaryOf(d, userId);
+    return ok(data);
+  },
+
+  'GET /api/mp/love/donations': function (q) {
+    sweep();
+    const d = load();
+    const userId = (d.user || {}).userId || 1;
+    LOVE.seed(d, userId);
+    const page = LOVE.myDonations(d, userId, q || {});
     save();
     return ok(page);
   },

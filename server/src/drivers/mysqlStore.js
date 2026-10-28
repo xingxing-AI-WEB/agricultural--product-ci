@@ -839,6 +839,28 @@ const SPECS = [
         };
       },
     },
+    {
+      // ---- 内容与荣誉（F 批次，2026-10-28）：爱心捐赠 ----
+      collection: 'donations', table: 'donations', pk: 'id',
+      to: function (x) {
+        return {
+          id: x.id, donation_no: x.donationNo || '', user_id: x.userId || 0,
+          love_amount: x.loveAmount || 0, amount_fen: x.amountFen || 0,
+          platform_fen: x.platformFen || 0, merchant_fen: x.merchantFen || 0,
+          love_rate: x.loveRate || 0, target_farmer_id: x.targetFarmerId || 0,
+          create_time: x.createTime || '',
+        };
+      },
+      from: function (r) {
+        return {
+          id: Number(r.id), donationNo: r.donation_no, userId: Number(r.user_id),
+          loveAmount: Number(r.love_amount), amountFen: Number(r.amount_fen),
+          platformFen: Number(r.platform_fen), merchantFen: Number(r.merchant_fen),
+          loveRate: Number(r.love_rate), targetFarmerId: Number(r.target_farmer_id),
+          createTime: r.create_time,
+        };
+      },
+    },
   {
     collection: 'loveExchanges', table: 'love_exchanges', pk: 'exchange_no',
     to: function (x) {

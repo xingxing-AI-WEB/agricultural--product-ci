@@ -133,6 +133,13 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '爱心值兑换单', permission: PERM.FUND_LOVE_VIEW },
       },
       {
+        // 爱心捐赠台账（F 批次，只读）
+        path: 'fund/donation',
+        name: 'fund-donation',
+        component: () => import('@/views/fund/donation.vue'),
+        meta: { title: '爱心捐赠台账', permission: PERM.FUND_DONATION_VIEW },
+      },
+      {
         // 内容与荣誉（E 批次，2026-10-28）
         path: 'content/leads',
         name: 'content-leads',

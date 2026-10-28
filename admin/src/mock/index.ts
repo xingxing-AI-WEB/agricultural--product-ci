@@ -2666,6 +2666,18 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       return ok({ farmerId: f.id, story: f.story }) as MockResult<T>
     }
 
+    // ---- 内容与荣誉（F 批次）：爱心捐赠台账（只读，20/80 拆分同 server 口径） ----
+    case 'GET /donation/list': {
+      const deny = need('fund:donation:view')
+      if (deny) return deny as MockResult<T>
+      let list = [...db.donations]
+      const keyword = str(params.keyword ?? '').trim()
+      if (keyword) list = list.filter((x) => x.donationNo.includes(keyword) || String(x.userId).includes(keyword))
+      list.sort((a, b) => b.createTime.localeCompare(a.createTime))
+      const page = paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE)) as any
+      return ok(page) as MockResult<T>
+    }
+
     default:
       return fail(40400, `Mock 未实现的接口：${m} ${path}`) as MockResult<T>
   }

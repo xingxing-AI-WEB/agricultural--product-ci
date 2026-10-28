@@ -49,6 +49,7 @@ const TX_TYPE = {
   EXCHANGE: 'exchange',          // 兑换消耗（去向）
   EXCHANGE_REFUND: 'exchange_refund', // 兑换被拒退回（收入，把扣掉的还回去）
   REFUND_REVERSE: 'refund_reverse', // 退款回收（把已发放的收回）
+  DONATE: 'donate',              // 捐赠消耗（F 批次，不可撤回）
 };
 
 const TX_TYPE_TEXT = {
@@ -59,6 +60,7 @@ const TX_TYPE_TEXT = {
   exchange: '兑换消耗',
   exchange_refund: '兑换退回',
   refund_reverse: '退款回收',
+  donate: '爱心捐赠',
 };
 
 /*
@@ -76,6 +78,7 @@ const TX_TYPE_TEXT_MP = {
   exchange: '换零钱',
   exchange_refund: '换零钱退回',
   refund_reverse: '退款收回',
+  donate: '爱心捐赠',
 };
 
 /** 可被退款回收的来源类型（兑换消耗 / 兑换退回不在其列，它们由兑换单自己管） */
@@ -224,13 +227,15 @@ function credit(d, input) {
 }
 
 /**
- * 出账（支出方向，目前只给兑换用）
+ * 出账（支出方向）
+ * type 可指定来源（换零钱 = exchange，捐赠 = donate）；缺省 exchange 保持兼容。
  * 余额不足直接拒，保证不会出现负余额。
  */
 function debit(d, input) {
   const userId = Number(input.userId || 0);
   const amount = Math.round(Number(input.amount || 0));
   if (!userId || !(amount > 0)) return null;
+  const type = TX_TYPE_TEXT[input.type] ? input.type : TX_TYPE.EXCHANGE;
   const acc = accountOf(d, userId);
   if (acc.balance < amount) {
     throw bizError(40072, '爱心值余额不足');
@@ -244,13 +249,13 @@ function debit(d, input) {
   const tx = {
     id: d.seq.loveTx,
     userId: userId,
-    type: TX_TYPE.EXCHANGE,
-    typeText: TX_TYPE_TEXT[TX_TYPE.EXCHANGE],
+    type: type,
+    typeText: TX_TYPE_TEXT[type],
     direction: DIRECTION.OUT,
     directionText: DIRECTION_TEXT[-1],
     amount: amount,
     balanceAfter: acc.balance,
-    // 兑换支出同样定格换算口径：事后改汇率不动已提交的单
+    // 支出同样定格换算口径：事后改汇率不动已提交的单
     baseFen: Math.max(0, Number(input.baseFen || 0)),
     loveRate: Math.max(0, Number(input.loveRate || 0)),
     refNo: input.refNo || '',
@@ -524,6 +529,156 @@ function orderOf(d, orderNo) {
   return (d.orders || []).filter(function (o) { return String(o.orderNo) === String(orderNo); })[0] || null;
 }
 
+/* ---------------- 爱心捐赠（F 批次） ----------------
+ *
+ * 口径（2026-10-23 会议 + 2026-10-28 拍板排期）：
+ *   - 10 爱心值 = 1 元（与换零钱同汇率），只捐整数个；
+ *   - 折算金额**平台 20% / 商家 80% 自动拆分、独立核算**（台账平台/商家两列）；
+ *   - **不可撤回** —— 捐赠即扣减出账，没有「拒绝退回」的状态机（与兑换单的本质区别：
+ *     兑换是「先扣钱后给钱」的资金动作，需要可拒；捐赠是即时入慈善账的消耗）。
+ *
+ * 拆分只落台账（donations 两列 + 流水 remark），不动用户余额口径 —— 用户视角只看到
+ * 「捐了多少个」，20/80 是平台与商家的核算口径，不摊回用户。
+ *
+ * 策略参数当前为代码内常量（拍板值，非待定项）；将来运营要调，再进 settlementConfig
+ * 配置层（字段：donateEnabled / donateMinLove / donatePlatformBp）。
+ */
+
+const DONATE_POLICY = {
+  enabled: true,        // 接口已落地，默认开放（与 exchangeEnabled 默认 1 同理）
+  minLove: 10,          // 最小捐赠爱心值（= 1 元）
+  platformBp: 2000,     // 平台 20%（万分比），商家 80% = 残差
+};
+
+function donationsOf(d) {
+  if (!d.donations) d.donations = [];
+  return d.donations;
+}
+
+function genDonationNo(d) {
+  const head = 'DN' + util.formatTime(Date.now(), 'YYYYMMDD');
+  for (let i = 0; i < 20; i++) {
+    const no = head + String(util.randInt(100000, 999999));
+    if (!donationsOf(d).some(function (x) { return x.donationNo === no; })) return no;
+  }
+  return head + String(Date.now()).slice(-6);
+}
+
+function donatePolicy() {
+  return {
+    enabled: DONATE_POLICY.enabled,
+    minLove: DONATE_POLICY.minLove,
+    platformBp: DONATE_POLICY.platformBp,
+  };
+}
+
+/**
+ * 提交捐赠。校验顺序与兑换同思路：登录 → 开关 → 整数个 → 最小额 → 余额。
+ * amount 是「爱心值个数」，不是钱 —— 用户资产以个计，先选个数再折算展示。
+ */
+function donateApply(d, userId, input) {
+  const id = Number(userId || 0);
+  if (!id) throw bizError(40001, '请先登录');
+  if (!DONATE_POLICY.enabled) throw bizError(40083, '爱心捐赠暂未开放，请稍后再试');
+
+  const src = input || {};
+  const amount = Math.round(Number(src.amount || 0));
+  if (!(amount > 0)) throw bizError(40084, '请输入捐赠的爱心值个数');
+  if (amount < DONATE_POLICY.minLove) {
+    throw bizError(40084, '每次至少捐赠 ' + DONATE_POLICY.minLove + ' 爱心值');
+  }
+
+  const eff = settlementConfig.effective(d, {}).config;
+  const loveRate = Number(eff.loveRate);
+  if (!(loveRate > 0)) throw bizError(40084, '爱心值汇率未配置，暂无法捐赠');
+  const amountFen = Math.round(amount * 100 / loveRate);
+  const platformFen = Math.round(amountFen * DONATE_POLICY.platformBp / 10000);
+  const merchantFen = amountFen - platformFen; // 残差归商家，恒等式 platform + merchant ≡ amountFen
+
+  const acc = findAccount(d, id);
+  const balance = acc ? Number(acc.balance) : 0;
+  if (balance < amount) {
+    throw bizError(40072, '爱心值余额不足，当前 ' + balance + ' 爱心值，本次需 ' + amount + ' 爱心值');
+  }
+
+  const ts = nowText(Date.now());
+  const rec = {
+    donationNo: genDonationNo(d),
+    userId: id,
+    loveAmount: amount,
+    amountFen: amountFen,
+    platformFen: platformFen,
+    merchantFen: merchantFen,
+    loveRate: loveRate,
+    targetFarmerId: Number(src.targetFarmerId || 0) || 0,
+    createTime: ts,
+  };
+  donationsOf(d).unshift(rec);
+
+  debit(d, {
+    userId: id,
+    type: TX_TYPE.DONATE,
+    amount: amount,
+    baseFen: amountFen,
+    loveRate: loveRate,
+    refNo: rec.donationNo,
+    remark: '爱心捐赠，折合 ' + fenText(amountFen) + ' 元',
+  });
+
+  notify.push(
+    d, id, notify.TYPE.FUND,
+    '爱心捐赠成功',
+    '已捐出 ' + amount + ' 爱心值（折合 ' + fenText(amountFen) + ' 元），捐赠编号 ' + rec.donationNo +
+      '。捐赠不可撤回，感谢你支持助残农户。当前余额 ' + (balance - amount) + ' 爱心值。'
+  );
+  return donationView(rec, true);
+}
+
+function donationView(x, forMp) {
+  if (!x) return null;
+  const v = {
+    donationNo: x.donationNo,
+    userId: Number(x.userId),
+    loveAmount: x.loveAmount,
+    amountFen: x.amountFen,
+    amountText: fenText(x.amountFen),
+    loveRate: x.loveRate,
+    createTime: x.createTime,
+  };
+  if (!forMp) {
+    // 台账口径：拆分两列 + 归因农户
+    v.platformFen = Number(x.platformFen || 0);
+    v.merchantFen = Number(x.merchantFen || 0);
+    v.targetFarmerId = Number(x.targetFarmerId || 0);
+  }
+  return v;
+}
+
+/** 我的捐赠记录（C 端） */
+function myDonations(d, userId, q) {
+  const id = Number(userId || 0);
+  const list = donationsOf(d).filter(function (x) { return Number(x.userId) === id; });
+  const page = rules.paginate(list, q && q.pageNum, q && q.pageSize);
+  page.list = page.list.map(function (x) { return donationView(x, true); });
+  return page;
+}
+
+/** 运营端捐赠台账（20/80 拆分独立核算） */
+function listDonations(d, q) {
+  let list = donationsOf(d).slice();
+  const kw = q && q.keyword ? String(q.keyword).trim() : '';
+  if (kw) {
+    list = list.filter(function (x) {
+      return String(x.donationNo).indexOf(kw) > -1 || String(x.userId).indexOf(kw) > -1;
+    });
+  }
+  list.sort(function (a, b) { return String(b.createTime).localeCompare(String(a.createTime)); });
+  const page = rules.paginate(list, q && q.pageNum, q && q.pageSize);
+  page.list = page.list.map(function (x) { return donationView(x, false); });
+  return page;
+}
+
+
 /**
  * 是否已到解冻点：确认收货（status=3）且满 T+N 天
  * @returns {object|null} 到点的订单
@@ -686,6 +841,7 @@ function summaryOf(d, userId) {
   }).reduce(function (s, t) { return s + t.amount; }, 0);
 
   const p = exchangePolicy(d);
+  const dp = donatePolicy();
   return {
     userId: Number(userId),
     balance: acc ? acc.balance : 0,
@@ -699,6 +855,9 @@ function summaryOf(d, userId) {
     exchangeMinText: fenText(p.minFen),
     exchangeMaxFen: p.maxFen,
     exchangeMaxText: p.maxFen > 0 ? fenText(p.maxFen) : '',
+    // 捐赠出口（F 批次）：C 端入口置灰用
+    donateEnabled: dp.enabled,
+    donateMinLove: dp.minLove,
     withdrawEnabled: false,
     records: mine.length,
   };
@@ -921,5 +1080,11 @@ module.exports = {
   handleExchange: handleExchange,
   findExchange: findExchange,
   exchangeView: exchangeView,
+  // ---- 爱心捐赠（F 批次） ----
+  donatePolicy: donatePolicy,
+  donateApply: donateApply,
+  myDonations: myDonations,
+  listDonations: listDonations,
+  donationView: donationView,
   verify: verify,
 };

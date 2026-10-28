@@ -1134,6 +1134,56 @@ PAGE_DATA['pages/love-exchange-short/index'] = dict(
     }
 )
 
+# 爱心捐赠（F 批次）：默认态 = 已输入 50 个、约折 5 元。捐赠无状态机（不可撤回），
+# 记录没有 status 标签流转，只有「已生效」
+PAGE_DATA['pages/love-donate/index'] = {
+    'loading': False, 'failed': False,
+    'balance': 596, 'balanceText': '596',
+    'loveRate': 10, 'rateText': '1 元 = 10 爱心值',
+    'donateEnabled': True, 'minLove': 10, 'canDonate': True, 'shortTip': '',
+    'amount': '50', 'amountText': '50', 'amountFen': 500, 'fenText': '5.00',
+    'inputTip': '',
+    'submitting': False, 'result': None,
+    'list': [
+        {'donationNo': 'DN20261028000001', 'loveAmount': 20, 'loveAmountText': '20',
+         'amountFen': 200, 'amountText': '2.00', 'loveRate': 10,
+         'createTime': '2026-10-28 09:12:00'},
+    ],
+    'total': 1, 'pageNum': 1, 'hasMore': False, 'listLoading': False,
+}
+
+# 捐赠结果态：结果卡强调「不可撤回 / 去向说明」，默认态（输入框）渲染不到
+PAGE_DATA['pages/love-donate-done/index'] = dict(
+    PAGE_DATA['pages/love-donate/index'],
+    **{
+        'balance': 546, 'balanceText': '546', 'canDonate': True,
+        'amount': '', 'amountText': '', 'amountFen': 0, 'fenText': '0.00',
+        'result': {
+            'donationNo': 'DN20261028000002', 'loveAmount': 50,
+            'loveAmountText': '50', 'amountFen': 500, 'amountText': '5.00',
+            'loveRate': 10,
+        },
+        'list': [{'donationNo': 'DN20261028000002', 'loveAmount': 50,
+                  'loveAmountText': '50', 'amountFen': 500, 'amountText': '5.00',
+                  'loveRate': 10, 'createTime': '2026-10-28 10:08:00'},
+                 {'donationNo': 'DN20261028000001', 'loveAmount': 20,
+                  'loveAmountText': '20', 'amountFen': 200, 'amountText': '2.00',
+                  'loveRate': 10, 'createTime': '2026-10-28 09:12:00'}],
+        'total': 2,
+    }
+)
+
+# 余额不够最低捐赠额：输入区整块换成一句说明
+PAGE_DATA['pages/love-donate-short/index'] = dict(
+    PAGE_DATA['pages/love-donate/index'],
+    **{
+        'balance': 5, 'balanceText': '5', 'canDonate': False,
+        'shortTip': '当前爱心值不足 10 个，攒够就能捐啦',
+        'amount': '', 'amountText': '', 'amountFen': 0, 'fenText': '0.00',
+        'list': [], 'total': 0,
+    }
+)
+
 # 关于我们：纯静态文案页，无数据依赖
 PAGE_DATA['pages/about/index'] = {}
 
@@ -1310,6 +1360,7 @@ PAGE_LABELS = {
     'pages/distribute/index': '我的小摊',
     'pages/love/index': '我的爱心',
     'pages/love-exchange/index': '换零钱',
+    'pages/love-donate/index': '爱心捐赠',
     'pages/lead-form/lead-form': '供货入驻',
     'pages/about/index': '关于我们',
 }
@@ -1345,6 +1396,11 @@ EXTRA_STATES = [
      'pages/love-exchange/index'),
     ('pages/love-exchange-short/index', '换零钱·不足起兑额',
      'pages/love-exchange/index'),
+    # 捐赠页两态：结果卡（不可撤回说明）与余额不足锁定，默认态都渲染不到
+    ('pages/love-donate-done/index', '爱心捐赠·已捐出',
+     'pages/love-donate/index'),
+    ('pages/love-donate-short/index', '爱心捐赠·不足起捐额',
+     'pages/love-donate/index'),
     # 曝光卡（E 批次）：默认 feed 的 current 是故事卡，曝光卡分支（chip / 标题 / CTA）看不到
     ('pages/home-exposure/index', '故事·曝光卡',
      'pages/home/index'),

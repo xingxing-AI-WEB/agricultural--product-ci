@@ -50,4 +50,30 @@ module.exports = {
       return loveValue.myExchanges(ctx.d, ctx.user.userId, ctx.q);
     },
   },
+
+  /**
+   * 爱心捐赠（F 批次）：入参 amount 为爱心值个数（整数）。
+   * 校验（开关 / 最小额 / 余额）全部在服务端；捐赠不可撤回，提交前由前端二次确认。
+   */
+  'POST /api/mp/love/donate': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const out = loveValue.donateApply(ctx.d, ctx.user.userId, {
+        amount: intOf(ctx.q.amount, 0),
+        targetFarmerId: intOf(ctx.q.targetFarmerId, 0),
+      });
+      // 捐赠后余额变了：随结果带回最新账户，前端不必再刷一次
+      out.summary = loveValue.summaryOf(ctx.d, ctx.user.userId);
+      ctx.save();
+      return out;
+    },
+  },
+
+  /** 我的捐赠记录 */
+  'GET /api/mp/love/donations': {
+    auth: 'mp',
+    handle: function (ctx) {
+      return loveValue.myDonations(ctx.d, ctx.user.userId, ctx.q);
+    },
+  },
 };

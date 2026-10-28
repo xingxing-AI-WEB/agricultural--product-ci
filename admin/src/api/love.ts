@@ -90,5 +90,24 @@ export const loveApi = {
    * 只有 status=0 可处理，重复处理 40077 → 前端应刷新列表而不是重试。
    */
   handleExchange: (data: { exchangeNo: string; action: 'paid' | 'reject'; channelNo?: string; remark?: string }) =>
-    post<LoveExchangeItem>('/admin/love/exchanges/handle', data),
+    post<LoveExchangeItem>('/admin/love/exchanges/handle', data),  /** 捐赠台账（F 批次，只读：20/80 拆分独立核算；捐赠不可撤回，无处理动作） */
+  donations: (params: Record<string, unknown>) =>
+    get<PageResult<DonationItem>>('/admin/donation/list', params),
+}
+
+/* ---------------- 爱心捐赠台账（F 批次） ---------------- */
+
+export interface DonationItem {
+  donationNo: string
+  userId: number
+  /** 捐赠爱心值（整数个） */
+  loveAmount: number
+  amountFen: number
+  amountText: string
+  loveRate: number
+  createTime: string
+  /** 拆分两列仅运营端下发（C 端用户只看个数） */
+  platformFen: number
+  merchantFen: number
+  targetFarmerId: number
 }

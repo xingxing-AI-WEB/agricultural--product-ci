@@ -1,0 +1,146 @@
+<view class="page">
+  <nav-bar mode="title" title="爱心捐赠" back="{{true}}" />
+
+  <view wx:if="{{loading}}" class="ld-body">
+    <view class="ld-sk sk"></view>
+    <view class="ld-sk ld-sk-sm sk"></view>
+  </view>
+
+  <view wx:elif="{{failed}}" class="ld-body">
+    <empty
+      icon="warn"
+      iconColor="ink3"
+      text="加载失败"
+      desc="请检查网络后重试"
+      actionText="重新加载"
+      bind:action="onRetry"
+    />
+  </view>
+
+  <block wx:else>
+    <!-- 余额 -->
+    <view class="ld-card ld-bal">
+      <view class="ld-bal-lb">可用爱心值</view>
+      <view class="ld-bal-n">
+        <text class="ld-bal-v serif">{{balanceText}}</text>
+        <view class="ic ic-star-gold ld-bal-ic"></view>
+      </view>
+      <view class="ld-bal-sub">{{rateText}}{{canDonate ? '　·　最多可捐 ' + balance + ' 个' : ''}}</view>
+    </view>
+
+    <!-- 结果卡：提交成功后就地展示，不跳页 -->
+    <view wx:if="{{result}}" class="ld-card ld-result">
+      <view class="ld-result-hd">
+        <view class="ic ic-check-green ld-result-ic"></view>
+        <text class="ld-result-t">捐赠成功</text>
+        <view class="ld-tag ld-tag-green">已生效</view>
+      </view>
+      <view class="ld-result-amt">
+        <text class="ld-result-v serif">{{result.loveAmountText}}</text>
+        <text class="ld-result-k">爱心值 · 约 ¥{{result.amountText}}</text>
+      </view>
+      <view class="ld-result-row">
+        <text class="ld-result-rk">捐赠编号</text>
+        <text class="ld-result-rv">{{result.donationNo}}</text>
+      </view>
+      <view class="ld-result-row">
+        <text class="ld-result-rk">去向说明</text>
+        <text class="ld-result-rv">折算金额由平台与助残商家按比例独立核算，用于支持助残农户的种养与工坊经营</text>
+      </view>
+      <view class="ld-result-row">
+        <text class="ld-result-rk">撤回说明</text>
+        <text class="ld-result-rv">捐赠即时生效，不可撤回</text>
+      </view>
+      <view class="ld-result-ft">
+        <view class="ld-result-btn" bindtap="onGoRecords">看爱心明细</view>
+        <view class="ld-result-btn ld-result-btn-pri" bindtap="onResultClose">再捐一笔</view>
+      </view>
+    </view>
+
+    <!-- 输入 -->
+    <view wx:if="{{!result}}" class="ld-card">
+      <view class="ld-title">捐出爱心值</view>
+
+      <view wx:if="{{!canDonate}}" class="ld-lock">
+        <view class="ic ic-info-ink3 ld-lock-ic"></view>
+        <text>{{shortTip || '爱心捐赠暂未开放'}}</text>
+      </view>
+
+      <block wx:else>
+        <view class="ld-input-row">
+          <text class="ld-cur">爱心值</text>
+          <input
+            class="ld-input"
+            type="number"
+            value="{{amount}}"
+            placeholder="0"
+            placeholder-class="ld-ph"
+            bindinput="onAmountInput"
+            confirm-type="done"
+          />
+          <view class="ld-all" bindtap="onAllTap">全部捐出</view>
+        </view>
+
+        <view class="ld-hint {{inputTip ? 'warn' : ''}}">
+          <text wx:if="{{inputTip}}">{{inputTip}}</text>
+          <text wx:else>每次至少捐 {{minLove}} 个　·　只能捐整数个</text>
+        </view>
+
+        <view class="ld-calc">
+          <text class="ld-calc-k">约折合</text>
+          <text class="ld-calc-v">¥{{fenText}}</text>
+        </view>
+      </block>
+    </view>
+
+    <!-- 记录 -->
+    <view wx:if="{{!result}}" class="ld-sec">
+      <view class="ld-sec-hd">
+        <text class="ld-sec-t">捐赠记录</text>
+        <text wx:if="{{total}}" class="ld-sec-more">共 {{total}} 笔</text>
+      </view>
+
+      <view wx:if="{{!list.length}}" class="ld-empty">
+        <empty
+          icon="gift"
+          iconColor="ink3"
+          text="还没有捐赠记录"
+          desc="捐出爱心值后，这里能看到每一笔的去向编号"
+        />
+      </view>
+
+      <view wx:for="{{list}}" wx:key="donationNo" class="ld-item">
+        <view class="ld-item-main">
+          <view class="ld-item-hd">
+            <text class="ld-item-amt serif">{{item.loveAmountText}} 爱心值</text>
+            <view class="ld-tag ld-tag-green">已生效</view>
+          </view>
+          <view class="ld-item-meta">约 ¥{{item.amountText}}　·　1 元 = {{item.loveRate}} 爱心值</view>
+          <view class="ld-item-ft">
+            <text>{{item.createTime}}</text>
+            <text class="ld-item-no">{{item.donationNo}}</text>
+          </view>
+        </view>
+      </view>
+
+      <view wx:if="{{listLoading}}" class="ld-more">加载中…</view>
+      <view wx:elif="{{!hasMore && list.length}}" class="ld-more">已经到底了</view>
+    </view>
+
+    <!-- 规则 -->
+    <view class="ld-note">
+      <view class="ld-note-p">· 1 元 = {{loveRate}} 爱心值，只能捐整数个；折算金额由平台与助残商家按比例独立核算，用于助残帮扶。</view>
+      <view class="ld-note-p">· 捐赠即时扣减、即时生效，不可撤回；这和换零钱不同，换零钱未通过审核时爱心值会退回。</view>
+      <view class="ld-note-p">· 每笔捐赠都有编号，可在「我的爱心」流水里核对扣减记录。</view>
+    </view>
+
+    <view class="pb-bar"></view>
+
+    <view wx:if="{{!result}}" class="ld-bar safe-bottom-bar">
+      <view
+        class="btn ld-submit {{(!canDonate || submitting || !amount || inputTip) ? 'btn-disabled' : ''}}"
+        bindtap="onSubmit"
+      >{{submitting ? '提交中…' : '确认捐赠'}}</view>
+    </view>
+  </block>
+</view>

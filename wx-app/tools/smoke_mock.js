@@ -849,6 +849,46 @@ const VALID = {
   assert.strictEqual(exOver.code, 40072, '多兑 1 元必须余额不足，实际：' + exOver.code + ' ' + exOver.message);
   ok('全部兑出上限：余额 ' + sumAfterEx.data.balance + ' 爱心值最多兑 ' + maxYuan + ' 元，+1 元即 40072（余数留账户）');
 
+  // 5.7 爱心捐赠（F 批次）：与后端 loveValue.donateApply 同口径（校验链 40083/40084/40072）
+  assert.strictEqual(loveSum.data.donateEnabled, true, '捐赠接口已落地，开关默认开');
+  assert.strictEqual(loveSum.data.donateMinLove, 10, '最低捐赠 10 爱心值（= 1 元，与后端 DONATE_POLICY 一致）');
+  const dnPoor = await call('POST', '/api/mp/love/donate', { amount: sumAfterEx.data.balance + 10 });
+  assert.strictEqual(dnPoor.code, 40072, '余额不足应 40072，实际：' + dnPoor.code + ' ' + dnPoor.message);
+  const dnZero = await call('POST', '/api/mp/love/donate', { amount: 0 });
+  assert.strictEqual(dnZero.code, 40084, '个数 0 应 40084');
+  const dnSmall = await call('POST', '/api/mp/love/donate', { amount: 5 });
+  assert.strictEqual(dnSmall.code, 40084, '低于最低额应 40084');
+  ok('捐赠校验：余额不足 40072 / 个数 0 40084 / 低于最低额 40084（文案透传）');
+
+  const dnOk = await call('POST', '/api/mp/love/donate', { amount: 100 });
+  assert.strictEqual(dnOk.code, 0, '捐 100 爱心值应成功，实际：' + dnOk.message);
+  assert.strictEqual(dnOk.data.loveAmount, 100);
+  assert.strictEqual(dnOk.data.amountFen, 1000, '100 个 × 10 汇率 = 10 元 = 1000 分');
+  assert.strictEqual(dnOk.data.amountText, '10.00');
+  assert.ok(/^DN\d{14}$/.test(dnOk.data.donationNo), '捐赠编号应形如 DN+日期+6 位，实际：' + dnOk.data.donationNo);
+  assert.strictEqual(dnOk.data.summary.balance, sumAfterEx.data.balance - 100, '结果应随单带回扣减后的余额');
+  assert.strictEqual(dnOk.data.platformFen, undefined, 'C 端视图不下发平台拆分');
+  assert.strictEqual(dnOk.data.merchantFen, undefined, 'C 端视图不下发商家拆分');
+  ok('捐赠提交：100 爱心值 → 约 ¥10，编号 ' + dnOk.data.donationNo + '，余额 ' + dnOk.data.summary.balance + '（拆分只落台账）');
+
+  const sumAfterDn = await call('GET', '/api/mp/love/summary');
+  assert.strictEqual(sumAfterDn.data.balance, sumAfterDn.data.totalIn - sumAfterDn.data.totalOut, '捐赠后账户恒等式仍成立');
+
+  const myDn = await call('GET', '/api/mp/love/donations', { pageNum: 1, pageSize: 10 });
+  assert.strictEqual(myDn.code, 0, '捐赠记录应可查');
+  assert.strictEqual(myDn.data.total, 1, '应有 1 条捐赠记录');
+  assert.strictEqual(myDn.data.list[0].donationNo, dnOk.data.donationNo);
+  assert.strictEqual(myDn.data.list[0].loveAmount, 100);
+  assert.strictEqual(myDn.data.list[0].platformFen, undefined, '我的捐赠记录不带拆分（C 端口径）');
+  ok('我的捐赠记录：1 条，' + myDn.data.list[0].loveAmount + ' 爱心值 / 约 ¥' + myDn.data.list[0].amountText);
+
+  const dnTxPage = await call('GET', '/api/mp/love/records', { type: 'donate', pageNum: 1, pageSize: 10 });
+  assert.strictEqual(dnTxPage.data.total, 1, '流水里应出现 1 笔捐赠消耗');
+  assert.strictEqual(dnTxPage.data.list[0].typeText, '爱心捐赠', 'C 端文案是「爱心捐赠」');
+  assert.strictEqual(dnTxPage.data.list[0].directionText, '支出');
+  assert.strictEqual(dnTxPage.data.list[0].refNo, dnOk.data.donationNo, '流水应挂到捐赠编号上');
+  ok('流水联动：出现「爱心捐赠」支出 100，refNo = 捐赠编号');
+
   console.log('========================================================');
   console.log('⑥ v0.5 D5/D6 推广承诺与自购抵扣');
 

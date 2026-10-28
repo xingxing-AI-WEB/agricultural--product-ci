@@ -40,6 +40,7 @@ const TYPE_ICON = {
   exchange: 'wallet-ink3',
   exchange_refund: 'refresh-ink3',
   refund_reverse: 'refresh-ink3',
+  donate: 'gift-green',
 };
 
 Page({
@@ -56,6 +57,9 @@ Page({
     loveRate: 10,
     exchangeEnabled: false,
     exchangeTip: LOVE.EXCHANGE_TIP,
+    /** 捐赠开关与最小额：服务端 summary 下发，前端不写死 */
+    donateEnabled: false,
+    donateMinLove: 10,
     // 汇率文案：1 元 → N 爱心值（配置可改，不能写死 10）
     rateText: '1 元 = 10 爱心值',
 
@@ -138,6 +142,8 @@ Page({
           loveRate: loveRate,
           rateText: '1 元 = ' + loveRate + ' 爱心值',
           exchangeEnabled: !!sum.exchangeEnabled,
+          donateEnabled: !!sum.donateEnabled,
+          donateMinLove: Number(sum.donateMinLove) || 10,
           list: reset ? rows : self.data.list.concat(rows),
           pageNum: pageNum,
           hasMore: !!(res && res.hasMore),
@@ -179,6 +185,24 @@ Page({
     wx.showModal({
       title: '兑换即将开放',
       content: this.data.exchangeTip,
+      showCancel: false,
+      confirmText: '知道了',
+    });
+  },
+
+  /**
+   * 捐赠入口：开放就进捐赠页，未开放给说明。
+   * 开关同样读服务端下发（summary.donateEnabled），不写死。
+   */
+  onGoDonate: function () {
+    track.track('love_donate_tap', { enabled: this.data.donateEnabled }, 'love');
+    if (this.data.donateEnabled) {
+      wx.navigateTo({ url: '/pages/love-donate/index' });
+      return;
+    }
+    wx.showModal({
+      title: '捐赠即将开放',
+      content: '爱心捐赠功能正在准备中，开放后可以把爱心值捐给助残项目。',
       showCancel: false,
       confirmText: '知道了',
     });

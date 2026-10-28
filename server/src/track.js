@@ -50,6 +50,7 @@ const COLLECTION_PK = {
   leads: 'id',
   // ---- 内容与荣誉（F 批次，2026-10-28）：拍摄任务流 ----
   shootTasks: 'id',
+  donations: 'id',
 };
 
 function isPlainObject(v) {

@@ -372,6 +372,8 @@ export const PERM = {
   CONTENT_SHOOT_EDIT: 'content:shoot:edit',
   /* ---------------- F 批次 代发布：故事文案代编辑 ---------------- */
   FARMER_STORY_EDIT: 'farmer:story:edit',
+  /* ---------------- F 批次：爱心捐赠台账 ---------------- */
+  FUND_DONATION_VIEW: 'fund:donation:view',
   /* ---------------- v0.4 D5/D7 代理管理 ---------------- */
   AGENT_VIEW: 'agent:agent:view',
   AGENT_SAVE: 'agent:agent:save',
@@ -504,6 +506,7 @@ export const PERMISSION_TREE: PermNode[] = [
         children: [
           { label: '查看账户与流水', code: PERM.FUND_LOVE_VIEW },
           { label: '处理换零钱（打款/拒绝）', code: PERM.FUND_LOVE_EXCHANGE },
+          { label: '查看捐赠台账', code: PERM.FUND_DONATION_VIEW },
         ],
       },
     ],
@@ -612,6 +615,7 @@ export const OPERATOR_PERMISSIONS: string[] = [
   PERM.CONTENT_SHOOT_VIEW,
   PERM.CONTENT_SHOOT_EDIT,
   PERM.FARMER_STORY_EDIT,
+  PERM.FUND_DONATION_VIEW,
 ]
 
 /* ---------------- v2.0 分账参数配置 / 结算快照 / 爱心值台账 ---------------- */

@@ -779,3 +779,23 @@ CREATE TABLE IF NOT EXISTS `shoot_tasks` (
   KEY `idx_status` (`status`),
   KEY `idx_farmer` (`farmer_id`)
 ) ENGINE=InnoDB COMMENT='拍摄任务（素材线下传，台账+状态机）';
+
+-- ---------------------------------------------------------------------------
+-- 内容与荣誉（F 批次，2026-10-28）：爱心捐赠（20/80 拆分独立核算，不可撤回）
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS `donations` (
+  `id`               INT NOT NULL,
+  `donation_no`      VARCHAR(32) NOT NULL COMMENT '捐赠编号 DN+日期+6位',
+  `user_id`          BIGINT NOT NULL,
+  `love_amount`      INT NOT NULL DEFAULT 0 COMMENT '捐赠爱心值（整数个）',
+  `amount_fen`       INT NOT NULL DEFAULT 0 COMMENT '折算金额（分）',
+  `platform_fen`     INT NOT NULL DEFAULT 0 COMMENT '平台 20% 科目（分）',
+  `merchant_fen`     INT NOT NULL DEFAULT 0 COMMENT '商家 80% 科目（分）',
+  `love_rate`        INT NOT NULL DEFAULT 10 COMMENT '汇率快照',
+  `target_farmer_id` BIGINT NOT NULL DEFAULT 0 COMMENT '定向农户（0=平台统筹）',
+  `create_time`      VARCHAR(32) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_donation_no` (`donation_no`),
+  KEY `idx_user` (`user_id`)
+) ENGINE=InnoDB COMMENT='爱心捐赠台账（平台/商家两科目独立核算）';

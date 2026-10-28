@@ -315,6 +315,146 @@ function myExchanges(d, userId, q) {
   };
 }
 
+/* ---------------- 爱心捐赠（F 批次） ----------------
+ *
+ * 与后端 loveValue.donateApply 同口径：
+ *   - 只捐整数个，折算金额平台 20% / 商家 80% 拆分（拆分只落台账，C 端不下发）；
+ *   - 不可撤回：没有状态机没有审核，捐赠即扣减出账；
+ *   - 策略常量与后端 DONATE_POLICY 一致（enabled / minLove=10 / platformBp=2000）。
+ * 失败返回 { ok:false, code, message }（40083/40084/40072），原因同 exchangeApply。
+ */
+
+const DONATE_POLICY = {
+  enabled: true,        // 与后端同默认开放
+  minLove: 10,          // 最小捐赠爱心值（= 1 元）
+  platformBp: 2000,     // 平台 20%（万分比），商家 80% = 残差
+};
+
+function donationsOf(d) {
+  if (!d.donations) d.donations = [];
+  return d.donations;
+}
+
+/** 捐赠编号：DN + yyyyMMdd + 6 位（与后端 genDonationNo 同规则） */
+function genDonationNo(d) {
+  const head = 'DN' + util.formatTime(Date.now(), 'YYYYMMDD');
+  for (let i = 0; i < 20; i++) {
+    const no = head + String(util.randInt(100000, 999999));
+    if (!donationsOf(d).some(function (x) { return x.donationNo === no; })) return no;
+  }
+  return head + String(Date.now()).slice(-6);
+}
+
+/**
+ * 捐赠视图。forMp=true 只给 C 端字段（不带 20/80 拆分与归因农户）；
+ * 台账口径（forMp=false）才带 platformFen / merchantFen / targetFarmerId。
+ */
+function donationView(x, forMp) {
+  if (!x) return null;
+  const v = {
+    donationNo: x.donationNo,
+    userId: Number(x.userId),
+    loveAmount: x.loveAmount,
+    amountFen: x.amountFen,
+    amountText: (Number(x.amountFen || 0) / 100).toFixed(2),
+    loveRate: x.loveRate,
+    createTime: x.createTime,
+  };
+  if (!forMp) {
+    v.platformFen = Number(x.platformFen || 0);
+    v.merchantFen = Number(x.merchantFen || 0);
+    v.targetFarmerId = Number(x.targetFarmerId || 0);
+  }
+  return v;
+}
+
+function donateApply(d, userId, input) {
+  const id = Number(userId || 0);
+  if (!id) return { ok: false, code: 40001, message: '请先登录' };
+  if (!DONATE_POLICY.enabled) return { ok: false, code: 40083, message: '爱心捐赠暂未开放，请稍后再试' };
+
+  const src = input || {};
+  const amount = Math.round(Number(src.amount || 0));
+  if (!(amount > 0)) return { ok: false, code: 40084, message: '请输入捐赠的爱心值个数' };
+  if (amount < DONATE_POLICY.minLove) {
+    return { ok: false, code: 40084, message: '每次至少捐赠 ' + DONATE_POLICY.minLove + ' 爱心值' };
+  }
+
+  const loveRate = SET.loveRate();
+  if (!(loveRate > 0)) return { ok: false, code: 40084, message: '爱心值汇率未配置，暂无法捐赠' };
+  const amountFen = Math.round(amount * 100 / loveRate);
+  const platformFen = Math.round(amountFen * DONATE_POLICY.platformBp / 10000);
+  const merchantFen = amountFen - platformFen; // 残差归商家，platform + merchant ≡ amountFen
+
+  const acc = findAccount(d, id);
+  const balance = acc ? Number(acc.balance || 0) : 0;
+  if (balance < amount) {
+    return {
+      ok: false, code: 40072,
+      message: '爱心值余额不足，当前 ' + balance + ' 爱心值，本次需 ' + amount + ' 爱心值',
+    };
+  }
+
+  const now = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+  const rec = {
+    donationNo: genDonationNo(d),
+    userId: id,
+    loveAmount: amount,
+    amountFen: amountFen,
+    platformFen: platformFen,
+    merchantFen: merchantFen,
+    loveRate: loveRate,
+    targetFarmerId: Number(src.targetFarmerId || 0) || 0,
+    createTime: now,
+  };
+  donationsOf(d).unshift(rec);
+
+  // 扣减：走 debit()，流水 refNo = 捐赠编号
+  const tx = debit(d, {
+    userId: id,
+    type: 'donate',
+    amount: amount,
+    refNo: rec.donationNo,
+    remark: '爱心捐赠，折合 ' + (amountFen / 100).toFixed(2) + ' 元',
+  });
+  if (!tx) {
+    // 理论上走不到（上面已判余额），兜底回滚单据
+    const i = donationsOf(d).indexOf(rec);
+    if (i > -1) donationsOf(d).splice(i, 1);
+    return { ok: false, code: 40072, message: '爱心值余额不足' };
+  }
+  tx.baseFen = amountFen;
+  tx.baseText = (amountFen / 100).toFixed(2);
+  tx.loveRate = loveRate;
+
+  pushFundMessage(d, '爱心捐赠', amount, rec.donationNo, loveRate, balance - amount, {
+    sign: '-',
+    content: '已捐出 ' + amount + ' 爱心值（折合 ' + (amountFen / 100).toFixed(2) +
+      ' 元），捐赠编号 ' + rec.donationNo + '。捐赠不可撤回，感谢你支持助残农户。当前余额 ' +
+      (balance - amount) + ' 爱心值。',
+  });
+  return { ok: true, data: donationView(rec, true) };
+}
+
+/** 我的捐赠记录（C 端，无拆分字段） */
+function myDonations(d, userId, q) {
+  const id = Number(userId || 0);
+  let list = donationsOf(d).filter(function (x) { return Number(x.userId) === id; });
+  list = list.slice().sort(function (a, b) {
+    return String(b.createTime).localeCompare(String(a.createTime));
+  });
+  const pn = Math.max(1, parseInt(q && q.pageNum, 10) || 1);
+  const ps = Math.min(50, Math.max(1, parseInt(q && q.pageSize, 10) || LOVE.PAGE_SIZE));
+  const start = (pn - 1) * ps;
+  return {
+    list: list.slice(start, start + ps).map(function (x) { return donationView(x, true); }),
+    total: list.length,
+    pageNum: pn,
+    pageSize: ps,
+    hasMore: start + ps < list.length,
+  };
+}
+
 /**
  * 到期计入：佣金解冻（status 0→1 由 DIST.sweepFreeze 完成）后折算爱心值
  * 已失效（status 3）的佣金永不产生爱心值；幂等键带 shareRole，本人与上级各算各的。
@@ -435,6 +575,9 @@ function summaryOf(d, userId) {
     exchangeMaxText: p.maxFen > 0 ? (p.maxFen / 100).toFixed(2) : '',
     // 单轨：佣金不发现金，爱心值的出口只有换零钱
     withdrawEnabled: false,
+    // 捐赠开关与最小额（与 server summaryOf 同字段，C 端入口置灰用）
+    donateEnabled: DONATE_POLICY.enabled,
+    donateMinLove: DONATE_POLICY.minLove,
     records: mine.length,
   };
 }
@@ -603,5 +746,9 @@ module.exports = {
   exchangeApply: exchangeApply,
   myExchanges: myExchanges,
   exchangeView: exchangeView,
+  // ---- 爱心捐赠（F 批次） ----
+  donateApply: donateApply,
+  myDonations: myDonations,
+  donationView: donationView,
   seed: seed,
 };

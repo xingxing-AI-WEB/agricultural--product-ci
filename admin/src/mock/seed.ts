@@ -457,6 +457,7 @@ export interface MockDb {
   exposures: ExposureRow[]
   leads: LeadRow[]
   shootTasks: ShootTaskRow[]
+  donations: DonationRow[]
   seq: Record<string, number>
 }
 /* ------------------------------ 工具 ------------------------------ */
@@ -1188,6 +1189,7 @@ export function createSeed(): MockDb {
       { id: 1, farmerId: 1, goodsId: 0, type: 2, title: '李大哥果园故事视频', note: '竖版 30s，讲采摘', assignee: '小刘', dueDate: '2026-11-05', status: 1, resultNote: '素材已微信传回', resultTime: '2026-10-28 11:40:00', createTime: '2026-10-27 10:00:00', updateTime: '2026-10-28 11:40:00' },
       { id: 2, farmerId: 2, goodsId: 0, type: 1, title: '王阿姨菜地商品图', note: '日光下的成把蔬菜特写', assignee: '', dueDate: '', status: 0, resultNote: '', resultTime: '', createTime: '2026-10-28 09:30:00', updateTime: '2026-10-28 09:30:00' },
     ],
+    donations: [],
     seq: { goods: 100, banner: 100, content: 100, role: 100, admin: 100, settlement: 100, debt: 100, shop: 100, agent: 100, platformLedger: 100, commission: 100, settleConfig: 100, loveTx: 40 },
   }
 }
@@ -1225,6 +1227,21 @@ export interface LeadRow {
   updateTime: string
 }
 export const MOCK_DB_KEY = 'mock_db'
+/* ---------------- 内容与荣誉（F 批次）：爱心捐赠 ---------------- */
+
+export interface DonationRow {
+  id: number
+  donationNo: string
+  userId: number
+  loveAmount: number
+  amountFen: number
+  platformFen: number
+  merchantFen: number
+  loveRate: number
+  targetFarmerId: number
+  createTime: string
+}
+
 /* ---------------- 内容与荣誉（F 批次）：拍摄任务 ---------------- */
 
 export interface ShootTaskRow {
@@ -1246,4 +1263,4 @@ export interface ShootTaskRow {
 }
 
 /** 种子数据结构版本：调整种子数据时递增，使浏览器中的旧缓存自动失效 */
-export const CURRENT_DB_VERSION = 6
+export const CURRENT_DB_VERSION = 7
