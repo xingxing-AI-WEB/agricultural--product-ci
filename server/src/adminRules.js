@@ -61,6 +61,7 @@ const PERMISSION_TREE = [
           { label: '查看', code: 'goods:goods:view' },
           { label: '新增/编辑', code: 'goods:goods:save' },
           { label: '上架/下架', code: 'goods:goods:status' },
+          { label: '代改农户商品', code: 'goods:goods:onbehalf' },
         ],
       },
       {

@@ -4,13 +4,15 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { goodsApi, type SkuItem } from '@/api/goods'
 import { farmerApi, type FarmerListItem } from '@/api/farmer'
-import { CATEGORIES } from '@/config/constants'
+import { CATEGORIES, PERM } from '@/config/constants'
+import { useUserStore } from '@/store/user'
 import PanelCard from '@/components/PanelCard.vue'
 import ImageUploader from '@/components/ImageUploader.vue'
 import SkuEditor, { type SkuRow } from '@/components/SkuEditor.vue'
 
 const route = useRoute()
 const router = useRouter()
+const user = useUserStore()
 
 const goodsId = computed(() => {
   const id = route.params.id
@@ -25,6 +27,7 @@ const form = reactive({
   id: 0,
   name: '',
   categoryKey: 'veg',
+  farmerId: 0,
   farmerName: '',
   priceFen: 0,
   stock: 0,
@@ -34,6 +37,11 @@ const form = reactive({
   specs: ['默认'] as string[],
   skus: [] as SkuRow[],
 })
+
+/** 编辑已归属农户的商品 = 代改：需要独立权限，并强制写原因 */
+const isFarmerGoods = computed(() => form.id > 0 && form.farmerId > 0)
+const canOnBehalf = computed(() => user.hasPerm(PERM.GOODS_ONBEHALF))
+const onBehalfReason = ref('')
 
 const priceYuan = computed({
   get: () => Number((form.priceFen / 100).toFixed(2)),
@@ -70,6 +78,7 @@ async function loadDetail(): Promise<void> {
     form.id = d.id
     form.name = d.name
     form.categoryKey = d.categoryKey
+    form.farmerId = d.farmerId || 0
     form.farmerName = d.farmerName
     form.priceFen = d.priceFen
     form.stock = d.stock
@@ -106,6 +115,14 @@ async function save(): Promise<void> {
     ElMessage.warning('请填写商品价格')
     return
   }
+  if (isFarmerGoods.value && !canOnBehalf.value) {
+    ElMessage.warning('编辑农户商品需要「代改」权限，请联系管理员授权')
+    return
+  }
+  if (isFarmerGoods.value && onBehalfReason.value.trim().length < 4) {
+    ElMessage.warning('请填写代改原因（至少 4 个字）')
+    return
+  }
   saving.value = true
   try {
     await goodsApi.save({
@@ -118,6 +135,7 @@ async function save(): Promise<void> {
       isHandmade: form.isHandmade,
       image: form.image,
       specs: form.specs,
+      onBehalfReason: isFarmerGoods.value ? onBehalfReason.value.trim() : '',
     })
     ElMessage.success(form.id ? '已保存' : '已新增（默认下架，需显式上架）')
     router.push('/goods')
@@ -136,10 +154,32 @@ onMounted(async () => {
     <PanelCard :title="form.id ? '编辑商品' : '新增商品'" subtitle="含规格模板、SKU 批量维护与图片上传">
       <template #extra>
         <el-button @click="router.back()">返回</el-button>
-        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+        <el-button type="primary" :loading="saving" :disabled="isFarmerGoods && !canOnBehalf" @click="save">保存</el-button>
       </template>
 
+      <el-alert
+        v-if="isFarmerGoods"
+        :type="canOnBehalf ? 'warning' : 'error'"
+        :closable="false"
+        show-icon
+        :title="canOnBehalf ? '你正在代农户修改商品' : '没有代改权限，无法保存'"
+        :description="canOnBehalf
+          ? '改动会连同代改原因、操作人一起写入操作日志，农户侧可追溯。'
+          : '编辑已归属农户的商品需要 goods:goods:onbehalf，请联系管理员在角色权限里授权。'"
+        style="margin-bottom: 16px"
+      />
+
       <el-form label-width="110px" label-position="right">
+        <el-form-item v-if="isFarmerGoods" label="代改原因" required>
+          <el-input
+            v-model="onBehalfReason"
+            type="textarea"
+            :rows="2"
+            maxlength="100"
+            show-word-limit
+            placeholder="如：农户电话要求改价 / 运营核对规格后修正"
+          />
+        </el-form-item>
         <el-form-item label="商品名称" required>
           <el-input v-model="form.name" placeholder="如：高山有机番茄 3斤装" maxlength="60" show-word-limit />
         </el-form-item>

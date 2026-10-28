@@ -434,7 +434,8 @@ const ROLES = [
     id: 2, roleCode: 'OPERATOR', roleName: '运营专员', builtin: false, status: 1,
     remark: '日常运营：商品上下架、履约接单核销、专区内容',
     permissions: [
-      'dashboard:view', 'goods:goods:view', 'goods:goods:status', 'order:order:view',
+      'dashboard:view', 'goods:goods:view', 'goods:goods:status', 'goods:goods:save',
+      'goods:goods:onbehalf', 'order:order:view',
       'order:order:urge', 'order:fulfill:accept', 'order:fulfill:verify', 'fund:commission:view',
       'fund:love:view',
       'farmer:farmer:view', 'charity:banner:view', 'charity:content:view',

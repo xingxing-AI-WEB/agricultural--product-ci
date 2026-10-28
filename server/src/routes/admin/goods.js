@@ -106,6 +106,20 @@ module.exports = {
       if (id) {
         const g = ctx.d.goods.filter(function (x) { return x.goodsId === id; })[0];
         if (!g) throw bizError(40004, '商品不存在');
+
+        // 农户商品由运营代维护：需独立「代改」权限，且必须写原因，便于农户侧追溯
+        const ownerFarmerId = farmer ? farmer.farmerId : g.farmerId;
+        const onBehalf = !!ownerFarmerId;
+        const reason = str(p.onBehalfReason).trim();
+        if (onBehalf) {
+          if (!adminRules.hasPermission(ctx.d, ctx.admin, 'goods:goods:onbehalf')) {
+            throw bizError(40303, '编辑农户商品需要「代改」权限，请联系管理员授权');
+          }
+          if (reason.length < 4) {
+            throw bizError(40066, '代改农户商品必须填写原因（至少 4 个字）');
+          }
+        }
+
         const before = { name: g.name, price: g.price, stock: g.stock, status: g.status };
         g.name = str(p.name, g.name);
         g.categoryKey = str(p.categoryKey, g.categoryKey);
@@ -123,8 +137,9 @@ module.exports = {
         g.isCharity = p.isHandmade ? 0 : 1;
         g.tags = g.isHandmade ? ['助残手作', '乡村振兴', '产地直发'] : ['助残直供', '乡村振兴', '产地直发'];
         rebuildSkus(g, specs, g.price, g.stock);
-        adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', '编辑', String(id), g.name, before, {
+        adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', onBehalf ? '代改' : '编辑', String(id), g.name, before, {
           name: g.name, price: g.price, stock: g.stock, status: g.status,
+          onBehalf: onBehalf, reason: reason,
         });
         ctx.save();
         return adminRules.adminGoodsRow(g, ctx.d);

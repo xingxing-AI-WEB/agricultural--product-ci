@@ -205,6 +205,7 @@ async function login(account) {
     const edited = await call('POST', '/api/admin/goods/save', {
       id: created.id, name: '契约测试黄瓜 3斤装', categoryKey: 'veg', farmerName: '王阿姨蔬菜基地',
       priceFen: 1290, stock: 90, specs: ['3斤装'],
+      onBehalfReason: '契约测试：验证代改原因必填',
     }, superToken);
     assert.strictEqual(edited.priceFen, 1290);
     ok('编辑商品成功（价格 9.90 → 12.90，规格同步重建 SKU）');
