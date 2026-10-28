@@ -77,6 +77,20 @@
 
 ---
 
+## 附：E 批次「内容与荣誉」已落地（2026-10-28，三端 `64e8bf5` / `de860b9` / `0432944`）
+
+原盘点时「曝光位 / 线索池」未排期（原型超前于口径），已拍板开发并全部完成：
+
+- **后端**：exposures / leads 两集合（schema 40 张表）；story/feed 每 3 张故事卡穿插 1 张启用中的曝光卡（下发即计 viewCount）；`POST /api/mp/exposure/click` 点击上报；`POST /api/mp/lead/submit` 招商线索（手机号 40080 / 24h 限频 40079 / 终态锁定 40081）。
+- **运营端**：菜单新组「内容与荣誉」—— 曝光位管理页（CTR / 时段 / 启停）+ 线索池页（筛选 / 跟进 / 终态提示转农户认证）；权限点 `content:exposure:*` / `lead:*`。
+- **小程序端**：首页故事流曝光卡渲染（点击先打点再按 linkType 跳转）；新页 `pages/lead-form` 供货入驻表单；「我的」页「我要供货」入口。
+- **顺手修复**：`mp.track.js` 匿名上报 500（A3 多用户改造漏网：ctx.user 不再恒存在）；admin build 的系统 Temp 权限问题（构建时把 TEMP 指向项目内目录即可）。
+- 回归：server 17 套件全绿（440 项）+ smoke_mock 91 项 + e2e_backend 42 项 + render_preview 25/25 + admin typecheck/build。
+
+上线前无需为此批次追加动作；曝光位卡图素材（`/assets/uploads/`）由运营侧随时在运营端上传替换。
+
+---
+
 ## 建议排期锚点
 
 1. **立即启动**（周期长）：A2 备案、A1 商户号开通审核
