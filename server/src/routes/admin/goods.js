@@ -141,6 +141,15 @@ module.exports = {
           name: g.name, price: g.price, stock: g.stock, status: g.status,
           onBehalf: onBehalf, reason: reason,
         });
+        // 代改必须让农户知道：写一条 C 端站内信（无绑定用户时 push 内部会跳过）
+        if (onBehalf) {
+          const self = ctx.d.farmerSelf;
+          const uid = self && Number(self.farmerId) === Number(ownerFarmerId) ? self.userId : 0;
+          require('../../notify').push(
+            ctx.d, uid, 'order', '商品信息已由运营调整',
+            '「' + g.name + '」由运营代你修改：' + reason + '。如有疑问可在消息中心联系客服。'
+          );
+        }
         ctx.save();
         return adminRules.adminGoodsRow(g, ctx.d);
       }

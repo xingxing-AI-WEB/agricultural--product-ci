@@ -162,7 +162,10 @@ module.exports = {
   'GET /api/mp/message/list': {
     auth: 'mp',
     handle: function (ctx) {
-      let list = ctx.d.messages.filter(function (m) { return m.userId === ctx.user.userId; });
+      // MySQL 快照按主键升序回填，不能依赖数组顺序；新消息必须排在最前
+      let list = ctx.d.messages
+        .filter(function (m) { return m.userId === ctx.user.userId; })
+        .sort(function (a, b) { return Number(b.msgId) - Number(a.msgId); });
       if (ctx.q.type) list = list.filter(function (m) { return m.type === ctx.q.type; });
       const unread = ctx.d.messages.filter(function (m) { return m.userId === ctx.user.userId && !m.read; }).length;
       return { list: list, unread: unread };
