@@ -19,8 +19,9 @@
 
 - [ ] **A2 HTTPS + 备案域名**
   - 现状：小程序端 `wx-app/config/index.js` 的 `prod` 还是占位符 `https://api.xiangzhu-youxuan.example.com`；dev 用裸 IP HTTP（`http://8.140.54.21`），正式版发不出请求。
+  - **✅ 小程序备案已完成**（2026-10-28 后台确认「已备案」；微信认证 2026-05-09 已过，主体类型：民办非企业——A1 开商户号用登记证书即可）。
   - 待办：
-    - [ ] 购买域名 + ICP 备案（**含小程序备案**，2023 年起必做；周期 1~3 周，最早启动）
+    - [ ] **域名 ICP 备案（仍待办，与小程序备案是两条独立流程）**：小程序「request 合法域名」必须是已 ICP 备案的域名——先买域名，再在云服务器接入商处提交 ICP 备案（周期 1~3 周，最早启动）
     - [ ] SSL 证书（免费版即可）+ nginx HTTPS 配置（参考 `server/scripts/nginx.conf.example`）
     - [ ] `config/index.js` 的 `BASE_URL.prod` 改为真实域名，ENV 切 `prod`
     - [ ] 微信公众平台「开发 → 开发设置 → 服务器域名」配置 request 合法域名
