@@ -268,6 +268,16 @@ function txOf(d, refNo) {
     assert.ok(recs.list[0].typeText.indexOf('提现') === -1);
     ok('流水页：出现「爱心捐赠」支出（合规文案）');
 
+    // 捐赠联动发证（F-5）：同事务幂等，refNo = 捐赠编号
+    assert.ok(dn.certNo, '捐赠结果应带回证书编号，实际：' + dn.certNo);
+    assert.ok(/^CERT-\d{4}-\d{4}$/.test(dn.certNo), '联动证书编号格式 CERT-YYYY-XXXX');
+    const certList = await call('GET', '/api/admin/cert/list', null, superToken);
+    const dcert = certList.list.filter(function (x) { return x.refNo === dn.donationNo; })[0];
+    assert.ok(dcert, '证书台账应含该捐赠联动证书');
+    assert.strictEqual(dcert.typeText, '捐赠荣誉');
+    assert.strictEqual(dcert.status, 1);
+    ok('捐赠联动发证：' + dn.certNo + '（type=捐赠荣誉，refNo=捐赠编号，幂等）');
+
     const chk = await call('GET', '/api/admin/love/check', null, superToken);
     assert.strictEqual(chk.balanced, true, '捐赠后账应平');
     assert.strictEqual(chk.mismatch.length, 0);

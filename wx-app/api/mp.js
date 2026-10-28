@@ -260,6 +260,10 @@ module.exports = {
   getMyDurations: function (params) {
     return http.get('/api/mp/love/durations', params);
   },
+  /** 我的荣誉证书（F 批次）：捐赠成功自动发捐赠荣誉证书 */
+  getMyCerts: function (params) {
+    return http.get('/api/mp/cert/list', params);
+  },
 
   /* ---------------- E 批次 内容与荣誉 ---------------- */
   /**

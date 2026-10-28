@@ -54,6 +54,7 @@ function migrate(d) {
   if (!d.shootTasks) d.shootTasks = [];
   if (!d.donations) d.donations = [];
   if (!d.durationOrders) d.durationOrders = [];
+  if (!d.certificates) d.certificates = [];
   // user 单实体 → users 集合（多用户改造 A3，2026-10-28）：旧库把 d.user 挪进 d.users
   if (!d.users) {
     d.users = d.user ? [d.user] : JSON.parse(JSON.stringify(seed.users));

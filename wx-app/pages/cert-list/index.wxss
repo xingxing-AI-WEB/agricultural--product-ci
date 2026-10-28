@@ -1,0 +1,172 @@
+.page {
+  min-height: 100vh;
+  background: #F7F4ED;
+}
+
+.ct-body {
+  padding: 23rpx 27rpx;
+}
+.ct-sk {
+  height: 220rpx;
+  border-radius: 27rpx;
+}
+.ct-sk-sm {
+  height: 120rpx;
+  margin-top: 23rpx;
+}
+
+.ct-list {
+  padding: 23rpx 27rpx 0;
+}
+.ct-empty {
+  background: #fff;
+  border-radius: 27rpx;
+  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  padding: 33rpx 0;
+}
+
+/* 证书卡：竖排三段（类型/事由/编号），有效卡带主色描边 */
+.ct-card {
+  background: #fff;
+  border-radius: 27rpx;
+  border: 2rpx solid rgba(79, 107, 88, 0.35);
+  padding: 27rpx;
+  position: relative;
+  overflow: hidden;
+}
+.ct-card + .ct-card {
+  margin-top: 18rpx;
+}
+.ct-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 8rpx;
+  background: linear-gradient(180deg, #62826F 0%, #4F6B58 60%, #C9A24B 100%);
+}
+.ct-card.revoked {
+  border-color: rgba(234, 228, 215, 0.7);
+  opacity: 0.72;
+}
+.ct-card.revoked::before {
+  background: #D5CFC2;
+}
+
+.ct-card-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* ---- 证书预览：整版预印底图 + 动态文字按比例叠加 ----
+ * 底图 1811×1280（widthFix 自然撑高），叠加坐标为图面百分比：
+ * 持有人 → 「兹证明」右侧空位（约 x56%/y37%）；编号 → 签章框上方空白（约右 7%/y67%） */
+.ct-cert {
+  position: relative;
+  margin-top: 19rpx;
+  border-radius: 12rpx;
+  overflow: hidden;
+  background: #FDFBF4;
+  box-shadow: 0 4rpx 18rpx rgba(38, 56, 46, 0.12);
+}
+.ct-cert-bg {
+  display: block;
+  width: 100%;
+}
+.ct-cert.off .ct-cert-bg {
+  filter: grayscale(1);
+  opacity: 0.66;
+}
+.ct-cert-holder {
+  position: absolute;
+  left: 55.5%;
+  top: 36.4%;
+  max-width: 40%;
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #8F2A1D;
+  letter-spacing: 2rpx;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ct-cert-no {
+  position: absolute;
+  right: 7%;
+  top: 66.5%;
+  font-size: 16rpx;
+  color: #A08A6A;
+  font-family: Menlo, Consolas, monospace;
+  line-height: 1.1;
+}
+.ct-card-type {
+  font-size: 21rpx;
+  color: #4F6B58;
+  background: #E6EDE7;
+  border-radius: 999rpx;
+  padding: 4rpx 18rpx;
+}
+.ct-card-status {
+  font-size: 21rpx;
+  border-radius: 999rpx;
+  padding: 4rpx 18rpx;
+}
+.ct-card-status.ok {
+  color: #C0761F;
+  background: #FBEEE0;
+}
+.ct-card-status.no {
+  color: #8C8678;
+  background: #EFEBE0;
+}
+.ct-card-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #3A362E;
+  margin-top: 19rpx;
+  line-height: 1.4;
+}
+.ct-card-holder {
+  font-size: 22rpx;
+  color: #8C8678;
+  margin-top: 10rpx;
+}
+.ct-card-ft {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14rpx;
+  margin-top: 19rpx;
+  padding-top: 19rpx;
+  border-top: 1rpx dashed #E9E3D6;
+}
+.ct-card-no {
+  font-size: 22rpx;
+  color: #4F6B58;
+  font-weight: 600;
+  font-family: Menlo, Consolas, monospace;
+}
+.ct-card-time {
+  font-size: 19rpx;
+  color: #A8A294;
+}
+
+.ct-more {
+  text-align: center;
+  font-size: 20rpx;
+  color: #A8A294;
+  padding: 23rpx 0;
+}
+
+.ct-note {
+  margin: 27rpx 27rpx 0;
+  padding: 0 4rpx;
+}
+.ct-note-p {
+  font-size: 20rpx;
+  color: #A8A294;
+  line-height: 1.75;
+}

@@ -47,6 +47,8 @@ Page({
        * 提交后进运营端线索池人工跟进。命名避开「入驻」字样防混淆。
        */
       { key: 'lead', name: '我要供货', icon: 'info', bg: '#E4F1E9', color: 'green', url: '/pages/lead-form/lead-form' },
+      // 我的证书（F 批次）：捐赠自动发捐赠荣誉证书，运营也可手动发推广/农户荣誉
+      { key: 'cert', name: '我的证书', icon: 'star', bg: '#FBF3E2', color: 'amber', url: '/pages/cert-list/index' },
       { key: 'help', name: '帮助与客服', icon: 'headset', bg: '#E8F1FB', color: 'green', url: '' },
       { key: 'about', name: '关于我们', icon: 'info', bg: '#EFE9DC', color: 'green', url: '' },
     ],

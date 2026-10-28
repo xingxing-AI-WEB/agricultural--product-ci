@@ -1233,6 +1233,22 @@ PAGE_DATA['pages/love-duration-lock/index'] = dict(
     }
 )
 
+# 我的证书（F 批次）：有效卡 + 作废态同框（作废卡降透明度 + 灰色侧条）
+PAGE_DATA['pages/cert-list/index'] = {
+    'loading': False, 'failed': False,
+    'list': [
+        {'id': 1, 'certNo': 'CERT-2026-0001', 'holderName': '爱心用户 1234',
+         'type': 1, 'typeText': '捐赠荣誉', 'title': '爱心捐赠 20.00 元 · 捐赠荣誉',
+         'issueTime': '2026-10-21 12:00:00', 'status': 1, 'statusText': '有效',
+         'icon': 'gift-green'},
+        {'id': 3, 'certNo': 'CERT-2026-0002', 'holderName': '爱心用户 1234',
+         'type': 2, 'typeText': '推广荣誉', 'title': '推广贡献荣誉',
+         'issueTime': '2026-10-23 09:30:00', 'status': 0, 'statusText': '已作废',
+         'icon': 'wallet-green'},
+    ],
+    'total': 2, 'pageNum': 1, 'hasMore': False, 'listLoading': False,
+}
+
 # 关于我们：纯静态文案页，无数据依赖
 PAGE_DATA['pages/about/index'] = {}
 
@@ -1411,6 +1427,7 @@ PAGE_LABELS = {
     'pages/love-exchange/index': '换零钱',
     'pages/love-donate/index': '爱心捐赠',
     'pages/love-duration/index': '公益时长',
+    'pages/cert-list/index': '我的证书',
     'pages/lead-form/lead-form': '供货入驻',
     'pages/about/index': '关于我们',
 }
@@ -1475,6 +1492,8 @@ SHORT_PAGE_OK = {
     'pages/pay-result-pending/index': ('助农凭证未配置态，少两行明细', ['结算配置生效后自动计算']),
     # 海报页没有列表，只有一张卡：字节数天然少，必须核对「码位降级」这两句在不在
     'pages/poster/index': ('海报单卡，无列表', ['每一单都帮到一个具体的人', '微信搜索小程序', '8FUJCR']),
+    # 证书列表就两张卡，字节数天然少；必须核对类型文案与编号真的渲染出来了
+    'pages/cert-list/index': ('证书列表，两张卡', ['捐赠荣誉', '推广荣誉', 'CERT-2026-0001', '已作废']),
 }
 
 

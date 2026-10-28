@@ -63,6 +63,8 @@ function buildDb() {
     // E 批次 内容与荣誉：故事流穿插的运营卡 + 招商线索（与 server seed 同口径）
     exposures: util.clone(D.EXPOSURES),
     leads: util.clone(D.LEADS),
+    // F 批次 荣誉证书：捐赠联动发证 + 手动颁发（与 server seed 同口径）
+    certificates: util.clone(D.CERTIFICATES),
     seq: {
       address: 100, order: 100, message: 100, materialLog: 100,
       commission: 0, loveTx: 0,
@@ -98,6 +100,7 @@ function load() {
       if (!db.loveExchanges) db.loveExchanges = [];
       if (!db.donations) db.donations = [];
       if (!db.durationOrders) db.durationOrders = [];
+      if (!db.certificates) db.certificates = [];
       if (db.seq.loveTx === undefined) db.seq.loveTx = 0;
       if (db.user) {
         if (db.user.inviteCode === undefined) db.user.inviteCode = '';
@@ -1321,6 +1324,15 @@ const routes = {
     const userId = (d.user || {}).userId || 1;
     LOVE.seed(d, userId);
     const page = LOVE.myDurations(d, userId, q || {});
+    save();
+    return ok(page);
+  },
+
+  /** 我的荣誉证书（F 批次）：列表展示，捐赠联动发证在 donate 路由里发生 */
+  'GET /api/mp/cert/list': function (q) {
+    const d = load();
+    const userId = (d.user || {}).userId || 1;
+    const page = LOVE.myCertificates(d, userId, q || {});
     save();
     return ok(page);
   },

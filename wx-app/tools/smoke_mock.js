@@ -917,6 +917,25 @@ const VALID = {
   assert.strictEqual(myDu.data.list[0].reviewAdminName, undefined, 'C 端不下发审核人');
   ok('我的时长申请：1 条待审核，无审核人身份');
 
+  // 5.9 荣誉证书（F 批次）：种子 1 张捐赠荣誉；捐赠联动自动发证（幂等）
+  const certsSeed = await call('GET', '/api/mp/cert/list', { pageNum: 1, pageSize: 10 });
+  assert.strictEqual(certsSeed.code, 0, '证书列表应可查');
+  assert.strictEqual(certsSeed.data.total, 1, '种子应有 1 张（userId=1 名下捐赠荣誉）');
+  assert.strictEqual(certsSeed.data.list[0].typeText, '捐赠荣誉');
+  assert.ok(/^CERT-\d{4}-\d{4}$/.test(certsSeed.data.list[0].certNo), '编号格式 CERT-YYYY-XXXX');
+  assert.ok(/cert-template\.jpg$/.test(certsSeed.data.list[0].template.bgImage || ''), '证书应带模板底图路径');
+  ok('我的证书：种子 1 张捐赠荣誉，编号 ' + certsSeed.data.list[0].certNo + '，模板底图已接入');
+
+  const dn2 = await call('POST', '/api/mp/love/donate', { amount: 10 });
+  assert.strictEqual(dn2.code, 0, '再捐 10 个应成功（触发联动发证）');
+  assert.ok(dn2.data.certNo, '捐赠结果应带回新证书编号，实际：' + JSON.stringify(dn2.data));
+  const certsAfter = await call('GET', '/api/mp/cert/list', { pageNum: 1, pageSize: 10 });
+  assert.strictEqual(certsAfter.data.total, 2, '联动发证后应有 2 张');
+  const linked = certsAfter.data.list.filter(function (x) { return x.certNo === dn2.data.certNo; })[0];
+  assert.ok(linked, '联动证书应在列表中');
+  assert.strictEqual(linked.status, 1, '联动证书有效');
+  ok('捐赠联动发证：' + dn2.data.certNo + '（refNo = 捐赠编号，幂等，失败不阻断捐赠）');
+
   console.log('========================================================');
   console.log('⑥ v0.5 D5/D6 推广承诺与自购抵扣');
 

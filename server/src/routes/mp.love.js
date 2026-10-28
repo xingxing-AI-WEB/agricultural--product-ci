@@ -54,6 +54,7 @@ module.exports = {
   /**
    * 爱心捐赠（F 批次）：入参 amount 为爱心值个数（整数）。
    * 校验（开关 / 最小额 / 余额）全部在服务端；捐赠不可撤回，提交前由前端二次确认。
+   * 捐赠成功自动发捐赠荣誉证书（幂等 refNo = 捐赠编号；发证失败不阻断捐赠）。
    */
   'POST /api/mp/love/donate': {
     auth: 'mp',
@@ -64,6 +65,11 @@ module.exports = {
       });
       // 捐赠后余额变了：随结果带回最新账户，前端不必再刷一次
       out.summary = loveValue.summaryOf(ctx.d, ctx.user.userId);
+      // 同事务联动：捐赠荣誉证书（幂等，同一捐赠编号只发一张）
+      const cert = require('../certificate').issueForDonate(
+        ctx.d, ctx.user.userId, out.donationNo, out.amountText
+      );
+      if (cert) out.certNo = cert.certNo;
       ctx.save();
       return out;
     },

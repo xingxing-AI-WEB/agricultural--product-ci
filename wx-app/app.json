@@ -25,6 +25,7 @@
     "pages/love-exchange/index",
     "pages/love-donate/index",
     "pages/love-duration/index",
+    "pages/cert-list/index",
     "pages/lead-form/lead-form",
     "pages/about/index"
   ],

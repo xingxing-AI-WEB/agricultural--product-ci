@@ -396,6 +396,25 @@ const EXPOSURES = [
 /** 招商线索（供货人表单）：初始为空，由 C 端提交产生 */
 const LEADS = [];
 
+/**
+ * 荣誉证书（F 批次）：铺 1 张捐赠荣誉演示（userId=1 名下）+ 1 张农户荣誉（无账号持有人，C 端看不到）。
+ * 捐赠联动发证由 mock/love.js issueForDonate 运行时产生，这里只铺静态演示。
+ */
+const CERTIFICATES = [
+  {
+    id: 1, certNo: 'CERT-2026-0001', userId: 1, holderName: '爱心用户 1234',
+    type: 1, refNo: 'DN20261021112233', title: '爱心捐赠 20.00 元 · 捐赠荣誉',
+    issueTime: '2026-10-21 12:00:00', status: 1,
+    revokeNote: '', revokeAdminName: '', createTime: '2026-10-21 12:00:00',
+  },
+  {
+    id: 2, certNo: 'CERT-2026-0002', userId: 0, holderName: '李大哥',
+    type: 3, refNo: 'FARMER-DEMO-1', title: '助残农户荣誉',
+    issueTime: '2026-10-22 10:00:00', status: 1,
+    revokeNote: '', revokeAdminName: '', createTime: '2026-10-22 10:00:00',
+  },
+];
+
 module.exports = {
   IMG: IMG,
   FARMERS: FARMERS,
@@ -407,6 +426,7 @@ module.exports = {
   PLATFORM_STAT: PLATFORM_STAT,
   ADDRESSES: ADDRESSES,
   MESSAGES: MESSAGES,
+  CERTIFICATES: CERTIFICATES,
   HOT_KEYWORDS: HOT_KEYWORDS,
   USER: USER,
   FARMER_SELF: FARMER_SELF,

@@ -1,0 +1,62 @@
+<view class="page">
+  <nav-bar mode="title" title="我的证书" back="{{true}}" />
+
+  <view wx:if="{{loading}}" class="ct-body">
+    <view class="ct-sk sk"></view>
+    <view class="ct-sk ct-sk-sm sk"></view>
+  </view>
+
+  <view wx:elif="{{failed}}" class="ct-body">
+    <empty
+      icon="warn"
+      iconColor="ink3"
+      text="证书加载失败"
+      desc="请检查网络后重试"
+      actionText="重新加载"
+      bind:action="onRetry"
+    />
+  </view>
+
+  <block wx:else>
+    <view class="ct-list">
+      <view wx:if="{{!list.length}}" class="ct-empty">
+        <empty
+          icon="star"
+          iconColor="ink3"
+          text="还没有证书"
+          desc="捐赠爱心值后会自动获得捐赠荣誉证书，运营活动也可能颁发专属荣誉"
+        />
+      </view>
+
+      <view wx:for="{{list}}" wx:key="certNo" class="ct-card {{item.status === 1 ? '' : 'revoked'}}">
+        <view class="ct-card-hd">
+          <view class="ct-card-type">{{item.typeText}}</view>
+          <view class="ct-card-status {{item.status === 1 ? 'ok' : 'no'}}">{{item.statusText}}</view>
+        </view>
+
+        <!-- 证书预览：整版预印底图 + 动态文字叠加（持有人落「兹证明」空位、编号落签章框上方） -->
+        <view class="ct-cert {{item.status === 1 ? '' : 'off'}}">
+          <image class="ct-cert-bg" src="/assets/images/cert-template.jpg" mode="widthFix" />
+          <view class="ct-cert-holder">{{item.holderName}}</view>
+          <view class="ct-cert-no">{{item.certNo}}</view>
+        </view>
+
+        <view class="ct-card-title">{{item.title}}</view>
+        <view class="ct-card-ft">
+          <text class="ct-card-no">{{item.certNo}}</text>
+          <text class="ct-card-time">{{item.issueTime}}</text>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{listLoading}}" class="ct-more">加载中…</view>
+    <view wx:elif="{{!hasMore && list.length}}" class="ct-more">已经到底了</view>
+
+    <view class="ct-note">
+      <view class="ct-note-p">· 捐赠爱心值成功后自动颁发捐赠荣誉证书，一笔捐赠对应一张，编号全局唯一。</view>
+      <view class="ct-note-p">· 证书编号如 CERT-2026-0001，可用于平台核验；作废的证书仍会显示，以编号为准。</view>
+    </view>
+  </block>
+
+  <view class="pb-bar"></view>
+</view>

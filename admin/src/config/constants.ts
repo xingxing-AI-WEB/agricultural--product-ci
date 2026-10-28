@@ -206,6 +206,19 @@ export const DURATION_STATUS: Record<number, { text: string; tone: Tone }> = {
   2: { text: '已拒绝', tone: 'n' },
 }
 
+/** 荣誉证书类型（F 批次，与后端 CERT_TYPE 同源） */
+export const CERT_TYPE: Record<number, string> = {
+  1: '捐赠荣誉',
+  2: '推广荣誉',
+  3: '农户荣誉',
+}
+
+/** 荣誉证书状态（F 批次，作废不回收编号；注意与农户认证 CERT_STATUS 区分） */
+export const HONOR_CERT_STATUS: Record<number, { text: string; tone: Tone }> = {
+  1: { text: '有效', tone: 'g' },
+  0: { text: '已作废', tone: 'n' },
+}
+
 /** 拍摄任务类型（F 批次） */
 export const SHOOT_TYPE: Record<number, string> = {
   1: '商品图',
@@ -379,6 +392,9 @@ export const PERM = {
   CONTENT_SHOOT_EDIT: 'content:shoot:edit',
   /* ---------------- F 批次 代发布：故事文案代编辑 ---------------- */
   FARMER_STORY_EDIT: 'farmer:story:edit',
+  /* ---------------- F 批次：荣誉证书 ---------------- */
+  CONTENT_CERT_VIEW: 'content:cert:view',
+  CONTENT_CERT_EDIT: 'content:cert:edit',
   /* ---------------- F 批次：爱心捐赠台账 ---------------- */
   FUND_DONATION_VIEW: 'fund:donation:view',
   /* ---------------- F 批次：公益时长审核 ---------------- */
@@ -548,6 +564,13 @@ export const PERMISSION_TREE: PermNode[] = [
           { label: '派单/回传/采用/作废', code: PERM.CONTENT_SHOOT_EDIT },
         ],
       },
+      {
+        label: '荣誉证书',
+        children: [
+          { label: '查看台账', code: PERM.CONTENT_CERT_VIEW },
+          { label: '颁发/作废', code: PERM.CONTENT_CERT_EDIT },
+        ],
+      },
     ],
   },
   {
@@ -630,6 +653,8 @@ export const OPERATOR_PERMISSIONS: string[] = [
   PERM.FUND_DONATION_VIEW,
   PERM.FUND_DURATION_VIEW,
   PERM.FUND_DURATION_EDIT,
+  PERM.CONTENT_CERT_VIEW,
+  PERM.CONTENT_CERT_EDIT,
 ]
 
 /* ---------------- v2.0 分账参数配置 / 结算快照 / 爱心值台账 ---------------- */

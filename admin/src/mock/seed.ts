@@ -459,6 +459,7 @@ export interface MockDb {
   shootTasks: ShootTaskRow[]
   donations: DonationRow[]
   durationOrders: DurationRow[]
+  certificates: CertRow[]
   seq: Record<string, number>
 }
 /* ------------------------------ 工具 ------------------------------ */
@@ -1196,6 +1197,10 @@ export function createSeed(): MockDb {
       { id: 2, userId: 1003, amount: 100, hours: 2, status: 1, code: 'GD20261027000088', reviewNote: '', reviewTime: '2026-10-27 16:40:00', reviewAdminId: 1, reviewAdminName: '超级管理员', createTime: '2026-10-27 10:05:00' },
       { id: 3, userId: 1004, amount: 300, hours: 0, status: 2, code: '', reviewNote: '档位已调整，请按新档位重新申请', reviewTime: '2026-10-26 15:00:00', reviewAdminId: 1, reviewAdminName: '超级管理员', createTime: '2026-10-26 11:30:00' },
     ],
+    certificates: [
+      { id: 1, certNo: 'CERT-2026-0003', userId: 0, holderName: '李大哥', type: 3, refNo: 'FARMER-DEMO-1', title: '助残农户荣誉', issueTime: '2026-10-27 17:20:00', status: 1, revokeNote: '', revokeAdminName: '', createTime: '2026-10-27 17:20:00' },
+      { id: 2, certNo: 'CERT-2026-0004', userId: 1003, holderName: '爱心用户 5678', type: 1, refNo: 'DN20261027665544', title: '爱心捐赠 20.00 元 · 捐赠荣誉', issueTime: '2026-10-27 18:05:00', status: 1, revokeNote: '', revokeAdminName: '', createTime: '2026-10-27 18:05:00' },
+    ],
     seq: { goods: 100, banner: 100, content: 100, role: 100, admin: 100, settlement: 100, debt: 100, shop: 100, agent: 100, platformLedger: 100, commission: 100, settleConfig: 100, loveTx: 40 },
   }
 }
@@ -1288,5 +1293,27 @@ export interface ShootTaskRow {
   updateTime: string
 }
 
+/* ---------------- 内容与荣誉（F 批次）：荣誉证书 ---------------- */
+
+export interface CertRow {
+  id: number
+  /** 编号 CERT-YYYY-XXXX，全局唯一，作废不回收 */
+  certNo: string
+  /** 持有人账号（0=无账号的农户/合作方） */
+  userId: number
+  holderName: string
+  /** 1 捐赠荣誉 / 2 推广荣誉 / 3 农户荣誉 */
+  type: number
+  /** 业务单号（捐赠编号等，幂等键） */
+  refNo: string
+  title: string
+  issueTime: string
+  /** 1 有效 / 0 已作废 */
+  status: number
+  revokeNote: string
+  revokeAdminName: string
+  createTime: string
+}
+
 /** 种子数据结构版本：调整种子数据时递增，使浏览器中的旧缓存自动失效 */
-export const CURRENT_DB_VERSION = 8
+export const CURRENT_DB_VERSION = 9

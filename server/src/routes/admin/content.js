@@ -8,6 +8,7 @@
 
 const util = require('../../util');
 const { bizError } = require('../../http');
+const certificate = require('../../certificate');
 
 const LEAD_STATUS = { PENDING: 0, CONTACTED: 1, ADOPTED: 2, INVALID: 3 };
 
@@ -278,6 +279,57 @@ module.exports = {
       );
       ctx.save();
       return { ok: true };
+    },
+  },
+
+  /* ---------------- 荣誉证书（F 批次） ---------------- */
+
+  /** 证书台账：编号 CERT-YYYY-序号，幂等键 type+refNo（见 src/certificate.js） */
+  'GET /api/admin/cert/list': {
+    auth: 'admin',
+    perm: 'content:cert:view',
+    handle: function (ctx) {
+      return certificate.listCertificates(ctx.d, ctx.q);
+    },
+  },
+
+  /** 手动发证（推广荣誉 / 农户荣誉等；捐赠荣誉由捐赠流程自动发，也可在此补发——幂等） */
+  'POST /api/admin/cert/issue': {
+    auth: 'admin',
+    perm: 'content:cert:edit',
+    handle: function (ctx) {
+      const q = ctx.q;
+      const out = certificate.issueCertificate(ctx.d, {
+        userId: Number(q.userId || 0),
+        holderName: q.holderName,
+        type: Number(q.type || 0),
+        refNo: q.refNo,
+        title: q.title,
+      });
+      require('../../adminRules').writeOperationLog(
+        ctx.d, ctx.admin, '荣誉证书', '颁发证书', out.certNo,
+        out.holderName + ' · ' + out.typeText, {}, { refNo: out.refNo, title: out.title }
+      );
+      ctx.save();
+      return out;
+    },
+  },
+
+  /** 作废证书：只改状态不删记录、不回收编号；40089 重复作废 */
+  'POST /api/admin/cert/revoke': {
+    auth: 'admin',
+    perm: 'content:cert:edit',
+    handle: function (ctx) {
+      const out = certificate.revokeCertificate(ctx.d, ctx.admin, {
+        id: Number(ctx.q.id || 0),
+        revokeNote: ctx.q.revokeNote,
+      });
+      require('../../adminRules').writeOperationLog(
+        ctx.d, ctx.admin, '荣誉证书', '作废证书', out.certNo,
+        out.holderName + ' · ' + out.typeText, { status: 1 }, { status: 0, revokeNote: out.revokeNote }
+      );
+      ctx.save();
+      return out;
     },
   },
 };

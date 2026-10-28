@@ -167,6 +167,13 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '拍摄任务', permission: PERM.CONTENT_SHOOT_VIEW },
       },
       {
+        // 荣誉证书（F 批次：编号体系 + 捐赠联动，模板占位待印章素材）
+        path: 'content/cert',
+        name: 'content-cert',
+        component: () => import('@/views/content/cert.vue'),
+        meta: { title: '荣誉证书', permission: PERM.CONTENT_CERT_VIEW },
+      },
+      {
         path: 'message',
         name: 'message',
         component: () => import('@/views/message/index.vue'),

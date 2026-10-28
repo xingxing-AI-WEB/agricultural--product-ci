@@ -882,6 +882,28 @@ const SPECS = [
         };
       },
     },
+    {
+      // ---- 内容与荣誉（F 批次，2026-10-28）：荣誉证书 ----
+      collection: 'certificates', table: 'certificates', pk: 'id',
+      to: function (x) {
+        return {
+          id: x.id, cert_no: x.certNo || '', user_id: x.userId || 0,
+          holder_name: x.holderName || '', type: x.type || 0, ref_no: x.refNo || '',
+          title: x.title || '', issue_time: x.issueTime || '', status: x.status || 1,
+          revoke_note: x.revokeNote || '', revoke_admin_name: x.revokeAdminName || '',
+          create_time: x.createTime || x.issueTime || '',
+        };
+      },
+      from: function (r) {
+        return {
+          id: Number(r.id), certNo: r.cert_no, userId: Number(r.user_id),
+          holderName: r.holder_name, type: Number(r.type), refNo: r.ref_no,
+          title: r.title, issueTime: r.issue_time, status: Number(r.status),
+          revokeNote: r.revoke_note, revokeAdminName: r.revoke_admin_name,
+          createTime: r.create_time,
+        };
+      },
+    },
   {
     collection: 'loveExchanges', table: 'love_exchanges', pk: 'exchange_no',
     to: function (x) {

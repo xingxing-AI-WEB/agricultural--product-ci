@@ -52,6 +52,7 @@ const COLLECTION_PK = {
   shootTasks: 'id',
   donations: 'id',
   durationOrders: 'id',
+  certificates: 'id',
 };
 
 function isPlainObject(v) {

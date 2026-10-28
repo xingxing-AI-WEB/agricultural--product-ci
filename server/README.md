@@ -31,7 +31,7 @@ cd server
 cp .env.example .env      # Windows: copy .env.example .env
 # 编辑 .env：DB_USER / DB_PASSWORD 填你的 MySQL 账号（默认库名 xiangzhu_youxuan）
 npm install               # 安装 mysql2
-node tools/setup_mysql.js # 建库 + 建表（38 张）+ 灌种子数据；幂等可重复执行
+node tools/setup_mysql.js # 建库 + 建表（43 张）+ 灌种子数据；幂等可重复执行
 node tools/setup_mysql.js --app-user   # 可选：额外创建低权限应用账号 xz_app（仅业务表 CRUD）
 node tools/setup_mysql.js --schema-only # 已有数据的库升级：只补结构（建缺的表 + 补缺的列），不灌种子、不清库
 node src/app.js

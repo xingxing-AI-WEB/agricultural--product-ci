@@ -2725,13 +2725,78 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       return ok(row) as MockResult<T>
     }
 
+    // ---- 内容与荣誉（F 批次）：荣誉证书（编号体系 + 幂等，同 server 口径） ----
+    case 'GET /cert/list': {
+      const deny = need('content:cert:view')
+      if (deny) return deny as MockResult<T>
+      let list = [...db.certificates]
+      const st = params.status
+      if (st !== undefined && st !== null && st !== '' && st !== 'all') {
+        list = list.filter((x) => x.status === Number(st))
+      }
+      const keyword = str(params.keyword ?? '').trim()
+      if (keyword) list = list.filter((x) => x.certNo.includes(keyword) || x.holderName.includes(keyword))
+      list.sort((a, b) => b.issueTime.localeCompare(a.issueTime))
+      const page = paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE)) as any
+      page.list = page.list.map(certViewMock)
+      return ok(page) as MockResult<T>
+    }
+
+    case 'POST /cert/issue': {
+      const deny = need('content:cert:edit')
+      if (deny) return deny as MockResult<T>
+      const payload = data as Record<string, unknown>
+      const type = Number(payload.type ?? 0)
+      const refNo = str(payload.refNo ?? '').trim()
+      if (![1, 2, 3].includes(type)) return fail(40001, '证书类型非法（1 捐赠荣誉 / 2 推广荣誉 / 3 农户荣誉）') as MockResult<T>
+      if (!refNo) return fail(40001, '证书业务单号（refNo）不能为空') as MockResult<T>
+      const userId = Number(payload.userId ?? 0) || 0
+      // Mock 环境不反查用户昵称，userId 传入时用占位名（与 server 行为近似）
+      let holderName = str(payload.holderName ?? '').trim() || (userId ? '爱心用户 ' + userId : '')
+      if (!holderName) return fail(40001, '请填写证书持有人名称') as MockResult<T>
+      // 幂等：同 type+refNo 只发一张
+      const exist = db.certificates.find((x) => x.type === type && x.refNo === refNo)
+      if (exist) return ok(certViewMock(exist)) as MockResult<T>
+      db.seq.cert = (db.seq.cert ?? 0) + 1
+      db.seq.certNo = (db.seq.certNo ?? 0) + 1
+      const now = new Date().toISOString().replace('T', ' ').slice(0, 19)
+      const row = {
+        id: db.seq.cert,
+        certNo: 'CERT-' + now.slice(0, 4) + '-' + String(db.seq.certNo).padStart(4, '0'),
+        userId,
+        holderName: holderName.slice(0, 32),
+        type,
+        refNo,
+        title: str(payload.title ?? '').trim().slice(0, 64) || '感谢您对助残公益事业的善意与支持',
+        issueTime: now,
+        status: 1,
+        revokeNote: '',
+        revokeAdminName: '',
+        createTime: now,
+      }
+      db.certificates.unshift(row)
+      return ok(certViewMock(row)) as MockResult<T>
+    }
+
+    case 'POST /cert/revoke': {
+      const deny = need('content:cert:edit')
+      if (deny) return deny as MockResult<T>
+      const payload = data as Record<string, unknown>
+      const row = db.certificates.find((x) => x.id === Number(payload.id))
+      if (!row) return fail(40400, '证书不存在') as MockResult<T>
+      if (row.status !== 1) return fail(40089, '证书已作废，不能重复操作') as MockResult<T>
+      row.status = 0
+      row.revokeNote = str(payload.revokeNote ?? '').trim() || '信息有误，重新颁发'
+      row.revokeAdminName = '超级管理员'
+      return ok(certViewMock(row)) as MockResult<T>
+    }
+
     default:
       return fail(40400, `Mock 未实现的接口：${m} ${path}`) as MockResult<T>
   }
 }
 
-/** v0.4 D7 门店列表行（与后端 shopListRow 字段一致） */
-function shopListRow(s: ShopRow) {
+/** v0.4 D7 门店列表行（与后端 shopListRow 字段一致） */function shopListRow(s: ShopRow) {
   const agent = s.agentId ? db.agents.find((a) => a.agentId === s.agentId) : null
   const hasGeo = s.lng !== 0 && s.lat !== 0
   return {
@@ -2948,3 +3013,35 @@ function commissionView(c: CommissionRecordRow) {
 
 /** 供页面使用：权限树（避免重复计算） */
 export const mockPermissionCodes = flattenPermCodes(PERMISSION_TREE)
+
+/** 荣誉证书视图（与后端 certificate.certView 同口径：类型/状态文案 + 模板占位） */
+function certViewMock(x: {
+  id: number
+  certNo: string
+  userId: number
+  holderName: string
+  type: number
+  refNo: string
+  title: string
+  issueTime: string
+  status: number
+  revokeNote: string
+  revokeAdminName: string
+}) {
+  return {
+    id: x.id,
+    certNo: x.certNo,
+    userId: x.userId,
+    holderName: x.holderName,
+    type: x.type,
+    typeText: ({ 1: '捐赠荣誉', 2: '推广荣誉', 3: '农户荣誉' } as Record<number, string>)[x.type] ?? '',
+    refNo: x.refNo,
+    title: x.title,
+    issueTime: x.issueTime,
+    status: x.status,
+    statusText: x.status === 1 ? '有效' : '已作废',
+    template: { header: '乡助优选 · 公益荣誉证书', footer: '乡助优选平台  颁发', sealImage: '' },
+    revokeNote: x.revokeNote,
+    revokeAdminName: x.revokeAdminName,
+  }
+}

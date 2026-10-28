@@ -433,7 +433,90 @@ function donateApply(d, userId, input) {
       ' 元），捐赠编号 ' + rec.donationNo + '。捐赠不可撤回，感谢你支持助残农户。当前余额 ' +
       (balance - amount) + ' 爱心值。',
   });
-  return { ok: true, data: donationView(rec, true) };
+  const cert = issueForDonate(d, id, rec.donationNo, (amountFen / 100).toFixed(2));
+  return { ok: true, data: Object.assign({}, donationView(rec, true), cert ? { certNo: cert.certNo } : {}) };
+}
+
+/* ---------------- 荣誉证书（F 批次，捐赠联动发证） ----------------
+ *
+ * 与后端 src/certificate.js 同口径：编号 CERT-YYYY-XXXX 全局唯一不复用，
+ * 幂等键 type+refNo（同一笔捐赠只发一张）。
+ * 模板：李总确认版整版预印底图，动态文字（持有人/编号）C 端按比例叠加。
+ */
+
+/** 与 server CERT_TEMPLATE 同口径 */
+var CERT_TEMPLATE = {
+  title: '助残志愿服务证书',
+  issuer: '北京市房山区残疾人通达需求服务中心',
+  header: '助残志愿服务证书',
+  footer: '北京市房山区残疾人通达需求服务中心  颁发',
+  bgImage: '/assets/images/cert-template.jpg',
+};
+
+function issueForDonate(d, userId, donationNo, amountText) {
+  if (!d.certificates) d.certificates = [];
+  const exist = d.certificates.some(function (x) { return x.type === 1 && x.refNo === donationNo; });
+  if (exist) return null;
+  let maxId = 0;
+  d.certificates.forEach(function (x) { maxId = Math.max(maxId, Number(x.id) || 0); });
+  if (!d.seq) d.seq = {};
+  d.seq.cert = Math.max(Number(d.seq.cert || 0), maxId) + 1;
+  d.seq.certNo = Number(d.seq.certNo || 0) + 1;
+  const now = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+  const rec = {
+    id: d.seq.cert,
+    certNo: 'CERT-' + util.formatTime(Date.now(), 'YYYY') + '-' + String(d.seq.certNo).padStart(4, '0'),
+    userId: Number(userId || 0),
+    holderName: (d.user && d.user.nickname) || ('爱心用户 ' + userId),
+    type: 1,
+    refNo: donationNo,
+    title: '爱心捐赠 ' + amountText + ' 元 · 捐赠荣誉',
+    issueTime: now,
+    status: 1,
+    revokeNote: '',
+    revokeAdminName: '',
+    createTime: now,
+  };
+  d.certificates.unshift(rec);
+  return rec;
+}
+
+/** 我的证书（C 端）：作废的也展示但带状态；不下发作废备注 */
+function myCertificates(d, userId, q) {
+  const id = Number(userId || 0);
+  let list = (d.certificates || []).filter(function (x) { return Number(x.userId) === id; });
+  list = list.slice().sort(function (a, b) {
+    return String(b.issueTime).localeCompare(String(a.issueTime));
+  });
+  const pn = Math.max(1, parseInt(q && q.pageNum, 10) || 1);
+  const ps = Math.min(50, Math.max(1, parseInt(q && q.pageSize, 10) || LOVE.PAGE_SIZE));
+  const start = (pn - 1) * ps;
+  return {
+    list: list.slice(start, start + ps).map(function (x) {
+      return {
+        id: x.id,
+        certNo: x.certNo,
+        holderName: x.holderName,
+        type: x.type,
+        typeText: ['捐赠荣誉', '推广荣誉', '农户荣誉'][x.type - 1] || '',
+        title: x.title,
+        issueTime: x.issueTime,
+        status: x.status,
+        statusText: x.status === 1 ? '有效' : '已作废',
+        template: {
+          title: CERT_TEMPLATE.title,
+          issuer: CERT_TEMPLATE.issuer,
+          header: CERT_TEMPLATE.header,
+          footer: CERT_TEMPLATE.footer,
+          bgImage: CERT_TEMPLATE.bgImage,
+        },
+      };
+    }),
+    total: list.length,
+    pageNum: pn,
+    pageSize: ps,
+    hasMore: start + ps < list.length,
+  };
 }
 
 /** 我的捐赠记录（C 端，无拆分字段） */
@@ -874,5 +957,8 @@ module.exports = {
   durationApply: durationApply,
   myDurations: myDurations,
   durationView: durationView,
+  // ---- 荣誉证书（F 批次） ----
+  issueForDonate: issueForDonate,
+  myCertificates: myCertificates,
   seed: seed,
 };
