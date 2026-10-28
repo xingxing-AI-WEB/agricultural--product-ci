@@ -815,6 +815,30 @@ const SPECS = [
         };
       },
     },
+    {
+      // ---- 内容与荣誉（F 批次，2026-10-28）：拍摄任务流 ----
+      collection: 'shootTasks', table: 'shoot_tasks', pk: 'id',
+      to: function (x) {
+        return {
+          id: x.id, farmer_id: x.farmerId || 0, goods_id: x.goodsId || 0,
+          type: x.type || 1, title: x.title || '', note: x.note || '',
+          assignee: x.assignee || '', due_date: x.dueDate || '',
+          status: x.status || 0, result_note: x.resultNote || '',
+          result_time: x.resultTime || '',
+          create_time: x.createTime || '', update_time: x.updateTime || '',
+        };
+      },
+      from: function (r) {
+        return {
+          id: Number(r.id), farmerId: Number(r.farmer_id), goodsId: Number(r.goods_id),
+          type: Number(r.type), title: r.title, note: r.note,
+          assignee: r.assignee, dueDate: r.due_date,
+          status: Number(r.status), resultNote: r.result_note,
+          resultTime: r.result_time,
+          createTime: r.create_time, updateTime: r.update_time,
+        };
+      },
+    },
   {
     collection: 'loveExchanges', table: 'love_exchanges', pk: 'exchange_no',
     to: function (x) {

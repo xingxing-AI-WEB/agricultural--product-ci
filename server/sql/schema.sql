@@ -755,3 +755,27 @@ CREATE TABLE IF NOT EXISTS `leads` (
   KEY `idx_status` (`status`),
   KEY `idx_phone` (`phone`)
 ) ENGINE=InnoDB COMMENT='招商线索（供货人联系平台的表单）';
+
+-- ---------------------------------------------------------------------------
+-- 内容与荣誉（F 批次，2026-10-28）：拍摄任务流（OP-3）
+-- 素材文件线下微信传，系统只做任务台账 + 状态机 + 留痕
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS `shoot_tasks` (
+  `id`           INT NOT NULL,
+  `farmer_id`    BIGINT NOT NULL DEFAULT 0 COMMENT '关联农户',
+  `goods_id`     BIGINT NOT NULL DEFAULT 0 COMMENT '关联商品（0=不关联）',
+  `type`         TINYINT NOT NULL DEFAULT 1 COMMENT '1 商品图 / 2 故事视频 / 3 布景',
+  `title`        VARCHAR(128) NOT NULL DEFAULT '' COMMENT '任务标题',
+  `note`         VARCHAR(500) NOT NULL DEFAULT '' COMMENT '拍摄要求',
+  `assignee`     VARCHAR(64) NOT NULL DEFAULT '' COMMENT '拍摄人（文本）',
+  `due_date`     VARCHAR(32) NOT NULL DEFAULT '' COMMENT '截止日期 YYYY-MM-DD',
+  `status`       TINYINT NOT NULL DEFAULT 0 COMMENT '0 待拍摄 / 1 已回传 / 2 已采用 / 3 已作废',
+  `result_note`  VARCHAR(500) NOT NULL DEFAULT '' COMMENT '回传/采用备注',
+  `result_time`  VARCHAR(32) NOT NULL DEFAULT '' COMMENT '最近一次状态流转时间',
+  `create_time`  VARCHAR(32) NOT NULL DEFAULT '',
+  `update_time`  VARCHAR(32) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  KEY `idx_status` (`status`),
+  KEY `idx_farmer` (`farmer_id`)
+) ENGINE=InnoDB COMMENT='拍摄任务（素材线下传，台账+状态机）';

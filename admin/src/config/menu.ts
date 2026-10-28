@@ -16,9 +16,9 @@ export interface MenuGroup {
  * 侧栏菜单（按权限过滤后渲染）
  *
  * 分组按「分账配置页原型」导航结构对齐：人和货 / 钱 / 内容与荣誉 / 支撑。
- * 「内容与荣誉」组 E 批次（2026-10-28）落地两项：曝光位管理、线索池。
- * 原型中仍未实现的项（代发布 / 拍摄任务 / 志愿时长 / 证书模板 / 捐赠管理）
- * 不造空壳——志愿时长涉「志愿北京」为禁词，其余依赖捐赠/志愿者体系未启动。
+ * 「内容与荣誉」组：E 批次（曝光位、线索池）+ F 批次（拍摄任务）。
+ * 原型中仍未实现的项（代发布 / 志愿时长 / 证书模板 / 捐赠管理）
+ * 见 docs/specs/spec-content-honor-f-v1.md 排期——逐项随 F 批次补齐，不造空壳。
  *
  * 已隐藏（v2 小程序暂不需要，路由保留可直连，恢复 = 加回一行）：
  * - 门店管理 /shop    —— C 端已无门店浏览（附近门店下线），快递费由种子数据配置
@@ -50,6 +50,7 @@ export const MENU_GROUPS: MenuGroup[] = [
     items: [
       { title: '线索池', path: '/content/leads', permission: PERM.LEAD_VIEW, icon: 'Connection' },
       { title: '曝光位管理', path: '/content/exposure', permission: PERM.CONTENT_EXPOSURE_VIEW, icon: 'Picture' },
+      { title: '拍摄任务', path: '/content/shoot', permission: PERM.CONTENT_SHOOT_VIEW, icon: 'Camera' },
     ],
   },
   {

@@ -1,9 +1,6 @@
 /** Mock 种子数据：与设计稿 / wx-app 的口径保持一致（8 商品 / 8 农户 / 订单 / 内容 / Banner） */
-
 import { OPERATOR_PERMISSIONS, PERM } from '@/config/constants'
-
 /* ------------------------------ 类型定义 ------------------------------ */
-
 export interface GoodsRow {
   id: number
   name: string
@@ -21,7 +18,6 @@ export interface GoodsRow {
   createdAt: string
   specs: string[]
 }
-
 export interface OrderItemRow {
   goodsId: number
   goodsName: string
@@ -32,7 +28,6 @@ export interface OrderItemRow {
   farmerName: string
   farmerIncomeFen: number
 }
-
 export interface OrderRow {
   orderNo: string
   buyerName: string
@@ -61,7 +56,6 @@ export interface OrderRow {
   afterSaleResult: string
   remark: string
 }
-
 export interface FarmerRow {
   id: number
   name: string
@@ -81,7 +75,6 @@ export interface FarmerRow {
   materialDeleted: boolean
   materials: { type: string; name: string; url: string }[]
 }
-
 export interface BannerRow {
   id: number
   title: string
@@ -97,7 +90,6 @@ export interface BannerRow {
   endTime: string
   createTime: string
 }
-
 export interface ContentRow {
   id: number
   title: string
@@ -114,7 +106,6 @@ export interface ContentRow {
   submitBy: string
   createTime: string
 }
-
 export interface SettlementRow {
   settlementNo: string
   farmerId: number
@@ -132,7 +123,6 @@ export interface SettlementRow {
   settleTime: string
   createTime: string
 }
-
 export interface DebtRow {
   id: number
   farmerId: number
@@ -144,7 +134,6 @@ export interface DebtRow {
   deductSettlementNo: string
   createTime: string
 }
-
 export interface RoleRow {
   id: number
   roleCode: string
@@ -154,7 +143,6 @@ export interface RoleRow {
   remark: string
   permissions: string[]
 }
-
 export interface AdminRow {
   id: number
   account: string
@@ -166,7 +154,6 @@ export interface AdminRow {
   lastLoginTime: string
   roleCodes: string[]
 }
-
 export interface MessageRow {
   id: number
   type: 'cert' | 'order' | 'fund'
@@ -176,7 +163,6 @@ export interface MessageRow {
   readFlag: boolean
   createTime: string
 }
-
 export interface OperationLogRow {
   id: number
   adminId: number
@@ -191,7 +177,6 @@ export interface OperationLogRow {
   location: string
   createTime: string
 }
-
 export interface MaterialLogRow {
   id: number
   farmerId: number
@@ -205,7 +190,6 @@ export interface MaterialLogRow {
   location: string
   createTime: string
 }
-
 /** v0.4 D7 门店（与后端 server/src/seed.js SHOPS 字段一致） */
 export interface ShopRow {
   shopId: number
@@ -240,7 +224,6 @@ export interface ShopRow {
   auditReason: string
   createTime: string
 }
-
 /** v0.4 区域代理 */
 export interface AgentRow {
   agentId: number
@@ -265,7 +248,6 @@ export interface AgentRow {
   auditReason: string
   createTime: string
 }
-
 /** v0.4 D6 平台资金台账（只增表） */
 export interface LedgerRow {
   id: number
@@ -281,7 +263,6 @@ export interface LedgerRow {
   remark: string
   createTime: string
 }
-
 /** v0.4 M4 一级分销佣金流水（commissionType: 1=DIST / 2=AGENT） */
 export interface CommissionRecordRow {
   id: number
@@ -304,7 +285,6 @@ export interface CommissionRecordRow {
   settleNo: string
   createTime: string
 }
-
 /** v0.4 M4 分销人 */
 export interface DistributorRow {
   userId: number
@@ -316,9 +296,7 @@ export interface DistributorRow {
   status: number
   createTime: string
 }
-
 /** （已删除）自提核销台账 —— 核销接口与集合已随批次 4 一起下线 */
-
 /** v2.0 分账参数配置记录（与后端 settlementConfigs 集合同构；config 里未设置的字段为 null） */
 export interface SettleConfigRow {
   id: number
@@ -346,7 +324,6 @@ export interface SettleConfigRow {
   operatorName: string
   createTime: string
 }
-
 /** v2.0 结算快照行（与后端 settlementSnapshot 视图同构；科目金额未配置时为 null） */
 export interface SnapshotRow {
   orderNo: string
@@ -389,7 +366,6 @@ export interface SnapshotRow {
     loveRate: number | null
   }[]
 }
-
 /** v2.0 商家结算台账行（pending 只记账；MSR 开头 = 冲正行，金额为负） */
 export interface MerchantSettlementRow {
   settlementNo: string
@@ -408,7 +384,6 @@ export interface MerchantSettlementRow {
   remark: string
   createTime: string
 }
-
 /** v2.0 爱心值账户（balance 是爱心值个数，不是分） */
 export interface LoveAccountRow {
   userId: number
@@ -418,7 +393,6 @@ export interface LoveAccountRow {
   createTime: string
   updateTime: string
 }
-
 export interface LoveTxRow {
   id: number
   userId: number
@@ -432,7 +406,6 @@ export interface LoveTxRow {
   remark: string
   createTime: string
 }
-
 export interface LoveExchangeRow {
   exchangeNo: string
   userId: number
@@ -449,7 +422,6 @@ export interface LoveExchangeRow {
   auditAdminName: string
   auditTime: string
 }
-
 export interface MockDb {
   version: number
   goods: GoodsRow[]
@@ -482,13 +454,11 @@ export interface MockDb {
   loveExchanges: LoveExchangeRow[]
   exposures: ExposureRow[]
   leads: LeadRow[]
+  shootTasks: ShootTaskRow[]
   seq: Record<string, number>
 }
-
 /* ------------------------------ 工具 ------------------------------ */
-
 const DAY = 86400000
-
 /** 确定性伪随机，保证每次生成的种子数据稳定 */
 function mulberry32(seed: number) {
   let a = seed
@@ -500,9 +470,7 @@ function mulberry32(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 }
-
 const rnd = mulberry32(20260930)
-
 /** 内联 SVG 占位图：离线可用，避免外链图片在演示环境加载失败 */
 export function placeholder(text: string, color: string, w = 300, h = 300): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
@@ -516,7 +484,6 @@ export function placeholder(text: string, color: string, w = 300, h = 300): stri
 </svg>`
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 }
-
 const CAT_COLOR: Record<string, string> = {
   veg: '#3E8E5F',
   fruit: '#D97A2E',
@@ -526,13 +493,10 @@ const CAT_COLOR: Record<string, string> = {
   honey: '#E8933F',
   hand: '#2E6B4A',
 }
-
 function iso(offsetMs: number): string {
   return new Date(Date.now() + offsetMs).toISOString()
 }
-
 /* ------------------------------ 种子数据 ------------------------------ */
-
 const GOODS_SEED: Array<[string, string, string, number, number, 0 | 1, boolean, number, string[]]> = [
   ['高山有机番茄 3斤装', 'veg', '李大哥家庭农场', 1280, 356, 1, false, 486, ['3斤装', '5斤装']],
   ['现摘菜心 2斤装', 'veg', '王阿姨蔬菜基地', 890, 520, 1, false, 372, ['2斤装', '4斤装']],
@@ -543,7 +507,6 @@ const GOODS_SEED: Array<[string, string, string, number, number, 0 | 1, boolean,
   ['深山土蜂蜜 500g', 'honey', '周叔养蜂场', 5800, 85, 1, false, 152, ['500g']],
   ['手工竹编收纳篮', 'hand', '张大姐竹编工坊', 4500, 63, 1, true, 88, ['小号', '中号', '大号']],
 ]
-
 const FARMER_SEED: Array<[string, string, string, string, string, number, number]> = [
   ['李大哥家庭农场', '湖南湘西', '十八洞村', '肢体残疾', '种植', 1, 4_200_000],
   ['王阿姨蔬菜基地', '贵州遵义', '赤水', '听力障碍', '种植', 1, 2_800_000],
@@ -554,14 +517,11 @@ const FARMER_SEED: Array<[string, string, string, string, string, number, number
   ['周叔养蜂场', '四川阿坝', '若尔盖', '听力障碍', '养殖', 1, 4_800_000],
   ['张大姐竹编工坊', '浙江湖州', '安吉', '肢体残疾', '手作', 1, 2_200_000],
 ]
-
 const BUYER_NAMES = [
   '张伟', '李芳', '王军', '赵敏', '钱华', '孙杰', '周丽', '吴珍',
   '郑国', '冯宇', '陈静', '褚磊', '卫红', '蒋涛', '沈燕', '韩雪',
 ]
-
 const VILLAGE_POOL = ['湖南湘西', '贵州遵义', '陕西延安', '黑龙江', '河南信阳', '云南昭通', '四川阿坝', '浙江湖州']
-
 export function createSeed(): MockDb {
   /* ---------------- 农户 ---------------- */
   const farmers: FarmerRow[] = FARMER_SEED.map((f, i) => {
@@ -593,7 +553,6 @@ export function createSeed(): MockDb {
       ],
     }
   })
-
   /* ---------------- 商品 ---------------- */
   const goods: GoodsRow[] = GOODS_SEED.map((g, i) => {
     const [name, categoryKey, farmerName, priceFen, stock, status, isHandmade, sales, specs] = g
@@ -620,7 +579,6 @@ export function createSeed(): MockDb {
       specs,
     }
   })
-
   /* ---------------- 订单 ---------------- */
   const orders: OrderRow[] = []
   // 状态分布：待付款 6 / 待接单 9 / 待收货 10 / 已完成 30 / 售后中 4 / 已退款 2 / 已取消 2
@@ -633,7 +591,6 @@ export function createSeed(): MockDb {
     ...Array(2).fill(6),
     ...Array(2).fill(4),
   ]
-
   statusPlan.forEach((status, idx) => {
     const g = goods[Math.floor(rnd() * goods.length)]
     const qty = 1 + Math.floor(rnd() * 3)
@@ -642,7 +599,6 @@ export function createSeed(): MockDb {
     const fulfillType = 2
     const freightFen = 300
     const farmerIncomeFen = Math.round(goodsAmountFen * 0.68)
-
     // 已完成订单分散在近 30 天；在途订单集中在近 5 天
     const dayOffset = status === 3 ? -(2 + Math.floor(rnd() * 28)) : -(Math.floor(rnd() * 5))
     const createTime = iso(dayOffset * DAY - Math.floor(rnd() * 10) * 3600000)
@@ -659,10 +615,8 @@ export function createSeed(): MockDb {
             { time: fmt(deliverTime), text: '【已发货】中通快递 ZT7852012345678，包裹已交快递揽收' },
           ]
         : []
-
     const buyer = BUYER_NAMES[Math.floor(rnd() * BUYER_NAMES.length)]
     const area = VILLAGE_POOL[Math.floor(rnd() * VILLAGE_POOL.length)]
-
     orders.push({
       orderNo: `2026${String(930 - dayOffset * 0).padStart(4, '0')}${String(100 + idx)}`.slice(0, 12),
       buyerName: buyer,
@@ -702,14 +656,12 @@ export function createSeed(): MockDb {
       remark: '',
     })
   })
-
   // 修正逾期单：第 2 笔待接单单，支付时间改到 4 天前（>24h）
   const overdue = orders.filter((o) => o.status === 1)[1]
   if (overdue) {
     overdue.createTime = iso(-4 * DAY)
     overdue.payTime = iso(-4 * DAY + 3 * 60000)
   }
-
   /* ---------------- Banner ---------------- */
   const banners: BannerRow[] = [
     {
@@ -743,7 +695,6 @@ export function createSeed(): MockDb {
       createTime: iso(-20 * DAY),
     },
   ]
-
   /* ---------------- 专区内容 ---------------- */
   const contents: ContentRow[] = [
     {
@@ -795,7 +746,6 @@ export function createSeed(): MockDb {
       createTime: iso(-2 * DAY),
     },
   ]
-
   /* ---------------- 结算单与欠款 ---------------- */
   const settlements: SettlementRow[] = farmers
     .filter((f) => f.certStatus === 1)
@@ -821,7 +771,6 @@ export function createSeed(): MockDb {
         createTime: iso(-2 * DAY),
       }
     })
-
   const debts: DebtRow[] = [
     {
       id: 1,
@@ -847,7 +796,6 @@ export function createSeed(): MockDb {
       createTime: iso(-2 * DAY),
     },
   ]
-
   /* ---------------- 角色与账号 ---------------- */
   const roles: RoleRow[] = [
     {
@@ -883,7 +831,6 @@ export function createSeed(): MockDb {
       ],
     },
   ]
-
   const admins: AdminRow[] = [
     {
       id: 1,
@@ -919,7 +866,6 @@ export function createSeed(): MockDb {
       roleCodes: ['AUDITOR'],
     },
   ]
-
   /* ---------------- 消息 ---------------- */
   const messages: MessageRow[] = [
     {
@@ -951,7 +897,6 @@ export function createSeed(): MockDb {
       content: '结算单 JS20260910001 已标记已结算', link: '/settlement', readFlag: true, createTime: iso(-1 * DAY),
     },
   ]
-
   /* ---------------- 审计日志 ---------------- */
   const operationLogs: OperationLogRow[] = [
     {
@@ -985,7 +930,6 @@ export function createSeed(): MockDb {
       createTime: iso(-1 * DAY),
     },
   ]
-
   const materialLogs: MaterialLogRow[] = [
     {
       id: 1, farmerId: 6, farmerName: '孙叔山货坊', adminId: 3, adminName: '农户审核员',
@@ -998,7 +942,6 @@ export function createSeed(): MockDb {
       ip: '10.10.2.11', location: '湖南·长沙', createTime: iso(-2 * DAY + 3620000),
     },
   ]
-
   /* ---------------- v0.4 D7 门店 + 代理 ---------------- */
   // 与后端 server/src/seed.js SHOPS 字段一致；14 家覆盖全部演示场景：
   //   1-8 农场直供点（与 farmer 同 ID） / 9 社区水果店 / 10 直供服务点
@@ -1041,7 +984,6 @@ export function createSeed(): MockDb {
     auditReason: '',
     createTime: iso(-10 * DAY),
   }))
-
   const agents: AgentRow[] = [
     {
       agentId: 1, userId: 0, name: '岳麓区·王代理', contact: '王代理', phone: '13800000001', agentLevel: 3,
@@ -1073,7 +1015,6 @@ export function createSeed(): MockDb {
     auditTime: '',
     auditReason: '',
   }))
-
   /* ---------------- v0.4 D6 平台资金台账（演示数据） ----------------
    * INV-5：Σ(direction × amount_fen) = 末条 balance_fen
    */
@@ -1083,19 +1024,15 @@ export function createSeed(): MockDb {
     { id: 2, bizType: 'platform_fee', orderNo: '20260927151220', shopId: 9, agentId: 1, userId: 0, direction: -1, amountFen: 500, balanceFen: 9500, reverseOf: 0, remark: '平台技术服务费 5%', createTime: iso(-16 * DAY + 51221000) },
     { id: 3, bizType: 'dist_commission', orderNo: '20260927151220', shopId: 9, agentId: 1, userId: 0, direction: -1, amountFen: 500, balanceFen: 9000, reverseOf: 0, remark: '一级分销佣金 5%（冻结 7 天）', createTime: iso(-16 * DAY + 51222000) },
     { id: 4, bizType: 'agent_bonus', orderNo: '20260927151220', shopId: 9, agentId: 1, userId: 0, direction: -1, amountFen: 100, balanceFen: 8900, reverseOf: 0, remark: '区域代理返点 1%（岳麓区·王代理）', createTime: iso(-16 * DAY + 51223000) },
-
     // 订单 2：¥25.60 收单 → 平台费 ¥1.28 → 分销佣金 ¥1.28
     { id: 5, bizType: 'order_in', orderNo: '20260928150231', shopId: 9, agentId: 1, userId: 0, direction: 1, amountFen: 2560, balanceFen: 11460, reverseOf: 0, remark: '收单入账：高山有机番茄 3斤装 × 2', createTime: iso(-15 * DAY + 54151000) },
     { id: 6, bizType: 'platform_fee', orderNo: '20260928150231', shopId: 9, agentId: 1, userId: 0, direction: -1, amountFen: 128, balanceFen: 11332, reverseOf: 0, remark: '平台技术服务费 5%', createTime: iso(-15 * DAY + 54152000) },
     { id: 7, bizType: 'dist_commission', orderNo: '20260928150231', shopId: 9, agentId: 1, userId: 0, direction: -1, amountFen: 128, balanceFen: 11204, reverseOf: 0, remark: '一级分销佣金 5%（冻结 7 天）', createTime: iso(-15 * DAY + 54153000) },
-
     // 退款演示：订单 2 用户退款 → 原路退回 ¥25.60
     { id: 8, bizType: 'refund_out', orderNo: '20260928150231', shopId: 9, agentId: 1, userId: 0, direction: -1, amountFen: 2560, balanceFen: 8644, reverseOf: 5, remark: '退款出账（原路退回），冲正 id=5', createTime: iso(-14 * DAY + 58200000) },
-
     // 人工冲正演示：客服核查发现 id=3 分销佣金多计提 ¥1，冲正补回
     { id: 9, bizType: 'adjust', orderNo: '20260927151220', shopId: 9, agentId: 1, userId: 0, direction: 1, amountFen: 100, balanceFen: 8744, reverseOf: 3, remark: '人工冲正：id=3 分销佣金多计提 ¥1.00，由 superadmin 核查后冲回', createTime: iso(-13 * DAY + 64800000) },
   ]
-
   /* ---------------- v0.4 M4 分销佣金流水（与 platform_ledger 一一对应） ---------------- */
   const now = Date.now()
   const commissionRecords: CommissionRecordRow[] = [
@@ -1108,11 +1045,9 @@ export function createSeed(): MockDb {
     // 订单 20260928150231：退款触发 → 分销佣金失效（INVALID）
     { id: 4, orderNo: '20260928150231', orderItemId: 0, fromUserId: 1, toUserId: 2, commissionType: 1, distLevel: 1, agentId: 1, shopId: 9, baseFen: 2560, rate: 0.05, amountFen: 128, status: 3, shareRole: 'self', freezeUntil: 0, settleId: '', settleNo: '', createTime: iso(-14 * DAY + 58200000) },
   ]
-
   const distributors: DistributorRow[] = [
     { userId: 2, inviterUserId: 0, inviteCode: 'XZ2026', distLevel: 1, totalCommissionFen: 628, withdrawableFen: 500, status: 1, createTime: iso(-23 * DAY) },
   ]
-
   /* ---------------- v2.0 分账参数配置（比例一律万分比；selfShare/referrer 互补 80/20） ---------------- */
   const settlementConfigs: SettleConfigRow[] = [
     {
@@ -1139,7 +1074,6 @@ export function createSeed(): MockDb {
       operatorId: 1, operatorName: '超级管理员', createTime: '2026-10-26 14:02:11',
     },
   ]
-
   /* ---------------- v2.0 结算对账 / 爱心值台账演示数据 ---------------- */
   // 快照 3 条：已分账 / 未配置挂起（带原因）/ 已配置待分账；恒等式 supplier+platform+promoter净 ≡ 行实付
   const chain1 = [
@@ -1188,20 +1122,17 @@ export function createSeed(): MockDb {
       ],
     },
   ]
-
   const merchantSettlements: MerchantSettlementRow[] = [
     { settlementNo: 'MS20261027100001', shopId: 9, shopName: '鲜果园·麓山店', periodStart: '2026-10-27', periodEnd: '2026-10-27', orderCount: 1, gmvFen: 9600, platformFeeFen: 576, distFeeFen: 2496, agentFeeFen: 0, actualFen: 6528, payChannel: 'pending', status: 0, remark: '按结算快照自动分账（推广员科目不进现金）', createTime: '2026-10-27 10:00:01' },
     { settlementNo: 'MS20261026143012', shopId: 9, shopName: '鲜果园·麓山店', periodStart: '2026-10-26', periodEnd: '2026-10-26', orderCount: 1, gmvFen: 8704, platformFeeFen: 522, distFeeFen: 2263, agentFeeFen: 0, actualFen: 5919, payChannel: 'pending', status: 0, remark: '按结算快照自动分账（推广员科目不进现金）', createTime: '2026-10-26 14:30:12' },
     { settlementNo: 'MSR20261025120001', shopId: 9, shopName: '鲜果园·麓山店', periodStart: '2026-10-25', periodEnd: '2026-10-25', orderCount: 1, gmvFen: -5600, platformFeeFen: -336, distFeeFen: -1456, agentFeeFen: 0, actualFen: -3808, payChannel: 'pending', status: 0, remark: '订单全额退款 → 供货方应收回冲', createTime: '2026-10-25 12:00:00' },
   ]
-
   // 账户恒等式 balance === totalIn − totalOut；余额是「爱心值个数」
   const loveAccounts: LoveAccountRow[] = [
     { userId: 1001, balance: 800, totalIn: 800, totalOut: 0, createTime: '2026-10-20 09:12:00', updateTime: '2026-10-26 10:00:00' },
     { userId: 1002, balance: 120, totalIn: 120, totalOut: 0, createTime: '2026-10-21 14:00:00', updateTime: '2026-10-25 09:00:00' },
     { userId: 1003, balance: 180, totalIn: 300, totalOut: 120, createTime: '2026-10-22 11:30:00', updateTime: '2026-10-27 10:08:00' },
   ]
-
   const loveTxs: LoveTxRow[] = [
     { id: 31, userId: 1001, type: 'commission', direction: 1, amount: 585, balanceAfter: 585, baseFen: 5850, loveRate: 10, refNo: '20261026142233', remark: '订单完成，佣金份额解冻折算爱心值', createTime: '2026-10-26 10:05:11' },
     { id: 32, userId: 1001, type: 'buy_bonus', direction: 1, amount: 215, balanceAfter: 800, baseFen: 7680, loveRate: 10, refNo: '20261024091200', remark: '买货赠送（按实付货款 × 系数）', createTime: '2026-10-26 10:05:12' },
@@ -1210,7 +1141,6 @@ export function createSeed(): MockDb {
     { id: 35, userId: 1003, type: 'exchange', direction: -1, amount: 120, balanceAfter: 180, baseFen: 1200, loveRate: 10, refNo: 'EX20261027000045', remark: '兑换零钱 ¥12.00', createTime: '2026-10-27 10:08:00' },
     { id: 36, userId: 1003, type: 'self_deduct', direction: 1, amount: 0, balanceAfter: 300, baseFen: 0, loveRate: 10, refNo: '20261023120000', remark: '（历史流水）自购抵扣，2026-10-27 起不再产生', createTime: '2026-10-23 12:00:00' },
   ]
-
   // 待打款 2 / 已打款 1 / 已拒绝 1；loveAmount === amountFen / 100 × loveRate
   const loveExchanges: LoveExchangeRow[] = [
     { exchangeNo: 'EX20261027000123', userId: 1003, loveAmount: 250, amountFen: 2500, loveRate: 10, channel: 'manual', status: 0, channelNo: '', remark: '', createTime: '2026-10-27 14:08:00', updateTime: '2026-10-27 14:08:00', auditAdminId: 0, auditAdminName: '', auditTime: '' },
@@ -1218,7 +1148,6 @@ export function createSeed(): MockDb {
     { exchangeNo: 'EX20261026000031', userId: 1002, loveAmount: 80, amountFen: 800, loveRate: 10, channel: 'manual', status: 1, channelNo: 'BANK20261026888', remark: '', createTime: '2026-10-26 09:12:00', updateTime: '2026-10-26 15:40:00', auditAdminId: 1, auditAdminName: '超级管理员', auditTime: '2026-10-26 15:40:00' },
     { exchangeNo: 'EX20261025000012', userId: 1002, loveAmount: 30, amountFen: 300, loveRate: 10, channel: 'manual', status: 2, channelNo: '', remark: '收款账户信息有误，请修改后重新提交', createTime: '2026-10-25 16:00:00', updateTime: '2026-10-25 17:10:00', auditAdminId: 1, auditAdminName: '超级管理员', auditTime: '2026-10-25 17:10:00' },
   ]
-
   return {
     version: CURRENT_DB_VERSION,
     goods,
@@ -1253,13 +1182,14 @@ export function createSeed(): MockDb {
       { id: 2, name: '李果商', phone: '13800008888', region: '浏阳市大瑶镇', category: '柑橘', scale: '20 亩', note: '自家果园想上平台', status: 0, followNote: '', followTime: '', followAdminName: '', fromUserId: 1003, createTimeMs: 1793148000000, createTime: '2026-10-28 10:20:00', updateTime: '2026-10-28 10:20:00' },
       { id: 1, name: '王农户', phone: '13800007777', region: '湘西州十八洞村', category: '猕猴桃', scale: '10 亩', note: '想加入平台卖山货', status: 1, followNote: '已电话联系，约定下周看果园', followTime: '2026-10-27 15:30:00', followAdminName: '超级管理员', fromUserId: 1002, createTimeMs: 1792000000000, createTime: '2026-10-26 14:05:00', updateTime: '2026-10-27 15:30:00' },
     ],
+    shootTasks: [
+      { id: 1, farmerId: 1, goodsId: 0, type: 2, title: '李大哥果园故事视频', note: '竖版 30s，讲采摘', assignee: '小刘', dueDate: '2026-11-05', status: 1, resultNote: '素材已微信传回', resultTime: '2026-10-28 11:40:00', createTime: '2026-10-27 10:00:00', updateTime: '2026-10-28 11:40:00' },
+      { id: 2, farmerId: 2, goodsId: 0, type: 1, title: '王阿姨菜地商品图', note: '日光下的成把蔬菜特写', assignee: '', dueDate: '', status: 0, resultNote: '', resultTime: '', createTime: '2026-10-28 09:30:00', updateTime: '2026-10-28 09:30:00' },
+    ],
     seq: { goods: 100, banner: 100, content: 100, role: 100, admin: 100, settlement: 100, debt: 100, shop: 100, agent: 100, platformLedger: 100, commission: 100, settleConfig: 100, loveTx: 40 },
   }
 }
-
-
 /* ---------------- 内容与荣誉（E 批次）：曝光位 / 招商线索 ---------------- */
-
 export interface ExposureRow {
   id: number
   title: string
@@ -1275,7 +1205,6 @@ export interface ExposureRow {
   createTime: string
   updateTime: string
 }
-
 export interface LeadRow {
   id: number
   name: string
@@ -1293,8 +1222,26 @@ export interface LeadRow {
   createTime: string
   updateTime: string
 }
-
 export const MOCK_DB_KEY = 'mock_db'
+/* ---------------- 内容与荣誉（F 批次）：拍摄任务 ---------------- */
+
+export interface ShootTaskRow {
+  id: number
+  farmerId: number
+  goodsId: number
+  /** 1 商品图 / 2 故事视频 / 3 布景 */
+  type: number
+  title: string
+  note: string
+  assignee: string
+  dueDate: string
+  /** 0 待拍摄 / 1 已回传 / 2 已采用（终态）/ 3 已作废 */
+  status: number
+  resultNote: string
+  resultTime: string
+  createTime: string
+  updateTime: string
+}
 
 /** 种子数据结构版本：调整种子数据时递增，使浏览器中的旧缓存自动失效 */
-export const CURRENT_DB_VERSION = 5
+export const CURRENT_DB_VERSION = 6

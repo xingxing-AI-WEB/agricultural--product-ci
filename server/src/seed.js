@@ -441,6 +441,7 @@ const ROLES = [
       'charity:content:save', 'stats:stats:view', 'message:message:view',
       'shop:shop:view', 'shop:shop:save', 'shop:shop:status',
       'content:exposure:view', 'content:exposure:edit', 'lead:view', 'lead:follow',
+      'content:shoot:view', 'content:shoot:edit',
     ],
   },
   {
@@ -770,6 +771,8 @@ function buildSeed() {
       },
     ],
     leads: [],
+    // ---- 内容与荣誉（F 批次）：拍摄任务（素材线下传，台账起步为空）----
+    shootTasks: [],
     roles: ROLES,
     adminUsers: ADMIN_USERS,
     orders: orders,

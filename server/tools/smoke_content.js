@@ -187,6 +187,49 @@ function waitHealthy(timeoutMs) {
     ok('终态锁定 40081（已入驻线索不能改回待跟进）');
 
     console.log('========================================================');
+    console.log('⑥ 拍摄任务流（F 批次）：派单 → 回传 → 采用 / 作废');
+
+    const noTitle = await api('POST', '/api/admin/shoot/save', { farmerId: 1, title: '' }, adminToken);
+    assert.strictEqual(noTitle.code, 40001, '缺标题应 40001');
+    const noFarmer = await api('POST', '/api/admin/shoot/save', { farmerId: 0, title: '拍猕猴桃' }, adminToken);
+    assert.strictEqual(noFarmer.code, 40001, '缺农户应 40001');
+    const t1 = await call('POST', '/api/admin/shoot/save', {
+      farmerId: 1, goodsId: 0, type: 2, title: '李大哥果园故事视频',
+      note: '竖版 30s，讲采摘', assignee: '小刘', dueDate: '2026-11-05',
+    }, adminToken);
+    assert.ok(t1.id, '新建任务应返回 id');
+    assert.strictEqual(t1.status, 0, '初始待拍摄');
+    const t1edit = await call('POST', '/api/admin/shoot/save', { id: t1.id, dueDate: '2026-11-08' }, adminToken);
+    assert.strictEqual(t1edit.title, '李大哥果园故事视频', '编辑未传字段回退旧值');
+    assert.strictEqual(t1edit.dueDate, '2026-11-08', '编辑传入字段生效');
+    ok('新建/编辑：校验 40001 / 编辑保留未传字段');
+
+    const illegalSkip = await api('POST', '/api/admin/shoot/status', { id: t1.id, status: 2, resultNote: '跳过回传直接采用' }, adminToken);
+    assert.strictEqual(illegalSkip.code, 40082, '待拍摄不能直接采用（状态机 40082）');
+    await call('POST', '/api/admin/shoot/status', { id: t1.id, status: 1, resultNote: '素材已微信传回' }, adminToken);
+    const adopted = await call('POST', '/api/admin/shoot/status', { id: t1.id, status: 2, resultNote: '选用第 2 条' }, adminToken);
+    assert.strictEqual(adopted.status, 2);
+    assert.ok(adopted.resultTime, '状态流转时间应落库');
+    const afterFinal = await api('POST', '/api/admin/shoot/status', { id: t1.id, status: 3 }, adminToken);
+    assert.strictEqual(afterFinal.code, 40082, '已采用为终态，不能作废');
+    const delAdopted = await api('POST', '/api/admin/shoot/remove', { id: t1.id }, adminToken);
+    assert.strictEqual(delAdopted.code, 40082, '已采用任务不能删除');
+    ok('状态机：0→1→2 正向 / 越级与终态改动 40082 / 已采用禁删');
+
+    // 作废分支 + 删除 + 筛选
+    const t2 = await call('POST', '/api/admin/shoot/save', {
+      farmerId: 2, type: 1, title: '王阿姨菜地商品图', assignee: '小刘',
+    }, adminToken);
+    await call('POST', '/api/admin/shoot/status', { id: t2.id, status: 3, resultNote: '档期冲突' }, adminToken);
+    const removed = await call('POST', '/api/admin/shoot/remove', { id: t2.id }, adminToken);
+    assert.ok(removed.ok, '已作废任务可删除');
+    const openList = await call('GET', '/api/admin/shoot/list?status=0&pageNum=1&pageSize=20', null, adminToken);
+    assert.strictEqual(openList.total, 0, '作废+采用后待拍摄应为 0');
+    const allShoot = await call('GET', '/api/admin/shoot/list?pageNum=1&pageSize=20', null, adminToken);
+    assert.strictEqual(allShoot.total, 1, '全量应剩 1 条（已采用的台账）');
+    ok('作废→删除 / 状态筛选');
+
+    console.log('========================================================');
     console.log('全部通过 ✅  共 ' + passed + ' 项断言');
     process.exit(0);
   } catch (e) {

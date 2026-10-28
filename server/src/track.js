@@ -48,6 +48,8 @@ const COLLECTION_PK = {
   // ---- 内容与荣誉（E 批次，2026-10-28）----
   exposures: 'id',
   leads: 'id',
+  // ---- 内容与荣誉（F 批次，2026-10-28）：拍摄任务流 ----
+  shootTasks: 'id',
 };
 
 function isPlainObject(v) {

@@ -50,6 +50,8 @@ function migrate(d) {
   // ---- 内容与荣誉（E 批次，2026-10-28）----
   if (!d.exposures) d.exposures = seed.exposures || [];
   if (!d.leads) d.leads = [];
+  // ---- 内容与荣誉（F 批次，2026-10-28）：拍摄任务流 ----
+  if (!d.shootTasks) d.shootTasks = [];
   // user 单实体 → users 集合（多用户改造 A3，2026-10-28）：旧库把 d.user 挪进 d.users
   if (!d.users) {
     d.users = d.user ? [d.user] : JSON.parse(JSON.stringify(seed.users));

@@ -64,3 +64,37 @@ export const leadApi = {
   follow: (data: { id: number; status: number; followNote: string }) =>
     post<LeadItem>('/admin/lead/follow', data),
 }
+
+/* ---------------- 拍摄任务流（F 批次） ---------------- */
+
+export interface ShootTaskItem {
+  id: number
+  farmerId: number
+  goodsId: number
+  /** 1 商品图 / 2 故事视频 / 3 布景 */
+  type: number
+  title: string
+  note: string
+  assignee: string
+  dueDate: string
+  /** 0 待拍摄 / 1 已回传 / 2 已采用（终态）/ 3 已作废 */
+  status: number
+  resultNote: string
+  resultTime: string
+  createTime: string
+  updateTime: string
+}
+
+export const shootApi = {
+  list: (params: Record<string, unknown>) => get<PageResult<ShootTaskItem>>('/admin/shoot/list', params),
+  /** 新建不传 id；编辑未传字段保留旧值（后端按 prev 回退） */
+  save: (data: Record<string, unknown>) => post<ShootTaskItem>('/admin/shoot/save', data),
+  /**
+   * 状态流转唯一入口：0→1→2 正向，0/1→3 作废。
+   * 越级 / 终态再改 40082 → 刷新列表不要重试。
+   */
+  status: (data: { id: number; status: number; resultNote?: string }) =>
+    post<ShootTaskItem>('/admin/shoot/status', data),
+  /** 已采用的任务禁删（素材台账）；其余可删 */
+  remove: (id: number) => post<{ ok: boolean }>('/admin/shoot/remove', { id }),
+}

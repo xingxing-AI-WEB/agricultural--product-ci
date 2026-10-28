@@ -2575,6 +2575,76 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       return ok(l) as MockResult<T>
     }
 
+    // ---- 内容与荣誉（F 批次）：拍摄任务流（状态机与后端同口径） ----
+    case 'GET /shoot/list': {
+      const deny = need('content:shoot:view')
+      if (deny) return deny as MockResult<T>
+      let list = [...db.shootTasks]
+      const status = params.status
+      if (status !== undefined && status !== '' && status !== 'all') list = list.filter((t) => t.status === num(status))
+      if (params.farmerId) list = list.filter((t) => t.farmerId === num(params.farmerId))
+      const keyword = str(params.keyword ?? '').trim()
+      if (keyword) list = list.filter((t) => t.title.includes(keyword) || t.assignee.includes(keyword))
+      list.sort((a, b) => b.id - a.id)
+      const page = paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE)) as any
+      return ok(page) as MockResult<T>
+    }
+    case 'POST /shoot/save': {
+      const deny = need('content:shoot:edit')
+      if (deny) return deny as MockResult<T>
+      const payload = data as Record<string, unknown>
+      const existing = db.shootTasks.find((x) => x.id === Number(payload.id))
+      const title = str(payload.title ?? (existing ? existing.title : '')).trim()
+      const type = Number(payload.type ?? (existing ? existing.type : 1)) || 1
+      if (!title) return fail(40001, '请填写任务标题') as MockResult<T>
+      if (![1, 2, 3].includes(type)) return fail(40001, '任务类型非法') as MockResult<T>
+      const farmerId = Number(payload.farmerId ?? (existing ? existing.farmerId : 0)) || 0
+      if (!farmerId) return fail(40001, '请选择关联农户') as MockResult<T>
+      const now = new Date().toISOString().replace('T', ' ').slice(0, 19)
+      let row = existing
+      if (!row) {
+        const maxId = db.shootTasks.reduce((m, x) => Math.max(m, x.id), 0)
+        row = { id: maxId + 1, farmerId: 0, goodsId: 0, type: 1, title: '', note: '', assignee: '', dueDate: '', status: 0, resultNote: '', resultTime: '', createTime: now, updateTime: now }
+        db.shootTasks.push(row)
+      }
+      row.farmerId = farmerId
+      if (payload.goodsId !== undefined) row.goodsId = Number(payload.goodsId) || 0
+      row.type = type
+      row.title = title
+      if (payload.note !== undefined) row.note = str(payload.note).trim()
+      if (payload.assignee !== undefined) row.assignee = str(payload.assignee).trim()
+      if (payload.dueDate !== undefined) row.dueDate = str(payload.dueDate).trim()
+      row.updateTime = now
+      return ok(row) as MockResult<T>
+    }
+    case 'POST /shoot/status': {
+      const deny = need('content:shoot:edit')
+      if (deny) return deny as MockResult<T>
+      const payload = data as Record<string, unknown>
+      const t = db.shootTasks.find((x) => x.id === Number(payload.id))
+      if (!t) return fail(40400, '任务不存在') as MockResult<T>
+      const status = Number(payload.status ?? 0)
+      const from = t.status
+      const legal = (from === 0 && (status === 1 || status === 3)) || (from === 1 && (status === 2 || status === 3))
+      if (!legal) return fail(40082, '该状态不允许此操作（已采用为终态）') as MockResult<T>
+      const now = new Date().toISOString().replace('T', ' ').slice(0, 19)
+      t.status = status
+      t.resultNote = str(payload.resultNote ?? '').trim()
+      t.resultTime = now
+      t.updateTime = now
+      return ok(t) as MockResult<T>
+    }
+    case 'POST /shoot/remove': {
+      const deny = need('content:shoot:edit')
+      if (deny) return deny as MockResult<T>
+      const payload = data as Record<string, unknown>
+      const t = db.shootTasks.find((x) => x.id === Number(payload.id))
+      if (!t) return fail(40400, '任务不存在') as MockResult<T>
+      if (t.status === 2) return fail(40082, '已采用的任务是素材台账，不能删除（可作废）') as MockResult<T>
+      db.shootTasks = db.shootTasks.filter((x) => x.id !== t.id)
+      return ok({ ok: true }) as MockResult<T>
+    }
+
     default:
       return fail(40400, `Mock 未实现的接口：${m} ${path}`) as MockResult<T>
   }

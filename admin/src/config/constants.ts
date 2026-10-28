@@ -191,6 +191,21 @@ export const LEAD_STATUS: Record<number, { text: string; tone: Tone }> = {
   3: { text: '无效', tone: 'n' },
 }
 
+/** 拍摄任务状态（F 批次）：0→1→2 正向，0/1→3 作废，2 为终态（40082 锁定） */
+export const SHOOT_STATUS: Record<number, { text: string; tone: Tone }> = {
+  0: { text: '待拍摄', tone: 'o' },
+  1: { text: '已回传', tone: 'b' },
+  2: { text: '已采用', tone: 'g' },
+  3: { text: '已作废', tone: 'n' },
+}
+
+/** 拍摄任务类型（F 批次） */
+export const SHOOT_TYPE: Record<number, string> = {
+  1: '商品图',
+  2: '故事视频',
+  3: '布景',
+}
+
 /** 曝光位跳转类型 */
 export const EXPOSURE_LINK_TYPE: Record<string, string> = {
   goods: '商品详情',
@@ -352,6 +367,9 @@ export const PERM = {
   CONTENT_EXPOSURE_EDIT: 'content:exposure:edit',
   LEAD_VIEW: 'lead:view',
   LEAD_FOLLOW: 'lead:follow',
+  /* ---------------- F 批次 内容与荣誉：拍摄任务流 ---------------- */
+  CONTENT_SHOOT_VIEW: 'content:shoot:view',
+  CONTENT_SHOOT_EDIT: 'content:shoot:edit',
   /* ---------------- v0.4 D5/D7 代理管理 ---------------- */
   AGENT_VIEW: 'agent:agent:view',
   AGENT_SAVE: 'agent:agent:save',
@@ -505,6 +523,13 @@ export const PERMISSION_TREE: PermNode[] = [
           { label: '跟进（状态流转/备注）', code: PERM.LEAD_FOLLOW },
         ],
       },
+      {
+        label: '拍摄任务',
+        children: [
+          { label: '查看', code: PERM.CONTENT_SHOOT_VIEW },
+          { label: '派单/回传/采用/作废', code: PERM.CONTENT_SHOOT_EDIT },
+        ],
+      },
     ],
   },
   {
@@ -576,6 +601,13 @@ export const OPERATOR_PERMISSIONS: string[] = [
   /* v0.4 D6/D7 资金台账：演示用，授予查看 + 导出（人工冲正仅 SUPER_ADMIN） */
   PERM.LEDGER_VIEW,
   PERM.LEDGER_EXPORT,
+  /* E/F 批次 内容与荣誉：曝光位 / 线索池 / 拍摄任务（与 server seed OPERATOR 同步） */
+  PERM.CONTENT_EXPOSURE_VIEW,
+  PERM.CONTENT_EXPOSURE_EDIT,
+  PERM.LEAD_VIEW,
+  PERM.LEAD_FOLLOW,
+  PERM.CONTENT_SHOOT_VIEW,
+  PERM.CONTENT_SHOOT_EDIT,
 ]
 
 /* ---------------- v2.0 分账参数配置 / 结算快照 / 爱心值台账 ---------------- */

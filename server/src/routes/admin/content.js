@@ -164,4 +164,120 @@ module.exports = {
       return row;
     },
   },
+
+  /* ---------------- 拍摄任务流（F 批次 OP-3） ----------------
+     素材文件线下微信传，系统只做台账 + 状态机 + 留痕。
+     状态机：0 待拍摄 → 1 已回传 → 2 已采用；0/1 → 3 作废；2 已采用为终态。 */
+
+  'GET /api/admin/shoot/list': {
+    auth: 'admin',
+    perm: 'content:shoot:view',
+    handle: function (ctx) {
+      const q = ctx.q;
+      let list = (ctx.d.shootTasks || []).slice();
+      if (q.status !== undefined && q.status !== '' && q.status !== 'all') {
+        list = list.filter(function (t) { return Number(t.status) === Number(q.status); });
+      }
+      if (q.farmerId) {
+        list = list.filter(function (t) { return Number(t.farmerId) === Number(q.farmerId); });
+      }
+      const kw = String(q.keyword || '').trim();
+      if (kw) {
+        list = list.filter(function (t) {
+          return (t.title || '').indexOf(kw) > -1 || (t.assignee || '').indexOf(kw) > -1;
+        });
+      }
+      list.sort(function (a, b) { return b.id - a.id; });
+      const rules = require('../../rules');
+      const adminRules = require('../../adminRules');
+      return rules.paginate(list, q.pageNum, adminRules.BIZ.PAGE_SIZE);
+    },
+  },
+
+  /**
+   * 新建 / 编辑任务。编辑模式未传字段回退旧值（与曝光位 validateExposure 同策略）。
+   * 作废/回传/采用不走这里——只走 /shoot/status，状态机集中一处好审。
+   */
+  'POST /api/admin/shoot/save': {
+    auth: 'admin',
+    perm: 'content:shoot:edit',
+    handle: function (ctx) {
+      const q = ctx.q;
+      const existing = (ctx.d.shootTasks || []).filter(function (t) { return t.id === Number(q.id); })[0];
+      const title = String(q.title !== undefined ? q.title : (existing ? existing.title : '')).trim();
+      const type = Number(q.type !== undefined ? q.type : (existing ? existing.type : 1)) || 1;
+      if (!title) throw bizError(40001, '请填写任务标题');
+      if ([1, 2, 3].indexOf(type) === -1) throw bizError(40001, '任务类型非法');
+      const farmerId = Number(q.farmerId !== undefined ? q.farmerId : (existing ? existing.farmerId : 0)) || 0;
+      if (!farmerId) throw bizError(40001, '请选择关联农户');
+      let row = existing;
+      const before = row ? Object.assign({}, row) : null;
+      if (!row) {
+        const maxId = (ctx.d.shootTasks || []).reduce(function (m, t) { return Math.max(m, Number(t.id) || 0); }, 0);
+        row = {
+          id: maxId + 1, status: 0, resultNote: '', resultTime: '', createTime: nowText(),
+        };
+        ctx.d.shootTasks.push(row);
+      }
+      row.farmerId = farmerId;
+      row.goodsId = Number(q.goodsId !== undefined ? q.goodsId : (existing ? existing.goodsId : 0)) || 0;
+      row.type = type;
+      row.title = title;
+      row.note = String(q.note !== undefined ? q.note : (existing ? existing.note : '')).trim();
+      row.assignee = String(q.assignee !== undefined ? q.assignee : (existing ? existing.assignee : '')).trim();
+      row.dueDate = String(q.dueDate !== undefined ? q.dueDate : (existing ? existing.dueDate : '')).trim();
+      row.updateTime = nowText();
+      require('../../adminRules').writeOperationLog(
+        ctx.d, ctx.admin, '拍摄任务', before ? '编辑任务' : '新建派单', 'SHOOT:' + row.id,
+        row.title, before || {}, { title: row.title, assignee: row.assignee, dueDate: row.dueDate }
+      );
+      ctx.save();
+      return row;
+    },
+  },
+
+  /** 状态流转（唯一入口）：0→1→2 正向；0/1→3 作废；2 已采用为终态不可再改 */
+  'POST /api/admin/shoot/status': {
+    auth: 'admin',
+    perm: 'content:shoot:edit',
+    handle: function (ctx) {
+      const q = ctx.q;
+      const row = (ctx.d.shootTasks || []).filter(function (t) { return t.id === Number(q.id); })[0];
+      if (!row) throw bizError(40400, '任务不存在');
+      const status = Number(q.status);
+      const from = Number(row.status);
+      const legal = (from === 0 && (status === 1 || status === 3)) ||
+        (from === 1 && (status === 2 || status === 3));
+      if (!legal) throw bizError(40082, '该状态不允许此操作（已采用为终态）');
+      const before = { status: row.status, resultNote: row.resultNote };
+      row.status = status;
+      row.resultNote = String(q.resultNote || '').trim();
+      row.resultTime = nowText();
+      row.updateTime = nowText();
+      const actionText = { 1: '素材回传', 2: '采用素材', 3: '作废任务' }[status] || '状态变更';
+      require('../../adminRules').writeOperationLog(
+        ctx.d, ctx.admin, '拍摄任务', actionText, 'SHOOT:' + row.id,
+        row.title, before, { status: row.status, resultNote: row.resultNote }
+      );
+      ctx.save();
+      return row;
+    },
+  },
+
+  'POST /api/admin/shoot/remove': {
+    auth: 'admin',
+    perm: 'content:shoot:edit',
+    handle: function (ctx) {
+      const d = ctx.d;
+      const row = (d.shootTasks || []).filter(function (t) { return t.id === Number(ctx.q.id); })[0];
+      if (!row) throw bizError(40400, '任务不存在');
+      if (Number(row.status) === 2) throw bizError(40082, '已采用的任务是素材台账，不能删除（可作废）');
+      d.shootTasks = d.shootTasks.filter(function (t) { return t.id !== row.id; }); // 整份替换：MySQL 驱动靠它真正删行
+      require('../../adminRules').writeOperationLog(
+        ctx.d, ctx.admin, '拍摄任务', '删除任务', 'SHOOT:' + row.id, row.title, row, {}
+      );
+      ctx.save();
+      return { ok: true };
+    },
+  },
 };
