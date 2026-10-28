@@ -3,6 +3,7 @@ import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { useUserStore } from '@/store/user'
+import { isMockMode } from '@/utils/request'
 
 const router = useRouter()
 const route = useRoute()
@@ -144,7 +145,7 @@ const brandPoints = ['全国快递 · 接单即发货', '分账参数三层可�
           </el-form>
 
           <div class="demo">
-            <div class="demo-title">演示账号 <span>Mock 模式 · 密码均为 123456</span></div>
+            <div class="demo-title">演示账号 <span>{{ isMockMode ? '本地 Mock 数据' : '真实后端' }} · 密码均为 123456</span></div>
             <div class="demo-list">
               <el-tag class="tag" @click="useDemo('superadmin')">superadmin · 超管（含 MFA）</el-tag>
               <el-tag class="tag" type="warning" @click="useDemo('operator')">operator · 运营专员</el-tag>

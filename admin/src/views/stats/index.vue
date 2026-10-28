@@ -206,7 +206,7 @@ onMounted(load)
         unit="元"
         icon="Money"
         icon-bg="#2E6B4A"
-        :delta="overview?.delta.amount ?? 0"
+        :delta="overview?.delta.amount ?? null"
         delta-text="环比"
       />
       <KpiCard
@@ -215,7 +215,7 @@ onMounted(load)
         unit="笔"
         icon="Tickets"
         icon-bg="#3B6EA5"
-        :delta="overview?.delta.order ?? 0"
+        :delta="overview?.delta.order ?? null"
         delta-text="环比"
       />
       <KpiCard
@@ -224,7 +224,7 @@ onMounted(load)
         unit="元"
         icon="Wallet"
         icon-bg="#D97A2E"
-        :delta="overview?.delta.avg ?? 0"
+        :delta="overview?.delta.avg ?? null"
         delta-text="环比"
       />
       <KpiCard
@@ -233,7 +233,7 @@ onMounted(load)
         unit="%"
         icon="Refresh"
         icon-bg="#A8A294"
-        :delta="overview?.delta.repurchase ?? 0"
+        :delta="overview?.delta.repurchase ?? null"
         delta-text="环比"
       />
     </div>

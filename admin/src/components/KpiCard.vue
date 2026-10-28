@@ -53,7 +53,7 @@ const deltaLabel = computed(() => {
       {{ value }}<small v-if="unit"> {{ unit }}</small>
     </div>
     <div class="delta">
-      <template v-if="deltaText && !deltaLabel">{{ deltaText }}</template>
+      <template v-if="deltaText && !deltaLabel">{{ deltaText }} —</template>
       <template v-else>
         <span v-if="deltaText" class="pre">{{ deltaText }}</span>
         <span :class="deltaClass">{{ deltaLabel }}</span>

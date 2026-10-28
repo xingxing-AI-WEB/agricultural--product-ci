@@ -35,8 +35,8 @@ let pendingRelease = [];
 /**
  * 演示自动接单（与 admin/fulfill.js accept 同口径）：
  *   自提：生成 6 位自提码，status 1 → 2（待取货）
- *   商家配送：商家自己（骑手）送货上门，写门店配送轨迹，status 1 → 2（待收货）
- *   老路径（快递）已删除，这里只处理 fulfillType 1 / 2
+ *   全国快递（fulfillType 2）：写快递公司 / 运单号 / 揽收轨迹，status 1 → 2（待收货）
+ *   老「商家配送」路径已删除（批次 4 起只剩全国快递），文案不能再出现「门店骑手」
  */
 function mockAccept(d, order) {
   const TYPE = fulfill.TYPE;
@@ -46,13 +46,17 @@ function mockAccept(d, order) {
     // 自提已下线（批次 4）：此处仅剩历史枚举兜底，不应再产生新单
     pushMessage(d, order.userId, 'order', '订单状态更新', '订单 ' + order.orderNo + ' 已接单。');
   } else {
-    const shop = (d.shops || []).filter(function (s) { return Number(s.shopId) === Number(order.shopId); })[0];
+    // 演示固定用中通：真实链路里快递公司与单号由商家发货时录入
+    const courier = '中通快递';
     order.deliverTime = now;
     order.shipTime = now;
     order.express = {
-      company: (shop ? shop.name : '门店') + '配送',
-      no: 'PS' + String(order.orderNo).slice(-8),
-      traces: [{ time: util.formatTime(now, 'YYYY-MM-DD HH:mm'), text: '【门店已接单】商家骑手正在赶往您的位置' }],
+      company: courier,
+      no: 'ZT' + String(order.orderNo).slice(-8),
+      traces: [{
+        time: util.formatTime(now, 'YYYY-MM-DD HH:mm'),
+        text: '【已发货】商家已交 ' + courier + ' 揽收',
+      }],
     };
     pushMessage(d, order.userId, 'order', '商家已发货', '订单 ' + order.orderNo + ' 已发货（演示快递），请注意查收。');
   }

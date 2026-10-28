@@ -109,6 +109,8 @@ export const loveApi = {
 export interface DonationItem {
   donationNo: string
   userId: number
+  /** 用户昵称（运营端台账展示，取不到时为空串） */
+  userName?: string
   /** 捐赠爱心值（整数个） */
   loveAmount: number
   amountFen: number
@@ -126,6 +128,8 @@ export interface DonationItem {
 export interface DurationItem {
   id: number
   userId: number
+  /** 用户昵称（运营端台账展示，取不到时为空串） */
+  userName?: string
   /** 兑换爱心值（整数个，须命中档位） */
   amount: number
   /** 兑换公益时长（小时） */

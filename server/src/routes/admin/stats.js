@@ -7,6 +7,46 @@ function setOf(arr) {
   return arr.filter(function (v, i) { return arr.indexOf(v) === i; });
 }
 
+/** 当前区间与等长的上一区间（用于真实环比） */
+function rangeWindow(range) {
+  const now = Date.now();
+  const day = 86400000;
+  if (range === 'today') {
+    const s = new Date(); s.setHours(0, 0, 0, 0);
+    return { start: s.getTime(), end: now, span: now - s.getTime() };
+  }
+  if (range === '7d') return { start: now - 7 * day, end: now, span: 7 * day };
+  if (range === 'month') {
+    const n = new Date();
+    const start = new Date(n.getFullYear(), n.getMonth(), 1).getTime();
+    return { start: start, end: now, span: now - start };
+  }
+  return { start: now - 30 * day, end: now, span: 30 * day };
+}
+
+function pct(cur, prev) {
+  // 上一周期没有任何数据时「环比」无定义：返回 null，前端显示「—」，
+  // 不要用 100% 冒充（四个指标会同时出现 +100%，看起来像全站翻倍）
+  if (!prev) return null;
+  return adminRules.round2(((cur - prev) / prev) * 100);
+}
+
+/** 同一套口径算区间指标，环比才有可比性 */
+function metricsOf(list, allOrders) {
+  const amountFen = list.reduce(function (s, o) { return s + o.payAmount; }, 0);
+  const count = list.length;
+  const buyers = setOf(list.map(function (o) { return o.receiverName; }));
+  const repeatBuyers = buyers.filter(function (b) {
+    return allOrders.filter(function (o) { return o.receiverName === b && o.status === 3; }).length > 1;
+  }).length;
+  return {
+    amountFen: amountFen,
+    orderCount: count,
+    avgAmountFen: count ? Math.round(amountFen / count) : 0,
+    repurchaseRate: buyers.length ? adminRules.round2((repeatBuyers / buyers.length) * 100) : 0,
+  };
+}
+
 module.exports = {
   'GET /api/admin/stats/overview': {
     auth: 'admin',
@@ -14,21 +54,28 @@ module.exports = {
     handle: function (ctx) {
       const d = ctx.d;
       const range = str(ctx.q.range, '30d');
-      const list = d.orders.filter(function (o) {
-        return adminRules.withinRange(o.createTime, range) && o.status !== 4;
-      });
-      const amountFen = list.reduce(function (s, o) { return s + o.payAmount; }, 0);
-      const count = list.length;
-      const buyers = setOf(list.map(function (o) { return o.receiverName; }));
-      const repeatBuyers = buyers.filter(function (b) {
-        return d.orders.filter(function (o) { return o.receiverName === b && o.status === 3; }).length > 1;
-      }).length;
+      const w = rangeWindow(range);
+      const inWin = function (o) {
+        const t = new Date(o.createTime).getTime();
+        return t >= w.start && t <= w.end && o.status !== 4;
+      };
+      const inPrev = function (o) {
+        const t = new Date(o.createTime).getTime();
+        return t >= w.start - w.span && t < w.start && o.status !== 4;
+      };
+      const cur = metricsOf(d.orders.filter(inWin), d.orders);
+      const prev = metricsOf(d.orders.filter(inPrev), d.orders);
       return {
-        amountFen: amountFen,
-        orderCount: count,
-        avgAmountFen: count ? Math.round(amountFen / count) : 0,
-        repurchaseRate: buyers.length ? adminRules.round2((repeatBuyers / buyers.length) * 100) : 0,
-        delta: { amount: 18.2, order: 9.7, avg: 7.8, repurchase: -1.1 },
+        amountFen: cur.amountFen,
+        orderCount: cur.orderCount,
+        avgAmountFen: cur.avgAmountFen,
+        repurchaseRate: cur.repurchaseRate,
+        delta: {
+          amount: pct(cur.amountFen, prev.amountFen),
+          order: pct(cur.orderCount, prev.orderCount),
+          avg: pct(cur.avgAmountFen, prev.avgAmountFen),
+          repurchase: pct(cur.repurchaseRate, prev.repurchaseRate),
+        },
       };
     },
   },

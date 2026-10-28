@@ -60,7 +60,8 @@ module.exports = {
     auth: 'mp',
     handle: function (ctx) {
       const out = loveValue.donateApply(ctx.d, ctx.user.userId, {
-        amount: intOf(ctx.q.amount, 0),
+        // 原样传，不要在路由层取整：否则 10.5 先被收成 11，服务端的整数校验永远看不到小数
+        amount: ctx.q.amount,
         targetFarmerId: intOf(ctx.q.targetFarmerId, 0),
       });
       // 捐赠后余额变了：随结果带回最新账户，前端不必再刷一次
@@ -90,7 +91,8 @@ module.exports = {
   'POST /api/mp/love/duration/apply': {
     auth: 'mp',
     handle: function (ctx) {
-      return loveValue.durationApply(ctx.d, ctx.user.userId, { amount: intOf(ctx.q.amount, 0) });
+      // 原样传：小数档位不能靠路由层四舍五入「凑」进合法档位
+      return loveValue.durationApply(ctx.d, ctx.user.userId, { amount: ctx.q.amount });
     },
   },
 

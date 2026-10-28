@@ -558,6 +558,28 @@ function donationsOf(d) {
   return d.donations;
 }
 
+/**
+ * 运营端台账的「用户」列：只给 ID 运营对不上人（捐赠/时长都是资金出口，
+ * 审核与对账都要能认出是谁）。取昵称，取不到再退回空串由前端显示 ID。
+ */
+function userNameOf(d, userId) {
+  const u = (d.users || []).filter(function (x) { return Number(x.userId) === Number(userId); })[0];
+  return u ? String(u.nickname || '') : '';
+}
+
+/**
+ * 捐赠单主键。
+ * 必须显式分配：donations 表的 id 不是自增列，而 MySQL 驱动只写「有主键的脏实体」，
+ * 缺 id 的记录会被 tracker 静默忽略 —— 表现为「捐赠成功、余额扣了、台账却是空的」。
+ */
+function nextDonationId(d) {
+  let maxId = 0;
+  donationsOf(d).forEach(function (x) { maxId = Math.max(maxId, Number(x.id) || 0); });
+  if (!d.seq) d.seq = {};
+  d.seq.donation = Math.max(Number(d.seq.donation || 0), maxId) + 1;
+  return d.seq.donation;
+}
+
 function genDonationNo(d) {
   const head = 'DN' + util.formatTime(Date.now(), 'YYYYMMDD');
   for (let i = 0; i < 20; i++) {
@@ -585,8 +607,12 @@ function donateApply(d, userId, input) {
   if (!DONATE_POLICY.enabled) throw bizError(40083, '爱心捐赠暂未开放，请稍后再试');
 
   const src = input || {};
-  const amount = Math.round(Number(src.amount || 0));
-  if (!(amount > 0)) throw bizError(40084, '请输入捐赠的爱心值个数');
+  // 爱心值是「个」，必须整数：以前 Math.round 会把 10.5 静默收成 11 再扣款，
+  // 用户看到的数字和实际扣减对不上（金额类入参一律不做隐式取整）。
+  const raw = Number(src.amount);
+  if (!Number.isFinite(raw) || raw <= 0) throw bizError(40084, '请输入捐赠的爱心值个数');
+  if (!Number.isInteger(raw)) throw bizError(40084, '爱心值个数必须为整数');
+  const amount = raw;
   if (amount < DONATE_POLICY.minLove) {
     throw bizError(40084, '每次至少捐赠 ' + DONATE_POLICY.minLove + ' 爱心值');
   }
@@ -606,6 +632,7 @@ function donateApply(d, userId, input) {
 
   const ts = nowText(Date.now());
   const rec = {
+    id: nextDonationId(d),
     donationNo: genDonationNo(d),
     userId: id,
     loveAmount: amount,
@@ -677,7 +704,11 @@ function listDonations(d, q) {
   }
   list.sort(function (a, b) { return String(b.createTime).localeCompare(String(a.createTime)); });
   const page = rules.paginate(list, q && q.pageNum, q && q.pageSize);
-  page.list = page.list.map(function (x) { return donationView(x, false); });
+  page.list = page.list.map(function (x) {
+    const v = donationView(x, false);
+    v.userName = userNameOf(d, x.userId);
+    return v;
+  });
   return page;
 }
 
@@ -785,8 +816,10 @@ function durationApply(d, userId, input) {
   if (!DURATION_POLICY.enabled) throw bizError(40085, '公益时长暂未开放，请稍后再试');
 
   const src = input || {};
-  const amount = Math.round(Number(src.amount || 0));
-  const tier = durationTierOf(amount);
+  // 档位是固定整数：99.6 曾被 Math.round 收成 100 命中档位，等于多扣用户爱心值
+  const raw = Number(src.amount);
+  const amount = Number.isFinite(raw) ? Math.round(raw) : 0;
+  const tier = Number.isInteger(raw) ? durationTierOf(amount) : null;
   if (!tier) {
     throw bizError(40086, '请选择可兑换的爱心值档位（' +
       DURATION_POLICY.tiers.map(function (t) { return t.love + ' 个'; }).join(' / ') + '）');
@@ -851,7 +884,11 @@ function listDurations(d, q) {
     return String(b.createTime).localeCompare(String(a.createTime));
   });
   const page = rules.paginate(list, q && q.pageNum, q && q.pageSize);
-  page.list = page.list.map(function (x) { return durationView(x, false); });
+  page.list = page.list.map(function (x) {
+    const v = durationView(x, false);
+    v.userName = userNameOf(d, x.userId);
+    return v;
+  });
   return page;
 }
 

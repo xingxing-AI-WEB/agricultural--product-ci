@@ -39,7 +39,7 @@ onMounted(load)
       <template #extra>
         <span class="stat text-dim">共 {{ total }} 笔</span>
         <el-input
-          v-model="keyword" placeholder="捐赠编号 / 用户 ID" clearable style="width: 190px"
+          v-model="keyword" placeholder="捐赠编号 / 用户 ID" clearable style="width: 220px"
           @keyup.enter="load" @clear="load"
         >
           <template #append>
@@ -55,7 +55,14 @@ onMounted(load)
 
       <el-table v-loading="loading" :data="list" class="table">
         <el-table-column label="捐赠编号" min-width="170" prop="donationNo" />
-        <el-table-column label="用户" width="90" prop="userId" />
+        <el-table-column label="用户" width="130">
+          <template #default="{ row }">
+            <div class="user-cell">
+              <span class="user-name">{{ row.userName || '用户' }}</span>
+              <span class="user-id">ID {{ row.userId }}</span>
+            </div>
+          </template>
+        </el-table-column>
         <el-table-column label="爱心值" width="100">
           <template #default="{ row }">{{ row.loveAmount }} 个</template>
         </el-table-column>
@@ -80,4 +87,7 @@ onMounted(load)
 <style scoped>
 .stat { margin-right: 12px; font-size: 13px; }
 .table { margin-top: 12px; }
+.user-cell { display: flex; flex-direction: column; line-height: 1.25; }
+.user-name { color: var(--el-text-color-primary); }
+.user-id { color: var(--el-text-color-secondary); font-size: 12px; }
 </style>

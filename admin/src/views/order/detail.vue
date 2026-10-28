@@ -55,6 +55,12 @@ onMounted(load)
 
     <div class="two-col">
       <PanelCard title="商品清单">
+        <el-alert
+          v-if="detail?.settlement?.pending"
+          class="settle-alert" type="warning" :closable="false" show-icon
+          title="分账参数未配置：本单农户收益待补算"
+          description="三科目比例配齐后可在结算对账里补算；补算只回填分账快照，不改变已收金额。"
+        />
         <el-table :data="detail?.items ?? []" size="small" border>
           <el-table-column label="商品" min-width="200">
             <template #default="{ row }">
@@ -68,7 +74,8 @@ onMounted(load)
           <el-table-column label="数量" width="70" prop="qty" />
           <el-table-column label="农户收益" width="110">
             <template #default="{ row }">
-              <span class="price"><i>¥</i>{{ fen2yuan(row.farmerIncomeFen) }}</span>
+              <span v-if="row.farmerIncomeFen === null" class="income-pending">待配置</span>
+              <span v-else class="price"><i>¥</i>{{ fen2yuan(row.farmerIncomeFen) }}</span>
             </template>
           </el-table-column>
         </el-table>
@@ -112,6 +119,22 @@ onMounted(load)
         </el-timeline>
       </PanelCard>
     </div>
+
+    <PanelCard v-if="detail?.refundNo" title="售后（仅退款）" subtitle="买家申请全额退款，审核通过后原路退回">
+      <el-descriptions :column="3" border size="small">
+        <el-descriptions-item label="退款单号">{{ detail.refundNo }}</el-descriptions-item>
+        <el-descriptions-item label="退款金额">¥{{ fen2yuan(detail.refundAmountFen ?? 0) }}</el-descriptions-item>
+        <el-descriptions-item label="处理结果">{{ detail.afterSaleResult || '待处理' }}</el-descriptions-item>
+        <el-descriptions-item label="售后原因">{{ detail.refundReason || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="买家诉求" :span="2">{{ detail.refundRemark || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="申请时间">
+          {{ detail.refundApplyTime ? formatDateTime(detail.refundApplyTime) : '—' }}
+        </el-descriptions-item>
+        <el-descriptions-item label="完成时间">
+          {{ detail.refundFinishTime ? formatDateTime(detail.refundFinishTime) : '—' }}
+        </el-descriptions-item>
+      </el-descriptions>
+    </PanelCard>
   </div>
 </template>
 
@@ -138,6 +161,15 @@ onMounted(load)
 .gsub {
   font-size: 11px;
   color: var(--ink-3);
+}
+
+.settle-alert {
+  margin-bottom: 12px;
+}
+
+.income-pending {
+  font-size: 12px;
+  color: var(--el-color-warning);
 }
 
 .amount-box {

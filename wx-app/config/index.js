@@ -24,6 +24,7 @@ const ENV = 'dev';
 const BASE_URL = {
   // 云服务器：nginx 监听 80，反代到服务器本机的 127.0.0.1:8080。
   // 8080 未对公网开放（安全组未放行），小程序端必须走 80，别写成 :8080。
+  // 本地联调时改成 http://127.0.0.1:8080（开发者工具需勾选「不校验合法域名」）
   dev: 'http://8.140.54.21',
   prod: 'https://api.xiangzhu-youxuan.example.com',
 };

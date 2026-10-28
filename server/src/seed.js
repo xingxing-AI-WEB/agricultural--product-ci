@@ -766,7 +766,9 @@ function buildSeed() {
     exposures: [
       // 招募卡：点击跳供货表单，与线索池组成入驻漏斗的第一环
       {
-        id: 1, title: '您也想把山货卖出去吗？', image: '/assets/uploads/exposure-recruit.jpg',
+        // 图片必须落在 wx-app/assets 下（后端把 /assets/* 映射到该目录）：
+        // 原 /assets/uploads/... 没有对应文件，运营端与 C 端都会裂图
+        id: 1, title: '您也想把山货卖出去吗？', image: '/assets/images/banner-2.jpg',
         linkType: 'form', linkValue: '/pages/lead-form/lead-form',
         sort: 1, enabled: true, startAt: 0, endAt: 0,
         viewCount: 0, clickCount: 0,

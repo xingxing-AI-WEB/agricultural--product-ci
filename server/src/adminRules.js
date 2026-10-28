@@ -355,6 +355,21 @@ function adminOrderDetail(o, d) {
   const fv = d ? rules.fulfillView(o, d) : null;
   // 只有商家配送单才有配送轨迹：老路径历史单里的快递公司 / 运单号不再下发
   const isDelivery = Number(o.fulfillType || 0) === 2;
+  /*
+   * 结算快照：status=0 是「未配置挂起」——三科目比例没配齐，农户收益还没有口径。
+   * 这种情况不能显示成 ¥0.00（会被当成「农户一分钱没赚」），前端按 pending 显示「待配置」。
+   * 没有快照的历史单（种子数据）仍回落到 order_items.farmer_income，保持原展示。
+   */
+  const snap = d ? (d.settlementSnapshots || []).filter(function (s) {
+    return String(s.orderNo) === String(o.orderNo);
+  })[0] : null;
+  const pending = !!snap && Number(snap.status) === 0;
+  const lineIncome = {};
+  if (snap && !pending && Array.isArray(snap.lines)) {
+    snap.lines.forEach(function (l) {
+      lineIncome[String(l.goodsId) + ':' + String(l.skuId)] = Number(l.supplierFen || 0);
+    });
+  }
   return {
     orderNo: o.orderNo,
     status: o.status,
@@ -370,15 +385,28 @@ function adminOrderDetail(o, d) {
     shopAddress: fv ? fv.shopAddress : '',
     expressTraces: isDelivery ? ((o.express && o.express.traces) || []) : [],
     items: (o.items || []).map(function (it) {
+      const key = String(it.goodsId) + ':' + String(it.skuId);
+      // 已配置：优先按快照行金额（补算后也不会停留在建单时的 0）
+      const income = pending ? null
+        : (lineIncome[key] !== undefined ? lineIncome[key] : Number(it.farmerIncome || 0));
       return Object.assign({}, it, {
+        // 前端契约用 *Fen（mock 同口径）；缺这两列时订单详情会把单价/农户收益显示成 ¥0.00
+        priceFen: Number(it.price || 0),
+        farmerIncomeFen: income,
         priceYuan: round2(it.price / 100),
-        farmerIncomeYuan: round2(it.farmerIncome / 100),
+        farmerIncomeYuan: income === null ? null : round2(income / 100),
       });
     }),
     goodsAmountFen: o.totalAmount,
     freightFen: o.freightAmount,
     payAmountFen: o.payAmount,
-    farmerIncomeFen: orderFarmerIncome(o),
+    farmerIncomeFen: pending ? null
+      : (snap ? Number(snap.supplierFen || 0) : orderFarmerIncome(o)),
+    settlement: {
+      pending: pending,
+      status: snap ? Number(snap.status) : null,
+      statusText: snap ? (['未配置挂起', '已配置', '已分账', '已回冲'][Number(snap.status)] || '') : '',
+    },
     createTime: util.formatTime(o.createTime, 'YYYY-MM-DD HH:mm:ss'),
     payTime: o.payTime ? util.formatTime(o.payTime, 'YYYY-MM-DD HH:mm:ss') : '',
     shipTime: o.shipTime ? util.formatTime(o.shipTime, 'YYYY-MM-DD HH:mm:ss') : '',
@@ -388,6 +416,12 @@ function adminOrderDetail(o, d) {
     urgeTimes: o.urgeTimes || [],
     refundReason: (o.refund && o.refund.reason) || '',
     refundRemark: (o.refund && o.refund.desc) || '',
+    // 退款可追溯：单号 / 金额 / 申请与完成时间（仅退款单才有值）
+    refundNo: (o.refund && o.refund.refundNo) || '',
+    refundAmountFen: (o.refund && o.refund.amount) || 0,
+    refundApplyTime: (o.refund && o.refund.applyTime) || '',
+    refundFinishTime: (o.refund && o.refund.finishTime) || '',
+    refundStatus: (o.refund && o.refund.status) || 0,
     refundVoucher: (o.refund && o.refund.images && o.refund.images[0]) || '',
     afterSaleResult: o.afterSaleResult || '',
     acceptOverdue: isAcceptOverdue(o),

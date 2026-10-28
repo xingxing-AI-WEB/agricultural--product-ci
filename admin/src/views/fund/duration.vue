@@ -91,7 +91,7 @@ onMounted(load)
       <template #extra>
         <span class="stat text-dim">共 {{ total }} 单</span>
         <el-input
-          v-model="keyword" placeholder="发放编号 / 用户 ID" clearable style="width: 190px"
+          v-model="keyword" placeholder="发放编号 / 用户 ID" clearable style="width: 220px"
           @keyup.enter="load" @clear="load"
         >
           <template #append>
@@ -119,7 +119,14 @@ onMounted(load)
 
       <el-table v-loading="loading" :data="list" class="table">
         <el-table-column label="申请单" width="90" prop="id" />
-        <el-table-column label="用户" width="90" prop="userId" />
+        <el-table-column label="用户" width="130">
+          <template #default="{ row }">
+            <div class="user-cell">
+              <span class="user-name">{{ row.userName || '用户' }}</span>
+              <span class="user-id">ID {{ row.userId }}</span>
+            </div>
+          </template>
+        </el-table-column>
         <el-table-column label="兑换档位" width="150">
           <template #default="{ row }">{{ row.amount }} 爱心值 → {{ row.hours }} 小时</template>
         </el-table-column>
@@ -164,7 +171,8 @@ onMounted(load)
     >
       <div v-if="reviewDialog.row" class="review-body">
         <div class="review-row">
-          <span class="k">用户</span><span>{{ reviewDialog.row.userId }}</span>
+          <span class="k">用户</span>
+          <span>{{ reviewDialog.row.userName || '用户' }}（ID {{ reviewDialog.row.userId }}）</span>
         </div>
         <div class="review-row">
           <span class="k">兑换档位</span>
@@ -201,4 +209,7 @@ onMounted(load)
 .review-row .k { color: var(--el-text-color-secondary); width: 70px; flex-shrink: 0; }
 .review-actions { flex-direction: column; align-items: flex-start; gap: 10px; }
 .review-hint { margin-top: 2px; }
+.user-cell { display: flex; flex-direction: column; line-height: 1.25; }
+.user-name { color: var(--el-text-color-primary); }
+.user-id { color: var(--el-text-color-secondary); font-size: 12px; }
 </style>

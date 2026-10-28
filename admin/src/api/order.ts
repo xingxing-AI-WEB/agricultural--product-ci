@@ -32,12 +32,16 @@ export interface OrderDetail {
     qty: number
     priceFen: number
     farmerName: string
-    farmerIncomeFen: number
+    /** 农户收益（分）；分账参数未配置挂起时为 null，前端显示「待配置」 */
+    farmerIncomeFen: number | null
   }[]
   goodsAmountFen: number
   freightFen: number
   payAmountFen: number
-  farmerIncomeFen: number
+  /** 农户收益合计（分）；未配置挂起时 null */
+  farmerIncomeFen: number | null
+  /** 结算快照状态：pending=true 表示三科目比例未配齐，收益待补算 */
+  settlement?: { pending: boolean; status: number | null; statusText: string }
   createTime: string
   payTime: string
   shipTime: string
@@ -47,6 +51,12 @@ export interface OrderDetail {
   refundReason: string
   refundRemark: string
   refundVoucher: string
+  /** 售后可追溯字段（仅退款单有值） */
+  refundNo?: string
+  refundAmountFen?: number
+  refundApplyTime?: string
+  refundFinishTime?: string
+  refundStatus?: number
   afterSaleResult: string
   acceptOverdue: boolean
 }
