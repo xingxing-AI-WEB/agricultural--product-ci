@@ -440,6 +440,7 @@ const ROLES = [
       'farmer:farmer:view', 'charity:banner:view', 'charity:content:view',
       'charity:content:save', 'stats:stats:view', 'message:message:view',
       'shop:shop:view', 'shop:shop:save', 'shop:shop:status',
+      'content:exposure:view', 'content:exposure:edit', 'lead:view', 'lead:follow',
     ],
   },
   {
@@ -757,6 +758,18 @@ function buildSeed() {
     messages: MESSAGES,
     hotKeywords: HOT_KEYWORDS,
     users: [Object.assign({}, USER)], // 多用户改造（A3）：mp_users 是真集合，原单实体 user 已退役
+    // ---- 内容与荣誉（E 批次）----
+    exposures: [
+      // 招募卡：点击跳供货表单，与线索池组成入驻漏斗的第一环
+      {
+        id: 1, title: '您也想把山货卖出去吗？', image: '/assets/uploads/exposure-recruit.jpg',
+        linkType: 'form', linkValue: '/pages/lead-form/lead-form',
+        sort: 1, enabled: true, startAt: 0, endAt: 0,
+        viewCount: 0, clickCount: 0,
+        createTime: '2026-10-28 09:00', updateTime: '2026-10-28 09:00',
+      },
+    ],
+    leads: [],
     roles: ROLES,
     adminUsers: ADMIN_USERS,
     orders: orders,

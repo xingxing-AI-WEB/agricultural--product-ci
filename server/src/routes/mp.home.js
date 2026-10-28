@@ -73,6 +73,7 @@ module.exports = {
             .filter(function (p) { return p > 0; });
           const cover = goods[0] ? goods[0].mainImage : '';
           return {
+            cardType: 'story',
             farmerId: f.farmerId,
             name: f.name,
             region: f.regionFull || f.region || '',
@@ -91,7 +92,61 @@ module.exports = {
         })
         .filter(function (s) { return s.goodsCount > 0; });
 
-      return { list: list, total: list.length };
+      // 内容与荣誉（E 批次）：故事流穿插曝光位运营卡
+      // 启用 + 时段内，按 sort 小在前，每 FEED_INTERVAL 张故事卡插一张，剩余追加尾部
+      const now = Date.now();
+      const cards = (ctx.d.exposures || [])
+        .filter(function (e) {
+          return e.enabled && (!e.startAt || e.startAt <= now) && (!e.endAt || e.endAt >= now);
+        })
+        .sort(function (a, b) { return a.sort - b.sort; });
+      const FEED_INTERVAL = 3;
+      const mixed = [];
+      let ci = 0;
+      list.forEach(function (item, idx) {
+        mixed.push(item);
+        while (ci < cards.length && idx + 1 === (ci + 1) * FEED_INTERVAL) {
+          const c = cards[ci];
+          mixed.push({
+            cardType: 'exposure',
+            exposureId: c.id,
+            title: c.title,
+            image: c.image,
+            linkType: c.linkType,
+            linkValue: c.linkValue,
+          });
+          c.viewCount = (Number(c.viewCount) || 0) + 1; // 下发即计一次曝光
+          ci++;
+        }
+      });
+      while (ci < cards.length) {
+        const c = cards[ci];
+        mixed.push({
+          cardType: 'exposure',
+          exposureId: c.id,
+          title: c.title,
+          image: c.image,
+          linkType: c.linkType,
+          linkValue: c.linkValue,
+        });
+        c.viewCount = (Number(c.viewCount) || 0) + 1;
+        ci++;
+      }
+      if (ci > 0) ctx.save(); // 有曝光计数才落盘
+
+      return { list: mixed, total: list.length };
+    },
+  },
+
+  /** 曝光卡点击上报（跳转前打点，供运营端看转化漏斗） */
+  'POST /api/mp/exposure/click': {
+    handle: function (ctx) {
+      const c = (ctx.d.exposures || []).filter(function (x) { return x.id === Number(ctx.q.id); })[0];
+      if (c) {
+        c.clickCount = (Number(c.clickCount) || 0) + 1;
+        ctx.save();
+      }
+      return { ok: true };
     },
   },
 };

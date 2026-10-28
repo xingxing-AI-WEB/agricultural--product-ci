@@ -45,6 +45,9 @@ const COLLECTION_PK = {
   loveExchanges: 'exchangeNo',
   // ---- 多用户改造（A3，2026-10-28）：mp_users 从单实体变真集合 ----
   users: 'userId',
+  // ---- 内容与荣誉（E 批次，2026-10-28）----
+  exposures: 'id',
+  leads: 'id',
 };
 
 function isPlainObject(v) {

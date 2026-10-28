@@ -21,6 +21,7 @@ module.exports = Object.assign(
   require('./settlementConfig'),
   require('./settlementSnapshot'),
   require('./love'),
+  require('./content'),
   require('./message'),
   require('./system')
 );

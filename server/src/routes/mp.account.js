@@ -13,6 +13,50 @@ module.exports = {
     },
   },
 
+  /**
+   * 招商线索提交（内容与荣誉 E 批次）：供货人联系平台的表单
+   * - 需登录（入口在小程序内），fromUserId 用于归因与防刷
+   * - 限频：同手机号 24 小时内只收一条（40079），手机号格式 40080
+   */
+  'POST /api/mp/lead/submit': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const q = ctx.q;
+      const name = String(q.name || '').trim();
+      const phone = String(q.phone || '').trim();
+      if (!name) throw bizError(40001, '请填写姓名');
+      if (!/^1\d{10}$/.test(phone)) throw bizError(40080, '请填写正确的手机号');
+      const dayAgo = Date.now() - 24 * 3600 * 1000;
+      const dup = (ctx.d.leads || []).some(function (l) {
+        return l.phone === phone && Number(l.createTimeMs || 0) > dayAgo;
+      });
+      if (dup) throw bizError(40079, '您已提交过，请等待平台联系（24 小时内勿重复提交）');
+      const maxId = (ctx.d.leads || []).reduce(function (m, l) { return Math.max(m, Number(l.id) || 0); }, 0);
+      const row = {
+        id: maxId + 1,
+        name: name,
+        phone: phone,
+        region: String(q.region || '').trim(),
+        category: String(q.category || '').trim(),
+        scale: String(q.scale || '').trim(),
+        note: String(q.note || '').trim(),
+        status: 0,
+        followNote: '',
+        followTime: '',
+        followAdminName: '',
+        fromUserId: ctx.user ? ctx.user.userId : 0,
+        createTimeMs: Date.now(),
+        createTime: require('../util').formatTime(Date.now(), 'YYYY-MM-DD HH:mm'),
+        updateTime: require('../util').formatTime(Date.now(), 'YYYY-MM-DD HH:mm'),
+      };
+      ctx.d.leads.push(row);
+      ctx.save();
+      require('../adminRules').pushAdminMessage(ctx.d, 'lead', '新招商线索',
+        row.name + '（' + phone + '）提交了供货意向，请及时跟进', '/leads');
+      return { ok: true };
+    },
+  },
+
   'GET /api/mp/user/profile': {
     auth: 'mp',
     handle: function (ctx) {

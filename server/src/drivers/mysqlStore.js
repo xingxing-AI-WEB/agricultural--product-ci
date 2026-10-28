@@ -767,6 +767,55 @@ const SPECS = [
     },
   },
   {
+    // ---- 内容与荣誉（E 批次，2026-10-28）----
+    collection: 'exposures', table: 'exposures', pk: 'id',
+      to: function (x) {
+        return {
+          id: x.id, title: x.title || '', image: x.image || '',
+          link_type: x.linkType || 'none', link_value: x.linkValue || '',
+          sort: x.sort || 0, enabled: bool(x.enabled),
+          start_at: x.startAt || 0, end_at: x.endAt || 0,
+          view_count: x.viewCount || 0, click_count: x.clickCount || 0,
+          create_time: x.createTime || '', update_time: x.updateTime || '',
+        };
+      },
+      from: function (r) {
+        return {
+          id: Number(r.id), title: r.title, image: r.image,
+          linkType: r.link_type, linkValue: r.link_value,
+          sort: Number(r.sort), enabled: !!r.enabled,
+          startAt: Number(r.start_at), endAt: Number(r.end_at),
+          viewCount: Number(r.view_count), clickCount: Number(r.click_count),
+          createTime: r.create_time, updateTime: r.update_time,
+        };
+      },
+    },
+    {
+      collection: 'leads', table: 'leads', pk: 'id',
+      to: function (x) {
+        return {
+          id: x.id, name: x.name || '', phone: x.phone || '',
+          region: x.region || '', category: x.category || '', scale: x.scale || '',
+          note: x.note || '', status: x.status || 0,
+          follow_note: x.followNote || '', follow_time: x.followTime || '',
+          follow_admin_name: x.followAdminName || '',
+          from_user_id: x.fromUserId || 0,
+          create_time: x.createTime || '', update_time: x.updateTime || '',
+        };
+      },
+      from: function (r) {
+        return {
+          id: Number(r.id), name: r.name, phone: r.phone,
+          region: r.region, category: r.category, scale: r.scale,
+          note: r.note, status: Number(r.status),
+          followNote: r.follow_note, followTime: r.follow_time,
+          followAdminName: r.follow_admin_name,
+          fromUserId: Number(r.from_user_id),
+          createTime: r.create_time, updateTime: r.update_time,
+        };
+      },
+    },
+  {
     collection: 'loveExchanges', table: 'love_exchanges', pk: 'exchange_no',
     to: function (x) {
       return {

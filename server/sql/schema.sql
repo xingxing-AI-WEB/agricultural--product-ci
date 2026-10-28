@@ -713,3 +713,45 @@ CREATE TABLE IF NOT EXISTS `love_exchanges` (
   KEY `idx_user_time` (`user_id`, `create_time`),
   KEY `idx_status` (`status`)
 ) ENGINE=InnoDB COMMENT='爱心值兑换单（换零钱）';
+
+-- ============================================================================
+-- 内容与荣誉（E 批次，2026-10-28）：曝光位管理 + 招商线索池
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS `exposures` (
+  `id`          INT NOT NULL,
+  `title`       VARCHAR(64) NOT NULL DEFAULT '' COMMENT '运营卡标题',
+  `image`       VARCHAR(512) NOT NULL DEFAULT '' COMMENT '卡图',
+  `link_type`   VARCHAR(16) NOT NULL DEFAULT 'none' COMMENT 'goods 商品详情 / form 供货表单 / none 纯展示',
+  `link_value`  VARCHAR(128) NOT NULL DEFAULT '' COMMENT 'goodsId 或表单页路径',
+  `sort`        INT NOT NULL DEFAULT 0 COMMENT '展示顺序（小在前），故事流每隔 FEED_INTERVAL 条插一张',
+  `enabled`     TINYINT NOT NULL DEFAULT 1,
+  `start_at`    BIGINT NOT NULL DEFAULT 0 COMMENT '生效开始（毫秒，0=不限）',
+  `end_at`      BIGINT NOT NULL DEFAULT 0 COMMENT '生效结束（毫秒，0=不限）',
+  `view_count`  INT NOT NULL DEFAULT 0 COMMENT '曝光次数（feed 下发即计）',
+  `click_count` INT NOT NULL DEFAULT 0 COMMENT '点击次数',
+  `create_time` VARCHAR(32) NOT NULL DEFAULT '',
+  `update_time` VARCHAR(32) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  KEY `idx_enabled_sort` (`enabled`, `sort`)
+) ENGINE=InnoDB COMMENT='故事流曝光位（运营卡）';
+
+CREATE TABLE IF NOT EXISTS `leads` (
+  `id`                INT NOT NULL,
+  `name`              VARCHAR(64) NOT NULL DEFAULT '' COMMENT '供货人姓名',
+  `phone`             VARCHAR(20) NOT NULL DEFAULT '',
+  `region`            VARCHAR(128) NOT NULL DEFAULT '' COMMENT '所在村 / 地域',
+  `category`          VARCHAR(64) NOT NULL DEFAULT '' COMMENT '经营品类',
+  `scale`             VARCHAR(128) NOT NULL DEFAULT '' COMMENT '供货规模',
+  `note`              VARCHAR(500) NOT NULL DEFAULT '' COMMENT '留言',
+  `status`            TINYINT NOT NULL DEFAULT 0 COMMENT '0 待跟进 / 1 已联系 / 2 已入驻 / 3 无效',
+  `follow_note`       VARCHAR(500) NOT NULL DEFAULT '' COMMENT '跟进备注',
+  `follow_time`       VARCHAR(32) NOT NULL DEFAULT '',
+  `follow_admin_name` VARCHAR(64) NOT NULL DEFAULT '',
+  `from_user_id`      BIGINT NOT NULL DEFAULT 0 COMMENT '提交时的小程序登录用户（0=未登录）',
+  `create_time`       VARCHAR(32) NOT NULL DEFAULT '',
+  `update_time`       VARCHAR(32) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  KEY `idx_status` (`status`),
+  KEY `idx_phone` (`phone`)
+) ENGINE=InnoDB COMMENT='招商线索（供货人联系平台的表单）';
