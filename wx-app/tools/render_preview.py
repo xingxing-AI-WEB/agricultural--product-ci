@@ -715,7 +715,7 @@ PAGE_DATA = {
     },
     'pages/goods-detail/index': DETAIL_DATA,
     'pages/mine/index': {
-        'statusBarHeight': 44 * PX2, 'navBarHeight': 44 * PX2, 'profile': PROFILE, 'badges': BADGES,
+        'statusBarHeight': 44 * PX2, 'navBarHeight': 44 * PX2, 'profile': PROFILE, 'profileDone': True, 'badges': BADGES,
         'farmerTag': '已认证', 'farmerDesc': '查看收益账单与材料访问记录',
         'entries': [{'key': 'pay', 'name': '待付款', 'icon': 'wallet'}, {'key': 'ship', 'name': '待发货', 'icon': 'box'},
                     {'key': 'receive', 'name': '待收货', 'icon': 'truck'}, {'key': 'done', 'name': '已完成', 'icon': 'check-circle'},
@@ -994,6 +994,11 @@ PAGE_DATA['pages/order-confirm-deduct/index'] = dict(
 PAGE_DATA['pages/pay-result/index'] = {
     'loading': False, 'failed': False, 'orderNo': '20261026195960',
     'farmerId': 1, 'farmerName': D['FARMERS'][0]['name'] if D['FARMERS'] else '这位农户',
+    # 支付成功页主行落「人」，主体名放副行（与页面 personOf 的口径一致）
+    'farmerPerson': (D['FARMERS'][0]['name'] if D['FARMERS'] else '这位农户')
+        .replace('家庭农场', '').replace('合作社', '').replace('蔬菜基地', '')
+        .replace('生态养殖场', '').replace('养殖场', '').replace('果园', '')
+        .replace('山货坊', '').replace('养蜂场', '').replace('农场', '') or '这位农户',
     'farmerRegion': D['FARMERS'][0]['regionFull'] if D['FARMERS'] else '',
     # 普通单（有推广人带来的成交）：无自购抵扣 —— 抵扣与「有推广人」互斥，
     # 自购单必然没有上级，两个标签同时出现是假场景
@@ -1360,7 +1365,7 @@ PAGE_DATA['pages/poster/index'] = {
     'tip': '朋友在微信里搜「乡助优选」小程序，填推荐码 8FUJCR 也能找到你',
 }
 
-# 小摊的未配置 + 未绑定态：比例没配时分享位显示「比例待配置」，
+# 小摊的未配置 + 未绑定态：比例没配时分享位显示「配置后可见」，
 # 未绑定时显示「填推荐码」。默认态这两块 UI 都不出现，必须单独出一帧。
 PAGE_DATA['pages/stall-noconfig/index'] = dict(
     PAGE_DATA['pages/distribute/index'],
@@ -1373,11 +1378,16 @@ PAGE_DATA['pages/stall-noconfig/index'] = dict(
     shareGoods=[
         {'goodsId': 3101, 'name': '王秀兰 · 手工晒萝卜干', 'mainImage': '/assets/img/goods-1.png',
          'priceFen': 2560, 'priceText': '25.60', 'love': None, 'loveText': '',
-         'loveLabel': '比例待配置', 'poolRateText': ''},
+         'loveLabel': '配置后可见', 'poolRateText': ''},
     ],
 )
 
-# 故事流空态：所有农户都没在售商品。默认态永远不会走这条分支，
+# 我的·未完善资料态：已授权但没填昵称/头像时，头部应显示「完善资料」而不是「点击登录」
+PAGE_DATA['pages/mine-incomplete/index'] = dict(
+    PAGE_DATA['pages/mine/index'],
+    profileDone=False,
+)
+# 故事流空态：所有农户都没在售商品。
 # 不给第二份数据，「暂时还没有故事」这屏就没人核对过。
 PAGE_DATA['pages/home-empty/index'] = dict(
     PAGE_DATA['pages/home/index'],
@@ -1457,6 +1467,9 @@ EXTRA_STATES = [
     # 小摊未配置 + 未绑定：「比例待配置」「填推荐码」两块只在降级态出现
     ('pages/stall-noconfig/index', '我的小摊·未配置',
      'pages/distribute/index'),
+    # 已授权但没填昵称/头像：头部文案与角色区是另一条分支
+    ('pages/mine-incomplete/index', '我的·未完善资料',
+     'pages/mine/index'),
     # 兑换页两态：提交成功后的结果卡、余额不够起兑的锁定说明，
     # 默认态（有输入框）都渲染不到，不各出一帧等于这两块 UI 永远没被核对过
     ('pages/love-exchange-done/index', '换零钱·已提交',

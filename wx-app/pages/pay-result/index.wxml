@@ -68,6 +68,6 @@
 
   <view class="pr-acts">
     <view class="pr-act ghost" hover-class="pr-act-hover" bindtap="onAgain">再来一单</view>
-    <view class="pr-act primary" hover-class="pr-act-hover" bindtap="onStory">看她的故事</view>
+    <view class="pr-act primary" hover-class="pr-act-hover" bindtap="onStory">看 TA 的故事</view>
   </view>
 </view>

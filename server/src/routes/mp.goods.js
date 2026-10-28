@@ -111,8 +111,9 @@ module.exports = {
           businessType: farmer.businessType,
           desc: '助残农户直供 · 收益直达农户',
           storyEntry: !!farmer.story,
-          // 海报要一句能带走的话：截农户故事开头，比商品标题更像「人」
-          storyBrief: farmer.story ? farmer.story.slice(0, 40) : '',
+          // 海报要一句能带走的话：给完整故事，由客户端按版面截断并补省略号。
+          // 这里先 slice(0,40) 会让海报拿到半句（「6 户残疾」直接断掉）。
+          storyBrief: farmer.story || '',
         },
         // v0.4 社区电商：门店与履约能力（结算页据此决定走自提/配送还是老路径）
         shopId: Number(g.shopId || 0),

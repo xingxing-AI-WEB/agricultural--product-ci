@@ -28,3 +28,7 @@ skills-lock.json
 
 # 本地测试临时目录（测试脚本 / 截图 / 依赖副本，不入库）
 .scratch/
+
+# Python 运行产物（预览渲染脚本）
+__pycache__/
+*.pyc

@@ -25,11 +25,11 @@ const PAD = 60;
 const DPR_CAP = 2;
 
 /**
- * 故事摘要最多 3 行（40rpx 字号约 20 字/行）。
- * 提前按字数截断并补省略号：只靠 CSS line-clamp，部分基础库不画省略号，
- * 会出现「6 户残疾」这种半句硬切。
+ * 故事摘要最多 3 行（40rpx 字号、630rpx 宽，实测约 13–14 字/行，
+ * 40 字就会在第三行被硬切）。提前按 38 字截断并补省略号，
+ * 保证省略号本身落在第 3 行内。
  */
-const QUOTE_MAX = 60;
+const QUOTE_MAX = 38;
 function clipQuote(text) {
   const s = String(text || '').trim();
   return s.length > QUOTE_MAX ? s.slice(0, QUOTE_MAX - 1) + '…' : s;
