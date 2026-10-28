@@ -123,6 +123,24 @@ module.exports = {
     },
   },
 
+  /** 我的商品（购买曝光位时选素材用） */
+  'GET /api/mp/farmer/goods': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const f = ctx.d.farmerSelf;
+      const list = (ctx.d.goods || [])
+        .filter(function (g) { return Number(g.farmerId) === Number(f.farmerId); })
+        .map(function (g) {
+          return {
+            goodsId: g.goodsId, name: g.name, image: g.mainImage || '',
+            priceFen: g.price, priceText: (Number(g.price || 0) / 100).toFixed(2),
+            status: g.status, statusText: Number(g.status) === 1 ? '在售' : '已下架',
+          };
+        });
+      return { list: list, total: list.length };
+    },
+  },
+
   'GET /api/mp/farmer/material-log': {
     auth: 'mp',
     handle: function (ctx) {

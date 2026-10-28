@@ -21,6 +21,15 @@ const ENTRIES = [
     url: '/pages/farmer-income/index',
   },
   {
+    key: 'exposure',
+    name: '曝光位推广',
+    desc: '买故事流推荐位 · 按天/周/月',
+    icon: 'star-gold',
+    bg: '#FDF6E3',
+    color: 'gold',
+    url: '/pages/exposure-buy/index',
+  },
+  {
     key: 'material',
     name: '材料访问记录',
     desc: '谁在何时查看了我的认证材料',

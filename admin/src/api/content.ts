@@ -47,12 +47,43 @@ export interface LeadItem {
   updateTime: string
 }
 
+export interface ExposureOrderItem {
+  id: number
+  orderNo: string
+  farmerId: number
+  shopName: string
+  slot: number
+  slotName: string
+  cycle: string
+  cycleText: string
+  amountFen: number
+  amountText: string
+  status: number
+  statusText: string
+  title: string
+  image: string
+  goodsId: number
+  startText: string
+  endText: string
+  payTimeText: string
+  auditNote: string
+  viewCount: number
+  clickCount: number
+  ctr: number | null
+}
+
 export const exposureApi = {
   list: () => get<{ list: ExposureItem[]; total: number }>('/admin/exposure/list'),
   /** 保存（新增不传 id；编辑未传字段保留旧值——后端按 prev 回退） */
   save: (data: Record<string, unknown>) => post<ExposureItem>('/admin/exposure/save', data),
   toggle: (id: number) => post<ExposureItem>('/admin/exposure/toggle', { id }),
   remove: (id: number) => post<{ ok: boolean }>('/admin/exposure/remove', { id }),
+
+  /** 农户购买的曝光位订单 */
+  orders: (params: Record<string, unknown>) =>
+    get<PageResult<ExposureOrderItem>>('/admin/exposure-order/list', params),
+  auditOrder: (data: { id: number; pass: boolean; note: string }) =>
+    post<ExposureOrderItem>('/admin/exposure-order/audit', data),
 }
 
 export const leadApi = {

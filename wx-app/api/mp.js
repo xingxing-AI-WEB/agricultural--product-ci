@@ -148,6 +148,26 @@ module.exports = {
     return http.get('/api/mp/farmer/material-log');
   },
 
+  /* ---------------- 曝光位售卖（农户购买故事流推荐位） ---------------- */
+  /** 档期位置与天/周/月价格 */
+  getExposureSlots: function () {
+    return http.get('/api/mp/exposure/slots');
+  },
+  /** 我的商品（选素材用） */
+  getFarmerGoods: function () {
+    return http.get('/api/mp/farmer/goods');
+  },
+  /** 我的曝光订单 */
+  getExposureOrders: function () {
+    return http.get('/api/mp/exposure/orders');
+  },
+  createExposureOrder: function (data) {
+    return http.post('/api/mp/exposure/order', data);
+  },
+  payExposureOrder: function (data) {
+    return http.post('/api/mp/exposure/pay', data);
+  },
+
   /* ---------------- v0.4 社区电商：门店 / LBS ---------------- */
   /** 首页「周边好店」：按距离分层返回门店，params 需带 lng/lat */
   getNearbyShops: function (params) {

@@ -792,11 +792,48 @@ PAGE_DATA['pages/farmer-center/index'] = {
     'entries': [
         {'key': 'income', 'name': '收益账单', 'desc': '只读明细 · T+1 人工结算', 'icon': 'wallet',
          'bg': '#E4F1E9', 'color': 'green', 'url': '/pages/farmer-income/index'},
+        {'key': 'exposure', 'name': '曝光位推广', 'desc': '买故事流推荐位 · 按天/周/月',
+         'icon': 'star-gold', 'bg': '#FDF6E3', 'color': 'gold', 'url': '/pages/exposure-buy/index'},
         {'key': 'material', 'name': '材料访问记录', 'desc': '谁在何时查看了我的认证材料', 'icon': 'shield-check',
          'bg': '#E8F1FB', 'color': 'green', 'url': '/pages/farmer-material-log/index'},
         {'key': 'cert', 'name': '认证档案', 'desc': '资料、审核状态与合规说明', 'icon': 'file-text',
          'bg': '#FBEEDD', 'color': 'green', 'url': '/pages/farmer-apply/index'},
     ],
+}
+
+PAGE_DATA['pages/exposure-buy/index'] = {
+    'loading': False, 'failed': False, 'certified': True,
+    'slots': [
+        {'slot': 2, 'name': '第 2 条故事之后', 'prices': {
+            'day': {'fen': 1990, 'text': '19.90'}, 'week': {'fen': 9900, 'text': '99.00'},
+            'month': {'fen': 29900, 'text': '299.00'}}},
+        {'slot': 5, 'name': '第 5 条故事之后', 'prices': {
+            'day': {'fen': 2590, 'text': '25.90'}, 'week': {'fen': 12900, 'text': '129.00'},
+            'month': {'fen': 39900, 'text': '399.00'}}},
+        {'slot': 8, 'name': '第 8 条故事之后', 'prices': {
+            'day': {'fen': 1790, 'text': '17.90'}, 'week': {'fen': 8900, 'text': '89.00'},
+            'month': {'fen': 26900, 'text': '269.00'}}},
+    ],
+    'slot': 2, 'cycle': 'day',
+    'cycles': [{'key': 'day', 'name': '1 天'}, {'key': 'week', 'name': '7 天'}, {'key': 'month', 'name': '30 天'}],
+    'dates': [
+        {'value': '2026-10-28', 'label': '今天 10-28'}, {'value': '2026-10-29', 'label': '明天 10-29'},
+        {'value': '2026-10-30', 'label': '10-30 周五'}, {'value': '2026-10-31', 'label': '10-31 周六'},
+        {'value': '2026-11-01', 'label': '11-01 周日'}, {'value': '2026-11-02', 'label': '11-02 周一'},
+        {'value': '2026-11-03', 'label': '11-03 周二'},
+    ],
+    'dateIndex': 0,
+    'goods': [{'goodsId': 1, 'name': '高山有机番茄 3斤装', 'priceText': '12.80', 'status': 1, 'statusText': '在售'}],
+    'goodsIndex': 0,
+    'orders': [
+        {'orderNo': 'AD1810613468', 'slotName': '第 8 条故事之后', 'status': 2, 'statusText': '投放中',
+         'startText': '2026-10-28', 'endText': '2026-10-28', 'cycleText': '天', 'amountText': '17.90',
+         'viewCount': 128, 'clickCount': 9, 'auditNote': ''},
+        {'orderNo': 'AD1810547142', 'slotName': '第 2 条故事之后', 'status': 1, 'statusText': '待审核',
+         'startText': '2026-10-29', 'endText': '2026-10-29', 'cycleText': '天', 'amountText': '19.90',
+         'viewCount': 0, 'clickCount': 0, 'auditNote': ''},
+    ],
+    'totalText': '19.90', 'creating': False,
 }
 
 # 农户中心·审核中：认证进度条只在 status=0 时出现「审核中」这一态
@@ -1515,6 +1552,7 @@ PAGE_LABELS = {
     'pages/address-edit/index': '编辑地址', 'pages/message/index': '消息中心',
     'pages/farmer-center/index': '农户中心', 'pages/farmer-apply/index': '农户认证',
     'pages/farmer-income/index': '收益账单', 'pages/farmer-material-log/index': '材料访问记录',
+    'pages/exposure-buy/index': '曝光位推广',
     'pages/distribute/index': '我的小摊',
     'pages/love/index': '我的爱心',
     'pages/love-exchange/index': '换零钱',

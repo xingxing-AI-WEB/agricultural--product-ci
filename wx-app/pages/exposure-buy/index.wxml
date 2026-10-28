@@ -1,0 +1,103 @@
+<view class="page">
+  <nav-bar mode="title" title="曝光位推广" back="{{true}}" bg="#FFFFFF" />
+
+  <view wx:if="{{loading}}" class="eb-body">
+    <view class="eb-sk sk"></view>
+    <view class="eb-sk sk"></view>
+  </view>
+
+  <view wx:elif="{{failed}}" class="eb-body">
+    <empty icon="warn" iconColor="ink3" text="加载失败" desc="请检查网络后重试" actionText="重新加载" bind:action="load" />
+  </view>
+
+  <view wx:elif="{{!certified}}" class="eb-body">
+    <view class="eb-lock">
+      <view class="eb-lock-t">认证通过后才能购买曝光位</view>
+      <view class="eb-lock-d">曝光位只对已认证的助残农户开放，认证通过后可在故事流推荐自己的商品。</view>
+      <view class="eb-lock-btn" bindtap="onGoCert">去完成农户认证</view>
+    </view>
+  </view>
+
+  <block wx:else>
+    <view class="eb-body">
+      <view class="eb-intro">
+        <view class="eb-intro-t">让更多人看到你的山货</view>
+        <view class="eb-intro-d">购买后卡片会出现在故事流固定推荐位，带「推广」标识；提交后由运营审核素材，通过后按档期投放。</view>
+      </view>
+
+      <view class="eb-card">
+        <view class="eb-card-t">1. 选推荐位</view>
+        <view class="eb-slots">
+          <view
+            wx:for="{{slots}}"
+            wx:key="slot"
+            class="eb-slot {{slot === item.slot ? 'on' : ''}}"
+            data-pos="{{item.slot}}"
+            bindtap="onSlot"
+          >
+            <view class="eb-slot-name">{{item.name}}</view>
+            <view class="eb-slot-price">¥{{item.prices.day.text}}/天起</view>
+          </view>
+        </view>
+
+        <view class="eb-sub">2. 选周期</view>
+        <view class="eb-chips">
+          <view
+            wx:for="{{cycles}}"
+            wx:key="key"
+            class="eb-chip {{cycle === item.key ? 'on' : ''}}"
+            data-cycle="{{item.key}}"
+            bindtap="onCycle"
+          >{{item.name}}</view>
+        </view>
+
+        <view class="eb-sub">3. 开始日期</view>
+        <picker mode="selector" range="{{dates}}" range-key="label" value="{{dateIndex}}" bindchange="onDate">
+          <view class="eb-pick">{{dates[dateIndex].label}}<text class="eb-pick-arr">›</text></view>
+        </picker>
+
+        <view class="eb-sub">4. 投放商品</view>
+        <picker wx:if="{{goods.length}}" mode="selector" range="{{goods}}" range-key="name" value="{{goodsIndex}}" bindchange="onGoods">
+          <view class="eb-pick">{{goods[goodsIndex].name}} · ¥{{goods[goodsIndex].priceText}}<text class="eb-pick-arr">›</text></view>
+        </picker>
+        <view wx:else class="eb-tip">还没有在售商品，先去上架一个再来投放。</view>
+      </view>
+
+      <view class="eb-note">
+        <view class="eb-note-p">· 同一推荐位同一时段只卖一单，冲突会直接拦截。</view>
+        <view class="eb-note-p">· 支付后进入运营审核；素材不合规会被驳回，修改后可重新下单。</view>
+        <view class="eb-note-p">· 到期自动下刊，无需手动操作。</view>
+      </view>
+
+      <view class="eb-my">
+        <view class="eb-my-t">我的曝光位</view>
+        <view wx:if="{{!orders.length}}" class="eb-my-empty">还没有购买记录，选好位置和档期就能下单。</view>
+        <view wx:for="{{orders}}" wx:key="orderNo" class="eb-order">
+          <view class="eb-order-hd">
+            <view class="eb-order-slot">{{item.slotName}}</view>
+            <view class="eb-order-status eb-st-{{item.status}}">{{item.statusText}}</view>
+          </view>
+          <view class="eb-order-meta">{{item.startText}} ~ {{item.endText}} · {{item.cycleText}}</view>
+          <view class="eb-order-ft">
+            <view class="eb-order-amt">¥{{item.amountText}}</view>
+            <view wx:if="{{item.status === 0}}" class="eb-order-pay" data-no="{{item.orderNo}}" bindtap="onPay">去支付</view>
+            <view wx:elif="{{item.auditNote}}" class="eb-order-note">{{item.auditNote}}</view>
+            <view wx:else class="eb-order-eff">{{item.viewCount}} 曝光 · {{item.clickCount}} 点击</view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view class="eb-bar safe-bottom-bar">
+      <view class="eb-bar-l">
+        <view class="eb-bar-lb">应付</view>
+        <view class="eb-bar-amt serif">¥{{totalText}}</view>
+      </view>
+      <view class="btn btn-green eb-bar-btn {{creating || !goods.length ? 'btn-disabled' : ''}}" bindtap="onCreatePay">
+        {{creating ? '支付中…' : '微信支付'}}
+      </view>
+    </view>
+  </block>
+
+  <view class="pb-bar"></view>
+</view>

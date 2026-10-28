@@ -1467,6 +1467,95 @@ const routes = {
     page.list = page.list.map(farmerIncomeRow);
     return ok(Object.assign({ certified: true, summary: summary, settleText: config.FARMER.SETTLE_TEXT }, page));
   },
+  'GET /api/mp/farmer/goods': function () {
+    const d = load();
+    const f = d.farmerSelf;
+    return ok({
+      list: d.goods.filter(function (g) { return Number(g.farmerId) === Number(f.farmerId); }).map(function (g) {
+        return {
+          goodsId: g.goodsId, name: g.name, image: g.mainImage || '',
+          priceFen: g.price, priceText: (Number(g.price || 0) / 100).toFixed(2),
+          status: g.status, statusText: Number(g.status) === 1 ? '在售' : '已下架',
+        };
+      }),
+    });
+  },
+  'GET /api/mp/exposure/slots': function () {
+    const prices = { 2: [1990, 9900, 29900], 5: [2590, 12900, 39900], 8: [1790, 8900, 26900] };
+    const list = [2, 5, 8].map(function (slot) {
+      const p = prices[slot];
+      return {
+        slot: slot, name: '第 ' + slot + ' 条故事之后',
+        prices: {
+          day: { fen: p[0], text: (p[0] / 100).toFixed(2) },
+          week: { fen: p[1], text: (p[1] / 100).toFixed(2) },
+          month: { fen: p[2], text: (p[2] / 100).toFixed(2) },
+        },
+      };
+    });
+    return ok({ list: list });
+  },
+  'GET /api/mp/exposure/orders': function () {
+    const d = load();
+    const f = d.farmerSelf;
+    const statusText = { 0: '待支付', 1: '待审核', 2: '投放中', 3: '已驳回', 4: '已结束' };
+    const list = (d.exposures || []).filter(function (x) {
+      return x.ad && Number(x.farmerId) === Number(f.farmerId);
+    }).map(function (x) {
+      return {
+        orderNo: x.orderNo, slotName: '第 ' + x.slot + ' 条故事之后',
+        status: x.status, statusText: statusText[x.status] || '',
+        startText: x.startText || '', endText: x.endText || '',
+        cycleText: { day: '天', week: '周', month: '月' }[x.cycle] || '',
+        amountText: (Number(x.amountFen || 0) / 100).toFixed(2),
+        viewCount: x.viewCount || 0, clickCount: x.clickCount || 0, auditNote: x.auditNote || '',
+      };
+    });
+    return ok({ list: list, total: list.length });
+  },
+  'POST /api/mp/exposure/order': function (q) {
+    const d = load();
+    const f = d.farmerSelf;
+    if (Number(f.certStatus) !== 1) return fail(40030, '认证通过后才能购买曝光位');
+    const goods = d.goods.filter(function (g) {
+      return Number(g.goodsId) === Number(q.goodsId) && Number(g.farmerId) === Number(f.farmerId);
+    })[0];
+    if (!goods) return fail(40071, '请选择自己名下的商品');
+    const days = { day: 1, week: 7, month: 30 }[q.cycle] || 1;
+    const startAt = new Date(String(q.startDate) + 'T00:00:00').getTime();
+    const endAt = startAt + days * 86400000 - 1;
+    const conflict = (d.exposures || []).some(function (x) {
+      return x.ad && Number(x.slot) === Number(q.slot) && [0, 1, 2].indexOf(Number(x.status)) > -1
+        && !(Number(x.endAt) < startAt || Number(x.startAt) > endAt);
+    });
+    if (conflict) return fail(40072, '该推荐位这个时段已被预订，请换位置或换日期');
+    const id = (d.exposures || []).reduce(function (m, x) { return Math.max(m, Number(x.id) || 0); }, 0) + 1;
+    const prices = { 2: [1990, 9900, 29900], 5: [2590, 12900, 39900], 8: [1790, 8900, 26900] };
+    const row = {
+      id: id, ad: true, farmerId: f.farmerId, shopName: f.name || '',
+      slot: Number(q.slot), orderNo: 'AD' + String(Date.now()).slice(-9) + q.slot,
+      cycle: q.cycle, amountFen: prices[q.slot][{ day: 0, week: 1, month: 2 }[q.cycle] || 0],
+      status: 0, startAt: startAt, endAt: endAt, enabled: false,
+      title: goods.name, image: goods.mainImage || '', linkType: 'goods', linkValue: String(goods.goodsId),
+      viewCount: 0, clickCount: 0, auditNote: '', payTime: 0,
+    };
+    d.exposures.push(row);
+    save();
+    return ok({ orderNo: row.orderNo, id: row.id, amountText: (row.amountFen / 100).toFixed(2), statusText: '待支付' });
+  },
+  'POST /api/mp/exposure/pay': function (q) {
+    const d = load();
+    const f = d.farmerSelf;
+    const row = (d.exposures || []).filter(function (x) {
+      return x.ad && x.orderNo === q.orderNo && Number(x.farmerId) === Number(f.farmerId);
+    })[0];
+    if (!row) return fail(40401, '订单不存在');
+    if (Number(row.status) !== 0) return fail(40073, '订单当前状态不能支付');
+    row.status = 1;
+    row.payTime = Date.now();
+    save();
+    return ok({ orderNo: row.orderNo, status: 1, statusText: '待审核' });
+  },
   'GET /api/mp/farmer/material-log': function () {
     sweep();
     const d = load();

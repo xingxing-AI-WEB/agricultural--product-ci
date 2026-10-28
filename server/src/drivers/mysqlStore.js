@@ -777,6 +777,11 @@ const SPECS = [
           start_at: x.startAt || 0, end_at: x.endAt || 0,
           view_count: x.viewCount || 0, click_count: x.clickCount || 0,
           create_time: x.createTime || '', update_time: x.updateTime || '',
+          farmer_id: x.farmerId || 0, shop_name: x.shopName || '',
+          slot: x.slot || 0, order_no: x.orderNo || '', cycle: x.cycle || '',
+          amount_fen: x.amountFen || 0, status: x.status === undefined ? 2 : Number(x.status),
+          pay_time: x.payTime || 0, audit_time: x.auditTime || 0,
+          audit_note: x.auditNote || '', ad: x.ad ? 1 : 0,
         };
       },
       from: function (r) {
@@ -787,6 +792,12 @@ const SPECS = [
           startAt: Number(r.start_at), endAt: Number(r.end_at),
           viewCount: Number(r.view_count), clickCount: Number(r.click_count),
           createTime: r.create_time, updateTime: r.update_time,
+          farmerId: Number(r.farmer_id || 0), shopName: r.shop_name || '',
+          slot: Number(r.slot || 0), orderNo: r.order_no || '', cycle: r.cycle || '',
+          amountFen: Number(r.amount_fen || 0),
+          status: r.status === undefined || r.status === null ? 2 : Number(r.status),
+          payTime: Number(r.pay_time || 0), auditTime: Number(r.audit_time || 0),
+          auditNote: r.audit_note || '', ad: !!r.ad,
         };
       },
     },

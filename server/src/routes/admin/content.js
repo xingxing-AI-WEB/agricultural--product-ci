@@ -110,6 +110,27 @@ module.exports = {
     },
   },
 
+  /* ---------------- 曝光位订单（农户购买） ---------------- */
+
+  'GET /api/admin/exposure-order/list': {
+    auth: 'admin',
+    perm: 'content:exposure:view',
+    handle: function (ctx) {
+      const ads = require('../../exposureAds');
+      return Object.assign(ads.adminList(ctx.d, ctx.q), { slots: ads.slotsView() });
+    },
+  },
+
+  'POST /api/admin/exposure-order/audit': {
+    auth: 'admin',
+    perm: 'content:exposure:edit',
+    handle: function (ctx) {
+      const r = require('../../exposureAds').audit(ctx.d, ctx.admin, ctx.q);
+      ctx.save();
+      return r;
+    },
+  },
+
   /* ---------------- 招商线索池 ---------------- */
 
   'GET /api/admin/lead/list': {

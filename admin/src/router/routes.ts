@@ -160,6 +160,12 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '曝光位管理', permission: PERM.CONTENT_EXPOSURE_VIEW },
       },
       {
+        path: 'content/exposure-orders',
+        name: 'content-exposure-orders',
+        component: () => import('@/views/content/exposure-orders.vue'),
+        meta: { title: '曝光位订单', permission: PERM.CONTENT_EXPOSURE_VIEW },
+      },
+      {
         // 拍摄任务（F 批次，2026-10-28）
         path: 'content/shoot',
         name: 'content-shoot',

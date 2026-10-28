@@ -104,34 +104,36 @@ module.exports = {
         })
         .filter(function (s) { return s.goodsCount > 0; });
 
-      // 内容与荣誉（E 批次）：故事流穿插曝光位运营卡
-      // 启用 + 时段内，按 sort 小在前，每 FEED_INTERVAL 张故事卡插一张，剩余追加尾部
+      // 每天不一样：按「用户 + 日期」确定性打散。同一天顺序稳定（刷新不跳），
+      // 跨天自动变化；不用随机数，避免同一用户每次进来都换一批。
+      const dayKey = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      let seed = ((ctx.user ? Number(ctx.user.userId) : 0) * 2654435761 + Number(dayKey)) % 2147483647;
+      for (let i = list.length - 1; i > 0; i--) {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        const j = seed % (i + 1);
+        const t = list[i];
+        list[i] = list[j];
+        list[j] = t;
+      }
+
+      // 故事流两穿插：农户购买的固定推荐位（第 2/5/8 位）+ 运营手工卡（每 3 条）
       const now = Date.now();
+      const ads = require('../exposureAds');
+      const paid = ads.liveCards(ctx.d, now);
+      const paidBySlot = {};
+      paid.forEach(function (x) { paidBySlot[Number(x.slot)] = x; });
+      const usedAd = {};
       const cards = (ctx.d.exposures || [])
         .filter(function (e) {
-          return e.enabled && (!e.startAt || e.startAt <= now) && (!e.endAt || e.endAt >= now);
+          return !e.ad && e.enabled && (!e.startAt || e.startAt <= now) && (!e.endAt || e.endAt >= now);
         })
         .sort(function (a, b) { return a.sort - b.sort; });
       const FEED_INTERVAL = 3;
       const mixed = [];
       let ci = 0;
-      list.forEach(function (item, idx) {
-        mixed.push(item);
-        while (ci < cards.length && idx + 1 === (ci + 1) * FEED_INTERVAL) {
-          const c = cards[ci];
-          mixed.push({
-            cardType: 'exposure',
-            exposureId: c.id,
-            title: c.title,
-            image: c.image,
-            linkType: c.linkType,
-            linkValue: c.linkValue,
-          });
-          c.viewCount = (Number(c.viewCount) || 0) + 1; // 下发即计一次曝光
-          ci++;
-        }
-      });
-      while (ci < cards.length) {
+      let counted = 0;
+
+      const pushManual = function () {
         const c = cards[ci];
         mixed.push({
           cardType: 'exposure',
@@ -141,12 +143,69 @@ module.exports = {
           linkType: c.linkType,
           linkValue: c.linkValue,
         });
-        c.viewCount = (Number(c.viewCount) || 0) + 1;
+        c.viewCount = (Number(c.viewCount) || 0) + 1; // 下发即计一次曝光
         ci++;
-      }
-      if (ci > 0) ctx.save(); // 有曝光计数才落盘
+        counted++;
+      };
+
+      const pushPaid = function (row) {
+        if (!row || usedAd[row.id]) return;
+        mixed.push(ads.cardOf(row));
+        row.viewCount = (Number(row.viewCount) || 0) + 1;
+        usedAd[row.id] = true;
+        counted++;
+      };
+
+      list.forEach(function (item, idx) {
+        mixed.push(item);
+        // 固定推荐位：第 N 条故事之后；没有付费单就不占位
+        pushPaid(paidBySlot[idx + 1]);
+        // 运营卡：保持原节奏，每 3 条故事插一张
+        while (ci < cards.length && (idx + 1) % FEED_INTERVAL === 0 && (idx + 1) / FEED_INTERVAL > ci) {
+          pushManual();
+        }
+      });
+      // 故事不够长时，剩余推荐位与运营卡追加尾部
+      paid.forEach(function (row) { pushPaid(row); });
+      while (ci < cards.length) pushManual();
+      if (counted > 0) ctx.save(); // 有曝光计数才落盘
 
       return { list: mixed, total: list.length };
+    },
+  },
+
+  /** 曝光位售卖：档期价格 */
+  'GET /api/mp/exposure/slots': {
+    handle: function () {
+      return { list: require('../exposureAds').slotsView() };
+    },
+  },
+
+  /** 我的曝光订单 */
+  'GET /api/mp/exposure/orders': {
+    auth: 'mp',
+    handle: function (ctx) {
+      return require('../exposureAds').myOrders(ctx.d, ctx.d.farmerSelf);
+    },
+  },
+
+  /** 下单（待支付） */
+  'POST /api/mp/exposure/order': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const r = require('../exposureAds').createOrder(ctx.d, ctx.d.farmerSelf, ctx.q);
+      ctx.save();
+      return r;
+    },
+  },
+
+  /** 支付（演示支付；接微信商户号后替换 exposureAds.pay 内部实现） */
+  'POST /api/mp/exposure/pay': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const r = require('../exposureAds').pay(ctx.d, ctx.d.farmerSelf, ctx.q.orderNo);
+      ctx.save();
+      return r;
     },
   },
 
