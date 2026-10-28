@@ -116,10 +116,10 @@ async function reachable() {
     const stockBefore = sku.stock;
     // 幂等键带时间戳：避免上一次运行的订单被幂等命中（那样不会扣库存）
     const idempotentKey = 'mysql-smoke-' + Date.now();
-    // v0.4：履约方式必传（到店自提），与 smoke_api / smoke_mock / smoke_fulfill 同口径
+    // 批次 4：履约只剩全国快递（自提已下线，传 1 会被 40008 拒）
     assert.strictEqual(detail.shopId, 1, '商品应挂 1 号门店（结算页据此给履约方式）');
     const order = await call('POST', '/api/mp/order/create', {
-      items: [{ goodsId: 1, skuId: sku.skuId, qty: 2 }], fulfillType: 1, shopId: detail.shopId,
+      items: [{ goodsId: 1, skuId: sku.skuId, qty: 2 }], fulfillType: 2, shopId: detail.shopId,
       idempotentKey: idempotentKey,
     }, mpToken);
     assert.ok(order.orderNo);
@@ -234,8 +234,6 @@ async function reachable() {
         ['platform_ledger', ['reverse_of', 'pay_channel'], '冲正链（缺了重复冲正防护失效）'],
         ['agents', ['referral_code'], '代理邀请码（缺了查重形同虚设）'],
         ['commission_records', ['share_role', 'settle_no'], '份额归属 / 打款凭证号'],
-        ['pickup_records', ['shop_name', 'user_id', 'goods_amount_fen', 'accept_time',
-          'verify_time_ms', 'verify_admin_name'], '核销台账明细（缺了运营端一片空白）'],
         ['admin_users', ['mfa_secret', 'fail_count', 'locked_until', 'password_updated_at'],
           '两步验证与锁定策略'],
       ];
@@ -257,6 +255,19 @@ async function reachable() {
       ok('高风险列全部就位：' + checkedCols + ' 列 / ' + CRITICAL_COLUMNS.length +
         ' 张表（映射与表结构漏一处就红）');
 
+      // 批次 4 反向断言：核销三件套已删（表不该再存在），快递单号列应就位
+      const [legacyTables] = await conn.query(
+        'SELECT COUNT(*) AS n FROM information_schema.`tables` WHERE `table_schema` = ? AND `table_name` = ?',
+        [config.mysql.database, 'pickup_records']
+      );
+      assert.strictEqual(Number(legacyTables[0].n), 0, 'pickup_records 应已随自提下线删除（批次 4）');
+      const [expressCol] = await conn.query(
+        'SELECT COUNT(*) AS n FROM information_schema.`columns` WHERE `table_schema` = ? AND `table_name` = ? AND `column_name` = ?',
+        [config.mysql.database, 'orders', 'express']
+      );
+      assert.strictEqual(Number(expressCol[0].n), 1, 'orders.express 应存在（快递公司 + 运单号 + 轨迹 JSON）');
+      ok('批次 4 落库口径：pickup_records 已删、orders.express 就位');
+
       // 删除类操作必须真的删库：路由层用的是 `d.addresses = d.addresses.filter(...)`
       // 这种「整份替换集合」写法，早期 MySQL 驱动会漏掉删除（删了地址刷新又回来）
       const tmpAddr = await call('POST', '/api/mp/address/save', {
@@ -274,13 +285,13 @@ async function reachable() {
       // 把某个 SKU 的库存压到 1，然后并发下两单，应该只有一单成功
       await conn.query('UPDATE `skus` SET `stock` = 1 WHERE `sku_id` = 201');
       await conn.query('UPDATE `goods` SET `stock` = 1 WHERE `goods_id` = 2');
-      // v0.4：履约方式必传（goodsId 2 挂 2 号门店；自提免配送费，与库存断言无关）
+      // 批次 4：快递单（运费计入实付但库存断言只看成功/失败，不受影响）
       const results = await Promise.all([
         api('POST', '/api/mp/order/create', {
-          items: [{ goodsId: 2, skuId: 201, qty: 1 }], fulfillType: 1, shopId: 2,
+          items: [{ goodsId: 2, skuId: 201, qty: 1 }], fulfillType: 2, shopId: 2,
         }, mpToken),
         api('POST', '/api/mp/order/create', {
-          items: [{ goodsId: 2, skuId: 201, qty: 1 }], fulfillType: 1, shopId: 2,
+          items: [{ goodsId: 2, skuId: 201, qty: 1 }], fulfillType: 2, shopId: 2,
         }, mpToken),
       ]);
       const successCount = results.filter(function (r) { return r.code === 0; }).length;

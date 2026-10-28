@@ -23,6 +23,15 @@ const SCHEMA_FILE = path.join(__dirname, '..', 'sql', 'schema.sql');
 const APP_USER = process.env.DB_APP_USER || 'xz_app';
 const APP_PASSWORD = process.env.DB_APP_PASSWORD || 'xz_app_pwd_2026';
 
+/*
+ * 已废弃表清单：schema.sql 删掉建表语句只对「新库」生效，老库里的残留表不会自己消失
+ * （ensureColumns 的 COLUMN_MIGRATIONS 只加列、从不删表）。这里逐个点名 DROP，
+ * 幂等可重入；新表发布后要把对应表加进来（删表和删集合同样要留痕）。
+ */
+const LEGACY_TABLES = [
+  'pickup_records', // 批次 4（2026-10-27）：自提下线，核销三件套删除
+];
+
 /** 按分号切分 SQL（本项目 schema 里没有存储过程/触发器，简单切分即可） */
 function splitStatements(sql) {
   return sql
@@ -65,6 +74,14 @@ async function main() {
       [config.mysql.database]
     );
     console.log('  建表完成：共 ' + tables[0].n + ' 张表');
+
+    // 老库残留清理：schema 已删的表在老库里不会自动消失（见 LEGACY_TABLES 注释）
+    for (let i = 0; i < LEGACY_TABLES.length; i++) {
+      await conn.query('DROP TABLE IF EXISTS `' + LEGACY_TABLES[i] + '`');
+    }
+    if (LEGACY_TABLES.length) {
+      console.log('  废弃表清理：' + LEGACY_TABLES.join(', ') + '（幂等）');
+    }
 
     if (withAppUser) {
       await conn.query(
