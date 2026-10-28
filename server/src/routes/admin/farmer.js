@@ -132,6 +132,41 @@ module.exports = {
     },
   },
 
+  /**
+   * 代编辑故事文案（F 批次代发布）：农户不会写文案，运营代填后 C 端故事流直接消费。
+   * 商品「代发布」本身已被商品编辑选农户覆盖（平台商品全部由运营代建），
+   * 这里的真缺口只有 story —— 运营端此前完全不可编辑。
+   */
+  'GET /api/admin/farmer/story': {
+    auth: 'admin',
+    perm: 'farmer:farmer:view',
+    handle: function (ctx) {
+      const farmerId = num(ctx.q.farmerId);
+      const f = (ctx.d.farmers || []).filter(function (x) { return x.farmerId === farmerId; })[0];
+      if (!f) throw bizError(40400, '农户不存在');
+      return { farmerId: farmerId, story: f.story || '' };
+    },
+  },
+
+  'POST /api/admin/farmer/story': {
+    auth: 'admin',
+    perm: 'farmer:story:edit',
+    handle: function (ctx) {
+      const farmerId = num(ctx.q.farmerId);
+      const f = (ctx.d.farmers || []).filter(function (x) { return x.farmerId === farmerId; })[0];
+      if (!f) throw bizError(40400, '农户不存在');
+      const story = str(ctx.q.story).trim();
+      if (!story) throw bizError(40001, '请填写故事文案');
+      if (story.length > 500) throw bizError(40001, '故事文案不能超过 500 字');
+      const before = f.story || '';
+      f.story = story;
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '农户管理', '代编辑故事',
+        String(farmerId), f.name, { story: before }, { story: story });
+      ctx.save();
+      return { farmerId: farmerId, story: f.story };
+    },
+  },
+
   'GET /api/admin/farmer/export': {
     auth: 'admin',
     perm: 'farmer:farmer:export',

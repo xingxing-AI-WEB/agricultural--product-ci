@@ -370,6 +370,8 @@ export const PERM = {
   /* ---------------- F 批次 内容与荣誉：拍摄任务流 ---------------- */
   CONTENT_SHOOT_VIEW: 'content:shoot:view',
   CONTENT_SHOOT_EDIT: 'content:shoot:edit',
+  /* ---------------- F 批次 代发布：故事文案代编辑 ---------------- */
+  FARMER_STORY_EDIT: 'farmer:story:edit',
   /* ---------------- v0.4 D5/D7 代理管理 ---------------- */
   AGENT_VIEW: 'agent:agent:view',
   AGENT_SAVE: 'agent:agent:save',
@@ -446,6 +448,7 @@ export const PERMISSION_TREE: PermNode[] = [
           { label: '认证审核', code: PERM.FARMER_AUDIT },
           { label: '导出名单', code: PERM.FARMER_EXPORT },
           { label: '查看认证材料（敏感）', code: PERM.FARMER_MATERIAL_VIEW },
+          { label: '代编辑故事文案（代发布）', code: PERM.FARMER_STORY_EDIT },
         ],
       },
     ],
@@ -608,6 +611,7 @@ export const OPERATOR_PERMISSIONS: string[] = [
   PERM.LEAD_FOLLOW,
   PERM.CONTENT_SHOOT_VIEW,
   PERM.CONTENT_SHOOT_EDIT,
+  PERM.FARMER_STORY_EDIT,
 ]
 
 /* ---------------- v2.0 分账参数配置 / 结算快照 / 爱心值台账 ---------------- */

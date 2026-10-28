@@ -74,6 +74,8 @@ export interface FarmerRow {
   disabilityCardNo: string
   materialDeleted: boolean
   materials: { type: string; name: string; url: string }[]
+  /** 故事文案（F 批次代发布可编辑；C 端故事流消费），种子未给 = 空 */
+  story?: string
 }
 export interface BannerRow {
   id: number

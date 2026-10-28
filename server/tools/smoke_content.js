@@ -230,6 +230,24 @@ function waitHealthy(timeoutMs) {
     ok('作废→删除 / 状态筛选');
 
     console.log('========================================================');
+    console.log('⑦ 代发布·故事文案代编辑（F 批次）');
+
+    const storyMiss = await api('POST', '/api/admin/farmer/story', { farmerId: 999, story: 'x' }, adminToken);
+    assert.strictEqual(storyMiss.code, 40400, '农户不存在应 40400');
+    const storyEmpty = await api('POST', '/api/admin/farmer/story', { farmerId: 1, story: '  ' }, adminToken);
+    assert.strictEqual(storyEmpty.code, 40001, '空文案应 40001');
+    const storyOk = await call('POST', '/api/admin/farmer/story', {
+      farmerId: 1, story: '李大哥因工致残后回乡务农，如今果园挂果满枝，等一场好收成。',
+    }, adminToken);
+    assert.ok(storyOk.story.indexOf('等一场好收成') > -1, '代编辑应生效');
+    // C 端故事流回读：代编辑的文案要能被首页消费
+    const feedRead = await call('GET', '/api/mp/story/feed', null, adminToken);
+    const s1 = feedRead.list.filter(function (c) { return c.cardType === 'story'; })
+      .filter(function (s) { return s.farmerId === 1; })[0];
+    assert.ok(s1 && s1.story.indexOf('等一场好收成') > -1, 'C 端故事流应读到代编辑后的文案');
+    ok('代编辑故事：校验 40400/40001 + 写入生效 + C 端 feed 回读');
+
+    console.log('========================================================');
     console.log('全部通过 ✅  共 ' + passed + ' 项断言');
     process.exit(0);
   } catch (e) {

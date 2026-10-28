@@ -2645,6 +2645,27 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       return ok({ ok: true }) as MockResult<T>
     }
 
+    // ---- 内容与荣誉（F 批次）：代发布·故事文案代编辑 ----
+    case 'GET /farmer/story': {
+      const deny = need('farmer:farmer:view')
+      if (deny) return deny as MockResult<T>
+      const f = db.farmers.find((x) => x.id === num((data as Record<string, unknown>).farmerId ?? params.farmerId))
+      if (!f) return fail(40400, '农户不存在') as MockResult<T>
+      return ok({ farmerId: f.id, story: f.story ?? '' }) as MockResult<T>
+    }
+    case 'POST /farmer/story': {
+      const deny = need('farmer:story:edit')
+      if (deny) return deny as MockResult<T>
+      const payload = data as Record<string, unknown>
+      const f = db.farmers.find((x) => x.id === Number(payload.farmerId))
+      if (!f) return fail(40400, '农户不存在') as MockResult<T>
+      const story = str(payload.story ?? '').trim()
+      if (!story) return fail(40001, '请填写故事文案') as MockResult<T>
+      if (story.length > 500) return fail(40001, '故事文案不能超过 500 字') as MockResult<T>
+      f.story = story
+      return ok({ farmerId: f.id, story: f.story }) as MockResult<T>
+    }
+
     default:
       return fail(40400, `Mock 未实现的接口：${m} ${path}`) as MockResult<T>
   }

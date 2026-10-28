@@ -48,4 +48,9 @@ export const farmerApi = {
   material: (farmerId: number, type: string) =>
     get<{ type: string; name: string; url: string }>('/admin/farmer/material', { farmerId, type }),
   exportList: () => get<ExportPayload>('/admin/farmer/export'),
+  /** 拉当前故事文案（详情接口不返回 story，编辑弹窗单独取） */
+  getStory: (farmerId: number) => get<{ farmerId: number; story: string }>('/admin/farmer/story', { farmerId }),
+  /** 代编辑故事文案（F 批次代发布）：写入 farmers.story，C 端故事流直接消费 */
+  saveStory: (data: { farmerId: number; story: string }) =>
+    post<{ farmerId: number; story: string }>('/admin/farmer/story', data),
 }

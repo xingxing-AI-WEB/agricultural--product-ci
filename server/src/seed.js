@@ -442,6 +442,7 @@ const ROLES = [
       'shop:shop:view', 'shop:shop:save', 'shop:shop:status',
       'content:exposure:view', 'content:exposure:edit', 'lead:view', 'lead:follow',
       'content:shoot:view', 'content:shoot:edit',
+      'farmer:story:edit',
     ],
   },
   {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { farmerApi, type FarmerDetail } from '@/api/farmer'
@@ -46,6 +46,39 @@ async function viewMaterial(type: string): Promise<void> {
   }
 }
 
+/* ---------------- 代编辑故事文案（F 批次代发布） ---------------- */
+
+const storyDialog = reactive({
+  visible: false,
+  saving: false,
+  story: '',
+})
+
+async function onEditStory(): Promise<void> {
+  try {
+    const res = await farmerApi.getStory(farmerId.value)
+    storyDialog.story = res.story
+    storyDialog.visible = true
+  } catch {
+    /* 404 由 request 层提示 */
+  }
+}
+
+async function onStorySubmit(): Promise<void> {
+  if (!storyDialog.story.trim()) {
+    ElMessage.warning('请填写故事文案')
+    return
+  }
+  storyDialog.saving = true
+  try {
+    await farmerApi.saveStory({ farmerId: farmerId.value, story: storyDialog.story.trim() })
+    ElMessage.success('已保存，小程序首页故事流即时生效')
+    storyDialog.visible = false
+  } finally {
+    storyDialog.saving = false
+  }
+}
+
 onMounted(load)
 </script>
 
@@ -53,6 +86,7 @@ onMounted(load)
   <div v-loading="loading" class="page">
     <PanelCard>
       <template #extra>
+        <el-button v-perm="PERM.FARMER_STORY_EDIT" type="primary" plain @click="onEditStory">代编辑故事</el-button>
         <el-button @click="router.back()">返回</el-button>
       </template>
       <div v-if="detail" class="head">
@@ -146,6 +180,25 @@ onMounted(load)
         description="本次查看已记录操作人 / IP / 地点 / 时间 / 对象 / 类型 / 用途，农户可查询。"
         style="margin-top: 12px"
       />
+    </el-dialog>
+
+    <el-dialog v-model="storyDialog.visible" title="代编辑故事文案" width="560px">
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        title="代发布说明"
+        description="文案由运营代农户撰写，保存后小程序首页故事流即时生效；每次修改都会留痕到操作日志。"
+        style="margin-bottom: 14px"
+      />
+      <el-input
+        v-model="storyDialog.story" type="textarea" :rows="6" maxlength="500" show-word-limit
+        placeholder="讲讲这位农户的故事：为什么种、种什么、怎么卖…"
+      />
+      <template #footer>
+        <el-button @click="storyDialog.visible = false">取消</el-button>
+        <el-button type="primary" :loading="storyDialog.saving" @click="onStorySubmit">保存</el-button>
+      </template>
     </el-dialog>
   </div>
 </template>
