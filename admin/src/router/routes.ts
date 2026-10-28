@@ -58,16 +58,18 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '农户详情', permission: PERM.FARMER_VIEW, hidden: true },
       },
       {
+        // v2 小程序无门店浏览（菜单已隐藏），页面保留：快递费/起送额仍在门店数据上
         path: 'shop',
         name: 'shop',
         component: () => import('@/views/shop/index.vue'),
-        meta: { title: '门店管理', permission: PERM.SHOP_VIEW },
+        meta: { title: '门店管理', permission: PERM.SHOP_VIEW, hidden: true },
       },
       {
+        // v2 无代理界面（菜单已隐藏），区域代理 2% 仅是资金口径，数据不动
         path: 'agent',
         name: 'agent',
         component: () => import('@/views/agent/index.vue'),
-        meta: { title: '代理管理', permission: PERM.AGENT_VIEW },
+        meta: { title: '代理管理', permission: PERM.AGENT_VIEW, hidden: true },
       },
       {
         path: 'finance',
@@ -76,10 +78,11 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '资金台账', permission: PERM.LEDGER_VIEW },
       },
       {
+        // v2 首页是故事流，Banner/内容暂无 C 端展示位（菜单已隐藏），合规审核页保留
         path: 'charity',
         name: 'charity',
         component: () => import('@/views/charity/index.vue'),
-        meta: { title: '助残专区', permission: PERM.CHARITY_BANNER_VIEW },
+        meta: { title: '助残专区', permission: PERM.CHARITY_BANNER_VIEW, hidden: true },
       },
       {
         path: 'stats',
