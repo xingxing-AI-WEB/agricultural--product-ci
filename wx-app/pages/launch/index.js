@@ -2,7 +2,8 @@
  * 乡善集 · 启动页
  * 用户点击进入小程序（冷启动）时：播放 0.9s“叮咚”音效，
  * 标题“乡善集”→ 圆形 logo → 副标题“一起做公益”自上而下依次淡入；
- * 动画结束后自动进入首页，点击任意位置可跳过。
+ * 点击「一起做公益」胶囊（或任意位置）进入故事流，自动播放第一位残疾人农户的故事，
+ * 动画结束后也自动进入，点击可跳过。
  */
 
 Page({
@@ -36,8 +37,10 @@ Page({
     }
   },
 
-  /** 点击任意位置跳过 */
+  /** 点击任意位置跳过（含「一起做公益」胶囊）→ 进入故事流 */
   skip() {
+    const track = require('../../utils/track');
+    track.track('launch_to_story', {}, 'launch');
     this.goHome();
   },
 
@@ -45,6 +48,7 @@ Page({
     if (this.data._leaving) return;
     this.data._leaving = true;
     this.cleanup();
+    // 首页即故事流：进入即自动播放第一位残疾人农户的故事
     wx.switchTab({
       url: '/pages/home/index',
     });

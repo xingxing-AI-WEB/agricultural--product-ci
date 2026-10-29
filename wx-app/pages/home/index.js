@@ -3,8 +3,8 @@
  *
  * 设计红线（客户原话「怎么简单怎么来」）：
  *   - 首屏不要分类导航、不要搜索框、不要活动 banner
- *   - 打开就是一条故事，故事下面两个按钮：「我也来卖」「看看她的店」
- *   - 不做主动找货的路径，流量只走「故事 → 她的店 → 下单」和分享裂变
+ *   - 打开就是一条故事，故事下面两个按钮：「我来帮」「分享爱」
+ *   - 不做主动找货的路径，流量只走「故事 → 我来帮(她的店) → 下单」和「分享爱」裂变
  *
  * 素材现状：农户没有视频，先用「商品主图 + 字幕 + 分段进度」做出分镜感。
  * 视频通道已经埋好（见 config.STORY_VIDEO 的注释），开关默认关闭：
@@ -316,18 +316,19 @@ Page({
     // linkType none：纯品牌曝光，只打点不跳转
   },
 
-  /** 看看她的店 */
-  onVisit: function () {
+  /** 我来帮：去 TA 的店，用一份下单 / 支持表达关爱 */
+  onHelp: function () {
     const cur = this.data.current;
     if (!cur) return;
-    track.track('story_to_shop', { farmerId: cur.farmerId }, 'home');
+    track.track('story_to_help', { farmerId: cur.farmerId }, 'home');
     wx.navigateTo({ url: '/pages/farmer-story/index?farmerId=' + cur.farmerId });
   },
 
-  /** 我也来卖：进我的分销（未开通的走开通引导） */
-  onSell: function () {
-    track.track('story_to_sell', {}, 'home');
-    wx.navigateTo({ url: '/pages/distribute/index' });
+  /** 分享爱：生成「一起做公益」海报，把这份爱分享给更多人 */
+  onShare: function () {
+    const cur = this.data.current;
+    track.track('story_to_share', { farmerId: cur ? cur.farmerId : 0 }, 'home');
+    wx.navigateTo({ url: '/pages/poster/index' });
   },
 
   onRetry: function () {

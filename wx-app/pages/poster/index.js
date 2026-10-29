@@ -450,7 +450,7 @@ Page({
     const base = '/pages/goods-detail/index?goodsId=' + d.goodsId;
     track.track('poster_share', { goodsId: d.goodsId }, 'poster');
     return {
-      title: d.quote ? d.quote.slice(0, 24) : d.name,
+      title: '一起做公益｜' + (d.quote ? d.quote.slice(0, 18) : d.name),
       path: d.inviteCode ? base + '&inviteCode=' + d.inviteCode : base,
       imageUrl: this._tempPath || d.mainImage || '',
     };

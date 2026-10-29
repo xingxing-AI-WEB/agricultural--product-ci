@@ -113,7 +113,7 @@
 
   <!-- 两个按钮，仅此两个 -->
   <view class="acts">
-    <view class="act ghost" hover-class="act-hover" bindtap="onSell">我也来卖</view>
-    <view class="act primary" hover-class="act-hover" bindtap="onVisit">看看 TA 的店</view>
+    <view class="act primary" hover-class="act-hover" bindtap="onHelp">我来帮</view>
+    <view class="act ghost" hover-class="act-hover" bindtap="onShare">分享爱</view>
   </view>
 </view>

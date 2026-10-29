@@ -1,5 +1,5 @@
 <view class="page">
-  <nav-bar mode="title" title="生成海报" back="{{true}}" bg="#F6F2E9" />
+  <nav-bar mode="title" title="一起做公益" back="{{true}}" bg="#F6F2E9" />
 
   <view wx:if="{{loading}}" class="ps-stage">
     <view class="ps-card ps-card-loading sk"></view>

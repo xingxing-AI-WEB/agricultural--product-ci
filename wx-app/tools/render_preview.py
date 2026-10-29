@@ -1730,7 +1730,7 @@ PAGE_LABELS = {
     'pages/shop-list/index': '门店列表', 'pages/shop-detail/index': '门店详情',
     'pages/search/index': '搜索',
     'pages/order-confirm/index': '确认订单', 'pages/pay-result/index': '支付成功·助农凭证',
-    'pages/poster/index': '生成海报',
+    'pages/poster/index': '一起做公益',
     'pages/order-list/index': '我的订单',
     'pages/order-detail/index': '订单详情', 'pages/refund-apply/index': '申请售后',
     'pages/farmer-list/index': '助残专区',
