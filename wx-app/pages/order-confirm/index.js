@@ -419,6 +419,34 @@ Page({
     auth
       .ensureLogin()
       .then(function () {
+        const byShop = {};
+        self.data.items.forEach(function (i) {
+          const sid = Number(i.shopId || 0);
+          if (!byShop[sid]) byShop[sid] = [];
+          byShop[sid].push({ goodsId: i.goodsId, skuId: i.skuId, qty: i.qty });
+        });
+        const shopIds = Object.keys(byShop);
+        // 跨店：按 shopId 拆单，批量下单 + 批量支付
+        if (shopIds.length > 1) {
+          const groups = shopIds.map(function (sid) {
+            return {
+              shopId: Number(sid), fulfillType: self.data.fulfillType,
+              addressId: self.data.address ? self.data.address.addressId : undefined,
+              items: byShop[sid],
+            };
+          });
+          return api.createOrderBatch({ groups: groups, idempotentKey: self._idempotentKey, remark: self.data.remark })
+            .then(function (r) {
+              const nos = (r.orders || []).map(function (o) { return o.orderNo; });
+              return api.payOrderBatch({ orderNos: nos }).then(function () { return { __done: true, count: nos.length }; });
+            })
+            .then(function (r) {
+              self.setData({ submitting: false });
+              wx.showToast({ title: '已拆为 ' + r.count + ' 单并支付', icon: 'success' });
+              wx.redirectTo({ url: '/pages/order-list/index' });
+              return { __done: true };
+            });
+        }
         const payload = {
           items: self.data.items.map(function (i) {
             return { goodsId: i.goodsId, skuId: i.skuId, qty: i.qty };
@@ -435,6 +463,7 @@ Page({
         return api.createOrder(payload);
       })
       .then(function (res) {
+        if (res && res.__done) return null;
         track.track('order_submit', {
           orderNo: res.orderNo,
           payAmount: res.payAmount,
@@ -444,6 +473,7 @@ Page({
         return self.mockPayOrRealPay(res);
       })
       .then(function (orderNo) {
+        if (!orderNo) return;
         self.setData({ submitting: false });
         // 支付完成先进「助农凭证」：这一屏是整套体验的收口（原型 v2），
         // 直接甩到订单详情等于把「我帮到了一个人」这句话吞掉。
