@@ -30,8 +30,15 @@
 - [ ] **A3 WX_SECRET 配置**（代码侧已完成，2026-10-28：多用户改造落地）
   - ~~现状~~ 已解决：登录曾是单用户模型（`d.user` 单实体，后登录覆盖前者 openid，所有人共用 userId=1 的数据）。已改造为多用户：`mp_users` 变真集合、openid ↔ 用户一一对应、建号/认领/数据隔离，见 `smoke_security` ⑥ 段 3 项新断言。
   - 待办：
-    - [ ] 微信公众平台拿 AppSecret 填入生产 `.env`（本机 `server/.env` 的 `WX_SECRET` 仍留空 = 继续演示模式）
+    - [x] 微信公众平台拿 AppID / AppSecret 并校验配对（2026-10-29）
+      - 正式 appid：`wx6a9e9106e5a638eb`；已同步到 `wx-app/project.config.json`、`server/.env`、`server/.env.example`。
+      - 用无效 code 探测 `jscode2session` 返回 `40029 invalid code`（不是 `40125 invalid appsecret`），说明 appid 与 secret 配对有效。
+    - [ ] 生产 `.env` 填 `WX_SECRET`（密钥不入库；本机 `server/.env` 保持空值 = 继续演示模式，避免 smoke 测试的固定 code 失效）
+      - [x] 已准备本机 git-ignored 片段 `server/.env.production.wechat`（含 `WX_APPID` / `WX_SECRET`）；部署时把两行合并进服务器 `.env` 后重启。
+      - [x] 服务端真实登录路径已验证（临时注入环境变量）：`health.wxLogin = wechat-code2session`；无效 code 返回 `40100 登录凭证已失效`，不再落 500。
+      - [ ] 合并到服务器 `.env` → 重启 → 健康检查确认 `wechat-code2session`。
     - [ ] 真机验证：不同微信登录 → 各自 userId（健康检查 `wxLogin` 字段显示 `code2session` 即已生效）
+      - 两个微信各登录一次后，在服务器执行 `node tools/check_wx_login.js`：脚本只读校验「真实 openid ≥ 2、userId 不重复、openid 不重复」。
 
 - [x] **A4 生产数据库 MySQL 落地**（2026-10-28 完成）
   - 本机已落地：`server/.env` 配置 MySQL（root@127.0.0.1），`setup_mysql.js` 建库 38 张 + 种子，`smoke_mysql` 21 项全绿（修复其未跟上批次 4 快递口径的两处 `fulfillType:1`，新增批次 4 反向断言），`audit_roundtrip` 一致性审计通过。
@@ -73,7 +80,7 @@
 ## E. 不阻塞的小尾巴
 
 - [ ] `wx-app/config/index.js` 的 `STORY_VIDEO.enabled` 上视频素材时置 true（页面代码已就绪）
-- [ ] `wx-app/tools/shoot_preview.py` 逐页截图回归（需 playwright）
+- [x] `wx-app/tools/shoot_preview.py` 逐页截图回归（2026-10-29：Chrome headless，52 帧通过；原「需 playwright」记录有误）
 - [ ] 云服务器跑一轮 `node tools/smoke_mysql.js` 确认生产库口径
 
 ---

@@ -14,7 +14,7 @@
           wx:key="goodsId"
           goods="{{item}}"
           from="farmer_goods"
-          bind:tap="onGoodsTap"
+          bind:cardtap="onGoodsTap"
         />
       </view>
       <view wx:if="{{loading}}" class="gl-tip">正在加载…</view>

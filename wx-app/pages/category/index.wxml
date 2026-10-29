@@ -35,7 +35,7 @@
               wx:key="goodsId"
               goods="{{item}}"
               from="category"
-              bind:tap="onGoodsTap"
+              bind:cardtap="onGoodsTap"
               bind:add="onGoodsAdd"
             />
           </view>

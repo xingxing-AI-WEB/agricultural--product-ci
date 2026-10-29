@@ -3,8 +3,12 @@
   <view class="mine-head" style="padding-top:{{statusBarHeight + 12}}px">
     <view class="mine-user" bindtap="onLoginTap">
       <view class="mine-av">
-        <image wx:if="{{avatarUrl}}" class="mine-av-img" src="{{avatarUrl}}" mode="aspectFill" />
+        <image wx:if="{{avatarUrl}}" class="mine-av-img" src="{{avatarUrl}}" mode="aspectFill" binderror="onAvatarError" />
         <view wx:else class="ic ic-user-white mine-av-ic"></view>
+        <!-- 没有头像时给一个可点的「设置」徽标：微信已不能静默拿头像，必须用户主动选 -->
+        <view wx:if="{{!avatarUrl}}" class="mine-av-set">
+          <view class="ic ic-camera-white mine-av-set-ic"></view>
+        </view>
       </view>
       <view class="mine-user-info">
         <view class="mine-nm">{{profileDone ? profile.nickname : '完善资料'}}</view>
@@ -23,13 +27,19 @@
     </view>
 
     <view class="mine-stat">
-      <view class="mine-stat-it">
+      <view class="mine-stat-it mine-stat-it-link" bindtap="onLoveOrderTap">
         <view class="mine-stat-n serif">{{profile ? profile.loveOrderCount : '-'}}</view>
-        <view class="mine-stat-l">爱心订单</view>
+        <view class="mine-stat-l">
+          爱心订单
+          <view class="ic ic-chevron-right-white mine-stat-arr"></view>
+        </view>
       </view>
-      <view class="mine-stat-it">
+      <view class="mine-stat-it mine-stat-it-link" bindtap="onCouponTap">
         <view class="mine-stat-n serif">{{profile ? profile.couponCount : '-'}}</view>
-        <view class="mine-stat-l">购物券</view>
+        <view class="mine-stat-l">
+          购物券
+          <view class="ic ic-chevron-right-white mine-stat-arr"></view>
+        </view>
       </view>
       <view class="mine-stat-it mine-stat-it-link" bindtap="onLoveTap">
         <view class="mine-stat-n serif">{{loveText}}</view>

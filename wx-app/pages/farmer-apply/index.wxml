@@ -98,7 +98,7 @@
       <!-- 认证材料 -->
       <view class="fa-card">
         <view class="fa-card-t">认证材料</view>
-        <view class="fa-card-sub">仅用于助残身份核验，不采集身份证号 / 残疾证号</view>
+        <view class="fa-card-sub">仅用于助残身份与食品类目合规核验，不采集身份证号 / 残疾证号</view>
 
         <view wx:for="{{materialRows}}" wx:key="key" class="fa-mat fa-mat-{{item.state}}">
           <view class="fa-mat-thumb">
@@ -128,11 +128,11 @@
           </view>
         </view>
 
-        <view class="fa-mat-tip">支持 JPG / PNG，单张不超过 5MB；提交后由审核人员在校验期间查看，通过 24 小时内删除。</view>
+        <view class="fa-mat-tip">支持 JPG / PNG，单张不超过 5MB；身份证/残疾证通过 24 小时内删除，食品/生鲜资质保留存档。</view>
 
         <view wx:if="{{cert.materialDeleted}}" class="fa-mat-deleted">
           <view class="ic ic-shield-check-green fa-mat-deleted-ic"></view>
-          <text>认证已通过，证件类材料已按合规要求于 24 小时内删除。</text>
+          <text>认证已通过，身份证/残疾证材料已按合规要求于 24 小时内删除；食品/生鲜类目资质保留用于平台合规存档。</text>
         </view>
       </view>
 

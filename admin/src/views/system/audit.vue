@@ -69,7 +69,13 @@ function load(): void {
 }
 
 function materialTypeName(t: string): string {
-  return t === 'id_card' ? '身份证' : t === 'disability_card' ? '残疾证' : t
+  const map: Record<string, string> = {
+    id_card: '身份证',
+    disability_card: '残疾证',
+    food_license: '食品/生鲜资质',
+    farm_photo: '种养/工坊实拍',
+  }
+  return map[t] ?? t
 }
 
 onMounted(load)

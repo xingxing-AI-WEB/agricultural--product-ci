@@ -1,9 +1,12 @@
 {
   "pages": [
     "pages/home/index",
+    "pages/category/index",
+    "pages/cart/index",
     "pages/mine/index",
     "pages/goods-list/index",
     "pages/goods-detail/index",
+    "pages/shop-list/index",
     "pages/shop-detail/index",
     "pages/order-confirm/index",
     "pages/pay-result/index",
@@ -11,6 +14,7 @@
     "pages/order-list/index",
     "pages/order-detail/index",
     "pages/refund-apply/index",
+    "pages/search/index",
     "pages/farmer-list/index",
     "pages/farmer-story/index",
     "pages/address-list/index",

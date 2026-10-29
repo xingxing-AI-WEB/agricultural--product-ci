@@ -60,6 +60,14 @@ const MANAGE_TYPES = ['种植', '养殖', '加工', '手作'];
 const FARMER_MATERIAL_TYPES = [
   { key: 'id_card', name: '身份证正面', required: true, desc: '仅用于身份核验，认证通过后 24 小时内自动删除' },
   { key: 'disability_card', name: '残疾人证', required: true, desc: '仅用于助残身份核验，通过后 24 小时内自动删除' },
+  {
+    key: 'food_license',
+    name: '食品/生鲜类目资质',
+    required: false,
+    // 种养/加工属于食品类目，按微信审核要求必须提供；纯手作不强制
+    requiredForManageTypes: ['种植', '养殖', '加工'],
+    desc: '农产品/食品类必传：食品生产/经营许可证或生鲜类目资质；手作类可上传作品或经营资质',
+  },
   { key: 'farm_photo', name: '种养 / 工坊实拍', required: false, desc: '选填，用于商品主图与农户故事素材' },
 ];
 

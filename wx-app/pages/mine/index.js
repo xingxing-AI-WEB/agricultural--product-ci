@@ -277,6 +277,23 @@ Page({
     wx.navigateTo({ url: '/pages/order-list/index?status=' + key });
   },
 
+  /** 头像加载失败（域名未配 / 图片被删 / 网络异常）→ 回退到默认头像，不留白块 */
+  onAvatarError: function () {
+    this.setData({ avatarUrl: '' });
+  },
+
+  /** 爱心订单数 → 已完成订单列表 */
+  onLoveOrderTap: function () {
+    track.track('mine_love_order_click', {}, 'mine');
+    wx.navigateTo({ url: '/pages/order-list/index?status=done' });
+  },
+
+  /** 购物券功能尚未接入：给明确反馈，不做点了没反应的死入口 */
+  onCouponTap: function () {
+    track.track('mine_coupon_click', {}, 'mine');
+    wx.showToast({ title: '购物券功能即将开放', icon: 'none' });
+  },
+
   /** 头部爱心值数字 → 爱心值账户页（v2 起是 TabBar 页，必须 switchTab） */
   onLoveTap: function () {
     track.track('mine_love_click', {}, 'mine');

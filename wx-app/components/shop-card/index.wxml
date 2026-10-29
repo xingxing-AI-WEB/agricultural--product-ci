@@ -1,4 +1,4 @@
-<view class="sc {{mode === 'compact' ? 'sc-compact' : ''}}" bindtap="onTap">
+<view class="sc {{mode === 'compact' ? 'sc-compact' : ''}}" catchtap="onTap">
   <!-- 门店头像：没有 logo 时用名称首字占位，避免图片空白 -->
   <view class="sc-logo">
     <image wx:if="{{shop.logo}}" class="sc-logo-img" src="{{shop.logo}}" mode="aspectFill" />

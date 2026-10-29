@@ -95,7 +95,7 @@
         shop="{{item}}"
         from="shop_list"
         mode="normal"
-        bind:tap="onShopTap"
+        bind:cardtap="onShopTap"
       />
       <view class="sl-end">— 已经到底了 —</view>
     </view>

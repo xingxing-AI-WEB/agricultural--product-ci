@@ -54,6 +54,7 @@ const VALID = {
   materials: [
     { type: 'id_card', name: '身份证正面.jpg' },
     { type: 'disability_card', name: '残疾人证.jpg' },
+    { type: 'food_license', name: '食品经营许可证.jpg' },
   ],
   agreed: true,
 };
@@ -244,6 +245,18 @@ const VALID = {
   assert.notStrictEqual(r.code, 0, '缺必传材料应被拦截');
   ok('缺必传材料被拦截：' + r.message);
 
+  // 食品类经营（种植/养殖/加工）必须上传类目资质；手作类不强制
+  r = await call(
+    'POST',
+    '/api/mp/farmer/cert/submit',
+    Object.assign({}, VALID, {
+      materials: [{ type: 'id_card', name: '身份证正面.jpg' }, { type: 'disability_card', name: '残疾人证.jpg' }],
+    })
+  );
+  assert.notStrictEqual(r.code, 0, '食品类缺类目资质应被拦截');
+  assert.ok(r.message.indexOf('食品') > -1, '提示应指向食品/生鲜类目资质');
+  ok('食品类缺类目资质被拦截：' + r.message);
+
   r = await call('POST', '/api/mp/farmer/cert/submit', Object.assign({}, VALID, { agreed: false }));
   assert.notStrictEqual(r.code, 0, '未勾选授权应被拦截');
   ok('未勾选授权被拦截：' + r.message);
@@ -253,8 +266,8 @@ const VALID = {
   assert.strictEqual(r.code, 0, '合法提交应成功');
   assert.strictEqual(r.data.certStatus, 0, '提交后应为待审核');
   assert.ok(r.data.submitTimeText, '应回写提交时间');
-  assert.strictEqual(r.data.materials.length, 2, '应记录 2 份材料');
-  ok('提交成功 → 待审核，材料 2 份');
+  assert.strictEqual(r.data.materials.length, 3, '应记录 3 份材料');
+  ok('提交成功 → 待审核，材料 3 份');
 
   const msg = await call('GET', '/api/mp/message/list', { type: 'cert' });
   assert.ok(msg.data.list.length >= 1, '应推送认证类站内信');
@@ -274,7 +287,8 @@ const VALID = {
 
   /* 12. 合规 */
   r = await call('GET', '/api/mp/farmer/cert');
-  assert.deepStrictEqual(r.data.materials.map(function (m) { return m.type; }), [], '未上传选填素材时应为空');
+  assert.deepStrictEqual(r.data.materials.map(function (m) { return m.type; }), ['food_license'],
+    '身份证/残疾证应清空，食品资质保留存档');
   const json = JSON.stringify(r.data);
   assert.strictEqual(json.indexOf('idCardNo'), -1, '不得下发身份证号字段');
   assert.strictEqual(json.indexOf('disabilityCardNo'), -1, '不得下发残疾证号字段');
@@ -301,7 +315,7 @@ const VALID = {
 
   /* 14. 材料访问记录 */
   const log = await call('GET', '/api/mp/farmer/material-log');
-  assert.strictEqual(log.data.list.length, 2, '审核查看 2 份材料应留痕 2 条');
+  assert.strictEqual(log.data.list.length, 2, '审核查看 2 份证件材料应留痕 2 条');
   assert.ok(log.data.list[0].timeText, '应有格式化时间');
   assert.strictEqual(log.data.retentionHours, 24);
   assert.ok(log.data.notice && log.data.notice.length > 10, '应有合规说明');

@@ -1,5 +1,5 @@
 <!-- 首页 · 故事流（原型 v2）：一条故事 + 两个按钮，仅此而已 -->
-<view class="pg">
+<view class="pg" bindtouchstart="onTouchStart" bindtouchend="onTouchEnd">
   <!-- 加载骨架 -->
   <view wx:if="{{loading}}" class="story sk-story">
     <view class="sk-block"></view>
@@ -57,7 +57,7 @@
     <view wx:else class="story-img story-img-empty"></view>
     <view class="story-veil"></view>
 
-    <view class="story-top" style="padding-top: {{statusBarHeight + 10}}px">
+    <view class="story-top" style="padding-top: {{storyTopPad}}px">
       <!-- wx:for 的默认索引变量就叫 index，会盖住页面 data.index（当前条序号），
            所以这里显式改成 i，否则分段进度条永远不亮。
            wx:key 用 js 里补的 feedKey：曝光卡没有 farmerId，旧写法会让曝光卡复用错节点 -->

@@ -1,6 +1,9 @@
 /**
  * 下单确认
- * - 来源：from=buynow（单品直购）。v2 起没有购物车，所有入口都是直购
+ * - 来源：from=buynow（单品直购）/ from=cart（购物车勾选，可跨店）
+ * - 跨店：购物车允许多家店铺商品共存，结算时按 shopId 拆单；
+ *   页面按店铺分组展示「共 N 家店铺 / 每店小计 / 合计运费」，
+ *   提交走 batch-create + batch-pay（单店仍走原 create/pay）
  * - v0.4 社区电商：商品挂店铺，批次 4 起履约只剩「全国快递」（自提已删除），
  *   费用与可用性由服务端口径决定，页面不再调 wx.getLocation
  * - 防重复提交：按钮 loading + 幂等 token
@@ -9,6 +12,7 @@
 
 const api = require('../../api/mp');
 const auth = require('../../utils/auth');
+const cart = require('../../store/cart');
 const config = require('../../config/index');
 const money = require('../../utils/money');
 const track = require('../../utils/track');
@@ -45,7 +49,13 @@ Page({
     fulfillOptions: [],
     fulfillType: 0,
     fulfillTip: '',
-    // 购物车跨店时的提示（本期不支持拆单）
+    // 跨店拆单：多店时按 shopId 分组，每组一单、独立算运费
+    multiShop: false,
+    shopCount: 0,
+    shopGroups: [],
+    freightTotalFen: 0,
+    freightTotalText: '0.00',
+    // 无法下单的原因（仅商铺归属缺失时使用；跨店已支持，不再拦截）
     crossShopTip: '',
   },
 
@@ -69,8 +79,9 @@ Page({
     if (app.globalData && app.globalData.selectedAddress) {
       this.setData({ address: app.globalData.selectedAddress });
       app.globalData.selectedAddress = null;
-      // 配送才需要地址，切换地址后重算配送费
-      if (this.data.isCommunity) this.loadFulfillOptions();
+      // 配送才需要地址，切换地址后重算配送费（跨店要逐店重算）
+      if (this.data.multiShop) this.loadMultiShopFulfill();
+      else if (this.data.isCommunity) this.loadFulfillOptions();
     }
   },
 
@@ -82,6 +93,35 @@ Page({
 
   loadItems: function () {
     const self = this;
+    if (this._from === 'cart') {
+      const selected = cart.selectedItems();
+      if (!selected.length) {
+        this.setData({ loading: false });
+        wx.showToast({ title: '购物车里没有勾选的商品', icon: 'none' });
+        return Promise.resolve();
+      }
+      const items = selected.map(function (i) {
+        return {
+          goodsId: i.goodsId,
+          skuId: i.skuId,
+          name: i.name,
+          spec: i.spec,
+          image: i.image,
+          price: i.price,
+          weightG: Number(i.weightG || 0),
+          qty: Number(i.qty || 1),
+          priceText: money.fen2yuan(i.price),
+          shopId: Number(i.shopId || 0),
+          shopName: i.farmerName || '',
+          isCommunity: Number(i.shopId || 0) > 0,
+          fulfillTypes: i.fulfillTypes || [],
+        };
+      });
+      self.setItems(items);
+      // 购物车里的价格/库存/门店归属可能已过期，静默用服务端口径刷新一次
+      return self.refreshItemsFromServer();
+    }
+
     if (this._from === 'buynow') {
       const b = this._buyNow;
       return api
@@ -100,6 +140,7 @@ Page({
               qty: Math.min(b.qty, sku.stock),
               priceText: money.fen2yuan(sku.price),
               shopId: g.shopId || 0,
+              shopName: (g.shop && g.shop.name) || g.farmerName || '',
               isCommunity: !!g.isCommunity,
               fulfillTypes: g.fulfillTypes || [],
             },
@@ -112,7 +153,7 @@ Page({
         });
     }
 
-    // 没有购物车了：非直购入口一律当作缺参，别渲染一个空结算页
+    // 既不是购物车也不是直购：一律当作缺参，别渲染一个空结算页
     this.setData({ loading: false });
     wx.showToast({ title: '商品信息缺失，请重新选择', icon: 'none' });
     return Promise.resolve();
@@ -144,14 +185,17 @@ Page({
             fulfillTypes: g.fulfillTypes || [],
           });
         });
-        // 门店归属/履约方式没变就不重复拉一次履约选项（避免结算页闪一下）
-        const shopChanged = fresh.some(function (f, idx) {
+        // 门店归属/履约方式/金额变了就要重拉履约选项（包邮门槛按货款判断）
+        const needRefresh = fresh.some(function (f, idx) {
           const old = items[idx] || {};
           return Number(f.shopId) !== Number(old.shopId)
+            || Number(f.price) !== Number(old.price)
+            || Number(f.qty) !== Number(old.qty)
             || String((f.fulfillTypes || []).join(',')) !== String((old.fulfillTypes || []).join(','));
         });
         self.setData({ items: fresh }, function () {
-          if (shopChanged) self.resolveFulfill();
+          // 跨店分组的小计/重量也依赖实时价，价格一变就要重建分组
+          if (needRefresh || self.data.multiShop) self.resolveFulfill();
           else self.calcAmount();
           self.loadSelfBuyQuote();
         });
@@ -162,11 +206,12 @@ Page({
   },
 
   setItems: function (items) {
+    const self = this;
     this.setData({ items: items, loading: false }, function () {
-      this.resolveFulfill();
-      this.calcAmount();
+      self.resolveFulfill();
+      self.calcAmount();
       // 抵扣与商品行强相关（逐行按各行比例算），商品一变就得重新问服务端
-      this.loadSelfBuyQuote();
+      self.loadSelfBuyQuote();
     });
   },
 
@@ -177,15 +222,65 @@ Page({
       .then(function (list) {
         const def = (list || []).filter(function (a) { return a.isDefault; })[0] || (list || [])[0] || null;
         self.setData({ address: self.data.address || def }, function () {
-          if (self.data.isCommunity) self.loadFulfillOptions();
+          if (self.data.multiShop) self.loadMultiShopFulfill();
+          else if (self.data.isCommunity) self.loadFulfillOptions();
         });
       })
       .catch(function () {});
   },
 
+  /** 货款合计（只认当前 items，避免首次加载时 totalFen 还是 0 就去问运费） */
+  itemsTotalFen: function () {
+    return (this.data.items || []).reduce(function (s, i) {
+      return s + Number(i.price || 0) * Number(i.qty || 0);
+    }, 0);
+  },
+
+  /** 总重量（克），与货款口径一起传给履约试算 */
+  itemsWeightG: function () {
+    return (this.data.items || []).reduce(function (s, i) {
+      return s + Number(i.weightG || 0) * Number(i.qty || 0);
+    }, 0);
+  },
+
+  /** 按 shopId 分组：每组 = 一个待拆订单（同店商品合并，跨店各自成单） */
+  buildShopGroups: function (items) {
+    const map = {};
+    (items || []).forEach(function (i) {
+      const sid = Number(i.shopId || 0);
+      if (!map[sid]) {
+        map[sid] = {
+          shopId: sid,
+          shopName: i.shopName || i.farmerName || '',
+          shopAddress: '',
+          items: [],
+          totalFen: 0,
+          weightG: 0,
+          fulfillType: 0,
+          fulfillText: '待选择',
+          freightFen: 0,
+          freightText: '0.00',
+          feeNote: '',
+        };
+      }
+      const g = map[sid];
+      g.items.push(i);
+      g.totalFen += Number(i.price || 0) * Number(i.qty || 0);
+      g.weightG += Number(i.weightG || 0) * Number(i.qty || 0);
+      if (!g.shopName) g.shopName = i.shopName || i.farmerName || '';
+    });
+    return Object.keys(map).map(function (k) {
+      const g = map[k];
+      g.totalText = money.fen2yuan(g.totalFen);
+      if (!g.shopName) g.shopName = '店铺 ' + g.shopId;
+      return g;
+    });
+  },
+
   /**
-   * 解析履约方式并做跨店检测
-   * 本期不支持拆单：一旦混选多店，直接提示而不是静默失败
+   * 解析履约方式并按店铺分组
+   * - 单店：沿用原逻辑，拉该店履约选项
+   * - 多店：不再拦截，按 shopId 分组后逐店拉运费，页面展示「共 N 家店铺」
    */
   resolveFulfill: function () {
     const items = this.data.items || [];
@@ -195,40 +290,106 @@ Page({
       const names = noShop.slice(0, 2).map(function (i) { return '「' + i.name + '」'; }).join('');
       this.setData({
         isCommunity: false,
+        multiShop: false,
+        shopCount: 0,
+        shopGroups: [],
         shopId: 0,
         fulfillOptions: [],
         fulfillType: 0,
         shopName: '',
         shopAddress: '',
-        distanceText: '',
         crossShopTip: names + (noShop.length > 2 ? '等商品' : '商品')
           + '暂未配置发货店铺，暂时无法下单。已反馈运营补配，请稍后再试。',
       });
       return;
     }
 
-    const shopIds = {};
-    items.forEach(function (i) { shopIds[i.shopId] = 1; });
-    const ids = Object.keys(shopIds);
-    if (ids.length > 1) {
-      this.setData({
-        isCommunity: true,
-        shopId: 0,
-        fulfillOptions: [],
-        fulfillType: 0,
-        crossShopTip: '一次只能下单同一家门店的商品（当前选了 ' + ids.length + ' 家），请分开结算',
-      });
-      return;
-    }
-
+    const groups = this.buildShopGroups(items);
+    const multi = groups.length > 1;
+    const first = groups[0] || {};
+    const self = this;
     this.setData({
       isCommunity: true,
-      shopId: Number(ids[0]),
-      shopName: (this._shop && this._shop.name) || '',
-      shopAddress: (this._shop && this._shop.address) || '',
+      multiShop: multi,
+      shopCount: groups.length,
+      shopGroups: groups,
+      shopId: multi ? 0 : Number(first.shopId || 0),
+      shopName: multi ? '' : (first.shopName || (this._shop && this._shop.name) || ''),
+      shopAddress: multi ? '' : ((this._shop && this._shop.address) || ''),
       crossShopTip: '',
+    }, function () {
+      if (multi) self.loadMultiShopFulfill();
+      else self.loadFulfillOptions();
     });
-    this.loadFulfillOptions();
+  },
+
+  /**
+   * 跨店：逐店拉履约选项，算出每店运费与合计运费。
+   * 任一店失败时保留「全国快递」可提交态，运费按 0 展示并注明以服务端为准，
+   * 不让一次试算失败把整页卡死（服务端下单时仍会二次计算）。
+   */
+  loadMultiShopFulfill: function () {
+    const self = this;
+    const groups = this.data.shopGroups || [];
+    if (!groups.length) return Promise.resolve();
+    const addressId = this.data.address ? this.data.address.addressId : '';
+    return Promise.all(groups.map(function (g) {
+      return api
+        .getFulfillOptions({
+          shopId: g.shopId,
+          goodsAmountFen: g.totalFen,
+          weightG: g.weightG,
+          addressId: addressId,
+        })
+        .catch(function () { return null; });
+    })).then(function (resList) {
+      const next = groups.map(function (g, idx) {
+        const res = resList[idx];
+        if (!res) {
+          return Object.assign({}, g, {
+            fulfillType: config.FULFILL.DELIVERY,
+            fulfillText: config.FULFILL_TEXT[config.FULFILL.DELIVERY],
+            freightFen: 0,
+            freightText: '0.00',
+            feeNote: '运费试算失败，提交时以服务端计算为准',
+          });
+        }
+        const options = res.options || [];
+        const first = options[0] || {};
+        const picked = options.filter(function (o) { return o.available; })[0];
+        if (!picked) {
+          // 该店暂停营业 / 不支持快递：与单店口径一致，保持不可提交，并把原因写清楚
+          return Object.assign({}, g, {
+            shopName: res.shopName || g.shopName,
+            shopAddress: res.address || g.shopAddress,
+            fulfillType: 0,
+            fulfillText: '暂不可配送',
+            freightFen: 0,
+            freightText: '0.00',
+            feeNote: first.desc || '该店铺暂不可配送',
+          });
+        }
+        const fee = Number(picked.feeFen || 0);
+        return Object.assign({}, g, {
+          shopName: res.shopName || g.shopName,
+          shopAddress: res.address || g.shopAddress,
+          fulfillType: picked.type || config.FULFILL.DELIVERY,
+          fulfillText: picked.name || config.FULFILL_TEXT[picked.type] || '全国快递',
+          freightFen: fee,
+          freightText: money.fen2yuan(fee),
+          feeNote: picked.desc || (fee === 0 ? '包邮' : '快递费 ¥' + money.fen2yuan(fee)),
+        });
+      });
+      const totalFreight = next.reduce(function (s, g) { return s + Number(g.freightFen || 0); }, 0);
+      self.setData({
+        shopGroups: next,
+        shopCount: next.length,
+        freightTotalFen: totalFreight,
+        freightTotalText: money.fen2yuan(totalFreight),
+      }, function () {
+        self.calcAmount();
+      });
+    });
   },
 
   /** 拉取履约选项（服务端唯一口径：起送价、快递费、店铺能力；页面不再上报定位） */
@@ -238,10 +399,8 @@ Page({
     return api
       .getFulfillOptions({
         shopId: this.data.shopId,
-        goodsAmountFen: this.data.totalFen,
-        weightG: (this.data.items || []).reduce(function (s, i) {
-          return s + Number(i.weightG || 0) * Number(i.qty || 0);
-        }, 0),
+        goodsAmountFen: this.itemsTotalFen(),
+        weightG: this.itemsWeightG(),
         addressId: this.data.address ? this.data.address.addressId : '',
       })
       .then(function (res) {
@@ -266,16 +425,24 @@ Page({
       });
   },
 
-  /** 金额试算（费用按所选履约方式取服务端给的费用） */
+  /** 金额试算（单店取所选履约方式；跨店汇总各店独立运费） */
   calcAmount: function () {
     const total = this.data.items.reduce(function (s, i) { return s + i.price * i.qty; }, 0);
     const isCom = this.data.isCommunity;
+    const multi = this.data.multiShop;
     const ft = this.data.fulfillType;
     let freight = 0;
     let feeNote = '';
     let fulfillTip = '';
 
-    if (isCom && ft > 0) {
+    if (multi) {
+      freight = (this.data.shopGroups || []).reduce(function (s, g) {
+        return s + Number(g.freightFen || 0);
+      }, 0);
+      feeNote = '共 ' + this.data.shopCount + ' 家店铺，将拆为 ' + this.data.shopCount +
+        ' 个订单；运费按店铺分别计算';
+      fulfillTip = '商家接单后由产地发出，全国快递配送上门';
+    } else if (isCom && ft > 0) {
       const opt = (this.data.fulfillOptions || []).filter(function (o) {
         return o.type === ft;
       }, this)[0];
@@ -283,8 +450,8 @@ Page({
       // 费用说明：快递费口径（含满额包邮）
       feeNote = opt && opt.desc ? opt.desc : (freight === 0 ? '包邮' : '快递费 ¥' + money.fen2yuan(freight));
       fulfillTip = '商家接单后由产地发出，全国快递配送上门';
-    } else if (this.data.isCommunity) {
-      // 跨店拦截时把原因写在费用说明里
+    } else if (isCom) {
+      // 单店但履约选项还没回来：把原因写在费用说明里
       feeNote = this.data.crossShopTip || '快递费按店铺标准收取';
       fulfillTip = '';
     } else {
@@ -298,14 +465,17 @@ Page({
     this.setData({
       totalFen: total,
       freightFen: freight,
+      freightTotalFen: freight,
       payFen: pay,
       totalText: money.fen2yuan(total),
       deductText: money.fen2yuan(deduct),
       freightText: freight === 0 ? '包邮' : money.fen2yuan(freight),
+      freightTotalText: money.fen2yuan(freight),
       payText: money.fen2yuan(pay),
       feeNote: feeNote,
       fulfillTip: fulfillTip,
-      fulfillText: ft === 2 ? '全国快递' : (isCom ? '待选择' : '暂不可用'),
+      fulfillText: multi ? '全国快递（按店发货）'
+        : (ft === 2 ? '全国快递' : (isCom ? '待选择' : '暂不可用')),
     });
   },
 
@@ -318,10 +488,34 @@ Page({
    */
   loadSelfBuyQuote: function () {
     const self = this;
-    const items = (this.data.items || []).map(function (i) {
-      return { goodsId: i.goodsId, skuId: i.skuId, qty: i.qty };
-    });
+    const groups = this.data.multiShop ? (this.data.shopGroups || []) : [];
+    const toPayload = function (arr) {
+      return (arr || []).map(function (i) {
+        return { goodsId: i.goodsId, skuId: i.skuId, qty: i.qty };
+      });
+    };
+    const items = toPayload(this.data.items);
     if (!items.length) return Promise.resolve();
+
+    // 跨店时抵扣按订单维度使用：逐店试算再汇总，不能用整购物车的合计去估
+    if (groups.length > 1) {
+      return Promise.all(groups.map(function (g) {
+        return api.quoteOrder({ items: toPayload(g.items) }).catch(function () { return null; });
+      })).then(function (list) {
+        let deduct = 0;
+        let selfBuy = false;
+        list.forEach(function (res) {
+          if (!res) return;
+          selfBuy = selfBuy || !!res.selfBuy;
+          deduct += Number(res.deductFen || 0);
+        });
+        self.setData({ selfBuy: selfBuy, deductFen: deduct }, function () {
+          self.calcAmount();
+        });
+        return list;
+      });
+    }
+
     return api
       .quoteOrder({ items: items })
       .then(function (res) {
@@ -381,6 +575,12 @@ Page({
     wx.showToast({ title: '门店由商品归属决定，无需选择', icon: 'none' });
   },
 
+  /** 下单成功后清掉购物车里已购的勾选条目（直购不碰购物车） */
+  clearPurchasedCart: function () {
+    if (this._from !== 'cart') return;
+    cart.removeSelected();
+  },
+
   onSubmit: function () {
     const self = this;
     if (this.data.submitting) return;
@@ -390,7 +590,7 @@ Page({
       return;
     }
 
-    // 社区路径：跨店 / 未选履约方式直接拦
+    // 只有「商品没有发货店铺」才是真的下不了单；跨店已支持拆单
     if (this.data.crossShopTip) {
       // 用弹窗而不是 Toast：这段话说的是「为什么下不了单」，两行 Toast 会被截断
       wx.showModal({
@@ -402,13 +602,24 @@ Page({
       });
       return;
     }
-    if (!this.data.fulfillType) {
+
+    const multi = this.data.multiShop && (this.data.shopGroups || []).length > 1;
+    const groups = multi ? this.data.shopGroups : [];
+    if (multi) {
+      const missing = groups.filter(function (g) { return !g.fulfillType; });
+      if (missing.length) {
+        wx.showToast({ title: '有店铺暂不可配送，请稍后重试', icon: 'none' });
+        return;
+      }
+    } else if (!this.data.fulfillType) {
       wx.showToast({ title: '请选择配送方式', icon: 'none' });
       return;
     }
 
-    // 快递必须选地址
-    if (this.data.fulfillType === 2 && !this.data.address) {
+    const needAddress = multi
+      ? groups.some(function (g) { return Number(g.fulfillType) === 2; })
+      : Number(this.data.fulfillType) === 2;
+    if (needAddress && !this.data.address) {
       wx.showToast({ title: '快递配送需要收货地址，请先添加', icon: 'none' });
       wx.navigateTo({ url: '/pages/address-list/index?select=1' });
       return;
@@ -419,29 +630,38 @@ Page({
     auth
       .ensureLogin()
       .then(function () {
-        const byShop = {};
-        self.data.items.forEach(function (i) {
-          const sid = Number(i.shopId || 0);
-          if (!byShop[sid]) byShop[sid] = [];
-          byShop[sid].push({ goodsId: i.goodsId, skuId: i.skuId, qty: i.qty });
-        });
-        const shopIds = Object.keys(byShop);
-        // 跨店：按 shopId 拆单，批量下单 + 批量支付
-        if (shopIds.length > 1) {
-          const groups = shopIds.map(function (sid) {
+        // 跨店：按店铺分组拆单，一次批量下单 + 一次批量支付
+        if (multi) {
+          const addressId = self.data.address ? self.data.address.addressId : undefined;
+          const payloadGroups = groups.map(function (g) {
             return {
-              shopId: Number(sid), fulfillType: self.data.fulfillType,
-              addressId: self.data.address ? self.data.address.addressId : undefined,
-              items: byShop[sid],
+              shopId: g.shopId,
+              fulfillType: g.fulfillType,
+              addressId: addressId,
+              items: (g.items || []).map(function (i) {
+                return { goodsId: i.goodsId, skuId: i.skuId, qty: i.qty };
+              }),
             };
           });
-          return api.createOrderBatch({ groups: groups, idempotentKey: self._idempotentKey, remark: self.data.remark })
+          return api.createOrderBatch({
+            groups: payloadGroups,
+            idempotentKey: self._idempotentKey,
+            remark: self.data.remark,
+          })
             .then(function (r) {
               const nos = (r.orders || []).map(function (o) { return o.orderNo; });
-              return api.payOrderBatch({ orderNos: nos }).then(function () { return { __done: true, count: nos.length }; });
+              return api.payOrderBatch({ orderNos: nos }).then(function () {
+                return { __done: true, count: nos.length };
+              });
             })
             .then(function (r) {
+              self.clearPurchasedCart();
               self.setData({ submitting: false });
+              track.track('order_batch_submit', {
+                shopCount: r.count,
+                payAmount: self.data.payFen,
+                from: self._from,
+              }, 'order-confirm');
               wx.showToast({ title: '已拆为 ' + r.count + ' 单并支付', icon: 'success' });
               wx.redirectTo({ url: '/pages/order-list/index' });
               return { __done: true };
@@ -474,6 +694,7 @@ Page({
       })
       .then(function (orderNo) {
         if (!orderNo) return;
+        self.clearPurchasedCart();
         self.setData({ submitting: false });
         // 支付完成先进「助农凭证」：这一屏是整套体验的收口（原型 v2），
         // 直接甩到订单详情等于把「我帮到了一个人」这句话吞掉。

@@ -1,8 +1,18 @@
 <view class="page">
   <nav-bar mode="title" title="确认订单" back="{{true}}" />
 
-  <!-- v0.4 履约方式（批次 4：只剩全国快递）；店铺数据缺失时也保留这一块，把原因说清楚 -->
-  <view wx:if="{{isCommunity || crossShopTip}}" class="oc-card">
+  <!-- 跨店拆单：先把「几店 / 几单 / 运费怎么算」说清楚，避免用户以为被重复收运费 -->
+  <view wx:if="{{multiShop}}" class="oc-card oc-multi">
+    <view class="oc-multi-top">
+      <text class="oc-multi-count">共 {{shopCount}} 家店铺</text>
+      <text class="oc-multi-split">将拆为 {{shopCount}} 个订单</text>
+    </view>
+    <view class="oc-multi-note">每店独立计算运费，提交后一次完成支付</view>
+  </view>
+
+  <!-- v0.4 履约方式（批次 4：只剩全国快递）；店铺数据缺失时也保留这一块，把原因说清楚。
+       跨店不进这块：每店卡片已展示本店运费，费用卡里只汇总「合计运费」。 -->
+  <view wx:if="{{!multiShop && (isCommunity || crossShopTip)}}" class="oc-card">
     <view class="oc-title">配送方式</view>
 
     <view wx:if="{{crossShopTip}}" class="ff-warn">{{crossShopTip}}</view>
@@ -62,8 +72,38 @@
     </block>
   </view>
 
-  <!-- 商品清单 -->
-  <view class="oc-card">
+  <!-- 跨店：一店一卡，各自小计 + 本店运费；底部再汇总合计运费 -->
+  <block wx:if="{{multiShop}}">
+    <view wx:for="{{shopGroups}}" wx:key="shopId" class="oc-card oc-shop">
+      <view class="oc-shop-hd">
+        <view class="oc-shop-name">{{item.shopName}}</view>
+        <view class="oc-shop-idx">第 {{index + 1}} 单</view>
+      </view>
+      <view wx:for="{{item.items}}" wx:for-item="goods" wx:key="skuId" class="oc-item">
+        <image class="oc-img" src="{{goods.image}}" mode="aspectFill" />
+        <view class="oc-info">
+          <view class="oc-nm clamp2">{{goods.name}}</view>
+          <view class="oc-sp">{{goods.spec}}</view>
+        </view>
+        <view class="oc-right">
+          <text class="price oc-price"><text class="cur">¥</text>{{goods.priceText}}</text>
+          <text class="oc-qty">x{{goods.qty}}</text>
+        </view>
+      </view>
+      <view class="oc-shop-sub">
+        <text class="oc-shop-sub-lb">本店小计</text>
+        <text class="price oc-shop-sub-num"><text class="cur">¥</text>{{item.totalText}}</text>
+      </view>
+      <view class="oc-shop-freight">
+        <text class="oc-shop-freight-lb">本店运费</text>
+        <text class="oc-shop-freight-val {{item.freightFen === 0 ? 'c-green' : ''}}">{{item.freightFen === 0 ? '包邮' : '¥' + item.freightText}}</text>
+      </view>
+      <view wx:if="{{item.feeNote}}" class="oc-shop-note">{{item.feeNote}}</view>
+    </view>
+  </block>
+
+  <!-- 单店：沿用原商品清单 -->
+  <view wx:if="{{!multiShop}}" class="oc-card">
     <view class="oc-title">商品清单</view>
     <view wx:for="{{items}}" wx:key="skuId" class="oc-item">
       <image class="oc-img" src="{{item.image}}" mode="aspectFill" />
@@ -84,9 +124,13 @@
       <text class="oc-row-lb">配送方式</text>
       <text class="oc-row-val">{{fulfillText}}</text>
     </view>
-    <view class="oc-row">
+    <view wx:if="{{multiShop}}" class="oc-row">
+      <text class="oc-row-lb">合计运费</text>
+      <text class="oc-row-val {{freightFen === 0 ? 'c-green' : ''}}">{{freightFen === 0 ? '包邮' : '¥' + freightTotalText}}</text>
+    </view>
+    <view wx:else class="oc-row">
       <text class="oc-row-lb">快递费</text>
-      <text class="oc-row-val {{freightFen === 0 ? 'c-green' : ''}}">{{freightText}}</text>
+      <text class="oc-row-val {{freightFen === 0 ? 'c-green' : ''}}">{{freightFen === 0 ? '包邮' : '¥' + freightText}}</text>
     </view>
     <view class="oc-row oc-row-top">
       <text class="oc-row-lb">费用说明</text>
@@ -119,7 +163,11 @@
       <text class="oc-row-lb">商品总额</text>
       <text class="oc-row-val">¥{{totalText}}</text>
     </view>
-    <view class="oc-row">
+    <view wx:if="{{multiShop}}" class="oc-row">
+      <text class="oc-row-lb">合计运费</text>
+      <text class="oc-row-val {{freightFen === 0 ? 'c-green' : ''}}">{{freightFen === 0 ? '包邮' : '¥' + freightTotalText}}</text>
+    </view>
+    <view wx:else class="oc-row">
       <text class="oc-row-lb">快递费</text>
       <text class="oc-row-val {{freightFen === 0 ? 'c-green' : ''}}">{{freightFen === 0 ? '包邮' : '¥' + freightText}}</text>
     </view>
@@ -132,7 +180,7 @@
       <text class="oc-row-val c-green">-¥{{deductText}}</text>
     </view>
     <view class="oc-total">
-      <text class="oc-total-lb">实付金额</text>
+      <text class="oc-total-lb">{{multiShop ? '合计实付' : '实付金额'}}</text>
       <text class="price oc-total-num"><text class="cur">¥</text>{{payText}}</text>
     </view>
     <view wx:if="{{deductFen > 0}}" class="oc-deduct-note">

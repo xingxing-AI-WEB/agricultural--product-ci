@@ -29,8 +29,9 @@ Page({
     total: 0,
     index: 0,
     current: null,
-    // 全屏故事没有 nav-bar，状态栏高度得自己带（Android 上 env() 取不到）
+    // 全屏故事没有 nav-bar：进度条/跳过按钮要避开状态栏和右上角胶囊
     statusBarHeight: 20,
+    storyTopPad: 30,
     // 署名比字幕晚一步出现，跟着「先看完一句话」的节奏
     showWho: false,
     unread: 0,
@@ -44,9 +45,15 @@ Page({
 
   onLoad: function () {
     const app = getApp();
-    if (app && app.globalData && app.globalData.statusBarHeight) {
-      this.setData({ statusBarHeight: app.globalData.statusBarHeight });
-    }
+    const statusBarHeight = (app && app.globalData && app.globalData.statusBarHeight) || 20;
+    // 胶囊在右上角（分享/关闭），跳过按钮必须落在它下面；
+    // 只按状态栏高度排会让「1/8 · 可跳过」正好被胶囊盖住。
+    let storyTopPad = statusBarHeight + 10;
+    try {
+      const rect = wx.getMenuButtonBoundingClientRect();
+      if (rect && rect.bottom) storyTopPad = Math.max(storyTopPad, rect.bottom + 8);
+    } catch (e) {}
+    this.setData({ statusBarHeight: statusBarHeight, storyTopPad: storyTopPad });
     track.track('page_view', { pageName: 'home_story', videoEnabled: !!STORY_VIDEO.enabled }, 'home');
     this.loadFeed();
   },
@@ -236,6 +243,61 @@ Page({
       track.track('story_skip', { exposureId: cur.exposureId, index: next }, 'home');
     } else {
       track.track('story_skip', { farmerId: cur.farmerId, index: next }, 'home');
+    }
+  },
+
+  /** 上一条：与 onNext 对称，支持下滑 / 右滑 */
+  onPrev: function () {
+    const total = this.data.total;
+    if (!total) return;
+    const prev = (this.data.index - 1 + total) % total;
+    const cur = this.data.stories[prev];
+    const videoOn = this.videoPlayable(cur);
+    const self = this;
+    this.stopVideo();
+    this.setData({
+      index: prev,
+      current: cur,
+      showWho: false,
+      videoOn: videoOn,
+      videoRatio: videoOn ? 0 : 100,
+    }, function () {
+      if (videoOn) self.playVideo();
+    });
+    this.fadeWho();
+  },
+
+  /* ---------------- 手势 ---------------- */
+  /*
+   * 故事流是「一条一条刷」的，不能只靠右上角跳过：
+   * 上滑/左滑 = 下一条，下滑/右滑 = 上一条。
+   * 阈值 50px + 主轴判断，避免点按钮时的轻微抖动被当成翻页。
+   */
+  onTouchStart: function (e) {
+    const t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
+    if (!t) return;
+    this._touch = { x: t.clientX, y: t.clientY, time: Date.now() };
+  },
+
+  onTouchEnd: function (e) {
+    const start = this._touch;
+    this._touch = null;
+    if (!start || !this.data.total) return;
+    const t = (e.changedTouches && e.changedTouches[0]) || (e.touches && e.touches[0]);
+    if (!t) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    const adx = Math.abs(dx);
+    const ady = Math.abs(dy);
+    // 竖滑优先：故事是全屏竖向内容，纵向手势更容易误触
+    if (ady >= 50 && ady > adx) {
+      if (dy < 0) this.onNext();
+      else this.onPrev();
+      return;
+    }
+    if (adx >= 50 && adx > ady) {
+      if (dx < 0) this.onNext();
+      else this.onPrev();
     }
   },
 

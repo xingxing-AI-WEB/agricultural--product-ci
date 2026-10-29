@@ -280,7 +280,11 @@ async function login(account) {
       name: '李大哥家庭农场', contactName: '李建国', phone: '13877218899',
       region: ['湖南省', '湘西州', '十八洞村'], regionText: '湖南省 湘西州 十八洞村',
       disabilityType: '肢体残疾', manageType: '种植',
-      materials: [{ type: 'id_card', name: '身份证正面.jpg' }, { type: 'disability_card', name: '残疾人证.jpg' }],
+      materials: [
+        { type: 'id_card', name: '身份证正面.jpg' },
+        { type: 'disability_card', name: '残疾人证.jpg' },
+        { type: 'food_license', name: '食品经营许可证.jpg' },
+      ],
       agreed: true,
     }, mpToken);
     const pendingList = await call('GET', '/api/admin/farmer/list', null, superToken, { certStatus: 0, pageNum: 1, pageSize: 20 });
@@ -292,8 +296,8 @@ async function login(account) {
     hasFields(fDetail, ['id', 'name', 'region', 'disabilityType', 'manageType', 'goodsCount', 'incomeFen',
       'certStatus', 'submitTime', 'auditTime', 'auditReason', 'phone', 'materialDeleted', 'materialCount',
       'goods', 'incomeList'], 'FarmerDetail');
-    assert.strictEqual(fDetail.materialCount, 2, '审核员应看到 2 份材料');
-    ok('审核员查看农户详情（材料 2 份，含在用商品 ' + fDetail.goods.length + ' 个）');
+    assert.strictEqual(fDetail.materialCount, 3, '审核员应看到 3 份材料');
+    ok('审核员查看农户详情（材料 3 份，含在用商品 ' + fDetail.goods.length + ' 个）');
 
     const material = await call('GET', '/api/admin/farmer/material', null, auditorToken, { farmerId: auditFarmerId, type: 'id_card' });
     hasFields(material, ['type', 'name', 'url'], 'material');

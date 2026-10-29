@@ -31,7 +31,9 @@ Component({
         wx.showToast({ title: '该商品暂时缺货', icon: 'none' });
         return;
       }
-      this.triggerEvent('tap', { goodsId: this.data.goods.goodsId, from: this.data.from });
+      // 自定义事件不能叫 tap：组件的 bind:tap 会同时收到原生 tap，
+      // 父页面拿到没有 goodsId 的事件，会再跳一次「商品不存在」。
+      this.triggerEvent('cardtap', { goodsId: this.data.goods.goodsId, from: this.data.from });
     },
     onAdd: function (e) {
       // catchtap 已阻止冒泡，不会进入详情

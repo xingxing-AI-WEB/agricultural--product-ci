@@ -1,4 +1,4 @@
-<view class="gcard" bindtap="onTap">
+<view class="gcard" catchtap="onTap">
   <view class="gcard-img">
     <image class="gcard-pic" src="{{goods.mainImage}}" mode="aspectFill" lazy-load="{{true}}" />
     <view wx:if="{{goods.tag}}" class="gcard-tag {{goods.isHandmade ? 'hand' : ''}}">{{goods.tag}}</view>

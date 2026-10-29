@@ -5,7 +5,15 @@
 用法: python tools/render_preview.py
 产物: preview/index.html
 """
-import json, os, re, subprocess, sys
+import json, math, os, re, subprocess, sys
+
+# Windows 控制台默认 GBK，打印「✅ / ⚠️」会 UnicodeEncodeError；
+# 预览已经生成却以退出码 1 结束，会被误判成渲染失败。
+try:
+    sys.stdout.reconfigure(encoding='utf-8')
+    sys.stderr.reconfigure(encoding='utf-8')
+except Exception:
+    pass
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, '..'))
@@ -711,13 +719,14 @@ PAGE_DATA = {
         'loading': False, 'failed': False,
         'stories': STORY_FEED, 'total': len(STORY_FEED),
         'index': 0, 'current': STORY_FEED[0] if STORY_FEED else None,
-        'statusBarHeight': 44, 'showWho': True, 'unread': 2,
+        'statusBarHeight': 44, 'storyTopPad': 54, 'showWho': True, 'unread': 2,
         # 视频通道默认关着（config.STORY_VIDEO.enabled=false），进度条按「这一段已看完」满格
         'videoOn': False, 'videoMuted': True, 'videoRatio': 100,
     },
     'pages/goods-detail/index': DETAIL_DATA,
     'pages/mine/index': {
         'statusBarHeight': 44 * PX2, 'navBarHeight': 44 * PX2, 'profile': PROFILE, 'profileDone': True, 'badges': BADGES,
+        'avatarUrl': '',
         'farmerTag': '已认证', 'farmerDesc': '查看收益账单与材料访问记录',
         'entries': [{'key': 'pay', 'name': '待付款', 'icon': 'wallet'}, {'key': 'ship', 'name': '待发货', 'icon': 'box'},
                     {'key': 'receive', 'name': '待收货', 'icon': 'truck'}, {'key': 'done', 'name': '已完成', 'icon': 'check-circle'},
@@ -753,6 +762,61 @@ PAGE_DATA = {
         'pageNum': 1, 'hasMore': False, 'loading': False, 'firstLoading': False, 'failed': False,
     },
 }
+
+
+# ------------------------------------------------------------------ #
+# 购物车 / 分类 / 搜索（随 Desktop 副本合并回来的 4 个页面）
+# ------------------------------------------------------------------ #
+def _goods_card_fixture(g):
+    """商品卡数据：brief() 的口径 + 页面需要的 priceText / shopId。"""
+    out = dict(brief(g))
+    out['priceText'] = f"{g['price'] / 100:.2f}"
+    out['shopId'] = int(g.get('shopId') or 0)
+    out['categoryKey'] = g.get('categoryKey', '')
+    out['soldOut'] = int(g.get('stock') or 0) <= 0
+    return out
+
+
+_CART_ITEMS = []
+for _i, (_g, _qty) in enumerate(zip([D['GOODS'][0], D['GOODS'][1]], [2, 1])):
+    _b = _goods_card_fixture(_g)
+    _CART_ITEMS.append({
+        'cartId': 'c%d' % (_i + 1),
+        'goodsId': _b['goodsId'], 'skuId': _b['defaultSku']['skuId'],
+        'name': _b['name'], 'spec': _b['defaultSku']['spec'],
+        'price': _b['price'], 'priceText': _b['priceText'],
+        'image': _b['mainImage'], 'farmerName': _b['farmerName'],
+        'tag': _b['tag'], 'shopId': _b['shopId'],
+        'fulfillTypes': _g.get('fulfillTypes', []),
+        'qty': _qty, 'checked': True, 'invalid': False, 'priceChanged': False,
+    })
+PAGE_DATA['pages/cart/index'] = {
+    'loaded': True, 'manage': False, 'undoItem': None,
+    'list': _CART_ITEMS,
+    'totalText': f"{sum(i['price'] * i['qty'] for i in _CART_ITEMS) / 100:.2f}",
+    'selCount': len(_CART_ITEMS), 'cartCount': sum(i['qty'] for i in _CART_ITEMS),
+    'allChecked': True,
+}
+
+_CAT_KEY = 'veg'
+_CAT_GOODS = [g for g in D['GOODS'] if g.get('categoryKey') == _CAT_KEY][:3]
+PAGE_DATA['pages/category/index'] = {
+    'categories': D['CATEGORIES'],
+    'currentKey': _CAT_KEY, 'currentName': '时令蔬菜',
+    'heroImage': D['CATEGORIES'][0]['heroImage'],
+    'goods': [_goods_card_fixture(g) for g in _CAT_GOODS],
+    'loading': False, 'failed': False, 'contentHeight': 980,
+}
+
+# 搜索页初始态（历史 + 热搜）：这是用户刚进页面的真实样子；
+# 结果态由商品卡组件在别的页面覆盖，不额外占一帧。
+PAGE_DATA['pages/search/index'] = {
+    'keyword': '', 'history': ['土鸡蛋', '五常大米', '竹编'],
+    'hots': D.get('HOT_KEYWORDS', []),
+    'goods': [], 'pageNum': 1, 'hasMore': True, 'searched': False,
+    'loading': False, 'failed': False,
+}
+
 
 # ------------------------------------------------------------------ #
 # 农户端（M8）：工作台 / 认证 / 收益账单 / 材料访问记录
@@ -859,6 +923,8 @@ PAGE_DATA['pages/farmer-center-pending/index'] = dict(
 _MATERIAL_TYPES = [
     {'key': 'id_card', 'name': '身份证正面', 'required': True, 'desc': '仅用于身份核验，认证通过后 24 小时内自动删除'},
     {'key': 'disability_card', 'name': '残疾人证', 'required': True, 'desc': '仅用于助残身份核验，通过后 24 小时内自动删除'},
+    {'key': 'food_license', 'name': '食品/生鲜类目资质', 'required': True,
+     'desc': '农产品/食品类必传：食品生产/经营许可证或生鲜类目资质；手作类可上传作品或经营资质'},
     {'key': 'farm_photo', 'name': '种养 / 工坊实拍', 'required': False, 'desc': '选填，用于商品主图与农户故事素材'},
 ]
 
@@ -871,8 +937,12 @@ PAGE_DATA['pages/farmer-apply/index'] = {
         'certStatus': 1, 'certText': '已认证', 'certTone': 'green',
         'certDesc': '认证已通过，商品可正常上架销售', 'submitTimeText': '2026-09-12 09:20',
         'certTimeText': '2026-09-12 15:40', 'rejectReason': '', 'materialDeleted': True,
-        'materials': [{'type': 'farm_photo', 'name': '种养 / 工坊实拍.jpg', 'typeText': '种养 / 工坊实拍',
-                       'desc': '选填，用于商品主图与农户故事素材', 'uploadTimeText': '2026-09-12 09:20'}],
+        'materials': [
+            {'type': 'food_license', 'name': '食品经营许可证.jpg', 'typeText': '食品/生鲜类目资质',
+             'desc': '食品生产/经营许可证或生鲜类目资质', 'uploadTimeText': '2026-09-12 09:20'},
+            {'type': 'farm_photo', 'name': '种养 / 工坊实拍.jpg', 'typeText': '种养 / 工坊实拍',
+             'desc': '选填，用于商品主图与农户故事素材', 'uploadTimeText': '2026-09-12 09:20'},
+        ],
         'materialTypes': _MATERIAL_TYPES, 'disabilityTypes': ['肢体残疾', '听力障碍', '言语残疾', '视力残疾'],
         'manageTypes': ['种植', '养殖', '加工', '手作'], 'retentionHours': 24,
     },
@@ -886,11 +956,14 @@ PAGE_DATA['pages/farmer-apply/index'] = {
          'uploaded': True, 'fileName': '身份证正面.jpg', 'sizeText': '1.7MB', 'state': 'done'},
         {'key': 'disability_card', 'name': '残疾人证', 'desc': _MATERIAL_TYPES[1]['desc'], 'required': True,
          'uploaded': True, 'fileName': '残疾人证.jpg', 'sizeText': '1.2MB', 'state': 'done'},
-        {'key': 'farm_photo', 'name': '种养 / 工坊实拍', 'desc': _MATERIAL_TYPES[2]['desc'], 'required': False,
+        {'key': 'food_license', 'name': '食品/生鲜类目资质', 'desc': _MATERIAL_TYPES[2]['desc'], 'required': True,
+         'uploaded': True, 'fileName': '食品经营许可证.jpg', 'sizeText': '920KB', 'state': 'done'},
+        {'key': 'farm_photo', 'name': '种养 / 工坊实拍', 'desc': _MATERIAL_TYPES[3]['desc'], 'required': False,
          'uploaded': False, 'fileName': '', 'sizeText': '', 'state': 'idle'},
     ],
     'materials': [{'type': 'id_card', 'name': '身份证正面.jpg', 'hasFile': True},
-                  {'type': 'disability_card', 'name': '残疾人证.jpg', 'hasFile': True}],
+                  {'type': 'disability_card', 'name': '残疾人证.jpg', 'hasFile': True},
+                  {'type': 'food_license', 'name': '食品经营许可证.jpg', 'hasFile': True}],
     'agreed': True, 'authOpen': False, 'submitting': False,
 }
 
@@ -906,13 +979,16 @@ PAGE_DATA['pages/farmer-apply-edit/index'] = dict(
         rejectReason='', materialDeleted=False, materials=[],
         submitTimeText='', certTimeText='',
     ),
-    materials=[{'type': 'id_card', 'name': '身份证正面.jpg', 'hasFile': True, 'size': 1782579}],
+    materials=[{'type': 'id_card', 'name': '身份证正面.jpg', 'hasFile': True, 'size': 1782579},
+               {'type': 'food_license', 'name': '食品经营许可证.jpg', 'hasFile': True, 'size': 942080}],
     materialRows=[
         {'key': 'id_card', 'name': '身份证正面', 'desc': _MATERIAL_TYPES[0]['desc'], 'required': True,
          'uploaded': True, 'fileName': '身份证正面.jpg', 'sizeText': '1.7MB', 'state': 'done'},
         {'key': 'disability_card', 'name': '残疾人证', 'desc': _MATERIAL_TYPES[1]['desc'], 'required': True,
          'uploaded': False, 'fileName': '', 'sizeText': '', 'state': 'fail'},
-        {'key': 'farm_photo', 'name': '种养 / 工坊实拍', 'desc': _MATERIAL_TYPES[2]['desc'], 'required': False,
+        {'key': 'food_license', 'name': '食品/生鲜类目资质', 'desc': _MATERIAL_TYPES[2]['desc'], 'required': True,
+         'uploaded': True, 'fileName': '食品经营许可证.jpg', 'sizeText': '920KB', 'state': 'done'},
+        {'key': 'farm_photo', 'name': '种养 / 工坊实拍', 'desc': _MATERIAL_TYPES[3]['desc'], 'required': False,
          'uploaded': False, 'fileName': '', 'sizeText': '', 'state': 'idle'},
     ],
 )
@@ -1069,6 +1145,56 @@ PAGE_DATA['pages/shop-detail/index'] = {
               dict(GOODS_BRIEF[1], priceText='24.90', origin='海南三亚')],
 }
 
+
+def _distance_m(lng1, lat1, lng2, lat2):
+    r = 6371000.0
+    dlat = math.radians(lat2 - lat1)
+    dlng = math.radians(lng2 - lng1)
+    a = (math.sin(dlat / 2) ** 2
+         + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlng / 2) ** 2)
+    return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+
+def _shop_fixture(s, lng=112.948, lat=28.171):
+    """与 server 的 shopView 对齐：距离、tier(0 基)、类型文案、包邮门槛。"""
+    d = _distance_m(lng, lat, float(s['lng']), float(s['lat']))
+    tier = 0 if d <= 1000 else (1 if d <= 2000 else 2)
+    return dict(
+        s,
+        shopTypeLabel=_SHOP_TYPE_LABEL.get(s.get('shopType'), '门店'),
+        deliveryEnabled=1 if int(s.get('deliveryEnabled') or 0) == 1 else 0,
+        deliveryFeeFen=int(s.get('deliveryFeeFen') or 300),
+        freeDeliveryFen=int(s.get('freeDeliveryFen') or 4900),
+        score=s.get('score') or 5.0,
+        soldCount=s.get('soldCount') or 320,
+        distanceM=round(d), distanceText=('%.0fm' % d) if d < 1000 else ('%.1fkm' % (d / 1000)),
+        tier=tier, tierLabel=('1km 内', '1-2km', '2km 外')[tier],
+    )
+
+
+_SHOP_LIST = [_shop_fixture(s) for s in SHOPS
+              if int(s.get('status') or 0) == 1
+              and int(s.get('deliveryEnabled') or 0) == 1
+              and _distance_m(112.948, 28.171, float(s['lng']), float(s['lat'])) <= 2000]
+PAGE_DATA['pages/shop-list/index'] = {
+    'title': '周边门店',
+    'locSource': 'wx', 'locText': '已按你的位置推荐 · 长沙·岳麓区', 'locDenied': False,
+    'tiers': [
+        {'key': '', 'name': '全部', 'count': len(_SHOP_LIST)},
+        {'key': '0', 'name': '1km内', 'count': len([s for s in _SHOP_LIST if s['tier'] == 0])},
+        {'key': '1', 'name': '1-2km', 'count': len([s for s in _SHOP_LIST if s['tier'] == 1])},
+    ],
+    'tier': '',
+    'types': [
+        {'shopType': '', 'name': '全部'}, {'shopType': 1, 'name': '水果店'},
+        {'shopType': 2, 'name': '便利店'}, {'shopType': 3, 'name': '农场直供'},
+        {'shopType': 4, 'name': '自提点'},
+    ],
+    'shopType': '', 'keyword': '', 'radiusM': 2000,
+    'shops': _SHOP_LIST, 'loading': False, 'failed': False,
+    'firstLoading': False, 'total': len(_SHOP_LIST),
+}
+
 # 结算页：配送方式（批次 4：唯一选项 = 全国快递）
 # 字段名严格对齐 pages/order-confirm/index.wxml 里用到的 isCommunity / fulfillOptions /
 # shopName / fulfillTip 等，之前的预览数据字段名对不上，导致整页退化成老路径样式
@@ -1102,6 +1228,59 @@ PAGE_DATA['pages/order-confirm-deduct/index'] = dict(
     address={'name': '李大哥', 'phone': '138****8899',
              'region': '湖南省 长沙市 岳麓区', 'detail': '麓山南路 128 号 3 栋 501'},
     deductFen=1196, deductText='11.96', selfBuy=True, payText='50.84',
+)
+
+
+def _shop_name_of(shop_id):
+    for s in SHOPS:
+        if int(s.get('shopId') or 0) == int(shop_id):
+            return s.get('name', '')
+    return ''
+
+
+def _oc_item(g, qty):
+    b = brief(g)
+    return {
+        'goodsId': b['goodsId'], 'name': b['name'], 'image': b['mainImage'],
+        'spec': b['defaultSku']['spec'], 'price': b['price'],
+        'priceText': f"{b['price'] / 100:.2f}", 'qty': qty,
+        'shopId': int(g.get('shopId') or 0),
+        'shopName': _shop_name_of(g.get('shopId')),
+    }
+
+
+# 两店购物车拆单态：每店一卡、本店小计 + 本店运费，底部合计运费
+_OC_ITEMS = [_oc_item(D['GOODS'][0], 2), _oc_item(D['GOODS'][1], 1)]
+_OC_GROUPS = []
+for _it in _OC_ITEMS:
+    _grp = next((x for x in _OC_GROUPS if x['shopId'] == _it['shopId']), None)
+    if not _grp:
+        _grp = {
+            'shopId': _it['shopId'], 'shopName': _it['shopName'], 'shopAddress': '',
+            'items': [], 'totalFen': 0, 'weightG': 0,
+            'fulfillType': 2, 'fulfillText': '全国快递',
+            'freightFen': 300, 'freightText': '3.00', 'feeNote': '快递费 ¥3.00',
+        }
+        _OC_GROUPS.append(_grp)
+    _grp['items'].append(_it)
+    _grp['totalFen'] += _it['price'] * _it['qty']
+for _grp in _OC_GROUPS:
+    _grp['totalText'] = f"{_grp['totalFen'] / 100:.2f}"
+_OC_TOTAL = sum(g['totalFen'] for g in _OC_GROUPS)
+_OC_FREIGHT = sum(g['freightFen'] for g in _OC_GROUPS)
+PAGE_DATA['pages/order-confirm-multishop/index'] = dict(
+    PAGE_DATA['pages/order-confirm/index'],
+    multiShop=True, shopCount=len(_OC_GROUPS), shopGroups=_OC_GROUPS,
+    shopId=0, shopName='', shopAddress='',
+    items=_OC_ITEMS,
+    totalFen=_OC_TOTAL, totalText=f"{_OC_TOTAL / 100:.2f}",
+    freightFen=_OC_FREIGHT, freightText=f"{_OC_FREIGHT / 100:.2f}",
+    freightTotalFen=_OC_FREIGHT, freightTotalText=f"{_OC_FREIGHT / 100:.2f}",
+    payFen=_OC_TOTAL + _OC_FREIGHT, payText=f"{(_OC_TOTAL + _OC_FREIGHT) / 100:.2f}",
+    feeNote='共 %d 家店铺，将拆为 %d 个订单；运费按店铺分别计算' % (len(_OC_GROUPS), len(_OC_GROUPS)),
+    fulfillText='全国快递（按店发货）',
+    address={'name': '李大哥', 'phone': '138****8899',
+             'region': '湖南省 长沙市 岳麓区', 'detail': '麓山南路 128 号 3 栋 501'},
 )
 
 # 支付成功 · 助农凭证（原型 v2）：农户实得取快照供货方科目，推广人爱心值取佣金池份额 × 汇率
@@ -1146,10 +1325,10 @@ PAGE_DATA['pages/distribute/index'] = {
     'earnReferralText': '380', 'earnReferralCount': 3,
     'earnDeductText': '0', 'earnDeductCount': 0,
     'shareGoods': [
-        {'goodsId': 3101, 'name': '王秀兰 · 手工晒萝卜干', 'mainImage': '/assets/img/goods-1.png',
+        {'goodsId': 3101, 'name': '王秀兰 · 手工晒萝卜干', 'mainImage': GOODS_BRIEF[5]['mainImage'],
          'priceFen': 2560, 'priceText': '25.60', 'love': 512, 'loveText': '512',
          'loveLabel': '成交约 512 爱心值', 'poolRateText': '20%'},
-        {'goodsId': 3102, 'name': '咸水湖小米 · 当季新米', 'mainImage': '/assets/img/goods-2.png',
+        {'goodsId': 3102, 'name': '咸水湖小米 · 当季新米', 'mainImage': GOODS_BRIEF[3]['mainImage'],
          'priceFen': 3800, 'priceText': '38.00', 'love': 760, 'loveText': '760',
          'loveLabel': '成交约 760 爱心值', 'poolRateText': '20%'},
     ],
@@ -1475,7 +1654,7 @@ PAGE_DATA['pages/refund-apply/index'] = {
 PAGE_DATA['pages/poster/index'] = {
     'loading': False, 'failed': False, 'saving': False,
     'goodsId': 3101,
-    'mainImage': '/assets/img/goods-1.png',
+    'mainImage': GOODS_BRIEF[5]['mainImage'],
     'name': '手工晒萝卜干',
     'quote': '她一个人种两亩地，晒的萝卜够脆，一冬天能切八百斤。',
     'sign': '王秀兰 · 助残农户',
@@ -1498,7 +1677,7 @@ PAGE_DATA['pages/stall-noconfig/index'] = dict(
     earnReferralText='0', earnReferralCount=0,
     recent=[],
     shareGoods=[
-        {'goodsId': 3101, 'name': '王秀兰 · 手工晒萝卜干', 'mainImage': '/assets/img/goods-1.png',
+        {'goodsId': 3101, 'name': '王秀兰 · 手工晒萝卜干', 'mainImage': GOODS_BRIEF[5]['mainImage'],
          'priceFen': 2560, 'priceText': '25.60', 'love': None, 'loveText': '',
          'loveLabel': '配置后可见', 'poolRateText': ''},
     ],
@@ -1543,8 +1722,10 @@ def _registered_pages():
 # 两边不一致导致截图文件名与内容整体错位 —— 现在只保留 app.json 这一个事实源。
 PAGE_LABELS = {
     'pages/home/index': '故事', 'pages/mine/index': '我的',
+    'pages/category/index': '分类', 'pages/cart/index': '购物车',
     'pages/goods-list/index': '她的产品', 'pages/goods-detail/index': '商品详情',
-    'pages/shop-detail/index': '门店详情',
+    'pages/shop-list/index': '门店列表', 'pages/shop-detail/index': '门店详情',
+    'pages/search/index': '搜索',
     'pages/order-confirm/index': '确认订单', 'pages/pay-result/index': '支付成功·助农凭证',
     'pages/poster/index': '生成海报',
     'pages/order-list/index': '我的订单',
@@ -1572,6 +1753,9 @@ PAGES = [(p, PAGE_LABELS.get(p, p.split('/')[1])) for p in _registered_pages()]
 EXTRA_STATES = [
     ('pages/order-detail-express/index', '订单详情·待收货',
      'pages/order-detail/index'),
+    # 两店购物车拆单：默认结算页只有单店，跨店的分组/小计/合计运费必须单独出帧
+    ('pages/order-confirm-multishop/index', '确认订单·跨店拆单',
+     'pages/order-confirm/index'),
     # 售罄态与自购抵扣都是「同页不同状态」，默认态压根看不到这几块 UI
     ('pages/goods-detail-soldout/index', '商品详情·已售罄',
      'pages/goods-detail/index'),
@@ -1629,6 +1813,9 @@ EXTRA_STATES = [
 # 这样纯提示页（如故事流空态，只有两行字 < 600B）不会被长度误判成空白。
 SHORT_PAGE_OK = {
     'pages/address-edit/index': ('新增 / 编辑地址表单，4 行输入 + 开关 + 保存按钮', ['保存']),
+    # 搜索初始态只有搜索框 + 历史 + 热搜，没有商品列表，字节数天然少；
+    # 必须核对两块区块和热搜词真的渲染出来（不是空白页）
+    'pages/search/index': ('搜索初始态，历史 + 热搜两块', ['搜索历史', '热门搜索', '土鸡蛋']),
     # 分类 / 搜索 / 排序全部下线后，这页就只剩一串商品 + 到底提示
     'pages/goods-list/index': ('她的产品：单一商品列表，无筛选无搜索', ['她的产品']),
     # 空态本就只有一句话 + 一行说明

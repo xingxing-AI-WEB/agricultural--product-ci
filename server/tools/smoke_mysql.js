@@ -136,7 +136,11 @@ async function reachable() {
       name: '李大哥家庭农场', contactName: '李建国', phone: '13877218899',
       region: ['湖南省', '湘西州', '十八洞村'], regionText: '湖南省 湘西州 十八洞村',
       disabilityType: '肢体残疾', manageType: '种植',
-      materials: [{ type: 'id_card', name: '身份证正面.jpg' }, { type: 'disability_card', name: '残疾人证.jpg' }],
+      materials: [
+        { type: 'id_card', name: '身份证正面.jpg' },
+        { type: 'disability_card', name: '残疾人证.jpg' },
+        { type: 'food_license', name: '食品经营许可证.jpg' },
+      ],
       agreed: true,
     }, mpToken);
     ok('农户认证提交（farmer_profiles 落库）');
@@ -170,7 +174,8 @@ async function reachable() {
     assert.strictEqual(orderAfter.status, 1, '订单状态来自数据库');
     assert.ok(orderAfter.items.length >= 1, '订单明细（order_items）来自数据库');
     assert.strictEqual(sc.data.farmerSelf.certStatus, 1, '农户认证状态来自数据库');
-    assert.deepStrictEqual(sc.data.farmerSelf.materials, [], '证件材料删除状态持久化正确');
+    assert.deepStrictEqual(sc.data.farmerSelf.materials.map(function (m) { return m.type; }),
+      ['food_license'], '证件材料删除、食品资质保留状态持久化正确');
     ok('新作用域读取一致：订单 ' + orderAfter.orderNo + '（状态 ' + orderAfter.status + '）、认证状态、明细齐全');
 
     // 关闭连接池再重新初始化，模拟进程重启

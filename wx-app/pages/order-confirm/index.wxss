@@ -353,3 +353,93 @@
   margin-top: 6rpx;
   line-height: 1.5;
 }
+
+/* ---------------- 跨店拆单 ---------------- */
+.oc-multi {
+  background: linear-gradient(135deg, #F3F8F2 0%, #FFFFFF 72%);
+  border-color: #D8E5DA;
+}
+.oc-multi-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+.oc-multi-count {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #17452E;
+}
+.oc-multi-split {
+  flex-shrink: 0;
+  font-size: 21rpx;
+  color: #4F6B58;
+  background: #E6EDE7;
+  border-radius: 999rpx;
+  padding: 5rpx 16rpx;
+}
+.oc-multi-note {
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  line-height: 1.5;
+  color: #6F6A5E;
+}
+.oc-shop-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding-bottom: 16rpx;
+  margin-bottom: 18rpx;
+  border-bottom: 1rpx solid #F0EDE4;
+}
+.oc-shop-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 27rpx;
+  font-weight: 600;
+  color: #2B2A26;
+}
+.oc-shop-idx {
+  flex-shrink: 0;
+  font-size: 20rpx;
+  color: #4F6B58;
+  background: #E6EDE7;
+  border-radius: 999rpx;
+  padding: 4rpx 14rpx;
+}
+.oc-shop-sub {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 18rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx dashed #EAE4D7;
+}
+.oc-shop-sub-lb {
+  font-size: 23rpx;
+  color: #6F6A5E;
+}
+.oc-shop-sub-num {
+  font-size: 30rpx;
+}
+.oc-shop-sub-num .cur {
+  font-size: 20rpx;
+}
+.oc-shop-freight {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: #6F6A5E;
+}
+.oc-shop-freight-val {
+  color: #26231E;
+}
+.oc-shop-note {
+  margin-top: 10rpx;
+  font-size: 20rpx;
+  line-height: 1.5;
+  color: #A8A294;
+}

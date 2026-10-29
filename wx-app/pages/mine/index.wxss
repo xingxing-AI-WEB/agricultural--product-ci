@@ -27,11 +27,31 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  overflow: hidden;
+  overflow: visible;
+  position: relative;
+}
+/* 无头像时的「设置」徽标：提示点头像可补微信头像，而不是一个空白圆 */
+.mine-av-set {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 34rpx;
+  height: 34rpx;
+  border-radius: 50%;
+  background: #E8933F;
+  border: 2rpx solid #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mine-av-set-ic {
+  width: 20rpx;
+  height: 20rpx;
 }
 .mine-av-img {
   width: 100%;
   height: 100%;
+  border-radius: 50%;
 }
 .mine-av-ic {
   width: 50rpx;

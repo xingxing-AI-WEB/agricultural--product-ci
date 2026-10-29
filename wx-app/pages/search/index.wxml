@@ -67,7 +67,7 @@
         wx:key="goodsId"
         goods="{{item}}"
         from="search"
-        bind:tap="onGoodsTap"
+        bind:cardtap="onGoodsTap"
         bind:add="onGoodsAdd"
       />
     </view>

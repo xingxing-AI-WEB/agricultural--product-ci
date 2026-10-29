@@ -94,7 +94,12 @@ function code2session(code) {
         res.on('end', function () {
           try {
             const data = JSON.parse(raw);
-            if (!data.openid) return reject(new Error(data.errmsg || '微信登录失败'));
+            if (!data.openid) {
+              const err = new Error(data.errmsg || '微信登录失败');
+              // errcode 交给上层翻译成用户能看懂的文案（40029 凭证失效 / 40125 配置错误）
+              err.wxErrCode = Number(data.errcode) || 0;
+              return reject(err);
+            }
             resolve({ openid: data.openid, sessionKey: data.session_key });
           } catch (e) {
             reject(new Error('微信登录响应解析失败'));

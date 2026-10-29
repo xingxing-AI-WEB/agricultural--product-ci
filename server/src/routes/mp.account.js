@@ -9,7 +9,15 @@ module.exports = {
   'POST /api/mp/auth/login': {
     handle: function (ctx) {
       if (!ctx.q.code) throw bizError(40001, '缺少 code');
-      return auth.mpLogin(ctx.q.code);
+      return auth.mpLogin(ctx.q.code).catch(function (err) {
+        // 真实微信登录失败是业务失败，不是 500：
+        // 40029 = code 用过/过期；40125 = 生产 AppSecret 配错；其它按通用失败兜底
+        const wxCode = err && err.wxErrCode;
+        const msg = wxCode === 40029 ? '登录凭证已失效，请重试'
+          : wxCode === 40125 ? '微信登录配置无效，请联系管理员'
+            : '微信登录失败，请重试';
+        throw bizError(40100, msg);
+      });
     },
   },
 

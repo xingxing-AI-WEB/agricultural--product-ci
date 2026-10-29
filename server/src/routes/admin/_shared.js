@@ -78,14 +78,16 @@ function applyCertResult(d, cert, result, reason, admin) {
     f.certTime = now;
     f.rejectReason = result === 2 ? reason : '';
     if (result === 1) {
-      const removed = (f.materials || []).filter(function (m) { return m.type !== 'farm_photo'; });
-      f.materials = (f.materials || []).filter(function (m) { return m.type === 'farm_photo'; });
+      // 身份证/残疾证属敏感证件，审核后删除；食品/生鲜资质是类目合规凭证，保留存档
+      const keep = function (m) { return m.type === 'farm_photo' || m.type === 'food_license'; };
+      const removed = (f.materials || []).filter(function (m) { return !keep(m); });
+      f.materials = (f.materials || []).filter(keep);
       f.materialDeleted = true;
       removed.forEach(function (m, i) {
         const log = adminRules.writeMaterialLog(d, admin, f.farmerId, f.name, m.type);
         log.time = now - i * 60 * 1000;
       });
-      require('../../sweep').pushMessage(d, 'cert', '农户认证已通过', '「' + f.name + '」的助残农户认证已通过审核，证件材料已按合规要求删除。');
+      require('../../sweep').pushMessage(d, 'cert', '农户认证已通过', '「' + f.name + '」的助残农户认证已通过审核，身份证/残疾证材料已按合规要求删除，食品/生鲜资质已存档。');
     } else {
       require('../../sweep').pushMessage(d, 'cert', '农户认证被驳回', '「' + f.name + '」的认证未通过：' + reason + '。请补充材料后重新提交。');
     }
@@ -99,10 +101,11 @@ function applyCertResult(d, cert, result, reason, admin) {
     meta.auditTime = now;
     meta.auditReason = result === 2 ? reason : '';
     if (result === 1) {
+      const keep = function (m) { return m.type === 'farm_photo' || m.type === 'food_license'; };
       (meta.materials || []).forEach(function (m) {
-        if (m.type !== 'farm_photo') adminRules.writeMaterialLog(d, admin, row.farmerId, row.name, m.type);
+        if (!keep(m)) adminRules.writeMaterialLog(d, admin, row.farmerId, row.name, m.type);
       });
-      meta.materials = (meta.materials || []).filter(function (m) { return m.type === 'farm_photo'; });
+      meta.materials = (meta.materials || []).filter(keep);
       meta.materialDeleted = true;
     }
   }

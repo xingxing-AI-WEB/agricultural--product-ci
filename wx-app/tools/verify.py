@@ -15,6 +15,14 @@ wx-app 静态校验
 """
 import json, os, re, subprocess, sys, glob
 
+# Windows 控制台默认 GBK，打印「✅」会 UnicodeEncodeError（校验其实已通过）。
+# 统一按 UTF-8 输出，避免「检查通过但进程退出码 1」这种假失败。
+try:
+    sys.stdout.reconfigure(encoding='utf-8')
+    sys.stderr.reconfigure(encoding='utf-8')
+except Exception:
+    pass
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, '..'))
 NODE = r"C:\Users\EDY\.workbuddy\binaries\node\versions\22.22.2-6\node.exe"

@@ -80,7 +80,7 @@
           wx:key="goodsId"
           goods="{{item}}"
           from="shop_detail"
-          bind:tap="onGoodsTap"
+          bind:cardtap="onGoodsTap"
         />
       </view>
     </view>

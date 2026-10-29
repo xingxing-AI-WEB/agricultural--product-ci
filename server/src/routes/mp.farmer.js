@@ -65,7 +65,8 @@ module.exports = {
       const uploaded = q.materials || [];
       const uploadedKeys = uploaded.map(function (m) { return m.type; });
       const missing = rules.FARMER_MATERIAL_TYPES.filter(function (t) {
-        return t.required && uploadedKeys.indexOf(t.key) < 0;
+        const need = t.required || (t.requiredForManageTypes || []).indexOf(q.manageType) > -1;
+        return need && uploadedKeys.indexOf(t.key) < 0;
       });
       if (missing.length) throw bizError(40030, '请上传' + missing[0].name);
 

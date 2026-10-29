@@ -211,6 +211,7 @@ server/
 │  ├─ smoke_settlement_engine.js  自动分账自测（到期分账/补算/退款回冲/收款方恒 2）
 │  ├─ smoke_goods_l3_cleanup.js   单品覆盖与清理自测（L3 就近命中/售罄停分发/硬编码清零）
 │  ├─ ui_check.js         CDP 驱动无头 Chrome 的运营端 UI 冒烟（登录 + 逐页截图）
+│  ├─ check_wx_login.js   真机登录多用户校验（只读：真实 openid ≥2、userId 不重复）
 │  └─ reset_db.js         数据重置
 ├─ scripts/               运维脚本：start/stop-server、install/uninstall-service、nginx.conf.example
 ├─ sql/schema.sql         MySQL 表结构（38 张，含注释与合规说明）

@@ -171,6 +171,7 @@ Page({
 
   onShopTap: function (e) {
     const d = e.detail;
+    if (!d || !d.shopId) return;
     track.track('shop_click', { shopId: d.shopId, from: d.from }, 'shop-list');
     wx.navigateTo({ url: '/pages/shop-detail/index?shopId=' + d.shopId });
   },

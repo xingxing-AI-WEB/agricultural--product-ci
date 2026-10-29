@@ -32,7 +32,8 @@ Component({
 
   methods: {
     onTap: function () {
-      this.triggerEvent('tap', { goodsId: this.data.goods.goodsId, from: this.data.from });
+      // 自定义事件不能叫 tap：避免组件标签的 bind:tap 同时收到原生 tap 造成二次跳转
+      this.triggerEvent('cardtap', { goodsId: this.data.goods.goodsId, from: this.data.from });
     },
     onAdd: function () {
       if (this.data.soldOut) {

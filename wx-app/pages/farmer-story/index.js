@@ -4,6 +4,7 @@
  */
 
 const api = require('../../api/mp');
+const cart = require('../../store/cart');
 const money = require('../../utils/money');
 const track = require('../../utils/track');
 
@@ -56,7 +57,36 @@ Page({
 
   onGoodsTap: function (e) {
     const d = e.detail;
+    if (!d || !d.goodsId) return;
     wx.navigateTo({ url: '/pages/goods-detail/index?goodsId=' + d.goodsId + '&from=farmer_story' });
+  },
+
+  /** 农货卡片的「+」：加入购物车（与分类 / 搜索页同一套落库字段） */
+  onGoodsAdd: function (e) {
+    const g = e.detail && e.detail.goods;
+    if (!g || !g.defaultSku) {
+      wx.showToast({ title: '该商品暂不支持快捷加购', icon: 'none' });
+      return;
+    }
+    const sku = g.defaultSku;
+    cart.add(
+      {
+        goodsId: g.goodsId,
+        skuId: sku.skuId,
+        spec: sku.spec,
+        price: sku.price,
+        stock: sku.stock,
+        name: g.name,
+        image: g.mainImage,
+        farmerName: g.farmerName,
+        tag: g.tag,
+        shopId: g.shopId || 0,
+        fulfillTypes: g.fulfillTypes || [],
+      },
+      1
+    );
+    track.track('goods_quick_add', { goodsId: g.goodsId, from: 'farmer_story' }, 'farmer-story');
+    wx.showToast({ title: '已加入购物车', icon: 'none' });
   },
 
   onShareAppMessage: function () {

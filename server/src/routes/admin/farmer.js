@@ -96,7 +96,9 @@ module.exports = {
       if (cert.materialDeleted || !(cert.materials || []).length) {
         throw bizError(41001, '认证材料已按合规要求（通过/驳回后 24 小时内）删除或匿名化');
       }
-      const hit = (cert.materials || []).filter(function (m) { return m.type === str(ctx.q.type); })[0] || cert.materials[0];
+      const hit = (cert.materials || []).filter(function (m) { return m.type === str(ctx.q.type); })[0];
+      // 不再回落到第一份材料：运营点「食品资质」时若未上传，应明确报缺，而不是打开身份证
+      if (!hit) throw bizError(41001, '该类型认证材料未上传或已按合规要求删除');
       adminRules.writeMaterialLog(ctx.d, ctx.admin, cert.row.farmerId, cert.row.name, hit.type);
       adminRules.writeOperationLog(ctx.d, ctx.admin, '农户管理', '查看认证材料', String(cert.row.farmerId), hit.name, {}, { type: hit.type });
       ctx.save();

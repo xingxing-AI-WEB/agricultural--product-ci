@@ -88,7 +88,7 @@ Page({
           disabilityTypes: c.disabilityTypes || [],
           manageTypes: c.manageTypes || [],
           materialTypes: c.materialTypes || [],
-          materialRows: buildRows(c.materialTypes, materials, {}, ''),
+          materialRows: buildRows(c.materialTypes, materials, {}, '', c.manageType || ''),
           materials: materials,
         });
         return c;
@@ -124,7 +124,15 @@ Page({
   },
   onManageChange: function (e) {
     const i = Number(e.detail.value) || 0;
-    this.setData({ manageIndex: i, manageType: this.data.manageTypes[i] || '' });
+    const manageType = this.data.manageTypes[i] || '';
+    // 食品/生鲜资质是否「必传」取决于经营类型，切类型时重算材料行
+    this.setData({
+      manageIndex: i,
+      manageType: manageType,
+      materialRows: buildRows(
+        this.data.materialTypes, this.data.materials, this.data.materialFailed, '', manageType
+      ),
+    });
   },
   onAgreeChange: function (e) {
     const v = e.detail.value || [];
@@ -143,7 +151,9 @@ Page({
     const meta = this.data.materialTypes.filter(function (t) { return t.key === type; })[0] || {};
 
     const rows = function (failed, choosing) {
-      return buildRows(self.data.materialTypes, self.data.materials, failed, choosing);
+      return buildRows(
+        self.data.materialTypes, self.data.materials, failed, choosing, self.data.manageType
+      );
     };
 
     this.setData({
@@ -180,7 +190,7 @@ Page({
         const errs = Object.assign({}, self.data.materialFailed);
         delete errs[type];
         self.setData({ materials: ordered, materialFailed: errs });
-        finish({ materialRows: buildRows(self.data.materialTypes, ordered, errs, '') });
+        finish({ materialRows: buildRows(self.data.materialTypes, ordered, errs, '', self.data.manageType) });
         wx.showToast({ title: '已选择材料', icon: 'none' });
       },
       fail: function (err) {
@@ -203,7 +213,7 @@ Page({
     this.setData({
       materials: list,
       materialFailed: errs,
-      materialRows: buildRows(this.data.materialTypes, list, errs, ''),
+      materialRows: buildRows(this.data.materialTypes, list, errs, '', this.data.manageType),
     });
   },
 
@@ -224,7 +234,8 @@ Page({
 
     const uploaded = d.materials.map(function (m) { return m.type; });
     const missing = d.materialTypes.filter(function (t) {
-      return t.required && uploaded.indexOf(t.key) < 0;
+      const need = t.required || (t.requiredForManageTypes || []).indexOf(d.manageType) > -1;
+      return need && uploaded.indexOf(t.key) < 0;
     });
     if (missing.length) return toast('请上传' + missing[0].name);
     if (!d.agreed) return toast('请先阅读并同意授权说明');
@@ -270,18 +281,22 @@ function orderMaterials(list, types) {
 }
 
 /** 类型定义 + 选择状态合并成材料行 */
-function buildRows(types, materials, failed, choosing) {
+function buildRows(types, materials, failed, choosing, manageType) {
   const list = materials || [];
   const bad = failed || {};
   return (types || []).map(function (t) {
     const hit = list.filter(function (m) { return m.type === t.key; })[0];
     const state = choosing === t.key ? 'choosing' : (hit ? 'done' : (bad[t.key] ? 'fail' : 'idle'));
     const kb = hit && hit.size ? Math.round(hit.size / 1024) : 0;
+    const required = !!(
+      t.required ||
+      (t.requiredForManageTypes || []).indexOf(manageType) > -1
+    );
     return {
       key: t.key,
       name: t.name,
       desc: t.desc,
-      required: t.required,
+      required: required,
       uploaded: !!hit,
       fileName: hit ? hit.name : '',
       sizeText: !hit || !kb ? '' : (kb >= 1024 ? (kb / 1024).toFixed(1) + 'MB' : kb + 'KB'),

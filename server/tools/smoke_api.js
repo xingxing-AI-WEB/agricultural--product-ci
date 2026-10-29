@@ -563,12 +563,23 @@ function waitHealthy(timeoutMs) {
       name: '李大哥家庭农场', contactName: '李建国', phone: '13877218899',
       region: ['湖南省', '湘西州', '十八洞村'], regionText: '湖南省 湘西州 十八洞村',
       disabilityType: '肢体残疾', manageType: '种植',
-      materials: [{ type: 'id_card', name: '身份证正面.jpg' }, { type: 'disability_card', name: '残疾人证.jpg' }],
+      materials: [
+        { type: 'id_card', name: '身份证正面.jpg' },
+        { type: 'disability_card', name: '残疾人证.jpg' },
+        { type: 'food_license', name: '食品经营许可证.jpg' },
+      ],
       agreed: true,
     };
     bad = await api('POST', '/api/mp/farmer/cert/submit', Object.assign({}, certBody, { agreed: false }), token);
     assert.notStrictEqual(bad.code, 0, '未勾选授权应被拦');
     ok('未勾选授权被拦截：' + bad.message);
+
+    bad = await api('POST', '/api/mp/farmer/cert/submit', Object.assign({}, certBody, {
+      materials: certBody.materials.filter(function (m) { return m.type !== 'food_license'; }),
+    }), token);
+    assert.notStrictEqual(bad.code, 0, '食品类缺类目资质应被拦');
+    assert.ok(bad.message.indexOf('食品') > -1, '提示应指向食品/生鲜类目资质');
+    ok('食品类缺类目资质被拦截：' + bad.message);
 
     cert = await call('POST', '/api/mp/farmer/cert/submit', certBody, token);
     assert.strictEqual(cert.certStatus, 0, '提交后应为待审核');
@@ -581,9 +592,9 @@ function waitHealthy(timeoutMs) {
     const auditorLogin = await call('POST', '/api/admin/auth/login', { account: 'auditor', password: '123456' });
     const auditorToken = auditorLogin.token;
     const auditDetail = await call('GET', '/api/admin/farmer/detail?farmerId=1', undefined, auditorToken);
-    assert.strictEqual(auditDetail.materialCount, 2, '审核员应看到 2 份待审材料');
+    assert.strictEqual(auditDetail.materialCount, 3, '审核员应看到 3 份待审材料');
     assert.ok(auditDetail.phone.indexOf('****') === -1, '有材料权限的账号可见完整手机号');
-    ok('审核员查看农户详情（含 2 份认证材料，权限内可见完整手机号）');
+    ok('审核员查看农户详情（含 ' + auditDetail.materialCount + ' 份认证材料，权限内可见完整手机号）');
 
     const materialLogsAfterView = await call('GET', '/api/admin/audit/material/list?pageNum=1&pageSize=20', undefined, adminToken);
     assert.ok(materialLogsAfterView.total >= 2, '查看材料必须留痕');
@@ -594,8 +605,9 @@ function waitHealthy(timeoutMs) {
     cert = await call('GET', '/api/mp/farmer/cert', undefined, token);
     assert.strictEqual(cert.certStatus, 1, '审核后应为已认证');
     assert.strictEqual(cert.materialDeleted, true, '通过后证件材料应删除');
-    assert.deepStrictEqual(cert.materials.map(function (m) { return m.type; }), [], '证件材料应已清空');
-    ok('运营端一级审核通过 → 已认证，证件材料已删除');
+    assert.deepStrictEqual(cert.materials.map(function (m) { return m.type; }), ['food_license'],
+      '身份证/残疾证应清空，食品资质保留存档');
+    ok('运营端一级审核通过 → 已认证，证件材料已删除、食品资质保留');
 
     income = await call('GET', '/api/mp/farmer/income?pageNum=1&pageSize=5', undefined, token);
     assert.strictEqual(income.certified, true, '认证后账单开放');

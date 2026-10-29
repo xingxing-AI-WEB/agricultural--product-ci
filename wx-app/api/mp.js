@@ -29,6 +29,10 @@ module.exports = {
   },
 
   /* ---------------- 商品 ---------------- */
+  /** 一级分类（分类页左侧栏） */
+  getCategoryList: function () {
+    return http.get('/api/mp/category/list');
+  },
   getGoodsList: function (params) {
     return http.get('/api/mp/goods/list', params);
   },
@@ -39,6 +43,10 @@ module.exports = {
   /** 批量取商品（购物车刷新价格/库存/失效态用） */
   getGoodsBatch: function (params) {
     return http.get('/api/mp/goods/batch', params, { silent: true });
+  },
+  /** 热搜词（搜索页空态展示） */
+  getHotKeywords: function () {
+    return http.get('/api/mp/search/hot');
   },
 
   /* ---------------- 助残专区 ---------------- */
@@ -182,6 +190,9 @@ module.exports = {
     return http.get('/api/mp/home/nearby', params);
   },
   /** 门店列表：支持 tier / shopType / keyword / radius 筛选 */
+  getShopList: function (params) {
+    return http.get('/api/mp/shop/list', params);
+  },
   /** 门店详情 + 在售商品 */
   getShopDetail: function (params) {
     return http.get('/api/mp/shop/detail', params);

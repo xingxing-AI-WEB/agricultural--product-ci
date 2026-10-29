@@ -315,10 +315,11 @@ function sweepFarmerCert(d, now) {
   f.certStatus = 1;
   f.certTime = now;
   f.rejectReason = '';
-  // 合规：审核完成后证件材料 24h 内删除（Mock 直接置为已删除）
+  // 合规：身份证/残疾证审核后删除；食品/生鲜资质作为类目凭证保留存档
   f.materialDeleted = true;
-  const kept = f.materials.filter(function (m) { return m.type === 'farm_photo'; });
-  const removed = f.materials.filter(function (m) { return m.type !== 'farm_photo'; });
+  const keep = function (m) { return m.type === 'farm_photo' || m.type === 'food_license'; };
+  const kept = f.materials.filter(keep);
+  const removed = f.materials.filter(function (m) { return !keep(m); });
   f.materials = kept;
 
   const auditorName = '农户审核员';
@@ -504,6 +505,9 @@ const routes = {
   },
 
   /* ---------------- 商品 ---------------- */
+  'GET /api/mp/category/list': function () {
+    return ok(load().categories.slice().sort(function (a, b) { return a.sort - b.sort; }));
+  },
   'GET /api/mp/goods/list': function (q) {
     let list = load().goods.filter(function (g) { return g.status === 1; });
     if (q.farmerId) list = list.filter(function (g) { return String(g.farmerId) === String(q.farmerId); });
@@ -594,6 +598,11 @@ const routes = {
       };
     });
     return ok(map);
+  },
+
+  /** 热搜词（搜索页空态） */
+  'GET /api/mp/search/hot': function () {
+    return ok(D.HOT_KEYWORDS || []);
   },
 
   /* ---------------- 助残专区 ---------------- */
@@ -751,6 +760,57 @@ const routes = {
     });
   },
 
+
+  /**
+   * 门店列表：支持 tier / shopType / keyword / radius 筛选。
+   * 注意 tier 在页面/组件里是 0 基（0=1km内、1=1-2km），而 mock geo 是 1 基，
+   * 这里统一转换，避免「1km 内」被渲染成「1-2km」。
+   */
+  'GET /api/mp/shop/list': function (q) {
+    const d = load();
+    const loc = G.resolveLocation(q.lng, q.lat);
+    const radius = Math.min(Math.max(parseInt(q.radius, 10) || 2000, 100), 50000);
+    let shops = (d.shops || []).filter(function (s) {
+      return s.status === 1 && Number(s.lng) !== 0 && Number(s.lat) !== 0;
+    });
+    if (q.shopType) {
+      const t = parseInt(q.shopType, 10);
+      shops = shops.filter(function (s) { return Number(s.shopType) === t; });
+    }
+    if (q.keyword) {
+      const kw = String(q.keyword).trim();
+      shops = shops.filter(function (s) {
+        return (s.name || '').indexOf(kw) > -1 ||
+          (s.address || '').indexOf(kw) > -1 ||
+          (s.district || '').indexOf(kw) > -1;
+      });
+    }
+    const sorted = G.sortByDistance(shops, loc.lng, loc.lat, radius);
+    const tiers = {
+      near: sorted.filter(function (s) { return s.tier === 1; }).length,
+      mid: sorted.filter(function (s) { return s.tier === 2; }).length,
+    };
+    let list = sorted;
+    if (q.tier !== undefined && q.tier !== '') {
+      const want = parseInt(q.tier, 10);
+      list = list.filter(function (s) { return s.tier - 1 === want; });
+    }
+    return ok({
+      location: { lng: loc.lng, lat: loc.lat, fallback: loc.fallback },
+      tiers: tiers,
+      total: sorted.length,
+      list: list.map(function (s) {
+        const v = shopView(s, loc);
+        const tier = Math.max(0, Number(v.tier) - 1);
+        return Object.assign({}, v, {
+          shopTypeLabel: v.shopTypeName,
+          freeDeliveryFen: s.freeDeliveryFen === undefined ? 4900 : s.freeDeliveryFen,
+          tier: tier,
+          tierLabel: G.TIER_LABEL[v.tier],
+        });
+      }),
+    });
+  },
 
   'GET /api/mp/shop/detail': function (q) {
     const d = load();
@@ -965,6 +1025,41 @@ const routes = {
     save();
     return ok({ orderNo: o.orderNo, status: o.status, payAmount: o.payAmount, deductFen: o.deductFen || 0 });
   },
+  /**
+   * 跨店拆单：按 shopId 分组后逐组复用单店 create 的校验 / 运费 / 库存逻辑。
+   * 与 server/src/routes/mp.trade.js 的 batch-create 同口径；任一组失败即整批返回错误。
+   */
+  'POST /api/mp/order/batch-create': function (q) {
+    const groups = Array.isArray(q.groups) ? q.groups : [];
+    if (!groups.length) return fail(40002, '请选择要结算的商品');
+    const orders = [];
+    for (let i = 0; i < groups.length; i++) {
+      const one = Object.assign({}, q, groups[i], {
+        idempotentKey: String(q.idempotentKey || 'batch') + '-' + i,
+      });
+      const r = routes['POST /api/mp/order/create'](one);
+      if (!r || r.code !== 0) return r;
+      orders.push(r.data);
+    }
+    return ok({
+      orders: orders,
+      totalPayAmount: orders.reduce(function (s, o) { return s + Number(o.payAmount || 0); }, 0),
+    });
+  },
+
+  /** 拆单后批量支付：按订单号逐笔复用单店 pay，任一笔失败即返回该错误 */
+  'POST /api/mp/order/batch-pay': function (q) {
+    const nos = Array.isArray(q.orderNos) ? q.orderNos : [];
+    if (!nos.length) return fail(40002, '请选择要支付的订单');
+    const orders = [];
+    for (let i = 0; i < nos.length; i++) {
+      const r = routes['POST /api/mp/order/pay']({ orderNo: nos[i] });
+      if (!r || r.code !== 0) return r;
+      orders.push(r.data);
+    }
+    return ok({ orders: orders, paid: orders.length });
+  },
+
   'POST /api/mp/order/cancel': function (q) {
     sweep();
     const o = findOrder(q.orderNo);
@@ -1418,7 +1513,8 @@ const routes = {
     const uploaded = q.materials || [];
     const uploadedKeys = uploaded.map(function (m) { return m.type; });
     const missing = config.FARMER_MATERIAL_TYPES.filter(function (t) {
-      return t.required && uploadedKeys.indexOf(t.key) < 0;
+      const need = t.required || (t.requiredForManageTypes || []).indexOf(q.manageType) > -1;
+      return need && uploadedKeys.indexOf(t.key) < 0;
     });
     if (missing.length) return fail(40030, '请上传' + missing[0].name);
 
@@ -1710,6 +1806,7 @@ function shopView(shop, loc) {
     name: shop.name,
     shopType: shop.shopType,
     shopTypeName: config.const.SHOP_TYPE_LABEL[shop.shopType] || '',
+    shopTypeLabel: config.const.SHOP_TYPE_LABEL[shop.shopType] || '门店',
     status: shop.status,
     address: shop.address,
     city: shop.city,

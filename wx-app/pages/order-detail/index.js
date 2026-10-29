@@ -133,7 +133,8 @@ Page({
             items: items,
             refund: refund,
             fulfill: fulfill,
-            actionList: (o.actions || []).map(function (a) {
+            // 「查看详情」在详情页是重复入口：保留它只会变成一个点了没反应的死按钮
+            actionList: (o.actions || []).filter(function (a) { return a !== 'detail'; }).map(function (a) {
               return { key: a, text: ACTION_TEXT[a] || a, primary: a === 'pay' || a === 'confirm' };
             }),
           }),
@@ -174,6 +175,11 @@ Page({
     const self = this;
     track.track('order_action_click', { action: action, orderNo: orderNo }, 'order-detail');
 
+    if (action === 'detail') {
+      // 兜底：正常情况下 actionList 已过滤掉 detail，避免历史数据/服务端新增时出现死按钮
+      wx.showToast({ title: '当前已是订单详情', icon: 'none' });
+      return;
+    }
     if (action === 'refund') {
       this._needRefresh = true;
       wx.navigateTo({ url: '/pages/refund-apply/index?orderNo=' + orderNo });

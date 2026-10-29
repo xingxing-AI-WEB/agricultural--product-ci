@@ -90,7 +90,7 @@ Page({
           goodsCount: (res && res.goodsCount) || goods.length,
           scoreText: shop.score ? Number(shop.score).toFixed(1) : '5.0',
           soldText: shop.soldCount ? '已售 ' + shop.soldCount : '',
-          typeLabel: shop.shopTypeLabel || config.SHOP_TYPE_LABEL[shop.shopType] || '门店',
+          typeLabel: shop.shopTypeLabel || config.const.SHOP_TYPE_LABEL[shop.shopType] || '门店',
           canDelivery: canDelivery,
           deliveryFeeText: canDelivery
             ? (free > 0 ? '满 ¥' + (free / 100).toFixed(2) + ' 包邮' : '快递 ¥' + (fee / 100).toFixed(2))
@@ -120,6 +120,7 @@ Page({
 
   onGoodsTap: function (e) {
     const d = e.detail;
+    if (!d || !d.goodsId) return;
     wx.navigateTo({ url: '/pages/goods-detail/index?goodsId=' + d.goodsId + '&from=shop_detail' });
   },
 

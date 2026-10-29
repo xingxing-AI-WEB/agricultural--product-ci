@@ -48,7 +48,7 @@ Component({
       const tier = typeof s.tier === 'number' ? s.tier : -1;
       this.setData({
         feeText: feeText,
-        typeLabel: s.shopTypeLabel || config.SHOP_TYPE_LABEL[s.shopType] || '门店',
+        typeLabel: s.shopTypeLabel || config.const.SHOP_TYPE_LABEL[s.shopType] || '门店',
         canDelivery: canDelivery,
         distanceText: s.distanceText || '',
         tierClass: tier === 0 ? 't0' : tier === 1 ? 't1' : 't2',
@@ -62,7 +62,8 @@ Component({
 
   methods: {
     onTap: function () {
-      this.triggerEvent('tap', {
+      // 同 goods-card：不用 tap，避免原生 tap 与自定义事件双触发
+      this.triggerEvent('cardtap', {
         shopId: this.data.shop.shopId,
         from: this.data.from,
       });

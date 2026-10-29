@@ -836,6 +836,7 @@ function buildSeed() {
           : [
               { type: 'id_card', name: '身份证正面.jpg', uploadTime: Date.now() - (30 + f.farmerId) * 24 * 3600 * 1000 },
               { type: 'disability_card', name: '残疾人证.jpg', uploadTime: Date.now() - (30 + f.farmerId) * 24 * 3600 * 1000 },
+              { type: 'food_license', name: '食品经营许可证.jpg', uploadTime: Date.now() - (30 + f.farmerId) * 24 * 3600 * 1000 },
             ],
       };
     }),

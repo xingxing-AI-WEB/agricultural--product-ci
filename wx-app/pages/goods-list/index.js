@@ -83,6 +83,7 @@ Page({
 
   onGoodsTap: function (e) {
     const d = e.detail;
+    if (!d || !d.goodsId) return;
     track.track('goods_card_click', { goodsId: d.goodsId, from: 'farmer_goods' }, 'goods-list');
     wx.navigateTo({ url: '/pages/goods-detail/index?goodsId=' + d.goodsId + '&from=farmer_goods' });
   },

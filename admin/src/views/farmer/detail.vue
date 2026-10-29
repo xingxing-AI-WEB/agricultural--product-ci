@@ -124,7 +124,7 @@ onMounted(load)
             :closable="false"
             show-icon
             title="已按合规要求处理"
-            description="认证完成后 24 小时内已删除原图或匿名化，仅保留脱敏值与审核结论（C-1）。"
+            description="身份证/残疾证原图已删除或匿名化；食品/生鲜类目资质保留存档用于平台合规。仅保留脱敏值与审核结论（C-1）。"
           />
           <template v-else>
             <div class="mb-tip">
@@ -136,6 +136,9 @@ onMounted(load)
               </el-button>
               <el-button v-perm="PERM.FARMER_MATERIAL_VIEW" size="small" @click="viewMaterial('disability_card')">
                 查看残疾证
+              </el-button>
+              <el-button v-perm="PERM.FARMER_MATERIAL_VIEW" size="small" @click="viewMaterial('food_license')">
+                查看食品/生鲜资质
               </el-button>
               <span v-if="!canViewMaterial" class="text-dim">当前账号无材料查看权限</span>
             </div>

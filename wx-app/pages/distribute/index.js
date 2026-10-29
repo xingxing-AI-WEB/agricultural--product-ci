@@ -200,7 +200,8 @@ Page({
   },
 
   onOpenLove: function () {
-    wx.navigateTo({ url: '/pages/love/index' });
+    // 爱心值页是 tabBar 页：navigateTo 会静默失败，必须 switchTab
+    wx.switchTab({ url: '/pages/love/index' });
   },
 
   // ---------- 分享 ----------

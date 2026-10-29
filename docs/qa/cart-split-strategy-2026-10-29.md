@@ -50,4 +50,6 @@
 
 - ✅ `POST /api/mp/order/batch-create`：按 shopId 分组，复用单店下单校验/运费/库存，返回 orders[] 与 totalPayAmount（空分组 40002）。
 - ✅ `POST /api/mp/order/batch-pay`：按 orderNos 逐笔复用支付，返回 orders[] 与 paid（空数组 40002）。
-- ⏳ 结算页分组渲染、购物车接 batch、页面注册与预览 fixture：待前端接入。
+- ✅ 结算页分组渲染：`order-confirm` 支持 `from=cart`，按 shopId 生成 `shopGroups`，顶部「共 N 家店铺 / 将拆为 N 个订单」，每店卡片显示本店小计 + 本店运费，底部汇总「合计运费」。
+- ✅ 购物车接 batch：多店提交走 `batch-create + batch-pay`，成功后清空已购条目并跳订单列表；单店仍走原 `create + pay`。
+- ✅ 页面注册与预览 fixture：`cart / category / search / shop-list` 四页已注册；新增两店拆单态预览帧。预览覆盖 33/33 页面（52 帧）。

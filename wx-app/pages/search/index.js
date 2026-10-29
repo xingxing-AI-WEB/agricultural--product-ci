@@ -153,6 +153,7 @@ Page({
 
   onGoodsTap: function (e) {
     const d = e.detail;
+    if (!d || !d.goodsId) return;
     track.track('goods_card_click', { goodsId: d.goodsId, from: 'search' }, 'search');
     wx.navigateTo({ url: '/pages/goods-detail/index?goodsId=' + d.goodsId + '&from=search' });
   },
