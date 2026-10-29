@@ -31,6 +31,7 @@ const form = reactive({
   farmerName: '',
   priceFen: 0,
   stock: 0,
+  weightG: 0,
   isHandmade: false,
   description: '',
   image: '',
@@ -82,6 +83,7 @@ async function loadDetail(): Promise<void> {
     form.farmerName = d.farmerName
     form.priceFen = d.priceFen
     form.stock = d.stock
+    form.weightG = (d as { weightG?: number }).weightG || 0
     form.isHandmade = d.isHandmade
     form.description = d.description
     form.image = d.image
@@ -132,6 +134,7 @@ async function save(): Promise<void> {
       farmerName: form.farmerName,
       priceFen: form.priceFen,
       stock: form.stock,
+      weightG: form.weightG,
       isHandmade: form.isHandmade,
       image: form.image,
       specs: form.specs,
@@ -210,6 +213,11 @@ onMounted(async () => {
           <span class="tip unit">元</span>
           <el-input-number v-model="form.stock" :min="0" style="margin-left: 16px" controls-position="right" />
           <span class="tip unit">件</span>
+        </el-form-item>
+
+        <el-form-item label="单件重量">
+          <el-input-number v-model="form.weightG" :min="0" :step="100" controls-position="right" />
+          <span class="tip unit">克（0 = 不计重，运费按模板首重收）</span>
         </el-form-item>
 
         <el-form-item label="商品主图">

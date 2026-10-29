@@ -22,6 +22,9 @@ const dialog = reactive({
     freeYuan: 49,
     minYuan: 0,
     surchargeYuan: 8,
+    weightBilling: false,
+    firstWeightG: 1000,
+    extraWeightYuan: 0,
     provinces: '新疆,西藏,内蒙古,青海,宁夏,海南',
   },
 })
@@ -43,7 +46,7 @@ function yuan(fen: number): number {
 }
 
 function onAdd(): void {
-  dialog.form = { id: 0, name: '', baseYuan: 3, freeYuan: 49, minYuan: 0, surchargeYuan: 8, provinces: '新疆,西藏,内蒙古,青海,宁夏,海南' }
+  dialog.form = { id: 0, name: '', baseYuan: 3, freeYuan: 49, minYuan: 0, surchargeYuan: 8, weightBilling: false, firstWeightG: 1000, extraWeightYuan: 0, provinces: '新疆,西藏,内蒙古,青海,宁夏,海南' }
   dialog.visible = true
 }
 
@@ -55,6 +58,9 @@ function onEdit(row: FreightTemplate): void {
     freeYuan: yuan(row.freeThresholdFen),
     minYuan: yuan(row.minOrderFen),
     surchargeYuan: yuan(row.remoteSurchargeFen),
+    weightBilling: !!row.weightBilling,
+    firstWeightG: row.firstWeightG || 1000,
+    extraWeightYuan: yuan(row.extraWeightFeeFen || 0),
     provinces: row.remoteProvinces.join(','),
   }
   dialog.visible = true
@@ -76,6 +82,9 @@ async function onSave(): Promise<void> {
       minOrderFen: Math.round(f.minYuan * 100),
       remoteSurchargeFen: Math.round(f.surchargeYuan * 100),
       remoteProvinces: f.provinces,
+      weightBilling: f.weightBilling,
+      firstWeightG: f.firstWeightG,
+      extraWeightFeeFen: Math.round(f.extraWeightYuan * 100),
     })
     ElMessage.success('已保存')
     dialog.visible = false
@@ -166,6 +175,20 @@ async function onToggle(row: FreightTemplate): Promise<void> {
           <el-input-number v-model="dialog.form.surchargeYuan" :min="0" :precision="2" />
           <span class="unit">元（偏远不参与包邮）</span>
         </el-form-item>
+        <el-form-item label="重量计费">
+          <el-switch v-model="dialog.form.weightBilling" />
+          <span class="unit">开启后超出首重按续重加收</span>
+        </el-form-item>
+        <template v-if="dialog.form.weightBilling">
+          <el-form-item label="首重">
+            <el-input-number v-model="dialog.form.firstWeightG" :min="100" :step="500" />
+            <span class="unit">克（含在基础运费内）</span>
+          </el-form-item>
+          <el-form-item label="续重加收">
+            <el-input-number v-model="dialog.form.extraWeightYuan" :min="0" :precision="2" />
+            <span class="unit">元 / 每续重单位</span>
+          </el-form-item>
+        </template>
       </el-form>
       <template #footer>
         <el-button @click="dialog.visible = false">取消</el-button>

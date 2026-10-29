@@ -43,7 +43,7 @@ module.exports = {
       const province = String(addr.region || '').trim().split(/\s+/)[0];
 
       const policy = require('../freightTemplates').ofShop(ctx.d, shop);
-      const options = fulfill.optionsFor(shop, Number(q.goodsAmountFen || 0), province, policy);
+      const options = fulfill.optionsFor(shop, Number(q.goodsAmountFen || 0), province, policy, Number(q.weightG || 0));
       return {
         shopId: shop.shopId,
         shopName: shop.name,

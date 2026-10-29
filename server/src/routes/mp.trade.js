@@ -31,6 +31,7 @@ function cartRow(d, item) {
     stock: stock,
     name: g ? g.name : '',
     image: g ? g.mainImage : '',
+    weightG: g ? Number(g.weightG || 0) : 0,
     farmerName: g ? g.farmerName : '',
     tag: g && g.isHandmade ? '助残手作' : '助残直供',
     qty: item.qty,

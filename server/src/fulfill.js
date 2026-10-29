@@ -75,10 +75,15 @@ function isRemoteProvince(province, list) {
   return (list || F.remoteProvinces || []).some(function (x) { return p.indexOf(x) === 0; });
 }
 
-function calcDeliveryFee(shop, goodsAmountFen, province, policy) {
+function calcDeliveryFee(shop, goodsAmountFen, province, policy, totalWeightG) {
   const tpl = policy || null;
-  const fee = tpl ? Number(tpl.baseFeeFen)
+  const base = tpl ? Number(tpl.baseFeeFen)
     : Number(shop.deliveryFeeFen === undefined ? F.deliveryFeeFen : shop.deliveryFeeFen);
+  const weight = Math.max(0, Number(totalWeightG || 0));
+  const weightFee = (tpl && tpl.weightBilling && tpl.extraWeightFeeFen > 0 && weight > Number(tpl.firstWeightG || 1000))
+    ? Math.ceil((weight - Number(tpl.firstWeightG || 1000)) / Number(tpl.firstWeightG || 1000)) * Number(tpl.extraWeightFeeFen)
+    : 0;
+  const fee = base + weightFee;
   const freeThreshold = tpl ? Number(tpl.freeThresholdFen)
     : (shop.freeDeliveryFen === undefined || shop.freeDeliveryFen === null
       ? Number(F.freeDeliveryFen || 0) : Number(shop.freeDeliveryFen));
@@ -155,10 +160,12 @@ function checkFulfill(ctx, opts) {
 
   // 3) 商品必须都属于该店铺（跨店必须拆单，本期不支持）
   const items = o.items || [];
+  let totalWeightG = 0;
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     const g = (ctx.d.goods || []).filter(function (x) { return x.goodsId === it.goodsId; })[0];
     if (!g) throw bizError(40011, '商品不存在');
+    totalWeightG += Number(g.weightG || 0) * Number(it.qty || 0);
     if (Number(g.shopId) !== Number(shop.shopId)) {
       throw bizError(40011, '一次只能下单同一家店铺的商品');
     }
@@ -171,7 +178,7 @@ function checkFulfill(ctx, opts) {
 
   // 4) 起送门槛与快递费（运费模板优先，未配置回退门店字段）
   const policy = require('./freightTemplates').ofShop(ctx.d, shop);
-  const r = calcDeliveryFee(shop, Number(o.goodsAmountFen || 0), o.province, policy);
+  const r = calcDeliveryFee(shop, Number(o.goodsAmountFen || 0), o.province, policy, totalWeightG);
   if (r.reason === 'minOrder') {
     throw bizError(40011, r.msg);
   }
@@ -188,10 +195,10 @@ function checkFulfill(ctx, opts) {
  * @param {object} shop 店铺
  * @param {number} goodsAmountFen 货款（分）
  */
-function optionsFor(shop, goodsAmountFen, province, policy) {
+function optionsFor(shop, goodsAmountFen, province, policy, totalWeightG) {
   if (!shop) return [];
   const deliveryOk = Number(shop.deliveryEnabled) === 1;
-  const fee = calcDeliveryFee(shop, goodsAmountFen, province, policy);
+  const fee = calcDeliveryFee(shop, goodsAmountFen, province, policy, totalWeightG);
   let desc = fee.msg;
   if (!deliveryOk) desc = '该店铺暂不支持快递配送';
   else if (fee.reason === 'minOrder') desc = fee.msg;

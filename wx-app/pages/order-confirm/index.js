@@ -96,6 +96,7 @@ Page({
               spec: sku.spec,
               image: (g.images || [])[0] || '',
               price: sku.price,
+              weightG: Number(g.weightG || 0),
               qty: Math.min(b.qty, sku.stock),
               priceText: money.fen2yuan(sku.price),
               shopId: g.shopId || 0,
@@ -136,6 +137,7 @@ Page({
             name: g.name || i.name,
             image: g.mainImage || i.image,
             price: price,
+            weightG: Number(g.weightG || i.weightG || 0),
             priceText: money.fen2yuan(price),
             shopId: shopId,
             isCommunity: shopId > 0,
@@ -237,6 +239,9 @@ Page({
       .getFulfillOptions({
         shopId: this.data.shopId,
         goodsAmountFen: this.data.totalFen,
+        weightG: (this.data.items || []).reduce(function (s, i) {
+          return s + Number(i.weightG || 0) * Number(i.qty || 0);
+        }, 0),
         addressId: this.data.address ? this.data.address.addressId : '',
       })
       .then(function (res) {

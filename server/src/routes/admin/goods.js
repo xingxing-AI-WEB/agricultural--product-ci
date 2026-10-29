@@ -133,6 +133,7 @@ module.exports = {
         }
         g.price = num(p.priceFen, g.price);
         g.stock = num(p.stock, g.stock);
+        g.weightG = Math.max(0, num(p.weightG, g.weightG || 0));
         g.isHandmade = p.isHandmade ? 1 : 0;
         g.isCharity = p.isHandmade ? 0 : 1;
         g.tags = g.isHandmade ? ['助残手作', '乡村振兴', '产地直发'] : ['助残直供', '乡村振兴', '产地直发'];
@@ -175,6 +176,7 @@ module.exports = {
         soldCount: 0,
         soldText: '月销0',
         stock: num(p.stock, 0),
+        weightG: Math.max(0, num(p.weightG, 0)),
         status: 0,
         sort: 100 - newId,
         // 批次 4 口径：全国快递发货

@@ -8,6 +8,10 @@ export interface FreightTemplate {
   freeThresholdFen: number
   freeThresholdText: string
   minOrderFen: number
+  weightBilling?: boolean
+  firstWeightG?: number
+  extraWeightFeeFen?: number
+  extraWeightFeeText?: string
   remoteProvinces: string[]
   remoteSurchargeFen: number
   remoteSurchargeText: string

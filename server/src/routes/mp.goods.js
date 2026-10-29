@@ -103,6 +103,7 @@ module.exports = {
         goodsId: g.goodsId,
         name: g.name,
         price: g.price,
+        weightG: Number(g.weightG || 0),
         freightPreview: freightPreview,
         originPrice: g.originPrice,
         soldText: g.soldText,
@@ -152,6 +153,7 @@ module.exports = {
           name: g.name,
           mainImage: g.mainImage,
           stock: g.stock,
+          weightG: Number(g.weightG || 0),
           // 售罄即停止推广分发（购物车/结算页据此置灰并隐藏分享入口）
           soldOut: rules.isSoldOut(ctx.d, g.goodsId),
           status: g.status,
