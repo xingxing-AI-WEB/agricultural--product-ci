@@ -511,3 +511,27 @@ function normalizeStatus(raw) {
   const n = parseInt(raw, 10);
   return isNaN(n) ? null : n;
 }
+
+/* 批量下单：购物车按店铺拆单后逐组复用 create 的校验/运费/库存逻辑 */
+const ROUTES = module.exports;
+function batchCtx(ctx, q) {
+  return Object.assign({}, ctx, { q: Object.assign({}, ctx.q || {}, q) });
+}
+ROUTES['POST /api/mp/order/batch-create'] = {
+  auth: 'mp',
+  handle: async function (ctx) {
+    const groups = Array.isArray(ctx.q.groups) ? ctx.q.groups : [];
+    if (!groups.length) throw require('../http').bizError(40002, '请选择要结算的商品');
+    const orders = [];
+    for (let i = 0; i < groups.length; i++) {
+      const g = Object.assign({}, groups[i], {
+        idempotentKey: String(ctx.q.idempotentKey || 'batch') + '-' + i,
+      });
+      orders.push(await ROUTES['POST /api/mp/order/create'].handle(batchCtx(ctx, g)));
+    }
+    return {
+      orders: orders,
+      totalPayAmount: orders.reduce(function (s, o) { return s + Number(o.payAmount || 0); }, 0),
+    };
+  },
+};
