@@ -92,11 +92,23 @@ module.exports = {
       const baseFeeFen = policy ? Number(policy.baseFeeFen) : Number(shop.deliveryFeeFen || 300);
       const freeThresholdFen = policy ? Number(policy.freeThresholdFen) : Number(shop.freeDeliveryFen || 0);
       const needFen = freeThresholdFen > 0 ? Math.max(0, freeThresholdFen - Number(g.price || 0)) : 0;
+      const itemWeightG = Number(g.weightG || 0);
+      const firstWeightG = policy ? Number(policy.firstWeightG || 1000) : 0;
+      const extraWeightFeeFen = policy && policy.weightBilling ? Number(policy.extraWeightFeeFen || 0) : 0;
+      const itemWeightFeeFen = (extraWeightFeeFen > 0 && itemWeightG > firstWeightG)
+        ? Math.ceil((itemWeightG - firstWeightG) / firstWeightG) * extraWeightFeeFen : 0;
       const freightPreview = {
         feeFen: baseFeeFen,
         freeThresholdFen: freeThresholdFen,
         needFen: needFen,
         reached: freeThresholdFen > 0 && needFen === 0,
+        weightG: itemWeightG,
+        weightText: itemWeightG ? (itemWeightG / 1000).toFixed(1) + 'kg' : '',
+        weightBilling: !!(policy && policy.weightBilling),
+        firstWeightG: firstWeightG,
+        extraWeightFeeFen: extraWeightFeeFen,
+        weightFeeFen: itemWeightFeeFen,
+        singleFreightFen: baseFeeFen + itemWeightFeeFen,
       };
 
       return {

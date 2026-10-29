@@ -468,3 +468,8 @@
   border-radius: 999rpx;
   background: linear-gradient(90deg, #E0A45C, #C97B2F);
 }
+.d-ship-w {
+  margin-top: 8rpx;
+  font-size: 19rpx;
+  color: #A8A294;
+}

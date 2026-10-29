@@ -95,6 +95,9 @@
         <view class="d-ship-bar">
           <view class="d-ship-fill" style="width: {{freightPreview.progress}}%"></view>
         </view>
+        <view wx:if="{{freightPreview.weightText}}" class="d-ship-w">
+          {{freightPreview.weightText}}<text wx:if="{{freightPreview.weightFeeText}}"> · 含续重 ¥{{freightPreview.weightFeeText}}</text><text wx:if="{{freightPreview.singleFreightText}}"> · 首件运费 ¥{{freightPreview.singleFreightText}}</text>
+        </view>
       </view>
 
       <!-- 农户卡 -->

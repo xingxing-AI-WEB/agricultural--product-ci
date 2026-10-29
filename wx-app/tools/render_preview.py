@@ -682,7 +682,8 @@ DETAIL_DATA = {
     'tags': DETAIL['tags'], 'services': DETAIL['services'], 'desc': DETAIL['desc'],
     'skus': DETAIL_SKUS, 'skuIndex': 0, 'spec': DETAIL_SKUS[0]['spec'],
     'priceText': f"{DETAIL['price'] / 100:.2f}",
-    'freightPreview': {'thresholdText': '49.00', 'needText': '36.20', 'reached': False, 'progress': 26, 'feeText': '3.00'},
+    'freightPreview': {'thresholdText': '49.00', 'needText': '36.20', 'reached': False, 'progress': 26,
+                       'feeText': '3.00', 'weightText': '单件 3.0kg', 'weightFeeText': '4.00', 'singleFreightText': '7.00'},
     'originText': f"{DETAIL['originPrice'] / 100:.2f}",
     'soldText': DETAIL['soldText'], 'stock': DETAIL_SKUS[0]['stock'],
     # 有货态：promotion.enabled=true，比例来自结算配置（示例 20%）

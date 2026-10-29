@@ -122,9 +122,13 @@ function calcDeliveryFee(shop, goodsAmountFen, province, policy, totalWeightG) {
     remote: false,
     reason: 'normal',
     needFen: freeThreshold > 0 ? freeThreshold - goodsAmountFen : 0,
+    weightFeeFen: weightFee,
+    weightG: weight,
     msg: freeThreshold > 0
-      ? '再买 ¥' + ((freeThreshold - goodsAmountFen) / 100).toFixed(2) + ' 包邮'
-      : '快递费 ¥' + (fee / 100).toFixed(2),
+      ? '再买 ¥' + ((freeThreshold - goodsAmountFen) / 100).toFixed(2) + ' 包邮' +
+        (weightFee ? '（当前含续重 ¥' + (weightFee / 100).toFixed(2) + '）' : '')
+      : '快递费 ¥' + (fee / 100).toFixed(2) +
+        (weightFee ? '（含续重 ¥' + (weightFee / 100).toFixed(2) + '，共 ' + (weight / 1000).toFixed(1) + 'kg）' : ''),
   };
 }
 
@@ -209,6 +213,9 @@ function optionsFor(shop, goodsAmountFen, province, policy, totalWeightG) {
     available: deliveryOk && fee.reason !== 'minOrder',
     feeFen: fee.fee,
     feeText: fee.free ? '包邮' : '¥' + (fee.fee / 100).toFixed(2),
+    weightG: fee.weightG || 0,
+    weightFeeFen: fee.weightFeeFen || 0,
+    weightText: fee.weightG ? (fee.weightG / 1000).toFixed(1) + 'kg' : '',
     rangeText: '',
     desc: desc,
     remote: fee.remote,

@@ -133,6 +133,9 @@ Page({
               reached: !!fp.reached,
               progress: Math.max(0, Math.min(100, Math.round((Number(sku.price) / fp.freeThresholdFen) * 100))),
               feeText: money.fen2yuan(fp.feeFen),
+              weightText: fp.weightBilling && fp.weightText ? '单件 ' + fp.weightText : '',
+              weightFeeText: fp.weightBilling && fp.weightFeeFen > 0 ? money.fen2yuan(fp.weightFeeFen) : '',
+              singleFreightText: fp.weightBilling ? money.fen2yuan(fp.singleFreightFen) : '',
             };
           })(),
           qty: 1,
