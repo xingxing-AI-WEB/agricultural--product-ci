@@ -94,6 +94,14 @@ module.exports = {
   payOrder: function (data) {
     return http.post('/api/mp/order/pay', data);
   },
+  /** 跨店拆单：groups=[{shopId, fulfillType, items, addressId}] */
+  createOrderBatch: function (data) {
+    return http.post('/api/mp/order/batch-create', data);
+  },
+  /** 拆单后合并支付：orderNos=[] */
+  payOrderBatch: function (data) {
+    return http.post('/api/mp/order/batch-pay', data);
+  },
   cancelOrder: function (data) {
     return http.post('/api/mp/order/cancel', data);
   },
