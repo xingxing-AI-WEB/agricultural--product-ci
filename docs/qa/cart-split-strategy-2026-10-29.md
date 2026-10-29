@@ -45,3 +45,9 @@
 5. 库存不足时整批拒绝，并返回具体店铺/商品。
 
 > 本期先定策略，不改代码；等购物车页面合并进主仓库后按上述顺序实现。
+
+## 四、后端落地进度（2026-10-29）
+
+- ✅ `POST /api/mp/order/batch-create`：按 shopId 分组，复用单店下单校验/运费/库存，返回 orders[] 与 totalPayAmount（空分组 40002）。
+- ✅ `POST /api/mp/order/batch-pay`：按 orderNos 逐笔复用支付，返回 orders[] 与 paid（空数组 40002）。
+- ⏳ 结算页分组渲染、购物车接 batch、页面注册与预览 fixture：待前端接入。
