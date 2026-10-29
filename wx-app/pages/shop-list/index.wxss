@@ -1,0 +1,164 @@
+/* 门店列表（M2 · LBS） */
+
+.sl-page {
+  min-height: 100vh;
+  background: #F6F2E9;
+}
+
+/* ---------- 定位状态条 ---------- */
+.sl-loc {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 14rpx 31rpx 0;
+  font-size: 22rpx;
+  color: #6F6A5E;
+}
+.sl-loc-ic {
+  width: 24rpx;
+  height: 24rpx;
+}
+.sl-loc-txt {
+  flex: 1;
+}
+.sl-loc-set {
+  color: #2E6B4A;
+  font-weight: 600;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: #E4F1E9;
+}
+
+/* ---------- 搜索条 ---------- */
+.sl-search {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  margin: 16rpx 31rpx 0;
+  background: #fff;
+  border: 1rpx solid #E9E3D6;
+  border-radius: 999rpx;
+  padding: 14rpx 22rpx;
+}
+.sl-search-ic {
+  width: 30rpx;
+  height: 30rpx;
+  flex-shrink: 0;
+}
+.sl-search-in {
+  flex: 1;
+  min-width: 0;
+  font-size: 25rpx;
+  color: #26231C;
+}
+.sl-search-ph {
+  color: #A8A294;
+}
+.sl-search-clr {
+  width: 30rpx;
+  height: 30rpx;
+  flex-shrink: 0;
+}
+
+/* ---------- 搜索半径 ---------- */
+.sl-radius {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  padding: 18rpx 31rpx 0;
+}
+.sl-radius-lb {
+  font-size: 22rpx;
+  color: #A8A294;
+  flex-shrink: 0;
+}
+.sl-radius-opts {
+  display: flex;
+  gap: 10rpx;
+  flex: 1;
+}
+.sl-r {
+  font-size: 22rpx;
+  color: #6F6A5E;
+  background: #EFEBE0;
+  border-radius: 999rpx;
+  padding: 6rpx 18rpx;
+}
+.sl-r.on {
+  background: #E4F1E9;
+  color: #2E6B4A;
+  font-weight: 600;
+}
+.sl-radius-n {
+  font-size: 22rpx;
+  color: #A8A294;
+  flex-shrink: 0;
+}
+
+/* ---------- 筛选 chips ---------- */
+.sl-chips {
+  white-space: nowrap;
+  margin-top: 18rpx;
+}
+.sl-chips2 {
+  margin-top: 12rpx;
+}
+.sl-chips-in {
+  display: inline-flex;
+  gap: 12rpx;
+  padding: 0 31rpx;
+}
+.chip {
+  flex-shrink: 0;
+  font-size: 23rpx;
+  color: #6F6A5E;
+  background: #fff;
+  border: 1rpx solid #E9E3D6;
+  border-radius: 999rpx;
+  padding: 11rpx 26rpx;
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+}
+.chip.on {
+  background: #2E6B4A;
+  border-color: #2E6B4A;
+  color: #fff;
+  font-weight: 600;
+}
+.chip-n {
+  font-size: 20rpx;
+  opacity: 0.75;
+}
+/* 第二行类型筛选用更轻的样式，视觉层级低于分层 */
+.chip-2 {
+  background: #EFEBE0;
+  border-color: transparent;
+  padding: 9rpx 22rpx;
+  font-size: 22rpx;
+}
+.chip-2.on {
+  background: #E4F1E9;
+  color: #2E6B4A;
+  border-color: #7DBB99;
+}
+
+/* ---------- 列表 ---------- */
+.sl-body {
+  padding: 22rpx 31rpx 40rpx;
+}
+.sl-list {
+  display: flex;
+  flex-direction: column;
+  gap: 19rpx;
+}
+.sl-sk {
+  height: 208rpx;
+  border-radius: 27rpx;
+}
+.sl-end {
+  text-align: center;
+  font-size: 22rpx;
+  color: #A8A294;
+  padding: 20rpx 0 0;
+}
