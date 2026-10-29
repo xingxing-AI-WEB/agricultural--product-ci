@@ -134,6 +134,7 @@ Page({
           incomeTotalText: money.fen2yuan(stat.incomeTotalFen),
           incomeMonthText: money.fen2yuan(stat.monthIncomeFen),
           incomePendingText: money.fen2yuan(stat.pendingSettleFen),
+          careReceivedText: String(stat.careReceived || 0),
           loading: false,
           failed: false,
         });

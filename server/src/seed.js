@@ -819,6 +819,8 @@ function buildSeed() {
     settlementSnapshots: [],
     // 爱心值账户与全量流水（存量爱心数据只读展示，不迁移）
     loveAccounts: [],
+    careLogs: [],
+    follows: [],
     loveTransactions: [],
     // 爱心值兑换单（换零钱）：新库为空，运营端列表空态即正常
     loveExchanges: [],

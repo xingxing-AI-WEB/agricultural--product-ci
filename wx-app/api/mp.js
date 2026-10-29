@@ -28,6 +28,16 @@ module.exports = {
     return http.get('/api/mp/story/feed');
   },
 
+  /* ---------------- 关爱他一下 ---------------- */
+  /** 关爱汇总：careTotal 去重人数 / caredToday 今日已关爱 / followed 是否已关注 */
+  getCareSummary: function (farmerId) {
+    return http.get('/api/mp/care/summary', { farmerId: farmerId }, { silent: true });
+  },
+  /** 提交关爱：每日一次；首次关爱返回 certNo（已自动发爱心关爱证书） */
+  submitCare: function (farmerId) {
+    return http.post('/api/mp/care', { farmerId: farmerId }, { silent: true });
+  },
+
   /* ---------------- 商品 ---------------- */
   /** 一级分类（分类页左侧栏） */
   getCategoryList: function () {

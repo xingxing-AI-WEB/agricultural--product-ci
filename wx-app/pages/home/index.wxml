@@ -103,6 +103,24 @@
       <view class="story-who {{showWho ? 'on' : ''}}">
         <view class="who-av"></view>
         <text class="who-txt">{{current.name}} · {{current.region}} · 助残农户</text>
+        <!-- 关爱他一下：零门槛关怀入口（完整版），曝光卡没有农户不显示 -->
+        <view
+          wx:if="{{care.loaded}}"
+          class="care {{care.caredToday ? 'care-on' : ''}} {{care.animating ? 'care-animating' : ''}}"
+          catchtap="onCare"
+        >
+          <view class="care-ic ic ic-heart-white"></view>
+          <text class="care-t">{{care.caredToday ? '已关爱' : '关爱他一下'}}</text>
+          <!-- 爱心飘散：点击后三颗小心向上淡出 -->
+          <block wx:if="{{care.animating}}">
+            <view class="care-fh fh1 ic ic-heart-white"></view>
+            <view class="care-fh fh2 ic ic-heart-white"></view>
+            <view class="care-fh fh3 ic ic-heart-white"></view>
+          </block>
+        </view>
+      </view>
+      <view wx:if="{{care.loaded && care.caredToday}}" class="care-note">
+        你是第 {{care.myTotal}} 位关爱 TA 的人 · 已有 {{care.careTotal}} 人关爱过 TA
       </view>
       <view class="story-meta">
         <text class="meta-chip">在售 {{current.goodsCount}} 件</text>
@@ -113,7 +131,13 @@
 
   <!-- 两个按钮，仅此两个 -->
   <view class="acts">
-    <view class="act primary" hover-class="act-hover" bindtap="onHelp">我来帮</view>
-    <view class="act ghost" hover-class="act-hover" bindtap="onShare">分享爱</view>
+    <view class="act primary" hover-class="act-hover" bindtap="onHelp">
+      <text>我来帮</text>
+      <view class="act-ic ic ic-chevron-right-white"></view>
+    </view>
+    <view class="act ghost" hover-class="act-hover" bindtap="onShare">
+      <text>分享爱</text>
+      <view class="act-ic ic ic-share-white"></view>
+    </view>
   </view>
 </view>

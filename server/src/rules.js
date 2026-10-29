@@ -346,6 +346,10 @@ function farmerCenterPayload(d) {
   const goodsCount = d.goods.filter(function (g) {
     return g.farmerId === f.farmerId && g.status === 1;
   }).length;
+  // 收到的关爱人数（去重用户，careLogs 由「关爱他一下」写入；内联统计避免 require 环）
+  const _careLogs = d.careLogs || [];
+  const _careUsers = {};
+  _careLogs.forEach(function (x) { if (Number(x.farmerId) === Number(f.farmerId)) _careUsers[x.userId] = 1; });
   return {
     farmerId: f.farmerId,
     name: f.name || '',
@@ -363,7 +367,7 @@ function farmerCenterPayload(d) {
     certTimeText: f.certTime ? util.formatTime(f.certTime, 'YYYY-MM-DD HH:mm') : '',
     rejectReason: f.rejectReason || '',
     materialDeleted: !!f.materialDeleted,
-    stat: Object.assign({ goodsCount: goodsCount, materialCount: f.materials.length }, summary),
+    stat: Object.assign({ goodsCount: goodsCount, materialCount: f.materials.length, careReceived: Object.keys(_careUsers).length }, summary),
   };
 }
 

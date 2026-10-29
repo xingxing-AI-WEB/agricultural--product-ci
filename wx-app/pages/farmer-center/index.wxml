@@ -76,6 +76,11 @@
           <view class="fc-stat-n serif">{{incomePendingText}}</view>
           <view class="fc-stat-l">待结算（元）</view>
         </view>
+        <view class="fc-stat-line"></view>
+        <view class="fc-stat-it">
+          <view class="fc-stat-n serif">{{careReceivedText}}</view>
+          <view class="fc-stat-l">收到关爱（人）</view>
+        </view>
       </view>
 
       <!-- 功能入口 -->

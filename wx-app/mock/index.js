@@ -65,6 +65,9 @@ function buildDb() {
     leads: util.clone(D.LEADS),
     // F 批次 荣誉证书：捐赠联动发证 + 手动颁发（与 server seed 同口径）
     certificates: util.clone(D.CERTIFICATES),
+    // 关爱他一下（2026-10-29）：关爱流水 + 静默关注
+    careLogs: [],
+    follows: [],
     seq: {
       address: 100, order: 100, message: 100, materialLog: 100,
       commission: 0, loveTx: 0,
@@ -405,6 +408,7 @@ const routes = {
           videoUrl: f.videoUrl || '',
           videoPoster: f.videoPoster || cover,
           videoDurationSec: Number(f.videoDurationSec) || 0,
+          careTotal: _careStats(d, f.farmerId).careTotal,
         };
       })
       .filter(function (s) { return s.goodsCount > 0; });
@@ -1425,6 +1429,25 @@ const routes = {
   },
 
   /** 我的荣誉证书（F 批次）：列表展示，捐赠联动发证在 donate 路由里发生 */
+  /* ---------------- 关爱他一下（完整版） ---------------- */
+
+  'GET /api/mp/care/summary': function (q) {
+    sweep();
+    const d = load();
+    const userId = (d.user || {}).userId || 1;
+    save();
+    return ok(careSummaryOf(d, Number((q && q.farmerId) || 0), userId));
+  },
+
+  'POST /api/mp/care': function (q) {
+    sweep();
+    const d = load();
+    const userId = (d.user || {}).userId || 1;
+    const out = careSubmit(d, userId, Number((q && q.farmerId) || 0));
+    save();
+    return ok(out);
+  },
+
   'GET /api/mp/cert/list': function (q) {
     const d = load();
     const userId = (d.user || {}).userId || 1;
@@ -1952,6 +1975,114 @@ function farmerIncomeSummary(d) {
 }
 
 /** 农户工作台 */
+/* ---------------- 关爱他一下（与 server/src/careValue.js 同口径） ---------------- */
+
+function _careLogsOf(d) {
+  if (!d.careLogs) d.careLogs = [];
+  return d.careLogs;
+}
+
+function _careStats(d, farmerId) {
+  const logs = _careLogsOf(d).filter(function (x) { return Number(x.farmerId) === Number(farmerId); });
+  const users = {};
+  logs.forEach(function (x) { users[x.userId] = 1; });
+  return { careTotal: Object.keys(users).length, careCount: logs.length };
+}
+
+function _careShanghaiDate(ts) {
+  return new Date(ts + 8 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+function careSummaryOf(d, farmerId, userId) {
+  if (!farmerId) {
+    return { farmerId: 0, careTotal: 0, careCount: 0, myTotal: 0, caredToday: false, followed: false };
+  }
+  const today = _careShanghaiDate(Date.now());
+  const mine = _careLogsOf(d).filter(function (x) {
+    return Number(x.farmerId) === Number(farmerId) && Number(x.userId) === Number(userId);
+  });
+  const followed = (d.follows || []).some(function (x) {
+    return Number(x.userId) === Number(userId) && Number(x.farmerId) === Number(farmerId);
+  });
+  const stat = _careStats(d, farmerId);
+  return {
+    farmerId: farmerId,
+    careTotal: stat.careTotal,
+    careCount: stat.careCount,
+    myTotal: mine.length,
+    caredToday: mine.some(function (x) { return x.careDate === today; }),
+    followed: followed,
+  };
+}
+
+function careSubmit(d, userId, farmerId) {
+  const name0 = (d.farmers || []).filter(function (x) { return Number(x.farmerId) === farmerId; })[0];
+  const farmerName = (name0 && name0.name) ||
+    (d.farmerSelf && Number(d.farmerSelf.farmerId) === farmerId ? d.farmerSelf.name : '');
+  if (!farmerName) return { ok: false, reason: 'no_farmer', careTotal: 0, myTotal: 0, caredToday: false, followed: false };
+  const today = _careShanghaiDate(Date.now());
+  const logs = _careLogsOf(d);
+  const dup = logs.some(function (x) {
+    return Number(x.userId) === Number(userId) && Number(x.farmerId) === farmerId && x.careDate === today;
+  });
+  const stat = _careStats(d, farmerId);
+  if (dup) {
+    return { ok: false, reason: 'daily_done', farmerName: farmerName, careTotal: stat.careTotal,
+             myTotal: logs.filter(function (x) { return Number(x.userId) === Number(userId) && Number(x.farmerId) === farmerId; }).length,
+             caredToday: true, followed: true };
+  }
+  const id = logs.reduce(function (m, x) { return Math.max(m, Number(x.id) || 0); }, 0) + 1;
+  const careNo = 'CARE-' + String(id).padStart(6, '0');
+  logs.push({
+    id: id, userId: Number(userId), farmerId: farmerId,
+    careDate: today, careNo: careNo,
+    createTime: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
+  });
+  if (!d.follows) d.follows = [];
+  const followed = d.follows.some(function (x) {
+    return Number(x.userId) === Number(userId) && Number(x.farmerId) === farmerId;
+  });
+  if (!followed) {
+    d.follows.push({
+      id: d.follows.reduce(function (m, x) { return Math.max(m, Number(x.id) || 0); }, 0) + 1,
+      userId: Number(userId), farmerId: farmerId, followTime: Date.now(),
+    });
+  }
+  // 首次关爱（跨农户）：发爱心关爱证书（type 4，与后端同口径）
+  const first = !logs.some(function (x) { return Number(x.userId) === Number(userId) && Number(x.id) !== id; });
+  let certNo = null;
+  if (first && !d.certificates.some(function (x) { return x.type === 4 && x.refNo === careNo; })) {
+    let maxId = 0;
+    d.certificates.forEach(function (x) { maxId = Math.max(maxId, Number(x.id) || 0); });
+    if (!d.seq) d.seq = {};
+    d.seq.cert = Math.max(Number(d.seq.cert || 0), maxId) + 1;
+    d.seq.certNo = Number(d.seq.certNo || 0) + 1;
+    d.certificates.unshift({
+      id: d.seq.cert,
+      certNo: 'CERT-' + util.formatTime(Date.now(), 'YYYY') + '-' + String(d.seq.certNo).padStart(4, '0'),
+      userId: Number(userId),
+      holderName: (d.user && d.user.nickname) || ('爱心用户 ' + userId),
+      type: 4,
+      refNo: careNo,
+      title: '关爱「' + farmerName + '」· 爱心关爱',
+      issueTime: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
+      status: 1,
+      revokeNote: '',
+      revokeAdminName: '',
+      createTime: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
+    });
+    certNo = 'CERT';
+  }
+  const stat2 = _careStats(d, farmerId);
+  return {
+    ok: true, careNo: careNo, first: first, farmerName: farmerName,
+    careTotal: stat2.careTotal, careCount: stat2.careCount,
+    myTotal: logs.filter(function (x) { return Number(x.userId) === Number(userId) && Number(x.farmerId) === farmerId; }).length,
+    caredToday: true, followed: true,
+    certNo: certNo,
+  };
+}
+
 function farmerCenterPayload(d) {
   const f = d.farmerSelf;
   const meta = certMeta(f.certStatus);
@@ -1973,7 +2104,7 @@ function farmerCenterPayload(d) {
     certDesc: meta.desc,
     rejectReason: f.rejectReason || '',
     materialDeleted: !!f.materialDeleted,
-    stat: Object.assign({ goodsCount: goodsCount, materialCount: f.materials.length }, summary),
+    stat: Object.assign({ goodsCount: goodsCount, materialCount: f.materials.length, careReceived: _careStats(d, f.farmerId).careTotal }, summary),
   };
 }
 

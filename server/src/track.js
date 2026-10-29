@@ -42,6 +42,8 @@ const COLLECTION_PK = {
   settlementSnapshots: 'orderNo',
   // ---- 爱心值账户与流水 ----
   loveAccounts: 'userId',
+  careLogs: 'id',
+  follows: 'id',
   loveTransactions: 'id',
   loveExchanges: 'exchangeNo',
   // ---- 多用户改造（A3，2026-10-28）：mp_users 从单实体变真集合 ----

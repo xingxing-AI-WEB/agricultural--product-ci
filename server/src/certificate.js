@@ -17,7 +17,7 @@ const CERT_STATUS = { ACTIVE: 1, REVOKED: 0 };
 const CERT_STATUS_TEXT = { 1: '有效', 0: '已作废' };
 
 /** 证书类型：编号印在证书上，类型文案必须正式 */
-const CERT_TYPE = { 1: '捐赠荣誉', 2: '推广荣誉', 3: '农户荣誉' };
+const CERT_TYPE = { 1: '捐赠荣誉', 2: '推广荣誉', 3: '农户荣誉', 4: '爱心关爱' };
 
 /**
  * 证书模板（李总确认版 2026-10-28）：
@@ -104,7 +104,7 @@ function holderNameOf(d, userId) {
 function issueCertificate(d, input) {
   const src = input || {};
   const type = Number(src.type || 0);
-  if (!CERT_TYPE[type]) throw bizError40001('证书类型非法（1 捐赠荣誉 / 2 推广荣誉 / 3 农户荣誉）');
+  if (!CERT_TYPE[type]) throw bizError40001('证书类型非法（1 捐赠荣誉 / 2 推广荣誉 / 3 农户荣誉 / 4 爱心关爱）');
 
   const refNo = String(src.refNo || '');
   if (!refNo) throw bizError40001('证书业务单号（refNo）不能为空');

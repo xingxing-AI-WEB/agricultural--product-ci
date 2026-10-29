@@ -868,3 +868,26 @@ CREATE TABLE IF NOT EXISTS `certificates` (
   KEY `idx_user` (`user_id`),
   KEY `idx_type_ref` (`type`, `ref_no`)
 ) ENGINE=InnoDB COMMENT='荣誉证书（编号体系 + 捐赠联动）';
+
+-- ---- 关爱他一下（2026-10-29）：关爱流水 + 静默关注 ----
+CREATE TABLE IF NOT EXISTS `care_log` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `user_id` INT UNSIGNED NOT NULL COMMENT '关爱人 mp_users.id',
+  `farmer_id` INT UNSIGNED NOT NULL COMMENT '被关爱的农户 farmers.id',
+  `care_date` CHAR(10) NOT NULL COMMENT '关爱自然日（Asia/Shanghai，防刷口径）',
+  `care_no` VARCHAR(24) NOT NULL COMMENT '关爱编号 CARE-XXXXXX，兼证书幂等 refNo',
+  `create_time` CHAR(19) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_user_farmer_date` (`user_id`, `farmer_id`, `care_date`),
+  KEY `idx_farmer` (`farmer_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='关爱流水：同一用户同一农户每天限 1 次';
+
+CREATE TABLE IF NOT EXISTS `follows` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `user_id` INT UNSIGNED NOT NULL COMMENT '关注人 mp_users.id',
+  `farmer_id` INT UNSIGNED NOT NULL COMMENT '被关注的农户 farmers.id',
+  `follow_time` BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '关注时间戳（ms）',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_user_farmer` (`user_id`, `farmer_id`),
+  KEY `idx_farmer` (`farmer_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='关注关系：关爱时静默写入';

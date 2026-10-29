@@ -35,6 +35,15 @@ Page({
     // 署名比字幕晚一步出现，跟着「先看完一句话」的节奏
     showWho: false,
     unread: 0,
+    /* ---------- 关爱他一下（完整版） ---------- */
+    care: {
+      loaded: false,
+      careTotal: 0,
+      myTotal: 0,
+      caredToday: false,
+      followed: false,
+      animating: false,
+    },
     /* ---------- 视频通道 ---------- */
     // 当前这条是否走视频分支：开关开着 **且** 这条真的有 videoUrl
     videoOn: false,
@@ -78,6 +87,7 @@ Page({
 
   onUnload: function () {
     if (this._whoTimer) clearTimeout(this._whoTimer);
+    if (this._careTimer) clearTimeout(this._careTimer);
     this.stopVideo();
     track.flushOnUnload();
   },
@@ -119,6 +129,7 @@ Page({
           if (videoOn) self.playVideo();
         });
         if (first) self.fadeWho();
+        self.refreshCare();
         return res;
       })
       .catch(function () {
@@ -238,6 +249,7 @@ Page({
       if (videoOn) self.playVideo();
     });
     this.fadeWho();
+    this.refreshCare();
     // 曝光卡没有 farmerId，埋点分开记，运营端才能区分「看了故事」和「看了广告位」
     if (cur.cardType === 'exposure') {
       track.track('story_skip', { exposureId: cur.exposureId, index: next }, 'home');
@@ -265,6 +277,7 @@ Page({
       if (videoOn) self.playVideo();
     });
     this.fadeWho();
+    this.refreshCare();
   },
 
   /* ---------------- 手势 ---------------- */
@@ -329,6 +342,77 @@ Page({
     const cur = this.data.current;
     track.track('story_to_share', { farmerId: cur ? cur.farmerId : 0 }, 'home');
     wx.navigateTo({ url: '/pages/poster/index' });
+  },
+
+  /* ---------------- 关爱他一下（完整版） ---------------- */
+
+  /** 换到一条新故事后拉关爱汇总；曝光卡无农户，直接置空 */
+  refreshCare: function () {
+    const self = this;
+    const cur = this.data.current;
+    if (!cur || cur.cardType === 'exposure' || !cur.farmerId) {
+      this.setData({ 'care.loaded': false });
+      return;
+    }
+    // 换人先清态，避免上一条的「已关爱」闪到下一条上
+    this.setData({ 'care.loaded': false, 'care.caredToday': false, 'care.myTotal': 0, 'care.careTotal': 0 });
+    api.getCareSummary(cur.farmerId).then(function (res) {
+      // 用户可能在请求返回前已滑到下一条：只认当前这条的答案
+      const now = self.data.current;
+      if (!now || now.farmerId !== cur.farmerId) return;
+      self.setData({
+        'care.loaded': true,
+        'care.careTotal': res.careTotal || 0,
+        'care.myTotal': res.myTotal || 0,
+        'care.caredToday': !!res.caredToday,
+        'care.followed': !!res.followed,
+      });
+    }).catch(function () {
+      // 拉不到就隐藏按钮，不打断看故事
+      self.setData({ 'care.loaded': false });
+    });
+  },
+
+  /** 关爱他一下：每日一次；首次关爱自动发爱心关爱证书；关爱即静默关注 */
+  onCare: function () {
+    const self = this;
+    const cur = this.data.current;
+    if (!cur || !cur.farmerId || this.data.care.animating) return;
+    if (this.data.care.caredToday) {
+      wx.showToast({ title: '今天已关爱过 TA，明天再来', icon: 'none', duration: 2000 });
+      return;
+    }
+    track.track('story_care', { farmerId: cur.farmerId }, 'home');
+    api.submitCare(cur.farmerId).then(function (res) {
+      if (!res.ok) {
+        // 服务端防刷兜底（连点/多端）
+        self.setData({
+          'care.caredToday': true,
+          'care.followed': true,
+          'care.myTotal': res.myTotal || self.data.care.myTotal,
+          'care.careTotal': res.careTotal || self.data.care.careTotal,
+        });
+        wx.showToast({ title: '今天已关爱过 TA，明天再来', icon: 'none', duration: 2000 });
+        return;
+      }
+      self.setData({
+        'care.caredToday': true,
+        'care.followed': true,
+        'care.careTotal': res.careTotal,
+        'care.myTotal': res.myTotal,
+        'care.animating': true,
+      });
+      // 爱心飘散约 0.9s，结束后撤掉动画节点
+      if (self._careTimer) clearTimeout(self._careTimer);
+      self._careTimer = setTimeout(function () {
+        self.setData({ 'care.animating': false });
+      }, 950);
+      if (res.first && res.certNo) {
+        wx.showToast({ title: '已生成爱心关爱证书，可在「我的证书」查看', icon: 'none', duration: 2400 });
+      }
+    }).catch(function () {
+      // 失败静默：不打断看故事
+    });
   },
 
   onRetry: function () {

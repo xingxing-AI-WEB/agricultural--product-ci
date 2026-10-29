@@ -265,11 +265,20 @@
 .act {
   flex: 1;
   height: 88rpx;
-  line-height: 88rpx;
-  text-align: center;
   border-radius: 999rpx;
   font-size: 28rpx;
   font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+}
+
+/* 按钮右侧图标：我来帮=箭头（行动指向），分享爱=分享 */
+.act-ic {
+  width: 30rpx;
+  height: 30rpx;
+  flex: 0 0 auto;
 }
 
 .act-hover {
@@ -340,4 +349,66 @@
   border: 2rpx solid rgba(185, 210, 198, 0.55);
   color: #D9E2DA;
   font-size: 26rpx;
+}
+
+/* ---------------- 关爱他一下（完整版，2026-10-29） ---------------- */
+
+/* 署名行右侧的关爱按钮：小胶囊，空心心形 */
+.care {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 10rpx 22rpx;
+  border-radius: 999rpx;
+  background: rgba(46, 107, 74, 0.88);
+  border: 1rpx solid rgba(255, 255, 255, 0.32);
+  position: relative;
+  flex: 0 0 auto;
+}
+.care-ic {
+  width: 26rpx;
+  height: 26rpx;
+  flex: 0 0 auto;
+}
+.care-t {
+  font-size: 22rpx;
+  color: #FFFFFF;
+  line-height: 1.2;
+}
+/* 已关爱态：转为暖橙描边胶囊，弱化可点感 */
+.care.care-on {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(232, 131, 58, 0.75);
+}
+.care.care-on .care-t {
+  color: #F5B98A;
+}
+
+/* 关爱数字反馈：署名行下方一行小字 */
+.care-note {
+  margin-top: 12rpx;
+  font-size: 20rpx;
+  color: rgba(255, 255, 255, 0.78);
+  text-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.4);
+}
+
+/* 爱心飘散：三颗小心从按钮处向上淡出 */
+.care-fh {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 26rpx;
+  height: 26rpx;
+  margin-left: -13rpx;
+  opacity: 0;
+  animation: care-float 0.9s ease-out forwards;
+}
+.care-fh.fh2 { animation-delay: 0.12s; margin-left: -30rpx; }
+.care-fh.fh3 { animation-delay: 0.24s; margin-left: 6rpx; }
+
+@keyframes care-float {
+  0%   { opacity: 0; transform: translateY(6rpx) scale(0.6); }
+  25%  { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-130rpx) scale(1.15); }
 }

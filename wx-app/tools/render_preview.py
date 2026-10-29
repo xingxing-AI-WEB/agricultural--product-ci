@@ -719,6 +719,8 @@ PAGE_DATA = {
     # 只有「一条故事 + 分段进度 + 两个按钮」。extra 的两种态在 EXTRA_STATES 里补。
     'pages/home/index': {
         'loading': False, 'failed': False,
+        # 关爱他一下：默认已拉到汇总、今日未关爱
+        'care': {'loaded': True, 'careTotal': 36, 'myTotal': 0, 'caredToday': False, 'followed': False, 'animating': False},
         'stories': STORY_FEED, 'total': len(STORY_FEED),
         'index': 0, 'current': STORY_FEED[0] if STORY_FEED else None,
         'statusBarHeight': 44, 'storyTopPad': 54, 'showWho': True, 'unread': 2,
@@ -851,7 +853,7 @@ PAGE_DATA['pages/farmer-center/index'] = {
                  'pendingSettleFen': _income_pending, 'settledFen': _income_settled},
     },
     'incomeTotalText': _fen(_income_total), 'incomeMonthText': _fen(_income_month),
-    'incomePendingText': _fen(_income_pending),
+    'incomePendingText': _fen(_income_pending), 'careReceivedText': '89',
     'timeline': [
         {'key': 'submit', 'label': '提交材料', 'desc': '已提交 2026-10-20 09:12', 'state': 'done'},
         {'key': 'review', 'label': '平台审核', 'desc': '审核通过 · 2026-10-21 10:05', 'state': 'done'},

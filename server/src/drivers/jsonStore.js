@@ -45,6 +45,8 @@ function migrate(d) {
   if (!d.settlementConfigs) d.settlementConfigs = [];
   if (!d.settlementSnapshots) d.settlementSnapshots = [];
   if (!d.loveAccounts) d.loveAccounts = [];
+  if (!d.careLogs) d.careLogs = [];
+  if (!d.follows) d.follows = [];
   if (!d.loveTransactions) d.loveTransactions = [];
   if (!d.loveExchanges) d.loveExchanges = [];
   // ---- 内容与荣誉（E 批次，2026-10-28）----

@@ -783,6 +783,28 @@ const SPECS = [
     },
   },
   {
+    // ---- 关爱他一下（2026-10-29）：关爱流水 + 静默关注 ----
+    collection: 'careLogs', table: 'care_log', pk: 'id',
+    to: function (x) {
+      return { id: x.id, user_id: x.userId, farmer_id: x.farmerId,
+               care_date: x.careDate, care_no: x.careNo, create_time: x.createTime };
+    },
+    from: function (r) {
+      return { id: Number(r.id), userId: Number(r.user_id), farmerId: Number(r.farmer_id),
+               careDate: r.care_date, careNo: r.care_no, createTime: r.create_time };
+    },
+  },
+  {
+    collection: 'follows', table: 'follows', pk: 'id',
+    to: function (x) {
+      return { id: x.id, user_id: x.userId, farmer_id: x.farmerId, follow_time: x.followTime };
+    },
+    from: function (r) {
+      return { id: Number(r.id), userId: Number(r.user_id), farmerId: Number(r.farmer_id),
+               followTime: Number(r.follow_time) };
+    },
+  },
+  {
     collection: 'loveAccounts', table: 'love_accounts', pk: 'user_id',
     to: function (a) {
       return {

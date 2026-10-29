@@ -498,7 +498,7 @@ function myCertificates(d, userId, q) {
         certNo: x.certNo,
         holderName: x.holderName,
         type: x.type,
-        typeText: ['捐赠荣誉', '推广荣誉', '农户荣誉'][x.type - 1] || '',
+        typeText: ['捐赠荣誉', '推广荣誉', '农户荣誉', '爱心关爱'][x.type - 1] || '',
         title: x.title,
         issueTime: x.issueTime,
         status: x.status,

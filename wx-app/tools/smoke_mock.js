@@ -950,6 +950,36 @@ const VALID = {
   assert.strictEqual(linked.status, 1, '联动证书有效');
   ok('捐赠联动发证：' + dn2.data.certNo + '（refNo = 捐赠编号，幂等，失败不阻断捐赠）');
 
+  // 5.10 关爱他一下（完整版，2026-10-29）：每日一次 / 静默关注 / 首次关爱发证书 / 农户端可见
+  const careFeed = await call('GET', '/api/mp/story/feed');
+  const careStory = (careFeed.data.list || []).filter(function (c) { return c.cardType !== 'exposure'; })[0];
+  assert.ok(careStory && careStory.farmerId, '故事流应有可关爱的农户');
+  assert.strictEqual(typeof careStory.careTotal, 'number', '故事卡应带 careTotal');
+  const careSum0 = await call('GET', '/api/mp/care/summary', { farmerId: careStory.farmerId });
+  assert.strictEqual(careSum0.code, 0, '关爱汇总应可查');
+  const careR = await call('POST', '/api/mp/care', { farmerId: careStory.farmerId });
+  assert.strictEqual(careR.code, 0);
+  assert.strictEqual(careR.data.ok, true, '首次关爱应成功');
+  assert.strictEqual(careR.data.followed, true, '关爱即静默关注');
+  assert.strictEqual(careR.data.careTotal, careSum0.data.careTotal + 1, 'careTotal 应 +1');
+  assert.ok(careR.data.certNo, '首次关爱应发证书');
+  const careR2 = await call('POST', '/api/mp/care', { farmerId: careStory.farmerId });
+  assert.strictEqual(careR2.data.ok, false, '当日第二次应被拒');
+  assert.strictEqual(careR2.data.reason, 'daily_done', '防刷 reason=daily_done');
+  const careSum1 = await call('GET', '/api/mp/care/summary', { farmerId: careStory.farmerId });
+  assert.strictEqual(careSum1.data.caredToday, true);
+  assert.strictEqual(careSum1.data.followed, true);
+  const careCerts = await call('GET', '/api/mp/cert/list', { pageNum: 1, pageSize: 50 });
+  const careCertRow = careCerts.data.list.filter(function (x) { return Number(x.type) === 4; })[0];
+  assert.ok(careCertRow, '我的证书应出现 type=4 爱心关爱证书');
+  assert.strictEqual(careCertRow.typeText, '爱心关爱');
+  // 农户端可见：关爱农户本人（farmerSelf）后，农户中心 stat.careReceived 应 ≥1
+  const selfId = mock._db().farmerSelf.farmerId;
+  await call('POST', '/api/mp/care', { farmerId: selfId });
+  const centerPayload = await call('GET', '/api/mp/farmer/center');
+  assert.ok(centerPayload.data.stat.careReceived >= 1, '农户中心应能收到关爱人数');
+  ok('关爱他一下：每日防刷 / 静默关注 / 爱心关爱证书 / 农户端 careReceived 可见');
+
   console.log('========================================================');
   console.log('⑥ v0.5 D5/D6 推广承诺与自购抵扣');
 
