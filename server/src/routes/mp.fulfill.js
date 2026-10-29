@@ -34,18 +34,22 @@ module.exports = {
       if (!shop) throw bizError(40011, '店铺不存在，请重新选择');
       if (Number(shop.status) !== 1) throw bizError(40011, '该店铺暂停营业，请选择其他店铺');
 
-      const options = fulfill.optionsFor(shop, Number(q.goodsAmountFen || 0));
+      const addr = q.addressId
+        ? (ctx.d.addresses.filter(function (a) {
+          return a.userId === ctx.user.userId && String(a.addressId) === String(q.addressId);
+        })[0] || {})
+        : {};
+      // 收货省决定是否偏远：region 形如「新疆维吾尔自治区 乌鲁木齐市 ...」
+      const province = String(addr.region || '').trim().split(/\s+/)[0];
+
+      const options = fulfill.optionsFor(shop, Number(q.goodsAmountFen || 0), province);
       return {
         shopId: shop.shopId,
         shopName: shop.name,
         options: options,
         // 快递恒可用（店铺支持时），前端默认选中
         recommendType: (options.filter(function (o) { return o.available; })[0] || {}).type || 0,
-        address: q.addressId
-          ? (ctx.d.addresses.filter(function (a) {
-            return a.userId === ctx.user.userId && String(a.addressId) === String(q.addressId);
-          })[0] || {}).detail || ''
-          : '',
+        address: addr.detail || '',
       };
     },
   },

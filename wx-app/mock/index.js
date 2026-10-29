@@ -798,10 +798,11 @@ const routes = {
     if (Number(shop.status) !== 1) return fail(40011, '该店铺暂停营业，请选择其他店铺');
 
     // 批次 4：唯一方式 = 全国快递，不再接收/返回定位与距离
-    const options = fulfillOptions(shop, Number(q.goodsAmountFen || 0));
     const addr = d.addresses.filter(function (a) {
       return String(a.addressId) === String(q.addressId);
     })[0];
+    const province = String((addr && addr.region) || '').trim().split(/\s+/)[0];
+    const options = fulfillOptions(shop, Number(q.goodsAmountFen || 0), province);
 
     return ok({
       shopId: shop.shopId,
@@ -1625,17 +1626,28 @@ function findShop(d, shopId) {
 }
 
 /** 快递费试算（批次 4：固定运费 + 满额包邮，与服务端 calcDeliveryFee 同口径） */
-function calcDeliveryFee(shop, goodsAmountFen) {
+function calcDeliveryFee(shop, goodsAmountFen, province) {
   const fee = Number(shop.deliveryFeeFen || 0);
-  const freeThreshold = Number(shop.freeDeliveryFen || 0);
+  const freeThreshold = shop.freeDeliveryFen === undefined || shop.freeDeliveryFen === null
+    ? config.const.FULFILL.FREE_DELIVERY_FEN
+    : Number(shop.freeDeliveryFen);
   const minOrder = Number(shop.minOrderFen || 0);
   if (minOrder > 0 && goodsAmountFen < minOrder) {
-    return { fee: fee, free: false, reason: 'minOrder', msg: '未达起送价，还差 ¥' + ((minOrder - goodsAmountFen) / 100).toFixed(2) };
+    return { fee: fee, free: false, remote: false, reason: 'minOrder', needFen: minOrder - goodsAmountFen, msg: '未达起送价，还差 ¥' + ((minOrder - goodsAmountFen) / 100).toFixed(2) };
+  }
+  const remoteList = config.const.FULFILL.REMOTE_PROVINCES || [];
+  const remote = remoteList.some(function (x) { return String(province || '').indexOf(x) === 0; });
+  if (remote) {
+    const surcharge = config.const.FULFILL.REMOTE_SURCHARGE_FEN;
+    return { fee: fee + surcharge, free: false, remote: true, reason: 'remote', needFen: 0,
+      msg: '偏远地区运费 ¥' + ((fee + surcharge) / 100).toFixed(2) + '（含附加费 ¥' + (surcharge / 100).toFixed(2) + '，不参与包邮）' };
   }
   if (freeThreshold > 0 && goodsAmountFen >= freeThreshold) {
-    return { fee: 0, free: true, reason: 'threshold', msg: '已满额包邮' };
+    return { fee: 0, free: true, remote: false, reason: 'threshold', needFen: 0, msg: '已满额包邮' };
   }
-  return { fee: fee, free: false, reason: 'normal', msg: '快递费 ¥' + (fee / 100).toFixed(2) };
+  return { fee: fee, free: false, remote: false, reason: 'normal',
+    needFen: freeThreshold > 0 ? freeThreshold - goodsAmountFen : 0,
+    msg: freeThreshold > 0 ? '再买 ¥' + ((freeThreshold - goodsAmountFen) / 100).toFixed(2) + ' 包邮' : '快递费 ¥' + (fee / 100).toFixed(2) };
 }
 
 /** 履约选项（批次 4：唯一方式 = 全国快递；保留数组结构便于将来扩展） */
@@ -1678,7 +1690,11 @@ function checkFulfill(d, q, totalAmount, items) {
     }
   }
 
-  const fee = calcDeliveryFee(shop, totalAmount);
+  const addr = d.addresses.filter(function (a) {
+    return String(a.addressId) === String(q.addressId) && a.userId === d.user.userId;
+  })[0] || d.addresses.filter(function (a) { return a.userId === d.user.userId; })[0];
+  const province = String((addr && addr.region) || '').trim().split(/\s+/)[0];
+  const fee = calcDeliveryFee(shop, totalAmount, province);
   if (fee.reason === 'minOrder') return fail(40011, fee.msg);
   return { shop: shop, deliveryFee: fee.fee };
 }

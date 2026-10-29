@@ -1080,13 +1080,13 @@ PAGE_DATA['pages/order-confirm/index'] = {
     'remark': '',
     'fulfillType': 2,
     'fulfillText': '全国快递',
-    'feeNote': '满 49.00 元包邮，未满收快递费 3.00 元',
+    'feeNote': '已满 ¥49 包邮',
     'fulfillTip': '商家接单后由产地发出，全国快递配送上门',
     'address': None,
     'deductFen': 0, 'deductText': '0.00', 'selfBuy': False,
     'fulfillOptions': [
         {'type': 2, 'name': '全国快递', 'available': True, 'feeText': '包邮',
-         'desc': '满 49.00 元包邮，未满收快递费 3.00 元'},
+         'desc': '已满 ¥49 包邮'},
     ],
 }
 

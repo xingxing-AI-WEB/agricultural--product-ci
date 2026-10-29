@@ -239,7 +239,7 @@ function waitHealthy(timeoutMs) {
       idempotentKey: 'smoke-key-1',
     }, token);
     assert.ok(order.orderNo, '下单应返回 orderNo');
-    assert.strictEqual(order.freightAmount, 300, '快递费应取店铺配置（种子 300 分，未达包邮门槛）');
+    assert.strictEqual(order.freightAmount, 300, '快递费应取店铺配置（种子 300 分，未达 ¥49 包邮门槛）');
     ok('快递下单成功：' + order.orderNo + '，实付 ' + (order.payAmount / 100).toFixed(2) + ' 元（含快递费 ¥3）');
 
     const dup = await call('POST', '/api/mp/order/create', {
@@ -496,6 +496,29 @@ function waitHealthy(timeoutMs) {
     }, token);
     assert.strictEqual(farOrder.freightAmount, 300, '远地址下单也按店铺快递费 ¥3');
     ok('远地址（约 4.8km）下单成功：距离校验已删，全国快递不受范围限制');
+
+    // 运费优化（2026-10-29）：满 ¥49 包邮 + 偏远地区附加费
+    const freeOrder = await call('POST', '/api/mp/order/create', {
+      items: [{ goodsId: 1, skuId: sku.skuId, qty: 4 }],
+      addressId: 1, fulfillType: 2, shopId: 1,
+    }, token);
+    assert.strictEqual(freeOrder.freightAmount, 0, '货款满 ¥49 应包邮，实际 ' + freeOrder.freightAmount);
+    ok('满额包邮：4 件货款 ¥51.20 → 运费 0');
+
+    const remoteAddr = await call('POST', '/api/mp/address/save', {
+      name: '测试收货人', phone: '13800005678',
+      region: '新疆维吾尔自治区 乌鲁木齐市 天山区', detail: '测试路 1 号',
+    }, token);
+    const remoteOptions = await call('GET', '/api/mp/fulfill/options?shopId=1&goodsAmountFen=1280&addressId=' + remoteAddr.addressId, undefined, token, '偏远地区履约选项');
+    const remoteOpt = remoteOptions.options[0];
+    assert.strictEqual(remoteOpt.feeFen, 1100, '偏远地区运费 = 基础 300 + 附加 800');
+    assert.ok(remoteOpt.desc.indexOf('偏远') > -1, '偏远运费需说明原因');
+    const remoteOrder = await call('POST', '/api/mp/order/create', {
+      items: [{ goodsId: 1, skuId: sku.skuId, qty: 4 }],
+      addressId: remoteAddr.addressId, fulfillType: 2, shopId: 1,
+    }, token);
+    assert.strictEqual(remoteOrder.freightAmount, 1100, '偏远地区即使满额也不包邮，需加附加费');
+    ok('偏远地区（新疆）：满额仍收 ¥11（含附加费 ¥8）');
 
     await call('POST', '/api/mp/order/pay', { orderNo: farOrder.orderNo }, token);
     const dAccepted = await call('POST', '/api/admin/fulfill/accept', {

@@ -352,6 +352,7 @@ module.exports = {
         fulfillType: fulfillType,
         goodsAmountFen: totalAmount,
         items: items,
+        province: String(addr.region || '').trim().split(/\s+/)[0],
       });
 
       // 快递费（店铺级：固定运费 + 满额包邮）

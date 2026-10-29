@@ -59,30 +59,66 @@ function adminActions(order) {
 
 /**
  * 计算快递费
- * 口径（2026-10-27 拍板：固定运费 + 满额包邮）：
- *   货款达到 freeDeliveryFen → 免运费；否则收固定 deliveryFeeFen。
+ * 口径（2026-10-27 拍板：固定运费 + 满额包邮；2026-10-29 增加偏远附加）：
+ *   偏远地区（新疆/西藏/内蒙古/青海/宁夏/海南）不参与包邮，收「基础运费 + 附加费」；
+ *   其余地区货款达到 freeDeliveryFen → 免运费，否则收固定 deliveryFeeFen。
  *   minOrderFen 是起送门槛，没到直接不可下单（0 = 不限）。
  *
- * @returns {{fee:number, free:boolean, reason:string}}
+ * @param {object} shop 店铺
+ * @param {number} goodsAmountFen 货款（分）
+ * @param {string} province 收货省（如「新疆维吾尔自治区」）
+ * @returns {{fee:number, free:boolean, reason:string, remote:boolean, needFen:number, msg:string}}
  */
-function calcDeliveryFee(shop, goodsAmountFen) {
+function isRemoteProvince(province) {
+  const p = String(province || '').trim();
+  if (!p) return false;
+  return (F.remoteProvinces || []).some(function (x) { return p.indexOf(x) === 0; });
+}
+
+function calcDeliveryFee(shop, goodsAmountFen, province) {
   const fee = Number(shop.deliveryFeeFen === undefined ? F.deliveryFeeFen : shop.deliveryFeeFen);
-  const freeThreshold = Number(shop.freeDeliveryFen || F.freeDeliveryFen);
+  const freeThreshold = shop.freeDeliveryFen === undefined || shop.freeDeliveryFen === null
+    ? Number(F.freeDeliveryFen || 0)
+    : Number(shop.freeDeliveryFen);
   const minOrder = Number(shop.minOrderFen || F.minOrderFen);
 
   if (minOrder > 0 && goodsAmountFen < minOrder) {
     return {
       fee: fee,
       free: false,
+      remote: false,
       reason: 'minOrder',
       needFen: minOrder - goodsAmountFen,
       msg: '未达起送价，还差 ¥' + ((minOrder - goodsAmountFen) / 100).toFixed(2),
     };
   }
-  if (freeThreshold > 0 && goodsAmountFen >= freeThreshold) {
-    return { fee: 0, free: true, reason: 'threshold', needFen: 0, msg: '已满额包邮' };
+
+  if (isRemoteProvince(province)) {
+    const surcharge = Number(F.remoteSurchargeFen || 0);
+    return {
+      fee: fee + surcharge,
+      free: false,
+      remote: true,
+      reason: 'remote',
+      needFen: 0,
+      msg: '偏远地区运费 ¥' + ((fee + surcharge) / 100).toFixed(2) +
+        '（含附加费 ¥' + (surcharge / 100).toFixed(2) + '，不参与包邮）',
+    };
   }
-  return { fee: fee, free: false, reason: 'normal', needFen: 0, msg: '快递费 ¥' + (fee / 100).toFixed(2) };
+
+  if (freeThreshold > 0 && goodsAmountFen >= freeThreshold) {
+    return { fee: 0, free: true, remote: false, reason: 'threshold', needFen: 0, msg: '已满额包邮' };
+  }
+  return {
+    fee: fee,
+    free: false,
+    remote: false,
+    reason: 'normal',
+    needFen: freeThreshold > 0 ? freeThreshold - goodsAmountFen : 0,
+    msg: freeThreshold > 0
+      ? '再买 ¥' + ((freeThreshold - goodsAmountFen) / 100).toFixed(2) + ' 包邮'
+      : '快递费 ¥' + (fee / 100).toFixed(2),
+  };
 }
 
 /**
@@ -131,8 +167,8 @@ function checkFulfill(ctx, opts) {
     }
   }
 
-  // 4) 起送门槛与快递费（满额包邮）
-  const r = calcDeliveryFee(shop, Number(o.goodsAmountFen || 0));
+  // 4) 起送门槛与快递费（满额包邮 + 偏远附加）
+  const r = calcDeliveryFee(shop, Number(o.goodsAmountFen || 0), o.province);
   if (r.reason === 'minOrder') {
     throw bizError(40011, r.msg);
   }
@@ -149,10 +185,10 @@ function checkFulfill(ctx, opts) {
  * @param {object} shop 店铺
  * @param {number} goodsAmountFen 货款（分）
  */
-function optionsFor(shop, goodsAmountFen) {
+function optionsFor(shop, goodsAmountFen, province) {
   if (!shop) return [];
   const deliveryOk = Number(shop.deliveryEnabled) === 1;
-  const fee = calcDeliveryFee(shop, goodsAmountFen);
+  const fee = calcDeliveryFee(shop, goodsAmountFen, province);
   let desc = fee.msg;
   if (!deliveryOk) desc = '该店铺暂不支持快递配送';
   else if (fee.reason === 'minOrder') desc = fee.msg;
@@ -165,6 +201,8 @@ function optionsFor(shop, goodsAmountFen) {
     feeText: fee.free ? '包邮' : '¥' + (fee.fee / 100).toFixed(2),
     rangeText: '',
     desc: desc,
+    remote: fee.remote,
+    needFen: fee.needFen,
     address: shop.address || '',
   }];
 }

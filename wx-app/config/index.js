@@ -96,6 +96,11 @@ config.const = {
   },
   /** 全国快递默认参数（实际以店铺配置为准，这里只做展示兜底） */
   DELIVERY_FEE_FEN: 300,
+  /** 满额包邮门槛（分） */
+  FREE_DELIVERY_FEN: 4900,
+  /** 偏远地区：不参与包邮，另加附加费 */
+  REMOTE_PROVINCES: ['新疆', '西藏', '内蒙古', '青海', '宁夏', '海南'],
+  REMOTE_SURCHARGE_FEN: 800,
 
   /** 门店状态 */
   SHOP_STATUS: {

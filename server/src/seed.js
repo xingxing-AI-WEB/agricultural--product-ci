@@ -87,7 +87,7 @@ SHOPS.forEach(function (s) {
   // 批次 4：履约只剩全国快递（自提与配送范围字段已删）
   s.deliveryEnabled = s.deliveryEnabled === 0 ? 0 : 1;
   s.deliveryFeeFen = 300;
-  s.freeDeliveryFen = 0;
+  s.freeDeliveryFen = 4900;
   s.minOrderFen = 0;
   s.agentId = Number(s.agentId) || 0;
   s.settleCycle = 'T+1';
