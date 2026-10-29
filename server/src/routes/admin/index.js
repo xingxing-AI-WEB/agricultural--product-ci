@@ -12,6 +12,7 @@ module.exports = Object.assign(
   require('./fulfill'),
   require('./commission'),
   require('./shop'),
+  require('./freight'),
   require('./agent'),
   require('./finance'),
   require('./farmer'),

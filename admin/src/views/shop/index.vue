@@ -18,6 +18,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { shopApi, type ShopListItem, type ShopDetail, type ShopSavePayload } from '@/api/shop'
+import { freightApi, type FreightTemplate } from '@/api/freight'
 import {
   PERM,
   SHOP_STATUS,
@@ -97,7 +98,21 @@ function quickFilterNoCoord(): void {
   loadList()
 }
 
-onMounted(loadList)
+const freightTemplates = ref<FreightTemplate[]>([])
+
+async function loadFreightTemplates(): Promise<void> {
+  try {
+    const res = await freightApi.list()
+    freightTemplates.value = res.list.filter((t) => t.enabled)
+  } catch {
+    freightTemplates.value = []
+  }
+}
+
+onMounted(() => {
+  loadList()
+  loadFreightTemplates()
+})
 
 /* ---------------- 详情抽屉 ---------------- */
 const detailVisible = ref(false)
@@ -180,6 +195,7 @@ const editor = reactive<ShopSavePayload>({
   deliveryFeeFen: 300,
   freeDeliveryFen: 4900,
   minOrderFen: 0,
+  freightTemplateId: 1,
   businessHours: '08:00-22:00',
   avgPrepareMin: 20,
   agentId: 0,
@@ -209,6 +225,7 @@ function openCreateEditor(): void {
     deliveryFeeFen: 300,
     freeDeliveryFen: 4900,
     minOrderFen: 0,
+    freightTemplateId: 1,
     businessHours: '08:00-22:00',
     avgPrepareMin: 20,
     agentId: 0,
@@ -240,6 +257,7 @@ function openEditEditor(row: ShopListItem): void {
     deliveryFeeFen: row.deliveryFeeFen,
     freeDeliveryFen: row.freeDeliveryFen,
     minOrderFen: row.minOrderFen,
+    freightTemplateId: (row as ShopListItem & { freightTemplateId?: number }).freightTemplateId || 0,
     businessHours: row.businessHours,
     avgPrepareMin: row.avgPrepareMin,
     agentId: row.agentId,
@@ -630,6 +648,13 @@ async function onRefreshGeo(): Promise<void> {
         </el-form-item>
         <el-form-item label="履约能力">
           <el-checkbox v-model="editor.deliveryEnabled" :true-value="1" :false-value="0">开启快递配送</el-checkbox>
+        </el-form-item>
+        <el-form-item label="运费模板">
+          <el-select v-model="editor.freightTemplateId" placeholder="不使用模板（按下方门店字段）" clearable style="width: 320px">
+            <el-option :value="0" label="不使用模板（按门店字段）" />
+            <el-option v-for="t in freightTemplates" :key="t.id" :value="t.id" :label="t.name" />
+          </el-select>
+          <div class="form-tip">选择模板后，下方「配送配置」的运费/包邮门槛不再生效</div>
         </el-form-item>
         <el-form-item v-if="editor.deliveryEnabled === 1" label="配送配置">
           <div class="region-row">

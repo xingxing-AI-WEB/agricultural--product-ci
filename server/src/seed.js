@@ -89,6 +89,7 @@ SHOPS.forEach(function (s) {
   s.deliveryFeeFen = 300;
   s.freeDeliveryFen = 4900;
   s.minOrderFen = 0;
+  s.freightTemplateId = Number(s.freightTemplateId) || 1;
   s.agentId = Number(s.agentId) || 0;
   s.settleCycle = 'T+1';
   s.score = 5.00;
@@ -799,6 +800,12 @@ function buildSeed() {
     trackEvents: [],
     // v0.4 社区电商
     shops: SHOPS,
+    freightTemplates: [{
+      id: 1, name: '标准快递（满 49 包邮）', baseFeeFen: 300, freeThresholdFen: 4900,
+      minOrderFen: 0, remoteProvinces: ['新疆', '西藏', '内蒙古', '青海', '宁夏', '海南'],
+      remoteSurchargeFen: 800, enabled: true,
+      createTime: '2026-10-29 00:00:00', updateTime: '2026-10-29 00:00:00',
+    }],
     agents: AGENTS,
     distributors: [
       { userId: 2, inviterUserId: 0, inviteCode: 'XZ2026', distLevel: 1, totalCommissionFen: 628, withdrawableFen: 0, status: 1, createTime: '2026-09-20 10:00:00' },

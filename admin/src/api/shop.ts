@@ -28,6 +28,7 @@ export interface ShopListItem {
   deliveryFeeFen: number
   freeDeliveryFen: number
   minOrderFen: number
+  freightTemplateId?: number
   platformRate: number
   agentId: number
   agentName: string
@@ -116,6 +117,8 @@ export interface ShopSavePayload {
   deliveryFeeFen: number
   freeDeliveryFen: number
   minOrderFen: number
+  /** 运费模板；0 = 回退门店自身运费字段 */
+  freightTemplateId?: number
   businessHours: string
   avgPrepareMin: number
   agentId?: number

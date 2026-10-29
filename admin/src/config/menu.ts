@@ -31,6 +31,8 @@ export const MENU_GROUPS: MenuGroup[] = [
     items: [
       { title: '商品管理', path: '/goods', permission: PERM.GOODS_VIEW, icon: 'Goods' },
       { title: '农户管理', path: '/farmer', permission: PERM.FARMER_VIEW, icon: 'User' },
+      { title: '门店管理', path: '/shop', permission: PERM.SHOP_VIEW, icon: 'Shop' },
+      { title: '运费模板', path: '/freight', permission: PERM.SHOP_VIEW, icon: 'Van' },
     ],
   },
   {

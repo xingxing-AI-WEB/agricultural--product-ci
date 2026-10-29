@@ -58,11 +58,16 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '农户详情', permission: PERM.FARMER_VIEW, hidden: true },
       },
       {
-        // v2 小程序无门店浏览（菜单已隐藏），页面保留：快递费/起送额仍在门店数据上
         path: 'shop',
         name: 'shop',
         component: () => import('@/views/shop/index.vue'),
-        meta: { title: '门店管理', permission: PERM.SHOP_VIEW, hidden: true },
+        meta: { title: '门店管理', permission: PERM.SHOP_VIEW },
+      },
+      {
+        path: 'freight',
+        name: 'freight',
+        component: () => import('@/views/freight/index.vue'),
+        meta: { title: '运费模板', permission: PERM.SHOP_VIEW },
       },
       {
         // v2 无代理界面（菜单已隐藏），区域代理 2% 仅是资金口径，数据不动

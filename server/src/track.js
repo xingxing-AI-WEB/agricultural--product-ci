@@ -30,6 +30,7 @@ const COLLECTION_PK = {
   adminUsers: 'adminId',
   // ---- v0.4 社区电商转型 ----
   shops: 'shopId',
+  freightTemplates: 'id',
   agents: 'agentId',
   distributors: 'userId',
   commissionRecords: 'id',

@@ -484,6 +484,7 @@ const SPECS = [
         delivery_fee_fen: s.deliveryFeeFen || BIZ.fulfill.deliveryFeeFen,
         free_delivery_fen: s.freeDeliveryFen || BIZ.fulfill.freeDeliveryFen,
         min_order_fen: s.minOrderFen || BIZ.fulfill.minOrderFen,
+        freight_template_id: s.freightTemplateId || 0,
         business_hours: s.businessHours || '08:00-21:00',
         avg_prepare_min: s.avgPrepareMin || BIZ.fulfill.avgPrepareMin,
         agent_id: s.agentId || 0,
@@ -504,12 +505,38 @@ const SPECS = [
         deliveryEnabled: !!r.delivery_enabled,
         deliveryFeeFen: Number(r.delivery_fee_fen),
         freeDeliveryFen: Number(r.free_delivery_fen), minOrderFen: Number(r.min_order_fen),
+        freightTemplateId: Number(r.freight_template_id || 0),
         businessHours: r.business_hours, avgPrepareMin: r.avg_prepare_min,
         agentId: r.agent_id,
         platformRate: Number(r.platform_rate),
         settleCycle: r.settle_cycle,
         status: r.status, score: Number(r.score), soldCount: r.sold_count,
         createTime: r.create_time,
+      };
+    },
+  },
+  {
+    collection: 'freightTemplates', table: 'freight_templates', pk: 'id',
+    to: function (t) {
+      return {
+        id: t.id, name: t.name || '',
+        base_fee_fen: t.baseFeeFen || 0, free_threshold_fen: t.freeThresholdFen || 0,
+        min_order_fen: t.minOrderFen || 0,
+        remote_provinces: (t.remoteProvinces || []).join(','),
+        remote_surcharge_fen: t.remoteSurchargeFen || 0,
+        enabled: t.enabled === false ? 0 : 1,
+        create_time: t.createTime || '', update_time: t.updateTime || '',
+      };
+    },
+    from: function (r) {
+      return {
+        id: Number(r.id), name: r.name,
+        baseFeeFen: Number(r.base_fee_fen), freeThresholdFen: Number(r.free_threshold_fen),
+        minOrderFen: Number(r.min_order_fen),
+        remoteProvinces: String(r.remote_provinces || '').split(',').filter(Boolean),
+        remoteSurchargeFen: Number(r.remote_surcharge_fen),
+        enabled: !!r.enabled,
+        createTime: r.create_time, updateTime: r.update_time,
       };
     },
   },

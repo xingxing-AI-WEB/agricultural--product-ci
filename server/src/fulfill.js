@@ -69,18 +69,20 @@ function adminActions(order) {
  * @param {string} province 收货省（如「新疆维吾尔自治区」）
  * @returns {{fee:number, free:boolean, reason:string, remote:boolean, needFen:number, msg:string}}
  */
-function isRemoteProvince(province) {
+function isRemoteProvince(province, list) {
   const p = String(province || '').trim();
   if (!p) return false;
-  return (F.remoteProvinces || []).some(function (x) { return p.indexOf(x) === 0; });
+  return (list || F.remoteProvinces || []).some(function (x) { return p.indexOf(x) === 0; });
 }
 
-function calcDeliveryFee(shop, goodsAmountFen, province) {
-  const fee = Number(shop.deliveryFeeFen === undefined ? F.deliveryFeeFen : shop.deliveryFeeFen);
-  const freeThreshold = shop.freeDeliveryFen === undefined || shop.freeDeliveryFen === null
-    ? Number(F.freeDeliveryFen || 0)
-    : Number(shop.freeDeliveryFen);
-  const minOrder = Number(shop.minOrderFen || F.minOrderFen);
+function calcDeliveryFee(shop, goodsAmountFen, province, policy) {
+  const tpl = policy || null;
+  const fee = tpl ? Number(tpl.baseFeeFen)
+    : Number(shop.deliveryFeeFen === undefined ? F.deliveryFeeFen : shop.deliveryFeeFen);
+  const freeThreshold = tpl ? Number(tpl.freeThresholdFen)
+    : (shop.freeDeliveryFen === undefined || shop.freeDeliveryFen === null
+      ? Number(F.freeDeliveryFen || 0) : Number(shop.freeDeliveryFen));
+  const minOrder = tpl ? Number(tpl.minOrderFen || 0) : Number(shop.minOrderFen || F.minOrderFen);
 
   if (minOrder > 0 && goodsAmountFen < minOrder) {
     return {
@@ -93,8 +95,8 @@ function calcDeliveryFee(shop, goodsAmountFen, province) {
     };
   }
 
-  if (isRemoteProvince(province)) {
-    const surcharge = Number(F.remoteSurchargeFen || 0);
+  if (isRemoteProvince(province, tpl ? tpl.remoteProvinces : null)) {
+    const surcharge = tpl ? Number(tpl.remoteSurchargeFen || 0) : Number(F.remoteSurchargeFen || 0);
     return {
       fee: fee + surcharge,
       free: false,
@@ -167,8 +169,9 @@ function checkFulfill(ctx, opts) {
     }
   }
 
-  // 4) 起送门槛与快递费（满额包邮 + 偏远附加）
-  const r = calcDeliveryFee(shop, Number(o.goodsAmountFen || 0), o.province);
+  // 4) 起送门槛与快递费（运费模板优先，未配置回退门店字段）
+  const policy = require('./freightTemplates').ofShop(ctx.d, shop);
+  const r = calcDeliveryFee(shop, Number(o.goodsAmountFen || 0), o.province, policy);
   if (r.reason === 'minOrder') {
     throw bizError(40011, r.msg);
   }
@@ -185,10 +188,10 @@ function checkFulfill(ctx, opts) {
  * @param {object} shop 店铺
  * @param {number} goodsAmountFen 货款（分）
  */
-function optionsFor(shop, goodsAmountFen, province) {
+function optionsFor(shop, goodsAmountFen, province, policy) {
   if (!shop) return [];
   const deliveryOk = Number(shop.deliveryEnabled) === 1;
-  const fee = calcDeliveryFee(shop, goodsAmountFen, province);
+  const fee = calcDeliveryFee(shop, goodsAmountFen, province, policy);
   let desc = fee.msg;
   if (!deliveryOk) desc = '该店铺暂不支持快递配送';
   else if (fee.reason === 'minOrder') desc = fee.msg;

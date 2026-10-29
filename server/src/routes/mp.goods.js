@@ -85,10 +85,25 @@ module.exports = {
       if (!g) throw bizError(40401, '商品不存在或已删除');
       const farmer = ctx.d.farmers.filter(function (f) { return f.farmerId === g.farmerId; })[0] || {};
       const soldOut = rules.isSoldOut(ctx.d, g.goodsId);
+
+      // 运费预览：用于详情页「再买 ¥X 包邮」进度条（按当前商品单价算）
+      const shop = (ctx.d.shops || []).filter(function (s) { return Number(s.shopId) === Number(g.shopId); })[0] || {};
+      const policy = require('../freightTemplates').ofShop(ctx.d, shop);
+      const baseFeeFen = policy ? Number(policy.baseFeeFen) : Number(shop.deliveryFeeFen || 300);
+      const freeThresholdFen = policy ? Number(policy.freeThresholdFen) : Number(shop.freeDeliveryFen || 0);
+      const needFen = freeThresholdFen > 0 ? Math.max(0, freeThresholdFen - Number(g.price || 0)) : 0;
+      const freightPreview = {
+        feeFen: baseFeeFen,
+        freeThresholdFen: freeThresholdFen,
+        needFen: needFen,
+        reached: freeThresholdFen > 0 && needFen === 0,
+      };
+
       return {
         goodsId: g.goodsId,
         name: g.name,
         price: g.price,
+        freightPreview: freightPreview,
         originPrice: g.originPrice,
         soldText: g.soldText,
         images: g.images,

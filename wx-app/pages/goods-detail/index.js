@@ -45,6 +45,8 @@ Page({
     /** 推广承诺：{ enabled, reason, promoterRateText, promoterRateConfigured } */
     promotion: null,
     farmer: null,
+    /** 包邮进度：{ thresholdText, needText, reached, progress } */
+    freightPreview: null,
     qty: 1,
     maxQty: 99,
   },
@@ -122,6 +124,17 @@ Page({
           soldOut: goodsSoldOut || skuSoldOut,
           promotion: d.promotion || null,
           farmer: d.farmer || null,
+          freightPreview: (function () {
+            const fp = d.freightPreview;
+            if (!fp || !fp.freeThresholdFen) return null;
+            return {
+              thresholdText: money.fen2yuan(fp.freeThresholdFen),
+              needText: money.fen2yuan(fp.needFen),
+              reached: !!fp.reached,
+              progress: Math.max(0, Math.min(100, Math.round((Number(sku.price) / fp.freeThresholdFen) * 100))),
+              feeText: money.fen2yuan(fp.feeFen),
+            };
+          })(),
           qty: 1,
           // v0.4 社区电商：门店归属（加购随单落库，结算页据此分流履约方式）
           shopId: Number(d.shopId || 0),

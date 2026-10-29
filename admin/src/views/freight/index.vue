@@ -1,0 +1,189 @@
+<script setup lang="ts">
+/**
+ * 运费模板：基础运费 + 满额包邮 + 偏远地区附加费。
+ * 门店在「门店管理」里选用模板；这里只维护模板本身。
+ */
+import { onMounted, reactive, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { freightApi, type FreightTemplate } from '@/api/freight'
+import { PERM } from '@/config/constants'
+import PanelCard from '@/components/PanelCard.vue'
+
+const loading = ref(false)
+const list = ref<FreightTemplate[]>([])
+
+const dialog = reactive({
+  visible: false,
+  saving: false,
+  form: {
+    id: 0,
+    name: '',
+    baseYuan: 3,
+    freeYuan: 49,
+    minYuan: 0,
+    surchargeYuan: 8,
+    provinces: '新疆,西藏,内蒙古,青海,宁夏,海南',
+  },
+})
+
+async function load(): Promise<void> {
+  loading.value = true
+  try {
+    const res = await freightApi.list()
+    list.value = res.list
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(load)
+
+function yuan(fen: number): number {
+  return Number((fen / 100).toFixed(2))
+}
+
+function onAdd(): void {
+  dialog.form = { id: 0, name: '', baseYuan: 3, freeYuan: 49, minYuan: 0, surchargeYuan: 8, provinces: '新疆,西藏,内蒙古,青海,宁夏,海南' }
+  dialog.visible = true
+}
+
+function onEdit(row: FreightTemplate): void {
+  dialog.form = {
+    id: row.id,
+    name: row.name,
+    baseYuan: yuan(row.baseFeeFen),
+    freeYuan: yuan(row.freeThresholdFen),
+    minYuan: yuan(row.minOrderFen),
+    surchargeYuan: yuan(row.remoteSurchargeFen),
+    provinces: row.remoteProvinces.join(','),
+  }
+  dialog.visible = true
+}
+
+async function onSave(): Promise<void> {
+  const f = dialog.form
+  if (!f.name.trim()) {
+    ElMessage.warning('请填写模板名称')
+    return
+  }
+  dialog.saving = true
+  try {
+    await freightApi.save({
+      ...(f.id ? { id: f.id } : {}),
+      name: f.name.trim(),
+      baseFeeFen: Math.round(f.baseYuan * 100),
+      freeThresholdFen: Math.round(f.freeYuan * 100),
+      minOrderFen: Math.round(f.minYuan * 100),
+      remoteSurchargeFen: Math.round(f.surchargeYuan * 100),
+      remoteProvinces: f.provinces,
+    })
+    ElMessage.success('已保存')
+    dialog.visible = false
+    load()
+  } catch (e) {
+    // 业务错误由 request 层提示
+  } finally {
+    dialog.saving = false
+  }
+}
+
+async function onToggle(row: FreightTemplate): Promise<void> {
+  await freightApi.toggle(row.id)
+  ElMessage.success(row.enabled ? '已停用' : '已启用')
+  load()
+}
+</script>
+
+<template>
+  <div class="page">
+    <PanelCard title="运费模板" subtitle="基础运费 + 满额包邮 + 偏远附加；门店可选用不同模板">
+      <template #extra>
+        <el-button v-perm="PERM.SHOP_SAVE" type="primary" @click="onAdd">新建模板</el-button>
+      </template>
+
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        title="模板在门店编辑页选用；未选模板的门店回退到门店自己的运费字段。"
+        style="margin-bottom: 12px"
+      />
+
+      <el-table v-loading="loading" :data="list" class="table">
+        <el-table-column label="模板" min-width="180">
+          <template #default="{ row }">
+            <b>{{ row.name }}</b>
+            <el-tag v-if="!row.enabled" size="small" type="info" style="margin-left: 6px">已停用</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="基础运费" width="110">
+          <template #default="{ row }">¥{{ row.baseFeeText }}</template>
+        </el-table-column>
+        <el-table-column label="包邮门槛" width="120">
+          <template #default="{ row }">{{ row.freeThresholdFen ? '满 ¥' + row.freeThresholdText : '不包邮' }}</template>
+        </el-table-column>
+        <el-table-column label="起送价" width="100">
+          <template #default="{ row }">{{ row.minOrderFen ? '¥' + (row.minOrderFen / 100).toFixed(2) : '不限' }}</template>
+        </el-table-column>
+        <el-table-column label="偏远地区" min-width="220">
+          <template #default="{ row }">
+            <span>{{ row.remoteProvinces.join('、') || '无' }}</span>
+            <span class="sub">（+¥{{ row.remoteSurchargeText }}，不包邮）</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="140" fixed="right">
+          <template #default="{ row }">
+            <el-button v-perm="PERM.SHOP_SAVE" link type="primary" @click="onEdit(row)">编辑</el-button>
+            <el-button v-perm="PERM.SHOP_SAVE" link :type="row.enabled ? 'warning' : 'success'" @click="onToggle(row)">
+              {{ row.enabled ? '停用' : '启用' }}
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </PanelCard>
+
+    <el-dialog v-model="dialog.visible" :title="dialog.form.id ? '编辑运费模板' : '新建运费模板'" width="520px">
+      <el-form label-width="110px">
+        <el-form-item label="模板名称" required>
+          <el-input v-model="dialog.form.name" maxlength="40" placeholder="如：标准快递（满 49 包邮）" />
+        </el-form-item>
+        <el-form-item label="基础运费">
+          <el-input-number v-model="dialog.form.baseYuan" :min="0" :precision="2" />
+          <span class="unit">元 / 单</span>
+        </el-form-item>
+        <el-form-item label="包邮门槛">
+          <el-input-number v-model="dialog.form.freeYuan" :min="0" :precision="2" />
+          <span class="unit">元（0 = 不包邮）</span>
+        </el-form-item>
+        <el-form-item label="起送价">
+          <el-input-number v-model="dialog.form.minYuan" :min="0" :precision="2" />
+          <span class="unit">元（0 = 不限）</span>
+        </el-form-item>
+        <el-form-item label="偏远省份">
+          <el-input v-model="dialog.form.provinces" placeholder="逗号分隔，如：新疆,西藏" />
+        </el-form-item>
+        <el-form-item label="偏远附加费">
+          <el-input-number v-model="dialog.form.surchargeYuan" :min="0" :precision="2" />
+          <span class="unit">元（偏远不参与包邮）</span>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialog.visible = false">取消</el-button>
+        <el-button type="primary" :loading="dialog.saving" @click="onSave">保存</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<style scoped lang="scss">
+.sub {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.unit {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+</style>

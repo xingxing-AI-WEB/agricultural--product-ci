@@ -86,6 +86,17 @@
         >{{item}}</text>
       </view>
 
+      <!-- 包邮进度：再买 ¥X 包邮 -->
+      <view wx:if="{{freightPreview}}" class="d-ship">
+        <view class="d-ship-hd">
+          <text class="d-ship-t">{{freightPreview.reached ? '已包邮' : '再买 ¥' + freightPreview.needText + ' 包邮'}}</text>
+          <text class="d-ship-d">满 ¥{{freightPreview.thresholdText}} 包邮</text>
+        </view>
+        <view class="d-ship-bar">
+          <view class="d-ship-fill" style="width: {{freightPreview.progress}}%"></view>
+        </view>
+      </view>
+
       <!-- 农户卡 -->
       <view wx:if="{{farmer}}" class="farmer-card">
         <view class="farmer-av">

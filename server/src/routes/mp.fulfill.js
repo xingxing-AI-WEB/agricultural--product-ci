@@ -42,7 +42,8 @@ module.exports = {
       // 收货省决定是否偏远：region 形如「新疆维吾尔自治区 乌鲁木齐市 ...」
       const province = String(addr.region || '').trim().split(/\s+/)[0];
 
-      const options = fulfill.optionsFor(shop, Number(q.goodsAmountFen || 0), province);
+      const policy = require('../freightTemplates').ofShop(ctx.d, shop);
+      const options = fulfill.optionsFor(shop, Number(q.goodsAmountFen || 0), province, policy);
       return {
         shopId: shop.shopId,
         shopName: shop.name,

@@ -455,6 +455,20 @@ CREATE TABLE IF NOT EXISTS `sequences` (
 -- ============================================================================
 
 -- ---------------------------------------------------------------- 新表：商家/门店
+CREATE TABLE IF NOT EXISTS `freight_templates` (
+  `id`                   INT NOT NULL,
+  `name`                 VARCHAR(64) NOT NULL,
+  `base_fee_fen`         BIGINT NOT NULL DEFAULT 300,
+  `free_threshold_fen`   BIGINT NOT NULL DEFAULT 4900,
+  `min_order_fen`        BIGINT NOT NULL DEFAULT 0,
+  `remote_provinces`     VARCHAR(255) NOT NULL DEFAULT '新疆,西藏,内蒙古,青海,宁夏,海南',
+  `remote_surcharge_fen` BIGINT NOT NULL DEFAULT 800,
+  `enabled`              TINYINT NOT NULL DEFAULT 1,
+  `create_time`          VARCHAR(32) NOT NULL DEFAULT '',
+  `update_time`          VARCHAR(32) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB COMMENT='运费模板（基础运费/包邮门槛/偏远附加）';
+
 CREATE TABLE IF NOT EXISTS `shops` (
   `shop_id`           INT NOT NULL,
   `name`              VARCHAR(128) NOT NULL,
@@ -475,6 +489,7 @@ CREATE TABLE IF NOT EXISTS `shops` (
   `delivery_fee_fen`  BIGINT NOT NULL DEFAULT 300,
   `free_delivery_fen` BIGINT NOT NULL DEFAULT 0,
   `min_order_fen`     BIGINT NOT NULL DEFAULT 0,
+  `freight_template_id` INT NOT NULL DEFAULT 0 COMMENT '运费模板，0=用门店自身字段',
   `business_hours`    VARCHAR(64) NOT NULL DEFAULT '08:00-21:00',
   `avg_prepare_min`   INT NOT NULL DEFAULT 20,
   `agent_id`          INT NOT NULL DEFAULT 0,
