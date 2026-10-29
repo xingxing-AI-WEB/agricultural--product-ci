@@ -1,28 +1,25 @@
-/* 乡善集 · 启动页样式：米白渐变 + 手绘乡村底纹 + 依次淡入 */
+/* 乡善集 · 启动页 v2
+   版式：顶部云朵+远山线条 / 中上书法浮雕标题 / 中部无底 logo / 底部绿色胶囊按钮 / 底边 Slogan */
 
 .launch {
   position: fixed;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  top: 0; left: 0; right: 0; bottom: 0;
   background: linear-gradient(180deg, #FDFBF5 0%, #FAF6ED 45%, #F3ECDC 100%);
   overflow: hidden;
 }
 
-/* ---------- 手绘乡村底纹（低饱和、低透明度，不抢主体） ---------- */
+/* ---------- 顶部底纹：淡雅云朵 ---------- */
 
 .deco {
   position: absolute;
-  inset: 0;
+  top: 0; left: 0; right: 0; bottom: 0;
   pointer-events: none;
 }
 
-/* 云朵：圆组 */
 .cloud {
   position: absolute;
   background: #FFFFFF;
-  opacity: 0.75;
+  opacity: 0.7;
   border-radius: 999rpx;
 }
 .cloud::before,
@@ -32,42 +29,30 @@
   background: inherit;
   border-radius: 50%;
 }
-.cloud-1 { width: 150rpx; height: 44rpx; top: 14%; left: 10%; }
+.cloud-1 { width: 150rpx; height: 44rpx; top: 10%; left: 10%; }
 .cloud-1::before { width: 56rpx; height: 56rpx; top: -26rpx; left: 26rpx; }
 .cloud-1::after  { width: 40rpx; height: 40rpx; top: -18rpx; left: 72rpx; }
-.cloud-2 { width: 110rpx; height: 34rpx; top: 22%; right: 12%; opacity: 0.6; }
+.cloud-2 { width: 110rpx; height: 34rpx; top: 16%; right: 12%; opacity: 0.55; }
 .cloud-2::before { width: 42rpx; height: 42rpx; top: -20rpx; left: 20rpx; }
 .cloud-2::after  { width: 30rpx; height: 30rpx; top: -14rpx; left: 54rpx; }
-.cloud-3 { width: 90rpx; height: 28rpx; top: 8%; right: 26%; opacity: 0.5; }
+.cloud-3 { width: 90rpx; height: 28rpx; top: 6%; right: 26%; opacity: 0.45; }
 .cloud-3::before { width: 34rpx; height: 34rpx; top: -16rpx; left: 16rpx; }
 .cloud-3::after  { width: 24rpx; height: 24rpx; top: -10rpx; left: 44rpx; }
 
-/* 山峦：底部两座缓坡 */
-.hill {
+/* 淡化远山线条（透明线稿图，置于 logo 后方地平线处） */
+.mountains {
   position: absolute;
-  background: #E9DFC8;
+  left: 0;
+  right: 0;
+  top: 58%;
+  width: 100%;
   opacity: 0.5;
-  border-radius: 50%;
-}
-.hill-left {
-  width: 900rpx;
-  height: 500rpx;
-  bottom: -300rpx;
-  left: -260rpx;
-}
-.hill-right {
-  width: 760rpx;
-  height: 420rpx;
-  bottom: -260rpx;
-  right: -220rpx;
-  background: #EFE6D0;
-  opacity: 0.45;
 }
 
-/* 麦穗：细茎 + 籽粒 */
+/* 麦穗：细茎 + 籽粒（底部两侧点缀） */
 .wheat {
   position: absolute;
-  opacity: 0.55;
+  opacity: 0.5;
 }
 .wheat .stem {
   position: absolute;
@@ -83,72 +68,96 @@
   background: #D8CBA4;
   border-radius: 999rpx;
 }
-.wheat-1 { left: 9%;  bottom: 16%; transform: rotate(-8deg); }
+.wheat-1 { left: 9%;  bottom: 13%; transform: rotate(-8deg); }
 .wheat-1 .grain.g1 { top: -2rpx;  left: -20rpx; transform: rotate(-36deg); }
 .wheat-1 .grain.g2 { top: 26rpx;  left: -18rpx; transform: rotate(-30deg); }
 .wheat-1 .grain.g3 { top: 54rpx;  left: -14rpx; transform: rotate(-24deg); }
-.wheat-2 { right: 10%; bottom: 20%; transform: rotate(8deg) scaleX(-1); }
+.wheat-2 { right: 10%; bottom: 16%; transform: rotate(8deg) scaleX(-1); }
 .wheat-2 .grain.g1 { top: -2rpx;  left: -20rpx; transform: rotate(-36deg); }
 .wheat-2 .grain.g2 { top: 26rpx;  left: -18rpx; transform: rotate(-30deg); }
 .wheat-2 .grain.g3 { top: 54rpx;  left: -14rpx; transform: rotate(-24deg); }
-.wheat-3 { right: 22%; bottom: 12%; transform: rotate(14deg) scaleX(-1); opacity: 0.4; }
-.wheat-3 .grain.g1 { top: -2rpx;  left: -20rpx; transform: rotate(-36deg); }
-.wheat-3 .grain.g2 { top: 26rpx;  left: -18rpx; transform: rotate(-30deg); }
-.wheat-3 .grain.g3 { top: 54rpx;  left: -14rpx; transform: rotate(-24deg); }
 
-/* ---------- 主体内容：上下居中排布 ---------- */
+/* ---------- 主体：标题(中上) → logo(中部) → 胶囊按钮(底部) ---------- */
 
 .stack {
-  position: relative;
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
   z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  /* 整体重心略上移，视觉居中更舒适 */
-  transform: translateY(-40rpx);
 }
 
+/* 中上：书法体标题 + 浮雕效果 */
 .title {
-  font-size: 88rpx;
+  margin-top: 21%;
+  font-size: 72rpx;              /* 字号适中 */
   font-weight: 700;
-  letter-spacing: 10rpx;
-  color: #4A3728; /* 深棕 */
-  font-family: "PingFang SC", "Source Han Sans SC", sans-serif;
+  letter-spacing: 14rpx;
+  color: #4A3728;
+  font-family: "STXingkai", "STKaiti", "KaiTi", "楷体", "PingFang SC", serif;
+  /* 浮雕：右上白色高光 + 左下深色落影 */
+  text-shadow: 2rpx 2rpx 2rpx rgba(255, 253, 245, 0.95),
+               -2rpx -2rpx 3rpx rgba(74, 55, 40, 0.28),
+               0 6rpx 14rpx rgba(74, 55, 40, 0.18);
 }
 
+/* 中部：无白底（极淡白晕）logo，稍微放大 */
 .logo-wrap {
-  width: 300rpx;
-  height: 300rpx;
-  margin-top: 64rpx;
+  margin-top: 7%;
+  width: 340rpx;
+  height: 340rpx;
   border-radius: 50%;
-  background: #FAF6ED;
-  box-shadow: 0 12rpx 40rpx rgba(74, 55, 40, 0.10);
-  overflow: hidden;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0) 72%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .logo {
-  width: 100%;
-  height: 100%;
+  width: 320rpx;
+  height: 320rpx;
 }
 
-.subtitle {
-  margin-top: 52rpx;
+/* 底部：绿色胶囊按钮 */
+.capsule {
+  margin-top: auto;
+  margin-bottom: 15%;
+  padding: 22rpx 88rpx;
+  border-radius: 999rpx;
+  background: #2E6B4A;
+  color: #FFF9EE;
   font-size: 30rpx;
-  letter-spacing: 14rpx;
-  color: #A3B89A; /* 浅灰绿 */
-  font-weight: 400;
+  letter-spacing: 10rpx;
+  box-shadow: 0 10rpx 26rpx rgba(46, 107, 74, 0.28);
 }
 
-/* ---------- 依次淡入：标题 → logo → 副标题 ---------- */
+/* ---------- 底边：与麦穗线条同色的细小 Slogan ---------- */
+
+.slogan {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  bottom: 3.5%;
+  text-align: center;
+  font-size: 22rpx;
+  letter-spacing: 8rpx;
+  color: #CDBF9A;
+}
+
+/* ---------- 依次淡入：标题 → logo → 胶囊 → Slogan ---------- */
 
 .anim-title,
 .anim-logo,
-.anim-subtitle {
+.anim-capsule,
+.anim-slogan {
   opacity: 0;
-  animation: fade-in 0.6s ease-out forwards;
+  animation: fade-in 0.5s ease-out forwards;
 }
-.anim-title    { animation-delay: 0.15s; }
-.anim-logo     { animation-delay: 0.55s; }
-.anim-subtitle { animation-delay: 0.95s; }
+.anim-title   { animation-delay: 0.1s; }
+.anim-logo    { animation-delay: 0.4s; }
+.anim-capsule { animation-delay: 0.7s; }
+.anim-slogan  { animation-delay: 0.95s; }
 
 @keyframes fade-in {
   from { opacity: 0; transform: translateY(16rpx); }

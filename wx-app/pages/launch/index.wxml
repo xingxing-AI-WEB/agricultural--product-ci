@@ -1,13 +1,12 @@
-<!-- 乡善集 · 启动页：竖版居中构图，标题/logo/副标题依次淡入，点击可跳过 -->
+<!-- 乡善集 · 启动页 v2：云朵远山 / 书法浮雕标题 / 透明 logo / 绿色胶囊按钮 / 底边 Slogan -->
 <view class="launch" bindtap="skip">
 
-  <!-- 手绘乡村底纹：山峦 / 云朵 / 麦穗（纯 CSS 绘制，留白充足） -->
+  <!-- 底纹：淡雅云朵 + 淡化远山线条 + 麦穗 -->
   <view class="deco">
     <view class="cloud cloud-1"></view>
     <view class="cloud cloud-2"></view>
     <view class="cloud cloud-3"></view>
-    <view class="hill hill-left"></view>
-    <view class="hill hill-right"></view>
+    <image class="mountains" src="/assets/images/launch-mountains.png" mode="widthFix" />
     <view class="wheat wheat-1">
       <view class="stem"></view>
       <view class="grain g1"></view>
@@ -20,21 +19,18 @@
       <view class="grain g2"></view>
       <view class="grain g3"></view>
     </view>
-    <view class="wheat wheat-3">
-      <view class="stem"></view>
-      <view class="grain g1"></view>
-      <view class="grain g2"></view>
-      <view class="grain g3"></view>
-    </view>
   </view>
 
-  <!-- 主体内容：上下居中排布 -->
+  <!-- 主体：标题(中上) → logo(中部) → 胶囊按钮(底部) -->
   <view class="stack">
     <view class="title anim-title">乡善集</view>
     <view class="logo-wrap anim-logo">
-      <image class="logo" src="/assets/images/launch-logo.png" mode="aspectFill" />
+      <image class="logo" src="/assets/images/launch-logo.png" mode="aspectFit" />
     </view>
-    <view class="subtitle anim-subtitle">一起做公益</view>
+    <view class="capsule anim-capsule">一起做公益</view>
   </view>
+
+  <!-- 底边：与麦穗线条同色的细小 Slogan -->
+  <view class="slogan anim-slogan">汇聚乡村善意</view>
 
 </view>
