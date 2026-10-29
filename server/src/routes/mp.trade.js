@@ -535,3 +535,17 @@ ROUTES['POST /api/mp/order/batch-create'] = {
     };
   },
 };
+
+/* 批量支付：拆单后按订单号逐笔复用现有支付逻辑 */
+ROUTES['POST /api/mp/order/batch-pay'] = {
+  auth: 'mp',
+  handle: async function (ctx) {
+    const nos = Array.isArray(ctx.q.orderNos) ? ctx.q.orderNos : [];
+    if (!nos.length) throw require('../http').bizError(40002, '请选择要支付的订单');
+    const orders = [];
+    for (let i = 0; i < nos.length; i++) {
+      orders.push(await ROUTES['POST /api/mp/order/pay'].handle(batchCtx(ctx, { orderNo: nos[i] })));
+    }
+    return { orders: orders, paid: orders.length };
+  },
+};
