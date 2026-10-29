@@ -1,5 +1,6 @@
 {
   "pages": [
+    "pages/launch/index",
     "pages/home/index",
     "pages/category/index",
     "pages/cart/index",

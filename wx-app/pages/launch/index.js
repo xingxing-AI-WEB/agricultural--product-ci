@@ -1,0 +1,66 @@
+/**
+ * 乡善集 · 启动页
+ * 用户点击进入小程序（冷启动）时：播放 0.9s“叮咚”音效，
+ * 标题“乡善集”→ 圆形 logo → 副标题“一起做公益”自上而下依次淡入；
+ * 动画结束后自动进入首页，点击任意位置可跳过。
+ */
+
+Page({
+  data: {
+    _chime: null,
+    _timer: null,
+    _leaving: false,
+  },
+
+  onLoad() {
+    this.playChime();
+    // 淡入总时长约 1.55s（0.95s 延迟 + 0.6s 动画），停留到 2.4s 进入首页
+    this.data._timer = setTimeout(() => this.goHome(), 2400);
+  },
+
+  onUnload() {
+    this.cleanup();
+  },
+
+  /** 播放“叮咚”启动音效，音量适中不突兀 */
+  playChime() {
+    try {
+      const chime = wx.createInnerAudioContext();
+      chime.src = '/assets/audio/launch-chime.wav';
+      chime.volume = 0.6;
+      chime.obeyMuteSwitch = false; // 与启动视觉同步，静音开关下仍可播放（如需跟随静音可改为 true）
+      chime.play();
+      this.data._chime = chime;
+    } catch (e) {
+      // 音效失败不阻断启动流程
+    }
+  },
+
+  /** 点击任意位置跳过 */
+  skip() {
+    this.goHome();
+  },
+
+  goHome() {
+    if (this.data._leaving) return;
+    this.data._leaving = true;
+    this.cleanup();
+    wx.switchTab({
+      url: '/pages/home/index',
+    });
+  },
+
+  cleanup() {
+    if (this.data._timer) {
+      clearTimeout(this.data._timer);
+      this.data._timer = null;
+    }
+    if (this.data._chime) {
+      try {
+        this.data._chime.stop();
+        this.data._chime.destroy();
+      } catch (e) { /* ignore */ }
+      this.data._chime = null;
+    }
+  },
+});

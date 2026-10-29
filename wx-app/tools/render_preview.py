@@ -713,6 +713,8 @@ DETAIL_SOLDOUT_DATA = dict(
 )
 
 PAGE_DATA = {
+    # 启动页：纯静态视觉（标题/logo/副标题依次淡入），无数据绑定
+    'pages/launch/index': {},
     # 首页 = 故事流（原型 v2）：没有 banner / 分类九宫格 / 搜索框 / 种草列表，
     # 只有「一条故事 + 分段进度 + 两个按钮」。extra 的两种态在 EXTRA_STATES 里补。
     'pages/home/index': {
@@ -1721,6 +1723,7 @@ def _registered_pages():
 # 曾经这里手写一份顺序、shoot_preview.py 又硬编码另一份名字列表，
 # 两边不一致导致截图文件名与内容整体错位 —— 现在只保留 app.json 这一个事实源。
 PAGE_LABELS = {
+    'pages/launch/index': '启动页',
     'pages/home/index': '故事', 'pages/mine/index': '我的',
     'pages/category/index': '分类', 'pages/cart/index': '购物车',
     'pages/goods-list/index': '她的产品', 'pages/goods-detail/index': '商品详情',

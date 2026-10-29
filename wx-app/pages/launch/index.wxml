@@ -1,0 +1,40 @@
+<!-- 乡善集 · 启动页：竖版居中构图，标题/logo/副标题依次淡入，点击可跳过 -->
+<view class="launch" bindtap="skip">
+
+  <!-- 手绘乡村底纹：山峦 / 云朵 / 麦穗（纯 CSS 绘制，留白充足） -->
+  <view class="deco">
+    <view class="cloud cloud-1"></view>
+    <view class="cloud cloud-2"></view>
+    <view class="cloud cloud-3"></view>
+    <view class="hill hill-left"></view>
+    <view class="hill hill-right"></view>
+    <view class="wheat wheat-1">
+      <view class="stem"></view>
+      <view class="grain g1"></view>
+      <view class="grain g2"></view>
+      <view class="grain g3"></view>
+    </view>
+    <view class="wheat wheat-2">
+      <view class="stem"></view>
+      <view class="grain g1"></view>
+      <view class="grain g2"></view>
+      <view class="grain g3"></view>
+    </view>
+    <view class="wheat wheat-3">
+      <view class="stem"></view>
+      <view class="grain g1"></view>
+      <view class="grain g2"></view>
+      <view class="grain g3"></view>
+    </view>
+  </view>
+
+  <!-- 主体内容：上下居中排布 -->
+  <view class="stack">
+    <view class="title anim-title">乡善集</view>
+    <view class="logo-wrap anim-logo">
+      <image class="logo" src="/assets/images/launch-logo.png" mode="aspectFill" />
+    </view>
+    <view class="subtitle anim-subtitle">一起做公益</view>
+  </view>
+
+</view>
