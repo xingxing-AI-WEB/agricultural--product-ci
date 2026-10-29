@@ -3040,7 +3040,7 @@ function certViewMock(x: {
     issueTime: x.issueTime,
     status: x.status,
     statusText: x.status === 1 ? '有效' : '已作废',
-    template: { header: '乡助优选 · 公益荣誉证书', footer: '乡助优选平台  颁发', sealImage: '' },
+    template: { header: '乡善集 · 公益荣誉证书', footer: '乡善集平台  颁发', sealImage: '' },
     revokeNote: x.revokeNote,
     revokeAdminName: x.revokeAdminName,
   }

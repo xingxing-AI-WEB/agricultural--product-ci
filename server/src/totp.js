@@ -74,9 +74,9 @@ function verify(secret, input, window_) {
 
 /** 生成可被验证器扫描的 otpauth 链接（前端可据此渲染二维码） */
 function otpauthUri(secret, account, issuer) {
-  const label = encodeURIComponent((issuer || '乡助优选') + ':' + account);
+  const label = encodeURIComponent((issuer || '乡善集') + ':' + account);
   return 'otpauth://totp/' + label + '?secret=' + secret +
-    '&issuer=' + encodeURIComponent(issuer || '乡助优选') + '&algorithm=SHA1&digits=6&period=30';
+    '&issuer=' + encodeURIComponent(issuer || '乡善集') + '&algorithm=SHA1&digits=6&period=30';
 }
 
 module.exports = { generateSecret, code, verify, otpauthUri, base32Encode, base32Decode };

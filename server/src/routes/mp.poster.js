@@ -40,7 +40,7 @@ module.exports = {
           reason: r.reason || '',
           tip: r.configured
             ? ''
-            : '朋友在微信里搜「乡助优选」小程序，填推荐码 ' + self.inviteCode + ' 也能找到你',
+            : '朋友在微信里搜「乡善集」小程序，填推荐码 ' + self.inviteCode + ' 也能找到你',
         };
       });
     },

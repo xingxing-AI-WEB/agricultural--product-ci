@@ -1,5 +1,5 @@
 /**
- * 乡助优选 · 后端服务入口
+ * 乡善集 · 后端服务入口
  *
  * 特点：
  * - 零 npm 依赖（只用 Node 内置模块），clone 下来 `node src/app.js` 就能跑
@@ -208,7 +208,7 @@ store.init().then(function () {
   server.listen(PORT, function () {
     const target = store.describe();
     console.log('========================================================');
-    console.log('乡助优选 · 后端服务已启动');
+    console.log('乡善集 · 后端服务已启动');
     console.log('  地址      : http://127.0.0.1:' + PORT);
     console.log('  健康检查  : http://127.0.0.1:' + PORT + '/api/health');
     console.log('  存储驱动  : ' + target.driver + '  →  ' + target.target);

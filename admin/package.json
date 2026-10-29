@@ -2,7 +2,7 @@
   "name": "xiangzhu-admin",
   "version": "1.0.0",
   "private": true,
-  "description": "乡助优选 · 运营管理平台（Web 中后台）",
+  "description": "乡善集 · 运营管理平台（Web 中后台）",
   "type": "module",
   "scripts": {
     "dev": "vite",

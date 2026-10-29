@@ -136,7 +136,7 @@ Page({
   onShareAppMessage: function () {
     const shop = this.data.shop || {};
     return {
-      title: shop.name ? shop.name + ' · 乡助优选' : '乡助优选 · 身边的好店',
+      title: shop.name ? shop.name + ' · 乡善集' : '乡善集 · 身边的好店',
       path: '/pages/shop-detail/index?shopId=' + this.data.shopId,
     };
   },

@@ -69,7 +69,7 @@ def main():
     f_lb = load_font(26)
     f_path = load_font(19)
 
-    d.text((pad, 36), '乡助优选 · 小程序端 视觉预览', font=f_title, fill=(23, 69, 46))
+    d.text((pad, 36), '乡善集 · 小程序端 视觉预览', font=f_title, fill=(23, 69, 46))
     d.text((pad, 88), f'原生微信小程序 · {len(ims)} 个页面真实渲染（买家侧 8 + 农户侧 4，无头 Chrome 截图）',
            font=f_sub, fill=(111, 106, 94))
 

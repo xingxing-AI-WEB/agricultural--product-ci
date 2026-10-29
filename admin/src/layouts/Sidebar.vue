@@ -22,7 +22,7 @@ function isActive(path: string): boolean {
     <div class="brand">
       <span class="logo">乡</span>
       <div v-show="!collapsed" class="brand-text">
-        <div class="name">乡助优选</div>
+        <div class="name">乡善集</div>
         <div class="sub">运营管理平台</div>
       </div>
     </div>

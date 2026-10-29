@@ -35,6 +35,6 @@ export function setupGuard(router: Router): void {
 
   router.afterEach((to) => {
     const title = (to.meta.title as string) || ''
-    document.title = title ? `${title} · 乡助优选运营平台` : '乡助优选 · 运营管理平台'
+    document.title = title ? `${title} · 乡善集运营平台` : '乡善集 · 运营管理平台'
   })
 }

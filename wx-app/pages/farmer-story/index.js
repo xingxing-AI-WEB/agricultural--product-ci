@@ -61,7 +61,7 @@ Page({
 
   onShareAppMessage: function () {
     return {
-      title: this.data.farmer ? this.data.farmer.name + ' · 助残农户故事' : '乡助优选',
+      title: this.data.farmer ? this.data.farmer.name + ' · 助残农户故事' : '乡善集',
       path: '/pages/farmer-story/index?farmerId=' + this.data.farmerId,
     };
   },

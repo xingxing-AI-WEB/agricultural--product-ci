@@ -256,7 +256,7 @@ Page({
   /** 仅微信原生分享（Q6） */
   onShareAppMessage: function () {
     return {
-      title: this.data.name || '乡助优选 · 助农好物',
+      title: this.data.name || '乡善集 · 助农好物',
       path: '/pages/goods-detail/index?goodsId=' + this.data.goodsId,
       imageUrl: this.data.images[0] || '',
     };

@@ -56,7 +56,7 @@ async function exportByJs(conn, file) {
     [config.mysql.database]
   );
   const out = [];
-  out.push('-- 乡助优选 · 数据备份（JS 导出，无 mysqldump 环境使用）');
+  out.push('-- 乡善集 · 数据备份（JS 导出，无 mysqldump 环境使用）');
   out.push('-- 时间：' + new Date().toISOString());
   out.push('SET NAMES utf8mb4;');
   out.push('SET FOREIGN_KEY_CHECKS=0;');

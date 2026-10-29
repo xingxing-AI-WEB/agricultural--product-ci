@@ -81,7 +81,7 @@ watch(() => route.path, loadUnread)
     <el-icon class="burger" @click="app.openDrawer()"><Menu /></el-icon>
 
     <div class="crumb">
-      乡助优选 / <b>{{ crumbTitle }}</b>
+      乡善集 / <b>{{ crumbTitle }}</b>
     </div>
 
     <div class="spacer" />

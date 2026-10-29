@@ -224,10 +224,10 @@ async function mfaBinding(admin) {
   const secret = await store.getOrCreateMfaSecret(admin.adminId, function () { return totp.generateSecret(); });
   return {
     secret: secret,
-    otpauthUri: totp.otpauthUri(secret, admin.account, '乡助优选运营平台'),
+    otpauthUri: totp.otpauthUri(secret, admin.account, '乡善集运营平台'),
     bound: !!secret,
     demoCodeEnabled: !!MFA_DEMO_CODE,
-    issuer: '乡助优选运营平台',
+    issuer: '乡善集运营平台',
   };
 }
 

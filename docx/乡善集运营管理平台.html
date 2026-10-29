@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>乡助优选 · 运营管理平台 UI 原型</title>
+<title>乡善集 · 运营管理平台 UI 原型</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%232E6B4A'/%3E%3Cpath d='M20 36c4-8 10-10 16-8 4-6 10-8 12-7-2 5-6 9-10 12 5 3 6 8 3 12-3 4-9 4-13 1-4-2-6-6-8-10z' fill='%23E8933F'/%3E%3Cpath d='M22 40c2-2 5-2 7 0 2 2 2 5 0 7-2 2-5 2-7 0-2-2-2-5 0-7z' fill='%23F6F2E9'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@300;400;500;700&family=Noto+Serif+SC:wght@600;700;900&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
@@ -217,7 +217,7 @@ table.tbl tr:hover td{background:#FBF9F3}
         <svg viewBox="0 0 24 24" fill="none"><path d="M8 13c1.5-3 4-4 6.5-3 1.6-2.4 4-3.2 5-2.8-.8 2-2.4 3.6-4 4.8 2 1.2 2.4 3.2 1.2 4.8-1.2 1.6-3.6 1.6-5.2.4-1.6-0.8-2.4-2.4-3.5-4.2z" fill="#E8933F"/><path d="M9 15.5c.8-.8 2-.8 2.8 0 .8.8.8 2 0 2.8-.8.8-2 .8-2.8 0-.8-.8-.8-2 0-2.8z" fill="#fff"/></svg>
       </div>
       <div>
-        <div class="t">乡助优选</div>
+        <div class="t">乡善集</div>
         <div class="s">运营管理平台</div>
       </div>
     </div>
@@ -265,7 +265,7 @@ table.tbl tr:hover td{background:#FBF9F3}
       <div class="burger" id="burger">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
       </div>
-      <div class="crumb" id="crumb">乡助优选 / <b>工作台</b></div>
+      <div class="crumb" id="crumb">乡善集 / <b>工作台</b></div>
       <div class="sp"></div>
       <div class="search" data-toast="全局搜索演示中">
         <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
@@ -498,7 +498,7 @@ table.tbl tr:hover td{background:#FBF9F3}
 <!-- 移动端菜单 -->
 <div class="mmenu" id="mmenu">
   <div class="box">
-    <div class="tt">乡助优选 · 运营管理</div>
+    <div class="tt">乡善集 · 运营管理</div>
     <div class="it on" data-mpage="dashboard">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>
       工作台
@@ -600,7 +600,7 @@ function showPage(name){
   $("#page-" + name).classList.add("active");
   var its = document.querySelectorAll(".menu .it");
   for(var j=0;j<its.length;j++) its[j].classList.toggle("on", its[j].getAttribute("data-page")===name);
-  $("#crumb").innerHTML = "乡助优选 / <b>" + PAGE_TITLES[name] + "</b>";
+  $("#crumb").innerHTML = "乡善集 / <b>" + PAGE_TITLES[name] + "</b>";
   var c = $(".content"); c.scrollTop = 0;
   if(name === "stats") initStatsCharts();
   resizeCharts();

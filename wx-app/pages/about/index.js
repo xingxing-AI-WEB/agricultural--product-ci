@@ -16,6 +16,6 @@ Page({
   },
 
   onShareAppMessage: function () {
-    return { title: '乡助优选 · 助残增收 农货直供', path: '/pages/home/index' };
+    return { title: '乡善集 · 助残增收 农货直供', path: '/pages/home/index' };
   },
 });

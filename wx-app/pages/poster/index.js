@@ -111,7 +111,7 @@ Page({
           hasCode: !!code.configured,
           codeBase64: code.imageBase64 || '',
           inviteCode: inviteCode,
-          codeTip: '微信搜索「乡助优选」小程序\n填推荐码 ' + inviteCode + ' 找到我',
+          codeTip: '微信搜索「乡善集」小程序\n填推荐码 ' + inviteCode + ' 找到我',
           tip: code.tip || '',
         });
 
@@ -354,7 +354,7 @@ Page({
         ctx.font = '22px sans-serif';
         self.wrapText(
           ctx,
-          codeImg ? '扫码看她的故事，也能直接下单' : '「乡助优选」填推荐码 ' + (d.inviteCode || ''),
+          codeImg ? '扫码看她的故事，也能直接下单' : '「乡善集」填推荐码 ' + (d.inviteCode || ''),
           tx,
           boxY + 88,
           W - tx - PAD,
@@ -365,7 +365,7 @@ Page({
         // 页脚
         ctx.fillStyle = C.ink3;
         ctx.font = '22px sans-serif';
-        ctx.fillText('乡助优选 · 每一单都帮到一个具体的人', PAD, H - 70);
+        ctx.fillText('乡善集 · 每一单都帮到一个具体的人', PAD, H - 70);
         return null;
       });
   },

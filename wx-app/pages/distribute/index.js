@@ -220,7 +220,7 @@ Page({
 
     track.track('stall_share', { goodsId: goodsId }, 'distribute');
     return {
-      title: good ? good.name + '　我在小摊上帮卖这个' : '乡助优选 · 一件农产品背后是一户人家',
+      title: good ? good.name + '　我在小摊上帮卖这个' : '乡善集 · 一件农产品背后是一户人家',
       path: url,
       imageUrl: (good && good.mainImage) || '',
     };

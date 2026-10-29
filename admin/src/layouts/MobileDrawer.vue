@@ -10,7 +10,7 @@ const route = useRoute()
 
 <template>
   <el-drawer v-model="app.mobileDrawerOpen" direction="ltr" size="240px" :with-header="false">
-    <div class="m-title">乡助优选 · 运营管理</div>
+    <div class="m-title">乡善集 · 运营管理</div>
     <template v-for="group in permission.menus" :key="group.title">
       <div class="m-group">{{ group.title }}</div>
       <div

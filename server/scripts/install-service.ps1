@@ -68,7 +68,7 @@ function Install-WithTask {
     -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) `
     -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable
   Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $triggers -Settings $settings `
-    -Description '乡助优选后端服务（MySQL 直连查库）' -Force | Out-Null
+    -Description '乡善集后端服务（MySQL 直连查库）' -Force | Out-Null
   Start-ScheduledTask -TaskName $TaskName
   Write-Host "[OK] 已注册计划任务：$TaskName（开机 + 登录自启，崩溃后自动重启）" -ForegroundColor Green
 }
@@ -80,7 +80,7 @@ if ($WithBackup) {
   $bakTrigger = New-ScheduledTaskTrigger -Daily -At '03:00'
   $bakSettings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 2)
   Register-ScheduledTask -TaskName $BackupTaskName -Action $bakAction -Trigger $bakTrigger -Settings $bakSettings `
-    -Description '乡助优选数据库每日备份（保留最近 14 份）' -Force | Out-Null
+    -Description '乡善集数据库每日备份（保留最近 14 份）' -Force | Out-Null
   Write-Host "[OK] 已注册每日备份任务：$BackupTaskName（03:00）" -ForegroundColor Green
 }
 

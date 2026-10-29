@@ -42,7 +42,7 @@
           <view class="ps-hint-d">{{hasCode ? '扫码看她的故事，也能直接下单' : codeTip}}</view>
         </view>
 
-        <view class="ps-foot">乡助优选 · 每一单都帮到一个具体的人</view>
+        <view class="ps-foot">乡善集 · 每一单都帮到一个具体的人</view>
       </view>
     </view>
 

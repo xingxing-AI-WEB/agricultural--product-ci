@@ -102,8 +102,8 @@ const brandPoints = ['全国快递 · 接单即发货', '分账参数三层可�
       <div class="hero-brand">
         <span class="logo">乡</span>
         <div>
-          <div class="name">乡助优选</div>
-          <div class="en">XIANGZHU YOUXUAN</div>
+          <div class="name">乡善集</div>
+          <div class="en">XIANGSHANJI</div>
         </div>
       </div>
 
@@ -123,7 +123,7 @@ const brandPoints = ['全国快递 · 接单即发货', '分账参数三层可�
         </ul>
       </div>
 
-      <div class="hero-foot">© 2026 乡助优选 · 运营管理平台</div>
+      <div class="hero-foot">© 2026 乡善集 · 运营管理平台</div>
     </aside>
 
     <!-- 右：表单区 -->

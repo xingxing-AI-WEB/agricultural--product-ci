@@ -1480,8 +1480,8 @@ PAGE_DATA['pages/poster/index'] = {
     'region': '河北保定 · 肢体残疾',
     'hasCode': False, 'codeSrc': '', 'codeBase64': '',
     'inviteCode': '8FUJCR',
-    'codeTip': '微信搜索「乡助优选」小程序\n填推荐码 8FUJCR 找到我',
-    'tip': '朋友在微信里搜「乡助优选」小程序，填推荐码 8FUJCR 也能找到你',
+    'codeTip': '微信搜索「乡善集」小程序\n填推荐码 8FUJCR 找到我',
+    'tip': '朋友在微信里搜「乡善集」小程序，填推荐码 8FUJCR 也能找到你',
 }
 
 # 小摊的未配置 + 未绑定态：比例没配时分享位显示「配置后可见」，
@@ -1742,7 +1742,7 @@ def build():
 
     html = f"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
-<title>乡助优选 · 小程序端视觉预览</title>
+<title>乡善集 · 小程序端视觉预览</title>
 <style>
 /* ===== 预览外壳（不参与小程序构建） ===== */
 body{{margin:0;background:#ECE9E0;font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif}}

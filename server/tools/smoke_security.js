@@ -85,7 +85,7 @@ async function login(account, password) {
     assert.ok(totp.verify(secret, totp.code(secret)), '当前动态码应校验通过');
     assert.ok(totp.verify(secret, totp.code(secret, Date.now() - 30000)), '允许前 1 个时间窗（时钟漂移）');
     assert.ok(!totp.verify(secret, '000000'), '错误动态码应校验失败');
-    assert.ok(totp.otpauthUri(secret, 'superadmin', '乡助优选运营平台').indexOf('otpauth://totp/') === 0, 'otpauth 链接格式正确');
+    assert.ok(totp.otpauthUri(secret, 'superadmin', '乡善集运营平台').indexOf('otpauth://totp/') === 0, 'otpauth 链接格式正确');
     ok('TOTP 校验：当前码通过 / ±1 窗口容错 / 错误码拒绝 / 可生成验证器链接');
 
     console.log('========================================================');

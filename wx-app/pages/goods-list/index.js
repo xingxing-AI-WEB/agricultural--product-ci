@@ -90,7 +90,7 @@ Page({
   onShareAppMessage: function () {
     const self = this;
     return {
-      title: (this.data.farmerName ? this.data.farmerName + '的农货' : '乡助优选') + ' · 助农好物',
+      title: (this.data.farmerName ? this.data.farmerName + '的农货' : '乡善集') + ' · 助农好物',
       path: '/pages/farmer-story/index?farmerId=' + self.data.farmerId,
     };
   },

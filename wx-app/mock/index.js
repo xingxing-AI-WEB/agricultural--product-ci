@@ -1194,7 +1194,7 @@ const routes = {
       mimeType: 'image/png',
       imageBase64: '',
       reason: '演示环境未配置微信 AppSecret',
-      tip: '朋友在微信里搜「乡助优选」小程序，填推荐码 ' + self.inviteCode + ' 也能找到你',
+      tip: '朋友在微信里搜「乡善集」小程序，填推荐码 ' + self.inviteCode + ' 也能找到你',
     });
   },
 
