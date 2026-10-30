@@ -46,6 +46,8 @@ const TX_TYPE = {
   REFERRAL: 'referral',          // 推荐奖励（直属上级份额）
   SELF_DEDUCT: 'self_deduct',    // 自购抵扣额计入
   BUY_BONUS: 'buy_bonus',        // 买货赠送（系数配置，留空不发放）
+  FIRST_ORDER: 'first_order',    // 首单奖励（批次 G：勋章体系评审拍板 2026-10-30，固定 100 值）
+  DAILY_STAY: 'daily_stay',      // 每日打开故事（+10 / 天，连续 7 天额外 +50；独立于「关爱」——care 红线：关爱不发值）
   EXCHANGE: 'exchange',          // 兑换消耗（去向）
   EXCHANGE_REFUND: 'exchange_refund', // 兑换被拒退回（收入，把扣掉的还回去）
   REFUND_REVERSE: 'refund_reverse', // 退款回收（把已发放的收回）
@@ -58,6 +60,8 @@ const TX_TYPE_TEXT = {
   referral: '推荐奖励',
   self_deduct: '自购抵扣',
   buy_bonus: '买货赠送',
+  first_order: '首单奖励',
+  daily_stay: '每日暖心',
   exchange: '兑换消耗',
   exchange_refund: '兑换退回',
   refund_reverse: '退款回收',
@@ -77,6 +81,8 @@ const TX_TYPE_TEXT_MP = {
   referral: '推荐奖励',
   self_deduct: '自购抵扣',
   buy_bonus: '购货赠送',
+  first_order: '首单奖励',
+  daily_stay: '每日暖心',
   exchange: '换零钱',
   exchange_refund: '换零钱退回',
   refund_reverse: '退款收回',
@@ -85,7 +91,7 @@ const TX_TYPE_TEXT_MP = {
 };
 
 /** 可被退款回收的来源类型（兑换消耗 / 兑换退回不在其列，它们由兑换单自己管） */
-const REVOKABLE_TYPES = [TX_TYPE.COMMISSION, TX_TYPE.REFERRAL, TX_TYPE.SELF_DEDUCT, TX_TYPE.BUY_BONUS];
+const REVOKABLE_TYPES = [TX_TYPE.COMMISSION, TX_TYPE.REFERRAL, TX_TYPE.SELF_DEDUCT, TX_TYPE.BUY_BONUS, TX_TYPE.FIRST_ORDER];
 
 /**
  * 兑换单状态机
@@ -174,6 +180,8 @@ function loveOfFen(baseFen, loveRate) {
 
 /**
  * 入账（收入方向）
+ * amount 直接指定个数（首单奖励 / 每日暖心这类与订单金额无关的固定值）；
+ * 未指定时按 baseFen × loveRate 换算（订单类口径，换算快照照旧）。
  * @returns {object|null} 生成的流水；金额为 0 或已入账则返回 null
  */
 function credit(d, input) {
@@ -183,7 +191,7 @@ function credit(d, input) {
   if (!TX_TYPE_TEXT[type]) return null;
   const loveRate = Number(input.loveRate || 0);
   const baseFen = Math.max(0, Number(input.baseFen || 0));
-  const amount = loveOfFen(baseFen, loveRate);
+  const amount = Number(input.amount) > 0 ? Math.round(Number(input.amount)) : loveOfFen(baseFen, loveRate);
   if (amount <= 0) return null;
   if (input.refNo && hasTx(d, userId, type, input.refNo)) return null;
 

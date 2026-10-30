@@ -801,6 +801,8 @@ function buildSeed() {
     donations: [],
     durationOrders: [],
     certificates: [],
+    // 勋章（批次 G）：点亮记录，medal.js 幂等授予
+    medals: [],
     roles: ROLES,
     adminUsers: ADMIN_USERS,
     orders: orders,

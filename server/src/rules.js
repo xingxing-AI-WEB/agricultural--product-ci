@@ -368,6 +368,11 @@ function farmerCenterPayload(d) {
     rejectReason: f.rejectReason || '',
     materialDeleted: !!f.materialDeleted,
     stat: Object.assign({ goodsCount: goodsCount, materialCount: f.materials.length, careReceived: Object.keys(_careUsers).length }, summary),
+    // 残友勋章（批次 G）：农户中心展示已点亮的勋章（开门迎客等）
+    medals: (function () {
+      const medal = require('./medal');
+      return medal.grantedListOf(d, medal.GROUP.FARMER, f.farmerId);
+    })(),
   };
 }
 

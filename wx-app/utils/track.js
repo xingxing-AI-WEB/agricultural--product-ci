@@ -24,6 +24,10 @@ function track(event, params, page) {
   if (config.mock.enable) {
     // 开发期可核对埋点
     console.log('[track]', item.event, item.params);
+    // 分享类埋点点亮「举手之劳」勋章（批次 G，mock 分支与后端 track/batch 同口径）
+    try {
+      require('../mock/index').onTrackEvent(item.event);
+    } catch (e) { /* 勋章失败不影响埋点 */ }
   }
   flush();
 }

@@ -32,6 +32,7 @@
     "pages/love-donate/index",
     "pages/love-duration/index",
     "pages/cert-list/index",
+    "pages/medal-wall/index",
     "pages/lead-form/lead-form",
     "pages/about/index"
   ],

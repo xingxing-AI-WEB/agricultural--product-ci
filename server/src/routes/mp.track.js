@@ -5,6 +5,8 @@
 
 module.exports = {
   'POST /api/mp/track/batch': {
+    // 可选登录：匿名埋点照常落库；登录用户的分享类埋点点亮勋章（批次 G）
+    auth: 'mp-optional',
     handle: function (ctx) {
       const list = (ctx.q && ctx.q.list) || [];
       if (!ctx.d.trackEvents) ctx.d.trackEvents = [];
@@ -23,6 +25,12 @@ module.exports = {
       if (ctx.d.trackEvents.length > 1000) {
         ctx.d.trackEvents = ctx.d.trackEvents.slice(-1000);
       }
+      // 分享类埋点点亮「举手之劳」勋章（批次 G）：只认登录用户，匿名不发。
+      // 计数型「分享得值」第二期再开（需先落与佣金的互斥规则，评审决策项 3）。
+      const orderGift = require('../orderGift');
+      list.forEach(function (e) {
+        if (ctx.user) orderGift.shareMedal(ctx.d, ctx.user.userId, e && e.event);
+      });
       ctx.save();
       return { received: list.length };
     },

@@ -1,0 +1,71 @@
+<view class="page">
+  <nav-bar mode="title" title="我的勋章" back="{{true}}" />
+
+  <view wx:if="{{loading}}" class="mw-body">
+    <view class="mw-sk mw-sk-hero sk"></view>
+    <view class="mw-sk sk"></view>
+    <view class="mw-sk mw-sk-sm sk"></view>
+  </view>
+
+  <view wx:elif="{{failed}}" class="mw-body">
+    <empty
+      icon="warn"
+      iconColor="ink3"
+      text="勋章加载失败"
+      desc="请检查网络后重试"
+      actionText="重新加载"
+      bind:action="onRetry"
+    />
+  </view>
+
+  <block wx:else>
+    <!-- 头部：点亮进度 -->
+    <view class="mw-hero">
+      <view class="mw-hero-n serif">{{grantedCount}}<text class="mw-hero-total"> / {{totalCount}}</text></view>
+      <view class="mw-hero-t">已点亮 · 每一枚勋章都是一次真实的善意</view>
+    </view>
+
+    <!-- 三组 Tab（爱心用户 / 爱心推销员 / 残友创业者） -->
+    <view class="mw-tabs">
+      <view
+        wx:for="{{groups}}"
+        wx:key="group"
+        class="mw-tab {{activeGroup === item.group ? 'on' : ''}}"
+        data-group="{{item.group}}"
+        bindtap="onGroupTap"
+      >
+        <text>{{item.groupText}}</text>
+        <text class="mw-tab-n">{{item.granted}}/{{item.medals.length}}</text>
+      </view>
+    </view>
+
+    <!-- 勋章格 -->
+    <block wx:for="{{groups}}" wx:key="group" wx:if="{{item.group === activeGroup}}">
+      <view class="mw-grid">
+        <view
+          wx:for="{{item.medals}}"
+          wx:for-item="m"
+          wx:key="code"
+          class="mw-cell {{m.granted ? 'lit' : ''}}"
+          data-medal="{{m}}"
+          bindtap="onMedalTap"
+        >
+          <view class="mw-cell-ic">
+            <view class="ic ic-{{m.icon}}-{{m.granted ? 'gold' : 'ink3'}} mw-ic"></view>
+            <view wx:if="{{m.granted}}" class="mw-cell-glow"></view>
+          </view>
+          <view class="mw-cell-nm">{{m.name}}</view>
+          <view class="mw-cell-st {{m.granted ? 'ok' : (m.active ? 'todo' : 'soon')}}">{{m.lockText}}</view>
+          <view wx:if="{{m.percentText}}" class="mw-cell-pct">{{m.percentText}}</view>
+        </view>
+      </view>
+      <view class="mw-note">
+        <view class="mw-note-p">· 点亮的勋章来自真实行为：首单、分享、关爱与捐赠。</view>
+        <view class="mw-note-p">· 「仅 X% 拥有」按全平台用户实时统计，与你一起发善意的没有几个人。</view>
+        <view class="mw-note-p">· 「即将上线」的勋章正在路上，条件会提前公示，不搞暗改。</view>
+      </view>
+    </block>
+
+    <view class="pb-bar"></view>
+  </block>
+</view>

@@ -67,6 +67,13 @@ STROKE_ICONS = {
     "cat-honey": '<path d="M12 3l6 5v4l-6 9-6-9V8l6-5z"/><path d="M6 10h12M12 8V5"/>',
     "cat-hand": '<path d="M12 3l8 6v6l-8 6-8-6V9l8-6z"/><path d="M12 3v18M4 9l16 6M20 9L4 15"/>',
     "cat-more": '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+    # ---- 勋章体系（批次 G）----
+    "sun": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/>',
+    "heart": '<path d="M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 00-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 000-7.8z"/>',
+    "calendar": '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/>',
+    "users": '<circle cx="9" cy="8" r="3.4"/><path d="M2.5 20c.8-3.6 3.4-5.6 6.5-5.6s5.7 2 6.5 5.6"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.6.3 4.4 2 5 4.9"/>',
+    "trending-up": '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+    "award": '<circle cx="12" cy="9" r="5.5"/><path d="M8.5 13.5L7 21l5-2.6L17 21l-1.5-7.5"/>',
 }
 
 COLORS = {
@@ -123,6 +130,13 @@ ICON_COLORS = {
     # 静音开关叠在深色视频上，只用白色一档（其余通用色由 ALWAYS_COLORS 补齐）
     "volume": ["white"],
     "volume-off": ["white"],
+    # 勋章体系（批次 G）：金色/绿色为主
+    "sun": ["amber", "gold", "green"],
+    "heart": ["green", "white", "ink3", "gold", "amber"],
+    "calendar": ["green", "ink3"],
+    "users": ["green", "ink3"],
+    "trending-up": ["green", "amber"],
+    "award": ["gold", "amber", "green"],
 }
 DEFAULT_COLORS = BASE + ["ink2", "green300", "amber600", "red"]
 

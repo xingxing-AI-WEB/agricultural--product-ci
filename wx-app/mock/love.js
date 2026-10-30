@@ -481,6 +481,26 @@ function issueForDonate(d, userId, donationNo, amountText) {
   return rec;
 }
 
+/** 捐赠证书「第 N 位帮助残友的爱心伙伴」（批次 G，与后端 certificate.donateSeqOf 同口径） */
+function donateSeqOf(d, x) {
+  if (Number(x.type) !== 1 || !x.refNo) return null;
+  const dn = (d.donations || []).filter(function (r) { return r.donationNo === x.refNo; })[0];
+  if (!dn || !Number(dn.targetFarmerId)) return null;
+  const fid = Number(dn.targetFarmerId);
+  const same = (d.donations || []).filter(function (r) {
+    return Number(r.targetFarmerId) === fid;
+  }).slice().sort(function (a, b) { return String(a.createTime).localeCompare(String(b.createTime)); });
+  const idx = same.findIndex(function (r) { return r.donationNo === x.refNo; });
+  if (idx < 0) return null;
+  const f = (d.farmers || []).filter(function (r) { return Number(r.farmerId) === fid; })[0] ||
+    (d.farmerSelf && Number(d.farmerSelf.farmerId) === fid ? d.farmerSelf : null);
+  return {
+    seq: idx + 1,
+    farmerName: f ? (f.name || '') : '',
+    text: '第 ' + (idx + 1) + ' 位帮助「' + (f ? f.name : '残友') + '」的爱心伙伴',
+  };
+}
+
 /** 我的证书（C 端）：作废的也展示但带状态；不下发作废备注 */
 function myCertificates(d, userId, q) {
   const id = Number(userId || 0);
@@ -493,7 +513,7 @@ function myCertificates(d, userId, q) {
   const start = (pn - 1) * ps;
   return {
     list: list.slice(start, start + ps).map(function (x) {
-      return {
+      const v = {
         id: x.id,
         certNo: x.certNo,
         holderName: x.holderName,
@@ -511,6 +531,9 @@ function myCertificates(d, userId, q) {
           bgImage: CERT_TEMPLATE.bgImage,
         },
       };
+      const seq = donateSeqOf(d, x);
+      if (seq) v.friendSeq = seq; // 第 N 位帮助「残友」的爱心伙伴（批次 G）
+      return v;
     }),
     total: list.length,
     pageNum: pn,

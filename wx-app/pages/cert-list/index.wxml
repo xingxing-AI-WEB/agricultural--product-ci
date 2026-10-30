@@ -42,6 +42,8 @@
         </view>
 
         <view class="ct-card-title">{{item.title}}</view>
+        <!-- 第 N 位帮助「残友」的爱心伙伴（批次 G）：定向捐赠的证书带序号 -->
+        <view wx:if="{{item.friendSeq}}" class="ct-card-seq">🏅 {{item.friendSeq.text}}</view>
         <view class="ct-card-ft">
           <text class="ct-card-no">{{item.certNo}}</text>
           <text class="ct-card-time">{{item.issueTime}}</text>

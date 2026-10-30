@@ -28,6 +28,8 @@ function migrate(d) {
   if (!d.auditLogs) d.auditLogs = [];
   if (!d.idempotents) d.idempotents = {};
   if (!d.trackEvents) d.trackEvents = [];
+  // 勋章点亮记录（批次 G）：老库补空集合，medal.js 自带兜底，这里保证集合存在
+  if (!d.medals) d.medals = [];
   if (!d.roles) d.roles = seed.roles;
   // 角色权限码与 seed 对齐：新批次给角色加权限码后，老库自动跟上（只增不删）。
   // 否则旧 db.json 的角色表会缺 farmer:story:edit 之类的新码，运营端被 403 拦住。

@@ -228,17 +228,24 @@ function mkOrder(no, userId, receiveDaysAgo) {
      *
      * 抵扣额就是佣金池全额，下单时已经以「少付现金」的形式给过买家；
      * 解冻时再折算一遍等于同一份钱发两次（100 元自购单：付 80 又拿回 20，实打 4 折）。
-     * 这里断言「不产生任何流水」，防止有人后来又把这段加回来。
+     * 这里断言「不产生任何 self_deduct 流水」，防止有人后来又把这段加回来。
+     *
+     * 批次 G 评审拍板（2026-10-30）：买货赠送系数 buyLoveRateBp 默认 0 → 10000（全额），
+     * 自购单解冻会按实付金额产生一条明配的 buy_bonus 流水（代码注释预留的营销口径），
+     * 这与「抵扣不折算」红线是两条机制：红线只锁 self_deduct，不锁买货赠送。
      */
-    console.log('⑤ 自购抵扣不再折算爱心值');
+    console.log('⑤ 自购抵扣不入账 + 买货赠送按系数入账（批次 G）');
     const d5 = makeDb();
     d5.orders.push(mkOrder('XZLV05', 12, 8));
     d5.settlementSnapshots.push(mkSnap('XZLV05', 12, { selfBuy: true, subsidyFen: 512 }));
     const r5 = loveValue.runDue(d5, Date.now());
     assert.strictEqual(r5.selfDeduct, 0, '自购抵扣不入账（抵扣已用现金给过）');
-    assert.strictEqual(d5.loveTransactions.length, 0, '自购单解冻后不应产生爱心值流水');
-    assert.strictEqual(loveValue.findAccount(d5, 12), null, '不应因自购抵扣建账户');
-    ok('自购抵扣：只减现金不打折上折（¥5.12 抵扣 → 0 爱心值，避免同一份钱发两次）');
+    const txs5 = d5.loveTransactions.filter(function (x) { return x.type === 'self_deduct'; });
+    assert.strictEqual(txs5.length, 0, '不应产生任何 self_deduct 流水（红线）');
+    const bonus5 = d5.loveTransactions.filter(function (x) { return x.type === 'buy_bonus'; });
+    assert.strictEqual(bonus5.length, 1, '买货赠送系数全额（10000bp）：自购单解冻按实付产生 1 条 buy_bonus');
+    assert.strictEqual(bonus5[0].amount, 1000, '¥100.00 × 全额系数 × 1元=10值 = 1000 爱心值');
+    ok('自购抵扣：只减现金不打折上折（红线保留）；买货赠送 ¥100 → 1000 爱心值（批次 G 全额）');
 
     const d6 = makeDb();
     d6.orders.push(mkOrder('XZLV06', 13, 1));
@@ -247,13 +254,28 @@ function mkOrder(no, userId, receiveDaysAgo) {
     assert.strictEqual(loveValue.findAccount(d6, 13), null, '自购单无论是否满 T+N 都不入账');
     ok('自购单：满不满 T+N 都不产生爱心值（口径与时间无关）');
 
-    console.log('⑥ 买货赠送（系数留空不发放）');
+    console.log('⑥ 买货赠送（默认全额 / 显式留空不发放）');
+    // 批次 G 拍板：默认系数 0 → 10000（复购全额），默认配置下直接发放
+    const d75 = makeDb();
+    d75.orders.push(mkOrder('XZLV07B', 14, 8));
+    d75.settlementSnapshots.push(mkSnap('XZLV07B', 14, { amountFen: 10000 }));
+    loveValue.runDue(d75, Date.now());
+    const bonus75 = d75.loveTransactions.filter(function (x) { return x.type === 'buy_bonus'; });
+    assert.strictEqual(bonus75.length, 1, '默认系数 10000bp：应发放买货赠送');
+    assert.strictEqual(bonus75[0].amount, 1000, '默认全额：¥100 → 1000 爱心值');
+    ok('买货赠送默认系数（批次 G 全额）：实付 ¥100 → 1000 爱心值');
+
+    // 显式置 0 仍然不发放 —— 关系数的开关语义保持不变（null 会被默认值兜底，0 才是关）
     const d7 = makeDb();
     d7.orders.push(mkOrder('XZLV07', 14, 8));
     d7.settlementSnapshots.push(mkSnap('XZLV07', 14, { amountFen: 10000 }));
+    d7.settlementConfigs.push({
+      id: 1, level: 1, scopeId: '0', version: 1,
+      config: { buyLoveRateBp: 0 }, operatorId: 0, operatorName: '', createTime: '',
+    });
     loveValue.runDue(d7, Date.now());
-    assert.strictEqual(loveValue.findAccount(d7, 14), null, '系数留空时不发放买货赠送');
-    ok('买货赠送系数留空：不发放任何爱心值');
+    assert.strictEqual(loveValue.findAccount(d7, 14), null, '系数显式置 0 时不发放买货赠送');
+    ok('买货赠送系数显式置 0：不发放任何爱心值（null 由默认值兜底）');
 
     const d8 = makeDb();
     d8.orders.push(mkOrder('XZLV08', 15, 8));

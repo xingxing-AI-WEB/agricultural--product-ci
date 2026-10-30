@@ -134,6 +134,15 @@
   color: #8C8678;
   margin-top: 10rpx;
 }
+/* 第 N 位帮助「残友」的爱心伙伴（批次 G） */
+.ct-card-seq {
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  color: #B07A1F;
+  background: #FBF3D9;
+  border-radius: 10rpx;
+  padding: 8rpx 14rpx;
+}
 .ct-card-ft {
   display: flex;
   justify-content: space-between;

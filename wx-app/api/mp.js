@@ -313,7 +313,10 @@ module.exports = {
   getMyCerts: function (params) {
     return http.get('/api/mp/cert/list', params);
   },
-
+  /** 勋章墙（批次 G）：三组勋章 + 我的点亮状态 + 稀缺度；农户本人看残友组传 farmerId */
+  getMedalList: function (params) {
+    return http.get('/api/mp/medal/list', params, { silent: true });
+  },
   /* ---------------- E 批次 内容与荣誉 ---------------- */
   /**
    * 曝光卡点击上报（跳转前打点，运营端看转化漏斗）。

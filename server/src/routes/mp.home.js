@@ -74,6 +74,8 @@ module.exports = {
    * 假视频比没视频更糟：用户点开一片黑，会以为小程序坏了。
    */
   'GET /api/mp/story/feed': {
+    // 可选登录：匿名可看故事流；登录用户首刷触发每日暖心（批次 G）
+    auth: 'mp-optional',
     handle: function (ctx) {
       const list = ctx.d.farmers
         .filter(function (f) { return f.certStatus === 1; })
@@ -170,7 +172,17 @@ module.exports = {
       while (ci < cards.length) pushManual();
       if (counted > 0) ctx.save(); // 有曝光计数才落盘
 
-      return { list: mixed, total: list.length };
+      // 每日暖心（批次 G）：每天第一次打开故事流 +10 爱心值，连签 7 天额外 +50。
+      // 与「关爱他一下」分离（care 红线：关爱不发值）；匿名/未登录不发。
+      // 有奖励才需要落盘，无奖励时保持原「无写入不 save」的口径。
+      let stay = null;
+      if (ctx.user) {
+        const orderGift = require('../orderGift');
+        stay = orderGift.stayReward(ctx.d, ctx.user.userId);
+        if (stay && (stay.granted || stay.streakBonus > 0)) ctx.save();
+      }
+
+      return { list: mixed, total: list.length, stay: stay };
     },
   },
 

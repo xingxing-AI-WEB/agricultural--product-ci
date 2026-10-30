@@ -971,6 +971,25 @@ const SPECS = [
       },
     },
   {
+    // 勋章点亮记录（批次 G，2026-10-30）：幂等键 code + holder
+    collection: 'medals', table: 'medals', pk: 'id',
+    to: function (x) {
+      return {
+        id: x.id, code: x.code || '', holder_kind: x.holderKind || 'user',
+        holder_id: x.holderId || 0, holder_key: x.holderKey || '',
+        ref_no: x.refNo || '', granted_at: x.grantedAt || '',
+      };
+    },
+    from: function (r) {
+      const kind = r.holder_kind || 'user';
+      const hid = Number(r.holder_id || 0);
+      return {
+        id: Number(r.id), code: r.code, holderKind: kind, holderId: hid,
+        holderKey: kind + ':' + hid, refNo: r.ref_no || '', grantedAt: r.granted_at || '',
+      };
+    },
+  },
+  {
     collection: 'loveExchanges', table: 'love_exchanges', pk: 'exchange_no',
     to: function (x) {
       return {

@@ -17,6 +17,7 @@
 const api = require('../../api/mp');
 const config = require('../../config/index');
 const userStore = require('../../store/user');
+const auth = require('../../utils/auth');
 const track = require('../../utils/track');
 
 const STORY_VIDEO = config.STORY_VIDEO || { enabled: false, muted: true, autoNext: true };
@@ -115,6 +116,13 @@ Page({
         });
         const first = list[0] || null;
         const videoOn = self.videoPlayable(first);
+        // 每日暖心（批次 G）：服务端每天首次打开发 +10，连签 7 天额外 +50。
+        // 奖励在 feed 响应里带回（stay），有就轻提示 —— 打开首页的即时正反馈。
+        const stay = res && res.stay;
+        if (stay && stay.granted && auth.isLogin()) {
+          const extra = stay.streakBonus > 0 ? '，连续 7 天再 +' + stay.streakBonus : '';
+          wx.showToast({ title: '每日暖心 +10 爱心值' + extra, icon: 'none', duration: 2200 });
+        }
         self.setData({
           loading: false,
           stories: list,

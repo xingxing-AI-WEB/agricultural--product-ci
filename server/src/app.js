@@ -46,6 +46,7 @@ const routes = Object.assign(
   require('./routes/mp.love'),
   require('./routes/mp.care'),
   require('./routes/mp.cert'),
+  require('./routes/mp.medal'),
   require('./routes/admin')
 );
 
@@ -151,6 +152,9 @@ function handleRequest(req, res) {
                   fail(res, 40101, '登录态失效，请重新登录');
                   return null;
                 }
+              } else if (route.auth === 'mp-optional') {
+                // 可选登录：带 token 就解析用户（feed 每日暖心 / track 分享勋章），匿名也放行
+                ctx.user = auth.currentUser(req.headers);
               } else if (route.auth === 'admin') {
                 ctx.admin = auth.currentAdmin(req.headers);
                 if (!ctx.admin) {

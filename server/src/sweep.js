@@ -174,7 +174,10 @@ function sweepCommissionFreeze(d, now) {
 function sweepLoveValue(d, now) {
   const loveValue = require('./loveValue');
   const r = loveValue.runDue(d, now);
-  return !!(r.commission || r.referral || r.selfDeduct || r.buyBonus);
+  // 批次 G：首单奖励 + 残友首单勋章（订单终态扫描，同样幂等）
+  const orderGift = require('./orderGift');
+  const g = orderGift.runDue(d);
+  return !!(r.commission || r.referral || r.selfDeduct || r.buyBonus) || g;
 }
 
 /**

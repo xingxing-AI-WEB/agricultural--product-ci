@@ -162,7 +162,12 @@ function myCertificates(d, userId, q) {
     return String(b.issueTime).localeCompare(String(a.issueTime));
   });
   const page = rules.paginate(list, q && q.pageNum, q && q.pageSize);
-  page.list = page.list.map(function (x) { return certView(x, true); });
+  page.list = page.list.map(function (x) {
+    const v = certView(x, true);
+    const seq = donateSeqOf(d, x);
+    if (seq) v.friendSeq = seq; // 第 N 位帮助「残友」的爱心伙伴（批次 G）
+    return v;
+  });
   return page;
 }
 
@@ -217,6 +222,33 @@ function bizError40001(message) {
   return err;
 }
 
+/**
+ * 捐赠证书的「第 N 位」序号（批次 G 评审拍板：借鉴抖音公益「第 N 位爱心伙伴」，
+ * 配合残友照片强化情感）。
+ *
+ * 口径：按**受捐农户**维度计位 —— 只统计定向捐（targetFarmerId > 0）的捐赠单，
+ * 按时间正序该农户第 N 位捐赠人；公共池捐赠（targetFarmerId=0）不参与计位。
+ * 在视图层联查，不落库：历史上若有捐赠作废/回撤（当前口径不可撤回）也不需要回改证书。
+ */
+function donateSeqOf(d, rec) {
+  if (Number(rec.type) !== 1 || !rec.refNo) return null;
+  const dn = (d.donations || []).filter(function (x) { return x.donationNo === rec.refNo; })[0];
+  if (!dn || !Number(dn.targetFarmerId)) return null;
+  const fid = Number(dn.targetFarmerId);
+  const sameTarget = (d.donations || []).filter(function (x) {
+    return Number(x.targetFarmerId) === fid;
+  }).slice().sort(function (a, b) { return String(a.createTime).localeCompare(String(b.createTime)); });
+  const idx = sameTarget.findIndex(function (x) { return x.donationNo === rec.refNo; });
+  if (idx < 0) return null;
+  const f = (d.farmers || []).filter(function (x) { return Number(x.farmerId) === fid; })[0] ||
+    (d.farmerSelf && Number(d.farmerSelf.farmerId) === fid ? d.farmerSelf : null);
+  return {
+    seq: idx + 1,
+    farmerName: f ? (f.name || '') : '',
+    text: '第 ' + (idx + 1) + ' 位帮助「' + (f ? f.name : '残友') + '」的爱心伙伴',
+  };
+}
+
 module.exports = {
   CERT_STATUS: CERT_STATUS,
   CERT_TYPE: CERT_TYPE,
@@ -228,4 +260,5 @@ module.exports = {
   myCertificates: myCertificates,
   listCertificates: listCertificates,
   revokeCertificate: revokeCertificate,
+  donateSeqOf: donateSeqOf,
 };

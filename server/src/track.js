@@ -56,6 +56,8 @@ const COLLECTION_PK = {
   donations: 'id',
   durationOrders: 'id',
   certificates: 'id',
+  // ---- 勋章（批次 G，2026-10-30）----
+  medals: 'id',
 };
 
 function isPlainObject(v) {

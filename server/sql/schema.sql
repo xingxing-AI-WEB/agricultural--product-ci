@@ -891,3 +891,17 @@ CREATE TABLE IF NOT EXISTS `follows` (
   UNIQUE KEY `uk_user_farmer` (`user_id`, `farmer_id`),
   KEY `idx_farmer` (`farmer_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='关注关系：关爱时静默写入';
+
+-- ---- 勋章（批次 G，2026-10-30）：点亮记录（幂等键 code + holder）----
+CREATE TABLE IF NOT EXISTS `medals` (
+  `id` INT UNSIGNED NOT NULL,
+  `code` VARCHAR(40) NOT NULL COMMENT '勋章编码（medal.js MEDALS）',
+  `holder_kind` VARCHAR(10) NOT NULL DEFAULT 'user' COMMENT 'user 用户 / farmer 残友',
+  `holder_id` BIGINT UNSIGNED NOT NULL COMMENT 'userId 或 farmerId',
+  `holder_key` VARCHAR(48) NOT NULL DEFAULT '' COMMENT 'kind:id 冗余幂等键',
+  `ref_no` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '触发事实（订单号等）',
+  `granted_at` VARCHAR(32) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_holder_code` (`holder_key`, `code`),
+  KEY `idx_code` (`code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='勋章点亮记录：同一持有者同一勋章仅一次';

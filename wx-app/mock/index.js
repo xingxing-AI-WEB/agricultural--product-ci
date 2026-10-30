@@ -14,6 +14,7 @@ const G = require('./geo');
 const DIST = require('./distribute');
 const SET = require('./settlement');
 const LOVE = require('./love');
+const MEDAL = require('./medal');
 const util = require('../utils/util');
 
 /** v2：v0.4 社区履约 seed；升 key 使旧版（含快递订单）缓存整体失效 */
@@ -68,6 +69,8 @@ function buildDb() {
     // 关爱他一下（2026-10-29）：关爱流水 + 静默关注
     careLogs: [],
     follows: [],
+    // 勋章（批次 G）：点亮记录
+    medals: [],
     seq: {
       address: 100, order: 100, message: 100, materialLog: 100,
       commission: 0, loveTx: 0,
@@ -104,6 +107,8 @@ function load() {
       if (!db.donations) db.donations = [];
       if (!db.durationOrders) db.durationOrders = [];
       if (!db.certificates) db.certificates = [];
+      // 勋章（批次 G）：旧缓存补齐
+      if (!db.medals) db.medals = [];
       if (db.seq.loveTx === undefined) db.seq.loveTx = 0;
       if (db.user) {
         if (db.user.inviteCode === undefined) db.user.inviteCode = '';
@@ -1085,6 +1090,8 @@ const routes = {
     o.finishTime = Date.now();
     // v0.4 一级分销：订单完成 → 计提佣金（冻结 7 天）；自购不计佣
     DIST.createCommissionOnDone(load(), o);
+    // 勋章（批次 G）：首单点亮「初遇暖阳」+ 残友首单「开门迎客」
+    MEDAL.onOrderDone(load(), o);
     save();
     return ok({ orderNo: o.orderNo, status: o.status });
   },
@@ -1454,6 +1461,18 @@ const routes = {
     const page = LOVE.myCertificates(d, userId, q || {});
     save();
     return ok(page);
+  },
+
+  /* ---------------- 勋章（批次 G） ---------------- */
+
+  'GET /api/mp/medal/list': function (q) {
+    const d = load();
+    const userId = (d.user || {}).userId || 1;
+    const farmerId = Number((q && q.farmerId) || 0) ||
+      (d.farmerSelf ? Number(d.farmerSelf.farmerId) : 0);
+    const out = MEDAL.listOf(d, userId, farmerId);
+    save();
+    return ok(out);
   },
 
   /* ---------------- 地址 ---------------- */
@@ -2195,6 +2214,13 @@ module.exports = {
   handle: handle,
   reset: reset,
   acceptNow: acceptNow,
+  /** 分享埋点直调入口（utils/track.js mock 分支）：点亮「举手之劳」勋章 */
+  onTrackEvent: function (event) {
+    const d = load();
+    const userId = (d.user || {}).userId || 0;
+    MEDAL.onShare(d, userId, event);
+    save();
+  },
   /** 供调试：直接取内存数据 */
   _db: function () { return load(); },
 };
