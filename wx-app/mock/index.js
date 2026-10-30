@@ -1534,6 +1534,19 @@ const routes = {
   },
 
   /* ---------------- 农户侧（M8） ---------------- */
+  'POST /api/mp/farmer/enroll': function (q) {
+    const d = load();
+    const code = String((q || {}).code || '').trim();
+    if (!/^\d{6}$/.test(code)) return fail(40030, '请输入 6 位入驻码');
+    const f = d.farmers.filter(function (x) { return x.enrollCode === code; })[0];
+    if (!f) return fail(40402, '入驻码不存在，请核对后再输');
+    const uid = (d.user || {}).userId || 1;
+    if (Number(f.userId || 0) && Number(f.userId) !== uid) return fail(40031, '该店铺已被认领');
+    f.userId = uid;
+    f.contactName = f.contactName || (d.user || {}).nickname || '';
+    save();
+    return ok({ farmerId: f.farmerId, name: f.name, certStatus: f.certStatus });
+  },
   'GET /api/mp/farmer/center': function () {
     sweep();
     const d = load();

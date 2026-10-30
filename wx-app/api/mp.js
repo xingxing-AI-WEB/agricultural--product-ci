@@ -165,6 +165,10 @@ module.exports = {
   submitFarmerCert: function (data) {
     return http.post('/api/mp/farmer/cert/submit', data);
   },
+  /** 输入驻码认领店铺（二期多商家账号）：运营后台代建后发放 6 位码 */
+  enrollFarmer: function (code) {
+    return http.post('/api/mp/farmer/enroll', { code: code });
+  },
   /** 只读收益账单（分页 + 汇总） */
   getFarmerIncome: function (params) {
     return http.get('/api/mp/farmer/income', params);

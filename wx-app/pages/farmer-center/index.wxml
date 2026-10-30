@@ -43,6 +43,7 @@
           <text>{{ctaText}}</text>
           <view class="ic ic-arrow-right-white fc-hero-arr"></view>
         </view>
+        <view class="fc-hero-enroll" bindtap="onEnrollTap">已有入驻码？输码认领店铺</view>
       </view>
 
       <!-- 认证进度：提交后能看到走到哪一步 -->

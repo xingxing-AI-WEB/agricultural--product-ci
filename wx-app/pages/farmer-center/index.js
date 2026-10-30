@@ -151,6 +151,33 @@ Page({
     wx.navigateTo({ url: '/pages/farmer-apply/index' });
   },
 
+  /** 输入驻码认领店铺（二期多商家账号）：运营代建后把 6 位码发给商家 */
+  onEnrollTap: function () {
+    const self = this;
+    track.track('farmer_enroll_entry', { from: 'center' }, 'farmer-center');
+    wx.showModal({
+      title: '认领店铺',
+      content: '请输入运营发放的 6 位入驻码',
+      editable: true,
+      placeholderText: '6 位数字入驻码',
+      confirmText: '认领',
+      confirmColor: '#2E6B4A',
+      success: function (r) {
+        if (!r.confirm) return;
+        const code = String(r.content || '').trim();
+        if (!/^\d{6}$/.test(code)) {
+          wx.showToast({ title: '请输入 6 位数字入驻码', icon: 'none' });
+          return;
+        }
+        api.enrollFarmer(code).then(function (res) {
+          track.track('farmer_enroll_done', { farmerId: res.farmerId }, 'farmer-center');
+          wx.showToast({ title: '已认领「' + res.name + '」', icon: 'none', duration: 2200 });
+          self.load();
+        }).catch(function () {});
+      },
+    });
+  },
+
   onEntryTap: function (e) {
     const item = e.currentTarget.dataset.item;
     track.track('farmer_function_click', { function: item.key }, 'farmer-center');
