@@ -42,31 +42,33 @@
       </view>
     </view>
 
-    <!-- 勋章格 -->
-    <block wx:for="{{groups}}" wx:key="group" wx:if="{{item.group === activeGroup}}">
-      <view class="mw-grid">
-        <view
-          wx:for="{{item.medals}}"
-          wx:for-item="m"
-          wx:key="code"
-          class="mw-cell {{m.granted ? 'lit' : ''}}"
-          data-medal="{{m}}"
-          bindtap="onMedalTap"
-        >
-          <view class="mw-cell-ic">
-            <view class="ic ic-{{m.icon}}-{{m.granted ? 'gold' : 'ink3'}} mw-ic"></view>
-            <view wx:if="{{m.granted}}" class="mw-cell-glow"></view>
+    <!-- 勋章格（wx:for 与 wx:if 分层写法：渲染引擎与真机行为一致，均为官方推荐） -->
+    <block wx:for="{{groups}}" wx:key="group">
+      <block wx:if="{{item.group === activeGroup}}">
+        <view class="mw-grid">
+          <view
+            wx:for="{{item.medals}}"
+            wx:for-item="m"
+            wx:key="code"
+            class="mw-cell {{m.granted ? 'lit' : ''}}"
+            data-medal="{{m}}"
+            bindtap="onMedalTap"
+          >
+            <view class="mw-cell-ic">
+              <view class="ic ic-{{m.icon}}-{{m.granted ? 'gold' : 'ink3'}} mw-ic"></view>
+              <view wx:if="{{m.granted}}" class="mw-cell-glow"></view>
+            </view>
+            <view class="mw-cell-nm">{{m.name}}</view>
+            <view class="mw-cell-st {{m.granted ? 'ok' : (m.active ? 'todo' : 'soon')}}">{{m.lockText}}</view>
+            <view wx:if="{{m.percentText}}" class="mw-cell-pct">{{m.percentText}}</view>
           </view>
-          <view class="mw-cell-nm">{{m.name}}</view>
-          <view class="mw-cell-st {{m.granted ? 'ok' : (m.active ? 'todo' : 'soon')}}">{{m.lockText}}</view>
-          <view wx:if="{{m.percentText}}" class="mw-cell-pct">{{m.percentText}}</view>
         </view>
-      </view>
-      <view class="mw-note">
-        <view class="mw-note-p">· 点亮的勋章来自真实行为：首单、分享、关爱与捐赠。</view>
-        <view class="mw-note-p">· 「仅 X% 拥有」按全平台用户实时统计，与你一起发善意的没有几个人。</view>
-        <view class="mw-note-p">· 「即将上线」的勋章正在路上，条件会提前公示，不搞暗改。</view>
-      </view>
+        <view class="mw-note">
+          <view class="mw-note-p">· 点亮的勋章来自真实行为：首单、分享、关爱与捐赠。</view>
+          <view class="mw-note-p">· 「仅 X% 拥有」按全平台用户实时统计，与你一起发善意的没有几个人。</view>
+          <view class="mw-note-p">· 「即将上线」的勋章正在路上，条件会提前公示，不搞暗改。</view>
+        </view>
+      </block>
     </block>
 
     <view class="pb-bar"></view>

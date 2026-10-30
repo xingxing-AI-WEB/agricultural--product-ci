@@ -133,11 +133,11 @@
   <view class="acts">
     <view class="act primary" hover-class="act-hover" bindtap="onHelp">
       <text>我来帮</text>
-      <view class="act-ic ic ic-chevron-right-white"></view>
+      <view class="act-ic ic ic-handshake-white"></view>
     </view>
     <view class="act ghost" hover-class="act-hover" bindtap="onShare">
       <text>分享爱</text>
-      <view class="act-ic ic ic-share-white"></view>
+      <view class="act-ic ic ic-heart-white"></view>
     </view>
   </view>
 </view>

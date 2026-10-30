@@ -1542,6 +1542,44 @@ PAGE_DATA['pages/love-duration-lock/index'] = dict(
     }
 )
 
+# 勋章墙（批次 G 二期）：已点亮 / 未达成 / 即将上线三种状态同框
+PAGE_DATA['pages/medal-wall/index'] = {
+    'loading': False, 'failed': False,
+    'groups': [
+        {'group': 'user', 'groupText': '爱心用户', 'granted': 1, 'medals': [
+            {'code': 'first-sun', 'name': '初遇暖阳', 'icon': 'sun', 'active': True,
+             'granted': True, 'grantedAt': '2026-10-30 10:00:00',
+             'percentText': '仅 1.54% 拥有', 'locked': False, 'lockText': ''},
+            {'code': 'regular-warm', 'name': '常客暖心', 'icon': 'heart', 'active': True,
+             'granted': False, 'grantedAt': '', 'percentText': '', 'locked': False, 'lockText': '未达成'},
+            {'code': 'month-keeper', 'name': '月度之约', 'icon': 'calendar', 'active': True,
+             'granted': False, 'grantedAt': '', 'percentText': '', 'locked': False, 'lockText': '未达成'},
+            {'code': 'share-star', 'name': '传声筒', 'icon': 'share', 'active': True,
+             'granted': False, 'grantedAt': '', 'percentText': '', 'locked': False, 'lockText': '未达成'},
+            {'code': 'invite-heart', 'name': '引路人', 'icon': 'users', 'active': False,
+             'granted': False, 'grantedAt': '', 'percentText': '', 'locked': True, 'lockText': '即将上线'},
+            {'code': 'lamp-keeper', 'name': '点灯人', 'icon': 'sun', 'active': True,
+             'granted': False, 'grantedAt': '', 'percentText': '', 'locked': False, 'lockText': '未达成'},
+        ]},
+        {'group': 'sharer', 'groupText': '爱心推销员', 'granted': 1, 'medals': [
+            {'code': 'first-voice', 'name': '举手之劳', 'icon': 'share', 'active': True,
+             'granted': True, 'grantedAt': '2026-10-30 09:00:00',
+             'percentText': '仅 0.77% 拥有', 'locked': False, 'lockText': ''},
+            {'code': 'stall-open', 'name': '小摊开张', 'icon': 'gift', 'active': False,
+             'granted': False, 'grantedAt': '', 'percentText': '', 'locked': True, 'lockText': '即将上线'},
+        ]},
+        {'group': 'farmer', 'groupText': '残友创业者', 'granted': 0, 'medals': [
+            {'code': 'open-door', 'name': '开门迎客', 'icon': 'leaf', 'active': True,
+             'granted': False, 'grantedAt': '', 'percentText': '', 'locked': False, 'lockText': '未达成'},
+            {'code': 'steadily', 'name': '稳步前行', 'icon': 'trending-up', 'active': True,
+             'granted': False, 'grantedAt': '', 'percentText': '', 'locked': False, 'lockText': '未达成'},
+        ]},
+    ],
+    'activeGroup': 'user',
+    'grantedCount': 2, 'totalCount': 14,
+    'isFarmer': False, 'savingCard': False,
+}
+
 # 我的证书（F 批次）：有效卡 + 作废态同框（作废卡降透明度 + 灰色侧条）
 PAGE_DATA['pages/cert-list/index'] = {
     'loading': False, 'failed': False,
@@ -1747,6 +1785,7 @@ PAGE_LABELS = {
     'pages/love-donate/index': '爱心捐赠',
     'pages/love-duration/index': '公益时长',
     'pages/cert-list/index': '我的证书',
+    'pages/medal-wall/index': '我的勋章',
     'pages/lead-form/lead-form': '供货入驻',
     'pages/about/index': '关于我们',
 }
@@ -1831,6 +1870,8 @@ SHORT_PAGE_OK = {
     'pages/poster/index': ('海报单卡，无列表', ['每一单都帮到一个具体的人', '微信搜索小程序', '8FUJCR']),
     # 证书列表就两张卡，字节数天然少；必须核对类型文案与编号真的渲染出来了
     'pages/cert-list/index': ('证书列表，两张卡', ['捐赠荣誉', '推广荣誉', 'CERT-2026-0001', '已作废']),
+    # 勋章墙三种状态同框：已点亮 / 未达成 / 即将上线，稀缺度文案必须出现
+    'pages/medal-wall/index': ('勋章墙三态同框', ['初遇暖阳', '仅 1.54% 拥有', '未达成', '即将上线', '保存勋章卡']),
 }
 
 

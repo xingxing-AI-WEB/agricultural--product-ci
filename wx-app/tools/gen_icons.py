@@ -74,6 +74,8 @@ STROKE_ICONS = {
     "users": '<circle cx="9" cy="8" r="3.4"/><path d="M2.5 20c.8-3.6 3.4-5.6 6.5-5.6s5.7 2 6.5 5.6"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.6.3 4.4 2 5 4.9"/>',
     "trending-up": '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
     "award": '<circle cx="12" cy="9" r="5.5"/><path d="M8.5 13.5L7 21l5-2.6L17 21l-1.5-7.5"/>',
+    # ---- 批次 G 二期：故事页按钮（牵手 / 爱心） ----
+    "handshake": '<path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/><path d="M3 4h8"/>',
 }
 
 COLORS = {
@@ -95,6 +97,7 @@ ICON_COLORS = {
     "cat-hand": ["brown2", "white", "green"],
     "cat-more": ["ink3", "white", "green"],
     "share": ["ink", "white"],
+    "handshake": ["white", "green"],
     "chevron-left": ["ink", "white"],
     "chevron-down": ["ink", "ink3", "white"],
     "arrow-right": ["white", "green", "ink", "ink3"],
