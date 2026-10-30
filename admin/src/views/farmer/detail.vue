@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { farmerApi, type FarmerDetail } from '@/api/farmer'
+import { farmerApi, farmerVideoApi, type FarmerDetail } from '@/api/farmer'
 import { CERT_STATUS, PERM } from '@/config/constants'
 import { fen2yuan, formatWan } from '@/utils/money'
 import { formatDateTime } from '@/utils/date'
@@ -79,6 +79,74 @@ async function onStorySubmit(): Promise<void> {
   }
 }
 
+/* ---------------- 故事视频（C 端故事流视频通道） ---------------- */
+
+const videoDialog = reactive({
+  visible: false,
+  uploading: false,
+  saving: false,
+  file: null as File | null,
+  duration: 0,
+})
+
+function onOpenVideo(): void {
+  videoDialog.file = null
+  videoDialog.duration = 0
+  videoDialog.visible = true
+}
+
+function onPickVideo(e: Event): void {
+  const input = e.target as HTMLInputElement
+  const f = input.files?.[0]
+  videoDialog.file = null
+  videoDialog.duration = 0
+  if (!f) return
+  if (!/\.mp4$/i.test(f.name)) {
+    ElMessage.warning('仅支持 mp4 格式（微信 video 组件最稳的容器）')
+    input.value = ''
+    return
+  }
+  if (f.size > 120 * 1024 * 1024) {
+    ElMessage.warning('视频不能超过 120MB')
+    input.value = ''
+    return
+  }
+  videoDialog.file = f
+  // 从本地元数据读时长，免得运营再手动填
+  const el = document.createElement('video')
+  el.preload = 'metadata'
+  el.onloadedmetadata = () => {
+    videoDialog.duration = Math.round(el.duration || 0)
+    URL.revokeObjectURL(el.src)
+  }
+  el.src = URL.createObjectURL(f)
+}
+
+async function onVideoSubmit(): Promise<void> {
+  if (!videoDialog.file) {
+    ElMessage.warning('请选择 mp4 视频文件')
+    return
+  }
+  videoDialog.uploading = true
+  try {
+    const up = await farmerVideoApi.upload(videoDialog.file.name, videoDialog.file)
+    videoDialog.saving = true
+    await farmerVideoApi.save({
+      farmerId: farmerId.value,
+      videoUrl: up.url,
+      videoPoster: '',
+      videoDurationSec: videoDialog.duration,
+    })
+    ElMessage.success('故事视频已保存，小程序首页故事流即时生效')
+    videoDialog.visible = false
+  } catch {
+    /* 错误由 request 层提示 */
+  } finally {
+    videoDialog.uploading = false
+    videoDialog.saving = false
+  }
+}
+
 onMounted(load)
 </script>
 
@@ -87,6 +155,7 @@ onMounted(load)
     <PanelCard>
       <template #extra>
         <el-button v-perm="PERM.FARMER_STORY_EDIT" type="primary" plain @click="onEditStory">代编辑故事</el-button>
+        <el-button v-perm="PERM.FARMER_STORY_EDIT" plain @click="onOpenVideo">故事视频</el-button>
         <el-button @click="router.back()">返回</el-button>
       </template>
       <div v-if="detail" class="head">
@@ -203,6 +272,31 @@ onMounted(load)
         <el-button type="primary" :loading="storyDialog.saving" @click="onStorySubmit">保存</el-button>
       </template>
     </el-dialog>
+    <el-dialog v-model="videoDialog.visible" title="故事视频" width="520px">
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        title="竖版 mp4 直传"
+        description="上传后小程序首页故事流即以视频播放这条故事；封面留空则自动用首个在售商品主图。"
+        style="margin-bottom: 14px"
+      />
+      <input type="file" accept="video/mp4" @change="onPickVideo" />
+      <div v-if="videoDialog.file" class="video-file">
+        {{ videoDialog.file.name }}（{{ (videoDialog.file.size / 1024 / 1024).toFixed(1) }}MB
+        <template v-if="videoDialog.duration">· {{ videoDialog.duration }} 秒</template>）
+      </div>
+      <template #footer>
+        <el-button @click="videoDialog.visible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="videoDialog.uploading || videoDialog.saving"
+          @click="onVideoSubmit"
+        >
+          {{ videoDialog.uploading ? '上传中…' : '保存' }}
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -305,5 +399,11 @@ onMounted(load)
   width: 100%;
   border-radius: 10px;
   border: 1px solid var(--line);
+}
+
+.video-file {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--ink-2);
 }
 </style>

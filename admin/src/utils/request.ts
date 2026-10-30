@@ -105,4 +105,44 @@ export const get = <T = unknown>(url: string, params?: Record<string, unknown>, 
 export const post = <T = unknown>(url: string, data?: Record<string, unknown>, silent = false) =>
   request<T>({ url, method: 'POST', data, silent })
 
+/**
+ * raw 二进制直传（故事视频上传专用）：
+ * mp4 走 base64 会膨胀 1/3，服务端对 /api/admin/upload/video 特判按二进制收。
+ * mock 模式无法消费二进制，直接回占位地址保证链路演示不中断。
+ */
+export async function postRaw<T = unknown>(
+  url: string,
+  params: Record<string, unknown>,
+  body: Blob | ArrayBuffer,
+  silent = false,
+): Promise<T> {
+  if (USE_MOCK) {
+    return { url: '/assets/images/goods-tomato.jpg', bytes: 0 } as unknown as T
+  }
+  try {
+    const qs = new URLSearchParams()
+    Object.entries(params).forEach(([k, v]) => qs.set(k, String(v)))
+    const raw = await http.request<ApiResponse<T>>({
+      url: `${url}?${qs.toString()}`,
+      method: 'POST',
+      data: body as AxiosRequestConfig['data'],
+      headers: { 'Content-Type': 'application/octet-stream' },
+      timeout: 120000,
+    })
+    const res = raw.data
+    if (res.code === 0) return res.data
+    if (res.code >= 40100 && res.code < 40200) {
+      handleUnauthorized()
+      if (!silent) ElMessage.error(res.message || '登录已失效，请重新登录')
+      throw new Error(res.message || 'unauthorized')
+    }
+    if (!silent) ElMessage.error(res.message || '操作失败')
+    throw new Error(res.message || 'business error')
+  } catch (err) {
+    const e = err as Error & { code?: string }
+    if (e?.code === 'ERR_NETWORK' && !silent) ElMessage.error('网络异常，请检查服务端是否可用')
+    throw err
+  }
+}
+
 export const isMockMode = USE_MOCK

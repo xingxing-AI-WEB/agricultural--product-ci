@@ -1,4 +1,4 @@
-import { get, post } from '@/utils/request'
+import { get, post, postRaw } from '@/utils/request'
 import type { PageResult } from './types'
 
 export interface FarmerListItem {
@@ -53,4 +53,24 @@ export const farmerApi = {
   /** 代编辑故事文案（F 批次代发布）：写入 farmers.story，C 端故事流直接消费 */
   saveStory: (data: { farmerId: number; story: string }) =>
     post<{ farmerId: number; story: string }>('/admin/farmer/story', data),
+}
+
+/* ---------------- 故事视频（C 端故事流 videoUrl 通道） ---------------- */
+
+export interface FarmerVideoConfig {
+  farmerId: number
+  /** /uploads/xxx.mp4，相对路径，各端自行拼域名 */
+  videoUrl: string
+  /** 可空：留空回落到首个在售商品主图 */
+  videoPoster: string
+  videoDurationSec: number
+}
+
+export const farmerVideoApi = {
+  /** raw 直传 mp4（服务端仅收 mp4、上限 120MB），返回 /uploads/xxx.mp4 */
+  upload: (name: string, file: File) =>
+    postRaw<{ url: string; bytes: number }>('/admin/upload/video', { name }, file),
+  /** 把上传好的视频挂到农户，小程序首页故事流即时生效 */
+  save: (data: FarmerVideoConfig) =>
+    post<FarmerVideoConfig>('/admin/farmer/video', data as unknown as Record<string, unknown>),
 }

@@ -29,6 +29,17 @@ function migrate(d) {
   if (!d.idempotents) d.idempotents = {};
   if (!d.trackEvents) d.trackEvents = [];
   if (!d.roles) d.roles = seed.roles;
+  // 角色权限码与 seed 对齐：新批次给角色加权限码后，老库自动跟上（只增不删）。
+  // 否则旧 db.json 的角色表会缺 farmer:story:edit 之类的新码，运营端被 403 拦住。
+  (d.roles || []).forEach(function (r) {
+    const sr = (seed.roles || []).filter(function (x) { return x.roleCode === r.roleCode; })[0];
+    if (!sr) return;
+    const have = r.permissions || [];
+    (sr.permissions || []).forEach(function (p) {
+      if (p !== '*' && have.indexOf(p) < 0) have.push(p);
+    });
+    r.permissions = have;
+  });
   if (!d.contents) d.contents = seed.contents;
   if (!d.settlements) d.settlements = seed.settlements;
   if (!d.debts) d.debts = seed.debts;

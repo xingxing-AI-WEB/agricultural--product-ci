@@ -53,6 +53,27 @@ function saveImage(name, base64, ext) {
 }
 
 /**
+ * 视频落盘（运营端故事视频，raw 二进制直传）
+ * - 只接受 mp4（微信 video 组件最稳的容器），上限 120MB（v1 素材 49MB，留足余量）
+ * - 文件名加时间戳与随机段，避免同名覆盖（旧文件由调用方按需 removeByUrl 清理）
+ */
+const VIDEO_WHITELIST = { mp4: 'mp4' };
+const MAX_VIDEO_BYTES = 128 * 1024 * 1024;
+
+function saveVideo(name, buf) {
+  if (!Buffer.isBuffer(buf) || !buf.length) throw bizError(40008, '缺少视频内容');
+  if (buf.length > MAX_VIDEO_BYTES) throw bizError(40008, '视频不能超过 120MB');
+  const ext = VIDEO_WHITELIST[String(name || '').toLowerCase().split('.').pop().replace(/^\./, '')];
+  if (!ext) throw bizError(40008, '不支持的视频格式（仅支持 mp4）');
+
+  const base = String(name).replace(/\.[^.]*$/, '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || 'video';
+  const file = base + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + '.' + ext;
+  ensureDir();
+  fs.writeFileSync(path.join(ROOT, file), buf);
+  return '/uploads/' + file;
+}
+
+/**
  * 删除此前落盘的上传物（换头像时清理旧文件，避免 data/uploads 无限增长）
  * 只处理本目录内的文件，外部地址（OSS / 空值）直接忽略
  */
@@ -66,4 +87,4 @@ function removeByUrl(url) {
   } catch (e) {}
 }
 
-module.exports = { saveImage, removeByUrl, ROOT, MAX_BYTES };
+module.exports = { saveImage, saveVideo, removeByUrl, ROOT, MAX_BYTES, MAX_VIDEO_BYTES };

@@ -49,6 +49,13 @@ const FARMERS = [
   { farmerId: 6, name: '孙叔山货坊', region: '云南昭通', village: '洒渔村', regionFull: '云南昭通·洒渔村', disabilityType: '肢体', businessType: '加工', certStatus: 0, incomeTotal: 1387000, phone: '13087885566', idCardNo: '530602197004211122', disabilityCardNo: 'CJ53060000006', story: '孙叔拄着拐杖上山收木耳、采香菇，回来自家晾晒分装，把山里的味道送到城里。' },
   { farmerId: 7, name: '周叔养蜂场', region: '湖北神农架', village: '红举村', regionFull: '湖北神农架·红举村', disabilityType: '听力', businessType: '养殖', certStatus: 1, incomeTotal: 1124000, phone: '13627198877', idCardNo: '429021196903155533', disabilityCardNo: 'CJ42900000007', story: '周叔在神农架林区放蜂三十多年，一年只取一次蜜，蜜色深、味道醇。' },
   { farmerId: 8, name: '张大姐竹编工坊', region: '四川青神', village: '兰沟村', regionFull: '四川青神·兰沟村', disabilityType: '肢体', businessType: '手作', certStatus: 1, incomeTotal: 986000, phone: '13508337766', idCardNo: '511425198812016677', disabilityCardNo: 'CJ51140000008', story: '张大姐双腿不便，坐在工作台前编竹编已有二十年。每一只竹篮都出自她一个人之手。' },
+  // 15–18 批次 G：4 位真实故事视频供货人（2026-10-29 由肖作龙提供 4 条竖版视频，
+  // 档案按视频转写与画面信息整理；videoUrl/videoPoster/videoDurationSec 由运营端
+  // 「故事视频」上传链路写入，不进 seed —— 保持上传即生效的真实路径）
+  { farmerId: 15, name: '土家秀妈小灶', region: '湖北恩施', village: '枫香坡村', regionFull: '湖北恩施·枫香坡村', disabilityType: '视力', businessType: '加工', certStatus: 1, incomeTotal: 320000, phone: '13899910001', idCardNo: '422801197001010011', disabilityCardNo: 'CJ42280000015', story: '妈妈 3 岁因病失明，凌晨四点摸黑砍柴、生火做饭，一家十五口人的饭都出自她的手。5 岁学会扫地，8 岁洗衣，10 岁掌勺。她没穿过一双合脚的鞋，却把一锅土家腊味焖饭做到了十里八乡有名。' },
+  { farmerId: 16, name: '单手强哥农家院', region: '湖南怀化', village: '楠木桥村', regionFull: '湖南怀化·楠木桥村', disabilityType: '肢体', businessType: '养殖', certStatus: 1, incomeTotal: 260000, phone: '13899910002', idCardNo: '431201198502020022', disabilityCardNo: 'CJ43120000016', story: '他只有一只完好的手：会洗衣、会做饭，还自己做了割猪草的工具。他说不要低估任何一个人——猪圈里的猪、地里的番薯、院里的鸡鸭，都是他一手操持出来的。' },
+  { farmerId: 17, name: '阿远花生铺', region: '河南南阳', village: '黄庄村', regionFull: '河南南阳·黄庄村', disabilityType: '肢体', businessType: '种植', certStatus: 1, incomeTotal: 180000, phone: '13899910003', idCardNo: '411301199003030033', disabilityCardNo: 'CJ41130000017', story: '阿远的双腿使不上力，蹲下就站不起来，却背得起一筐几十斤的花生。村巷坡道他手脚并用一步一步爬，把地里的收成背回家、再背出大山。残疾只是一种状态，追梦的那股劲他不输任何人。' },
+  { farmerId: 18, name: '无腿小军家庭农场', region: '山东临沂', village: '代庄村', regionFull: '山东临沂·代庄村', disabilityType: '肢体', businessType: '种植', certStatus: 1, incomeTotal: 210000, phone: '13899910004', idCardNo: '371301198804040044', disabilityCardNo: 'CJ37130000018', story: '小军身无双腿，手刨希望。别人靠脚行走，他靠双手扎根这片土地：春种秋收，沙地红薯从藤到果都是他伏在地里一点点刨出来的。脚下无长路，掌心有力量——不求同情，只靠自己。' },
 ];
 
 // v0.4 社区电商：商家/门店（社区水果店 + 农场直供点 + 自提点）
@@ -80,6 +87,11 @@ const SHOPS = [
   { shopId: 13, name: '鲜果篮·洋湖店', shopType: 1, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区洋湖街道先导路 88 号', lng: 112.9461, lat: 28.1460, businessHours: '08:00-22:00', avgPrepareMin: 18, platformRate: 0.0600, status: 0 },
   // 14 缺坐标门店：演示「批量刷新坐标」与「坐标缺失」过滤
   { shopId: 14, name: '蔬菜公社·望城直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '望城区', address: '望城区月亮岛街道办', lng: 0, lat: 0, businessHours: '07:00-19:00', avgPrepareMin: 25, platformRate: 0.0600, status: 1 },
+  // 15–18 批次 G：4 位故事视频供货人的社区直供点（shopId = farmerId，与 1–8 同规则）
+  { shopId: 15, name: '土家秀妈小灶·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区咸嘉湖街道枫香坡村直供点', lng: 112.938, lat: 28.205, businessHours: '08:00-19:00', avgPrepareMin: 30, platformRate: 0.0600, status: 1 },
+  { shopId: 16, name: '单手强哥农家院·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '天心区', address: '天心区桂花坪楠木桥村直供点', lng: 112.982, lat: 28.108, businessHours: '08:00-19:00', avgPrepareMin: 30, platformRate: 0.0600, status: 1 },
+  { shopId: 17, name: '阿远花生铺·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '芙蓉区', address: '芙蓉区东屯渡黄庄村直供点', lng: 113.032, lat: 28.190, businessHours: '08:00-19:00', avgPrepareMin: 25, platformRate: 0.0600, status: 1 },
+  { shopId: 18, name: '无腿小军家庭农场·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '开福区', address: '开福区四方坪代庄村直供点', lng: 113.008, lat: 28.232, businessHours: '08:00-19:00', avgPrepareMin: 25, platformRate: 0.0600, status: 1 },
 ];
 // 计算 geoHash 字段：缺坐标（lng=0 或 lat=0）的门店不写 hash，与 hasGeo 口径一致
 SHOPS.forEach(function (s) {
@@ -216,6 +228,11 @@ const RAW_GOODS = [
   { id: 14, cat: 'dry', name: '深山干香菇 200g', price: 2680, origin: 3180, img: 'fungus', farmerId: 6, sold: 64, stock: 130, specs: [['200g', 2680, 90], ['400g', 4980, 40]] },
   { id: 15, cat: 'honey', name: '蜂巢蜜 350g', price: 8800, origin: 9800, img: 'honey', farmerId: 7, sold: 41, stock: 60, specs: [['350g', 8800, 40], ['700g', 16800, 20]] },
   { id: 16, cat: 'hand', name: '手工竹编果盘', price: 6800, origin: 8000, img: 'basket', farmerId: 8, sold: 53, stock: 44, handmade: true, specs: [['标准款', 6800, 28], ['加大款', 8600, 16]] },
+  // 17–20 批次 G：4 位故事视频供货人的最小在售品（故事流只收有货的农户）
+  { id: 17, cat: 'grain', name: '恩施小土豆腊肉焖饭食材包', price: 3980, origin: 4680, img: 'rice', farmerId: 15, sold: 42, stock: 120, specs: [['2人份', 3980, 80], ['4人份', 6980, 40]] },
+  { id: 18, cat: 'egg', name: '农家散养土鸡蛋 30枚', price: 2680, origin: 3280, img: 'eggs', farmerId: 16, sold: 66, stock: 150, specs: [['30枚装', 2680, 100], ['50枚装', 3980, 50]] },
+  { id: 19, cat: 'dry', name: '带壳新鲜花生 5斤装', price: 2980, origin: 3580, img: 'fungus', farmerId: 17, sold: 38, stock: 130, specs: [['5斤装', 2980, 90], ['10斤装', 5480, 40]] },
+  { id: 20, cat: 'veg', name: '沙地蜜薯 5斤装', price: 2580, origin: 3180, img: 'tomato', farmerId: 18, sold: 51, stock: 140, specs: [['5斤装', 2580, 90], ['10斤装', 4580, 50]] },
 ];
 
 function buildGoods() {
@@ -853,4 +870,4 @@ function buildSeed() {
   };
 }
 
-module.exports = { buildSeed, IMG, CATEGORIES, FARMERS, SHOPS, COMMUNITY_GOODS };
+module.exports = { buildSeed, IMG, CATEGORIES, FARMERS, SHOPS, RAW_GOODS, COMMUNITY_GOODS };

@@ -25,7 +25,10 @@ const adminRules = require('./adminRules');
 const staticServer = require('./static');
 const scope = require('./scope');
 const logger = require('./logger');
-const { ok, fail, readBody, parseQuery, corsHeaders } = require('./http');
+const { ok, fail, readBody, readRawBody, parseQuery, corsHeaders } = require('./http');
+
+/** raw 二进制请求体的路由（路径 → 体积上限）：视频上传不走 JSON，base64 太浪费 */
+const RAW_BODY_ROUTES = { 'POST /api/admin/upload/video': 128 * 1024 * 1024 };
 
 const routes = Object.assign(
   {},
@@ -64,7 +67,10 @@ function buildContext(req, url, body, d) {
     save: function () {}, // 写回由请求结束时的作用域提交负责
   };
   // GET 用 query；POST/PUT 用 body；两者合并后再补 query（便于 POST 带查询参数）
-  ctx.q = Object.assign({}, ctx.query, ctx.body);
+  // raw 二进制（视频上传）不进 q：Buffer 的索引属性会被展开成几千万个键
+  ctx.q = Buffer.isBuffer(ctx.body)
+    ? Object.assign({}, ctx.query)
+    : Object.assign({}, ctx.query, ctx.body);
   return ctx;
 }
 
@@ -117,8 +123,10 @@ function handleRequest(req, res) {
     return fail(res, 40400, '接口不存在：' + key, 404);
   }
 
-  // 头像上传是唯一允许大请求体的接口（base64 图片，其余接口保持 1MB 上限）
-  readBody(req, url.pathname === '/api/mp/user/avatar' ? 4 * 1024 * 1024 : undefined)
+  // 头像上传是唯一允许大请求体的接口（base64 图片，其余接口保持 1MB 上限）；
+  // 视频上传走 raw 二进制（Buffer 直接进 ctx.body，业务侧自行校验）
+  const rawLimit = RAW_BODY_ROUTES[key];
+  Promise.resolve(rawLimit ? readRawBody(req, rawLimit) : readBody(req, url.pathname === '/api/mp/user/avatar' ? 4 * 1024 * 1024 : undefined))
     .then(function (body) {
       // 请求级数据快照（直连查库）；处理完成后只把脏数据写回
       return store.readScope().then(function (sc) {

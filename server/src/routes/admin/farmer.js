@@ -3,6 +3,7 @@
 const adminRules = require('../../adminRules');
 const rules = require('../../rules');
 const util = require('../../util');
+const upload = require('../../upload');
 const { bizError } = require('../../http');
 const { num, str, effectiveCert, farmerRow, applyCertResult } = require('./_shared');
 
@@ -166,6 +167,49 @@ module.exports = {
         String(farmerId), f.name, { story: before }, { story: story });
       ctx.save();
       return { farmerId: farmerId, story: f.story };
+    },
+  },
+
+  /**
+   * 故事视频上传（竖版 mp4，raw 二进制直传）。
+   * app.js 对该路径特判：请求体不按 JSON 解析，ctx.body 直接是 Buffer。
+   * 返回 /uploads/xxx.mp4 相对路径，由 /api/admin/farmer/video 挂到具体农户。
+   */
+  'POST /api/admin/upload/video': {
+    auth: 'admin',
+    perm: 'farmer:story:edit',
+    handle: function (ctx) {
+      if (!Buffer.isBuffer(ctx.body)) throw bizError(40008, '视频上传需 raw 二进制请求体');
+      const url = upload.saveVideo(str(ctx.q.name, 'video.mp4'), ctx.body);
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '农户管理', '上传故事视频', '', str(ctx.q.name),
+        {}, { url: url, bytes: ctx.body.length });
+      ctx.save();
+      return { url: url, bytes: ctx.body.length };
+    },
+  },
+
+  /** 把上传好的视频挂到农户：feed 的 videoUrl/videoPoster/videoDurationSec 通道 */
+  'POST /api/admin/farmer/video': {
+    auth: 'admin',
+    perm: 'farmer:story:edit',
+    handle: function (ctx) {
+      const farmerId = num(ctx.q.farmerId);
+      const f = (ctx.d.farmers || []).filter(function (x) { return x.farmerId === farmerId; })[0];
+      if (!f) throw bizError(40400, '农户不存在');
+      const videoUrl = str(ctx.q.videoUrl).trim();
+      if (!videoUrl) throw bizError(40001, '请先上传视频');
+      const videoPoster = str(ctx.q.videoPoster).trim();
+      const videoDurationSec = num(ctx.q.videoDurationSec, 0);
+      const before = { videoUrl: f.videoUrl || '', videoPoster: f.videoPoster || '' };
+      // 换视频时清理旧文件（外部地址 / 本目录外路径 removeByUrl 自动忽略）
+      if (before.videoUrl && before.videoUrl !== videoUrl) upload.removeByUrl(before.videoUrl);
+      f.videoUrl = videoUrl;
+      f.videoPoster = videoPoster;
+      f.videoDurationSec = videoDurationSec;
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '农户管理', '配置故事视频', String(farmerId), f.name,
+        before, { videoUrl: videoUrl, videoPoster: videoPoster, videoDurationSec: videoDurationSec });
+      ctx.save();
+      return { farmerId: farmerId, videoUrl: f.videoUrl, videoPoster: f.videoPoster, videoDurationSec: f.videoDurationSec };
     },
   },
 

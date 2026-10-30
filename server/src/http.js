@@ -61,6 +61,32 @@ function readBody(req, limitBytes) {
   });
 }
 
+/**
+ * raw 二进制请求体（不按 JSON 解析，直接给 Buffer）。
+ * 目前只有运营端故事视频上传在用：mp4 走 base64 会白白膨胀 1/3，
+ * 本地演示也经不起 60MB+ 的 JSON 字符串。
+ */
+function readRawBody(req, limitBytes) {
+  const limit = limitBytes || 1024 * 1024;
+  return new Promise(function (resolve, reject) {
+    let size = 0;
+    const chunks = [];
+    req.on('data', function (c) {
+      size += c.length;
+      if (size > limit) {
+        reject(Object.assign(new Error('请求体过大'), { code: 41300 }));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', function () {
+      resolve(Buffer.concat(chunks));
+    });
+    req.on('error', reject);
+  });
+}
+
 /** 查询串解析：同名多值取最后一个，空串保留 */
 function parseQuery(search) {
   const out = {};
@@ -83,4 +109,4 @@ function bizError(code, message, data) {
   return e;
 }
 
-module.exports = { send, ok, fail, readBody, parseQuery, bizError, corsHeaders };
+module.exports = { send, ok, fail, readBody, readRawBody, parseQuery, bizError, corsHeaders };

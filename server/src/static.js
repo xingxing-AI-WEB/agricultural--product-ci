@@ -46,6 +46,7 @@ const MIME = {
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
   '.map': 'application/json; charset=utf-8',
+  '.mp4': 'video/mp4',
 };
 
 function enabled() {
@@ -74,6 +75,7 @@ function sendFile(req, res, target, maxAge) {
   res.writeHead(200, {
     'Content-Type': MIME[ext] || 'application/octet-stream',
     'Content-Length': body.length,
+    'Accept-Ranges': 'bytes',
     'Cache-Control': 'public, max-age=' + maxAge,
   });
   res.end(req.method === 'HEAD' ? undefined : body);
@@ -82,6 +84,7 @@ function sendFile(req, res, target, maxAge) {
 
 /**
  * Serve `/uploads/*` (files written at runtime, e.g. the mini program avatar).
+ * mp4 故事视频较大：支持 Range（206 分段），否则 video 组件拖动进度条会卡死。
  * @returns {boolean} true when the response has been sent
  */
 function serveUpload(req, res, urlPath) {
@@ -90,6 +93,31 @@ function serveUpload(req, res, urlPath) {
   const target = safeResolve(UPLOAD_ROOT, urlPath.slice(UPLOAD_PREFIX.length));
   if (!target) return false;
   if (!fs.existsSync(target) || !fs.statSync(target).isFile()) return false;
+
+  const range = req.headers.range;
+  if (range) {
+    const stat = fs.statSync(target);
+    const m = /^bytes=(\d*)-(\d*)$/.exec(String(range));
+    let start = m && m[1] ? parseInt(m[1], 10) : 0;
+    let end = m && m[2] ? parseInt(m[2], 10) : stat.size - 1;
+    if (isNaN(start) || start < 0) start = 0;
+    if (isNaN(end) || end >= stat.size) end = stat.size - 1;
+    if (start >= stat.size || start > end) {
+      res.writeHead(416, { 'Content-Range': 'bytes */' + stat.size });
+      res.end();
+      return true;
+    }
+    res.writeHead(206, {
+      'Content-Type': MIME[path.extname(target).toLowerCase()] || 'application/octet-stream',
+      'Content-Range': 'bytes ' + start + '-' + end + '/' + stat.size,
+      'Accept-Ranges': 'bytes',
+      'Content-Length': end - start + 1,
+      'Cache-Control': 'public, max-age=86400',
+    });
+    fs.createReadStream(target, { start: start, end: end }).pipe(res);
+    return true;
+  }
+
   return sendFile(req, res, target, 86400);
 }
 
