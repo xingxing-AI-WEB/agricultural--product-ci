@@ -30,6 +30,18 @@ const kpi = ref<DashboardKpi | null>(null)
 const trend = ref<TrendData>({ dates: [], amounts: [], orders: [] })
 const pie = ref<{ name: string; value: number }[]>([])
 const todos = ref<TodoItem[]>([])
+/** 待办类型 → 提示色（新增待办类型在此登记，未登记的走绿色兜底） */
+const TODO_TONE: Record<string, string> = {
+  order: '#D97A2E',
+  farmer: '#3B6EA5',
+  aftersale: '#D64541',
+  stock: '#D98E2B',
+  duration: '#7B5EA7',
+  enroll: '#C9A227',
+  charity: '#3E8E5F',
+}
+/** 待办类型 → 提示色（新增待办类型在此登记，未登记的走绿色兜底） */
+
 const latest = ref<LatestOrder[]>([])
 const loading = ref(false)
 
@@ -216,7 +228,7 @@ onMounted(loadAll)
         </el-empty>
         <div v-else class="todo-list">
           <div v-for="(t, i) in todos" :key="i" class="todo-item">
-            <span class="ic" :style="{ background: i === 0 ? '#D97A2E' : i === 1 ? '#3B6EA5' : '#3E8E5F' }">
+            <span class="ic" :style="{ background: TODO_TONE[t.type] || '#3E8E5F' }">
               <el-icon><Bell /></el-icon>
             </span>
             <div class="txt">

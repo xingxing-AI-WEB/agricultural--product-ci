@@ -76,6 +76,8 @@ module.exports = {
       const canOrder = can(ctx, 'order:order:view') || can(ctx, 'order:fulfill:accept');
       const canFarmer = can(ctx, 'farmer:farmer:view');
       const canCharity = can(ctx, 'charity:banner:view');
+      const canGoods = can(ctx, 'goods:goods:view');
+      const canDuration = can(ctx, 'fund:duration:view');
       const pending = d.orders.filter(function (o) { return o.status === 1; });
       const overdue = pending.filter(adminRules.isAcceptOverdue);
       // 待审核农户 = 种子库里待审核 + 小程序端刚提交的
@@ -101,6 +103,54 @@ module.exports = {
           desc: firstName + ' · 提交于 ' + days + ' 天前',
           targetPage: '/farmer?certStatus=0',
         });
+      }
+      // 售后处理中（mall 首页标配）：status=5 AFTER_SALE 的订单挂起待人工处理
+      if (canOrder) {
+        const aftersale = d.orders.filter(function (o) { return o.status === 5; });
+        if (aftersale.length) {
+          items.push({
+            type: 'aftersale',
+            title: aftersale.length + ' 笔订单售后处理中',
+            desc: '用户已发起售后申请，超时未处理会影响体验分',
+            targetPage: '/order?status=5',
+          });
+        }
+      }
+      // 库存预警（CRMEB 首页标配）：在售商品库存见底
+      if (canGoods) {
+        const outOfStock = d.goods.filter(function (g) { return g.status === 1 && Number(g.stock) === 0; });
+        if (outOfStock.length) {
+          items.push({
+            type: 'stock',
+            title: outOfStock.length + ' 件在售商品已缺货',
+            desc: '缺货商品仍展示在 C 端（售罄标），及时补货或下架',
+            targetPage: '/goods?stock=0',
+          });
+        }
+      }
+      // 公益时长待审（本平台特有）：兑换申请挂单待人工打款
+      if (canDuration) {
+        const durationPending = (d.durations || []).filter(function (x) { return Number(x.status) === 0; });
+        if (durationPending.length) {
+          items.push({
+            type: 'duration',
+            title: durationPending.length + ' 笔公益时长兑换待审核',
+            desc: '审核通过即扣爱心值并进入打款流程',
+            targetPage: '/charity-duration',
+          });
+        }
+      }
+      // 商家入驻码未认领跟进（二期代建后商家还没输码）
+      if (canFarmer) {
+        const unclaimed = d.farmers.filter(function (f) { return f.enrollCode && Number(f.userId || 0) === 0; });
+        if (unclaimed.length) {
+          items.push({
+            type: 'enroll',
+            title: unclaimed.length + ' 家代建商家尚未认领',
+            desc: '最近一家：' + unclaimed[0].name + '，提醒商家输码认领',
+            targetPage: '/farmer',
+          });
+        }
       }
       if (canCharity) {
         items.push({
