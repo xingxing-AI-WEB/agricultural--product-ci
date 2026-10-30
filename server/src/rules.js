@@ -373,6 +373,8 @@ function farmerCenterPayload(d) {
       const medal = require('./medal');
       return medal.grantedListOf(d, medal.GROUP.FARMER, f.farmerId);
     })(),
+    // 「谁支持了我」（二期 · 定向捐赠公示，脱敏）：残友端农户中心与店铺主页同源
+    supporters: farmerSupportersOf(d, f.farmerId, 10),
   };
 }
 
@@ -431,6 +433,35 @@ function farmerBrief(f) {
   };
 }
 
+/**
+ * 店铺公示「谁支持了我」（二期 · 定向捐赠公示）：
+ * 取 targetFarmerId 命中的捐赠（donations 是 unshift 插入，新记录在前），
+ * 昵称脱敏后公示 —— 金额与时间可展示，绝不带手机号 / userId 等可回溯字段。
+ */
+function maskNickname(nick) {
+  const n = String(nick || '').trim() || '爱心用户';
+  if (n.length <= 2) return n.slice(0, 1) + '**';
+  return n.slice(0, 1) + '**' + n.slice(-1);
+}
+
+function farmerSupportersOf(d, farmerId, limit) {
+  const list = (d.donations || [])
+    .filter(function (x) { return Number(x.targetFarmerId) === Number(farmerId); });
+  const totalLove = list.reduce(function (m, x) { return m + (Number(x.loveAmount) || 0); }, 0);
+  return {
+    total: list.length,
+    totalLove: totalLove,
+    list: list.slice(0, Number(limit || 10)).map(function (x) {
+      const u = (d.users || []).filter(function (v) { return Number(v.userId) === Number(x.userId); })[0];
+      return {
+        nickname: maskNickname(u && u.nickname),
+        loveAmount: Number(x.loveAmount) || 0,
+        time: x.createTime ? String(x.createTime).slice(0, 10) : '',
+      };
+    }),
+  };
+}
+
 /** 农户故事详情（合规：仅脱敏字段 + 授权说明） */
 function farmerDetail(f) {
   return {
@@ -474,6 +505,8 @@ module.exports = {
   farmerIncomeRow,
   farmerIncomeSummary,
   farmerCenterPayload,
+  farmerSupportersOf,
+  maskNickname,
   farmerCertPayload,
   farmerBrief,
   farmerDetail,

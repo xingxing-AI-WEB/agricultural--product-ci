@@ -18,6 +18,15 @@
   </view>
 
   <block wx:else>
+    <!-- 定向捐赠提示（二期）：从店铺主页进入时展示 -->
+    <view wx:if="{{targetFarmerId}}" class="ld-card ld-target">
+      <view class="ic ic-heart-green ld-target-ic"></view>
+      <view class="ld-target-tx">
+        <view class="ld-target-t">定向支持「{{targetName || '该残友'}}」</view>
+        <view class="ld-target-d">本次捐赠将计入 TA 的店铺公示「谁支持了我」</view>
+      </view>
+    </view>
+
     <!-- 余额 -->
     <view class="ld-card ld-bal">
       <view class="ld-bal-lb">可用爱心值</view>

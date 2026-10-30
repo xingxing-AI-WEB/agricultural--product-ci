@@ -501,6 +501,35 @@ function donateSeqOf(d, x) {
   };
 }
 
+/** 昵称脱敏（与 server rules.maskNickname 同口径） */
+function maskNickname(nick) {
+  const n = String(nick || '').trim() || '爱心用户';
+  if (n.length <= 2) return n.slice(0, 1) + '**';
+  return n.slice(0, 1) + '**' + n.slice(-1);
+}
+
+/**
+ * 店铺公示「谁支持了我」（二期 · 定向捐赠公示，与 rules.farmerSupportersOf 同口径）：
+ * donations 是 unshift 插入（新在前），昵称脱敏、绝不带可回溯字段。
+ */
+function farmerSupportersOf(d, farmerId, limit) {
+  const list = (d.donations || [])
+    .filter(function (x) { return Number(x.targetFarmerId) === Number(farmerId); });
+  const totalLove = list.reduce(function (m, x) { return m + (Number(x.loveAmount) || 0); }, 0);
+  return {
+    total: list.length,
+    totalLove: totalLove,
+    list: list.slice(0, Number(limit || 10)).map(function (x) {
+      const u = (d.users || []).filter(function (v) { return Number(v.userId) === Number(x.userId); })[0];
+      return {
+        nickname: maskNickname(u && u.nickname),
+        loveAmount: Number(x.loveAmount) || 0,
+        time: x.createTime ? String(x.createTime).slice(0, 10) : '',
+      };
+    }),
+  };
+}
+
 /** 我的证书（C 端）：作废的也展示但带状态；不下发作废备注 */
 function myCertificates(d, userId, q) {
   const id = Number(userId || 0);
@@ -976,6 +1005,8 @@ module.exports = {
   donateApply: donateApply,
   myDonations: myDonations,
   donationView: donationView,
+  maskNickname: maskNickname,
+  farmerSupportersOf: farmerSupportersOf,
   // ---- 公益时长（F 批次） ----
   durationApply: durationApply,
   myDurations: myDurations,

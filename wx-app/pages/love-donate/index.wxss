@@ -332,3 +332,27 @@
   font-weight: 600;
   box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
 }
+
+/* ---------------- 定向捐赠提示（二期） ---------------- */
+.ld-target {
+  display: flex;
+  align-items: center;
+  background: #E8F5E9;
+  border: 1rpx solid #C8E6C9;
+}
+.ld-target-ic {
+  width: 44rpx;
+  height: 44rpx;
+  margin-right: 18rpx;
+  flex-shrink: 0;
+}
+.ld-target-t {
+  font-size: 26rpx;
+  color: #2E7D32;
+  font-weight: 600;
+}
+.ld-target-d {
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  color: #6B8F6E;
+}

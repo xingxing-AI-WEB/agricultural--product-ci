@@ -49,6 +49,10 @@ Page({
     /** 提交成功后的结果卡：null 时不展示 */
     result: null,
 
+    // 定向捐赠（二期）：0 = 助残公共池；>0 = 指定农户（店铺主页进入）
+    targetFarmerId: 0,
+    targetName: '',
+
     // 捐赠记录
     list: [],
     total: 0,
@@ -57,8 +61,18 @@ Page({
     listLoading: false,
   },
 
-  onLoad: function () {
-    track.track('page_view', { pageName: 'love_donate' }, 'love');
+  onLoad: function (options) {
+    // 定向捐赠（二期）：从店铺主页带 farmerId 进入时，捐赠挂到该农户名下；
+    // 无参数 = 助残公共池（与现有口径完全兼容，不互斥）
+    const targetFarmerId = Number(options && options.farmerId) || 0;
+    this.setData({ targetFarmerId: targetFarmerId });
+    if (targetFarmerId) {
+      const self = this;
+      api.getFarmerDetail({ farmerId: targetFarmerId }).then(function (f) {
+        if (f && f.name) self.setData({ targetName: f.name });
+      }).catch(function () {});
+    }
+    track.track('page_view', { pageName: 'love_donate', targetFarmerId: targetFarmerId || 0 }, 'love');
     const self = this;
     this.loadSummary().then(function () {
       self.loadList(true);
@@ -237,8 +251,11 @@ Page({
     this.setData({ submitting: true });
     track.track('love_donate_submit', { amount: amount }, 'love');
 
+    const payload = { amount: amount };
+    // 定向捐赠：带农户参数（onLoad 存的 targetFarmerId），公共池为 0 后端按无定向处理
+    if (this.data.targetFarmerId) payload.targetFarmerId = this.data.targetFarmerId;
     api
-      .donateLove({ amount: amount })
+      .donateLove(payload)
       .then(function (res) {
         self.setData({
           submitting: false,

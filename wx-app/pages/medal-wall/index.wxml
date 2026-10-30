@@ -23,6 +23,9 @@
     <view class="mw-hero">
       <view class="mw-hero-n serif">{{grantedCount}}<text class="mw-hero-total"> / {{totalCount}}</text></view>
       <view class="mw-hero-t">已点亮 · 每一枚勋章都是一次真实的善意</view>
+      <view class="mw-hero-btn {{savingCard ? 'busy' : ''}}" bindtap="onShareCard">
+        {{savingCard ? '生成中…' : '保存勋章卡'}}
+      </view>
     </view>
 
     <!-- 三组 Tab（爱心用户 / 爱心推销员 / 残友创业者） -->
@@ -68,4 +71,7 @@
 
     <view class="pb-bar"></view>
   </block>
+
+  <!-- 勋章分享卡画布（离屏：只负责生成图片，不参与排版） -->
+  <canvas type="2d" id="medal-card" class="mw-card-canvas"></canvas>
 </view>

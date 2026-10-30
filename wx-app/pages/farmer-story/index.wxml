@@ -29,6 +29,23 @@
       </view>
     </view>
 
+    <!-- 谁支持了我（二期 · 定向捐赠公示，昵称脱敏） -->
+    <view wx:if="{{farmer.supporters && farmer.supporters.total}}" class="fs-card">
+      <view class="fs-title">谁支持了我</view>
+      <view class="fs-sup-sum">
+        <text>{{farmer.supporters.total}} 位爱心伙伴定向支持</text>
+        <text class="fs-sup-love serif">{{farmer.supporters.totalLove}} 爱心值</text>
+      </view>
+      <view class="fs-sup" wx:for="{{farmer.supporters.list}}" wx:key="index">
+        <view class="ic ic-heart-green fs-sup-ic"></view>
+        <text class="fs-sup-nm">{{item.nickname}}</text>
+        <text class="fs-sup-amt">{{item.loveAmount}} 爱心值</text>
+        <text class="fs-sup-tm">{{item.time}}</text>
+      </view>
+      <view class="fs-sup-note">定向捐赠将直接用于支持这位残友的店铺经营</view>
+      <view class="fs-sup-btn" bindtap="onSupportTap">我也定向支持 TA</view>
+    </view>
+
     <!-- 该农户的农货 -->
     <view wx:if="{{goods.length}}" class="fs-goods-hd">TA 家的农货</view>
     <view wx:if="{{goods.length}}" class="fs-grid">

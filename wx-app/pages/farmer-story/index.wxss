@@ -173,3 +173,61 @@
   font-size: 25rpx;
   box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
 }
+
+/* ---------------- 谁支持了我（二期 · 定向捐赠公示） ---------------- */
+.fs-sup-sum {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 10rpx 0 6rpx;
+  font-size: 24rpx;
+  color: #6B7A6E;
+}
+.fs-sup-love {
+  color: #3A5045;
+  font-weight: 600;
+}
+.fs-sup {
+  display: flex;
+  align-items: center;
+  padding: 14rpx 0;
+  border-bottom: 1rpx solid #F0EFEA;
+}
+.fs-sup:last-of-type {
+  border-bottom: none;
+}
+.fs-sup-ic {
+  width: 34rpx;
+  height: 34rpx;
+  margin-right: 14rpx;
+}
+.fs-sup-nm {
+  flex: 1;
+  font-size: 25rpx;
+  color: #3A3A35;
+}
+.fs-sup-amt {
+  font-size: 24rpx;
+  color: #62826F;
+  font-weight: 600;
+  margin-right: 18rpx;
+}
+.fs-sup-tm {
+  font-size: 21rpx;
+  color: #B0ACA0;
+}
+.fs-sup-note {
+  margin-top: 12rpx;
+  font-size: 21rpx;
+  color: #A8A294;
+}
+.fs-sup-btn {
+  margin-top: 18rpx;
+  text-align: center;
+  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
+  color: #fff;
+  border-radius: 999rpx;
+  padding: 16rpx 0;
+  font-size: 25rpx;
+  box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
+}

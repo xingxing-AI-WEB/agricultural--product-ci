@@ -4,6 +4,7 @@
  */
 
 const api = require('../../api/mp');
+const auth = require('../../utils/auth');
 const cart = require('../../store/cart');
 const money = require('../../utils/money');
 const track = require('../../utils/track');
@@ -59,6 +60,15 @@ Page({
     const d = e.detail;
     if (!d || !d.goodsId) return;
     wx.navigateTo({ url: '/pages/goods-detail/index?goodsId=' + d.goodsId + '&from=farmer_story' });
+  },
+
+  /** 定向支持（二期）：带 farmerId 进捐赠页，捐赠挂到该农户名下（未登录会被 auth 拦截） */
+  onSupportTap: function () {
+    if (!auth.isLogin()) {
+      wx.showToast({ title: '请先登录后再支持', icon: 'none' });
+      return;
+    }
+    wx.navigateTo({ url: '/pages/love-donate/index?farmerId=' + this.data.farmerId });
   },
 
   /** 农货卡片的「+」：加入购物车（与分类 / 搜索页同一套落库字段） */

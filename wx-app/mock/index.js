@@ -634,8 +634,9 @@ const routes = {
   'GET /api/mp/farmer/detail': function (q) {
     const f = load().farmers.filter(function (x) { return String(x.farmerId) === String(q.farmerId); })[0];
     if (!f) return fail(40402, '农户不存在');
+    const d = load();
     // 合规：仅返回脱敏字段
-    return ok({
+    const out = {
       farmerId: f.farmerId,
       name: f.name,
       region: f.regionFull,
@@ -644,7 +645,10 @@ const routes = {
       incomeTotal: f.incomeTotal,
       story: f.story,
       authNote: '本故事已取得农户本人书面授权后发布',
-    });
+    };
+    // 「谁支持了我」（二期 · 定向捐赠公示，脱敏）：店铺主页展示最近 10 位
+    out.supporters = LOVE.farmerSupportersOf(d, f.farmerId, 10);
+    return ok(out);
   },
 
   /* ---------------- 用户 ---------------- */
@@ -2124,6 +2128,8 @@ function farmerCenterPayload(d) {
     rejectReason: f.rejectReason || '',
     materialDeleted: !!f.materialDeleted,
     stat: Object.assign({ goodsCount: goodsCount, materialCount: f.materials.length, careReceived: _careStats(d, f.farmerId).careTotal }, summary),
+    // 「谁支持了我」（二期 · 定向捐赠公示，脱敏）：与店铺主页同源
+    supporters: LOVE.farmerSupportersOf(d, f.farmerId, 10),
   };
 }
 

@@ -29,7 +29,10 @@ module.exports = {
     handle: function (ctx) {
       const f = ctx.d.farmers.filter(function (x) { return String(x.farmerId) === String(ctx.q.farmerId); })[0];
       if (!f) throw bizError(40402, '农户不存在');
-      return rules.farmerDetail(f);
+      const out = rules.farmerDetail(f);
+      // 「谁支持了我」（二期 · 定向捐赠公示，脱敏）：店铺主页展示最近 10 位
+      out.supporters = rules.farmerSupportersOf(ctx.d, f.farmerId, 10);
+      return out;
     },
   },
 
