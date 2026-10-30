@@ -112,6 +112,14 @@ Page({
         const list = ((res && res.list) || []).map(function (c, i) {
           c.cardType = c.cardType || 'story';
           c.feedKey = c.cardType === 'exposure' ? 'e' + c.exposureId : 's' + c.farmerId + '-' + i;
+          // video 组件的 src 必须是完整 URL：服务端下发相对路径 /uploads/...，
+          // 开发者工具能解析、真机加载失败触发 onError 降级回图片（用户看到「没有视频」）
+          if (c.videoUrl && !/^https?:\/\//.test(c.videoUrl)) {
+            c.videoUrl = config.baseUrl + c.videoUrl;
+          }
+          if (c.videoPoster && !/^https?:\/\//.test(c.videoPoster)) {
+            c.videoPoster = config.baseUrl + c.videoPoster;
+          }
           return c;
         });
         const first = list[0] || null;
