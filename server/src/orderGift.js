@@ -79,6 +79,8 @@ function runDue(d) {
       changed = true;
     }
   });
+  // ④ 频次层 / 贡献层勋章（二期第一阶段）：全量统计 + 幂等，随 sweep 顺带跑
+  if (medalSweep(d)) changed = true;
   return changed;
 }
 
@@ -159,21 +161,128 @@ function stayReward(d, userId, now) {
 }
 
 /**
- * 分享勋章：首次分享（poster_share 等分享类埋点落库时）点亮「举手之劳」。
+ * 分享勋章：首次分享（poster_share 等分享类埋点落库时）点亮「举手之劳」；
+ * 累计 share/poster 类埋点 ≥ 20 次点亮「传声筒」（二期第一阶段）。
  * 防刷口径：只认登录用户的埋点（匿名 userId=0 不发）；
  * 计数型「分享得值」在第二期再开（需与佣金互斥规则一起上，见评审决策项 3）。
+ * 传声筒计数直接从 trackEvents 统计（上限 1000 条，演示规模可接受；
+ * 真要抗截断时再落独立计数器，不值得为它加一个集合同步点）。
  */
 function shareMedal(d, userId, event) {
   const uid = Number(userId || 0);
   if (!uid) return;
   if (String(event || '').indexOf('share') < 0 && String(event || '').indexOf('poster') < 0) return;
   medal.grant(d, medal.GROUP.USER, uid, 'first-voice', String(event || '') + '-' + Date.now());
+  const shares = (d.trackEvents || []).filter(function (x) {
+    if (Number(x.userId) !== uid) return false;
+    const e = String(x.event || '');
+    return e.indexOf('share') > -1 || e.indexOf('poster') > -1;
+  }).length;
+  if (shares >= 20) {
+    medal.grant(d, medal.GROUP.USER, uid, 'share-star', 'shares-' + shares);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 频次层 / 贡献层勋章扫描（二期第一阶段，随 sweep 幂等执行）            */
+/* ------------------------------------------------------------------ */
+
+/** 北京时区自然月 'YYYY-MM'（频次判定用） */
+function shanghaiMonth(ts) {
+  return shanghaiDate(ts).slice(0, 7);
+}
+
+/** 自然月回退：monthShift('2026-11', 2) = '2026-09'（不能用 ts-31d 硬减，跨月会跳月） */
+function monthShift(ym, back) {
+  const y = Number(ym.slice(0, 4));
+  const m = Number(ym.slice(5, 7)) - Number(back || 0);
+  const ny = y + Math.floor((m - 1) / 12);
+  const nm = ((m - 1) % 12 + 12) % 12 + 1;
+  return ny + '-' + String(nm).padStart(2, '0');
+}
+
+/**
+ * 频次层 / 贡献层勋章（口径与首单一致：只认 DONE 终态）：
+ *  - 常客暖心   用户累计 DONE 订单 ≥ 5
+ *  - 月度之约   用户最近连续 2 个自然月（含当月）都有 DONE 订单
+ *  - 点灯人     用户累计捐赠 ≥ 1000 爱心值（donations.loveAmount 汇总；DONATE 不可撤回）
+ *  - 稳步前行   农户累计 DONE 订单 ≥ 20
+ *  - 自强之星   农户累计 DONE 订单 ≥ 100
+ *  - 品牌店主   农户最近连续 3 个自然月每月都有 DONE 订单
+ * 全量统计 + grant 幂等兜底：不存游标、可重跑；演示规模全量遍历可接受，
+ * 数据量上来后再换增量（medals.refNo 已能存触发事实）。
+ */
+function medalSweep(d, now) {
+  let changed = false;
+  const thisMonth = shanghaiMonth(Number(now || Date.now()));
+
+  const userStats = {};    // uid -> { count, months: {ym:true} }
+  const farmerStats = {};  // fid -> { count, months: {ym:true} }
+  (d.orders || []).forEach(function (o) {
+    if (o.status !== BIZ.enums.orderStatus.DONE) return;
+    const base = Number(o.finishTime || o.receiveTime || 0);
+    if (!base) return;
+    const month = shanghaiMonth(base);
+    const uid = Number(o.userId || 0);
+    if (uid) {
+      const s = userStats[uid] || (userStats[uid] = { count: 0, months: {} });
+      s.count += 1;
+      s.months[month] = true;
+    }
+    const fid = Number(o.farmerId || 0) ||
+      Number(((o.items || [])[0] || {}).farmerId || 0);
+    if (fid) {
+      const s = farmerStats[fid] || (farmerStats[fid] = { count: 0, months: {} });
+      s.count += 1;
+      s.months[month] = true;
+    }
+  });
+
+  function hasMonths(s, months) {
+    return months.every(function (m) { return s && s.months[m]; });
+  }
+
+  Object.keys(userStats).forEach(function (k) {
+    const uid = Number(k);
+    const s = userStats[k];
+    if (s.count >= 5 &&
+        medal.grant(d, medal.GROUP.USER, uid, 'regular-warm', 'orders-' + s.count)) changed = true;
+    if (hasMonths(s, [thisMonth, monthShift(thisMonth, 1)]) &&
+        medal.grant(d, medal.GROUP.USER, uid, 'month-keeper', 'months-' + thisMonth)) changed = true;
+  });
+
+  // 点灯人：捐赠全量汇总（donate 不可撤回，无需防负）
+  const donateSum = {};
+  (d.donations || []).forEach(function (x) {
+    const uid = Number(x.userId || 0);
+    if (!uid) return;
+    donateSum[uid] = (donateSum[uid] || 0) + (Number(x.loveAmount) || 0);
+  });
+  Object.keys(donateSum).forEach(function (k) {
+    if (donateSum[k] >= 1000 &&
+        medal.grant(d, medal.GROUP.USER, Number(k), 'lamp-keeper', 'donate-' + donateSum[k])) changed = true;
+  });
+
+  Object.keys(farmerStats).forEach(function (k) {
+    const fid = Number(k);
+    const s = farmerStats[k];
+    if (s.count >= 20 &&
+        medal.grant(d, medal.GROUP.FARMER, fid, 'steadily', 'orders-' + s.count)) changed = true;
+    if (s.count >= 100 &&
+        medal.grant(d, medal.GROUP.FARMER, fid, 'strong-star', 'orders-' + s.count)) changed = true;
+    if (hasMonths(s, [thisMonth, monthShift(thisMonth, 1), monthShift(thisMonth, 2)]) &&
+        medal.grant(d, medal.GROUP.FARMER, fid, 'brand-keeper', 'months-' + thisMonth)) changed = true;
+  });
+
+  return changed;
 }
 
 module.exports = {
   runDue: runDue,
   stayReward: stayReward,
   shareMedal: shareMedal,
+  medalSweep: medalSweep,
   firstDoneOrder: firstDoneOrder,
   shanghaiDate: shanghaiDate,
+  shanghaiMonth: shanghaiMonth,
 };

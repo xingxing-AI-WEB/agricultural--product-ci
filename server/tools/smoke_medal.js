@@ -30,6 +30,8 @@ process.env.XZ_JWT_SECRET = 'medal-smoke-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 
+const BIZ = require(path.join(__dirname, '..', 'src', 'config.js')).BIZ;
+
 const medal = require(path.join(__dirname, '..', 'src', 'medal.js'));
 const orderGift = require(path.join(__dirname, '..', 'src', 'orderGift.js'));
 const loveValue = require(path.join(__dirname, '..', 'src', 'loveValue.js'));
@@ -53,6 +55,7 @@ function makeDb() {
     loveTransactions: [],
     donations: [],
     certificates: [],
+    trackEvents: [],
     seq: {},
   };
 }
@@ -137,6 +140,46 @@ function unit() {
   assert.strictEqual(s2.seq, 2);
   assert.strictEqual(certificate.donateSeqOf(d5, { type: 1, refNo: 'DN-C' }), null, '公共池捐赠不计位');
   ok('证书序号：按受捐农户计「第 N 位帮助残友的爱心伙伴」，公共池不计位');
+
+  // 6. 频次层 / 贡献层勋章（二期第一阶段）：medalSweep 统计判定
+  function mkOrder(no, uid, fid, daysAgo) {
+    const t = NOW - daysAgo * DAY;
+    return { orderNo: no, userId: uid, farmerId: fid, status: BIZ.enums.orderStatus.DONE, finishTime: t, receiveTime: t, items: [] };
+  }
+  const d6 = makeDb();
+  for (let i = 1; i <= 3; i++) d6.orders.push(mkOrder('A' + i, 21, 1, i - 1));   // 本月 3 笔
+  for (let i = 1; i <= 2; i++) d6.orders.push(mkOrder('B' + i, 21, 1, 36 + i));  // 上月 2 笔 → 共 5 笔且两月连续
+  for (let i = 1; i <= 20; i++) d6.orders.push(mkOrder('F' + i, 22, 1, 40 + i)); // 农户 1 = 25 笔（跨 3 个月）
+  d6.donations.push({ userId: 21, loveAmount: 600, id: 1 });
+  d6.donations.push({ userId: 21, loveAmount: 400, id: 2 });
+  orderGift.medalSweep(d6, NOW);
+  const has6 = function (code, hid) {
+    return d6.medals.some(function (m) { return m.code === code && Number(m.holderId) === Number(hid); });
+  };
+  assert.strictEqual(has6('regular-warm', 21), true, '常客暖心：累计 5 笔 DONE');
+  assert.strictEqual(has6('regular-warm', 22), true, '常客暖心：另一用户 20 笔同样点亮');
+  assert.strictEqual(has6('month-keeper', 21), true, '月度之约：本月+上月连续');
+  assert.strictEqual(has6('lamp-keeper', 21), true, '点灯人：捐赠合计 1000 爱心值');
+  assert.strictEqual(has6('steadily', 1), true, '稳步前行：农户累计 25 笔 ≥ 20');
+  assert.strictEqual(has6('strong-star', 1), false, '自强之星：25 笔 < 100 不亮');
+  const before6 = d6.medals.length;
+  orderGift.medalSweep(d6, NOW);
+  assert.strictEqual(d6.medals.length, before6, 'medalSweep 幂等可重跑');
+  for (let i = 1; i <= 100; i++) d6.orders.push(mkOrder('G' + i, 21, 2, 10));
+  orderGift.medalSweep(d6, NOW);
+  assert.strictEqual(has6('strong-star', 2), true, '自强之星：农户 2 累计 100 笔点亮');
+  ok('频次/贡献层勋章：常客暖心 / 月度之约 / 点灯人 / 稳步前行 / 自强之星，幂等可重跑');
+
+  // 7. 传声筒：share/poster 类埋点累计 ≥ 20 次
+  const d7 = makeDb();
+  for (let i = 1; i <= 19; i++) d7.trackEvents.push({ userId: 7, event: 'share_' + i });
+  orderGift.shareMedal(d7, 7, 'poster_share');
+  assert.strictEqual(medal.grantedOf(d7, 'user', 7, 'first-voice'), true, '首次分享亮举手之劳');
+  assert.strictEqual(medal.grantedOf(d7, 'user', 7, 'share-star'), false, '19 次不亮传声筒');
+  d7.trackEvents.push({ userId: 7, event: 'share_20' });
+  orderGift.shareMedal(d7, 7, 'poster_share');
+  assert.strictEqual(medal.grantedOf(d7, 'user', 7, 'share-star'), true, '第 20 次亮传声筒');
+  ok('传声筒：累计分享 20 次点亮，首次分享点亮举手之劳');
 }
 
 /* ---------------- HTTP ---------------- */

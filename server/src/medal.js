@@ -32,15 +32,15 @@ const MEDALS = [
   /* ---- 爱心用户（购买与分享方） ---- */
   { code: 'first-sun', group: 'user', name: '初遇暖阳', icon: 'sun', active: true,
     condition: '完成第一笔助残订单', desc: '你的第一笔订单，已让一位残友多了一份收入。' },
-  { code: 'regular-warm', group: 'user', name: '常客暖心', icon: 'heart', active: false,
+  { code: 'regular-warm', group: 'user', name: '常客暖心', icon: 'heart', active: true,
     condition: '累计下单 5 笔', desc: '陪伴是最长情的告白。' },
-  { code: 'month-keeper', group: 'user', name: '月度之约', icon: 'calendar', active: false,
+  { code: 'month-keeper', group: 'user', name: '月度之约', icon: 'calendar', active: true,
     condition: '连续 2 个月都有下单', desc: '每个月，都记得回来看看。' },
-  { code: 'share-star', group: 'user', name: '传声筒', icon: 'share', active: false,
+  { code: 'share-star', group: 'user', name: '传声筒', icon: 'share', active: true,
     condition: '累计分享 20 次', desc: '让更多人听见残友的故事。' },
   { code: 'invite-heart', group: 'user', name: '引路人', icon: 'users', active: false,
     condition: '邀请新用户首单 3 人', desc: '你把朋友带进了这片善意。' },
-  { code: 'lamp-keeper', group: 'user', name: '点灯人', icon: 'sun', active: false,
+  { code: 'lamp-keeper', group: 'user', name: '点灯人', icon: 'sun', active: true,
     condition: '累计捐赠 1000 爱心值', desc: '你点亮的不只是勋章。' },
 
   /* ---- 爱心推销员（中间传递方） ---- */
@@ -56,11 +56,11 @@ const MEDALS = [
   /* ---- 残友创业者（供货方） ---- */
   { code: 'open-door', group: 'farmer', name: '开门迎客', icon: 'leaf', active: true,
     condition: '收到第一笔来自平台的订单', desc: '第一位顾客推开了你的店门。' },
-  { code: 'steadily', group: 'farmer', name: '稳步前行', icon: 'trending-up', active: false,
+  { code: 'steadily', group: 'farmer', name: '稳步前行', icon: 'trending-up', active: true,
     condition: '累计成交 20 单', desc: '每一单都是踏实的脚印。' },
-  { code: 'strong-star', group: 'farmer', name: '自强之星', icon: 'award', active: false,
+  { code: 'strong-star', group: 'farmer', name: '自强之星', icon: 'award', active: true,
     condition: '累计成交 100 单', desc: '把日子过成别人眼里的光。' },
-  { code: 'brand-keeper', group: 'farmer', name: '品牌店主', icon: 'award', active: false,
+  { code: 'brand-keeper', group: 'farmer', name: '品牌店主', icon: 'award', active: true,
     condition: '连续 3 个月稳定出货', desc: '值得被推荐给更多人。' },
 ];
 
