@@ -25,6 +25,45 @@ const total = ref(0)
 const loading = ref(false)
 const summary = ref<FarmerSummary | null>(null)
 
+/* ---- 代建商家（二期） ---- */
+const createVisible = ref(false)
+const creating = ref(false)
+const createForm = reactive({ name: '', contactName: '', phone: '', regionText: '', disabilityType: '肢体', story: '' })
+const enrollResult = reactive({ show: false, name: '', code: '' })
+
+function openCreate() {
+  Object.assign(createForm, { name: '', contactName: '', phone: '', regionText: '', disabilityType: '肢体', story: '' })
+  enrollResult.show = false
+  createVisible.value = true
+}
+
+async function submitCreate() {
+  if (!createForm.name.trim() || !createForm.contactName.trim()) { ElMessage.warning('请填写商家名称与联系人'); return }
+  if (!/^1[3-9]\d{9}$/.test(createForm.phone.trim())) { ElMessage.warning('请填写正确的联系手机号'); return }
+  creating.value = true
+  try {
+    const res = await farmerApi.create({
+      name: createForm.name.trim(), contactName: createForm.contactName.trim(),
+      phone: createForm.phone.trim(), regionText: createForm.regionText.trim(),
+      disabilityType: createForm.disabilityType, story: createForm.story.trim(),
+    })
+    enrollResult.show = true
+    enrollResult.name = res.name
+    enrollResult.code = res.enrollCode
+    ElMessage.success('商家已创建')
+    await load()
+  } finally { creating.value = false }
+}
+
+async function resetEnroll(row: FarmerListItem) {
+  const clearOwner = Number(row.userId || 0) ? 1 : 0
+  const res = await farmerApi.enrollReset({ farmerId: row.id, clearOwner })
+  enrollResult.show = true
+  enrollResult.name = row.name
+  enrollResult.code = res.enrollCode
+  ElMessage.success(res.unbound ? '已重置并解绑原认领人' : '入驻码已重置')
+}
+
 const rejectVisible = ref(false)
 const rejectReason = ref('')
 const rejectTarget = ref<FarmerListItem | null>(null)
@@ -122,6 +161,7 @@ onMounted(load)
           @update:model-value="(v) => { query.certStatus = String(v); search() }"
         />
         <div class="spacer" />
+        <el-button type="primary" @click="openCreate">新建商家</el-button>
         <el-input
           v-model="query.keyword"
           placeholder="农户名 / 地区"
@@ -171,6 +211,7 @@ onMounted(load)
               <el-button v-perm="PERM.FARMER_AUDIT" link type="success" @click="approve(row)">通过</el-button>
               <el-button v-perm="PERM.FARMER_AUDIT" link type="danger" @click="openReject(row)">驳回</el-button>
             </template>
+            <el-button link type="warning" @click="resetEnroll(row)">重置入驻码</el-button>
             <el-button link type="primary" @click="router.push(`/farmer/detail/${row.id}`)">查看</el-button>
           </template>
         </el-table-column>
@@ -188,6 +229,30 @@ onMounted(load)
         />
       </div>
     </PanelCard>
+
+    <!-- 代建商家（二期）：3 字段建档 → 入驻码交付 -->
+    <el-dialog v-model="createVisible" title="新建商家账号" width="480px">
+      <el-form label-width="90px">
+        <el-form-item label="商家名称" required><el-input v-model="createForm.name" maxlength="20" placeholder="如：云上绣坊" /></el-form-item>
+        <el-form-item label="联系人" required><el-input v-model="createForm.contactName" maxlength="12" /></el-form-item>
+        <el-form-item label="联系手机号" required><el-input v-model="createForm.phone" maxlength="11" /></el-form-item>
+        <el-form-item label="所在地区"><el-input v-model="createForm.regionText" maxlength="30" placeholder="省·市·县，可留空" /></el-form-item>
+        <el-form-item label="残疾类型">
+          <el-select v-model="createForm.disabilityType" style="width: 100%">
+            <el-option v-for="t in ['视力','听力','言语','肢体','智力','精神','多重']" :key="t" :label="t" :value="t" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="店铺故事"><el-input v-model="createForm.story" type="textarea" :rows="2" maxlength="120" placeholder="可留空，商家认领后可自行完善" /></el-form-item>
+      </el-form>
+      <div v-if="enrollResult.show" class="enroll-result">
+        <div>「{{ enrollResult.name }}」入驻码（发给商家，小程序农户中心输码认领）：</div>
+        <div class="enroll-code">{{ enrollResult.code }}</div>
+      </div>
+      <template #footer>
+        <el-button @click="createVisible = false">关闭</el-button>
+        <el-button type="primary" :loading="creating" @click="submitCreate">创建并生成入驻码</el-button>
+      </template>
+    </el-dialog>
 
     <el-dialog v-model="rejectVisible" title="驳回农户认证" width="440px">
       <div class="reject-tip">
@@ -289,5 +354,45 @@ onMounted(load)
   .kpi-grid.three {
     grid-template-columns: 1fr;
   }
+}
+</style>
+
+<style scoped>
+.enroll-result {
+  margin-top: 4px;
+  padding: 12px 16px;
+  background: #f0f9eb;
+  border: 1px solid #e1f3d8;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #4f6b58;
+}
+.enroll-code {
+  margin-top: 6px;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 6px;
+  color: #2e7d32;
+  font-family: Consolas, monospace;
+}
+</style>
+
+<style scoped>
+.enroll-result {
+  margin-top: 4px;
+  padding: 12px 16px;
+  background: #f0f9eb;
+  border: 1px solid #e1f3d8;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #4f6b58;
+}
+.enroll-code {
+  margin-top: 6px;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 6px;
+  color: #2e7d32;
+  font-family: Consolas, monospace;
 }
 </style>

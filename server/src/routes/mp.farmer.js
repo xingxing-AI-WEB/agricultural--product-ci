@@ -37,17 +37,44 @@ module.exports = {
   },
 
   /* ---------------- 农户侧（本人视角） ---------------- */
+  /**
+   * 认领店铺（二期多商家账号）：运营在后台代建商家并发放 6 位入驻码，
+   * 商家用自己微信登录后输码认领 —— 认领后农户中心/认证/收益都是这家店。
+   * 已被认领的码不能重复认领（换人需运营重置）。
+   */
+  'POST /api/mp/farmer/enroll': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const code = String(ctx.q.code || '').trim();
+      if (!/^\d{6}$/.test(code)) throw bizError(40030, '请输入 6 位入驻码');
+      const f = ctx.d.farmers.filter(function (x) { return x.enrollCode === code; })[0];
+      if (!f) throw bizError(40402, '入驻码不存在，请核对后再输');
+      const uid = Number(ctx.user.userId);
+      if (Number(f.userId || 0) && Number(f.userId) !== uid) {
+        throw bizError(40031, '该店铺已被认领，请联系平台重新发放入驻码');
+      }
+      const mine = ctx.d.farmers.filter(function (x) { return Number(x.userId || 0) === uid; })[0];
+      if (mine && Number(mine.farmerId) !== Number(f.farmerId)) {
+        throw bizError(40031, '你已认领过「' + mine.name + '」，一个微信号只能经营一家店');
+      }
+      f.userId = uid;
+      f.contactName = f.contactName || ctx.user.nickname || '';
+      ctx.save();
+      return { farmerId: f.farmerId, name: f.name, certStatus: f.certStatus };
+    },
+  },
+
   'GET /api/mp/farmer/center': {
     auth: 'mp',
     handle: function (ctx) {
-      return rules.farmerCenterPayload(ctx.d);
+      return rules.farmerCenterPayload(ctx.d, ctx.user.userId);
     },
   },
 
   'GET /api/mp/farmer/cert': {
     auth: 'mp',
     handle: function (ctx) {
-      return rules.farmerCertPayload(ctx.d);
+      return rules.farmerCertPayload(ctx.d, ctx.user.userId);
     },
   },
 

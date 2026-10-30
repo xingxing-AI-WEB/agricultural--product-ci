@@ -4,6 +4,8 @@ import type { PageResult } from './types'
 export interface FarmerListItem {
   id: number
   name: string
+  /** 认领商家的小程序 userId（0=未认领，二期入驻码机制） */
+  userId?: number
   region: string
   disabilityType: string
   manageType: string
@@ -53,6 +55,12 @@ export const farmerApi = {
   /** 代编辑故事文案（F 批次代发布）：写入 farmers.story，C 端故事流直接消费 */
   saveStory: (data: { farmerId: number; story: string }) =>
     post<{ farmerId: number; story: string }>('/admin/farmer/story', data),
+  /** 代建商家账号（二期）：最少 3 字段，返回 6 位入驻码供商家小程序输码认领 */
+  create: (data: { name: string; contactName: string; phone: string; regionText?: string; disabilityType?: string; story?: string }) =>
+    post<{ farmerId: number; name: string; enrollCode: string }>('/admin/farmer/create', data),
+  /** 重置入驻码（clearOwner=1 同时解绑原认领人） */
+  enrollReset: (data: { farmerId: number; clearOwner?: number }) =>
+    post<{ farmerId: number; enrollCode: string; unbound: boolean }>('/admin/farmer/enroll-reset', data),
 }
 
 /* ---------------- 故事视频（C 端故事流 videoUrl 通道） ---------------- */

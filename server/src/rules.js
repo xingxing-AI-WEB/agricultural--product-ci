@@ -317,8 +317,22 @@ function farmerIncomeRow(r) {
   return Object.assign({}, r, { settleText: settled ? '已结算' : '待结算', settleTone: settled ? 'green' : 'amber' });
 }
 
-function farmerIncomeSummary(d) {
-  const list = d.farmerSelf.certStatus === 1 ? d.farmerIncome : [];
+/**
+ * 多商家账号（二期）：按登录用户解析所属商家档案。
+ * 认领过（farmers.userId 命中）→ 返回该记录；否则返回 null（调用方回退 farmerSelf 单例）。
+ */
+function resolveFarmerOf(d, userId) {
+  const id = Number(userId || 0);
+  if (!id) return null;
+  return (d.farmers || []).filter(function (f) { return Number(f.userId || 0) === id; })[0] || null;
+}
+
+function farmerIncomeSummary(d, farmerId) {
+  // 认领商家：收益按其 farmerId 从 farmerIncome 台账取；未认领保持原单例口径
+  const fid = Number(farmerId || 0);
+  const list = fid
+    ? (d.farmerIncome || []).filter(function (r) { return Number(r.farmerId) === fid; })
+    : (d.farmerSelf.certStatus === 1 ? d.farmerIncome : []);
   const month = util.formatTime(Date.now(), 'YYYY-MM');
   let total = 0;
   let monthTotal = 0;
@@ -339,10 +353,10 @@ function farmerIncomeSummary(d) {
   };
 }
 
-function farmerCenterPayload(d) {
-  const f = d.farmerSelf;
+function farmerCenterPayload(d, userId) {
+  const f = resolveFarmerOf(d, userId) || d.farmerSelf;
   const meta = certMeta(f.certStatus);
-  const summary = farmerIncomeSummary(d);
+  const summary = farmerIncomeSummary(d, resolveFarmerOf(d, userId) ? f.farmerId : 0);
   const goodsCount = d.goods.filter(function (g) {
     return g.farmerId === f.farmerId && g.status === 1;
   }).length;
@@ -379,8 +393,8 @@ function farmerCenterPayload(d) {
 }
 
 /** C 端认证档案：**不下发**身份证号 / 残疾证号 */
-function farmerCertPayload(d) {
-  const f = d.farmerSelf;
+function farmerCertPayload(d, userId) {
+  const f = resolveFarmerOf(d, userId) || d.farmerSelf;
   const meta = certMeta(f.certStatus);
   return {
     farmerId: f.farmerId,
@@ -505,6 +519,7 @@ module.exports = {
   farmerIncomeRow,
   farmerIncomeSummary,
   farmerCenterPayload,
+  resolveFarmerOf,
   farmerSupportersOf,
   maskNickname,
   farmerCertPayload,

@@ -236,4 +236,92 @@ module.exports = {
       };
     },
   },
+
+  /* ---------------- 商家账号代建（二期）：运营最少 3 字段建档 + 入驻码认领 ---------------- */
+
+  /**
+   * 代建商家档案：名称 / 联系人 / 手机号必填，其余选填。
+   * 代建即运营确认，certStatus 直接 1（免商家再走材料审核），生成 6 位入驻码；
+   * 商家在小程序「农户中心」输码认领后，农户端看到的才是自己的店。
+   */
+  'POST /api/admin/farmer/create': {
+    auth: 'admin',
+    perm: 'farmer:farmer:view',
+    handle: function (ctx) {
+      const d = ctx.d;
+      const q = ctx.q;
+      const name = str(q.name).trim();
+      const contactName = str(q.contactName).trim();
+      const phone = str(q.phone).trim();
+      if (!name) throw bizError(40030, '请填写商家名称');
+      if (!contactName) throw bizError(40030, '请填写联系人姓名');
+      if (!/^1[3-9]\d{9}$/.test(phone)) throw bizError(40030, '请填写正确的联系手机号');
+      const regionText = str(q.regionText).trim();
+      if (d.farmers.some(function (f) { return f.name === name; })) {
+        throw bizError(40031, '商家「' + name + '」已存在');
+      }
+      const farmerId = d.farmers.reduce(function (m, f) { return Math.max(m, Number(f.farmerId) || 0); }, 0) + 1;
+      const rec = {
+        farmerId: farmerId,
+        name: name,
+        contactName: contactName,
+        phone: phone,
+        region: [],
+        regionText: regionText,
+        regionFull: regionText,
+        village: '',
+        disabilityType: str(q.disabilityType || rules.DISABILITY_TYPES[0]),
+        manageType: str(q.manageType || '种植'),
+        businessType: str(q.businessType || '种植'),
+        certStatus: 1,
+        certTime: Date.now(),
+        submitTime: Date.now(),
+        rejectReason: '',
+        materialDeleted: true,
+        materials: [],
+        incomeTotal: 0,
+        idCardNo: '',
+        disabilityCardNo: '',
+        story: str(q.story || ''),
+        enrollCode: genEnrollCode(d),
+        userId: 0,
+        createdBy: ctx.admin.adminId || 0,
+      };
+      d.farmers.push(rec);
+      adminRules.writeOperationLog(d, ctx.admin, '农户管理', '代建商家账号',
+        'farmer-' + farmerId, name + '（入驻码 ' + rec.enrollCode + '）', {}, {});
+      ctx.save();
+      return { farmerId: farmerId, name: name, enrollCode: rec.enrollCode };
+    },
+  },
+
+  /** 重置入驻码：clearOwner=1 时同时解绑当前认领人（换商家接手用） */
+  'POST /api/admin/farmer/enroll-reset': {
+    auth: 'admin',
+    perm: 'farmer:farmer:view',
+    handle: function (ctx) {
+      const d = ctx.d;
+      const cert = effectiveCert(d, ctx.q.farmerId);
+      const f = cert.row;
+      f.enrollCode = genEnrollCode(d);
+      let unbound = false;
+      if (num(ctx.q.clearOwner) === 1 && Number(f.userId || 0)) {
+        f.userId = 0;
+        unbound = true;
+      }
+      adminRules.writeOperationLog(d, ctx.admin, '农户管理', '重置商家入驻码',
+        'farmer-' + f.farmerId, f.name + ' → ' + f.enrollCode + (unbound ? '（已解绑原认领人）' : ''), {}, {});
+      ctx.save();
+      return { farmerId: f.farmerId, enrollCode: f.enrollCode, unbound: unbound };
+    },
+  },
 };
+
+/** 6 位不撞码入驻码（数字，商家好念好输） */
+function genEnrollCode(d) {
+  for (let i = 0; i < 50; i++) {
+    const code = String(100000 + Math.floor(Math.random() * 900000));
+    if (!d.farmers.some(function (f) { return f.enrollCode === code; })) return code;
+  }
+  throw bizError(50000, '入驻码生成失败，请重试');
+}
