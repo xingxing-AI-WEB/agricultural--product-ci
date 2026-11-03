@@ -5,6 +5,7 @@ const merchantScope = require('../../merchantScope');
 const rules = require('../../rules');
 const util = require('../../util');
 const distribute = require('../../distribute');
+const orderState = require('../../orderState');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
 
@@ -81,8 +82,20 @@ module.exports = {
       if (o.status !== 5) throw bizError(40904, '订单状态已变更，请刷新');
       const result = str(ctx.q.result);
       const before = { status: o.status };
+      // 审核留痕：谁、什么时候审的（出争议时这是唯一证据）
+      const auditorId = Number(ctx.admin.adminId || ctx.admin.id || 0);
+      const auditAt = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
       if (result === 'agree') {
-        o.status = 6;
+        /*
+         * 状态迁移走状态机：5 → 6 只在白名单内，写流水 + version 自增。
+         * 改造前直接 o.status = 6，运营端连点两次「同意」会写两次佣金失效、
+         * 两次爱心值回收、两次台账回冲（账就烂了）。
+         */
+        orderState.transition(ctx, o, orderState.STATUS.REFUNDED, {
+          triggerEnd: 'OPS', operatorId: auditorId,
+          bizSeq: o.refund ? String(o.refund.refundNo || '') : '',
+          remark: '运营审核通过，原路退款',
+        });
         o.afterSaleResult = '同意';
         // v0.4 一级分销：退款 → 该单佣金置失效，避免「下单返佣再退款」套利
         const invalidCount = distribute.invalidateByOrder(ctx, o.orderNo);
@@ -128,13 +141,52 @@ module.exports = {
         if (o.refund) {
           o.refund.status = 3;
           o.refund.finishTime = util.formatTime(Date.now());
+          o.refund.auditorId = auditorId;
+          o.refund.auditAt = auditAt;
+          /*
+           * 渠道退款单号（对账 R17）：没有它就无法证明钱真的退了，
+           * 「运营点了同意」不等于「用户收到钱」。
+           * 真实接入微信支付后，这里填微信退款回调返回的 refund_id；
+           * 演示支付阶段用本地退款单号占位，保证字段不为空且全局唯一可追溯。
+           */
+          o.refund.channelRefundNo = String(ctx.q.channelRefundNo || '').trim()
+            || ('CH' + String(o.refund.refundNo || '').replace(/^RF/, ''));
+          o.refund.refundedAt = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+        }
+        /*
+         * 资金台账兜底：无论是否已分账，退款必须有一条出账流水（R2 / R18）。
+         * reverse() 只对已分账单写 refund_out，未分账单会漏。
+         */
+        require('../../settlementEngine').ensureRefundOut(ctx.d, o);
+        /*
+         * 库存回滚：本期只做「仅退款」，已发货的不退货所以不回滚；
+         * 未发货就退款（1 → 5 → 6）的必须把库存还回去，否则超卖。
+         * 流水 + 唯一键保证重复审核只回滚一次。
+         */
+        if (!o.shipTime) {
+          require('../../stockRollback').plan(ctx.d, o.orderNo, o.items, 'refund');
         }
         adminRules.pushAdminMessage(ctx.d, 'order', '售后已同意并退款', '订单 ' + o.orderNo + ' 已退款给用户', '/order');
         require('../../sweep').pushMessage(ctx.d, 'order', '售后已处理', '订单 ' + o.orderNo + ' 的售后申请已通过，退款将原路返回。');
       } else {
-        o.status = 3;
+        /*
+         * 驳回：回到「进入售后那一刻」定格的状态（1/2/3 都有可能）。
+         * 改造前硬编码回 3（已完成）—— 待发货阶段被驳回的单会被直接判成已完成，
+         * 用户没收到货却显示交易成功，商家端也不用发货了，属于严重跨端不一致。
+         */
+        const back = Number(o.statusBeforeRefund);
+        orderState.transition(ctx, o, back < 0 ? orderState.STATUS.DONE : back, {
+          triggerEnd: 'OPS', operatorId: auditorId,
+          bizSeq: o.refund ? String(o.refund.refundNo || '') : '',
+          remark: '运营驳回售后申请',
+        });
         o.afterSaleResult = '驳回';
-        if (o.refund) o.refund.status = 2;
+        if (o.refund) {
+          o.refund.status = 2;
+          o.refund.auditorId = auditorId;
+          o.refund.auditAt = auditAt;
+          o.refund.rejectReason = str(ctx.q.remark, '');
+        }
         require('../../sweep').pushMessage(ctx.d, 'order', '售后已驳回', '订单 ' + o.orderNo + ' 的售后申请未通过。');
       }
       o.remark = str(ctx.q.remark, o.remark || '');

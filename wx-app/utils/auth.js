@@ -202,20 +202,53 @@ function extOf(filePath) {
   return AVATAR_EXT_WHITELIST.indexOf(ext) > -1 ? ext : 'jpg';
 }
 
-function compressImage(filePath) {
-  return new Promise(function (resolve) {
-    if (!wx.compressImage) return resolve(filePath);
+/**
+ * 微信头像临时路径 → 真正能 readFile 的本地路径
+ *
+ * 为什么需要这一步：`open-type="chooseAvatar"` 返回的 `e.detail.avatarUrl`
+ * 是**微信头像专用临时文件**，`FileSystemManager.readFile` 在部分安卓机型与
+ * 基础库版本下直接 fail —— 表现就是用户点了微信头像、却弹「读取头像失败」。
+ *
+ * 旧实现在这之前先 `wx.compressImage`，但**失败时回落到原路径**继续读，
+ * 于是「压缩失败 → 读原路径 → 必然再失败」，错误提示还怪用户没重试成功。
+ *
+ * 正确做法：压缩本身就是转换手段（产出的是普通临时文件），失败就换
+ * `wx.getImageInfo` 再要一个可读 path；两条路都走不通才报错，
+ * 且报错文案要说明是「头像读取受限」而不是让用户瞎重试。
+ */
+function toReadablePath(filePath) {
+  return new Promise(function (resolve, reject) {
+    const viaImageInfo = function () {
+      if (!wx.getImageInfo) {
+        return reject(bizError(40102, '当前微信版本不支持读取头像，请升级微信后重试'));
+      }
+      wx.getImageInfo({
+        src: filePath,
+        success: function (res) {
+          if (res && res.path) return resolve(res.path);
+          reject(bizError(40102, '头像读取受限，请重新选择头像'));
+        },
+        fail: function () {
+          reject(bizError(40102, '头像读取受限，请重新选择头像'));
+        },
+      });
+    };
+
+    if (!wx.compressImage) return viaImageInfo();
     wx.compressImage({
       src: filePath,
       quality: 80,
       success: function (res) {
         resolve((res && res.tempFilePath) || filePath);
       },
-      fail: function () {
-        resolve(filePath);
-      },
+      // 关键：不再回落原路径（原路径已知读不到），改走 getImageInfo
+      fail: viaImageInfo,
     });
   });
+}
+
+function compressImage(filePath) {
+  return toReadablePath(filePath);
 }
 
 function readFileBase64(filePath) {
@@ -237,10 +270,12 @@ function readFileBase64(filePath) {
 function uploadAvatar(filePath) {
   return ensureLogin()
     .then(function () {
-      return compressImage(filePath);
+      return toReadablePath(filePath);
     })
     .then(function (path) {
-      const ext = extOf(path) === 'jpg' ? extOf(filePath) : extOf(path);
+      // 扩展名取「原头像」的：压缩/转换后的 path 常是 .jpeg/.jpg 或干脆没有后缀，
+      // 而微信头像原始格式可能是 png，按转换后的猜容易与真实内容不符
+      const ext = extOf(filePath);
       return readFileBase64(path).then(function (data) {
         if (!data) throw bizError(40102, '读取头像失败，请重试');
         if (data.length > AVATAR_MAX_BASE64) throw bizError(40102, '头像过大，请换一张图片');
@@ -261,11 +296,16 @@ function saveProfile(input) {
   const src = input || {};
   const nickname = String(src.nickname || '').trim().slice(0, 20);
   const avatarFilePath = src.avatarFilePath || '';
+  // 头像只是装饰、昵称才是主信息：头像受限（机型/基础库）不该把昵称也一起赔进去
+  let avatarFailed = false;
 
   return ensureLogin()
     .then(function () {
       if (!avatarFilePath) return null;
-      return uploadAvatar(avatarFilePath);
+      return uploadAvatar(avatarFilePath).catch(function () {
+        avatarFailed = true;
+        return null;
+      });
     })
     .then(function (afterAvatar) {
       if (!nickname) return afterAvatar || refreshProfile();
@@ -273,7 +313,10 @@ function saveProfile(input) {
     })
     .then(function (user) {
       if (user) setUser(user);
-      return user || getUser();
+      const u = user || getUser();
+      // 让页面能给出准确提示，而不是一律「已保存」
+      if (avatarFailed && u) u.__avatarFailed = true;
+      return u;
     });
 }
 
@@ -311,6 +354,7 @@ module.exports = {
   refreshProfile: refreshProfile,
   profileCompleted: profileCompleted,
   uploadAvatar: uploadAvatar,
+  toReadablePath: toReadablePath,
   saveProfile: saveProfile,
   logout: logout,
   relogin: relogin,

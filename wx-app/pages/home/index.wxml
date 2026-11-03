@@ -5,6 +5,15 @@
     <view class="sk-block"></view>
   </view>
 
+  <!--
+    每日暖心到账提示：静默登录下用户并不知道「自己已经有账号了」，
+    突然多出爱心值会让人以为是算错了。这里明说来源 + 用途（只能捐赠，不能换零钱）。
+    用顶部横幅而不是 toast：toast 文案超 14 字会被截断，且一闪而过根本看不清。
+  -->
+  <view wx:if="{{stayTip}}" class="stay-tip" bindtap="onCloseStayTip">
+    <text class="stay-tip-t">{{stayTip}}</text>
+  </view>
+
   <!-- 拉取失败：给重试，不白屏 -->
   <view wx:elif="{{failed}}" class="story story-fail">
     <view class="fail-ic ic ic-warn-ink3"></view>

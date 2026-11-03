@@ -58,6 +58,9 @@ const COLLECTION_PK = {
   certificates: 'id',
   // ---- 勋章（批次 G，2026-10-30）----
   medals: 'id',
+  // ---- 跨端一致性（2026-11-03）：状态流水与库存回滚流水 ----
+  orderStatusLogs: 'id',
+  stockRollbackLogs: 'id',
 };
 
 function isPlainObject(v) {

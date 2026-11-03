@@ -426,8 +426,9 @@ module.exports = {
       ctx.d.seq.shop = newId;
       target = Object.assign({}, data, {
         shopId: newId,
-        // 新建时「没传」等价于「还没关联农户」，落 0 而不是 null（null 会让 JSON 里多一个空值语义）
-        farmerId: data.farmerId === null ? 0 : data.farmerId,
+        // 新建时「没传」等价于「还没关联农户」：必须落 null 而不是 0，
+        // shops.farmer_id 有唯一键，0 会被两家未关联的店撞上（Duplicate entry 0）
+        farmerId: data.farmerId === null || data.farmerId === undefined ? null : data.farmerId,
         geoHash: (data.lng !== 0 && data.lat !== 0) ? geo.encode(data.lng, data.lat) : '',
         score: 5.00,
         soldCount: 0,

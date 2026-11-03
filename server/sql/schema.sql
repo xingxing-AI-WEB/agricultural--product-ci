@@ -177,6 +177,12 @@ CREATE TABLE IF NOT EXISTS `orders` (
   `delivery_fee`   BIGINT NOT NULL DEFAULT 0 COMMENT '快递费（分），满额包邮为 0',
   `parent_order_no` VARCHAR(32) NOT NULL DEFAULT '' COMMENT '拆单父单号（预留）',
   `inviter_user_id` INT NOT NULL DEFAULT 0 COMMENT '邀请人快照（佣金冻结/解冻用）',
+  -- 跨端一致性（2026-11-03）
+  `version`              INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次状态变更 +1',
+  `status_before_refund` TINYINT NOT NULL DEFAULT -1 COMMENT '进入售后(5)时定格的退款前状态；驳回/退款失败只能回退到它',
+  `discount_fen`         BIGINT NOT NULL DEFAULT 0 COMMENT '平台优惠（券/活动），本期恒 0',
+  `deduct_fen`           BIGINT NOT NULL DEFAULT 0 COMMENT '自购抵扣（佣金池抵扣，只抵货款不抵运费）',
+  `discount_detail`      JSON NULL COMMENT '金额构成明细：{lines:[{skuId,qty,amountFen,rateBp,deductFen}]}',
   PRIMARY KEY (`order_no`),
   KEY `idx_user_status` (`user_id`, `status`),
   KEY `idx_create_time` (`create_time`),
@@ -197,6 +203,8 @@ CREATE TABLE IF NOT EXISTS `order_items` (
   `farmer_id`     INT NOT NULL,
   `farmer_name`   VARCHAR(128) NOT NULL DEFAULT '',
   `farmer_income` BIGINT NOT NULL DEFAULT 0 COMMENT '农户到手（分，结算口径）',
+  -- 跨端一致性（2026-11-03）：明细行落门店快照，订单归属门店不能只靠主表判（串单 R13）
+  `shop_id`       INT NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
   KEY `idx_order` (`order_no`),
   KEY `idx_farmer` (`farmer_id`),
@@ -475,6 +483,13 @@ CREATE TABLE IF NOT EXISTS `freight_templates` (
 
 CREATE TABLE IF NOT EXISTS `shops` (
   `shop_id`           INT NOT NULL,
+  /*
+   * 跨端一致性（2026-11-03）：农户即商家 —— 一家农户只能开一家店，1:1。
+   * NULL = 该店尚未关联农户（入驻审核中）；uk_farmer 允许多个 NULL，
+   * 但禁止两家店挂同一个农户。商品表的 farmer_id 必须与本列一致，
+   * 否则就是「农户 A 供货、门店 B 卖货」，结算与助残溯源全部对不上。
+   */
+  `farmer_id`         INT NULL DEFAULT NULL COMMENT '归属农户（农户即商家，1:1）',
   `name`              VARCHAR(128) NOT NULL,
   `owner_user_id`     INT NOT NULL DEFAULT 0,
   `shop_type`         TINYINT NOT NULL DEFAULT 1 COMMENT '1 社区水果店/2 便利店/3 农场直供点/4 纯自提点',
@@ -504,10 +519,11 @@ CREATE TABLE IF NOT EXISTS `shops` (
   `sold_count`        INT NOT NULL DEFAULT 0,
   `create_time`       VARCHAR(32) NOT NULL DEFAULT '',
   PRIMARY KEY (`shop_id`),
+  UNIQUE KEY `uk_farmer` (`farmer_id`) COMMENT '一家农户只能开一家店（NULL 不参与唯一）',
   KEY `idx_geo` (`geo_hash`),
   KEY `idx_agent` (`agent_id`),
   KEY `idx_status` (`status`)
-) ENGINE=InnoDB COMMENT='商家/店铺（发货方，全国快递）';
+) ENGINE=InnoDB COMMENT='商家/店铺（发货方，全国快递；farmer_id 表达「农户即商家」）';
 
 -- ---------------------------------------------------------------- 新表：区域代理人
 CREATE TABLE IF NOT EXISTS `agents` (
@@ -906,3 +922,40 @@ CREATE TABLE IF NOT EXISTS `medals` (
   UNIQUE KEY `uk_holder_code` (`holder_key`, `code`),
   KEY `idx_code` (`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='勋章点亮记录：同一持有者同一勋章仅一次';
+
+-- ==================================================================
+-- 跨端数据一致性（2026-11-03）
+-- 这三张表/字段是「三端状态一致」的证据链，缺了就只能靠三端各说各话：
+--   order_status_log    每次状态变更留痕（谁、从哪端、从什么状态到什么状态）
+--   stock_rollback_log  取消/退款的库存回滚流水（唯一键保证回滚幂等，防重复加库存超卖）
+--   orders.version      乐观锁：并发状态变更只有一次能成功，不会互覆写
+--   orders.status_before_refund  进入售后时定格的状态，驳回只能回退到它
+-- ==================================================================
+
+CREATE TABLE IF NOT EXISTS `order_status_log` (
+  `id`          BIGINT NOT NULL AUTO_INCREMENT,
+  `order_no`    VARCHAR(32) NOT NULL,
+  `from_status` TINYINT NOT NULL DEFAULT -1 COMMENT '-1 表示订单创建',
+  `to_status`   TINYINT NOT NULL,
+  `trigger_end` VARCHAR(16) NOT NULL DEFAULT '' COMMENT 'MP 小程序 / MERCHANT 商家端 / OPS 运营端 / SYSTEM',
+  `operator_id` INT NOT NULL DEFAULT 0,
+  `biz_seq`     VARCHAR(64) NOT NULL DEFAULT '' COMMENT '关联支付/退款单号',
+  `remark`      VARCHAR(255) NOT NULL DEFAULT '',
+  `created_at`  VARCHAR(32) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  KEY `idx_order` (`order_no`),
+  KEY `idx_to` (`to_status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单状态流水：跨端一致性的第一证据';
+
+CREATE TABLE IF NOT EXISTS `stock_rollback_log` (
+  `id`       BIGINT NOT NULL AUTO_INCREMENT,
+  `order_no` VARCHAR(32) NOT NULL,
+  `goods_id` INT NOT NULL DEFAULT 0,
+  `sku_id`   INT NOT NULL DEFAULT 0,
+  `qty`      INT NOT NULL DEFAULT 0,
+  `reason`   VARCHAR(32) NOT NULL DEFAULT '' COMMENT 'cancel 主动取消 / timeout 超时取消 / refund 退款',
+  `created_at` VARCHAR(32) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_order_goods` (`order_no`, `goods_id`, `sku_id`, `reason`),
+  KEY `idx_order` (`order_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='库存回滚流水：唯一键保证同一单同一原因只回滚一次';

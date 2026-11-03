@@ -65,6 +65,13 @@ const FARMERS = [
   { farmerId: 20, name: '彭哥豆坊', region: '湖南长沙', village: '金星中路社区', regionFull: '湖南长沙·金星中路社区', disabilityType: '视力', businessType: '加工', certStatus: 1, incomeTotal: 156000, phone: '13899910006', idCardNo: '430104198203150020', disabilityCardNo: 'CJ43010000020', story: '彭哥的视力一年不如一年，磨豆子却从没停过。凌晨三点泡豆、五点开磨，一锅豆浆滤三遍——他看不见浓度，就靠听声、闻香、摸温度。街坊说，金星的早晨是从他这一锅豆香开始的。' },
   { farmerId: 21, name: '唐婶农家蛋铺', region: '湖南长沙', village: '梅溪湖社区', regionFull: '湖南长沙·梅溪湖社区', disabilityType: '听力', businessType: '养殖', certStatus: 1, incomeTotal: 214000, phone: '13899910007', idCardNo: '430104197506200021', disabilityCardNo: 'CJ43010000021', story: '唐婶听不见鸡叫，却知道哪只鸡今天要下蛋。她在梅溪湖边租了半亩林地散养土鸡，鸡粪还田种西红柿。顾客说她的鸡蛋蛋黄能立起来——她笑着摆手，只说自己起得比鸡早。' },
   { farmerId: 22, name: '蒋叔瓜果摊', region: '湖南长沙', village: '观沙岭社区', regionFull: '湖南长沙·观沙岭社区', disabilityType: '肢体', businessType: '种植', certStatus: 1, incomeTotal: 192000, phone: '13899910008', idCardNo: '430104196911080022', disabilityCardNo: 'CJ43010000022', story: '蒋叔的左腿是小儿麻痹留下的，搬一箱西瓜要分两次。他在观沙岭摆摊十八年，挑瓜只用一只手拍——拍三下、听回声，从没失手。三伏天最热的时候，他给路过的环卫工留着一桶凉茶。' },
+  /*
+   * 23 / 24：给「待审核门店」（shop 13）与「缺坐标门店」（shop 14）配的农户主体。
+   * 跨端一致性（2026-11-03）：农户即商家 —— 每一家店都必须有且只有一个农户，
+   * 这两家此前是种子里仅存的「有店无农户」，会让新装环境一上来就在 R31 上命中。
+   */
+  { farmerId: 23, name: '杨姐鲜果篮', region: '湖南长沙', village: '洋湖街道社区', regionFull: '湖南长沙·洋湖街道社区', disabilityType: '肢体', businessType: '种植', certStatus: 0, incomeTotal: 86000, phone: '13899910009', idCardNo: '430104198506060023', disabilityCardNo: 'CJ43010000023', story: '杨姐出过一次车祸，右腿落下残疾，走远路要歇好几回。她在洋湖租下一间小门面卖水果，货架特意做矮了一截——坐着也够得着。店还在审核，她每天照样六点开门，说先把货备齐，别让审核通过了却没东西卖。' },
+  { farmerId: 24, name: '望城蔬菜公社', region: '湖南长沙', village: '月亮岛街道', regionFull: '湖南长沙·月亮岛街道', disabilityType: '言语', businessType: '种植', certStatus: 1, incomeTotal: 132000, phone: '13899910010', idCardNo: '430104197203070024', disabilityCardNo: 'CJ43010000024', story: '公社里七户人家，四户有残疾人。老周说不清楚话，就用本子写：今天几筐、送到哪、谁家地里该浇水。他把本子翻给收购商看，一页页都是账。菜是早上摘的，人是天亮就下地的。' },
 ];
 
 // v0.4 社区电商：商家/门店（社区水果店 + 农场直供点 + 自提点）
@@ -94,9 +101,10 @@ const SHOPS = [
   { shopId: 11, farmerId: 21, name: '好邻居便利店·梅溪湖店', shopType: 2, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区梅溪湖街道枫林三路 32 号', lng: 112.9481, lat: 28.1873, businessHours: '07:00-23:00', avgPrepareMin: 12, platformRate: 0.0600, status: 1 },
   { shopId: 12, farmerId: 22, name: '果鲜生·观沙岭店', shopType: 1, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区观沙岭路 66 号', lng: 112.9481, lat: 28.1819, businessHours: '07:00-22:00', avgPrepareMin: 15, platformRate: 0.0700, status: 1 },
   // 13 待审核门店：演示「入驻审核」流程，运营在门店管理页通过 / 驳回
-  { shopId: 13, name: '鲜果篮·洋湖店', shopType: 1, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区洋湖街道先导路 88 号', lng: 112.9461, lat: 28.1460, businessHours: '08:00-22:00', avgPrepareMin: 18, platformRate: 0.0600, status: 0 },
+  // farmerId 23：待审核的店同样必须有农户主体（农户即商家，1:1）
+  { shopId: 13, farmerId: 23, name: '鲜果篮·洋湖店', shopType: 1, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区洋湖街道先导路 88 号', lng: 112.9461, lat: 28.1460, businessHours: '08:00-22:00', avgPrepareMin: 18, platformRate: 0.0600, status: 0 },
   // 14 缺坐标门店：演示「批量刷新坐标」与「坐标缺失」过滤
-  { shopId: 14, name: '蔬菜公社·望城直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '望城区', address: '望城区月亮岛街道办', lng: 0, lat: 0, businessHours: '07:00-19:00', avgPrepareMin: 25, platformRate: 0.0600, status: 1 },
+  { shopId: 14, farmerId: 24, name: '蔬菜公社·望城直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '望城区', address: '望城区月亮岛街道办', lng: 0, lat: 0, businessHours: '07:00-19:00', avgPrepareMin: 25, platformRate: 0.0600, status: 1 },
   // 15–18 批次 G：4 位故事视频供货人的社区直供点（shopId = farmerId，与 1–8 同规则）
   { shopId: 15, farmerId: 15, name: '土家秀妈小灶·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区咸嘉湖街道枫香坡村直供点', lng: 112.938, lat: 28.205, businessHours: '08:00-19:00', avgPrepareMin: 30, platformRate: 0.0600, status: 1 },
   { shopId: 16, farmerId: 16, name: '单手强哥农家院·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '天心区', address: '天心区桂花坪楠木桥村直供点', lng: 112.982, lat: 28.108, businessHours: '08:00-19:00', avgPrepareMin: 30, platformRate: 0.0600, status: 1 },
@@ -849,6 +857,9 @@ function buildSeed() {
     certificates: [],
     // 勋章（批次 G）：点亮记录，medal.js 幂等授予
     medals: [],
+    // 跨端一致性（2026-11-03）：状态流水 / 库存回滚流水
+    orderStatusLogs: [],
+    stockRollbackLogs: [],
     roles: ROLES,
     adminUsers: ADMIN_USERS,
     orders: orders,

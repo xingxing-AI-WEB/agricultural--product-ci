@@ -11,7 +11,35 @@ const config = require('../config');
 const distribute = require('../distribute');
 const settlementSnapshot = require('../settlementSnapshot');
 const settlementConfig = require('../settlementConfig');
+const orderState = require('../orderState');
 const { bizError } = require('../http');
+
+/**
+ * 凭证图片归一化 + 临时路径拦截（纵深防御）
+ * 背景：小程序 wx.chooseMedia 返回的是临时路径（真机 wxfile://tmp_xxx，
+ *       开发者工具 http://tmp/xxx.png），该路径在运营端 Web 上必然打不开。
+ *       小程序端已改为「选图即上传换永久 URL」，但老版本客户端 / 其它入口
+ *       仍可能把临时路径直接提交进来。这里在服务端兜底拦截，避免脏 URL 落库。
+ */
+function normalizeImages(input) {
+  const arr = Array.isArray(input) ? input : (input ? [input] : []);
+  if (arr.length > 6) throw bizError(40002, '凭证图片最多 6 张');
+  const out = [];
+  for (let i = 0; i < arr.length; i++) {
+    const raw = String(arr[i] == null ? '' : arr[i]).trim();
+    if (!raw) continue;
+    // 临时文件系统路径：wxfile://tmp_xxx.png / http://tmp/xxx.png / file:///tmp/...
+    if (/^wxfile:\/\//i.test(raw) || /^file:\/\//i.test(raw) ||
+        /^https?:\/\/tmp[:/]/i.test(raw) || /\/tmp\//i.test(raw)) {
+      throw bizError(40002, '凭证图片未上传成功（临时路径无法在后台查看），请重新选择图片');
+    }
+    if (!/^https?:\/\//i.test(raw) && raw.charAt(0) !== '/') {
+      throw bizError(40002, '凭证图片地址不合法，请重新上传');
+    }
+    if (out.indexOf(raw) === -1) out.push(raw);
+  }
+  return out;
+}
 
 /** 购物车行：附带实时价格 / 库存 / 失效标记 */
 function cartRow(d, item) {
@@ -299,11 +327,31 @@ module.exports = {
           : '请选择快递配送');
       }
 
-      // 快递必须要收货地址
-      const addr = ctx.d.addresses.filter(function (a) {
-        return a.userId === ctx.user.userId && String(a.addressId) === String(q.addressId);
-      })[0] || ctx.d.addresses.filter(function (a) { return a.userId === ctx.user.userId; })[0];
-      if (!addr) throw bizError(40003, '快递配送需要收货地址，请先添加');
+      /*
+       * 快递必须要收货地址。
+       *
+       * 这里原来是「按 addressId 找」找不到就 `||` 回落到「该用户任意第一个地址」——
+       * 静默兜底比报错危险得多：用户明明选了公司地址，只要 addressId 传错、
+       * 地址被删、或跨端会话串了，单就下在了家里那个早已作废的旧地址上，
+       * 页面还照样显示「下单成功」。货发出去才发现，属于典型客诉 + 资损。
+       *
+       * 改法：显式传了 addressId 就必须命中，命中不了直接报错让前端重新选；
+       *      只有「压根没传」时才回落到默认地址。
+       */
+      const ownAddresses = ctx.d.addresses.filter(function (a) {
+        return Number(a.userId) === Number(ctx.user.userId);
+      });
+      const askedAddressId = String(q.addressId === undefined || q.addressId === null ? '' : q.addressId).trim();
+      let addr;
+      if (askedAddressId) {
+        addr = ownAddresses.filter(function (a) {
+          return String(a.addressId) === askedAddressId;
+        })[0];
+        if (!addr) throw bizError(40003, '收货地址不存在或已删除，请重新选择');
+      } else {
+        addr = ownAddresses.filter(function (a) { return Number(a.isDefault) === 1; })[0] || ownAddresses[0];
+        if (!addr) throw bizError(40003, '快递配送需要收货地址，请先添加');
+      }
 
       const items = [];
       for (let i = 0; i < q.items.length; i++) {
@@ -346,10 +394,29 @@ module.exports = {
 
       const totalAmount = items.reduce(function (s, i) { return s + i.price * i.qty; }, 0);
 
+      /*
+       * 跨端一致性（2026-11-03）：订单归属门店必须与其商品归属门店一致。
+       * 改造前直接用前端传的 q.shopId，与商品实际归属脱节，会出现
+       * 「订单挂 A 店、商品挂 B 店」——商家端因此能看到非本店订单（串单/越权），
+       * 门店维度的 GMV、结算、库存也全部算错。这里以商品为准，前端传值只做交叉校验。
+       */
+      const askedShopId = Number(q.shopId || 0);
+      const goodsShopIds = [];
+      items.forEach(function (it) {
+        const g = rules.findGoods(it.goodsId);
+        const sid = Number((g && g.shopId) || 0);
+        if (goodsShopIds.indexOf(sid) === -1) goodsShopIds.push(sid);
+      });
+      if (goodsShopIds.length > 1) throw bizError(40008, '暂不支持跨门店合并下单，请按门店分开结算');
+      if (askedShopId && goodsShopIds.length && goodsShopIds[0] !== askedShopId) {
+        throw bizError(40008, '订单门店与商品门店不一致，请刷新后重试');
+      }
+      const finalShopId = goodsShopIds.length ? goodsShopIds[0] : askedShopId;
+
       // 批次 4 履约校验：店铺、快递能力、商品限制、起送价（服务端唯一口径）。
       // 全国快递不看坐标不算距离 —— q.lng/lat 不再参与任何判断，坐标造假失去意义。
       const fulfillCtx = fulfill.checkFulfill(ctx, {
-        shopId: q.shopId,
+        shopId: finalShopId,
         fulfillType: fulfillType,
         goodsAmountFen: totalAmount,
         items: items,
@@ -384,7 +451,14 @@ module.exports = {
         totalAmount: totalAmount,
         freightAmount: freightAmount,
         payAmount: payAmount,
-        // 自购抵扣额（0 = 非自购或佣金池未配置）
+        /*
+         * 金额构成固化（跨端一致性 2026-11-03）：
+         * 恒等式 payAmount = totalAmount + freightAmount - discountFen - deductFen
+         * 三项全部落库，运营端/商家端/小程序三端读数才对得上，对账 SQL（R6）才闭环。
+         *   discountFen 平台优惠（券/活动，本期恒 0，字段预留）
+         *   deductFen   自购抵扣（佣金池抵扣，只抵货款不抵运费）
+         */
+        discountFen: 0,
         deductFen: settlePlan.deductFen,
         selfBuy: settlePlan.selfBuy,
         remark: q.remark || '',
@@ -395,15 +469,20 @@ module.exports = {
         refund: null,
         items: items,
         // 批次 4 快递履约字段
-        shopId: Number(q.shopId),
+        shopId: Number(finalShopId),
         fulfillType: fulfillType,
         deliverTime: null,
         deliveryFee: freightAmount,
         parentOrderNo: '',
         // v0.4 一级分销：邀请人快照（下单时定格，避免后续关系变更影响已成立订单）
         inviterUserId: ctx.user.inviterUserId || 0,
+        // 跨端一致性（2026-11-03）：乐观锁版本号 + 退款前状态快照（-1 表示未进入过售后）
+        version: 1,
+        statusBeforeRefund: -1,
       };
       ctx.d.orders.unshift(order);
+      // 状态流水：订单创建（from = -1），后续每次迁移由 orderState.transition 补写
+      orderState.logCreated(ctx, order, ctx.user.userId);
       // 结算快照：把成交那一刻的分账口径（命中链 + 三科目金额 + T+N + 自购抵扣）整体定格
       settlementSnapshot.record(ctx.d, order, settlePlan);
       if (q.idempotentKey) ctx.d.idempotents[q.idempotentKey] = order.orderNo;
@@ -436,8 +515,29 @@ module.exports = {
       const o = rules.findOrder(ctx.q.orderNo);
       if (!o || o.userId !== ctx.user.userId) throw bizError(40403, '订单不存在');
       if (o.status !== 0) throw bizError(40006, '订单状态已变更，请刷新后重试');
-      o.status = 1;
+      /*
+       * 状态迁移走状态机：写流水 + version 自增（乐观锁）。
+       * 改造前这里直接 o.status = 1，运营端/商家端刷新时序不同就会看到不一致，
+       * 且并发支付回调会互覆写。
+       */
+      orderState.transition(ctx, o, orderState.STATUS.WAIT_SHIP, {
+        triggerEnd: 'MP', operatorId: ctx.user.userId, remark: '支付成功',
+      });
       o.payTime = Date.now();
+      /*
+       * 资金台账：支付成功即入账（+1，含运费）。
+       * 分账点（确认收货 + T+N）只拆科目（shop_settle / platform_fee），
+       * 不再重复写 order_in —— settlementEngine.settle 已加幂等兜底。
+       * 这样「已支付订单必有入账流水」（R22）在待发货阶段就成立，
+       * 不用等 T+N 才能对账。
+       */
+      const settlementEngine = require('../settlementEngine');
+      settlementEngine.appendLedger(ctx.d, {
+        bizType: 'order_in', orderNo: o.orderNo, shopId: Number(o.shopId || 0),
+        userId: Number(o.userId || 0), direction: 1, amountFen: Number(o.payAmount || 0),
+        remark: '支付入账：实付 ¥' + (Number(o.payAmount || 0) / 100).toFixed(2) +
+          '（含运费 ¥' + (Number(o.freightAmount || 0) / 100).toFixed(2) + '）',
+      });
       /*
        * 支付成功即自动成为爱心推广员（幂等：已有身份不重建）。
        * 退款不回收身份 —— 退款链路不碰 distributors，身份一次获得长期有效。
@@ -462,10 +562,14 @@ module.exports = {
       const o = rules.findOrder(ctx.q.orderNo);
       if (!o || o.userId !== ctx.user.userId) throw bizError(40403, '订单不存在');
       if (o.status !== 0) throw bizError(40006, '仅待付款订单可取消');
-      o.status = 4;
+      // 先落回滚流水再真正加库存：重复点击/重试只回滚一次（唯一键幂等）
+      const todo = require('../stockRollback').plan(ctx.d, o.orderNo, o.items, 'cancel');
+      orderState.transition(ctx, o, orderState.STATUS.CLOSED, {
+        triggerEnd: 'MP', operatorId: ctx.user.userId, remark: '用户取消订单',
+      });
       o.cancelTime = Date.now();
       // 释放库存：数据库原子加回
-      return require('../store').releaseStock(o.items).then(function () {
+      return (todo.length ? require('../store').releaseStock(todo) : Promise.resolve()).then(function () {
         ctx.save();
         return { orderNo: o.orderNo, status: o.status };
       });
@@ -480,19 +584,34 @@ module.exports = {
       if (!o || o.userId !== ctx.user.userId) throw bizError(40403, '订单不存在');
       if (o.status !== 3) throw bizError(40006, '仅已完成订单可申请售后');
       if (!q.reason) throw bizError(40007, '请选择退款原因');
+      const images = normalizeImages(q.images);
+      const refundNo = 'RF' + util.genOrderNo();
       o.refund = {
-        refundNo: 'RF' + util.genOrderNo(),
+        refundNo: refundNo,
         reason: q.reason,
         desc: q.desc || '',
-        images: q.images || [],
+        images: images,
         amount: o.payAmount, // 仅退款，本期全额（Q15）
         status: 1, // 1 待审核 / 3 已退款
         applyTime: util.formatTime(Date.now()),
         applyAt: Date.now(),
+        /*
+         * 审核留痕字段（跨端一致性 2026-11-03）：
+         * 改造前只有 status，运营端审完不知道是谁、什么时候、为什么驳回，
+         * 出争议时没有任何证据；同时缺渠道退款单号，无法证明钱真退了。
+         */
+        auditorId: 0,
+        auditAt: null,
+        rejectReason: '',
+        channelRefundNo: '',
+        refundedAt: null,
       };
-      o.status = 5;
+      orderState.transition(ctx, o, orderState.STATUS.AFTER_SALE, {
+        triggerEnd: 'MP', operatorId: ctx.user.userId, bizSeq: refundNo,
+        remark: '申请仅退款：' + q.reason,
+      });
       ctx.save();
-      return { orderNo: o.orderNo, status: o.status, refundNo: o.refund.refundNo };
+      return { orderNo: o.orderNo, status: o.status, refundNo: refundNo };
     },
   },
 };

@@ -8,6 +8,7 @@
     "start": "node src/app.js",
     "dev": "node src/app.js",
     "smoke": "node tools/smoke_api.js",
+    "smoke:consistency": "node tools/smoke_consistency.js",
     "smoke:admin": "node tools/smoke_admin.js",
     "smoke:mysql": "node tools/smoke_mysql.js",
     "setup:mysql": "node tools/setup_mysql.js",

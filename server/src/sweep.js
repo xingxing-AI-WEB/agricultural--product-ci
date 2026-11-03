@@ -15,6 +15,8 @@ const rules = require('./rules');
 const util = require('./util');
 const fulfill = require('./fulfill');
 const notify = require('./notify');
+const orderState = require('./orderState');
+const stockRollback = require('./stockRollback');
 
 const AUTO_SHIP_AFTER_MS = 60 * 1000;
 const AUTO_CERT_APPROVE_AFTER_MS = 20 * 1000;
@@ -41,7 +43,9 @@ let pendingRelease = [];
 function mockAccept(d, order) {
   const TYPE = fulfill.TYPE;
   const now = Date.now();
-  order.status = 2;
+  orderState.transition({ d: d }, order, orderState.STATUS.WAIT_RECEIVE, {
+    triggerEnd: 'SYSTEM', operatorId: 0, remark: '演示自动发货',
+  });
   if (Number(order.fulfillType) === TYPE.PICKUP) {
     // 自提已下线（批次 4）：此处仅剩历史枚举兜底，不应再产生新单
     pushMessage(d, order.userId, 'order', '订单状态更新', '订单 ' + order.orderNo + ' 已接单。');
@@ -79,9 +83,13 @@ function sweepOrdersAndCert(d, now) {
 
   d.orders.forEach(function (o) {
     if (o.status === 0 && now - o.createTime >= rules.CONST.ORDER_TIMEOUT_MS) {
-      o.status = 4;
+      // 先落回滚流水再去释放：多个实例同时扫到这一单时，只有先写到的那次真正加库存
+      const todo = stockRollback.plan(d, o.orderNo, o.items, 'timeout');
+      if (todo.length) pendingRelease.push(todo);
+      orderState.transition({ d: d }, o, orderState.STATUS.CLOSED, {
+        triggerEnd: 'SYSTEM', operatorId: 0, remark: '超过 15 分钟未支付，系统自动取消',
+      });
       o.cancelTime = o.createTime + rules.CONST.ORDER_TIMEOUT_MS;
-      pendingRelease.push(o.items); // 库存在提交前统一原子释放
       o._cancelReason = 'timeout';
       pushMessage(d, o.userId, 'order', '订单已自动取消', '订单 ' + o.orderNo + ' 超过 15 分钟未支付，已自动取消并释放库存。');
       changed = true;

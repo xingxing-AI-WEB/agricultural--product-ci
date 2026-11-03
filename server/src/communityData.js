@@ -67,7 +67,21 @@ function plan(d) {
 
   const haveShop = {};
   (d.shops || []).forEach(function (s) { haveShop[Number(s.shopId)] = true; });
-  const shopsMissing = seedShops.filter(function (s) { return !haveShop[Number(s.shopId)]; });
+
+  /*
+   * 只补「有商品挂靠」的门店，不补空壳。
+   * 跨端一致性（2026-11-03）：原实现把 seed 里定义的门店全量补齐，
+   * 于是运营在后台删掉一家空壳店（或按「农户即商家」把门店收敛到 8 家）后，
+   * 服务一重启这 10 家空壳就被悄悄补回来 —— 数据永远清不干净，
+   * 「门店数」与「农户数」也永远对不上。
+   * 门店存在的意义是「有货可发」，没有商品的店没有补齐价值。
+   */
+  const neededShopId = {};
+  (d.goods || []).forEach(function (g) {
+    const sid = Number(g.shopId || 0);
+    if (sid > 0 && !haveShop[sid]) neededShopId[sid] = true;
+  });
+  const shopsMissing = seedShops.filter(function (s) { return neededShopId[Number(s.shopId)]; });
 
   const haveGoods = {};
   (d.goods || []).forEach(function (g) { haveGoods[Number(g.goodsId)] = true; });

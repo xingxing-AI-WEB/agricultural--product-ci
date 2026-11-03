@@ -13,6 +13,7 @@
 const rules = require('../rules');
 const fulfill = require('../fulfill');
 const distribute = require('../distribute');
+const orderState = require('../orderState');
 const { bizError } = require('../http');
 
 const TYPE = fulfill.TYPE;
@@ -65,7 +66,9 @@ module.exports = {
       const o = rules.findOrder(ctx.q.orderNo);
       if (!o || o.userId !== ctx.user.userId) throw bizError(40403, '订单不存在');
       if (o.status !== 2) throw bizError(40006, '仅待收货订单可确认收货');
-      o.status = 3;
+      orderState.transition(ctx, o, orderState.STATUS.DONE, {
+        triggerEnd: 'MP', operatorId: ctx.user.userId, remark: '用户确认收货',
+      });
       o.receiveTime = Date.now();
       o.finishTime = Date.now();
       o.deliverTime = o.deliverTime || o.receiveTime;

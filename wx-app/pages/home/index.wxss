@@ -822,3 +822,30 @@
   color: #A8A294;
   text-align: center;
 }
+
+/* ------------------------------------------------------------
+ * 每日暖心到账横幅
+ * 静默登录下用户不知道「自己已经有账号了」，爱心值突然多出来会以为是算错。
+ * 用顶部浮层而不是 toast：toast 超 14 字就截断，且一闪而过根本看不清。
+ * ---------------------------------------------------------- */
+.stay-tip {
+  position: fixed;
+  left: 24rpx;
+  right: 24rpx;
+  /* 全屏故事没有 nav-bar，避开状态栏与右上角胶囊 */
+  top: calc(env(safe-area-inset-top) + 100rpx);
+  z-index: 90;
+  padding: 18rpx 28rpx;
+  border-radius: 20rpx;
+  background: rgba(38, 35, 30, 0.86);
+  border: 2rpx solid rgba(185, 210, 198, 0.38);
+  box-shadow: 0 6rpx 24rpx rgba(0, 0, 0, 0.28);
+}
+
+.stay-tip-t {
+  display: block;
+  font-size: 26rpx;
+  line-height: 1.5;
+  color: #EDEFE9;
+  text-align: center;
+}

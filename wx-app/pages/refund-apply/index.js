@@ -61,16 +61,64 @@ Page({
     this.setData({ desc: e.detail.value });
   },
 
+  /**
+   * 选图 → 立刻上传换回永久 URL
+   *
+   * 改造前这里直接把 wx.chooseMedia 的 tempFilePath 存进 images 并提交，
+   * 那个路径只在本次会话有效：运营端审核时打不开，用户重开小程序也失效。
+   * 现在读成 base64 上传，用服务端返回的永久 URL 覆盖，上传失败的图不进列表。
+   */
   onChooseImage: function () {
     const self = this;
+    const room = 3 - this.data.images.length;
+    if (room <= 0) {
+      wx.showToast({ title: '最多 3 张', icon: 'none' });
+      return;
+    }
     wx.chooseMedia({
-      count: 3 - this.data.images.length,
+      count: room,
       mediaType: ['image'],
       sourceType: ['album', 'camera'],
+      sizeType: ['compressed'],
       success: function (res) {
-        const paths = (res.tempFiles || []).map(function (f) { return f.tempFilePath; });
-        self.setData({ images: self.data.images.concat(paths).slice(0, 3) });
+        const files = res.tempFiles || [];
+        wx.showLoading({ title: '上传凭证', mask: true });
+        const tasks = files.map(function (f) {
+          return self.uploadOne(f.tempFilePath);
+        });
+        Promise.all(tasks)
+          .then(function (urls) {
+            wx.hideLoading();
+            const okUrls = urls.filter(Boolean);
+            if (!okUrls.length) {
+              wx.showToast({ title: '凭证上传失败，请重试', icon: 'none' });
+              return;
+            }
+            self.setData({ images: self.data.images.concat(okUrls).slice(0, 3) });
+          })
+          .catch(function () {
+            wx.hideLoading();
+            wx.showToast({ title: '凭证上传失败，请重试', icon: 'none' });
+          });
       },
+    });
+  },
+
+  /** 单张：读 base64 → 上传 → 返回永久 URL（失败返回 null） */
+  uploadOne: function (tempPath) {
+    return new Promise(function (resolve) {
+      const fs = wx.getFileSystemManager();
+      fs.readFile({
+        filePath: tempPath,
+        encoding: 'base64',
+        success: function (r) {
+          const ext = (String(tempPath).split('.').pop() || 'jpg').toLowerCase();
+          api.uploadImage({ scene: 'refund', data: r.data, ext: ext })
+            .then(function (res) { resolve(res && res.url ? res.url : null); })
+            .catch(function () { resolve(null); });
+        },
+        fail: function () { resolve(null); },
+      });
     });
   },
 

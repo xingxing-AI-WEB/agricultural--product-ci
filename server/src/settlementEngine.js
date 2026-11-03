@@ -157,12 +157,18 @@ function settle(d, snap, order, ts) {
   const shop = shopOf(d, snap.shopId);
   const shopName = shop ? shop.name : '门店' + snap.shopId;
 
-  appendLedger(d, {
-    bizType: 'order_in', orderNo: snap.orderNo, shopId: snap.shopId,
-    direction: 1, amountFen: amountFen,
-    remark: '分账收单入账：实付 ¥' + (amountFen / 100).toFixed(2) + '（不含运费）',
-    createTime: ts,
-  });
+  /*
+   * 收单行在支付回调时已写过（见 mp.trade.js pay），这里只在缺失时补写：
+   * 分账点不再重复入账，否则同一笔单在台账里出现两次收入，余额虚增。
+   */
+  if (!hasLedger(d, snap.orderNo, 'order_in')) {
+    appendLedger(d, {
+      bizType: 'order_in', orderNo: snap.orderNo, shopId: snap.shopId,
+      direction: 1, amountFen: amountFen,
+      remark: '分账收单入账：实付 ¥' + (amountFen / 100).toFixed(2) + '（不含运费）',
+      createTime: ts,
+    });
+  }
   appendLedger(d, {
     bizType: 'shop_settle', orderNo: snap.orderNo, shopId: snap.shopId,
     direction: -1, amountFen: supplierFen,
@@ -245,13 +251,19 @@ function reverse(d, order) {
     return row ? Number(row.id) : 0;
   };
 
+  /*
+   * 出账金额必须等于**当初入账的实付**（含运费），不是快照里的货款额：
+   * 用户付了多少就退多少，台账进出才净额为 0（对账 R18）。
+   */
+  const refundFen = Number(order && order.payAmount ? order.payAmount : amountFen);
+
   // 三行反向冲正：金额取反、方向取反、reverseOf 指原行
   const inId = findId('order_in');
   if (inId && !hasLedger(d, snap.orderNo, 'refund_out')) {
     appendLedger(d, {
       bizType: 'refund_out', orderNo: snap.orderNo, shopId: snap.shopId,
-      direction: -1, amountFen: amountFen, reverseOf: inId,
-      remark: '退款回冲：原路退回用户 ¥' + (amountFen / 100).toFixed(2) + '，冲正 id=' + inId,
+      direction: -1, amountFen: refundFen, reverseOf: inId,
+      remark: '退款回冲：原路退回用户 ¥' + (refundFen / 100).toFixed(2) + '，冲正 id=' + inId,
       createTime: ts,
     });
   }
@@ -303,6 +315,30 @@ function reverse(d, order) {
   snap.status = STATUS.REVERSED;
   snap.updateTime = ts;
   return { reversed: true, cash: true, reason: '已分账，按快照回冲' };
+}
+
+/**
+ * 保证「已退款订单必有一条出账流水」（对账 R2 / R18）
+ *
+ * reverse() 只在**已分账**时写 refund_out；未分账就退款的单（待发货/待收货阶段）
+ * 改造前一条台账都没有 —— 用户钱已付、订单已退，平台账户却没有出账记录，
+ * 对账必然断裂。这里在所有退款路径之后统一兜底，幂等（已有则不写）。
+ *
+ * @returns {object|null} 本次新写的台账行
+ */
+function ensureRefundOut(d, order) {
+  if (!order) return null;
+  if (hasLedger(d, order.orderNo, 'refund_out')) return null;
+  const inRow = ledgerOf(d).filter(function (r) {
+    return String(r.orderNo) === String(order.orderNo) && r.bizType === 'order_in';
+  })[0];
+  const fen = Number(order.payAmount || 0);
+  return appendLedger(d, {
+    bizType: 'refund_out', orderNo: order.orderNo, shopId: Number(order.shopId || 0),
+    userId: Number(order.userId || 0), direction: -1, amountFen: fen,
+    reverseOf: inRow ? Number(inRow.id) : 0,
+    remark: '退款出账：原路退回用户 ¥' + (fen / 100).toFixed(2),
+  });
 }
 
 /**
@@ -403,6 +439,7 @@ module.exports = {
   dueAt: dueAt,
   settle: settle,
   reverse: reverse,
+  ensureRefundOut: ensureRefundOut,
   runDue: runDue,
   listMerchantSettlements: listMerchantSettlements,
   merchantView: merchantView,

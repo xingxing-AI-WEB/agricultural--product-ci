@@ -104,6 +104,36 @@ module.exports = {
     },
   },
 
+  /**
+   * 售后凭证图上传（2026-11-03）
+   *
+   * 为什么要有这个接口：改造前 `refund-apply` 页面把 `wx.chooseMedia` 返回的
+   * **tempFilePath**（形如 http://tmp/xxx.png）直接塞进 images 提交，
+   * 那个路径只在本次小程序会话内有效 —— 运营端审核时打不开，
+   * 用户重开小程序后也失效，等于凭证白传。
+   *
+   * 这里复用头像那套 base64 落盘，返回**永久可访问 URL**；
+   * 小程序端必须先把本地临时文件读成 base64 传上来，用返回的 URL 覆盖临时路径。
+   */
+  'POST /api/mp/upload/image': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const q = ctx.q;
+      const scene = String(q.scene || 'refund');
+      if (scene !== 'refund') throw bizError(40002, '暂不支持该场景的图片上传');
+      const data = String(q.data || q.base64 || '');
+      if (!data) throw bizError(40002, '缺少图片内容');
+      // base64 体积 ≈ 原图 1.37 倍，前端已压到 ≤2MB，这里按 3MB 兜底
+      if (data.length > 3 * 1024 * 1024) throw bizError(40002, '图片过大（请压缩到 2MB 以内）');
+      const ext = String(q.ext || 'jpg').replace(/[^a-z0-9]/gi, '').slice(0, 5) || 'jpg';
+      const url = upload.saveImage(
+        scene + '-' + ctx.user.userId + '-' + Date.now() + '-' + Math.floor(Math.random() * 10000),
+        data, ext
+      );
+      return { url: url };
+    },
+  },
+
   /* ---------------- 收货地址 ---------------- */
   'GET /api/mp/address/list': {
     auth: 'mp',

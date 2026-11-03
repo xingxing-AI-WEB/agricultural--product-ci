@@ -13,6 +13,7 @@ const merchantScope = require('../../merchantScope');
 const rules = require('../../rules');
 const util = require('../../util');
 const fulfill = require('../../fulfill');
+const orderState = require('../../orderState');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
 
@@ -102,7 +103,11 @@ module.exports = {
       const now = Date.now();
       o.deliverTime = now;
       o.shipTime = now;
-      o.status = 2;
+      // 状态迁移走状态机：写流水 + version 自增；并发点发货只有一次能成功
+      orderState.transition(ctx, o, orderState.STATUS.WAIT_RECEIVE, {
+        triggerEnd: 'MERCHANT', operatorId: Number(ctx.admin.adminId || 0),
+        bizSeq: no, remark: '商家发货（' + company.slice(0, 32) + '）',
+      });
       o.express = {
         company: company.slice(0, 32),
         no: no,

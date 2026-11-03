@@ -50,6 +50,8 @@ Page({
   data: {
     loading: true,
     failed: false,
+    /** 每日暖心到账横幅文案（空串即不展示） */
+    stayTip: '',
     stories: [],
     total: 0,
     index: 0,
@@ -195,8 +197,15 @@ Page({
         // 该积分不可换零钱，只能捐赠/公益时长，提示里要说清楚。
         const stay = res && res.stay;
         if (stay && stay.granted && auth.isLogin()) {
-          const extra = stay.streakBonus > 0 ? '，连签再 +' + stay.streakBonus : '';
-          wx.showToast({ title: '每日暖心 +10 爱心值' + extra + '（仅可捐赠）', icon: 'none', duration: 2400 });
+          // 文案短一点：横幅宽度有限，「仅可捐赠」这句才是用户最容易误解的点
+          const tip = stay.streakBonus > 0
+            ? '每日暖心 +10，连签 7 天再 +' + stay.streakBonus
+            : '每日暖心 +10 爱心值';
+          self.setData({ stayTip: tip + '（可捐赠，不可换零钱）' });
+          if (self._stayTipTimer) clearTimeout(self._stayTipTimer);
+          self._stayTipTimer = setTimeout(function () {
+            self.setData({ stayTip: '' });
+          }, 4000);
         }
         self.setData(
           Object.assign(self.resetPlayer(), {
@@ -349,6 +358,14 @@ Page({
 
   onToggleMute: function () {
     this.setData({ videoMuted: !this.data.videoMuted });
+  },
+
+  /* ---------------- 每日暖心横幅 ---------------- */
+
+  /** 手动关掉「每日暖心」横幅 */
+  onCloseStayTip: function () {
+    if (this._stayTipTimer) clearTimeout(this._stayTipTimer);
+    this.setData({ stayTip: '' });
   },
 
   /* ---------------- 播放控件：清屏 / 暂停 / 进度条 ---------------- */

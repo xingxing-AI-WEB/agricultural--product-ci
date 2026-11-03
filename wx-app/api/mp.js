@@ -136,6 +136,13 @@ module.exports = {
   refundOrder: function (data) {
     return http.post('/api/mp/order/refund', data);
   },
+  /**
+   * 通用图片上传（base64）：把 wx.chooseMedia 的临时文件换成服务端永久 URL。
+   * 售后凭证必须走这里 —— 直接提交 tempFilePath 运营端打不开。
+   */
+  uploadImage: function (data) {
+    return http.post('/api/mp/upload/image', data);
+  },
 
   /* ---------------- 地址 ---------------- */
   getAddressList: function () {

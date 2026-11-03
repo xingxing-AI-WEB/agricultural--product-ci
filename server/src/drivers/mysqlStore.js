@@ -240,6 +240,15 @@ const SPECS = [
         delivery_fee: o.deliveryFee || 0,
         parent_order_no: o.parentOrderNo || '',
         inviter_user_id: o.inviterUserId || 0,
+        // 跨端一致性（2026-11-03）：乐观锁 / 退款前状态快照 / 金额构成固化
+        // 抵扣额不落库时，DB 里 pay_amount 与 total+运费 对不上，对账必然断裂。
+        // 恒等式（R6）：pay_amount = total_amount + delivery_fee - discount_fen - deduct_fen
+        //   discount_fen 平台优惠（券/活动，本期恒 0）
+        //   deduct_fen   自购抵扣（佣金池抵扣，只抵货款不抵运费）
+        version: Number(o.version || 0),
+        status_before_refund: o.statusBeforeRefund === undefined ? -1 : Number(o.statusBeforeRefund),
+        discount_fen: Number(o.discountFen || 0),
+        deduct_fen: Number(o.deductFen || 0),
       };
     },
     from: function (r) {
@@ -262,18 +271,34 @@ const SPECS = [
         deliveryFee: Number(r.delivery_fee),
         parentOrderNo: r.parent_order_no || '',
         inviterUserId: r.inviter_user_id || 0,
+        // 跨端一致性（2026-11-03）
+        version: Number(r.version || 0),
+        statusBeforeRefund: r.status_before_refund === undefined || r.status_before_refund === null
+          ? -1 : Number(r.status_before_refund),
+        discountFen: Number(r.discount_fen || 0),
+        deductFen: Number(r.deduct_fen || 0),
+        // 乐观锁：读到的版本号，写回时做 CAS 比对（见 writeEntity）。新单无此字段 → 直插
+        _versionLoaded: Number(r.version || 0),
       };
+    },
+    /** 乐观锁：写回前先按读到的 version 抢占，被别的实例改过则整单失败 */
+    cas: {
+      sql: 'UPDATE `orders` SET `version` = ? WHERE `order_no` = ? AND `version` = ?',
+      loadedField: '_versionLoaded',
     },
     /** 实体写回时顺带同步子表 */
     children: [
       {
         table: 'order_items',
-        columns: ['order_no', 'goods_id', 'sku_id', 'goods_name', 'spec', 'image', 'price', 'qty', 'farmer_id', 'farmer_name', 'farmer_income'],
+        // 明细行落门店快照：订单归属门店的判据（R13）不能只靠主表
+        columns: ['order_no', 'goods_id', 'sku_id', 'goods_name', 'spec', 'image', 'price', 'qty',
+          'farmer_id', 'farmer_name', 'farmer_income', 'shop_id'],
         keyColumn: 'order_no',
         rows: function (o) {
           return (o.items || []).map(function (it) {
             return [o.orderNo, it.goodsId, it.skuId, it.goodsName || '', it.spec || '', it.image || '',
-              it.price || 0, it.qty || 0, it.farmerId || 0, it.farmerName || '', it.farmerIncome || 0];
+              it.price || 0, it.qty || 0, it.farmerId || 0, it.farmerName || '', it.farmerIncome || 0,
+              Number(o.shopId || 0)];
           });
         },
       },
@@ -476,7 +501,18 @@ const SPECS = [
     collection: 'shops', table: 'shops', pk: 'shop_id',
     to: function (s) {
       return {
-        shop_id: s.shopId, name: s.name, owner_user_id: s.ownerUserId || 0, shop_type: s.shopType || 1,
+        shop_id: s.shopId,
+        /*
+         * 跨端一致性（2026-11-03）：农户即商家，一家店只能归属一个农户。
+         * 这一列此前**漏了映射**——seed.js 与 admin/shop.js 一直有 farmerId，
+         * 但写库时被丢掉，于是商品表上的 farmer_id 与 shop_id 各挂各的，
+         * 出现「农户 A 供货、门店 B 卖货」：结算给谁、助残溯源给谁都对不上。
+         * 未关联用 NULL（不是 0）：uk_farmer 唯一键允许多个 NULL，
+         * 但不允许两家店挂同一个农户 —— 1:1 由数据库保证。
+         */
+        farmer_id: s.farmerId === 0 || s.farmerId === undefined || s.farmerId === null
+          ? null : Number(s.farmerId),
+        name: s.name, owner_user_id: s.ownerUserId || 0, shop_type: s.shopType || 1,
         logo: s.logo || '', cover: JSON.stringify(s.cover || []), intro: s.intro || '', phone: s.phone || '',
         province: s.province || '', city: s.city || '', district: s.district || '', address: s.address || '',
         lng: s.lng || 0, lat: s.lat || 0, geo_hash: s.geoHash || '',
@@ -498,7 +534,9 @@ const SPECS = [
     },
     from: function (r) {
       return {
-        shopId: r.shop_id, name: r.name, ownerUserId: r.owner_user_id, shopType: r.shop_type,
+        shopId: r.shop_id,
+        farmerId: r.farmer_id === null || r.farmer_id === undefined ? null : Number(r.farmer_id),
+        name: r.name, ownerUserId: r.owner_user_id, shopType: r.shop_type,
         logo: r.logo, cover: parseJson(r.cover, []), intro: r.intro, phone: r.phone,
         province: r.province, city: r.city, district: r.district, address: r.address,
         lng: Number(r.lng), lat: Number(r.lat), geoHash: r.geo_hash,
@@ -1050,6 +1088,46 @@ const SPECS = [
       };
     },
   },
+  /*
+   * 跨端一致性（2026-11-03）新增两张只增表。
+   * order_status_log：状态变更流水，跨端不一致时用来定位「谁在何时把状态改成了什么」；
+   * stock_rollback_log：库存回滚流水，取消/退款回滚的幂等证据（防重复回滚导致库存虚增）。
+   * 两张表 id 均为 AUTO_INCREMENT，写回时不带 id（由数据库生成）。
+   */
+  {
+    collection: 'orderStatusLogs', table: 'order_status_log', pk: 'id',
+    to: function (l) {
+      return {
+        order_no: l.orderNo || '', from_status: Number(l.fromStatus),
+        to_status: Number(l.toStatus), trigger_end: l.triggerEnd || '',
+        operator_id: Number(l.operatorId || 0), biz_seq: l.bizSeq || '',
+        remark: l.remark || '', created_at: l.createdAt || '',
+      };
+    },
+    from: function (r) {
+      return {
+        id: Number(r.id), orderNo: r.order_no,
+        fromStatus: Number(r.from_status), toStatus: Number(r.to_status),
+        triggerEnd: r.trigger_end, operatorId: Number(r.operator_id),
+        bizSeq: r.biz_seq || '', remark: r.remark || '', createdAt: r.created_at,
+      };
+    },
+  },
+  {
+    collection: 'stockRollbackLogs', table: 'stock_rollback_log', pk: 'id',
+    to: function (s) {
+      return {
+        order_no: s.orderNo || '', goods_id: Number(s.goodsId || 0), sku_id: Number(s.skuId || 0),
+        qty: Number(s.qty || 0), reason: s.reason || '', created_at: s.createdAt || '',
+      };
+    },
+    from: function (r) {
+      return {
+        id: Number(r.id), orderNo: r.order_no, goodsId: Number(r.goods_id),
+        skuId: Number(r.sku_id), qty: Number(r.qty), reason: r.reason, createdAt: r.created_at,
+      };
+    },
+  },
 ];
 
 const BY_COLLECTION = {};
@@ -1156,8 +1234,26 @@ async function readScope() {
 
 // ------------------------------------------------------------------ 写回
 
+/**
+ * 写回单个实体
+ *
+ * 带 cas 的集合（orders）先做一次「按读到的版本号抢占」的 UPDATE：
+ *   UPDATE orders SET version = ? WHERE order_no = ? AND version = ?
+ * 抢占不到（affectedRows = 0）说明本进程读快照之后，别的实例/定时任务已经改过这单，
+ * 此时若继续覆盖写就会把别人的状态变更抹掉 —— 直接抛冲突，让上层事务回滚。
+ * 新单没有 _versionLoaded（不是从库里读出来的），跳过 CAS 走纯插入。
+ */
 async function writeEntity(conn, spec, entity) {
   const row = spec.to(entity);
+  if (spec.cas) {
+    const loaded = entity[spec.cas.loadedField];
+    if (loaded !== undefined && loaded !== null) {
+      const [res] = await conn.query(spec.cas.sql, [row.version, row[spec.pk], loaded]);
+      if (!res || res.affectedRows !== 1) {
+        throw require('../http').bizError(40905, '订单已被其它端变更（乐观锁冲突），请刷新后重试');
+      }
+    }
+  }
   const cols = Object.keys(row);
   const values = cols.map(function (c) { return row[c] === undefined ? null : row[c]; });
   await conn.query(
@@ -1274,7 +1370,18 @@ async function commitOnce(d, tracker) {
     const idemDirty = tracker.dirty('idempotents');
     if (idemDirty.length) {
       const rows = idemDirty.map(function (k) { return [k, d.idempotents[k]]; });
-      await conn.query('INSERT INTO `idempotents` (`idempotent_key`,`order_no`) VALUES ? ON DUPLICATE KEY UPDATE `order_no`=VALUES(`order_no`)', [rows]);
+      /*
+       * 并发幂等（2026-11-03）：这里必须是**纯 INSERT**，不能用 ON DUPLICATE KEY UPDATE。
+       *
+       * 判重发生在业务代码里读「请求级快照」（mp.trade.js create 开头），而两个并发请求
+       * 各自 load 的快照都还没有这个 key —— 于是同时走到建单，最后各自提交，
+       * 同一 idempotentKey 生成了 N 笔订单。前端的 submitting 锁挡得住手点，
+       * 挡不住弱网重试 / 云测并发 / 多端同时提交。
+       *
+       * 改成纯 INSERT 后：先提交的事务占住主键，后提交的事务在这里撞
+       * ER_DUP_ENTRY，整个事务回滚（订单也不会落库），只留下一笔。
+       */
+      await conn.query('INSERT INTO `idempotents` (`idempotent_key`,`order_no`) VALUES ?', [rows]);
     }
 
     // 6) 审计类表：只增不删（快照里本次新增的行写入库；历史行不回读、不删除）
@@ -1323,6 +1430,20 @@ async function commitOnce(d, tracker) {
     try {
       await conn.rollback();
     } catch (e2) {}
+    /*
+     * 唯一键冲突转成可读的业务错误：
+     *   idempotents → 同一幂等键并发下单，整单已回滚，提示用户不要重复提交
+     *   其它（shops.farmer_id 等）→ 主体重复绑定
+     * 不转成业务错误的话前端只会拿到一个 50000「服务器内部错误」，
+     * 用户以为失败了再点一次，反而制造更多重复请求。
+     */
+    if (e && Number(e.errno) === 1062) {
+      const msg = String(e.message || '');
+      if (msg.indexOf('idempotents') > -1) {
+        throw require('../http').bizError(40906, '订单正在处理中，请勿重复提交');
+      }
+      throw require('../http').bizError(40901, '数据重复冲突，请刷新后重试');
+    }
     throw e;
   } finally {
     conn.release();

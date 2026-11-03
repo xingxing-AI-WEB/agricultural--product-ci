@@ -283,7 +283,12 @@ Page({
       .then(function (user) {
         self.setData({ saving: false, profileVisible: false });
         if (user) self.applyProfile(user);
-        wx.showToast({ title: '已保存', icon: 'success' });
+        // 头像受限（机型/基础库）时昵称其实已经存好了，不能一律报「已保存」
+        if (user && user.__avatarFailed) {
+          wx.showToast({ title: '昵称已保存，头像上传失败', icon: 'none' });
+        } else {
+          wx.showToast({ title: '已保存', icon: 'success' });
+        }
         track.track('login_profile_saved', { avatar: hasAvatar }, 'mine');
         self.loadBadges();
         self.loadFarmer();
