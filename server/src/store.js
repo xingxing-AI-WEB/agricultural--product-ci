@@ -39,6 +39,8 @@ module.exports = {
   load: driver.load,
   readScope: driver.readScope,
   runInScope: driver.runInScope,
+  /** 驱动级原子 SQL（仅 MySQL 有效）：用于并发抢占这类「读-判-写」必须原子的场景 */
+  query: driver.query,
   init,
   reset: driver.reset,
   describe: driver.describe,

@@ -7,9 +7,33 @@ const upload = require('../../upload');
 const { bizError } = require('../../http');
 const { num, str, effectiveCert, farmerRow, applyCertResult } = require('./_shared');
 
+/**
+ * 并发审核保护：把 cert_status 原子地抢占为目标值，抢不到就说明别人先审了。
+ *
+ * 快照模型下「读 certStatus → 判断 !==0 → 写」不是原子的：两个管理员同时审同一
+ * 农户时，两个请求各自载入的快照里 certStatus 都还是 0，于是双双通过、状态被
+ * 后提交的一方覆盖，操作日志也只会落一条（审计缺失）。
+ * 这里用带条件的 UPDATE 让数据库来仲裁：只有一个请求能改到行。
+ */
+async function claimCert(ctx, cert, result) {
+  const store = require('../../store');
+  // JSON 演示库没有真正的 SQL 执行能力，保持原有行为（不仲裁）
+  if (store.driverName !== 'mysql' || typeof store.query !== 'function') return;
+  const target = result === 1 ? 1 : 2;
+  const isSelf = !!cert.isSelf;
+  const sql = isSelf
+    ? 'UPDATE farmer_profiles SET cert_status = ? WHERE user_id = ? AND cert_status = 0'
+    : 'UPDATE farmers SET cert_status = ? WHERE farmer_id = ? AND cert_status = 0';
+  const key = isSelf ? (ctx.d.farmerSelf && ctx.d.farmerSelf.userId) : cert.row.farmerId;
+  const res = await store.query(sql, [target, key]);
+  const affected = Number((res && (res.affectedRows || res.changedRows)) || 0);
+  if (!affected) throw bizError(40905, '该农户已被其他管理员审核，请刷新');
+}
+
 module.exports = {
   'GET /api/admin/farmer/summary': {
     auth: 'admin',
+    perm: 'farmer:farmer:view',
     handle: function (ctx) {
       const d = ctx.d;
       const total = d.farmers.length;
@@ -115,13 +139,14 @@ module.exports = {
   'POST /api/admin/farmer/audit': {
     auth: 'admin',
     perm: 'farmer:farmer:audit',
-    handle: function (ctx) {
+    handle: async function (ctx) {
       const cert = effectiveCert(ctx.d, ctx.q.farmerId);
       if (cert.certStatus !== 0) throw bizError(40905, '该农户已审核，请刷新');
       const result = num(ctx.q.result);
       const reason = str(ctx.q.reason).trim();
       if (result !== 1 && result !== 2) throw bizError(40008, '审核结果只能是 1 通过 / 2 驳回');
       if (result === 2 && !reason) throw bizError(40008, '驳回原因必填');
+      await claimCert(ctx, cert, result);
 
       const before = { certStatus: cert.certStatus };
       applyCertResult(ctx.d, cert, result, reason, ctx.admin);

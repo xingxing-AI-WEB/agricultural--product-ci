@@ -79,6 +79,9 @@ module.exports = {
 
   'GET /api/admin/system/admin/list': {
     auth: 'admin',
+    // 后台账号列表含 roleCodes / mfaEnabled / lastLoginTime，属敏感信息：
+    // 之前只声明了 auth 没声明 perm，任何已登录管理员都能拉到全量账号。
+    perm: 'system:admin:view',
     handle: function (ctx) {
       const list = ctx.d.adminUsers.map(function (a) {
         return {

@@ -90,6 +90,9 @@ module.exports = {
 
   'GET /api/admin/goods/detail': {
     auth: 'admin',
+    // 详情含成本/供货价等字段，权限码必须跟列表一致；
+    // 非商家账号被判为 platform、数据域不收窄，光靠 assertOwnsGoods 挡不住。
+    perm: 'goods:goods:view',
     handle: function (ctx) {
       const m = merchantScope.merchantOf(ctx.d, ctx.admin);
       const g = ctx.d.goods.filter(function (x) { return x.goodsId === num(ctx.q.goodsId); })[0];
