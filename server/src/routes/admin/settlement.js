@@ -8,6 +8,24 @@ const { num, str } = require('./_shared');
 
 const STATUS_TEXT = ['待确认', '已确认', '已打款', '已结算'];
 
+/**
+ * 结算确认的并发保护（同 farmer/audit 的 claimCert 思路）。
+ *
+ * 快照模型下两个请求会各自读到「待确认」从而双双确认成功 —— 结算单一旦被确认
+ * 就可能触发打款，重复确认等于重复打款。这里让数据库仲裁：
+ * 只允许状态向前推进，且不能越过终态 3。
+ */
+async function claimSettlement(ctx, s, target) {
+  const store = require('../../store');
+  if (store.driverName !== 'mysql' || typeof store.query !== 'function') return; // JSON 演示库不仲裁
+  const res = await store.query(
+    'UPDATE settlements SET status = ? WHERE settlement_no = ? AND status < 3 AND status < ?',
+    [target, s.settlementNo, target]
+  );
+  const affected = Number((res && (res.affectedRows || res.changedRows)) || 0);
+  if (!affected) throw bizError(40906, '该结算单已被确认或已结算，请刷新');
+}
+
 module.exports = {
   'GET /api/admin/settlement/list': {
     auth: 'admin',
@@ -75,11 +93,15 @@ module.exports = {
   'POST /api/admin/settlement/confirm': {
     auth: 'admin',
     perm: 'settlement:settlement:confirm',
-    handle: function (ctx) {
+    handle: async function (ctx) {
       const s = ctx.d.settlements.filter(function (x) { return x.settlementNo === str(ctx.q.settlementNo); })[0];
       if (!s) throw bizError(40012, '结算单不存在');
+      const target = num(ctx.q.status, 3);
+      // 已到终态（3 已结算）不允许再动：结算是打款动作，重复确认 = 重复打款
+      if (Number(s.status) >= 3) throw bizError(40906, '该结算单已结算，请刷新');
+      await claimSettlement(ctx, s, target);
       const before = { status: s.status };
-      s.status = num(ctx.q.status, 3);
+      s.status = target;
       s.voucherUrl = str(ctx.q.voucherUrl, s.voucherUrl);
       s.remark = str(ctx.q.remark, s.remark);
       s.operatorId = ctx.admin.adminId;
