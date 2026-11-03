@@ -6,6 +6,7 @@
   "main": "src/app.js",
   "scripts": {
     "start": "node src/app.js",
+    "keepalive": "node tools/keepalive.js",
     "dev": "node src/app.js",
     "smoke": "node tools/smoke_api.js",
     "smoke:consistency": "node tools/smoke_consistency.js",

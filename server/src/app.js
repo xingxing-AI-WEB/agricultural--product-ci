@@ -253,6 +253,35 @@ store.init().then(function () {
   process.exit(1);
 });
 
+/*
+ * 进程级崩溃兜底
+ *
+ * 为什么必须加：Node 15+ 起 `unhandledRejection` 默认就是抛异常，
+ * 加上没有任何兜底时，一个异步回调里的小错就会让整个进程**静默退出** ——
+ * 日志里只留下一行「服务没了」，没有堆栈、没有上下文，事后完全没法定位。
+ * 表现就是「服务莫名其妙挂了」，而这正是最难查的一类故障。
+ *
+ * 处理方式（不是「吞掉异常继续跑」）：
+ *   - 先把完整堆栈落到日志，保证事后能查
+ *   - 然后给 3 秒时间让在途请求写完日志，再退出
+ *   - **不尝试继续服务**：进程级异常意味着内存里的状态可能已经不可信，
+ *     带病运行只会把脏数据写进库，比重启一次代价大得多。
+ *     重启交给外面的守护（pm2 / systemd / keepalive 脚本）。
+ */
+function fatal(tag, err) {
+  const stack = String((err && err.stack) || err || '').slice(0, 4000);
+  try {
+    logger.error('进程级异常 · ' + tag, { message: (err && err.message) || String(err), stack: stack });
+  } catch (e) {}
+  console.error('\n[' + tag + '] ' + ((err && err.message) || err));
+  console.error(stack);
+  // 留一点时间把日志 flush 出去，然后交给守护进程重启
+  setTimeout(function () { process.exit(1); }, 3000).unref();
+}
+
+process.on('uncaughtException', function (e) { fatal('uncaughtException', e); });
+process.on('unhandledRejection', function (e) { fatal('unhandledRejection', e); });
+
 process.on('SIGINT', function () {
   console.log('\n收到退出信号，正在关闭数据库连接...');
   Promise.resolve(store.close())
