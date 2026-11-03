@@ -33,12 +33,14 @@ function decorate(c) {
   };
 }
 
-/** 关爱区文案：已关爱时给「共 N 人 · 你是第 M 位」，否则「等 N 人关爱了他」 */
+/** 关爱区文案：已关爱时给「共 N 人 · 你是第 M 位」，否则「等 N 人关爱了他」
+ *  位次口径与关爱者列表一致（最新关爱在前）：刚关爱 = 第 1 位，最早的关爱者第 N 位。 */
 function note(care) {
   const total = Number(care && care.careTotal) || 0;
   if (!total) return '';
   if (care.caredToday && Number(care.myTotal) > 0) {
-    return '共 ' + total + ' 人关爱 · 你是第 ' + care.myTotal + ' 位';
+    const rank = Number(care.myRank) || 0;
+    return '共 ' + total + ' 人关爱' + (rank ? ' · 你是第 ' + rank + ' 位' : '');
   }
   return '等 ' + total + ' 人关爱了他';
 }

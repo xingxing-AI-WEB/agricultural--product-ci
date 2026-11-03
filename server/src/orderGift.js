@@ -56,19 +56,11 @@ function runDue(d) {
     const base = Number(o.finishTime || o.receiveTime || 0);
     if (!base) return;
 
-    // ① 首单奖励 + 初遇暖阳：只有首笔 DONE 单才发（老订单扫描靠 firstDoneOrder 判定）
+    // ① 初遇暖阳勋章：只有首笔 DONE 单才发（老订单扫描靠 firstDoneOrder 判定）
+    //    2026-11-03 客户拍板：**首单奖励爱心值停发**（+100 取消）——「我的爱心」页
+    //    不应再出现首单奖励流水；勋章照常点亮，作为「第一次帮助残友家庭」的纪念。
+    //    历史已发的流水保留在库里（文案映射 loveValue 仍在，老流水不至于渲染成乱码）。
     if (base >= INIT_TS && firstDoneOrder(d, o.userId, o.orderNo, base)) {
-      const tx = loveValue.credit(d, {
-        userId: o.userId,
-        type: loveValue.TX_TYPE.FIRST_ORDER,
-        amount: medal.FIRST_ORDER_LOVE,
-        refNo: o.orderNo,
-        remark: '首单奖励（订单 ' + o.orderNo + '）',
-        notifyTitle: '首单奖励 爱心值 +' + medal.FIRST_ORDER_LOVE,
-        notifyBody: '这是你的第一笔助残订单，订单 ' + o.orderNo + ' 的首单奖励 ' +
-          medal.FIRST_ORDER_LOVE + ' 爱心值已入账。感谢你为残友家庭出的一份力。',
-      });
-      if (tx) changed = true;
       if (medal.grant(d, medal.GROUP.USER, o.userId, 'first-sun', o.orderNo)) changed = true;
     }
 

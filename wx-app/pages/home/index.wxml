@@ -130,7 +130,7 @@
           catchtap="onCare"
         >
           <view class="care-ic ic ic-heart-white"></view>
-          <text class="care-t">{{care.caredToday ? '已关爱' : '关爱他一下'}}</text>
+          <text class="care-t">{{care.caredToday ? '已关爱' : '关爱Ta一下'}}</text>
         </view>
         <!--
           爱心飘升：从 TA 的头像附近升起（不是从按钮处）。
@@ -229,7 +229,7 @@
     <view class="sheet" catchtap="onNoop">
       <view class="sheet-hd">
         <text class="sheet-t">关爱过 TA 的人</text>
-        <text class="sheet-sub">共 {{carersAllTotal}} 人 · 按时间倒序</text>
+        <text class="sheet-sub">共 {{carersAllTotal}} 人 · 最新关爱在前</text>
       </view>
       <scroll-view scroll-y class="sheet-list">
         <view wx:for="{{carersAll}}" wx:key="userId" class="sheet-row">

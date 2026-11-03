@@ -2167,11 +2167,15 @@ function careSummaryOf(d, farmerId, userId) {
     return Number(x.userId) === Number(userId) && Number(x.farmerId) === Number(farmerId);
   });
   const stat = _careStats(d, farmerId);
+  // 「你是第 M 位」真实位次：与关爱者列表同口径（最新在前，刚关爱 = 第 1 位）
+  const rankList = careCarersOf(d, farmerId, 50, userId);
+  const myIdx = rankList.findIndex(function (x) { return Number(x.userId) === Number(userId); });
   return {
     farmerId: farmerId,
     careTotal: stat.careTotal,
     careCount: stat.careCount,
     myTotal: mine.length,
+    myRank: myIdx >= 0 ? myIdx + 1 : 0,
     caredToday: mine.some(function (x) { return x.careDate === today; }),
     followed: followed,
     // 谁关爱了他：首页故事流和农户主页都读这里

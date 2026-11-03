@@ -97,6 +97,9 @@ module.exports = {
             // 封面用首个在售商品主图：故事流要的是画面，农户资料本身没有图
             coverImage: cover,
             goodsCount: goods.length,
+            // 首个在售商品：「分享爱」海报落地用（海报页按 goodsId 取图与农户信息），
+            // 2026-11-03 客户反馈分享爱报「商品不存在」——故事卡此前没带商品 id
+            topGoodsId: goods[0] ? Number(goods[0].goodsId) || 0 : 0,
             minPriceFen: prices.length ? Math.min.apply(null, prices) : 0,
             // 视频通道：无视频时给空串 / 0；封面留空则回落到商品主图（起播前画面不空白）
             videoUrl: f.videoUrl || '',

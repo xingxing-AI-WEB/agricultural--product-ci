@@ -64,20 +64,21 @@
 
       <view wx:if="{{!shareGoods.length}}" class="st-lite">暂时没有可分享的商品</view>
 
-      <view wx:for="{{shareGoods}}" wx:key="goodsId" class="st-good">
-        <image class="st-good-img" src="{{item.mainImage}}" mode="aspectFill" lazy-load />
-        <view class="st-good-bd">
+      <!-- 2026-11-03 客户反馈：横排行式图小、标题截断、按钮挤 —— 改两列卡片网格 -->
+      <view wx:else class="st-good-grid">
+        <view wx:for="{{shareGoods}}" wx:key="goodsId" class="st-good">
+          <image class="st-good-img" src="{{item.mainImage}}" mode="aspectFill" lazy-load />
           <view class="st-good-n">{{item.name}}</view>
           <view class="st-good-d">
             <text class="st-good-price">¥{{item.priceText}}</text>
             <text class="st-good-love {{item.love === null ? 'is-pending' : ''}}">{{item.loveLabel}}</text>
           </view>
+          <button
+            class="st-good-btn"
+            data-id="{{item.goodsId}}"
+            bindtap="onPoster"
+          >一起做公益</button>
         </view>
-        <button
-          class="st-good-btn"
-          data-id="{{item.goodsId}}"
-          bindtap="onPoster"
-        >生成海报</button>
       </view>
     </view>
 

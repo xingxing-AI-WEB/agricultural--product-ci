@@ -26,10 +26,10 @@ const TABS = [
   { key: 'commission', name: '卖货回馈' },
   { key: 'referral', name: '推荐奖励' },
   { key: 'daily_stay', name: '签到积分' },
-  { key: 'first_order', name: '首单奖励' },
   { key: 'self_deduct', name: '自购抵扣' },
   // 支出不是一个 type，而是 direction=-1（捐赠/公益时长/换零钱/退款回收）
   { key: 'expense', name: '支出' },
+  // 首单奖励 2026-11-03 下线：不再出现在筛选与文案映射里（后端同步停发）
 ];
 
 /** 爱心值是整数，展示加千分位（不走 money.fen2yuan，那个是「分 → 元」） */
@@ -95,6 +95,13 @@ Page({
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       this.getTabBar().setData({ selected: 1 });
     }
+    // 2026-11-03 客户反馈：tab 页实例常驻，上次滑到下面后从「我的」切回来直接停在页底。
+    // 跳子页（兑换/捐赠/时长/小摊）返回时要保留浏览位置，用 _goingSub 区分两种离开。
+    if (this._goingSub) {
+      this._goingSub = false;
+      return;
+    }
+    wx.pageScrollTo({ scrollTop: 0, duration: 0 });
   },
 
   onUnload: function () {
@@ -196,6 +203,7 @@ Page({
   onExchange: function () {
     track.track('love_exchange_tap', { enabled: this.data.exchangeEnabled }, 'love');
     if (this.data.exchangeEnabled) {
+      this._goingSub = true;
       wx.navigateTo({ url: '/pages/love-exchange/index' });
       return;
     }
@@ -214,6 +222,7 @@ Page({
   onGoDonate: function () {
     track.track('love_donate_tap', { enabled: this.data.donateEnabled }, 'love');
     if (this.data.donateEnabled) {
+      this._goingSub = true;
       wx.navigateTo({ url: '/pages/love-donate/index' });
       return;
     }
@@ -232,6 +241,7 @@ Page({
   onGoDuration: function () {
     track.track('love_duration_tap', { enabled: this.data.durationEnabled }, 'love');
     if (this.data.durationEnabled) {
+      this._goingSub = true;
       wx.navigateTo({ url: '/pages/love-duration/index' });
       return;
     }
@@ -245,6 +255,7 @@ Page({
 
   /** 去分销页看佣金来源 */
   onGoDistribute: function () {
+    this._goingSub = true;
     wx.navigateTo({ url: '/pages/distribute/index' });
   },
 });

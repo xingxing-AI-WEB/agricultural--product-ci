@@ -651,7 +651,13 @@ Page({
   onShare: function () {
     const cur = this.data.current;
     track.track('story_to_share', { farmerId: cur ? cur.farmerId : 0 }, 'home');
-    wx.navigateTo({ url: '/pages/poster/index' });
+    // 海报页按 goodsId 取农户信息与主图（2026-11-03：裸跳会报「商品不存在」）
+    const goodsId = (cur && cur.topGoodsId) || 0;
+    if (!goodsId) {
+      wx.showToast({ title: '这条故事暂无可分享的商品', icon: 'none', duration: 2000 });
+      return;
+    }
+    wx.navigateTo({ url: '/pages/poster/index?goodsId=' + goodsId });
   },
 
   /* ---------------- 关爱他一下（完整版） ---------------- */
@@ -713,6 +719,7 @@ Page({
       note: carersUtil.note({
         careTotal: r.careTotal || 0,
         myTotal: r.myTotal || 0,
+        myRank: r.myRank || 0,
         caredToday: !!r.caredToday,
       }),
     };

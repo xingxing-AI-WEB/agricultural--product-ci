@@ -89,7 +89,7 @@
     <view class="fs-sheet" catchtap="onNoop">
       <view class="fs-sheet-hd">
         <text class="fs-sheet-t">关爱过 TA 的人</text>
-        <text class="fs-sheet-sub">共 {{carersAllTotal}} 人 · 按时间倒序</text>
+        <text class="fs-sheet-sub">共 {{carersAllTotal}} 人 · 最新关爱在前</text>
       </view>
       <scroll-view scroll-y class="fs-sheet-list">
         <view wx:for="{{carersAll}}" wx:key="userId" class="fs-sheet-row">

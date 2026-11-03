@@ -87,12 +87,33 @@ function timeTextOf(ts, now) {
 }
 
 /**
- * 最近关爱者（按人合并、时间倒序）
+ * 最近关爱者（按人合并、最新关爱在前）
  *
- * 去重按 userId：同一用户重复关爱只留最近一次，避免列表被一个人刷满。
+ * 去重按 userId：同一用户重复关爱只留**首次**（位置语义 =「什么时候开始关爱的」），
+ * 排序按首次关爱时间**倒序** —— 刚开始关爱的人排最上面，最早的关爱者沉到列表末尾。
  * 排序用记录自增 id 而不是 createTime —— 同一天多条时字符串时间戳精度不够，
  * id 单调递增才是真正可靠的时序。
+ *
+ * 2026-11-03 客户二纠正：点开列表最上面应该看到「刚才才关爱的人」（自己刚点完
+ * 关爱，进列表第一眼就能找到自己），最早的关爱者排第 N 位 —— 与微信「赞过的人」
+ * 同一交互习惯，最新的动作永远在最上面。
  */
+/** 某农户「每个关爱者的首次关爱记录」，按最新在前排序（位次口径的唯一来源） */
+function firstCareOrderDesc(d, farmerId) {
+  const fid = Number(farmerId) || 0;
+  if (!fid) return [];
+  const firstByUser = {};
+  logsOf(d).forEach(function (x) {
+    if (Number(x.farmerId) !== fid) return;
+    const uid = Number(x.userId) || 0;
+    const prev = firstByUser[uid];
+    if (!prev || Number(x.id) < Number(prev.id)) firstByUser[uid] = x;
+  });
+  return Object.keys(firstByUser)
+    .map(function (k) { return firstByUser[k]; })
+    .sort(function (a, b) { return Number(b.id) - Number(a.id); });
+}
+
 function recentCarersOf(d, farmerId, limit, now) {
   const fid = Number(farmerId) || 0;
   const lim = Math.max(1, Math.min(50, Number(limit) || 5));
@@ -100,17 +121,7 @@ function recentCarersOf(d, farmerId, limit, now) {
   const usersById = {};
   (d.users || []).forEach(function (u) { usersById[Number(u.userId)] = u; });
 
-  const latestByUser = {};
-  logsOf(d).forEach(function (x) {
-    if (Number(x.farmerId) !== fid) return;
-    const uid = Number(x.userId) || 0;
-    const prev = latestByUser[uid];
-    if (!prev || Number(x.id) > Number(prev.id)) latestByUser[uid] = x;
-  });
-
-  return Object.keys(latestByUser)
-    .map(function (k) { return latestByUser[k]; })
-    .sort(function (a, b) { return Number(b.id) - Number(a.id); })
+  return firstCareOrderDesc(d, fid)
     .slice(0, lim)
     .map(function (x) {
       const u = usersById[Number(x.userId)] || {};
@@ -139,7 +150,7 @@ function statsOf(d, farmerId) {
 /** 关爱汇总（C 端故事页用） */
 function summaryOf(d, farmerId, userId) {
   if (!farmerId) {
-    return { farmerId: 0, careTotal: 0, careCount: 0, myTotal: 0, caredToday: false, followed: false };
+    return { farmerId: 0, careTotal: 0, careCount: 0, myTotal: 0, myRank: 0, caredToday: false, followed: false };
   }
   const uid = Number(userId || 0);
   const now = Date.now();
@@ -153,11 +164,16 @@ function summaryOf(d, farmerId, userId) {
   const stat = statsOf(d, farmerId);
   const visible = careListVisibleOf(d, farmerId);
   const carers = recentCarersOf(d, farmerId, 5, now);
+  // 「你是第 M 位」的真实位次：与关爱者列表同口径（最新在前，刚关爱 = 第 1 位）。
+  // 之前用 myTotal（关爱次数）冒充位次，关爱多次的人会显示错位次。
+  const ordered = firstCareOrderDesc(d, farmerId);
+  const myIdx = ordered.findIndex(function (x) { return Number(x.userId) === uid; });
   return {
     farmerId: Number(farmerId),
     careTotal: stat.careTotal,
     careCount: stat.careCount,
     myTotal: logs.length,
+    myRank: myIdx >= 0 ? myIdx + 1 : 0,
     caredToday: logs.some(function (x) { return x.careDate === today; }),
     followed: followed,
     /**
