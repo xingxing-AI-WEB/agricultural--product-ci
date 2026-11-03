@@ -108,9 +108,69 @@ export interface MerchantSettlementPage {
   list: MerchantSettlement[]
 }
 
+/** 商家域数据统计（服务端已按 merchantScope 收窄，不会带出全平台数据） */
+export interface MerchantStats {
+  range: number
+  summary: {
+    gmvFen: number
+    gmvPrevFen: number
+    /** 环比百分比；上一周期为 0 时为 null（显示「—」而不是 +Infinity） */
+    gmvDelta: number | null
+    paidCount: number
+    paidCountPrev: number
+    orderCount: number
+    avgAmountFen: number
+    refundCount: number
+    cancelCount: number
+    paidRate: number
+  }
+  trend: { dates: string[]; orders: number[]; amounts: number[] }
+  categoryPie: { key: string; name: string; amountFen: number; qty: number }[]
+  topGoods: { goodsId: number; name: string; image: string; qty: number; amountFen: number }[]
+  /** 24 个小时桶的已付款订单数，下标即小时 */
+  hourDist: number[]
+}
+
+/** 商家「爱心与荣誉」（商家 = 助残农户，两类商家都可取） */
+export interface MerchantCare {
+  /** false = 该店还没关联农户档案，下面字段为空态 */
+  linked: boolean
+  farmer: {
+    farmerId: number
+    name: string
+    regionText: string
+    disabilityType: string
+    businessType: string
+    certStatus: number
+    certStatusText: string
+    story: string
+  } | null
+  kpi: {
+    supporterCount: number
+    totalLove: number
+    totalAmountFen: number
+    farmerAmountFen: number
+    medalCount: number
+  }
+  supporters: { nickname: string; loveAmount: number; time: string }[]
+  donations: {
+    donationNo: string
+    nickname: string
+    loveAmount: number
+    amountFen: number
+    farmerFen: number
+    createTime: string
+  }[]
+  medals: { id: number; code: string; name: string; icon: string; group: string; desc: string; grantedAt: string }[]
+  /** 未关联农户时的提示文案 */
+  tip: string
+}
+
 export const merchantApi = {
   overview: () => get<MerchantOverview>('/admin/merchant/overview'),
   shop: () => get<MerchantShop>('/admin/merchant/shop'),
   saveShop: (data: Record<string, unknown>) => post<{ ok: boolean }>('/admin/merchant/shop/save', data),
   settlements: () => get<MerchantSettlementPage>('/admin/merchant/settlements'),
+  stats: (range: number) => get<MerchantStats>('/admin/merchant/stats', { range }),
+  care: () => get<MerchantCare>('/admin/merchant/care'),
 }

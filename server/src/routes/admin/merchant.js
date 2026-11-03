@@ -15,6 +15,8 @@
 const adminRules = require('../../adminRules');
 const merchantScope = require('../../merchantScope');
 const freightTemplates = require('../../freightTemplates');
+const rules = require('../../rules');
+const medal = require('../../medal');
 const util = require('../../util');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
@@ -370,6 +372,211 @@ module.exports = {
         },
         // 结算台账增长很慢（一单一行），商家只看自己一家，不翻页足够；封顶防呆
         list: rows.slice(0, 200),
+      };
+    },
+  },
+
+  /**
+   * 数据统计（商家域）
+   *
+   * 为什么不复用 /dashboard/trend 与 /dashboard/category-pie：
+   *   那两个接口没有走 merchantScope，商家一调就会拿到全平台数据。
+   *   这不只是「看到别人的数」，而是把平台 GMV 直接透给单个商家，所以统计必须在本文件里按域重算。
+   */
+  'GET /api/admin/merchant/stats': {
+    auth: 'admin',
+    perm: 'merchant:merchant:view',
+    handle: function (ctx) {
+      const m = requireMerchant(ctx);
+      const reqRange = num(ctx.q.range, 30);
+      const days = [7, 30, 90].indexOf(reqRange) > -1 ? reqRange : 30;
+
+      const goods = merchantScope.filterGoods(m, ctx.d.goods.slice());
+      const own = {};
+      goods.forEach(function (g) { own[g.goodsId] = g; });
+
+      const allOrders = merchantScope.filterOrders(m, ctx.d.orders.slice());
+      const from = dayStart(days - 1);
+      const prevFrom = dayStart(days * 2 - 1);
+
+      function inWindow(list, a, b) {
+        return list.filter(function (o) {
+          const t = Number(o.createTime);
+          return t >= a && (b === undefined || t < b);
+        });
+      }
+
+      const cur = inWindow(allOrders, from);
+      const prev = inWindow(allOrders, prevFrom, from);
+      const curPaid = paidOrders(cur);
+      const prevPaid = paidOrders(prev);
+
+      // 趋势：自然日切、无单补 0，与工作台同一口径（空档不能画成斜线）
+      const dates = [];
+      const orderSeries = [];
+      const amountSeries = [];
+      for (let i = days - 1; i >= 0; i--) {
+        const a = dayStart(i);
+        const dayOrders = inWindow(allOrders, a, a + 86400000);
+        dates.push(util.formatTime(a, 'MM-DD'));
+        orderSeries.push(dayOrders.length);
+        amountSeries.push(sumAmount(paidOrders(dayOrders)));
+      }
+
+      /**
+       * 商品维度：只统计「自己的商品」。
+       * 订单行里没有 shopId（历史数据结构），所以用 goodsId 白名单兜底 ——
+       * 门店帮农户代销的单，商品不归门店，靠这一步挡在统计之外。
+       */
+      const catMap = {};
+      const goodsMap = {};
+      const hourBuckets = [];
+      for (let h = 0; h < 24; h++) hourBuckets.push(0);
+
+      curPaid.forEach(function (o) {
+        hourBuckets[new Date(Number(o.createTime)).getHours()] += 1;
+        merchantScope.orderItemsFor(m, o).forEach(function (it) {
+          const g = own[it.goodsId];
+          if (!g) return;
+          const amount = Number(it.price || 0) * Number(it.qty || 0);
+          const key = g.categoryKey || 'other';
+          if (!catMap[key]) catMap[key] = { amountFen: 0, qty: 0 };
+          catMap[key].amountFen += amount;
+          catMap[key].qty += Number(it.qty || 0);
+
+          if (!goodsMap[it.goodsId]) {
+            goodsMap[it.goodsId] = {
+              goodsId: it.goodsId,
+              name: g.name,
+              image: g.mainImage || it.image || '',
+              qty: 0,
+              amountFen: 0,
+            };
+          }
+          goodsMap[it.goodsId].qty += Number(it.qty || 0);
+          goodsMap[it.goodsId].amountFen += amount;
+        });
+      });
+
+      const categoryPie = Object.keys(catMap).map(function (k) {
+        return {
+          key: k,
+          name: adminRules.CATEGORY_NAMES[k] || '其他',
+          amountFen: catMap[k].amountFen,
+          qty: catMap[k].qty,
+        };
+      }).sort(function (a, b) { return b.amountFen - a.amountFen; });
+
+      const topGoods = Object.keys(goodsMap)
+        .map(function (k) { return goodsMap[k]; })
+        .sort(function (a, b) { return b.amountFen - a.amountFen; })
+        .slice(0, 10);
+
+      const gmv = sumAmount(curPaid);
+      const gmvPrev = sumAmount(prevPaid);
+
+      return {
+        range: days,
+        summary: {
+          gmvFen: gmv,
+          gmvPrevFen: gmvPrev,
+          /** 环比：上一周期为 0 时返回 null，前端显示「—」而不是 +∞% */
+          gmvDelta: gmvPrev > 0 ? Math.round(((gmv - gmvPrev) / gmvPrev) * 1000) / 10 : null,
+          paidCount: curPaid.length,
+          paidCountPrev: prevPaid.length,
+          orderCount: cur.length,
+          avgAmountFen: curPaid.length ? Math.round(gmv / curPaid.length) : 0,
+          refundCount: cur.filter(function (o) { return Number(o.status) === 6; }).length,
+          cancelCount: cur.filter(function (o) { return Number(o.status) === 4; }).length,
+          /** 支付转化 = 已付款 / 全部下单（含待付款、已取消） */
+          paidRate: cur.length ? Math.round((curPaid.length / cur.length) * 1000) / 10 : 0,
+        },
+        trend: { dates: dates, orders: orderSeries, amounts: amountSeries },
+        categoryPie: categoryPie,
+        topGoods: topGoods,
+        hourDist: hourBuckets,
+      };
+    },
+  },
+
+  /**
+   * 爱心与荣誉（所有商家）
+   *
+   * 平台口径是「商家 = 助残农户」，所以两类商家都要能看，不再按 kind 卡人。
+   * 农户身份由 merchantScope.farmerOf 解析（农户账号直接用，门店按供货农户推断）。
+   * 解析不到时返回 linked=false 的空态 —— 让页面说「本店还没关联农户档案」，
+   * 而不是甩一个 403 让人以为功能坏了。
+   *
+   * 数据只用平台已有台账，不新增表：
+   *   donations（定向捐赠给该农户）→ 收到多少爱心值 / 折多少钱
+   *   medal（farmer 组勋章）      → 荣誉
+   * 支持者昵称必须脱敏：平台既定口径是「只公示善意，不公示身份」。
+   */
+  'GET /api/admin/merchant/care': {
+    auth: 'admin',
+    perm: 'merchant:merchant:view',
+    handle: function (ctx) {
+      const m = requireMerchant(ctx);
+      const farmer = merchantScope.farmerOf(ctx.d, m);
+
+      if (!farmer) {
+        return {
+          linked: false,
+          farmer: null,
+          kpi: { supporterCount: 0, totalLove: 0, totalAmountFen: 0, farmerAmountFen: 0, medalCount: 0 },
+          supporters: [],
+          donations: [],
+          medals: [],
+          tip: '本店还没关联助残农户档案，关联后这里会显示收到的爱心与荣誉。如需关联请联系平台运营。',
+        };
+      }
+
+      const f = farmer;
+      const farmerId = Number(f.farmerId);
+      const donations = (ctx.d.donations || [])
+        .filter(function (x) { return Number(x.targetFarmerId) === farmerId; })
+        .sort(function (a, b) { return String(b.createTime).localeCompare(String(a.createTime)); });
+
+      const totalLove = donations.reduce(function (s, x) { return s + Number(x.loveAmount || 0); }, 0);
+      const totalAmountFen = donations.reduce(function (s, x) { return s + Number(x.amountFen || 0); }, 0);
+      const farmerAmountFen = donations.reduce(function (s, x) { return s + Number(x.merchantFen || 0); }, 0);
+
+      const medals = medal.grantedListOf(ctx.d, 'farmer', farmerId);
+      const certMeta = rules.FARMER_CERT_STATUS[f.certStatus] || rules.FARMER_CERT_NONE;
+
+      return {
+        linked: true,
+        farmer: {
+          farmerId: farmerId,
+          name: f.name || m.name,
+          regionText: f.regionText || '',
+          disabilityType: f.disabilityType || '',
+          businessType: f.businessType || '',
+          certStatus: Number(f.certStatus),
+          certStatusText: certMeta.text,
+          story: f.story || '',
+        },
+        kpi: {
+          supporterCount: donations.length,
+          totalLove: totalLove,
+          totalAmountFen: totalAmountFen,
+          farmerAmountFen: farmerAmountFen,
+          medalCount: medals.length,
+        },
+        supporters: rules.farmerSupportersOf(ctx.d, farmerId, 50).list,
+        donations: donations.slice(0, 50).map(function (x) {
+          const u = (ctx.d.users || []).filter(function (v) { return Number(v.userId) === Number(x.userId); })[0];
+          return {
+            donationNo: x.donationNo,
+            nickname: rules.maskNickname(u && u.nickname),
+            loveAmount: Number(x.loveAmount || 0),
+            amountFen: Number(x.amountFen || 0),
+            farmerFen: Number(x.merchantFen || 0),
+            createTime: String(x.createTime || '').slice(0, 10),
+          };
+        }),
+        medals: medals,
+        tip: '',
       };
     },
   },

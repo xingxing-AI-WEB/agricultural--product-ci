@@ -50,7 +50,19 @@ function makeDb() {
 }
 
 const DAY = 24 * 3600 * 1000;
-const T0 = Date.parse('2026-10-29T10:00:00+08:00');
+/**
+ * 时间锚点必须跟着「今天」走，不能写死某一天。
+ *
+ * care 的当日防刷按 Asia/Shanghai 自然日判定，而 summaryOf 的 caredToday
+ * 拿的是**真实 now** —— 锚点写死成 2026-10-29，第二天开始这条断言就会
+ * 「昨天关爱过的人今天 caredToday=false」，看起来像功能坏了，其实是测试腐坏。
+ * 取今天 10:00（本地时区）当第 0 天，T0+1h = 同日、T0+DAY = 次日。
+ */
+const T0 = (function () {
+  const t = new Date();
+  t.setHours(10, 0, 0, 0);
+  return t.getTime();
+})();
 
 function unit() {
   console.log('① 单元：核心口径');

@@ -56,6 +56,15 @@ const FARMERS = [
   { farmerId: 16, name: '单手强哥农家院', region: '湖南怀化', village: '楠木桥村', regionFull: '湖南怀化·楠木桥村', disabilityType: '肢体', businessType: '养殖', certStatus: 1, incomeTotal: 260000, phone: '13899910002', idCardNo: '431201198502020022', disabilityCardNo: 'CJ43120000016', story: '他只有一只完好的手：会洗衣、会做饭，还自己做了割猪草的工具。他说不要低估任何一个人——猪圈里的猪、地里的番薯、院里的鸡鸭，都是他一手操持出来的。' },
   { farmerId: 17, name: '阿远花生铺', region: '河南南阳', village: '黄庄村', regionFull: '河南南阳·黄庄村', disabilityType: '肢体', businessType: '种植', certStatus: 1, incomeTotal: 180000, phone: '13899910003', idCardNo: '411301199003030033', disabilityCardNo: 'CJ41130000017', story: '阿远的双腿使不上力，蹲下就站不起来，却背得起一筐几十斤的花生。村巷坡道他手脚并用一步一步爬，把地里的收成背回家、再背出大山。残疾只是一种状态，追梦的那股劲他不输任何人。' },
   { farmerId: 18, name: '无腿小军家庭农场', region: '山东临沂', village: '代庄村', regionFull: '山东临沂·代庄村', disabilityType: '肢体', businessType: '种植', certStatus: 1, incomeTotal: 210000, phone: '13899910004', idCardNo: '371301198804040044', disabilityCardNo: 'CJ37130000018', story: '小军身无双腿，手刨希望。别人靠脚行走，他靠双手扎根这片土地：春种秋收，沙地红薯从藤到果都是他伏在地里一点点刨出来的。脚下无长路，掌心有力量——不求同情，只靠自己。' },
+  // 19–22 城市社区店主：9–12 号店原来 farmerId=0（门店自营），爱心页是空态。
+  // 平台口径是「商家 = 助残农户」，纯社区店也必须有农户主体，于是给 4 家店各配
+  // 一位住在店附近的残疾人店主（店 ↔ 农户 1:1）。店名保持原样 —— 门店招牌是
+  // 平台审核过的品牌信息（LBS 演示、代理归属、结算台账都按店名对齐），
+  // 店主身份体现在农户档案里，不靠改店名表达。
+  { farmerId: 19, name: '何姐果品行', region: '湖南长沙', village: '麓山南路社区', regionFull: '湖南长沙·麓山南路社区', disabilityType: '肢体', businessType: '种植', certStatus: 1, incomeTotal: 268000, phone: '13899910005', idCardNo: '430104197901010019', disabilityCardNo: 'CJ43010000019', story: '何姐的右手在那场工厂事故后没能保住。她在麓山南路口支起第一个水果摊时，只有三箱脐橙和一块手写价签。十二年过去，摊位变成了店面，她还带着同小区的两位残疾人一起守店——果子要现摘现发，人要自食其力。' },
+  { farmerId: 20, name: '彭哥豆坊', region: '湖南长沙', village: '金星中路社区', regionFull: '湖南长沙·金星中路社区', disabilityType: '视力', businessType: '加工', certStatus: 1, incomeTotal: 156000, phone: '13899910006', idCardNo: '430104198203150020', disabilityCardNo: 'CJ43010000020', story: '彭哥的视力一年不如一年，磨豆子却从没停过。凌晨三点泡豆、五点开磨，一锅豆浆滤三遍——他看不见浓度，就靠听声、闻香、摸温度。街坊说，金星的早晨是从他这一锅豆香开始的。' },
+  { farmerId: 21, name: '唐婶农家蛋铺', region: '湖南长沙', village: '梅溪湖社区', regionFull: '湖南长沙·梅溪湖社区', disabilityType: '听力', businessType: '养殖', certStatus: 1, incomeTotal: 214000, phone: '13899910007', idCardNo: '430104197506200021', disabilityCardNo: 'CJ43010000021', story: '唐婶听不见鸡叫，却知道哪只鸡今天要下蛋。她在梅溪湖边租了半亩林地散养土鸡，鸡粪还田种西红柿。顾客说她的鸡蛋蛋黄能立起来——她笑着摆手，只说自己起得比鸡早。' },
+  { farmerId: 22, name: '蒋叔瓜果摊', region: '湖南长沙', village: '观沙岭社区', regionFull: '湖南长沙·观沙岭社区', disabilityType: '肢体', businessType: '种植', certStatus: 1, incomeTotal: 192000, phone: '13899910008', idCardNo: '430104196911080022', disabilityCardNo: 'CJ43010000022', story: '蒋叔的左腿是小儿麻痹留下的，搬一箱西瓜要分两次。他在观沙岭摆摊十八年，挑瓜只用一只手拍——拍三下、听回声，从没失手。三伏天最热的时候，他给路过的环卫工留着一桶凉茶。' },
 ];
 
 // v0.4 社区电商：商家/门店（社区水果店 + 农场直供点 + 自提点）
@@ -67,31 +76,32 @@ function geoHashPrefix(lng, lat) {
 }
 const SHOPS = [
   // 1–8 农场直供点（与原 farmer 同 ID，保留老路径）
-  { shopId: 1, name: '李大哥家庭农场·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区西湖街道十八洞村直供点', lng: 112.930, lat: 28.220, businessHours: '06:00-20:00', avgPrepareMin: 30, platformRate: 0.0600, status: 1 },
-  { shopId: 2, name: '王阿姨蔬菜基地·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '雨花区', address: '雨花区侯家塘潭头村直供点', lng: 112.998, lat: 28.137, businessHours: '06:00-20:00', avgPrepareMin: 25, platformRate: 0.0600, status: 1 },
-  { shopId: 3, name: '赵大叔果园·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '天心区', address: '天心区坡子街梁家河村直供点', lng: 112.973, lat: 28.190, businessHours: '07:00-21:00', avgPrepareMin: 40, platformRate: 0.0600, status: 1 },
-  { shopId: 4, name: '陈大哥合作社·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '开福区', address: '开福区芙蓉北路民乐村直供点', lng: 112.985, lat: 28.245, businessHours: '07:00-20:00', avgPrepareMin: 30, platformRate: 0.0600, status: 1 },
-  { shopId: 5, name: '刘姐生态养殖场·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '芙蓉区', address: '芙蓉区五一大道郝堂村直供点', lng: 113.018, lat: 28.196, businessHours: '06:00-19:00', avgPrepareMin: 20, platformRate: 0.0600, status: 1 },
-  { shopId: 6, name: '孙叔山货坊·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '望城区', address: '望城区高塘岭街道洒渔村直供点', lng: 112.815, lat: 28.295, businessHours: '08:00-19:00', avgPrepareMin: 30, platformRate: 0.0600, status: 1 },
-  { shopId: 7, name: '周叔养蜂场·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区梅溪湖红举村直供点', lng: 112.880, lat: 28.180, businessHours: '08:00-20:00', avgPrepareMin: 30, platformRate: 0.0600, status: 1 },
-  { shopId: 8, name: '张大姐竹编工坊·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '雨花区', address: '雨花区洞井街道兰沟村直供点', lng: 113.020, lat: 28.105, businessHours: '09:00-18:00', avgPrepareMin: 60, platformRate: 0.0600, status: 1 },
+  { shopId: 1, farmerId: 1, name: '李大哥家庭农场·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区西湖街道十八洞村直供点', lng: 112.930, lat: 28.220, businessHours: '06:00-20:00', avgPrepareMin: 30, platformRate: 0.0600, status: 1 },
+  { shopId: 2, farmerId: 2, name: '王阿姨蔬菜基地·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '雨花区', address: '雨花区侯家塘潭头村直供点', lng: 112.998, lat: 28.137, businessHours: '06:00-20:00', avgPrepareMin: 25, platformRate: 0.0600, status: 1 },
+  { shopId: 3, farmerId: 3, name: '赵大叔果园·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '天心区', address: '天心区坡子街梁家河村直供点', lng: 112.973, lat: 28.190, businessHours: '07:00-21:00', avgPrepareMin: 40, platformRate: 0.0600, status: 1 },
+  { shopId: 4, farmerId: 4, name: '陈大哥合作社·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '开福区', address: '开福区芙蓉北路民乐村直供点', lng: 112.985, lat: 28.245, businessHours: '07:00-20:00', avgPrepareMin: 30, platformRate: 0.0600, status: 1 },
+  { shopId: 5, farmerId: 5, name: '刘姐生态养殖场·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '芙蓉区', address: '芙蓉区五一大道郝堂村直供点', lng: 113.018, lat: 28.196, businessHours: '06:00-19:00', avgPrepareMin: 20, platformRate: 0.0600, status: 1 },
+  { shopId: 6, farmerId: 6, name: '孙叔山货坊·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '望城区', address: '望城区高塘岭街道洒渔村直供点', lng: 112.815, lat: 28.295, businessHours: '08:00-19:00', avgPrepareMin: 30, platformRate: 0.0600, status: 1 },
+  { shopId: 7, farmerId: 7, name: '周叔养蜂场·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区梅溪湖红举村直供点', lng: 112.880, lat: 28.180, businessHours: '08:00-20:00', avgPrepareMin: 30, platformRate: 0.0600, status: 1 },
+  { shopId: 8, farmerId: 8, name: '张大姐竹编工坊·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '雨花区', address: '雨花区洞井街道兰沟村直供点', lng: 113.020, lat: 28.105, businessHours: '09:00-18:00', avgPrepareMin: 60, platformRate: 0.0600, status: 1 },
   // 9 社区水果店（同城自营，归属岳麓区·王代理）
-  { shopId: 9, name: '鲜果园·麓山店', shopType: 1, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区麓山南路 168 号', lng: 112.948, lat: 28.171, businessHours: '07:00-22:00', avgPrepareMin: 15, platformRate: 0.0800, status: 1, agentId: 1 },
+  // farmerId：店主本人（19–22 与 9–12 一一对应），「商家 = 助残农户」的归属落点
+  { shopId: 9, farmerId: 19, name: '鲜果园·麓山店', shopType: 1, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区麓山南路 168 号', lng: 112.948, lat: 28.171, businessHours: '07:00-22:00', avgPrepareMin: 15, platformRate: 0.0800, status: 1, agentId: 1 },
   // 10 原为「纯自提点」，批次 4 起改为普通快递直供点（自提已下线）
-  { shopId: 10, name: '农场直供点·金星中路', shopType: 4, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区金星中路 288 号 1 楼', lng: 112.950, lat: 28.175, businessHours: '08:00-21:00', avgPrepareMin: 10, platformRate: 0.0500, status: 1 },
+  { shopId: 10, farmerId: 20, name: '农场直供点·金星中路', shopType: 4, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区金星中路 288 号 1 楼', lng: 112.950, lat: 28.175, businessHours: '08:00-21:00', avgPrepareMin: 10, platformRate: 0.0500, status: 1 },
   // 11–12 社区便利店（补齐 1~2km 档位，便于演示「1km / 1-2km / 2km外」三层）
   // 坐标按「以麓山店为原点向北偏移 1.2km / 1.8km」换算（纬度 1° ≈ 111.32km）
-  { shopId: 11, name: '好邻居便利店·梅溪湖店', shopType: 2, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区梅溪湖街道枫林三路 32 号', lng: 112.9481, lat: 28.1873, businessHours: '07:00-23:00', avgPrepareMin: 12, platformRate: 0.0600, status: 1 },
-  { shopId: 12, name: '果鲜生·观沙岭店', shopType: 1, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区观沙岭路 66 号', lng: 112.9481, lat: 28.1819, businessHours: '07:00-22:00', avgPrepareMin: 15, platformRate: 0.0700, status: 1 },
+  { shopId: 11, farmerId: 21, name: '好邻居便利店·梅溪湖店', shopType: 2, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区梅溪湖街道枫林三路 32 号', lng: 112.9481, lat: 28.1873, businessHours: '07:00-23:00', avgPrepareMin: 12, platformRate: 0.0600, status: 1 },
+  { shopId: 12, farmerId: 22, name: '果鲜生·观沙岭店', shopType: 1, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区观沙岭路 66 号', lng: 112.9481, lat: 28.1819, businessHours: '07:00-22:00', avgPrepareMin: 15, platformRate: 0.0700, status: 1 },
   // 13 待审核门店：演示「入驻审核」流程，运营在门店管理页通过 / 驳回
   { shopId: 13, name: '鲜果篮·洋湖店', shopType: 1, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区洋湖街道先导路 88 号', lng: 112.9461, lat: 28.1460, businessHours: '08:00-22:00', avgPrepareMin: 18, platformRate: 0.0600, status: 0 },
   // 14 缺坐标门店：演示「批量刷新坐标」与「坐标缺失」过滤
   { shopId: 14, name: '蔬菜公社·望城直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '望城区', address: '望城区月亮岛街道办', lng: 0, lat: 0, businessHours: '07:00-19:00', avgPrepareMin: 25, platformRate: 0.0600, status: 1 },
   // 15–18 批次 G：4 位故事视频供货人的社区直供点（shopId = farmerId，与 1–8 同规则）
-  { shopId: 15, name: '土家秀妈小灶·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区咸嘉湖街道枫香坡村直供点', lng: 112.938, lat: 28.205, businessHours: '08:00-19:00', avgPrepareMin: 30, platformRate: 0.0600, status: 1 },
-  { shopId: 16, name: '单手强哥农家院·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '天心区', address: '天心区桂花坪楠木桥村直供点', lng: 112.982, lat: 28.108, businessHours: '08:00-19:00', avgPrepareMin: 30, platformRate: 0.0600, status: 1 },
-  { shopId: 17, name: '阿远花生铺·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '芙蓉区', address: '芙蓉区东屯渡黄庄村直供点', lng: 113.032, lat: 28.190, businessHours: '08:00-19:00', avgPrepareMin: 25, platformRate: 0.0600, status: 1 },
-  { shopId: 18, name: '无腿小军家庭农场·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '开福区', address: '开福区四方坪代庄村直供点', lng: 113.008, lat: 28.232, businessHours: '08:00-19:00', avgPrepareMin: 25, platformRate: 0.0600, status: 1 },
+  { shopId: 15, farmerId: 15, name: '土家秀妈小灶·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区咸嘉湖街道枫香坡村直供点', lng: 112.938, lat: 28.205, businessHours: '08:00-19:00', avgPrepareMin: 30, platformRate: 0.0600, status: 1 },
+  { shopId: 16, farmerId: 16, name: '单手强哥农家院·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '天心区', address: '天心区桂花坪楠木桥村直供点', lng: 112.982, lat: 28.108, businessHours: '08:00-19:00', avgPrepareMin: 30, platformRate: 0.0600, status: 1 },
+  { shopId: 17, farmerId: 17, name: '阿远花生铺·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '芙蓉区', address: '芙蓉区东屯渡黄庄村直供点', lng: 113.032, lat: 28.190, businessHours: '08:00-19:00', avgPrepareMin: 25, platformRate: 0.0600, status: 1 },
+  { shopId: 18, farmerId: 18, name: '无腿小军家庭农场·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '开福区', address: '开福区四方坪代庄村直供点', lng: 113.008, lat: 28.232, businessHours: '08:00-19:00', avgPrepareMin: 25, platformRate: 0.0600, status: 1 },
 ];
 // 计算 geoHash 字段：缺坐标（lng=0 或 lat=0）的门店不写 hash，与 hasGeo 口径一致
 SHOPS.forEach(function (s) {
@@ -291,9 +301,18 @@ function buildGoods() {
 
   // v0.4：纯商家自营商品（无挂农户，社区水果店/便利店在售）
   // 批次 4 起统一全国快递发货（自提已下线）
+  // 社区门店商品
+  //
+  // 9–12 号店自 2026-11-03 起有了店主农户档案（店 ↔ 农户 1:1），商品归属跟着农户走：
+  // farmerId 落到店主，isCharity=1，助残标签随之生效。
+  // 没挂农户的门店（13/14 号等）仍按门店自营处理：farmerId 置 0，
+  // 运营端「归属」列与 C 端据此区分「农户直供」与「门店自营」两条路径。
   COMMUNITY_GOODS.forEach(function (g) {
     const shop = SHOPS.filter(function (s) { return s.shopId === g.shopId; })[0];
     if (!shop) return;
+    const farmer = FARMERS.filter(function (f) {
+      return Number(f.farmerId) === Number(g.farmerId || shop.farmerId || 0);
+    })[0];
     const goodsId = g.id;
     const mainImage = IMG[g.img];
     const goodsSkus = g.specs.map(function (s, i) {
@@ -313,18 +332,17 @@ function buildGoods() {
       name: g.name,
       categoryId: g.cat,
       categoryKey: g.cat,
-      // 商家自营：farmerId 置 0 表示无挂农户，运营端与 C 端据此区分两条路径
-      farmerId: 0,
-      farmerName: shop.name,
-      farmerRegion: shop.city + '·' + shop.district,
-      farmerDisability: '',
-      farmerBusiness: '社区商家自营',
+      farmerId: farmer ? farmer.farmerId : 0,
+      farmerName: farmer ? farmer.name : shop.name,
+      farmerRegion: farmer ? farmer.regionFull : shop.city + '·' + shop.district,
+      farmerDisability: farmer ? farmer.disabilityType : '',
+      farmerBusiness: farmer ? farmer.businessType : '社区商家自营',
       price: g.price,
       originPrice: g.origin,
       mainImage: mainImage,
       images: [mainImage, IMG.apple, IMG.greens],
-      tags: ['产地直供', '全国快递', '坏果包赔'],
-      isCharity: 0,
+      tags: farmer ? ['助残直供', '全国快递', '坏果包赔'] : ['产地直供', '全国快递', '坏果包赔'],
+      isCharity: farmer ? 1 : 0,
       isHandmade: 0,
       soldCount: g.sold,
       soldText: '月销' + g.sold,
@@ -332,7 +350,9 @@ function buildGoods() {
       status: 1,
       sort: 100 - goodsId,
       services: ['产地现发', '坏果包赔', '全国快递'],
-      desc: shop.name + ' 在售，产地直发全国，快递费以结算页为准。',
+      desc: farmer
+        ? '来自' + farmer.regionFull + '的' + farmer.name + '，' + farmer.businessType + '直供，订单收益直达农户。'
+        : shop.name + ' 在售，产地直发全国，快递费以结算页为准。',
       skus: goodsSkus,
       shopId: shop.shopId,
       lng: shop.lng,
@@ -351,18 +371,27 @@ function buildGoods() {
  * 批次 4 起 10 号也是普通快递直供点（原「纯自提点」已随自提下线改造）。
  * fulfillTypes 统一 ['delivery']，这里不用按门店能力推导。
  */
+/**
+ * v0.4 社区门店自营商品（挂 9/10/11/12 号城市门店）
+ *
+ * 批次 4 起 10 号也是普通快递直供点（原「纯自提点」已随自提下线改造）。
+ * fulfillTypes 统一 ['delivery']，这里不用按门店能力推导。
+ *
+ * farmerId：店主农户（19–22，与 9–12 号店一一对应）。留空则由门店的 farmerId 兜底，
+ * 这两处必须同源，否则「商品归农户、店铺不归农户」会出现爱心页拿不到人的半拉子状态。
+ */
 const COMMUNITY_GOODS = [
-  { id: 101, shopId: 9, cat: 'fruit', name: '当季赣南脐橙（现摘现发）', price: 1980, origin: 2980, img: 'apple', sold: 268, stock: 160, specs: [['3斤装', 1980, 60], ['5斤装', 2980, 70], ['9斤装', 4980, 30]] },
-  { id: 102, shopId: 9, cat: 'fruit', name: '海南贵妃芒 5 斤', price: 2580, origin: 3580, img: 'apple', sold: 194, stock: 90, specs: [['5斤装', 2580, 60], ['10斤装', 4580, 30]] },
-  { id: 103, shopId: 9, cat: 'fruit', name: '本地水蜜桃（当日现摘）', price: 3280, origin: 4280, img: 'apple', sold: 87, stock: 40, specs: [['4个装', 3280, 25], ['6个装', 4580, 15]] },
-  { id: 104, shopId: 9, cat: 'veg', name: '现摘小青菜 500g', price: 680, origin: 980, img: 'tomato', sold: 512, stock: 200, specs: [['500g', 680, 120], ['1kg', 1280, 80]] },
+  { id: 101, shopId: 9, farmerId: 19, cat: 'fruit', name: '当季赣南脐橙（现摘现发）', price: 1980, origin: 2980, img: 'apple', sold: 268, stock: 160, specs: [['3斤装', 1980, 60], ['5斤装', 2980, 70], ['9斤装', 4980, 30]] },
+  { id: 102, shopId: 9, farmerId: 19, cat: 'fruit', name: '海南贵妃芒 5 斤', price: 2580, origin: 3580, img: 'apple', sold: 194, stock: 90, specs: [['5斤装', 2580, 60], ['10斤装', 4580, 30]] },
+  { id: 103, shopId: 9, farmerId: 19, cat: 'fruit', name: '本地水蜜桃（当日现摘）', price: 3280, origin: 4280, img: 'apple', sold: 87, stock: 40, specs: [['4个装', 3280, 25], ['6个装', 4580, 15]] },
+  { id: 104, shopId: 9, farmerId: 19, cat: 'veg', name: '现摘小青菜 500g', price: 680, origin: 980, img: 'tomato', sold: 512, stock: 200, specs: [['500g', 680, 120], ['1kg', 1280, 80]] },
   // 10 号（原纯自提点）：批次 4 起支持快递
-  { id: 109, shopId: 10, cat: 'veg', name: '小区现磨豆浆（每日现磨）', price: 800, origin: 1200, img: 'eggs', sold: 430, stock: 60, specs: [['500ml', 800, 40], ['1L', 1500, 20]] },
-  { id: 110, shopId: 10, cat: 'veg', name: '放心豆芽 400g', price: 480, origin: 680, img: 'tomato', sold: 268, stock: 80, specs: [['400g', 480, 60], ['800g', 880, 20]] },
-  { id: 105, shopId: 11, cat: 'veg', name: '土鸡蛋 10 枚装', price: 1980, origin: 2580, img: 'eggs', sold: 336, stock: 150, specs: [['10枚', 1980, 100], ['20枚', 3580, 50]] },
-  { id: 106, shopId: 11, cat: 'veg', name: '农家西红柿 2 斤', price: 1180, origin: 1580, img: 'tomato', sold: 221, stock: 110, specs: [['2斤', 1180, 80], ['5斤', 2580, 30]] },
-  { id: 107, shopId: 12, cat: 'fruit', name: '进口车厘子 500g', price: 3980, origin: 4980, img: 'apple', sold: 156, stock: 60, specs: [['500g', 3980, 40], ['1kg', 6980, 20]] },
-  { id: 108, shopId: 12, cat: 'fruit', name: '麒麟西瓜（整果 8 斤+）', price: 1580, origin: 2280, img: 'apple', sold: 289, stock: 120, specs: [['单个', 1580, 90], ['两个', 2980, 30]] },
+  { id: 109, shopId: 10, farmerId: 20, cat: 'veg', name: '小区现磨豆浆（每日现磨）', price: 800, origin: 1200, img: 'eggs', sold: 430, stock: 60, specs: [['500ml', 800, 40], ['1L', 1500, 20]] },
+  { id: 110, shopId: 10, farmerId: 20, cat: 'veg', name: '放心豆芽 400g', price: 480, origin: 680, img: 'tomato', sold: 268, stock: 80, specs: [['400g', 480, 60], ['800g', 880, 20]] },
+  { id: 105, shopId: 11, farmerId: 21, cat: 'veg', name: '土鸡蛋 10 枚装', price: 1980, origin: 2580, img: 'eggs', sold: 336, stock: 150, specs: [['10枚', 1980, 100], ['20枚', 3580, 50]] },
+  { id: 106, shopId: 11, farmerId: 21, cat: 'veg', name: '农家西红柿 2 斤', price: 1180, origin: 1580, img: 'tomato', sold: 221, stock: 110, specs: [['2斤', 1180, 80], ['5斤', 2580, 30]] },
+  { id: 107, shopId: 12, farmerId: 22, cat: 'fruit', name: '进口车厘子 500g', price: 3980, origin: 4980, img: 'apple', sold: 156, stock: 60, specs: [['500g', 3980, 40], ['1kg', 6980, 20]] },
+  { id: 108, shopId: 12, farmerId: 22, cat: 'fruit', name: '麒麟西瓜（整果 8 斤+）', price: 1580, origin: 2280, img: 'apple', sold: 289, stock: 120, specs: [['单个', 1580, 90], ['两个', 2980, 30]] },
 ];
 
 const BANNERS = [
@@ -472,6 +501,23 @@ const ROLES = [
     permissions: [
       'dashboard:view', 'farmer:farmer:view', 'farmer:farmer:audit', 'farmer:material:view',
       'shop:shop:view', 'shop:shop:audit',
+    ],
+  },
+  /**
+   * 商家 / 助残农户（AU）
+   *
+   * 与运营端的关键区别：**没有任何 farmer:/fund:/content: 权限**。
+   * 商家看全平台台账的能力不是「界面藏起来」，而是权限码本身就不发 ——
+   * 界面藏按钮挡不住直接调接口，权限码缺失才是硬边界。
+   * 数据域隔离另外由 merchantScope 负责（权限管「能不能用这个功能」，数据域管「能看到谁的数据」）。
+   */
+  {
+    id: 4, roleCode: 'AU', roleName: '商家', builtin: false, status: 1,
+    remark: '门店商家 / 助残农户：只看自己这家店，负责上货、发货、售后、看经营与结算',
+    permissions: [
+      'merchant:merchant:view', 'merchant:shop:save',
+      'goods:goods:view', 'goods:goods:save', 'goods:goods:status',
+      'order:order:view', 'order:order:urge', 'order:order:aftersale', 'order:fulfill:accept',
     ],
   },
 ];

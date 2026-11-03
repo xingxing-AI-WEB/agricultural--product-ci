@@ -9,7 +9,13 @@
  * 前提：后端 8080、前端 5173 已启动；已跑过 server/tools/seed_merchants.js --apply
  */
 
-const puppeteer = require('puppeteer-core')
+let puppeteer
+try {
+  puppeteer = require('puppeteer-core')
+} catch (e) {
+  console.error('[SKIP] 未安装 puppeteer-core，截图脚本跳过。需要时执行：npm i -D puppeteer-core')
+  process.exit(0)
+}
 const path = require('path')
 const fs = require('fs')
 
@@ -30,6 +36,8 @@ const SHOTS = [
   ['/merchant/settlement', '04-settlement', '货款结算'],
   ['/merchant/shop', '05-shop', '店铺设置'],
   ['/goods/edit/101', '06-goods-edit', '编辑商品'],
+  ['/order', '08-order', '订单管理'],
+  ['/merchant/stats', '09-stats', '数据统计'],
 ]
 
 async function main() {
@@ -61,29 +69,35 @@ async function main() {
   })
 
   // 1) 登录：点演示标签自动填充，再提交
-  console.log('  打开登录页…')
-  await page.goto(BASE + '/#/login', { waitUntil: 'domcontentloaded' })
-  await new Promise((r) => setTimeout(r, 1200))
-  await page.waitForSelector('.demo-list .tag', { timeout: 15000 })
-  const filled = await page.evaluate((acc) => {
-    const el = Array.from(document.querySelectorAll('.demo-list .tag')).find((e) =>
-      (e.textContent || '').includes(acc),
-    )
-    if (!el) return false
-    el.click()
-    return true
-  }, ACCOUNT)
-  if (!filled) throw new Error('登录页没有找到 ' + ACCOUNT + ' 的演示标签')
+  async function loginAs(account) {
+    // 换账号前先清掉上一位的 token，否则路由守卫会直接用旧身份把它弹回工作台
+    await page.evaluate(() => localStorage.clear())
+    await page.goto(BASE + '/#/login', { waitUntil: 'domcontentloaded' })
+    await new Promise((r) => setTimeout(r, 1000))
+    await page.waitForSelector('.demo-list .tag', { timeout: 15000 })
+    const filled = await page.evaluate((acc) => {
+      const el = Array.from(document.querySelectorAll('.demo-list .tag')).find((e) =>
+        (e.textContent || '').includes(acc),
+      )
+      if (!el) return false
+      el.click()
+      return true
+    }, account)
+    if (!filled) throw new Error('登录页没有找到 ' + account + ' 的演示标签')
 
-  // 兜底：标签没填进去时直接写 input（避免受组件实现变化影响）
-  const accountVal = await page.$eval('input[placeholder="请输入登录账号"]', (el) => el.value)
-  if (!accountVal) {
-    await page.type('input[placeholder="请输入登录账号"]', ACCOUNT)
-    await page.type('input[placeholder="请输入密码"]', CRED)
+    // 兜底：标签没填进去时直接写 input（避免受组件实现变化影响）
+    const accountVal = await page.$eval('input[placeholder="请输入登录账号"]', (el) => el.value)
+    if (!accountVal) {
+      await page.type('input[placeholder="请输入登录账号"]', account)
+      await page.type('input[placeholder="请输入密码"]', CRED)
+    }
+
+    await page.click('.submit')
+    await page.waitForFunction(() => location.hash.indexOf('/merchant/dashboard') > -1, { timeout: 20000 })
   }
 
-  await page.click('.submit')
-  await page.waitForFunction(() => location.hash.indexOf('/merchant/dashboard') > -1, { timeout: 20000 })
+  console.log('  以 ' + ACCOUNT + ' 登录…')
+  await loginAs(ACCOUNT)
   console.log('  ✅ 登录成功，已进入经营工作台')
 
   // 2) 逐页截图
@@ -119,6 +133,17 @@ async function main() {
   } else {
     console.log('  ⚠️ 没找到「处理售后」按钮（演示数据缺 status=5 单？跑 repair_merchant_demo.js --apply --reset）')
   }
+
+  // 3b) 助残农户：换号看「爱心与荣誉」（门店商家没有这个菜单）
+  console.log('\n  切换助残农户账号 nonghu…')
+  await loginAs('nonghu')
+  await page.evaluate(() => {
+    location.hash = '#/merchant/care'
+  })
+  await new Promise((r) => setTimeout(r, 1800))
+  const careFile = path.join(OUT, '10-care.png')
+  await page.screenshot({ path: careFile, fullPage: true })
+  console.log('  📸 爱心与荣誉 → ' + path.relative(process.cwd(), careFile))
 
   // 4) 控制台报错
   const noise = errors.filter(

@@ -11,7 +11,8 @@
  *
  * 设计原则：
  *   1. 不删除门店：停业用 status=3，保留历史订单与佣金快照可追溯
- *   2. 费率合计校验：platform_rate + 分销佣金率 + 代理返点 ≤ 10%（1000bp），超限 42301
+ *   2. 费率合计校验：platform_rate + 代理返点 ≤ 10%（1000bp），超限 42301
+ *      （推广员佣金属于供应商分账成本，不计入平台封顶，只在报错文案里提示）
  *   3. 坐标缺失的门店不参与 LBS 排序（与 mp.shop.js visible() 口径一致）
  *   4. 审核与启停分离：status=0 必须走 audit；status=1/3 走 status 切换
  */
@@ -58,12 +59,27 @@ function hasGeo(shop) {
  * 推广员科目比例（L1 全局口径）；未配置时不占额度（0），
  * 让「配置还没填」不会反过来卡住门店保存。
  */
+/**
+ * 费率合计（bp）：平台费 + 代理返点 ≤ 10%
+ *
+ * 推广员佣金率（T7 结算配置 L1，当前 26%）刻意**不计入**平台封顶：
+ * 它按订单从供应商分账里出（供应商 68% / 平台 6% / 推广员 26%），是供应商侧成本，
+ * 不是平台抽成。早前把它算进来，配置改成 26% 之后所有门店一保存就 42301
+ * （平台 8% + 推广员 26% + 代理 2% = 36%），门店编辑功能实际是死的。
+ *
+ * 注意：`promoterRateBpOf` 仍然保留在下面的提示文案里，运营需要知道
+ * 「这单实际被谁分走了多少」，只是不拿它卡平台封顶。
+ */
 function totalRateBp(d, shop) {
   const platform = Math.round(Number(shop.platformRate || 0) * 10000);
-  const promoterBp = require('../../distribute').promoterRateBpOf(d);
-  const dist = promoterBp === null ? 0 : promoterBp;
   const agent = shop.agentId ? Math.round(getAgentRate(shop.agentId) * 10000) : 0;
-  return platform + dist + agent;
+  return platform + agent;
+}
+
+/** 推广员佣金率（bp）：仅用于超限提示，不参与封顶判定 */
+function promoterBpOf(d) {
+  const bp = require('../../distribute').promoterRateBpOf(d);
+  return bp === null ? 0 : bp;
 }
 
 /** 取代理返点率（找不到代理按 0） */
@@ -87,6 +103,13 @@ function shopListRow(d, s) {
   const agent = s.agentId ? (d.agents || []).filter(function (a) {
     return Number(a.agentId) === Number(s.agentId);
   })[0] : null;
+  /**
+   * 店主农户（平台口径：门店 = 助残农户的社区直供点）
+   * 0 表示还没关联 —— 商家端「爱心与荣誉」会显示空态，运营在编辑抽屉里补。
+   */
+  const farmer = Number(s.farmerId || 0)
+    ? (d.farmers || []).filter(function (f) { return Number(f.farmerId) === Number(s.farmerId); })[0]
+    : null;
   return {
     shopId: Number(s.shopId),
     name: s.name || '',
@@ -110,6 +133,8 @@ function shopListRow(d, s) {
     platformRate: Number(s.platformRate || 0),
     agentId: Number(s.agentId || 0),
     agentName: agent ? agent.name : '',
+    farmerId: Number(s.farmerId || 0),
+    farmerName: farmer ? farmer.name : '',
     score: Number(s.score || 5),
     soldCount: Number(s.soldCount || 0),
     status: Number(s.status),
@@ -148,6 +173,25 @@ function sanitizeSave(ctx) {
     throw bizError(40002, '配送范围 0 ~ 20km');
   }
 
+  /**
+   * 关联助残农户（店 ↔ 农户 1:1）
+   *
+   * null = 本次不改。必须区分「没传」和「传 0」：
+   *   传 0    → 运营主动解除关联
+   *   没传    → 老前端（或漏传字段）不改动，否则任何一次保存门店都会把
+   *             已有的 farmerId 冲成 0，商家端爱心页集体退化成空态。
+   * 非 0 必须真实存在：关联到不存在的农户，商家端照样是空态，
+   * 而运营会以为「我明明配了」。
+   */
+  let farmerId = null;
+  if (q.farmerId !== undefined && q.farmerId !== null && q.farmerId !== '') {
+    farmerId = Math.max(0, num(q.farmerId, 0));
+    const exists = (ctx.d.farmers || []).some(function (f) {
+      return Number(f.farmerId) === farmerId;
+    });
+    if (farmerId && !exists) throw bizError(40002, '关联农户不存在（farmerId ' + farmerId + '）');
+  }
+
   return {
     shopId: shopId,
     name: name,
@@ -172,6 +216,7 @@ function sanitizeSave(ctx) {
     businessHours: str(q.businessHours).slice(0, 64) || '08:00-21:00',
     avgPrepareMin: Math.min(180, Math.max(0, num(q.avgPrepareMin, 20))),
     agentId: num(q.agentId, 0),
+    farmerId: farmerId,
     platformRate: platformRate,
     settleCycle: str(q.settleCycle).slice(0, 16) || 'T+1',
   };
@@ -304,11 +349,15 @@ module.exports = {
     handle: function (ctx) {
       const data = sanitizeSave(ctx);
 
-      // 费率合计校验（design §8.3）
-      const tmpForRate = Object.assign({}, data, { agentId: data.agentId });
-      const totalBp = totalRateBp(ctx.d, tmpForRate);
+      /**
+       * 费率合计校验（design §8.3）：平台费 + 代理返点 ≤ 10%
+       * 推广员佣金不进这个池子，只写进错误文案里做参考 —— 看到「被谁分走多少」
+       * 才能判断该降平台费还是该降返点。
+       */
+      const totalBp = totalRateBp(ctx.d, data);
       if (totalBp > MAX_TOTAL_RATE_BP) {
-        throw bizError(42301, '费率合计超过封顶 10%（当前 ' + (totalBp / 100).toFixed(2) + '%），请调整后保存');
+        throw bizError(42301, '费率合计超过封顶 10%（平台费 + 代理返点 = ' + (totalBp / 100).toFixed(2) +
+          '%，另有推广员佣金 ' + (promoterBpOf(ctx.d) / 100).toFixed(2) + '% 从供应商分账出），请调整后保存');
       }
 
       const now = Date.now();
@@ -325,6 +374,7 @@ module.exports = {
           name: target.name, shopType: target.shopType, status: target.status,
           platformRate: target.platformRate, deliveryEnabled: target.deliveryEnabled,
           pickupEnabled: target.pickupEnabled, lng: target.lng, lat: target.lat,
+          farmerId: Number(target.farmerId || 0),
         };
         Object.assign(target, {
           name: data.name,
@@ -352,6 +402,8 @@ module.exports = {
           platformRate: data.platformRate,
           settleCycle: data.settleCycle,
         });
+        // farmerId 单独处理：null 表示「本次不改」，不能无条件写（会把已有归属冲成 0）
+        if (data.farmerId !== null) target.farmerId = data.farmerId;
         // 坐标变更后重算 geoHash；清空坐标则同时清空 hash
         if (data.lng !== 0 && data.lat !== 0) {
           target.geoHash = geo.encode(data.lng, data.lat);
@@ -362,7 +414,7 @@ module.exports = {
         adminRules.writeOperationLog(ctx.d, ctx.admin, '门店管理', '编辑门店',
           String(target.shopId), target.name, before, {
             name: target.name, shopType: target.shopType, platformRate: target.platformRate,
-            lng: target.lng, lat: target.lat,
+            lng: target.lng, lat: target.lat, farmerId: Number(target.farmerId || 0),
           });
         ctx.save();
         return shopListRow(ctx.d, target);
@@ -374,6 +426,8 @@ module.exports = {
       ctx.d.seq.shop = newId;
       target = Object.assign({}, data, {
         shopId: newId,
+        // 新建时「没传」等价于「还没关联农户」，落 0 而不是 null（null 会让 JSON 里多一个空值语义）
+        farmerId: data.farmerId === null ? 0 : data.farmerId,
         geoHash: (data.lng !== 0 && data.lat !== 0) ? geo.encode(data.lng, data.lat) : '',
         score: 5.00,
         soldCount: 0,

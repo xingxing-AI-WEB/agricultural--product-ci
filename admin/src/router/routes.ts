@@ -41,6 +41,19 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '货款结算', permission: PERM.MERCHANT_VIEW },
       },
       {
+        path: 'merchant/stats',
+        name: 'merchant-stats',
+        component: () => import('@/views/merchant/stats.vue'),
+        meta: { title: '数据统计', permission: PERM.MERCHANT_VIEW },
+      },
+      {
+        // 只对助残农户开放（菜单里按 merchantKind 控制）；门店商家直接访问会拿到 40307
+        path: 'merchant/care',
+        name: 'merchant-care',
+        component: () => import('@/views/merchant/care.vue'),
+        meta: { title: '爱心与荣誉', permission: PERM.MERCHANT_VIEW },
+      },
+      {
         path: 'goods',
         name: 'goods',
         component: () => import('@/views/goods/index.vue'),

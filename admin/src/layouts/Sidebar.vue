@@ -24,6 +24,12 @@ const footSubtitle = computed(() => {
   return user.merchantKind === 'farmer' ? '助残农户' : '门店商家'
 })
 
+/**
+ * 品牌副标题跟着身份走。
+ * 商家看到「运营管理平台」会以为进错了后台 —— 一字之差，信任成本很高。
+ */
+const brandSub = computed(() => (user.isMerchant ? '商家管理后台' : '运营管理平台'))
+
 function isActive(path: string): boolean {
   return route.path === path || route.path.startsWith(`${path}/`)
 }
@@ -35,7 +41,7 @@ function isActive(path: string): boolean {
       <span class="logo">乡</span>
       <div v-show="!collapsed" class="brand-text">
         <div class="name">乡善集</div>
-        <div class="sub">运营管理平台</div>
+        <div class="sub">{{ brandSub }}</div>
       </div>
     </div>
 

@@ -32,6 +32,9 @@ export interface ShopListItem {
   platformRate: number
   agentId: number
   agentName: string
+  /** 店主助残农户；0 = 还没关联（商家端爱心页走空态） */
+  farmerId: number
+  farmerName: string
   score: number
   soldCount: number
   status: number
@@ -122,6 +125,11 @@ export interface ShopSavePayload {
   businessHours: string
   avgPrepareMin: number
   agentId?: number
+  /**
+   * 关联助残农户；0 = 主动解除关联。
+   * 不传 = 本次不改（服务端据此区分「没传」与「传 0」，避免误清已有归属）
+   */
+  farmerId?: number
   platformRate: number
   settleCycle?: string
 }

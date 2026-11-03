@@ -12,6 +12,7 @@
  *
  * 业务规则：
  *   - 费率合计 ≤ 10%（1000bp），超限由服务端 42301 拦截
+ *     口径 = 平台费 + 代理返点；推广员佣金按结算配置从供应商分账里出，不计入
  *   - 待审核 / 已驳回 门店不能直接启停，必须先走 audit 流程
  *   - 坐标缺失（lng=0 或 lat=0）的门店不参与 LBS 排序
  */
@@ -19,6 +20,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { shopApi, type ShopListItem, type ShopDetail, type ShopSavePayload } from '@/api/shop'
 import { freightApi, type FreightTemplate } from '@/api/freight'
+import { farmerApi } from '@/api/farmer'
 import {
   PERM,
   SHOP_STATUS,
@@ -112,6 +114,8 @@ async function loadFreightTemplates(): Promise<void> {
 onMounted(() => {
   loadList()
   loadFreightTemplates()
+  // 关联农户下拉只在编辑抽屉里用，但提前拉好，打开抽屉不再等一次请求
+  loadFarmerOptions()
 })
 
 /* ---------------- 详情抽屉 ---------------- */
@@ -158,6 +162,8 @@ const detailRow = computed<ShopListItem | null>(() => {
     platformRate: d.platformRate,
     agentId: d.agentId,
     agentName: d.agentName,
+    farmerId: d.farmerId,
+    farmerName: d.farmerName,
     score: d.score,
     soldCount: d.soldCount,
     status: d.status,
@@ -175,6 +181,22 @@ const detailRow = computed<ShopListItem | null>(() => {
 const editorVisible = ref(false)
 const editorSaving = ref(false)
 const editorMode = ref<'create' | 'edit'>('create')
+
+/**
+ * 关联助残农户下拉。
+ * 平台口径是「门店 = 助残农户的社区直供点」，但新店往往先开业后补农户，
+ * 所以这里允许留空（= 未关联），商家端爱心页会给出「请联系平台关联」的空态。
+ */
+const farmerOptions = ref<{ id: number; name: string; region: string }[]>([])
+async function loadFarmerOptions(): Promise<void> {
+  try {
+    const res = await farmerApi.list({ pageSize: 200 })
+    farmerOptions.value = res.list.map((f) => ({ id: f.id, name: f.name, region: f.region || '' }))
+  } catch {
+    farmerOptions.value = []
+  }
+}
+
 const editor = reactive<ShopSavePayload>({
   shopId: 0,
   name: '',
@@ -199,6 +221,7 @@ const editor = reactive<ShopSavePayload>({
   businessHours: '08:00-22:00',
   avgPrepareMin: 20,
   agentId: 0,
+  farmerId: 0,
   platformRate: 0.06,
   settleCycle: 'T+1',
 })
@@ -229,6 +252,7 @@ function openCreateEditor(): void {
     businessHours: '08:00-22:00',
     avgPrepareMin: 20,
     agentId: 0,
+    farmerId: 0,
     platformRate: 0.06,
     settleCycle: 'T+1',
   })
@@ -261,6 +285,7 @@ function openEditEditor(row: ShopListItem): void {
     businessHours: row.businessHours,
     avgPrepareMin: row.avgPrepareMin,
     agentId: row.agentId,
+    farmerId: row.farmerId,
     platformRate: row.platformRate,
     settleCycle: 'T+1',
   })
@@ -671,11 +696,31 @@ async function onRefreshGeo(): Promise<void> {
         <el-form-item label="平台费率" required>
           <el-input-number v-model="editor.platformRate" :precision="4" :step="0.005" :min="0" :max="0.5" />
           <span class="unit">{{ (editor.platformRate * 100).toFixed(2) }}%</span>
-          <span class="form-tip">平台费 + 分销佣金（5%）+ 代理返点 ≤ 10%</span>
+          <span class="form-tip">平台费 + 代理返点 ≤ 10%（推广员佣金走结算配置，从供应商分账出，不占这个额度）</span>
         </el-form-item>
         <el-form-item label="关联代理">
           <el-input-number v-model="editor.agentId" :min="0" :step="1" placeholder="0 表示无代理" />
           <span class="form-tip">演示：1 = 岳麓区·王代理（返点 2%）</span>
+        </el-form-item>
+        <el-form-item label="助残农户">
+          <el-select
+            v-model="editor.farmerId"
+            filterable
+            clearable
+            placeholder="未关联（商家端爱心页显示空态）"
+            style="width: 320px"
+          >
+            <el-option :value="0" label="未关联" />
+            <el-option
+              v-for="f in farmerOptions"
+              :key="f.id"
+              :value="f.id"
+              :label="`${f.name}${f.region ? '（' + f.region + '）' : ''} #${f.id}`"
+            />
+          </el-select>
+          <div class="form-tip">
+            门店 = 助残农户的社区直供点：关联后商家端「爱心与荣誉」可看本店农户收到的爱心与勋章
+          </div>
         </el-form-item>
         <el-form-item label="结算周期">
           <el-input v-model="editor.settleCycle" placeholder="T+1" maxlength="16" />

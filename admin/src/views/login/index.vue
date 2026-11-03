@@ -165,6 +165,8 @@ const brandPoints = ['全国快递 · 接单即发货', '分账参数三层可�
               <el-tag class="tag" type="info" @click="useDemo('auditor')">auditor · 农户审核员</el-tag>
               <!-- 商家端：登录后进「经营工作台」，数据域只剩这家店 -->
               <el-tag class="tag" type="success" @click="useDemo('merchant9')">merchant9 · 商家（鲜果园·麓山店）</el-tag>
+              <!-- 助残农户：与门店商家同一角色，但归属 farmerId，多一个「爱心与荣誉」入口 -->
+              <el-tag class="tag" type="success" @click="useDemo('nonghu')">nonghu · 助残农户（李大哥家庭农场）</el-tag>
             </div>
           </div>
         </template>

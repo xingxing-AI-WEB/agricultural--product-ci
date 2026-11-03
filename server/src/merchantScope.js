@@ -156,6 +156,44 @@ function assertOwnsGoods(m, g, bizError) {
   return g;
 }
 
+/**
+ * 商家 → 助残农户档案
+ *
+ * 平台口径是「商家 = 助残农户」：一家店就是一位农户的直供点，
+ * 所以爱心值 / 定向捐赠 / 勋章这些农户域数据，对两类商家都要能取到。
+ *
+ * 归属来源按优先级：
+ *   1. 农户账号（adminUsers.farmerId）→ 直接就是它
+ *   2. 门店显式挂了 farmerId        → 用它
+ *   3. 门店没挂 → 按本店商品的 farmerId 出现次数取最多的一位
+ *      （历史数据只有 goods.farmerId，没有 shop.farmerId，这一步是兜底）
+ * 都没有则返回 null：调用方要给「未关联农户」的明确空态，不能编造数据。
+ */
+function farmerOf(d, m) {
+  if (!m) return null;
+  if (m.kind === 'farmer') return m.farmer || null;
+  if (m.kind !== 'shop' || !m.shopId) return null;
+
+  const shopId = Number(m.shopId);
+  const shop = m.shop || (d.shops || []).filter(function (s) { return Number(s.shopId) === shopId; })[0];
+
+  const explicit = Number((shop && shop.farmerId) || 0);
+  if (explicit) {
+    return (d.farmers || []).filter(function (f) { return Number(f.farmerId) === explicit; })[0] || null;
+  }
+
+  const counts = {};
+  (d.goods || []).forEach(function (g) {
+    if (Number(g.shopId) !== shopId) return;
+    const fid = Number(g.farmerId || 0);
+    if (!fid) return;
+    counts[fid] = (counts[fid] || 0) + 1;
+  });
+  const best = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; })[0];
+  if (!best) return null;
+  return (d.farmers || []).filter(function (f) { return Number(f.farmerId) === Number(best); })[0] || null;
+}
+
 module.exports = {
   MERCHANT_ROLE,
   isMerchantAdmin,
@@ -167,4 +205,5 @@ module.exports = {
   filterOrders,
   orderItemsFor,
   assertOwnsGoods,
+  farmerOf,
 };

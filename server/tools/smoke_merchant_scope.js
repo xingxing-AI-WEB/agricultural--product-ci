@@ -20,6 +20,7 @@
 const http = require('http');
 const auth = require('../src/auth');
 const store = require('../src/store');
+const merchantScope = require('../src/merchantScope');
 
 const BASE = { host: '127.0.0.1', port: 8080 };
 
@@ -214,6 +215,126 @@ async function main() {
   await request('POST', '/api/admin/merchant/shop/save', mToken, {
     businessHours: oldHours || '07:00-22:00', deliveryFeeFen: 300, minOrderFen: 0, avgPrepareMin: 15, notice: '',
   });
+
+  console.log('\n【9】数据统计（商家域）');
+  const st = await request('GET', '/api/admin/merchant/stats?range=30', mToken);
+  ok('商家可读统计', st.body && st.body.code === 0, st.body && st.body.message);
+  if (st.body && st.body.data) {
+    const sd = st.body.data;
+    ok('趋势长度 = 30 天', sd.trend.dates.length === 30, sd.trend.dates.length);
+    ok('趋势两个序列与日期等长', sd.trend.orders.length === 30 && sd.trend.amounts.length === 30);
+    ok('时段分布 24 桶', sd.hourDist.length === 24, sd.hourDist.length);
+    ok('商品榜只含本店商品', (sd.topGoods || []).every(function (g) {
+      return mine.some(function (x) { return x.goodsId === g.goodsId; });
+    }), (sd.topGoods || []).map(function (g) { return g.goodsId; }));
+    const pieSum = (sd.categoryPie || []).reduce(function (s, x) { return s + x.amountFen; }, 0);
+    ok('品类金额不超过销售额（折扣/运费不计入品类）', pieSum <= sd.summary.gmvFen,
+      { pieSum: pieSum, gmv: sd.summary.gmvFen });
+    ok('客单价 = 销售额 / 已付款单数', sd.summary.paidCount === 0
+      ? sd.summary.avgAmountFen === 0
+      : Math.abs(sd.summary.avgAmountFen - Math.round(sd.summary.gmvFen / sd.summary.paidCount)) <= 1,
+    { avg: sd.summary.avgAmountFen, gmv: sd.summary.gmvFen, paid: sd.summary.paidCount });
+    ok('支付转化落在 0–100', sd.summary.paidRate >= 0 && sd.summary.paidRate <= 100, sd.summary.paidRate);
+  }
+  const st7 = await request('GET', '/api/admin/merchant/stats?range=7', mToken);
+  ok('切换近 7 天生效', st7.body && st7.body.data && st7.body.data.trend.dates.length === 7,
+    st7.body && st7.body.data && st7.body.data.trend.dates.length);
+  const stBad = await request('GET', '/api/admin/merchant/stats?range=999', mToken);
+  ok('非法区间回退到 30 天', stBad.body && stBad.body.data && stBad.body.data.range === 30,
+    stBad.body && stBad.body.data && stBad.body.data.range);
+  const stP = await request('GET', '/api/admin/merchant/stats?range=30', pToken);
+  ok('平台账号调商家统计 → 明确拒绝（否则可反查单店经营）',
+    !stP.body || stP.body.code === 40305, stP.body && stP.body.code);
+
+  console.log('\n【10】爱心与荣誉（商家 = 助残农户）');
+  // 解析规则：农户账号直接取；门店商家按「本店店主农户」取，没挂就按商品兜底；都没有则 null，不许编造
+  const shopOf = function (id) { return d.shops.filter(function (s) { return Number(s.shopId) === Number(id); })[0]; };
+  const linked = merchantScope.farmerOf(d, { kind: 'shop', shopId: 1, shop: shopOf(1) });
+  ok('门店 1 能解析到供货农户（店 1 ↔ 农户 1）', linked && Number(linked.farmerId) === 1,
+    linked && linked.farmerId);
+
+  // 9–12 号店：2026-11-03 起有店主农户档案（店 ↔ 农户 1:1），不再走空态
+  const pairs = [[9, 19], [10, 20], [11, 21], [12, 22]];
+  const shopLinks = pairs.map(function (p) {
+    const f = merchantScope.farmerOf(d, { kind: 'shop', shopId: p[0], shop: shopOf(p[0]) });
+    return { shopId: p[0], want: p[1], got: f && Number(f.farmerId), name: f && f.name };
+  });
+  ok('9–12 号店都挂上了店主农户',
+    shopLinks.every(function (x) { return x.got === x.want; }), shopLinks);
+  ok('店主农户都已认证（爱心页要有认证徽标）',
+    shopLinks.every(function (x) {
+      const f = (d.farmers || []).filter(function (v) { return Number(v.farmerId) === x.want; })[0];
+      return f && Number(f.certStatus) === 1;
+    }), shopLinks);
+  ok('9–12 号店的商品都归到店主名下',
+    (d.goods || []).filter(function (g) { return [9, 10, 11, 12].indexOf(Number(g.shopId)) > -1; })
+      .every(function (g) {
+        const p = pairs.filter(function (x) { return x[0] === Number(g.shopId); })[0];
+        return Number(g.farmerId) === p[1];
+      }));
+
+  // 空态分支仍然要覆盖：14 号店（merchant14）刻意没关联农户
+  const none = merchantScope.farmerOf(d, { kind: 'shop', shopId: 14, shop: shopOf(14) });
+  ok('未关联农户的门店（14 号）不编造农户', none === null, none && none.farmerId);
+
+  const careShop = await request('GET', '/api/admin/merchant/care', mToken);
+  ok('门店商家也能打开爱心页（不再按 kind 拦人）',
+    careShop.body && careShop.body.code === 0, careShop.body && careShop.body.message);
+  if (careShop.body && careShop.body.data) {
+    const sd = careShop.body.data;
+    const expect = merchantScope.farmerOf(d, { kind: 'shop', shopId: myShopId, shop: shopOf(myShopId) });
+    ok('已关联农户的门店 linked=true', sd.linked === true, sd.linked);
+    ok('爱心页农户 = 店主农户（不串人）',
+      !!(sd.farmer && expect && Number(sd.farmer.farmerId) === Number(expect.farmerId)),
+      { got: sd.farmer && sd.farmer.farmerId, want: expect && expect.farmerId });
+    ok('爱心页 KPI 与捐赠台账自洽', sd.kpi.supporterCount === (sd.donations || []).length,
+      { kpi: sd.kpi.supporterCount, rows: (sd.donations || []).length });
+  }
+
+  const emptyAdmin = d.adminUsers.filter(function (a) { return a.account === 'merchant14'; })[0];
+  if (emptyAdmin) {
+    const emptyCare = await request('GET', '/api/admin/merchant/care', tokenOf(emptyAdmin.adminId));
+    ok('未关联农户的门店 → 爱心页空态（不是 403）',
+      emptyCare.body && emptyCare.body.code === 0 && emptyCare.body.data.linked === false,
+      emptyCare.body && (emptyCare.body.code + '/' + (emptyCare.body.data && emptyCare.body.data.linked)));
+    if (emptyCare.body && emptyCare.body.data) {
+      ok('空态不返回假数据',
+        emptyCare.body.data.kpi.totalLove === 0 && emptyCare.body.data.donations.length === 0);
+      ok('空态给出可读提示', !!emptyCare.body.data.tip);
+    }
+  } else {
+    console.log('  · 跳过空态接口断言（没有 merchant14，请先跑 node tools/seed_merchants.js --apply）');
+  }
+
+  const farmerAdmin = d.adminUsers.filter(function (a) { return a.account === 'nonghu'; })[0];
+  ok('库里存在农户商家账号 nonghu', !!farmerAdmin, '请先跑 node tools/seed_merchants.js --apply');
+  if (farmerAdmin) {
+    const fToken = tokenOf(farmerAdmin.adminId);
+    const fId = Number(farmerAdmin.farmerId);
+    const care = await request('GET', '/api/admin/merchant/care', fToken);
+    ok('农户可读爱心与荣誉', care.body && care.body.code === 0, care.body && care.body.message);
+    if (care.body && care.body.data) {
+      const cd = care.body.data;
+      ok('农户账号 linked=true', cd.linked === true, cd.linked);
+      const wantLove = (d.donations || [])
+        .filter(function (x) { return Number(x.targetFarmerId) === fId; })
+        .reduce(function (s, x) { return s + Number(x.loveAmount || 0); }, 0);
+      ok('累计爱心值 = 该农户定向捐赠之和', cd.kpi.totalLove === wantLove,
+        { got: cd.kpi.totalLove, want: wantLove });
+      ok('支持者昵称已脱敏（都含 **）', (cd.supporters || []).every(function (x) {
+        return String(x.nickname).indexOf('**') > -1;
+      }), cd.supporters);
+      ok('捐赠明细只含本农户', (cd.donations || []).every(function (x) {
+        return (d.donations || []).some(function (y) {
+          return y.donationNo === x.donationNo && Number(y.targetFarmerId) === fId;
+        });
+      }), cd.donations);
+      ok('勋章为数组（允许为空）', Array.isArray(cd.medals), cd.medals);
+    }
+    const careP = await request('GET', '/api/admin/merchant/care', pToken);
+    ok('平台账号读商家爱心页 → 明确拒绝', !careP.body || careP.body.code === 40305,
+      careP.body && careP.body.code);
+  }
 
   console.log('\n' + (failures.length ? '❌ 失败 ' + failures.length + ' / ' + total + ' 项' : '✅ 全部通过（' + total + ' 项）'));
   if (failures.length) {

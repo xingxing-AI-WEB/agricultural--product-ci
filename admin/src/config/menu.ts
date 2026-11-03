@@ -78,11 +78,11 @@ export const MENU_GROUPS: MenuGroup[] = [
 /**
  * 商家端菜单（AU 角色）
  *
- * 只放商家真正会用的四件事：看经营、上货、发货、改店铺设置。
+ * 只放商家真正会用的几件事：看经营、上货、看单、发货、看数、收钱、改店铺设置。
  * 刻意不复用运营端菜单再过滤 —— 商家看到「结算管理 / 系统管理」这些
  * 即便点不进去也是噪音，还会让他怀疑自己是不是进错了后台。
  *
- * 路径上商品与发货复用运营端页面（同一套组件 + 后端数据域隔离），
+ * 路径上商品、订单、发货复用运营端页面（同一套组件 + 后端数据域隔离），
  * 不复制第二份列表页：复制出来的两份迟早会走样。
  */
 const MERCHANT_MENU_GROUPS: MenuGroup[] = [
@@ -91,14 +91,34 @@ const MERCHANT_MENU_GROUPS: MenuGroup[] = [
     items: [
       { title: '经营工作台', path: '/merchant/dashboard', permission: PERM.MERCHANT_VIEW, icon: 'Odometer' },
       { title: '商品管理', path: '/goods', permission: PERM.GOODS_VIEW, icon: 'Goods' },
+      { title: '订单管理', path: '/order', permission: PERM.ORDER_VIEW, icon: 'Tickets' },
       { title: '订单发货', path: '/fulfill', permission: PERM.ORDER_VIEW, icon: 'Van' },
+      { title: '数据统计', path: '/merchant/stats', permission: PERM.MERCHANT_VIEW, icon: 'DataLine' },
       { title: '货款结算', path: '/merchant/settlement', permission: PERM.MERCHANT_VIEW, icon: 'Wallet' },
       { title: '店铺设置', path: '/merchant/shop', permission: PERM.MERCHANT_VIEW, icon: 'Setting' },
     ],
   },
 ]
 
+/**
+ * 「爱心与荣誉」
+ *
+ * 平台口径是「商家 = 助残农户」，所以这一项对**所有商家**都成立，不再按门店/农户区分。
+ * 门店商家没关联农户档案时，页面自己给空态（linked=false），不需要菜单层先猜。
+ */
+const MERCHANT_CARE_ITEM: MenuItem = {
+  title: '爱心与荣誉',
+  path: '/merchant/care',
+  permission: PERM.MERCHANT_VIEW,
+  icon: 'Star',
+}
+
 /** 按账号身份选菜单：商家一套，平台一套，互不掺杂 */
 export function buildMenuGroups(isMerchant: boolean): MenuGroup[] {
-  return isMerchant ? MERCHANT_MENU_GROUPS : MENU_GROUPS
+  if (!isMerchant) return MENU_GROUPS
+  const items = MERCHANT_MENU_GROUPS[0].items.slice()
+  // 插在「货款结算」之前：先看荣誉，再看钱；用路径定位而不是硬编码下标
+  const at = items.findIndex((it) => it.path === '/merchant/settlement')
+  items.splice(at < 0 ? items.length : at, 0, MERCHANT_CARE_ITEM)
+  return [{ title: MERCHANT_MENU_GROUPS[0].title, items }]
 }

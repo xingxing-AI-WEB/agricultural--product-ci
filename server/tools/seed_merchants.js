@@ -11,6 +11,7 @@
  *
  * 做什么：
  *   1. 给 4 家有自营商品的门店各开一个商家账号（已有则复用，不重复建）
+ *      + 1 个「未关联农户」的 14 号店账号，专门用来看爱心页空态
  *   2. 把 shangjia 这个历史账号修好（绑店 9、重置密码、补权限）
  *   3. AU 角色补 merchant:merchant:view / merchant:shop:save / order:fulfill:accept
  *      —— 少了 order:fulfill:accept 商家根本发不了货，这是最容易漏的一条
@@ -59,6 +60,12 @@ const PLAN = [
   { account: 'merchant10', name: '社区自提点·金星中路', shopId: 10, adminId: 0 },
   { account: 'merchant11', name: '好邻居便利店·梅溪湖店', shopId: 11, adminId: 0 },
   { account: 'merchant12', name: '果鲜生·观沙岭店', shopId: 12, adminId: 0 },
+  /**
+   * 14 号店刻意不关联农户档案（也没有商品）：
+   * 留着验证「爱心与荣誉」的空态 —— 新入驻门店在运营补农户之前看到的
+   * 就是这一个页面，没有它这条分支永远没人走过。
+   */
+  { account: 'merchant14', name: '蔬菜公社·望城直供点', shopId: 14, adminId: 0 },
   // 历史遗留账号：修好而不是再建一个，避免「shangjia 登不上、merchant9 才是真账号」的双份困惑
   { account: 'shangjia', name: '鲜果园·麓山店', shopId: 9, adminId: 101 },
 ];
@@ -92,9 +99,21 @@ async function main() {
   if (!d.seq) d.seq = {};
 
   // ---------- 1. 角色权限 ----------
-  const au = (d.roles || []).filter(function (r) { return r.roleCode === 'AU'; })[0];
-  if (!au) throw new Error('库里没有 AU（商家）角色，请先跑基础 seed');
-  const beforePerms = (au.permissions || []).slice();
+  if (!d.roles) d.roles = [];
+  let au = d.roles.filter(function (r) { return r.roleCode === 'AU'; })[0];
+  if (!au) {
+    // 老库里没有 AU 角色（早期基础 seed 没建），这里补出来而不是报错退出：
+    // 少一个角色整条链路都跑不通，让使用者回去改 seed 再重跑一遍没有意义。
+    au = {
+      id: Math.max.apply(null, d.roles.map(function (r) { return Number(r.id) || 0; }).concat([0])) + 1,
+      roleCode: 'AU', roleName: '商家', builtin: false, status: 1,
+      remark: '门店商家 / 助残农户：只看自己这家店，负责上货、发货、售后、看经营与结算',
+      permissions: [],
+    };
+    d.roles.push(au);
+  }
+  if (!au.permissions) au.permissions = [];
+  const beforePerms = au.permissions.slice();
   MERCHANT_PERMS.forEach(function (p) {
     if (au.permissions.indexOf(p) < 0) au.permissions.push(p);
   });
@@ -154,12 +173,51 @@ async function main() {
     if (!shop.notice) shop.notice = '';
   }
 
+  // ---------- 2b. 助残农户商家账号 ----------
+  /**
+   * 门店与农户共用 AU 角色，差别只在归属字段是 shopId 还是 farmerId。
+   * 演示环境必须有一家农户账号，否则「爱心与荣誉」这类只在农户域生效的能力永远走不到。
+   * 选「有自营商品」的第一家农户，保证登录进去不是空店。
+   */
+  const demoFarmer = (d.farmers || []).filter(function (f) {
+    return (d.goods || []).some(function (g) { return Number(g.farmerId) === Number(f.farmerId); });
+  })[0];
+  if (demoFarmer) {
+    let fa = d.adminUsers.filter(function (a) { return a.account === 'nonghu'; })[0];
+    if (!fa) {
+      d.seq.admin = Math.max(Number(d.seq.admin || 0), 200) + 1;
+      fa = {
+        adminId: d.seq.admin, account: 'nonghu', password: pwdLib.hash(DEMO_CRED),
+        name: demoFarmer.name, orgName: demoFarmer.name, status: 1, mfaEnabled: false,
+        lastLoginTime: '', roleCodes: ['AU'], mfaSecret: '', failCount: 0, lockedUntil: 0,
+        passwordUpdatedAt: stamp,
+      };
+      d.adminUsers.push(fa);
+      report.push({ account: 'nonghu', farmerId: demoFarmer.farmerId, shop: demoFarmer.name, action: '新建农户账号' });
+    } else {
+      if (!fa.password || !pwdLib.verify(DEMO_CRED, fa.password)) {
+        fa.password = pwdLib.hash(DEMO_CRED);
+        fa.passwordUpdatedAt = stamp;
+      }
+      if (!fa.roleCodes || fa.roleCodes.indexOf('AU') < 0) fa.roleCodes = ['AU'];
+      fa.failCount = 0;
+      fa.lockedUntil = 0;
+      report.push({ account: 'nonghu', farmerId: demoFarmer.farmerId, shop: demoFarmer.name, action: '修好农户账号并绑定农户' });
+    }
+    fa.farmerId = demoFarmer.farmerId;
+    // 一户一人：从门店归属上摘掉，避免 merchantOf 因为残留 shopId 认成门店商家
+    fa.shopId = 0;
+  }
+
   // ---------- 3. 报告 ----------
   console.log('');
   console.log('  角色 AU 权限：本次新增 ' + (addedPerms.length ? addedPerms.join(', ') : '无（已齐备）'));
   console.log('  账号：');
   report.forEach(function (r) {
-    console.log('    · ' + r.account.padEnd(12) + ' → 门店 ' + String(r.shopId).padEnd(3) + r.shop + '  [' + r.action + ']');
+    const owner = r.farmerId
+      ? '农户 ' + String(r.farmerId).padEnd(3)
+      : '门店 ' + String(r.shopId).padEnd(3);
+    console.log('    · ' + r.account.padEnd(12) + ' → ' + owner + r.shop + '  [' + r.action + ']');
   });
   console.log('  演示凭据：与平台演示账号一致（见 README）；上生产前请逐个重置后线下发给商家。');
   console.log('');

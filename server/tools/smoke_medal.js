@@ -89,22 +89,27 @@ function unit() {
   assert.ok(firstSun.percentText.indexOf('仅') === 0, '稀缺度文案：仅 X% 拥有');
   ok('勋章墙：3 组 14 枚，点亮状态与稀缺度文案正确');
 
-  // 3. 首单奖励：runDue 幂等 + 首单判定
+  // 3. 首单：勋章照常点亮，爱心值奖励已停发
+  //    2026-11-03 客户拍板：首单 +100 取消（「我的爱心」页不应再出现首单奖励流水），
+  //    勋章仍作为「第一次帮助残友家庭」的纪念点亮。断言改成「不发钱但发章」。
   const d2 = makeDb();
   d2.orders.push({ orderNo: 'O-1', userId: 21, status: 3, finishTime: NOW, farmerId: 1, items: [] });
   d2.seq = {};
   orderGift.runDue(d2);
-  assert.strictEqual(loveValue.findAccount(d2, 21).balance, medal.FIRST_ORDER_LOVE, '首单 +100');
+  assert.ok(!loveValue.findAccount(d2, 21) || Number(loveValue.findAccount(d2, 21).balance) === 0,
+    '首单奖励已停发：不产生 +100 爱心值');
   orderGift.runDue(d2);
-  assert.strictEqual(loveValue.findAccount(d2, 21).balance, medal.FIRST_ORDER_LOVE, '重跑不重复发');
+  assert.ok(!loveValue.findAccount(d2, 21) || Number(loveValue.findAccount(d2, 21).balance) === 0,
+    '重跑同样不发');
   assert.strictEqual(medal.grantedOf(d2, 'user', 21, 'first-sun'), true, '初遇暖阳点亮');
   assert.strictEqual(medal.grantedOf(d2, 'farmer', 1, 'open-door'), true, '开门迎客点亮');
-  // 同用户第二笔 DONE 单不再发首单
+  // 同用户第二笔 DONE 单：仍然不发钱，另一残友的「开门迎客」照样点亮
   d2.orders.push({ orderNo: 'O-2', userId: 21, status: 3, finishTime: NOW + 1000, farmerId: 2, items: [] });
   orderGift.runDue(d2);
-  assert.strictEqual(loveValue.findAccount(d2, 21).balance, medal.FIRST_ORDER_LOVE, '第二笔不发首单奖');
+  assert.ok(!loveValue.findAccount(d2, 21) || Number(loveValue.findAccount(d2, 21).balance) === 0,
+    '第二笔也不发');
   assert.strictEqual(medal.grantedOf(d2, 'farmer', 2, 'open-door'), true, '另一残友首单照样点亮');
-  ok('首单奖励：+100 爱心值 / 重跑幂等 / 残友开门迎客点亮');
+  ok('首单：爱心值奖励已停发（2026-11-03），「初遇暖阳 / 开门迎客」勋章照常点亮');
 
   // 4. 每日暖心：每日 1 次 + 连签 7 天
   const d3 = makeDb();
@@ -165,10 +170,26 @@ function unit() {
     const t = NOW - daysAgo * DAY;
     return { orderNo: no, userId: uid, farmerId: fid, status: BIZ.enums.orderStatus.DONE, finishTime: t, receiveTime: t, items: [] };
   }
+  /**
+   * 月份锚点必须按「本月 / 上月 / 上上月」算，不能拿「36 天前」硬推。
+   * 月度之约看的是自然月连续，而 36 天前在月初跑测试时落在**上上月** ——
+   * 断言就会在每月头几天必挂，看起来像功能坏了，其实是测试腐坏。
+   */
+  function monthAnchor(back, day) {
+    const t = new Date(NOW);
+    t.setDate(1);
+    t.setMonth(t.getMonth() - back);
+    t.setDate(day);
+    t.setHours(12, 0, 0, 0);
+    return t.getTime();
+  }
+  function mkOrderAt(no, uid, fid, ts) {
+    return { orderNo: no, userId: uid, farmerId: fid, status: BIZ.enums.orderStatus.DONE, finishTime: ts, receiveTime: ts, items: [] };
+  }
   const d6 = makeDb();
-  for (let i = 1; i <= 3; i++) d6.orders.push(mkOrder('A' + i, 21, 1, i - 1));   // 本月 3 笔
-  for (let i = 1; i <= 2; i++) d6.orders.push(mkOrder('B' + i, 21, 1, 36 + i));  // 上月 2 笔 → 共 5 笔且两月连续
-  for (let i = 1; i <= 20; i++) d6.orders.push(mkOrder('F' + i, 22, 1, 40 + i)); // 农户 1 = 25 笔（跨 3 个月）
+  for (let i = 1; i <= 3; i++) d6.orders.push(mkOrderAt('A' + i, 21, 1, monthAnchor(0, i)));  // 本月 3 笔
+  for (let i = 1; i <= 2; i++) d6.orders.push(mkOrderAt('B' + i, 21, 1, monthAnchor(1, i)));  // 上月 2 笔 → 共 5 笔且两月连续
+  for (let i = 1; i <= 20; i++) d6.orders.push(mkOrderAt('F' + i, 22, 1, monthAnchor(2, (i % 27) + 1))); // 农户 1 = 25 笔（跨 3 个月）
   d6.donations.push({ userId: 21, loveAmount: 600, id: 1 });
   d6.donations.push({ userId: 21, loveAmount: 400, id: 2 });
   orderGift.medalSweep(d6, NOW);
@@ -290,7 +311,22 @@ async function http() {
   });
   await sweep.sweepOnce();
   const sum2 = await call('GET', '/api/mp/love/summary', null, token);
-  assert.ok(Number(sum2.balance) >= medal.FIRST_ORDER_LOVE + medal.DAILY_STAY_LOVE, '首单奖励入账');
+  /**
+   * 首单奖励已停发（2026-11-03 客户拍板）：订单完成只点亮勋章，不写爱心值流水。
+   *
+   * 不能用「余额 == 每日暖心」来断言：sweep 同时会把推广员佣金转成爱心值
+   * （本测试用户身上有 63 点历史佣金），拿绝对余额断言会把正常入账当故障。
+   * 只认「这笔订单没有产生首单奖励流水」—— 首单奖励的幂等键就是订单号。
+   */
+  const storeMod = require(path.join(__dirname, '..', 'src', 'store.js'));
+  const firstOrderTx = await storeMod.runInScope(function (d) {
+    return (d.loveTransactions || []).filter(function (t) {
+      return Number(t.userId) === Number(userId) &&
+        (t.refNo === 'O-MEDAL-SMOKE-1' || Number(t.amount) === medal.FIRST_ORDER_LOVE && t.type === 'order_gift');
+    });
+  });
+  assert.strictEqual(firstOrderTx.length, 0,
+    '首单奖励已停发：订单完成不写爱心值流水（当前余额 ' + sum2.balance + '）');
   const wall3 = await call('GET', '/api/mp/medal/list', null, token);
   const sun = wall3.groups[0].medals.filter(function (m) { return m.code === 'first-sun'; })[0];
   assert.strictEqual(sun.granted, true, 'sweep 扫描后初遇暖阳点亮');
@@ -298,7 +334,7 @@ async function http() {
   const prof = await call('GET', '/api/mp/user/profile', null, token);
   assert.ok(prof.medal && prof.medal.count >= 1, '资料应带头像勋章角标数量');
   assert.strictEqual(prof.medal.top.code, 'first-sun', '头像角标取最近点亮的勋章');
-  ok('sweep 全链路：订单完成 → 首单 +100 入账 + 初遇暖阳点亮 + 头像角标');
+  ok('sweep 全链路：订单完成 → 初遇暖阳点亮 + 头像角标（首单爱心值已停发）');
 }
 
 (async function main() {
