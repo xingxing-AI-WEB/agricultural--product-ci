@@ -12,6 +12,18 @@ const app = useAppStore()
 
 const collapsed = computed(() => app.sidebarCollapsed)
 
+/**
+ * 底部副标题：
+ * - 运营账号显示所属组织（orgName）
+ * - 商家账号的 displayName 本身就是店铺名，再显示 orgName 会变成两行一样的字，
+ *   所以换成身份文案，至少能一眼看出这是门店商家还是助残农户
+ */
+const footSubtitle = computed(() => {
+  if (!user.isMerchant) return user.orgName || '—'
+  if (user.merchantUnbound) return '未绑定门店'
+  return user.merchantKind === 'farmer' ? '助残农户' : '门店商家'
+})
+
 function isActive(path: string): boolean {
   return route.path === path || route.path.startsWith(`${path}/`)
 }
@@ -50,7 +62,7 @@ function isActive(path: string): boolean {
       </div>
       <div v-show="!collapsed" class="info">
         <div class="nm">{{ user.displayName }}</div>
-        <div class="rl">{{ user.orgName || '—' }}</div>
+        <div class="rl">{{ footSubtitle }}</div>
       </div>
     </div>
   </aside>

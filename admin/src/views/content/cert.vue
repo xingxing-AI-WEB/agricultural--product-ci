@@ -1,16 +1,17 @@
 <script setup lang="ts">
 /**
- * 荣誉证书（F 批次，2026-10-28）
+ * 捐赠证书（F 批次；2026-11-02 产品收口为「只保留捐赠证书」）
  *
- * 编号体系先落地，模板占位（印章素材待李总）：
- *   - 编号 CERT-YYYY-XXXX 全局唯一，作废不回收（作废后重新发证用新编号）；
- *   - 幂等键 type+refNo：同一业务事实（如一笔捐赠）只发一张，重复提交返回已有证书；
- *   - 捐赠荣誉由捐赠流程自动发证，本页主要用于手动发推广/农户荣誉与台账管理。
+ * 口径：
+ *   - 只有捐赠证书一种：用户捐出爱心值后由捐赠流程自动发证（幂等 refNo = 捐赠编号）；
+ *   - 编号 CERT-YYYY-XXXX 全局唯一，作废不回收（作废后补发用新编号）；
+ *   - 本页只做台账查看、补发（同 refNo 幂等）与作废，不再发推广/农户/爱心关爱证书；
+ *   - 证书样式对齐抖音公益：照片 + 「第 N 位爱心伙伴」+ 乡善集落款，C 端负责排版导出。
  */
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { certApi, type CertItem } from '@/api/content'
-import { HONOR_CERT_STATUS, CERT_TYPE } from '@/config/constants'
+import { HONOR_CERT_STATUS } from '@/config/constants'
 import FilterTabs from '@/components/FilterTabs.vue'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
@@ -23,12 +24,11 @@ const keyword = ref('')
 
 const issueDialog = reactive<{
   visible: boolean
-  type: number
   refNo: string
   userId: string
   holderName: string
   title: string
-}>({ visible: false, type: 2, refNo: '', userId: '', holderName: '', title: '' })
+}>({ visible: false, refNo: '', userId: '', holderName: '', title: '' })
 
 const revokeDialog = reactive<{ visible: boolean; row: CertItem | null; note: string }>({
   visible: false,
@@ -53,7 +53,6 @@ async function load(): Promise<void> {
 }
 
 function onIssue(): void {
-  issueDialog.type = 2
   issueDialog.refNo = ''
   issueDialog.userId = ''
   issueDialog.holderName = ''
@@ -63,22 +62,22 @@ function onIssue(): void {
 
 async function onIssueSubmit(): Promise<void> {
   if (!issueDialog.refNo.trim()) {
-    ElMessage.warning('请填写业务单号（如捐赠编号 / 推广活动编号），它是防重复发证的幂等键')
+    ElMessage.warning('请填写业务单号（捐赠编号），它是防重复发证的幂等键')
     return
   }
-  if (issueDialog.type !== 1 && !issueDialog.userId.trim() && !issueDialog.holderName.trim()) {
+  if (!issueDialog.userId.trim() && !issueDialog.holderName.trim()) {
     ElMessage.warning('请填写持有人：用户 ID 或持有人名称至少填一个')
     return
   }
   const res = await certApi.issue({
-    type: issueDialog.type,
+    type: 1,
     refNo: issueDialog.refNo.trim(),
     userId: issueDialog.userId.trim() ? Number(issueDialog.userId) : undefined,
     holderName: issueDialog.holderName.trim() || undefined,
     title: issueDialog.title.trim() || undefined,
   })
   issueDialog.visible = false
-  ElMessage.success('已颁发：' + res.certNo)
+  ElMessage.success('已补发：' + res.certNo)
   load()
 }
 
@@ -102,11 +101,11 @@ onMounted(load)
 
 <template>
   <div class="page">
-    <PanelCard title="荣誉证书">
+    <PanelCard title="捐赠证书">
       <template #extra>
         <span class="stat text-dim">共 {{ total }} 张</span>
         <el-button v-perm="'content:cert:edit'" type="primary" size="small" @click="onIssue">
-          手动发证
+          补发证书
         </el-button>
         <el-input
           v-model="keyword" placeholder="编号 / 持有人" clearable style="width: 170px"
@@ -120,7 +119,7 @@ onMounted(load)
 
       <el-alert
         class="hint" type="info" :closable="false" show-icon
-        title="编号 CERT-YYYY-XXXX 全局唯一，作废不回收；同业务单号（type + refNo）重复提交只发一张。捐赠荣誉由捐赠流程自动发证。模板为占位版，印章素材待定。"
+        title="只保留捐赠证书：用户捐出爱心值后自动发证，一笔捐赠一张（同业务单号幂等）；编号 CERT-YYYY-XXXX 作废不回收。证书在 C 端按抖音公益样式排版（照片 + 第 N 位爱心伙伴 + 乡善集落款）。"
       />
 
       <FilterTabs
@@ -136,22 +135,29 @@ onMounted(load)
 
       <el-table v-loading="loading" :data="list" class="table">
         <template #empty>
-          <el-empty description="还没有证书；捐赠会自动发证，推广 / 农户荣誉可手动发" :image-size="70">
-            <el-button v-perm="'content:cert:edit'" type="primary" @click="onIssue">手动发证</el-button>
-          </el-empty>
+          <el-empty description="还没有捐赠证书；用户捐出爱心值后会自动发证" :image-size="70" />
         </template>
         <el-table-column label="证书编号" min-width="150">
           <template #default="{ row }"><span class="mono">{{ row.certNo }}</span></template>
         </el-table-column>
-        <el-table-column label="类型" width="100">
-          <template #default="{ row }">{{ CERT_TYPE[row.type] || row.type }}</template>
-        </el-table-column>
-        <el-table-column label="持有人" min-width="130" show-overflow-tooltip>
+        <el-table-column label="持有人" min-width="140" show-overflow-tooltip>
           <template #default="{ row }">
             {{ row.holderName }}<span v-if="row.userId" class="text-dim">（ID {{ row.userId }}）</span>
           </template>
         </el-table-column>
-        <el-table-column label="事由" min-width="180" show-overflow-tooltip prop="title" />
+        <el-table-column label="事由" min-width="170" show-overflow-tooltip prop="title" />
+        <el-table-column label="捐赠金额" width="100">
+          <template #default="{ row }">
+            <span v-if="row.amountText" class="amount">¥{{ row.amountText }}</span>
+            <span v-else class="text-dim">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="爱心伙伴" width="100">
+          <template #default="{ row }">
+            <span v-if="row.partnerSeq">第 {{ row.partnerSeq }} 位</span>
+            <span v-else class="text-dim">—</span>
+          </template>
+        </el-table-column>
         <el-table-column label="业务单号" min-width="150" show-overflow-tooltip>
           <template #default="{ row }"><span class="mono">{{ row.refNo || '—' }}</span></template>
         </el-table-column>
@@ -173,19 +179,11 @@ onMounted(load)
       </el-table>
     </PanelCard>
 
-    <el-dialog v-model="issueDialog.visible" title="手动发证" width="480px">
+    <el-dialog v-model="issueDialog.visible" title="补发捐赠证书" width="480px">
       <div class="issue-body">
         <div class="issue-row">
-          <span class="k">证书类型</span>
-          <el-radio-group v-model="issueDialog.type">
-            <el-radio :value="1">捐赠荣誉</el-radio>
-            <el-radio :value="2">推广荣誉</el-radio>
-            <el-radio :value="3">农户荣誉</el-radio>
-          </el-radio-group>
-        </div>
-        <div class="issue-row">
           <span class="k">业务单号</span>
-          <el-input v-model="issueDialog.refNo" placeholder="捐赠编号 / 活动编号（防重复发证的幂等键）" />
+          <el-input v-model="issueDialog.refNo" placeholder="捐赠编号（防重复发证的幂等键）" />
         </div>
         <div class="issue-row">
           <span class="k">用户 ID</span>
@@ -193,7 +191,7 @@ onMounted(load)
         </div>
         <div class="issue-row">
           <span class="k">持有人</span>
-          <el-input v-model="issueDialog.holderName" placeholder="无账号的农户/合作方直接填名称" />
+          <el-input v-model="issueDialog.holderName" placeholder="无账号的持有人直接填名称" />
         </div>
         <div class="issue-row">
           <span class="k">事由</span>
@@ -204,12 +202,12 @@ onMounted(load)
         </div>
         <el-alert
           class="issue-hint" type="info" :closable="false" show-icon
-          title="同类型 + 同业务单号已发过证书时，不会重复颁发，返回已有证书编号。"
+          title="同一业务单号已发过证书时不会重复颁发，直接返回已有证书编号。补发只用于历史捐赠补录。"
         />
       </div>
       <template #footer>
         <el-button @click="issueDialog.visible = false">取消</el-button>
-        <el-button type="primary" @click="onIssueSubmit">颁发</el-button>
+        <el-button type="primary" @click="onIssueSubmit">补发</el-button>
       </template>
     </el-dialog>
 
@@ -221,7 +219,7 @@ onMounted(load)
         </div>
         <div class="issue-row">
           <span class="k">持有人</span>
-          <span>{{ revokeDialog.row.holderName }} · {{ CERT_TYPE[revokeDialog.row.type] }}</span>
+          <span>{{ revokeDialog.row.holderName }} · {{ revokeDialog.row.typeText }}</span>
         </div>
         <el-input
           v-model="revokeDialog.note" type="textarea" :rows="2" maxlength="128" show-word-limit
@@ -245,9 +243,9 @@ onMounted(load)
 .table { margin-top: 12px; }
 .tabs { margin-top: 12px; }
 .mono { font-family: Menlo, Consolas, monospace; }
+.amount { font-weight: 600; color: var(--el-color-success); }
 .issue-body { display: flex; flex-direction: column; gap: 14px; }
 .issue-row { display: flex; gap: 14px; align-items: center; font-size: 14px; }
 .issue-row .k { color: var(--el-text-color-secondary); width: 70px; flex-shrink: 0; }
-.issue-row .el-radio-group { flex-wrap: wrap; }
 .issue-hint { margin-top: 2px; }
 </style>

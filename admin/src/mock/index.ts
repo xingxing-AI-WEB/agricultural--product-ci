@@ -2135,7 +2135,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         commissionPoolRateBp: null, selfShareRateBp: 8000, referrerRateBp: 2000,
         techFeeMode: '', taxRateBp: 0, settleDays: 7, loveRate: 10,
         exchangeEnabled: 1, exchangeMinFen: 100, exchangeMaxFen: 0,
-        buyLoveRateBp: 0, noReferrerOwner: '',
+        noReferrerOwner: '',
       }
       const cfg1 = latest(1, '0')
       const cfg2 = latest(2, g.categoryKey)
@@ -2242,7 +2242,6 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
           loveRate: d.loveRate === '' || d.loveRate === undefined || d.loveRate === null ? null : num(d.loveRate),
           exchangeEnabled: d.exchangeEnabled === '' || d.exchangeEnabled === undefined || d.exchangeEnabled === null ? null : num(d.exchangeEnabled),
           exchangeMinFen: null, exchangeMaxFen: null,
-          buyLoveRateBp: pct(d.buyLoveRateBp),
           noReferrerOwner: noRef,
         },
         operatorId: 1, operatorName: '超级管理员', createTime: new Date().toISOString().replace('T', ' ').slice(0, 19),
@@ -2301,7 +2300,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         commissionPoolRateBp: null, selfShareRateBp: 8000, referrerRateBp: 2000,
         techFeeMode: '', taxRateBp: 0, settleDays: 7, loveRate: 10,
         exchangeEnabled: 1, exchangeMinFen: 100, exchangeMaxFen: 0,
-        buyLoveRateBp: 0, noReferrerOwner: '',
+        noReferrerOwner: '',
       }
       const chain: { level: number; scopeId: string; recordId: number; version: number; fields: string[] }[] = []
       const merged: Record<string, unknown> = { ...SETTLE_DEFAULTS }
@@ -2725,11 +2724,11 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       return ok(row) as MockResult<T>
     }
 
-    // ---- 内容与荣誉（F 批次）：荣誉证书（编号体系 + 幂等，同 server 口径） ----
+    // ---- 内容与荣誉（F 批次）：捐赠证书（编号体系 + 幂等，同 server 口径） ----
     case 'GET /cert/list': {
       const deny = need('content:cert:view')
       if (deny) return deny as MockResult<T>
-      let list = [...db.certificates]
+      let list = db.certificates.filter((x) => x.type === 1)
       const st = params.status
       if (st !== undefined && st !== null && st !== '' && st !== 'all') {
         list = list.filter((x) => x.status === Number(st))
@@ -2746,9 +2745,9 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       const deny = need('content:cert:edit')
       if (deny) return deny as MockResult<T>
       const payload = data as Record<string, unknown>
-      const type = Number(payload.type ?? 0)
+      const type = Number(payload.type ?? 1)
       const refNo = str(payload.refNo ?? '').trim()
-      if (![1, 2, 3].includes(type)) return fail(40001, '证书类型非法（1 捐赠荣誉 / 2 推广荣誉 / 3 农户荣誉）') as MockResult<T>
+      if (type !== 1) return fail(40001, '证书类型非法（只支持 1 捐赠证书）') as MockResult<T>
       if (!refNo) return fail(40001, '证书业务单号（refNo）不能为空') as MockResult<T>
       const userId = Number(payload.userId ?? 0) || 0
       // Mock 环境不反查用户昵称，userId 传入时用占位名（与 server 行为近似）
@@ -2765,7 +2764,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         certNo: 'CERT-' + now.slice(0, 4) + '-' + String(db.seq.certNo).padStart(4, '0'),
         userId,
         holderName: holderName.slice(0, 32),
-        type,
+        type: 1,
         refNo,
         title: str(payload.title ?? '').trim().slice(0, 64) || '感谢您对助残公益事业的善意与支持',
         issueTime: now,
@@ -2773,6 +2772,9 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         revokeNote: '',
         revokeAdminName: '',
         createTime: now,
+        amountText: '',
+        partnerSeq: null,
+        targetName: '',
       }
       db.certificates.unshift(row)
       return ok(certViewMock(row)) as MockResult<T>
@@ -2977,7 +2979,9 @@ const SHARE_ROLE_TEXT: Record<string, string> = { self: '推广份额', upline: 
 /** 爱心值流水类型（与后端 loveValue.TX_TYPE 同源） */
 const LOVE_TX_TYPE_TEXT: Record<string, string> = {
   commission: '卖货佣金', referral: '推荐奖励', self_deduct: '自购抵扣',
-  buy_bonus: '买货赠送', exchange: '兑换消耗', exchange_refund: '兑换退回', refund_reverse: '退款回收',
+  first_order: '首单奖励', daily_stay: '每日暖心',
+  buy_bonus: '买货赠送（已下线）', exchange: '兑换消耗', exchange_refund: '兑换退回',
+  refund_reverse: '退款回收', donate: '爱心捐赠', duration: '公益时长',
 }
 /** 兑换单状态 */
 const EX_STATUS_TEXT: Record<number, string> = { 0: '待打款', 1: '已打款', 2: '已拒绝' }
@@ -3014,7 +3018,7 @@ function commissionView(c: CommissionRecordRow) {
 /** 供页面使用：权限树（避免重复计算） */
 export const mockPermissionCodes = flattenPermCodes(PERMISSION_TREE)
 
-/** 荣誉证书视图（与后端 certificate.certView 同口径：类型/状态文案 + 模板占位） */
+/** 捐赠证书视图（与后端 certificate.certView 同口径：品牌/金额/位次 + 状态文案） */
 function certViewMock(x: {
   id: number
   certNo: string
@@ -3027,20 +3031,37 @@ function certViewMock(x: {
   status: number
   revokeNote: string
   revokeAdminName: string
+  amountText?: string
+  partnerSeq?: number | null
+  targetName?: string
 }) {
+  const amountText = x.amountText ?? ''
+  const targetName = x.targetName ?? ''
+  const seq = x.partnerSeq ?? null
+  const name = targetName || '助残公益项目'
   return {
     id: x.id,
     certNo: x.certNo,
     userId: x.userId,
     holderName: x.holderName,
     type: x.type,
-    typeText: ({ 1: '捐赠荣誉', 2: '推广荣誉', 3: '农户荣誉' } as Record<number, string>)[x.type] ?? '',
+    typeText: x.type === 1 ? '捐赠证书' : '',
     refNo: x.refNo,
     title: x.title,
     issueTime: x.issueTime,
+    issueDate: String(x.issueTime).slice(0, 10),
     status: x.status,
     statusText: x.status === 1 ? '有效' : '已作废',
-    template: { header: '乡善集 · 公益荣誉证书', footer: '乡善集平台  颁发', sealImage: '' },
+    amountText,
+    partnerSeq: seq,
+    targetName,
+    copy: seq && amountText
+      ? `你是第 ${seq} 位爱心伙伴，感谢你与乡善集携手，为「${name}」捐赠 ${amountText} 元`
+      : (amountText
+        ? `感谢你与乡善集携手，为「${name}」捐赠 ${amountText} 元`
+        : `感谢你与乡善集携手，为「${name}」捐出一份爱心`),
+    brand: { name: '乡善集', logo: '/assets/images/launch-logo.png', slogan: '助残公益 · 乡村振兴' },
+    template: { header: '乡善集 · 捐赠证书', footer: '乡善集  颁发', issuer: '乡善集公益', bgImage: '' },
     revokeNote: x.revokeNote,
     revokeAdminName: x.revokeAdminName,
   }

@@ -56,7 +56,7 @@ export const MENU_GROUPS: MenuGroup[] = [
       { title: '曝光位管理', path: '/content/exposure', permission: PERM.CONTENT_EXPOSURE_VIEW, icon: 'Picture' },
       { title: '曝光位订单', path: '/content/exposure-orders', permission: PERM.CONTENT_EXPOSURE_VIEW, icon: 'Tickets' },
       { title: '拍摄任务', path: '/content/shoot', permission: PERM.CONTENT_SHOOT_VIEW, icon: 'Camera' },
-      { title: '荣誉证书', path: '/content/cert', permission: PERM.CONTENT_CERT_VIEW, icon: 'Postcard' },
+      { title: '捐赠证书', path: '/content/cert', permission: PERM.CONTENT_CERT_VIEW, icon: 'Postcard' },
     ],
   },
   {
@@ -73,3 +73,32 @@ export const MENU_GROUPS: MenuGroup[] = [
     ],
   },
 ]
+
+
+/**
+ * 商家端菜单（AU 角色）
+ *
+ * 只放商家真正会用的四件事：看经营、上货、发货、改店铺设置。
+ * 刻意不复用运营端菜单再过滤 —— 商家看到「结算管理 / 系统管理」这些
+ * 即便点不进去也是噪音，还会让他怀疑自己是不是进错了后台。
+ *
+ * 路径上商品与发货复用运营端页面（同一套组件 + 后端数据域隔离），
+ * 不复制第二份列表页：复制出来的两份迟早会走样。
+ */
+const MERCHANT_MENU_GROUPS: MenuGroup[] = [
+  {
+    title: '我的店',
+    items: [
+      { title: '经营工作台', path: '/merchant/dashboard', permission: PERM.MERCHANT_VIEW, icon: 'Odometer' },
+      { title: '商品管理', path: '/goods', permission: PERM.GOODS_VIEW, icon: 'Goods' },
+      { title: '订单发货', path: '/fulfill', permission: PERM.ORDER_VIEW, icon: 'Van' },
+      { title: '货款结算', path: '/merchant/settlement', permission: PERM.MERCHANT_VIEW, icon: 'Wallet' },
+      { title: '店铺设置', path: '/merchant/shop', permission: PERM.MERCHANT_VIEW, icon: 'Setting' },
+    ],
+  },
+]
+
+/** 按账号身份选菜单：商家一套，平台一套，互不掺杂 */
+export function buildMenuGroups(isMerchant: boolean): MenuGroup[] {
+  return isMerchant ? MERCHANT_MENU_GROUPS : MENU_GROUPS
+}

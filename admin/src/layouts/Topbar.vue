@@ -19,6 +19,25 @@ const loading = ref(false)
 
 const crumbTitle = computed(() => (route.meta.title as string) || '工作台')
 
+/**
+ * 商家端没有「消息中心」：messages 是平台级的三类通知（认证 / 订单 / 资金），
+ * 商家账号没有 message:message:view 权限，请求会 403。
+ * 这里直接不请求、不渲染铃铛，避免控制台一片 403。
+ */
+const showMessage = computed(() => !user.isMerchant)
+
+/**
+ * 角色行：运营商号显示角色码（AU / OP…），商家账号显示身份。
+ * 商家只有一个角色码，直接显示「AU」对店家没有任何信息量。
+ */
+const roleText = computed(() => {
+  if (user.isMerchant) {
+    if (user.merchantUnbound) return '未绑定门店'
+    return user.merchantKind === 'farmer' ? '助残农户' : '门店商家'
+  }
+  return user.roleCodes.join(' / ') || '—'
+})
+
 const TYPE_TAG: Record<string, { text: string; type: 'success' | 'warning' | 'danger' }> = {
   cert: { text: '认证', type: 'warning' },
   order: { text: '订单', type: 'success' },
@@ -26,6 +45,7 @@ const TYPE_TAG: Record<string, { text: string; type: 'success' | 'warning' | 'da
 }
 
 async function loadUnread(): Promise<void> {
+  if (!showMessage.value) return
   try {
     const res = await messageApi.unreadCount()
     unread.value = res.count
@@ -88,10 +108,10 @@ watch(() => route.path, loadUnread)
 
     <div class="search" @click="onSearchClick">
       <el-icon><Search /></el-icon>
-      <span>搜索订单 / 商品 / 农户</span>
+      <span>{{ showMessage ? '搜索订单 / 商品 / 农户' : '搜索订单 / 商品' }}</span>
     </div>
 
-    <el-badge :value="unread" :hidden="unread === 0" class="bell">
+    <el-badge v-if="showMessage" :value="unread" :hidden="unread === 0" class="bell">
       <el-icon @click="openDrawer"><Bell /></el-icon>
     </el-badge>
 
@@ -100,7 +120,7 @@ watch(() => route.path, loadUnread)
         <div class="avatar"><el-icon><User /></el-icon></div>
         <div class="info">
           <div class="nm">{{ user.displayName }}</div>
-          <div class="rl">{{ user.roleCodes.join(' / ') || '—' }}</div>
+          <div class="rl">{{ roleText }}</div>
         </div>
         <el-icon class="arrow"><ArrowDown /></el-icon>
       </div>
@@ -196,17 +216,34 @@ watch(() => route.path, loadUnread)
   align-items: center;
   gap: 8px;
   cursor: pointer;
+  /* 店铺名比运营账号长（「鲜果园·麓山店」），不加 shrink:0 会被搜索框挤到换行 */
+  flex-shrink: 0;
+  max-width: 220px;
 }
 
 .admin .avatar {
   width: 30px;
   height: 30px;
+  flex: none;
   border-radius: 50%;
   background: var(--green-100);
   color: var(--green-700);
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+/* 名字 + 角色两行都必须单行省略：一旦换行，头像和箭头会跟着错位 */
+.admin .info {
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.admin .nm,
+.admin .rl {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .admin .nm {

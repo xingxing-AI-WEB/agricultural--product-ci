@@ -96,12 +96,15 @@ module.exports = {
         // ① 爱心值卡
         love: {
           balance: love.balance,
+          // 签到积分不可换零钱：单独下发，避免「余额×汇率」把不可兑部分算成现金
+          giftBalance: love.giftBalance,
+          exchangeableBalance: love.exchangeableBalance,
           monthIn: love.monthIn,
           totalIn: love.totalIn,
           totalOut: love.totalOut,
           loveRate: love.loveRate,
-          // 账户里这一堆爱心值大约值多少钱（1 元 = loveRate 爱心值），只做展示参考
-          yuanText: love.loveRate > 0 ? (love.balance / love.loveRate).toFixed(2) : '0.00',
+          // 只有可兑部分能折算现金（1 元 = loveRate 爱心值），只做展示参考
+          yuanText: love.loveRate > 0 ? (love.exchangeableBalance / love.loveRate).toFixed(2) : '0.00',
           exchangeEnabled: love.exchangeEnabled,
           records: love.records,
         },

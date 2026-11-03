@@ -849,13 +849,14 @@ CREATE TABLE IF NOT EXISTS `duration_orders` (
   KEY `idx_status` (`status`)
 ) ENGINE=InnoDB COMMENT='公益时长申请单（爱心值人工审核出口）';
 
--- F 批次：荣誉证书（编号体系 CERT-YYYY-序号；幂等键 type+refNo；作废不回收编号）
+-- F 批次：捐赠证书（编号体系 CERT-YYYY-序号；幂等键 type+refNo；作废不回收编号）
+-- 2026-11-02：证书收口为捐赠场景，type 恒为 1（爱心关爱/推广/农户荣誉已下线）
 CREATE TABLE IF NOT EXISTS `certificates` (
   `id`                INT NOT NULL,
   `cert_no`           VARCHAR(32) NOT NULL COMMENT '编号 CERT-YYYY-XXXX，全局唯一不复用',
-  `user_id`           BIGINT NOT NULL DEFAULT 0 COMMENT '持有人账号（0=无账号的农户/合作方）',
+  `user_id`           BIGINT NOT NULL DEFAULT 0 COMMENT '持有人账号（0=无账号的持有人）',
   `holder_name`       VARCHAR(64) NOT NULL DEFAULT '' COMMENT '持有人名称（印在证书上）',
-  `type`              TINYINT NOT NULL COMMENT '1 捐赠荣誉 / 2 推广荣誉 / 3 农户荣誉',
+  `type`              TINYINT NOT NULL COMMENT '1 捐赠证书（唯一类型）',
   `ref_no`            VARCHAR(64) NOT NULL DEFAULT '' COMMENT '业务单号（捐赠编号等，幂等键）',
   `title`             VARCHAR(64) NOT NULL DEFAULT '' COMMENT '证书事由',
   `issue_time`        VARCHAR(32) NOT NULL DEFAULT '',
@@ -867,7 +868,7 @@ CREATE TABLE IF NOT EXISTS `certificates` (
   UNIQUE KEY `uk_cert_no` (`cert_no`),
   KEY `idx_user` (`user_id`),
   KEY `idx_type_ref` (`type`, `ref_no`)
-) ENGINE=InnoDB COMMENT='荣誉证书（编号体系 + 捐赠联动）';
+) ENGINE=InnoDB COMMENT='捐赠证书（编号体系 + 捐赠联动）';
 
 -- ---- 关爱他一下（2026-10-29）：关爱流水 + 静默关注 ----
 CREATE TABLE IF NOT EXISTS `care_log` (

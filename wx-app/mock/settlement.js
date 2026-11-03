@@ -28,7 +28,6 @@ const DEMO = {
   exchangeEnabled: 1,
   exchangeMinFen: 100,
   exchangeMaxFen: 0,
-  buyLoveRateBp: null,
 };
 
 /** 未配置：三科目与佣金池全空（T+N / 汇率仍可展示默认说明文案） */
@@ -45,7 +44,6 @@ const EMPTY = {
   exchangeEnabled: 1,
   exchangeMinFen: 100,
   exchangeMaxFen: 0,
-  buyLoveRateBp: null,
 };
 
 let configured = true;

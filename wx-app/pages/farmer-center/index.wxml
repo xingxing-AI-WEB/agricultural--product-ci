@@ -104,6 +104,25 @@
         </view>
       </view>
 
+      <!-- 关爱隐私：被关爱者可以随时关掉「谁关爱了我」的头像展示 -->
+      <view class="fc-card fc-privacy">
+        <view class="fc-row fc-row-sw">
+          <view class="fc-row-ic" style="background:#E4F1E9">
+            <view class="ic ic-users-green fc-row-icn"></view>
+          </view>
+          <view class="fc-row-info">
+            <view class="fc-row-lb">展示关爱者头像</view>
+            <view class="fc-row-desc">关闭后别人只能看到关爱人数，看不到是谁</view>
+          </view>
+          <switch
+            class="fc-sw"
+            checked="{{careListVisible}}"
+            color="#4F6B58"
+            bindchange="onCareVisibleChange"
+          />
+        </view>
+      </view>
+
       <!-- 合规与结算说明 -->
       <view class="fc-note">
         <view class="fc-note-hd">

@@ -25,6 +25,8 @@ const TABS = [
   { key: 'all', name: '全部' },
   { key: 'commission', name: '卖货回馈' },
   { key: 'referral', name: '推荐奖励' },
+  { key: 'daily_stay', name: '签到积分' },
+  { key: 'first_order', name: '首单奖励' },
   { key: 'self_deduct', name: '自购抵扣' },
   // 支出不是一个 type，而是 direction=-1（捐赠/公益时长/换零钱/退款回收）
   { key: 'expense', name: '支出' },
@@ -39,6 +41,8 @@ const TYPE_ICON = {
   referral: 'gift-green',
   self_deduct: 'cart-amber',
   buy_bonus: 'star-gold',
+  first_order: 'gift-green',
+  daily_stay: 'star-gold',
   exchange: 'wallet-ink3',
   exchange_refund: 'refresh-ink3',
   refund_reverse: 'refresh-ink3',
@@ -53,6 +57,9 @@ Page({
 
     // 账户汇总
     balanceText: '0',
+    /** 仅可捐赠的签到积分（2026-11-02 起不可换零钱） */
+    giftBalance: 0,
+    giftText: '0',
     totalInText: '0',
     totalOutText: '0',
     monthInText: '0',
@@ -141,6 +148,8 @@ Page({
           failed: false,
           listLoading: false,
           balanceText: fmt(sum.balance),
+          giftBalance: Number(sum.giftBalance) || 0,
+          giftText: fmt(Number(sum.giftBalance) || 0),
           totalInText: fmt(sum.totalIn),
           totalOutText: fmt(sum.totalOut),
           monthInText: fmt(sum.monthIn),

@@ -10,12 +10,20 @@
  *   ② 推荐奖励       —— 直属上级的份额同样在冻结期满时计入，来源类型单列
  *   ③ 自购抵扣       —— **不再计入**（2026-10-27 拍板）：抵扣额就是佣金池那一份钱，
  *                      下单时已经以「少付现金」的形式给过买家，再记一遍爱心值等于同一份钱付两次
- *                      （付 80 拿回 20，等于 4 折）。自购想要额外积分请用「买货赠送系数」（④），
- *                      那是明着配的营销成本，不会静默摊到供货方头上。
+ *                      （付 80 拿回 20，等于 4 折）。自购也不再有任何额外积分途径
+ *                      （买货赠送已于 2026-11-02 下线）。
  *                      `TX_TYPE.SELF_DEDUCT` 与历史流水保留，只读展示，不再新增。
- *   ④ 买货赠送       —— 买货赠送系数（配置，万分比）留空则完全不发放
+ *   ④ 买货赠送       —— **已下线**（2026-11-02）：买货全额返值等价于 100% 返现，
+ *                      可被「买→返→换→再买」循环套利，整条途径删除；历史流水保留只读。
  *
- * 出去只有一个口子：**换零钱**（批次 3，见本文档下半部分）。
+ * 积分分桶（2026-11-02 拍板）：
+ *   - **签到积分（daily_stay）不可换零钱**，只能用于捐赠 / 公益时长；
+ *   - 佣金、推荐奖励、首单奖励仍是可兑积分，换零钱只动这一部分；
+ *   - 不新增账户字段：按流水重放「签到积分余额」——赠出/时长优先消耗签到积分，
+ *     规则固定且可重算，避免 MySQL 加列与历史数据迁移。
+ *
+ * 现金出口只有一个：**换零钱**（批次 3，见本文档下半部分），且只能兑换可兑部分；
+ * 非现金出口是爱心捐赠与公益时长，签到积分优先走这两个出口。
  * 兑换单 `love_exchanges` 是主表，爱心值流水只是它的账务投影 ——
  * 流水只记「扣了多少」，记不下打款状态、通道单号、拒绝原因，也记不下「钱到底付了没」。
  *
@@ -38,14 +46,13 @@ const settlementConfig = require('./settlementConfig');
 const { bizError } = require('./http');
 
 const BIZ = config.BIZ;
-const DAY_MS = 24 * 3600 * 1000;
 
 /** 流水来源/去向类型 */
 const TX_TYPE = {
   COMMISSION: 'commission',      // 卖货佣金（直接推广员本人份额）
   REFERRAL: 'referral',          // 推荐奖励（直属上级份额）
   SELF_DEDUCT: 'self_deduct',    // 自购抵扣额计入
-  BUY_BONUS: 'buy_bonus',        // 买货赠送（系数配置，留空不发放）
+  BUY_BONUS: 'buy_bonus',        // 买货赠送（已下线 2026-11-02，仅历史流水分支展示）
   FIRST_ORDER: 'first_order',    // 首单奖励（批次 G：勋章体系评审拍板 2026-10-30，固定 100 值）
   DAILY_STAY: 'daily_stay',      // 每日打开故事（+10 / 天，连续 7 天额外 +50；独立于「关爱」——care 红线：关爱不发值）
   EXCHANGE: 'exchange',          // 兑换消耗（去向）
@@ -109,6 +116,89 @@ const EXCHANGE_STATUS_TEXT = ['待打款', '已打款', '已拒绝'];
 const DIRECTION = { IN: 1, OUT: -1 };
 
 const DIRECTION_TEXT = { 1: '收入', '-1': '支出' };
+
+/** 捐赠 / 公益时长优先消耗签到积分；兑换按新规只动可兑部分（历史兑换兼容地允许花签到积分） */
+const GIFT_FIRST_SPEND_TYPES = [TX_TYPE.DONATE, TX_TYPE.DURATION];
+
+function txTimeKey(t) {
+  return String((t && t.createTime) || '');
+}
+
+/**
+ * 按流水重放两个桶（现金可兑 / 签到仅捐赠）
+ *
+ * 规则（2026-11-02）：
+ *   - 签到入账进 gift；佣金 / 推荐 / 首单 / 历史买货赠送进 cash；
+ *   - 捐赠 / 公益时长：先扣 gift，不够再扣 cash；
+ *   - 兑换：只扣 cash；**历史数据**里旧规则允许把签到积分也兑掉，
+ *     所以 cash 不够时继续扣 gift（否则老账户会重放出「gift > 余额」的假异常）；
+ *   - 退款回收：扣 cash（可为负，verify 会报异常）。
+ *
+ * @returns {{cash:number, gift:number}}
+ */
+function bucketsFrom(list) {
+  const sorted = (list || []).slice().sort(function (a, b) {
+    const ta = txTimeKey(a);
+    const tb = txTimeKey(b);
+    if (ta !== tb) return ta < tb ? -1 : 1;
+    return Number(a.id || 0) - Number(b.id || 0);
+  });
+  let cash = 0;
+  let gift = 0;
+  sorted.forEach(function (t) {
+    const amount = Number(t.amount || 0);
+    if (!(amount > 0)) return;
+    if (t.direction === DIRECTION.IN) {
+      if (t.type === TX_TYPE.DAILY_STAY) gift += amount;
+      else cash += amount;
+      return;
+    }
+    let left = amount;
+    if (GIFT_FIRST_SPEND_TYPES.indexOf(t.type) > -1) {
+      const used = Math.min(gift, left);
+      gift -= used;
+      left -= used;
+      cash -= left;
+    } else if (t.type === TX_TYPE.EXCHANGE) {
+      const used = Math.min(Math.max(0, cash), left);
+      cash -= used;
+      left -= used;
+      gift = Math.max(0, gift - left);
+    } else {
+      cash -= amount;
+    }
+  });
+  return { cash: cash, gift: gift };
+}
+
+/**
+ * 签到积分余额（不可换零钱的部分）
+ *
+ * 不落库：按流水重放。规则固定为「签到入账累加，捐赠/时长优先扣签到积分」，
+ * 因此任何时刻都能从流水唯一还原，避免 MySQL 加列、历史账户迁移与双写不一致。
+ *
+ * @returns {number} 不可兑积分余额
+ */
+function giftBalanceOf(d, userId) {
+  const uid = Number(userId || 0);
+  if (!uid) return 0;
+  return bucketsFrom(txsOf(d).filter(function (t) {
+    return Number(t.userId) === uid;
+  })).gift;
+}
+
+/** 批量：uid → 签到积分余额（运营端账户列表 / 对账用，一次遍历） */
+function giftBalanceMap(d) {
+  const byUser = {};
+  txsOf(d).forEach(function (t) {
+    const uid = Number(t.userId);
+    if (!uid) return;
+    (byUser[uid] = byUser[uid] || []).push(t);
+  });
+  const out = {};
+  Object.keys(byUser).forEach(function (k) { out[k] = bucketsFrom(byUser[k]).gift; });
+  return out;
+}
 
 function nowText(ts) {
   return util.formatTime(ts, 'YYYY-MM-DD HH:mm:ss');
@@ -370,6 +460,17 @@ function exchangeApply(d, userId, input) {
   if (balance < loveAmount) {
     throw bizError(40072, '爱心值余额不足，当前 ' + balance + ' 爱心值，本次需 ' + loveAmount + ' 爱心值');
   }
+  /*
+   * 签到积分不可换零钱（2026-11-02 拍板）：
+   * 余额是「可兑 + 仅可捐赠」两部分之和，兑换只能动可兑部分。
+   * 单独报 40090，前端/客服一眼能看出「不是没值，是这部分不能兑」。
+   */
+  const gift = giftBalanceOf(d, id);
+  const exchangeable = Math.max(0, balance - gift);
+  if (exchangeable < loveAmount) {
+    throw bizError(40090, '签到积分不可换零钱：当前可兑 ' + exchangeable + ' 爱心值，另有 ' +
+      gift + ' 签到积分仅可用于捐赠');
+  }
 
   const ts = nowText(Date.now());
   const rec = {
@@ -534,10 +635,6 @@ function handleExchange(d, admin, input) {
   rec.auditTime = ts;
   rec.updateTime = ts;
   return exchangeView(rec, false);
-}
-
-function orderOf(d, orderNo) {
-  return (d.orders || []).filter(function (o) { return String(o.orderNo) === String(orderNo); })[0] || null;
 }
 
 /* ---------------- 爱心捐赠（F 批次） ----------------
@@ -963,20 +1060,6 @@ function reviewDuration(d, admin, input) {
 
 
 /**
- * 是否已到解冻点：确认收货（status=3）且满 T+N 天
- * @returns {object|null} 到点的订单
- */
-function maturedOrder(d, orderNo, days, now) {
-  const o = orderOf(d, orderNo);
-  if (!o || o.status !== BIZ.enums.orderStatus.DONE) return null;
-  const base = Number(o.receiveTime || o.finishTime || 0);
-  if (!base) return null;
-  const n = days === null || days === undefined ? Number(BIZ.dist.freezeDays) : Number(days);
-  if (base + n * DAY_MS > now) return null;
-  return o;
-}
-
-/**
  * 跑一遍到点计入（幂等，可重复执行）
  *
  * 由定时扫描器调用；也供补账与自测直接调用。
@@ -1008,30 +1091,19 @@ function runDue(d, now) {
    *
    * 抵扣额 = 佣金池全额，已经在「实付 = 原价 − 抵扣」里以现金形式给过买家；
    * 这里再按同汇率记一遍，等于同一份钱发两次（付 80 又拿回 20，实打 4 折）。
-   * 想要自购也给积分，请改用买货赠送系数（下面 ③），那是明着配的营销支出。
+   * 自购抵扣与买货赠送都已下线（2026-10-27 / 2026-11-02），
+   * 自购不再有任何额外积分途径。
    * 历史流水里已有的 self_deduct 记录保持原样，只读不撤、不再新增。
    */
 
-  // ③ 买货赠送：系数留空（null/0）= 不发放
-  const eff = settlementConfig.effective(d, {});
-  const bonusBp = eff.config.buyLoveRateBp;
-  if (bonusBp !== null && bonusBp !== undefined && Number(bonusBp) > 0) {
-    (d.settlementSnapshots || []).forEach(function (s) {
-      if (!maturedOrder(d, s.orderNo, s.settleDays, t)) return;
-      if (!(Number(s.amountFen) > 0)) return;
-      const tx = credit(d, {
-        userId: s.userId,
-        type: TX_TYPE.BUY_BONUS,
-        // 系数 = 实付金额中参与赠送的部分（万分比），再由 credit 按汇率换算
-        baseFen: Math.round(Number(s.amountFen) * Number(bonusBp) / 10000),
-        loveRate: loveRateOf(d, s.orderNo),
-        refNo: s.orderNo,
-        remark: '订单 ' + s.orderNo + ' 买货赠送',
-      });
-      if (tx) out.buyBonus += 1;
-    });
-  }
-
+  /*
+   * ③ 买货赠送：2026-11-02 产品决定删除。
+   *
+   * 「实付 × 100% 全额返爱心值」在 10:1 汇率下就是 100% 返现，
+   * 且每笔订单（含首单、含自购）都发，形成「买→返→换零钱→再买」闭环。
+   * 该途径已整条下线：不再计算系数、不再产生新流水；
+   * 历史 buy_bonus 流水保留只读，退款回收仍按原金额冲正（见 revokeByOrder）。
+   */
   return out;
 }
 
@@ -1125,9 +1197,15 @@ function summaryOf(d, userId) {
 
   const p = exchangePolicy(d);
   const dp = donatePolicy();
+  const balance = acc ? Number(acc.balance) : 0;
+  // 展示口径：gift 最高不超过总余额（退款回收把 cash 扣成负数时，差额由 verify 报异常）
+  const gift = Math.min(giftBalanceOf(d, userId), balance);
   return {
     userId: Number(userId),
-    balance: acc ? acc.balance : 0,
+    balance: balance,
+    // 分桶展示：可兑零钱部分 / 仅可捐赠部分（签到积分）
+    giftBalance: gift,
+    exchangeableBalance: Math.max(0, balance - gift),
     totalIn: acc ? acc.totalIn : 0,
     totalOut: acc ? acc.totalOut : 0,
     monthIn: monthIn,
@@ -1233,20 +1311,15 @@ function pendingOf(d, userId) {
       loveOfFen(c.amountFen, loveRateOf(d, c.orderNo)), c.freezeUntil);
   });
 
-  (d.settlementSnapshots || []).forEach(function (s) {
-    if (Number(s.userId) !== id) return;
-    // 自购抵扣不再计入爱心值（2026-10-27 拍板），此处不排 selfDeduct 待入账
-    const bonusBp = Number(settlementConfig.effective(d, {}).config.buyLoveRateBp);
-    if (bonusBp > 0 && Number(s.amountFen) > 0 && !done[id + '|' + TX_TYPE.BUY_BONUS + '|' + s.orderNo]) {
-      bump('buyBonus', loveOfFen(Math.round(Number(s.amountFen) * bonusBp / 10000), loveRateOf(d, s.orderNo)), 0);
-    }
-  });
+  // 买货赠送已下线（2026-11-02）：不再产生 buyBonus 待入账；
+  // 历史 buy_bonus 流水仍可在流水页查看，buyBonus 字段保留给前端兼容（恒为 0）。
 
   return out;
 }
 
 /** 运营端账户列表 */
 function listAccounts(d, q) {
+  const gifts = giftBalanceMap(d);
   let list = accountsOf(d).slice();
   const kw = q && q.keyword ? String(q.keyword).trim() : '';
   if (kw) {
@@ -1255,9 +1328,13 @@ function listAccounts(d, q) {
   list.sort(function (a, b) { return b.balance - a.balance; });
   const page = rules.paginate(list, q && q.pageNum, q && q.pageSize);
   page.list = page.list.map(function (a) {
+    const gift = gifts[String(a.userId)] || 0;
     return {
       userId: a.userId,
       balance: a.balance,
+      // 分桶：giftBalance 只能捐赠/换公益时长，exchangeableBalance 可换零钱
+      giftBalance: gift,
+      exchangeableBalance: Math.max(0, Number(a.balance) - gift),
       totalIn: a.totalIn,
       totalOut: a.totalOut,
       // 账户自身恒等式：不平即数据异常
@@ -1293,6 +1370,7 @@ function listTransactions(d, q) {
  */
 function verify(d) {
   const mismatch = [];
+  const gifts = giftBalanceMap(d);
   let totalBalance = 0;
   let totalIn = 0;
   let totalOut = 0;
@@ -1312,17 +1390,22 @@ function verify(d) {
     // 负余额：退款回收是「全额扣回」，理论上一单一人只回收自己入账的那份，
     // 扣成负数只可能是流水异常或有人先花后撤 —— 必须当异常报出来，不能默默放过
     const okNonNegative = Number(a.balance) >= 0;
-    if (!okSelf || !okFlow || !okNonNegative) {
+    // 分桶恒等式：0 ≤ 签到积分 ≤ 总余额；超出说明流水顺序/回收把可兑部分透支了
+    const gift = Number(gifts[String(uid)] || 0);
+    const okGift = gift >= 0 && gift <= Number(a.balance);
+    if (!okSelf || !okFlow || !okNonNegative || !okGift) {
       mismatch.push({
         userId: uid,
         balance: a.balance,
+        giftBalance: gift,
         totalIn: a.totalIn,
         totalOut: a.totalOut,
         flowIn: flowIn,
         flowOut: flowOut,
         reason: !okSelf
           ? '余额 ≠ 累计发放 − 累计消耗'
-          : (!okFlow ? '账户累计与流水累计不一致' : '余额为负（回收后透支）'),
+          : (!okFlow ? '账户累计与流水累计不一致'
+            : (!okNonNegative ? '余额为负（回收后透支）' : '签到积分超过总余额（可兑部分被透支）')),
       });
     }
   });
@@ -1356,6 +1439,9 @@ module.exports = {
   pendingOf: pendingOf,
   REVOKABLE_TYPES: REVOKABLE_TYPES,
   summaryOf: summaryOf,
+  // ---- 积分分桶：签到积分不可兑零钱（2026-11-02） ----
+  giftBalanceOf: giftBalanceOf,
+  giftBalanceMap: giftBalanceMap,
   txView: txView,
   txViewMp: txViewMp,
   myRecords: myRecords,

@@ -7,6 +7,7 @@ module.exports = Object.assign(
   {},
   require('./auth'),
   require('./dashboard'),
+  require('./merchant'),
   require('./goods'),
   require('./order'),
   require('./fulfill'),

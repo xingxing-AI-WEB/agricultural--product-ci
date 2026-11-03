@@ -47,11 +47,12 @@
 
 ## F-5 证书编号体系
 
-- 新集合 `certificates`：`{ id, certNo(全局唯一 CERT-YYYY-序号), userId?, holderName, type(1 捐赠荣誉/2 推广荣誉/3 农户荣誉), refNo, title, issueTime, status(1 有效) }`。
-- 模板：李总确认版整版预印底图（2026-10-28 落地，`wx-app/assets/images/cert-template.jpg`，1811×1280），`CERT_TEMPLATE`（title/issuer/header/footer/bgImage）随 certView 下发；C 端叠加动态文字——持有人落「兹证明」空位（约 x56%/y37%）、编号叠签章框上方空白（右 7%/y67%），日期在卡片数据条展示（预印日期空位不做像素级对位，换正式素材时一并处理）。
-- 接口：admin `cert/list | issue | revoke`（权限 `content:cert:view` / `content:cert:edit`）；`GET /api/mp/cert/list`（我的证书）。
-- C 端：「我的」页「我的证书」入口 + 列表页（先纯展示，海报合成后续再说）。
-- 联动：捐赠成功自动发捐赠荣誉证书（同事务，幂等 refNo）。
+- 新集合 `certificates`：`{ id, certNo(全局唯一 CERT-YYYY-序号), userId?, holderName, type, refNo, title, issueTime, status(1 有效) }`。
+- **2026-11-02 收口**：只保留捐赠证书（type 恒为 1），爱心关爱 / 推广 / 农户荣誉下线；`type` 字段保留以兼容历史行。
+- 模板：~~李总确认版整版预印底图~~ **已废弃**（2026-11-02）。改为抖音公益式版式：受捐农户照片 + 「Hi 昵称」+「你是第 N 位爱心伙伴…捐赠 X 元」+ 乡善集 logo/口号落款 + 编号/日期；C 端 WXML 排版、canvas 导出「保存图片到相册」。
+- 接口：admin `cert/list | issue | revoke`（权限 `content:cert:view` / `content:cert:edit`；issue 只接受 type=1，作补发）；`GET /api/mp/cert/list`（我的捐赠证书）。
+- C 端：「我的」页「我的证书」入口 + 列表页（抖音公益式卡片 + 保存到相册）。
+- 联动：捐赠成功自动发捐赠证书（同事务，幂等 refNo）。
 
 ## 验收底线
 

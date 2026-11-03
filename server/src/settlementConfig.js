@@ -31,7 +31,7 @@ const CONFIG_FIELDS = [
   'supplierRateBp', 'platformRateBp', 'promoterRateBp',
   'commissionPoolRateBp', 'selfShareRateBp', 'referrerRateBp',
   'techFeeMode', 'taxRateBp', 'settleDays',
-  'loveRate', 'exchangeEnabled', 'exchangeMinFen', 'exchangeMaxFen', 'buyLoveRateBp', 'noReferrerOwner',
+  'loveRate', 'exchangeEnabled', 'exchangeMinFen', 'exchangeMaxFen', 'noReferrerOwner',
 ];
 
 const DEFAULTS = {
@@ -62,12 +62,6 @@ const DEFAULTS = {
    * 写死一个「好看的值」等于替客户做决定。要限制时在运营端填具体金额即可。
    */
   exchangeMaxFen: 0,
-  /**
-   * 买货赠送系数（万分比）：买家实付 × 系数按汇率折算爱心值，0 = 不发放。
-   * 批次 G 评审拍板（2026-10-30）：复购奖励「1 元 = 10 爱心值」全额发放 = 10000bp，
-   * 复用本系数而非另起第二套机制；运营端仍可下调（营销成本明配，见 loveValue 头注释）。
-   */
-  buyLoveRateBp: 10000,
   noReferrerOwner: '',
 };
 
@@ -164,10 +158,6 @@ function validate(input) {
       (exchangeMaxFen / 100).toFixed(2) + ' 元 < 起兑额 ' + (exchangeMinFen / 100).toFixed(2) + ' 元');
   }
 
-  const buyLoveRateBp = intOf(src.buyLoveRateBp, null);
-  if (buyLoveRateBp !== null && (buyLoveRateBp < 0 || buyLoveRateBp > RATE_FULL)) {
-    throw bizError(40065, '买货赠送系数应在 0–100% 之间');
-  }
   const taxRateBp = intOf(src.taxRateBp, null);
   if (taxRateBp !== null && (taxRateBp < 0 || taxRateBp > RATE_FULL)) {
     throw bizError(40065, '比例字段应在 0–100% 之间');
@@ -220,7 +210,6 @@ function validate(input) {
     exchangeEnabled: exchangeEnabled,
     exchangeMinFen: exchangeMinFen,
     exchangeMaxFen: exchangeMaxFen,
-    buyLoveRateBp: buyLoveRateBp,
     noReferrerOwner: owner,
   };
   return { level: level, scopeId: scopeId, config: config };

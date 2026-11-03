@@ -56,6 +56,13 @@
           <view wx:if="{{shop.phone}}" class="ic ic-phone-green sd-info-call" bindtap="onCall"></view>
         </view>
         <view wx:if="{{shop.intro}}" class="sd-intro">{{shop.intro}}</view>
+
+        <!-- 支持这家店：每日签到积分只能捐赠，这里是它的主要出口之一 -->
+        <view wx:if="{{supportFarmerId}}" class="sd-support" bindtap="onSupportTap">
+          <view class="ic ic-heart-green sd-support-ic"></view>
+          <text class="sd-support-t">支持这家店</text>
+          <text class="sd-support-d">签到积分可用于定向捐赠</text>
+        </view>
       </view>
     </view>
 

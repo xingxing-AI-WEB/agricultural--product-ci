@@ -23,6 +23,7 @@
     <view class="mw-hero">
       <view class="mw-hero-n serif">{{grantedCount}}<text class="mw-hero-total"> / {{totalCount}}</text></view>
       <view class="mw-hero-t">已点亮 · 每一枚勋章都是一次真实的善意</view>
+      <view class="mw-hero-tip">最近点亮的一枚会出现在头像角标上</view>
       <view class="mw-hero-btn {{savingCard ? 'busy' : ''}}" bindtap="onShareCard">
         {{savingCard ? '生成中…' : '保存勋章卡'}}
       </view>
@@ -55,7 +56,7 @@
             bindtap="onMedalTap"
           >
             <view class="mw-cell-ic">
-              <view class="ic ic-{{m.icon}}-{{m.granted ? 'gold' : 'ink3'}} mw-ic"></view>
+              <view class="ic {{m.iconClass}} mw-ic"></view>
               <view wx:if="{{m.granted}}" class="mw-cell-glow"></view>
             </view>
             <view class="mw-cell-nm">{{m.name}}</view>

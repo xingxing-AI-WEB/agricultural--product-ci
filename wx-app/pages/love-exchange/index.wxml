@@ -18,14 +18,15 @@
   </view>
 
   <block wx:else>
-    <!-- 余额 -->
+    <!-- 余额：签到积分不可换零钱，只展示可兑部分 -->
     <view class="lx-card lx-bal">
-      <view class="lx-bal-lb">可用爱心值</view>
+      <view class="lx-bal-lb">可换零钱（爱心值）</view>
       <view class="lx-bal-n">
-        <text class="lx-bal-v serif">{{balanceText}}</text>
+        <text class="lx-bal-v serif">{{exchangeableText}}</text>
         <view class="ic ic-star-gold lx-bal-ic"></view>
       </view>
       <view class="lx-bal-sub">{{rateText}}{{canExchange ? '　·　最多可兑 ' + maxYuan + ' 元' : ''}}</view>
+      <view wx:if="{{giftBalance}}" class="lx-bal-sub">另有 {{giftText}} 签到积分，仅可用于捐赠</view>
     </view>
 
     <!-- 结果卡：提交成功后就地展示，不跳页 -->

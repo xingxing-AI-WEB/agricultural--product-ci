@@ -1,6 +1,7 @@
 /** 商品管理（/admin/goods/*、/admin/upload/image） */
 
 const adminRules = require('../../adminRules');
+const merchantScope = require('../../merchantScope');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
 
@@ -55,7 +56,10 @@ module.exports = {
     auth: 'admin',
     perm: 'goods:goods:view',
     handle: function (ctx) {
-      let list = ctx.d.goods.slice();
+      // 商家视角：先按归属收窄，再做筛选。
+      // 顺序不能反 —— 先筛选再收窄，分页总数会把别人家的商品也算进去。
+      const m = merchantScope.merchantOf(ctx.d, ctx.admin);
+      let list = merchantScope.filterGoods(m, ctx.d.goods.slice());
       const categoryKey = str(ctx.q.categoryKey);
       const status = ctx.q.status;
       const keyword = str(ctx.q.keyword).trim();
@@ -87,8 +91,10 @@ module.exports = {
   'GET /api/admin/goods/detail': {
     auth: 'admin',
     handle: function (ctx) {
+      const m = merchantScope.merchantOf(ctx.d, ctx.admin);
       const g = ctx.d.goods.filter(function (x) { return x.goodsId === num(ctx.q.goodsId); })[0];
-      if (!g) throw bizError(40004, '商品不存在');
+      // 不归本商家时按「不存在」返回：403 等于告诉对方这个 id 真实存在
+      merchantScope.assertOwnsGoods(m, g, bizError);
       return adminRules.adminGoodsDetail(g, ctx.d);
     },
   },
@@ -100,17 +106,35 @@ module.exports = {
       const p = ctx.q;
       const id = num(p.id, 0);
       const specs = Array.isArray(p.specs) && p.specs.length ? p.specs : ['默认'];
-      const farmerName = str(p.farmerName);
-      const farmer = ctx.d.farmers.filter(function (f) { return f.name === farmerName; })[0];
+      const m = merchantScope.merchantOf(ctx.d, ctx.admin);
+      const isMerchant = m.kind === 'shop' || m.kind === 'farmer';
+
+      // 商家角色但没绑定门店：属于运营漏配，不是「降级成平台视角」。
+      // 放过去就等于让一个没有归属的账号能操作全平台商品。
+      if (m.kind === 'unbound') {
+        throw bizError(40304, '账号还没绑定门店，请联系平台开通后再上货');
+      }
+
+      // 商家不能自己指定归属：服务端强制写自己那份，前端传什么都不认
+      const farmerName = isMerchant ? '' : str(p.farmerName);
+      const farmer = isMerchant ? null : ctx.d.farmers.filter(function (f) { return f.name === farmerName; })[0];
+
+      /**
+       * 助残标识只有两类主体能打：已认证助残农户，或平台代农户上架。
+       * 普通门店（水果店 / 便利店 / 自提点）打「助残直供」属于虚假公益标识，
+       * 既是合规红线，也会让 C 端助残专区的公益承诺失真。
+       */
+      const canCharityTag = isMerchant ? m.kind === 'farmer' : true;
 
       if (id) {
         const g = ctx.d.goods.filter(function (x) { return x.goodsId === id; })[0];
-        if (!g) throw bizError(40004, '商品不存在');
+        merchantScope.assertOwnsGoods(m, g, bizError);
 
-        // 农户商品由运营代维护：需独立「代改」权限，且必须写原因，便于农户侧追溯
+        // 农户商品由运营代维护：需独立「代改」权限，且必须写原因，便于农户侧追溯。
+        // 商家改自己的货不算代改 —— 这条校验原本无条件生效，是商家上不了货的直接原因之一。
         const ownerFarmerId = farmer ? farmer.farmerId : g.farmerId;
-        const onBehalf = !!ownerFarmerId;
-        const reason = str(p.onBehalfReason).trim();
+        const onBehalf = !isMerchant && !!ownerFarmerId;
+        const reason = onBehalf ? str(p.onBehalfReason).trim() : '';
         if (onBehalf) {
           if (!adminRules.hasPermission(ctx.d, ctx.admin, 'goods:goods:onbehalf')) {
             throw bizError(40303, '编辑农户商品需要「代改」权限，请联系管理员授权');
@@ -124,7 +148,15 @@ module.exports = {
         g.name = str(p.name, g.name);
         g.categoryKey = str(p.categoryKey, g.categoryKey);
         g.categoryId = g.categoryKey;
-        if (farmer) {
+        if (isMerchant) {
+          // 归属不可变：商家换不了店，农户也挂不到别人名下
+          g.shopId = m.shopId || 0;
+          if (m.kind === 'farmer') {
+            g.farmerId = m.farmerId;
+            g.farmerName = m.name;
+            g.farmerRegion = (m.farmer && m.farmer.regionFull) || g.farmerRegion;
+          }
+        } else if (farmer) {
           g.farmerId = farmer.farmerId;
           g.farmerName = farmer.name;
           g.farmerRegion = farmer.regionFull;
@@ -134,9 +166,21 @@ module.exports = {
         g.price = num(p.priceFen, g.price);
         g.stock = num(p.stock, g.stock);
         g.weightG = Math.max(0, num(p.weightG, g.weightG || 0));
-        g.isHandmade = p.isHandmade ? 1 : 0;
-        g.isCharity = p.isHandmade ? 0 : 1;
-        g.tags = g.isHandmade ? ['助残手作', '乡村振兴', '产地直发'] : ['助残直供', '乡村振兴', '产地直发'];
+        if (canCharityTag) {
+          g.isHandmade = p.isHandmade ? 1 : 0;
+          g.isCharity = p.isHandmade ? 0 : 1;
+          g.tags = g.isHandmade ? ['助残手作', '乡村振兴', '产地直发'] : ['助残直供', '乡村振兴', '产地直发'];
+        } else {
+          g.isHandmade = 0;
+          g.isCharity = 0;
+          g.tags = ['产地直发'];
+        }
+        // 描述与主图原来编辑时改不了（商家要换图只能找运营），这里补齐
+        if (str(p.description)) g.desc = str(p.description);
+        if (str(p.image)) {
+          g.mainImage = str(p.image);
+          g.images = [str(p.image)];
+        }
         rebuildSkus(g, specs, g.price, g.stock);
         adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', onBehalf ? '代改' : '编辑', String(id), g.name, before, {
           name: g.name, price: g.price, stock: g.stock, status: g.status,
@@ -155,24 +199,39 @@ module.exports = {
         return adminRules.adminGoodsRow(g, ctx.d);
       }
 
-      ctx.d.seq.goods += 1;
+      /**
+       * 新 id 取「seq 与实际最大 id」的较大者再 +1。
+       *
+       * 只用 seq 会撞车：库里 seq.goods 曾经落后于真实最大 id（种子数据没同步），
+       * 结果新商品拿到一个已存在的 id —— 商家上货后 C 端详情却打开别人的商品，
+       * 而且订单/购物车按 goodsId 引用，串号之后连售后都对不上账。
+       */
+      const maxExisting = ctx.d.goods.reduce(function (mx, g) {
+        return Math.max(mx, Number(g.goodsId) || 0);
+      }, 0);
+      ctx.d.seq.goods = Math.max(Number(ctx.d.seq.goods) || 0, maxExisting) + 1;
       const newId = ctx.d.seq.goods;
       const catName = adminRules.CATEGORY_NAMES[str(p.categoryKey, 'veg')] || '';
+      const image = str(p.image) || adminRules.placeholder(str(p.name, '商品').slice(0, 4), '#3E8E5F');
       const g = {
         goodsId: newId,
         name: str(p.name, '未命名商品'),
         categoryId: str(p.categoryKey, 'veg'),
         categoryKey: str(p.categoryKey, 'veg'),
-        farmerId: farmer ? farmer.farmerId : 1,
-        farmerName: farmerName || (farmer ? farmer.name : ''),
-        farmerRegion: farmer ? farmer.regionFull : '',
+        // 商家自营商品归属自己；平台建的商品按所选农户（不再默认挂到农户 1 名下）
+        shopId: isMerchant ? (m.shopId || 0) : num(p.shopId, 0),
+        farmerId: isMerchant ? (m.farmerId || 0) : (farmer ? farmer.farmerId : 0),
+        farmerName: isMerchant ? (m.kind === 'farmer' ? m.name : '') : (farmer ? farmer.name : ''),
+        farmerRegion: isMerchant ? ((m.farmer && m.farmer.regionFull) || '') : (farmer ? farmer.regionFull : ''),
         price: num(p.priceFen, 0),
         originPrice: num(p.originPriceFen, 0) || num(p.priceFen, 0),
-        mainImage: str(p.image) || adminRules.placeholder(str(p.name, '商品').slice(0, 4), '#3E8E5F'),
-        images: [str(p.image) || adminRules.placeholder(str(p.name, '商品').slice(0, 4), '#3E8E5F')],
-        tags: p.isHandmade ? ['助残手作', '乡村振兴', '产地直发'] : ['助残直供', '乡村振兴', '产地直发'],
-        isCharity: p.isHandmade ? 0 : 1,
-        isHandmade: p.isHandmade ? 1 : 0,
+        mainImage: image,
+        images: [image],
+        tags: canCharityTag
+          ? [p.isHandmade ? '助残手作' : '助残直供', '乡村振兴', '产地直发']
+          : ['产地直发'],
+        isCharity: canCharityTag && !p.isHandmade ? 1 : 0,
+        isHandmade: canCharityTag && p.isHandmade ? 1 : 0,
         soldCount: 0,
         soldText: '月销0',
         stock: num(p.stock, 0),
@@ -181,13 +240,17 @@ module.exports = {
         sort: 100 - newId,
         // 批次 4 口径：全国快递发货
         services: ['全国快递', '坏果包赔'],
-        desc: str(p.description) || (catName + ' · 助残直供，订单收益直达农户。'),
+        desc: str(p.description) || (canCharityTag
+          ? (catName + ' · 助残直供，订单收益直达农户。')
+          : (catName + ' · 本店自营，当日备货。')),
         specs: [],
         skus: [],
       };
       rebuildSkus(g, specs, g.price, g.stock);
       ctx.d.goods.unshift(g);
-      adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', '新增', String(newId), g.name, {}, { name: g.name });
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', '新增', String(newId), g.name, {}, {
+        name: g.name, shopId: g.shopId, merchant: m.kind,
+      });
       ctx.save();
       return adminRules.adminGoodsRow(g, ctx.d);
     },
@@ -197,14 +260,84 @@ module.exports = {
     auth: 'admin',
     perm: 'goods:goods:status',
     handle: function (ctx) {
+      const m = merchantScope.merchantOf(ctx.d, ctx.admin);
       const g = ctx.d.goods.filter(function (x) { return x.goodsId === num(ctx.q.goodsId); })[0];
-      if (!g) throw bizError(40004, '商品不存在');
+      merchantScope.assertOwnsGoods(m, g, bizError);
+      // 商家上架前必须过基本校验：没图没价就上架，C 端会看到一张空卡
+      if (num(ctx.q.status) === 1) {
+        if (!g.mainImage) throw bizError(40030, '商品还没有主图，不能上架');
+        if (Number(g.price) <= 0) throw bizError(40030, '商品售价必须大于 0 才能上架');
+        if (Number(g.stock) <= 0) throw bizError(40030, '库存为 0，补货后再上架');
+      }
       const before = { status: g.status };
       g.status = num(ctx.q.status) === 1 ? 1 : 0;
       adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', g.status === 1 ? '上架' : '下架',
         String(g.goodsId), g.name, before, { status: g.status });
       ctx.save();
       return adminRules.adminGoodsRow(g, ctx.d);
+    },
+  },
+
+  /**
+   * 批量上下架：商家一次改一批，比逐个点省事。
+   * 逐条校验归属，任意一条不归自己就整体失败 —— 不做「跳过失败项」，
+   * 否则商家会以为 12 件都上架了，实际只成功 8 件。
+   */
+  'POST /api/admin/goods/batch-status': {
+    auth: 'admin',
+    perm: 'goods:goods:status',
+    handle: function (ctx) {
+      const m = merchantScope.merchantOf(ctx.d, ctx.admin);
+      const ids = Array.isArray(ctx.q.ids) ? ctx.q.ids.map(Number) : [];
+      const status = num(ctx.q.status) === 1 ? 1 : 0;
+      if (!ids.length) throw bizError(40030, '请先选择商品');
+      if (ids.length > 100) throw bizError(40030, '单次最多处理 100 件商品');
+      const rows = ids.map(function (id) {
+        const g = ctx.d.goods.filter(function (x) { return x.goodsId === id; })[0];
+        merchantScope.assertOwnsGoods(m, g, bizError);
+        return g;
+      });
+      if (status === 1) {
+        const bad = rows.filter(function (g) {
+          return !g.mainImage || Number(g.price) <= 0 || Number(g.stock) <= 0;
+        })[0];
+        if (bad) throw bizError(40030, '「' + bad.name + '」缺主图 / 售价 / 库存，不能上架');
+      }
+      rows.forEach(function (g) {
+        const before = { status: g.status };
+        g.status = status;
+        adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', status === 1 ? '批量上架' : '批量下架',
+          String(g.goodsId), g.name, before, { status: status });
+      });
+      ctx.save();
+      return { ok: true, count: rows.length, status: status };
+    },
+  },
+
+  /**
+   * 删除商品：只允许删「自己店的 + 已下架 + 从未卖出」的商品。
+   * 卖出过的必须留着 —— 订单、售后、农户分账都按 goodsId 追溯，
+   * 删掉之后历史订单点进去就是一片空白。
+   */
+  'POST /api/admin/goods/delete': {
+    auth: 'admin',
+    perm: 'goods:goods:save',
+    handle: function (ctx) {
+      const m = merchantScope.merchantOf(ctx.d, ctx.admin);
+      const id = num(ctx.q.goodsId);
+      const g = ctx.d.goods.filter(function (x) { return x.goodsId === id; })[0];
+      merchantScope.assertOwnsGoods(m, g, bizError);
+      if (Number(g.status) === 1) throw bizError(40030, '请先下架再删除');
+      const used = ctx.d.orders.some(function (o) {
+        return (o.items || []).some(function (it) { return Number(it.goodsId) === id; });
+      });
+      if (used) throw bizError(40030, '这件商品有历史订单，不能删除；如需停售请保持下架');
+      const idx = ctx.d.goods.indexOf(g);
+      ctx.d.goods.splice(idx, 1);
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', '删除', String(id), g.name,
+        { name: g.name }, { deleted: true });
+      ctx.save();
+      return { ok: true, goodsId: id };
     },
   },
 

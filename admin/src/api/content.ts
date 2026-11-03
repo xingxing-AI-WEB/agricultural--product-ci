@@ -130,36 +130,44 @@ export const shootApi = {
   remove: (id: number) => post<{ ok: boolean }>('/admin/shoot/remove', { id }),
 }
 
-/* ---------------- 荣誉证书（F 批次） ---------------- */
+/* ---------------- 捐赠证书（F 批次，2026-11-02 收口为捐赠场景） ---------------- */
 
 export interface CertItem {
   id: number
   /** 编号 CERT-YYYY-XXXX，全局唯一，作废不回收 */
   certNo: string
-  /** 持有人账号（0=无账号的农户/合作方） */
+  /** 持有人账号（0=无账号的持有人） */
   userId: number
   holderName: string
-  /** 1 捐赠荣誉 / 2 推广荣誉 / 3 农户荣誉 */
+  /** 恒为 1 捐赠证书（其余类型已下线） */
   type: number
   typeText: string
-  /** 业务单号（捐赠编号等，幂等键） */
+  /** 业务单号（捐赠编号，幂等键） */
   refNo: string
   title: string
   issueTime: string
   /** 1 有效 / 0 已作废 */
   status: number
   statusText: string
-  template: { header: string; footer: string; sealImage: string }
+  /** 捐赠金额（元，两位小数；无关联捐赠单时为空） */
+  amountText: string
+  /** 全平台「第 N 位爱心伙伴」 */
+  partnerSeq: number | null
+  targetFarmerId: number
+  targetName: string
+  copy: string
+  brand: { name: string; logo: string; slogan: string }
+  template: { header: string; footer: string; issuer: string; bgImage: string }
   revokeNote: string
 }
 
 export const certApi = {
   list: (params: Record<string, unknown>) => get<PageResult<CertItem>>('/admin/cert/list', params),
   /**
-   * 手动发证（捐赠荣誉由捐赠流程自动发；同 type+refNum 重复提交幂等返回已有证书）。
-   * userId 可为 0（发给无账号的农户/合作方，holderName 必填）。
+   * 补发捐赠证书（正常由捐赠流程自动发；同 refNo 重复提交幂等返回已有证书）。
+   * 只接受 type=1；userId 可为 0（无账号持有人，holderName 必填）。
    */
-  issue: (data: { type: number; refNo: string; userId?: number; holderName?: string; title?: string }) =>
+  issue: (data: { type?: number; refNo: string; userId?: number; holderName?: string; title?: string }) =>
     post<CertItem>('/admin/cert/issue', data),
   /** 作废：只改状态不删记录、不回收编号；重复作废 40089 */
   revoke: (data: { id: number; revokeNote?: string }) => post<CertItem>('/admin/cert/revoke', data),

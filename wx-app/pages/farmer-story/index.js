@@ -1,6 +1,10 @@
 /**
  * 农户故事（运营后台录入 + 先审后发，Q11）
  * 合规：前端不展示任何证件号；故事需取得农户本人书面授权后方可发布
+ *
+ * v1 播放体验优化（2026-11-02）新增「谁关爱了他」：
+ * 头像附近展示最近关爱者的头像叠放 + 人数，点击展开完整列表。
+ * 与首页故事流共用 utils/carers 的展示口径，两处不会各长一个样。
  */
 
 const api = require('../../api/mp');
@@ -8,6 +12,7 @@ const auth = require('../../utils/auth');
 const cart = require('../../store/cart');
 const money = require('../../utils/money');
 const track = require('../../utils/track');
+const carersUtil = require('../../utils/carers');
 
 Page({
   data: {
@@ -17,11 +22,20 @@ Page({
     goods: [],
     loading: true,
     failed: false,
+    /* ---------- 谁关爱了他 ---------- */
+    careTotal: 0,
+    carers: [],
+    carersHidden: false,
+    careNote: '',
+    carersSheet: false,
+    carersAll: [],
+    carersAllTotal: 0,
   },
 
   onLoad: function (query) {
     this.setData({ farmerId: (query && query.farmerId) || '' });
     this.loadFarmer();
+    this.loadCarers();
     track.track('page_view', { pageName: 'farmer_story' }, 'farmer-story');
   },
 
@@ -52,8 +66,51 @@ Page({
       });
   },
 
+  /**
+   * 关爱者头像列表。
+   * 单独一个请求、单独失败：关爱数据拉不到不能把整页拖成「加载失败」——
+   * 用户是来看故事和买菜的，社交数据是附加信息。
+   */
+  loadCarers: function () {
+    const self = this;
+    const farmerId = this.data.farmerId;
+    if (!farmerId) return;
+    api.getCareCarers(farmerId, 5).then(function (res) {
+      const list = ((res && res.list) || []).map(carersUtil.decorate);
+      self.setData({
+        careTotal: (res && res.total) || 0,
+        carers: list,
+        carersHidden: !!(res && res.hidden),
+        careNote: list.length ? '等 ' + ((res && res.total) || 0) + ' 人关爱了他' : '已有 ' + ((res && res.total) || 0) + ' 人关爱他',
+      });
+    }).catch(function () {});
+  },
+
+  onOpenCarers: function () {
+    const self = this;
+    if (!this.data.careTotal) return;
+    this.setData({
+      carersSheet: true,
+      carersAll: this.data.carers,
+      carersAllTotal: this.data.careTotal,
+    });
+    api.getCareCarers(this.data.farmerId, 30).then(function (res) {
+      self.setData({
+        carersAll: ((res && res.list) || []).map(carersUtil.decorate),
+        carersAllTotal: (res && res.total) || self.data.careTotal,
+      });
+    }).catch(function () {});
+  },
+
+  onCloseCarers: function () {
+    this.setData({ carersSheet: false });
+  },
+
+  onNoop: function () {},
+
   onRetry: function () {
     this.loadFarmer();
+    this.loadCarers();
   },
 
   onGoodsTap: function (e) {

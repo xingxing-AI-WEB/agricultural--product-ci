@@ -47,7 +47,7 @@ Page({
        * 提交后进运营端线索池人工跟进。命名避开「入驻」字样防混淆。
        */
       { key: 'lead', name: '我要供货', icon: 'info', bg: '#E4F1E9', color: 'green', url: '/pages/lead-form/lead-form' },
-      // 我的证书（F 批次）：捐赠自动发捐赠荣誉证书，运营也可手动发推广/农户荣誉
+      // 我的证书（2026-11-02 起只保留捐赠证书：捐出爱心值自动发证）
       { key: 'cert', name: '我的证书', icon: 'star', bg: '#FBF3E2', color: 'amber', url: '/pages/cert-list/index' },
       // 我的勋章（批次 G）：首单 / 分享 / 残友首单点亮破冰勋章，勋章墙三组展示
       { key: 'medal', name: '我的勋章', icon: 'award', bg: '#FBF3E2', color: 'gold', url: '/pages/medal-wall/index' },
@@ -66,6 +66,11 @@ Page({
     /* 微信登录与资料 */
     profileDone: false,
     avatarUrl: '',
+    /** 头像勋章角标：已点亮数量 + 最近一枚 */
+    medalCount: 0,
+    medalTop: null,
+    /** 头像角标用哪枚图标（只有这些图标有金色版本；其余用奖章兜底） */
+    medalIcon: '',
     profileVisible: false,
     draftAvatarUrl: '',
     draftNickname: '',
@@ -190,10 +195,20 @@ Page({
   /** 资料 → 视图状态（头像走绝对地址，服务端只存相对路径） */
   applyProfile: function (p) {
     const profile = p || null;
+    const medal = (profile && profile.medal) || null;
     const patch = {
       profile: profile,
       profileDone: auth.profileCompleted(profile),
       avatarUrl: profile ? util.absoluteUrl(profile.avatar) : '',
+      // 头像勋章角标：只展示最近点亮的一枚 + 总数（抖音式小角标）
+      medalCount: medal ? Number(medal.count) || 0 : 0,
+      medalTop: (medal && medal.top) || null,
+      medalIcon: (function () {
+        const icon = medal && medal.top ? String(medal.top.icon || '') : '';
+        // 图标表里只有这几枚有 -gold 版本，其余用奖章兜底，避免头像上出现空圆
+        const goldOk = ['sun', 'heart', 'award', 'star', 'shield'];
+        return icon ? 'ic-' + (goldOk.indexOf(icon) > -1 ? icon : 'award') + '-gold' : '';
+      })(),
       loading: false,
     };
     // 爱心值以 love/summary 为准；它还没回来之前，先用资料里的余额兜底，避免出现 0
@@ -228,6 +243,12 @@ Page({
   },
 
   noop: function () {},
+
+  /** 点头像上的勋章角标 → 勋章墙（不触发头像编辑） */
+  onMedalTap: function () {
+    track.track('mine_medal_badge_tap', { count: this.data.medalCount }, 'mine');
+    wx.navigateTo({ url: '/pages/medal-wall/index' });
+  },
 
   closeProfileDlg: function () {
     if (this.data.saving) return;

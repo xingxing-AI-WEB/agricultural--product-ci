@@ -397,21 +397,38 @@ const EXPOSURES = [
 const LEADS = [];
 
 /**
- * 荣誉证书（F 批次）：铺 1 张捐赠荣誉演示（userId=1 名下）+ 1 张农户荣誉（无账号持有人，C 端看不到）。
- * 捐赠联动发证由 mock/love.js issueForDonate 运行时产生，这里只铺静态演示。
+ * 荣誉证书 → 捐赠证书（2026-11-02 收口）：只保留捐赠证书。
+ * 铺 2 张历史证书（userId=1 名下，其中 1 张已作废演示状态），
+ * 对应的捐赠单也铺在 DONATIONS 里 —— 证书的金额 / 第 N 位 / 配图都从捐赠单联查，
+ * 没有捐赠单的证书在页面上只剩「感谢你与乡善集携手」兜底文案。
+ * 注：这两笔是**展示用历史捐赠**，不参与爱心值账户流水（mock 从 SEED-* 入账起步），
+ * 余额与捐赠记录的绝对值不做对账，只保证捐赠后的增量一致。
  */
+const DONATIONS = [
+  {
+    id: 2, donationNo: 'DN20261021112233', userId: 1, loveAmount: 200, amountFen: 2000,
+    platformFen: 400, merchantFen: 1600, loveRate: 10, targetFarmerId: 1,
+    createTime: '2026-10-21 11:50:00',
+  },
+  {
+    id: 1, donationNo: 'DN20261015093001', userId: 1, loveAmount: 100, amountFen: 1000,
+    platformFen: 200, merchantFen: 800, loveRate: 10, targetFarmerId: 0,
+    createTime: '2026-10-15 09:30:00',
+  },
+];
+
 const CERTIFICATES = [
   {
     id: 1, certNo: 'CERT-2026-0001', userId: 1, holderName: '爱心用户 1234',
-    type: 1, refNo: 'DN20261021112233', title: '爱心捐赠 20.00 元 · 捐赠荣誉',
+    type: 1, refNo: 'DN20261021112233', title: '爱心捐赠 20.00 元 · 捐赠证书',
     issueTime: '2026-10-21 12:00:00', status: 1,
     revokeNote: '', revokeAdminName: '', createTime: '2026-10-21 12:00:00',
   },
   {
-    id: 2, certNo: 'CERT-2026-0002', userId: 0, holderName: '李大哥',
-    type: 3, refNo: 'FARMER-DEMO-1', title: '助残农户荣誉',
-    issueTime: '2026-10-22 10:00:00', status: 1,
-    revokeNote: '', revokeAdminName: '', createTime: '2026-10-22 10:00:00',
+    id: 2, certNo: 'CERT-2026-0002', userId: 1, holderName: '爱心用户 1234',
+    type: 1, refNo: 'DN20261015093001', title: '爱心捐赠 10.00 元 · 捐赠证书',
+    issueTime: '2026-10-15 09:31:00', status: 0,
+    revokeNote: '信息有误，重新颁发', revokeAdminName: '运营管理员', createTime: '2026-10-15 09:31:00',
   },
 ];
 
@@ -426,6 +443,7 @@ module.exports = {
   PLATFORM_STAT: PLATFORM_STAT,
   ADDRESSES: ADDRESSES,
   MESSAGES: MESSAGES,
+  DONATIONS: DONATIONS,
   CERTIFICATES: CERTIFICATES,
   HOT_KEYWORDS: HOT_KEYWORDS,
   USER: USER,

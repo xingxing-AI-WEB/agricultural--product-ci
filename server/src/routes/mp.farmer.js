@@ -71,6 +71,29 @@ module.exports = {
     },
   },
 
+  /**
+   * 隐私开关：是否允许别人看到「谁关爱了我」的头像列表。
+   *
+   * 只影响头像列表，不影响「已有 N 人关爱」这个数字 —— 数字是公益透明性的一部分，
+   * 头像才涉及个人信息。缺省为开（需求目标是让关爱被看见，默认关等于功能不存在）。
+   * 同一份开关要写两处：`farmers`（C 端故事流读这里）与 `farmerSelf`（农户端读这里），
+   * 只写一处会出现「农户自己关了、别人还看得见」的错位。
+   */
+  'POST /api/mp/farmer/care-visible': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const f = ctx.d.farmerSelf;
+      if (!f || !f.farmerId) throw bizError(40030, '请先完成农户认证');
+      const visible = !(ctx.q.visible === false || ctx.q.visible === 'false' || Number(ctx.q.visible) === 0);
+      f.careListVisible = visible;
+      (ctx.d.farmers || []).forEach(function (x) {
+        if (Number(x.farmerId) === Number(f.farmerId)) x.careListVisible = visible;
+      });
+      ctx.save();
+      return { ok: true, farmerId: f.farmerId, careListVisible: visible };
+    },
+  },
+
   'GET /api/mp/farmer/cert': {
     auth: 'mp',
     handle: function (ctx) {

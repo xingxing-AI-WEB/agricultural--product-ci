@@ -5,17 +5,46 @@ export interface PageResult<T> {
   pageSize: number
 }
 
+/**
+ * 商家上下文（登录响应下发）
+ *
+ * kind：
+ *   platform  平台运营，全量数据
+ *   shop      门店商家，数据域 = 本店
+ *   farmer    助残农户，数据域 = 本人
+ *   unbound   商家角色但没绑定门店（运营漏配，功能一律不可用）
+ */
+export interface MerchantBrief {
+  isMerchant: boolean
+  kind: 'platform' | 'shop' | 'farmer' | 'unbound'
+  shopId: number
+  farmerId: number
+  name: string
+  shopType: number
+  address: string
+  status: number
+}
+
+export interface UserInfo {
+  id: number
+  account: string
+  name: string
+  orgName: string
+  isMerchant?: boolean
+  merchant?: MerchantBrief
+}
+
 export interface LoginResult {
   token?: string
   mfaRequired?: boolean
   mfaToken?: string
-  userInfo?: { id: number; account: string; name: string; orgName: string }
+  userInfo?: UserInfo
   roleCodes?: string[]
   permissions?: string[]
 }
 
 export interface ProfileResult {
-  userInfo: { id: number; account: string; name: string; orgName: string }
+  userInfo: UserInfo
   roleCodes: string[]
   permissions: string[]
 }

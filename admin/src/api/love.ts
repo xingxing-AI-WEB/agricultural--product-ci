@@ -12,6 +12,10 @@ export interface LoveAccount {
   userId: number
   /** 爱心值个数（整数），不是分 */
   balance: number
+  /** 仅可捐赠/公益时长的部分（每日签到积分，2026-11-02 起不可换零钱） */
+  giftBalance: number
+  /** 可换零钱的部分 = balance − giftBalance */
+  exchangeableBalance: number
   totalIn: number
   totalOut: number
   /** 账户恒等式：balance === totalIn - totalOut */
@@ -47,7 +51,7 @@ export interface LoveCheck {
   totalIn: number
   totalOut: number
   balanced: boolean
-  mismatch: { userId: number; balance: number; totalIn: number; totalOut: number; flowIn: number; flowOut: number; reason: string }[]
+  mismatch: { userId: number; balance: number; giftBalance?: number; totalIn: number; totalOut: number; flowIn: number; flowOut: number; reason: string }[]
 }
 
 export interface LoveExchangeItem {

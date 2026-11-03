@@ -4,11 +4,11 @@
  * 口径来源：docs/specs/关爱他一下-交互构思-v1.md（2026-10-29 客户拍板完整版）。
  *   - 每人每农户每天 1 次（Asia/Shanghai 自然日）；关爱即静默关注；
  *   - 展示口径「累计关爱人数」= 去重用户数；关爱数不与佣金/爱心值挂钩；
- *   - 用户首次关爱（跨农户）自动发「爱心关爱证书」（type 4，幂等 refNo = 关爱编号）。
+ *   - 2026-11-02 起关爱**不再发证**（证书体系只保留捐赠证书）。
  *
  * 覆盖：
- *   ① 单元：首次关爱 / 当日防刷 / 次日再关爱 / 多用户去重 / 静默关注 / 证书幂等
- *   ② HTTP：C 端 summary + care + 防刷 + 证书出现在我的证书列表
+ *   ① 单元：首次关爱 / 当日防刷 / 次日再关爱 / 多用户去重 / 静默关注 / 不发证书
+ *   ② HTTP：C 端 summary + care + 防刷 + 关爱不产生证书
  *
  * 用法：node tools/smoke_care.js
  */
@@ -61,14 +61,11 @@ function unit() {
   assert.strictEqual(r1.first, true, '用户首次关爱');
   assert.strictEqual(r1.careTotal, 1);
   assert.strictEqual(r1.myTotal, 1);
-  assert.ok(r1.certNo, '首次关爱发证书');
+  assert.strictEqual(r1.certNo, undefined, '关爱不再发证书（只保留捐赠证书）');
   assert.strictEqual(d.careLogs.length, 1);
   assert.strictEqual(d.follows.length, 1, '关爱即静默关注');
-  const cert = d.certificates[0];
-  assert.strictEqual(cert.type, 4);
-  assert.strictEqual(cert.refNo, r1.careNo, '证书幂等 refNo = 关爱编号');
-  assert.ok(cert.title.indexOf('王阿姨') > -1, '证书标题带农户名');
-  ok('首次关爱：流水 + 静默关注 + type4 证书（refNo=关爱编号）');
+  assert.strictEqual((d.certificates || []).length, 0, '关爱不写 certificates');
+  ok('首次关爱：流水 + 静默关注 + 不发证书');
 
   const r2 = careValue.care(d, 21, 1, T0 + 3600 * 1000);
   assert.strictEqual(r2.ok, false);
@@ -100,10 +97,9 @@ function unit() {
   assert.strictEqual(s5.followed, false);
   ok('多用户去重：careTotal=2；未关爱用户 caredToday=false');
 
-  // 幂等：同 refNo 重复发证只有一张（cert 内部逻辑，关爱侧天然唯一 careNo）
-  assert.strictEqual(d.certificates.filter(function (x) { return x.userId === 21; }).length, 1,
-    '21 只有一张关爱证书（22 未触发 first）');
-  ok('证书幂等：多用户各自首次才发，重复关爱不再发');
+  // 幂等：关爱不产生证书，多用户首次也不会刷出证书
+  assert.strictEqual((d.certificates || []).length, 0, '关爱流水再多也不产生证书');
+  ok('证书：关爱链路全程不发证（2026-11-02 收口为捐赠证书）');
 }
 
 /* ---------------- HTTP ---------------- */
@@ -178,6 +174,7 @@ async function http() {
   const r2 = await call('POST', '/api/mp/care', null, token, { farmerId: fid });
   assert.strictEqual(r2.ok, false, '当日第二次被拒');
   assert.strictEqual(r2.reason, 'daily_done');
+  assert.strictEqual(r.certNo, undefined, 'POST /care 响应不再带 certNo');
   ok('care：当日防刷返回 ok=false / reason=daily_done');
 
   const sum1 = await call('GET', '/api/mp/care/summary', null, token, { farmerId: fid });
@@ -186,9 +183,9 @@ async function http() {
   ok('summary：关爱后 caredToday=true / followed=true');
 
   const certs = await call('GET', '/api/mp/cert/list', null, token, { pageNum: 1, pageSize: 50 });
-  const careCert = (certs.list || []).some(function (x) { return Number(x.type) === 4; });
-  assert.ok(careCert, '我的证书里应出现 type=4 爱心关爱证书');
-  ok('证书：爱心关爱证书进入我的证书列表');
+  const careCert = (certs.list || []).some(function (x) { return Number(x.type) !== 1; });
+  assert.strictEqual(careCert, false, '我的证书里不应出现非捐赠证书');
+  ok('证书：关爱不会进入我的证书列表');
 }
 
 (async function main() {

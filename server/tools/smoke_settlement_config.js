@@ -93,7 +93,7 @@ const L1 = {
   // 本人份额 / 推荐奖励比互补，合计 100%（2026-10-27 客户拍板；曾经写成 10000+2000=120%）
   commissionPoolRateBp: 2000, selfShareRateBp: 8000, referrerRateBp: 2000,
   techFeeMode: 'separate', taxRateBp: 0, settleDays: 7,
-  loveRate: 10, exchangeEnabled: 1, buyLoveRateBp: 0, noReferrerOwner: '',
+  loveRate: 10, exchangeEnabled: 1, noReferrerOwner: '',
 };
 
 (async function run() {

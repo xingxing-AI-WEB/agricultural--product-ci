@@ -24,6 +24,8 @@ Page({
     canDelivery: false,
     deliveryFeeText: '',
     hoursText: '',
+    /** 可被定向支持的农户（店铺商品挂农户时才有；纯商家自营店没有） */
+    supportFarmerId: 0,
 
     loading: false,
     failed: false,
@@ -83,6 +85,10 @@ Page({
         const canDelivery = !!Number(shop.deliveryEnabled);
         const free = Number(shop.freeDeliveryFen || 0);
         const fee = Number(shop.deliveryFeeFen || 0);
+        // 定向捐赠只能落到农户：店铺商品里带 farmerId 才有「支持这家店」入口
+        const supportFarmerId = ((goods || []).filter(function (g) {
+          return Number(g.farmerId) > 0;
+        })[0] || {}).farmerId || 0;
 
         self.setData({
           shop: shop,
@@ -96,6 +102,7 @@ Page({
             ? (free > 0 ? '满 ¥' + (free / 100).toFixed(2) + ' 包邮' : '快递 ¥' + (fee / 100).toFixed(2))
             : '',
           hoursText: shop.businessHours ? '营业 ' + shop.businessHours : '',
+          supportFarmerId: Number(supportFarmerId) || 0,
           loading: false,
           failed: false,
         });
@@ -116,6 +123,17 @@ Page({
       return;
     }
     wx.makePhoneCall({ phoneNumber: shop.phone });
+  },
+
+  /** 支持这家店：走定向捐赠，把该店铺挂的农户作为受赠对象 */
+  onSupportTap: function () {
+    const fid = Number(this.data.supportFarmerId || 0);
+    if (!fid) {
+      wx.showToast({ title: '该店铺暂不支持定向捐赠', icon: 'none' });
+      return;
+    }
+    track.track('shop_support_enter', { shopId: this.data.shopId, farmerId: fid }, 'shop-detail');
+    wx.navigateTo({ url: '/pages/love-donate/index?farmerId=' + fid });
   },
 
   onGoodsTap: function (e) {

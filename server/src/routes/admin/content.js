@@ -303,7 +303,7 @@ module.exports = {
     },
   },
 
-  /* ---------------- 荣誉证书（F 批次） ---------------- */
+  /* ---------------- 捐赠证书（F 批次，2026-11-02 收口为捐赠场景） ---------------- */
 
   /** 证书台账：编号 CERT-YYYY-序号，幂等键 type+refNo（见 src/certificate.js） */
   'GET /api/admin/cert/list': {
@@ -314,7 +314,7 @@ module.exports = {
     },
   },
 
-  /** 手动发证（推广荣誉 / 农户荣誉等；捐赠荣誉由捐赠流程自动发，也可在此补发——幂等） */
+  /** 补发捐赠证书（正常由捐赠流程自动发；同 refNo 幂等返回已有证书） */
   'POST /api/admin/cert/issue': {
     auth: 'admin',
     perm: 'content:cert:edit',
@@ -323,12 +323,12 @@ module.exports = {
       const out = certificate.issueCertificate(ctx.d, {
         userId: Number(q.userId || 0),
         holderName: q.holderName,
-        type: Number(q.type || 0),
+        type: q.type === undefined ? 1 : Number(q.type),
         refNo: q.refNo,
         title: q.title,
       });
       require('../../adminRules').writeOperationLog(
-        ctx.d, ctx.admin, '荣誉证书', '颁发证书', out.certNo,
+        ctx.d, ctx.admin, '捐赠证书', '补发证书', out.certNo,
         out.holderName + ' · ' + out.typeText, {}, { refNo: out.refNo, title: out.title }
       );
       ctx.save();
@@ -346,7 +346,7 @@ module.exports = {
         revokeNote: ctx.q.revokeNote,
       });
       require('../../adminRules').writeOperationLog(
-        ctx.d, ctx.admin, '荣誉证书', '作废证书', out.certNo,
+        ctx.d, ctx.admin, '捐赠证书', '作废证书', out.certNo,
         out.holderName + ' · ' + out.typeText, { status: 1 }, { status: 0, revokeNote: out.revokeNote }
       );
       ctx.save();

@@ -248,54 +248,60 @@ function waitHealthy(timeoutMs) {
     ok('代编辑故事：校验 40400/40001 + 写入生效 + C 端 feed 回读');
 
     console.log('========================================================');
-    console.log('⑧ 荣誉证书（F 批次）：编号体系 + 幂等 + 作废');
+    console.log('⑧ 捐赠证书（2026-11-02 收口）：编号体系 + 幂等 + 作废 + 乡善集落款');
 
     const certBad = await api('POST', '/api/admin/cert/issue',
       { type: 9, refNo: 'X1', holderName: '张三' }, adminToken);
-    assert.strictEqual(certBad.code, 40001, '非法类型应 40001');
+    assert.strictEqual(certBad.code, 40001, '非法类型应 40001（只支持捐赠证书）');
     const certNoRef = await api('POST', '/api/admin/cert/issue',
-      { type: 2, holderName: '张三' }, adminToken);
+      { type: 1, holderName: '张三' }, adminToken);
     assert.strictEqual(certNoRef.code, 40001, '缺业务单号应 40001');
-    ok('发证校验：类型非法 40001 / 缺业务单号 40001');
+    ok('发证校验：非捐赠类型 40001 / 缺业务单号 40001');
 
     const cert1 = await call('POST', '/api/admin/cert/issue', {
-      type: 2, refNo: 'PROMO-SMOKE-1', userId: 1, title: '推广贡献荣誉',
+      type: 1, refNo: 'DONATE-SMOKE-1', userId: 1, title: '补发捐赠证书',
     }, adminToken);
     assert.ok(/^CERT-\d{4}-\d{4}$/.test(cert1.certNo), '编号应形如 CERT-YYYY-XXXX，实际：' + cert1.certNo);
     assert.strictEqual(cert1.holderName, '爱心用户 1234', 'userId 反查昵称作持有人');
+    assert.strictEqual(cert1.typeText, '捐赠证书');
+    assert.strictEqual(cert1.brand.name, '乡善集');
+    assert.ok(/launch-logo\.png$/.test(cert1.brand.logo || ''), '证书 logo 用本产品 logo');
+    assert.ok(cert1.copy.indexOf('乡善集') > -1, '证书文案带品牌');
     // 幂等：同一业务事实（type+refNo）只发一张
     const certDup = await call('POST', '/api/admin/cert/issue', {
-      type: 2, refNo: 'PROMO-SMOKE-1', holderName: '随便写也不影响',
+      type: 1, refNo: 'DONATE-SMOKE-1', holderName: '随便写也不影响',
     }, adminToken);
     assert.strictEqual(certDup.certNo, cert1.certNo, '同 type+refNo 应返回已有证书（不新发）');
     ok('发证：编号 ' + cert1.certNo + ' / userId 反查昵称 / 幂等（同 refNo 不重复发）');
 
-    // 给无账号农户发证：holderName 必填
-    const certFarmer = await call('POST', '/api/admin/cert/issue', {
-      type: 3, refNo: 'FARMER-SMOKE-1', holderName: '李大哥', title: '助残农户荣誉',
+    // 无账号持有人：holderName 必填
+    const certManual = await call('POST', '/api/admin/cert/issue', {
+      type: 1, refNo: 'DONATE-SMOKE-2', holderName: '爱心人士', title: '线下捐赠补录',
     }, adminToken);
-    assert.strictEqual(certFarmer.holderName, '李大哥');
-    ok('农户荣誉：无账号也可发证（holderName 直填）');
+    assert.strictEqual(certManual.holderName, '爱心人士');
+    ok('无账号持有人：holderName 直填也可发证');
 
     const certList = await call('GET', '/api/admin/cert/list', null, adminToken);
     assert.strictEqual(certList.total, 2, '台账应有 2 张');
     assert.strictEqual(certList.list[0].statusText, '有效');
-    ok('运营台账：2 张，均有效');
+    assert.ok(certList.list.every(function (x) { return x.typeText === '捐赠证书'; }), '台账只含捐赠证书');
+    ok('运营台账：2 张，均为捐赠证书');
 
     const myCerts = await call('GET', '/api/mp/cert/list', null, mpToken);
     assert.strictEqual(myCerts.total, 1, 'userId=1 名下应有 1 张');
-    assert.strictEqual(myCerts.list[0].typeText, '推广荣誉');
-    assert.ok(myCerts.list[0].template.header, 'C 端应下发模板头部');
-    assert.ok(/cert-template\.jpg$/.test(myCerts.list[0].template.bgImage || ''), 'C 端应下发证书底图路径');
+    assert.strictEqual(myCerts.list[0].typeText, '捐赠证书');
+    assert.ok(myCerts.list[0].photo, 'C 端应下发作证书配图');
+    assert.ok(myCerts.list[0].copy, 'C 端应下发证书文案');
+    assert.ok(myCerts.list[0].brand && myCerts.list[0].brand.name === '乡善集', 'C 端应下发品牌落款');
     assert.strictEqual(myCerts.list[0].revokeNote, undefined, 'C 端不下发作废备注');
-    ok('我的证书：1 张推广荣誉，带模板占位，无内部备注');
+    ok('我的证书：1 张捐赠证书，带配图/文案/品牌，无内部备注');
 
     const revoked = await call('POST', '/api/admin/cert/revoke', {
-      id: certFarmer.id, revokeNote: '持有人名称有误',
+      id: certManual.id, revokeNote: '持有人名称有误',
     }, adminToken);
     assert.strictEqual(revoked.statusText, '已作废');
     assert.ok(/^CERT-/.test(revoked.certNo), '作废不回收编号');
-    const revokeAgain = await api('POST', '/api/admin/cert/revoke', { id: certFarmer.id }, adminToken);
+    const revokeAgain = await api('POST', '/api/admin/cert/revoke', { id: certManual.id }, adminToken);
     assert.strictEqual(revokeAgain.code, 40089, '重复作废应 40089');
     const myAfter = await call('GET', '/api/mp/cert/list', null, mpToken);
     assert.strictEqual(myAfter.total, 1, '作废的不是该用户的，我的证书不变');

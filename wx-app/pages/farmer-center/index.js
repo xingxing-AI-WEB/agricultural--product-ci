@@ -135,6 +135,8 @@ Page({
           incomeMonthText: money.fen2yuan(stat.monthIncomeFen),
           incomePendingText: money.fen2yuan(stat.pendingSettleFen),
           careReceivedText: String(stat.careReceived || 0),
+          // 关爱隐私开关（缺省开）：被关爱者可以关掉「谁关爱了我」的头像展示
+          careListVisible: c.careListVisible !== false,
           loading: false,
           failed: false,
         });
@@ -144,6 +146,25 @@ Page({
         self.setData({ loading: false, failed: true });
         return null;
       });
+  },
+
+  /**
+   * 关爱隐私开关：关掉后别人只能看到「已有 N 人关爱」，
+   * 看不到具体是谁 —— 头像属于个人信息，人数属于公益透明度，两者分开。
+   * 失败要回滚开关状态：switch 是受控的，不回滚会出现「显示关了其实没关」。
+   */
+  onCareVisibleChange: function (e) {
+    const self = this;
+    const visible = !!(e && e.detail && e.detail.value);
+    const prev = this.data.careListVisible;
+    this.setData({ careListVisible: visible });
+    api.setCareVisible(visible).then(function (res) {
+      self.setData({ careListVisible: !!(res && res.careListVisible) });
+      wx.showToast({ title: visible ? '别人可以看到谁关爱了你' : '已隐藏关爱者头像', icon: 'none' });
+    }).catch(function () {
+      self.setData({ careListVisible: prev });
+      wx.showToast({ title: '设置没保存成功，请稍后再试', icon: 'none' });
+    });
   },
 
   onCtaTap: function () {

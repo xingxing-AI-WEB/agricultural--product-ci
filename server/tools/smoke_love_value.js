@@ -7,10 +7,11 @@
  *   ③ 退款失效的佣金永不产生爱心值
  *   ④ 上级推荐奖励来源类型单列
  *   ⑤ 自购抵扣**不**折算爱心值（抵扣已用现金给过，同一份钱不重复发）
- *   ⑥ 买货赠送系数留空 = 不发放；配置后发放
- *   ⑦ 幂等：重复跑不重复入账；到账提醒；余额 = 累计发放 − 累计消耗
- *   ⑧ 退款回收：已入账的原路收回、幂等、未解冻不回收、负余额算异常
- *   ⑨ HTTP：C 端余额/流水、运营端台账与余额校验、未登录拦截
+ *   ⑥ 买货赠送**已下线**（2026-11-02）：默认不发放，老配置残留系数也不发放
+ *   ⑦ 签到积分分桶：不可换零钱，捐赠优先消耗签到积分
+ *   ⑧ 幂等：重复跑不重复入账；到账提醒；余额 = 累计发放 − 累计消耗
+ *   ⑨ 退款回收：已入账的原路收回、幂等、未解冻不回收、负余额算异常
+ *   ⑩ HTTP：C 端余额/流水、运营端台账与余额校验、未登录拦截
  *
  * 用法：node tools/smoke_love_value.js
  */
@@ -229,12 +230,8 @@ function mkOrder(no, userId, receiveDaysAgo) {
      * 抵扣额就是佣金池全额，下单时已经以「少付现金」的形式给过买家；
      * 解冻时再折算一遍等于同一份钱发两次（100 元自购单：付 80 又拿回 20，实打 4 折）。
      * 这里断言「不产生任何 self_deduct 流水」，防止有人后来又把这段加回来。
-     *
-     * 批次 G 评审拍板（2026-10-30）：买货赠送系数 buyLoveRateBp 默认 0 → 10000（全额），
-     * 自购单解冻会按实付金额产生一条明配的 buy_bonus 流水（代码注释预留的营销口径），
-     * 这与「抵扣不折算」红线是两条机制：红线只锁 self_deduct，不锁买货赠送。
      */
-    console.log('⑤ 自购抵扣不入账 + 买货赠送按系数入账（批次 G）');
+    console.log('⑤ 自购抵扣不入账');
     const d5 = makeDb();
     d5.orders.push(mkOrder('XZLV05', 12, 8));
     d5.settlementSnapshots.push(mkSnap('XZLV05', 12, { selfBuy: true, subsidyFen: 512 }));
@@ -242,57 +239,70 @@ function mkOrder(no, userId, receiveDaysAgo) {
     assert.strictEqual(r5.selfDeduct, 0, '自购抵扣不入账（抵扣已用现金给过）');
     const txs5 = d5.loveTransactions.filter(function (x) { return x.type === 'self_deduct'; });
     assert.strictEqual(txs5.length, 0, '不应产生任何 self_deduct 流水（红线）');
-    const bonus5 = d5.loveTransactions.filter(function (x) { return x.type === 'buy_bonus'; });
-    assert.strictEqual(bonus5.length, 1, '买货赠送系数全额（10000bp）：自购单解冻按实付产生 1 条 buy_bonus');
-    assert.strictEqual(bonus5[0].amount, 1000, '¥100.00 × 全额系数 × 1元=10值 = 1000 爱心值');
-    ok('自购抵扣：只减现金不打折上折（红线保留）；买货赠送 ¥100 → 1000 爱心值（批次 G 全额）');
+    assert.strictEqual(loveValue.findAccount(d5, 12), null, '自购单不产生任何爱心值');
+    ok('自购抵扣：只减现金不打折上折（红线保留），且不再有任何额外积分');
 
-    const d6 = makeDb();
-    d6.orders.push(mkOrder('XZLV06', 13, 1));
-    d6.settlementSnapshots.push(mkSnap('XZLV06', 13, { selfBuy: true, subsidyFen: 512, settleDays: 7 }));
-    loveValue.runDue(d6, Date.now());
-    assert.strictEqual(loveValue.findAccount(d6, 13), null, '自购单无论是否满 T+N 都不入账');
-    ok('自购单：满不满 T+N 都不产生爱心值（口径与时间无关）');
-
-    console.log('⑥ 买货赠送（默认全额 / 显式留空不发放）');
-    // 批次 G 拍板：默认系数 0 → 10000（复购全额），默认配置下直接发放
+    /*
+     * ⑥ 买货赠送已下线（2026-11-02 产品决定删除）
+     *
+     * 曾经默认 10000bp（实付 100% 返值），在 10:1 汇率下等于 100% 返现，
+     * 可被「买→返→换零钱→再买」循环套利。现在即使老配置里还留着系数，也不再发放。
+     */
+    console.log('⑥ 买货赠送已下线');
     const d75 = makeDb();
     d75.orders.push(mkOrder('XZLV07B', 14, 8));
     d75.settlementSnapshots.push(mkSnap('XZLV07B', 14, { amountFen: 10000 }));
-    loveValue.runDue(d75, Date.now());
-    const bonus75 = d75.loveTransactions.filter(function (x) { return x.type === 'buy_bonus'; });
-    assert.strictEqual(bonus75.length, 1, '默认系数 10000bp：应发放买货赠送');
-    assert.strictEqual(bonus75[0].amount, 1000, '默认全额：¥100 → 1000 爱心值');
-    ok('买货赠送默认系数（批次 G 全额）：实付 ¥100 → 1000 爱心值');
-
-    // 显式置 0 仍然不发放 —— 关系数的开关语义保持不变（null 会被默认值兜底，0 才是关）
-    const d7 = makeDb();
-    d7.orders.push(mkOrder('XZLV07', 14, 8));
-    d7.settlementSnapshots.push(mkSnap('XZLV07', 14, { amountFen: 10000 }));
-    d7.settlementConfigs.push({
-      id: 1, level: 1, scopeId: '0', version: 1,
-      config: { buyLoveRateBp: 0 }, operatorId: 0, operatorName: '', createTime: '',
-    });
-    loveValue.runDue(d7, Date.now());
-    assert.strictEqual(loveValue.findAccount(d7, 14), null, '系数显式置 0 时不发放买货赠送');
-    ok('买货赠送系数显式置 0：不发放任何爱心值（null 由默认值兜底）');
+    const r75 = loveValue.runDue(d75, Date.now());
+    assert.strictEqual(r75.buyBonus, 0, '默认不再产生买货赠送');
+    assert.strictEqual(d75.loveTransactions.length, 0, '不产生任何 buy_bonus 流水');
+    ok('买货赠送默认值：实付 ¥100 不再返任何爱心值');
 
     const d8 = makeDb();
     d8.orders.push(mkOrder('XZLV08', 15, 8));
     d8.settlementSnapshots.push(mkSnap('XZLV08', 15, { amountFen: 10000 }));
-    d8.seq.loveTx = 0;
     d8.settlementConfigs.push({
       id: 1, level: 1, scopeId: '0', version: 1,
       config: { buyLoveRateBp: 5000 }, operatorId: 0, operatorName: '', createTime: '',
     });
     const r8 = loveValue.runDue(d8, Date.now());
-    assert.strictEqual(r8.buyBonus, 1, '配置系数后应发放买货赠送');
-    // 实付 ¥100 × 系数 50% = 基数 ¥50 → ×10 = 500 爱心值
-    assert.strictEqual(d8.loveTransactions[0].amount, 500, '买货赠送应为 500 爱心值');
-    assert.strictEqual(d8.loveTransactions[0].type, 'buy_bonus');
-    ok('买货赠送系数 50%：实付 ¥100 → 500 爱心值');
+    assert.strictEqual(r8.buyBonus, 0, '老配置残留 50% 系数也不发放');
+    assert.strictEqual(loveValue.findAccount(d8, 15), null, '不建账户、不产生待入账');
+    ok('买货赠送下线：历史配置残留系数也不发放（不再套利）');
 
-    console.log('⑦ 幂等、到账提醒与余额校验');
+    /*
+     * ⑦ 签到积分分桶（2026-11-02）：只可捐赠/公益时长，不可换零钱
+     */
+    console.log('⑦ 签到积分不可换零钱');
+    const dGift = makeDb();
+    loveValue.credit(dGift, { userId: 1, type: loveValue.TX_TYPE.DAILY_STAY, amount: 100, refNo: 'STAY-1-2026-11-02' });
+    loveValue.credit(dGift, { userId: 1, type: loveValue.TX_TYPE.COMMISSION, amount: 10, refNo: 'C-1' });
+    let sum9 = loveValue.summaryOf(dGift, 1);
+    assert.strictEqual(sum9.balance, 110);
+    assert.strictEqual(sum9.giftBalance, 100, '签到积分单独记账');
+    assert.strictEqual(sum9.exchangeableBalance, 10, '可兑部分只有佣金 10');
+    let code9 = 0;
+    try {
+      loveValue.exchangeApply(dGift, 1, { amountFen: 500 });
+    } catch (e) { code9 = e.code; }
+    assert.strictEqual(code9, 40090, '签到积分不可换零钱，应 40090');
+    ok('兑换拦截：总余额 110，但签到积分 100 不可兑 → 40090');
+
+    loveValue.donateApply(dGift, 1, { amount: 50 });
+    sum9 = loveValue.summaryOf(dGift, 1);
+    assert.strictEqual(sum9.balance, 60);
+    assert.strictEqual(sum9.giftBalance, 50, '捐赠优先消耗签到积分');
+    assert.strictEqual(sum9.exchangeableBalance, 10, '可兑部分不被捐赠动用');
+    ok('捐赠：优先扣签到积分（100→50），可兑部分保持 10');
+
+    loveValue.exchangeApply(dGift, 1, { amountFen: 100 });
+    sum9 = loveValue.summaryOf(dGift, 1);
+    assert.strictEqual(sum9.balance, 50);
+    assert.strictEqual(sum9.giftBalance, 50);
+    assert.strictEqual(sum9.exchangeableBalance, 0);
+    assert.strictEqual(loveValue.verify(dGift).balanced, true, '分桶后账仍平');
+    ok('兑换：只扣可兑部分 10，签到积分 50 原样保留，账实相符');
+
+    console.log('⑧ 幂等、到账提醒与余额校验');
 
     // 到账提醒：解冻发生在定时扫描里，用户不会在看某个页面时"顺手发现"，
     // 所以每笔入账必须配一条站内消息，否则推广员永远不知道自己赚到了。
@@ -331,7 +341,7 @@ function mkOrder(no, userId, receiveDaysAgo) {
     ok('不平可查出（余额被篡改时 mismatch 命中并带原因）');
 
     console.log('========================================================');
-    console.log('⑧ 退款回收（客户 2026-10-26 拍板，取代旧「已发放不回冲」）');
+    console.log('⑨ 退款回收（客户 2026-10-26 拍板，取代旧「已发放不回冲」）');
 
     // 已解冻入账 → 退款 → 原路收回
     const d9 = makeDb();
@@ -381,20 +391,16 @@ function mkOrder(no, userId, receiveDaysAgo) {
     assert.strictEqual(d10.loveTransactions.length, 0);
     ok('未解冻即退款：没有流水可回收（佣金置失效后永不产生）');
 
-    // 一单多来源：佣金与买货赠送各回收一次
+    // 一单多来源：买货赠送已下线，只剩佣金一条可回收
     const d11 = makeDb();
     d11.commissionRecords.push(mkCommission('XZLV11', 18, 1600));
     d11.orders.push(mkOrder('XZLV11', 18, 8));
     d11.settlementSnapshots.push(mkSnap('XZLV11', 18, { amountFen: 10000 }));
-    d11.settlementConfigs.push({
-      id: 1, level: 1, scopeId: '0', version: 1,
-      config: { buyLoveRateBp: 5000 }, operatorId: 0, operatorName: '', createTime: '',
-    });
     loveValue.runDue(d11, Date.now());
     const rv11 = loveValue.revokeByOrder(d11, 'XZLV11');
-    assert.strictEqual(rv11.count, 2, '佣金与买货赠送应各回收一次');
-    assert.strictEqual(loveValue.findAccount(d11, 18).balance, 0, '两个来源都收回后余额归 0');
-    ok('一单多来源：佣金 160 + 买货赠送 500 各回收一次，余额归 0');
+    assert.strictEqual(rv11.count, 1, '买货赠送下线后只剩佣金 1 条可回收');
+    assert.strictEqual(loveValue.findAccount(d11, 18).balance, 0, '佣金收回后余额归 0');
+    ok('一单多来源（历史 buy_bonus 已下线）：佣金 160 回收一次，余额归 0');
 
     // 负余额要当异常报出来（扣成负数说明流水有问题，不能默默放过）
     const d12 = makeDb();
@@ -416,7 +422,7 @@ function mkOrder(no, userId, receiveDaysAgo) {
     ok('负余额算异常：回收致透支时 verify 报「余额为负」，供运营人工核对');
 
     console.log('========================================================');
-    console.log('⑨ HTTP：C 端与运营端');
+    console.log('⑩ HTTP：C 端与运营端');
 
     server = require(path.join(__dirname, '..', 'src', 'app.js'));
     await waitHealthy(15000);

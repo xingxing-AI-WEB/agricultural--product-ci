@@ -949,7 +949,7 @@ const SPECS = [
       },
     },
     {
-      // ---- 内容与荣誉（F 批次，2026-10-28）：荣誉证书 ----
+      // ---- 内容与荣誉（F 批次，2026-10-28）：捐赠证书（2026-11-02 只保留 type=1） ----
       collection: 'certificates', table: 'certificates', pk: 'id',
       to: function (x) {
         return {

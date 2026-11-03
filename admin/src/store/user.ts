@@ -2,13 +2,9 @@ import { defineStore } from 'pinia'
 import { authApi } from '@/api/auth'
 import { storage, TOKEN_KEY, USER_KEY } from '@/utils/storage'
 import { matchPerm } from '@/utils/permission'
+import type { MerchantBrief, UserInfo } from '@/api/types'
 
-export interface UserInfo {
-  id: number
-  account: string
-  name: string
-  orgName: string
-}
+export type { UserInfo }
 
 interface Session {
   token?: string
@@ -34,6 +30,17 @@ export const useUserStore = defineStore('user', {
     displayName: (s) => s.userInfo?.name ?? '未登录',
     orgName: (s) => s.userInfo?.orgName ?? '',
     isSuperAdmin: (s) => s.roleCodes.includes('SUPER_ADMIN'),
+
+    /**
+     * 商家视角判定以服务端下发的 merchant.kind 为准，不看角色码。
+     * 前端切换菜单只是体验；真正的数据边界在接口层（merchantScope）。
+     */
+    merchant: (s): MerchantBrief | undefined => s.userInfo?.merchant,
+    isMerchant: (s): boolean => !!s.userInfo?.merchant?.isMerchant,
+    merchantKind: (s): string => s.userInfo?.merchant?.kind ?? 'platform',
+    /** 商家角色但没绑门店：功能全灰，需要一个明确的提示而不是空白页 */
+    merchantUnbound: (s): boolean => s.userInfo?.merchant?.kind === 'unbound',
+    shopName: (s): string => s.userInfo?.merchant?.name ?? '',
   },
 
   actions: {

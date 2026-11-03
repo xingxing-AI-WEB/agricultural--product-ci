@@ -1,5 +1,5 @@
 <!-- 首页 · 故事流（原型 v2）：一条故事 + 两个按钮，仅此而已 -->
-<view class="pg" bindtouchstart="onTouchStart" bindtouchend="onTouchEnd">
+<view class="pg {{clearMode ? 'clearing' : ''}} {{chromeOn ? '' : 'chrome-off'}}" bindtouchstart="onTouchStart" bindtouchend="onTouchEnd">
   <!-- 加载骨架 -->
   <view wx:if="{{loading}}" class="story sk-story">
     <view class="sk-block"></view>
@@ -30,8 +30,6 @@
     <!--
       视频通道（原型 v2 分镜的最终形态）：
       开关打开（config.STORY_VIDEO.enabled）且这条故事真的配了 videoUrl 才走这里。
-      现在默认关着，线上渲染的仍是下面的商品主图分支 —— 两条分支结构等价，
-      客户给了竖版视频后只改一个开关 + 运营端填地址，不用再改页面。
     -->
     <video
       wx:elif="{{videoOn}}"
@@ -50,14 +48,24 @@
       show-progress="{{false}}"
       enable-progress-gesture="{{false}}"
       bindtimeupdate="onVideoTime"
+      bindplay="onVideoPlay"
+      bindpause="onVideoPause"
       bindended="onVideoEnded"
       binderror="onVideoError"
     ></video>
     <image wx:elif="{{current.coverImage}}" class="story-img" src="{{current.coverImage}}" mode="aspectFill" />
     <view wx:else class="story-img story-img-empty"></view>
+
     <view class="story-veil"></view>
 
-    <view class="story-top" style="padding-top: {{storyTopPad}}px">
+    <!--
+      整屏点击层：盖在画面与遮罩之上、文字与控件之下。
+      video 是原生组件，点击它不一定会冒泡到页面，所以用一个透明层兜住
+      「点画面 = 暂停/继续」；文字层 z 更高，不会抢它的点击。
+    -->
+    <view class="tap-catch" catchtap="onStageTap"></view>
+
+    <view class="story-top" style="padding-top: {{storyTopPad}}px" catchtap="onStageTap">
       <!-- wx:for 的默认索引变量就叫 index，会盖住页面 data.index（当前条序号），
            所以这里显式改成 i，否则分段进度条永远不亮。
            wx:key 用 js 里补的 feedKey：曝光卡没有 farmerId，旧写法会让曝光卡复用错节点 -->
@@ -74,16 +82,27 @@
       </view>
       <view class="top-row">
         <!-- 静音开关只在视频分支出现：图片分支没有声音，按钮是多余的 -->
-        <view wx:if="{{videoOn}}" class="mute" hover-class="mute-hover" bindtap="onToggleMute">
+        <view wx:if="{{videoOn}}" class="mute" hover-class="mute-hover" catchtap="onToggleMute">
           <view class="mute-ic ic {{videoMuted ? 'ic-volume-off-white' : 'ic-volume-white'}}"></view>
           <text class="mute-t">{{videoMuted ? '开启声音' : '静音'}}</text>
         </view>
         <view wx:else class="mute-ph"></view>
-        <view class="skip" bindtap="onNext">
+        <view class="skip" catchtap="onNext">
           <text>{{index + 1}} / {{total}}</text>
           <text class="skip-sep">·</text>
           <text>可跳过</text>
           <view class="skip-arw ic ic-chevron-right-white"></view>
+        </view>
+      </view>
+      <!--
+        清屏入口：常驻不淡出。
+        它要是跟着控件一起淡出，用户得先点一下画面（那是暂停）才看得到它，
+        就变成了「两步」—— 而这条需求要的正是单点直达。
+      -->
+      <view wx:if="{{videoOn}}" class="clear-row">
+        <view class="clear-btn" hover-class="clear-btn-hover" catchtap="onToggleClear">
+          <view class="clear-ic ic ic-expand-white"></view>
+          <text>清屏</text>
         </view>
       </view>
     </view>
@@ -98,33 +117,97 @@
       </view>
     </view>
 
-    <view wx:else class="story-body">
+    <view wx:else class="story-body" catchtap="onStageTap">
       <view class="story-txt serif">{{current.story}}</view>
+
       <view class="story-who {{showWho ? 'on' : ''}}">
         <view class="who-av"></view>
         <text class="who-txt">{{current.name}} · {{current.region}} · 助残农户</text>
         <!-- 关爱他一下：零门槛关怀入口（完整版），曝光卡没有农户不显示 -->
         <view
           wx:if="{{care.loaded}}"
-          class="care {{care.caredToday ? 'care-on' : ''}} {{care.animating ? 'care-animating' : ''}}"
+          class="care {{care.caredToday ? 'care-on' : ''}}"
           catchtap="onCare"
         >
           <view class="care-ic ic ic-heart-white"></view>
           <text class="care-t">{{care.caredToday ? '已关爱' : '关爱他一下'}}</text>
-          <!-- 爱心飘散：点击后三颗小心向上淡出 -->
-          <block wx:if="{{care.animating}}">
-            <view class="care-fh fh1 ic ic-heart-white"></view>
-            <view class="care-fh fh2 ic ic-heart-white"></view>
-            <view class="care-fh fh3 ic ic-heart-white"></view>
-          </block>
+        </view>
+        <!--
+          爱心飘升：从 TA 的头像附近升起（不是从按钮处）。
+          需求要的是「在**被关爱用户**头像附近播放」，这样别人才看得懂
+          「这是在关爱 TA」，而不是「这个按钮被点了」。
+        -->
+        <view wx:if="{{care.bursts.length}}" class="care-fly-layer">
+          <view
+            wx:for="{{care.bursts}}"
+            wx:key="id"
+            class="care-fly {{item.remote ? 'care-fly-remote' : ''}}"
+            style="left: {{item.left}}%; animation-delay: {{item.delay}}ms"
+          >
+            <view class="care-fly-ic ic ic-heart-amber"></view>
+          </view>
         </view>
       </view>
-      <view wx:if="{{care.loaded && care.caredToday}}" class="care-note">
-        你是第 {{care.myTotal}} 位关爱 TA 的人 · 已有 {{care.careTotal}} 人关爱过 TA
+
+      <!--
+        谁关爱了他：头像叠放 + 人数（不能只给一个数字）。
+        点击展开完整列表；被关爱者关掉展示开关时后端只回人数，这里自动只剩文案。
+      -->
+      <view wx:if="{{care.loaded && care.carersTotal}}" class="carers" catchtap="onOpenCarers">
+        <view wx:if="{{!care.carersHidden && care.carers.length}}" class="carers-stack">
+          <view
+            wx:for="{{care.carers}}"
+            wx:key="userId"
+            class="carer {{item.hasMedal ? 'has-medal' : ''}}"
+            style="background: {{item.bg}}"
+          >
+            <image wx:if="{{item.avatar}}" class="carer-img" src="{{item.avatar}}" mode="aspectFill" />
+            <text wx:else class="carer-tx">{{item.initial}}</text>
+          </view>
+        </view>
+        <text class="carers-note">{{care.note}}</text>
+        <view wx:if="{{!care.carersHidden && care.carers.length}}" class="carers-arw ic ic-chevron-right-white"></view>
       </view>
+
       <view class="story-meta">
         <text class="meta-chip">在售 {{current.goodsCount}} 件</text>
         <text wx:if="{{current.disabilityType}}" class="meta-chip">{{current.disabilityType}}</text>
+      </view>
+    </view>
+
+    <!-- 暂停态中央图标：先出图标再等视频真停，视觉上「点了立刻有反应」 -->
+    <view wx:if="{{videoOn && paused}}" class="pause-badge">
+      <view class="pause-ic ic ic-play-white"></view>
+    </view>
+
+    <!-- 清屏态：唯一保留的文字（退出提示），半透明常驻，点一下即退出 -->
+    <view wx:if="{{clearMode}}" class="clear-hint" catchtap="onToggleClear">
+      <view class="clear-hint-ic ic ic-shrink-white"></view>
+      <text>轻点退出清屏</text>
+    </view>
+
+    <!--
+      底部进度条：播放中 3s 自动淡出，点画面唤出。
+      catchtouch* 而不是 bindtouch*：页面根部挂了上/下滑切条手势，
+      不 catch 掉的话「拖一下进度条就跳一条故事」。
+    -->
+    <view wx:if="{{videoOn}}" class="pbar">
+      <view class="pbar-time">
+        <text class="pbar-cur">{{timeCurText}}</text>
+        <text class="pbar-sep">/</text>
+        <text>{{timeDurText}}</text>
+      </view>
+      <view
+        class="pbar-hit"
+        catchtouchstart="onProgressStart"
+        catchtouchmove="onProgressMove"
+        catchtouchend="onProgressEnd"
+        catchtouchcancel="onProgressEnd"
+      >
+        <view class="pbar-track">
+          <view class="pbar-fill" style="width: {{pbarFill}}%"></view>
+          <view class="pbar-dot" style="left: {{pbarFill}}%"></view>
+        </view>
       </view>
     </view>
   </view>
@@ -138,6 +221,29 @@
     <view class="act ghost" hover-class="act-hover" bindtap="onShare">
       <text>分享爱</text>
       <view class="act-ic ic ic-heart-white"></view>
+    </view>
+  </view>
+
+  <!-- 「关爱过 TA 的人」完整列表（点击头像叠放展开） -->
+  <view wx:if="{{carersSheet}}" class="sheet-mask" catchtap="onCloseCarers">
+    <view class="sheet" catchtap="onNoop">
+      <view class="sheet-hd">
+        <text class="sheet-t">关爱过 TA 的人</text>
+        <text class="sheet-sub">共 {{carersAllTotal}} 人 · 按时间倒序</text>
+      </view>
+      <scroll-view scroll-y class="sheet-list">
+        <view wx:for="{{carersAll}}" wx:key="userId" class="sheet-row">
+          <view class="carer carer-lg {{item.hasMedal ? 'has-medal' : ''}}" style="background: {{item.bg}}">
+            <image wx:if="{{item.avatar}}" class="carer-img" src="{{item.avatar}}" mode="aspectFill" />
+            <text wx:else class="carer-tx">{{item.initial}}</text>
+          </view>
+          <text class="sheet-nm">{{item.nickname}}</text>
+          <text wx:if="{{item.mine}}" class="sheet-me">我</text>
+          <text class="sheet-tm">{{item.timeText}}</text>
+        </view>
+        <view wx:if="{{!carersAll.length}}" class="sheet-empty">还没有人关爱过 TA</view>
+      </scroll-view>
+      <view class="sheet-note">为保护隐私，昵称已做脱敏处理</view>
     </view>
   </view>
 </view>

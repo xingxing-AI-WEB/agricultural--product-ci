@@ -272,6 +272,8 @@ function profilePayload(d, user) {
   }).length;
   // 延迟 require：loveValue 顶部 require 了本模块，放顶层会成环
   const account = require('./loveValue').findAccount(d, u.userId);
+  // 头像勋章角标：最近点亮的一枚 + 总数（我的页直接读 profile.medal）
+  const medalSummary = require('./medal').summaryOf(d, 'user', u.userId);
   return {
     userId: u.userId,
     nickname: u.nickname,
@@ -281,6 +283,7 @@ function profilePayload(d, user) {
     loveOrderCount: (u.loveOrderCountBase || 0) + completed,
     lovePoint: account ? Number(account.balance) || 0 : 0,
     isLogin: u.isLogin,
+    medal: medalSummary,
   };
 }
 
@@ -381,6 +384,8 @@ function farmerCenterPayload(d, userId) {
     certTimeText: f.certTime ? util.formatTime(f.certTime, 'YYYY-MM-DD HH:mm') : '',
     rejectReason: f.rejectReason || '',
     materialDeleted: !!f.materialDeleted,
+    // 隐私开关（关爱者头像是否对他人可见，缺省开）：农户中心「关爱隐私」开关的初始值
+    careListVisible: !(f.careListVisible === false || f.careListVisible === 0),
     stat: Object.assign({ goodsCount: goodsCount, materialCount: f.materials.length, careReceived: Object.keys(_careUsers).length }, summary),
     // 残友勋章（批次 G）：农户中心展示已点亮的勋章（开门迎客等）
     medals: (function () {

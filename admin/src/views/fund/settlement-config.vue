@@ -3,7 +3,7 @@
  * O-06 分账参数配置（改动文档 3.5，布局按「分账配置页原型」双栏）
  *
  * 布局 = 原型：顶部警示条 + 左列表单卡（生效范围 / 三方分成 / 佣金池 / 内部分配 /
- * 技术服务费与税金 / 结算与爱心值 / 买货赠送 / 无推荐人归属）+ 右栏试算面板（改前→改后）；
+ * 技术服务费与税金 / 结算与爱心值 / 无推荐人归属）+ 右栏试算面板（改前→改后）；
  * 底部追加文档要求的「变更记录 + 回滚」区。
  *
  * 铁律：
@@ -75,7 +75,6 @@ const form = reactive({
   settleDays: null as number | null,
   loveRate: null as number | null,
   exchangeEnabled: 1,
-  buyLovePct: null as number | null,
   noReferrerOwner: '',
 })
 
@@ -92,7 +91,6 @@ function fillForm(rec: SettleConfigRecord | null): void {
   form.settleDays = c?.settleDays ?? null
   form.loveRate = c?.loveRate ?? null
   form.exchangeEnabled = c?.exchangeEnabled ?? 1
-  form.buyLovePct = bp2pct(c?.buyLoveRateBp)
   form.noReferrerOwner = c?.noReferrerOwner ?? ''
 }
 
@@ -171,7 +169,6 @@ async function onSave(): Promise<void> {
         selfShareRateBp: pct2bp(form.selfSharePct),
         referrerRateBp: pct2bp(form.referrerPct),
         taxRateBp: pct2bp(form.taxPct),
-        buyLoveRateBp: pct2bp(form.buyLovePct),
         settleDays: form.settleDays,
         loveRate: form.loveRate,
         exchangeEnabled: form.exchangeEnabled,
@@ -205,7 +202,7 @@ const CONFIG_FIELD_LABEL: Record<string, string> = {
   settleDays: '结算周期',
   loveRate: '爱心值汇率',
   exchangeEnabled: '兑换开关',
-  buyLoveRateBp: '买货赠送',
+  buyLoveRateBp: '买货赠送（已下线）',
   noReferrerOwner: '无推荐人归属',
 }
 
@@ -477,19 +474,18 @@ onMounted(() => {
           </div>
         </PanelCard>
 
-        <!-- ⑦ 买货赠送与无推荐人归属 -->
-        <PanelCard title="⑦ 买货赠送与无推荐人归属">
-          <div class="row">
-            <div class="lbl">买货赠送系数<small>解冻时按实付货款计爱心值</small></div>
-            <el-input-number v-model="form.buyLovePct" :min="0" :max="100" :precision="2" :controls="false" placeholder="?" style="width: 120px" />
-            <span class="unit">%</span>
-          </div>
+        <!-- ⑦ 无推荐人归属 -->
+        <PanelCard title="⑦ 无推荐人归属">
           <div class="row">
             <div class="lbl">无推荐人时佣金归属</div>
             <el-select v-model="form.noReferrerOwner" style="width: 220px">
               <el-option v-for="o in NO_REFERRER_OWNERS" :key="o.key" :label="o.name" :value="o.key" />
             </el-select>
           </div>
+          <el-alert
+            type="info" :closable="false" show-icon style="margin-top: 12px"
+            title="买货赠送已下线（2026-11-02）：不再按实付货款返爱心值，避免「买→返→换零钱」套利。"
+          />
         </PanelCard>
 
         <div class="foot">

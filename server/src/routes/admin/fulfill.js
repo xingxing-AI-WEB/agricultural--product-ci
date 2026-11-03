@@ -9,6 +9,7 @@
  */
 
 const adminRules = require('../../adminRules');
+const merchantScope = require('../../merchantScope');
 const rules = require('../../rules');
 const util = require('../../util');
 const fulfill = require('../../fulfill');
@@ -17,10 +18,13 @@ const { num, str } = require('./_shared');
 
 const TYPE = fulfill.TYPE;
 
-/** 校验订单存在且在指定状态 */
+/** 校验订单存在、属于本商家且在指定状态 */
 function communityOrder(ctx, expectStatus, actionText) {
   const o = rules.findOrder(str(ctx.q.orderNo));
   if (!o) throw bizError(40005, '订单不存在');
+  // 发货是写操作，越权校验必须在状态校验之前：先告诉越权者「状态不对」等于泄露订单状态
+  const m = merchantScope.merchantOf(ctx.d, ctx.admin);
+  if (m.kind !== 'platform' && !merchantScope.ownsOrder(m, o)) throw bizError(40005, '订单不存在');
   if (o.status !== expectStatus) throw bizError(40901, '订单状态已变更，请刷新');
   return o;
 }
@@ -37,7 +41,9 @@ module.exports = {
       const q = ctx.q;
       // 老路径订单（fulfillType=0，v0.4 之前的农产物流单）没有门店履约，
       // 不进履约看板，否则运营会对着「待接单」的旧单点发货。
-      let list = ctx.d.orders.filter(function (o) { return Number(o.fulfillType || 0) > 0; });
+      const m = merchantScope.merchantOf(ctx.d, ctx.admin);
+      let list = merchantScope.filterOrders(m, ctx.d.orders.filter(function (o) { return Number(o.fulfillType || 0) > 0; }));
+      // 商家只有一家店，前端不用再选；但保留 shopId 参数给运营端用
       const shopId = num(q.shopId);
       if (shopId) list = list.filter(function (o) { return Number(o.shopId) === shopId; });
       const ft = num(q.fulfillType);
@@ -50,9 +56,21 @@ module.exports = {
 
       list.sort(function (a, b) { return b.createTime - a.createTime; });
       const page = rules.paginate(list, q.pageNum, num(q.pageSize, adminRules.BIZ.PAGE_SIZE));
+      /**
+       * 收件信息：发货方（商家 / 运营）必须看到真实收件人才能打面单，
+       * 列表页默认脱敏的「张*」打不出单。所以只在下发时判断「有发货权限」，
+       * 没这个权限的角色（如只读看板）仍然只看脱敏 buyerName。
+       */
+      const canShip = adminRules.hasPermission(ctx.d, ctx.admin, 'order:fulfill:accept');
       page.list = page.list.map(function (o) {
         const row = adminRules.adminOrderRow(o, ctx.d);
         row.shopId = Number(o.shopId || 0);
+        if (canShip) {
+          row.receiverName = o.receiverName || '';
+          row.receiverPhone = o.receiverPhone || '';
+          row.receiverAddress = o.receiverAddress || '';
+          row.remark = o.remark || '';
+        }
         return row;
       });
       return page;
@@ -113,7 +131,9 @@ module.exports = {
     auth: 'admin',
     perm: 'order:order:view',
     handle: function (ctx) {
-      const list = ctx.d.orders.slice();
+      // 商家进这个页面看到的是「本店待发货」，不是全平台；看板与列表必须同一份数据域
+      const m = merchantScope.merchantOf(ctx.d, ctx.admin);
+      const list = merchantScope.filterOrders(m, ctx.d.orders.slice());
       const todayStart = new Date();
       todayStart.setHours(0, 0, 0, 0);
       const t0 = todayStart.getTime();
@@ -125,7 +145,8 @@ module.exports = {
         const k = Number(o.shopId || 0);
         if (!shopMap[k]) shopMap[k] = { total: 0, accept: 0, done: 0, amountFen: 0 };
         shopMap[k].total += 1;
-        if (o.status === 1) shopMap[k].accept += 1;
+        // 同 pendingAccept 口径：自提单已上线不了架，不计入「待接单」
+        if (o.status === 1 && Number(o.fulfillType) === TYPE.DELIVERY) shopMap[k].accept += 1;
         if (o.status === 3) {
           shopMap[k].done += 1;
           shopMap[k].amountFen += o.payAmount;
@@ -159,12 +180,21 @@ module.exports = {
         deliveryPending: c(list.filter(function (o) {
           return Number(o.fulfillType) === TYPE.DELIVERY && o.status === 2;
         })),
-        pendingAccept: c(list.filter(function (o) { return o.status === 1; })),
+        /**
+         * 待接单必须按「快递」过滤。
+         * 自提链路 2026-10-27 已整条删除，库里遗留的到店自提单（fulfillType=1）虽然还是 status=1，
+         * 但没有任何接口能把它们往下推 —— 若计入，商家会看到一个永远清不掉的「待接单 2」。
+         */
+        pendingAccept: c(list.filter(function (o) {
+          return Number(o.fulfillType) === TYPE.DELIVERY && o.status === 1;
+        })),
         todayCount: c(today),
         todayAmountFen: today.reduce(function (s, o) { return s + (o.status === 3 ? o.payAmount : 0); }, 0),
         deliveryDoneToday: c(list.filter(function (o) {
           return Number(o.fulfillType) === TYPE.DELIVERY && o.status === 3 && o.finishTime >= t0;
         })),
+        /** 售后中：商家要第一时间看到退款申请（处理入口在操作列） */
+        afterSale: c(list.filter(function (o) { return o.status === 5; })),
         shops: shops,
       };
     },

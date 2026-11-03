@@ -34,6 +34,8 @@ Page({
     // 爱心值卡
     monthInText: '0',
     balanceText: '0',
+    /** 可换零钱部分（签到积分不计入） */
+    exchangeableText: '0',
     yuanText: '0.00',
     loveRate: 10,
 
@@ -121,6 +123,9 @@ Page({
 
           monthInText: money.groupInt(love.monthIn),
           balanceText: money.groupInt(love.balance),
+          exchangeableText: money.groupInt(
+            love.exchangeableBalance === undefined ? love.balance : love.exchangeableBalance
+          ),
           yuanText: love.yuanText || '0.00',
           loveRate: love.loveRate || rules.loveRate || 10,
 

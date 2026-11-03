@@ -284,6 +284,18 @@ function pickGoods(dump, shopId) {
     ok('商品级限制：不含 delivery 拒（40011）、空数组不限制、恢复 delivery 可下单');
 
     // 1.10 起送价与满额包邮（动态改店铺配置，改完必须还原）
+    /*
+     * 前置：把门店从「运费模板」上摘下来。
+     * seed 会给每家门店默认挂模板 1，而 calcDeliveryFee 是「模板优先、无模板才回退门店字段」，
+     * 所以直接改 s.minOrderFen 根本不会生效 —— 这不是产品 bug，是这段用例的前提没说清。
+     * 本用例要验的是「门店字段即时生效」，因此先解绑，跑完再还原。
+     */
+    const savedTplId = await store.runInScope(function (d) {
+      const s = d.shops.filter(function (x) { return x.shopId === shopA.shopId; })[0];
+      const prev = Number(s.freightTemplateId || 0);
+      s.freightTemplateId = 0;
+      return prev;
+    });
     await store.runInScope(function (d) {
       const s = d.shops.filter(function (x) { return x.shopId === shopA.shopId; })[0];
       s.minOrderFen = 100000; // ¥1000 起送
@@ -310,6 +322,7 @@ function pickGoods(dump, shopId) {
     await store.runInScope(function (d) {
       const s = d.shops.filter(function (x) { return x.shopId === shopA.shopId; })[0];
       s.freeDeliveryFen = 0;
+      s.freightTemplateId = savedTplId; // 还原模板绑定，别污染后面的用例
     });
     ok('起送价（40011）与满额包邮（运费 0）按店铺配置即时生效');
 

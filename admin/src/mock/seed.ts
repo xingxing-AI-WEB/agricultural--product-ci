@@ -319,7 +319,8 @@ export interface SettleConfigRow {
     exchangeEnabled: number | null
     exchangeMinFen: number | null
     exchangeMaxFen: number | null
-    buyLoveRateBp: number | null
+    /** @deprecated 买货赠送已下线，仅历史配置可能带 */
+    buyLoveRateBp?: number | null
     noReferrerOwner: string
   }
   operatorId: number
@@ -390,6 +391,10 @@ export interface MerchantSettlementRow {
 export interface LoveAccountRow {
   userId: number
   balance: number
+  /** 仅可捐赠的签到积分（不可换零钱） */
+  giftBalance: number
+  /** 可换零钱部分 = balance − giftBalance */
+  exchangeableBalance: number
   totalIn: number
   totalOut: number
   createTime: string
@@ -1062,7 +1067,7 @@ export function createSeed(): MockDb {
         commissionPoolRateBp: 2000, selfShareRateBp: 8000, referrerRateBp: 2000,
         techFeeMode: 'inside', taxRateBp: 0, settleDays: 7, loveRate: 10,
         exchangeEnabled: 1, exchangeMinFen: 100, exchangeMaxFen: 0,
-        buyLoveRateBp: 0, noReferrerOwner: '',
+        noReferrerOwner: '',
       },
       operatorId: 1, operatorName: '超级管理员', createTime: '2026-10-26 10:20:31',
     },
@@ -1074,7 +1079,7 @@ export function createSeed(): MockDb {
         commissionPoolRateBp: 2500, selfShareRateBp: null, referrerRateBp: null,
         techFeeMode: '', taxRateBp: null, settleDays: null, loveRate: null,
         exchangeEnabled: null, exchangeMinFen: null, exchangeMaxFen: null,
-        buyLoveRateBp: null, noReferrerOwner: '',
+        noReferrerOwner: '',
       },
       operatorId: 1, operatorName: '超级管理员', createTime: '2026-10-26 14:02:11',
     },
@@ -1134,9 +1139,9 @@ export function createSeed(): MockDb {
   ]
   // 账户恒等式 balance === totalIn − totalOut；余额是「爱心值个数」
   const loveAccounts: LoveAccountRow[] = [
-    { userId: 1001, balance: 800, totalIn: 800, totalOut: 0, createTime: '2026-10-20 09:12:00', updateTime: '2026-10-26 10:00:00' },
-    { userId: 1002, balance: 120, totalIn: 120, totalOut: 0, createTime: '2026-10-21 14:00:00', updateTime: '2026-10-25 09:00:00' },
-    { userId: 1003, balance: 180, totalIn: 300, totalOut: 120, createTime: '2026-10-22 11:30:00', updateTime: '2026-10-27 10:08:00' },
+    { userId: 1001, balance: 800, giftBalance: 0, exchangeableBalance: 800, totalIn: 800, totalOut: 0, createTime: '2026-10-20 09:12:00', updateTime: '2026-10-26 10:00:00' },
+    { userId: 1002, balance: 120, giftBalance: 0, exchangeableBalance: 120, totalIn: 120, totalOut: 0, createTime: '2026-10-21 14:00:00', updateTime: '2026-10-25 09:00:00' },
+    { userId: 1003, balance: 180, giftBalance: 0, exchangeableBalance: 180, totalIn: 300, totalOut: 120, createTime: '2026-10-22 11:30:00', updateTime: '2026-10-27 10:08:00' },
   ]
   const loveTxs: LoveTxRow[] = [
     { id: 31, userId: 1001, type: 'commission', direction: 1, amount: 585, balanceAfter: 585, baseFen: 5850, loveRate: 10, refNo: '20261026142233', remark: '订单完成，佣金份额解冻折算爱心值', createTime: '2026-10-26 10:05:11' },
@@ -1198,10 +1203,10 @@ export function createSeed(): MockDb {
       { id: 3, userId: 1004, amount: 300, hours: 0, status: 2, code: '', reviewNote: '档位已调整，请按新档位重新申请', reviewTime: '2026-10-26 15:00:00', reviewAdminId: 1, reviewAdminName: '超级管理员', createTime: '2026-10-26 11:30:00' },
     ],
     certificates: [
-      { id: 1, certNo: 'CERT-2026-0003', userId: 0, holderName: '李大哥', type: 3, refNo: 'FARMER-DEMO-1', title: '助残农户荣誉', issueTime: '2026-10-27 17:20:00', status: 1, revokeNote: '', revokeAdminName: '', createTime: '2026-10-27 17:20:00' },
-      { id: 2, certNo: 'CERT-2026-0004', userId: 1003, holderName: '爱心用户 5678', type: 1, refNo: 'DN20261027665544', title: '爱心捐赠 20.00 元 · 捐赠荣誉', issueTime: '2026-10-27 18:05:00', status: 1, revokeNote: '', revokeAdminName: '', createTime: '2026-10-27 18:05:00' },
+      { id: 2, certNo: 'CERT-2026-0004', userId: 1003, holderName: '爱心用户 5678', type: 1, refNo: 'DN20261027665544', title: '爱心捐赠 20.00 元 · 捐赠证书', issueTime: '2026-10-27 18:05:00', status: 1, revokeNote: '', revokeAdminName: '', createTime: '2026-10-27 18:05:00', amountText: '20.00', partnerSeq: 1047, targetName: '李大哥家庭农场' },
+      { id: 3, certNo: 'CERT-2026-0005', userId: 1004, holderName: '爱心用户 9012', type: 1, refNo: 'DN20261028103322', title: '爱心捐赠 1.00 元 · 捐赠证书', issueTime: '2026-10-28 10:33:22', status: 1, revokeNote: '', revokeAdminName: '', createTime: '2026-10-28 10:33:22', amountText: '1.00', partnerSeq: 1048, targetName: '王阿姨蔬菜基地' },
     ],
-    seq: { goods: 100, banner: 100, content: 100, role: 100, admin: 100, settlement: 100, debt: 100, shop: 100, agent: 100, platformLedger: 100, commission: 100, settleConfig: 100, loveTx: 40 },
+    seq: { goods: 100, banner: 100, content: 100, role: 100, admin: 100, settlement: 100, debt: 100, shop: 100, agent: 100, platformLedger: 100, commission: 100, settleConfig: 100, loveTx: 40, cert: 3, certNo: 5 },
   }
 }
 /* ---------------- 内容与荣誉（E 批次）：曝光位 / 招商线索 ---------------- */
@@ -1293,18 +1298,18 @@ export interface ShootTaskRow {
   updateTime: string
 }
 
-/* ---------------- 内容与荣誉（F 批次）：荣誉证书 ---------------- */
+/* ---------------- 内容与荣誉（F 批次）：捐赠证书 ---------------- */
 
 export interface CertRow {
   id: number
   /** 编号 CERT-YYYY-XXXX，全局唯一，作废不回收 */
   certNo: string
-  /** 持有人账号（0=无账号的农户/合作方） */
+  /** 持有人账号（0=无账号的持有人） */
   userId: number
   holderName: string
-  /** 1 捐赠荣誉 / 2 推广荣誉 / 3 农户荣誉 */
+  /** 恒为 1 捐赠证书（其余类型已下线） */
   type: number
-  /** 业务单号（捐赠编号等，幂等键） */
+  /** 业务单号（捐赠编号，幂等键） */
   refNo: string
   title: string
   issueTime: string
@@ -1313,7 +1318,11 @@ export interface CertRow {
   revokeNote: string
   revokeAdminName: string
   createTime: string
+  /** 以下为展示字段：真实后端由 certificate.certView 联查捐赠单/农户，mock 直接存 */
+  amountText?: string
+  partnerSeq?: number | null
+  targetName?: string
 }
 
 /** 种子数据结构版本：调整种子数据时递增，使浏览器中的旧缓存自动失效 */
-export const CURRENT_DB_VERSION = 9
+export const CURRENT_DB_VERSION = 12

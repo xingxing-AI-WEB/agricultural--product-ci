@@ -25,7 +25,7 @@
         <text class="st-card-v serif">{{monthInText}}</text>
         <view class="st-card-ic ic ic-star-gold"></view>
       </view>
-      <view class="st-card-sub">余额 {{balanceText}} · 约合 ¥{{yuanText}}</view>
+      <view class="st-card-sub">可换零钱 {{exchangeableText}} · 约合 ¥{{yuanText}}</view>
       <view class="st-card-btns">
         <view class="st-card-btn" bindtap="onExchange">换零钱</view>
         <view class="st-card-btn" bindtap="onDonate">捐赠</view>

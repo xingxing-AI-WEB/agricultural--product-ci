@@ -21,6 +21,25 @@ export const routes: RouteRecordRaw[] = [
         component: () => import('@/views/dashboard/index.vue'),
         meta: { title: '工作台', permission: PERM.DASHBOARD_VIEW },
       },
+      /* ---- 商家端（AU 角色）：只用这两个独立页，商品/发货复用上面的页面 ---- */
+      {
+        path: 'merchant/dashboard',
+        name: 'merchant-dashboard',
+        component: () => import('@/views/merchant/dashboard.vue'),
+        meta: { title: '经营工作台', permission: PERM.MERCHANT_VIEW },
+      },
+      {
+        path: 'merchant/shop',
+        name: 'merchant-shop',
+        component: () => import('@/views/merchant/shop.vue'),
+        meta: { title: '店铺设置', permission: PERM.MERCHANT_VIEW },
+      },
+      {
+        path: 'merchant/settlement',
+        name: 'merchant-settlement',
+        component: () => import('@/views/merchant/settlement.vue'),
+        meta: { title: '货款结算', permission: PERM.MERCHANT_VIEW },
+      },
       {
         path: 'goods',
         name: 'goods',
@@ -178,11 +197,11 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '拍摄任务', permission: PERM.CONTENT_SHOOT_VIEW },
       },
       {
-        // 荣誉证书（F 批次：编号体系 + 捐赠联动，模板占位待印章素材）
+        // 捐赠证书（F 批次：2026-11-02 收口为捐赠场景，只保留捐赠证书）
         path: 'content/cert',
         name: 'content-cert',
         component: () => import('@/views/content/cert.vue'),
-        meta: { title: '荣誉证书', permission: PERM.CONTENT_CERT_VIEW },
+        meta: { title: '捐赠证书', permission: PERM.CONTENT_CERT_VIEW },
       },
       {
         path: 'message',

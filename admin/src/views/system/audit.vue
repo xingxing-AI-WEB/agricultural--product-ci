@@ -15,7 +15,7 @@ const tabs = [
   { key: 'material', name: '材料访问记录' },
 ]
 
-const modules = ['all', '商品管理', '订单管理', '农户管理', '助残专区', '结算管理', '系统管理', '登录']
+const modules = ['all', '商品管理', '订单管理', '农户管理', '助残专区', '捐赠证书', '结算管理', '系统管理', '登录']
 
 const opQuery = reactive({ module: 'all', keyword: '', timeRange: '30d', pageNum: 1, pageSize: BIZ.PAGE_SIZE })
 const matQuery = reactive({ keyword: '', pageNum: 1, pageSize: BIZ.PAGE_SIZE })

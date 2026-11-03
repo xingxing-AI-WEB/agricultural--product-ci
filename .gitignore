@@ -3,6 +3,8 @@ node_modules/
 
 # 构建产物
 admin/dist/
+# Vite 加载配置时的临时产物
+admin/vite.config.ts.timestamp-*.mjs
 
 # 运行时数据与数据库备份（本地种子数据 / SQL 导出，不入库）
 server/data/

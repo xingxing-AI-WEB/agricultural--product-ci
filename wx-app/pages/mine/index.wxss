@@ -58,6 +58,50 @@
   height: 50rpx;
 }
 
+/* 头像勋章角标：金色小圆徽 + 数量；挂在右下角，点它进勋章墙 */
+.mine-av-medal {
+  position: absolute;
+  right: -6rpx;
+  bottom: -6rpx;
+  width: 42rpx;
+  height: 42rpx;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #F9E7BC 0%, #E3B979 100%);
+  border: 3rpx solid #F6F2E9;
+  box-shadow: 0 3rpx 10rpx rgba(20, 40, 28, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+}
+.mine-av-medal-ic {
+  width: 26rpx;
+  height: 26rpx;
+}
+
+/* 无头像时「设置」徽标占右下角，勋章角标改挂右上角 */
+.mine-av-medal-top {
+  top: -6rpx;
+  bottom: auto;
+}
+.mine-av-medal-n {
+  position: absolute;
+  right: -8rpx;
+  top: -8rpx;
+  min-width: 22rpx;
+  height: 22rpx;
+  padding: 0 4rpx;
+  box-sizing: border-box;
+  border-radius: 11rpx;
+  background: #B4653C;
+  border: 2rpx solid #F6F2E9;
+  color: #FFFFFF;
+  font-size: 14rpx;
+  line-height: 18rpx;
+  text-align: center;
+  font-weight: 600;
+}
+
 .mine-user-info {
   flex: 1;
   min-width: 0;

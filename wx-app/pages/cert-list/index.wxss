@@ -3,179 +3,257 @@
   background: #F7F4ED;
 }
 
-.ct-body {
+.dc-body {
   padding: 23rpx 27rpx;
 }
-.ct-sk {
+.dc-sk {
   height: 220rpx;
   border-radius: 27rpx;
 }
-.ct-sk-sm {
+.dc-sk-sm {
   height: 120rpx;
   margin-top: 23rpx;
 }
 
-.ct-list {
-  padding: 23rpx 27rpx 0;
+/* 列表：卡片 670rpx 居中，左右留 40rpx（与导出图版心一致） */
+.dc-list {
+  padding: 40rpx 0 0;
 }
-.ct-empty {
+.dc-empty {
+  margin: 0 27rpx;
   background: #fff;
   border-radius: 27rpx;
   border: 1rpx solid rgba(234, 228, 215, 0.7);
   padding: 33rpx 0;
 }
+.dc-item + .dc-item {
+  margin-top: 44rpx;
+}
 
-/* 证书卡：竖排三段（类型/事由/编号），有效卡带主色描边 */
-.ct-card {
-  background: #fff;
-  border-radius: 27rpx;
-  border: 2rpx solid rgba(79, 107, 88, 0.35);
-  padding: 27rpx;
+/* ---- 证书卡（尺寸 = canvas 导出坐标，改一处要同步 index.js 的 CARD/PHOTO_H/FOOT_H）---- */
+.dc-card {
   position: relative;
+  width: 670rpx;
+  height: 1160rpx;
+  margin: 0 auto;
+  border-radius: 36rpx;
   overflow: hidden;
-}
-.ct-card + .ct-card {
-  margin-top: 18rpx;
-}
-.ct-card::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 8rpx;
-  background: linear-gradient(180deg, #62826F 0%, #4F6B58 60%, #C9A24B 100%);
-}
-.ct-card.revoked {
-  border-color: rgba(234, 228, 215, 0.7);
-  opacity: 0.72;
-}
-.ct-card.revoked::before {
-  background: #D5CFC2;
+  background: #FFFDF8;
+  box-shadow: 0 12rpx 48rpx rgba(58, 54, 46, 0.16);
 }
 
-.ct-card-hd {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-/* ---- 证书预览：整版预印底图 + 动态文字按比例叠加 ----
- * 底图 1811×1280（widthFix 自然撑高），叠加坐标为图面百分比：
- * 持有人 → 「兹证明」右侧空位（约 x56%/y37%）；编号 → 签章框上方空白（约右 7%/y67%） */
-.ct-cert {
-  position: relative;
-  margin-top: 19rpx;
-  border-radius: 12rpx;
-  overflow: hidden;
-  background: #FDFBF4;
-  box-shadow: 0 4rpx 18rpx rgba(38, 56, 46, 0.12);
-}
-.ct-cert-bg {
+.dc-photo {
   display: block;
   width: 100%;
+  height: 900rpx;
+  background: #D9CFBC;
 }
-.ct-cert.off .ct-cert-bg {
-  filter: grayscale(1);
-  opacity: 0.66;
-}
-.ct-cert-holder {
+
+/* 照片下部蒙层：白字可读 */
+.dc-mask {
   position: absolute;
-  left: 55.5%;
-  top: 36.4%;
-  max-width: 40%;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 900rpx;
+  background: linear-gradient(
+    180deg,
+    rgba(20, 16, 10, 0) 52%,
+    rgba(20, 16, 10, 0.45) 72%,
+    rgba(20, 16, 10, 0.82) 100%
+  );
+  pointer-events: none;
+}
+
+.dc-badge {
+  position: absolute;
+  top: 34rpx;
+  right: 40rpx;
+  width: 110rpx;
+  height: 46rpx;
+  line-height: 46rpx;
+  border-radius: 23rpx;
+  background: rgba(58, 54, 46, 0.72);
+  color: #fff;
   font-size: 22rpx;
-  font-weight: 600;
-  color: #8F2A1D;
-  letter-spacing: 2rpx;
-  line-height: 1.1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  text-align: center;
 }
-.ct-cert-no {
+
+.dc-overlay {
   position: absolute;
-  right: 7%;
-  top: 66.5%;
-  font-size: 16rpx;
-  color: #A08A6A;
-  font-family: Menlo, Consolas, monospace;
-  line-height: 1.1;
+  left: 40rpx;
+  right: 40rpx;
+  top: 568rpx;
 }
-.ct-card-type {
-  font-size: 21rpx;
-  color: #4F6B58;
-  background: #E6EDE7;
-  border-radius: 999rpx;
-  padding: 4rpx 18rpx;
+
+.dc-hi {
+  display: flex;
+  align-items: center;
+  height: 64rpx;
 }
-.ct-card-status {
-  font-size: 21rpx;
-  border-radius: 999rpx;
-  padding: 4rpx 18rpx;
+.dc-ava {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.3);
 }
-.ct-card-status.ok {
-  color: #C0761F;
-  background: #FBEEE0;
+.dc-ava-t {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 28rpx;
+  font-weight: 600;
 }
-.ct-card-status.no {
-  color: #8C8678;
-  background: #EFEBE0;
-}
-.ct-card-title {
+.dc-hi-t {
+  margin-left: 16rpx;
+  color: #fff;
   font-size: 30rpx;
   font-weight: 600;
-  color: #3A362E;
-  margin-top: 19rpx;
-  line-height: 1.4;
+  letter-spacing: 1rpx;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-.ct-card-holder {
-  font-size: 22rpx;
-  color: #8C8678;
-  margin-top: 10rpx;
+
+.dc-copy {
+  margin-top: 4rpx;
+  max-width: 550rpx;
+  color: rgba(255, 255, 255, 0.94);
+  font-size: 27rpx;
+  line-height: 42rpx;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
 }
-/* 第 N 位帮助「残友」的爱心伙伴（批次 G） */
-.ct-card-seq {
-  margin-top: 10rpx;
-  font-size: 22rpx;
-  color: #B07A1F;
-  background: #FBF3D9;
-  border-radius: 10rpx;
-  padding: 8rpx 14rpx;
-}
-.ct-card-ft {
+
+/* 落款带：金色渐变 + 乡善集 logo/口号 + 编号/日期 */
+.dc-foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 260rpx;
+  box-sizing: border-box;
+  padding: 0 40rpx;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 14rpx;
-  margin-top: 19rpx;
-  padding-top: 19rpx;
-  border-top: 1rpx dashed #E9E3D6;
+  justify-content: space-between;
+  background: linear-gradient(135deg, #F1D9AC 0%, #DFB678 100%);
 }
-.ct-card-no {
-  font-size: 22rpx;
-  color: #4F6B58;
-  font-weight: 600;
+.dc-brand {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.dc-logo {
+  width: 56rpx;
+  height: 56rpx;
+  flex-shrink: 0;
+}
+.dc-brand-t {
+  margin-left: 16rpx;
+  min-width: 0;
+}
+.dc-brand-n {
+  color: #4A3B22;
+  font-size: 34rpx;
+  font-weight: 700;
+  letter-spacing: 2rpx;
+  line-height: 1.2;
+}
+.dc-brand-s {
+  margin-top: 4rpx;
+  color: rgba(74, 59, 34, 0.78);
+  font-size: 20rpx;
+  line-height: 1.2;
+}
+.dc-meta {
+  text-align: right;
+  flex-shrink: 0;
+}
+.dc-meta-no {
+  color: rgba(74, 59, 34, 0.9);
+  font-size: 20rpx;
   font-family: Menlo, Consolas, monospace;
 }
-.ct-card-time {
-  font-size: 19rpx;
+.dc-meta-date {
+  margin-top: 10rpx;
+  color: rgba(74, 59, 34, 0.7);
+  font-size: 20rpx;
+}
+
+/* 作废：整体压灰，仍保留编号可核验 */
+.dc-off .dc-photo {
+  filter: grayscale(1) brightness(0.92);
+}
+.dc-off .dc-foot {
+  opacity: 0.82;
+}
+
+/* ---- 保存操作 ---- */
+.dc-acts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 24rpx auto 0;
+  width: 670rpx;
+  padding: 0 4rpx;
+  box-sizing: border-box;
+}
+.dc-act {
+  display: flex;
+  align-items: center;
+  padding: 12rpx 24rpx 12rpx 18rpx;
+  border-radius: 999rpx;
+  background: #fff;
+  border: 1rpx solid #E4DECD;
+  color: #4F6B58;
+  font-size: 24rpx;
+}
+.dc-act-busy {
+  opacity: 0.7;
+}
+.dc-act-ar {
+  width: 32rpx;
+  height: 32rpx;
+  margin-right: 10rpx;
+  border-radius: 50%;
+  background: #E9F0E9;
+  color: #4F6B58;
+  font-size: 22rpx;
+  line-height: 32rpx;
+  text-align: center;
+}
+.dc-hint {
+  font-size: 20rpx;
   color: #A8A294;
 }
 
-.ct-more {
+.dc-more {
   text-align: center;
   font-size: 20rpx;
   color: #A8A294;
-  padding: 23rpx 0;
+  padding: 30rpx 0;
 }
 
-.ct-note {
-  margin: 27rpx 27rpx 0;
-  padding: 0 4rpx;
+.dc-note {
+  margin: 8rpx 40rpx 0;
+  padding: 0 4rpx 12rpx;
 }
-.ct-note-p {
+.dc-note-p {
   font-size: 20rpx;
   color: #A8A294;
   line-height: 1.75;
+}
+
+/* 离屏画布：750×1240 逻辑尺寸，dpr 在 JS 里放大 */
+.dc-canvas {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  width: 750px;
+  height: 1240px;
 }

@@ -60,12 +60,16 @@ module.exports = {
   'GET /api/admin/auth/profile': {
     auth: 'admin',
     handle: function (ctx) {
+      // 刷新页面后前端只靠这个接口恢复身份，商家上下文必须与登录响应保持一致
+      const m = require('../../merchantScope').merchantOf(ctx.d, ctx.admin);
       return {
         userInfo: {
           id: ctx.admin.adminId,
           account: ctx.admin.account,
           name: ctx.admin.name,
           orgName: ctx.admin.orgName || '乡村振兴项目组',
+          isMerchant: !!m.isMerchant,
+          merchant: require('../../merchantScope').briefOf(m),
         },
         roleCodes: ctx.admin.roleCodes || [],
         permissions: adminRules.permissionsOf(ctx.d, ctx.admin),

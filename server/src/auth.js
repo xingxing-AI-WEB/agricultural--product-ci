@@ -240,8 +240,12 @@ async function mfaBinding(admin) {
 function adminTokenPayload(admin) {
   const d = store.load();
   const rules = require('./adminRules');
+  const merchantScope = require('./merchantScope');
   admin.lastLoginTime = require('./util').formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
   store.save();
+  // 商家上下文随登录一起下发：前端要据此切换菜单、隐藏「农户管理 / 结算 / 系统」这些平台功能。
+  // 前端隐藏只是体验，真正的数据边界在路由层按同一份 merchantScope 判断。
+  const m = merchantScope.merchantOf(d, admin);
   return {
     token: signToken({ scope: 'admin', adminId: admin.adminId, roleKey: admin.roleKey }, ADMIN_TTL_MS),
     userInfo: {
@@ -249,6 +253,8 @@ function adminTokenPayload(admin) {
       account: admin.account,
       name: admin.name,
       orgName: admin.orgName || '乡村振兴项目组',
+      isMerchant: !!m.isMerchant,
+      merchant: merchantScope.briefOf(m),
     },
     roleCodes: admin.roleCodes || [],
     permissions: rules.permissionsOf(d, admin),

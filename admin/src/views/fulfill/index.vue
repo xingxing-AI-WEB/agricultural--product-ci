@@ -7,19 +7,32 @@
  * 不存在「先接单、后补单号」的两步流程 —— 接单和发货是同一个动作。
  */
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { fulfillApi, type FulfillOrderItem } from '@/api/community'
+import { orderApi } from '@/api/order'
 import { PERM } from '@/config/constants'
+import { useUserStore } from '@/store/user'
 import { fen2yuan } from '@/utils/money'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 
+const user = useUserStore()
+const route = useRoute()
+/** 商家只有一家店：店铺筛选、门店履约能力表都没有意义 */
+const isMerchant = computed(() => user.isMerchant)
+
 const loading = ref(false)
 const list = ref<FulfillOrderItem[]>([])
 const summary = ref<Awaited<ReturnType<typeof fulfillApi.summary>> | null>(null)
 
-const typeFilter = ref('all')
+/**
+ * 商家默认只看「全国快递」：自提链路已下线，库里只剩历史到店自提单，
+ * 商家对它们没有任何动作，混在列表里只会让人以为「有一堆单发不出去」。
+ * 运营端保留「全部方式」，因为要查历史。
+ */
+const typeFilter = ref(isMerchant.value ? '2' : 'all')
 const statusFilter = ref('all')
 const shopFilter = ref<number | ''>('')
 
@@ -33,13 +46,16 @@ const statusTabs = [
   { key: '1', name: '待接单' },
   { key: '2', name: '待收货' },
   { key: '3', name: '已完成' },
+  { key: '5', name: '售后中' },
+  { key: '6', name: '已退款' },
 ]
 
-/** 状态色（复用订单状态：1 待接单 / 2 待收货 / 3 已完成） */
-function statusTone(status: number): 'o' | 'b' | 'g' | 'n' {
+/** 状态色（复用订单状态：1 待接单 / 2 待收货 / 3 已完成 / 5 售后中 / 6 已退款） */
+function statusTone(status: number): 'o' | 'b' | 'g' | 'r' | 'n' {
   if (status === 1) return 'o'
   if (status === 2) return 'b'
   if (status === 3) return 'g'
+  if (status === 5) return 'r'
   return 'n'
 }
 
@@ -83,6 +99,11 @@ const shipDialog = reactive({
   visible: false,
   orderNo: '',
   saving: false,
+  /* 发货要打面单，必须看到真实收件信息；列表行里已按权限下发 */
+  receiverName: '',
+  receiverPhone: '',
+  receiverAddress: '',
+  remark: '',
 })
 const shipFormRef = ref<FormInstance>()
 const shipForm = reactive({
@@ -99,6 +120,10 @@ const shipRules: FormRules = {
 
 function onAccept(row: FulfillOrderItem): void {
   shipDialog.orderNo = row.orderNo
+  shipDialog.receiverName = row.receiverName ?? ''
+  shipDialog.receiverPhone = row.receiverPhone ?? ''
+  shipDialog.receiverAddress = row.receiverAddress ?? ''
+  shipDialog.remark = row.remark ?? ''
   shipDialog.visible = true
   shipForm.expressCompany = ''
   shipForm.expressNo = ''
@@ -136,7 +161,67 @@ function freeDeliveryText(fen: number): string {
   return fen > 0 ? `满 ${fen2yuan(fen)} 包邮` : '不包邮'
 }
 
-onMounted(load)
+/* ---------------- 售后处理（仅退款：买家在小程序申请 → status 5） ---------------- */
+
+const afterDialog = reactive({
+  visible: false,
+  loading: false,
+  saving: false,
+  orderNo: '',
+  refundReason: '',
+  refundRemark: '',
+  payAmountFen: 0,
+})
+const afterForm = reactive({
+  result: 'agree' as 'agree' | 'reject',
+  remark: '',
+})
+
+async function openAfterSale(row: FulfillOrderItem): Promise<void> {
+  afterDialog.orderNo = row.orderNo
+  afterDialog.refundReason = ''
+  afterDialog.refundRemark = ''
+  afterDialog.payAmountFen = 0
+  afterDialog.visible = true
+  afterDialog.loading = true
+  afterForm.result = 'agree'
+  afterForm.remark = ''
+  try {
+    const d = await orderApi.detail(row.orderNo)
+    afterDialog.refundReason = d.refundReason
+    afterDialog.refundRemark = d.refundRemark
+    afterDialog.payAmountFen = d.payAmountFen
+  } finally {
+    afterDialog.loading = false
+  }
+}
+
+async function submitAfterSale(): Promise<void> {
+  if (afterForm.result === 'reject' && !afterForm.remark.trim()) {
+    ElMessage.warning('驳回时请填写驳回原因，买家能看到')
+    return
+  }
+  afterDialog.saving = true
+  try {
+    await orderApi.handleAfterSale({
+      orderNo: afterDialog.orderNo,
+      result: afterForm.result,
+      remark: afterForm.remark.trim(),
+    })
+    ElMessage.success(afterForm.result === 'agree' ? '已同意退款，款项将原路退回买家' : '已驳回售后申请，买家会收到通知')
+    afterDialog.visible = false
+    load()
+  } finally {
+    afterDialog.saving = false
+  }
+}
+
+onMounted(() => {
+  // 工作台「售后待处理」等入口会带 ?status=5 深链进来，直接落到对应 Tab
+  const st = String(route.query.status ?? '')
+  if (st && statusTabs.some((t) => t.key === st)) statusFilter.value = st
+  load()
+})
 </script>
 
 <template>
@@ -155,6 +240,10 @@ onMounted(load)
         <div class="kpi-v">{{ summary?.deliveryDoneToday ?? 0 }}</div>
         <div class="kpi-k">今日完成</div>
       </div>
+      <div class="kpi kpi-red" @click="quickFilter('5')">
+        <div class="kpi-v">{{ summary?.afterSale ?? 0 }}</div>
+        <div class="kpi-k">售后待处理</div>
+      </div>
       <div class="kpi">
         <div class="kpi-v"><i>¥</i>{{ fen2yuan(summary?.todayAmountFen ?? 0) }}</div>
         <div class="kpi-k">今日已完成金额</div>
@@ -168,7 +257,14 @@ onMounted(load)
     <PanelCard body-class="no-pad">
       <div class="toolbar">
         <div class="spacer" />
-        <el-select v-model="shopFilter" placeholder="全部门店" clearable style="width: 180px" @change="load">
+        <el-select
+          v-if="!isMerchant"
+          v-model="shopFilter"
+          placeholder="全部门店"
+          clearable
+          style="width: 180px"
+          @change="load"
+        >
           <el-option v-for="s in shopOptions" :key="s.value" :label="s.label" :value="s.value" />
         </el-select>
         <FilterTabs v-model="typeFilter" :options="typeTabs" @update:model-value="loadOrders" />
@@ -177,7 +273,7 @@ onMounted(load)
 
       <el-table v-loading="loading" :data="list" empty-text="暂无履约订单" style="width: 100%">
         <el-table-column label="订单号" min-width="170" prop="orderNo" />
-        <el-table-column label="门店" min-width="150" prop="shopName" show-overflow-tooltip />
+        <el-table-column v-if="!isMerchant" label="门店" min-width="150" prop="shopName" show-overflow-tooltip />
         <el-table-column label="履约方式" min-width="110">
           <template #default="{ row }">
             <el-tag :type="row.fulfillType === 2 ? 'warning' : 'info'" size="small" effect="light">
@@ -206,14 +302,23 @@ onMounted(load)
             >
               接单发货
             </el-button>
+            <el-button
+              v-else-if="row.status === 5"
+              v-perm="PERM.ORDER_AFTERSALE"
+              link
+              type="danger"
+              @click="openAfterSale(row)"
+            >
+              处理售后
+            </el-button>
             <span v-else class="text-dim">—</span>
           </template>
         </el-table-column>
       </el-table>
     </PanelCard>
 
-    <!-- 门店履约能力 -->
-    <PanelCard title="门店履约能力" class="mt">
+    <!-- 门店履约能力：平台视角才有意义（商家只有一家店，上面的 KPI 已经说完了） -->
+    <PanelCard v-if="!isMerchant" title="门店履约能力" class="mt">
       <el-table :data="summary?.shops ?? []" size="small" empty-text="暂无门店" style="width: 100%">
         <el-table-column label="门店" min-width="160" prop="shopName" />
         <el-table-column label="快递配送" width="90">
@@ -257,6 +362,15 @@ onMounted(load)
         <el-form-item label="订单号">
           <span class="ship-order-no">{{ shipDialog.orderNo }}</span>
         </el-form-item>
+        <el-form-item v-if="shipDialog.receiverName" label="收件人">
+          <div class="ship-receiver">
+            <div>{{ shipDialog.receiverName }}　{{ shipDialog.receiverPhone }}</div>
+            <div class="ship-addr">{{ shipDialog.receiverAddress }}</div>
+          </div>
+        </el-form-item>
+        <el-form-item v-if="shipDialog.remark" label="买家备注">
+          <span class="ship-remark">{{ shipDialog.remark }}</span>
+        </el-form-item>
         <el-form-item label="快递公司" prop="expressCompany">
           <el-select
             v-model="shipForm.expressCompany"
@@ -283,13 +397,50 @@ onMounted(load)
         <el-button type="primary" :loading="shipDialog.saving" @click="onShipSubmit">确认发货</el-button>
       </template>
     </el-dialog>
+
+    <!-- 售后处理弹窗（仅退款，与运营端同一接口，归属校验在服务端） -->
+    <el-dialog v-model="afterDialog.visible" title="售后处理（仅退款）" width="520px">
+      <div v-loading="afterDialog.loading">
+        <el-alert
+          v-if="afterForm.result === 'agree'"
+          type="warning"
+          :closable="false"
+          show-icon
+          title="同意后整单原路退款，货款与佣金将自动回冲，不可撤销"
+          style="margin-bottom: 14px"
+        />
+        <el-descriptions :column="1" border>
+          <el-descriptions-item label="订单号">{{ afterDialog.orderNo }}</el-descriptions-item>
+          <el-descriptions-item label="实付金额">{{ fen2yuan(afterDialog.payAmountFen) }} 元</el-descriptions-item>
+          <el-descriptions-item label="售后原因">{{ afterDialog.refundReason || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="买家说明">{{ afterDialog.refundRemark || '-' }}</el-descriptions-item>
+        </el-descriptions>
+        <el-form label-width="90px" style="margin-top: 14px">
+          <el-form-item label="处理结果">
+            <el-radio-group v-model="afterForm.result">
+              <el-radio value="agree">同意退款</el-radio>
+              <el-radio value="reject">驳回申请</el-radio>
+            </el-radio-group>
+          </el-form-item>
+          <el-form-item v-if="afterForm.result === 'reject'" label="驳回原因" required>
+            <el-input v-model="afterForm.remark" type="textarea" :rows="2" placeholder="买家能在订单页看到驳回原因" maxlength="100" />
+          </el-form-item>
+        </el-form>
+      </div>
+      <template #footer>
+        <el-button @click="afterDialog.visible = false">取消</el-button>
+        <el-button :type="afterForm.result === 'agree' ? 'danger' : 'primary'" :loading="afterDialog.saving" @click="submitAfterSale">
+          {{ afterForm.result === 'agree' ? '确认退款' : '确认驳回' }}
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <style scoped lang="scss">
 .kpi-row {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 12px;
   margin-bottom: 12px;
 }
@@ -334,6 +485,9 @@ onMounted(load)
 .kpi-green .kpi-v {
   color: var(--green-600, #3d8f5f);
 }
+.kpi-red .kpi-v {
+  color: var(--red-600, #d64541);
+}
 
 .mt {
   margin-top: 12px;
@@ -362,5 +516,20 @@ onMounted(load)
 .ship-order-no {
   font-family: 'DIN Alternate', 'SF Mono', monospace;
   font-weight: 600;
+}
+
+/* 发货弹窗里的收件信息：商家要照着它打面单，所以要一眼可读 */
+.ship-receiver {
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.ship-addr {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.ship-remark {
+  color: var(--amber-700, #c96a20);
 }
 </style>

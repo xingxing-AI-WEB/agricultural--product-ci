@@ -3,7 +3,7 @@
  *
  * 口径：
  *  - 勋章是「荣誉记录」，不发爱心值、不发优惠券 —— 奖励由各业务事件自己发
- *    （首单奖励在 loveValue、复购走买货赠送系数），medal 只负责「点亮 + 统计」，
+ *    （首单奖励在 loveValue/orderGift；买货赠送已下线），medal 只负责「点亮 + 统计」，
  *    职责分开才不会被当成刷分引擎。
  *  - holder 分两类：user（userId）/ farmer（farmerId，无账号农户也有荣誉）。
  *  - 幂等：同一 holder 同一枚勋章只点亮一次（medals 集合唯一键 code+holder）。
@@ -174,8 +174,34 @@ function grantedListOf(d, kind, id) {
     .filter(function (x) { return x.holderKey === holderKey(kind, id) && defs[x.code]; })
     .map(function (x) {
       const def = defs[x.code];
-      return { code: x.code, name: def.name, icon: def.icon, desc: def.desc, grantedAt: x.grantedAt };
+      return {
+        id: Number(x.id) || 0,
+        code: x.code,
+        name: def.name,
+        icon: def.icon,
+        group: def.group,
+        desc: def.desc,
+        grantedAt: x.grantedAt,
+      };
     });
+}
+
+/**
+ * 勋章摘要（头像角标用）：
+ *   count = 已点亮数量；top = 最近点亮的一枚（头像上只展示一个，避免糊成一片）。
+ * 返回的 top 只含 id/code/name/icon/group/desc/grantedAt，不含持有人信息。
+ */
+function summaryOf(d, kind, id) {
+  const list = grantedListOf(d, kind, id);
+  if (!list.length) return { count: 0, top: null };
+  const top = list.slice().sort(function (a, b) {
+    const ta = String(a.grantedAt || '');
+    const tb = String(b.grantedAt || '');
+    if (ta !== tb) return tb.localeCompare(ta);
+    // 同一秒内点亮多枚时按自增 id 取更晚的那枚（grantedAt 只有秒级精度）
+    return (Number(b.id) || 0) - (Number(a.id) || 0);
+  })[0];
+  return { count: list.length, top: top };
 }
 
 module.exports = {
@@ -193,4 +219,5 @@ module.exports = {
   medalView: medalView,
   listOf: listOf,
   grantedListOf: grantedListOf,
+  summaryOf: summaryOf,
 };

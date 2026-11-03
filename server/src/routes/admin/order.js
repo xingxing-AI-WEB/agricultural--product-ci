@@ -1,18 +1,30 @@
 /** 订单管理（/admin/order/*）：催付 / 售后；履约接单核销在 admin/fulfill.js */
 
 const adminRules = require('../../adminRules');
+const merchantScope = require('../../merchantScope');
 const rules = require('../../rules');
 const util = require('../../util');
 const distribute = require('../../distribute');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
 
+/** 商家只能碰自己的单：不归自己时按「不存在」返回，别用 403 暴露单号存在性 */
+function scopedOrder(ctx, orderNo) {
+  const o = rules.findOrder(str(orderNo));
+  if (!o) throw bizError(40005, '订单不存在');
+  const m = merchantScope.merchantOf(ctx.d, ctx.admin);
+  if (m.kind !== 'platform' && !merchantScope.ownsOrder(m, o)) throw bizError(40005, '订单不存在');
+  return o;
+}
+
 module.exports = {
   'GET /api/admin/order/list': {
     auth: 'admin',
     perm: 'order:order:view',
     handle: function (ctx) {
-      let list = ctx.d.orders.slice();
+      // 商家视角：先按归属收窄再筛选，否则分页总数会把别人家的单算进来
+      const m = merchantScope.merchantOf(ctx.d, ctx.admin);
+      let list = merchantScope.filterOrders(m, ctx.d.orders.slice());
       const status = ctx.q.status;
       if (status !== undefined && status !== '' && status !== null && status !== 'all') {
         list = list.filter(function (o) { return o.status === num(status); });
@@ -36,8 +48,7 @@ module.exports = {
     auth: 'admin',
     perm: 'order:order:view',
     handle: function (ctx) {
-      const o = rules.findOrder(str(ctx.q.orderNo));
-      if (!o) throw bizError(40005, '订单不存在');
+      const o = scopedOrder(ctx, ctx.q.orderNo);
       return adminRules.adminOrderDetail(o, ctx.d);
     },
   },
@@ -46,8 +57,7 @@ module.exports = {
     auth: 'admin',
     perm: 'order:order:urge',
     handle: function (ctx) {
-      const o = rules.findOrder(str(ctx.q.orderNo));
-      if (!o) throw bizError(40005, '订单不存在');
+      const o = scopedOrder(ctx, ctx.q.orderNo);
       if (o.status !== 0) throw bizError(40902, '仅待付款订单可催付');
       o.urgeCount = o.urgeCount || 0;
       if (o.urgeCount >= adminRules.BIZ.URGE_MAX_TIMES) {
@@ -67,8 +77,7 @@ module.exports = {
     auth: 'admin',
     perm: 'order:order:aftersale',
     handle: function (ctx) {
-      const o = rules.findOrder(str(ctx.q.orderNo));
-      if (!o) throw bizError(40005, '订单不存在');
+      const o = scopedOrder(ctx, ctx.q.orderNo);
       if (o.status !== 5) throw bizError(40904, '订单状态已变更，请刷新');
       const result = str(ctx.q.result);
       const before = { status: o.status };

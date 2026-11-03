@@ -54,6 +54,11 @@ Page({
               return Object.assign({}, m, {
                 locked: !m.granted && !m.active,
                 lockText: m.granted ? '' : (m.active ? '未达成' : '即将上线'),
+                // 图标表里只有部分勋章有 -gold 版本，缺的用奖章兜底，避免点亮的勋章是空圆
+                iconClass: 'ic-' + ({
+                  calendar: 'award', share: 'award', users: 'award',
+                  leaf: 'award', 'trending-up': 'award', gift: 'award',
+                }[m.icon] || m.icon) + (m.granted ? '-gold' : '-ink3'),
               });
             }),
           });

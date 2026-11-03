@@ -168,7 +168,7 @@ function sweepCommissionFreeze(d, now) {
 }
 
 /**
- * 爱心值到点计入（T5）：佣金解冻、自购抵扣、买货赠送三路，幂等可重跑
+ * 爱心值到点计入（T5）：佣金解冻 + 首单/每日（买货赠送已下线），幂等可重跑
  * 与佣金解冻放在同一个扫描节拍里，保证「爱心值与佣金同步解冻」（US26）
  */
 function sweepLoveValue(d, now) {

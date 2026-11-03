@@ -1,17 +1,21 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { goodsApi, type GoodsListItem } from '@/api/goods'
 import { farmerApi } from '@/api/farmer'
 import { CATEGORIES, BIZ, PERM } from '@/config/constants'
 import { fen2yuan } from '@/utils/money'
+import { useUserStore } from '@/store/user'
 import PanelCard from '@/components/PanelCard.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import Pager from '@/components/Pager.vue'
 
 const router = useRouter()
+const user = useUserStore()
+/** 商家只看自己的货，农户筛选与归属列都没有意义 */
+const isMerchant = computed(() => user.isMerchant)
 
 const catTabs = [{ key: 'all', name: '全部' }, ...CATEGORIES.map((c) => ({ key: c.categoryKey, name: c.name }))]
 /** 农户筛选选项：含「商家自营（farmerId=0）」与全部已登记农户 */
@@ -31,6 +35,8 @@ const total = ref(0)
 const loading = ref(false)
 
 async function loadFarmerOptions(): Promise<void> {
+  // 商家端不展示农户筛选，也就没有 farmer:farmer:view 权限，不必去拉（否则 403 刷控制台）
+  if (isMerchant.value) return
   try {
     // 拉取已认证 + 待审核农户（停用不展示），供下拉筛选
     const res = await farmerApi.list({ pageSize: 200 })
@@ -83,6 +89,30 @@ async function toggleStatus(row: GoodsListItem): Promise<void> {
   }
 }
 
+/* ---------------- 批量上下架 ---------------- */
+const tableRef = ref<{ clearSelection: () => void }>()
+const selected = ref<GoodsListItem[]>([])
+
+function onSelectionChange(rows: GoodsListItem[]): void {
+  selected.value = rows
+}
+
+async function batchStatus(status: number): Promise<void> {
+  if (!selected.value.length) {
+    ElMessage.warning('请先勾选商品')
+    return
+  }
+  try {
+    await goodsApi.batchStatus(selected.value.map((r) => r.id), status)
+    ElMessage.success(`已${status === 1 ? '上架' : '下架'} ${selected.value.length} 件`)
+    tableRef.value?.clearSelection()
+    selected.value = []
+    load()
+  } catch {
+    /* request 层已提示；整体失败时不做部分更新，列表保持原样 */
+  }
+}
+
 function goEdit(row?: GoodsListItem): void {
   router.push(row ? `/goods/edit/${row.id}` : '/goods/edit')
 }
@@ -101,7 +131,7 @@ onMounted(() => {
         <div class="spacer" />
         <el-input
           v-model="query.keyword"
-          placeholder="商品名 / 农户名"
+          :placeholder="isMerchant ? '商品名' : '商品名 / 农户名'"
           clearable
           style="width: 180px"
           @keyup.enter="search"
@@ -115,6 +145,7 @@ onMounted(() => {
           <el-option label="下架" value="0" />
         </el-select>
         <el-select
+          v-if="!isMerchant"
           v-model="query.farmerId"
           placeholder="全部农户"
           filterable
@@ -126,25 +157,38 @@ onMounted(() => {
           <el-option label="商家自营（无挂农户）" :value="0" />
           <el-option v-for="f in farmerOptions" :key="f.id" :label="f.name" :value="f.id" />
         </el-select>
+        <template v-if="selected.length">
+          <span class="sel-tip">已选 {{ selected.length }} 件</span>
+          <el-button v-perm="PERM.GOODS_STATUS" size="small" @click="batchStatus(1)">批量上架</el-button>
+          <el-button v-perm="PERM.GOODS_STATUS" size="small" @click="batchStatus(0)">批量下架</el-button>
+        </template>
         <el-button v-perm="PERM.GOODS_SAVE" type="primary" @click="goEdit()">
           <el-icon style="margin-right: 4px"><Plus /></el-icon>新增商品
         </el-button>
       </div>
 
-      <el-table v-loading="loading" :data="list" empty-text="暂无商品" style="width: 100%">
+      <el-table
+        ref="tableRef"
+        v-loading="loading"
+        :data="list"
+        empty-text="暂无商品"
+        style="width: 100%"
+        @selection-change="onSelectionChange"
+      >
+        <el-table-column type="selection" width="46" />
         <el-table-column label="商品" min-width="260">
           <template #default="{ row }">
             <div class="goods-cell">
               <img class="thumb" :src="row.image" :alt="row.name" />
               <div>
                 <div class="gname">{{ row.name }}</div>
-                <div class="gsub">{{ row.isHandmade ? '助残手作' : '助残直供' }}</div>
+                <div class="gsub">{{ row.isHandmade ? '助残手作' : row.isCharity ? '助残直供' : '门店自营' }}</div>
               </div>
             </div>
           </template>
         </el-table-column>
         <el-table-column label="分类" min-width="120" prop="categoryName" />
-        <el-table-column label="归属" min-width="200" show-overflow-tooltip>
+        <el-table-column v-if="!isMerchant" label="归属" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">
             <el-tag size="small" :type="row.farmerId ? 'success' : 'info'" effect="plain">
               {{ row.farmerId ? '农户' : '门店' }}
@@ -211,6 +255,11 @@ onMounted(() => {
 .gsub {
   font-size: 11px;
   color: var(--ink-3);
+}
+
+.sel-tip {
+  font-size: 12px;
+  color: var(--ink-2);
 }
 
 .owner-name {

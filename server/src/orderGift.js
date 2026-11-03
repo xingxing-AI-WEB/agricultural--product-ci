@@ -8,12 +8,13 @@
  *     放 sweep 扫描而不是下单链路：订单状态推进（确认收货 / 演示自动履约）在 sweep，
  *     这里只认终态，避免「下单即发、退款照发」的漏洞；退款回收由 loveValue.revokeByOrder
  *     统一处理（FIRST_ORDER 已列入 REVOKABLE_TYPES）。
- *  ② 复购奖励：复用买货赠送系数（BUY_BONUS / buyLoveRateBp），
- *     评审拍板默认 10000bp（1 元 = 10 爱心值全额），不另起第二套机制。
+ *  ② 复购奖励：~~复用买货赠送系数（BUY_BONUS / buyLoveRateBp）~~
+ *     **已下线**（2026-11-02）：买货全额返值等价 100% 返现，整条途径删除。
  *  ③ 残友首单勋章：某农户首笔「已完成」订单 → 点亮「开门迎客」。
  *
  * 每日暖心（daily_stay）不在这里：它由故事流 feed 路由触发（stayReward），
  * 与「关爱他一下」明确分离 —— care 红线：关爱不发爱心值；打开阅读是自己的行为，发。
+ * 2026-11-02 起每日暖心积分**不可换零钱**（只能捐赠/公益时长），见 loveValue 的分桶说明。
  */
 
 const loveValue = require('./loveValue');
@@ -128,13 +129,16 @@ function stayReward(d, userId, now) {
     remark: '每日暖心（' + today + '）',
     notifyTitle: '每日暖心 爱心值 +' + medal.DAILY_STAY_LOVE,
     notifyBody: '今天也来看残友的故事了，' + medal.DAILY_STAY_LOVE +
-      ' 爱心值已入账。连续 7 天还有额外奖励。',
+      ' 爱心值已入账（仅可用于捐赠/公益时长，不可换零钱）。连续签到每 7 天还有额外奖励。',
   });
 
-  // 连续 7 天：昨天往前数 6 天每天都有 STAY 流水（含今天共 7 天）才加发一次
+  // 连续 7 天：昨天往前数 6 天每天都有 STAY 流水（含今天共 7 天）才加发一次。
+  // 且**每 7 天最多一次**：近 6 天若已发过 STAY7，就跳过 —— 否则从第 7 天起每天都
+  // 命中「前 6 天都有 STAY」，连签奖会变成每天 +50（2026-11-02 修复）。
   let streakBonus = null;
   if (daily) {
     let streak = true;
+    let recentBonus = false;
     for (let i = 1; i <= 6; i++) {
       const day = shanghaiDate(ts - i * 24 * 3600 * 1000);
       const hit = (d.loveTransactions || []).some(function (t) {
@@ -142,8 +146,11 @@ function stayReward(d, userId, now) {
           t.direction === 1 && String(t.refNo) === 'STAY-' + uid + '-' + day;
       });
       if (!hit) { streak = false; break; }
+      recentBonus = recentBonus || (d.loveTransactions || []).some(function (t) {
+        return Number(t.userId) === uid && String(t.refNo) === 'STAY7-' + uid + '-' + day;
+      });
     }
-    if (streak) {
+    if (streak && !recentBonus) {
       streakBonus = loveValue.credit(d, {
         userId: uid,
         type: loveValue.TX_TYPE.DAILY_STAY,
@@ -152,7 +159,7 @@ function stayReward(d, userId, now) {
         remark: '连续 7 天暖心奖励（' + today + '）',
         notifyTitle: '连续 7 天 爱心值 +' + medal.STAY_STREAK7_LOVE,
         notifyBody: '你已连续 7 天来看残友的故事，额外 ' + medal.STAY_STREAK7_LOVE +
-          ' 爱心值已入账。坚持，让善意变成习惯。',
+          ' 爱心值已入账（仅可用于捐赠/公益时长）。',
       });
     }
   }

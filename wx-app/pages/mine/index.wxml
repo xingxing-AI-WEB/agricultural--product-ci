@@ -9,6 +9,16 @@
         <view wx:if="{{!avatarUrl}}" class="mine-av-set">
           <view class="ic ic-camera-white mine-av-set-ic"></view>
         </view>
+        <!-- 勋章角标：有勋章就展示，点击进勋章墙（与抖音一致，挂在头像角上）
+             没头像时右下角被「设置」徽标占了，勋章挪到右上角 -->
+        <view
+          wx:if="{{medalCount}}"
+          class="mine-av-medal {{avatarUrl ? '' : 'mine-av-medal-top'}}"
+          catchtap="onMedalTap"
+        >
+          <view class="ic {{medalIcon}} mine-av-medal-ic"></view>
+          <view wx:if="{{medalCount > 1}}" class="mine-av-medal-n">{{medalCount}}</view>
+        </view>
       </view>
       <view class="mine-user-info">
         <view class="mine-nm">{{profileDone ? profile.nickname : '完善资料'}}</view>

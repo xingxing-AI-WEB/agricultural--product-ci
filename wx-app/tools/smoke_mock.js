@@ -890,7 +890,8 @@ const VALID = {
 
   const myDn = await call('GET', '/api/mp/love/donations', { pageNum: 1, pageSize: 10 });
   assert.strictEqual(myDn.code, 0, '捐赠记录应可查');
-  assert.strictEqual(myDn.data.total, 1, '应有 1 条捐赠记录');
+  // 种子铺了 2 笔历史捐赠（捐赠证书联查用），本次再捐 1 笔 → 3 条
+  assert.strictEqual(myDn.data.total, 3, '应有 3 条捐赠记录（种子 2 + 本次 1）');
   assert.strictEqual(myDn.data.list[0].donationNo, dnOk.data.donationNo);
   assert.strictEqual(myDn.data.list[0].loveAmount, 100);
   assert.strictEqual(myDn.data.list[0].platformFen, undefined, '我的捐赠记录不带拆分（C 端口径）');
@@ -931,26 +932,40 @@ const VALID = {
   assert.strictEqual(myDu.data.list[0].reviewAdminName, undefined, 'C 端不下发审核人');
   ok('我的时长申请：1 条待审核，无审核人身份');
 
-  // 5.9 荣誉证书（F 批次）：种子 1 张捐赠荣誉；捐赠联动自动发证（幂等）
+  // 5.9 捐赠证书（2026-11-02 收口）：种子 2 张（1 有效 1 作废）+ 前面捐赠联动发的证；样式/字段齐全
   const certsSeed = await call('GET', '/api/mp/cert/list', { pageNum: 1, pageSize: 10 });
   assert.strictEqual(certsSeed.code, 0, '证书列表应可查');
-  assert.strictEqual(certsSeed.data.total, 1, '种子应有 1 张（userId=1 名下捐赠荣誉）');
-  assert.strictEqual(certsSeed.data.list[0].typeText, '捐赠荣誉');
-  assert.ok(/^CERT-\d{4}-\d{4}$/.test(certsSeed.data.list[0].certNo), '编号格式 CERT-YYYY-XXXX');
-  assert.ok(/cert-template\.jpg$/.test(certsSeed.data.list[0].template.bgImage || ''), '证书应带模板底图路径');
-  ok('我的证书：种子 1 张捐赠荣誉，编号 ' + certsSeed.data.list[0].certNo + '，模板底图已接入');
+  const certList = certsSeed.data.list;
+  const certNew = certList.filter(function (x) { return x.certNo === 'CERT-2026-0001'; })[0];
+  assert.ok(certNew, '种子应含 CERT-2026-0001（userId=1 名下捐赠证书）');
+  assert.strictEqual(certNew.typeText, '捐赠证书');
+  assert.ok(/^CERT-\d{4}-\d{4}$/.test(certNew.certNo), '编号格式 CERT-YYYY-XXXX');
+  assert.strictEqual(certNew.brand.name, '乡善集', '落款品牌为乡善集');
+  assert.ok(/launch-logo\.png$/.test(certNew.brand.logo || ''), 'logo 用本产品 logo');
+  assert.ok(/goods-|charity-/.test(certNew.photo || ''), '证书应带配图');
+  assert.strictEqual(certNew.amountText, '20.00', '金额取捐赠单');
+  assert.strictEqual(certNew.partnerSeq, 2, '按捐赠时间正序计第 N 位');
+  assert.ok(certNew.copy.indexOf('乡善集') > -1 && certNew.copy.indexOf('第 2 位') > -1, '文案带品牌与位次');
+  const certOff = certList.filter(function (x) { return x.certNo === 'CERT-2026-0002'; })[0];
+  assert.ok(certOff && certOff.status === 0, '种子含 1 张已作废（演示状态）');
+  assert.strictEqual(certOff.partnerSeq, 1, '更早的捐赠是第 1 位');
+  assert.strictEqual(certList.filter(function (x) { return Number(x.type) !== 1; }).length, 0, '只含捐赠证书');
+  ok('我的证书：种子 2 张捐赠证书（1 有效 1 作废），品牌/金额/位次/配图齐全');
 
+  const totalBefore = certsSeed.data.total;
   const dn2 = await call('POST', '/api/mp/love/donate', { amount: 10 });
   assert.strictEqual(dn2.code, 0, '再捐 10 个应成功（触发联动发证）');
   assert.ok(dn2.data.certNo, '捐赠结果应带回新证书编号，实际：' + JSON.stringify(dn2.data));
   const certsAfter = await call('GET', '/api/mp/cert/list', { pageNum: 1, pageSize: 10 });
-  assert.strictEqual(certsAfter.data.total, 2, '联动发证后应有 2 张');
+  assert.strictEqual(certsAfter.data.total, totalBefore + 1, '联动发证后 +1 张');
   const linked = certsAfter.data.list.filter(function (x) { return x.certNo === dn2.data.certNo; })[0];
   assert.ok(linked, '联动证书应在列表中');
   assert.strictEqual(linked.status, 1, '联动证书有效');
-  ok('捐赠联动发证：' + dn2.data.certNo + '（refNo = 捐赠编号，幂等，失败不阻断捐赠）');
+  assert.strictEqual(linked.amountText, '1.00', '10 爱心值 = 1.00 元');
+  assert.ok(linked.partnerSeq > 2, '新捐赠位次应排在种子之后');
+  ok('捐赠联动发证：' + dn2.data.certNo + '（refNo = 捐赠编号，幂等，金额/位次联查捐赠单）');
 
-  // 5.10 关爱他一下（完整版，2026-10-29）：每日一次 / 静默关注 / 首次关爱发证书 / 农户端可见
+  // 5.10 关爱他一下（完整版，2026-10-29）：每日一次 / 静默关注 / 不发证书 / 农户端可见
   const careFeed = await call('GET', '/api/mp/story/feed');
   const careStory = (careFeed.data.list || []).filter(function (c) { return c.cardType !== 'exposure'; })[0];
   assert.ok(careStory && careStory.farmerId, '故事流应有可关爱的农户');
@@ -962,7 +977,7 @@ const VALID = {
   assert.strictEqual(careR.data.ok, true, '首次关爱应成功');
   assert.strictEqual(careR.data.followed, true, '关爱即静默关注');
   assert.strictEqual(careR.data.careTotal, careSum0.data.careTotal + 1, 'careTotal 应 +1');
-  assert.ok(careR.data.certNo, '首次关爱应发证书');
+  assert.strictEqual(careR.data.certNo, undefined, '关爱不再发证书');
   const careR2 = await call('POST', '/api/mp/care', { farmerId: careStory.farmerId });
   assert.strictEqual(careR2.data.ok, false, '当日第二次应被拒');
   assert.strictEqual(careR2.data.reason, 'daily_done', '防刷 reason=daily_done');
@@ -970,15 +985,14 @@ const VALID = {
   assert.strictEqual(careSum1.data.caredToday, true);
   assert.strictEqual(careSum1.data.followed, true);
   const careCerts = await call('GET', '/api/mp/cert/list', { pageNum: 1, pageSize: 50 });
-  const careCertRow = careCerts.data.list.filter(function (x) { return Number(x.type) === 4; })[0];
-  assert.ok(careCertRow, '我的证书应出现 type=4 爱心关爱证书');
-  assert.strictEqual(careCertRow.typeText, '爱心关爱');
+  const careCertRow = careCerts.data.list.filter(function (x) { return Number(x.type) !== 1; })[0];
+  assert.strictEqual(careCertRow, undefined, '关爱不应产生证书');
   // 农户端可见：关爱农户本人（farmerSelf）后，农户中心 stat.careReceived 应 ≥1
   const selfId = mock._db().farmerSelf.farmerId;
   await call('POST', '/api/mp/care', { farmerId: selfId });
   const centerPayload = await call('GET', '/api/mp/farmer/center');
   assert.ok(centerPayload.data.stat.careReceived >= 1, '农户中心应能收到关爱人数');
-  ok('关爱他一下：每日防刷 / 静默关注 / 爱心关爱证书 / 农户端 careReceived 可见');
+  ok('关爱他一下：每日防刷 / 静默关注 / 不发证书 / 农户端 careReceived 可见');
 
   console.log('========================================================');
   console.log('⑥ v0.5 D5/D6 推广承诺与自购抵扣');

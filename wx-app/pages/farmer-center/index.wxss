@@ -290,3 +290,20 @@
   color: rgba(255, 255, 255, 0.72);
   text-decoration: underline;
 }
+
+
+/* ---------------- 关爱隐私开关（v1 播放体验优化） ----------------
+   和上面的入口行共用 fc-row 的排版，只把右侧箭头换成 switch */
+.fc-privacy {
+  margin-top: 23rpx;
+}
+
+.fc-row-sw {
+  align-items: center;
+}
+
+.fc-sw {
+  transform: scale(0.82);
+  transform-origin: right center;
+  flex: 0 0 auto;
+}

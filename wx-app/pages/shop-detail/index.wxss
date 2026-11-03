@@ -190,6 +190,32 @@
   line-height: 36rpx;
 }
 
+/* 支持这家店：定向捐赠入口（签到积分只能捐赠，不可换零钱） */
+.sd-support {
+  margin-top: 22rpx;
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 18rpx 22rpx;
+  border-radius: 20rpx;
+  background: #FDF3E4;
+  border: 1rpx solid #F0DDBE;
+}
+.sd-support-ic {
+  width: 34rpx;
+  height: 34rpx;
+  flex-shrink: 0;
+}
+.sd-support-t {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #B07A1F;
+}
+.sd-support-d {
+  font-size: 21rpx;
+  color: #A8906A;
+}
+
 /* ===== 在售商品 ===== */
 .sd-goods {
   margin: 0 31rpx;

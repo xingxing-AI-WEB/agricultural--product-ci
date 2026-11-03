@@ -1,4 +1,4 @@
-/** 我的荣誉证书（C 端）：列表展示，编号体系见 server/src/certificate.js */
+/** 我的捐赠证书（C 端）：列表展示，编号体系见 server/src/certificate.js */
 
 const certificate = require('../certificate');
 

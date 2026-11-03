@@ -17,9 +17,10 @@ const LOVE = require('./love');
 const MEDAL = require('./medal');
 const util = require('../utils/util');
 
-/** v2：v0.4 社区履约 seed；升 key 使旧版（含快递订单）缓存整体失效 */
-const DB_KEY = 'xz_mock_db_v2';
+/** v3：2026-11-02 证书收口为捐赠证书（旧缓存里的爱心关爱/农户荣誉证书作废，需整体重建） */
+const DB_KEY = 'xz_mock_db_v3';
 const DB_KEY_LEGACY = 'xz_mock_db_v1';
+const DB_KEY_V2 = 'xz_mock_db_v2';
 
 /** 接单/审核模拟时间（演示用，便于走完整链路） */
 const AUTO_ACCEPT_AFTER_MS = 60 * 1000;
@@ -28,6 +29,40 @@ const AUTO_REFUND_APPROVE_AFTER_MS = 8 * 1000;
 const AUTO_CERT_APPROVE_AFTER_MS = 20 * 1000;
 
 let db = null;
+
+/**
+ * 关爱演示用户：昵称虚构、无头像（前端用首字圆形兜底）。
+ * 与 server/tools/seed_care_demo.js 保持同一套人设，演示环境切 mock / 切后端看到的是同一批人。
+ */
+const CARE_DEMO_USERS = [
+  { userId: 2, nickname: '阿岚' }, { userId: 3, nickname: '小满' },
+  { userId: 4, nickname: '林间' }, { userId: 5, nickname: '苏禾' },
+  { userId: 6, nickname: '柒月' }, { userId: 7, nickname: '沉舟' },
+  { userId: 8, nickname: '白露' }, { userId: 9, nickname: '一诺' },
+  { userId: 10, nickname: '南山' },
+];
+
+/** mock 版关爱流水：给前 3 位农户各生成 6 条，时间跨两天，列表才有「今天/昨天」两种文案 */
+function buildDemoCareLogs(farmers) {
+  const out = [];
+  const now = Date.now();
+  let id = 0;
+  (farmers || []).slice(0, 3).forEach(function (f, fi) {
+    for (let i = 0; i < 6; i++) {
+      id += 1;
+      const ts = now - (((6 - i) * 4 - 1) * 3600 + fi * 60) * 1000;
+      out.push({
+        id: id,
+        userId: CARE_DEMO_USERS[(fi + i) % CARE_DEMO_USERS.length].userId,
+        farmerId: f.farmerId,
+        careDate: util.formatTime(ts, 'YYYY-MM-DD'),
+        careNo: 'CARE-' + String(id).padStart(6, '0'),
+        createTime: util.formatTime(ts, 'YYYY-MM-DD HH:mm:ss'),
+      });
+    }
+  });
+  return out;
+}
 
 function buildDb() {
   return {
@@ -57,17 +92,18 @@ function buildDb() {
     loveTransactions: [],
     // 兑换单（换零钱）：主表，流水只是它的账务投影
     loveExchanges: [],
-    // 捐赠单（F 批次）：不可撤回，台账平台 20% / 商家 80% 拆分
-    donations: [],
+    // 捐赠单（F 批次）：不可撤回，台账平台 20% / 商家 80% 拆分；种子铺 2 笔，证书联查用
+    donations: util.clone(D.DONATIONS),
     // 公益时长申请单（F 批次）：人工审核，通过时才扣爱心值
     durationOrders: [],
     // E 批次 内容与荣誉：故事流穿插的运营卡 + 招商线索（与 server seed 同口径）
     exposures: util.clone(D.EXPOSURES),
     leads: util.clone(D.LEADS),
-    // F 批次 荣誉证书：捐赠联动发证 + 手动颁发（与 server seed 同口径）
+    // F 批次 证书：只保留捐赠证书（捐赠联动发证，与 server seed 同口径）
     certificates: util.clone(D.CERTIFICATES),
     // 关爱他一下（2026-10-29）：关爱流水 + 静默关注
-    careLogs: [],
+    // 演示数据：mock 下没有真实用户，空表会让「谁关爱了他」永远是 0 人
+    careLogs: buildDemoCareLogs(D.FARMERS),
     follows: [],
     // 勋章（批次 G）：点亮记录
     medals: [],
@@ -81,8 +117,11 @@ function buildDb() {
 function load() {
   if (db) return db;
   try {
-    // 清理旧版缓存（v1 为快递物流时代的数据结构，含旧快递订单）
-    if (wx.removeStorageSync) wx.removeStorageSync(DB_KEY_LEGACY);
+    // 清理旧版缓存（v1 为快递物流时代的数据结构，含旧快递订单；v2 含已下线的非捐赠证书）
+    if (wx.removeStorageSync) {
+      wx.removeStorageSync(DB_KEY_LEGACY);
+      wx.removeStorageSync(DB_KEY_V2);
+    }
     const cached = wx.getStorageSync(DB_KEY);
     if (cached && cached.orders && cached.goods) {
       db = cached;
@@ -1197,11 +1236,13 @@ const routes = {
 
       love: {
         balance: love.balance,
+        giftBalance: love.giftBalance,
+        exchangeableBalance: love.exchangeableBalance,
         monthIn: love.monthIn,
         totalIn: love.totalIn,
         totalOut: love.totalOut,
         loveRate: love.loveRate,
-        yuanText: love.loveRate > 0 ? (love.balance / love.loveRate).toFixed(2) : '0.00',
+        yuanText: love.loveRate > 0 ? (love.exchangeableBalance / love.loveRate).toFixed(2) : '0.00',
         exchangeEnabled: love.exchangeEnabled,
         records: love.records,
       },
@@ -1439,7 +1480,6 @@ const routes = {
     return ok(page);
   },
 
-  /** 我的荣誉证书（F 批次）：列表展示，捐赠联动发证在 donate 路由里发生 */
   /* ---------------- 关爱他一下（完整版） ---------------- */
 
   'GET /api/mp/care/summary': function (q) {
@@ -1459,6 +1499,41 @@ const routes = {
     return ok(out);
   },
 
+  /**
+   * 谁关爱了他（完整列表）：与 server/src/routes/mp.care.js 同口径 ——
+   * 昵称脱敏、按人合并（重复关爱只留最近一次）、时间倒序、被关爱者关掉开关时只回人数。
+   */
+  'GET /api/mp/care/carers': function (q) {
+    const d = load();
+    const userId = (d.user || {}).userId || 1;
+    const farmerId = Number((q && q.farmerId) || 0);
+    if (!farmerId) return ok({ farmerId: 0, list: [], total: 0, hidden: false });
+    const total = _careStats(d, farmerId).careTotal;
+    const hidden = _careListHidden(d, farmerId);
+    const limit = Number((q && q.limit) || 5);
+    return ok({
+      farmerId: farmerId,
+      list: hidden ? [] : careCarersOf(d, farmerId, limit, userId),
+      total: total,
+      hidden: hidden,
+    });
+  },
+
+  /** 关爱隐私开关（农户端）：只影响头像，不影响「已有 N 人关爱」这个数字 */
+  'POST /api/mp/farmer/care-visible': function (q) {
+    const d = load();
+    const f = d.farmerSelf || {};
+    if (!f.farmerId) return ok({ ok: false, reason: 'no_farmer' });
+    const visible = !(q && (q.visible === false || q.visible === 'false' || Number(q.visible) === 0));
+    f.careListVisible = visible;
+    (d.farmers || []).forEach(function (x) {
+      if (Number(x.farmerId) === Number(f.farmerId)) x.careListVisible = visible;
+    });
+    save();
+    return ok({ ok: true, farmerId: f.farmerId, careListVisible: visible });
+  },
+
+  /** 我的捐赠证书（2026-11-02 收口）：只列捐赠证书，金额/位次联查捐赠单 */
   'GET /api/mp/cert/list': function (q) {
     const d = load();
     const userId = (d.user || {}).userId || 1;
@@ -2029,6 +2104,57 @@ function _careShanghaiDate(ts) {
   return new Date(ts + 8 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
+/** 昵称脱敏：口径同 server/src/rules.js 的 maskNickname */
+function _careMaskNick(nick) {
+  const n = String(nick || '').trim() || '爱心用户';
+  const c = Array.from(n);
+  if (c.length <= 2) return c[0] + '**';
+  return c[0] + '**' + c[c.length - 1];
+}
+
+function _careNickOf(d, userId) {
+  if (Number((d.user || {}).userId) === Number(userId)) return (d.user || {}).nickname || '';
+  const u = CARE_DEMO_USERS.filter(function (x) { return x.userId === Number(userId); })[0];
+  return u ? u.nickname : '';
+}
+
+/** 被关爱者关掉了「展示关爱者头像」？缺省为开 */
+function _careListHidden(d, farmerId) {
+  const f = (d.farmers || []).filter(function (x) { return Number(x.farmerId) === Number(farmerId); })[0];
+  const self = d.farmerSelf && Number(d.farmerSelf.farmerId) === Number(farmerId) ? d.farmerSelf : null;
+  const row = f || self;
+  return !!(row && (row.careListVisible === false || row.careListVisible === 0));
+}
+
+/** 最近关爱者：按 userId 去重取最近一次，按 id 倒序（id 才可靠，字符串时间精度不够） */
+function careCarersOf(d, farmerId, limit, viewerId) {
+  const lim = Math.max(1, Math.min(50, Number(limit) || 5));
+  const latest = {};
+  _careLogsOf(d).forEach(function (x) {
+    if (Number(x.farmerId) !== Number(farmerId)) return;
+    const uid = Number(x.userId) || 0;
+    if (!latest[uid] || Number(x.id) > Number(latest[uid].id)) latest[uid] = x;
+  });
+  const now = Date.now();
+  return Object.keys(latest)
+    .map(function (k) { return latest[k]; })
+    .sort(function (a, b) { return Number(b.id) - Number(a.id); })
+    .slice(0, lim)
+    .map(function (x) {
+      const ts = Date.parse(String(x.createTime || '').replace(/-/g, '/')) || 0;
+      const today = util.formatTime(now, 'YYYY-MM-DD');
+      const timeText = !ts ? '' : (util.formatTime(ts, 'YYYY-MM-DD') === today
+        ? util.formatTime(ts, 'HH:mm') : util.formatTime(ts, 'MM-DD'));
+      return {
+        userId: Number(x.userId),
+        nickname: _careMaskNick(_careNickOf(d, x.userId)),
+        avatar: '',
+        timeText: timeText,
+        mine: Number(viewerId) === Number(x.userId),
+      };
+    });
+}
+
 function careSummaryOf(d, farmerId, userId) {
   if (!farmerId) {
     return { farmerId: 0, careTotal: 0, careCount: 0, myTotal: 0, caredToday: false, followed: false };
@@ -2048,6 +2174,12 @@ function careSummaryOf(d, farmerId, userId) {
     myTotal: mine.length,
     caredToday: mine.some(function (x) { return x.careDate === today; }),
     followed: followed,
+    // 谁关爱了他：首页故事流和农户主页都读这里
+    carers: {
+      list: _careListHidden(d, farmerId) ? [] : careCarersOf(d, farmerId, 5, userId),
+      total: stat.careTotal,
+      hidden: _careListHidden(d, farmerId),
+    },
   };
 }
 
@@ -2084,38 +2216,14 @@ function careSubmit(d, userId, farmerId) {
       userId: Number(userId), farmerId: farmerId, followTime: Date.now(),
     });
   }
-  // 首次关爱（跨农户）：发爱心关爱证书（type 4，与后端同口径）
+  // 2026-11-02：关爱不再发证书（只保留捐赠证书），first 仅用于「第一个关心 TA」提示
   const first = !logs.some(function (x) { return Number(x.userId) === Number(userId) && Number(x.id) !== id; });
-  let certNo = null;
-  if (first && !d.certificates.some(function (x) { return x.type === 4 && x.refNo === careNo; })) {
-    let maxId = 0;
-    d.certificates.forEach(function (x) { maxId = Math.max(maxId, Number(x.id) || 0); });
-    if (!d.seq) d.seq = {};
-    d.seq.cert = Math.max(Number(d.seq.cert || 0), maxId) + 1;
-    d.seq.certNo = Number(d.seq.certNo || 0) + 1;
-    d.certificates.unshift({
-      id: d.seq.cert,
-      certNo: 'CERT-' + util.formatTime(Date.now(), 'YYYY') + '-' + String(d.seq.certNo).padStart(4, '0'),
-      userId: Number(userId),
-      holderName: (d.user && d.user.nickname) || ('爱心用户 ' + userId),
-      type: 4,
-      refNo: careNo,
-      title: '关爱「' + farmerName + '」· 爱心关爱',
-      issueTime: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
-      status: 1,
-      revokeNote: '',
-      revokeAdminName: '',
-      createTime: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
-    });
-    certNo = 'CERT';
-  }
   const stat2 = _careStats(d, farmerId);
   return {
     ok: true, careNo: careNo, first: first, farmerName: farmerName,
     careTotal: stat2.careTotal, careCount: stat2.careCount,
     myTotal: logs.filter(function (x) { return Number(x.userId) === Number(userId) && Number(x.farmerId) === farmerId; }).length,
     caredToday: true, followed: true,
-    certNo: certNo,
   };
 }
 
@@ -2140,6 +2248,8 @@ function farmerCenterPayload(d) {
     certDesc: meta.desc,
     rejectReason: f.rejectReason || '',
     materialDeleted: !!f.materialDeleted,
+    // 关爱隐私开关（缺省开）：与 server/src/rules.js 同字段
+    careListVisible: !(f.careListVisible === false || f.careListVisible === 0),
     stat: Object.assign({ goodsCount: goodsCount, materialCount: f.materials.length, careReceived: _careStats(d, f.farmerId).careTotal }, summary),
     // 「谁支持了我」（二期 · 定向捐赠公示，脱敏）：与店铺主页同源
     supporters: LOVE.farmerSupportersOf(d, f.farmerId, 10),

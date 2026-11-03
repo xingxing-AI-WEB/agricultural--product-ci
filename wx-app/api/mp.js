@@ -33,9 +33,16 @@ module.exports = {
   getCareSummary: function (farmerId) {
     return http.get('/api/mp/care/summary', { farmerId: farmerId }, { silent: true });
   },
-  /** 提交关爱：每日一次；首次关爱返回 certNo（已自动发爱心关爱证书） */
+  /** 提交关爱：每日一次；返回 first（是否第一个关心 TA 的人），不再发证书 */
   submitCare: function (farmerId) {
     return http.post('/api/mp/care', { farmerId: farmerId }, { silent: true });
+  },
+  /**
+   * 谁关爱了他：最近关爱者（按人合并、时间倒序，昵称服务端已脱敏）。
+   * 匿名也能读 —— 故事流本身匿名可看，这是公开的公益氛围信息，不是私密数据。
+   */
+  getCareCarers: function (farmerId, limit) {
+    return http.get('/api/mp/care/carers', { farmerId: farmerId, limit: limit || 5 }, { silent: true });
   },
 
   /* ---------------- 商品 ---------------- */
@@ -169,6 +176,10 @@ module.exports = {
   enrollFarmer: function (code) {
     return http.post('/api/mp/farmer/enroll', { code: code });
   },
+  /** 关爱隐私：是否让其他人看到「谁关爱了我」的头像（只影响头像，不影响人数） */
+  setCareVisible: function (visible) {
+    return http.post('/api/mp/farmer/care-visible', { visible: !!visible });
+  },
   /** 只读收益账单（分页 + 汇总） */
   getFarmerIncome: function (params) {
     return http.get('/api/mp/farmer/income', params);
@@ -267,7 +278,7 @@ module.exports = {
   getLoveSummary: function () {
     return http.get('/api/mp/love/summary');
   },
-  /** 爱心值流水（type: commission / referral / self_deduct / buy_bonus / exchange / exchange_refund） */
+  /** 爱心值流水（type: commission / referral / first_order / daily_stay / self_deduct·buy_bonus 历史 / exchange / donate / duration / refund_reverse） */
   getLoveRecords: function (params) {
     return http.get('/api/mp/love/records', params);
   },
@@ -313,7 +324,7 @@ module.exports = {
   getMyDurations: function (params) {
     return http.get('/api/mp/love/durations', params);
   },
-  /** 我的荣誉证书（F 批次）：捐赠成功自动发捐赠荣誉证书 */
+  /** 我的捐赠证书（2026-11-02 起只保留捐赠证书，一笔捐赠一张） */
   getMyCerts: function (params) {
     return http.get('/api/mp/cert/list', params);
   },

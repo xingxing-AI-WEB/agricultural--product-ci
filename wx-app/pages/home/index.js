@@ -6,12 +6,14 @@
  *   - 打开就是一条故事，故事下面两个按钮：「我来帮」「分享爱」
  *   - 不做主动找货的路径，流量只走「故事 → 我来帮(她的店) → 下单」和「分享爱」裂变
  *
- * 素材现状：农户没有视频，先用「商品主图 + 字幕 + 分段进度」做出分镜感。
- * 视频通道已经埋好（见 config.STORY_VIDEO 的注释），开关默认关闭：
- *   - 数据：GET /api/mp/story/feed 的 videoUrl / videoPoster / videoDurationSec
- *   - 视图：本页 WXML 里 video / image 两条分支，videoOn 决定走哪条
- *   - 上线：客户给视频后把 config.STORY_VIDEO.enabled 改 true 重新发版即可
- * 所以「换素材」不是改代码，是改一个开关 + 运营端填地址。
+ * 素材现状：农户视频已上传，config.STORY_VIDEO.enabled 已打开，
+ * 「有视频」的故事走 video 分支，其余仍用商品主图 + 字幕。
+ *
+ * 播放控件（2026-11-02 播放体验优化 v1，见 docs/specs/小程序-故事流播放体验优化-v1.md）：
+ *   - 清屏：单击进、单击出（不做抖音「长按再点」的两步），清屏只在当前这条保持
+ *   - 进度条：可拖动定位，拖动即暂停、松手续播；热区 88rpx（≥44px）
+ *   - 暂停：点击画面中央切换，暂停时中央出暂停图标
+ *   三个控件都只作用于**当前这条有视频的故事**，图片分支一律不显示。
  */
 
 const api = require('../../api/mp');
@@ -19,8 +21,30 @@ const config = require('../../config/index');
 const userStore = require('../../store/user');
 const auth = require('../../utils/auth');
 const track = require('../../utils/track');
+const carersUtil = require('../../utils/carers');
 
 const STORY_VIDEO = config.STORY_VIDEO || { enabled: false, muted: true, autoNext: true };
+
+/** 控件（进度条）自动淡出：播放中 3s 无操作就收起，别让一条白线常驻挡画面 */
+const CHROME_IDLE_MS = 3000;
+/** 爱心动画时长，必须与 wxss 里 .care-fly 的 animation 一致（改一处要改两处） */
+const HEART_MS = 1200;
+/**
+ * 关爱列表轮询间隔。
+ * 现有后端是 JSON 驱动 / 无 WebSocket，做不了真推送；15s 是「别人关爱后我能感觉到」
+ * 与「不把服务端打穿」之间的折中。页面不可见时停表（onHide 里 stop）。
+ */
+const CARE_POLL_MS = 15000;
+/** 掉落爱心最多同时几颗：再多就变成刷屏，反而看不清是谁在关爱 */
+const HEART_MAX = 4;
+
+/** 秒 → mm:ss（故事都是几分钟内的短视频，不需要小时位） */
+function fmtSec(sec) {
+  const total = Math.max(0, Math.round(Number(sec) || 0));
+  const m = Math.floor(total / 60);
+  const r = total % 60;
+  return (m < 10 ? '0' + m : String(m)) + ':' + (r < 10 ? '0' + r : String(r));
+}
 
 Page({
   data: {
@@ -44,13 +68,36 @@ Page({
       caredToday: false,
       followed: false,
       animating: false,
+      // 最近关爱者头像（最多 5 个，叠放展示）
+      carers: [],
+      carersTotal: 0,
+      carersHidden: false,
+      // 正在飘的爱心（连击叠加），每颗一个 id，飘完即移除
+      bursts: [],
+      note: '',
     },
+    // 展开的「关爱过 TA 的人」完整列表
+    carersSheet: false,
+    carersAll: [],
+    carersAllTotal: 0,
     /* ---------- 视频通道 ---------- */
     // 当前这条是否走视频分支：开关开着 **且** 这条真的有 videoUrl
     videoOn: false,
     videoMuted: STORY_VIDEO.muted !== false,
     // 当前分段进度填充百分比：图片模式恒 100（进这一段就算看完），视频模式跟播放进度走
     videoRatio: 100,
+    /* ---------- 播放控件（清屏 / 进度条 / 暂停） ---------- */
+    // 清屏中：隐藏所有文字层，只留画面 + 细进度线 + 退出提示
+    clearMode: false,
+    // 进度条是否展示（播放中 3s 自动收起，点击画面唤出）
+    chromeOn: true,
+    paused: false,
+    // 底部进度条填充百分比（拖动时跟手指走，否则跟播放进度）
+    pbarFill: 0,
+    dragOn: false,
+    dragRatio: 0,
+    timeCurText: '00:00',
+    timeDurText: '00:00',
   },
 
   onLoad: function () {
@@ -64,6 +111,20 @@ Page({
       if (rect && rect.bottom) storyTopPad = Math.max(storyTopPad, rect.bottom + 8);
     } catch (e) {}
     this.setData({ statusBarHeight: statusBarHeight, storyTopPad: storyTopPad });
+
+    /*
+     * 进度条几何在进页面时算死，不在拖动时异步量节点。
+     * 拖动要跟着手指实时刷新，SelectorQuery 是异步的，量完手指已经走远了。
+     * 左右内边距 28rpx 必须与 wxss 里 .pbar 的 padding 一致。
+     */
+    let winW = 375;
+    try {
+      const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
+      winW = (info && info.windowWidth) || 375;
+    } catch (e) {}
+    const padPx = (winW * 28) / 750;
+    this._pbar = { left: padPx, width: Math.max(1, winW - padPx * 2) };
+
     track.track('page_view', { pageName: 'home_story', videoEnabled: !!STORY_VIDEO.enabled }, 'home');
     this.loadFeed();
   },
@@ -77,18 +138,24 @@ Page({
     if (this._resumeVideo) {
       this._resumeVideo = false;
       this.playVideo();
+      this.setData({ paused: false });
     }
+    this.startCarePoll();
   },
 
   onHide: function () {
     // 离开页面必须暂停：video 是原生组件，不暂停会一直在后台出声
     this._resumeVideo = !!this.data.videoOn;
     this.pauseVideo();
+    this.stopCarePoll();
+    this.stopChromeTimer();
   },
 
   onUnload: function () {
     if (this._whoTimer) clearTimeout(this._whoTimer);
     if (this._careTimer) clearTimeout(this._careTimer);
+    this.stopCarePoll();
+    this.stopChromeTimer();
     this.stopVideo();
     track.flushOnUnload();
   },
@@ -124,28 +191,32 @@ Page({
         });
         const first = list[0] || null;
         const videoOn = self.videoPlayable(first);
-        // 每日暖心（批次 G）：服务端每天首次打开发 +10，连签 7 天额外 +50。
-        // 奖励在 feed 响应里带回（stay），有就轻提示 —— 打开首页的即时正反馈。
+        // 每日暖心（批次 G）：服务端每天首次打开发 +10，连签奖励每 7 天一次 +50。
+        // 该积分不可换零钱，只能捐赠/公益时长，提示里要说清楚。
         const stay = res && res.stay;
         if (stay && stay.granted && auth.isLogin()) {
-          const extra = stay.streakBonus > 0 ? '，连续 7 天再 +' + stay.streakBonus : '';
-          wx.showToast({ title: '每日暖心 +10 爱心值' + extra, icon: 'none', duration: 2200 });
+          const extra = stay.streakBonus > 0 ? '，连签再 +' + stay.streakBonus : '';
+          wx.showToast({ title: '每日暖心 +10 爱心值' + extra + '（仅可捐赠）', icon: 'none', duration: 2400 });
         }
-        self.setData({
-          loading: false,
-          stories: list,
-          total: list.length,
-          index: 0,
-          current: first,
-          showWho: false,
-          videoOn: videoOn,
-          videoRatio: videoOn ? 0 : 100,
-        }, function () {
-          // 必须等 setData 落地（video 组件真正挂载）再取 context，否则 play() 静默无效
-          if (videoOn) self.playVideo();
-        });
+        self.setData(
+          Object.assign(self.resetPlayer(), {
+            loading: false,
+            stories: list,
+            total: list.length,
+            index: 0,
+            current: first,
+            showWho: false,
+            videoOn: videoOn,
+            videoRatio: videoOn ? 0 : 100,
+          }),
+          function () {
+            // 必须等 setData 落地（video 组件真正挂载）再取 context，否则 play() 静默无效
+            if (videoOn) self.playVideo();
+            self.scheduleChromeHide();
+          }
+        );
         if (first) self.fadeWho();
-        self.refreshCare();
+        self.refreshCare(true);
         return res;
       })
       .catch(function () {
@@ -209,14 +280,50 @@ Page({
     } catch (e) {}
   },
 
-  /** 播放进度 → 当前分段填充（timeupdate 一秒好几次，只在整百分比变化时 setData） */
+  /** 播放进度 → 当前分段填充 + 底部进度条（timeupdate 一秒好几次，按需 setData） */
   onVideoTime: function (e) {
     const d = (e && e.detail) || {};
     const dur = Number(d.duration) || 0;
     if (!dur) return;
-    const pct = Math.max(0, Math.min(100, Math.round((Number(d.currentTime) || 0) / dur * 100)));
-    if (pct === this.data.videoRatio) return;
-    this.setData({ videoRatio: pct });
+    this._dur = dur;
+    const cur = Number(d.currentTime) || 0;
+    const pct = Math.max(0, Math.min(100, (cur / dur) * 100));
+    const rounded = Math.round(pct);
+    /*
+     * 拖动中不能用播放进度覆盖进度条：手指刚按住、seek 还没生效的那几百毫秒里，
+     * timeupdate 会把 fill 拽回原位，看起来像「拖不动」。
+     */
+    if (this.data.dragOn) {
+      if (this.data.timeDurText === '00:00') this.setData({ timeDurText: fmtSec(dur) });
+      return;
+    }
+    const patch = {};
+    if (rounded !== this.data.videoRatio) patch.videoRatio = rounded;
+    if (Math.abs(pct - this.data.pbarFill) >= 0.4) patch.pbarFill = pct;
+    const sec = Math.floor(cur);
+    // 时间文字一秒变一次就够：每帧都刷会让 setData 变成高频写入
+    if (sec !== this._lastSec) {
+      this._lastSec = sec;
+      patch.timeCurText = fmtSec(sec);
+      patch.timeDurText = fmtSec(dur);
+    }
+    if (Object.keys(patch).length) this.setData(patch);
+  },
+
+  /** 播放/暂停事件回写状态：UI 先动、事件后到，两者必须能对上 */
+  onVideoPlay: function () {
+    if (this.data.paused) this.setData({ paused: false });
+    this.scheduleChromeHide();
+  },
+
+  onVideoPause: function () {
+    /*
+     * 切条时 stopVideo() 也会抛 pause 事件。不挡的话会在**新的一条**上
+     * 留一个暂停图标（画面明明在播），用户会以为坏了。
+     */
+    if (this._pauseGuardUntil && Date.now() < this._pauseGuardUntil) return;
+    if (!this.data.paused) this.setData({ paused: true });
+    this.stopChromeTimer();
   },
 
   /** 播完 → 自动切下一条（短视频的节奏）；配置关掉 autoNext 就停在最后一句 */
@@ -236,11 +343,188 @@ Page({
       farmerId: (this.data.current || {}).farmerId,
       errMsg: (e && e.detail && e.detail.errMsg) || '',
     }, 'home');
-    this.setData({ videoOn: false, videoRatio: 100 });
+    // 降级回图片分支时控件要一起收掉，否则进度条挂在一个不存在的播放器上
+    this.setData(Object.assign(this.resetPlayer(), { videoOn: false, videoRatio: 100 }));
   },
 
   onToggleMute: function () {
     this.setData({ videoMuted: !this.data.videoMuted });
+  },
+
+  /* ---------------- 播放控件：清屏 / 暂停 / 进度条 ---------------- */
+
+  /** 换条/降级时把播放态整体归零，避免上一条的进度与清屏态漏到下一条 */
+  resetPlayer: function () {
+    this.stopChromeTimer();
+    // 换条后 400ms 内忽略 pause 事件（stopVideo 的余波）
+    this._pauseGuardUntil = Date.now() + 400;
+    this._dragging = false;
+    this._dur = 0;
+    this._lastSec = -1;
+    return {
+      clearMode: false, // 清屏只服务当前这条：切条恢复文字（需求拍板「不记忆」）
+      chromeOn: true,
+      paused: false,
+      pbarFill: 0,
+      dragOn: false,
+      dragRatio: 0,
+      timeCurText: '00:00',
+      timeDurText: '00:00',
+    };
+  },
+
+  /**
+   * 整屏单击：
+   *   清屏态 → 退出清屏（需求要求「点击任意处退出」，与暂停二选一，取退出）
+   *   正常态 → 暂停/继续，并唤出进度条
+   */
+  onStageTap: function () {
+    // 拖完进度条松手，同一指头可能再补一个 tap；这时不能当成「点画面暂停」
+    if (this._dragging || this.data.dragOn) return;
+    if (this.data.clearMode) {
+      this.exitClear();
+      return;
+    }
+    // 图片分支没有播放器：点一下什么都不该发生（否则像点了没反应）
+    if (!this.data.videoOn) return;
+    this.togglePlay();
+  },
+
+  togglePlay: function () {
+    if (!this.data.videoOn) return;
+    const next = !this.data.paused;
+    // 先改 UI 再调组件：pause()/play() 是异步的，等事件回来再刷会「点了没反应」，
+    // 验收要求暂停/继续反馈 ≤100ms，靠的就是这一行。
+    this.setData({ paused: next, chromeOn: true });
+    if (next) this.pauseVideo();
+    else this.playVideo();
+    if (!next) this.scheduleChromeHide();
+    track.track(next ? 'story_pause' : 'story_resume', {
+      farmerId: (this.data.current || {}).farmerId,
+    }, 'home');
+  },
+
+  stopChromeTimer: function () {
+    if (this._chromeTimer) {
+      clearTimeout(this._chromeTimer);
+      this._chromeTimer = null;
+    }
+  },
+
+  /** 播放中 3s 无操作收起进度条；暂停 / 拖动 / 清屏时永不自动收（正在操作控件） */
+  scheduleChromeHide: function () {
+    const self = this;
+    this.stopChromeTimer();
+    if (!this.data.videoOn) return;
+    if (this.data.paused || this.data.dragOn || this.data.clearMode) return;
+    this._chromeTimer = setTimeout(function () {
+      self._chromeTimer = null;
+      if (self.data.paused || self.data.dragOn || self.data.clearMode) return;
+      self.setData({ chromeOn: false });
+    }, CHROME_IDLE_MS);
+  },
+
+  /**
+   * 清屏：单击直达，不做抖音「长按界面再点清屏」的两步操作（需求里写死的差异点）。
+   * 清屏只改可见性，不动播放状态 —— 用户是进来「看画面」的，不是进来暂停的。
+   */
+  enterClear: function () {
+    if (!this.data.videoOn) return;
+    this.stopChromeTimer();
+    this.setData({ clearMode: true, chromeOn: false });
+    track.track('story_clear_on', { farmerId: (this.data.current || {}).farmerId }, 'home');
+  },
+
+  exitClear: function () {
+    if (!this.data.clearMode) return;
+    this.setData({ clearMode: false, chromeOn: true });
+    this.scheduleChromeHide();
+    track.track('story_clear_off', { farmerId: (this.data.current || {}).farmerId }, 'home');
+  },
+
+  onToggleClear: function () {
+    if (this.data.clearMode) this.exitClear();
+    else this.enterClear();
+  },
+
+  /** 手指横坐标 → 0~1 的进度比例（几何在 onLoad 算好，这里只做换算） */
+  ratioAtX: function (x) {
+    const box = this._pbar || { left: 0, width: 1 };
+    const r = (Number(x) - box.left) / (box.width || 1);
+    return Math.max(0, Math.min(1, r));
+  },
+
+  onProgressStart: function (e) {
+    if (!this.data.videoOn) return;
+    const t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
+    if (!t) return;
+    const r = this.ratioAtX(t.clientX);
+    this._dragging = true;
+    this.stopChromeTimer();
+    // 按住即暂停：不暂停的话，seek 落点会被「这几百毫秒里又播过去的一段」吃掉
+    this.pauseVideo();
+    this.setData({
+      dragOn: true,
+      dragRatio: r,
+      pbarFill: r * 100,
+      paused: true,
+      chromeOn: true,
+      timeDurText: fmtSec(this._dur),
+      timeCurText: fmtSec(r * (this._dur || 0)),
+    });
+  },
+
+  onProgressMove: function (e) {
+    if (!this.data.dragOn) return;
+    const t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
+    if (!t) return;
+    const r = this.ratioAtX(t.clientX);
+    // 拖动中只刷「条的位置 + 时间数字」，不 seek：
+    // 每次 move 都 seek 会让解码器不停重启，手感变成幻灯片
+    this.setData({
+      dragRatio: r,
+      pbarFill: r * 100,
+      timeCurText: fmtSec(r * (this._dur || 0)),
+    });
+  },
+
+  onProgressEnd: function (e) {
+    if (!this.data.dragOn) return;
+    const t = (e.changedTouches && e.changedTouches[0]) || (e.touches && e.touches[0]);
+    const ratio = t ? this.ratioAtX(t.clientX) : this.data.dragRatio;
+    const dur = this._dur || 0;
+    const self = this;
+
+    this.setData({ dragOn: false, dragRatio: ratio, pbarFill: ratio * 100, chromeOn: true });
+    // 松手后放一小段缓冲：iOS 偶尔会在 touchend 后再补一个 tap，
+    // 不挡的话「拖完就切条/就退出清屏」，用户完全不知道发生了什么
+    setTimeout(function () {
+      self._dragging = false;
+    }, 280);
+
+    // 拖到末尾 = 这条看完了，直接走故事流既有切条逻辑。
+    // 不 seek 到 duration：那样会先触发一次 ended、再被这里切一次，连跳两条。
+    if (ratio >= 0.995) {
+      track.track('story_seek', { farmerId: (this.data.current || {}).farmerId, toEnd: true }, 'home');
+      this.onNext();
+      return;
+    }
+
+    try {
+      this.videoContext().seek(ratio * dur);
+    } catch (err) {
+      console.warn('[story] seek 失败', err);
+    }
+    this.setData({ timeCurText: fmtSec(ratio * dur) });
+    track.track('story_seek', {
+      farmerId: (this.data.current || {}).farmerId,
+      ratio: Math.round(ratio * 100),
+    }, 'home');
+
+    // 松手续播（需求拍板项）：拖动只是「往后看一点」，不是「我要停下」
+    this.playVideo();
+    this.setData({ paused: false });
+    this.scheduleChromeHide();
   },
 
   /* ---------------- 交互 ---------------- */
@@ -255,17 +539,21 @@ Page({
     const self = this;
     // 先停上一条：不清的话它会继续在后台播，两条声音叠在一起
     this.stopVideo();
-    this.setData({
-      index: next,
-      current: cur,
-      showWho: false,
-      videoOn: videoOn,
-      videoRatio: videoOn ? 0 : 100,
-    }, function () {
-      if (videoOn) self.playVideo();
-    });
+    this.setData(
+      Object.assign(this.resetPlayer(), {
+        index: next,
+        current: cur,
+        showWho: false,
+        videoOn: videoOn,
+        videoRatio: videoOn ? 0 : 100,
+      }),
+      function () {
+        if (videoOn) self.playVideo();
+        self.scheduleChromeHide();
+      }
+    );
     this.fadeWho();
-    this.refreshCare();
+    this.refreshCare(true);
     // 曝光卡没有 farmerId，埋点分开记，运营端才能区分「看了故事」和「看了广告位」
     if (cur.cardType === 'exposure') {
       track.track('story_skip', { exposureId: cur.exposureId, index: next }, 'home');
@@ -283,17 +571,21 @@ Page({
     const videoOn = this.videoPlayable(cur);
     const self = this;
     this.stopVideo();
-    this.setData({
-      index: prev,
-      current: cur,
-      showWho: false,
-      videoOn: videoOn,
-      videoRatio: videoOn ? 0 : 100,
-    }, function () {
-      if (videoOn) self.playVideo();
-    });
+    this.setData(
+      Object.assign(this.resetPlayer(), {
+        index: prev,
+        current: cur,
+        showWho: false,
+        videoOn: videoOn,
+        videoRatio: videoOn ? 0 : 100,
+      }),
+      function () {
+        if (videoOn) self.playVideo();
+        self.scheduleChromeHide();
+      }
+    );
     this.fadeWho();
-    this.refreshCare();
+    this.refreshCare(true);
   },
 
   /* ---------------- 手势 ---------------- */
@@ -312,6 +604,8 @@ Page({
     const start = this._touch;
     this._touch = null;
     if (!start || !this.data.total) return;
+    // 正在拖进度条：手指是横向移动，绝不能被判成「左滑下一条」
+    if (this._dragging || this.data.dragOn) return;
     const t = (e.changedTouches && e.changedTouches[0]) || (e.touches && e.touches[0]);
     if (!t) return;
     const dx = t.clientX - start.x;
@@ -363,37 +657,140 @@ Page({
   /* ---------------- 关爱他一下（完整版） ---------------- */
 
   /** 换到一条新故事后拉关爱汇总；曝光卡无农户，直接置空 */
-  refreshCare: function () {
+  refreshCare: function (isSwitch) {
     const self = this;
     const cur = this.data.current;
     if (!cur || cur.cardType === 'exposure' || !cur.farmerId) {
-      this.setData({ 'care.loaded': false });
+      this.setData({
+        'care.loaded': false,
+        'care.carers': [],
+        'care.carersTotal': 0,
+        'care.note': '',
+      });
       return;
     }
-    // 换人先清态，避免上一条的「已关爱」闪到下一条上
-    this.setData({ 'care.loaded': false, 'care.caredToday': false, 'care.myTotal': 0, 'care.careTotal': 0 });
+    // 换人先清态，避免上一条的「已关爱」和别人的头像闪到下一条上
+    this.setData({
+      'care.loaded': false,
+      'care.caredToday': false,
+      'care.myTotal': 0,
+      'care.careTotal': 0,
+      'care.carers': [],
+      'care.carersTotal': 0,
+      'care.bursts': [],
+      'care.note': '',
+    });
+    // 切条拉取是「首次」：不拿它跟旧数字比较，否则一换人就会误播一次「有人关爱」动画
+    if (isSwitch) this._careBaseline = null;
     api.getCareSummary(cur.farmerId).then(function (res) {
       // 用户可能在请求返回前已滑到下一条：只认当前这条的答案
       const now = self.data.current;
       if (!now || now.farmerId !== cur.farmerId) return;
-      self.setData({
-        'care.loaded': true,
-        'care.careTotal': res.careTotal || 0,
-        'care.myTotal': res.myTotal || 0,
-        'care.caredToday': !!res.caredToday,
-        'care.followed': !!res.followed,
-      });
+      self.applyCare(res, false);
     }).catch(function () {
-      // 拉不到就隐藏按钮，不打断看故事
+      // 拉不到就隐藏关爱区，不打断看故事
       self.setData({ 'care.loaded': false });
     });
   },
 
-  /** 关爱他一下：每日一次；首次关爱自动发爱心关爱证书；关爱即静默关注 */
+  /** 把接口结果铺进 data；isPoll 时若人数上涨 → 播一次「他人关爱」的爱心 */
+  applyCare: function (res, isPoll) {
+    const r = res || {};
+    const prevTotal = this._careBaseline === null || this._careBaseline === undefined
+      ? null
+      : this._careBaseline;
+    const carers = ((r.carers && r.carers.list) || []).map(carersUtil.decorate);
+    const total = r.carers && r.carers.total !== undefined ? r.carers.total : (r.careTotal || 0);
+    const care = {
+      loaded: true,
+      careTotal: r.careTotal || 0,
+      myTotal: r.myTotal || 0,
+      caredToday: !!r.caredToday,
+      followed: !!r.followed,
+      carers: carers,
+      carersTotal: total,
+      carersHidden: !!(r.carers && r.carers.hidden),
+      note: carersUtil.note({
+        careTotal: r.careTotal || 0,
+        myTotal: r.myTotal || 0,
+        caredToday: !!r.caredToday,
+      }),
+    };
+    this.setData({
+      'care.loaded': care.loaded,
+      'care.careTotal': care.careTotal,
+      'care.myTotal': care.myTotal,
+      'care.caredToday': care.caredToday,
+      'care.followed': care.followed,
+      'care.carers': care.carers,
+      'care.carersTotal': care.carersTotal,
+      'care.carersHidden': care.carersHidden,
+      'care.note': care.note,
+    });
+    // 别人刚关爱过：人数涨了就补一波动画，让「关爱是活的」能被看见
+    if (isPoll && prevTotal !== null && care.careTotal > prevTotal) {
+      this.burstHearts(true);
+    }
+    // 记录基线：下一次轮询拿它做比较；自己关爱成功后由 onCare 同步抬高
+    this._careBaseline = care.careTotal;
+  },
+
+  startCarePoll: function () {
+    const self = this;
+    this.stopCarePoll();
+    this._carePoll = setInterval(function () {
+      self.pollCare();
+    }, CARE_POLL_MS);
+  },
+
+  stopCarePoll: function () {
+    if (this._carePoll) {
+      clearInterval(this._carePoll);
+      this._carePoll = null;
+    }
+  },
+
+  /**
+   * 轮询当前农户的关爱汇总。
+   * 只读、silent：失败一律不提示，故事流不该因为关爱数据断了就弹错。
+   */
+  pollCare: function () {
+    const self = this;
+    const cur = this.data.current;
+    if (!cur || cur.cardType === 'exposure' || !cur.farmerId) return;
+    if (!this.data.care.loaded) return;
+    api.getCareSummary(cur.farmerId).then(function (res) {
+      const now = self.data.current;
+      if (!now || now.farmerId !== cur.farmerId) return;
+      self.applyCare(res, true);
+    }).catch(function () {});
+  },
+
+  /** 爱心飘升：连击时叠加，最多同时 4 颗（再多就看不清是几颗了） */
+  burstHearts: function (isRemote) {
+    const self = this;
+    const id = (this._burstId = (this._burstId || 0) + 1);
+    const list = this.data.care.bursts.slice(-(HEART_MAX - 1));
+    list.push({
+      id: id,
+      // 横向随机一点，连击时不会一条直线叠在一起
+      left: 18 + ((id * 29) % 48),
+      delay: 0,
+      remote: !!isRemote,
+    });
+    this.setData({ 'care.bursts': list, 'care.animating': true });
+    if (this._careTimer) clearTimeout(this._careTimer);
+    this._careTimer = setTimeout(function () {
+      const left = self.data.care.bursts.filter(function (x) { return x.id !== id; });
+      self.setData({ 'care.bursts': left, 'care.animating': left.length > 0 });
+    }, HEART_MS + 150);
+  },
+
+  /** 关爱他一下：每日一次；关爱即静默关注（2026-11-02 起不再发证书） */
   onCare: function () {
     const self = this;
     const cur = this.data.current;
-    if (!cur || !cur.farmerId || this.data.care.animating) return;
+    if (!cur || !cur.farmerId) return;
     if (this.data.care.caredToday) {
       wx.showToast({ title: '今天已关爱过 TA，明天再来', icon: 'none', duration: 2000 });
       return;
@@ -416,20 +813,47 @@ Page({
         'care.followed': true,
         'care.careTotal': res.careTotal,
         'care.myTotal': res.myTotal,
-        'care.animating': true,
       });
-      // 爱心飘散约 0.9s，结束后撤掉动画节点
-      if (self._careTimer) clearTimeout(self._careTimer);
-      self._careTimer = setTimeout(function () {
-        self.setData({ 'care.animating': false });
-      }, 950);
-      if (res.first && res.certNo) {
-        wx.showToast({ title: '已生成爱心关爱证书，可在「我的证书」查看', icon: 'none', duration: 2400 });
-      }
+      // 自己的关爱也走同一套动画：爱心从 TA 的头像处升起
+      self.burstHearts(false);
+      // 基线同步抬高，否则下一次轮询会把「自己这一次」当成别人关爱再播一次
+      self._careBaseline = res.careTotal;
+      // 关爱后列表需要带上自己，拉一次最新的（比本地拼更可靠：脱敏/时间都由服务端算）
+      self.pollCare();
     }).catch(function () {
       // 失败静默：不打断看故事
     });
   },
+
+  /** 展开「关爱过 TA 的人」完整列表 */
+  onOpenCarers: function () {
+    const self = this;
+    const cur = this.data.current;
+    if (!cur || !cur.farmerId) return;
+    if (!this.data.care.carersTotal) return;
+    track.track('care_sheet_open', { farmerId: cur.farmerId }, 'home');
+    // 先用手上的 5 个把弹层撑起来（点了立刻有反应），再补全量
+    this.setData({
+      carersSheet: true,
+      carersAll: this.data.care.carers,
+      carersAllTotal: this.data.care.carersTotal,
+    });
+    api.getCareCarers(cur.farmerId, 30).then(function (res) {
+      const now = self.data.current;
+      if (!now || now.farmerId !== cur.farmerId) return;
+      self.setData({
+        carersAll: ((res && res.list) || []).map(carersUtil.decorate),
+        carersAllTotal: (res && res.total) || self.data.care.carersTotal,
+      });
+    }).catch(function () {});
+  },
+
+  onCloseCarers: function () {
+    this.setData({ carersSheet: false });
+  },
+
+  /** 弹层内部点击：吃掉事件，别让点到内容就关掉 */
+  onNoop: function () {},
 
   onRetry: function () {
     this.loadFeed();

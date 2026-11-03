@@ -18,6 +18,14 @@ export interface FulfillOrderItem {
   createTime: string
   payTime: string
   urgeCount: number
+  /**
+   * 收件信息：仅对「有发货权限」的账号下发（商家 / 运营）。
+   * 没有该权限的角色只拿得到脱敏的 buyerName，因此这里全部可选。
+   */
+  receiverName?: string
+  receiverPhone?: string
+  receiverAddress?: string
+  remark?: string
 }
 
 /** 接单（发货）返回的订单详情（与后端 adminOrderDetail 一致） */
@@ -70,6 +78,8 @@ export interface FulfillSummary {
   todayCount: number
   todayAmountFen: number
   deliveryDoneToday: number
+  /** 售后中订单数（买家已申请退款，待商家处理） */
+  afterSale: number
   shops: FulfillShopRow[]
 }
 

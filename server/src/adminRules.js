@@ -53,6 +53,20 @@ function hasPermission(d, admin, code) {
 const PERMISSION_TREE = [
   { label: '总览', children: [{ label: '工作台', children: [{ label: '查看', code: 'dashboard:view' }] }] },
   {
+    // 商家端（AU 角色）：与运营端共用一套权限体系，但数据域被 merchantScope 收窄到本店
+    label: '商家端',
+    children: [
+      {
+        label: '经营工作台',
+        children: [{ label: '查看', code: 'merchant:merchant:view' }],
+      },
+      {
+        label: '店铺设置',
+        children: [{ label: '保存', code: 'merchant:shop:save' }],
+      },
+    ],
+  },
+  {
     label: '业务管理',
     children: [
       {

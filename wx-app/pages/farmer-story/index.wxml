@@ -13,6 +13,18 @@
         <text class="fs-tag">{{farmer.businessType}}</text>
         <text class="fs-tag">{{farmer.region}}</text>
       </view>
+
+      <!-- 谁关爱了他：头像叠放 + 人数（不能只给一个数字），点击展开完整列表 -->
+      <view wx:if="{{careTotal}}" class="fs-carers" catchtap="onOpenCarers">
+        <view wx:if="{{!carersHidden && carers.length}}" class="fs-carers-stack">
+          <view wx:for="{{carers}}" wx:key="userId" class="fs-carer {{item.hasMedal ? 'has-medal' : ''}}" style="background: {{item.bg}}">
+            <image wx:if="{{item.avatar}}" class="fs-carer-img" src="{{item.avatar}}" mode="aspectFill" />
+            <text wx:else class="fs-carer-tx">{{item.initial}}</text>
+          </view>
+        </view>
+        <text class="fs-carers-note">{{careNote}}</text>
+        <view wx:if="{{!carersHidden && carers.length}}" class="fs-carers-arw ic ic-chevron-right-white"></view>
+      </view>
       <view class="fs-income">
         <text class="fs-income-num serif">¥{{incomeText}}<text class="fs-income-u">万</text></text>
         <text class="fs-income-lb">平台累计带动增收</text>
@@ -71,5 +83,27 @@
   <view wx:else class="fs-fail">
     <view class="fs-fail-t">故事加载失败</view>
     <view class="fs-fail-btn" bindtap="onRetry">重新加载</view>
+  </view>
+  <!-- 关爱过 TA 的人（完整列表） -->
+  <view wx:if="{{carersSheet}}" class="fs-sheet-mask" catchtap="onCloseCarers">
+    <view class="fs-sheet" catchtap="onNoop">
+      <view class="fs-sheet-hd">
+        <text class="fs-sheet-t">关爱过 TA 的人</text>
+        <text class="fs-sheet-sub">共 {{carersAllTotal}} 人 · 按时间倒序</text>
+      </view>
+      <scroll-view scroll-y class="fs-sheet-list">
+        <view wx:for="{{carersAll}}" wx:key="userId" class="fs-sheet-row">
+          <view class="fs-carer fs-carer-lg {{item.hasMedal ? 'has-medal' : ''}}" style="background: {{item.bg}}">
+            <image wx:if="{{item.avatar}}" class="fs-carer-img" src="{{item.avatar}}" mode="aspectFill" />
+            <text wx:else class="fs-carer-tx">{{item.initial}}</text>
+          </view>
+          <text class="fs-sheet-nm">{{item.nickname}}</text>
+          <text wx:if="{{item.mine}}" class="fs-sheet-me">我</text>
+          <text class="fs-sheet-tm">{{item.timeText}}</text>
+        </view>
+        <view wx:if="{{!carersAll.length}}" class="fs-sheet-empty">还没有人关爱过 TA</view>
+      </scroll-view>
+      <view class="fs-sheet-note">为保护隐私，昵称已做脱敏处理</view>
+    </view>
   </view>
 </view>

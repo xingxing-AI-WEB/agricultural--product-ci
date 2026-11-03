@@ -206,14 +206,12 @@ export const DURATION_STATUS: Record<number, { text: string; tone: Tone }> = {
   2: { text: '已拒绝', tone: 'n' },
 }
 
-/** 荣誉证书类型（F 批次，与后端 CERT_TYPE 同源） */
+/** 捐赠证书类型（2026-11-02 收口：只保留捐赠证书，与后端 CERT_TYPE 同源） */
 export const CERT_TYPE: Record<number, string> = {
-  1: '捐赠荣誉',
-  2: '推广荣誉',
-  3: '农户荣誉',
+  1: '捐赠证书',
 }
 
-/** 荣誉证书状态（F 批次，作废不回收编号；注意与农户认证 CERT_STATUS 区分） */
+/** 捐赠证书状态（作废不回收编号；注意与农户认证 CERT_STATUS 区分） */
 export const HONOR_CERT_STATUS: Record<number, { text: string; tone: Tone }> = {
   1: { text: '有效', tone: 'g' },
   0: { text: '已作废', tone: 'n' },
@@ -337,6 +335,9 @@ export const REFUND_REASONS = [
 
 export const PERM = {
   DASHBOARD_VIEW: 'dashboard:view',
+  /* 商家端（AU 角色）：与运营端同一套权限体系，数据域由后端 merchantScope 收窄到本店 */
+  MERCHANT_VIEW: 'merchant:merchant:view',
+  MERCHANT_SHOP_SAVE: 'merchant:shop:save',
   GOODS_VIEW: 'goods:goods:view',
   GOODS_SAVE: 'goods:goods:save',
   GOODS_STATUS: 'goods:goods:status',
@@ -393,7 +394,7 @@ export const PERM = {
   CONTENT_SHOOT_EDIT: 'content:shoot:edit',
   /* ---------------- F 批次 代发布：故事文案代编辑 ---------------- */
   FARMER_STORY_EDIT: 'farmer:story:edit',
-  /* ---------------- F 批次：荣誉证书 ---------------- */
+  /* ---------------- F 批次：捐赠证书 ---------------- */
   CONTENT_CERT_VIEW: 'content:cert:view',
   CONTENT_CERT_EDIT: 'content:cert:edit',
   /* ---------------- F 批次：爱心捐赠台账 ---------------- */
@@ -425,6 +426,13 @@ export const PERMISSION_TREE: PermNode[] = [
   {
     label: '总览',
     children: [{ label: '工作台', children: [{ label: '查看', code: PERM.DASHBOARD_VIEW }] }],
+  },
+  {
+    label: '商家端',
+    children: [
+      { label: '经营工作台', children: [{ label: '查看', code: PERM.MERCHANT_VIEW }] },
+      { label: '店铺设置', children: [{ label: '保存', code: PERM.MERCHANT_SHOP_SAVE }] },
+    ],
   },
   {
     label: '业务管理',
@@ -567,10 +575,10 @@ export const PERMISSION_TREE: PermNode[] = [
         ],
       },
       {
-        label: '荣誉证书',
+        label: '捐赠证书',
         children: [
           { label: '查看台账', code: PERM.CONTENT_CERT_VIEW },
-          { label: '颁发/作废', code: PERM.CONTENT_CERT_EDIT },
+          { label: '补发/作废', code: PERM.CONTENT_CERT_EDIT },
         ],
       },
     ],
@@ -675,10 +683,15 @@ export const SNAPSHOT_STATUS: Record<number, { text: string; tone: Tone }> = {
 export const LOVE_TX_TYPE: Record<string, string> = {
   commission: '卖货佣金',
   referral: '推荐奖励',
+  first_order: '首单奖励',
+  daily_stay: '每日暖心',
   self_deduct: '自购抵扣',
-  buy_bonus: '买货赠送',
+  buy_bonus: '买货赠送（已下线）',
   exchange: '兑换消耗',
+  exchange_refund: '兑换退回',
   refund_reverse: '退款回收',
+  donate: '爱心捐赠',
+  duration: '公益时长',
 }
 
 /** 配置层级 */

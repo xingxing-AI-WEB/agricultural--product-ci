@@ -5,7 +5,7 @@
  *   - 方案 A 单账户：1 元 = 10 爱心值（现行汇率），文档数值 ×10；
  *   - 首单 +100 爱心值点亮「初遇暖阳」；首次分享点亮「举手之劳」；
  *     残友首单点亮「开门迎客」；每日打开故事 +10、连签 7 天额外 +50（独立于关爱）；
- *   - 复购奖励复用买货赠送系数（buyLoveRateBp 默认 10000bp = 全额）；
+ *   - 复购奖励（买货赠送）已下线（2026-11-02）；每日打开故事 +10、连签 7 天额外 +50（独立于关爱）；
  *   - 勋章只管点亮与统计，不发值；授予幂等（code + holder）。
  *
  * 覆盖：
@@ -73,7 +73,11 @@ function unit() {
   assert.strictEqual(d.medals.length, 1);
   assert.strictEqual(medal.grantedOf(d, 'user', 21, 'first-sun'), true);
   assert.strictEqual(medal.grantedOf(d, 'user', 22, 'first-sun'), false);
-  ok('授予幂等：同 holder 同勋章只点亮一次');
+  const sum = medal.summaryOf(d, 'user', 21);
+  assert.strictEqual(sum.count, 1, '头像角标数量 = 已点亮枚数');
+  assert.strictEqual(sum.top.code, 'first-sun', '头像角标取最近点亮的一枚');
+  assert.strictEqual(medal.summaryOf(d, 'user', 99).count, 0, '没勋章不返回角标');
+  ok('授予幂等：同 holder 同勋章只点亮一次；头像角标摘要正确');
 
   // 2. 勋章墙：三组 14 枚、稀缺度
   const wall = medal.listOf(d, 21, 0);
@@ -124,22 +128,37 @@ function unit() {
   assert.strictEqual(r3.granted, true);
   assert.strictEqual(r3.streakBonus, medal.STAY_STREAK7_LOVE, '连签第 7 天额外 +50');
   assert.strictEqual(loveValue.findAccount(d4, 21).balance, medal.DAILY_STAY_LOVE + medal.STAY_STREAK7_LOVE);
+  // 第 8 天：连签已发过，只发每日 +10，不重复发 +50（2026-11-02 修复）
+  const r3b = orderGift.stayReward(d4, 21, NOW + DAY);
+  assert.strictEqual(r3b.granted, true);
+  assert.strictEqual(r3b.streakBonus, 0, '连签奖每 7 天最多一次，第 8 天不应再发');
+  assert.strictEqual(loveValue.findAccount(d4, 21).balance,
+    medal.DAILY_STAY_LOVE * 2 + medal.STAY_STREAK7_LOVE, '第 7/8 天各 +10，连签奖只发一次（共 70）');
   const r4 = orderGift.stayReward(d4, 22, NOW);
   assert.strictEqual(r4.streakBonus, 0, '新用户无连签');
-  ok('连签奖励：连续 7 天额外 +' + medal.STAY_STREAK7_LOVE + '，非连签用户不加发');
+  ok('连签奖励：连续 7 天额外 +' + medal.STAY_STREAK7_LOVE + '，第 8 天不重复发，非连签用户不加发');
 
-  // 5. 证书「第 N 位帮助残友的爱心伙伴」
+  // 5. 捐赠证书：全平台「第 N 位爱心伙伴」+ 乡善集落款 + 捐赠金额/配图
   const d5 = makeDb();
-  d5.donations.push({ donationNo: 'DN-A', userId: 21, amount: 100, targetFarmerId: 1, createTime: '2026-10-30 10:00:00' });
-  d5.donations.push({ donationNo: 'DN-B', userId: 22, amount: 50, targetFarmerId: 1, createTime: '2026-10-30 11:00:00' });
-  d5.donations.push({ donationNo: 'DN-C', userId: 21, amount: 50, targetFarmerId: 0, createTime: '2026-10-30 12:00:00' });
-  const s1 = certificate.donateSeqOf(d5, { type: 1, refNo: 'DN-A' });
-  const s2 = certificate.donateSeqOf(d5, { type: 1, refNo: 'DN-B' });
-  assert.strictEqual(s1.seq, 1);
-  assert.strictEqual(s1.farmerName, '王阿姨');
-  assert.strictEqual(s2.seq, 2);
-  assert.strictEqual(certificate.donateSeqOf(d5, { type: 1, refNo: 'DN-C' }), null, '公共池捐赠不计位');
-  ok('证书序号：按受捐农户计「第 N 位帮助残友的爱心伙伴」，公共池不计位');
+  d5.goods = [{ goodsId: 1, farmerId: 1, mainImage: '/assets/images/goods-tomato.jpg' }];
+  d5.donations.push({ donationNo: 'DN-A', userId: 21, loveAmount: 100, amountFen: 1000, targetFarmerId: 1, createTime: '2026-10-30 10:00:00' });
+  d5.donations.push({ donationNo: 'DN-B', userId: 22, loveAmount: 50, amountFen: 500, targetFarmerId: 1, createTime: '2026-10-30 11:00:00' });
+  d5.donations.push({ donationNo: 'DN-C', userId: 21, loveAmount: 50, amountFen: 500, targetFarmerId: 0, createTime: '2026-10-30 12:00:00' });
+  assert.strictEqual(certificate.partnerSeqOf(d5, 'DN-A'), 1, '第一笔捐赠是第 1 位');
+  assert.strictEqual(certificate.partnerSeqOf(d5, 'DN-C'), 3, '公共池捐赠同样计入全平台位次');
+  assert.strictEqual(certificate.partnerSeqOf(d5, 'DN-X'), null, '查不到捐赠时不给序号');
+
+  const c1 = certificate.issueCertificate(d5, { userId: 21, type: 1, refNo: 'DN-B', title: '爱心捐赠 5.00 元' });
+  assert.strictEqual(c1.typeText, '捐赠证书');
+  assert.strictEqual(c1.partnerSeq, 2, '按捐赠时间正序计位');
+  assert.strictEqual(c1.amountText, '5.00', '金额取捐赠单');
+  assert.strictEqual(c1.targetName, '王阿姨', '受捐农户名进证书');
+  assert.strictEqual(c1.brand.name, '乡善集');
+  assert.ok(/launch-logo\.png$/.test(c1.brand.logo));
+  assert.ok(c1.copy.indexOf('第 2 位爱心伙伴') > -1, '文案带第 N 位');
+  assert.ok(c1.copy.indexOf('王阿姨') > -1, '文案带受捐人');
+  assert.ok(c1.photo.indexOf('goods-tomato') > -1, '配图优先用受捐农户在售商品');
+  ok('捐赠证书：全平台第 N 位 / 金额 5.00 / 王阿姨 / 乡善集落款 / 商品配图');
 
   // 6. 频次层 / 贡献层勋章（二期第一阶段）：medalSweep 统计判定
   function mkOrder(no, uid, fid, daysAgo) {
@@ -275,7 +294,11 @@ async function http() {
   const wall3 = await call('GET', '/api/mp/medal/list', null, token);
   const sun = wall3.groups[0].medals.filter(function (m) { return m.code === 'first-sun'; })[0];
   assert.strictEqual(sun.granted, true, 'sweep 扫描后初遇暖阳点亮');
-  ok('sweep 全链路：订单完成 → 首单 +100 入账 + 初遇暖阳点亮');
+  // 头像角标：资料接口带出「已点亮数量 + 最近一枚」，我的页直接挂头像
+  const prof = await call('GET', '/api/mp/user/profile', null, token);
+  assert.ok(prof.medal && prof.medal.count >= 1, '资料应带头像勋章角标数量');
+  assert.strictEqual(prof.medal.top.code, 'first-sun', '头像角标取最近点亮的勋章');
+  ok('sweep 全链路：订单完成 → 首单 +100 入账 + 初遇暖阳点亮 + 头像角标');
 }
 
 (async function main() {

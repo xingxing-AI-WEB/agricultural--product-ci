@@ -34,7 +34,8 @@ export interface SettleConfigFields {
   exchangeEnabled: number | null
   exchangeMinFen?: number | null
   exchangeMaxFen?: number | null
-  buyLoveRateBp: number | null
+  /** @deprecated 买货赠送已下线（2026-11-02），仅历史配置记录里可能带这个字段 */
+  buyLoveRateBp?: number | null
   noReferrerOwner: string
 }
 

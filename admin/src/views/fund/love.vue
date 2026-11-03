@@ -30,7 +30,11 @@ const typeTabs = [
   { key: 'all', name: '全部类型' },
   { key: 'commission', name: '卖货佣金' },
   { key: 'referral', name: '推荐奖励' },
-  { key: 'buy_bonus', name: '买货赠送' },
+  { key: 'first_order', name: '首单奖励' },
+  { key: 'daily_stay', name: '每日签到（仅可捐赠）' },
+  { key: 'donate', name: '爱心捐赠' },
+  { key: 'duration', name: '公益时长' },
+  { key: 'buy_bonus', name: '买货赠送（已下线）' },
   { key: 'exchange', name: '兑换消耗' },
   { key: 'exchange_refund', name: '兑换退回' },
   { key: 'self_deduct', name: '自购抵扣（历史）' },
@@ -149,6 +153,14 @@ onMounted(load)
         </el-table-column>
         <el-table-column label="余额（爱心值）" min-width="130">
           <template #default="{ row }"><b class="love-num">{{ row.balance }}</b></template>
+        </el-table-column>
+        <el-table-column label="可换零钱" min-width="100">
+          <template #default="{ row }">{{ row.exchangeableBalance }}</template>
+        </el-table-column>
+        <el-table-column label="仅可捐赠" min-width="100">
+          <template #default="{ row }">
+            <span :class="row.giftBalance ? 'gift-only' : 'text-dim'">{{ row.giftBalance }}</span>
+          </template>
         </el-table-column>
         <el-table-column label="累计发放" min-width="100" prop="totalIn" />
         <el-table-column label="累计消耗" min-width="100" prop="totalOut" />
@@ -270,6 +282,12 @@ onMounted(load)
   &.out {
     color: var(--amber, #c96a20);
   }
+}
+
+/* 签到积分：不可换零钱，单独标色提醒运营 */
+.gift-only {
+  color: #c96a20;
+  font-weight: 600;
 }
 
 .price {

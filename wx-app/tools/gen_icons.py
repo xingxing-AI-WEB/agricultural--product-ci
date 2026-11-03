@@ -74,8 +74,18 @@ STROKE_ICONS = {
     "users": '<circle cx="9" cy="8" r="3.4"/><path d="M2.5 20c.8-3.6 3.4-5.6 6.5-5.6s5.7 2 6.5 5.6"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.6.3 4.4 2 5 4.9"/>',
     "trending-up": '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
     "award": '<circle cx="12" cy="9" r="5.5"/><path d="M8.5 13.5L7 21l5-2.6L17 21l-1.5-7.5"/>',
+    # ---- 故事流播放控件（清屏 / 暂停，v1 播放体验优化）----
+    "expand": '<path d="M9 4H4v5M15 4h5v5M15 20h5v-5M9 20H4v-5"/>',
+    "shrink": '<path d="M4 9h5V4M20 9h-5V4M20 15h-5v5M4 15h5v5"/>',
     # ---- 批次 G 二期：故事页按钮（牵手 / 爱心） ----
     "handshake": '<path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/><path d="M3 4h8"/>',
+}
+
+# 实心图标：pause / play 用描边会变成「空心条」，暂停键必须是有厚度的两条实心竖块、
+# 播放键必须是实心三角，这两个走 fill 分支，其余仍走 stroke。
+FILL_ICONS = {
+    "pause": '<rect x="7.8" y="4.6" width="3.4" height="14.8" rx="1.5"/><rect x="12.8" y="4.6" width="3.4" height="14.8" rx="1.5"/>',
+    "play": '<path d="M8.4 4.9c0-.9 1-1.4 1.7-1l9.4 6.4c.7.5.7 1.5 0 2l-9.4 6.4c-.7.4-1.7-.1-1.7-1V4.9z"/>',
 }
 
 COLORS = {
@@ -133,6 +143,11 @@ ICON_COLORS = {
     # 静音开关叠在深色视频上，只用白色一档（其余通用色由 ALWAYS_COLORS 补齐）
     "volume": ["white"],
     "volume-off": ["white"],
+    # 播放控件同样只出现在视频画面上，白色一档足够
+    "expand": ["white"],
+    "shrink": ["white"],
+    "pause": ["white"],
+    "play": ["white"],
     # 勋章体系（批次 G）：金色/绿色为主
     "sun": ["amber", "gold", "green"],
     "heart": ["green", "white", "ink3", "gold", "amber"],
@@ -149,7 +164,9 @@ ALWAYS_COLORS = ["ink", "ink3", "white", "green"]
 def b64(svg: str) -> str:
     return base64.b64encode(svg.encode("utf-8")).decode("ascii")
 
-def build_svg(inner: str, color: str) -> str:
+def build_svg(inner: str, color: str, filled: bool = False) -> str:
+    if filled:
+        return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="{color}">{inner}</g></svg>'
     if inner.strip().startswith("<circle") and inner.count("<") >= 3 and "path" not in inner and "rect" not in inner:
         # 纯圆点类（cat-more）用填充
         return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="{color}">{inner}</g></svg>'
@@ -170,13 +187,14 @@ def render():
         "",
     ]
     n = 0
-    for name, inner in STROKE_ICONS.items():
+    all_icons = list(STROKE_ICONS.items()) + list(FILL_ICONS.items())
+    for name, inner in all_icons:
         colors = ICON_COLORS.get(name, DEFAULT_COLORS)
         # 去重且保证通用色齐备（顺序：通用色 → 专属色）
         ordered = list(ALWAYS_COLORS) + [c for c in colors if c not in ALWAYS_COLORS]
         for ckey in ordered:
             chex = COLORS[ckey]
-            svg = build_svg(inner, chex)
+            svg = build_svg(inner, chex, filled=(name in FILL_ICONS))
             lines.append(f'.ic-{name}-{ckey}{{background-image:url("data:image/svg+xml;base64,{b64(svg)}")}}')
             n += 1
         lines.append("")

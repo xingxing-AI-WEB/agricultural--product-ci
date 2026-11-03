@@ -81,7 +81,7 @@ function waitHealthy(timeoutMs) {
 const INTERNAL_FIELDS = [
   'supplierRateBp', 'platformRateBp', 'commissionPoolRateBp',
   'selfShareRateBp', 'referrerRateBp', 'techFeeMode', 'taxRateBp',
-  'settleDays', 'buyLoveRateBp', 'noReferrerOwner',
+  'settleDays', 'noReferrerOwner',
 ];
 
 const L1 = {
@@ -89,7 +89,7 @@ const L1 = {
   supplierRateBp: 7000, platformRateBp: 1000, promoterRateBp: 2000,
   commissionPoolRateBp: 2000, selfShareRateBp: 8000, referrerRateBp: 2000,
   techFeeMode: 'separate', taxRateBp: 0, settleDays: 7,
-  loveRate: 10, exchangeEnabled: 1, buyLoveRateBp: 0, noReferrerOwner: '',
+  loveRate: 10, exchangeEnabled: 1, noReferrerOwner: '',
 };
 
 (async function run() {

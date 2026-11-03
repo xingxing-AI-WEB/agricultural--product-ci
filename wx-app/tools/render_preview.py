@@ -712,6 +712,27 @@ DETAIL_SOLDOUT_DATA = dict(
                'promoterRateText': '', 'promoterRateConfigured': False},
 )
 
+# 「谁关爱了他」演示数据：故事流与农户主页共用一份口径，
+# 昵称已脱敏（首字 + **），无头像的走首字圆形兜底 —— 与线上真实返回一致。
+CARE_CARERS = [
+    {'userId': 2, 'nickname': '阿**', 'avatar': '', 'initial': '阿', 'bg': '#8A7A4F', 'timeText': '10:33', 'mine': False,
+     'hasMedal': True, 'medal': {'count': 2, 'top': {'code': 'first-sun', 'name': '初遇暖阳', 'icon': 'sun'}}},
+    {'userId': 3, 'nickname': '小**', 'avatar': '', 'initial': '小', 'bg': '#B4653C', 'timeText': '昨天', 'mine': False,
+     'hasMedal': False, 'medal': {'count': 0, 'top': None}},
+    {'userId': 4, 'nickname': '南**', 'avatar': '', 'initial': '南', 'bg': '#5A6E86', 'timeText': '昨天', 'mine': False,
+     'hasMedal': True, 'medal': {'count': 1, 'top': {'code': 'first-voice', 'name': '举手之劳', 'icon': 'share'}}},
+    {'userId': 5, 'nickname': '一**', 'avatar': '', 'initial': '一', 'bg': '#7A5C7E', 'timeText': '11-01', 'mine': False,
+     'hasMedal': False, 'medal': {'count': 0, 'top': None}},
+    {'userId': 6, 'nickname': '白**', 'avatar': '', 'initial': '白', 'bg': '#4F6B58', 'timeText': '11-01', 'mine': False,
+     'hasMedal': False, 'medal': {'count': 0, 'top': None}},
+]
+CARE_DEMO = {
+    'loaded': True, 'careTotal': 9, 'myTotal': 0, 'caredToday': False,
+    'followed': False, 'animating': False,
+    'carers': CARE_CARERS, 'carersTotal': 9, 'carersHidden': False,
+    'bursts': [], 'note': '等 9 人关爱了他',
+}
+
 PAGE_DATA = {
     # 启动页：纯静态视觉（标题/logo/副标题依次淡入），无数据绑定
     'pages/launch/index': {},
@@ -720,17 +741,25 @@ PAGE_DATA = {
     'pages/home/index': {
         'loading': False, 'failed': False,
         # 关爱他一下：默认已拉到汇总、今日未关爱
-        'care': {'loaded': True, 'careTotal': 36, 'myTotal': 0, 'caredToday': False, 'followed': False, 'animating': False},
+        'care': dict(CARE_DEMO, caredToday=False, myTotal=0),
         'stories': STORY_FEED, 'total': len(STORY_FEED),
         'index': 0, 'current': STORY_FEED[0] if STORY_FEED else None,
         'statusBarHeight': 44, 'storyTopPad': 54, 'showWho': True, 'unread': 2,
-        # 视频通道默认关着（config.STORY_VIDEO.enabled=false），进度条按「这一段已看完」满格
+        # 视频通道默认开（STORY_VIDEO.enabled=true），图片分支仍要留一份帧核对旧排版
         'videoOn': False, 'videoMuted': True, 'videoRatio': 100,
+        # 播放控件（v1 播放体验优化）：默认态=无视频，控件一律不出现
+        'clearMode': False, 'chromeOn': True, 'paused': False,
+        'pbarFill': 0, 'dragOn': False, 'dragRatio': 0,
+        'timeCurText': '00:00', 'timeDurText': '00:00',
+        'carersSheet': False, 'carersAll': [], 'carersAllTotal': 0,
     },
     'pages/goods-detail/index': DETAIL_DATA,
     'pages/mine/index': {
         'statusBarHeight': 44 * PX2, 'navBarHeight': 44 * PX2, 'profile': PROFILE, 'profileDone': True, 'badges': BADGES,
         'avatarUrl': '',
+        # 头像勋章角标：3 枚已点亮，最近一枚「初遇暖阳」
+        'medalCount': 3, 'medalTop': {'code': 'first-sun', 'name': '初遇暖阳', 'icon': 'sun'},
+        'medalIcon': 'ic-sun-gold',
         'farmerTag': '已认证', 'farmerDesc': '查看收益账单与材料访问记录',
         'entries': [{'key': 'pay', 'name': '待付款', 'icon': 'wallet'}, {'key': 'ship', 'name': '待发货', 'icon': 'box'},
                     {'key': 'receive', 'name': '待收货', 'icon': 'truck'}, {'key': 'done', 'name': '已完成', 'icon': 'check-circle'},
@@ -1316,7 +1345,7 @@ PAGE_DATA['pages/pay-result-pending/index'] = dict(
 # 换零钱/捐赠属批次 3，页面只出占位提示，不渲染任何提现入口。
 PAGE_DATA['pages/distribute/index'] = {
     'loading': False, 'failed': False, 'submitting': False,
-    'monthInText': '4,860', 'balanceText': '5,596', 'yuanText': '559.60', 'loveRate': 10,
+    'monthInText': '4,860', 'balanceText': '5,596', 'exchangeableText': '5,596', 'yuanText': '559.60', 'loveRate': 10,
     'monthOrderCount': 28, 'pendingLoveText': '512', 'pendingCount': 2,
     'nextFreezeText': '5 天后到账', 'inviteeCount': 2,
     'invitees': [
@@ -1356,13 +1385,15 @@ PAGE_DATA['pages/distribute/index'] = {
 # 回收笔刻意留在这里：负号、refresh-ink3 图标、out 色值只有这条能覆盖到。
 PAGE_DATA['pages/love/index'] = {
     'loading': False, 'failed': False,
-    'balanceText': '596', 'totalInText': '756', 'totalOutText': '160',
+    'balanceText': '596', 'giftBalance': 120, 'giftText': '120',
+    'totalInText': '756', 'totalOutText': '160',
     'monthInText': '756', 'recordCount': 4,
     'loveRate': 10, 'rateText': '1 元 = 10 爱心值',
     'exchangeEnabled': True,
     'exchangeTip': '兑换功能即将开放，届时可换零钱或捐给助残项目',
     'tabs': [{'key': 'all', 'name': '全部'}, {'key': 'commission', 'name': '卖货回馈'},
-             {'key': 'referral', 'name': '推荐奖励'}, {'key': 'self_deduct', 'name': '自购抵扣'},
+             {'key': 'referral', 'name': '推荐奖励'}, {'key': 'daily_stay', 'name': '签到积分'},
+             {'key': 'first_order', 'name': '首单奖励'}, {'key': 'self_deduct', 'name': '自购抵扣'},
              {'key': 'expense', 'name': '支出'}],
     'tab': 'all', 'pageNum': 1, 'hasMore': False, 'listLoading': False,
     'list': [
@@ -1393,7 +1424,10 @@ PAGE_DATA['pages/love/index'] = {
 # 596 / 10 = 59 元整，除不尽的情况在结果态与提示文案里覆盖。
 PAGE_DATA['pages/love-exchange/index'] = {
     'loading': False, 'failed': False,
-    'balance': 596, 'balanceText': '596',
+    # 2026-11-02：签到积分不可换零钱，余额拆成「可兑 596 + 仅可捐赠 120」
+    'balance': 716, 'balanceText': '716',
+    'exchangeable': 596, 'exchangeableText': '596',
+    'giftBalance': 120, 'giftText': '120',
     'loveRate': 10, 'rateText': '1 元 = 10 爱心值',
     'minYuan': 1, 'minText': '1.00', 'maxFen': 0, 'maxYuanText': '',
     'maxYuan': 59, 'canExchange': True, 'shortTip': '',
@@ -1580,20 +1614,41 @@ PAGE_DATA['pages/medal-wall/index'] = {
     'isFarmer': False, 'savingCard': False,
 }
 
-# 我的证书（F 批次）：有效卡 + 作废态同框（作废卡降透明度 + 灰色侧条）
+# 勋章图标：部分勋章没有 -gold 变体，统一按前端同一套兜底规则补 iconClass
+_MEDAL_ICON_FALLBACK = {'calendar': 'award', 'share': 'award', 'users': 'award',
+                        'leaf': 'award', 'trending-up': 'award', 'gift': 'award'}
+for _g in PAGE_DATA['pages/medal-wall/index']['groups']:
+    for _m in _g['medals']:
+        _m['iconClass'] = 'ic-' + _MEDAL_ICON_FALLBACK.get(_m['icon'], _m['icon']) + (
+            '-gold' if _m['granted'] else '-ink3')
+
+# 我的证书（2026-11-02 改版）：抖音公益式证书卡（照片 + Hi 昵称 + 第 N 位 + 乡善集落款），有效/作废同框
 PAGE_DATA['pages/cert-list/index'] = {
     'loading': False, 'failed': False,
     'list': [
-        {'id': 1, 'certNo': 'CERT-2026-0001', 'holderName': '爱心用户 1234',
-         'type': 1, 'typeText': '捐赠荣誉', 'title': '爱心捐赠 20.00 元 · 捐赠荣誉',
-         'issueTime': '2026-10-21 12:00:00', 'status': 1, 'statusText': '有效',
-         'icon': 'gift-green'},
-        {'id': 3, 'certNo': 'CERT-2026-0002', 'holderName': '爱心用户 1234',
-         'type': 2, 'typeText': '推广荣誉', 'title': '推广贡献荣誉',
-         'issueTime': '2026-10-23 09:30:00', 'status': 0, 'statusText': '已作废',
-         'icon': 'wallet-green'},
+        {
+            'id': 1, 'certNo': 'CERT-2026-0001', 'holderName': '爱心用户 1234', 'initial': '爱',
+            'type': 1, 'typeText': '捐赠证书', 'title': '爱心捐赠 20.00 元 · 捐赠证书',
+            'issueTime': '2026-10-21 12:00:00', 'issueDate': '2026-10-21',
+            'status': 1, 'statusText': '有效', 'revoked': False,
+            'photo': '/assets/images/goods-tomato.jpg', 'avatar': '',
+            'amountText': '20.00', 'partnerSeq': 2, 'targetName': '李大哥家庭农场',
+            'copy': '你是第 2 位爱心伙伴，感谢你与乡善集携手，为「李大哥家庭农场」捐赠 20.00 元',
+            'brand': {'name': '乡善集', 'logo': '/assets/images/launch-logo.png', 'slogan': '助残公益 · 乡村振兴'},
+        },
+        {
+            'id': 2, 'certNo': 'CERT-2026-0002', 'holderName': '爱心用户 1234', 'initial': '爱',
+            'type': 1, 'typeText': '捐赠证书', 'title': '爱心捐赠 10.00 元 · 捐赠证书',
+            'issueTime': '2026-10-15 09:31:00', 'issueDate': '2026-10-15',
+            'status': 0, 'statusText': '已作废', 'revoked': True,
+            'photo': '/assets/images/charity-1.jpg', 'avatar': '',
+            'amountText': '10.00', 'partnerSeq': 1, 'targetName': '',
+            'copy': '你是第 1 位爱心伙伴，感谢你与乡善集携手，为「助残公益项目」捐赠 10.00 元',
+            'brand': {'name': '乡善集', 'logo': '/assets/images/launch-logo.png', 'slogan': '助残公益 · 乡村振兴'},
+        },
     ],
-    'total': 2, 'pageNum': 1, 'hasMore': False, 'listLoading': False,
+    'total': 2, 'pageNum': 1, 'hasMore': False, 'listLoading': False, 'savingId': 0,
+    'brand': {'name': '乡善集', 'logo': '/assets/images/launch-logo.png', 'slogan': '助残公益 · 乡村振兴'},
 }
 
 # 关于我们：纯静态文案页，无数据依赖
@@ -1676,6 +1731,10 @@ PAGE_DATA['pages/farmer-story/index'] = {
     },
     'incomeText': '12860.00',
     'goods': [dict(GOODS_BRIEF[0], priceText='%.2f' % (GOODS_BRIEF[0]['price'] / 100))],
+    # 谁关爱了他（农户主页版）：头卡里头像叠放 + 人数
+    'careTotal': 9, 'carers': CARE_CARERS, 'carersHidden': False,
+    'careNote': '等 9 人关爱了他',
+    'carersSheet': False, 'carersAll': [], 'carersAllTotal': 0,
 }
 
 PAGE_DATA['pages/refund-apply/index'] = {
@@ -1750,6 +1809,29 @@ PAGE_DATA['pages/home-video/index'] = dict(
     stories=[_STORY_VIDEO_ONE] + STORY_FEED[1:],
     current=_STORY_VIDEO_ONE,
     videoOn=True, videoMuted=True, videoRatio=38,
+    # 播放控件：播放中、进度条已唤出（3s 会自动收起，这里是「刚点过」的形态）
+    chromeOn=True, paused=False, pbarFill=38,
+    timeCurText='00:05', timeDurText='00:15',
+)
+
+# 清屏态：文字层全部隐藏，只剩画面 + 底部细进度线 + 退出提示。
+# 这一帧是需求一的验收依据 —— 默认态永远看不到它。
+PAGE_DATA['pages/home-clear/index'] = dict(
+    PAGE_DATA['pages/home-video/index'],
+    clearMode=True, chromeOn=False,
+)
+
+# 拖动进度条：拖动中=暂停 + 时间跟着手指走（01:10 / 00:15 这种错位就是 bug）
+PAGE_DATA['pages/home-seek/index'] = dict(
+    PAGE_DATA['pages/home-video/index'],
+    dragOn=True, dragRatio=0.72, pbarFill=72, paused=True,
+    timeCurText='00:10', timeDurText='00:15',
+)
+
+# 关爱者完整列表：点「等 N 人关爱了他」才展开，默认态看不到
+PAGE_DATA['pages/home-carers/index'] = dict(
+    PAGE_DATA['pages/home-video/index'],
+    carersSheet=True, carersAll=CARE_CARERS, carersAllTotal=9,
 )
 
 
@@ -1812,6 +1894,14 @@ EXTRA_STATES = [
     # 视频通道默认关着，video 分支 + 静音开关只有开关打开才渲染
     ('pages/home-video/index', '故事·视频通道',
      'pages/home/index'),
+    # 清屏 / 拖动进度条 / 关爱者列表：三个都是「点击之后」才出现的状态，
+    # 只出默认帧等于这三块 UI 从来没被核对过
+    ('pages/home-clear/index', '故事·清屏态',
+     'pages/home/index'),
+    ('pages/home-seek/index', '故事·拖动进度条',
+     'pages/home/index'),
+    ('pages/home-carers/index', '故事·关爱者列表',
+     'pages/home/index'),
     # 结算配置未就绪时的凭证：金额整块换成「配置生效后自动计算」，默认态看不到
     ('pages/pay-result-pending/index', '助农凭证·未配置',
      'pages/pay-result/index'),
@@ -1868,8 +1958,8 @@ SHORT_PAGE_OK = {
     'pages/pay-result-pending/index': ('助农凭证未配置态，少两行明细', ['结算配置生效后自动计算']),
     # 海报页没有列表，只有一张卡：字节数天然少，必须核对「码位降级」这两句在不在
     'pages/poster/index': ('海报单卡，无列表', ['每一单都帮到一个具体的人', '微信搜索小程序', '8FUJCR']),
-    # 证书列表就两张卡，字节数天然少；必须核对类型文案与编号真的渲染出来了
-    'pages/cert-list/index': ('证书列表，两张卡', ['捐赠荣誉', '推广荣誉', 'CERT-2026-0001', '已作废']),
+    # 证书列表就两张卡，字节数天然少；必须核对捐赠证书文案/编号/品牌/位次真的渲染出来了
+    'pages/cert-list/index': ('证书列表，两张卡', ['捐赠证书', '乡善集', 'CERT-2026-0001', '第 2 位爱心伙伴', '已作废']),
     # 勋章墙三种状态同框：已点亮 / 未达成 / 即将上线，稀缺度文案必须出现
     'pages/medal-wall/index': ('勋章墙三态同框', ['初遇暖阳', '仅 1.54% 拥有', '未达成', '即将上线', '保存勋章卡']),
 }

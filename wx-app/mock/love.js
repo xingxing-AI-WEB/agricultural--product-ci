@@ -223,6 +223,33 @@ function exchangeView(x) {
  * 那样 40073 / 40072 这些**用户看得懂**的提示就全被吞成「内部错误」了。
  * 错误码与后端 loveValue.exchangeApply 一一对应。
  */
+/**
+ * 签到积分余额（不可换零钱）：与后端 loveValue.giftBalanceOf 同口径 ——
+ * 按流水重放，签到入账累加，捐赠/公益时长优先扣这一部分。
+ */
+function giftBalanceOf(d, userId) {
+  const uid = Number(userId || 0);
+  if (!uid) return 0;
+  const list = txsOf(d).filter(function (t) { return Number(t.userId) === uid; })
+    .slice()
+    .sort(function (a, b) {
+      const ta = String(a.createTime || '');
+      const tb = String(b.createTime || '');
+      if (ta !== tb) return ta < tb ? -1 : 1;
+      return Number(a.id || 0) - Number(b.id || 0);
+    });
+  let gift = 0;
+  list.forEach(function (t) {
+    const amount = Number(t.amount || 0);
+    if (!(amount > 0)) return;
+    if (t.direction === DIRECTION.IN && t.type === 'daily_stay') gift += amount;
+    else if (t.direction === DIRECTION.OUT && (t.type === 'donate' || t.type === 'duration')) {
+      gift = Math.max(0, gift - amount);
+    }
+  });
+  return gift;
+}
+
 function exchangeApply(d, userId, input) {
   const id = Number(userId || 0);
   const p = SET.exchangePolicy();
@@ -247,6 +274,16 @@ function exchangeApply(d, userId, input) {
     return {
       ok: false, code: 40072,
       message: '爱心值余额不足，当前 ' + balance + ' 爱心值，本次需 ' + loveAmount + ' 爱心值',
+    };
+  }
+  // 签到积分不可换零钱（2026-11-02）
+  const gift = giftBalanceOf(d, id);
+  const exchangeable = Math.max(0, balance - gift);
+  if (exchangeable < loveAmount) {
+    return {
+      ok: false, code: 40090,
+      message: '签到积分不可换零钱：当前可兑 ' + exchangeable + ' 爱心值，另有 ' +
+        gift + ' 签到积分仅可用于捐赠',
     };
   }
 
@@ -437,21 +474,21 @@ function donateApply(d, userId, input) {
   return { ok: true, data: Object.assign({}, donationView(rec, true), cert ? { certNo: cert.certNo } : {}) };
 }
 
-/* ---------------- 荣誉证书（F 批次，捐赠联动发证） ----------------
+/* ---------------- 捐赠证书（2026-11-02 收口：只保留捐赠证书） ----------------
  *
  * 与后端 src/certificate.js 同口径：编号 CERT-YYYY-XXXX 全局唯一不复用，
- * 幂等键 type+refNo（同一笔捐赠只发一张）。
- * 模板：李总确认版整版预印底图，动态文字（持有人/编号）C 端按比例叠加。
+ * 幂等键 type+refNo（同一笔捐赠只发一张）；样式对齐抖音公益：
+ * 照片 + 「你是第 N 位爱心伙伴」+ 乡善集落款，C 端排版导出。
  */
 
-/** 与 server CERT_TEMPLATE 同口径 */
-var CERT_TEMPLATE = {
-  title: '助残志愿服务证书',
-  issuer: '北京市房山区残疾人通达需求服务中心',
-  header: '助残志愿服务证书',
-  footer: '北京市房山区残疾人通达需求服务中心  颁发',
-  bgImage: '/assets/images/cert-template.jpg',
+/** 与 server CERT_BRAND 同口径 */
+var CERT_BRAND = {
+  name: '乡善集',
+  logo: '/assets/images/launch-logo.png',
+  slogan: '助残公益 · 乡村振兴',
 };
+
+var CERT_PHOTO_FALLBACK = '/assets/images/charity-1.jpg';
 
 function issueForDonate(d, userId, donationNo, amountText) {
   if (!d.certificates) d.certificates = [];
@@ -470,7 +507,7 @@ function issueForDonate(d, userId, donationNo, amountText) {
     holderName: (d.user && d.user.nickname) || ('爱心用户 ' + userId),
     type: 1,
     refNo: donationNo,
-    title: '爱心捐赠 ' + amountText + ' 元 · 捐赠荣誉',
+    title: '爱心捐赠 ' + amountText + ' 元 · 捐赠证书',
     issueTime: now,
     status: 1,
     revokeNote: '',
@@ -481,24 +518,108 @@ function issueForDonate(d, userId, donationNo, amountText) {
   return rec;
 }
 
-/** 捐赠证书「第 N 位帮助残友的爱心伙伴」（批次 G，与后端 certificate.donateSeqOf 同口径） */
-function donateSeqOf(d, x) {
-  if (Number(x.type) !== 1 || !x.refNo) return null;
-  const dn = (d.donations || []).filter(function (r) { return r.donationNo === x.refNo; })[0];
-  if (!dn || !Number(dn.targetFarmerId)) return null;
-  const fid = Number(dn.targetFarmerId);
-  const same = (d.donations || []).filter(function (r) {
-    return Number(r.targetFarmerId) === fid;
-  }).slice().sort(function (a, b) { return String(a.createTime).localeCompare(String(b.createTime)); });
-  const idx = same.findIndex(function (r) { return r.donationNo === x.refNo; });
-  if (idx < 0) return null;
-  const f = (d.farmers || []).filter(function (r) { return Number(r.farmerId) === fid; })[0] ||
-    (d.farmerSelf && Number(d.farmerSelf.farmerId) === fid ? d.farmerSelf : null);
-  return {
-    seq: idx + 1,
-    farmerName: f ? (f.name || '') : '',
-    text: '第 ' + (idx + 1) + ' 位帮助「' + (f ? f.name : '残友') + '」的爱心伙伴',
+/** 捐赠证书「第 N 位爱心伙伴」（全平台口径，与后端 certificate.partnerSeqOf 同口径） */
+function partnerSeqOf(d, donationNo) {
+  const no = String(donationNo || '');
+  if (!no) return null;
+  const list = (d.donations || []).slice().sort(function (a, b) {
+    const ta = String(a.createTime || '');
+    const tb = String(b.createTime || '');
+    if (ta !== tb) return ta < tb ? -1 : 1;
+    return String(a.donationNo).localeCompare(String(b.donationNo));
+  });
+  for (let i = 0; i < list.length; i++) {
+    if (String(list[i].donationNo) === no) return i + 1;
+  }
+  return null;
+}
+
+function donationOf(d, refNo) {
+  const no = String(refNo || '');
+  if (!no) return null;
+  return (d.donations || []).filter(function (x) { return String(x.donationNo) === no; })[0] || null;
+}
+
+function farmerNameOf(d, farmerId) {
+  const n = Number(farmerId || 0);
+  if (!n) return '';
+  const f = (d.farmers || []).filter(function (x) { return Number(x.farmerId) === n; })[0] ||
+    (d.farmerSelf && Number(d.farmerSelf.farmerId) === n ? d.farmerSelf : null);
+  return f ? (f.name || '') : '';
+}
+
+function photoOf(d, farmerId) {
+  const fid = Number(farmerId || 0);
+  if (!fid) return CERT_PHOTO_FALLBACK;
+  const f = (d.farmers || []).filter(function (x) { return Number(x.farmerId) === fid; })[0];
+  if (f && f.videoPoster) return f.videoPoster;
+  const g = (d.goods || []).filter(function (x) {
+    return Number(x.farmerId) === fid && x.mainImage;
+  })[0];
+  return g ? g.mainImage : CERT_PHOTO_FALLBACK;
+}
+
+function avatarOf(d, userId) {
+  const id = Number(userId || 0);
+  if (!id) return '';
+  const u = (d.users || []).filter(function (x) { return Number(x.userId) === id; })[0];
+  if (u) return u.avatar || '';
+  return d.user && Number(d.user.userId) === id ? (d.user.avatar || '') : '';
+}
+
+function copyOf(partnerSeq, targetName, amountText) {
+  const name = targetName || '助残公益项目';
+  if (partnerSeq && amountText) {
+    return '你是第 ' + partnerSeq + ' 位爱心伙伴，感谢你与乡善集携手，为「' + name + '」捐赠 ' + amountText + ' 元';
+  }
+  if (amountText) {
+    return '感谢你与乡善集携手，为「' + name + '」捐赠 ' + amountText + ' 元';
+  }
+  return '感谢你与乡善集携手，为「' + name + '」捐出一份爱心';
+}
+
+function certView(d, x, forMp) {
+  if (!x) return null;
+  const donation = donationOf(d, x.refNo);
+  const targetFarmerId = donation ? Number(donation.targetFarmerId || 0) : 0;
+  const targetName = farmerNameOf(d, targetFarmerId);
+  const amountText = donation && donation.amountFen !== undefined
+    ? (Number(donation.amountFen) / 100).toFixed(2)
+    : '';
+  const seq = donation ? partnerSeqOf(d, donation.donationNo) : null;
+  const issueDate = String(x.issueTime || '').slice(0, 10);
+  const v = {
+    id: Number(x.id),
+    certNo: x.certNo,
+    userId: Number(x.userId || 0),
+    holderName: x.holderName || '',
+    type: x.type,
+    typeText: Number(x.type) === 1 ? '捐赠证书' : '',
+    refNo: x.refNo || '',
+    title: x.title || '',
+    issueTime: x.issueTime,
+    issueDate: issueDate,
+    status: x.status,
+    statusText: x.status === 1 ? '有效' : '已作废',
+    donationNo: donation ? donation.donationNo : '',
+    loveAmount: donation ? Number(donation.loveAmount || 0) : 0,
+    amountText: amountText,
+    partnerSeq: seq,
+    targetFarmerId: targetFarmerId,
+    targetName: targetName,
+    photo: photoOf(d, targetFarmerId),
+    avatar: avatarOf(d, x.userId),
+    copy: copyOf(seq, targetName, amountText),
+    brand: { name: CERT_BRAND.name, logo: CERT_BRAND.logo, slogan: CERT_BRAND.slogan },
+    template: {
+      header: CERT_BRAND.name + ' · 捐赠证书',
+      footer: CERT_BRAND.name + '  颁发',
+      issuer: '乡善集公益',
+      bgImage: '',
+    },
   };
+  if (!forMp) v.revokeNote = x.revokeNote || '';
+  return v;
 }
 
 /** 昵称脱敏（与 server rules.maskNickname 同口径） */
@@ -530,10 +651,12 @@ function farmerSupportersOf(d, farmerId, limit) {
   };
 }
 
-/** 我的证书（C 端）：作废的也展示但带状态；不下发作废备注 */
+/** 我的捐赠证书（C 端）：只含捐赠证书；作废的也展示但带状态；不下发作废备注 */
 function myCertificates(d, userId, q) {
   const id = Number(userId || 0);
-  let list = (d.certificates || []).filter(function (x) { return Number(x.userId) === id; });
+  let list = (d.certificates || []).filter(function (x) {
+    return Number(x.userId) === id && Number(x.type) === 1;
+  });
   list = list.slice().sort(function (a, b) {
     return String(b.issueTime).localeCompare(String(a.issueTime));
   });
@@ -541,29 +664,7 @@ function myCertificates(d, userId, q) {
   const ps = Math.min(50, Math.max(1, parseInt(q && q.pageSize, 10) || LOVE.PAGE_SIZE));
   const start = (pn - 1) * ps;
   return {
-    list: list.slice(start, start + ps).map(function (x) {
-      const v = {
-        id: x.id,
-        certNo: x.certNo,
-        holderName: x.holderName,
-        type: x.type,
-        typeText: ['捐赠荣誉', '推广荣誉', '农户荣誉', '爱心关爱'][x.type - 1] || '',
-        title: x.title,
-        issueTime: x.issueTime,
-        status: x.status,
-        statusText: x.status === 1 ? '有效' : '已作废',
-        template: {
-          title: CERT_TEMPLATE.title,
-          issuer: CERT_TEMPLATE.issuer,
-          header: CERT_TEMPLATE.header,
-          footer: CERT_TEMPLATE.footer,
-          bgImage: CERT_TEMPLATE.bgImage,
-        },
-      };
-      const seq = donateSeqOf(d, x);
-      if (seq) v.friendSeq = seq; // 第 N 位帮助「残友」的爱心伙伴（批次 G）
-      return v;
-    }),
+    list: list.slice(start, start + ps).map(function (x) { return certView(d, x, true); }),
     total: list.length,
     pageNum: pn,
     pageSize: ps,
@@ -810,10 +911,15 @@ function summaryOf(d, userId) {
     return t.direction === DIRECTION.IN && String(t.createTime).slice(0, 7) === monthKey;
   }).reduce(function (s, t) { return s + t.amount; }, 0);
   const p = SET.exchangePolicy();
+  const balance = acc ? Number(acc.balance) : 0;
+  const gift = giftBalanceOf(d, userId);
 
   return {
     userId: Number(userId),
-    balance: acc ? Number(acc.balance) : 0,
+    balance: balance,
+    // 分桶：签到积分只能捐赠/公益时长，可兑部分才能换零钱
+    giftBalance: gift,
+    exchangeableBalance: Math.max(0, balance - gift),
     totalIn: acc ? Number(acc.totalIn) : 0,
     totalOut: acc ? Number(acc.totalOut) : 0,
     monthIn: monthIn,
@@ -1011,7 +1117,7 @@ module.exports = {
   durationApply: durationApply,
   myDurations: myDurations,
   durationView: durationView,
-  // ---- 荣誉证书（F 批次） ----
+  // ---- 捐赠证书（2026-11-02 收口：只保留捐赠证书） ----
   issueForDonate: issueForDonate,
   myCertificates: myCertificates,
   seed: seed,

@@ -33,6 +33,7 @@
         <view class="lv-card-ic ic ic-star-gold"></view>
       </view>
       <view class="lv-card-sub">累计获得 {{totalInText}} · 累计消耗 {{totalOutText}}</view>
+      <view wx:if="{{giftBalance}}" class="lv-card-sub">其中 {{giftText}} 签到积分仅可用于捐赠/公益时长，不可换零钱</view>
       <view class="lv-card-grid">
         <view class="lv-card-it">
           <view class="lv-card-gv serif">{{monthInText}}</view>
@@ -107,6 +108,8 @@
     <!-- 规则说明 -->
     <view class="lv-note">
       <view class="lv-note-p">· 爱心值不是余额，也不能直接当钱花：它只能在平台内兑换零钱或捐给助残项目，不可转赠他人。</view>
+      <view class="lv-note-p">· 每日签到获得的爱心值不能换零钱，只能捐赠店铺/助残项目或换公益时长；兑换时只扣可换零钱的部分。</view>
+      <view class="lv-note-p">· 每次签到 +10，连续签到每满 7 天额外 +50（每 7 天最多一次）。</view>
       <view class="lv-note-p">· 入账时机为「确认收货 + 平台结算期」，与成交回馈同步解冻；退款失效的订单不产生爱心值。</view>
       <view class="lv-note-p">· 每笔流水记下了入账当时的汇率与金额，事后平台调整汇率不影响已入账的爱心值。</view>
       <view class="lv-note-p">· 爱心值从哪里来？<text class="lv-note-link" bindtap="onGoDistribute">去我的小摊 ›</text></view>
