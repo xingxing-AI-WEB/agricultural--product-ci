@@ -552,6 +552,25 @@ const ADMIN_USERS = [
     orgName: '乡村振兴项目组', status: 1, mfaEnabled: false, lastLoginTime: '2026-09-29 16:20:00',
     roleCodes: ['AUDITOR'], mfaSecret: '', failCount: 0, lockedUntil: 0, passwordUpdatedAt: '2026-09-29 16:20:00',
   },
+  /**
+   * 商家账号（AU）
+   *
+   * 关键：光有 AU 角色不够，还必须挂 shop_id —— merchantScope 靠它收窄数据域。
+   * shop_id=0 会被判为 kind='unbound' 并报 40304「账号未绑定门店」，商家端等于没接通。
+   * 这里建两家店，既覆盖正常使用，也用来验证「A 店看不到 B 店数据」。
+   */
+  {
+    adminId: 4, account: 'merchant1', password: password.hashCached('123456'), name: '一号门店商家',
+    orgName: '李大哥家庭农场直供点', status: 1, mfaEnabled: false, lastLoginTime: '2026-11-03 09:00:00',
+    roleCodes: ['AU'], shopId: 1, farmerId: 0,
+    mfaSecret: '', failCount: 0, lockedUntil: 0, passwordUpdatedAt: '2026-11-03 09:00:00',
+  },
+  {
+    adminId: 5, account: 'merchant2', password: password.hashCached('123456'), name: '二号门店商家',
+    orgName: '王阿姨蔬菜基地直供点', status: 1, mfaEnabled: false, lastLoginTime: '2026-11-03 09:00:00',
+    roleCodes: ['AU'], shopId: 2, farmerId: 0,
+    mfaSecret: '', failCount: 0, lockedUntil: 0, passwordUpdatedAt: '2026-11-03 09:00:00',
+  },
 ];
 
 const USER = {

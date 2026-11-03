@@ -401,6 +401,8 @@ CREATE TABLE IF NOT EXISTS `admin_users` (
   `password`        VARCHAR(128) NOT NULL COMMENT '演示为明文，生产必须加盐哈希（bcrypt/argon2）',
   `name`            VARCHAR(64) NOT NULL,
   `org_name`        VARCHAR(128) NOT NULL DEFAULT '',
+  `shop_id`         INT NOT NULL DEFAULT 0 COMMENT '归属门店：>0 即商家账号，数据域收窄到本店；0=平台账号',
+  `farmer_id`       INT NOT NULL DEFAULT 0 COMMENT '归属助残农户：>0 即农户账号；0=未绑定',
   `status`          TINYINT NOT NULL DEFAULT 1 COMMENT '1 启用 / 0 停用',
   `mfa_enabled`     TINYINT NOT NULL DEFAULT 0 COMMENT '超管强制 MFA',
   `last_login_time` VARCHAR(32) NOT NULL DEFAULT '',

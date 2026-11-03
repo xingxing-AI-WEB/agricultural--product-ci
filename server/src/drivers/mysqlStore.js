@@ -472,7 +472,10 @@ const SPECS = [
     to: function (a) {
       return {
         admin_id: a.adminId, account: a.account, password: a.password, name: a.name,
-        org_name: a.orgName || '', status: a.status === undefined ? 1 : a.status,
+        org_name: a.orgName || '',
+        // 商家归属：决定 merchantScope 的数据域，平台账号为 0
+        shop_id: Number(a.shopId || 0), farmer_id: Number(a.farmerId || 0),
+        status: a.status === undefined ? 1 : a.status,
         mfa_enabled: a.mfaEnabled ? 1 : 0, last_login_time: a.lastLoginTime || '',
         mfa_secret: a.mfaSecret || '', fail_count: a.failCount || 0,
         locked_until: a.lockedUntil || 0, password_updated_at: a.passwordUpdatedAt || '',
@@ -481,7 +484,8 @@ const SPECS = [
     from: function (r) {
       return {
         adminId: r.admin_id, account: r.account, password: r.password, name: r.name,
-        orgName: r.org_name, status: r.status, mfaEnabled: !!r.mfa_enabled,
+        orgName: r.org_name, shopId: Number(r.shop_id || 0), farmerId: Number(r.farmer_id || 0),
+        status: r.status, mfaEnabled: !!r.mfa_enabled,
         lastLoginTime: r.last_login_time, roleCodes: [],
         mfaSecret: r.mfa_secret || '', failCount: r.fail_count || 0,
         lockedUntil: Number(r.locked_until || 0), passwordUpdatedAt: r.password_updated_at || '',
@@ -1583,6 +1587,11 @@ const COLUMN_MIGRATIONS = [
       { name: 'fail_count', ddl: 'ADD COLUMN `fail_count` INT NOT NULL DEFAULT 0' },
       { name: 'locked_until', ddl: 'ADD COLUMN `locked_until` BIGINT NOT NULL DEFAULT 0' },
       { name: 'password_updated_at', ddl: "ADD COLUMN `password_updated_at` VARCHAR(32) NOT NULL DEFAULT ''" },
+      // 商家端数据域（2026-11-03）：merchantScope 靠这两列判断「这是谁家的店」。
+      // 老库缺列时 admin.shopId 恒为 0 → 商家账号被判 kind='unbound' → 40304，
+      // 商品/订单/发货全不可用，表现为「商家端登录得上但什么都干不了」，必须登记自愈。
+      { name: 'shop_id', ddl: 'ADD COLUMN `shop_id` INT NOT NULL DEFAULT 0' },
+      { name: 'farmer_id', ddl: 'ADD COLUMN `farmer_id` INT NOT NULL DEFAULT 0' },
     ],
   },
   {
