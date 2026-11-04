@@ -109,6 +109,21 @@ function unit() {
   assert.strictEqual(s5.followed, false);
   ok('多用户去重：careTotal=2；未关爱用户 caredToday=false');
 
+  // 位次 vs 列表（2026-11-04 客户纠正）：两者方向相反，容易改回去，锁死在这里
+  //   列表：最新关爱的人排最上面（刚关爱 = 第 1 个位置）
+  //   位次：按关爱先后正序（刚关爱 = 第 N 位，最早的 = 第 1 位）
+  const F2 = 2;
+  careValue.care(d, 401, F2, T0);
+  careValue.care(d, 402, F2, T0 + 1000);
+  const rLast = careValue.care(d, 403, F2, T0 + 2000);
+  const totalF2 = rLast.careTotal;
+  assert.ok(totalF2 >= 3, '至少 3 人关爱过');
+  assert.strictEqual(careValue.summaryOf(d, F2, 403).myRank, totalF2, '刚关爱的人 = 第 N 位，不是第 1 位');
+  assert.strictEqual(careValue.summaryOf(d, F2, 401).myRank, totalF2 - 2, '最早的关爱者位次最靠前');
+  const listF2 = careValue.recentCarersOf(d, F2, 10, T0 + 3000);
+  assert.strictEqual(Number(listF2[0].userId), 403, '列表最上面 = 最新关爱的人');
+  ok('位次口径：列表最新在前，「第 M 位」按关爱先后正序（刚关爱 = 第 N 位）');
+
   // 幂等：关爱不产生证书，多用户首次也不会刷出证书
   assert.strictEqual((d.certificates || []).length, 0, '关爱流水再多也不产生证书');
   ok('证书：关爱链路全程不发证（2026-11-02 收口为捐赠证书）');

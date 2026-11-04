@@ -52,32 +52,148 @@
       <text>{{nextFreezeText}}，确认收货后满 {{freezeDaysText}} 天自动入账</text>
     </view>
 
-    <!-- 去分享 -->
-    <view class="st-sec">
+    <!-- 去分享 · 选品货架（商品上千件的全量入口：搜索 / 快捷榜单 / 农户维度 / 筛选 / 分页） -->
+    <view class="st-sec st-shelf">
       <view class="st-sec-hd">
         <text class="st-sec-t">去分享</text>
-        <text class="st-sec-sub">好友成交，你也有回馈</text>
+        <text class="st-sec-sub">共 {{shelf.total}} 件可分享</text>
       </view>
       <view wx:if="{{!rateConfigured}}" class="st-rate-tip">
         平台尚未配置回馈比例，配置后这里会显示每件商品的预计回馈。
       </view>
 
-      <view wx:if="{{!shareGoods.length}}" class="st-lite">暂时没有可分享的商品</view>
-
-      <!-- 2026-11-03 客户反馈：横排行式图小、标题截断、按钮挤 —— 改两列卡片网格 -->
-      <view wx:else class="st-good-grid">
-        <view wx:for="{{shareGoods}}" wx:key="goodsId" class="st-good">
-          <image class="st-good-img" src="{{item.mainImage}}" mode="aspectFill" lazy-load />
-          <view class="st-good-n">{{item.name}}</view>
-          <view class="st-good-d">
-            <text class="st-good-price">¥{{item.priceText}}</text>
-            <text class="st-good-love {{item.love === null ? 'is-pending' : ''}}">{{item.loveLabel}}</text>
+      <!-- 工具条：吸顶（top = 自定义导航底），滑长列表时筛选条件一直在眼前 -->
+      <view class="st-bar" style="top:{{navTopPx}}px">
+        <view class="st-search">
+          <view class="ic ic-search-ink3 st-search-ic"></view>
+          <input
+            class="st-search-input"
+            value="{{shelf.keywordInput}}"
+            placeholder="搜商品 / 农户名"
+            placeholder-class="st-search-ph"
+            confirm-type="search"
+            bindinput="onShelfSearchInput"
+            bindconfirm="onShelfSearchConfirm"
+          />
+          <view wx:if="{{shelf.keywordInput}}" class="st-search-clear" catchtap="onShelfSearchClear">
+            <view class="ic ic-close-ink3 st-search-clear-ic"></view>
           </view>
-          <button
-            class="st-good-btn"
-            data-id="{{item.goodsId}}"
-            bindtap="onPoster"
-          >一起做公益</button>
+        </view>
+
+        <view class="st-bar-row">
+          <scroll-view class="st-chips" scroll-x enhanced show-scrollbar="{{false}}">
+            <view
+              wx:for="{{quickTabs}}"
+              wx:key="key"
+              class="st-chip {{shelf.quick === item.key ? 'is-on' : ''}}"
+              data-key="{{item.key}}"
+              bindtap="onQuickTap"
+            >{{item.name}}</view>
+          </scroll-view>
+          <view class="st-bar-ops">
+            <view class="st-op {{shelf.view === 'list' ? 'is-on' : ''}}" bindtap="onToggleView">{{shelf.view === 'grid' ? '列表' : '卡片'}}</view>
+            <view class="st-op {{hasFilter ? 'is-on' : ''}}" bindtap="onOpenFilter">筛选<text wx:if="{{hasFilter}}" class="st-op-dot"></text></view>
+          </view>
+        </view>
+
+        <scroll-view wx:if="{{shelf.farmers.length}}" class="st-farmers" scroll-x enhanced show-scrollbar="{{false}}">
+          <view class="st-farmer {{shelf.farmerId === 0 ? 'is-on' : ''}}" data-id="0" bindtap="onFarmerTap">
+            <view class="st-farmer-av is-all">全</view>
+            <text class="st-farmer-n">全部</text>
+          </view>
+          <view
+            wx:for="{{shelf.farmers}}"
+            wx:key="farmerId"
+            class="st-farmer {{shelf.farmerId === item.farmerId ? 'is-on' : ''}}"
+            data-id="{{item.farmerId}}"
+            bindtap="onFarmerTap"
+          >
+            <view class="st-farmer-av">{{item.initial}}</view>
+            <text class="st-farmer-n">{{item.name}}</text>
+            <text class="st-farmer-c">{{item.goodsCount}}件</text>
+          </view>
+        </scroll-view>
+      </view>
+
+      <!-- 商品区：双列卡片 / 单列列表，两种布局同一份数据 -->
+      <view wx:if="{{shelf.inited && !shelf.list.length}}" class="st-lite">
+        {{hasFilter || shelf.keyword ? '没有找到匹配的商品，换个条件试试' : '暂时没有可分享的商品'}}
+      </view>
+
+      <view wx:if="{{shelf.view === 'grid'}}" class="st-ggrid">
+        <view wx:for="{{shelf.list}}" wx:key="goodsId" class="st-g" data-id="{{item.goodsId}}" bindtap="onGoodsTap">
+          <view class="st-g-imgwrap">
+            <image class="st-g-img" src="{{item.mainImage}}" mode="aspectFill" lazy-load />
+            <button class="st-g-poster" data-id="{{item.goodsId}}" catchtap="onPoster">分享</button>
+          </view>
+          <view class="st-g-n">{{item.name}}</view>
+          <view class="st-g-f">{{item.farmerName}}</view>
+          <view class="st-g-d">
+            <text class="st-g-price">¥{{item.priceText}}</text>
+            <text class="st-g-love {{item.love === null ? 'is-pending' : ''}}">{{item.loveLabel}}</text>
+          </view>
+        </view>
+      </view>
+
+      <view wx:else class="st-glist">
+        <view wx:for="{{shelf.list}}" wx:key="goodsId" class="st-g is-row" data-id="{{item.goodsId}}" bindtap="onGoodsTap">
+          <image class="st-g-img" src="{{item.mainImage}}" mode="aspectFill" lazy-load />
+          <view class="st-g-body">
+            <view class="st-g-n">{{item.name}}</view>
+            <view class="st-g-f">{{item.farmerName}}</view>
+            <view class="st-g-d">
+              <text class="st-g-price">¥{{item.priceText}}</text>
+              <text class="st-g-love {{item.love === null ? 'is-pending' : ''}}">{{item.loveLabel}}</text>
+            </view>
+            <button class="st-g-poster2" data-id="{{item.goodsId}}" catchtap="onPoster">分享这件货</button>
+          </view>
+        </view>
+      </view>
+
+      <view wx:if="{{shelf.loading}}" class="st-more">加载中…</view>
+      <view wx:elif="{{shelf.loadingMore}}" class="st-more">加载中…</view>
+      <view wx:elif="{{shelf.list.length && !shelf.hasMore}}" class="st-more">— 到底了 —</view>
+    </view>
+
+    <!-- 筛选抽屉：价格区间 + 分类，与工具条条件叠加生效 -->
+    <view wx:if="{{showFilter}}" class="st-mask" bindtap="onCloseFilter">
+      <view class="st-drawer" catchtap="noop">
+        <view class="st-drawer-hd">
+          <text class="st-drawer-t">筛选</text>
+          <view class="ic ic-close-ink3 st-drawer-x" bindtap="onCloseFilter"></view>
+        </view>
+
+        <view class="st-drawer-lb">价格区间</view>
+        <view class="st-drawer-chips">
+          <view
+            wx:for="{{priceSteps}}"
+            wx:key="label"
+            class="st-dchip {{filterPriceIdx === index ? 'is-on' : ''}}"
+            data-idx="{{index}}"
+            bindtap="onPickPriceIdx"
+          >{{item.label}}</view>
+        </view>
+        <view class="st-drawer-range">
+          <input class="st-drawer-input" type="digit" value="{{inputPriceMin}}" placeholder="最低价" placeholder-class="st-search-ph" bindinput="onInputPriceMin" />
+          <text class="st-drawer-sep">—</text>
+          <input class="st-drawer-input" type="digit" value="{{inputPriceMax}}" placeholder="最高价" placeholder-class="st-search-ph" bindinput="onInputPriceMax" />
+          <text class="st-drawer-unit">元</text>
+        </view>
+
+        <view wx:if="{{shelf.categories.length}}" class="st-drawer-lb">分类</view>
+        <view wx:if="{{shelf.categories.length}}" class="st-drawer-chips">
+          <view
+            wx:for="{{shelf.categories}}"
+            wx:key="categoryKey"
+            class="st-dchip {{shelf.categoryKey === item.categoryKey ? 'is-on' : ''}}"
+            data-key="{{item.categoryKey}}"
+            bindtap="onPickCategory"
+          >{{item.name}} · {{item.goodsCount}}</view>
+        </view>
+
+        <view class="st-drawer-btns">
+          <view class="st-drawer-btn is-ghost" bindtap="onResetFilter">重置</view>
+          <view class="st-drawer-btn is-primary" bindtap="onApplyFilter">确定</view>
         </view>
       </view>
     </view>

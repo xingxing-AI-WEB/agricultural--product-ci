@@ -10,10 +10,10 @@
  *   这个脚本把「账号 ↔ 门店」这条链接上，并补齐商家需要的权限码。
  *
  * 做什么：
- *   1. 给 4 家有自营商品的门店各开一个商家账号（已有则复用，不重复建）
- *      + 1 个「未关联农户」的 14 号店账号，专门用来看爱心页空态
- *   2. 把 shangjia 这个历史账号修好（绑店 9、重置密码、补权限）
- *   3. AU 角色补 merchant:merchant:view / merchant:shop:save / order:fulfill:accept
+ *   1. 只给 9 号店（鲜果园·麓山店）开一个商家账号 merchant9（已有则复用，不重复建）
+ *      —— 2026-11-04 客户拍板：演示只保留一个商家账号，其余门店号与 shangjia 历史号
+ *         已由 tools/prune_demo_accounts.js 清理，本脚本不再批量开号
+ *   2. AU 角色补 merchant:merchant:view / merchant:shop:save / order:fulfill:accept
  *      —— 少了 order:fulfill:accept 商家根本发不了货，这是最容易漏的一条
  *
  * 不动什么：
@@ -21,8 +21,9 @@
  *   - 不改商品归属（商品本来就有 shopId，缺的是账号侧）
  *
  * 用法：
- *   node tools/seed_merchants.js            # 预演，只报告
- *   node tools/seed_merchants.js --apply    # 真的写库
+ *   node tools/seed_merchants.js                  # 预演，只报告
+ *   node tools/seed_merchants.js --apply          # 真的写库
+ *   node tools/seed_merchants.js --apply --with-farmer   # 额外开一个农户账号（验证农户域能力）
  *
  * JSON 驱动是进程内镜像：写之前先停服务，写完再起，否则会被快照覆盖回去。
  */
@@ -31,6 +32,8 @@ const store = require('../src/store');
 const pwdLib = require('../src/password');
 
 const APPLY = process.argv.indexOf('--apply') > -1;
+/** 农户账号默认不开（演示只要一个商家账号），需要验证农户域能力时加 --with-farmer */
+const WITH_FARMER = process.argv.indexOf('--with-farmer') > -1;
 
 const fs = require('fs');
 const path = require('path');
@@ -52,22 +55,15 @@ function demoCredFromLoginPage() {
 const DEMO_CRED = demoCredFromLoginPage();
 
 /**
- * 账号分配：刻意用 merchant9/10/11/12 这种可读的编号，
+ * 账号分配：刻意用 merchant9 这种可读的编号，
  * 与 shopId 对齐，运营一眼能对上「这个账号是哪家店」。
+ *
+ * 2026-11-04 客户拍板：演示只保留 **一个** 商家账号，其余门店号由
+ * tools/prune_demo_accounts.js 清理（shangjia 历史号也在那次一并删除）。
+ * 需要给别家店开工号时，在下面加一行再跑 --apply 即可（幂等，已存在会复用而非重复建）。
  */
 const PLAN = [
   { account: 'merchant9', name: '鲜果园·麓山店', shopId: 9, adminId: 0 },
-  { account: 'merchant10', name: '社区自提点·金星中路', shopId: 10, adminId: 0 },
-  { account: 'merchant11', name: '好邻居便利店·梅溪湖店', shopId: 11, adminId: 0 },
-  { account: 'merchant12', name: '果鲜生·观沙岭店', shopId: 12, adminId: 0 },
-  /**
-   * 14 号店刻意不关联农户档案（也没有商品）：
-   * 留着验证「爱心与荣誉」的空态 —— 新入驻门店在运营补农户之前看到的
-   * 就是这一个页面，没有它这条分支永远没人走过。
-   */
-  { account: 'merchant14', name: '蔬菜公社·望城直供点', shopId: 14, adminId: 0 },
-  // 历史遗留账号：修好而不是再建一个，避免「shangjia 登不上、merchant9 才是真账号」的双份困惑
-  { account: 'shangjia', name: '鲜果园·麓山店', shopId: 9, adminId: 101 },
 ];
 
 /** 商家角色必须具备的权限码（缺一个就会在页面上撞 403） */
@@ -173,15 +169,16 @@ async function main() {
     if (!shop.notice) shop.notice = '';
   }
 
-  // ---------- 2b. 助残农户商家账号 ----------
+  // ---------- 2b. 助残农户商家账号（默认不建） ----------
   /**
    * 门店与农户共用 AU 角色，差别只在归属字段是 shopId 还是 farmerId。
-   * 演示环境必须有一家农户账号，否则「爱心与荣誉」这类只在农户域生效的能力永远走不到。
-   * 选「有自营商品」的第一家农户，保证登录进去不是空店。
+   * 「爱心与荣誉」这类能力只在农户域生效，验证时需要一个农户账号。
+   * 但客户已明确「演示只要一个超管 + 一个商家账号」，所以默认不建，
+   * 需要时加 --with-farmer 单独开（不影响默认演示的账号清单）。
    */
-  const demoFarmer = (d.farmers || []).filter(function (f) {
+  const demoFarmer = WITH_FARMER ? (d.farmers || []).filter(function (f) {
     return (d.goods || []).some(function (g) { return Number(g.farmerId) === Number(f.farmerId); });
-  })[0];
+  })[0] : null;
   if (demoFarmer) {
     let fa = d.adminUsers.filter(function (a) { return a.account === 'nonghu'; })[0];
     if (!fa) {

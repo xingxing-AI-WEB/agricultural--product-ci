@@ -49,7 +49,9 @@ cd admin && npm install && npm run dev   # 或开发模式：http://localhost:51
 #    微信开发者工具导入 wx-app/，勾选「不校验合法域名」，直接编译
 ```
 
-演示账号（运营端）：`superadmin / 123456`（动态码 `123456`）、`operator / 123456`、`auditor / 123456`。
+演示账号（运营端）：`superadmin / 123456`（动态码 `123456`，超管）、`merchant9 / 123456`（商家，鲜果园·麓山店）。
+另有 `operator` / `auditor` 两个平台内部岗位号（同为 `123456`），只供权限回归脚本验证越权拦截，登录页不再展示。
+库里若还残留多家门店的商家号（merchant10/11/12、shangjia 等），跑 `node server/tools/prune_demo_accounts.js --apply` 收敛成一个。
 运营端 `VITE_USE_MOCK` 默认已为 `false`（走真实后端）；离线演示改回 `true` 即可。
 
 ---

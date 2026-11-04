@@ -161,6 +161,7 @@ Page({
     this.stopCarePoll();
     this.stopChromeTimer();
     this.stopVideo();
+    this.clearVideoLoadGuard();
     track.flushOnUnload();
   },
 
@@ -223,7 +224,7 @@ Page({
           }),
           function () {
             // 必须等 setData 落地（video 组件真正挂载）再取 context，否则 play() 静默无效
-            if (videoOn) self.playVideo();
+            if (videoOn) { self.playVideo(); self.startVideoLoadGuard(); }
             self.scheduleChromeHide();
           }
         );
@@ -278,6 +279,29 @@ Page({
     }
   },
 
+  /**
+   * 起播占位兜底：弱网或首帧慢时 play 事件可能迟迟不来，
+   * 占位层会一直转圈，用户以为卡死。8 秒还没起播就收起占位露出视频画面，
+   * 并记一条埋点 —— 慢成这样的视频在真机上基本等于事故，运营要能看到。
+   */
+  startVideoLoadGuard: function () {
+    const self = this;
+    this.clearVideoLoadGuard();
+    this._videoGuard = setTimeout(function () {
+      self._videoGuard = null;
+      if (!self.data.videoOn || !self.data.videoLoading) return;
+      self.setData({ videoLoading: false });
+      track.track('story_video_slow', { farmerId: (self.data.current || {}).farmerId }, 'home');
+    }, 8000);
+  },
+
+  clearVideoLoadGuard: function () {
+    if (this._videoGuard) {
+      clearTimeout(this._videoGuard);
+      this._videoGuard = null;
+    }
+  },
+
   pauseVideo: function () {
     if (!this.data.videoOn) return;
     try {
@@ -324,7 +348,8 @@ Page({
 
   /** 播放/暂停事件回写状态：UI 先动、事件后到，两者必须能对上 */
   onVideoPlay: function () {
-    // 起播成功：收掉「加载中」占位（商品图不再当封面用）
+    // 起播成功：收掉「加载中」占位（商品图不再当封面用），并停掉慢加载兜底计时
+    this.clearVideoLoadGuard();
     if (this.data.videoLoading) this.setData({ videoLoading: false });
     if (this.data.paused) this.setData({ paused: false });
     this.scheduleChromeHide();
@@ -353,6 +378,7 @@ Page({
    */
   onVideoError: function (e) {
     console.warn('[story] 视频加载失败，回退商品主图', e && e.detail);
+    this.clearVideoLoadGuard();
     track.track('story_video_fail', {
       farmerId: (this.data.current || {}).farmerId,
       errMsg: (e && e.detail && e.detail.errMsg) || '',
@@ -378,6 +404,8 @@ Page({
   /** 换条/降级时把播放态整体归零，避免上一条的进度与清屏态漏到下一条 */
   resetPlayer: function () {
     this.stopChromeTimer();
+    // 切条 / 降级时旧条目的慢加载计时器必须一起清掉，否则它会在新条目上误判
+    this.clearVideoLoadGuard();
     // 换条后 400ms 内忽略 pause 事件（stopVideo 的余波）
     this._pauseGuardUntil = Date.now() + 400;
     this._dragging = false;
@@ -571,7 +599,7 @@ Page({
         videoRatio: videoOn ? 0 : 100,
       }),
       function () {
-        if (videoOn) self.playVideo();
+        if (videoOn) { self.playVideo(); self.startVideoLoadGuard(); }
         self.scheduleChromeHide();
       }
     );
@@ -604,7 +632,7 @@ Page({
         videoRatio: videoOn ? 0 : 100,
       }),
       function () {
-        if (videoOn) self.playVideo();
+        if (videoOn) { self.playVideo(); self.startVideoLoadGuard(); }
         self.scheduleChromeHide();
       }
     );

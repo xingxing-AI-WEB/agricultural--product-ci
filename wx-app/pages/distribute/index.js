@@ -25,11 +25,35 @@ const track = require('../../utils/track');
 /** 最近流水取几条：一屏能看到，又不至于把页面拉太长 */
 const RECENT_SIZE = 5;
 
+/** 选品货架每页条数：两列卡片正好 5~6 屏滚动余量，也和后端契约默认一致 */
+const SHELF_PAGE_SIZE = 20;
+/** 布局记忆的 storage key：用户选了列表模式，下次进来还是列表 */
+const VIEW_KEY = 'xz_stall_view';
+
+/** 快捷榜单 chips：与后端 shareGoodsPage 的 sort 枚举一一对应 */
+const QUICK_TABS = [
+  { key: 'love_desc', name: '为你推荐' },
+  { key: 'sales', name: '卖得最好' },
+  { key: 'price_asc', name: '价格最低' },
+  { key: 'new', name: '最新上架' },
+];
+
+/** 价格快捷档（元；max 0 = 不设上限），与筛选抽屉的自定义输入共用一份筛选条件 */
+const PRICE_STEPS = [
+  { min: 0, max: 20, label: '20 元以下' },
+  { min: 20, max: 50, label: '20 ~ 50 元' },
+  { min: 50, max: 100, label: '50 ~ 100 元' },
+  { min: 100, max: 0, label: '100 元以上' },
+];
+
 Page({
   data: {
     loading: true,
     failed: false,
     submitting: false,
+
+    /** 吸顶工具条的 top = 自定义导航总高，随机型变，onLoad 里算 */
+    navTopPx: 64,
 
     // 爱心值卡
     monthInText: '0',
@@ -57,8 +81,39 @@ Page({
     earnDeductText: '0',
     earnDeductCount: 0,
 
-    // 去分享
+    // 去分享（精选位已由选品货架接管，/me 的 shareGoods 不再往页面上摆）
     shareGoods: [],
+
+    // ---------- 选品货架 ----------
+    quickTabs: QUICK_TABS,
+    priceSteps: PRICE_STEPS,
+    shelf: {
+      inited: false,        // 首次加载是否已完成（骨架屏用）
+      keywordInput: '',     // 搜索框实时值（未应用）
+      keyword: '',          // 已应用的关键词
+      quick: 'love_desc',
+      farmerId: 0,
+      categoryKey: '',
+      priceMin: 0,
+      priceMax: 0,
+      view: 'grid',
+      list: [],
+      total: 0,
+      pageNum: 1,
+      hasMore: false,
+      loading: false,       // 首屏 / 筛选变更中的加载
+      loadingMore: false,   // 触底追加载
+      farmers: [],
+      categories: [],
+    },
+    /** 当前是否有生效中的筛选（价格/分类/关键词），决定「筛选」按钮的高亮 */
+    hasFilter: false,
+
+    // 筛选抽屉
+    showFilter: false,
+    filterPriceIdx: -1,     // 快捷档选中下标（自定义输入时置 -1）
+    inputPriceMin: '',
+    inputPriceMax: '',
 
     // 推荐码 / 推荐人
     inviteCode: '',
@@ -79,8 +134,28 @@ Page({
   },
 
   onLoad: function () {
+    // 吸顶工具条的 top 要贴着自定义导航底部（导航高度随机型变）
+    let navTopPx = 64;
+    try {
+      const g = (getApp() && getApp().globalData) || {};
+      navTopPx = (g.navTotalHeight || 64) + 2;
+    } catch (e) {}
+
+    // 布局记忆：上次选了列表模式就还是列表
+    let view = 'grid';
+    try {
+      const saved = wx.getStorageSync(VIEW_KEY);
+      if (saved === 'list' || saved === 'grid') view = saved;
+    } catch (e) {}
+
+    this.setData({
+      navTopPx: navTopPx,
+      'shelf.view': view,
+    });
+
     track.track('page_view', { pageName: 'stall' }, 'distribute');
     this.loadAll();
+    this.loadShelf(true);
   },
 
   onShow: function () {
@@ -93,9 +168,16 @@ Page({
   },
 
   onPullDownRefresh: function () {
-    this.loadAll().then(function () {
+    Promise.all([this.loadAll(), this.loadShelf(true)]).then(function () {
       wx.stopPullDownRefresh();
     });
+  },
+
+  /** 触底追加载：货架是页面上唯一可能很长的列表 */
+  onReachBottom: function () {
+    const shelf = this.data.shelf;
+    if (this.data.showFilter || !shelf.hasMore || shelf.loadingMore || shelf.loading) return;
+    this.loadShelf(false);
   },
 
   /** 拉小摊数据 + 最近流水（两个请求，互不阻塞渲染） */
@@ -149,9 +231,9 @@ Page({
           earnDeductText: money.groupInt(earn.selfDeductLove),
           earnDeductCount: earn.selfDeductCount || 0,
 
+          // 精选位已被选品货架接管；shareGoods 仍在响应里但不再上屏
           shareGoods: (me.shareGoods || []).map(function (g) {
             return Object.assign({}, g, {
-              // 比例未配置时 love 是 null：不编数字，明确告诉用户为什么看不到
               loveLabel: g.love === null || g.love === undefined
                 ? '配置后可见'
                 : '成交约 ' + money.groupInt(g.love) + ' 爱心值',
@@ -211,8 +293,8 @@ Page({
 
   // ---------- 分享 ----------
   /**
-   * 分享给好友（不做海报：海报要正式 AppID 才能出小程序码，见待办）
-   * 链接带上推荐码，好友点进来就能建立推荐关系。
+   * 分享给好友（转发卡片）：链接带推荐码，好友点进来就能建立推荐关系。
+   * 商品来源改为货架当前列表 —— 精选位只有 4 件，货架里分享任何一件都要带得出去。
    */
   onShareAppMessage: function (e) {
     const ds = (e && e.target && e.target.dataset) || {};
@@ -220,7 +302,9 @@ Page({
     const code = this.data.inviteCode;
     const base = '/pages/goods-detail/index?goodsId=' + goodsId;
     const url = code ? base + '&inviteCode=' + code : base;
-    const good = (this.data.shareGoods || []).filter(function (g) {
+    const good = (this.data.shelf.list || []).filter(function (g) {
+      return Number(g.goodsId) === goodsId;
+    })[0] || (this.data.shareGoods || []).filter(function (g) {
       return Number(g.goodsId) === goodsId;
     })[0];
 
@@ -242,6 +326,211 @@ Page({
     if (!goodsId) return;
     track.track('stall_poster_click', { goodsId: goodsId }, 'distribute');
     wx.navigateTo({ url: '/pages/poster/index?goodsId=' + goodsId });
+  },
+
+  // ---------- 选品货架 ----------
+  /** 当前筛选是否为空（决定筛选按钮高亮与「重置」可用性） */
+  shelfHasFilter: function (s) {
+    return !!(s.keyword || s.categoryKey || Number(s.priceMin) > 0 || Number(s.priceMax) > 0 || Number(s.farmerId) > 0);
+  },
+
+  /** 把货架状态映射成接口参数（priceMin/priceMax 单位是元，0 = 不限） */
+  shelfQuery: function (pageNum) {
+    const s = this.data.shelf;
+    return {
+      pageNum: pageNum,
+      pageSize: SHELF_PAGE_SIZE,
+      keyword: s.keyword || undefined,
+      farmerId: s.farmerId || undefined,
+      categoryKey: s.categoryKey || undefined,
+      priceMin: Number(s.priceMin) > 0 ? s.priceMin : undefined,
+      priceMax: Number(s.priceMax) > 0 ? s.priceMax : undefined,
+      sort: s.quick,
+    };
+  },
+
+  /**
+   * 拉货架数据。reset=true 时回第 1 页并整表刷新（筛选变更）；
+   * 否则追加下一页（触底）。首屏与 /me 主数据并行，互不阻塞。
+   */
+  loadShelf: function (reset) {
+    const self = this;
+    const shelf = this.data.shelf;
+    const pageNum = reset ? 1 : shelf.pageNum + 1;
+    const first = reset || !shelf.inited;
+
+    this.setData(reset
+      ? { 'shelf.loading': true, 'shelf.pageNum': 1 }
+      : { 'shelf.loadingMore': true });
+
+    return api.getShareGoods(this.shelfQuery(pageNum))
+      .then(function (r) {
+        const items = (r.list || []).map(function (g) {
+          return Object.assign({}, g, {
+            loveLabel: g.love === null || g.love === undefined
+              ? '比例待配置'
+              : '成交约 ' + money.groupInt(g.love) + ' 爱心值',
+          });
+        });
+        const next = {
+          'shelf.inited': true,
+          'shelf.loading': false,
+          'shelf.loadingMore': false,
+          'shelf.pageNum': r.pageNum || pageNum,
+          'shelf.total': r.total || 0,
+          'shelf.hasMore': !!r.hasMore,
+          'shelf.list': reset ? items : shelf.list.concat(items),
+          'shelf.farmers': r.farmers && r.farmers.length ? r.farmers : shelf.farmers,
+          'shelf.categories': r.categories && r.categories.length ? r.categories : shelf.categories,
+        };
+        self.setData(next);
+        return r;
+      })
+      .catch(function () {
+        // 追加失败不打断已有内容，下次触底再试；首屏失败给空态
+        self.setData({ 'shelf.loading': false, 'shelf.loadingMore': false });
+        return null;
+      });
+  },
+
+  /** 搜索框输入（只存实时值，确认时才请求 —— 打字每敲一键都请求是流量灾难） */
+  onShelfSearchInput: function (e) {
+    this.setData({ 'shelf.keywordInput': e.detail.value });
+  },
+
+  /** 键盘「搜索」确认 */
+  onShelfSearchConfirm: function () {
+    this.applyShelfKeyword(this.data.shelf.keywordInput);
+  },
+
+  onShelfSearchClear: function () {
+    this.setData({ 'shelf.keywordInput': '' });
+    this.applyShelfKeyword('');
+  },
+
+  applyShelfKeyword: function (kw) {
+    const v = String(kw || '').trim();
+    this.setData({ 'shelf.keyword': v, 'shelf.keywordInput': v });
+    track.track('stall_search', { keyword: v }, 'distribute');
+    this.loadShelf(true);
+  },
+
+  /** 快捷榜单 chips */
+  onQuickTap: function (e) {
+    const key = e.currentTarget.dataset.key;
+    if (!key || key === this.data.shelf.quick) return;
+    this.setData({ 'shelf.quick': key });
+    track.track('stall_quick', { sort: key }, 'distribute');
+    this.loadShelf(true);
+  },
+
+  /** 农户横滑：再点同一个 = 取消回到全部 */
+  onFarmerTap: function (e) {
+    const id = Number(e.currentTarget.dataset.id || 0);
+    const next = id === this.data.shelf.farmerId ? 0 : id;
+    this.setData({ 'shelf.farmerId': next });
+    this.syncHasFilter();
+    if (next) track.track('stall_farmer_filter', { farmerId: next }, 'distribute');
+    this.loadShelf(true);
+  },
+
+  /** 网格 ⇄ 列表，选择记在本地 */
+  onToggleView: function () {
+    const next = this.data.shelf.view === 'grid' ? 'list' : 'grid';
+    this.setData({ 'shelf.view': next });
+    try { wx.setStorageSync(VIEW_KEY, next); } catch (e) {}
+    track.track('stall_view_switch', { view: next }, 'distribute');
+  },
+
+  /** 整卡点击进商品详情（海报按钮单独 catchtap，不冒泡） */
+  onGoodsTap: function (e) {
+    const goodsId = Number(e.currentTarget.dataset.id || 0);
+    if (!goodsId) return;
+    track.track('stall_goods_open', { goodsId: goodsId }, 'distribute');
+    wx.navigateTo({ url: '/pages/goods-detail/index?goodsId=' + goodsId });
+  },
+
+  // ---------- 筛选抽屉 ----------
+  onOpenFilter: function () {
+    const s = this.data.shelf;
+    // 打开时把已生效的条件回填进抽屉，所见即所筛
+    const idx = PRICE_STEPS.findIndex(function (p) {
+      return Number(s.priceMin) === p.min && Number(s.priceMax) === p.max && (p.min || p.max);
+    });
+    this.setData({
+      showFilter: true,
+      filterPriceIdx: idx,
+      inputPriceMin: Number(s.priceMin) > 0 ? String(s.priceMin) : '',
+      inputPriceMax: Number(s.priceMax) > 0 ? String(s.priceMax) : '',
+    });
+  },
+
+  onCloseFilter: function () {
+    this.setData({ showFilter: false });
+  },
+
+  onPickPriceIdx: function (e) {
+    const idx = Number(e.currentTarget.dataset.idx);
+    // 再点一次取消该档；选了快捷档就清掉自定义输入，避免两套条件打架
+    const next = idx === this.data.filterPriceIdx ? -1 : idx;
+    this.setData({ filterPriceIdx: next, inputPriceMin: '', inputPriceMax: '' });
+  },
+
+  onInputPriceMin: function (e) {
+    this.setData({ inputPriceMin: e.detail.value, filterPriceIdx: -1 });
+  },
+
+  onInputPriceMax: function (e) {
+    this.setData({ inputPriceMax: e.detail.value, filterPriceIdx: -1 });
+  },
+
+  onPickCategory: function (e) {
+    const key = e.currentTarget.dataset.key || '';
+    const next = key === this.data.shelf.categoryKey ? '' : key;
+    this.setData({ 'shelf.categoryKey': next });
+  },
+
+  onResetFilter: function () {
+    this.setData({
+      filterPriceIdx: -1,
+      inputPriceMin: '',
+      inputPriceMax: '',
+      'shelf.categoryKey': '',
+    });
+  },
+
+  onApplyFilter: function () {
+    // 快捷档与自定义输入二选一：有快捷档用快捷档，否则用输入
+    const idx = this.data.filterPriceIdx;
+    let priceMin = 0;
+    let priceMax = 0;
+    if (idx > -1 && PRICE_STEPS[idx]) {
+      priceMin = PRICE_STEPS[idx].min;
+      priceMax = PRICE_STEPS[idx].max;
+    } else {
+      const min = Math.max(0, Number(this.data.inputPriceMin) || 0);
+      const max = Math.max(0, Number(this.data.inputPriceMax) || 0);
+      // 输反了自动对调：用户意图明显是「区间」，别报错打断
+      priceMin = Math.min(min, max);
+      priceMax = Math.max(min, max);
+    }
+    this.setData({
+      showFilter: false,
+      'shelf.priceMin': priceMin,
+      'shelf.priceMax': priceMax,
+      inputPriceMin: priceMin ? String(priceMin) : '',
+      inputPriceMax: priceMax ? String(priceMax) : '',
+    });
+    this.syncHasFilter();
+    track.track('stall_filter_apply', {
+      priceMin: priceMin || 0, priceMax: priceMax || 0,
+      categoryKey: this.data.shelf.categoryKey || '',
+    }, 'distribute');
+    this.loadShelf(true);
+  },
+
+  syncHasFilter: function () {
+    this.setData({ hasFilter: this.shelfHasFilter(this.data.shelf) });
   },
 
   // ---------- 推荐码 ----------

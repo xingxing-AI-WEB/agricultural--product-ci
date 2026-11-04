@@ -98,7 +98,14 @@ function timeTextOf(ts, now) {
  * 关爱，进列表第一眼就能找到自己），最早的关爱者排第 N 位 —— 与微信「赞过的人」
  * 同一交互习惯，最新的动作永远在最上面。
  */
-/** 某农户「每个关爱者的首次关爱记录」，按最新在前排序（位次口径的唯一来源） */
+/**
+ * 某农户「每个关爱者的首次关爱记录」，按**最新在前**排序。
+ *
+ * 这是两个口径的共同数据源，但用法相反，改之前先看这里：
+ * - 列表（recentCarersOf）：直接取前 N 条，最新的排最上面；
+ * - 位次（summaryOf.myRank）：总人数 - 倒序下标，得到「第几个关爱的」。
+ *   刚关爱的人列表里是第 1 个，位次却是第 N 位 —— 两者不是一回事。
+ */
 function firstCareOrderDesc(d, farmerId) {
   const fid = Number(farmerId) || 0;
   if (!fid) return [];
@@ -112,6 +119,20 @@ function firstCareOrderDesc(d, farmerId) {
   return Object.keys(firstByUser)
     .map(function (k) { return firstByUser[k]; })
     .sort(function (a, b) { return Number(b.id) - Number(a.id); });
+}
+
+/**
+ * 「你是第 M 位」= 按**首次关爱时间正序**数出来的序号（最早关爱的第 1 位）。
+ *
+ * 别和列表顺序混为一谈：列表是「最新在前」（刚关爱的人排最上面），
+ * 位次是「我是第几个关爱的」（刚关爱 = 第 N 位，N = 总人数）。
+ * 2026-11-04 客户纠正：共 9 人关爱，我关完应是第 10 位，不能因为列表把我
+ * 排第一就报成第 1 位。ordered 是倒序表，正序序号 = 总人数 - 倒序下标。
+ */
+function firstCareRankOf(d, farmerId, userId) {
+  const ordered = firstCareOrderDesc(d, farmerId);
+  const idx = ordered.findIndex(function (x) { return Number(x.userId) === Number(userId); });
+  return idx >= 0 ? ordered.length - idx : 0;
 }
 
 function recentCarersOf(d, farmerId, limit, now) {
@@ -164,16 +185,16 @@ function summaryOf(d, farmerId, userId) {
   const stat = statsOf(d, farmerId);
   const visible = careListVisibleOf(d, farmerId);
   const carers = recentCarersOf(d, farmerId, 5, now);
-  // 「你是第 M 位」的真实位次：与关爱者列表同口径（最新在前，刚关爱 = 第 1 位）。
-  // 之前用 myTotal（关爱次数）冒充位次，关爱多次的人会显示错位次。
-  const ordered = firstCareOrderDesc(d, farmerId);
-  const myIdx = ordered.findIndex(function (x) { return Number(x.userId) === uid; });
+  /**
+   * 「你是第 M 位」口径见 firstCareRankOf —— 正序序号，刚关爱 = 第 N 位。
+   */
+  const myRank = firstCareRankOf(d, farmerId, uid);
   return {
     farmerId: Number(farmerId),
     careTotal: stat.careTotal,
     careCount: stat.careCount,
     myTotal: logs.length,
-    myRank: myIdx >= 0 ? myIdx + 1 : 0,
+    myRank: myRank,
     caredToday: logs.some(function (x) { return x.careDate === today; }),
     followed: followed,
     /**
@@ -218,6 +239,7 @@ function care(d, userId, farmerId, now) {
     return {
       ok: false, reason: 'daily_done', farmerName: farmerName,
       careTotal: stat.careTotal, myTotal: mine.length,
+      myRank: firstCareRankOf(d, fid, uid),
       caredToday: true, followed: true,
     };
   }
@@ -264,6 +286,9 @@ function care(d, userId, farmerId, now) {
     myTotal: logs.filter(function (x) {
       return Number(x.userId) === uid && Number(x.farmerId) === fid;
     }).length,
+    // 关爱接口直接把位次带回去：前端点完关爱就地更新文案，
+    // 不必等下一次 summary 才显示「你是第 N 位」
+    myRank: firstCareRankOf(d, fid, uid),
     caredToday: true,
     followed: true,
   };

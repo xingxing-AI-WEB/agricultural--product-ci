@@ -513,8 +513,14 @@ function utilFormat(ts) {
   return require('./util').formatTime(ts, 'YYYY-MM-DD HH:mm:ss');
 }
 
+/** 分享口径单价（分）：与下单同源，取首个 SKU 的价，没有 SKU 才回落到 goods.price */
+function sharePriceFenOf(g) {
+  const sku = (g.skus || [])[0] || null;
+  return Number((sku && sku.price) || g.price || 0);
+}
+
 /**
- * 「去分享」选品：在售商品 + 成交约可得爱心值
+ * 单件商品的「预计回馈」估算（纯计算，列表 / 货架 / 未来详情页三处共用）
  *
  * 估算口径与记账完全一致（同一个 splitOf 思路）：行实付 × 佣金池比例（三层就近生效），
  * 若我本人有推荐人，再扣掉推荐人那一份，最后按汇率折成爱心值。
@@ -522,58 +528,196 @@ function utilFormat(ts) {
  * 比例没配置时返回 love = null —— 页面显示「比例待配置」，不猜一个好看的数：
  * 一个猜出来的「约赚 320」在配置落地后变成 180，比不显示更伤信任。
  */
-function shareGoodsOf(d, self, limit) {
+function estimateShareLove(d, self, g) {
   const sc = require('./settlementConfig');
   const lv = require('./loveValue');
-  const rules = require('./rules');
   const inviterUserId = Number((self && self.inviterUserId) || 0);
-  const cap = Number(limit) > 0 ? Number(limit) : 4;
-  const out = [];
+  const sku = (g.skus || [])[0] || null;
+  const priceFen = sharePriceFenOf(g);
+  const eff = sc.effective(d, {
+    categoryKey: g.categoryKey,
+    skuId: sku ? sku.skuId : null,
+  });
+  const poolBp = Number(eff.config.commissionPoolRateBp);
+  const refBp = Number(eff.config.referrerRateBp) || 0;
+  const loveRate = Number(eff.config.loveRate) || 0;
 
-  const list = (d.goods || []).filter(function (g) {
-    // 售罄即停止分发（与列表/详情/下单三处同源判定），不给分享入口
+  let love = null;
+  if (priceFen > 0 && poolBp > 0 && loveRate > 0) {
+    const poolFen = Math.round(priceFen * poolBp / 10000);
+    // 与真实记账同一套拆分（splitPoolFen）：本人份额按 selfShareRateBp 正算、残差归本人。
+    // 这里若写「池 − 上级」也能凑出同样的数字，但两套算法并存迟早会走岔
+    const selfBpNum = Number(eff.config.selfShareRateBp);
+    const myBp = Number.isFinite(selfBpNum) ? selfBpNum : 10000 - refBp;
+    const row = splitPoolFen(poolFen, refBp, myBp, !!inviterUserId);
+    love = lv.loveOfFen(row.self, loveRate);
+  }
+  return { priceFen: priceFen, love: love, poolBp: poolBp };
+}
+
+/** 选品卡片视图：精选与货架共用同一套字段，避免两处各长一样 */
+function shareGoodsView(d, self, g) {
+  const est = estimateShareLove(d, self, g);
+  return {
+    goodsId: g.goodsId,
+    name: g.name,
+    mainImage: g.mainImage,
+    farmerId: Number(g.farmerId || 0),
+    farmerName: g.farmerName || '',
+    categoryKey: g.categoryKey || '',
+    soldCount: Number(g.soldCount || 0),
+    priceFen: est.priceFen,
+    priceText: (est.priceFen / 100).toFixed(2),
+    love: est.love,
+    loveText: est.love === null ? '' : String(est.love),
+    // 让我知道这个估算是在什么比例下调出来的
+    poolRateText: est.poolBp > 0 ? (est.poolBp / 100).toFixed(2).replace(/\.?0+$/, '') + '%' : '',
+  };
+}
+
+/** 小摊「去分享」精选：卖得最好的 N 件（全量入口是下面的选品货架） */
+function shareGoodsOf(d, self, limit) {
+  const rules = require('./rules');
+  const cap = Number(limit) > 0 ? Number(limit) : 4;
+  return (d.goods || [])
+    .filter(function (g) { return Number(g.status) === 1 && !rules.isSoldOut(d, g.goodsId); })
+    .sort(function (a, b) { return Number(b.soldCount || 0) - Number(a.soldCount || 0); })
+    .slice(0, cap)
+    .map(function (g) { return shareGoodsView(d, self, g); });
+}
+
+/**
+ * 选品货架（分页 + 组合筛选）
+ *
+ * 为什么不是「一次返回全部」：商品上千件时前端罗列等于让用户盲滑 250 屏。
+ * 服务端只做「收窄 + 排序」，前端每次拿 20 条结果页。
+ *
+ * 契约：
+ *   keyword               商品名 / 农户名模糊匹配
+ *   farmerId              只看某位农户的货（本平台的主要选品维度）
+ *   categoryKey           分类
+ *   priceMin / priceMax   价格区间（元；0 或空 = 不限）
+ *   sort                  love_desc(默认) | sales | price_asc | price_desc | new
+ *   pageNum / pageSize    页号 / 每页条数（1~50，默认 20）
+ *
+ * 成本：每件算一次回馈估算（配置层内存查表），单页排序 O(n log n)；
+ * 1000 件量级在 10ms 级，真到 1 万件再上预计算，别提前优化。
+ */
+function shareGoodsPage(d, self, q) {
+  const rules = require('./rules');
+  const query = q || {};
+  const pageNum = Math.max(1, Number(query.pageNum) || 1);
+  const pageSize = Math.min(50, Math.max(1, Number(query.pageSize) || 20));
+  const kw = String(query.keyword || '').trim().toLowerCase();
+  const farmerId = Number(query.farmerId || 0);
+  const categoryKey = String(query.categoryKey || '');
+  const priceMin = Number(query.priceMin) > 0 ? Math.round(Number(query.priceMin) * 100) : 0;
+  const priceMax = Number(query.priceMax) > 0 ? Math.round(Number(query.priceMax) * 100) : 0;
+  const SORTS = ['love_desc', 'sales', 'price_asc', 'price_desc', 'new'];
+  const sort = SORTS.indexOf(String(query.sort || '')) > -1 ? String(query.sort) : 'love_desc';
+
+  // 底池：在售且未售罄（售罄不给分享入口，与列表/详情/下单三处同源）
+  const onSale = (d.goods || []).filter(function (g) {
     return Number(g.status) === 1 && !rules.isSoldOut(d, g.goodsId);
-  }).sort(function (a, b) {
-    return Number(b.soldCount || 0) - Number(a.soldCount || 0);
   });
 
-  for (let i = 0; i < list.length && out.length < cap; i++) {
-    const g = list[i];
-    const sku = (g.skus || [])[0] || null;
-    const priceFen = Number((sku && sku.price) || g.price || 0);
-    const eff = sc.effective(d, {
-      categoryKey: g.categoryKey,
-      skuId: sku ? sku.skuId : null,
-    });
-    const poolBp = Number(eff.config.commissionPoolRateBp);
-    const refBp = Number(eff.config.referrerRateBp) || 0;
-    const loveRate = Number(eff.config.loveRate) || 0;
+  // 分面用底池算，不受当前筛选影响 —— 否则选了农户 A 之后农户条只剩 A，
+  // 用户没法换人，这是选品货架最典型的死路
+  const farmerCount = {};
+  const catCount = {};
+  onSale.forEach(function (g) {
+    const fid = Number(g.farmerId || 0);
+    farmerCount[fid] = (farmerCount[fid] || 0) + 1;
+    const ck = g.categoryKey || '';
+    catCount[ck] = (catCount[ck] || 0) + 1;
+  });
 
-    let love = null;
-    if (priceFen > 0 && poolBp > 0 && loveRate > 0) {
-      const poolFen = Math.round(priceFen * poolBp / 10000);
-      // 与真实记账同一套拆分（splitPoolFen）：本人份额按 selfShareRateBp 正算、残差归本人。
-      // 这里若写「池 − 上级」也能凑出同样的数字，但两套算法并存迟早会走岔
-      const selfBpNum = Number(eff.config.selfShareRateBp);
-      const myBp = Number.isFinite(selfBpNum) ? selfBpNum : 10000 - refBp;
-      const row = splitPoolFen(poolFen, refBp, myBp, !!inviterUserId);
-      love = lv.loveOfFen(row.self, loveRate);
-    }
-
-    out.push({
-      goodsId: g.goodsId,
-      name: g.name,
-      mainImage: g.mainImage,
-      farmerName: g.farmerName || '',
-      priceFen: priceFen,
-      priceText: (priceFen / 100).toFixed(2),
-      love: love,
-      loveText: love === null ? '' : String(love),
-      // 让我知道这个估算是在什么比例下调出来的
-      poolRateText: poolBp > 0 ? (poolBp / 100).toFixed(2).replace(/\.?0+$/, '') + '%' : '',
+  let list = onSale;
+  if (farmerId) list = list.filter(function (g) { return Number(g.farmerId) === farmerId; });
+  if (categoryKey) list = list.filter(function (g) { return String(g.categoryKey || '') === categoryKey; });
+  if (kw) {
+    list = list.filter(function (g) {
+      const hay = (String(g.name || '') + ' ' + String(g.farmerName || '')).toLowerCase();
+      return hay.indexOf(kw) > -1;
     });
   }
-  return out;
+  if (priceMin || priceMax) {
+    list = list.filter(function (g) {
+      const p = sharePriceFenOf(g);
+      if (priceMin && p < priceMin) return false;
+      if (priceMax && p > priceMax) return false;
+      return true;
+    });
+  }
+
+  const items = list.map(function (g) { return shareGoodsView(d, self, g); });
+
+  if (sort === 'sales') items.sort(function (a, b) { return Number(b.soldCount || 0) - Number(a.soldCount || 0); });
+  else if (sort === 'price_asc') items.sort(function (a, b) { return a.priceFen - b.priceFen; });
+  else if (sort === 'price_desc') items.sort(function (a, b) { return b.priceFen - a.priceFen; });
+  else if (sort === 'new') items.sort(function (a, b) { return Number(b.goodsId) - Number(a.goodsId); });
+  else {
+    items.sort(function (a, b) {
+      // 未配置比例的商品（love = null）永远排最后：不能把 null 当 0 再靠后，
+      // 也不能当大数顶到最前 —— 它不是一个「赚得少」，而是「算不出来」
+      const av = a.love === null ? -1 : Number(a.love);
+      const bv = b.love === null ? -1 : Number(b.love);
+      if (av !== bv) return bv - av;
+      return Number(b.soldCount || 0) - Number(a.soldCount || 0);
+    });
+  }
+
+  const total = items.length;
+  const start = (pageNum - 1) * pageSize;
+
+  // 分面只在第 1 页下发：翻页时重发纯属浪费流量
+  const farmers = pageNum === 1
+    ? (d.farmers || [])
+        .filter(function (f) { return farmerCount[Number(f.farmerId)] > 0; })
+        .map(function (f) {
+          const n = String(f.name || '');
+          return {
+            farmerId: Number(f.farmerId),
+            name: n,
+            initial: n ? Array.from(n)[0] : '农',
+            goodsCount: farmerCount[Number(f.farmerId)],
+          };
+        })
+        .sort(function (a, b) { return b.goodsCount - a.goodsCount; })
+    : [];
+
+  const categories = pageNum === 1
+    ? (d.categories || [])
+        .filter(function (c) { return catCount[c.categoryKey] > 0; })
+        .sort(function (a, b) { return Number(a.sort || 0) - Number(b.sort || 0); })
+        .map(function (c) {
+          return { categoryKey: c.categoryKey, name: c.name, goodsCount: catCount[c.categoryKey] || 0 };
+        })
+    : [];
+
+  return {
+    list: items.slice(start, start + pageSize),
+    total: total,
+    pageNum: pageNum,
+    pageSize: pageSize,
+    hasMore: start + pageSize < total,
+    sort: sort,
+    /**
+     * 回馈比例没配置时，所有 love 都是 null，love_desc 实际退化成「按销量」。
+     * 前端据此把排序标签改成「销量」并给一句解释 —— 挂个「回馈优先」却按销量排，
+     * 用户看不出区别，只会觉得排序是假的。
+     */
+    loveRankAvailable: items.some(function (g) { return g.love !== null; }),
+    filters: {
+      keyword: String(query.keyword || ''),
+      farmerId: farmerId,
+      categoryKey: categoryKey,
+      priceMin: Number(query.priceMin) > 0 ? Number(query.priceMin) : 0,
+      priceMax: Number(query.priceMax) > 0 ? Number(query.priceMax) : 0,
+    },
+    farmers: farmers,
+    categories: categories,
+  };
 }
 
 module.exports = {
@@ -599,4 +743,6 @@ module.exports = {
   commissionView: commissionView,
   summaryOf: summaryOf,
   shareGoodsOf: shareGoodsOf,
+  shareGoodsPage: shareGoodsPage,
+  estimateShareLove: estimateShareLove,
 };

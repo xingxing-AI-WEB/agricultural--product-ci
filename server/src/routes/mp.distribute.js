@@ -2,6 +2,7 @@
  * M4 · C 端一级分销（只记账）
  *
  *   GET  /api/mp/distribute/me       我的分销身份 + 邀请码 + 佣金汇总
+ *   GET  /api/mp/distribute/share-goods  选品货架（分页 + 筛选，商品上千件时的唯一入口）
  *   GET  /api/mp/distribute/invites  我邀请的人（脱敏）
  *   GET  /api/mp/distribute/records  我的佣金流水
  *   POST /api/mp/distribute/bind     绑定邀请码（一级，永久）
@@ -148,6 +149,20 @@ module.exports = {
           note: '推荐关系只有一层：你直接推荐的人成交，回馈归你；他们再推荐的人，与你无关。',
         },
       };
+    },
+  },
+
+  /**
+   * 选品货架（分页 + 组合筛选）
+   *
+   * 商品上千件时前端不可能一次拉全量，这里按 keyword / farmerId / categoryKey /
+   * priceMin / priceMax / sort 收窄，一次 20 条。参数与排序口径见
+   * distribute.shareGoodsPage 的注释。
+   */
+  'GET /api/mp/distribute/share-goods': {
+    auth: 'mp',
+    handle: function (ctx) {
+      return distribute.shareGoodsPage(ctx.d, distribute.ensureDistributor(ctx), ctx.q);
     },
   },
 

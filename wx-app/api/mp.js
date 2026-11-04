@@ -253,6 +253,13 @@ module.exports = {
   getDistributeInvites: function () {
     return http.get('/api/mp/distribute/invites');
   },
+  /**
+   * 选品货架：分页 + 组合筛选（keyword / farmerId / categoryKey / priceMin / priceMax / sort）
+   * 商品上千件时「去分享」的全量入口；精选位（/distribute/me 的 shareGoods）只是首屏引子
+   */
+  getShareGoods: function (params) {
+    return http.get('/api/mp/distribute/share-goods', params);
+  },
   /** 我的佣金流水（status: 0 冻结中 / 1 已解冻 / 3 已失效） */
   getDistributeRecords: function (params) {
     return http.get('/api/mp/distribute/records', params);

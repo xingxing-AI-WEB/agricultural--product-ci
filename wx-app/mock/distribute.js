@@ -308,52 +308,174 @@ function summaryOf(d, userId) {
 }
 
 /**
- * 「去分享」选品：在售商品 + 成交约可得爱心值
+ * 单件商品的分享视图（shareGoodsOf / shareGoodsPage 共用）。
+ * 字段与后端 distribute.shareGoodsView 同构：farmerId / categoryKey / soldCount
+ * 是选品货架筛选和排序要用的，精选位用不到但带上不亏（同一结构两处复用，不会走岔）。
+ */
+function shareGoodsView(d, self, g) {
+  const LOVE = require('./love');
+  const inviterUserId = Number((self && self.inviterUserId) || 0);
+  const sku = (g.skus || [])[0] || null;
+  const priceFen = Number((sku && sku.price) || g.price || 0);
+  const c = SET.cfg();
+  const poolBp = Number(SET.poolRateBp());
+  const refBp = Number(c.referrerRateBp) || 0;
+  const loveRate = Number(SET.loveRate()) || 0;
+
+  let love = null;
+  if (priceFen > 0 && poolBp > 0 && loveRate > 0) {
+    const poolFen = Math.round(priceFen * poolBp / 10000);
+    const upFen = inviterUserId ? Math.round(poolFen * refBp / 10000) : 0;
+    love = LOVE.loveOfFen(poolFen - upFen, loveRate);
+  }
+
+  return {
+    goodsId: g.goodsId,
+    name: g.name,
+    mainImage: g.mainImage,
+    farmerId: Number(g.farmerId || 0),
+    farmerName: g.farmerName || '',
+    categoryKey: g.categoryKey || '',
+    soldCount: Number(g.soldCount || 0),
+    priceFen: priceFen,
+    priceText: (priceFen / 100).toFixed(2),
+    love: love,
+    loveText: love === null ? '' : String(love),
+    poolRateText: poolBp > 0 ? (poolBp / 100).toFixed(2).replace(/\.?0+$/, '') + '%' : '',
+  };
+}
+
+/**
+ * 「去分享」精选：卖得最好的 N 件（全量入口是下面的选品货架）
  *
  * 与后端 shareGoodsOf 同口径：行实付 × 佣金池比例（三层就近）→ 扣掉推荐人那份 → 折爱心值。
  * 比例没配置时 love = null，页面显示「比例待配置」，不猜一个数。
  */
 function shareGoodsOf(d, self, limit) {
-  const LOVE = require('./love');
-  const inviterUserId = Number((self && self.inviterUserId) || 0);
   const cap = Number(limit) > 0 ? Number(limit) : 4;
-  const out = [];
 
-  const list = (d.goods || []).filter(function (g) {
+  return (d.goods || []).filter(function (g) {
     return Number(g.status) === 1 && !isSoldOut(d, g.goodsId);
   }).sort(function (a, b) {
     return Number(b.soldCount || 0) - Number(a.soldCount || 0);
+  }).slice(0, cap).map(function (g) {
+    return shareGoodsView(d, self, g);
+  });
+}
+
+/**
+ * 选品货架（分页 + 组合筛选）—— 与后端 distribute.shareGoodsPage 同契约。
+ *
+ * query: keyword / farmerId / categoryKey / priceMin / priceMax(元) /
+ *        sort(love_desc|sales|price_asc|price_desc|new) / pageNum / pageSize
+ * 返回: { list, total, pageNum, pageSize, hasMore, sort, filters, farmers[], categories[] }
+ * 分面（farmers/categories）只看底池、不受当前筛选影响，且只在第 1 页下发 —— 与后端一致。
+ */
+function shareGoodsPage(d, self, q) {
+  const query = q || {};
+  const pageNum = Math.max(1, Number(query.pageNum) || 1);
+  const pageSize = Math.min(50, Math.max(1, Number(query.pageSize) || 20));
+  const kw = String(query.keyword || '').trim().toLowerCase();
+  const farmerId = Number(query.farmerId || 0);
+  const categoryKey = String(query.categoryKey || '');
+  const priceMin = Number(query.priceMin) > 0 ? Math.round(Number(query.priceMin) * 100) : 0;
+  const priceMax = Number(query.priceMax) > 0 ? Math.round(Number(query.priceMax) * 100) : 0;
+  const SORTS = ['love_desc', 'sales', 'price_asc', 'price_desc', 'new'];
+  const sort = SORTS.indexOf(String(query.sort || '')) > -1 ? String(query.sort) : 'love_desc';
+
+  const onSale = (d.goods || []).filter(function (g) {
+    return Number(g.status) === 1 && !isSoldOut(d, g.goodsId);
   });
 
-  for (let i = 0; i < list.length && out.length < cap; i++) {
-    const g = list[i];
-    const sku = (g.skus || [])[0] || null;
-    const priceFen = Number((sku && sku.price) || g.price || 0);
-    const c = SET.cfg();
-    const poolBp = Number(SET.poolRateBp());
-    const refBp = Number(c.referrerRateBp) || 0;
-    const loveRate = Number(SET.loveRate()) || 0;
+  // 分面用底池统计：选了农户 A 之后还得能换到农户 B
+  const farmerCount = {};
+  const catCount = {};
+  onSale.forEach(function (g) {
+    const fid = Number(g.farmerId || 0);
+    farmerCount[fid] = (farmerCount[fid] || 0) + 1;
+    const ck = g.categoryKey || '';
+    catCount[ck] = (catCount[ck] || 0) + 1;
+  });
 
-    let love = null;
-    if (priceFen > 0 && poolBp > 0 && loveRate > 0) {
-      const poolFen = Math.round(priceFen * poolBp / 10000);
-      const upFen = inviterUserId ? Math.round(poolFen * refBp / 10000) : 0;
-      love = LOVE.loveOfFen(poolFen - upFen, loveRate);
-    }
-
-    out.push({
-      goodsId: g.goodsId,
-      name: g.name,
-      mainImage: g.mainImage,
-      farmerName: g.farmerName || '',
-      priceFen: priceFen,
-      priceText: (priceFen / 100).toFixed(2),
-      love: love,
-      loveText: love === null ? '' : String(love),
-      poolRateText: poolBp > 0 ? (poolBp / 100).toFixed(2).replace(/\.?0+$/, '') + '%' : '',
+  let list = onSale;
+  if (farmerId) list = list.filter(function (g) { return Number(g.farmerId) === farmerId; });
+  if (categoryKey) list = list.filter(function (g) { return String(g.categoryKey || '') === categoryKey; });
+  if (kw) {
+    list = list.filter(function (g) {
+      const hay = (String(g.name || '') + ' ' + String(g.farmerName || '')).toLowerCase();
+      return hay.indexOf(kw) > -1;
     });
   }
-  return out;
+  if (priceMin || priceMax) {
+    list = list.filter(function (g) {
+      const sku = (g.skus || [])[0] || null;
+      const p = Number((sku && sku.price) || g.price || 0);
+      if (priceMin && p < priceMin) return false;
+      if (priceMax && p > priceMax) return false;
+      return true;
+    });
+  }
+
+  const items = list.map(function (g) { return shareGoodsView(d, self, g); });
+
+  if (sort === 'sales') items.sort(function (a, b) { return b.soldCount - a.soldCount; });
+  else if (sort === 'price_asc') items.sort(function (a, b) { return a.priceFen - b.priceFen; });
+  else if (sort === 'price_desc') items.sort(function (a, b) { return b.priceFen - a.priceFen; });
+  else if (sort === 'new') items.sort(function (a, b) { return Number(b.goodsId) - Number(a.goodsId); });
+  else {
+    items.sort(function (a, b) {
+      // 未配置比例的（love=null）排最后：它是「算不出来」，不是「赚得少」
+      const av = a.love === null ? -1 : Number(a.love);
+      const bv = b.love === null ? -1 : Number(b.love);
+      if (av !== bv) return bv - av;
+      return b.soldCount - a.soldCount;
+    });
+  }
+
+  const total = items.length;
+  const start = (pageNum - 1) * pageSize;
+
+  const farmers = pageNum === 1
+    ? (d.farmers || [])
+        .filter(function (f) { return farmerCount[Number(f.farmerId)] > 0; })
+        .map(function (f) {
+          const n = String(f.name || '');
+          return {
+            farmerId: Number(f.farmerId),
+            name: n,
+            initial: n ? Array.from(n)[0] : '农',
+            goodsCount: farmerCount[Number(f.farmerId)],
+          };
+        })
+        .sort(function (a, b) { return b.goodsCount - a.goodsCount; })
+    : [];
+
+  const categories = pageNum === 1
+    ? (d.categories || [])
+        .filter(function (c) { return catCount[c.categoryKey] > 0; })
+        .sort(function (a, b) { return Number(a.sort || 0) - Number(b.sort || 0); })
+        .map(function (c) {
+          return { categoryKey: c.categoryKey, name: c.name, goodsCount: catCount[c.categoryKey] || 0 };
+        })
+    : [];
+
+  return {
+    list: items.slice(start, start + pageSize),
+    total: total,
+    pageNum: pageNum,
+    pageSize: pageSize,
+    hasMore: start + pageSize < total,
+    sort: sort,
+    filters: {
+      keyword: kw,
+      farmerId: farmerId,
+      categoryKey: categoryKey,
+      priceMin: priceMin ? priceMin / 100 : 0,
+      priceMax: priceMax ? priceMax / 100 : 0,
+    },
+    farmers: farmers,
+    categories: categories,
+  };
 }
 
 /** 是否售罄（全部 SKU 无货）—— 与后端 rules.isSoldOut 同口径 */
@@ -381,5 +503,6 @@ module.exports = {
   isSelfBuy: isSelfBuy,
   selfBuyQuote: selfBuyQuote,
   shareGoodsOf: shareGoodsOf,
+  shareGoodsPage: shareGoodsPage,
   isSoldOut: isSoldOut,
 };

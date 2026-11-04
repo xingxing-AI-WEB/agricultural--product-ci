@@ -165,28 +165,214 @@
   color: #A8A294;
 }
 
-/* ---------- 去分享（两列卡片网格，2026-11-03 改版） ---------- */
-.st-good-grid {
+/* ---------- 去分享 · 选品货架（商品上千件的全量入口，2026-11-04） ---------- */
+
+/* 货架分节内边距收紧：工具条要吸顶，视觉上要与页面流断开 */
+.st-shelf {
+  position: relative;
+  padding-bottom: 10rpx;
+}
+
+/* 工具条：sticky 吸在自定义导航底下（top 由 js 按 navTotalHeight 下发） */
+.st-bar {
+  position: sticky;
+  z-index: 20;
+  margin: -27rpx -27rpx 0;
+  margin-top: -6rpx;
+  padding: 18rpx 27rpx 16rpx;
+  background: #fff;
+  border-bottom: 1rpx solid #F3EFE7;
+  border-radius: 27rpx 27rpx 0 0;
+}
+.st-search {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  height: 64rpx;
+  padding: 0 20rpx;
+  background: #F6F3EC;
+  border-radius: 999rpx;
+}
+.st-search-ic {
+  width: 28rpx;
+  height: 28rpx;
+  flex: 0 0 auto;
+}
+.st-search-input {
+  flex: 1;
+  height: 64rpx;
+  font-size: 25rpx;
+  color: #2B2A26;
+}
+.st-search-ph {
+  color: #A8A294;
+}
+.st-search-clear {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40rpx;
+  height: 40rpx;
+  border-radius: 50%;
+  background: #E7E2D7;
+  flex: 0 0 auto;
+}
+.st-search-clear-ic {
+  width: 22rpx;
+  height: 22rpx;
+}
+
+.st-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  margin-top: 16rpx;
+}
+.st-chips {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+.st-chip {
+  display: inline-block;
+  padding: 10rpx 24rpx;
+  margin-right: 12rpx;
+  font-size: 24rpx;
+  color: #6F6A5E;
+  background: #F6F3EC;
+  border-radius: 999rpx;
+}
+.st-chip.is-on {
+  color: #4F6B58;
+  font-weight: 600;
+  background: #E9EFE9;
+}
+.st-bar-ops {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex: 0 0 auto;
+}
+.st-op {
+  position: relative;
+  padding: 10rpx 20rpx;
+  font-size: 24rpx;
+  color: #6F6A5E;
+  background: #F6F3EC;
+  border-radius: 999rpx;
+}
+.st-op.is-on {
+  color: #4F6B58;
+  font-weight: 600;
+  background: #E9EFE9;
+}
+.st-op-dot {
+  position: absolute;
+  top: 8rpx;
+  right: 8rpx;
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 50%;
+  background: #B4802A;
+}
+
+/* 农户横滑：卖货人先想「帮谁卖」，再挑货 */
+.st-farmers {
+  margin-top: 16rpx;
+  white-space: nowrap;
+}
+.st-farmer {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 8rpx 18rpx 8rpx 8rpx;
+  margin-right: 14rpx;
+  background: #FDFBF6;
+  border: 1rpx solid #F3EFE7;
+  border-radius: 999rpx;
+}
+.st-farmer.is-on {
+  background: #E9EFE9;
+  border-color: #CDDCD1;
+}
+.st-farmer-av {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 50%;
+  background: #DCE5DE;
+  color: #4F6B58;
+  font-size: 22rpx;
+  font-weight: 600;
+  flex: 0 0 auto;
+}
+.st-farmer-av.is-all {
+  background: #4F6B58;
+  color: #fff;
+}
+.st-farmer.is-on .st-farmer-av {
+  background: #4F6B58;
+  color: #fff;
+}
+.st-farmer-n {
+  font-size: 23rpx;
+  color: #2B2A26;
+  max-width: 180rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.st-farmer-c {
+  font-size: 20rpx;
+  color: #A8A294;
+}
+
+/* 双列卡片网格 */
+.st-ggrid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 20rpx;
 }
-.st-good {
+.st-g {
   display: flex;
   flex-direction: column;
-  padding: 18rpx;
+  padding: 16rpx;
   background: #FDFBF6;
   border: 1rpx solid #F3EFE7;
   border-radius: 20rpx;
+  overflow: hidden;
 }
-.st-good-img {
+.st-g-imgwrap {
+  position: relative;
+}
+.st-g-img {
   width: 100%;
   height: 250rpx;
   border-radius: 14rpx;
   background: #EFEAE0;
   flex: 0 0 auto;
 }
-.st-good-n {
+/* 右上角分享钮：不占卡片正文一行，一屏能多放一件货 */
+.st-g-poster {
+  position: absolute;
+  right: 12rpx;
+  bottom: 12rpx;
+  margin: 0;
+  padding: 0 22rpx;
+  height: 52rpx;
+  line-height: 52rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #fff;
+  background: rgba(79, 107, 88, 0.92);
+  border-radius: 999rpx;
+  border: 0;
+}
+.st-g-poster::after {
+  border: 0;
+}
+.st-g-n {
   margin-top: 14rpx;
   font-size: 26rpx;
   font-weight: 600;
@@ -197,38 +383,192 @@
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
-.st-good-d {
+.st-g-f {
+  margin-top: 4rpx;
+  font-size: 21rpx;
+  color: #8C897F;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.st-g-d {
   display: flex;
   align-items: baseline;
-  gap: 14rpx;
-  margin-top: 8rpx;
+  justify-content: space-between;
+  gap: 10rpx;
+  margin-top: 10rpx;
   font-size: 21rpx;
 }
-.st-good-price {
-  color: #8C897F;
+.st-g-price {
+  color: #2B2A26;
+  font-size: 26rpx;
+  font-weight: 700;
+  flex: 0 0 auto;
 }
-.st-good-love {
+.st-g-love {
   color: #B4802A;
   font-weight: 600;
+  text-align: right;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.st-good-love.is-pending {
+.st-g-love.is-pending {
   color: #A8A294;
   font-weight: 400;
 }
-.st-good-btn {
-  margin: 16rpx 0 0;
-  width: 100%;
-  height: 64rpx;
-  line-height: 64rpx;
-  font-size: 24rpx;
+
+/* 单列列表：图左文右，信息一行摊开，比价更舒服 */
+.st-glist {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+.st-g.is-row {
+  flex-direction: row;
+  gap: 20rpx;
+}
+.st-g.is-row .st-g-img {
+  width: 200rpx;
+  height: 200rpx;
+}
+.st-g-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.st-g.is-row .st-g-n {
+  margin-top: 4rpx;
+}
+.st-g.is-row .st-g-d {
+  margin-top: auto;
+}
+.st-g-poster2 {
+  margin: 12rpx 0 0;
+  padding: 0;
+  width: 220rpx;
+  height: 56rpx;
+  line-height: 56rpx;
+  font-size: 23rpx;
   font-weight: 600;
   color: #4F6B58;
   background: #E9EFE9;
   border-radius: 999rpx;
   border: 0;
+  align-self: flex-end;
 }
-.st-good-btn::after {
+.st-g-poster2::after {
   border: 0;
+}
+
+.st-more {
+  padding: 24rpx 0 10rpx;
+  text-align: center;
+  font-size: 22rpx;
+  color: #A8A294;
+}
+
+/* ---------- 筛选抽屉 ---------- */
+.st-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(38, 35, 30, 0.45);
+}
+.st-drawer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 30rpx 30rpx calc(30rpx + env(safe-area-inset-bottom));
+  background: #fff;
+  border-radius: 30rpx 30rpx 0 0;
+}
+.st-drawer-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 22rpx;
+}
+.st-drawer-t {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #2B2A26;
+}
+.st-drawer-x {
+  width: 32rpx;
+  height: 32rpx;
+}
+.st-drawer-lb {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #6F6A5E;
+  margin-bottom: 14rpx;
+}
+.st-drawer-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14rpx;
+  margin-bottom: 22rpx;
+}
+.st-dchip {
+  padding: 12rpx 26rpx;
+  font-size: 24rpx;
+  color: #6F6A5E;
+  background: #F6F3EC;
+  border-radius: 999rpx;
+}
+.st-dchip.is-on {
+  color: #4F6B58;
+  font-weight: 600;
+  background: #E9EFE9;
+}
+.st-drawer-range {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  margin-bottom: 26rpx;
+}
+.st-drawer-input {
+  flex: 1;
+  height: 68rpx;
+  padding: 0 20rpx;
+  font-size: 25rpx;
+  color: #2B2A26;
+  background: #F6F3EC;
+  border-radius: 14rpx;
+}
+.st-drawer-sep {
+  color: #A8A294;
+  font-size: 24rpx;
+}
+.st-drawer-unit {
+  font-size: 23rpx;
+  color: #8C897F;
+}
+.st-drawer-btns {
+  display: flex;
+  gap: 18rpx;
+  margin-top: 6rpx;
+}
+.st-drawer-btn {
+  flex: 1;
+  height: 78rpx;
+  line-height: 78rpx;
+  text-align: center;
+  font-size: 27rpx;
+  font-weight: 600;
+  border-radius: 999rpx;
+}
+.st-drawer-btn.is-ghost {
+  color: #6F6A5E;
+  background: #F6F3EC;
+}
+.st-drawer-btn.is-primary {
+  color: #fff;
+  background: #4F6B58;
 }
 
 /* ---------- 回馈构成 ---------- */

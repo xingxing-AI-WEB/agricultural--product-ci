@@ -1282,6 +1282,14 @@ const routes = {
     });
   },
 
+  /** 选品货架：分页 + 筛选（商品上千件时的全量入口，精选位只有 4 件） */
+  'GET /api/mp/distribute/share-goods': function (q) {
+    sweep();
+    const d = load();
+    const self = DIST.ensureDistributor(d);
+    return ok(DIST.shareGoodsPage(d, self, q));
+  },
+
   'GET /api/mp/distribute/invites': function () {
     sweep();
     const d = load();
@@ -2157,7 +2165,7 @@ function careCarersOf(d, farmerId, limit, viewerId) {
 
 function careSummaryOf(d, farmerId, userId) {
   if (!farmerId) {
-    return { farmerId: 0, careTotal: 0, careCount: 0, myTotal: 0, caredToday: false, followed: false };
+    return { farmerId: 0, careTotal: 0, careCount: 0, myTotal: 0, myRank: 0, caredToday: false, followed: false };
   }
   const today = _careShanghaiDate(Date.now());
   const mine = _careLogsOf(d).filter(function (x) {
@@ -2167,7 +2175,8 @@ function careSummaryOf(d, farmerId, userId) {
     return Number(x.userId) === Number(userId) && Number(x.farmerId) === Number(farmerId);
   });
   const stat = _careStats(d, farmerId);
-  // 「你是第 M 位」真实位次：与关爱者列表同口径（最新在前，刚关爱 = 第 1 位）
+  // 「你是第 M 位」= 按首次关爱时间正序（最早第 1 位，刚关爱的排最后）。
+  // 列表是倒序（最新在前），所以正序序号 = 总人数 - 倒序下标；别用下标+1。
   const rankList = careCarersOf(d, farmerId, 50, userId);
   const myIdx = rankList.findIndex(function (x) { return Number(x.userId) === Number(userId); });
   return {
@@ -2175,7 +2184,7 @@ function careSummaryOf(d, farmerId, userId) {
     careTotal: stat.careTotal,
     careCount: stat.careCount,
     myTotal: mine.length,
-    myRank: myIdx >= 0 ? myIdx + 1 : 0,
+    myRank: myIdx >= 0 ? Math.max(1, stat.careTotal - myIdx) : 0,
     caredToday: mine.some(function (x) { return x.careDate === today; }),
     followed: followed,
     // 谁关爱了他：首页故事流和农户主页都读这里
