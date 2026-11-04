@@ -80,6 +80,24 @@
 
   <view wx:elif="{{loading}}" class="fs-card sk" style="height:300rpx;margin:23rpx 27rpx"></view>
 
+  <!--
+    底部操作栏（1104 会议）：一级页的「我来帮 / 分享爱」下沉到这里 ——
+    二级页看完完整介绍，再决定帮 TA / 分享 TA。
+  -->
+  <block wx:if="{{farmer}}">
+    <view class="fs-filler"></view>
+    <view class="fs-bar safe-bottom-bar">
+      <view class="fs-bar-ghost" hover-class="fs-bar-hover" bindtap="onShareTap">
+        <view class="ic ic-heart-green fs-bar-ic"></view>
+        <text>分享爱</text>
+      </view>
+      <view class="fs-bar-primary" hover-class="fs-bar-hover" bindtap="onHelpTap">
+        <text>我来帮</text>
+        <view class="ic ic-handshake-white fs-bar-ic"></view>
+      </view>
+    </view>
+  </block>
+
   <view wx:else class="fs-fail">
     <view class="fs-fail-t">故事加载失败</view>
     <view class="fs-fail-btn" bindtap="onRetry">重新加载</view>

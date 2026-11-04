@@ -128,6 +128,17 @@
           <text>清屏</text>
         </view>
       </view>
+      <!--
+        我有货要卖（1104 会议）：填报入口置于首页显眼位置，一键直达供货表单。
+        放顶部安全区（与清屏按钮同列逻辑），不遮挡画面主体、不与进度条打架。
+      -->
+      <view class="sell-row" catchtap="onSellTap">
+        <view class="sell-btn" hover-class="sell-btn-hover">
+          <view class="sell-ic ic ic-store-white"></view>
+          <text>我有货要卖</text>
+          <view class="sell-arw ic ic-chevron-right-white"></view>
+        </view>
+      </view>
     </view>
 
     <!-- 曝光卡：整卡可点（onExposureTap 里先打点再按 linkType 跳转） -->
@@ -140,9 +151,12 @@
       </view>
     </view>
 
-    <view wx:else class="story-body" catchtap="onStageTap">
-      <view class="story-txt serif">{{current.story}}</view>
-
+    <view wx:else class="story-body" catchtap="onOpenStory">
+      <!--
+        1104 会议（2026-11-04）：一级页极简 —— 大段故事文字遮挡视频，全部下沉二级页；
+        这里只留「店铺名 + 关心」（who 区）。在售件数、残疾类型 chips 一并下沉。
+        整个 story-body 可点进二级页（完整介绍 + 分享 + 我来帮都在那边）。
+      -->
       <view class="story-who {{showWho ? 'on' : ''}}">
         <view class="who-av"></view>
         <text class="who-txt">{{current.name}} · {{current.region}} · 助残农户</text>
@@ -192,9 +206,10 @@
         <view wx:if="{{!care.carersHidden && care.carers.length}}" class="carers-arw ic ic-chevron-right-white"></view>
       </view>
 
-      <view class="story-meta">
-        <text class="meta-chip">在售 {{current.goodsCount}} 件</text>
-        <text wx:if="{{current.disabilityType}}" class="meta-chip">{{current.disabilityType}}</text>
+      <!-- 进入二级页的唯一轻提示：看完整故事 / 帮 TA / 分享，都在二级页 -->
+      <view class="story-more" catchtap="onOpenStory">
+        <text>看 TA 的故事</text>
+        <view class="story-more-arw ic ic-chevron-right-white"></view>
       </view>
     </view>
 
@@ -235,17 +250,10 @@
     </view>
   </view>
 
-  <!-- 两个按钮，仅此两个 -->
-  <view class="acts">
-    <view class="act primary" hover-class="act-hover" bindtap="onHelp">
-      <text>我来帮</text>
-      <view class="act-ic ic ic-handshake-white"></view>
-    </view>
-    <view class="act ghost" hover-class="act-hover" bindtap="onShare">
-      <text>分享爱</text>
-      <view class="act-ic ic ic-heart-white"></view>
-    </view>
-  </view>
+  <!--
+    1104 会议：原「我来帮 / 分享爱」两按钮随文字一起下沉二级页，
+    一级页仅保留店铺名 + 关心，点 story-body 或「看 TA 的故事」进二级页。
+  -->
 
   <!-- 「关爱过 TA 的人」完整列表（点击头像叠放展开） -->
   <view wx:if="{{carersSheet}}" class="sheet-mask" catchtap="onCloseCarers">

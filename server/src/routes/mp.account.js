@@ -40,6 +40,11 @@ module.exports = {
       });
       if (dup) throw bizError(40079, '您已提交过，请等待平台联系（24 小时内勿重复提交）');
       const maxId = (ctx.d.leads || []).reduce(function (m, l) { return Math.max(m, Number(l.id) || 0); }, 0);
+      const rawNote = String(q.note || '').trim();
+      // 1104 会议：小程序端「我家有什么」口语词自动归类（红薯→时令蔬菜）。
+      // 归类结果拼在补充说明开头，运营端线索池零改动即可见；未命中不拼。
+      const categoryTag = String(q.categoryTag || '').trim();
+      const note = categoryTag ? '【系统归类：' + categoryTag + '】' + rawNote : rawNote;
       const row = {
         id: maxId + 1,
         name: name,
@@ -47,7 +52,7 @@ module.exports = {
         region: String(q.region || '').trim(),
         category: String(q.category || '').trim(),
         scale: String(q.scale || '').trim(),
-        note: String(q.note || '').trim(),
+        note: note,
         status: 0,
         followNote: '',
         followTime: '',

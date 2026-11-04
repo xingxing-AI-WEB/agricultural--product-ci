@@ -691,25 +691,23 @@ Page({
     // linkType none：纯品牌曝光，只打点不跳转
   },
 
-  /** 我来帮：去 TA 的店，用一份下单 / 支持表达关爱 */
-  onHelp: function () {
+  /**
+   * 看故事（1104 会议）：进二级页 —— 完整介绍 + 分享 + 我来帮都在那边。
+   * 一级页只留店铺名 + 关心，这是从一级页进二级页的统一入口。
+   */
+  onOpenStory: function () {
     const cur = this.data.current;
-    if (!cur) return;
-    track.track('story_to_help', { farmerId: cur.farmerId }, 'home');
+    if (!cur || cur.cardType === 'exposure' || !cur.farmerId) return;
+    track.track('story_to_detail', { farmerId: cur.farmerId }, 'home');
     wx.navigateTo({ url: '/pages/farmer-story/index?farmerId=' + cur.farmerId });
   },
 
-  /** 分享爱：生成「一起做公益」海报，把这份爱分享给更多人 */
-  onShare: function () {
-    const cur = this.data.current;
-    track.track('story_to_share', { farmerId: cur ? cur.farmerId : 0 }, 'home');
-    // 海报页按 goodsId 取农户信息与主图（2026-11-03：裸跳会报「商品不存在」）
-    const goodsId = (cur && cur.topGoodsId) || 0;
-    if (!goodsId) {
-      wx.showToast({ title: '这条故事暂无可分享的商品', icon: 'none', duration: 2000 });
-      return;
-    }
-    wx.navigateTo({ url: '/pages/poster/index?goodsId=' + goodsId });
+  /**
+   * 我有货要卖（1104 会议）：供货填报入口置于首页显眼位置，一键直达表单。
+   */
+  onSellTap: function () {
+    track.track('home_sell_entry', {}, 'home');
+    wx.navigateTo({ url: '/pages/lead-form/lead-form' });
   },
 
   /* ---------------- 关爱他一下（完整版） ---------------- */

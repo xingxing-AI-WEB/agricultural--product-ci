@@ -413,3 +413,55 @@
   color: #A8A294;
   text-align: center;
 }
+
+/* ---------------- 底部操作栏（1104 会议：我来帮/分享爱 从一级页下沉至此） ---------------- */
+.fs-filler {
+  height: 150rpx; /* 给固定底栏让位，避免商品网格最后一排被压住 */
+}
+.fs-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  gap: 16rpx;
+  padding: 20rpx 28rpx calc(env(safe-area-inset-bottom) + 20rpx);
+  background: rgba(255, 255, 255, 0.96);
+  border-top: 1rpx solid rgba(234, 228, 215, 0.8);
+}
+.fs-bar-ghost {
+  flex: 0 0 32%;
+  height: 88rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid rgba(79, 107, 88, 0.36);
+  background: #fff;
+  color: #26231E;
+  font-size: 28rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+}
+.fs-bar-primary {
+  flex: 1;
+  height: 88rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
+  color: #fff;
+  font-size: 28rpx;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+  box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
+}
+.fs-bar-ic {
+  width: 30rpx;
+  height: 30rpx;
+  flex: 0 0 auto;
+}
+.fs-bar-hover {
+  opacity: 0.82;
+}

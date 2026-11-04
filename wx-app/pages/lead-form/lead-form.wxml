@@ -46,31 +46,31 @@
       </view>
     </picker>
     <view class="lf-row">
-      <text class="lf-lb">经营品类</text>
+      <text class="lf-lb">我家有什么</text>
       <input
         class="lf-input"
         type="text"
         value="{{category}}"
-        placeholder="如：腊肉、蜂蜜、竹编"
+        placeholder="如：我种了红薯，还养了土鸡"
         placeholder-class="lf-ph"
         bindinput="onCategoryInput"
         maxlength="30"
       />
     </view>
     <view class="lf-row">
-      <text class="lf-lb">经营规模</text>
+      <text class="lf-lb">能产多少</text>
       <input
         class="lf-input"
         type="text"
         value="{{scale}}"
-        placeholder="如：种植 30 亩 / 年产 2 万斤"
+        placeholder="如：一年能收两万斤"
         placeholder-class="lf-ph"
         bindinput="onScaleInput"
         maxlength="30"
       />
     </view>
     <view class="lf-row lf-row-top">
-      <text class="lf-lb">补充说明</text>
+      <text class="lf-lb">还想说点什么</text>
       <textarea
         class="lf-textarea"
         value="{{note}}"

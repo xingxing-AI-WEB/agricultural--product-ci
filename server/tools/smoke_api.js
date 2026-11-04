@@ -363,9 +363,12 @@ function waitHealthy(timeoutMs) {
     }), '每条故事都要下发 videoUrl / videoPoster / videoDurationSec');
     assert.ok(storyCards.every(function (s) { return s.videoUrl ? s.videoDurationSec > 0 : s.videoDurationSec === 0; }),
       '没视频就不该有播放时长');
-    assert.ok(storyCards.every(function (s) { return !!s.videoPoster; }),
-      '视频封面留空时要回落到商品主图，否则起播前是一片黑');
-    ok('故事流视频通道：' + storyCards.length + ' 条字段齐备（视频 0 条，如实为空）');
+    // 2026-11-04 口径（8078f5a）：封面不再回落商品主图 —— 视频起播前先显示商品图、
+    // 起播后换成视频会「两段内容对不上」。poster 没配就发空串，前端用起播占位层兜底。
+    // 有视频但确实配了 poster 的，poster 必须与视频同源（非商品图回落），此处只断言字段类型。
+    assert.ok(storyCards.every(function (s) { return typeof s.videoPoster === 'string'; }),
+      'videoPoster 必须下发字符串（空串=未配封面，由前端起播占位层兜底）');
+    ok('故事流视频通道：' + storyCards.length + ' 条字段齐备（poster 未配发空串，与视频同源口径）');
 
     const kpi = await call('GET', '/api/admin/dashboard/kpi', undefined, adminToken);
     assert.ok(kpi.farmerCount > 0 && kpi.charityIncomeTotalFen > 0, '工作台 KPI 应含助残口径');
@@ -667,31 +670,12 @@ function waitHealthy(timeoutMs) {
      * 只有真正落库的字段才算数。
      */
 
-    // 7.1 代理邀请码：列表读回非空、互不重复；新建不与已有撞码
-    const agentPage = await call('GET', '/api/admin/agent/list?pageNum=1&pageSize=50', undefined, adminToken);
-    assert.ok(agentPage.list.length >= 3, '种子应有 3 个代理');
-    const blankCodes = agentPage.list.filter(function (a) { return !a.referralCode; });
-    assert.strictEqual(blankCodes.length, 0,
-      '代理邀请码不能为空（MySQL 漏映射会让整列为空）');
-    const existCodes = agentPage.list.map(function (a) { return a.referralCode; });
-    assert.strictEqual(new Set(existCodes).size, existCodes.length, '已有代理邀请码应互不相同');
-    ok('代理邀请码从库里读回：' + existCodes.join(' / '));
-
-    const agentCreated = await call('POST', '/api/admin/agent/save', {
-      name: '冒烟测试代理', contact: '冒烟', phone: '13900000000',
-      agentLevel: 2, regionCode: '430104', regionName: '岳麓区',
-      commissionRate: 0.02, entryBonusFen: 20000, fulfillBonusFen: 50,
-      depositFen: 1000000, settleCycle: 'T+1',
-    }, adminToken);
-    assert.ok(agentCreated.referralCode, '新建代理应生成邀请码');
-    assert.strictEqual(existCodes.indexOf(agentCreated.referralCode), -1,
-      '新邀请码必须与已有代理不重复（查重依赖从库里读回的历史码）');
-    const agentBack = (await store.readScope()).data.agents.filter(function (a) {
-      return Number(a.agentId) === Number(agentCreated.agentId);
-    })[0];
-    assert.strictEqual(agentBack && agentBack.referralCode, agentCreated.referralCode,
-      '邀请码必须真正落库，不能只活在内存里');
-    ok('新建代理邀请码 ' + agentCreated.referralCode + ' 已落库且不撞码');
+    // 7.1 代理路由停用验证（P1-14，2026-11-04）：代理商端本期下线，
+    // /api/admin/agent/* 应返回 404；恢复 = env 设 XZ_AGENT_ENABLED=1。
+    // 原邀请码落库断言随功能下线移除（代码保留在 routes/admin/agent.js）。
+    const agentDead = await api('GET', '/api/admin/agent/list?pageNum=1&pageSize=50', undefined, adminToken);
+    assert.strictEqual(agentDead.code, 40400, '代理商路由应已停用（P1-14 下线，404）');
+    ok('代理商路由停用确认：/agent/list → 404（XZ_AGENT_ENABLED 默认关）');
 
     // 7.2 平台台账冲正链：reverse_of 必须落库，否则「重复冲正」防护形同虚设
     const ledgerPage = await call('GET', '/api/admin/finance/ledger?pageNum=1&pageSize=50', undefined, adminToken);
