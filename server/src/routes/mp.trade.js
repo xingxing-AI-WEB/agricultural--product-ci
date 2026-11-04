@@ -173,7 +173,11 @@ module.exports = {
     handle: function (ctx) {
       const o = rules.findOrder(ctx.q.orderNo);
       if (!o || o.userId !== ctx.user.userId) throw bizError(40403, '订单不存在');
-      return rules.orderDetail(o, ctx.d);
+      const out = rules.orderDetail(o, ctx.d);
+      // P1-9（2026-11-04）：帮扶可感知 —— 农户收益去向（人人有）+
+      // 推广员本单待解冻回馈（有佣金才给）。买家自己的单不产生爱心值，绝不虚报。
+      out.impact = require('../orderImpact').of(ctx.d, o, ctx.user.userId);
+      return out;
     },
   },
 
@@ -568,8 +572,10 @@ module.exports = {
         triggerEnd: 'MP', operatorId: ctx.user.userId, remark: '用户取消订单',
       });
       o.cancelTime = Date.now();
-      // 释放库存：数据库原子加回
-      return (todo.length ? require('../store').releaseStock(todo) : Promise.resolve()).then(function () {
+      // 释放库存：数据库原子加回，并带 orderNo/reason 走流水唯一键幂等仲裁
+      return (todo.length
+        ? require('../store').releaseStock(todo, { orderNo: o.orderNo, reason: 'cancel' })
+        : Promise.resolve()).then(function () {
         ctx.save();
         return { orderNo: o.orderNo, status: o.status };
       });

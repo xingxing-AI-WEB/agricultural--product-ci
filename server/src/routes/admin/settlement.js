@@ -5,6 +5,7 @@ const rules = require('../../rules');
 const util = require('../../util');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
+const { claim } = require('../../claim');
 
 const STATUS_TEXT = ['待确认', '已确认', '已打款', '已结算'];
 
@@ -16,14 +17,16 @@ const STATUS_TEXT = ['待确认', '已确认', '已打款', '已结算'];
  * 只允许状态向前推进，且不能越过终态 3。
  */
 async function claimSettlement(ctx, s, target) {
-  const store = require('../../store');
-  if (store.driverName !== 'mysql' || typeof store.query !== 'function') return; // JSON 演示库不仲裁
-  const res = await store.query(
-    'UPDATE settlements SET status = ? WHERE settlement_no = ? AND status < 3 AND status < ?',
-    [target, s.settlementNo, target]
-  );
-  const affected = Number((res && (res.affectedRows || res.changedRows)) || 0);
-  if (!affected) throw bizError(40906, '该结算单已被确认或已结算，请刷新');
+  await claim({
+    table: 'settlements',
+    pk: 'settlement_no',
+    id: String(s.settlementNo),
+    // 只允许向前推进，且不越过终态 3
+    expect: 'status < 3 AND status < ' + Number(target),
+    set: { status: Number(target) },
+    conflictCode: 40906,
+    conflictMessage: '该结算单已被确认或已结算，请刷新',
+  });
 }
 
 module.exports = {

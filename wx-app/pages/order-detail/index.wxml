@@ -117,6 +117,13 @@
       </view>
     </view>
 
+    <!-- P1-9 帮扶可感知：本单农户收益去向 +（推广员）待解冻回馈 -->
+    <view wx:if="{{order.impact && order.impact.impactNote}}" class="od-card">
+      <view class="od-title">帮扶去向</view>
+      <view class="od-impact">{{order.impact.impactNote}}</view>
+      <view wx:if="{{order.impact.pendingNote}}" class="od-impact od-impact-love">{{order.impact.pendingNote}}</view>
+    </view>
+
     <!-- 售后信息 -->
     <view wx:if="{{order.refund}}" class="od-card">
       <view class="od-title">

@@ -1,0 +1,114 @@
+# 乡善集 · 本地/单机生产编排
+#
+# 首次部署（顺序很重要，见 docs/运维手册.md）：
+#   1) 复制 server/.env.example 为 server/.env，填好 DB_PASSWORD / XZ_JWT_SECRET 等
+#   2) docker compose up -d db                         # 等 healthy
+#   3) docker compose --profile init run --rm init     # 一次性：建表 + 灌种子（会清库，只跑一次！）
+#   4) docker compose up -d app backup                 # 启动服务与定时备份
+#   5) curl http://127.0.0.1:8080/api/health
+#
+# 后续重启/升级只需 4)，**绝不要**再跑 init。
+# 数据库不映射宿主端口，只有同网络服务可达，减少暴露面。
+
+name: xiangzhu
+
+services:
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    command: >-
+      --character-set-server=utf8mb4
+      --collation-server=utf8mb4_0900_ai_ci
+      --default-time-zone=+08:00
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?请在 server/.env 中设置 DB_PASSWORD}
+      MYSQL_DATABASE: ${DB_NAME:-xiangzhu_youxuan}
+      TZ: Asia/Shanghai
+    volumes:
+      - dbdata:/var/lib/mysql
+      # MySQL 官方 init 机制：仅当数据卷为空时执行一次，建表结构
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # environment 优先于 env_file：容器网络内用服务名 db
+      DB_HOST: db
+      DB_PORT: "3306"
+      PORT: "8080"
+      NODE_ENV: production
+      XZ_STATIC_DIR: /app/admin/dist
+      XZ_DEMO_AUTO_SHIP: "false"
+      XZ_DEMO_AUTO_CERT: "false"
+      XZ_MFA_DEMO_CODE: ""
+      XZ_ALLOW_DEMO_LOGIN: "false"
+    ports:
+      - "${PORT:-8080}:8080"
+    volumes:
+      - ../admin/dist:/app/admin/dist:ro
+      - ./backups:/app/backups
+      - ./data:/app/data
+      - ./logs:/app/logs
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # 定时备份：默认每天 03:00，可用 XZ_BACKUP_CRON / XZ_BACKUP_INTERVAL_HOURS 调整
+  backup:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      XZ_BACKUP_DIR: /app/backups
+      XZ_BACKUP_CRON: ${XZ_BACKUP_CRON:-0 3 * * *}
+      XZ_BACKUP_KEEP: ${XZ_BACKUP_KEEP:-14}
+    volumes:
+      - ./backups:/app/backups
+      - ./logs:/app/logs
+    command: ["node", "tools/ops_backup.js", "--daemon"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # 可选：监控告警常驻进程（不启动也能跑，只是没人盯着）
+  monitor:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # monitor 是独立容器，127.0.0.1 指向自己，必须走服务名 app
+      XZ_MONITOR_URL: http://app:8080/api/health
+      XZ_ALERT_WEBHOOK: ${XZ_ALERT_WEBHOOK:-}
+    volumes:
+      - ./logs:/app/logs
+    command: ["node", "tools/ops_monitor.js", "--daemon"]
+    profiles: ["monitor"]
+    depends_on:
+      app:
+        condition: service_started
+
+  # 首次部署专用：显式 --profile init 才会跑，默认 up 不会启动，避免误清库
+  init:
+    build: .
+    profiles: ["init"]
+    env_file: .env
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+    command: ["node", "tools/setup_mysql.js"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+volumes:
+  dbdata:

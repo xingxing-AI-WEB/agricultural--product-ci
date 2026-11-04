@@ -122,7 +122,8 @@ async function login(account, password) {
     }
     assert.ok(locked.every(function (r) { return r.code !== 0; }), '错误密码应全部失败');
     const sixth = await login('operator', '123456');
-    assert.strictEqual(sixth.code, 40004, '连续 5 次失败后即使密码正确也应被锁定');
+    // P1-11（2026-11-04）：锁定改用专用码 40105，不再与「商品不存在 40004」混用
+    assert.strictEqual(sixth.code, 40105, '连续 5 次失败后即使密码正确也应被锁定（40105）');
     ok('连续 5 次失败 → 账号锁定 15 分钟（' + sixth.message + '）');
 
     // 解锁后应可正常登录（直连驱动层重置锁定状态，模拟管理员解锁）

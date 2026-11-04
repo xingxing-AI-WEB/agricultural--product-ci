@@ -490,6 +490,9 @@ function farmerDetail(f) {
     disabilityType: f.disabilityType,
     businessType: f.businessType,
     incomeTotal: f.incomeTotal,
+    // P1-8（2026-11-04）：详情必须与 list 同口径带 certStatus，否则用户从列表点进
+    // 主页反而看不到「已认证」标识 —— 信任感恰好在关键节点断掉
+    certStatus: f.certStatus,
     story: f.story,
     authNote: '本故事已取得农户本人书面授权后发布',
   };

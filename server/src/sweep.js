@@ -85,7 +85,9 @@ function sweepOrdersAndCert(d, now) {
     if (o.status === 0 && now - o.createTime >= rules.CONST.ORDER_TIMEOUT_MS) {
       // 先落回滚流水再去释放：多个实例同时扫到这一单时，只有先写到的那次真正加库存
       const todo = stockRollback.plan(d, o.orderNo, o.items, 'timeout');
-      if (todo.length) pendingRelease.push(todo);
+      if (todo.length) {
+        pendingRelease.push({ items: todo, meta: { orderNo: o.orderNo, reason: 'timeout' } });
+      }
       orderState.transition({ d: d }, o, orderState.STATUS.CLOSED, {
         triggerEnd: 'SYSTEM', operatorId: 0, remark: '超过 15 分钟未支付，系统自动取消',
       });
@@ -225,7 +227,7 @@ async function sweepOnce() {
         // 超时取消的订单：库存在事务提交后原子释放
         if (result && result.release && result.release.length) {
           for (let i = 0; i < result.release.length; i++) {
-            await store.releaseStock(result.release[i]);
+            await store.releaseStock(result.release[i].items, result.release[i].meta);
           }
         }
         return true;
@@ -239,7 +241,7 @@ async function sweepOnce() {
   const result = await store.runInScope(function () { return sweep(); });
   if (result && result.release && result.release.length) {
     for (let i = 0; i < result.release.length; i++) {
-      await store.releaseStock(result.release[i]);
+      await store.releaseStock(result.release[i].items, result.release[i].meta);
     }
   }
   return true;

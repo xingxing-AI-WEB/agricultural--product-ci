@@ -6,6 +6,7 @@ const rules = require('../../rules');
 const util = require('../../util');
 const distribute = require('../../distribute');
 const orderState = require('../../orderState');
+const store = require('../../store');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
 
@@ -77,14 +78,22 @@ module.exports = {
   'POST /api/admin/order/aftersale/handle': {
     auth: 'admin',
     perm: 'order:order:aftersale',
-    handle: function (ctx) {
+    handle: async function (ctx) {
       const o = scopedOrder(ctx, ctx.q.orderNo);
       if (o.status !== 5) throw bizError(40904, '订单状态已变更，请刷新');
       const result = str(ctx.q.result);
       const before = { status: o.status };
+      /*
+       * 并发保护说明（2026-11-03）：orders 集合在 mysqlStore 的 commit 阶段自带
+       * 乐观锁 CAS（UPDATE ... WHERE version = 读入值），两个运营同时审核时
+       * 后提交者会拿 40905 并整单回滚，不会双写台账 / 双回收爱心值。
+       * 这里**不要**再额外做原子抢占：提前改 version 会让 commit 的 CAS 匹配不上，
+       * 反而把所有审核都打挂（本次排查已踩过这个坑）。
+       */
       // 审核留痕：谁、什么时候审的（出争议时这是唯一证据）
       const auditorId = Number(ctx.admin.adminId || ctx.admin.id || 0);
       const auditAt = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+      let rollbackTodo = [];
       if (result === 'agree') {
         /*
          * 状态迁移走状态机：5 → 6 只在白名单内，写流水 + version 自增。
@@ -159,12 +168,19 @@ module.exports = {
          */
         require('../../settlementEngine').ensureRefundOut(ctx.d, o);
         /*
-         * 库存回滚：本期只做「仅退款」，已发货的不退货所以不回滚；
-         * 未发货就退款（1 → 5 → 6）的必须把库存还回去，否则超卖。
-         * 流水 + 唯一键保证重复审核只回滚一次。
+         * 库存回滚（修复 2026-11-03）：
+         * 本期售后只有「已完成订单的仅退款」（mp/order/refund 要求 status=3），
+         * 货不退回仓库，所以已发货单不回滚库存、也不写回滚流水 —— 这是业务规则，
+         * 不是缺陷。下面这段只兜底「未发货就进入售后」的异常单（当前正常链路不可达，
+         * 但脏数据/未来开放未发货退款时必须有正确行为）。
+         *
+         * 改造前只调 plan() 写流水、丢掉返回值，从不调 releaseStock()：
+         * 结果是「流水说还了 2 件、实际库存一件没加」，且唯一键幂等让这笔永远补不回来，
+         * 账实不符比不回滚更隐蔽。这里与取消链路（mp.trade.js）保持一致：
+         * plan() 去重出 todo → 末尾 await store.releaseStock(todo) 原子加回。
          */
         if (!o.shipTime) {
-          require('../../stockRollback').plan(ctx.d, o.orderNo, o.items, 'refund');
+          rollbackTodo = require('../../stockRollback').plan(ctx.d, o.orderNo, o.items, 'refund');
         }
         adminRules.pushAdminMessage(ctx.d, 'order', '售后已同意并退款', '订单 ' + o.orderNo + ' 已退款给用户', '/order');
         require('../../sweep').pushMessage(ctx.d, 'order', '售后已处理', '订单 ' + o.orderNo + ' 的售后申请已通过，退款将原路返回。');
@@ -192,6 +208,15 @@ module.exports = {
       o.remark = str(ctx.q.remark, o.remark || '');
       adminRules.writeOperationLog(ctx.d, ctx.admin, '订单管理', result === 'agree' ? '售后同意' : '售后驳回',
         o.orderNo, o.orderNo, before, { status: o.status, remark: o.remark });
+      /*
+       * 真正加库存：数据库原子 UPDATE + 流水唯一键幂等仲裁（见 mysqlStore.releaseStock）。
+       * 放在所有内存变更之后，避免业务中途抛错导致「库存加了、订单没变」。
+       * 并发下即使两个请求都跑到这里，只有抢到 stock_rollback_log 唯一键的那个
+       * 会真正加库存，杜绝「加了两次、流水只有一行」。
+       */
+      if (rollbackTodo.length) {
+        await store.releaseStock(rollbackTodo, { orderNo: o.orderNo, reason: 'refund' });
+      }
       ctx.save();
       return adminRules.adminOrderDetail(o, ctx.d);
     },

@@ -1836,7 +1836,22 @@ async function claimStock(items) {
   });
 }
 
-async function releaseStock(items) {
+/**
+ * 归还库存（取消 / 超时 / 退款）。
+ *
+ * meta = { orderNo, reason } 时启用「流水幂等仲裁」：在同一事务里先
+ * INSERT IGNORE 一行 stock_rollback_log，只有真正插进去（affectedRows=1）
+ * 才执行加库存；唯一键 uk_order_goods 冲突说明这单这原因已经回滚过，直接跳过。
+ *
+ * 为什么必须这么做：stockRollback.plan() 写的是**请求级快照**里的流水，靠 commit
+ * 才落库；而本方法直接改数据库、是独立事务。并发下（用户取消 vs 超时扫描、
+ * 两运营同时审核）两个请求各自都看不到对方的流水，会双双 plan 出 todo 并各加
+ * 一次库存 —— 即使 commit 的乐观锁 CAS 挡掉了后提交者，库存也已经被加了两次，
+ * 而流水只有一行 → 账实不符、超卖。把仲裁下沉到数据库唯一键才能根治。
+ *
+ * 不带 meta 时保持旧行为（无条件加），供不需要幂等证据的调用点使用。
+ */
+async function releaseStock(items, meta) {
   const sorted = items.slice().sort(function (a, b) { return String(a.skuId).localeCompare(String(b.skuId)); });
   return withRetry(async function () {
     const conn = await getPool().getConnection();
@@ -1844,6 +1859,15 @@ async function releaseStock(items) {
       await conn.beginTransaction();
       for (let i = 0; i < sorted.length; i++) {
         const it = sorted[i];
+        if (meta && meta.orderNo) {
+          const [ins] = await conn.query(
+            'INSERT IGNORE INTO `stock_rollback_log` ' +
+            '(`order_no`,`goods_id`,`sku_id`,`qty`,`reason`,`created_at`) VALUES (?,?,?,?,?,NOW())',
+            [String(meta.orderNo), Number(it.goodsId || 0), Number(it.skuId || 0),
+              Number(it.qty || 0), String(meta.reason || 'cancel')]
+          );
+          if (!ins || !ins.affectedRows) continue; // 已回滚过：幂等跳过，绝不加第二次
+        }
         await conn.query('UPDATE `skus` SET `stock` = `stock` + ? WHERE `sku_id` = ?', [it.qty, it.skuId]);
         await conn.query('UPDATE `goods` SET `stock` = `stock` + ? WHERE `goods_id` = ?', [it.qty, it.goodsId]);
       }

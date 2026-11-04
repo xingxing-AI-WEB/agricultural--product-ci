@@ -16,12 +16,30 @@ const ADMIN_TTL_MS = 12 * 3600 * 1000;
 
 const WX_APPID = process.env.WX_APPID || '';
 const WX_SECRET = process.env.WX_SECRET || '';
+const isProd = process.env.NODE_ENV === 'production';
+
+/**
+ * 是否允许「演示登录」。
+ *
+ * 没配 appid/secret 时如果还照常发 demo openid，等于任何人都能拿到同一个
+ * 用户身份（甚至伪造）——联调时方便，上线就是事故。
+ * 所以生产默认关闭：未配置微信时必须显式报错，而不是静默降级。
+ * 本地联调：XZ_ALLOW_DEMO_LOGIN=true（或 NODE_ENV 非 production，默认放行）。
+ */
+const ALLOW_DEMO_LOGIN = process.env.XZ_ALLOW_DEMO_LOGIN === undefined
+  ? !isProd
+  : (process.env.XZ_ALLOW_DEMO_LOGIN === 'true' || process.env.XZ_ALLOW_DEMO_LOGIN === '1');
 
 /** 登录失败锁定：连续 5 次失败锁定 15 分钟（可用环境变量调整） */
 const LOGIN_MAX_FAILS = parseInt(process.env.XZ_LOGIN_MAX_FAILS, 10) || 5;
 const LOGIN_LOCK_MS = (parseInt(process.env.XZ_LOGIN_LOCK_MINUTES, 10) || 15) * 60 * 1000;
-/** 演示动态码；生产把 XZ_MFA_DEMO_CODE 设为空字符串即强制真实 TOTP */
-const MFA_DEMO_CODE = process.env.XZ_MFA_DEMO_CODE === undefined ? '123456' : process.env.XZ_MFA_DEMO_CODE;
+/**
+ * 演示动态码；生产把 XZ_MFA_DEMO_CODE 设为空字符串即强制真实 TOTP。
+ * 生产默认关闭：不显式配置就不给后门，避免超管 MFA 被一个固定码绕过。
+ */
+const MFA_DEMO_CODE = process.env.XZ_MFA_DEMO_CODE !== undefined
+  ? process.env.XZ_MFA_DEMO_CODE
+  : (isProd ? '' : '123456');
 
 function b64url(input) {
   return Buffer.from(input).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -76,6 +94,12 @@ function tokenFromHeaders(headers) {
  */
 function code2session(code) {
   if (!WX_APPID || !WX_SECRET) {
+    // 生产环境必须配真签名，否则身份不可信（任何人都能换到同一个 openid）
+    if (!ALLOW_DEMO_LOGIN) {
+      const err = new Error('微信登录未配置（缺少 WX_APPID / WX_SECRET），请联系管理员');
+      err.code = 40103;
+      throw err;
+    }
     // 多用户测试后门：code 以 multi: 开头 → openid = 'demo_multi:<code>'（同 code 恒同 openid，
     // smoke 用它验证多用户数据隔离；真实微信 code 不含冒号，不会命中此分支）
     const openid = code && String(code).indexOf('multi:') === 0
@@ -168,10 +192,12 @@ function adminLogin(account, password) {
     throw err;
   }
   // 锁定检查：连续失败达阈值后锁定一段时间，避免暴力破解
+  // P1-11（2026-11-04）：改用 40105 专用码。40004 同时被「商品不存在」占用，
+  // 监控按 code 告警会把「登录被锁」误判成商品异常，排障成本翻倍
   if (admin.lockedUntil && admin.lockedUntil > Date.now()) {
     const mins = Math.ceil((admin.lockedUntil - Date.now()) / 60000);
     const err = new Error('账号已锁定，请 ' + mins + ' 分钟后再试');
-    err.code = 40004;
+    err.code = 40105;
     throw err;
   }
   if (!passwordLib.verify(password, admin.password)) {
@@ -183,8 +209,10 @@ function adminLogin(account, password) {
     } });
   }
   if (admin.status !== 1) {
+    // P1-11（2026-11-04）：改用 40104 专用码。40002 同时是「参数错误」通用码，
+    // 同码不同义会让日志告警互相污染（见测试用例文档错误码速查表）
     const err = new Error('账号已停用，请联系超级管理员');
-    err.code = 40002;
+    err.code = 40104;
     throw err;
   }
   // 登录成功：清零失败计数；历史明文密码自动升级为 scrypt 哈希
@@ -286,4 +314,7 @@ module.exports = {
   currentAdmin,
   hasPermission,
   wxConfigured: !!(WX_APPID && WX_SECRET),
+  /** 供启动自检用：演示登录 / 演示 MFA 码是否开启 */
+  demoLoginEnabled: ALLOW_DEMO_LOGIN,
+  demoCodeEnabled: !!MFA_DEMO_CODE,
 };

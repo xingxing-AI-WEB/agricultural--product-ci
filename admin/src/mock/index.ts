@@ -341,7 +341,8 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         save()
         return fail(40001, '账号或密码错误') as MockResult<T>
       }
-      if (target.status !== 1) return fail(40002, '账号已停用，请联系超级管理员') as MockResult<T>
+      // 40104 与后端 auth.js 同口径（P1-11：40002 已让位给「参数错误」通用码）
+      if (target.status !== 1) return fail(40104, '账号已停用，请联系超级管理员') as MockResult<T>
       if (target.mfaEnabled) {
         return ok({ mfaRequired: true, mfaToken: makeToken(target.id) }) as MockResult<T>
       }

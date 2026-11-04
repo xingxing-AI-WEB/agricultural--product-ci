@@ -948,4 +948,7 @@ function buildSeed() {
   };
 }
 
-module.exports = { buildSeed, IMG, CATEGORIES, FARMERS, SHOPS, RAW_GOODS, COMMUNITY_GOODS };
+// ROLES / ADMIN_USERS 一并导出：启动自检（app.js seedDriftSelfCheck）拿它们与
+// 库中实际数据比对 —— P1-12 教训：AU 角色曾只在手工 SQL 里，seed 灌出的库没有它，
+// 商家端「安静地不工作」。种子只留 seed.js 一个源，漂移靠启动自检当场暴露。
+module.exports = { buildSeed, IMG, CATEGORIES, FARMERS, SHOPS, RAW_GOODS, COMMUNITY_GOODS, ROLES, ADMIN_USERS };

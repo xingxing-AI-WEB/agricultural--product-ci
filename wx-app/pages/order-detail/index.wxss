@@ -300,3 +300,15 @@
   flex: 1;
   margin-left: 24rpx;
 }
+
+/* ---------------- P1-9 帮扶去向 ---------------- */
+.od-impact {
+  font-size: 26rpx;
+  color: #6F6A5F;
+  line-height: 1.7;
+  margin-top: 10rpx;
+}
+.od-impact-love {
+  color: #4F6B58;
+  font-weight: 600;
+}

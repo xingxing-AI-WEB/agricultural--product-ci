@@ -6,6 +6,7 @@ const util = require('../../util');
 const upload = require('../../upload');
 const { bizError } = require('../../http');
 const { num, str, effectiveCert, farmerRow, applyCertResult } = require('./_shared');
+const { claim } = require('../../claim');
 
 /**
  * 并发审核保护：把 cert_status 原子地抢占为目标值，抢不到就说明别人先审了。
@@ -16,18 +17,17 @@ const { num, str, effectiveCert, farmerRow, applyCertResult } = require('./_shar
  * 这里用带条件的 UPDATE 让数据库来仲裁：只有一个请求能改到行。
  */
 async function claimCert(ctx, cert, result) {
-  const store = require('../../store');
-  // JSON 演示库没有真正的 SQL 执行能力，保持原有行为（不仲裁）
-  if (store.driverName !== 'mysql' || typeof store.query !== 'function') return;
   const target = result === 1 ? 1 : 2;
   const isSelf = !!cert.isSelf;
-  const sql = isSelf
-    ? 'UPDATE farmer_profiles SET cert_status = ? WHERE user_id = ? AND cert_status = 0'
-    : 'UPDATE farmers SET cert_status = ? WHERE farmer_id = ? AND cert_status = 0';
-  const key = isSelf ? (ctx.d.farmerSelf && ctx.d.farmerSelf.userId) : cert.row.farmerId;
-  const res = await store.query(sql, [target, key]);
-  const affected = Number((res && (res.affectedRows || res.changedRows)) || 0);
-  if (!affected) throw bizError(40905, '该农户已被其他管理员审核，请刷新');
+  await claim({
+    table: isSelf ? 'farmer_profiles' : 'farmers',
+    pk: isSelf ? 'user_id' : 'farmer_id',
+    id: Number(isSelf ? (ctx.d.farmerSelf && ctx.d.farmerSelf.userId) : cert.row.farmerId),
+    expect: 'cert_status = 0',
+    set: { cert_status: target },
+    conflictCode: 40905,
+    conflictMessage: '该农户已被其他管理员审核，请刷新',
+  });
 }
 
 module.exports = {

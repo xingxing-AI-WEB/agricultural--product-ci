@@ -89,9 +89,18 @@ function handleRequest(req, res) {
     return res.end();
   }
 
-  // 健康检查
+  // 健康检查：基础存活 + 数据量守卫 + 进程内存（keepalive / 监控告警的数据源）
   if (url.pathname === '/api/health') {
-    return Promise.resolve(store.counts()).then(function (c) {
+    return Promise.all([
+      store.counts(),
+      // ?fresh=1 跳过 60s 缓存，供压测 / 排障取实时值；常规监控走缓存避免自我压测
+      (url.searchParams.get('fresh') === '1'
+        ? require('./capacityGuard').inspect(store)
+        : require('./capacityGuard').cached(store)),
+    ]).then(function (r) {
+      const c = r[0] || {};
+      const cap = r[1] || {};
+      const mem = process.memoryUsage();
       ok(res, {
         status: 'ok',
         version: '1.0.0',
@@ -100,6 +109,15 @@ function handleRequest(req, res) {
         goods: c.goods,
         orders: c.orders,
         wxLogin: auth.wxConfigured ? 'wechat-code2session' : 'demo-openid',
+        memoryMB: Math.round(mem.rss / 1048576),
+        heapUsedMB: Math.round(mem.heapUsed / 1048576),
+        capacity: {
+          supported: cap.supported,
+          level: cap.level,
+          snapshotRowsPerRequest: cap.snapshotRows,
+          tables: cap.tables,
+          warnings: cap.warnings,
+        },
         time: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
       });
     }).catch(function (e) {
@@ -244,14 +262,115 @@ store.init().then(function () {
     store.counts().then(function (c) {
       console.log('  数据概览  : 商品 ' + c.goods + ' / 农户 ' + c.farmers + ' / 订单 ' + c.orders);
       console.log('========================================================');
+      securitySelfCheck();
     }).catch(function () {
       console.log('========================================================');
+      securitySelfCheck();
     });
   });
 }).catch(function (e) {
   console.error('启动失败：' + e.message);
   process.exit(1);
 });
+
+/**
+ * 启动安全自检：把「能跑但上线就是事故」的配置摆到明面上。
+ *
+ * 不做拦截（避免本地联调被挡），只在控制台大声告警 —— 运维一眼能看到。
+ */
+function securitySelfCheck() {
+  const auth = require('./auth');
+  const passwordLib = require('./password');
+  const warnings = [];
+  const flush = function () {
+    if (!warnings.length) return;
+    console.log('\n⚠️  安全自检告警（上线前必须处理）');
+    warnings.forEach(function (w) { console.log('   · ' + w); });
+    console.log('');
+  };
+
+  if (!process.env.WX_APPID || !process.env.WX_SECRET) {
+    warnings.push('微信登录未配置（WX_APPID/WX_SECRET）→ 当前走演示 openid，用户身份可伪造');
+  }
+  if (auth.demoLoginEnabled && process.env.NODE_ENV === 'production') {
+    warnings.push('生产环境仍开启演示登录（XZ_ALLOW_DEMO_LOGIN）→ 任何人可换取他人身份');
+  }
+  if (auth.demoCodeEnabled) {
+    warnings.push('MFA 演示码开启（XZ_MFA_DEMO_CODE）→ 超管二次验证可被固定码绕过，生产请置空');
+  }
+
+  // 弱密码检测：需要数据作用域，异步跑完再统一输出（不改库，只提醒）
+  const store2 = require('./store');
+  store2.runInScope(function (d) {
+    const weak = ['123456', '123456', '12345678', '111111', '000000', 'admin', 'password'];
+    (d.adminUsers || []).forEach(function (a) {
+      for (let i = 0; i < weak.length; i++) {
+        if (passwordLib.verify(weak[i], a.password)) {
+          warnings.push('账号 ' + a.account + ' 仍使用弱密码（' + weak[i] + '）→ 必须修改');
+          break;
+        }
+      }
+    });
+  }).catch(function () {}).then(flush);
+  capacitySelfCheck();
+  seedDriftSelfCheck();
+}
+
+/**
+ * 种子漂移自检（P1-12）：把「种子里有、库里没有」的角色/账号当场揪出来。
+ *
+ * 背景：AU（商家）角色曾只写在手工 SQL 里、没进 seed.js，结果商家端
+ * 「登录得上但什么都干不了」—— 功能安静地不工作，是最难查的一类故障。
+ * 现在种子只认 seed.js 一个源（store.reset / setup_mysql 灌的都是它），
+ * 这里再兜一层：库中缺任何种子角色/账号/权限就大声告警，不给它安静的机会。
+ */
+function seedDriftSelfCheck() {
+  const seed = require('./seed');
+  const warningsSeed = [];
+  const expectRoles = (seed.ROLES || []).map(function (r) { return r.roleCode; });
+  const expectAdmins = (seed.ADMIN_USERS || []).map(function (a) { return a.account; });
+  require('./store').runInScope(function (d) {
+    const haveRole = {};
+    (d.roles || []).forEach(function (r) {
+      haveRole[r.roleCode] = r.permissions || [];
+    });
+    expectRoles.forEach(function (code) {
+      if (!haveRole[code]) {
+        warningsSeed.push('种子角色 ' + code + ' 在库中不存在 → 该角色功能将整体不可用，请执行 node tools/setup_mysql.js --schema-only 或核对 seed.js');
+      } else if (!(haveRole[code] || []).length) {
+        warningsSeed.push('种子角色 ' + code + ' 在库中没有任何权限 → 登录后全部 403，请核对 role_permissions');
+      }
+    });
+    const haveAdmin = {};
+    (d.adminUsers || []).forEach(function (a) { haveAdmin[a.account] = a; });
+    expectAdmins.forEach(function (acc) {
+      if (!haveAdmin[acc]) {
+        warningsSeed.push('种子账号 ' + acc + ' 在库中不存在 → 请核对 admin_roles / admin_users');
+      }
+    });
+  }).catch(function () {}).then(function () {
+    if (!warningsSeed.length) return;
+    console.log('\n⚠️  种子漂移告警（种子定义与数据库不一致）');
+    warningsSeed.forEach(function (w) { console.log('   · ' + w); });
+    console.log('');
+  });
+}
+
+/**
+ * 数据量守卫自检（P0-3）：请求级快照每次请求 SELECT * 全表，
+ * 数据量越过阈值后接口延迟与 RSS 线性上涨且不报任何错。
+ * 这里只告警不拦截，运维在启动日志里就能看到容量红线。
+ */
+function capacitySelfCheck() {
+  const guard = require('./capacityGuard');
+  guard.inspect(require('./store')).then(function (r) {
+    if (!r.supported || !r.warnings.length) return;
+    console.log('\n⚠️  数据量守卫告警（请求级快照每次 SELECT * 全表）');
+    guard.formatWarnings(r).forEach(function (w) { console.log(w); });
+    console.log('   每请求至少载入 ' + r.snapshotRows + ' 行；改造方案见 docs/数据量压测与架构守卫报告.md');
+    console.log('');
+  }).catch(function () {});
+}
 
 /*
  * 进程级崩溃兜底

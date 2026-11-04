@@ -133,6 +133,8 @@ Page({
             items: items,
             refund: refund,
             fulfill: fulfill,
+            // P1-9（2026-11-04）：帮扶可感知 —— 农户收益去向 + 推广员待解冻回馈
+            impact: o.impact || null,
             // 「查看详情」在详情页是重复入口：保留它只会变成一个点了没反应的死按钮
             actionList: (o.actions || []).filter(function (a) { return a !== 'detail'; }).map(function (a) {
               return { key: a, text: ACTION_TEXT[a] || a, primary: a === 'pay' || a === 'confirm' };
