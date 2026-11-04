@@ -53,6 +53,10 @@ Page({
     targetFarmerId: 0,
     targetName: '',
 
+    // 公益项目透明化（2026-11-03 客户反馈「不知道钱帮到了什么」）：
+    // 项目卡 / 实时进度 / 帮扶成果 / 项目动态，抖音公益的公示口径
+    project: null,
+
     // 捐赠记录
     list: [],
     total: 0,
@@ -77,6 +81,19 @@ Page({
     this.loadSummary().then(function () {
       self.loadList(true);
     });
+    // 项目公示与账户数据独立加载：拉不到项目信息不能把捐赠表单也拖死
+    this.loadProject();
+  },
+
+  /**
+   * 拉公益项目公示（目标/进度/成果/动态）。
+   * 独立请求、独立失败：公示区是「看得懂钱去哪了」的关键，但捐赠主流程不能被它阻塞。
+   */
+  loadProject: function () {
+    const self = this;
+    api.getLoveProject().then(function (p) {
+      if (p && p.projectId) self.setData({ project: p });
+    }).catch(function () {});
   },
 
   onUnload: function () {
@@ -305,6 +322,7 @@ Page({
   onRetry: function () {
     const self = this;
     this.setData({ loading: true, failed: false });
+    this.loadProject();
     this.loadSummary().then(function () {
       self.loadList(true);
     });

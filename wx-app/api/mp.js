@@ -318,6 +318,13 @@ module.exports = {
     return http.get('/api/mp/love/donations', params);
   },
   /**
+   * 公益项目透明化（2026-11-03）：项目目标 / 实时已筹（来自真实捐赠台账）/
+   * 帮扶成果 / 项目动态 / 最新支持者（脱敏）。捐赠页顶部公示区数据源。
+   */
+  getLoveProject: function () {
+    return http.get('/api/mp/love/project', {}, { silent: true });
+  },
+  /**
    * 申请兑换公益时长（F 批次）
    * @param {{amount:number}} data amount 为爱心值个数，**须命中档位**（summary.durationTiers）
    *

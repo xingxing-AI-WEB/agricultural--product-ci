@@ -125,15 +125,17 @@ Page({
     wx.makePhoneCall({ phoneNumber: shop.phone });
   },
 
-  /** 支持这家店：走定向捐赠，把该店铺挂的农户作为受赠对象 */
+  /**
+   * 支持这家店（2026-11-03 客户反馈「找不到捐赠给店铺入口」）：
+   *   - 店铺商品挂了农户 → 定向捐赠，计入 TA 店铺的「谁支持了我」公示；
+   *   - 纯商家自营店（无农户关联）→ 助残公益池，不再隐藏入口。
+   */
   onSupportTap: function () {
     const fid = Number(this.data.supportFarmerId || 0);
-    if (!fid) {
-      wx.showToast({ title: '该店铺暂不支持定向捐赠', icon: 'none' });
-      return;
-    }
     track.track('shop_support_enter', { shopId: this.data.shopId, farmerId: fid }, 'shop-detail');
-    wx.navigateTo({ url: '/pages/love-donate/index?farmerId=' + fid });
+    wx.navigateTo({
+      url: '/pages/love-donate/index' + (fid ? '?farmerId=' + fid : ''),
+    });
   },
 
   onGoodsTap: function (e) {

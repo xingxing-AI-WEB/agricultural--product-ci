@@ -27,6 +27,63 @@
       </view>
     </view>
 
+    <!--
+      公益项目透明化（2026-11-03 客户反馈「不知道钱帮到了什么」，学习抖音公益公示口径）：
+      已筹金额 / 支持人数来自捐赠台账实时汇总；成果与动态是运营公示的编辑内容。
+    -->
+    <view wx:if="{{project}}" class="ld-card ld-proj">
+      <view class="ld-proj-head">
+        <image class="ld-proj-cover" src="{{project.cover}}" mode="aspectFill" />
+        <view class="ld-proj-tt">
+          <text class="ld-proj-t">{{project.title}}</text>
+          <text class="ld-proj-st">{{project.subTitle}}</text>
+        </view>
+      </view>
+      <text class="ld-proj-intro">{{project.intro}}</text>
+
+      <view class="ld-proj-bar">
+        <view class="ld-proj-bar-in" style="width: {{project.progress}}%"></view>
+      </view>
+      <view class="ld-proj-stat">
+        <view class="ld-proj-stat-i">
+          <text class="ld-proj-stat-v serif">¥{{project.raisedText}}</text>
+          <text class="ld-proj-stat-k">已筹</text>
+        </view>
+        <view class="ld-proj-stat-i">
+          <text class="ld-proj-stat-v serif">¥{{project.goalText}}</text>
+          <text class="ld-proj-stat-k">目标</text>
+        </view>
+        <view class="ld-proj-stat-i">
+          <text class="ld-proj-stat-v serif">{{project.supporters}}</text>
+          <text class="ld-proj-stat-k">人支持</text>
+        </view>
+        <view class="ld-proj-stat-i">
+          <text class="ld-proj-stat-v serif">{{project.outcomes.length}}</text>
+          <text class="ld-proj-stat-k">项成果</text>
+        </view>
+      </view>
+
+      <view class="ld-proj-sec">这笔钱帮到了什么</view>
+      <view wx:for="{{project.outcomes}}" wx:key="id" class="ld-proj-item">
+        <view class="ic ic-check-green ld-proj-ic"></view>
+        <view class="ld-proj-tx">
+          <text class="ld-proj-txt">{{item.text}}</text>
+          <text class="ld-proj-meta">{{item.time}} · 花费 ¥{{item.costText}}</text>
+        </view>
+      </view>
+
+      <view class="ld-proj-sec">项目动态</view>
+      <view wx:for="{{project.updates}}" wx:key="date" class="ld-proj-item">
+        <view class="ld-proj-dot"></view>
+        <view class="ld-proj-tx">
+          <text class="ld-proj-txt">{{item.title}}</text>
+          <text class="ld-proj-meta">{{item.date}} · {{item.text}}</text>
+        </view>
+      </view>
+
+      <view class="ld-proj-ft">进度与金额来自捐赠台账实时汇总，可在「我的爱心」逐笔核对</view>
+    </view>
+
     <!-- 余额 -->
     <view class="ld-card ld-bal">
       <view class="ld-bal-lb">可用爱心值（含签到积分）</view>
@@ -54,7 +111,7 @@
       </view>
       <view class="ld-result-row">
         <text class="ld-result-rk">去向说明</text>
-        <text class="ld-result-rv">折算金额由平台与助残商家按比例独立核算，用于支持助残农户的种养与工坊经营</text>
+        <text class="ld-result-rv">{{result.targetName ? '定向支持「' + result.targetName + '」；同时计入「助残帮扶计划」台账，用于已公示的帮扶清单' : '计入「助残帮扶计划」台账，用于已公示的帮扶清单（防护装备、生产工具等）'}}</text>
       </view>
       <view class="ld-result-row">
         <text class="ld-result-rk">撤回说明</text>
@@ -124,7 +181,7 @@
             <text class="ld-item-amt serif">{{item.loveAmountText}} 爱心值</text>
             <view class="ld-tag ld-tag-green">已生效</view>
           </view>
-          <view class="ld-item-meta">约 ¥{{item.amountText}}　·　1 元 = {{item.loveRate}} 爱心值</view>
+          <view class="ld-item-meta">约 ¥{{item.amountText}}　·　{{item.targetName ? '定向支持「' + item.targetName + '」' : '助残公益池'}}</view>
           <view class="ld-item-ft">
             <text>{{item.createTime}}</text>
             <text class="ld-item-no">{{item.donationNo}}</text>

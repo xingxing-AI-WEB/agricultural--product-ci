@@ -76,6 +76,21 @@ module.exports = {
     },
   },
 
+  /**
+   * 公益项目透明化（2026-11-03 客户反馈「不知道钱帮到了什么」）：
+   * 项目目标 / 实时已筹（来自真实捐赠台账）/ 帮扶成果 / 项目动态。
+   * 匿名可读：公示信息本来就是给所有人看的。
+   */
+  'GET /api/mp/love/project': {
+    auth: 'mp-optional',
+    handle: function (ctx) {
+      const charity = require('../charityProject');
+      const out = charity.projectOf(ctx.d);
+      out.recentSupporters = charity.recentSupportersOf(ctx.d, 3);
+      return out;
+    },
+  },
+
   /** 我的捐赠记录 */
   'GET /api/mp/love/donations': {
     auth: 'mp',

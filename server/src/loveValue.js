@@ -766,7 +766,16 @@ function donateApply(d, userId, input) {
     '已捐出 ' + amount + ' 爱心值（折合 ' + fenText(amountFen) + ' 元），捐赠编号 ' + rec.donationNo +
       '。捐赠不可撤回，感谢你支持助残农户。当前余额 ' + (balance - amount) + ' 爱心值。'
   );
-  return donationView(rec, true);
+  // 结果卡直接带去向：定向捐赠显示农户名，公共池显示「助残公益池」——不用前端再猜
+  const out = donationView(rec, true);
+  out.targetFarmerId = rec.targetFarmerId;
+  if (rec.targetFarmerId) {
+    const tf = (d.farmers || []).filter(function (f) {
+      return Number(f.farmerId) === Number(rec.targetFarmerId);
+    })[0];
+    out.targetName = (tf && tf.name) || '';
+  }
+  return out;
 }
 
 function donationView(x, forMp) {
@@ -792,9 +801,17 @@ function donationView(x, forMp) {
 /** 我的捐赠记录（C 端） */
 function myDonations(d, userId, q) {
   const id = Number(userId || 0);
+  // 定向去向要落到农户名：公示口径「这笔捐给了谁」，用户才能核对自己的每一笔
+  const farmersById = {};
+  (d.farmers || []).forEach(function (f) { farmersById[Number(f.farmerId)] = f.name || ''; });
   const list = donationsOf(d).filter(function (x) { return Number(x.userId) === id; });
   const page = rules.paginate(list, q && q.pageNum, q && q.pageSize);
-  page.list = page.list.map(function (x) { return donationView(x, true); });
+  page.list = page.list.map(function (x) {
+    const v = donationView(x, true);
+    v.targetFarmerId = Number(x.targetFarmerId || 0) || 0;
+    v.targetName = v.targetFarmerId ? (farmersById[v.targetFarmerId] || '') : '';
+    return v;
+  });
   return page;
 }
 

@@ -57,11 +57,15 @@
         </view>
         <view wx:if="{{shop.intro}}" class="sd-intro">{{shop.intro}}</view>
 
-        <!-- 支持这家店：每日签到积分只能捐赠，这里是它的主要出口之一 -->
-        <view wx:if="{{supportFarmerId}}" class="sd-support" bindtap="onSupportTap">
+        <!-- 支持这家店：签到积分只能捐赠，这是它的主要出口之一。
+             挂了农户的店走定向捐赠；纯商家自营店捐进助残公益池（入口不再隐藏）。 -->
+        <view class="sd-support" bindtap="onSupportTap">
           <view class="ic ic-heart-green sd-support-ic"></view>
-          <text class="sd-support-t">支持这家店</text>
-          <text class="sd-support-d">签到积分可用于定向捐赠</text>
+          <view class="sd-support-tx">
+            <text class="sd-support-t">{{supportFarmerId ? '支持这家店' : '爱心捐赠'}}</text>
+            <text class="sd-support-d">{{supportFarmerId ? '定向支持 TA 的助残经营' : '捐入助残公益池，帮扶残友农户'}}</text>
+          </view>
+          <view class="ic ic-chevron-right-green sd-support-arw"></view>
         </view>
       </view>
     </view>

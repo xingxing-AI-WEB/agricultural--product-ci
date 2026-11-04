@@ -62,6 +62,15 @@
       bindended="onVideoEnded"
       binderror="onVideoError"
     ></video>
+    <!--
+      视频起播占位：不用商品图冒充封面（客户反馈「先图后视频内容对不上」）。
+      深色底 + 转圈 + 农户名，起播成功（onVideoPlay）即收起；
+      加载失败走 onVideoError 降级回商品主图分支，也不会卡在这里。
+    -->
+    <view wx:if="{{videoOn && videoLoading}}" class="video-loading">
+      <view class="video-loading-spin"></view>
+      <text class="video-loading-t">{{current.name ? current.name + ' 的故事加载中' : '故事加载中'}}</text>
+    </view>
     <image wx:elif="{{current.coverImage}}" class="story-img" src="{{current.coverImage}}" mode="aspectFill" />
     <view wx:else class="story-img story-img-empty"></view>
 

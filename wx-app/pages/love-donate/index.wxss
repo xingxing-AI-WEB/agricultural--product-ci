@@ -145,6 +145,128 @@
   color: #8C8678;
 }
 
+/* ---------------- 公益项目公示（透明化） ---------------- */
+.ld-proj-head {
+  display: flex;
+  gap: 18rpx;
+  align-items: center;
+}
+.ld-proj-cover {
+  width: 132rpx;
+  height: 92rpx;
+  border-radius: 14rpx;
+  flex-shrink: 0;
+  background: #EFEBE0;
+}
+.ld-proj-tt {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  min-width: 0;
+}
+.ld-proj-t {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #2E7D32;
+}
+.ld-proj-st {
+  font-size: 21rpx;
+  color: #8C8678;
+}
+.ld-proj-intro {
+  display: block;
+  font-size: 22rpx;
+  color: #8C8678;
+  line-height: 1.65;
+  margin-top: 16rpx;
+}
+.ld-proj-bar {
+  height: 14rpx;
+  background: #EFEBE0;
+  border-radius: 999rpx;
+  overflow: hidden;
+  margin-top: 21rpx;
+}
+.ld-proj-bar-in {
+  height: 100%;
+  border-radius: 999rpx;
+  background: linear-gradient(90deg, #6FBF8B 0%, #3A7D57 100%);
+  transition: width 0.4s ease;
+}
+.ld-proj-stat {
+  display: flex;
+  margin-top: 16rpx;
+}
+.ld-proj-stat-i {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4rpx;
+}
+.ld-proj-stat-v {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #3A362E;
+}
+.ld-proj-stat-k {
+  font-size: 19rpx;
+  color: #A8A294;
+}
+.ld-proj-sec {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #3A362E;
+  margin: 25rpx 0 6rpx;
+  padding-top: 19rpx;
+  border-top: 1rpx dashed #E9E3D6;
+}
+.ld-proj-item {
+  display: flex;
+  gap: 14rpx;
+  padding: 14rpx 0;
+}
+.ld-proj-ic {
+  width: 30rpx;
+  height: 30rpx;
+  background-size: 30rpx 30rpx;
+  flex-shrink: 0;
+  margin-top: 4rpx;
+}
+.ld-proj-dot {
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  background: #6FBF8B;
+  flex-shrink: 0;
+  margin: 10rpx 8rpx 0;
+}
+.ld-proj-tx {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  min-width: 0;
+}
+.ld-proj-txt {
+  font-size: 23rpx;
+  color: #3A362E;
+  line-height: 1.5;
+}
+.ld-proj-meta {
+  font-size: 20rpx;
+  color: #A8A294;
+  line-height: 1.5;
+}
+.ld-proj-ft {
+  margin-top: 19rpx;
+  font-size: 19rpx;
+  color: #A8A294;
+  background: #FAF7EF;
+  border-radius: 14rpx;
+  padding: 14rpx 18rpx;
+  line-height: 1.5;
+}
+
 /* ---------------- 输入 ---------------- */
 .ld-title {
   font-size: 25rpx;

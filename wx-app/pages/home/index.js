@@ -85,6 +85,8 @@ Page({
     /* ---------- 视频通道 ---------- */
     // 当前这条是否走视频分支：开关开着 **且** 这条真的有 videoUrl
     videoOn: false,
+    // 视频起播前显示加载占位（不用商品图冒充封面 —— 客户反馈「先图后视频内容对不上」）
+    videoLoading: false,
     videoMuted: STORY_VIDEO.muted !== false,
     // 当前分段进度填充百分比：图片模式恒 100（进这一段就算看完），视频模式跟播放进度走
     videoRatio: 100,
@@ -216,6 +218,7 @@ Page({
             current: first,
             showWho: false,
             videoOn: videoOn,
+            videoLoading: videoOn,
             videoRatio: videoOn ? 0 : 100,
           }),
           function () {
@@ -321,6 +324,8 @@ Page({
 
   /** 播放/暂停事件回写状态：UI 先动、事件后到，两者必须能对上 */
   onVideoPlay: function () {
+    // 起播成功：收掉「加载中」占位（商品图不再当封面用）
+    if (this.data.videoLoading) this.setData({ videoLoading: false });
     if (this.data.paused) this.setData({ paused: false });
     this.scheduleChromeHide();
   },
@@ -353,7 +358,7 @@ Page({
       errMsg: (e && e.detail && e.detail.errMsg) || '',
     }, 'home');
     // 降级回图片分支时控件要一起收掉，否则进度条挂在一个不存在的播放器上
-    this.setData(Object.assign(this.resetPlayer(), { videoOn: false, videoRatio: 100 }));
+    this.setData(Object.assign(this.resetPlayer(), { videoOn: false, videoLoading: false, videoRatio: 100 }));
   },
 
   onToggleMute: function () {
@@ -562,6 +567,7 @@ Page({
         current: cur,
         showWho: false,
         videoOn: videoOn,
+        videoLoading: videoOn,
         videoRatio: videoOn ? 0 : 100,
       }),
       function () {
@@ -594,6 +600,7 @@ Page({
         current: cur,
         showWho: false,
         videoOn: videoOn,
+        videoLoading: videoOn,
         videoRatio: videoOn ? 0 : 100,
       }),
       function () {

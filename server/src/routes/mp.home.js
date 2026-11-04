@@ -101,9 +101,12 @@ module.exports = {
             // 2026-11-03 客户反馈分享爱报「商品不存在」——故事卡此前没带商品 id
             topGoodsId: goods[0] ? Number(goods[0].goodsId) || 0 : 0,
             minPriceFen: prices.length ? Math.min.apply(null, prices) : 0,
-            // 视频通道：无视频时给空串 / 0；封面留空则回落到商品主图（起播前画面不空白）
+            // 视频通道：无视频时给空串 / 0。
+            // 2026-11-03 客户反馈「先显示图片再显示视频，内容不一样」——根因是封面
+            // 回落成商品主图，视频起播前先看到商品图、起播后变成视频，两头对不上。
+            // 封面没配就给空串：前端用「加载中」占位代替商品图，画面与视频永远同源。
             videoUrl: f.videoUrl || '',
-            videoPoster: f.videoPoster || cover,
+            videoPoster: f.videoPoster || '',
             videoDurationSec: Number(f.videoDurationSec) || 0,
           };
         })

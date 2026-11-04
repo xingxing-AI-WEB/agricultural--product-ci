@@ -190,7 +190,7 @@
   line-height: 36rpx;
 }
 
-/* 支持这家店：定向捐赠入口（签到积分只能捐赠，不可换零钱） */
+/* 支持这家店：捐赠入口（挂农户=定向捐赠；纯自营店=公益池，入口始终可见） */
 .sd-support {
   margin-top: 22rpx;
   display: flex;
@@ -206,6 +206,13 @@
   height: 34rpx;
   flex-shrink: 0;
 }
+.sd-support-tx {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  flex: 1;
+  min-width: 0;
+}
 .sd-support-t {
   font-size: 26rpx;
   font-weight: 600;
@@ -214,6 +221,11 @@
 .sd-support-d {
   font-size: 21rpx;
   color: #A8906A;
+}
+.sd-support-arw {
+  width: 28rpx;
+  height: 28rpx;
+  flex-shrink: 0;
 }
 
 /* ===== 在售商品 ===== */
