@@ -183,8 +183,14 @@ Page({
       return;
     }
     if (action === 'refund') {
+      // 防抖：跳转中忽略连点，避免打开两个售后页
+      if (this._refundLock) return;
+      this._refundLock = true;
       this._needRefresh = true;
-      wx.navigateTo({ url: '/pages/refund-apply/index?orderNo=' + orderNo });
+      wx.navigateTo({
+        url: '/pages/refund-apply/index?orderNo=' + orderNo,
+        complete: function () { self._refundLock = false; },
+      });
       return;
     }
     if (action === 'logistics') {

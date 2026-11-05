@@ -81,9 +81,12 @@ Page({
       .then(function (sum) {
         const s = sum || {};
         const balance = Number(s.balance) || 0;
-        const tiers = (Array.isArray(s.durationTiers) ? s.durationTiers : []).map(function (t) {
-          return Object.assign({}, t, { loveText: money.groupInt(t.love) });
-        });
+        // P2（2026-11-05）：过滤脏数据，love 非正数的档位不可选（防止 0/负数档被点击兑换）
+        const tiers = (Array.isArray(s.durationTiers) ? s.durationTiers : [])
+          .filter(function (t) { return Number(t.love) > 0; })
+          .map(function (t) {
+            return Object.assign({}, t, { loveText: money.groupInt(t.love) });
+          });
         const durationEnabled = !!s.durationEnabled && tiers.length > 0;
         self.setData({
           loading: false,

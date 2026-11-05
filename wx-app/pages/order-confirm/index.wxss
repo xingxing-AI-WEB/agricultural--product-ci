@@ -279,11 +279,6 @@
   font-weight: 600;
   color: #3B3226;
 }
-.ff-shop-ad {
-  font-size: 22rpx;
-  color: #8B8578;
-  margin-top: 4rpx;
-}
 .ff-item {
   display: flex;
   align-items: flex-start;

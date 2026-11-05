@@ -334,7 +334,7 @@ async function adminLogin(account) {
     const stockBefore = (await api.getGoodsDetail({ goodsId: 2 })).skus[0].stock;
     const order2 = await api.createOrder({
       items: [{ goodsId: 2, skuId: 201, qty: 3 }],
-      fulfillType: 2, shopId: 2, addressId: addrList[0].addressId, // goodsId 2 挂「王阿姨蔬菜基地·社区直供点」
+      fulfillType: 2, shopId: 2, addressId: addrList[0].addressId, // goodsId 2 挂「王阿姨蔬菜基地」
     });
     const stockHeld = (await api.getGoodsDetail({ goodsId: 2 })).skus[0].stock;
     assert.strictEqual(stockHeld, stockBefore - 3, '下单应占用库存');

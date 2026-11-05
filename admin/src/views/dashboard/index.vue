@@ -40,7 +40,6 @@ const TODO_TONE: Record<string, string> = {
   enroll: '#C9A227',
   charity: '#3E8E5F',
 }
-/** 待办类型 → 提示色（新增待办类型在此登记，未登记的走绿色兜底） */
 
 const latest = ref<LatestOrder[]>([])
 const loading = ref(false)

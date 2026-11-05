@@ -59,15 +59,19 @@
       </view>
     </view>
 
-    <!-- 来源筛选 -->
-    <view class="lv-tabs">
-      <view
-        wx:for="{{tabs}}"
-        wx:key="key"
-        class="lv-tab {{tab === item.key ? 'on' : ''}}"
-        data-key="{{item.key}}"
-        bindtap="onTabTap"
-      >{{item.name}}</view>
+    <!-- 来源筛选：7 个标签横向滚动，右侧渐隐提示后面还有（P2） -->
+    <view class="lv-tabs-wrap">
+      <scroll-view class="lv-tabs" scroll-x enhanced show-scrollbar="{{false}}">
+        <view class="lv-tabs-inner">
+          <view
+            wx:for="{{tabs}}"
+            wx:key="key"
+            class="lv-tab {{tab === item.key ? 'on' : ''}}"
+            data-key="{{item.key}}"
+            bindtap="onTabTap"
+          >{{item.name}}</view>
+        </view>
+      </scroll-view>
     </view>
 
     <!-- 流水 -->

@@ -111,7 +111,13 @@ Page({
         track.track('lead_submit', { hasRegion: !!d.regionText, hasNote: !!d.note.trim() }, 'lead-form');
         wx.showToast({ title: '已提交，请等待平台联系', icon: 'none' });
         setTimeout(function () {
-          wx.navigateBack({ delta: 1 });
+          // P2：用户可能已手动返回，navigateBack 失败就兜底回首页，别静默卡住
+          wx.navigateBack({
+            delta: 1,
+            fail: function () {
+              wx.switchTab({ url: '/pages/home/index' });
+            },
+          });
         }, 900);
       })
       .catch(function (err) {

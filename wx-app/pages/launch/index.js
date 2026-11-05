@@ -9,14 +9,14 @@
 Page({
   data: {
     _chime: null,
-    _timer: null,
     _leaving: false,
   },
 
   onLoad() {
     this.playChime();
     // 淡入总时长约 1.55s（0.95s 延迟 + 0.6s 动画），停留到 2.4s 进入首页
-    this.data._timer = setTimeout(() => this.goHome(), 2400);
+    // P2：定时器句柄挂 this，不进 data（避免触发无意义的 setData 序列化开销）
+    this._timer = setTimeout(() => this.goHome(), 2400);
   },
 
   onUnload() {
@@ -29,7 +29,7 @@ Page({
       const chime = wx.createInnerAudioContext();
       chime.src = '/assets/audio/launch-chime.wav';
       chime.volume = 0.6;
-      chime.obeyMuteSwitch = false; // 与启动视觉同步，静音开关下仍可播放（如需跟随静音可改为 true）
+      chime.obeyMuteSwitch = true; // P2：跟随系统静音开关，静音时不打扰用户
       chime.play();
       this.data._chime = chime;
     } catch (e) {
@@ -55,9 +55,9 @@ Page({
   },
 
   cleanup() {
-    if (this.data._timer) {
-      clearTimeout(this.data._timer);
-      this.data._timer = null;
+    if (this._timer) {
+      clearTimeout(this._timer);
+      this._timer = null;
     }
     if (this.data._chime) {
       try {

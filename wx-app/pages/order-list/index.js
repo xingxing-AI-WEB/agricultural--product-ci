@@ -238,6 +238,9 @@ Page({
 
   payOrder: function (orderNo) {
     const self = this;
+    // 防抖：与订单详情页 onPay 的 _payLock 同口径，避免连点拉起多次收银台
+    if (this._payLock) return;
+    this._payLock = true;
     auth
       .ensureLogin()
       .then(function () {
@@ -249,7 +252,9 @@ Page({
         self.loadList(true);
         if (getApp().refreshOrderBadges) getApp().refreshOrderBadges();
       })
-      .catch(function () {});
+      .catch(function () {})
+      // 无论成败都释放锁：失败后用户要能再次发起支付
+      .then(function () { self._payLock = false; });
   },
 });
 

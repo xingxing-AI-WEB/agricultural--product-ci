@@ -137,12 +137,8 @@ async function openDetail(row: ShopListItem): Promise<void> {
   try {
     detail.value = await shopApi.detail(row.shopId)
   } finally {
-    detailLoadingLoadingOff()
+    detailLoading.value = false
   }
-}
-
-function detailLoadingLoadingOff(): void {
-  detailLoading.value = false
 }
 
 /** ShopDetail 就是 ShopListItem 的超集，抽屉里的行操作直接复用详情对象 */
@@ -720,10 +716,7 @@ async function onRefreshGeo(): Promise<void> {
           <span class="unit">{{ (editor.platformRate * 100).toFixed(2) }}%</span>
           <span class="form-tip">平台费 + 代理返点 ≤ 10%（推广员佣金走结算配置，从供应商分账出，不占这个额度）</span>
         </el-form-item>
-        <el-form-item label="关联代理">
-          <el-input-number v-model="editor.agentId" :min="0" :step="1" placeholder="0 表示无代理" />
-          <span class="form-tip">演示：1 = 岳麓区·王代理（返点 2%）</span>
-        </el-form-item>
+        <!-- 关联代理已随代理管理下线移除表单项；editor.agentId 不再可编辑，编辑时回显原值随全量提交保留 -->
         <el-form-item label="助残农户">
           <el-select
             v-model="editor.farmerId"

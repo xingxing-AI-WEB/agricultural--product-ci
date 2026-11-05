@@ -63,6 +63,11 @@ async function onActivate(): Promise<void> {
     ElMessage.warning('两次输入的密码不一致')
     return
   }
+  // 与后端 40015 密码强度规则对齐：≥8 位且同时包含字母与数字，前端先拦一遍
+  if (actForm.password.length < 8 || !/[a-zA-Z]/.test(actForm.password) || !/\d/.test(actForm.password)) {
+    ElMessage.warning('密码至少 8 位，需包含字母和数字')
+    return
+  }
   loading.value = true
   try {
     const res = await authApi.activate({

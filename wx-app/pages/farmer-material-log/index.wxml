@@ -6,7 +6,8 @@
     <view class="fm-sk fm-sk-sm sk"></view>
   </view>
 
-  <view wx:elif="{{failed}}" class="fm-body">
+  <!-- 首屏失败才整页报错；翻页失败走列表底部失败行（P2，与 goods-list 同模式） -->
+  <view wx:elif="{{failed && !list.length}}" class="fm-body">
     <empty
       icon="warn"
       iconColor="ink3"
@@ -66,6 +67,11 @@
           </view>
         </view>
       </view>
+
+      <!-- 加载更多（P2 分页）：加载中 / 失败可点重试 / 到底了 -->
+      <view wx:if="{{listLoading}}" class="fm-more">加载中…</view>
+      <view wx:elif="{{failed && list.length}}" class="fm-more fm-more-fail" bindtap="onLoadMore">加载失败，点此重试</view>
+      <view wx:elif="{{hasLog && !hasMore}}" class="fm-more">— 已经到底了 —</view>
 
       <view class="fm-foot">
         <view class="fm-foot-p">· 记录由系统自动生成，不可编辑、不可删除。</view>

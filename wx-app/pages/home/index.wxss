@@ -391,6 +391,14 @@
   font-size: 24rpx;
   color: rgba(255, 255, 255, 0.92);
   text-shadow: 0 2rpx 10rpx rgba(0, 0, 0, 0.4);
+  /* 长店铺名 + 长地区截成一行，不换行挤压右侧「关爱」按钮 */
+  flex: 1 1 auto;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* 轻商城便签：像贴/钉在故事照片上的一张纸 */
@@ -909,7 +917,7 @@
   /* 全屏故事没有 nav-bar，避开状态栏与右上角胶囊 */
   top: calc(env(safe-area-inset-top) + 100rpx);
   z-index: 90;
-  padding: 18rpx 28rpx;
+  padding: 18rpx 64rpx 18rpx 28rpx;
   border-radius: 20rpx;
   background: rgba(59, 50, 38, 0.86);
   border: 2rpx solid rgba(185, 210, 198, 0.38);
@@ -922,6 +930,28 @@
   line-height: 1.5;
   color: #EDEFE9;
   text-align: center;
+}
+
+/* 手动关闭 ×：视觉 36rpx，::after 外扩热区到 88rpx（与 search 的外扩写法一致） */
+.stay-tip-x {
+  position: absolute;
+  top: 50%;
+  right: 12rpx;
+  width: 36rpx;
+  height: 36rpx;
+  margin-top: -18rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30rpx;
+  line-height: 1;
+  color: rgba(237, 239, 233, 0.72);
+}
+
+.stay-tip-x::after {
+  content: '';
+  position: absolute;
+  inset: -26rpx;
 }
 
 /* ---------------- 分享爱（一级页顶部安全区） ----------------

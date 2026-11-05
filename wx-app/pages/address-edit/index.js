@@ -35,8 +35,11 @@ Page({
   },
 
   loadDefaultRegion: function () {
+    const self = this;
     // 无编辑对象时留空，交由用户选择
-    this.setData({ regionText: '' });
+    this.setData({ regionText: '' }, function () {
+      self.takeSnapshot();
+    });
   },
 
   loadAddress: function (id) {
@@ -55,6 +58,9 @@ Page({
         regionText: a.region,
         detail: a.detail,
         isDefault: !!a.isDefault,
+      }, function () {
+        // 编辑态：以服务端回填的值为基准建立快照，供脏数据离开保护比对
+        self.takeSnapshot();
       });
     }).catch(function () {
       wx.showToast({ title: '地址加载失败，请稍后再试', icon: 'none', duration: 2000 });
@@ -64,19 +70,63 @@ Page({
 
   onNameInput: function (e) {
     this.setData({ name: e.detail.value });
+    this.updateDirtyGuard();
   },
   onPhoneInput: function (e) {
     this.setData({ phone: e.detail.value });
+    this.updateDirtyGuard();
   },
   onDetailInput: function (e) {
     this.setData({ detail: e.detail.value });
+    this.updateDirtyGuard();
   },
   onRegionChange: function (e) {
     const v = e.detail.value;
     this.setData({ region: v, regionText: v.join(' ') });
+    this.updateDirtyGuard();
   },
   onDefaultChange: function (e) {
     this.setData({ isDefault: e.detail.value });
+    this.updateDirtyGuard();
+  },
+
+  /* ---------------- 脏数据离开保护 ---------------- */
+
+  /** 记录表单基准值（编辑态在地址回填后、新增态在进页时调用） */
+  takeSnapshot: function () {
+    const d = this.data;
+    this._snapshot = {
+      name: d.name,
+      phone: d.phone,
+      regionText: d.regionText,
+      detail: d.detail,
+      isDefault: d.isDefault,
+    };
+    this.updateDirtyGuard();
+  },
+
+  /**
+   * 表单有修改时开启返回确认（基础库 2.12.0+），改回原样自动关闭；
+   * 低版本基础库没有该 API 时静默跳过。
+   */
+  updateDirtyGuard: function () {
+    const d = this.data;
+    const s = this._snapshot;
+    if (!s) return;
+    const dirty =
+      d.name !== s.name ||
+      d.phone !== s.phone ||
+      d.regionText !== s.regionText ||
+      d.detail !== s.detail ||
+      d.isDefault !== s.isDefault;
+    if (dirty === this._dirtyGuardOn) return;
+    this._dirtyGuardOn = dirty;
+    if (!wx.enableAlertBeforeUnload) return;
+    if (dirty) {
+      wx.enableAlertBeforeUnload({ message: '地址还没保存，确定要离开吗？' });
+    } else {
+      wx.disableAlertBeforeUnload();
+    }
   },
 
   onSave: function () {

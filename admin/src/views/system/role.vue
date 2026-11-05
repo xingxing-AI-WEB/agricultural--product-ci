@@ -23,6 +23,7 @@ const form = reactive({
 })
 
 const assignVisible = ref(false)
+const assignSaving = ref(false)
 const assignForm = reactive({ adminId: 0, roleCodes: [] as string[] })
 
 async function load(): Promise<void> {
@@ -78,7 +79,8 @@ async function save(): Promise<void> {
 }
 
 function openAssign(row?: AdminItem): void {
-  assignForm.adminId = row?.id ?? admins.value[0]?.id ?? 0
+  // 无账号时按钮已禁用并给 tooltip，这里不再回落到 admins[0]（会把角色分给错误的人）
+  assignForm.adminId = row?.id ?? 0
   assignForm.roleCodes = [...(row?.roleCodes ?? [])]
   assignVisible.value = true
 }
@@ -88,10 +90,15 @@ async function saveAssign(): Promise<void> {
     ElMessage.warning('请选择账号')
     return
   }
-  await systemApi.roleAssign(assignForm.adminId, assignForm.roleCodes)
-  ElMessage.success('角色分配已保存')
-  assignVisible.value = false
-  load()
+  assignSaving.value = true
+  try {
+    await systemApi.roleAssign(assignForm.adminId, assignForm.roleCodes)
+    ElMessage.success('角色分配已保存')
+    assignVisible.value = false
+    load()
+  } finally {
+    assignSaving.value = false
+  }
 }
 
 onMounted(load)
@@ -101,7 +108,9 @@ onMounted(load)
   <div class="page">
     <PanelCard title="角色管理" subtitle="内置仅超级管理员；其余角色由超管自助创建并勾选三级权限树">
       <template #extra>
-        <el-button v-perm="PERM.ROLE_ASSIGN" size="small" @click="openAssign()">分配角色</el-button>
+        <el-tooltip content="请先创建管理员账号" :disabled="admins.length > 0">
+          <el-button v-perm="PERM.ROLE_ASSIGN" size="small" :disabled="!admins.length" @click="openAssign()">分配角色</el-button>
+        </el-tooltip>
         <el-button v-perm="PERM.ROLE_SAVE" type="primary" size="small" @click="openEdit()">
           <el-icon style="margin-right: 4px"><Plus /></el-icon>新建角色
         </el-button>
@@ -139,13 +148,16 @@ onMounted(load)
             >
               编辑
             </el-button>
-            <el-button
-              v-perm="PERM.ROLE_ASSIGN"
-              link
-              @click="openAssign(admins.find((a) => a.roleCodes.includes(row.roleCode)))"
-            >
-              分配
-            </el-button>
+            <el-tooltip content="请先创建管理员账号" :disabled="admins.length > 0">
+              <el-button
+                v-perm="PERM.ROLE_ASSIGN"
+                link
+                :disabled="!admins.length"
+                @click="openAssign(admins.find((a) => a.roleCodes.includes(row.roleCode)))"
+              >
+                分配
+              </el-button>
+            </el-tooltip>
           </template>
         </el-table-column>
       </el-table>
@@ -229,7 +241,7 @@ onMounted(load)
       />
       <template #footer>
         <el-button @click="assignVisible = false">取消</el-button>
-        <el-button type="primary" @click="saveAssign">保存</el-button>
+        <el-button type="primary" :loading="assignSaving" @click="saveAssign">保存</el-button>
       </template>
     </el-dialog>
   </div>

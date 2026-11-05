@@ -176,9 +176,9 @@ module.exports = {
   getFarmerIncome: function (params) {
     return http.get('/api/mp/farmer/income', params);
   },
-  /** 认证材料访问记录（合规留痕，只读） */
-  getFarmerMaterialLogs: function () {
-    return http.get('/api/mp/farmer/material-log');
+  /** 认证材料访问记录（合规留痕，只读，分页） */
+  getFarmerMaterialLogs: function (params) {
+    return http.get('/api/mp/farmer/material-log', params);
   },
 
   /* ---------------- 曝光位售卖（农户购买故事流推荐位） ---------------- */

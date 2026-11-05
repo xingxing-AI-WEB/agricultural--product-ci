@@ -30,11 +30,11 @@
         <text class="od-row-val">{{order.fulfill.typeName}}</text>
       </view>
       <view class="od-row">
-        <text class="od-row-lb">发货店铺</text>
+        <text class="od-row-lb">发货方</text>
         <text class="od-row-val">{{order.fulfill.shopName}}</text>
       </view>
       <view wx:if="{{order.fulfill.shopAddress}}" class="od-row od-row-top">
-        <text class="od-row-lb">店铺地址</text>
+        <text class="od-row-lb">产地</text>
         <text class="od-row-val od-row-wrap">{{order.fulfill.shopAddress}}</text>
       </view>
       <view wx:if="{{order.fulfill.type === 2}}" class="od-row">

@@ -134,6 +134,7 @@ async function onExport(): Promise<void> {
     ElMessage.success(`已导出 ${res.count} 条记录`)
   } catch (e: unknown) {
     console.warn('export failed', e)
+    ElMessage.error('导出失败，请重试')
   } finally {
     exporting.value = false
   }

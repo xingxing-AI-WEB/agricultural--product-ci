@@ -4,7 +4,7 @@
  * 门店在「门店管理」里选用模板；这里只维护模板本身。
  */
 import { onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { freightApi, type FreightTemplate } from '@/api/freight'
 import { PERM } from '@/config/constants'
 import PanelCard from '@/components/PanelCard.vue'
@@ -96,10 +96,32 @@ async function onSave(): Promise<void> {
   }
 }
 
+/** 启停防连点：请求进行中禁用对应行按钮 */
+const togglingId = ref(0)
+
 async function onToggle(row: FreightTemplate): Promise<void> {
-  await freightApi.toggle(row.id)
-  ElMessage.success(row.enabled ? '已停用' : '已启用')
-  load()
+  const verb = row.enabled ? '停用' : '启用'
+  try {
+    await ElMessageBox.confirm(
+      `确认${verb}模板「${row.name}」？${
+        row.enabled
+          ? '停用后选用该模板的门店将回退到门店自己的运费配置，影响下单运费计算。'
+          : '启用后门店可重新选用该模板。'
+      }`,
+      `${verb}运费模板`,
+      { type: 'warning', confirmButtonText: `确认${verb}` },
+    )
+  } catch {
+    return
+  }
+  togglingId.value = row.id
+  try {
+    await freightApi.toggle(row.id)
+    ElMessage.success(row.enabled ? '已停用' : '已启用')
+    load()
+  } finally {
+    togglingId.value = 0
+  }
 }
 </script>
 
@@ -143,7 +165,7 @@ async function onToggle(row: FreightTemplate): Promise<void> {
         <el-table-column label="操作" width="140" fixed="right">
           <template #default="{ row }">
             <el-button v-perm="PERM.SHOP_SAVE" link type="primary" @click="onEdit(row)">编辑</el-button>
-            <el-button v-perm="PERM.SHOP_SAVE" link :type="row.enabled ? 'warning' : 'success'" @click="onToggle(row)">
+            <el-button v-perm="PERM.SHOP_SAVE" link :type="row.enabled ? 'warning' : 'success'" :loading="togglingId === row.id" @click="onToggle(row)">
               {{ row.enabled ? '停用' : '启用' }}
             </el-button>
           </template>
@@ -186,7 +208,7 @@ async function onToggle(row: FreightTemplate): Promise<void> {
           </el-form-item>
           <el-form-item label="续重加收">
             <el-input-number v-model="dialog.form.extraWeightYuan" :min="0" :precision="2" />
-            <span class="unit">元 / 每续重单位</span>
+            <span class="unit">元 / 每续重 1kg</span>
           </el-form-item>
         </template>
       </el-form>

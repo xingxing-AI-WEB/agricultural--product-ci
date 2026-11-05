@@ -207,10 +207,11 @@ module.exports = {
     handle: function (ctx) {
       const f = ctx.d.farmerSelf;
       // 直接查库（只读、按农户过滤），不把审计表整表读进快照
+      // P2（2026-11-05）：分页参数由小程序端下发，触底加载下一页
       return require('../store').listMaterialLogs({
         farmerId: f.farmerId,
-        pageNum: 1,
-        pageSize: 50,
+        pageNum: ctx.q.pageNum,
+        pageSize: ctx.q.pageSize,
       }).then(function (pageData) {
         return {
           list: pageData.list.map(function (l) {
@@ -220,6 +221,8 @@ module.exports = {
               timeText: util.formatTime(ts, 'YYYY-MM-DD HH:mm'),
             });
           }),
+          total: pageData.total,
+          hasMore: !!pageData.hasMore,
           retentionHours: 24,
           materialDeleted: !!f.materialDeleted,
           certStatus: f.certStatus,

@@ -39,7 +39,7 @@
       <view class="ab-ic ic-shield-green"></view>
       <view class="ab-row-bd">
         <view class="ab-row-t">实名认证入驻</view>
-        <view class="ab-row-d">残疾人农户提交身份与残疾证明材料，平台人工审核后开通店铺。</view>
+        <view class="ab-row-d">残疾人农户提交身份与残疾证明材料，平台人工审核后开通店铺。材料仅审核期间可见，审核完成后删除。</view>
       </view>
     </view>
     <view class="ab-row">

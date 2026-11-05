@@ -43,9 +43,9 @@ async function load(): Promise<void> {
 
 onMounted(load)
 
-/** 订单状态 → 徽标色（与履约页同一套：1 待发货 2 待收货 3 已完成） */
+/** 订单状态 → 徽标色：待付款红色、待接单橙色区分（StatusBadge 仅 g/o/r/b/n 五档，无深橙，用红档拉开） */
 function statusTone(status: number): 'o' | 'b' | 'g' | 'r' | 'n' {
-  if (status === 0) return 'o'
+  if (status === 0) return 'r'
   if (status === 1) return 'o'
   if (status === 2) return 'b'
   if (status === 3) return 'g'

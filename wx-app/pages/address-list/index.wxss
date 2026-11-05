@@ -52,17 +52,24 @@
 .al-acts {
   display: flex;
   align-items: center;
-  gap: 30rpx;
+  gap: 64rpx;
   margin-top: 21rpx;
   padding-top: 19rpx;
   border-top: 1rpx solid #F6EEDC;
 }
 .al-act {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8rpx;
   font-size: 22rpx;
   color: #7A6C58;
+}
+/* 视觉尺寸不变，::after 外扩热区（约 40rpx → 92rpx），与 search 的外扩写法一致 */
+.al-act::after {
+  content: '';
+  position: absolute;
+  inset: -26rpx;
 }
 .al-act.danger {
   color: #C44B3B;

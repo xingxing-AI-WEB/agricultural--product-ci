@@ -184,7 +184,7 @@ onMounted(load)
               去履约
             </el-button>
             <el-button v-if="row.status === 0" v-perm="PERM.ORDER_URGE" link type="warning" :loading="urgingOrderNo === row.orderNo" @click="urge(row)">
-              催付{{ row.urgeCount ? `(${row.urgeCount}/2)` : '' }}
+              催付{{ row.urgeCount ? `(${row.urgeCount}/${BIZ.URGE_MAX_TIMES})` : '' }}
             </el-button>
             <el-button
               v-if="row.status === 5"

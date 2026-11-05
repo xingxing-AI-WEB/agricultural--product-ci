@@ -26,6 +26,8 @@ Page({
     // 商品
     images: [],
     imageIndex: 0,
+    /** 每张主图的加载失败标记（binderror 兜底展示占位） */
+    imageErrors: [],
     name: '',
     tags: [],
     services: [],
@@ -111,6 +113,7 @@ Page({
           offline: false,
           images: d.images || [],
           imageIndex: 0,
+          imageErrors: [],
           name: d.name,
           tags: d.tags || [],
           services: d.services || [],
@@ -188,6 +191,15 @@ Page({
     this.setData({ imageIndex: e.detail.current });
   },
 
+  /** 主图加载失败：标记该张，wxml 显示浅灰占位而不是破图 */
+  onImageError: function (e) {
+    const i = Number(e.currentTarget.dataset.index);
+    if (this.data.imageErrors[i]) return;
+    const next = this.data.imageErrors.slice();
+    next[i] = true;
+    this.setData({ imageErrors: next });
+  },
+
   onSkuTap: function (e) {
     const index = Number(e.currentTarget.dataset.index);
     const sku = this.data.skus[index];
@@ -237,10 +249,15 @@ Page({
   },
 
   onBuyNow: function () {
+    // 防抖：锁住期间忽略连点，避免 push 两个 order-confirm 页（300ms 后自动释放）
+    if (this._locking) return;
     const sku = this.currentSku();
     if (!sku) return;
     if (skulessGuard(this.data)) return;
     if (this.soldOutToast()) return;
+    this._locking = true;
+    const self = this;
+    setTimeout(function () { self._locking = false; }, 300);
     track.track('buy_now_click', { goodsId: this.data.goodsId, skuId: sku.skuId, qty: this.data.qty }, 'goods-detail');
     wx.navigateTo({
       url:

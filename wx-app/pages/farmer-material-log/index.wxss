@@ -148,6 +148,17 @@
   color: #C9C3B4;
 }
 
+/* ---------- 加载更多（P2 分页） ---------- */
+.fm-more {
+  padding: 23rpx 0 8rpx;
+  text-align: center;
+  font-size: 21rpx;
+  color: #A79A84;
+}
+.fm-more-fail {
+  color: #B55627;
+}
+
 /* ---------- 页脚 ---------- */
 .fm-foot {
   margin-top: 15rpx;

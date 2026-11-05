@@ -74,10 +74,17 @@ Page({
 
   onLoad: function () {
     track.track('page_view', { pageName: 'farmer_income' }, 'farmer-income');
+    // P2（2026-11-05）：onLoad 已请求一次，首次 onShow 跳过，避免双请求
+    this._skipFirstShow = true;
     this.load(true);
   },
 
   onShow: function () {
+    // 首次 onShow 紧跟 onLoad，接口刚打过，直接跳过
+    if (this._skipFirstShow) {
+      this._skipFirstShow = false;
+      return;
+    }
     // 认证状态可能刚被审核通过，未认证时每次进页都重试一次
     if (!this.data.certified && !this.data.loading) this.load(true);
   },

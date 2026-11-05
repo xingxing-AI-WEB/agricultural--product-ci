@@ -45,7 +45,6 @@ Page({
     isCommunity: false,
     shopId: 0,
     shopName: '',
-    shopAddress: '',
     fulfillOptions: [],
     fulfillType: 0,
     fulfillTip: '',
@@ -260,7 +259,6 @@ Page({
         map[sid] = {
           shopId: sid,
           shopName: i.shopName || i.farmerName || '',
-          shopAddress: '',
           items: [],
           totalFen: 0,
           weightG: 0,
@@ -305,7 +303,6 @@ Page({
         fulfillOptions: [],
         fulfillType: 0,
         shopName: '',
-        shopAddress: '',
         crossShopTip: names + (noShop.length > 2 ? '等商品' : '商品')
           + '暂未配置发货店铺，暂时无法下单。已反馈运营补配，请稍后再试。',
       });
@@ -323,7 +320,6 @@ Page({
       shopGroups: groups,
       shopId: multi ? 0 : Number(first.shopId || 0),
       shopName: multi ? '' : (first.shopName || (this._shop && this._shop.name) || ''),
-      shopAddress: multi ? '' : ((this._shop && this._shop.address) || ''),
       crossShopTip: '',
     }, function () {
       if (multi) self.loadMultiShopFulfill();
@@ -369,7 +365,6 @@ Page({
           // 该店暂停营业 / 不支持快递：与单店口径一致，保持不可提交，并把原因写清楚
           return Object.assign({}, g, {
             shopName: res.shopName || g.shopName,
-            shopAddress: res.address || g.shopAddress,
             fulfillType: 0,
             fulfillText: '暂不可配送',
             freightFen: 0,
@@ -380,7 +375,6 @@ Page({
         const fee = Number(picked.feeFen || 0);
         return Object.assign({}, g, {
           shopName: res.shopName || g.shopName,
-          shopAddress: res.address || g.shopAddress,
           fulfillType: picked.type || config.const.FULFILL.DELIVERY,
           fulfillText: picked.name || config.const.FULFILL_TEXT[picked.type] || '全国快递',
           freightFen: fee,
@@ -422,7 +416,6 @@ Page({
           fulfillOptions: options,
           fulfillType: picked,
           shopName: res.shopName || self.data.shopName,
-          shopAddress: (res.address || self.data.shopAddress) || self.data.shopAddress,
         }, function () {
           self.calcAmount();
         });
@@ -593,11 +586,6 @@ Page({
    * v2 起没有门店列表页：一家农户就是一个发货点，门店跟着商品走（原型的「她的店」）。
    * 所以这里不再提供换店 —— 换了店就不是她家的货了。点一下只说清楚这件事。
    */
-  onShopTap: function () {
-    track.track('shop_row_tap', { shopId: this.data.shopId }, 'order-confirm');
-    wx.showToast({ title: '门店由商品归属决定，无需选择', icon: 'none' });
-  },
-
   /** 下单成功后清掉购物车里已购的勾选条目（直购不碰购物车） */
   clearPurchasedCart: function () {
     if (this._from !== 'cart') return;

@@ -63,7 +63,9 @@
         bindchange="onImageChange"
       >
         <swiper-item wx:for="{{images}}" wx:key="*this">
-          <image class="d-hero-pic" src="{{item}}" mode="aspectFill" lazy-load="{{true}}" />
+          <image class="d-hero-pic" src="{{item}}" mode="aspectFill" lazy-load="{{true}}" binderror="onImageError" data-index="{{index}}" />
+          <!-- 主图加载失败兜底：浅灰底 + 提示文案（口径同首页 story-img-empty） -->
+          <view wx:if="{{imageErrors[index]}}" class="d-hero-empty">图片加载中</view>
         </swiper-item>
       </swiper>
       <view wx:if="{{images.length > 1}}" class="d-hero-idx">{{imageIndex + 1}}/{{images.length}}</view>
@@ -198,7 +200,7 @@
         <view class="ic ic-store-ink d-mini-ic"></view>
         <text>TA 的店</text>
       </view>
-      <view class="btn d-btn-buy d-btn-full {{soldOut ? 'btn-disabled' : ''}}" bindtap="onBuyNow">{{goodsSoldOut ? '已售罄' : '立即购买'}}</view>
+      <view class="btn d-btn-buy d-btn-full" bindtap="onBuyNow">{{goodsSoldOut ? '已售罄' : '立即购买'}}</view>
     </view>
   </block>
 </view>

@@ -234,7 +234,8 @@ onMounted(load)
           @update:model-value="(v) => { query.certStatus = String(v); search() }"
         />
         <div class="spacer" />
-        <el-button type="primary" @click="openCreate">新建商家</el-button>
+        <!-- 主操作降级为次要样式：筛选工具条以查数为主，新建不该抢视觉焦点 -->
+        <el-button plain @click="openCreate">新建商家</el-button>
         <el-input
           v-model="query.keyword"
           placeholder="农户名 / 地区"

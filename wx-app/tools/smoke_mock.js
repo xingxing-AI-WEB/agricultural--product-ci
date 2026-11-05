@@ -79,7 +79,7 @@ const VALID = {
   shop13.deliveryFeeFen = 300;
   shop13.freeDeliveryFen = 0;
   r = await call('POST', '/api/mp/order/create', {
-    fulfillType: 2, shopId: 13, addressId: 1, // goodsId 1 挂「李大哥家庭农场·社区直供点」
+    fulfillType: 2, shopId: 13, addressId: 1, // goodsId 1 挂「李大哥家庭农场」
     items: [{ goodsId: 1, skuId: sku.skuId, qty: 2 }],
   });
   assert.strictEqual(r.code, 0, '下单应成功：' + r.message);
@@ -196,7 +196,7 @@ const VALID = {
 
   /* 6. 待付款 15 分钟超时取消并释放库存 */
   r = await call('POST', '/api/mp/order/create', {
-    fulfillType: 2, shopId: 14, addressId: 1, // goodsId 2 挂「王阿姨蔬菜基地·社区直供点」
+    fulfillType: 2, shopId: 14, addressId: 1, // goodsId 2 挂「王阿姨蔬菜基地」
     items: [{ goodsId: 2, skuId: 201, qty: 3 }],
   });
   const pendingNo = r.data.orderNo;

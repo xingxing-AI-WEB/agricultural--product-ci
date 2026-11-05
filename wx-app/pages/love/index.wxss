@@ -145,12 +145,29 @@
   color: #6B5620;
 }
 
-/* ---------- 筛选：牛皮纸标签 ---------- */
+/* ---------- 筛选：牛皮纸标签（scroll-view 横滚 + 右侧渐隐提示，P2） ---------- */
+.lv-tabs-wrap {
+  position: relative;
+}
+/* 渐隐遮罩：只用页面同色 #FBF6E8，提示可滑但不挡点击 */
+.lv-tabs-wrap::after {
+  content: "";
+  position: absolute;
+  top: 23rpx;
+  bottom: 0;
+  right: 0;
+  width: 64rpx;
+  background: linear-gradient(to left, #FBF6E8, rgba(251, 246, 232, 0));
+  pointer-events: none;
+}
 .lv-tabs {
-  display: flex;
+  width: auto;
+  white-space: nowrap;
+}
+.lv-tabs-inner {
+  display: inline-flex;
   gap: 12rpx;
   padding: 23rpx 27rpx 0;
-  overflow-x: auto;
 }
 .lv-tab {
   flex-shrink: 0;

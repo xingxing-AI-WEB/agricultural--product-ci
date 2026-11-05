@@ -54,6 +54,36 @@ def load_mock():
 
 D = load_mock()
 
+
+def load_shops():
+    """门店数据来自 mock/shops.js（需 wx 桩才能 require，这里只取纯数据）。"""
+    js = ("global.wx={getStorageSync:function(){return ''},setStorageSync:function(){}};"
+          "const S=require('./mock/shops.js');"
+          "console.log(JSON.stringify({shops:S.SHOPS}));")
+    out = subprocess.run([NODE, '-e', js], cwd=ROOT, capture_output=True,
+                         text=True, encoding='utf-8')
+    if out.returncode != 0:
+        print(out.stderr)
+        return []
+    return json.loads(out.stdout)['shops']
+
+
+SHOPS = load_shops()
+
+
+def _shop_name_of(shop_id):
+    for s in SHOPS:
+        if int(s.get('shopId') or 0) == int(shop_id):
+            return s.get('name', '')
+    return ''
+
+
+def _shop_addr_of(shop_id):
+    for s in SHOPS:
+        if int(s.get('shopId') or 0) == int(shop_id):
+            return s.get('address', '')
+    return ''
+
 # ------------------------------------------------------------------ #
 # 2. 迷你 WXML 引擎
 # ------------------------------------------------------------------ #
@@ -339,8 +369,8 @@ def eval_expr(expr, ctx):
     _undef_missing(src, ctx, env)
     try:
         return eval(src, env, ctx)
-    except IndexError:
-        return UNDEF          # JS 里 arr[2] 越界是 undefined，不是异常
+    except (IndexError, KeyError):
+        return UNDEF          # JS 里 arr[i] / obj[k] 取不到都是 undefined，不是异常
     except TypeError as ex:
         if 'concatenate' in str(ex):
             try:
@@ -1219,8 +1249,10 @@ ORDER_EXPRESS.update({
     'actionList': [{'key': 'logistics', 'text': '查看进度', 'primary': False},
                    {'key': 'confirm', 'text': '确认收货', 'primary': True}],
     'fulfill': {
-        'type': 2, 'typeName': '全国快递', 'shopId': 1,
-        'shopName': '鲜果园·麓山店', 'shopAddress': '岳麓区麓山南路 168 号',
+        # 发货方按商品真实归属取（这单是 GOODS[0] = 高山有机番茄 → shopId 13），
+        # 之前手抄了一个不相干的门店名，截图上的「发货店铺」和真机对不上
+        'type': 2, 'typeName': '全国快递', 'shopId': 13,
+        'shopName': _shop_name_of(13), 'shopAddress': _shop_addr_of(13),
         'deliveryFee': 300, 'tips': '包裹已发出，请注意查收',
     },
 })
@@ -1233,22 +1265,6 @@ PAGE_DATA['pages/order-detail-express/index'] = dict(ORDER_EXPRESS, order=dict(O
 # 数据取自 mock/distribute.js 与 mock/shops.js 的真实口径，
 # 保证预览里看到的金额、文案与真机一致（含「只记账不开放提现」这条）
 # ------------------------------------------------------------------ #
-
-def load_shops():
-    """门店数据来自 mock/shops.js（需 wx 桩才能 require，这里只取纯数据）。"""
-    js = ("global.wx={getStorageSync:function(){return ''},setStorageSync:function(){}};"
-          "const S=require('./mock/shops.js');"
-          "console.log(JSON.stringify({shops:S.SHOPS}));")
-    out = subprocess.run([NODE, '-e', js], cwd=ROOT, capture_output=True,
-                         text=True, encoding='utf-8')
-    if out.returncode != 0:
-        print(out.stderr)
-        return []
-    return json.loads(out.stdout)['shops']
-
-
-SHOPS = load_shops()
-
 
 def _registered_pages():
     """从 app.json 读真实注册的页面，避免 PAGES 清单与实际注册脱节。"""
@@ -1323,7 +1339,7 @@ PAGE_DATA['pages/order-confirm/index'] = {
     # wx:if="{{!multiShop}}" 会被判成假，整张商品清单卡在截图里凭空消失
     'multiShop': False, 'shopGroups': [],
     'isCommunity': True, 'crossShopTip': '',
-    'shopName': '鲜果园·麓山店', 'shopAddress': '岳麓区麓山南路 168 号',
+    'shopName': _shop_name_of(D['GOODS'][0]['shopId']),
     'items': [{'goodsId': GOODS_BRIEF[0]['goodsId'], 'skuId': GOODS_BRIEF[0]['defaultSku']['skuId'],
                'name': GOODS_BRIEF[0]['name'], 'image': GOODS_BRIEF[0]['mainImage'],
                'spec': GOODS_BRIEF[0]['defaultSku']['spec'],
@@ -1358,13 +1374,6 @@ PAGE_DATA['pages/order-confirm-deduct/index'] = dict(
 )
 
 
-def _shop_name_of(shop_id):
-    for s in SHOPS:
-        if int(s.get('shopId') or 0) == int(shop_id):
-            return s.get('name', '')
-    return ''
-
-
 def _oc_item(g, qty):
     b = brief(g)
     return {
@@ -1383,7 +1392,7 @@ for _it in _OC_ITEMS:
     _grp = next((x for x in _OC_GROUPS if x['shopId'] == _it['shopId']), None)
     if not _grp:
         _grp = {
-            'shopId': _it['shopId'], 'shopName': _it['shopName'], 'shopAddress': '',
+            'shopId': _it['shopId'], 'shopName': _it['shopName'],
             'items': [], 'totalFen': 0, 'weightG': 0,
             'fulfillType': 2, 'fulfillText': '全国快递',
             'freightFen': 300, 'freightText': '3.00', 'feeNote': '快递费 ¥3.00',

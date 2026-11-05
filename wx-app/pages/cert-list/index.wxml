@@ -31,13 +31,16 @@
       <view wx:for="{{list}}" wx:key="certNo" class="dc-item">
         <!-- 证书卡：照片 + Hi 昵称 + 第 N 位 + 乡善集落款（与 canvas 导出同一套版式） -->
         <view class="dc-card {{item.revoked ? 'dc-off' : ''}}" data-cert="{{item}}" bindtap="onCardTap">
-          <image class="dc-photo" src="{{item.photo}}" mode="aspectFill" lazy-load="{{true}}" />
+          <!-- 三张图挂掉时换浅灰占位（P2），失败状态按 下标+字段 记录 -->
+          <image wx:if="{{!imgFail[index].photo}}" class="dc-photo" src="{{item.photo}}" mode="aspectFill" lazy-load="{{true}}" binderror="onImgError" data-idx="{{index}}" data-field="photo" />
+          <view wx:else class="dc-photo dc-img-hold"></view>
           <view class="dc-mask"></view>
           <view wx:if="{{item.revoked}}" class="dc-badge">已作废</view>
 
           <view class="dc-overlay">
             <view class="dc-hi">
-              <image wx:if="{{item.avatar}}" class="dc-ava" src="{{item.avatar}}" mode="aspectFill" lazy-load="{{true}}" />
+              <image wx:if="{{item.avatar && !imgFail[index].ava}}" class="dc-ava" src="{{item.avatar}}" mode="aspectFill" lazy-load="{{true}}" binderror="onImgError" data-idx="{{index}}" data-field="ava" />
+              <view wx:elif="{{item.avatar}}" class="dc-ava dc-img-hold"></view>
               <view wx:else class="dc-ava dc-ava-t">{{item.initial}}</view>
               <text class="dc-hi-t">Hi {{item.holderName}}</text>
             </view>
@@ -46,7 +49,8 @@
 
           <view class="dc-foot">
             <view class="dc-brand">
-              <image class="dc-logo" src="{{item.brand.logo}}" mode="aspectFit" lazy-load="{{true}}" />
+              <image wx:if="{{!imgFail[index].logo}}" class="dc-logo" src="{{item.brand.logo}}" mode="aspectFit" lazy-load="{{true}}" binderror="onImgError" data-idx="{{index}}" data-field="logo" />
+              <view wx:else class="dc-logo dc-img-hold"></view>
               <view class="dc-brand-t">
                 <view class="dc-brand-n">{{item.brand.name}}</view>
                 <view class="dc-brand-s">{{item.brand.slogan}}</view>

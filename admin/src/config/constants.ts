@@ -203,7 +203,7 @@ export const SHOOT_STATUS: Record<number, { text: string; tone: Tone }> = {
 export const DURATION_STATUS: Record<number, { text: string; tone: Tone }> = {
   0: { text: '待审核', tone: 'o' },
   1: { text: '已发放', tone: 'g' },
-  2: { text: '已拒绝', tone: 'n' },
+  2: { text: '已拒绝', tone: 'r' },
 }
 
 /** 捐赠证书类型（2026-11-02 收口：只保留捐赠证书，与后端 CERT_TYPE 同源） */
@@ -464,14 +464,6 @@ export const PERMISSION_TREE: PermNode[] = [
         ],
       },
       {
-        label: '代理管理',
-        children: [
-          { label: '查看', code: PERM.AGENT_VIEW },
-          { label: '新增/编辑', code: PERM.AGENT_SAVE },
-          { label: '准入审核 / 启停解约', code: PERM.AGENT_AUDIT },
-        ],
-      },
-      {
         label: '资金台账',
         children: [
           { label: '查看', code: PERM.LEDGER_VIEW },
@@ -647,10 +639,6 @@ export const OPERATOR_PERMISSIONS: string[] = [
   PERM.SHOP_SAVE,
   PERM.SHOP_AUDIT,
   PERM.SHOP_STATUS,
-  /* v0.4 D5/D7 代理管理：演示用，授予查看 + 编辑 + 审核 */
-  PERM.AGENT_VIEW,
-  PERM.AGENT_SAVE,
-  PERM.AGENT_AUDIT,
   /* v0.4 D6/D7 资金台账：演示用，授予查看 + 导出（人工冲正仅 SUPER_ADMIN） */
   PERM.LEDGER_VIEW,
   PERM.LEDGER_EXPORT,

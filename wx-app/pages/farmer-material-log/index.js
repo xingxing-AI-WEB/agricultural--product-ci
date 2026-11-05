@@ -8,11 +8,16 @@ const api = require('../../api/mp');
 const config = require('../../config/index');
 const track = require('../../utils/track');
 
+const PAGE_SIZE = 10;
+
 Page({
   data: {
     loading: true,
     failed: false,
     list: [],
+    pageNum: 1,
+    hasMore: false,
+    listLoading: false,
     notice: '',
     retentionHours: 24,
     materialDeleted: false,
@@ -22,7 +27,7 @@ Page({
 
   onLoad: function () {
     track.track('page_view', { pageName: 'farmer_material_log' }, 'farmer-material-log');
-    this.load();
+    this.load(true);
   },
 
   onUnload: function () {
@@ -31,23 +36,41 @@ Page({
 
   onPullDownRefresh: function () {
     const self = this;
-    this.load().then(function () {
+    this.load(true).then(function () {
       wx.stopPullDownRefresh();
     });
   },
 
-  load: function () {
+  onReachBottom: function () {
+    if (!this.data.hasMore || this.data.listLoading) return;
+    this.load(false);
+  },
+
+  /** 底部失败行「点此重试」入口（P2：翻页失败不再静默） */
+  onLoadMore: function () {
+    if (!this.data.hasMore || this.data.listLoading) return;
+    this.load(false);
+  },
+
+  load: function (reset) {
     const self = this;
-    this.setData({ failed: false });
+    if (this.data.listLoading) return Promise.resolve();
+    const pageNum = reset ? 1 : this.data.pageNum + 1;
+    this.setData({ listLoading: true, failed: false });
+
     return api
-      .getFarmerMaterialLogs()
+      .getFarmerMaterialLogs({ pageNum: pageNum, pageSize: PAGE_SIZE })
       .then(function (res) {
-        const list = res.list || [];
+        const rows = res.list || [];
+        const list = reset ? rows : self.data.list.concat(rows);
         const meta = config.FARMER_CERT_STATUS[res.certStatus] || config.FARMER_CERT_NONE;
         self.setData({
           loading: false,
           failed: false,
+          listLoading: false,
           list: list,
+          pageNum: pageNum,
+          hasMore: !!res.hasMore,
           hasLog: list.length > 0,
           notice: res.notice || '',
           retentionHours: res.retentionHours || 24,
@@ -57,14 +80,14 @@ Page({
         return res;
       })
       .catch(function () {
-        self.setData({ loading: false, failed: true });
+        self.setData({ loading: false, listLoading: false, failed: true });
         return null;
       });
   },
 
   onRetry: function () {
     this.setData({ loading: true });
-    this.load();
+    this.load(true);
   },
 
   onGoCert: function () {

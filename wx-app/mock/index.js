@@ -90,7 +90,7 @@ function buildDemoCareLogs(farmers) {
 
 function buildDb() {
   return {
-    // 老农产商品（挂社区直供点） + v0.4 门店自营商品
+    // 老农产商品（挂农户店铺） + v0.4 门店自营商品
     goods: D.GOODS.concat(S.buildShopGoods()),
     skus: D.GOODS_SKU.concat(S.buildShopSkus()),
     categories: D.CATEGORIES,

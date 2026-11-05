@@ -36,7 +36,7 @@ const typeTabs = [
   { key: 'commission', name: '卖货佣金' },
   { key: 'referral', name: '推荐奖励' },
   { key: 'first_order', name: '首单奖励' },
-  { key: 'daily_stay', name: '每日签到（仅可捐赠）' },
+  { key: 'daily_stay', name: '每日暖心（仅可捐赠）' },
   { key: 'donate', name: '爱心捐赠' },
   { key: 'duration', name: '公益时长' },
   { key: 'buy_bonus', name: '买货赠送（已下线）' },

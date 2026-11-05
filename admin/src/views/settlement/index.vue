@@ -27,6 +27,29 @@ const detailVisible = ref(false)
 const detail = ref<
   (SettlementItem & { items: { orderNo: string; date: string; incomeFen: number }[]; debts: DebtItem[] }) | null
 >(null)
+const detailLoading = ref(false)
+const detailError = ref(false)
+const detailSettlementNo = ref('')
+
+async function loadDetail(settlementNo: string): Promise<void> {
+  detailLoading.value = true
+  detailError.value = false
+  try {
+    detail.value = await settlementApi.detail(settlementNo)
+  } catch {
+    // 请求层已弹错提示，这里兜住状态让弹窗显示「加载失败，点此重试」而不是永远停在加载中
+    detailError.value = true
+  } finally {
+    detailLoading.value = false
+  }
+}
+
+function openDetail(row: SettlementItem): void {
+  detailVisible.value = true
+  detail.value = null
+  detailSettlementNo.value = row.settlementNo
+  loadDetail(row.settlementNo)
+}
 
 const confirmVisible = ref(false)
 const confirmSaving = ref(false)
@@ -85,12 +108,6 @@ async function loadDebts(): Promise<void> {
 function load(): void {
   if (tab.value === 'settlement') loadSettlements()
   else loadDebts()
-}
-
-async function openDetail(row: SettlementItem): Promise<void> {
-  detailVisible.value = true
-  detail.value = null
-  detail.value = await settlementApi.detail(row.settlementNo)
 }
 
 function openConfirm(row: SettlementItem): void {
@@ -274,7 +291,12 @@ onMounted(load)
           </el-table>
         </template>
       </template>
-      <el-empty v-else description="加载中" />
+      <!-- 两态兜底：请求中 loading；失败可点重试（不再永远停在「加载中」） -->
+      <div v-else v-loading="detailLoading" class="detail-state">
+        <el-empty v-if="detailError" description="加载失败，点此重试">
+          <el-button type="primary" size="small" @click="loadDetail(detailSettlementNo)">重试</el-button>
+        </el-empty>
+      </div>
     </el-dialog>
 
     <!-- 标记已结算 -->
@@ -304,6 +326,10 @@ onMounted(load)
 </template>
 
 <style scoped lang="scss">
+.detail-state {
+  min-height: 120px;
+}
+
 .debt-tip {
   padding: 12px 16px;
   font-size: 12px;

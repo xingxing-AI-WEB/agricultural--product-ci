@@ -18,13 +18,12 @@
     <view wx:if="{{crossShopTip}}" class="ff-warn">{{crossShopTip}}</view>
 
     <block wx:else>
-      <view class="ff-shop" bindtap="onShopTap">
+      <!-- 商家归属只作说明，不给入口：门店浏览页已下线，之前这行点了只弹一句 toast -->
+      <view class="ff-shop">
         <view class="ic ic-store-green ff-shop-ic"></view>
         <view class="ff-shop-info">
           <view class="ff-shop-nm">{{shopName}}</view>
-          <view class="ff-shop-ad">{{shopAddress}}</view>
         </view>
-        <view class="ic ic-chevron-right-ink3"></view>
       </view>
 
       <view
@@ -118,19 +117,13 @@
     </view>
   </view>
 
-  <!-- 快递费 -->
+  <!-- 费用与履约：只解释「为什么是这个数」。运费金额在下方「金额明细」里已经列了，
+       这里再列一行就是同一件事说两遍（单店还多一个「配送方式」行，与上方卡片重复）。 -->
   <view class="oc-card">
-    <view class="oc-row">
+    <view class="oc-title">费用与履约</view>
+    <view wx:if="{{multiShop}}" class="oc-row">
       <text class="oc-row-lb">配送方式</text>
       <text class="oc-row-val">{{fulfillText}}</text>
-    </view>
-    <view wx:if="{{multiShop}}" class="oc-row">
-      <text class="oc-row-lb">合计运费</text>
-      <text class="oc-row-val {{freightFen === 0 ? 'c-green' : ''}}">{{freightFen === 0 ? '包邮' : '¥' + freightTotalText}}</text>
-    </view>
-    <view wx:else class="oc-row">
-      <text class="oc-row-lb">快递费</text>
-      <text class="oc-row-val {{freightFen === 0 ? 'c-green' : ''}}">{{freightFen === 0 ? '包邮' : '¥' + freightText}}</text>
     </view>
     <view class="oc-row oc-row-top">
       <text class="oc-row-lb">费用说明</text>

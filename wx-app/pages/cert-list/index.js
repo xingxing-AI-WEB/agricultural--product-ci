@@ -55,6 +55,9 @@ Page({
     // 证书发放/查看动效（1105 反馈 item 6）：点卡片当场展开这张证书
     revealShow: false,
     revealCert: null,
+
+    // P2：图片加载失败记录，key 为「下标.字段」（photo/ava/logo），挂掉换浅灰占位
+    imgFail: {},
   },
 
   /** 每张证书导出后的临时文件，重复点保存不再重画 */
@@ -92,6 +95,14 @@ Page({
 
   onRevealClose: function () {
     this.setData({ revealShow: false });
+  },
+
+  /** P2：证书上的图挂掉时换浅灰占位（按 下标+字段 精确记录，不整卡重渲染） */
+  onImgError: function (e) {
+    const d = e.currentTarget.dataset;
+    const patch = {};
+    patch['imgFail[' + d.idx + '].' + d.field] = true;
+    this.setData(patch);
   },
 
   load: function (reset) {
@@ -153,7 +164,12 @@ Page({
         wx.showToast({ title: '已保存到相册', icon: 'success' });
       })
       .catch(function (err) {
-        const msg = String((err && err.errMsg) || '');
+        const msg = String((err && err.errMsg) || (err && err.message) || '');
+        // P2：连点两张时上一张还在生成，这不是失败，别用「保存失败」误导用户
+        if (msg.indexOf('正在生成上一张') > -1) {
+          wx.showToast({ title: '正在生成上一张，请稍候', icon: 'none' });
+          return;
+        }
         // 用户拒过相册权限后 SDK 不再弹窗，只能引导去设置页打开
         if (msg.indexOf('auth deny') > -1 || msg.indexOf('authorize') > -1) {
           wx.showModal({

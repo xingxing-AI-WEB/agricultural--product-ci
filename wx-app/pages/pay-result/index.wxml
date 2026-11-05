@@ -34,7 +34,7 @@
       <view class="pr-line">
         <text class="pr-k">农户实得</text>
         <text wx:if="{{configured}}" class="pr-v strong">¥{{farmerIncomeText}}</text>
-        <text wx:else class="pr-v pending">结算配置生效后自动计算</text>
+        <text wx:else class="pr-v pending">金额确认后更新，善款直达农户</text>
       </view>
 
       <view wx:if="{{showDeduct}}" class="pr-line">

@@ -150,6 +150,10 @@
   height: 56rpx;
   flex-shrink: 0;
 }
+/* P2：图片挂掉时的浅灰占位（照片/头像/logo 共用） */
+.dc-img-hold {
+  background: #EAE4D8;
+}
 .dc-brand-t {
   margin-left: 16rpx;
   min-width: 0;

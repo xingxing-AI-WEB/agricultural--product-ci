@@ -159,9 +159,9 @@ function onFilterChange(): void {
   loadOrders()
 }
 
-function quickFilter(status: string, type = 'all'): void {
+/** 顶部概览卡片点击 → 切状态筛选（保留当前履约方式筛选，回到第一页） */
+function quickFilter(status: string): void {
   statusFilter.value = status
-  typeFilter.value = type
   pageNum.value = 1
   load()
 }

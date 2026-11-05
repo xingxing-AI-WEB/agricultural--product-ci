@@ -96,11 +96,16 @@ Page({
           .then(function (urls) {
             wx.hideLoading();
             const okUrls = urls.filter(Boolean);
-            if (!okUrls.length) {
-              wx.showToast({ title: '凭证上传失败，请重试', icon: 'none' });
-              return;
+            const failCount = urls.length - okUrls.length;
+            // 成功的照常保留（已上传的凭证不丢），失败的张数明确告知重试
+            if (okUrls.length) {
+              self.setData({ images: self.data.images.concat(okUrls).slice(0, 3) });
             }
-            self.setData({ images: self.data.images.concat(okUrls).slice(0, 3) });
+            if (failCount) {
+              wx.showToast({ title: failCount + ' 张上传失败，请重试', icon: 'none' });
+            } else if (!okUrls.length) {
+              wx.showToast({ title: '凭证上传失败，请重试', icon: 'none' });
+            }
           })
           .catch(function () {
             wx.hideLoading();

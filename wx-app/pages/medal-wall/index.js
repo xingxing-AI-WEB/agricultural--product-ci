@@ -97,7 +97,8 @@ Page({
     if (!m) return;
     track.track('medal_tap', { code: m.code, granted: m.granted }, 'medal');
     wx.showModal({
-      title: (m.granted ? '🏅 ' : '') + m.name,
+      // P2：去掉 emoji 前缀，纯文字标题（modal 不支持图标类，点亮状态在内容里说明）
+      title: m.name,
       content: m.granted
         ? (m.desc + '\n\n点亮于 ' + m.grantedAt + (m.percentText ? '（' + m.percentText + '）' : ''))
         : ('达成条件：' + m.condition + '\n\n' + m.desc),

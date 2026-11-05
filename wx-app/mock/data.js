@@ -110,7 +110,7 @@ RAW_GOODS.forEach(function (g) {
     services: ['全国快递', '坏果包赔'],
     desc: '来自' + farmer.regionFull + '的' + farmer.name + '，' + farmer.businessType + '直供，订单收益直达农户。',
     skus: skus,
-    // v0.4 社区电商：挂农户自己的社区直供点（shopId = farmerId + 12，与 mock/shops.js 对齐）
+    // v0.4 社区电商：挂农户自己的店铺（shopId = farmerId + 12，与 mock/shops.js 对齐）
     shopId: g.farmerId > 0 && g.farmerId <= 8 ? g.farmerId + 12 : 0,
     fulfillTypes: ['delivery'],
   });

@@ -160,7 +160,6 @@ Page({
   onUnload: function () {
     if (this._whoTimer) clearTimeout(this._whoTimer);
     if (this._careTimer) clearTimeout(this._careTimer);
-    if (this._stayTipTimer) clearTimeout(this._stayTipTimer);
     this.stopCarePoll();
     this.stopChromeTimer();
     this.stopVideo();
@@ -209,11 +208,8 @@ Page({
           const tip = stay.streakBonus > 0
             ? '每日暖心 +10，连签 7 天再 +' + stay.streakBonus
             : '每日暖心 +10 爱心值';
+          // 不加自动消失定时器：4 秒太短用户根本看不完，只由点 × 手动关闭
           self.setData({ stayTip: tip + '（可捐赠，不可换零钱）' });
-          if (self._stayTipTimer) clearTimeout(self._stayTipTimer);
-          self._stayTipTimer = setTimeout(function () {
-            self.setData({ stayTip: '' });
-          }, 4000);
         }
         self.setData(
           Object.assign(self.resetPlayer(), {
@@ -400,7 +396,6 @@ Page({
 
   /** 手动关掉「每日暖心」横幅 */
   onCloseStayTip: function () {
-    if (this._stayTipTimer) clearTimeout(this._stayTipTimer);
     this.setData({ stayTip: '' });
   },
 

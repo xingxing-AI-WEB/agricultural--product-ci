@@ -21,9 +21,10 @@ export interface MenuGroup {
  * 见 docs/specs/spec-content-honor-f-v1.md 排期——逐项随 F 批次补齐，不造空壳。
  *
  * 已隐藏（v2 小程序暂不需要，路由保留可直连，恢复 = 加回一行）：
- * - 门店管理 /shop    —— C 端已无门店浏览（附近门店下线），快递费由种子数据配置
  * - 代理管理 /agent   —— v2 无代理界面；区域代理 2% 仅是资金口径，数据不动
  * - 助残专区 /charity —— v2 首页是故事流，Banner/内容暂无 C 端展示位
+ *
+ * 注：门店管理 /shop 曾在此隐藏，现已恢复显示（下方 MENU_GROUPS「人和货」组保留该项）。
  *
  * P1-14（2026-11-04）：代理管理本期明确下线，不止隐藏菜单 ——
  * 后端 /api/admin/agent/* 路由也默认停用（XZ_AGENT_ENABLED 默认关，请求 404）。
