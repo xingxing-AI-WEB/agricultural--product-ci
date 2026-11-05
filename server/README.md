@@ -258,7 +258,7 @@ node src/app.js
 3. 运营端（二选一）：
    - **免构建**：`npm.cmd run build --prefix admin` 后直接访问 `http://127.0.0.1:8080/`（后端托管 dist，同源无跨域）；
    - **开发热更新**：`npm.cmd run dev --prefix admin` → `http://localhost:5173`（vite proxy `/api` → `8080`）。
-4. 演示账号：`superadmin / 123456`（动态码 `123456`，超管）、`merchant9 / 123456`（商家，鲜果园·麓山店）。
+4. 演示账号：`superadmin / 123456`（动态码 `123456`，超管）、`merchant9 / 123456`（商家，赵大叔果园·社区直供点）。
    `operator` / `auditor` 为平台内部岗位号，仅用于权限回归脚本验证越权拦截，演示时无需使用。
 
 跨端联动可验证：小程序提交农户认证 → 运营端（`auditor`）查看材料并审核 → 小程序端认证状态变「已认证」、证件材料删除、材料访问记录出现留痕。

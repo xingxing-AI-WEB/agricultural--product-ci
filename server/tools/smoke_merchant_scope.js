@@ -18,6 +18,7 @@
  */
 
 const http = require('http');
+const path = require('path');
 const auth = require('../src/auth');
 const store = require('../src/store');
 const merchantScope = require('../src/merchantScope');
@@ -66,14 +67,12 @@ function request(method, path, token, body) {
 }
 
 /**
- * 读最新数据：必须直接读文件。
- * 脚本是独立进程，store 的内存快照是它启动那一刻的，
- * 后端刚提交的商品在文件里，不在这个进程的缓存里。
+ * 读最新数据：MySQL 模式下没有 db.json，统一走 store.readScope() 直连查库。
+ * 每次调用都新建作用域读库，能看到后端刚提交的数据（与 smoke_commission_split 同法）。
  */
-function snapshot() {
-  const fs = require('fs');
-  const path = require('path');
-  return JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'db.json'), 'utf8'));
+async function snapshot() {
+  await store.init();
+  return (await store.readScope()).data;
 }
 
 function tokenOf(adminId) {
@@ -81,7 +80,7 @@ function tokenOf(adminId) {
 }
 
 async function main() {
-  const d = snapshot();
+  const d = await snapshot();
 
   const platformAdmin = d.adminUsers.filter(function (a) { return a.roleCodes.indexOf('SUPER_ADMIN') > -1; })[0];
   const merchantAdmin = d.adminUsers.filter(function (a) { return a.account === 'merchant9'; })[0];
@@ -136,7 +135,7 @@ async function main() {
   let createdId = 0;
   if (created.body && created.body.data) {
     createdId = created.body.data.id;
-    const d2 = snapshot();
+    const d2 = await snapshot();
     const row = d2.goods.filter(function (g) { return g.goodsId === createdId; })[0];
     ok('新商品在库里唯一（没有串到旧 id）',
       d2.goods.filter(function (g) { return g.goodsId === createdId; }).length === 1);
@@ -163,7 +162,7 @@ async function main() {
     // 卖出过的不能删（这条没卖出，先验证删除可用）
     const del = await request('POST', '/api/admin/goods/delete', mToken, { goodsId: createdId });
     ok('下架商品可以删除（清理误建）', del.body && del.body.code === 0, del.body && del.body.message);
-    const gone = snapshot().goods.filter(function (g) { return g.goodsId === createdId; }).length;
+    const gone = (await snapshot()).goods.filter(function (g) { return g.goodsId === createdId; }).length;
     ok('删除后库里确实没有了', gone === 0, gone);
   }
 

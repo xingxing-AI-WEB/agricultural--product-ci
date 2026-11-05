@@ -325,7 +325,10 @@ const L1 = {
       region: '湖南省 长沙市 岳麓区', detail: '测试地址 1 号', isDefault: 1,
     }, mpToken);
     await SCOPE.runInScope(function (d) {
-      (d.shops || []).forEach(function (s) { s.deliveryFeeFen = 0; });
+      (d.shops || []).forEach(function (s) {
+        s.deliveryFeeFen = 0;
+        s.freightTemplateId = 0; // 运费模板优先于门店字段（freightTemplates.ofShop），不摘模板则 baseFeeFen=300 照收
+      });
     });
 
     const countDist = async function () {

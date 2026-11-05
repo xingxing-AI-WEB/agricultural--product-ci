@@ -10,9 +10,11 @@
  *   这个脚本把「账号 ↔ 门店」这条链接上，并补齐商家需要的权限码。
  *
  * 做什么：
- *   1. 只给 9 号店（鲜果园·麓山店）开一个商家账号 merchant9（已有则复用，不重复建）
+ *   1. 只给 3 号店（赵大叔果园·社区直供点）开一个商家账号 merchant9（已有则复用，不重复建）
  *      —— 2026-11-04 客户拍板：演示只保留一个商家账号，其余门店号与 shangjia 历史号
  *         已由 tools/prune_demo_accounts.js 清理，本脚本不再批量开号
+ *      —— 2026-11-05 修正：原绑定的 9 号店是 JSON 库时代门店，MySQL 库不存在；
+ *         改绑 3 号店（MySQL 在库、商品最多 7 件，演示数据最全）
  *   2. AU 角色补 merchant:merchant:view / merchant:shop:save / order:fulfill:accept
  *      —— 少了 order:fulfill:accept 商家根本发不了货，这是最容易漏的一条
  *
@@ -63,7 +65,7 @@ const DEMO_CRED = demoCredFromLoginPage();
  * 需要给别家店开工号时，在下面加一行再跑 --apply 即可（幂等，已存在会复用而非重复建）。
  */
 const PLAN = [
-  { account: 'merchant9', name: '鲜果园·麓山店', shopId: 9, adminId: 0 },
+  { account: 'merchant9', name: '赵大叔果园·社区直供点', shopId: 3, adminId: 0 },
 ];
 
 /** 商家角色必须具备的权限码（缺一个就会在页面上撞 403） */
@@ -228,7 +230,7 @@ async function main() {
   await sc.commit();
   console.log('  ✅ 已写入。下一步：重启后端 → 用 merchant9 登录管理端，');
   console.log('     会直接进「商家工作台」，商品列表只剩这家店的 ' +
-    (d.goods || []).filter(function (g) { return Number(g.shopId) === 9; }).length + ' 件商品。');
+    (d.goods || []).filter(function (g) { return Number(g.shopId) === 3; }).length + ' 件商品。');
   await store.close().catch(function () {});
 }
 
