@@ -1,7 +1,4 @@
-.page {
-  min-height: 100vh;
-  background: #F6F2E9;
-}
+
 
 .sc-bar {
   display: flex;
@@ -16,7 +13,7 @@
   align-items: center;
   gap: 15rpx;
   background: #fff;
-  border: 1rpx solid #E9E3D6;
+  border: 1rpx solid #EADCC2;
   border-radius: 999rpx;
   padding: 15rpx 25rpx;
 }
@@ -30,7 +27,7 @@
   font-size: 26rpx;
 }
 .sc-ph {
-  color: #A8A294;
+  color: #A79A84;
   font-size: 25rpx;
 }
 .sc-clear {
@@ -46,7 +43,7 @@
 }
 .sc-btn {
   font-size: 27rpx;
-  color: #2E6B4A;
+  color: #2F5C46;
   font-weight: 600;
   flex-shrink: 0;
 }
@@ -63,7 +60,7 @@
 .sc-sec-t {
   font-size: 25rpx;
   font-weight: 600;
-  color: #26231E;
+  color: #3B3226;
 }
 .sc-sec-clear {
   margin-left: auto;
@@ -77,15 +74,15 @@
 }
 .sc-chip {
   font-size: 23rpx;
-  color: #6F6A5E;
+  color: #7A6C58;
   background: #fff;
-  border: 1rpx solid #E9E3D6;
+  border: 1rpx solid #EADCC2;
   border-radius: 999rpx;
   padding: 11rpx 26rpx;
 }
 .sc-chip.hot {
-  color: #C96A20;
-  background: #FBEEDD;
+  color: #B55627;
+  background: #FAE6D2;
   border-color: #F3DCC0;
 }
 
@@ -93,7 +90,7 @@
 .sc-result-hd {
   padding: 4rpx 31rpx 17rpx;
   font-size: 23rpx;
-  color: #A8A294;
+  color: #A79A84;
 }
 .sc-grid {
   display: grid;
@@ -105,6 +102,6 @@
 .sc-tip {
   text-align: center;
   font-size: 22rpx;
-  color: #A8A294;
+  color: #A79A84;
   padding: 26rpx 0;
 }

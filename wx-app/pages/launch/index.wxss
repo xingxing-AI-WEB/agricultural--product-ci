@@ -1,10 +1,15 @@
-/* 乡善集 · 启动页 v2
-   版式：顶部云朵+远山线条 / 中上书法浮雕标题 / 中部无底 logo / 底部绿色胶囊按钮 / 底边 Slogan */
+/* 乡善集 · 启动页 v3（1105 反馈重做）
+   版式：牛皮纸底纹 / 上：品牌落款（小 logo + 印章名）
+        中：主张「一起做公益」+ 一句人话说明
+        下：三张「怎么帮」便签 + 纸按钮 + 底边 Slogan
+   v2 的问题：「乡善集」72rpx 最大、「一起做公益」只是底部小胶囊 ——
+   主张被品牌名压住了。这一版把「一起做公益」抬成主视觉，
+   并写清公益怎么发生（看故事 / 买农货 / 分享），进门前就知道要点什么。 */
 
 .launch {
   position: fixed;
   top: 0; left: 0; right: 0; bottom: 0;
-  background: linear-gradient(180deg, #FDFBF5 0%, #FAF6ED 45%, #F3ECDC 100%);
+  background: linear-gradient(180deg, #FDFBF5 0%, #FBF6E8 46%, #F2E9D6 100%);
   overflow: hidden;
 }
 
@@ -16,68 +21,45 @@
   pointer-events: none;
 }
 
-.cloud {
+/* 牛皮纸颗粒：极淡点阵。原来那三朵白云和手账语汇不搭，换成纸质底纹 */
+.grain {
   position: absolute;
-  background: #FFFFFF;
-  opacity: 0.7;
-  border-radius: 999rpx;
+  inset: 0;
+  background-image: radial-gradient(rgba(167, 154, 132, 0.16) 1rpx, transparent 1rpx);
+  background-size: 26rpx 26rpx;
+  opacity: 0.5;
 }
-.cloud::before,
-.cloud::after {
-  content: '';
-  position: absolute;
-  background: inherit;
-  border-radius: 50%;
-}
-.cloud-1 { width: 150rpx; height: 44rpx; top: 10%; left: 10%; }
-.cloud-1::before { width: 56rpx; height: 56rpx; top: -26rpx; left: 26rpx; }
-.cloud-1::after  { width: 40rpx; height: 40rpx; top: -18rpx; left: 72rpx; }
-.cloud-2 { width: 110rpx; height: 34rpx; top: 16%; right: 12%; opacity: 0.55; }
-.cloud-2::before { width: 42rpx; height: 42rpx; top: -20rpx; left: 20rpx; }
-.cloud-2::after  { width: 30rpx; height: 30rpx; top: -14rpx; left: 54rpx; }
-.cloud-3 { width: 90rpx; height: 28rpx; top: 6%; right: 26%; opacity: 0.45; }
-.cloud-3::before { width: 34rpx; height: 34rpx; top: -16rpx; left: 16rpx; }
-.cloud-3::after  { width: 24rpx; height: 24rpx; top: -10rpx; left: 44rpx; }
 
-/* 淡化远山线条（透明线稿图，置于 logo 后方地平线处） */
+/* 远山线稿压在下半屏，当「地平线」 */
 .mountains {
   position: absolute;
   left: 0;
   right: 0;
-  top: 58%;
+  bottom: 33%;
   width: 100%;
-  opacity: 0.5;
+  opacity: 0.4;
 }
 
-/* 麦穗：细茎 + 籽粒（底部两侧点缀） */
-.wheat {
+/* 顶部两条胶带：把这张「纸」贴在屏幕上 */
+.tape {
   position: absolute;
-  opacity: 0.5;
+  width: 176rpx;
+  height: 36rpx;
+  background: rgba(217, 168, 63, 0.34);
 }
-.wheat .stem {
-  position: absolute;
-  width: 5rpx;
-  height: 150rpx;
-  background: #CDBF9A;
-  border-radius: 999rpx;
+.tape-l {
+  top: 5%;
+  left: 8%;
+  transform: rotate(-6deg);
 }
-.wheat .grain {
-  position: absolute;
-  width: 26rpx;
-  height: 12rpx;
-  background: #D8CBA4;
-  border-radius: 999rpx;
+.tape-r {
+  top: 4%;
+  right: 9%;
+  background: rgba(201, 100, 47, 0.22);
+  transform: rotate(5deg);
 }
-.wheat-1 { left: 9%;  bottom: 13%; transform: rotate(-8deg); }
-.wheat-1 .grain.g1 { top: -2rpx;  left: -20rpx; transform: rotate(-36deg); }
-.wheat-1 .grain.g2 { top: 26rpx;  left: -18rpx; transform: rotate(-30deg); }
-.wheat-1 .grain.g3 { top: 54rpx;  left: -14rpx; transform: rotate(-24deg); }
-.wheat-2 { right: 10%; bottom: 16%; transform: rotate(8deg) scaleX(-1); }
-.wheat-2 .grain.g1 { top: -2rpx;  left: -20rpx; transform: rotate(-36deg); }
-.wheat-2 .grain.g2 { top: 26rpx;  left: -18rpx; transform: rotate(-30deg); }
-.wheat-2 .grain.g3 { top: 54rpx;  left: -14rpx; transform: rotate(-24deg); }
 
-/* ---------- 主体：标题(中上) → logo(中部) → 胶囊按钮(底部) ---------- */
+/* ---------- 主体：落款 → 主张 → 便签 → 按钮 ---------- */
 
 .stack {
   position: absolute;
@@ -86,52 +68,138 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  padding: 0 40rpx;
 }
 
-/* 中上：书法体标题 + 浮雕效果 */
-.title {
-  margin-top: 21%;
-  font-size: 72rpx;              /* 字号适中 */
-  font-weight: 700;
-  letter-spacing: 14rpx;
-  color: #4A3728;
-  font-family: "STXingkai", "STKaiti", "KaiTi", "楷体", "PingFang SC", serif;
-  /* 浮雕：右上白色高光 + 左下深色落影 */
-  text-shadow: 2rpx 2rpx 2rpx rgba(255, 253, 245, 0.95),
-               -2rpx -2rpx 3rpx rgba(74, 55, 40, 0.28),
-               0 6rpx 14rpx rgba(74, 55, 40, 0.18);
+/* 品牌落款：名字退到印章位，主张才有地方当主角 */
+.brand {
+  margin-top: 10%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
-
-/* 中部：无白底（极淡白晕）logo，稍微放大 */
 .logo-wrap {
-  margin-top: 7%;
-  width: 340rpx;
-  height: 340rpx;
+  width: 176rpx;
+  height: 176rpx;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0) 72%);
+  background: #FFFDF6;
+  border: 2rpx dashed #DCCBAB;
+  box-shadow: 0 6rpx 0 rgba(230, 215, 188, 0.55);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 .logo {
-  width: 320rpx;
-  height: 320rpx;
+  width: 138rpx;
+  height: 138rpx;
 }
-
-/* 底部：绿色胶囊按钮 */
-.capsule {
-  margin-top: auto;
-  margin-bottom: 15%;
-  padding: 22rpx 88rpx;
-  border-radius: 999rpx;
-  background: #2E6B4A;
-  color: #FFF9EE;
-  font-size: 30rpx;
+.brand-nm {
+  margin-top: 18rpx;
+  font-size: 40rpx;
+  font-weight: 700;
   letter-spacing: 10rpx;
-  box-shadow: 0 10rpx 26rpx rgba(46, 107, 74, 0.28);
+  color: #3B3226;
+}
+.brand-sub {
+  margin-top: 10rpx;
+  font-size: 20rpx;
+  letter-spacing: 4rpx;
+  color: #A79A84;
 }
 
-/* ---------- 底边：与麦穗线条同色的细小 Slogan ---------- */
+/* 主张：整屏最大的一行字 */
+.hero {
+  margin-top: 56rpx;
+  position: relative;
+  text-align: center;
+}
+.hero-t {
+  font-size: 88rpx;
+  font-weight: 700;
+  letter-spacing: 8rpx;
+  line-height: 1.15;
+  color: #234535;
+}
+/* 手写笔划线：压在字下方、略斜的一条暖色带 */
+.hero-underline {
+  margin: -18rpx auto 0;
+  width: 480rpx;
+  height: 14rpx;
+  border-radius: 8rpx;
+  background: rgba(217, 168, 63, 0.5);
+  transform: rotate(-1.2deg);
+}
+.hero-d {
+  margin-top: 34rpx;
+  font-size: 26rpx;
+  line-height: 1.7;
+  letter-spacing: 1rpx;
+  color: #7A6C58;
+}
+
+/* 三张「怎么帮」便签：进门前先看懂公益是怎么发生的 */
+.notes {
+  margin-top: auto;
+  margin-bottom: 44rpx;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+.note {
+  flex: 0 0 auto;
+  width: 200rpx;
+  padding: 28rpx 12rpx 24rpx;
+  text-align: center;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  border-radius: 14rpx;
+  box-shadow: 0 5rpx 0 rgba(230, 215, 188, 0.5);
+}
+.note-1 { transform: rotate(-2deg); }
+.note-2 { margin: 0 12rpx; transform: rotate(1.4deg) translateY(-8rpx); }
+.note-3 { transform: rotate(-1deg) translateY(4rpx); }
+.note-k {
+  display: block;
+  font-size: 44rpx;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.note-1 .note-k { color: #2F5C46; }
+.note-2 .note-k { color: #C9642F; }
+.note-3 .note-k { color: #A8842F; }
+.note-t {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  color: #7A6C58;
+  letter-spacing: 1rpx;
+}
+
+/* 主按钮：纸感落影（像按下去会陷一点），不用原来的纯绿胶囊 */
+.go {
+  margin-top: 0;
+  margin-bottom: 96rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+  padding: 22rpx 66rpx;
+  border-radius: 16rpx;
+  background: linear-gradient(180deg, #4A7A60 0%, #2F5C46 68%, #234535 100%);
+  box-shadow: 0 7rpx 0 #1C382B, 0 14rpx 26rpx rgba(35, 69, 53, 0.22);
+}
+.go-t {
+  font-size: 30rpx;
+  font-weight: 600;
+  letter-spacing: 6rpx;
+  color: #FFFDF6;
+}
+.go-ic {
+  width: 26rpx;
+  height: 26rpx;
+}
+
+/* ---------- 底边：Slogan + 「任意处可进」提示 ---------- */
 
 .slogan {
   position: absolute;
@@ -140,26 +208,28 @@
   right: 0;
   bottom: 3.5%;
   text-align: center;
-  font-size: 22rpx;
-  letter-spacing: 8rpx;
-  color: #CDBF9A;
+  font-size: 21rpx;
+  letter-spacing: 5rpx;
+  color: #A79A84;
 }
 
-/* ---------- 依次淡入：标题 → logo → 胶囊 → Slogan ---------- */
+/* ---------- 依次淡入：落款 → 主张 → 便签 → 按钮 → Slogan ---------- */
 
-.anim-title,
-.anim-logo,
-.anim-capsule,
-.anim-slogan {
+.anim-1,
+.anim-2,
+.anim-3,
+.anim-4,
+.anim-5 {
   opacity: 0;
-  animation: fade-in 0.5s ease-out forwards;
+  animation: fade-up 0.52s ease-out forwards;
 }
-.anim-title   { animation-delay: 0.1s; }
-.anim-logo    { animation-delay: 0.4s; }
-.anim-capsule { animation-delay: 0.7s; }
-.anim-slogan  { animation-delay: 0.95s; }
+.anim-1 { animation-delay: 0.08s; }
+.anim-2 { animation-delay: 0.34s; }
+.anim-3 { animation-delay: 0.62s; }
+.anim-4 { animation-delay: 0.9s; }
+.anim-5 { animation-delay: 1.14s; }
 
-@keyframes fade-in {
-  from { opacity: 0; transform: translateY(16rpx); }
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(18rpx); }
   to   { opacity: 1; transform: translateY(0); }
 }

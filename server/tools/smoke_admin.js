@@ -432,11 +432,18 @@ async function login(account) {
       ok('欠款抵扣后回写结算单号 ' + toConfirm.deductSettlementNo);
     }
 
+    // 挑未结算的那张来确认：种子首批 JS20260910001 本身就是已结算，拿它确认会被
+    // 状态守卫（40906 防重复打款）拦下，那是守卫在正常工作，不是接口坏了
+    const openSt = settlementList.list.filter(function (s) { return s.status < 3; })[0];
+    assert.ok(openSt, '应有可确认的结算单');
     const confirmed = await call('POST', '/api/admin/settlement/confirm', {
-      settlementNo: settlementList.list[0].settlementNo, status: 3, remark: '契约测试打款',
+      settlementNo: openSt.settlementNo, status: 3, remark: '契约测试打款',
     }, superToken);
     assert.strictEqual(confirmed.status, 3);
-    ok('标记已结算成功（结算时间 ' + confirmed.settleTime + '）');
+    const dupConfirm = await api('POST', '/api/admin/settlement/confirm',
+      { settlementNo: openSt.settlementNo, status: 3 }, superToken);
+    assert.strictEqual(dupConfirm.code, 40906, '重复确认应被状态守卫拦下');
+    ok('标记已结算成功（结算时间 ' + confirmed.settleTime + '），重复确认被 40906 拦住（防重复打款）');
 
     const stExport = await call('GET', '/api/admin/settlement/export', null, superToken);
     hasFields(stExport, ['filename', 'header', 'rows'], 'ExportPayload');

@@ -129,15 +129,16 @@
         </view>
       </view>
       <!--
-        我有货要卖（1104 会议）：填报入口置于首页显眼位置，一键直达供货表单。
-        放顶部安全区（与清屏按钮同列逻辑），不遮挡画面主体、不与进度条打架。
+        分享爱（1105 反馈）：「我有货要卖」挪到底部入口条之后，这个安全区位置留给分享。
+        必须用 button open-type="share" —— 小程序不能代码唤起分享面板。
+        放顶部而不是底部：底部已经被「关爱 / 便签 / 三个入口」占满，
+        再挤一个按钮会把故事主体压得太小。
       -->
-      <view class="sell-row" catchtap="onSellTap">
-        <view class="sell-btn" hover-class="sell-btn-hover">
-          <view class="sell-ic ic ic-store-white"></view>
-          <text>我有货要卖</text>
-          <view class="sell-arw ic ic-chevron-right-white"></view>
-        </view>
+      <view class="share-row">
+        <button class="share-chip" hover-class="share-chip-hover" open-type="share">
+          <view class="share-ic ic ic-share-white"></view>
+          <text>分享爱</text>
+        </button>
       </view>
     </view>
 
@@ -155,8 +156,32 @@
       <!--
         1104 会议（2026-11-04）：一级页极简 —— 大段故事文字遮挡视频，全部下沉二级页；
         这里只留「店铺名 + 关心」（who 区）。在售件数、残疾类型 chips 一并下沉。
-        整个 story-body 可点进二级页（完整介绍 + 分享 + 我来帮都在那边）。
+        整个 story-body 可点进二级页（完整介绍 + 分享都在那边）。
+
+        1105 反馈「视频时下面内容会上浮」：进度条从「绝对定位浮在内容中间」
+        改成 story-body 的**第一个流内元素**。这块是 bottom 锚定的，
+        流内顶部多一行 = 整体向上长，下面的名字/关爱/便签/入口条一个像素都不挪。
       -->
+      <view wx:if="{{videoOn}}" class="pbar" catchtap="noop">
+        <view class="pbar-time">
+          <text class="pbar-cur">{{timeCurText}}</text>
+          <text class="pbar-sep">/</text>
+          <text>{{timeDurText}}</text>
+        </view>
+        <view
+          class="pbar-hit"
+          catchtouchstart="onProgressStart"
+          catchtouchmove="onProgressMove"
+          catchtouchend="onProgressEnd"
+          catchtouchcancel="onProgressEnd"
+        >
+          <view class="pbar-track">
+            <view class="pbar-fill" style="width: {{pbarFill}}%"></view>
+            <view class="pbar-dot" style="left: {{pbarFill}}%"></view>
+          </view>
+        </view>
+      </view>
+
       <view class="story-who {{showWho ? 'on' : ''}}">
         <view class="who-av"></view>
         <text class="who-txt">{{current.name}} · {{current.region}} · 助残农户</text>
@@ -198,7 +223,7 @@
             class="carer {{item.hasMedal ? 'has-medal' : ''}}"
             style="background: {{item.bg}}"
           >
-            <image wx:if="{{item.avatar}}" class="carer-img" src="{{item.avatar}}" mode="aspectFill" />
+            <image wx:if="{{item.avatar}}" class="carer-img" src="{{item.avatar}}" mode="aspectFill" lazy-load="{{true}}" />
             <text wx:else class="carer-tx">{{item.initial}}</text>
           </view>
         </view>
@@ -206,10 +231,44 @@
         <view wx:if="{{!care.carersHidden && care.carers.length}}" class="carers-arw ic ic-chevron-right-white"></view>
       </view>
 
-      <!-- 进入二级页的唯一轻提示：看完整故事 / 帮 TA / 分享，都在二级页 -->
-      <view class="story-more" catchtap="onOpenStory">
-        <text>看 TA 的故事</text>
-        <view class="story-more-arw ic ic-chevron-right-white"></view>
+      <!--
+        轻商城入口：像一张贴在故事照片上的便签。
+        1105 反馈：按钮文案「去看看」改「我来帮」—— 在这个项目里买货就是帮人，
+        入口的动作名要说清「你这一单是在帮 TA」，而不是电商口的「去看看」。
+      -->
+      <view wx:if="{{current.goodsCount}}" class="shop-slip" catchtap="onFarmerGoodsTap">
+        <view class="slip-tape"></view>
+        <view class="slip-main">
+          <view class="slip-t serif">TA 的摊</view>
+          <view class="slip-d">{{current.goodsCount}} 件农货 · 产地直发</view>
+        </view>
+        <view class="slip-side">
+          <view class="slip-price">
+            <text class="slip-cur">¥</text>
+            <text class="slip-num">{{current.minPriceText}}</text>
+            <text class="slip-up">起</text>
+          </view>
+          <view class="slip-go">
+            <text>我来帮</text>
+            <view class="ic ic-chevron-right-ink slip-go-ic"></view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 进二级页 / 供货 / 逛集市：一级页三个出口，按「先看故事 → 再卖自己的货 → 最后逛集市」排 -->
+      <view class="story-links">
+        <view class="story-more" catchtap="onOpenStory">
+          <text>看 TA 的故事</text>
+          <view class="story-more-arw ic ic-chevron-right-white"></view>
+        </view>
+        <view class="story-sell" catchtap="onSellTap">
+          <view class="story-sell-ic ic ic-store-white"></view>
+          <text>我有货要卖</text>
+        </view>
+        <view class="story-market" catchtap="onMarketTap">
+          <view class="story-market-ic ic ic-grid-white"></view>
+          <text>逛集市</text>
+        </view>
       </view>
     </view>
 
@@ -223,36 +282,11 @@
       <view class="clear-hint-ic ic ic-shrink-white"></view>
       <text>轻点退出清屏</text>
     </view>
-
-    <!--
-      底部进度条：播放中 3s 自动淡出，点画面唤出。
-      catchtouch* 而不是 bindtouch*：页面根部挂了上/下滑切条手势，
-      不 catch 掉的话「拖一下进度条就跳一条故事」。
-    -->
-    <view wx:if="{{videoOn}}" class="pbar">
-      <view class="pbar-time">
-        <text class="pbar-cur">{{timeCurText}}</text>
-        <text class="pbar-sep">/</text>
-        <text>{{timeDurText}}</text>
-      </view>
-      <view
-        class="pbar-hit"
-        catchtouchstart="onProgressStart"
-        catchtouchmove="onProgressMove"
-        catchtouchend="onProgressEnd"
-        catchtouchcancel="onProgressEnd"
-      >
-        <view class="pbar-track">
-          <view class="pbar-fill" style="width: {{pbarFill}}%"></view>
-          <view class="pbar-dot" style="left: {{pbarFill}}%"></view>
-        </view>
-      </view>
-    </view>
   </view>
 
   <!--
-    1104 会议：原「我来帮 / 分享爱」两按钮随文字一起下沉二级页，
-    一级页仅保留店铺名 + 关心，点 story-body 或「看 TA 的故事」进二级页。
+    1105 反馈：「我来帮」由一级页便签承接（买 TA 家的货），「分享爱」上到一级页顶部；
+    二级页不再重复放「我来帮」。
   -->
 
   <!-- 「关爱过 TA 的人」完整列表（点击头像叠放展开） -->
@@ -265,7 +299,7 @@
       <scroll-view scroll-y class="sheet-list">
         <view wx:for="{{carersAll}}" wx:key="userId" class="sheet-row">
           <view class="carer carer-lg {{item.hasMedal ? 'has-medal' : ''}}" style="background: {{item.bg}}">
-            <image wx:if="{{item.avatar}}" class="carer-img" src="{{item.avatar}}" mode="aspectFill" />
+            <image wx:if="{{item.avatar}}" class="carer-img" src="{{item.avatar}}" mode="aspectFill" lazy-load="{{true}}" />
             <text wx:else class="carer-tx">{{item.initial}}</text>
           </view>
           <text class="sheet-nm">{{item.nickname}}</text>

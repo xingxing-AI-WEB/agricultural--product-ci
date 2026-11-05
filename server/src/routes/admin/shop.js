@@ -22,6 +22,7 @@ const rules = require('../../rules');
 const util = require('../../util');
 const geo = require('../../geo');
 const config = require('../../config');
+const merchantAccount = require('../../merchantAccount');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
 
@@ -91,6 +92,25 @@ function getAgentRate(agentId) {
   return a ? Number(a.commissionRate || 0) : 0;
 }
 
+/**
+ * 门店的商家后台账号视图（运营看「这家店开通了没有」）。
+ * unactivated=true 时商家还登不进去，需要把激活码发给对方。
+ */
+function merchantViewOf(d, s) {
+  const adminId = Number(s.ownerAdminId || 0);
+  if (!adminId) return null;
+  const a = (d.adminUsers || []).filter(function (x) { return Number(x.adminId) === adminId; })[0];
+  if (!a) return null;
+  return {
+    adminId: a.adminId,
+    account: a.account,
+    name: a.name || '',
+    unactivated: merchantAccount.isUnactivated(a),
+    shopId: Number(a.shopId || 0),
+    farmerId: Number(a.farmerId || 0),
+  };
+}
+
 /** 门店列表行（运营视角，下发费率与配置；不脱敏门店名） */
 function shopListRow(d, s) {
   const orders = (d.orders || []).filter(function (o) {
@@ -135,6 +155,9 @@ function shopListRow(d, s) {
     agentName: agent ? agent.name : '',
     farmerId: Number(s.farmerId || 0),
     farmerName: farmer ? farmer.name : '',
+    /** 店主 C 端 id：编辑门店是「全量提交」，这里不回传，保存就会把它清成 0 */
+    ownerUserId: Number(s.ownerUserId || 0),
+    merchantAccount: merchantViewOf(d, s),
     score: Number(s.score || 5),
     soldCount: Number(s.soldCount || 0),
     status: Number(s.status),
@@ -477,15 +500,32 @@ module.exports = {
       s.auditTime = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
       s.auditReason = result === 2 ? reason : '';
 
+      /**
+       * 审核通过即开通商家后台账号（商家 = 门店 = 助残农户，见 merchantAccount.js）。
+       * 此前门店审核只管主体，后台账号要靠运营在「系统管理」手建 + 线下发 123456，
+       * 而建号接口又没有归属入参 —— 门店与账号从来没在流程上接上。
+       * 幂等：同一家店重复审核不会开出第二个工号。
+       */
+      const opened = result === 1 ? merchantAccount.openForSubject(ctx.d, { shopId: shopId }, ctx.admin) : null;
+
       adminRules.writeOperationLog(ctx.d, ctx.admin, '门店管理',
         result === 1 ? '门店审核通过' : '门店审核驳回',
         String(s.shopId), s.name, before, { status: s.status, reason: reason });
       require('../../sweep').pushMessage(ctx.d, 'order',
         result === 1 ? '门店已审核通过' : '门店审核未通过',
-        '门店「' + s.name + '」' + (result === 1 ? '已通过审核，可以营业' : '未通过审核：' + reason),
+        '门店「' + s.name + '」' + (result === 1
+          ? '已通过审核，可以营业。商家工号 ' + opened.account + '，激活码 ' + opened.activateCode
+            + '（' + util.formatTime(opened.activateExpireAt, 'YYYY-MM-DD HH:mm') + ' 前有效，请转交商家）'
+          : '未通过审核：' + reason),
         '/shop');
       ctx.save();
-      return shopListRow(ctx.d, s);
+      const out = shopListRow(ctx.d, s);
+      if (opened && out.merchantAccount) {
+        // 激活码只在这次审核响应里回传；账号列表不下发码，运营弄丢就走重发接口换一张
+        out.merchantAccount.activateCode = opened.activateCode;
+        out.merchantAccount.activateExpireAt = opened.activateExpireAt;
+      }
+      return out;
     },
   },
 

@@ -1,5 +1,5 @@
 <view class="page">
-  <nav-bar mode="title" title="搜索" back="{{true}}" bg="#FFFFFF" />
+  <nav-bar mode="title" title="搜索" back="{{true}}" bg="#FBF6E8" />
 
   <!-- 搜索框 -->
   <view class="sc-bar">

@@ -1,29 +1,26 @@
-.page {
-  min-height: 100vh;
-  background: #F7F4ED;
-}
+
 
 .msg-readall {
   font-size: 25rpx;
-  color: #4F6B58;
+  color: #2F5C46;
   padding: 0 8rpx;
 }
 
 .msg-tabs {
   display: flex;
   background: #fff;
-  border-bottom: 1rpx solid rgba(234, 228, 215, 0.8);
+  border-bottom: 1rpx solid rgba(230, 215, 188, 0.8);
 }
 .msg-tab {
   flex: 1;
   text-align: center;
   padding: 21rpx 0;
   font-size: 25rpx;
-  color: #6F6A5E;
+  color: #7A6C58;
   position: relative;
 }
 .msg-tab.on {
-  color: #4F6B58;
+  color: #2F5C46;
   font-weight: 600;
 }
 .msg-tab.on::after {
@@ -35,7 +32,7 @@
   width: 40rpx;
   height: 5rpx;
   border-radius: 4rpx;
-  background: #4F6B58;
+  background: #2F5C46;
 }
 
 .msg-body {
@@ -57,11 +54,11 @@
   gap: 19rpx;
   background: #fff;
   border-radius: 27rpx;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  border: 1rpx solid rgba(230, 215, 188, 0.7);
   padding: 23rpx;
 }
 .msg-card.unread {
-  border-color: #93AB9E;
+  border-color: #8FB3A0;
   background: #FBFDFA;
 }
 .msg-ic {
@@ -89,23 +86,23 @@
 .msg-title {
   font-size: 27rpx;
   font-weight: 600;
-  color: #26231E;
+  color: #3B3226;
 }
 .msg-dot {
   width: 14rpx;
   height: 14rpx;
   border-radius: 50%;
-  background: #D64541;
+  background: #C44B3B;
   flex-shrink: 0;
 }
 .msg-content {
   font-size: 23rpx;
-  color: #6F6A5E;
+  color: #7A6C58;
   line-height: 1.7;
   margin-top: 10rpx;
 }
 .msg-time {
   font-size: 20rpx;
-  color: #A8A294;
+  color: #A79A84;
   margin-top: 10rpx;
 }

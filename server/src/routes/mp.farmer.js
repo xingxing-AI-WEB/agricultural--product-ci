@@ -136,7 +136,14 @@ module.exports = {
       f.rejectReason = '';
       f.materialDeleted = false;
       f.materials = uploaded.map(function (m) {
-        return { type: m.type, name: m.name || '', uploadTime: Date.now() };
+        // P0 修复（2026-11-05）：材料从「只存文件名」改为存真实上传 url，
+        // 运营端审核凭 url 看图（见 rules.farmerCertPayload / admin 审核弹窗）
+        return {
+          type: String(m.type || ''),
+          name: String(m.name || ''),
+          url: String(m.url || '').slice(0, 512),
+          uploadTime: Date.now(),
+        };
       });
 
       sweepTask.pushMessage(

@@ -8,7 +8,7 @@ const track = require('../../utils/track');
 
 Page({
   data: {
-    version: config.APP_VERSION || 'v0.4',
+    version: config.version,
   },
 
   onLoad: function () {

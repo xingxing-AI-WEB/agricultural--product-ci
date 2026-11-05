@@ -1,6 +1,5 @@
+
 .page {
-  min-height: 100vh;
-  background: #F7F4ED;
   padding-bottom: 60rpx;
 }
 
@@ -18,14 +17,14 @@
 .ab-slogan {
   margin-top: 18rpx;
   font-size: 24rpx;
-  color: #6B7A6E;
+  color: #7A6C58;
   letter-spacing: 0.28em;
 }
 
 /* 卡片 */
 .ab-card {
   margin: 24rpx 27rpx;
-  background: #ffffff;
+  background: #FFFDF6;
   border-radius: 24rpx;
   padding: 36rpx 32rpx;
 }
@@ -68,7 +67,7 @@
   margin-top: 6rpx;
   font-size: 24rpx;
   line-height: 1.7;
-  color: #6B7A6E;
+  color: #7A6C58;
 }
 
 /* 底部 */

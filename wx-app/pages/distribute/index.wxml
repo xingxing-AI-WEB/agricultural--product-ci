@@ -1,5 +1,5 @@
 <view class="page">
-  <nav-bar mode="title" title="我的小摊" back="{{true}}" bg="#FFFFFF" />
+  <nav-bar mode="title" title="我的小摊" back="{{true}}" bg="#FBF6E8" />
 
   <view wx:if="{{loading}}" class="st-body">
     <view class="st-sk st-sk-card sk"></view>

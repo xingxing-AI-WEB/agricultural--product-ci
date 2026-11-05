@@ -52,7 +52,10 @@
 
   <!-- 正常 -->
   <block wx:else>
+    <!-- 自定义导航是浮层：垫出状态栏 + 导航高度，相纸顶边与胶带才不会被压在下面 -->
+    <view class="d-nav-space" style="height:{{statusBarHeight + 44}}px"></view>
     <view class="d-hero-wrap">
+      <view class="d-hero-tape"></view>
       <swiper
         class="d-hero"
         circular="{{images.length > 1}}"
@@ -60,7 +63,7 @@
         bindchange="onImageChange"
       >
         <swiper-item wx:for="{{images}}" wx:key="*this">
-          <image class="d-hero-pic" src="{{item}}" mode="aspectFill" />
+          <image class="d-hero-pic" src="{{item}}" mode="aspectFill" lazy-load="{{true}}" />
         </swiper-item>
       </swiper>
       <view wx:if="{{images.length > 1}}" class="d-hero-idx">{{imageIndex + 1}}/{{images.length}}</view>

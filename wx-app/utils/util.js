@@ -50,17 +50,6 @@ function clone(obj) {
   return JSON.parse(JSON.stringify(obj));
 }
 
-/** 简单节流 */
-function throttle(fn, wait) {
-  let last = 0;
-  return function () {
-    const now = Date.now();
-    if (now - last < wait) return;
-    last = now;
-    fn.apply(this, arguments);
-  };
-}
-
 /** 手机号脱敏 */
 function maskPhone(phone) {
   const s = String(phone || '');
@@ -88,7 +77,6 @@ module.exports = {
   genId,
   randInt,
   clone,
-  throttle,
   maskPhone,
   absoluteUrl,
 };

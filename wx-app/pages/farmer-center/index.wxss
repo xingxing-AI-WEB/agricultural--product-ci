@@ -1,7 +1,4 @@
-.page {
-  min-height: 100vh;
-  background: #F7F4ED;
-}
+
 
 .fc-body {
   padding: 23rpx 27rpx 0;
@@ -23,16 +20,16 @@
   color: #fff;
 }
 .fc-hero-green {
-  background: linear-gradient(135deg, #4F6B58 0%, #26382E 100%);
+  background: linear-gradient(135deg, #2F5C46 0%, #234535 100%);
 }
 .fc-hero-amber {
-  background: linear-gradient(135deg, #D97A2E 0%, #A9520F 100%);
+  background: linear-gradient(135deg, #C9642F 0%, #A9520F 100%);
 }
 .fc-hero-red {
   background: linear-gradient(135deg, #C4453F 0%, #8E2C28 100%);
 }
 .fc-hero-ink3 {
-  background: linear-gradient(135deg, #6F6A5E 0%, #45413A 100%);
+  background: linear-gradient(135deg, #7A6C58 0%, #45413A 100%);
 }
 
 .fc-hero-hd {
@@ -112,7 +109,7 @@
   padding: 27rpx 0;
   background: #fff;
   border-radius: 31rpx;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  border: 1rpx solid rgba(230, 215, 188, 0.7);
 }
 .fc-stat-it {
   flex: 1;
@@ -121,17 +118,17 @@
 .fc-stat-n {
   font-size: 36rpx;
   font-weight: 700;
-  color: #4F6B58;
+  color: #2F5C46;
 }
 .fc-stat-l {
   margin-top: 8rpx;
   font-size: 20rpx;
-  color: #6F6A5E;
+  color: #7A6C58;
 }
 .fc-stat-line {
   width: 1rpx;
   height: 54rpx;
-  background: #E9E3D6;
+  background: #EADCC2;
 }
 
 /* ---------- 功能入口 ---------- */
@@ -139,7 +136,7 @@
   margin-top: 23rpx;
   background: #fff;
   border-radius: 31rpx;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  border: 1rpx solid rgba(230, 215, 188, 0.7);
   overflow: hidden;
 }
 .fc-row {
@@ -147,7 +144,7 @@
   align-items: center;
   gap: 23rpx;
   padding: 25rpx 27rpx;
-  border-bottom: 1rpx solid #F1ECE1;
+  border-bottom: 1rpx solid #F1E6D1;
 }
 .fc-row:last-child {
   border-bottom: none;
@@ -172,12 +169,12 @@
 .fc-row-lb {
   font-size: 28rpx;
   font-weight: 600;
-  color: #26231E;
+  color: #3B3226;
 }
 .fc-row-desc {
   margin-top: 6rpx;
   font-size: 21rpx;
-  color: #A8A294;
+  color: #A79A84;
 }
 .fc-row-arr {
   width: 30rpx;
@@ -190,7 +187,7 @@
   padding: 27rpx;
   background: #fff;
   border-radius: 27rpx;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  border: 1rpx solid rgba(230, 215, 188, 0.7);
 }
 .fc-note-hd {
   display: flex;
@@ -198,7 +195,7 @@
   gap: 10rpx;
   font-size: 25rpx;
   font-weight: 600;
-  color: #4F6B58;
+  color: #2F5C46;
 }
 .fc-note-ic {
   width: 30rpx;
@@ -208,7 +205,7 @@
   margin-top: 12rpx;
   font-size: 22rpx;
   line-height: 1.7;
-  color: #6F6A5E;
+  color: #7A6C58;
 }
 
 /* ---------------- 认证进度 ---------------- */
@@ -216,7 +213,7 @@
   margin-top: 20rpx;
   padding: 26rpx 30rpx 8rpx;
   border-radius: 24rpx;
-  background: #FFFFFF;
+  background: #FFFDF6;
   box-shadow: 0 8rpx 28rpx rgba(43, 43, 38, 0.06);
 }
 .fc-progress-hd {
@@ -243,7 +240,7 @@
   background: #D9D3C5;
 }
 .fc-pr-done .fc-pr-dot {
-  background: #4F6B58;
+  background: #2F5C46;
 }
 .fc-pr-doing .fc-pr-dot {
   background: #C98A22;
@@ -279,7 +276,7 @@
   margin-top: 4rpx;
   font-size: 21rpx;
   line-height: 1.55;
-  color: #8C897F;
+  color: #7A6C58;
 }
 
 

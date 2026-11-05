@@ -18,7 +18,7 @@ const CERT_STATUS = { ACTIVE: 1, REVOKED: 0 };
 const CERT_STATUS_TEXT = { 1: '有效', 0: '已作废' };
 
 /** 证书类型：只保留捐赠证书（编号印在证书上，类型文案必须正式） */
-const CERT_TYPE = { 1: '捐赠证书' };
+const CERT_TYPE = { 1: '捐赠感谢卡' };
 
 /** 品牌落款：证书上「字节跳动公益」的位置换成自己的品牌，logo 用小程序启动页那枚 */
 const CERT_BRAND = {
@@ -98,16 +98,18 @@ function farmerNameOf(d, farmerId) {
 /**
  * 证书配图：优先农户故事视频封面 → 该农户在售商品主图 → 公益图。
  * 证书是「帮到了谁」的凭证，配图必须是被支持的人/她的货，不能是平台 Banner。
+ * 与 wx-app/mock/love.js 的 photoOf 同口径，改一端记得同步另一端。
  */
 function photoOf(d, farmerId) {
   const fid = Number(farmerId || 0);
   if (!fid) return CERT_PHOTO_FALLBACK;
   const f = (d.farmers || []).filter(function (x) { return Number(x.farmerId) === fid; })[0];
   if (f && f.videoPoster) return f.videoPoster;
-  const g = (d.goods || []).filter(function (x) {
+  const mine = (d.goods || []).filter(function (x) {
     return Number(x.farmerId) === fid && x.mainImage;
-  })[0];
-  return g ? g.mainImage : CERT_PHOTO_FALLBACK;
+  });
+  const onSale = mine.filter(function (x) { return x.status === 1; })[0];
+  return (onSale || mine[0] || {}).mainImage || CERT_PHOTO_FALLBACK;
 }
 
 function avatarOf(d, userId) {
@@ -176,7 +178,7 @@ function certView(d, x, forMp) {
     },
     // 兼容字段：老页面按 template 取文案的地方不报错（底图已不再使用）
     template: {
-      header: CERT_BRAND.name + ' · 捐赠证书',
+      header: CERT_BRAND.name + ' · 捐赠感谢卡',
       footer: CERT_BRAND.name + '  颁发',
       issuer: '乡善集公益',
       bgImage: '',
@@ -201,7 +203,7 @@ function issueCertificate(d, input) {
   const src = input || {};
   // 缺省即捐赠证书；显式传了别的类型直接拒绝，避免「传 2 也悄悄发成 1」
   const type = (src.type === undefined || src.type === null || src.type === '') ? 1 : Number(src.type);
-  if (type !== 1) throw bizError40001('证书类型非法（只支持 1 捐赠证书）');
+  if (type !== 1) throw bizError40001('证书类型非法（只支持 1 捐赠感谢卡）');
 
   const refNo = String(src.refNo || '');
   if (!refNo) throw bizError40001('证书业务单号（refNo）不能为空');

@@ -127,7 +127,15 @@ Page({
       return api
         .getGoodsDetail({ goodsId: b.goodsId })
         .then(function (g) {
+          // P0 修复（2026-11-05）：商品已下架/无 SKU 时 sku 为 undefined，
+          // 下一行 sku.skuId 抛错被 catch 吞掉 → 页面白屏无提示。
           const sku = (g.skus || []).filter(function (s) { return String(s.skuId) === String(b.skuId); })[0] || (g.skus || [])[0];
+          if (!sku) {
+            self.setData({ loading: false });
+            wx.showToast({ title: '该商品已下架或规格已失效', icon: 'none', duration: 2000 });
+            setTimeout(function () { wx.navigateBack({ delta: 1 }); }, 900);
+            return;
+          }
           const items = [
             {
               goodsId: g.goodsId,
@@ -347,8 +355,8 @@ Page({
         const res = resList[idx];
         if (!res) {
           return Object.assign({}, g, {
-            fulfillType: config.FULFILL.DELIVERY,
-            fulfillText: config.FULFILL_TEXT[config.FULFILL.DELIVERY],
+            fulfillType: config.const.FULFILL.DELIVERY,
+            fulfillText: config.const.FULFILL_TEXT[config.const.FULFILL.DELIVERY],
             freightFen: 0,
             freightText: '0.00',
             feeNote: '运费试算失败，提交时以服务端计算为准',
@@ -373,8 +381,8 @@ Page({
         return Object.assign({}, g, {
           shopName: res.shopName || g.shopName,
           shopAddress: res.address || g.shopAddress,
-          fulfillType: picked.type || config.FULFILL.DELIVERY,
-          fulfillText: picked.name || config.FULFILL_TEXT[picked.type] || '全国快递',
+          fulfillType: picked.type || config.const.FULFILL.DELIVERY,
+          fulfillText: picked.name || config.const.FULFILL_TEXT[picked.type] || '全国快递',
           freightFen: fee,
           freightText: money.fen2yuan(fee),
           feeNote: picked.desc || (fee === 0 ? '包邮' : '快递费 ¥' + money.fen2yuan(fee)),
@@ -560,7 +568,8 @@ Page({
       wx.showToast({ title: opt.desc || '该方式不可用', icon: 'none' });
       return;
     }
-    this.setData({ fulfillType: type }, this.calcAmount);
+    this.setData({ fulfillType: type });
+    this.calcAmount();
     track.track('fulfill_select', { type: type, orderAmount: this.data.totalFen }, 'order-confirm');
   },
 
@@ -598,7 +607,7 @@ Page({
         content: this.data.crossShopTip,
         showCancel: false,
         confirmText: '知道了',
-        confirmColor: '#4F6B58',
+        confirmColor: '#2F5C46',
       });
       return;
     }
@@ -692,13 +701,22 @@ Page({
         }, 'order-confirm');
         return self.mockPayOrRealPay(res);
       })
-      .then(function (orderNo) {
-        if (!orderNo) return;
+      .then(function (r) {
+        if (!r) return;
+        const orderNo = r.orderNo;
         self.clearPurchasedCart();
         self.setData({ submitting: false });
-        // 支付完成先进「助农凭证」：这一屏是整套体验的收口（原型 v2），
-        // 直接甩到订单详情等于把「我帮到了一个人」这句话吞掉。
-        wx.redirectTo({ url: '/pages/pay-result/index?orderNo=' + orderNo });
+        // 支付完成先进「助农凭证」：这一屏是整套体验的收口（原型 v2）。
+        // P0 修复（2026-11-05）：支付取消/失败不再进成功凭证页（用户没付钱
+        // 却看到「支付成功·这一单帮到了…」是误导），改跳订单详情继续支付。
+        if (r.paid) {
+          wx.redirectTo({ url: '/pages/pay-result/index?orderNo=' + orderNo });
+        } else {
+          wx.showToast({ title: '支付未完成，可在订单中继续支付', icon: 'none', duration: 2200 });
+          setTimeout(function () {
+            wx.redirectTo({ url: '/pages/order-detail/index?orderNo=' + orderNo });
+          }, 600);
+        }
       })
       .catch(function (err) {
         self.setData({ submitting: false });
@@ -706,6 +724,7 @@ Page({
       });
   },
 
+  /** 统一返回 { orderNo, paid }：paid=false 时由调用方跳订单详情而非成功凭证页 */
   mockPayOrRealPay: function (res) {
     const orderNo = res.orderNo;
     if (config.mock.pay) {
@@ -718,11 +737,12 @@ Page({
               wx.hideLoading();
               track.track('pay_result', { orderNo: orderNo, result: 'success' }, 'order-confirm');
               wx.showToast({ title: '支付成功', icon: 'success' });
-              resolve(orderNo);
+              resolve({ orderNo: orderNo, paid: true });
             })
             .catch(function () {
               wx.hideLoading();
-              resolve(orderNo);
+              track.track('pay_result', { orderNo: orderNo, result: 'fail' }, 'order-confirm');
+              resolve({ orderNo: orderNo, paid: false });
             });
         }, 700);
       });
@@ -737,12 +757,12 @@ Page({
         signType: res.signType || 'RSA',
         paySign: res.paySign,
         success: function () {
-          resolve(orderNo);
+          resolve({ orderNo: orderNo, paid: true });
         },
         fail: function () {
           track.track('pay_result', { orderNo: orderNo, result: 'fail' }, 'order-confirm');
-          // 支付失败保持待付款，跳订单详情让用户继续支付
-          resolve(orderNo);
+          // P0 修复：取消/失败保持待付款，paid=false 让调用方跳订单详情继续支付
+          resolve({ orderNo: orderNo, paid: false });
         },
       });
     });

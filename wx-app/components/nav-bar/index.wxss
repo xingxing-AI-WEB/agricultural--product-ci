@@ -23,9 +23,10 @@
 .nb-btn {
   width: 64rpx;
   height: 64rpx;
-  border-radius: 50%;
-  background: #fff;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  border-radius: 16rpx;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  box-shadow: 0 3rpx 0 rgba(230, 215, 188, 0.6);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -40,9 +41,11 @@
   flex: 1;
   min-width: 0;
   text-align: center;
+  font-family: "Noto Serif SC", "Songti SC", serif;
   font-size: 33rpx;
-  font-weight: 600;
-  color: #26231E;
+  font-weight: 700;
+  letter-spacing: 2rpx;
+  color: #3B3226;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -61,10 +64,10 @@
   display: flex;
   align-items: center;
   gap: 15rpx;
-  background: #fff;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
-  border-radius: 999rpx;
-  padding: 17rpx 27rpx;
+  background: #FFFDF6;
+  border: 2rpx dashed #DCCBAB;
+  border-radius: 14rpx;
+  padding: 15rpx 24rpx;
 }
 .nb-sic {
   width: 29rpx;
@@ -72,7 +75,7 @@
 }
 .nb-ph {
   font-size: 25rpx;
-  color: #A8A294;
+  color: #A79A84;
   flex: 1;
   min-width: 0;
 }

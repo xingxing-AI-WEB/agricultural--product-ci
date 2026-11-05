@@ -157,38 +157,12 @@ async function adminLogin(account) {
     console.log('小程序端 ↔ 真实后端 契约自测');
     console.log('  环境 ENV=' + config.env + '  baseUrl=' + config.baseUrl + '  mock.enable=' + config.mock.enable);
     console.log('========================================================');
-    console.log('① 登录与首页');
+    console.log('① 静默登录');
 
     const profile = await auth.silentLogin();
     assert.ok(profile && profile.userId === 1, '静默登录应返回用户信息');
     assert.ok(auth.getToken(), 'token 应已写入 Storage');
     ok('wx.login → /auth/login → token 落盘（昵称：' + profile.nickname + '）');
-
-    const banners = await api.getHomeBanner();
-    assert.ok(banners.length >= 2 && banners[0].image && banners[0].linkType, 'Banner 字段应可被首页直接渲染');
-    ok('首页 Banner ' + banners.length + ' 条（image/linkType/linkValue 齐备）');
-
-    const navs = await api.getHomeNav();
-    assert.strictEqual(navs.length, 8, '金刚区 8 项');
-    assert.ok(navs[0].icon && navs[0].iconColor && navs[0].bg, '金刚区需带图标配色字段');
-    ok('金刚区 8 项（icon/iconColor/bg 齐备，末位「更多」）');
-
-    const stat = await api.getPlatformStat();
-    assert.ok(stat.incomeTotal > 0, '平台数据应有助残增收');
-    assert.strictEqual(money.fen2wan(stat.incomeTotal), '128', '首屏展示应为 128 万');
-    ok('平台数据：' + money.fen2wan(stat.incomeTotal) + ' 万 / ' + stat.farmerCount + ' 户 / ' + stat.villageCount + ' 个村');
-
-    const zone = await api.getCharityZone();
-    assert.ok(zone.images.length === 2 && zone.title, '助残专区卡字段齐备');
-
-    const rec = await api.getRecommend({ pageNum: 1, pageSize: 6 });
-    assert.strictEqual(rec.list.length, 6);
-    assert.ok(rec.list[0].defaultSku && rec.list[0].defaultSku.skuId, '卡片快捷加购需要 defaultSku');
-    ok('推荐商品 6/' + rec.total + '（defaultSku 可用于快捷加购）');
-
-    const homeJson = JSON.stringify([banners, navs, stat, zone, rec]);
-    assert.strictEqual(homeJson.indexOf('idCardNo'), -1, '首页数据不得含证件号');
-    ok('首页数据无敏感字段泄漏');
 
     console.log('========================================================');
     console.log('② 故事流 / 详情（v2：无分类、无购物车）');
@@ -207,6 +181,8 @@ async function adminLogin(account) {
     });
     ok('故事流 ' + storyCards.length + ' 条故事卡（均有封面与在售商品）+ ' +
       exCards.length + ' 张曝光卡');
+    assert.strictEqual(JSON.stringify(feed).indexOf('idCardNo'), -1, '故事流数据不得含证件号');
+    ok('首屏（故事流）数据无敏感字段泄漏');
 
     // 视频通道走真实后端：字段必须齐、且「没视频就是空」，不能返回占位地址
     assert.ok(storyCards.every(function (s) {

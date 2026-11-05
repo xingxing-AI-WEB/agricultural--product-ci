@@ -1,5 +1,5 @@
 <view class="page">
-  <nav-bar mode="title" title="曝光位推广" back="{{true}}" bg="#FFFFFF" />
+  <nav-bar mode="title" title="曝光位推广" back="{{true}}" bg="#FBF6E8" />
 
   <view wx:if="{{loading}}" class="eb-body">
     <view class="eb-sk sk"></view>

@@ -31,27 +31,27 @@ Page({
        * 原设计稿为「浅底 + stroke:#fff」，实测对比度约 1.1:1，肉眼几乎不可见；
        * 见《小程序端-待确认项与评审说明》事项 1（方案 B），此处按方案 B 落地。
        */
-      { key: 'love', name: '我的爱心值', icon: 'star', bg: '#FDF6E3', color: 'gold', url: '/pages/love/index' },
-      { key: 'distribute', name: '我的小摊', icon: 'gift', bg: '#E4F1E9', color: 'green', url: '/pages/distribute/index' },
+      { key: 'love', name: '我的爱心值', icon: 'star', bg: '#F8EBCB', color: 'gold', url: '/pages/love/index' },
+      { key: 'distribute', name: '我的小摊', icon: 'gift', bg: '#DDE9DA', color: 'green', url: '/pages/distribute/index' },
       /*
        * 消息中心：设计稿只给了首页铃铛一个入口，但「我的」是用户最常停留的页面，
        * 爱心值到账提醒（fund 类站内信）如果只能从首页进，等于没有入口。
        * 这里复用同一份未读数（store/user 的 unreadMessage），不额外打接口。
        */
-      { key: 'message', name: '消息中心', icon: 'bell', bg: '#E8F1FB', color: 'green', url: '/pages/message/index' },
-      { key: 'address', name: '收货地址', icon: 'location', bg: '#E4F1E9', color: 'green', url: '/pages/address-list/index' },
-      { key: 'charity', name: '助残帮扶', icon: 'shield', bg: '#FBEEDD', color: 'green', url: '/pages/farmer-list/index' },
+      { key: 'message', name: '消息中心', icon: 'bell', bg: '#EFE7D3', color: 'green', url: '/pages/message/index' },
+      { key: 'address', name: '收货地址', icon: 'location', bg: '#DDE9DA', color: 'green', url: '/pages/address-list/index' },
+      { key: 'charity', name: '助残帮扶', icon: 'shield', bg: '#FAE6D2', color: 'green', url: '/pages/farmer-list/index' },
       /*
        * 我要供货（E 批次）：招商线索表单，与「农户中心」的农户认证入口是两回事——
        * 认证是给已入驻农户用的，这里收的是「想入驻还没入驻」的供货人，
        * 提交后进运营端线索池人工跟进。命名避开「入驻」字样防混淆。
        */
-      { key: 'lead', name: '我要供货', icon: 'info', bg: '#E4F1E9', color: 'green', url: '/pages/lead-form/lead-form' },
+      { key: 'lead', name: '我要供货', icon: 'info', bg: '#DDE9DA', color: 'green', url: '/pages/lead-form/lead-form' },
       // 我的证书（2026-11-02 起只保留捐赠证书：捐出爱心值自动发证）
       { key: 'cert', name: '我的证书', icon: 'star', bg: '#FBF3E2', color: 'amber', url: '/pages/cert-list/index' },
       // 我的勋章（批次 G）：首单 / 分享 / 残友首单点亮破冰勋章，勋章墙三组展示
       { key: 'medal', name: '我的勋章', icon: 'award', bg: '#FBF3E2', color: 'gold', url: '/pages/medal-wall/index' },
-      { key: 'help', name: '帮助与客服', icon: 'headset', bg: '#E8F1FB', color: 'green', url: '' },
+      { key: 'help', name: '帮助与客服', icon: 'headset', bg: '#EFE7D3', color: 'green', url: '' },
       { key: 'about', name: '关于我们', icon: 'info', bg: '#EFE9DC', color: 'green', url: '' },
     ],
     // 爱心值展示（love/summary 优先，未回来前用 profile 兜底）
@@ -93,7 +93,7 @@ Page({
 
   onShow: function () {
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
-      this.getTabBar().setData({ selected: 3 });
+      this.getTabBar().setData({ selected: 2 });
     }
     this.loadProfile();
     this.loadBadges();
@@ -351,7 +351,7 @@ Page({
       content: '客服功能正在接入中。如有订单或售后问题，请先在「消息中心」留言，运营会尽快回复。',
       showCancel: false,
       confirmText: '知道了',
-      confirmColor: '#4F6B58',
+      confirmColor: '#2F5C46',
     });
   },
 
@@ -380,7 +380,7 @@ Page({
       title: '退出登录',
       content: '退出后需要重新微信登录，购物车等本地数据会保留。',
       confirmText: '退出登录',
-      confirmColor: '#D64541',
+      confirmColor: '#C44B3B',
       success: function (res) {
         if (!res.confirm) return;
         auth.logout();

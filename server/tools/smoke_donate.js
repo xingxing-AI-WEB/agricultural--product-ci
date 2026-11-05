@@ -274,7 +274,7 @@ function txOf(d, refNo) {
     const certList = await call('GET', '/api/admin/cert/list', null, superToken);
     const dcert = certList.list.filter(function (x) { return x.refNo === dn.donationNo; })[0];
     assert.ok(dcert, '证书台账应含该捐赠联动证书');
-    assert.strictEqual(dcert.typeText, '捐赠证书');
+    assert.strictEqual(dcert.typeText, '捐赠感谢卡');
     assert.strictEqual(dcert.brand.name, '乡善集', '落款品牌应为乡善集（不再出现第三方公益品牌）');
     assert.ok(/launch-logo\.png$/.test(dcert.brand.logo || ''), '证书 logo 用本产品 logo');
     assert.strictEqual(dcert.amountText, '10.00', '证书金额取捐赠单实付');
@@ -282,7 +282,7 @@ function txOf(d, refNo) {
     assert.ok(String(dcert.copy).indexOf('乡善集') > -1, '证书文案带品牌');
     assert.ok(dcert.photo, '证书应带配图');
     assert.strictEqual(dcert.status, 1);
-    ok('捐赠联动发证：' + dn.certNo + '（捐赠证书 / 第 ' + dcert.partnerSeq + ' 位 / 乡善集落款）');
+    ok('捐赠联动发证：' + dn.certNo + '（捐赠感谢卡 / 第 ' + dcert.partnerSeq + ' 位 / 乡善集落款）');
 
     const chk = await call('GET', '/api/admin/love/check', null, superToken);
     assert.strictEqual(chk.balanced, true, '捐赠后账应平');

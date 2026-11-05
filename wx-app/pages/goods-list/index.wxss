@@ -1,7 +1,4 @@
-.page {
-  min-height: 100vh;
-  background: #F7F4ED;
-}
+
 
 .gl-body {
   padding-top: 12rpx;
@@ -19,6 +16,6 @@
 .gl-tip {
   text-align: center;
   font-size: 22rpx;
-  color: #A8A294;
+  color: #A79A84;
   padding: 26rpx 0 40rpx;
 }

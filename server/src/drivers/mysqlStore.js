@@ -479,6 +479,8 @@ const SPECS = [
         mfa_enabled: a.mfaEnabled ? 1 : 0, last_login_time: a.lastLoginTime || '',
         mfa_secret: a.mfaSecret || '', fail_count: a.failCount || 0,
         locked_until: a.lockedUntil || 0, password_updated_at: a.passwordUpdatedAt || '',
+        // 商家账号首设密码用的一次性激活码（见 merchantAccount.js）
+        activate_code: a.activateCode || '', activate_expire_at: a.activateExpireAt || 0,
       };
     },
     from: function (r) {
@@ -489,6 +491,7 @@ const SPECS = [
         lastLoginTime: r.last_login_time, roleCodes: [],
         mfaSecret: r.mfa_secret || '', failCount: r.fail_count || 0,
         lockedUntil: Number(r.locked_until || 0), passwordUpdatedAt: r.password_updated_at || '',
+        activateCode: r.activate_code || '', activateExpireAt: Number(r.activate_expire_at || 0),
       };
     },
     children: [
@@ -517,6 +520,8 @@ const SPECS = [
         farmer_id: s.farmerId === 0 || s.farmerId === undefined || s.farmerId === null
           ? null : Number(s.farmerId),
         name: s.name, owner_user_id: s.ownerUserId || 0, shop_type: s.shopType || 1,
+        // 商家后台归属账号（此前漏了映射，开通的账号在 MySQL 下静默丢失）
+        owner_admin_id: s.ownerAdminId || 0,
         logo: s.logo || '', cover: JSON.stringify(s.cover || []), intro: s.intro || '', phone: s.phone || '',
         province: s.province || '', city: s.city || '', district: s.district || '', address: s.address || '',
         lng: s.lng || 0, lat: s.lat || 0, geo_hash: s.geoHash || '',
@@ -541,6 +546,7 @@ const SPECS = [
         shopId: r.shop_id,
         farmerId: r.farmer_id === null || r.farmer_id === undefined ? null : Number(r.farmer_id),
         name: r.name, ownerUserId: r.owner_user_id, shopType: r.shop_type,
+        ownerAdminId: Number(r.owner_admin_id || 0),
         logo: r.logo, cover: parseJson(r.cover, []), intro: r.intro, phone: r.phone,
         province: r.province, city: r.city, district: r.district, address: r.address,
         lng: Number(r.lng), lat: Number(r.lat), geoHash: r.geo_hash,
@@ -1592,6 +1598,18 @@ const COLUMN_MIGRATIONS = [
       // 商品/订单/发货全不可用，表现为「商家端登录得上但什么都干不了」，必须登记自愈。
       { name: 'shop_id', ddl: 'ADD COLUMN `shop_id` INT NOT NULL DEFAULT 0' },
       { name: 'farmer_id', ddl: 'ADD COLUMN `farmer_id` INT NOT NULL DEFAULT 0' },
+      // 商家账号开通（2026-11-05）：审核通过即建号，密码不落库、靠一次性激活码首设。
+      // 老库缺这两列时激活码写进去就丢，商家永远登不进去（静默失效，必须自愈）。
+      { name: 'activate_code', ddl: "ADD COLUMN `activate_code` VARCHAR(64) NOT NULL DEFAULT ''" },
+      { name: 'activate_expire_at', ddl: 'ADD COLUMN `activate_expire_at` BIGINT NOT NULL DEFAULT 0' },
+    ],
+  },
+  {
+    // 门店的商家后台归属人。此前只有 JSON 快照里有 ownerAdminId，表里没这列，
+    // MySQL 驱动按脏实体写回时直接丢弃 → 「运营开通了账号，刷新又没了」。
+    table: 'shops',
+    columns: [
+      { name: 'owner_admin_id', ddl: 'ADD COLUMN `owner_admin_id` INT NOT NULL DEFAULT 0' },
     ],
   },
   {

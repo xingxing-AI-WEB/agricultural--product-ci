@@ -35,10 +35,10 @@ const C = {
   bg2: '#E6D6BA',
   card: '#FFFDF8',
   band1: '#F1D9AC',
-  band2: '#DFB678',
+  band2: '#E2B44E',
   bandInk: '#4A3B22',
-  white: '#FFFFFF',
-  ink: '#3A362E',
+  white: '#FFFDF6',
+  ink: '#3B3226',
 };
 
 Page({
@@ -51,6 +51,10 @@ Page({
     hasMore: false,
     listLoading: false,
     savingId: 0,
+
+    // 证书发放/查看动效（1105 反馈 item 6）：点卡片当场展开这张证书
+    revealShow: false,
+    revealCert: null,
   },
 
   /** 每张证书导出后的临时文件，重复点保存不再重画 */
@@ -76,6 +80,18 @@ Page({
   onReachBottom: function () {
     if (!this.data.hasMore || this.data.listLoading) return;
     this.load(false);
+  },
+
+  /** 点开证书：把列表里这一份原样交给动效组件（字段同一套，不再拼一遍） */
+  onCardTap: function (e) {
+    const cert = e.currentTarget.dataset.cert;
+    if (!cert) return;
+    track.track('cert_reveal', { certNo: cert.certNo }, 'cert');
+    this.setData({ revealCert: cert, revealShow: true });
+  },
+
+  onRevealClose: function () {
+    this.setData({ revealShow: false });
   },
 
   load: function (reset) {
@@ -272,7 +288,7 @@ Page({
         ctx.fillStyle = 'rgba(58, 54, 46, 0.72)';
         self.roundRect(ctx, CARD.x + CARD.w - 150, CARD.y + 34, 110, 46, 23);
         ctx.fill();
-        ctx.fillStyle = '#FFFFFF';
+        ctx.fillStyle = '#FFFDF6';
         ctx.font = '22px sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -299,7 +315,7 @@ Page({
         ctx.closePath();
         ctx.fillStyle = 'rgba(255,255,255,0.3)';
         ctx.fill();
-        ctx.fillStyle = '#FFFFFF';
+        ctx.fillStyle = '#FFFDF6';
         ctx.font = 'bold 28px sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -345,7 +361,7 @@ Page({
   paintText: function (ctx, cert, x, y) {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = '#FFFDF6';
     ctx.font = 'bold 30px sans-serif';
     ctx.fillText('Hi ' + (cert.holderName || '爱心伙伴'), x, y);
 

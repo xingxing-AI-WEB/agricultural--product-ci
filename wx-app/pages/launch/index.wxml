@@ -1,36 +1,59 @@
-<!-- 乡善集 · 启动页 v2：云朵远山 / 书法浮雕标题 / 透明 logo / 绿色胶囊按钮 / 底边 Slogan -->
+<!--
+  乡善集 · 启动页 v3（1105 反馈重做）
+  原来「乡善集」最大、副标题「一起做公益」最小 —— 主张被品牌名压住了。
+  现在反过来：一句话主张做主视觉，品牌名退成印章落款，
+  并明确告诉用户「公益怎么发生」（看故事 / 买农货 / 分享），点进去就知道干什么。
+-->
 <view class="launch" bindtap="skip">
 
-  <!-- 底纹：淡雅云朵 + 淡化远山线条 + 麦穗 -->
+  <!-- 底纹：牛皮纸颗粒 + 远山线稿 + 两条和纸胶带 -->
   <view class="deco">
-    <view class="cloud cloud-1"></view>
-    <view class="cloud cloud-2"></view>
-    <view class="cloud cloud-3"></view>
+    <view class="grain"></view>
     <image class="mountains" src="/assets/images/launch-mountains.png" mode="widthFix" />
-    <view class="wheat wheat-1">
-      <view class="stem"></view>
-      <view class="grain g1"></view>
-      <view class="grain g2"></view>
-      <view class="grain g3"></view>
-    </view>
-    <view class="wheat wheat-2">
-      <view class="stem"></view>
-      <view class="grain g1"></view>
-      <view class="grain g2"></view>
-      <view class="grain g3"></view>
-    </view>
+    <view class="tape tape-l"></view>
+    <view class="tape tape-r"></view>
   </view>
 
-  <!-- 主体：标题(中上) → logo(中部) → 胶囊按钮(底部) -->
   <view class="stack">
-    <view class="title anim-title">乡善集</view>
-    <view class="logo-wrap anim-logo">
-      <image class="logo" src="/assets/images/launch-logo.png" mode="aspectFit" />
+    <!-- 品牌落款：小 logo + 印章名 -->
+    <view class="brand anim-1">
+      <view class="logo-wrap">
+        <image class="logo" src="/assets/images/launch-logo.png" mode="aspectFit" />
+      </view>
+      <view class="brand-nm serif">乡善集</view>
+      <view class="brand-sub">助残农户 · 农货直供 · 乡村振兴</view>
     </view>
-    <view class="capsule anim-capsule">一起做公益</view>
+
+    <!-- 主张：一起做公益 -->
+    <view class="hero anim-2">
+      <view class="hero-t serif">一起做公益</view>
+      <view class="hero-underline"></view>
+      <view class="hero-d">一个人的善意很小，一群人的善意能改一块田</view>
+    </view>
+
+    <!-- 公益怎么发生：三张小便签，点进去之前先看懂 -->
+    <view class="notes anim-3">
+      <view class="note note-1">
+        <text class="note-k serif">看</text>
+        <text class="note-t">一个真实故事</text>
+      </view>
+      <view class="note note-2">
+        <text class="note-k serif">买</text>
+        <text class="note-t">一份产地农货</text>
+      </view>
+      <view class="note note-3">
+        <text class="note-k serif">享</text>
+        <text class="note-t">一次转发分享</text>
+      </view>
+    </view>
+
+    <!-- 主按钮：手账里「按下去会陷一点」的纸按钮 -->
+    <view class="go anim-4">
+      <text class="go-t">推开集市门</text>
+      <view class="go-ic ic ic-chevron-right-white"></view>
+    </view>
   </view>
 
-  <!-- 底边：与麦穗线条同色的细小 Slogan -->
-  <view class="slogan anim-slogan">汇聚乡村善意</view>
+  <view class="slogan anim-5">汇聚乡村善意 · 轻点任意处进入</view>
 
 </view>

@@ -1,5 +1,5 @@
 <view class="page">
-  <nav-bar mode="title" title="我的订单" back="{{true}}" bg="#FFFFFF" />
+  <nav-bar mode="title" title="我的订单" back="{{true}}" bg="#FBF6E8" />
 
   <!-- 状态 Tabs -->
   <view class="otabs" style="top:{{navTotalHeight}}px">
@@ -42,7 +42,7 @@
         </view>
 
         <view wx:for="{{item.items}}" wx:for-item="g" wx:key="skuId" class="ocard-bd">
-          <image class="ocard-img" src="{{g.image}}" mode="aspectFill" />
+          <image class="ocard-img" src="{{g.image}}" mode="aspectFill" lazy-load="{{true}}" />
           <view class="ocard-info">
             <view class="ocard-nm clamp2">{{g.goodsName}}</view>
             <view class="ocard-sp">{{g.spec}}</view>

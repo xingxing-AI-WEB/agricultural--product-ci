@@ -1,109 +1,230 @@
+
 .page {
-  min-height: 100vh;
-  background: #F7F4ED;
   padding-bottom: 60rpx;
 }
 
-/* ---------------- 头卡 ---------------- */
-.fs-head {
+/* ---------------- 头部：贴在牛皮纸上的拍立得 ---------------- */
+.fs-hero {
+  position: relative;
   margin: 4rpx 27rpx 0;
-  padding: 42rpx 31rpx 35rpx;
-  border-radius: 35rpx;
-  background: linear-gradient(150deg, #4F6B58, #26382E);
-  color: #fff;
-  text-align: center;
-}
-.fs-av {
-  width: 128rpx;
-  height: 128rpx;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.2);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0 auto;
-}
-.fs-av-ic {
-  width: 64rpx;
-  height: 64rpx;
-}
-.fs-nm {
-  font-size: 35rpx;
-  font-weight: 700;
-  margin-top: 23rpx;
-}
-.fs-tags {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 12rpx;
-  margin-top: 17rpx;
-}
-.fs-tag {
-  font-size: 19rpx;
-  color: rgba(255, 255, 255, 0.88);
-  background: rgba(255, 255, 255, 0.15);
-  border: 1rpx solid rgba(255, 255, 255, 0.3);
-  border-radius: 999rpx;
-  padding: 5rpx 17rpx;
-}
-.fs-income {
-  margin-top: 30rpx;
-  padding-top: 25rpx;
-  border-top: 1rpx solid rgba(255, 255, 255, 0.2);
-}
-.fs-income-num {
-  font-size: 40rpx;
-  font-weight: 700;
-}
-.fs-income-u {
-  font-size: 22rpx;
-}
-.fs-income-lb {
-  display: block;
-  font-size: 19rpx;
-  color: rgba(255, 255, 255, 0.75);
-  margin-top: 6rpx;
+  padding: 30rpx 27rpx 30rpx;
+  border-radius: 24rpx;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  box-shadow: 0 6rpx 0 rgba(230, 215, 188, 0.5);
 }
 
-/* ---------------- 故事 ---------------- */
-.fs-card {
-  background: #fff;
-  border-radius: 27rpx;
-  margin: 23rpx 27rpx 0;
-  padding: 27rpx;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
-}
-.fs-title {
-  font-size: 27rpx;
-  font-weight: 600;
-  margin-bottom: 19rpx;
-  padding-left: 20rpx;
+.fs-photo {
   position: relative;
+  margin: 0 12rpx;
+  padding: 12rpx 12rpx 0;
+  background: #FDFBF4;
+  border: 1rpx solid #E6D7BC;
+  border-radius: 10rpx;
+  box-shadow: 0 8rpx 22rpx rgba(90, 70, 40, 0.12);
+  transform: rotate(-0.7deg);
 }
-.fs-title::before {
+
+.fs-photo-img {
+  display: block;
+  width: 100%;
+  height: 420rpx;
+  border-radius: 6rpx;
+  background: #F1EADA;
+}
+
+.fs-photo-ph {
+  height: 420rpx;
+  border-radius: 6rpx;
+  background: #F4EEDF;
+  border: 2rpx dashed #E0D0B0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14rpx;
+}
+.fs-photo-ph-ic {
+  width: 76rpx;
+  height: 76rpx;
+  opacity: 0.55;
+}
+.fs-photo-ph-t {
+  font-size: 21rpx;
+  color: #A79A84;
+  letter-spacing: 2rpx;
+}
+
+/* 和纸胶带压在照片上沿 */
+.fs-photo-tape {
+  position: absolute;
+  top: -16rpx;
+  left: 50%;
+  width: 150rpx;
+  height: 34rpx;
+  margin-left: -75rpx;
+  background: rgba(217, 168, 63, 0.42);
+  border-left: 1rpx dashed rgba(255, 253, 246, 0.6);
+  border-right: 1rpx dashed rgba(255, 253, 246, 0.6);
+  transform: rotate(-2.4deg);
+}
+
+/* 拍立得地脚：手写姓名 + 地区 */
+.fs-photo-cap {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14rpx;
+  padding: 16rpx 6rpx 20rpx;
+}
+.fs-nm {
+  font-size: 40rpx;
+  font-weight: 700;
+  color: #3B3226;
+  letter-spacing: 2rpx;
+}
+.fs-region {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 19rpx;
+  color: #A79A84;
+  text-align: right;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 右上角「助残农户」印章 */
+.fs-seal {
+  position: absolute;
+  right: 24rpx;
+  top: 26rpx;
+  width: 84rpx;
+  height: 84rpx;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 20rpx;
+  line-height: 1.25;
+  color: #C44B3B;
+  border: 3rpx solid rgba(196, 75, 59, 0.72);
+  transform: rotate(-11deg);
+  letter-spacing: 2rpx;
+}
+
+.fs-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 24rpx;
+}
+.fs-chip {
+  font-size: 19rpx;
+  color: #7A6C58;
+  background: #F6EEDC;
+  border: 1rpx dashed #DCCBAB;
+  border-radius: 6rpx;
+  padding: 6rpx 16rpx;
+  letter-spacing: 1rpx;
+}
+.fs-chip-ok {
+  color: #2F5C46;
+  background: #DDE9DA;
+  border-color: rgba(47, 92, 70, 0.32);
+}
+
+/* 增收票根：左主右副，中间打孔虚线 */
+.fs-ticket {
+  display: flex;
+  align-items: stretch;
+  margin-top: 26rpx;
+  border-radius: 14rpx;
+  background: #F6EEDC;
+  border: 1rpx dashed #DCCBAB;
+  overflow: hidden;
+}
+.fs-ticket-main {
+  flex: 1;
+  min-width: 0;
+  padding: 22rpx 24rpx;
+}
+.fs-ticket-num {
+  font-size: 46rpx;
+  font-weight: 700;
+  color: #2F5C46;
+  line-height: 1.1;
+  letter-spacing: 1rpx;
+}
+.fs-ticket-lb {
+  margin-top: 8rpx;
+  font-size: 19rpx;
+  color: #7A6C58;
+}
+.fs-ticket-perf {
+  width: 0;
+  border-left: 2rpx dashed rgba(167, 154, 132, 0.55);
+  margin: 12rpx 0;
+}
+.fs-ticket-stub {
+  flex: 0 0 auto;
+  width: 108rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6rpx;
+  background: rgba(217, 168, 63, 0.16);
+}
+.fs-ticket-stub-t {
+  font-family: "Noto Serif SC", "Songti SC", serif;
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #A8842F;
+  line-height: 1.2;
+}
+
+/* ---------------- 故事纸条 ---------------- */
+.fs-card {
+  position: relative;
+  background: #FFFDF6;
+  border-radius: 20rpx;
+  margin: 23rpx 27rpx 0;
+  padding: 30rpx 30rpx 26rpx 44rpx;
+  border: 1rpx solid #E6D7BC;
+  box-shadow: 0 5rpx 0 rgba(230, 215, 188, 0.45);
+}
+/* 左侧装订线：手账本的两孔装订感 */
+.fs-card::before {
   content: "";
   position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 8rpx;
-  height: 28rpx;
-  border-radius: 4rpx;
-  background: #E8933F;
+  left: 24rpx;
+  top: 18rpx;
+  bottom: 18rpx;
+  width: 0;
+  border-left: 2rpx dashed rgba(196, 75, 59, 0.32);
+}
+.fs-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #3B3226;
+  letter-spacing: 2rpx;
+  margin-bottom: 18rpx;
 }
 .fs-story {
   font-size: 26rpx;
-  color: #26231E;
-  line-height: 2;
+  color: #3B3226;
+  line-height: 2.05;
   text-indent: 2em;
+  letter-spacing: 0.5rpx;
 }
 .fs-auth {
   display: flex;
   gap: 10rpx;
   margin-top: 25rpx;
   padding-top: 21rpx;
-  border-top: 1rpx solid #F2EFE7;
+  border-top: 2rpx dashed #EADCC2;
 }
 .fs-auth-ic {
   width: 26rpx;
@@ -114,15 +235,18 @@
 .fs-auth text {
   flex: 1;
   font-size: 20rpx;
-  color: #A8A294;
+  color: #A79A84;
   line-height: 1.7;
 }
 
 /* ---------------- 农货 ---------------- */
 .fs-goods-hd {
-  font-size: 27rpx;
-  font-weight: 600;
-  padding: 35rpx 31rpx 19rpx;
+  font-family: "Noto Serif SC", "Songti SC", serif;
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #3B3226;
+  letter-spacing: 2rpx;
+  padding: 38rpx 31rpx 19rpx;
 }
 .fs-grid {
   display: grid;
@@ -138,7 +262,7 @@
   gap: 12rpx;
   margin: 31rpx 27rpx 0;
   padding: 23rpx;
-  background: #E6EDE7;
+  background: #DDE9DA;
   border-radius: 23rpx;
 }
 .fs-notice-ic {
@@ -150,7 +274,7 @@
 .fs-notice text {
   flex: 1;
   font-size: 21rpx;
-  color: #4F6B58;
+  color: #2F5C46;
   line-height: 1.7;
 }
 
@@ -161,17 +285,17 @@
 }
 .fs-fail-t {
   font-size: 27rpx;
-  color: #A8A294;
+  color: #A79A84;
 }
 .fs-fail-btn {
   display: inline-block;
   margin-top: 30rpx;
-  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
+  background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 58%, #234535 100%);
   color: #fff;
   border-radius: 999rpx;
   padding: 15rpx 46rpx;
   font-size: 25rpx;
-  box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
+  box-shadow: 0 8rpx 20rpx rgba(35, 69, 53, 0.26);
 }
 
 /* ---------------- 谁支持了我（二期 · 定向捐赠公示） ---------------- */
@@ -181,10 +305,10 @@
   justify-content: space-between;
   margin: 10rpx 0 6rpx;
   font-size: 24rpx;
-  color: #6B7A6E;
+  color: #7A6C58;
 }
 .fs-sup-love {
-  color: #3A5045;
+  color: #234535;
   font-weight: 600;
 }
 .fs-sup {
@@ -208,7 +332,7 @@
 }
 .fs-sup-amt {
   font-size: 24rpx;
-  color: #62826F;
+  color: #4A7A60;
   font-weight: 600;
   margin-right: 18rpx;
 }
@@ -219,26 +343,26 @@
 .fs-sup-note {
   margin-top: 12rpx;
   font-size: 21rpx;
-  color: #A8A294;
+  color: #A79A84;
 }
 .fs-sup-btn {
   margin-top: 18rpx;
   text-align: center;
-  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
+  background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 58%, #234535 100%);
   color: #fff;
   border-radius: 999rpx;
   padding: 16rpx 0;
   font-size: 25rpx;
-  box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
+  box-shadow: 0 8rpx 20rpx rgba(35, 69, 53, 0.26);
 }
 
 
 /* ---------------- 谁关爱了他（v1 播放体验优化） ----------------
-   放在头卡里、头像与名字下方：需求要的是「头像附近」，不是页面底部某个角落。
-   头卡是深绿底，所以头像用白色描边环，不要阴影（阴影在深底上看不见）。 */
+   需求要的是「头像附近」，不是页面底部某个角落。
+   1105 改版后这块从深绿头卡挪到牛皮纸头上，描边相应换成浅色纸描边。 */
 
 .fs-carers {
-  margin-top: 20rpx;
+  margin-top: 22rpx;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -259,12 +383,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 0 0 3rpx rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 3rpx #FFFDF6, 0 0 0 4rpx rgba(230, 215, 188, 0.9);
   flex: 0 0 auto;
   position: relative;
 }
 
-/* 头像勋章角标：金色小星（与首页关爱列表同款，白色描边适配深色故事背景） */
+/* 头像勋章角标：金色小星（与首页关爱列表同款） */
 .fs-carer.has-medal::after {
   content: '★';
   position: absolute;
@@ -273,12 +397,12 @@
   width: 18rpx;
   height: 18rpx;
   border-radius: 50%;
-  background: linear-gradient(135deg, #F9E7BC 0%, #DFB678 100%);
+  background: linear-gradient(135deg, #F8EBCB 0%, #E2B44E 100%);
   color: #6B4A12;
   font-size: 11rpx;
   line-height: 18rpx;
   text-align: center;
-  box-shadow: 0 0 0 2rpx rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 0 2rpx #FFFDF6;
 }
 
 /* 叠放：前一个压在后一个上面，负外边距做出「一串人」的感觉 */
@@ -294,7 +418,7 @@
 
 .fs-carer-tx {
   font-size: 24rpx;
-  color: #FFFFFF;
+  color: #FFFDF6;
   /* line-height 给 1 时中文字形下缘会被圆形裁掉一点，给 1.2 留出字身 */
   line-height: 1.2;
   font-weight: 500;
@@ -302,13 +426,13 @@
 
 .fs-carers-note {
   font-size: 22rpx;
-  color: rgba(255, 255, 255, 0.82);
+  color: #7A6C58;
 }
 
 .fs-carers-arw {
   width: 20rpx;
   height: 20rpx;
-  opacity: 0.6;
+  opacity: 0.7;
 }
 
 /* ---------------- 关爱者完整列表 ---------------- */
@@ -328,7 +452,7 @@
 .fs-sheet {
   width: 100%;
   max-height: 66vh;
-  background: #F6F2E9;
+  background: #FBF6E8;
   border-radius: 28rpx 28rpx 0 0;
   padding: 34rpx 34rpx calc(env(safe-area-inset-bottom) + 30rpx);
   display: flex;
@@ -345,12 +469,12 @@
 .fs-sheet-t {
   font-size: 32rpx;
   font-weight: 600;
-  color: #26231E;
+  color: #3B3226;
 }
 
 .fs-sheet-sub {
   font-size: 22rpx;
-  color: #A8A294;
+  color: #A79A84;
 }
 
 .fs-sheet-list {
@@ -363,7 +487,7 @@
   align-items: center;
   gap: 18rpx;
   padding: 18rpx 0;
-  border-bottom: 1rpx solid rgba(38, 35, 30, 0.06);
+  border-bottom: 1rpx solid rgba(59, 50, 38, 0.06);
 }
 
 /* 列表里的头像是浅底，描边和深色不要用头卡那套白环 */
@@ -374,7 +498,7 @@
 }
 /* 列表是浅底，白环看不清，角标换深色描边 */
 .fs-carer-lg.has-medal::after {
-  box-shadow: 0 0 0 2rpx rgba(38, 35, 30, 0.25);
+  box-shadow: 0 0 0 2rpx rgba(59, 50, 38, 0.25);
 }
 
 .fs-carer-lg .fs-carer-tx {
@@ -384,12 +508,12 @@
 .fs-sheet-nm {
   flex: 1;
   font-size: 26rpx;
-  color: #26231E;
+  color: #3B3226;
 }
 
 .fs-sheet-me {
   font-size: 18rpx;
-  color: #4F6B58;
+  color: #2F5C46;
   border: 1rpx solid rgba(79, 107, 88, 0.4);
   border-radius: 6rpx;
   padding: 2rpx 10rpx;
@@ -397,24 +521,24 @@
 
 .fs-sheet-tm {
   font-size: 20rpx;
-  color: #A8A294;
+  color: #A79A84;
 }
 
 .fs-sheet-empty {
   padding: 48rpx 0;
   text-align: center;
   font-size: 24rpx;
-  color: #A8A294;
+  color: #A79A84;
 }
 
 .fs-sheet-note {
   margin-top: 18rpx;
   font-size: 20rpx;
-  color: #A8A294;
+  color: #A79A84;
   text-align: center;
 }
 
-/* ---------------- 底部操作栏（1104 会议：我来帮/分享爱 从一级页下沉至此） ---------------- */
+/* ---------------- 底部操作栏（1105 反馈：只留「分享」，我来帮由一级页便签承接） ---------------- */
 .fs-filler {
   height: 150rpx; /* 给固定底栏让位，避免商品网格最后一排被压住 */
 }
@@ -424,38 +548,31 @@
   right: 0;
   bottom: 0;
   z-index: 20;
-  display: flex;
-  gap: 16rpx;
-  padding: 20rpx 28rpx calc(env(safe-area-inset-bottom) + 20rpx);
-  background: rgba(255, 255, 255, 0.96);
-  border-top: 1rpx solid rgba(234, 228, 215, 0.8);
+  padding: 18rpx 27rpx calc(env(safe-area-inset-bottom) + 18rpx);
+  background: rgba(251, 246, 232, 0.96);
+  border-top: 2rpx dashed #DCCBAB;
 }
-.fs-bar-ghost {
-  flex: 0 0 32%;
-  height: 88rpx;
-  border-radius: 999rpx;
-  border: 1rpx solid rgba(79, 107, 88, 0.36);
-  background: #fff;
-  color: #26231E;
-  font-size: 28rpx;
+.fs-bar-share {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10rpx;
-}
-.fs-bar-primary {
-  flex: 1;
+  width: 100%;
   height: 88rpx;
-  border-radius: 999rpx;
-  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
-  color: #fff;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 14rpx;
+  background: linear-gradient(180deg, #4A7A60 0%, #2F5C46 70%, #234535 100%);
+  box-shadow: 0 5rpx 0 #1C382B;
+  color: #FFFDF6;
   font-size: 28rpx;
   font-weight: 600;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10rpx;
-  box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
+  letter-spacing: 2rpx;
+  line-height: 1;
+}
+.fs-bar-share::after {
+  border: none;
 }
 .fs-bar-ic {
   width: 30rpx;
@@ -463,5 +580,5 @@
   flex: 0 0 auto;
 }
 .fs-bar-hover {
-  opacity: 0.82;
+  opacity: 0.88;
 }

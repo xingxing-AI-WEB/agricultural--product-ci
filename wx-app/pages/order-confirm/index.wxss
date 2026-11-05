@@ -1,7 +1,4 @@
-.page {
-  min-height: 100vh;
-  background: #F7F4ED;
-}
+
 
 /* ---------------- 地址 ---------------- */
 .addr-card {
@@ -12,7 +9,7 @@
   border-radius: 27rpx;
   margin: 4rpx 27rpx 0;
   padding: 27rpx 23rpx;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  border: 1rpx solid rgba(230, 215, 188, 0.7);
   position: relative;
 }
 .addr-card::after {
@@ -24,12 +21,12 @@
   height: 4rpx;
   background: repeating-linear-gradient(
     90deg,
-    #E8933F 0,
-    #E8933F 18rpx,
+    #D97838 0,
+    #D97838 18rpx,
     transparent 18rpx,
     transparent 30rpx,
-    #4F6B58 30rpx,
-    #4F6B58 48rpx,
+    #2F5C46 30rpx,
+    #2F5C46 48rpx,
     transparent 48rpx,
     transparent 60rpx
   );
@@ -40,7 +37,7 @@
   width: 56rpx;
   height: 56rpx;
   border-radius: 50%;
-  background: #4F6B58;
+  background: #2F5C46;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -65,17 +62,17 @@
 }
 .addr-phone {
   font-size: 23rpx;
-  color: #6F6A5E;
+  color: #7A6C58;
 }
 .addr-detail {
   font-size: 23rpx;
-  color: #6F6A5E;
+  color: #7A6C58;
   margin-top: 8rpx;
   line-height: 1.5;
 }
 .addr-empty {
   font-size: 27rpx;
-  color: #A8A294;
+  color: #A79A84;
 }
 .addr-arr {
   width: 27rpx;
@@ -89,8 +86,8 @@
   border-radius: 27rpx;
   margin: 23rpx 27rpx 0;
   padding: 23rpx;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
-  box-shadow: 0 6rpx 22rpx rgba(38, 35, 30, 0.05);
+  border: 1rpx solid rgba(230, 215, 188, 0.7);
+  box-shadow: 0 6rpx 22rpx rgba(59, 50, 38, 0.05);
 }
 .oc-title {
   font-size: 25rpx;
@@ -106,14 +103,14 @@
 .oc-item + .oc-item {
   margin-top: 19rpx;
   padding-top: 19rpx;
-  border-top: 1rpx solid rgba(234, 228, 215, 0.8);
+  border-top: 1rpx solid rgba(230, 215, 188, 0.8);
 }
 .oc-img {
   width: 118rpx;
   height: 118rpx;
   border-radius: 19rpx;
   flex-shrink: 0;
-  background: #EFEBE0;
+  background: #F1E6D1;
 }
 .oc-info {
   flex: 1;
@@ -125,7 +122,7 @@
 }
 .oc-sp {
   font-size: 20rpx;
-  color: #A8A294;
+  color: #A79A84;
   margin-top: 8rpx;
 }
 .oc-right {
@@ -138,7 +135,7 @@
 }
 .oc-qty {
   font-size: 21rpx;
-  color: #A8A294;
+  color: #A79A84;
   display: block;
   margin-top: 6rpx;
 }
@@ -155,12 +152,12 @@
 }
 .oc-row-lb {
   font-size: 25rpx;
-  color: #26231E;
+  color: #3B3226;
   flex-shrink: 0;
 }
 .oc-row-val {
   font-size: 25rpx;
-  color: #26231E;
+  color: #3B3226;
   text-align: right;
   flex: 1;
   min-width: 0;
@@ -169,8 +166,8 @@
 .oc-row-hint {
   margin-left: 8rpx;
   font-size: 19rpx;
-  color: #4F6B58;
-  background: #E6EDE7;
+  color: #2F5C46;
+  background: #DDE9DA;
   border-radius: 999rpx;
   padding: 3rpx 12rpx;
 }
@@ -178,7 +175,7 @@
   margin-top: 12rpx;
   font-size: 19rpx;
   line-height: 1.6;
-  color: #A8A294;
+  color: #A79A84;
 }
 .oc-input {
   flex: 1;
@@ -187,7 +184,7 @@
   font-size: 25rpx;
 }
 .oc-ph {
-  color: #A8A294;
+  color: #A79A84;
   font-size: 24rpx;
 }
 
@@ -197,7 +194,7 @@
   justify-content: space-between;
   margin-top: 12rpx;
   padding-top: 19rpx;
-  border-top: 1rpx solid rgba(234, 228, 215, 0.8);
+  border-top: 1rpx solid rgba(230, 215, 188, 0.8);
 }
 .oc-total-lb {
   font-size: 25rpx;
@@ -222,7 +219,7 @@
   align-items: center;
   gap: 23rpx;
   padding: 19rpx 27rpx;
-  border-top: 1rpx solid rgba(234, 228, 215, 0.8);
+  border-top: 1rpx solid rgba(230, 215, 188, 0.8);
 }
 .oc-bar-amt {
   flex: 1;
@@ -232,7 +229,7 @@
 }
 .oc-bar-lb {
   font-size: 23rpx;
-  color: #6F6A5E;
+  color: #7A6C58;
 }
 .oc-bar-num {
   font-size: 38rpx;
@@ -241,11 +238,11 @@
   font-size: 22rpx;
 }
 .oc-submit {
-  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
+  background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 58%, #234535 100%);
   color: #fff;
   padding: 0 60rpx;
   flex-shrink: 0;
-  box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
+  box-shadow: 0 8rpx 20rpx rgba(35, 69, 53, 0.26);
 }
 
 /* ---------------- v0.4 履约方式 ---------------- */
@@ -271,7 +268,7 @@
 }
 .ff-shop-ic {
   font-size: 34rpx;
-  color: #4F6B58;
+  color: #2F5C46;
 }
 .ff-shop-info {
   flex: 1;
@@ -280,7 +277,7 @@
 .ff-shop-nm {
   font-size: 27rpx;
   font-weight: 600;
-  color: #2B2A26;
+  color: #3B3226;
 }
 .ff-shop-ad {
   font-size: 22rpx;
@@ -298,7 +295,7 @@
   background: #FCFBF7;
 }
 .ff-item-on {
-  border-color: #4F6B58;
+  border-color: #2F5C46;
   background: #F1F5F1;
 }
 .ff-item-off {
@@ -314,8 +311,8 @@
   position: relative;
 }
 .ff-radio-on {
-  border-color: #4F6B58;
-  background: #4F6B58;
+  border-color: #2F5C46;
+  background: #2F5C46;
 }
 .ff-radio-on::after {
   content: '';
@@ -339,12 +336,12 @@
 .ff-name {
   font-size: 28rpx;
   font-weight: 600;
-  color: #2B2A26;
+  color: #3B3226;
 }
 .ff-fee {
   font-size: 23rpx;
   font-weight: 400;
-  color: #4F6B58;
+  color: #2F5C46;
   margin-left: 12rpx;
 }
 .ff-desc {
@@ -356,7 +353,7 @@
 
 /* ---------------- 跨店拆单 ---------------- */
 .oc-multi {
-  background: linear-gradient(135deg, #F3F8F2 0%, #FFFFFF 72%);
+  background: linear-gradient(135deg, #F3F8F2 0%, #FFFDF6 72%);
   border-color: #D8E5DA;
 }
 .oc-multi-top {
@@ -373,8 +370,8 @@
 .oc-multi-split {
   flex-shrink: 0;
   font-size: 21rpx;
-  color: #4F6B58;
-  background: #E6EDE7;
+  color: #2F5C46;
+  background: #DDE9DA;
   border-radius: 999rpx;
   padding: 5rpx 16rpx;
 }
@@ -382,7 +379,7 @@
   margin-top: 10rpx;
   font-size: 22rpx;
   line-height: 1.5;
-  color: #6F6A5E;
+  color: #7A6C58;
 }
 .oc-shop-hd {
   display: flex;
@@ -398,13 +395,13 @@
   min-width: 0;
   font-size: 27rpx;
   font-weight: 600;
-  color: #2B2A26;
+  color: #3B3226;
 }
 .oc-shop-idx {
   flex-shrink: 0;
   font-size: 20rpx;
-  color: #4F6B58;
-  background: #E6EDE7;
+  color: #2F5C46;
+  background: #DDE9DA;
   border-radius: 999rpx;
   padding: 4rpx 14rpx;
 }
@@ -414,11 +411,11 @@
   justify-content: space-between;
   margin-top: 18rpx;
   padding-top: 16rpx;
-  border-top: 1rpx dashed #EAE4D7;
+  border-top: 1rpx dashed #E6D7BC;
 }
 .oc-shop-sub-lb {
   font-size: 23rpx;
-  color: #6F6A5E;
+  color: #7A6C58;
 }
 .oc-shop-sub-num {
   font-size: 30rpx;
@@ -432,14 +429,14 @@
   justify-content: space-between;
   margin-top: 8rpx;
   font-size: 22rpx;
-  color: #6F6A5E;
+  color: #7A6C58;
 }
 .oc-shop-freight-val {
-  color: #26231E;
+  color: #3B3226;
 }
 .oc-shop-note {
   margin-top: 10rpx;
   font-size: 20rpx;
   line-height: 1.5;
-  color: #A8A294;
+  color: #A79A84;
 }

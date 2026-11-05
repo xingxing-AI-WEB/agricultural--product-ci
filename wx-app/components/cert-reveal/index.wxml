@@ -1,0 +1,88 @@
+<!-- 证书发放动效（1105 反馈 item 6）：
+     一张对折的纸缓缓向中间展开 → 周围光晕/光芒/金点 → 落回「我的证书」 -->
+
+<template name="crFace">
+  <view class="cr-face">
+    <image class="cr-photo" src="{{cert.photo}}" mode="aspectFill" />
+    <view class="cr-photo-mask"></view>
+
+    <view class="cr-head">
+      <view class="cr-head-k serif">乡善集 · 捐赠感谢卡</view>
+      <view class="cr-head-d">颁发日期 {{cert.issueDate}}</view>
+    </view>
+
+    <view class="cr-overlay">
+      <view class="cr-hi">
+        <image wx:if="{{cert.avatar}}" class="cr-ava" src="{{cert.avatar}}" mode="aspectFill" />
+        <view wx:else class="cr-ava cr-ava-t">{{initial}}</view>
+        <text class="cr-hi-t">Hi {{cert.holderName}}</text>
+      </view>
+      <view class="cr-copy">{{cert.copy}}</view>
+    </view>
+
+    <view class="cr-foot">
+      <view class="cr-brand">
+        <image class="cr-logo" src="{{cert.brand.logo}}" mode="aspectFit" />
+        <view class="cr-brand-t">
+          <view class="cr-brand-n">{{cert.brand.name}}</view>
+          <view class="cr-brand-s">{{cert.brand.slogan}}</view>
+        </view>
+      </view>
+      <view class="cr-meta">
+        <view class="cr-meta-no">{{cert.certNo}}</view>
+        <view class="cr-meta-tag">可用于平台核验</view>
+      </view>
+    </view>
+  </view>
+</template>
+
+<view wx:if="{{show}}" class="cr" catchtouchmove="noop">
+  <view class="cr-bg" catchtap="onClose"></view>
+
+  <!-- 周围特效：放射光芒 + 中心光晕 + 上浮金点 -->
+  <view class="cr-rays">
+    <view class="cr-ray cr-ray-1"></view>
+    <view class="cr-ray cr-ray-2"></view>
+    <view class="cr-ray cr-ray-3"></view>
+    <view class="cr-ray cr-ray-4"></view>
+    <view class="cr-ray cr-ray-5"></view>
+    <view class="cr-ray cr-ray-6"></view>
+    <view class="cr-ray cr-ray-7"></view>
+    <view class="cr-ray cr-ray-8"></view>
+  </view>
+  <view class="cr-glow"></view>
+  <view class="cr-sparks">
+    <view class="cr-spark cr-spark-1"></view>
+    <view class="cr-spark cr-spark-2"></view>
+    <view class="cr-spark cr-spark-3"></view>
+    <view class="cr-spark cr-spark-4"></view>
+    <view class="cr-spark cr-spark-5"></view>
+    <view class="cr-spark cr-spark-6"></view>
+    <view class="cr-spark cr-spark-7"></view>
+    <view class="cr-spark cr-spark-8"></view>
+    <view class="cr-spark cr-spark-9"></view>
+    <view class="cr-spark cr-spark-10"></view>
+  </view>
+
+  <view class="cr-stage">
+    <view class="cr-kicker">捐赠成功 · 你的爱心证书已生成</view>
+
+    <view class="cr-holder">
+      <view class="cr-card">
+        <!-- 上下两半各自绕中缝转平：就是「对折纸向中间展开」 -->
+        <view class="cr-fold cr-fold-top">
+          <template is="crFace" data="{{cert: cert, initial: initial}}" />
+        </view>
+        <view class="cr-fold cr-fold-bottom">
+          <template is="crFace" data="{{cert: cert, initial: initial}}" />
+        </view>
+        <view class="cr-seam"></view>
+      </view>
+    </view>
+
+    <view class="cr-acts">
+      <view class="cr-btn cr-btn-ghost" catchtap="onClose">先收好</view>
+      <view class="cr-btn cr-btn-pri" catchtap="onGoList">看我的证书</view>
+    </view>
+  </view>
+</view>

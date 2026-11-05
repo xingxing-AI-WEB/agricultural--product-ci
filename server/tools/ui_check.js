@@ -30,9 +30,13 @@ const PAGES = [
   ['fulfill', '履约管理'],
   ['commission', '分销佣金'],
   ['farmer', '农户管理'],
+  ['shop', '门店管理'],
   ['goods', '商品管理'],
+  ['freight', '运费模板'],
   ['charity', '助残专区'],
   ['settlement', '结算管理'],
+  ['system/role', '角色管理'],
+  ['system/admin', '账号管理'],
   ['system/audit', '审计日志'],
 ];
 

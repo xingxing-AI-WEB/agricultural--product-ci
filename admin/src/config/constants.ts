@@ -208,7 +208,7 @@ export const DURATION_STATUS: Record<number, { text: string; tone: Tone }> = {
 
 /** 捐赠证书类型（2026-11-02 收口：只保留捐赠证书，与后端 CERT_TYPE 同源） */
 export const CERT_TYPE: Record<number, string> = {
-  1: '捐赠证书',
+  1: '捐赠感谢卡',
 }
 
 /** 捐赠证书状态（作废不回收编号；注意与农户认证 CERT_STATUS 区分） */

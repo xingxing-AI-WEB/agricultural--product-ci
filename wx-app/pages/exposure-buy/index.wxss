@@ -1,7 +1,4 @@
-.page {
-  min-height: 100vh;
-  background: #F7F4ED;
-}
+
 .eb-body {
   padding: 24rpx 28rpx 220rpx;
 }
@@ -19,38 +16,38 @@
 .eb-lock-t {
   font-size: 30rpx;
   font-weight: 700;
-  color: #2B2A26;
+  color: #3B3226;
 }
 .eb-lock-d {
   margin-top: 14rpx;
   font-size: 24rpx;
   line-height: 1.7;
-  color: #8C897F;
+  color: #7A6C58;
 }
 .eb-lock-btn {
   display: inline-block;
   margin-top: 28rpx;
   padding: 16rpx 40rpx;
   border-radius: 999rpx;
-  background: #2E6B4A;
+  background: #2F5C46;
   color: #fff;
   font-size: 26rpx;
 }
 .eb-intro {
   padding: 26rpx 28rpx;
   border-radius: 24rpx;
-  background: #E6EDE7;
+  background: #DDE9DA;
 }
 .eb-intro-t {
   font-size: 29rpx;
   font-weight: 700;
-  color: #2B2A26;
+  color: #3B3226;
 }
 .eb-intro-d {
   margin-top: 8rpx;
   font-size: 22rpx;
   line-height: 1.65;
-  color: #4F6B58;
+  color: #2F5C46;
 }
 .eb-card {
   margin-top: 20rpx;
@@ -62,7 +59,7 @@
 .eb-my-t {
   font-size: 28rpx;
   font-weight: 700;
-  color: #2B2A26;
+  color: #3B3226;
 }
 .eb-slots {
   display: flex;
@@ -77,24 +74,24 @@
   text-align: center;
 }
 .eb-slot.on {
-  border-color: #2E6B4A;
+  border-color: #2F5C46;
   background: #F2F7F3;
 }
 .eb-slot-name {
   font-size: 22rpx;
   line-height: 1.5;
-  color: #2B2A26;
+  color: #3B3226;
 }
 .eb-slot-price {
   margin-top: 6rpx;
   font-size: 20rpx;
-  color: #C97B2F;
+  color: #C9642F;
 }
 .eb-sub {
   margin-top: 26rpx;
   font-size: 25rpx;
   font-weight: 600;
-  color: #2B2A26;
+  color: #3B3226;
 }
 .eb-chips {
   display: flex;
@@ -106,10 +103,10 @@
   border-radius: 999rpx;
   background: #F4F0E6;
   font-size: 23rpx;
-  color: #6F6A5E;
+  color: #7A6C58;
 }
 .eb-chip.on {
-  background: #2E6B4A;
+  background: #2F5C46;
   color: #fff;
 }
 .eb-pick {
@@ -119,12 +116,12 @@
   margin-top: 12rpx;
   padding: 18rpx 22rpx;
   border-radius: 16rpx;
-  background: #F7F4ED;
+  background: #FBF6E8;
   font-size: 24rpx;
-  color: #2B2A26;
+  color: #3B3226;
 }
 .eb-pick-arr {
-  color: #A8A294;
+  color: #A79A84;
   font-size: 30rpx;
 }
 .eb-tip {
@@ -141,7 +138,7 @@
 .eb-note-p {
   font-size: 21rpx;
   line-height: 1.75;
-  color: #6F6A5E;
+  color: #7A6C58;
 }
 .eb-my {
   margin-top: 24rpx;
@@ -152,11 +149,11 @@
 .eb-my-empty {
   padding: 26rpx 0 10rpx;
   font-size: 22rpx;
-  color: #8C897F;
+  color: #7A6C58;
 }
 .eb-order {
   padding: 22rpx 0;
-  border-bottom: 1rpx solid #F1ECE1;
+  border-bottom: 1rpx solid #F1E6D1;
 }
 .eb-order:last-child {
   border-bottom: none;
@@ -169,7 +166,7 @@
 .eb-order-slot {
   font-size: 25rpx;
   font-weight: 600;
-  color: #2B2A26;
+  color: #3B3226;
 }
 .eb-order-status {
   padding: 4rpx 14rpx;
@@ -177,29 +174,29 @@
   font-size: 19rpx;
 }
 .eb-st-0 {
-  background: #FBEEDD;
-  color: #C96A20;
+  background: #FAE6D2;
+  color: #B55627;
 }
 .eb-st-1 {
-  background: #FBEEDD;
-  color: #C96A20;
+  background: #FAE6D2;
+  color: #B55627;
 }
 .eb-st-2 {
-  background: #E6EDE7;
-  color: #4F6B58;
+  background: #DDE9DA;
+  color: #2F5C46;
 }
 .eb-st-3 {
   background: #F7E3DE;
   color: #B0492F;
 }
 .eb-st-4 {
-  background: #F1ECE1;
-  color: #8C897F;
+  background: #F1E6D1;
+  color: #7A6C58;
 }
 .eb-order-meta {
   margin-top: 6rpx;
   font-size: 21rpx;
-  color: #A8A294;
+  color: #A79A84;
 }
 .eb-order-ft {
   display: flex;
@@ -210,12 +207,12 @@
 .eb-order-amt {
   font-size: 26rpx;
   font-weight: 700;
-  color: #C97B2F;
+  color: #C9642F;
 }
 .eb-order-pay {
   padding: 8rpx 26rpx;
   border-radius: 999rpx;
-  background: #2E6B4A;
+  background: #2F5C46;
   color: #fff;
   font-size: 22rpx;
 }
@@ -226,7 +223,7 @@
 }
 .eb-order-eff {
   font-size: 20rpx;
-  color: #A8A294;
+  color: #A79A84;
 }
 .eb-bar {
   position: fixed;
@@ -245,12 +242,12 @@
 }
 .eb-bar-lb {
   font-size: 19rpx;
-  color: #8C897F;
+  color: #7A6C58;
 }
 .eb-bar-amt {
   font-size: 34rpx;
   font-weight: 700;
-  color: #C97B2F;
+  color: #C9642F;
 }
 .eb-bar-btn {
   flex: 1;

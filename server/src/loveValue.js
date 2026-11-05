@@ -117,8 +117,13 @@ const DIRECTION = { IN: 1, OUT: -1 };
 
 const DIRECTION_TEXT = { 1: '收入', '-1': '支出' };
 
-/** 捐赠 / 公益时长优先消耗签到积分；兑换按新规只动可兑部分（历史兑换兼容地允许花签到积分） */
-const GIFT_FIRST_SPEND_TYPES = [TX_TYPE.DONATE, TX_TYPE.DURATION];
+/** 捐赠优先消耗签到积分。
+ * 2026-11-05 客户拍板收紧：签到积分**只能捐赠** —— 公益时长与兑换一样只动可兑部分。
+ * 历史时长流水（2026-11-05 前）按旧规「时长也优先扣签到」重放，见 bucketsFrom。 */
+const GIFT_FIRST_SPEND_TYPES = [TX_TYPE.DONATE];
+
+/** 新口径生效时间：此前的时长兑换流水按旧规（gift-first）重放，保证老账户重放可平 */
+const DURATION_CASH_ONLY_SINCE = '2026-11-05';
 
 function txTimeKey(t) {
   return String((t && t.createTime) || '');
@@ -127,11 +132,12 @@ function txTimeKey(t) {
 /**
  * 按流水重放两个桶（现金可兑 / 签到仅捐赠）
  *
- * 规则（2026-11-02）：
+ * 规则（2026-11-05 收紧）：
  *   - 签到入账进 gift；佣金 / 推荐 / 首单 / 历史买货赠送进 cash；
- *   - 捐赠 / 公益时长：先扣 gift，不够再扣 cash；
+ *   - 捐赠：先扣 gift，不够再扣 cash（签到积分唯一出口=捐赠）；
  *   - 兑换：只扣 cash；**历史数据**里旧规则允许把签到积分也兑掉，
  *     所以 cash 不够时继续扣 gift（否则老账户会重放出「gift > 余额」的假异常）；
+ *   - 公益时长：2026-11-05 起与兑换同规则（只动 cash）；之前的按旧规 gift-first；
  *   - 退款回收：扣 cash（可为负，verify 会报异常）。
  *
  * @returns {{cash:number, gift:number}}
@@ -154,16 +160,25 @@ function bucketsFrom(list) {
       return;
     }
     let left = amount;
-    if (GIFT_FIRST_SPEND_TYPES.indexOf(t.type) > -1) {
+    if (t.type === TX_TYPE.DONATE) {
       const used = Math.min(gift, left);
       gift -= used;
       left -= used;
       cash -= left;
-    } else if (t.type === TX_TYPE.EXCHANGE) {
+    } else if (t.type === TX_TYPE.EXCHANGE ||
+      (t.type === TX_TYPE.DURATION && String(t.createTime || '') >= DURATION_CASH_ONLY_SINCE)) {
+      // 新规时长（2026-11-05 起）：签到积分不能换时长，只动可兑部分；
+      // cash 不足时兜底扣 gift 只为总账可平（业务前置校验会拦住这种请求）
       const used = Math.min(Math.max(0, cash), left);
       cash -= used;
       left -= used;
       gift = Math.max(0, gift - left);
+    } else if (t.type === TX_TYPE.DURATION) {
+      // 历史时长（旧规）：时长也优先消耗签到积分
+      const used = Math.min(gift, left);
+      gift -= used;
+      left -= used;
+      cash -= left;
     } else {
       cash -= amount;
     }
@@ -952,6 +967,14 @@ function durationApply(d, userId, input) {
   if (balance < amount) {
     throw bizError(40072, '爱心值余额不足，当前 ' + balance + ' 爱心值，本次需 ' + amount + ' 爱心值');
   }
+  // 2026-11-05 拍板：签到积分只能捐赠，不能换公益时长（与换零钱同规则）。
+  // 单独报 40091，前端/客服一眼能看出「不是没值，是这部分不能换时长」。
+  const giftForDuration = giftBalanceOf(d, id);
+  const exchangeableForDuration = Math.max(0, balance - giftForDuration);
+  if (exchangeableForDuration < amount) {
+    throw bizError(40091, '每日暖心（签到）获得的爱心值只能捐赠，不能兑换公益时长：' +
+      '当前可兑换 ' + exchangeableForDuration + ' 爱心值（来自佣金等奖励），本次需 ' + amount + ' 爱心值');
+  }
 
   const rec = {
     id: nextDurationId(d),
@@ -1042,6 +1065,13 @@ function reviewDuration(d, admin, input) {
     if (balance < rec.amount) {
       throw bizError(40072, '用户当前爱心值余额不足（' + balance + ' 个，需 ' + rec.amount +
         ' 个），无法发放；可改判拒绝');
+    }
+    // 2026-11-05 拍板：审核通过时的二次校验同样只认可兑部分（签到积分不能换时长）
+    const giftAtReview = giftBalanceOf(d, rec.userId);
+    const exchangeableAtReview = Math.max(0, balance - giftAtReview);
+    if (exchangeableAtReview < rec.amount) {
+      throw bizError(40091, '该用户可兑换爱心值不足（可兑 ' + exchangeableAtReview +
+        ' 个，需 ' + rec.amount + ' 个；签到积分只能捐赠），无法发放；可改判拒绝');
     }
     rec.code = genDurationCode(d);
     rec.status = DURATION_STATUS.ISSUED;

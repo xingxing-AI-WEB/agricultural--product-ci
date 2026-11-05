@@ -10,9 +10,9 @@ import argparse, glob, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, '..'))
 
-LABELS = ['首页', '分类', '商品详情', '购物车', '我的', '我的订单', '订单详情', '助残专区',
+LABELS = ['首页', '分类', '商品详情', '我的', '我的订单', '订单详情', '助残专区',
           '农户中心', '农户认证', '收益账单', '材料访问记录']
-PATHS = ['pages/home', 'pages/category', 'pages/goods-detail', 'pages/cart',
+PATHS = ['pages/home', 'pages/category', 'pages/goods-detail',
          'pages/mine', 'pages/order-list', 'pages/order-detail', 'pages/farmer-list',
          'pages/farmer-center', 'pages/farmer-apply', 'pages/farmer-income', 'pages/farmer-material-log']
 

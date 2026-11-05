@@ -5,7 +5,7 @@
     <!-- 商品 -->
     <view class="rf-card">
       <view wx:for="{{order.items}}" wx:key="skuId" class="rf-item">
-        <image class="rf-img" src="{{item.image}}" mode="aspectFill" />
+        <image class="rf-img" src="{{item.image}}" mode="aspectFill" lazy-load="{{true}}" />
         <view class="rf-info">
           <view class="rf-nm clamp2">{{item.goodsName}}</view>
           <view class="rf-sp">{{item.spec}}</view>
@@ -44,7 +44,7 @@
       />
       <view class="rf-upload">
         <view wx:for="{{images}}" wx:key="*this" class="rf-thumb">
-          <image class="rf-thumb-img" src="{{item}}" mode="aspectFill" />
+          <image class="rf-thumb-img" src="{{item}}" mode="aspectFill" lazy-load="{{true}}" />
           <view class="rf-thumb-del" data-index="{{index}}" catchtap="onRemoveImage">
             <view class="ic ic-close-white rf-thumb-del-ic"></view>
           </view>

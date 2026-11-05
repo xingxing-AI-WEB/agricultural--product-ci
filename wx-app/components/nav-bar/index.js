@@ -11,7 +11,7 @@ Component({
     title: { type: String, value: '' },
     back: { type: Boolean, value: false },
     searchText: { type: String, value: '搜索农副产品 / 助残农户' },
-    bg: { type: String, value: '#F6F2E9' },
+    bg: { type: String, value: '#FBF6E8' },
     fixed: { type: Boolean, value: true },
   },
 

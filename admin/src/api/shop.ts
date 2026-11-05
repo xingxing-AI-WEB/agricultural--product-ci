@@ -1,5 +1,5 @@
 import { get, post } from '@/utils/request'
-import type { PageResult } from './types'
+import type { MerchantAccountView, PageResult } from './types'
 
 /**
  * v0.4 D7 · 门店管理（商家管理）
@@ -35,6 +35,10 @@ export interface ShopListItem {
   /** 店主助残农户；0 = 还没关联（商家端爱心页走空态） */
   farmerId: number
   farmerName: string
+  /** 店主 C 端 id；编辑门店是全量提交，必须原样回传，否则会被清零 */
+  ownerUserId: number
+  /** 商家后台工号（审核通过时自动开通；null = 还没开通） */
+  merchantAccount: MerchantAccountView | null
   score: number
   soldCount: number
   status: number

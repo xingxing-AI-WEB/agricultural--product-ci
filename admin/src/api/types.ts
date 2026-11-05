@@ -25,6 +25,24 @@ export interface MerchantBrief {
   status: number
 }
 
+/**
+ * 商家后台账号视图（审核通过 / 代建时由服务端自动开通）
+ *
+ * 商家 = 门店 = 助残农户，一家店只对应一个工号。
+ * unactivated=true 表示商家还没用激活码设密码，此时登录被 40106 拦下。
+ * activateCode 只在「审核通过 / 新建 / 重发」那一次响应里下发，列表接口不带。
+ */
+export interface MerchantAccountView {
+  adminId: number
+  account: string
+  name?: string
+  shopId: number
+  farmerId: number
+  unactivated?: boolean
+  activateCode?: string
+  activateExpireAt?: number
+}
+
 export interface UserInfo {
   id: number
   account: string

@@ -48,6 +48,9 @@ Page({
     submitting: false,
     /** 提交成功后的结果卡：null 时不展示 */
     result: null,
+    /** 证书发放动效（1105 反馈 item 6）：捐成功当场展开这张证书 */
+    revealShow: false,
+    revealCert: null,
 
     // 定向捐赠（二期）：0 = 助残公共池；>0 = 指定农户（店铺主页进入）
     targetFarmerId: 0,
@@ -274,6 +277,7 @@ Page({
     api
       .donateLove(payload)
       .then(function (res) {
+        const cert = (res && res.cert) || null;
         self.setData({
           submitting: false,
           amount: '',
@@ -284,8 +288,12 @@ Page({
           result: Object.assign({}, res, {
             loveAmountText: money.groupInt(res.loveAmount),
           }),
+          // 证书发放动效代替「捐赠成功」toast：展开的证书本身就是成功反馈，
+          // 两个一起弹会互相打断；没配到证书（老数据）时才退回 toast
+          revealShow: !!cert,
+          revealCert: cert,
         });
-        wx.showToast({ title: '捐赠成功', icon: 'success' });
+        if (!cert) wx.showToast({ title: '捐赠成功', icon: 'success' });
         // 用提交结果里带回的 summary 立即更新余额，再拉一次记录
         const sum = (res && res.summary) || null;
         if (sum) {
@@ -312,6 +320,19 @@ Page({
   /** 结果卡关闭：「再捐一笔」回到输入态 */
   onResultClose: function () {
     this.setData({ result: null });
+  },
+
+  /** 证书发放动效关闭 */
+  onRevealClose: function () {
+    this.setData({ revealShow: false });
+  },
+
+  /** 再看一次：先关再开，组件重建才会重播 CSS 动画 */
+  onRevealReplay: function () {
+    const self = this;
+    if (!this.data.revealCert) return;
+    this.setData({ revealShow: false });
+    setTimeout(function () { self.setData({ revealShow: true }); }, 60);
   },
 
   /** 去爱心值明细，看看这一笔扣在哪 */

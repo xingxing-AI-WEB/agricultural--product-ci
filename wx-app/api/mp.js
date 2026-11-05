@@ -8,21 +8,6 @@ const http = require('../utils/request');
 
 module.exports = {
   /* ---------------- 首页 ---------------- */
-  getHomeBanner: function () {
-    return http.get('/api/mp/home/banner');
-  },
-  getHomeNav: function () {
-    return http.get('/api/mp/home/nav');
-  },
-  getPlatformStat: function () {
-    return http.get('/api/mp/home/platform-stat', null, { silent: true });
-  },
-  getCharityZone: function () {
-    return http.get('/api/mp/home/charity-zone');
-  },
-  getRecommend: function (params) {
-    return http.get('/api/mp/home/recommend', params);
-  },
   /** 故事流（原型 v2 首页）：一次拿全量，前端本地轮换 */
   getStoryFeed: function () {
     return http.get('/api/mp/story/feed');
@@ -216,28 +201,6 @@ module.exports = {
     return http.post('/api/mp/exposure/pay', data);
   },
 
-  /* ---------------- v0.4 社区电商：门店 / LBS ---------------- */
-  /** 首页「周边好店」：按距离分层返回门店，params 需带 lng/lat */
-  getNearbyShops: function (params) {
-    return http.get('/api/mp/home/nearby', params);
-  },
-  /** 门店列表：支持 tier / shopType / keyword / radius 筛选 */
-  getShopList: function (params) {
-    return http.get('/api/mp/shop/list', params);
-  },
-  /** 门店详情 + 在售商品 */
-  getShopDetail: function (params) {
-    return http.get('/api/mp/shop/detail', params);
-  },
-  /** 「附近好货」：商品按所属门店距离排序 */
-  getNearbyGoods: function (params) {
-    return http.get('/api/mp/goods/nearby', params);
-  },
-  /** 上报定位（本期只落埋点），返回 LBS 与履约参数供页面初始化 */
-  reportLocation: function (data) {
-    return http.post('/api/mp/location/report', data, { silent: true });
-  },
-
   /* ---------------- v0.4 M3 履约（批次 4：只剩全国快递） ---------------- */
   /** 履约方式选项：结算页展示「全国快递」单选项，含不可用原因 */
   getFulfillOptions: function (params) {
@@ -260,10 +223,6 @@ module.exports = {
   getShareGoods: function (params) {
     return http.get('/api/mp/distribute/share-goods', params);
   },
-  /** 我的佣金流水（status: 0 冻结中 / 1 已解冻 / 3 已失效） */
-  getDistributeRecords: function (params) {
-    return http.get('/api/mp/distribute/records', params);
-  },
   /** 绑定邀请码（一级永久绑定，绑定后不可改；不能填自己的码） */
   bindDistributeInvite: function (data) {
     return http.post('/api/mp/distribute/bind', data);
@@ -275,16 +234,6 @@ module.exports = {
    */
   getPosterCode: function (params) {
     return http.get('/api/mp/poster/wxacode', params);
-  },
-
-  /* ---------------- v0.5 分账展示参数（免登录） ---------------- */
-  /**
-   * 运营端分账配置的 C 端展示口径：推广员比例 / 自购抵扣口径 / 爱心值汇率 / 兑换开关。
-   * 未配置时返回 status='pending' + 比例 null（页面显示「未配置」，不兜默认值）。
-   * 可带 categoryKey / skuId 命中更细的配置层（商品详情用）。
-   */
-  getSettlementParams: function (params) {
-    return http.get('/api/mp/settlement/params', params, { silent: true });
   },
 
   /* ---------------- v0.5 爱心值账户 ---------------- */

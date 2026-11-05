@@ -341,12 +341,8 @@ request.setReloginHandler(relogin);
 
 module.exports = {
   getToken: getToken,
-  setToken: setToken,
   getUser: getUser,
-  setUser: setUser,
   isLogin: isLogin,
-  isTokenFresh: isTokenFresh,
-  isLoggedOut: isLoggedOut,
   login: login,
   silentLogin: silentLogin,
   authorize: authorize,
@@ -354,8 +350,6 @@ module.exports = {
   refreshProfile: refreshProfile,
   profileCompleted: profileCompleted,
   uploadAvatar: uploadAvatar,
-  toReadablePath: toReadablePath,
   saveProfile: saveProfile,
   logout: logout,
-  relogin: relogin,
 };

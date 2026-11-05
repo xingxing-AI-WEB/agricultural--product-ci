@@ -1,5 +1,5 @@
 <view class="page">
-  <nav-bar mode="title" title="我的捐赠证书" back="{{true}}" />
+  <nav-bar mode="title" title="我的感谢卡" back="{{true}}" />
 
   <view wx:if="{{loading}}" class="dc-body">
     <view class="dc-sk sk"></view>
@@ -23,21 +23,21 @@
         <empty
           icon="star"
           iconColor="ink3"
-          text="还没有捐赠证书"
-          desc="捐出爱心值后会自动获得捐赠证书，一笔捐赠对应一张"
+          text="还没有感谢卡"
+          desc="捐出爱心值后会自动获得感谢卡，一笔捐赠对应一张"
         />
       </view>
 
       <view wx:for="{{list}}" wx:key="certNo" class="dc-item">
         <!-- 证书卡：照片 + Hi 昵称 + 第 N 位 + 乡善集落款（与 canvas 导出同一套版式） -->
-        <view class="dc-card {{item.revoked ? 'dc-off' : ''}}">
-          <image class="dc-photo" src="{{item.photo}}" mode="aspectFill" />
+        <view class="dc-card {{item.revoked ? 'dc-off' : ''}}" data-cert="{{item}}" bindtap="onCardTap">
+          <image class="dc-photo" src="{{item.photo}}" mode="aspectFill" lazy-load="{{true}}" />
           <view class="dc-mask"></view>
           <view wx:if="{{item.revoked}}" class="dc-badge">已作废</view>
 
           <view class="dc-overlay">
             <view class="dc-hi">
-              <image wx:if="{{item.avatar}}" class="dc-ava" src="{{item.avatar}}" mode="aspectFill" />
+              <image wx:if="{{item.avatar}}" class="dc-ava" src="{{item.avatar}}" mode="aspectFill" lazy-load="{{true}}" />
               <view wx:else class="dc-ava dc-ava-t">{{item.initial}}</view>
               <text class="dc-hi-t">Hi {{item.holderName}}</text>
             </view>
@@ -46,7 +46,7 @@
 
           <view class="dc-foot">
             <view class="dc-brand">
-              <image class="dc-logo" src="{{item.brand.logo}}" mode="aspectFit" />
+              <image class="dc-logo" src="{{item.brand.logo}}" mode="aspectFit" lazy-load="{{true}}" />
               <view class="dc-brand-t">
                 <view class="dc-brand-n">{{item.brand.name}}</view>
                 <view class="dc-brand-s">{{item.brand.slogan}}</view>
@@ -77,7 +77,7 @@
     <view wx:elif="{{!hasMore && list.length}}" class="dc-more">已经到底了</view>
 
     <view class="dc-note">
-      <view class="dc-note-p">· 捐出爱心值后自动颁发捐赠证书，一笔捐赠对应一张，编号全局唯一。</view>
+      <view class="dc-note-p">· 捐出爱心值后自动颁发感谢卡（公益证书只颁发给购买助残农产品、帮农户卖出货的伙伴），编号全局唯一。</view>
       <view class="dc-note-p">· 证书编号如 CERT-2026-0001，可用于平台核验；作废的证书仍会显示，以编号为准。</view>
     </view>
   </block>
@@ -86,4 +86,7 @@
 
   <!-- 离屏画布：只负责导出「保存到相册」的图片，屏幕上那张由 WXML 排版 -->
   <canvas type="2d" id="certCanvas" class="dc-canvas" />
+
+  <!-- 发放/查看动效：对折的证书缓缓展开（item 6） -->
+  <cert-reveal show="{{revealShow}}" cert="{{revealCert}}" bind:close="onRevealClose" />
 </view>

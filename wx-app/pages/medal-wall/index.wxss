@@ -1,6 +1,10 @@
+/* 我的勋章 · 集章册（1105 反馈重排）
+   原来：深绿大色块 + 三列白卡，像后台报表。
+   现在：牛皮纸集章册 —— 封面有进度与红印章落款，格子页是方格纸，
+   点亮的是「盖上去的章」（实心金圈 + 微歪），没点亮的是虚线预留位。 */
+
 .page {
-  min-height: 100vh;
-  background: #F7F4ED;
+  background: #F7F1E2;
 }
 
 .mw-body {
@@ -22,44 +26,130 @@
   margin-top: 23rpx;
 }
 
-/* 头部：点亮进度 */
-.mw-hero {
+/* ---------------- 封面 ---------------- */
+
+.mw-cover {
+  position: relative;
   margin: 23rpx 27rpx 0;
-  padding: 33rpx 30rpx;
-  border-radius: 27rpx;
-  background: linear-gradient(135deg, #2E6B4A 0%, #1F4C34 100%);
-  color: #fff;
+  padding: 40rpx 30rpx 30rpx;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  border-radius: 20rpx;
+  box-shadow: 0 6rpx 0 rgba(230, 215, 188, 0.55);
 }
 
-.mw-hero-n {
-  font-size: 56rpx;
-  font-weight: 700;
-  line-height: 1.2;
+/* 两条胶带：把册子贴在页面上 */
+.mw-tape {
+  position: absolute;
+  width: 132rpx;
+  height: 30rpx;
+}
+.mw-tape-1 {
+  top: -12rpx;
+  left: 44rpx;
+  background: rgba(217, 168, 63, 0.34);
+  transform: rotate(-4deg);
+}
+.mw-tape-2 {
+  top: -10rpx;
+  right: 120rpx;
+  background: rgba(201, 100, 47, 0.2);
+  transform: rotate(3deg);
 }
 
-.mw-hero-total {
+.mw-cover-k {
   font-size: 26rpx;
-  opacity: 0.72;
-  font-weight: 400;
+  letter-spacing: 6rpx;
+  color: #7A6C58;
 }
 
-.mw-hero-t {
+.mw-cover-n {
   margin-top: 8rpx;
-  font-size: 22rpx;
-  opacity: 0.8;
+  font-size: 78rpx;
+  font-weight: 700;
+  line-height: 1.15;
+  color: #234535;
 }
 
-.mw-hero-tip {
-  margin-top: 10rpx;
-  font-size: 20rpx;
-  color: rgba(255, 255, 255, 0.62);
+.mw-cover-unit {
+  font-size: 26rpx;
+  font-weight: 400;
+  letter-spacing: 1rpx;
+  color: #7A6C58;
 }
 
-/* 三组 Tab */
+/* 进度：纸槽 + 金色填充 */
+.mw-cover-track {
+  margin-top: 16rpx;
+  height: 14rpx;
+  border-radius: 999rpx;
+  background: #EFE6D2;
+  border: 1rpx solid #E6D7BC;
+  overflow: hidden;
+}
+.mw-cover-fill {
+  height: 100%;
+  border-radius: 999rpx;
+  background: linear-gradient(90deg, #D9A83F 0%, #A8842F 100%);
+}
+
+.mw-cover-d {
+  margin-top: 18rpx;
+  font-size: 21rpx;
+  line-height: 1.7;
+  color: #A79A84;
+}
+
+/* 红印章落款：右上角，压住纸边 */
+.mw-seal {
+  position: absolute;
+  top: 34rpx;
+  right: 26rpx;
+  width: 112rpx;
+  height: 112rpx;
+  border-radius: 50%;
+  border: 3rpx solid rgba(196, 75, 59, 0.62);
+  background: rgba(196, 75, 59, 0.05);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(-11deg);
+  color: #C44B3B;
+}
+.mw-seal-n {
+  font-size: 34rpx;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.mw-seal-t {
+  font-size: 18rpx;
+  letter-spacing: 2rpx;
+}
+
+/* 保存勋章卡：纸感按钮，不用纯绿胶囊 */
+.mw-cover-btn {
+  display: inline-block;
+  margin-top: 24rpx;
+  padding: 15rpx 40rpx;
+  border-radius: 12rpx;
+  background: #FBF3D9;
+  border: 1rpx solid #D9A83F;
+  box-shadow: 0 5rpx 0 rgba(168, 132, 47, 0.3);
+  color: #8A6A22;
+  font-size: 25rpx;
+  letter-spacing: 2rpx;
+}
+.mw-cover-btn.busy {
+  opacity: 0.6;
+}
+
+/* ---------------- 三组 Tab：和纸胶带条 ---------------- */
+
 .mw-tabs {
   display: flex;
   gap: 14rpx;
-  margin: 23rpx 27rpx 0;
+  margin: 24rpx 27rpx 0;
 }
 
 .mw-tab {
@@ -68,84 +158,87 @@
   flex-direction: column;
   align-items: center;
   gap: 4rpx;
-  padding: 17rpx 0;
-  border-radius: 19rpx;
-  background: #fff;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  padding: 16rpx 0;
+  border-radius: 8rpx;
+  background: rgba(230, 215, 188, 0.42);
   font-size: 24rpx;
-  color: #6F6A5E;
+  color: #7A6C58;
 }
+.mw-tab:nth-child(1) { transform: rotate(-0.8deg); }
+.mw-tab:nth-child(3) { transform: rotate(0.8deg); }
 
 .mw-tab.on {
-  background: #2E6B4A;
-  border-color: #2E6B4A;
-  color: #fff;
+  background: linear-gradient(180deg, #4A7A60 0%, #2F5C46 100%);
+  color: #FFF9EE;
+  box-shadow: 0 5rpx 0 rgba(35, 69, 53, 0.25);
 }
 
 .mw-tab-n {
   font-size: 20rpx;
-  opacity: 0.75;
+  opacity: 0.72;
 }
 
-/* 勋章格 */
+/* ---------------- 勋章格：方格纸 + 印章位 ---------------- */
+
 .mw-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 18rpx;
-  margin: 23rpx 27rpx 0;
+  justify-content: space-between;
+  margin: 24rpx 27rpx 0;
+  padding: 30rpx 18rpx 8rpx;
+  background-color: #FFFDF6;
+  background-image: radial-gradient(rgba(167, 154, 132, 0.16) 1rpx, transparent 1rpx);
+  background-size: 26rpx 26rpx;
+  border: 1rpx solid #E6D7BC;
+  border-radius: 20rpx;
 }
 
 .mw-cell {
-  width: calc((100% - 36rpx) / 3);
+  /* 31.5% 而不是 calc((100%-36rpx)/3)：rpx→px 取整后正好 100% 的写法
+     在窄屏上会被挤成单列（「我的」页踩过一次） */
+  width: 31.5%;
+  margin-bottom: 26rpx;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 27rpx 8rpx 21rpx;
-  background: #fff;
-  border-radius: 23rpx;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
 }
 
-.mw-cell.lit {
-  border-color: #E3C25A;
-  background: #FFFDF4;
-}
-
-.mw-cell-ic {
-  position: relative;
-  width: 88rpx;
-  height: 88rpx;
+.mw-cell-ring {
+  width: 104rpx;
+  height: 104rpx;
   border-radius: 50%;
+  border: 2rpx dashed #DCCBAB;
+  background: rgba(255, 253, 246, 0.86);
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #F5F2E9;
-}
-
-.mw-cell.lit .mw-cell-ic {
-  background: #FBF3D9;
 }
 
 .mw-ic {
-  width: 44rpx;
-  height: 44rpx;
+  width: 46rpx;
+  height: 46rpx;
 }
 
-.mw-cell-glow {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  border-radius: 50%;
-  border: 2rpx solid rgba(227, 194, 90, 0.55);
+/* 点亮：实心金圈 + 光晕，章盖得有点歪 */
+.mw-cell.lit .mw-cell-ring {
+  border: 3rpx solid rgba(217, 168, 63, 0.85);
+  background: #FDF6E2;
+  box-shadow: 0 0 0 8rpx rgba(217, 168, 63, 0.14);
+}
+.mw-cell.lit .mw-ic {
+  transform: rotate(-7deg);
+}
+
+/* 未上线：整格压暗，只留虚线预留位 */
+.mw-cell.soon .mw-ic {
+  opacity: 0.4;
 }
 
 .mw-cell-nm {
-  margin-top: 12rpx;
+  margin-top: 14rpx;
   font-size: 24rpx;
   font-weight: 600;
-  color: #26231E;
+  color: #3B3226;
 }
 
 .mw-cell-st {
@@ -153,45 +246,37 @@
   font-size: 19rpx;
 }
 
-.mw-cell-st.ok { color: #B07A1F; }
-.mw-cell-st.todo { color: #A8A294; }
+.mw-cell-st.ok { color: #A8842F; }
+.mw-cell-st.todo { color: #A79A84; }
 .mw-cell-st.soon { color: #C5BFAF; }
 
 .mw-cell-pct {
-  margin-top: 6rpx;
+  margin-top: 8rpx;
+  padding: 3rpx 12rpx;
+  border-radius: 999rpx;
+  background: rgba(217, 168, 63, 0.16);
   font-size: 18rpx;
-  color: #B07A1F;
+  color: #8A6A22;
 }
 
-/* 底注 */
+/* ---------------- 底注 ---------------- */
+
 .mw-note {
   margin: 27rpx;
   padding: 21rpx 25rpx;
-  background: #fff;
-  border-radius: 23rpx;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  background: rgba(255, 253, 246, 0.7);
+  border-radius: 16rpx;
+  border: 1rpx dashed #E6D7BC;
 }
 
 .mw-note-p {
   font-size: 21rpx;
-  color: #A8A294;
+  color: #A79A84;
   line-height: 1.8;
 }
 
 /* ---------------- 勋章分享卡（二期） ---------------- */
-.mw-hero-btn {
-  display: inline-block;
-  margin-top: 26rpx;
-  padding: 14rpx 52rpx;
-  border-radius: 999rpx;
-  background: rgba(255, 255, 255, 0.14);
-  border: 1rpx solid rgba(216, 200, 147, 0.55);
-  color: #E9DFB8;
-  font-size: 25rpx;
-}
-.mw-hero-btn.busy {
-  opacity: 0.6;
-}
+
 .mw-card-canvas {
   position: fixed;
   left: -9999rpx;

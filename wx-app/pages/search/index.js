@@ -71,7 +71,7 @@ Page({
     wx.showModal({
       title: '清空搜索历史',
       content: '确定清空全部搜索历史吗？',
-      confirmColor: '#2E6B4A',
+      confirmColor: '#2F5C46',
       success: function (res) {
         if (!res.confirm) return;
         self.setData({ history: [] });
@@ -182,9 +182,5 @@ Page({
       1
     );
     wx.showToast({ title: '已加入购物车', icon: 'none' });
-  },
-
-  onBack: function () {
-    wx.navigateBack({ delta: 1 });
   },
 });

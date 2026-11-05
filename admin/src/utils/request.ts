@@ -12,6 +12,17 @@ export interface ApiResponse<T = unknown> {
   traceId: string
 }
 
+/** 业务错误：带上后端错误码，调用方要按码分流（如 40106 未激活 → 跳激活页） */
+export class BizError extends Error {
+  readonly code: number
+
+  constructor(code: number, message: string) {
+    super(message)
+    this.name = 'BizError'
+    this.code = code
+  }
+}
+
 export interface RequestOptions {
   url: string
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
@@ -85,11 +96,11 @@ export async function request<T = unknown>(options: RequestOptions): Promise<T> 
     if (res.code >= 40100 && res.code < 40200) {
       handleUnauthorized()
       if (!silent) ElMessage.error(res.message || '登录已失效，请重新登录')
-      throw new Error(res.message || 'unauthorized')
+      throw new BizError(res.code, res.message || 'unauthorized')
     }
 
     if (!silent) ElMessage.error(res.message || '操作失败')
-    throw new Error(res.message || 'business error')
+    throw new BizError(res.code, res.message || 'business error')
   } catch (err) {
     const e = err as Error & { code?: string }
     if (e?.code === 'ERR_NETWORK') {

@@ -4,6 +4,7 @@ const adminRules = require('../../adminRules');
 const rules = require('../../rules');
 const util = require('../../util');
 const upload = require('../../upload');
+const merchantAccount = require('../../merchantAccount');
 const { bizError } = require('../../http');
 const { num, str, effectiveCert, farmerRow, applyCertResult } = require('./_shared');
 const { claim } = require('../../claim');
@@ -127,11 +128,14 @@ module.exports = {
       adminRules.writeMaterialLog(ctx.d, ctx.admin, cert.row.farmerId, cert.row.name, hit.type);
       adminRules.writeOperationLog(ctx.d, ctx.admin, '农户管理', '查看认证材料', String(cert.row.farmerId), hit.name, {}, { type: hit.type });
       ctx.save();
+      // P0 修复（2026-11-05）：材料已存真实上传 url（/uploads/...，静态托管直读），
+      // 返回给运营端看图；旧版提交的材料没有 url，如实提示
       return {
         type: hit.type,
         name: hit.name,
-        url: '/api/admin/farmer/material/file?farmerId=' + cert.row.farmerId + '&type=' + hit.type,
-        note: '演示环境返回占位地址；生产对接 OSS 私有读 + 短时签名 URL',
+        url: hit.url || '',
+        legacy: !hit.url,
+        note: hit.url ? '' : '该材料提交于旧版（仅存档名称），无图片',
       };
     },
   },
@@ -150,13 +154,26 @@ module.exports = {
 
       const before = { certStatus: cert.certStatus };
       applyCertResult(ctx.d, cert, result, reason, ctx.admin);
+
+      /**
+       * 认证通过即开通商家后台账号（与门店审核共用 merchantAccount.openForSubject）。
+       * 商家 = 门店 = 助残农户：这位农户已有直供门店时，账号会同时挂上 shopId 并复用
+       * 同一个工号，绝不另开第二个 —— 两个工号会让结算与助残溯源不知道给谁。
+       */
+      const opened = result === 1
+        ? merchantAccount.openForSubject(ctx.d, { farmerId: cert.row.farmerId }, ctx.admin)
+        : null;
+
       adminRules.writeOperationLog(ctx.d, ctx.admin, '农户管理', result === 1 ? '审核通过' : '审核驳回',
         String(cert.row.farmerId), cert.row.name, before, { certStatus: result === 1 ? 1 : 2, reason: reason });
       adminRules.pushAdminMessage(ctx.d, 'cert',
         result === 1 ? '农户认证已通过' : '农户认证已驳回',
-        cert.row.name + ' · 已短信通知农户', '/farmer');
+        cert.row.name + (result === 1
+          ? ' · 商家工号 ' + opened.account + '，激活码 ' + opened.activateCode
+            + '（' + util.formatTime(opened.activateExpireAt, 'YYYY-MM-DD HH:mm') + ' 前有效，请转交商家）'
+          : ' · 驳回原因已通知农户'), '/farmer');
       ctx.save();
-      return { farmerId: cert.row.farmerId, certStatus: result === 1 ? 1 : 2 };
+      return { farmerId: cert.row.farmerId, certStatus: result === 1 ? 1 : 2, merchantAccount: opened };
     },
   },
 
@@ -313,10 +330,18 @@ module.exports = {
         createdBy: ctx.admin.adminId || 0,
       };
       d.farmers.push(rec);
+      /**
+       * 代建即运营确认（certStatus=1，免材料审核），所以商家后台账号在这里一并开通，
+       * 与审核通过走同一个函数 —— 否则代建的商家仍然只能靠运营手建工号 + 线下发密码。
+       */
+      const opened = merchantAccount.openForSubject(d, { farmerId: farmerId }, ctx.admin);
       adminRules.writeOperationLog(d, ctx.admin, '农户管理', '代建商家账号',
         'farmer-' + farmerId, name + '（入驻码 ' + rec.enrollCode + '）', {}, {});
       ctx.save();
-      return { farmerId: farmerId, name: name, enrollCode: rec.enrollCode };
+      return {
+        farmerId: farmerId, name: name, enrollCode: rec.enrollCode,
+        merchantAccount: opened,
+      };
     },
   },
 

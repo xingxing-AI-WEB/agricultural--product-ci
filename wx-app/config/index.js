@@ -29,9 +29,11 @@ const BASE_URL = {
   //    云服务器 8.140.54.21 还是旧版，story/feed 会 404，部署最新代码后再切回来。
   // 真机调试：127.0.0.1 在手机上指向手机自己，必须用电脑局域网 IP
   //（手机热点模式时改成电脑热点网段的 IP，如 http://192.168.43.83:8080）。
-  // 当前为真机调试（2026-11-03 下午）：电脑（WLAN）局域网 IP 192.168.0.11，手机与电脑同一 WiFi。
+  // 2026-11-04 16:40 改：这台演示机的 WLAN IP 是 192.168.0.19（DHCP 可能变动，
+  // 变了就 ipconfig 重查再改这里）。手机与电脑必须连同一个 WiFi（192.168.0.x 网段），
+  // 且演示时手机关掉蜂窝数据。192.168.0.11 是同事肖作龙的机器，别再指回去。
   // 模拟器/工具联调访问本机局域网 IP 同样可达；DHCP 重新分配后需重新 ipconfig 核对。
-  dev: 'http://192.168.0.11:8080',
+  dev: 'http://192.168.0.19:8080',
   prod: 'https://api.xiangzhu-youxuan.example.com',
 };
 
@@ -74,18 +76,7 @@ config.const = {
   // 搜索历史条数上限
   SEARCH_HISTORY_MAX: 10,
 
-  // ---------- v0.4 社区电商（M2~M4） ----------
-  /** 定位降级时展示的默认城市（与后端 config.BIZ.lbs 兜底坐标同区域：长沙岳麓） */
-  defaultCity: '长沙',
-
-  /** LBS 距离分层（米）——与后端 geo.js 完全一致，前端只做展示不做判定 */
-  LBS_NEAR_M: 1000,
-  LBS_MID_M: 2000,
-  /** 「附近好店」默认搜索半径 */
-  LBS_RADIUS_M: 2000,
-  /** 门店列表默认展示上限 */
-  SHOP_LIST_LIMIT: 30,
-
+  // ---------- v0.4 社区电商（M3 履约） ----------
   /** 履约方式（批次 4：只剩全国快递，fulfillType=2；1 为历史自提值，业务不再认） */
   FULFILL: {
     DELIVERY: 2,
@@ -95,34 +86,11 @@ config.const = {
     1: '到店自提',
     2: '全国快递',
   },
-  /** 履约图标（用现有图标体系，不引入新资源） */
-  FULFILL_ICON: {
-    1: 'store',
-    2: 'truck',
-  },
-  /** 全国快递默认参数（实际以店铺配置为准，这里只做展示兜底） */
-  DELIVERY_FEE_FEN: 300,
   /** 满额包邮门槛（分） */
   FREE_DELIVERY_FEN: 4900,
   /** 偏远地区：不参与包邮，另加附加费 */
   REMOTE_PROVINCES: ['新疆', '西藏', '内蒙古', '青海', '宁夏', '海南'],
   REMOTE_SURCHARGE_FEN: 800,
-
-  /** 门店状态 */
-  SHOP_STATUS: {
-    0: { text: '待审核', tone: 'amber' },
-    1: { text: '营业中', tone: 'green' },
-    2: { text: '暂停营业', tone: 'ink3' },
-    3: { text: '已闭店', tone: 'ink3' },
-  },
-
-  /** 门店类型文案 */
-  SHOP_TYPE_LABEL: {
-    1: '社区水果店',
-    2: '便利店',
-    3: '农场直供点',
-    4: '直供服务点',
-  },
 
   /* ---------------- v0.4 M4 一级分销（口径与后端 server/src/config.js 一致） ---------------- */
   /* ---------------- 分销（M4）----------------
@@ -245,10 +213,10 @@ config.LOVE = {
 
 /** 一级分类（7 类，Q14 不做二级） */
 config.CATEGORIES = [
-  { categoryKey: 'veg', name: '时令蔬菜', icon: 'cat-veg', iconColor: 'green', bg: '#E4F1E9' },
-  { categoryKey: 'fruit', name: '新鲜水果', icon: 'cat-fruit', iconColor: 'amber600', bg: '#FBEEE0' },
+  { categoryKey: 'veg', name: '时令蔬菜', icon: 'cat-veg', iconColor: 'green', bg: '#DDE9DA' },
+  { categoryKey: 'fruit', name: '新鲜水果', icon: 'cat-fruit', iconColor: 'amber600', bg: '#FAE6D2' },
   { categoryKey: 'grain', name: '生态粮油', icon: 'cat-grain', iconColor: 'brown', bg: '#EFEBDD' },
-  { categoryKey: 'egg', name: '散养禽蛋', icon: 'cat-egg', iconColor: 'amber700', bg: '#FBEEDD' },
+  { categoryKey: 'egg', name: '散养禽蛋', icon: 'cat-egg', iconColor: 'amber700', bg: '#FAE6D2' },
   { categoryKey: 'dry', name: '山野干货', icon: 'cat-dry', iconColor: 'gray', bg: '#EDE9DE' },
   { categoryKey: 'honey', name: '天然蜂蜜', icon: 'cat-honey', iconColor: 'honey', bg: '#FDF3DC' },
   { categoryKey: 'hand', name: '竹编手作', icon: 'cat-hand', iconColor: 'brown2', bg: '#EFE9DC' },

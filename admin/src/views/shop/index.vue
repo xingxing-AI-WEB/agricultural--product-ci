@@ -27,9 +27,11 @@ import {
   SHOP_TYPE_OPTIONS,
 } from '@/config/constants'
 import { fen2yuan } from '@/utils/money'
+import type { MerchantAccountView } from '@/api/types'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
+import MerchantAccountNotice from '@/components/MerchantAccountNotice.vue'
 
 /* ---------------- 列表 ---------------- */
 const loading = ref(false)
@@ -137,43 +139,8 @@ function detailLoadingLoadingOff(): void {
   detailLoading.value = false
 }
 
-const detailRow = computed<ShopListItem | null>(() => {
-  if (!detail.value) return null
-  const d = detail.value
-  return {
-    shopId: d.shopId,
-    name: d.name,
-    shopType: d.shopType,
-    shopTypeLabel: d.shopTypeLabel,
-    city: d.city,
-    district: d.district,
-    address: d.address,
-    lng: d.lng,
-    lat: d.lat,
-    hasGeo: d.hasGeo,
-    businessHours: d.businessHours,
-    avgPrepareMin: d.avgPrepareMin,
-    pickupEnabled: d.pickupEnabled,
-    deliveryEnabled: d.deliveryEnabled,
-    deliveryRangeM: d.deliveryRangeM,
-    deliveryFeeFen: d.deliveryFeeFen,
-    freeDeliveryFen: d.freeDeliveryFen,
-    minOrderFen: d.minOrderFen,
-    platformRate: d.platformRate,
-    agentId: d.agentId,
-    agentName: d.agentName,
-    farmerId: d.farmerId,
-    farmerName: d.farmerName,
-    score: d.score,
-    soldCount: d.soldCount,
-    status: d.status,
-    statusText: d.statusText,
-    createTime: d.createTime,
-    goodsCount: d.goodsCount,
-    orderCount: d.orderCount,
-    pendingOrders: d.pendingOrders,
-  }
-})
+/** ShopDetail 就是 ShopListItem 的超集，抽屉里的行操作直接复用详情对象 */
+const detailRow = computed<ShopListItem | null>(() => detail.value)
 
 /** 费率合计（bp）：详情已由后端 detail.totalRateBp 返回，列表处不展示 */
 
@@ -259,37 +226,45 @@ function openCreateEditor(): void {
   editorVisible.value = true
 }
 
-function openEditEditor(row: ShopListItem): void {
+/** P0 修复（2026-11-05）：编辑回显改拉 detail —— 原来硬编码 phone:''/intro:''/
+ * province:'湖南'，保存是全量提交，一次「编辑→保存」就把门店电话、简介清空、
+ * 省份改成湖南，并把运费模板清成 0。列表行没有这些字段，必须用 detail 回填。 */
+async function openEditEditor(row: ShopListItem): Promise<void> {
   editorMode.value = 'edit'
-  Object.assign(editor, {
-    shopId: row.shopId,
-    name: row.name,
-    shopType: row.shopType,
-    ownerUserId: 0,
-    logo: '',
-    intro: '',
-    phone: '',
-    province: '湖南',
-    city: row.city,
-    district: row.district,
-    address: row.address,
-    lng: row.lng,
-    lat: row.lat,
-    deliveryEnabled: row.deliveryEnabled ? 1 : 0,
-    pickupEnabled: row.pickupEnabled ? 1 : 0,
-    deliveryRangeM: row.deliveryRangeM,
-    deliveryFeeFen: row.deliveryFeeFen,
-    freeDeliveryFen: row.freeDeliveryFen,
-    minOrderFen: row.minOrderFen,
-    freightTemplateId: (row as ShopListItem & { freightTemplateId?: number }).freightTemplateId || 0,
-    businessHours: row.businessHours,
-    avgPrepareMin: row.avgPrepareMin,
-    agentId: row.agentId,
-    farmerId: row.farmerId,
-    platformRate: row.platformRate,
-    settleCycle: 'T+1',
-  })
   editorVisible.value = true
+  try {
+    const d = await shopApi.detail(row.shopId)
+    Object.assign(editor, {
+      shopId: d.shopId,
+      name: d.name,
+      shopType: d.shopType,
+      ownerUserId: d.ownerUserId || 0,
+      logo: d.logo || '',
+      intro: d.intro || '',
+      phone: d.phone || '',
+      province: d.province || '',
+      city: d.city,
+      district: d.district,
+      address: d.address,
+      lng: d.lng,
+      lat: d.lat,
+      deliveryEnabled: d.deliveryEnabled ? 1 : 0,
+      pickupEnabled: d.pickupEnabled ? 1 : 0,
+      deliveryRangeM: d.deliveryRangeM,
+      deliveryFeeFen: d.deliveryFeeFen,
+      freeDeliveryFen: d.freeDeliveryFen,
+      minOrderFen: d.minOrderFen,
+      freightTemplateId: Number(d.freightTemplateId || 0),
+      businessHours: d.businessHours,
+      avgPrepareMin: d.avgPrepareMin,
+      agentId: d.agentId,
+      farmerId: d.farmerId,
+      platformRate: d.platformRate,
+      settleCycle: d.settleCycle || 'T+1',
+    })
+  } catch {
+    ElMessage.error('门店详情加载失败，请关闭后重试（直接保存会丢失未回显字段）')
+  }
 }
 
 async function onEditorSave(): Promise<void> {
@@ -316,16 +291,26 @@ async function onEditorSave(): Promise<void> {
 }
 
 /* ---------------- 入驻审核 ---------------- */
+
+/** 审核通过后服务端自动开通的商家工号（激活码只显示这一次） */
+const openedVisible = ref(false)
+const openedAccount = ref<MerchantAccountView | null>(null)
+const openedSubject = ref('')
+
 async function onAudit(row: ShopListItem, result: 1 | 2): Promise<void> {
   if (result === 1) {
     try {
       await ElMessageBox.confirm(
-        `确认通过门店「${row.name}」的入驻审核？通过后即可在 C 端展示与下单。`,
+        `确认通过门店「${row.name}」的入驻审核？通过后即可在 C 端展示与下单，并自动开通该店的商家后台工号。`,
         '审核通过',
         { confirmButtonText: '通过', cancelButtonText: '取消', type: 'success' },
       )
-      await shopApi.audit({ shopId: row.shopId, result: 1 })
+      const res = await shopApi.audit({ shopId: row.shopId, result: 1 })
       ElMessage.success('已通过审核')
+      // 工号与激活码只在这次响应里拿到，当场弹窗让运营转交商家
+      openedAccount.value = res.merchantAccount || null
+      openedSubject.value = row.name
+      openedVisible.value = !!res.merchantAccount
       loadList()
       if (detail.value?.shopId === row.shopId) openDetail(row)
     } catch (e) {
@@ -481,6 +466,15 @@ async function onRefreshGeo(): Promise<void> {
           <template #default="{ row }">
             <span>{{ row.goodsCount }} / {{ row.orderCount }}</span>
             <span v-if="row.pendingOrders > 0" class="warn-text"> 待 {{ row.pendingOrders }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="商家工号" min-width="150">
+          <template #default="{ row }">
+            <template v-if="row.merchantAccount">
+              {{ row.merchantAccount.account }}
+              <el-tag v-if="row.merchantAccount.unactivated" type="warning" size="small" effect="light">待激活</el-tag>
+            </template>
+            <span v-else class="form-tip">未开通</span>
           </template>
         </el-table-column>
         <el-table-column label="状态" min-width="100">
@@ -736,6 +730,12 @@ async function onRefreshGeo(): Promise<void> {
         </el-button>
       </template>
     </el-dialog>
+
+    <MerchantAccountNotice
+      v-model="openedVisible"
+      :account="openedAccount"
+      :subject-name="openedSubject"
+    />
   </div>
 </template>
 

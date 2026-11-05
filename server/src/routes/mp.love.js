@@ -67,10 +67,16 @@ module.exports = {
       // 捐赠后余额变了：随结果带回最新账户，前端不必再刷一次
       out.summary = loveValue.summaryOf(ctx.d, ctx.user.userId);
       // 同事务联动：捐赠证书（幂等，同一捐赠编号只发一张）
-      const cert = require('../certificate').issueForDonate(
+      const certificate = require('../certificate');
+      const cert = certificate.issueForDonate(
         ctx.d, ctx.user.userId, out.donationNo, out.amountText
       );
-      if (cert) out.certNo = cert.certNo;
+      if (cert) {
+        out.certNo = cert.certNo;
+        // 整份证书视图随结果下发：客户端发放动效要当场画证书，
+        // 只给 certNo 就得让页面再回查一次列表，动效会被网络往返打断
+        out.cert = certificate.certView(ctx.d, cert, true);
+      }
       ctx.save();
       return out;
     },

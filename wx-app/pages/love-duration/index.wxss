@@ -1,7 +1,4 @@
-.page {
-  min-height: 100vh;
-  background: #F7F4ED;
-}
+
 
 .lu-body {
   padding: 23rpx 27rpx;
@@ -21,12 +18,12 @@
   border-radius: 27rpx;
   margin: 23rpx 27rpx 0;
   padding: 27rpx;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  border: 1rpx solid rgba(230, 215, 188, 0.7);
 }
 
 /* ---------------- 余额 ---------------- */
 .lu-bal {
-  background: linear-gradient(160deg, #4F6B58 0%, #3A7D57 100%);
+  background: linear-gradient(160deg, #2F5C46 0%, #234535 100%);
   border: none;
   color: #fff;
   padding: 31rpx 27rpx;
@@ -82,11 +79,11 @@
 .lu-result-v {
   font-size: 52rpx;
   font-weight: 600;
-  color: #4F6B58;
+  color: #2F5C46;
 }
 .lu-result-k {
   font-size: 21rpx;
-  color: #8C8678;
+  color: #7A6C58;
 }
 .lu-result-row {
   display: flex;
@@ -96,13 +93,13 @@
   font-size: 22rpx;
 }
 .lu-result-rk {
-  color: #A8A294;
+  color: #A79A84;
   width: 110rpx;
   flex-shrink: 0;
 }
 .lu-result-rv {
   flex: 1;
-  color: #3A362E;
+  color: #3B3226;
   line-height: 1.5;
 }
 .lu-result-ft {
@@ -114,19 +111,19 @@
   flex: 1;
   height: 76rpx;
   border-radius: 999rpx;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  border: 1rpx solid rgba(230, 215, 188, 0.7);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 25rpx;
-  color: #3A362E;
+  color: #3B3226;
 }
 .lu-result-btn-pri {
-  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
-  border-color: #4F6B58;
+  background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 58%, #234535 100%);
+  border-color: #2F5C46;
   color: #fff;
   font-weight: 600;
-  box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
+  box-shadow: 0 8rpx 20rpx rgba(35, 69, 53, 0.26);
 }
 
 /* ---------------- 标签 ---------------- */
@@ -137,16 +134,16 @@
   flex-shrink: 0;
 }
 .lu-tag-amber {
-  background: #FBEEE0;
-  color: #C0761F;
+  background: #FAE6D2;
+  color: #B55627;
 }
 .lu-tag-green {
-  background: #E6EDE7;
-  color: #4F6B58;
+  background: #DDE9DA;
+  color: #2F5C46;
 }
 .lu-tag-ink {
-  background: #EFEBE0;
-  color: #8C8678;
+  background: #F1E6D1;
+  color: #7A6C58;
 }
 
 /* ---------------- 档位 ---------------- */
@@ -160,9 +157,9 @@
   gap: 10rpx;
   align-items: flex-start;
   font-size: 22rpx;
-  color: #8C8678;
+  color: #7A6C58;
   line-height: 1.6;
-  background: #FAF7EF;
+  background: #FFFDF6;
   border-radius: 17rpx;
   padding: 19rpx;
 }
@@ -179,16 +176,16 @@
   display: flex;
   align-items: center;
   gap: 23rpx;
-  border: 2rpx solid rgba(234, 228, 215, 0.9);
+  border: 2rpx solid rgba(230, 215, 188, 0.9);
   border-radius: 21rpx;
   padding: 23rpx 27rpx;
   margin-bottom: 14rpx;
   background: #FDFCF8;
 }
 .lu-tier.on {
-  border-color: #4F6B58;
+  border-color: #2F5C46;
   background: #F2F6F1;
-  box-shadow: 0 6rpx 16rpx rgba(38, 56, 46, 0.10);
+  box-shadow: 0 6rpx 16rpx rgba(35, 69, 53, 0.10);
 }
 .lu-tier.off {
   opacity: 0.55;
@@ -203,19 +200,19 @@
 .lu-tier-hours {
   font-size: 38rpx;
   font-weight: 600;
-  color: #3A362E;
+  color: #3B3226;
 }
 .lu-tier.on .lu-tier-love,
 .lu-tier.on .lu-tier-hours {
-  color: #4F6B58;
+  color: #2F5C46;
 }
 .lu-tier-unit {
   font-size: 21rpx;
-  color: #8C8678;
+  color: #7A6C58;
 }
 .lu-tier-arrow {
   font-size: 25rpx;
-  color: #C9A24B;
+  color: #D9A83F;
   flex-shrink: 0;
 }
 .lu-tier-tag {
@@ -223,8 +220,8 @@
   right: 19rpx;
   bottom: 12rpx;
   font-size: 19rpx;
-  color: #C0761F;
-  background: #FBEEE0;
+  color: #B55627;
+  background: #FAE6D2;
   border-radius: 999rpx;
   padding: 2rpx 12rpx;
 }
@@ -245,20 +242,20 @@
 }
 .lu-sec-more {
   font-size: 20rpx;
-  color: #A8A294;
+  color: #A79A84;
 }
 
 .lu-empty {
   background: #fff;
   border-radius: 27rpx;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  border: 1rpx solid rgba(230, 215, 188, 0.7);
   padding: 33rpx 0;
 }
 
 .lu-item {
   background: #fff;
   border-radius: 21rpx;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  border: 1rpx solid rgba(230, 215, 188, 0.7);
   padding: 23rpx;
 }
 .lu-item + .lu-item {
@@ -273,17 +270,17 @@
 .lu-item-amt {
   font-size: 28rpx;
   font-weight: 600;
-  color: #3A362E;
+  color: #3B3226;
 }
 .lu-item-meta {
   font-size: 21rpx;
-  color: #4F6B58;
+  color: #2F5C46;
   margin-top: 8rpx;
   font-family: Menlo, Consolas, monospace;
 }
 .lu-item-remark {
   font-size: 21rpx;
-  color: #D64541;
+  color: #C44B3B;
   margin-top: 8rpx;
   line-height: 1.5;
 }
@@ -292,16 +289,16 @@
   justify-content: space-between;
   gap: 14rpx;
   font-size: 19rpx;
-  color: #A8A294;
+  color: #A79A84;
   margin-top: 12rpx;
   padding-top: 12rpx;
-  border-top: 1rpx solid #F5F1E7;
+  border-top: 1rpx solid #EADCC2;
 }
 
 .lu-more {
   text-align: center;
   font-size: 20rpx;
-  color: #A8A294;
+  color: #A79A84;
   padding: 23rpx 0;
 }
 
@@ -312,7 +309,7 @@
 }
 .lu-note-p {
   font-size: 20rpx;
-  color: #A8A294;
+  color: #A79A84;
   line-height: 1.75;
 }
 
@@ -323,14 +320,14 @@
   right: 0;
   bottom: 0;
   background: #fff;
-  border-top: 1rpx solid rgba(234, 228, 215, 0.8);
+  border-top: 1rpx solid rgba(230, 215, 188, 0.8);
   padding: 18rpx 27rpx;
 }
 .lu-submit {
   height: 84rpx;
-  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
+  background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 58%, #234535 100%);
   color: #fff;
   font-size: 27rpx;
   font-weight: 600;
-  box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
+  box-shadow: 0 8rpx 20rpx rgba(35, 69, 53, 0.26);
 }

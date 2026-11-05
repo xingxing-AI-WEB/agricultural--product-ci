@@ -117,6 +117,8 @@ function migrate(d) {
     if (s.freeDeliveryFen === undefined) s.freeDeliveryFen = BIZ_F.freeDeliveryFen;
     if (s.minOrderFen === undefined) s.minOrderFen = BIZ_F.minOrderFen;
     if (s.agentId === undefined) s.agentId = 0;
+    // 商家后台归属账号（与 MySQL 的 owner_admin_id 同步；0 = 还没开通商家账号）
+    if (s.ownerAdminId === undefined) s.ownerAdminId = 0;
     // 旧库残留的自提/距离字段清掉，防止误用
     if (s.pickupEnabled !== undefined) delete s.pickupEnabled;
     if (s.deliveryRangeM !== undefined) delete s.deliveryRangeM;
@@ -142,6 +144,8 @@ function migrate(d) {
     if (a.failCount === undefined) a.failCount = 0;
     if (a.lockedUntil === undefined) a.lockedUntil = 0;
     if (a.passwordUpdatedAt === undefined) a.passwordUpdatedAt = '';
+    if (a.activateCode === undefined) a.activateCode = '';
+    if (a.activateExpireAt === undefined) a.activateExpireAt = 0;
   });
   (d.banners || []).forEach(function (b) {
     if (b.status === undefined) b.status = 1;

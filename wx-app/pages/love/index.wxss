@@ -1,63 +1,84 @@
-.page {
-  min-height: 100vh;
-  background: #F7F4ED;
-}
+
 
 .lv-body {
   padding: 23rpx 27rpx 0;
 }
 .lv-sk {
   height: 360rpx;
-  border-radius: 31rpx;
+  border-radius: 20rpx;
   margin-bottom: 23rpx;
 }
 .lv-sk-sm {
   height: 180rpx;
 }
 
-/* ---------- 余额卡 ---------- */
+/* ---------- 余额卡：一本摊开的爱心存折 ---------- */
 .lv-card {
+  position: relative;
   margin: 23rpx 27rpx 0;
-  padding: 31rpx 33rpx 27rpx;
-  border-radius: 31rpx;
-  background: linear-gradient(150deg, #5A7365 0%, #4F6B58 46%, #26382E 100%);
-  color: #fff;
-  box-shadow: 0 14rpx 34rpx rgba(38, 56, 46, 0.22);
+  padding: 28rpx 30rpx 24rpx;
+  border-radius: 20rpx;
+  background: #FFFDF6;
+  background-image: radial-gradient(rgba(167, 154, 132, 0.14) 1rpx, transparent 1rpx);
+  background-size: 22rpx 22rpx;
+  border: 1rpx solid #E6D7BC;
+  box-shadow: 0 6rpx 0 rgba(230, 215, 188, 0.55);
+  color: #3B3226;
+  overflow: hidden;
+}
+/* 存折左侧的绿色装订边 */
+.lv-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 12rpx;
+  background: #2F5C46;
 }
 .lv-card-hd {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  padding-left: 6rpx;
 }
 .lv-card-lb {
-  font-size: 23rpx;
-  color: rgba(255, 255, 255, 0.78);
+  font-size: 22rpx;
+  color: #7A6C58;
+  letter-spacing: 2rpx;
 }
 .lv-card-btns {
   display: flex;
   align-items: center;
-  gap: 12rpx;
+  gap: 10rpx;
 }
 .lv-card-btn {
-  font-size: 21rpx;
+  font-size: 20rpx;
   font-weight: 600;
-  color: #26382E;
-  background: linear-gradient(135deg, #E4C37B 0%, #C9A24B 100%);
-  box-shadow: 0 6rpx 16rpx rgba(168, 132, 47, 0.32);
-  border-radius: 999rpx;
-  padding: 8rpx 27rpx;
+  color: #2F5C46;
+  background: #DDE9DA;
+  border: 1rpx solid rgba(47, 92, 70, 0.28);
+  border-radius: 6rpx;
+  padding: 7rpx 18rpx;
+}
+.lv-card-btn:first-child {
+  color: #B55627;
+  background: #FAE6D2;
+  border-color: rgba(181, 86, 39, 0.28);
 }
 .lv-card-n {
   display: flex;
   align-items: baseline;
   gap: 12rpx;
-  margin-top: 12rpx;
+  margin-top: 10rpx;
+  padding-left: 6rpx;
 }
 .lv-card-v {
   font-size: 76rpx;
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: -1rpx;
+  color: #2F5C46;
 }
 .lv-card-ic {
   width: 30rpx;
@@ -66,39 +87,45 @@
 }
 .lv-card-sub {
   margin-top: 6rpx;
+  padding-left: 6rpx;
   font-size: 21rpx;
-  color: rgba(255, 255, 255, 0.7);
+  color: #7A6C58;
 }
 .lv-card-grid {
   display: flex;
-  margin-top: 25rpx;
-  padding-top: 23rpx;
-  border-top: 1rpx solid rgba(255, 255, 255, 0.16);
+  margin-top: 22rpx;
+  padding-top: 20rpx;
+  padding-left: 6rpx;
+  border-top: 2rpx dashed #DCCBAB;
 }
 .lv-card-it {
   flex: 1;
   text-align: center;
 }
+.lv-card-it + .lv-card-it {
+  border-left: 2rpx dashed #DCCBAB;
+}
 .lv-card-gv {
   font-size: 31rpx;
   font-weight: 700;
+  color: #2F5C46;
 }
 .lv-card-gk {
   margin-top: 4rpx;
   font-size: 19rpx;
-  color: rgba(255, 255, 255, 0.7);
+  color: #A79A84;
 }
 
-/* ---------- 汇率说明 ---------- */
+/* ---------- 汇率说明：夹在存折里的一张便签 ---------- */
 .lv-rate {
   display: flex;
   align-items: center;
   gap: 12rpx;
-  margin: 19rpx 27rpx 0;
-  padding: 17rpx 23rpx;
-  background: #FDF6E3;
-  border: 1rpx solid #EFE0BE;
-  border-radius: 19rpx;
+  margin: 18rpx 27rpx 0;
+  padding: 16rpx 20rpx;
+  background: #F8EBCB;
+  border: 1rpx dashed rgba(168, 132, 47, 0.4);
+  border-radius: 10rpx;
 }
 .lv-rate-ic {
   width: 27rpx;
@@ -109,14 +136,14 @@
   flex: 1;
   font-size: 21rpx;
   line-height: 1.6;
-  color: #8A7440;
+  color: #8A6A1E;
 }
 .lv-rate-strong {
   font-weight: 600;
   color: #6B5620;
 }
 
-/* ---------- 筛选 ---------- */
+/* ---------- 筛选：牛皮纸标签 ---------- */
 .lv-tabs {
   display: flex;
   gap: 12rpx;
@@ -126,22 +153,43 @@
 .lv-tab {
   flex-shrink: 0;
   font-size: 23rpx;
-  color: #6F6A5E;
-  background: #fff;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
-  border-radius: 999rpx;
-  padding: 11rpx 25rpx;
+  color: #7A6C58;
+  background: #FFFDF6;
+  border: 1rpx solid #E0D0B0;
+  border-radius: 8rpx;
+  padding: 10rpx 24rpx;
 }
 .lv-tab.on {
-  color: #fff;
-  background: #4F6B58;
-  border-color: #4F6B58;
+  color: #FFFDF6;
+  background: #2F5C46;
+  border-color: #2F5C46;
   font-weight: 600;
+  box-shadow: 0 4rpx 0 #1C382B;
 }
 
-/* ---------- 流水 ---------- */
+/* ---------- 流水：一页账本 ---------- */
+.lv-ledger-hd {
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
+  padding: 26rpx 31rpx 10rpx;
+}
+.lv-ledger-t {
+  font-size: 31rpx;
+  font-weight: 700;
+  color: #3B3226;
+}
+.lv-ledger-sub {
+  font-size: 20rpx;
+  color: #A79A84;
+}
 .lv-list {
-  padding: 19rpx 27rpx 0;
+  margin: 0 27rpx;
+  padding: 4rpx 22rpx;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  border-radius: 18rpx;
+  box-shadow: 0 4rpx 0 rgba(230, 215, 188, 0.45);
 }
 .lv-empty {
   padding: 46rpx 0;
@@ -149,18 +197,19 @@
 .lv-item {
   display: flex;
   gap: 19rpx;
-  padding: 25rpx 27rpx;
-  background: #fff;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
-  box-shadow: 0 6rpx 20rpx rgba(38, 35, 30, 0.04);
-  border-radius: 27rpx;
-  margin-bottom: 15rpx;
+  padding: 22rpx 4rpx;
+  background: transparent;
+  border-bottom: 2rpx dashed #EADCC2;
+}
+.lv-item:last-child {
+  border-bottom: none;
 }
 .lv-item-icw {
-  width: 73rpx;
-  height: 73rpx;
+  width: 72rpx;
+  height: 72rpx;
   border-radius: 50%;
-  background: #F1EDE2;
+  background: #F6EEDC;
+  border: 1rpx solid #E6D7BC;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -183,23 +232,23 @@
 .lv-item-t {
   font-size: 27rpx;
   font-weight: 600;
-  color: #26231E;
+  color: #3B3226;
 }
 .lv-item-amt {
   font-size: 33rpx;
   font-weight: 700;
-  font-family: 'Songti SC', 'STSong', serif;
+  font-family: "Noto Serif SC", "Songti SC", serif;
 }
 .lv-item-amt.in {
-  color: #4F6B58;
+  color: #2F5C46;
 }
 .lv-item-amt.out {
-  color: #A8A294;
+  color: #A79A84;
 }
 .lv-item-meta {
   margin-top: 8rpx;
   font-size: 20rpx;
-  color: #8E887A;
+  color: #7A6C58;
 }
 .lv-item-ft {
   display: flex;
@@ -209,39 +258,39 @@
 }
 .lv-item-date {
   font-size: 19rpx;
-  color: #A8A294;
+  color: #A79A84;
 }
 .lv-item-bal {
   font-size: 19rpx;
-  color: #A8A294;
+  color: #A79A84;
 }
 .lv-more {
   padding: 19rpx 0 8rpx;
   text-align: center;
   font-size: 21rpx;
-  color: #A8A294;
+  color: #A79A84;
 }
 
 /* ---------- 说明 ---------- */
 .lv-note {
   margin: 19rpx 27rpx 0;
-  padding: 25rpx 27rpx;
-  background: #fff;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
-  border-radius: 27rpx;
+  padding: 24rpx 26rpx;
+  background: #F6EEDC;
+  border: 1rpx dashed #DCCBAB;
+  border-radius: 14rpx;
 }
 .lv-note-p {
   font-size: 21rpx;
   line-height: 1.8;
-  color: #6F6A5E;
+  color: #7A6C58;
 }
 .lv-note-link {
-  color: #4F6B58;
+  color: #2F5C46;
   font-weight: 600;
 }
 
 /* 自定义 TabBar 是 fixed 浮层（100rpx + 安全区）：
    底部垫块把最后一条流水与规则说明抬出页签区，否则滚到底也会被压住 */
 .pb-bar {
-  height: calc(env(safe-area-inset-bottom) + 120rpx);
+  height: calc(env(safe-area-inset-bottom) + 140rpx);
 }

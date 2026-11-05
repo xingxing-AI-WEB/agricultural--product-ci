@@ -19,6 +19,7 @@ Page({
     farmerId: '',
     farmer: null,
     incomeText: '0',
+    heroImage: '',
     goods: [],
     loading: true,
     failed: false,
@@ -50,7 +51,9 @@ Page({
       .then(function (f) {
         self.setData({
           farmer: f,
-          incomeText: money.fen2wan(f.incomeTotal),
+          // 元 + 千分位。原来走 fen2wan 是「平台大盘」口径，落到单个农户头上
+          // 就是截图里那个「¥0万」—— 一分都没显示出来的零，最伤信任。
+          incomeText: money.groupInt(money.fen2yuan(f.incomeTotal, 0)),
           loading: false,
           failed: false,
         });
@@ -59,7 +62,10 @@ Page({
       })
       .then(function (page) {
         if (!page) return;
-        self.setData({ goods: page.list || [] });
+        const list = page.list || [];
+        // 头图用她家在售农货的第一张主图：农户详情接口出于合规不返回生活照，
+        // 有真实产地图就当拍立得，没有就留纸质占位，不拿网图冒充。
+        self.setData({ goods: list, heroImage: (list[0] && list[0].mainImage) || '' });
       })
       .catch(function () {
         self.setData({ loading: false, failed: true });
@@ -128,37 +134,6 @@ Page({
     wx.navigateTo({ url: '/pages/love-donate/index?farmerId=' + this.data.farmerId });
   },
 
-  /**
-   * 我来帮（1104 会议）：一键支持 = 买 TA 家的农货。
-   * 底栏主按钮：有农货就把页面滚到商品区选品；没有就说明现状并引导定向支持。
-   */
-  onHelpTap: function () {
-    const self = this;
-    if (this.data.goods && this.data.goods.length) {
-      wx.pageScrollTo({ selector: '.fs-goods-hd', duration: 300, offsetTop: -20 });
-      return;
-    }
-    wx.showToast({ title: 'TA 家农货整理上架中，可先定向支持', icon: 'none', duration: 2200 });
-    setTimeout(function () {
-      self.onSupportTap();
-    }, 2200);
-  },
-
-  /**
-   * 分享爱（1104 会议，从首页底栏下沉至此）：
-   * 走海报页（按 goodsId 取农户信息与主图，2026-11-03 起不带 goodsId 会报「商品不存在」）
-   */
-  onShareTap: function () {
-    track.track('story_to_share', { farmerId: this.data.farmerId }, 'farmer-story');
-    const g = this.data.goods || [];
-    const goodsId = (g[0] && g[0].goodsId) || 0;
-    if (!goodsId) {
-      wx.showToast({ title: '这条故事暂无可分享的商品', icon: 'none', duration: 2000 });
-      return;
-    }
-    wx.navigateTo({ url: '/pages/poster/index?goodsId=' + goodsId });
-  },
-
   /** 农货卡片的「+」：加入购物车（与分类 / 搜索页同一套落库字段） */
   onGoodsAdd: function (e) {
     const g = e.detail && e.detail.goods;
@@ -191,6 +166,7 @@ Page({
     return {
       title: this.data.farmer ? this.data.farmer.name + ' · 助残农户故事' : '乡善集',
       path: '/pages/farmer-story/index?farmerId=' + this.data.farmerId,
+      imageUrl: this.data.heroImage || '',
     };
   },
 });

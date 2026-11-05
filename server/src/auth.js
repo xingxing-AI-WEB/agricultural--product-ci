@@ -200,6 +200,14 @@ function adminLogin(account, password) {
     err.code = 40105;
     throw err;
   }
+  // 未激活：审核通过自动开通的商家账号没有密码，必须拿激活码先设密码。
+  // 刻意不挂 defer（不计失败次数）：商家第一次登录很可能习惯性输 123456，
+  // 把「没激活」算成「密码错」会把新账号直接锁死，运营还得帮忙解锁。
+  if (!admin.password) {
+    const err = new Error('账号未激活，请用运营发放的激活码设置密码');
+    err.code = 40106;
+    throw err;
+  }
   if (!passwordLib.verify(password, admin.password)) {
     // 失败计数直写数据库：失败请求不会走快照提交，必须单独落库
     const err = new Error('账号或密码错误');

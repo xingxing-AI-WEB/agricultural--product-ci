@@ -10,7 +10,6 @@
 const config = require('../config/index');
 const D = require('./data');
 const S = require('./shops');
-const G = require('./geo');
 const DIST = require('./distribute');
 const SET = require('./settlement');
 const LOVE = require('./love');
@@ -27,6 +26,31 @@ const AUTO_ACCEPT_AFTER_MS = 60 * 1000;
 const AUTO_REFUND_APPROVE_AFTER_MS = 8 * 1000;
 /** 农户认证：提交满 20s 模拟运营端「一级审核通过」（真实环境由 admin-web 审核） */
 const AUTO_CERT_APPROVE_AFTER_MS = 20 * 1000;
+
+/** 公益项目内容（编辑内容区，金额一律用分；与 server/src/charityProject.js 同源） */
+const PROJECT = {
+  projectId: 1,
+  title: '助残帮扶计划',
+  subTitle: '你捐的每一笔，都变成看得见的帮扶动作',
+  cover: '/assets/images/charity-1.jpg',
+  intro: '残疾人农户最缺的不是订单，而是生产工具和安全防护。本计划把爱心捐赠折算成一项项具体帮扶：采摘手套、滴灌设备、工坊防割垫……每落实一项都在这里公示。',
+  goalFen: 30000,
+  outcomes: [
+    { id: 1, text: '为赵大叔果园添置防滑采摘手套 50 副、腰挂果剪袋 10 个', costFen: 6000, time: '2026-10-28' },
+    { id: 2, text: '为王阿姨蔬菜基地更换老化滴灌软管 120 米', costFen: 9000, time: '2026-11-01' },
+    { id: 3, text: '为张大姐竹编工坊采购防割垫 6 张与分拣台 1 张', costFen: 12000, time: '2026-11-02' },
+  ],
+  updates: [
+    { date: '2026-11-02', title: '竹编工坊防割垫已到位', text: '张大姐工坊的 6 张防割垫与分拣台已安装使用，师傅们反馈分拣效率明显提升。' },
+    { date: '2026-11-01', title: '蔬菜基地滴灌改造完成', text: '王阿姨基地 120 米老化滴灌软管更换完毕，浇水时间省了一半。' },
+    { date: '2026-10-28', title: '首批防护装备发放', text: '赵大叔果园的防滑手套与果剪袋已全部发放，本季采摘零打滑。' },
+  ],
+};
+
+/** 金额分 → 元文本（保留 1 位小数，整数不带 .0） */
+function charityYuanText(fen) {
+  return ((Number(fen) || 0) / 100).toFixed(1).replace(/\.0$/, '');
+}
 
 let db = null;
 
@@ -71,9 +95,6 @@ function buildDb() {
     skus: D.GOODS_SKU.concat(S.buildShopSkus()),
     categories: D.CATEGORIES,
     farmers: D.FARMERS,
-    banners: D.BANNERS,
-    charityZone: D.CHARITY_ZONE,
-    platformStat: D.PLATFORM_STAT,
     addresses: util.clone(D.ADDRESSES),
     messages: util.clone(D.MESSAGES),
     orders: D.buildInitialOrders(),
@@ -401,26 +422,6 @@ function sweepFarmerCert(d, now) {
 
 const routes = {
   /* ---------------- 首页 ---------------- */
-  'GET /api/mp/home/banner': function () {
-    return ok(load().banners);
-  },
-  'GET /api/mp/home/nav': function () {
-    return ok(
-      config.CATEGORIES.map(function (c, i) {
-        return { categoryKey: c.categoryKey, name: c.name, icon: c.icon, iconColor: c.iconColor, bg: c.bg, sort: i + 1 };
-      }).concat([{ categoryKey: '', name: '更多', icon: 'cat-more', iconColor: 'ink3', bg: '#EFEBE0', sort: 8 }])
-    );
-  },
-  'GET /api/mp/home/platform-stat': function () {
-    return ok(load().platformStat);
-  },
-  'GET /api/mp/home/charity-zone': function () {
-    return ok(load().charityZone);
-  },
-  'GET /api/mp/home/recommend': function (q) {
-    const list = load().goods.filter(function (g) { return g.status === 1; }).map(briefGoods);
-    return ok(paginate(list, q.pageNum, q.pageSize || 6));
-  },
   /**
    * 故事流：只收「有在售商品」的农户，一条故事对应一个农户（与后端同口径）。
    * E 批次：每 3 张故事卡穿插 1 张启用中的曝光位（sort 小在前，剩余追加尾部），
@@ -720,6 +721,17 @@ const routes = {
     return ok(profilePayload());
   },
 
+  /* 售后凭证上传：离线演示不回写磁盘，直接把 base64 回成 data URI（会话内可预览） */
+  'POST /api/mp/upload/image': function (q) {
+    const scene = String((q && q.scene) || 'refund');
+    if (scene !== 'refund') return fail(40002, '暂不支持该场景的图片上传');
+    const data = String((q && (q.data || q.base64)) || '');
+    if (!data) return fail(40002, '缺少图片内容');
+    if (data.length > 3 * 1024 * 1024) return fail(40002, '图片过大（请压缩到 2MB 以内）');
+    const ext = String((q && q.ext) || 'jpg').replace(/[^a-z0-9]/gi, '').slice(0, 5) || 'jpg';
+    return ok({ url: 'data:image/' + ext + ';base64,' + data });
+  },
+
   /* ---------------- 订单 ---------------- */
   'GET /api/mp/order/list': function (q) {
     sweep();
@@ -797,108 +809,6 @@ const routes = {
       settleDays: SET.settleDays(),
     });
   },
-  /* ---------------- v0.4 M2 社区电商：门店 / LBS ---------------- */
-
-  'GET /api/mp/home/nearby': function (q) {
-    const d = load();
-    const loc = G.resolveLocation(q.lng, q.lat);
-    const radius = Number(q.radius || 20000);
-    const sorted = G.sortByDistance(d.shops || [], loc.lng, loc.lat, radius);
-    return ok({
-      loc: { lng: loc.lng, lat: loc.lat, fallback: loc.fallback },
-      nearCount: sorted.filter(function (s) { return s.tier === 1; }).length,
-      midCount: sorted.filter(function (s) { return s.tier === 2; }).length,
-      list: sorted.slice(0, 10),
-    });
-  },
-
-
-  /**
-   * 门店列表：支持 tier / shopType / keyword / radius 筛选。
-   * 注意 tier 在页面/组件里是 0 基（0=1km内、1=1-2km），而 mock geo 是 1 基，
-   * 这里统一转换，避免「1km 内」被渲染成「1-2km」。
-   */
-  'GET /api/mp/shop/list': function (q) {
-    const d = load();
-    const loc = G.resolveLocation(q.lng, q.lat);
-    const radius = Math.min(Math.max(parseInt(q.radius, 10) || 2000, 100), 50000);
-    let shops = (d.shops || []).filter(function (s) {
-      return s.status === 1 && Number(s.lng) !== 0 && Number(s.lat) !== 0;
-    });
-    if (q.shopType) {
-      const t = parseInt(q.shopType, 10);
-      shops = shops.filter(function (s) { return Number(s.shopType) === t; });
-    }
-    if (q.keyword) {
-      const kw = String(q.keyword).trim();
-      shops = shops.filter(function (s) {
-        return (s.name || '').indexOf(kw) > -1 ||
-          (s.address || '').indexOf(kw) > -1 ||
-          (s.district || '').indexOf(kw) > -1;
-      });
-    }
-    const sorted = G.sortByDistance(shops, loc.lng, loc.lat, radius);
-    const tiers = {
-      near: sorted.filter(function (s) { return s.tier === 1; }).length,
-      mid: sorted.filter(function (s) { return s.tier === 2; }).length,
-    };
-    let list = sorted;
-    if (q.tier !== undefined && q.tier !== '') {
-      const want = parseInt(q.tier, 10);
-      list = list.filter(function (s) { return s.tier - 1 === want; });
-    }
-    return ok({
-      location: { lng: loc.lng, lat: loc.lat, fallback: loc.fallback },
-      tiers: tiers,
-      total: sorted.length,
-      list: list.map(function (s) {
-        const v = shopView(s, loc);
-        const tier = Math.max(0, Number(v.tier) - 1);
-        return Object.assign({}, v, {
-          shopTypeLabel: v.shopTypeName,
-          freeDeliveryFen: s.freeDeliveryFen === undefined ? 4900 : s.freeDeliveryFen,
-          tier: tier,
-          tierLabel: G.TIER_LABEL[v.tier],
-        });
-      }),
-    });
-  },
-
-  'GET /api/mp/shop/detail': function (q) {
-    const d = load();
-    const shop = findShop(d, q.shopId);
-    if (!shop) return fail(40405, '门店不存在或已关闭');
-    const loc = G.resolveLocation(q.lng, q.lat);
-    const view = shopView(shop, loc);
-    const goods = (d.goods || []).filter(function (g) {
-      return Number(g.shopId || 0) === shop.shopId && g.status === 1;
-    });
-    return ok(Object.assign({}, view, { goods: goods }));
-  },
-
-  'GET /api/mp/goods/nearby': function (q) {
-    const d = load();
-    const loc = G.resolveLocation(q.lng, q.lat);
-    const radius = Number(q.radius || 20000);
-    const list = (d.goods || []).filter(function (g) {
-      return g.status === 1 && Number(g.shopId || 0) > 0;
-    });
-    const sorted = G.sortByDistance(list, loc.lng, loc.lat, radius);
-    return ok(paginate(sorted, q.pageNum, q.pageSize));
-  },
-
-  'POST /api/mp/location/report': function (q) {
-    const d = load();
-    const loc = G.resolveLocation(q.lng, q.lat);
-    d.lastLocation = { lng: loc.lng, lat: loc.lat, time: Date.now() };
-    save();
-    return ok({
-      loc: { lng: loc.lng, lat: loc.lat, fallback: loc.fallback },
-      lbs: { nearM: config.const.LBS_NEAR_M, midM: config.const.LBS_MID_M, radiusM: config.const.LBS_RADIUS_M },
-      shopCount: (d.shops || []).length,
-    });
-  },
-
   /* ---------------- v0.4 M3 履约（批次 4：全国快递） ---------------- */
 
   'GET /api/mp/fulfill/options': function (q) {
@@ -1373,15 +1283,6 @@ const routes = {
     });
   },
 
-  /* ---------------- 分账展示参数（免登录） ---------------- */
-  /**
-   * 与后端 GET /api/mp/settlement/params 同构：只下发展示必需字段。
-   * 内部口径（供货方/平台科目、佣金池内部分配、技术服务费、税金、T+N）一律不下发。
-   */
-  'GET /api/mp/settlement/params': function () {
-    return ok(SET.paramsView());
-  },
-
   /* ---------------- 爱心值 ---------------- */
   'GET /api/mp/love/summary': function () {
     sweep();
@@ -1402,6 +1303,51 @@ const routes = {
     page.summary = LOVE.summaryOf(d, userId);
     save();
     return ok(page);
+  },
+
+  /**
+   * 公益项目公示（与 server/src/charityProject.js 同构）：
+   * 已筹 / 支持人数从 donations 台账实时汇总，成果与动态是编辑内容。
+   * 匿名可读：公示信息本来就不该被登录态挡住。
+   */
+  'GET /api/mp/love/project': function () {
+    const d = load();
+    const dons = d.donations || [];
+    let raisedFen = 0;
+    const seen = {};
+    dons.forEach(function (x) {
+      raisedFen += Number(x.amountFen) || 0;
+      const uid = Number(x.userId) || 0;
+      if (uid) seen[uid] = 1;
+    });
+    const goalFen = Number(PROJECT.goalFen) || 0;
+    const usersById = {};
+    (d.users || []).forEach(function (u) { usersById[Number(u.userId)] = u; });
+    const supporters = [];
+    const seenSupporter = {};
+    dons.some(function (x) {
+      const uid = Number(x.userId) || 0;
+      if (!uid || seenSupporter[uid]) return false;
+      seenSupporter[uid] = 1;
+      const u = usersById[uid] || {};
+      supporters.push({
+        nickname: LOVE.maskNickname(u.nickname || ''),
+        amountText: charityYuanText(x.amountFen),
+        timeText: String(x.createTime || '').slice(5, 16),
+      });
+      return supporters.length >= 3;
+    });
+    return ok(Object.assign({}, PROJECT, {
+      raisedFen: raisedFen,
+      raisedText: charityYuanText(raisedFen),
+      goalText: charityYuanText(goalFen),
+      progress: goalFen > 0 ? Math.min(100, Math.round((raisedFen / goalFen) * 100)) : 0,
+      supporters: Object.keys(seen).length,
+      outcomes: (PROJECT.outcomes || []).map(function (x) {
+        return Object.assign({}, x, { costText: charityYuanText(x.costFen) });
+      }),
+      recentSupporters: supporters,
+    }));
   },
 
   /**
@@ -1937,45 +1883,6 @@ function checkFulfill(d, q, totalAmount, items) {
   return { shop: shop, deliveryFee: fee.fee };
 }
 
-/** 门店视图 */
-function shopView(shop, loc) {
-  const hasGeo = Number(shop.lng) !== 0 && Number(shop.lat) !== 0;
-  let dist = 0;
-  if (loc && hasGeo) dist = G.distanceM(loc.lng, loc.lat, Number(shop.lng), Number(shop.lat));
-  const tier = loc && hasGeo ? G.tierOf(dist) : 3;
-  return {
-    shopId: shop.shopId,
-    name: shop.name,
-    shopType: shop.shopType,
-    shopTypeName: config.const.SHOP_TYPE_LABEL[shop.shopType] || '',
-    shopTypeLabel: config.const.SHOP_TYPE_LABEL[shop.shopType] || '门店',
-    status: shop.status,
-    address: shop.address,
-    city: shop.city,
-    district: shop.district,
-    lng: shop.lng,
-    lat: shop.lat,
-    businessHours: shop.businessHours,
-    avgPrepareMin: shop.avgPrepareMin,
-    score: shop.score,
-    mainImage: IMG_OF(shop),
-    distanceM: loc && hasGeo ? Math.round(dist) : 0,
-    distanceText: loc && hasGeo ? G.distanceText(dist) : '',
-    tier: tier,
-    tierLabel: G.TIER_LABEL[tier],
-    deliveryEnabled: Number(shop.deliveryEnabled) === 1,
-    deliveryFeeFen: shop.deliveryFeeFen,
-    goodsCount: (load().goods || []).filter(function (g) {
-      return Number(g.shopId || 0) === shop.shopId && g.status === 1;
-    }).length,
-  };
-}
-
-function IMG_OF(shop) {
-  const map = { 1: 'apple', 2: 'tomato', 3: 'greens', 4: 'rice' };
-  return (require('./data').IMG || {})[map[shop.shopType] || 'tomato'];
-}
-
 /** 订单履约视图（批次 4：全国快递；ft=1 旧自提单按历史兜底渲染） */
 function fulfillView(o, d) {
   if (!isCommunity(o)) return null;
@@ -2112,14 +2019,6 @@ function _careShanghaiDate(ts) {
   return new Date(ts + 8 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
-/** 昵称脱敏：口径同 server/src/rules.js 的 maskNickname */
-function _careMaskNick(nick) {
-  const n = String(nick || '').trim() || '爱心用户';
-  const c = Array.from(n);
-  if (c.length <= 2) return c[0] + '**';
-  return c[0] + '**' + c[c.length - 1];
-}
-
 function _careNickOf(d, userId) {
   if (Number((d.user || {}).userId) === Number(userId)) return (d.user || {}).nickname || '';
   const u = CARE_DEMO_USERS.filter(function (x) { return x.userId === Number(userId); })[0];
@@ -2155,7 +2054,7 @@ function careCarersOf(d, farmerId, limit, viewerId) {
         ? util.formatTime(ts, 'HH:mm') : util.formatTime(ts, 'MM-DD'));
       return {
         userId: Number(x.userId),
-        nickname: _careMaskNick(_careNickOf(d, x.userId)),
+        nickname: LOVE.maskNickname(_careNickOf(d, x.userId)),
         avatar: '',
         timeText: timeText,
         mine: Number(viewerId) === Number(x.userId),

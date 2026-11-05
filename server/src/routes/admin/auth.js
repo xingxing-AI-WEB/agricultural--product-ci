@@ -2,6 +2,8 @@
 
 const auth = require('../../auth');
 const adminRules = require('../../adminRules');
+const merchantAccount = require('../../merchantAccount');
+const passwordLib = require('../../password');
 const { bizError } = require('../../http');
 
 module.exports = {
@@ -24,6 +26,28 @@ module.exports = {
       adminRules.writeOperationLog(ctx.d, ctx.admin || { adminId: 0, name: account }, '登录', '登录成功', account, account, {}, { result: 'success' });
       ctx.save();
       return result;
+    },
+  },
+
+  /**
+   * 账号激活（首设密码）
+   *
+   * 门店/农户审核通过时，系统只开通账号并生成一次性激活码，**不落密码**；
+   * 商家拿码自己设密码，口令全程不经过运营的手。
+   * 与登录同为公开接口：没有密码就没有会话，不存在越权面。
+   */
+  'POST /api/admin/auth/activate': {
+    handle: function (ctx) {
+      const account = String(ctx.q.account || '').trim();
+      const code = String(ctx.q.code || '').trim();
+      const password = String(ctx.q.password || '');
+      if (!account || !code) throw bizError(40001, '请填写登录账号与激活码');
+      const policy = passwordLib.checkPolicy(password);
+      if (!policy.ok) throw bizError(40015, policy.message);
+      const row = merchantAccount.activate(ctx.d, account, code, passwordLib.hash(password));
+      adminRules.writeOperationLog(ctx.d, row, '登录', '商家账号激活设密', account, row.name, {}, { result: 'success' });
+      ctx.save();
+      return { account: row.account, name: row.name, merchantBound: !!(row.shopId || row.farmerId) };
     },
   },
 

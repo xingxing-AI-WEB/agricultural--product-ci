@@ -88,7 +88,7 @@
     <view class="od-card">
       <view class="od-title">商品清单</view>
       <view wx:for="{{order.items}}" wx:key="skuId" class="od-item">
-        <image class="od-img" src="{{item.image}}" mode="aspectFill" />
+        <image class="od-img" src="{{item.image}}" mode="aspectFill" lazy-load="{{true}}" />
         <view class="od-info">
           <view class="od-nm clamp2">{{item.goodsName}}</view>
           <view class="od-sp">{{item.spec}}</view>

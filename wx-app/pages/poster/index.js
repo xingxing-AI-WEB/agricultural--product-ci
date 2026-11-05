@@ -40,9 +40,9 @@ const C = {
   bgTo: '#CFC3AA',
   ink: '#3B352B',
   ink2: '#5C5449',
-  ink3: '#8C897F',
-  brand: '#4F6B58',
-  white: '#FFFFFF',
+  ink3: '#7A6C58',
+  brand: '#2F5C46',
+  white: '#FFFDF6',
 };
 
 Page({

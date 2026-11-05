@@ -15,10 +15,6 @@ const IMG = {
   fungus: '/assets/images/goods-fungus.jpg',
   honey: '/assets/images/goods-honey.jpg',
   basket: '/assets/images/goods-basket.jpg',
-  banner1: '/assets/images/banner-1.jpg',
-  banner2: '/assets/images/banner-2.jpg',
-  charity1: '/assets/images/charity-1.jpg',
-  charity2: '/assets/images/charity-2.jpg',
   catVeg: '/assets/images/cat-veg.jpg',
   catFruit: '/assets/images/cat-fruit.jpg',
   catGrain: '/assets/images/cat-grain.jpg',
@@ -120,32 +116,6 @@ RAW_GOODS.forEach(function (g) {
   });
 });
 
-/** 首页 Banner（支持跳转类型配置：goods / category / content / link） */
-const BANNERS = [
-  { id: 1, image: IMG.banner1, linkType: 'category', linkValue: 'veg', sort: 1, title: '助残增收 · 农货直供' },
-  { id: 2, image: IMG.banner2, linkType: 'content', linkValue: 'charity', sort: 2, title: '助残手作 · 爱心直达' },
-];
-
-/** 助残专区 */
-const CHARITY_ZONE = {
-  title: '助残增收专区',
-  subTitle: '收益直达农户',
-  desc: '残疾人农户直供农货与手作，订单收益直达农户。',
-  images: [
-    { image: IMG.charity1, label: '助残手作 · 爱心直达' },
-    { image: IMG.charity2, label: '竹编工坊 · 非遗传承' },
-  ],
-  link: '/pages/farmer-list/index',
-};
-
-/** 平台数据（服务端统一计算；此处为累计口径） */
-const PLATFORM_STAT = {
-  incomeTotal: 128000000,
-  farmerCount: 46,
-  villageCount: 12,
-};
-
-/** 收货地址 */
 /**
  * 收货地址
  *
@@ -438,9 +408,6 @@ module.exports = {
   CATEGORIES: CATEGORIES,
   GOODS: GOODS,
   GOODS_SKU: GOODS_SKU,
-  BANNERS: BANNERS,
-  CHARITY_ZONE: CHARITY_ZONE,
-  PLATFORM_STAT: PLATFORM_STAT,
   ADDRESSES: ADDRESSES,
   MESSAGES: MESSAGES,
   DONATIONS: DONATIONS,

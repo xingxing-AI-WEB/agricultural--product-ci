@@ -1,5 +1,5 @@
 <view class="page">
-  <nav-bar mode="title" title="材料访问记录" back="{{true}}" bg="#FFFFFF" />
+  <nav-bar mode="title" title="材料访问记录" back="{{true}}" bg="#FBF6E8" />
 
   <view wx:if="{{loading}}" class="fm-body">
     <view class="fm-sk sk"></view>

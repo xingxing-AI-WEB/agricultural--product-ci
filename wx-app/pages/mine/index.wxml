@@ -23,7 +23,7 @@
       <view class="mine-user-info">
         <view class="mine-nm">{{profileDone ? profile.nickname : '完善资料'}}</view>
         <view wx:if="{{profileDone}}" class="mine-role">
-          <view class="ic ic-shield-gold mine-role-ic"></view>
+          <view class="ic ic-shield-green mine-role-ic"></view>
           <text>{{profile.roleTag || '助残同行者'}}</text>
         </view>
         <view wx:else class="mine-role mine-role-tip">
@@ -32,7 +32,7 @@
         </view>
       </view>
       <view class="mine-gear" catchtap="onSettingTap">
-        <view class="ic ic-gear-white mine-gear-ic"></view>
+        <view class="ic ic-gear-ink mine-gear-ic"></view>
       </view>
     </view>
 
@@ -41,40 +41,46 @@
         <view class="mine-stat-n serif">{{profile ? profile.loveOrderCount : '-'}}</view>
         <view class="mine-stat-l">
           爱心订单
-          <view class="ic ic-chevron-right-white mine-stat-arr"></view>
+          <view class="ic ic-chevron-right-ink3 mine-stat-arr"></view>
         </view>
       </view>
       <view class="mine-stat-it mine-stat-it-link" bindtap="onCouponTap">
         <view class="mine-stat-n serif">{{profile ? profile.couponCount : '-'}}</view>
         <view class="mine-stat-l">
           购物券
-          <view class="ic ic-chevron-right-white mine-stat-arr"></view>
+          <view class="ic ic-chevron-right-ink3 mine-stat-arr"></view>
         </view>
       </view>
       <view class="mine-stat-it mine-stat-it-link" bindtap="onLoveTap">
         <view class="mine-stat-n serif">{{loveText}}</view>
         <view class="mine-stat-l">
           爱心值
-          <view class="ic ic-chevron-right-white mine-stat-arr"></view>
+          <view class="ic ic-chevron-right-ink3 mine-stat-arr"></view>
         </view>
       </view>
     </view>
   </view>
 
   <!-- 订单入口（前 4 项带角标） -->
-  <view class="order-entries">
-    <view
-      wx:for="{{entries}}"
-      wx:key="key"
-      class="order-entry"
-      data-key="{{item.key}}"
-      bindtap="onOrderEntry"
-    >
-      <view class="order-entry-ic-wrap">
-        <view class="ic ic-{{item.icon}}-green order-entry-ic"></view>
-        <view wx:if="{{index < 4 && badges[item.key] > 0}}" class="order-entry-badge">{{badges[item.key] > 99 ? '99+' : badges[item.key]}}</view>
+  <view class="order-card">
+    <view class="order-hd">
+      <text class="order-t serif hand-underline">订单存根</text>
+      <text class="order-sub">每一单都记着谁帮过 TA</text>
+    </view>
+    <view class="order-entries">
+      <view
+        wx:for="{{entries}}"
+        wx:key="key"
+        class="order-entry"
+        data-key="{{item.key}}"
+        bindtap="onOrderEntry"
+      >
+        <view class="order-entry-ic-wrap">
+          <view class="ic ic-{{item.icon}}-green order-entry-ic"></view>
+          <view wx:if="{{index < 4 && badges[item.key] > 0}}" class="order-entry-badge">{{badges[item.key] > 99 ? '99+' : badges[item.key]}}</view>
+        </view>
+        <view class="order-entry-lb">{{item.name}}</view>
       </view>
-      <view class="order-entry-lb">{{item.name}}</view>
     </view>
   </view>
 
@@ -111,11 +117,14 @@
     </view>
   </view>
 
-  <!-- 页脚 -->
+  <!-- 页脚：手账落款 + 印章 -->
   <view class="mine-foot">
+    <view class="mine-seal stamp-seal">
+      <text>乡善</text>
+      <text>集</text>
+    </view>
     <view class="mine-foot-brand serif">乡善集</view>
-    <view>助残增收 · 农货直供</view>
-    <view>乡村振兴公益项目 · 订单收益直达农户</view>
+    <view>助残增收 · 农货直供 · 乡村振兴公益项目</view>
   </view>
 
   <view class="pb-tab"></view>

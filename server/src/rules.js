@@ -424,6 +424,7 @@ function farmerCertPayload(d, userId) {
       return {
         type: m.type,
         name: m.name,
+        url: m.url || '',
         typeText: t.name,
         desc: t.desc,
         uploadTimeText: m.uploadTime ? util.formatTime(m.uploadTime, 'YYYY-MM-DD HH:mm') : '',
@@ -459,8 +460,10 @@ function farmerBrief(f) {
  */
 function maskNickname(nick) {
   const n = String(nick || '').trim() || '爱心用户';
-  if (n.length <= 2) return n.slice(0, 1) + '**';
-  return n.slice(0, 1) + '**' + n.slice(-1);
+  // 按码点切，不按 UTF-16 单元：emoji 开头的昵称用 slice 会切出半个代理对，公示位直接乱码
+  const chars = Array.from(n);
+  if (chars.length <= 2) return chars[0] + '**';
+  return chars[0] + '**' + chars[chars.length - 1];
 }
 
 function farmerSupportersOf(d, farmerId, limit) {

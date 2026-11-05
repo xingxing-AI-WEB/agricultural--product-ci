@@ -471,7 +471,23 @@ function donateApply(d, userId, input) {
       (balance - amount) + ' 爱心值。',
   });
   const cert = issueForDonate(d, id, rec.donationNo, (amountFen / 100).toFixed(2));
-  return { ok: true, data: Object.assign({}, donationView(rec, true), cert ? { certNo: cert.certNo } : {}) };
+  // 证书整份随结果下发：发放动效要当场渲染证书本体（照片/文案/编号），
+  // 只给 certNo 就得让页面再回查一次列表，动效会被网络往返打断
+  return { ok: true, data: Object.assign({}, attachTarget(d, donationView(rec, true), rec.targetFarmerId),
+    cert ? { certNo: cert.certNo, cert: certView(d, cert, true) } : {}) };
+}
+
+/**
+ * 定向捐赠的去向字段（与 server/src/loveValue.js 同口径）：
+ * 结果卡和记录行都按 targetName 决定「定向支持「TA」」还是「助残公益池」，
+ * 少发这个字段，页面就永远只印那句公共池文案。
+ */
+function attachTarget(d, v, farmerId) {
+  if (!v) return v;
+  const fid = Number(farmerId || 0) || 0;
+  v.targetFarmerId = fid;
+  v.targetName = fid ? (farmerNameOf(d, fid) || '') : '';
+  return v;
 }
 
 /* ---------------- 捐赠证书（2026-11-02 收口：只保留捐赠证书） ----------------
@@ -548,15 +564,20 @@ function farmerNameOf(d, farmerId) {
   return f ? (f.name || '') : '';
 }
 
+/**
+ * 证书底板：和故事流「同一个农户同一张脸」保持同一口径。
+ * 顺序 = 视频封面 → 在售首件商品主图（即故事卡的 coverImage）→ 任意商品主图 → 兜底图。
+ */
 function photoOf(d, farmerId) {
   const fid = Number(farmerId || 0);
   if (!fid) return CERT_PHOTO_FALLBACK;
   const f = (d.farmers || []).filter(function (x) { return Number(x.farmerId) === fid; })[0];
   if (f && f.videoPoster) return f.videoPoster;
-  const g = (d.goods || []).filter(function (x) {
+  const mine = (d.goods || []).filter(function (x) {
     return Number(x.farmerId) === fid && x.mainImage;
-  })[0];
-  return g ? g.mainImage : CERT_PHOTO_FALLBACK;
+  });
+  const onSale = mine.filter(function (x) { return x.status === 1; })[0];
+  return (onSale || mine[0] || {}).mainImage || CERT_PHOTO_FALLBACK;
 }
 
 function avatarOf(d, userId) {
@@ -622,11 +643,12 @@ function certView(d, x, forMp) {
   return v;
 }
 
-/** 昵称脱敏（与 server rules.maskNickname 同口径） */
+/** 昵称脱敏（与 server rules.maskNickname 同口径：按码点切，emoji 昵称不会切半） */
 function maskNickname(nick) {
   const n = String(nick || '').trim() || '爱心用户';
-  if (n.length <= 2) return n.slice(0, 1) + '**';
-  return n.slice(0, 1) + '**' + n.slice(-1);
+  const chars = Array.from(n);
+  if (chars.length <= 2) return chars[0] + '**';
+  return chars[0] + '**' + chars[chars.length - 1];
 }
 
 /**
@@ -683,7 +705,9 @@ function myDonations(d, userId, q) {
   const ps = Math.min(50, Math.max(1, parseInt(q && q.pageSize, 10) || LOVE.PAGE_SIZE));
   const start = (pn - 1) * ps;
   return {
-    list: list.slice(start, start + ps).map(function (x) { return donationView(x, true); }),
+    list: list.slice(start, start + ps).map(function (x) {
+      return attachTarget(d, donationView(x, true), x.targetFarmerId);
+    }),
     total: list.length,
     pageNum: pn,
     pageSize: ps,

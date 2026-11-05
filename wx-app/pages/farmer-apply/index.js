@@ -67,7 +67,7 @@ Page({
       .then(function (c) {
         const editable = c.certStatus === -1 || c.certStatus === 2;
         const materials = (c.materials || []).map(function (m) {
-          return { type: m.type, name: m.name, hasFile: true };
+          return { type: m.type, name: m.name, url: m.url || '', hasFile: true };
         });
         self.setData({
           loading: false,
@@ -179,19 +179,26 @@ Page({
       success: function (res) {
         const file = (res.tempFiles || [])[0] || {};
         const size = Number(file.size || 0);
+        const tempPath = file.tempFilePath || '';
         // 5MB 上限：超过的手机原图很常见，先挡在提交前，避免审核端加载失败
         if (size > MAX_MATERIAL_SIZE) {
           return failed('图片超过 5MB，请压缩后重试');
         }
-        const name = (meta.name || '材料') + '.jpg';
-        const list = self.data.materials.filter(function (m) { return m.type !== type; });
-        list.push({ type: type, name: name, hasFile: true, size: size });
-        const ordered = orderMaterials(list, self.data.materialTypes);
-        const errs = Object.assign({}, self.data.materialFailed);
-        delete errs[type];
-        self.setData({ materials: ordered, materialFailed: errs });
-        finish({ materialRows: buildRows(self.data.materialTypes, ordered, errs, '', self.data.manageType) });
-        wx.showToast({ title: '已选择材料', icon: 'none' });
+        if (!tempPath) return failed('没有拿到图片，请重试');
+        // P0 修复（2026-11-05）：真实上传（base64 → /api/mp/upload/image），
+        // 此前只记录文件名不传文件，提交的材料无实体，审核端无从查看
+        self.uploadOne(tempPath).then(function (url) {
+          if (!url) return failed('上传失败，请检查网络后重试');
+          const name = (meta.name || '材料') + '.jpg';
+          const list = self.data.materials.filter(function (m) { return m.type !== type; });
+          list.push({ type: type, name: name, url: url, hasFile: true, size: size });
+          const ordered = orderMaterials(list, self.data.materialTypes);
+          const errs = Object.assign({}, self.data.materialFailed);
+          delete errs[type];
+          self.setData({ materials: ordered, materialFailed: errs });
+          finish({ materialRows: buildRows(self.data.materialTypes, ordered, errs, '', self.data.manageType) });
+          wx.showToast({ title: '已上传材料', icon: 'none' });
+        });
       },
       fail: function (err) {
         const msg = String((err && err.errMsg) || '');
@@ -202,6 +209,26 @@ Page({
         }
         failed('选择失败，请重试');
       },
+    });
+  },
+
+  /** P0 修复（2026-11-05）：单张材料上传——读 base64 → /api/mp/upload/image → 永久 URL。
+   * 与 refund-apply 同一套通道（scene: farmer-cert），失败返回 null 由调用方给行内重试 */
+  uploadOne: function (tempPath) {
+    const self = this;
+    return new Promise(function (resolve) {
+      const fs = wx.getFileSystemManager();
+      fs.readFile({
+        filePath: tempPath,
+        encoding: 'base64',
+        success: function (r) {
+          const ext = (String(tempPath).split('.').pop() || 'jpg').toLowerCase();
+          api.uploadImage({ scene: 'farmer-cert', data: r.data, ext: ext })
+            .then(function (res) { resolve(res && res.url ? res.url : null); })
+            .catch(function () { resolve(null); });
+        },
+        fail: function () { resolve(null); },
+      });
     });
   },
 
@@ -250,7 +277,9 @@ Page({
         regionText: d.regionText,
         disabilityType: d.disabilityType,
         manageType: d.manageType,
-        materials: d.materials.map(function (m) { return { type: m.type, name: m.name }; }),
+        materials: d.materials.map(function (m) {
+          return { type: m.type, name: m.name, url: m.url || '' };
+        }),
         agreed: true,
       })
       .then(function () {

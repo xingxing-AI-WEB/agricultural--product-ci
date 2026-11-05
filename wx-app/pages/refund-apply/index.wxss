@@ -1,14 +1,11 @@
-.page {
-  min-height: 100vh;
-  background: #F7F4ED;
-}
+
 
 .rf-card {
   background: #fff;
   border-radius: 27rpx;
   margin: 23rpx 27rpx 0;
   padding: 23rpx;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  border: 1rpx solid rgba(230, 215, 188, 0.7);
 }
 .rf-card:first-child {
   margin-top: 4rpx;
@@ -21,7 +18,7 @@
 }
 .rf-required {
   font-size: 19rpx;
-  color: #D64541;
+  color: #C44B3B;
   font-weight: 400;
   margin-left: 8rpx;
 }
@@ -35,14 +32,14 @@
 .rf-item + .rf-item {
   margin-top: 19rpx;
   padding-top: 19rpx;
-  border-top: 1rpx solid rgba(234, 228, 215, 0.8);
+  border-top: 1rpx solid rgba(230, 215, 188, 0.8);
 }
 .rf-img {
   width: 108rpx;
   height: 108rpx;
   border-radius: 17rpx;
   flex-shrink: 0;
-  background: #EFEBE0;
+  background: #F1E6D1;
 }
 .rf-info {
   flex: 1;
@@ -54,12 +51,12 @@
 }
 .rf-sp {
   font-size: 20rpx;
-  color: #A8A294;
+  color: #A79A84;
   margin-top: 6rpx;
 }
 .rf-qty {
   font-size: 22rpx;
-  color: #6F6A5E;
+  color: #7A6C58;
   flex-shrink: 0;
 }
 
@@ -68,7 +65,7 @@
   display: flex;
   align-items: center;
   padding: 19rpx 0;
-  border-top: 1rpx solid #F2EFE7;
+  border-top: 1rpx solid #F6EEDC;
 }
 .rf-reason:first-of-type {
   border-top: none;
@@ -76,13 +73,13 @@
 .rf-reason-t {
   flex: 1;
   font-size: 25rpx;
-  color: #26231E;
+  color: #3B3226;
 }
 .rf-radio {
   width: 36rpx;
   height: 36rpx;
   border-radius: 50%;
-  border: 3rpx solid #C9C4B8;
+  border: 3rpx solid #A79A84;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -90,8 +87,8 @@
   flex-shrink: 0;
 }
 .rf-radio.on {
-  border-color: #4F6B58;
-  background: #4F6B58;
+  border-color: #2F5C46;
+  background: #2F5C46;
 }
 .rf-radio-ic {
   width: 20rpx;
@@ -106,14 +103,14 @@
 .rf-textarea {
   width: 100%;
   height: 170rpx;
-  background: #FAF8F2;
+  background: #FFFDF6;
   border-radius: 19rpx;
   padding: 19rpx;
   font-size: 25rpx;
   box-sizing: border-box;
 }
 .rf-ph {
-  color: #A8A294;
+  color: #A79A84;
   font-size: 24rpx;
 }
 
@@ -154,15 +151,15 @@
   width: 140rpx;
   height: 140rpx;
   border-radius: 19rpx;
-  border: 1rpx dashed #C9C4B8;
-  background: #FAF8F2;
+  border: 1rpx dashed #A79A84;
+  background: #FFFDF6;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 8rpx;
   font-size: 20rpx;
-  color: #A8A294;
+  color: #A79A84;
 }
 .rf-add-ic {
   width: 40rpx;
@@ -177,20 +174,20 @@
 }
 .rf-amount-num {
   font-size: 44rpx;
-  color: #26231E;
+  color: #3B3226;
 }
 .rf-amount-num .cur {
   font-size: 24rpx;
 }
 .rf-amount-tip {
   font-size: 20rpx;
-  color: #A8A294;
+  color: #A79A84;
 }
 .rf-note {
   display: flex;
   gap: 10rpx;
   margin-top: 19rpx;
-  background: #FAF8F2;
+  background: #FFFDF6;
   border-radius: 15rpx;
   padding: 17rpx;
 }
@@ -202,7 +199,7 @@
 }
 .rf-note text {
   font-size: 21rpx;
-  color: #6F6A5E;
+  color: #7A6C58;
   line-height: 1.7;
   flex: 1;
 }
@@ -216,11 +213,11 @@
   z-index: 96;
   background: #fff;
   padding: 19rpx 27rpx;
-  border-top: 1rpx solid rgba(234, 228, 215, 0.8);
+  border-top: 1rpx solid rgba(230, 215, 188, 0.8);
 }
 .rf-submit {
-  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
+  background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 58%, #234535 100%);
   color: #fff;
   width: 100%;
-  box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
+  box-shadow: 0 8rpx 20rpx rgba(35, 69, 53, 0.26);
 }

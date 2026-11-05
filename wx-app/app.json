@@ -3,12 +3,9 @@
     "pages/launch/index",
     "pages/home/index",
     "pages/category/index",
-    "pages/cart/index",
     "pages/mine/index",
     "pages/goods-list/index",
     "pages/goods-detail/index",
-    "pages/shop-list/index",
-    "pages/shop-detail/index",
     "pages/order-confirm/index",
     "pages/pay-result/index",
     "pages/poster/index",
@@ -38,17 +35,17 @@
   ],
   "window": {
     "backgroundTextStyle": "dark",
-    "navigationBarBackgroundColor": "#F6F2E9",
+    "navigationBarBackgroundColor": "#FBF6E8",
     "navigationBarTitleText": "乡善集",
     "navigationBarTextStyle": "black",
-    "backgroundColor": "#F6F2E9",
+    "backgroundColor": "#FBF6E8",
     "navigationStyle": "custom"
   },
   "tabBar": {
     "custom": true,
-    "color": "#A8A294",
-    "selectedColor": "#2E6B4A",
-    "backgroundColor": "#FFFFFF",
+    "color": "#A79A84",
+    "selectedColor": "#2F5C46",
+    "backgroundColor": "#FFFDF6",
     "borderStyle": "white",
     "list": [
       {
@@ -67,14 +64,5 @@
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json",
-  "lazyCodeLoading": "requiredComponents",
-  "permission": {
-    "scope.userLocation": {
-      "desc": "用于计算你与自提门店的距离，推荐附近的社区门店"
-    }
-  },
-  "requiredPrivateInfos": [
-    "getLocation",
-    "chooseLocation"
-  ]
+  "lazyCodeLoading": "requiredComponents"
 }

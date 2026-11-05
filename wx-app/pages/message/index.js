@@ -7,9 +7,9 @@ const userStore = require('../../store/user');
 const track = require('../../utils/track');
 
 const TYPE_META = {
-  order: { name: '订单', icon: 'box', bg: '#E4F1E9', color: 'green' },
-  fund: { name: '资金', icon: 'wallet', bg: '#FBEEDD', color: 'amber' },
-  cert: { name: '认证', icon: 'shield-check', bg: '#E8F1FB', color: 'green' },
+  order: { name: '订单', icon: 'box', bg: '#DDE9DA', color: 'green' },
+  fund: { name: '资金', icon: 'wallet', bg: '#FAE6D2', color: 'amber' },
+  cert: { name: '认证', icon: 'shield-check', bg: '#EFE7D3', color: 'green' },
 };
 
 Page({

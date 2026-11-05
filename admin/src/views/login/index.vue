@@ -3,19 +3,22 @@ import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { useUserStore } from '@/store/user'
-import { get, isMockMode } from '@/utils/request'
+import { authApi } from '@/api/auth'
+import { BizError, get, isMockMode } from '@/utils/request'
 
 const router = useRouter()
 const route = useRoute()
 const user = useUserStore()
 
-const step = ref<'login' | 'mfa'>('login')
+const step = ref<'login' | 'mfa' | 'activate'>('login')
 const mfaToken = ref('')
 const loading = ref(false)
 const formRef = ref<FormInstance>()
 
 const form = reactive({ account: '', password: '' })
 const mfaForm = reactive({ code: '' })
+/** 商家首设密码：账号 + 运营转交的激活码 + 新密码（输两遍防手滑，码一旦被消费就只能找运营重发） */
+const actForm = reactive({ account: '', code: '', password: '', password2: '' })
 
 const rules: FormRules = {
   account: [{ required: true, message: '请输入账号', trigger: 'blur' }],
@@ -31,13 +34,53 @@ async function onLogin(): Promise<void> {
     if (res.mfaRequired) {
       mfaToken.value = res.mfaToken ?? ''
       step.value = 'mfa'
-      ElMessage.info('超级管理员需二次校验（演示动态码 123456）')
+      // P0 修复（2026-11-05）：演示动态码提示只在本机开发/Mock 环境出现，
+      // 生产构建不再向所有访问者公告「超管二次验证可被固定码绕过」
+      if (isDemoHintVisible) ElMessage.info('超级管理员需二次校验（演示动态码 123456）')
+      else ElMessage.info('超级管理员需二次校验，请输入动态令牌')
       return
     }
     ElMessage.success('登录成功')
     router.replace((route.query.redirect as string) || '/dashboard')
+  } catch (err) {
+    /* 其余错误提示已由 request 层处理 */
+    // 审核自动开通的工号还没有密码 → 40106：直接把商家送到激活页，别让他对着「未激活」自己猜
+    if (err instanceof BizError && err.code === 40106) {
+      actForm.account = form.account.trim()
+      step.value = 'activate'
+    }
+  } finally {
+    loading.value = false
+  }
+}
+
+async function onActivate(): Promise<void> {
+  if (!actForm.account.trim() || !actForm.code.trim()) {
+    ElMessage.warning('请填写登录账号与激活码')
+    return
+  }
+  if (actForm.password !== actForm.password2) {
+    ElMessage.warning('两次输入的密码不一致')
+    return
+  }
+  loading.value = true
+  try {
+    const res = await authApi.activate({
+      account: actForm.account.trim(),
+      code: actForm.code.trim(),
+      password: actForm.password,
+    })
+    ElMessage.success('激活成功，请用新密码登录')
+    // 回填账号与刚设的密码，商家只需再点一次登录
+    form.account = res.account
+    form.password = actForm.password
+    actForm.code = ''
+    actForm.password = ''
+    actForm.password2 = ''
+    step.value = 'login'
+    if (!res.merchantBound) ElMessage.warning('该账号还没绑定门店或农户，请联系运营补齐归属')
   } catch {
-    /* 错误提示已由 request 层处理 */
+    /* 40107 码不对 / 40108 已过期 / 40015 密码太弱，提示由 request 层给出 */
   } finally {
     loading.value = false
   }
@@ -64,6 +107,11 @@ function useDemo(account: string): void {
   form.account = account
   form.password = '123456'
 }
+
+/** P0 修复（2026-11-05）：演示账号/动态码提示只在本机出现。
+ * isMockMode（VITE_USE_MOCK）或开发服务器（npm run dev）时可见；
+ * 生产构建（vite build + 真实后端）彻底隐藏，不再公开「密码均为 123456」。 */
+const isDemoHintVisible = isMockMode || import.meta.env.DEV
 
 /* 品牌叙事区数据：公开接口取库内真实数量，取不到时回落到演示值 */
 const brandStats = ref([
@@ -157,14 +205,64 @@ const brandPoints = ['全国快递 · 接单即发货', '分账参数三层可�
             </el-button>
           </el-form>
 
-          <div class="demo">
+          <div class="activate-entry">
+            第一次使用？拿到运营转交的激活码后，
+            <el-button link type="primary" @click="step = 'activate'">在这里激活账号</el-button>
+          </div>
+
+          <div v-if="isDemoHintVisible" class="demo">
             <div class="demo-title">演示账号 <span>{{ isMockMode ? '本地 Mock 数据' : '真实后端' }} · 密码均为 123456</span></div>
             <div class="demo-list">
               <el-tag class="tag" @click="useDemo('superadmin')">superadmin · 超管（含 MFA）</el-tag>
               <!-- 商家端：登录后进「经营工作台」，数据域只剩这家店 -->
-              <el-tag class="tag" type="success" @click="useDemo('merchant9')">merchant9 · 商家（鲜果园·麓山店）</el-tag>
+              <el-tag class="tag" type="success" @click="useDemo('merchant1')">merchant1 · 商家（李大哥家庭农场·社区直供点）</el-tag>
             </div>
           </div>
+        </template>
+
+        <template v-else-if="step === 'activate'">
+          <div class="welcome">
+            <div class="t">激活账号</div>
+            <div class="sub">审核通过后系统已为这家店开通工号，凭运营转交的激活码设置密码</div>
+          </div>
+
+          <div class="activate-tip">
+            <el-icon><Key /></el-icon>
+            激活码只能用一次且有过期时间；设置成功后请用新密码登录，忘记口令请找运营重置
+          </div>
+
+          <el-form :model="actForm" label-position="top" @keyup.enter="onActivate">
+            <el-form-item label="登录账号">
+              <el-input v-model="actForm.account" size="large" clearable placeholder="运营告知的工号">
+                <template #prefix><el-icon><User /></el-icon></template>
+              </el-input>
+            </el-form-item>
+            <el-form-item label="激活码">
+              <el-input v-model="actForm.code" size="large" clearable placeholder="如：a1b2c3d4e5f6g7h8i9j0k1l2">
+                <template #prefix><el-icon><Key /></el-icon></template>
+              </el-input>
+            </el-form-item>
+            <el-form-item label="新密码">
+              <el-input
+                v-model="actForm.password"
+                type="password"
+                size="large"
+                show-password
+                placeholder="≥8 位，同时包含字母与数字"
+              >
+                <template #prefix><el-icon><Lock /></el-icon></template>
+              </el-input>
+            </el-form-item>
+            <el-form-item label="确认新密码">
+              <el-input v-model="actForm.password2" type="password" size="large" show-password placeholder="再输一遍，避免手滑">
+                <template #prefix><el-icon><Lock /></el-icon></template>
+              </el-input>
+            </el-form-item>
+            <el-button type="primary" size="large" class="submit" :loading="loading" @click="onActivate">
+              激活并设密码
+            </el-button>
+            <el-button text class="back" @click="step = 'login'">返回账号登录</el-button>
+          </el-form>
         </template>
 
         <template v-else>
@@ -418,6 +516,26 @@ const brandPoints = ['全国快递 · 接单即发货', '分账参数三层可�
   background: var(--amber-100);
   color: var(--amber-700);
   font-size: 12px;
+}
+
+.activate-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  background: var(--green-100);
+  color: var(--green-700);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.activate-entry {
+  margin-top: 14px;
+  font-size: 12px;
+  color: var(--ink-3);
+  text-align: center;
 }
 
 .demo {

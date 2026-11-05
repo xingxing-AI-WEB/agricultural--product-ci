@@ -117,7 +117,7 @@
           <switch
             class="fc-sw"
             checked="{{careListVisible}}"
-            color="#4F6B58"
+            color="#2F5C46"
             bindchange="onCareVisibleChange"
           />
         </view>

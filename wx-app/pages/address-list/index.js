@@ -75,7 +75,7 @@ Page({
     wx.showModal({
       title: '删除地址',
       content: '确定删除该收货地址吗？',
-      confirmColor: '#D64541',
+      confirmColor: '#C44B3B',
       success: function (res) {
         if (!res.confirm) return;
         api.deleteAddress({ addressId: id }).then(function () {

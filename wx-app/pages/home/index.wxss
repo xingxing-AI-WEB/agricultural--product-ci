@@ -118,7 +118,7 @@
 
 .bar-in {
   height: 100%;
-  background: #FFFFFF;
+  background: #FFFDF6;
   /* 视频每秒刷新几次进度，给个短过渡让进度条走得像「流」而不是「跳」 */
   transition: width 0.2s linear;
 }
@@ -214,7 +214,7 @@
 .clear-hint {
   position: absolute;
   right: 28rpx;
-  bottom: calc(env(safe-area-inset-bottom) + 296rpx);
+  bottom: calc(env(safe-area-inset-bottom) + 170rpx);
   z-index: 4;
   display: flex;
   align-items: center;
@@ -238,39 +238,23 @@
   to   { opacity: 1; transform: none; }
 }
 
-/* ---------------- 底部进度条 ---------------- */
-
+/* ---------------- 播放进度条（视频态，story-body 流内顶部） ----------------
+ * 1105 反馈「视频时下面内容会上浮」的根因：进度条原来是 absolute 浮在
+ *   bottom: 安全区 + 232rpx，压住了关爱按钮，只好再把 story-body 的
+ *   padding-bottom 从 170rpx 抬到 320rpx —— 于是整叠内容比图片态高出一截。
+ *   现在进度条回到 story-body 的**第一个流内子元素**：块底边锚定不变，
+ *   顶部多出来的高度只向上长，名字/关爱/便签/入口条位置一条都不动。
+ */
 .pbar {
-  position: absolute;
-  left: 0;
-  right: 0;
-  /* 让开底部两个按钮（按钮顶边约 208rpx + 安全区） */
-  bottom: calc(env(safe-area-inset-bottom) + 232rpx);
-  z-index: 4;
-  padding: 0 28rpx;
+  padding: 0;
+  margin-bottom: 6rpx;
   opacity: 1;
-  /* 进度条淡出 + 清屏时下移到屏幕底部，用同一段过渡，避免位置突跳 */
-  transition: opacity 0.26s ease, bottom 0.26s ease;
+  transition: opacity 0.26s ease;
 }
 
 .chrome-off .pbar {
   opacity: 0;
   pointer-events: none;
-}
-
-/* 清屏态：按钮区已隐藏，把进度条放到底边，留一条细线就够 */
-.clearing .pbar {
-  bottom: 20rpx;
-  opacity: 1;
-  pointer-events: auto;
-}
-
-/* 清屏态不显示时间文字（文字层要全部隐藏） */
-.clearing .pbar-time {
-  opacity: 0;
-  height: 0;
-  margin: 0;
-  overflow: hidden;
 }
 
 .pbar-time {
@@ -286,7 +270,7 @@
 }
 
 .pbar-cur {
-  color: #FFFFFF;
+  color: #FFFDF6;
 }
 
 .pbar-sep {
@@ -317,7 +301,7 @@
   top: 0;
   height: 100%;
   border-radius: 2rpx;
-  background: #FFFFFF;
+  background: #FFFDF6;
 }
 
 .pbar-dot {
@@ -328,7 +312,7 @@
   margin-top: -9rpx;
   margin-left: -9rpx;
   border-radius: 50%;
-  background: #FFFFFF;
+  background: #FFFDF6;
   box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.45);
 }
 
@@ -368,9 +352,9 @@
   left: 0;
   right: 0;
   bottom: 0;
-  /* 1104 会议：按钮区已下沉二级页，这里只需让开进度条热区 + 自定义 TabBar。
-     170rpx = 进度条热区 88 + 时间行 28 + 余量。 */
-  padding: 0 40rpx calc(env(safe-area-inset-bottom) + 170rpx);
+  /* 只需让开浮动的自定义 TabBar；进度条已在流内，不再额外留带。
+     图片态与视频态用同一个底边距 —— 切视频时内容不再「上浮」。 */
+  padding: 0 40rpx calc(env(safe-area-inset-bottom) + 150rpx);
   z-index: 3;
 }
 
@@ -396,7 +380,9 @@
   width: 44rpx;
   height: 44rpx;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.82);
+  background: rgba(255, 253, 246, 0.82);
+  border: 2rpx dashed rgba(255, 253, 246, 0.72);
+  box-shadow: 0 0 0 4rpx rgba(255, 253, 246, 0.14);
   flex: 0 0 auto;
 }
 
@@ -406,18 +392,135 @@
   text-shadow: 0 2rpx 10rpx rgba(0, 0, 0, 0.4);
 }
 
-/* 「看 TA 的故事」轻入口（一级页 → 二级页的唯一提示） */
-.story-more {
+/* 轻商城便签：像贴/钉在故事照片上的一张纸 */
+.shop-slip {
+  position: relative;
+  margin-top: 24rpx;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 20rpx 22rpx;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  border-radius: 14rpx;
+  box-shadow: 0 6rpx 0 rgba(20, 18, 14, 0.28);
+  transform: rotate(-0.6deg);
+}
+
+.slip-tape {
+  position: absolute;
+  top: -12rpx;
+  left: 50%;
+  margin-left: -46rpx;
+  width: 92rpx;
+  height: 22rpx;
+  background: rgba(217, 168, 63, 0.6);
+  transform: rotate(-2deg);
+}
+
+.slip-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.slip-t {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #3B3226;
+  letter-spacing: 2rpx;
+}
+
+.slip-d {
+  margin-top: 4rpx;
+  font-size: 20rpx;
+  color: #A79A84;
+}
+
+.slip-side {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  flex: 0 0 auto;
+}
+
+.slip-price {
+  color: #C9642F;
+  font-family: "Noto Serif SC", "Songti SC", serif;
+  font-weight: 700;
+}
+
+.slip-cur {
+  font-size: 20rpx;
+}
+
+.slip-num {
+  font-size: 34rpx;
+}
+
+.slip-up {
+  font-size: 18rpx;
+  color: #B55627;
+  margin-left: 2rpx;
+}
+
+.slip-go {
+  display: flex;
+  align-items: center;
+  gap: 2rpx;
+  font-size: 20rpx;
+  color: #2F5C46;
+  background: #DDE9DA;
+  border: 1rpx dashed rgba(47, 92, 70, 0.3);
+  border-radius: 6rpx;
+  padding: 6rpx 10rpx;
+}
+
+.slip-go-ic {
+  width: 18rpx;
+  height: 18rpx;
+}
+
+/* 一级页三个出口：看故事 / 卖货 / 逛集市（1105 反馈：卖货夹在中间） */
+.story-links {
   margin-top: 20rpx;
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.story-more,
+.story-sell,
+.story-market {
   display: inline-flex;
   align-items: center;
   gap: 6rpx;
-  font-size: 24rpx;
+  font-size: 22rpx;
   color: rgba(255, 255, 255, 0.86);
   background: rgba(255, 255, 255, 0.12);
   border: 1rpx solid rgba(255, 255, 255, 0.22);
-  border-radius: 999rpx;
-  padding: 8rpx 22rpx;
+  border-radius: 12rpx;
+  padding: 8rpx 16rpx;
+  white-space: nowrap;
+}
+
+.story-sell {
+  border-color: rgba(217, 168, 63, 0.6);
+  color: rgba(255, 253, 246, 0.95);
+}
+
+.story-sell-ic {
+  width: 22rpx;
+  height: 22rpx;
+}
+
+.story-market {
+  border-style: dashed;
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+.story-market-ic {
+  width: 22rpx;
+  height: 22rpx;
 }
 
 .story-more-arw {
@@ -427,7 +530,7 @@
 
 /* ---------------- 曝光卡（E 批次：故事流穿插的运营卡） ----------------
    与故事卡同一套全屏底图 + 渐变遮罩，文案区换运营口吻；
-   暖金 #C9A24B 是爱心值专属色，这里用主色系（松烟灰绿）不做竞争强调。 */
+   暖金 #D9A83F 是爱心值专属色，这里用主色系（松烟灰绿）不做竞争强调。 */
 
 .ex-chip {
   display: inline-block;
@@ -445,7 +548,7 @@
   font-size: 46rpx;
   font-weight: 600;
   line-height: 1.5;
-  color: #FFFFFF;
+  color: #FFFDF6;
   text-shadow: 0 2rpx 16rpx rgba(0, 0, 0, 0.45);
 }
 
@@ -456,8 +559,8 @@
   gap: 8rpx;
   font-size: 26rpx;
   color: rgba(255, 255, 255, 0.95);
-  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
-  box-shadow: 0 8rpx 24rpx rgba(38, 56, 46, 0.26);
+  background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 58%, #234535 100%);
+  box-shadow: 0 8rpx 24rpx rgba(35, 69, 53, 0.26);
   border-radius: 999rpx;
   padding: 14rpx 32rpx;
 }
@@ -549,9 +652,9 @@
   align-items: center;
   gap: 8rpx;
   padding: 10rpx 22rpx;
-  border-radius: 999rpx;
-  background: rgba(46, 107, 74, 0.88);
-  border: 1rpx solid rgba(255, 255, 255, 0.32);
+  border-radius: 12rpx;
+  background: rgba(47, 92, 70, 0.9);
+  border: 1rpx dashed rgba(255, 253, 246, 0.4);
   position: relative;
   flex: 0 0 auto;
 }
@@ -562,13 +665,13 @@
 }
 .care-t {
   font-size: 22rpx;
-  color: #FFFFFF;
+  color: #FFFDF6;
   line-height: 1.2;
 }
 /* 已关爱态：转为暖橙描边胶囊，弱化可点感 */
 .care.care-on {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(232, 131, 58, 0.75);
+  background: rgba(255, 253, 246, 0.12);
+  border-color: rgba(217, 120, 56, 0.75);
 }
 .care.care-on .care-t {
   color: #F5B98A;
@@ -657,7 +760,7 @@
   width: 16rpx;
   height: 16rpx;
   border-radius: 50%;
-  background: linear-gradient(135deg, #F9E7BC 0%, #DFB678 100%);
+  background: linear-gradient(135deg, #F8EBCB 0%, #E2B44E 100%);
   color: #6B4A12;
   font-size: 10rpx;
   line-height: 16rpx;
@@ -712,7 +815,7 @@
 .sheet {
   width: 100%;
   max-height: 66vh;
-  background: #F6F2E9;
+  background: #FBF6E8;
   border-radius: 28rpx 28rpx 0 0;
   padding: 34rpx 34rpx calc(env(safe-area-inset-bottom) + 30rpx);
   display: flex;
@@ -729,12 +832,12 @@
 .sheet-t {
   font-size: 32rpx;
   font-weight: 600;
-  color: #26231E;
+  color: #3B3226;
 }
 
 .sheet-sub {
   font-size: 22rpx;
-  color: #A8A294;
+  color: #A79A84;
 }
 
 .sheet-list {
@@ -747,7 +850,7 @@
   align-items: center;
   gap: 18rpx;
   padding: 18rpx 0;
-  border-bottom: 1rpx solid rgba(38, 35, 30, 0.06);
+  border-bottom: 1rpx solid rgba(59, 50, 38, 0.06);
 }
 
 .carer-lg {
@@ -763,12 +866,12 @@
 .sheet-nm {
   flex: 1;
   font-size: 26rpx;
-  color: #26231E;
+  color: #3B3226;
 }
 
 .sheet-me {
   font-size: 18rpx;
-  color: #4F6B58;
+  color: #2F5C46;
   border: 1rpx solid rgba(79, 107, 88, 0.4);
   border-radius: 6rpx;
   padding: 2rpx 10rpx;
@@ -776,20 +879,20 @@
 
 .sheet-tm {
   font-size: 20rpx;
-  color: #A8A294;
+  color: #A79A84;
 }
 
 .sheet-empty {
   padding: 48rpx 0;
   text-align: center;
   font-size: 24rpx;
-  color: #A8A294;
+  color: #A79A84;
 }
 
 .sheet-note {
   margin-top: 18rpx;
   font-size: 20rpx;
-  color: #A8A294;
+  color: #A79A84;
   text-align: center;
 }
 
@@ -807,7 +910,7 @@
   z-index: 90;
   padding: 18rpx 28rpx;
   border-radius: 20rpx;
-  background: rgba(38, 35, 30, 0.86);
+  background: rgba(59, 50, 38, 0.86);
   border: 2rpx solid rgba(185, 210, 198, 0.38);
   box-shadow: 0 6rpx 24rpx rgba(0, 0, 0, 0.28);
 }
@@ -820,34 +923,37 @@
   text-align: center;
 }
 
-/* ---------------- 我有货要卖（1104 会议：填报入口置于首页显眼位置） ---------------- */
-.sell-row {
+/* ---------------- 分享爱（一级页顶部安全区） ----------------
+ * 必须是 <button open-type="share">：小程序不允许代码唤起分享面板。
+ * button 自带白底圆角和 ::after 边框，全部擦掉后长得和其它胶囊一致。
+ */
+.share-row {
   margin-top: 14rpx;
   display: flex;
   justify-content: flex-end;
 }
-.sell-btn {
+.share-chip {
   display: inline-flex;
   align-items: center;
   gap: 8rpx;
-  font-size: 22rpx;
-  color: rgba(255, 255, 255, 0.95);
-  background: rgba(79, 107, 88, 0.66);
-  border: 1rpx solid rgba(255, 255, 255, 0.28);
-  border-radius: 999rpx;
+  margin: 0;
   padding: 8rpx 20rpx;
+  font-size: 22rpx;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.95);
+  background: rgba(201, 100, 47, 0.5);
+  border: 1rpx solid rgba(255, 255, 255, 0.3);
+  border-radius: 999rpx;
   text-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.3);
 }
-.sell-btn-hover {
+.share-chip::after {
+  border: none;
+}
+.share-chip-hover {
   opacity: 0.82;
 }
-.sell-ic {
+.share-ic {
   width: 24rpx;
   height: 24rpx;
-  flex: 0 0 auto;
-}
-.sell-arw {
-  width: 20rpx;
-  height: 20rpx;
   flex: 0 0 auto;
 }

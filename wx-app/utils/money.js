@@ -10,18 +10,6 @@ function fen2yuan(fen, digits) {
   return (n / 100).toFixed(d);
 }
 
-/** 元 → 分（四舍五入到整数分） */
-function yuan2fen(yuan) {
-  return Math.round((Number(yuan) || 0) * 100);
-}
-
-/** 分 → 展示价（默认带 ¥ 符号） */
-function formatPrice(fen, options) {
-  const opt = options || {};
-  const symbol = opt.symbol === false ? '' : '¥';
-  return symbol + fen2yuan(fen);
-}
-
 /** 分 → 万元展示（平台数据条：128 万） */
 function fen2wan(fen) {
   const wan = (Number(fen) || 0) / 100 / 10000;
@@ -40,8 +28,6 @@ function groupInt(n) {
 
 module.exports = {
   fen2yuan,
-  yuan2fen,
-  formatPrice,
   fen2wan,
   groupInt,
 };

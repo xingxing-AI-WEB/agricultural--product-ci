@@ -19,17 +19,26 @@
   </view>
 
   <block wx:else>
-    <!-- 头部：点亮进度 -->
-    <view class="mw-hero">
-      <view class="mw-hero-n serif">{{grantedCount}}<text class="mw-hero-total"> / {{totalCount}}</text></view>
-      <view class="mw-hero-t">已点亮 · 每一枚勋章都是一次真实的善意</view>
-      <view class="mw-hero-tip">最近点亮的一枚会出现在头像角标上</view>
-      <view class="mw-hero-btn {{savingCard ? 'busy' : ''}}" bindtap="onShareCard">
+    <!-- 集章册封面：进度 + 红印章落款 + 保存勋章卡 -->
+    <view class="mw-cover">
+      <view class="mw-tape mw-tape-1"></view>
+      <view class="mw-tape mw-tape-2"></view>
+      <view class="mw-seal">
+        <view class="mw-seal-n serif">{{litPercent}}%</view>
+        <view class="mw-seal-t">已集齐</view>
+      </view>
+      <view class="mw-cover-k serif">我的集章册</view>
+      <view class="mw-cover-n serif">{{grantedCount}}<text class="mw-cover-unit"> / {{totalCount}} 枚已点亮</text></view>
+      <view class="mw-cover-track">
+        <view class="mw-cover-fill" style="width:{{litPercent}}%"></view>
+      </view>
+      <view class="mw-cover-d">每一枚都来自真实行为：首单、分享、关爱与捐赠。</view>
+      <view class="mw-cover-btn {{savingCard ? 'busy' : ''}}" bindtap="onShareCard">
         {{savingCard ? '生成中…' : '保存勋章卡'}}
       </view>
     </view>
 
-    <!-- 三组 Tab（爱心用户 / 爱心推销员 / 残友创业者） -->
+    <!-- 三组 Tab（爱心用户 / 爱心推销员 / 残友创业者）：和纸胶带条 -->
     <view class="mw-tabs">
       <view
         wx:for="{{groups}}"
@@ -43,7 +52,7 @@
       </view>
     </view>
 
-    <!-- 勋章格（wx:for 与 wx:if 分层写法：渲染引擎与真机行为一致，均为官方推荐） -->
+    <!-- 勋章格：集章册的方格纸，点亮的是盖上去的章 -->
     <block wx:for="{{groups}}" wx:key="group">
       <block wx:if="{{item.group === activeGroup}}">
         <view class="mw-grid">
@@ -51,16 +60,17 @@
             wx:for="{{item.medals}}"
             wx:for-item="m"
             wx:key="code"
-            class="mw-cell {{m.granted ? 'lit' : ''}}"
+            class="mw-cell {{m.granted ? 'lit' : ''}} {{m.locked ? 'soon' : ''}}"
             data-medal="{{m}}"
             bindtap="onMedalTap"
           >
-            <view class="mw-cell-ic">
+            <view class="mw-cell-ring">
               <view class="ic {{m.iconClass}} mw-ic"></view>
-              <view wx:if="{{m.granted}}" class="mw-cell-glow"></view>
             </view>
             <view class="mw-cell-nm">{{m.name}}</view>
-            <view class="mw-cell-st {{m.granted ? 'ok' : (m.active ? 'todo' : 'soon')}}">{{m.lockText}}</view>
+            <view class="mw-cell-st {{m.granted ? 'ok' : (m.active ? 'todo' : 'soon')}}">
+              {{m.granted ? '已点亮' : m.lockText}}
+            </view>
             <view wx:if="{{m.percentText}}" class="mw-cell-pct">{{m.percentText}}</view>
           </view>
         </view>

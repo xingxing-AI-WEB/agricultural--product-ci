@@ -77,10 +77,27 @@ TOKEN_RE = re.compile(
 ATTR_RE = re.compile(r'([\w:.\-]+)(?:\s*=\s*"([^"]*)")?')
 
 # 无连字符的自定义组件不会被 `a-b` 规则识别，显式登记
-COMPONENT_NAMES = {'nav-bar', 'goods-card', 'goods-row', 'stepper', 'empty', 'sec-title', 'shop-card'}
+COMPONENT_NAMES = {'nav-bar', 'goods-card', 'goods-row', 'stepper', 'empty', 'sec-title'}
 
-# 与 config/index.js 的 config.SHOP_TYPE_LABEL 保持一致
-_SHOP_TYPE_LABEL = {1: '社区水果店', 2: '便利店', 3: '农场直供点', 4: '直供服务点'}
+# components/ 目录里的组件一律纳入：之前只靠上面这份手写清单，
+# 新增组件的标签会被当成未知 HTML 标签（样式有、结构没有），
+# 预览「全部通过」但组件其实是空壳 —— 和 _component_css_parts 踩的是同一个坑。
+for _c in sorted(os.listdir(os.path.join(ROOT, 'components'))) if os.path.isdir(os.path.join(ROOT, 'components')) else []:
+    if os.path.exists(os.path.join(ROOT, 'components', _c, 'index.wxml')):
+        COMPONENT_NAMES.add(_c)
+
+# <template name="x"> 定义表：WXML 的模板是「先注册后使用」，
+# 引擎必须在渲染前把页面/组件里所有定义收进来（cert-reveal 用一份证书版式
+# 填上下两个对折半页，不收模板的话预览里那两半是空的，动效等于没核对）。
+TEMPLATES = {}
+
+
+def collect_templates(tree):
+    for node in tree.get('children', []):
+        if node['tag'] == 'template' and 'name' in node['attrs']:
+            TEMPLATES[_strip_bind(node['attrs']['name'])] = node
+        collect_templates(node)
+    return tree
 
 
 def _num(v):
@@ -344,7 +361,7 @@ def load_component(name):
     if not os.path.exists(path):
         path = os.path.join(ROOT, 'custom-tab-bar', 'index.wxml')
     with open(path, encoding='utf-8') as f:
-        COMPONENTS[name] = parse(f.read())
+        COMPONENTS[name] = collect_templates(parse(f.read()))
     return COMPONENTS[name]
 
 
@@ -368,6 +385,13 @@ def render_nodes(nodes, ctx, slots=None):
             continue
 
         attrs = node['attrs']
+
+        # <template name> 只注册不输出；<template is data> 展开成片段
+        if tag == 'template':
+            if 'is' in attrs:
+                out.append(render_template(attrs, ctx, slots))
+            i += 1
+            continue
 
         # wx:if / wx:elif / wx:else
         if 'wx:if' in attrs:
@@ -404,6 +428,61 @@ def render_nodes(nodes, ctx, slots=None):
 def _strip_bind(v):
     m = BIND_RE.search(v)
     return m.group(1) if m else v
+
+
+def _split_top_commas(s):
+    """按顶层逗号切分，跳过引号与嵌套括号（模板 data 里常见嵌套对象）"""
+    parts, cur, depth, quote = [], '', 0, None
+    for ch in s:
+        if quote:
+            cur += ch
+            if ch == quote:
+                quote = None
+            continue
+        if ch in '"\'':
+            quote = ch
+            cur += ch
+            continue
+        if ch in '{[(':
+            depth += 1
+        elif ch in '}])':
+            depth -= 1
+        if ch == ',' and depth == 0:
+            parts.append(cur)
+            cur = ''
+        else:
+            cur += ch
+    if cur.strip():
+        parts.append(cur)
+    return parts
+
+
+def render_template(attrs, ctx, slots):
+    """<template is="x" data="{{a: a, b: obj.b}}" />：data 是对象字面量，逐项求值后作为模板作用域"""
+    name = _strip_bind(attrs['is'])
+    tpl = TEMPLATES.get(name)
+    if tpl is None:
+        if DEBUG:
+            print(f'[template FAIL] 未找到模板 {name!r}', file=sys.stderr)
+        return ''
+    raw = _strip_bind(attrs.get('data', '') or '')
+    sub = {}
+    for pair in _split_top_commas(raw):
+        if ':' not in pair:
+            continue
+        k, v = pair.split(':', 1)
+        k = k.strip().strip('"\'')
+        v = v.strip()
+        if not k:
+            continue
+        try:
+            sub[k] = eval_expr(v, ctx)
+        except Exception as ex:
+            if DEBUG:
+                print(f'[template data FAIL] {name}:{k} = {v!r} -> {ex}', file=sys.stderr)
+            sub[k] = ''
+    return render_nodes(tpl['children'], wrap_ctx(sub), slots)
+
 
 
 def expand_iteration(node, ctx, slots):
@@ -560,29 +639,13 @@ def render_component(tag, node, ctx):
         sub['soldOut'] = isinstance(g.get('stock'), (int, float)) and g['stock'] <= 0
     if tag == 'goods-card' and isinstance(g, dict):
         sub['tag'] = g.get('tag', '')
-    # shop-card（M2）：派生字段全在组件 observers 里算，预览引擎不跑 observers，
-    # 必须在 Python 侧复刻一份，否则门店卡片会渲染成空壳 —— 而门店列表正是
-    # 社区电商的核心页面，这个盲区必须堵上。
-    if tag == 'shop-card':
-        s = sub.get('shop') or {}
-        if not isinstance(s, dict):
-            s = {}
-        can_delivery = bool(_num(s.get('deliveryEnabled')))
-        if can_delivery:
-            free = _num(s.get('freeDeliveryFen'))
-            fee = _num(s.get('deliveryFeeFen'))
-            sub['feeText'] = ('满 %.2f 包邮' % (free / 100)) if free > 0 else ('快递 ¥%.2f' % (fee / 100))
-        else:
-            sub['feeText'] = ''
-        sub['canDelivery'] = can_delivery
-        sub['typeLabel'] = s.get('shopTypeLabel') or _SHOP_TYPE_LABEL.get(s.get('shopType'), '门店')
-        sub['distanceText'] = s.get('distanceText', '')
-        tier = s.get('tier') if isinstance(s.get('tier'), int) else -1
-        sub['tierClass'] = 't0' if tier == 0 else ('t1' if tier == 1 else 't2')
-        sub['tierLabel'] = s.get('tierLabel', '')
-        sub['showTier'] = tier in (0, 1)
-        sub['scoreText'] = ('%.1f' % float(s['score'])) if s.get('score') else '5.0'
-        sub['soldText'] = ('已售 %s' % s['soldCount']) if s.get('soldCount') else ''
+    # cert-reveal：无头像时用昵称首字兜底，真机在组件 observers 里算，
+    # 预览引擎不跑 observers —— 不补这一步证书上的头像就是空的
+    if tag == 'cert-reveal':
+        c = sub.get('cert')
+        c = c if isinstance(c, dict) else {}
+        nm = str(c.get('holderName') or '').strip()
+        sub['initial'] = nm[:1] if nm else '爱'
     # 数值型 props 归一（WXML 里 `min="1"` 这种字面量会解析成字符串）
     for k in ('value', 'min', 'max'):
         v = sub.get(k)
@@ -638,6 +701,7 @@ for _f in D['FARMERS']:
         'disabilityType': _f['disabilityType'], 'businessType': _f['businessType'],
         'story': _f['story'], 'coverImage': _mine[0]['mainImage'],
         'goodsCount': len(_mine), 'minPriceFen': min(g['price'] for g in _mine),
+        'minPriceText': '%.2f' % (min(g['price'] for g in _mine) / 100),
         # 视频通道：种子农户还没有视频，与接口同口径给空串 / 0，封面回落到商品主图
         'videoUrl': _f.get('videoUrl', ''), 'videoPoster': _f.get('videoPoster') or _mine[0]['mainImage'],
         'videoDurationSec': _f.get('videoDurationSec', 0),
@@ -699,7 +763,7 @@ DETAIL_DATA = {
     'promotion': {'enabled': True, 'soldOut': False, 'reason': '',
                   'promoterRateText': '20%', 'promoterRateConfigured': True},
     'farmer': {'farmerId': 1, 'name': DETAIL['farmerName'], 'desc': '助残农户直供 · 收益直达农户', 'storyEntry': True},
-    'qty': 1, 'maxQty': 99, 'cartCount': 3,
+    'qty': 1, 'maxQty': 99,
 }
 
 # 售罄态：全部规格无货 → promotion.enabled=false + 原因，底部按钮改「已售罄」、顶部收起分享
@@ -765,14 +829,14 @@ PAGE_DATA = {
                     {'key': 'receive', 'name': '待收货', 'icon': 'truck'}, {'key': 'done', 'name': '已完成', 'icon': 'check-circle'},
                     {'key': 'all', 'name': '全部订单', 'icon': 'file-text'}],
         'functions': [
-            {'key': 'love', 'name': '我的爱心值', 'icon': 'star', 'bg': '#FDF6E3', 'color': 'gold'},
-            {'key': 'distribute', 'name': '我的小摊', 'icon': 'gift', 'bg': '#E4F1E9', 'color': 'green'},
-            {'key': 'message', 'name': '消息中心', 'icon': 'bell', 'bg': '#E8F1FB', 'color': 'green'},
-            {'key': 'address', 'name': '收货地址', 'icon': 'location', 'bg': '#E4F1E9', 'color': 'green'},
-            {'key': 'charity', 'name': '助残帮扶', 'icon': 'shield', 'bg': '#FBEEDD', 'color': 'green'},
-            {'key': 'lead', 'name': '我要供货', 'icon': 'info', 'bg': '#E4F1E9', 'color': 'green'},
-            {'key': 'help', 'name': '帮助与客服', 'icon': 'headset', 'bg': '#E8F1FB', 'color': 'green'},
-            {'key': 'about', 'name': '关于我们', 'icon': 'info', 'bg': '#EFE9DC', 'color': 'green'},
+            {'key': 'love', 'name': '我的爱心值', 'icon': 'star', 'bg': '#F8EBCB', 'color': 'gold'},
+            {'key': 'distribute', 'name': '我的小摊', 'icon': 'gift', 'bg': '#DDE9DA', 'color': 'green'},
+            {'key': 'message', 'name': '消息中心', 'icon': 'bell', 'bg': '#EFE7D3', 'color': 'green'},
+            {'key': 'address', 'name': '收货地址', 'icon': 'location', 'bg': '#DDE9DA', 'color': 'green'},
+            {'key': 'charity', 'name': '助残帮扶', 'icon': 'shield', 'bg': '#FAE6D2', 'color': 'green'},
+            {'key': 'lead', 'name': '我要供货', 'icon': 'info', 'bg': '#DDE9DA', 'color': 'green'},
+            {'key': 'help', 'name': '帮助与客服', 'icon': 'headset', 'bg': '#EFE7D3', 'color': 'green'},
+            {'key': 'about', 'name': '关于我们', 'icon': 'info', 'bg': '#F6EEDC', 'color': 'green'},
         ],
         'loveText': '756', 'loveLoaded': True, 'msgUnread': 3,
         'loading': False,
@@ -809,27 +873,6 @@ def _goods_card_fixture(g):
     out['soldOut'] = int(g.get('stock') or 0) <= 0
     return out
 
-
-_CART_ITEMS = []
-for _i, (_g, _qty) in enumerate(zip([D['GOODS'][0], D['GOODS'][1]], [2, 1])):
-    _b = _goods_card_fixture(_g)
-    _CART_ITEMS.append({
-        'cartId': 'c%d' % (_i + 1),
-        'goodsId': _b['goodsId'], 'skuId': _b['defaultSku']['skuId'],
-        'name': _b['name'], 'spec': _b['defaultSku']['spec'],
-        'price': _b['price'], 'priceText': _b['priceText'],
-        'image': _b['mainImage'], 'farmerName': _b['farmerName'],
-        'tag': _b['tag'], 'shopId': _b['shopId'],
-        'fulfillTypes': _g.get('fulfillTypes', []),
-        'qty': _qty, 'checked': True, 'invalid': False, 'priceChanged': False,
-    })
-PAGE_DATA['pages/cart/index'] = {
-    'loaded': True, 'manage': False, 'undoItem': None,
-    'list': _CART_ITEMS,
-    'totalText': f"{sum(i['price'] * i['qty'] for i in _CART_ITEMS) / 100:.2f}",
-    'selCount': len(_CART_ITEMS), 'cartCount': sum(i['qty'] for i in _CART_ITEMS),
-    'allChecked': True,
-}
 
 _CAT_KEY = 'veg'
 _CAT_GOODS = [g for g in D['GOODS'] if g.get('categoryKey') == _CAT_KEY][:3]
@@ -890,13 +933,13 @@ PAGE_DATA['pages/farmer-center/index'] = {
     ],
     'entries': [
         {'key': 'income', 'name': '收益账单', 'desc': '只读明细 · T+1 人工结算', 'icon': 'wallet',
-         'bg': '#E4F1E9', 'color': 'green', 'url': '/pages/farmer-income/index'},
+         'bg': '#DDE9DA', 'color': 'green', 'url': '/pages/farmer-income/index'},
         {'key': 'exposure', 'name': '曝光位推广', 'desc': '买故事流推荐位 · 按天/周/月',
-         'icon': 'star-gold', 'bg': '#FDF6E3', 'color': 'gold', 'url': '/pages/exposure-buy/index'},
+         'icon': 'star-gold', 'bg': '#F8EBCB', 'color': 'gold', 'url': '/pages/exposure-buy/index'},
         {'key': 'material', 'name': '材料访问记录', 'desc': '谁在何时查看了我的认证材料', 'icon': 'shield-check',
-         'bg': '#E8F1FB', 'color': 'green', 'url': '/pages/farmer-material-log/index'},
+         'bg': '#EFE7D3', 'color': 'green', 'url': '/pages/farmer-material-log/index'},
         {'key': 'cert', 'name': '认证档案', 'desc': '资料、审核状态与合规说明', 'icon': 'file-text',
-         'bg': '#FBEEDD', 'color': 'green', 'url': '/pages/farmer-apply/index'},
+         'bg': '#FAE6D2', 'color': 'green', 'url': '/pages/farmer-apply/index'},
     ],
 }
 
@@ -1156,77 +1199,6 @@ def load_shops():
 
 
 SHOPS = load_shops()
-
-_SHOP = dict(SHOPS[0]) if SHOPS else {
-    'shopId': 1, 'name': '鲜果园·麓山店', 'shopType': 1, 'deliveryEnabled': 1,
-    'deliveryFeeFen': 300, 'freeDeliveryFen': 4900,
-}
-
-# 门店列表页已下线（原型 v2 不做主动找货），这里保留 shop-detail 的数据：
-# 「她的店」页面仍然复用门店卡片与快递信息。
-PAGE_DATA['pages/shop-detail/index'] = {
-    'loading': False, 'failed': False,
-    # 该页把 shop 摊平成同级字段（wxml 直接读 canDelivery / hoursText ...），不是 shop.xxx
-    'typeLabel': _SHOP_TYPE_LABEL.get(1, '门店'),
-    'canDelivery': True,
-    'deliveryFeeText': '满 ¥49.00 包邮',
-    'hoursText': '07:00-22:00', 'scoreText': '4.8', 'soldText': '已售 320', 'goodsCount': 4,
-    'address': '岳麓区麓山南路 168 号', 'distanceText': '480m', 'tierLabel': '1km 内',
-    'shop': dict(_SHOP, distanceText='480m', tier=0, tierLabel='1km 内',
-                 score=4.8, soldCount=320, intro='门店自营水果，当天采摘当日达'),
-    'goods': [dict(GOODS_BRIEF[0], priceText='29.90', origin='江西赣州'),
-              dict(GOODS_BRIEF[1], priceText='24.90', origin='海南三亚')],
-}
-
-
-def _distance_m(lng1, lat1, lng2, lat2):
-    r = 6371000.0
-    dlat = math.radians(lat2 - lat1)
-    dlng = math.radians(lng2 - lng1)
-    a = (math.sin(dlat / 2) ** 2
-         + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlng / 2) ** 2)
-    return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
-
-
-def _shop_fixture(s, lng=112.948, lat=28.171):
-    """与 server 的 shopView 对齐：距离、tier(0 基)、类型文案、包邮门槛。"""
-    d = _distance_m(lng, lat, float(s['lng']), float(s['lat']))
-    tier = 0 if d <= 1000 else (1 if d <= 2000 else 2)
-    return dict(
-        s,
-        shopTypeLabel=_SHOP_TYPE_LABEL.get(s.get('shopType'), '门店'),
-        deliveryEnabled=1 if int(s.get('deliveryEnabled') or 0) == 1 else 0,
-        deliveryFeeFen=int(s.get('deliveryFeeFen') or 300),
-        freeDeliveryFen=int(s.get('freeDeliveryFen') or 4900),
-        score=s.get('score') or 5.0,
-        soldCount=s.get('soldCount') or 320,
-        distanceM=round(d), distanceText=('%.0fm' % d) if d < 1000 else ('%.1fkm' % (d / 1000)),
-        tier=tier, tierLabel=('1km 内', '1-2km', '2km 外')[tier],
-    )
-
-
-_SHOP_LIST = [_shop_fixture(s) for s in SHOPS
-              if int(s.get('status') or 0) == 1
-              and int(s.get('deliveryEnabled') or 0) == 1
-              and _distance_m(112.948, 28.171, float(s['lng']), float(s['lat'])) <= 2000]
-PAGE_DATA['pages/shop-list/index'] = {
-    'title': '周边门店',
-    'locSource': 'wx', 'locText': '已按你的位置推荐 · 长沙·岳麓区', 'locDenied': False,
-    'tiers': [
-        {'key': '', 'name': '全部', 'count': len(_SHOP_LIST)},
-        {'key': '0', 'name': '1km内', 'count': len([s for s in _SHOP_LIST if s['tier'] == 0])},
-        {'key': '1', 'name': '1-2km', 'count': len([s for s in _SHOP_LIST if s['tier'] == 1])},
-    ],
-    'tier': '',
-    'types': [
-        {'shopType': '', 'name': '全部'}, {'shopType': 1, 'name': '水果店'},
-        {'shopType': 2, 'name': '便利店'}, {'shopType': 3, 'name': '农场直供'},
-        {'shopType': 4, 'name': '自提点'},
-    ],
-    'shopType': '', 'keyword': '', 'radiusM': 2000,
-    'shops': _SHOP_LIST, 'loading': False, 'failed': False,
-    'firstLoading': False, 'total': len(_SHOP_LIST),
-}
 
 # 结算页：配送方式（批次 4：唯一选项 = 全国快递）
 # 字段名严格对齐 pages/order-confirm/index.wxml 里用到的 isCommunity / fulfillOptions /
@@ -1504,11 +1476,12 @@ PAGE_DATA['pages/love-donate-done/index'] = dict(
         'result': {
             'donationNo': 'DN20261028000002', 'loveAmount': 50,
             'loveAmountText': '50', 'amountFen': 500, 'amountText': '5.00',
-            'loveRate': 10,
+            'loveRate': 10, 'targetFarmerId': 7, 'targetName': '周叔养蜂场',
         },
         'list': [{'donationNo': 'DN20261028000002', 'loveAmount': 50,
                   'loveAmountText': '50', 'amountFen': 500, 'amountText': '5.00',
-                  'loveRate': 10, 'createTime': '2026-10-28 10:08:00'},
+                  'loveRate': 10, 'createTime': '2026-10-28 10:08:00',
+                  'targetFarmerId': 7, 'targetName': '周叔养蜂场'},
                  {'donationNo': 'DN20261028000001', 'loveAmount': 20,
                   'loveAmountText': '20', 'amountFen': 200, 'amountText': '2.00',
                   'loveRate': 10, 'createTime': '2026-10-28 09:12:00'}],
@@ -1517,6 +1490,27 @@ PAGE_DATA['pages/love-donate-done/index'] = dict(
 )
 
 # 余额不够最低捐赠额：输入区整块换成一句说明
+# 证书发放动效（1105 反馈 item 6）：捐成功当场展开证书，
+# 底板用受捐农户的照片（真机取该农户的视频封面），必须核对对折展开后的证书版式
+PAGE_DATA['pages/love-donate-cert/index'] = dict(
+    PAGE_DATA['pages/love-donate/index'],
+    revealShow=True,
+    revealCert={
+        'id': 3, 'certNo': 'CERT-2026-0003', 'holderName': '阿狸', 'initial': '阿',
+        'type': 1, 'typeText': '捐赠证书', 'title': '爱心捐赠 30.00 元 · 捐赠证书',
+        'issueTime': '2026-11-05 09:12:00', 'issueDate': '2026-11-05',
+        'status': 1, 'statusText': '有效',
+        'photo': '/assets/images/goods-honey.jpg', 'avatar': '',
+        'amountText': '30.00', 'partnerSeq': 3, 'targetFarmerId': 7,
+        'targetName': '周叔养蜂场',
+        'copy': '你是第 3 位爱心伙伴，感谢你与乡善集携手，为「周叔养蜂场」捐赠 30.00 元',
+        'brand': {'name': '乡善集', 'logo': '/assets/images/launch-logo.png', 'slogan': '助残公益 · 乡村振兴'},
+    },
+    result=dict(PAGE_DATA['pages/love-donate/index'].get('result') or {},
+                certNo='CERT-2026-0003', loveAmountText='300', amountText='30.00',
+                donationNo='DON-20261105-0003', targetName='周叔养蜂场'),
+)
+
 PAGE_DATA['pages/love-donate-short/index'] = dict(
     PAGE_DATA['pages/love-donate/index'],
     **{
@@ -1610,7 +1604,7 @@ PAGE_DATA['pages/medal-wall/index'] = {
         ]},
     ],
     'activeGroup': 'user',
-    'grantedCount': 2, 'totalCount': 14,
+    'grantedCount': 2, 'totalCount': 14, 'litPercent': 14,
     'isFarmer': False, 'savingCard': False,
 }
 
@@ -1708,15 +1702,15 @@ PAGE_DATA['pages/message/index'] = {
         {'msgId': 1, 'key': 'order', 'type': 'order', 'title': '商家已发货',
          'content': '订单 20261011103812 已由中通快递揽收，运单号 ZT7852012345678，请注意查收。',
          'time': '10 分钟前', 'read': False,
-         'meta': {'icon': 'box', 'color': 'green', 'bg': '#E4F1E9'}},
+         'meta': {'icon': 'box', 'color': 'green', 'bg': '#DDE9DA'}},
         {'msgId': 2, 'key': 'fund', 'type': 'fund', 'title': '分销佣金已置失效',
          'content': '订单 20260928031122 退款，其 1 条分销佣金已置失效。',
          'time': '1 小时前', 'read': False,
-         'meta': {'icon': 'wallet', 'color': 'amber', 'bg': '#FBEEDD'}},
+         'meta': {'icon': 'wallet', 'color': 'amber', 'bg': '#FAE6D2'}},
         {'msgId': 3, 'key': 'cert', 'type': 'cert', 'title': '认证已通过',
          'content': '你的助残农户认证已通过审核，可在农户中心查看收益账单。',
          'time': '3 天前', 'read': True,
-         'meta': {'icon': 'shield', 'color': 'green', 'bg': '#E4F1E9'}},
+         'meta': {'icon': 'shield', 'color': 'green', 'bg': '#DDE9DA'}},
     ],
 }
 
@@ -1729,7 +1723,8 @@ PAGE_DATA['pages/farmer-story/index'] = {
                  '不用再托人代卖。',
         'authNote': '已通过助残农户实名认证',
     },
-    'incomeText': '12860.00',
+    'incomeText': '12,860',
+    'heroImage': GOODS_BRIEF[0]['mainImage'],
     'goods': [dict(GOODS_BRIEF[0], priceText='%.2f' % (GOODS_BRIEF[0]['price'] / 100))],
     # 谁关爱了他（农户主页版）：头卡里头像叠放 + 人数
     'careTotal': 9, 'carers': CARE_CARERS, 'carersHidden': False,
@@ -1847,9 +1842,8 @@ def _registered_pages():
 PAGE_LABELS = {
     'pages/launch/index': '启动页',
     'pages/home/index': '故事', 'pages/mine/index': '我的',
-    'pages/category/index': '分类', 'pages/cart/index': '购物车',
+    'pages/category/index': '分类',
     'pages/goods-list/index': '她的产品', 'pages/goods-detail/index': '商品详情',
-    'pages/shop-list/index': '门店列表', 'pages/shop-detail/index': '门店详情',
     'pages/search/index': '搜索',
     'pages/order-confirm/index': '确认订单', 'pages/pay-result/index': '支付成功·助农凭证',
     'pages/poster/index': '一起做公益',
@@ -1931,6 +1925,8 @@ EXTRA_STATES = [
      'pages/love-donate/index'),
     ('pages/love-donate-short/index', '爱心捐赠·不足起捐额',
      'pages/love-donate/index'),
+    ('pages/love-donate-cert/index', '证书发放动效',
+     'pages/love-donate/index'),
     # 时长页三态：申请结果卡（审核通过才扣减说明）、未开放锁定，默认态都渲染不到
     ('pages/love-duration-done/index', '公益时长·已申请',
      'pages/love-duration/index'),
@@ -1962,6 +1958,8 @@ SHORT_PAGE_OK = {
     'pages/cert-list/index': ('证书列表，两张卡', ['捐赠证书', '乡善集', 'CERT-2026-0001', '第 2 位爱心伙伴', '已作废']),
     # 勋章墙三种状态同框：已点亮 / 未达成 / 即将上线，稀缺度文案必须出现
     'pages/medal-wall/index': ('勋章墙三态同框', ['初遇暖阳', '仅 1.54% 拥有', '未达成', '即将上线', '保存勋章卡']),
+    # 启动页只有标题 + logo + 一句话，字节数天然少；三处文案必须都在
+    'pages/launch/index': ('启动页纯视觉，标题/按钮/口号', ['乡善集', '一起做公益', '汇聚乡村善意']),
 }
 
 
@@ -2036,7 +2034,7 @@ def build():
     frames = []
     for page, label in PAGES:
         wxml = open(os.path.join(ROOT, page + '.wxml'), encoding='utf-8').read()
-        tree = parse(wxml)
+        tree = collect_templates(parse(wxml))
         ctx = wrap_ctx(PAGE_DATA.get(page, {}))
         body = render_nodes(tree['children'], ctx)
         tabbar = ''
@@ -2058,7 +2056,7 @@ def build():
 
     # 同页的第二状态：复用模板只换数据，用于核对「老路径 / 社区」等分支 UI
     for data_key, label, src_page in EXTRA_STATES:
-        tree = parse(open(os.path.join(ROOT, src_page + '.wxml'), encoding='utf-8').read())
+        tree = collect_templates(parse(open(os.path.join(ROOT, src_page + '.wxml'), encoding='utf-8').read()))
         body = render_nodes(tree['children'], wrap_ctx(PAGE_DATA.get(data_key, {})))
         frames.append(
             f'<div class="dev"><div class="dev-label">{label}<span>{src_page}</span></div>'
@@ -2113,6 +2111,28 @@ button{{border:none;background:transparent;padding:0}}
   if (sp.get('full')) {{
     document.documentElement.className += ' full';
   }}
+  /* 单页模式一律把 CSS 动画拨到终点再暂停：无头 Chrome 的虚拟时间不会推进
+     时间轴（页面挂着上百张懒加载图时 currentTime 停在 0），于是
+     「opacity:0 + animation ... forwards」的入场元素在截图里全是空白，
+     看着像页面没渲染，其实只是动画没跑。核对的是入场完成后的版式；
+     真机上动画照常播放。无限循环动画（骨架屏 shimmer）跳过。 */
+  /* ?anim=0.45：停在动画的 45% 处，用来核对「展开到一半」这类中间态；
+     不给就是拨到终点看落位版式。 */
+  var frac = 1;
+  if (sp.get('anim') !== null) {{
+    var f = parseFloat(sp.get('anim'));
+    if (isFinite(f)) frac = f;
+  }}
+  try {{
+    document.getAnimations().forEach(function (a) {{
+      if (!a.effect || !a.effect.getComputedTiming) return;
+      var t = a.effect.getComputedTiming();
+      var d = t.activeDuration;
+      if (!isFinite(d)) return;
+      a.currentTime = (t.delay || 0) + d * frac;
+      a.pause();
+    }});
+  }} catch (e) {{ /* 老引擎不支持 getAnimations：退回原样，只是截图可能空白 */ }}
 }})();
 </script>
 </body></html>"""

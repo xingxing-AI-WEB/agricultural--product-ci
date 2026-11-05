@@ -11,6 +11,20 @@ const track = require('../../utils/track');
 
 const PAGE_SIZE = 10;
 
+/**
+ * 入口是用 encodeURIComponent 传中文农户名的，这里必须解一次 ——
+ * 不解就直接把「%E5%91%A8%E5%8F%94」显示在导航栏上了。
+ * 另外真机基础库对 query 的解码时机不统一，解失败就原样用，不能再崩。
+ */
+function decodeName(raw) {
+  if (!raw) return '';
+  try {
+    return decodeURIComponent(String(raw));
+  } catch (e) {
+    return String(raw);
+  }
+}
+
 Page({
   data: {
     farmerId: '',
@@ -26,10 +40,11 @@ Page({
 
   onLoad: function (query) {
     const q = query || {};
+    const farmerName = decodeName(q.farmerName);
     this.setData({
       farmerId: q.farmerId || '',
-      farmerName: q.farmerName || '',
-      title: q.farmerName ? q.farmerName + '的产品' : '她的产品',
+      farmerName: farmerName,
+      title: farmerName ? farmerName + '的产品' : '她的产品',
     });
     this.loadList(true);
     track.track('page_view', { pageName: 'farmer_goods', farmerId: q.farmerId || '' }, 'goods-list');
@@ -63,14 +78,21 @@ Page({
         pageSize: PAGE_SIZE,
       })
       .then(function (page) {
-        self.setData({
+        // query 里没带名字（分享链接进来的就是这种）时，用商品上挂的农户名补标题
+        const first = page.list[0] || {};
+        const patch = {
           goods: reset ? page.list : self.data.goods.concat(page.list),
           pageNum: pageNum,
           hasMore: page.hasMore,
           loading: false,
           failed: false,
           firstLoading: false,
-        });
+        };
+        if (reset && !self.data.farmerName && first.farmerName) {
+          patch.farmerName = first.farmerName;
+          patch.title = first.farmerName + '的产品';
+        }
+        self.setData(patch);
       })
       .catch(function () {
         self.setData({ loading: false, failed: true, firstLoading: false });

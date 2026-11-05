@@ -1,7 +1,4 @@
-.page {
-  min-height: 100vh;
-  background: #F7F4ED;
-}
+
 
 .dc-body {
   padding: 23rpx 27rpx;
@@ -23,7 +20,7 @@
   margin: 0 27rpx;
   background: #fff;
   border-radius: 27rpx;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  border: 1rpx solid rgba(230, 215, 188, 0.7);
   padding: 33rpx 0;
 }
 .dc-item + .dc-item {
@@ -141,7 +138,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: linear-gradient(135deg, #F1D9AC 0%, #DFB678 100%);
+  background: linear-gradient(135deg, #F1D9AC 0%, #E2B44E 100%);
 }
 .dc-brand {
   display: flex;
@@ -210,7 +207,7 @@
   border-radius: 999rpx;
   background: #fff;
   border: 1rpx solid #E4DECD;
-  color: #4F6B58;
+  color: #2F5C46;
   font-size: 24rpx;
 }
 .dc-act-busy {
@@ -222,20 +219,20 @@
   margin-right: 10rpx;
   border-radius: 50%;
   background: #E9F0E9;
-  color: #4F6B58;
+  color: #2F5C46;
   font-size: 22rpx;
   line-height: 32rpx;
   text-align: center;
 }
 .dc-hint {
   font-size: 20rpx;
-  color: #A8A294;
+  color: #A79A84;
 }
 
 .dc-more {
   text-align: center;
   font-size: 20rpx;
-  color: #A8A294;
+  color: #A79A84;
   padding: 30rpx 0;
 }
 
@@ -245,7 +242,7 @@
 }
 .dc-note-p {
   font-size: 20rpx;
-  color: #A8A294;
+  color: #A79A84;
   line-height: 1.75;
 }
 

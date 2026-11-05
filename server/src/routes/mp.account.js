@@ -125,7 +125,9 @@ module.exports = {
     handle: function (ctx) {
       const q = ctx.q;
       const scene = String(q.scene || 'refund');
-      if (scene !== 'refund') throw bizError(40002, '暂不支持该场景的图片上传');
+      // P0 修复（2026-11-05）：farmer-cert（助残农户认证材料）接入真实上传，
+      // 此前 farmer-apply 只记录文件名不传文件，上线即断链
+      if (['refund', 'farmer-cert'].indexOf(scene) < 0) throw bizError(40002, '暂不支持该场景的图片上传');
       const data = String(q.data || q.base64 || '');
       if (!data) throw bizError(40002, '缺少图片内容');
       // base64 体积 ≈ 原图 1.37 倍，前端已压到 ≤2MB，这里按 3MB 兜底

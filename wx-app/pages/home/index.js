@@ -22,6 +22,7 @@ const userStore = require('../../store/user');
 const auth = require('../../utils/auth');
 const track = require('../../utils/track');
 const carersUtil = require('../../utils/carers');
+const money = require('../../utils/money');
 
 const STORY_VIDEO = config.STORY_VIDEO || { enabled: false, muted: true, autoNext: true };
 
@@ -119,14 +120,15 @@ Page({
     /*
      * 进度条几何在进页面时算死，不在拖动时异步量节点。
      * 拖动要跟着手指实时刷新，SelectorQuery 是异步的，量完手指已经走远了。
-     * 左右内边距 28rpx 必须与 wxss 里 .pbar 的 padding 一致。
+     * 进度条现在是 story-body 的流内第一个子元素，左右内边距跟着 story-body
+     * 的 40rpx 走（改 wxss 时这里要同步）。
      */
     let winW = 375;
     try {
       const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
       winW = (info && info.windowWidth) || 375;
     } catch (e) {}
-    const padPx = (winW * 28) / 750;
+    const padPx = (winW * 40) / 750;
     this._pbar = { left: padPx, width: Math.max(1, winW - padPx * 2) };
 
     track.track('page_view', { pageName: 'home_story', videoEnabled: !!STORY_VIDEO.enabled }, 'home');
@@ -158,6 +160,7 @@ Page({
   onUnload: function () {
     if (this._whoTimer) clearTimeout(this._whoTimer);
     if (this._careTimer) clearTimeout(this._careTimer);
+    if (this._stayTipTimer) clearTimeout(this._stayTipTimer);
     this.stopCarePoll();
     this.stopChromeTimer();
     this.stopVideo();
@@ -192,6 +195,8 @@ Page({
           if (c.videoPoster && !/^https?:\/\//.test(c.videoPoster)) {
             c.videoPoster = config.baseUrl + c.videoPoster;
           }
+          // 便签上的「¥X 起」：金额在 JS 里转好，WXML 不做 /100
+          c.minPriceText = c.minPriceFen ? money.fen2yuan(c.minPriceFen) : '';
           return c;
         });
         const first = list[0] || null;
@@ -708,6 +713,44 @@ Page({
   onSellTap: function () {
     track.track('home_sell_entry', {}, 'home');
     wx.navigateTo({ url: '/pages/lead-form/lead-form' });
+  },
+
+  /** 轻商城入口：进这位农户的货架（故事流里唯一的「买」路径） */
+  onFarmerGoodsTap: function () {
+    const cur = this.data.current;
+    if (!cur || cur.cardType === 'exposure' || !cur.farmerId) return;
+    track.track('home_farmer_goods', { farmerId: cur.farmerId }, 'home');
+    wx.navigateTo({
+      url: '/pages/goods-list/index?farmerId=' + cur.farmerId + '&farmerName=' + encodeURIComponent(cur.name || ''),
+    });
+  },
+
+  /** 逛集市：首页仍然讲故事为主，这里是主动找货的侧门 */
+  onMarketTap: function () {
+    track.track('home_market_entry', {}, 'home');
+    wx.navigateTo({ url: '/pages/category/index' });
+  },
+
+  /** 进度条热区吞掉点击，别冒泡到 story-body 的「进二级页」 */
+  noop: function () {},
+
+  /**
+   * 分享爱（一级页顶部胶囊，open-type="share" 走原生面板）。
+   * 分享卡指向**当前这条故事**的二级页而不是首页：
+   * 好友点开要直接看到「TA 是谁、怎么帮」，落回故事流等于从零刷起。
+   * 曝光卡没有农户，回落首页。
+   */
+  onShareAppMessage: function () {
+    const cur = this.data.current;
+    if (!cur || cur.cardType === 'exposure' || !cur.farmerId) {
+      return { title: '乡善集 · 汇聚乡村善意', path: '/pages/home/index' };
+    }
+    track.track('story_share', { farmerId: cur.farmerId }, 'home');
+    return {
+      title: (cur.name || '这位农户') + ' · 助残农户故事',
+      path: '/pages/farmer-story/index?farmerId=' + cur.farmerId,
+      imageUrl: cur.videoPoster || cur.coverImage || '',
+    };
   },
 
   /* ---------------- 关爱他一下（完整版） ---------------- */

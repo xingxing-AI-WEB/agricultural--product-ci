@@ -80,7 +80,7 @@
         <view class="oc-shop-idx">第 {{index + 1}} 单</view>
       </view>
       <view wx:for="{{item.items}}" wx:for-item="goods" wx:key="skuId" class="oc-item">
-        <image class="oc-img" src="{{goods.image}}" mode="aspectFill" />
+        <image class="oc-img" src="{{goods.image}}" mode="aspectFill" lazy-load="{{true}}" />
         <view class="oc-info">
           <view class="oc-nm clamp2">{{goods.name}}</view>
           <view class="oc-sp">{{goods.spec}}</view>
@@ -106,7 +106,7 @@
   <view wx:if="{{!multiShop}}" class="oc-card">
     <view class="oc-title">商品清单</view>
     <view wx:for="{{items}}" wx:key="skuId" class="oc-item">
-      <image class="oc-img" src="{{item.image}}" mode="aspectFill" />
+      <image class="oc-img" src="{{item.image}}" mode="aspectFill" lazy-load="{{true}}" />
       <view class="oc-info">
         <view class="oc-nm clamp2">{{item.name}}</view>
         <view class="oc-sp">{{item.spec}}</view>

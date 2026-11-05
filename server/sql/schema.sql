@@ -410,6 +410,13 @@ CREATE TABLE IF NOT EXISTS `admin_users` (
   `fail_count`      INT NOT NULL DEFAULT 0 COMMENT '连续登录失败次数（≥5 锁定）',
   `locked_until`    BIGINT NOT NULL DEFAULT 0 COMMENT '锁定到期时间（毫秒时间戳）',
   `password_updated_at` VARCHAR(32) NOT NULL DEFAULT '' COMMENT '密码最近修改时间',
+  /*
+   * 一次性激活码（2026-11-05）：审核通过自动开通的商家账号 **不落密码**，
+   * 由商家自己拿码设密码 —— 早期靠线下口头发放 123456，等于任何人都能登进别人家的店。
+   * 空 = 已激活或本来就不需要激活（平台账号建号时直接带密码）。
+   */
+  `activate_code`      VARCHAR(64) NOT NULL DEFAULT '' COMMENT '一次性激活码，空=已激活',
+  `activate_expire_at` BIGINT NOT NULL DEFAULT 0 COMMENT '激活码到期时间（毫秒时间戳），超时由运营重发',
   PRIMARY KEY (`admin_id`),
   UNIQUE KEY `uk_account` (`account`)
 ) ENGINE=InnoDB COMMENT='运营端账号';
@@ -494,6 +501,14 @@ CREATE TABLE IF NOT EXISTS `shops` (
   `farmer_id`         INT NULL DEFAULT NULL COMMENT '归属农户（农户即商家，1:1）',
   `name`              VARCHAR(128) NOT NULL,
   `owner_user_id`     INT NOT NULL DEFAULT 0,
+  /*
+   * 商家后台归属账号（admin_users.admin_id）。
+   * 与 owner_user_id 语义不同、不能复用：那是 C 端买家 id，
+   * 挂上后台账号 id 会让 C 端逻辑误以为店主是某个普通用户。
+   * 此前只有 JSON 里有这一字段、表里没有，MySQL 驱动「只写脏实体」时静默丢弃
+   * —— 表现为运营给门店开通的商家账号刷新就没了。
+   */
+  `owner_admin_id`    INT NOT NULL DEFAULT 0 COMMENT '商家后台归属账号，0=未开通',
   `shop_type`         TINYINT NOT NULL DEFAULT 1 COMMENT '1 社区水果店/2 便利店/3 农场直供点/4 纯自提点',
   `logo`              VARCHAR(512) NOT NULL DEFAULT '',
   `cover`             JSON NULL,

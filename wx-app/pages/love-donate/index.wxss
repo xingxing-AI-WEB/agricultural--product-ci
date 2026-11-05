@@ -1,7 +1,4 @@
-.page {
-  min-height: 100vh;
-  background: #F7F4ED;
-}
+
 
 .ld-body {
   padding: 23rpx 27rpx;
@@ -21,12 +18,12 @@
   border-radius: 27rpx;
   margin: 23rpx 27rpx 0;
   padding: 27rpx;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  border: 1rpx solid rgba(230, 215, 188, 0.7);
 }
 
 /* ---------------- 余额 ---------------- */
 .ld-bal {
-  background: linear-gradient(160deg, #4F6B58 0%, #3A7D57 100%);
+  background: linear-gradient(160deg, #2F5C46 0%, #234535 100%);
   border: none;
   color: #fff;
   padding: 31rpx 27rpx;
@@ -82,11 +79,11 @@
 .ld-result-v {
   font-size: 52rpx;
   font-weight: 600;
-  color: #4F6B58;
+  color: #2F5C46;
 }
 .ld-result-k {
   font-size: 21rpx;
-  color: #8C8678;
+  color: #7A6C58;
 }
 .ld-result-row {
   display: flex;
@@ -96,14 +93,21 @@
   font-size: 22rpx;
 }
 .ld-result-rk {
-  color: #A8A294;
+  color: #A79A84;
   width: 110rpx;
   flex-shrink: 0;
 }
 .ld-result-rv {
   flex: 1;
-  color: #3A362E;
+  color: #3B3226;
   line-height: 1.5;
+}
+/* 证书编号后的重播入口：小字下划线，不抢主按钮 */
+.ld-cert-again {
+  margin-left: 16rpx;
+  color: #A8842F;
+  font-size: 21rpx;
+  text-decoration: underline;
 }
 .ld-result-ft {
   display: flex;
@@ -114,19 +118,19 @@
   flex: 1;
   height: 76rpx;
   border-radius: 999rpx;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  border: 1rpx solid rgba(230, 215, 188, 0.7);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 25rpx;
-  color: #3A362E;
+  color: #3B3226;
 }
 .ld-result-btn-pri {
-  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
-  border-color: #4F6B58;
+  background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 58%, #234535 100%);
+  border-color: #2F5C46;
   color: #fff;
   font-weight: 600;
-  box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
+  box-shadow: 0 8rpx 20rpx rgba(35, 69, 53, 0.26);
 }
 
 /* ---------------- 标签 ---------------- */
@@ -137,12 +141,8 @@
   flex-shrink: 0;
 }
 .ld-tag-green {
-  background: #E6EDE7;
-  color: #4F6B58;
-}
-.ld-tag-ink {
-  background: #EFEBE0;
-  color: #8C8678;
+  background: #DDE9DA;
+  color: #2F5C46;
 }
 
 /* ---------------- 公益项目公示（透明化） ---------------- */
@@ -156,7 +156,7 @@
   height: 92rpx;
   border-radius: 14rpx;
   flex-shrink: 0;
-  background: #EFEBE0;
+  background: #F1E6D1;
 }
 .ld-proj-tt {
   display: flex;
@@ -171,18 +171,18 @@
 }
 .ld-proj-st {
   font-size: 21rpx;
-  color: #8C8678;
+  color: #7A6C58;
 }
 .ld-proj-intro {
   display: block;
   font-size: 22rpx;
-  color: #8C8678;
+  color: #7A6C58;
   line-height: 1.65;
   margin-top: 16rpx;
 }
 .ld-proj-bar {
   height: 14rpx;
-  background: #EFEBE0;
+  background: #F1E6D1;
   border-radius: 999rpx;
   overflow: hidden;
   margin-top: 21rpx;
@@ -190,7 +190,7 @@
 .ld-proj-bar-in {
   height: 100%;
   border-radius: 999rpx;
-  background: linear-gradient(90deg, #6FBF8B 0%, #3A7D57 100%);
+  background: linear-gradient(90deg, #8FB3A0 0%, #234535 100%);
   transition: width 0.4s ease;
 }
 .ld-proj-stat {
@@ -207,19 +207,19 @@
 .ld-proj-stat-v {
   font-size: 30rpx;
   font-weight: 600;
-  color: #3A362E;
+  color: #3B3226;
 }
 .ld-proj-stat-k {
   font-size: 19rpx;
-  color: #A8A294;
+  color: #A79A84;
 }
 .ld-proj-sec {
   font-size: 24rpx;
   font-weight: 600;
-  color: #3A362E;
+  color: #3B3226;
   margin: 25rpx 0 6rpx;
   padding-top: 19rpx;
-  border-top: 1rpx dashed #E9E3D6;
+  border-top: 1rpx dashed #EADCC2;
 }
 .ld-proj-item {
   display: flex;
@@ -237,7 +237,7 @@
   width: 14rpx;
   height: 14rpx;
   border-radius: 50%;
-  background: #6FBF8B;
+  background: #8FB3A0;
   flex-shrink: 0;
   margin: 10rpx 8rpx 0;
 }
@@ -249,19 +249,19 @@
 }
 .ld-proj-txt {
   font-size: 23rpx;
-  color: #3A362E;
+  color: #3B3226;
   line-height: 1.5;
 }
 .ld-proj-meta {
   font-size: 20rpx;
-  color: #A8A294;
+  color: #A79A84;
   line-height: 1.5;
 }
 .ld-proj-ft {
   margin-top: 19rpx;
   font-size: 19rpx;
-  color: #A8A294;
-  background: #FAF7EF;
+  color: #A79A84;
+  background: #FFFDF6;
   border-radius: 14rpx;
   padding: 14rpx 18rpx;
   line-height: 1.5;
@@ -278,9 +278,9 @@
   gap: 10rpx;
   align-items: flex-start;
   font-size: 22rpx;
-  color: #8C8678;
+  color: #7A6C58;
   line-height: 1.6;
-  background: #FAF7EF;
+  background: #FFFDF6;
   border-radius: 17rpx;
   padding: 19rpx;
 }
@@ -296,13 +296,13 @@
   display: flex;
   align-items: center;
   gap: 12rpx;
-  border-bottom: 1rpx solid rgba(234, 228, 215, 0.8);
+  border-bottom: 1rpx solid rgba(230, 215, 188, 0.8);
   padding-bottom: 14rpx;
 }
 .ld-cur {
   font-size: 25rpx;
   font-weight: 600;
-  color: #3A362E;
+  color: #3B3226;
   flex-shrink: 0;
 }
 .ld-input {
@@ -318,7 +318,7 @@
 }
 .ld-all {
   font-size: 22rpx;
-  color: #4F6B58;
+  color: #2F5C46;
   border: 1rpx solid #BED9C9;
   border-radius: 999rpx;
   padding: 7rpx 18rpx;
@@ -327,12 +327,12 @@
 
 .ld-hint {
   font-size: 20rpx;
-  color: #A8A294;
+  color: #A79A84;
   margin-top: 14rpx;
   line-height: 1.5;
 }
 .ld-hint.warn {
-  color: #D64541;
+  color: #C44B3B;
 }
 
 .ld-calc {
@@ -341,16 +341,16 @@
   align-items: center;
   margin-top: 19rpx;
   padding-top: 19rpx;
-  border-top: 1rpx dashed #E9E3D6;
+  border-top: 1rpx dashed #EADCC2;
 }
 .ld-calc-k {
   font-size: 23rpx;
-  color: #8C8678;
+  color: #7A6C58;
 }
 .ld-calc-v {
   font-size: 27rpx;
   font-weight: 600;
-  color: #C0761F;
+  color: #B55627;
 }
 
 /* ---------------- 记录 ---------------- */
@@ -369,20 +369,20 @@
 }
 .ld-sec-more {
   font-size: 20rpx;
-  color: #A8A294;
+  color: #A79A84;
 }
 
 .ld-empty {
   background: #fff;
   border-radius: 27rpx;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  border: 1rpx solid rgba(230, 215, 188, 0.7);
   padding: 33rpx 0;
 }
 
 .ld-item {
   background: #fff;
   border-radius: 21rpx;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  border: 1rpx solid rgba(230, 215, 188, 0.7);
   padding: 23rpx;
 }
 .ld-item + .ld-item {
@@ -397,11 +397,11 @@
 .ld-item-amt {
   font-size: 32rpx;
   font-weight: 600;
-  color: #3A362E;
+  color: #3B3226;
 }
 .ld-item-meta {
   font-size: 21rpx;
-  color: #8C8678;
+  color: #7A6C58;
   margin-top: 8rpx;
 }
 .ld-item-ft {
@@ -409,10 +409,10 @@
   justify-content: space-between;
   gap: 14rpx;
   font-size: 19rpx;
-  color: #A8A294;
+  color: #A79A84;
   margin-top: 12rpx;
   padding-top: 12rpx;
-  border-top: 1rpx solid #F5F1E7;
+  border-top: 1rpx solid #EADCC2;
 }
 .ld-item-no {
   font-family: Menlo, Consolas, monospace;
@@ -421,7 +421,7 @@
 .ld-more {
   text-align: center;
   font-size: 20rpx;
-  color: #A8A294;
+  color: #A79A84;
   padding: 23rpx 0;
 }
 
@@ -432,7 +432,7 @@
 }
 .ld-note-p {
   font-size: 20rpx;
-  color: #A8A294;
+  color: #A79A84;
   line-height: 1.75;
 }
 
@@ -443,16 +443,16 @@
   right: 0;
   bottom: 0;
   background: #fff;
-  border-top: 1rpx solid rgba(234, 228, 215, 0.8);
+  border-top: 1rpx solid rgba(230, 215, 188, 0.8);
   padding: 18rpx 27rpx;
 }
 .ld-submit {
   height: 84rpx;
-  background: linear-gradient(135deg, #62826F 0%, #4F6B58 58%, #3A5045 100%);
+  background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 58%, #234535 100%);
   color: #fff;
   font-size: 27rpx;
   font-weight: 600;
-  box-shadow: 0 8rpx 20rpx rgba(38, 56, 46, 0.26);
+  box-shadow: 0 8rpx 20rpx rgba(35, 69, 53, 0.26);
 }
 
 /* ---------------- 定向捐赠提示（二期） ---------------- */

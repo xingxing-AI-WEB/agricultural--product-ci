@@ -9,7 +9,7 @@
 const config = require('../config/index');
 
 /** 头像兜底底色：按 userId 取模，同一个人在任何列表里颜色都固定 */
-const AVATAR_BG = ['#4F6B58', '#8A7A4F', '#B4653C', '#5A6E86', '#7A5C7E'];
+const AVATAR_BG = ['#2F5C46', '#8A7A4F', '#B4653C', '#5A6E86', '#7A5C7E'];
 
 /**
  * 后端只下发脱敏昵称（云**），首字仍是真的，够做无头像时的兜底首字。

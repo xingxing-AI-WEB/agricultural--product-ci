@@ -70,17 +70,36 @@ function onEdit(row: ExposureItem): void {
     linkType: row.linkType,
     linkValue: row.linkValue,
     sort: row.sort,
-    startAt: row.startAt ? new Date(row.startAt).toISOString().slice(0, 16) : '',
-    endAt: row.endAt ? new Date(row.endAt).toISOString().slice(0, 16) : '',
+    // P1 修复（2026-11-05）：原 toISOString() 是 UTC，回显比实际早 8 小时，
+    // 每编辑保存一次档期整体平移 8 小时。改本地时间格式化（datetime-local 要求本地值）。
+    startAt: row.startAt ? toLocalInput(row.startAt) : '',
+    endAt: row.endAt ? toLocalInput(row.endAt) : '',
   }
   editDialog.visible = true
 }
 
+/** 毫秒 → datetime-local 本地时间字符串（YYYY-MM-DDTHH:mm） */
+function toLocalInput(ms: number): string {
+  const d = new Date(ms)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
 async function onSave(): Promise<void> {
   const f = editDialog.form
-  if (!f.title.trim()) ElMessage.warning('请填写标题')
-  if (!f.image.trim()) ElMessage.warning('请填写卡图地址')
-  if (f.linkType === 'goods' && !Number(f.linkValue)) ElMessage.warning('商品详情跳转需填写商品 ID')
+  // P0 修复（2026-11-05）：原三处校验只 warning 没 return，空表单照样提交。
+  // 改为收集全部问题一次提示（用户不用逐条试错）。
+  const problems: string[] = []
+  if (!f.title.trim()) problems.push('标题')
+  if (!f.image.trim()) problems.push('卡图地址')
+  if (f.linkType === 'goods' && !Number(f.linkValue)) problems.push('商品 ID')
+  if (f.startAt && f.endAt && new Date(f.startAt).getTime() > new Date(f.endAt).getTime()) {
+    problems.push('生效开始时间不能晚于结束时间')
+  }
+  if (problems.length) {
+    ElMessage.warning('请检查：' + problems.join('、'))
+    return
+  }
   editDialog.saving = true
   try {
     const toMs = (v: string) => (v ? new Date(v).getTime() : 0)

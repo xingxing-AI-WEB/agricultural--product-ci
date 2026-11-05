@@ -19,6 +19,7 @@ Page({
     activeGroup: 'user',
     grantedCount: 0,
     totalCount: 0,
+    litPercent: 0,
     isFarmer: false,
     savingCard: false,
   },
@@ -64,13 +65,16 @@ Page({
           });
         });
         const first = groups.filter(function (g) { return g.medals.length; })[0] || { group: 'user' };
+        const grantedCount = Number((res && res.grantedCount) || 0);
+        const totalCount = Number((res && res.totalCount) || 0);
         self.setData({
           loading: false,
           failed: false,
           groups: groups,
           activeGroup: self.data.activeGroup || first.group,
-          grantedCount: Number((res && res.grantedCount) || 0),
-          totalCount: Number((res && res.totalCount) || 0),
+          grantedCount: grantedCount,
+          totalCount: totalCount,
+          litPercent: totalCount > 0 ? Math.round((grantedCount / totalCount) * 100) : 0,
         });
         return res;
       })
@@ -99,7 +103,7 @@ Page({
         : ('达成条件：' + m.condition + '\n\n' + m.desc),
       showCancel: false,
       confirmText: '知道了',
-      confirmColor: '#2E6B4A',
+      confirmColor: '#2F5C46',
     });
   },
 
@@ -136,7 +140,7 @@ Page({
             title: '需要相册权限',
             content: '请在设置中允许保存图片到相册',
             confirmText: '去设置',
-            confirmColor: '#2E6B4A',
+            confirmColor: '#2F5C46',
             success: function (r) { if (r.confirm) wx.openSetting(); },
           });
           return;
@@ -223,7 +227,7 @@ Page({
     const H = 1000;
     const PAD = 60;
     const g = ctx.createLinearGradient(0, 0, W, H);
-    g.addColorStop(0, '#3A5045');
+    g.addColorStop(0, '#234535');
     g.addColorStop(1, '#22332B');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
@@ -234,7 +238,7 @@ Page({
     ctx.fillStyle = '#D8C893';
     ctx.font = '30px sans-serif';
     ctx.fillText('乡善集 · 爱心勋章', W / 2, 96);
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = '#FFFDF6';
     ctx.font = 'bold 96px serif';
     ctx.fillText(d.grantedCount + ' / ' + d.totalCount, W / 2, 160);
     ctx.fillStyle = '#BFCFC2';
@@ -272,7 +276,7 @@ Page({
       // 名称与稀缺度
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillStyle = '#FFFFFF';
+      ctx.fillStyle = '#FFFDF6';
       ctx.font = 'bold 28px sans-serif';
       ctx.fillText(m.name, PAD + 70, y + 2);
       ctx.fillStyle = '#9DB3A2';
@@ -296,7 +300,7 @@ Page({
 
     // 底部：行动引导（不画码：平台没配码时不画扫不出的方框）
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = '#FFFDF6';
     ctx.font = 'bold 30px sans-serif';
     ctx.fillText('微信搜索「乡善集」', W / 2, H - 150);
     ctx.fillStyle = '#BFCFC2';

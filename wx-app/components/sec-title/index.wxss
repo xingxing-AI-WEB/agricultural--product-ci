@@ -9,7 +9,8 @@
   font-family: "Noto Serif SC", "Songti SC", "SimSun", serif;
   font-weight: 700;
   font-size: 35rpx;
-  color: #26231E;
+  letter-spacing: 1rpx;
+  color: #3B3226;
   position: relative;
   padding-left: 22rpx;
 }
@@ -18,11 +19,11 @@
   position: absolute;
   left: 0;
   top: 50%;
-  transform: translateY(-50%);
-  width: 8rpx;
-  height: 27rpx;
+  transform: translateY(-50%) rotate(4deg);
+  width: 7rpx;
+  height: 29rpx;
   border-radius: 4rpx;
-  background: #E8933F;
+  background: #C9642F;
 }
 .sec-t-plain {
   padding-left: 0;
@@ -34,5 +35,5 @@
 .sec-m {
   margin-left: auto;
   font-size: 22rpx;
-  color: #A8A294;
+  color: #A79A84;
 }

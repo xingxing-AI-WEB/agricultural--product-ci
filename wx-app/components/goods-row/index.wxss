@@ -1,21 +1,22 @@
 .crow {
   display: flex;
   gap: 19rpx;
-  background: #fff;
-  border-radius: 27rpx;
-  padding: 19rpx;
-  border: 1rpx solid rgba(234, 228, 215, 0.7);
+  background: #FFFDF6;
+  border-radius: 18rpx;
+  padding: 17rpx;
+  border: 1rpx solid #E6D7BC;
+  box-shadow: 0 4rpx 0 rgba(230, 215, 188, 0.45);
   align-items: center;
 }
 
 .crow-img {
   width: 142rpx;
   height: 142rpx;
-  border-radius: 21rpx;
+  border-radius: 14rpx;
   overflow: hidden;
   flex-shrink: 0;
   position: relative;
-  background: #EFEBE0;
+  background: #F1E6D1;
 }
 .crow-pic {
   width: 100%;
@@ -25,8 +26,8 @@
 .crow-mask {
   position: absolute;
   inset: 0;
-  background: rgba(20, 24, 18, 0.42);
-  color: #fff;
+  background: rgba(59, 50, 38, 0.46);
+  color: #FFFDF6;
   font-size: 22rpx;
   display: flex;
   align-items: center;
@@ -41,7 +42,7 @@
 .crow-nm {
   font-size: 25rpx;
   line-height: 1.4;
-  color: #26231E;
+  color: #3B3226;
 }
 
 .crow-fm {
@@ -52,15 +53,16 @@
 }
 .crow-tag {
   font-size: 18rpx;
-  color: #4F6B58;
-  border: 1rpx solid #93AB9E;
-  border-radius: 8rpx;
+  color: #2F5C46;
+  border: 1rpx dashed #8FB3A0;
+  background: #DDE9DA;
+  border-radius: 6rpx;
   padding: 0 8rpx;
   flex-shrink: 0;
 }
 .crow-farmer {
   font-size: 20rpx;
-  color: #A8A294;
+  color: #A79A84;
   flex: 1;
   min-width: 0;
 }
@@ -76,7 +78,7 @@
 }
 .crow-sold {
   font-size: 20rpx;
-  color: #A8A294;
+  color: #A79A84;
   margin-left: 12rpx;
   flex: 1;
   min-width: 0;
@@ -84,8 +86,9 @@
 .crow-add {
   width: 54rpx;
   height: 54rpx;
-  border-radius: 50%;
-  background: #4F6B58;
+  border-radius: 12rpx;
+  background: #2F5C46;
+  box-shadow: 0 4rpx 0 #1C382B;
   display: flex;
   align-items: center;
   justify-content: center;

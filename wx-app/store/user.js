@@ -24,16 +24,6 @@ function setProfile(profile) {
   store.setState({ profile: profile });
 }
 
-function patchProfile(patch) {
-  store.setState(function (state) {
-    return { profile: Object.assign({}, state.profile || {}, patch || {}) };
-  });
-}
-
-function getOrderBadges() {
-  return store.getState().orderBadges || {};
-}
-
 function setOrderBadges(badges) {
   store.setState({ orderBadges: Object.assign({}, store.getState().orderBadges, badges || {}) });
 }
@@ -49,8 +39,6 @@ function setUnread(n) {
 module.exports = {
   getProfile: getProfile,
   setProfile: setProfile,
-  patchProfile: patchProfile,
-  getOrderBadges: getOrderBadges,
   setOrderBadges: setOrderBadges,
   getUnread: getUnread,
   setUnread: setUnread,
