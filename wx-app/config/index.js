@@ -194,7 +194,7 @@ config.LOVE = {
     // 批次 G：每日暖心（每日暖心积分不可换零钱，只能捐赠/公益时长）
     // 首单奖励 2026-11-03 客户拍板下线：后端不再发放，这里删掉文案映射 ——
     // 万一历史库里有存量流水，会回落到「未知来源」兜底文案，而不是误展示成有效奖励
-    daily_stay: { text: '每日暖心', desc: '每天打开故事流获得，仅可用于捐赠', tone: 'gold' },
+    daily_stay: { text: '每日暖心', desc: '每天打开故事流获得，可捐赠或兑公益时长', tone: 'gold' },
     exchange: { text: '换零钱', desc: '兑换零钱（1 元 = 10 爱心值）', tone: 'ink' },
     // 兑换被拒时退回：与「换零钱」成对出现，用户能看懂一扣一退
     exchange_refund: { text: '换零钱退回', desc: '兑换未通过，爱心值已退回', tone: 'ink' },
@@ -331,7 +331,7 @@ config.FARMER = {
    * 由运营端分账配置决定，页面如需展示走 GET /api/mp/settlement/params。
    */
   /** 结算周期文案 */
-  SETTLE_TEXT: 'T+1 人工结算',
+  SETTLE_TEXT: '次日人工打款',
 };
 
 module.exports = config;

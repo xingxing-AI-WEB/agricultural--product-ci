@@ -167,7 +167,7 @@ Page({
   onGoodsAdd: function (e) {
     const g = e.detail.goods;
     if (!g || !g.defaultSku) {
-      wx.showToast({ title: '该商品暂不支持快捷加购', icon: 'none' });
+      wx.showToast({ title: '这件要点开才能选规格', icon: 'none' });
       return;
     }
     const sku = g.defaultSku;

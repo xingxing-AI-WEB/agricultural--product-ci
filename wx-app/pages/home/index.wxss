@@ -382,9 +382,20 @@
   height: 44rpx;
   border-radius: 50%;
   background: rgba(255, 253, 246, 0.82);
-  border: 2rpx dashed rgba(255, 253, 246, 0.72);
+  /* 原来是虚线边 + 空圈，看着像「头像加载失败的占位」；改成实线边并装姓氏首字 */
+  border: 2rpx solid rgba(255, 253, 246, 0.6);
   box-shadow: 0 0 0 4rpx rgba(255, 253, 246, 0.14);
   flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.who-av-tx {
+  font-size: 24rpx;
+  line-height: 1;
+  font-weight: 600;
+  color: #2F5C46;
 }
 
 .who-txt {
@@ -826,7 +837,9 @@
   max-height: 66vh;
   background: #FBF6E8;
   border-radius: 28rpx 28rpx 0 0;
-  padding: 34rpx 34rpx calc(env(safe-area-inset-bottom) + 30rpx);
+  /* 底部要让出自定义 TabBar（100rpx 高，永远浮在页面内容之上）：
+     原来只留 30rpx，关爱者列表最后一行被页签压住，滑到底也看不见。 */
+  padding: 34rpx 34rpx calc(env(safe-area-inset-bottom) + 130rpx);
   display: flex;
   flex-direction: column;
 }
@@ -914,8 +927,7 @@
   position: fixed;
   left: 24rpx;
   right: 24rpx;
-  /* 全屏故事没有 nav-bar，避开状态栏与右上角胶囊 */
-  top: calc(env(safe-area-inset-top) + 100rpx);
+  /* top 由内联 style 给（见 wxml 注释） */
   z-index: 90;
   padding: 18rpx 64rpx 18rpx 28rpx;
   border-radius: 20rpx;

@@ -48,7 +48,7 @@ Page({
       const a = (list || []).filter(function (x) { return String(x.addressId) === String(id); })[0];
       if (!a) {
         // 取不到就别留一个全空表单：提示后退出
-        wx.showToast({ title: '地址不存在或已删除', icon: 'none', duration: 2000 });
+        wx.showToast({ title: '没找到这个地址，可能已删除', icon: 'none', duration: 2000 });
         setTimeout(function () { wx.navigateBack({ delta: 1 }); }, 900);
         return;
       }

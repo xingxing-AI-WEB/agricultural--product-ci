@@ -46,7 +46,7 @@ Page({
        * 认证是给已入驻农户用的，这里收的是「想入驻还没入驻」的供货人，
        * 提交后进运营端线索池人工跟进。命名避开「入驻」字样防混淆。
        */
-      { key: 'lead', name: '我要供货', icon: 'info', bg: '#DDE9DA', color: 'green', url: '/pages/lead-form/lead-form' },
+      { key: 'lead', name: '我要供货', icon: 'handshake', bg: '#DDE9DA', color: 'green', url: '/pages/lead-form/lead-form' },
       // 我的证书（2026-11-02 起只保留捐赠证书：捐出爱心值自动发证）
       { key: 'cert', name: '我的证书', icon: 'star', bg: '#FBF3E2', color: 'amber', url: '/pages/cert-list/index' },
       // 我的勋章（批次 G）：首单 / 分享 / 残友首单点亮破冰勋章，勋章墙三组展示

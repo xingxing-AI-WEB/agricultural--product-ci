@@ -14,14 +14,17 @@ const SHOPS = [
   { shopId: 10, name: '农场直供点·金星中路', shopType: 4, city: '长沙', district: '岳麓区', address: '岳麓区金星中路 288 号 1 楼', lng: 112.950, lat: 28.175, businessHours: '08:00-21:00', avgPrepareMin: 10, score: 4.8, deliveryFeeFen: 300, deliveryEnabled: 0, status: 1 },
   { shopId: 11, name: '好邻居便利店·梅溪湖店', shopType: 2, city: '长沙', district: '岳麓区', address: '岳麓区梅溪湖街道枫林三路 32 号', lng: 112.9481, lat: 28.1873, businessHours: '07:00-23:00', avgPrepareMin: 12, score: 4.7, deliveryFeeFen: 200, deliveryEnabled: 1, status: 1 },
   { shopId: 12, name: '果鲜生·观沙岭店', shopType: 1, city: '长沙', district: '岳麓区', address: '岳麓区观沙岭路 66 号', lng: 112.9481, lat: 28.1819, businessHours: '07:00-22:00', avgPrepareMin: 15, score: 4.6, deliveryFeeFen: 300, deliveryEnabled: 1, status: 1 },
-  { shopId: 13, name: '李大哥家庭农场', shopType: 3, city: '长沙', district: '岳麓区', address: '岳麓区西湖街道十八洞村', lng: 112.930, lat: 28.220, businessHours: '06:00-20:00', avgPrepareMin: 30, score: 4.9, deliveryFeeFen: 300, deliveryEnabled: 1, status: 1 },
-  { shopId: 14, name: '王阿姨蔬菜基地', shopType: 3, city: '长沙', district: '雨花区', address: '雨花区侯家塘潭头村', lng: 112.998, lat: 28.137, businessHours: '06:00-20:00', avgPrepareMin: 25, score: 4.8, deliveryFeeFen: 300, deliveryEnabled: 1, status: 1 },
-  { shopId: 15, name: '赵大叔果园', shopType: 3, city: '长沙', district: '天心区', address: '天心区坡子街梁家河村', lng: 112.973, lat: 28.190, businessHours: '07:00-21:00', avgPrepareMin: 40, score: 4.9, deliveryFeeFen: 300, deliveryEnabled: 1, status: 1 },
-  { shopId: 16, name: '陈大哥合作社', shopType: 3, city: '长沙', district: '开福区', address: '开福区芙蓉北路民乐村', lng: 112.985, lat: 28.245, businessHours: '07:00-20:00', avgPrepareMin: 30, score: 4.7, deliveryFeeFen: 300, deliveryEnabled: 1, status: 1 },
-  { shopId: 17, name: '刘姐生态养殖场', shopType: 3, city: '长沙', district: '芙蓉区', address: '芙蓉区五一大道郝堂村', lng: 113.018, lat: 28.196, businessHours: '06:00-19:00', avgPrepareMin: 20, score: 4.8, deliveryFeeFen: 300, deliveryEnabled: 1, status: 1 },
-  { shopId: 18, name: '孙叔山货坊', shopType: 3, city: '长沙', district: '望城区', address: '望城区高塘岭街道洒渔村', lng: 112.815, lat: 28.295, businessHours: '08:00-19:00', avgPrepareMin: 30, score: 4.6, deliveryFeeFen: 400, deliveryEnabled: 1, status: 1 },
-  { shopId: 19, name: '周叔养蜂场', shopType: 3, city: '长沙', district: '岳麓区', address: '岳麓区梅溪湖红举村', lng: 112.880, lat: 28.180, businessHours: '08:00-20:00', avgPrepareMin: 30, score: 4.9, deliveryFeeFen: 300, deliveryEnabled: 1, status: 1 },
-  { shopId: 20, name: '张大姐竹编工坊', shopType: 3, city: '长沙', district: '雨花区', address: '雨花区洞井街道兰沟村', lng: 113.020, lat: 28.105, businessHours: '09:00-18:00', avgPrepareMin: 60, score: 4.8, deliveryFeeFen: 400, deliveryEnabled: 1, status: 1 },
+  // 农户店（13–20）的 city/district/address 必须与 mock/data.js FARMERS 的 region/village 同地，
+  // 否则订单详情里的「产地」和农户故事页说的省份互相打脸。之前这 8 行还留着自提时代的
+  // 「长沙各行政区」地址，那是社区直供点（已下线的门店浏览）留下的，与农户真实产地无关。
+  { shopId: 13, name: '李大哥家庭农场', shopType: 3, city: '湘西州', district: '花垣县', address: '花垣县双龙镇十八洞村', lng: 109.643, lat: 28.351, businessHours: '06:00-20:00', avgPrepareMin: 30, score: 4.9, deliveryFeeFen: 300, deliveryEnabled: 1, status: 1 },
+  { shopId: 14, name: '王阿姨蔬菜基地', shopType: 3, city: '赣州市', district: '于都县', address: '于都县潭头村', lng: 115.416, lat: 25.952, businessHours: '06:00-20:00', avgPrepareMin: 25, score: 4.8, deliveryFeeFen: 300, deliveryEnabled: 1, status: 1 },
+  { shopId: 15, name: '赵大叔果园', shopType: 3, city: '延安市', district: '延川县', address: '延川县文安驿镇梁家河村', lng: 110.053, lat: 36.662, businessHours: '07:00-21:00', avgPrepareMin: 40, score: 4.9, deliveryFeeFen: 300, deliveryEnabled: 1, status: 1 },
+  { shopId: 16, name: '陈大哥合作社', shopType: 3, city: '哈尔滨市', district: '五常市', address: '五常市民乐村', lng: 127.163, lat: 44.933, businessHours: '07:00-20:00', avgPrepareMin: 30, score: 4.7, deliveryFeeFen: 300, deliveryEnabled: 1, status: 1 },
+  { shopId: 17, name: '刘姐生态养殖场', shopType: 3, city: '信阳市', district: '浉河区', address: '浉河区董家河镇郝堂村', lng: 113.981, lat: 32.054, businessHours: '06:00-19:00', avgPrepareMin: 20, score: 4.8, deliveryFeeFen: 300, deliveryEnabled: 1, status: 1 },
+  { shopId: 18, name: '孙叔山货坊', shopType: 3, city: '昭通市', district: '昭阳区', address: '昭阳区洒渔镇洒渔村', lng: 103.684, lat: 27.356, businessHours: '08:00-19:00', avgPrepareMin: 30, score: 4.6, deliveryFeeFen: 400, deliveryEnabled: 1, status: 1 },
+  { shopId: 19, name: '周叔养蜂场', shopType: 3, city: '神农架林区', district: '木鱼镇', address: '神农架林区红举村', lng: 110.678, lat: 31.742, businessHours: '08:00-20:00', avgPrepareMin: 30, score: 4.9, deliveryFeeFen: 300, deliveryEnabled: 1, status: 1 },
+  { shopId: 20, name: '张大姐竹编工坊', shopType: 3, city: '眉山市', district: '青神县', address: '青神县兰沟村', lng: 103.838, lat: 29.813, businessHours: '09:00-18:00', avgPrepareMin: 60, score: 4.8, deliveryFeeFen: 400, deliveryEnabled: 1, status: 1 },
 ];
 
 /** 门店自营商品（挂 9/11/12 号城市门店，用于演示 LBS 商品流） */
@@ -56,7 +59,7 @@ function buildShopGoods() {
       isCharity: 0,
       isHandmade: 0,
       soldCount: g.sold,
-      soldText: '月销' + g.sold,
+      soldText: '本月卖出 ' + g.sold + ' 份',
       stock: g.stock,
       status: 1,
       sort: 100 - (g.id % 100),

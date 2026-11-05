@@ -249,26 +249,34 @@
 .st-bar-ops {
   display: flex;
   align-items: center;
-  gap: 10rpx;
+  gap: 4rpx;
   flex: 0 0 auto;
+  padding-left: 16rpx;
+  border-left: 2rpx dashed #DCCBAB;
 }
+/* 操作按钮刻意不用 st-chip 的药丸底：同一行里「排序」是选择，「列表/筛选」是动作 */
 .st-op {
   position: relative;
-  padding: 10rpx 20rpx;
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+  min-height: 56rpx;
+  padding: 0 12rpx;
   font-size: 24rpx;
   color: #7A6C58;
-  background: #FBF6E8;
-  border-radius: 999rpx;
+}
+.st-op-ic {
+  width: 28rpx;
+  height: 28rpx;
 }
 .st-op.is-on {
   color: #2F5C46;
   font-weight: 600;
-  background: #DDE9DA;
 }
 .st-op-dot {
   position: absolute;
-  top: 8rpx;
-  right: 8rpx;
+  top: 10rpx;
+  right: 2rpx;
   width: 10rpx;
   height: 10rpx;
   border-radius: 50%;

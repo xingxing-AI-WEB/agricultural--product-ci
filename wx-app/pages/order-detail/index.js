@@ -195,7 +195,7 @@ Page({
     }
     if (action === 'logistics') {
       // 已在详情页展示配送进度，这里滚动提示即可
-      wx.showToast({ title: '配送进度见上方时间轴', icon: 'none' });
+      wx.showToast({ title: '配送进度在上方', icon: 'none' });
       return;
     }
     if (action === 'pay') {
@@ -223,7 +223,7 @@ Page({
     if (action === 'cancel') {
       wx.showModal({
         title: '取消订单',
-        content: '取消后库存将被释放，确定取消吗？',
+        content: '取消后商品会放回货架，确定取消吗？',
         confirmColor: '#2F5C46',
         success: function (res) {
           if (!res.confirm) return;

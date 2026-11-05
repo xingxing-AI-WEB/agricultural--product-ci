@@ -123,7 +123,7 @@ function buildDb() {
     // F 批次 证书：只保留捐赠证书（捐赠联动发证，与 server seed 同口径）
     certificates: util.clone(D.CERTIFICATES),
     // 关爱他一下（2026-10-29）：关爱流水 + 静默关注
-    // 演示数据：mock 下没有真实用户，空表会让「谁关爱了他」永远是 0 人
+    // 演示数据：mock 下没有真实用户，空表会让「谁关爱了 Ta」永远是 0 人
     careLogs: buildDemoCareLogs(D.FARMERS),
     follows: [],
     // 勋章（批次 G）：点亮记录
@@ -496,8 +496,10 @@ const routes = {
       c.viewCount = (Number(c.viewCount) || 0) + 1;
       ci++;
     }
+    // 暖心积分要落库，所以必须在 save() 之前发放
+    const stay = _awardDailyStay(d);
     save();
-    return ok({ list: mixed, total: list.length });
+    return ok({ list: mixed, total: list.length, stay: stay });
   },
 
   /** 曝光卡点击上报（跳转前打点，供运营端看转化漏斗）；不存在的 id 也返回 ok，不拦跳转 */
@@ -1454,7 +1456,7 @@ const routes = {
   },
 
   /**
-   * 谁关爱了他（完整列表）：与 server/src/routes/mp.care.js 同口径 ——
+   * 谁关爱了 Ta（完整列表）：与 server/src/routes/mp.care.js 同口径 ——
    * 昵称脱敏、按人合并（重复关爱只留最近一次）、时间倒序、被关爱者关掉开关时只回人数。
    */
   'GET /api/mp/care/carers': function (q) {
@@ -1687,11 +1689,15 @@ const routes = {
     const list = (d.exposures || []).filter(function (x) {
       return x.ad && Number(x.farmerId) === Number(f.farmerId);
     }).map(function (x) {
+      // 档期只有 startAt/endAt 时间戳，没有 startText 字段；之前直接读 x.startText，
+      // 于是「我的曝光位」这一行永远是「 ~ · 天」。周期同理：原来只映射成「天」这个量词。
+      const days = { day: 1, week: 7, month: 30 }[x.cycle] || 1;
       return {
         orderNo: x.orderNo, slotName: '第 ' + x.slot + ' 条故事之后',
         status: x.status, statusText: statusText[x.status] || '',
-        startText: x.startText || '', endText: x.endText || '',
-        cycleText: { day: '天', week: '周', month: '月' }[x.cycle] || '',
+        startText: x.startAt ? util.formatTime(x.startAt, 'YYYY-MM-DD') : '',
+        endText: x.endAt ? util.formatTime(x.endAt, 'YYYY-MM-DD') : '',
+        cycleText: days + ' 天',
         amountText: (Number(x.amountFen || 0) / 100).toFixed(2),
         viewCount: x.viewCount || 0, clickCount: x.clickCount || 0, auditNote: x.auditNote || '',
       };
@@ -2019,6 +2025,34 @@ function _careShanghaiDate(ts) {
   return new Date(ts + 8 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
+/**
+ * 每日暖心（批次 G）：每天首次拉故事流 +10，连续每满 7 天再 +50。
+ * 这一段之前没有落在 Mock 里，于是首页的到账横幅永远不出现，
+ * giftBalance 恒为 0 —— 「每日暖心只能捐赠、不可换零钱」这条 2026-11-05 拍板的口径在演示里无从验证。
+ * 返回形状与后端 story feed 的 stay 字段一致：{ granted, streakBonus }。
+ */
+function _awardDailyStay(d) {
+  const userId = (d.user || {}).userId || 1;
+  const today = util.formatTime(Date.now(), 'YYYY-MM-DD');
+  const st = d.stayState || (d.stayState = {});
+  if (st.lastDate === today) return { granted: false, streakBonus: 0 };
+  const yesterday = util.formatTime(Date.now() - 86400000, 'YYYY-MM-DD');
+  st.streak = (st.lastDate === yesterday ? Number(st.streak) || 0 : 0) + 1;
+  st.lastDate = today;
+  const bonus = st.streak % 7 === 0 ? 50 : 0;
+  LOVE.credit(d, {
+    userId: userId, type: 'daily_stay', refNo: 'STAY-' + today,
+    amount: 10, remark: '今日打开故事流', silent: true,
+  });
+  if (bonus) {
+    LOVE.credit(d, {
+      userId: userId, type: 'daily_stay', refNo: 'STAY-BONUS-' + today,
+      amount: bonus, remark: '连续 ' + st.streak + ' 天暖心奖励', silent: true,
+    });
+  }
+  return { granted: true, streakBonus: bonus, streak: st.streak };
+}
+
 function _careNickOf(d, userId) {
   if (Number((d.user || {}).userId) === Number(userId)) return (d.user || {}).nickname || '';
   const u = CARE_DEMO_USERS.filter(function (x) { return x.userId === Number(userId); })[0];
@@ -2086,7 +2120,7 @@ function careSummaryOf(d, farmerId, userId) {
     myRank: myIdx >= 0 ? Math.max(1, stat.careTotal - myIdx) : 0,
     caredToday: mine.some(function (x) { return x.careDate === today; }),
     followed: followed,
-    // 谁关爱了他：首页故事流和农户主页都读这里
+    // 谁关爱了 Ta：首页故事流和农户主页都读这里
     carers: {
       list: _careListHidden(d, farmerId) ? [] : careCarersOf(d, farmerId, 5, userId),
       total: stat.careTotal,

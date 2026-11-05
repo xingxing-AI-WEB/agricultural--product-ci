@@ -104,7 +104,7 @@ Page({
     this.load();
   },
 
-  /** 再来一单：直接回「她的产品」，比回详情页少一次点击 */
+  /** 再来一单：直接回「TA 的产品」，比回详情页少一次点击 */
   onAgain: function () {
     if (!this.data.farmerId) {
       wx.switchTab({ url: '/pages/home/index' });

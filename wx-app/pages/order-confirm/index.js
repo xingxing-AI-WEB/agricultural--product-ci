@@ -29,7 +29,7 @@ Page({
     deductFen: 0,
     deductText: '0.00',
     selfBuy: false,
-    /** 费用说明：任何情况下都给出一句人话，不留空块（旧实现只有未选履约时才有值） */
+    /** 费用说明：只在别处说不清运费怎么算时才给值，避免和配送方式/顶部横幅重复 */
     feeNote: '',
     /** 配送方式文案 */
     fulfillText: '待选择',
@@ -131,7 +131,7 @@ Page({
           const sku = (g.skus || []).filter(function (s) { return String(s.skuId) === String(b.skuId); })[0] || (g.skus || [])[0];
           if (!sku) {
             self.setData({ loading: false });
-            wx.showToast({ title: '该商品已下架或规格已失效', icon: 'none', duration: 2000 });
+            wx.showToast({ title: '这件已下架，或规格已停售', icon: 'none', duration: 2000 });
             setTimeout(function () { wx.navigateBack({ delta: 1 }); }, 900);
             return;
           }
@@ -162,7 +162,7 @@ Page({
 
     // 既不是购物车也不是直购：一律当作缺参，别渲染一个空结算页
     this.setData({ loading: false });
-    wx.showToast({ title: '商品信息缺失，请重新选择', icon: 'none' });
+    wx.showToast({ title: '商品信息不全，请重新选择', icon: 'none' });
     return Promise.resolve();
   },
 
@@ -304,7 +304,7 @@ Page({
         fulfillType: 0,
         shopName: '',
         crossShopTip: names + (noShop.length > 2 ? '等商品' : '商品')
-          + '暂未配置发货店铺，暂时无法下单。已反馈运营补配，请稍后再试。',
+          + '还没有能发货的店铺，暂时下不了单。已请平台尽快补上，请稍后再试。',
       });
       return;
     }
@@ -355,7 +355,7 @@ Page({
             fulfillText: config.const.FULFILL_TEXT[config.const.FULFILL.DELIVERY],
             freightFen: 0,
             freightText: '0.00',
-            feeNote: '运费试算失败，提交时以服务端计算为准',
+            feeNote: '运费暂时没算出来，提交时会重新核算',
           });
         }
         const options = res.options || [];
@@ -379,7 +379,8 @@ Page({
           fulfillText: picked.name || config.const.FULFILL_TEXT[picked.type] || '全国快递',
           freightFen: fee,
           freightText: money.fen2yuan(fee),
-          feeNote: picked.desc || (fee === 0 ? '包邮' : '快递费 ¥' + money.fen2yuan(fee)),
+          // 本店运费那一行已经报了数，note 只留服务端给的口径说明（如「再买 ¥X 包邮」）
+          feeNote: picked.desc || '',
         });
       });
       const totalFreight = next.reduce(function (s, g) { return s + Number(g.freightFen || 0); }, 0);
@@ -431,7 +432,7 @@ Page({
               name: config.const.FULFILL_TEXT[config.const.FULFILL.DELIVERY],
               available: true,
               feeFen: 0,
-              desc: '运费试算失败，以下单时服务端核算为准',
+              desc: '运费暂时没算出来，下单时会重新核算',
             },
           ],
         }, function () {
@@ -454,24 +455,22 @@ Page({
       freight = (this.data.shopGroups || []).reduce(function (s, g) {
         return s + Number(g.freightFen || 0);
       }, 0);
-      feeNote = '共 ' + this.data.shopCount + ' 家店铺，将拆为 ' + this.data.shopCount +
-        ' 个订单；运费按店铺分别计算';
+      // 拆单规则顶部横幅已经说过一遍，这里不再复述
       fulfillTip = '商家接单后由产地发出，全国快递配送上门';
     } else if (isCom && ft > 0) {
       const opt = (this.data.fulfillOptions || []).filter(function (o) {
         return o.type === ft;
       }, this)[0];
       freight = opt && opt.available ? Number(opt.feeFen || 0) : 0;
-      // 费用说明：快递费口径（含满额包邮）
-      feeNote = opt && opt.desc ? opt.desc : (freight === 0 ? '包邮' : '快递费 ¥' + money.fen2yuan(freight));
+      // 运费口径（含满额包邮）就写在所选配送方式下面，费用说明再抄一遍是重复
       fulfillTip = '商家接单后由产地发出，全国快递配送上门';
     } else if (isCom) {
-      // 单店但履约选项还没回来：把原因写在费用说明里
-      feeNote = this.data.crossShopTip || '快递费按店铺标准收取';
+      // 单店但履约选项还没回来：此时别处说不出运费怎么算，这句才有价值
+      feeNote = '快递费按店铺标准收取';
       fulfillTip = '';
     } else {
-      // 没有店铺归属（数据未配全）：把原因写在费用说明里，不留一块空白
-      feeNote = this.data.crossShopTip || '暂无可用的履约方式';
+      // 没有店铺归属（数据未配全）：把原因写在这里，不留一块空白
+      feeNote = '暂时没有可选的配送方式';
     }
 
     // 自购抵扣只抵货款：pay = 货款 − 抵扣 + 配送费
@@ -572,7 +571,7 @@ Page({
     const opt = (this.data.fulfillOptions || []).filter(function (o) { return o.type === type; })[0];
     if (!opt) return;
     if (!opt.available) {
-      wx.showToast({ title: opt.desc || '该方式不可用', icon: 'none' });
+      wx.showToast({ title: opt.desc || '这个方式暂时不可用', icon: 'none' });
       return;
     }
     this.setData({ fulfillType: type });
@@ -597,7 +596,7 @@ Page({
     if (this.data.submitting) return;
 
     if (!this.data.items.length) {
-      wx.showToast({ title: '没有可结算的商品', icon: 'none' });
+      wx.showToast({ title: '没有可下单的商品', icon: 'none' });
       return;
     }
 

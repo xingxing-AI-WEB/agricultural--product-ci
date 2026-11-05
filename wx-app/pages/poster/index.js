@@ -111,7 +111,9 @@ Page({
           hasCode: !!code.configured,
           codeBase64: code.imageBase64 || '',
           inviteCode: inviteCode,
-          codeTip: '微信搜索「乡善集」小程序\n填推荐码 ' + inviteCode + ' 找到我',
+          // 上一行已经是「微信搜索小程序」，这里不能再重复动词，只给要搜的名字；
+          // 口径与 canvas 那版（drawPoster 里的第二行）保持一致
+          codeTip: '「乡善集」\n填推荐码 ' + inviteCode + ' 找到我',
           tip: code.tip || '',
         });
 
@@ -354,7 +356,7 @@ Page({
         ctx.font = '22px sans-serif';
         self.wrapText(
           ctx,
-          codeImg ? '扫码看她的故事，也能直接下单' : '「乡善集」填推荐码 ' + (d.inviteCode || ''),
+          codeImg ? '扫码看TA的故事，也能直接下单' : '「乡善集」 填推荐码 ' + (d.inviteCode || '') + ' 找到我',
           tx,
           boxY + 88,
           W - tx - PAD,

@@ -21,7 +21,7 @@
         <image class="logo" src="/assets/images/launch-logo.png" mode="aspectFit" />
       </view>
       <view class="brand-nm serif">乡善集</view>
-      <view class="brand-sub">助残农户 · 农货直供 · 乡村振兴</view>
+      <view class="brand-sub">助残增收 · 农货直供 · 乡村振兴</view>
     </view>
 
     <!-- 主张：一起做公益 -->
@@ -43,7 +43,7 @@
       </view>
       <view class="note note-3">
         <text class="note-k serif">享</text>
-        <text class="note-t">一次转发分享</text>
+        <text class="note-t">一次顺手转发</text>
       </view>
     </view>
 
@@ -54,6 +54,6 @@
     </view>
   </view>
 
-  <view class="slogan anim-5">汇聚乡村善意 · 轻点任意处进入</view>
+  <view class="slogan anim-5">汇聚乡村善意 · 轻点屏幕即可进入</view>
 
 </view>

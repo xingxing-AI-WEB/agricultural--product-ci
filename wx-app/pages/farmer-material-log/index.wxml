@@ -24,7 +24,7 @@
       <view class="fm-notice">
         <view class="fm-notice-hd">
           <view class="ic ic-shield-check-green fm-notice-ic"></view>
-          <view class="fm-notice-t">合规留痕说明</view>
+          <view class="fm-notice-t">材料与查看记录说明</view>
         </view>
         <view class="fm-notice-p">{{notice}}</view>
         <view class="fm-notice-row">
@@ -41,7 +41,7 @@
             icon="shield"
             iconColor="ink3"
             text="暂无材料查看记录"
-            desc="提交认证材料后，审核人员的每次查看都会留痕并在此展示"
+            desc="提交认证材料后，审核人员每次查看都会记录，并在这里展示"
             actionText="去提交认证"
             bind:action="onGoCert"
           />

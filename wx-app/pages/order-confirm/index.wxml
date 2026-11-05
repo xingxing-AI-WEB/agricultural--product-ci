@@ -117,20 +117,21 @@
     </view>
   </view>
 
-  <!-- 费用与履约：只解释「为什么是这个数」。运费金额在下方「金额明细」里已经列了，
-       这里再列一行就是同一件事说两遍（单店还多一个「配送方式」行，与上方卡片重复）。 -->
+  <!-- 费用与履约：只解释「为什么是这个数」。
+       运费金额在下方「金额明细」，所选配送方式的口径在上方 ff-desc，跨店拆单规则在顶部横幅，
+       所以 feeNote 只在「还没选出履约方式」这种别处说不清的情况下才给值。 -->
   <view class="oc-card">
-    <view class="oc-title">费用与履约</view>
+    <view class="oc-title">费用与配送</view>
     <view wx:if="{{multiShop}}" class="oc-row">
       <text class="oc-row-lb">配送方式</text>
       <text class="oc-row-val">{{fulfillText}}</text>
     </view>
-    <view class="oc-row oc-row-top">
+    <view wx:if="{{feeNote}}" class="oc-row oc-row-top">
       <text class="oc-row-lb">费用说明</text>
       <text class="oc-row-val c-ink3 oc-row-wrap">{{feeNote}}</text>
     </view>
     <view class="oc-row oc-row-top" wx:if="{{fulfillTip}}">
-      <text class="oc-row-lb">履约说明</text>
+      <text class="oc-row-lb">发货说明</text>
       <text class="oc-row-val c-ink3 oc-row-wrap">{{fulfillTip}}</text>
     </view>
   </view>
@@ -168,7 +169,7 @@
     <view wx:if="{{deductFen > 0}}" class="oc-row">
       <text class="oc-row-lb">
         自购抵扣
-        <text class="oc-row-hint">推广员复购</text>
+        <text class="oc-row-hint">自己买也能抵</text>
       </text>
       <text class="oc-row-val c-green">-¥{{deductText}}</text>
     </view>

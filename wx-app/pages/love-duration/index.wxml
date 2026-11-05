@@ -134,7 +134,7 @@
     <view class="lu-note">
       <view class="lu-note-p">· 只能按档位申请兑换，档位以页面展示为准；余额不足的档位不可选。</view>
       <view class="lu-note-p">· 提交申请不扣爱心值；平台人工审核，通过时才扣减并发编号，未通过不扣。</view>
-      <view class="lu-note-p">· 每日暖心（签到）获得的爱心值只能捐赠，不能兑换公益时长；只有卖货佣金等奖励得到的爱心值可以换。</view>
+      <view class="lu-note-p">· 每日暖心获得的爱心值只能捐赠，不能兑换公益时长；只有卖货回馈等其他方式得到的爱心值可以换。</view>
       <view class="lu-note-p">· 公益时长由平台记录与管理，发放后不可撤回。</view>
     </view>
 

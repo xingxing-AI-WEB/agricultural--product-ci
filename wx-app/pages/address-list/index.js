@@ -74,7 +74,7 @@ Page({
     const id = e.currentTarget.dataset.id;
     wx.showModal({
       title: '删除地址',
-      content: '确定删除该收货地址吗？',
+      content: '确定删除这个收货地址吗？',
       confirmColor: '#C44B3B',
       success: function (res) {
         if (!res.confirm) return;

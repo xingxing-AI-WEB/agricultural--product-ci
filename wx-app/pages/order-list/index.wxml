@@ -83,7 +83,7 @@
     />
     <empty
       wx:else icon="file-text" iconColor="ink3"
-      text="暂无相关订单"
+      text="还没有相关订单"
       desc="去故事里看看，遇到喜欢的就下单"
       actionText="去逛逛"
       bind:action="onGoHome"

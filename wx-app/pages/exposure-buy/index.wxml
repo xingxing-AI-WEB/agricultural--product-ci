@@ -80,7 +80,12 @@
           <view class="eb-order-meta">{{item.startText}} ~ {{item.endText}} · {{item.cycleText}}</view>
           <view class="eb-order-ft">
             <view class="eb-order-amt">¥{{item.amountText}}</view>
-            <view wx:if="{{item.status === 0}}" class="eb-order-pay" data-no="{{item.orderNo}}" bindtap="onPay">去支付</view>
+            <view
+              wx:if="{{item.status === 0}}"
+              class="eb-order-pay {{payingNo === item.orderNo ? 'is-paying' : ''}}"
+              data-no="{{item.orderNo}}"
+              bindtap="onPay"
+            >{{payingNo === item.orderNo ? '支付中…' : '去支付'}}</view>
             <view wx:elif="{{item.auditNote}}" class="eb-order-note">{{item.auditNote}}</view>
             <view wx:else class="eb-order-eff">{{item.viewCount}} 曝光 · {{item.clickCount}} 点击</view>
           </view>

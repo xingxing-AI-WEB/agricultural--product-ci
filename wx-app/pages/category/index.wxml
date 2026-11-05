@@ -52,7 +52,7 @@
           actionText="重新加载"
           bind:action="onRetry"
         />
-        <empty wx:else icon="box" iconColor="ink3" text="该分类下暂无商品" />
+        <empty wx:else icon="box" iconColor="ink3" text="这个分类下还没有商品" />
       </view>
     </scroll-view>
   </view>

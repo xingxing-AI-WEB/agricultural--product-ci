@@ -43,7 +43,7 @@
 
     <view wx:if="{{hots.length}}" class="sc-sec">
       <view class="sc-sec-hd">
-        <text class="sc-sec-t">热门搜索</text>
+        <text class="sc-sec-t">大家都在搜</text>
       </view>
       <view class="sc-chips">
         <view

@@ -23,7 +23,7 @@ module.exports = {
     return http.post('/api/mp/care', { farmerId: farmerId }, { silent: true });
   },
   /**
-   * 谁关爱了他：最近关爱者（按人合并、时间倒序，昵称服务端已脱敏）。
+   * 谁关爱了 Ta：最近关爱者（按人合并、时间倒序，昵称服务端已脱敏）。
    * 匿名也能读 —— 故事流本身匿名可看，这是公开的公益氛围信息，不是私密数据。
    */
   getCareCarers: function (farmerId, limit) {

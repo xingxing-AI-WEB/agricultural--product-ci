@@ -28,12 +28,12 @@
       </view>
 
       <view class="fs-chips">
-        <text class="fs-chip">{{farmer.disabilityType}}</text>
+        <text class="fs-chip">{{disabilityText}}</text>
         <text class="fs-chip">{{farmer.businessType}}</text>
         <text class="fs-chip fs-chip-ok">收益直达本人</text>
       </view>
 
-      <!-- 谁关爱了他：头像叠放 + 人数（不能只给一个数字），点击展开完整列表 -->
+      <!-- 谁关爱了 Ta：头像叠放 + 人数（不能只给一个数字），点击展开完整列表 -->
       <view wx:if="{{careTotal}}" class="fs-carers" catchtap="onOpenCarers">
         <view wx:if="{{!carersHidden && carers.length}}" class="fs-carers-stack">
           <view wx:for="{{carers}}" wx:key="userId" class="fs-carer {{item.hasMedal ? 'has-medal' : ''}}" style="background: {{item.bg}}">
@@ -102,7 +102,7 @@
     <!-- 合规提示 -->
     <view class="fs-notice">
       <view class="ic ic-shield-green fs-notice-ic"></view>
-      <text>为保护农户隐私，平台不展示其身份证件与残疾证件信息，仅展示经脱敏处理的身份类型与地区。</text>
+      <text>为保护农户隐私，平台只展示残疾类型和所在地区（到省市），不展示身份证号、残疾证号。</text>
     </view>
   </block>
 
@@ -146,7 +146,7 @@
         </view>
         <view wx:if="{{!carersAll.length}}" class="fs-sheet-empty">还没有人关爱过 TA</view>
       </scroll-view>
-      <view class="fs-sheet-note">为保护隐私，昵称已做脱敏处理</view>
+      <view class="fs-sheet-note">为保护隐私，昵称只显示第一个字</view>
     </view>
   </view>
 </view>

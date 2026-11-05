@@ -98,7 +98,7 @@
       <!-- 认证材料 -->
       <view class="fa-card">
         <view class="fa-card-t">认证材料</view>
-        <view class="fa-card-sub">仅用于助残身份与食品类目合规核验，不采集身份证号 / 残疾证号</view>
+        <view class="fa-card-sub">仅用于残疾身份核验与食品资质核验，不采集身份证号 / 残疾证号</view>
 
         <view wx:for="{{materialRows}}" wx:key="key" class="fa-mat fa-mat-{{item.state}}">
           <view class="fa-mat-thumb">
@@ -128,11 +128,11 @@
           </view>
         </view>
 
-        <view class="fa-mat-tip">支持 JPG / PNG，单张不超过 5MB；身份证/残疾证通过 24 小时内删除，食品/生鲜资质保留存档。</view>
+        <view class="fa-mat-tip">支持 JPG / PNG，单张不超 5MB；认证通过后 24 小时内删除身份证 / 残疾证材料，食品 / 生鲜资质保留存档。</view>
 
         <view wx:if="{{cert.materialDeleted}}" class="fa-mat-deleted">
           <view class="ic ic-shield-check-green fa-mat-deleted-ic"></view>
-          <text>认证已通过，身份证/残疾证材料已按合规要求于 24 小时内删除；食品/生鲜类目资质保留用于平台合规存档。</text>
+          <text>认证已通过，身份证 / 残疾证材料已在 24 小时内删除；食品 / 生鲜资质保留用于平台存档。</text>
         </view>
       </view>
 
@@ -148,15 +148,15 @@
         <view class="fa-auth-toggle" bindtap="onAuthToggle">{{authOpen ? '收起授权说明' : '查看授权说明'}}</view>
         <view wx:if="{{authOpen}}" class="fa-auth-body">
           <view class="fa-auth-p">1. 采集范围：农户名称、联系人、联系电话、所在地区、残疾类型、经营类型及认证材料影像。</view>
-          <view class="fa-auth-p">2. 使用目的：仅用于助残农户身份核验与商品合规上架，不用于其他商业用途。</view>
-          <view class="fa-auth-p">3. 敏感信息：身份证号、残疾证号不进入小程序前端，仅审核人员在审核期间可查看材料影像，且每次查看均留痕。</view>
+          <view class="fa-auth-p">2. 使用目的：仅用于助残农户身份核验和商品上架，不用于其他商业用途。</view>
+          <view class="fa-auth-p">3. 敏感信息：身份证号、残疾证号不进入小程序，审核人员只能在审核期间查看材料影像，每次查看都会记录。</view>
           <view class="fa-auth-p">4. 保存期限：认证通过后 24 小时内删除证件材料；农户可随时申请撤回并注销认证。</view>
         </view>
       </view>
 
       <view class="fa-note">
-        <view wx:if="{{editable}}">提交后由运营在 1 个工作日内完成一级审核，审核结果将通过站内信通知。</view>
-        <view wx:else>认证资料由运营端审核维护，如需变更请联系助农客服。</view>
+        <view wx:if="{{editable}}">提交后由平台在 1 个工作日内审核，结果会通过消息通知你。</view>
+        <view wx:else>认证资料由平台审核维护，如需修改请联系助农客服。</view>
       </view>
     </view>
 

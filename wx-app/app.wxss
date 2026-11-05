@@ -309,7 +309,13 @@ button::after {
 .hairline { height: 1rpx; background: #EADCC2; }
 
 /* ---------- 底部占位（避免固定栏遮挡） ---------- */
-.pb-bar { height: 140rpx; }
+/* 固定栏自己就是「内容高 + safe-area」，占位也必须加上 safe-area，
+   否则刘海屏上最后一行正文会正好被底栏压住（iPhone 约 65rpx，够吃掉一整行）。 */
+.pb-bar {
+  height: 140rpx;
+  height: calc(140rpx + constant(safe-area-inset-bottom));
+  height: calc(140rpx + env(safe-area-inset-bottom));
+}
 .pb-tab {
   height: 160rpx;
   height: calc(160rpx + constant(safe-area-inset-bottom));

@@ -65,6 +65,8 @@ const fakeApi = {
   getCareSummary: function () {
     return Promise.resolve({
       careTotal: careTotal, myTotal: cared ? 1 : 0, caredToday: cared, followed: cared,
+      // 位次口径同 mock（mock/index.js 的 care/summary）：正序第 M 位，刚关爱的人排最后
+      myRank: cared ? careTotal : 0,
       carers: {
         list: [
           { userId: 2, nickname: '阿**', avatar: '', timeText: '10:33' },
@@ -140,8 +142,9 @@ const tick = function (n) {
   ok('进度条初始未填充', p.data.pbarFill === 0);
   ok('关爱汇总已加载', p.data.care.loaded === true);
   ok('关爱头像已脱敏且带首字兜底', p.data.care.carers[0].nickname === '阿**' && p.data.care.carers[0].initial === '阿');
-  ok('关爱文案是「等 N 人关爱了他」', p.data.care.note === '等 9 人关爱了他');
-  ok('进度条几何按 375 宽算好（左内边距 14px）', Math.round(p._pbar.left) === 14 && Math.round(p._pbar.width) === 347);
+  ok('关爱文案是「等 N 人关爱了 Ta」', p.data.care.note === '等 9 人关爱了 Ta', p.data.care.note);
+  // 进度条左右内边距跟着 .story-body 的 40rpx 走（375 屏 = 20px），改 wxss 这里要同步
+  ok('进度条几何按 375 宽算好（左内边距 20px）', Math.round(p._pbar.left) === 20 && Math.round(p._pbar.width) === 335);
 
   // ---- 清屏 ----
   p.enterClear();
@@ -192,7 +195,7 @@ const tick = function (n) {
   p.onCare();
   await tick(40);
   ok('关爱心跳动画已触发', p.data.care.bursts.length === 1);
-  ok('关爱后文案变成「共 N 人 · 你是第 1 位」', /共 \d+ 人关爱 · 你是第 1 位/.test(p.data.care.note), p.data.care.note);
+  ok('关爱后文案变成「共 N 人 · 你是第 N 位」', /共 \d+ 人关爱 · 你是第 \d+ 位/.test(p.data.care.note), p.data.care.note);
   ok('关爱后人数 +1', p.data.care.careTotal === 10);
 
   // ---- 他人关爱（轮询发现人数上涨）----

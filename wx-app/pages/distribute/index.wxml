@@ -90,9 +90,16 @@
               bindtap="onQuickTap"
             >{{item.name}}</view>
           </scroll-view>
+          <!-- 视图/筛选是「操作」，不是第 4、5 个排序项：去掉与 st-chip 同款的药丸底，
+               用一条虚线分隔 + 图标按钮，让层级一眼能分开 -->
           <view class="st-bar-ops">
-            <view class="st-op {{shelf.view === 'list' ? 'is-on' : ''}}" bindtap="onToggleView">{{shelf.view === 'grid' ? '列表' : '卡片'}}</view>
-            <view class="st-op {{hasFilter ? 'is-on' : ''}}" bindtap="onOpenFilter">筛选<text wx:if="{{hasFilter}}" class="st-op-dot"></text></view>
+            <view class="st-op" bindtap="onToggleView">
+              <view class="ic {{shelf.view === 'grid' ? 'ic-list-ink' : 'ic-grid-ink'}} st-op-ic"></view>
+              <text>{{shelf.view === 'grid' ? '列表' : '卡片'}}</text>
+            </view>
+            <view class="st-op {{hasFilter ? 'is-on' : ''}}" bindtap="onOpenFilter">
+              <text>筛选</text><text wx:if="{{hasFilter}}" class="st-op-dot"></text>
+            </view>
           </view>
         </view>
 

@@ -216,6 +216,10 @@
   color: #fff;
   font-size: 22rpx;
 }
+/* 支付请求在途：连点会重复扣款，这里既降透明度提示，也在 JS 里锁住同一单 */
+.eb-order-pay.is-paying {
+  opacity: 0.5;
+}
 .eb-order-note {
   max-width: 70%;
   font-size: 20rpx;

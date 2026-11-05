@@ -86,7 +86,7 @@
 
     <!-- 余额 -->
     <view class="ld-card ld-bal">
-      <view class="ld-bal-lb">可用爱心值（含签到积分）</view>
+      <view class="ld-bal-lb">可用爱心值（含每日暖心）</view>
       <view class="ld-bal-n">
         <text class="ld-bal-v serif">{{balanceText}}</text>
         <view class="ic ic-star-gold ld-bal-ic"></view>
@@ -211,7 +211,7 @@
     <!-- 规则 -->
     <view class="ld-note">
       <view class="ld-note-p">· 1 元 = {{loveRate}} 爱心值，只能捐整数个；折算金额由平台与助残商家按比例独立核算，用于助残帮扶。</view>
-      <view class="ld-note-p">· 每日签到获得的爱心值只能用于捐赠（可定向支持店铺），不能换零钱；捐赠优先消耗这部分。</view>
+      <view class="ld-note-p">· 每日暖心获得的爱心值可用于捐赠或公益时长（可定向支持店铺），不能换零钱；捐赠优先消耗这部分。</view>
       <view class="ld-note-p">· 捐赠即时扣减、即时生效，不可撤回；这和换零钱不同，换零钱未通过审核时爱心值会退回。</view>
       <view class="ld-note-p">· 每笔捐赠都有编号，可在「我的爱心」流水里核对扣减记录。</view>
     </view>

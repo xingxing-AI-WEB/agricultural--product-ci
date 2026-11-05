@@ -54,7 +54,7 @@ Page({
             medals: g.medals.map(function (m) {
               return Object.assign({}, m, {
                 locked: !m.granted && !m.active,
-                lockText: m.granted ? '' : (m.active ? '未达成' : '即将上线'),
+                lockText: m.granted ? '' : (m.active ? '未点亮' : '即将上线'),
                 // 图标表里只有部分勋章有 -gold 版本，缺的用奖章兜底，避免点亮的勋章是空圆
                 iconClass: 'ic-' + ({
                   calendar: 'award', share: 'award', users: 'award',
@@ -101,7 +101,7 @@ Page({
       title: m.name,
       content: m.granted
         ? (m.desc + '\n\n点亮于 ' + m.grantedAt + (m.percentText ? '（' + m.percentText + '）' : ''))
-        : ('达成条件：' + m.condition + '\n\n' + m.desc),
+        : ('点亮条件：' + m.condition + '\n\n' + m.desc),
       showCancel: false,
       confirmText: '知道了',
       confirmColor: '#2F5C46',

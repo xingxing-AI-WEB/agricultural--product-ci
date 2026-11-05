@@ -196,6 +196,9 @@ Page({
           }
           // 便签上的「¥X 起」：金额在 JS 里转好，WXML 不做 /100
           c.minPriceText = c.minPriceFen ? money.fen2yuan(c.minPriceFen) : '';
+          // 头像圈里的姓氏首字：故事封面本身就是整屏背景，不能再当头像用，
+          // 否则那个圈看起来像「头像加载失败的空白图」。WXML 不能取字符串下标，这里算好。
+          c.whoInitial = (c.name || '').charAt(0);
           return c;
         });
         const first = list[0] || null;

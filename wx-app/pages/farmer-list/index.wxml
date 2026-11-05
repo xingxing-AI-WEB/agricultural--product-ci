@@ -7,7 +7,7 @@
       <text class="fl-hero-t serif">助残增收专区</text>
       <text class="fl-hero-sub">收益直达农户</text>
     </view>
-    <view class="fl-hero-desc">每一位农户都已完成残疾人身份认证。订单收益直达农户，平台不抽成、不做资金池。</view>
+    <view class="fl-hero-desc">每一位农户都已完成残疾人身份认证。订单收益直达农户，平台不设资金池。</view>
   </view>
 
   <!-- 残疾类型筛选 -->
@@ -68,12 +68,12 @@
       actionText="重新加载"
       bind:action="onRetry"
     />
-    <empty wx:else icon="shield" iconColor="ink3" text="该筛选下暂无农户" />
+    <empty wx:else icon="shield" iconColor="ink3" text="这个筛选下没有农户" />
   </view>
 
   <!-- 合规说明 -->
   <view class="fl-notice">
     <view class="ic ic-shield-check-green fl-notice-ic"></view>
-    <text>为保护残疾人农户隐私，平台仅展示经脱敏处理的身份类型与所在地区，不展示任何证件号码。</text>
+    <text>为保护农户隐私，平台只展示残疾类型和所在地区（到省市），不展示身份证号、残疾证号。</text>
   </view>
 </view>

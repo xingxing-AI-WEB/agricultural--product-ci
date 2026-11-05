@@ -205,7 +205,7 @@ Page({
     if (action === 'cancel') {
       wx.showModal({
         title: '取消订单',
-        content: '取消后库存将被释放，确定取消吗？',
+        content: '取消后商品会放回货架，确定取消吗？',
         confirmColor: '#2F5C46',
         success: function (res) {
           if (!res.confirm) return;

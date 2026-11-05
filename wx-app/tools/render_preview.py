@@ -200,6 +200,13 @@ class Obj(dict):
             raise AttributeError(k)
         return dict.get(self, k)
 
+    def __missing__(self, k):
+        # JS 里 obj[key] 取不到是 undefined，不是异常。之前让它抛 KeyError，
+        # eval_expr 会把「整条表达式」当成 undefined —— 于是 `!imgFail[index].photo`
+        # 也变成 undefined（真值判定为假），证书卡的照片被错误地换成了灰色占位块。
+        # 返回 UNDEF 让缺失只影响它自己那一层，后面的 `!` / 比较照常成立。
+        return UNDEF
+
     def __getattribute__(self, k):
         if k not in Obj._SOFT:
             return dict.__getattribute__(self, k)
@@ -414,6 +421,12 @@ def interp(s, ctx):
     return BIND_RE.sub(lambda m: render_scalar(eval_expr(m.group(1), ctx)), s)
 
 
+def conv_rpx(css):
+    """内联 style 里的 rpx 浏览器不认：整条声明会被丢掉，fixed 元素直接掉回文档流顶部。
+    预览视口就是 750，1rpx = 1px，直接换算。"""
+    return re.sub(r'(\d*\.?\d+)rpx', r'\1px', css)
+
+
 def interp_text(s, ctx):
     """
     文本节点插值：必须先插值再转义。
@@ -621,6 +634,25 @@ def render_node(node, ctx, slots=None):
     if html_tag is None:  # block
         return render_nodes(node['children'], ctx, slots)
 
+    # scroll-view 在真机是「会裁剪 + 可滚」的容器；映射成普通 div 后没有 overflow，
+    # 横向内容会直接溢出到相邻元素上。之前小摊工具条的 chip 叠在「列表/筛选」上面看不出来，
+    # 是因为药丸按钮有不透明底色偶然盖住了它 —— 底色一透明就露馅。
+    # 只管 scroll-x：纵向滚动容器保持原样全量渲染，截图才看得见一整屏之外的内容。
+    if tag == 'scroll-view' and 'scroll-x' in attrs:
+        # 裸写 scroll-x 在 parse 里存成空串，空串 = 开；只有显式 false / {{false}} 才是关
+        raw = attrs.get('scroll-x')
+        if raw in (None, '') or interp(raw, ctx) not in ('false', 'False', ''):
+            cls = interp(attrs.get('class', ''), ctx)
+            style = conv_rpx(interp(attrs.get('style', ''), ctx))
+            sb = attrs.get('show-scrollbar')
+            sb_off = sb not in (None, '') and interp(sb, ctx) in ('false', 'False', '')
+            if sb_off:
+                cls = (cls + ' pv-no-sb').strip()
+            ov = 'overflow-x:auto;overflow-y:hidden'
+            inner = render_nodes(node['children'], ctx, slots)
+            return (f'<div class="{html_escape(cls)}" '
+                    f'style="{html_escape((style + ";" + ov) if style else ov)}">{inner}</div>')
+
     # swiper：真机只显示 current 那一页，其余 swiper-item 不可见。
     # 预览若全量渲染，绝对定位的 item 会互相叠字（banner 顶部出现重影）。
     if tag == 'swiper':
@@ -634,7 +666,7 @@ def render_node(node, ctx, slots=None):
             cur = 0
         inner = items[cur] if items else ''
         cls = interp(attrs.get('class', ''), ctx)
-        style = interp(attrs.get('style', ''), ctx)
+        style = conv_rpx(interp(attrs.get('style', ''), ctx))
         return (f'<div class="{html_escape(cls)}"' + (f' style="{html_escape(style)}"' if style else '')
                 + f'>{inner}</div>')
 
@@ -642,7 +674,7 @@ def render_node(node, ctx, slots=None):
     # 其余播放控制属性（autoplay / muted / show-*）对 div 无意义，直接丢弃
     if tag == 'video':
         cls = interp(attrs.get('class', ''), ctx)
-        style = interp(attrs.get('style', ''), ctx)
+        style = conv_rpx(interp(attrs.get('style', ''), ctx))
         poster = interp(attrs.get('poster', ''), ctx)
         if poster:
             style = (style + ';' if style else '') + (
@@ -664,6 +696,8 @@ def render_node(node, ctx, slots=None):
         if k.startswith('bind') or k.startswith('catch'):
             continue
         val = interp(v, ctx) if '{{' in v else v
+        if k == 'style':
+            val = conv_rpx(val)
         if html_tag == 'img' and k == 'src':
             html_attrs.append(f'src="{val}"')
             continue
@@ -780,6 +814,8 @@ for _f in D['FARMERS']:
         'story': _f['story'], 'coverImage': _mine[0]['mainImage'],
         'goodsCount': len(_mine), 'minPriceFen': min(g['price'] for g in _mine),
         'minPriceText': '%.2f' % (min(g['price'] for g in _mine) / 100),
+        # 头像圈里的姓氏首字（同 pages/home/index.js 的 loadFeed 口径）
+        'whoInitial': _f['name'][0],
         # 视频通道：种子农户还没有视频，与接口同口径给空串 / 0，封面回落到商品主图
         'videoUrl': _f.get('videoUrl', ''), 'videoPoster': _f.get('videoPoster') or _mine[0]['mainImage'],
         'videoDurationSec': _f.get('videoDurationSec', 0),
@@ -855,7 +891,7 @@ DETAIL_SOLDOUT_DATA = dict(
                'promoterRateText': '', 'promoterRateConfigured': False},
 )
 
-# 「谁关爱了他」演示数据：故事流与农户主页共用一份口径，
+# 「谁关爱了 Ta」演示数据：故事流与农户主页共用一份口径，
 # 昵称已脱敏（首字 + **），无头像的走首字圆形兜底 —— 与线上真实返回一致。
 CARE_CARERS = [
     {'userId': 2, 'nickname': '阿**', 'avatar': '', 'initial': '阿', 'bg': '#8A7A4F', 'timeText': '10:33', 'mine': False,
@@ -873,7 +909,7 @@ CARE_DEMO = {
     'loaded': True, 'careTotal': 9, 'myTotal': 0, 'caredToday': False,
     'followed': False, 'animating': False,
     'carers': CARE_CARERS, 'carersTotal': 9, 'carersHidden': False,
-    'bursts': [], 'note': '等 9 人关爱了他',
+    'bursts': [], 'note': '等 9 人关爱了 Ta',
 }
 
 PAGE_DATA = {
@@ -887,7 +923,10 @@ PAGE_DATA = {
         'care': dict(CARE_DEMO, caredToday=False, myTotal=0),
         'stories': STORY_FEED, 'total': len(STORY_FEED),
         'index': 0, 'current': STORY_FEED[0] if STORY_FEED else None,
-        'statusBarHeight': 44, 'storyTopPad': 54, 'showWho': True, 'unread': 2,
+        # 这两个是「设备 px」口径的值，wxml 里以 {{storyTopPad}}px 直接写进 style；
+        # 预览视口 750px 里 1px = 1rpx = 0.5 设备 px，不乘 PX2 会把顶部 chrome 和
+        # 暖心横幅一起抬高，实机不重叠的排版在预览里看着像压住了胶囊。
+        'statusBarHeight': 44 * PX2, 'storyTopPad': 54 * PX2, 'showWho': True, 'unread': 2,
         # 视频通道默认开（STORY_VIDEO.enabled=true），图片分支仍要留一份帧核对旧排版
         'videoOn': False, 'videoMuted': True, 'videoRatio': 100,
         # 播放控件（v1 播放体验优化）：默认态=无视频，控件一律不出现
@@ -913,11 +952,13 @@ PAGE_DATA = {
             {'key': 'message', 'name': '消息中心', 'icon': 'bell', 'bg': '#EFE7D3', 'color': 'green'},
             {'key': 'address', 'name': '收货地址', 'icon': 'location', 'bg': '#DDE9DA', 'color': 'green'},
             {'key': 'charity', 'name': '助残帮扶', 'icon': 'shield', 'bg': '#FAE6D2', 'color': 'green'},
-            {'key': 'lead', 'name': '我要供货', 'icon': 'info', 'bg': '#DDE9DA', 'color': 'green'},
+            {'key': 'lead', 'name': '我要供货', 'icon': 'handshake', 'bg': '#DDE9DA', 'color': 'green'},
             {'key': 'help', 'name': '帮助与客服', 'icon': 'headset', 'bg': '#EFE7D3', 'color': 'green'},
             {'key': 'about', 'name': '关于我们', 'icon': 'info', 'bg': '#F6EEDC', 'color': 'green'},
         ],
-        'loveText': '756', 'loveLoaded': True, 'msgUnread': 3,
+        # 「爱心值」这一格走 mine 页的 loveText = 爱心汇总 balance，
+        # 必须和爱心页余额（606）一致，不能填成累计获得数。
+        'loveText': '606', 'loveLoaded': True, 'msgUnread': 3,
         'loading': False,
     },
     'pages/order-list/index': {
@@ -1011,7 +1052,7 @@ PAGE_DATA['pages/farmer-center/index'] = {
         {'key': 'result', 'label': '认证结果', 'desc': '已认证，商品可正常上架', 'state': 'done'},
     ],
     'entries': [
-        {'key': 'income', 'name': '收益账单', 'desc': '只读明细 · T+1 人工结算', 'icon': 'wallet',
+        {'key': 'income', 'name': '收益账单', 'desc': '只读明细 · 次日人工打款', 'icon': 'wallet',
          'bg': '#DDE9DA', 'color': 'green', 'url': '/pages/farmer-income/index'},
         {'key': 'exposure', 'name': '曝光位推广', 'desc': '买故事流推荐位 · 按天/周/月',
          'icon': 'star-gold', 'bg': '#F8EBCB', 'color': 'gold', 'url': '/pages/exposure-buy/index'},
@@ -1048,10 +1089,10 @@ PAGE_DATA['pages/exposure-buy/index'] = {
     'goodsIndex': 0,
     'orders': [
         {'orderNo': 'AD1810613468', 'slotName': '第 8 条故事之后', 'status': 2, 'statusText': '投放中',
-         'startText': '2026-10-28', 'endText': '2026-10-28', 'cycleText': '天', 'amountText': '17.90',
+         'startText': '2026-10-28', 'endText': '2026-10-28', 'cycleText': '1 天', 'amountText': '17.90',
          'viewCount': 128, 'clickCount': 9, 'auditNote': ''},
         {'orderNo': 'AD1810547142', 'slotName': '第 2 条故事之后', 'status': 1, 'statusText': '待审核',
-         'startText': '2026-10-29', 'endText': '2026-10-29', 'cycleText': '天', 'amountText': '19.90',
+         'startText': '2026-10-29', 'endText': '2026-11-04', 'cycleText': '7 天', 'amountText': '99.00',
          'viewCount': 0, 'clickCount': 0, 'auditNote': ''},
     ],
     'totalText': '19.90', 'creating': False,
@@ -1177,7 +1218,7 @@ def _group_income(rows):
 PAGE_DATA['pages/farmer-income/index'] = {
     'tabs': [{'key': 'all', 'name': '全部'}, {'key': '0', 'name': '待结算'}, {'key': '1', 'name': '已结算'}],
     'tab': 'all', 'settleStatus': '', 'loading': False, 'failed': False, 'certified': True,
-    'settleText': 'T+1 人工结算', 'orderCount': len(_INCOME),
+    'settleText': '次日人工打款', 'orderCount': len(_INCOME),
     'incomeTotalText': _fen(_income_total), 'monthText': _fen(_income_month),
     'pendingText': _fen(_income_pending), 'settledText': _fen(_income_settled),
     'list': _group_income(_INCOME[:8]),
@@ -1207,25 +1248,34 @@ PAGE_DATA['pages/farmer-material-log/index'] = {
     ],
 }
 
+# 订单详情默认态 = 待收货·运输中。
+# 之前这份数据自相矛盾：状态写「待发货」，轨迹却已经「正在派送」；一单里混了两个不同
+# 发货方的商品（真实下单按店铺拆单，一单只会有一个发货方）；轨迹时间还比下单时间早。
+# 现在统一成：同店 4 份番茄（¥51.20 已过包邮门槛）→ 揽收 → 发出 → 转运 → 派送。
 ORDER = [
-    {'orderNo': '20260928002', 'status': 1, 'statusText': '待发货', 'payText': '57.80',
+    {'orderNo': '20260928002', 'status': 2, 'statusText': '待收货', 'payText': '51.20',
      'items': [{'goodsName': D['GOODS'][0]['name'], 'spec': '3斤装', 'image': D['GOODS'][0]['mainImage'],
-                'qty': 1, 'priceText': '12.80', 'farmerName': D['GOODS'][0]['farmerName']},
-               {'goodsName': D['GOODS'][7]['name'], 'spec': '标准款', 'image': D['GOODS'][7]['mainImage'],
-                'qty': 1, 'priceText': '45.00', 'farmerName': D['GOODS'][7]['farmerName']}],
-     'totalText': '57.80', 'freightText': '包邮', 'itemTotalQty': 2,
+                'qty': 4, 'priceText': '12.80', 'farmerName': D['GOODS'][0]['farmerName']}],
+     'totalText': '51.20', 'freightText': '包邮', 'itemTotalQty': 4,
      'countdown': '', 'expireAt': None, 'statusTone': 'green', 'loading': False, 'failed': False,
      'receiverName': '杨小满', 'receiverPhone': '13800001234',
      'receiverAddress': '湖南省长沙市岳麓区 麓谷大道 88 号 创客大厦 12F',
+     'fulfill': {
+         'type': 2, 'typeName': '全国快递', 'shopId': 13,
+         'shopName': _shop_name_of(13), 'shopAddress': _shop_addr_of(13),
+         'deliveryFee': 0, 'deliveryFeeText': '包邮', 'tips': '包裹已发出，请注意查收',
+     },
      'express': {'company': '中通快递', 'no': '75312899005678', 'traces': [
-         {'time': '2026-09-27 20:12', 'text': '【长沙市】快件已到达 长沙岳麓网点，正在派送'},
-         {'time': '2026-09-27 08:40', 'text': '【长沙市】快件已到达 长沙转运中心'},
-         {'time': '2026-09-26 19:05', 'text': '【信阳市】快件已发出，下一站 长沙转运中心'},
-         {'time': '2026-09-27 09:01', 'text': '【商家已发货】中通快递已揽收'},
+         {'time': '2026-09-28 09:12', 'text': '【长沙市】快件已到达 长沙岳麓网点，正在派送'},
+         {'time': '2026-09-27 20:40', 'text': '【长沙市】快件已到达 长沙转运中心'},
+         {'time': '2026-09-26 19:05', 'text': '【湘西州】快件已发出，下一站 长沙转运中心'},
+         {'time': '2026-09-26 18:30', 'text': '【商家已发货】中通快递已在花垣揽收'},
      ]},
-     'refund': None, 'totalAmount': 5780, 'freightAmount': 0,
-     'createTimeText': '2026-09-28 16:40', 'payTimeText': '2026-09-28 16:41', 'shipTimeText': '2026-09-28 22:41',
-     'receiveTimeText': '', 'remark': '', 'actionList': [{'key': 'logistics', 'text': '查看物流', 'primary': False}]},
+     'refund': None, 'totalAmount': 5120, 'freightAmount': 0,
+     'createTimeText': '2026-09-25 10:12', 'payTimeText': '2026-09-25 10:13', 'shipTimeText': '2026-09-26 18:30',
+     'receiveTimeText': '', 'remark': '',
+     'actionList': [{'key': 'logistics', 'text': '查看进度', 'primary': False},
+                    {'key': 'confirm', 'text': '确认收货', 'primary': True}]},
 ][0]
 
 # order-detail 页 wxml 读的是 data.order.*，同时还有若干同级字段（statusTone / payText ...）
@@ -1237,6 +1287,14 @@ PAGE_DATA['pages/order-detail/index'] = dict(ORDER, order=ORDER)
 ORDER_EXPRESS = dict(ORDER)
 ORDER_EXPRESS.update({
     'orderNo': '20261011103812',
+    # 这一态专门演示「未达包邮门槛 → 收快递费」，所以货款/运费/实付要一起改，
+    # 不能沿用默认态的「包邮」，否则配送信息里 ¥3.00 和金额明细里的包邮互相打脸
+    'items': [{'goodsName': D['GOODS'][0]['name'], 'spec': '3斤装', 'image': D['GOODS'][0]['mainImage'],
+               'qty': 2, 'priceText': '12.80', 'farmerName': D['GOODS'][0]['farmerName']}],
+    'itemTotalQty': 2, 'totalText': '25.60', 'freightText': '¥3.00', 'payText': '28.60',
+    'totalAmount': 2560, 'freightAmount': 300,
+    'createTimeText': '2026-10-10 21:05', 'payTimeText': '2026-10-10 21:06',
+    'shipTimeText': '2026-10-11 10:38',
     'express': {
         'company': '中通快递',
         'no': 'ZT7852012345678',
@@ -1253,7 +1311,7 @@ ORDER_EXPRESS.update({
         # 之前手抄了一个不相干的门店名，截图上的「发货店铺」和真机对不上
         'type': 2, 'typeName': '全国快递', 'shopId': 13,
         'shopName': _shop_name_of(13), 'shopAddress': _shop_addr_of(13),
-        'deliveryFee': 300, 'tips': '包裹已发出，请注意查收',
+        'deliveryFee': 300, 'deliveryFeeText': '¥3.00', 'tips': '包裹已发出，请注意查收',
     },
 })
 # 注意：不能 ORDER_EXPRESS['order'] = ORDER_EXPRESS（自引用会让 wrap_ctx 递归爆栈），
@@ -1351,7 +1409,8 @@ PAGE_DATA['pages/order-confirm/index'] = {
     'remark': '',
     'fulfillType': 2,
     'fulfillText': '全国快递',
-    'feeNote': '已满 ¥49 包邮',
+    # feeNote 留空：口径已经写在上面所选配送方式的 ff-desc 里，费用与履约卡再抄一遍就是重复
+    'feeNote': '',
     'fulfillTip': '商家接单后由产地发出，全国快递配送上门',
     'address': None,
     'deductFen': 0, 'deductText': '0.00', 'selfBuy': False,
@@ -1362,15 +1421,30 @@ PAGE_DATA['pages/order-confirm/index'] = {
 }
 
 # 自购抵扣态：推广员复购。它同时演示两条口径：
-# ① 抵扣只抵货款不抵快递费：货款 20% = 64.00 − 12.80 + 3.00 = 54.20；
+# ① 抵扣只抵货款不抵快递费：货款 20% = 25.60 − 5.12 + 3.00 = 23.48；
 # ② 地址卡 + 快递费行同屏，金额明细区才能整体进入截图视口（否则抵扣行永远被截掉）。
+# 货款改成 2 份（25.60）：之前货款 64.00 已过 ¥49 包邮门槛、配送方式写着「包邮」，
+# 下面却收 ¥3.00 快递费，截图上两处金额互相打脸。
+_OC_D_PRICE = GOODS_BRIEF[0]['price']
+_OC_D_TOTAL = _OC_D_PRICE * 2
 PAGE_DATA['pages/order-confirm-deduct/index'] = dict(
     PAGE_DATA['pages/order-confirm/index'],
+    items=[{'goodsId': GOODS_BRIEF[0]['goodsId'], 'skuId': GOODS_BRIEF[0]['defaultSku']['skuId'],
+            'name': GOODS_BRIEF[0]['name'], 'image': GOODS_BRIEF[0]['mainImage'],
+            'spec': GOODS_BRIEF[0]['defaultSku']['spec'],
+            'priceText': f"{_OC_D_PRICE / 100:.2f}",
+            'qty': 2, 'amountText': f"{_OC_D_TOTAL / 100:.2f}"}],
+    totalText=f"{_OC_D_TOTAL / 100:.2f}",
     freightFen=300, freightText='3.00',
-    feeNote='快递费不参与自购抵扣；抵扣部分不再产生爱心值',
+    fulfillOptions=[
+        {'type': 2, 'name': '全国快递', 'available': True, 'feeText': '¥3.00',
+         'desc': '再买 ¥' + f"{(4900 - _OC_D_TOTAL) / 100:.2f}" + ' 包邮'},
+    ],
+    # 抵扣口径由金额明细下面的 oc-deduct-note 说，费用说明不重复一遍
+    feeNote='',
     address={'name': '李大哥', 'phone': '138****8899',
              'region': '湖南省 长沙市 岳麓区', 'detail': '麓山南路 128 号 3 栋 501'},
-    deductFen=1280, deductText='12.80', selfBuy=True, payText='54.20',
+    deductFen=512, deductText='5.12', selfBuy=True, payText='23.48',
 )
 
 
@@ -1395,25 +1469,27 @@ for _it in _OC_ITEMS:
             'shopId': _it['shopId'], 'shopName': _it['shopName'],
             'items': [], 'totalFen': 0, 'weightG': 0,
             'fulfillType': 2, 'fulfillText': '全国快递',
-            'freightFen': 300, 'freightText': '3.00', 'feeNote': '快递费 ¥3.00',
+            'freightFen': 300, 'freightText': '3.00', 'feeNote': '',
         }
         _OC_GROUPS.append(_grp)
     _grp['items'].append(_it)
     _grp['totalFen'] += _it['price'] * _it['qty']
 for _grp in _OC_GROUPS:
     _grp['totalText'] = f"{_grp['totalFen'] / 100:.2f}"
+    # 真实服务端在这行给的是包邮门槛（mock fulfillOptions 的 msg），不是再报一遍本店运费金额
+    _grp['feeNote'] = '再买 ¥' + f"{max(0, 4900 - _grp['totalFen']) / 100:.2f}" + ' 包邮'
 _OC_TOTAL = sum(g['totalFen'] for g in _OC_GROUPS)
 _OC_FREIGHT = sum(g['freightFen'] for g in _OC_GROUPS)
 PAGE_DATA['pages/order-confirm-multishop/index'] = dict(
     PAGE_DATA['pages/order-confirm/index'],
     multiShop=True, shopCount=len(_OC_GROUPS), shopGroups=_OC_GROUPS,
-    shopId=0, shopName='', shopAddress='',
+    shopId=0, shopName='',
     items=_OC_ITEMS,
     totalFen=_OC_TOTAL, totalText=f"{_OC_TOTAL / 100:.2f}",
     freightFen=_OC_FREIGHT, freightText=f"{_OC_FREIGHT / 100:.2f}",
     freightTotalFen=_OC_FREIGHT, freightTotalText=f"{_OC_FREIGHT / 100:.2f}",
     payFen=_OC_TOTAL + _OC_FREIGHT, payText=f"{(_OC_TOTAL + _OC_FREIGHT) / 100:.2f}",
-    feeNote='共 %d 家店铺，将拆为 %d 个订单；运费按店铺分别计算' % (len(_OC_GROUPS), len(_OC_GROUPS)),
+    feeNote='',  # 拆单规则顶部横幅已经说过，费用与履约卡不再复述
     fulfillText='全国快递（按店发货）',
     address={'name': '李大哥', 'phone': '138****8899',
              'region': '湖南省 长沙市 岳麓区', 'detail': '麓山南路 128 号 3 栋 501'},
@@ -1448,7 +1524,8 @@ PAGE_DATA['pages/pay-result-pending/index'] = dict(
 # 换零钱/捐赠属批次 3，页面只出占位提示，不渲染任何提现入口。
 PAGE_DATA['pages/distribute/index'] = {
     'loading': False, 'failed': False, 'submitting': False,
-    'monthInText': '4,860', 'balanceText': '5,596', 'exchangeableText': '5,596', 'yuanText': '559.60', 'loveRate': 10,
+    # 余额 5,596 里含 10 点每日暖心，不可换零钱 → 可兑 5,586 ≈ ¥558.60
+    'monthInText': '4,860', 'balanceText': '5,596', 'exchangeableText': '5,586', 'yuanText': '558.60', 'loveRate': 10,
     'monthOrderCount': 28, 'pendingLoveText': '512', 'pendingCount': 2,
     'nextFreezeText': '5 天后到账', 'inviteeCount': 2,
     'invitees': [
@@ -1481,43 +1558,51 @@ PAGE_DATA['pages/distribute/index'] = {
     'rulesNote': '推荐关系只有一层：你直接推荐的人成交，回馈归你；他们再推荐的人，与你无关。',
 }
 
-# 我的爱心值（v0.5）：数值取自 mock/love.js 的种子流水，
-# 585 + 120 + 51 = 756 为累计获得；最新一笔是退款回收（-160），余额 596。
-# 回收笔刻意留在这里：负号、refresh-ink3 图标、out 色值只有这条能覆盖到。
+# 我的爱心值（v0.5）：逐笔对齐 mock/love.js 的种子流水 + 每日暖心，不做「好看但假」的数。
+# 10-19 购货赠送 +51 → 10-20 推荐奖励 +120 → 10-21 卖货回馈 +585（累计 756）
+# → 10-22 退款收回 -160（余 596）→ 11-05 每日暖心 +10（余 606）。
+# 累计获得 766、消耗 160、余额 606；每日暖心 10 只能捐赠，可兑 596 正好兑满 59 元。
+# 本月获得只有 10：种子流水都在 10 月，跨月后「本月」这一格就只剩当月那笔暖心。
+# 退款收回那笔是演示用的（真实种子没有退款流水）：负号、refresh-ink3 图标、out 色值只有它能覆盖到。
+# tabs 必须与 pages/love/index.js 的 TABS 一致 —— 之前这里还挂着已下线的「首单奖励」。
 PAGE_DATA['pages/love/index'] = {
     'loading': False, 'failed': False,
-    'balanceText': '596', 'giftBalance': 120, 'giftText': '120',
-    'totalInText': '756', 'totalOutText': '160',
-    'monthInText': '756', 'recordCount': 4,
+    'balanceText': '606', 'giftBalance': 10, 'giftText': '10',
+    'totalInText': '766', 'totalOutText': '160',
+    'monthInText': '10', 'recordCount': 5,
     'loveRate': 10, 'rateText': '1 元 = 10 爱心值',
     'exchangeEnabled': True,
     'exchangeTip': '兑换功能即将开放，届时可换零钱或捐给助残项目',
     'tabs': [{'key': 'all', 'name': '全部'}, {'key': 'commission', 'name': '卖货回馈'},
-             {'key': 'referral', 'name': '推荐奖励'}, {'key': 'daily_stay', 'name': '签到积分'},
-             {'key': 'first_order', 'name': '首单奖励'}, {'key': 'self_deduct', 'name': '自购抵扣'},
-             {'key': 'expense', 'name': '支出'}],
+             {'key': 'referral', 'name': '推荐奖励'}, {'key': 'daily_stay', 'name': '每日暖心'},
+             {'key': 'self_deduct', 'name': '自购抵扣'}, {'key': 'expense', 'name': '支出'}],
     'tab': 'all', 'pageNum': 1, 'hasMore': False, 'listLoading': False,
     'list': [
-        {'id': 4, 'type': 'refund_reverse', 'typeText': '退款回收', 'direction': -1,
+        {'id': 5, 'type': 'daily_stay', 'typeText': '每日暖心', 'direction': 1,
+         'icon': 'star-gold', 'sign': '+', 'amountText': '10', 'balanceAfterText': '606',
+         'hasBase': False, 'baseFen': 0, 'baseText': '',
+         'rateText': '1 元 = 10 爱心值', 'orderNoText': '',
+         'createTime': '2026-11-05 08:30:00'},
+        {'id': 4, 'type': 'refund_reverse', 'typeText': '退款收回', 'direction': -1,
          'icon': 'refresh-ink3', 'sign': '-', 'amountText': '160', 'balanceAfterText': '596',
          'hasBase': False, 'baseFen': 0, 'baseText': '',
          'rateText': '1 元 = 10 爱心值', 'orderNoText': '20261020154403',
          'createTime': '2026-10-22 10:08:00'},
-        {'id': 3, 'type': 'self_deduct', 'typeText': '自购抵扣', 'direction': 1,
-         'icon': 'cart-amber', 'sign': '+', 'amountText': '51', 'balanceAfterText': '756',
-         'hasBase': True, 'baseFen': 512, 'baseText': '5.12',
-         'rateText': '1 元 = 10 爱心值', 'orderNoText': '',
-         'createTime': '2026-10-19 11:30:00'},
-        {'id': 2, 'type': 'referral', 'typeText': '推荐奖励', 'direction': 1,
-         'icon': 'gift-green', 'sign': '+', 'amountText': '120', 'balanceAfterText': '705',
-         'hasBase': True, 'baseFen': 1200, 'baseText': '12.00',
-         'rateText': '1 元 = 10 爱心值', 'orderNoText': '',
-         'createTime': '2026-10-20 20:05:00'},
-        {'id': 1, 'type': 'commission', 'typeText': '卖货回馈', 'direction': 1,
-         'icon': 'wallet-green', 'sign': '+', 'amountText': '585', 'balanceAfterText': '585',
+        {'id': 3, 'type': 'commission', 'typeText': '卖货回馈', 'direction': 1,
+         'icon': 'wallet-green', 'sign': '+', 'amountText': '585', 'balanceAfterText': '756',
          'hasBase': True, 'baseFen': 5850, 'baseText': '58.50',
          'rateText': '1 元 = 10 爱心值', 'orderNoText': '',
          'createTime': '2026-10-21 09:12:00'},
+        {'id': 2, 'type': 'referral', 'typeText': '推荐奖励', 'direction': 1,
+         'icon': 'gift-green', 'sign': '+', 'amountText': '120', 'balanceAfterText': '171',
+         'hasBase': True, 'baseFen': 1200, 'baseText': '12.00',
+         'rateText': '1 元 = 10 爱心值', 'orderNoText': '',
+         'createTime': '2026-10-20 20:05:00'},
+        {'id': 1, 'type': 'buy_bonus', 'typeText': '购货赠送', 'direction': 1,
+         'icon': 'star-gold', 'sign': '+', 'amountText': '51', 'balanceAfterText': '51',
+         'hasBase': True, 'baseFen': 512, 'baseText': '5.12',
+         'rateText': '1 元 = 10 爱心值', 'orderNoText': '',
+         'createTime': '2026-10-19 11:30:00'},
     ],
 }
 
@@ -1525,10 +1610,10 @@ PAGE_DATA['pages/love/index'] = {
 # 596 / 10 = 59 元整，除不尽的情况在结果态与提示文案里覆盖。
 PAGE_DATA['pages/love-exchange/index'] = {
     'loading': False, 'failed': False,
-    # 2026-11-02：签到积分不可换零钱，余额拆成「可兑 596 + 仅可捐赠 120」
-    'balance': 716, 'balanceText': '716',
+    # 每日暖心的部分不可换零钱，余额拆成「可兑 596 + 仅可捐赠 10」
+    'balance': 606, 'balanceText': '606',
     'exchangeable': 596, 'exchangeableText': '596',
-    'giftBalance': 120, 'giftText': '120',
+    'giftBalance': 10, 'giftText': '10',
     'loveRate': 10, 'rateText': '1 元 = 10 爱心值',
     'minYuan': 1, 'minText': '1.00', 'maxFen': 0, 'maxYuanText': '',
     'maxYuan': 59, 'canExchange': True, 'shortTip': '',
@@ -1552,7 +1637,7 @@ PAGE_DATA['pages/love-exchange/index'] = {
 PAGE_DATA['pages/love-exchange-done/index'] = dict(
     PAGE_DATA['pages/love-exchange/index'],
     **{
-        'balance': 546, 'balanceText': '546', 'maxYuan': 54,
+        'balance': 556, 'balanceText': '556', 'maxYuan': 54,
         'amount': '', 'amountText': '', 'loveAmount': 0, 'loveAmountText': '0',
         'result': {
             'exchangeNo': 'EX20261027000003', 'amountText': '5.00', 'loveAmount': 50,
@@ -1571,8 +1656,9 @@ PAGE_DATA['pages/love-exchange-done/index'] = dict(
 PAGE_DATA['pages/love-exchange-short/index'] = dict(
     PAGE_DATA['pages/love-exchange/index'],
     **{
-        'balance': 5, 'balanceText': '5', 'maxYuan': 0, 'canExchange': False,
-        'shortTip': '当前爱心值不足 10 个，攒够就能换零钱啦',
+        'balance': 10, 'balanceText': '10', 'exchangeable': 0, 'exchangeableText': '0',
+        'maxYuan': 0, 'canExchange': False,
+        'shortTip': '可换零钱 0 个，10 个来自每日暖心，仅可用于捐赠',
         'amount': '', 'amountText': '', 'loveAmount': 0, 'loveAmountText': '0',
         'list': [], 'total': 0,
     }
@@ -1582,7 +1668,7 @@ PAGE_DATA['pages/love-exchange-short/index'] = dict(
 # 记录没有 status 标签流转，只有「已生效」
 PAGE_DATA['pages/love-donate/index'] = {
     'loading': False, 'failed': False,
-    'balance': 596, 'balanceText': '596',
+    'balance': 606, 'balanceText': '606',
     'loveRate': 10, 'rateText': '1 元 = 10 爱心值',
     'donateEnabled': True, 'minLove': 10, 'canDonate': True, 'shortTip': '',
     'amount': '50', 'amountText': '50', 'amountFen': 500, 'fenText': '5.00',
@@ -1600,7 +1686,7 @@ PAGE_DATA['pages/love-donate/index'] = {
 PAGE_DATA['pages/love-donate-done/index'] = dict(
     PAGE_DATA['pages/love-donate/index'],
     **{
-        'balance': 546, 'balanceText': '546', 'canDonate': True,
+        'balance': 556, 'balanceText': '556', 'canDonate': True,
         'amount': '', 'amountText': '', 'amountFen': 0, 'fenText': '0.00',
         'result': {
             'donationNo': 'DN20261028000002', 'loveAmount': 50,
@@ -1653,7 +1739,7 @@ PAGE_DATA['pages/love-donate-short/index'] = dict(
 # 公益时长（F 批次）：默认态 = 已选中第二档（500 → 10 小时）。挂单制：申请不扣钱，审核通过才扣
 PAGE_DATA['pages/love-duration/index'] = {
     'loading': False, 'failed': False,
-    'balance': 596, 'balanceText': '596',
+    'balance': 606, 'balanceText': '606',
     'durationEnabled': True,
     'tiers': [
         {'love': 100, 'hours': 2, 'loveText': '100'},
@@ -1805,15 +1891,20 @@ _ADDR = [
 
 PAGE_DATA['pages/goods-detail-soldout/index'] = DETAIL_SOLDOUT_DATA
 
-# 「她的产品」：从「她的店」点「全部 N 件」进来，只按 farmerId 列货。
+# 「TA 的产品」：从首页故事卡点「我来帮」进来，只按 farmerId 列货。
 # 没有分类 chips / 搜索 / 排序 —— 这几块 UI 随分类页一起下线了。
 PAGE_DATA['pages/goods-list/index'] = {
     'loading': False, 'failed': False, 'firstLoading': False,
     'farmerId': 1, 'farmerName': D['FARMERS'][0]['name'] if D['FARMERS'] else '',
-    'title': '她的产品',
-    'goods': [dict(GOODS_BRIEF[0], priceText='%.2f' % (GOODS_BRIEF[0]['price'] / 100)),
-              dict(GOODS_BRIEF[1], priceText='%.2f' % (GOODS_BRIEF[1]['price'] / 100))],
-    'pageNum': 1, 'hasMore': True,
+    # 标题口径同 pages/goods-list/index.js onLoad：有农户名就用「XX的产品」，
+    # 兜底是「TA 的产品」（原来写死「她的产品」，李大哥进来也显示「她」）。
+    'title': (D['FARMERS'][0]['name'] if D['FARMERS'] else 'TA') + '的产品',
+    # 列表按 farmerId 过滤（真机走 GET /api/mp/goods/list?farmerId=）。
+    # 原来直接取 GOODS_BRIEF[0] 和 [1]，两行分属李大哥和王阿姨，
+    # 于是标题是「李大哥家庭农场的产品」，第二行却写着王阿姨 —— 看着像数据串了。
+    'goods': [dict(g, priceText='%.2f' % (g['price'] / 100))
+              for g in GOODS_BRIEF if g['farmerName'] == D['FARMERS'][0]['name']],
+    'pageNum': 1, 'hasMore': False,
 }
 
 PAGE_DATA['pages/address-list/index'] = {
@@ -1847,21 +1938,24 @@ PAGE_DATA['pages/message/index'] = {
     ],
 }
 
+_F0 = D['FARMERS'][0] if D['FARMERS'] else {}
 PAGE_DATA['pages/farmer-story/index'] = {
     'loading': False,
+    # 与 mock GET /api/mp/farmer/detail 同口径（原来这里自造了一个「李建国 + 脐橙」，
+    # 和首页故事卡、商品图完全对不上，肉眼核对时会误判成数据 bug）
     'farmer': {
-        'name': '李建国', 'region': '湖南省湘西州十八洞村',
-        'disabilityType': '肢体残疾', 'businessType': '种植',
-        'story': '家里三亩坡地种脐橙，腿脚不便但打理得比谁都细。订单收益直达本人账户，'
-                 '不用再托人代卖。',
-        'authNote': '已通过助残农户实名认证',
+        'farmerId': _F0.get('farmerId'), 'name': _F0.get('name'), 'region': _F0.get('regionFull'),
+        'disabilityType': _F0.get('disabilityType'), 'businessType': _F0.get('businessType'),
+        'story': _F0.get('story'),
+        'authNote': '本故事已取得农户本人书面授权后发布',
     },
-    'incomeText': '12,860',
+    'disabilityText': (_F0.get('disabilityType') or '') + '残疾',
+    'incomeText': '{:,}'.format(int(round((_F0.get('incomeTotal') or 0) / 100))),
     'heroImage': GOODS_BRIEF[0]['mainImage'],
     'goods': [dict(GOODS_BRIEF[0], priceText='%.2f' % (GOODS_BRIEF[0]['price'] / 100))],
-    # 谁关爱了他（农户主页版）：头卡里头像叠放 + 人数
+    # 谁关爱了 Ta（农户主页版）：头卡里头像叠放 + 人数
     'careTotal': 9, 'carers': CARE_CARERS, 'carersHidden': False,
-    'careNote': '等 9 人关爱了他',
+    'careNote': '等 9 人关爱了 Ta',
     'carersSheet': False, 'carersAll': [], 'carersAllTotal': 0,
 }
 
@@ -1892,7 +1986,7 @@ PAGE_DATA['pages/poster/index'] = {
     'region': '河北保定 · 肢体残疾',
     'hasCode': False, 'codeSrc': '', 'codeBase64': '',
     'inviteCode': '8FUJCR',
-    'codeTip': '微信搜索「乡善集」小程序\n填推荐码 8FUJCR 找到我',
+    'codeTip': '「乡善集」\n填推荐码 8FUJCR 找到我',
     'tip': '朋友在微信里搜「乡善集」小程序，填推荐码 8FUJCR 也能找到你',
 }
 
@@ -1907,6 +2001,7 @@ PAGE_DATA['pages/stall-noconfig/index'] = dict(
     # 头部「本月爱心值 / 本月成交」与下方「近 30 天回馈」是同一个口径，
     # 回馈清零了这两处还留 4,860 / 28 就是自相矛盾的数据
     monthInText='0', monthOrderCount=0,
+    exchangeableText='0', yuanText='0.00',
     earnTotalText='0', earnSelfText='0', earnSelfCount=0,
     earnReferralText='0', earnReferralCount=0,
     recent=[],
@@ -1961,10 +2056,17 @@ PAGE_DATA['pages/home-seek/index'] = dict(
     timeCurText='00:10', timeDurText='00:15',
 )
 
-# 关爱者完整列表：点「等 N 人关爱了他」才展开，默认态看不到
+# 关爱者完整列表：点「等 N 人关爱了 Ta」才展开，默认态看不到
 PAGE_DATA['pages/home-carers/index'] = dict(
     PAGE_DATA['pages/home-video/index'],
     carersSheet=True, carersAll=CARE_CARERS, carersAllTotal=9,
+)
+
+# 每日暖心到账横幅：只在当天首次进故事流出现一次，之前 Mock 不发放 stay，这块 UI 从来没被核对过。
+# 文案 20 字，要确认顶部横幅不截断、不压住导航栏。
+PAGE_DATA['pages/home-stay/index'] = dict(
+    PAGE_DATA['pages/home-video/index'],
+    stayTip='每日暖心 +10 爱心值（可捐赠，不可换零钱）',
 )
 
 
@@ -1975,7 +2077,7 @@ PAGE_LABELS = {
     'pages/launch/index': '启动页',
     'pages/home/index': '故事', 'pages/mine/index': '我的',
     'pages/category/index': '分类',
-    'pages/goods-list/index': '她的产品', 'pages/goods-detail/index': '商品详情',
+    'pages/goods-list/index': 'TA 的产品', 'pages/goods-detail/index': '商品详情',
     'pages/search/index': '搜索',
     'pages/order-confirm/index': '确认订单', 'pages/pay-result/index': '支付成功·助农凭证',
     'pages/poster/index': '一起做公益',
@@ -2028,6 +2130,9 @@ EXTRA_STATES = [
      'pages/home/index'),
     ('pages/home-carers/index', '故事·关爱者列表',
      'pages/home/index'),
+    # 每日暖心到账横幅：只在当天首次进故事流出现一次，默认帧里从来没有这块 UI
+    ('pages/home-stay/index', '故事·暖心到账',
+     'pages/home/index'),
     # 结算配置未就绪时的凭证：金额整块换成「配置生效后自动计算」，默认态看不到
     ('pages/pay-result-pending/index', '助农凭证·未配置',
      'pages/pay-result/index'),
@@ -2069,6 +2174,9 @@ EXTRA_STATES = [
      'pages/home/index'),
 ]
 
+# app.json 里 tabBar.list 的三个页签；主状态与副状态都要按这个下标高亮
+TAB_INDEX = {'pages/home/index': 0, 'pages/love/index': 1, 'pages/mine/index': 2}
+
 # 结构天生就短的页面：表单、单一列表、纯提示页。用 1500B 阈值量它们没有意义，
 # 但也不能一律放过 —— 所以白名单不是「免检」而是「改查关键文案」：
 # 每条写清为什么短 + 渲染结果里必须出现的文案，文案对不上照样报错。
@@ -2077,13 +2185,14 @@ SHORT_PAGE_OK = {
     'pages/address-edit/index': ('新增 / 编辑地址表单，4 行输入 + 开关 + 保存按钮', ['保存']),
     # 搜索初始态只有搜索框 + 历史 + 热搜，没有商品列表，字节数天然少；
     # 必须核对两块区块和热搜词真的渲染出来（不是空白页）
-    'pages/search/index': ('搜索初始态，历史 + 热搜两块', ['搜索历史', '热门搜索', '土鸡蛋']),
+    'pages/search/index': ('搜索初始态，历史 + 热搜两块', ['搜索历史', '大家都在搜', '土鸡蛋']),
     # 分类 / 搜索 / 排序全部下线后，这页就只剩一串商品 + 到底提示
-    'pages/goods-list/index': ('她的产品：单一商品列表，无筛选无搜索', ['她的产品']),
+    'pages/goods-list/index': ('TA 的产品：单一商品列表，无筛选无搜索', ['李大哥家庭农场的产品']),
     # 空态本就只有一句话 + 一行说明
     'pages/home-empty/index': ('故事流空态，纯提示页', ['暂时还没有故事']),
     # 未配置态比默认态少了抵扣 / 推广人两行，但必须出现「配置生效后自动计算」这句兜底文案
-    'pages/pay-result-pending/index': ('助农凭证未配置态，少两行明细', ['结算配置生效后自动计算']),
+    'pages/pay-result-pending/index': ('助农凭证未配置态，少两行明细',
+                                       ['金额确认后更新，善款直达农户', '结算周期待配置']),
     # 海报页没有列表，只有一张卡：字节数天然少，必须核对「码位降级」这两句在不在
     'pages/poster/index': ('海报单卡，无列表', ['每一单都帮到一个具体的人', '微信搜索小程序', '8FUJCR']),
     # 证书列表就两张卡，字节数天然少；必须核对捐赠证书文案/编号/品牌/位次真的渲染出来了
@@ -2178,6 +2287,16 @@ def load_css():
     return css
 
 
+def render_tabbar(page):
+    tb = load_component('tabbar')
+    return render_nodes(tb["children"], wrap_ctx({
+        'selected': TAB_INDEX[page],
+        'list': [{'pagePath': '/pages/home/index', 'text': '故事', 'icon': 'leaf'},
+                 {'pagePath': '/pages/love/index', 'text': '我的爱心', 'icon': 'star'},
+                 {'pagePath': '/pages/mine/index', 'text': '我的', 'icon': 'user'}],
+    }))
+
+
 def build():
     css = load_css()
     frames = []
@@ -2189,15 +2308,8 @@ def build():
         tabbar = ''
         # 三个 tab 页才挂页签；自定义 TabBar 是 fixed 浮层，预览里必须一起渲染，
         # 否则「按钮被页签压住」这类问题截图看不出来
-        TAB_INDEX = {'pages/home/index': 0, 'pages/love/index': 1, 'pages/mine/index': 2}
         if page in TAB_INDEX:
-            tb = load_component('tabbar')
-            tabbar = render_nodes(tb["children"], wrap_ctx({
-                'selected': TAB_INDEX[page],
-                'list': [{'pagePath': '/pages/home/index', 'text': '故事', 'icon': 'leaf'},
-                         {'pagePath': '/pages/love/index', 'text': '我的爱心', 'icon': 'star'},
-                         {'pagePath': '/pages/mine/index', 'text': '我的', 'icon': 'user'}],
-            }))
+            tabbar = render_tabbar(page)
         frames.append(
             f'<div class="dev"><div class="dev-label">{label}<span>{page}</span></div>'
             f'<div class="phone"><div class="screen"><div class="viewport">{body}</div>{tabbar}</div></div></div>'
@@ -2207,9 +2319,11 @@ def build():
     for data_key, label, src_page in EXTRA_STATES:
         tree = collect_templates(parse(open(os.path.join(ROOT, src_page + '.wxml'), encoding='utf-8').read()))
         body = render_nodes(tree['children'], wrap_ctx(PAGE_DATA.get(data_key, {})))
+        # 副状态同样要挂页签：空态/清屏态/各弹窗态的底部安全区问题只在主状态里看不全
+        tabbar = render_tabbar(src_page) if src_page in TAB_INDEX else ''
         frames.append(
             f'<div class="dev"><div class="dev-label">{label}<span>{src_page}</span></div>'
-            f'<div class="phone"><div class="screen"><div class="viewport">{body}</div></div></div></div>'
+            f'<div class="phone"><div class="screen"><div class="viewport">{body}</div>{tabbar}</div></div></div>'
         )
 
     html = f"""<!DOCTYPE html>
@@ -2228,6 +2342,9 @@ body{{margin:0;background:#ECE9E0;font-family:"Noto Sans SC","PingFang SC","Micr
 .screen{{width:100%;height:100%;border-radius:44px;background:#F6F2E9;overflow:hidden;position:relative;transform:translateZ(0)}}
 .viewport{{width:100%;height:100%;overflow-y:auto;overflow-x:hidden}}
 .viewport::-webkit-scrollbar{{display:none}}
+/* scroll-view 显式 show-scrollbar="{{false}}" 时真机不出滚动条，预览也要藏掉 */
+.pv-no-sb::-webkit-scrollbar{{display:none}}
+.pv-no-sb{{scrollbar-width:none}}
 /* ?full=1：壳高随内容撑开，配合截图脚本对超一屏的状态帧截全 */
 html.full .phone{{height:auto;min-height:1560px}}
 html.full .screen,html.full .viewport{{height:auto;min-height:1560px}}

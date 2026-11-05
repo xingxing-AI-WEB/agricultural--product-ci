@@ -167,7 +167,7 @@ Page({
         const msg = String((err && err.errMsg) || (err && err.message) || '');
         // P2：连点两张时上一张还在生成，这不是失败，别用「保存失败」误导用户
         if (msg.indexOf('正在生成上一张') > -1) {
-          wx.showToast({ title: '正在生成上一张，请稍候', icon: 'none' });
+          wx.showToast({ title: '上一张还在生成，稍等一下', icon: 'none' });
           return;
         }
         // 用户拒过相册权限后 SDK 不再弹窗，只能引导去设置页打开
@@ -358,7 +358,7 @@ Page({
       ctx.fillText((cert.brand && cert.brand.name) || '乡善集', textX, logoY + 2);
       ctx.fillStyle = 'rgba(74, 59, 34, 0.78)';
       ctx.font = '20px sans-serif';
-      ctx.fillText((cert.brand && cert.brand.slogan) || '助残公益 · 乡村振兴', textX, logoY + 42);
+      ctx.fillText((cert.brand && cert.brand.slogan) || '助残增收 · 乡村振兴', textX, logoY + 42);
 
       ctx.textAlign = 'right';
       ctx.fillStyle = 'rgba(74, 59, 34, 0.9)';

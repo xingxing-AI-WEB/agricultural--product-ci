@@ -2,7 +2,7 @@
  * 农户故事（运营后台录入 + 先审后发，Q11）
  * 合规：前端不展示任何证件号；故事需取得农户本人书面授权后方可发布
  *
- * v1 播放体验优化（2026-11-02）新增「谁关爱了他」：
+ * v1 播放体验优化（2026-11-02）新增「谁关爱了 Ta」：
  * 头像附近展示最近关爱者的头像叠放 + 人数，点击展开完整列表。
  * 与首页故事流共用 utils/carers 的展示口径，两处不会各长一个样。
  */
@@ -23,7 +23,7 @@ Page({
     goods: [],
     loading: true,
     failed: false,
-    /* ---------- 谁关爱了他 ---------- */
+    /* ---------- 谁关爱了 Ta ---------- */
     careTotal: 0,
     carers: [],
     carersHidden: false,
@@ -51,6 +51,12 @@ Page({
       .then(function (f) {
         self.setData({
           farmer: f,
+          // 接口下发的是残疾类型「级别词」本身（肢体/听力/言语/视力），
+          // 直接当标签显示只剩「肢体」两个字，看不出是残疾类别；
+          // 与「助残专区」筛选器同口径，补上「残疾」。
+          disabilityText: f.disabilityType
+            ? (f.disabilityType.indexOf('残疾') >= 0 ? f.disabilityType : f.disabilityType + '残疾')
+            : '',
           // 元 + 千分位。原来走 fen2wan 是「平台大盘」口径，落到单个农户头上
           // 就是截图里那个「¥0万」—— 一分都没显示出来的零，最伤信任。
           incomeText: money.groupInt(money.fen2yuan(f.incomeTotal, 0)),
@@ -87,7 +93,11 @@ Page({
         careTotal: (res && res.total) || 0,
         carers: list,
         carersHidden: !!(res && res.hidden),
-        careNote: list.length ? '等 ' + ((res && res.total) || 0) + ' 人关爱了他' : '已有 ' + ((res && res.total) || 0) + ' 人关爱他',
+        // 口径与 utils/carers.js note() 一致：用「Ta」不用「他」—— 农户有男有女，
+        // 这一行会出现在王阿姨的页面上。
+        careNote: list.length
+          ? '等 ' + ((res && res.total) || 0) + ' 人关爱了 Ta'
+          : '已有 ' + ((res && res.total) || 0) + ' 人关爱 Ta',
       });
     }).catch(function () {});
   },

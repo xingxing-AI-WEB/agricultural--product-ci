@@ -1,7 +1,7 @@
 /**
- * 她的产品（原「分类商品列表」）
+ * TA 的产品（原「分类商品列表」）
  *
- * v2 起没有分类页、没有搜索：这个页面只做一件事 —— 从「她的店」点「全部 N 件」进来，
+ * v2 起没有分类页、没有搜索：这个页面只做一件事 —— 从首页故事卡点「我来帮」进来，
  * 按 farmerId 列这个农户在售的商品。所以去掉了分类 chips、搜索入口与排序，
  * 只保留分页加载。加购按钮随购物车一起下线（下单走单品直购）。
  */
@@ -29,7 +29,8 @@ Page({
   data: {
     farmerId: '',
     farmerName: '',
-    title: '她的产品',
+    // 农户名没传过来时的兜底标题：不用「她」—— 李大哥这类男农户也会走这里
+    title: 'TA 的产品',
     goods: [],
     pageNum: 1,
     hasMore: true,
@@ -44,7 +45,7 @@ Page({
     this.setData({
       farmerId: q.farmerId || '',
       farmerName: farmerName,
-      title: farmerName ? farmerName + '的产品' : '她的产品',
+      title: farmerName ? farmerName + '的产品' : 'TA 的产品',
     });
     this.loadList(true);
     track.track('page_view', { pageName: 'farmer_goods', farmerId: q.farmerId || '' }, 'goods-list');

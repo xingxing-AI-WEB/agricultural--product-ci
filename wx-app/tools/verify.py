@@ -133,6 +133,86 @@ for wxml in collect('**/*.wxml'):
 for i in sorted(dy_icons):
     for c in sorted(dy_colors):
         used.add(f'ic-{i}-{c}')
+
+# 列表项自己带 icon/color 的写法（ic-{{item.icon}}-{{item.color}}）：图标名写在 JS 数据里，
+# 只看 wxml 的正则扫不到。以前漏过这条，农户中心「曝光位推广」写成
+# icon:'star-gold' + color:'gold' → ic-star-gold-gold，页面上就是一块空白方。
+#
+# 口径分两种（由该页 wxml 的拼法决定）：
+#   配对式 ic-{{icon}}-{{color}} → icon 名必须和同一对象里的 color 拼成真实存在的类；
+#   整名式 ic-{{icon}}          → JS 里写的就是「基名-颜色」，直接要求这个整名存在。
+EXPR_RE = re.compile(r"ic-\{\{([^}]*)\}\}(?:-([a-z0-9]+)|-\{\{([^}]*)\}\})?")
+ICON_VAL_RE = re.compile(r"['\"]?icon['\"]?\s*:\s*'([a-z][a-z0-9-]*)'")
+MAP_VAL_RE = re.compile(r"^\s*[A-Za-z_]+\s*:\s*'([a-z][a-z0-9-]*-[a-z0-9]+)'")
+
+
+def icon_modes(wxml_path):
+    """返回 (动态配色, 固定配色集合, 整名式)：该页 wxml 里图标类名的三种拼法"""
+    txt = read(wxml_path)
+    dyn, fixed, suffix = False, set(), False
+    for m in EXPR_RE.finditer(txt):
+        if not m.group(1).endswith('icon'):
+            continue
+        if m.group(2):
+            fixed.add(m.group(2))
+        elif m.group(3):
+            dyn = True
+        else:
+            suffix = True
+    return dyn, fixed, suffix
+
+
+MODES = {}
+for _w in collect('pages/**/*.wxml') + collect('components/**/*.wxml') + collect('custom-tab-bar/*.wxml'):
+    MODES[os.path.dirname(_w)] = icon_modes(_w)
+
+for jsf in collect('pages/**/*.js') + collect('components/**/*.js') + collect('custom-tab-bar/*.js'):
+    dyn, fixed, suffix = MODES.get(os.path.dirname(jsf), (False, frozenset(), False))
+    if not (dyn or fixed or suffix):
+        continue
+    lines = read(jsf).split('\n')
+    in_map = False
+    for idx, ln in enumerate(lines):
+        # const TYPE_ICON = { ... } 这种「类型 → 完整图标名」的映射表
+        if re.match(r"^\s*const\s+\w*ICON\w*\s*=\s*\{", ln):
+            in_map = True
+            continue
+        if in_map:
+            if ln.strip() in ('};', '}'):
+                in_map = False
+                continue
+            mm = MAP_VAL_RE.match(ln)
+            if mm and suffix:
+                used.add(f'ic-{mm.group(1)}')
+            continue
+        m = ICON_VAL_RE.search(ln)
+        if not m:
+            continue
+        # wx.showToast({icon:'success'}) 里的 icon 是微信 API 的参数，不是图标类名
+        if 'showToast' in ln or 'showModal' in ln:
+            continue
+        name = m.group(1)
+        if suffix:
+            used.add(f'ic-{name}')
+        color = None
+        for j in range(idx, min(idx + 6, len(lines))):
+            nxt = lines[j]
+            cm = re.search(r"['\"]?color['\"]?\s*:\s*'([a-z0-9]+)'", nxt)
+            if cm:
+                color = cm.group(1)
+                break
+            # 单行写法（icon 和 color 在同一行）上面已经命中；跨行对象要扫到下一个 icon 才停
+            if j != idx and re.search(r"['\"]?icon['\"]?\s*:", nxt):
+                break
+        if not dyn and fixed:
+            for c in fixed:
+                used.add(f'ic-{name}-{c}')
+        elif color:
+            used.add(f'ic-{name}-{color}')
+        elif len(fixed) == 1:
+            used.add(f'ic-{name}-' + next(iter(fixed)))
+        elif not any(d.startswith(f'ic-{name}-') for d in defined):
+            errors.append(f"[图标类缺失] {rel(jsf)} 的 icon: '{name}' 拼不出任何已定义图标")
 # custom-tab-bar：3 个 tab × 2 态（图标名写在 custom-tab-bar/index.js 的 list 里，
 # wxml 用 {{item.icon}} 拼类名，正则扫不到，只能在这里点名）
 for i in ('leaf', 'star', 'user'):

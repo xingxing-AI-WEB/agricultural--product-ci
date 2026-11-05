@@ -23,12 +23,12 @@
       <view class="fi-lock">
         <view class="ic ic-shield-check-green fi-lock-ic"></view>
         <view class="fi-lock-t">认证通过后可查看收益账单</view>
-        <view class="fi-lock-d">收益账单仅对已认证的助残农户开放，订单收益按 T+1 人工结算至农户账户。</view>
+        <view class="fi-lock-d">收益账单仅对已认证的助残农户开放，订单收益由平台人工结算至农户账户。</view>
         <view class="fi-lock-btn" bindtap="onGoCert">去完成农户认证</view>
       </view>
       <view class="fi-note">
         <view class="fi-note-p">· 平台不设资金池，订单收益由平台人工打款，系统仅记账。</view>
-        <view class="fi-note-p">· 账单只读，农户端不能自助结款；打款由平台人工完成。</view>
+        <view class="fi-note-p">· 账单只读，不能自己点收款；打款由平台人工完成。</view>
       </view>
     </view>
 
@@ -68,7 +68,7 @@
       <!-- 明细 -->
       <view class="fi-list">
         <view wx:if="{{!list.length}}" class="fi-empty">
-          <empty icon="wallet" iconColor="ink3" text="该条件下暂无收益记录" desc="换个筛选条件试试" />
+          <empty icon="wallet" iconColor="ink3" text="这个条件下还没有收益" desc="换个条件试试" />
         </view>
 
         <view wx:for="{{list}}" wx:key="orderNo" class="fi-order">
@@ -92,7 +92,7 @@
               </view>
               <view class="fi-sub-amt serif">+{{it.incomeText}}</view>
             </view>
-            <view class="fi-sub-note">订单实付合计 {{item.amountText}} 元 · T+1 人工结算</view>
+            <view class="fi-sub-note">订单实付合计 {{item.amountText}} 元 · 平台人工结算</view>
           </view>
         </view>
 
@@ -101,8 +101,8 @@
       </view>
 
       <view class="fi-note">
-        <view class="fi-note-p">· 账单只读：农户端不支持改价与自动分账，打款由平台人工完成。</view>
-        <view class="fi-note-p">· 收益口径：农户到手 = 订单实付 × 分成比例，退款订单将从账单中扣回。</view>
+        <view class="fi-note-p">· 账单只读：农户不能改价，也不会自动打款，由平台人工结算。</view>
+        <view class="fi-note-p">· 怎么算：农户到手 = 订单实付 × 分成比例，退款订单会从账单里扣回。</view>
       </view>
     </block>
   </block>

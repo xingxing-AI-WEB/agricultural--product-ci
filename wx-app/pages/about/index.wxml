@@ -4,13 +4,13 @@
   <!-- 品牌区 -->
   <view class="ab-hero">
     <view class="ab-logo serif">乡善集</view>
-    <view class="ab-slogan">助残增收 · 农货直供 · 产地直达</view>
+    <view class="ab-slogan">助残增收 · 农货直供 · 乡村振兴</view>
   </view>
 
   <!-- 我们是谁 -->
   <view class="ab-card">
     <view class="ab-title serif">我们是谁</view>
-    <view class="ab-p">乡善集是一个聚焦乡村振兴的公益助农项目：残疾人农户在自家田间养殖种植，农产品由产地直发、快递送到你家餐桌，减少中间环节，让每一份收入都更多落到农户手里。</view>
+    <view class="ab-p">乡善集是一个助力乡村振兴的公益助农项目：残疾人农户在自家田间养殖种植，农产品由产地直发、快递送到你家餐桌，减少中间环节，让收入更多地落到农户手里。</view>
   </view>
 
   <!-- 配送模式 -->
@@ -39,21 +39,21 @@
       <view class="ab-ic ic-shield-green"></view>
       <view class="ab-row-bd">
         <view class="ab-row-t">实名认证入驻</view>
-        <view class="ab-row-d">残疾人农户提交身份与残疾证明材料，平台人工审核后开通店铺。材料仅审核期间可见，审核完成后删除。</view>
+        <view class="ab-row-d">残疾人农户提交身份与残疾证明材料，平台人工审核后开通店铺。材料仅审核时可见，通过后 24 小时内删除。</view>
       </view>
     </view>
     <view class="ab-row">
       <view class="ab-ic ic-gift-green"></view>
       <view class="ab-row-bd">
         <view class="ab-row-t">收益直达本人</view>
-        <view class="ab-row-d">订单收益直接结算至农户本人账户，平台提供分享推广与曝光支持。</view>
+        <view class="ab-row-d">订单收益直接结算至农户本人账户，平台帮你分享推广、让更多邻里看到。</view>
       </view>
     </view>
     <view class="ab-row">
       <view class="ab-ic ic-check-green"></view>
       <view class="ab-row-bd">
         <view class="ab-row-t">证件隐私保护</view>
-        <view class="ab-row-d">审核完成后证件材料自动删除，访问记录全程留痕可审计。</view>
+        <view class="ab-row-d">认证通过后证件材料自动删除，每次查看都会记录，可核查。</view>
       </view>
     </view>
   </view>
@@ -61,6 +61,6 @@
   <!-- 版本信息 -->
   <view class="ab-foot">
     <view class="ab-ver">乡善集 · {{version}}</view>
-    <view class="ab-copy">乡村振兴公益项目 · 感谢每一位邻里邻居的支持</view>
+    <view class="ab-copy">乡村振兴公益项目 · 感谢每一位街坊邻居的支持</view>
   </view>
 </view>

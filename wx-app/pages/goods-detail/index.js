@@ -226,7 +226,7 @@ Page({
   },
 
   onQtyOverMax: function () {
-    wx.showToast({ title: '已达该规格库存上限', icon: 'none' });
+    wx.showToast({ title: '这个规格只剩这些了', icon: 'none' });
   },
 
   /* ---------------- 加购 / 立即购买 ---------------- */
@@ -238,11 +238,11 @@ Page({
   /** 不可购买时的统一提示：商品售罄与单规格缺货要分开说 */
   soldOutToast: function () {
     if (this.data.goodsSoldOut) {
-      wx.showToast({ title: '该商品已售罄', icon: 'none' });
+      wx.showToast({ title: '这件卖完了，看看别的吧', icon: 'none' });
       return true;
     }
     if (this.data.skuSoldOut) {
-      wx.showToast({ title: '该规格暂时缺货，换个规格看看', icon: 'none' });
+      wx.showToast({ title: '这个规格暂时没货，换个规格看看', icon: 'none' });
       return true;
     }
     return false;
@@ -292,7 +292,7 @@ Page({
   /** 仅微信原生分享（Q6） */
   onShareAppMessage: function () {
     return {
-      title: this.data.name || '乡善集 · 助农好物',
+      title: this.data.name || '乡善集 · 乡里的好农货',
       path: '/pages/goods-detail/index?goodsId=' + this.data.goodsId,
       imageUrl: this.data.images[0] || '',
     };

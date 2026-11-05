@@ -55,6 +55,8 @@ Page({
     orders: [],
     totalText: '0.00',
     creating: false,
+    /** 正在支付的订单号：非空时锁住该单的「去支付」，连点不会重复扣款 */
+    payingNo: '',
   },
 
   onLoad: function () {
@@ -168,14 +170,20 @@ Page({
   onPay: function (e) {
     const self = this;
     const orderNo = e.currentTarget.dataset.no;
+    // 防抖：一笔在途时忽略所有「去支付」，否则连点会重复扣款
+    if (this.data.payingNo) return;
+    this.setData({ payingNo: orderNo });
     api
       .payExposureOrder({ orderNo: orderNo })
       .then(function () {
         wx.showToast({ title: '支付成功，待审核', icon: 'success' });
         return self.load();
       })
-      .catch(function (err) {
-        wx.showToast({ title: (err && err.message) || '支付失败', icon: 'none' });
+      .catch(function () {
+        // 失败提示由 request 层统一 toast，这里只兜底防 unhandled
+      })
+      .then(function () {
+        self.setData({ payingNo: '' });
       });
   },
 

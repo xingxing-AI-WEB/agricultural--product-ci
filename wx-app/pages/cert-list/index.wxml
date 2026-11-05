@@ -81,7 +81,7 @@
     <view wx:elif="{{!hasMore && list.length}}" class="dc-more">已经到底了</view>
 
     <view class="dc-note">
-      <view class="dc-note-p">· 捐出爱心值后自动颁发感谢卡（公益证书只颁发给购买助残农产品、帮农户卖出货的伙伴），编号全局唯一。</view>
+      <view class="dc-note-p">· 捐出爱心值后自动颁发感谢卡（公益证书只颁发给购买助残农产品、帮农户卖出货的伙伴），每张卡编号都不同。</view>
       <view class="dc-note-p">· 证书编号如 CERT-2026-0001，可用于平台核验；作废的证书仍会显示，以编号为准。</view>
     </view>
   </block>

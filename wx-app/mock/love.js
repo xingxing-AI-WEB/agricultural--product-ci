@@ -276,14 +276,14 @@ function exchangeApply(d, userId, input) {
       message: '爱心值余额不足，当前 ' + balance + ' 爱心值，本次需 ' + loveAmount + ' 爱心值',
     };
   }
-  // 签到积分不可换零钱（2026-11-02）
+  // 每日暖心的部分不可换零钱（2026-11-02）
   const gift = giftBalanceOf(d, id);
   const exchangeable = Math.max(0, balance - gift);
   if (exchangeable < loveAmount) {
     return {
       ok: false, code: 40090,
-      message: '签到积分不可换零钱：当前可兑 ' + exchangeable + ' 爱心值，另有 ' +
-        gift + ' 签到积分仅可用于捐赠',
+      message: '每日暖心的爱心值不可换零钱：当前可兑 ' + exchangeable + ' 爱心值，另有 ' +
+        gift + ' 可捐赠或公益时长',
     };
   }
 

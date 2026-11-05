@@ -1,19 +1,27 @@
 <!-- 首页 · 故事流（原型 v2）：一条故事 + 两个按钮，仅此而已 -->
 <view class="pg {{clearMode ? 'clearing' : ''}} {{chromeOn ? '' : 'chrome-off'}}" bindtouchstart="onTouchStart" bindtouchend="onTouchEnd">
+  <!--
+    每日暖心到账提示：静默登录下用户并不知道「自己已经有账号了」，突然多出爱心值会以为算错了，
+    所以明说来源 + 用途（只能捐赠，不能换零钱）。用顶部横幅而不是 toast：文案超 14 字会被截断，
+    且一闪而过看不清；不自动消失，只由点 × 手动关闭。
+
+    两处位置都是修过的：
+    1) 必须排在下面那条「骨架/失败/空态/故事」wx:if→wx:elif→wx:else 链之前 —— 它自己带 wx:if，
+       夹在链中间会把后面的 wx:elif 全吸走，当天首次进首页就只剩一条横幅、没有故事。
+    2) top = storyTopPad + 220rpx。偏移量必须用 rpx 而不是 px：右侧「开启声音 / 清屏 / 分享爱」
+       那一列胶囊的高度是 rpx 定的（整列到 storyTopPad 起 182rpx 结束），用固定 px 的话
+       屏幕一宽（414/428pt）胶囊列变高、横幅就压上去；用 rpx 两者同比例缩放才永远错开。
+       storyTopPad 本身是 JS 算出的设备 px（胶囊底边），所以只有它能写 px。
+       再早的问题：写 env(safe-area-inset-top) + 100rpx，Android 上 env 恒为 0，压住这三个按钮。
+  -->
+  <view wx:if="{{stayTip}}" class="stay-tip" style="top: calc({{storyTopPad}}px + 220rpx)">
+    <text class="stay-tip-t">{{stayTip}}</text>
+    <view class="stay-tip-x" catchtap="onCloseStayTip">×</view>
+  </view>
+
   <!-- 加载骨架 -->
   <view wx:if="{{loading}}" class="story sk-story">
     <view class="sk-block"></view>
-  </view>
-
-  <!--
-    每日暖心到账提示：静默登录下用户并不知道「自己已经有账号了」，
-    突然多出爱心值会让人以为是算错了。这里明说来源 + 用途（只能捐赠，不能换零钱）。
-    用顶部横幅而不是 toast：toast 文案超 14 字会被截断，且一闪而过根本看不清。
-    不自动消失（4 秒太短根本看不完），只由用户点 × 手动关闭。
-  -->
-  <view wx:if="{{stayTip}}" class="stay-tip">
-    <text class="stay-tip-t">{{stayTip}}</text>
-    <view class="stay-tip-x" catchtap="onCloseStayTip">×</view>
   </view>
 
   <!-- 拉取失败：给重试，不白屏 -->
@@ -185,7 +193,7 @@
       </view>
 
       <view class="story-who {{showWho ? 'on' : ''}}">
-        <view class="who-av"></view>
+        <view class="who-av"><text class="who-av-tx serif">{{current.whoInitial}}</text></view>
         <text class="who-txt">{{current.name}} · {{current.region}} · 助残农户</text>
         <!-- 关爱他一下：零门槛关怀入口（完整版），曝光卡没有农户不显示 -->
         <view
@@ -214,7 +222,7 @@
       </view>
 
       <!--
-        谁关爱了他：头像叠放 + 人数（不能只给一个数字）。
+        谁关爱了 Ta：头像叠放 + 人数（不能只给一个数字）。
         点击展开完整列表；被关爱者关掉展示开关时后端只回人数，这里自动只剩文案。
       -->
       <view wx:if="{{care.loaded && care.carersTotal}}" class="carers" catchtap="onOpenCarers">
@@ -310,7 +318,7 @@
         </view>
         <view wx:if="{{!carersAll.length}}" class="sheet-empty">还没有人关爱过 TA</view>
       </scroll-view>
-      <view class="sheet-note">为保护隐私，昵称已做脱敏处理</view>
+      <view class="sheet-note">为保护隐私，昵称只显示第一个字</view>
     </view>
   </view>
 </view>

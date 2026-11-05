@@ -109,7 +109,7 @@ Page({
       .then(function () {
         self.setData({ submitting: false });
         track.track('lead_submit', { hasRegion: !!d.regionText, hasNote: !!d.note.trim() }, 'lead-form');
-        wx.showToast({ title: '已提交，请等待平台联系', icon: 'none' });
+        wx.showToast({ title: '已提交，请等平台联系您', icon: 'none' });
         setTimeout(function () {
           // P2：用户可能已手动返回，navigateBack 失败就兜底回首页，别静默卡住
           wx.navigateBack({

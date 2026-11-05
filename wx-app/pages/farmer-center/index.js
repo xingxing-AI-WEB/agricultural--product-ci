@@ -14,7 +14,7 @@ const ENTRIES = [
   {
     key: 'income',
     name: '收益账单',
-    desc: '只读明细 · T+1 人工结算',
+    desc: '只读明细 · 次日人工打款',
     icon: 'wallet',
     bg: '#DDE9DA',
     color: 'green',
@@ -24,7 +24,9 @@ const ENTRIES = [
     key: 'exposure',
     name: '曝光位推广',
     desc: '买故事流推荐位 · 按天/周/月',
-    icon: 'star-gold',
+    // 这里填的是「图标基名」，wxml 会拼成 ic-{icon}-{color}；
+    // 原来写成 'star-gold' + color 'gold' → ic-star-gold-gold，图标整块渲染成空白。
+    icon: 'star',
     bg: '#F8EBCB',
     color: 'gold',
     url: '/pages/exposure-buy/index',

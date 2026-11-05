@@ -33,7 +33,7 @@
         <view class="lv-card-ic ic ic-star-gold"></view>
       </view>
       <view class="lv-card-sub">累计获得 {{totalInText}} · 累计消耗 {{totalOutText}}</view>
-      <view wx:if="{{giftBalance}}" class="lv-card-sub">其中 {{giftText}} 签到积分仅可用于捐赠/公益时长，不可换零钱</view>
+      <view wx:if="{{giftBalance}}" class="lv-card-sub">其中 {{giftText}} 来自每日暖心，可捐赠或公益时长，不可换零钱</view>
       <view class="lv-card-grid">
         <view class="lv-card-it">
           <view class="lv-card-gv serif">{{monthInText}}</view>
@@ -115,7 +115,7 @@
 
     <!-- 规则说明 -->
     <view class="lv-note">
-      <view class="lv-note-p">· 爱心值按来源分两种用法：每日暖心（签到）获得的爱心值只能捐赠给店铺 / 助残项目；卖货佣金等其他方式获得的爱心值，可以换零钱、捐赠，或兑换公益时长。</view>
+      <view class="lv-note-p">· 爱心值按来源分两种用法：每日暖心获得的爱心值只能捐赠给店铺 / 助残项目；卖货回馈、推荐奖励等其他方式获得的爱心值，可以换零钱、捐赠，或兑换公益时长。</view>
       <view class="lv-note-p">· 换零钱和换公益时长只扣「可兑换」的部分，每日暖心的爱心值不会被扣到。</view>
       <view class="lv-note-p">· 每日暖心 +10，连续每满 7 天额外 +50（每 7 天最多一次）。</view>
       <view class="lv-note-p">· 入账时机为「确认收货 + 平台结算期」，与成交回馈同步解冻；退款失效的订单不产生爱心值。</view>
@@ -124,5 +124,6 @@
     </view>
   </block>
 
-  <view class="pb-bar"></view>
+  <!-- 本页是 tabBar 页，底部让位给自定义 TabBar（100rpx + 安全区），用 pb-tab 而不是 pb-bar -->
+  <view class="pb-tab"></view>
 </view>
