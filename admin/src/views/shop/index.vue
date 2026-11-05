@@ -26,7 +26,7 @@ import {
   SHOP_STATUS,
   SHOP_TYPE_OPTIONS,
 } from '@/config/constants'
-import { fen2yuan } from '@/utils/money'
+import { fen2yuan, yuan2fen } from '@/utils/money'
 import type { MerchantAccountView } from '@/api/types'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
@@ -37,6 +37,8 @@ import MerchantAccountNotice from '@/components/MerchantAccountNotice.vue'
 const loading = ref(false)
 const list = ref<ShopListItem[]>([])
 const summary = ref<{ total: number; open: number; pending: number; suspended: number; noCoord: number } | null>(null)
+const pageNum = ref(1)
+const total = ref(0)
 
 const statusFilter = ref('all')
 const typeFilter = ref('all')
@@ -70,10 +72,11 @@ async function loadList(): Promise<void> {
       noCoord: noCoordOnly.value ? 1 : '',
       city: cityInput.value.trim(),
       keyword: keywordInput.value.trim(),
-      pageNum: 1,
+      pageNum: pageNum.value,
       pageSize: 50,
     })
     list.value = res.list
+    total.value = res.total
     summary.value = res.summary
   } finally {
     loading.value = false
@@ -86,6 +89,7 @@ function resetFilters(): void {
   noCoordOnly.value = false
   cityInput.value = ''
   keywordInput.value = ''
+  pageNum.value = 1
   loadList()
 }
 
@@ -93,12 +97,14 @@ function resetFilters(): void {
 function quickFilter(status: string): void {
   statusFilter.value = status
   noCoordOnly.value = false
+  pageNum.value = 1
   loadList()
 }
 
 function quickFilterNoCoord(): void {
   noCoordOnly.value = true
   statusFilter.value = 'all'
+  pageNum.value = 1
   loadList()
 }
 
@@ -191,6 +197,20 @@ const editor = reactive<ShopSavePayload>({
   farmerId: 0,
   platformRate: 0.06,
   settleCycle: 'T+1',
+})
+
+/** 配送配置三项以「元」输入（存储/提交仍是「分」）：回显分→元，保存元→分（yuan2fen 取整） */
+const deliveryFeeYuan = computed({
+  get: () => editor.deliveryFeeFen / 100,
+  set: (v) => { editor.deliveryFeeFen = v == null ? 0 : yuan2fen(v) },
+})
+const freeDeliveryYuan = computed({
+  get: () => editor.freeDeliveryFen / 100,
+  set: (v) => { editor.freeDeliveryFen = v == null ? 0 : yuan2fen(v) },
+})
+const minOrderYuan = computed({
+  get: () => editor.minOrderFen / 100,
+  set: (v) => { editor.minOrderFen = v == null ? 0 : yuan2fen(v) },
 })
 
 function openCreateEditor(): void {
@@ -505,8 +525,16 @@ async function onRefreshGeo(): Promise<void> {
         </el-table-column>
       </el-table>
 
+      <Pager
+        v-model:page-num="pageNum"
+        :total="total"
+        :page-size="50"
+        unit="家门店"
+        @update:page-num="loadList"
+      />
+
       <div class="table-foot">
-        <span>共 {{ list.length }} 条</span>
+        <span>共 {{ total }} 条</span>
         <span class="text-dim">费率合计 = 平台费 + 分销佣金（5%）+ 代理返点，封顶 10%（1000bp）</span>
       </div>
     </PanelCard>
@@ -677,14 +705,14 @@ async function onRefreshGeo(): Promise<void> {
         </el-form-item>
         <el-form-item v-if="editor.deliveryEnabled === 1" label="配送配置">
           <div class="region-row">
-            <el-input-number v-model="editor.deliveryFeeFen" :min="0" :step="100" placeholder="快递费" style="flex: 1" />
-            <span class="unit">分</span>
+            <el-input-number v-model="deliveryFeeYuan" :min="0" :step="1" :precision="2" placeholder="快递费" style="flex: 1" />
+            <span class="unit">元</span>
           </div>
           <div class="region-row" style="margin-top: 8px">
-            <el-input-number v-model="editor.freeDeliveryFen" :min="0" :step="500" placeholder="免配送费门槛" style="flex: 1" />
-            <span class="unit">分</span>
-            <el-input-number v-model="editor.minOrderFen" :min="0" :step="500" placeholder="起送金额" style="flex: 1; margin-left: 8px" />
-            <span class="unit">分</span>
+            <el-input-number v-model="freeDeliveryYuan" :min="0" :step="1" :precision="2" placeholder="免配送费门槛" style="flex: 1" />
+            <span class="unit">元</span>
+            <el-input-number v-model="minOrderYuan" :min="0" :step="1" :precision="2" placeholder="起送金额" style="flex: 1; margin-left: 8px" />
+            <span class="unit">元</span>
           </div>
         </el-form-item>
         <el-form-item label="平台费率" required>

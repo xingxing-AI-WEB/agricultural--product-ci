@@ -7,6 +7,7 @@ import { BIZ, MESSAGE_TYPES } from '@/config/constants'
 import { formatDateTime } from '@/utils/date'
 import PanelCard from '@/components/PanelCard.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
+import Pager from '@/components/Pager.vue'
 
 const router = useRouter()
 
@@ -85,6 +86,14 @@ onMounted(load)
           <div class="time">{{ formatDateTime(m.createTime) }}</div>
         </div>
       </div>
+
+      <Pager
+        v-model:page-num="query.pageNum"
+        :total="total"
+        :page-size="query.pageSize"
+        unit="条消息"
+        @update:page-num="load"
+      />
     </PanelCard>
   </div>
 </template>

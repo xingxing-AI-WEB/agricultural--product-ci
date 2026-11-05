@@ -193,6 +193,9 @@ Page({
       return;
     }
     if (action === 'pay') {
+      // 防抖：支付进行中忽略重复点击，避免拉起多次收银台
+      if (this._payLock) return;
+      this._payLock = true;
       auth
         .ensureLogin()
         .then(function () {
@@ -204,7 +207,11 @@ Page({
           self.loadDetail();
           if (getApp().refreshOrderBadges) getApp().refreshOrderBadges();
         })
-        .catch(function () {});
+        .catch(function () {})
+        .then(function () {
+          // 无论成功失败都解锁（catch 后的 then 兼当 finally）
+          self._payLock = false;
+        });
       return;
     }
     if (action === 'cancel') {

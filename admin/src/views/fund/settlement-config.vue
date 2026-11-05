@@ -19,6 +19,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { settlementConfigApi, type SettleConfigRecord, type TrialSide } from '@/api/settlementConfig'
 import { CATEGORIES, NO_REFERRER_OWNERS, PERM, TECH_FEE_MODES } from '@/config/constants'
 import { bp2pct, compact, pct2bp } from '@/utils/rate'
+import { fen2yuan } from '@/utils/money'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 
@@ -241,11 +242,15 @@ async function loadHistory(): Promise<void> {
 }
 
 async function onRollback(rec: SettleConfigRecord): Promise<void> {
-  await ElMessageBox.confirm(
-    `将版本 v${rec.version} 的配置写为一条新版本（历史记录保留不动），确定回滚？`,
-    '回滚确认',
-    { confirmButtonText: '回滚', cancelButtonText: '取消', type: 'warning' },
-  )
+  try {
+    await ElMessageBox.confirm(
+      `将版本 v${rec.version} 的配置写为一条新版本（历史记录保留不动），确定回滚？`,
+      '回滚确认',
+      { confirmButtonText: '回滚', cancelButtonText: '取消', type: 'warning' },
+    )
+  } catch {
+    return
+  }
   await settlementConfigApi.rollback(rec.id)
   ElMessage.success('已按所选版本生成新配置，对之后的订单生效')
   await load()
@@ -258,7 +263,7 @@ const trialing = ref(false)
 const trial = ref<{ before: TrialSide; after: TrialSide } | null>(null)
 
 function money(fen: number | null): string {
-  return fen === null ? '—' : '¥' + (fen / 100).toFixed(2)
+  return fen === null ? '—' : '¥' + fen2yuan(fen)
 }
 
 let trialTimer: ReturnType<typeof setTimeout> | null = null

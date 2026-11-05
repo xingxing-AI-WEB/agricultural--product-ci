@@ -194,7 +194,9 @@ Page({
           track.track('farmer_enroll_done', { farmerId: res.farmerId }, 'farmer-center');
           wx.showToast({ title: '已认领「' + res.name + '」', icon: 'none', duration: 2200 });
           self.load();
-        }).catch(function () {});
+        }).catch(function () {
+          wx.showToast({ title: '认领失败，请稍后再试', icon: 'none' });
+        });
       },
     });
   },

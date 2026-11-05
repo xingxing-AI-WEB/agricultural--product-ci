@@ -64,19 +64,25 @@ Page({
   onItemTap: function (e) {
     const id = e.currentTarget.dataset.id;
     const self = this;
+    // 乐观更新：先本地标已读，服务端失败再回滚，弱网下红点不会「点了没反应」
+    const prevList = this.data.list;
+    const prevUnread = this.data.unread;
+    this.setData({
+      list: prevList.map(function (m) {
+        return String(m.msgId) === String(id) ? Object.assign({}, m, { read: true }) : m;
+      }),
+      unread: Math.max(0, prevUnread - 1),
+    });
     api.readMessage({ msgId: id }).then(function () {
-      self.setData({
-        list: self.data.list.map(function (m) {
-          return String(m.msgId) === String(id) ? Object.assign({}, m, { read: true }) : m;
-        }),
-        unread: Math.max(0, self.data.unread - 1),
-      });
       const app = getApp();
       if (app.refreshUnread) {
         app.refreshUnread().then(function (n) {
           userStore.setUnread(n);
         });
       }
+    }).catch(function () {
+      // 标记失败：恢复本地已读状态，下次进入可重试
+      self.setData({ list: prevList, unread: prevUnread });
     });
   },
 

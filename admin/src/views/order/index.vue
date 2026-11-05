@@ -26,6 +26,9 @@ const query = reactive({
 const list = ref<OrderListItem[]>([])
 const total = ref(0)
 const loading = ref(false)
+/** 催付防重复：同一单请求进行中禁点 */
+const urgingOrderNo = ref('')
+const afterSaving = ref(false)
 
 const afterVisible = ref(false)
 const afterLoading = ref(false)
@@ -69,12 +72,16 @@ function goFulfill(): void {
 }
 
 async function urge(row: OrderListItem): Promise<void> {
+  if (urgingOrderNo.value) return
+  urgingOrderNo.value = row.orderNo
   try {
     const res = await orderApi.urge(row.orderNo)
     ElMessage.success(`已催付（${res.urgeCount}/${res.max} 次，微信订阅消息 + 站内红点）`)
     load()
   } catch {
     /* ignore */
+  } finally {
+    urgingOrderNo.value = ''
   }
 }
 
@@ -103,6 +110,7 @@ async function submitAfterSale(): Promise<void> {
     ElMessage.warning('驳回时请填写备注')
     return
   }
+  afterSaving.value = true
   try {
     await orderApi.handleAfterSale({
       orderNo: afterDetail.value.orderNo,
@@ -114,6 +122,8 @@ async function submitAfterSale(): Promise<void> {
     load()
   } catch {
     /* ignore */
+  } finally {
+    afterSaving.value = false
   }
 }
 
@@ -173,7 +183,7 @@ onMounted(load)
             <el-button v-if="row.status === 1" link type="primary" @click="goFulfill">
               去履约
             </el-button>
-            <el-button v-if="row.status === 0" v-perm="PERM.ORDER_URGE" link type="warning" @click="urge(row)">
+            <el-button v-if="row.status === 0" v-perm="PERM.ORDER_URGE" link type="warning" :loading="urgingOrderNo === row.orderNo" @click="urge(row)">
               催付{{ row.urgeCount ? `(${row.urgeCount}/2)` : '' }}
             </el-button>
             <el-button
@@ -202,6 +212,14 @@ onMounted(load)
     <!-- 售后处理弹窗 -->
     <el-dialog v-model="afterVisible" title="售后处理（仅退款）" width="520px">
       <div v-loading="afterLoading">
+        <el-alert
+          v-if="afterForm.result === 'agree'"
+          type="warning"
+          :closable="false"
+          show-icon
+          title="退款将原路退回，不可撤销"
+          style="margin-bottom: 14px"
+        />
         <el-descriptions v-if="afterDetail" :column="1" border size="small">
           <el-descriptions-item label="订单号">{{ afterDetail.orderNo }}</el-descriptions-item>
           <el-descriptions-item label="退款金额">
@@ -228,7 +246,7 @@ onMounted(load)
       </div>
       <template #footer>
         <el-button @click="afterVisible = false">取消</el-button>
-        <el-button type="primary" @click="submitAfterSale">提交</el-button>
+        <el-button :type="afterForm.result === 'agree' ? 'danger' : 'primary'" :loading="afterSaving" @click="submitAfterSale">提交</el-button>
       </template>
     </el-dialog>
   </div>

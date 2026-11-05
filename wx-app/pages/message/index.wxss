@@ -100,6 +100,10 @@
   color: #7A6C58;
   line-height: 1.7;
   margin-top: 10rpx;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 .msg-time {
   font-size: 20rpx;

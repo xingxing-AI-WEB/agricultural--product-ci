@@ -65,6 +65,12 @@ Page({
     this.loadList(false);
   },
 
+  /** 底部失败行「点此重试」入口（P1：翻页失败不再静默） */
+  onLoadMore: function () {
+    if (!this.data.hasMore || this.data.loading) return;
+    this.loadList(false);
+  },
+
   loadList: function (reset) {
     const self = this;
     if (this.data.loading) return Promise.resolve();

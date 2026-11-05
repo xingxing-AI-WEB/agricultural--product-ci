@@ -59,7 +59,7 @@
 
   <!-- 搜索结果 -->
   <block wx:else>
-    <view wx:if="{{goods.length}}" class="sc-result-hd">共找到 {{goods.length}} 件商品</view>
+    <view wx:if="{{goods.length}}" class="sc-result-hd">共找到 {{totalText}} 件商品</view>
 
     <view wx:if="{{goods.length}}" class="sc-grid">
       <goods-card
@@ -73,10 +73,11 @@
     </view>
 
     <view wx:if="{{loading}}" class="sc-tip">正在搜索…</view>
+    <view wx:elif="{{failed}}" class="sc-tip sc-tip-fail" bindtap="onLoadMore">加载失败，点此重试</view>
     <view wx:elif="{{goods.length && !hasMore}}" class="sc-tip">— 已经到底啦 —</view>
 
     <empty
-      wx:if="{{failed}}"
+      wx:if="{{failed && !goods.length}}"
       icon="warn"
       iconColor="ink3"
       text="搜索失败，请重试"

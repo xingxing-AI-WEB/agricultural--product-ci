@@ -79,4 +79,13 @@
   </block>
 
   <view wx:elif="{{loading}}" class="rf-card sk" style="height:260rpx;margin:23rpx 27rpx"></view>
+
+  <empty
+    wx:elif="{{failed}}"
+    icon="warn"
+    iconColor="ink3"
+    text="订单加载失败，请重试"
+    actionText="重新加载"
+    bind:action="onRetry"
+  />
 </view>

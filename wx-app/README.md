@@ -86,9 +86,9 @@ wx-app/
 │  └─ icons.wxss                     291 个图标类（由 tools/gen_icons.py 生成，勿手改）
 ├─ components/                       nav-bar / goods-card / goods-row / stepper / empty / sec-title
 ├─ custom-tab-bar/                   自定义 TabBar（3 项：故事 / 我的爱心 / 我的，无角标）
-├─ pages/                            24 个页面，按区块：
+├─ pages/                            32 个页面，按区块：
 │                                    · 交易主链 8：home 故事流（首屏） / goods-list 她的产品 /
-│                                      goods-detail 详情（立即购买直购） / shop-detail 门店详情 /
+│                                      goods-detail 详情（立即购买直购） /
 │                                      order-confirm 下单 / pay-result 支付成功·助农凭证 /
 │                                      poster 生成海报 / order-list 订单 / order-detail 订单详情
 │                                    · 售后 1：refund-apply
@@ -99,9 +99,10 @@ wx-app/
 │                                    · 农户侧 4：farmer-center 农户中心 / farmer-apply 农户认证 /
 │                                      farmer-income 收益账单 / farmer-material-log 材料访问记录
 │                                    · 说明 1：about 关于我们
-│                                    · 已下线（原型 v2 砍掉）：category 分类 / search 搜索 /
-│                                      cart 购物车 / shop-list 门店列表
-├─ assets/images/                    19 张本地图（免域名白名单，可离线跑）
+│                                    · 仍在册待决：category 分类（首页入口在）/ search 搜索（全站无入口）
+│                                    · 已删除（原型 v2 砍掉，代码已移除）：cart 购物车 /
+│                                      shop-list 门店列表 / shop-detail 门店详情
+├─ assets/images/                    18 张本地图（免域名白名单，可离线跑）
 ├─ tools/                            gen_icons.py / fetch_images.py / verify.py / smoke_mock.js /
 │                                    e2e_backend.js / render_preview.py / shoot_preview.py
 └─ preview/                          index.html（单页 HTML 预览）+ shots/（逐页截图）

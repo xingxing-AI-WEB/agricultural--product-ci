@@ -10,6 +10,7 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import ExportButton from '@/components/ExportButton.vue'
 import ImageUploader from '@/components/ImageUploader.vue'
+import Pager from '@/components/Pager.vue'
 
 const tab = ref('settlement')
 const statusFilter = ref('all')
@@ -17,6 +18,10 @@ const loading = ref(false)
 
 const list = ref<SettlementItem[]>([])
 const debts = ref<DebtItem[]>([])
+const settlePageNum = ref(1)
+const settleTotal = ref(0)
+const debtPageNum = ref(1)
+const debtTotal = ref(0)
 
 const detailVisible = ref(false)
 const detail = ref<
@@ -24,6 +29,8 @@ const detail = ref<
 >(null)
 
 const confirmVisible = ref(false)
+const confirmSaving = ref(false)
+const generating = ref(false)
 const confirmForm = reactive({ settlementNo: '', status: 3, voucherUrl: '', remark: '' })
 
 const tabs = [
@@ -52,10 +59,11 @@ async function loadSettlements(): Promise<void> {
   try {
     const res = await settlementApi.list({
       status: statusFilter.value,
-      pageNum: 1,
+      pageNum: settlePageNum.value,
       pageSize: BIZ.PAGE_SIZE,
     })
     list.value = res.list
+    settleTotal.value = res.total
   } finally {
     loading.value = false
   }
@@ -64,8 +72,9 @@ async function loadSettlements(): Promise<void> {
 async function loadDebts(): Promise<void> {
   loading.value = true
   try {
-    const res = await settlementApi.debtList({ pageNum: 1, pageSize: BIZ.PAGE_SIZE })
+    const res = await settlementApi.debtList({ pageNum: debtPageNum.value, pageSize: BIZ.PAGE_SIZE })
     debts.value = res.list
+    debtTotal.value = res.total
   } catch {
     debts.value = []
   } finally {
@@ -93,10 +102,15 @@ function openConfirm(row: SettlementItem): void {
 }
 
 async function submitConfirm(): Promise<void> {
-  await settlementApi.confirm({ ...confirmForm })
-  ElMessage.success('已标记为已结算')
-  confirmVisible.value = false
-  load()
+  confirmSaving.value = true
+  try {
+    await settlementApi.confirm({ ...confirmForm })
+    ElMessage.success('已标记为已结算')
+    confirmVisible.value = false
+    load()
+  } finally {
+    confirmSaving.value = false
+  }
 }
 
 async function generate(): Promise<void> {
@@ -109,9 +123,14 @@ async function generate(): Promise<void> {
   } catch {
     return
   }
-  const res = await settlementApi.generate()
-  ElMessage.success(`已生成结算单，本次抵扣欠款 ¥${fen2yuan(res.deductedFen)}`)
-  load()
+  generating.value = true
+  try {
+    const res = await settlementApi.generate()
+    ElMessage.success(`已生成结算单，本次抵扣欠款 ¥${fen2yuan(res.deductedFen)}`)
+    load()
+  } finally {
+    generating.value = false
+  }
 }
 
 onMounted(load)
@@ -126,7 +145,7 @@ onMounted(load)
           <div class="spacer" />
           <FilterTabs v-model="statusFilter" :options="statusTabs" @update:model-value="loadSettlements" />
           <ExportButton v-perm="PERM.SETTLEMENT_EXPORT" label="导出结算单" :handler="settlementApi.exportList" />
-          <el-button v-perm="PERM.SETTLEMENT_CONFIRM" type="primary" @click="generate">生成结算单</el-button>
+          <el-button v-perm="PERM.SETTLEMENT_CONFIRM" type="primary" :loading="generating" @click="generate">生成结算单</el-button>
         </template>
       </div>
 
@@ -172,6 +191,14 @@ onMounted(load)
             </template>
           </el-table-column>
         </el-table>
+
+        <Pager
+          v-model:page-num="settlePageNum"
+          :total="settleTotal"
+          :page-size="BIZ.PAGE_SIZE"
+          unit="张结算单"
+          @update:page-num="loadSettlements"
+        />
       </template>
 
       <!-- 欠款挂账 -->
@@ -195,6 +222,13 @@ onMounted(load)
             <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
           </el-table-column>
         </el-table>
+        <Pager
+          v-model:page-num="debtPageNum"
+          :total="debtTotal"
+          :page-size="BIZ.PAGE_SIZE"
+          unit="笔欠款"
+          @update:page-num="loadDebts"
+        />
         <div class="debt-tip">
           欠款抵扣仅在结算单生成时批量计算，不在退款发生时即时扣减（防并发重复扣减）。
         </div>
@@ -263,7 +297,7 @@ onMounted(load)
       />
       <template #footer>
         <el-button @click="confirmVisible = false">取消</el-button>
-        <el-button type="primary" @click="submitConfirm">确认</el-button>
+        <el-button type="primary" :loading="confirmSaving" @click="submitConfirm">确认</el-button>
       </template>
     </el-dialog>
   </div>

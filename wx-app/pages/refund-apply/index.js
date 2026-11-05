@@ -21,6 +21,7 @@ Page({
     payText: '0.00',
     submitting: false,
     loading: true,
+    failed: false,
   },
 
   onLoad: function (query) {
@@ -49,8 +50,13 @@ Page({
         });
       })
       .catch(function () {
-        self.setData({ loading: false });
+        self.setData({ loading: false, failed: true });
       });
+  },
+
+  onRetry: function () {
+    this.setData({ loading: true, failed: false });
+    this.loadOrder();
   },
 
   onReasonTap: function (e) {

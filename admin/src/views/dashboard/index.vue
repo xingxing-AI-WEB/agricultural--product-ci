@@ -10,7 +10,7 @@ import {
   type TrendData,
 } from '@/api/dashboard'
 import { ORDER_STATUS, PERM } from '@/config/constants'
-import { fen2yuanThousands, formatWan } from '@/utils/money'
+import { fen2yuan, fen2yuanThousands, formatWan } from '@/utils/money'
 import { formatShortTime } from '@/utils/date'
 import { useUserStore } from '@/store/user'
 import KpiCard from '@/components/KpiCard.vue'
@@ -263,7 +263,7 @@ onMounted(loadAll)
                 <td class="oid">{{ o.orderNo }}</td>
                 <td>{{ o.buyerName }}</td>
                 <td class="ellipsis">{{ o.goodsText }}</td>
-                <td><span class="price"><i>¥</i>{{ (o.payAmountFen / 100).toFixed(2) }}</span></td>
+                <td><span class="price"><i>¥</i>{{ fen2yuan(o.payAmountFen) }}</span></td>
                 <td><StatusBadge :tone="statusMeta(o.status).tone" :text="statusMeta(o.status).text" /></td>
               </tr>
             </tbody>

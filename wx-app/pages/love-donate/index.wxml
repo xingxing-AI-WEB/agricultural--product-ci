@@ -170,7 +170,18 @@
         <text wx:if="{{total}}" class="ld-sec-more">共 {{total}} 笔</text>
       </view>
 
-      <view wx:if="{{!list.length}}" class="ld-empty">
+      <view wx:if="{{listFailed && !list.length}}" class="ld-empty">
+        <empty
+          icon="warn"
+          iconColor="ink3"
+          text="捐赠记录加载失败"
+          desc="可能是网络不稳，点一下再试"
+          actionText="重新加载"
+          bind:action="onLoadListRetry"
+        />
+      </view>
+
+      <view wx:elif="{{!list.length}}" class="ld-empty">
         <empty
           icon="gift"
           iconColor="ink3"

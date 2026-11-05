@@ -102,6 +102,18 @@ async function batchStatus(status: number): Promise<void> {
     ElMessage.warning('请先勾选商品')
     return
   }
+  // 批量下架影响面大（小程序端立即不可见），提交前二次确认并列出台数
+  if (status === 0) {
+    try {
+      await ElMessageBox.confirm(
+        `确认下架选中的 ${selected.value.length} 件商品？下架后小程序端将不可见。`,
+        '批量下架',
+        { type: 'warning', confirmButtonText: '确认下架', cancelButtonText: '取消' },
+      )
+    } catch {
+      return
+    }
+  }
   try {
     await goodsApi.batchStatus(selected.value.map((r) => r.id), status)
     ElMessage.success(`已${status === 1 ? '上架' : '下架'} ${selected.value.length} 件`)

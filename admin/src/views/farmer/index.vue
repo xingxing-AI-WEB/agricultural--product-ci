@@ -488,26 +488,6 @@ onMounted(load)
   letter-spacing: 0.5px;
   user-select: all;
 }
-</style>
-
-<style scoped>
-.enroll-result {
-  margin-top: 4px;
-  padding: 12px 16px;
-  background: #f0f9eb;
-  border: 1px solid #e1f3d8;
-  border-radius: 6px;
-  font-size: 13px;
-  color: #4f6b58;
-}
-.enroll-code {
-  margin-top: 6px;
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: 6px;
-  color: #2e7d32;
-  font-family: Consolas, monospace;
-}
 .mat-list { min-height: 160px; }
 .mat-row { margin-bottom: 16px; }
 .mat-head { display: flex; justify-content: space-between; margin-bottom: 8px; }

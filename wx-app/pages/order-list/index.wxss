@@ -177,3 +177,4 @@
 .ocard-ff-tx {
   color: #4A6B58;
 }
+.olist-tip-fail { color: #B4543E; }

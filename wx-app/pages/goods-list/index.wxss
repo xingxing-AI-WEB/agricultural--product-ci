@@ -19,3 +19,4 @@
   color: #A79A84;
   padding: 26rpx 0 40rpx;
 }
+.gl-tip-fail { color: #B4543E; }

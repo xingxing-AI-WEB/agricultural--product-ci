@@ -18,6 +18,7 @@ import { fen2yuan } from '@/utils/money'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
+import Pager from '@/components/Pager.vue'
 
 const loading = ref(false)
 const list = ref<CommissionItem[]>([])
@@ -27,6 +28,8 @@ const typeFilter = ref('1')
 const orderNoInput = ref('')
 const toUserInput = ref('')
 const freedCount = ref(0)
+const pageNum = ref(1)
+const total = ref(0)
 
 const statusTabs = [
   { key: 'all', name: '全部' },
@@ -61,10 +64,11 @@ async function loadList(): Promise<void> {
       commissionType: typeFilter.value === 'all' ? '' : typeFilter.value,
       orderNo: orderNoInput.value.trim(),
       toUserId: toUserInput.value.trim(),
-      pageNum: 1,
+      pageNum: pageNum.value,
       pageSize: 20,
     })
     list.value = res.list
+    total.value = res.total
     freedCount.value = res.freedCount ?? 0
   } finally {
     loading.value = false
@@ -85,6 +89,7 @@ function resetFilters(): void {
   typeFilter.value = '1'
   orderNoInput.value = ''
   toUserInput.value = ''
+  pageNum.value = 1
   load()
 }
 
@@ -209,8 +214,16 @@ onMounted(load)
         <el-table-column label="计提时间" min-width="160" prop="createTime" />
       </el-table>
 
+      <Pager
+        v-model:page-num="pageNum"
+        :total="total"
+        :page-size="20"
+        unit="笔佣金"
+        @update:page-num="loadList"
+      />
+
       <div class="table-foot">
-        <span>共 {{ list.length }} 条</span>
+        <span>共 {{ total }} 条</span>
         <span class="text-dim">
           计佣基数为商品金额，不含快递费；佣金池按「推广份额 / 推荐奖励」拆分，取整残差归本人；退款后该笔佣金自动失效。
         </span>

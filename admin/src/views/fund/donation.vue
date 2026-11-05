@@ -8,11 +8,14 @@
  */
 import { onMounted, ref } from 'vue'
 import { loveApi, type DonationItem } from '@/api/love'
+import { fen2yuan } from '@/utils/money'
 import PanelCard from '@/components/PanelCard.vue'
+import Pager from '@/components/Pager.vue'
 
 const loading = ref(false)
 const list = ref<DonationItem[]>([])
 const total = ref(0)
+const pageNum = ref(1)
 const keyword = ref('')
 
 async function load(): Promise<void> {
@@ -20,7 +23,7 @@ async function load(): Promise<void> {
   try {
     const res = await loveApi.donations({
       keyword: keyword.value.trim(),
-      pageNum: 1,
+      pageNum: pageNum.value,
       pageSize: 50,
     })
     list.value = res.list
@@ -76,16 +79,24 @@ onMounted(load)
           <template #default="{ row }"><span class="price"><i>¥</i>{{ row.amountText }}</span></template>
         </el-table-column>
         <el-table-column label="平台科目（20%）" width="130">
-          <template #default="{ row }"><span class="price"><i>¥</i>{{ (row.platformFen / 100).toFixed(2) }}</span></template>
+          <template #default="{ row }"><span class="price"><i>¥</i>{{ fen2yuan(row.platformFen) }}</span></template>
         </el-table-column>
         <el-table-column label="商家科目（80%）" width="130">
-          <template #default="{ row }"><span class="price"><i>¥</i>{{ (row.merchantFen / 100).toFixed(2) }}</span></template>
+          <template #default="{ row }"><span class="price"><i>¥</i>{{ fen2yuan(row.merchantFen) }}</span></template>
         </el-table-column>
         <el-table-column label="汇率" width="90">
           <template #default="{ row }">1 元 = {{ row.loveRate }}</template>
         </el-table-column>
         <el-table-column label="时间" min-width="150" prop="createTime" />
       </el-table>
+
+      <Pager
+        v-model:page-num="pageNum"
+        :total="total"
+        :page-size="50"
+        unit="笔捐赠"
+        @update:page-num="load"
+      />
     </PanelCard>
   </div>
 </template>

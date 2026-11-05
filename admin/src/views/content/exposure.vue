@@ -121,10 +121,19 @@ async function onSave(): Promise<void> {
   }
 }
 
+/** 启停防重复：同一张卡请求进行中禁点 */
+const togglingId = ref<number | null>(null)
+
 async function onToggle(row: ExposureItem): Promise<void> {
-  await exposureApi.toggle(row.id)
-  ElMessage.success(row.enabled ? '已停用' : '已启用')
-  await load()
+  if (togglingId.value !== null) return
+  togglingId.value = row.id
+  try {
+    await exposureApi.toggle(row.id)
+    ElMessage.success(row.enabled ? '已停用' : '已启用')
+    await load()
+  } finally {
+    togglingId.value = null
+  }
 }
 
 async function onRemove(row: ExposureItem): Promise<void> {
@@ -183,7 +192,7 @@ async function onRemove(row: ExposureItem): Promise<void> {
         <el-table-column label="操作" width="170" fixed="right">
           <template #default="{ row }">
             <el-button v-perm="PERM.CONTENT_EXPOSURE_EDIT" link type="primary" @click="onEdit(row)">编辑</el-button>
-            <el-button v-perm="PERM.CONTENT_EXPOSURE_EDIT" link :type="row.enabled ? 'warning' : 'success'" @click="onToggle(row)">
+            <el-button v-perm="PERM.CONTENT_EXPOSURE_EDIT" link :type="row.enabled ? 'warning' : 'success'" :loading="togglingId === row.id" @click="onToggle(row)">
               {{ row.enabled ? '停用' : '启用' }}
             </el-button>
             <el-button v-perm="PERM.CONTENT_EXPOSURE_EDIT" link type="danger" @click="onRemove(row)">删除</el-button>

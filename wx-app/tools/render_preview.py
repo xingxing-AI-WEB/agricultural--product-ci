@@ -283,6 +283,51 @@ def strip_parens(e):
     return e
 
 
+class _Undef:
+    """WXML 里未定义的变量在真机是 undefined：布尔为假、`!x` 为真、渲染成空串。
+
+    之前 eval 抛 NameError 就整段返回 ''，于是 `wx:if="{{!multiShop}}"` 被判成假，
+    商品清单卡、服务承诺行等成片内容在预览里静默消失 —— 自检只查「有没有泄漏」，
+    查不出「少了整块」，所以截图看着全对，其实页面是残的。
+    """
+    __slots__ = ()
+
+    def __bool__(self):
+        return False
+
+    def __eq__(self, other):
+        return isinstance(other, _Undef)
+
+    def __hash__(self):
+        return 0
+
+    def __getattr__(self, k):
+        return self
+
+    def __getitem__(self, k):
+        return self
+
+    def __len__(self):
+        return 0
+
+    def __str__(self):
+        return ''
+
+    def __repr__(self):
+        return 'undefined'
+
+
+UNDEF = _Undef()
+_LOAD_NAME_RE = re.compile(r'\b([A-Za-z_]\w*)\b')
+
+
+def _undef_missing(src, ctx, env):
+    """把表达式里没数据的名字补成 UNDEF（内置名与上下文已有的键除外）。"""
+    for nm in set(_LOAD_NAME_RE.findall(src)):
+        if nm not in ctx and nm not in env:
+            env[nm] = UNDEF
+
+
 def eval_expr(expr, ctx):
     e = strip_parens(expr)
     t = split_ternary(e)
@@ -291,8 +336,11 @@ def eval_expr(expr, ctx):
         return eval_expr(a, ctx) if truthy(eval_expr(cond, ctx)) else eval_expr(b, ctx)
     src = js_to_py(e)
     env = {'__builtins__': {}, 'len': len, 'str': str, 'int': int, 'float': float}
+    _undef_missing(src, ctx, env)
     try:
         return eval(src, env, ctx)
+    except IndexError:
+        return UNDEF          # JS 里 arr[2] 越界是 undefined，不是异常
     except TypeError as ex:
         if 'concatenate' in str(ex):
             try:
@@ -309,7 +357,7 @@ def eval_expr(expr, ctx):
 
 
 def truthy(v):
-    if v is None or v is False or v == '' or v == 0:
+    if v is None or v is False or v is UNDEF or v == '' or v == 0:
         return False
     if isinstance(v, (list, dict)):
         return len(v) > 0
@@ -320,7 +368,7 @@ BIND_RE = re.compile(r'\{\{(.*?)\}\}', re.S)
 
 
 def render_scalar(v):
-    if v is None:
+    if v is None or v is UNDEF:
         return ''
     if v is True:
         return 'true'
@@ -749,7 +797,8 @@ DETAIL_SKUS = [{'skuId': s['skuId'], 'spec': s['specName'], 'price': s['price'],
                for s in DETAIL['skus']]
 
 DETAIL_DATA = {
-    'statusBarHeight': 44 * PX2, 'loading': False, 'notFound': False, 'offline': False,
+    'statusBarHeight': 44 * PX2, 'navTotalHeight': 88 * PX2,
+    'loading': False, 'notFound': False, 'offline': False,
     'images': DETAIL['images'], 'imageIndex': 0, 'name': DETAIL['name'],
     'tags': DETAIL['tags'], 'services': DETAIL['services'], 'desc': DETAIL['desc'],
     'skus': DETAIL_SKUS, 'skuIndex': 0, 'spec': DETAIL_SKUS[0]['spec'],
@@ -1200,16 +1249,89 @@ def load_shops():
 
 SHOPS = load_shops()
 
+
+def _registered_pages():
+    """从 app.json 读真实注册的页面，避免 PAGES 清单与实际注册脱节。"""
+    app = json.load(open(os.path.join(ROOT, 'app.json'), encoding='utf-8'))
+    return [p for p in app.get('pages', [])]
+
+
+def load_page_defaults():
+    """
+    取每个页面自己 Page({data}) 里的默认值。
+    fixture 只写「这一屏要演示的状态」，页面新增的 data 键 fixture 永远不知道要补 ——
+    结果就是「我的小摊」整个选品货架（shelf.* 在 wxml 里出现 21 次）从没被渲染过，
+    截图看着正常，其实页面是残的。把页面默认 data 当作底层，fixture 覆盖在上层。
+    页面 js 需要 wx/App/Component/getApp 桩；用 Proxy 兜住任意 wx.* 防止模块级调用崩掉。
+    """
+    js = (
+        'var pages=' + json.dumps(_registered_pages()) + ';'
+        'global.wx=new Proxy({},{get:function(){return function(){return "";};}});'
+        'global.App=function(){};global.Component=function(){};'
+        'global.getApp=function(){return {globalData:{}};};'
+        'var out={};'
+        'pages.forEach(function(p){var cap=null;global.Page=function(o){cap=o;};'
+        'try{require("./"+p+".js");out[p]=(cap&&cap.data)?cap.data:{};}'
+        'catch(e){out[p]={};process.stderr.write("[page-data FAIL] "+p+" -> "+e.message+"\\n");}});'
+        'console.log(JSON.stringify(out));')
+    out = subprocess.run([NODE, '-e', js], cwd=ROOT, capture_output=True,
+                         text=True, encoding='utf-8')
+    if out.returncode != 0:
+        print(out.stderr)
+        return {}
+    if out.stderr.strip():
+        print(out.stderr.strip())
+    return json.loads(out.stdout)
+
+
+PAGE_DEFAULTS = load_page_defaults()
+
+
+def load_shelf():
+    """
+    选品货架数据直接打 mock 路由 GET /api/mp/distribute/share-goods，
+    并按 pages/distribute/index.js 的 loadShelf 映射补 loveLabel，
+    这样预览里的金额、爱心值文案与真机同源，不是手抄的假数据。
+    """
+    js = (
+        "global.wx={getStorageSync:function(){return ''},setStorageSync:function(){}};"
+        "const m=require('./mock/index.js'),money=require('./utils/money.js');"
+        "m.handle({method:'GET',url:'/api/mp/distribute/share-goods',"
+        "data:{pageNum:1,pageSize:8}}).then(function(r){"
+        "const d=r.data||{};"
+        "console.log(JSON.stringify({"
+        "list:(d.list||[]).map(function(g){return Object.assign({},g,{"
+        "loveLabel:(g.love===null||g.love===undefined)?'比例待配置'"
+        ":('成交约 '+money.groupInt(g.love)+' 爱心值')});}),"
+        "total:d.total||0,farmers:d.farmers||[],categories:d.categories||[]}));});")
+    out = subprocess.run([NODE, '-e', js], cwd=ROOT, capture_output=True,
+                         text=True, encoding='utf-8')
+    if out.returncode != 0:
+        print(out.stderr)
+        return {'list': [], 'total': 0, 'farmers': [], 'categories': []}
+    return json.loads(out.stdout)
+
+
+SHELF = load_shelf()
+
 # 结算页：配送方式（批次 4：唯一选项 = 全国快递）
 # 字段名严格对齐 pages/order-confirm/index.wxml 里用到的 isCommunity / fulfillOptions /
 # shopName / fulfillTip 等，之前的预览数据字段名对不上，导致整页退化成老路径样式
 PAGE_DATA['pages/order-confirm/index'] = {
     'loading': False, 'submitting': False,
+    # multiShop 必须显式给 False：预览引擎把「fixture 里没给的字段」求值成空串，
+    # wx:if="{{!multiShop}}" 会被判成假，整张商品清单卡在截图里凭空消失
+    'multiShop': False, 'shopGroups': [],
     'isCommunity': True, 'crossShopTip': '',
     'shopName': '鲜果园·麓山店', 'shopAddress': '岳麓区麓山南路 168 号',
-    'items': [{'goodsId': 101, 'name': '赣南脐橙 5 斤装', 'image': GOODS_BRIEF[0]['mainImage'],
-               'spec': '5 斤装', 'priceText': '29.90', 'qty': 2, 'amountText': '59.80'}],
-    'totalText': '59.80', 'freightFen': 0, 'freightText': '包邮', 'payText': '59.80',
+    'items': [{'goodsId': GOODS_BRIEF[0]['goodsId'], 'skuId': GOODS_BRIEF[0]['defaultSku']['skuId'],
+               'name': GOODS_BRIEF[0]['name'], 'image': GOODS_BRIEF[0]['mainImage'],
+               'spec': GOODS_BRIEF[0]['defaultSku']['spec'],
+               'priceText': f"{GOODS_BRIEF[0]['price'] / 100:.2f}",
+               'qty': 5, 'amountText': f"{GOODS_BRIEF[0]['price'] * 5 / 100:.2f}"}],
+    'totalText': f"{GOODS_BRIEF[0]['price'] * 5 / 100:.2f}",
+    'freightFen': 0, 'freightText': '包邮',
+    'payText': f"{GOODS_BRIEF[0]['price'] * 5 / 100:.2f}",
     'remark': '',
     'fulfillType': 2,
     'fulfillText': '全国快递',
@@ -1224,7 +1346,7 @@ PAGE_DATA['pages/order-confirm/index'] = {
 }
 
 # 自购抵扣态：推广员复购。它同时演示两条口径：
-# ① 抵扣只抵货款不抵快递费：59.80 − 11.96 + 3.00 = 50.84；
+# ① 抵扣只抵货款不抵快递费：货款 20% = 64.00 − 12.80 + 3.00 = 54.20；
 # ② 地址卡 + 快递费行同屏，金额明细区才能整体进入截图视口（否则抵扣行永远被截掉）。
 PAGE_DATA['pages/order-confirm-deduct/index'] = dict(
     PAGE_DATA['pages/order-confirm/index'],
@@ -1232,7 +1354,7 @@ PAGE_DATA['pages/order-confirm-deduct/index'] = dict(
     feeNote='快递费不参与自购抵扣；抵扣部分不再产生爱心值',
     address={'name': '李大哥', 'phone': '138****8899',
              'region': '湖南省 长沙市 岳麓区', 'detail': '麓山南路 128 号 3 栋 501'},
-    deductFen=1196, deductText='11.96', selfBuy=True, payText='50.84',
+    deductFen=1280, deductText='12.80', selfBuy=True, payText='54.20',
 )
 
 
@@ -1329,14 +1451,12 @@ PAGE_DATA['pages/distribute/index'] = {
     'earnTotalText': '4,860', 'earnSelfText': '4,480', 'earnSelfCount': 28,
     'earnReferralText': '380', 'earnReferralCount': 3,
     'earnDeductText': '0', 'earnDeductCount': 0,
-    'shareGoods': [
-        {'goodsId': 3101, 'name': '王秀兰 · 手工晒萝卜干', 'mainImage': GOODS_BRIEF[5]['mainImage'],
-         'priceFen': 2560, 'priceText': '25.60', 'love': 512, 'loveText': '512',
-         'loveLabel': '成交约 512 爱心值', 'poolRateText': '20%'},
-        {'goodsId': 3102, 'name': '咸水湖小米 · 当季新米', 'mainImage': GOODS_BRIEF[3]['mainImage'],
-         'priceFen': 3800, 'priceText': '38.00', 'love': 760, 'loveText': '760',
-         'loveLabel': '成交约 760 爱心值', 'poolRateText': '20%'},
-    ],
+    # 选品货架：整块状态用页面自己的默认值打底，只把「已加载出数据」这一层覆盖上去。
+    # 旧 fixture 里写的是 shareGoods —— 那个字段精选位早就被货架接管、不再上屏，
+    # 所以货架一直是空的，截图里根本没出现过。
+    'shelf': dict(PAGE_DEFAULTS['pages/distribute/index']['shelf'],
+                  inited=True, total=SHELF['total'], list=SHELF['list'],
+                  farmers=SHELF['farmers'], categories=SHELF['categories']),
     'inviteCode': '8FUJCR', 'bound': True,
     'inviterNickname': '爱心用户 1234', 'inviterBindTimeText': '2026-09-20 14:32',
     'inputCode': '', 'showBind': False,
@@ -1646,7 +1766,11 @@ PAGE_DATA['pages/cert-list/index'] = {
 }
 
 # 关于我们：纯静态文案页，无数据依赖
-PAGE_DATA['pages/about/index'] = {}
+# 关于我们：整页是静态富文本，只有版本号来自 config.version，
+# 不补这一行，截图里的版本号永远是空的（真机有值，肉眼比对时最容易误判成「数据没到」）
+with open(os.path.join(ROOT, 'config', 'index.js'), encoding='utf-8') as _f:
+    _cfg_ver = re.search(r"\n *version: '([^']+)'", _f.read())
+PAGE_DATA['pages/about/index'] = {'version': _cfg_ver.group(1) if _cfg_ver else ''}
 
 # 曝光卡态（E 批次）：current 指向第 4 张（每 3 张故事卡后插 1 张，与后端穿插口径一致）；
 # 曝光分支的 chip / 标题 / CTA 只有这一帧能看到
@@ -1735,12 +1859,14 @@ PAGE_DATA['pages/farmer-story/index'] = {
 PAGE_DATA['pages/refund-apply/index'] = {
     'loading': False, 'submitting': False, 'reasonIndex': 0,
     'reasons': ['拍错了 / 不想要了', '商品变质或损坏', '与描述不符', '其他原因'],
-    'desc': '', 'images': [{'url': GOODS_BRIEF[0]['mainImage']}],
-    'amountText': '29.90',
+    # images 是「URL 字符串数组」（wxml 里 src="{{item}}"、wx:key="*this"），
+    # 之前写成 [{url: …}] 对象，缩略图渲染成破图
+    'desc': '', 'images': [GOODS_BRIEF[0]['mainImage']],
+    'amountText': f"{GOODS_BRIEF[0]['price'] / 100:.2f}",
     'order': {
-        'orderNo': '20261011103812', 'amountText': '29.90',
-        'items': [{'goodsName': '赣南脐橙 5 斤装', 'image': GOODS_BRIEF[0]['mainImage'],
-                   'spec': '5 斤装', 'qty': 1}],
+        'orderNo': '20261011103812', 'amountText': f"{GOODS_BRIEF[0]['price'] / 100:.2f}",
+        'items': [{'goodsName': GOODS_BRIEF[0]['name'], 'image': GOODS_BRIEF[0]['mainImage'],
+                   'spec': GOODS_BRIEF[0]['defaultSku']['spec'], 'qty': 1}],
     },
 }
 
@@ -1761,7 +1887,7 @@ PAGE_DATA['pages/poster/index'] = {
     'tip': '朋友在微信里搜「乡善集」小程序，填推荐码 8FUJCR 也能找到你',
 }
 
-# 小摊的未配置 + 未绑定态：比例没配时分享位显示「配置后可见」，
+# 小摊的未配置 + 未绑定态：比例没配时货架每件货显示「比例待配置」，
 # 未绑定时显示「填推荐码」。默认态这两块 UI 都不出现，必须单独出一帧。
 PAGE_DATA['pages/stall-noconfig/index'] = dict(
     PAGE_DATA['pages/distribute/index'],
@@ -1769,14 +1895,17 @@ PAGE_DATA['pages/stall-noconfig/index'] = dict(
     rateText='未配置', rateConfigured=False,
     pendingLoveText='0', pendingCount=0, nextFreezeText='',
     invitees=[], inviteeCount=0,
+    # 头部「本月爱心值 / 本月成交」与下方「近 30 天回馈」是同一个口径，
+    # 回馈清零了这两处还留 4,860 / 28 就是自相矛盾的数据
+    monthInText='0', monthOrderCount=0,
     earnTotalText='0', earnSelfText='0', earnSelfCount=0,
     earnReferralText='0', earnReferralCount=0,
     recent=[],
-    shareGoods=[
-        {'goodsId': 3101, 'name': '王秀兰 · 手工晒萝卜干', 'mainImage': GOODS_BRIEF[5]['mainImage'],
-         'priceFen': 2560, 'priceText': '25.60', 'love': None, 'loveText': '',
-         'loveLabel': '配置后可见', 'poolRateText': ''},
-    ],
+    # 未配置比例时货架上每件货的爱心值都是 null → 「比例待配置」+ 灰态样式，
+    # 这是货架唯一的降级分支，不在这里造数据就永远核对不到
+    shelf=dict(PAGE_DATA['pages/distribute/index']['shelf'],
+               list=[dict(g, love=None, loveText='', loveLabel='比例待配置')
+                     for g in SHELF['list'][:2]]),
 )
 
 # 我的·未完善资料态：已授权但没填昵称/头像时，头部应显示「完善资料」而不是「点击登录」
@@ -1828,12 +1957,6 @@ PAGE_DATA['pages/home-carers/index'] = dict(
     PAGE_DATA['pages/home-video/index'],
     carersSheet=True, carersAll=CARE_CARERS, carersAllTotal=9,
 )
-
-
-def _registered_pages():
-    """从 app.json 读真实注册的页面，避免 PAGES 清单与实际注册脱节。"""
-    app = json.load(open(os.path.join(ROOT, 'app.json'), encoding='utf-8'))
-    return [p for p in app.get('pages', [])]
 
 
 # 预览顺序 = app.json 注册顺序（小程序里「首页」就是第一个 tab 页，顺序有实际意义）。
@@ -1970,6 +2093,23 @@ def _check_coverage():
     「预览通过」并不代表新页面被看过 —— 这个检查就是为了堵这个洞。
     """
     return [p for p, _ in PAGES if p not in PAGE_DATA], []
+
+
+# EXTRA_STATES 的 key 是合成的（pages/xxx-yyy），真正跑的是 src_page 那一列的页面
+_BASE_OF = {k: src for k, _label, src in EXTRA_STATES}
+
+# ------------------------------------------------------------------ #
+# 3.5 页面默认值打底：fixture 只写「这一屏要演示的那几个状态」，
+#     其余键由页面自己的 Page({data}) 提供（见 load_page_defaults）。
+#     没有这一层，页面新增的 data 键在预览里永远是缺失的，
+#     依赖它的 wx:if 判假 → 整块内容静默消失，而自检只看「有没有泄漏」，看不见「少了整块」。
+# ------------------------------------------------------------------ #
+for _key, _data in PAGE_DATA.items():
+    _defaults = PAGE_DEFAULTS.get(_BASE_OF.get(_key, _key))
+    if _defaults:
+        for _k, _v in _defaults.items():
+            _data.setdefault(_k, _v)
+
 
 # ------------------------------------------------------------------ #
 # 4. 样式：拼装 + rpx→px（按 750px 视口，1rpx = 1px）

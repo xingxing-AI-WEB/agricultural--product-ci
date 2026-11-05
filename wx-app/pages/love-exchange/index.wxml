@@ -97,7 +97,18 @@
         <text wx:if="{{total}}" class="lx-sec-more">共 {{total}} 笔</text>
       </view>
 
-      <view wx:if="{{!list.length}}" class="lx-empty">
+      <view wx:if="{{listFailed && !list.length}}" class="lx-empty">
+        <empty
+          icon="warn"
+          iconColor="ink3"
+          text="兑换记录加载失败"
+          desc="可能是网络不稳，点一下再试"
+          actionText="重新加载"
+          bind:action="onLoadListRetry"
+        />
+      </view>
+
+      <view wx:elif="{{!list.length}}" class="lx-empty">
         <empty
           icon="wallet"
           iconColor="ink3"

@@ -43,7 +43,12 @@ Page({
     const self = this;
     api.getAddressList().then(function (list) {
       const a = (list || []).filter(function (x) { return String(x.addressId) === String(id); })[0];
-      if (!a) return;
+      if (!a) {
+        // 取不到就别留一个全空表单：提示后退出
+        wx.showToast({ title: '地址不存在或已删除', icon: 'none', duration: 2000 });
+        setTimeout(function () { wx.navigateBack({ delta: 1 }); }, 900);
+        return;
+      }
       self.setData({
         name: a.name,
         phone: a.phone,
@@ -51,6 +56,9 @@ Page({
         detail: a.detail,
         isDefault: !!a.isDefault,
       });
+    }).catch(function () {
+      wx.showToast({ title: '地址加载失败，请稍后再试', icon: 'none', duration: 2000 });
+      setTimeout(function () { wx.navigateBack({ delta: 1 }); }, 900);
     });
   },
 

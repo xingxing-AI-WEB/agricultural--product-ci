@@ -175,6 +175,7 @@ Page({
         });
         self.setData({
           listLoading: false,
+          listFailed: false,
           list: reset ? rows : self.data.list.concat(rows),
           total: Number((res && res.total) || 0),
           pageNum: pageNum,
@@ -183,7 +184,8 @@ Page({
         return res;
       })
       .catch(function () {
-        self.setData({ listLoading: false });
+        // P1 修复（2026-11-05）：失败不再伪装成「还没有捐赠记录」空态
+        self.setData({ listLoading: false, listFailed: true });
         return null;
       });
   },
@@ -338,6 +340,12 @@ Page({
   /** 去爱心值明细，看看这一笔扣在哪 */
   onGoRecords: function () {
     wx.navigateTo({ url: '/pages/love/index' });
+  },
+
+  /** 捐赠记录失败重试（P1） */
+  onLoadListRetry: function () {
+    this.setData({ listFailed: false });
+    this.loadList(true);
   },
 
   onRetry: function () {

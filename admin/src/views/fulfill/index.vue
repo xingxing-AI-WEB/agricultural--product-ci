@@ -17,6 +17,7 @@ import { fen2yuan } from '@/utils/money'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
+import Pager from '@/components/Pager.vue'
 
 const user = useUserStore()
 const route = useRoute()
@@ -26,6 +27,8 @@ const isMerchant = computed(() => user.isMerchant)
 const loading = ref(false)
 const list = ref<FulfillOrderItem[]>([])
 const summary = ref<Awaited<ReturnType<typeof fulfillApi.summary>> | null>(null)
+const pageNum = ref(1)
+const total = ref(0)
 
 /**
  * 商家默认只看「全国快递」：自提链路已下线，库里只剩历史到店自提单，
@@ -70,10 +73,11 @@ async function loadOrders(): Promise<void> {
       shopId: shopFilter.value === '' ? '' : shopFilter.value,
       fulfillType: typeFilter.value === 'all' ? '' : typeFilter.value,
       status: statusFilter.value === 'all' ? '' : statusFilter.value,
-      pageNum: 1,
+      pageNum: pageNum.value,
       pageSize: 20,
     })
     list.value = res.list
+    total.value = res.total
   } finally {
     loading.value = false
   }
@@ -149,10 +153,16 @@ async function onShipSubmit(): Promise<void> {
   }
 }
 
-/** 顶部概览卡片点击 → 直接切到对应筛选 */
+/** 顶部概览卡片点击 → 直接切到对应筛选（筛选变化时回到第一页） */
+function onFilterChange(): void {
+  pageNum.value = 1
+  loadOrders()
+}
+
 function quickFilter(status: string, type = 'all'): void {
   statusFilter.value = status
   typeFilter.value = type
+  pageNum.value = 1
   load()
 }
 
@@ -267,8 +277,8 @@ onMounted(() => {
         >
           <el-option v-for="s in shopOptions" :key="s.value" :label="s.label" :value="s.value" />
         </el-select>
-        <FilterTabs v-model="typeFilter" :options="typeTabs" @update:model-value="loadOrders" />
-        <FilterTabs v-model="statusFilter" :options="statusTabs" @update:model-value="loadOrders" />
+        <FilterTabs v-model="typeFilter" :options="typeTabs" @update:model-value="onFilterChange" />
+        <FilterTabs v-model="statusFilter" :options="statusTabs" @update:model-value="onFilterChange" />
       </div>
 
       <el-table v-loading="loading" :data="list" empty-text="暂无履约订单" style="width: 100%">
@@ -315,6 +325,14 @@ onMounted(() => {
           </template>
         </el-table-column>
       </el-table>
+
+      <Pager
+        v-model:page-num="pageNum"
+        :total="total"
+        :page-size="20"
+        unit="笔订单"
+        @update:page-num="loadOrders"
+      />
     </PanelCard>
 
     <!-- 门店履约能力：平台视角才有意义（商家只有一家店，上面的 KPI 已经说完了） -->

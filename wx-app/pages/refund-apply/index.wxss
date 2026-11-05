@@ -142,6 +142,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  /* P1 热区修复（2026-11-05）：视觉 40rpx 不变，命中区外扩到 ~88rpx（最易误触的控件） */
+}
+.rf-thumb-del::after {
+  content: '';
+  position: absolute;
+  inset: -24rpx;
 }
 .rf-thumb-del-ic {
   width: 22rpx;

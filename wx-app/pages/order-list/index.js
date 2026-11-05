@@ -74,6 +74,12 @@ Page({
     this.loadList(false);
   },
 
+  /** 底部失败行「点此重试」入口（P1：翻页失败不再静默） */
+  onLoadMore: function () {
+    if (!this.data.hasMore || this.data.loading) return;
+    this.loadList(false);
+  },
+
   /* ---------------- 倒计时 ---------------- */
 
   startTick: function () {
@@ -95,16 +101,24 @@ Page({
   updateCountdown: function () {
     const now = Date.now();
     let needReload = false;
-    const orders = this.data.orders.map(function (o) {
-      if (!o.expireAt) return o;
+    // 只把有变化的项拼进 patch，避免每秒全量 setData({orders}) 把低端机拖卡
+    const patch = {};
+    this.data.orders.forEach(function (o, i) {
+      if (!o.expireAt) return;
       const left = o.expireAt - now;
       if (left <= 0) {
         needReload = true;
-        return Object.assign({}, o, { countdown: '00:00', expired: true });
+        patch['orders[' + i + '].countdown'] = '00:00';
+        patch['orders[' + i + '].expired'] = true;
+        return;
       }
-      return Object.assign({}, o, { countdown: util.countdownText(left), expired: false });
+      const text = util.countdownText(left);
+      if (text !== o.countdown || o.expired) {
+        patch['orders[' + i + '].countdown'] = text;
+        patch['orders[' + i + '].expired'] = false;
+      }
     });
-    this.setData({ orders: orders });
+    if (Object.keys(patch).length) this.setData(patch);
     if (needReload) {
       this.loadList(true);
     }

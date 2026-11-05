@@ -53,7 +53,7 @@
       <button class="ps-btn ps-btn-primary" open-type="share">发给微信好友</button>
     </view>
 
-    <view class="ps-note">这张图会出现在别人的朋友圈里，所以不含「佣金」「返利」「代理」等字样</view>
+    <view class="ps-note">转发给朋友，让更多人一起帮到 TA</view>
   </block>
 
   <!-- 导出用的画布：不显示在页面上，只负责把这张卡画成一张图 -->

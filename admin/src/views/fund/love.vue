@@ -12,6 +12,7 @@ import { fen2yuan } from '@/utils/money'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
+import Pager from '@/components/Pager.vue'
 
 const tab = ref('accounts')
 const tabs = [
@@ -25,6 +26,10 @@ const txs = ref<LoveTransaction[]>([])
 const check = ref<LoveCheck | null>(null)
 const userFilter = ref('')
 const typeFilter = ref('all')
+const accPageNum = ref(1)
+const accTotal = ref(0)
+const txPageNum = ref(1)
+const txTotal = ref(0)
 
 const typeTabs = [
   { key: 'all', name: '全部类型' },
@@ -47,8 +52,9 @@ async function loadCheck(): Promise<void> {
 async function loadAccounts(): Promise<void> {
   loading.value = true
   try {
-    const res = await loveApi.accounts({ keyword: userFilter.value.trim(), pageNum: 1, pageSize: 20 })
+    const res = await loveApi.accounts({ keyword: userFilter.value.trim(), pageNum: accPageNum.value, pageSize: 20 })
     accounts.value = res.list
+    accTotal.value = res.total
   } finally {
     loading.value = false
   }
@@ -60,10 +66,11 @@ async function loadTxs(): Promise<void> {
     const res = await loveApi.transactions({
       userId: userFilter.value.trim(),
       type: typeFilter.value,
-      pageNum: 1,
+      pageNum: txPageNum.value,
       pageSize: 20,
     })
     txs.value = res.list
+    txTotal.value = res.total
   } finally {
     loading.value = false
   }
@@ -172,6 +179,14 @@ onMounted(load)
         <el-table-column label="开通时间" min-width="150" prop="createTime" />
         <el-table-column label="最近变动" min-width="150" prop="updateTime" />
       </el-table>
+      <Pager
+        v-if="tab === 'accounts'"
+        v-model:page-num="accPageNum"
+        :total="accTotal"
+        :page-size="20"
+        unit="个账户"
+        @update:page-num="loadAccounts"
+      />
 
       <!-- 流水 -->
       <el-table v-else v-loading="loading" :data="txs" empty-text="暂无流水" style="width: 100%">
@@ -202,6 +217,14 @@ onMounted(load)
         <el-table-column label="关联单号" min-width="150" prop="refNo" />
         <el-table-column label="时间" min-width="150" prop="createTime" />
       </el-table>
+      <Pager
+        v-if="tab === 'txs'"
+        v-model:page-num="txPageNum"
+        :total="txTotal"
+        :page-size="20"
+        unit="笔流水"
+        @update:page-num="loadTxs"
+      />
     </PanelCard>
   </div>
 </template>

@@ -51,7 +51,7 @@
             <view class="fl-story ellipsis">{{item.storyBrief}}</view>
           </view>
           <view class="fl-right">
-            <view class="fl-income">¥{{item.incomeText}}<text class="fl-income-u">万</text></view>
+            <view class="fl-income">¥{{item.incomeText}}<text class="fl-income-u">元</text></view>
             <view class="fl-income-lb">累计增收</view>
           </view>
         </view>

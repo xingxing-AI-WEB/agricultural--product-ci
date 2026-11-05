@@ -50,7 +50,9 @@ Page({
       .getFarmerList({ disabilityType: this.data.filter, pageNum: pageNum, pageSize: 20 })
       .then(function (page) {
         const list = page.list.map(function (f) {
-          return Object.assign({}, f, { incomeText: money.fen2wan(f.incomeTotal) });
+          // 元 + 千分位（与 farmer-story 口径一致）。原 fen2wan 落到单个农户
+          // 头上就是「¥0万」—— 低于 1 万的增收一分都显不出来，最伤信任。
+          return Object.assign({}, f, { incomeText: money.groupInt(money.fen2yuan(f.incomeTotal, 0)) });
         });
         self.setData({
           list: reset ? list : self.data.list.concat(list),

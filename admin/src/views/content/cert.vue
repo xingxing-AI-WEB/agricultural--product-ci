@@ -35,6 +35,8 @@ const revokeDialog = reactive<{ visible: boolean; row: CertItem | null; note: st
   row: null,
   note: '',
 })
+const issuing = ref(false)
+const revoking = ref(false)
 
 async function load(): Promise<void> {
   loading.value = true
@@ -69,16 +71,21 @@ async function onIssueSubmit(): Promise<void> {
     ElMessage.warning('请填写持有人：用户 ID 或持有人名称至少填一个')
     return
   }
-  const res = await certApi.issue({
-    type: 1,
-    refNo: issueDialog.refNo.trim(),
-    userId: issueDialog.userId.trim() ? Number(issueDialog.userId) : undefined,
-    holderName: issueDialog.holderName.trim() || undefined,
-    title: issueDialog.title.trim() || undefined,
-  })
-  issueDialog.visible = false
-  ElMessage.success('已补发：' + res.certNo)
-  load()
+  issuing.value = true
+  try {
+    const res = await certApi.issue({
+      type: 1,
+      refNo: issueDialog.refNo.trim(),
+      userId: issueDialog.userId.trim() ? Number(issueDialog.userId) : undefined,
+      holderName: issueDialog.holderName.trim() || undefined,
+      title: issueDialog.title.trim() || undefined,
+    })
+    issueDialog.visible = false
+    ElMessage.success('已补发：' + res.certNo)
+    load()
+  } finally {
+    issuing.value = false
+  }
 }
 
 function onOpenRevoke(row: CertItem): void {
@@ -90,10 +97,15 @@ function onOpenRevoke(row: CertItem): void {
 async function onRevokeSubmit(): Promise<void> {
   const row = revokeDialog.row
   if (!row) return
-  await certApi.revoke({ id: row.id, revokeNote: revokeDialog.note.trim() || undefined })
-  revokeDialog.visible = false
-  ElMessage.success('已作废：' + row.certNo + '（编号不回收）')
-  load()
+  revoking.value = true
+  try {
+    await certApi.revoke({ id: row.id, revokeNote: revokeDialog.note.trim() || undefined })
+    revokeDialog.visible = false
+    ElMessage.success('已作废：' + row.certNo + '（编号不回收）')
+    load()
+  } finally {
+    revoking.value = false
+  }
 }
 
 onMounted(load)
@@ -207,7 +219,7 @@ onMounted(load)
       </div>
       <template #footer>
         <el-button @click="issueDialog.visible = false">取消</el-button>
-        <el-button type="primary" @click="onIssueSubmit">补发</el-button>
+        <el-button type="primary" :loading="issuing" @click="onIssueSubmit">补发</el-button>
       </template>
     </el-dialog>
 
@@ -232,7 +244,7 @@ onMounted(load)
       </div>
       <template #footer>
         <el-button @click="revokeDialog.visible = false">取消</el-button>
-        <el-button type="danger" @click="onRevokeSubmit">确认作废</el-button>
+        <el-button type="danger" :loading="revoking" @click="onRevokeSubmit">确认作废</el-button>
       </template>
     </el-dialog>
   </div>

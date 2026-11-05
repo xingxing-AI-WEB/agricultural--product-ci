@@ -15,6 +15,7 @@ import { fen2yuan } from '@/utils/money'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
+import Pager from '@/components/Pager.vue'
 
 const tab = ref('snapshots')
 const tabs = [
@@ -29,6 +30,10 @@ const msList = ref<MerchantSettlementItem[]>([])
 const msKeyword = ref('')
 const msShopId = ref<number | ''>('')
 const totalActualFen = ref(0)
+const snapPageNum = ref(1)
+const snapTotal = ref(0)
+const msPageNum = ref(1)
+const msTotal = ref(0)
 
 const snapTabs = [
   { key: 'all', name: '全部' },
@@ -42,6 +47,13 @@ function statusMeta(status: number) {
   return SNAPSHOT_STATUS[status] ?? { text: '未知', tone: 'n' as const }
 }
 
+/** 商家结算台账状态：0 待结算（pending 只记账不打款）/ 1 已打款 / 其他未知 */
+function msStatusText(status: number): string {
+  if (status === 0) return '待结算'
+  if (status === 1) return '已打款'
+  return '未知'
+}
+
 /** 挂起行整行标黄 */
 function holdRowClass({ row }: { row: SnapshotItem }): string {
   return row.status === 0 ? 'hold-row' : ''
@@ -52,10 +64,11 @@ async function loadSnapshots(): Promise<void> {
   try {
     const res = await settlementAuditApi.snapshots({
       status: snapStatus.value,
-      pageNum: 1,
+      pageNum: snapPageNum.value,
       pageSize: 20,
     })
     snapList.value = res.list
+    snapTotal.value = res.total
   } finally {
     loading.value = false
   }
@@ -66,10 +79,11 @@ async function loadMerchant(): Promise<void> {
   try {
     const res = await settlementAuditApi.merchantSettlements({
       keyword: msKeyword.value.trim(),
-      pageNum: 1,
+      pageNum: msPageNum.value,
       pageSize: 20,
     })
     msList.value = res.list
+    msTotal.value = res.total
     totalActualFen.value = res.totalActualFen ?? 0
   } finally {
     loading.value = false
@@ -179,6 +193,14 @@ onMounted(load)
           </template>
         </el-table-column>
       </el-table>
+      <Pager
+        v-if="tab === 'snapshots'"
+        v-model:page-num="snapPageNum"
+        :total="snapTotal"
+        :page-size="20"
+        unit="笔快照"
+        @update:page-num="loadSnapshots"
+      />
 
       <!-- 商家结算台账 -->
       <template v-else>
@@ -211,11 +233,18 @@ onMounted(load)
           </el-table-column>
           <el-table-column label="状态" min-width="90">
             <template #default="{ row }">
-              <el-tag size="small" effect="light" type="info">{{ row.status === 0 ? '待结算' : row.status }}</el-tag>
+              <el-tag size="small" effect="light" type="info">{{ msStatusText(row.status) }}</el-tag>
             </template>
           </el-table-column>
           <el-table-column label="时间" min-width="150" prop="createTime" />
         </el-table>
+        <Pager
+          v-model:page-num="msPageNum"
+          :total="msTotal"
+          :page-size="20"
+          unit="行结算"
+          @update:page-num="loadMerchant"
+        />
       </template>
     </PanelCard>
 

@@ -53,7 +53,7 @@
   <!-- 正常 -->
   <block wx:else>
     <!-- 自定义导航是浮层：垫出状态栏 + 导航高度，相纸顶边与胶带才不会被压在下面 -->
-    <view class="d-nav-space" style="height:{{statusBarHeight + 44}}px"></view>
+    <view class="d-nav-space" style="height:{{navTotalHeight}}px"></view>
     <view class="d-hero-wrap">
       <view class="d-hero-tape"></view>
       <swiper
@@ -148,17 +148,17 @@
         </view>
       </view>
 
-      <!-- 服务承诺 -->
+      <!-- 服务承诺：图标按位次固定，条数由服务端下发，缺条就不渲染空图标 -->
       <view class="svc">
-        <view class="svc-it">
+        <view class="svc-it" wx:if="{{services[0]}}">
           <view class="ic ic-box-green svc-ic"></view>
           <text>{{services[0]}}</text>
         </view>
-        <view class="svc-it">
+        <view class="svc-it" wx:if="{{services[1]}}">
           <view class="ic ic-shield-check-green svc-ic"></view>
           <text>{{services[1]}}</text>
         </view>
-        <view class="svc-it">
+        <view class="svc-it" wx:if="{{services[2]}}">
           <view class="ic ic-file-text-green svc-ic"></view>
           <text>{{services[2]}}</text>
         </view>

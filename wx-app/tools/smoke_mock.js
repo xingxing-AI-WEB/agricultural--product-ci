@@ -329,15 +329,8 @@ const VALID = {
   assert.strictEqual(after.data.certStatus, -1, '重置后应回到未入驻');
   ok('reset 后回到未入驻，可重复演示');
 
-  /* 16. 重置后再验证 v0.4 社区电商：LBS 门店 + 全国快递履约（批次 4） */
+  /* 16. 重置后再验证全国快递履约（批次 4） */
   mock.reset();
-
-  const home = await call('GET', '/api/mp/home/nearby', { lng: 112.948, lat: 28.171 });
-  assert.strictEqual(home.code, 0, '周边门店接口应成功');
-  assert.ok(home.data.list.length > 0, '长沙中心点应召回门店');
-  assert.ok(home.data.list[0].distanceM <= home.data.list[1].distanceM, '门店应按距离升序');
-  assert.ok(home.data.nearCount >= 1, '1km 内门店数应 >= 1');
-  ok('周边好店：召回 ' + home.data.list.length + ' 家（1km 内 ' + home.data.nearCount + ' / 1-2km ' + home.data.midCount + '），最近 ' + home.data.list[0].distanceText);
 
   /* 门店列表页已按原型 v2 砍掉（TabBar 只留故事 / 我的爱心 / 我的），
      这里改验故事流：首屏唯一入口，每条必须能点进去、且点进去不是空店。
@@ -417,15 +410,6 @@ const VALID = {
   assert.ok(herGoods.data.list.every(function (g) { return g.farmerId === one.farmerId; }),
     'farmerId 过滤不得串到别家');
   ok('她的店：' + one.name + ' 在售 ' + herGoods.data.list.length + ' 件（farmerId 过滤无串店）');
-
-  const detail9 = await call('GET', '/api/mp/shop/detail', { shopId: 9, lng: 112.948, lat: 28.171 });
-  assert.strictEqual(detail9.code, 0);
-  assert.ok(detail9.data.goods.length > 0, '门店详情应含在售商品');
-  ok('门店详情：' + detail9.data.name + '（在售 ' + detail9.data.goods.length + ' 件，距离 ' + detail9.data.distanceText + '）');
-
-  const nearbyGoods = await call('GET', '/api/mp/goods/nearby', { lng: 112.948, lat: 28.171 });
-  assert.ok(nearbyGoods.data.list.every(function (g) { return g.shopId > 0; }), '附近好货应只含门店商品');
-  ok('附近好货：' + nearbyGoods.data.total + ' 件门店商品');
 
   // 履约选项（批次 4：唯一选项 = 全国快递；不再接收定位与距离）
   const opts = await call('GET', '/api/mp/fulfill/options', {
@@ -890,12 +874,19 @@ const VALID = {
 
   const myDn = await call('GET', '/api/mp/love/donations', { pageNum: 1, pageSize: 10 });
   assert.strictEqual(myDn.code, 0, '捐赠记录应可查');
-  // 种子铺了 2 笔历史捐赠（捐赠证书联查用），本次再捐 1 笔 → 3 条
-  assert.strictEqual(myDn.data.total, 3, '应有 3 条捐赠记录（种子 2 + 本次 1）');
+  // 本节跑在分销演示账号 A_ID 名下（④ 之后没切回种子账号），本次这 1 笔是它唯一的捐赠；
+  // 种子的 2 笔历史捐赠属 userId 1，见下方 seedDn
+  assert.strictEqual(myDn.data.total, 1, 'A_ID 名下应只有本次这 1 笔捐赠');
   assert.strictEqual(myDn.data.list[0].donationNo, dnOk.data.donationNo);
   assert.strictEqual(myDn.data.list[0].loveAmount, 100);
   assert.strictEqual(myDn.data.list[0].platformFen, undefined, '我的捐赠记录不带拆分（C 端口径）');
   ok('我的捐赠记录：1 条，' + myDn.data.list[0].loveAmount + ' 爱心值 / 约 ¥' + myDn.data.list[0].amountText);
+
+  // 切回种子账号：捐赠证书的「第 N 位支持者」要联查这 2 笔历史捐赠，看不到就是断链
+  mock._db().user.userId = 1;
+  const seedDn = await call('GET', '/api/mp/love/donations', { pageNum: 1, pageSize: 10 });
+  assert.strictEqual(seedDn.data.total, 2, '种子账号应能看到 2 笔历史捐赠');
+  mock._db().user.userId = A_ID;
 
   const dnTxPage = await call('GET', '/api/mp/love/records', { type: 'donate', pageNum: 1, pageSize: 10 });
   assert.strictEqual(dnTxPage.data.total, 1, '流水里应出现 1 笔捐赠消耗');
@@ -932,7 +923,10 @@ const VALID = {
   assert.strictEqual(myDu.data.list[0].reviewAdminName, undefined, 'C 端不下发审核人');
   ok('我的时长申请：1 条待审核，无审核人身份');
 
-  // 5.9 捐赠证书（2026-11-02 收口）：种子 2 张（1 有效 1 作废）+ 前面捐赠联动发的证；样式/字段齐全
+  // 5.9 捐赠证书（2026-11-02 收口）：种子 2 张（1 有效 1 作废）+ 捐赠联动发的证；样式/字段齐全
+  // 证书按当前用户过滤，而 2 张种子证书属 userId 1 —— 这里切回种子账号，
+  // 否则「金额/位次联查捐赠单」这些断言拿到的是分销演示账号的空列表。
+  mock._db().user.userId = 1;
   const certsSeed = await call('GET', '/api/mp/cert/list', { pageNum: 1, pageSize: 10 });
   assert.strictEqual(certsSeed.code, 0, '证书列表应可查');
   const certList = certsSeed.data.list;

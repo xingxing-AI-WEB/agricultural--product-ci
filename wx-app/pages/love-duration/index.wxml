@@ -91,7 +91,18 @@
         <text wx:if="{{total}}" class="lu-sec-more">共 {{total}} 单</text>
       </view>
 
-      <view wx:if="{{!list.length}}" class="lu-empty">
+      <view wx:if="{{listFailed && !list.length}}" class="lu-empty">
+        <empty
+          icon="warn"
+          iconColor="ink3"
+          text="申请记录加载失败"
+          desc="可能是网络不稳，点一下再试"
+          actionText="重新加载"
+          bind:action="onLoadListRetry"
+        />
+      </view>
+
+      <view wx:elif="{{!list.length}}" class="lu-empty">
         <empty
           icon="star"
           iconColor="ink3"

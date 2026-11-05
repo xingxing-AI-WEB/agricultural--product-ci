@@ -4,13 +4,13 @@
   <!-- 品牌区 -->
   <view class="ab-hero">
     <view class="ab-logo serif">乡善集</view>
-    <view class="ab-slogan">助残增收 · 农货直供 · 邻里共享</view>
+    <view class="ab-slogan">助残增收 · 农货直供 · 产地直达</view>
   </view>
 
   <!-- 我们是谁 -->
   <view class="ab-card">
     <view class="ab-title serif">我们是谁</view>
-    <view class="ab-p">乡善集是一个聚焦乡村振兴的社区电商公益项目：残疾人农户在自家田间养殖种植，农产品经由社区门店与农户直供点直达邻里餐桌，减少中间环节，让每一份收入都更多落到农户手里。</view>
+    <view class="ab-p">乡善集是一个聚焦乡村振兴的公益助农项目：残疾人农户在自家田间养殖种植，农产品由产地直发、快递送到你家餐桌，减少中间环节，让每一份收入都更多落到农户手里。</view>
   </view>
 
   <!-- 配送模式 -->
@@ -46,7 +46,7 @@
       <view class="ab-ic ic-gift-green"></view>
       <view class="ab-row-bd">
         <view class="ab-row-t">收益直达本人</view>
-        <view class="ab-row-d">订单收益直接结算至农户本人账户，平台提供分销与曝光支持。</view>
+        <view class="ab-row-d">订单收益直接结算至农户本人账户，平台提供分享推广与曝光支持。</view>
       </view>
     </view>
     <view class="ab-row">

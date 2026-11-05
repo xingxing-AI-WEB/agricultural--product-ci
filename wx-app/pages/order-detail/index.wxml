@@ -14,7 +14,7 @@
         请在 <text class="od-head-cd">{{countdown}}</text> 内完成支付，超时将自动取消
       </view>
       <view wx:elif="{{fulfillSubText}}" class="od-head-d">{{fulfillSubText}}</view>
-      <view wx:elif="{{order.status === 4}}" class="od-head-d">订单已取消，库存已释放</view>
+      <view wx:elif="{{order.status === 4}}" class="od-head-d">订单已取消，商品已放回货架</view>
       <view wx:elif="{{order.status === 1}}" class="od-head-d">商家正在备货，请耐心等待接单</view>
       <view wx:elif="{{order.status === 2}}" class="od-head-d">商家正在配送，请注意查收</view>
       <view wx:elif="{{order.status === 3}}" class="od-head-d">订单已完成，感谢您对残疾人农户的支持</view>

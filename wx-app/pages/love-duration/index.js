@@ -122,13 +122,21 @@ Page({
           total: Number((res && res.total) || 0),
           pageNum: pageNum,
           hasMore: !!(res && res.hasMore),
+          listFailed: false,
         });
         return res;
       })
       .catch(function () {
-        self.setData({ listLoading: false });
+        // P1 修复（2026-11-05）：失败不再伪装成「还没有申请记录」空态
+        self.setData({ listLoading: false, listFailed: true });
         return null;
       });
+  },
+
+  /** 申请记录失败重试（P1） */
+  onLoadListRetry: function () {
+    this.setData({ listFailed: false });
+    this.loadList(true);
   },
 
   onTierTap: function (e) {

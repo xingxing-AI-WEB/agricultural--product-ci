@@ -59,7 +59,9 @@
   background: #DDE9DA;
   border: 1rpx solid rgba(47, 92, 70, 0.28);
   border-radius: 6rpx;
-  padding: 7rpx 18rpx;
+  /* P1 热区修复（2026-11-05）：padding 从 7rpx 提到 14rpx，命中高度翻倍（约 60rpx），
+     这是爱心值的主要操作入口，原 34rpx 对中老年用户点不中 */
+  padding: 14rpx 22rpx;
 }
 .lv-card-btn:first-child {
   color: #B55627;

@@ -132,6 +132,7 @@ Page({
       .then(function (page) {
         self.setData({
           goods: reset ? page.list : self.data.goods.concat(page.list),
+          totalText: Number(page.total) > 0 ? page.total : (reset ? page.list.length : self.data.totalText || 0),
           pageNum: pageNum,
           hasMore: page.hasMore,
           loading: false,
@@ -147,6 +148,11 @@ Page({
 
   onRetry: function () {
     this.doSearch(this.data.keyword, true);
+  },
+
+  onLoadMore: function () {
+    if (!this.data.hasMore || this.data.loading) return;
+    this.doSearch(this.data.keyword, false);
   },
 
   /* ---------------- 商品 ---------------- */

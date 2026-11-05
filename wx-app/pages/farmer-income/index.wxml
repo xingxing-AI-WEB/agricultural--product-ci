@@ -27,7 +27,7 @@
         <view class="fi-lock-btn" bindtap="onGoCert">去完成农户认证</view>
       </view>
       <view class="fi-note">
-        <view class="fi-note-p">· 平台不设资金池，订单收益由平台人工打款，系统仅记账（主文档 Q12）。</view>
+        <view class="fi-note-p">· 平台不设资金池，订单收益由平台人工打款，系统仅记账。</view>
         <view class="fi-note-p">· 账单只读，农户端不能自助结款；打款由平台人工完成。</view>
       </view>
     </view>

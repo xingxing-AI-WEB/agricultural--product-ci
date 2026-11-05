@@ -18,6 +18,7 @@ Page({
     goodsId: '',
     from: '',
     statusBarHeight: 20,
+    navTotalHeight: 64,
     loading: true,
     notFound: false,
     loadError: false,
@@ -57,6 +58,8 @@ Page({
       goodsId: (query && query.goodsId) || '',
       from: (query && query.from) || 'home_rec',
       statusBarHeight: g.statusBarHeight || 20,
+      // 导航行高度按胶囊实测，不写死 44：胶囊更高的机型上写死会让浮层压住内容
+      navTotalHeight: g.navTotalHeight || 64,
     });
     this.loadDetail();
   },

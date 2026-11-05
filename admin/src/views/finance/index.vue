@@ -27,11 +27,14 @@ import { fen2yuan } from '@/utils/money'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
+import Pager from '@/components/Pager.vue'
 
 /* ---------------- 列表 ---------------- */
 const loading = ref(false)
 const list = ref<LedgerItem[]>([])
 const summary = ref<LedgerSummary | null>(null)
+const pageNum = ref(1)
+const total = ref(0)
 
 const bizTypeFilter = ref('all')
 const directionFilter = ref('all')
@@ -64,7 +67,7 @@ async function loadList(): Promise<void> {
       orderNo: orderNoInput.value.trim(),
       shopId: shopIdInput.value.trim(),
       agentId: agentIdInput.value.trim(),
-      pageNum: 1,
+      pageNum: pageNum.value,
       pageSize: 50,
     }
     if (dateRange.value && dateRange.value.length === 2) {
@@ -73,6 +76,7 @@ async function loadList(): Promise<void> {
     }
     const res = await financeApi.list(params)
     list.value = res.list
+    total.value = res.total
     summary.value = res.summary
   } finally {
     loading.value = false
@@ -86,12 +90,14 @@ function resetFilters(): void {
   orderNoInput.value = ''
   shopIdInput.value = ''
   agentIdInput.value = ''
+  pageNum.value = 1
   loadList()
 }
 
 /** 顶部 KPI 点击：切到对应业务类型筛选 */
 function quickFilterBizType(bizType: string): void {
   bizTypeFilter.value = bizType
+  pageNum.value = 1
   loadList()
 }
 
@@ -323,6 +329,13 @@ const balanceTrend = computed(() => {
           </template>
         </el-table-column>
       </el-table>
+
+      <Pager
+        v-model:page-num="pageNum"
+        :total="total"
+        :page-size="50"
+        @update:page-num="loadList"
+      />
 
       <div class="table-foot">
         <span>当前筛选 {{ summary?.filteredCount ?? 0 }} 条，共 {{ summary?.totalCount ?? 0 }} 条</span>

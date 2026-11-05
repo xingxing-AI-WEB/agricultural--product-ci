@@ -9,19 +9,22 @@
  * - 状态流转只走 /shoot/status 一个入口，编辑弹窗不碰状态。
  */
 import { computed, onMounted, reactive, ref } from 'vue'
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { shootApi, type ShootTaskItem } from '@/api/content'
 import { farmerApi, type FarmerListItem } from '@/api/farmer'
 import { PERM, SHOOT_STATUS, SHOOT_TYPE } from '@/config/constants'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
+import Pager from '@/components/Pager.vue'
 
 const loading = ref(false)
 const list = ref<ShootTaskItem[]>([])
 const statusFilter = ref('0')
 const keyword = ref('')
 const farmers = ref<FarmerListItem[]>([])
+const pageNum = ref(1)
+const total = ref(0)
 
 const statusTabs = [
   { key: '0', name: '待拍摄' },
@@ -44,10 +47,11 @@ async function load(): Promise<void> {
     const res = await shootApi.list({
       status: statusFilter.value,
       keyword: keyword.value.trim(),
-      pageNum: 1,
+      pageNum: pageNum.value,
       pageSize: 50,
     })
     list.value = res.list
+    total.value = res.total
   } finally {
     loading.value = false
   }
@@ -162,6 +166,15 @@ async function onFlowSubmit(): Promise<void> {
 async function onRemove(row: ShootTaskItem): Promise<void> {
   // 已采用禁删（40082）——按钮根本不出现，这里只防手快
   if (row.status === 2) return
+  try {
+    await ElMessageBox.confirm(`确认删除已作废任务「${row.title}」？删除后不可恢复。`, '删除确认', {
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+  } catch {
+    return
+  }
   await shootApi.remove(row.id)
   ElMessage.success('已删除')
   await load()
@@ -248,6 +261,14 @@ function statusText(status: number): string {
           </template>
         </el-table-column>
       </el-table>
+
+      <Pager
+        v-model:page-num="pageNum"
+        :total="total"
+        :page-size="50"
+        unit="个任务"
+        @update:page-num="load"
+      />
     </PanelCard>
 
     <el-dialog v-model="editDialog.visible" :title="editDialog.id ? '编辑任务' : '新建派单'" width="520px">

@@ -428,8 +428,22 @@ Page({
         });
       })
       .catch(function () {
-        // 网络异常时不阻塞下单，服务端仍会二次校验
-        self.setData({ fulfillOptions: [], fulfillType: 0 });
+        // 网络异常时不阻塞下单：兜底「全国快递」可提交态（与跨店拆单失败口径一致），
+        // 运费按 0 展示并注明以服务端为准，服务端下单时仍会二次校验
+        self.setData({
+          fulfillType: config.const.FULFILL.DELIVERY,
+          fulfillOptions: [
+            {
+              type: config.const.FULFILL.DELIVERY,
+              name: config.const.FULFILL_TEXT[config.const.FULFILL.DELIVERY],
+              available: true,
+              feeFen: 0,
+              desc: '运费试算失败，以下单时服务端核算为准',
+            },
+          ],
+        }, function () {
+          self.calcAmount();
+        });
       });
   },
 

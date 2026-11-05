@@ -15,10 +15,12 @@ import { DURATION_STATUS } from '@/config/constants'
 import FilterTabs from '@/components/FilterTabs.vue'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import Pager from '@/components/Pager.vue'
 
 const loading = ref(false)
 const list = ref<DurationItem[]>([])
 const total = ref(0)
+const pageNum = ref(1)
 const status = ref<'all' | 0 | 1 | 2>('all')
 const keyword = ref('')
 
@@ -28,6 +30,7 @@ const reviewDialog = reactive<{
   action: 'pass' | 'reject'
   note: string
 }>({ visible: false, row: null, action: 'pass', note: '' })
+const reviewing = ref(false)
 
 async function load(): Promise<void> {
   loading.value = true
@@ -35,7 +38,7 @@ async function load(): Promise<void> {
     const res = await loveApi.durations({
       status: status.value === 'all' ? undefined : status.value,
       keyword: keyword.value.trim(),
-      pageNum: 1,
+      pageNum: pageNum.value,
       pageSize: 50,
     })
     list.value = res.list
@@ -59,18 +62,23 @@ async function onReview(): Promise<void> {
     ElMessage.warning('拒绝时请填写原因（用户端可见）')
     return
   }
-  const res = await loveApi.reviewDuration({
-    id: row.id,
-    action: reviewDialog.action,
-    reviewNote: reviewDialog.note.trim() || undefined,
-  })
-  reviewDialog.visible = false
-  if (res.status === 1) {
-    ElMessage.success('已发放：' + res.code)
-  } else {
-    ElMessage.success('已拒绝，爱心值未扣减')
+  reviewing.value = true
+  try {
+    const res = await loveApi.reviewDuration({
+      id: row.id,
+      action: reviewDialog.action,
+      reviewNote: reviewDialog.note.trim() || undefined,
+    })
+    reviewDialog.visible = false
+    if (res.status === 1) {
+      ElMessage.success('已发放：' + res.code)
+    } else {
+      ElMessage.success('已拒绝，爱心值未扣减')
+    }
+    load()
+  } finally {
+    reviewing.value = false
   }
-  load()
 }
 
 function onRevokeHint(row: DurationItem): void {
@@ -169,6 +177,14 @@ onMounted(load)
           </template>
         </el-table-column>
       </el-table>
+
+      <Pager
+        v-model:page-num="pageNum"
+        :total="total"
+        :page-size="50"
+        unit="单申请"
+        @update:page-num="load"
+      />
     </PanelCard>
 
     <el-dialog
@@ -199,7 +215,7 @@ onMounted(load)
       </div>
       <template #footer>
         <el-button @click="reviewDialog.visible = false">取消</el-button>
-        <el-button type="primary" @click="onReview">确认</el-button>
+        <el-button type="primary" :loading="reviewing" @click="onReview">确认</el-button>
       </template>
     </el-dialog>
   </div>

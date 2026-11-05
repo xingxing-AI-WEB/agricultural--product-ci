@@ -15,11 +15,14 @@ import { LEAD_STATUS, PERM } from '@/config/constants'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
+import Pager from '@/components/Pager.vue'
 
 const loading = ref(false)
 const list = ref<LeadItem[]>([])
 const statusFilter = ref('0')
 const keyword = ref('')
+const pageNum = ref(1)
+const total = ref(0)
 
 const statusTabs = [
   { key: '0', name: '待跟进' },
@@ -44,10 +47,11 @@ async function load(): Promise<void> {
     const res = await leadApi.list({
       status: statusFilter.value,
       keyword: keyword.value.trim(),
-      pageNum: 1,
+      pageNum: pageNum.value,
       pageSize: 50,
     })
     list.value = res.list
+    total.value = res.total
   } finally {
     loading.value = false
   }
@@ -169,6 +173,14 @@ function adoptedTip(row: LeadItem): string {
           </template>
         </el-table-column>
       </el-table>
+
+      <Pager
+        v-model:page-num="pageNum"
+        :total="total"
+        :page-size="50"
+        unit="条线索"
+        @update:page-num="load"
+      />
     </PanelCard>
 
     <el-dialog v-model="followDialog.visible" title="跟进线索" width="480px">
