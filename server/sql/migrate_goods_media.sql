@@ -66,10 +66,10 @@ JOIN JSON_TABLE(
   )
 ) jt
 WHERE jt.`url` <> ''
-  AND jt.`url` <> g.`main_image`
+  AND BINARY jt.`url` <> BINARY g.`main_image`
   AND NOT EXISTS (
     SELECT 1 FROM `goods_media` m
-    WHERE m.`goods_id` = g.`goods_id` AND m.`url` = jt.`url`
+    WHERE m.`goods_id` = g.`goods_id` AND BINARY m.`url` = BINARY jt.`url`
   );
 
 -- 3) 商品视频 → product_video（排第一）
