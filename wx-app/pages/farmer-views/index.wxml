@@ -1,0 +1,41 @@
+<view class="page">
+  <nav-bar mode="title" title="最近浏览" back="{{true}}" bg="#FBF6E8" />
+
+  <view class="fv-body">
+    <view class="fv-summary">
+      <view class="fv-summary-n serif">{{total}}</view>
+      <view class="fv-summary-t">家最近看过的小店</view>
+      <view class="fv-summary-d">进入农户故事、店铺商品页或点击“TA 的店”，都会记入浏览足迹。</view>
+    </view>
+
+    <view wx:if="{{firstLoading}}" class="fv-state">正在加载浏览足迹…</view>
+    <empty wx:elif="{{failed && !list.length}}" icon="warn" iconColor="ink3"
+      text="浏览足迹加载失败" actionText="重新加载" bind:action="onRetry" />
+    <empty wx:elif="{{!list.length}}" icon="clock" iconColor="ink3"
+      text="还没有浏览记录" desc="去看看农户故事或商品，最近看过的小店会显示在这里。" />
+
+    <view wx:else class="fv-list">
+      <view wx:for="{{list}}" wx:key="farmerId" class="fv-card"
+        data-item="{{item}}" bindtap="onOpen">
+        <image wx:if="{{item.cover}}" class="fv-cover" src="{{item.cover}}" mode="aspectFill" />
+        <view wx:else class="fv-cover fv-cover-empty">
+          <view class="ic ic-store-green fv-cover-ic"></view>
+        </view>
+        <view class="fv-main">
+          <view class="fv-name serif">{{item.name}}</view>
+          <view class="fv-meta">{{item.region}} · {{item.disabilityText}}</view>
+          <view class="fv-stats">
+            <text>看过 {{item.viewCount}} 次</text>
+            <text>{{item.goodsCount}} 件在售</text>
+            <text wx:if="{{item.priceText}}" class="fv-price">¥{{item.priceText}} 起</text>
+          </view>
+          <view class="fv-time">{{item.viewTimeText}}</view>
+        </view>
+        <view class="ic ic-chevron-right-ink3 fv-arr"></view>
+      </view>
+    </view>
+
+    <view wx:if="{{loading && list.length}}" class="fv-more">加载中…</view>
+    <view wx:elif="{{list.length && !hasMore}}" class="fv-more">已经到底了</view>
+  </view>
+</view>

@@ -162,7 +162,19 @@ module.exports = {
   'GET /api/mp/distribute/share-goods': {
     auth: 'mp',
     handle: function (ctx) {
-      return distribute.shareGoodsPage(ctx.d, distribute.ensureDistributor(ctx), ctx.q);
+      /*
+       * 选品是只读接口，不要在这里懒创建分销身份。
+       * 小摊页会并行请求 /me 与 share-goods；首次访问时两边同时写 distributors，
+       * MySQL 主键会冲突，选品请求失败后页面就显示成“没有可分享商品”。
+       */
+      const self = (ctx.d.distributors || []).filter(function (row) {
+        return Number(row.userId) === Number(ctx.user.userId);
+      })[0] || {
+        userId: Number(ctx.user.userId),
+        inviteCode: ctx.user.inviteCode || '',
+        inviterUserId: Number(ctx.user.inviterUserId || 0),
+      };
+      return distribute.shareGoodsPage(ctx.d, self, ctx.q);
     },
   },
 

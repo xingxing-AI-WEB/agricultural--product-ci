@@ -1,0 +1,133 @@
+/**
+ * 商家版 · 商品列表（自己的货）
+ * 上/下架、编辑；数据域由服务端按登录态收窄。
+ */
+
+const api = require('../../../api/mp');
+const track = require('../../../utils/track');
+const money = require('../../../utils/money');
+
+Page({
+  data: {
+    loading: true,
+    failed: false,
+    tab: 'all',
+    tabs: [
+      { key: 'all', name: '全部' },
+      { key: '1', name: '在售' },
+      { key: '0', name: '已下架' },
+      { key: '2', name: '平台下架' },
+    ],
+    list: [],
+    pageNum: 1,
+    hasMore: false,
+    toggling: 0,
+    stockFilter: '',
+  },
+
+  onLoad: function (query) {
+    this.setData({
+      stockFilter: query && query.stock === 'alert' ? 'alert' : '',
+    });
+    track.track('page_view', { pageName: 'merchant_goods' }, 'merchant');
+  },
+
+  onShow: function () {
+    this.load(true);
+  },
+
+  onPullDownRefresh: function () {
+    const self = this;
+    this.load(true).then(function () { wx.stopPullDownRefresh(); });
+  },
+
+  onReachBottom: function () {
+    if (!this.data.hasMore || this.data.loading) return;
+    this.load(false);
+  },
+
+  load: function (reset) {
+    const self = this;
+    const pageNum = reset ? 1 : this.data.pageNum + 1;
+    this.setData({ loading: true, failed: false });
+    return api
+      .getMerchantGoods({
+        status: this.data.tab,
+        stock: this.data.stockFilter,
+        pageNum: pageNum,
+        pageSize: 20,
+      })
+      .then(function (res) {
+        const rows = ((res && res.list) || []).map(function (g) {
+          const stock = Number(g.stock || 0);
+          return Object.assign({}, g, {
+            priceText: money.fen2yuan(g.priceFen || 0),
+            stockState: stock <= 0 ? 'soldout' : (stock <= 5 ? 'low' : ''),
+            stockTag: stock <= 0 ? '卖完了' : (stock <= 5 ? '只剩 ' + stock + ' 件' : ''),
+          });
+        });
+        self.setData({
+          loading: false,
+          list: reset ? rows : self.data.list.concat(rows),
+          pageNum: pageNum,
+          hasMore: !!(res && res.hasMore),
+        });
+        return res;
+      })
+      .catch(function () {
+        self.setData({ loading: false, failed: true });
+        return null;
+      });
+  },
+
+  onTab: function (e) {
+    const key = e.currentTarget.dataset.key;
+    if (key === this.data.tab && !this.data.stockFilter) return;
+    this.setData({ tab: key, stockFilter: '', list: [], pageNum: 1 });
+    this.load(true);
+  },
+
+  onClearStock: function () {
+    this.setData({ stockFilter: '', list: [], pageNum: 1 });
+    this.load(true);
+  },
+
+  onAdd: function () {
+    wx.navigateTo({ url: '/pages/merchant/goods-edit/index' });
+  },
+
+  onEdit: function (e) {
+    wx.navigateTo({ url: '/pages/merchant/goods-edit/index?id=' + e.currentTarget.dataset.id });
+  },
+
+  onToggle: function (e) {
+    const id = Number(e.currentTarget.dataset.id);
+    const row = (this.data.list || []).filter(function (g) {
+      return Number(g.goodsId) === id;
+    })[0];
+    if (row && (Number(row.status) === 2 || row.reviewStatus === 'pending')) {
+      wx.navigateTo({
+        url: '/pages/merchant/goods-edit/index?id=' + id + '&resubmit=1',
+      });
+      return;
+    }
+    const status = Number(e.currentTarget.dataset.status) === 1 ? 0 : 1;
+    if (this.data.toggling) return;
+    this.setData({ toggling: id });
+    const self = this;
+    api
+      .setMerchantGoodsStatus(id, status)
+      .then(function () {
+        wx.showToast({ title: status === 1 ? '已上架' : '已下架', icon: 'none' });
+        return self.load(true);
+      })
+      .catch(function () {})
+      .then(function () {
+        self.setData({ toggling: 0 });
+      });
+  },
+
+  onRetry: function () {
+    this.load(true);
+  },
+});

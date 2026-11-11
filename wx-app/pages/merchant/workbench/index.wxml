@@ -1,0 +1,255 @@
+<view class="page">
+  <nav-bar mode="title" title="我的卖货台" back="{{true}}" bg="#FBF6E8">
+    <view slot="left" class="mw-msg" bindtap="onMessages">
+      <view class="ic ic-bell-ink mw-msg-ic"></view>
+      <text wx:if="{{unreadBadge}}" class="mw-msg-badge">{{unreadBadge}}</text>
+    </view>
+  </nav-bar>
+
+  <view wx:if="{{loading}}" class="mw-body">
+    <view class="mw-sk sk"></view>
+    <view class="mw-sk mw-sk-sm sk"></view>
+    <view class="mw-sk mw-sk-sm sk"></view>
+  </view>
+
+  <view wx:elif="{{failed}}" class="mw-body">
+    <empty icon="warn" iconColor="ink3" text="卖货信息加载失败" desc="请检查网络后重试"
+      actionText="重新加载" bind:action="onRetry" />
+  </view>
+
+  <block wx:else>
+    <view class="mw-body">
+      <view class="mw-hero">
+        <view class="mw-hero-hd">
+          <view class="mw-hero-nm serif">{{ctx.shopName || ctx.name}}</view>
+          <view class="mw-hero-tag">商家版</view>
+        </view>
+        <view class="mw-hero-sub">
+          <text>平台已认证</text>
+          <text class="mw-dot">·</text>
+          <text>{{ctx.shopStatusText || '店铺正常营业'}}</text>
+        </view>
+        <view class="mw-today">
+          <view class="mw-today-item">
+            <view class="mw-today-n serif">{{ctx.todayOrderCount || 0}}</view>
+            <view class="mw-today-l">今日订单</view>
+          </view>
+          <view class="mw-today-line"></view>
+          <view class="mw-today-item">
+            <view class="mw-today-n serif">{{todayViewText}}</view>
+            <view class="mw-today-l">今日浏览</view>
+          </view>
+        </view>
+      </view>
+
+      <view class="mw-sec-hd">
+        <view>
+          <view class="mw-sec-t serif">今天要处理</view>
+          <view class="mw-sec-d">有事情直接点数字，不用到处找</view>
+        </view>
+      </view>
+
+      <view class="mw-tasks">
+        <view class="mw-task {{ctx.pendingShipCount ? 'urgent' : ''}}" bindtap="onPendingShip">
+          <view class="mw-task-top">
+            <view class="mw-task-icon icon-truck"><view class="ic ic-truck-green mw-task-ic"></view></view>
+            <view class="mw-task-n serif">{{ctx.pendingShipCount || 0}}</view>
+          </view>
+          <view class="mw-task-l">待发货</view>
+          <view class="mw-task-d">{{ctx.pendingShipCount ? '去发货' : '暂时没有'}} ›</view>
+        </view>
+        <view class="mw-task {{ctx.afterSaleCount ? 'urgent' : ''}}" bindtap="onAfterSales">
+          <view class="mw-task-top">
+            <view class="mw-task-icon icon-heart"><view class="ic ic-heart-green mw-task-ic"></view></view>
+            <view class="mw-task-n serif">{{ctx.afterSaleCount || 0}}</view>
+          </view>
+          <view class="mw-task-l">要处理的售后</view>
+          <view class="mw-task-d">{{ctx.afterSaleCount ? '去处理' : '暂时没有'}} ›</view>
+        </view>
+        <view class="mw-task" bindtap="onAllGoods">
+          <view class="mw-task-top">
+            <view class="mw-task-icon icon-store"><view class="ic ic-store-green mw-task-ic"></view></view>
+            <view class="mw-task-n serif">{{ctx.onSaleCount || 0}}</view>
+          </view>
+          <view class="mw-task-l">在卖的商品</view>
+          <view class="mw-task-d">查看商品 ›</view>
+        </view>
+        <view class="mw-task {{ctx.stockAlertCount ? 'warn' : ''}}" bindtap="onLowStock">
+          <view class="mw-task-top">
+            <view class="mw-task-icon icon-box"><view class="ic ic-box-green mw-task-ic"></view></view>
+            <view class="mw-task-n serif">{{ctx.stockAlertCount || 0}}</view>
+          </view>
+          <view class="mw-task-l">库存要看看</view>
+          <view class="mw-task-d">{{ctx.stockAlertCount ? '去补货' : '库存充足'}} ›</view>
+        </view>
+      </view>
+
+      <view class="mw-search" bindtap="onSearch">
+        <view class="ic ic-search-ink3 mw-search-ic"></view>
+        <text class="mw-search-ph">搜订单号、商品或买家</text>
+        <view class="ic ic-chevron-right-ink3 mw-search-arw"></view>
+      </view>
+
+      <view class="mw-card mw-tools-card">
+        <view class="mw-card-hd">
+          <text class="mw-card-t serif">常用功能</text>
+        </view>
+        <view class="mw-actions">
+          <view class="mw-act" bindtap="onAddGoods">
+            <view class="ic ic-plus-green mw-act-ic"></view>
+            <text>上架商品</text>
+          </view>
+          <view class="mw-act" bindtap="onPendingShip">
+            <view class="ic ic-truck-green mw-act-ic"></view>
+            <text>订单发货</text>
+            <text wx:if="{{ctx.pendingShipCount}}" class="mw-act-badge">{{ctx.pendingShipCount}}</text>
+          </view>
+          <view class="mw-act" bindtap="onMessages">
+            <view class="ic ic-comment-green mw-act-ic"></view>
+            <text>系统消息</text>
+            <text wx:if="{{unreadBadge}}" class="mw-act-badge">{{unreadBadge}}</text>
+          </view>
+          <button class="mw-act mw-share-btn" open-type="share">
+            <view class="ic ic-share-green mw-act-ic"></view>
+            <text>分享卖货</text>
+          </button>
+        </view>
+      </view>
+
+      <view class="mw-card mw-money">
+        <view class="mw-card-hd">
+          <view>
+            <view class="mw-card-t serif">钱款</view>
+            <view class="mw-money-d">平台确认后，会按结算周期打款</view>
+          </view>
+          <text class="mw-card-more" bindtap="onSettlement">钱款明细 ›</text>
+        </view>
+        <view class="mw-money-row">
+          <view class="mw-money-main">
+            <view class="mw-money-l">待收货款</view>
+            <view class="mw-money-n serif"><text>¥</text>{{ctx.pendingAmountText}}</view>
+            <view class="mw-money-s">{{ctx.pendingSettlementCount || 0}} 笔正在结算</view>
+          </view>
+          <view class="mw-money-side">
+            <view class="mw-money-l">已打款</view>
+            <view class="mw-money-paid">¥{{ctx.paidAmountText}}</view>
+            <view wx:if="{{ctx.reversalAmountFen > 0}}" class="mw-money-refund">
+              退款扣回 ¥{{ctx.reversalAmountText}}
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <view class="mw-card">
+        <view class="mw-card-hd">
+          <view>
+            <view class="mw-card-t serif">故事与推广</view>
+            <view class="mw-sec-d">视频由运营上传发布，你可以查看和加热</view>
+          </view>
+        </view>
+        <view class="mw-story-tools">
+          <view class="mw-story-tool" bindtap="onVideos">
+            <view class="mw-story-ic"><view class="ic ic-camera-green mw-story-icn"></view></view>
+            <view class="mw-story-main">
+              <view class="mw-story-t">我的故事视频</view>
+              <view class="mw-story-d">查看运营已发布视频</view>
+            </view>
+            <view class="ic ic-chevron-right-ink3 mw-story-arr"></view>
+          </view>
+          <view class="mw-story-tool" bindtap="onVideoBoost">
+            <view class="mw-story-ic mw-story-ic-gold"><view class="ic ic-star-gold mw-story-icn"></view></view>
+            <view class="mw-story-main">
+              <view class="mw-story-t">视频加热</view>
+              <view class="mw-story-d">用爱心值提高视频展示权重</view>
+            </view>
+            <view class="ic ic-chevron-right-ink3 mw-story-arr"></view>
+          </view>
+        </view>
+      </view>
+
+      <view class="mw-card">
+        <view class="mw-card-hd">
+          <view>
+            <view class="mw-card-t serif">正在卖的商品</view>
+            <view class="mw-sec-d">库存紧张和卖完的商品会排在前面</view>
+          </view>
+          <text class="mw-card-more" bindtap="onAllGoods">管理 ›</text>
+        </view>
+
+        <view wx:if="{{!goods.length}}" class="mw-empty-state">
+          <view class="mw-empty-hero">
+            <view class="mw-empty-ic"><view class="ic ic-store-green mw-empty-icn"></view></view>
+            <view class="mw-empty-t serif">还没有商品，先上架第一个吧</view>
+            <view class="mw-empty-d">有人看见，才会有人买。三分钟就能开始。</view>
+          </view>
+          <view class="mw-steps">
+            <view class="mw-step"><text class="mw-step-n">1</text><text>拍一张清楚的照片</text></view>
+            <view class="mw-step"><text class="mw-step-n">2</text><text>写上价格和库存</text></view>
+            <view class="mw-step"><text class="mw-step-n">3</text><text>点“发布商品”</text></view>
+          </view>
+          <view class="btn btn-green mw-empty-btn" bindtap="onAddGoods">上架第一个商品</view>
+          <view class="mw-empty-links">
+            <text bindtap="onGuide">不会上架？看三步说明</text>
+            <text class="mw-empty-sep">|</text>
+            <text bindtap="onCopyScript">复制卖货话术</text>
+          </view>
+        </view>
+
+        <view wx:for="{{goods}}" wx:key="goodsId" class="mw-good" data-id="{{item.goodsId}}"
+          bindtap="onEditGoods">
+          <image wx:if="{{item.mainImage}}" class="mw-good-img" src="{{item.mainImage}}"
+            mode="aspectFill" lazy-load="{{true}}" />
+          <view wx:else class="mw-good-img mw-good-ph"></view>
+          <view class="mw-good-info">
+            <view class="mw-good-nm ellipsis">{{item.name}}</view>
+            <view class="mw-good-meta">
+              <text class="mw-good-price">¥{{item.priceText}}</text>
+              <text class="mw-good-stock {{item.stockTone}}">{{item.stockText}}</text>
+            </view>
+            <view class="mw-good-tags">
+              <text class="mw-good-tag {{item.status === 1 ? 'on' : (item.status === 2 ? 'platform' : (item.reviewStatus === 'pending' ? 'pending' : ''))}}">
+                {{item.statusText || '已下架'}}
+              </text>
+              <text wx:if="{{item.stockTag}}" class="mw-good-tag {{item.stockTone}}">{{item.stockTag}}</text>
+            </view>
+          </view>
+          <view class="mw-good-op">
+            <text>改价 / 补货</text>
+            <view class="ic ic-chevron-right-ink3 mw-good-op-ic"></view>
+          </view>
+        </view>
+      </view>
+
+      <view class="mw-card">
+        <view class="mw-card-hd">
+          <view>
+            <view class="mw-card-t serif">更多工具</view>
+            <view class="mw-sec-d">不常用的事情放这里</view>
+          </view>
+        </view>
+        <view class="mw-more-grid">
+          <view class="mw-more" bindtap="onAllOrders">
+            <view class="ic ic-file-text-green mw-more-ic"></view>
+            <text>全部订单</text>
+          </view>
+          <view class="mw-more" bindtap="onLogistics">
+            <view class="ic ic-truck-green mw-more-ic"></view>
+            <text>查物流</text>
+          </view>
+          <view class="mw-more" bindtap="onSettlement">
+            <view class="ic ic-wallet-green mw-more-ic"></view>
+            <text>钱款明细</text>
+          </view>
+          <view class="mw-more" bindtap="onShop">
+            <view class="ic ic-store-green mw-more-ic"></view>
+            <text>店铺设置</text>
+          </view>
+          <view class="mw-more" bindtap="onBackUser">
+            <view class="ic ic-user-green mw-more-ic"></view>
+            <text>回到买家页面</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </block>
+</view>

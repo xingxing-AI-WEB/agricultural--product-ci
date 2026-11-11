@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { farmerApi, type FarmerListItem, type FarmerSummary } from '@/api/farmer'
-import { BIZ, CERT_STATUS, PERM } from '@/config/constants'
+import { BIZ, CERT_STATUS, DISABILITY_LEVELS, DISABILITY_TYPES, FARMER_MATERIAL_TYPES, PERM } from '@/config/constants'
 import { formatWan } from '@/utils/money'
 import type { MerchantAccountView } from '@/api/types'
 import PanelCard from '@/components/PanelCard.vue'
@@ -12,6 +12,7 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import ExportButton from '@/components/ExportButton.vue'
 import MerchantAccountNotice from '@/components/MerchantAccountNotice.vue'
 
+const route = useRoute()
 const router = useRouter()
 
 const tabs = [
@@ -21,7 +22,7 @@ const tabs = [
   { key: '2', name: '已驳回' },
 ]
 
-const query = reactive({ certStatus: 'all', keyword: '', pageNum: 1, pageSize: BIZ.PAGE_SIZE })
+const query = reactive({ certStatus: String(route.query.certStatus ?? 'all'), keyword: '', pageNum: 1, pageSize: BIZ.PAGE_SIZE })
 const list = ref<FarmerListItem[]>([])
 const total = ref(0)
 const loading = ref(false)
@@ -31,7 +32,7 @@ const summary = ref<FarmerSummary | null>(null)
 const createVisible = ref(false)
 const creating = ref(false)
 const resetting = ref(false)
-const createForm = reactive({ name: '', contactName: '', phone: '', regionText: '', disabilityType: '肢体', story: '' })
+const createForm = reactive({ name: '', contactName: '', phone: '', regionText: '', disabilityType: '肢体残疾', disabilityLevel: 0, story: '' })
 const enrollResult = reactive({ show: false, name: '', code: '', account: '', activateCode: '' })
 
 /** 认证通过后自动开通的商家工号（激活码只显示这一次） */
@@ -40,7 +41,7 @@ const openedAccount = ref<MerchantAccountView | null>(null)
 const openedSubject = ref('')
 
 function openCreate() {
-  Object.assign(createForm, { name: '', contactName: '', phone: '', regionText: '', disabilityType: '肢体', story: '' })
+  Object.assign(createForm, { name: '', contactName: '', phone: '', regionText: '', disabilityType: '肢体残疾', disabilityLevel: 0, story: '' })
   enrollResult.show = false
   createVisible.value = true
 }
@@ -53,7 +54,8 @@ async function submitCreate() {
     const res = await farmerApi.create({
       name: createForm.name.trim(), contactName: createForm.contactName.trim(),
       phone: createForm.phone.trim(), regionText: createForm.regionText.trim(),
-      disabilityType: createForm.disabilityType, story: createForm.story.trim(),
+      disabilityType: createForm.disabilityType, disabilityLevel: createForm.disabilityLevel,
+      story: createForm.story.trim(),
     })
     enrollResult.show = true
     enrollResult.name = res.name
@@ -159,10 +161,10 @@ async function openMaterials(row: FarmerListItem): Promise<void> {
   materialsVisible.value = true
   materialsLoading.value = true
   try {
-    // 材料类型清单从 detail/summary 拿不到时按常见类型兜底；逐类拉取（后端按类型精确报缺）
+    // 材料类型必须与 server/src/rules.js 的 key 完全一致，否则后端按类型精确报缺
     const types: Array<{ key: string; name: string }> =
       (row as FarmerListItem & { materialTypes?: Array<{ key: string; name: string }> }).materialTypes ||
-      [{ key: 'id_card', name: '身份证明' }, { key: 'disability_cert', name: '残疾证明' }, { key: 'food_permit', name: '食品资质' }]
+      FARMER_MATERIAL_TYPES
     const results = await Promise.all(
       types.map(async (t) => {
         try {
@@ -235,7 +237,7 @@ onMounted(load)
         />
         <div class="spacer" />
         <!-- 主操作降级为次要样式：筛选工具条以查数为主，新建不该抢视觉焦点 -->
-        <el-button plain @click="openCreate">新建商家</el-button>
+        <el-button v-perm="PERM.FARMER_SAVE" plain @click="openCreate">新建商家</el-button>
         <el-input
           v-model="query.keyword"
           placeholder="农户名 / 地区"
@@ -263,8 +265,8 @@ onMounted(load)
           </template>
         </el-table-column>
         <el-table-column label="所在地区" min-width="180" prop="region" />
-        <el-table-column label="帮扶类型" min-width="170">
-          <template #default="{ row }">{{ row.disabilityType }} · {{ row.manageType }}</template>
+        <el-table-column label="残疾类型 / 等级" min-width="170">
+          <template #default="{ row }">{{ row.disabilityText || row.disabilityType }}</template>
         </el-table-column>
         <el-table-column label="在售商品" min-width="110">
           <template #default="{ row }">{{ row.goodsCount }} 款</template>
@@ -286,7 +288,7 @@ onMounted(load)
               <el-button v-perm="PERM.FARMER_AUDIT" link type="success" @click="approve(row)">通过</el-button>
               <el-button v-perm="PERM.FARMER_AUDIT" link type="danger" @click="openReject(row)">驳回</el-button>
             </template>
-            <el-button link type="warning" :loading="resetting" @click="resetEnroll(row)">重置入驻码</el-button>
+            <el-button v-perm="PERM.FARMER_SAVE" link type="warning" :loading="resetting" @click="resetEnroll(row)">重置入驻码</el-button>
             <el-button link type="primary" @click="router.push(`/farmer/detail/${row.id}`)">查看</el-button>
           </template>
         </el-table-column>
@@ -308,13 +310,18 @@ onMounted(load)
     <!-- 代建商家（二期）：3 字段建档 → 入驻码交付 -->
     <el-dialog v-model="createVisible" title="新建商家账号" width="480px">
       <el-form label-width="90px">
-        <el-form-item label="商家名称" required><el-input v-model="createForm.name" maxlength="20" placeholder="如：云上绣坊" /></el-form-item>
+        <el-form-item label="商家名称" required><el-input v-model="createForm.name" maxlength="20" placeholder="如：老王蜂蜜、张宝元小女儿" /></el-form-item>
         <el-form-item label="联系人" required><el-input v-model="createForm.contactName" maxlength="12" /></el-form-item>
         <el-form-item label="联系手机号" required><el-input v-model="createForm.phone" maxlength="11" /></el-form-item>
         <el-form-item label="所在地区"><el-input v-model="createForm.regionText" maxlength="30" placeholder="省·市·县，可留空" /></el-form-item>
         <el-form-item label="残疾类型">
           <el-select v-model="createForm.disabilityType" style="width: 100%">
-            <el-option v-for="t in ['视力','听力','言语','肢体','智力','精神','多重']" :key="t" :label="t" :value="t" />
+            <el-option v-for="t in DISABILITY_TYPES" :key="t" :label="t" :value="t" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="残疾等级">
+          <el-select v-model="createForm.disabilityLevel" clearable style="width: 100%">
+            <el-option v-for="(t, i) in DISABILITY_LEVELS" :key="t" :label="t" :value="i + 1" />
           </el-select>
         </el-form-item>
         <el-form-item label="店铺故事"><el-input v-model="createForm.story" type="textarea" :rows="2" maxlength="120" placeholder="可留空，商家认领后可自行完善" /></el-form-item>

@@ -36,8 +36,11 @@ export const MENU_GROUPS: MenuGroup[] = [
     items: [
       { title: '商品管理', path: '/goods', permission: PERM.GOODS_VIEW, icon: 'Goods' },
       { title: '农户管理', path: '/farmer', permission: PERM.FARMER_VIEW, icon: 'User' },
-      { title: '门店管理', path: '/shop', permission: PERM.SHOP_VIEW, icon: 'Shop' },
+      { title: '店铺管理', path: '/stores', permission: PERM.SHOP_VIEW, icon: 'Shop' },
+      { title: '履约点管理', path: '/pickup-points', permission: PERM.SHOP_VIEW, icon: 'Location' },
       { title: '运费模板', path: '/freight', permission: PERM.SHOP_VIEW, icon: 'Van' },
+      { title: '订单管理', path: '/order', permission: PERM.ORDER_VIEW, icon: 'Tickets' },
+      { title: '发货与收货', path: '/fulfill', permission: PERM.ORDER_VIEW, icon: 'Van' },
     ],
   },
   {
@@ -57,9 +60,8 @@ export const MENU_GROUPS: MenuGroup[] = [
   {
     title: '内容与荣誉',
     items: [
-      { title: '线索池', path: '/content/leads', permission: PERM.LEAD_VIEW, icon: 'Connection' },
-      { title: '曝光位管理', path: '/content/exposure', permission: PERM.CONTENT_EXPOSURE_VIEW, icon: 'Picture' },
-      { title: '曝光位订单', path: '/content/exposure-orders', permission: PERM.CONTENT_EXPOSURE_VIEW, icon: 'Tickets' },
+      { title: '短视频内容', path: '/content/story-videos', permission: PERM.FARMER_STORY_EDIT, icon: 'VideoCamera' },
+      { title: '视频加热订单', path: '/content/exposure-orders', permission: PERM.CONTENT_EXPOSURE_VIEW, icon: 'Tickets' },
       { title: '拍摄任务', path: '/content/shoot', permission: PERM.CONTENT_SHOOT_VIEW, icon: 'Camera' },
       { title: '捐赠证书', path: '/content/cert', permission: PERM.CONTENT_CERT_VIEW, icon: 'Postcard' },
     ],
@@ -68,8 +70,6 @@ export const MENU_GROUPS: MenuGroup[] = [
     title: '支撑',
     items: [
       { title: '工作台', path: '/dashboard', permission: PERM.DASHBOARD_VIEW, icon: 'Odometer' },
-      { title: '订单管理', path: '/order', permission: PERM.ORDER_VIEW, icon: 'Tickets' },
-      { title: '履约管理', path: '/fulfill', permission: PERM.ORDER_VIEW, icon: 'Van' },
       { title: '数据统计', path: '/stats', permission: PERM.STATS_VIEW, icon: 'DataLine' },
       { title: '消息中心', path: '/message', permission: PERM.MESSAGE_VIEW, icon: 'Bell' },
       { title: '角色管理', path: '/system/role', permission: PERM.ROLE_VIEW, icon: 'Key' },
@@ -99,7 +99,7 @@ const MERCHANT_MENU_GROUPS: MenuGroup[] = [
       { title: '订单管理', path: '/order', permission: PERM.ORDER_VIEW, icon: 'Tickets' },
       { title: '订单发货', path: '/fulfill', permission: PERM.ORDER_VIEW, icon: 'Van' },
       { title: '数据统计', path: '/merchant/stats', permission: PERM.MERCHANT_VIEW, icon: 'DataLine' },
-      { title: '货款结算', path: '/merchant/settlement', permission: PERM.MERCHANT_VIEW, icon: 'Wallet' },
+      { title: '到账记录', path: '/merchant/settlement', permission: PERM.MERCHANT_VIEW, icon: 'Wallet' },
       { title: '店铺设置', path: '/merchant/shop', permission: PERM.MERCHANT_VIEW, icon: 'Setting' },
     ],
   },

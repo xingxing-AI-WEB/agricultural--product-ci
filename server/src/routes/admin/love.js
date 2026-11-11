@@ -46,8 +46,8 @@ module.exports = {
   'POST /api/admin/love/exchanges/handle': {
     auth: 'admin',
     perm: 'fund:love:exchange',
-    handle: function (ctx) {
-      const out = loveValue.handleExchange(ctx.d, ctx.admin, {
+    handle: async function (ctx) {
+      const out = await loveValue.handleExchange(ctx.d, ctx.admin, {
         exchangeNo: ctx.q.exchangeNo,
         action: ctx.q.action,
         channelNo: ctx.q.channelNo,
@@ -90,8 +90,8 @@ module.exports = {
   'POST /api/admin/duration/review': {
     auth: 'admin',
     perm: 'fund:duration:edit',
-    handle: function (ctx) {
-      const out = loveValue.reviewDuration(ctx.d, ctx.admin, {
+    handle: async function (ctx) {
+      const out = await loveValue.reviewDuration(ctx.d, ctx.admin, {
         id: Number(ctx.q.id || 0),
         action: ctx.q.action,
         reviewNote: ctx.q.reviewNote,

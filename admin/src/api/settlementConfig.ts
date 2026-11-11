@@ -34,6 +34,20 @@ export interface SettleConfigFields {
   exchangeEnabled: number | null
   exchangeMinFen?: number | null
   exchangeMaxFen?: number | null
+  // 1105 会议：签到 / 捐赠 / 售后时效
+  dailyStayLove?: number | null
+  stayStreak7Love?: number | null
+  donateEnabled?: number | null
+  donateMinLove?: number | null
+  donatePlatformBp?: number | null
+  autoConfirmDays?: number | null
+  afterSaleDays?: number | null
+  loveDeductMaxBp?: number | null
+  allowProcessedFood?: number | null
+  /** 视频加热价格（分/周期），由运营在分账参数页配置 */
+  boostDayFen?: number | null
+  boostWeekFen?: number | null
+  boostMonthFen?: number | null
   /** @deprecated 买货赠送已下线（2026-11-02），仅历史配置记录里可能带这个字段 */
   buyLoveRateBp?: number | null
   noReferrerOwner: string

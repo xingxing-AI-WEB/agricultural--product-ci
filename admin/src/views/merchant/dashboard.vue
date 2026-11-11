@@ -34,7 +34,7 @@ async function load(): Promise<void> {
   try {
     data.value = await merchantApi.overview()
   } catch (e) {
-    // 未绑定门店 / 门店被停用时，页面要给出明确原因，而不是一片 0
+  // 未绑定店铺 / 店铺被停用时，页面要给出明确原因，而不是一片 0
     loadError.value = (e as Error)?.message || '经营数据加载失败'
   } finally {
     loading.value = false
@@ -117,8 +117,8 @@ const todos = computed(() => [
       type="error"
       :closable="false"
       show-icon
-      title="账号还没绑定门店"
-      description="请联系平台运营把你的账号绑定到具体门店，绑定后这里会显示本店的经营数据。"
+      title="账号还没绑定店铺"
+      description="请联系平台运营完成店铺绑定，绑定后这里会显示本店经营数据。"
       style="margin-bottom: 16px"
     />
     <el-alert

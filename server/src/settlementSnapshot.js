@@ -123,6 +123,7 @@ function record(d, order, plan) {
   const chain = [];
   let lineSumFen = 0;
   let subsidyFen = 0;
+  let loveSubsidyFen = 0;
 
   (order.items || []).forEach(function (it, idx) {
     const categoryKey = categoryOf(d, it.goodsId);
@@ -145,9 +146,15 @@ function record(d, order, plan) {
     const rawDeductFen = Number((p.deductLines && p.deductLines[idx]) || 0);
     const deductFen = bd.promoterFen === null
       ? rawDeductFen : Math.min(rawDeductFen, Math.max(0, bd.promoterFen));
-    const lineAmount = Math.max(0, listFen - deductFen);
+    const loveDeductFen = bd.platformFen === null
+      ? 0 : Math.min(
+        Math.max(0, Number((p.loveDeductLines && p.loveDeductLines[idx]) || 0)),
+        Math.max(0, bd.platformFen)
+      );
+    const lineAmount = Math.max(0, listFen - deductFen - loveDeductFen);
     lineSumFen += lineAmount;
     subsidyFen += deductFen;
+    loveSubsidyFen += loveDeductFen;
     if (!canSplit) configured = false;
     eff.chain.forEach(function (step) {
       const key = step.level + ':' + step.scopeId;
@@ -167,11 +174,13 @@ function record(d, order, plan) {
       categoryKey: categoryKey,
       listFen: listFen,
       deductFen: deductFen,
+      loveDeductFen: loveDeductFen,
       amountFen: lineAmount,
       sourceLevel: eff.sourceLevel,
       chain: eff.chain,
       supplierFen: bd.supplierFen,
-      platformFen: bd.platformFen,
+      // 爱心值抵扣由平台科目承担；供货方和推广员科目保持原价拆分。
+      platformFen: bd.platformFen === null ? null : bd.platformFen - loveDeductFen,
       // 推广员科目落「扣过抵扣后的净额」：台账与爱心值都按净额走，不另存毛额再减一次
       promoterFen: bd.promoterFen === null ? null : bd.promoterFen - deductFen,
       poolFen: bd.poolFen,
@@ -203,6 +212,7 @@ function record(d, order, plan) {
     poolFen: sumOf('poolFen'),
     // 自购抵扣额（T4）：从推广员科目自身消化，不是平台补贴
     subsidyFen: subsidyFen,
+    loveSubsidyFen: loveSubsidyFen,
     selfBuy: !!p.selfBuy,
     // 整单换算汇率（取首个有配置的明细行；汇率是全局口径，行级差异仅在货品单独配了 L2/L3 时出现）
     loveRate: (function () {
@@ -281,6 +291,7 @@ function recalc(d, rec) {
       categoryKey: categoryKey,
       listFen: lineAmount,
       deductFen: 0,
+      loveDeductFen: 0,
       amountFen: lineAmount,
       sourceLevel: eff.sourceLevel,
       chain: eff.chain,
@@ -326,6 +337,7 @@ function viewOf(rec) {
     amountMismatchFen: rec.amountMismatchFen || 0,
     supplierFen: rec.supplierFen, platformFen: rec.platformFen,
     promoterFen: rec.promoterFen, poolFen: rec.poolFen, subsidyFen: rec.subsidyFen,
+    loveSubsidyFen: rec.loveSubsidyFen || 0,
     selfBuy: !!rec.selfBuy,
     loveRate: rec.loveRate === undefined ? null : rec.loveRate,
     settleDays: rec.settleDays,

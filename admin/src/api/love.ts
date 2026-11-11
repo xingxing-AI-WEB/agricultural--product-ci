@@ -117,6 +117,9 @@ export interface DonationItem {
   userName?: string
   /** 捐赠爱心值（整数个） */
   loveAmount: number
+  /** 来源拆分：签到积分 / 可兑爱心值 */
+  giftLove?: number
+  cashLove?: number
   amountFen: number
   amountText: string
   loveRate: number
@@ -124,6 +127,8 @@ export interface DonationItem {
   /** 拆分两列仅运营端下发（C 端用户只看个数） */
   platformFen: number
   merchantFen: number
+  merchantGiftFen?: number
+  merchantCashFen?: number
   targetFarmerId: number
 }
 

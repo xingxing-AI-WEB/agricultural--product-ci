@@ -90,11 +90,9 @@ nodes.forEach((n) => {
 })
 
 const cases = [
-  { name: '曝光卡（有图）', data: { videoOn: false, videoLoading: false, current: { cardType: 'exposure', image: '/x.jpg', coverImage: '/c.jpg' } } },
-  { name: '故事卡（有视频，加载中）', data: { videoOn: true, videoLoading: true, current: { cardType: 'story', coverImage: '/c.jpg', videoUrl: 'http://a/b.mp4' } } },
-  { name: '故事卡（有视频，已起播）', data: { videoOn: true, videoLoading: false, current: { cardType: 'story', coverImage: '/c.jpg', videoUrl: 'http://a/b.mp4' } } },
-  { name: '故事卡（无视频，有主图）', data: { videoOn: false, videoLoading: false, current: { cardType: 'story', coverImage: '/c.jpg' } } },
-  { name: '故事卡（无视频，无主图）', data: { videoOn: false, videoLoading: false, current: { cardType: 'story' } } },
+  { name: '视频加载中', data: { videoOn: true, videoLoading: true, videoError: false, current: { videoUrl: 'http://a/b.mp4' } } },
+  { name: '视频播放中', data: { videoOn: true, videoLoading: false, videoError: false, current: { videoUrl: 'http://a/b.mp4' } } },
+  { name: '视频加载失败', data: { videoOn: false, videoLoading: false, videoError: true, current: { videoUrl: 'http://a/b.mp4' } } },
 ]
 
 /** 求值：条件表达式是纯 JS，直接放进沙箱跑 */
@@ -130,18 +128,19 @@ cases.forEach((c) => {
       }
     }
   })
-  // 画面基底（图 / 视频）只能有一个；video-loading 是叠在视频上的占位，不算冲突
-  const base = rendered.filter((r) => /story-img|story-video/.test(r))
+  // 可播放时只允许一个 video 基底；失败时只允许明确的 error 层，不得回退图片。
+  const base = rendered.filter((r) => /story-video/.test(r))
+  const error = rendered.filter((r) => /video-error/.test(r))
   const overlay = rendered.filter((r) => /video-loading/.test(r))
-  const ok = base.length === 1
+  const ok = c.data.videoOn ? base.length === 1 && error.length === 0 : base.length === 0 && error.length === 1
   if (!ok) bad++
   const overlayText = overlay.length ? '（叠加占位：' + overlay.join(' + ') + '）' : ''
-  console.log('  ' + (ok ? '✅' : '❌') + ' ' + c.name.padEnd(22) + ' 渲染：' + (base.join(' + ') || '(无画面层)') + overlayText)
+  console.log('  ' + (ok ? '✅' : '❌') + ' ' + c.name.padEnd(22) + ' 渲染：' + (base.concat(error).join(' + ') || '(无画面层)') + overlayText)
 })
 
 console.log('')
 if (bad) {
-  console.log('❌ ' + bad + ' 种情形渲染了多个/零个画面层 —— 条件链被拆断了，视频会被图片盖住。')
+  console.log('❌ ' + bad + ' 种情形渲染错误 —— 可播放时必须有视频，失败时必须显示重试层。')
   process.exit(1)
 }
-console.log('✅ 全部情形都只渲染一个画面层（图片与视频不会互相覆盖）。')
+console.log('✅ 视频与失败态互斥，没有任何图片兜底。')

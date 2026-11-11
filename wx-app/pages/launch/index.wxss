@@ -7,9 +7,11 @@
    并写清公益怎么发生（看故事 / 买农货 / 分享），进门前就知道要点什么。 */
 
 .launch {
-  position: fixed;
-  top: 0; left: 0; right: 0; bottom: 0;
+  position: relative;
+  width: 100%;
+  min-height: 100vh;
   background: linear-gradient(180deg, #FDFBF5 0%, #FBF6E8 46%, #F2E9D6 100%);
+  background-color: #FDFBF5;
   overflow: hidden;
 }
 
@@ -48,12 +50,10 @@
   background: rgba(217, 168, 63, 0.34);
 }
 .tape-l {
-  top: 5%;
   left: 8%;
   transform: rotate(-6deg);
 }
 .tape-r {
-  top: 4%;
   right: 9%;
   background: rgba(201, 100, 47, 0.22);
   transform: rotate(5deg);
@@ -62,18 +62,19 @@
 /* ---------- 主体：落款 → 主张 → 便签 → 按钮 ---------- */
 
 .stack {
-  position: absolute;
-  top: 0; left: 0; right: 0; bottom: 0;
+  position: relative;
   z-index: 1;
+  width: 100%;
+  min-height: 100vh;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 0 40rpx;
+  padding: 0 40rpx 160rpx;
 }
 
 /* 品牌落款：名字退到印章位，主张才有地方当主角 */
 .brand {
-  margin-top: 10%;
+  margin-top: 12rpx;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -109,24 +110,40 @@
 
 /* 主张：整屏最大的一行字 */
 .hero {
-  margin-top: 56rpx;
+  margin-top: 48rpx;
   position: relative;
-  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
-.hero-t {
-  font-size: 88rpx;
+/* 仅供无障碍/静态文案检查读取，不占视觉空间 */
+.hero-a11y {
+  position: absolute;
+  width: 1rpx;
+  height: 1rpx;
+  opacity: 0;
+  overflow: hidden;
+}
+/* 竖排主张：五个字逐行排，每字一行，不再依赖 writing-mode（兼容性更稳） */
+.hero-v {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4rpx;
+}
+.hero-char {
+  font-size: 76rpx;
   font-weight: 700;
-  letter-spacing: 8rpx;
-  line-height: 1.15;
+  line-height: 1.08;
   color: #234535;
 }
-/* 手写笔划线：压在字下方、略斜的一条暖色带 */
-.hero-underline {
-  margin: -18rpx auto 0;
-  width: 480rpx;
-  height: 14rpx;
-  border-radius: 8rpx;
-  background: rgba(217, 168, 63, 0.5);
+/* 竖排下改成字底一小段暖色横线，收住整列 */
+.hero-rule {
+  margin-top: 24rpx;
+  width: 64rpx;
+  height: 10rpx;
+  border-radius: 6rpx;
+  background: rgba(217, 168, 63, 0.55);
   transform: rotate(-1.2deg);
 }
 .hero-d {
@@ -220,8 +237,10 @@
 .anim-3,
 .anim-4,
 .anim-5 {
-  opacity: 0;
+  /* 动画只是增强；渲染器不执行 CSS 动画时，内容也必须默认可见。 */
+  opacity: 1;
   animation: fade-up 0.52s ease-out forwards;
+  animation-fill-mode: both;
 }
 .anim-1 { animation-delay: 0.08s; }
 .anim-2 { animation-delay: 0.34s; }
@@ -232,4 +251,16 @@
 @keyframes fade-up {
   from { opacity: 0; transform: translateY(18rpx); }
   to   { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-1,
+  .anim-2,
+  .anim-3,
+  .anim-4,
+  .anim-5 {
+    opacity: 1;
+    transform: none;
+    animation: none;
+  }
 }

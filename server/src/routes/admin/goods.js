@@ -2,18 +2,18 @@
 
 const adminRules = require('../../adminRules');
 const merchantScope = require('../../merchantScope');
+const upload = require('../../upload');
+const goodsSku = require('../../goodsSku');
+const productCatalog = require('../../productCatalog');
+const farmerQualifications = require('../../farmerQualifications');
+const videoProcessor = require('../../videoProcessor');
+const goodsModeration = require('../../goodsModeration');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
 
-const CATEGORIES = [
-  { categoryKey: 'veg', name: '时令蔬菜' },
-  { categoryKey: 'fruit', name: '新鲜水果' },
-  { categoryKey: 'grain', name: '生态粮油' },
-  { categoryKey: 'egg', name: '散养禽蛋' },
-  { categoryKey: 'dry', name: '山野干货' },
-  { categoryKey: 'honey', name: '天然蜂蜜' },
-  { categoryKey: 'hand', name: '竹编手作' },
-];
+const CATEGORIES = productCatalog.CATEGORIES;
+const GOODS_TYPES = productCatalog.NATURES;
+const LICENSE_TYPES = productCatalog.licenseTypes();
 
 const SPEC_TEMPLATES = [
   { name: '重量规格', values: ['250g', '500g', '1kg', '3斤装', '5斤装', '5kg', '10kg'] },
@@ -21,27 +21,122 @@ const SPEC_TEMPLATES = [
   { name: '手作尺寸', values: ['小号', '中号', '大号'] },
 ];
 
-/** 按规格重建 SKU（同规格同价，Q3）；C 端按 skuId 加购，因此 id 规则保持一致 */
-function rebuildSkus(g, specs, priceFen, stock) {
-  const per = specs.length ? Math.max(0, Math.round(stock / specs.length)) : stock;
-  g.specs = specs;
-  g.skus = specs.map(function (spec, i) {
-    return {
-      skuId: g.goodsId * 100 + i + 1,
-      goodsId: g.goodsId,
-      specName: spec,
-      price: priceFen,
-      stock: per,
-      soldCount: g.skus[i] ? g.skus[i].soldCount : 0,
-    };
-  });
+function nextBindingId(d) {
+  const max = (d.goodsQualificationBindings || []).reduce(function (m, row) {
+    return Math.max(m, Number(row.id) || 0);
+  }, 0);
+  if (!d.seq) d.seq = {};
+  d.seq.goodsQualificationBinding = Math.max(Number(d.seq.goodsQualificationBinding || 0), max) + 1;
+  return d.seq.goodsQualificationBinding;
 }
 
+function bindQualification(d, goodsId, qualificationId, sourceType) {
+  if (!goodsId || !qualificationId) return;
+  if (!d.goodsQualificationBindings) d.goodsQualificationBindings = [];
+  const exists = d.goodsQualificationBindings.filter(function (row) {
+    return Number(row.goodsId) === Number(goodsId) &&
+      Number(row.qualificationId) === Number(qualificationId);
+  })[0];
+  if (exists) return exists;
+  const row = {
+    id: nextBindingId(d),
+    goodsId: Number(goodsId),
+    qualificationId: Number(qualificationId),
+    sourceType: sourceType || 'farmer',
+    createTime: require('../../util').formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
+  };
+  d.goodsQualificationBindings.push(row);
+  return row;
+}
+
+function qualificationTypeLabel(typeCode) {
+  return (LICENSE_TYPES.filter(function (row) { return row.key === typeCode; })[0] || {}).name || '';
+}
+
+/**
+ * 把商品上的 skus 同步到扁平 `d.skus`。
+ * JSON 驱动按整份文件存，SKU 只在 d.skus 里；只写 g.skus 会在下一次读取时被
+ * relinkSkus 覆盖成空数组 —— 表现为「商品上架了但点进去没有规格」。
+ */
+/**
+ * 按规格重建 SKU。
+ *
+ * 有 skuRows（运营端逐 SKU 编辑）时优先用行级价格/库存：
+ * 之前只按商品级 price/stock 重建，运营改完 SKU 价格保存后被静默覆盖。
+ * skuId 按规格名继承，新增规格才分配新 id —— 购物车/订单按 skuId 引用，
+ * 不能因为调换规格顺序就复用旧 id 给新规格。
+ */
 module.exports = {
+  'POST /api/admin/upload/goods-video': {
+    auth: 'admin',
+    perm: 'goods:goods:save',
+    handle: async function (ctx) {
+      if (!Buffer.isBuffer(ctx.body)) throw bizError(40008, '商品视频必须使用原始二进制上传');
+      const url = upload.saveVideo(str(ctx.q.name, 'goods-video.mp4'), ctx.body);
+      const file = require('path').join(upload.ROOT, url.slice('/uploads/'.length));
+      try {
+        await videoProcessor.probe(file);
+      } catch (error) {
+        upload.removeByUrl(url);
+        throw bizError(40008, '商品视频校验失败：' + String(error.message || '').slice(0, 160));
+      }
+      return { url: url, bytes: ctx.body.length };
+    },
+  },
+
   'GET /api/admin/goods/categories': {
     auth: 'admin',
     handle: function () {
       return CATEGORIES;
+    },
+  },
+
+  /** 商品表单选项：分类 / 商品性质 / 资质类型 + 加工食品开关 */
+  'GET /api/admin/goods/options': {
+    auth: 'admin',
+    handle: function (ctx) {
+      const cfg = require('../../settlementConfig').effective(ctx.d, {}).config;
+      return {
+        categories: CATEGORIES,
+        goodsTypes: GOODS_TYPES,
+        licenseTypes: LICENSE_TYPES,
+        categoriesByNature: GOODS_TYPES.reduce(function (out, nature) {
+          out[nature.code] = productCatalog.categoriesFor(nature.code);
+          return out;
+        }, {}),
+        allowProcessedFood: Number(cfg.allowProcessedFood) === 1,
+      };
+    },
+  },
+
+  'GET /api/admin/goods/qualification-context': {
+    auth: 'admin',
+    perm: 'goods:goods:view',
+    handle: function (ctx) {
+      const farmerId = num(ctx.q.farmerId);
+      const goodsType = num(ctx.q.goodsType, 1);
+      const categoryKey = productCatalog.normalizeCategoryKey(ctx.q.categoryKey);
+      const farmer = (ctx.d.farmers || []).filter(function (row) {
+        return Number(row.farmerId) === farmerId;
+      })[0];
+      if (!farmer) throw bizError(40400, '关联农户不存在');
+      if (Number(farmer.certStatus) !== 1) throw bizError(40030, '关联农户尚未通过认证');
+      const categoryCheck = productCatalog.assertCategoryForNature(categoryKey, goodsType);
+      if (!categoryCheck.ok) throw bizError(40030, categoryCheck.message);
+      farmerQualifications.syncFromFarmerMaterials(ctx.d, farmer);
+      const resolved = farmerQualifications.resolve(ctx.d, farmerId, categoryKey);
+      if (resolved.reusable) {
+        const first = resolved.qualifications[0];
+        return Object.assign({}, resolved, {
+          farmerQualificationId: first.qualificationId,
+          typeCode: first.typeCode,
+          typeLabel: qualificationTypeLabel(first.typeCode),
+          status: first.status,
+          validTo: first.validTo,
+          certificateNo: first.certificateNo,
+        });
+      }
+      return resolved;
     },
   },
 
@@ -75,6 +170,10 @@ module.exports = {
         const fid = num(farmerId);
         list = list.filter(function (g) { return Number(g.farmerId) === fid; });
       }
+      // 工作台「库存预警」链接：/goods?stock=0 只看已缺货在售商品
+      if (String(ctx.q.stock) === '0') {
+        list = list.filter(function (g) { return Number(g.stock) <= 0; });
+      }
       if (keyword) {
         list = list.filter(function (g) {
           return g.name.indexOf(keyword) > -1 || String(g.farmerName).indexOf(keyword) > -1;
@@ -107,9 +206,31 @@ module.exports = {
     perm: 'goods:goods:save',
     handle: function (ctx) {
       const p = ctx.q;
+      const submittedName = str(p.name).trim();
+      const submittedPriceFen = num(p.priceFen, NaN);
+      if (!submittedName) throw bizError(40030, '请填写商品名称');
+      if (!(submittedPriceFen > 0)) throw bizError(40030, '请填写商品价格');
       const id = num(p.id, 0);
       const specs = Array.isArray(p.specs) && p.specs.length ? p.specs : ['默认'];
       const m = merchantScope.merchantOf(ctx.d, ctx.admin);
+
+      /*
+       * 商品性质与资质（1105 会议）：
+       *   1 生鲜/初级：宽松；2 加工食品：必须有许可证/营业执照/合作社证明；
+       *   3 工艺品/手作：免资质。
+       * 前期 allowProcessedFood=0 时直接禁止新建加工食品，避免上线即出现无证食品。
+       */
+      const cfg = require('../../settlementConfig').effective(ctx.d, {}).config;
+      const goodsType = Math.max(1, Math.min(3, num(p.goodsType, 1)));
+      const categoryKey = productCatalog.normalizeCategoryKey(p.categoryKey);
+      const categoryCheck = productCatalog.assertCategoryForNature(categoryKey, goodsType);
+      if (!categoryCheck.ok) throw bizError(40030, categoryCheck.message);
+      const licenseType = str(p.licenseType);
+      const licenseUrl = str(p.licenseUrl).slice(0, 512);
+      const licenseIssuer = str(p.licenseIssuer).slice(0, 128);
+      if (goodsType === 2 && Number(cfg.allowProcessedFood) !== 1) {
+        throw bizError(40030, '加工食品暂未开放，当前只支持生鲜/初级农产品与工艺品');
+      }
       const isMerchant = m.kind === 'shop' || m.kind === 'farmer';
 
       // 商家角色但没绑定门店：属于运营漏配，不是「降级成平台视角」。
@@ -119,16 +240,95 @@ module.exports = {
       }
 
       // 商家不能自己指定归属：服务端强制写自己那份，前端传什么都不认
+      const farmerIdInput = p.farmerId !== undefined && p.farmerId !== '' ? num(p.farmerId, 0) : 0;
       const farmerName = isMerchant ? '' : str(p.farmerName);
-      const farmer = isMerchant ? null : ctx.d.farmers.filter(function (f) { return f.name === farmerName; })[0];
+      const farmer = isMerchant ? null : (farmerIdInput
+        ? ctx.d.farmers.filter(function (f) { return Number(f.farmerId) === farmerIdInput; })[0]
+        : ctx.d.farmers.filter(function (f) { return f.name === farmerName; })[0]);
+
+      /**
+       * 商品必须能落到可履约门店，否则运营能建出卖不掉的商品：
+       * shopId=0 → C 端结算无门店，订单与分账全部挂起。
+       * 平台账号按所选农户反查唯一门店；商家账号固定落到自己的店。
+       */
+      let ownerShopId = 0;
+      if (isMerchant) {
+        ownerShopId = m.shopId || 0;
+        if (!ownerShopId && m.farmerId) {
+          const ownShop = (ctx.d.shops || []).filter(function (s) {
+            return Number(s.farmerId) === Number(m.farmerId);
+          })[0];
+          ownerShopId = ownShop ? Number(ownShop.shopId) : 0;
+        }
+      } else if (farmer) {
+        const farmerShop = (ctx.d.shops || []).filter(function (s) {
+          return Number(s.farmerId) === Number(farmer.farmerId);
+        })[0];
+        ownerShopId = farmerShop ? Number(farmerShop.shopId) : 0;
+      }
+      if (!ownerShopId && id) {
+        const existingGoods = ctx.d.goods.filter(function (g) { return g.goodsId === id; })[0];
+        ownerShopId = existingGoods ? Number(existingGoods.shopId || 0) : 0;
+      }
+      if (!ownerShopId && p.shopId !== undefined) ownerShopId = num(p.shopId, 0);
+      if (!ownerShopId) {
+        throw bizError(40030, '商品必须关联已完成认证并开店的农户；请先完成农户入驻审核');
+      }
+
+      const existingBefore = id
+        ? ctx.d.goods.filter(function (row) { return Number(row.goodsId) === id; })[0]
+        : null;
+      const ownerFarmerId = isMerchant
+        ? Number(m.farmerId || (m.farmer && m.farmer.farmerId) || 0)
+        : Number((farmer && farmer.farmerId) || (existingBefore && existingBefore.farmerId) || 0);
+      const ownerFarmer = (ctx.d.farmers || []).filter(function (row) {
+        return Number(row.farmerId) === ownerFarmerId;
+      })[0] || null;
+      let qualification = null;
+      let qualificationBindingId = 0;
+      if (goodsType === 2) {
+        if (!ownerFarmer) throw bizError(40030, '加工食品必须关联已认证农户');
+        if (Number(ownerFarmer.certStatus) !== 1) {
+          throw bizError(40030, '加工食品必须关联已认证农户');
+        }
+        farmerQualifications.syncFromFarmerMaterials(ctx.d, ownerFarmer);
+        const policy = productCatalog.qualificationPolicy(categoryKey);
+        const valid = farmerQualifications.listValid(ctx.d, ownerFarmerId, policy.acceptedTypes);
+        const requestedId = num(p.farmerQualificationId, 0);
+        qualification = requestedId
+          ? valid.filter(function (row) { return Number(row.qualificationId) === requestedId; })[0]
+          : valid[0];
+        if (!qualification) {
+          if (!licenseUrl) {
+            throw bizError(40030, '该农户没有可复用的有效资质，请上传食品加工相关资质');
+          }
+          if (!productCatalog.isAcceptedQualificationType(licenseType)) {
+            throw bizError(40030, '资质类型不符合加工食品要求');
+          }
+          const mayApprove = adminRules.hasPermission(ctx.d, ctx.admin, 'farmer:farmer:audit');
+          qualification = farmerQualifications.create(ctx.d, {
+            farmerId: ownerFarmerId,
+            typeCode: licenseType,
+            certificateNo: str(p.qualificationNo),
+            issuer: licenseIssuer,
+            validFrom: str(p.qualificationValidFrom),
+            validTo: str(p.qualificationValidTo),
+            fileName: str(p.qualificationFileName || '商品资质'),
+            fileUrl: licenseUrl,
+            source: 'goods',
+          }, {
+            status: mayApprove ? farmerQualifications.STATUS.APPROVED : farmerQualifications.STATUS.PENDING,
+            reviewedBy: ctx.admin.adminId || 0,
+          });
+        }
+        qualificationBindingId = qualification.qualificationId;
+      }
 
       /**
        * 助残标识只有两类主体能打：已认证助残农户，或平台代农户上架。
        * 普通门店（水果店 / 便利店 / 自提点）打「助残直供」属于虚假公益标识，
        * 既是合规红线，也会让 C 端助残专区的公益承诺失真。
        */
-      const canCharityTag = isMerchant ? m.kind === 'farmer' : true;
-
       if (id) {
         const g = ctx.d.goods.filter(function (x) { return x.goodsId === id; })[0];
         merchantScope.assertOwnsGoods(m, g, bizError);
@@ -149,17 +349,18 @@ module.exports = {
 
         const before = { name: g.name, price: g.price, stock: g.stock, status: g.status };
         g.name = str(p.name, g.name);
-        g.categoryKey = str(p.categoryKey, g.categoryKey);
+        g.categoryKey = categoryKey;
         g.categoryId = g.categoryKey;
         if (isMerchant) {
           // 归属不可变：商家换不了店，农户也挂不到别人名下
-          g.shopId = m.shopId || 0;
+          g.shopId = ownerShopId;
           if (m.kind === 'farmer') {
             g.farmerId = m.farmerId;
             g.farmerName = m.name;
             g.farmerRegion = (m.farmer && m.farmer.regionFull) || g.farmerRegion;
           }
         } else if (farmer) {
+          g.shopId = ownerShopId;
           g.farmerId = farmer.farmerId;
           g.farmerName = farmer.name;
           g.farmerRegion = farmer.regionFull;
@@ -169,22 +370,29 @@ module.exports = {
         g.price = num(p.priceFen, g.price);
         g.stock = num(p.stock, g.stock);
         g.weightG = Math.max(0, num(p.weightG, g.weightG || 0));
-        if (canCharityTag) {
-          g.isHandmade = p.isHandmade ? 1 : 0;
-          g.isCharity = p.isHandmade ? 0 : 1;
-          g.tags = g.isHandmade ? ['助残手作', '乡村振兴', '产地直发'] : ['助残直供', '乡村振兴', '产地直发'];
-        } else {
-          g.isHandmade = 0;
-          g.isCharity = 0;
-          g.tags = ['产地直发'];
-        }
-        // 描述与主图原来编辑时改不了（商家要换图只能找运营），这里补齐
-        if (str(p.description)) g.desc = str(p.description);
-        if (str(p.image)) {
-          g.mainImage = str(p.image);
+        g.isHandmade = goodsType === 3 ? 1 : 0;
+        g.isCharity = 0;
+        g.tags = goodsType === 3 ? ['手作工艺', '产地直发'] : ['产地直发'];
+        // 描述 / 主图 / 副图 / 视频 / 资质
+        if (p.description !== undefined) g.desc = str(p.description);
+        if (p.image !== undefined) g.mainImage = str(p.image);
+        if (Array.isArray(p.images) && p.images.length) {
+          const imgs = p.images.map(function (u) { return str(u).trim(); }).filter(Boolean).slice(0, 6);
+          g.images = imgs.length ? imgs : [g.mainImage];
+          if (!str(p.image) && g.images[0]) g.mainImage = g.images[0];
+        } else if (str(p.image)) {
           g.images = [str(p.image)];
         }
-        rebuildSkus(g, specs, g.price, g.stock);
+        g.goodsType = goodsType;
+        g.licenseType = qualification ? qualification.typeCode : '';
+        g.licenseUrl = qualification ? qualification.fileUrl : '';
+        g.licenseIssuer = qualification ? qualification.issuer : '';
+        g.videoUrl = str(p.videoUrl).slice(0, 512);
+        g.videoPoster = str(p.videoPoster).slice(0, 512);
+        g.primaryVideoId = num(p.primaryVideoId, g.primaryVideoId || 0);
+        if (qualificationBindingId) bindQualification(ctx.d, g.goodsId, qualificationBindingId, 'farmer');
+        goodsSku.rebuild(g, specs, g.price, g.stock, p.skus, ctx.d.skus || []);
+        goodsSku.sync(ctx.d, g);
         adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', onBehalf ? '代改' : '编辑', String(id), g.name, before, {
           name: g.name, price: g.price, stock: g.stock, status: g.status,
           onBehalf: onBehalf, reason: reason,
@@ -214,27 +422,39 @@ module.exports = {
       }, 0);
       ctx.d.seq.goods = Math.max(Number(ctx.d.seq.goods) || 0, maxExisting) + 1;
       const newId = ctx.d.seq.goods;
-      const catName = adminRules.CATEGORY_NAMES[str(p.categoryKey, 'veg')] || '';
-      const image = str(p.image) || adminRules.placeholder(str(p.name, '商品').slice(0, 4), '#3E8E5F');
+      const catName = productCatalog.categoryName(categoryKey);
+      const rawImages = Array.isArray(p.images)
+        ? p.images.map(function (u) { return str(u).trim(); }).filter(Boolean).slice(0, 6)
+        : [];
+      const image = str(p.image) || rawImages[0] ||
+        adminRules.placeholder(str(p.name, '商品').slice(0, 4), '#3E8E5F');
+      const images = rawImages.length ? rawImages : [image];
+      if (images[0] !== image) images.unshift(image);
+      const handmade = goodsType === 3;
       const g = {
         goodsId: newId,
         name: str(p.name, '未命名商品'),
-        categoryId: str(p.categoryKey, 'veg'),
-        categoryKey: str(p.categoryKey, 'veg'),
+        categoryId: categoryKey,
+        categoryKey: categoryKey,
         // 商家自营商品归属自己；平台建的商品按所选农户（不再默认挂到农户 1 名下）
-        shopId: isMerchant ? (m.shopId || 0) : num(p.shopId, 0),
+        shopId: ownerShopId,
         farmerId: isMerchant ? (m.farmerId || 0) : (farmer ? farmer.farmerId : 0),
         farmerName: isMerchant ? (m.kind === 'farmer' ? m.name : '') : (farmer ? farmer.name : ''),
         farmerRegion: isMerchant ? ((m.farmer && m.farmer.regionFull) || '') : (farmer ? farmer.regionFull : ''),
         price: num(p.priceFen, 0),
         originPrice: num(p.originPriceFen, 0) || num(p.priceFen, 0),
         mainImage: image,
-        images: [image],
-        tags: canCharityTag
-          ? [p.isHandmade ? '助残手作' : '助残直供', '乡村振兴', '产地直发']
-          : ['产地直发'],
-        isCharity: canCharityTag && !p.isHandmade ? 1 : 0,
-        isHandmade: canCharityTag && p.isHandmade ? 1 : 0,
+        images: images,
+        goodsType: goodsType,
+        licenseType: qualification ? qualification.typeCode : '',
+        licenseUrl: qualification ? qualification.fileUrl : '',
+        licenseIssuer: qualification ? qualification.issuer : '',
+        videoUrl: str(p.videoUrl).slice(0, 512),
+        videoPoster: str(p.videoPoster).slice(0, 512),
+        primaryVideoId: num(p.primaryVideoId, 0),
+        tags: goodsType === 3 ? ['手作工艺', '产地直发'] : ['产地直发'],
+        isCharity: 0,
+        isHandmade: handmade ? 1 : 0,
         soldCount: 0,
         soldText: '月销0',
         stock: num(p.stock, 0),
@@ -243,14 +463,14 @@ module.exports = {
         sort: 100 - newId,
         // 批次 4 口径：全国快递发货
         services: ['全国快递', '坏果包赔'],
-        desc: str(p.description) || (canCharityTag
-          ? (catName + ' · 助残直供，订单收益直达农户。')
-          : (catName + ' · 本店自营，当日备货。')),
+        desc: str(p.description) || (catName + ' · 产地直发。'),
         specs: [],
         skus: [],
       };
-      rebuildSkus(g, specs, g.price, g.stock);
+      goodsSku.rebuild(g, specs, g.price, g.stock, p.skus, ctx.d.skus || []);
+      goodsSku.sync(ctx.d, g);
       ctx.d.goods.unshift(g);
+      if (qualificationBindingId) bindQualification(ctx.d, g.goodsId, qualificationBindingId, 'farmer');
       adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', '新增', String(newId), g.name, {}, {
         name: g.name, shopId: g.shopId, merchant: m.kind,
       });
@@ -266,14 +486,53 @@ module.exports = {
       const m = merchantScope.merchantOf(ctx.d, ctx.admin);
       const g = ctx.d.goods.filter(function (x) { return x.goodsId === num(ctx.q.goodsId); })[0];
       merchantScope.assertOwnsGoods(m, g, bizError);
+      const targetStatus = num(ctx.q.status);
+      if (targetStatus === goodsModeration.STATUS.PLATFORM_OFF) {
+        if (m.kind !== 'platform') throw bizError(40310, '只有平台运营可以强制下架商家商品');
+        const reason = str(ctx.q.reason).trim();
+        const suggestion = str(ctx.q.suggestion).trim();
+        if (!reason) throw bizError(40011, '强制下架必须填写下架原因');
+        if (!suggestion) throw bizError(40011, '强制下架必须填写整改建议');
+        const before = { status: g.status, reviewStatus: g.reviewStatus || '' };
+        g.status = goodsModeration.STATUS.PLATFORM_OFF;
+        g.offlineReason = reason.slice(0, 255);
+        g.offlineSuggestion = suggestion.slice(0, 500);
+        g.offlineByAdminId = Number(ctx.admin && (ctx.admin.adminId || ctx.admin.id) || 0);
+        g.offlineByName = String(ctx.admin && (ctx.admin.name || ctx.admin.adminName) || '平台运营');
+        g.offlineTime = require('../../util').formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+        g.reviewStatus = 'platform_off';
+        g.updateTime = g.offlineTime;
+        goodsModeration.notifyMerchantOffline(ctx.d, g, g.offlineReason, g.offlineSuggestion);
+        adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', '平台强制下架',
+          String(g.goodsId), g.name, before, {
+            status: g.status,
+            reason: g.offlineReason,
+            suggestion: g.offlineSuggestion,
+            operatorId: g.offlineByAdminId,
+            offlineTime: g.offlineTime,
+          });
+        ctx.save();
+        return adminRules.adminGoodsRow(g, ctx.d);
+      }
       // 商家上架前必须过基本校验：没图没价就上架，C 端会看到一张空卡
-      if (num(ctx.q.status) === 1) {
+      if (targetStatus === 1) {
+        if (m.kind !== 'platform' && (
+          Number(g.status) === goodsModeration.STATUS.PLATFORM_OFF ||
+          String(g.reviewStatus || '') === 'pending'
+        )) {
+          throw bizError(40310, '平台下架或待复核商品只能由平台复核上架');
+        }
         if (!g.mainImage) throw bizError(40030, '商品还没有主图，不能上架');
         if (Number(g.price) <= 0) throw bizError(40030, '商品售价必须大于 0 才能上架');
         if (Number(g.stock) <= 0) throw bizError(40030, '库存为 0，补货后再上架');
+        if (!farmerQualifications.hasEffectiveForGoods(ctx.d, g)) {
+          throw bizError(40030, '加工食品缺少有效资质，补齐审核通过后才能上架');
+        }
       }
       const before = { status: g.status };
-      g.status = num(ctx.q.status) === 1 ? 1 : 0;
+      g.status = targetStatus === 1 ? goodsModeration.STATUS.ON : goodsModeration.STATUS.OFF;
+      g.reviewStatus = targetStatus === 1 ? 'approved' : '';
+      if (targetStatus === 1) g.reviewSubmitTime = '';
       adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', g.status === 1 ? '上架' : '下架',
         String(g.goodsId), g.name, before, { status: g.status });
       ctx.save();
@@ -301,14 +560,28 @@ module.exports = {
         return g;
       });
       if (status === 1) {
+        if (m.kind !== 'platform' && rows.some(function (g) {
+          return Number(g.status) === goodsModeration.STATUS.PLATFORM_OFF ||
+            String(g.reviewStatus || '') === 'pending';
+        })) {
+          throw bizError(40310, '平台下架或待复核商品只能由平台复核上架');
+        }
         const bad = rows.filter(function (g) {
           return !g.mainImage || Number(g.price) <= 0 || Number(g.stock) <= 0;
         })[0];
         if (bad) throw bizError(40030, '「' + bad.name + '」缺主图 / 售价 / 库存，不能上架');
+        const badQualification = rows.filter(function (g) {
+          return !farmerQualifications.hasEffectiveForGoods(ctx.d, g);
+        })[0];
+        if (badQualification) {
+          throw bizError(40030, '「' + badQualification.name + '」缺有效加工食品资质，不能上架');
+        }
       }
       rows.forEach(function (g) {
         const before = { status: g.status };
         g.status = status;
+        g.reviewStatus = status === 1 ? 'approved' : '';
+        if (status === 1) g.reviewSubmitTime = '';
         adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', status === 1 ? '批量上架' : '批量下架',
           String(g.goodsId), g.name, before, { status: status });
       });
@@ -347,8 +620,34 @@ module.exports = {
   'POST /api/admin/upload/image': {
     auth: 'admin',
     handle: function (ctx) {
-      // 演示环境不做真实上传：返回内联占位图；生产对接 OSS 直传（见 server/README）
-      return { url: adminRules.placeholder(str(ctx.q.name, '已上传'), '#3E8E5F', 400, 400) };
+      const data = str(ctx.q.data || ctx.q.base64);
+      // 兼容「用示例图」：没有真实文件时仍返回占位图
+      if (!data) {
+        return { url: adminRules.placeholder(str(ctx.q.name, '已上传'), '#3E8E5F', 400, 400) };
+      }
+      const scene = str(ctx.q.scene, 'goods');
+      const ext = str(ctx.q.ext, 'jpg').replace(/[^a-z0-9]/gi, '').slice(0, 5) || 'jpg';
+      // 商品图目标 ≤500KB；其它场景沿用 2MB
+      const maxBytes = scene === 'goods' ? 500 * 1024 : 2 * 1024 * 1024;
+      const url = upload.saveImage(
+        scene + '-' + Date.now() + '-' + Math.floor(Math.random() * 10000),
+        data, ext, maxBytes
+      );
+      return { url: url };
+    },
+  },
+
+  /** 商品视频上传（raw mp4，≤50MB）；审核/运营端用，农户商家版后续复用 mp 通道 */
+  'POST /api/admin/upload/goods-video': {
+    auth: 'admin',
+    perm: 'goods:goods:save',
+    handle: function (ctx) {
+      if (!Buffer.isBuffer(ctx.body)) throw bizError(40008, '视频上传需 raw 二进制请求体');
+      const url = upload.saveVideo(str(ctx.q.name, 'goods.mp4'), ctx.body);
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', '上传商品视频', '', str(ctx.q.name),
+        {}, { url: url, bytes: ctx.body.length });
+      ctx.save();
+      return { url: url, bytes: ctx.body.length };
     },
   },
 };

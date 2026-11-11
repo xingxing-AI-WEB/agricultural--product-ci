@@ -1,0 +1,30 @@
+<view class="page">
+  <nav-bar mode="title" title="帮助与客服" back="{{true}}" />
+
+  <view class="hp-hero">
+    <view class="hp-hero-k serif">遇到问题，先从下面找答案</view>
+    <view class="hp-hero-d">常见问题没有解决时，可在页面底部直接联系微信客服。</view>
+  </view>
+
+  <view class="hp-list">
+    <view wx:for="{{faqs}}" wx:key="id" class="hp-item {{item.open ? 'open' : ''}}">
+      <view class="hp-head" data-id="{{item.id}}" bindtap="onToggle">
+        <text class="hp-title">{{item.title}}</text>
+        <view class="ic ic-chevron-right-ink3 hp-arr"></view>
+      </view>
+      <view wx:if="{{item.open}}" class="hp-answer">{{item.text}}</view>
+    </view>
+  </view>
+
+  <view class="hp-contact">
+    <view class="hp-contact-t serif">还需要人工帮助？</view>
+    <view class="hp-contact-d">请准备好订单号、农户名称或问题截图，方便客服快速定位。</view>
+    <button class="hp-contact-btn" open-type="contact" session-from="help-page">
+      <view class="ic ic-headset-white hp-contact-ic"></view>
+      <text>联系微信客服</text>
+    </button>
+    <view class="hp-contact-note">若未进入客服，请联系平台管理员在微信公众平台配置客服人员。</view>
+  </view>
+
+  <view class="pb-bar"></view>
+</view>

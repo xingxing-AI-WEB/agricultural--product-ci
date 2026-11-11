@@ -8,6 +8,26 @@ const merchantAccount = require('../../merchantAccount');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
 
+function isSuper(admin) {
+  return !!admin && (admin.roleCodes || []).indexOf('SUPER_ADMIN') > -1;
+}
+
+function assertSuper(admin, message) {
+  if (!isSuper(admin)) throw bizError(40310, message || '该操作仅限超级管理员');
+}
+
+/** 权限树里的合法 code（含 *，但只有超管能用 *） */
+function permissionCodes() {
+  const out = {};
+  (function walk(nodes) {
+    (nodes || []).forEach(function (n) {
+      if (n.code) out[n.code] = true;
+      if (n.children) walk(n.children);
+    });
+  })(adminRules.PERMISSION_TREE || []);
+  return out;
+}
+
 /**
  * 归属解析（商家 = 门店 = 助残农户）。
  *
@@ -66,6 +86,10 @@ function adminRowView(d, a) {
     orgName: a.orgName,
     status: a.status,
     mfaEnabled: !!a.mfaEnabled,
+    failCount: Number(a.failCount || 0),
+    locked: !!a.lockedUntil && Number(a.lockedUntil) > Date.now(),
+    lockedUntil: Number(a.lockedUntil || 0),
+    passwordUpdatedAt: a.passwordUpdatedAt || '',
     lastLoginTime: a.lastLoginTime || '',
     roleCodes: a.roleCodes || [],
     shopId: Number(a.shopId || 0),
@@ -92,6 +116,7 @@ function applyPassword(a, plain) {
 module.exports = {
   'GET /api/admin/system/permission/tree': {
     auth: 'admin',
+    perm: 'system:role:view',
     handle: function () {
       return adminRules.PERMISSION_TREE;
     },
@@ -99,6 +124,7 @@ module.exports = {
 
   'GET /api/admin/system/role/list': {
     auth: 'admin',
+    perm: 'system:role:view',
     handle: function (ctx) {
       const list = ctx.d.roles.slice();
       return { list: list, total: list.length, pageNum: 1, pageSize: list.length };
@@ -112,10 +138,18 @@ module.exports = {
       const p = ctx.q;
       const id = num(p.id, 0);
       const permissions = Array.isArray(p.permissions) ? p.permissions : [];
+      const validCodes = permissionCodes();
+      const invalid = permissions.filter(function (c) { return c !== '*' && !validCodes[c]; });
+      if (invalid.length) throw bizError(40011, '权限码不在权限树内：' + invalid.slice(0, 5).join('、'));
+      if (permissions.indexOf('*') > -1) assertSuper(ctx.admin, '只有超级管理员可以授予全部权限（*）');
       if (id) {
         const r = ctx.d.roles.filter(function (x) { return x.id === id; })[0];
         if (!r) throw bizError(40013, '角色不存在');
         if (r.builtin) throw bizError(40301, '内置角色不可修改');
+        // 非超管不能修改自己所属角色的权限，避免自我提权
+        if (!isSuper(ctx.admin) && (ctx.admin.roleCodes || []).indexOf(r.roleCode) > -1) {
+          throw bizError(40310, '不能修改自己所属角色的权限，请联系超级管理员');
+        }
         const before = { roleName: r.roleName, permissions: r.permissions };
         r.roleName = str(p.roleName, r.roleName);
         r.remark = str(p.remark, r.remark);
@@ -126,10 +160,14 @@ module.exports = {
         ctx.save();
         return r;
       }
+      const roleCode = str(p.roleCode, 'ROLE_' + ctx.d.seq.role).toUpperCase();
+      if (ctx.d.roles.some(function (x) { return String(x.roleCode).toUpperCase() === roleCode; })) {
+        throw bizError(40031, '角色标识「' + roleCode + '」已存在');
+      }
       ctx.d.seq.role += 1;
       const row = {
         id: ctx.d.seq.role,
-        roleCode: str(p.roleCode, 'ROLE_' + ctx.d.seq.role).toUpperCase(),
+        roleCode: roleCode,
         roleName: str(p.roleName, '未命名角色'),
         builtin: false,
         status: 1,
@@ -150,6 +188,29 @@ module.exports = {
       const target = ctx.d.adminUsers.filter(function (a) { return a.adminId === num(ctx.q.adminId); })[0];
       if (!target) throw bizError(40014, '账号不存在');
       const roleCodes = Array.isArray(ctx.q.roleCodes) ? ctx.q.roleCodes : [];
+      const validRoles = {};
+      (ctx.d.roles || []).forEach(function (r) { if (Number(r.status) === 1) validRoles[String(r.roleCode)] = true; });
+      const invalid = roleCodes.filter(function (c) { return !validRoles[c]; });
+      if (invalid.length) throw bizError(40011, '角色不存在或已停用：' + invalid.slice(0, 5).join('、'));
+      const wasSuper = (target.roleCodes || []).indexOf('SUPER_ADMIN') > -1;
+      const willSuper = roleCodes.indexOf('SUPER_ADMIN') > -1;
+      const activeSuperCount = (ctx.d.adminUsers || []).filter(function (a) {
+        return (a.roleCodes || []).indexOf('SUPER_ADMIN') > -1 && Number(a.status) === 1;
+      }).length;
+      if ((wasSuper || willSuper) && !isSuper(ctx.admin)) {
+        throw bizError(40310, '授予或回收超级管理员必须由超级管理员操作');
+      }
+      if (!isSuper(ctx.admin) && Number(target.adminId) === Number(ctx.admin.adminId)) {
+        throw bizError(40310, '不能修改自己的角色，请联系超级管理员');
+      }
+      if (willSuper && !wasSuper) {
+        if (activeSuperCount >= adminRules.BIZ.SUPER_ADMIN_LIMIT) {
+          throw bizError(40302, '超级管理员账号数已达上限（≤ ' + adminRules.BIZ.SUPER_ADMIN_LIMIT + '）');
+        }
+      }
+      if (wasSuper && !willSuper && activeSuperCount <= 1) {
+        throw bizError(40302, '系统必须至少保留一个启用的超级管理员');
+      }
       const before = { roleCodes: target.roleCodes };
       target.roleCodes = roleCodes;
       target.mfaEnabled = roleCodes.indexOf('SUPER_ADMIN') > -1 || !!target.mfaEnabled;
@@ -185,6 +246,51 @@ module.exports = {
     },
   },
 
+  /** 解锁被连续登录失败锁定的账号。 */
+  'POST /api/admin/system/admin/unlock': {
+    auth: 'admin',
+    perm: 'system:admin:save',
+    handle: function (ctx) {
+      const target = ctx.d.adminUsers.filter(function (a) {
+        return a.adminId === num(ctx.q.adminId);
+      })[0];
+      if (!target) throw bizError(40014, '账号不存在');
+      const before = { failCount: target.failCount || 0, lockedUntil: target.lockedUntil || 0 };
+      target.failCount = 0;
+      target.lockedUntil = 0;
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '系统管理', '解锁账号',
+        String(target.adminId), target.account, before, { failCount: 0, lockedUntil: 0 });
+      ctx.save();
+      return adminRowView(ctx.d, target);
+    },
+  },
+
+  /** 重置密码并解除锁定；高风险操作仅超管可用。 */
+  'POST /api/admin/system/admin/reset-password': {
+    auth: 'admin',
+    perm: 'system:admin:save',
+    handle: async function (ctx) {
+      assertSuper(ctx.admin, '只有超级管理员可以重置账号密码');
+      const target = ctx.d.adminUsers.filter(function (a) {
+        return a.adminId === num(ctx.q.adminId);
+      })[0];
+      if (!target) throw bizError(40014, '账号不存在');
+      const password = str(ctx.q.password);
+      const policy = passwordLib.checkPolicy(password);
+      if (!policy.ok) throw bizError(40015, policy.message);
+      target.password = await passwordLib.hashAsync(password);
+      target.passwordUpdatedAt = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+      target.failCount = 0;
+      target.lockedUntil = 0;
+      target.activateCode = '';
+      target.activateExpireAt = 0;
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '系统管理', '重置密码',
+        String(target.adminId), target.account, {}, { passwordUpdatedAt: target.passwordUpdatedAt });
+      ctx.save();
+      return adminRowView(ctx.d, target);
+    },
+  },
+
   'POST /api/admin/system/admin/save': {
     auth: 'admin',
     perm: 'system:admin:save',
@@ -192,11 +298,33 @@ module.exports = {
       const p = ctx.q;
       const id = num(p.id, 0);
       const roleCodes = Array.isArray(p.roleCodes) ? p.roleCodes : [];
-      const isSuper = roleCodes.indexOf('SUPER_ADMIN') > -1;
+      const validRoles = {};
+      (ctx.d.roles || []).forEach(function (r) { if (Number(r.status) === 1) validRoles[String(r.roleCode)] = true; });
+      const invalid = roleCodes.filter(function (c) { return !validRoles[c]; });
+      if (invalid.length) throw bizError(40011, '角色不存在或已停用：' + invalid.slice(0, 5).join('、'));
+      const wantSuper = roleCodes.indexOf('SUPER_ADMIN') > -1;
+      if (wantSuper) assertSuper(ctx.admin, '只有超级管理员可以授予超级管理员角色');
       const superCount = ctx.d.adminUsers.filter(function (a) {
         return (a.roleCodes || []).indexOf('SUPER_ADMIN') > -1 && a.status === 1;
       }).length;
-      if (isSuper && !id && superCount >= adminRules.BIZ.SUPER_ADMIN_LIMIT) {
+      if (id) {
+        const target = ctx.d.adminUsers.filter(function (x) { return x.adminId === id; })[0];
+        const targetWasSuper = !!target && (target.roleCodes || []).indexOf('SUPER_ADMIN') > -1;
+        const targetWillStaySuper = roleCodes.length
+          ? roleCodes.indexOf('SUPER_ADMIN') > -1
+          : targetWasSuper;
+        const targetWillBeEnabled = p.status === undefined ? !!target && target.status === 1 : num(p.status) === 1;
+        if (targetWasSuper && target && target.status === 1 && superCount <= 1 &&
+            (!targetWillStaySuper || !targetWillBeEnabled)) {
+          throw bizError(40302, '系统必须至少保留一个启用的超级管理员');
+        }
+        if (targetWasSuper && !isSuper(ctx.admin)) {
+          throw bizError(40310, '只有超级管理员可以修改超级管理员账号');
+        }
+        if (!targetWasSuper && wantSuper && superCount >= adminRules.BIZ.SUPER_ADMIN_LIMIT) {
+          throw bizError(40302, '超级管理员账号数已达上限（≤ ' + adminRules.BIZ.SUPER_ADMIN_LIMIT + '）');
+        }
+      } else if (wantSuper && superCount >= adminRules.BIZ.SUPER_ADMIN_LIMIT) {
         throw bizError(40302, '超级管理员账号数已达上限（≤ ' + adminRules.BIZ.SUPER_ADMIN_LIMIT + '）');
       }
       const ownership = resolveOwnership(ctx.d, p, id);
@@ -279,7 +407,9 @@ module.exports = {
         shopId: 0,
         farmerId: 0,
         status: 1,
-        mfaEnabled: isSuper,
+        // 这里必须是布尔值；写入 isSuper 函数会让 !!mfaEnabled 恒为 true。
+        // 普通平台账号默认关闭 MFA，超管账号按本次角色申请自动开启。
+        mfaEnabled: wantSuper,
         lastLoginTime: '',
         roleCodes: roleCodes,
         mfaSecret: '', failCount: 0, lockedUntil: 0,

@@ -28,7 +28,14 @@ Page({
   _cardPath: '',
   _drawing: false,
 
-  onLoad: function () {
+  onLoad: function (query) {
+    const stored = wx.getStorageSync && wx.getStorageSync('xz_farmer_id');
+    const farmerId = Number((query && query.farmerId) || stored || 0);
+    this._farmerId = farmerId;
+    this.setData({
+      isFarmer: farmerId > 0,
+      activeGroup: farmerId > 0 ? 'farmer' : 'user',
+    });
     track.track('page_view', { pageName: 'medal_wall' }, 'medal');
     this.load();
   },
@@ -43,7 +50,7 @@ Page({
 
   load: function () {
     const self = this;
-    const farmerId = this.data.isFarmer && wx.getStorageSync && wx.getStorageSync('xz_farmer_id');
+    const farmerId = Number(this._farmerId || (wx.getStorageSync && wx.getStorageSync('xz_farmer_id')) || 0);
     this.setData({ failed: false });
     return api
       .getMedalList({ farmerId: farmerId || 0 })

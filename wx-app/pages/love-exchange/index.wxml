@@ -26,7 +26,7 @@
         <view class="ic ic-star-gold lx-bal-ic"></view>
       </view>
       <view class="lx-bal-sub">{{rateText}}{{canExchange ? '　·　最多可兑 ' + maxYuan + ' 元' : ''}}</view>
-      <view wx:if="{{giftBalance}}" class="lx-bal-sub">另有 {{giftText}} 来自每日暖心，可捐赠或公益时长</view>
+      <view wx:if="{{giftBalance}}" class="lx-bal-sub">另有 {{giftText}} 来自每日暖心，只能捐赠，不能换公益时长</view>
     </view>
 
     <!-- 结果卡：提交成功后就地展示，不跳页 -->

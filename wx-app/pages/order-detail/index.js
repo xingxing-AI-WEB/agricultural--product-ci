@@ -12,6 +12,7 @@ const config = require('../../config/index');
 const money = require('../../utils/money');
 const util = require('../../utils/util');
 const track = require('../../utils/track');
+const payment = require('../../utils/payment');
 
 const ACTION_TEXT = {
   pay: '去支付',
@@ -42,6 +43,7 @@ Page({
     order: null,
     totalText: '0.00',
     freightText: '0.00',
+    loveDeductText: '0.00',
     payText: '0.00',
     itemTotalQty: 0,
     countdown: '',
@@ -120,6 +122,20 @@ Page({
         const refund = o.refund
           ? Object.assign({}, o.refund, { amountText: money.fen2yuan(o.refund.amount) })
           : null;
+        const express = o.express ? Object.assign({}, o.express, {
+          verifyText: ({
+            verified: '物流轨迹已核验',
+            pending_pickup: '等待快递员揽收',
+            accepted: '物流单号已受理',
+            provider_unavailable: '物流轨迹待同步',
+            format_valid: '单号格式已校验',
+          })[o.express.verifyStatus] || '',
+        }) : null;
+        const freightDetail = o.freightDetail ? Object.assign({}, o.freightDetail, {
+          chargeableWeightText: o.freightDetail.chargeableWeightG
+            ? (Number(o.freightDetail.chargeableWeightG) / 1000).toFixed(1) + 'kg'
+            : '',
+        }) : null;
         // v0.4 履约视图：全部订单均为社区履约单，fulfill 由服务端统一返回
         const f = o.fulfill || null;
         // 预格式化快递费文案（WXML 不支持 .toFixed() 方法调用）
@@ -131,18 +147,25 @@ Page({
           failed: false,
           order: Object.assign({}, o, {
             items: items,
+            express: express,
+            freightDetail: freightDetail,
             refund: refund,
             fulfill: fulfill,
             // P1-9（2026-11-04）：帮扶可感知 —— 农户收益去向 + 推广员待解冻回馈
             impact: o.impact || null,
             // 「查看详情」在详情页是重复入口：保留它只会变成一个点了没反应的死按钮
             actionList: (o.actions || []).filter(function (a) { return a !== 'detail'; }).map(function (a) {
-              return { key: a, text: ACTION_TEXT[a] || a, primary: a === 'pay' || a === 'confirm' };
+              return {
+                key: a,
+                text: a === 'cancel' && o.status === 1 ? '取消并退款' : (ACTION_TEXT[a] || a),
+                primary: a === 'pay' || a === 'confirm',
+              };
             }),
           }),
           fulfillSubText: f ? communitySubText(f.type, o.status) : '',
           totalText: money.fen2yuan(o.totalAmount),
           freightText: o.freightAmount === 0 ? '包邮' : money.fen2yuan(o.freightAmount),
+          loveDeductText: money.fen2yuan(o.loveDeductFen || 0),
           payText: money.fen2yuan(o.payAmount),
           itemTotalQty: (o.items || []).reduce(function (s, i) { return s + i.qty; }, 0),
           statusTone: st.tone || 'green',
@@ -205,11 +228,17 @@ Page({
       auth
         .ensureLogin()
         .then(function () {
-          return api.payOrder({ orderNo: orderNo });
+          return payment.requestPayment(orderNo);
         })
-        .then(function () {
-          track.track('pay_result', { orderNo: orderNo, result: 'success' }, 'order-detail');
-          wx.showToast({ title: '支付成功', icon: 'success' });
+        .then(function (result) {
+          track.track('pay_result', {
+            orderNo: orderNo,
+            result: result && result.paying ? 'paying' : 'success',
+          }, 'order-detail');
+          wx.showToast({
+            title: result && result.paying ? '支付结果确认中' : '支付成功',
+            icon: result && result.paying ? 'none' : 'success',
+          });
           self.loadDetail();
           if (getApp().refreshOrderBadges) getApp().refreshOrderBadges();
         })
@@ -223,13 +252,15 @@ Page({
     if (action === 'cancel') {
       wx.showModal({
         title: '取消订单',
-        content: '取消后商品会放回货架，确定取消吗？',
+        content: this.data.order && this.data.order.status === 1
+          ? '订单已支付但商家尚未发货。取消后商品会放回货架，并自动发起原路退款，确定取消吗？'
+          : '取消后商品会放回货架，确定取消吗？',
         confirmColor: '#2F5C46',
         success: function (res) {
           if (!res.confirm) return;
           // 失败提示由 request 层统一 toast，这里只兜底防 unhandled
           api.cancelOrder({ orderNo: orderNo }).then(function () {
-            wx.showToast({ title: '订单已取消', icon: 'none' });
+            wx.showToast({ title: '订单已取消，退款处理中', icon: 'none' });
             self.loadDetail();
             if (getApp().refreshOrderBadges) getApp().refreshOrderBadges();
           }).catch(function () {});

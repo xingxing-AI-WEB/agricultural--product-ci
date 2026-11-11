@@ -21,8 +21,10 @@ const GROUP_TEXT = { user: '爱心用户', sharer: '爱心推销员', farmer: '�
 /** 第一期数值口径：评审拍板 ×10（原方案 1 元 = 1 爱心值 → 现行 1 元 = 10 爱心值） */
 const FIRST_ORDER_LOVE = 100;      // 首单破冰奖励（原方案 +10）
 const FIRST_INVITE_LOVE = 150;     // 邀请首单双方奖励（第二期启用，先留定义）
-const DAILY_STAY_LOVE = 10;        // 每日打开故事
-const STAY_STREAK7_LOVE = 50;      // 连续 7 天额外
+// 1105 会议：按 10 爱心=1 元，签到 2 毛/天（2 爱心）；连签 7 天额外 1 元（10 爱心）。
+// 真实取值读 settlementConfig.dailyStayLove / stayStreak7Love，这里只做未配置时的兜底。
+const DAILY_STAY_LOVE = 2;         // 每日打开故事
+const STAY_STREAK7_LOVE = 10;      // 连续 7 天额外
 
 /**
  * 勋章定义。active=false 时展示但判定不生效（勋章墙「即将上线」）。

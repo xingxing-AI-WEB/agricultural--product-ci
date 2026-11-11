@@ -1,0 +1,61 @@
+<view class="page">
+  <nav-bar mode="title" title="订单与物流" back="{{true}}" bg="#FBF6E8" />
+
+  <view class="mo-tabs">
+    <view
+      wx:for="{{tabs}}"
+      wx:key="key"
+      class="mo-tab {{tab === item.key ? 'on' : ''}}"
+      data-key="{{item.key}}"
+      bindtap="onTab"
+    >{{item.name}}</view>
+  </view>
+
+  <view wx:if="{{failed}}" class="mo-body">
+    <empty icon="warn" iconColor="ink3" text="订单加载失败" actionText="重新加载" bind:action="onRetry" />
+  </view>
+
+  <view wx:else class="mo-body">
+    <view wx:if="{{!list.length && !loading}}" class="mo-empty">这里还没有订单</view>
+
+    <view wx:for="{{list}}" wx:key="orderNo" class="mo-card" data-no="{{item.orderNo}}" bindtap="onOpenDetail">
+      <view class="mo-hd">
+        <text class="mo-no">{{item.orderNo}}</text>
+        <text class="mo-st">{{item.statusText}}</text>
+      </view>
+      <view class="mo-items">
+        <view wx:for="{{item.items}}" wx:for-item="it" wx:key="goodsId" class="mo-item">
+          <image wx:if="{{it.image}}" class="mo-img" src="{{it.image}}" mode="aspectFill" />
+          <view wx:else class="mo-img mo-ph"></view>
+          <view class="mo-item-info">
+            <view class="mo-item-nm ellipsis">{{it.goodsName}}</view>
+            <view class="mo-item-meta">{{it.spec}} ×{{it.qty}}</view>
+          </view>
+        </view>
+      </view>
+      <view class="mo-addr">{{item.receiverName}} · {{item.receiverPhone}}</view>
+      <view class="mo-addr">{{item.receiverAddress}}</view>
+      <view class="mo-ft">
+        <text class="mo-amt">¥{{item.payText}}</text>
+        <view
+          wx:if="{{item.status === 1}}"
+          class="mo-btn {{shipping === item.orderNo ? 'is-busy' : ''}}"
+          data-no="{{item.orderNo}}"
+          catchtap="onShip"
+        >{{shipping === item.orderNo ? '发货中…' : '去发货'}}</view>
+        <view
+          wx:elif="{{item.status === 5}}"
+          class="mo-btn mo-btn-refund"
+          data-no="{{item.orderNo}}"
+          catchtap="onOpenRefund"
+        >审核退款</view>
+        <text wx:elif="{{item.express && item.express.no}}" class="mo-exp">{{item.express.company}} {{item.express.no}}</text>
+      </view>
+    </view>
+
+    <view class="mo-note">发货后系统会把快递公司和运单号推送给买家；请在 24 小时内完成发货。</view>
+
+    <view wx:if="{{loading}}" class="mo-more">加载中…</view>
+    <view wx:elif="{{!hasMore && list.length}}" class="mo-more">已经到底了</view>
+  </view>
+</view>

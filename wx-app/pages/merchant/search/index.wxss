@@ -1,0 +1,169 @@
+.page {
+  min-height: 100vh;
+  background: #FBF6E8;
+}
+
+.mse-body {
+  padding: 22rpx 27rpx 60rpx;
+}
+
+.mse-search {
+  min-height: 92rpx;
+  box-sizing: border-box;
+  padding: 0 22rpx;
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  border-radius: 18rpx;
+  background: #FFFDF6;
+  border: 2rpx solid #DCCBAB;
+}
+.mse-search-ic {
+  width: 31rpx;
+  height: 31rpx;
+}
+.mse-input {
+  flex: 1;
+  min-width: 0;
+  height: 88rpx;
+  font-size: 27rpx;
+  color: #3B3226;
+}
+
+.mse-section {
+  margin-top: 28rpx;
+}
+.mse-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.mse-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #3B3226;
+}
+.mse-clear {
+  padding: 10rpx 0 10rpx 16rpx;
+  font-size: 22rpx;
+  color: #8C7E68;
+}
+.mse-history {
+  margin-top: 14rpx;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+.mse-chip {
+  padding: 12rpx 20rpx;
+  border-radius: 999rpx;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  color: #5E5447;
+  font-size: 22rpx;
+}
+
+.mse-guide {
+  padding: 130rpx 40rpx 0;
+  text-align: center;
+}
+.mse-guide-ic {
+  width: 90rpx;
+  height: 90rpx;
+  margin: 0 auto 20rpx;
+  border-radius: 28rpx;
+  background: #E8F0E9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mse-guide-ic .ic {
+  width: 44rpx;
+  height: 44rpx;
+}
+.mse-guide-t {
+  font-size: 29rpx;
+  color: #3B3226;
+  font-weight: 600;
+}
+.mse-guide-d {
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  line-height: 1.6;
+  color: #8C7E68;
+}
+
+.mse-state {
+  padding: 80rpx 0;
+  text-align: center;
+  font-size: 23rpx;
+  color: #8C7E68;
+}
+
+.mse-card {
+  margin-top: 12rpx;
+  padding: 20rpx;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  border-radius: 18rpx;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+}
+.mse-main {
+  flex: 1;
+  min-width: 0;
+}
+.mse-name {
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #3B3226;
+}
+.mse-sub {
+  margin-top: 6rpx;
+  font-size: 21rpx;
+  line-height: 1.45;
+  color: #8C7E68;
+}
+.mse-side {
+  flex: 0 0 auto;
+  max-width: 180rpx;
+  text-align: right;
+  font-size: 21rpx;
+  color: #2F5C46;
+}
+.mse-side.low {
+  color: #A9762B;
+}
+.mse-side.soldout {
+  color: #C44B3B;
+}
+.mse-amount {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #D97838;
+}
+.mse-status {
+  margin-top: 5rpx;
+  font-size: 20rpx;
+  color: #8C7E68;
+}
+.mse-buyer-av {
+  width: 66rpx;
+  height: 66rpx;
+  border-radius: 50%;
+  background: #DDE9DA;
+  color: #2F5C46;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 27rpx;
+  font-weight: 700;
+}
+.mse-goods-img {
+  flex: 0 0 auto;
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: 12rpx;
+  background: #EFEBDD;
+}

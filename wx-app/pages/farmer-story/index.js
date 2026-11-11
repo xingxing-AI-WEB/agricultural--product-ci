@@ -9,7 +9,6 @@
 
 const api = require('../../api/mp');
 const auth = require('../../utils/auth');
-const cart = require('../../store/cart');
 const money = require('../../utils/money');
 const track = require('../../utils/track');
 const carersUtil = require('../../utils/carers');
@@ -34,10 +33,14 @@ Page({
   },
 
   onLoad: function (query) {
-    this.setData({ farmerId: (query && query.farmerId) || '' });
+    const farmerId = (query && query.farmerId) || '';
+    this.setData({ farmerId: farmerId });
     this.loadFarmer();
     this.loadCarers();
-    track.track('page_view', { pageName: 'farmer_story' }, 'farmer-story');
+    track.track('page_view', { pageName: 'farmer_story', farmerId: farmerId }, 'farmer-story');
+    if (farmerId) {
+      track.track('store_view', { farmerId: farmerId, from: 'farmer_story' }, 'farmer-story');
+    }
   },
 
   onUnload: function () {
@@ -54,9 +57,9 @@ Page({
           // 接口下发的是残疾类型「级别词」本身（肢体/听力/言语/视力），
           // 直接当标签显示只剩「肢体」两个字，看不出是残疾类别；
           // 与「助残专区」筛选器同口径，补上「残疾」。
-          disabilityText: f.disabilityType
+          disabilityText: f.disabilityText || (f.disabilityType
             ? (f.disabilityType.indexOf('残疾') >= 0 ? f.disabilityType : f.disabilityType + '残疾')
-            : '',
+            : ''),
           // 元 + 千分位。原来走 fen2wan 是「平台大盘」口径，落到单个农户头上
           // 就是截图里那个「¥0万」—— 一分都没显示出来的零，最伤信任。
           incomeText: money.groupInt(money.fen2yuan(f.incomeTotal, 0)),
@@ -142,34 +145,6 @@ Page({
       return;
     }
     wx.navigateTo({ url: '/pages/love-donate/index?farmerId=' + this.data.farmerId });
-  },
-
-  /** 农货卡片的「+」：加入购物车（与分类 / 搜索页同一套落库字段） */
-  onGoodsAdd: function (e) {
-    const g = e.detail && e.detail.goods;
-    if (!g || !g.defaultSku) {
-      wx.showToast({ title: '该商品暂不支持快捷加购', icon: 'none' });
-      return;
-    }
-    const sku = g.defaultSku;
-    cart.add(
-      {
-        goodsId: g.goodsId,
-        skuId: sku.skuId,
-        spec: sku.spec,
-        price: sku.price,
-        stock: sku.stock,
-        name: g.name,
-        image: g.mainImage,
-        farmerName: g.farmerName,
-        tag: g.tag,
-        shopId: g.shopId || 0,
-        fulfillTypes: g.fulfillTypes || [],
-      },
-      1
-    );
-    track.track('goods_quick_add', { goodsId: g.goodsId, from: 'farmer_story' }, 'farmer-story');
-    wx.showToast({ title: '已加入购物车', icon: 'none' });
   },
 
   onShareAppMessage: function () {

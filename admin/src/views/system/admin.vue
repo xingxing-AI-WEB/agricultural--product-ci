@@ -10,7 +10,9 @@ import type { MerchantAccountView } from '@/api/types'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import MerchantAccountNotice from '@/components/MerchantAccountNotice.vue'
+import { useUserStore } from '@/store/user'
 
+const user = useUserStore()
 const admins = ref<AdminItem[]>([])
 const roles = ref<RoleItem[]>([])
 const loading = ref(false)
@@ -182,6 +184,41 @@ async function reissue(row: AdminItem): Promise<void> {
   }
 }
 
+async function unlock(row: AdminItem): Promise<void> {
+  try {
+    await storeApiUnlock(row)
+  } catch {
+    // request 层已提示
+  }
+}
+
+async function storeApiUnlock(row: AdminItem): Promise<void> {
+  await systemApi.adminUnlock(row.id)
+  ElMessage.success(`账号「${row.account}」已解锁`)
+  load()
+}
+
+async function resetPassword(row: AdminItem): Promise<void> {
+  try {
+    const { value } = await ElMessageBox.prompt(
+      `为「${row.account}」设置新密码。重置后会同时解除登录锁定。`,
+      '重置账号密码',
+      {
+        inputType: 'password',
+        inputPlaceholder: '至少 8 位，且同时包含字母和数字',
+        inputValidator: (v: string) => /^(?=.*[A-Za-z])(?=.*\d).{8,}$/.test(v || '') ||
+          '密码至少 8 位，且同时包含字母和数字',
+        confirmButtonText: '确认重置',
+      },
+    )
+    await systemApi.adminResetPassword(row.id, value)
+    ElMessage.success('密码已重置，账号锁定已解除')
+    load()
+  } catch (e) {
+    if (e !== 'cancel' && e !== 'close') throw e
+  }
+}
+
 function roleName(code: string): string {
   return roles.value.find((r) => r.roleCode === code)?.roleName ?? code
 }
@@ -235,7 +272,11 @@ onMounted(() => {
         </el-table-column>
         <el-table-column label="状态" min-width="100">
           <template #default="{ row }">
-            <StatusBadge :tone="row.status === 1 ? 'g' : 'n'" :text="row.status === 1 ? '启用' : '停用'" />
+            <StatusBadge
+              :tone="row.status !== 1 ? 'n' : row.locked ? 'r' : 'g'"
+              :text="row.status !== 1 ? '停用' : row.locked ? '登录锁定' : '启用'"
+            />
+            <div v-if="row.failCount > 0" class="form-tip">连续失败 {{ row.failCount }} 次</div>
           </template>
         </el-table-column>
         <el-table-column label="最近登录" min-width="160">
@@ -243,9 +284,11 @@ onMounted(() => {
             <span class="text-muted">{{ row.lastLoginTime ? formatDateTime(row.lastLoginTime) : '—' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" min-width="160" fixed="right">
+        <el-table-column label="操作" min-width="300" fixed="right">
           <template #default="{ row }">
             <el-button v-perm="PERM.ADMIN_SAVE" link type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-button v-if="row.locked" v-perm="PERM.ADMIN_SAVE" link type="warning" @click="unlock(row)">解锁</el-button>
+            <el-button v-if="user.isSuperAdmin" v-perm="PERM.ADMIN_SAVE" link type="danger" @click="resetPassword(row)">重置密码</el-button>
             <el-button
               v-if="row.unactivated"
               v-perm="PERM.ADMIN_SAVE"

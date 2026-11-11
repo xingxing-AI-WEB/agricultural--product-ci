@@ -16,6 +16,17 @@ const { relinkSkus } = require('../hydrate');
 
 let mysql = null;
 let pool = null;
+let snapshotCache = null;
+let snapshotCacheAt = 0;
+let snapshotLoading = null;
+
+const SNAPSHOT_CACHE_MS = Math.max(0, Number(process.env.XZ_SNAPSHOT_CACHE_MS || 1000));
+
+function invalidateSnapshotCache() {
+  snapshotCache = null;
+  snapshotCacheAt = 0;
+  snapshotLoading = null;
+}
 
 function driver() {
   if (!mysql) {
@@ -57,8 +68,13 @@ function bool(v) {
  * 这里给写事务统一加上重试，避免偶发并发把这一个请求打成 500。
  */
 function isRetryable(e) {
-  return !!e && (e.code === 'ER_LOCK_DEADLOCK' || e.code === 'ER_LOCK_WAIT_TIMEOUT' ||
-    /Deadlock|Lock wait timeout/i.test(e.message || ''));
+  return !!e && (
+    ['ER_LOCK_DEADLOCK', 'ER_LOCK_WAIT_TIMEOUT', 'PROTOCOL_CONNECTION_LOST',
+      'ECONNRESET', 'ETIMEDOUT', 'ER_CON_COUNT_ERROR', 'PROTOCOL_SEQUENCE_TIMEOUT']
+      .indexOf(e.code) > -1 ||
+    /Deadlock|Lock wait timeout|connection is in closed state|connection lost|ECONNRESET/i
+      .test(e.message || '')
+  );
 }
 
 function sleep(ms) {
@@ -86,34 +102,142 @@ const SPECS = [
   {
     collection: 'categories', table: 'categories', pk: 'category_key',
     to: function (c) {
-      return { category_key: c.categoryKey, name: c.name, hero_image: c.heroImage || '', sort: c.sort || 0 };
+      return {
+        category_key: c.categoryKey, name: c.name, hero_image: c.heroImage || '',
+        parent_key: c.parentKey || '', nature_code: c.natureCode || '',
+        level: Number(c.level || 1), selectable: c.selectable === false ? 0 : 1,
+        qualification_policy_code: c.qualificationPolicyCode || '',
+        status: c.status === undefined ? 1 : Number(c.status),
+        sort: c.sort || 0,
+      };
     },
     from: function (r) {
-      return { categoryKey: r.category_key, name: r.name, heroImage: r.hero_image, sort: r.sort };
+      return {
+        categoryKey: r.category_key, name: r.name, heroImage: r.hero_image,
+        parentKey: r.parent_key || '', natureCode: r.nature_code || '',
+        level: Number(r.level || 1), selectable: !!r.selectable,
+        qualificationPolicyCode: r.qualification_policy_code || '',
+        status: Number(r.status === undefined ? 1 : r.status), sort: r.sort,
+      };
     },
   },
   {
     collection: 'farmers', table: 'farmers', pk: 'farmer_id',
     to: function (f) {
       return {
-        farmer_id: f.farmerId, name: f.name, region: f.region || '', village: f.village || '',
+        farmer_id: f.farmerId,
+        merchant_key: f.merchantKey || null,
+        // 多租户（2026-11-06）：0 表示未认领，必须写 NULL，否则多个未认领农户会撞唯一键
+        user_id: Number(f.userId || 0) || null,
+        name: f.name, contact_name: f.contactName || '',
+        region: f.region || '',
+        region_json: JSON.stringify(f.regionJson || (Array.isArray(f.region) ? f.region : [])),
+        village: f.village || '',
         region_full: f.regionFull || '', disability_type: f.disabilityType || '',
+        disability_level: Number(f.disabilityLevel || 0),
         business_type: f.businessType || '', cert_status: f.certStatus || 0,
         income_total: f.incomeTotal || 0, phone: f.phone || '',
         id_card_no: f.idCardNo || '', disability_card_no: f.disabilityCardNo || '', story: f.story || '',
         // 故事流视频通道：三列都必须在这里落地，否则 MySQL 下视频地址会被静默丢弃
         video_url: f.videoUrl || '', video_poster: f.videoPoster || '',
         video_duration_sec: Number(f.videoDurationSec) || 0,
+        enroll_code: f.enrollCode || '',
       };
     },
     from: function (r) {
       return {
-        farmerId: r.farmer_id, name: r.name, region: r.region, village: r.village,
-        regionFull: r.region_full, disabilityType: r.disability_type, businessType: r.business_type,
+        farmerId: r.farmer_id, userId: Number(r.user_id || 0) || 0,
+        merchantKey: r.merchant_key || '',
+        name: r.name, contactName: r.contact_name || '',
+        region: r.region, regionJson: parseJson(r.region_json, []), village: r.village,
+        regionFull: r.region_full, disabilityType: r.disability_type,
+        disabilityLevel: Number(r.disability_level || 0),
+        businessType: r.business_type,
         certStatus: r.cert_status, incomeTotal: Number(r.income_total),
         phone: r.phone, idCardNo: r.id_card_no, disabilityCardNo: r.disability_card_no, story: r.story,
         videoUrl: r.video_url || '', videoPoster: r.video_poster || '',
         videoDurationSec: Number(r.video_duration_sec || 0),
+        enrollCode: r.enroll_code || '',
+      };
+    },
+  },
+  {
+    collection: 'farmerQualifications', table: 'farmer_qualifications', pk: 'qualification_id',
+    to: function (q) {
+      return {
+        qualification_id: q.qualificationId, farmer_id: q.farmerId,
+        type_code: q.typeCode || '', certificate_no: q.certificateNo || '',
+        issuer: q.issuer || '', valid_from: q.validFrom || '', valid_to: q.validTo || '',
+        file_name: q.fileName || '', file_url: q.fileUrl || '',
+        status: q.status || 'pending', source: q.source || 'goods',
+        reviewed_by: Number(q.reviewedBy || 0), review_time: q.reviewTime || '',
+        create_time: q.createTime || '', update_time: q.updateTime || '',
+      };
+    },
+    from: function (r) {
+      return {
+        qualificationId: Number(r.qualification_id), farmerId: Number(r.farmer_id),
+        typeCode: r.type_code || '', certificateNo: r.certificate_no || '',
+        issuer: r.issuer || '', validFrom: r.valid_from || '', validTo: r.valid_to || '',
+        fileName: r.file_name || '', fileUrl: r.file_url || '',
+        status: r.status || 'pending', source: r.source || 'goods',
+        reviewedBy: Number(r.reviewed_by || 0), reviewTime: r.review_time || '',
+        createTime: r.create_time || '', updateTime: r.update_time || '',
+      };
+    },
+  },
+  {
+    collection: 'farmerStores', table: 'farmer_stores', pk: 'store_id',
+    to: function (s) {
+      return {
+        store_id: s.storeId, farmer_id: s.farmerId, store_name: s.storeName,
+        logo: s.logo || '', intro: s.intro || '',
+        dispatch_contact_name: s.dispatchContactName || '',
+        dispatch_phone: s.dispatchPhone || '', dispatch_region: s.dispatchRegion || '',
+        dispatch_address: s.dispatchAddress || '', status: s.status || 'active',
+        onboard_time: s.onboardTime || '', create_time: s.createTime || '',
+        update_time: s.updateTime || '',
+      };
+    },
+    from: function (r) {
+      return {
+        storeId: Number(r.store_id), farmerId: Number(r.farmer_id), storeName: r.store_name,
+        logo: r.logo || '', intro: r.intro || '',
+        dispatchContactName: r.dispatch_contact_name || '',
+        dispatchPhone: r.dispatch_phone || '', dispatchRegion: r.dispatch_region || '',
+        dispatchAddress: r.dispatch_address || '', status: r.status || 'active',
+        onboardTime: r.onboard_time || '', createTime: r.create_time || '',
+        updateTime: r.update_time || '',
+      };
+    },
+  },
+  {
+    collection: 'pickupPoints', table: 'pickup_points', pk: 'pickup_point_id',
+    to: function (p) {
+      return {
+        pickup_point_id: p.pickupPointId, store_id: p.storeId, farmer_id: p.farmerId,
+        legacy_shop_id: p.legacyShopId || 0, name: p.name, point_type: p.pointType || 'pickup',
+        contact_name: p.contactName || '', contact_phone: p.contactPhone || '',
+        province: p.province || '', city: p.city || '', district: p.district || '',
+        address: p.address || '', lng: p.lng || 0, lat: p.lat || 0, geo_hash: p.geoHash || '',
+        business_hours: p.businessHours || '', pickup_enabled: p.pickupEnabled ? 1 : 0,
+        status: p.status || 'active', audit_status: p.auditStatus || 'approved',
+        audit_reason: p.auditReason || '', create_time: p.createTime || '',
+        update_time: p.updateTime || '',
+      };
+    },
+    from: function (r) {
+      return {
+        pickupPointId: Number(r.pickup_point_id), storeId: Number(r.store_id),
+        farmerId: Number(r.farmer_id), legacyShopId: Number(r.legacy_shop_id || 0),
+        name: r.name, pointType: r.point_type || 'pickup',
+        contactName: r.contact_name || '', contactPhone: r.contact_phone || '',
+        province: r.province || '', city: r.city || '', district: r.district || '',
+        address: r.address || '', lng: Number(r.lng || 0), lat: Number(r.lat || 0),
+        geoHash: r.geo_hash || '', businessHours: r.business_hours || '',
+        pickupEnabled: !!r.pickup_enabled, status: r.status || 'active',
+        auditStatus: r.audit_status || 'approved', auditReason: r.audit_reason || '',
+        createTime: r.create_time || '', updateTime: r.update_time || '',
       };
     },
   },
@@ -127,7 +251,18 @@ const SPECS = [
         images: JSON.stringify(g.images || []), tags: JSON.stringify(g.tags || []),
         services: JSON.stringify(g.services || []), specs: JSON.stringify(g.specs || []),
         is_charity: g.isCharity ? 1 : 0, is_handmade: g.isHandmade ? 1 : 0,
+        goods_type: Number(g.goodsType || 1),
+        license_type: g.licenseType || '',
+        license_url: g.licenseUrl || '',
+        license_issuer: g.licenseIssuer || '',
+        video_url: g.videoUrl || '',
+        video_poster: g.videoPoster || '',
+        primary_video_id: Number(g.primaryVideoId || 0),
         sold_count: g.soldCount || 0, stock: g.stock || 0, weight_g: g.weightG || 0, status: g.status,
+        offline_reason: g.offlineReason || '', offline_suggestion: g.offlineSuggestion || '',
+        offline_by_admin_id: g.offlineByAdminId || 0, offline_by_name: g.offlineByName || '',
+        offline_time: g.offlineTime || '', review_status: g.reviewStatus || '',
+        review_submit_time: g.reviewSubmitTime || '',
         sort: g.sort || 0, description: g.desc || '',
         // v0.4 社区电商
         shop_id: g.shopId || 0,
@@ -142,7 +277,15 @@ const SPECS = [
         price: Number(r.price), originPrice: Number(r.origin_price), mainImage: r.main_image,
         images: parseJson(r.images, []), tags: parseJson(r.tags, []), services: parseJson(r.services, []),
         specs: parseJson(r.specs, []), isCharity: r.is_charity, isHandmade: r.is_handmade,
+        goodsType: Number(r.goods_type || 1), licenseType: r.license_type || '',
+        licenseUrl: r.license_url || '', licenseIssuer: r.license_issuer || '',
+        videoUrl: r.video_url || '', videoPoster: r.video_poster || '',
+        primaryVideoId: Number(r.primary_video_id || 0),
         soldCount: r.sold_count, soldText: '月销' + r.sold_count, stock: r.stock, weightG: Number(r.weight_g || 0), status: r.status,
+        offlineReason: r.offline_reason || '', offlineSuggestion: r.offline_suggestion || '',
+        offlineByAdminId: Number(r.offline_by_admin_id || 0), offlineByName: r.offline_by_name || '',
+        offlineTime: r.offline_time || '', reviewStatus: r.review_status || '',
+        reviewSubmitTime: r.review_submit_time || '',
         sort: r.sort, desc: r.description || '',
         // v0.4
         shopId: r.shop_id || 0,
@@ -226,6 +369,8 @@ const SPECS = [
         finish_time: o.finishTime === undefined ? null : o.finishTime,
         cancel_time: o.cancelTime === undefined ? null : o.cancelTime,
         total_amount: o.totalAmount || 0, freight_amount: o.freightAmount || 0, pay_amount: o.payAmount || 0,
+        payment_mode: o.paymentMode || '', payment_status: o.paymentStatus || 'unpaid',
+        out_trade_no: o.outTradeNo || '', transaction_id: o.transactionId || '', prepay_id: o.prepayId || '',
         remark: o.remark || '', receiver_name: o.receiverName || '', receiver_phone: o.receiverPhone || '',
         receiver_address: o.receiverAddress || '',
         express: o.express ? JSON.stringify(o.express) : null,
@@ -248,10 +393,14 @@ const SPECS = [
         version: Number(o.version || 0),
         status_before_refund: o.statusBeforeRefund === undefined ? -1 : Number(o.statusBeforeRefund),
         discount_fen: Number(o.discountFen || 0),
+        // 金额构成明细：本期业务未用，但列已在 schema 里；不写会被审计判为“静默丢列”
+        discount_detail: o.discountDetail === undefined ? null : JSON.stringify(o.discountDetail),
+        freight_detail: o.freightDetail === undefined ? null : JSON.stringify(o.freightDetail),
         deduct_fen: Number(o.deductFen || 0),
       };
     },
     from: function (r) {
+      const discountDetail = parseJson(r.discount_detail, null);
       return {
         orderNo: r.order_no, userId: r.user_id, status: r.status, createTime: Number(r.create_time),
         payTime: r.pay_time === null ? null : Number(r.pay_time),
@@ -260,7 +409,10 @@ const SPECS = [
         finishTime: r.finish_time === null ? null : Number(r.finish_time),
         cancelTime: r.cancel_time === null ? null : Number(r.cancel_time),
         totalAmount: Number(r.total_amount), freightAmount: Number(r.freight_amount),
-        payAmount: Number(r.pay_amount), remark: r.remark, receiverName: r.receiver_name,
+        payAmount: Number(r.pay_amount), paymentMode: r.payment_mode || '',
+        paymentStatus: r.payment_status || 'unpaid',
+        outTradeNo: r.out_trade_no || '', transactionId: r.transaction_id || '', prepayId: r.prepay_id || '',
+        remark: r.remark, receiverName: r.receiver_name,
         receiverPhone: r.receiver_phone, receiverAddress: r.receiver_address,
         express: parseJson(r.express, null), refund: parseJson(r.refund, null),
         urgeCount: r.urge_count, urgeTimes: parseJson(r.urge_times, []),
@@ -276,6 +428,11 @@ const SPECS = [
         statusBeforeRefund: r.status_before_refund === undefined || r.status_before_refund === null
           ? -1 : Number(r.status_before_refund),
         discountFen: Number(r.discount_fen || 0),
+        discountDetail: discountDetail,
+        loveDeductFen: Number(discountDetail && discountDetail.loveDeductFen || 0),
+        loveDeductLove: Number(discountDetail && discountDetail.loveDeductLove || 0),
+        loveDeductRate: Number(discountDetail && discountDetail.loveDeductRate || 0),
+        freightDetail: parseJson(r.freight_detail, null),
         deductFen: Number(r.deduct_fen || 0),
         // 乐观锁：读到的版本号，写回时做 CAS 比对（见 writeEntity）。新单无此字段 → 直插
         _versionLoaded: Number(r.version || 0),
@@ -305,17 +462,89 @@ const SPECS = [
     ],
   },
   {
+    collection: 'paymentTransactions', table: 'payment_transactions', pk: 'id',
+    to: function (p) {
+      return {
+        order_no: p.orderNo, provider: p.provider || 'mock', provider_mode: p.providerMode || 'mock',
+        sub_mchid: p.subMchid || '',
+        out_trade_no: p.outTradeNo, transaction_id: p.transactionId || '', prepay_id: p.prepayId || '',
+        amount_fen: p.amountFen || 0, payer_openid: p.payerOpenid || '',
+        status: p.status || 'pending', callback_event_id: p.callbackEventId || '',
+        success_time: p.successTime || null, raw: p.raw ? JSON.stringify(p.raw) : null,
+        create_time: p.createTime || Date.now(), update_time: p.updateTime || Date.now(),
+      };
+    },
+    from: function (r) {
+      return {
+        id: Number(r.id), orderNo: r.order_no, provider: r.provider, providerMode: r.provider_mode,
+        subMchid: r.sub_mchid || '',
+        outTradeNo: r.out_trade_no, transactionId: r.transaction_id || '', prepayId: r.prepay_id || '',
+        amountFen: Number(r.amount_fen), payerOpenid: r.payer_openid || '',
+        status: r.status, callbackEventId: r.callback_event_id || '',
+        successTime: r.success_time === null ? null : Number(r.success_time),
+        raw: parseJson(r.raw, null), createTime: Number(r.create_time), updateTime: Number(r.update_time),
+      };
+    },
+  },
+  {
+    collection: 'paymentNotifyEvents', table: 'payment_notify_events', pk: 'event_id',
+    to: function (e) {
+      return {
+        event_id: e.eventId, provider: e.provider || 'mock', event_type: e.eventType || 'payment.success',
+        order_no: e.orderNo || '', transaction_id: e.transactionId || '', amount_fen: e.amountFen || 0,
+        payload: e.payload ? JSON.stringify(e.payload) : null, status: e.status || 'processed',
+        message: e.message || '', create_time: e.createTime || Date.now(),
+        process_time: e.processTime || Date.now(),
+      };
+    },
+    from: function (r) {
+      return {
+        eventId: r.event_id, provider: r.provider, eventType: r.event_type,
+        orderNo: r.order_no, transactionId: r.transaction_id, amountFen: Number(r.amount_fen),
+        payload: parseJson(r.payload, null), status: r.status, message: r.message,
+        createTime: Number(r.create_time), processTime: Number(r.process_time),
+      };
+    },
+  },
+  {
+    collection: 'refundTransactions', table: 'refund_transactions', pk: 'id',
+    to: function (r0) {
+      return {
+        refund_no: r0.refundNo, out_refund_no: r0.outRefundNo, order_no: r0.orderNo,
+        out_trade_no: r0.outTradeNo || '', transaction_id: r0.transactionId || '',
+        amount_fen: r0.amountFen || 0, status: r0.status || 'pending_audit',
+        reason: r0.reason || '', channel_refund_id: r0.channelRefundId || '',
+        notify_event_id: r0.notifyEventId || '',
+        state_history: r0.stateHistory ? JSON.stringify(r0.stateHistory) : null,
+        success_time: r0.successTime || null,
+        create_time: r0.createTime || Date.now(), update_time: r0.updateTime || Date.now(),
+      };
+    },
+    from: function (r) {
+      return {
+        id: Number(r.id), refundNo: r.refund_no, outRefundNo: r.out_refund_no, orderNo: r.order_no,
+        outTradeNo: r.out_trade_no || '', transactionId: r.transaction_id || '',
+        amountFen: Number(r.amount_fen), status: r.status, reason: r.reason,
+        channelRefundId: r.channel_refund_id || '', notifyEventId: r.notify_event_id || '',
+        stateHistory: parseJson(r.state_history, []), successTime: r.success_time === null ? null : Number(r.success_time),
+        createTime: Number(r.create_time), updateTime: Number(r.update_time),
+      };
+    },
+  },
+  {
     collection: 'messages', table: 'messages', pk: 'msg_id',
     to: function (m) {
       return {
         msg_id: m.msgId, user_id: m.userId, type: m.type, title: m.title,
         content: m.content, time: m.time, read_flag: m.read ? 1 : 0,
+        goods_id: Number(m.goodsId || 0),
       };
     },
     from: function (r) {
       return {
         msgId: r.msg_id, userId: r.user_id, type: r.type, title: r.title,
         content: r.content, time: r.time, read: !!r.read_flag,
+        goodsId: Number(r.goods_id || 0),
       };
     },
   },
@@ -373,6 +602,45 @@ const SPECS = [
     },
   },
   {
+    collection: 'charityProjects', table: 'charity_projects', pk: 'project_id',
+    to: function (p) {
+      return {
+        project_id: p.projectId || 1,
+        title: p.title || '',
+        sub_title: p.subTitle || '',
+        cover: p.cover || '',
+        intro: p.intro || '',
+        goal_fen: Number(p.goalFen || 0),
+        outcomes: JSON.stringify(p.outcomes || []),
+        updates: JSON.stringify(p.updates || []),
+        status: Number(p.status === undefined ? 1 : p.status),
+        recommended: p.recommended ? 1 : 0,
+        sort: Number(p.sort || 0),
+        start_time: p.startTime || '',
+        end_time: p.endTime || '',
+        update_time: p.updateTime || '',
+      };
+    },
+    from: function (r) {
+      return {
+        projectId: Number(r.project_id),
+        title: r.title || '',
+        subTitle: r.sub_title || '',
+        cover: r.cover || '',
+        intro: r.intro || '',
+        goalFen: Number(r.goal_fen || 0),
+        outcomes: parseJson(r.outcomes, []),
+        updates: parseJson(r.updates, []),
+        status: Number(r.status === undefined || r.status === null ? 1 : r.status),
+        recommended: Number(r.recommended) === 1,
+        sort: Number(r.sort || 0),
+        startTime: r.start_time || '',
+        endTime: r.end_time || '',
+        updateTime: r.update_time || '',
+      };
+    },
+  },
+  {
     collection: 'farmerMaterials', table: 'farmer_cert_records', pk: 'farmer_id',
     to: function (m) {
       return {
@@ -395,14 +663,18 @@ const SPECS = [
       return {
         income_id: r0.incomeId, farmer_id: r0.farmerId, order_no: r0.orderNo, date: r0.date,
         goods_name: r0.goodsName, spec: r0.spec, qty: r0.qty, amount_fen: r0.amountFen,
-        income_fen: r0.incomeFen, settle_status: r0.settleStatus, settle_date: r0.settleDate || '',
+        income_fen: r0.incomeFen, entry_type: r0.entryType || 'income',
+        refund_no: r0.refundNo || '', original_income_id: r0.originalIncomeId || 0,
+        settle_status: r0.settleStatus, settle_date: r0.settleDate || '',
       };
     },
     from: function (r) {
       return {
         incomeId: r.income_id, farmerId: r.farmer_id, orderNo: r.order_no, date: r.date,
         goodsName: r.goods_name, spec: r.spec, qty: r.qty, amountFen: Number(r.amount_fen),
-        incomeFen: Number(r.income_fen), settleStatus: r.settle_status, settleDate: r.settle_date,
+        incomeFen: Number(r.income_fen), entryType: r.entry_type || 'income',
+        refundNo: r.refund_no || '', originalIncomeId: Number(r.original_income_id || 0),
+        settleStatus: r.settle_status, settleDate: r.settle_date,
       };
     },
   },
@@ -522,10 +794,11 @@ const SPECS = [
         name: s.name, owner_user_id: s.ownerUserId || 0, shop_type: s.shopType || 1,
         // 商家后台归属账号（此前漏了映射，开通的账号在 MySQL 下静默丢失）
         owner_admin_id: s.ownerAdminId || 0,
+        wechat_sub_mchid: s.wechatSubMchid || '',
         logo: s.logo || '', cover: JSON.stringify(s.cover || []), intro: s.intro || '', phone: s.phone || '',
         province: s.province || '', city: s.city || '', district: s.district || '', address: s.address || '',
         lng: s.lng || 0, lat: s.lat || 0, geo_hash: s.geoHash || '',
-        delivery_enabled: s.deliveryEnabled === false ? 0 : 1,
+        delivery_enabled: s.deliveryEnabled === false || Number(s.deliveryEnabled) === 0 ? 0 : 1,
         delivery_fee_fen: s.deliveryFeeFen || BIZ.fulfill.deliveryFeeFen,
         free_delivery_fen: s.freeDeliveryFen || BIZ.fulfill.freeDeliveryFen,
         min_order_fen: s.minOrderFen || BIZ.fulfill.minOrderFen,
@@ -547,6 +820,7 @@ const SPECS = [
         farmerId: r.farmer_id === null || r.farmer_id === undefined ? null : Number(r.farmer_id),
         name: r.name, ownerUserId: r.owner_user_id, shopType: r.shop_type,
         ownerAdminId: Number(r.owner_admin_id || 0),
+        wechatSubMchid: r.wechat_sub_mchid || '',
         logo: r.logo, cover: parseJson(r.cover, []), intro: r.intro, phone: r.phone,
         province: r.province, city: r.city, district: r.district, address: r.address,
         lng: Number(r.lng), lat: Number(r.lat), geoHash: r.geo_hash,
@@ -570,6 +844,8 @@ const SPECS = [
         id: t.id, name: t.name || '',
         base_fee_fen: t.baseFeeFen || 0, free_threshold_fen: t.freeThresholdFen || 0,
         min_order_fen: t.minOrderFen || 0,
+        packaging_weight_g: t.packagingWeightG || 0,
+        region_rules: JSON.stringify(t.regionRules || []),
         weight_billing: t.weightBilling ? 1 : 0,
         first_weight_g: t.firstWeightG || 1000,
         extra_weight_fee_fen: t.extraWeightFeeFen || 0,
@@ -584,6 +860,8 @@ const SPECS = [
         id: Number(r.id), name: r.name,
         baseFeeFen: Number(r.base_fee_fen), freeThresholdFen: Number(r.free_threshold_fen),
         minOrderFen: Number(r.min_order_fen),
+        packagingWeightG: Number(r.packaging_weight_g || 0),
+        regionRules: parseJson(r.region_rules, []),
         weightBilling: !!r.weight_billing,
         firstWeightG: Number(r.first_weight_g || 1000),
         extraWeightFeeFen: Number(r.extra_weight_fee_fen || 0),
@@ -679,27 +957,42 @@ const SPECS = [
     collection: 'merchantSettlements', table: 'merchant_settlements', pk: 'settlement_no',
     to: function (m) {
       return {
-        settlement_no: m.settlementNo, shop_id: m.shopId, shop_name: m.shopName || '',
+        settlement_no: m.settlementNo, order_no: m.orderNo || '',
+        shop_id: m.shopId, shop_name: m.shopName || '',
         period_start: m.periodStart || '', period_end: m.periodEnd || '',
         order_count: m.orderCount || 0, gmv_fen: m.gmvFen || 0,
+        freight_fen: m.freightFen || 0,
         platform_fee_fen: m.platformFeeFen || 0, dist_fee_fen: m.distFeeFen || 0,
         agent_fee_fen: m.agentFeeFen || 0, deduct_debt_fen: m.deductDebtFen || 0,
         actual_fen: m.actualFen || 0, pay_channel: m.payChannel || 'pending',
+        source_type: m.sourceType || 'income', reverse_of: m.reverseOf || '',
         status: m.status === undefined ? 0 : m.status,
+        confirm_operator_id: Number(m.confirmOperatorId || 0),
+        confirm_time: m.confirmTime || '',
+        pay_operator_id: Number(m.payOperatorId || 0),
+        paid_time: m.paidTime || '',
         voucher_url: m.voucherUrl || '', remark: m.remark || '',
+        state_history: JSON.stringify(m.stateHistory || []),
         operator_id: m.operatorId || null, settle_time: m.settleTime || '',
         create_time: m.createTime || '',
       };
     },
     from: function (r) {
       return {
-        settlementNo: r.settlement_no, shopId: r.shop_id, shopName: r.shop_name,
+        settlementNo: r.settlement_no, orderNo: r.order_no || '',
+        shopId: r.shop_id, shopName: r.shop_name,
         periodStart: r.period_start, periodEnd: r.period_end,
         orderCount: r.order_count, gmvFen: Number(r.gmv_fen),
+        freightFen: Number(r.freight_fen || 0),
         platformFeeFen: Number(r.platform_fee_fen), distFeeFen: Number(r.dist_fee_fen),
         agentFeeFen: Number(r.agent_fee_fen), deductDebtFen: Number(r.deduct_debt_fen),
         actualFen: Number(r.actual_fen), payChannel: r.pay_channel,
-        status: r.status, voucherUrl: r.voucher_url, remark: r.remark,
+        sourceType: r.source_type || 'income', reverseOf: r.reverse_of || '',
+        status: r.status,
+        confirmOperatorId: Number(r.confirm_operator_id || 0), confirmTime: r.confirm_time || '',
+        payOperatorId: Number(r.pay_operator_id || 0), paidTime: r.paid_time || '',
+        voucherUrl: r.voucher_url, remark: r.remark,
+        stateHistory: parseJson(r.state_history, []),
         operatorId: r.operator_id, settleTime: r.settle_time, createTime: r.create_time,
       };
     },
@@ -786,6 +1079,7 @@ const SPECS = [
       };
     },
     from: function (r) {
+      const lines = parseJson(r.lines_json, []);
       return {
         orderNo: r.order_no, userId: r.user_id, shopId: r.shop_id,
         amountFen: Number(r.amount_fen), freightFen: Number(r.freight_fen),
@@ -795,6 +1089,9 @@ const SPECS = [
         promoterFen: nullOr(r.promoter_fen),
         poolFen: nullOr(r.pool_fen),
         subsidyFen: Number(r.subsidy_fen),
+        loveSubsidyFen: lines.reduce(function (sum, line) {
+          return sum + Number(line.loveDeductFen || 0);
+        }, 0),
         selfBuy: !!r.self_buy,
         settleDays: nullOr(r.settle_days),
         loveRate: nullOr(r.love_rate),
@@ -803,7 +1100,7 @@ const SPECS = [
         settleTime: r.settle_time || '',
         recalcAt: r.recalc_at || '',
         chain: parseJson(r.chain_json, []),
-        lines: parseJson(r.lines_json, []),
+        lines: lines,
         createTime: r.create_time, updateTime: r.update_time,
       };
     },
@@ -870,6 +1167,73 @@ const SPECS = [
     },
   },
   {
+    collection: 'storyVideos', table: 'story_videos', pk: 'story_video_id',
+    to: function (v) {
+      return {
+        story_video_id: v.storyVideoId,
+        farmer_id: Number(v.farmerId || 0),
+        shop_id: Number(v.shopId || 0),
+        goods_id: Number(v.goodsId || 0),
+        primary_goods_id: Number(v.primaryGoodsId || v.goodsId || 0),
+        scope_type: v.scopeType || 'farmer_story',
+        display_name: v.displayName || '',
+        title: v.title || '',
+        description: v.description || '',
+        source_name: v.sourceName || '',
+        source_url: v.sourceUrl || '',
+        video_url: v.videoUrl || '',
+        poster_url: v.posterUrl || '',
+        duration_sec: Number(v.durationSec || 0),
+        width: Number(v.width || 0),
+        height: Number(v.height || 0),
+        bytes: Number(v.bytes || 0),
+        status: v.status || 'uploaded',
+        enabled: v.enabled ? 1 : 0,
+        sort: Number(v.sort || 0),
+        error_message: v.errorMessage || '',
+        attempt_count: Number(v.attemptCount || 0),
+        lease_until: Number(v.leaseUntil || 0),
+        upload_admin_id: Number(v.uploadAdminId || 0),
+        upload_admin_name: v.uploadAdminName || '',
+        publish_time: Number(v.publishTime || 0),
+        create_time: v.createTime || '',
+        update_time: v.updateTime || '',
+      };
+    },
+    from: function (r) {
+      return {
+        storyVideoId: Number(r.story_video_id),
+        farmerId: Number(r.farmer_id || 0),
+        shopId: Number(r.shop_id || 0),
+        goodsId: Number(r.goods_id || 0),
+        primaryGoodsId: Number(r.primary_goods_id || r.goods_id || 0),
+        scopeType: r.scope_type || 'farmer_story',
+        displayName: r.display_name || '',
+        title: r.title || '',
+        description: r.description || '',
+        sourceName: r.source_name || '',
+        sourceUrl: r.source_url || '',
+        videoUrl: r.video_url || '',
+        posterUrl: r.poster_url || '',
+        durationSec: Number(r.duration_sec || 0),
+        width: Number(r.width || 0),
+        height: Number(r.height || 0),
+        bytes: Number(r.bytes || 0),
+        status: r.status || 'uploaded',
+        enabled: !!r.enabled,
+        sort: Number(r.sort || 0),
+        errorMessage: r.error_message || '',
+        attemptCount: Number(r.attempt_count || 0),
+        leaseUntil: Number(r.lease_until || 0),
+        uploadAdminId: Number(r.upload_admin_id || 0),
+        uploadAdminName: r.upload_admin_name || '',
+        publishTime: Number(r.publish_time || 0),
+        createTime: r.create_time || '',
+        updateTime: r.update_time || '',
+      };
+    },
+  },
+  {
     // ---- 内容与荣誉（E 批次，2026-10-28）----
     collection: 'exposures', table: 'exposures', pk: 'id',
       to: function (x) {
@@ -882,7 +1246,11 @@ const SPECS = [
           create_time: x.createTime || '', update_time: x.updateTime || '',
           farmer_id: x.farmerId || 0, shop_name: x.shopName || '',
           slot: x.slot || 0, order_no: x.orderNo || '', cycle: x.cycle || '',
-          amount_fen: x.amountFen || 0, status: x.status === undefined ? 2 : Number(x.status),
+          amount_fen: x.amountFen || 0,
+          pay_type: Number(x.payType || 1), love_cost: Number(x.loveCost || 0),
+          love_paid_welfare: Number(x.lovePaidWelfare || 0),
+          love_paid_cash: Number(x.lovePaidCash || 0),
+          status: x.status === undefined ? 2 : Number(x.status),
           pay_time: x.payTime || 0, audit_time: x.auditTime || 0,
           audit_note: x.auditNote || '', ad: x.ad ? 1 : 0,
         };
@@ -898,6 +1266,9 @@ const SPECS = [
           farmerId: Number(r.farmer_id || 0), shopName: r.shop_name || '',
           slot: Number(r.slot || 0), orderNo: r.order_no || '', cycle: r.cycle || '',
           amountFen: Number(r.amount_fen || 0),
+          payType: Number(r.pay_type || 1), loveCost: Number(r.love_cost || 0),
+          lovePaidWelfare: Number(r.love_paid_welfare || 0),
+          lovePaidCash: Number(r.love_paid_cash || 0),
           status: r.status === undefined || r.status === null ? 2 : Number(r.status),
           payTime: Number(r.pay_time || 0), auditTime: Number(r.audit_time || 0),
           auditNote: r.audit_note || '', ad: !!r.ad,
@@ -959,18 +1330,27 @@ const SPECS = [
       to: function (x) {
         return {
           id: x.id, donation_no: x.donationNo || '', user_id: x.userId || 0,
-          love_amount: x.loveAmount || 0, amount_fen: x.amountFen || 0,
+          love_amount: x.loveAmount || 0,
+          gift_love: x.giftLove || 0, cash_love: x.cashLove || 0,
+          amount_fen: x.amountFen || 0,
           platform_fen: x.platformFen || 0, merchant_fen: x.merchantFen || 0,
+          merchant_gift_fen: x.merchantGiftFen || 0, merchant_cash_fen: x.merchantCashFen || 0,
           love_rate: x.loveRate || 0, target_farmer_id: x.targetFarmerId || 0,
+          target_project_id: x.targetProjectId || 0,
           create_time: x.createTime || '',
         };
       },
       from: function (r) {
         return {
           id: Number(r.id), donationNo: r.donation_no, userId: Number(r.user_id),
-          loveAmount: Number(r.love_amount), amountFen: Number(r.amount_fen),
+          loveAmount: Number(r.love_amount),
+          giftLove: Number(r.gift_love || 0), cashLove: Number(r.cash_love || 0),
+          amountFen: Number(r.amount_fen),
           platformFen: Number(r.platform_fen), merchantFen: Number(r.merchant_fen),
+          merchantGiftFen: Number(r.merchant_gift_fen || 0),
+          merchantCashFen: Number(r.merchant_cash_fen || 0),
           loveRate: Number(r.love_rate), targetFarmerId: Number(r.target_farmer_id),
+          targetProjectId: Number(r.target_project_id || 0),
           createTime: r.create_time,
         };
       },
@@ -1081,6 +1461,7 @@ const SPECS = [
         id: t.id, user_id: t.user_id === undefined ? t.userId : t.user_id,
         type: t.type || '', type_text: t.typeText || '',
         direction: t.direction || 1, direction_text: t.directionText || '',
+        bucket: t.bucket || '',
         amount: t.amount || 0, balance_after: t.balanceAfter || 0,
         base_fen: t.baseFen || 0, love_rate: t.loveRate || 0,
         ref_no: t.refNo || '', remark: t.remark || '',
@@ -1092,6 +1473,7 @@ const SPECS = [
         id: Number(r.id), userId: Number(r.user_id),
         type: r.type, typeText: r.type_text,
         direction: Number(r.direction), directionText: r.direction_text,
+        bucket: r.bucket || '',
         amount: Number(r.amount), balanceAfter: Number(r.balance_after),
         baseFen: Number(r.base_fen), loveRate: Number(r.love_rate),
         refNo: r.ref_no, remark: r.remark, createTime: r.create_time,
@@ -1138,6 +1520,44 @@ const SPECS = [
       };
     },
   },
+  {
+    collection: 'storyVideoGoods', table: 'story_video_goods',
+    pk: 'id',
+    to: function (link) {
+      return {
+        id: link.id,
+        story_video_id: link.storyVideoId, goods_id: link.goodsId,
+        relation_type: link.relationType || 'related', sort: Number(link.sort || 0),
+        create_time: link.createTime || '',
+      };
+    },
+    from: function (r) {
+      return {
+        id: Number(r.id),
+        storyVideoId: Number(r.story_video_id), goodsId: Number(r.goods_id),
+        relationType: r.relation_type || 'related', sort: Number(r.sort || 0),
+        createTime: r.create_time || '',
+      };
+    },
+  },
+  {
+    collection: 'goodsQualificationBindings', table: 'goods_qualification_bindings',
+    pk: 'id',
+    to: function (link) {
+      return {
+        id: link.id,
+        goods_id: link.goodsId, qualification_id: link.qualificationId,
+        source_type: link.sourceType || 'farmer', create_time: link.createTime || '',
+      };
+    },
+    from: function (r) {
+      return {
+        id: Number(r.id),
+        goodsId: Number(r.goods_id), qualificationId: Number(r.qualification_id),
+        sourceType: r.source_type || 'farmer', createTime: r.create_time || '',
+      };
+    },
+  },
 ];
 
 const BY_COLLECTION = {};
@@ -1153,6 +1573,7 @@ const SINGLE_SPECS = {
         user_id: f.userId || 1, farmer_id: f.farmerId, name: f.name || '',
         contact_name: f.contactName || '', phone: f.phone || '', region: JSON.stringify(f.region || []),
         region_text: f.regionText || '', disability_type: f.disabilityType || '',
+        disability_level: Number(f.disabilityLevel || 0),
         manage_type: f.manageType || '', cert_status: f.certStatus,
         submit_time: f.submitTime || 0, cert_time: f.certTime || 0,
         reject_reason: f.rejectReason || '', material_deleted: f.materialDeleted ? 1 : 0,
@@ -1163,7 +1584,8 @@ const SINGLE_SPECS = {
       return {
         userId: r.user_id, farmerId: r.farmer_id, name: r.name, contactName: r.contact_name,
         phone: r.phone, region: parseJson(r.region, []), regionText: r.region_text,
-        disabilityType: r.disability_type, manageType: r.manage_type, certStatus: r.cert_status,
+        disabilityType: r.disability_type, disabilityLevel: Number(r.disability_level || 0),
+        manageType: r.manage_type, certStatus: r.cert_status,
         submitTime: Number(r.submit_time), certTime: Number(r.cert_time),
         rejectReason: r.reject_reason, materialDeleted: !!r.material_deleted,
         materials: parseJson(r.materials, []),
@@ -1174,10 +1596,15 @@ const SINGLE_SPECS = {
 
 // ------------------------------------------------------------------ 读作用域
 
-async function readScope() {
+async function buildSnapshotTemplate() {
+  return withRetry(buildSnapshotTemplateOnce, 3);
+}
+
+async function buildSnapshotTemplateOnce() {
   const seed = buildSeed();
   const d = Object.assign({}, seed);
   const conn = await getPool().getConnection();
+  let healthy = false;
   try {
     for (let i = 0; i < SPECS.length; i++) {
       const spec = SPECS[i];
@@ -1185,8 +1612,8 @@ async function readScope() {
       d[spec.collection] = rows.map(spec.from);
     }
 
-    // users 集合由上方 SPECS 循环读入（多用户改造 A3，原 LIMIT 1 单实体读法已退役）
-    d.users = d.users && d.users.length ? d.users : seed.users;
+    // 空表就是空集合；不能再回填演示账号，否则“清空用户”在 MySQL 下会复活。
+    d.users = Array.isArray(d.users) ? d.users : [];
     const [profileRows] = await conn.query('SELECT * FROM `farmer_profiles` LIMIT 1');
     d.farmerSelf = profileRows.length ? SINGLE_SPECS.farmerSelf.from(profileRows[0]) : seed.farmerSelf;
 
@@ -1214,7 +1641,7 @@ async function readScope() {
       (itemsByOrder[r.order_no] = itemsByOrder[r.order_no] || []).push({
         goodsId: r.goods_id, skuId: r.sku_id, goodsName: r.goods_name, spec: r.spec, image: r.image,
         price: Number(r.price), qty: r.qty, farmerId: r.farmer_id, farmerName: r.farmer_name,
-        farmerIncome: Number(r.farmer_income),
+        farmerIncome: Number(r.farmer_income), shopId: Number(r.shop_id || 0),
       });
     });
     d.orders.forEach(function (o) { o.items = itemsByOrder[o.orderNo] || []; });
@@ -1232,14 +1659,49 @@ async function readScope() {
     d.materialLogs = [];
     d.trackEvents = [];
 
-    const tracker = trackSnapshot(d);
-    // 根对象也包一层：拦截 `d.addresses = d.addresses.filter(...)` 这类整体替换，
-    // 否则 MySQL 驱动「只写脏实体」会漏掉删除（删地址/删购物车条目不落库）
-    const root = wrapSnapshot(d, tracker);
-    return { data: root, tracker: tracker, commit: function () { return commitScope(d, tracker); } };
+    healthy = true;
+    return d;
   } finally {
-    conn.release();
+    // KeepAlive 仍可能碰到服务端主动断开的空闲连接：错误连接必须销毁，
+    // release 回池只会让下一个请求继续命中同一个 closed state。
+    if (healthy) conn.release();
+    else conn.destroy();
   }
+}
+
+async function getSnapshotTemplate(useCache) {
+  const now = Date.now();
+  if (useCache && snapshotCache && now - snapshotCacheAt <= SNAPSHOT_CACHE_MS) {
+    return snapshotCache;
+  }
+  if (useCache && snapshotLoading) return snapshotLoading;
+
+  const loading = buildSnapshotTemplate().then(function (template) {
+    snapshotCache = template;
+    snapshotCacheAt = Date.now();
+    snapshotLoading = null;
+    return template;
+  }).catch(function (error) {
+    snapshotLoading = null;
+    throw error;
+  });
+  if (useCache) snapshotLoading = loading;
+  return loading;
+}
+
+async function readScope(options) {
+  const useCache = SNAPSHOT_CACHE_MS > 0 && (!options || options.cache !== false);
+  const template = await getSnapshotTemplate(useCache);
+  // 模板只读；每个请求克隆后再挂变更代理，避免并发请求共享可变对象。
+  const d = typeof structuredClone === 'function'
+    ? structuredClone(template)
+    : JSON.parse(JSON.stringify(template));
+  d.auditLogs = [];
+  d.materialLogs = [];
+  d.trackEvents = [];
+  const tracker = trackSnapshot(d);
+  const root = wrapSnapshot(d, tracker);
+  return { data: root, tracker: tracker, commit: function () { return commitScope(d, tracker); } };
 }
 
 // ------------------------------------------------------------------ 写回
@@ -1320,6 +1782,7 @@ async function commitScope(d, tracker) {
 
 async function commitOnce(d, tracker) {
   const conn = await getPool().getConnection();
+  let healthy = false;
   try {
     await conn.beginTransaction();
 
@@ -1435,7 +1898,9 @@ async function commitOnce(d, tracker) {
     }
 
     await conn.commit();
+    healthy = true;
     tracker.reset();
+    invalidateSnapshotCache();
   } catch (e) {
     try {
       await conn.rollback();
@@ -1456,7 +1921,8 @@ async function commitOnce(d, tracker) {
     }
     throw e;
   } finally {
-    conn.release();
+    if (healthy) conn.release();
+    else conn.destroy();
   }
 }
 
@@ -1465,6 +1931,48 @@ async function commitOnce(d, tracker) {
 async function query(sql, params) {
   const [rows] = await getPool().query(sql, params || []);
   return rows;
+}
+
+async function countMerchantViewsToday(farmerId, goodsIds, startTs, endTs) {
+  const ids = (goodsIds || [])
+    .map(function (id) { return Number(id) || 0; })
+    .filter(function (id) { return id > 0; });
+  const conditions = [
+    "(`event` IN ('page_view','store_view') AND " +
+    "CAST(JSON_UNQUOTE(JSON_EXTRACT(`params`, '$.farmerId')) AS UNSIGNED) = ?)",
+  ];
+  if (ids.length) {
+    conditions.push(
+      "(`event` = 'goods_detail_view' AND " +
+      "CAST(JSON_UNQUOTE(JSON_EXTRACT(`params`, '$.goodsId')) AS UNSIGNED) IN (" +
+      ids.map(function () { return '?'; }).join(',') + '))'
+    );
+  }
+  const rows = await query(
+    'SELECT COUNT(*) AS n FROM `track_events` WHERE `ts` >= ? AND `ts` < ? AND (' +
+    conditions.join(' OR ') + ')',
+    [Number(startTs), Number(endTs), Number(farmerId || 0)].concat(ids)
+  );
+  return Number(rows && rows[0] && rows[0].n || 0);
+}
+
+async function listUserTrackEvents(userId, events, startTs, limit) {
+  const names = (events || []).map(String).filter(Boolean);
+  if (!names.length) return [];
+  const rows = await query(
+    'SELECT `event`,`params`,`ts` FROM `track_events` WHERE `user_id` = ? AND `ts` >= ? ' +
+    'AND `event` IN (' + names.map(function () { return '?'; }).join(',') + ') ' +
+    'ORDER BY `ts` DESC LIMIT ?',
+    [Number(userId || 0), Number(startTs || 0)].concat(names)
+      .concat([Math.max(1, Math.min(1000, Number(limit) || 200))])
+  );
+  return rows.map(function (row) {
+    return {
+      event: row.event,
+      params: typeof row.params === 'string' ? JSON.parse(row.params || '{}') : (row.params || {}),
+      ts: Number(row.ts || 0),
+    };
+  });
 }
 
 /** 分页查询 + 总数（审计日志等大表专用） */
@@ -1552,7 +2060,10 @@ async function listMaterialLogs(q) {
 // ------------------------------------------------------------------ 生命周期
 
 async function init() {
+  await ensureDomainTables();
   await ensureColumns();
+  await ensureColumnTypes();
+  await ensureIndexes();
   try {
     const rows = await query(
       'SELECT COUNT(*) AS n FROM information_schema.`tables` WHERE `table_schema` = ?',
@@ -1567,7 +2078,24 @@ async function init() {
       config.mysql.database + '）：' + (e && e.message) +
       '\n  处理方式：① 在 server/.env 配置正确的 DB_USER / DB_PASSWORD；② 或先用 DB_DRIVER=json 走文件存储。');
   }
+  await ensureBuiltInPermissions();
   return true;
+}
+
+/**
+ * 内置角色的新权限属于数据迁移，不需要改表结构。
+ * 老库只跑 --schema-only 时不会重灌 seed，因此这里幂等补上；
+ * INSERT IGNORE 不会覆盖运营已手工撤回的自定义权限，只补内置角色缺的基线项。
+ */
+async function ensureBuiltInPermissions() {
+  try {
+    await query(
+      'INSERT IGNORE INTO `role_permissions` (`role_code`, `permission`) VALUES (?, ?)',
+      ['OPERATOR', 'farmer:farmer:save']
+    );
+  } catch (e) {
+    if (!e || Number(e.errno) !== 1146) throw e;
+  }
 }
 
 /**
@@ -1579,6 +2107,60 @@ async function init() {
  * 每新增一列，这里都要登记一次（新装用户走 schema.sql，老库走这里）。
  */
 const COLUMN_MIGRATIONS = [
+  {
+    // 2026-11-06：merchantSettlements 改为唯一新主账，补齐确认/打款/结清证据链。
+    table: 'merchant_settlements',
+    columns: [
+      { name: 'order_no', ddl: "ADD COLUMN `order_no` VARCHAR(32) NOT NULL DEFAULT ''" },
+      { name: 'source_type', ddl: "ADD COLUMN `source_type` VARCHAR(24) NOT NULL DEFAULT 'income'" },
+      { name: 'reverse_of', ddl: "ADD COLUMN `reverse_of` VARCHAR(32) NOT NULL DEFAULT ''" },
+      { name: 'confirm_operator_id', ddl: 'ADD COLUMN `confirm_operator_id` INT NOT NULL DEFAULT 0' },
+      { name: 'confirm_time', ddl: "ADD COLUMN `confirm_time` VARCHAR(32) NOT NULL DEFAULT ''" },
+      { name: 'pay_operator_id', ddl: 'ADD COLUMN `pay_operator_id` INT NOT NULL DEFAULT 0' },
+      { name: 'paid_time', ddl: "ADD COLUMN `paid_time` VARCHAR(32) NOT NULL DEFAULT ''" },
+      { name: 'state_history', ddl: 'ADD COLUMN `state_history` JSON NULL' },
+      { name: 'freight_fen', ddl: 'ADD COLUMN `freight_fen` BIGINT NOT NULL DEFAULT 0' },
+    ],
+  },
+  {
+    table: 'payment_transactions',
+    columns: [
+      { name: 'sub_mchid', ddl: "ADD COLUMN `sub_mchid` VARCHAR(32) NOT NULL DEFAULT ''" },
+    ],
+  },
+  {
+    table: 'orders',
+    columns: [
+      { name: 'payment_mode', ddl: "ADD COLUMN `payment_mode` VARCHAR(16) NOT NULL DEFAULT ''" },
+      { name: 'payment_status', ddl: "ADD COLUMN `payment_status` VARCHAR(24) NOT NULL DEFAULT 'unpaid'" },
+      { name: 'out_trade_no', ddl: "ADD COLUMN `out_trade_no` VARCHAR(32) NOT NULL DEFAULT ''" },
+      { name: 'transaction_id', ddl: "ADD COLUMN `transaction_id` VARCHAR(64) NOT NULL DEFAULT ''" },
+      { name: 'prepay_id', ddl: "ADD COLUMN `prepay_id` VARCHAR(64) NOT NULL DEFAULT ''" },
+      // 下单/状态机映射已读取这些列，老库缺失会让每次创建订单在 COMMIT 时返回 500。
+      { name: 'version', ddl: 'ADD COLUMN `version` INT NOT NULL DEFAULT 0' },
+      { name: 'status_before_refund', ddl: 'ADD COLUMN `status_before_refund` TINYINT NOT NULL DEFAULT -1' },
+      { name: 'discount_fen', ddl: 'ADD COLUMN `discount_fen` BIGINT NOT NULL DEFAULT 0' },
+      { name: 'deduct_fen', ddl: 'ADD COLUMN `deduct_fen` BIGINT NOT NULL DEFAULT 0' },
+      { name: 'discount_detail', ddl: 'ADD COLUMN `discount_detail` JSON NULL' },
+      { name: 'freight_detail', ddl: 'ADD COLUMN `freight_detail` JSON NULL' },
+    ],
+  },
+  {
+    // 订单明细落门店快照是商家行级隔离和退款归属的前置字段。
+    // 老库缺列时下单事务会在写 order_items 时 500，主单也会整体回滚。
+    table: 'order_items',
+    columns: [
+      { name: 'shop_id', ddl: 'ADD COLUMN `shop_id` INT NOT NULL DEFAULT 0' },
+    ],
+  },
+  {
+    table: 'farmer_income',
+    columns: [
+      { name: 'entry_type', ddl: "ADD COLUMN `entry_type` VARCHAR(24) NOT NULL DEFAULT 'income'" },
+      { name: 'refund_no', ddl: "ADD COLUMN `refund_no` VARCHAR(32) NOT NULL DEFAULT ''" },
+      { name: 'original_income_id', ddl: 'ADD COLUMN `original_income_id` INT NOT NULL DEFAULT 0' },
+    ],
+  },
   {
     // 多用户改造（A3，2026-10-28）：inviterBindTime 一直在 JSON 里有、表里没有（静默丢字段）
     table: 'mp_users',
@@ -1605,11 +2187,23 @@ const COLUMN_MIGRATIONS = [
     ],
   },
   {
+    table: 'freight_templates',
+    columns: [
+      { name: 'packaging_weight_g', ddl: 'ADD COLUMN `packaging_weight_g` INT NOT NULL DEFAULT 0' },
+      { name: 'region_rules', ddl: 'ADD COLUMN `region_rules` JSON NULL' },
+    ],
+  },
+  {
     // 门店的商家后台归属人。此前只有 JSON 快照里有 ownerAdminId，表里没这列，
     // MySQL 驱动按脏实体写回时直接丢弃 → 「运营开通了账号，刷新又没了」。
     table: 'shops',
     columns: [
+      // 老库曾缺这两列：读取时静默变成 0，导致「农户有商品、却永远找不到门店」，
+      // 视频绑定和履约都会报“商家门店不存在”。
+      { name: 'farmer_id', ddl: 'ADD COLUMN `farmer_id` INT NULL DEFAULT NULL' },
       { name: 'owner_admin_id', ddl: 'ADD COLUMN `owner_admin_id` INT NOT NULL DEFAULT 0' },
+      { name: 'wechat_sub_mchid', ddl: "ADD COLUMN `wechat_sub_mchid` VARCHAR(32) NOT NULL DEFAULT ''" },
+      { name: 'freight_template_id', ddl: 'ADD COLUMN `freight_template_id` INT NOT NULL DEFAULT 0' },
     ],
   },
   {
@@ -1651,9 +2245,182 @@ const COLUMN_MIGRATIONS = [
       { name: 'video_url', ddl: "ADD COLUMN `video_url` VARCHAR(512) NOT NULL DEFAULT ''" },
       { name: 'video_poster', ddl: "ADD COLUMN `video_poster` VARCHAR(512) NOT NULL DEFAULT ''" },
       { name: 'video_duration_sec', ddl: 'ADD COLUMN `video_duration_sec` INT NOT NULL DEFAULT 0' },
+      { name: 'enroll_code', ddl: "ADD COLUMN `enroll_code` VARCHAR(16) NOT NULL DEFAULT ''" },
+      { name: 'merchant_key', ddl: 'ADD COLUMN `merchant_key` VARCHAR(64) NULL DEFAULT NULL' },
+    ],
+  },
+  {
+    // 多租户（2026-11-06）：老库 farmers 没有 user_id / disability_level。
+    // 少了 user_id，商家输码认领在 MySQL 下会被静默丢弃 —— 刷新后“店又不见了”。
+    table: 'farmers',
+    columns: [
+      { name: 'user_id', ddl: 'ADD COLUMN `user_id` INT NULL DEFAULT NULL' },
+      { name: 'disability_level', ddl: 'ADD COLUMN `disability_level` TINYINT NOT NULL DEFAULT 0' },
+      { name: 'region_json', ddl: 'ADD COLUMN `region_json` JSON NULL' },
+      { name: 'contact_name', ddl: "ADD COLUMN `contact_name` VARCHAR(64) NOT NULL DEFAULT ''" },
+    ],
+  },
+  {
+    // 历史单例 farmerSelf 也要能往返残疾等级（否则 audit_roundtrip 报“读不回来”）
+    table: 'farmer_profiles',
+    columns: [
+      { name: 'disability_level', ddl: 'ADD COLUMN `disability_level` TINYINT NOT NULL DEFAULT 0' },
+    ],
+  },
+  {
+    table: 'messages',
+    columns: [
+      { name: 'goods_id', ddl: 'ADD COLUMN `goods_id` INT NOT NULL DEFAULT 0' },
+    ],
+  },
+  {
+    // 商品性质与资质（1105 会议）：加工食品必须在商品维度带证，工艺品免资质
+    table: 'goods',
+    columns: [
+      // v0.4 就已进入 schema，但老库缺迁移会让商品列表直接报 unknown column。
+      { name: 'weight_g', ddl: 'ADD COLUMN `weight_g` INT NOT NULL DEFAULT 0' },
+      { name: 'goods_type', ddl: 'ADD COLUMN `goods_type` TINYINT NOT NULL DEFAULT 1' },
+      { name: 'license_type', ddl: "ADD COLUMN `license_type` VARCHAR(32) NOT NULL DEFAULT ''" },
+      { name: 'license_url', ddl: "ADD COLUMN `license_url` VARCHAR(512) NOT NULL DEFAULT ''" },
+      { name: 'license_issuer', ddl: "ADD COLUMN `license_issuer` VARCHAR(128) NOT NULL DEFAULT ''" },
+      { name: 'video_url', ddl: "ADD COLUMN `video_url` VARCHAR(512) NOT NULL DEFAULT ''" },
+      { name: 'video_poster', ddl: "ADD COLUMN `video_poster` VARCHAR(512) NOT NULL DEFAULT ''" },
+      { name: 'offline_reason', ddl: "ADD COLUMN `offline_reason` VARCHAR(255) NOT NULL DEFAULT ''" },
+      { name: 'offline_suggestion', ddl: "ADD COLUMN `offline_suggestion` VARCHAR(500) NOT NULL DEFAULT ''" },
+      { name: 'offline_by_admin_id', ddl: 'ADD COLUMN `offline_by_admin_id` INT NOT NULL DEFAULT 0' },
+      { name: 'offline_by_name', ddl: "ADD COLUMN `offline_by_name` VARCHAR(64) NOT NULL DEFAULT ''" },
+      { name: 'offline_time', ddl: "ADD COLUMN `offline_time` VARCHAR(32) NOT NULL DEFAULT ''" },
+      { name: 'review_status', ddl: "ADD COLUMN `review_status` VARCHAR(32) NOT NULL DEFAULT ''" },
+      { name: 'review_submit_time', ddl: "ADD COLUMN `review_submit_time` VARCHAR(32) NOT NULL DEFAULT ''" },
+    ],
+  },
+  {
+    // 爱心值三桶（1105 会议）：老库没有 bucket / 捐赠来源拆分列
+    table: 'love_transactions',
+    columns: [
+      { name: 'bucket', ddl: "ADD COLUMN `bucket` VARCHAR(8) NOT NULL DEFAULT ''" },
+    ],
+  },
+  {
+    table: 'donations',
+    columns: [
+      { name: 'gift_love', ddl: 'ADD COLUMN `gift_love` INT NOT NULL DEFAULT 0' },
+      { name: 'cash_love', ddl: 'ADD COLUMN `cash_love` INT NOT NULL DEFAULT 0' },
+      { name: 'merchant_gift_fen', ddl: 'ADD COLUMN `merchant_gift_fen` BIGINT NOT NULL DEFAULT 0' },
+      { name: 'merchant_cash_fen', ddl: 'ADD COLUMN `merchant_cash_fen` BIGINT NOT NULL DEFAULT 0' },
+      { name: 'target_project_id', ddl: 'ADD COLUMN `target_project_id` INT NOT NULL DEFAULT 0' },
+    ],
+  },
+  {
+    table: 'charity_projects',
+    columns: [
+      { name: 'status', ddl: 'ADD COLUMN `status` TINYINT NOT NULL DEFAULT 1' },
+      { name: 'recommended', ddl: 'ADD COLUMN `recommended` TINYINT NOT NULL DEFAULT 0' },
+      { name: 'sort', ddl: 'ADD COLUMN `sort` INT NOT NULL DEFAULT 0' },
+      { name: 'start_time', ddl: "ADD COLUMN `start_time` VARCHAR(32) NOT NULL DEFAULT ''" },
+      { name: 'end_time', ddl: "ADD COLUMN `end_time` VARCHAR(32) NOT NULL DEFAULT ''" },
+    ],
+  },
+  {
+    // 曝光位停售现金、改爱心值（1105 会议）
+    table: 'exposures',
+    columns: [
+      { name: 'pay_type', ddl: 'ADD COLUMN `pay_type` TINYINT NOT NULL DEFAULT 1' },
+      { name: 'love_cost', ddl: 'ADD COLUMN `love_cost` INT NOT NULL DEFAULT 0' },
+      { name: 'love_paid_welfare', ddl: 'ADD COLUMN `love_paid_welfare` INT NOT NULL DEFAULT 0' },
+      { name: 'love_paid_cash', ddl: 'ADD COLUMN `love_paid_cash` INT NOT NULL DEFAULT 0' },
+    ],
+  },
+  {
+    table: 'categories',
+    columns: [
+      { name: 'parent_key', ddl: "ADD COLUMN `parent_key` VARCHAR(32) NOT NULL DEFAULT ''" },
+      { name: 'nature_code', ddl: "ADD COLUMN `nature_code` VARCHAR(32) NOT NULL DEFAULT ''" },
+      { name: 'level', ddl: 'ADD COLUMN `level` TINYINT NOT NULL DEFAULT 1' },
+      { name: 'selectable', ddl: 'ADD COLUMN `selectable` TINYINT NOT NULL DEFAULT 1' },
+      { name: 'qualification_policy_code', ddl: "ADD COLUMN `qualification_policy_code` VARCHAR(64) NOT NULL DEFAULT ''" },
+      { name: 'status', ddl: 'ADD COLUMN `status` TINYINT NOT NULL DEFAULT 1' },
+    ],
+  },
+  {
+    table: 'goods',
+    columns: [
+      { name: 'primary_video_id', ddl: 'ADD COLUMN `primary_video_id` INT NOT NULL DEFAULT 0' },
+    ],
+  },
+  {
+    table: 'story_videos',
+    columns: [
+      { name: 'primary_goods_id', ddl: 'ADD COLUMN `primary_goods_id` INT NOT NULL DEFAULT 0' },
+      { name: 'scope_type', ddl: "ADD COLUMN `scope_type` VARCHAR(24) NOT NULL DEFAULT 'farmer_story'" },
     ],
   },
 ];
+
+const COLUMN_TYPE_MIGRATIONS = [
+  {
+    // order_deduct_refund 为 19 字符；旧 VARCHAR(16) 会令退款提交整单回滚。
+    table: 'love_transactions',
+    column: 'type',
+    minLength: 32,
+    ddl: "MODIFY COLUMN `type` VARCHAR(32) NOT NULL DEFAULT ''",
+  },
+];
+
+const INDEX_MIGRATIONS = [
+  {
+    table: 'shops',
+    name: 'uk_farmer',
+    ddl: 'ADD UNIQUE KEY `uk_farmer` (`farmer_id`)',
+  },
+];
+
+async function ensureDomainTables() {
+  const statements = [
+    "CREATE TABLE IF NOT EXISTS `farmer_qualifications` (" +
+      "`qualification_id` INT NOT NULL,`farmer_id` INT NOT NULL," +
+      "`type_code` VARCHAR(64) NOT NULL DEFAULT '',`certificate_no` VARCHAR(64) NOT NULL DEFAULT ''," +
+      "`issuer` VARCHAR(128) NOT NULL DEFAULT '',`valid_from` VARCHAR(10) NOT NULL DEFAULT ''," +
+      "`valid_to` VARCHAR(10) NOT NULL DEFAULT '',`file_name` VARCHAR(128) NOT NULL DEFAULT ''," +
+      "`file_url` VARCHAR(512) NOT NULL DEFAULT '',`status` VARCHAR(24) NOT NULL DEFAULT 'pending'," +
+      "`source` VARCHAR(24) NOT NULL DEFAULT 'goods',`reviewed_by` INT NOT NULL DEFAULT 0," +
+      "`review_time` VARCHAR(32) NOT NULL DEFAULT '',`create_time` VARCHAR(32) NOT NULL DEFAULT ''," +
+      "`update_time` VARCHAR(32) NOT NULL DEFAULT '',PRIMARY KEY (`qualification_id`)," +
+      "KEY `idx_farmer_status` (`farmer_id`,`status`,`valid_to`)) ENGINE=InnoDB",
+    "CREATE TABLE IF NOT EXISTS `farmer_stores` (" +
+      "`store_id` INT NOT NULL,`farmer_id` INT NOT NULL,`store_name` VARCHAR(64) NOT NULL," +
+      "`logo` VARCHAR(512) NOT NULL DEFAULT '',`intro` VARCHAR(500) NOT NULL DEFAULT ''," +
+      "`dispatch_contact_name` VARCHAR(64) NOT NULL DEFAULT '',`dispatch_phone` VARCHAR(20) NOT NULL DEFAULT ''," +
+      "`dispatch_region` VARCHAR(128) NOT NULL DEFAULT '',`dispatch_address` VARCHAR(255) NOT NULL DEFAULT ''," +
+      "`status` VARCHAR(24) NOT NULL DEFAULT 'active',`onboard_time` VARCHAR(32) NOT NULL DEFAULT ''," +
+      "`create_time` VARCHAR(32) NOT NULL DEFAULT '',`update_time` VARCHAR(32) NOT NULL DEFAULT ''," +
+      "PRIMARY KEY (`store_id`),UNIQUE KEY `uk_farmer_store` (`farmer_id`)) ENGINE=InnoDB",
+    "CREATE TABLE IF NOT EXISTS `pickup_points` (" +
+      "`pickup_point_id` INT NOT NULL,`store_id` INT NOT NULL,`farmer_id` INT NOT NULL," +
+      "`legacy_shop_id` INT NOT NULL DEFAULT 0,`name` VARCHAR(64) NOT NULL," +
+      "`point_type` VARCHAR(24) NOT NULL DEFAULT 'pickup',`contact_name` VARCHAR(64) NOT NULL DEFAULT ''," +
+      "`contact_phone` VARCHAR(20) NOT NULL DEFAULT '',`province` VARCHAR(32) NOT NULL DEFAULT ''," +
+      "`city` VARCHAR(32) NOT NULL DEFAULT '',`district` VARCHAR(32) NOT NULL DEFAULT ''," +
+      "`address` VARCHAR(255) NOT NULL DEFAULT '',`lng` DECIMAL(10,7) NOT NULL DEFAULT 0," +
+      "`lat` DECIMAL(10,7) NOT NULL DEFAULT 0,`geo_hash` VARCHAR(16) NOT NULL DEFAULT ''," +
+      "`business_hours` VARCHAR(128) NOT NULL DEFAULT '',`pickup_enabled` TINYINT NOT NULL DEFAULT 0," +
+      "`status` VARCHAR(24) NOT NULL DEFAULT 'active',`audit_status` VARCHAR(24) NOT NULL DEFAULT 'approved'," +
+      "`audit_reason` VARCHAR(255) NOT NULL DEFAULT '',`create_time` VARCHAR(32) NOT NULL DEFAULT ''," +
+      "`update_time` VARCHAR(32) NOT NULL DEFAULT '',PRIMARY KEY (`pickup_point_id`)," +
+      "KEY `idx_store` (`store_id`),KEY `idx_farmer` (`farmer_id`)) ENGINE=InnoDB",
+    "CREATE TABLE IF NOT EXISTS `story_video_goods` (" +
+      "`id` INT NOT NULL,`story_video_id` INT NOT NULL,`goods_id` INT NOT NULL," +
+      "`relation_type` VARCHAR(24) NOT NULL DEFAULT 'related',`sort` INT NOT NULL DEFAULT 0," +
+      "`create_time` VARCHAR(32) NOT NULL DEFAULT '',PRIMARY KEY (`id`)," +
+      "UNIQUE KEY `uk_video_goods` (`story_video_id`,`goods_id`),KEY `idx_goods` (`goods_id`)) ENGINE=InnoDB",
+    "CREATE TABLE IF NOT EXISTS `goods_qualification_bindings` (" +
+      "`id` INT NOT NULL,`goods_id` INT NOT NULL,`qualification_id` INT NOT NULL," +
+      "`source_type` VARCHAR(24) NOT NULL DEFAULT 'farmer',`create_time` VARCHAR(32) NOT NULL DEFAULT ''," +
+      "PRIMARY KEY (`id`),UNIQUE KEY `uk_goods_qualification` (`goods_id`,`qualification_id`)," +
+      "KEY `idx_qualification` (`qualification_id`)) ENGINE=InnoDB",
+  ];
+  for (let i = 0; i < statements.length; i++) await query(statements[i]);
+}
 
 async function ensureColumns() {
   for (let t = 0; t < COLUMN_MIGRATIONS.length; t++) {
@@ -1676,6 +2443,43 @@ async function ensureColumns() {
   }
 }
 
+async function ensureColumnTypes() {
+  for (let i = 0; i < COLUMN_TYPE_MIGRATIONS.length; i++) {
+    const target = COLUMN_TYPE_MIGRATIONS[i];
+    try {
+      const rows = await query(
+        'SELECT CHARACTER_MAXIMUM_LENGTH AS len FROM information_schema.`columns` ' +
+        'WHERE `table_schema` = ? AND `table_name` = ? AND `column_name` = ? LIMIT 1',
+        [config.mysql.database, target.table, target.column]
+      );
+      if (!rows.length || Number(rows[0].len || 0) >= target.minLength) continue;
+      await query('ALTER TABLE `' + target.table + '` ' + target.ddl);
+      console.log('[store:mysql] 结构迁移：' + target.table + '.' + target.column +
+        ' 扩展到 VARCHAR(' + target.minLength + ')');
+    } catch (e) {
+      // 新库由 schema.sql 直接建对；旧库由上面的 MODIFY 自愈。
+    }
+  }
+}
+
+async function ensureIndexes() {
+  for (let i = 0; i < INDEX_MIGRATIONS.length; i++) {
+    const target = INDEX_MIGRATIONS[i];
+    try {
+      const rows = await query(
+        'SELECT `index_name` AS name FROM information_schema.`statistics` ' +
+        'WHERE `table_schema` = ? AND `table_name` = ? AND `index_name` = ? LIMIT 1',
+        [config.mysql.database, target.table, target.name]
+      );
+      if (rows.length) continue;
+      await query('ALTER TABLE `' + target.table + '` ' + target.ddl);
+      console.log('[store:mysql] 结构迁移：' + target.table + ' 新增唯一索引 ' + target.name);
+    } catch (e) {
+      // 新库由 schema.sql 直接创建索引；这里只兜老库。
+    }
+  }
+}
+
 function load() {
   const data = scope.current();
   if (!data) {
@@ -1686,7 +2490,7 @@ function load() {
 
 /** 在一个作用域里执行 fn，并自动提交（成功）/ 回滚（异常） */
 async function runInScope(fn) {
-  const sc = await readScope();
+  const sc = await readScope({ cache: false });
   try {
     const result = await scope.run(sc.data, function () { return fn(sc.data); });
     await sc.commit();
@@ -1743,6 +2547,7 @@ async function importSnapshot(data) {
         '`material_type`,`material_name`,`action`,`purpose`,`ip`,`location`,`create_time`,`ts`) VALUES ?', [matRows]);
     }
     await conn.commit();
+    invalidateSnapshotCache();
     return data;
   } catch (e) {
     try { await conn.rollback(); } catch (e2) {}
@@ -1759,6 +2564,7 @@ function reset() {
 }
 
 async function close() {
+  invalidateSnapshotCache();
   if (pool) {
     await pool.end();
     pool = null;
@@ -1770,6 +2576,15 @@ function describe() {
     driver: 'mysql',
     target: config.mysql.user + '@' + config.mysql.host + ':' + config.mysql.port + '/' + config.mysql.database,
     mode: '直连查库（请求级快照 + 脏数据回写，无长期内存镜像）',
+  };
+}
+
+function cacheStats() {
+  return {
+    enabled: SNAPSHOT_CACHE_MS > 0,
+    ttlMs: SNAPSHOT_CACHE_MS,
+    ageMs: snapshotCacheAt ? Date.now() - snapshotCacheAt : null,
+    loading: !!snapshotLoading,
   };
 }
 
@@ -1792,16 +2607,19 @@ async function recordLoginFailure(account, maxFails, lockMs) {
     [maxFails, Date.now() + lockMs, account]
   );
   const rows = await query('SELECT `fail_count`, `locked_until` FROM `admin_users` WHERE `account` = ?', [account]);
+  invalidateSnapshotCache();
   return rows[0] || { fail_count: 0, locked_until: 0 };
 }
 
 async function clearLoginFailure(adminId) {
   await query('UPDATE `admin_users` SET `fail_count` = 0, `locked_until` = 0 WHERE `admin_id` = ?', [adminId]);
+  invalidateSnapshotCache();
 }
 
 async function setAdminPassword(adminId, passwordHash) {
   await query('UPDATE `admin_users` SET `password` = ?, `password_updated_at` = ? WHERE `admin_id` = ?',
     [passwordHash, require('../util').formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'), adminId]);
+  invalidateSnapshotCache();
 }
 
 /** 取 TOTP 密钥，未绑定时用 generator 生成并入库 */
@@ -1810,6 +2628,7 @@ async function getOrCreateMfaSecret(adminId, generator) {
   if (rows.length && rows[0].mfa_secret) return rows[0].mfa_secret;
   const secret = generator();
   await query('UPDATE `admin_users` SET `mfa_secret` = ? WHERE `admin_id` = ?', [secret, adminId]);
+  invalidateSnapshotCache();
   return secret;
 }
 
@@ -1845,6 +2664,7 @@ async function claimStock(items) {
         await conn.query('UPDATE `goods` SET `stock` = GREATEST(0, `stock` - ?) WHERE `goods_id` = ?', [it.qty, it.goodsId]);
       }
       await conn.commit();
+      invalidateSnapshotCache();
     } catch (e) {
       try { await conn.rollback(); } catch (e2) {}
       throw e;
@@ -1890,6 +2710,7 @@ async function releaseStock(items, meta) {
         await conn.query('UPDATE `goods` SET `stock` = `stock` + ? WHERE `goods_id` = ?', [it.qty, it.goodsId]);
       }
       await conn.commit();
+      invalidateSnapshotCache();
     } catch (e) {
       try { await conn.rollback(); } catch (e2) {}
       throw e;
@@ -1900,8 +2721,10 @@ async function releaseStock(items, meta) {
 }
 
 module.exports = {
-  init, load, readScope, runInScope, reset, describe, close,
-  query, queryPage, listOperationLogs, listMaterialLogs, getPool, SPECS, SINGLE_SPECS,
+  init, load, readScope, runInScope, reset, describe, close, cacheStats,
+  query, queryPage, listOperationLogs, listMaterialLogs, countMerchantViewsToday,
+  listUserTrackEvents,
+  getPool, SPECS, SINGLE_SPECS,
   counts, importSnapshot, claimStock, releaseStock,
   recordLoginFailure, clearLoginFailure, setAdminPassword, getOrCreateMfaSecret,
 };

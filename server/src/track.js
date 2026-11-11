@@ -13,6 +13,9 @@
 const COLLECTION_PK = {
   categories: 'categoryKey',
   farmers: 'farmerId',
+  farmerQualifications: 'qualificationId',
+  farmerStores: 'storeId',
+  pickupPoints: 'pickupPointId',
   goods: 'goodsId',
   skus: 'skuId',
   addresses: 'addressId',
@@ -61,6 +64,13 @@ const COLLECTION_PK = {
   // ---- 跨端一致性（2026-11-03）：状态流水与库存回滚流水 ----
   orderStatusLogs: 'id',
   stockRollbackLogs: 'id',
+  // 支付/退款流水（第二批）
+  paymentTransactions: 'id',
+  paymentNotifyEvents: 'eventId',
+  refundTransactions: 'id',
+  storyVideos: 'storyVideoId',
+  storyVideoGoods: 'id',
+  goodsQualificationBindings: 'id',
 };
 
 function isPlainObject(v) {

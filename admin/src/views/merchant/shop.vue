@@ -120,7 +120,7 @@ onMounted(load)
         <el-descriptions-item :label="isFarmer ? '经营身份' : '门店类型'">
           {{ isFarmer ? '助残农户' : info.shopTypeText || '—' }}
         </el-descriptions-item>
-        <el-descriptions-item v-if="!isFarmer" label="门店地址" :span="2">
+        <el-descriptions-item v-if="!isFarmer" label="发货地址" :span="2">
           {{ info.address || '—' }}
         </el-descriptions-item>
         <el-descriptions-item v-if="isFarmer" label="所在地区" :span="2">
@@ -206,8 +206,8 @@ onMounted(load)
         type="info"
         :closable="false"
         show-icon
-        title="农户没有门店配送参数"
-        description="助残农户的商品统一发快递，所以这里不提供配送费与起送价；认证资料变更请联系平台运营。"
+        title="个体农户默认使用快递发货"
+        description="专属店铺不要求线下门店，因此这里不提供同城配送参数；如需新增自提点，请联系平台运营在履约点管理中配置。"
         class="mt-sm"
       />
     </PanelCard>

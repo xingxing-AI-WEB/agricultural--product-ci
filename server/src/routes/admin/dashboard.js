@@ -88,7 +88,7 @@ module.exports = {
         const earliest = pending.map(function (o) { return o.createTime; }).sort()[0];
         items.push({
           type: 'order',
-          title: pending.length + ' 笔订单待接单',
+          title: pending.length + ' 笔订单待发货',
           desc: '最早 ' + adminRules.dayKey(earliest) + ' 下单 · 超时 ' + overdue.length + ' 笔',
           targetPage: '/fulfill',
         });
@@ -136,7 +136,7 @@ module.exports = {
             type: 'duration',
             title: durationPending.length + ' 笔公益时长兑换待审核',
             desc: '审核通过即扣爱心值并进入打款流程',
-            targetPage: '/charity-duration',
+            targetPage: '/fund/duration',
           });
         }
       }

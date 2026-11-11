@@ -6,6 +6,7 @@
     <view wx:if="{{back}}" class="nb-btn" bindtap="onBack">
       <view class="ic ic-chevron-left-ink nb-ic"></view>
     </view>
+    <view class="nb-left"><slot name="left"></slot></view>
 
     <view wx:if="{{mode === 'search'}}" class="nb-search" bindtap="onSearch">
       <view class="ic ic-search-ink3 nb-sic"></view>
@@ -14,7 +15,7 @@
     <view wx:elif="{{mode === 'title'}}" class="nb-title" bindtap="onTitleTap">{{title}}</view>
     <view wx:else class="nb-blank"></view>
 
-    <view class="nb-right"><slot name="right"></slot></view>
+    <view class="nb-right" style="right:{{capsuleWidth}}px"><slot name="right"></slot></view>
     <view wx:if="{{mode === 'title' && back}}" class="nb-spacer"></view>
   </view>
 </view>

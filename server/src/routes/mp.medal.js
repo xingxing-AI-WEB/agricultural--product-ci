@@ -8,10 +8,13 @@ module.exports = {
     auth: 'mp-optional',
     handle: function (ctx) {
       // farmerId：农户本人看残友组勋章时传自己的 farmerId（农户中心同源）
-      const farmerId = Number(ctx.q.farmerId || 0);
-      const selfFarmerId = ctx.d.farmerSelf && Number(ctx.d.farmerSelf.farmerId) === farmerId
-        ? farmerId : farmerId;
-      return medal.listOf(ctx.d, ctx.user ? ctx.user.userId : 0, selfFarmerId);
+      const own = ctx.user
+        ? (ctx.d.farmers || []).filter(function (f) {
+          return Number(f.userId) === Number(ctx.user.userId);
+        })[0]
+        : null;
+      const farmerId = Number(ctx.q.farmerId || (own && own.farmerId) || 0);
+      return medal.listOf(ctx.d, ctx.user ? ctx.user.userId : 0, farmerId);
     },
   },
 };

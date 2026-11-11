@@ -1,0 +1,40 @@
+<view class="page">
+  <nav-bar mode="title" title="我收藏的店铺" back="{{true}}" bg="#FBF6E8" />
+
+  <view class="mf-body">
+    <view class="mf-summary">
+      <view class="mf-summary-n serif">{{total}}</view>
+      <view class="mf-summary-t">家小店</view>
+      <view class="mf-summary-d">关爱过的小店会自动收藏，店铺多了也不会挤在“我的”首页。</view>
+    </view>
+
+    <view wx:if="{{firstLoading}}" class="mf-state">正在加载收藏…</view>
+    <empty wx:elif="{{failed && !list.length}}" icon="warn" iconColor="ink3"
+      text="收藏加载失败" actionText="重新加载" bind:action="onRetry" />
+    <empty wx:elif="{{!list.length}}" icon="store" iconColor="ink3"
+      text="还没有收藏的店铺" desc="去故事流关爱一位农户，就会自动收藏。" />
+
+    <view wx:else class="mf-list">
+      <view wx:for="{{list}}" wx:key="farmerId" class="mf-card"
+        data-item="{{item}}" bindtap="onOpen">
+        <image wx:if="{{item.cover}}" class="mf-cover" src="{{item.cover}}"
+          mode="aspectFill" lazy-load="{{true}}" />
+        <view wx:else class="mf-cover mf-cover-empty">
+          <view class="ic ic-store-green mf-cover-ic"></view>
+        </view>
+        <view class="mf-main">
+          <view class="mf-name serif">{{item.name}}</view>
+          <view class="mf-meta">{{item.region || ''}} · {{item.disabilityText}}</view>
+          <view class="mf-bottom">
+            <text>{{item.goodsCount}} 件在售</text>
+            <text wx:if="{{item.priceText}}" class="mf-price">¥{{item.priceText}} 起</text>
+          </view>
+        </view>
+        <view class="ic ic-chevron-right-ink3 mf-arr"></view>
+      </view>
+    </view>
+
+    <view wx:if="{{loading && list.length}}" class="mf-more">加载中…</view>
+    <view wx:elif="{{list.length && !hasMore}}" class="mf-more">已经到底了</view>
+  </view>
+</view>

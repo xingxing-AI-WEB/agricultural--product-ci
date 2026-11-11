@@ -31,6 +31,17 @@ const AVATAR_MAX_BASE64 = 2.6 * 1024 * 1024;
 
 let loginPromise = null;
 
+/** 体验版稳定设备标识：只用于 AppSecret 未就绪时区分不同测试用户。 */
+function experienceIdentity() {
+  const key = 'xz_experience_device_id';
+  let id = readStorage(key, '');
+  if (!id) {
+    id = 'exp_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 12);
+    writeStorage(key, id);
+  }
+  return id;
+}
+
 /* ---------------- Storage ---------------- */
 
 function readStorage(key, def) {
@@ -97,6 +108,28 @@ function bizError(code, message) {
   return { code: code, message: message };
 }
 
+function withTimeout(task, timeoutMs, message) {
+  return new Promise(function (resolve, reject) {
+    let settled = false;
+    const timer = setTimeout(function () {
+      if (settled) return;
+      settled = true;
+      reject(bizError(40100, message || '操作超时，请重试'));
+    }, timeoutMs);
+    Promise.resolve(task).then(function (value) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(value);
+    }, function (err) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(err);
+    });
+  });
+}
+
 /** wx.login 取一次性 code（离线演示档位下降级为本地 code，仅 mock 生效） */
 function wxLoginCode() {
   return new Promise(function (resolve, reject) {
@@ -126,7 +159,9 @@ function login() {
   setLoggedOut(false);
   return wxLoginCode()
     .then(function (code) {
-      return api.login({ code: code });
+      const payload = { code: code };
+      if (config.experienceLogin) payload.experienceDeviceId = experienceIdentity();
+      return api.login(payload);
     })
     .then(applySession);
 }
@@ -299,17 +334,23 @@ function saveProfile(input) {
   // 头像只是装饰、昵称才是主信息：头像受限（机型/基础库）不该把昵称也一起赔进去
   let avatarFailed = false;
 
-  return ensureLogin()
+  return withTimeout(ensureLogin(), 15000, '登录超时，请检查网络后重试')
     .then(function () {
-      if (!avatarFilePath) return null;
-      return uploadAvatar(avatarFilePath).catch(function () {
-        avatarFailed = true;
-        return null;
-      });
+      // 昵称先落库：头像读取/上传受机型影响，不能让整次资料保存一直挂住。
+      if (nickname) return api.updateProfile({ nickname: nickname });
+      return getUser() || refreshProfile();
     })
-    .then(function (afterAvatar) {
-      if (!nickname) return afterAvatar || refreshProfile();
-      return api.updateProfile({ nickname: nickname });
+    .then(function (user) {
+      if (user) setUser(user);
+      if (!avatarFilePath) return user || refreshProfile();
+      return withTimeout(uploadAvatar(avatarFilePath), 15000, '头像处理超时，请重新选择')
+        .catch(function () {
+          avatarFailed = true;
+          return null;
+        })
+        .then(function (afterAvatar) {
+          return afterAvatar || user || refreshProfile();
+        });
     })
     .then(function (user) {
       if (user) setUser(user);

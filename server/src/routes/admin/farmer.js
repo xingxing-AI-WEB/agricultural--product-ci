@@ -5,6 +5,8 @@ const rules = require('../../rules');
 const util = require('../../util');
 const upload = require('../../upload');
 const merchantAccount = require('../../merchantAccount');
+const farmerProfile = require('../../farmerProfile');
+const farmerQualifications = require('../../farmerQualifications');
 const { bizError } = require('../../http');
 const { num, str, effectiveCert, farmerRow, applyCertResult } = require('./_shared');
 const { claim } = require('../../claim');
@@ -82,12 +84,19 @@ module.exports = {
       const cert = effectiveCert(d, ctx.q.farmerId);
       const f = cert.row;
       const canViewMaterial = adminRules.hasPermission(d, ctx.admin, 'farmer:material:view');
+      const materialTypes = Array.from(new Set((cert.materials || []).map(function (m) {
+        // 历史材料键 id_card 表示身份证正面；新提交统一使用 id_card_front / id_card_back。
+        return String(m.type || '') === 'id_card' ? 'id_card_front' : String(m.type || '');
+      }).filter(Boolean)));
       return {
         id: f.farmerId,
         name: cert.isSelf && f.name ? f.name : f.name,
         region: f.regionFull || f.regionText || '',
         disabilityType: f.disabilityType,
-        manageType: f.businessType || f.manageType || '',
+        disabilityLevel: Number(f.disabilityLevel || 0),
+        disabilityText: rules.disabilityText(f.disabilityType, f.disabilityLevel),
+        // 经营类型已删除；保留空串给老前端
+        manageType: '',
         goodsCount: d.goods.filter(function (g) { return g.farmerId === f.farmerId; }).length,
         incomeFen: f.incomeTotal || 0,
         certStatus: cert.certStatus,
@@ -98,6 +107,7 @@ module.exports = {
         phone: canViewMaterial ? f.phone : adminRules.maskPhone(f.phone),
         materialDeleted: !!cert.materialDeleted,
         materialCount: (cert.materials || []).length,
+        materialTypes: materialTypes,
         goods: d.goods
           .filter(function (g) { return g.farmerId === f.farmerId; })
           .map(function (g) {
@@ -122,7 +132,13 @@ module.exports = {
       if (cert.materialDeleted || !(cert.materials || []).length) {
         throw bizError(41001, '认证材料已按合规要求（通过/驳回后 24 小时内）删除或匿名化');
       }
-      const hit = (cert.materials || []).filter(function (m) { return m.type === str(ctx.q.type); })[0];
+      const requestedType = str(ctx.q.type);
+      const aliases = requestedType === 'id_card_front'
+        ? ['id_card_front', 'id_card']
+        : [requestedType];
+      const hit = (cert.materials || []).filter(function (m) {
+        return aliases.indexOf(m.type) > -1;
+      })[0];
       // 不再回落到第一份材料：运营点「食品资质」时若未上传，应明确报缺，而不是打开身份证
       if (!hit) throw bizError(41001, '该类型认证材料未上传或已按合规要求删除');
       adminRules.writeMaterialLog(ctx.d, ctx.admin, cert.row.farmerId, cert.row.name, hit.type);
@@ -160,6 +176,9 @@ module.exports = {
        * 商家 = 门店 = 助残农户：这位农户已有直供门店时，账号会同时挂上 shopId 并复用
        * 同一个工号，绝不另开第二个 —— 两个工号会让结算与助残溯源不知道给谁。
        */
+      // 审核通过先建店：商家账号要同时挂 farmerId+shopId，结算也要求 shopId 存在
+      const shop = result === 1 ? farmerProfile.createShopForFarmer(ctx.d, cert.row) : null;
+      if (result === 1) farmerQualifications.syncFromFarmerMaterials(ctx.d, cert.row);
       const opened = result === 1
         ? merchantAccount.openForSubject(ctx.d, { farmerId: cert.row.farmerId }, ctx.admin)
         : null;
@@ -173,7 +192,12 @@ module.exports = {
             + '（' + util.formatTime(opened.activateExpireAt, 'YYYY-MM-DD HH:mm') + ' 前有效，请转交商家）'
           : ' · 驳回原因已通知农户'), '/farmer');
       ctx.save();
-      return { farmerId: cert.row.farmerId, certStatus: result === 1 ? 1 : 2, merchantAccount: opened };
+      return {
+        farmerId: cert.row.farmerId,
+        certStatus: result === 1 ? 1 : 2,
+        shopId: shop ? shop.shopId : 0,
+        merchantAccount: opened,
+      };
     },
   },
 
@@ -263,13 +287,13 @@ module.exports = {
       ctx.save();
       return {
         filename: '农户名单',
-        header: ['农户名称', '所在地区', '帮扶类型', '在售商品', '累计增收(元)', '认证状态'],
+        header: ['农户名称', '所在地区', '残疾类型/等级', '在售商品', '累计增收(元)', '认证状态'],
         rows: ctx.d.farmers.map(function (f) {
           const row = farmerRow(ctx.d, f);
           return [
             row.name,
             row.region,
-            row.disabilityType + ' · ' + row.manageType,
+            row.disabilityText,
             row.goodsCount,
             (row.incomeFen / 100).toFixed(2),
             row.certStatus === 1 ? '已认证' : row.certStatus === 0 ? '待审核' : row.certStatus === 2 ? '已驳回' : '未入驻',
@@ -288,7 +312,7 @@ module.exports = {
    */
   'POST /api/admin/farmer/create': {
     auth: 'admin',
-    perm: 'farmer:farmer:view',
+    perm: 'farmer:farmer:save',
     handle: function (ctx) {
       const d = ctx.d;
       const q = ctx.q;
@@ -308,13 +332,15 @@ module.exports = {
         name: name,
         contactName: contactName,
         phone: phone,
-        region: [],
+        region: regionText,
+        regionJson: [],
         regionText: regionText,
         regionFull: regionText,
         village: '',
         disabilityType: str(q.disabilityType || rules.DISABILITY_TYPES[0]),
-        manageType: str(q.manageType || '种植'),
-        businessType: str(q.businessType || '种植'),
+        disabilityLevel: num(q.disabilityLevel, 0),
+        // 经营类型已删除：只留空列兼容历史
+        businessType: '',
         certStatus: 1,
         certTime: Date.now(),
         submitTime: Date.now(),
@@ -333,13 +359,16 @@ module.exports = {
       /**
        * 代建即运营确认（certStatus=1，免材料审核），所以商家后台账号在这里一并开通，
        * 与审核通过走同一个函数 —— 否则代建的商家仍然只能靠运营手建工号 + 线下发密码。
+       * 先建店再开账号：账号要同时挂 farmerId+shopId，结算也要求 shopId 存在。
        */
+      const shop = farmerProfile.createShopForFarmer(d, rec);
       const opened = merchantAccount.openForSubject(d, { farmerId: farmerId }, ctx.admin);
       adminRules.writeOperationLog(d, ctx.admin, '农户管理', '代建商家账号',
         'farmer-' + farmerId, name + '（入驻码 ' + rec.enrollCode + '）', {}, {});
       ctx.save();
       return {
         farmerId: farmerId, name: name, enrollCode: rec.enrollCode,
+        shopId: shop ? shop.shopId : 0,
         merchantAccount: opened,
       };
     },
@@ -348,7 +377,7 @@ module.exports = {
   /** 重置入驻码：clearOwner=1 时同时解绑当前认领人（换商家接手用） */
   'POST /api/admin/farmer/enroll-reset': {
     auth: 'admin',
-    perm: 'farmer:farmer:view',
+    perm: 'farmer:farmer:save',
     handle: function (ctx) {
       const d = ctx.d;
       const cert = effectiveCert(d, ctx.q.farmerId);

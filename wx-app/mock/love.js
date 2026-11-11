@@ -159,10 +159,11 @@ function debit(d, input) {
     direction: DIRECTION.OUT,
     directionText: LOVE.DIRECTION_TEXT[-1],
     amount: amount,
+    bucket: input.bucket || '',
     balanceAfter: acc.balance,
-    baseFen: 0,
-    baseText: '0.00',
-    loveRate: SET.loveRate(),
+    baseFen: Number(input.baseFen || 0),
+    baseText: (Number(input.baseFen || 0) / 100).toFixed(2),
+    loveRate: Number(input.loveRate || SET.loveRate()),
     refNo: String(input.refNo || ''),
     orderNo: '',
     remark: input.remark || '',
@@ -411,6 +412,10 @@ function donateApply(d, userId, input) {
   if (!DONATE_POLICY.enabled) return { ok: false, code: 40083, message: '爱心捐赠暂未开放，请稍后再试' };
 
   const src = input || {};
+  const targetProjectId = Number(src.targetProjectId || 0);
+  if (targetProjectId && Number(src.targetFarmerId || 0)) {
+    return { ok: false, code: 40084, message: '每笔捐赠只能选择农户或公益项目中的一个目标' };
+  }
   const amount = Math.round(Number(src.amount || 0));
   if (!(amount > 0)) return { ok: false, code: 40084, message: '请输入捐赠的爱心值个数' };
   if (amount < DONATE_POLICY.minLove) {
@@ -442,6 +447,7 @@ function donateApply(d, userId, input) {
     merchantFen: merchantFen,
     loveRate: loveRate,
     targetFarmerId: Number(src.targetFarmerId || 0) || 0,
+    targetProjectId: targetProjectId,
     createTime: now,
   };
   donationsOf(d).unshift(rec);
@@ -473,7 +479,7 @@ function donateApply(d, userId, input) {
   const cert = issueForDonate(d, id, rec.donationNo, (amountFen / 100).toFixed(2));
   // 证书整份随结果下发：发放动效要当场渲染证书本体（照片/文案/编号），
   // 只给 certNo 就得让页面再回查一次列表，动效会被网络往返打断
-  return { ok: true, data: Object.assign({}, attachTarget(d, donationView(rec, true), rec.targetFarmerId),
+  return { ok: true, data: Object.assign({}, attachTarget(d, donationView(rec, true), rec.targetFarmerId, rec.targetProjectId),
     cert ? { certNo: cert.certNo, cert: certView(d, cert, true) } : {}) };
 }
 
@@ -482,11 +488,13 @@ function donateApply(d, userId, input) {
  * 结果卡和记录行都按 targetName 决定「定向支持「TA」」还是「助残公益池」，
  * 少发这个字段，页面就永远只印那句公共池文案。
  */
-function attachTarget(d, v, farmerId) {
+function attachTarget(d, v, farmerId, projectId) {
   if (!v) return v;
   const fid = Number(farmerId || 0) || 0;
   v.targetFarmerId = fid;
   v.targetName = fid ? (farmerNameOf(d, fid) || '') : '';
+  v.targetProjectId = Number(projectId || 0);
+  if (projectId) v.targetName = '公益项目';
   return v;
 }
 
@@ -943,7 +951,9 @@ function summaryOf(d, userId) {
     balance: balance,
     // 分桶：签到积分只能捐赠/公益时长，可兑部分才能换零钱
     giftBalance: gift,
+    welfareBalance: 0,
     exchangeableBalance: Math.max(0, balance - gift),
+    cashBalance: Math.max(0, balance - gift),
     totalIn: acc ? Number(acc.totalIn) : 0,
     totalOut: acc ? Number(acc.totalOut) : 0,
     monthIn: monthIn,
@@ -958,6 +968,10 @@ function summaryOf(d, userId) {
     // 捐赠开关与最小额（与 server summaryOf 同字段，C 端入口置灰用）
     donateEnabled: DONATE_POLICY.enabled,
     donateMinLove: DONATE_POLICY.minLove,
+    durationEntryEnabled: false,
+    dailyStayLove: 2,
+    stayStreak7Love: 10,
+    afterSaleDays: 7,
     // 公益时长开关与档位（与 server summaryOf 同字段）
     durationEnabled: DURATION_POLICY.enabled,
     durationTiers: DURATION_POLICY.tiers.map(function (t) {

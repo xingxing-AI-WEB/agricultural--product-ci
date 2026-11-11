@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+set -u
+
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+cd "$ROOT"
+export NODE_ENV=test
+# Legacy checkout fixtures share the seeded merchant account with the buyer.
+# The dedicated own-purchase test explicitly removes this test-only bypass.
+export XZ_TEST_BYPASS_OWN_SHOP_GUARD=true
+
+mkdir -p server/logs
+LOG="server/logs/regression_$(date +%Y%m%d_%H%M%S).log"
+FAILED=0
+
+run_test() {
+  local name="$1"
+  local dir="$2"
+  local script="$3"
+  echo "" | tee -a "$LOG"
+  echo ">>> [START] $name :: $(date +%H:%M:%S)" | tee -a "$LOG"
+  (
+    cd "$ROOT/$dir"
+    timeout 240 node "$script" 2>&1
+  ) | tee -a "$LOG"
+  local rc=${PIPESTATUS[0]}
+  if [ "$rc" -eq 0 ]; then
+    echo "[PASS] $name" | tee -a "$LOG"
+  else
+    echo "[FAIL] $name (exit=$rc)" | tee -a "$LOG"
+    FAILED=1
+  fi
+}
+
+echo "=== REGRESSION START $(date) ===" | tee "$LOG"
+
+run_test "wx mock" wx-app tools/smoke_mock.js
+run_test "wx stall fallback" wx-app tools/smoke_stall_fallback.js
+run_test "wx launch visibility" wx-app tools/check_launch_visibility.js
+run_test "wx contract e2e" wx-app tools/e2e_backend.js
+run_test "server api" server tools/smoke_api.js
+run_test "server admin" server tools/smoke_admin.js
+run_test "account security" server tools/smoke_account_security.js
+run_test "security" server tools/smoke_security.js
+run_test "farmer onboarding" server tools/smoke_farmer_onboard.js
+run_test "merchant onboarding" server tools/smoke_merchant_onboard.js
+run_test "merchant scope" server tools/smoke_merchant_scope.js
+run_test "batch1 regressions" server tools/smoke_batch1.js
+run_test "merchant app" server tools/smoke_merchant_app.js
+run_test "own purchase guard" server tools/smoke_own_purchase_guard.js
+run_test "fulfillment" server tools/smoke_fulfill.js
+run_test "payment refund" server tools/smoke_payment_refund.js
+run_test "settlement engine" server tools/smoke_settlement_engine.js
+run_test "commission split" server tools/smoke_commission_split.js
+run_test "content" server tools/smoke_content.js
+run_test "logistics" server tools/smoke_logistics.js
+run_test "regional freight" server tools/smoke_freight_regions.js
+run_test "love projects" server tools/smoke_love_projects.js
+run_test "love deduction" server tools/smoke_love_deduction.js
+run_test "medals" server tools/smoke_medal.js
+run_test "story videos" server tools/smoke_story_videos.js
+run_test "product store v2" server tools/smoke_product_store_v2.js
+run_test "bootstrap data" server tools/smoke_bootstrap_real_data.js
+
+echo "" | tee -a "$LOG"
+echo ">>> [START] MySQL schema (DB_NAME=${DB_NAME:-xiangzhu_youxuan_smoke3})" | tee -a "$LOG"
+(
+  cd "$ROOT/server"
+  DB_NAME="${DB_NAME:-xiangzhu_youxuan_smoke3}" timeout 240 node tools/setup_mysql.js --schema-only 2>&1
+) | tee -a "$LOG"
+SCHEMA_RC=${PIPESTATUS[0]}
+if [ "$SCHEMA_RC" -eq 0 ]; then
+  echo "[PASS] MySQL schema" | tee -a "$LOG"
+else
+  echo "[FAIL] MySQL schema (exit=$SCHEMA_RC)" | tee -a "$LOG"
+  FAILED=1
+fi
+
+echo ">>> [START] MySQL smoke (DB_NAME=${DB_NAME:-xiangzhu_youxuan_smoke3})" | tee -a "$LOG"
+(
+  cd "$ROOT/server"
+  DB_NAME="${DB_NAME:-xiangzhu_youxuan_smoke3}" timeout 240 node tools/smoke_mysql.js 2>&1
+) | tee -a "$LOG"
+MYSQL_RC=${PIPESTATUS[0]}
+if [ "$MYSQL_RC" -eq 0 ]; then
+  echo "[PASS] MySQL smoke" | tee -a "$LOG"
+else
+  echo "[FAIL] MySQL smoke (exit=$MYSQL_RC)" | tee -a "$LOG"
+  FAILED=1
+fi
+
+echo "" | tee -a "$LOG"
+echo ">>> wx static verify" | tee -a "$LOG"
+(cd "$ROOT/wx-app" && python tools/verify.py) | tee -a "$LOG"
+VERIFY_RC=${PIPESTATUS[0]}
+[ "$VERIFY_RC" -eq 0 ] || FAILED=1
+
+echo ">>> wx render preview" | tee -a "$LOG"
+(cd "$ROOT/wx-app" && python tools/render_preview.py) | tee -a "$LOG"
+PREVIEW_RC=${PIPESTATUS[0]}
+[ "$PREVIEW_RC" -eq 0 ] || FAILED=1
+
+echo "" | tee -a "$LOG"
+echo ">>> admin build" | tee -a "$LOG"
+(cd "$ROOT/admin" && npm run build) | tee -a "$LOG"
+BUILD_RC=${PIPESTATUS[0]}
+[ "$BUILD_RC" -eq 0 ] || FAILED=1
+
+echo ">>> admin production guard" | tee -a "$LOG"
+(cd "$ROOT/admin" && node tools/verify_production_build.js) | tee -a "$LOG"
+PROD_GUARD_RC=${PIPESTATUS[0]}
+[ "$PROD_GUARD_RC" -eq 0 ] || FAILED=1
+
+echo "" | tee -a "$LOG"
+echo "=== REGRESSION DONE $(date) failed=$FAILED ===" | tee -a "$LOG"
+exit "$FAILED"

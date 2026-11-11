@@ -13,6 +13,9 @@ if (!USE_MYSQL) {
 }
 process.env.PORT = '8791';
 process.env.XZ_JWT_SECRET = 'security-smoke';
+process.env.WX_APPID = '';
+process.env.WX_SECRET = '';
+process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
 
 const BASE = 'http://127.0.0.1:8791';
 let passed = 0;

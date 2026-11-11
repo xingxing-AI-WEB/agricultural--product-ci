@@ -1,13 +1,30 @@
 /** 首页（7.1） */
 
 const rules = require('../rules');
+const farmerProfile = require('../farmerProfile');
+const storyVideos = require('../storyVideos');
+
+function currentFarmer(ctx) {
+  const uid = Number(ctx.user && ctx.user.userId);
+  const own = farmerProfile.findByUserId(ctx.d, uid);
+  if (own) return own;
+  const self = ctx.d.farmerSelf;
+  if (self && Number(self.userId) === uid) return self;
+  return null;
+}
 
 module.exports = {
   'GET /api/mp/home/banner': {
     handle: function (ctx) {
-      // 只下发运营端「启用」状态的 Banner（下架后小程序首页立即不可见）
+      // 只下发运营端「启用」且落在投放时间窗内的 Banner
+      const today = require('../util').formatTime(Date.now(), 'YYYY-MM-DD');
       return ctx.d.banners
-        .filter(function (b) { return b.status === undefined || b.status === 1; })
+        .filter(function (b) {
+          if (!(b.status === undefined || b.status === 1)) return false;
+          if (b.startTime && String(b.startTime).slice(0, 10) > today) return false;
+          if (b.endTime && String(b.endTime).slice(0, 10) < today) return false;
+          return true;
+        })
         .slice()
         .sort(function (a, b) { return a.sort - b.sort; });
     },
@@ -77,125 +94,47 @@ module.exports = {
     // 可选登录：匿名可看故事流；登录用户首刷触发每日暖心（批次 G）
     auth: 'mp-optional',
     handle: function (ctx) {
-      const list = ctx.d.farmers
-        .filter(function (f) { return f.certStatus === 1; })
-        .map(function (f) {
-          const goods = ctx.d.goods.filter(function (g) {
-            return Number(g.farmerId) === Number(f.farmerId) && g.status === 1;
-          });
-          const prices = goods.map(function (g) { return Number(g.price) || 0; })
-            .filter(function (p) { return p > 0; });
-          const cover = goods[0] ? goods[0].mainImage : '';
-          return {
-            cardType: 'story',
-            farmerId: f.farmerId,
-            name: f.name,
-            region: f.regionFull || f.region || '',
-            disabilityType: f.disabilityType || '',
-            businessType: f.businessType || '',
-            story: f.story || '',
-            // 封面用首个在售商品主图：故事流要的是画面，农户资料本身没有图
-            coverImage: cover,
-            goodsCount: goods.length,
-            // 首个在售商品：「分享爱」海报落地用（海报页按 goodsId 取图与农户信息），
-            // 2026-11-03 客户反馈分享爱报「商品不存在」——故事卡此前没带商品 id
-            topGoodsId: goods[0] ? Number(goods[0].goodsId) || 0 : 0,
-            minPriceFen: prices.length ? Math.min.apply(null, prices) : 0,
-            // 视频通道：无视频时给空串 / 0。
-            // 2026-11-03 客户反馈「先显示图片再显示视频，内容不一样」——根因是封面
-            // 回落成商品主图，视频起播前先看到商品图、起播后变成视频，两头对不上。
-            // 封面没配就给空串：前端用「加载中」占位代替商品图，画面与视频永远同源。
-            videoUrl: f.videoUrl || '',
-            videoPoster: f.videoPoster || '',
-            videoDurationSec: Number(f.videoDurationSec) || 0,
-          };
-        })
-        .filter(function (s) { return s.goodsCount > 0; });
-
-      // 每天不一样：按「用户 + 日期」确定性打散。同一天顺序稳定（刷新不跳），
-      // 跨天自动变化；不用随机数，避免同一用户每次进来都换一批。
-      const dayKey = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-      let seed = ((ctx.user ? Number(ctx.user.userId) : 0) * 2654435761 + Number(dayKey)) % 2147483647;
-      for (let i = list.length - 1; i > 0; i--) {
-        seed = (seed * 1103515245 + 12345) % 2147483648;
-        const j = seed % (i + 1);
-        const t = list[i];
-        list[i] = list[j];
-        list[j] = t;
-      }
-
-      // 故事流两穿插：农户购买的固定推荐位（第 2/5/8 位）+ 运营手工卡（每 3 条）
       const now = Date.now();
-      const ads = require('../exposureAds');
-      const paid = ads.liveCards(ctx.d, now);
-      const paidBySlot = {};
-      paid.forEach(function (x) { paidBySlot[Number(x.slot)] = x; });
-      const usedAd = {};
-      const cards = (ctx.d.exposures || [])
-        .filter(function (e) {
-          return !e.ad && e.enabled && (!e.startAt || e.startAt <= now) && (!e.endAt || e.endAt >= now);
-        })
-        .sort(function (a, b) { return a.sort - b.sort; });
-      const FEED_INTERVAL = 3;
-      const mixed = [];
-      let ci = 0;
-      let counted = 0;
-
-      const pushManual = function () {
-        const c = cards[ci];
-        mixed.push({
-          cardType: 'exposure',
-          exposureId: c.id,
-          title: c.title,
-          image: c.image,
-          linkType: c.linkType,
-          linkValue: c.linkValue,
-        });
-        c.viewCount = (Number(c.viewCount) || 0) + 1; // 下发即计一次曝光
-        ci++;
-        counted++;
-      };
-
-      const pushPaid = function (row) {
-        if (!row || usedAd[row.id]) return;
-        mixed.push(ads.cardOf(row));
-        row.viewCount = (Number(row.viewCount) || 0) + 1;
-        usedAd[row.id] = true;
-        counted++;
-      };
-
-      list.forEach(function (item, idx) {
-        mixed.push(item);
-        // 固定推荐位：第 N 条故事之后；没有付费单就不占位
-        pushPaid(paidBySlot[idx + 1]);
-        // 运营卡：保持原节奏，每 3 条故事插一张
-        while (ci < cards.length && (idx + 1) % FEED_INTERVAL === 0 && (idx + 1) / FEED_INTERVAL > ci) {
-          pushManual();
-        }
-      });
-      // 故事不够长时，剩余推荐位与运营卡追加尾部
-      paid.forEach(function (row) { pushPaid(row); });
-      while (ci < cards.length) pushManual();
-      if (counted > 0) ctx.save(); // 有曝光计数才落盘
-
-      // 每日暖心（批次 G）：每天第一次打开故事流 +10 爱心值，连签 7 天额外 +50。
-      // 与「关爱他一下」分离（care 红线：关爱不发值）；匿名/未登录不发。
-      // 有奖励才需要落盘，无奖励时保持原「无写入不 save」的口径。
-      let stay = null;
-      if (ctx.user) {
-        const orderGift = require('../orderGift');
-        stay = orderGift.stayReward(ctx.d, ctx.user.userId);
-        if (stay && (stay.granted || stay.streakBonus > 0)) ctx.save();
+      const page = storyVideos.feedPage(ctx.d, {
+        userId: ctx.user ? ctx.user.userId : 0,
+        cursor: ctx.q.cursor,
+        pageSize: ctx.q.pageSize,
+      }, now);
+      if (storyVideos.touchBoostImpressions(ctx.d, page.list, now)) {
+        ctx.save();
       }
-
-      return { list: mixed, total: list.length, stay: stay };
+      const stay = ctx.user
+        ? require('../orderGift').stayReward(ctx.d, ctx.user.userId)
+        : null;
+      if (stay && (stay.granted || stay.streakBonus > 0)) ctx.save();
+      return {
+        list: page.list,
+        nextCursor: page.nextCursor,
+        hasMore: page.hasMore,
+        stay: stay,
+        videoOnly: true,
+        boostWeight: 3,
+      };
     },
   },
 
-  /** 曝光位售卖：档期价格 */
-  'GET /api/mp/exposure/slots': {
-    handle: function () {
-      return { list: require('../exposureAds').slotsView() };
+  /** 视频商品点击：只给该商家的活跃加热订单计一次点击。 */
+  'POST /api/mp/story/click': {
+    auth: 'mp-optional',
+    handle: function (ctx) {
+      const changed = storyVideos.touchBoostClick(ctx.d, ctx.q.storyVideoId);
+      if (changed) ctx.save();
+      return { ok: true };
+    },
+  },
+
+  /** 视频加热套餐：天/周/月，统一提升该商家全部视频权重。 */
+  'GET /api/mp/exposure/plans': {
+    handle: function (ctx) {
+      return {
+        list: require('../exposureAds').plansView(ctx.d),
+        weight: 3,
+      };
     },
   },
 
@@ -203,7 +142,7 @@ module.exports = {
   'GET /api/mp/exposure/orders': {
     auth: 'mp',
     handle: function (ctx) {
-      return require('../exposureAds').myOrders(ctx.d, ctx.d.farmerSelf);
+      return require('../exposureAds').myOrders(ctx.d, currentFarmer(ctx));
     },
   },
 
@@ -211,31 +150,24 @@ module.exports = {
   'POST /api/mp/exposure/order': {
     auth: 'mp',
     handle: function (ctx) {
-      const r = require('../exposureAds').createOrder(ctx.d, ctx.d.farmerSelf, ctx.q);
+      const farmer = currentFarmer(ctx);
+      if (!farmer) throw require('../http').bizError(40030, '请先完成农户认证');
+      const r = require('../exposureAds').createOrder(ctx.d, farmer, ctx.q);
       ctx.save();
       return r;
     },
   },
 
-  /** 支付（演示支付；接微信商户号后替换 exposureAds.pay 内部实现） */
+  /** 支付：扣爱心值（公益积分优先，其次可兑）；历史现金单保留兼容 */
   'POST /api/mp/exposure/pay': {
     auth: 'mp',
-    handle: function (ctx) {
-      const r = require('../exposureAds').pay(ctx.d, ctx.d.farmerSelf, ctx.q.orderNo);
+    handle: async function (ctx) {
+      const farmer = currentFarmer(ctx);
+      if (!farmer) throw require('../http').bizError(40030, '请先完成农户认证');
+      const r = await require('../exposureAds').pay(ctx.d, farmer, ctx.q.orderNo);
       ctx.save();
       return r;
     },
   },
 
-  /** 曝光卡点击上报（跳转前打点，供运营端看转化漏斗） */
-  'POST /api/mp/exposure/click': {
-    handle: function (ctx) {
-      const c = (ctx.d.exposures || []).filter(function (x) { return x.id === Number(ctx.q.id); })[0];
-      if (c) {
-        c.clickCount = (Number(c.clickCount) || 0) + 1;
-        ctx.save();
-      }
-      return { ok: true };
-    },
-  },
 };

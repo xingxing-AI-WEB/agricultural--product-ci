@@ -123,7 +123,11 @@
       </view>
 
       <!-- 商品区：双列卡片 / 单列列表，两种布局同一份数据 -->
-      <view wx:if="{{shelf.inited && !shelf.list.length}}" class="st-lite">
+      <view wx:if="{{shelf.failed && !shelf.list.length}}" class="st-lite">
+        商品加载失败，请检查网络后重试
+        <text class="st-more" bindtap="onRetryShelf"> 重新加载</text>
+      </view>
+      <view wx:elif="{{shelf.inited && !shelf.list.length}}" class="st-lite">
         {{hasFilter || shelf.keyword ? '没有找到匹配的商品，换个条件试试' : '暂时没有可分享的商品'}}
       </view>
 

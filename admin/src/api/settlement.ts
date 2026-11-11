@@ -4,6 +4,69 @@ import type { ExportPayload } from './farmer'
 
 export interface SettlementItem {
   settlementNo: string
+  orderNo: string
+  shopId: number
+  shopName: string
+  periodStart: string
+  periodEnd: string
+  orderCount: number
+  gmvFen: number
+  freightFen: number
+  freightFenText: string
+  platformFeeFen: number
+  distFeeFen: number
+  agentFeeFen: number
+  feeFen: number
+  deductDebtFen: number
+  actualFen: number
+  sourceType: 'income' | 'refund_reverse'
+  sourceTypeText: string
+  reverseOf: string
+  status: number
+  statusText: string
+  nextStatus: number | null
+  nextActionText: string
+  canHandle: boolean
+  confirmOperatorId: number
+  confirmTime: string
+  payOperatorId: number
+  paidTime: string
+  voucherUrl: string
+  remark: string
+  settleTime: string
+  stateHistory: { status: number; time: string; operatorId: number; operatorName: string; note: string }[]
+  createTime: string
+}
+
+export interface SettlementSummary {
+  pendingCount: number
+  pendingFen: number
+  paidCount: number
+  paidFen: number
+  reversalFen: number
+}
+
+export interface SettlementDetail extends SettlementItem {
+  order: {
+    orderNo: string
+    status: number
+    payAmountFen: number
+    completeTime: number
+    items: {
+      goodsName: string
+      spec: string
+      qty: number
+      priceFen: number
+      farmerId: number
+      farmerName: string
+    }[]
+  } | null
+  debts: DebtItem[]
+}
+
+/** 仅供“历史农户结算”只读页使用，不再有写操作。 */
+export interface LegacySettlementItem {
+  settlementNo: string
   farmerId: number
   farmerName: string
   periodStart: string
@@ -31,17 +94,41 @@ export interface DebtItem {
   createTime: string
 }
 
+export interface PaymentReconcileResult {
+  checkedAt: number
+  balanced: boolean
+  paymentCount: number
+  refundCount: number
+  merchantSettlementCount: number
+  issueCount: number
+  criticalCount: number
+  highCount: number
+  issues: { code: string; severity: string; orderNo: string; message: string }[]
+}
+
 export const settlementApi = {
-  list: (params: Record<string, unknown>) => get<PageResult<SettlementItem>>('/admin/settlement/list', params),
-  detail: (settlementNo: string) =>
-    get<SettlementItem & { items: { orderNo: string; date: string; incomeFen: number }[]; debts: DebtItem[] }>(
-      '/admin/settlement/detail',
-      { settlementNo },
+  list: (params: Record<string, unknown>) =>
+    get<PageResult<SettlementItem> & { summary: SettlementSummary }>(
+      '/admin/settlement/list',
+      params,
     ),
-  generate: () => post<{ deductedFen: number }>('/admin/settlement/generate', {}),
+  detail: (settlementNo: string) =>
+    get<SettlementDetail>('/admin/settlement/detail', { settlementNo }),
   confirm: (data: { settlementNo: string; status: number; voucherUrl?: string; remark?: string }) =>
     post<SettlementItem>('/admin/settlement/confirm', data),
   debtList: (params: Record<string, unknown>) =>
     get<PageResult<DebtItem>>('/admin/settlement/debt/list', params),
   exportList: () => get<ExportPayload>('/admin/settlement/export'),
+  legacyList: (params: Record<string, unknown>) =>
+    get<PageResult<LegacySettlementItem> & { readOnly: boolean; notice: string }>(
+      '/admin/settlement/legacy/list',
+      params,
+    ),
+  legacyDetail: (settlementNo: string) =>
+    get<LegacySettlementItem & { items: { orderNo: string; date: string; incomeFen: number }[] }>(
+      '/admin/settlement/legacy/detail',
+      { settlementNo },
+    ),
+  legacyExport: () => get<ExportPayload>('/admin/settlement/legacy/export'),
+  reconcilePayments: () => get<PaymentReconcileResult>('/admin/payment/reconcile'),
 }

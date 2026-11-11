@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { charityApi, type BannerItem, type CharitySummary, type ContentItem } from '@/api/charity'
+import {
+  charityApi,
+  type BannerItem,
+  type CharityProjectItem,
+  type CharitySummary,
+  type ContentItem,
+} from '@/api/charity'
 import { farmerApi, type FarmerListItem } from '@/api/farmer'
 import {
   AUDIT_STATUS,
@@ -21,10 +27,28 @@ import ImageUploader from '@/components/ImageUploader.vue'
 const user = useUserStore()
 
 const summary = ref<CharitySummary | null>(null)
+const project = ref<CharityProjectItem | null>(null)
+const projects = ref<CharityProjectItem[]>([])
 const banners = ref<BannerItem[]>([])
 const contents = ref<ContentItem[]>([])
 const farmers = ref<FarmerListItem[]>([])
 const loading = ref(false)
+const projectVisible = ref(false)
+const projectForm = reactive({
+  projectId: 0,
+  title: '',
+  subTitle: '',
+  cover: '',
+  intro: '',
+  goalYuan: 0,
+  outcomesText: '',
+  updatesText: '',
+  status: 1,
+  recommended: false,
+  sort: 0,
+  startTime: '',
+  endTime: '',
+})
 
 const bannerVisible = ref(false)
 const bannerForm = reactive({
@@ -64,19 +88,103 @@ function linkTypeName(key: string): string {
 async function load(): Promise<void> {
   loading.value = true
   try {
-    const [s, b, c, f] = await Promise.all([
+    const [s, projectData, projectsData, b, c, f] = await Promise.all([
       charityApi.summary(),
+      charityApi.project(),
+      charityApi.projects({ pageNum: 1, pageSize: 100 }),
       charityApi.bannerList(),
       charityApi.contentList({ pageNum: 1, pageSize: 50 }),
       farmerApi.list({ certStatus: 1, pageNum: 1, pageSize: 100 }),
     ])
     summary.value = s
+    project.value = projectData
+    projects.value = projectsData.list
     banners.value = b.list
     contents.value = c.list
     farmers.value = f.list
   } finally {
     loading.value = false
   }
+}
+
+function openProject(row?: CharityProjectItem): void {
+  const p = row ?? project.value
+  projectForm.projectId = p?.projectId ?? 0
+  projectForm.title = p?.title ?? ''
+  projectForm.subTitle = p?.subTitle ?? ''
+  projectForm.cover = p?.cover ?? ''
+  projectForm.intro = p?.intro ?? ''
+  projectForm.goalYuan = Number(p?.goalFen ?? 0) / 100
+  projectForm.outcomesText = (p?.outcomes ?? [])
+    .map((x) => `${x.time} | ${x.text} | ${(x.costFen / 100).toFixed(2)}`)
+    .join('\n')
+  projectForm.updatesText = (p?.updates ?? [])
+    .map((x) => `${x.date} | ${x.title} | ${x.text}`)
+    .join('\n')
+  projectForm.status = p?.status ?? 1
+  projectForm.recommended = p?.recommended ?? false
+  projectForm.sort = p?.sort ?? 0
+  projectForm.startTime = p?.startTime ?? ''
+  projectForm.endTime = p?.endTime ?? ''
+  projectVisible.value = true
+}
+
+function parseProjectLines(kind: 'outcome' | 'update'): any[] {
+  const text = kind === 'outcome' ? projectForm.outcomesText : projectForm.updatesText
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line, index) => {
+      const [first = '', second = '', ...rest] = line.split('|').map((x) => x.trim())
+      if (kind === 'outcome') {
+        return {
+          id: index + 1,
+          time: first,
+          text: second,
+          costFen: Math.round(Number(rest.join('|').trim() || 0) * 100),
+        }
+      }
+      return { date: first, title: second, text: rest.join('|').trim() }
+    })
+}
+
+async function saveProject(): Promise<void> {
+  if (!projectForm.title.trim()) {
+    ElMessage.warning('请填写项目标题')
+    return
+  }
+  await charityApi.projectCreateSave({
+    ...(projectForm.projectId ? { projectId: projectForm.projectId } : {}),
+    title: projectForm.title.trim(),
+    subTitle: projectForm.subTitle.trim(),
+    cover: projectForm.cover,
+    intro: projectForm.intro.trim(),
+    goalFen: Math.round(Number(projectForm.goalYuan || 0) * 100),
+    outcomes: parseProjectLines('outcome'),
+    updates: parseProjectLines('update'),
+    status: projectForm.status,
+    recommended: projectForm.recommended,
+    sort: projectForm.sort,
+    startTime: projectForm.startTime,
+    endTime: projectForm.endTime,
+  })
+  ElMessage.success('公益项目已更新，小程序捐赠页即时生效')
+  projectVisible.value = false
+  load()
+}
+
+async function toggleProjectStatus(row: CharityProjectItem): Promise<void> {
+  const status = Number(row.status) === 1 ? 0 : 1
+  await charityApi.projectStatus(row.projectId, status)
+  ElMessage.success(status === 1 ? '项目已启用' : '项目已停用')
+  load()
+}
+
+async function recommendProject(row: CharityProjectItem): Promise<void> {
+  await charityApi.projectRecommend(row.projectId)
+  ElMessage.success('已设为推荐项目')
+  load()
 }
 
 function openBanner(row?: BannerItem): void {
@@ -210,6 +318,51 @@ onMounted(load)
       </div>
     </div>
 
+    <PanelCard title="公益项目公示" subtitle="小程序捐赠页的项目说明、目标、已落实成果和项目动态">
+      <template #extra>
+        <el-button v-perm="PERM.CHARITY_CONTENT_SAVE" type="primary" size="small" @click="openProject()">
+          新建公益项目
+        </el-button>
+      </template>
+      <div v-if="project" class="project-summary">
+        <div class="project-title">{{ project.title }}</div>
+        <div class="project-sub">{{ project.subTitle }}</div>
+        <div class="project-meta">
+          目标 ¥{{ fen2yuan(project.goalFen) }} · 成果 {{ project.outcomes.length }} 项 · 动态
+          {{ project.updates.length }} 条
+        </div>
+        <div class="project-intro">{{ project.intro }}</div>
+      </div>
+      <el-table :data="projects" size="small" style="margin-top: 14px">
+        <el-table-column label="项目" min-width="220">
+          <template #default="{ row }">
+            <b>{{ row.title }}</b>
+            <el-tag v-if="row.recommended" size="small" type="success" style="margin-left: 6px">推荐</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="进度" width="180">
+          <template #default="{ row }">
+            {{ fen2yuan(row.raisedFen) }} / {{ fen2yuan(row.goalFen) }} 元 · {{ row.supporters }} 人
+          </template>
+        </el-table-column>
+        <el-table-column label="排序" width="70" prop="sort" />
+        <el-table-column label="状态" width="90">
+          <template #default="{ row }">
+            <StatusBadge :tone="row.status === 1 ? 'g' : 'n'" :text="row.status === 1 ? '启用' : row.status === 2 ? '已完成' : '停用'" />
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="230" fixed="right">
+          <template #default="{ row }">
+            <el-button v-perm="PERM.CHARITY_CONTENT_SAVE" link type="primary" @click="openProject(row)">编辑</el-button>
+            <el-button v-perm="PERM.CHARITY_CONTENT_SAVE" link @click="recommendProject(row)">设推荐</el-button>
+            <el-button v-perm="PERM.CHARITY_CONTENT_SAVE" link :type="row.status === 1 ? 'warning' : 'success'" @click="toggleProjectStatus(row)">
+              {{ row.status === 1 ? '停用' : '启用' }}
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </PanelCard>
+
     <PanelCard title="Banner 管理" subtitle="首页主 Banner / 专区 Banner">
       <template #extra>
         <el-button v-perm="PERM.CHARITY_BANNER_SAVE" type="primary" size="small" @click="openBanner()">
@@ -305,7 +458,7 @@ onMounted(load)
               v-perm="PERM.CHARITY_CONTENT_PUBLISH"
               link
               type="danger"
-              @click="publish(row, 2)"
+              @click="publish(row, 0)"
             >
               下线
             </el-button>
@@ -313,6 +466,69 @@ onMounted(load)
         </el-table-column>
       </el-table>
     </PanelCard>
+
+    <el-dialog v-model="projectVisible" :title="projectForm.projectId ? '编辑公益项目' : '新建公益项目'" width="760px">
+      <el-form label-width="110px">
+        <el-form-item label="项目标题" required>
+          <el-input v-model="projectForm.title" maxlength="128" />
+        </el-form-item>
+        <el-form-item label="项目副标题">
+          <el-input v-model="projectForm.subTitle" maxlength="255" />
+        </el-form-item>
+        <el-form-item label="项目封面">
+          <ImageUploader v-model="projectForm.cover" :width="180" :height="110" hint="建议横图，上传后会出现在小程序捐赠页" />
+        </el-form-item>
+        <el-form-item label="项目说明">
+          <el-input v-model="projectForm.intro" type="textarea" :rows="4" maxlength="1000" show-word-limit />
+        </el-form-item>
+        <el-form-item label="目标金额">
+          <el-input-number v-model="projectForm.goalYuan" :min="0" :precision="2" :step="100" />
+          <span class="form-unit">元</span>
+        </el-form-item>
+        <el-form-item label="帮扶成果">
+          <el-input
+            v-model="projectForm.outcomesText"
+            type="textarea"
+            :rows="5"
+            placeholder="每行一条：日期 | 帮扶内容 | 金额元&#10;2026-11-01 | 为某农户更换滴灌软管 | 90"
+          />
+          <div class="form-tip">每行一条，格式：日期 | 内容 | 金额（元）</div>
+        </el-form-item>
+        <el-form-item label="项目动态">
+          <el-input
+            v-model="projectForm.updatesText"
+            type="textarea"
+            :rows="5"
+            placeholder="每行一条：日期 | 标题 | 说明&#10;2026-11-01 | 滴灌改造完成 | 已安装并投入使用"
+          />
+          <div class="form-tip">每行一条，格式：日期 | 标题 | 说明</div>
+        </el-form-item>
+        <el-form-item label="状态">
+          <el-select v-model="projectForm.status" style="width: 180px">
+            <el-option :value="1" label="启用" />
+            <el-option :value="0" label="停用" />
+            <el-option :value="2" label="已完成" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="推荐项目">
+          <el-switch v-model="projectForm.recommended" />
+          <span class="form-tip" style="margin-left: 8px">用户点“捐项目”时优先进入</span>
+        </el-form-item>
+        <el-form-item label="排序">
+          <el-input-number v-model="projectForm.sort" :min="0" />
+        </el-form-item>
+        <el-form-item label="开始时间">
+          <el-date-picker v-model="projectForm.startTime" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" />
+        </el-form-item>
+        <el-form-item label="结束时间">
+          <el-date-picker v-model="projectForm.endTime" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="projectVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveProject">保存并发布</el-button>
+      </template>
+    </el-dialog>
 
     <!-- Banner 编辑 -->
     <el-dialog v-model="bannerVisible" :title="bannerForm.id ? '编辑 Banner' : '新增 Banner'" width="560px">
@@ -529,6 +745,41 @@ onMounted(load)
   background: var(--amber-100);
   color: var(--amber-700);
   font-size: 12px;
+}
+
+.project-summary {
+  display: grid;
+  gap: 8px;
+}
+
+.project-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--green-800);
+}
+
+.project-sub,
+.project-meta,
+.project-intro,
+.form-tip {
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.project-intro {
+  max-width: 880px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.form-unit {
+  margin-left: 8px;
+  color: var(--ink-3);
+}
+
+.form-tip {
+  margin-top: 5px;
 }
 
 @media (max-width: 1180px) {

@@ -47,6 +47,7 @@ const MIME = {
   '.ttf': 'font/ttf',
   '.map': 'application/json; charset=utf-8',
   '.mp4': 'video/mp4',
+  '.mov': 'video/quicktime',
 };
 
 function enabled() {
@@ -60,8 +61,10 @@ function enabled() {
 /** 防目录穿越：解析后必须仍在 ROOT 内 */
 function safeResolve(root, urlPath) {
   const clean = decodeURIComponent(String(urlPath).split('?')[0]);
-  const target = path.normalize(path.join(root, clean));
-  if (!target.startsWith(root)) return null;
+  const base = path.resolve(root);
+  const relative = clean.replace(/^[/\\]+/, '') || '.';
+  const target = path.resolve(base, relative);
+  if (target !== base && !target.startsWith(base + path.sep)) return null;
   return target;
 }
 
@@ -95,11 +98,11 @@ function serveUpload(req, res, urlPath) {
   if (!fs.existsSync(target) || !fs.statSync(target).isFile()) return false;
 
   const range = req.headers.range;
+  const stat = fs.statSync(target);
   if (range) {
-    const stat = fs.statSync(target);
     const m = /^bytes=(\d*)-(\d*)$/.exec(String(range));
-    let start = m && m[1] ? parseInt(m[1], 10) : 0;
-    let end = m && m[2] ? parseInt(m[2], 10) : stat.size - 1;
+    let start = m && m[1] ? parseInt(m[1], 10) : (m && m[2] ? Math.max(0, stat.size - parseInt(m[2], 10)) : 0);
+    let end = m && m[2] && m[1] ? parseInt(m[2], 10) : stat.size - 1;
     if (isNaN(start) || start < 0) start = 0;
     if (isNaN(end) || end >= stat.size) end = stat.size - 1;
     if (start >= stat.size || start > end) {
@@ -114,11 +117,26 @@ function serveUpload(req, res, urlPath) {
       'Content-Length': end - start + 1,
       'Cache-Control': 'public, max-age=86400',
     });
+    if (req.method === 'HEAD') {
+      res.end();
+      return true;
+    }
     fs.createReadStream(target, { start: start, end: end }).pipe(res);
     return true;
   }
 
-  return sendFile(req, res, target, 86400);
+  res.writeHead(200, {
+    'Content-Type': MIME[path.extname(target).toLowerCase()] || 'application/octet-stream',
+    'Content-Length': stat.size,
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'public, max-age=86400',
+  });
+  if (req.method === 'HEAD') {
+    res.end();
+    return true;
+  }
+  fs.createReadStream(target).pipe(res);
+  return true;
 }
 
 function serveAsset(req, res, urlPath) {

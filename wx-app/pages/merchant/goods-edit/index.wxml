@@ -1,0 +1,99 @@
+<view class="page">
+  <nav-bar mode="title" title="{{resubmit ? '修改并重新提审' : (id ? '编辑商品' : '上架商品')}}" back="{{true}}" bg="#FBF6E8" />
+
+  <view class="me-body">
+    <view wx:if="{{status === 2 || reviewStatus === 'pending'}}" class="me-moderation">
+      <view class="me-moderation-t">{{status === 2 ? '这件商品已被平台下架' : '修改已提交，等待平台复核'}}</view>
+      <view wx:if="{{offlineReason}}" class="me-moderation-row">下架原因：{{offlineReason}}</view>
+      <view wx:if="{{offlineSuggestion}}" class="me-moderation-row">整改建议：{{offlineSuggestion}}</view>
+      <view wx:if="{{offlineByName || offlineTime}}" class="me-moderation-meta">
+        {{offlineByName ? '操作人：' + offlineByName : ''}}{{offlineTime ? ' · ' + offlineTime : ''}}
+      </view>
+      <view wx:if="{{status === 2}}" class="me-moderation-tip">修改商品资料后点击保存，会重新提交平台复核，不能直接上架。</view>
+    </view>
+    <view class="me-card">
+      <view class="me-field">
+        <view class="me-label">商品名称<text class="me-req">*</text></view>
+        <input class="me-input" value="{{name}}" maxlength="60" placeholder="如：高山有机番茄 3斤装" placeholder-class="me-ph" bindinput="onName" />
+      </view>
+
+      <view class="me-field">
+        <view class="me-label">商品性质</view>
+        <picker mode="selector" range="{{goodsTypes}}" range-key="name" value="{{goodsTypeIndex}}" bindchange="onGoodsType">
+          <view class="me-input me-picker">{{goodsTypes[goodsTypeIndex].name}}<text class="me-arr">›</text></view>
+        </picker>
+      </view>
+
+      <view class="me-field">
+        <view class="me-label">分类</view>
+        <picker mode="selector" range="{{categories}}" range-key="name" value="{{categoryIndex}}" bindchange="onCategory">
+          <view class="me-input me-picker">{{categories[categoryIndex].name}}<text class="me-arr">›</text></view>
+        </picker>
+      </view>
+
+      <view class="me-field">
+        <view class="me-label">售价 / 库存<text class="me-req">*</text></view>
+        <view class="me-row">
+          <input class="me-input me-half" type="digit" value="{{price}}" placeholder="0.00" placeholder-class="me-ph" bindinput="onPrice" />
+          <text class="me-unit">元</text>
+          <input class="me-input me-half" type="number" value="{{stock}}" placeholder="库存" placeholder-class="me-ph" bindinput="onStock" />
+          <text class="me-unit">件</text>
+        </view>
+      </view>
+
+      <view class="me-field">
+        <view class="me-label">商品主图</view>
+        <view class="me-upload" data-field="image" bindtap="onPickImage">
+          <image wx:if="{{image}}" class="me-upload-img" src="{{image}}" mode="aspectFill" />
+          <view wx:else class="me-upload-ph">
+            <view class="ic ic-camera-ink3 me-upload-ic"></view>
+            <text>{{uploading === 'image' ? '上传中…' : '选择图片'}}</text>
+          </view>
+        </view>
+        <view class="me-tip">建议 1:1，服务端限制 500KB 以内</view>
+      </view>
+
+      <block wx:if="{{goodsTypes[goodsTypeIndex].key === 2}}">
+        <view wx:if="{{qualificationLoading}}" class="me-tip">正在查询你已上传的食品资质…</view>
+        <view wx:elif="{{qualificationReusable}}" class="me-tip">
+          已复用入驻时上传的食品资质{{qualificationValidTo ? '，有效期至 ' + qualificationValidTo : ''}}，无需重复上传。
+        </view>
+        <view wx:if="{{!qualificationLoading && !qualificationReusable}}" class="me-field">
+          <view class="me-label">资质类型<text class="me-req">*</text></view>
+          <picker mode="selector" range="{{licenseTypes}}" range-key="name" value="{{licenseTypeIndex}}" bindchange="onLicenseType">
+            <view class="me-input me-picker">{{licenseTypes[licenseTypeIndex].name}}<text class="me-arr">›</text></view>
+          </picker>
+        </view>
+        <view wx:if="{{!qualificationLoading && !qualificationReusable}}" class="me-field">
+          <view class="me-label">资质图片<text class="me-req">*</text></view>
+          <view class="me-upload" data-field="licenseUrl" bindtap="onPickImage">
+            <image wx:if="{{licenseUrl}}" class="me-upload-img" src="{{licenseUrl}}" mode="aspectFill" />
+            <view wx:else class="me-upload-ph">
+              <view class="ic ic-camera-ink3 me-upload-ic"></view>
+              <text>{{uploading === 'licenseUrl' ? '上传中…' : '选择图片'}}</text>
+            </view>
+          </view>
+        </view>
+        <view wx:if="{{!qualificationLoading && !qualificationReusable}}" class="me-field">
+          <view class="me-label">资质有效期<text class="me-req">*</text></view>
+          <input class="me-input" value="{{qualificationValidTo}}" maxlength="10" placeholder="YYYY-MM-DD" placeholder-class="me-ph" bindinput="onQualificationValidTo" />
+        </view>
+        <view wx:if="{{!qualificationLoading && !qualificationReusable}}" class="me-field">
+          <view class="me-label">出具主体</view>
+          <input class="me-input" value="{{licenseIssuer}}" maxlength="60" placeholder="如：XX 市场监督管理局" placeholder-class="me-ph" bindinput="onIssuer" />
+        </view>
+      </block>
+
+      <view class="me-field">
+        <view class="me-label">商品简介</view>
+        <textarea class="me-textarea" value="{{description}}" maxlength="300" placeholder="产地、工艺、助残故事等" placeholder-class="me-ph" bindinput="onDesc" />
+      </view>
+    </view>
+
+    <view class="me-note">新增商品默认下架，保存后在上一个页面点「上架」才会展示给买家。</view>
+  </view>
+
+  <view class="me-bar safe-bottom-bar">
+    <view class="btn btn-green {{saving ? 'btn-disabled' : ''}}" bindtap="onSave">{{saving ? '保存中…' : '保存'}}</view>
+  </view>
+</view>

@@ -45,6 +45,10 @@ const config = {
     password: process.env.DB_PASSWORD === undefined ? '' : process.env.DB_PASSWORD,
     database: process.env.DB_NAME || 'xiangzhu_youxuan',
     connectionLimit: int(process.env.DB_POOL_SIZE, 10),
+    maxIdle: int(process.env.DB_POOL_SIZE, 10),
+    idleTimeout: 60000,
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10000,
     charset: 'utf8mb4',
     /** 金额/时间都用 BIGINT，避免时区与精度问题 */
     dateStrings: true,
@@ -54,6 +58,29 @@ const config = {
 
   json: {
     dataDir: process.env.XZ_DATA_DIR || path.join(__dirname, '..', 'data'),
+  },
+
+  /**
+   * 真实支付通道配置。默认 mock，生产必须在环境变量显式切换；
+   * 密钥只从服务端环境/文件读取，绝不下发小程序。
+   */
+  payment: {
+    mode: (process.env.XZ_PAY_MODE || (process.env.NODE_ENV === 'production' ? 'wechat' : 'mock')).toLowerCase(),
+    provider: 'wechat',
+    wechat: {
+      mode: (process.env.WX_PAY_MODE || 'partner').toLowerCase(),
+      spMchid: process.env.WX_PAY_SP_MCHID || '',
+      spAppid: process.env.WX_PAY_SP_APPID || '',
+      mchid: process.env.WX_PAY_MCHID || '',
+      appid: process.env.WX_PAY_APPID || '',
+      apiV3Key: process.env.WX_PAY_API_V3_KEY || '',
+      merchantSerialNo: process.env.WX_PAY_MERCHANT_SERIAL_NO || '',
+      merchantPrivateKeyPath: process.env.WX_PAY_MERCHANT_PRIVATE_KEY || '',
+      publicKeyId: process.env.WX_PAY_PUBLIC_KEY_ID || '',
+      publicKeyPath: process.env.WX_PAY_PUBLIC_KEY || '',
+      notifyUrl: process.env.WX_PAY_NOTIFY_URL || '',
+      refundNotifyUrl: process.env.WX_PAY_REFUND_NOTIFY_URL || '',
+    },
   },
 
   envFile: ENV_FILE,
@@ -102,6 +129,14 @@ const BIZ = {
     minOrderFen: 0,
     /** 店铺平均备货时长（分钟），用于发货时效提示 */
     avgPrepareMin: 15,
+  },
+
+  // ---------------------------------------------------------------- 订单时效（1105 会议）
+  order: {
+    /** 发货后 N 天未确认收货 → 系统自动确认（默认 15 天） */
+    autoConfirmDays: int(process.env.XZ_AUTO_CONFIRM_DAYS, 15),
+    /** 确认收货后 N 天内可申请售后（默认 7 天） */
+    afterSaleDays: int(process.env.XZ_AFTER_SALE_DAYS, 7),
   },
 
   // ---------------------------------------------------------------- 分销（M4）

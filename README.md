@@ -1,169 +1,227 @@
-# 乡善集 · 社区电商（乡村振兴助残）
+# 乡善集 · 助残农户短视频电商
 
-乡村振兴公益项目：为残疾人农户提供零门槛线上销售通道；v0.4 起转型为**社区电商**——附近 1–2km 门店优先、到店自提 / 商家配送、一级分销返佣。仓库包含三端与全套需求/设计文档。
+乡善集通过短视频连接已认证的个体农户与消费者。首页只播放运营端上传、转码完成并发布的真实视频；每条视频必须绑定农户，可关联该农户的 0 到多个商品。商品由农户专属店铺销售并快递发货，平台提供认证审核、订单留痕、原路退款和售后协调。
+
+当前主链路：
+
+```text
+运营批量上传视频 -> 绑定农户/可选商品 -> FFprobe 校验 -> FFmpeg 转码/封面 -> 发布
+-> 用户看视频进入商品或店铺 -> 下单支付 -> 商家发货/售后
+-> 用户确认收货/退款 -> 平台结算
+```
+
+视频加热生效期间，该商家的全部视频获得 3 倍展示权重；旧图片曝光卡和图片招商卡已下线。
+
+## 功能特性
+
+- **短视频故事流首页**：上下滑切换、默认静音自动播放、播完自动下一条；视频失败只提供重试/下一条，不用图片兜底。
+- **个体农户店铺**：农户认证通过后自动创建“联系人姓名的小店”，自提/发货点独立管理。
+- **商品分类与资质**：商品性质强约束分类；加工食品自动复用农户有效资质，无资质时强制上传。
+- **全局搜索**：顶部一个入口联合搜索订单号、商品名称、农户姓名，并按账号权限与商家数据域过滤。
+- **单品直购**：无购物车，商品详情「立即购买」直达下单；待付款 15 分钟自动取消并释放库存。
+- **小程序商家版**：工作台（待发货/售后待办/低库存/可结算金额）、订单、仅退款审核、结算摘要与店铺设置。
+- **运营端中后台**：农户认证审核（材料查看留痕）、商品、订单履约、短视频管理、分账参数配置（三层就近生效 + 成交定格快照）、结算对账、爱心值台账与兑换单、角色权限与操作审计。
+- **业务规则服务端承载**：订单状态机、运费（满 ¥99 包邮、互斥不叠加）、爱心值口径、佣金池拆分、自动分账与退款回冲，均不下放前端。
+- **双存储驱动**：MySQL 8（默认，生产/联调）+ 单文件 JSON（离线演示/自动化测试，零依赖，`DB_DRIVER=json` 切换）。
+- **稳定性守护**：GET 快照单航班缓存、API 并发闸门、异步密码校验和 keepalive 自动重启。
+- **数据合规红线**：金额全链路以「分」传输；身份证号、残疾证号只落库不下发；认证材料 24h 内删除并留痕。
+
+## 目录
 
 | 目录 | 内容 | 技术栈 | 默认端口 |
 | --- | --- | --- | --- |
-| [`wx-app/`](./wx-app) | 微信小程序端（买家侧 18 页 + 农户侧 4 页） | 原生小程序，零 npm 依赖 | — |
-| [`admin/`](./admin) | 运营管理平台（Web 中后台） | Vue 3 + Vite + TS + Element Plus + Pinia + ECharts | 5173 |
-| [`server/`](./server) | 后端服务（小程序端 + 运营端共用） | Node.js + **MySQL 8 直连查库**（38 张表，无内存镜像、可多实例；另留 JSON 驱动供离线演示） | 8080 |
-| [`docx/`](./docx) | 需求与设计文档（项目主文档、两端开发文档、UI 原型、转型设计文档） | Markdown / HTML | — |
+| `wx-app/` | 用户端、农户中心、小程序商家版 | 原生微信小程序（零 npm 依赖） | - |
+| `admin/` | 运营、审核、视频、订单、退款、结算 | Vue 3 + Vite + TypeScript + Element Plus | 5173 |
+| `server/` | API、短视频队列、支付退款、分账与数据导入 | Node.js + MySQL 8 / JSON 测试驱动 | 8080 |
+| `docs/` | 评审、研究和数据导入说明 | Markdown | - |
+| `e2e/` | Playwright 依赖（预留，暂无用例） | Playwright | - |
 
-> 交付文档补充：[社区电商转型产品修改文档](<./docx/乡善集-社区电商转型产品修改文档.md>)、[修改设计文档](./docx/修改设计文档.md)、[测试用例](<./docx/乡善集-测试用例.md>)、[待确认项与评审说明](./wx-app/乡善集-小程序端-待确认项与评审说明.md)。
+## 环境要求
 
----
+- Node.js ≥ 18
+- MySQL 8（生产/联调必需；纯离线演示可用 `DB_DRIVER=json` 免装）
+- FFmpeg + FFprobe（短视频转码；不在 PATH 时用 `XZ_FFMPEG` / `XZ_FFPROBE` 指定路径）
+- 微信开发者工具（导入 `wx-app/`）
+- Python 3（运行 `wx-app/tools/` 下的静态校验与预览脚本）
+- Git Bash 或 WSL（运行 `run_regression.sh`）
 
-## 一、快速启动（联调模式）
+## 快速启动
 
-```bash
-# 1) 数据库（MySQL 8，只需一次）
-cd server && npm install              # 安装 mysql2
-copy .env.example .env                # 填 DB_USER / DB_PASSWORD
-node tools/setup_mysql.js             # 建库 + 建表（38 张）+ 灌种子数据
-node src/app.js                       # http://127.0.0.1:8080
+Windows 一键启动（后端 MySQL + keepalive 守护进程 + 运营端热更新，各开一个窗口）：
 
-# 1b) ⚠️ 老库升级到 v0.4（社区电商）必做，否则启动后登录会 500
-#     前置：.env 里的 DB_USER 需具备 DDL 权限（CREATE / ALTER）。
-#     setup_mysql.js 建的应用账号只授了 CRUD，跑迁移会报
-#     「CREATE command denied」—— 临时换成 root 或有 DDL 权限的账号执行。
+```text
+双击 start-all.bat
+```
+
+手动启动后端：
+
+```powershell
 cd server
-node tools/migrate_v04.js --dry-run   # 先看会执行什么（只读，不落库）
-node tools/migrate_v04.js             # 实际执行：建 7 表 + 加 17 字段 + 加 5 索引
-node tools/smoke_mysql.js             # 验证迁移结果
-
-# 1c) ⚠️ 老库升级到 v0.5（分账 + 爱心值）必做，否则爱心值/结算接口会报「表不存在」
-#     只补结构、不动数据：建 4 张新表（settlement_configs / settlement_snapshots /
-#     love_accounts / love_transactions）+ 给 commission_records 补 share_role 列。
-#     ⚠️ 不要用不带参数的 setup_mysql.js 升级老库——它会 store.reset() 清空并重灌种子。
-node tools/backup_db.js                     # 先备份（写 server/backups/，保留 14 份）
-node tools/setup_mysql.js --schema-only     # 只补结构：建缺的表 + 补缺的列，数据原样
-
-# 1d) 改动表结构 / 表映射前后，跑一次一致性审计
-node tools/audit_roundtrip.js               # schema 列 ↔ 映射列 ↔ 种子实体往返，抓「静默丢字段」
-
-# 2) 运营端（二选一）
-npm.cmd run build --prefix admin      # 免构建：构建后直接访问 http://127.0.0.1:8080/（后端托管 dist）
-cd admin && npm install && npm run dev   # 或开发模式：http://localhost:5173（vite proxy /api → 8080）
-
-# 3) 小程序端
-#    微信开发者工具导入 wx-app/，勾选「不校验合法域名」，直接编译
+npm install
+Copy-Item .env.example .env
+# 修改 .env 中的 DB_USER / DB_PASSWORD / XZ_JWT_SECRET
+node tools/setup_mysql.js
+npm run keepalive
 ```
 
-演示账号（运营端）：`superadmin / 123456`（动态码 `123456`，超管）、`merchant9 / 123456`（商家，赵大叔果园·社区直供点）。
-另有 `operator` / `auditor` 两个平台内部岗位号（同为 `123456`），只供权限回归脚本验证越权拦截，登录页不再展示。
-库里若还残留多家门店的商家号（merchant10/11/12、shangjia 等），跑 `node server/tools/prune_demo_accounts.js --apply` 收敛成一个。
-运营端 `VITE_USE_MOCK` 默认已为 `false`（走真实后端）；离线演示改回 `true` 即可。
+已有数据库升级结构时不要重灌种子：
 
----
+```powershell
+cd server
+$env:DB_NAME = 'xiangzhu_youxuan'
+node tools/setup_mysql.js --schema-only
+```
 
-## 二、离线演示（不启动后端也能跑）
+服务启动会幂等补齐专属店铺、发货点、历史视频商品关联和旧分类映射。
 
-- 小程序端：`wx-app/config/index.js` 把 `ENV` 改为 `'mock'` → 走包内 Mock 数据层，全链路可走通。
-- 运营端：`admin/.env.development` 改回 `VITE_USE_MOCK=true`。
+运营端（二选一）：
 
----
+```powershell
+cd admin
+npm install
+npm run build
+# 构建产物由 server 静态托管，访问 http://127.0.0.1:8080/
 
-## 三、社区电商能力（v0.4）
+# 或开发热更新（vite proxy /api -> 8080）：
+npm run dev
+```
 
-| 能力 | 口径 | 说明 |
+微信开发者工具导入 `wx-app/`，本地联调时关闭合法域名校验。演示账号：
+
+- 运营超管：`superadmin / 123456`，演示 MFA `123456`
+- 商家账号：`merchant9 / 123456`
+- 另有 `operator`、`auditor` 用于权限回归
+
+生产环境必须关闭演示支付、自动审核、自动发货和固定 MFA，并配置微信登录、微信支付和 HTTPS 域名。
+
+## 配置说明
+
+服务端配置写在 `server/.env`（环境变量优先于文件），完整清单见 `.env.example` 与 [server/README.md](server/README.md)。常用项：
+
+| 变量 | 默认 | 说明 |
 | --- | --- | --- |
-| 附近优先 | ≤1km / 1–2km / >2km 三档 | 经纬度矩形粗筛 + Haversine 精排，坐标统一 GCJ-02 |
-| 到店自提 | 自提免运费 | 6 位一次性自提码，商家接单才生成、核销即完成 |
-| 商家配送 | 配送费 / 起送价 / 配送范围按门店配置 | 接单即发货，用户确认收货完成 |
-| 一级分销 | 佣金 5%，计佣基数=商品金额（不含运费） | 订单完成计提 → 冻结 7 天 → 可提现；退款即失效 |
-| 履约隔离 | `fulfillType` 1 自提 / 2 商家配送（快递路径已删除） | 复用原 0–6 状态机，门店履约只换文案 |
+| `DB_DRIVER` | `mysql` | 存储驱动：`mysql` / `json`（离线演示与自动化测试） |
+| `DB_USER` / `DB_PASSWORD` | - | MySQL 账号，必填 |
+| `DB_NAME` | `xiangzhu_youxuan` | 库名 |
+| `PORT` | `8080` | 监听端口 |
+| `XZ_JWT_SECRET` | 开发默认值 | **生产必须设置**随机长串 |
+| `WX_APPID` / `WX_SECRET` | 空 | 两个都配才走真实微信登录 |
+| `XZ_PAY_MODE` | `mock` | `mock` / `wechat`；`NODE_ENV=production` 默认强制 `wechat` |
+| `XZ_DEMO_AUTO_SHIP` / `XZ_DEMO_AUTO_CERT` | `true` | 演示自动发货/自动过审，**生产置 `false`** |
+| `XZ_MFA_DEMO_CODE` | `123456` | 演示 MFA 动态码，**生产置空**走真实 TOTP |
+| `XZ_STATIC_DIR` | `../admin/dist` | 运营端构建产物目录，不存在则纯 API 模式 |
+| `XZ_FFMPEG` / `XZ_FFPROBE` | `ffmpeg` / `ffprobe` | 转码工具路径 |
 
-**本期分销只记账、不打款**：平台资质与微信支付服务商分账尚未落地，`withdrawEnabled=false`，
-C 端与运营端均不下发提现 / 打款入口，仅保留完整台账与冻结状态推进。
+运营端：`VITE_USE_MOCK`（默认 `false`，走真实后端）、`VITE_API_BASE`（默认 `/api`）。
+小程序端：`wx-app/config/index.js` 的 `ENV` 三选一（`mock` 离线演示 / `dev` 联调 / `prod` 生产）。当前 `dev/prod` 均指向 `https://xsj.xingxingjob.com`；本机联调可临时改回 `http://127.0.0.1:8080`。
 
----
+## 真实数据导入
 
-## 四、自测套件（无需微信开发者工具）
+真实商家资料由项目方提供，导入器不会生成姓名、手机号或商品资料。
+
+1. 按 [real-data-bootstrap.md](docs/specs/real-data-bootstrap.md) 准备 `server/data/inbox/bootstrap/real-data.json`。
+2. 对独立的 smoke 库完成迁移、视频与订单回归。
+3. 停止 `:8080` 服务。
+4. 先跑 dry-run：
+
+```powershell
+cd server
+node tools/bootstrap_real_data.js --manifest data/inbox/bootstrap/real-data.json --dry-run
+```
+
+5. 核对通过后显式写库：
+
+```powershell
+node tools/bootstrap_real_data.js `
+  --manifest data/inbox/bootstrap/real-data.json `
+  --apply `
+  --confirm-database=xiangzhu_youxuan
+```
+
+`--apply` 会先备份数据库快照、SQL、`server/data/uploads` 和一次性认领码。导入失败会尝试恢复数据库和 uploads。manifest、备份和认领码均位于 Git 忽略目录，禁止提交真实个人信息。
+
+## 视频规则
+
+- 接受 MP4 / MOV，单文件最大 256MB，最长 300 秒（5 分钟）。
+- FFprobe 校验真实视频流，超时/无视频流在接入阶段拒绝。
+- 输出统一为 `720x1280`、H.264 Main、`yuv420p`、最高 30fps、AAC 128kbps、`+faststart`。
+- 非 9:16 素材居中补边，不裁主体；自动取约 10% 位置画面作为封面。
+- 状态：`uploaded -> queued -> processing -> ready -> disabled`，失败进入 `failed` 并可重试。
+- 首页接口只返回已发布、商家认证、门店营业、商品在售且有库存的视频。
+- `/uploads` 支持 Range、HEAD、206 和流式读取，不会把整段视频读入内存。
+
+## 商家与售后
+
+小程序商家版包含：
+
+- 工作台：待发货、售后待办、在售商品、低库存、可结算金额。
+- 订单：待发货、售后中、全部订单和订单详情。
+- 售后：待收货/已完成订单的仅退款审核，复用平台退款状态机。
+- 结算摘要与店铺基础设置；认证、费率、结算结果不可由商家自行修改。
+
+同一门店多农户的订单在创建时禁止合并；历史合并单只能查看本商家商品行，不能由单一商家整单发货或退款。
+
+## 微信支付
+
+开发环境默认 `mock`；`NODE_ENV=production` 默认要求微信支付 API v3 参数。支付通知以 `eventId` 幂等，支付尝试以 `outTradeNo` 幂等，退款状态为：
+
+```text
+待审核 -> 审核通过 -> 退款中 -> 已退款
+```
+
+正式上线需准备：
+
+- 已备案的 HTTPS 域名、业务域名和 request 合法域名
+- 微信支付服务商或直连商户配置
+- API v3 密钥、商户证书、平台公钥
+- 支付通知与退款通知公网地址
+
+## 回归测试
 
 ```bash
-cd server && node tools/smoke_api.js         # 小程序端链路 78 项（含鉴权 / 权限 / 合规 / 退款回收 / 助农凭证 / 结构往返守卫）
-cd server && node tools/smoke_admin.js       # 运营端接口契约 66 项（逐条对齐 admin/src/api/*.ts）
-cd server && node tools/smoke_security.js    # 安全合规 12 项（密码哈希 / 越权告警 / 材料删除）
-cd server && node tools/smoke_fulfill.js     # v0.4 履约链路 38 项（自提 / 配送 / 跨店 / 核销台账 / 配送距离口径）
-cd server && node tools/smoke_distribute.js  # v0.4 一级分销 40 项（邀请码 / 绑定 / 按快照佣金池计佣 / 冻结 / 退款 / 小摊口径与文案红线）
-cd server && node tools/smoke_settlement_config.js  # 分账配置 30 项（三层就近生效 / 互补校验 / 池 ≤ 推广员科目 / 审计 / 回滚 / 试算）
-cd server && node tools/smoke_settlement_snapshot.js  # 结算快照 9 项（成交定格 / 未配置挂起 / 命中链 / 一单一快照）
-cd server && node tools/smoke_mp_settlement_params.js  # C 端展示参数 8 项（免登录 / 字段最小集 / 未配置降级 / 即时生效）
-cd server && node tools/smoke_commission_split.js     # 佣金池拆分 21 项（支付即推广员 / A→B→C→D 拆分 / 自购抵扣 / 单轨）
-cd server && node tools/smoke_love_value.js           # 爱心值账户 28 项（10:1 换算 / 解冻计入 / 到账提醒 / 退款回收 / C 端文案 / 余额校验）
-cd server && node tools/smoke_settlement_engine.js    # 自动分账 20 项（到期分账 / 补算 / 退款回冲 / 收款方恒 2）
-cd server && node tools/smoke_goods_l3_cleanup.js     # 单品覆盖与清理 16 项（L3 就近命中 / 售罄停分发 / 硬编码清零）
-cd server && node tools/smoke_mysql.js       # MySQL 存储 20 项（无镜像 / 持久化 / SQL 直查 / 新表建出 / 高风险列就位 / 并发不超卖）
-cd wx-app && node tools/smoke_mock.js        # Mock 层 84 项（离线链路回归，含故事流 / 助农凭证 / 我的小摊 / 爱心值 / 自购抵扣）
-cd wx-app && python tools/verify.py          # 静态校验：语法 / 路由 / 组件 / 图标 / 接口与 Mock 对齐
-cd wx-app && python tools/render_preview.py  # 23 页渲染自检（+6 个关键状态）+ 视觉预览
-cd wx-app && python tools/shoot_preview.py   # 小程序端逐页截图（26 张，含故事流 / 助农凭证 / 爱心值页）
-cd server && node tools/seed_ui_host.js      # 运营端 UI 演示数据宿主（自带服务 + 造数，保持运行）
-cd server && node tools/ui_check.js          # 运营端 UI 冒烟（需先构建 admin/dist + 无头 Chrome 调试端口）
-cd server && node tools/audit_roundtrip.js   # 驱动一致性审计：schema 列 / 映射列 / 种子实体往返，抓「静默丢字段」
+# Git Bash / WSL
+./run_regression.sh
 ```
 
-> **后端合计 383 项断言**（78 + 66 + 30 + 9 + 20 + 21 + 28 + 8 + 40 + 16 + 38 + 12 + 10 + 7），小程序 Mock 层 84 项。
-> `smoke_mysql.js` 另有 20 项，只在 MySQL 驱动下跑（JSON 驱动自动 SKIP）。
-> 它会真的写数据（下单、扣库存到 0），**别指向开发库**：
-> ```bash
-> cd server
-> DB_NAME=xiangzhu_youxuan_smoke node tools/setup_mysql.js   # 一次性：建独立测试库
-> DB_NAME=xiangzhu_youxuan_smoke node tools/smoke_mysql.js   # 反复跑
-> ```
->
-> **同一批断言跑生产驱动**（json 与 mysql 的差异是真出过问题的：表缺列、整份替换集合的删除漏写库、
-> 核销台账字段被静默丢弃）。加 `SMOKE_DRIVER=mysql` 即可，会先 `store.reset()` 重灌独立测试库：
-> ```bash
-> cd server
-> for f in smoke_api smoke_fulfill smoke_settlement_config smoke_settlement_snapshot \
->          smoke_settlement_engine smoke_love_value smoke_commission_split; do
->   SMOKE_DRIVER=mysql DB_USER=root DB_PASSWORD=… node tools/$f.js
-> done   # 7 套件合计 209 项，与 JSON 侧同口径
-> ```
-> `smoke_distribute.js` 暂无 MySQL 模式：⑥ 段夹具依赖 JSON 单用户模型，改造需先把 A/B 做成真实双用户。
-> `tools/e2e_backend.js` 需独占 8080 端口；若本机已有后端在跑会主动 SKIP 并提示。
->
-> **加字段的三处齐改**（少一处就静默丢数据，JSON 驱动还查不出来）：
-> ① `sql/schema.sql` 建表语句里补列；② `drivers/mysqlStore.js` 对应 SPEC 的 `to()` / `from()` 都补；
-> ③ 同文件 `COLUMN_MIGRATIONS` 登记该列（老库靠它自愈）。改完跑 `node tools/audit_roundtrip.js`。
-> 2026-10-26 连撞两次：`pickup_records` 丢门店名/核销时间（运营端一片空白 + 提示出现 undefined）、
-> `platform_ledger` 丢 `reverse_of`（重复冲正防护失效，账目可被重复调整）、`agents` 丢邀请码（查重形同虚设）。
->
-> **运营端 UI 冒烟怎么跑**（`seed_ui_host` 会自己把后端拉起来并造好演示数据，
-> 不用碰你的 MySQL 库）：
->
-> ```bash
-> cd admin && npm run build                                   # 先构建
-> node tools/seed_ui_host.js                                  # 终端 A：造数并保持 :8099 运行
-> # 终端 B：起无头 Chrome
-> "C:/Program Files/Google/Chrome/Application/chrome.exe" \
->   --headless=new --disable-gpu --remote-debugging-port=9223 \
->   --user-data-dir="$TEMP/xz-cdp-profile" --window-size=1600,1000 about:blank
-> CDP_URL=http://127.0.0.1:9223 APP_URL=http://127.0.0.1:8099/ node tools/ui_check.js
-> ```
->
-> 截图输出到 `admin/ui-shots/`，**按整页高度自适应**（不截首屏），
-> 否则佣金页的「受益人 Top10」、履约页的「门店履约能力」会落在首屏之外核验不到。
-> `ui_check.js` 还会反查 `admin/src/router/routes.ts`，新增路由没进截图清单会告警。
+该脚本覆盖小程序 Mock、随机端口三端 E2E、服务端 API/权限、农户与商家入驻、商家隔离、售后退款、结算、短视频转码、Range 播放、真实数据导入预演、静态校验、页面渲染和运营端构建，日志落 `server/logs/`。
 
----
+MySQL 专项必须使用独立测试库：
 
-## 五、关键约定
+```bash
+cd server
+DB_NAME=xiangzhu_youxuan_smoke3 node tools/smoke_mysql.js
+```
 
-- **存储**：MySQL 8 直连查库（`server/sql/schema.sql`，38 张表）；金额一律 `BIGINT` 存「分」；审计表只增不删；
-  库存原子扣减、写事务死锁自动重试、定时任务命名锁互斥 —— 可多实例部署。
-- **金额**：全链路以「分」传输，展示两位小数（`utils/money.js`）。
-- **订单状态机**：0 待付款 / 1 待发货 / 2 待收货 / 3 已完成 / 4 已取消 / 5 售后中 / 6 已退款，**服务端唯一口径**；
-  自提的「2」渲染为「待取货」、配送的「2」为「待收货」，靠 `fulfillType` 区分语义，不新建第二套状态机。
-  C 端走 `fulfill.statusText`，运营端走 `rules.fulfillStatusText`（同一函数）——两边文案不一致会让运营误判进度。
-- **配送距离以收货地址为准**：不采信前端传的 `lng/lat`（可被篡改，也可能与实际收货地址不是同一处）。
-  地址缺坐标 / 门店缺坐标 / 定位退到兜底点时**一律拒绝配送**并提示改自提 ——
-  兜底点是长沙市中心，拿它算距离会把几公里外的用户判成「在范围内」，商家照单配送必然超时。
-  履约选项接口用 `distanceKnown` 明确告知距离是否可信，前端据此把配送置灰。
-- **分销风控**：邀请关系一级永久绑定（不可改绑，防重复返佣）；下单时把 `inviterUserId` 快照写入订单；
-  不能自绑、不能成环、自购不计佣；邀请码为时间戳派生（非 `Math.random`）且去除易混字符。
-- **资金红线**：平台不设资金池，不碰代收代付；爱心值只展示不抵扣；农户端不支持自助提现（人工打款 + 系统记账）。
-- **合规红线**：身份证号 / 残疾证号只在服务端留存，**C 端一律不下发**；认证材料仅审核期可看、每次查看留痕、通过后 24 小时内删除。
+脚本会拒绝在非 `*_smoke` 库运行。
 
-详细口径见 [`docx/乡善集-项目主文档.md`](./docx/乡善集-项目主文档.md) 与 [`docx/乡善集-社区电商转型产品修改文档.md`](./docx/乡善集-社区电商转型产品修改文档.md)。
+## 数据与合规边界
+
+- 金额全链路使用“分”，前端统一通过 `money.fen2yuan()` 展示。
+- 身份证号、残疾证号等敏感字段只在服务端保存，用户端不下发。
+- 认证材料只在审核所需范围内访问并留痕。
+- 每笔订单是真实商品交易，不是募捐；爱心值不具有法定货币属性。
+- 商家负责商品质量、库存和发货；平台负责认证、交易规则、留痕和售后协调。
+
+## 常见问题
+
+**小程序请求不通？**
+微信开发者工具需勾选「不校验合法域名」；真机调试时 `127.0.0.1` 指向手机自身，需把 `wx-app/config/index.js` 的 `dev` 改成电脑局域网 IP；部署态 8080 未对公网开放，小程序须走 nginx 反代的 80/443 端口。
+
+**视频上传报「视频不能超过 256MB」或转码失败？**
+检查文件大小（上限 256MB）与时长（上限 300 秒）；确认 `ffmpeg` / `ffprobe` 已安装或在 PATH 中，否则用 `XZ_FFMPEG` / `XZ_FFPROBE` 指定路径。
+
+**`node tools/setup_mysql.js` 会清数据吗？**
+会。不带参数执行 `store.reset()`，清空并重灌业务数据，仅用于新库。已有数据的库升级用 `node tools/setup_mysql.js --schema-only`（只补结构不清数据），执行前先 `node tools/backup_db.js` 备份。
+
+**访问 `http://127.0.0.1:8080/` 只有接口没有页面？**
+运营端尚未构建。先在 `admin/` 下执行 `npm run build`，服务端检测到 `admin/dist` 后自动托管。
+
+**登录要求动态码？**
+演示环境输入 `123456`（`XZ_MFA_DEMO_CODE`）；生产置空该变量即强制真实 TOTP 动态码。
+
+**支付没有拉起微信收银台？**
+开发环境 `XZ_PAY_MODE=mock` 为演示支付，直接置为已支付；接入真实微信支付需配置 API v3 凭证并切 `wechat` 模式。
+
+## 许可证
+
+[MIT](LICENSE) © 2026 xing-web

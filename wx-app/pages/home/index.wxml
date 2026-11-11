@@ -3,7 +3,7 @@
   <!--
     每日暖心到账提示：静默登录下用户并不知道「自己已经有账号了」，突然多出爱心值会以为算错了，
     所以明说来源 + 用途（只能捐赠，不能换零钱）。用顶部横幅而不是 toast：文案超 14 字会被截断，
-    且一闪而过看不清；不自动消失，只由点 × 手动关闭。
+    且一闪而过看不清；进入后保留 1 分钟，也可以点 × 立即关闭。
 
     两处位置都是修过的：
     1) 必须排在下面那条「骨架/失败/空态/故事」wx:if→wx:elif→wx:else 链之前 —— 它自己带 wx:if，
@@ -38,23 +38,17 @@
     <view class="fail-d">运营正在拍摄录入，晚点再来看看</view>
   </view>
 
-  <!-- 故事本体（故事卡 / 曝光卡混排，E 批次起 feed 里会穿插运营卡） -->
+  <!-- 故事本体：首页只展示已发布且可播放的真实视频 -->
   <view wx:else class="story">
-    <!--
-      画面层四分支：曝光卡图 → 视频通道 → 故事主图 → 空态渐变。
-      曝光卡永远没有视频，所以曝光分支放在 videoOn 之前。
-    -->
-    <image wx:if="{{current.cardType === 'exposure' && current.image}}" class="story-img" src="{{current.image}}" mode="aspectFill" />
-    <view wx:elif="{{current.cardType === 'exposure'}}" class="story-img story-img-empty"></view>
     <!--
       视频通道（原型 v2 分镜的最终形态）：
       开关打开（config.STORY_VIDEO.enabled）且这条故事真的配了 videoUrl 才走这里。
     -->
     <video
-      wx:elif="{{videoOn}}"
+      wx:if="{{videoOn}}"
       id="storyVideo"
       class="story-video"
-      src="{{current.videoUrl}}"
+      src="{{current.playUrl || current.videoUrl}}"
       poster="{{current.videoPoster}}"
       object-fit="cover"
       autoplay="{{true}}"
@@ -66,28 +60,26 @@
       show-fullscreen-btn="{{false}}"
       show-progress="{{false}}"
       enable-progress-gesture="{{false}}"
+      auto-pause-if-navigate="{{true}}"
+      auto-pause-if-open-native="{{true}}"
       bindtimeupdate="onVideoTime"
       bindplay="onVideoPlay"
       bindpause="onVideoPause"
       bindended="onVideoEnded"
       binderror="onVideoError"
     ></video>
-    <!--
-      视频起播占位：不用商品图冒充封面（客户反馈「先图后视频内容对不上」）。
-      深色底 + 转圈 + 农户名，起播成功（onVideoPlay）即收起；
-      加载失败走 onVideoError 降级回商品主图分支，也不会卡在这里。
-
-      注意：这里必须是**独立** wx:if，不能接在上面那条 elif 链后面 ——
-      它会成为新链头，把「故事主图」的 wx:elif 抢过去，结果视频分支下
-      也渲染了一张图盖在 video 上（表现为「视频故事全变成图片」）。
-    -->
     <view wx:if="{{videoOn && videoLoading}}" class="video-loading">
       <view class="video-loading-spin"></view>
-      <text class="video-loading-t">{{current.name ? current.name + ' 的故事加载中' : '故事加载中'}}</text>
+      <text class="video-loading-t">{{current.displayName ? current.displayName + ' 的视频加载中' : '视频加载中'}}</text>
     </view>
-    <!-- 图片兜底：只在「非曝光卡 + 不走视频」时出现，条件独立写，避免干扰上面的 elif 链 -->
-    <image wx:if="{{current.cardType !== 'exposure' && !videoOn && current.coverImage}}" class="story-img" src="{{current.coverImage}}" mode="aspectFill" />
-    <view wx:if="{{current.cardType !== 'exposure' && !videoOn && !current.coverImage}}" class="story-img story-img-empty"></view>
+    <view wx:if="{{videoError}}" class="video-error">
+      <view class="video-error-title">视频暂时无法播放</view>
+      <view class="video-error-desc">请检查网络后重试，或继续看下一条</view>
+      <view class="video-error-actions">
+        <view class="video-error-btn primary" catchtap="retryVideo">重试</view>
+        <view class="video-error-btn" catchtap="onNext">下一条</view>
+      </view>
+    </view>
 
     <view class="story-veil"></view>
 
@@ -99,40 +91,20 @@
     <view class="tap-catch" catchtap="onStageTap"></view>
 
     <view class="story-top" style="padding-top: {{storyTopPad}}px" catchtap="onStageTap">
-      <!-- wx:for 的默认索引变量就叫 index，会盖住页面 data.index（当前条序号），
-           所以这里显式改成 i，否则分段进度条永远不亮。
-           wx:key 用 js 里补的 feedKey：曝光卡没有 farmerId，旧写法会让曝光卡复用错节点 -->
-      <view class="bars">
-        <view
-          wx:for="{{stories}}"
-          wx:for-index="i"
-          wx:key="feedKey"
-          class="bar"
-        >
-          <!-- 已过 = 满格；当前 = 视频播放进度（无视频恒 100%）；后面 = 空格 -->
-          <view class="bar-in" style="width: {{i < index ? 100 : (i === index ? videoRatio : 0)}}%"></view>
-        </view>
-      </view>
       <view class="top-row">
-        <!-- 静音开关只在视频分支出现：图片分支没有声音，按钮是多余的 -->
-        <view wx:if="{{videoOn}}" class="mute" hover-class="mute-hover" catchtap="onToggleMute">
+        <view class="mute" hover-class="mute-hover" catchtap="onToggleMute">
           <view class="mute-ic ic {{videoMuted ? 'ic-volume-off-white' : 'ic-volume-white'}}"></view>
           <text class="mute-t">{{videoMuted ? '开启声音' : '静音'}}</text>
         </view>
-        <view wx:else class="mute-ph"></view>
-        <view class="skip" catchtap="onNext">
-          <text>{{index + 1}} / {{total}}</text>
-          <text class="skip-sep">·</text>
-          <text>可跳过</text>
-          <view class="skip-arw ic ic-chevron-right-white"></view>
-        </view>
+        <!-- 1105 会议：无限流不再显示「第几条 / 共几条 · 可跳过」 -->
+        <view class="feed-hint">上滑看下一条</view>
       </view>
       <!--
         清屏入口：常驻不淡出。
         它要是跟着控件一起淡出，用户得先点一下画面（那是暂停）才看得到它，
         就变成了「两步」—— 而这条需求要的正是单点直达。
       -->
-      <view wx:if="{{videoOn}}" class="clear-row">
+      <view class="clear-row">
         <view class="clear-btn" hover-class="clear-btn-hover" catchtap="onToggleClear">
           <view class="clear-ic ic ic-expand-white"></view>
           <text>清屏</text>
@@ -152,17 +124,25 @@
       </view>
     </view>
 
-    <!-- 曝光卡：整卡可点（onExposureTap 里先打点再按 linkType 跳转） -->
-    <view wx:if="{{current.cardType === 'exposure'}}" class="story-body" bindtap="onExposureTap">
-      <view class="ex-chip">平台招募</view>
-      <view class="ex-title">{{current.title}}</view>
-      <view class="ex-cta" wx:if="{{current.linkType !== 'none'}}">
-        <text>立即了解</text>
-        <view class="ex-cta-arw ic ic-chevron-right-white"></view>
+    <!-- 店铺入口固定在右上侧，避开视频底部烧录字幕。 -->
+    <view
+      wx:if="{{current.goodsId}}"
+      class="shop-slip"
+      style="top: {{storyTopPad + 150}}px"
+      catchtap="onFarmerGoodsTap"
+    >
+      <view class="slip-t serif">TA 的摊</view>
+      <view class="slip-price">
+        <text class="slip-cur">¥</text>
+        <text class="slip-num">{{current.minPriceText}}</text>
+        <text class="slip-up">起</text>
+      </view>
+      <view class="slip-go">
+        <text>我来帮</text>
+        <view class="ic ic-chevron-right-ink slip-go-ic"></view>
       </view>
     </view>
-
-    <view wx:else class="story-body" catchtap="onOpenStory">
+    <view class="story-body" catchtap="onOpenStory">
       <!--
         1104 会议（2026-11-04）：一级页极简 —— 大段故事文字遮挡视频，全部下沉二级页；
         这里只留「店铺名 + 关心」（who 区）。在售件数、残疾类型 chips 一并下沉。
@@ -194,15 +174,15 @@
 
       <view class="story-who {{showWho ? 'on' : ''}}">
         <view class="who-av"><text class="who-av-tx serif">{{current.whoInitial}}</text></view>
-        <text class="who-txt">{{current.name}} · {{current.region}} · 助残农户</text>
+        <text class="who-txt">{{current.displayName}}</text>
         <!-- 关爱他一下：零门槛关怀入口（完整版），曝光卡没有农户不显示 -->
-        <view
-          wx:if="{{care.loaded}}"
-          class="care {{care.caredToday ? 'care-on' : ''}}"
-          catchtap="onCare"
-        >
+        <view wx:if="{{care.loaded && care.caredToday}}" class="care care-on care-done">
           <view class="care-ic ic ic-heart-white"></view>
-          <text class="care-t">{{care.caredToday ? '已关爱' : '关爱Ta一下'}}</text>
+          <text class="care-t">已关爱</text>
+        </view>
+        <view wx:elif="{{care.loaded}}" class="care" catchtap="onCare">
+          <view class="care-ic ic ic-heart-white"></view>
+          <text class="care-t">关爱Ta一下</text>
         </view>
         <!--
           爱心飘升：从 TA 的头像附近升起（不是从按钮处）。
@@ -246,34 +226,18 @@
         1105 反馈：按钮文案「去看看」改「我来帮」—— 在这个项目里买货就是帮人，
         入口的动作名要说清「你这一单是在帮 TA」，而不是电商口的「去看看」。
       -->
-      <view wx:if="{{current.goodsCount}}" class="shop-slip" catchtap="onFarmerGoodsTap">
-        <view class="slip-tape"></view>
-        <view class="slip-main">
-          <view class="slip-t serif">TA 的摊</view>
-          <view class="slip-d">{{current.goodsCount}} 件农货 · 产地直发</view>
-        </view>
-        <view class="slip-side">
-          <view class="slip-price">
-            <text class="slip-cur">¥</text>
-            <text class="slip-num">{{current.minPriceText}}</text>
-            <text class="slip-up">起</text>
-          </view>
-          <view class="slip-go">
-            <text>我来帮</text>
-            <view class="ic ic-chevron-right-ink slip-go-ic"></view>
-          </view>
-        </view>
-      </view>
+      <!-- 1105 会议：首页加一句「一起做公益」引导语，说明看故事/买农货就是在帮人 -->
+      <view class="story-slogan">看视频 · 选好物 · 帮农户</view>
 
-      <!-- 进二级页 / 供货 / 逛集市：一级页三个出口，按「先看故事 → 再卖自己的货 → 最后逛集市」排 -->
+      <!-- 进二级页 / 农户入驻 / 逛集市：一级页三个出口，按「先看故事 → 再卖自己的货 → 最后逛集市」排 -->
       <view class="story-links">
-        <view class="story-more" catchtap="onOpenStory">
-          <text>看 TA 的故事</text>
+        <view class="story-more" catchtap="onFarmerGoodsTap">
+          <text>我来帮</text>
           <view class="story-more-arw ic ic-chevron-right-white"></view>
         </view>
         <view class="story-sell" catchtap="onSellTap">
           <view class="story-sell-ic ic ic-store-white"></view>
-          <text>我有货要卖</text>
+          <text>农户中心</text>
         </view>
         <view class="story-market" catchtap="onMarketTap">
           <view class="story-market-ic ic ic-grid-white"></view>
@@ -283,7 +247,7 @@
     </view>
 
     <!-- 暂停态中央图标：先出图标再等视频真停，视觉上「点了立刻有反应」 -->
-    <view wx:if="{{videoOn && paused}}" class="pause-badge">
+    <view wx:if="{{paused}}" class="pause-badge">
       <view class="pause-ic ic ic-play-white"></view>
     </view>
 

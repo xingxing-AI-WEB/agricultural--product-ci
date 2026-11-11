@@ -42,6 +42,13 @@ process.env.XZ_JWT_SECRET = 'smoke-secret';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_ORDER_TIMEOUT_MS = '800';
+// smoke 使用固定假 code，不能误连真实 code2session；生产凭据仍由 server/.env 管理。
+process.env.WX_APPID = '';
+process.env.WX_SECRET = '';
+process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
+process.env.NODE_ENV = 'test';
+// 历史购物断言共用种子商户账号；自己的商品拦截由独立专项测试验证。
+process.env.XZ_TEST_BYPASS_OWN_SHOP_GUARD = 'true';
 
 const server = require(path.join(__dirname, '..', 'src', 'app.js'));
 // 结构往返守卫要用：从库里重新读一遍，而不是信内存里的对象
@@ -119,8 +126,8 @@ function waitHealthy(timeoutMs) {
     ok('首页 Banner：' + banners.length + ' 条');
 
     const navs = await call('GET', '/api/mp/home/nav');
-    assert.strictEqual(navs.length, 8, '金刚区应为 7 分类 + 更多');
-    ok('金刚区 ' + navs.length + ' 项（7 分类 + 更多）');
+    assert.strictEqual(navs.length, 17, '金刚区应为 16 分类 + 更多');
+    ok('金刚区 ' + navs.length + ' 项（16 分类 + 更多）');
 
     const stat = await call('GET', '/api/mp/home/platform-stat');
     assert.ok(stat.incomeTotal > 0 && stat.farmerCount > 0 && stat.villageCount > 0, '平台数据三项都应 > 0');
@@ -135,8 +142,8 @@ function waitHealthy(timeoutMs) {
     ok('推荐商品分页 6/' + rec.total);
 
     const cats = await call('GET', '/api/mp/category/list');
-    assert.strictEqual(cats.length, 7, '一级分类应为 7 类');
-    ok('分类列表 7 类（不做二级分类）');
+    assert.strictEqual(cats.length, 16, '商品叶子分类应为 16 类');
+    ok('分类列表 16 个叶子分类（按商品性质联动）');
 
     const veg = await call('GET', '/api/mp/goods/list?categoryKey=veg&pageNum=1&pageSize=20');
     assert.ok(veg.list.every(function (g) { return g.categoryKey === 'veg'; }), '分类筛选应只返回该类商品');
@@ -269,6 +276,15 @@ function waitHealthy(timeoutMs) {
     await call('POST', '/api/mp/order/pay', { orderNo: order.orderNo }, token);
     let od = await call('GET', '/api/mp/order/detail?orderNo=' + order.orderNo, undefined, token);
     assert.strictEqual(od.status, 1, '支付后应为待接单');
+    const payState = await store.runInScope(function (d) {
+      return {
+        tx: (d.paymentTransactions || []).filter(function (p) { return p.orderNo === order.orderNo; }),
+        events: (d.paymentNotifyEvents || []).filter(function (e) { return e.orderNo === order.orderNo; }),
+      };
+    });
+    assert.strictEqual(payState.tx.length, 1, '支付成功应写支付尝试');
+    assert.strictEqual(payState.tx[0].status, 'paid', '支付尝试应为 paid');
+    assert.strictEqual(payState.events.length, 1, '支付成功应写通知幂等事件');
     ok('支付成功 → 待接单');
 
     /*
@@ -350,25 +366,14 @@ function waitHealthy(timeoutMs) {
     assert.notStrictEqual(posterBad.code, 0, '不在白名单里的落地页应被拒，实际 ' + posterBad.code);
     ok('海报落地页白名单生效：' + posterBad.message);
 
-    // 故事流视频通道：字段必须齐，且「没视频就是空」—— 不下发占位地址，
-    // 假视频比没视频更糟：用户点开一片黑，会以为小程序坏了
-    // （E 批次：feed 混入曝光卡，video 断言只对 story 卡）
+    // 首页只允许真实视频。种子没有 story_videos 时必须是明确空态，
+    // 不得再用商品图、封面或运营图片卡冒充视频内容。
     const storyFeed = await call('GET', '/api/mp/story/feed');
-    assert.ok(storyFeed.list.length > 0, '故事流应有内容');
-    const storyCards = storyFeed.list.filter(function (s) { return s.cardType === 'story'; });
-    assert.ok(storyCards.length > 0, '故事卡应有内容');
-    assert.ok(storyCards.every(function (s) {
-      return typeof s.videoUrl === 'string' && typeof s.videoPoster === 'string' &&
-        typeof s.videoDurationSec === 'number';
-    }), '每条故事都要下发 videoUrl / videoPoster / videoDurationSec');
-    assert.ok(storyCards.every(function (s) { return s.videoUrl ? s.videoDurationSec > 0 : s.videoDurationSec === 0; }),
-      '没视频就不该有播放时长');
-    // 2026-11-04 口径（8078f5a）：封面不再回落商品主图 —— 视频起播前先显示商品图、
-    // 起播后换成视频会「两段内容对不上」。poster 没配就发空串，前端用起播占位层兜底。
-    // 有视频但确实配了 poster 的，poster 必须与视频同源（非商品图回落），此处只断言字段类型。
-    assert.ok(storyCards.every(function (s) { return typeof s.videoPoster === 'string'; }),
-      'videoPoster 必须下发字符串（空串=未配封面，由前端起播占位层兜底）');
-    ok('故事流视频通道：' + storyCards.length + ' 条字段齐备（poster 未配发空串，与视频同源口径）');
+    assert.ok(Array.isArray(storyFeed.list), '故事流 list 必须是数组');
+    assert.strictEqual(storyFeed.list.length, 0, '没有已发布可播放视频时首页必须为空');
+    assert.ok(storyFeed.list.every(function (s) { return s.cardType !== 'exposure'; }),
+      '首页不得再混入图片曝光卡');
+    ok('故事流纯视频口径：无视频时返回空池，无图片卡兜底');
 
     const kpi = await call('GET', '/api/admin/dashboard/kpi', undefined, adminToken);
     assert.ok(kpi.farmerCount > 0 && kpi.charityIncomeTotalFen > 0, '工作台 KPI 应含助残口径');
@@ -400,9 +405,8 @@ function waitHealthy(timeoutMs) {
     assert.ok(od.actions.indexOf('confirm') > -1, '快递单应下发「确认收货」动作');
     ok('C 端详情已下发物流信息与确认收货动作（' + od.express.company + ' ' + od.express.no + '）');
 
-    const refundTooEarly = await api('POST', '/api/mp/order/refund', { orderNo: order.orderNo, reason: '拍错了 / 不想要了' }, token);
-    assert.notStrictEqual(refundTooEarly.code, 0, '未完成订单不应可售后');
-    ok('未完成订单申请售后被拦截：' + refundTooEarly.message);
+    assert.ok(od.actions.indexOf('refund') > -1, '待收货订单应下发「仅退款」入口');
+    ok('待收货订单可发起“未收到货”仅退款（后续由商家审核）');
 
     // 确认收货：快递单由用户完成（一次性，重复确认被状态机拦下）
     await call('POST', '/api/mp/order/confirm', { orderNo: order.orderNo }, token);
@@ -429,10 +433,19 @@ function waitHealthy(timeoutMs) {
     od = await call('GET', '/api/mp/order/detail?orderNo=' + order.orderNo, undefined, token);
     assert.strictEqual(od.status, 5, '申请售后后应为售后中');
     assert.strictEqual(od.refund.amount, od.payAmount, '仅退款默认全额');
+    const refundState = await store.runInScope(function (d) {
+      return (d.refundTransactions || []).filter(function (r) { return r.refundNo === refund.refundNo; })[0];
+    });
+    assert.ok(refundState, '售后申请应写退款尝试');
+    assert.strictEqual(refundState.status, 'pending_audit', '渠道退款前应停在待审核');
     ok('售后申请成功 → 售后中（' + refund.refundNo + '，退款金额全额 ' + (od.refund.amount / 100).toFixed(2) + ' 元）');
 
     const refundList = await call('GET', '/api/mp/order/list?status=5&pageNum=1&pageSize=5', undefined, token);
     assert.ok(refundList.list.some(function (o) { return o.orderNo === order.orderNo; }), '按状态码 5 应命中售后中订单');
+    const refundTab = await call('GET', '/api/mp/order/list?status=refund&pageNum=1&pageSize=5', undefined, token);
+    assert.ok(refundTab.list.some(function (o) { return o.orderNo === order.orderNo; }), '售后 Tab 应命中状态 5');
+    const refundCount = await call('GET', '/api/mp/order/count', undefined, token);
+    assert.ok(refundCount.refund >= 1, '售后角标应统计状态 5');
     const payList = await call('GET', '/api/mp/order/list?status=pay&pageNum=1&pageSize=5', undefined, token);
     assert.ok(!payList.list.some(function (o) { return o.orderNo === order.orderNo; }), '已完成售后的订单不应出现在待付款 tab');
     assert.ok(payList.list.every(function (o) { return o.status === 0; }), 'tab key 应映射为状态码 0');
@@ -539,6 +552,54 @@ function waitHealthy(timeoutMs) {
     assert.strictEqual(od.status, 3, '确认收货后应为已完成');
     ok('快递单确认收货 → 已完成');
 
+    // 农户收益账单（2026-11-06）：确认收货即落「待结算」行，金额取结算快照供货方科目
+    const incomeScope = await store.readScope();
+    const incomeDb = incomeScope.data;
+    const incomeRows = (incomeDb.farmerIncome || []).filter(function (r) {
+      return String(r.orderNo) === String(farOrder.orderNo);
+    });
+    assert.ok(incomeRows.length > 0, '确认收货应写入农户收益账单');
+    assert.ok(incomeRows.every(function (r) { return Number(r.settleStatus) === 0; }),
+      '分账前应为待结算');
+    assert.ok(incomeRows.every(function (r) { return Number(r.incomeFen) > 0; }),
+      '收益行金额应大于 0');
+    ok('确认收货写入农户账单：' + incomeRows.length + ' 行 / 待结算');
+
+    // 1105 会议：发货 15 天未确认 → 自动确认；确认后 7 天内可售后，过期拒绝
+    const timingOrder = await call('POST', '/api/mp/order/create', {
+      items: [{ goodsId: 1, skuId: sku.skuId, qty: 1 }],
+      addressId: 1, fulfillType: 2, shopId: 1,
+    }, token);
+    await call('POST', '/api/mp/order/pay', { orderNo: timingOrder.orderNo }, token);
+    await call('POST', '/api/admin/fulfill/accept', {
+      orderNo: timingOrder.orderNo, expressCompany: '圆通速递', expressNo: 'YT99999999999999',
+    }, adminToken);
+    await store.runInScope(function () {
+      const d = store.load();
+      const o = d.orders.filter(function (x) { return x.orderNo === timingOrder.orderNo; })[0];
+      o.shipTime = Date.now() - 16 * 24 * 3600 * 1000;
+      return true;
+    });
+    const sweepMod = require('../src/sweep');
+    await store.runInScope(function () { return sweepMod.sweep(); });
+    const autoDone = await call('GET', '/api/mp/order/detail?orderNo=' + timingOrder.orderNo, undefined, token);
+    assert.strictEqual(autoDone.status, 3, '发货 15 天后应自动确认收货');
+    assert.ok(autoDone.afterSaleDeadline > 0, '已完成订单应下发售后截止时间');
+    ok('发货 15 天未确认 → 自动确认收货（售后截止时间已下发）');
+
+    await store.runInScope(function () {
+      const d = store.load();
+      const o = d.orders.filter(function (x) { return x.orderNo === timingOrder.orderNo; })[0];
+      o.receiveTime = Date.now() - 8 * 24 * 3600 * 1000;
+      return true;
+    });
+    const expiredRefund = await api('POST', '/api/mp/order/refund', {
+      orderNo: timingOrder.orderNo, reason: '质量问题',
+    }, token);
+    assert.notStrictEqual(expiredRefund.code, 0, '超过 7 天售后窗口应被拒');
+    assert.ok(expiredRefund.message.indexOf('售后期限') > -1, '提示应指向售后期限');
+    ok('超过 7 天售后窗口被拒：' + expiredRefund.message);
+
     console.log('========================================================');
     console.log('⑤ 农户侧（M8）与运营端审核联动');
 
@@ -565,9 +626,10 @@ function waitHealthy(timeoutMs) {
     const certBody = {
       name: '李大哥家庭农场', contactName: '李建国', phone: '13877218899',
       region: ['湖南省', '湘西州', '十八洞村'], regionText: '湖南省 湘西州 十八洞村',
-      disabilityType: '肢体残疾', manageType: '种植',
+      disabilityType: '肢体残疾', disabilityLevel: 2,
       materials: [
-        { type: 'id_card', name: '身份证正面.jpg' },
+        { type: 'id_card_front', name: '身份证正面.jpg' },
+        { type: 'id_card_back', name: '身份证反面.jpg' },
         { type: 'disability_card', name: '残疾人证.jpg' },
         { type: 'food_license', name: '食品经营许可证.jpg' },
       ],
@@ -578,11 +640,11 @@ function waitHealthy(timeoutMs) {
     ok('未勾选授权被拦截：' + bad.message);
 
     bad = await api('POST', '/api/mp/farmer/cert/submit', Object.assign({}, certBody, {
-      materials: certBody.materials.filter(function (m) { return m.type !== 'food_license'; }),
+      materials: certBody.materials.filter(function (m) { return m.type !== 'disability_card'; }),
     }), token);
-    assert.notStrictEqual(bad.code, 0, '食品类缺类目资质应被拦');
-    assert.ok(bad.message.indexOf('食品') > -1, '提示应指向食品/生鲜类目资质');
-    ok('食品类缺类目资质被拦截：' + bad.message);
+    assert.notStrictEqual(bad.code, 0, '缺残疾人证应被拦');
+    assert.ok(bad.message.indexOf('残疾人证') > -1, '提示应指向残疾人证');
+    ok('缺残疾人证被拦截：' + bad.message);
 
     cert = await call('POST', '/api/mp/farmer/cert/submit', certBody, token);
     assert.strictEqual(cert.certStatus, 0, '提交后应为待审核');
@@ -594,8 +656,12 @@ function waitHealthy(timeoutMs) {
 
     const auditorLogin = await call('POST', '/api/admin/auth/login', { account: 'auditor', password: '123456' });
     const auditorToken = auditorLogin.token;
-    const auditDetail = await call('GET', '/api/admin/farmer/detail?farmerId=1', undefined, auditorToken);
-    assert.strictEqual(auditDetail.materialCount, 3, '审核员应看到 3 份待审材料');
+    const auditFarmerId = cert.farmerId || 1;
+    const auditDetail = await call('GET', '/api/admin/farmer/detail?farmerId=' + auditFarmerId, undefined, auditorToken);
+    assert.strictEqual(auditDetail.materialCount, 4, '审核员应看到 4 份待审材料');
+    assert.deepStrictEqual(auditDetail.materialTypes.slice().sort(), [
+      'disability_card', 'food_license', 'id_card_back', 'id_card_front',
+    ], '运营端应只下发实际存在的认证材料类型');
     assert.ok(auditDetail.phone.indexOf('****') === -1, '有材料权限的账号可见完整手机号');
     ok('审核员查看农户详情（含 ' + auditDetail.materialCount + ' 份认证材料，权限内可见完整手机号）');
 
@@ -603,8 +669,9 @@ function waitHealthy(timeoutMs) {
     assert.ok(materialLogsAfterView.total >= 2, '查看材料必须留痕');
     ok('材料访问留痕 ' + materialLogsAfterView.total + ' 条（每次查看都写日志）');
 
-    const selfAudit = await api('POST', '/api/admin/farmer/audit', { farmerId: 1, result: 1 }, auditorToken);
+    const selfAudit = await api('POST', '/api/admin/farmer/audit', { farmerId: auditFarmerId, result: 1 }, auditorToken);
     assert.strictEqual(selfAudit.code, 0, '审核员有审核权限，可执行审核');
+    assert.ok(selfAudit.data && selfAudit.data.shopId > 0, '审核通过应自动建店');
     cert = await call('GET', '/api/mp/farmer/cert', undefined, token);
     assert.strictEqual(cert.certStatus, 1, '审核后应为已认证');
     assert.strictEqual(cert.materialDeleted, true, '通过后证件材料应删除');

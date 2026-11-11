@@ -93,7 +93,7 @@ const L1 = {
   // 本人份额 / 推荐奖励比互补，合计 100%（2026-10-27 客户拍板；曾经写成 10000+2000=120%）
   commissionPoolRateBp: 2000, selfShareRateBp: 8000, referrerRateBp: 2000,
   techFeeMode: 'separate', taxRateBp: 0, settleDays: 7,
-  loveRate: 10, exchangeEnabled: 1, noReferrerOwner: '',
+  loveRate: 10, exchangeEnabled: 0, donateEnabled: 0, allowProcessedFood: 0, noReferrerOwner: '',
 };
 
 (async function run() {
@@ -157,6 +157,11 @@ const L1 = {
     expectBiz(await api('POST', '/api/admin/settlement-config/save', badScope, superToken), 'L2 缺品类', 40065);
     ok('L2 未指定品类被拒（40065）');
 
+    const badTiming = Object.assign({}, L1, { settleDays: 3, afterSaleDays: 7 });
+    expectBiz(await api('POST', '/api/admin/settlement-config/save', badTiming, superToken),
+      '结算周期短于售后窗口', 40065);
+    ok('结算天数小于售后窗口被拒（40065）');
+
     const blockedSave = await api('POST', '/api/admin/settlement-config/save', L1, operatorToken);
     expectBiz(blockedSave, '运营专员保存', 40302);
     ok('运营专员保存被拒（40302）');
@@ -169,6 +174,10 @@ const L1 = {
     };
     const l2Saved = await call('POST', '/api/admin/settlement-config/save', l2, superToken);
     assert.strictEqual(l2Saved.scopeId, 'fruit', 'L2 品类 key 应回显');
+    const afterL2Global = await call('GET', '/api/admin/settlement-config/list', null, superToken);
+    assert.strictEqual(afterL2Global.global.config.exchangeEnabled, 0, 'L2 保存不能覆盖 L1 兑换开关');
+    assert.strictEqual(afterL2Global.global.config.donateEnabled, 0, 'L2 保存不能覆盖 L1 捐赠开关');
+    assert.strictEqual(afterL2Global.global.config.allowProcessedFood, 0, 'L2 保存不能覆盖 L1 加工食品开关');
     ok('保存 L2（水果品类覆盖）成功');
 
     const trialL1 = await call('POST', '/api/admin/settlement-config/trial',

@@ -9,7 +9,7 @@ module.exports = {
   'POST /api/mp/auth/login': {
     handle: function (ctx) {
       if (!ctx.q.code) throw bizError(40001, '缺少 code');
-      return auth.mpLogin(ctx.q.code).catch(function (err) {
+      return auth.mpLogin(ctx.q.code, ctx.q.experienceDeviceId).catch(function (err) {
         // 真实微信登录失败是业务失败，不是 500：
         // 40029 = code 用过/过期；40125 = 生产 AppSecret 配错；其它按通用失败兜底
         const wxCode = err && err.wxErrCode;
@@ -127,15 +127,16 @@ module.exports = {
       const scene = String(q.scene || 'refund');
       // P0 修复（2026-11-05）：farmer-cert（助残农户认证材料）接入真实上传，
       // 此前 farmer-apply 只记录文件名不传文件，上线即断链
-      if (['refund', 'farmer-cert'].indexOf(scene) < 0) throw bizError(40002, '暂不支持该场景的图片上传');
+      if (['refund', 'farmer-cert', 'goods'].indexOf(scene) < 0) throw bizError(40002, '暂不支持该场景的图片上传');
       const data = String(q.data || q.base64 || '');
       if (!data) throw bizError(40002, '缺少图片内容');
       // base64 体积 ≈ 原图 1.37 倍，前端已压到 ≤2MB，这里按 3MB 兜底
       if (data.length > 3 * 1024 * 1024) throw bizError(40002, '图片过大（请压缩到 2MB 以内）');
       const ext = String(q.ext || 'jpg').replace(/[^a-z0-9]/gi, '').slice(0, 5) || 'jpg';
+      const maxBytes = scene === 'goods' ? 500 * 1024 : undefined;
       const url = upload.saveImage(
         scene + '-' + ctx.user.userId + '-' + Date.now() + '-' + Math.floor(Math.random() * 10000),
-        data, ext
+        data, ext, maxBytes
       );
       return { url: url };
     },

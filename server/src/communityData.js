@@ -85,9 +85,23 @@ function plan(d) {
 
   const haveGoods = {};
   (d.goods || []).forEach(function (g) { haveGoods[Number(g.goodsId)] = true; });
-  const communityGoodsMissing = (seed.goods || []).filter(function (g) {
-    return Number(g.goodsId) >= COMMUNITY_GOODS_ID_FROM && !haveGoods[Number(g.goodsId)];
+  /**
+   * 只给旧 seed 数据库补齐社区自营商品。
+   *
+   * 真实数据导入会保留平台配置，但清空旧演示商品。此时不能因为 101~110
+   * 不存在就在每次启动时把整批社区演示数据重新写回业务库。
+   */
+  const hasImportedMerchants = (d.farmers || []).some(function (farmer) {
+    return String(farmer.merchantKey || '').trim() !== '';
   });
+  const hasSeedLegacyGoods = !hasImportedMerchants && (seed.goods || []).some(function (g) {
+    return Number(g.goodsId) < COMMUNITY_GOODS_ID_FROM && haveGoods[Number(g.goodsId)];
+  });
+  const communityGoodsMissing = hasSeedLegacyGoods
+    ? (seed.goods || []).filter(function (g) {
+      return Number(g.goodsId) >= COMMUNITY_GOODS_ID_FROM && !haveGoods[Number(g.goodsId)];
+    })
+    : [];
 
   const goodsToLink = [];
   const unlinkableGoods = [];

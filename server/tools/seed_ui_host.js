@@ -199,26 +199,23 @@ async function place(shop, need, fulfillType, qty, opts) {
   }
 
   const shops = (await call('GET', '/api/mp/shop/list', undefined, mpToken)).list;
-  const both = shops.filter(function (s) { return s.pickupEnabled === 1 && s.deliveryEnabled === 1; })[0];
-  const pickupOnly = shops.filter(function (s) { return s.pickupEnabled === 1 && s.deliveryEnabled !== 1; })[0];
-  if (!both) throw new Error('缺少支持自提+配送的门店');
+  const delivery = shops.filter(function (s) { return s.deliveryEnabled === 1; })[0];
+  if (!delivery) throw new Error('缺少支持全国快递的门店');
 
   // 下单数量放大一些，让佣金金额在截图里是有业务量级感的钱（而非几毛钱）
-  await place(both, 'pickup', 1, 2);                    // 自提 · 待取货
-  await place(both, 'pickup', 1, 3, { finish: true });   // 自提 · 已完成
-  await place(both, 'delivery', 2, 4);                   // 配送 · 待收货
-  await place(both, 'delivery', 2, 3, { finish: true }); // 配送 · 已完成
-  if (pickupOnly) await place(pickupOnly, 'pickup', 1, 1); // 纯自提点 · 待取货
+  await place(delivery, 'delivery', 2, 4);
+  await place(delivery, 'delivery', 2, 3, { finish: true });
 
   // 留一笔「已支付未接单」，让履约看板的「待接单」不为 0
   {
-    const g = await pickGoods(both.shopId, 'pickup');
+    const g = await pickGoods(delivery.shopId, 'delivery');
+    const addr = (await call('GET', '/api/mp/address/list', undefined, mpToken))[0];
     const o = await call('POST', '/api/mp/order/create', {
-      fulfillType: 1, shopId: both.shopId,
+      fulfillType: 2, shopId: delivery.shopId, addressId: addr.addressId,
       items: [{ goodsId: g.goodsId, skuId: g.skus[0].skuId, qty: 1 }],
     }, mpToken);
     await call('POST', '/api/mp/order/pay', { orderNo: o.orderNo }, mpToken);
-    created.push({ no: o.orderNo, label: '自提 · 待接单', pickupCode: '', pay: o.payAmount });
+    created.push({ no: o.orderNo, label: '快递 · 待接单', pickupCode: '', pay: o.payAmount });
   }
 
   console.log('履约订单（真实链路）：');
@@ -284,7 +281,7 @@ async function place(shop, need, fulfillType, qty, opts) {
   ];
   const historyOrders = [];
   for (const h of history) {
-    historyOrders.push(await placeHistory(both, h.type === 1 ? 'pickup' : 'delivery', h.type, h.qty, h.days));
+    historyOrders.push(await placeHistory(delivery, 'delivery', 2, h.qty, h.days));
   }
   console.log('\n历史已完成订单（真实链路 + 时间回拨）：' + historyOrders.length + ' 笔');
 

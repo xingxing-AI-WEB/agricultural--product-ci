@@ -30,16 +30,26 @@ export const BIZ = {
 export interface CategoryItem {
   categoryKey: string
   name: string
+  natureCode: 'primary' | 'processed_food' | 'craft'
 }
 
 export const CATEGORIES: CategoryItem[] = [
-  { categoryKey: 'veg', name: '时令蔬菜' },
-  { categoryKey: 'fruit', name: '新鲜水果' },
-  { categoryKey: 'grain', name: '生态粮油' },
-  { categoryKey: 'egg', name: '散养禽蛋' },
-  { categoryKey: 'dry', name: '山野干货' },
-  { categoryKey: 'honey', name: '天然蜂蜜' },
-  { categoryKey: 'hand', name: '竹编手作' },
+  { categoryKey: 'veg', name: '时令蔬菜', natureCode: 'primary' },
+  { categoryKey: 'fruit', name: '新鲜水果', natureCode: 'primary' },
+  { categoryKey: 'grain', name: '粮油作物', natureCode: 'primary' },
+  { categoryKey: 'egg', name: '散养禽蛋', natureCode: 'primary' },
+  { categoryKey: 'wild_fresh', name: '山野鲜货', natureCode: 'primary' },
+  { categoryKey: 'grain_processed', name: '米面粮油制品', natureCode: 'processed_food' },
+  { categoryKey: 'dry', name: '腌制与干货', natureCode: 'processed_food' },
+  { categoryKey: 'honey', name: '蜂蜜及蜂产品', natureCode: 'processed_food' },
+  { categoryKey: 'cooked', name: '熟食与烘焙', natureCode: 'processed_food' },
+  { categoryKey: 'sauce', name: '调味酱料', natureCode: 'processed_food' },
+  { categoryKey: 'beverage', name: '饮品', natureCode: 'processed_food' },
+  { categoryKey: 'hand', name: '手工编织', natureCode: 'craft' },
+  { categoryKey: 'textile_craft', name: '布艺', natureCode: 'craft' },
+  { categoryKey: 'wood_craft', name: '木作', natureCode: 'craft' },
+  { categoryKey: 'craft_accessory', name: '饰品', natureCode: 'craft' },
+  { categoryKey: 'other_craft', name: '其他手作', natureCode: 'craft' },
 ]
 
 export const CATEGORY_MAP: Record<string, string> = CATEGORIES.reduce(
@@ -48,6 +58,14 @@ export const CATEGORY_MAP: Record<string, string> = CATEGORIES.reduce(
     return acc
   },
   {} as Record<string, string>,
+)
+
+export const CATEGORIES_BY_NATURE: Record<string, CategoryItem[]> = CATEGORIES.reduce(
+  (acc, cur) => {
+    ;(acc[cur.natureCode] ||= []).push(cur)
+    return acc
+  },
+  {} as Record<string, CategoryItem[]>,
 )
 
 /** 订单状态机（0–6，两端同一映射） */
@@ -61,7 +79,7 @@ export interface OrderStatusMeta {
 
 export const ORDER_STATUS: Record<number, OrderStatusMeta> = {
   0: { text: '待付款', tone: 'o', adminActions: ['urge'] },
-  1: { text: '待接单', tone: 'b', adminActions: [] },
+  1: { text: '待发货', tone: 'b', adminActions: [] },
   2: { text: '待收货', tone: 'n', adminActions: [] },
   3: { text: '已完成', tone: 'g', adminActions: [] },
   4: { text: '已取消', tone: 'n', adminActions: [] },
@@ -73,7 +91,7 @@ export const ORDER_STATUS: Record<number, OrderStatusMeta> = {
 export const ORDER_TABS = [
   { key: 'all', name: '全部', status: null as number | null },
   { key: 'pay', name: '待付款', status: 0 },
-  { key: 'ship', name: '待接单', status: 1 },
+  { key: 'ship', name: '待发货', status: 1 },
   { key: 'receive', name: '待收货', status: 2 },
   { key: 'done', name: '已完成', status: 3 },
   { key: 'aftersale', name: '售后', status: 5 },
@@ -97,8 +115,22 @@ export const CERT_STATUS: Record<number, { text: string; tone: Tone }> = {
 /** 残疾类型（列表仅展示类型，展示层脱敏硬要求） */
 export const DISABILITY_TYPES = ['肢体残疾', '听力障碍', '言语残疾', '视力残疾']
 
-/** 经营类型 */
-export const MANAGE_TYPES = ['种植', '养殖', '加工', '手作']
+/** 残疾等级 1–4（1 级最重），与 server/src/rules.js 同源 */
+export const DISABILITY_LEVELS = ['1级', '2级', '3级', '4级']
+
+/** 农户认证材料类型（与 server/src/rules.js FARMER_MATERIAL_TYPES 同源） */
+export const FARMER_MATERIAL_TYPES = [
+  { key: 'id_card_front', name: '身份证正面' },
+  { key: 'id_card_back', name: '身份证反面' },
+  { key: 'disability_card', name: '残疾人证' },
+  { key: 'food_license', name: '食品加工资质' },
+  { key: 'village_proof', name: '村委会证明' },
+  { key: 'gov_recommend', name: '政府推荐文件' },
+  { key: 'farm_photo', name: '种植养殖 / 制作实拍' },
+]
+
+/** 经营类型已于 2026-11-06 删除；保留空数组兼容仍引用它的旧页面 */
+export const MANAGE_TYPES: string[] = []
 
 /** Banner 位置与跳转类型（主文档 Q7） */
 export const BANNER_POSITIONS = [
@@ -172,7 +204,7 @@ export const COMMISSION_STATUS: Record<number, { text: string; tone: Tone }> = {
 export const COMMISSION_TYPE: Record<number, string> = {
   1: '分销佣金',
   2: '区域代理佣金',
-  3: '履约补贴',
+  3: '发货补贴',
   4: '入驻奖励',
   5: '拉新奖励',
 }
@@ -285,32 +317,32 @@ export const AGENT_LEVEL_OPTIONS = [
 
 /** 台账业务类型文案（与后端 config.js BIZ.enums.ledgerBizType 同源；withdraw 为历史枚举位，单轨下不再产生新记录） */
 export const LEDGER_BIZ_TYPE: Record<string, string> = {
-  order_in: '收单入账',
-  refund_out: '退款出账',
-  platform_fee: '平台技术服务费',
-  dist_commission: '分销佣金',
-  agent_bonus: '代理返点',
-  shop_settle: '商家结算',
-  withdraw: '出款（历史）',
-  adjust: '人工冲正',
+  order_in: '买家付款',
+  refund_out: '退款',
+  platform_fee: '平台服务费',
+  dist_commission: '分享成交奖励',
+  agent_bonus: '区域推广奖励',
+  shop_settle: '店铺结算',
+  withdraw: '历史提现',
+  adjust: '账目更正',
 }
 
 /** 台账业务类型选项（用于筛选） */
 export const LEDGER_BIZ_TYPE_OPTIONS = [
-  { key: 'order_in', name: '收单入账' },
-  { key: 'refund_out', name: '退款出账' },
-  { key: 'platform_fee', name: '平台技术服务费' },
-  { key: 'dist_commission', name: '分销佣金' },
-  { key: 'agent_bonus', name: '代理返点' },
-  { key: 'shop_settle', name: '商家结算' },
-  { key: 'withdraw', name: '出款（历史）' },
-  { key: 'adjust', name: '人工冲正' },
+  { key: 'order_in', name: '买家付款' },
+  { key: 'refund_out', name: '退款' },
+  { key: 'platform_fee', name: '平台服务费' },
+  { key: 'dist_commission', name: '分享成交奖励' },
+  { key: 'agent_bonus', name: '区域推广奖励' },
+  { key: 'shop_settle', name: '店铺结算' },
+  { key: 'withdraw', name: '历史提现' },
+  { key: 'adjust', name: '账目更正' },
 ]
 
 /** 台账方向：1 入账 / -1 出账 */
 export const LEDGER_DIRECTION: Record<number, { text: string; tone: Tone }> = {
-  1: { text: '入账', tone: 'g' },
-  [-1]: { text: '出账', tone: 'o' },
+  1: { text: '钱增加', tone: 'g' },
+  [-1]: { text: '钱减少', tone: 'o' },
 }
 
 /** 消息类型（仅 3 类，主文档 Q14） */
@@ -347,6 +379,7 @@ export const PERM = {
   ORDER_AFTERSALE: 'order:order:aftersale',
   FARMER_VIEW: 'farmer:farmer:view',
   FARMER_AUDIT: 'farmer:farmer:audit',
+  FARMER_SAVE: 'farmer:farmer:save',
   FARMER_EXPORT: 'farmer:farmer:export',
   FARMER_MATERIAL_VIEW: 'farmer:material:view',
   CHARITY_BANNER_VIEW: 'charity:banner:view',
@@ -476,6 +509,7 @@ export const PERMISSION_TREE: PermNode[] = [
         children: [
           { label: '查看（脱敏）', code: PERM.FARMER_VIEW },
           { label: '认证审核', code: PERM.FARMER_AUDIT },
+          { label: '代建/重置入驻', code: PERM.FARMER_SAVE },
           { label: '导出名单', code: PERM.FARMER_EXPORT },
           { label: '查看认证材料（敏感）', code: PERM.FARMER_MATERIAL_VIEW },
           { label: '代编辑故事文案（代发布）', code: PERM.FARMER_STORY_EDIT },
@@ -486,17 +520,6 @@ export const PERMISSION_TREE: PermNode[] = [
   {
     label: '内容与数据',
     children: [
-      {
-        label: '助残专区',
-        children: [
-          { label: 'Banner 查看', code: PERM.CHARITY_BANNER_VIEW },
-          { label: 'Banner 编辑', code: PERM.CHARITY_BANNER_SAVE },
-          { label: 'Banner 上下架', code: PERM.CHARITY_BANNER_STATUS },
-          { label: '内容查看', code: PERM.CHARITY_CONTENT_VIEW },
-          { label: '内容编辑', code: PERM.CHARITY_CONTENT_SAVE },
-          { label: '内容发布/下线', code: PERM.CHARITY_CONTENT_PUBLISH },
-        ],
-      },
       {
         label: '数据统计',
         children: [

@@ -254,7 +254,7 @@ node src/app.js
 ## 四、端到端联调
 
 1. 启动服务：`node src/app.js`（默认 8080）。
-2. 小程序端：`wx-app/config/index.js` 的 `ENV = 'dev'`（`baseUrl` 指向 `http://127.0.0.1:8080`），微信开发者工具勾选「不校验合法域名」。
+2. 小程序端：`wx-app/config/index.js` 的 `ENV = 'prod'`（`baseUrl` 指向 `https://xsj.xingxingjob.com`）；已配置微信合法域名后可直接真机联调。
 3. 运营端（二选一）：
    - **免构建**：`npm.cmd run build --prefix admin` 后直接访问 `http://127.0.0.1:8080/`（后端托管 dist，同源无跨域）；
    - **开发热更新**：`npm.cmd run dev --prefix admin` → `http://localhost:5173`（vite proxy `/api` → `8080`）。

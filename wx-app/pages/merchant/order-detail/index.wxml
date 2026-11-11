@@ -1,0 +1,74 @@
+<view class="page">
+  <nav-bar mode="title" title="订单详情" back="{{true}}" bg="#FBF6E8" />
+
+  <view wx:if="{{loading}}" class="md-body">
+    <view class="md-sk sk"></view>
+    <view class="md-sk md-sk-sm sk"></view>
+  </view>
+
+  <view wx:elif="{{failed}}" class="md-body">
+    <empty icon="warn" iconColor="ink3" text="订单加载失败" desc="请检查网络后重试" actionText="重新加载" bind:action="onRetry" />
+  </view>
+
+  <view wx:else class="md-body">
+    <view class="md-status">
+      <view class="md-status-t">{{order.statusText}}</view>
+      <view class="md-status-sub">订单号 {{order.orderNo}}</view>
+      <view wx:if="{{order.needsSplit}}" class="md-warn">该订单含其他商家的商品，请联系平台拆分后再操作。</view>
+    </view>
+
+    <view class="md-card">
+      <view class="md-card-t">商品</view>
+      <view wx:for="{{order.items}}" wx:key="goodsId" class="md-item">
+        <image wx:if="{{item.image}}" class="md-img" src="{{item.image}}" mode="aspectFill" />
+        <view wx:else class="md-img md-ph"></view>
+        <view class="md-item-main">
+          <view class="md-item-name">{{item.goodsName}}</view>
+          <view class="md-item-spec">{{item.spec}} × {{item.qty}}</view>
+          <view class="md-item-price">¥{{item.priceText}}</view>
+        </view>
+      </view>
+      <view class="md-total">本店商品合计 <text>¥{{order.orderPayText}}</text></view>
+    </view>
+
+    <view class="md-card">
+      <view class="md-card-t">收货信息</view>
+      <view class="md-row">{{order.receiverName}}　{{order.receiverPhone}}</view>
+      <view class="md-row md-address">{{order.receiverAddress}}</view>
+      <view wx:if="{{order.remark}}" class="md-row md-muted">买家备注：{{order.remark}}</view>
+    </view>
+
+    <view wx:if="{{order.express}}" class="md-card">
+      <view class="md-card-t">物流</view>
+      <view class="md-row">{{order.express.company}}　{{order.express.no}}</view>
+      <view wx:for="{{order.express.traces}}" wx:key="time" class="md-trace">
+        <text class="md-trace-time">{{item.time}}</text>
+        <text>{{item.text}}</text>
+      </view>
+    </view>
+
+    <view wx:if="{{order.refund}}" class="md-card md-refund">
+      <view class="md-card-t">售后申请</view>
+      <view class="md-row">退款金额 <text class="md-refund-amt">¥{{order.refundAmountText}}</text></view>
+      <view class="md-row">申请原因：{{order.refund.reason || '仅退款'}}</view>
+      <view wx:if="{{order.refund.desc}}" class="md-row md-muted">{{order.refund.desc}}</view>
+      <view wx:if="{{order.refund.rejectReason}}" class="md-row md-warn">驳回原因：{{order.refund.rejectReason}}</view>
+      <view wx:if="{{order.canAuditRefund}}" class="md-actions">
+        <view class="md-btn reject {{auditing ? 'disabled' : ''}}" bindtap="onRejectRefund">驳回</view>
+        <view class="md-btn approve {{auditing ? 'disabled' : ''}}" bindtap="onApproveRefund">同意退款</view>
+      </view>
+    </view>
+
+    <view wx:if="{{order.canShip}}" class="md-fixed">
+      <view class="md-ship {{shipping ? 'disabled' : ''}}" bindtap="onShip">{{shipping ? '发货中…' : '去发货'}}</view>
+    </view>
+
+    <view wx:if="{{order.statusLogs.length}}" class="md-card md-last">
+      <view class="md-card-t">订单进度</view>
+      <view wx:for="{{order.statusLogs}}" wx:key="time" class="md-trace">
+        <text class="md-trace-time">{{item.time}}</text>
+        <text>{{item.remark}}</text>
+      </view>
+    </view>
+  </view>
+</view>

@@ -1,0 +1,68 @@
+<view class="page">
+  <nav-bar mode="title" title="我的商品" back="{{true}}" bg="#FBF6E8" />
+
+  <view class="mg-tabs">
+    <view
+      wx:for="{{tabs}}"
+      wx:key="key"
+      class="mg-tab {{tab === item.key ? 'on' : ''}}"
+      data-key="{{item.key}}"
+      bindtap="onTab"
+    >{{item.name}}</view>
+  </view>
+  <view wx:if="{{stockFilter === 'alert'}}" class="mg-filter">
+    <text>只看库存紧张的 5 件以内商品</text>
+    <text class="mg-filter-clear" bindtap="onClearStock">查看全部</text>
+  </view>
+
+  <view wx:if="{{failed}}" class="mg-body">
+    <empty icon="warn" iconColor="ink3" text="商品加载失败" actionText="重新加载" bind:action="onRetry" />
+  </view>
+
+  <view wx:else class="mg-body">
+    <view wx:if="{{!list.length && !loading}}" class="mg-empty">
+      <view class="mg-empty-t">还没有商品</view>
+      <view class="mg-empty-d">拍一张清楚的照片，写上价格和库存，就能开始卖。</view>
+      <view class="mg-empty-btn" bindtap="onAdd">上架第一个商品</view>
+    </view>
+
+    <view wx:for="{{list}}" wx:key="goodsId" class="mg-item">
+      <image wx:if="{{item.mainImage}}" class="mg-img" src="{{item.mainImage}}" mode="aspectFill" lazy-load="{{true}}" />
+      <view wx:else class="mg-img mg-ph"></view>
+      <view class="mg-info">
+        <view class="mg-nm ellipsis">{{item.name}}</view>
+        <view class="mg-meta">¥{{item.priceText}} · 库存 {{item.stock}}</view>
+        <view class="mg-badges">
+          <text class="mg-badge {{item.status === 1 ? 'on' : (item.status === 2 ? 'platform' : (item.reviewStatus === 'pending' ? 'pending' : ''))}}">{{item.statusText}}</text>
+          <text wx:if="{{item.stockTag}}" class="mg-badge {{item.stockState}}">{{item.stockTag}}</text>
+          <text wx:if="{{item.goodsType === 3}}" class="mg-badge amber">工艺品</text>
+          <text wx:elif="{{item.goodsType === 2}}" class="mg-badge amber">加工食品</text>
+        </view>
+        <view wx:if="{{item.status === 2}}" class="mg-offline">
+          平台下架原因：{{item.offlineReason || '请联系平台'}}；整改建议：{{item.offlineSuggestion || '请修改后重新提审'}}
+        </view>
+        <view wx:elif="{{item.reviewStatus === 'pending'}}" class="mg-pending">
+          已修改，等待平台复核通过后重新上架
+        </view>
+      </view>
+      <view class="mg-ops">
+        <view class="mg-op" data-id="{{item.goodsId}}" bindtap="onEdit">编辑</view>
+        <view
+          class="mg-op {{toggling === item.goodsId ? 'is-busy' : ''}}"
+          data-id="{{item.goodsId}}"
+          data-status="{{item.status}}"
+          bindtap="onToggle"
+        >{{toggling === item.goodsId ? '处理中' : ((item.status === 2 || item.reviewStatus === 'pending') ? '修改并重新提审' : (item.status === 1 ? '下架' : '上架'))}}</view>
+      </view>
+    </view>
+
+    <view class="mg-note">新增商品默认下架；点「上架」后买家才能在小程序里看到。</view>
+
+    <view wx:if="{{loading}}" class="mg-more">加载中…</view>
+    <view wx:elif="{{!hasMore && list.length}}" class="mg-more">已经到底了</view>
+  </view>
+
+  <view class="mg-bar safe-bottom-bar">
+    <view class="btn btn-green" bindtap="onAdd">+ 上架新商品</view>
+  </view>
+</view>

@@ -34,16 +34,18 @@
           <view class="ic ic-location-white fc-hero-mi"></view>
           <text>{{center.regionText}}</text>
           <text class="fc-hero-sep">|</text>
-          <text>{{center.disabilityType}}</text>
-          <text class="fc-hero-sep">|</text>
-          <text>{{center.manageType}}</text>
+          <text>{{center.disabilityText || center.disabilityType}}</text>
         </view>
 
         <view class="fc-hero-cta" bindtap="onCtaTap">
           <text>{{ctaText}}</text>
           <view class="ic ic-arrow-right-white fc-hero-arr"></view>
         </view>
-        <view class="fc-hero-enroll" bindtap="onEnrollTap">已有入驻码？输码认领店铺</view>
+        <view wx:if="{{merchantAvailable}}" class="fc-hero-merchant" bindtap="onMerchantTap">
+          <view class="ic ic-store-green fc-hero-merchant-ic"></view>
+          <text>进入商家版</text>
+          <view class="ic ic-chevron-right-ink3 fc-hero-arr"></view>
+        </view>
       </view>
 
       <!-- 认证进度：提交后能看到走到哪一步 -->
@@ -75,7 +77,7 @@
         <view class="fc-stat-line"></view>
         <view class="fc-stat-it">
           <view class="fc-stat-n serif">{{incomePendingText}}</view>
-          <view class="fc-stat-l">待结算（元）</view>
+          <view class="fc-stat-l">即将到账（元）</view>
         </view>
         <view class="fc-stat-line"></view>
         <view class="fc-stat-it">
@@ -131,7 +133,7 @@
         </view>
         <view class="fc-note-p">· 身份证号、残疾证号等敏感信息不会在小程序展示，也不会进入前端数据。</view>
         <view class="fc-note-p">· 认证材料仅审核人员在审核期间可查看，每次查看都会记录，认证通过后 24 小时内自动删除。</view>
-        <view class="fc-note-p">· 收益账单只读，订单收益由平台在次日人工打款；平台不设资金池。</view>
+        <view class="fc-note-p">· “即将到账”表示订单已完成、仍在结算等待期；实际到账后请以打款记录为准。</view>
       </view>
     </view>
     <view class="pb-bar"></view>

@@ -1,9 +1,6 @@
 /**
- * 内容与荣誉（E 批次，2026-10-28）：曝光位管理 + 招商线索池
- *
- * 业务闭环：运营把招募卡挂进故事流曝光位 → 供货人点进「我要供货」表单
- * → 落线索池 → 跟进 → 已入驻的引导走农户认证（farmer_cert）流程。
- * 原型菜单顺序「线索池 → 资质审核 → 商品与定价 → 代发布」即入驻漏斗。
+ * 内容与荣誉：视频加热订单、招商线索、拍摄任务与证书。
+ * 图片曝光卡已下线，首页只接受 story_videos 中已发布的真实视频。
  */
 
 const util = require('../../util');
@@ -16,97 +13,38 @@ function nowText() {
   return util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm');
 }
 
-/** 校验曝光位参数（save 共用；编辑时未传字段回退旧值 prev） */
-function validateExposure(q, prev) {
-  const title = String(q.title !== undefined ? q.title : (prev ? prev.title : '')).trim();
-  const image = String(q.image !== undefined ? q.image : (prev ? prev.image : '')).trim();
-  const linkType = String(q.linkType !== undefined ? q.linkType : (prev ? prev.linkType : 'none')).trim();
-  if (!title) throw bizError(40001, '请填写标题');
-  if (!image) throw bizError(40001, '请上传卡图');
-  if (['goods', 'form', 'none'].indexOf(linkType) === -1) throw bizError(40001, '跳转类型非法');
-  let linkValue = String(q.linkValue !== undefined ? q.linkValue : (prev ? prev.linkValue : '')).trim();
-  if (linkType === 'goods' && !Number(linkValue)) throw bizError(40001, '请填写商品 ID');
-  if (linkType === 'form' && !linkValue) linkValue = '/pages/lead-form/lead-form';
-  const startAt = Number(q.startAt !== undefined ? q.startAt : (prev ? prev.startAt : 0)) || 0;
-  const endAt = Number(q.endAt !== undefined ? q.endAt : (prev ? prev.endAt : 0)) || 0;
-  if (startAt && endAt && endAt < startAt) throw bizError(40001, '生效结束时间不能早于开始时间');
-  return { title, image, linkType, linkValue, startAt, endAt };
-}
-
 module.exports = {
-  /* ---------------- 曝光位管理 ---------------- */
+  /* ---------------- 图片曝光卡（已下线，保留 404 路由兼容旧前端） ---------------- */
 
   'GET /api/admin/exposure/list': {
     auth: 'admin',
     perm: 'content:exposure:view',
-    handle: function (ctx) {
-      const list = (ctx.d.exposures || [])
-        .slice()
-        .sort(function (a, b) { return a.sort - b.sort || a.id - b.id; });
-      return { list: list, total: list.length };
+    handle: function () {
+      throw bizError(40400, '运营图片曝光卡已下线');
     },
   },
 
   'POST /api/admin/exposure/save': {
     auth: 'admin',
     perm: 'content:exposure:edit',
-    handle: function (ctx) {
-      const q = ctx.q;
-      const existing = (ctx.d.exposures || []).filter(function (x) { return x.id === Number(q.id); })[0];
-      const v = validateExposure(q, existing); // 先校验（编辑模式未传字段回退旧值）
-      let row = existing;
-      const before = row ? Object.assign({}, row) : null;
-      if (!row) {
-        const maxId = (ctx.d.exposures || []).reduce(function (m, x) { return Math.max(m, Number(x.id) || 0); }, 0);
-        row = {
-          id: maxId + 1, sort: Number(q.sort) || (maxId + 1) * 10, enabled: q.enabled === undefined ? true : !!q.enabled,
-          viewCount: 0, clickCount: 0, createTime: nowText(),
-        };
-        ctx.d.exposures.push(row);
-      } else if (q.sort !== undefined) {
-        row.sort = Number(q.sort) || row.sort;
-      }
-      Object.assign(row, v, { updateTime: nowText() });
-      if (q.enabled !== undefined) row.enabled = !!q.enabled;
-      require('../../adminRules').writeOperationLog(
-        ctx.d, ctx.admin, '曝光位管理', before ? '编辑曝光位' : '新增曝光位',
-        'EX:' + row.id, row.title, before || {}, row
-      );
-      ctx.save();
-      return row;
+    handle: function () {
+      throw bizError(40400, '运营图片曝光卡已下线');
     },
   },
 
   'POST /api/admin/exposure/toggle': {
     auth: 'admin',
     perm: 'content:exposure:edit',
-    handle: function (ctx) {
-      const row = (ctx.d.exposures || []).filter(function (x) { return x.id === Number(ctx.q.id); })[0];
-      if (!row) throw bizError(40400, '曝光位不存在');
-      row.enabled = !row.enabled;
-      row.updateTime = nowText();
-      require('../../adminRules').writeOperationLog(
-        ctx.d, ctx.admin, '曝光位管理', row.enabled ? '启用' : '停用',
-        'EX:' + row.id, row.title, { enabled: !row.enabled }, { enabled: row.enabled }
-      );
-      ctx.save();
-      return row;
+    handle: function () {
+      throw bizError(40400, '运营图片曝光卡已下线');
     },
   },
 
   'POST /api/admin/exposure/remove': {
     auth: 'admin',
     perm: 'content:exposure:edit',
-    handle: function (ctx) {
-      const d = ctx.d;
-      const row = (d.exposures || []).filter(function (x) { return x.id === Number(ctx.q.id); })[0];
-      if (!row) throw bizError(40400, '曝光位不存在');
-      d.exposures = d.exposures.filter(function (x) { return x.id !== row.id; }); // 整份替换：MySQL 驱动靠它真正删行
-      require('../../adminRules').writeOperationLog(
-        ctx.d, ctx.admin, '曝光位管理', '删除曝光位', 'EX:' + row.id, row.title, row, {}
-      );
-      ctx.save();
-      return { ok: true };
+    handle: function () {
+      throw bizError(40400, '运营图片曝光卡已下线');
     },
   },
 
@@ -117,15 +55,18 @@ module.exports = {
     perm: 'content:exposure:view',
     handle: function (ctx) {
       const ads = require('../../exposureAds');
-      return Object.assign(ads.adminList(ctx.d, ctx.q), { slots: ads.slotsView() });
+      return Object.assign(ads.adminList(ctx.d, ctx.q), {
+        plans: ads.plansView(ctx.d),
+        boostWeight: ads.BOOST_WEIGHT,
+      });
     },
   },
 
-  'POST /api/admin/exposure-order/audit': {
+  'POST /api/admin/exposure-order/cancel': {
     auth: 'admin',
     perm: 'content:exposure:edit',
-    handle: function (ctx) {
-      const r = require('../../exposureAds').audit(ctx.d, ctx.admin, ctx.q);
+    handle: async function (ctx) {
+      const r = await require('../../exposureAds').cancel(ctx.d, ctx.admin, ctx.q);
       ctx.save();
       return r;
     },
@@ -226,12 +167,25 @@ module.exports = {
     handle: function (ctx) {
       const q = ctx.q;
       const existing = (ctx.d.shootTasks || []).filter(function (t) { return t.id === Number(q.id); })[0];
+      if (existing && [2, 3].indexOf(Number(existing.status)) > -1) {
+        throw bizError(40030, '已采用/已作废任务为终态，不能编辑');
+      }
       const title = String(q.title !== undefined ? q.title : (existing ? existing.title : '')).trim();
       const type = Number(q.type !== undefined ? q.type : (existing ? existing.type : 1)) || 1;
       if (!title) throw bizError(40001, '请填写任务标题');
       if ([1, 2, 3].indexOf(type) === -1) throw bizError(40001, '任务类型非法');
       const farmerId = Number(q.farmerId !== undefined ? q.farmerId : (existing ? existing.farmerId : 0)) || 0;
       if (!farmerId) throw bizError(40001, '请选择关联农户');
+      const farmer = (ctx.d.farmers || []).filter(function (f) { return Number(f.farmerId) === farmerId; })[0];
+      if (!farmer) throw bizError(40007, '关联农户不存在');
+      if (Number(farmer.certStatus) !== 1) throw bizError(40030, '只能给已认证农户派单');
+      const goodsId = Number(q.goodsId !== undefined ? q.goodsId : (existing ? existing.goodsId : 0)) || 0;
+      if (goodsId) {
+        const goods = (ctx.d.goods || []).filter(function (g) { return Number(g.goodsId) === goodsId; })[0];
+        if (!goods || Number(goods.farmerId) !== farmerId) {
+          throw bizError(40030, '关联商品不存在或不属于该农户');
+        }
+      }
       let row = existing;
       const before = row ? Object.assign({}, row) : null;
       if (!row) {
@@ -271,9 +225,13 @@ module.exports = {
       const legal = (from === 0 && (status === 1 || status === 3)) ||
         (from === 1 && (status === 2 || status === 3));
       if (!legal) throw bizError(40082, '该状态不允许此操作（已采用为终态）');
+      const resultNote = String(q.resultNote || '').trim();
+      if (status === 2 && resultNote.length < 2) {
+        throw bizError(40082, '采用素材必须填写结果备注');
+      }
       const before = { status: row.status, resultNote: row.resultNote };
       row.status = status;
-      row.resultNote = String(q.resultNote || '').trim();
+      row.resultNote = resultNote;
       row.resultTime = nowText();
       row.updateTime = nowText();
       const actionText = { 1: '素材回传', 2: '采用素材', 3: '作废任务' }[status] || '状态变更';

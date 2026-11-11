@@ -1,7 +1,8 @@
 # 乡善集 · Nginx 反向代理示例（HTTPS 终结 + 转发到本机后端 8080）
 #
 # 用途：生产环境用 HTTPS 对外，微信小程序要求 request 合法域名必须 HTTPS。
-# 用法：把本文件内容并入 nginx.conf 的 http {} 块，替换域名与证书路径后 reload。
+# 正式域名：https://xsj.xingxingjob.com
+# 用法：把本文件内容并入 nginx.conf 的 http {} 块，证书就绪后 reload。
 
 upstream xiangzhu_backend {
     server 127.0.0.1:8080;
@@ -10,22 +11,29 @@ upstream xiangzhu_backend {
 
 server {
     listen 80;
-    server_name api.example.com;
+    server_name xsj.xingxingjob.com;
+
+    # Certbot HTTP-01 校验不能被重定向吞掉
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/letsencrypt;
+    }
+
     # 强制跳转 HTTPS（微信小程序只允许 https）
     return 301 https://$host$request_uri;
 }
 
 server {
     listen 443 ssl http2;
-    server_name api.example.com;
+    server_name xsj.xingxingjob.com;
 
-    ssl_certificate     /etc/nginx/certs/api.example.com.pem;
-    ssl_certificate_key /etc/nginx/certs/api.example.com.key;
+    ssl_certificate     /etc/letsencrypt/live/xsj.xingxingjob.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/xsj.xingxingjob.com/privkey.pem;
     ssl_protocols       TLSv1.2 TLSv1.3;
     ssl_ciphers         HIGH:!aNULL:!MD5;
 
     # 认证材料/商品图上传体积（如走直传 OSS 可调小）
-    client_max_body_size 10m;
+    # 故事视频原始文件上限 256MB
+    client_max_body_size 260m;
 
     # 安全响应头
     add_header X-Content-Type-Options nosniff;
@@ -41,6 +49,7 @@ server {
         proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_read_timeout 60s;
+        proxy_send_timeout 60s;
     }
 
     # API：可单独设置超时与限流
@@ -51,6 +60,8 @@ server {
         proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_read_timeout 60s;
+        proxy_send_timeout 60s;
+        proxy_request_buffering off;
         # limit_req zone=api burst=20 nodelay;   # 如需限流，先在 http{} 定义 zone
     }
 

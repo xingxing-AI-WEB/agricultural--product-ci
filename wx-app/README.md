@@ -10,7 +10,7 @@
 
 ## 一、快速开始
 
-### 0. 接真实后端（当前默认，`ENV = 'dev'`）
+### 0. 接真实后端（当前默认，`ENV = 'prod'`）
 
 ```bash
 cd ../server && npm install && node tools/setup_mysql.js && node src/app.js
@@ -19,7 +19,7 @@ cd ../server && npm install && node tools/setup_mysql.js && node src/app.js
 ```
 
 后端起来后，按下面「1. 用微信开发者工具跑」导入本目录即可；小程序会自动 `wx.login → /api/mp/auth/login` 拿 token。
-`config/index.js` 已把 `dev` 环境的 `baseUrl` 指向 `http://127.0.0.1:8080`。
+`config/index.js` 已把 `dev` 和 `prod` 的 `baseUrl` 统一指向 `https://xsj.xingxingjob.com`。
 
 > 想离线演示（不启动后端）：把 `config/index.js` 的 `ENV` 改回 `'mock'`，走包内 Mock 数据层，其余代码不用动。
 
@@ -50,8 +50,8 @@ python tools/shoot_preview.py     # 无头 Chrome 逐页截图到 preview/shots/
 
 ```js
 const ENV = 'mock';   // 包内 Mock，离线演示
-const ENV = 'dev';    // 本机后端 http://127.0.0.1:8080（默认）
-const ENV = 'prod';   // 生产后端，改 BASE_URL.prod 即可
+const ENV = 'dev';    // 联调后端 https://xsj.xingxingjob.com
+const ENV = 'prod';   // 生产后端 https://xsj.xingxingjob.com（当前默认）
 ```
 
 `ENV` 非 `mock` 时 `config.mock.enable` 自动为 `false`，请求走 `wx.request`；

@@ -1,0 +1,29 @@
+.pd-state { padding: 180rpx 30rpx; text-align: center; color: #7A6C58; }
+.pd-hero { position: relative; height: 380rpx; background: #EFE9DC; }
+.pd-cover { width: 100%; height: 100%; }
+.pd-hero-mask { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 30%, rgba(26,45,35,.78)); }
+.pd-hero-tx { position: absolute; left: 32rpx; right: 32rpx; bottom: 32rpx; color: #FFFDF6; }
+.pd-title { font-size: 42rpx; font-weight: 700; }
+.pd-sub { margin-top: 8rpx; font-size: 24rpx; opacity: .88; }
+.pd-card { margin: 22rpx 28rpx; padding: 26rpx; background: #FFFDF6; border: 1rpx solid #E6D7BC; border-radius: 22rpx; }
+.pd-intro { font-size: 25rpx; line-height: 1.8; color: #5D5142; }
+.pd-bar { margin-top: 22rpx; height: 12rpx; border-radius: 8rpx; background: #EFE9DC; overflow: hidden; }
+.pd-bar-in { height: 100%; background: #C9642F; }
+.pd-stats { display: flex; margin-top: 22rpx; }
+.pd-stats view { flex: 1; display: flex; flex-direction: column; align-items: center; }
+.pd-stats b { font-size: 28rpx; color: #234535; }
+.pd-stats text { margin-top: 4rpx; font-size: 20rpx; color: #A79A84; }
+.pd-sec-t { font-size: 29rpx; font-weight: 700; color: #3B3226; margin-bottom: 18rpx; }
+.pd-outcome,.pd-update { display: flex; gap: 14rpx; margin-bottom: 20rpx; }
+.pd-outcome .ic { width: 28rpx; height: 28rpx; flex: 0 0 auto; margin-top: 4rpx; }
+.pd-outcome text,.pd-update text { display: block; margin-top: 5rpx; font-size: 21rpx; color: #A79A84; }
+.pd-dot { width: 14rpx; height: 14rpx; margin-top: 10rpx; border-radius: 50%; background: #C9642F; flex: 0 0 auto; }
+.pd-empty { color: #A79A84; font-size: 23rpx; }
+.pd-balance { font-size: 23rpx; color: #7A6C58; }
+.pd-tip { margin-top: 16rpx; padding: 18rpx; background: #FBF3E2; color: #8A6A3B; border-radius: 12rpx; font-size: 23rpx; }
+.pd-input-row { margin-top: 20rpx; display: flex; align-items: center; gap: 16rpx; }
+.pd-input { flex: 1; height: 84rpx; padding: 0 20rpx; background: #FBF6E8; border: 1rpx solid #E6D7BC; border-radius: 14rpx; }
+.pd-all { color: #2F5C46; font-size: 24rpx; }
+.pd-calc { margin-top: 12rpx; color: #C9642F; font-size: 23rpx; }
+.pd-all-projects { margin-top: 22rpx; text-align: center; color: #2F5C46; font-size: 24rpx; }
+.pd-submit { height: 96rpx; line-height: 96rpx; text-align: center; color: #FFFDF6; background: #2F5C46; font-size: 28rpx; font-weight: 700; }

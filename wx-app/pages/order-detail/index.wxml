@@ -14,8 +14,11 @@
         请在 <text class="od-head-cd">{{countdown}}</text> 内完成支付，超时将自动取消
       </view>
       <view wx:elif="{{fulfillSubText}}" class="od-head-d">{{fulfillSubText}}</view>
+      <view wx:elif="{{order.status === 4 && order.refund}}" class="od-head-d">
+        {{order.refund.status === 4 ? '订单已取消，原路退款处理中' : order.refund.status === 3 ? '订单已取消，款项已原路退回' : '订单已取消，退款待处理'}}
+      </view>
       <view wx:elif="{{order.status === 4}}" class="od-head-d">订单已取消，商品已放回货架</view>
-      <view wx:elif="{{order.status === 1}}" class="od-head-d">商家正在备货，请耐心等待接单</view>
+      <view wx:elif="{{order.status === 1}}" class="od-head-d">商家正在备货，等待发货</view>
       <view wx:elif="{{order.status === 2}}" class="od-head-d">商家正在配送，请注意查收</view>
       <view wx:elif="{{order.status === 3}}" class="od-head-d">订单已完成，感谢您对残疾人农户的支持</view>
       <view wx:elif="{{order.status === 5}}" class="od-head-d">售后处理中，审核通过后将原路退回</view>
@@ -54,12 +57,20 @@
         <text class="od-row-lb">快递公司</text>
         <text class="od-row-val">{{order.express.company}}</text>
       </view>
+      <view wx:if="{{order.express.origin && order.express.origin.address}}" class="od-row od-row-top">
+        <text class="od-row-lb">发货地</text>
+        <text class="od-row-val od-row-wrap">{{order.express.origin.address}}</text>
+      </view>
       <view class="od-row">
         <text class="od-row-lb">运单号</text>
         <view class="od-row-val od-copy" data-text="{{order.express.no}}" bindtap="onCopy">
           {{order.express.no}}
           <view class="ic ic-copy-ink3 od-copy-ic"></view>
         </view>
+      </view>
+      <view wx:if="{{order.express.verifyText}}" class="od-row">
+        <text class="od-row-lb">物流状态</text>
+        <text class="od-row-val">{{order.express.verifyText}}</text>
       </view>
       <view class="trace">
         <view wx:for="{{order.express.traces}}" wx:key="time" class="trace-item {{index === 0 ? 'on' : ''}}">
@@ -111,6 +122,18 @@
       <text class="od-row-lb">快递费</text>
       <text class="od-row-val {{order.freightAmount === 0 ? 'c-green' : ''}}">{{order.freightAmount === 0 ? '包邮' : '¥' + freightText}}</text>
       </view>
+      <view wx:if="{{order.freightDetail && order.freightDetail.regionName}}" class="od-row">
+        <text class="od-row-lb">运费区域</text>
+        <text class="od-row-val">{{order.freightDetail.regionName}}</text>
+      </view>
+      <view wx:if="{{order.freightDetail && order.freightDetail.chargeableWeightText}}" class="od-row">
+        <text class="od-row-lb">计费重量</text>
+        <text class="od-row-val">{{order.freightDetail.chargeableWeightText}}</text>
+      </view>
+      <view wx:if="{{order.loveDeductFen > 0}}" class="od-row">
+        <text class="od-row-lb">爱心值抵扣</text>
+        <text class="od-row-val c-green">-¥{{loveDeductText}}</text>
+      </view>
       <view class="od-total">
         <text class="od-total-lb">实付金额</text>
         <text class="price od-total-num"><text class="cur">¥</text>{{payText}}</text>
@@ -137,6 +160,10 @@
       <view class="od-row">
         <text class="od-row-lb">退款原因</text>
         <text class="od-row-val">{{order.refund.reason}}</text>
+      </view>
+      <view wx:if="{{order.refund.scenarioText}}" class="od-row">
+        <text class="od-row-lb">售后类型</text>
+        <text class="od-row-val">{{order.refund.scenarioText}}</text>
       </view>
       <view wx:if="{{order.refund.desc}}" class="od-row">
         <text class="od-row-lb">问题描述</text>

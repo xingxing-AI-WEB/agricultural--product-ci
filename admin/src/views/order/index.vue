@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { orderApi, type OrderListItem } from '@/api/order'
 import { BIZ, ORDER_STATUS, ORDER_TABS, PERM, TIME_RANGES } from '@/config/constants'
@@ -11,12 +11,13 @@ import FilterTabs from '@/components/FilterTabs.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import Pager from '@/components/Pager.vue'
 
+const route = useRoute()
 const router = useRouter()
 
 const tabs = ORDER_TABS.map((t) => ({ key: t.key, name: t.name }))
 
 const query = reactive({
-  status: 'all',
+  status: String(route.query.status ?? 'all'),
   timeRange: '30d',
   orderNo: '',
   pageNum: 1,
@@ -117,7 +118,7 @@ async function submitAfterSale(): Promise<void> {
       result: afterForm.result,
       remark: afterForm.remark,
     })
-    ElMessage.success(afterForm.result === 'agree' ? '已同意退款' : '已驳回售后')
+    ElMessage.success(afterForm.result === 'agree' ? '售后审核已通过，退款状态已登记' : '已驳回售后')
     afterVisible.value = false
     load()
   } catch {
@@ -181,7 +182,7 @@ onMounted(load)
         <el-table-column label="操作" min-width="200" fixed="right">
           <template #default="{ row }">
             <el-button v-if="row.status === 1" link type="primary" @click="goFulfill">
-              去履约
+              去发货
             </el-button>
             <el-button v-if="row.status === 0" v-perm="PERM.ORDER_URGE" link type="warning" :loading="urgingOrderNo === row.orderNo" @click="urge(row)">
               催付{{ row.urgeCount ? `(${row.urgeCount}/${BIZ.URGE_MAX_TIMES})` : '' }}
@@ -210,14 +211,14 @@ onMounted(load)
     </PanelCard>
 
     <!-- 售后处理弹窗 -->
-    <el-dialog v-model="afterVisible" title="售后处理（仅退款）" width="520px">
+    <el-dialog v-model="afterVisible" title="售后审核（仅退款）" width="520px">
       <div v-loading="afterLoading">
         <el-alert
           v-if="afterForm.result === 'agree'"
           type="warning"
           :closable="false"
           show-icon
-          title="退款将原路退回，不可撤销"
+          title="审核通过后登记退款，请先核对退款金额与凭证"
           style="margin-bottom: 14px"
         />
         <el-descriptions v-if="afterDetail" :column="1" border size="small">
@@ -235,7 +236,7 @@ onMounted(load)
         <el-form label-width="80px" style="margin-top: 14px">
           <el-form-item label="处理结果">
             <el-radio-group v-model="afterForm.result">
-              <el-radio value="agree">同意退款</el-radio>
+              <el-radio value="agree">审核通过（登记退款）</el-radio>
               <el-radio value="reject">驳回</el-radio>
             </el-radio-group>
           </el-form-item>

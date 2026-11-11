@@ -100,6 +100,27 @@
   width: 28rpx;
   height: 28rpx;
 }
+.fc-hero-merchant {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+  margin-top: 14rpx;
+  height: 82rpx;
+  border-radius: 999rpx;
+  background: #FFFDF6;
+  color: #234535;
+  font-size: 27rpx;
+  font-weight: 700;
+  box-shadow: 0 8rpx 20rpx rgba(20, 18, 14, 0.18);
+}
+.fc-hero-merchant .ic {
+  filter: none;
+}
+.fc-hero-merchant-ic {
+  width: 30rpx;
+  height: 30rpx;
+}
 
 /* ---------- 收益概览 ---------- */
 .fc-stat {

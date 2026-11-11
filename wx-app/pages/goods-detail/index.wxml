@@ -1,7 +1,7 @@
 <view class="page">
   <!-- 顶部浮层：固定实心 -->
   <view class="d-nav" style="padding-top:{{statusBarHeight}}px">
-    <view class="d-nav-inner">
+    <view class="d-nav-inner" style="padding-right:{{capsuleWidth}}px">
       <view class="d-btn" bindtap="onBack">
         <view class="ic ic-chevron-left-ink d-btn-ic"></view>
       </view>
@@ -56,6 +56,14 @@
     <view class="d-nav-space" style="height:{{navTotalHeight}}px"></view>
     <view class="d-hero-wrap">
       <view class="d-hero-tape"></view>
+      <video
+        wx:if="{{videoUrl}}"
+        class="d-hero-video"
+        src="{{videoUrl}}"
+        poster="{{videoPoster}}"
+        controls="{{true}}"
+        object-fit="cover"
+      ></video>
       <swiper
         class="d-hero"
         circular="{{images.length > 1}}"
@@ -195,7 +203,11 @@
     </view>
 
     <!-- 底部操作栏：客服未接入前不暴露入口，只留「TA 的店 + 立即购买」 -->
-    <view class="d-action safe-bottom-bar">
+    <view wx:if="{{isOwnGoods}}" class="d-own-bar safe-bottom-bar">
+      <view class="ic ic-info-ink3 d-own-ic"></view>
+      <text>这是您自己的商品，无法购买哦~</text>
+    </view>
+    <view wx:else class="d-action safe-bottom-bar">
       <view class="d-mini" bindtap="onFarmerStory">
         <view class="ic ic-store-ink d-mini-ic"></view>
         <text>TA 的店</text>

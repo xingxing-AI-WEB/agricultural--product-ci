@@ -18,12 +18,14 @@
   - 关联：C2（爱心值换零钱的合规风险）。
 
 - [ ] **A2 HTTPS + 备案域名**
-  - 现状：小程序端 `wx-app/config/index.js` 的 `prod` 还是占位符 `https://api.xiangzhu-youxuan.example.com`；dev 用裸 IP HTTP（`http://8.140.54.21`），正式版发不出请求。
+  - 代码侧已统一为 `https://xsj.xingxingjob.com`：小程序 `prod/dev`、运营端生产 API、支付回调示例和 Nginx 示例均已同步。
+  - 2026-11-09 已部署最新版后端、运营端构建产物和 Let's Encrypt 证书；HTTPS 健康检查返回 200，HTTP 会 301 到 HTTPS，证书续期 dry-run 通过。
+  - 当前只剩微信公众平台合法域名配置与微信支付商户凭证；服务器侧的 HTTPS 阻塞已解除。
   - **✅ 小程序备案已完成**（2026-10-28 后台确认「已备案」；微信认证 2026-05-09 已过，主体类型：民办非企业——A1 开商户号用登记证书即可）。
   - 待办：
     - [ ] **域名 ICP 备案（仍待办，与小程序备案是两条独立流程）**：小程序「request 合法域名」必须是已 ICP 备案的域名——先买域名，再在云服务器接入商处提交 ICP 备案（周期 1~3 周，最早启动）
-    - [ ] SSL 证书（免费版即可）+ nginx HTTPS 配置（参考 `server/scripts/nginx.conf.example`）
-    - [ ] `config/index.js` 的 `BASE_URL.prod` 改为真实域名，ENV 切 `prod`
+    - [x] SSL 证书并部署 Nginx HTTPS（证书到期 2027-02-07，已配置每日续期检查）
+    - [x] `config/index.js` 的 `BASE_URL.prod` 改为真实域名，ENV 切 `prod`
     - [ ] 微信公众平台「开发 → 开发设置 → 服务器域名」配置合法域名（2026-10-28 已定位该页：现有 qingmang.mobi 旧域名不影响，追加即可；**request + downloadFile 两栏都要加**，uploadFile 暂无上传场景可不配；域名每月修改次数有限，一次配齐）
     - [ ] 微信支付回调域名同步配置（A1）
 
@@ -36,7 +38,7 @@
     - [ ] 生产 `.env` 填 `WX_SECRET`（密钥不入库；本机 `server/.env` 保持空值 = 继续演示模式，避免 smoke 测试的固定 code 失效）
       - [x] 已准备本机 git-ignored 片段 `server/.env.production.wechat`（含 `WX_APPID` / `WX_SECRET`）；部署时把两行合并进服务器 `.env` 后重启。
       - [x] 服务端真实登录路径已验证（临时注入环境变量）：`health.wxLogin = wechat-code2session`；无效 code 返回 `40100 登录凭证已失效`，不再落 500。
-      - [ ] 合并到服务器 `.env` → 重启 → 健康检查确认 `wechat-code2session`。
+      - [x] 合并到服务器 `.env` → 重启 → 健康检查确认 `wechat-code2session`。
     - [ ] 真机验证：不同微信登录 → 各自 userId（健康检查 `wxLogin` 字段显示 `code2session` 即已生效）
       - 两个微信各登录一次后，在服务器执行 `node tools/check_wx_login.js`：脚本只读校验「真实 openid ≥ 2、userId 不重复、openid 不重复」。
 
@@ -59,9 +61,9 @@
 - [ ] **B1 JWT 密钥**：生产 `XZ_JWT_SECRET` 换随机长串（本机 `.env` 里的是联调值，禁止照抄）
 - [ ] **B2 管理端凭证**：
   - [ ] superadmin 初始密码 123456 改掉
-  - [ ] 生产 `.env` 将 `XZ_MFA_DEMO_CODE` 置空（演示码 123456 失效），超管绑定真 TOTP（代码已支持 RFC 6238，`server/src/auth.js adminMfa`）
-- [ ] **B3 运营端生产地址**：`admin/.env.production` 现为 `http://8.140.54.21/api`（HTTP 裸 IP）。建议：`VITE_API_BASE=/api`（同源）+ server `XZ_STATIC_DIR` 托管 `admin/dist`（已支持）+ HTTPS —— 一处域名全解决
-- [ ] **B4 安全组复核**：8080 不对公网（保持 nginx 80/443 反代）
+  - [ ] 当前为便于运营登录临时启用固定演示码 `123456`；完成 TOTP 验证器绑定后必须将 `XZ_MFA_DEMO_CODE` 置空并重启
+- [x] **B3 运营端生产地址**：`admin/.env.production` 已统一为 `https://xsj.xingxingjob.com/api`。
+- [x] **B4 安全组复核**：8080 不对公网（保持 nginx 80/443 反代）
 
 ## C. 业务 / 审核合规
 
@@ -90,8 +92,8 @@
 
 原盘点时「曝光位 / 线索池」未排期（原型超前于口径），已拍板开发并全部完成：
 
-- **后端**：exposures / leads 两集合（schema 40 张表）；story/feed 每 3 张故事卡穿插 1 张启用中的曝光卡（下发即计 viewCount）；`POST /api/mp/exposure/click` 点击上报；`POST /api/mp/lead/submit` 招商线索（手机号 40080 / 24h 限频 40079 / 终态锁定 40081）。
-- **运营端**：菜单新组「内容与荣誉」—— 曝光位管理页（CTR / 时段 / 启停）+ 线索池页（筛选 / 跟进 / 终态提示转农户认证）；权限点 `content:exposure:*` / `lead:*`。
+- **后端**：`story_videos` 保存商家/商品绑定、转码状态和处理结果；`exposures` 只承载视频加热订单。首页接口不返回任何图片卡，未发布/失败/商品下架的视频直接退出。
+- **运营端**：「短视频内容」支持批量上传、目标绑定、转码状态、发布/停用与失败重试；「视频加热订单」支持周期、生效时间、CTR 与取消退款。
 - **小程序端**：首页故事流曝光卡渲染（点击先打点再按 linkType 跳转）；新页 `pages/lead-form` 供货入驻表单；「我的」页「我要供货」入口。
 - **顺手修复**：`mp.track.js` 匿名上报 500（A3 多用户改造漏网：ctx.user 不再恒存在）；admin build 的系统 Temp 权限问题（构建时把 TEMP 指向项目内目录即可）。
 - 回归：server 17 套件全绿（440 项）+ smoke_mock 91 项 + e2e_backend 42 项 + render_preview 25/25 + admin typecheck/build。

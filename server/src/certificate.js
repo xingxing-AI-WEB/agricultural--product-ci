@@ -141,7 +141,12 @@ function certView(d, x, forMp) {
   if (!x) return null;
   const donation = donationOf(d, x.refNo);
   const targetFarmerId = donation ? Number(donation.targetFarmerId || 0) : 0;
-  const targetName = farmerNameOf(d, targetFarmerId);
+  const targetProjectId = donation ? Number(donation.targetProjectId || 0) :
+    (targetFarmerId ? 0 : 1);
+  const targetProject = targetProjectId
+    ? require('./charityProject').detailOf(d, targetProjectId)
+    : null;
+  const targetName = targetProject ? targetProject.title : farmerNameOf(d, targetFarmerId);
   const amountText = donation && donation.amountFen !== undefined
     ? (Number(donation.amountFen) / 100).toFixed(2)
     : '';
@@ -167,8 +172,9 @@ function certView(d, x, forMp) {
     amountText: amountText,
     partnerSeq: partnerSeq,
     targetFarmerId: targetFarmerId,
+    targetProjectId: targetProjectId,
     targetName: targetName,
-    photo: photoOf(d, targetFarmerId),
+    photo: targetProject && targetProject.cover ? targetProject.cover : photoOf(d, targetFarmerId),
     avatar: avatarOf(d, x.userId),
     copy: copyOf(partnerSeq, targetName, amountText),
     brand: {
@@ -215,7 +221,7 @@ function issueCertificate(d, input) {
 
   // 幂等：同一业务事实只发一张
   const exist = certsOf(d).filter(function (x) {
-    return Number(x.type) === type && x.refNo === refNo;
+    return Number(x.type) === type && x.refNo === refNo && Number(x.status) === CERT_STATUS.ACTIVE;
   })[0];
   if (exist) return certView(d, exist, false);
 

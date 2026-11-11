@@ -10,6 +10,7 @@ const TYPE_META = {
   order: { name: '订单', icon: 'box', bg: '#DDE9DA', color: 'green' },
   fund: { name: '资金', icon: 'wallet', bg: '#FAE6D2', color: 'amber' },
   cert: { name: '认证', icon: 'shield-check', bg: '#EFE7D3', color: 'green' },
+  goods: { name: '商品', icon: 'file-text', bg: '#F8EBCB', color: 'amber' },
 };
 
 Page({
@@ -19,6 +20,7 @@ Page({
       { key: 'order', name: '订单' },
       { key: 'fund', name: '资金' },
       { key: 'cert', name: '认证' },
+      { key: 'goods', name: '商品' },
     ],
     type: '',
     list: [],
@@ -64,6 +66,9 @@ Page({
   onItemTap: function (e) {
     const id = e.currentTarget.dataset.id;
     const self = this;
+    const current = this.data.list.filter(function (m) {
+      return String(m.msgId) === String(id);
+    })[0];
     // 乐观更新：先本地标已读，服务端失败再回滚，弱网下红点不会「点了没反应」
     const prevList = this.data.list;
     const prevUnread = this.data.unread;
@@ -78,6 +83,11 @@ Page({
       if (app.refreshUnread) {
         app.refreshUnread().then(function (n) {
           userStore.setUnread(n);
+        });
+      }
+      if (current && current.type === 'goods' && current.goodsId) {
+        wx.navigateTo({
+          url: '/pages/merchant/goods-edit/index?id=' + current.goodsId + '&resubmit=1',
         });
       }
     }).catch(function () {

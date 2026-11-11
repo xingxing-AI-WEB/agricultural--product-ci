@@ -8,22 +8,29 @@
  */
 import { onMounted, ref } from 'vue'
 import { merchantApi, type MerchantSettlementPage } from '@/api/merchant'
+import { BIZ } from '@/config/constants'
 import { fen2yuan } from '@/utils/money'
 import PanelCard from '@/components/PanelCard.vue'
+import Pager from '@/components/Pager.vue'
 
 const loading = ref(false)
 const data = ref<MerchantSettlementPage | null>(null)
+const pageNum = ref(1)
+const total = ref(0)
 
 const yuan = (fen: number): string => `¥${fen2yuan(fen)}`
 
-onMounted(async () => {
+async function load(): Promise<void> {
   loading.value = true
   try {
-    data.value = await merchantApi.settlements()
+    data.value = await merchantApi.settlements({ pageNum: pageNum.value, pageSize: BIZ.PAGE_SIZE })
+    total.value = data.value.total
   } finally {
     loading.value = false
   }
-})
+}
+
+onMounted(load)
 </script>
 
 <template>
@@ -31,28 +38,28 @@ onMounted(async () => {
     <div class="kpi-row">
       <div class="kpi warn">
         <div class="kpi-v">{{ yuan(data?.summary.pendingFen ?? 0) }}</div>
-        <div class="kpi-k">待打款（{{ data?.summary.pendingCount ?? 0 }} 笔）</div>
+        <div class="kpi-k">待收货款（{{ data?.summary.pendingCount ?? 0 }} 笔）</div>
       </div>
       <div class="kpi">
         <div class="kpi-v">{{ yuan(data?.summary.paidFen ?? 0) }}</div>
-        <div class="kpi-k">累计已结（{{ data?.summary.paidCount ?? 0 }} 笔）</div>
+        <div class="kpi-k">累计已到账（{{ data?.summary.paidCount ?? 0 }} 笔）</div>
       </div>
     </div>
 
     <PanelCard body-class="no-pad">
       <el-table :data="data?.list ?? []" empty-text="还没有结算记录，卖出商品并过结算周期后这里会出账" style="width: 100%">
-        <el-table-column label="结算单号" min-width="150" prop="settlementNo" />
-        <el-table-column label="周期 / 记账日" min-width="130" prop="periodText" />
+        <el-table-column label="结算编号" min-width="150" prop="settlementNo" />
+        <el-table-column label="结算时间" min-width="130" prop="periodText" />
         <el-table-column label="订单数" width="80" prop="orderCount" />
-        <el-table-column label="销售金额" min-width="100">
+        <el-table-column label="卖货金额" min-width="100">
           <template #default="{ row }">{{ yuan(row.gmvFen) }}</template>
         </el-table-column>
-        <el-table-column label="扣减" min-width="90">
+        <el-table-column label="平台服务费" min-width="110">
           <template #default="{ row }">
             <span :class="{ dim: row.feeFen === 0 }">{{ row.feeFen > 0 ? '-' + yuan(row.feeFen) : '¥0.00' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="实收金额" min-width="100">
+        <el-table-column label="本单到账" min-width="100">
           <template #default="{ row }">
             <b>{{ yuan(row.amountFen) }}</b>
           </template>
@@ -64,6 +71,13 @@ onMounted(async () => {
         </el-table-column>
         <el-table-column label="备注" min-width="160" prop="remark" show-overflow-tooltip />
       </el-table>
+      <Pager
+        v-model:page-num="pageNum"
+        :total="total"
+        :page-size="BIZ.PAGE_SIZE"
+        unit="张结算单"
+        @update:page-num="load"
+      />
     </PanelCard>
   </div>
 </template>

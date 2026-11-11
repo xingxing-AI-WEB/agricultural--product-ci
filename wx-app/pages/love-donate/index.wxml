@@ -18,12 +18,24 @@
   </view>
 
   <block wx:else>
-    <!-- 定向捐赠提示（二期）：从店铺主页进入时展示 -->
-    <view wx:if="{{targetFarmerId}}" class="ld-card ld-target">
-      <view class="ic ic-heart-green ld-target-ic"></view>
-      <view class="ld-target-tx">
-        <view class="ld-target-t">定向支持「{{targetName || '该残友'}}」</view>
-        <view class="ld-target-d">本次捐赠将计入 TA 的店铺公示「谁支持了我」</view>
+    <!-- 所有爱心值都必须选择具体农户店铺，签到积分不能进入无主公共池。 -->
+    <view class="ld-card ld-target-picker">
+      <view class="ld-target-row">
+        <view class="ic ic-heart-green ld-target-ic"></view>
+        <view class="ld-target-tx">
+          <view class="ld-target-t">捐赠给哪家农户</view>
+          <view class="ld-target-d">选择后，本笔捐赠计入 TA 的店铺公示「谁支持了我」</view>
+        </view>
+        <picker
+          wx:if="{{farmerOptions.length}}"
+          class="ld-target-picker-ctl"
+          mode="selector"
+          range="{{farmerNames}}"
+          value="{{farmerIndex}}"
+          bindchange="onTargetFarmerChange"
+        >
+          <view class="ld-target-value">{{targetName}} <text>›</text></view>
+        </picker>
       </view>
     </view>
 
@@ -31,60 +43,6 @@
       公益项目透明化（2026-11-03 客户反馈「不知道钱帮到了什么」，学习抖音公益公示口径）：
       已筹金额 / 支持人数来自捐赠台账实时汇总；成果与动态是运营公示的编辑内容。
     -->
-    <view wx:if="{{project}}" class="ld-card ld-proj">
-      <view class="ld-proj-head">
-        <image class="ld-proj-cover" src="{{project.cover}}" mode="aspectFill" />
-        <view class="ld-proj-tt">
-          <text class="ld-proj-t">{{project.title}}</text>
-          <text class="ld-proj-st">{{project.subTitle}}</text>
-        </view>
-      </view>
-      <text class="ld-proj-intro">{{project.intro}}</text>
-
-      <view class="ld-proj-bar">
-        <view class="ld-proj-bar-in" style="width: {{project.progress}}%"></view>
-      </view>
-      <view class="ld-proj-stat">
-        <view class="ld-proj-stat-i">
-          <text class="ld-proj-stat-v serif">¥{{project.raisedText}}</text>
-          <text class="ld-proj-stat-k">已筹</text>
-        </view>
-        <view class="ld-proj-stat-i">
-          <text class="ld-proj-stat-v serif">¥{{project.goalText}}</text>
-          <text class="ld-proj-stat-k">目标</text>
-        </view>
-        <view class="ld-proj-stat-i">
-          <text class="ld-proj-stat-v serif">{{project.supporters}}</text>
-          <text class="ld-proj-stat-k">人支持</text>
-        </view>
-        <view class="ld-proj-stat-i">
-          <text class="ld-proj-stat-v serif">{{project.outcomes.length}}</text>
-          <text class="ld-proj-stat-k">项成果</text>
-        </view>
-      </view>
-
-      <view class="ld-proj-sec">这笔钱帮到了什么</view>
-      <view wx:for="{{project.outcomes}}" wx:key="id" class="ld-proj-item">
-        <view class="ic ic-check-green ld-proj-ic"></view>
-        <view class="ld-proj-tx">
-          <text class="ld-proj-txt">{{item.text}}</text>
-          <text class="ld-proj-meta">{{item.time}} · 花费 ¥{{item.costText}}</text>
-        </view>
-      </view>
-
-      <view class="ld-proj-sec">项目动态</view>
-      <view wx:for="{{project.updates}}" wx:key="date" class="ld-proj-item">
-        <view class="ld-proj-dot"></view>
-        <view class="ld-proj-tx">
-          <text class="ld-proj-txt">{{item.title}}</text>
-          <text class="ld-proj-meta">{{item.date}} · {{item.text}}</text>
-        </view>
-      </view>
-
-      <view class="ld-proj-ft">进度与金额来自捐赠台账实时汇总，可在「我的爱心」逐笔核对</view>
-    </view>
-
-    <!-- 余额 -->
     <view class="ld-card ld-bal">
       <view class="ld-bal-lb">可用爱心值（含每日暖心）</view>
       <view class="ld-bal-n">
@@ -118,7 +76,7 @@
         <text class="ld-result-rv">捐赠即时生效，不可撤回</text>
       </view>
       <view wx:if="{{result.certNo}}" class="ld-result-row">
-        <text class="ld-result-rk">捐赠感谢卡</text>
+        <text class="ld-result-rk">捐赠证书</text>
         <text class="ld-result-rv">{{result.certNo}}<text class="ld-cert-again" bindtap="onRevealReplay">再看一次</text></text>
       </view>
       <view class="ld-result-ft">

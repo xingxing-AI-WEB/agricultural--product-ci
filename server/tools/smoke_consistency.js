@@ -214,7 +214,7 @@ async function db() {
       const logs = await conn.q('SELECT from_status, to_status, trigger_end FROM order_status_log WHERE order_no = ? ORDER BY id', [orderNo]);
       assert.strictEqual(logs.length, 2, '支付应新增 1 条流水');
       assert.strictEqual(logs[1].from_status + '>' + logs[1].to_status, '0>1', '支付流水应为 0 → 1');
-      assert.strictEqual(logs[1].trigger_end, 'MP', '支付由小程序端触发');
+      assert.strictEqual(logs[1].trigger_end, 'PAY_NOTIFY', '支付由支付通知触发');
       ok('支付写状态流水（0 → 1，触发端 ' + logs[1].trigger_end + '）');
 
       const led = await conn.q("SELECT direction, amount_fen FROM platform_ledger WHERE order_no = ? AND biz_type = 'order_in'", [orderNo]);
@@ -224,8 +224,19 @@ async function db() {
       ok('支付即入账（order_in +' + led[0].amount_fen + ' 分 = 实付）');
 
       const dupPay = await api('POST', '/api/mp/order/pay', { orderNo: orderNo }, token);
-      assert.notStrictEqual(dupPay.code, 0, '重复支付应被状态机拦下');
-      ok('重复支付被拦截（' + dupPay.code + ' ' + dupPay.message + '）');
+      assert.strictEqual(dupPay.code, 0, '重复支付应幂等成功');
+      assert.strictEqual(dupPay.data && dupPay.data.idempotent, true, '重复支付必须标记幂等');
+      const dupLogs = await conn.q(
+        'SELECT COUNT(*) AS n FROM order_status_log WHERE order_no = ?',
+        [orderNo]
+      );
+      const dupLedger = await conn.q(
+        "SELECT COUNT(*) AS n FROM platform_ledger WHERE order_no = ? AND biz_type = 'order_in'",
+        [orderNo]
+      );
+      assert.strictEqual(Number(dupLogs[0].n), 2, '重复支付不能新增状态流水');
+      assert.strictEqual(Number(dupLedger[0].n), 1, '重复支付不能重复入账');
+      ok('重复支付幂等成功，不新增流水或入账');
     }
 
     console.log('========================================================');

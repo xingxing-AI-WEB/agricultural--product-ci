@@ -1,0 +1,480 @@
+/**
+ * 第二批：支付流水、通知幂等、超时支付补偿、退款状态机和农户收益回冲。
+ * 用法：node tools/smoke_payment_refund.js
+ */
+
+const assert = require('assert');
+const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const PORT = 8798;
+const BASE = 'http://127.0.0.1:' + PORT;
+const DATA_DIR = path.join(os.tmpdir(), 'xz-payment-refund-' + Date.now());
+
+process.env.PORT = String(PORT);
+process.env.XZ_DATA_DIR = DATA_DIR;
+process.env.DB_DRIVER = 'json';
+process.env.XZ_JWT_SECRET = 'payment-refund-smoke';
+process.env.XZ_PAY_MODE = 'mock';
+process.env.XZ_DEMO_AUTO_CERT = 'false';
+process.env.XZ_DEMO_AUTO_SHIP = 'false';
+process.env.XZ_ORDER_TIMEOUT_MS = '300';
+process.env.WX_APPID = '';
+process.env.WX_SECRET = '';
+process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
+process.env.NODE_ENV = 'test';
+process.env.XZ_TEST_BYPASS_OWN_SHOP_GUARD = 'true';
+
+const server = require(path.join(__dirname, '..', 'src', 'app.js'));
+const store = require(path.join(__dirname, '..', 'src', 'store.js'));
+const payment = require(path.join(__dirname, '..', 'src', 'payment.js'));
+const wechatNotify = require(path.join(__dirname, '..', 'src', 'wechatNotify.js'));
+const wechatPay = require(path.join(__dirname, '..', 'src', 'wechatPay.js'));
+
+let passed = 0;
+function ok(msg) {
+  passed += 1;
+  console.log('  [PASS] ' + msg);
+}
+
+async function api(method, url, body, token) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  const res = await fetch(BASE + url, {
+    method: method,
+    headers: headers,
+    body: method === 'GET' ? undefined : JSON.stringify(body || {}),
+  });
+  const json = await res.json();
+  return { status: res.status, code: json.code, message: json.message, data: json.data };
+}
+
+async function call(method, url, body, token) {
+  const r = await api(method, url, body, token);
+  assert.strictEqual(r.code, 0, url + ' 应成功，实际：' + r.message + '（' + r.code + '）');
+  return r.data;
+}
+
+function waitHealthy(timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  return new Promise(function (resolve, reject) {
+    (function poll() {
+      fetch(BASE + '/api/health')
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j.code === 0) return resolve(j.data);
+          throw new Error('health 返回异常');
+        })
+        .catch(function (e) {
+          if (Date.now() > deadline) return reject(new Error('服务启动超时：' + e.message));
+          setTimeout(poll, 200);
+        });
+    })();
+  });
+}
+
+async function loginAdmin() {
+  const first = await call('POST', '/api/admin/auth/login', {
+    account: 'superadmin', password: '123456',
+  });
+  return call('POST', '/api/admin/auth/mfa', {
+    mfaToken: first.mfaToken, code: '123456',
+  });
+}
+
+async function createPaidOrder(mpToken, suffix, complete) {
+  const detail = await call('GET', '/api/mp/goods/detail?goodsId=1', null, null);
+  const order = await call('POST', '/api/mp/order/create', {
+    fulfillType: 2,
+    shopId: detail.shopId,
+    items: [{ goodsId: 1, skuId: detail.skus[0].skuId, qty: 1 }],
+    idempotentKey: 'payment-refund-' + suffix + '-' + Date.now(),
+  }, mpToken);
+  const paid = await call('POST', '/api/mp/order/pay', { orderNo: order.orderNo }, mpToken);
+  if (!complete) return { orderNo: order.orderNo, paid: paid };
+  return { orderNo: order.orderNo, paid: paid };
+}
+
+async function completeOrder(mpToken, adminToken, orderNo) {
+  await call('POST', '/api/admin/fulfill/accept', {
+    orderNo: orderNo, expressCompany: '中通快递', expressNo: 'ZT' + String(Date.now()).slice(-12),
+  }, adminToken);
+  await call('POST', '/api/mp/order/confirm', { orderNo: orderNo }, mpToken);
+}
+
+function signedCallback(resource, privateKey) {
+  const apiV3Key = '0123456789abcdef0123456789abcdef';
+  const nonce = 'abcdefghijkl';
+  const associated = 'transaction';
+  const plaintext = JSON.stringify(resource);
+  const cipher = crypto.createCipheriv('aes-256-gcm', Buffer.from(apiV3Key), Buffer.from(nonce));
+  cipher.setAAD(Buffer.from(associated));
+  const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final(), cipher.getAuthTag()]);
+  const payload = {
+    id: 'EVT-' + Date.now(),
+    event_type: 'TRANSACTION.SUCCESS',
+    resource_type: 'encrypt-resource',
+    resource: {
+      algorithm: 'AEAD_AES_256_GCM',
+      ciphertext: encrypted.toString('base64'),
+      nonce: nonce,
+      associated_data: associated,
+    },
+  };
+  const raw = JSON.stringify(payload);
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signer = crypto.createSign('RSA-SHA256');
+  signer.update(timestamp + '\n' + 'nonce' + '\n' + raw + '\n');
+  signer.end();
+  return {
+    raw: raw,
+    headers: {
+      'wechatpay-timestamp': timestamp,
+      'wechatpay-nonce': 'nonce',
+      'wechatpay-signature': signer.sign(privateKey, 'base64'),
+      'wechatpay-serial': 'PUB_KEY_TEST',
+    },
+    apiV3Key: apiV3Key,
+  };
+}
+
+(async function run() {
+  try {
+    await waitHealthy(15000);
+    const mp = await call('POST', '/api/mp/auth/login', { code: 'payment-refund-smoke' });
+    const adminLogin = await loginAdmin();
+    const merchantLogin = await call('POST', '/api/admin/auth/login', {
+      account: 'merchant1', password: '123456',
+    });
+    const mpToken = mp.token;
+    const adminToken = adminLogin.token;
+    const merchantToken = merchantLogin.token;
+    await call('POST', '/api/admin/settlement-config/save', {
+      level: 1,
+      supplierRateBp: 7000,
+      platformRateBp: 1000,
+      promoterRateBp: 2000,
+      commissionPoolRateBp: 2000,
+      selfShareRateBp: 8000,
+      referrerRateBp: 2000,
+      techFeeMode: 'separate',
+      taxRateBp: 0,
+      settleDays: 7,
+      loveRate: 10,
+      exchangeEnabled: 0,
+      noReferrerOwner: '',
+    }, adminToken);
+
+    console.log('\n【0】微信支付回调验签与解密');
+    const pair = crypto.generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    });
+    const callback = signedCallback({
+      out_trade_no: 'PAY-CALLBACK-TEST',
+      transaction_id: '420000000000000001',
+      trade_state: 'SUCCESS',
+      amount: { total: 100 },
+    }, pair.privateKey);
+    const verified = wechatNotify.verifyAndDecrypt(callback.headers, callback.raw, {
+      publicKey: pair.publicKey,
+      publicKeyId: 'PUB_KEY_TEST',
+      apiV3Key: callback.apiV3Key,
+      maxSkewSec: 300,
+    });
+    assert.strictEqual(verified.resource.transaction_id, '420000000000000001');
+    const tampered = Object.assign({}, callback.headers, {
+      'wechatpay-signature': String(callback.headers['wechatpay-signature']).slice(0, -4) + 'AAAA',
+    });
+    assert.throws(function () {
+      wechatNotify.verifyAndDecrypt(tampered, callback.raw, {
+        publicKey: pair.publicKey,
+        publicKeyId: 'PUB_KEY_TEST',
+        apiV3Key: callback.apiV3Key,
+        maxSkewSec: 300,
+      });
+    });
+    const mini = wechatPay.miniProgramSign('wx-test-appid', 'prepay-test', pair.privateKey);
+    const verifier = crypto.createVerify('RSA-SHA256');
+    verifier.update('wx-test-appid\n' + mini.timeStamp + '\n' + mini.nonceStr + '\n' + mini.package + '\n');
+    verifier.end();
+    assert.strictEqual(verifier.verify(pair.publicKey, Buffer.from(mini.paySign, 'base64')), true);
+    ok('请求参数签名、回调验签、AES-GCM 解密与篡改拒绝');
+
+    console.log('\n【1】支付流水与通知幂等');
+    const first = await createPaidOrder(mpToken, 'idempotent', true);
+    const firstState = await store.runInScope(function (d) {
+      const order = d.orders.filter(function (o) { return o.orderNo === first.orderNo; })[0];
+      return {
+        order: order,
+        tx: d.paymentTransactions.filter(function (p) { return p.orderNo === first.orderNo; }),
+        events: d.paymentNotifyEvents.filter(function (e) { return e.orderNo === first.orderNo; }),
+        ledger: d.platformLedger.filter(function (l) {
+          return l.orderNo === first.orderNo && l.bizType === 'order_in';
+        }),
+      };
+    });
+    assert.strictEqual(firstState.order.status, 1);
+    assert.strictEqual(firstState.order.paymentStatus, 'paid');
+    assert.strictEqual(firstState.order.paymentMode, 'mock');
+    assert.ok(firstState.order.outTradeNo);
+    assert.ok(firstState.order.transactionId);
+    assert.strictEqual(firstState.tx.length, 1);
+    assert.strictEqual(firstState.tx[0].status, 'paid');
+    assert.strictEqual(firstState.events.length, 1);
+    assert.strictEqual(firstState.ledger.length, 1);
+    ok('支付成功写入订单标识、支付流水、通知事件和资金台账');
+
+    const retry = await call('POST', '/api/mp/order/pay', { orderNo: first.orderNo }, mpToken);
+    assert.strictEqual(retry.idempotent, true);
+    await call('POST', '/api/mp/payment/mock/notify', {
+      orderNo: first.orderNo,
+      outTradeNo: firstState.order.outTradeNo,
+      transactionId: firstState.order.transactionId,
+      amountFen: firstState.order.payAmount,
+      eventId: firstState.events[0].eventId,
+    }, mpToken);
+    const afterRetry = await store.runInScope(function (d) {
+      return {
+        tx: d.paymentTransactions.filter(function (p) { return p.orderNo === first.orderNo; }).length,
+        events: d.paymentNotifyEvents.filter(function (e) { return e.orderNo === first.orderNo; }).length,
+        ledger: d.platformLedger.filter(function (l) {
+          return l.orderNo === first.orderNo && l.bizType === 'order_in';
+        }).length,
+      };
+    });
+    assert.deepStrictEqual(afterRetry, { tx: 1, events: 1, ledger: 1 });
+    ok('重复支付与重复通知均幂等，不重复记账');
+
+    console.log('\n【2】超时取消后的支付补偿');
+    const lateGoods = await call('GET', '/api/mp/goods/detail?goodsId=1', null, null);
+    const second = await call('POST', '/api/mp/order/create', {
+      fulfillType: 2,
+      shopId: lateGoods.shopId,
+      items: [{ goodsId: 1, skuId: lateGoods.skus[0].skuId, qty: 1 }],
+      idempotentKey: 'late-pay-' + Date.now(),
+    }, mpToken);
+    const prepared = await call('POST', '/api/mp/order/payment/prepare', {
+      orderNo: second.orderNo,
+    }, mpToken);
+    assert.strictEqual(prepared.mode, 'mock');
+    const attempt = { outTradeNo: prepared.outTradeNo, amountFen: second.payAmount };
+    await call('POST', '/api/mp/order/cancel', { orderNo: second.orderNo }, mpToken);
+    const late = await call('POST', '/api/mp/payment/mock/notify', {
+      orderNo: second.orderNo,
+      outTradeNo: attempt.outTradeNo,
+      transactionId: 'LATEPAY' + String(Date.now()).slice(-8),
+      amountFen: attempt.amountFen,
+      eventId: 'LATE-' + attempt.outTradeNo,
+    }, mpToken);
+    assert.strictEqual(late.latePayment, true);
+    const lateState = await store.runInScope(function (d) {
+      const order = d.orders.filter(function (o) { return o.orderNo === second.orderNo; })[0];
+      return {
+        order: order,
+        refund: d.refundTransactions.filter(function (r) { return r.orderNo === second.orderNo; }),
+        ledger: d.platformLedger.filter(function (l) { return l.orderNo === second.orderNo; }),
+      };
+    });
+    assert.strictEqual(lateState.order.status, 4);
+    assert.strictEqual(lateState.order.paymentStatus, 'refunded');
+    assert.strictEqual(lateState.refund.length, 1);
+    assert.strictEqual(lateState.refund[0].status, 'refunded');
+    assert.strictEqual(lateState.ledger.filter(function (l) { return l.bizType === 'order_in'; }).length, 1);
+    assert.strictEqual(lateState.ledger.filter(function (l) { return l.bizType === 'refund_out'; }).length, 1);
+    ok('已取消订单收到支付后自动登记退款，资金台账一进一出');
+
+    console.log('\n【3】退款状态机与收益回冲');
+    const third = await createPaidOrder(mpToken, 'refund', true);
+    await completeOrder(mpToken, adminToken, third.orderNo);
+    const incomeBefore = await store.runInScope(function (d) {
+      return {
+        income: d.farmerIncome.filter(function (r) { return r.orderNo === third.orderNo; }),
+        order: d.orders.filter(function (o) { return o.orderNo === third.orderNo; })[0],
+        snap: (d.settlementSnapshots || []).filter(function (s) { return s.orderNo === third.orderNo; })[0],
+      };
+    });
+    assert.ok(incomeBefore.income.length > 0, '确认收货后应生成农户待结算收益：' +
+      JSON.stringify({ order: incomeBefore.order, snap: incomeBefore.snap }));
+    await store.runInScope(function (d) {
+      d.farmerIncome.forEach(function (r) {
+        if (r.orderNo === third.orderNo) r.settleStatus = 1;
+      });
+    });
+    const refundReq = await call('POST', '/api/mp/order/refund', {
+      orderNo: third.orderNo,
+      reason: '商品变质或损坏',
+      desc: '批次测试退款',
+    }, mpToken);
+    const pending = await store.runInScope(function (d) {
+      return {
+        order: d.orders.filter(function (o) { return o.orderNo === third.orderNo; })[0],
+        refund: d.refundTransactions.filter(function (r) { return r.refundNo === refundReq.refundNo; })[0],
+      };
+    });
+    assert.strictEqual(pending.order.refund.status, 0);
+    assert.strictEqual(pending.refund.status, 'pending_audit');
+    ok('售后申请先进入待审核，不提前标记已退款');
+
+    await call('POST', '/api/admin/order/aftersale/handle', {
+      orderNo: third.orderNo, result: 'agree', remark: '批次测试通过',
+    }, adminToken);
+    const refunded = await store.runInScope(function (d) {
+      const order = d.orders.filter(function (o) { return o.orderNo === third.orderNo; })[0];
+      const refund = d.refundTransactions.filter(function (r) { return r.refundNo === refundReq.refundNo; })[0];
+      const income = d.farmerIncome.filter(function (r) { return r.orderNo === third.orderNo; });
+      const debts = d.debts.filter(function (r) { return r.orderNo === third.orderNo; });
+      return {
+        order: order,
+        refund: refund,
+        income: income,
+        debts: debts,
+        incomeNet: income.reduce(function (s, r) { return s + Number(r.incomeFen || 0); }, 0),
+      };
+    });
+    assert.strictEqual(refunded.order.status, 6);
+    assert.strictEqual(refunded.order.refund.status, 3);
+    assert.strictEqual(refunded.refund.status, 'refunded');
+    assert.ok(refunded.refund.stateHistory.some(function (s) { return s.status === 'approved'; }));
+    assert.ok(refunded.refund.stateHistory.some(function (s) { return s.status === 'channel_pending'; }));
+    assert.ok(refunded.refund.stateHistory.some(function (s) { return s.status === 'refunded'; }));
+    assert.ok(
+      refunded.income.some(function (r) { return r.entryType === 'refund_reverse' && r.incomeFen < 0; }),
+      JSON.stringify(refunded.income)
+    );
+    assert.strictEqual(refunded.incomeNet, 0, JSON.stringify(refunded.income));
+    assert.strictEqual(refunded.debts.length, 1);
+    assert.strictEqual(refunded.debts[0].amountFen, incomeBefore.income.reduce(function (s, r) {
+      return s + Number(r.incomeFen || 0);
+    }, 0));
+    ok('退款依次经过审核通过、渠道退款中、已退款，并冲回已结算农户收益');
+
+    const repeat = await api('POST', '/api/admin/order/aftersale/handle', {
+      orderNo: third.orderNo, result: 'agree', remark: '重复操作',
+    }, adminToken);
+    assert.notStrictEqual(repeat.code, 0);
+    const noDup = await store.runInScope(function (d) {
+      return d.farmerIncome.filter(function (r) {
+        return r.orderNo === third.orderNo && r.entryType === 'refund_reverse';
+      }).length;
+    });
+    assert.strictEqual(noDup, 1);
+    ok('重复退款审核被拦截，收益只回冲一次');
+
+    console.log('\n【4】售后驳回');
+    const fourth = await createPaidOrder(mpToken, 'reject', true);
+    await completeOrder(mpToken, adminToken, fourth.orderNo);
+    const rejectReq = await call('POST', '/api/mp/order/refund', {
+      orderNo: fourth.orderNo, reason: '拍错了 / 不想要了', desc: '批次测试驳回',
+    }, mpToken);
+    await call('POST', '/api/admin/order/aftersale/handle', {
+      orderNo: fourth.orderNo, result: 'reject', remark: '不符合退款条件',
+    }, adminToken);
+    const rejected = await store.runInScope(function (d) {
+      const order = d.orders.filter(function (o) { return o.orderNo === fourth.orderNo; })[0];
+      return {
+        order: order,
+        refund: d.refundTransactions.filter(function (r) { return r.refundNo === rejectReq.refundNo; })[0],
+        reverseRows: d.farmerIncome.filter(function (r) {
+          return r.orderNo === fourth.orderNo && r.entryType === 'refund_reverse';
+        }).length,
+      };
+    });
+    assert.strictEqual(rejected.order.status, 3);
+    assert.strictEqual(rejected.order.refund.status, 2);
+    assert.strictEqual(rejected.refund.status, 'rejected');
+    assert.strictEqual(rejected.reverseRows, 0);
+    ok('售后驳回恢复收货前状态，不生成退款和收益回冲');
+
+    console.log('\n【5】已支付未发货取消');
+    const fifth = await createPaidOrder(mpToken, 'paid-cancel', true);
+    const cancelled = await call('POST', '/api/mp/order/cancel', {
+      orderNo: fifth.orderNo,
+      reason: '不想要了',
+    }, mpToken);
+    assert.strictEqual(cancelled.status, 4);
+    assert.strictEqual(cancelled.paymentStatus, 'refunded');
+    const cancelledState = await store.runInScope(function (d) {
+      const order = d.orders.filter(function (o) { return o.orderNo === fifth.orderNo; })[0];
+      return {
+        order: order,
+        refunds: d.refundTransactions.filter(function (r) { return r.orderNo === fifth.orderNo; }),
+        ledger: d.platformLedger.filter(function (l) { return l.orderNo === fifth.orderNo; }),
+      };
+    });
+    assert.strictEqual(cancelledState.order.status, 4);
+    assert.strictEqual(cancelledState.order.paymentStatus, 'refunded');
+    assert.strictEqual(cancelledState.order.refund.status, 3);
+    assert.strictEqual(cancelledState.refunds.length, 1);
+    assert.strictEqual(cancelledState.refunds[0].status, 'refunded');
+    assert.strictEqual(cancelledState.ledger.filter(function (l) {
+      return l.bizType === 'refund_out';
+    }).length, 1);
+    const cancelledAgain = await call('POST', '/api/mp/order/cancel', {
+      orderNo: fifth.orderNo,
+    }, mpToken);
+    assert.strictEqual(cancelledAgain.idempotent, true);
+    ok('待发货取消自动原路退款，重复取消幂等且只写一笔退款');
+
+    console.log('\n【6】待收货仅退款');
+    const sixth = await createPaidOrder(mpToken, 'receive-refund', true);
+    await call('POST', '/api/admin/fulfill/accept', {
+      orderNo: sixth.orderNo,
+      expressCompany: '中通快递',
+      expressNo: 'ZT' + String(Date.now()).slice(-12),
+    }, adminToken);
+    const receiveRefund = await call('POST', '/api/mp/order/refund', {
+      orderNo: sixth.orderNo,
+      reason: '物流显示签收但未收到',
+      desc: '驿站找不到包裹，申请仅退款',
+    }, mpToken);
+    const receivePending = await store.runInScope(function (d) {
+      const order = d.orders.filter(function (o) { return o.orderNo === sixth.orderNo; })[0];
+      return {
+        order: order,
+        refund: d.refundTransactions.filter(function (r) { return r.refundNo === receiveRefund.refundNo; })[0],
+      };
+    });
+    assert.strictEqual(receivePending.order.status, 5);
+    assert.strictEqual(receivePending.order.statusBeforeRefund, 2);
+    assert.strictEqual(receivePending.order.refund.scenario, 'unreceived');
+    assert.strictEqual(receivePending.refund.status, 'pending_audit');
+    await call('POST', '/api/admin/order/aftersale/handle', {
+      orderNo: sixth.orderNo,
+      result: 'agree',
+      remark: '物流异常，同意退款',
+    }, merchantToken);
+    const receiveDone = await store.runInScope(function (d) {
+      return d.orders.filter(function (o) { return o.orderNo === sixth.orderNo; })[0];
+    });
+    assert.strictEqual(receiveDone.status, 6);
+    assert.strictEqual(receiveDone.paymentStatus, 'refunded');
+    ok('待收货订单可发起“未收到货”仅退款，经商家审核与渠道确认后完成');
+
+    console.log('\n【7】本地对账与主动查单入口');
+    const reconciled = await call('GET', '/api/admin/payment/reconcile', null, adminToken);
+    assert.strictEqual(reconciled.balanced, true, JSON.stringify(reconciled.issues));
+    assert.strictEqual(reconciled.criticalCount, 0);
+    const queryInMock = await api('POST', '/api/admin/payment/query', {
+      orderNo: first.orderNo,
+    }, adminToken);
+    assert.strictEqual(queryInMock.code, 40920, '演示支付模式不能调用微信主动查单');
+    ok('四表逐单对账通过；演示模式明确拒绝真实查单入口');
+
+    console.log('========================================================');
+    console.log('全部通过 ✅ 共 ' + passed + ' 项断言');
+  } catch (e) {
+    console.error('\n[FAIL] ' + (e && e.message));
+    console.error(e && e.stack);
+    process.exitCode = 1;
+  } finally {
+    server.close();
+    setTimeout(function () {
+      try { fs.rmSync(DATA_DIR, { recursive: true, force: true }); } catch (e) {}
+      process.exit(process.exitCode || 0);
+    }, 300);
+  }
+})();

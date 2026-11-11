@@ -360,7 +360,7 @@ module.exports = {
       adminRules.writeOperationLog(ctx.d, ctx.admin, '代理管理',
         result === 1 ? '代理审核通过' : '代理审核驳回',
         String(a.agentId), a.name, before, { status: a.status, reason: reason });
-      require('../../sweep').pushMessage(ctx.d, 'order',
+      adminRules.pushAdminMessage(ctx.d, 'order',
         result === 1 ? '代理已审核通过' : '代理审核未通过',
         '代理「' + a.name + '」' + (result === 1 ? '已通过审核，可以正常运营' : '未通过审核：' + reason),
         '/agent');
@@ -411,7 +411,7 @@ module.exports = {
       adminRules.writeOperationLog(ctx.d, ctx.admin, '代理管理', actionText,
         String(a.agentId), a.name, before, { status: a.status });
       if (target === E.agentStatus.DISABLED || target === E.agentStatus.TERMINATED) {
-        require('../../sweep').pushMessage(ctx.d, 'order', actionText,
+        adminRules.pushAdminMessage(ctx.d, 'order', actionText,
           '代理「' + a.name + '」已' + (target === E.agentStatus.DISABLED ? '停用，停止新增归属' : '解约，名下商家归属由运营端处理'),
           '/agent');
       }

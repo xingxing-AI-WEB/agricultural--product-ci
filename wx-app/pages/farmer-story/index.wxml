@@ -29,8 +29,7 @@
 
       <view class="fs-chips">
         <text class="fs-chip">{{disabilityText}}</text>
-        <text class="fs-chip">{{farmer.businessType}}</text>
-        <text class="fs-chip fs-chip-ok">收益直达本人</text>
+        <text class="fs-chip fs-chip-ok">认证农户</text>
       </view>
 
       <!-- 谁关爱了 Ta：头像叠放 + 人数（不能只给一个数字），点击展开完整列表 -->
@@ -95,7 +94,6 @@
         goods="{{item}}"
         from="farmer_story"
         bind:cardtap="onGoodsTap"
-        bind:add="onGoodsAdd"
       />
     </view>
 

@@ -63,6 +63,7 @@ module.exports = {
         // 原样传，不要在路由层取整：否则 10.5 先被收成 11，服务端的整数校验永远看不到小数
         amount: ctx.q.amount,
         targetFarmerId: intOf(ctx.q.targetFarmerId, 0),
+        targetProjectId: intOf(ctx.q.targetProjectId, 0),
       });
       // 捐赠后余额变了：随结果带回最新账户，前端不必再刷一次
       out.summary = loveValue.summaryOf(ctx.d, ctx.user.userId);
@@ -94,6 +95,47 @@ module.exports = {
       const out = charity.projectOf(ctx.d);
       out.recentSupporters = charity.recentSupportersOf(ctx.d, 3);
       return out;
+    },
+  },
+
+  'GET /api/mp/love/projects': {
+    auth: 'mp-optional',
+    handle: function (ctx) {
+      const charity = require('../charityProject');
+      const page = charity.listOf(ctx.d, {
+        pageNum: intOf(ctx.q.pageNum, 1),
+        pageSize: Math.max(1, Math.min(50, intOf(ctx.q.pageSize, 20))),
+      });
+      page.list = page.list.map(function (p) {
+        return Object.assign({}, p, {
+          recentSupporters: charity.recentSupportersOf(ctx.d, p.projectId, 3),
+        });
+      });
+      return page;
+    },
+  },
+
+  'GET /api/mp/love/projects/recommended': {
+    auth: 'mp-optional',
+    handle: function (ctx) {
+      const charity = require('../charityProject');
+      const p = charity.recommendedOf(ctx.d);
+      if (!p) return null;
+      return Object.assign({}, p, {
+        recentSupporters: charity.recentSupportersOf(ctx.d, p.projectId, 3),
+      });
+    },
+  },
+
+  'GET /api/mp/love/projects/detail': {
+    auth: 'mp-optional',
+    handle: function (ctx) {
+      const charity = require('../charityProject');
+      const p = charity.detailOf(ctx.d, intOf(ctx.q.projectId, 0));
+      if (!p) return null;
+      return Object.assign({}, p, {
+        recentSupporters: charity.recentSupportersOf(ctx.d, p.projectId, 3),
+      });
     },
   },
 

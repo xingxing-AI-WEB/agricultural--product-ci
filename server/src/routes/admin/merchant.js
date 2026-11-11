@@ -14,6 +14,7 @@
 
 const adminRules = require('../../adminRules');
 const merchantScope = require('../../merchantScope');
+const merchantOrders = require('../../merchantOrders');
 const freightTemplates = require('../../freightTemplates');
 const rules = require('../../rules');
 const medal = require('../../medal');
@@ -24,8 +25,8 @@ const { num, str } = require('./_shared');
 /** 库存告警阈值：低于等于这个数就在工作台标红 */
 const LOW_STOCK = 5;
 
-/** 计入成交的订单状态（0 待付款不算钱，4 已取消不算） */
-const PAID_STATUS = [1, 2, 3, 5, 6];
+/** 计入成交的订单状态（待付款、已取消、已退款都不算 GMV） */
+const PAID_STATUS = [1, 2, 3, 5];
 
 /** 履约方式：2 = 全国快递（自提 fulfillType=1 已下线，不参与待办统计） */
 const DELIVERY_TYPE = 2;
@@ -49,8 +50,13 @@ function paidOrders(list) {
   return list.filter(function (o) { return PAID_STATUS.indexOf(Number(o.status)) > -1; });
 }
 
-function sumAmount(list) {
-  return list.reduce(function (s, o) { return s + Number(o.payAmount || 0); }, 0);
+/** 商家 GMV 只看本商家商品行；同店其他农户的金额不计入。 */
+function merchantAmountOf(m, o) {
+  return merchantOrders.amountOf(m, o);
+}
+
+function sumMerchantAmount(m, list) {
+  return list.reduce(function (sum, o) { return sum + merchantAmountOf(m, o); }, 0);
 }
 
 function dayStart(offsetDays) {
@@ -78,10 +84,10 @@ module.exports = {
       const todayPaid = paidOrders(today);
 
       const onSale = goods.filter(function (g) { return Number(g.status) === 1; });
-      const lowStock = goods
+      const lowStockAll = goods
         .filter(function (g) { return Number(g.status) === 1 && Number(g.stock) <= LOW_STOCK; })
-        .sort(function (a, b) { return Number(a.stock) - Number(b.stock); })
-        .slice(0, 10)
+        .sort(function (a, b) { return Number(a.stock) - Number(b.stock); });
+      const lowStock = lowStockAll
         .map(function (g) {
           return {
             goodsId: g.goodsId,
@@ -104,7 +110,7 @@ module.exports = {
         });
         dates.push(util.formatTime(from, 'MM-DD'));
         orderSeries.push(dayOrders.length);
-        amountSeries.push(sumAmount(paidOrders(dayOrders)));
+        amountSeries.push(sumMerchantAmount(m, paidOrders(dayOrders)));
       }
 
       const last30 = allOrders.filter(function (o) { return Number(o.createTime) >= t30; });
@@ -128,7 +134,7 @@ module.exports = {
         kpi: {
           todayOrderCount: today.length,
           todayPaidCount: todayPaid.length,
-          todayAmountFen: sumAmount(todayPaid),
+          todayAmountFen: sumMerchantAmount(m, todayPaid),
           /**
            * 待发货 / 待收货 只算「全国快递」单。
            * 自提链路 2026-10-27 已下线，库里遗留的到店自提单仍是 status=1，
@@ -140,12 +146,15 @@ module.exports = {
           pendingReceive: allOrders.filter(function (o) {
             return Number(o.fulfillType) === DELIVERY_TYPE && Number(o.status) === 2;
           }).length,
-          afterSale: allOrders.filter(function (o) { return Number(o.status) === 5; }).length,
+          // 与履约列表同口径：只看有履约方式的订单，历史 fulfillType=0 不制造空待办。
+          afterSale: allOrders.filter(function (o) {
+            return Number(o.status) === 5 && Number(o.fulfillType || 0) > 0;
+          }).length,
           onSaleCount: onSale.length,
           offSaleCount: goods.filter(function (g) { return Number(g.status) !== 1; }).length,
-          lowStockCount: lowStock.length,
+          lowStockCount: lowStockAll.length,
           last30OrderCount: last30.length,
-          last30AmountFen: sumAmount(paidOrders(last30)),
+          last30AmountFen: sumMerchantAmount(m, paidOrders(last30)),
           goodsTotal: goods.length,
         },
         trend: { dates: dates, orders: orderSeries, amounts: amountSeries },
@@ -154,7 +163,7 @@ module.exports = {
           .slice()
           .sort(function (a, b) { return Number(b.createTime) - Number(a.createTime); })
           .slice(0, 6)
-          .map(function (o) { return adminRules.adminOrderRow(o, ctx.d); }),
+          .map(function (o) { return adminRules.adminOrderRow(merchantOrders.scopedOrder(m, o), ctx.d); }),
       };
     },
   },
@@ -177,6 +186,12 @@ module.exports = {
           disabilityType: f.disabilityType || '',
           businessType: f.businessType || '',
           certStatus: f.certStatus,
+          // 农户在商家版只能改公告/备货时长；补齐字段避免前端回显时被重置
+          notice: f.notice || '',
+          avgPrepareMin: Number(f.avgPrepareMin || 0),
+          businessHours: '',
+          status: Number(f.certStatus) === 1 ? 1 : 0,
+          statusText: Number(f.certStatus) === 1 ? '营业中' : '认证审核中',
           editable: false,
           tip: '助残农户的认证资料由平台审核，如需修改请联系运营；这里可以改店铺公告与备货时长。',
         };
@@ -232,28 +247,38 @@ module.exports = {
       if (hours && !/^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/.test(hours)) {
         throw bizError(40030, '营业时间格式应为 07:00-22:00');
       }
-      const prepare = num(p.avgPrepareMin, 0);
-      if (prepare && (prepare < 1 || prepare > 180)) throw bizError(40030, '备货时长请在 1–180 分钟之间');
-      const fee = num(p.deliveryFeeFen, 0);
-      if (fee < 0 || fee > 50000) throw bizError(40030, '配送费请控制在 0–500 元之间');
-      const free = num(p.freeDeliveryFen, 0);
-      if (free < 0 || free > 100000) throw bizError(40030, '免配送门槛请控制在 0–1000 元之间');
-      const minOrder = num(p.minOrderFen, 0);
-      if (minOrder < 0 || minOrder > 100000) throw bizError(40030, '起送价请控制在 0–1000 元之间');
-      const notice = str(p.notice).trim();
-      if (notice.length > 60) throw bizError(40030, '店铺公告最多 60 个字');
+      const hasPrepare = p.avgPrepareMin !== undefined && p.avgPrepareMin !== '';
+      const prepare = hasPrepare ? num(p.avgPrepareMin, 0) : null;
+      if (prepare !== null && (prepare < 1 || prepare > 180)) throw bizError(40030, '备货时长请在 1–180 分钟之间');
+      /*
+       * 三个运费字段必须区分「未提交」和「提交 0」：
+       * 门店挂了运费模板时前端会故意省略它们；如果这里默认成 0 再去和旧值比较，
+       * 任何一次保存（哪怕只改公告）都会被误判成「改了配送费」而拒绝。
+       */
+      const hasFee = p.deliveryFeeFen !== undefined && p.deliveryFeeFen !== '';
+      const hasFree = p.freeDeliveryFen !== undefined && p.freeDeliveryFen !== '';
+      const hasMinOrder = p.minOrderFen !== undefined && p.minOrderFen !== '';
+      const fee = hasFee ? num(p.deliveryFeeFen, 0) : null;
+      if (fee !== null && (fee < 0 || fee > 50000)) throw bizError(40030, '配送费请控制在 0–500 元之间');
+      const free = hasFree ? num(p.freeDeliveryFen, 0) : null;
+      if (free !== null && (free < 0 || free > 100000)) throw bizError(40030, '免配送门槛请控制在 0–1000 元之间');
+      const minOrder = hasMinOrder ? num(p.minOrderFen, 0) : null;
+      if (minOrder !== null && (minOrder < 0 || minOrder > 100000)) throw bizError(40030, '起送价请控制在 0–1000 元之间');
+      const hasNotice = p.notice !== undefined;
+      const notice = hasNotice ? str(p.notice).trim() : '';
+      if (hasNotice && notice.length > 60) throw bizError(40030, '店铺公告最多 60 个字');
 
       if (m.kind === 'farmer') {
         // 农户没有门店行，公告与备货时长挂在 farmerSelf 上，避免为一个字段新建表
         const f = m.farmer;
         if (!f) throw bizError(40004, '农户资料不存在');
         const before = { notice: f.notice || '', avgPrepareMin: f.avgPrepareMin || 0 };
-        f.notice = notice;
-        if (prepare) f.avgPrepareMin = prepare;
+        if (hasNotice) f.notice = notice;
+        if (prepare !== null) f.avgPrepareMin = prepare;
         adminRules.writeOperationLog(ctx.d, ctx.admin, '商家工作台', '修改店铺设置', String(m.farmerId), m.name,
-          before, { notice: notice, avgPrepareMin: f.avgPrepareMin });
+          before, { notice: f.notice || '', avgPrepareMin: f.avgPrepareMin || 0 });
         ctx.save();
-        return { ok: true, notice: f.notice, avgPrepareMin: f.avgPrepareMin };
+        return { ok: true, notice: f.notice || '', avgPrepareMin: f.avgPrepareMin || 0 };
       }
 
       const s = m.shop;
@@ -272,9 +297,10 @@ module.exports = {
        */
       const policy = freightTemplates.ofShop(ctx.d, s);
       if (policy) {
-        const changed = fee !== Number(s.deliveryFeeFen || 0)
-          || free !== Number(s.freeDeliveryFen || 0)
-          || minOrder !== Number(s.minOrderFen || 0);
+        const changed =
+          (fee !== null && fee !== Number(s.deliveryFeeFen || 0))
+          || (free !== null && free !== Number(s.freeDeliveryFen || 0))
+          || (minOrder !== null && minOrder !== Number(s.minOrderFen || 0));
         if (changed) {
           throw bizError(40030, '本店配送费 / 起送价 / 包邮门槛由平台运费模板「' + policy.name + '」统一控制，如需调整请联系运营');
         }
@@ -282,12 +308,12 @@ module.exports = {
       if (hours) s.businessHours = hours;
       if (p.deliveryEnabled !== undefined) s.deliveryEnabled = num(p.deliveryEnabled) ? 1 : 0;
       if (!policy) {
-        s.deliveryFeeFen = fee;
-        s.freeDeliveryFen = free;
-        s.minOrderFen = minOrder;
+        if (fee !== null) s.deliveryFeeFen = fee;
+        if (free !== null) s.freeDeliveryFen = free;
+        if (minOrder !== null) s.minOrderFen = minOrder;
       }
-      if (prepare) s.avgPrepareMin = prepare;
-      s.notice = notice;
+      if (prepare !== null) s.avgPrepareMin = prepare;
+      if (hasNotice) s.notice = notice;
 
       adminRules.writeOperationLog(ctx.d, ctx.admin, '商家工作台', '修改店铺设置', String(s.shopId), s.name, before, {
         businessHours: s.businessHours,
@@ -320,49 +346,44 @@ module.exports = {
     perm: 'merchant:merchant:view',
     handle: function (ctx) {
       const m = requireMerchant(ctx);
-      let rows;
+      const shopIds = [];
       if (m.kind === 'shop') {
-        // settlementEngine 分账：一单一行，status 0 = 待打款（只记账不打款）
-        rows = (ctx.d.merchantSettlements || [])
-          .filter(function (s) { return Number(s.shopId) === Number(m.shopId); })
-          .map(function (s) {
-            const paid = Number(s.status || 0) !== 0;
-            return {
-              settlementNo: s.settlementNo,
-              periodText: String(s.createTime || '').slice(0, 10),
-              orderCount: Number(s.orderCount || 0),
-              gmvFen: Number(s.gmvFen || 0),
-              feeFen: Number(s.platformFeeFen || 0) + Number(s.distFeeFen || 0) + Number(s.agentFeeFen || 0),
-              amountFen: Number(s.actualFen || 0),
-              paid: paid,
-              statusText: paid ? '已打款' : '待打款',
-              voucherUrl: s.voucherUrl || '',
-              remark: s.remark || '',
-              createTime: String(s.createTime || ''),
-            };
-          });
+        shopIds.push(Number(m.shopId));
       } else {
-        // 农户结算：运营端按期打款，0 = 待结算 / 3 = 已打款
-        rows = (ctx.d.settlements || [])
-          .filter(function (s) { return Number(s.farmerId) === Number(m.farmerId); })
-          .map(function (s) {
-            const st = Number(s.status || 0);
-            return {
-              settlementNo: s.settlementNo,
-              periodText: (s.periodStart || '') + ' ~ ' + (s.periodEnd || ''),
-              orderCount: Number(s.orderCount || 0),
-              gmvFen: Number(s.incomeFen || 0),
-              feeFen: Number(s.deductDebtFen || 0),
-              amountFen: Number(s.actualFen || 0),
-              paid: st === 3,
-              statusText: st === 0 ? '待打款' : st === 3 ? '已打款' : '处理中',
-              voucherUrl: s.voucherUrl || '',
-              remark: s.remark || '',
-              createTime: String(s.settleTime || s.createTime || ''),
-            };
-          });
+        (ctx.d.shops || []).forEach(function (shop) {
+          if (Number(shop.farmerId) === Number(m.farmerId) &&
+              shopIds.indexOf(Number(shop.shopId)) === -1) {
+            shopIds.push(Number(shop.shopId));
+          }
+        });
       }
-      rows.sort(function (a, b) { return String(b.createTime).localeCompare(String(a.createTime)); });
+      // 新主账只读视图；确认/打款/结清统一在运营端完成。
+      const rows = (ctx.d.merchantSettlements || [])
+        .filter(function (s) { return shopIds.indexOf(Number(s.shopId)) > -1; })
+        .map(function (s) {
+          const status = Number(s.status || 0);
+          const reversal = String(s.sourceType || '') === 'refund_reverse';
+          return {
+            settlementNo: s.settlementNo,
+            orderNo: s.orderNo || '',
+            periodText: String(s.createTime || '').slice(0, 10),
+            orderCount: Number(s.orderCount || 0),
+            gmvFen: Number(s.gmvFen || 0),
+            feeFen: Number(s.platformFeeFen || 0) + Number(s.distFeeFen || 0) + Number(s.agentFeeFen || 0),
+            amountFen: Number(s.actualFen || 0),
+            paid: status >= 2,
+            statusText: reversal && status === 3
+              ? '已回冲'
+              : (['即将到账', '平台已确认', '已到账', '账目已结清'][status] || '处理中'),
+            voucherUrl: s.voucherUrl || '',
+            remark: s.remark || '',
+            createTime: String(s.createTime || ''),
+          };
+        })
+        .sort(function (a, b) { return String(b.createTime).localeCompare(String(a.createTime)); });
+      const pageNum = Math.max(1, Number(ctx.q.pageNum || 1));
+      const pageSize = Math.max(1, Math.min(100, Number(ctx.q.pageSize || 20)));
+      const visible = rows.slice((pageNum - 1) * pageSize, pageNum * pageSize);
       return {
         summary: {
           pendingCount: rows.filter(function (r) { return !r.paid; }).length,
@@ -370,8 +391,11 @@ module.exports = {
           paidCount: rows.filter(function (r) { return r.paid; }).length,
           paidFen: rows.filter(function (r) { return r.paid; }).reduce(function (s, r) { return s + r.amountFen; }, 0),
         },
-        // 结算台账增长很慢（一单一行），商家只看自己一家，不翻页足够；封顶防呆
-        list: rows.slice(0, 200),
+        total: rows.length,
+        pageNum: pageNum,
+        pageSize: pageSize,
+        hasMore: pageNum * pageSize < rows.length,
+        list: visible,
       };
     },
   },
@@ -420,7 +444,7 @@ module.exports = {
         const dayOrders = inWindow(allOrders, a, a + 86400000);
         dates.push(util.formatTime(a, 'MM-DD'));
         orderSeries.push(dayOrders.length);
-        amountSeries.push(sumAmount(paidOrders(dayOrders)));
+        amountSeries.push(sumMerchantAmount(m, paidOrders(dayOrders)));
       }
 
       /**
@@ -472,8 +496,8 @@ module.exports = {
         .sort(function (a, b) { return b.amountFen - a.amountFen; })
         .slice(0, 10);
 
-      const gmv = sumAmount(curPaid);
-      const gmvPrev = sumAmount(prevPaid);
+      const gmv = sumMerchantAmount(m, curPaid);
+      const gmvPrev = sumMerchantAmount(m, prevPaid);
 
       return {
         range: days,

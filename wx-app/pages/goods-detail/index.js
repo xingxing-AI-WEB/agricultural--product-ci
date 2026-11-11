@@ -19,12 +19,15 @@ Page({
     from: '',
     statusBarHeight: 20,
     navTotalHeight: 64,
+    capsuleWidth: 96,
     loading: true,
     notFound: false,
     loadError: false,
     offline: false,
     // 商品
     images: [],
+    videoUrl: '',
+    videoPoster: '',
     imageIndex: 0,
     /** 每张主图的加载失败标记（binderror 兜底展示占位） */
     imageErrors: [],
@@ -45,6 +48,8 @@ Page({
     goodsSoldOut: false,
     /** 是否不可购买（商品售罄 或 当前规格缺货） */
     soldOut: false,
+    /** 当前登录人是否是该商品所属商家；是则不展示购买入口 */
+    isOwnGoods: false,
     /** 推广承诺：{ enabled, reason, promoterRateText, promoterRateConfigured } */
     promotion: null,
     farmer: null,
@@ -62,6 +67,7 @@ Page({
       statusBarHeight: g.statusBarHeight || 20,
       // 导航行高度按胶囊实测，不写死 44：胶囊更高的机型上写死会让浮层压住内容
       navTotalHeight: g.navTotalHeight || 64,
+      capsuleWidth: g.capsuleWidth || 96,
     });
     this.loadDetail();
   },
@@ -112,6 +118,15 @@ Page({
           loadError: false,
           offline: false,
           images: d.images || [],
+          // 商品视频：服务端下发相对路径，video 组件需要完整 URL
+          videoUrl: (function (u) {
+            if (!u) return '';
+            return /^https?:\/\//.test(u) ? u : config.baseUrl + u;
+          })(d.videoUrl),
+          videoPoster: (function (u) {
+            if (!u) return '';
+            return /^https?:\/\//.test(u) ? u : config.baseUrl + u;
+          })(d.videoPoster),
           imageIndex: 0,
           imageErrors: [],
           name: d.name,
@@ -128,6 +143,7 @@ Page({
           goodsSoldOut: goodsSoldOut,
           skuSoldOut: skuSoldOut,
           soldOut: goodsSoldOut || skuSoldOut,
+          isOwnGoods: !!d.isOwnGoods,
           promotion: d.promotion || null,
           farmer: d.farmer || null,
           freightPreview: (function () {
@@ -150,7 +166,18 @@ Page({
           fulfillTypes: d.fulfillTypes || [],
           maxQty: Math.max(1, Math.min(config.const.MAX_CART_QTY, sku.stock)),
         });
-        track.track('goods_detail_view', { goodsId: d.goodsId, from: self.data.from }, 'goods-detail');
+        track.track('goods_detail_view', {
+          goodsId: d.goodsId,
+          farmerId: d.farmer && d.farmer.farmerId || 0,
+          from: self.data.from,
+        }, 'goods-detail');
+        if (d.isOwnGoods) {
+          wx.showToast({
+            title: '这是您自己的商品，无法购买哦~',
+            icon: 'none',
+            duration: 2500,
+          });
+        }
       })
       .catch(function (err) {
         const e = err || {};
@@ -249,6 +276,10 @@ Page({
   },
 
   onBuyNow: function () {
+    if (this.data.isOwnGoods) {
+      wx.showToast({ title: '这是您自己的商品，无法购买哦~', icon: 'none' });
+      return;
+    }
     // 防抖：锁住期间忽略连点，避免 push 两个 order-confirm 页（300ms 后自动释放）
     if (this._locking) return;
     const sku = this.currentSku();
@@ -273,7 +304,32 @@ Page({
   onFarmerStory: function () {
     if (!this.data.farmer || !this.data.farmer.storyEntry) return;
     track.track('farmer_story_click', { farmerId: this.data.farmer.farmerId }, 'goods-detail');
+    track.track('store_view', { farmerId: this.data.farmer.farmerId, from: 'goods_detail' }, 'goods-detail');
     wx.navigateTo({ url: '/pages/farmer-story/index?farmerId=' + this.data.farmer.farmerId });
+  },
+
+  onService: function () {
+    const self = this;
+    const farmer = this.data.farmer || {};
+    const items = ['查看店铺介绍', '帮助与客服'];
+    wx.showActionSheet({
+      itemList: items,
+      success: function (result) {
+        if (result.tapIndex === 0) {
+          if (!farmer.farmerId) {
+            wx.showToast({ title: '暂时没有店铺介绍', icon: 'none' });
+            return;
+          }
+          if (farmer.storyEntry) {
+            self.onFarmerStory();
+            return;
+          }
+          wx.navigateTo({ url: '/pages/goods-list/index?farmerId=' + farmer.farmerId });
+          return;
+        }
+        wx.navigateTo({ url: '/pages/help/index' });
+      },
+    });
   },
 
   onBack: function () {

@@ -12,15 +12,22 @@
 
 const store = require('./store');
 const rules = require('./rules');
+const config = require('./config');
 const util = require('./util');
 const fulfill = require('./fulfill');
 const notify = require('./notify');
 const orderState = require('./orderState');
 const stockRollback = require('./stockRollback');
+const farmerProfile = require('./farmerProfile');
+const merchantAccount = require('./merchantAccount');
+const farmerQualifications = require('./farmerQualifications');
+const productCatalog = require('./productCatalog');
 
 const AUTO_SHIP_AFTER_MS = 60 * 1000;
 const AUTO_CERT_APPROVE_AFTER_MS = 20 * 1000;
 const INTERVAL_MS = 3000;
+/** 发货后 N 天未确认 → 自动确认收货（1105 会议，默认 15 天） */
+const AUTO_CONFIRM_MS = (Number(config.BIZ.order.autoConfirmDays) || 15) * 24 * 3600 * 1000;
 
 const DEMO_AUTO_SHIP = process.env.XZ_DEMO_AUTO_SHIP !== 'false';
 const DEMO_AUTO_CERT = process.env.XZ_DEMO_AUTO_CERT !== 'false';
@@ -91,12 +98,35 @@ function sweepOrdersAndCert(d, now) {
       orderState.transition({ d: d }, o, orderState.STATUS.CLOSED, {
         triggerEnd: 'SYSTEM', operatorId: 0, remark: '超过 15 分钟未支付，系统自动取消',
       });
+      require('./payment').markPaymentClosed(d, o);
+      require('./orderDeduction').refund(d, o);
       o.cancelTime = o.createTime + rules.CONST.ORDER_TIMEOUT_MS;
       o._cancelReason = 'timeout';
       pushMessage(d, o.userId, 'order', '订单已自动取消', '订单 ' + o.orderNo + ' 超过 15 分钟未支付，已自动取消并释放库存。');
       changed = true;
       return;
     }
+
+    /*
+     * 自动确认收货（1105 会议）：发货后 15 天未确认且无售后 → 视为已收货。
+     * receiveTime 按“应确认时刻”（shipTime + 15 天）回填而不是扫描时刻，
+     * 否则补跑会把结算 T+N 的起点整体往后推。
+     */
+    if (o.status === 2 && o.shipTime && now - o.shipTime >= AUTO_CONFIRM_MS) {
+      o.receiveTime = Number(o.shipTime) + AUTO_CONFIRM_MS;
+      o.finishTime = now;
+      orderState.transition({ d: d }, o, orderState.STATUS.DONE, {
+        triggerEnd: 'SYSTEM', operatorId: 0,
+        remark: '超过 ' + Math.round(AUTO_CONFIRM_MS / 86400000) + ' 天未确认，系统自动确认收货',
+      });
+      const afterSaleDays = Number(config.BIZ.order.afterSaleDays) || 7;
+      pushMessage(d, o.userId, 'order', '订单已自动确认收货',
+        '订单 ' + o.orderNo + ' 发货后超过 ' + Math.round(AUTO_CONFIRM_MS / 86400000) +
+        ' 天未确认，系统已自动确认收货。如有质量问题请在 ' + afterSaleDays + ' 天内申请售后。');
+      changed = true;
+      return;
+    }
+
     // 只自动推进门店履约单（自提 / 商家配送）
     const ft = Number(o.fulfillType || 0);
     const isCommunity = ft === fulfill.TYPE.PICKUP || ft === fulfill.TYPE.DELIVERY;
@@ -107,6 +137,18 @@ function sweepOrdersAndCert(d, now) {
     }
   });
 
+  /*
+   * 多租户自动审核（2026-11-06）：待审核农户在 farmers 里可能不止一条，
+   * 逐条推进；farmerSelf 单例继续保留给历史演示数据。
+   */
+  if (DEMO_AUTO_CERT) {
+    (d.farmers || []).forEach(function (f) {
+      if (Number(f.certStatus) !== 0 || !f.submitTime || f.submitTime < STARTED_AT) return;
+      if (now - f.submitTime < AUTO_CERT_APPROVE_AFTER_MS) return;
+      approveFarmerRow(d, f, '农户审核员', now);
+      changed = true;
+    });
+  }
   const f = d.farmerSelf;
   if (DEMO_AUTO_CERT && f && f.certStatus === 0 && f.submitTime && f.submitTime >= STARTED_AT &&
       now - f.submitTime >= AUTO_CERT_APPROVE_AFTER_MS) {
@@ -114,6 +156,45 @@ function sweepOrdersAndCert(d, now) {
     changed = true;
   }
   return changed;
+}
+
+/**
+ * 多租户审核通过（演示自动审核 / 运营端审核共用口径）
+ * - 证件材料删除、资质/证明保留
+ * - 建店 + 开通商家账号（幂等）
+ */
+function approveFarmerRow(d, f, auditorName, now) {
+  const adminRules = require('./adminRules');
+  f.certStatus = 1;
+  f.certTime = now;
+  f.rejectReason = '';
+  f.materialDeleted = true;
+
+  const row = farmerProfile.ensureCertRow(d, f.farmerId);
+  row.certStatus = 1;
+  row.auditTime = now;
+  row.auditReason = '';
+  const removed = farmerProfile.pruneMaterialsAfterApprove(row);
+  removed.forEach(function (m, i) {
+    const log = adminRules.writeMaterialLog(d, { adminId: 3, name: auditorName }, f.farmerId, f.name, m.type);
+    log.purpose = '助残农户认证一级审核';
+    log.time = now - i * 60 * 1000;
+    log.timeText = require('./util').formatTime(log.time, 'YYYY-MM-DD HH:mm');
+  });
+
+  const shop = farmerProfile.createShopForFarmer(d, f, now);
+  try {
+    merchantAccount.openForSubject(d, { farmerId: f.farmerId }, { adminId: 0, name: 'system' });
+  } catch (e) {
+    // 账号开通失败不回滚审核；运营可在账号管理补开，审核结果不能因此丢失
+  }
+
+  if (Number(f.userId || 0)) {
+    pushMessage(d, f.userId, 'cert', '农户认证已通过',
+      '「' + (f.name || '您的店铺') + '」的助残农户认证已通过审核，证件材料已按合规要求删除。');
+  }
+  adminRules.pushAdminMessage(d, 'cert', '农户认证已通过',
+    (f.name || '农户') + ' · 已生成店铺' + (shop ? ' #' + shop.shopId : ''), '/farmer');
 }
 
 /**
@@ -127,8 +208,9 @@ function approveFarmerCert(d, auditorName, now) {
   f.rejectReason = '';
   f.materialDeleted = true;
 
-  const removed = f.materials.filter(function (m) { return m.type !== 'farm_photo'; });
-  f.materials = f.materials.filter(function (m) { return m.type === 'farm_photo'; });
+  const keep = function (m) { return farmerProfile.KEEP_AFTER_APPROVE.indexOf(m.type) > -1; };
+  const removed = f.materials.filter(function (m) { return !keep(m); });
+  f.materials = f.materials.filter(keep);
 
   removed.forEach(function (m, i) {
     const adminRules = require('./adminRules');
@@ -138,8 +220,14 @@ function approveFarmerCert(d, auditorName, now) {
     log.timeText = require('./util').formatTime(log.time, 'YYYY-MM-DD HH:mm');
   });
 
+  // 演示单例也补门店/账号，保证审核后能直接上货、结算有 shopId
+  const shop = farmerProfile.createShopForFarmer(d, f, now);
+  try {
+    merchantAccount.openForSubject(d, { farmerId: f.farmerId }, { adminId: 0, name: 'system' });
+  } catch (e) {}
+
   pushMessage(d, f.userId, 'cert', '农户认证已通过', '「' + (f.name || '您的农场') + '」的助残农户认证已通过审核，证件材料已按合规要求删除。');
-  require('./adminRules').pushAdminMessage(d, 'cert', '农户认证已通过', (f.name || '农户') + ' · 已短信通知农户', '/farmer');
+  require('./adminRules').pushAdminMessage(d, 'cert', '农户认证已通过', (f.name || '农户') + ' · 已生成店铺' + (shop ? ' #' + shop.shopId : ''), '/farmer');
 }
 
 /** ② 认证材料 24 小时保留期到期清理（合规 C-1） */
@@ -149,7 +237,9 @@ function sweepMaterialRetention(d, now) {
     const base = m.auditTime || m.submitTime;
     if (!m.materialDeleted && base && now - base >= rules.CONST.MATERIAL_RETENTION_MS) {
       m.materialDeleted = true;
-      m.materials = m.materials.filter(function (x) { return x.type === 'farm_photo'; });
+      m.materials = m.materials.filter(function (x) {
+        return farmerProfile.KEEP_AFTER_APPROVE.indexOf(x.type) > -1;
+      });
       changed = true;
     }
   });
@@ -199,6 +289,54 @@ function sweepSettlement(d, now) {
   return !!(r.recalc || r.settled || r.held);
 }
 
+function sweepLogistics(d, now) {
+  let changed = false;
+  (d.orders || []).forEach(function (o) {
+    if (Number(o.status) !== 2 || !o.express) return;
+    const base = Number(o.express.verifiedAt || o.shipTime || o.deliverTime || 0);
+    const age = base ? now - base : 0;
+    if (o.express.verifyStatus === 'pending_pickup' && age >= 24 * 3600 * 1000 &&
+        o.express.trackingAlert !== 'no_pickup_24h') {
+      o.express.trackingAlert = 'no_pickup_24h';
+      o.express.trackingAlertAt = now;
+      changed = true;
+      return;
+    }
+    const last = Number(o.express.lastTrackedAt || base || 0);
+    if (last && now - last >= 72 * 3600 * 1000 &&
+        o.express.trackingAlert !== 'stalled_72h') {
+      o.express.trackingAlert = 'stalled_72h';
+      o.express.trackingAlertAt = now;
+      changed = true;
+    }
+  });
+  return changed;
+}
+
+/**
+ * 加工食品资质到期自动下架。
+ *
+ * 仅在商品当前在售时处理，并保留可读原因供商家补资质后重新上架。
+ * 使用与上下架接口相同的 hasEffectiveForGoods，避免扫描口径与请求链路漂移。
+ */
+function sweepGoodsQualification(d, now) {
+  let changed = false;
+  (d.goods || []).forEach(function (g) {
+    if (Number(g.goodsType) !== 2 || Number(g.status) !== 1) return;
+    if (farmerQualifications.hasEffectiveForGoods(d, g)) return;
+    const policy = productCatalog.qualificationPolicy(g.categoryKey);
+    if (!policy.required) return;
+    g.status = 0;
+    g.reviewStatus = 'qualification_expired';
+    g.offlineReason = '加工食品资质已失效';
+    g.offlineSuggestion = '请补充或更新有效食品资质，审核通过后再重新上架';
+    g.offlineTime = util.formatTime(now, 'YYYY-MM-DD HH:mm:ss');
+    g.offlineByName = '系统自动';
+    changed = true;
+  });
+  return changed;
+}
+
 function sweep() {
   const d = store.load();
   const now = Date.now();
@@ -207,7 +345,13 @@ function sweep() {
   const cChanged = sweepCommissionFreeze(d, now);
   const lChanged = sweepLoveValue(d, now);
   const sChanged = sweepSettlement(d, now);
-  return { data: d, changed: changed || cChanged || lChanged || sChanged, release: pendingRelease };
+  const tChanged = sweepLogistics(d, now);
+  const qChanged = sweepGoodsQualification(d, now);
+  return {
+    data: d,
+    changed: changed || cChanged || lChanged || sChanged || tChanged || qChanged,
+    release: pendingRelease,
+  };
 }
 
 /**
@@ -257,4 +401,11 @@ function start() {
   return timer;
 }
 
-module.exports = { sweep, sweepOnce, start, approveFarmerCert, pushMessage };
+module.exports = {
+  sweep,
+  sweepOnce,
+  start,
+  approveFarmerCert,
+  pushMessage,
+  sweepGoodsQualification,
+};

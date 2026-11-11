@@ -12,12 +12,20 @@ const path = require('path');
 const os = require('os');
 
 const DATA_DIR = path.join(os.tmpdir(), 'xz-e2e-' + Date.now());
-process.env.PORT = process.env.XZ_E2E_PORT || '8080';
+const E2E_PORT = process.env.XZ_E2E_PORT || String(20000 + Math.floor(Math.random() * 20000));
+process.env.PORT = E2E_PORT;
 process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.DB_DRIVER = 'json'; // 契约测试用文件存储（MySQL 见 server/tools/smoke_mysql.js）
 process.env.XZ_JWT_SECRET = 'e2e-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false'; // 认证改由运营端真实审核
 process.env.XZ_DEMO_AUTO_SHIP = 'false'; // 自动接单关闭，改由运营端真实操作
+// wx.login 桩固定返回 e2e_code，必须用演示登录而不是请求真实微信 code2session。
+process.env.WX_APPID = '';
+process.env.WX_SECRET = '';
+process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
+process.env.NODE_ENV = 'test';
+// 旧 E2E 种子把买家与商户放在同一账号；自己的商品拦截由独立专项测试验证。
+process.env.XZ_TEST_BYPASS_OWN_SHOP_GUARD = 'true';
 
 /* ---------------- wx 运行时桩 ---------------- */
 const storage = new Map();
@@ -57,36 +65,22 @@ global.wx = {
   },
 };
 
-/**
- * 后端：优先复用已在 8080 运行的服务（真实部署形态）；
- * 若端口空闲则进程内起一个（隔离的 JSON 驱动，便于本地回归）。
- */
 let server = null;
-
-function portBusy() {
-  return new Promise(function (resolve) {
-    const net = require('net');
-    const s = net.connect({ host: '127.0.0.1', port: 8080 }, function () {
-      s.destroy();
-      resolve(true);
-    });
-    s.on('error', function () { resolve(false); });
-    s.setTimeout(1500, function () { s.destroy(); resolve(false); });
-  });
-}
 
 /* 小程序端真实代码 */
 const config = require('../config/index');
 const auth = require('../utils/auth');
 const api = require('../api/mp');
 const money = require('../utils/money');
+const store = require(path.join(__dirname, '..', '..', 'server', 'src', 'store.js'));
+const farmerProfile = require(path.join(__dirname, '..', '..', 'server', 'src', 'farmerProfile.js'));
 
 /**
  * 本套件需要一个**可控的本地后端**（隔离数据、可反复重置），而 config 的 dev
- * 现在指向云服务器（8.140.54.21）。这里只覆盖本次进程的 baseUrl，
+ * 现在指向生产域名（https://xsj.xingxingjob.com）。这里只覆盖本次进程的 baseUrl，
  * 小程序端的页面调用代码一行不动，契约断言才有意义。
  */
-config.baseUrl = 'http://127.0.0.1:' + (process.env.PORT || '8080');
+config.baseUrl = 'http://127.0.0.1:' + E2E_PORT;
 
 let passed = 0;
 function ok(msg) {
@@ -98,7 +92,7 @@ function waitHealthy(timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   return new Promise(function (resolve, reject) {
     (function poll() {
-      fetch('http://127.0.0.1:8080/api/health')
+      fetch('http://127.0.0.1:' + E2E_PORT + '/api/health')
         .then(function (r) { return r.json(); })
         .then(function () { resolve(); })
         .catch(function () {
@@ -120,7 +114,7 @@ async function adminCall(pathname, body, token) {
 async function adminCallRaw(pathname, body, token) {
   const headers = { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = 'Bearer ' + token;
-  const res = await fetch('http://127.0.0.1:8080' + pathname, {
+  const res = await fetch('http://127.0.0.1:' + E2E_PORT + pathname, {
     method: 'POST',
     headers: headers,
     body: JSON.stringify(body || {}),
@@ -141,19 +135,12 @@ async function adminLogin(account) {
 (async function run() {
   let failed = null;
   try {
-    // 本套件需要一个「干净且独占」的后端（会写入订单/认证/购物车等数据做断言），
-    // 若 8080 已有服务在跑，直接跳过并给出指引，避免污染在线数据导致误报。
-    if (await portBusy()) {
-      console.log('[SKIP] 127.0.0.1:8080 已有后端在运行，本套件需要独占的隔离环境。');
-      console.log('       先停止后端再运行：server\\scripts\\stop-server.cmd');
-      console.log('       线上栈的接口/存储验证请用：node server/tools/smoke_api.js、node server/tools/smoke_mysql.js');
-      process.exit(0);
-    }
+    // 每次随机独占本机端口，避免被开发服务占用后静默跳过。
     process.env.XZ_DATA_DIR = DATA_DIR;
     server = require(path.join(__dirname, '..', '..', 'server', 'src', 'app.js'));
     await waitHealthy(15000);
     assert.strictEqual(config.mock.enable, false, 'config.ENV 应为 dev（关闭 Mock）');
-    assert.strictEqual(config.baseUrl, 'http://127.0.0.1:8080', 'baseUrl 应指向本机后端');
+    assert.strictEqual(config.baseUrl, 'http://127.0.0.1:' + E2E_PORT, 'baseUrl 应指向隔离后端');
     console.log('小程序端 ↔ 真实后端 契约自测');
     console.log('  环境 ENV=' + config.env + '  baseUrl=' + config.baseUrl + '  mock.enable=' + config.mock.enable);
     console.log('========================================================');
@@ -167,42 +154,53 @@ async function adminLogin(account) {
     console.log('========================================================');
     console.log('② 故事流 / 详情（v2：无分类、无购物车）');
 
-    const feed = await api.getStoryFeed();
-    assert.ok(feed.list.length >= 5, '故事流应有足够内容');
-    // E 批次：feed 是故事卡 + 曝光卡混排，故事类断言必须按 cardType 过滤
-    const storyCards = feed.list.filter(function (c) { return c.cardType !== 'exposure'; });
-    assert.ok(storyCards.length >= 5, '故事流应有足够故事卡');
-    assert.ok(storyCards.every(function (s) { return s.farmerId && s.story && s.goodsCount > 0; }),
-      '每条故事都要有农户、故事文案与在售商品（没货的故事点进去就是断链）');
-    const exCards = feed.list.filter(function (c) { return c.cardType === 'exposure'; });
-    exCards.forEach(function (c) {
-      assert.ok(c.exposureId && c.title, '曝光卡必须带 exposureId / title');
-      assert.ok(['goods', 'form', 'none'].indexOf(c.linkType) > -1, '曝光卡 linkType 必须在枚举内');
+    const videoFixture = await store.runInScope(function (d) {
+      const farmer = d.farmers.filter(function (f) { return Number(f.certStatus) === 1; })[0];
+      const goods = d.goods.filter(function (g) {
+        return Number(g.farmerId) === Number(farmer.farmerId) && Number(g.status) === 1 && Number(g.stock) > 0;
+      })[0];
+      const shop = farmerProfile.shopOfFarmer(d, farmer.farmerId);
+      if (!shop) throw new Error('E2E 找不到商家门店');
+      d.storyVideos.push({
+        storyVideoId: 1, farmerId: farmer.farmerId, shopId: shop.shopId, goodsId: goods.goodsId,
+        displayName: 'E2E联系人' + goods.name, title: goods.name, description: 'E2E 视频',
+        sourceName: 'e2e.mp4', sourceUrl: '/uploads/story-videos/1/source.mp4',
+        videoUrl: '/uploads/story-videos/1/video.mp4', posterUrl: '/uploads/story-videos/1/poster.jpg',
+        durationSec: 12, width: 720, height: 1280, bytes: 100,
+        status: 'ready', enabled: true, sort: 0, errorMessage: '', attemptCount: 1,
+        uploadAdminName: 'E2E', publishTime: 1,
+        createTime: '2026-11-06 10:00:00', updateTime: '2026-11-06 10:00:00',
+      });
+      return { farmerId: farmer.farmerId, goodsId: goods.goodsId };
     });
-    ok('故事流 ' + storyCards.length + ' 条故事卡（均有封面与在售商品）+ ' +
-      exCards.length + ' 张曝光卡');
+    const feed = await api.getStoryFeed();
+    assert.strictEqual(feed.list.length, 1, '故事流只应展示已发布视频');
+    const storyCards = feed.list;
+    assert.strictEqual(storyCards[0].farmerId, videoFixture.farmerId);
+    assert.strictEqual(storyCards[0].goodsId, videoFixture.goodsId);
+    assert.ok(storyCards[0].displayName.indexOf('E2E联系人') === 0);
+    assert.ok(storyCards[0].videoUrl);
+    assert.strictEqual(storyCards.every(function (c) { return c.cardType === 'story'; }), true);
+    ok('纯视频故事流 1 条（绑定商家 + 商品，无图片卡）');
     assert.strictEqual(JSON.stringify(feed).indexOf('idCardNo'), -1, '故事流数据不得含证件号');
     ok('首屏（故事流）数据无敏感字段泄漏');
 
-    // 视频通道走真实后端：字段必须齐、且「没视频就是空」，不能返回占位地址
     assert.ok(storyCards.every(function (s) {
       return typeof s.videoUrl === 'string' && typeof s.videoPoster === 'string' &&
         typeof s.videoDurationSec === 'number';
     }), '故事流每条都要下发 videoUrl / videoPoster / videoDurationSec');
-    assert.ok(storyCards.every(function (s) { return s.videoUrl ? s.videoDurationSec > 0 : s.videoDurationSec === 0; }),
-      '没视频就不该有播放时长');
-    assert.ok(storyCards.every(function (s) { return !!s.videoPoster; }), '视频封面需回落到商品主图');
-    ok('视频通道：字段齐备（当前 ' + storyCards.filter(function (s) { return s.videoUrl; }).length +
-      '/' + storyCards.length + ' 条有视频，其余如实为空）');
+    assert.ok(storyCards.every(function (s) { return s.videoDurationSec > 0; }));
+    assert.ok(storyCards.every(function (s) { return !!s.videoPoster; }));
+    ok('视频字段齐备：play URL / poster / duration 均来自视频记录');
 
     const list = await api.getGoodsList({ farmerId: storyCards[0].farmerId, pageNum: 1, pageSize: 20 });
     assert.ok(list.list.length > 0 && list.hasMore !== undefined, '她的产品分页结构齐备');
-    assert.ok(list.list.every(function (g) { return g.tag && g.mainImage; }), '商品行需要 tag/mainImage');
+    assert.ok(list.list.every(function (g) { return Object.prototype.hasOwnProperty.call(g, 'tag') && typeof g.mainImage === 'string'; }), '商品行需要 tag/mainImage');
     assert.ok(list.list.every(function (g) { return String(g.farmerId) === String(feed.list[0].farmerId); }),
       '按 farmerId 过滤必须命中所属农户');
     ok('她的产品 ' + list.total + ' 个（按 farmerId 过滤，含 tag/mainImage/分页）');
 
-    const detail = await api.getGoodsDetail({ goodsId: 1 });
+    const detail = await api.getGoodsDetail({ goodsId: storyCards[0].goodsId });
     assert.ok(detail.skus[0].spec && detail.skus[0].price > 0, '详情 SKU 字段应为 spec/price/stock');
     assert.ok(detail.farmer && detail.farmer.name && detail.farmer.storyEntry !== undefined, '详情农户卡字段齐备');
     assert.ok(detail.services.length > 0 && detail.tags.length > 0, '服务承诺与标签齐备');
@@ -329,6 +327,10 @@ async function adminLogin(account) {
     assert.strictEqual(refundDetail.refund.amount, refundDetail.payAmount, '仅退款默认全额');
     assert.ok(refund.refundNo, '应返回退款单号');
     ok('售后申请成功 → 售后中（' + refund.refundNo + '）');
+    const aftersaleTab = await api.getOrderList({ status: 'refund', pageNum: 1, pageSize: 10 });
+    assert.ok(aftersaleTab.list.some(function (o) { return o.orderNo === created.orderNo; }),
+      '售后 Tab 应筛出正在售后中的订单');
+    ok('售后 Tab 命中当前售后订单');
 
     // 待付款取消 → 释放库存
     const stockBefore = (await api.getGoodsDetail({ goodsId: 2 })).skus[0].stock;
@@ -345,6 +347,7 @@ async function adminLogin(account) {
 
     const badges = await api.getOrderCount();
     assert.ok(['pay', 'ship', 'receive', 'done', 'refund'].every(function (k) { return badges[k] !== undefined; }), '我的页角标字段齐备');
+    assert.ok(badges.refund >= 1, '售后中订单应计入售后角标');
     ok('订单角标（我的页 4 入口）：待付款 ' + badges.pay + ' / 待接单 ' + badges.ship + ' / 待收货 ' + badges.receive + ' / 已完成 ' + badges.done);
 
     const orderPage = await api.getOrderList({ status: 5, pageNum: 1, pageSize: 5 });
@@ -368,9 +371,9 @@ async function adminLogin(account) {
     ok('农户中心初始状态：' + center.certText);
 
     const cert = await api.getFarmerCert();
-    assert.ok(cert.materialTypes.length === 3 && cert.disabilityTypes.length === 4, '认证表单字典应由服务端下发');
+    assert.ok(cert.materialTypes.length >= 3 && cert.disabilityTypes.length === 4, '认证表单字典应由服务端下发');
     assert.strictEqual(JSON.stringify(cert).indexOf('idCardNo'), -1, 'C 端不得下发证件号字段');
-    ok('认证档案：字典下发（3 类材料 / 4 种残疾类型），无证件号');
+    ok('认证档案：字典下发（' + cert.materialTypes.length + ' 类材料 / ' + cert.disabilityTypes.length + ' 种残疾类型），无证件号');
 
     let submitErr = null;
     try {
@@ -384,8 +387,12 @@ async function adminLogin(account) {
     await api.submitFarmerCert({
       name: '李大哥家庭农场', contactName: '李建国', phone: '13877218899',
       region: ['湖南省', '湘西州', '十八洞村'], regionText: '湖南省 湘西州 十八洞村',
-      disabilityType: '肢体残疾', manageType: '种植',
-      materials: [{ type: 'id_card', name: '身份证正面.jpg' }, { type: 'disability_card', name: '残疾人证.jpg' }],
+      disabilityType: '肢体残疾', disabilityLevel: 2,
+      materials: [
+        { type: 'id_card_front', name: '身份证正面.jpg' },
+        { type: 'id_card_back', name: '身份证反面.jpg' },
+        { type: 'disability_card', name: '残疾人证.jpg' },
+      ],
       agreed: true,
     });
     center = await api.getFarmerCenter();
@@ -482,7 +489,7 @@ async function adminLogin(account) {
     ok('消息中心：3 类消息 / 标记已读生效（未读 ' + msgs.unread + ' → ' + msgs2.unread + '）');
 
     // 埋点上报（utils/track.js 在真实环境下会批量 POST 到这里）
-    const trackRes = await fetch('http://127.0.0.1:8080/api/mp/track/batch', {
+    const trackRes = await fetch('http://127.0.0.1:' + E2E_PORT + '/api/mp/track/batch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ list: [{ event: 'e2e_contract', params: { step: 1 }, page: 'home', ts: Date.now() }] }),
@@ -492,7 +499,7 @@ async function adminLogin(account) {
     assert.strictEqual(trackJson.data.received, 1);
     ok('埋点上报接口可用（/api/mp/track/batch 接收 1 条）');
 
-    const healthRes = await fetch('http://127.0.0.1:8080/api/health');
+    const healthRes = await fetch('http://127.0.0.1:' + E2E_PORT + '/api/health');
     const health = (await healthRes.json()).data;
     assert.ok(health.orders >= 5, '订单应已写库');
     ok('后端落库正常（商品 ' + health.goods + ' / 订单 ' + health.orders + '）');

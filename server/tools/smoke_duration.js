@@ -171,16 +171,16 @@ const ADMIN = { adminId: 1, name: '测试管理员' };
     assert.throws(function () { loveValue.durationApply(d1, 21, { amount: 100 }); },
       function (e) { return e.code === 40072; }, '余额不足应 40072');
     assert.strictEqual(loveValue.findAccount(d1, 21).balance, 50, '校验失败不动余额');
-    assert.throws(function () {
-      loveValue.reviewDuration(d0, ADMIN, { id: 9999, action: 'pass' });
+    await assert.rejects(async function () {
+      await loveValue.reviewDuration(d0, ADMIN, { id: 9999, action: 'pass' });
     }, function (e) { return e.code === 40087; }, '单不存在应 40087');
-    assert.throws(function () {
-      loveValue.reviewDuration(d0, ADMIN, { id: a100.id, action: 'hack' });
+    await assert.rejects(async function () {
+      await loveValue.reviewDuration(d0, ADMIN, { id: a100.id, action: 'hack' });
     }, function (e) { return e.code === 40088; }, '动作非法应 40088');
     ok('校验：余额预检 40072 / 单不存在 40087 / 动作非法 40088');
 
     console.log('④ 通过发放：扣减 / 编号 / 流水');
-    const pass = loveValue.reviewDuration(d0, ADMIN, { id: a500.id, action: 'pass' });
+    const pass = await loveValue.reviewDuration(d0, ADMIN, { id: a500.id, action: 'pass' });
     assert.strictEqual(pass.status, 1);
     assert.strictEqual(pass.statusText, '已发放');
     assert.ok(/^GD\d{14}$/.test(pass.code), '编号应形如 GD+日期+6 位，实际：' + pass.code);
@@ -194,7 +194,7 @@ const ADMIN = { adminId: 1, name: '测试管理员' };
     ok('发放：扣 500 → 余额 1500 / 编号 ' + pass.code + ' / duration 支出流水 / 留痕');
 
     console.log('⑤ 拒绝不扣');
-    const rej = loveValue.reviewDuration(d0, ADMIN, { id: a100.id, action: 'reject', reviewNote: '信息待补充' });
+    const rej = await loveValue.reviewDuration(d0, ADMIN, { id: a100.id, action: 'reject', reviewNote: '信息待补充' });
     assert.strictEqual(rej.status, 2);
     assert.strictEqual(rej.statusText, '已拒绝');
     assert.strictEqual(rej.code, '', '拒绝不发编号');
@@ -205,17 +205,17 @@ const ADMIN = { adminId: 1, name: '测试管理员' };
     ok('拒绝：余额不变 / 无编号 / 原因留痕 / 消息推送');
 
     console.log('⑥ 状态机：重复审核 / 挂单期间余额被花光');
-    assert.throws(function () {
-      loveValue.reviewDuration(d0, ADMIN, { id: a500.id, action: 'pass' });
+    await assert.rejects(async function () {
+      await loveValue.reviewDuration(d0, ADMIN, { id: a500.id, action: 'pass' });
     }, function (e) { return e.code === 40088; }, '已发放不能重复处理');
-    assert.throws(function () {
-      loveValue.reviewDuration(d0, ADMIN, { id: a500.id, action: 'reject' });
+    await assert.rejects(async function () {
+      await loveValue.reviewDuration(d0, ADMIN, { id: a500.id, action: 'reject' });
     }, function (e) { return e.code === 40088; }, '已发放也不能再拒绝');
     // 挂单期间余额被兑换花掉：pass 必须报 40072 且不改状态
     loveValue.exchangeApply(d0, 21, { amountFen: 15000 }); // 1500 个全兑掉，余额 0
     assert.strictEqual(loveValue.findAccount(d0, 21).balance, 0);
-    assert.throws(function () {
-      loveValue.reviewDuration(d0, ADMIN, { id: a1000.id, action: 'pass' });
+    await assert.rejects(async function () {
+      await loveValue.reviewDuration(d0, ADMIN, { id: a1000.id, action: 'pass' });
     }, function (e) { return e.code === 40072; }, '余额被花光后 pass 应 40072');
     const still = loveValue.listDurations(d0, {}).list.filter(function (x) { return x.id === a1000.id; })[0];
     assert.strictEqual(still.status, 0, '发放失败不改状态（仍待审核，可改判拒绝）');

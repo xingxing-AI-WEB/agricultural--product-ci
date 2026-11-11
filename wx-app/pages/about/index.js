@@ -16,6 +16,6 @@ Page({
   },
 
   onShareAppMessage: function () {
-    return { title: '乡善集 · 助残增收 农货直供', path: '/pages/home/index' };
+    return { title: '关于乡善集 · 看见一位农户，认识一件好物', path: '/pages/home/index' };
   },
 });

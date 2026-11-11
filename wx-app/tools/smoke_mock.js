@@ -50,9 +50,10 @@ const VALID = {
   region: ['湖南省', '湘西州', '十八洞村'],
   regionText: '湖南省 湘西州 十八洞村',
   disabilityType: '肢体残疾',
-  manageType: '种植',
+  disabilityLevel: 2,
   materials: [
-    { type: 'id_card', name: '身份证正面.jpg' },
+    { type: 'id_card_front', name: '身份证正面.jpg' },
+    { type: 'id_card_back', name: '身份证反面.jpg' },
     { type: 'disability_card', name: '残疾人证.jpg' },
     { type: 'food_license', name: '食品经营许可证.jpg' },
   ],
@@ -177,9 +178,8 @@ const VALID = {
   assert.strictEqual(detail.data.statusText, '待收货', '接单即发货 → 待收货');
   ok('支付满 60s 自动接单 → 待收货（' + detail.data.express.company + ' ' + detail.data.express.no + '）');
 
-  r = await call('POST', '/api/mp/order/refund', { orderNo: orderNo, reason: '拍错了 / 不想要了' });
-  assert.notStrictEqual(r.code, 0, '未完成订单不应允许申请售后');
-  ok('未完成订单申请售后被拦截：' + r.message);
+  assert.ok(detail.data.actions.indexOf('refund') > -1, '待收货订单应允许未收到货仅退款');
+  ok('待收货订单提供“未收到货”仅退款入口');
 
   r = await call('POST', '/api/mp/order/confirm', { orderNo: orderNo });
   assert.strictEqual(r.code, 0, '确认收货应成功：' + r.message);
@@ -192,6 +192,11 @@ const VALID = {
   detail = await call('GET', '/api/mp/order/detail', { orderNo: orderNo });
   assert.strictEqual(detail.data.status, 5, '申请售后后应为售后中');
   assert.ok(detail.data.refund && detail.data.refund.amount > 0, '退款金额应默认全额');
+  const refundTab = await call('GET', '/api/mp/order/list', { status: 'refund', pageNum: 1 });
+  assert.ok(refundTab.data.list.some(function (o) { return o.orderNo === orderNo; }),
+    '售后 Tab 应显示售后中订单');
+  const countAfterRefund = await call('GET', '/api/mp/order/count');
+  assert.ok(countAfterRefund.data.refund >= 1, '售后角标应统计售后中订单');
   ok('售后申请成功 → 售后中，退款金额默认全额');
 
   /* 6. 待付款 15 分钟超时取消并释放库存 */
@@ -240,22 +245,25 @@ const VALID = {
   r = await call(
     'POST',
     '/api/mp/farmer/cert/submit',
-    Object.assign({}, VALID, { materials: [{ type: 'id_card', name: '身份证正面.jpg' }] })
+    Object.assign({}, VALID, { materials: [{ type: 'id_card_front', name: '身份证正面.jpg' }] })
   );
   assert.notStrictEqual(r.code, 0, '缺必传材料应被拦截');
   ok('缺必传材料被拦截：' + r.message);
 
-  // 食品类经营（种植/养殖/加工）必须上传类目资质；手作类不强制
+  // 经营类型已删除：食品资质不再按农户级强制，加工食品资质在商品维度校验
   r = await call(
     'POST',
     '/api/mp/farmer/cert/submit',
     Object.assign({}, VALID, {
-      materials: [{ type: 'id_card', name: '身份证正面.jpg' }, { type: 'disability_card', name: '残疾人证.jpg' }],
+      materials: [
+        { type: 'id_card_front', name: '身份证正面.jpg' },
+        { type: 'id_card_back', name: '身份证反面.jpg' },
+      ],
     })
   );
-  assert.notStrictEqual(r.code, 0, '食品类缺类目资质应被拦截');
-  assert.ok(r.message.indexOf('食品') > -1, '提示应指向食品/生鲜类目资质');
-  ok('食品类缺类目资质被拦截：' + r.message);
+  assert.notStrictEqual(r.code, 0, '缺残疾人证应被拦截');
+  assert.ok(r.message.indexOf('残疾人证') > -1, '提示应指向残疾人证');
+  ok('缺残疾人证被拦截：' + r.message);
 
   r = await call('POST', '/api/mp/farmer/cert/submit', Object.assign({}, VALID, { agreed: false }));
   assert.notStrictEqual(r.code, 0, '未勾选授权应被拦截');
@@ -266,8 +274,8 @@ const VALID = {
   assert.strictEqual(r.code, 0, '合法提交应成功');
   assert.strictEqual(r.data.certStatus, 0, '提交后应为待审核');
   assert.ok(r.data.submitTimeText, '应回写提交时间');
-  assert.strictEqual(r.data.materials.length, 3, '应记录 3 份材料');
-  ok('提交成功 → 待审核，材料 3 份');
+  assert.strictEqual(r.data.materials.length, 4, '应记录 4 份材料');
+  ok('提交成功 → 待审核，材料 4 份');
 
   const msg = await call('GET', '/api/mp/message/list', { type: 'cert' });
   assert.ok(msg.data.list.length >= 1, '应推送认证类站内信');
@@ -315,12 +323,12 @@ const VALID = {
 
   /* 14. 材料访问记录 */
   const log = await call('GET', '/api/mp/farmer/material-log');
-  assert.strictEqual(log.data.list.length, 2, '审核查看 2 份证件材料应留痕 2 条');
+  assert.strictEqual(log.data.list.length, 3, '审核查看 3 份证件材料应留痕 3 条');
   assert.ok(log.data.list[0].timeText, '应有格式化时间');
   assert.strictEqual(log.data.retentionHours, 24);
   assert.ok(log.data.notice && log.data.notice.length > 10, '应有合规说明');
   assert.ok(log.data.list.every(function (x) { return x.adminName && x.purpose; }), '每条留痕应含查看人与用途');
-  ok('材料访问记录留痕 2 条，含查看人 / 用途 / 时间');
+  ok('材料访问记录留痕 3 条，含查看人 / 用途 / 时间');
 
   /* 15. 重置可重复演示 */
   mock.reset();
@@ -332,47 +340,50 @@ const VALID = {
   /* 16. 重置后再验证全国快递履约（批次 4） */
   mock.reset();
 
-  /* 门店列表页已按原型 v2 砍掉（TabBar 只留故事 / 我的爱心 / 我的），
-     这里改验故事流：首屏唯一入口，每条必须能点进去、且点进去不是空店。
-     E 批次起 feed 是故事卡 + 曝光卡混排 —— 故事类断言必须按 cardType 过滤，
-     否则曝光卡（没有 story / goodsCount / coverImage）会把这些断言打挂。 */
+  /* 首页是纯视频流：每条必须是真实视频记录，并绑定商家 + 商品。 */
   const feed = await call('GET', '/api/mp/story/feed');
   assert.strictEqual(feed.code, 0, '故事流接口应成功');
   assert.ok(feed.data.list.length > 0, '故事流应有内容');
-  const storyCards = feed.data.list.filter(function (c) { return c.cardType !== 'exposure'; });
-  assert.ok(storyCards.length > 0, 'feed 里应有故事卡');
-  assert.ok(storyCards.every(function (c) { return c.cardType === 'story'; }),
-    '非曝光卡必须显式标 cardType=story（首页靠它分支渲染）');
-  assert.ok(storyCards.every(function (s) { return !!s.story; }), '每条故事都应有故事文案');
-  assert.ok(storyCards.every(function (s) { return s.goodsCount > 0; }), '没在售商品的农户不得进故事流');
-  assert.ok(storyCards.every(function (s) { return s.coverImage; }), '每条故事应有主图');
-  ok('故事流：' + storyCards.length + ' 条故事卡，全部有故事 / 主图 / 在售商品');
+  assert.ok(feed.data.list.every(function (c) { return c.cardType === 'story'; }), '首页不得混入图片卡');
+  assert.ok(feed.data.list.every(function (c) { return c.videoUrl && c.storyVideoId && c.goodsId; }),
+    '每条视频必须绑定播放地址与商品');
+  assert.strictEqual(Object.prototype.hasOwnProperty.call(feed.data, 'total'), false,
+    '无限流不能向前端返回可展示总数');
+  assert.ok(feed.data.nextCursor && feed.data.hasMore === true, '故事流应返回下一页 cursor');
+  assert.ok(feed.data.list.every(function (c) { return !Object.prototype.hasOwnProperty.call(c, 'coverImage'); }),
+    '视频失败不得回退商品图');
+  assert.strictEqual(new Set(feed.data.list.map(function (c) { return c.storyVideoId; })).size,
+    feed.data.list.length, '单轮视频不应重复');
+  ok('纯视频流：' + feed.data.list.length + ' 条视频，全部绑定商家与商品');
 
-  /* 曝光卡（E 批次）：穿插口径与后端一致 —— 每 3 张故事卡后插 1 张启用中的
-     （sort 小在前，剩余追加尾部）；下发即计一次曝光；点击走独立上报接口。 */
-  const exposureCards = feed.data.list.filter(function (c) { return c.cardType === 'exposure'; });
-  assert.ok(exposureCards.length === 1, '种子只有 1 张启用曝光卡，feed 里应恰好 1 张');
-  const exCard = exposureCards[0];
-  assert.ok(exCard.exposureId > 0 && !!exCard.title, '曝光卡必须带 exposureId / title');
-  assert.ok(['goods', 'form', 'none'].indexOf(exCard.linkType) > -1, '曝光卡 linkType 必须在枚举内');
-  const exIdx = feed.data.list.indexOf(exCard);
-  assert.strictEqual(exIdx, 3, '曝光卡应插在第 3 张故事卡之后（下标 3，与后端同口径）');
-  ok('曝光卡：第 ' + (exIdx + 1) + ' 位「' + exCard.title + '」（linkType=' + exCard.linkType + '）');
+  const feedNext = await call('GET', '/api/mp/story/feed',
+    { cursor: feed.data.nextCursor, pageSize: 1 });
+  assert.strictEqual(feedNext.code, 0);
+  assert.strictEqual(feedNext.data.list.length, 1);
+  assert.ok(feedNext.data.nextCursor);
+  ok('纯视频流使用 cursor 分页追加，不再依赖本地复制池');
 
-  // 下发即计曝光：mock 种子 viewCount=0，这次 feed 后必须已经 +1（直接回读内存库）
-  const exRow = mock._db().exposures.filter(function (x) { return x.id === exCard.exposureId; })[0];
-  assert.ok(exRow && exRow.viewCount >= 1, '曝光卡下发即应计一次曝光（viewCount >= 1）');
-  assert.strictEqual(exRow.clickCount, 0, '还没人点过，clickCount 应为 0');
+  const firstVideo = feed.data.list[0];
+  const activeBoost = {
+    id: 9001, ad: true, farmerId: firstVideo.farmerId, status: 2,
+    startAt: Date.now() - 1000, endAt: Date.now() + 86400000,
+    viewCount: 0, clickCount: 0,
+  };
+  mock._db().exposures.push(activeBoost);
+  const boostedFeed = await call('GET', '/api/mp/story/feed');
+  assert.ok(boostedFeed.data.list.every(function (c) {
+    return c.farmerId !== firstVideo.farmerId || c.weight === 3;
+  }), '生效中的视频加热应把该商家视频权重设为 3');
+  assert.ok(activeBoost.viewCount >= 1, '加热订单随视频下发累计曝光');
+  await call('POST', '/api/mp/story/click', { storyVideoId: firstVideo.storyVideoId });
+  await call('POST', '/api/mp/story/click', { storyVideoId: firstVideo.storyVideoId });
+  assert.strictEqual(activeBoost.clickCount, 2, '两次视频点击应累计 2');
+  ok('视频加热：播放权重 3 倍，曝光/点击只记到对应商家');
 
-  // 点击上报：跳转前打点，运营端看转化漏斗；不存在的 id 也必须 ok（打点失败不拦跳转）
-  const click1 = await call('POST', '/api/mp/exposure/click', { id: exCard.exposureId });
-  const click2 = await call('POST', '/api/mp/exposure/click', { id: exCard.exposureId });
-  const clickMiss = await call('POST', '/api/mp/exposure/click', { id: 999 });
-  assert.strictEqual(click1.code, 0, '点击上报应成功');
-  assert.strictEqual(click2.code, 0, '重复点击也应成功（每次点击都计）');
-  assert.strictEqual(clickMiss.code, 0, '不存在的曝光位点击也应 ok（不拦跳转）');
-  assert.strictEqual(exRow.clickCount, 2, '两次点击后 clickCount 应为 2');
-  ok('曝光点击：clickCount 0→2，未注册 id 不报错');
+  const plans = await call('GET', '/api/mp/exposure/plans');
+  assert.deepStrictEqual(plans.data.list.map(function (x) { return x.fen; }), [1990, 9900, 29900]);
+  assert.ok(plans.data.list.every(function (x) { return x.weight === 3; }));
+  ok('视频加热三档价格：19.9 / 99 / 299 元');
 
   /* 招商线索（E 批次）：曝光卡「招募卡」的落点 —— 提交 / 手机号格式 / 24h 限频。 */
   const leadMiss = await call('POST', '/api/mp/lead/submit', { name: '', phone: '13800001111' });
@@ -391,18 +402,9 @@ const VALID = {
   assert.strictEqual(leadRow.category, '蜂蜜', '线索经营品类应原样落库');
   ok('招商线索：提交 / 40080 手机号 / 40079 限频 全部命中，状态待跟进');
 
-  /* 视频通道：字段必须每个都在，且「没视频就是空」—— 接口不能编一条占位地址，
-     否则首页会拿假地址去起播，用户看到一片黑还以为小程序坏了。 */
-  assert.ok(storyCards.every(function (s) { return typeof s.videoUrl === 'string'; }),
-    '每条故事都应带 videoUrl 字段（没视频时为空串）');
-  assert.ok(storyCards.every(function (s) { return typeof s.videoDurationSec === 'number'; }),
-    'videoDurationSec 必须是数字，0 表示未知（前端按它算分段进度）');
-  assert.ok(storyCards.every(function (s) { return s.videoUrl ? s.videoDurationSec >= 0 : s.videoDurationSec === 0; }),
-    '没视频就不该有时长，避免前端误判成「有视频但读不到」');
-  assert.ok(storyCards.every(function (s) { return !!s.videoPoster; }),
-    '视频封面留空时要回落到商品主图，否则起播前是一片黑');
-  ok('视频通道：字段齐全，无视频时为「空串 + 0」，封面回落主图（' +
-    storyCards.length + ' 条均无视频）');
+  assert.ok(feed.data.list.every(function (s) { return typeof s.videoDurationSec === 'number'; }),
+    '视频时长必须是数字（前端按它计算进度）');
+  ok('故事流视频字段：videoUrl / poster / duration 均使用视频记录数据');
 
   const one = feed.data.list[0];
   const herGoods = await call('GET', '/api/mp/goods/list', { farmerId: one.farmerId, pageNum: 1, pageSize: 50 });
@@ -462,7 +464,7 @@ const VALID = {
   // 支付 → 待接单 → Mock 自动接单（接单即发货）→ 待收货
   await call('POST', '/api/mp/order/pay', { orderNo: expressOrder.data.orderNo });
   let od = await call('GET', '/api/mp/order/detail', { orderNo: expressOrder.data.orderNo });
-  assert.strictEqual(od.data.statusText, '待接单', '社区订单待接单文案');
+  assert.strictEqual(od.data.statusText, '待发货', '社区订单待发货文案');
   assert.ok(od.data.fulfill && od.data.fulfill.typeName === '全国快递', '详情应含快递履约块');
   assert.strictEqual(od.data.express, null, '未接单时不应有快递信息');
   ok('快递已支付：' + od.data.statusText + ' / ' + od.data.fulfill.tips);
@@ -961,9 +963,8 @@ const VALID = {
 
   // 5.10 关爱他一下（完整版，2026-10-29）：每日一次 / 静默关注 / 不发证书 / 农户端可见
   const careFeed = await call('GET', '/api/mp/story/feed');
-  const careStory = (careFeed.data.list || []).filter(function (c) { return c.cardType !== 'exposure'; })[0];
+  const careStory = (careFeed.data.list || [])[0];
   assert.ok(careStory && careStory.farmerId, '故事流应有可关爱的农户');
-  assert.strictEqual(typeof careStory.careTotal, 'number', '故事卡应带 careTotal');
   const careSum0 = await call('GET', '/api/mp/care/summary', { farmerId: careStory.farmerId });
   assert.strictEqual(careSum0.code, 0, '关爱汇总应可查');
   const careR = await call('POST', '/api/mp/care', { farmerId: careStory.farmerId });
@@ -972,6 +973,11 @@ const VALID = {
   assert.strictEqual(careR.data.followed, true, '关爱即静默关注');
   assert.strictEqual(careR.data.careTotal, careSum0.data.careTotal + 1, 'careTotal 应 +1');
   assert.strictEqual(careR.data.certNo, undefined, '关爱不再发证书');
+  const following = await call('GET', '/api/mp/farmer/following');
+  assert.ok((following.data.list || []).some(function (s) {
+    return Number(s.farmerId) === Number(careStory.farmerId);
+  }), '关爱后该店铺应出现在「我收藏的店铺」');
+  ok('关爱即自动收藏：收藏列表出现农户 ' + careStory.farmerId);
   const careR2 = await call('POST', '/api/mp/care', { farmerId: careStory.farmerId });
   assert.strictEqual(careR2.data.ok, false, '当日第二次应被拒');
   assert.strictEqual(careR2.data.reason, 'daily_done', '防刷 reason=daily_done');

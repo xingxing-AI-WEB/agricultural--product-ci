@@ -1,7 +1,5 @@
 <view class="page">
-  <nav-bar mode="title" title="消息中心" back="{{true}}" bg="#FBF6E8">
-    <view slot="right" class="msg-readall" bindtap="onReadAll">全部已读</view>
-  </nav-bar>
+  <nav-bar mode="title" title="消息中心" back="{{true}}" bg="#FBF6E8" />
 
   <!-- 类型 Tabs -->
   <view class="msg-tabs">
@@ -12,6 +10,9 @@
       data-key="{{item.key}}"
       bindtap="onTabTap"
     >{{item.name}}</view>
+  </view>
+  <view class="msg-tools">
+    <view class="msg-readall" bindtap="onReadAll">全部已读</view>
   </view>
 
   <view class="msg-body">

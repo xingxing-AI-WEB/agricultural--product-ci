@@ -20,8 +20,12 @@ process.env.DB_DRIVER = 'json';
 process.env.XZ_JWT_SECRET = 'content-smoke-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
+process.env.WX_APPID = '';
+process.env.WX_SECRET = '';
+process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
 
 const server = require(path.join(__dirname, '..', 'src', 'app.js'));
+const store = require(path.join(__dirname, '..', 'src', 'store.js'));
 
 let passed = 0;
 function ok(msg) {
@@ -77,65 +81,63 @@ function waitHealthy(timeoutMs) {
     ok('小程序端登录（认领预置用户）');
 
     console.log('========================================================');
-    console.log('② 曝光位 CRUD');
+    console.log('② 图片曝光卡下线与纯视频流');
 
-    // 种子里有 1 条招募卡（id=1）
-    const seedList = await call('GET', '/api/admin/exposure/list', null, adminToken);
-    assert.strictEqual(seedList.total, 1, '种子应有 1 条曝光位');
-    assert.strictEqual(seedList.list[0].linkType, 'form', '种子卡应指向供货表单');
-    ok('种子曝光位就位（招募卡 → 供货表单）');
-
-    const saved = await call('POST', '/api/admin/exposure/save', {
-      title: ' 秋收特惠专场 ', image: '/assets/uploads/exp2.jpg',
-      linkType: 'goods', linkValue: '3', sort: 2,
+    const cardList = await api('GET', '/api/admin/exposure/list', null, adminToken);
+    const cardSave = await api('POST', '/api/admin/exposure/save', {
+      title: '不应存在的图片卡', image: '/assets/images/charity-1.jpg',
     }, adminToken);
-    assert.ok(saved.id >= 2, '新增应分配新 id');
-    assert.strictEqual(saved.title, '秋收特惠专场', '标题应去首尾空格');
-    ok('新增曝光位（跳商品详情）');
+    assert.strictEqual(cardList.code, 40400, '运营图片卡列表应已下线');
+    assert.strictEqual(cardSave.code, 40400, '运营图片卡保存应已下线');
+    ok('图片曝光卡 CRUD 已彻底下线');
 
-    await call('POST', '/api/admin/exposure/save', { id: saved.id, title: '秋收专场（改）', sort: 2 }, adminToken);
-    const afterEdit = (await call('GET', '/api/admin/exposure/list', null, adminToken)).list
-      .filter(function (x) { return x.id === saved.id; })[0];
-    assert.strictEqual(afterEdit.title, '秋收专场（改）');
-    assert.strictEqual(afterEdit.linkType, 'goods', '编辑未传字段应保留');
-    ok('编辑曝光位（未传字段保留）');
+    const emptyFeed = await call('GET', '/api/mp/story/feed', null, mpToken);
+    assert.strictEqual(emptyFeed.list.length, 0, '没有 ready 视频时首页应为空');
+    ok('无视频时首页返回空池，不落图片兜底');
 
-    // 参数校验：goods 类型不给 goodsId
-    const bad = await api('POST', '/api/admin/exposure/save', { title: 'x', image: '/x.jpg', linkType: 'goods', linkValue: '' }, adminToken);
-    assert.strictEqual(bad.code, 40001, 'goods 类型缺商品 ID 应 40001');
-    ok('参数校验：goods 类型必须给商品 ID');
+    const ids = await store.runInScope(function (d) {
+      const farmer = d.farmers.filter(function (f) { return f.certStatus === 1; })[0];
+      const goods = d.goods.filter(function (g) {
+        return Number(g.farmerId) === Number(farmer.farmerId) && g.status === 1 && Number(g.stock) > 0;
+      })[0];
+      const shop = d.shops.filter(function (s) {
+        return Number(s.farmerId) === Number(farmer.farmerId);
+      })[0];
+      d.storyVideos.push({
+        storyVideoId: 1, farmerId: farmer.farmerId, shopId: shop.shopId, goodsId: goods.goodsId,
+        displayName: '测试联系人' + goods.name, title: goods.name, description: '测试视频',
+        sourceName: 'smoke.mp4', sourceUrl: '/uploads/smoke-source.mp4',
+        videoUrl: '/uploads/smoke.mp4', posterUrl: '/uploads/smoke.jpg',
+        durationSec: 12, width: 720, height: 1280, bytes: 100,
+        status: 'ready', enabled: true, sort: 0, errorMessage: '', attemptCount: 1,
+        uploadAdminName: '超级管理员', publishTime: Date.now() - 1000,
+        createTime: '2026-11-06 10:00:00', updateTime: '2026-11-06 10:00:00',
+      });
+      return { farmerId: farmer.farmerId, goodsId: goods.goodsId };
+    });
+    const feed = await call('GET', '/api/mp/story/feed', null, mpToken);
+    assert.strictEqual(feed.list.length, 1, 'ready + 发布视频应进入首页');
+    assert.strictEqual(feed.list[0].farmerId, ids.farmerId);
+    assert.strictEqual(feed.list[0].goodsId, ids.goodsId);
+    assert.ok(feed.list[0].displayName.indexOf('测试联系人') === 0);
+    assert.ok(feed.list[0].videoUrl);
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(feed.list[0], 'coverImage'), false);
+    assert.strictEqual(feed.list.every(function (x) { return x.cardType !== 'exposure'; }), true);
+    ok('纯视频流：一条 ready 视频绑定商家与商品，且无图片卡字段');
+
+    await call('POST', '/api/admin/story-videos/action', { storyVideoId: 1, action: 'disable' }, adminToken);
+    const disabledFeed = await call('GET', '/api/mp/story/feed', null, mpToken);
+    assert.strictEqual(disabledFeed.list.length, 0, '停用视频后首页立即隐藏');
+    ok('视频停用后首页即时隐藏');
 
     console.log('========================================================');
-    console.log('③ 故事流穿插与计数');
-
-    // 种子商户的故事数：曝光卡应插在第 3、6…位
-    const feed = await call('GET', '/api/mp/story/feed', null, mpToken);
-    const stories = feed.list.filter(function (x) { return x.cardType === 'story'; });
-    const cards = feed.list.filter(function (x) { return x.cardType === 'exposure'; });
-    assert.ok(stories.length >= 3, '故事流应有足够故事');
-    assert.strictEqual(cards.length, 2, '2 张启用曝光卡应全部下发');
-    assert.strictEqual(feed.list[3].cardType, 'exposure', '第 3 张故事卡后应紧跟曝光卡');
-    assert.ok(feed.list[7] && feed.list[7].cardType === 'exposure', '第 6 张故事卡后是第二张曝光卡');
-    ok('故事流穿插：每 3 张故事卡插 1 张曝光卡');
-
-    const listAfter = (await call('GET', '/api/admin/exposure/list', null, adminToken)).list;
-    const seedCard = listAfter.filter(function (x) { return x.id === 1; })[0];
-    assert.strictEqual(seedCard.viewCount, 1, '种子卡本次 feed 下发应计 1 次曝光');
-    ok('曝光计数：feed 下发即计（viewCount=1）');
-
-    await call('POST', '/api/mp/exposure/click', { id: 1 }, mpToken);
-    await call('POST', '/api/mp/exposure/click', { id: 1 }, mpToken);
-    const afterClick = (await call('GET', '/api/admin/exposure/list', null, adminToken)).list
-      .filter(function (x) { return x.id === 1; })[0];
-    assert.strictEqual(afterClick.clickCount, 2, '两次点击应计 2');
-    ok('点击计数：上报 2 次计 2');
-
-    await call('POST', '/api/admin/exposure/toggle', { id: 1 }, adminToken);
-    const feed2 = await call('GET', '/api/mp/story/feed', null, mpToken);
-    assert.strictEqual(feed2.list.filter(function (x) { return x.cardType === 'exposure'; }).length, 1,
-      '停用后 feed 只剩 1 张卡');
-    ok('停用即隐藏（feed 不再下发）');
-    await call('POST', '/api/admin/exposure/toggle', { id: 1 }, adminToken); // 恢复
+    console.log('③ 视频加热订单');
+    const plans = await call('GET', '/api/mp/exposure/plans', null, mpToken);
+    assert.strictEqual(plans.list.length, 3, '应提供日/周/月三档加热价格');
+    assert.strictEqual(plans.list[0].fen, 1990);
+    assert.strictEqual(plans.list[1].fen, 9900);
+    assert.strictEqual(plans.list[2].fen, 29900);
+    ok('视频加热价格：19.9 / 99 / 299 元');
 
     console.log('========================================================');
     console.log('④ 招商线索：提交与限频');
@@ -240,12 +242,11 @@ function waitHealthy(timeoutMs) {
       farmerId: 1, story: '李大哥因工致残后回乡务农，如今果园挂果满枝，等一场好收成。',
     }, adminToken);
     assert.ok(storyOk.story.indexOf('等一场好收成') > -1, '代编辑应生效');
-    // C 端故事流回读：代编辑的文案要能被首页消费
-    const feedRead = await call('GET', '/api/mp/story/feed', null, adminToken);
-    const s1 = feedRead.list.filter(function (c) { return c.cardType === 'story'; })
-      .filter(function (s) { return s.farmerId === 1; })[0];
-    assert.ok(s1 && s1.story.indexOf('等一场好收成') > -1, 'C 端故事流应读到代编辑后的文案');
-    ok('代编辑故事：校验 40400/40001 + 写入生效 + C 端 feed 回读');
+    const storedStory = await store.runInScope(function (d) {
+      return (d.farmers || []).filter(function (f) { return Number(f.farmerId) === 1; })[0].story;
+    });
+    assert.ok(storedStory.indexOf('等一场好收成') > -1, '代编辑后的文案应持久化');
+    ok('代编辑故事：校验 40400/40001 + 写入持久化');
 
     console.log('========================================================');
     console.log('⑧ 捐赠证书（2026-11-02 收口）：编号体系 + 幂等 + 作废 + 乡善集落款');
@@ -263,7 +264,7 @@ function waitHealthy(timeoutMs) {
     }, adminToken);
     assert.ok(/^CERT-\d{4}-\d{4}$/.test(cert1.certNo), '编号应形如 CERT-YYYY-XXXX，实际：' + cert1.certNo);
     assert.strictEqual(cert1.holderName, '爱心用户 1234', 'userId 反查昵称作持有人');
-    assert.strictEqual(cert1.typeText, '捐赠证书');
+    assert.strictEqual(cert1.typeText, '捐赠感谢卡');
     assert.strictEqual(cert1.brand.name, '乡善集');
     assert.ok(/launch-logo\.png$/.test(cert1.brand.logo || ''), '证书 logo 用本产品 logo');
     assert.ok(cert1.copy.indexOf('乡善集') > -1, '证书文案带品牌');
@@ -284,12 +285,12 @@ function waitHealthy(timeoutMs) {
     const certList = await call('GET', '/api/admin/cert/list', null, adminToken);
     assert.strictEqual(certList.total, 2, '台账应有 2 张');
     assert.strictEqual(certList.list[0].statusText, '有效');
-    assert.ok(certList.list.every(function (x) { return x.typeText === '捐赠证书'; }), '台账只含捐赠证书');
+    assert.ok(certList.list.every(function (x) { return x.typeText === '捐赠感谢卡'; }), '台账只含捐赠感谢卡');
     ok('运营台账：2 张，均为捐赠证书');
 
     const myCerts = await call('GET', '/api/mp/cert/list', null, mpToken);
     assert.strictEqual(myCerts.total, 1, 'userId=1 名下应有 1 张');
-    assert.strictEqual(myCerts.list[0].typeText, '捐赠证书');
+    assert.strictEqual(myCerts.list[0].typeText, '捐赠感谢卡');
     assert.ok(myCerts.list[0].photo, 'C 端应下发作证书配图');
     assert.ok(myCerts.list[0].copy, 'C 端应下发证书文案');
     assert.ok(myCerts.list[0].brand && myCerts.list[0].brand.name === '乡善集', 'C 端应下发品牌落款');

@@ -17,13 +17,26 @@
  * 前提：后端已在 8080 运行，且已执行过 node tools/seed_merchants.js --apply
  */
 
+const fs = require('fs');
 const http = require('http');
+const os = require('os');
 const path = require('path');
+
+const PORT = 8793;
+const DATA_DIR = path.join(os.tmpdir(), 'xz-merchant-scope-' + Date.now());
+process.env.PORT = String(PORT);
+process.env.XZ_DATA_DIR = DATA_DIR;
+process.env.DB_DRIVER = 'json';
+process.env.XZ_JWT_SECRET = 'merchant-scope-secret';
+process.env.XZ_DEMO_AUTO_SHIP = 'false';
+process.env.XZ_DEMO_AUTO_CERT = 'false';
+
+const server = require('../src/app');
 const auth = require('../src/auth');
 const store = require('../src/store');
 const merchantScope = require('../src/merchantScope');
 
-const BASE = { host: '127.0.0.1', port: 8080 };
+const BASE = { host: '127.0.0.1', port: PORT };
 
 let total = 0;
 const failures = [];
@@ -80,10 +93,33 @@ function tokenOf(adminId) {
 }
 
 async function main() {
+  const deadline = Date.now() + 15000;
+  while (true) {
+    try {
+      const r = await fetch('http://127.0.0.1:' + PORT + '/api/health');
+      if (r.ok) break;
+    } catch (e) {}
+    if (Date.now() > deadline) throw new Error('服务启动超时');
+    await new Promise(function (r) { setTimeout(r, 200); });
+  }
+  await store.runInScope(function (data) {
+    if (!data.adminUsers.some(function (a) { return a.account === 'nonghu'; })) {
+      const maxId = data.adminUsers.reduce(function (m, a) {
+        return Math.max(m, Number(a.adminId) || 0);
+      }, 0);
+      data.adminUsers.push({
+        adminId: maxId + 1, account: 'nonghu', password: '', name: '测试助残农户',
+        orgName: '测试', shopId: 0, farmerId: 19, status: 1, mfaEnabled: false,
+        lastLoginTime: '', roleCodes: ['AU'], mfaSecret: '', failCount: 0, lockedUntil: 0,
+        passwordUpdatedAt: '', activateCode: '', activateExpireAt: 0,
+      });
+      data.seq.admin = maxId + 1;
+    }
+  });
   const d = await snapshot();
 
   const platformAdmin = d.adminUsers.filter(function (a) { return a.roleCodes.indexOf('SUPER_ADMIN') > -1; })[0];
-  const merchantAdmin = d.adminUsers.filter(function (a) { return a.account === 'merchant9'; })[0];
+  const merchantAdmin = d.adminUsers.filter(function (a) { return a.account === 'merchant1'; })[0];
   if (!platformAdmin) throw new Error('找不到平台管理员账号，无法对比');
   if (!merchantAdmin) throw new Error('找不到 merchant9，请先跑 node tools/seed_merchants.js --apply');
 
@@ -140,8 +176,9 @@ async function main() {
     ok('新商品在库里唯一（没有串到旧 id）',
       d2.goods.filter(function (g) { return g.goodsId === createdId; }).length === 1);
     ok('新商品自动落在自己店名下', Number(row.shopId) === myShopId, row && row.shopId);
-    ok('门店商品不带「助残」标识（避免虚假公益标）',
-      Number(row.isCharity) === 0 && Number(row.isHandmade) === 0,
+    ok('农户认证门店的新商品不再写商品级「助残」标签',
+      Number(row.isCharity) === 0 && Number(row.isHandmade) === 0 &&
+        !(row.tags || []).some(function (tag) { return String(tag).indexOf('助残') > -1; }),
       { isCharity: row.isCharity, isHandmade: row.isHandmade, tags: row.tags });
     ok('新商品默认下架，需显式上架', Number(row.status) === 0, row.status);
     ok('新商品 id 落在最大 id 之后', createdId > 110, createdId);
@@ -207,12 +244,17 @@ async function main() {
   ok('非法营业时间被拒', !badHours.body || badHours.body.code === 40030, badHours.body && badHours.body.message);
   const oldHours = shopInfo.body && shopInfo.body.data && shopInfo.body.data.businessHours;
   const goodHours = await request('POST', '/api/admin/merchant/shop/save', mToken, {
-    businessHours: '06:30-21:30', deliveryFeeFen: 300, minOrderFen: 0, avgPrepareMin: 20, notice: '今日脐橙新到',
+    businessHours: '06:30-21:30', avgPrepareMin: 20, notice: '今日脐橙新到',
   });
   ok('合法设置可保存', goodHours.body && goodHours.body.code === 0, goodHours.body && goodHours.body.message);
+  const blockedFee = await request('POST', '/api/admin/merchant/shop/save', mToken, {
+    deliveryFeeFen: 9999,
+  });
+  ok('模板接管时显式改配送费被拒', blockedFee.body && blockedFee.body.code === 40030,
+    blockedFee.body && blockedFee.body.message);
   // 复原，别把演示数据改脏
   await request('POST', '/api/admin/merchant/shop/save', mToken, {
-    businessHours: oldHours || '07:00-22:00', deliveryFeeFen: 300, minOrderFen: 0, avgPrepareMin: 15, notice: '',
+    businessHours: oldHours || '07:00-22:00', avgPrepareMin: 15, notice: '',
   });
 
   console.log('\n【9】数据统计（商家域）');
@@ -273,8 +315,10 @@ async function main() {
       }));
 
   // 空态分支仍然要覆盖：14 号店（merchant14）刻意没关联农户
-  const none = merchantScope.farmerOf(d, { kind: 'shop', shopId: 14, shop: shopOf(14) });
-  ok('未关联农户的门店（14 号）不编造农户', none === null, none && none.farmerId);
+  const none = merchantScope.farmerOf(d, {
+    kind: 'shop', shopId: 99999, shop: { shopId: 99999, farmerId: null },
+  });
+  ok('既未关联农户也无商品的空门店不编造农户', none === null, none && none.farmerId);
 
   const careShop = await request('GET', '/api/admin/merchant/care', mToken);
   ok('门店商家也能打开爱心页（不再按 kind 拦人）',
@@ -345,4 +389,9 @@ async function main() {
 main().catch(function (e) {
   console.error('[FAIL] ' + (e && e.stack));
   process.exitCode = 1;
+}).finally(function () {
+  server.close();
+  setTimeout(function () {
+    try { fs.rmSync(DATA_DIR, { recursive: true, force: true }); } catch (e) {}
+  }, 300);
 });

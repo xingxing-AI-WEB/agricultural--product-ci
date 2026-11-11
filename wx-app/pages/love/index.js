@@ -60,6 +60,9 @@ Page({
     /** 仅可捐赠的每日暖心积分（2026-11-02 起不可换零钱） */
     giftBalance: 0,
     giftText: '0',
+    /** 农户收到的签到积分捐赠（公益积分，只能买曝光/公益） */
+    welfareBalance: 0,
+    welfareText: '0',
     totalInText: '0',
     totalOutText: '0',
     monthInText: '0',
@@ -70,6 +73,11 @@ Page({
     /** 捐赠开关与最小额：服务端 summary 下发，前端不写死 */
     donateEnabled: false,
     donateMinLove: 10,
+    /** 签到/连签金额：后台可配，文案不再写死 +10/+50 */
+    dailyStayLove: 2,
+    stayStreak7Love: 10,
+    /** 提现门槛（元） */
+    exchangeMinText: '1.00',
     /** 公益时长开关与档位：同样服务端下发 */
     durationEnabled: false,
     durationTiers: [],
@@ -157,6 +165,8 @@ Page({
           balanceText: fmt(sum.balance),
           giftBalance: Number(sum.giftBalance) || 0,
           giftText: fmt(Number(sum.giftBalance) || 0),
+          welfareBalance: Number(sum.welfareBalance) || 0,
+          welfareText: fmt(Number(sum.welfareBalance) || 0),
           totalInText: fmt(sum.totalIn),
           totalOutText: fmt(sum.totalOut),
           monthInText: fmt(sum.monthIn),
@@ -164,8 +174,11 @@ Page({
           loveRate: loveRate,
           rateText: '1 元 = ' + loveRate + ' 爱心值',
           exchangeEnabled: !!sum.exchangeEnabled,
+          exchangeMinText: sum.exchangeMinText || '1.00',
           donateEnabled: !!sum.donateEnabled,
           donateMinLove: Number(sum.donateMinLove) || 10,
+          dailyStayLove: Number(sum.dailyStayLove) || 0,
+          stayStreak7Love: Number(sum.stayStreak7Love) || 0,
           durationEnabled: !!sum.durationEnabled,
           durationTiers: Array.isArray(sum.durationTiers) ? sum.durationTiers : [],
           list: reset ? rows : self.data.list.concat(rows),
@@ -223,7 +236,7 @@ Page({
     track.track('love_donate_tap', { enabled: this.data.donateEnabled }, 'love');
     if (this.data.donateEnabled) {
       this._goingSub = true;
-      wx.navigateTo({ url: '/pages/love-donate/index' });
+      wx.navigateTo({ url: '/pages/love-donate-entry/index' });
       return;
     }
     wx.showModal({

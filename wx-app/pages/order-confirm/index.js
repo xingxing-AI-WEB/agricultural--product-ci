@@ -29,6 +29,14 @@ Page({
     deductFen: 0,
     deductText: '0.00',
     selfBuy: false,
+    loveDeductEligible: false,
+    loveDeductAvailableLove: 0,
+    loveDeductMaxLove: 0,
+    loveDeductMaxFen: 0,
+    loveDeductMaxText: '0.00',
+    useLoveDeduct: false,
+    loveDeductFen: 0,
+    loveDeductText: '0.00',
     /** 费用说明：只在别处说不清运费怎么算时才给值，避免和配送方式/顶部横幅重复 */
     feeNote: '',
     /** 配送方式文案 */
@@ -473,9 +481,10 @@ Page({
       feeNote = '暂时没有可选的配送方式';
     }
 
-    // 自购抵扣只抵货款：pay = 货款 − 抵扣 + 配送费
+    // 自购抵扣与爱心值抵扣都只抵货款，两者由服务端保证互斥。
     const deduct = Math.min(Number(this.data.deductFen || 0), total);
-    const pay = Math.max(0, total - deduct) + freight;
+    const loveDeduct = Math.min(Number(this.data.loveDeductFen || 0), Math.max(0, total - deduct));
+    const pay = Math.max(0, total - deduct - loveDeduct) + freight;
     this.setData({
       totalFen: total,
       freightFen: freight,
@@ -483,6 +492,7 @@ Page({
       payFen: pay,
       totalText: money.fen2yuan(total),
       deductText: money.fen2yuan(deduct),
+      loveDeductText: money.fen2yuan(loveDeduct),
       freightText: freight === 0 ? '包邮' : money.fen2yuan(freight),
       freightTotalText: money.fen2yuan(freight),
       payText: money.fen2yuan(pay),
@@ -518,12 +528,36 @@ Page({
       })).then(function (list) {
         let deduct = 0;
         let selfBuy = false;
+        let loveAvailable = 0;
+        let loveMaxLove = 0;
+        let loveMaxFen = 0;
+        let loveRate = 10;
         list.forEach(function (res) {
           if (!res) return;
           selfBuy = selfBuy || !!res.selfBuy;
           deduct += Number(res.deductFen || 0);
+          const love = res.loveDeduct || {};
+          loveAvailable = Math.max(loveAvailable, Number(love.availableLove || 0));
+          loveRate = Number(love.loveRate || loveRate) || 10;
+          if (!res.selfBuy && love.eligible) {
+            loveMaxLove += Number(love.maxLove || 0);
+            loveMaxFen += Number(love.maxFen || 0);
+          }
         });
-        self.setData({ selfBuy: selfBuy, deductFen: deduct }, function () {
+        loveMaxLove = Math.min(loveMaxLove, loveAvailable);
+        loveMaxFen = Math.round(loveMaxLove * 100 / loveRate);
+        const useLove = !!self.data.useLoveDeduct && !selfBuy && loveMaxLove > 0;
+        self.setData({
+          selfBuy: selfBuy,
+          deductFen: deduct,
+          loveDeductEligible: !selfBuy && loveMaxLove > 0,
+          loveDeductAvailableLove: loveAvailable,
+          loveDeductMaxLove: loveMaxLove,
+          loveDeductMaxFen: loveMaxFen,
+          loveDeductMaxText: money.fen2yuan(loveMaxFen),
+          useLoveDeduct: useLove,
+          loveDeductFen: useLove ? loveMaxFen : 0,
+        }, function () {
           self.calcAmount();
         });
         return list;
@@ -538,6 +572,14 @@ Page({
           {
             selfBuy: !!data.selfBuy,
             deductFen: Number(data.deductFen || 0),
+            loveDeductEligible: !!data.loveDeduct && data.loveDeduct.eligible,
+            loveDeductAvailableLove: Number((data.loveDeduct || {}).availableLove || 0),
+            loveDeductMaxLove: Number((data.loveDeduct || {}).maxLove || 0),
+            loveDeductMaxFen: Number((data.loveDeduct || {}).maxFen || 0),
+            loveDeductMaxText: money.fen2yuan(Number((data.loveDeduct || {}).maxFen || 0)),
+            useLoveDeduct: !!self.data.useLoveDeduct && !!data.loveDeduct.eligible,
+            loveDeductFen: self.data.useLoveDeduct && data.loveDeduct.eligible
+              ? Number(data.loveDeduct.maxFen || 0) : 0,
           },
           function () {
             self.calcAmount();
@@ -547,7 +589,16 @@ Page({
       })
       .catch(function () {
         if (self.data.deductFen !== 0) {
-          self.setData({ selfBuy: false, deductFen: 0 }, function () {
+          self.setData({
+            selfBuy: false,
+            deductFen: 0,
+            loveDeductEligible: false,
+            loveDeductMaxLove: 0,
+            loveDeductMaxFen: 0,
+            loveDeductMaxText: '0.00',
+            useLoveDeduct: false,
+            loveDeductFen: 0,
+          }, function () {
             self.calcAmount();
           });
         }
@@ -557,6 +608,18 @@ Page({
 
   onRemarkInput: function (e) {
     this.setData({ remark: e.detail.value });
+  },
+
+  onLoveDeductChange: function (e) {
+    const checked = !!(e && e.detail && e.detail.value);
+    if (checked && !this.data.loveDeductEligible) {
+      wx.showToast({ title: '当前没有可用于抵扣的可兑爱心值', icon: 'none' });
+      return;
+    }
+    this.setData({
+      useLoveDeduct: checked,
+      loveDeductFen: checked ? Number(this.data.loveDeductMaxFen || 0) : 0,
+    }, () => this.calcAmount());
   },
 
   /* ---------------- 交互 ---------------- */
@@ -648,6 +711,7 @@ Page({
               shopId: g.shopId,
               fulfillType: g.fulfillType,
               addressId: addressId,
+              useLoveDeduct: !!self.data.useLoveDeduct,
               items: (g.items || []).map(function (i) {
                 return { goodsId: i.goodsId, skuId: i.skuId, qty: i.qty };
               }),
@@ -686,6 +750,7 @@ Page({
           // 履约方式必传：2 全国快递（1 自提已下线，服务端会拒绝）
           fulfillType: self.data.fulfillType,
           shopId: self.data.shopId,
+          useLoveDeduct: !!self.data.useLoveDeduct,
         };
         if (self.data.fulfillType === 2 && self.data.address) {
           payload.addressId = self.data.address.addressId;
@@ -713,7 +778,11 @@ Page({
         if (r.paid) {
           wx.redirectTo({ url: '/pages/pay-result/index?orderNo=' + orderNo });
         } else {
-          wx.showToast({ title: '支付未完成，可在订单中继续支付', icon: 'none', duration: 2200 });
+          wx.showToast({
+            title: r.paying ? '支付结果确认中，请稍后刷新' : '支付未完成，可在订单中继续支付',
+            icon: 'none',
+            duration: 2200,
+          });
           setTimeout(function () {
             wx.redirectTo({ url: '/pages/order-detail/index?orderNo=' + orderNo });
           }, 600);
@@ -749,23 +818,29 @@ Page({
       });
     }
 
-    // 真实微信支付：由服务端返回支付参数
+    // 真实微信支付：先由服务端下单并签名，客户端不自行拼接支付参数。
     return new Promise(function (resolve) {
-      wx.requestPayment({
-        timeStamp: res.timeStamp,
-        nonceStr: res.nonceStr,
-        package: res.package,
-        signType: res.signType || 'RSA',
-        paySign: res.paySign,
-        success: function () {
-          resolve({ orderNo: orderNo, paid: true });
-        },
-        fail: function () {
-          track.track('pay_result', { orderNo: orderNo, result: 'fail' }, 'order-confirm');
-          // P0 修复：取消/失败保持待付款，paid=false 让调用方跳订单详情继续支付
+      api.preparePayment({ orderNo: orderNo })
+        .then(function (pay) {
+          wx.requestPayment({
+            timeStamp: pay.timeStamp,
+            nonceStr: pay.nonceStr,
+            package: pay.package,
+            signType: pay.signType || 'RSA',
+            paySign: pay.paySign,
+            success: function () {
+              // 支付成功只表示调起成功，订单状态以服务端支付通知为准。
+              resolve({ orderNo: orderNo, paid: false, paying: true });
+            },
+            fail: function () {
+              track.track('pay_result', { orderNo: orderNo, result: 'fail' }, 'order-confirm');
+              resolve({ orderNo: orderNo, paid: false });
+            },
+          });
+        })
+        .catch(function () {
           resolve({ orderNo: orderNo, paid: false });
-        },
-      });
+        });
     });
   },
 });

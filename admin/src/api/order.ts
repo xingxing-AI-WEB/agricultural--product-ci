@@ -44,12 +44,19 @@ export interface OrderDetail {
   settlement?: { pending: boolean; status: number | null; statusText: string }
   createTime: string
   payTime: string
+  paymentMode: string
+  paymentStatus: string
+  paymentStatusText: string
+  outTradeNo: string
+  transactionId: string
   shipTime: string
   expressCompany: string
   expressNo: string
   urgeCount: number
   refundReason: string
   refundRemark: string
+  refundScenario?: string
+  refundScenarioText?: string
   refundVoucher: string
   /** 售后可追溯字段（仅退款单有值） */
   refundNo?: string
@@ -57,6 +64,7 @@ export interface OrderDetail {
   refundApplyTime?: string
   refundFinishTime?: string
   refundStatus?: number
+  refundStatusText?: string
   afterSaleResult: string
   acceptOverdue: boolean
 }

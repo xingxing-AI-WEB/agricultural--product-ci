@@ -1,0 +1,27 @@
+<view class="page">
+  <nav-bar mode="title" title="爱心捐赠" back="{{true}}" />
+  <view class="de-intro">
+    <view class="de-title serif">这份善意，想送到哪里？</view>
+    <view class="de-sub">可以支持一位具体的农户，也可以支持一项公益项目。</view>
+  </view>
+
+  <view class="de-card" bindtap="onFarmer">
+    <view class="de-ic de-ic-farmer"><view class="ic ic-leaf-white"></view></view>
+    <view class="de-main">
+      <view class="de-t">捐给农户</view>
+      <view class="de-d">直接支持一位已认证的残疾人农户，捐赠去向会展示在 TA 的店铺。</view>
+    </view>
+    <view class="ic ic-chevron-right-ink3 de-arrow"></view>
+  </view>
+
+  <view class="de-card" bindtap="onProject">
+    <view class="de-ic de-ic-project"><view class="ic ic-heart-white"></view></view>
+    <view class="de-main">
+      <view class="de-t">捐给项目</view>
+      <view class="de-d">{{recommended ? recommended.title : '查看正在进行的助残公益项目'}}</view>
+    </view>
+    <view class="ic ic-chevron-right-ink3 de-arrow"></view>
+  </view>
+
+  <view class="de-all" bindtap="onAllProjects">查看全部公益项目</view>
+</view>

@@ -19,6 +19,10 @@ export interface AdminItem {
   orgName: string
   status: number
   mfaEnabled: boolean
+  failCount: number
+  locked: boolean
+  lockedUntil: number
+  passwordUpdatedAt: string
   lastLoginTime: string
   roleCodes: string[]
   /** 商家归属（商家 = 门店 = 助残农户）；两个都是 0 表示平台账号或尚未绑定 */
@@ -75,6 +79,9 @@ export const systemApi = {
     post<AdminItem>('/admin/system/role/assign', { adminId, roleCodes }),
   adminList: () => get<PageResult<AdminItem>>('/admin/system/admin/list'),
   adminSave: (data: Record<string, unknown>) => post<AdminSaveResult>('/admin/system/admin/save', data),
+  adminUnlock: (adminId: number) => post<AdminItem>('/admin/system/admin/unlock', { adminId }),
+  adminResetPassword: (adminId: number, password: string) =>
+    post<AdminItem>('/admin/system/admin/reset-password', { adminId, password }),
   /** 重发商家激活码（仅未激活账号），运营把新码转交商家 */
   adminReissue: (adminId: number) =>
     post<{ account: string; activateCode: string; activateExpireAt: number; activateTtlDays: number }>(

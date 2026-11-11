@@ -1,0 +1,88 @@
+<view class="page">
+  <nav-bar mode="title" title="搜索" back="{{true}}" bg="#FBF6E8" />
+
+  <view class="mse-body">
+    <view class="mse-search">
+      <view class="ic ic-search-ink3 mse-search-ic"></view>
+      <input
+        class="mse-input"
+        value="{{keyword}}"
+        focus="{{true}}"
+        maxlength="60"
+        confirm-type="search"
+        placeholder="搜订单号、商品或买家"
+        bindinput="onInput"
+        bindconfirm="onConfirm"
+      />
+    </view>
+
+    <view wx:if="{{!searched && history.length}}" class="mse-section">
+      <view class="mse-hd">
+        <text class="mse-title serif">最近搜索</text>
+        <text class="mse-clear" bindtap="onClearHistory">清空</text>
+      </view>
+      <view class="mse-history">
+        <text wx:for="{{history}}" wx:key="*this" class="mse-chip"
+          data-keyword="{{item}}" bindtap="onHistory">{{item}}</text>
+      </view>
+    </view>
+
+    <view wx:if="{{!searched && !history.length}}" class="mse-guide">
+      <view class="mse-guide-ic"><view class="ic ic-search-green"></view></view>
+      <view class="mse-guide-t">找订单、商品或买家</view>
+      <view class="mse-guide-d">订单号、商品名、买家姓名和手机号后四位都能搜。</view>
+    </view>
+
+    <view wx:if="{{loading}}" class="mse-state">正在查找…</view>
+    <view wx:elif="{{failed}}" class="mse-state" bindtap="onRetry">加载失败，点这里重试</view>
+    <view wx:elif="{{searched && !resultCount}}" class="mse-state">
+      没找到“{{keyword}}”，换个词试试
+    </view>
+
+    <block wx:else>
+      <view wx:if="{{buyers.length}}" class="mse-section">
+        <view class="mse-title serif">买家</view>
+        <view wx:for="{{buyers}}" wx:key="buyerKey" class="mse-card mse-buyer"
+          data-order="{{item.latestOrderNo}}" bindtap="onBuyer">
+          <view class="mse-buyer-av">{{item.initial}}</view>
+          <view class="mse-main">
+            <view class="mse-name">{{item.nickname}}</view>
+            <view class="mse-sub">{{item.phoneMasked}} · 共 {{item.orderCount}} 单</view>
+          </view>
+          <view class="mse-side">{{item.latestStatusText}} ›</view>
+        </view>
+      </view>
+
+      <view wx:if="{{orders.length}}" class="mse-section">
+        <view class="mse-title serif">订单</view>
+        <view wx:for="{{orders}}" wx:key="orderNo" class="mse-card"
+          data-no="{{item.orderNo}}" bindtap="onOrder">
+          <view class="mse-main">
+            <view class="mse-name">{{item.orderNo}}</view>
+            <view class="mse-sub ellipsis">{{item.goodsSummary}}</view>
+            <view class="mse-sub">{{item.receiverName}} · {{item.createTimeText}}</view>
+          </view>
+          <view class="mse-side">
+            <view class="mse-amount">¥{{item.amountText}}</view>
+            <view class="mse-status">{{item.statusText}}</view>
+          </view>
+        </view>
+      </view>
+
+      <view wx:if="{{goods.length}}" class="mse-section">
+        <view class="mse-title serif">商品</view>
+        <view wx:for="{{goods}}" wx:key="goodsId" class="mse-card"
+          data-id="{{item.goodsId}}" bindtap="onGoods">
+          <image wx:if="{{item.mainImage}}" class="mse-goods-img" src="{{item.mainImage}}"
+            mode="aspectFill" />
+          <view wx:else class="mse-goods-img"></view>
+          <view class="mse-main">
+            <view class="mse-name">{{item.name}}</view>
+            <view class="mse-sub">¥{{item.priceText}} · {{item.stockText}}</view>
+          </view>
+          <view class="mse-side {{item.stockState}}">{{item.status === 1 ? '在售' : '已下架'}} ›</view>
+        </view>
+      </view>
+    </block>
+  </view>
+</view>

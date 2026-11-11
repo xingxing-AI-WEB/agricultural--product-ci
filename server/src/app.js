@@ -26,9 +26,17 @@ const staticServer = require('./static');
 const scope = require('./scope');
 const logger = require('./logger');
 const { ok, fail, readBody, readRawBody, parseQuery, corsHeaders } = require('./http');
+const requestGate = require('./requestGate');
 
 /** raw 二进制请求体的路由（路径 → 体积上限）：视频上传不走 JSON，base64 太浪费 */
-const RAW_BODY_ROUTES = { 'POST /api/admin/upload/video': 128 * 1024 * 1024 };
+const RAW_BODY_ROUTES = {
+  'POST /api/admin/upload/video': 256 * 1024 * 1024,
+  'POST /api/admin/upload/goods-video': 256 * 1024 * 1024,
+  'POST /api/admin/story-videos/upload': 256 * 1024 * 1024,
+  'POST /api/mp/payment/wechat/notify': 256 * 1024,
+  'POST /api/mp/payment/wechat/refund-notify': 256 * 1024,
+  'POST /api/mp/logistics/kuaidi100/callback': 256 * 1024,
+};
 
 const routes = Object.assign(
   {},
@@ -47,6 +55,8 @@ const routes = Object.assign(
   require('./routes/mp.care'),
   require('./routes/mp.cert'),
   require('./routes/mp.medal'),
+  require('./routes/mp.merchant'),
+  require('./routes/mp.logistics'),
   require('./routes/admin')
 );
 
@@ -97,9 +107,13 @@ function handleRequest(req, res) {
       (url.searchParams.get('fresh') === '1'
         ? require('./capacityGuard').inspect(store)
         : require('./capacityGuard').cached(store)),
+      Promise.resolve(store.cacheStats ? store.cacheStats() : { enabled: false }),
+      Promise.resolve(requestGate.stats()),
     ]).then(function (r) {
       const c = r[0] || {};
       const cap = r[1] || {};
+      const snapshotCache = r[2] || { enabled: false };
+      const gate = r[3] || {};
       const mem = process.memoryUsage();
       ok(res, {
         status: 'ok',
@@ -109,6 +123,12 @@ function handleRequest(req, res) {
         goods: c.goods,
         orders: c.orders,
         wxLogin: auth.wxConfigured ? 'wechat-code2session' : 'demo-openid',
+        logistics: {
+          mode: String(process.env.XZ_LOGISTICS_VERIFY_MODE || 'format'),
+          provider: String(process.env.XZ_LOGISTICS_PROVIDER || 'kuaidi100'),
+          configured: !!(process.env.KD100_CUSTOMER && process.env.KD100_KEY),
+          required: process.env.XZ_LOGISTICS_PROVIDER_REQUIRED === 'true',
+        },
         memoryMB: Math.round(mem.rss / 1048576),
         heapUsedMB: Math.round(mem.heapUsed / 1048576),
         capacity: {
@@ -118,6 +138,8 @@ function handleRequest(req, res) {
           tables: cap.tables,
           warnings: cap.warnings,
         },
+        snapshotCache: snapshotCache,
+        requestGate: gate,
         time: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
       });
     }).catch(function (e) {
@@ -147,8 +169,9 @@ function handleRequest(req, res) {
   const rawLimit = RAW_BODY_ROUTES[key];
   Promise.resolve(rawLimit ? readRawBody(req, rawLimit) : readBody(req, url.pathname === '/api/mp/user/avatar' ? 4 * 1024 * 1024 : undefined))
     .then(function (body) {
-      // 请求级数据快照（直连查库）；处理完成后只把脏数据写回
-      return store.readScope().then(function (sc) {
+      return requestGate.run(function () {
+        // 请求级数据快照（直连查库）；处理完成后只把脏数据写回
+        return store.readScope({ cache: req.method === 'GET' }).then(function (sc) {
         return scope.run(sc.data, function () {
           const ctx = buildContext(req, url, body, sc.data);
 
@@ -198,10 +221,16 @@ function handleRequest(req, res) {
             .then(function (data) {
               if (data === null || res.writableEnded) return null;
               return sc.commit().then(function () {
+                if (route.rawOk) {
+                  res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+                  res.end();
+                  return;
+                }
                 ok(res, data);
               });
             })
             .catch(respondError);
+        });
         });
       });
     })
@@ -222,6 +251,10 @@ const server = http.createServer(function (req, res) {
     fail(res, 50000, '服务器内部错误');
   }
 });
+server.requestTimeout = Number(process.env.XZ_REQUEST_TIMEOUT_MS || 30000);
+server.headersTimeout = Number(process.env.XZ_HEADERS_TIMEOUT_MS || 15000);
+server.keepAliveTimeout = Number(process.env.XZ_KEEPALIVE_TIMEOUT_MS || 5000);
+server.timeout = Number(process.env.XZ_SOCKET_TIMEOUT_MS || 35000);
 
 /** 先初始化存储（MySQL 需要先建表并载入数据），再开始监听 */
 store.init().then(function () {
@@ -231,11 +264,14 @@ store.init().then(function () {
   return require('./communityData').ensureData(store).then(function (r) {
     // 老路径（快递）残留只报警、绝不自动删数据（删订单要走 purge_legacy_path.js --apply）
     return require('./legacyCleanup').inspect(store).then(function (l) {
-      return { community: r, legacy: l };
+      return require('./domainData').ensureStore(store).then(function (domain) {
+        return { community: r, legacy: l, domain: domain };
+      });
     });
   });
 }).then(function (repair) {
   sweep.start();
+  require('./videoProcessor').start();
   server.listen(PORT, function () {
     const target = store.describe();
     console.log('========================================================');
@@ -297,6 +333,12 @@ function securitySelfCheck() {
   }
   if (auth.demoCodeEnabled) {
     warnings.push('MFA 演示码开启（XZ_MFA_DEMO_CODE）→ 超管二次验证可被固定码绕过，生产请置空');
+  }
+  if (process.env.XZ_EXPERIENCE_PAY === 'true') {
+    warnings.push('体验版模拟支付开启（XZ_EXPERIENCE_PAY）→ 测试结束后必须关闭并重启');
+  }
+  if (process.env.XZ_EXPERIENCE_LOGIN === 'true') {
+    warnings.push('体验版模拟登录开启（XZ_EXPERIENCE_LOGIN）→ 正式发布必须关闭并换正确 AppSecret');
   }
 
   // 弱密码检测：需要数据作用域，异步跑完再统一输出（不改库，只提醒）

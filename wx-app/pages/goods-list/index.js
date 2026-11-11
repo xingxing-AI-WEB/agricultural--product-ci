@@ -49,6 +49,9 @@ Page({
     });
     this.loadList(true);
     track.track('page_view', { pageName: 'farmer_goods', farmerId: q.farmerId || '' }, 'goods-list');
+    if (q.farmerId) {
+      track.track('store_view', { farmerId: q.farmerId, from: 'goods_list' }, 'goods-list');
+    }
   },
 
   onUnload: function () {

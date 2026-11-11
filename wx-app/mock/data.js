@@ -44,7 +44,7 @@ const CATEGORIES = [
   { categoryKey: 'egg', name: '散养禽蛋', heroImage: IMG.catEgg, sort: 4 },
   { categoryKey: 'dry', name: '山野干货', heroImage: IMG.catDry, sort: 5 },
   { categoryKey: 'honey', name: '天然蜂蜜', heroImage: IMG.catHoney, sort: 6 },
-  { categoryKey: 'hand', name: '竹编手作', heroImage: IMG.catHand, sort: 7 },
+  { categoryKey: 'hand', name: '手作工艺', heroImage: IMG.catHand, sort: 7 },
 ];
 
 /** 商品（16 个，覆盖 7 个一级分类） */
@@ -294,6 +294,8 @@ const FARMER_SELF = {
   region: [],
   regionText: '',
   disabilityType: '',
+  disabilityLevel: 0,
+  // 经营类型已删除；字段保留空串兼容旧 mock
   manageType: '',
   certStatus: -1, // -1 未入驻 / 0 待审核 / 1 已认证 / 2 已驳回
   submitTime: 0,
@@ -348,18 +350,32 @@ const FARMER_INCOME = FARMER_INCOME_SEED.map(function (r, i) {
 /** 材料访问记录（合规留痕；初始为空，认证提交后由审核动作写入） */
 const FARMER_MATERIAL_LOGS = [];
 
-/**
- * 曝光位种子（E 批次：故事流穿插的运营卡）。
- * 与 server/src/seed.js 同口径：招募卡点击跳供货表单，与线索池组成入驻漏斗的第一环。
- * 卡图用远端占位 —— mock 里没有静态资源服务，data: URI 太长不进种子。
- */
-const EXPOSURES = [
+/** 图片曝光卡已下线；曝光集合只承载视频加热订单。 */
+const EXPOSURES = [];
+
+/** 首页纯视频流的演示记录：每条绑定一个商家和一个商品。 */
+const STORY_VIDEOS = [
   {
-    id: 1, title: '您也想把山货卖出去吗？', image: '',
-    linkType: 'form', linkValue: '/pages/lead-form/lead-form',
-    sort: 1, enabled: true, startAt: 0, endAt: 0,
-    viewCount: 0, clickCount: 0,
-    createTime: '2026-10-28 09:00', updateTime: '2026-10-28 09:00',
+    storyVideoId: 1, farmerId: 1, shopId: 13, goodsId: 1,
+    displayName: '李大哥高山有机番茄', title: '清晨果园里的第一筐番茄',
+    description: '演示视频记录，实际视频由运营端批量上传并转码。',
+    sourceName: 'demo-1.mp4', sourceUrl: '/uploads/demo-1.mp4',
+    videoUrl: '/uploads/demo-1.mp4', posterUrl: '/assets/images/goods-tomato.jpg',
+    durationSec: 18, width: 720, height: 1280, bytes: 0,
+    status: 'ready', enabled: true, sort: 20, errorMessage: '', attemptCount: 1,
+    uploadAdminName: '超级管理员', publishTime: 1,
+    createTime: '2026-11-06 09:00:00', updateTime: '2026-11-06 09:00:00',
+  },
+  {
+    storyVideoId: 2, farmerId: 2, shopId: 14, goodsId: 2,
+    displayName: '王阿姨散养禽蛋', title: '山里散养的一天',
+    description: '演示视频记录，实际视频由运营端批量上传并转码。',
+    sourceName: 'demo-2.mp4', sourceUrl: '/uploads/demo-2.mp4',
+    videoUrl: '/uploads/demo-2.mp4', posterUrl: '/assets/images/goods-eggs.jpg',
+    durationSec: 24, width: 720, height: 1280, bytes: 0,
+    status: 'ready', enabled: true, sort: 10, errorMessage: '', attemptCount: 1,
+    uploadAdminName: '超级管理员', publishTime: 1,
+    createTime: '2026-11-06 09:05:00', updateTime: '2026-11-06 09:05:00',
   },
 ];
 
@@ -418,6 +434,7 @@ module.exports = {
   FARMER_INCOME: FARMER_INCOME,
   FARMER_MATERIAL_LOGS: FARMER_MATERIAL_LOGS,
   EXPOSURES: EXPOSURES,
+  STORY_VIDEOS: STORY_VIDEOS,
   LEADS: LEADS,
   buildInitialOrders: buildInitialOrders,
 };

@@ -32,6 +32,12 @@ const CONFIG_FIELDS = [
   'commissionPoolRateBp', 'selfShareRateBp', 'referrerRateBp',
   'techFeeMode', 'taxRateBp', 'settleDays',
   'loveRate', 'exchangeEnabled', 'exchangeMinFen', 'exchangeMaxFen', 'noReferrerOwner',
+  // 1105 会议：签到/捐赠/提现/售后时效都进后台配置
+  'dailyStayLove', 'stayStreak7Love',
+  'donateEnabled', 'donateMinLove', 'donatePlatformBp',
+  'autoConfirmDays', 'afterSaleDays', 'loveDeductMaxBp',
+  'allowProcessedFood',
+  'boostDayFen', 'boostWeekFen', 'boostMonthFen',
 ];
 
 const DEFAULTS = {
@@ -63,6 +69,20 @@ const DEFAULTS = {
    */
   exchangeMaxFen: 0,
   noReferrerOwner: '',
+  // 1105 会议：签到 2–3 毛，按 10 爱心=1 元取 2；连签奖励同步下调
+  dailyStayLove: 2,
+  stayStreak7Love: 10,
+  donateEnabled: 1,
+  donateMinLove: 10,
+  donatePlatformBp: 2000,
+  autoConfirmDays: 15,
+  afterSaleDays: 7,
+  loveDeductMaxBp: 1000,
+  // 1105 会议：前期先做工艺品/手作，加工食品开关默认关
+  allowProcessedFood: 0,
+  boostDayFen: 1990,
+  boostWeekFen: 9900,
+  boostMonthFen: 29900,
 };
 
 function intOf(v, fallback) {
@@ -163,6 +183,52 @@ function validate(input) {
     throw bizError(40065, '比例字段应在 0–100% 之间');
   }
 
+  /* ---- 1105 会议：签到 / 捐赠 / 售后时效 ---- */
+  const dailyStayLove = intOf(src.dailyStayLove, null);
+  if (dailyStayLove !== null && (dailyStayLove < 0 || dailyStayLove > 1000)) {
+    throw bizError(40065, '每日暖心爱心值应在 0–1000 之间');
+  }
+  const stayStreak7Love = intOf(src.stayStreak7Love, null);
+  if (stayStreak7Love !== null && (stayStreak7Love < 0 || stayStreak7Love > 10000)) {
+    throw bizError(40065, '连签奖励应在 0–10000 爱心值之间');
+  }
+  const donateEnabled = intOf(src.donateEnabled, null);
+  if (donateEnabled !== null && [0, 1].indexOf(donateEnabled) === -1) {
+    throw bizError(40065, '捐赠开关只能是 0 或 1');
+  }
+  const donateMinLove = intOf(src.donateMinLove, null);
+  if (donateMinLove !== null && (donateMinLove < 0 || donateMinLove > 100000)) {
+    throw bizError(40065, '最小捐赠个数应在 0–100000 之间');
+  }
+  const donatePlatformBp = intOf(src.donatePlatformBp, null);
+  if (donatePlatformBp !== null && (donatePlatformBp < 0 || donatePlatformBp > RATE_FULL)) {
+    throw bizError(40065, '捐赠平台分成应在 0–100% 之间');
+  }
+  const autoConfirmDays = intOf(src.autoConfirmDays, null);
+  if (autoConfirmDays !== null && (autoConfirmDays < 0 || autoConfirmDays > MAX_SETTLE_DAYS)) {
+    throw bizError(40065, '自动确认天数应在 0–' + MAX_SETTLE_DAYS + ' 之间');
+  }
+  const afterSaleDays = intOf(src.afterSaleDays, null);
+  if (afterSaleDays !== null && (afterSaleDays < 0 || afterSaleDays > MAX_SETTLE_DAYS)) {
+    throw bizError(40065, '售后窗口应在 0–' + MAX_SETTLE_DAYS + ' 天之间');
+  }
+  const loveDeductMaxBp = intOf(src.loveDeductMaxBp, null);
+  if (loveDeductMaxBp !== null && (loveDeductMaxBp < 0 || loveDeductMaxBp > RATE_FULL)) {
+    throw bizError(40065, '爱心值抵扣上限应在 0–100% 之间');
+  }
+  const allowProcessedFood = intOf(src.allowProcessedFood, null);
+  if (allowProcessedFood !== null && [0, 1].indexOf(allowProcessedFood) === -1) {
+    throw bizError(40065, '加工食品开关只能是 0 或 1');
+  }
+  const boostDayFen = intOf(src.boostDayFen, null);
+  const boostWeekFen = intOf(src.boostWeekFen, null);
+  const boostMonthFen = intOf(src.boostMonthFen, null);
+  [boostDayFen, boostWeekFen, boostMonthFen].forEach(function (v) {
+    if (v !== null && (v < 0 || v > 100000000)) {
+      throw bizError(40065, '视频加热价格应在 0–100 万元之间');
+    }
+  });
+
   /*
    * 本人份额 ↔ 推荐奖励比：互补，合计必须 100%。
    *
@@ -211,6 +277,18 @@ function validate(input) {
     exchangeMinFen: exchangeMinFen,
     exchangeMaxFen: exchangeMaxFen,
     noReferrerOwner: owner,
+    dailyStayLove: dailyStayLove,
+    stayStreak7Love: stayStreak7Love,
+    donateEnabled: donateEnabled,
+    donateMinLove: donateMinLove,
+    donatePlatformBp: donatePlatformBp,
+    autoConfirmDays: autoConfirmDays,
+    afterSaleDays: afterSaleDays,
+    loveDeductMaxBp: loveDeductMaxBp,
+    allowProcessedFood: allowProcessedFood,
+    boostDayFen: boostDayFen,
+    boostWeekFen: boostWeekFen,
+    boostMonthFen: boostMonthFen,
   };
   return { level: level, scopeId: scopeId, config: config };
 }
@@ -259,9 +337,39 @@ function makeRecord(d, admin, level, scopeId, config) {
   return rec;
 }
 
+/** 保存前按“当前生效父配置 + 本次非空字段”检查跨字段约束。 */
+function assertEffectiveTiming(d, validated) {
+  const scope = {};
+  if (validated.level === 2) {
+    scope.categoryKey = validated.scopeId;
+  } else if (validated.level === 3) {
+    scope.skuId = validated.scopeId;
+    const sku = (d.skus || []).filter(function (row) {
+      return String(row.skuId) === String(validated.scopeId);
+    })[0];
+    const goods = sku ? (d.goods || []).filter(function (row) {
+      return Number(row.goodsId) === Number(sku.goodsId);
+    })[0] : null;
+    if (goods) scope.categoryKey = String(goods.categoryKey || '');
+  }
+  const effectiveConfig = Object.assign({}, effective(d, scope).config);
+  Object.keys(validated.config || {}).forEach(function (key) {
+    if (validated.config[key] !== null && validated.config[key] !== undefined) {
+      effectiveConfig[key] = validated.config[key];
+    }
+  });
+  const settleDays = Number(effectiveConfig.settleDays);
+  const afterSaleDays = Number(effectiveConfig.afterSaleDays);
+  if (Number.isFinite(settleDays) && Number.isFinite(afterSaleDays) &&
+      settleDays < afterSaleDays) {
+    throw bizError(40065, '结算天数不能小于售后窗口天数：请先调整售后窗口或结算周期');
+  }
+}
+
 /** 保存一层配置：追加新版本记录 + 审计（改前/改后并排） */
 function save(d, admin, input) {
   const v = validate(input);
+  assertEffectiveTiming(d, v);
   const prev = latestOf(d, v.level, v.scopeId);
   const rec = makeRecord(d, admin, v.level, v.scopeId, v.config);
   adminRules.writeOperationLog(
@@ -446,6 +554,10 @@ function effective(d, opts) {
     // 那会让 splitOf 算出负佣金、账目倒挂 —— 宁可本人份额为 0，也不能给出负数
     merged.selfShareRateBp = Math.max(0, RATE_FULL - Number(refBp));
   }
+
+  // 历史脏配置也不能让结算早于售后窗口结束。
+  const afterSaleDays = Math.max(0, Number(merged.afterSaleDays || 0));
+  if (Number(merged.settleDays || 0) < afterSaleDays) merged.settleDays = afterSaleDays;
 
   return { sourceLevel: sourceLevel, chain: chain, config: merged };
 }

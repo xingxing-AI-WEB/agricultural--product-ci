@@ -22,6 +22,10 @@ process.env.DB_DRIVER = 'json'; // 本套件用文件存储保持自洽（MySQL 
 process.env.XZ_JWT_SECRET = 'admin-smoke-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
+// 测试夹具使用固定假 code，必须隔离真实微信凭据；否则会请求 code2session 并得到 40029。
+process.env.WX_APPID = '';
+process.env.WX_SECRET = '';
+process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
 
 const server = require(path.join(__dirname, '..', 'src', 'app.js'));
 
@@ -124,10 +128,23 @@ async function login(account) {
     const auditorLogin = await login('auditor');
     const auditorToken = auditorLogin.token;
     ok('农户审核员登录（角色 ' + auditorLogin.roleCodes.join('/') + '）');
+    const auditorCreate = await api('POST', '/api/admin/farmer/create', {
+      name: '越权建档测试', contactName: '测试', phone: '13800009998',
+    }, auditorToken);
+    assert.strictEqual(auditorCreate.code, 40302, '审核员不能代建商家');
+    const auditorReset = await api('POST', '/api/admin/farmer/enroll-reset', {
+      farmerId: 1, clearOwner: 1,
+    }, auditorToken);
+    assert.strictEqual(auditorReset.code, 40302, '审核员不能解绑商家入驻人');
+    ok('只读审核员不能代建商家或重置入驻码');
 
     const noPerm = await api('GET', '/api/admin/settlement/list', null, operatorToken, { pageNum: 1 });
     assert.strictEqual(noPerm.code, 40302, '运营专员访问结算管理应 403');
     ok('越权访问结算管理 → 403（服务端权限二次校验）');
+
+    const noRoleRead = await api('GET', '/api/admin/system/role/list', null, operatorToken);
+    assert.strictEqual(noRoleRead.code, 40302, '运营专员读取角色管理应 403');
+    ok('越权读取角色管理 → 403（只读接口同样校验权限）');
 
     const noAudit = await api('POST', '/api/admin/farmer/audit', { farmerId: 1, result: 1 }, operatorToken);
     assert.strictEqual(noAudit.code, 40302, '运营专员无审核权限');
@@ -166,8 +183,8 @@ async function login(account) {
     console.log('③ 商品管理');
 
     const cats = await call('GET', '/api/admin/goods/categories', null, superToken);
-    assert.strictEqual(cats.length, 7);
-    ok('分类字典 7 类');
+    assert.strictEqual(cats.length, 16);
+    ok('分类字典 16 个叶子分类（按商品性质拆分）');
 
     const templates = await call('GET', '/api/admin/goods/spec-templates', null, superToken);
     assert.ok(templates.length >= 1 && templates[0].values.length > 0, '规格模板应含候选值');
@@ -176,7 +193,8 @@ async function login(account) {
     const goodsList = await call('GET', '/api/admin/goods/list', null, superToken, { pageNum: 1, pageSize: 10 });
     goodsList.list.forEach(function (g) {
       hasFields(g, ['id', 'name', 'categoryKey', 'categoryName', 'farmerId', 'farmerName', 'priceFen',
-        'stock', 'status', 'image', 'isCharity', 'isHandmade', 'sales'], 'GoodsListItem');
+        'stock', 'status', 'image', 'isCharity', 'isHandmade', 'goodsType', 'licenseType', 'licenseUrl',
+        'videoUrl', 'sales'], 'GoodsListItem');
     });
     ok('商品列表 ' + goodsList.total + ' 条（GoodsListItem 13 个字段齐备）');
 
@@ -184,10 +202,28 @@ async function login(account) {
     assert.ok(filtered.list.every(function (g) { return g.categoryKey === 'veg' && g.status === 1; }), '筛选应生效');
     ok('商品筛选（分类 + 状态）生效，' + filtered.total + ' 条');
 
+    const freightOptions = await call('GET', '/api/admin/freight-template/options', null, superToken);
+    assert.strictEqual(freightOptions.defaults.regionRules.length, 2);
+    assert.ok(freightOptions.defaults.remoteProvinces.indexOf('新疆') > -1);
+    assert.strictEqual(freightOptions.defaults.baseFeeFen, 300);
+    ok('运费模板新建默认值由服务端统一提供');
+
     const gDetail = await call('GET', '/api/admin/goods/detail', null, superToken, { goodsId: 1 });
     hasFields(gDetail, ['skus', 'swiper', 'description', 'specs'], 'GoodsDetail');
     hasFields(gDetail.skus[0], ['skuId', 'spec', 'priceFen', 'stock', 'image'], 'SkuItem');
     ok('商品详情（含 skus/swiper/description/specs）');
+
+    const missingName = await api('POST', '/api/admin/goods/save', {
+      categoryKey: 'veg', farmerName: '王阿姨蔬菜基地', priceFen: 990, stock: 10, specs: ['默认'],
+    }, superToken);
+    assert.strictEqual(missingName.code, 40030);
+    assert.ok(String(missingName.message).indexOf('商品名称') > -1);
+    const missingPrice = await api('POST', '/api/admin/goods/save', {
+      name: '缺价格商品', categoryKey: 'veg', farmerName: '王阿姨蔬菜基地', stock: 10, specs: ['默认'],
+    }, superToken);
+    assert.strictEqual(missingPrice.code, 40030);
+    assert.ok(String(missingPrice.message).indexOf('商品价格') > -1);
+    ok('商品保存服务端校验名称和价格，不能落未命名/0 元商品');
 
     const created = await call('POST', '/api/admin/goods/save', {
       name: '契约测试黄瓜 2斤装', categoryKey: 'veg', farmerName: '王阿姨蔬菜基地',
@@ -195,6 +231,23 @@ async function login(account) {
     }, superToken);
     assert.strictEqual(created.status, 0, '新增商品默认下架');
     ok('新增商品成功（id=' + created.id + '，默认下架待上架）');
+
+    // 商品性质：工艺品免资质可建；加工食品默认开关关闭时被拦
+    const craft = await call('POST', '/api/admin/goods/save', {
+      name: '契约测试手串', categoryKey: 'hand', farmerName: '张大姐竹编工坊',
+      priceFen: 1990, stock: 20, goodsType: 3, specs: ['默认'],
+    }, superToken);
+    assert.strictEqual(Number(craft.goodsType), 3, '工艺品应保存 goodsType=3');
+    ok('工艺品商品可建（免资质，goodsType=3）');
+
+    const processed = await api('POST', '/api/admin/goods/save', {
+      name: '契约测试咸鸭蛋', categoryKey: 'dry', farmerName: '孙叔山货坊',
+      priceFen: 1590, stock: 20, goodsType: 2, specs: ['默认'],
+      licenseType: 'coop_certificate', licenseUrl: '/uploads/x.jpg', licenseIssuer: '测试合作社',
+    }, superToken);
+    assert.notStrictEqual(processed.code, 0, '加工食品开关关闭时应被拦');
+    assert.ok(processed.message.indexOf('加工食品') > -1, '提示应指向加工食品未开放');
+    ok('加工食品开关关闭时被拦：' + processed.message);
 
     const onShelf = await call('POST', '/api/admin/goods/status', { goodsId: created.id, status: 1 }, superToken);
     assert.strictEqual(onShelf.status, 1);
@@ -267,8 +320,8 @@ async function login(account) {
 
     const farmerList = await call('GET', '/api/admin/farmer/list', null, superToken, { pageNum: 1, pageSize: 20 });
     farmerList.list.forEach(function (f) {
-      hasFields(f, ['id', 'name', 'region', 'disabilityType', 'manageType', 'goodsCount', 'incomeFen',
-        'certStatus', 'submitTime', 'auditTime', 'auditReason'], 'FarmerListItem');
+      hasFields(f, ['id', 'name', 'region', 'disabilityType', 'disabilityLevel', 'disabilityText',
+        'manageType', 'goodsCount', 'incomeFen', 'certStatus', 'submitTime', 'auditTime', 'auditReason'], 'FarmerListItem');
       assert.strictEqual(f.phone, undefined, '列表不得下发手机号');
     });
     ok('农户列表 ' + farmerList.total + ' 条（脱敏：无手机号 / 无证件号）');
@@ -279,9 +332,10 @@ async function login(account) {
     await call('POST', '/api/mp/farmer/cert/submit', {
       name: '李大哥家庭农场', contactName: '李建国', phone: '13877218899',
       region: ['湖南省', '湘西州', '十八洞村'], regionText: '湖南省 湘西州 十八洞村',
-      disabilityType: '肢体残疾', manageType: '种植',
+      disabilityType: '肢体残疾', disabilityLevel: 2,
       materials: [
-        { type: 'id_card', name: '身份证正面.jpg' },
+        { type: 'id_card_front', name: '身份证正面.jpg' },
+        { type: 'id_card_back', name: '身份证反面.jpg' },
         { type: 'disability_card', name: '残疾人证.jpg' },
         { type: 'food_license', name: '食品经营许可证.jpg' },
       ],
@@ -293,13 +347,13 @@ async function login(account) {
 
     const auditFarmerId = pendingList.list[0].id;
     const fDetail = await call('GET', '/api/admin/farmer/detail', null, auditorToken, { farmerId: auditFarmerId });
-    hasFields(fDetail, ['id', 'name', 'region', 'disabilityType', 'manageType', 'goodsCount', 'incomeFen',
-      'certStatus', 'submitTime', 'auditTime', 'auditReason', 'phone', 'materialDeleted', 'materialCount',
-      'goods', 'incomeList'], 'FarmerDetail');
-    assert.strictEqual(fDetail.materialCount, 3, '审核员应看到 3 份材料');
-    ok('审核员查看农户详情（材料 3 份，含在用商品 ' + fDetail.goods.length + ' 个）');
+    hasFields(fDetail, ['id', 'name', 'region', 'disabilityType', 'disabilityLevel', 'disabilityText',
+      'manageType', 'goodsCount', 'incomeFen', 'certStatus', 'submitTime', 'auditTime', 'auditReason',
+      'phone', 'materialDeleted', 'materialCount', 'materialTypes', 'goods', 'incomeList'], 'FarmerDetail');
+    assert.strictEqual(fDetail.materialCount, 4, '审核员应看到 4 份材料');
+    ok('审核员查看农户详情（材料 4 份，含在用商品 ' + fDetail.goods.length + ' 个）');
 
-    const material = await call('GET', '/api/admin/farmer/material', null, auditorToken, { farmerId: auditFarmerId, type: 'id_card' });
+    const material = await call('GET', '/api/admin/farmer/material', null, auditorToken, { farmerId: auditFarmerId, type: 'id_card_front' });
     hasFields(material, ['type', 'name', 'url'], 'material');
     ok('查看认证材料原图（敏感操作，已留痕）');
 
@@ -312,12 +366,13 @@ async function login(account) {
 
     const auditResult = await call('POST', '/api/admin/farmer/audit', { farmerId: auditFarmerId, result: 1 }, auditorToken);
     assert.strictEqual(auditResult.certStatus, 1);
+    assert.ok(auditResult.shopId > 0, '审核通过应自动建店并返回 shopId');
     const mpCert = await call('GET', '/api/mp/farmer/cert', null, mpToken);
     assert.strictEqual(mpCert.certStatus, 1, '小程序端应同步为已认证');
     assert.strictEqual(mpCert.materialDeleted, true, '证件材料应删除');
     ok('审核通过 → 小程序端同步「已认证」且证件材料删除');
 
-    const afterAuditMaterial = await api('GET', '/api/admin/farmer/material', null, auditorToken, { farmerId: auditFarmerId, type: 'id_card' });
+    const afterAuditMaterial = await api('GET', '/api/admin/farmer/material', null, auditorToken, { farmerId: auditFarmerId, type: 'id_card_front' });
     assert.notStrictEqual(afterAuditMaterial.code, 0, '材料删除后不应还可下载');
     ok('材料删除后下载被拒：' + afterAuditMaterial.message);
 
@@ -406,48 +461,40 @@ async function login(account) {
     console.log('⑧ 结算管理');
 
     const settlementList = await call('GET', '/api/admin/settlement/list', null, superToken, { pageNum: 1, pageSize: 10 });
-    hasFields(settlementList.list[0], ['settlementNo', 'farmerId', 'farmerName', 'periodStart', 'periodEnd',
-      'orderCount', 'incomeFen', 'deductDebtFen', 'actualFen', 'status', 'voucherUrl', 'remark', 'settleTime', 'createTime'], 'SettlementItem');
-    ok('结算单 ' + settlementList.total + ' 条');
+    hasFields(settlementList, ['list', 'total', 'summary'], 'MerchantSettlementPage');
+    hasFields(settlementList.summary, ['pendingCount', 'pendingFen', 'paidCount', 'paidFen', 'reversalFen'],
+      'MerchantSettlementSummary');
+    if (settlementList.list[0]) {
+      hasFields(settlementList.list[0], ['settlementNo', 'shopId', 'shopName', 'orderNo', 'gmvFen',
+        'feeFen', 'actualFen', 'status', 'statusText', 'sourceType', 'canHandle'], 'MerchantSettlementItem');
+    }
+    ok('商家结算主账 ' + settlementList.total + ' 条（分页与汇总同口径）');
 
-    const stDetail = await call('GET', '/api/admin/settlement/detail', null, superToken, {
-      settlementNo: settlementList.list[0].settlementNo,
+    const legacyList = await call('GET', '/api/admin/settlement/legacy/list', null, superToken,
+      { pageNum: 1, pageSize: 10 });
+    assert.strictEqual(legacyList.readOnly, true);
+    hasFields(legacyList.list[0], ['settlementNo', 'farmerId', 'farmerName', 'periodStart', 'periodEnd',
+      'orderCount', 'incomeFen', 'deductDebtFen', 'actualFen', 'status', 'voucherUrl', 'remark',
+      'settleTime', 'createTime'], 'LegacySettlementItem');
+    const legacyDetail = await call('GET', '/api/admin/settlement/legacy/detail', null, superToken, {
+      settlementNo: legacyList.list[0].settlementNo,
     });
-    hasFields(stDetail, ['items', 'debts'], 'SettlementDetail');
-    ok('结算单详情（明细 ' + stDetail.items.length + ' 条 / 抵扣欠款 ' + stDetail.debts.length + ' 条）');
+    assert.strictEqual(legacyDetail.readOnly, true);
+    hasFields(legacyDetail, ['items'], 'LegacySettlementDetail');
+    ok('历史农户结算只读保留（' + legacyList.total + ' 条）');
 
     const debtBefore = await call('GET', '/api/admin/settlement/debt/list', null, superToken, { pageNum: 1, pageSize: 20 });
     hasFields(debtBefore.list[0], ['id', 'farmerId', 'farmerName', 'orderNo', 'refundNo', 'amountFen', 'status',
       'deductSettlementNo', 'createTime'], 'DebtItem');
-    const pendingDebt = debtBefore.list.filter(function (d) { return d.status === 0; }).length;
-    const generated = await call('POST', '/api/admin/settlement/generate', {}, superToken);
-    assert.strictEqual(typeof generated.deductedFen, 'number');
-    const debtAfter = await call('GET', '/api/admin/settlement/debt/list', null, superToken, { pageNum: 1, pageSize: 20 });
-    assert.strictEqual(debtAfter.list.filter(function (d) { return d.status === 0; }).length, 0, '生成结算单后待抵扣欠款应清零');
-    ok('生成结算单并批量抵扣欠款 ' + (generated.deductedFen / 100).toFixed(2) + ' 元（待抵扣 ' + pendingDebt + ' → 0）');
-
-    const toConfirm = debtAfter.list.filter(function (d) { return d.status === 1; })[0];
-    if (toConfirm) {
-      assert.ok(toConfirm.deductSettlementNo, '抵扣后应写入结算单号');
-      ok('欠款抵扣后回写结算单号 ' + toConfirm.deductSettlementNo);
-    }
-
-    // 挑未结算的那张来确认：种子首批 JS20260910001 本身就是已结算，拿它确认会被
-    // 状态守卫（40906 防重复打款）拦下，那是守卫在正常工作，不是接口坏了
-    const openSt = settlementList.list.filter(function (s) { return s.status < 3; })[0];
-    assert.ok(openSt, '应有可确认的结算单');
-    const confirmed = await call('POST', '/api/admin/settlement/confirm', {
-      settlementNo: openSt.settlementNo, status: 3, remark: '契约测试打款',
-    }, superToken);
-    assert.strictEqual(confirmed.status, 3);
-    const dupConfirm = await api('POST', '/api/admin/settlement/confirm',
-      { settlementNo: openSt.settlementNo, status: 3 }, superToken);
-    assert.strictEqual(dupConfirm.code, 40906, '重复确认应被状态守卫拦下');
-    ok('标记已结算成功（结算时间 ' + confirmed.settleTime + '），重复确认被 40906 拦住（防重复打款）');
+    const obsoleteGenerate = await api('POST', '/api/admin/settlement/generate', {}, superToken);
+    assert.strictEqual(obsoleteGenerate.code, 40011, '旧结算生成接口应停用');
+    ok('旧结算生成已停用；欠款改在商家结算确认应付时抵扣');
 
     const stExport = await call('GET', '/api/admin/settlement/export', null, superToken);
     hasFields(stExport, ['filename', 'header', 'rows'], 'ExportPayload');
-    ok('导出结算单 ' + stExport.rows.length + ' 行');
+    const legacyExport = await call('GET', '/api/admin/settlement/legacy/export', null, superToken);
+    hasFields(legacyExport, ['filename', 'header', 'rows'], 'LegacyExportPayload');
+    ok('导出商家结算 ' + stExport.rows.length + ' 行 / 历史结算 ' + legacyExport.rows.length + ' 行');
 
     console.log('========================================================');
     console.log('⑨ 消息中心 / 角色 / 账号 / 审计');
@@ -507,6 +554,26 @@ async function login(account) {
     assert.ok(newAdmin.id && newAdmin.mfaEnabled === false);
     assert.strictEqual(newAdmin.password, undefined, '接口不得回传密码明文/哈希');
     ok('新增账号成功（' + newAdmin.account + '，密码已哈希入库，MFA ' + newAdmin.mfaEnabled + '）');
+
+    const shopPage = await call('GET', '/api/admin/shop/list', null, superToken, {
+      pageNum: 1, pageSize: 1, status: 0,
+    });
+    assert.ok(shopPage.list[0], '应有待审核门店供审核流程自测');
+    const rejectedShop = await call('POST', '/api/admin/shop/audit', {
+      shopId: shopPage.list[0].shopId, result: 2, reason: '门店资料不完整',
+    }, superToken);
+    assert.strictEqual(rejectedShop.status, 2);
+    const rejectedShopDetail = await call('GET', '/api/admin/shop/detail', null, superToken, {
+      shopId: shopPage.list[0].shopId,
+    });
+    hasFields(rejectedShopDetail, ['auditReason', 'auditTime'], 'ShopDetail');
+    assert.strictEqual(rejectedShopDetail.auditReason, '门店资料不完整');
+    const resubmittedShop = await call('POST', '/api/admin/shop/resubmit', {
+      shopId: shopPage.list[0].shopId,
+    }, superToken);
+    assert.strictEqual(resubmittedShop.status, 0);
+    assert.strictEqual(resubmittedShop.auditReason, '');
+    ok('门店驳回详情返回原因/时间，重新提交后回到待审核');
 
     const opLogs = await call('GET', '/api/admin/audit/operation/list', null, superToken, { pageNum: 1, pageSize: 20 });
     hasFields(opLogs.list[0], ['id', 'adminId', 'adminName', 'module', 'action', 'targetId', 'targetDesc',

@@ -12,26 +12,6 @@ const track = require('../../utils/track');
 /** 农户侧功能入口（认证未通过时仅开放认证相关入口） */
 const ENTRIES = [
   {
-    key: 'income',
-    name: '收益账单',
-    desc: '只读明细 · 次日人工打款',
-    icon: 'wallet',
-    bg: '#DDE9DA',
-    color: 'green',
-    url: '/pages/farmer-income/index',
-  },
-  {
-    key: 'exposure',
-    name: '曝光位推广',
-    desc: '买故事流推荐位 · 按天/周/月',
-    // 这里填的是「图标基名」，wxml 会拼成 ic-{icon}-{color}；
-    // 原来写成 'star-gold' + color 'gold' → ic-star-gold-gold，图标整块渲染成空白。
-    icon: 'star',
-    bg: '#F8EBCB',
-    color: 'gold',
-    url: '/pages/exposure-buy/index',
-  },
-  {
     key: 'material',
     name: '材料访问记录',
     desc: '谁在何时查看了我的认证材料',
@@ -98,6 +78,7 @@ Page({
     certified: false,
     timeline: [],
     certStatus: -1,
+    merchantAvailable: false,
   },
 
   onLoad: function () {
@@ -122,9 +103,13 @@ Page({
 
   load: function () {
     const self = this;
-    return api
-      .getFarmerCenter()
-      .then(function (c) {
+    return Promise.all([
+      api.getFarmerCenter(),
+      api.getMerchantContext().catch(function () { return null; }),
+    ])
+      .then(function (res) {
+        const c = res[0];
+        const merchant = res[1];
         const stat = c.stat || {};
         self.setData({
           center: c,
@@ -139,6 +124,7 @@ Page({
           careReceivedText: String(stat.careReceived || 0),
           // 关爱隐私开关（缺省开）：被关爱者可以关掉「谁关爱了我」的头像展示
           careListVisible: c.careListVisible !== false,
+          merchantAvailable: !!(merchant && merchant.canSwitch),
           loading: false,
           failed: false,
         });
@@ -207,6 +193,11 @@ Page({
     const item = e.currentTarget.dataset.item;
     track.track('farmer_function_click', { function: item.key }, 'farmer-center');
     wx.navigateTo({ url: item.url });
+  },
+
+  onMerchantTap: function () {
+    track.track('farmer_switch_merchant', { from: 'farmer_center' }, 'farmer-center');
+    wx.navigateTo({ url: '/pages/merchant/workbench/index' });
   },
 
   onRetry: function () {

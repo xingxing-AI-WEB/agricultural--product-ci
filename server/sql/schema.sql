@@ -20,18 +20,100 @@ CREATE TABLE IF NOT EXISTS `categories` (
   `category_key` VARCHAR(32) NOT NULL COMMENT '一级分类 key',
   `name`         VARCHAR(64) NOT NULL,
   `hero_image`   VARCHAR(512) NOT NULL DEFAULT '',
+  `parent_key`   VARCHAR(32) NOT NULL DEFAULT '',
+  `nature_code`  VARCHAR(32) NOT NULL DEFAULT '',
+  `level`        TINYINT NOT NULL DEFAULT 1,
+  `selectable`   TINYINT NOT NULL DEFAULT 1,
+  `qualification_policy_code` VARCHAR(64) NOT NULL DEFAULT '',
+  `status`       TINYINT NOT NULL DEFAULT 1,
   `sort`         INT NOT NULL DEFAULT 0,
   PRIMARY KEY (`category_key`)
-) ENGINE=InnoDB COMMENT='商品一级分类（7 类，不做二级）';
+) ENGINE=InnoDB COMMENT='商品分类树（按商品性质强联动）';
+
+CREATE TABLE IF NOT EXISTS `farmer_qualifications` (
+  `qualification_id` INT NOT NULL,
+  `farmer_id` INT NOT NULL,
+  `type_code` VARCHAR(64) NOT NULL DEFAULT '',
+  `certificate_no` VARCHAR(64) NOT NULL DEFAULT '',
+  `issuer` VARCHAR(128) NOT NULL DEFAULT '',
+  `valid_from` VARCHAR(10) NOT NULL DEFAULT '',
+  `valid_to` VARCHAR(10) NOT NULL DEFAULT '',
+  `file_name` VARCHAR(128) NOT NULL DEFAULT '',
+  `file_url` VARCHAR(512) NOT NULL DEFAULT '',
+  `status` VARCHAR(24) NOT NULL DEFAULT 'pending',
+  `source` VARCHAR(24) NOT NULL DEFAULT 'goods',
+  `reviewed_by` INT NOT NULL DEFAULT 0,
+  `review_time` VARCHAR(32) NOT NULL DEFAULT '',
+  `create_time` VARCHAR(32) NOT NULL DEFAULT '',
+  `update_time` VARCHAR(32) NOT NULL DEFAULT '',
+  PRIMARY KEY (`qualification_id`),
+  KEY `idx_farmer_status` (`farmer_id`, `status`, `valid_to`)
+) ENGINE=InnoDB COMMENT='farmer reusable qualifications';
+
+CREATE TABLE IF NOT EXISTS `farmer_stores` (
+  `store_id` INT NOT NULL,
+  `farmer_id` INT NOT NULL,
+  `store_name` VARCHAR(64) NOT NULL,
+  `logo` VARCHAR(512) NOT NULL DEFAULT '',
+  `intro` VARCHAR(500) NOT NULL DEFAULT '',
+  `dispatch_contact_name` VARCHAR(64) NOT NULL DEFAULT '',
+  `dispatch_phone` VARCHAR(20) NOT NULL DEFAULT '',
+  `dispatch_region` VARCHAR(128) NOT NULL DEFAULT '',
+  `dispatch_address` VARCHAR(255) NOT NULL DEFAULT '',
+  `status` VARCHAR(24) NOT NULL DEFAULT 'active',
+  `onboard_time` VARCHAR(32) NOT NULL DEFAULT '',
+  `create_time` VARCHAR(32) NOT NULL DEFAULT '',
+  `update_time` VARCHAR(32) NOT NULL DEFAULT '',
+  PRIMARY KEY (`store_id`),
+  UNIQUE KEY `uk_farmer_store` (`farmer_id`)
+) ENGINE=InnoDB COMMENT='farmer online stores';
+
+CREATE TABLE IF NOT EXISTS `pickup_points` (
+  `pickup_point_id` INT NOT NULL,
+  `store_id` INT NOT NULL,
+  `farmer_id` INT NOT NULL,
+  `legacy_shop_id` INT NOT NULL DEFAULT 0,
+  `name` VARCHAR(64) NOT NULL,
+  `point_type` VARCHAR(24) NOT NULL DEFAULT 'pickup',
+  `contact_name` VARCHAR(64) NOT NULL DEFAULT '',
+  `contact_phone` VARCHAR(20) NOT NULL DEFAULT '',
+  `province` VARCHAR(32) NOT NULL DEFAULT '',
+  `city` VARCHAR(32) NOT NULL DEFAULT '',
+  `district` VARCHAR(32) NOT NULL DEFAULT '',
+  `address` VARCHAR(255) NOT NULL DEFAULT '',
+  `lng` DECIMAL(10,7) NOT NULL DEFAULT 0,
+  `lat` DECIMAL(10,7) NOT NULL DEFAULT 0,
+  `geo_hash` VARCHAR(16) NOT NULL DEFAULT '',
+  `business_hours` VARCHAR(128) NOT NULL DEFAULT '',
+  `pickup_enabled` TINYINT NOT NULL DEFAULT 0,
+  `status` VARCHAR(24) NOT NULL DEFAULT 'active',
+  `audit_status` VARCHAR(24) NOT NULL DEFAULT 'approved',
+  `audit_reason` VARCHAR(255) NOT NULL DEFAULT '',
+  `create_time` VARCHAR(32) NOT NULL DEFAULT '',
+  `update_time` VARCHAR(32) NOT NULL DEFAULT '',
+  PRIMARY KEY (`pickup_point_id`),
+  KEY `idx_store` (`store_id`),
+  KEY `idx_farmer` (`farmer_id`)
+) ENGINE=InnoDB COMMENT='pickup and dispatch points';
 
 CREATE TABLE IF NOT EXISTS `farmers` (
   `farmer_id`           INT NOT NULL COMMENT '农户 ID',
+  `merchant_key`        VARCHAR(64) NULL DEFAULT NULL COMMENT '真实数据导入稳定键，用于幂等重跑',
+  /*
+   * 申请人 / 认领人（mp_users.user_id）。2026-11-06 多租户改造：
+   * 自助申请按 user_id 唯一绑定；运营代建时先为 NULL，商家输码认领后回填。
+   * 多个 NULL 不参与唯一约束，所以用可空唯一键而不是 NOT NULL DEFAULT 0。
+   */
+  `user_id`             INT NULL DEFAULT NULL COMMENT '小程序申请人/认领人，NULL=未认领',
   `name`                VARCHAR(128) NOT NULL,
+  `contact_name`        VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '联系人姓名',
   `region`              VARCHAR(64)  NOT NULL DEFAULT '',
+  `region_json`         JSON NULL COMMENT '省/市/区数组（小程序地区 picker 回填）',
   `village`             VARCHAR(64)  NOT NULL DEFAULT '',
   `region_full`         VARCHAR(128) NOT NULL DEFAULT '' COMMENT '省·市·村（C 端只展示到这一级）',
   `disability_type`     VARCHAR(32)  NOT NULL DEFAULT '',
-  `business_type`       VARCHAR(32)  NOT NULL DEFAULT '',
+  `disability_level`    TINYINT NOT NULL DEFAULT 0 COMMENT '残疾等级 1-4，0=未填',
+  `business_type`       VARCHAR(32)  NOT NULL DEFAULT '' COMMENT '经营类型（2026-11-06 删除，保留列兼容历史）',
   `cert_status`         TINYINT NOT NULL DEFAULT 0 COMMENT '0 待审核 / 1 已认证 / 2 已驳回',
   `income_total`        BIGINT  NOT NULL DEFAULT 0 COMMENT '累计增收（分）',
   -- 敏感字段：仅服务端留存，C 端接口一律不下发（合规红线）
@@ -39,13 +121,14 @@ CREATE TABLE IF NOT EXISTS `farmers` (
   `id_card_no`          VARCHAR(32)  NOT NULL DEFAULT '',
   `disability_card_no`  VARCHAR(32)  NOT NULL DEFAULT '',
   `story`               TEXT NULL COMMENT '农户故事（取得书面授权后发布）',
-  -- 故事流视频通道（原型 v2 分镜）：客户给了竖版视频直接填这里，
-  -- 小程序端由 config.STORY_VIDEO.enabled 决定是否启用；没有视频时全为空，
-  -- 接口如实下发空值 / 0，前端走「商品主图 + 字幕」老分支（绝不伪造占位视频）
-  `video_url`           VARCHAR(512) NOT NULL DEFAULT '' COMMENT '竖版故事视频地址（mp4，建议 9:16）',
-  `video_poster`        VARCHAR(512) NOT NULL DEFAULT '' COMMENT '视频封面；留空时前端用商品主图兜底',
-  `video_duration_sec`  INT NOT NULL DEFAULT 0 COMMENT '视频时长（秒），0 = 未知',
+  -- 旧单条视频字段仅兼容历史数据；新首页只读取 story_videos。
+  `video_url`           VARCHAR(512) NOT NULL DEFAULT '' COMMENT '旧单条视频地址（兼容）',
+  `video_poster`        VARCHAR(512) NOT NULL DEFAULT '' COMMENT '旧视频封面（兼容）',
+  `video_duration_sec`  INT NOT NULL DEFAULT 0 COMMENT '旧视频时长（兼容）',
+  `enroll_code`         VARCHAR(16) NOT NULL DEFAULT '' COMMENT '一次性 6 位商家认领码；使用后清空',
   PRIMARY KEY (`farmer_id`),
+  UNIQUE KEY `uk_user` (`user_id`) COMMENT '一个微信号只能绑定一位农户；NULL 不参与唯一',
+  UNIQUE KEY `uk_merchant_key` (`merchant_key`) COMMENT 'NULL 不参与唯一约束',
   KEY `idx_cert_status` (`cert_status`)
 ) ENGINE=InnoDB COMMENT='残疾人农户档案';
 
@@ -65,10 +148,24 @@ CREATE TABLE IF NOT EXISTS `goods` (
   `specs`         JSON NULL COMMENT '规格名数组（同规格同价，Q3）',
   `is_charity`    TINYINT NOT NULL DEFAULT 1,
   `is_handmade`   TINYINT NOT NULL DEFAULT 0,
+  `goods_type`    TINYINT NOT NULL DEFAULT 1 COMMENT '1 生鲜/初级、2 加工食品、3 工艺品',
+  `license_type`  VARCHAR(32) NOT NULL DEFAULT '' COMMENT 'food_production/business_license/coop_certificate/village_proof/gov_recommend',
+  `license_url`   VARCHAR(512) NOT NULL DEFAULT '' COMMENT '资质图片',
+  `license_issuer` VARCHAR(128) NOT NULL DEFAULT '' COMMENT '出具主体（合作社/村委会/政府部门）',
+  `video_url`     VARCHAR(512) NOT NULL DEFAULT '' COMMENT '商品视频',
+  `video_poster`  VARCHAR(512) NOT NULL DEFAULT '' COMMENT '视频封面',
+  `primary_video_id` INT NOT NULL DEFAULT 0 COMMENT 'story_videos primary relation',
   `sold_count`    INT NOT NULL DEFAULT 0,
   `stock`         INT NOT NULL DEFAULT 0,
   `weight_g`      INT NOT NULL DEFAULT 0 COMMENT '单件重量（克），0=不计重',
-  `status`        TINYINT NOT NULL DEFAULT 1 COMMENT '1 上架 / 0 下架',
+  `status`        TINYINT NOT NULL DEFAULT 1 COMMENT '1 上架 / 0 商家下架 / 2 平台强制下架',
+  `offline_reason` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '平台强制下架原因',
+  `offline_suggestion` VARCHAR(500) NOT NULL DEFAULT '' COMMENT '平台整改建议',
+  `offline_by_admin_id` INT NOT NULL DEFAULT 0,
+  `offline_by_name` VARCHAR(64) NOT NULL DEFAULT '',
+  `offline_time` VARCHAR(32) NOT NULL DEFAULT '',
+  `review_status` VARCHAR(32) NOT NULL DEFAULT '' COMMENT 'pending=商家已修改待平台复核',
+  `review_submit_time` VARCHAR(32) NOT NULL DEFAULT '',
   `sort`          INT NOT NULL DEFAULT 0,
   `description`   TEXT NULL,
   -- v0.4 社区电商转型：挂门店 + LBS 粗筛 + 履约方式
@@ -160,6 +257,11 @@ CREATE TABLE IF NOT EXISTS `orders` (
   `total_amount`     BIGINT NOT NULL DEFAULT 0 COMMENT '商品总额（分）',
   `freight_amount`   BIGINT NOT NULL DEFAULT 0 COMMENT '运费（分）',
   `pay_amount`       BIGINT NOT NULL DEFAULT 0 COMMENT '实付（分）',
+  `payment_mode`     VARCHAR(16) NOT NULL DEFAULT '' COMMENT 'mock/wechat',
+  `payment_status`   VARCHAR(24) NOT NULL DEFAULT 'unpaid' COMMENT 'unpaid/pending/paid/refunding/refunded/closed',
+  `out_trade_no`     VARCHAR(32) NOT NULL DEFAULT '' COMMENT '最近一次支付尝试的商户订单号',
+  `transaction_id`   VARCHAR(64) NOT NULL DEFAULT '' COMMENT '微信支付订单号',
+  `prepay_id`        VARCHAR(64) NOT NULL DEFAULT '' COMMENT '小程序支付预支付标识',
   `remark`           VARCHAR(255) NOT NULL DEFAULT '',
   `receiver_name`    VARCHAR(64) NOT NULL DEFAULT '',
   `receiver_phone`   VARCHAR(20) NOT NULL DEFAULT '',
@@ -183,6 +285,7 @@ CREATE TABLE IF NOT EXISTS `orders` (
   `discount_fen`         BIGINT NOT NULL DEFAULT 0 COMMENT '平台优惠（券/活动），本期恒 0',
   `deduct_fen`           BIGINT NOT NULL DEFAULT 0 COMMENT '自购抵扣（佣金池抵扣，只抵货款不抵运费）',
   `discount_detail`      JSON NULL COMMENT '金额构成明细：{lines:[{skuId,qty,amountFen,rateBp,deductFen}]}',
+  `freight_detail`       JSON NULL COMMENT '运费快照：区域、计费重量、首重续重、包邮',
   PRIMARY KEY (`order_no`),
   KEY `idx_user_status` (`user_id`, `status`),
   KEY `idx_create_time` (`create_time`),
@@ -211,6 +314,128 @@ CREATE TABLE IF NOT EXISTS `order_items` (
   CONSTRAINT `fk_item_order` FOREIGN KEY (`order_no`) REFERENCES `orders` (`order_no`) ON DELETE CASCADE
 ) ENGINE=InnoDB COMMENT='订单明细（含农户收益分摊）';
 
+-- ---------------------------------------------------------------- 故事视频（2026-11-06）
+CREATE TABLE IF NOT EXISTS `story_videos` (
+  `story_video_id` INT NOT NULL,
+  `farmer_id` INT NOT NULL,
+  `shop_id` INT NOT NULL DEFAULT 0,
+  `goods_id` INT NOT NULL,
+  `primary_goods_id` INT NOT NULL DEFAULT 0,
+  `scope_type` VARCHAR(24) NOT NULL DEFAULT 'farmer_story',
+  `display_name` VARCHAR(128) NOT NULL DEFAULT '',
+  `title` VARCHAR(128) NOT NULL DEFAULT '',
+  `description` VARCHAR(500) NOT NULL DEFAULT '',
+  `source_name` VARCHAR(255) NOT NULL DEFAULT '',
+  `source_url` VARCHAR(512) NOT NULL DEFAULT '',
+  `video_url` VARCHAR(512) NOT NULL DEFAULT '',
+  `poster_url` VARCHAR(512) NOT NULL DEFAULT '',
+  `duration_sec` INT NOT NULL DEFAULT 0,
+  `width` INT NOT NULL DEFAULT 0,
+  `height` INT NOT NULL DEFAULT 0,
+  `bytes` BIGINT NOT NULL DEFAULT 0,
+  `status` VARCHAR(24) NOT NULL DEFAULT 'uploaded' COMMENT 'uploaded/queued/processing/ready/failed/disabled',
+  `enabled` TINYINT NOT NULL DEFAULT 0,
+  `sort` INT NOT NULL DEFAULT 0,
+  `error_message` VARCHAR(255) NOT NULL DEFAULT '',
+  `attempt_count` INT NOT NULL DEFAULT 0,
+  `lease_until` BIGINT NOT NULL DEFAULT 0,
+  `upload_admin_id` INT NOT NULL DEFAULT 0,
+  `upload_admin_name` VARCHAR(64) NOT NULL DEFAULT '',
+  `publish_time` BIGINT NOT NULL DEFAULT 0,
+  `create_time` VARCHAR(32) NOT NULL DEFAULT '',
+  `update_time` VARCHAR(32) NOT NULL DEFAULT '',
+  PRIMARY KEY (`story_video_id`),
+  KEY `idx_farmer_status` (`farmer_id`, `status`, `enabled`),
+  KEY `idx_goods` (`goods_id`),
+  KEY `idx_queue` (`status`, `lease_until`)
+) ENGINE=InnoDB COMMENT='商家+商品的短视频内容';
+
+-- ---------------------------------------------------------------- 支付/退款流水（2026-11-06 第二批）
+CREATE TABLE IF NOT EXISTS `story_video_goods` (
+  `id` INT NOT NULL,
+  `story_video_id` INT NOT NULL,
+  `goods_id` INT NOT NULL,
+  `relation_type` VARCHAR(24) NOT NULL DEFAULT 'related',
+  `sort` INT NOT NULL DEFAULT 0,
+  `create_time` VARCHAR(32) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_video_goods` (`story_video_id`, `goods_id`),
+  KEY `idx_goods` (`goods_id`)
+) ENGINE=InnoDB COMMENT='video to goods many-to-many';
+
+CREATE TABLE IF NOT EXISTS `goods_qualification_bindings` (
+  `id` INT NOT NULL,
+  `goods_id` INT NOT NULL,
+  `qualification_id` INT NOT NULL,
+  `source_type` VARCHAR(24) NOT NULL DEFAULT 'farmer',
+  `create_time` VARCHAR(32) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_goods_qualification` (`goods_id`, `qualification_id`),
+  KEY `idx_qualification` (`qualification_id`)
+) ENGINE=InnoDB COMMENT='goods to qualification bindings';
+
+CREATE TABLE IF NOT EXISTS `payment_transactions` (
+  `id`             BIGINT NOT NULL AUTO_INCREMENT,
+  `order_no`       VARCHAR(32) NOT NULL,
+  `provider`       VARCHAR(16) NOT NULL DEFAULT 'mock' COMMENT 'mock/wechat',
+  `provider_mode`  VARCHAR(16) NOT NULL DEFAULT 'mock' COMMENT 'mock/direct/partner',
+  `sub_mchid`      VARCHAR(32) NOT NULL DEFAULT '' COMMENT '二级商户号（partner 模式）',
+  `out_trade_no`   VARCHAR(32) NOT NULL,
+  `transaction_id` VARCHAR(64) NOT NULL DEFAULT '',
+  `prepay_id`      VARCHAR(64) NOT NULL DEFAULT '',
+  `amount_fen`     BIGINT NOT NULL DEFAULT 0,
+  `payer_openid`   VARCHAR(128) NOT NULL DEFAULT '',
+  `status`         VARCHAR(24) NOT NULL DEFAULT 'pending' COMMENT 'pending/paid/closed/failed',
+  `callback_event_id` VARCHAR(64) NOT NULL DEFAULT '',
+  `success_time`   BIGINT NULL,
+  `raw`            JSON NULL,
+  `create_time`    BIGINT NOT NULL,
+  `update_time`    BIGINT NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_out_trade_no` (`out_trade_no`),
+  KEY `idx_order` (`order_no`),
+  KEY `idx_transaction` (`transaction_id`)
+) ENGINE=InnoDB COMMENT='支付尝试与渠道支付流水';
+
+CREATE TABLE IF NOT EXISTS `payment_notify_events` (
+  `event_id`       VARCHAR(64) NOT NULL,
+  `provider`       VARCHAR(16) NOT NULL DEFAULT 'mock',
+  `event_type`     VARCHAR(32) NOT NULL DEFAULT 'payment.success',
+  `order_no`       VARCHAR(32) NOT NULL DEFAULT '',
+  `transaction_id` VARCHAR(64) NOT NULL DEFAULT '',
+  `amount_fen`     BIGINT NOT NULL DEFAULT 0,
+  `payload`        JSON NULL,
+  `status`         VARCHAR(24) NOT NULL DEFAULT 'processed',
+  `message`        VARCHAR(255) NOT NULL DEFAULT '',
+  `create_time`    BIGINT NOT NULL,
+  `process_time`   BIGINT NOT NULL,
+  PRIMARY KEY (`event_id`),
+  KEY `idx_order` (`order_no`)
+) ENGINE=InnoDB COMMENT='支付/退款通知幂等事件';
+
+CREATE TABLE IF NOT EXISTS `refund_transactions` (
+  `id`              BIGINT NOT NULL AUTO_INCREMENT,
+  `refund_no`       VARCHAR(32) NOT NULL COMMENT '内部售后单号',
+  `out_refund_no`   VARCHAR(32) NOT NULL COMMENT '渠道退款单号',
+  `order_no`        VARCHAR(32) NOT NULL,
+  `out_trade_no`    VARCHAR(32) NOT NULL DEFAULT '',
+  `transaction_id`  VARCHAR(64) NOT NULL DEFAULT '',
+  `amount_fen`      BIGINT NOT NULL DEFAULT 0,
+  `status`          VARCHAR(24) NOT NULL DEFAULT 'pending_audit',
+  `reason`          VARCHAR(255) NOT NULL DEFAULT '',
+  `channel_refund_id` VARCHAR(64) NOT NULL DEFAULT '',
+  `notify_event_id` VARCHAR(64) NOT NULL DEFAULT '',
+  `state_history`   JSON NULL,
+  `success_time`    BIGINT NULL,
+  `create_time`     BIGINT NOT NULL,
+  `update_time`     BIGINT NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_refund_no` (`refund_no`),
+  UNIQUE KEY `uk_out_refund_no` (`out_refund_no`),
+  KEY `idx_order` (`order_no`),
+  KEY `idx_transaction` (`transaction_id`)
+) ENGINE=InnoDB COMMENT='退款尝试与渠道退款流水';
+
 CREATE TABLE IF NOT EXISTS `idempotents` (
   `idempotent_key` VARCHAR(64) NOT NULL COMMENT '下单幂等键',
   `order_no`       VARCHAR(32) NOT NULL,
@@ -221,14 +446,15 @@ CREATE TABLE IF NOT EXISTS `idempotents` (
 CREATE TABLE IF NOT EXISTS `messages` (
   `msg_id`    INT NOT NULL,
   `user_id`   INT NOT NULL,
-  `type`      VARCHAR(16) NOT NULL COMMENT 'cert / order / fund',
+  `type`      VARCHAR(16) NOT NULL COMMENT 'cert / order / fund / goods',
   `title`     VARCHAR(128) NOT NULL DEFAULT '',
   `content`   VARCHAR(512) NOT NULL DEFAULT '',
   `time`      VARCHAR(32) NOT NULL DEFAULT '',
   `read_flag` TINYINT NOT NULL DEFAULT 0,
+  `goods_id`  INT NOT NULL DEFAULT 0 COMMENT '商品消息关联商品，0=无',
   PRIMARY KEY (`msg_id`),
   KEY `idx_user` (`user_id`, `read_flag`)
-) ENGINE=InnoDB COMMENT='C 端站内信（认证 / 订单 / 资金 3 类）';
+) ENGINE=InnoDB COMMENT='C 端站内信（认证 / 订单 / 资金 / 商品）';
 
 CREATE TABLE IF NOT EXISTS `admin_messages` (
   `id`          INT NOT NULL,
@@ -277,6 +503,24 @@ CREATE TABLE IF NOT EXISTS `contents` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB COMMENT='助残专区内容（先审后发）';
 
+CREATE TABLE IF NOT EXISTS `charity_projects` (
+  `project_id`   INT NOT NULL,
+  `title`        VARCHAR(128) NOT NULL DEFAULT '',
+  `sub_title`    VARCHAR(255) NOT NULL DEFAULT '',
+  `cover`        VARCHAR(512) NOT NULL DEFAULT '',
+  `intro`        TEXT NULL,
+  `goal_fen`     BIGINT NOT NULL DEFAULT 0,
+  `outcomes`     JSON NULL,
+  `updates`      JSON NULL,
+  `status`       TINYINT NOT NULL DEFAULT 1 COMMENT '1 active / 0 disabled / 2 completed',
+  `recommended`  TINYINT NOT NULL DEFAULT 0,
+  `sort`         INT NOT NULL DEFAULT 0,
+  `start_time`   VARCHAR(32) NOT NULL DEFAULT '',
+  `end_time`     VARCHAR(32) NOT NULL DEFAULT '',
+  `update_time`  VARCHAR(32) NOT NULL DEFAULT '',
+  PRIMARY KEY (`project_id`)
+) ENGINE=InnoDB COMMENT='爱心捐赠公益项目公示配置';
+
 -- ---------------------------------------------------------------- 农户侧
 CREATE TABLE IF NOT EXISTS `farmer_profiles` (
   `user_id`          INT NOT NULL COMMENT '小程序用户 = 农户本人',
@@ -287,7 +531,8 @@ CREATE TABLE IF NOT EXISTS `farmer_profiles` (
   `region`           JSON NULL COMMENT '省市区数组',
   `region_text`      VARCHAR(128) NOT NULL DEFAULT '',
   `disability_type`  VARCHAR(32) NOT NULL DEFAULT '',
-  `manage_type`      VARCHAR(32) NOT NULL DEFAULT '',
+  `disability_level` TINYINT NOT NULL DEFAULT 0 COMMENT '残疾等级 1-4，0=未填',
+  `manage_type`      VARCHAR(32) NOT NULL DEFAULT '' COMMENT '经营类型（已删除，保留兼容历史）',
   `cert_status`      TINYINT NOT NULL DEFAULT -1 COMMENT '-1 未入驻 / 0 待审核 / 1 已认证 / 2 已驳回',
   `submit_time`      BIGINT NOT NULL DEFAULT 0,
   `cert_time`        BIGINT NOT NULL DEFAULT 0,
@@ -318,6 +563,9 @@ CREATE TABLE IF NOT EXISTS `farmer_income` (
   `qty`           INT NOT NULL DEFAULT 0,
   `amount_fen`    BIGINT NOT NULL DEFAULT 0 COMMENT '订单实付（分）',
   `income_fen`    BIGINT NOT NULL DEFAULT 0 COMMENT '农户到手（分）',
+  `entry_type`    VARCHAR(24) NOT NULL DEFAULT 'income' COMMENT 'income/refund_reverse',
+  `refund_no`     VARCHAR(32) NOT NULL DEFAULT '' COMMENT '收益回冲关联退款单',
+  `original_income_id` INT NOT NULL DEFAULT 0 COMMENT '冲回的原收益行',
   `settle_status` TINYINT NOT NULL DEFAULT 0 COMMENT '0 待结算 / 1 已结算',
   `settle_date`   VARCHAR(16) NOT NULL DEFAULT '',
   PRIMARY KEY (`income_id`),
@@ -479,6 +727,8 @@ CREATE TABLE IF NOT EXISTS `freight_templates` (
   `base_fee_fen`         BIGINT NOT NULL DEFAULT 300,
   `free_threshold_fen`   BIGINT NOT NULL DEFAULT 4900,
   `min_order_fen`        BIGINT NOT NULL DEFAULT 0,
+  `packaging_weight_g`   INT NOT NULL DEFAULT 0,
+  `region_rules`         JSON NULL,
   `weight_billing`       TINYINT NOT NULL DEFAULT 0 COMMENT '1=启用重量计费',
   `first_weight_g`       INT NOT NULL DEFAULT 1000,
   `extra_weight_fee_fen` BIGINT NOT NULL DEFAULT 0,
@@ -509,6 +759,7 @@ CREATE TABLE IF NOT EXISTS `shops` (
    * —— 表现为运营给门店开通的商家账号刷新就没了。
    */
   `owner_admin_id`    INT NOT NULL DEFAULT 0 COMMENT '商家后台归属账号，0=未开通',
+  `wechat_sub_mchid`  VARCHAR(32) NOT NULL DEFAULT '' COMMENT '微信支付二级商户号（平台收付通）',
   `shop_type`         TINYINT NOT NULL DEFAULT 1 COMMENT '1 社区水果店/2 便利店/3 农场直供点/4 纯自提点',
   `logo`              VARCHAR(512) NOT NULL DEFAULT '',
   `cover`             JSON NULL,
@@ -611,27 +862,37 @@ CREATE TABLE IF NOT EXISTS `commission_records` (
 -- ---------------------------------------------------------------- 新表：商家结算单（本期无打款，仅台账/账单/导出）
 CREATE TABLE IF NOT EXISTS `merchant_settlements` (
   `settlement_no`   VARCHAR(32) NOT NULL,
+  `order_no`        VARCHAR(32) NOT NULL DEFAULT '',
   `shop_id`         INT NOT NULL,
   `shop_name`       VARCHAR(128) NOT NULL DEFAULT '',
   `period_start`    VARCHAR(16) NOT NULL DEFAULT '',
   `period_end`      VARCHAR(16) NOT NULL DEFAULT '',
   `order_count`     INT NOT NULL DEFAULT 0,
   `gmv_fen`         BIGINT NOT NULL DEFAULT 0,
+  `freight_fen`     BIGINT NOT NULL DEFAULT 0,
   `platform_fee_fen` BIGINT NOT NULL DEFAULT 0,
   `dist_fee_fen`    BIGINT NOT NULL DEFAULT 0,
   `agent_fee_fen`   BIGINT NOT NULL DEFAULT 0,
   `deduct_debt_fen` BIGINT NOT NULL DEFAULT 0,
   `actual_fen`      BIGINT NOT NULL DEFAULT 0,
   `pay_channel`     VARCHAR(16) NOT NULL DEFAULT 'pending',
-  `status`          TINYINT NOT NULL DEFAULT 0 COMMENT '0 待确认/1 已确认/2 已打款/3 已结算',
+  `source_type`     VARCHAR(24) NOT NULL DEFAULT 'income',
+  `reverse_of`      VARCHAR(32) NOT NULL DEFAULT '',
+  `status`          TINYINT NOT NULL DEFAULT 0 COMMENT '0 待确认/1 已确认/2 已打款/3 已结清',
+  `confirm_operator_id` INT NOT NULL DEFAULT 0,
+  `confirm_time`    VARCHAR(32) NOT NULL DEFAULT '',
+  `pay_operator_id` INT NOT NULL DEFAULT 0,
+  `paid_time`       VARCHAR(32) NOT NULL DEFAULT '',
   `voucher_url`     VARCHAR(512) NOT NULL DEFAULT '',
+  `state_history`   JSON NULL,
   `remark`          VARCHAR(255) NOT NULL DEFAULT '',
   `operator_id`     INT NULL,
   `settle_time`     VARCHAR(32) NOT NULL DEFAULT '',
   `create_time`     VARCHAR(32) NOT NULL DEFAULT '',
   PRIMARY KEY (`settlement_no`),
-  KEY `idx_shop` (`shop_id`)
-) ENGINE=InnoDB COMMENT='商家结算单（本期仅台账）';
+  KEY `idx_shop` (`shop_id`),
+  KEY `idx_order` (`order_no`)
+) ENGINE=InnoDB COMMENT='商家结算主账（确认/打款凭证/结清/退款回冲）';
 
 -- ---------------------------------------------------------------- 新表：平台资金台账
 CREATE TABLE IF NOT EXISTS `platform_ledger` (
@@ -721,10 +982,11 @@ CREATE TABLE IF NOT EXISTS `love_accounts` (
 CREATE TABLE IF NOT EXISTS `love_transactions` (
   `id`             BIGINT NOT NULL COMMENT '应用侧 sequences.loveTx 生成',
   `user_id`        BIGINT NOT NULL,
-  `type`           VARCHAR(16) NOT NULL DEFAULT '' COMMENT 'commission 卖货佣金/referral 推荐奖励/self_deduct 自购抵扣/buy_bonus 买货赠送/exchange 兑换消耗',
+  `type`           VARCHAR(32) NOT NULL DEFAULT '' COMMENT 'commission/referral/self_deduct/buy_bonus/exchange/order_deduct/order_deduct_refund 等爱心值流水类型',
   `type_text`      VARCHAR(32) NOT NULL DEFAULT '',
   `direction`      TINYINT NOT NULL DEFAULT 1 COMMENT '1 收入 / -1 支出（无负数冲正）',
   `direction_text` VARCHAR(8) NOT NULL DEFAULT '',
+  `bucket`         VARCHAR(8) NOT NULL DEFAULT '' COMMENT 'cash/gift/welfare；空=老流水按旧规则重放',
   `amount`         BIGINT NOT NULL DEFAULT 0 COMMENT '本次变动爱心值',
   `balance_after`  BIGINT NOT NULL DEFAULT 0 COMMENT '变动后余额（对账用）',
   `base_fen`       BIGINT NOT NULL DEFAULT 0 COMMENT '换算基数金额（分）',
@@ -777,7 +1039,11 @@ CREATE TABLE IF NOT EXISTS `exposures` (
   `slot`        INT NOT NULL DEFAULT 0 COMMENT '0 穿插；2/5/8 固定推荐位',
   `order_no`    VARCHAR(32) NOT NULL DEFAULT '' COMMENT '曝光订单号',
   `cycle`       VARCHAR(8) NOT NULL DEFAULT '' COMMENT 'day/week/month',
-  `amount_fen`  INT NOT NULL DEFAULT 0 COMMENT '订单金额（分）',
+  `amount_fen`  INT NOT NULL DEFAULT 0 COMMENT '订单金额（分，历史现金单）',
+  `pay_type`    TINYINT NOT NULL DEFAULT 1 COMMENT '1 现金（历史）/ 2 爱心值',
+  `love_cost`   INT NOT NULL DEFAULT 0 COMMENT '爱心值单价（个）',
+  `love_paid_welfare` INT NOT NULL DEFAULT 0 COMMENT '实际扣的公益积分（审核驳回原路退回）',
+  `love_paid_cash`    INT NOT NULL DEFAULT 0 COMMENT '实际扣的可兑爱心值（审核驳回原路退回）',
   `status`      TINYINT NOT NULL DEFAULT 2 COMMENT '0待支付/1待审核/2投放中/3已驳回/4已结束',
   `pay_time`    BIGINT NOT NULL DEFAULT 0,
   `audit_time`  BIGINT NOT NULL DEFAULT 0,
@@ -853,11 +1119,16 @@ CREATE TABLE IF NOT EXISTS `donations` (
   `donation_no`      VARCHAR(32) NOT NULL COMMENT '捐赠编号 DN+日期+6位',
   `user_id`          BIGINT NOT NULL,
   `love_amount`      INT NOT NULL DEFAULT 0 COMMENT '捐赠爱心值（整数个）',
+  `gift_love`        INT NOT NULL DEFAULT 0 COMMENT '其中签到积分个数',
+  `cash_love`        INT NOT NULL DEFAULT 0 COMMENT '其中可兑爱心值个数',
   `amount_fen`       INT NOT NULL DEFAULT 0 COMMENT '折算金额（分）',
   `platform_fen`     INT NOT NULL DEFAULT 0 COMMENT '平台 20% 科目（分）',
   `merchant_fen`     INT NOT NULL DEFAULT 0 COMMENT '商家 80% 科目（分）',
+  `merchant_gift_fen` BIGINT NOT NULL DEFAULT 0 COMMENT '签到来源的商户份额（进公益积分）',
+  `merchant_cash_fen` BIGINT NOT NULL DEFAULT 0 COMMENT '现金来源的商户份额（进可兑桶）',
   `love_rate`        INT NOT NULL DEFAULT 10 COMMENT '汇率快照',
   `target_farmer_id` BIGINT NOT NULL DEFAULT 0 COMMENT '定向农户（0=平台统筹）',
+  `target_project_id` INT NOT NULL DEFAULT 0,
   `create_time`      VARCHAR(32) NOT NULL DEFAULT '',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_donation_no` (`donation_no`),

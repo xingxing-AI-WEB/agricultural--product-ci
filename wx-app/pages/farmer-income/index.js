@@ -47,8 +47,8 @@ function groupByOrder(rows, prev) {
 
 const TABS = [
   { key: 'all', name: '全部' },
-  { key: '0', name: '待结算' },
-  { key: '1', name: '已结算' },
+  { key: '0', name: '即将到账' },
+  { key: '1', name: '已到账' },
 ];
 
 Page({

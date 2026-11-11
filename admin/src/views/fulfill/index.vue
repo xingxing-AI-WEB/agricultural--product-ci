@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * 履约管理（批次 4 · 全国快递）
+ * 发货与收货（全国快递）
  *
  * 2026-10-27 拍板：自提整条链路删除，配送商品一律全国发快递。
- * 复用订单 0–6 状态机：1 待接单 →（接单即发货，必填快递公司 + 运单号）→ 2 待收货 → 3 已完成。
+ * 复用订单 0–6 状态机：1 待发货 →（填写快递公司 + 运单号）→ 2 待收货 → 3 已完成。
  * 不存在「先接单、后补单号」的两步流程 —— 接单和发货是同一个动作。
  */
 import { computed, onMounted, reactive, ref } from 'vue'
@@ -46,7 +46,7 @@ const typeTabs = [
 
 const statusTabs = [
   { key: 'all', name: '全部状态' },
-  { key: '1', name: '待接单' },
+  { key: '1', name: '待发货' },
   { key: '2', name: '待收货' },
   { key: '3', name: '已完成' },
   { key: '5', name: '售后中' },
@@ -96,7 +96,7 @@ function load(): void {
 
 const SHIP_DIALOG_TITLE = '接单发货'
 
-/** 常见快递公司建议值（可自由输入，不限于此表） */
+/** 已支持物流真实查询的承运商；新增承运商时同步维护 providerCode。 */
 const EXPRESS_COMPANY_SUGGESTIONS = ['中通快递', '圆通速递', '韵达快递', '申通快递', '极兔速递', '顺丰速运', '京东物流', '邮政快递包裹']
 
 const shipDialog = reactive({
@@ -119,6 +119,7 @@ const shipRules: FormRules = {
   expressNo: [
     { required: true, message: '请填写快递运单号', trigger: 'blur' },
     { max: 64, message: '运单号过长（64 位以内）', trigger: 'blur' },
+    { pattern: /^[A-Za-z0-9 ]{6,64}$/, message: '运单号至少 6 位，只能包含字母、数字和空格', trigger: 'blur' },
   ],
 }
 
@@ -240,7 +241,7 @@ onMounted(() => {
     <div class="kpi-row">
       <div class="kpi kpi-warn" @click="quickFilter('1')">
         <div class="kpi-v">{{ summary?.pendingAccept ?? 0 }}</div>
-        <div class="kpi-k">待接单</div>
+        <div class="kpi-k">待发货</div>
       </div>
       <div class="kpi kpi-blue" @click="quickFilter('2')">
         <div class="kpi-v">{{ summary?.deliveryPending ?? 0 }}</div>
@@ -281,10 +282,10 @@ onMounted(() => {
         <FilterTabs v-model="statusFilter" :options="statusTabs" @update:model-value="onFilterChange" />
       </div>
 
-      <el-table v-loading="loading" :data="list" empty-text="暂无履约订单" style="width: 100%">
+      <el-table v-loading="loading" :data="list" empty-text="暂无发货订单" style="width: 100%">
         <el-table-column label="订单号" min-width="170" prop="orderNo" />
         <el-table-column v-if="!isMerchant" label="门店" min-width="150" prop="shopName" show-overflow-tooltip />
-        <el-table-column label="履约方式" min-width="110">
+        <el-table-column label="收货方式" min-width="110">
           <template #default="{ row }">
             <el-tag :type="row.fulfillType === 2 ? 'warning' : 'info'" size="small" effect="light">
               {{ row.fulfillType === 2 ? '全国快递' : row.fulfillType === 1 ? '到店自提（历史订单）' : row.fulfillTypeName }}
@@ -335,8 +336,8 @@ onMounted(() => {
       />
     </PanelCard>
 
-    <!-- 门店履约能力：平台视角才有意义（商家只有一家店，上面的 KPI 已经说完了） -->
-    <PanelCard v-if="!isMerchant" title="门店履约能力" class="mt">
+    <!-- 门店发货能力：平台视角才有意义（商家只有一家店，上面的 KPI 已经说完了） -->
+    <PanelCard v-if="!isMerchant" title="门店发货能力" class="mt">
       <el-table :data="summary?.shops ?? []" size="small" empty-text="暂无门店" style="width: 100%">
         <el-table-column label="门店" min-width="160" prop="shopName" />
         <el-table-column label="快递配送" width="90">
@@ -359,7 +360,7 @@ onMounted(() => {
           </template>
         </el-table-column>
         <el-table-column label="累计订单" min-width="100" prop="total" />
-        <el-table-column label="待接单" min-width="100">
+        <el-table-column label="待发货" min-width="100">
           <template #default="{ row }">
             <span :class="row.pendingAccept ? 'warn-text' : 'text-dim'">{{ row.pendingAccept || '—' }}</span>
           </template>
@@ -393,7 +394,6 @@ onMounted(() => {
           <el-select
             v-model="shipForm.expressCompany"
             filterable
-            allow-create
             default-first-option
             placeholder="选择或输入快递公司"
             style="width: 100%"

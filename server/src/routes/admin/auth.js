@@ -8,13 +8,13 @@ const { bizError } = require('../../http');
 
 module.exports = {
   'POST /api/admin/auth/login': {
-    handle: function (ctx) {
+    handle: async function (ctx) {
       const account = String(ctx.q.account || '').trim();
       const password = String(ctx.q.password || '');
       if (!account || !password) throw bizError(40001, '请输入账号与密码');
       let result;
       try {
-        result = auth.adminLogin(account, password);
+        result = await auth.adminLogin(account, password);
       } catch (e) {
         // 登录失败计数必须落库（失败请求不走快照提交）
         if (e && typeof e.defer === 'function') {
@@ -37,14 +37,14 @@ module.exports = {
    * 与登录同为公开接口：没有密码就没有会话，不存在越权面。
    */
   'POST /api/admin/auth/activate': {
-    handle: function (ctx) {
+    handle: async function (ctx) {
       const account = String(ctx.q.account || '').trim();
       const code = String(ctx.q.code || '').trim();
       const password = String(ctx.q.password || '');
       if (!account || !code) throw bizError(40001, '请填写登录账号与激活码');
       const policy = passwordLib.checkPolicy(password);
       if (!policy.ok) throw bizError(40015, policy.message);
-      const row = merchantAccount.activate(ctx.d, account, code, passwordLib.hash(password));
+      const row = merchantAccount.activate(ctx.d, account, code, await passwordLib.hashAsync(password));
       adminRules.writeOperationLog(ctx.d, row, '登录', '商家账号激活设密', account, row.name, {}, { result: 'success' });
       ctx.save();
       return { account: row.account, name: row.name, merchantBound: !!(row.shopId || row.farmerId) };

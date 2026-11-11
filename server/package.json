@@ -5,9 +5,11 @@
   "description": "乡善集 · 后端服务（残疾人农副产品销售平台，MySQL 存储 + 单文件 JSON 备用）",
   "main": "src/app.js",
   "scripts": {
-    "start": "node src/app.js",
+    "start": "node tools/keepalive.js",
+    "start:direct": "node src/app.js",
     "keepalive": "node tools/keepalive.js",
     "dev": "node src/app.js",
+    "seed:verifiable": "node tools/seed_verifiable_farmers.js",
     "smoke": "node tools/smoke_api.js",
     "smoke:consistency": "node tools/smoke_consistency.js",
     "smoke:admin": "node tools/smoke_admin.js",

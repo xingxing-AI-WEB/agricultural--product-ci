@@ -21,18 +21,12 @@ const loveValue = require('./loveValue');
 const medal = require('./medal');
 const notify = require('./notify');
 const config = require('./config');
+const settlementConfig = require('./settlementConfig');
 const { bizError } = require('./http');
 
 const BIZ = config.BIZ;
 
-/**
- * 模块加载时间：首单奖励只认本进程启动之后完成的订单。
- * 否则每次部署上线，所有存量用户的最早历史单都会被当作"首单"补发一遍奖励 ——
- * 补发与否是运营决策，不该是部署的副作用（与 sweep.js 的 STARTED_AT 同思路）。
- */
-const INIT_TS = Date.now();
-
-/** 用户是否已有更早的已完成订单（首单判定：只认终态，取消/退款不算） */
+/** First completed order is evaluated from persisted DONE orders, independent of process uptime. */
 function firstDoneOrder(d, userId, orderNo, finishTime) {
   let earlier = false;
   (d.orders || []).forEach(function (o) {
@@ -60,14 +54,14 @@ function runDue(d) {
     //    2026-11-03 客户拍板：**首单奖励爱心值停发**（+100 取消）——「我的爱心」页
     //    不应再出现首单奖励流水；勋章照常点亮，作为「第一次帮助残友家庭」的纪念。
     //    历史已发的流水保留在库里（文案映射 loveValue 仍在，老流水不至于渲染成乱码）。
-    if (base >= INIT_TS && firstDoneOrder(d, o.userId, o.orderNo, base)) {
+    if (firstDoneOrder(d, o.userId, o.orderNo, base)) {
       if (medal.grant(d, medal.GROUP.USER, o.userId, 'first-sun', o.orderNo)) changed = true;
     }
 
     // ③ 残友首单勋章（每户首笔 DONE 单；订单可能含多农户商品，按主农户记）
     const farmerId = Number(o.farmerId || 0) ||
       Number(((o.items || [])[0] || {}).farmerId || 0);
-    if (farmerId && base >= INIT_TS && firstFarmerDoneOrder(d, farmerId, o.orderNo, base) &&
+    if (farmerId && firstFarmerDoneOrder(d, farmerId, o.orderNo, base) &&
         medal.grant(d, medal.GROUP.FARMER, farmerId, 'open-door', o.orderNo)) {
       changed = true;
     }
@@ -112,16 +106,22 @@ function stayReward(d, userId, now) {
   if (!uid) return null;
   const ts = Number(now || Date.now());
   const today = shanghaiDate(ts);
+  // 1105 会议：签到/连签金额进后台配置；未配置时回退代码常量（老环境兼容）
+  const cfg = settlementConfig.effective(d, {}).config;
+  const dailyLove = Number(cfg.dailyStayLove);
+  const streakLove = Number(cfg.stayStreak7Love);
+  const dailyAmount = Number.isFinite(dailyLove) ? dailyLove : medal.DAILY_STAY_LOVE;
+  const streakAmount = Number.isFinite(streakLove) ? streakLove : medal.STAY_STREAK7_LOVE;
 
   const daily = loveValue.credit(d, {
     userId: uid,
     type: loveValue.TX_TYPE.DAILY_STAY,
-    amount: medal.DAILY_STAY_LOVE,
+    amount: dailyAmount,
     refNo: 'STAY-' + uid + '-' + today,
     remark: '每日暖心（' + today + '）',
-    notifyTitle: '每日暖心 爱心值 +' + medal.DAILY_STAY_LOVE,
-    notifyBody: '今天也来看残友的故事了，' + medal.DAILY_STAY_LOVE +
-      ' 爱心值已入账（仅可用于捐赠/公益时长，不可换零钱）。连续签到每 7 天还有额外奖励。',
+    notifyTitle: '每日暖心 爱心值 +' + dailyAmount,
+    notifyBody: '今天也来看残友的故事了，' + dailyAmount +
+      ' 爱心值已入账（仅可用于捐赠，不可换零钱）。连续签到每 7 天还有额外奖励。',
   });
 
   // 连续 7 天：昨天往前数 6 天每天都有 STAY 流水（含今天共 7 天）才加发一次。
@@ -146,17 +146,21 @@ function stayReward(d, userId, now) {
       streakBonus = loveValue.credit(d, {
         userId: uid,
         type: loveValue.TX_TYPE.DAILY_STAY,
-        amount: medal.STAY_STREAK7_LOVE,
+        amount: streakAmount,
         refNo: 'STAY7-' + uid + '-' + today,
         remark: '连续 7 天暖心奖励（' + today + '）',
-        notifyTitle: '连续 7 天 爱心值 +' + medal.STAY_STREAK7_LOVE,
-        notifyBody: '你已连续 7 天来看残友的故事，额外 ' + medal.STAY_STREAK7_LOVE +
-          ' 爱心值已入账（仅可用于捐赠/公益时长）。',
+        notifyTitle: '连续 7 天 爱心值 +' + streakAmount,
+        notifyBody: '你已连续 7 天来看残友的故事，额外 ' + streakAmount +
+          ' 爱心值已入账（仅可用于捐赠）。',
       });
     }
   }
 
-  return { granted: !!daily, streakBonus: streakBonus ? streakBonus.amount : 0 };
+  return {
+    granted: !!daily,
+    amount: daily ? dailyAmount : 0,
+    streakBonus: streakBonus ? streakBonus.amount : 0,
+  };
 }
 
 /**

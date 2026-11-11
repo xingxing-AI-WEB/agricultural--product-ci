@@ -1,0 +1,48 @@
+<view class="page">
+  <nav-bar mode="title" title="钱款明细" back="{{true}}" bg="#FBF6E8" />
+
+  <view wx:if="{{loading}}" class="ms-body">
+    <view class="ms-sk sk"></view>
+  </view>
+  <view wx:elif="{{failed}}" class="ms-body">
+    <empty icon="warn" iconColor="ink3" text="结算信息加载失败" actionText="重新加载" bind:action="onRetry" />
+  </view>
+  <view wx:else class="ms-body">
+    <view class="ms-hero">
+      <view class="ms-label">待收货款</view>
+      <view class="ms-amount"><text>¥</text>{{summary.pendingText}}</view>
+      <view class="ms-sub">{{summary.pendingCount}} 笔货款正在等待平台确认或打款</view>
+    </view>
+
+    <view class="ms-kpis">
+      <view class="ms-kpi">
+        <view class="ms-kpi-n">{{summary.paidCount}}</view>
+        <view class="ms-kpi-l">已打款笔数</view>
+      </view>
+      <view class="ms-kpi">
+        <view class="ms-kpi-n">¥{{summary.paidText}}</view>
+        <view class="ms-kpi-l">已打款金额</view>
+      </view>
+      <view class="ms-kpi">
+        <view class="ms-kpi-n">¥{{summary.reversalText}}</view>
+        <view class="ms-kpi-l">退款扣回</view>
+      </view>
+    </view>
+
+    <view class="ms-card">
+      <view class="ms-card-t">钱款记录</view>
+      <view wx:if="{{!rows.length}}" class="ms-empty">订单完成后，平台会在这里生成结算记录。</view>
+      <view wx:for="{{rows}}" wx:key="settlementNo" class="ms-row">
+        <view class="ms-row-main">
+          <view class="ms-row-no">{{item.settlementNo}}</view>
+          <view class="ms-row-sub">{{item.sourceTypeText}} · {{item.createTime}}</view>
+        </view>
+        <view class="ms-row-side">
+          <view class="ms-row-amt">¥{{item.amountText}}</view>
+          <view class="ms-row-status">{{item.statusText}}</view>
+        </view>
+      </view>
+    </view>
+    <view class="ms-note">订单完成、退款处理完后，平台会在这里生成钱款记录。待收货款确认后会按结算周期打款。</view>
+  </view>
+</view>

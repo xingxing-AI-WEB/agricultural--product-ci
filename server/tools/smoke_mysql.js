@@ -8,11 +8,22 @@
 // 注意：本套件会重置目标库的业务数据（建表后灌种子），请指向测试库。
 
 const assert = require('assert');
+// smoke 使用固定假 code；必须在加载 config/app 前隔离真实微信凭据。
+process.env.WX_APPID = '';
+process.env.WX_SECRET = '';
+process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
+process.env.NODE_ENV = 'test';
+process.env.XZ_TEST_BYPASS_OWN_SHOP_GUARD = 'true';
 const config = require('../src/config');
 
 if (config.driver !== 'mysql') {
   console.log('[SKIP] 当前 DB_DRIVER=' + config.driver + '，本套件仅验证 MySQL 驱动');
   process.exit(0);
+}
+if (!/_smoke/i.test(config.mysql.database)) {
+  console.error('[REFUSE] MySQL smoke 只允许在 *_smoke 测试库运行，当前：' + config.mysql.database);
+  console.error('         请先设置 DB_NAME=xiangzhu_youxuan_smoke3 并建好表。');
+  process.exit(1);
 }
 
 const PORT = 8790;
@@ -79,6 +90,8 @@ async function reachable() {
 
   const store = require('../src/store');
   const mysqlStore = require('../src/drivers/mysqlStore');
+  await store.init();
+  await store.reset();
   const app = require('../src/app');
 
   try {
@@ -99,6 +112,37 @@ async function reachable() {
     ok('读取结构完整：商品 ' + d0.goods.length + ' / SKU ' + d0.skus.length +
       ' / 角色权限 ' + d0.roles.map(function (r) { return r.permissions.length; }).join(',') +
       ' / 账号角色 ' + d0.adminUsers[0].roleCodes.join('+'));
+
+    const viewTs = Date.now();
+    await store.query(
+      'INSERT INTO `track_events` (`event`,`params`,`page`,`ts`,`user_id`) VALUES (?, ?, ?, ?, ?)',
+      ['page_view', JSON.stringify({ pageName: 'farmer_story', farmerId: 1 }), 'farmer-story', viewTs, 0]
+    );
+    const merchantViews = await store.countMerchantViewsToday(1, [], viewTs - 1000, viewTs + 1000);
+    assert.ok(merchantViews >= 1, '商家今日浏览应直接读取 MySQL 埋点');
+    const userViews = await store.listUserTrackEvents(0, ['page_view'], viewTs - 1000, 10);
+    assert.ok(userViews.length >= 1, '用户浏览足迹应直接读取 MySQL 埋点');
+    ok('商家今日浏览与用户浏览足迹 SQL 聚合正常');
+
+    await store.runInScope(function (d) {
+      d.storyVideos.push({
+        storyVideoId: 99001, farmerId: 1, shopId: 1, goodsId: 1,
+        displayName: 'MySQL往返测试', title: '往返', description: '',
+        sourceName: 'zhang-san.mp4', sourceUrl: '/uploads/story-videos/99001/source.mp4',
+        videoUrl: '/uploads/story-videos/99001/video.mp4',
+        posterUrl: '/uploads/story-videos/99001/poster.jpg',
+        durationSec: 12, width: 720, height: 1280, bytes: 100,
+        status: 'ready', enabled: false, sort: 0, errorMessage: '', attemptCount: 1,
+        uploadAdminName: 'MySQL smoke', publishTime: 1,
+        createTime: '2026-11-06 10:00:00', updateTime: '2026-11-06 10:00:00',
+      });
+    });
+    const videoBack = await store.runInScope(function (d) {
+      return d.storyVideos.filter(function (row) { return row.storyVideoId === 99001; })[0];
+    });
+    assert.ok(videoBack && videoBack.sourceName === 'zhang-san.mp4' && videoBack.width === 720,
+      'story_videos 字段应完整穿过 MySQL 映射');
+    ok('短视频记录 MySQL 往返完整（含中文源文件名）');
 
     console.log('========================================================');
     console.log('② 小程序端链路（写回 MySQL）');
@@ -135,15 +179,16 @@ async function reachable() {
     await call('POST', '/api/mp/farmer/cert/submit', {
       name: '李大哥家庭农场', contactName: '李建国', phone: '13877218899',
       region: ['湖南省', '湘西州', '十八洞村'], regionText: '湖南省 湘西州 十八洞村',
-      disabilityType: '肢体残疾', manageType: '种植',
+      disabilityType: '肢体残疾', disabilityLevel: 2,
       materials: [
-        { type: 'id_card', name: '身份证正面.jpg' },
+        { type: 'id_card_front', name: '身份证正面.jpg' },
+        { type: 'id_card_back', name: '身份证反面.jpg' },
         { type: 'disability_card', name: '残疾人证.jpg' },
         { type: 'food_license', name: '食品经营许可证.jpg' },
       ],
       agreed: true,
     }, mpToken);
-    ok('农户认证提交（farmer_profiles 落库）');
+    ok('农户认证提交（farmers + farmer_cert_records 落库）');
 
     console.log('========================================================');
     console.log('③ 运营端审核（跨端 + 审计留痕落库）');
@@ -164,6 +209,23 @@ async function reachable() {
     assert.strictEqual(cert.materialDeleted, true);
     ok('小程序端同步：已认证 + 证件材料已删除');
 
+    const merchantContext = await call('GET', '/api/mp/merchant/context', null, mpToken);
+    assert.strictEqual(merchantContext.canSwitch, true, '认证通过后商家版应可直接切换');
+    const createdGoods = await call('POST', '/api/mp/merchant/goods/save', {
+      name: '[MySQL SMOKE] 商家新增商品',
+      categoryKey: 'veg',
+      goodsType: 1,
+      priceFen: 1880,
+      stock: 12,
+      specs: ['默认'],
+    }, mpToken);
+    const createdDetail = await call('GET', '/api/mp/merchant/goods/detail', null, mpToken, {
+      goodsId: createdGoods.goodsId,
+    });
+    assert.strictEqual(createdDetail.skus.length, 1);
+    assert.notStrictEqual(createdDetail.skus[0].skuId, 1, '新增商品不能复用历史 skuId=1');
+    ok('商家新增商品写回 MySQL，SKU 使用全局唯一编号');
+
     console.log('========================================================');
     console.log('④ 无内存镜像验证（换一个作用域/另一实例读到的就是库里的数据）');
 
@@ -173,8 +235,22 @@ async function reachable() {
     assert.ok(orderAfter, '新作用域应能读到刚写入的订单');
     assert.strictEqual(orderAfter.status, 1, '订单状态来自数据库');
     assert.ok(orderAfter.items.length >= 1, '订单明细（order_items）来自数据库');
-    assert.strictEqual(sc.data.farmerSelf.certStatus, 1, '农户认证状态来自数据库');
-    assert.deepStrictEqual(sc.data.farmerSelf.materials.map(function (m) { return m.type; }),
+    assert.strictEqual(orderAfter.paymentStatus, 'paid', '订单支付状态应写回 MySQL');
+    assert.ok(orderAfter.outTradeNo, '订单 out_trade_no 应写回 MySQL');
+    assert.ok(orderAfter.transactionId, '订单 transaction_id 应写回 MySQL');
+    assert.ok(orderAfter.items.every(function (it) {
+      return Number(it.shopId) === Number(orderAfter.shopId);
+    }), '订单明细必须回读 shopId，否则门店商家无法按商品行收窄');
+    // 多租户后认证状态在 farmers + farmer_cert_records，不再写单例 farmerSelf
+    const persistedFarmer = sc.data.farmers.filter(function (f) {
+      return Number(f.userId) > 0 && f.name === '李大哥家庭农场';
+    })[0];
+    assert.ok(persistedFarmer, '新作用域应能读到刚绑定用户的农户档案');
+    assert.strictEqual(Number(persistedFarmer.certStatus), 1, '农户认证状态来自数据库');
+    const persistedCertRow = sc.data.farmerMaterials.filter(function (m) {
+      return Number(m.farmerId) === Number(persistedFarmer.farmerId);
+    })[0];
+    assert.deepStrictEqual((persistedCertRow.materials || []).map(function (m) { return m.type; }),
       ['food_license'], '证件材料删除、食品资质保留状态持久化正确');
     ok('新作用域读取一致：订单 ' + orderAfter.orderNo + '（状态 ' + orderAfter.status + '）、认证状态、明细齐全');
 
@@ -198,17 +274,34 @@ async function reachable() {
     try {
       const [orders] = await conn.query('SELECT COUNT(*) AS n FROM `orders`');
       const [items] = await conn.query('SELECT COUNT(*) AS n FROM `order_items` WHERE `order_no` = ?', [order.orderNo]);
+      const [payments] = await conn.query(
+        'SELECT COUNT(*) AS n FROM `payment_transactions` WHERE `order_no` = ?', [order.orderNo]
+      );
+      const [notifyEvents] = await conn.query(
+        'SELECT COUNT(*) AS n FROM `payment_notify_events` WHERE `order_no` = ?', [order.orderNo]
+      );
       const [perms] = await conn.query('SELECT COUNT(*) AS n FROM `role_permissions`');
       const [admins] = await conn.query('SELECT COUNT(*) AS n FROM `admin_roles`');
       const [materials] = await conn.query('SELECT COUNT(*) AS n FROM `material_logs`');
-      const [profiles] = await conn.query('SELECT `cert_status` FROM `farmer_profiles` WHERE `user_id` = 1');
+      const [farmerSavePerm] = await conn.query(
+        'SELECT COUNT(*) AS n FROM `role_permissions` WHERE `role_code` = ? AND `permission` = ?',
+        ['OPERATOR', 'farmer:farmer:save']
+      );
+      assert.strictEqual(Number(farmerSavePerm[0].n), 1, 'OPERATOR 应具备农户建档写权限');
+      const [profiles] = await conn.query(
+        'SELECT `farmer_id`, `cert_status` FROM `farmers` WHERE `name` = ? AND `user_id` IS NOT NULL LIMIT 1',
+        ['李大哥家庭农场']
+      );
 
       assert.ok(Number(orders[0].n) >= 5, 'orders 表应有订单');
       assert.strictEqual(Number(items[0].n), orderAfter.items.length, 'order_items 行数应与订单明细一致');
+      assert.strictEqual(Number(payments[0].n), 1, 'payment_transactions 应有且仅有一条支付尝试');
+      assert.strictEqual(Number(notifyEvents[0].n), 1, 'payment_notify_events 应有且仅有一条成功通知');
       assert.ok(Number(perms[0].n) >= 16, 'role_permissions 应有权限行（内置 3 个角色共 17 行）');
       assert.ok(Number(admins[0].n) >= 3, 'admin_roles 应有账号-角色行');
       assert.ok(Number(materials[0].n) >= 2, 'material_logs 应有材料访问留痕');
-      assert.strictEqual(Number(profiles[0].cert_status), 1, 'farmer_profiles.cert_status = 1');
+      assert.ok(profiles.length > 0, 'farmers 应有绑定用户的新农户行');
+      assert.strictEqual(Number(profiles[0].cert_status), 1, 'farmers.cert_status = 1');
 
       ok('SQL 校验：orders ' + orders[0].n + ' 行 / 本单明细 ' + items[0].n + ' 行 / 角色权限 ' + perms[0].n +
         ' 行 / 账号角色 ' + admins[0].n + ' 行 / 材料留痕 ' + materials[0].n + ' 行');
@@ -217,6 +310,12 @@ async function reachable() {
         'SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = ?', [config.mysql.database]
       );
       ok('库中共 ' + tables[0].n + ' 张表');
+      const [paymentTables] = await conn.query(
+        'SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = ? ' +
+        'AND table_name IN (?, ?, ?)',
+        [config.mysql.database, 'payment_transactions', 'payment_notify_events', 'refund_transactions']
+      );
+      assert.strictEqual(Number(paymentTables[0].n), 3, '支付/通知/退款三张流水表应存在');
 
       // 分账新表：配置版本表、结算快照表、爱心值两表 + 兑换单表必须随 schema.sql 一起建出来
       const [newTables] = await conn.query(
@@ -227,6 +326,15 @@ async function reachable() {
         'settlement_configs / settlement_snapshots / love_accounts / love_transactions / love_exchanges 应已建表');
       ok('分账与爱心值 5 张新表已随 schema.sql 建出（老库升级请用 setup_mysql.js --schema-only）');
 
+      const [domainTables] = await conn.query(
+        "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = ? AND table_name IN ('farmer_stores','pickup_points','farmer_qualifications','story_video_goods','goods_qualification_bindings')",
+        [config.mysql.database]
+      );
+      assert.strictEqual(Number(domainTables[0].n), 5, '店铺/履约点/资质/多对多关联表应存在');
+      const [storeCount] = await conn.query('SELECT COUNT(*) AS n FROM farmer_stores');
+      assert.ok(Number(storeCount[0].n) >= 1, '认证农户应幂等生成专属店铺');
+      ok('个体农户领域 5 张新表已建出，专属店铺回填 ' + storeCount[0].n + ' 家');
+
       /*
        * 高风险列就位检查
        *
@@ -236,11 +344,32 @@ async function reachable() {
        * 漏了任何一处，这条断言会红。
        */
       const CRITICAL_COLUMNS = [
+        ['merchant_settlements', ['order_no', 'source_type', 'reverse_of', 'confirm_operator_id',
+          'confirm_time', 'pay_operator_id', 'paid_time', 'voucher_url', 'state_history', 'freight_fen'],
+          'merchant settlement state history'],
         ['platform_ledger', ['reverse_of', 'pay_channel'], '冲正链（缺了重复冲正防护失效）'],
         ['agents', ['referral_code'], '代理邀请码（缺了查重形同虚设）'],
         ['commission_records', ['share_role', 'settle_no'], '份额归属 / 打款凭证号'],
         ['admin_users', ['mfa_secret', 'fail_count', 'locked_until', 'password_updated_at'],
           '两步验证与锁定策略'],
+        ['farmers', ['user_id', 'enroll_code'],
+          '商家认领必须在 MySQL 往返，否则输码后店铺消失'],
+        ['story_videos', ['story_video_id', 'farmer_id', 'shop_id', 'goods_id', 'video_url',
+          'primary_goods_id', 'scope_type', 'poster_url', 'status', 'enabled', 'error_message', 'lease_until'],
+          '短视频主链路字段'],
+        ['goods', ['primary_video_id', 'offline_reason', 'offline_suggestion',
+          'offline_by_admin_id', 'offline_by_name', 'offline_time',
+          'review_status', 'review_submit_time'], '商品平台下架与复核状态'],
+        ['messages', ['goods_id'], '商品下架消息跳转商品'],
+        ['categories', ['nature_code', 'parent_key', 'selectable'], '商品性质与分类联动'],
+        ['shops', ['farmer_id', 'freight_template_id'],
+          '农户即商家（缺 farmer_id 会导致视频绑定和履约报门店不存在）'],
+        ['orders', ['version', 'status_before_refund', 'discount_fen', 'deduct_fen', 'discount_detail', 'freight_detail'],
+          '下单与退款状态机（缺任一列都会让真实 MySQL 创建订单 500）'],
+        ['order_items', ['shop_id'], '订单明细门店归属（缺列会导致下单 500 / 商家串单）'],
+        ['freight_templates', ['packaging_weight_g', 'region_rules'], '区域重量运费模板'],
+        ['charity_projects', ['status', 'recommended', 'sort', 'start_time', 'end_time'], '多公益项目'],
+        ['donations', ['target_project_id'], '项目捐赠归属'],
       ];
       let checkedCols = 0;
       for (let i = 0; i < CRITICAL_COLUMNS.length; i++) {

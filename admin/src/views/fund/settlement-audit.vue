@@ -216,7 +216,7 @@ onMounted(load)
           </el-table-column>
           <el-table-column label="门店" min-width="150" prop="shopName" show-overflow-tooltip />
           <el-table-column label="订单数" min-width="80" prop="orderCount" />
-          <el-table-column label="GMV" min-width="100">
+          <el-table-column label="销售额" min-width="100">
             <template #default="{ row }"><span class="price"><i>¥</i>{{ fen2yuan(row.gmvFen) }}</span></template>
           </el-table-column>
           <el-table-column label="平台费" min-width="90">

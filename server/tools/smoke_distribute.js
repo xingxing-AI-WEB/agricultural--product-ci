@@ -38,6 +38,9 @@ process.env.DB_DRIVER = 'json';
 process.env.XZ_JWT_SECRET = 'smoke-dist-secret';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
+process.env.WX_APPID = '';
+process.env.WX_SECRET = '';
+process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
 
 const config = require(path.join(__dirname, '..', 'src', 'config.js'));
 const distribute = require(path.join(__dirname, '..', 'src', 'distribute.js'));
@@ -477,7 +480,7 @@ async function adminLogin() {
     await call('POST', '/api/mp/order/pay', { orderNo: created.orderNo }, tokenB);
     // 批次 4：接单即发货（必填快递公司 + 运单号），完成走用户确认收货
     await call('POST', '/api/admin/fulfill/accept', {
-      orderNo: created.orderNo, expressCompany: '中通快递', expressNo: 'ZT-DIST-0001',
+      orderNo: created.orderNo, expressCompany: '中通快递', expressNo: 'ZT202611100001',
     }, adminToken);
     await call('POST', '/api/mp/order/confirm', { orderNo: created.orderNo }, tokenB);
     const goodsFen = created.payAmount - created.freightAmount;

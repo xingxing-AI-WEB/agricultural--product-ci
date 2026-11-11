@@ -1,0 +1,20 @@
+<view class="page">
+  <nav-bar mode="title" title="公益项目" back="{{true}}" />
+  <view wx:if="{{loading}}" class="lp-state">加载中…</view>
+  <view wx:elif="{{failed}}" class="lp-state" bindtap="onRetry">加载失败，点此重试</view>
+  <view wx:elif="{{!list.length}}" class="lp-state">暂无进行中的公益项目</view>
+  <view wx:else class="lp-list">
+    <view wx:for="{{list}}" wx:key="projectId" class="lp-card" data-id="{{item.projectId}}" bindtap="onOpen">
+      <image class="lp-cover" src="{{item.cover}}" mode="aspectFill" />
+      <view class="lp-main">
+        <view class="lp-hd">
+          <text class="lp-title serif">{{item.title}}</text>
+          <text wx:if="{{item.recommended}}" class="lp-tag">推荐</text>
+        </view>
+        <view class="lp-sub">{{item.subTitle}}</view>
+        <view class="lp-bar"><view class="lp-bar-in" style="width:{{item.progress}}%"></view></view>
+        <view class="lp-meta">已筹 ¥{{item.raisedText}} / 目标 ¥{{item.goalText}} · {{item.supporters}} 人支持</view>
+      </view>
+    </view>
+  </view>
+</view>

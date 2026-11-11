@@ -18,20 +18,47 @@ const util = require('../../utils/util');
 
 const TAB_PAGES = ['/pages/home/index', '/pages/love/index', '/pages/mine/index'];
 
+function merchantCopy(state, reason) {
+  if (state === 'approved') {
+    return { title: '切换商家版', desc: '上架商品 · 订单发货 · 看经营数据' };
+  }
+  if (state === 'pending') {
+    return { title: '商家认证审核中', desc: reason || '审核通过后即可切换商家版' };
+  }
+  if (state === 'rejected') {
+    return { title: '商家认证未通过', desc: reason || '点击补充资料后重新提交' };
+  }
+  if (state === 'shop_missing') {
+    return { title: '店铺开通中', desc: reason || '认证已通过，请联系平台完成开店' };
+  }
+  return { title: '切换商家版', desc: '未入驻，完成助残农户认证后即可使用' };
+}
+
 Page({
   data: {
     statusBarHeight: 20,
     navBarHeight: 44,
     profile: null,
-    badges: { pay: 0, ship: 0, receive: 0, done: 0, total: 0 },
+    badges: { pay: 0, ship: 0, receive: 0, done: 0, refund: 0, total: 0 },
     entries: config.MINE_ORDER_ENTRIES,
+    /** 我收藏的店铺（关爱即自动收藏，数据源 follows） */
+    followedStores: [],
+    followedTotal: 0,
+    followedLoaded: false,
+    followedFailed: false,
+    recentViewCount: 0,
+    merchantAvailable: false,
+    merchantState: 'not_applied',
+    merchantReason: '',
+    merchantLoaded: false,
+    merchantTitle: '切换商家版',
+    merchantDesc: '未入驻，完成助残农户认证后即可使用',
     functions: [
       /*
        * 图标配色：浅底 + 深色图标（对比度 ≥ 4.5:1）
        * 原设计稿为「浅底 + stroke:#fff」，实测对比度约 1.1:1，肉眼几乎不可见；
        * 见《小程序端-待确认项与评审说明》事项 1（方案 B），此处按方案 B 落地。
        */
-      { key: 'love', name: '我的爱心值', icon: 'star', bg: '#F8EBCB', color: 'gold', url: '/pages/love/index' },
       { key: 'distribute', name: '我的小摊', icon: 'gift', bg: '#DDE9DA', color: 'green', url: '/pages/distribute/index' },
       /*
        * 消息中心：设计稿只给了首页铃铛一个入口，但「我的」是用户最常停留的页面，
@@ -39,29 +66,22 @@ Page({
        * 这里复用同一份未读数（store/user 的 unreadMessage），不额外打接口。
        */
       { key: 'message', name: '消息中心', icon: 'bell', bg: '#EFE7D3', color: 'green', url: '/pages/message/index' },
+      { key: 'recent_views', name: '最近浏览', icon: 'clock', bg: '#F8EBCB', color: 'amber', url: '/pages/farmer-views/index' },
       { key: 'address', name: '收货地址', icon: 'location', bg: '#DDE9DA', color: 'green', url: '/pages/address-list/index' },
       { key: 'charity', name: '助残帮扶', icon: 'shield', bg: '#FAE6D2', color: 'green', url: '/pages/farmer-list/index' },
-      /*
-       * 我要供货（E 批次）：招商线索表单，与「农户中心」的农户认证入口是两回事——
-       * 认证是给已入驻农户用的，这里收的是「想入驻还没入驻」的供货人，
-       * 提交后进运营端线索池人工跟进。命名避开「入驻」字样防混淆。
-       */
-      { key: 'lead', name: '我要供货', icon: 'handshake', bg: '#DDE9DA', color: 'green', url: '/pages/lead-form/lead-form' },
       // 我的证书（2026-11-02 起只保留捐赠证书：捐出爱心值自动发证）
       { key: 'cert', name: '我的证书', icon: 'star', bg: '#FBF3E2', color: 'amber', url: '/pages/cert-list/index' },
       // 我的勋章（批次 G）：首单 / 分享 / 残友首单点亮破冰勋章，勋章墙三组展示
       { key: 'medal', name: '我的勋章', icon: 'award', bg: '#FBF3E2', color: 'gold', url: '/pages/medal-wall/index' },
-      { key: 'help', name: '帮助与客服', icon: 'headset', bg: '#EFE7D3', color: 'green', url: '' },
+      { key: 'help', name: '帮助与客服', icon: 'headset', bg: '#EFE7D3', color: 'green', url: '/pages/help/index' },
       { key: 'about', name: '关于我们', icon: 'info', bg: '#EFE9DC', color: 'green', url: '' },
     ],
-    // 爱心值展示（love/summary 优先，未回来前用 profile 兜底）
-    loveText: '-',
-    loveLoaded: false,
     // 消息中心未读数（与首页铃铛同源：store 缓存 + app.refreshUnread）
     msgUnread: 0,
     // 农户中心入口（认证状态摘要）
     farmerTag: '农户入驻',
-    farmerDesc: '完成助残农户认证，订单收益直达本人账户',
+    farmerDesc: '完成助残农户认证后，可经营店铺、上架商品并处理订单售后',
+    showFarmerCenterEntry: false,
     loading: true,
     /* 微信登录与资料 */
     profileDone: false,
@@ -97,9 +117,10 @@ Page({
     }
     this.loadProfile();
     this.loadBadges();
-    this.loadFarmer();
-    this.loadLove();
     this.loadUnread();
+    this.loadFollowing();
+    this.loadRecentViews();
+    this.loadMerchant();
   },
 
   onUnload: function () {
@@ -111,9 +132,10 @@ Page({
     Promise.all([
       this.loadProfile(),
       this.loadBadges(),
-      this.loadFarmer(),
-      this.loadLove(),
       this.loadUnread(),
+      this.loadFollowing(),
+      this.loadRecentViews(),
+      this.loadMerchant(),
     ]).then(function () {
       wx.stopPullDownRefresh();
     });
@@ -139,23 +161,156 @@ Page({
   },
 
   /**
-   * 爱心值余额：以账户接口为准（爱心值页与这里必须同源）
-   * 失败时不报错也不清零——保留 profile.lovePoint 兜底值，避免数字闪成 0。
+   * 我收藏的店铺：关爱他一下会自动写入 follows，这里直接读。
+   * 失败不打断「我的」页其他数据，只在收藏区显示重试。
    */
-  loadLove: function () {
+  loadFollowing: function () {
     const self = this;
     return api
-      .getLoveSummary()
-      .then(function (s) {
-        self.setData({
-          loveLoaded: true,
-          loveText: money.groupInt((s || {}).balance),
+      .getFollowing({ pageNum: 1, pageSize: 4 })
+      .then(function (res) {
+        const list = ((res && res.list) || []).map(function (s) {
+          return Object.assign({}, s, {
+            cover: s.coverImage || '',
+            priceText: s.minPriceFen ? money.fen2yuan(s.minPriceFen) : '',
+          });
         });
-        return s;
+        self.setData({
+          followedStores: list,
+          followedTotal: Number(res && res.total || list.length),
+          followedLoaded: true,
+          followedFailed: false,
+        });
+        return list;
       })
       .catch(function () {
+        self.setData({ followedLoaded: true, followedFailed: true });
+        return [];
+      });
+  },
+
+  loadRecentViews: function () {
+    const self = this;
+    return api.getRecentStoreViews({ pageNum: 1, pageSize: 1 })
+      .then(function (res) {
+        self.setData({ recentViewCount: Number(res && res.total || 0) });
+        return res;
+      })
+      .catch(function () {
+        self.setData({ recentViewCount: 0 });
         return null;
       });
+  },
+
+  /** 商家版入口：认证通过且已建店才显示 */
+  loadMerchant: function () {
+    const self = this;
+    return api
+      .getMerchantContext()
+      .then(function (c) {
+        const copy = merchantCopy((c && c.state) || 'not_applied', (c && c.reason) || '');
+        self.setData({
+          merchantAvailable: !!(c && c.canSwitch),
+          merchantState: (c && c.state) || 'not_applied',
+          merchantReason: (c && c.reason) || '',
+          merchantLoaded: true,
+          merchantTitle: copy.title,
+          merchantDesc: copy.desc,
+        });
+        return c;
+      })
+      .catch(function () {
+        self.setData({
+          merchantAvailable: false,
+          merchantState: 'not_applied',
+          merchantReason: '商家状态加载失败，请稍后重试',
+          merchantLoaded: true,
+          merchantTitle: '切换商家版',
+          merchantDesc: '商家状态加载失败，请点击重试',
+        });
+        return null;
+      });
+  },
+
+  onMerchantTap: function () {
+    const self = this;
+    track.track('mine_merchant_enter', {}, 'mine');
+    auth.ensureLogin().then(function () {
+      return api.getMerchantContext();
+    }).then(function (c) {
+      const state = (c && c.state) || 'not_applied';
+      const copy = merchantCopy(state, (c && c.reason) || '');
+      self.setData({
+        merchantAvailable: !!(c && c.canSwitch),
+        merchantState: state,
+        merchantReason: (c && c.reason) || '',
+        merchantLoaded: true,
+        merchantTitle: copy.title,
+        merchantDesc: copy.desc,
+      });
+      if (state === 'approved' && c.canSwitch) {
+        wx.navigateTo({ url: '/pages/merchant/workbench/index' });
+        return;
+      }
+      if (state === 'not_applied') {
+        wx.showModal({
+          title: '尚未入驻商家',
+          content: '需要先完成助残农户认证，审核通过后即可切换商家版。',
+          confirmText: '去认证',
+          success: function (r) {
+            if (r.confirm) wx.navigateTo({ url: '/pages/farmer-apply/index' });
+          },
+        });
+        return;
+      }
+      if (state === 'pending') {
+        wx.showModal({
+          title: '认证审核中',
+          content: (c && c.reason) || '资料正在审核中，通过后即可切换商家版。',
+          confirmText: '查看进度',
+          success: function (r) {
+            if (r.confirm) wx.navigateTo({ url: '/pages/farmer-apply/index' });
+          },
+        });
+        return;
+      }
+      if (state === 'rejected') {
+        wx.showModal({
+          title: '认证未通过',
+          content: (c && c.reason) || '请根据审核原因补充资料后重新提交。',
+          confirmText: '重新提交',
+          success: function (r) {
+            if (r.confirm) wx.navigateTo({ url: '/pages/farmer-apply/index' });
+          },
+        });
+        return;
+      }
+      wx.showModal({
+        title: '店铺开通中',
+        content: (c && c.reason) || '认证已通过，店铺正在开通，请联系平台。',
+        showCancel: false,
+      });
+    }).catch(function () {});
+  },
+
+  /** 收藏店铺卡片：进「TA 的摊」 */
+  onFollowedTap: function (e) {
+    const item = e.currentTarget.dataset.item;
+    if (!item || !item.farmerId) return;
+    track.track('mine_followed_store_tap', { farmerId: item.farmerId }, 'mine');
+    wx.navigateTo({
+      url: '/pages/goods-list/index?farmerId=' + item.farmerId +
+        '&farmerName=' + encodeURIComponent(item.name || ''),
+    });
+  },
+
+  onAllFollowed: function () {
+    wx.navigateTo({ url: '/pages/my-following/index' });
+  },
+
+  /** 收藏区空态：回故事流关爱 */
+  onGoStory: function () {
+    wx.switchTab({ url: '/pages/home/index' });
   },
 
   /** 农户中心入口摘要：未认证也照常展示，作为入驻入口 */
@@ -165,7 +320,7 @@ Page({
       .getFarmerCenter()
       .then(function (c) {
         const map = {
-          '-1': { tag: '农户入驻', desc: '完成助残农户认证，订单收益直达本人账户' },
+          '-1': { tag: '农户入驻', desc: '完成助残农户认证后，可经营店铺、上架商品并处理订单售后' },
           '0': { tag: '待审核', desc: '认证材料审核中，1 个工作日内出结果' },
           '1': { tag: '已认证', desc: '查看收益账单与材料访问记录' },
           '2': { tag: '已驳回', desc: '请根据驳回原因补充材料后重新提交' },
@@ -211,10 +366,6 @@ Page({
       })(),
       loading: false,
     };
-    // 爱心值以 love/summary 为准；它还没回来之前，先用资料里的余额兜底，避免出现 0
-    if (!this.data.loveLoaded) {
-      patch.loveText = profile ? money.groupInt(profile.lovePoint) : '-';
-    }
     this.setData(patch);
   },
 
@@ -291,7 +442,6 @@ Page({
         }
         track.track('login_profile_saved', { avatar: hasAvatar }, 'mine');
         self.loadBadges();
-        self.loadFarmer();
       })
       .catch(function (err) {
         self.setData({ saving: false });
@@ -310,29 +460,14 @@ Page({
     this.setData({ avatarUrl: '' });
   },
 
-  /** 爱心订单数 → 已完成订单列表 */
-  onLoveOrderTap: function () {
-    track.track('mine_love_order_click', {}, 'mine');
-    wx.navigateTo({ url: '/pages/order-list/index?status=done' });
-  },
-
-  /** 购物券功能尚未接入：给明确反馈，不做点了没反应的死入口 */
-  onCouponTap: function () {
-    track.track('mine_coupon_click', {}, 'mine');
-    wx.showToast({ title: '购物券功能即将开放', icon: 'none' });
-  },
-
-  /** 头部爱心值数字 → 爱心值账户页（v2 起是 TabBar 页，必须 switchTab） */
-  onLoveTap: function () {
-    track.track('mine_love_click', {}, 'mine');
-    wx.switchTab({ url: '/pages/love/index' });
-  },
-
   onFunctionTap: function (e) {
     const item = e.currentTarget.dataset.item;
     track.track('mine_function_click', { function: item.key }, 'mine');
     if (!item.url) {
-      if (item.key === 'help') return this.onHelpTap();
+      if (item.key === 'help') {
+        wx.showToast({ title: '请点击微信客服按钮', icon: 'none' });
+        return;
+      }
       wx.navigateTo({ url: '/pages/about/index' });
       return;
     }
@@ -342,17 +477,6 @@ Page({
       return;
     }
     wx.navigateTo({ url: item.url });
-  },
-
-  /** 帮助与客服：客服尚未接入，禁止暴露假热线；先引导走消息中心留痕 */
-  onHelpTap: function () {
-    wx.showModal({
-      title: '客服即将上线',
-      content: '客服功能正在接入中。如有订单或售后问题，请先在「消息中心」留言，运营会尽快回复。',
-      showCancel: false,
-      confirmText: '知道了',
-      confirmColor: '#2F5C46',
-    });
   },
 
   onFarmerTap: function () {
@@ -391,8 +515,6 @@ Page({
           profile: null,
           profileDone: false,
           avatarUrl: '',
-          loveText: '-',
-          loveLoaded: false,
           msgUnread: 0,
           badges: { pay: 0, ship: 0, receive: 0, done: 0, total: 0 },
         });

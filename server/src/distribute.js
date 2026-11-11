@@ -34,7 +34,7 @@ const COMMISSION_STATUS_TEXT = {
 const COMMISSION_TYPE_TEXT = {
   1: '分销佣金',
   2: '区域代理佣金',
-  3: '履约补贴',
+  3: '发货补贴',
   4: '入驻奖励',
   5: '拉新奖励',
 };

@@ -24,7 +24,6 @@
         <view class="lv-card-lb">可用爱心值</view>
         <view class="lv-card-btns">
           <view class="lv-card-btn" bindtap="onGoDonate">捐出去</view>
-          <view class="lv-card-btn" bindtap="onGoDuration">换时长</view>
           <view class="lv-card-btn" bindtap="onExchange">兑换</view>
         </view>
       </view>
@@ -33,7 +32,8 @@
         <view class="lv-card-ic ic ic-star-gold"></view>
       </view>
       <view class="lv-card-sub">累计获得 {{totalInText}} · 累计消耗 {{totalOutText}}</view>
-      <view wx:if="{{giftBalance}}" class="lv-card-sub">其中 {{giftText}} 来自每日暖心，可捐赠或公益时长，不可换零钱</view>
+      <view wx:if="{{giftBalance}}" class="lv-card-sub">其中 {{giftText}} 来自每日暖心，只能捐赠，不可换零钱</view>
+      <view wx:if="{{welfareBalance}}" class="lv-card-sub">其中 {{welfareText}} 为公益积分（收到的签到捐赠），只能买曝光/公益，不可提现</view>
       <view class="lv-card-grid">
         <view class="lv-card-it">
           <view class="lv-card-gv serif">{{monthInText}}</view>
@@ -85,7 +85,6 @@
           icon="gift"
           iconColor="ink3"
           text="{{tab === 'all' ? '还没有爱心值记录' : tab === 'expense' ? '还没有支出记录' : '该来源暂无记录'}}"
-          desc="{{tab === 'all' ? '朋友通过你的推荐码下单、回馈解冻后，爱心值会出现在这里' : tab === 'expense' ? '捐赠、公益时长、换零钱都会记在这里' : '换个来源看看'}}"
         />
       </view>
 
@@ -115,9 +114,7 @@
 
     <!-- 规则说明 -->
     <view class="lv-note">
-      <view class="lv-note-p">· 爱心值按来源分两种用法：每日暖心获得的爱心值只能捐赠给店铺 / 助残项目；卖货回馈、推荐奖励等其他方式获得的爱心值，可以换零钱、捐赠，或兑换公益时长。</view>
-      <view class="lv-note-p">· 换零钱和换公益时长只扣「可兑换」的部分，每日暖心的爱心值不会被扣到。</view>
-      <view class="lv-note-p">· 每日暖心 +10，连续每满 7 天额外 +50（每 7 天最多一次）。</view>
+      <view class="lv-note-p">· 每日暖心 +{{dailyStayLove}}，连续每满 7 天额外 +{{stayStreak7Love}}（每 7 天最多一次）。</view>
       <view class="lv-note-p">· 入账时机为「确认收货 + 平台结算期」，与成交回馈同步解冻；退款失效的订单不产生爱心值。</view>
       <view class="lv-note-p">· 每笔流水记下了入账当时的汇率与金额，事后平台调整汇率不影响已入账的爱心值。</view>
       <view class="lv-note-p">· 爱心值从哪里来？<text class="lv-note-link" bindtap="onGoDistribute">去我的小摊 ›</text></view>

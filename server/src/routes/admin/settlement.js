@@ -1,49 +1,24 @@
-/** 结算与欠款（/admin/settlement/*） */
+/**
+ * 结算管理（/admin/settlement/*）
+ *
+ * 2026-11-06 口径：
+ *   - merchantSettlements 是唯一新主账，承接确认、打款、凭证、结清与回冲；
+ *   - 旧 settlements 只提供历史查询/导出，不再允许确认或打款；
+ *   - 所有资金状态推进都必须经过 merchantSettlement.transition。
+ */
 
 const adminRules = require('../../adminRules');
 const rules = require('../../rules');
-const util = require('../../util');
+const merchantSettlement = require('../../merchantSettlement');
 const { bizError } = require('../../http');
-const { num, str } = require('./_shared');
-const { claim } = require('../../claim');
-
-const STATUS_TEXT = ['待确认', '已确认', '已打款', '已结算'];
-
-/**
- * 结算确认的并发保护（同 farmer/audit 的 claimCert 思路）。
- *
- * 快照模型下两个请求会各自读到「待确认」从而双双确认成功 —— 结算单一旦被确认
- * 就可能触发打款，重复确认等于重复打款。这里让数据库仲裁：
- * 只允许状态向前推进，且不能越过终态 3。
- */
-async function claimSettlement(ctx, s, target) {
-  await claim({
-    table: 'settlements',
-    pk: 'settlement_no',
-    id: String(s.settlementNo),
-    // 只允许向前推进，且不越过终态 3
-    expect: 'status < 3 AND status < ' + Number(target),
-    set: { status: Number(target) },
-    conflictCode: 40906,
-    conflictMessage: '该结算单已被确认或已结算，请刷新',
-  });
-}
+const { num } = require('./_shared');
 
 module.exports = {
   'GET /api/admin/settlement/list': {
     auth: 'admin',
     perm: 'settlement:settlement:view',
     handle: function (ctx) {
-      let list = ctx.d.settlements.slice();
-      const status = ctx.q.status;
-      if (status !== undefined && status !== '' && status !== null && status !== 'all') {
-        list = list.filter(function (s) { return s.status === num(status); });
-      }
-      const farmerId = ctx.q.farmerId;
-      if (farmerId !== undefined && farmerId !== '' && farmerId !== null) {
-        list = list.filter(function (s) { return String(s.farmerId) === String(num(farmerId)); });
-      }
-      return rules.paginate(list, ctx.q.pageNum, num(ctx.q.pageSize, adminRules.BIZ.PAGE_SIZE));
+      return merchantSettlement.list(ctx.d, ctx.q);
     },
   },
 
@@ -51,67 +26,37 @@ module.exports = {
     auth: 'admin',
     perm: 'settlement:settlement:view',
     handle: function (ctx) {
-      const s = ctx.d.settlements.filter(function (x) { return x.settlementNo === str(ctx.q.settlementNo); })[0];
-      if (!s) throw bizError(40012, '结算单不存在');
-      return Object.assign({}, s, {
-        items: ctx.d.orders
-          .filter(function (o) {
-            return o.status === 3 && o.items.some(function (it) { return it.farmerId === s.farmerId; });
-          })
-          .slice(0, 10)
-          .map(function (o) {
-            return {
-              orderNo: o.orderNo,
-              date: adminRules.dayKey(o.createTime),
-              incomeFen: o.items.filter(function (it) { return it.farmerId === s.farmerId; })
-                .reduce(function (sum, it) { return sum + (it.farmerIncome || 0); }, 0),
-            };
-          }),
-        debts: ctx.d.debts.filter(function (d) { return d.deductSettlementNo === s.settlementNo; }),
-      });
+      return merchantSettlement.detail(ctx.d, ctx.q.settlementNo);
     },
   },
 
-  /** 生成结算单：欠款抵扣**只在此处**批量计算（主文档 Q18/Q21） */
-  'POST /api/admin/settlement/generate': {
-    auth: 'admin',
-    perm: 'settlement:settlement:confirm',
-    handle: function (ctx) {
-      let deducted = 0;
-      ctx.d.debts
-        .filter(function (d) { return d.status === 0; })
-        .forEach(function (d) {
-          d.status = 1;
-          d.deductSettlementNo = 'JS-T+' + String(Date.now()).slice(-8);
-          deducted += d.amountFen;
-        });
-      adminRules.writeOperationLog(ctx.d, ctx.admin, '结算管理', '生成结算单', '', '抵扣欠款 ' + deducted + ' 分', {}, { deducted: deducted });
-      adminRules.pushAdminMessage(ctx.d, 'fund', '结算单已生成',
-        '本次生成结算单并批量抵扣欠款 ' + (deducted / 100).toFixed(2) + ' 元', '/settlement');
-      ctx.save();
-      return { deductedFen: deducted };
-    },
-  },
-
+  /**
+   * 状态只能逐级推进：
+   *   status=1 确认应付，status=2 登记打款（必须凭证），status=3 结清。
+   */
   'POST /api/admin/settlement/confirm': {
     auth: 'admin',
     perm: 'settlement:settlement:confirm',
     handle: async function (ctx) {
-      const s = ctx.d.settlements.filter(function (x) { return x.settlementNo === str(ctx.q.settlementNo); })[0];
-      if (!s) throw bizError(40012, '结算单不存在');
-      const target = num(ctx.q.status, 3);
-      // 已到终态（3 已结算）不允许再动：结算是打款动作，重复确认 = 重复打款
-      if (Number(s.status) >= 3) throw bizError(40906, '该结算单已结算，请刷新');
-      await claimSettlement(ctx, s, target);
-      const before = { status: s.status };
-      s.status = target;
-      s.voucherUrl = str(ctx.q.voucherUrl, s.voucherUrl);
-      s.remark = str(ctx.q.remark, s.remark);
-      s.operatorId = ctx.admin.adminId;
-      s.settleTime = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
-      adminRules.writeOperationLog(ctx.d, ctx.admin, '结算管理', '标记已结算', s.settlementNo, s.farmerName, before, { status: s.status });
+      const target = num(ctx.q.status, -1);
+      if ([1, 2, 3].indexOf(target) === -1) {
+        throw bizError(40011, '结算状态只能是 1 已确认 / 2 已打款 / 3 已结清');
+      }
+      const row = await merchantSettlement.transition(ctx, ctx.q.settlementNo, target, {
+        voucherUrl: ctx.q.voucherUrl,
+        remark: ctx.q.remark,
+      });
       ctx.save();
-      return s;
+      return merchantSettlement.viewOf(row);
+    },
+  },
+
+  /** 旧生成接口随旧账下线，避免再次造成第二套结算口径。 */
+  'POST /api/admin/settlement/generate': {
+    auth: 'admin',
+    perm: 'settlement:settlement:confirm',
+    handle: function () {
+      throw bizError(40011, '旧农户结算生成已停用，请在商家结算主账中逐单确认与登记打款');
     },
   },
 
@@ -119,12 +64,53 @@ module.exports = {
     auth: 'admin',
     perm: 'settlement:debt:view',
     handle: function (ctx) {
-      let list = ctx.d.debts.slice();
+      let list = (ctx.d.debts || []).slice();
       const status = ctx.q.status;
       if (status !== undefined && status !== '' && status !== null && status !== 'all') {
-        list = list.filter(function (x) { return x.status === num(status); });
+        list = list.filter(function (x) { return Number(x.status) === num(status); });
       }
       return rules.paginate(list, ctx.q.pageNum, num(ctx.q.pageSize, adminRules.BIZ.PAGE_SIZE));
+    },
+  },
+
+  /** 历史农户结算：只读，不提供确认/打款/生成动作。 */
+  'GET /api/admin/settlement/legacy/list': {
+    auth: 'admin',
+    perm: 'settlement:settlement:view',
+    handle: function (ctx) {
+      return merchantSettlement.legacyList(ctx.d, ctx.q);
+    },
+  },
+
+  'GET /api/admin/settlement/legacy/detail': {
+    auth: 'admin',
+    perm: 'settlement:settlement:view',
+    handle: function (ctx) {
+      const settlementNo = String(ctx.q.settlementNo || '');
+      const s = (ctx.d.settlements || []).filter(function (x) {
+        return String(x.settlementNo) === settlementNo;
+      })[0];
+      if (!s) throw bizError(40012, '历史结算单不存在');
+      return Object.assign({ readOnly: true }, s, {
+        items: (ctx.d.orders || [])
+          .filter(function (o) {
+            return Number(o.status) === 3 && (o.items || []).some(function (it) {
+              return Number(it.farmerId) === Number(s.farmerId);
+            });
+          })
+          .slice(0, 50)
+          .map(function (o) {
+            return {
+              orderNo: o.orderNo,
+              date: adminRules.dayKey(o.createTime),
+              incomeFen: (o.items || []).filter(function (it) {
+                return Number(it.farmerId) === Number(s.farmerId);
+              }).reduce(function (sum, it) {
+                return sum + Number(it.farmerIncome || 0);
+              }, 0),
+            };
+          }),
+      });
     },
   },
 
@@ -132,24 +118,27 @@ module.exports = {
     auth: 'admin',
     perm: 'settlement:settlement:export',
     handle: function (ctx) {
-      adminRules.writeOperationLog(ctx.d, ctx.admin, '结算管理', '导出结算单', '', '导出 ' + ctx.d.settlements.length + ' 条', {}, {});
+      const payload = merchantSettlement.exportPayload(ctx.d, ctx.q);
+      adminRules.writeOperationLog(
+        ctx.d, ctx.admin, '结算管理', '导出商家结算单', '',
+        '导出 ' + payload.rows.length + ' 行', {}, {}
+      );
       ctx.save();
-      return {
-        filename: '结算单',
-        header: ['结算单号', '农户', '结算周期', '订单数', '应结(元)', '抵扣欠款(元)', '实结(元)', '状态'],
-        rows: ctx.d.settlements.map(function (s) {
-          return [
-            s.settlementNo,
-            s.farmerName,
-            s.periodStart + ' ~ ' + s.periodEnd,
-            s.orderCount,
-            (s.incomeFen / 100).toFixed(2),
-            (s.deductDebtFen / 100).toFixed(2),
-            (s.actualFen / 100).toFixed(2),
-            STATUS_TEXT[s.status] || '-',
-          ];
-        }),
-      };
+      return payload;
+    },
+  },
+
+  'GET /api/admin/settlement/legacy/export': {
+    auth: 'admin',
+    perm: 'settlement:settlement:export',
+    handle: function (ctx) {
+      const payload = merchantSettlement.legacyExportPayload(ctx.d, ctx.q);
+      adminRules.writeOperationLog(
+        ctx.d, ctx.admin, '结算管理', '导出历史农户结算', '',
+        '导出 ' + payload.rows.length + ' 行', {}, {}
+      );
+      ctx.save();
+      return payload;
     },
   },
 };

@@ -36,28 +36,41 @@
       </view>
     </view>
 
-    <view class="mine-stat">
-      <view class="mine-stat-it mine-stat-it-link" bindtap="onLoveOrderTap">
-        <view class="mine-stat-n serif">{{profile ? profile.loveOrderCount : '-'}}</view>
-        <view class="mine-stat-l">
-          爱心订单
-          <view class="ic ic-chevron-right-ink3 mine-stat-arr"></view>
+  </view>
+
+  <!-- 收藏店铺上移到头像下方，作为“我的”页首要内容。 -->
+  <view class="mine-follow">
+    <view class="mine-follow-hd">
+      <text class="mine-follow-t serif hand-underline">我收藏的店铺</text>
+      <text wx:if="{{followedTotal > 4}}" class="mine-follow-all" bindtap="onAllFollowed">全部 {{followedTotal}} 家 ›</text>
+      <text wx:else class="mine-follow-sub">关爱过的 TA 会自动在这里</text>
+    </view>
+
+    <scroll-view wx:if="{{followedStores.length}}" class="mine-follow-scroll" scroll-x="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}">
+      <view class="mine-follow-row">
+        <view
+          wx:for="{{followedStores}}"
+          wx:key="farmerId"
+          class="follow-card"
+          data-item="{{item}}"
+          bindtap="onFollowedTap"
+        >
+          <image wx:if="{{item.cover}}" class="follow-card-img" src="{{item.cover}}" mode="aspectFill" lazy-load="{{true}}" />
+          <view wx:else class="follow-card-img follow-card-ph">
+            <view class="ic ic-store-green follow-card-ph-ic"></view>
+          </view>
+          <view class="follow-card-nm ellipsis">{{item.name}}</view>
+          <view class="follow-card-meta">{{item.disabilityText}} · {{item.goodsCount}} 件</view>
+          <view wx:if="{{item.priceText}}" class="follow-card-price">¥{{item.priceText}} 起</view>
         </view>
       </view>
-      <view class="mine-stat-it mine-stat-it-link" bindtap="onCouponTap">
-        <view class="mine-stat-n serif">{{profile ? profile.couponCount : '-'}}</view>
-        <view class="mine-stat-l">
-          购物券
-          <view class="ic ic-chevron-right-ink3 mine-stat-arr"></view>
-        </view>
-      </view>
-      <view class="mine-stat-it mine-stat-it-link" bindtap="onLoveTap">
-        <view class="mine-stat-n serif">{{loveText}}</view>
-        <view class="mine-stat-l">
-          爱心值
-          <view class="ic ic-chevron-right-ink3 mine-stat-arr"></view>
-        </view>
-      </view>
+    </scroll-view>
+
+    <view wx:elif="{{followedLoaded && followedFailed}}" class="mine-follow-empty" bindtap="loadFollowing">
+      收藏加载失败，点此重试
+    </view>
+    <view wx:else class="mine-follow-empty" bindtap="onGoStory">
+      还没有收藏的店铺，去故事流关爱 TA ›
     </view>
   </view>
 
@@ -77,7 +90,7 @@
       >
         <view class="order-entry-ic-wrap">
           <view class="ic ic-{{item.icon}}-green order-entry-ic"></view>
-          <view wx:if="{{index < 4 && badges[item.key] > 0}}" class="order-entry-badge">{{badges[item.key] > 99 ? '99+' : badges[item.key]}}</view>
+          <view wx:if="{{item.key !== 'all' && badges[item.key] > 0}}" class="order-entry-badge">{{badges[item.key] > 99 ? '99+' : badges[item.key]}}</view>
         </view>
         <view class="order-entry-lb">{{item.name}}</view>
       </view>
@@ -85,7 +98,7 @@
   </view>
 
   <!-- 农户中心入口（助残农户端） -->
-  <view class="mine-farmer" bindtap="onFarmerTap">
+  <view wx:if="{{showFarmerCenterEntry}}" class="mine-farmer" bindtap="onFarmerTap">
     <view class="mine-farmer-ic">
       <view class="ic ic-leaf-white mine-farmer-icn"></view>
     </view>
@@ -99,22 +112,38 @@
     <view class="ic ic-chevron-right-ink3 mine-farmer-arr"></view>
   </view>
 
+  <!-- 商家版入口：始终展示，按认证状态给出不同引导 -->
+  <view class="mine-merchant" bindtap="onMerchantTap">
+    <view class="mine-merchant-ic">
+      <view class="ic ic-store-white mine-merchant-icn"></view>
+    </view>
+    <view class="mine-merchant-info">
+      <view class="mine-merchant-t">{{merchantTitle}}</view>
+      <view class="mine-merchant-d">{{merchantDesc}}</view>
+    </view>
+    <view class="ic ic-chevron-right-ink3 mine-merchant-arr"></view>
+  </view>
+
   <!-- 功能列表 -->
   <view class="mine-card">
-    <view
+    <block
       wx:for="{{functions}}"
       wx:key="key"
-      class="mine-row"
-      data-item="{{item}}"
-      bindtap="onFunctionTap"
     >
-      <view class="mine-row-ic" style="background:{{item.bg}}">
-        <view class="ic ic-{{item.icon}}-{{item.color}} mine-row-icn"></view>
+      <view
+        class="mine-row"
+        data-item="{{item}}"
+        bindtap="onFunctionTap"
+      >
+        <view class="mine-row-ic" style="background:{{item.bg}}">
+          <view class="ic ic-{{item.icon}}-{{item.color}} mine-row-icn"></view>
+        </view>
+        <text class="mine-row-lb">{{item.name}}</text>
+        <view wx:if="{{item.key === 'message' && msgUnread > 0}}" class="mine-row-num">{{msgUnread > 99 ? '99+' : msgUnread}}</view>
+        <view wx:if="{{item.key === 'recent_views' && recentViewCount > 0}}" class="mine-row-num">{{recentViewCount > 99 ? '99+' : recentViewCount}}</view>
+        <view class="ic ic-chevron-right-ink3 mine-row-arr"></view>
       </view>
-      <text class="mine-row-lb">{{item.name}}</text>
-      <view wx:if="{{item.key === 'message' && msgUnread > 0}}" class="mine-row-num">{{msgUnread > 99 ? '99+' : msgUnread}}</view>
-      <view class="ic ic-chevron-right-ink3 mine-row-arr"></view>
-    </view>
+    </block>
   </view>
 
   <!-- 页脚：手账落款 + 印章 -->
@@ -124,7 +153,7 @@
       <text>集</text>
     </view>
     <view class="mine-foot-brand serif">乡善集</view>
-    <view>助残增收 · 农货直供 · 乡村振兴公益项目</view>
+    <view>看见一位农户，认识一件好物</view>
   </view>
 
   <view class="pb-tab"></view>

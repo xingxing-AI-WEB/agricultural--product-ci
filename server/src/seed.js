@@ -7,6 +7,8 @@
  * - 农户的身份证号 / 残疾证号**只存在于服务端**，C 端接口一律不下发（见 routes/mp.farmer.js）。
  */
 
+const productCatalog = require('./productCatalog');
+
 const IMG = {
   banner1: '/assets/images/banner-1.jpg',
   banner2: '/assets/images/banner-2.jpg',
@@ -36,7 +38,7 @@ const CATEGORIES = [
   { categoryKey: 'egg', name: '散养禽蛋', heroImage: IMG.catEgg, sort: 4 },
   { categoryKey: 'dry', name: '山野干货', heroImage: IMG.catDry, sort: 5 },
   { categoryKey: 'honey', name: '天然蜂蜜', heroImage: IMG.catHoney, sort: 6 },
-  { categoryKey: 'hand', name: '竹编手作', heroImage: IMG.catHand, sort: 7 },
+  { categoryKey: 'hand', name: '手作工艺', heroImage: IMG.catHand, sort: 7 },
 ];
 
 /** 农户（phone / idCardNo / disabilityCardNo 仅服务端留存，C 端脱敏下发） */
@@ -493,7 +495,7 @@ const ROLES = [
       'goods:goods:onbehalf', 'order:order:view',
       'order:order:urge', 'order:fulfill:accept', 'order:fulfill:verify', 'fund:commission:view',
       'fund:love:view',
-      'farmer:farmer:view', 'charity:banner:view', 'charity:content:view',
+      'farmer:farmer:view', 'farmer:farmer:save', 'charity:banner:view', 'charity:content:view',
       'charity:content:save', 'stats:stats:view', 'message:message:view',
       'shop:shop:view', 'shop:shop:save', 'shop:shop:status',
       'content:exposure:view', 'content:exposure:edit', 'lead:view', 'lead:follow',
@@ -598,6 +600,7 @@ const FARMER_SELF = {
   region: [],
   regionText: '',
   disabilityType: '',
+  disabilityLevel: 0,
   manageType: '',
   certStatus: -1,
   submitTime: 0,
@@ -782,7 +785,7 @@ function buildSeed() {
   /** 运营端站内信（认证 / 订单 / 资金 3 类） */
   const adminMessages = [
     { id: 1, type: 'cert', title: '1 位农户认证待审核', content: '孙叔山货坊 · 提交于 2 天前', link: '/farmer', readFlag: false, createTime: agoText(2 * DAY) },
-    { id: 2, type: 'order', title: '2 笔订单待接单', content: '最早 2026-09-28 下单 · 超时 1 笔', link: '/fulfill', readFlag: false, createTime: agoText(1 * DAY) },
+    { id: 2, type: 'order', title: '2 笔订单待发货', content: '最早 2026-09-28 下单 · 超时 1 笔', link: '/fulfill', readFlag: false, createTime: agoText(1 * DAY) },
     { id: 3, type: 'order', title: '1 笔订单已超 24 小时未接单', content: '订单号 20260928002，请尽快处理', link: '/fulfill', readFlag: false, createTime: agoText(5 * 3600000) },
     { id: 4, type: 'fund', title: '结算单已生成', content: '本期结算单共 6 笔，含 1 笔欠款抵扣', link: '/settlement', readFlag: false, createTime: agoText(1 * DAY) },
     { id: 5, type: 'cert', title: '农户认证已通过', content: '李大哥家庭农场 · 已短信通知农户', link: '/farmer', readFlag: true, createTime: agoText(10 * DAY) },
@@ -844,8 +847,20 @@ function buildSeed() {
 
   return {
     meta: { createdAt: Date.now(), version: '1.0.0' },
-    categories: CATEGORIES,
-    farmers: FARMERS,
+    categories: productCatalog.CATEGORIES.map(function (category) {
+      const image = {
+        veg: IMG.catVeg, fruit: IMG.catFruit, grain: IMG.catGrain, egg: IMG.catEgg,
+        dry: IMG.catDry, honey: IMG.catHoney, hand: IMG.catHand,
+      }[category.categoryKey];
+      return Object.assign({}, category, {
+        heroImage: image || IMG.catVeg,
+        qualificationPolicyCode: category.natureCode === 'processed_food' ? 'processed_food' : '',
+      });
+    }),
+    // 多租户字段默认值：种子农户未绑定任何小程序用户，残疾等级未填（0）
+    farmers: FARMERS.map(function (f) {
+      return Object.assign({ userId: 0, disabilityLevel: 0 }, f);
+    }),
     goods: built.goods,
     skus: built.skus,
     banners: BANNERS,
@@ -855,18 +870,8 @@ function buildSeed() {
     hotKeywords: HOT_KEYWORDS,
     users: [Object.assign({}, USER)], // 多用户改造（A3）：mp_users 是真集合，原单实体 user 已退役
     // ---- 内容与荣誉（E 批次）----
-    exposures: [
-      // 招募卡：点击跳供货表单，与线索池组成入驻漏斗的第一环
-      {
-        // 图片必须落在 wx-app/assets 下（后端把 /assets/* 映射到该目录）：
-        // 原 /assets/uploads/... 没有对应文件，运营端与 C 端都会裂图
-        id: 1, title: '您也想把山货卖出去吗？', image: '/assets/images/banner-2.jpg',
-        linkType: 'form', linkValue: '/pages/lead-form/lead-form',
-        sort: 1, enabled: true, startAt: 0, endAt: 0,
-        viewCount: 0, clickCount: 0,
-        createTime: '2026-10-28 09:00', updateTime: '2026-10-28 09:00',
-      },
-    ],
+    // 图片曝光卡已下线；该集合只承载视频加热订单（ad=true）。
+    exposures: [],
     leads: [],
     // ---- 内容与荣誉（F 批次）：拍摄任务（素材线下传，台账起步为空）----
     shootTasks: [],
@@ -887,14 +892,24 @@ function buildSeed() {
     farmerIncome: income,
     materialLogs: materialLogs,
     contents: contents,
+    charityProjects: [],
     settlements: settlements,
     debts: debts,
     adminMessages: adminMessages,
     auditLogs: auditLogs,
     idempotents: {},
     trackEvents: [],
+    paymentTransactions: [],
+    paymentNotifyEvents: [],
+    refundTransactions: [],
+    storyVideos: [],
+    storyVideoGoods: [],
+    farmerQualifications: [],
+    goodsQualificationBindings: [],
     // v0.4 社区电商
     shops: SHOPS,
+    farmerStores: [],
+    pickupPoints: [],
     freightTemplates: [{
       id: 1, name: '标准快递（满 49 包邮）', baseFeeFen: 300, freeThresholdFen: 4900,
       minOrderFen: 0, remoteProvinces: ['新疆', '西藏', '内蒙古', '青海', '宁夏', '海南'],
@@ -944,6 +959,8 @@ function buildSeed() {
       // 社区电商 v0.4 号段（批次 4 起 pickup 序列已随自提下线删除）
       shop: 100, agent: 100, commission: 0, platformLedger: 0,
       settlementConfig: 100, loveTx: 0,
+      farmer: 100, farmerIncome: 100, payment: 0, refund: 0,
+      storyVideo: 0,
     },
   };
 }
@@ -951,4 +968,7 @@ function buildSeed() {
 // ROLES / ADMIN_USERS 一并导出：启动自检（app.js seedDriftSelfCheck）拿它们与
 // 库中实际数据比对 —— P1-12 教训：AU 角色曾只在手工 SQL 里，seed 灌出的库没有它，
 // 商家端「安静地不工作」。种子只留 seed.js 一个源，漂移靠启动自检当场暴露。
-module.exports = { buildSeed, IMG, CATEGORIES, FARMERS, SHOPS, RAW_GOODS, COMMUNITY_GOODS, ROLES, ADMIN_USERS };
+module.exports = {
+  buildSeed, IMG, CATEGORIES: productCatalog.CATEGORIES,
+  FARMERS, SHOPS, RAW_GOODS, COMMUNITY_GOODS, ROLES, ADMIN_USERS,
+};

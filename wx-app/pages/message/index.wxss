@@ -3,7 +3,14 @@
 .msg-readall {
   font-size: 25rpx;
   color: #2F5C46;
-  padding: 0 8rpx;
+  padding: 8rpx 0 8rpx 20rpx;
+}
+.msg-tools {
+  min-height: 54rpx;
+  padding: 0 27rpx;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
 }
 
 .msg-tabs {

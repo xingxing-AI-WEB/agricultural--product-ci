@@ -1,0 +1,227 @@
+/**
+ * 多租户农户入驻自测（2026-11-06）
+ *
+ * 验证阶段 1 的三条底线：
+ *   ① 两个不同微信用户提交认证 → 两条 farmers，互不覆盖
+ *   ② 运营审核通过 → 各自建 shops，shopId 不同
+ *   ③ 认证通过后各自能读到自己的认证档案（userId 绑定没有丢）
+ *
+ * 用法：node tools/smoke_farmer_onboard.js
+ * 只跑 JSON 临时目录，不碰开发库/MySQL。
+ */
+
+const assert = require('assert');
+const os = require('os');
+const path = require('path');
+
+const PORT = 8792;
+const BASE = 'http://127.0.0.1:' + PORT;
+const DATA_DIR = path.join(os.tmpdir(), 'xz-onboard-' + Date.now());
+
+process.env.PORT = String(PORT);
+process.env.XZ_DATA_DIR = DATA_DIR;
+process.env.DB_DRIVER = 'json';
+process.env.XZ_JWT_SECRET = 'onboard-secret';
+process.env.XZ_DEMO_AUTO_SHIP = 'false';
+process.env.XZ_DEMO_AUTO_CERT = 'false';
+process.env.WX_APPID = '';
+process.env.WX_SECRET = '';
+process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
+
+require(path.join(__dirname, '..', 'src', 'app.js'));
+const store = require(path.join(__dirname, '..', 'src', 'store.js'));
+
+let passed = 0;
+function ok(msg) { passed += 1; console.log('  [PASS] ' + msg); }
+
+async function request(method, url, body, token) {
+  const res = await fetch(BASE + url, {
+    method: method,
+    headers: Object.assign(
+      { 'Content-Type': 'application/json' },
+      token ? { Authorization: 'Bearer ' + token } : {}
+    ),
+    body: method === 'GET' ? undefined : JSON.stringify(body || {}),
+  });
+  return res.json();
+}
+
+async function call(method, url, body, token) {
+  const r = await request(method, url, body, token);
+  if (r.code !== 0) throw new Error(url + ' 应成功，实际：' + r.message + '（' + r.code + '）');
+  return r.data;
+}
+
+function certBody(name, phone, disabilityType, level) {
+  return {
+    name: name,
+    contactName: name.slice(0, 2),
+    phone: phone,
+    region: ['湖南省', '湘西州', '十八洞村'],
+    regionText: '湖南省 湘西州 十八洞村',
+    disabilityType: disabilityType,
+    disabilityLevel: level,
+    materials: [
+      { type: 'id_card_front', name: '身份证正面.jpg' },
+      { type: 'id_card_back', name: '身份证反面.jpg' },
+      { type: 'disability_card', name: '残疾人证.jpg' },
+    ],
+    agreed: true,
+  };
+}
+
+(async function run() {
+  try {
+    await new Promise(function (r) { setTimeout(r, 800); });
+
+    // 演示模式默认固定 openid；multi: 前缀才会按 code 生成不同用户
+    const a = await call('POST', '/api/mp/auth/login', { code: 'multi:onboard-user-a' });
+    const b = await call('POST', '/api/mp/auth/login', { code: 'multi:onboard-user-b' });
+    assert.notStrictEqual(a.token, b.token, '两个用户应有不同 token');
+
+    const beforeA = await call('GET', '/api/mp/farmer/cert', null, a.token);
+    assert.strictEqual(beforeA.certStatus, -1, 'A 初始未入驻');
+    assert.strictEqual(beforeA.name, '', '新用户不能看到演示农户的资料');
+    ok('用户 A/B 登录成功，初始均为未入驻');
+
+    const certA = await call('POST', '/api/mp/farmer/cert/submit',
+      certBody('老王蜂蜜', '13800001001', '肢体残疾', 2), a.token);
+    const certB = await call('POST', '/api/mp/farmer/cert/submit',
+      certBody('张宝元小女儿', '13800001002', '听力障碍', 3), b.token);
+    assert.ok(certA.farmerId && certB.farmerId, '两位农户都应有 farmerId');
+    assert.notStrictEqual(certA.farmerId, certB.farmerId, '两个用户不能落到同一个 farmerId');
+    assert.strictEqual(certA.disabilityText, '肢体2级', '残疾展示应为「肢体2级」');
+    assert.strictEqual(certB.disabilityText, '听力3级', '残疾展示应为「听力3级」');
+    ok('两人分别提交：farmerId ' + certA.farmerId + ' / ' + certB.farmerId + '（互不覆盖）');
+
+    const step1 = await call('POST', '/api/admin/auth/login', { account: 'superadmin', password: '123456' });
+    const admin = await call('POST', '/api/admin/auth/mfa', { mfaToken: step1.mfaToken, code: '123456' });
+    const pending = await call('GET', '/api/admin/farmer/list?certStatus=0&pageNum=1&pageSize=50', null, admin.token);
+    const names = pending.list.map(function (f) { return f.name; });
+    assert.ok(names.indexOf('老王蜂蜜') > -1 && names.indexOf('张宝元小女儿') > -1,
+      '运营端待审核列表应同时出现两位申请人');
+    ok('运营端待审核列表同时出现两人（共 ' + pending.total + ' 条待审核）');
+
+    const auditA = await call('POST', '/api/admin/farmer/audit',
+      { farmerId: certA.farmerId, result: 1 }, admin.token);
+    const auditB = await call('POST', '/api/admin/farmer/audit',
+      { farmerId: certB.farmerId, result: 1 }, admin.token);
+    assert.ok(auditA.shopId > 0 && auditB.shopId > 0, '审核通过应各自建店');
+    assert.notStrictEqual(auditA.shopId, auditB.shopId, '两家店不能是同一个 shopId');
+    ok('审核通过自动建店：shopId ' + auditA.shopId + ' / ' + auditB.shopId);
+
+    const afterA = await call('GET', '/api/mp/farmer/cert', null, a.token);
+    const afterB = await call('GET', '/api/mp/farmer/cert', null, b.token);
+    assert.strictEqual(afterA.certStatus, 1, 'A 审核后已认证');
+    assert.strictEqual(afterB.certStatus, 1, 'B 审核后已认证');
+    assert.strictEqual(afterA.name, '老王蜂蜜', 'A 不能读到 B 的资料');
+    assert.strictEqual(afterB.name, '张宝元小女儿', 'B 不能读到 A 的资料');
+    ok('审核后各自回到自己的档案：' + afterA.name + ' / ' + afterB.name);
+
+    const sc = await store.readScope();
+    const rowA = sc.data.farmers.filter(function (f) { return Number(f.userId) === Number(beforeA.userId || 0); })[0];
+    // beforeA 不一定下发 userId；改用 farmerId 精确核对
+    const dbA = sc.data.farmers.filter(function (f) { return Number(f.farmerId) === Number(certA.farmerId); })[0];
+    const dbB = sc.data.farmers.filter(function (f) { return Number(f.farmerId) === Number(certB.farmerId); })[0];
+    assert.ok(Number(dbA.userId) > 0 && Number(dbB.userId) > 0, '两条 farmers 都应绑定 userId');
+    assert.notStrictEqual(Number(dbA.userId), Number(dbB.userId), '两条 farmers 的 userId 不能相同');
+    const shopA = sc.data.shops.filter(function (s) { return Number(s.farmerId) === Number(certA.farmerId); })[0];
+    const shopB = sc.data.shops.filter(function (s) { return Number(s.farmerId) === Number(certB.farmerId); })[0];
+    assert.ok(shopA && shopB, '两家农户都应有对应门店');
+    assert.strictEqual(Number(shopA.farmerId), Number(certA.farmerId), '门店 farmerId 必须回指农户');
+    ok('库内核对：两条 farmers 各自 userId，门店 farmerId 一一对应');
+
+    // 1105：关爱即自动收藏，我的页读 /farmer/following
+    const cared = await call('POST', '/api/mp/care', { farmerId: certB.farmerId }, a.token);
+    assert.strictEqual(cared.followed, true, '关爱应自动关注');
+    const following = await call('GET', '/api/mp/farmer/following', null, a.token);
+    const hit = (following.list || []).filter(function (s) {
+      return Number(s.farmerId) === Number(certB.farmerId);
+    })[0];
+    assert.ok(hit, '关爱后店铺应出现在收藏列表');
+    assert.strictEqual(hit.name, '张宝元小女儿', '收藏列表应带店铺名');
+    assert.strictEqual(hit.disabilityText, '听力3级', '收藏列表应带残疾等级展示');
+    ok('关爱即自动收藏：A 的收藏列表出现 B 的店铺「' + hit.name + '」');
+
+    /* ---------------- 小程序商家版 ---------------- */
+    const mctx = await call('GET', '/api/mp/merchant/context', null, a.token);
+    assert.strictEqual(mctx.canSwitch, true, '认证通过后应可切换商家版');
+    assert.ok(mctx.shopId > 0, '商家版应绑定店铺');
+    ok('A 切换商家版：shopId ' + mctx.shopId + ' / 在售 ' + mctx.onSaleCount);
+
+    const goods = await call('POST', '/api/mp/merchant/goods/save', {
+      name: '手工竹编小篮', categoryKey: 'hand', priceFen: 3900, stock: 10,
+      goodsType: 3, description: '手工编织，每一只纹理都不同',
+    }, a.token);
+    assert.strictEqual(Number(goods.status), 0, '新增商品默认下架');
+    ok('商家版上货：' + goods.name + '（默认下架）');
+
+    const gDetail = await call('GET', '/api/mp/merchant/goods/detail?goodsId=' + goods.goodsId, null, a.token);
+    const onShelf = await call('POST', '/api/mp/merchant/goods/status', {
+      goodsId: goods.goodsId, status: 1,
+    }, a.token);
+    assert.strictEqual(Number(onShelf.status), 1, '上架成功');
+    ok('商家版上架：' + goods.name + '（SKU ' + gDetail.skus[0].skuId + '）');
+
+    const denied = await request('GET', '/api/mp/merchant/goods/detail?goodsId=' + goods.goodsId, null, b.token);
+    assert.notStrictEqual(denied.code, 0, 'B 不能看 A 的商品');
+    ok('越权拦截：B 读取 A 的商品 → ' + denied.message);
+
+    const addr = await call('POST', '/api/mp/address/save', {
+      name: '测试买家', phone: '13800002222',
+      region: '湖南省 长沙市 岳麓区', detail: '测试路 1 号',
+    }, b.token);
+    const order = await call('POST', '/api/mp/order/create', {
+      items: [{ goodsId: goods.goodsId, skuId: gDetail.skus[0].skuId, qty: 1 }],
+      addressId: addr.addressId, fulfillType: 2, shopId: mctx.shopId,
+    }, b.token);
+    await call('POST', '/api/mp/order/pay', { orderNo: order.orderNo }, b.token);
+
+    const mOrders = await call('GET', '/api/mp/merchant/order/list?status=1&pageNum=1&pageSize=10', null, a.token);
+    assert.ok((mOrders.list || []).some(function (o) { return o.orderNo === order.orderNo; }),
+      '商家订单列表应出现该单');
+    const shipped = await call('POST', '/api/mp/merchant/order/accept', {
+      orderNo: order.orderNo, expressCompany: '中通快递', expressNo: 'ZT88888888888888',
+    }, a.token);
+    assert.strictEqual(Number(shipped.status), 2, '商家发货后应待收货');
+    ok('商家版发货：' + order.orderNo + ' → 待收货（中通 ZT88888888888888）');
+
+    const claimUser = await call('POST', '/api/mp/auth/login', { code: 'claim-user-code' });
+    const claimCode = '654321';
+    const claimFarmerId = await store.runInScope(function (d) {
+      const farmer = d.farmers.filter(function (f) { return Number(f.farmerId) === 18; })[0];
+      farmer.userId = 0;
+      farmer.certStatus = 1;
+      farmer.enrollCode = claimCode;
+      return farmer.farmerId;
+    });
+    const claimed = await call('POST', '/api/mp/farmer/enroll', { code: claimCode }, claimUser.token);
+    assert.strictEqual(Number(claimed.farmerId), Number(claimFarmerId));
+    const afterClaim = await store.runInScope(function (d) {
+      return d.farmers.filter(function (f) { return Number(f.farmerId) === Number(claimFarmerId); })[0];
+    });
+    assert.strictEqual(afterClaim.enrollCode, '', '认领成功后一次性入驻码必须清空');
+    const replay = await request('POST', '/api/mp/farmer/enroll', { code: claimCode }, claimUser.token);
+    assert.notStrictEqual(replay.code, 0, '已使用入驻码不能再次认领');
+    ok('一次性 6 位入驻码：认领成功即失效，重复使用被拒');
+
+    const rateUser = await call('POST', '/api/mp/auth/login', { code: 'multi:onboard-rate-limit' });
+    const rateCodes = [];
+    for (let i = 0; i < 6; i++) {
+      const denied = await request('POST', '/api/mp/farmer/enroll', { code: '000000' }, rateUser.token);
+      rateCodes.push(denied.code);
+    }
+    assert.deepStrictEqual(rateCodes.slice(0, 4), [40402, 40402, 40402, 40402]);
+    assert.strictEqual(rateCodes[4], 40079, '第 5 次错误入驻码应立即触发 10 分钟限流');
+    assert.strictEqual(rateCodes[5], 40079, '限流期内后续请求应继续返回 40079');
+    ok('错误入驻码第 5 次立即限流，第 6 次继续拦截');
+
+    console.log('========================================================');
+    console.log('全部通过 ✅  共 ' + passed + ' 项断言');
+    process.exit(0);
+  } catch (e) {
+    console.error('\n[FAIL] ' + e.message);
+    console.error(e.stack);
+    process.exit(1);
+  }
+})();

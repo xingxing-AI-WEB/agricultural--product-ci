@@ -171,6 +171,7 @@ const editor = reactive<ShopSavePayload>({
   name: '',
   shopType: 1,
   ownerUserId: 0,
+  wechatSubMchid: '',
   logo: '',
   intro: '',
   phone: '',
@@ -181,8 +182,6 @@ const editor = reactive<ShopSavePayload>({
   lng: 0,
   lat: 0,
   deliveryEnabled: 1,
-  pickupEnabled: 1,
-  deliveryRangeM: 2000,
   deliveryFeeFen: 300,
   freeDeliveryFen: 4900,
   minOrderFen: 0,
@@ -216,6 +215,7 @@ function openCreateEditor(): void {
     name: '',
     shopType: 1,
     ownerUserId: 0,
+    wechatSubMchid: '',
     logo: '',
     intro: '',
     phone: '',
@@ -226,8 +226,6 @@ function openCreateEditor(): void {
     lng: 0,
     lat: 0,
     deliveryEnabled: 1,
-    pickupEnabled: 1,
-    deliveryRangeM: 2000,
     deliveryFeeFen: 300,
     freeDeliveryFen: 4900,
     minOrderFen: 0,
@@ -255,6 +253,7 @@ async function openEditEditor(row: ShopListItem): Promise<void> {
       name: d.name,
       shopType: d.shopType,
       ownerUserId: d.ownerUserId || 0,
+      wechatSubMchid: d.wechatSubMchid || '',
       logo: d.logo || '',
       intro: d.intro || '',
       phone: d.phone || '',
@@ -265,8 +264,6 @@ async function openEditEditor(row: ShopListItem): Promise<void> {
       lng: d.lng,
       lat: d.lat,
       deliveryEnabled: d.deliveryEnabled ? 1 : 0,
-      pickupEnabled: d.pickupEnabled ? 1 : 0,
-      deliveryRangeM: d.deliveryRangeM,
       deliveryFeeFen: d.deliveryFeeFen,
       freeDeliveryFen: d.freeDeliveryFen,
       minOrderFen: d.minOrderFen,
@@ -312,6 +309,26 @@ async function onEditorSave(): Promise<void> {
 const openedVisible = ref(false)
 const openedAccount = ref<MerchantAccountView | null>(null)
 const openedSubject = ref('')
+
+async function onResubmit(row: ShopListItem): Promise<void> {
+  try {
+    await ElMessageBox.confirm(
+      `将「${row.name}」重新提交审核？门店会回到「待审核」，不会直接恢复营业。`,
+      '重新提交审核',
+      { type: 'warning', confirmButtonText: '重新提交', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+  try {
+    await shopApi.resubmit(row.shopId)
+    ElMessage.success('已重新提交审核')
+    loadList()
+    if (detail.value?.shopId === row.shopId) openDetail(row)
+  } catch {
+    /* request 层已提示 */
+  }
+}
 
 async function onAudit(row: ShopListItem, result: 1 | 2): Promise<void> {
   if (result === 1) {
@@ -360,7 +377,7 @@ async function onToggleStatus(row: ShopListItem): Promise<void> {
   try {
     await ElMessageBox.confirm(
       `确认将门店「${row.name}」切换为「${verb}」？${
-        target === 3 ? '停业后 C 端不再展示，已成立订单按原履约流程完成。' : '复业后即可正常接单。'
+        target === 3 ? '停业后 C 端不再展示，已成立订单按原发货流程完成。' : '复业后即可正常发货。'
       }`,
       `门店${verb}`,
       { confirmButtonText: verb, cancelButtonText: '取消', type: target === 3 ? 'warning' : 'success' },
@@ -467,7 +484,7 @@ async function onRefreshGeo(): Promise<void> {
         <el-table-column label="地区" min-width="140">
           <template #default="{ row }">{{ row.city }} · {{ row.district }}</template>
         </el-table-column>
-        <el-table-column label="履约能力" min-width="170">
+        <el-table-column label="发货能力" min-width="170">
           <template #default="{ row }">
             <el-tag :type="row.deliveryEnabled ? 'warning' : 'info'" size="small" effect="light">
               {{ row.deliveryEnabled ? '全国快递' : '已关闭' }}
@@ -506,6 +523,9 @@ async function onRefreshGeo(): Promise<void> {
             </el-button>
             <el-button v-if="row.status === 0" v-perm="PERM.SHOP_AUDIT" link type="danger" @click="onAudit(row, 2)">
               驳回
+            </el-button>
+            <el-button v-if="row.status === 2" v-perm="PERM.SHOP_AUDIT" link type="primary" @click="onResubmit(row)">
+              重新提交
             </el-button>
             <el-button
               v-if="row.status === 1 || row.status === 3"
@@ -562,6 +582,9 @@ async function onRefreshGeo(): Promise<void> {
               <span>已售：{{ detail.soldCount }}</span>
             </div>
             <div v-if="detail.intro" class="detail-intro">{{ detail.intro }}</div>
+            <div v-if="detail.status === 2 && detail.auditReason" class="detail-sub">
+              <span class="text-danger">驳回原因：{{ detail.auditReason }}</span>
+            </div>
           </div>
 
           <!-- 配置网格 -->
@@ -573,6 +596,7 @@ async function onRefreshGeo(): Promise<void> {
             <div class="cell"><div class="k">平台费率</div><div class="v">{{ (detail.platformRate * 100).toFixed(1) }}%</div></div>
             <div class="cell"><div class="k">费率合计</div><div class="v">{{ (detail.totalRateBp / 100).toFixed(2) }}% / {{ detail.maxTotalRateBp / 100 }}%</div></div>
             <div class="cell"><div class="k">结算周期</div><div class="v">{{ detail.settleCycle }}</div></div>
+            <div class="cell"><div class="k">微信二级商户号</div><div class="v code">{{ detail.wechatSubMchid || '未接入' }}</div></div>
             <div class="cell"><div class="k">联系电话</div><div class="v">{{ detail.phone || '—' }}</div></div>
             <div class="cell"><div class="k">坐标</div><div class="v">{{ detail.hasGeo ? `${detail.lng}, ${detail.lat}` : '缺失（不参与 LBS 排序）' }}</div></div>
             <div class="cell"><div class="k">GeoHash</div><div class="v code">{{ detail.geoHash || '—' }}</div></div>
@@ -611,7 +635,7 @@ async function onRefreshGeo(): Promise<void> {
               <el-table-column label="实付" min-width="100">
                 <template #default="{ row }"><span class="price"><i>¥</i>{{ fen2yuan(row.payAmountFen) }}</span></template>
               </el-table-column>
-              <el-table-column label="履约" min-width="100">
+              <el-table-column label="发货" min-width="100">
                 <template #default="{ row }">
                   <el-tag :type="row.fulfillType === 2 ? 'warning' : 'info'" size="small" effect="light">
                     {{ row.fulfillType === 2 ? '全国快递' : row.fulfillType === 1 ? '到店自提（历史订单）' : '—' }}
@@ -632,6 +656,9 @@ async function onRefreshGeo(): Promise<void> {
             </el-button>
             <el-button v-if="detail.status === 0" v-perm="PERM.SHOP_AUDIT" type="danger" @click="onAudit(detailRow!, 2)">
               驳回审核
+            </el-button>
+            <el-button v-if="detail.status === 2" v-perm="PERM.SHOP_AUDIT" type="primary" @click="onResubmit(detailRow!)">
+              重新提交审核
             </el-button>
             <el-button
               v-if="detail.status === 1 || detail.status === 3"
@@ -689,7 +716,7 @@ async function onRefreshGeo(): Promise<void> {
         <el-form-item label="平均备货">
           <el-input-number v-model="editor.avgPrepareMin" :min="0" :max="180" :step="5" /> 分钟
         </el-form-item>
-        <el-form-item label="履约能力">
+        <el-form-item label="发货能力">
           <el-checkbox v-model="editor.deliveryEnabled" :true-value="1" :false-value="0">开启快递配送</el-checkbox>
         </el-form-item>
         <el-form-item label="运费模板">
@@ -739,6 +766,10 @@ async function onRefreshGeo(): Promise<void> {
         </el-form-item>
         <el-form-item label="结算周期">
           <el-input v-model="editor.settleCycle" placeholder="T+1" maxlength="16" />
+        </el-form-item>
+        <el-form-item label="微信二级商户号">
+          <el-input v-model="editor.wechatSubMchid" maxlength="32" placeholder="平台收付通进件成功后填写，空 = 尚未接入" style="width: 320px" />
+          <div class="form-tip">真实支付按门店使用该二级商户号；未填写时只允许 mock 支付，不能上线真实收款。</div>
         </el-form-item>
         <el-form-item label="门店简介">
           <el-input v-model="editor.intro" type="textarea" :rows="2" maxlength="512" show-word-limit placeholder="用于 C 端门店详情页" />

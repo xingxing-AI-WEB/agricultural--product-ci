@@ -17,12 +17,63 @@ const props = withDefaults(
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
 const fileRef = ref<HTMLInputElement>()
+const uploading = ref(false)
 
 function pick(): void {
+  if (uploading.value) return
   fileRef.value?.click()
 }
 
-function onFile(e: Event): void {
+/** 浏览器端压缩到 ≤500KB，避免把小程序的 500KB 限制带进后台 */
+function compress(file: File, maxBytes = 500 * 1024): Promise<{ data: string; ext: string }> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file)
+    const img = new Image()
+    img.onload = () => {
+      URL.revokeObjectURL(url)
+      const canvas = document.createElement('canvas')
+      let w = img.naturalWidth
+      let h = img.naturalHeight
+      const maxSide = 1600
+      if (Math.max(w, h) > maxSide) {
+        const scale = maxSide / Math.max(w, h)
+        w = Math.round(w * scale)
+        h = Math.round(h * scale)
+      }
+      canvas.width = w
+      canvas.height = h
+      const ctx = canvas.getContext('2d')
+      if (!ctx) {
+        reject(new Error('浏览器不支持图片压缩'))
+        return
+      }
+      ctx.drawImage(img, 0, 0, w, h)
+
+      let quality = 0.86
+      let data = canvas.toDataURL('image/jpeg', quality)
+      // 逐级降质量；仍超限再缩尺寸
+      while (data.length * 0.75 > maxBytes && quality > 0.5) {
+        quality -= 0.08
+        data = canvas.toDataURL('image/jpeg', quality)
+      }
+      if (data.length * 0.75 > maxBytes) {
+        const scale = Math.sqrt(maxBytes / (data.length * 0.75))
+        canvas.width = Math.max(200, Math.round(w * scale))
+        canvas.height = Math.max(200, Math.round(h * scale))
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+        data = canvas.toDataURL('image/jpeg', 0.72)
+      }
+      resolve({ data: data.split(',')[1] || '', ext: 'jpg' })
+    }
+    img.onerror = () => {
+      URL.revokeObjectURL(url)
+      reject(new Error('图片读取失败'))
+    }
+    img.src = url
+  })
+}
+
+async function onFile(e: Event): Promise<void> {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
   if (!file) return
@@ -31,19 +82,35 @@ function onFile(e: Event): void {
     input.value = ''
     return
   }
-  const reader = new FileReader()
-  reader.onload = () => {
-    emit('update:modelValue', String(reader.result))
-    ElMessage.success('图片已选择（Mock 环境为本地预览）')
+  uploading.value = true
+  try {
+    const { data, ext } = await compress(file)
+    const res = await goodsApi.uploadImage({ data, ext, scene: 'goods' })
+    emit('update:modelValue', res.url)
+    ElMessage.success('图片已上传')
+  } catch (err) {
+    // 离线 / Mock 环境：退回本地预览，保证演示不断
+    const reader = new FileReader()
+    const dataUrl = await new Promise<string>((resolve) => {
+      reader.onload = () => resolve(String(reader.result || ''))
+      reader.readAsDataURL(file)
+    })
+    if (dataUrl) {
+      emit('update:modelValue', dataUrl)
+      ElMessage.warning((err as Error)?.message || '上传失败，已用本地预览')
+    } else {
+      ElMessage.error('图片上传失败，请重试')
+    }
+  } finally {
+    uploading.value = false
+    input.value = ''
   }
-  reader.readAsDataURL(file)
-  input.value = ''
 }
 
 async function useSample(): Promise<void> {
   const res = await goodsApi.uploadImage()
   emit('update:modelValue', res.url)
-  ElMessage.success('已使用示例图（Mock 上传接口）')
+  ElMessage.success('已使用示例图')
 }
 
 function clear(): void {
@@ -56,11 +123,12 @@ function clear(): void {
     <div class="preview" :style="{ width: `${width}px`, height: `${height}px` }" @click="pick">
       <img v-if="modelValue" :src="modelValue" alt="预览" />
       <div v-else class="ph">
-        <el-icon><Plus /></el-icon>
+        <el-icon v-if="!uploading"><Plus /></el-icon>
+        <span v-else class="busy">上传中…</span>
       </div>
     </div>
     <div class="ops">
-      <el-button size="small" @click="pick">选择图片</el-button>
+      <el-button size="small" :loading="uploading" @click="pick">选择图片</el-button>
       <el-button size="small" text type="primary" @click="useSample">用示例图</el-button>
       <el-button v-if="modelValue" size="small" text type="danger" @click="clear">清除</el-button>
     </div>
@@ -96,6 +164,11 @@ function clear(): void {
 .ph {
   color: var(--ink-3);
   font-size: 20px;
+}
+
+.busy {
+  font-size: 12px;
+  color: var(--ink-3);
 }
 
 .ops {

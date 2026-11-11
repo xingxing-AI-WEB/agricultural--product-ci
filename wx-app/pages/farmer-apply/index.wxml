@@ -35,11 +35,11 @@
         <view class="fa-card-t">农户基本信息</view>
 
         <view wx:if="{{editable}}" class="fa-field">
-          <view class="fa-label">农户 / 农场名称<text class="fa-req">*</text></view>
-          <input class="fa-input" value="{{name}}" placeholder="如：李大哥家庭农场" placeholder-class="fa-ph" bindinput="onNameInput" />
+          <view class="fa-label">店铺名称<text class="fa-req">*</text></view>
+          <input class="fa-input" value="{{name}}" placeholder="如：老王蜂蜜、张宝元小女儿" placeholder-class="fa-ph" bindinput="onNameInput" />
         </view>
         <view wx:else class="fa-row">
-          <view class="fa-label">农户 / 农场</view>
+          <view class="fa-label">店铺名称</view>
           <view class="fa-val">{{cert.name || '-'}}</view>
         </view>
 
@@ -84,14 +84,14 @@
         </view>
 
         <view wx:if="{{editable}}" class="fa-field">
-          <view class="fa-label">经营类型<text class="fa-req">*</text></view>
-          <picker mode="selector" range="{{manageTypes}}" value="{{manageIndex}}" bindchange="onManageChange">
-            <view class="fa-input fa-picker {{manageType ? '' : 'fa-picker-ph'}}">{{manageType || '请选择经营类型'}}</view>
+          <view class="fa-label">残疾等级<text class="fa-req">*</text></view>
+          <picker mode="selector" range="{{disabilityLevels}}" value="{{disabilityLevelIndex}}" bindchange="onDisabilityLevelChange">
+            <view class="fa-input fa-picker {{disabilityLevel ? '' : 'fa-picker-ph'}}">{{disabilityLevel ? disabilityLevels[disabilityLevelIndex] : '请选择残疾等级（1–4 级）'}}</view>
           </picker>
         </view>
         <view wx:else class="fa-row">
-          <view class="fa-label">经营类型</view>
-          <view class="fa-val">{{cert.manageType || '-'}}</view>
+          <view class="fa-label">残疾等级</view>
+          <view class="fa-val">{{cert.disabilityLevel ? cert.disabilityLevel + '级' : '未登记'}}</view>
         </view>
       </view>
 
@@ -147,7 +147,7 @@
         </checkbox-group>
         <view class="fa-auth-toggle" bindtap="onAuthToggle">{{authOpen ? '收起授权说明' : '查看授权说明'}}</view>
         <view wx:if="{{authOpen}}" class="fa-auth-body">
-          <view class="fa-auth-p">1. 采集范围：农户名称、联系人、联系电话、所在地区、残疾类型、经营类型及认证材料影像。</view>
+          <view class="fa-auth-p">1. 采集范围：店铺名称、联系人、联系电话、所在地区、残疾类型及等级、认证材料影像。</view>
           <view class="fa-auth-p">2. 使用目的：仅用于助残农户身份核验和商品上架，不用于其他商业用途。</view>
           <view class="fa-auth-p">3. 敏感信息：身份证号、残疾证号不进入小程序，审核人员只能在审核期间查看材料影像，每次查看都会记录。</view>
           <view class="fa-auth-p">4. 保存期限：认证通过后 24 小时内删除证件材料；农户可随时申请撤回并注销认证。</view>

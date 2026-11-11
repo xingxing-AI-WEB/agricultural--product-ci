@@ -153,7 +153,7 @@
 2. **双驱动差异**仍是高风险区（BUG-01 即 MySQL 独有）。建议 CI 固定跑 `SMOKE_DRIVER=mysql`，而不是只在 JSON 上验证。
 3. **演示数据口径**：农户「累计增收」、工作台「助残增收累计 ¥128 万」含历史基线，与新库订单金额差距大，演示/验收时需口头说明。
 4. 本次运营端 `dist` 使用 `VITE_API_BASE=/api` 构建（仅供本机验证）；生产发布请按 `.env.production` 重新构建，勿直接复用。
-5. 小程序 `wx-app/config/index.js` 的 `dev` 地址已恢复为云服务器 `http://8.140.54.21`；本地联调时再临时改为 `http://127.0.0.1:8080`。
+5. 小程序 `wx-app/config/index.js` 的 `dev` 地址已统一切换为 `https://xsj.xingxingjob.com`；本地联调时再临时改为 `http://127.0.0.1:8080`。
 
 ---
 

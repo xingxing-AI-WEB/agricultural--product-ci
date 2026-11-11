@@ -184,7 +184,7 @@ onMounted(loadAll)
           delta-text="较昨日"
         />
         <KpiCard
-          label="待接单订单"
+          label="待发货订单"
           :value="kpi?.pendingAccept ?? 0"
           unit="单"
           icon="Van"

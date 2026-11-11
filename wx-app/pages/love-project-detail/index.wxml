@@ -1,0 +1,56 @@
+<view class="page">
+  <nav-bar mode="title" title="公益项目详情" back="{{true}}" />
+  <view wx:if="{{loading}}" class="pd-state">加载中…</view>
+  <view wx:elif="{{failed}}" class="pd-state" bindtap="onRetry">加载失败，点此重试</view>
+  <block wx:else>
+    <view class="pd-hero">
+      <image class="pd-cover" src="{{project.cover}}" mode="aspectFill" />
+      <view class="pd-hero-mask"></view>
+      <view class="pd-hero-tx">
+        <view class="pd-title serif">{{project.title}}</view>
+        <view class="pd-sub">{{project.subTitle}}</view>
+      </view>
+    </view>
+    <view class="pd-card">
+      <view class="pd-intro">{{project.intro}}</view>
+      <view class="pd-bar"><view class="pd-bar-in" style="width:{{project.progress}}%"></view></view>
+      <view class="pd-stats">
+        <view><b>¥{{project.raisedText}}</b><text>已筹</text></view>
+        <view><b>¥{{project.goalText}}</b><text>目标</text></view>
+        <view><b>{{project.supporters}}</b><text>人支持</text></view>
+      </view>
+    </view>
+    <view class="pd-card">
+      <view class="pd-sec-t">这笔钱帮到了什么</view>
+      <view wx:for="{{project.outcomes}}" wx:key="id" class="pd-outcome">
+        <view class="ic ic-check-green"></view>
+        <view><view>{{item.text}}</view><text>{{item.time}} · ¥{{item.costText}}</text></view>
+      </view>
+      <view wx:if="{{!project.outcomes.length}}" class="pd-empty">暂无已落实成果</view>
+    </view>
+    <view class="pd-card">
+      <view class="pd-sec-t">项目动态</view>
+      <view wx:for="{{project.updates}}" wx:key="date" class="pd-update">
+        <view class="pd-dot"></view>
+        <view><view>{{item.title}}</view><text>{{item.date}} · {{item.text}}</text></view>
+      </view>
+    </view>
+    <view class="pd-card pd-donate">
+      <view class="pd-sec-t">捐出爱心值</view>
+      <view class="pd-balance">可兑换爱心值 {{cashBalance}} 个 · 1 元 = {{loveRate}} 爱心值</view>
+      <view wx:if="{{!canDonate}}" class="pd-tip">{{tip}}</view>
+      <block wx:else>
+        <view class="pd-input-row">
+          <input class="pd-input" type="number" value="{{amount}}" placeholder="至少 {{minLove}} 个" bindinput="onAmountInput" />
+          <text class="pd-all" bindtap="onAll">全部</text>
+        </view>
+        <view class="pd-calc">约 ¥{{amountText}}</view>
+      </block>
+      <view class="pd-all-projects" bindtap="onAllProjects">查看其他公益项目</view>
+    </view>
+    <view class="pb-bar"></view>
+    <view wx:if="{{canDonate}}" class="pd-submit safe-bottom-bar" bindtap="onSubmit">
+      {{submitting ? '提交中…' : '确认捐赠'}}
+    </view>
+  </block>
+</view>

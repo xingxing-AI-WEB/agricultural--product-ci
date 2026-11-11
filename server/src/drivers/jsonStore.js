@@ -11,6 +11,8 @@ const scope = require('../scope');
 const { buildSeed } = require('../seed');
 const { relinkSkus } = require('../hydrate');
 const { trackSnapshot, wrapSnapshot } = require('../track');
+const farmerStore = require('../farmerStore');
+const farmerQualifications = require('../farmerQualifications');
 
 const DATA_DIR = config.json.dataDir;
 const DB_FILE = path.join(DATA_DIR, 'db.json');
@@ -62,6 +64,12 @@ function migrate(d) {
   if (!d.follows) d.follows = [];
   if (!d.loveTransactions) d.loveTransactions = [];
   if (!d.loveExchanges) d.loveExchanges = [];
+  if (!d.storyVideos) d.storyVideos = [];
+  if (!d.storyVideoGoods) d.storyVideoGoods = [];
+  if (!d.farmerQualifications) d.farmerQualifications = [];
+  if (!d.goodsQualificationBindings) d.goodsQualificationBindings = [];
+  if (!d.farmerStores) d.farmerStores = [];
+  if (!d.pickupPoints) d.pickupPoints = [];
   // ---- 内容与荣誉（E 批次，2026-10-28）----
   if (!d.exposures) d.exposures = seed.exposures || [];
   if (!d.leads) d.leads = [];
@@ -86,6 +94,13 @@ function migrate(d) {
     if (g.lng === undefined) g.lng = 0;
     if (g.lat === undefined) g.lat = 0;
     if (g.geoHash === undefined) g.geoHash = '';
+    if (g.offlineReason === undefined) g.offlineReason = '';
+    if (g.offlineSuggestion === undefined) g.offlineSuggestion = '';
+    if (g.offlineByAdminId === undefined) g.offlineByAdminId = 0;
+    if (g.offlineByName === undefined) g.offlineByName = '';
+    if (g.offlineTime === undefined) g.offlineTime = '';
+    if (g.reviewStatus === undefined) g.reviewStatus = '';
+    if (g.reviewSubmitTime === undefined) g.reviewSubmitTime = '';
     // 批次 4：履约只剩快递，旧数据里的 pickup 值清掉（pickup 单不再被业务认）
     if (!g.fulfillTypes || !g.fulfillTypes.length) g.fulfillTypes = ['delivery'];
     else g.fulfillTypes = g.fulfillTypes.filter(function (t) { return t === 'delivery'; });
@@ -164,6 +179,10 @@ function migrate(d) {
   // 台账类号段从 1 开始
   ['commission', 'platformLedger'].forEach(function (k) {
     if (d.seq[k] === undefined) d.seq[k] = 0;
+  });
+  farmerStore.syncLegacyStores(d);
+  (d.farmers || []).forEach(function (farmer) {
+    farmerQualifications.syncFromFarmerMaterials(d, farmer);
   });
   return d;
 }
@@ -297,9 +316,44 @@ async function listMaterialLogs(q) {
   return page(list, q.pageNum, q.pageSize);
 }
 
+async function countMerchantViewsToday(farmerId, goodsIds, startTs, endTs) {
+  const d = loadFile();
+  const ownGoods = {};
+  (goodsIds || []).forEach(function (id) {
+    ownGoods[String(id)] = true;
+  });
+  return (d.trackEvents || []).filter(function (e) {
+    const ts = Number(e.ts || 0);
+    if (ts < Number(startTs) || ts >= Number(endTs)) return false;
+    const params = e.params || {};
+    if (e.event === 'goods_detail_view') return !!ownGoods[String(params.goodsId || '')];
+    return (e.event === 'page_view' || e.event === 'store_view') &&
+      Number(params.farmerId || 0) === Number(farmerId || 0);
+  }).length;
+}
+
+async function listUserTrackEvents(userId, events, startTs, limit) {
+  const names = {};
+  (events || []).forEach(function (name) { names[name] = true; });
+  const d = loadFile();
+  return (d.trackEvents || [])
+    .filter(function (row) {
+      return Number(row.userId || 0) === Number(userId || 0) &&
+        Number(row.ts || 0) >= Number(startTs || 0) &&
+        names[row.event];
+    })
+    .sort(function (a, b) { return Number(b.ts || 0) - Number(a.ts || 0); })
+    .slice(0, Math.max(1, Math.min(1000, Number(limit) || 200)))
+    .map(function (row) {
+      return { event: row.event, params: row.params || {}, ts: Number(row.ts || 0) };
+    });
+}
+
 module.exports = {
   init, load, readScope, runInScope, reset, describe, close, query,
-  listOperationLogs, listMaterialLogs, DB_FILE, DATA_DIR,
+  cacheStats: function () { return { enabled: false, ttlMs: 0 }; },
+  listOperationLogs, listMaterialLogs, countMerchantViewsToday, listUserTrackEvents,
+  DB_FILE, DATA_DIR,
   counts: async function () {
     const d = scope.current() || loadFile();
     return { goods: (d.goods || []).length, orders: (d.orders || []).length, farmers: (d.farmers || []).length };

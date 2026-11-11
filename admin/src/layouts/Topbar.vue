@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '@/store/app'
 import { useUserStore } from '@/store/user'
 import { messageApi, type MessageItem } from '@/api/message'
 import { formatShortTime } from '@/utils/date'
+import { searchApi, type SearchGroup, type SearchItem } from '@/api/search'
+import { fen2yuan } from '@/utils/money'
 
 const route = useRoute()
 const router = useRouter()
@@ -16,6 +18,12 @@ const unread = ref(0)
 const drawerVisible = ref(false)
 const messages = ref<MessageItem[]>([])
 const loading = ref(false)
+const searchVisible = ref(false)
+const searchKeyword = ref('')
+const searchLoading = ref(false)
+const searchGroups = ref<Partial<Record<'orders' | 'goods' | 'farmers', SearchGroup>>>({})
+const searchInput = ref<{ focus: () => void }>()
+let searchTimer: ReturnType<typeof setTimeout> | null = null
 
 const crumbTitle = computed(() => (route.meta.title as string) || '工作台')
 
@@ -89,11 +97,47 @@ async function handleLogout(): Promise<void> {
 }
 
 function onSearchClick(): void {
-  ElMessage.info('全局搜索为二期功能，接口位置已预留')
+  searchVisible.value = true
+  nextTick(() => searchInput.value?.focus())
+}
+
+function scheduleSearch(): void {
+  if (searchTimer) clearTimeout(searchTimer)
+  const q = searchKeyword.value.trim()
+  if (!q) {
+    searchGroups.value = {}
+    searchLoading.value = false
+    return
+  }
+  searchLoading.value = true
+  searchTimer = setTimeout(async () => {
+    try {
+      const res = await searchApi.global(q, 5)
+      searchGroups.value = res.groups
+    } finally {
+      searchLoading.value = false
+    }
+  }, 250)
+}
+
+function openResult(item: SearchItem): void {
+  searchVisible.value = false
+  router.push(item.route)
+}
+
+const searchCount = computed(() =>
+  Object.values(searchGroups.value).reduce((sum, group) => sum + Number(group?.total || 0), 0),
+)
+
+function resultAmount(item: SearchItem): string {
+  return typeof item.amountFen === 'number' ? '¥' + fen2yuan(item.amountFen) : ''
 }
 
 onMounted(loadUnread)
 watch(() => route.path, loadUnread)
+onBeforeUnmount(() => {
+  if (searchTimer) clearTimeout(searchTimer)
+})
 </script>
 
 <template>
@@ -108,7 +152,7 @@ watch(() => route.path, loadUnread)
 
     <div class="search" @click="onSearchClick">
       <el-icon><Search /></el-icon>
-      <span>{{ showMessage ? '搜索订单 / 商品 / 农户' : '搜索订单 / 商品' }}</span>
+      <span>搜索订单、商品或农户</span>
     </div>
 
     <el-badge v-if="showMessage" :value="unread" :hidden="unread === 0" class="bell">
@@ -132,6 +176,65 @@ watch(() => route.path, loadUnread)
       </template>
     </el-dropdown>
   </header>
+
+  <el-dialog v-model="searchVisible" class="global-search" width="640px" :show-close="false">
+    <template #header>
+      <el-input
+        ref="searchInput"
+        v-model="searchKeyword"
+        size="large"
+        clearable
+        placeholder="输入订单号、商品名称或农户姓名"
+        @input="scheduleSearch"
+        @keyup.enter="scheduleSearch"
+      >
+        <template #prefix><el-icon><Search /></el-icon></template>
+      </el-input>
+    </template>
+    <div v-loading="searchLoading" class="search-body">
+      <el-empty
+        v-if="!searchKeyword.trim()"
+        description="搜索订单号、商品名称或农户姓名"
+        :image-size="70"
+      />
+      <el-empty
+        v-else-if="!searchLoading && searchCount === 0"
+        description="没有找到相关结果"
+        :image-size="70"
+      />
+      <template v-else>
+        <section v-if="searchGroups.orders?.items.length" class="search-group">
+          <div class="group-title">订单 <span>{{ searchGroups.orders.total }}</span></div>
+          <button v-for="item in searchGroups.orders.items" :key="'o' + item.entityId" class="result" @click="openResult(item)">
+            <div>
+              <div class="result-title">{{ item.title }}</div>
+              <div class="result-sub">{{ item.subtitle || '订单' }} · {{ item.statusText }}</div>
+            </div>
+            <b>{{ resultAmount(item) }}</b>
+          </button>
+        </section>
+        <section v-if="searchGroups.goods?.items.length" class="search-group">
+          <div class="group-title">商品 <span>{{ searchGroups.goods.total }}</span></div>
+          <button v-for="item in searchGroups.goods.items" :key="'g' + item.entityId" class="result" @click="openResult(item)">
+            <div>
+              <div class="result-title">{{ item.title }}</div>
+              <div class="result-sub">{{ item.subtitle }} · {{ item.statusText }}</div>
+            </div>
+            <b>{{ resultAmount(item) }}</b>
+          </button>
+        </section>
+        <section v-if="searchGroups.farmers?.items.length" class="search-group">
+          <div class="group-title">农户 <span>{{ searchGroups.farmers.total }}</span></div>
+          <button v-for="item in searchGroups.farmers.items" :key="'f' + item.entityId" class="result" @click="openResult(item)">
+            <div>
+              <div class="result-title">{{ item.title }}</div>
+              <div class="result-sub">{{ item.subtitle }} · {{ item.statusText }}</div>
+            </div>
+          </button>
+        </section>
+      </template>
+    </div>
+  </el-dialog>
 
   <el-drawer v-model="drawerVisible" title="消息中心" size="380px">
     <div class="drawer-hd">
@@ -265,6 +368,63 @@ watch(() => route.path, loadUnread)
   align-items: center;
   justify-content: space-between;
   margin-bottom: 10px;
+  font-size: 12px;
+}
+
+.search-body {
+  min-height: 190px;
+  max-height: 520px;
+  overflow: auto;
+}
+
+.search-group {
+  margin-bottom: 12px;
+}
+
+.group-title {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 4px 0 6px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.group-title span {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--bg);
+  text-align: center;
+}
+
+.result {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.result:hover {
+  background: var(--green-100);
+}
+
+.result-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.result-sub {
+  margin-top: 3px;
+  color: var(--ink-3);
   font-size: 12px;
 }
 

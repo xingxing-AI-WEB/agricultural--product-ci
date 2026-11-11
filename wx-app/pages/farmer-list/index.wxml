@@ -5,9 +5,9 @@
   <view class="fl-hero">
     <view class="fl-hero-hd">
       <text class="fl-hero-t serif">助残增收专区</text>
-      <text class="fl-hero-sub">收益直达农户</text>
+      <text class="fl-hero-sub">认证农户真实经营</text>
     </view>
-    <view class="fl-hero-desc">每一位农户都已完成残疾人身份认证。订单收益直达农户，平台不设资金池。</view>
+    <view class="fl-hero-desc">每一位农户都经过身份认证。商品由商家销售并发货，平台提供订单留痕与售后协调。</view>
   </view>
 
   <!-- 残疾类型筛选 -->
@@ -44,8 +44,7 @@
           <view class="fl-info">
             <view class="fl-nm">{{item.name}}</view>
             <view class="fl-meta">
-              <text class="fl-tag">{{item.disabilityType}}残疾</text>
-              <text class="fl-tag">{{item.businessType}}</text>
+              <text class="fl-tag">{{item.disabilityText || item.disabilityType}}</text>
               <text class="fl-region">{{item.region}}</text>
             </view>
             <view class="fl-story ellipsis">{{item.storyBrief}}</view>

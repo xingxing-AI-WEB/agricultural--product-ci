@@ -68,7 +68,6 @@
         goods="{{item}}"
         from="search"
         bind:cardtap="onGoodsTap"
-        bind:add="onGoodsAdd"
       />
     </view>
 

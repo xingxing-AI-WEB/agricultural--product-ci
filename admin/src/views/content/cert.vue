@@ -14,6 +14,7 @@ import { certApi, type CertItem } from '@/api/content'
 import { HONOR_CERT_STATUS } from '@/config/constants'
 import FilterTabs from '@/components/FilterTabs.vue'
 import PanelCard from '@/components/PanelCard.vue'
+import Pager from '@/components/Pager.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 
 const loading = ref(false)
@@ -21,6 +22,8 @@ const list = ref<CertItem[]>([])
 const total = ref(0)
 const status = ref<'all' | 0 | 1>('all')
 const keyword = ref('')
+const pageNum = ref(1)
+const pageSize = ref(50)
 
 const issueDialog = reactive<{
   visible: boolean
@@ -44,14 +47,19 @@ async function load(): Promise<void> {
     const res = await certApi.list({
       status: status.value === 'all' ? undefined : status.value,
       keyword: keyword.value.trim(),
-      pageNum: 1,
-      pageSize: 50,
+      pageNum: pageNum.value,
+      pageSize: pageSize.value,
     })
     list.value = res.list
     total.value = res.total
   } finally {
     loading.value = false
   }
+}
+
+function reloadFirstPage(): void {
+  pageNum.value = 1
+  load()
 }
 
 function onIssue(): void {
@@ -121,10 +129,10 @@ onMounted(load)
         </el-button>
         <el-input
           v-model="keyword" placeholder="编号 / 持有人" clearable style="width: 170px"
-          @keyup.enter="load" @clear="load"
+          @keyup.enter="reloadFirstPage" @clear="reloadFirstPage"
         >
           <template #append>
-            <el-button @click="load">搜索</el-button>
+            <el-button @click="reloadFirstPage">搜索</el-button>
           </template>
         </el-input>
       </template>
@@ -142,7 +150,7 @@ onMounted(load)
           { key: 1, name: '有效' },
           { key: 0, name: '已作废' },
         ]"
-        @change="load"
+        @change="reloadFirstPage"
       />
 
       <el-table v-loading="loading" :data="list" class="table">
@@ -189,6 +197,12 @@ onMounted(load)
           </template>
         </el-table-column>
       </el-table>
+      <Pager
+        v-model:page-num="pageNum"
+        :total="total"
+        :page-size="pageSize"
+        @update:page-num="load"
+      />
     </PanelCard>
 
     <el-dialog v-model="issueDialog.visible" title="补发捐赠证书" width="480px">

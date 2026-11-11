@@ -10,7 +10,7 @@
     <view class="gcard-row">
       <text class="price gcard-price"><text class="cur">¥</text>{{priceText}}</text>
       <text class="gcard-sold">{{goods.soldText}}</text>
-      <view class="gcard-add" catchtap="onAdd">
+      <view wx:if="{{showAdd}}" class="gcard-add" catchtap="onAdd">
         <view class="ic ic-plus-white gcard-add-ic"></view>
       </view>
     </view>

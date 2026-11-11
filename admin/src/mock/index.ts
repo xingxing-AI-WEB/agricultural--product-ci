@@ -20,7 +20,7 @@ import {
   type AgentRow,
   type LedgerRow,
   type CommissionRecordRow,
-  type ExposureRow,
+  type StoryVideoRow,
 } from './seed'
 
 export interface MockResult<T = unknown> {
@@ -101,6 +101,31 @@ function dayKey(v: string | number | Date): string {
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100
+}
+
+const STORY_STATUS_TEXT: Record<StoryVideoRow['status'], string> = {
+  uploaded: '待绑定',
+  queued: '等待处理',
+  processing: '转码中',
+  ready: '可发布',
+  failed: '处理失败',
+  disabled: '已停用',
+}
+
+function storyVideoView(row: StoryVideoRow) {
+  const farmer = db.farmers.find((item) => item.id === row.farmerId)
+  const goods = db.goods.find((item) => item.id === row.goodsId)
+  return {
+    ...row,
+    farmerName: farmer?.name ?? '',
+    merchantContactName: '',
+    productName: goods?.name ?? '',
+    region: farmer?.region ?? '',
+    statusText: STORY_STATUS_TEXT[row.status],
+    canPublish: row.status === 'ready',
+    canRetry: row.status === 'failed',
+    canDisable: row.enabled,
+  }
 }
 
 /* ------------------------------ Token ------------------------------ */
@@ -222,13 +247,13 @@ function iso(offsetMs: number): string {
 
 /** 订单状态文案（与 constants.ts ORDER_STATUS 对齐） */
 const ORDER_STATUS: Record<number, { text: string }> = {
-  0: { text: '待付款' }, 1: { text: '待接单' }, 2: { text: '待收货' },
+  0: { text: '待付款' }, 1: { text: '待发货' }, 2: { text: '待收货' },
   3: { text: '已完成' }, 4: { text: '已取消' }, 5: { text: '售后中' }, 6: { text: '已退款' },
 }
 
 /** 社区履约状态文案（批次 4：快递口径，与后端 fulfill.statusText 一致，不分履约方式） */
 const FULFILL_STATUS: Record<number, Record<number, string>> = {
-  2: { 0: '待付款', 1: '待接单', 2: '待收货', 3: '已完成', 4: '已取消', 5: '售后中', 6: '已退款' },
+  2: { 0: '待付款', 1: '待发货', 2: '待收货', 3: '已完成', 4: '已取消', 5: '售后中', 6: '已退款' },
 }
 
 function maskOrderForList(o: OrderRow) {
@@ -418,7 +443,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         const d = new Date(earliest)
         items.push({
           type: 'order',
-          title: `${pending.length} 笔订单待接单`,
+          title: `${pending.length} 笔订单待发货`,
           desc: `最早 ${dayKey(d)} 下单 · 超时 ${overdue.length} 笔`,
           targetPage: '/fulfill',
         })
@@ -459,6 +484,49 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         { name: '包装规格', values: ['散装', '礼盒装', '家庭装'] },
         { name: '手作尺寸', values: ['小号', '中号', '大号'] },
       ]) as MockResult<T>
+    case 'GET /goods/options':
+      return ok({
+        categories: CATEGORIES,
+        goodsTypes: [
+          { key: 1, code: 'primary', name: '生鲜 / 初级农产品' },
+          { key: 2, code: 'processed_food', name: '加工食品' },
+          { key: 3, code: 'craft', name: '工艺品 / 手工作品' },
+        ],
+        licenseTypes: [
+          { key: 'food_production', name: '食品生产许可证' },
+          { key: 'food_workshop', name: '食品小作坊登记证' },
+          { key: 'food_business', name: '食品经营许可证' },
+        ],
+        categoriesByNature: Object.fromEntries(
+          ['primary', 'processed_food', 'craft'].map((nature) => [
+            nature,
+            CATEGORIES.filter((c) => c.natureCode === nature),
+          ]),
+        ),
+        // Mock 默认打开，便于离线演示加工食品表单
+        allowProcessedFood: true,
+      }) as MockResult<T>
+    case 'GET /goods/qualification-context':
+      return ok({
+        required: true,
+        reusable: true,
+        uploadAllowed: false,
+        uploadRequired: false,
+        acceptedTypes: ['food_production', 'food_workshop', 'food_business'],
+        farmerQualificationId: 1,
+        typeCode: 'food_workshop',
+        typeLabel: '食品小作坊登记证',
+        status: 'approved',
+        validTo: '2030-12-31',
+        qualifications: [{
+          qualificationId: 1,
+          typeCode: 'food_workshop',
+          typeLabel: '食品小作坊登记证',
+          certificateNo: '测****0001',
+          status: 'approved',
+          validTo: '2030-12-31',
+        }],
+      }) as MockResult<T>
     case 'GET /goods/list': {
       const deny = need('goods:goods:view')
       if (deny) return deny as MockResult<T>
@@ -518,8 +586,8 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
           priceFen: num(payload.priceFen, g.priceFen),
           stock: num(payload.stock, g.stock),
           specs: specs.length ? specs : g.specs,
-          isHandmade: Boolean(payload.isHandmade),
-          isCharity: !Boolean(payload.isHandmade),
+          isHandmade: num(payload.goodsType, 1) === 3,
+          isCharity: false,
         })
         writeOperationLog(admin, '商品管理', '编辑', String(id), g.name, before, g)
         save()
@@ -537,8 +605,8 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         stock: num(payload.stock, 0),
         status: 0,
         image: str(payload.image) || placeholder(str(payload.name, '商品').slice(0, 4), '#3E8E5F'),
-        isCharity: !Boolean(payload.isHandmade),
-        isHandmade: Boolean(payload.isHandmade),
+        isCharity: false,
+        isHandmade: num(payload.goodsType, 1) === 3,
         sales: 0,
         createdAt: new Date().toISOString(),
         specs: specs.length ? specs : ['默认'],
@@ -554,16 +622,43 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       const g = db.goods.find((x) => x.id === num(data.goodsId))
       if (!g) return fail(40004, '商品不存在') as MockResult<T>
       const before = { status: g.status }
-      g.status = num(data.status) === 1 ? 1 : 0
-      writeOperationLog(admin, '商品管理', g.status === 1 ? '上架' : '下架', String(g.id), g.name, before, {
-        status: g.status,
-      })
+      const targetStatus = num(data.status)
+      if (targetStatus === 2) {
+        const reason = str(data.reason).trim()
+        const suggestion = str(data.suggestion).trim()
+        if (!reason || !suggestion) return fail(40011, '强制下架必须填写原因和整改建议') as MockResult<T>
+        Object.assign(g, {
+          status: 2,
+          offlineReason: reason,
+          offlineSuggestion: suggestion,
+          offlineByName: admin?.name || '',
+          offlineTime: new Date().toISOString().slice(0, 19).replace('T', ' '),
+          reviewStatus: 'platform_off',
+        })
+      } else {
+        Object.assign(g, {
+          status: targetStatus === 1 ? 1 : 0,
+          reviewStatus: targetStatus === 1 ? 'approved' : '',
+        })
+      }
+      writeOperationLog(admin, '商品管理',
+        (g as any).status === 2 ? '平台强制下架' : (g.status === 1 ? '上架' : '下架'),
+        String(g.id), g.name, before, {
+          status: g.status,
+          reason: str((g as any).offlineReason),
+        })
       save()
       return ok(g) as MockResult<T>
     }
     case 'POST /upload/image': {
       // Mock 环境不做真实上传，返回内联占位图
       return ok({ url: placeholder('已上传', '#3E8E5F', 400, 400) }) as MockResult<T>
+    }
+    case 'POST /upload/goods-video': {
+      return ok({ url: '/assets/images/goods-tomato.jpg', bytes: 0 }) as MockResult<T>
+    }
+    case 'POST /upload/video': {
+      return ok({ url: '/assets/images/goods-tomato.jpg', bytes: 0 }) as MockResult<T>
     }
 
     /* -------------------------- 订单 -------------------------- */
@@ -650,7 +745,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       const before = { status: o.status }
       if (result === 'agree') {
         o.status = 6
-        o.afterSaleResult = '同意'
+        o.afterSaleResult = '审核通过'
         // 场景 B：已结算退款 → 生成欠款挂账（下一期结算时批量抵扣）
         const settled = db.settlements.some(
           (s) => s.farmerId === o.items[0].farmerId && s.status === 3,
@@ -715,6 +810,8 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         name: f.name,
         region: f.region,
         disabilityType: f.disabilityType,
+        disabilityLevel: 0,
+        disabilityText: f.disabilityType,
         manageType: f.manageType,
         goodsCount: f.goodsCount,
         incomeFen: f.incomeFen,
@@ -733,6 +830,8 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         name: f.name,
         region: f.region,
         disabilityType: f.disabilityType,
+        disabilityLevel: 0,
+        disabilityText: f.disabilityType,
         manageType: f.manageType,
         goodsCount: f.goodsCount,
         incomeFen: f.incomeFen,
@@ -743,6 +842,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         phone: f.phone.replace(/(\d{3})\d{4}(\d{4})/, '$1****$2'),
         materialDeleted: f.materialDeleted,
         materialCount: f.materials.length,
+        materialTypes: Array.from(new Set(f.materials.map((m) => m.type === 'id_card' ? 'id_card_front' : m.type))),
         goods: db.goods
           .filter((g) => g.farmerId === f.id)
           .map((g) => ({ id: g.id, name: g.name, priceFen: g.priceFen, stock: g.stock, status: g.status })),
@@ -806,11 +906,11 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       save()
       return ok({
         filename: '农户名单',
-        header: ['农户名称', '所在地区', '帮扶类型', '在售商品', '累计增收(元)', '认证状态'],
+        header: ['农户名称', '所在地区', '残疾类型/等级', '在售商品', '累计增收(元)', '认证状态'],
         rows: db.farmers.map((f) => [
           f.name,
           f.region,
-          `${f.disabilityType} · ${f.manageType}`,
+          f.disabilityType,
           f.goodsCount,
           (f.incomeFen / 100).toFixed(2),
           f.certStatus === 1 ? '已认证' : f.certStatus === 0 ? '待审核' : '已驳回',
@@ -1022,7 +1122,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       return ok(
         states.map((s) => ({
           status: s,
-          name: ['待付款', '待接单', '待收货', '售后中'][states.indexOf(s)],
+          name: ['待付款', '待发货', '待收货', '售后中'][states.indexOf(s)],
           value: db.orders.filter((o) => o.status === s).length,
         })),
       ) as MockResult<T>
@@ -1050,66 +1150,170 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
     }
 
     /* -------------------------- 结算管理 -------------------------- */
+    case 'GET /payment/reconcile': {
+      const deny = need('settlement:settlement:view')
+      if (deny) return deny as MockResult<T>
+      return ok({
+        checkedAt: Date.now(),
+        balanced: true,
+        paymentCount: 0,
+        refundCount: db.orders.filter((o) => Boolean(o.refundReason)).length,
+        merchantSettlementCount: db.merchantSettlements.length,
+        issueCount: 0,
+        criticalCount: 0,
+        highCount: 0,
+        issues: [],
+      }) as MockResult<T>
+    }
     case 'GET /settlement/list': {
       if (!admin) return fail(40100, '登录已失效') as MockResult<T>
-      let list = [...db.settlements]
+      let list = [...db.merchantSettlements]
       const status = params.status
       if (status !== undefined && status !== '' && status !== null && status !== 'all') {
         list = list.filter((s) => s.status === num(status))
       }
-      const farmerId = params.farmerId
-      if (farmerId !== undefined && farmerId !== '' && farmerId !== null) {
-        list = list.filter((s) => s.farmerId === num(farmerId))
+      const shopId = params.shopId
+      if (shopId !== undefined && shopId !== '' && shopId !== null) {
+        list = list.filter((s) => s.shopId === num(shopId))
       }
-      return ok(paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE))) as MockResult<T>
+      const keyword = str(params.keyword).trim()
+      if (keyword) {
+        list = list.filter((s) => s.settlementNo.includes(keyword) ||
+          String(s.shopName || '').includes(keyword) || String(s.orderNo || '').includes(keyword))
+      }
+      list.sort((a, b) => String(b.createTime || '').localeCompare(String(a.createTime || '')))
+      const page = paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE)) as any
+      const income = list.filter((s) => (s.sourceType || 'income') === 'income')
+      page.summary = {
+        pendingCount: income.filter((s) => Number(s.status) < 2).length,
+        pendingFen: income.filter((s) => Number(s.status) < 2).reduce((sum, s) => sum + Number(s.actualFen || 0), 0),
+        paidCount: income.filter((s) => Number(s.status) >= 2).length,
+        paidFen: income.filter((s) => Number(s.status) >= 2).reduce((sum, s) => sum + Number(s.actualFen || 0), 0),
+        reversalFen: list.filter((s) => s.sourceType === 'refund_reverse')
+          .reduce((sum, s) => sum + Number(s.actualFen || 0), 0),
+      }
+      page.list = page.list.map((s: any) => {
+        const st = Number(s.status || 0)
+        const sourceType = s.sourceType || (String(s.settlementNo).startsWith('MSR') ? 'refund_reverse' : 'income')
+        return {
+          ...s,
+          status: st,
+          sourceType,
+          sourceTypeText: sourceType === 'refund_reverse' ? '退款回冲' : '订单结算',
+          statusText: sourceType === 'refund_reverse' && st === 3
+            ? '已回冲'
+            : (['待确认', '已确认', '已打款', '已结清'][st] || '未知'),
+          feeFen: Number(s.platformFeeFen || 0) + Number(s.distFeeFen || 0) + Number(s.agentFeeFen || 0),
+          canHandle: st < 3,
+          nextStatus: st < 3 ? st + 1 : null,
+          nextActionText: st === 0 ? '确认应付' : st === 1 ? '登记打款' : st === 2 ? '结清' : '',
+          stateHistory: s.stateHistory ?? [],
+        }
+      })
+      return ok(page) as MockResult<T>
     }
     case 'GET /settlement/detail': {
-      const s = db.settlements.find((x) => x.settlementNo === str(params.settlementNo))
-      if (!s) return fail(40012, '结算单不存在') as MockResult<T>
+      const s = db.merchantSettlements.find((x) => x.settlementNo === str(params.settlementNo)) as any
+      if (!s) return fail(40012, '商家结算单不存在') as MockResult<T>
+      const order = db.orders.find((o) => o.orderNo === s.orderNo)
       return ok({
         ...s,
-        items: db.orders
-          .filter((o) => o.status === 3 && o.items.some((it) => it.farmerId === s.farmerId))
-          .slice(0, 10)
-          .map((o) => ({
-            orderNo: o.orderNo,
-            date: dayKey(o.createTime),
-            incomeFen: o.items.filter((it) => it.farmerId === s.farmerId).reduce((sum, it) => sum + it.farmerIncomeFen, 0),
+        statusText: s.sourceType === 'refund_reverse' && s.status === 3
+          ? '已回冲'
+          : (['待确认', '已确认', '已打款', '已结清'][s.status] || '未知'),
+        order: order ? {
+          orderNo: order.orderNo,
+          status: order.status,
+          payAmountFen: order.payAmountFen,
+          completeTime: 0,
+          items: order.items.map((it) => ({
+            goodsName: it.goodsName,
+            spec: it.spec,
+            qty: it.qty,
+            priceFen: it.priceFen,
+            farmerId: it.farmerId,
+            farmerName: it.farmerName,
           })),
+        } : null,
         debts: db.debts.filter((d) => d.deductSettlementNo === s.settlementNo),
       }) as MockResult<T>
     }
     case 'POST /settlement/generate': {
       const deny = need('settlement:settlement:confirm')
       if (deny) return deny as MockResult<T>
-      // 欠款抵扣只在结算单生成时批量计算（主文档 Q18/Q21 关键约束）
-      let deducted = 0
-      db.debts
-        .filter((d) => d.status === 0)
-        .forEach((d) => {
-          d.status = 1
-          d.deductSettlementNo = 'JS-T+' + String(Date.now()).slice(-8)
-          deducted += d.amountFen
-        })
-      writeOperationLog(admin, '结算管理', '生成结算单', '', `抵扣欠款 ${deducted} 分`, {}, { deducted })
-      pushMessage('fund', '结算单已生成', `本次生成结算单并批量抵扣欠款 ${(deducted / 100).toFixed(2)} 元`, '/settlement')
-      save()
-      return ok({ deductedFen: deducted }) as MockResult<T>
+      return fail(40011, '旧农户结算生成已停用，请在商家结算主账逐单确认与打款') as MockResult<T>
     }
     case 'POST /settlement/confirm': {
       const deny = need('settlement:settlement:confirm')
       if (deny) return deny as MockResult<T>
-      const s = db.settlements.find((x) => x.settlementNo === str(data.settlementNo))
-      if (!s) return fail(40012, '结算单不存在') as MockResult<T>
-      const before = { status: s.status }
-      s.status = num(data.status, 3)
-      s.voucherUrl = str(data.voucherUrl, s.voucherUrl)
+      const s = db.merchantSettlements.find((x) => x.settlementNo === str(data.settlementNo))
+      if (!s) return fail(40012, '商家结算单不存在') as MockResult<T>
+      const target = num(data.status, -1)
+      if (target !== Number(s.status) + 1 || target < 1 || target > 3) {
+        return fail(40906, '结算状态只能按“确认 → 打款 → 结清”顺序推进') as MockResult<T>
+      }
+      const voucherUrl = str(data.voucherUrl).trim()
+      if (target === 2 && Number(s.actualFen) > 0 && !voucherUrl) {
+        return fail(40011, '登记打款时必须上传打款凭证') as MockResult<T>
+      }
+      const before = { status: s.status, actualFen: s.actualFen }
+      const now = new Date().toISOString().replace('T', ' ').slice(0, 19)
+      s.status = target
       s.remark = str(data.remark, s.remark)
-      s.operatorId = admin?.id ?? null
-      s.settleTime = new Date().toISOString()
-      writeOperationLog(admin, '结算管理', '标记已结算', s.settlementNo, s.farmerName, before, { status: s.status })
+      if (target === 1) {
+        s.confirmOperatorId = admin?.id ?? 0
+        s.confirmTime = now
+      } else if (target === 2) {
+        s.payOperatorId = admin?.id ?? 0
+        s.paidTime = now
+        s.voucherUrl = voucherUrl
+      } else {
+        s.settleTime = now
+      }
+      s.stateHistory = [
+        ...(s.stateHistory ?? []),
+        {
+          status: target,
+          time: now,
+          operatorId: admin?.id ?? 0,
+          operatorName: admin?.name ?? '',
+          note: str(data.remark) || ['待确认', '已确认', '已打款', '已结清'][target],
+        },
+      ]
+      writeOperationLog(admin, '结算管理', ['', '确认应付', '登记打款', '结清'][target],
+        s.settlementNo, s.shopName, before, { status: s.status, actualFen: s.actualFen })
       save()
       return ok(s) as MockResult<T>
+    }
+    case 'GET /settlement/legacy/list': {
+      const deny = need('settlement:settlement:view')
+      if (deny) return deny as MockResult<T>
+      let list = [...db.settlements]
+      const status = params.status
+      if (status !== undefined && status !== '' && status !== null && status !== 'all') {
+        list = list.filter((s) => s.status === num(status))
+      }
+      const page = paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE))
+      return ok({ ...page, readOnly: true, notice: '历史农户结算只读' }) as MockResult<T>
+    }
+    case 'GET /settlement/legacy/detail': {
+      const deny = need('settlement:settlement:view')
+      if (deny) return deny as MockResult<T>
+      const s = db.settlements.find((x) => x.settlementNo === str(params.settlementNo))
+      if (!s) return fail(40012, '历史结算单不存在') as MockResult<T>
+      return ok({
+        ...s,
+        readOnly: true,
+        items: db.orders
+          .filter((o) => o.status === 3 && o.items.some((it) => it.farmerId === s.farmerId))
+          .slice(0, 50)
+          .map((o) => ({
+            orderNo: o.orderNo,
+            date: dayKey(o.createTime),
+            incomeFen: o.items.filter((it) => it.farmerId === s.farmerId)
+              .reduce((sum, it) => sum + it.farmerIncomeFen, 0),
+          })),
+      }) as MockResult<T>
     }
     case 'GET /settlement/debt/list': {
       const deny = need('settlement:debt:view')
@@ -1119,11 +1323,31 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
     case 'GET /settlement/export': {
       const deny = need('settlement:settlement:export')
       if (deny) return deny as MockResult<T>
-      writeOperationLog(admin, '结算管理', '导出结算单', '', `导出 ${db.settlements.length} 条`, {}, {})
+      writeOperationLog(admin, '结算管理', '导出商家结算单', '', `导出 ${db.merchantSettlements.length} 行`, {}, {})
       save()
       return ok({
-        filename: '结算单',
-        header: ['结算单号', '农户', '结算周期', '订单数', '应结(元)', '抵扣欠款(元)', '实结(元)', '状态'],
+        filename: '商家结算单',
+        header: ['结算单号', '门店', '订单号', '销售额(元)', '扣费(元)', '抵扣欠款(元)', '应付(元)', '状态'],
+        rows: db.merchantSettlements.map((s) => [
+          s.settlementNo,
+          s.shopName,
+          s.orderNo ?? '',
+          (s.gmvFen / 100).toFixed(2),
+          ((s.platformFeeFen + s.distFeeFen + s.agentFeeFen) / 100).toFixed(2),
+          (Number(s.deductDebtFen ?? 0) / 100).toFixed(2),
+          (s.actualFen / 100).toFixed(2),
+          s.sourceType === 'refund_reverse' && s.status === 3
+            ? '已回冲'
+            : (['待确认', '已确认', '已打款', '已结清'][s.status] ?? '-'),
+        ]),
+      }) as MockResult<T>
+    }
+    case 'GET /settlement/legacy/export': {
+      const deny = need('settlement:settlement:export')
+      if (deny) return deny as MockResult<T>
+      return ok({
+        filename: '历史农户结算单',
+        header: ['结算单号', '农户', '周期', '订单数', '应结(元)', '抵扣欠款(元)', '实结(元)', '状态'],
         rows: db.settlements.map((s) => [
           s.settlementNo,
           s.farmerName,
@@ -1399,8 +1623,6 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
           lat,
           geoHash: lng !== 0 && lat !== 0 ? `mock_${lng.toFixed(3)}_${lat.toFixed(3)}` : '',
           deliveryEnabled: num(payload.deliveryEnabled, 1) ? 1 : 0,
-          pickupEnabled: num(payload.pickupEnabled, 1) ? 1 : 0,
-          deliveryRangeM: num(payload.deliveryRangeM, 2000),
           deliveryFeeFen: Math.max(0, num(payload.deliveryFeeFen, 300)),
           freeDeliveryFen: Math.max(0, num(payload.freeDeliveryFen, 0)),
           minOrderFen: Math.max(0, num(payload.minOrderFen, 0)),
@@ -1435,9 +1657,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         geoHash: lng !== 0 && lat !== 0 ? `mock_${lng.toFixed(3)}_${lat.toFixed(3)}` : '',
         businessHours: str(payload.businessHours, '08:00-22:00'),
         avgPrepareMin: Math.min(180, Math.max(0, num(payload.avgPrepareMin, 20))),
-        pickupEnabled: num(payload.pickupEnabled, 1) ? 1 : 0,
         deliveryEnabled: num(payload.deliveryEnabled, 1) ? 1 : 0,
-        deliveryRangeM: num(payload.deliveryRangeM, 2000),
         deliveryFeeFen: Math.max(0, num(payload.deliveryFeeFen, 300)),
         freeDeliveryFen: Math.max(0, num(payload.freeDeliveryFen, 0)),
         minOrderFen: Math.max(0, num(payload.minOrderFen, 0)),
@@ -2478,70 +2698,126 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       return ok({ ...e, statusText: EX_STATUS_TEXT[e.status] ?? '' }) as MockResult<T>
     }
 
-    // ---- 内容与荣誉（E 批次）：曝光位管理 ----
-    case 'GET /exposure/list': {
+    // ---- 短视频内容：一条记录绑定一个商家和一个商品 ----
+    case 'GET /story-videos/options': {
+      const deny = need('farmer:story:edit')
+      if (deny) return deny as MockResult<T>
+      const farmers = db.farmers
+        .filter((farmer) => farmer.certStatus === 1)
+        .map((farmer) => ({
+          farmerId: farmer.id,
+          name: farmer.name,
+          contactName: '',
+          regionText: farmer.region,
+          goods: db.goods
+            .filter((goods) => goods.farmerId === farmer.id)
+            .map((goods) => ({
+              goodsId: goods.id,
+              name: goods.name,
+              status: goods.status,
+              defaultDisplayName: farmer.name + goods.name,
+            })),
+        }))
+      return ok({ farmers, maxDurationSec: 300 }) as MockResult<T>
+    }
+    case 'GET /story-videos/list': {
+      const deny = need('farmer:story:edit')
+      if (deny) return deny as MockResult<T>
+      let list = [...db.storyVideos]
+      const status = str(params.status ?? 'all').trim()
+      if (status && status !== 'all') list = list.filter((row) => row.status === status)
+      const keyword = str(params.keyword ?? '').trim()
+      if (keyword) {
+        list = list.filter((row) => {
+          const view = storyVideoView(row)
+          return view.displayName.includes(keyword) || view.title.includes(keyword) ||
+            view.farmerName.includes(keyword) || view.productName.includes(keyword)
+        })
+      }
+      list.sort((a, b) => b.storyVideoId - a.storyVideoId)
+      return ok(paginate(list.map(storyVideoView), num(params.pageNum, 1), num(params.pageSize, 20))) as MockResult<T>
+    }
+    case 'GET /story-videos/detail': {
+      const deny = need('farmer:story:edit')
+      if (deny) return deny as MockResult<T>
+      const row = db.storyVideos.find((item) => item.storyVideoId === Number(params.storyVideoId))
+      return (row ? ok(storyVideoView(row)) : fail(40401, '视频不存在')) as MockResult<T>
+    }
+    case 'POST /story-videos/upload': {
+      const deny = need('farmer:story:edit')
+      if (deny) return deny as MockResult<T>
+      const now = new Date().toISOString().replace('T', ' ').slice(0, 19)
+      const storyVideoId = Math.max(0, ...db.storyVideos.map((row) => row.storyVideoId)) + 1
+      const sourceName = str(data.name ?? 'video.mp4').trim()
+      const row: StoryVideoRow = {
+        storyVideoId, farmerId: 0, shopId: 0, goodsId: 0,
+        displayName: '', title: '', description: '',
+        sourceName, sourceUrl: '/uploads/' + sourceName,
+        videoUrl: '', posterUrl: '', durationSec: 0, width: 0, height: 0,
+        status: 'uploaded', enabled: false, sort: 0, errorMessage: '', attemptCount: 0,
+        uploadAdminName: admin?.name ?? '', publishTime: 0, createTime: now, updateTime: now,
+      }
+      db.storyVideos.push(row)
+      save()
+      return ok({ storyVideoId, status: row.status, sourceUrl: row.sourceUrl }) as MockResult<T>
+    }
+    case 'POST /story-videos/save': {
+      const deny = need('farmer:story:edit')
+      if (deny) return deny as MockResult<T>
+      const row = db.storyVideos.find((item) => item.storyVideoId === Number(data.storyVideoId))
+      if (!row) return fail(40401, '视频不存在') as MockResult<T>
+      const farmerId = num(data.farmerId)
+      const goodsId = num(data.goodsId)
+      const farmer = db.farmers.find((item) => item.id === farmerId)
+      const goods = db.goods.find((item) => item.id === goodsId && item.farmerId === farmerId)
+      if (!farmer || !goods) return fail(40004, '商家或商品绑定无效') as MockResult<T>
+      const now = new Date().toISOString().replace('T', ' ').slice(0, 19)
+      row.farmerId = farmerId
+      row.shopId = 0
+      row.goodsId = goodsId
+      row.displayName = str(data.displayName).trim() || farmer.name + goods.name
+      row.title = str(data.title).trim() || farmer.name + ' · ' + goods.name
+      row.description = str(data.description)
+      row.status = 'ready'
+      row.enabled = false
+      row.errorMessage = ''
+      row.updateTime = now
+      save()
+      return ok(storyVideoView(row)) as MockResult<T>
+    }
+    case 'POST /story-videos/action': {
+      const deny = need('farmer:story:edit')
+      if (deny) return deny as MockResult<T>
+      const row = db.storyVideos.find((item) => item.storyVideoId === Number(data.storyVideoId))
+      if (!row) return fail(40401, '视频不存在') as MockResult<T>
+      const action = str(data.action)
+      if (action === 'retry') {
+        if (row.status !== 'failed') return fail(40931, '只有失败视频可以重试') as MockResult<T>
+        row.status = 'queued'
+      } else if (action === 'publish') {
+        if (row.status !== 'ready' && row.status !== 'disabled') return fail(40931, '视频尚未处理完成') as MockResult<T>
+        row.status = 'ready'
+        row.enabled = true
+        row.publishTime = Date.now()
+      } else if (action === 'disable' || action === 'remove') {
+        row.status = 'disabled'
+        row.enabled = false
+      } else {
+        return fail(40002, '不支持的操作') as MockResult<T>
+      }
+      row.updateTime = new Date().toISOString().replace('T', ' ').slice(0, 19)
+      save()
+      return ok(storyVideoView(row)) as MockResult<T>
+    }
+    case 'GET /exposure-order/list': {
       const deny = need('content:exposure:view')
       if (deny) return deny as MockResult<T>
-      const list = [...db.exposures].sort((a, b) => a.sort - b.sort || a.id - b.id)
-      return ok({ list, total: list.length }) as MockResult<T>
+      return ok(paginate([], num(params.pageNum, 1), num(params.pageSize, 20))) as MockResult<T>
     }
-    case 'POST /exposure/save': {
+    case 'POST /exposure-order/cancel': {
       const deny = need('content:exposure:edit')
       if (deny) return deny as MockResult<T>
-      const payload = data as Record<string, unknown>
-      const title = str(payload.title ?? '').trim()
-      const image = str(payload.image ?? '').trim()
-      const linkType = str(payload.linkType ?? 'none').trim()
-      if (!title) return fail(40001, '请填写标题') as MockResult<T>
-      if (!image) return fail(40001, '请上传卡图') as MockResult<T>
-      if (!['goods', 'form', 'none'].includes(linkType)) return fail(40001, '跳转类型非法') as MockResult<T>
-      const linkValue = str(payload.linkValue ?? '').trim()
-      if (linkType === 'goods' && !Number(linkValue)) return fail(40001, '请填写商品 ID') as MockResult<T>
-      const startAt = Number(payload.startAt ?? 0) || 0
-      const endAt = Number(payload.endAt ?? 0) || 0
-      if (startAt && endAt && endAt < startAt) return fail(40001, '生效结束时间不能早于开始时间') as MockResult<T>
-      const id = Number(payload.id ?? 0)
-      const existing = db.exposures.find((x) => x.id === id)
-      const now = new Date().toISOString().replace('T', ' ').slice(0, 19)
-      if (!existing) {
-        const newId = Math.max(0, ...db.exposures.map((x) => x.id)) + 1
-        db.exposures.push({
-          id: newId, title, image, linkType: (['goods','form','none'].includes(linkType) ? linkType : 'none') as ExposureRow['linkType'],
-          linkValue: linkType === 'form' && !linkValue ? '/pages/lead-form/lead-form' : linkValue,
-          sort: Number(payload.sort ?? newId * 10), enabled: payload.enabled === undefined ? true : !!payload.enabled,
-          startAt, endAt, viewCount: 0, clickCount: 0, createTime: now, updateTime: now,
-        })
-        return ok(db.exposures.find((x) => x.id === newId)) as MockResult<T>
-      }
-      // 编辑：未传字段保留旧值（与后端 prev 回退口径一致）
-      existing.title = title
-      existing.image = image
-      existing.linkType = (['goods','form','none'].includes(linkType) ? linkType : 'none') as ExposureRow['linkType']
-      existing.linkValue = linkType === 'form' && !linkValue ? '/pages/lead-form/lead-form' : linkValue
-      existing.startAt = startAt
-      existing.endAt = endAt
-      if (payload.sort !== undefined) existing.sort = Number(payload.sort) || existing.sort
-      if (payload.enabled !== undefined) existing.enabled = !!payload.enabled
-      existing.updateTime = now
-      return ok(existing) as MockResult<T>
-    }
-    case 'POST /exposure/toggle': {
-      const deny = need('content:exposure:edit')
-      if (deny) return deny as MockResult<T>
-      const payload = data as Record<string, unknown>
-      const e = db.exposures.find((x) => x.id === Number(payload.id))
-      if (!e) return fail(40081, '曝光位不存在') as MockResult<T>
-      e.enabled = !e.enabled
-      e.updateTime = new Date().toISOString().replace('T', ' ').slice(0, 19)
-      return ok(e) as MockResult<T>
-    }
-    case 'POST /exposure/remove': {
-      const deny = need('content:exposure:edit')
-      if (deny) return deny as MockResult<T>
-      const payload = data as Record<string, unknown>
-      const id = Number(payload.id)
-      db.exposures = db.exposures.filter((x) => x.id !== id)
-      return ok({ ok: true }) as MockResult<T>
+      return fail(40401, '视频加热订单不存在') as MockResult<T>
     }
 
     // ---- 内容与荣誉（E 批次）：招商线索池 ----
@@ -2815,9 +3091,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
     hasGeo,
     businessHours: s.businessHours,
     avgPrepareMin: s.avgPrepareMin,
-    pickupEnabled: s.pickupEnabled === 1,
     deliveryEnabled: s.deliveryEnabled === 1,
-    deliveryRangeM: s.deliveryRangeM,
     deliveryFeeFen: s.deliveryFeeFen,
     freeDeliveryFen: s.freeDeliveryFen,
     minOrderFen: s.minOrderFen,

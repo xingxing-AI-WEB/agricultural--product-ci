@@ -1,5 +1,5 @@
 <view class="page">
-  <nav-bar mode="title" title="我的感谢卡" back="{{true}}" />
+  <nav-bar mode="title" title="我的证书" back="{{true}}" />
 
   <view wx:if="{{loading}}" class="dc-body">
     <view class="dc-sk sk"></view>
@@ -23,8 +23,8 @@
         <empty
           icon="star"
           iconColor="ink3"
-          text="还没有感谢卡"
-          desc="捐出爱心值后会自动获得感谢卡，一笔捐赠对应一张"
+          text="还没有证书"
+          desc="捐出爱心值后会自动获得捐赠证书，一笔捐赠对应一张"
         />
       </view>
 
@@ -81,7 +81,7 @@
     <view wx:elif="{{!hasMore && list.length}}" class="dc-more">已经到底了</view>
 
     <view class="dc-note">
-      <view class="dc-note-p">· 捐出爱心值后自动颁发感谢卡（公益证书只颁发给购买助残农产品、帮农户卖出货的伙伴），每张卡编号都不同。</view>
+      <view class="dc-note-p">· 捐出爱心值后自动颁发捐赠证书，每张证书编号都不同。</view>
       <view class="dc-note-p">· 证书编号如 CERT-2026-0001，可用于平台核验；作废的证书仍会显示，以编号为准。</view>
     </view>
   </block>

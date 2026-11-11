@@ -2,6 +2,14 @@
   <nav-bar mode="title" title="申请退款" back="{{true}}" />
 
   <block wx:if="{{order}}">
+    <view class="rf-card">
+      <view class="rf-title">{{scenarioTitle}}</view>
+      <view class="rf-note">
+        <view class="ic ic-info-ink3 rf-note-ic"></view>
+        <text>{{scenarioTip}}</text>
+      </view>
+    </view>
+
     <!-- 商品 -->
     <view class="rf-card">
       <view wx:for="{{order.items}}" wx:key="skuId" class="rf-item">
@@ -65,7 +73,7 @@
       </view>
       <view class="rf-note">
         <view class="ic ic-info-ink3 rf-note-ic"></view>
-        <text>生鲜类商品物流成本高，平台采用「只退款不退货」方式处理，审核通过后款项原路退回。</text>
+        <text>本期统一采用「只退款不退货」处理；待收货订单需由商家结合物流和凭证审核，审核通过后等待渠道退款确认。</text>
       </view>
     </view>
 

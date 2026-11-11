@@ -1,7 +1,8 @@
 /**
- * 售后申请（仅退款，不退货，Q15）
+ * 售后申请（仅退款，不退货）
  * - 退款原因为必填；金额默认全额（本期不支持部分退款，页面置灰展示）
- * - 提交后订单进入 [5 售后中]，运营审核通过后变 [6 已退款]
+ * - 待收货 / 已完成均可申请；待收货按“未收到货”提交
+ * - 提交后订单进入 [5 售后中]，商家/运营审核并等待渠道退款确认
  */
 
 const api = require('../../api/mp');
@@ -22,6 +23,8 @@ Page({
     submitting: false,
     loading: true,
     failed: false,
+    scenarioTitle: '仅退款',
+    scenarioTip: '提交后将由商家审核，审核通过后原路退款。',
   },
 
   onLoad: function (query) {
@@ -47,6 +50,10 @@ Page({
           order: Object.assign({}, o, { items: items }),
           amountText: money.fen2yuan(o.payAmount),
           payText: money.fen2yuan(o.payAmount),
+          scenarioTitle: o.status === 2 ? '未收到货 · 仅退款' : '已收到货 · 仅退款',
+          scenarioTip: o.status === 2
+            ? '商品尚未确认收货，请选择退款原因并补充物流/沟通凭证；商家审核通过后原路退款。'
+            : '确认收货后 7 天内可申请仅退款；审核通过并完成渠道退款后会原路退回。',
         });
       })
       .catch(function () {

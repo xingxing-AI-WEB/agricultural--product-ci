@@ -800,35 +800,21 @@ def brief(g):
 
 GOODS_BRIEF = [brief(g) for g in D['GOODS']]
 
-# 首页故事流（原型 v2）：拿农户种子数据 + 各自首个商品主图当分镜，
-# 与后端 GET /api/mp/story/feed 的字段一一对应
-# （story / coverImage / goodsCount / minPriceFen / videoUrl / videoPoster / videoDurationSec）
+# 首页纯视频流：每条记录来自 storyVideos，并绑定一个商家与一个商品。
 STORY_FEED = []
-for _f in D['FARMERS']:
-    _mine = [g for g in D['GOODS'] if g['farmerId'] == _f['farmerId']]
-    if not _mine:
-        continue
+for _video in D['STORY_VIDEOS']:
+    _farmer = [f for f in D['FARMERS'] if f['farmerId'] == _video['farmerId']][0]
+    _goods = [g for g in D['GOODS'] if g['goodsId'] == _video['goodsId']][0]
     STORY_FEED.append({
-        'farmerId': _f['farmerId'], 'name': _f['name'], 'region': _f['regionFull'],
-        'disabilityType': _f['disabilityType'], 'businessType': _f['businessType'],
-        'story': _f['story'], 'coverImage': _mine[0]['mainImage'],
-        'goodsCount': len(_mine), 'minPriceFen': min(g['price'] for g in _mine),
-        'minPriceText': '%.2f' % (min(g['price'] for g in _mine) / 100),
-        # 头像圈里的姓氏首字（同 pages/home/index.js 的 loadFeed 口径）
-        'whoInitial': _f['name'][0],
-        # 视频通道：种子农户还没有视频，与接口同口径给空串 / 0，封面回落到商品主图
-        'videoUrl': _f.get('videoUrl', ''), 'videoPoster': _f.get('videoPoster') or _mine[0]['mainImage'],
-        'videoDurationSec': _f.get('videoDurationSec', 0),
+        'cardType': 'story', 'storyVideoId': _video['storyVideoId'],
+        'farmerId': _farmer['farmerId'], 'goodsId': _goods['goodsId'],
+        'displayName': _video['displayName'], 'name': _farmer['name'], 'region': _farmer['regionFull'],
+        'story': _farmer['story'], 'goodsName': _goods['name'],
+        'minPriceFen': _goods['price'], 'minPriceText': '%.2f' % (_goods['price'] / 100),
+        'whoInitial': _video['displayName'][0],
+        'videoUrl': _video['videoUrl'], 'videoPoster': _video['posterUrl'],
+        'videoDurationSec': _video['durationSec'], 'weight': 1, 'boosted': False,
     })
-
-# 曝光卡（E 批次）：与后端 story/feed 的穿插口径一致——每 3 张故事卡后插 1 张
-# 启用中的运营卡（linkType: goods / form / none）。曝光态单独出预览帧。
-EXPOSURE_CARD = {
-    'cardType': 'exposure', 'feedKey': 'e1', 'exposureId': 1,
-    'title': '您也想把山货卖出去吗？', 'image': D['GOODS'][3]['mainImage'],
-    'linkType': 'form', 'linkValue': '/pages/lead-form/lead-form',
-}
-STORY_FEED_MIXED = STORY_FEED[:3] + [EXPOSURE_CARD] + STORY_FEED[3:]
 
 # 供货入驻表单（E 批次）：曝光位「招募卡」与「我的」页入口的落点
 LEAD_FORM_DATA = {
@@ -875,6 +861,7 @@ DETAIL_DATA = {
     'soldText': DETAIL['soldText'], 'stock': DETAIL_SKUS[0]['stock'],
     # 有货态：promotion.enabled=true，比例来自结算配置（示例 20%）
     'goodsSoldOut': False, 'skuSoldOut': False, 'soldOut': False,
+    'isOwnGoods': False,
     'promotion': {'enabled': True, 'soldOut': False, 'reason': '',
                   'promoterRateText': '20%', 'promoterRateConfigured': True},
     'farmer': {'farmerId': 1, 'name': DETAIL['farmerName'], 'desc': '助残农户直供 · 收益直达农户', 'storyEntry': True},
@@ -890,6 +877,7 @@ DETAIL_SOLDOUT_DATA = dict(
                'reason': '该商品已售罄，已停止推广分发',
                'promoterRateText': '', 'promoterRateConfigured': False},
 )
+DETAIL_OWN_DATA = dict(DETAIL_DATA, isOwnGoods=True)
 
 # 「谁关爱了 Ta」演示数据：故事流与农户主页共用一份口径，
 # 昵称已脱敏（首字 + **），无头像的走首字圆形兜底 —— 与线上真实返回一致。
@@ -927,15 +915,16 @@ PAGE_DATA = {
         # 预览视口 750px 里 1px = 1rpx = 0.5 设备 px，不乘 PX2 会把顶部 chrome 和
         # 暖心横幅一起抬高，实机不重叠的排版在预览里看着像压住了胶囊。
         'statusBarHeight': 44 * PX2, 'storyTopPad': 54 * PX2, 'showWho': True, 'unread': 2,
-        # 视频通道默认开（STORY_VIDEO.enabled=true），图片分支仍要留一份帧核对旧排版
-        'videoOn': False, 'videoMuted': True, 'videoRatio': 100,
+        'videoOn': True, 'videoLoading': False, 'videoError': False,
+        'videoMuted': True, 'videoRatio': 42,
         # 播放控件（v1 播放体验优化）：默认态=无视频，控件一律不出现
         'clearMode': False, 'chromeOn': True, 'paused': False,
-        'pbarFill': 0, 'dragOn': False, 'dragRatio': 0,
-        'timeCurText': '00:00', 'timeDurText': '00:00',
+        'pbarFill': 42, 'dragOn': False, 'dragRatio': 0,
+        'timeCurText': '00:08', 'timeDurText': '00:18',
         'carersSheet': False, 'carersAll': [], 'carersAllTotal': 0,
     },
     'pages/goods-detail/index': DETAIL_DATA,
+    'pages/goods-detail-own/index': DETAIL_OWN_DATA,
     'pages/mine/index': {
         'statusBarHeight': 44 * PX2, 'navBarHeight': 44 * PX2, 'profile': PROFILE, 'profileDone': True, 'badges': BADGES,
         'avatarUrl': '',
@@ -950,16 +939,43 @@ PAGE_DATA = {
             {'key': 'love', 'name': '我的爱心值', 'icon': 'star', 'bg': '#F8EBCB', 'color': 'gold'},
             {'key': 'distribute', 'name': '我的小摊', 'icon': 'gift', 'bg': '#DDE9DA', 'color': 'green'},
             {'key': 'message', 'name': '消息中心', 'icon': 'bell', 'bg': '#EFE7D3', 'color': 'green'},
+            {'key': 'recent_views', 'name': '最近浏览', 'icon': 'clock', 'bg': '#F8EBCB', 'color': 'amber'},
             {'key': 'address', 'name': '收货地址', 'icon': 'location', 'bg': '#DDE9DA', 'color': 'green'},
             {'key': 'charity', 'name': '助残帮扶', 'icon': 'shield', 'bg': '#FAE6D2', 'color': 'green'},
             {'key': 'lead', 'name': '我要供货', 'icon': 'handshake', 'bg': '#DDE9DA', 'color': 'green'},
             {'key': 'help', 'name': '帮助与客服', 'icon': 'headset', 'bg': '#EFE7D3', 'color': 'green'},
             {'key': 'about', 'name': '关于我们', 'icon': 'info', 'bg': '#F6EEDC', 'color': 'green'},
         ],
+        'followedStores': [
+            {'farmerId': f['farmerId'], 'name': f['name'], 'cover': '',
+             'disabilityText': f['disabilityType'] + '残疾', 'goodsCount': 2,
+             'priceText': '12.80'} for f in D['FARMERS'][:4]
+        ],
+        'followedTotal': 8, 'followedLoaded': True, 'followedFailed': False,
+        'recentViewCount': 7,
         # 「爱心值」这一格走 mine 页的 loveText = 爱心汇总 balance，
         # 必须和爱心页余额（606）一致，不能填成累计获得数。
         'loveText': '606', 'loveLoaded': True, 'msgUnread': 3,
         'loading': False,
+    },
+    'pages/my-following/index': {
+        'loading': False, 'firstLoading': False, 'failed': False, 'total': 8,
+        'pageNum': 1, 'hasMore': False,
+        'list': [
+            {'farmerId': f['farmerId'], 'name': f['name'], 'region': f['regionFull'],
+             'disabilityText': f['disabilityType'] + '残疾', 'cover': '',
+             'goodsCount': 2, 'priceText': '12.80'} for f in D['FARMERS'][:4]
+        ],
+    },
+    'pages/farmer-views/index': {
+        'loading': False, 'firstLoading': False, 'failed': False, 'total': 3,
+        'pageNum': 1, 'hasMore': False,
+        'list': [
+            {'farmerId': f['farmerId'], 'name': f['name'], 'region': f['regionFull'],
+             'disabilityText': f['disabilityType'] + '残疾', 'cover': '',
+             'goodsCount': 2, 'priceText': '12.80', 'viewCount': 3,
+             'viewTimeText': '2026-11-10 13:20'} for f in D['FARMERS'][:3]
+        ],
     },
     'pages/order-list/index': {
         'tabs': [{'key': 'all', 'name': '全部'}, {'key': 'pay', 'name': '待付款'}, {'key': 'ship', 'name': '待发货'},
@@ -977,6 +993,143 @@ PAGE_DATA = {
              'storyBrief': f['story'][:22] + '…'} for f in D['FARMERS']
         ],
         'pageNum': 1, 'hasMore': False, 'loading': False, 'firstLoading': False, 'failed': False,
+    },
+    'pages/merchant/workbench/index': {
+        'loading': False, 'failed': False,
+        'ctx': {'farmerId': 8, 'name': '张大姐', 'shopName': '张大姐手作工坊', 'shopId': 8,
+                'onSaleCount': 3, 'pendingShipCount': 1, 'afterSaleCount': 1,
+                'pendingAmountText': '128.60', 'paidAmountText': '280.00',
+                'reversalAmountText': '0.00', 'reversalAmountFen': 0,
+                'pendingSettlementCount': 1, 'stockAlertCount': 1,
+                'todayOrderCount': 2, 'shopStatusText': '店铺正常营业'},
+        'todayViewText': '18', 'unreadBadge': '2',
+        'goods': [
+            {'goodsId': 1, 'name': '竹编果篮', 'priceFen': 3900, 'priceText': '39.00',
+             'stock': 3, 'stockText': '剩 3 件', 'stockTone': 'low', 'stockTag': '快卖完了',
+             'status': 1, 'mainImage': D['GOODS'][0].get('mainImage', '')},
+            {'goodsId': 2, 'name': '手工竹篮', 'priceFen': 5200, 'priceText': '52.00',
+             'stock': 12, 'stockText': '剩 12 件', 'stockTone': 'normal', 'stockTag': '',
+             'status': 1, 'mainImage': D['GOODS'][1].get('mainImage', '')},
+        ],
+    },
+    'pages/merchant-workbench-empty/index': {
+        'loading': False, 'failed': False,
+        'ctx': {'farmerId': 8, 'name': '肖作龙', 'shopName': '肖作龙的小店', 'shopId': 105,
+                'onSaleCount': 0, 'pendingShipCount': 0, 'afterSaleCount': 0,
+                'pendingAmountText': '0.00', 'paidAmountText': '0.00',
+                'reversalAmountText': '0.00', 'reversalAmountFen': 0,
+                'pendingSettlementCount': 0, 'stockAlertCount': 0,
+                'todayOrderCount': 0, 'shopStatusText': '店铺正常营业'},
+        'todayViewText': '--', 'unreadBadge': '',
+        'goods': [],
+    },
+    'pages/merchant/goods-list/index': {
+        'loading': False, 'failed': False, 'tab': 'all',
+        'tabs': [{'key': 'all', 'name': '全部'}, {'key': '1', 'name': '在售'},
+                 {'key': '0', 'name': '已下架'}, {'key': '2', 'name': '平台下架'}],
+        'stockFilter': '',
+        'list': [{'goodsId': 1, 'name': '竹编果篮', 'priceFen': 3900, 'priceText': '39.00', 'stock': 3,
+                  'stockState': 'low', 'stockTag': '只剩 3 件', 'status': 1, 'goodsType': 3,
+                  'mainImage': D['GOODS'][0].get('mainImage', '')}],
+        'pageNum': 1, 'hasMore': False, 'toggling': 0,
+    },
+    'pages/merchant-goods-platform-off/index': {
+        'loading': False, 'failed': False, 'tab': '2', 'stockFilter': '',
+        'tabs': [{'key': 'all', 'name': '全部'}, {'key': '1', 'name': '在售'},
+                 {'key': '0', 'name': '已下架'}, {'key': '2', 'name': '平台下架'}],
+        'list': [{
+            'goodsId': 1, 'name': '竹编果篮', 'priceFen': 3900, 'priceText': '39.00',
+            'stock': 3, 'stockState': 'low', 'stockTag': '只剩 3 件',
+            'status': 2, 'statusText': '平台下架', 'reviewStatus': 'platform_off',
+            'offlineReason': '主图与实物不一致',
+            'offlineSuggestion': '重新拍摄主图并补充规格说明后提交复核',
+            'goodsType': 3, 'mainImage': D['GOODS'][0].get('mainImage', ''),
+        }],
+        'pageNum': 1, 'hasMore': False, 'toggling': 0,
+    },
+    'pages/merchant/goods-edit/index': {
+        'id': 0, 'loading': False, 'saving': False,
+        'categories': [{'key': 'hand', 'name': '手作工艺'}],
+        'goodsTypes': [{'key': 1, 'name': '生鲜 / 初级农产品'},
+                       {'key': 2, 'name': '加工食品（需资质）'},
+                       {'key': 3, 'name': '工艺品 / 手工作品'}],
+        'licenseTypes': [{'key': 'coop_certificate', 'name': '合作社证明'}],
+        'categoryIndex': 0, 'goodsTypeIndex': 2, 'licenseTypeIndex': 0,
+        'name': '竹编果篮', 'price': '39.00', 'stock': '12',
+        'description': '手工竹编，每一只纹理都不同。', 'image': D['GOODS'][0].get('mainImage', ''),
+        'licenseUrl': '', 'licenseIssuer': '', 'specs': ['默认'], 'uploading': '',
+    },
+    'pages/merchant/order-list/index': {
+        'loading': False, 'failed': False, 'tab': '1',
+        'tabs': [{'key': '1', 'name': '待发货'}, {'key': '2', 'name': '已发货'},
+                 {'key': '5', 'name': '售后中'}, {'key': 'all', 'name': '全部'}],
+        'list': [{'orderNo': '20261106123456', 'status': 1, 'statusText': '待发货', 'payText': '28.60',
+                  'items': [{'goodsName': '竹编果篮', 'spec': '默认', 'qty': 1,
+                             'image': D['GOODS'][0].get('mainImage', '')}],
+                  'receiverName': '杨小满', 'receiverPhone': '138****2345',
+                  'receiverAddress': '湖南 长沙 岳麓区 麓谷大道 88 号', 'express': None}],
+        'pageNum': 1, 'hasMore': False, 'shipping': '',
+    },
+    'pages/merchant/order-detail/index': {
+        'loading': False, 'failed': False, 'shipping': False, 'auditing': False,
+        'order': {
+            'orderNo': '20261106123456', 'status': 5, 'statusText': '售后中',
+            'orderPayText': '28.60', 'refundAmountText': '28.60', 'needsSplit': False,
+            'items': [{'goodsId': 1, 'goodsName': '竹编果篮', 'spec': '默认', 'qty': 1,
+                       'priceFen': 2860, 'priceText': '28.60', 'image': ''}],
+            'receiverName': '杨小满', 'receiverPhone': '138****2345',
+            'receiverAddress': '湖南 长沙 岳麓区 麓谷大道 88 号', 'remark': '',
+            'express': None,
+            'refund': {'refundNo': 'RF202611060001', 'reason': '未收到货',
+                       'desc': '物流长时间未更新', 'rejectReason': ''},
+            'canAuditRefund': True, 'canShip': False,
+            'statusLogs': [
+                {'fromStatus': 1, 'toStatus': 2, 'time': '2026-11-06 10:00', 'remark': '商家发货'},
+                {'fromStatus': 2, 'toStatus': 5, 'time': '2026-11-06 12:00', 'remark': '买家申请仅退款'},
+            ],
+        },
+    },
+    'pages/merchant/settlement/index': {
+        'loading': False, 'failed': False,
+        'summary': {'pendingCount': 1, 'pendingText': '128.60', 'paidCount': 2,
+                    'paidText': '280.00', 'reversalText': '28.60'},
+        'rows': [{'settlementNo': 'MS202611060001', 'sourceTypeText': '订单结算',
+                  'createTime': '2026-11-06 10:00', 'amountText': '128.60',
+                  'statusText': '等待平台确认'}],
+    },
+    'pages/merchant/shop/index': {
+        'loading': False, 'saving': False, 'failed': False,
+        'form': {'name': '张大姐手作工坊', 'phone': '13800002222',
+                 'address': '四川省青神县兰沟村', 'businessHours': '08:00-19:00',
+                 'intro': '手工竹编，每一只纹理都不同。', 'logo': '', 'deliveryEnabled': True},
+    },
+    'pages/merchant/search/index': {
+        'keyword': '竹编', 'loading': False, 'failed': False, 'searched': True,
+        'history': ['番茄', '订单 20261106'],
+        'order': [], 'resultCount': 2, 'buyers': [
+            {'buyerKey': 'u:1', 'initial': '杨', 'nickname': '杨小满',
+             'phoneMasked': '138****1234', 'orderCount': 2,
+             'latestOrderNo': '20261106123456', 'latestStatusText': '待发货'},
+        ],
+        'orders': [{'orderNo': '20261106123456', 'status': 1, 'statusText': '待发货',
+                    'goodsSummary': '竹编果篮、手工竹篮', 'amountText': '67.00',
+                    'receiverName': '杨小满', 'createTimeText': '2026-11-06 10:30'}],
+        'goods': [{'goodsId': 1, 'name': '竹编果篮', 'priceText': '39.00',
+                   'stockText': '剩 3 件', 'stockState': 'low', 'status': 1,
+                   'mainImage': D['GOODS'][0].get('mainImage', '')}],
+    },
+    'pages/merchant/videos/index': {
+        'loading': False, 'failed': False, 'activeVideo': None,
+        'list': [{
+            'storyVideoId': 1,
+            'title': '清晨果园里的第一筐番茄',
+            'displayName': '李大哥高山有机番茄',
+            'videoSrc': 'https://xsj.xingxingjob.com/uploads/demo-story.mp4',
+            'posterSrc': D['GOODS'][0].get('mainImage', ''),
+            'durationText': '0:18',
+            'publishDate': '2026-11-06',
+            'goodsNames': [D['GOODS'][0]['name']],
+        }],
     },
 }
 
@@ -1052,10 +1205,6 @@ PAGE_DATA['pages/farmer-center/index'] = {
         {'key': 'result', 'label': '认证结果', 'desc': '已认证，商品可正常上架', 'state': 'done'},
     ],
     'entries': [
-        {'key': 'income', 'name': '收益账单', 'desc': '只读明细 · 次日人工打款', 'icon': 'wallet',
-         'bg': '#DDE9DA', 'color': 'green', 'url': '/pages/farmer-income/index'},
-        {'key': 'exposure', 'name': '曝光位推广', 'desc': '买故事流推荐位 · 按天/周/月',
-         'icon': 'star-gold', 'bg': '#F8EBCB', 'color': 'gold', 'url': '/pages/exposure-buy/index'},
         {'key': 'material', 'name': '材料访问记录', 'desc': '谁在何时查看了我的认证材料', 'icon': 'shield-check',
          'bg': '#EFE7D3', 'color': 'green', 'url': '/pages/farmer-material-log/index'},
         {'key': 'cert', 'name': '认证档案', 'desc': '资料、审核状态与合规说明', 'icon': 'file-text',
@@ -1065,19 +1214,12 @@ PAGE_DATA['pages/farmer-center/index'] = {
 
 PAGE_DATA['pages/exposure-buy/index'] = {
     'loading': False, 'failed': False, 'certified': True,
-    'slots': [
-        {'slot': 2, 'name': '第 2 条故事之后', 'prices': {
-            'day': {'fen': 1990, 'text': '19.90'}, 'week': {'fen': 9900, 'text': '99.00'},
-            'month': {'fen': 29900, 'text': '299.00'}}},
-        {'slot': 5, 'name': '第 5 条故事之后', 'prices': {
-            'day': {'fen': 2590, 'text': '25.90'}, 'week': {'fen': 12900, 'text': '129.00'},
-            'month': {'fen': 39900, 'text': '399.00'}}},
-        {'slot': 8, 'name': '第 8 条故事之后', 'prices': {
-            'day': {'fen': 1790, 'text': '17.90'}, 'week': {'fen': 8900, 'text': '89.00'},
-            'month': {'fen': 26900, 'text': '269.00'}}},
+    'plans': [
+        {'cycle': 'day', 'cycleText': '1 天', 'fen': 1990, 'text': '19.90', 'loveCost': 199},
+        {'cycle': 'week', 'cycleText': '7 天', 'fen': 9900, 'text': '99.00', 'loveCost': 990},
+        {'cycle': 'month', 'cycleText': '30 天', 'fen': 29900, 'text': '299.00', 'loveCost': 2990},
     ],
-    'slot': 2, 'cycle': 'day',
-    'cycles': [{'key': 'day', 'name': '1 天'}, {'key': 'week', 'name': '7 天'}, {'key': 'month', 'name': '30 天'}],
+    'cycle': 'day', 'weight': 3, 'loveCost': 199, 'orders': [], 'creating': False, 'payingNo': '',
     'dates': [
         {'value': '2026-10-28', 'label': '今天 10-28'}, {'value': '2026-10-29', 'label': '明天 10-29'},
         {'value': '2026-10-30', 'label': '10-30 周五'}, {'value': '2026-10-31', 'label': '10-31 周六'},
@@ -1085,17 +1227,14 @@ PAGE_DATA['pages/exposure-buy/index'] = {
         {'value': '2026-11-03', 'label': '11-03 周二'},
     ],
     'dateIndex': 0,
-    'goods': [{'goodsId': 1, 'name': '高山有机番茄 3斤装', 'priceText': '12.80', 'status': 1, 'statusText': '在售'}],
-    'goodsIndex': 0,
     'orders': [
-        {'orderNo': 'AD1810613468', 'slotName': '第 8 条故事之后', 'status': 2, 'statusText': '投放中',
-         'startText': '2026-10-28', 'endText': '2026-10-28', 'cycleText': '1 天', 'amountText': '17.90',
-         'viewCount': 128, 'clickCount': 9, 'auditNote': ''},
-        {'orderNo': 'AD1810547142', 'slotName': '第 2 条故事之后', 'status': 1, 'statusText': '待审核',
-         'startText': '2026-10-29', 'endText': '2026-11-04', 'cycleText': '7 天', 'amountText': '99.00',
-         'viewCount': 0, 'clickCount': 0, 'auditNote': ''},
+        {'orderNo': 'BH1810613468', 'status': 2, 'statusText': '生效中', 'weight': 3,
+         'startText': '2026-11-06', 'endText': '2026-11-06', 'cycleText': '1 天',
+         'loveCost': 199, 'viewCount': 128, 'clickCount': 9, 'cancelNote': ''},
+        {'orderNo': 'BH1810547142', 'status': 1, 'statusText': '待生效', 'weight': 3,
+         'startText': '2026-11-07', 'endText': '2026-11-13', 'cycleText': '7 天',
+         'loveCost': 990, 'viewCount': 0, 'clickCount': 0, 'cancelNote': ''},
     ],
-    'totalText': '19.90', 'creating': False,
 }
 
 # 农户中心·审核中：认证进度条只在 status=0 时出现「审核中」这一态
@@ -1117,10 +1256,11 @@ PAGE_DATA['pages/farmer-center-pending/index'] = dict(
 )
 
 _MATERIAL_TYPES = [
-    {'key': 'id_card', 'name': '身份证正面', 'required': True, 'desc': '仅用于身份核验，认证通过后 24 小时内自动删除'},
+    {'key': 'id_card_front', 'name': '身份证正面', 'required': True, 'desc': '仅用于身份核验，认证通过后 24 小时内自动删除'},
+    {'key': 'id_card_back', 'name': '身份证反面', 'required': True, 'desc': '仅用于身份核验，认证通过后 24 小时内自动删除'},
     {'key': 'disability_card', 'name': '残疾人证', 'required': True, 'desc': '仅用于助残身份核验，通过后 24 小时内自动删除'},
-    {'key': 'food_license', 'name': '食品/生鲜类目资质', 'required': True,
-     'desc': '农产品/食品类必传：食品生产/经营许可证或生鲜类目资质；手作类可上传作品或经营资质'},
+    {'key': 'food_license', 'name': '食品加工资质', 'required': False,
+     'desc': '有食品生产许可证、小作坊登记证或食品经营许可证时上传'},
     {'key': 'farm_photo', 'name': '种养 / 工坊实拍', 'required': False, 'desc': '选填，用于商品主图与农户故事素材'},
 ]
 
@@ -1148,16 +1288,19 @@ PAGE_DATA['pages/farmer-apply/index'] = {
     'disabilityTypes': ['肢体残疾', '听力障碍', '言语残疾', '视力残疾'],
     'manageTypes': ['种植', '养殖', '加工', '手作'], 'materialTypes': _MATERIAL_TYPES,
     'materialRows': [
-        {'key': 'id_card', 'name': '身份证正面', 'desc': _MATERIAL_TYPES[0]['desc'], 'required': True,
+        {'key': 'id_card_front', 'name': '身份证正面', 'desc': _MATERIAL_TYPES[0]['desc'], 'required': True,
          'uploaded': True, 'fileName': '身份证正面.jpg', 'sizeText': '1.7MB', 'state': 'done'},
-        {'key': 'disability_card', 'name': '残疾人证', 'desc': _MATERIAL_TYPES[1]['desc'], 'required': True,
+        {'key': 'id_card_back', 'name': '身份证反面', 'desc': _MATERIAL_TYPES[1]['desc'], 'required': True,
+         'uploaded': True, 'fileName': '身份证反面.jpg', 'sizeText': '1.6MB', 'state': 'done'},
+        {'key': 'disability_card', 'name': '残疾人证', 'desc': _MATERIAL_TYPES[2]['desc'], 'required': True,
          'uploaded': True, 'fileName': '残疾人证.jpg', 'sizeText': '1.2MB', 'state': 'done'},
-        {'key': 'food_license', 'name': '食品/生鲜类目资质', 'desc': _MATERIAL_TYPES[2]['desc'], 'required': True,
+        {'key': 'food_license', 'name': '食品加工资质', 'desc': _MATERIAL_TYPES[3]['desc'], 'required': False,
          'uploaded': True, 'fileName': '食品经营许可证.jpg', 'sizeText': '920KB', 'state': 'done'},
-        {'key': 'farm_photo', 'name': '种养 / 工坊实拍', 'desc': _MATERIAL_TYPES[3]['desc'], 'required': False,
+        {'key': 'farm_photo', 'name': '种养 / 工坊实拍', 'desc': _MATERIAL_TYPES[4]['desc'], 'required': False,
          'uploaded': False, 'fileName': '', 'sizeText': '', 'state': 'idle'},
     ],
-    'materials': [{'type': 'id_card', 'name': '身份证正面.jpg', 'hasFile': True},
+    'materials': [{'type': 'id_card_front', 'name': '身份证正面.jpg', 'hasFile': True},
+                  {'type': 'id_card_back', 'name': '身份证反面.jpg', 'hasFile': True},
                   {'type': 'disability_card', 'name': '残疾人证.jpg', 'hasFile': True},
                   {'type': 'food_license', 'name': '食品经营许可证.jpg', 'hasFile': True}],
     'agreed': True, 'authOpen': False, 'submitting': False,
@@ -1175,16 +1318,18 @@ PAGE_DATA['pages/farmer-apply-edit/index'] = dict(
         rejectReason='', materialDeleted=False, materials=[],
         submitTimeText='', certTimeText='',
     ),
-    materials=[{'type': 'id_card', 'name': '身份证正面.jpg', 'hasFile': True, 'size': 1782579},
+    materials=[{'type': 'id_card_front', 'name': '身份证正面.jpg', 'hasFile': True, 'size': 1782579},
                {'type': 'food_license', 'name': '食品经营许可证.jpg', 'hasFile': True, 'size': 942080}],
     materialRows=[
-        {'key': 'id_card', 'name': '身份证正面', 'desc': _MATERIAL_TYPES[0]['desc'], 'required': True,
+        {'key': 'id_card_front', 'name': '身份证正面', 'desc': _MATERIAL_TYPES[0]['desc'], 'required': True,
          'uploaded': True, 'fileName': '身份证正面.jpg', 'sizeText': '1.7MB', 'state': 'done'},
-        {'key': 'disability_card', 'name': '残疾人证', 'desc': _MATERIAL_TYPES[1]['desc'], 'required': True,
+        {'key': 'id_card_back', 'name': '身份证反面', 'desc': _MATERIAL_TYPES[1]['desc'], 'required': True,
          'uploaded': False, 'fileName': '', 'sizeText': '', 'state': 'fail'},
-        {'key': 'food_license', 'name': '食品/生鲜类目资质', 'desc': _MATERIAL_TYPES[2]['desc'], 'required': True,
+        {'key': 'disability_card', 'name': '残疾人证', 'desc': _MATERIAL_TYPES[2]['desc'], 'required': True,
+         'uploaded': False, 'fileName': '', 'sizeText': '', 'state': 'idle'},
+        {'key': 'food_license', 'name': '食品加工资质', 'desc': _MATERIAL_TYPES[3]['desc'], 'required': False,
          'uploaded': True, 'fileName': '食品经营许可证.jpg', 'sizeText': '920KB', 'state': 'done'},
-        {'key': 'farm_photo', 'name': '种养 / 工坊实拍', 'desc': _MATERIAL_TYPES[3]['desc'], 'required': False,
+        {'key': 'farm_photo', 'name': '种养 / 工坊实拍', 'desc': _MATERIAL_TYPES[4]['desc'], 'required': False,
          'uploaded': False, 'fileName': '', 'sizeText': '', 'state': 'idle'},
     ],
 )
@@ -1866,14 +2011,77 @@ PAGE_DATA['pages/cert-list/index'] = {
 with open(os.path.join(ROOT, 'config', 'index.js'), encoding='utf-8') as _f:
     _cfg_ver = re.search(r"\n *version: '([^']+)'", _f.read())
 PAGE_DATA['pages/about/index'] = {'version': _cfg_ver.group(1) if _cfg_ver else ''}
+PAGE_DATA['pages/help/index'] = {
+    'faqs': [
+        {'id': 'order', 'title': '订单、支付与取消', 'open': True,
+         'text': '待付款订单可在订单详情取消；支付后由商家发货。'},
+        {'id': 'refund', 'title': '退款与售后', 'open': False,
+         'text': '待收货或已完成订单可申请仅退款。'},
+        {'id': 'farmer', 'title': '农户认证与商家版', 'open': False,
+         'text': '认证并认领店铺后，农户中心会显示进入商家版。'},
+        {'id': 'love', 'title': '爱心值与捐赠', 'open': False,
+         'text': '每日暖心获得的爱心值只能捐赠。'},
+    ],
+}
 
-# 曝光卡态（E 批次）：current 指向第 4 张（每 3 张故事卡后插 1 张，与后端穿插口径一致）；
-# 曝光分支的 chip / 标题 / CTA 只有这一帧能看到
-PAGE_DATA['pages/home-exposure/index'] = dict(
-    PAGE_DATA['pages/home/index'],
-    stories=STORY_FEED_MIXED, total=len(STORY_FEED_MIXED),
-    index=3, current=STORY_FEED_MIXED[3], showWho=False,
-)
+PAGE_DATA['pages/love-donate-entry/index'] = {
+    'projectLoading': False,
+    'recommended': {
+        'projectId': 1,
+        'title': '乡村助残公益项目',
+    },
+}
+PAGE_DATA['pages/love-project-list/index'] = {
+    'loading': False,
+    'failed': False,
+    'list': [{
+        'projectId': 1,
+        'cover': '/assets/images/charity-1.jpg',
+        'title': '乡村助残公益项目',
+        'subTitle': '支持残疾人农户稳定生产与销售',
+        'recommended': True,
+        'progress': 68,
+        'raisedText': '13,680.00',
+        'goalText': '20,000.00',
+        'supporters': 128,
+    }],
+}
+PAGE_DATA['pages/love-project-detail/index'] = {
+    'loading': False,
+    'failed': False,
+    'submitting': False,
+    'projectId': 1,
+    'project': {
+        'projectId': 1,
+        'cover': '/assets/images/charity-1.jpg',
+        'title': '乡村助残公益项目',
+        'subTitle': '支持残疾人农户稳定生产与销售',
+        'intro': '为残疾人农户提供生产物资、包装和销售支持。',
+        'progress': 68,
+        'raisedText': '13,680.00',
+        'goalText': '20,000.00',
+        'supporters': 128,
+        'outcomes': [{
+            'id': 1,
+            'text': '完成首批农户生产物资发放',
+            'time': '2026-10-20',
+            'costText': '2,000.00',
+        }],
+        'updates': [{
+            'date': '2026-10-25',
+            'title': '项目进展',
+            'text': '新增 12 位农户参与。',
+        }],
+    },
+    'balance': 120,
+    'cashBalance': 120,
+    'loveRate': 10,
+    'minLove': 10,
+    'amount': '',
+    'amountText': '0.00',
+    'canDonate': True,
+    'tip': '',
+}
 
 # 供货入驻（E 批次）：招商表单，曝光位「招募卡」与「我的」页入口的落点
 PAGE_DATA['pages/lead-form/lead-form'] = LEAD_FORM_DATA
@@ -1920,8 +2128,9 @@ PAGE_DATA['pages/address-edit/index'] = {
 PAGE_DATA['pages/message/index'] = {
     'loading': False, 'failed': False, 'unread': 2,
     'tabs': [{'key': 'all', 'name': '全部'}, {'key': 'cert', 'name': '认证'},
-             {'key': 'order', 'name': '订单'}, {'key': 'fund', 'name': '资金'}],
-    'tab': 'all',
+             {'key': 'order', 'name': '订单'}, {'key': 'fund', 'name': '资金'},
+             {'key': 'goods', 'name': '商品'}],
+    'tab': 'all', 'type': 'all',
     'list': [
         {'msgId': 1, 'key': 'order', 'type': 'order', 'title': '商家已发货',
          'content': '订单 20261011103812 已由中通快递揽收，运单号 ZT7852012345678，请注意查收。',
@@ -1932,9 +2141,14 @@ PAGE_DATA['pages/message/index'] = {
          'time': '1 小时前', 'read': False,
          'meta': {'icon': 'wallet', 'color': 'amber', 'bg': '#FAE6D2'}},
         {'msgId': 3, 'key': 'cert', 'type': 'cert', 'title': '认证已通过',
-         'content': '你的助残农户认证已通过审核，可在农户中心查看收益账单。',
+         'content': '你的助残农户认证已通过审核，可在商家工作台管理商品和订单。',
          'time': '3 天前', 'read': True,
          'meta': {'icon': 'shield', 'color': 'green', 'bg': '#DDE9DA'}},
+        {'msgId': 4, 'key': 'goods', 'type': 'goods', 'goodsId': 1,
+         'title': '商品被平台下架',
+         'content': '商品「高山有机番茄 3斤装」因「主图与实物不一致」被平台下架。整改建议：重新拍摄主图并补充说明。',
+         'time': '昨天', 'read': False,
+         'meta': {'icon': 'file-text', 'color': 'amber', 'bg': '#F8EBCB'}},
     ],
 }
 
@@ -2041,6 +2255,11 @@ PAGE_DATA['pages/home-video/index'] = dict(
     chromeOn=True, paused=False, pbarFill=38,
     timeCurText='00:05', timeDurText='00:15',
 )
+PAGE_DATA['pages/home-video-error/index'] = dict(
+    PAGE_DATA['pages/home/index'],
+    stories=STORY_FEED, current=STORY_FEED[0] if STORY_FEED else None,
+    videoOn=False, videoLoading=False, videoError=True,
+)
 
 # 清屏态：文字层全部隐藏，只剩画面 + 底部细进度线 + 退出提示。
 # 这一帧是需求一的验收依据 —— 默认态永远看不到它。
@@ -2076,6 +2295,8 @@ PAGE_DATA['pages/home-stay/index'] = dict(
 PAGE_LABELS = {
     'pages/launch/index': '启动页',
     'pages/home/index': '故事', 'pages/mine/index': '我的',
+    'pages/my-following/index': '我收藏的店铺',
+    'pages/farmer-views/index': '最近浏览',
     'pages/category/index': '分类',
     'pages/goods-list/index': 'TA 的产品', 'pages/goods-detail/index': '商品详情',
     'pages/search/index': '搜索',
@@ -2084,11 +2305,20 @@ PAGE_LABELS = {
     'pages/order-list/index': '我的订单',
     'pages/order-detail/index': '订单详情', 'pages/refund-apply/index': '申请售后',
     'pages/farmer-list/index': '助残专区',
+    'pages/merchant/workbench/index': '我的卖货台',
+    'pages/merchant/goods-list/index': '商家商品',
+    'pages/merchant/goods-edit/index': '商家上货',
+    'pages/merchant/order-list/index': '商家订单',
+    'pages/merchant/order-detail/index': '商家订单详情',
+    'pages/merchant/settlement/index': '商家结算',
+    'pages/merchant/shop/index': '商家店铺设置',
+    'pages/merchant/search/index': '商家搜索',
+    'pages/merchant/videos/index': '商家故事视频',
     'pages/farmer-story/index': '农户故事', 'pages/address-list/index': '地址管理',
     'pages/address-edit/index': '编辑地址', 'pages/message/index': '消息中心',
     'pages/farmer-center/index': '农户中心', 'pages/farmer-apply/index': '农户认证',
     'pages/farmer-income/index': '收益账单', 'pages/farmer-material-log/index': '材料访问记录',
-    'pages/exposure-buy/index': '曝光位推广',
+    'pages/exposure-buy/index': '视频加热',
     'pages/distribute/index': '我的小摊',
     'pages/love/index': '我的爱心',
     'pages/love-exchange/index': '换零钱',
@@ -2098,6 +2328,7 @@ PAGE_LABELS = {
     'pages/medal-wall/index': '我的勋章',
     'pages/lead-form/lead-form': '供货入驻',
     'pages/about/index': '关于我们',
+    'pages/help/index': '帮助与客服',
 }
 PAGES = [(p, PAGE_LABELS.get(p, p.split('/')[1])) for p in _registered_pages()]
 
@@ -2105,6 +2336,10 @@ PAGES = [(p, PAGE_LABELS.get(p, p.split('/')[1])) for p in _registered_pages()]
 # 只渲染「默认状态」等于漏检。EXTRA_STATES 声明同页的第二个状态，
 # 复用同一份 wxml/wxss，只换 PAGE_DATA。
 EXTRA_STATES = [
+    ('pages/merchant-workbench-empty/index', '我的卖货台·空店铺',
+     'pages/merchant/workbench/index'),
+    ('pages/merchant-goods-platform-off/index', '商家商品·平台下架',
+     'pages/merchant/goods-list/index'),
     ('pages/order-detail-express/index', '订单详情·待收货',
      'pages/order-detail/index'),
     # 两店购物车拆单：默认结算页只有单店，跨店的分组/小计/合计运费必须单独出帧
@@ -2113,14 +2348,17 @@ EXTRA_STATES = [
     # 售罄态与自购抵扣都是「同页不同状态」，默认态压根看不到这几块 UI
     ('pages/goods-detail-soldout/index', '商品详情·已售罄',
      'pages/goods-detail/index'),
+    ('pages/goods-detail-own/index', '商品详情·自己店铺商品',
+     'pages/goods-detail/index'),
     ('pages/order-confirm-deduct/index', '确认订单·自购抵扣',
      'pages/order-confirm/index'),
     # 首页故事流的三态里，「加载失败 / 还没有故事」只有 wx:elif/else 分支才渲染，
     # 默认有故事态永远看不到，必须单独出一份
     ('pages/home-empty/index', '故事·空态',
      'pages/home/index'),
-    # 视频通道默认关着，video 分支 + 静音开关只有开关打开才渲染
-    ('pages/home-video/index', '故事·视频通道',
+    ('pages/home-video/index', '故事·视频播放',
+     'pages/home/index'),
+    ('pages/home-video-error/index', '故事·视频无法播放',
      'pages/home/index'),
     # 清屏 / 拖动进度条 / 关爱者列表：三个都是「点击之后」才出现的状态，
     # 只出默认帧等于这三块 UI 从来没被核对过
@@ -2169,9 +2407,6 @@ EXTRA_STATES = [
      'pages/love-duration/index'),
     ('pages/love-duration-lock/index', '公益时长·未开放',
      'pages/love-duration/index'),
-    # 曝光卡（E 批次）：默认 feed 的 current 是故事卡，曝光卡分支（chip / 标题 / CTA）看不到
-    ('pages/home-exposure/index', '故事·曝光卡',
-     'pages/home/index'),
 ]
 
 # app.json 里 tabBar.list 的三个页签；主状态与副状态都要按这个下标高亮
@@ -2190,9 +2425,10 @@ SHORT_PAGE_OK = {
     'pages/goods-list/index': ('TA 的产品：单一商品列表，无筛选无搜索', ['李大哥家庭农场的产品']),
     # 空态本就只有一句话 + 一行说明
     'pages/home-empty/index': ('故事流空态，纯提示页', ['暂时还没有故事']),
+    'pages/home-video-error/index': ('视频加载失败态', ['视频暂时无法播放', '重试', '下一条']),
     # 未配置态比默认态少了抵扣 / 推广人两行，但必须出现「配置生效后自动计算」这句兜底文案
     'pages/pay-result-pending/index': ('助农凭证未配置态，少两行明细',
-                                       ['金额确认后更新，善款直达农户', '结算周期待配置']),
+                                       ['商家负责商品质量与发货', '平台提供订单留痕']),
     # 海报页没有列表，只有一张卡：字节数天然少，必须核对「码位降级」这两句在不在
     'pages/poster/index': ('海报单卡，无列表', ['每一单都帮到一个具体的人', '微信搜索小程序', '8FUJCR']),
     # 证书列表就两张卡，字节数天然少；必须核对捐赠证书文案/编号/品牌/位次真的渲染出来了
@@ -2201,6 +2437,15 @@ SHORT_PAGE_OK = {
     'pages/medal-wall/index': ('勋章墙三态同框', ['初遇暖阳', '仅 1.54% 拥有', '未达成', '即将上线', '保存勋章卡']),
     # 启动页只有标题 + logo + 一句话，字节数天然少；三处文案必须都在
     'pages/launch/index': ('启动页纯视觉，标题/按钮/口号', ['乡善集', '一起做公益', '汇聚乡村善意']),
+    # 商家版列表页：单条演示数据 + 底部提示，字节数天然少；核对关键操作文案
+    'pages/merchant/goods-list/index': ('商家商品：单条演示数据', ['我的商品', '竹编果篮', '上架新商品', '在售']),
+    'pages/merchant/order-list/index': ('商家发货：单条演示订单', ['待发货', '去发货', '杨小满', '运单号']),
+    'pages/merchant/videos/index': ('商家只读故事视频：单条演示',
+                                    ['故事视频由运营帮你发布', '运营已发布', '清晨果园里的第一筐番茄']),
+    'pages/merchant/settlement/index': ('商家结算摘要：卡片 + 单条记录',
+                                        ['待收货款', '钱款记录', '128.60', '等待平台确认']),
+    'pages/goods-detail-own/index': ('自己店铺商品：购买入口收起',
+                                     ['这是您自己的商品', '无法购买']),
 }
 
 

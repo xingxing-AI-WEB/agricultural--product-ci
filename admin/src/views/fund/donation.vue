@@ -75,6 +75,14 @@ onMounted(load)
         <el-table-column label="爱心值" width="100">
           <template #default="{ row }">{{ row.loveAmount }} 个</template>
         </el-table-column>
+        <el-table-column label="来源拆分" width="150">
+          <template #default="{ row }">
+            <span v-if="row.giftLove">签到 {{ row.giftLove }}</span>
+            <span v-if="row.giftLove && row.cashLove"> / </span>
+            <span v-if="row.cashLove">可兑 {{ row.cashLove }}</span>
+            <span v-if="!row.giftLove && !row.cashLove">-</span>
+          </template>
+        </el-table-column>
         <el-table-column label="折算金额" width="110">
           <template #default="{ row }"><span class="price"><i>¥</i>{{ row.amountText }}</span></template>
         </el-table-column>

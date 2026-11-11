@@ -8,7 +8,10 @@ export interface FarmerListItem {
   userId?: number
   region: string
   disabilityType: string
-  manageType: string
+  disabilityLevel?: number
+  disabilityText?: string
+  /** 经营类型已删除；字段保留空串兼容旧接口 */
+  manageType?: string
   goodsCount: number
   incomeFen: number
   certStatus: number
@@ -31,6 +34,7 @@ export interface FarmerDetail extends FarmerListItem {
   phone: string
   materialDeleted: boolean
   materialCount: number
+  materialTypes: string[]
   goods: { id: number; name: string; priceFen: number; stock: number; status: number }[]
   incomeList: { orderNo: string; date: string; incomeFen: number }[]
 }
@@ -58,8 +62,8 @@ export const farmerApi = {
   saveStory: (data: { farmerId: number; story: string }) =>
     post<{ farmerId: number; story: string }>('/admin/farmer/story', data),
   /** 代建商家档案（二期）：返回 6 位入驻码供商家小程序输码认领，同时开通后台工号 */
-  create: (data: { name: string; contactName: string; phone: string; regionText?: string; disabilityType?: string; story?: string }) =>
-    post<{ farmerId: number; name: string; enrollCode: string; merchantAccount: MerchantAccountView }>(
+  create: (data: { name: string; contactName: string; phone: string; regionText?: string; disabilityType?: string; disabilityLevel?: number; story?: string }) =>
+    post<{ farmerId: number; name: string; enrollCode: string; shopId?: number; merchantAccount: MerchantAccountView }>(
       '/admin/farmer/create', data),
   /** 重置入驻码（clearOwner=1 同时解绑原认领人） */
   enrollReset: (data: { farmerId: number; clearOwner?: number }) =>

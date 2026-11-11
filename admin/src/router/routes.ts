@@ -90,10 +90,22 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '农户详情', permission: PERM.FARMER_VIEW, hidden: true },
       },
       {
+        path: 'stores',
+        name: 'stores',
+        component: () => import('@/views/store/index.vue'),
+        meta: { title: '店铺管理', permission: PERM.SHOP_VIEW },
+      },
+      {
+        path: 'pickup-points',
+        name: 'pickup-points',
+        component: () => import('@/views/store/pickup.vue'),
+        meta: { title: '履约点管理', permission: PERM.SHOP_VIEW },
+      },
+      {
         path: 'shop',
         name: 'shop',
         component: () => import('@/views/shop/index.vue'),
-        meta: { title: '门店管理', permission: PERM.SHOP_VIEW },
+        meta: { title: '旧门店管理', permission: PERM.SHOP_VIEW, hidden: true },
       },
       {
         path: 'freight',
@@ -115,13 +127,6 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '资金台账', permission: PERM.LEDGER_VIEW },
       },
       {
-        // v2 首页是故事流，Banner/内容暂无 C 端展示位（菜单已隐藏），合规审核页保留
-        path: 'charity',
-        name: 'charity',
-        component: () => import('@/views/charity/index.vue'),
-        meta: { title: '助残专区', permission: PERM.CHARITY_BANNER_VIEW, hidden: true },
-      },
-      {
         path: 'stats',
         name: 'stats',
         component: () => import('@/views/stats/index.vue'),
@@ -131,7 +136,7 @@ export const routes: RouteRecordRaw[] = [
         path: 'fulfill',
         name: 'fulfill',
         component: () => import('@/views/fulfill/index.vue'),
-        meta: { title: '履约管理', permission: PERM.ORDER_VIEW },
+        meta: { title: '发货与收货', permission: PERM.ORDER_VIEW },
       },
       {
         path: 'commission',
@@ -184,23 +189,16 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '公益时长审核', permission: PERM.FUND_DURATION_VIEW },
       },
       {
-        // 内容与荣誉（E 批次，2026-10-28）
-        path: 'content/leads',
-        name: 'content-leads',
-        component: () => import('@/views/content/leads.vue'),
-        meta: { title: '线索池', permission: PERM.LEAD_VIEW },
-      },
-      {
-        path: 'content/exposure',
-        name: 'content-exposure',
-        component: () => import('@/views/content/exposure.vue'),
-        meta: { title: '曝光位管理', permission: PERM.CONTENT_EXPOSURE_VIEW },
+        path: 'content/story-videos',
+        name: 'content-story-videos',
+        component: () => import('@/views/content/story-videos.vue'),
+        meta: { title: '短视频内容', permission: PERM.FARMER_STORY_EDIT },
       },
       {
         path: 'content/exposure-orders',
         name: 'content-exposure-orders',
         component: () => import('@/views/content/exposure-orders.vue'),
-        meta: { title: '曝光位订单', permission: PERM.CONTENT_EXPOSURE_VIEW },
+        meta: { title: '视频加热订单', permission: PERM.CONTENT_EXPOSURE_VIEW },
       },
       {
         // 拍摄任务（F 批次，2026-10-28）

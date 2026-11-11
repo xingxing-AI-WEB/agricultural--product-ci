@@ -43,6 +43,7 @@ const rules = require('./rules');
 const util = require('./util');
 const notify = require('./notify');
 const settlementConfig = require('./settlementConfig');
+const { claim } = require('./claim');
 const { bizError } = require('./http');
 
 const BIZ = config.BIZ;
@@ -60,6 +61,12 @@ const TX_TYPE = {
   REFUND_REVERSE: 'refund_reverse', // 退款回收（把已发放的收回）
   DONATE: 'donate',              // 捐赠消耗（F 批次，不可撤回）
   DURATION: 'duration',          // 公益时长兑换消耗（F 批次，审核通过时扣）
+  DONATION_INCOME_CASH: 'donation_income_cash', // 农户收到的现金来源捐赠（可兑）
+  DONATION_INCOME_GIFT: 'donation_income_gift', // 农户收到的签到积分捐赠（公益桶）
+  EXPOSURE: 'exposure',          // 爱心值兑换曝光位（去向）
+  EXPOSURE_REFUND: 'exposure_refund', // 曝光位审核驳回退回爱心值（收入）
+  ORDER_DEDUCT: 'order_deduct',  // 下单使用可兑爱心值抵扣货款（去向）
+  ORDER_DEDUCT_REFUND: 'order_deduct_refund', // 订单取消/退款退回抵扣爱心值（收入）
 };
 
 const TX_TYPE_TEXT = {
@@ -74,6 +81,12 @@ const TX_TYPE_TEXT = {
   refund_reverse: '退款回收',
   donate: '爱心捐赠',
   duration: '公益时长',
+  donation_income_cash: '爱心捐赠收入',
+  donation_income_gift: '公益积分收入',
+  exposure: '视频加热',
+  exposure_refund: '视频加热退回',
+  order_deduct: '购物抵扣',
+  order_deduct_refund: '购物抵扣退回',
 };
 
 /*
@@ -95,6 +108,12 @@ const TX_TYPE_TEXT_MP = {
   refund_reverse: '退款收回',
   donate: '爱心捐赠',
   duration: '公益时长',
+  donation_income_cash: '爱心捐赠到账',
+  donation_income_gift: '公益积分到账',
+  exposure: '视频加热',
+  exposure_refund: '视频加热退回',
+  order_deduct: '购物抵扣',
+  order_deduct_refund: '购物抵扣退回',
 };
 
 /** 可被退款回收的来源类型（兑换消耗 / 兑换退回不在其列，它们由兑换单自己管） */
@@ -130,17 +149,16 @@ function txTimeKey(t) {
 }
 
 /**
- * 按流水重放两个桶（现金可兑 / 签到仅捐赠）
+ * 按流水重放三个桶（可兑 / 签到仅捐赠 / 农户公益）
  *
- * 规则（2026-11-05 收紧）：
- *   - 签到入账进 gift；佣金 / 推荐 / 首单 / 历史买货赠送进 cash；
- *   - 捐赠：先扣 gift，不够再扣 cash（签到积分唯一出口=捐赠）；
- *   - 兑换：只扣 cash；**历史数据**里旧规则允许把签到积分也兑掉，
- *     所以 cash 不够时继续扣 gift（否则老账户会重放出「gift > 余额」的假异常）；
- *   - 公益时长：2026-11-05 起与兑换同规则（只动 cash）；之前的按旧规 gift-first；
- *   - 退款回收：扣 cash（可为负，verify 会报异常）。
+ * 规则（2026-11-06）：
+ *   - 新流水带 `bucket`：gift / cash / welfare，按字段精确落桶；
+ *   - 老流水无 bucket：签到进 gift，佣金等进 cash；
+ *   - 捐赠：新流水按 bucket 扣；老流水 gift-first 再 cash；
+ *   - 兑换/新规时长只动 cash；老数据里旧规则允许扣 gift，仍按旧规兜底；
+ *   - welfare 是「别人捐给农户的签到积分」，只能买曝光/公益，不可提现。
  *
- * @returns {{cash:number, gift:number}}
+ * @returns {{cash:number, gift:number, welfare:number}}
  */
 function bucketsFrom(list) {
   const sorted = (list || []).slice().sort(function (a, b) {
@@ -151,14 +169,23 @@ function bucketsFrom(list) {
   });
   let cash = 0;
   let gift = 0;
+  let welfare = 0;
   sorted.forEach(function (t) {
     const amount = Number(t.amount || 0);
     if (!(amount > 0)) return;
     if (t.direction === DIRECTION.IN) {
-      if (t.type === TX_TYPE.DAILY_STAY) gift += amount;
+      if (t.bucket === 'gift') gift += amount;
+      else if (t.bucket === 'welfare') welfare += amount;
+      else if (t.bucket === 'cash') cash += amount;
+      else if (t.type === TX_TYPE.DAILY_STAY) gift += amount;
       else cash += amount;
       return;
     }
+    // 新流水：bucket 写死，按字段扣；余额不足只能出现过老数据/异常，verify 会报
+    if (t.bucket === 'gift') { gift -= amount; return; }
+    if (t.bucket === 'welfare') { welfare -= amount; return; }
+    if (t.bucket === 'cash') { cash -= amount; return; }
+
     let left = amount;
     if (t.type === TX_TYPE.DONATE) {
       const used = Math.min(gift, left);
@@ -183,7 +210,7 @@ function bucketsFrom(list) {
       cash -= amount;
     }
   });
-  return { cash: cash, gift: gift };
+  return { cash: cash, gift: gift, welfare: welfare };
 }
 
 /**
@@ -202,6 +229,15 @@ function giftBalanceOf(d, userId) {
   })).gift;
 }
 
+/** 农户公益积分余额（收到的签到积分捐赠，只能买曝光/公益） */
+function welfareBalanceOf(d, userId) {
+  const uid = Number(userId || 0);
+  if (!uid) return 0;
+  return bucketsFrom(txsOf(d).filter(function (t) {
+    return Number(t.userId) === uid;
+  })).welfare;
+}
+
 /** 批量：uid → 签到积分余额（运营端账户列表 / 对账用，一次遍历） */
 function giftBalanceMap(d) {
   const byUser = {};
@@ -212,6 +248,19 @@ function giftBalanceMap(d) {
   });
   const out = {};
   Object.keys(byUser).forEach(function (k) { out[k] = bucketsFrom(byUser[k]).gift; });
+  return out;
+}
+
+/** 批量：uid → 公益积分余额（农户侧） */
+function welfareBalanceMap(d) {
+  const byUser = {};
+  txsOf(d).forEach(function (t) {
+    const uid = Number(t.userId);
+    if (!uid) return;
+    (byUser[uid] = byUser[uid] || []).push(t);
+  });
+  const out = {};
+  Object.keys(byUser).forEach(function (k) { out[k] = bucketsFrom(byUser[k]).welfare; });
   return out;
 }
 
@@ -315,6 +364,8 @@ function credit(d, input) {
     direction: DIRECTION.IN,
     directionText: DIRECTION_TEXT[1],
     amount: amount,
+    // 桶：cash / gift / welfare；老流水为空，bucketsFrom 按旧规则重放
+    bucket: input.bucket || '',
     balanceAfter: acc.balance,
     // 换算快照：金额基数与当时汇率，事后改汇率不影响已入账
     baseFen: baseFen,
@@ -370,6 +421,7 @@ function debit(d, input) {
     direction: DIRECTION.OUT,
     directionText: DIRECTION_TEXT[-1],
     amount: amount,
+    bucket: input.bucket || '',
     balanceAfter: acc.balance,
     // 支出同样定格换算口径：事后改汇率不动已提交的单
     baseFen: Math.max(0, Number(input.baseFen || 0)),
@@ -481,10 +533,11 @@ function exchangeApply(d, userId, input) {
    * 单独报 40090，前端/客服一眼能看出「不是没值，是这部分不能兑」。
    */
   const gift = giftBalanceOf(d, id);
-  const exchangeable = Math.max(0, balance - gift);
+  const welfare = welfareBalanceOf(d, id);
+  const exchangeable = Math.max(0, balance - gift - welfare);
   if (exchangeable < loveAmount) {
-    throw bizError(40090, '签到积分不可换零钱：当前可兑 ' + exchangeable + ' 爱心值，另有 ' +
-      gift + ' 签到积分仅可用于捐赠');
+    throw bizError(40090, '签到积分/公益积分不可换零钱：当前可兑 ' + exchangeable + ' 爱心值，另有 ' +
+      gift + ' 签到积分仅可用于捐赠、' + welfare + ' 公益积分仅可用于曝光');
   }
 
   const ts = nowText(Date.now());
@@ -604,7 +657,7 @@ function listExchanges(d, q) {
  * 只有 status=0 能被处理，其余一律 40077：打款是资金动作，
  * 重复处理等于重复付款或重复退款，宁可让运营刷新页面也不能让它悄悄成功。
  */
-function handleExchange(d, admin, input) {
+async function handleExchange(d, admin, input) {
   const src = input || {};
   const rec = findExchange(d, src.exchangeNo);
   if (!rec) throw bizError(40076, '兑换单不存在');
@@ -615,6 +668,18 @@ function handleExchange(d, admin, input) {
   if (action !== 'paid' && action !== 'reject') {
     throw bizError(40078, '处理动作非法：只能是 paid（已打款）/ reject（拒绝）');
   }
+  /*
+   * 资金动作用数据库条件更新抢占：两个运营同时处理同一张兑换单时，
+   * 只有一个能把 status=0 改到目标态；另一个拿 40077，不会双打款/双退值。
+   * JSON 演示驱动没有 SQL 抢占能力，claim 会 no-op，仍靠上面的状态检查兜底。
+   */
+  const target = action === 'paid' ? EXCHANGE_STATUS.PAID : EXCHANGE_STATUS.REJECTED;
+  await claim({
+    table: 'love_exchanges', pk: 'exchange_no', id: rec.exchangeNo,
+    expect: 'status = 0', set: { status: target },
+    conflictCode: 40077,
+    conflictMessage: '兑换单已被其他管理员处理，请刷新',
+  });
 
   const ts = nowText(Date.now());
   if (action === 'paid') {
@@ -709,11 +774,17 @@ function genDonationNo(d) {
   return head + String(Date.now()).slice(-6);
 }
 
-function donatePolicy() {
+/** 捐赠参数：读后台配置（1105 会议），未配置时回退代码常量 */
+function donatePolicy(d) {
+  const cfg = d ? settlementConfig.effective(d, {}).config : {};
+  const enabled = cfg.donateEnabled === null || cfg.donateEnabled === undefined
+    ? DONATE_POLICY.enabled : !!Number(cfg.donateEnabled);
+  const minLove = Number(cfg.donateMinLove);
+  const platformBp = Number(cfg.donatePlatformBp);
   return {
-    enabled: DONATE_POLICY.enabled,
-    minLove: DONATE_POLICY.minLove,
-    platformBp: DONATE_POLICY.platformBp,
+    enabled: enabled,
+    minLove: Number.isFinite(minLove) && minLove >= 0 ? minLove : DONATE_POLICY.minLove,
+    platformBp: Number.isFinite(platformBp) && platformBp >= 0 ? platformBp : DONATE_POLICY.platformBp,
   };
 }
 
@@ -724,25 +795,47 @@ function donatePolicy() {
 function donateApply(d, userId, input) {
   const id = Number(userId || 0);
   if (!id) throw bizError(40001, '请先登录');
-  if (!DONATE_POLICY.enabled) throw bizError(40083, '爱心捐赠暂未开放，请稍后再试');
+  const policy = donatePolicy(d);
+  if (!policy.enabled) throw bizError(40083, '爱心捐赠暂未开放，请稍后再试');
 
   const src = input || {};
+  const targetFarmerId = Number(src.targetFarmerId || 0);
+  const targetProjectId = Number(src.targetProjectId || 0);
+  if (targetFarmerId && targetProjectId) {
+    throw bizError(40084, '每笔捐赠只能选择农户或公益项目中的一个目标');
+  }
+  let targetFarmer = null;
+  if (targetFarmerId) {
+    // 定向捐赠只能指向已认证农户（防止把签到积分“捐”给未审核账号）
+    targetFarmer = (d.farmers || []).filter(function (f) {
+      return Number(f.farmerId) === targetFarmerId;
+    })[0] || null;
+    if (!targetFarmer || Number(targetFarmer.certStatus) !== 1) {
+      throw bizError(40084, '捐赠对象不存在或尚未认证');
+    }
+  }
   // 爱心值是「个」，必须整数：以前 Math.round 会把 10.5 静默收成 11 再扣款，
   // 用户看到的数字和实际扣减对不上（金额类入参一律不做隐式取整）。
+  let targetProject = null;
+  if (targetProjectId) {
+    const charity = require('./charityProject');
+    targetProject = charity.detailOf(d, targetProjectId);
+    if (!targetProject || !targetProject.active) {
+      throw bizError(40084, '公益项目不存在或已结束');
+    }
+  }
   const raw = Number(src.amount);
   if (!Number.isFinite(raw) || raw <= 0) throw bizError(40084, '请输入捐赠的爱心值个数');
   if (!Number.isInteger(raw)) throw bizError(40084, '爱心值个数必须为整数');
   const amount = raw;
-  if (amount < DONATE_POLICY.minLove) {
-    throw bizError(40084, '每次至少捐赠 ' + DONATE_POLICY.minLove + ' 爱心值');
+  if (amount < policy.minLove) {
+    throw bizError(40084, '每次至少捐赠 ' + policy.minLove + ' 爱心值');
   }
 
   const eff = settlementConfig.effective(d, {}).config;
   const loveRate = Number(eff.loveRate);
   if (!(loveRate > 0)) throw bizError(40084, '爱心值汇率未配置，暂无法捐赠');
   const amountFen = Math.round(amount * 100 / loveRate);
-  const platformFen = Math.round(amountFen * DONATE_POLICY.platformBp / 10000);
-  const merchantFen = amountFen - platformFen; // 残差归商家，恒等式 platform + merchant ≡ amountFen
 
   const acc = findAccount(d, id);
   const balance = acc ? Number(acc.balance) : 0;
@@ -750,30 +843,112 @@ function donateApply(d, userId, input) {
     throw bizError(40072, '爱心值余额不足，当前 ' + balance + ' 爱心值，本次需 ' + amount + ' 爱心值');
   }
 
+  /*
+   * 1105 会议：捐赠按来源拆桶——
+   *   签到积分只能捐给已认证农户，农户侧进 welfare（公益积分，只能曝光/公益）；
+   *   可兑爱心值可捐公共池或指定农户，农户侧进 cash（可提现/抵扣）。
+   * 服务端按“签到优先”自动拆，用户不需要理解两个桶。
+   */
+  const giftBal = Math.max(0, giftBalanceOf(d, id));
+  const welfareBal = Math.max(0, welfareBalanceOf(d, id));
+  const cashBal = Math.max(0, balance - giftBal - welfareBal);
+  const giftUse = targetProject ? 0 : Math.min(amount, giftBal);
+  const cashUse = amount - giftUse;
+  if (giftUse > 0 && !targetFarmer) {
+    throw bizError(40084, '签到积分只能捐赠给具体农户，请选择要支持的农户');
+  }
+  if (cashUse > cashBal) {
+    throw bizError(40072, '可兑爱心值不足：当前可兑 ' + cashBal + ' 爱心值，另有 ' +
+      giftBal + ' 签到积分（仅可捐给农户）、' + welfareBal + ' 公益积分（仅可买曝光）');
+  }
+
+  // 按来源折算金额；取整残差归现金部分，保证两边合计恒等于 amountFen
+  const giftFen = Math.round(giftUse * 100 / loveRate);
+  const cashFen = Math.max(0, amountFen - giftFen);
+  const platformGiftFen = Math.round(giftFen * policy.platformBp / 10000);
+  const merchantGiftFen = giftFen - platformGiftFen;
+  const platformCashFen = Math.round(cashFen * policy.platformBp / 10000);
+  const merchantCashFen = cashFen - platformCashFen;
+  const platformFen = platformGiftFen + platformCashFen;
+  const merchantFen = merchantGiftFen + merchantCashFen;
+
   const ts = nowText(Date.now());
   const rec = {
     id: nextDonationId(d),
     donationNo: genDonationNo(d),
     userId: id,
     loveAmount: amount,
+    giftLove: giftUse,
+    cashLove: cashUse,
     amountFen: amountFen,
     platformFen: platformFen,
     merchantFen: merchantFen,
+    merchantGiftFen: merchantGiftFen,
+    merchantCashFen: merchantCashFen,
     loveRate: loveRate,
     targetFarmerId: Number(src.targetFarmerId || 0) || 0,
+    targetProjectId: targetProject ? Number(targetProject.projectId) : 0,
     createTime: ts,
   };
   donationsOf(d).unshift(rec);
 
-  debit(d, {
-    userId: id,
-    type: TX_TYPE.DONATE,
-    amount: amount,
-    baseFen: amountFen,
-    loveRate: loveRate,
-    refNo: rec.donationNo,
-    remark: '爱心捐赠，折合 ' + fenText(amountFen) + ' 元',
-  });
+  if (giftUse > 0) {
+    debit(d, {
+      userId: id,
+      type: TX_TYPE.DONATE,
+      bucket: 'gift',
+      amount: giftUse,
+      baseFen: giftFen,
+      loveRate: loveRate,
+      refNo: rec.donationNo,
+      remark: '爱心捐赠（签到积分），折合 ' + fenText(giftFen) + ' 元',
+    });
+  }
+  if (cashUse > 0) {
+    debit(d, {
+      userId: id,
+      type: TX_TYPE.DONATE,
+      bucket: 'cash',
+      amount: cashUse,
+      baseFen: cashFen,
+      loveRate: loveRate,
+      refNo: rec.donationNo,
+      remark: '爱心捐赠（可兑爱心值），折合 ' + fenText(cashFen) + ' 元',
+    });
+  }
+
+  /*
+   * 农户入账：80% 商家份额按来源进农户账户。
+   * 农户必须先绑定 userId（自助入驻/认领后才会有）；未认领的农户只记捐赠台账，
+   * 不凭空造一个收款账号。
+   */
+  if (targetFarmer && Number(targetFarmer.userId || 0)) {
+    const farmerUserId = Number(targetFarmer.userId);
+    if (merchantCashFen > 0) {
+      credit(d, {
+        userId: farmerUserId,
+        type: TX_TYPE.DONATION_INCOME_CASH,
+        bucket: 'cash',
+        amount: loveOfFen(merchantCashFen, loveRate),
+        baseFen: merchantCashFen,
+        loveRate: loveRate,
+        refNo: rec.donationNo + ':cash',
+        remark: '收到爱心捐赠（可兑）',
+      });
+    }
+    if (merchantGiftFen > 0) {
+      credit(d, {
+        userId: farmerUserId,
+        type: TX_TYPE.DONATION_INCOME_GIFT,
+        bucket: 'welfare',
+        amount: loveOfFen(merchantGiftFen, loveRate),
+        baseFen: merchantGiftFen,
+        loveRate: loveRate,
+        refNo: rec.donationNo + ':gift',
+        remark: '收到爱心捐赠（公益积分）',
+      });
+    }
+  }
 
   notify.push(
     d, id, notify.TYPE.FUND,
@@ -799,15 +974,22 @@ function donationView(x, forMp) {
     donationNo: x.donationNo,
     userId: Number(x.userId),
     loveAmount: x.loveAmount,
+    giftLove: Number(x.giftLove || 0),
+    cashLove: Number(x.cashLove || 0),
     amountFen: x.amountFen,
     amountText: fenText(x.amountFen),
     loveRate: x.loveRate,
+    targetProjectId: Number(x.targetProjectId || 0),
+    targetType: Number(x.targetProjectId || 0) ? 'project'
+      : (Number(x.targetFarmerId || 0) ? 'farmer' : 'legacy'),
     createTime: x.createTime,
   };
   if (!forMp) {
     // 台账口径：拆分两列 + 归因农户
     v.platformFen = Number(x.platformFen || 0);
     v.merchantFen = Number(x.merchantFen || 0);
+    v.merchantGiftFen = Number(x.merchantGiftFen || 0);
+    v.merchantCashFen = Number(x.merchantCashFen || 0);
     v.targetFarmerId = Number(x.targetFarmerId || 0);
   }
   return v;
@@ -819,12 +1001,18 @@ function myDonations(d, userId, q) {
   // 定向去向要落到农户名：公示口径「这笔捐给了谁」，用户才能核对自己的每一笔
   const farmersById = {};
   (d.farmers || []).forEach(function (f) { farmersById[Number(f.farmerId)] = f.name || ''; });
+  const charity = require('./charityProject');
+  const projectsById = {};
+  charity.allOf(d).forEach(function (p) { projectsById[Number(p.projectId || 1)] = p.title || ''; });
   const list = donationsOf(d).filter(function (x) { return Number(x.userId) === id; });
   const page = rules.paginate(list, q && q.pageNum, q && q.pageSize);
   page.list = page.list.map(function (x) {
     const v = donationView(x, true);
     v.targetFarmerId = Number(x.targetFarmerId || 0) || 0;
-    v.targetName = v.targetFarmerId ? (farmersById[v.targetFarmerId] || '') : '';
+    v.targetProjectId = Number(x.targetProjectId || 0) || (v.targetFarmerId ? 0 : 1);
+    v.targetName = v.targetFarmerId
+      ? (farmersById[v.targetFarmerId] || '')
+      : (projectsById[v.targetProjectId] || '助残帮扶计划');
     return v;
   });
   return page;
@@ -844,6 +1032,11 @@ function listDonations(d, q) {
   page.list = page.list.map(function (x) {
     const v = donationView(x, false);
     v.userName = userNameOf(d, x.userId);
+    const projectId = Number(x.targetProjectId || 0) ||
+      (Number(x.targetFarmerId || 0) ? 0 : 1);
+    const project = projectId ? require('./charityProject').detailOf(d, projectId) : null;
+    v.targetProjectId = projectId;
+    v.targetProjectName = project ? project.title : '';
     return v;
   });
   return page;
@@ -970,9 +1163,10 @@ function durationApply(d, userId, input) {
   // 2026-11-05 拍板：签到积分只能捐赠，不能换公益时长（与换零钱同规则）。
   // 单独报 40091，前端/客服一眼能看出「不是没值，是这部分不能换时长」。
   const giftForDuration = giftBalanceOf(d, id);
-  const exchangeableForDuration = Math.max(0, balance - giftForDuration);
+  const welfareForDuration = welfareBalanceOf(d, id);
+  const exchangeableForDuration = Math.max(0, balance - giftForDuration - welfareForDuration);
   if (exchangeableForDuration < amount) {
-    throw bizError(40091, '每日暖心（签到）获得的爱心值只能捐赠，不能兑换公益时长：' +
+    throw bizError(40091, '每日暖心（签到）/公益积分不能兑换公益时长：' +
       '当前可兑换 ' + exchangeableForDuration + ' 爱心值（来自佣金等奖励），本次需 ' + amount + ' 爱心值');
   }
 
@@ -1046,7 +1240,7 @@ function listDurations(d, q) {
  * reject：不扣钱，记录原因。
  * 只有 status=0 能被处理，其余一律 40088（资金动作不能重放）。
  */
-function reviewDuration(d, admin, input) {
+async function reviewDuration(d, admin, input) {
   const src = input || {};
   const rec = findDurationOrder(d, src.id);
   if (!rec) throw bizError(40087, '公益时长申请单不存在');
@@ -1068,11 +1262,18 @@ function reviewDuration(d, admin, input) {
     }
     // 2026-11-05 拍板：审核通过时的二次校验同样只认可兑部分（签到积分不能换时长）
     const giftAtReview = giftBalanceOf(d, rec.userId);
-    const exchangeableAtReview = Math.max(0, balance - giftAtReview);
+    const welfareAtReview = welfareBalanceOf(d, rec.userId);
+    const exchangeableAtReview = Math.max(0, balance - giftAtReview - welfareAtReview);
     if (exchangeableAtReview < rec.amount) {
       throw bizError(40091, '该用户可兑换爱心值不足（可兑 ' + exchangeableAtReview +
-        ' 个，需 ' + rec.amount + ' 个；签到积分只能捐赠），无法发放；可改判拒绝');
+        ' 个，需 ' + rec.amount + ' 个；签到积分/公益积分不可兑换），无法发放；可改判拒绝');
     }
+    await claim({
+      table: 'duration_orders', pk: 'id', id: rec.id,
+      expect: 'status = 0', set: { status: DURATION_STATUS.ISSUED },
+      conflictCode: 40088,
+      conflictMessage: '该公益时长申请已被其他管理员处理，请刷新',
+    });
     rec.code = genDurationCode(d);
     rec.status = DURATION_STATUS.ISSUED;
     debit(d, {
@@ -1089,6 +1290,12 @@ function reviewDuration(d, admin, input) {
         '。当前余额 ' + (balance - rec.amount) + ' 爱心值。'
     );
   } else {
+    await claim({
+      table: 'duration_orders', pk: 'id', id: rec.id,
+      expect: 'status = 0', set: { status: DURATION_STATUS.REJECTED },
+      conflictCode: 40088,
+      conflictMessage: '该公益时长申请已被其他管理员处理，请刷新',
+    });
     rec.status = DURATION_STATUS.REJECTED;
     rec.reviewNote = String(src.reviewNote || '不符合兑换条件').slice(0, 128);
     notify.push(
@@ -1243,16 +1450,21 @@ function summaryOf(d, userId) {
   }).reduce(function (s, t) { return s + t.amount; }, 0);
 
   const p = exchangePolicy(d);
-  const dp = donatePolicy();
+  const dp = donatePolicy(d);
+  const cfg = settlementConfig.effective(d, {}).config;
   const balance = acc ? Number(acc.balance) : 0;
-  // 展示口径：gift 最高不超过总余额（退款回收把 cash 扣成负数时，差额由 verify 报异常）
+  // 展示口径：gift/welfare 各自不超过总余额，可兑部分为剩余
   const gift = Math.min(giftBalanceOf(d, userId), balance);
+  const welfare = Math.min(welfareBalanceOf(d, userId), Math.max(0, balance - gift));
+  const cashBalance = Math.max(0, balance - gift - welfare);
   return {
     userId: Number(userId),
     balance: balance,
-    // 分桶展示：可兑零钱部分 / 仅可捐赠部分（签到积分）
+    // 分桶展示：可兑零钱 / 仅可捐赠（签到积分）/ 公益积分（农户收到的签到捐赠）
     giftBalance: gift,
-    exchangeableBalance: Math.max(0, balance - gift),
+    welfareBalance: welfare,
+    cashBalance: cashBalance,
+    exchangeableBalance: cashBalance,
     totalIn: acc ? acc.totalIn : 0,
     totalOut: acc ? acc.totalOut : 0,
     monthIn: monthIn,
@@ -1266,8 +1478,12 @@ function summaryOf(d, userId) {
     // 捐赠出口（F 批次）：C 端入口置灰用
     donateEnabled: dp.enabled,
     donateMinLove: dp.minLove,
+    dailyStayLove: Number(cfg.dailyStayLove) || 0,
+    stayStreak7Love: Number(cfg.stayStreak7Love) || 0,
+    afterSaleDays: Number(cfg.afterSaleDays) || 7,
     // 公益时长出口（F 批次）：开关 + 档位（C 端按档位选择，不开放任意个数）
     durationEnabled: DURATION_POLICY.enabled,
+    durationEntryEnabled: process.env.XZ_DURATION_ENTRY_ENABLED === 'true',
     durationTiers: DURATION_POLICY.tiers.map(function (t) {
       return { love: t.love, hours: t.hours };
     }),
@@ -1283,6 +1499,7 @@ function txView(t) {
     typeText: t.typeText || TX_TYPE_TEXT[t.type] || '',
     direction: t.direction,
     directionText: t.directionText || DIRECTION_TEXT[t.direction] || '',
+    bucket: t.bucket || '',
     amount: t.amount,
     balanceAfter: t.balanceAfter,
     baseFen: t.baseFen,
@@ -1367,6 +1584,7 @@ function pendingOf(d, userId) {
 /** 运营端账户列表 */
 function listAccounts(d, q) {
   const gifts = giftBalanceMap(d);
+  const welfares = welfareBalanceMap(d);
   let list = accountsOf(d).slice();
   const kw = q && q.keyword ? String(q.keyword).trim() : '';
   if (kw) {
@@ -1376,12 +1594,14 @@ function listAccounts(d, q) {
   const page = rules.paginate(list, q && q.pageNum, q && q.pageSize);
   page.list = page.list.map(function (a) {
     const gift = gifts[String(a.userId)] || 0;
+    const welfare = welfares[String(a.userId)] || 0;
     return {
       userId: a.userId,
       balance: a.balance,
-      // 分桶：giftBalance 只能捐赠/换公益时长，exchangeableBalance 可换零钱
+      // 分桶：gift 只能捐赠；welfare 只能买曝光/公益；exchangeable 可换零钱
       giftBalance: gift,
-      exchangeableBalance: Math.max(0, Number(a.balance) - gift),
+      welfareBalance: welfare,
+      exchangeableBalance: Math.max(0, Number(a.balance) - gift - welfare),
       totalIn: a.totalIn,
       totalOut: a.totalOut,
       // 账户自身恒等式：不平即数据异常
@@ -1418,6 +1638,7 @@ function listTransactions(d, q) {
 function verify(d) {
   const mismatch = [];
   const gifts = giftBalanceMap(d);
+  const welfares = welfareBalanceMap(d);
   let totalBalance = 0;
   let totalIn = 0;
   let totalOut = 0;
@@ -1439,12 +1660,14 @@ function verify(d) {
     const okNonNegative = Number(a.balance) >= 0;
     // 分桶恒等式：0 ≤ 签到积分 ≤ 总余额；超出说明流水顺序/回收把可兑部分透支了
     const gift = Number(gifts[String(uid)] || 0);
-    const okGift = gift >= 0 && gift <= Number(a.balance);
+    const welfare = Number(welfares[String(uid)] || 0);
+    const okGift = gift >= 0 && welfare >= 0 && gift + welfare <= Number(a.balance);
     if (!okSelf || !okFlow || !okNonNegative || !okGift) {
       mismatch.push({
         userId: uid,
         balance: a.balance,
         giftBalance: gift,
+        welfareBalance: welfare,
         totalIn: a.totalIn,
         totalOut: a.totalOut,
         flowIn: flowIn,
@@ -1452,7 +1675,7 @@ function verify(d) {
         reason: !okSelf
           ? '余额 ≠ 累计发放 − 累计消耗'
           : (!okFlow ? '账户累计与流水累计不一致'
-            : (!okNonNegative ? '余额为负（回收后透支）' : '签到积分超过总余额（可兑部分被透支）')),
+            : (!okNonNegative ? '余额为负（回收后透支）' : '签到/公益积分超过总余额（可兑部分被透支）')),
       });
     }
   });
@@ -1481,6 +1704,8 @@ module.exports = {
   findAccount: findAccount,
   credit: credit,
   debit: debit,
+  giftBalanceOf: giftBalanceOf,
+  welfareBalanceOf: welfareBalanceOf,
   revokeByOrder: revokeByOrder,
   runDue: runDue,
   pendingOf: pendingOf,

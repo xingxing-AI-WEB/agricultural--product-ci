@@ -49,6 +49,12 @@ onMounted(load)
             </el-tag>
           </div>
           <div class="sub">下单 {{ formatDateTime(detail.createTime) }} · 支付 {{ formatDateTime(detail.payTime) }}</div>
+          <div class="sub">
+            支付状态 {{ detail.paymentStatusText || '未支付' }}
+            <template v-if="detail.paymentMode"> · {{ detail.paymentMode }}</template>
+            <template v-if="detail.outTradeNo"> · 商户单号 {{ detail.outTradeNo }}</template>
+            <template v-if="detail.transactionId"> · 交易号 {{ detail.transactionId }}</template>
+          </div>
         </div>
       </div>
     </PanelCard>
@@ -87,14 +93,14 @@ onMounted(load)
         </div>
       </PanelCard>
 
-      <PanelCard title="履约与配送" subtitle="买家信息已脱敏">
+      <PanelCard title="发货与收货" subtitle="买家信息已脱敏">
         <el-descriptions :column="1" border size="small">
-          <el-descriptions-item label="履约方式">
+          <el-descriptions-item label="收货方式">
             <el-tag size="small" :type="detail?.fulfillType === 2 ? 'warning' : 'info'" effect="light">
               {{ detail?.fulfillTypeName || (detail?.fulfillType === 2 ? '全国快递' : detail?.fulfillType === 1 ? '到店自提（历史订单）' : '—') }}
             </el-tag>
           </el-descriptions-item>
-          <el-descriptions-item label="履约门店">{{ detail?.shopName || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="销售门店">{{ detail?.shopName || '—' }}</el-descriptions-item>
           <el-descriptions-item v-if="detail?.fulfillType === 1" label="门店地址">{{ detail?.shopAddress || '—' }}</el-descriptions-item>
           <el-descriptions-item v-else label="收货地址">{{ detail?.address }}</el-descriptions-item>
           <el-descriptions-item label="买家">{{ detail?.buyerName }}</el-descriptions-item>
@@ -125,6 +131,8 @@ onMounted(load)
         <el-descriptions-item label="退款单号">{{ detail.refundNo }}</el-descriptions-item>
         <el-descriptions-item label="退款金额">¥{{ fen2yuan(detail.refundAmountFen ?? 0) }}</el-descriptions-item>
         <el-descriptions-item label="处理结果">{{ detail.afterSaleResult || '待处理' }}</el-descriptions-item>
+        <el-descriptions-item label="退款状态">{{ detail.refundStatusText || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="售后类型">{{ detail.refundScenarioText || '—' }}</el-descriptions-item>
         <el-descriptions-item label="售后原因">{{ detail.refundReason || '-' }}</el-descriptions-item>
         <el-descriptions-item label="买家诉求" :span="2">{{ detail.refundRemark || '-' }}</el-descriptions-item>
         <el-descriptions-item label="申请时间">

@@ -3,6 +3,14 @@
 const ft = require('../../freightTemplates');
 
 module.exports = {
+  'GET /api/admin/freight-template/options': {
+    auth: 'admin',
+    perm: 'shop:shop:view',
+    handle: function () {
+      return { defaults: ft.defaults() };
+    },
+  },
+
   'GET /api/admin/freight-template/list': {
     auth: 'admin',
     perm: 'shop:shop:view',

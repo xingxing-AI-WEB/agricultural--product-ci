@@ -1,0 +1,121 @@
+<script setup lang="ts">
+import { onMounted, reactive, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { storeApi, type FarmerStoreItem } from '@/api/store'
+import { PERM } from '@/config/constants'
+import PanelCard from '@/components/PanelCard.vue'
+import Pager from '@/components/Pager.vue'
+
+const loading = ref(false)
+const keyword = ref('')
+const list = ref<FarmerStoreItem[]>([])
+const total = ref(0)
+const pageNum = ref(1)
+const pageSize = ref(20)
+const editVisible = ref(false)
+const form = reactive({
+  storeId: 0,
+  storeName: '',
+  intro: '',
+  dispatchContactName: '',
+  dispatchPhone: '',
+  dispatchRegion: '',
+  dispatchAddress: '',
+})
+
+async function load(): Promise<void> {
+  loading.value = true
+  try {
+    const res = await storeApi.list({ keyword: keyword.value.trim(), pageNum: pageNum.value, pageSize: pageSize.value })
+    list.value = res.list
+    total.value = res.total
+  } finally {
+    loading.value = false
+  }
+}
+
+function openEdit(row: FarmerStoreItem): void {
+  Object.assign(form, {
+    storeId: row.storeId,
+    storeName: row.storeName,
+    intro: row.intro,
+    dispatchContactName: row.dispatchContactName,
+    dispatchPhone: '',
+    dispatchRegion: row.dispatchRegion,
+    dispatchAddress: row.dispatchAddress,
+  })
+  editVisible.value = true
+}
+
+async function save(): Promise<void> {
+  if (!form.storeName.trim()) {
+    ElMessage.warning('店铺名称不能为空')
+    return
+  }
+  const payload: Record<string, unknown> = { ...form }
+  if (!form.dispatchPhone.trim()) delete payload.dispatchPhone
+  await storeApi.save(payload)
+  ElMessage.success('店铺已保存')
+  editVisible.value = false
+  load()
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <PanelCard title="店铺管理" subtitle="农户认证通过后自动创建专属线上店铺；店铺名称默认使用“联系人姓名的小店”">
+    <div class="toolbar">
+      <el-input v-model="keyword" clearable placeholder="店铺名 / 农户名" style="width: 220px" @keyup.enter="load" />
+      <el-button @click="load">查询</el-button>
+    </div>
+    <el-table v-loading="loading" :data="list" empty-text="暂无店铺">
+      <el-table-column label="店铺" min-width="220">
+        <template #default="{ row }">
+          <div class="store-name">{{ row.storeName }}</div>
+          <div class="sub">{{ row.farmerName }} · {{ row.contactName }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column label="商品" width="150">
+        <template #default="{ row }">在售 {{ row.onSaleCount }} / 共 {{ row.goodsCount }}</template>
+      </el-table-column>
+      <el-table-column label="待发货" prop="pendingShipCount" width="100" />
+      <el-table-column label="发货地址" prop="dispatchAddress" min-width="260" show-overflow-tooltip />
+      <el-table-column label="联系电话" prop="phoneMasked" width="140" />
+      <el-table-column label="状态" width="100">
+        <template #default="{ row }">
+          <el-tag :type="row.status === 'active' ? 'success' : 'info'">
+            {{ row.status === 'active' ? '营业中' : '已停用' }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="100" fixed="right">
+        <template #default="{ row }">
+          <el-button v-perm="PERM.SHOP_SAVE" link type="primary" @click="openEdit(row)">编辑</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+    <Pager v-model:page-num="pageNum" :total="total" :page-size="pageSize" unit="家店铺" @update:page-num="load" />
+  </PanelCard>
+
+  <el-dialog v-model="editVisible" title="编辑店铺" width="560px">
+    <el-form label-width="100px">
+      <el-form-item label="店铺名称"><el-input v-model="form.storeName" maxlength="64" /></el-form-item>
+      <el-form-item label="店铺简介"><el-input v-model="form.intro" type="textarea" :rows="3" maxlength="500" /></el-form-item>
+      <el-form-item label="发货联系人"><el-input v-model="form.dispatchContactName" /></el-form-item>
+      <el-form-item label="发货电话"><el-input v-model="form.dispatchPhone" /></el-form-item>
+      <el-form-item label="所在地区"><el-input v-model="form.dispatchRegion" /></el-form-item>
+      <el-form-item label="发货地址"><el-input v-model="form.dispatchAddress" type="textarea" :rows="2" /></el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="editVisible = false">取消</el-button>
+      <el-button type="primary" @click="save">保存</el-button>
+    </template>
+  </el-dialog>
+</template>
+
+<style scoped>
+.toolbar { display: flex; gap: 8px; margin-bottom: 14px; }
+.store-name { font-weight: 600; }
+.sub { margin-top: 3px; font-size: 12px; color: var(--ink-3); }
+</style>

@@ -45,7 +45,7 @@
           </view>
           <view class="fi-sum-it">
             <view class="fi-sum-v serif">{{pendingText}}</view>
-            <view class="fi-sum-k">待结算</view>
+            <view class="fi-sum-k">即将到账</view>
           </view>
           <view class="fi-sum-it">
             <view class="fi-sum-v serif">{{settledText}}</view>

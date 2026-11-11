@@ -29,12 +29,12 @@ Page({
     region: [],
     regionText: '',
     disabilityType: '',
-    manageType: '',
+    disabilityLevel: 0,
     disabilityIndex: -1,
-    manageIndex: -1,
+    disabilityLevelIndex: -1,
 
     disabilityTypes: [],
-    manageTypes: [],
+    disabilityLevels: [],
     materialTypes: [],
     /** 材料行（类型定义 + 已上传状态合并，模板只读这一份） */
     materialRows: [],
@@ -82,13 +82,13 @@ Page({
           region: c.region || [],
           regionText: c.regionText || '',
           disabilityType: c.disabilityType || '',
-          manageType: c.manageType || '',
+          disabilityLevel: Number(c.disabilityLevel || 0),
           disabilityIndex: (c.disabilityTypes || []).indexOf(c.disabilityType),
-          manageIndex: (c.manageTypes || []).indexOf(c.manageType),
+          disabilityLevelIndex: Number(c.disabilityLevel || 0) - 1,
           disabilityTypes: c.disabilityTypes || [],
-          manageTypes: c.manageTypes || [],
+          disabilityLevels: c.disabilityLevels || [],
           materialTypes: c.materialTypes || [],
-          materialRows: buildRows(c.materialTypes, materials, {}, '', c.manageType || ''),
+          materialRows: buildRows(c.materialTypes, materials, {}, ''),
           materials: materials,
         });
         return c;
@@ -122,17 +122,9 @@ Page({
     const i = Number(e.detail.value) || 0;
     this.setData({ disabilityIndex: i, disabilityType: this.data.disabilityTypes[i] || '' });
   },
-  onManageChange: function (e) {
+  onDisabilityLevelChange: function (e) {
     const i = Number(e.detail.value) || 0;
-    const manageType = this.data.manageTypes[i] || '';
-    // 食品/生鲜资质是否「必传」取决于经营类型，切类型时重算材料行
-    this.setData({
-      manageIndex: i,
-      manageType: manageType,
-      materialRows: buildRows(
-        this.data.materialTypes, this.data.materials, this.data.materialFailed, '', manageType
-      ),
-    });
+    this.setData({ disabilityLevelIndex: i, disabilityLevel: i + 1 });
   },
   onAgreeChange: function (e) {
     const v = e.detail.value || [];
@@ -152,7 +144,7 @@ Page({
 
     const rows = function (failed, choosing) {
       return buildRows(
-        self.data.materialTypes, self.data.materials, failed, choosing, self.data.manageType
+        self.data.materialTypes, self.data.materials, failed, choosing
       );
     };
 
@@ -196,7 +188,7 @@ Page({
           const errs = Object.assign({}, self.data.materialFailed);
           delete errs[type];
           self.setData({ materials: ordered, materialFailed: errs });
-          finish({ materialRows: buildRows(self.data.materialTypes, ordered, errs, '', self.data.manageType) });
+          finish({ materialRows: buildRows(self.data.materialTypes, ordered, errs, '') });
           wx.showToast({ title: '已上传材料', icon: 'none' });
         });
       },
@@ -240,7 +232,7 @@ Page({
     this.setData({
       materials: list,
       materialFailed: errs,
-      materialRows: buildRows(this.data.materialTypes, list, errs, '', this.data.manageType),
+      materialRows: buildRows(this.data.materialTypes, list, errs, ''),
     });
   },
 
@@ -252,17 +244,16 @@ Page({
     if (this.data.choosingType) return toast('材料处理中，请稍候');
 
     const d = this.data;
-    if (!d.name.trim()) return toast('请填写农户 / 农场名称');
+    if (!d.name.trim()) return toast('请填写店铺名称');
     if (!d.contactName.trim()) return toast('请填写联系人姓名');
     if (!PHONE_RE.test(d.phone.trim())) return toast('请填写正确的联系手机号');
     if (!d.regionText) return toast('请选择所在地区');
     if (!d.disabilityType) return toast('请选择残疾类型');
-    if (!d.manageType) return toast('请选择经营类型');
+    if (!(d.disabilityLevel >= 1 && d.disabilityLevel <= 4)) return toast('请选择残疾等级');
 
     const uploaded = d.materials.map(function (m) { return m.type; });
     const missing = d.materialTypes.filter(function (t) {
-      const need = t.required || (t.requiredForManageTypes || []).indexOf(d.manageType) > -1;
-      return need && uploaded.indexOf(t.key) < 0;
+      return t.required && uploaded.indexOf(t.key) < 0;
     });
     if (missing.length) return toast('请上传' + missing[0].name);
     if (!d.agreed) return toast('请先阅读并同意授权说明');
@@ -276,7 +267,7 @@ Page({
         region: d.region,
         regionText: d.regionText,
         disabilityType: d.disabilityType,
-        manageType: d.manageType,
+        disabilityLevel: d.disabilityLevel,
         materials: d.materials.map(function (m) {
           return { type: m.type, name: m.name, url: m.url || '' };
         }),
@@ -310,17 +301,14 @@ function orderMaterials(list, types) {
 }
 
 /** 类型定义 + 选择状态合并成材料行 */
-function buildRows(types, materials, failed, choosing, manageType) {
+function buildRows(types, materials, failed, choosing) {
   const list = materials || [];
   const bad = failed || {};
   return (types || []).map(function (t) {
     const hit = list.filter(function (m) { return m.type === t.key; })[0];
     const state = choosing === t.key ? 'choosing' : (hit ? 'done' : (bad[t.key] ? 'fail' : 'idle'));
     const kb = hit && hit.size ? Math.round(hit.size / 1024) : 0;
-    const required = !!(
-      t.required ||
-      (t.requiredForManageTypes || []).indexOf(manageType) > -1
-    );
+    const required = !!t.required;
     return {
       key: t.key,
       name: t.name,

@@ -34,6 +34,11 @@ if (USE_MYSQL) {
 process.env.XZ_JWT_SECRET = 'split-smoke-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
+process.env.WX_APPID = '';
+process.env.WX_SECRET = '';
+process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
+process.env.NODE_ENV = 'test';
+process.env.XZ_TEST_BYPASS_OWN_SHOP_GUARD = 'true';
 
 const distribute = require(path.join(__dirname, '..', 'src', 'distribute.js'));
 const settlementSnapshot = require(path.join(__dirname, '..', 'src', 'settlementSnapshot.js'));
@@ -429,8 +434,9 @@ const L1 = {
     await call('POST', '/api/mp/order/pay', { orderNo: o3.orderNo }, mpToken);
     assert.strictEqual(await countDist(), 1, '已有推广员身份时支付不应新建身份');
     const pay2 = await api('POST', '/api/mp/order/pay', { orderNo: o3.orderNo }, mpToken);
-    assert.notStrictEqual(pay2.code, 0, '已支付订单再次支付应被拦下');
-    ok('已有身份时支付：幂等不重复建；重复支付被状态机拦下');
+    assert.strictEqual(pay2.code, 0, '重复支付请求应返回幂等成功');
+    assert.strictEqual(pay2.data && pay2.data.idempotent, true, '重复支付不得再记账');
+    ok('已有身份时支付：幂等不重复建身份，重复支付不重复记账');
 
     /*
      * 单行拆分：证明 selfShareRateBp 真的参与计算

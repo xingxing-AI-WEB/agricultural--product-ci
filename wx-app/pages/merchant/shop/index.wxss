@@ -1,0 +1,13 @@
+.page { min-height: 100vh; background: #F4EEDC; }
+.mh-body { padding: 24rpx 28rpx calc(env(safe-area-inset-bottom) + 40rpx); }
+.mh-sk { height: 600rpx; border-radius: 20rpx; }
+.mh-card { padding: 0 24rpx; border-radius: 20rpx; background: #FFFDF6; border: 1rpx solid #E6D7BC; }
+.mh-row { display: flex; align-items: center; gap: 22rpx; min-height: 92rpx; border-bottom: 1rpx solid #F1E8D5; }
+.mh-row:last-child { border-bottom: 0; }
+.mh-row-top { align-items: flex-start; padding: 24rpx 0; }
+.mh-label { width: 170rpx; flex: 0 0 auto; font-size: 25rpx; color: #3B3226; }
+.mh-input { flex: 1; min-width: 0; height: 70rpx; font-size: 25rpx; color: #5A4D3C; }
+.mh-textarea { flex: 1; min-height: 120rpx; font-size: 25rpx; line-height: 1.55; color: #5A4D3C; }
+.mh-save { margin-top: 28rpx; padding: 24rpx 0; border-radius: 999rpx; text-align: center; font-size: 29rpx; font-weight: 600; color: #FFFDF6; background: #2F5C46; }
+.mh-save.disabled { opacity: .55; }
+.mh-note { margin-top: 20rpx; text-align: center; font-size: 21rpx; line-height: 1.6; color: #A79A84; }

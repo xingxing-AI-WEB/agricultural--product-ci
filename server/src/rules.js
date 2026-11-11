@@ -8,6 +8,7 @@
 const store = require('./store');
 const util = require('./util');
 const fulfill = require('./fulfill');
+const config = require('./config');
 
 const CONST = {
   /** 待付款超时（默认 15 分钟；可用 XZ_ORDER_TIMEOUT_MS 覆盖，便于自动化测试） */
@@ -22,15 +23,16 @@ const CONST = {
 
 const ORDER_STATUS = {
   0: { text: '待付款', tone: 'amber', mpActions: ['pay', 'cancel'] },
-  1: { text: '待接单', tone: 'green', mpActions: ['detail'] },
-  2: { text: '待收货', tone: 'green', mpActions: ['logistics', 'confirm'] },
+  1: { text: '待发货', tone: 'green', mpActions: ['detail', 'cancel'] },
+  2: { text: '待收货', tone: 'green', mpActions: ['logistics', 'confirm', 'refund'] },
   3: { text: '已完成', tone: 'ink', mpActions: ['detail', 'refund'] },
   4: { text: '已取消', tone: 'ink3', mpActions: ['detail'] },
   5: { text: '售后中', tone: 'amber', mpActions: ['detail'] },
   6: { text: '已退款', tone: 'ink3', mpActions: ['detail'] },
 };
 
-const TAB_STATUS_MAP = { all: null, pay: 0, ship: 1, receive: 2, done: 3, refund: 6 };
+// 「售后」Tab 看的是正在处理中的状态 5；6 是退款已完成，不能拿它当售后入口。
+const TAB_STATUS_MAP = { all: null, pay: 0, ship: 1, receive: 2, done: 3, refund: 5 };
 
 const CATEGORY_META = {
   veg: { icon: 'cat-veg', iconColor: 'green', bg: '#E4F1E9' },
@@ -51,24 +53,37 @@ const FARMER_CERT_STATUS = {
 const FARMER_CERT_NONE = {
   text: '未入驻',
   tone: 'ink3',
-  desc: '完成助残农户认证后即可开店卖货，订单收益直达本人账户',
+  desc: '完成助残农户认证后即可经营店铺、上架商品并处理订单售后',
 };
 
 const DISABILITY_TYPES = ['肢体残疾', '听力障碍', '言语残疾', '视力残疾'];
-const MANAGE_TYPES = ['种植', '养殖', '加工', '手作'];
+/** 残疾等级 1-4（1 级最重）。0 = 未填 */
+const DISABILITY_LEVELS = ['1级', '2级', '3级', '4级'];
+/**
+ * 经营类型已于 2026-11-06 删除（会议拍板）。
+ * 导出空数组只为兼容仍引用 MANAGE_TYPES 的老代码/ mock，不要再往里加值。
+ */
+const MANAGE_TYPES = [];
+
+/**
+ * 残疾展示文案：「肢体残疾 + 2」→「肢体二级」。
+ * 听障/言语的“障碍”“残疾”后缀在口语里通常省略，统一去掉后接等级。
+ */
+function disabilityText(type, level) {
+  const base = String(type || '').replace(/残疾|障碍/g, '').trim() || '残疾';
+  const n = Number(level || 0);
+  if (n >= 1 && n <= 4) return base + DISABILITY_LEVELS[n - 1];
+  return String(type || '').trim() || '';
+}
 
 const FARMER_MATERIAL_TYPES = [
-  { key: 'id_card', name: '身份证正面', required: true, desc: '仅用于身份核验，认证通过后 24 小时内自动删除' },
+  { key: 'id_card_front', name: '身份证正面', required: true, desc: '仅用于身份核验，认证通过后 24 小时内自动删除' },
+  { key: 'id_card_back', name: '身份证反面', required: true, desc: '仅用于身份核验，认证通过后 24 小时内自动删除' },
   { key: 'disability_card', name: '残疾人证', required: true, desc: '仅用于助残身份核验，通过后 24 小时内自动删除' },
-  {
-    key: 'food_license',
-    name: '食品/生鲜类目资质',
-    required: false,
-    // 种养/加工属于食品类目，按微信审核要求必须提供；纯手作不强制
-    requiredForManageTypes: ['种植', '养殖', '加工'],
-    desc: '农产品/食品类必传：食品生产/经营许可证或生鲜类目资质；手作类可上传作品或经营资质',
-  },
-  { key: 'farm_photo', name: '种养 / 工坊实拍', required: false, desc: '选填，用于商品主图与农户故事素材' },
+  { key: 'food_license', name: '食品加工资质', required: false, desc: '食品生产许可证、食品小作坊登记证或食品经营许可证；审核通过后可被商品复用' },
+  { key: 'village_proof', name: '村委会证明', required: false, desc: '个体农户可补充上传，由运营人工核验' },
+  { key: 'gov_recommend', name: '政府推荐文件', required: false, desc: '个体农户可补充上传，由运营人工核验' },
+  { key: 'farm_photo', name: '种植养殖 / 制作实拍', required: false, desc: '选填，用于商品主图与农户故事素材' },
 ];
 
 /**
@@ -154,7 +169,7 @@ function briefGoods(g, d) {
      * 保证列表、详情、下单校验三处判定同源，不会出现「详情说售罄、列表还能分享」。
      */
     soldOut: d ? isSoldOut(d, g.goodsId) : stock <= 0,
-    tag: g.isHandmade ? '助残手作' : '助残直供',
+    tag: Number(g.goodsType) === 3 ? '手工制作' : '',
     isHandmade: !!g.isHandmade,
     farmerName: g.farmerName,
     farmerRegion: g.farmerRegion,
@@ -206,6 +221,8 @@ function orderBrief(o, d) {
     orderNo: o.orderNo,
     status: o.status,
     statusText: d ? fulfill.statusText(o) : st.text,
+    paymentStatus: o.paymentStatus || 'unpaid',
+    paymentMode: o.paymentMode || '',
     fulfillType: Number(o.fulfillType || 0),
     fulfill: d ? fulfillView(o, d) : null,
     createTime: o.createTime,
@@ -218,6 +235,20 @@ function orderBrief(o, d) {
     actions: d ? fulfill.mpActions(o) : (st.mpActions || []),
     adminActions: d ? fulfill.adminActions(o) : null,
     expireAt: o.status === 0 ? o.createTime + CONST.ORDER_TIMEOUT_MS : null,
+    // 售后剩余时间：C 端据此显示「还剩 X 天可申请售后」，过期不渲染入口
+    afterSaleDeadline: (function () {
+      if (Number(o.status) !== 3) return 0;
+      const base = Number(o.receiveTime || o.finishTime || 0);
+      if (!base) return 0;
+      return base + Number(config.BIZ.order.afterSaleDays || 7) * 24 * 3600 * 1000;
+    })(),
+    afterSaleDaysLeft: (function () {
+      if (Number(o.status) !== 3) return 0;
+      const base = Number(o.receiveTime || o.finishTime || 0);
+      if (!base) return 0;
+      const left = base + Number(config.BIZ.order.afterSaleDays || 7) * 24 * 3600 * 1000 - Date.now();
+      return Math.max(0, Math.ceil(left / (24 * 3600 * 1000)));
+    })(),
   };
 }
 
@@ -226,6 +257,12 @@ function orderDetail(o, d) {
   return Object.assign(orderBrief(o, d), {
     totalAmount: o.totalAmount,
     freightAmount: o.freightAmount,
+    deductFen: Number(o.deductFen || 0),
+    loveDeductFen: Number(o.loveDeductFen ||
+      (o.discountDetail && o.discountDetail.loveDeductFen) || 0),
+    loveDeductLove: Number(o.loveDeductLove ||
+      (o.discountDetail && o.discountDetail.loveDeductLove) || 0),
+    freightDetail: o.freightDetail || null,
     remark: o.remark,
     receiverName: o.receiverName,
     receiverPhone: o.receiverPhone,
@@ -243,7 +280,22 @@ function orderDetail(o, d) {
           desc: o.refund.desc,
           amount: o.refund.amount,
           status: o.refund.status,
-          statusText: o.refund.status === 3 ? '已退款' : '处理中',
+          scenario: o.refund.scenario || '',
+          scenarioText: o.refund.scenario === 'unreceived'
+            ? '未收到货，仅退款'
+            : o.refund.scenario === 'received'
+              ? '已收到货，仅退款'
+              : o.refund.scenario === 'cancelled'
+                ? '未发货取消，自动退款'
+                : '',
+        statusText: ({
+          0: '待审核',
+          1: '审核通过',
+          2: '已驳回',
+          3: '已退款',
+          4: '退款中',
+          5: '退款失败',
+        })[Number(o.refund.status)] || '处理中',
           applyTime: o.refund.applyTime,
           finishTime: o.refund.finishTime || '',
         }
@@ -317,7 +369,11 @@ function certMeta(status) {
 
 function farmerIncomeRow(r) {
   const settled = r.settleStatus === 1;
-  return Object.assign({}, r, { settleText: settled ? '已结算' : '待结算', settleTone: settled ? 'green' : 'amber' });
+  const reversed = String(r.entryType || 'income') === 'refund_reverse';
+  return Object.assign({}, r, {
+    settleText: reversed ? '退款扣回' : settled ? '已到账' : '即将到账',
+    settleTone: reversed ? 'red' : settled ? 'green' : 'amber',
+  });
 }
 
 /**
@@ -330,12 +386,43 @@ function resolveFarmerOf(d, userId) {
   return (d.farmers || []).filter(function (f) { return Number(f.userId || 0) === id; })[0] || null;
 }
 
+/**
+ * 当前登录用户的农户档案。
+ * 多租户后不能再无条件回退 d.farmerSelf —— 那会让任意新用户看到演示农户的资料。
+ * 只有 farmerSelf.userId 与当前用户一致时才当历史单例用。
+ */
+function farmerForUser(d, userId) {
+  const uid = Number(userId || 0);
+  const own = resolveFarmerOf(d, uid);
+  if (own) return own;
+  if (d.farmerSelf && uid && Number(d.farmerSelf.userId) === uid) return d.farmerSelf;
+  return {
+    farmerId: 0,
+    userId: uid,
+    name: '',
+    contactName: '',
+    phone: '',
+    region: [],
+    regionJson: [],
+    regionText: '',
+    regionFull: '',
+    disabilityType: '',
+    disabilityLevel: 0,
+    certStatus: -1,
+    submitTime: 0,
+    certTime: 0,
+    rejectReason: '',
+    materialDeleted: false,
+    materials: [],
+  };
+}
+
 function farmerIncomeSummary(d, farmerId) {
-  // 认领商家：收益按其 farmerId 从 farmerIncome 台账取；未认领保持原单例口径
+  // 按 farmerId 精确取；0 = 没有农户档案，返回空账单（绝不再回退演示单例）
   const fid = Number(farmerId || 0);
   const list = fid
     ? (d.farmerIncome || []).filter(function (r) { return Number(r.farmerId) === fid; })
-    : (d.farmerSelf.certStatus === 1 ? d.farmerIncome : []);
+    : [];
   const month = util.formatTime(Date.now(), 'YYYY-MM');
   let total = 0;
   let monthTotal = 0;
@@ -352,14 +439,18 @@ function farmerIncomeSummary(d, farmerId) {
     monthIncomeFen: monthTotal,
     pendingSettleFen: pending,
     settledFen: settled,
-    orderCount: list.length,
+    orderCount: new Set(list.map(function (r) { return String(r.orderNo); })).size,
   };
 }
 
 function farmerCenterPayload(d, userId) {
-  const f = resolveFarmerOf(d, userId) || d.farmerSelf;
+  const f = farmerForUser(d, userId);
   const meta = certMeta(f.certStatus);
-  const summary = farmerIncomeSummary(d, resolveFarmerOf(d, userId) ? f.farmerId : 0);
+  const certRow = (d.farmerMaterials || []).filter(function (m) {
+    return Number(m.farmerId) === Number(f.farmerId);
+  })[0] || {};
+  const materials = (f.materials && f.materials.length ? f.materials : (certRow.materials || []));
+  const summary = farmerIncomeSummary(d, f.farmerId || 0);
   const goodsCount = d.goods.filter(function (g) {
     return g.farmerId === f.farmerId && g.status === 1;
   }).length;
@@ -372,21 +463,26 @@ function farmerCenterPayload(d, userId) {
     name: f.name || '',
     contactName: f.contactName || '',
     phoneMasked: util.maskPhone(f.phone),
-    regionText: f.regionText || '',
+    regionText: f.regionText || f.regionFull || '',
     disabilityType: f.disabilityType || '',
-    manageType: f.manageType || '',
+    disabilityLevel: Number(f.disabilityLevel || 0),
+    disabilityText: disabilityText(f.disabilityType, f.disabilityLevel),
+    // 经营类型已删除；字段保留空串，避免老前端 undefined
+    manageType: '',
     certStatus: f.certStatus,
     certText: meta.text,
     certTone: meta.tone,
     certDesc: meta.desc,
     // 认证进度用：提交时间 / 出结果时间（脱敏口径下仍可展示到分钟）
-    submitTimeText: f.submitTime ? util.formatTime(f.submitTime, 'YYYY-MM-DD HH:mm') : '',
-    certTimeText: f.certTime ? util.formatTime(f.certTime, 'YYYY-MM-DD HH:mm') : '',
-    rejectReason: f.rejectReason || '',
-    materialDeleted: !!f.materialDeleted,
+    submitTimeText: ((f !== d.farmerSelf ? certRow.submitTime : 0) || f.submitTime)
+      ? util.formatTime((f !== d.farmerSelf ? certRow.submitTime : 0) || f.submitTime, 'YYYY-MM-DD HH:mm') : '',
+    certTimeText: ((f !== d.farmerSelf ? certRow.auditTime : 0) || f.certTime)
+      ? util.formatTime((f !== d.farmerSelf ? certRow.auditTime : 0) || f.certTime, 'YYYY-MM-DD HH:mm') : '',
+    rejectReason: (f !== d.farmerSelf ? certRow.auditReason : '') || f.rejectReason || '',
+    materialDeleted: f !== d.farmerSelf ? !!certRow.materialDeleted : !!f.materialDeleted,
     // 隐私开关（关爱者头像是否对他人可见，缺省开）：农户中心「关爱隐私」开关的初始值
     careListVisible: !(f.careListVisible === false || f.careListVisible === 0),
-    stat: Object.assign({ goodsCount: goodsCount, materialCount: f.materials.length, careReceived: Object.keys(_careUsers).length }, summary),
+    stat: Object.assign({ goodsCount: goodsCount, materialCount: materials.length, careReceived: Object.keys(_careUsers).length }, summary),
     // 残友勋章（批次 G）：农户中心展示已点亮的勋章（开门迎客等）
     medals: (function () {
       const medal = require('./medal');
@@ -399,27 +495,42 @@ function farmerCenterPayload(d, userId) {
 
 /** C 端认证档案：**不下发**身份证号 / 残疾证号 */
 function farmerCertPayload(d, userId) {
-  const f = resolveFarmerOf(d, userId) || d.farmerSelf;
+  const f = farmerForUser(d, userId);
   const meta = certMeta(f.certStatus);
+  const certRow = (d.farmerMaterials || []).filter(function (m) {
+    return Number(m.farmerId) === Number(f.farmerId);
+  })[0] || {};
+  // 新流程材料存 farmer_cert_records；farmerSelf 是历史单例，材料仍在自身对象上
+  const materials = (f.materials && f.materials.length ? f.materials : (certRow.materials || []));
+  // 新流程材料/审核状态在 farmer_cert_records；farmerSelf 是历史单例，状态在自身对象上
+  const useMeta = f !== d.farmerSelf;
+  const submitTime = (useMeta ? certRow.submitTime : 0) || f.submitTime || 0;
+  const certTime = (useMeta ? certRow.auditTime : 0) || f.certTime || 0;
+  const materialDeleted = useMeta ? !!certRow.materialDeleted : !!f.materialDeleted;
+  const rejectReason = (useMeta ? certRow.auditReason : '') || f.rejectReason || '';
   return {
     farmerId: f.farmerId,
     name: f.name || '',
     contactName: f.contactName || '',
     phone: f.phone || '',
     phoneMasked: util.maskPhone(f.phone),
-    region: f.region || [],
-    regionText: f.regionText || '',
+    region: (Array.isArray(f.regionJson) && f.regionJson.length)
+      ? f.regionJson : (Array.isArray(f.region) ? f.region : []),
+    regionText: f.regionText || f.regionFull || '',
     disabilityType: f.disabilityType || '',
-    manageType: f.manageType || '',
+    disabilityLevel: Number(f.disabilityLevel || 0),
+    disabilityText: disabilityText(f.disabilityType, f.disabilityLevel),
+    // 经营类型已删除；字段保留空串，避免老前端 undefined
+    manageType: '',
     certStatus: f.certStatus,
     certText: meta.text,
     certTone: meta.tone,
     certDesc: meta.desc,
-    submitTimeText: f.submitTime ? util.formatTime(f.submitTime, 'YYYY-MM-DD HH:mm') : '',
-    certTimeText: f.certTime ? util.formatTime(f.certTime, 'YYYY-MM-DD HH:mm') : '',
-    rejectReason: f.rejectReason || '',
-    materialDeleted: !!f.materialDeleted,
-    materials: f.materials.map(function (m) {
+    submitTimeText: submitTime ? util.formatTime(submitTime, 'YYYY-MM-DD HH:mm') : '',
+    certTimeText: certTime ? util.formatTime(certTime, 'YYYY-MM-DD HH:mm') : '',
+    rejectReason: rejectReason,
+    materialDeleted: materialDeleted,
+    materials: materials.map(function (m) {
       const t = materialTypeMeta(m.type);
       return {
         type: m.type,
@@ -432,6 +543,7 @@ function farmerCertPayload(d, userId) {
     }),
     materialTypes: FARMER_MATERIAL_TYPES,
     disabilityTypes: DISABILITY_TYPES,
+    disabilityLevels: DISABILITY_LEVELS,
     manageTypes: MANAGE_TYPES,
     retentionHours: 24,
     idCardNo: undefined,          // 显式声明：不下发
@@ -446,6 +558,8 @@ function farmerBrief(f) {
     name: f.name,
     region: f.regionFull,
     disabilityType: f.disabilityType,
+    disabilityLevel: Number(f.disabilityLevel || 0),
+    disabilityText: disabilityText(f.disabilityType, f.disabilityLevel),
     businessType: f.businessType,
     incomeTotal: f.incomeTotal,
     certStatus: f.certStatus,
@@ -491,6 +605,8 @@ function farmerDetail(f) {
     name: f.name,
     region: f.regionFull,
     disabilityType: f.disabilityType,
+    disabilityLevel: Number(f.disabilityLevel || 0),
+    disabilityText: disabilityText(f.disabilityType, f.disabilityLevel),
     businessType: f.businessType,
     incomeTotal: f.incomeTotal,
     // P1-8（2026-11-04）：详情必须与 list 同口径带 certStatus，否则用户从列表点进
@@ -509,7 +625,9 @@ module.exports = {
   FARMER_CERT_STATUS,
   FARMER_CERT_NONE,
   DISABILITY_TYPES,
+  DISABILITY_LEVELS,
   MANAGE_TYPES,
+  disabilityText,
   FARMER_MATERIAL_TYPES,
   PLATFORM_BASE,
   findGoods,
@@ -530,6 +648,7 @@ module.exports = {
   farmerIncomeRow,
   farmerIncomeSummary,
   farmerCenterPayload,
+  farmerForUser,
   resolveFarmerOf,
   farmerSupportersOf,
   maskNickname,

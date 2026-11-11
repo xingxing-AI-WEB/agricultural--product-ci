@@ -23,6 +23,7 @@ const util = require('../../util');
 const geo = require('../../geo');
 const config = require('../../config');
 const merchantAccount = require('../../merchantAccount');
+const freightTemplates = require('../../freightTemplates');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
 
@@ -143,9 +144,7 @@ function shopListRow(d, s) {
     hasGeo: hasGeo(s),
     businessHours: s.businessHours || '',
     avgPrepareMin: Number(s.avgPrepareMin || 0),
-    pickupEnabled: Number(s.pickupEnabled === undefined ? 1 : s.pickupEnabled) === 1,
     deliveryEnabled: Number(s.deliveryEnabled === undefined ? 1 : s.deliveryEnabled) === 1,
-    deliveryRangeM: Number(s.deliveryRangeM || 0),
     deliveryFeeFen: Number(s.deliveryFeeFen || 0),
     freeDeliveryFen: Number(s.freeDeliveryFen || 0),
     minOrderFen: Number(s.minOrderFen || 0),
@@ -157,12 +156,15 @@ function shopListRow(d, s) {
     farmerName: farmer ? farmer.name : '',
     /** 店主 C 端 id：编辑门店是「全量提交」，这里不回传，保存就会把它清成 0 */
     ownerUserId: Number(s.ownerUserId || 0),
+    wechatSubMchid: s.wechatSubMchid || '',
     merchantAccount: merchantViewOf(d, s),
     score: Number(s.score || 5),
     soldCount: Number(s.soldCount || 0),
     status: Number(s.status),
     statusText: SHOP_STATUS_TEXT[Number(s.status)] || '未知',
     createTime: s.createTime || '',
+    auditReason: s.auditReason || '',
+    auditTime: s.auditTime || '',
     goodsCount: goodsCount,
     orderCount: orders.length,
     pendingOrders: pending,
@@ -191,11 +193,6 @@ function sanitizeSave(ctx) {
     throw bizError(40002, '平台费率范围 0 ~ 50%');
   }
 
-  const deliveryRangeM = num(q.deliveryRangeM, 2000);
-  if (deliveryRangeM < 0 || deliveryRangeM > 20000) {
-    throw bizError(40002, '配送范围 0 ~ 20km');
-  }
-
   /**
    * 关联助残农户（店 ↔ 农户 1:1）
    *
@@ -215,11 +212,24 @@ function sanitizeSave(ctx) {
     if (farmerId && !exists) throw bizError(40002, '关联农户不存在（farmerId ' + farmerId + '）');
   }
 
+  const freightTemplateId = Math.max(0, num(q.freightTemplateId, 0));
+  if (freightTemplateId) {
+    const tpl = (ctx.d.freightTemplates || []).filter(function (t) {
+      return Number(t.id) === freightTemplateId && t.enabled !== false;
+    })[0];
+    if (!tpl) throw bizError(40002, '运费模板不存在或已停用，请重新选择');
+  }
+  const wechatSubMchid = str(q.wechatSubMchid).trim().slice(0, 32);
+  if (wechatSubMchid && !/^\d{6,32}$/.test(wechatSubMchid)) {
+    throw bizError(40002, '微信二级商户号应为 6–32 位数字');
+  }
+
   return {
     shopId: shopId,
     name: name,
     shopType: shopType,
     ownerUserId: num(q.ownerUserId, 0),
+    wechatSubMchid: wechatSubMchid,
     logo: str(q.logo).slice(0, 512),
     intro: str(q.intro).slice(0, 512),
     phone: str(q.phone).slice(0, 20),
@@ -230,12 +240,10 @@ function sanitizeSave(ctx) {
     lng: lng,
     lat: lat,
     deliveryEnabled: num(q.deliveryEnabled, 1) ? 1 : 0,
-    pickupEnabled: num(q.pickupEnabled, 1) ? 1 : 0,
-    deliveryRangeM: deliveryRangeM,
     deliveryFeeFen: Math.max(0, num(q.deliveryFeeFen, 300)),
     freeDeliveryFen: Math.max(0, num(q.freeDeliveryFen, 0)),
     minOrderFen: Math.max(0, num(q.minOrderFen, 0)),
-    freightTemplateId: Math.max(0, num(q.freightTemplateId, 0)),
+    freightTemplateId: freightTemplateId,
     businessHours: str(q.businessHours).slice(0, 64) || '08:00-21:00',
     avgPrepareMin: Math.min(180, Math.max(0, num(q.avgPrepareMin, 20))),
     agentId: num(q.agentId, 0),
@@ -396,13 +404,14 @@ module.exports = {
         const before = {
           name: target.name, shopType: target.shopType, status: target.status,
           platformRate: target.platformRate, deliveryEnabled: target.deliveryEnabled,
-          pickupEnabled: target.pickupEnabled, lng: target.lng, lat: target.lat,
+          lng: target.lng, lat: target.lat,
           farmerId: Number(target.farmerId || 0),
         };
         Object.assign(target, {
           name: data.name,
           shopType: data.shopType,
           ownerUserId: data.ownerUserId,
+          wechatSubMchid: data.wechatSubMchid,
           logo: data.logo,
           intro: data.intro,
           phone: data.phone,
@@ -413,8 +422,6 @@ module.exports = {
           lng: data.lng,
           lat: data.lat,
           deliveryEnabled: data.deliveryEnabled,
-          pickupEnabled: data.pickupEnabled,
-          deliveryRangeM: data.deliveryRangeM,
           deliveryFeeFen: data.deliveryFeeFen,
           freeDeliveryFen: data.freeDeliveryFen,
           minOrderFen: data.minOrderFen,
@@ -426,7 +433,25 @@ module.exports = {
           settleCycle: data.settleCycle,
         });
         // farmerId 单独处理：null 表示「本次不改」，不能无条件写（会把已有归属冲成 0）
-        if (data.farmerId !== null) target.farmerId = data.farmerId;
+        if (data.farmerId !== null) {
+          const nextFarmerId = Number(data.farmerId) > 0 ? Number(data.farmerId) : 0;
+          const changing = nextFarmerId !== Number(target.farmerId || 0);
+          if (changing) {
+            if ((ctx.d.goods || []).some(function (g) { return Number(g.shopId) === Number(target.shopId); })) {
+              throw bizError(40030, '门店已有商品，不能直接改绑农户；请先转移或清理商品归属');
+            }
+            if (nextFarmerId) {
+              const farmer = (ctx.d.farmers || []).filter(function (f) { return Number(f.farmerId) === nextFarmerId; })[0];
+              if (!farmer) throw bizError(40007, '关联农户不存在');
+              if (Number(farmer.certStatus) !== 1) throw bizError(40030, '只能关联已认证农户');
+              const other = (ctx.d.shops || []).filter(function (s) {
+                return Number(s.shopId) !== Number(target.shopId) && Number(s.farmerId) === nextFarmerId;
+              })[0];
+              if (other) throw bizError(40031, '该农户已关联门店「' + other.name + '」，一家农户只能开一家店');
+            }
+          }
+          target.farmerId = nextFarmerId || null;
+        }
         // 坐标变更后重算 geoHash；清空坐标则同时清空 hash
         if (data.lng !== 0 && data.lat !== 0) {
           target.geoHash = geo.encode(data.lng, data.lat);
@@ -451,7 +476,7 @@ module.exports = {
         shopId: newId,
         // 新建时「没传」等价于「还没关联农户」：必须落 null 而不是 0，
         // shops.farmer_id 有唯一键，0 会被两家未关联的店撞上（Duplicate entry 0）
-        farmerId: data.farmerId === null || data.farmerId === undefined ? null : data.farmerId,
+        farmerId: Number(data.farmerId) > 0 ? Number(data.farmerId) : null,
         geoHash: (data.lng !== 0 && data.lat !== 0) ? geo.encode(data.lng, data.lat) : '',
         score: 5.00,
         soldCount: 0,
@@ -469,6 +494,29 @@ module.exports = {
         '门店「' + target.name + '」已提交，待审核后开业', '/shop?status=0');
       ctx.save();
       return shopListRow(ctx.d, target);
+    },
+  },
+
+  /**
+   * 驳回后重新提交：status 2 → 0，重新进入待审核队列。
+   * 不直接恢复营业，避免「驳回 → 一键恢复」绕过审核。
+   */
+  'POST /api/admin/shop/resubmit': {
+    auth: 'admin',
+    perm: 'shop:shop:audit',
+    handle: function (ctx) {
+      const shopId = num(ctx.q.shopId);
+      const s = (ctx.d.shops || []).filter(function (x) { return Number(x.shopId) === shopId; })[0];
+      if (!s) throw bizError(40020, '门店不存在');
+      if (Number(s.status) !== E.shopStatus.REJECTED) throw bizError(40921, '只有已驳回门店可以重新提交');
+      const before = { status: s.status };
+      s.status = E.shopStatus.PENDING;
+      s.auditReason = '';
+      s.auditTime = '';
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '门店管理', '重新提交审核',
+        String(s.shopId), s.name, before, { status: s.status });
+      ctx.save();
+      return shopListRow(ctx.d, s);
     },
   },
 
@@ -511,7 +559,7 @@ module.exports = {
       adminRules.writeOperationLog(ctx.d, ctx.admin, '门店管理',
         result === 1 ? '门店审核通过' : '门店审核驳回',
         String(s.shopId), s.name, before, { status: s.status, reason: reason });
-      require('../../sweep').pushMessage(ctx.d, 'order',
+      adminRules.pushAdminMessage(ctx.d, 'order',
         result === 1 ? '门店已审核通过' : '门店审核未通过',
         '门店「' + s.name + '」' + (result === 1
           ? '已通过审核，可以营业。商家工号 ' + opened.account + '，激活码 ' + opened.activateCode
@@ -560,7 +608,7 @@ module.exports = {
         target === E.shopStatus.OPEN ? '门店复业' : '门店停业',
         String(s.shopId), s.name, before, { status: s.status });
       if (target === E.shopStatus.SUSPENDED) {
-        require('../../sweep').pushMessage(ctx.d, 'order', '门店已停业',
+        adminRules.pushAdminMessage(ctx.d, 'order', '门店已停业',
           '门店「' + s.name + '」已停业，C 端不再展示，已成立的订单按原履约流程完成',
           '/shop');
       }

@@ -8,6 +8,7 @@
 const store = require('./store');
 const util = require('./util');
 const rules = require('./rules');
+const productCatalog = require('./productCatalog');
 
 /** 业务常量（与 admin/src/config/constants.ts BIZ 对齐） */
 const BIZ = {
@@ -18,10 +19,10 @@ const BIZ = {
   SUPER_ADMIN_LIMIT: 2,
 };
 
-const CATEGORY_NAMES = {
-  veg: '时令蔬菜', fruit: '新鲜水果', grain: '生态粮油', egg: '散养禽蛋',
-  dry: '山野干货', honey: '天然蜂蜜', hand: '竹编手作',
-};
+const CATEGORY_NAMES = productCatalog.CATEGORIES.reduce(function (out, row) {
+  out[row.categoryKey] = row.name;
+  return out;
+}, {});
 
 /* ---------------- 权限 ---------------- */
 
@@ -118,6 +119,7 @@ const PERMISSION_TREE = [
         children: [
           { label: '查看（脱敏）', code: 'farmer:farmer:view' },
           { label: '认证审核', code: 'farmer:farmer:audit' },
+          { label: '代建/重置入驻', code: 'farmer:farmer:save' },
           { label: '导出名单', code: 'farmer:farmer:export' },
           { label: '查看认证材料（敏感）', code: 'farmer:material:view' },
         ],
@@ -424,6 +426,18 @@ function adminOrderDetail(o, d) {
     },
     createTime: util.formatTime(o.createTime, 'YYYY-MM-DD HH:mm:ss'),
     payTime: o.payTime ? util.formatTime(o.payTime, 'YYYY-MM-DD HH:mm:ss') : '',
+    paymentMode: o.paymentMode || '',
+    paymentStatus: o.paymentStatus || 'unpaid',
+    paymentStatusText: ({
+      unpaid: '未支付',
+      pending: '支付处理中',
+      paid: '已支付',
+      refunding: '退款处理中',
+      refunded: '已退款',
+      closed: '已关闭',
+    })[o.paymentStatus || 'unpaid'] || o.paymentStatus || '未支付',
+    outTradeNo: o.outTradeNo || '',
+    transactionId: o.transactionId || '',
     shipTime: o.shipTime ? util.formatTime(o.shipTime, 'YYYY-MM-DD HH:mm:ss') : '',
     expressCompany: isDelivery ? ((o.express && o.express.company) || '') : '',
     expressNo: isDelivery ? ((o.express && o.express.no) || '') : '',
@@ -431,12 +445,27 @@ function adminOrderDetail(o, d) {
     urgeTimes: o.urgeTimes || [],
     refundReason: (o.refund && o.refund.reason) || '',
     refundRemark: (o.refund && o.refund.desc) || '',
+    refundScenario: (o.refund && o.refund.scenario) || '',
+    refundScenarioText: o.refund
+      ? (o.refund.scenario === 'unreceived'
+        ? '未收到货，仅退款'
+        : o.refund.scenario === 'received'
+          ? '已收到货，仅退款'
+          : o.refund.scenario === 'cancelled'
+            ? '未发货取消，自动退款'
+            : '')
+      : '',
     // 退款可追溯：单号 / 金额 / 申请与完成时间（仅退款单才有值）
     refundNo: (o.refund && o.refund.refundNo) || '',
     refundAmountFen: (o.refund && o.refund.amount) || 0,
     refundApplyTime: (o.refund && o.refund.applyTime) || '',
     refundFinishTime: (o.refund && o.refund.finishTime) || '',
     refundStatus: (o.refund && o.refund.status) || 0,
+    refundStatusText: o.refund
+      ? (({ 0: '待审核', 1: '审核通过', 2: '已驳回', 3: '已退款', 4: '退款中', 5: '退款失败' })[
+        Number(o.refund.status)
+      ] || '处理中')
+      : '',
     refundVoucher: (o.refund && o.refund.images && o.refund.images[0]) || '',
     afterSaleResult: o.afterSaleResult || '',
     acceptOverdue: isAcceptOverdue(o),
@@ -463,9 +492,24 @@ function adminGoodsRow(g, d) {
     priceFen: g.price,
     stock: g.stock,
     status: g.status,
+    offlineReason: g.offlineReason || '',
+    offlineSuggestion: g.offlineSuggestion || '',
+    offlineByAdminId: Number(g.offlineByAdminId || 0),
+    offlineByName: g.offlineByName || '',
+    offlineTime: g.offlineTime || '',
+    reviewStatus: g.reviewStatus || '',
+    reviewSubmitTime: g.reviewSubmitTime || '',
     image: g.mainImage,
+    images: g.images || [g.mainImage],
     isCharity: !!g.isCharity,
     isHandmade: !!g.isHandmade,
+    goodsType: Number(g.goodsType || 1),
+    licenseType: g.licenseType || '',
+    licenseUrl: g.licenseUrl || '',
+    licenseIssuer: g.licenseIssuer || '',
+    videoUrl: g.videoUrl || '',
+    videoPoster: g.videoPoster || '',
+    primaryVideoId: Number(g.primaryVideoId || 0),
     sales: g.soldCount || 0,
   };
 }

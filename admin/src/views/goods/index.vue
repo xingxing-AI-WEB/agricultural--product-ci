@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { goodsApi, type GoodsListItem } from '@/api/goods'
 import { farmerApi } from '@/api/farmer'
@@ -12,6 +12,7 @@ import FilterTabs from '@/components/FilterTabs.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import Pager from '@/components/Pager.vue'
 
+const route = useRoute()
 const router = useRouter()
 const user = useUserStore()
 /** 商家只看自己的货，农户筛选与归属列都没有意义 */
@@ -26,6 +27,7 @@ const query = reactive({
   status: 'all',
   keyword: '',
   farmerId: 'all',
+  stock: String(route.query.stock ?? ''),
   pageNum: 1,
   pageSize: BIZ.PAGE_SIZE,
 })
@@ -69,6 +71,10 @@ function onCatChange(v: string | number): void {
 
 async function toggleStatus(row: GoodsListItem): Promise<void> {
   const toOff = row.status === 1
+  if (toOff && !isMerchant.value) {
+    await forceOffline(row)
+    return
+  }
   if (toOff) {
     try {
       await ElMessageBox.confirm(
@@ -87,6 +93,58 @@ async function toggleStatus(row: GoodsListItem): Promise<void> {
   } catch {
     /* request 层已提示，保留原状态 */
   }
+}
+
+async function forceOffline(row: GoodsListItem): Promise<void> {
+  let reason = ''
+  let suggestion = ''
+  try {
+    const first = await ElMessageBox.prompt(
+      `请填写强制下架「${row.name}」的原因，例如：资质过期、商品信息违规、抽检不合格。`,
+      '平台强制下架',
+      {
+        type: 'warning',
+        confirmButtonText: '下一步',
+        cancelButtonText: '取消',
+        inputPlaceholder: '下架原因（必填）',
+        inputValidator: (value: string) => !!String(value || '').trim() || '必须填写下架原因',
+      },
+    )
+    reason = String(first.value || '').trim()
+    const second = await ElMessageBox.prompt(
+      '请填写商家整改建议，商家会在系统消息中看到这段内容。',
+      '填写整改建议',
+      {
+        type: 'warning',
+        confirmButtonText: '确认强制下架',
+        cancelButtonText: '取消',
+        inputPlaceholder: '整改建议（必填）',
+        inputValidator: (value: string) => !!String(value || '').trim() || '必须填写整改建议',
+      },
+    )
+    suggestion = String(second.value || '').trim()
+  } catch {
+    return
+  }
+  try {
+    await goodsApi.status(row.id, 2, { reason, suggestion })
+    ElMessage.success('已强制下架，并通知商家')
+    load()
+  } catch {
+    /* request 层已提示 */
+  }
+}
+
+function statusText(row: GoodsListItem): string {
+  if (row.status === 2) return '平台下架'
+  if (row.status === 0 && row.reviewStatus === 'pending') return '待平台复核'
+  return row.status === 1 ? '上架' : '下架'
+}
+
+function statusTone(row: GoodsListItem): 'g' | 'n' | 'r' | 'o' {
+  if (row.status === 2) return 'r'
+  if (row.status === 0 && row.reviewStatus === 'pending') return 'o'
+  return row.status === 1 ? 'g' : 'n'
 }
 
 /* ---------------- 批量上下架 ---------------- */
@@ -155,6 +213,7 @@ onMounted(() => {
           <el-option label="全部状态" value="all" />
           <el-option label="上架" value="1" />
           <el-option label="下架" value="0" />
+          <el-option label="平台下架" value="2" />
         </el-select>
         <el-select
           v-if="!isMerchant"
@@ -172,7 +231,7 @@ onMounted(() => {
         <template v-if="selected.length">
           <span class="sel-tip">已选 {{ selected.length }} 件</span>
           <el-button v-perm="PERM.GOODS_STATUS" size="small" @click="batchStatus(1)">批量上架</el-button>
-          <el-button v-perm="PERM.GOODS_STATUS" size="small" @click="batchStatus(0)">批量下架</el-button>
+          <el-button v-if="isMerchant" v-perm="PERM.GOODS_STATUS" size="small" @click="batchStatus(0)">批量下架</el-button>
         </template>
         <el-button v-perm="PERM.GOODS_SAVE" type="primary" @click="goEdit()">
           <el-icon style="margin-right: 4px"><Plus /></el-icon>新增商品
@@ -194,7 +253,7 @@ onMounted(() => {
               <img class="thumb" :src="row.image" :alt="row.name" />
               <div>
                 <div class="gname">{{ row.name }}</div>
-                <div class="gsub">{{ row.isHandmade ? '助残手作' : row.isCharity ? '助残直供' : '门店自营' }}</div>
+                <div class="gsub">{{ row.categoryName }} · {{ row.goodsType === 3 ? '手工制作' : row.goodsType === 2 ? '加工食品' : '初级农产品' }}</div>
               </div>
             </div>
           </template>
@@ -202,10 +261,7 @@ onMounted(() => {
         <el-table-column label="分类" min-width="120" prop="categoryName" />
         <el-table-column v-if="!isMerchant" label="归属" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">
-            <el-tag size="small" :type="row.farmerId ? 'success' : 'info'" effect="plain">
-              {{ row.farmerId ? '农户' : '门店' }}
-            </el-tag>
-            <span class="owner-name">{{ row.farmerName }}</span>
+            <span class="owner-name">{{ row.farmerName || '未关联供货人' }}</span>
           </template>
         </el-table-column>
         <el-table-column label="价格" min-width="110">
@@ -216,7 +272,10 @@ onMounted(() => {
         <el-table-column label="库存" min-width="100" prop="stock" />
         <el-table-column label="状态" min-width="100">
           <template #default="{ row }">
-            <StatusBadge :tone="row.status === 1 ? 'g' : 'n'" :text="row.status === 1 ? '上架' : '下架'" />
+            <StatusBadge :tone="statusTone(row)" :text="statusText(row)" />
+            <div v-if="row.status === 2 && row.offlineReason" class="offline-reason">
+              {{ row.offlineReason }}
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="操作" min-width="170" fixed="right">
@@ -225,10 +284,13 @@ onMounted(() => {
             <el-button
               v-perm="PERM.GOODS_STATUS"
               link
-              :type="row.status === 1 ? 'warning' : 'success'"
+              :type="row.status === 1 ? 'danger' : 'success'"
+              :disabled="isMerchant && (row.status === 2 || row.reviewStatus === 'pending')"
               @click="toggleStatus(row)"
             >
-              {{ row.status === 1 ? '下架' : '上架' }}
+              {{ isMerchant && (row.status === 2 || row.reviewStatus === 'pending')
+                ? '等待平台复核'
+                : (row.status === 1 ? (isMerchant ? '下架' : '强制下架') : '复核上架') }}
             </el-button>
           </template>
         </el-table-column>
@@ -277,5 +339,16 @@ onMounted(() => {
 .owner-name {
   margin-left: 6px;
   font-size: 13px;
+}
+
+.offline-reason {
+  margin-top: 4px;
+  max-width: 180px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #d64541;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

@@ -104,6 +104,7 @@ function makeDb() {
     loveAccounts: [],
     loveTransactions: [],
     settlementConfigs: [],
+    farmers: [{ farmerId: 1, userId: 9, certStatus: 1, name: '测试农户' }],
     seq: { commission: 0, loveTx: 0 },
     user: { userId: 1 },
   };
@@ -287,12 +288,15 @@ function mkOrder(no, userId, receiveDaysAgo) {
     assert.strictEqual(code9, 40090, '签到积分不可换零钱，应 40090');
     ok('兑换拦截：总余额 110，但签到积分 100 不可兑 → 40090');
 
-    loveValue.donateApply(dGift, 1, { amount: 50 });
+    loveValue.donateApply(dGift, 1, { amount: 50, targetFarmerId: 1 });
     sum9 = loveValue.summaryOf(dGift, 1);
     assert.strictEqual(sum9.balance, 60);
     assert.strictEqual(sum9.giftBalance, 50, '捐赠优先消耗签到积分');
     assert.strictEqual(sum9.exchangeableBalance, 10, '可兑部分不被捐赠动用');
-    ok('捐赠：优先扣签到积分（100→50），可兑部分保持 10');
+    const farmerSum = loveValue.summaryOf(dGift, 9);
+    assert.strictEqual(farmerSum.welfareBalance, 40, '签到来源捐赠按 80% 进农户公益桶');
+    assert.strictEqual(farmerSum.exchangeableBalance, 0, '公益积分不可换零钱');
+    ok('捐赠：优先扣签到积分（100→50），可兑部分保持 10；农户得 40 公益积分');
 
     loveValue.exchangeApply(dGift, 1, { amountFen: 100 });
     sum9 = loveValue.summaryOf(dGift, 1);

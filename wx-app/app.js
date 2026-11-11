@@ -8,11 +8,32 @@ const api = require('./api/mp');
 const userStore = require('./store/user');
 const track = require('./utils/track');
 
+const LOCAL_DATA_VERSION_KEY = 'xz_local_data_version';
+const LOCAL_DATA_VERSION = '2026-11-09-online-farmers-v1';
+
+/** 数据切换后只清一次旧身份缓存，避免继续显示已删除的演示农户。 */
+function migrateLocalIdentity() {
+  try {
+    if (wx.getStorageSync(LOCAL_DATA_VERSION_KEY) === LOCAL_DATA_VERSION) return false;
+    ['xz_token', 'xz_token_at', 'xz_user', 'xz_user_store', 'xz_logged_out'].forEach(function (key) {
+      wx.removeStorageSync(key);
+    });
+    userStore.setProfile(null);
+    wx.setStorageSync(LOCAL_DATA_VERSION_KEY, LOCAL_DATA_VERSION);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 App({
   globalData: {
     statusBarHeight: 20, // 状态栏高度（px）
     navBarHeight: 44, // 导航栏内容高度（px）
     navTotalHeight: 64, // 状态栏 + 导航栏（px）
+    capsuleBottom: 64,
+    capsuleLeft: 279,
+    capsuleWidth: 96,
     safeBottom: 0,
     pendingCategory: '', // switchTab 不支持带参，用此字段在 Tab 间传递分类 key
     systemInfo: null,
@@ -20,6 +41,7 @@ App({
 
   onLaunch: function (options) {
     this.initSystemInfo();
+    migrateLocalIdentity();
     this.captureInviteCode(options);
     this.initLogin();
   },
@@ -50,10 +72,18 @@ App({
       if (rect && rect.height) {
         navBarHeight = (rect.top - statusBarHeight) * 2 + rect.height;
       }
+      if (rect && rect.left) {
+        this.globalData.capsuleLeft = Math.round(rect.left);
+        if (info.screenWidth) {
+          this.globalData.capsuleWidth = Math.max(70, Math.round(info.screenWidth - rect.left + 7));
+        }
+      }
+      this.globalData.capsuleBottom = Math.round(rect && rect.bottom || statusBarHeight + navBarHeight);
     } catch (e) {}
     this.globalData.statusBarHeight = statusBarHeight;
     this.globalData.navBarHeight = Math.round(navBarHeight);
     this.globalData.navTotalHeight = Math.round(statusBarHeight + navBarHeight);
+    this.globalData.capsuleBottom = this.globalData.capsuleBottom || this.globalData.navTotalHeight;
     if (info.safeArea && info.screenHeight) {
       this.globalData.safeBottom = Math.max(0, info.screenHeight - info.safeArea.bottom);
     }

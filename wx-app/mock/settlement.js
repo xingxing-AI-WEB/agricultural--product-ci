@@ -25,6 +25,7 @@ const DEMO = {
   referrerRateBp: 2000,
   settleDays: 7,
   loveRate: 10,
+  loveDeductMaxBp: 1000,
   exchangeEnabled: 1,
   exchangeMinFen: 100,
   exchangeMaxFen: 0,
@@ -40,6 +41,7 @@ const EMPTY = {
   referrerRateBp: null,
   settleDays: 7,
   loveRate: 10,
+  loveDeductMaxBp: 1000,
   // 「未配置」指的是分账比例没填，不影响兑换能力本身（默认开）
   exchangeEnabled: 1,
   exchangeMinFen: 100,
@@ -101,6 +103,10 @@ function loveRate() {
   return cfg().loveRate;
 }
 
+function loveDeductMaxBp() {
+  return Math.max(0, Number(cfg().loveDeductMaxBp || 0));
+}
+
 function exchangeEnabled() {
   return !!cfg().exchangeEnabled;
 }
@@ -141,6 +147,7 @@ module.exports = {
   promoterRateText: promoterRateText,
   poolRateBp: poolRateBp,
   loveRate: loveRate,
+  loveDeductMaxBp: loveDeductMaxBp,
   exchangeEnabled: exchangeEnabled,
   exchangePolicy: exchangePolicy,
   settleDays: settleDays,

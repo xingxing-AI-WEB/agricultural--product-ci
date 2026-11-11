@@ -52,7 +52,19 @@ export interface LedgerSummary {
   filteredNetFen: number
 }
 
-export type LedgerListResult = PageResult<LedgerItem> & { summary: LedgerSummary }
+export interface LedgerTrendPoint {
+  id: number
+  balanceFen: number
+  bizType: string
+  bizTypeText: string
+  createTime: string
+}
+
+export type LedgerListResult = PageResult<LedgerItem> & {
+  summary: LedgerSummary
+  /** 全量筛选结果中最近 20 条，不随当前分页截断 */
+  balanceTrend: LedgerTrendPoint[]
+}
 
 /** CSV 导出结果 */
 export interface LedgerExportResult {

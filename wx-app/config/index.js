@@ -6,39 +6,36 @@
 /**
  * 运行环境
  * - 'mock'：走包内 Mock 数据层，**不连后端也能跑通全链路**（离线演示 / 视觉验收用）
- * - 'dev' ：连已部署的云服务器后端（当前 http://8.140.54.21，nginx 反代到本机 8080）
- * - 'prod'：连生产后端（HTTPS 备案域名，配置见 server/scripts/nginx.conf.example）
+ * - 'dev' ：连开发联调后端
+ * - 'prod'：连生产 HTTPS 域名 https://xsj.xingxingjob.com
  *
- * 注意：dev 现在指向**服务器**，不再是本机后端。
- *   1) 模拟器 / 预览 / 真机调试：微信开发者工具 → 详情 → 本地设置 → 勾选
+ * 注意：dev 是可选的**本机局域网后端**配置；真机验收优先使用 prod。
+ *   1) 模拟器 / 真机调试：微信开发者工具 → 详情 → 本地设置 → 勾选
  *      「不校验合法域名、web-view、TLS 及 HTTPS 证书」。
  *      裸 IP + HTTP 只在开发期能用，体验版/正式版一定发不出请求（见第 3 条）。
- *   2) 本地联调想连自己机器的后端时，把 dev 改回 'http://127.0.0.1:8080'
- *      并在 server/ 下 `node src/app.js`。
+ *   2) 手机和电脑必须连同一 Wi-Fi；电脑 DHCP 地址变化后同步修改 DEV_LAN_HOST。
  *   3) 上线前必须走 prod：微信只放行 HTTPS、且已在公众平台
  *      「开发 → 开发设置 → 服务器域名」里配置过的 request 合法域名，裸 IP 不行。
  *   4) 纯离线演示把 ENV 改回 'mock' 即可，无需改其他代码。
  */
-const ENV = 'dev';
+const ENV = 'prod';
+
+/** 当前电脑 WLAN 地址；只用于同网段手机真机调试。 */
+const DEV_LAN_HOST = '192.168.0.19';
+
+/**
+ * 体验版没有微信支付时开启服务端模拟支付。
+ * 正式发布前必须改回 false；接口仍连接线上 HTTPS。
+ */
+const EXPERIENCE_MODE = true;
 
 const BASE_URL = {
-  // 云服务器：nginx 监听 80，反代到服务器本机的 127.0.0.1:8080。
-  // 8080 未对公网开放（安全组未放行），小程序端必须走 80，别写成 :8080。
-  // 本地联调时改成 http://127.0.0.1:8080（开发者工具需勾选「不校验合法域名」）
-  // ⚠️ 当前为本地联调模式（2026-10-30）：本机 8080 已跑最新代码（含勋章/定向捐）；
-  //    云服务器 8.140.54.21 还是旧版，story/feed 会 404，部署最新代码后再切回来。
-  // 真机调试：127.0.0.1 在手机上指向手机自己，必须用电脑局域网 IP
-  //（手机热点模式时改成电脑热点网段的 IP，如 http://192.168.43.83:8080）。
-  // 2026-11-04 16:40 改：这台演示机的 WLAN IP 是 192.168.0.19（DHCP 可能变动，
-  // 变了就 ipconfig 重查再改这里）。手机与电脑必须连同一个 WiFi（192.168.0.x 网段），
-  // 且演示时手机关掉蜂窝数据。192.168.0.11 是同事肖作龙的机器，别再指回去。
-  // 模拟器/工具联调访问本机局域网 IP 同样可达；DHCP 重新分配后需重新 ipconfig 核对。
-  dev: 'http://192.168.0.19:8080',
-  prod: 'https://api.xiangzhu-youxuan.example.com',
+  dev: 'http://' + DEV_LAN_HOST + ':8080',
+  prod: 'https://xsj.xingxingjob.com',
 };
 
 const config = {
-  version: '1.0.0',
+  version: '1.0.9',
   env: ENV,
   baseUrl: BASE_URL[ENV] || '',
 
@@ -52,8 +49,9 @@ const config = {
      * 服务端接入微信支付（prepay_id + 签名 + 回调）后置为 false，
      * 走 wx.requestPayment 分支（见 pages/order-confirm/index.js 的 mockPayOrRealPay）。
      */
-    pay: true,
+    pay: ENV !== 'prod' || EXPERIENCE_MODE,
   },
+  experienceLogin: EXPERIENCE_MODE,
 
   request: {
     timeout: 15000,
@@ -121,7 +119,7 @@ config.const = {
   COMMISSION_TYPE_LABEL: {
     1: '分销佣金',
     2: '区域代理佣金',
-    3: '履约补贴',
+    3: '发货补贴',
     4: '入驻奖励',
     5: '拉新奖励',
   },
@@ -204,6 +202,8 @@ config.LOVE = {
     donate: { text: '爱心捐赠', desc: '捐给助残项目，感谢你的善意', tone: 'ink' },
     // 公益时长（F 批次）：人工审核发放，通过时才扣（拒绝不扣），对外不叫「志愿时长」
     duration: { text: '公益时长', desc: '兑换公益时长，人工审核后发放', tone: 'ink' },
+    order_deduct: { text: '购物抵扣', desc: '下单使用可兑爱心值抵扣货款', tone: 'ink' },
+    order_deduct_refund: { text: '购物抵扣退回', desc: '订单取消或退款，抵扣爱心值已退回', tone: 'green' },
   },
   /** 方向：1 收入 / -1 支出（与 server/src/loveValue.js 的 DIRECTION 同值，无负数冲正） */
   DIRECTION: { IN: 1, OUT: -1 },
@@ -211,21 +211,12 @@ config.LOVE = {
 };
 
 
-/** 一级分类（7 类，Q14 不做二级） */
-config.CATEGORIES = [
-  { categoryKey: 'veg', name: '时令蔬菜', icon: 'cat-veg', iconColor: 'green', bg: '#DDE9DA' },
-  { categoryKey: 'fruit', name: '新鲜水果', icon: 'cat-fruit', iconColor: 'amber600', bg: '#FAE6D2' },
-  { categoryKey: 'grain', name: '生态粮油', icon: 'cat-grain', iconColor: 'brown', bg: '#EFEBDD' },
-  { categoryKey: 'egg', name: '散养禽蛋', icon: 'cat-egg', iconColor: 'amber700', bg: '#FAE6D2' },
-  { categoryKey: 'dry', name: '山野干货', icon: 'cat-dry', iconColor: 'gray', bg: '#EDE9DE' },
-  { categoryKey: 'honey', name: '天然蜂蜜', icon: 'cat-honey', iconColor: 'honey', bg: '#FDF3DC' },
-  { categoryKey: 'hand', name: '竹编手作', icon: 'cat-hand', iconColor: 'brown2', bg: '#EFE9DC' },
-];
+/** 商品分类只认服务端 /api/mp/category/list，客户端不再保留第二份静态分类树。 */
 
 /** 订单状态机（单一映射，两端共用） */
 config.ORDER_STATUS = {
   0: { text: '待付款', tone: 'amber', mpActions: ['pay', 'cancel'] },
-  1: { text: '待接单', tone: 'green', mpActions: ['detail'] },
+  1: { text: '待发货', tone: 'green', mpActions: ['detail'] },
   2: { text: '待收货', tone: 'green', mpActions: ['logistics', 'confirm'] },
   3: { text: '已完成', tone: 'ink', mpActions: ['detail', 'refund'] },
   4: { text: '已取消', tone: 'ink3', mpActions: ['detail'] },
@@ -237,9 +228,10 @@ config.ORDER_STATUS = {
 config.ORDER_TABS = [
   { key: 'all', name: '全部' },
   { key: 'pay', name: '待付款' },
-  { key: 'ship', name: '待接单' },
+  { key: 'ship', name: '待发货' },
   { key: 'receive', name: '待收货' },
   { key: 'done', name: '已完成' },
+  { key: 'refund', name: '售后' },
 ];
 
 /** tab 状态键 → 订单状态码 */
@@ -249,15 +241,16 @@ config.TAB_STATUS_MAP = {
   ship: 1,
   receive: 2,
   done: 3,
-  refund: 6,
+  refund: 5,
 };
 
-/** 「我的」页订单入口（前 4 项带数量角标） */
+/** 「我的」页订单入口（除“全部订单”外均带数量角标） */
 config.MINE_ORDER_ENTRIES = [
   { key: 'pay', name: '待付款', icon: 'wallet' },
-  { key: 'ship', name: '待接单', icon: 'box' },
+  { key: 'ship', name: '待发货', icon: 'box' },
   { key: 'receive', name: '待收货', icon: 'truck' },
   { key: 'done', name: '已完成', icon: 'check-circle' },
+  { key: 'refund', name: '售后', icon: 'file-text' },
   { key: 'all', name: '全部订单', icon: 'file-text' },
 ];
 
@@ -287,31 +280,30 @@ config.FARMER_CERT_STATUS = {
 config.FARMER_CERT_NONE = {
   text: '未入驻',
   tone: 'ink3',
-  desc: '完成助残农户认证后即可开店卖货，订单收益直达本人账户',
+  desc: '完成助残农户认证后即可经营店铺、上架商品并处理订单售后',
 };
 
 /** 残疾类型（对齐运营端字典；前端仅展示类型，禁止展示证件号） */
 config.DISABILITY_TYPES = ['肢体残疾', '听力障碍', '言语残疾', '视力残疾'];
 
-/** 经营类型 */
-config.MANAGE_TYPES = ['种植', '养殖', '加工', '手作'];
+/** 残疾等级 1–4（1 级最重），与运营端 DISABILITY_LEVELS 同源 */
+config.DISABILITY_LEVELS = ['1级', '2级', '3级', '4级'];
+
+/** 经营类型已于 2026-11-06 删除；保留空数组只为兼容仍引用它的旧代码 */
+config.MANAGE_TYPES = [];
 
 /**
  * 认证材料类型（最小必要采集）
  * required 为必传项；desc 为合规告知文案，需在提交页原样展示。
  */
 config.FARMER_MATERIAL_TYPES = [
-  { key: 'id_card', name: '身份证正面', required: true, desc: '仅用于身份核验，认证通过后 24 小时内自动删除' },
+  { key: 'id_card_front', name: '身份证正面', required: true, desc: '仅用于身份核验，认证通过后 24 小时内自动删除' },
+  { key: 'id_card_back', name: '身份证反面', required: true, desc: '仅用于身份核验，认证通过后 24 小时内自动删除' },
   { key: 'disability_card', name: '残疾人证', required: true, desc: '仅用于助残身份核验，通过后 24 小时内自动删除' },
-  {
-    key: 'food_license',
-    name: '食品/生鲜类目资质',
-    required: false,
-    // 种养/加工属于食品类目，按微信审核要求必须提供；纯手作不强制
-    requiredForManageTypes: ['种植', '养殖', '加工'],
-    desc: '农产品/食品类必传：食品生产/经营许可证或生鲜类目资质；手作类可上传作品或经营资质',
-  },
-  { key: 'farm_photo', name: '种养 / 工坊实拍', required: false, desc: '选填，用于商品主图与农户故事素材' },
+  { key: 'food_license', name: '食品加工资质', required: false, desc: '有食品生产许可证、小作坊登记证或食品经营许可证时上传；审核后可被商品复用' },
+  { key: 'village_proof', name: '村委会证明', required: false, desc: '个体农户可补充上传，由运营人工核验' },
+  { key: 'gov_recommend', name: '政府推荐文件', required: false, desc: '无执照时可作为补充材料，由运营人工核验' },
+  { key: 'farm_photo', name: '种植养殖 / 制作实拍', required: false, desc: '选填，用于商品主图与农户故事素材' },
 ];
 
 /** 认证材料保留时长（与运营端 MATERIAL_RETENTION_MS 一致，合规 C-1） */

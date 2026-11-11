@@ -150,6 +150,22 @@ function transition(ctx, order, toStatus, opts) {
     remark: o.remark || TRANSITION_TEXT[key(from, to)] || '',
   });
 
+  /*
+   * 农户收益账单：确认收货（DONE）即落“待结算”行，金额取结算快照的
+   * supplierFen；分账完成时由 settlementEngine 置“已结算”。
+   * 懒加载避免 orderState ↔ farmerIncome ↔ settlementSnapshot 的启动环。
+   */
+  if (to === STATUS.DONE) {
+    require('./farmerIncome').ensureForOrder(ctx.d, order);
+  }
+  if (to === STATUS.REFUNDED) {
+    require('./farmerIncome').reverseForOrder(
+      ctx.d,
+      order.orderNo,
+      order.refund && order.refund.refundNo
+    );
+  }
+
   return order;
 }
 

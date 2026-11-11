@@ -34,6 +34,11 @@ if (USE_MYSQL) {
 process.env.XZ_JWT_SECRET = 'engine-smoke-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
+process.env.WX_APPID = '';
+process.env.WX_SECRET = '';
+process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
+process.env.NODE_ENV = 'test';
+process.env.XZ_TEST_BYPASS_OWN_SHOP_GUARD = 'true';
 
 const engine = require(path.join(__dirname, '..', 'src', 'settlementEngine.js'));
 const snapshot = require(path.join(__dirname, '..', 'src', 'settlementSnapshot.js'));
@@ -212,9 +217,9 @@ function ledgerBalanced(d) {
     assert.strictEqual(ms.actualFen, 7000, '供货方应收 = 供货方科目');
     assert.strictEqual(ms.platformFeeFen, 1000);
     assert.strictEqual(ms.distFeeFen, 2000, '推广员科目在台账留痕但不进现金');
-    assert.strictEqual(ms.payChannel, 'pending', 'pending 通道：只记账不打款');
+    assert.strictEqual(ms.payChannel, 'mock', '未走真实支付时标记为演示通道');
     assert.strictEqual(ms.status, 0, '结算单待确认');
-    ok('商家结算台账：供货方应收 ¥70，通道 pending（仅记账）');
+    ok('商家结算台账：供货方应收 ¥70，演示支付通道');
 
     console.log('② 幂等与未到期');
     const r2 = engine.runDue(d1, Date.now());
@@ -374,10 +379,57 @@ function ledgerBalanced(d) {
     const merchants = await call('GET', '/api/admin/merchant-settlement/list',
       null, superToken, { keyword: created.orderNo });
     assert.strictEqual(merchants.total, 1, '商家结算台账应有这一单');
-    assert.strictEqual(merchants.list[0].payChannel, 'pending', 'pending 通道只记账');
+    assert.strictEqual(merchants.list[0].payChannel, 'mock', '演示支付通道标记正确');
     assert.ok(merchants.list[0].actualFen > 0, '供货方应收应大于 0');
     ok('GET /merchant-settlement/list：供货方应收 ¥' +
       (merchants.list[0].actualFen / 100).toFixed(2) + '（通道 ' + merchants.list[0].payChannel + '）');
+
+    const mainSettlementNo = merchants.list[0].settlementNo;
+    const confirmedMerchant = await call('POST', '/api/admin/settlement/confirm', {
+      settlementNo: mainSettlementNo,
+      status: 1,
+      remark: '财务确认订单和售后窗口',
+    }, superToken);
+    assert.strictEqual(confirmedMerchant.status, 1);
+    const skipStep = await api('POST', '/api/admin/settlement/confirm', {
+      settlementNo: mainSettlementNo,
+      status: 3,
+    }, superToken);
+    assert.strictEqual(skipStep.code, 40906, '不能越过打款直接结清');
+    const noVoucher = await api('POST', '/api/admin/settlement/confirm', {
+      settlementNo: mainSettlementNo,
+      status: 2,
+    }, superToken);
+    assert.strictEqual(noVoucher.code, 40011, '登记打款必须带凭证');
+    const paidMerchant = await call('POST', '/api/admin/settlement/confirm', {
+      settlementNo: mainSettlementNo,
+      status: 2,
+      voucherUrl: 'https://example.com/receipt.png',
+      remark: '微信平台分账回单 2026-11-06',
+    }, superToken);
+    assert.strictEqual(paidMerchant.status, 2);
+    assert.ok(paidMerchant.paidTime);
+    const closedMerchant = await call('POST', '/api/admin/settlement/confirm', {
+      settlementNo: mainSettlementNo,
+      status: 3,
+      remark: '账期结清',
+    }, superToken);
+    assert.strictEqual(closedMerchant.status, 3);
+    assert.ok(closedMerchant.settleTime);
+    const settlementDetail = await call('GET', '/api/admin/settlement/detail',
+      null, superToken, { settlementNo: mainSettlementNo });
+    assert.strictEqual(settlementDetail.stateHistory.length, 4,
+      '自动生成 + 确认 + 打款 + 结清共 4 条状态证据');
+    assert.strictEqual(settlementDetail.orderNo, created.orderNo);
+    ok('商家结算主账按确认→凭证打款→结清推进，跳级和无凭证均被拦截');
+
+    const legacy = await call('GET', '/api/admin/settlement/legacy/list',
+      null, superToken, { pageNum: 1, pageSize: 10 });
+    assert.strictEqual(legacy.readOnly, true);
+    assert.ok(legacy.list.length > 0, '历史农户结算仍可只读查询');
+    const legacyGenerate = await api('POST', '/api/admin/settlement/generate', {}, superToken);
+    assert.strictEqual(legacyGenerate.code, 40011, '旧结算生成已停用');
+    ok('旧 settlements 只读保留，生成接口已停用');
 
     const blocked = await api('GET', '/api/admin/merchant-settlement/list');
     assert.strictEqual(blocked.code, 40102, '未登录应被拒（40102）');

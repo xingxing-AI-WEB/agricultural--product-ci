@@ -1,0 +1,57 @@
+<view class="page">
+  <nav-bar mode="title" title="我的故事视频" back="{{true}}" bg="#FBF6E8" />
+
+  <view class="mv-body">
+    <view class="mv-note">
+      <view class="mv-note-ic"><view class="ic ic-camera-green"></view></view>
+      <view class="mv-note-main">
+        <view class="mv-note-t">故事视频由运营帮你发布</view>
+        <view class="mv-note-d">这里只展示已经发布成功的视频。你不需要自己上传，也不能在这里删除或修改。</view>
+      </view>
+    </view>
+
+    <view wx:if="{{loading}}" class="mv-state">正在加载视频…</view>
+    <empty wx:elif="{{failed}}" icon="warn" iconColor="ink3" text="视频加载失败"
+      actionText="重新加载" bind:action="onRetry" />
+    <empty wx:elif="{{!list.length}}" icon="camera" iconColor="ink3"
+      text="运营还没有发布你的故事视频"
+      desc="运营上传并发布后，视频会自动出现在这里和用户故事流中。" />
+
+    <view wx:else class="mv-list">
+      <view wx:for="{{list}}" wx:key="storyVideoId" class="mv-card"
+        data-id="{{item.storyVideoId}}" bindtap="onPlay">
+        <view class="mv-cover">
+          <image wx:if="{{item.posterSrc}}" class="mv-poster" src="{{item.posterSrc}}"
+            mode="aspectFill" lazy-load="{{true}}" />
+          <view wx:else class="mv-poster mv-poster-empty"></view>
+          <view class="mv-play"><view class="mv-play-tri"></view></view>
+          <text wx:if="{{item.durationText}}" class="mv-duration">{{item.durationText}}</text>
+        </view>
+        <view class="mv-info">
+          <view class="mv-title serif">{{item.title || item.displayName}}</view>
+          <view class="mv-sub">{{item.displayName}}</view>
+          <view wx:if="{{item.goodsNames.length}}" class="mv-goods">
+            <text wx:for="{{item.goodsNames}}" wx:for-item="goodsName" wx:key="*this"
+              class="mv-goods-tag">{{goodsName}}</text>
+          </view>
+          <view class="mv-meta">
+            <text>运营已发布</text>
+            <text wx:if="{{item.publishDate}}"> · {{item.publishDate}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{activeVideo}}" class="mv-player-mask" catchtouchmove="true">
+    <view class="mv-player-card">
+      <view class="mv-player-hd">
+        <text class="mv-player-t">{{activeVideo.title || activeVideo.displayName}}</text>
+        <view class="mv-player-close" bindtap="onCloseVideo">关闭</view>
+      </view>
+      <video class="mv-player" src="{{activeVideo.videoSrc}}"
+        poster="{{activeVideo.posterSrc}}" controls="{{true}}" autoplay="{{true}}"
+        object-fit="contain"></video>
+    </view>
+  </view>
+</view>

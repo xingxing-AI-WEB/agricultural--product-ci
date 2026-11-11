@@ -145,7 +145,7 @@ Page({
           shortTip: s.exchangeEnabled
             ? (maxYuan < minYuan
               ? (gift > 0
-                ? '可换零钱 ' + exchangeable + ' 个，' + gift + ' 个来自每日暖心，可捐赠或公益时长'
+                ? '可换零钱 ' + exchangeable + ' 个，' + gift + ' 个来自每日暖心，只能捐赠'
                 : '当前爱心值不足 ' + minYuan * loveRate + ' 个，攒够就能换零钱啦')
               : '')
             : '换零钱暂未开放',
@@ -238,7 +238,7 @@ Page({
       tip = '单笔最多兑 ' + this.data.maxYuanText + ' 元';
     } else if (loveAmount > this.data.exchangeable) {
       tip = this.data.giftBalance > 0
-        ? '可换零钱只有 ' + this.data.exchangeableText + ' 个，每日暖心的部分可捐赠或公益时长'
+        ? '可换零钱只有 ' + this.data.exchangeableText + ' 个，每日暖心的部分只能捐赠'
         : '爱心值不够，当前 ' + this.data.balanceText;
     }
 
@@ -315,7 +315,7 @@ Page({
             canExchange: !!sum.exchangeEnabled && maxYuan >= self.data.minYuan,
             shortTip: maxYuan < self.data.minYuan
               ? (gift > 0
-                ? '可换零钱 ' + exchangeable + ' 个，' + gift + ' 个来自每日暖心，可捐赠或公益时长'
+                ? '可换零钱 ' + exchangeable + ' 个，' + gift + ' 个来自每日暖心，只能捐赠'
                 : '当前爱心值不足 ' + self.data.minYuan * loveRate + ' 个，攒够就能换零钱啦')
               : '',
           });

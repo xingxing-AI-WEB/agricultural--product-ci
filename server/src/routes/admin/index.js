@@ -19,9 +19,12 @@ module.exports = Object.assign(
   require('./fulfill'),
   require('./commission'),
   require('./shop'),
+  require('./stores'),
+  require('./search'),
   require('./freight'),
   AGENT_ENABLED ? require('./agent') : {},
   require('./finance'),
+  require('./payment'),
   require('./farmer'),
   require('./charity'),
   require('./stats'),
@@ -30,6 +33,7 @@ module.exports = Object.assign(
   require('./settlementSnapshot'),
   require('./love'),
   require('./content'),
+  require('./storyVideos'),
   require('./message'),
   require('./system')
 );

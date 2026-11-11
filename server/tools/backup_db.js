@@ -103,10 +103,16 @@ function prune() {
     try {
       const args = [
         '-h', config.mysql.host, '-P', String(config.mysql.port), '-u', config.mysql.user,
-        config.mysql.password ? '-p' + config.mysql.password : '-p',
         '--single-transaction', '--default-character-set=utf8mb4', '--databases', config.mysql.database,
       ];
-      const sql = execFileSync(dump, args, { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
+      const env = Object.assign({}, process.env);
+      if (config.mysql.password) env.MYSQL_PWD = config.mysql.password;
+      const sql = execFileSync(dump, args, {
+        encoding: 'utf8',
+        maxBuffer: 512 * 1024 * 1024,
+        stdio: ['ignore', 'pipe', 'ignore'],
+        env: env,
+      });
       fs.writeFileSync(file, sql, 'utf8');
     } catch (e) {
       console.log('  mysqldump 调用失败（' + e.message.split('\n')[0] + '），改用 JS 导出');

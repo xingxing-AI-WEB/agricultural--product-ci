@@ -30,6 +30,17 @@ function buildHeader(extra) {
   return header;
 }
 
+function networkMessage(err) {
+  const raw = String((err && err.errMsg) || '');
+  if (/url not in domain list|合法域名/i.test(raw)) {
+    return '接口域名未加入微信合法域名；真机调试请勾选“不校验合法域名”';
+  }
+  if (config.env === 'dev') {
+    return '无法连接开发服务器 ' + config.baseUrl;
+  }
+  return '网络异常，请稍后重试';
+}
+
 /** 真正发出请求：Mock 或 wx.request */
 function dispatch(options) {
   const payload = {
@@ -60,7 +71,7 @@ function dispatch(options) {
         }
       },
       fail: function (err) {
-        reject({ code: -1, message: (err && err.errMsg) || '网络异常，请稍后重试' });
+        reject({ code: -1, message: networkMessage(err), errMsg: err && err.errMsg });
       },
     });
   });
@@ -95,7 +106,8 @@ function request(options) {
       }
       // 登录态失效：静默重登 + 重放一次
       if (String(res.code).indexOf('401') === 0) {
-        if (!opt._retried && reloginHandler) {
+        const isLoginRequest = String(opt.url || '').indexOf('/api/mp/auth/login') === 0;
+        if (!isLoginRequest && !opt._retried && reloginHandler) {
           return reloginHandler().then(function () {
             return request(Object.assign({}, opt, { _retried: true }));
           });

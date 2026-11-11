@@ -431,6 +431,107 @@
  * rpx→px 取整后每行会多出零点几像素被挤成单列（窄屏/异形屏必现）。
  * 这里每行只占 100% - 16rpx，留出余量，任何宽度都不会塌。
  */
+/* 商家版入口 */
+.mine-merchant {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  margin: 24rpx 27rpx 0;
+  padding: 24rpx 26rpx;
+  border-radius: 18rpx;
+  background: linear-gradient(135deg, #FFFDF6 0%, #F8EBCB 100%);
+  border: 1rpx solid #E6D7BC;
+  box-shadow: 0 4rpx 0 rgba(230, 215, 188, 0.5);
+}
+.mine-merchant-ic {
+  width: 72rpx; height: 72rpx; border-radius: 50%;
+  background: #2F5C46;
+  display: flex; align-items: center; justify-content: center;
+  flex: 0 0 auto;
+}
+.mine-merchant-icn { width: 38rpx; height: 38rpx; }
+.mine-merchant-info { flex: 1; min-width: 0; }
+.mine-merchant-t { font-size: 28rpx; font-weight: 700; color: #3B3226; }
+.mine-merchant-d { margin-top: 4rpx; font-size: 20rpx; color: #8C7E68; }
+.mine-merchant-arr { width: 24rpx; height: 24rpx; }
+
+/* 我收藏的店铺（关爱即自动收藏） */
+.mine-follow {
+  margin: 24rpx 27rpx 0;
+  padding: 24rpx 0 22rpx;
+  border-radius: 18rpx;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  box-shadow: 0 4rpx 0 rgba(230, 215, 188, 0.5);
+}
+.mine-follow-hd {
+  padding: 0 24rpx 18rpx;
+}
+.mine-follow-t {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #3B3226;
+}
+.mine-follow-sub {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 20rpx;
+  color: #A79A84;
+}
+.mine-follow-all {
+  padding: 10rpx 0 10rpx 16rpx;
+  font-size: 21rpx;
+  color: #2F5C46;
+}
+.mine-follow-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
+.mine-follow-row {
+  display: flex;
+  gap: 16rpx;
+  padding: 0 24rpx;
+}
+.follow-card {
+  flex: 0 0 200rpx;
+  width: 200rpx;
+}
+.follow-card-img {
+  width: 200rpx;
+  height: 140rpx;
+  border-radius: 12rpx;
+  background: #EFEBDD;
+}
+.follow-card-ph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.follow-card-ph-ic {
+  width: 48rpx;
+  height: 48rpx;
+}
+.follow-card-nm {
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  color: #3B3226;
+}
+.follow-card-meta {
+  margin-top: 4rpx;
+  font-size: 20rpx;
+  color: #8C7E68;
+}
+.follow-card-price {
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  color: #D97838;
+}
+.mine-follow-empty {
+  padding: 16rpx 24rpx 4rpx;
+  font-size: 22rpx;
+  color: #A79A84;
+}
+
 .mine-card {
   display: flex;
   flex-wrap: wrap;
@@ -455,6 +556,30 @@
   box-shadow: 0 4rpx 0 rgba(230, 215, 188, 0.45);
   font-size: 24rpx;
   position: relative;
+}
+
+.mine-row-btn {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  line-height: normal;
+  text-align: left;
+}
+
+.mine-row-btn::after {
+  border: 0;
+}
+
+.mine-contact-note {
+  padding: 12rpx 34rpx 0;
+  font-size: 20rpx;
+  line-height: 1.55;
+  color: #A79A84;
 }
 /* 奇数项时最后一张占满整行，避免右下角留一个半宽孤卡 */
 .mine-row:nth-child(odd):last-child {

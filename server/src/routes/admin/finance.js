@@ -28,14 +28,14 @@ const E = BIZ.enums;
 
 /** biz_type 文案（与 admin/src/config/constants.ts LEDGER_BIZ_TYPE 同源） */
 const BIZ_TYPE_TEXT = {
-  order_in: '收单入账',
-  refund_out: '退款出账',
-  platform_fee: '平台技术服务费',
-  dist_commission: '分销佣金',
-  agent_bonus: '代理返点',
-  shop_settle: '商家结算',
-  withdraw: '提现',
-  adjust: '人工冲正',
+  order_in: '买家付款',
+  refund_out: '退款',
+  platform_fee: '平台服务费',
+  dist_commission: '分享成交奖励',
+  agent_bonus: '区域推广奖励',
+  shop_settle: '店铺结算',
+  withdraw: '历史提现',
+  adjust: '账目更正',
 };
 
 /** 台账行视图（运营视角，补充文案） */
@@ -57,7 +57,7 @@ function ledgerView(d, row) {
     agentName: agent ? agent.name : '',
     userId: Number(row.userId || 0),
     direction: Number(row.direction || 1),
-    directionText: Number(row.direction) === 1 ? '入账' : '出账',
+    directionText: Number(row.direction) === 1 ? '钱增加' : '钱减少',
     amountFen: Number(row.amountFen || 0),
     balanceFen: Number(row.balanceFen || 0),
     reverseOf: Number(row.reverseOf || 0),
@@ -112,8 +112,8 @@ function buildSummary(d, list) {
     lastBalanceFen: lastBalance,
     balanced: balanced,
     balanceCheckText: balanced
-      ? '借贷平衡：Σ(direction × amount) = ' + (lastBalance / 100).toFixed(2) + ' 元'
-      : '借贷不平：Σ = ' + (sumDirection / 100).toFixed(2) + '，末条余额 = ' + (lastBalance / 100).toFixed(2),
+      ? '账目已核对，当前可用余额 ' + (lastBalance / 100).toFixed(2) + ' 元'
+      : '账目待核对：计算余额 ' + (sumDirection / 100).toFixed(2) + ' 元，记录余额 ' + (lastBalance / 100).toFixed(2) + ' 元',
     bizBreakdown: bizBreakdown,
     filteredCount: list.length,
     filteredInFen: filteredIn,
@@ -153,9 +153,21 @@ module.exports = {
       list = filterByPeriod(list, str(q.startDate).trim(), str(q.endDate).trim());
 
       list.sort(function (a, b) { return Number(b.id) - Number(a.id); });
+      var balanceTrend = list.slice().sort(function (a, b) { return Number(a.id) - Number(b.id); })
+        .slice(-20)
+        .map(function (r) {
+          return {
+            id: Number(r.id),
+            balanceFen: Number(r.balanceFen || 0),
+            bizType: r.bizType || '',
+            bizTypeText: BIZ_TYPE_TEXT[r.bizType] || r.bizType || '',
+            createTime: r.createTime || '',
+          };
+        });
       var page = rules.paginate(list, q.pageNum, num(q.pageSize, adminRules.BIZ.PAGE_SIZE));
       page.list = page.list.map(function (r) { return ledgerView(ctx.d, r); });
       page.summary = buildSummary(ctx.d, list);
+      page.balanceTrend = balanceTrend;
       return page;
     },
   },
@@ -253,6 +265,9 @@ module.exports = {
       var ledger = ctx.d.platformLedger || [];
       var original = ledger.filter(function (r) { return Number(r.id) === originalId; })[0];
       if (!original) throw bizError(40020, '原分录不存在');
+      if (original.bizType === E.ledgerBizType.ADJUST || Number(original.reverseOf || 0)) {
+        throw bizError(40930, '冲正分录不能再被冲正；如需追加调整，请基于原始业务分录处理');
+      }
 
       // 避免重复冲正：检查是否已有 reverse_of = originalId 的记录
       var alreadyReversed = ledger.filter(function (r) {
@@ -268,7 +283,7 @@ module.exports = {
       var newDirection = Number(original.direction) === 1 ? E.ledgerDirection.OUT : E.ledgerDirection.IN;
       var amountFen = Number(original.amountFen);
       var newBalance = lastBalance + newDirection * amountFen;
-      var newId = ledger.length + 1;
+      var newId = ledger.reduce(function (m, r) { return Math.max(m, Number(r.id) || 0); }, 0) + 1;
 
       var newRow = {
         id: newId,

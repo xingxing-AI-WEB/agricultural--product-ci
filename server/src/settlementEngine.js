@@ -156,6 +156,10 @@ function settle(d, snap, order, ts) {
   const promoterFen = Number(snap.promoterFen || 0);
   const shop = shopOf(d, snap.shopId);
   const shopName = shop ? shop.name : '门店' + snap.shopId;
+  const payChannel = order.paymentMode === 'wechat'
+    ? (String(config.payment.wechat.mode || 'partner').toLowerCase() === 'direct'
+      ? 'wechat_direct' : 'wechat_partner')
+    : 'mock';
 
   /*
    * 收单行在支付回调时已写过（见 mp.trade.js pay），这里只在缺失时补写：
@@ -189,26 +193,49 @@ function settle(d, snap, order, ts) {
   if (!exists) {
     merchantsOf(d).push({
       settlementNo: settlementNo,
+      orderNo: snap.orderNo,
       shopId: Number(snap.shopId),
       shopName: shopName,
       periodStart: String(ts).slice(0, 10),
       periodEnd: String(ts).slice(0, 10),
       orderCount: 1,
       gmvFen: amountFen,
+      freightFen: Number(snap.freightFen || 0),
       platformFeeFen: platformFen,
       distFeeFen: promoterFen,
       agentFeeFen: 0,
       deductDebtFen: 0,
-      actualFen: supplierFen,
-      payChannel: BIZ.platform.payChannel || 'pending',
+      actualFen: supplierFen + Number(snap.freightFen || 0),
+      payChannel: payChannel,
+      sourceType: 'income',
+      reverseOf: '',
       status: 0,
+      confirmOperatorId: 0,
+      confirmTime: '',
+      payOperatorId: 0,
+      paidTime: '',
       voucherUrl: '',
       remark: '按结算快照自动分账（推广员科目不进现金）',
       operatorId: null,
       settleTime: '',
+      stateHistory: [{
+        status: 0,
+        time: ts,
+        operatorId: 0,
+        operatorName: 'SYSTEM',
+        note: '自动分账生成商家结算单',
+      }],
       createTime: ts,
     });
   }
+
+  /*
+   * 农户收益账单：分账完成即把该单置“已结算”。
+   * 先 ensure 再 mark —— 补算路径（下单时未配置、后来补配置）也能补出账单行。
+   */
+  const farmerIncome = require('./farmerIncome');
+  farmerIncome.ensureForOrder(d, order);
+  farmerIncome.markSettled(d, order.orderNo, String(ts).slice(0, 10));
 
   snap.status = STATUS.SETTLED;
   snap.settleTime = ts;
@@ -243,6 +270,12 @@ function reverse(d, order) {
   const promoterFen = Number(snap.promoterFen || 0);
   const shop = shopOf(d, snap.shopId);
   const shopName = shop ? shop.name : '门店' + snap.shopId;
+  const payment = (d.paymentTransactions || []).filter(function (p) {
+    return String(p.orderNo) === String(snap.orderNo) && p.status === 'paid';
+  })[0];
+  const payChannel = payment && payment.provider === 'wechat'
+    ? (payment.providerMode === 'direct' ? 'wechat_direct' : 'wechat_partner')
+    : 'mock';
 
   const findId = function (bizType) {
     const row = ledgerOf(d).filter(function (r) {
@@ -291,23 +324,39 @@ function reverse(d, order) {
   if (!merchantsOf(d).some(function (m) { return m.settlementNo === revNo; })) {
     merchantsOf(d).push({
       settlementNo: revNo,
+      orderNo: snap.orderNo,
       shopId: Number(snap.shopId),
       shopName: shopName,
       periodStart: String(ts).slice(0, 10),
       periodEnd: String(ts).slice(0, 10),
       orderCount: 0,
       gmvFen: -amountFen,
+      freightFen: -Number(snap.freightFen || 0),
       platformFeeFen: -platformFen,
       distFeeFen: -promoterFen,
       agentFeeFen: 0,
       deductDebtFen: 0,
-      actualFen: -supplierFen,
-      payChannel: BIZ.platform.payChannel || 'pending',
-      status: 0,
+      actualFen: -(supplierFen + Number(snap.freightFen || 0)),
+      payChannel: payChannel,
+      sourceType: 'refund_reverse',
+      reverseOf: 'MS' + snap.orderNo,
+      // 负向回冲不是待打款单，生成即作为已回冲会计分录保留。
+      status: 3,
+      confirmOperatorId: 0,
+      confirmTime: ts,
+      payOperatorId: 0,
+      paidTime: '',
       voucherUrl: '',
       remark: '退款回冲（原结算单 MS' + snap.orderNo + '）',
       operatorId: null,
-      settleTime: '',
+      settleTime: ts,
+      stateHistory: [{
+        status: 3,
+        time: ts,
+        operatorId: 0,
+        operatorName: 'SYSTEM',
+        note: '退款完成，自动生成负数回冲分录',
+      }],
       createTime: ts,
     });
   }
@@ -406,8 +455,26 @@ function merchantView(m) {
     actualFen: m.actualFen,
     actualText: (Number(m.actualFen || 0) / 100).toFixed(2),
     payChannel: m.payChannel || 'pending',
+    payChannelText: ({
+      pending: '待打通',
+      mock: '演示支付',
+      wechat_partner: '微信平台收付通',
+      wechat_direct: '微信直连商户',
+    })[m.payChannel || 'pending'] || String(m.payChannel || ''),
+    sourceType: m.sourceType || (String(m.settlementNo || '').indexOf('MSR') === 0
+      ? 'refund_reverse' : 'income'),
     status: m.status,
+    statusText: ['待确认', '已确认', '已打款', '已结清'][Number(m.status)] || '',
+    orderNo: m.orderNo || '',
+    reverseOf: m.reverseOf || '',
+    confirmOperatorId: Number(m.confirmOperatorId || 0),
+    confirmTime: m.confirmTime || '',
+    payOperatorId: Number(m.payOperatorId || 0),
+    paidTime: m.paidTime || '',
+    voucherUrl: m.voucherUrl || '',
+    settleTime: m.settleTime || '',
     remark: m.remark,
+    stateHistory: m.stateHistory || [],
     createTime: m.createTime,
   };
 }

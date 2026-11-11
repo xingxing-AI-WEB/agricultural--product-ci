@@ -1,0 +1,883 @@
+/**
+ * 小程序商家版（2026-11-06 1105 会议）
+ *
+ * 农户认证通过后可在小程序内切换商家版：上货、上下架、看订单、发货。
+ * 鉴权全部来自登录态（ctx.user），**不接受前端传 farmerId/shopId**；
+ * 数据域复用 merchantScope，越权按“不存在”返回。
+ */
+
+const adminRules = require('../adminRules');
+const merchantScope = require('../merchantScope');
+const farmerProfile = require('../farmerProfile');
+const orderState = require('../orderState');
+const settlementConfig = require('../settlementConfig');
+const goodsSku = require('../goodsSku');
+const productCatalog = require('../productCatalog');
+const farmerQualifications = require('../farmerQualifications');
+const shipping = require('../shipping');
+const merchantSettlement = require('../merchantSettlement');
+const payment = require('../payment');
+const store = require('../store');
+const storyVideos = require('../storyVideos');
+const goodsModeration = require('../goodsModeration');
+const rules = require('../rules');
+const util = require('../util');
+const { bizError } = require('../http');
+
+function bindQualification(d, goodsId, qualificationId) {
+  if (!d.goodsQualificationBindings) d.goodsQualificationBindings = [];
+  const existed = d.goodsQualificationBindings.filter(function (row) {
+    return Number(row.goodsId) === Number(goodsId) &&
+      Number(row.qualificationId) === Number(qualificationId);
+  })[0];
+  if (existed) return existed;
+  const max = d.goodsQualificationBindings.reduce(function (m, row) {
+    return Math.max(m, Number(row.id) || 0);
+  }, 0);
+  if (!d.seq) d.seq = {};
+  d.seq.goodsQualificationBinding = Math.max(Number(d.seq.goodsQualificationBinding || 0), max) + 1;
+  const row = {
+    id: d.seq.goodsQualificationBinding,
+    goodsId: Number(goodsId),
+    qualificationId: Number(qualificationId),
+    sourceType: 'farmer',
+    createTime: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
+  };
+  d.goodsQualificationBindings.push(row);
+  return row;
+}
+
+function currentMerchant(d, userId) {
+  let farmer = farmerProfile.findByUserId(d, userId);
+  // 历史单例兼容：老演示账号认证状态还在 farmerSelf 上
+  if (!farmer && d.farmerSelf && Number(d.farmerSelf.userId) === Number(userId)) {
+    farmer = d.farmerSelf;
+  }
+  if (!farmer) throw bizError(40030, '请先提交农户入驻申请');
+  if (Number(farmer.certStatus) !== 1) {
+    throw bizError(40030, farmer.certStatus === 0
+      ? '认证审核中，通过后即可切换商家版'
+      : '认证未通过，请先完成农户认证');
+  }
+  const shop = farmerProfile.shopOfFarmer(d, farmer.farmerId);
+  if (!shop) throw bizError(40030, '门店尚未开通，请联系平台完成商家开通');
+  // kind=farmer：商品/订单按 farmerId 归属；save 时再显式写 shopId
+  const actor = {
+    // kind 必须显式写：merchantScope.ownsGoods/orderItemsFor 直接读 m.kind，
+    // 只传 roleCodes+farmerId 会让它们落进 platform 分支（越权）。
+    kind: 'farmer',
+    adminId: 0,
+    name: farmer.name || '',
+    roleCodes: [merchantScope.MERCHANT_ROLE],
+    farmerId: Number(farmer.farmerId),
+    shopId: 0,
+  };
+  return { farmer: farmer, shop: shop, actor: actor };
+}
+
+function merchantContext(d, userId) {
+  let farmer = farmerProfile.findByUserId(d, userId);
+  if (!farmer && d.farmerSelf && Number(d.farmerSelf.userId) === Number(userId)) {
+    farmer = d.farmerSelf;
+  }
+  if (!farmer) {
+    return {
+      canSwitch: false,
+      state: 'not_applied',
+      farmerId: 0,
+      name: '',
+      certStatus: -1,
+      reason: '尚未提交助残农户认证',
+    };
+  }
+  const certStatus = Number(farmer.certStatus);
+  if (certStatus === 0) {
+    return {
+      canSwitch: false,
+      state: 'pending',
+      farmerId: Number(farmer.farmerId),
+      name: farmer.name || '',
+      certStatus: certStatus,
+      reason: '认证资料正在审核中，通过后即可切换商家版',
+    };
+  }
+  if (certStatus === 2) {
+    return {
+      canSwitch: false,
+      state: 'rejected',
+      farmerId: Number(farmer.farmerId),
+      name: farmer.name || '',
+      certStatus: certStatus,
+      reason: farmer.rejectReason || '认证未通过，请补充资料后重新提交',
+    };
+  }
+  const shop = farmerProfile.shopOfFarmer(d, farmer.farmerId);
+  if (!shop) {
+    return {
+      canSwitch: false,
+      state: 'shop_missing',
+      farmerId: Number(farmer.farmerId),
+      name: farmer.name || '',
+      certStatus: certStatus,
+      reason: '认证已通过，店铺正在开通，请联系平台',
+    };
+  }
+  return {
+    canSwitch: true,
+    state: 'approved',
+    farmerId: Number(farmer.farmerId),
+    shopId: Number(shop.shopId),
+    name: farmer.name || '',
+    certStatus: certStatus,
+    reason: '',
+  };
+}
+
+function nextGoodsId(d) {
+  const max = (d.goods || []).reduce(function (m, g) { return Math.max(m, Number(g.goodsId) || 0); }, 0);
+  if (!d.seq) d.seq = {};
+  d.seq.goods = Math.max(Number(d.seq.goods || 0), max) + 1;
+  return d.seq.goods;
+}
+
+function goodRow(g) {
+  const meta = goodsModeration.statusMeta(g);
+  return {
+    goodsId: Number(g.goodsId),
+    name: g.name || '',
+    categoryKey: g.categoryKey || '',
+    priceFen: Number(g.price || 0),
+    stock: Number(g.stock || 0),
+    status: meta.status,
+    statusText: meta.statusText,
+    statusTone: meta.tone,
+    offlineReason: g.offlineReason || '',
+    offlineSuggestion: g.offlineSuggestion || '',
+    offlineByName: g.offlineByName || '',
+    offlineTime: g.offlineTime || '',
+    reviewStatus: g.reviewStatus || '',
+    reviewSubmitTime: g.reviewSubmitTime || '',
+    mainImage: g.mainImage || '',
+    goodsType: Number(g.goodsType || 1),
+    licenseUrl: g.licenseUrl || '',
+    soldCount: Number(g.soldCount || 0),
+    updateTime: g.updateTime || '',
+  };
+}
+
+function findOrderForMerchant(d, m, orderNo) {
+  const order = (d.orders || []).filter(function (row) {
+    return String(row.orderNo) === String(orderNo || '');
+  })[0] || null;
+  if (!order || !merchantScope.ownsOrder(m.actor, order)) {
+    throw bizError(40403, '订单不存在');
+  }
+  return order;
+}
+
+function orderViewForMerchant(d, m, order) {
+  const items = merchantScope.orderItemsFor(m.actor, order);
+  const goodsAmountFen = items.reduce(function (sum, item) {
+    return sum + Number(item.price || 0) * Number(item.qty || 0);
+  }, 0);
+  const whole = items.length === (order.items || []).length;
+  return {
+    orderNo: order.orderNo,
+    status: Number(order.status),
+    statusText: rules.fulfillStatusText(order),
+    createTime: order.createTime,
+    createTimeText: util.formatTime(order.createTime, 'YYYY-MM-DD HH:mm'),
+    payTimeText: order.payTime ? util.formatTime(order.payTime, 'YYYY-MM-DD HH:mm') : '',
+    shipTimeText: order.shipTime ? util.formatTime(order.shipTime, 'YYYY-MM-DD HH:mm') : '',
+    receiverName: order.receiverName || '',
+    receiverPhone: order.receiverPhone || '',
+    receiverAddress: order.receiverAddress || '',
+    remark: order.remark || '',
+    goodsAmountFen: goodsAmountFen,
+    orderPayAmountFen: whole ? Number(order.payAmount || goodsAmountFen) : goodsAmountFen,
+    items: items.map(function (item) {
+      return {
+        goodsId: Number(item.goodsId || 0),
+        goodsName: item.goodsName || '',
+        spec: item.spec || '',
+        priceFen: Number(item.price || 0),
+        qty: Number(item.qty || 0),
+        image: item.image || '',
+        farmerId: Number(item.farmerId || 0),
+      };
+    }),
+    express: order.express || null,
+    refund: whole && order.refund ? {
+      refundNo: order.refund.refundNo || '',
+      reason: order.refund.reason || '',
+      desc: order.refund.desc || '',
+      amountFen: Number(order.refund.amount || 0),
+      status: Number(order.refund.status || 0),
+      applyTime: order.refund.applyTime || '',
+      rejectReason: order.refund.rejectReason || '',
+    } : null,
+    canShip: Number(order.status) === 1 && whole && Number(order.fulfillType) === 2,
+    canAuditRefund: Number(order.status) === 5 && whole,
+    needsSplit: !whole,
+    statusLogs: (d.orderStatusLogs || [])
+      .filter(function (log) { return String(log.orderNo) === String(order.orderNo); })
+      .map(function (log) {
+        return {
+          fromStatus: Number(log.fromStatus),
+          toStatus: Number(log.toStatus),
+          time: log.createdAt,
+          remark: log.remark || '',
+        };
+      }),
+  };
+}
+
+function timestampOf(value) {
+  if (!value) return 0;
+  if (typeof value === 'number') return value;
+  const parsed = Date.parse(String(value).replace(/-/g, '/'));
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function todayBounds(nowTs) {
+  const now = new Date(nowTs || Date.now());
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  return { start: start, end: start + 24 * 60 * 60 * 1000 };
+}
+
+function merchantSearch(d, m, keyword) {
+  const key = String(keyword || '').trim().slice(0, 60);
+  const orders = merchantScope.filterOrders(m.actor, (d.orders || []).slice())
+    .sort(function (a, b) { return timestampOf(b.createTime) - timestampOf(a.createTime); });
+  const goods = merchantScope.filterGoods(m.actor, (d.goods || []).slice());
+  const has = function (value) {
+    return String(value || '').toLowerCase().indexOf(key.toLowerCase()) > -1;
+  };
+  const matchedOrders = key ? orders.filter(function (order) {
+    return has(order.orderNo) || has(order.receiverName) || has(order.receiverPhone) ||
+      (order.items || []).some(function (item) { return has(item.goodsName); });
+  }) : [];
+  const matchedGoods = key ? goods.filter(function (item) {
+    return has(item.name) || has(item.goodsId);
+  }) : [];
+  const buyersByKey = {};
+  const matchedBuyers = key ? orders.filter(function (order) {
+    return has(order.receiverName) || has(order.receiverPhone);
+  }).map(function (order) {
+    const buyerKey = Number(order.userId || 0)
+      ? 'u:' + Number(order.userId)
+      : 'p:' + String(order.receiverPhone || order.receiverName || '');
+    if (!buyersByKey[buyerKey]) {
+      buyersByKey[buyerKey] = {
+        buyerKey: buyerKey,
+        nickname: order.receiverName || '买家',
+        phoneMasked: util.maskPhone(order.receiverPhone || ''),
+        orderCount: 0,
+        latestOrderNo: order.orderNo,
+        latestStatusText: rules.fulfillStatusText(order),
+      };
+    }
+    buyersByKey[buyerKey].orderCount += 1;
+    return buyersByKey[buyerKey];
+  }) : [];
+  const buyers = matchedBuyers.filter(function (row, index, list) {
+    return list.findIndex(function (x) { return x.buyerKey === row.buyerKey; }) === index;
+  }).slice(0, 5);
+
+  return {
+    keyword: key,
+    orders: matchedOrders.slice(0, 5).map(function (order) {
+      const items = merchantScope.orderItemsFor(m.actor, order);
+      const amountFen = items.reduce(function (sum, item) {
+        return sum + Number(item.price || 0) * Number(item.qty || 0);
+      }, 0);
+      return {
+        orderNo: order.orderNo,
+        status: Number(order.status),
+        statusText: rules.fulfillStatusText(order),
+        goodsSummary: items.map(function (item) { return item.goodsName; }).join('、'),
+        amountFen: amountFen,
+        receiverName: order.receiverName || '',
+        createTimeText: util.formatTime(order.createTime, 'YYYY-MM-DD HH:mm'),
+      };
+    }),
+    goods: matchedGoods.slice(0, 5).map(goodRow),
+    buyers: buyers,
+    total: matchedOrders.length + matchedGoods.length + buyers.length,
+  };
+}
+
+module.exports = {
+  'GET /api/mp/merchant/context': {
+    auth: 'mp',
+    handle: async function (ctx) {
+      const status = merchantContext(ctx.d, ctx.user.userId);
+      if (!status.canSwitch) return status;
+      const m = currentMerchant(ctx.d, ctx.user.userId);
+      const ownGoods = (ctx.d.goods || []).filter(function (g) {
+        return Number(g.farmerId) === Number(m.farmer.farmerId);
+      });
+      const orders = merchantScope.filterOrders(m.actor, ctx.d.orders || []);
+      const settlement = merchantSettlement.list(ctx.d, {
+        shopId: m.shop ? m.shop.shopId : 0,
+        pageNum: 1,
+        pageSize: 1,
+      });
+      const stockAlerts = ownGoods
+        .filter(function (g) {
+          return Number(g.status) === 1 && Number(g.stock || 0) <= 5;
+        })
+        .sort(function (a, b) { return Number(a.stock || 0) - Number(b.stock || 0); })
+        .map(goodRow);
+      const soldOut = stockAlerts.filter(function (g) { return Number(g.stock || 0) <= 0; });
+      const bounds = todayBounds();
+      const todayOrderCount = orders.filter(function (order) {
+        const paidAt = timestampOf(order.payTime || order.paidAt || 0);
+        return paidAt >= bounds.start && paidAt < bounds.end &&
+          [1, 2, 3, 5, 6].indexOf(Number(order.status)) > -1;
+      }).length;
+      const todayViewCount = typeof store.countMerchantViewsToday === 'function'
+        ? await store.countMerchantViewsToday(
+          m.farmer.farmerId,
+          ownGoods.map(function (g) { return g.goodsId; }),
+          bounds.start,
+          bounds.end
+        )
+        : 0;
+      const unreadMessageCount = (ctx.d.messages || []).filter(function (message) {
+        return Number(message.userId) === Number(ctx.user.userId) && !message.read;
+      }).length;
+      return {
+        canSwitch: true,
+        state: 'approved',
+        reason: '',
+        farmerId: Number(m.farmer.farmerId),
+        shopId: m.shop ? Number(m.shop.shopId) : 0,
+        name: m.farmer.name || '',
+        shopName: m.shop && m.shop.name || m.farmer.name || '',
+        certStatus: 1,
+        shopStatus: m.shop ? Number(m.shop.status) : 0,
+        shopStatusText: m.shop && Number(m.shop.status) === 1 ? '店铺正常营业' : '店铺暂停营业',
+        goodsCount: ownGoods.length,
+        onSaleCount: ownGoods.filter(function (g) { return Number(g.status) === 1; }).length,
+        pendingShipCount: orders.filter(function (o) { return Number(o.status) === 1; }).length,
+        afterSaleCount: orders.filter(function (o) { return Number(o.status) === 5; }).length,
+        settleableAmountFen: Number(settlement.summary && settlement.summary.pendingFen || 0),
+        paidAmountFen: Number(settlement.summary && settlement.summary.paidFen || 0),
+        reversalAmountFen: Number(settlement.summary && settlement.summary.reversalFen || 0),
+        pendingSettlementCount: Number(settlement.summary && settlement.summary.pendingCount || 0),
+        lowStockCount: stockAlerts.length,
+        stockAlertCount: stockAlerts.length,
+        soldOutCount: soldOut.length,
+        lowStock: stockAlerts,
+        todayOrderCount: todayOrderCount,
+        todayViewCount: todayViewCount,
+        unreadMessageCount: unreadMessageCount,
+        orderCount: orders.length,
+      };
+    },
+  },
+
+  'GET /api/mp/merchant/search': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const m = currentMerchant(ctx.d, ctx.user.userId);
+      return merchantSearch(ctx.d, m, ctx.q.keyword);
+    },
+  },
+
+  'GET /api/mp/merchant/videos': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const m = currentMerchant(ctx.d, ctx.user.userId);
+      const now = Date.now();
+      const list = storyVideos.rowsOf(ctx.d)
+        .filter(function (row) {
+          return Number(row.farmerId) === Number(m.farmer.farmerId) &&
+            row.status === storyVideos.STATUS.READY &&
+            !!row.enabled &&
+            !!row.videoUrl &&
+            (!row.publishTime || Number(row.publishTime) <= now);
+        })
+        .sort(function (a, b) {
+          return timestampOf(b.publishTime || b.createTime || 0) -
+            timestampOf(a.publishTime || a.createTime || 0);
+        })
+        .map(function (row) { return storyVideos.view(ctx.d, row); });
+      return { list: list, total: list.length, readOnly: true };
+    },
+  },
+
+  'GET /api/mp/merchant/goods/list': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const m = currentMerchant(ctx.d, ctx.user.userId);
+      let list = merchantScope.filterGoods(m.actor, (ctx.d.goods || []).slice());
+      if (ctx.q.status !== undefined && ctx.q.status !== '' && ctx.q.status !== 'all') {
+        list = list.filter(function (g) { return Number(g.status) === Number(ctx.q.status); });
+      }
+      if (ctx.q.stock === 'alert') {
+        list = list.filter(function (g) {
+          return Number(g.status) === 1 && Number(g.stock || 0) <= 5;
+        });
+        list.sort(function (a, b) { return Number(a.stock || 0) - Number(b.stock || 0); });
+      } else {
+        list.sort(function (a, b) { return Number(b.goodsId) - Number(a.goodsId); });
+      }
+      const page = rules.paginate(list.map(goodRow), ctx.q.pageNum, ctx.q.pageSize);
+      return page;
+    },
+  },
+
+  'GET /api/mp/merchant/goods/detail': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const m = currentMerchant(ctx.d, ctx.user.userId);
+      const g = (ctx.d.goods || []).filter(function (x) {
+        return Number(x.goodsId) === Number(ctx.q.goodsId);
+      })[0];
+      merchantScope.assertOwnsGoods(m.actor, g, bizError);
+      return Object.assign(goodRow(g), {
+        images: g.images || [],
+        description: g.desc || '',
+        specs: g.specs || [],
+        skus: (g.skus || []).map(function (s) {
+          return { skuId: s.skuId, spec: s.specName, priceFen: s.price, stock: s.stock };
+        }),
+        licenseType: g.licenseType || '',
+        licenseIssuer: g.licenseIssuer || '',
+        videoUrl: g.videoUrl || '',
+        videoPoster: g.videoPoster || '',
+      });
+    },
+  },
+
+  'GET /api/mp/merchant/goods/options': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const cfg = settlementConfig.effective(ctx.d, {}).config;
+      return {
+        categories: productCatalog.CATEGORIES,
+        goodsTypes: productCatalog.NATURES,
+        licenseTypes: productCatalog.licenseTypes(),
+        categoriesByNature: productCatalog.NATURES.reduce(function (out, nature) {
+          out[nature.code] = productCatalog.categoriesFor(nature.code);
+          return out;
+        }, {}),
+        allowProcessedFood: Number(cfg.allowProcessedFood) === 1,
+      };
+    },
+  },
+
+  'GET /api/mp/merchant/goods/qualification-context': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const m = currentMerchant(ctx.d, ctx.user.userId);
+      const categoryKey = productCatalog.normalizeCategoryKey(ctx.q.categoryKey);
+      const check = productCatalog.assertCategoryForNature(categoryKey, 2);
+      if (!check.ok) throw bizError(40030, check.message);
+      farmerQualifications.syncFromFarmerMaterials(ctx.d, m.farmer);
+      const resolved = farmerQualifications.resolve(ctx.d, m.farmer.farmerId, categoryKey);
+      if (resolved.reusable) {
+        const first = resolved.qualifications[0];
+        return Object.assign({}, resolved, {
+          farmerQualificationId: first.qualificationId,
+          typeCode: first.typeCode,
+          typeLabel: first.typeLabel,
+          status: first.status,
+          validTo: first.validTo,
+          certificateNo: first.certificateNo,
+        });
+      }
+      return resolved;
+    },
+  },
+
+  'POST /api/mp/merchant/goods/save': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const m = currentMerchant(ctx.d, ctx.user.userId);
+      const p = ctx.q || {};
+      const id = Number(p.id || 0);
+      const name = String(p.name || '').trim();
+      if (!name) throw bizError(40030, '请填写商品名称');
+      const priceFen = Math.max(0, Math.round(Number(p.priceFen || 0)));
+      if (!(priceFen > 0)) throw bizError(40030, '请填写商品价格');
+      const stock = Math.max(0, Math.round(Number(p.stock || 0)));
+      const specs = Array.isArray(p.specs) && p.specs.length ? p.specs : ['默认'];
+
+      const cfg = settlementConfig.effective(ctx.d, {}).config;
+      const goodsType = Math.max(1, Math.min(3, Number(p.goodsType || 1)));
+      const categoryKey = productCatalog.normalizeCategoryKey(p.categoryKey);
+      const categoryCheck = productCatalog.assertCategoryForNature(categoryKey, goodsType);
+      if (!categoryCheck.ok) throw bizError(40030, categoryCheck.message);
+      const licenseType = String(p.licenseType || '').trim();
+      const licenseUrl = String(p.licenseUrl || '').slice(0, 512);
+      if (goodsType === 2 && Number(cfg.allowProcessedFood) !== 1) {
+        throw bizError(40030, '加工食品暂未开放，当前只支持生鲜/初级农产品与工艺品');
+      }
+      let qualification = null;
+      if (goodsType === 2) {
+        farmerQualifications.syncFromFarmerMaterials(ctx.d, m.farmer);
+        const policy = productCatalog.qualificationPolicy(categoryKey);
+        const valid = farmerQualifications.listValid(ctx.d, m.farmer.farmerId, policy.acceptedTypes);
+        const requestedId = Number(p.farmerQualificationId || 0);
+        qualification = requestedId ? valid.filter(function (row) {
+          return Number(row.qualificationId) === requestedId;
+        })[0] : valid[0];
+        if (!qualification) {
+          if (!licenseUrl) throw bizError(40030, '该农户没有可复用资质，请上传食品加工资质');
+          if (!productCatalog.isAcceptedQualificationType(licenseType)) {
+            throw bizError(40030, '资质类型不符合加工食品要求');
+          }
+          qualification = farmerQualifications.create(ctx.d, {
+            farmerId: m.farmer.farmerId,
+            typeCode: licenseType,
+            certificateNo: String(p.qualificationNo || ''),
+            issuer: String(p.licenseIssuer || ''),
+            validTo: String(p.qualificationValidTo || ''),
+            fileName: '商家版商品资质',
+            fileUrl: licenseUrl,
+            source: 'goods',
+          }, { status: farmerQualifications.STATUS.PENDING });
+        }
+      }
+
+      const images = (Array.isArray(p.images) ? p.images : [])
+        .map(function (u) { return String(u || '').trim(); })
+        .filter(Boolean).slice(0, 6);
+      const image = String(p.image || '').trim() || images[0] || '';
+
+      let g;
+      let needsResubmit = false;
+      if (id) {
+        g = (ctx.d.goods || []).filter(function (x) { return Number(x.goodsId) === id; })[0];
+        merchantScope.assertOwnsGoods(m.actor, g, bizError);
+        needsResubmit = Number(g.status) === goodsModeration.STATUS.PLATFORM_OFF ||
+          String(g.reviewStatus || '') === 'pending';
+        g.name = name.slice(0, 60);
+        g.categoryKey = categoryKey;
+        g.categoryId = g.categoryKey;
+        g.price = priceFen;
+        g.stock = stock;
+        g.weightG = Math.max(0, Number(p.weightG || g.weightG || 0));
+        g.isHandmade = goodsType === 3 ? 1 : 0;
+        g.isCharity = 0;
+        g.tags = goodsType === 3 ? ['手作工艺', '产地直发'] : ['产地直发'];
+        g.goodsType = goodsType;
+        g.licenseType = qualification ? qualification.typeCode : '';
+        g.licenseUrl = qualification ? qualification.fileUrl : '';
+        g.licenseIssuer = qualification ? qualification.issuer : '';
+        g.videoUrl = String(p.videoUrl || g.videoUrl || '').slice(0, 512);
+        g.videoPoster = String(p.videoPoster || g.videoPoster || '').slice(0, 512);
+        if (image) { g.mainImage = image; g.images = images.length ? images : [image]; }
+        if (p.description !== undefined) g.desc = String(p.description || '').slice(0, 500);
+        if (qualification) bindQualification(ctx.d, g.goodsId, qualification.qualificationId);
+        goodsSku.rebuild(g, specs, priceFen, stock, p.skus, ctx.d.skus || []);
+        goodsSku.sync(ctx.d, g);
+      } else {
+        const newId = nextGoodsId(ctx.d);
+        g = {
+          goodsId: newId,
+          name: name.slice(0, 60),
+          categoryId: categoryKey,
+          categoryKey: categoryKey,
+          farmerId: Number(m.farmer.farmerId),
+          farmerName: m.farmer.name || '',
+          farmerRegion: m.farmer.regionFull || '',
+          shopId: m.shop ? Number(m.shop.shopId) : 0,
+          price: priceFen,
+          originPrice: priceFen,
+          stock: stock,
+          weightG: Math.max(0, Number(p.weightG || 0)),
+          mainImage: image,
+          images: images.length ? images : (image ? [image] : []),
+          goodsType: goodsType,
+          licenseType: qualification ? qualification.typeCode : '',
+          licenseUrl: qualification ? qualification.fileUrl : '',
+          licenseIssuer: qualification ? qualification.issuer : '',
+          videoUrl: String(p.videoUrl || '').slice(0, 512),
+          videoPoster: String(p.videoPoster || '').slice(0, 512),
+          isHandmade: goodsType === 3 ? 1 : 0,
+          isCharity: 0,
+          tags: goodsType === 3 ? ['手作工艺', '产地直发'] : ['产地直发'],
+          soldCount: 0,
+          soldText: '月销0',
+          status: 0,
+          sort: 100 - newId,
+          services: ['全国快递', '坏果包赔'],
+          desc: String(p.description || '').slice(0, 500),
+          specs: [],
+          skus: [],
+          createTime: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
+          updateTime: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
+        };
+        if (!g.mainImage) g.mainImage = adminRules.placeholder(g.name.slice(0, 4), '#3E8E5F');
+        if (!g.images.length) g.images = [g.mainImage];
+        goodsSku.rebuild(g, specs, priceFen, stock, p.skus, ctx.d.skus || []);
+        goodsSku.sync(ctx.d, g);
+        if (!ctx.d.goods) ctx.d.goods = [];
+        ctx.d.goods.push(g);
+        if (qualification) bindQualification(ctx.d, g.goodsId, qualification.qualificationId);
+      }
+      if (needsResubmit) {
+        const nowText = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+        g.status = goodsModeration.STATUS.OFF;
+        g.reviewStatus = 'pending';
+        g.reviewSubmitTime = nowText;
+        adminRules.pushAdminMessage(
+          ctx.d,
+          'goods',
+          '商家商品重新提审',
+          '商家已修改「' + g.name + '」，请复核后决定是否重新上架。',
+          '/goods'
+        );
+      }
+      if (!g.updateTime) g.updateTime = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+      ctx.save();
+      return goodRow(g);
+    },
+  },
+
+  'POST /api/mp/merchant/goods/status': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const m = currentMerchant(ctx.d, ctx.user.userId);
+      const g = (ctx.d.goods || []).filter(function (x) {
+        return Number(x.goodsId) === Number(ctx.q.goodsId);
+      })[0];
+      merchantScope.assertOwnsGoods(m.actor, g, bizError);
+      const status = Number(ctx.q.status) === 1 ? 1 : 0;
+      if (status === 1) {
+        if (Number(g.status) === goodsModeration.STATUS.PLATFORM_OFF) {
+          throw bizError(40030, '商品已被平台下架，请修改并重新提审');
+        }
+        if (String(g.reviewStatus || '') === 'pending') {
+          throw bizError(40030, '商品正在等待平台复核，暂不能直接上架');
+        }
+        if (Number(g.stock) <= 0) throw bizError(40030, '库存为 0，不能上架');
+        if (!farmerQualifications.hasEffectiveForGoods(ctx.d, g)) {
+          throw bizError(40030, '加工食品缺少有效资质，审核通过后才能上架');
+        }
+      }
+      g.status = status;
+      if (status === 0) g.reviewStatus = '';
+      g.updateTime = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+      ctx.save();
+      return goodRow(g);
+    },
+  },
+
+  'GET /api/mp/merchant/order/list': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const m = currentMerchant(ctx.d, ctx.user.userId);
+      let list = merchantScope.filterOrders(m.actor, (ctx.d.orders || []).slice());
+      if (ctx.q.status !== undefined && ctx.q.status !== '' && ctx.q.status !== 'all') {
+        list = list.filter(function (o) { return Number(o.status) === Number(ctx.q.status); });
+      }
+      list.sort(function (a, b) { return Number(b.createTime) - Number(a.createTime); });
+      const page = rules.paginate(list, ctx.q.pageNum, ctx.q.pageSize);
+      page.list = page.list.map(function (o) {
+        const items = merchantScope.orderItemsFor(m.actor, o);
+        return {
+          orderNo: o.orderNo,
+          status: Number(o.status),
+          statusText: rules.fulfillStatusText(o),
+          payAmount: Number(items.reduce(function (s, it) { return s + it.price * it.qty; }, 0)),
+          canShip: items.length === (o.items || []).length && Number(o.status) === 1,
+          canAuditRefund: items.length === (o.items || []).length && Number(o.status) === 5,
+          needsSplit: items.length !== (o.items || []).length,
+          createTime: o.createTime,
+          createTimeText: util.formatTime(o.createTime, 'YYYY-MM-DD HH:mm'),
+          receiverName: o.receiverName || '',
+          receiverPhone: o.receiverPhone || '',
+          receiverAddress: o.receiverAddress || '',
+          express: o.express || null,
+          items: items.map(function (it) {
+            return {
+              goodsId: it.goodsId, goodsName: it.goodsName, spec: it.spec,
+              price: it.price, qty: it.qty, image: it.image,
+            };
+          }),
+        };
+      });
+      return page;
+    },
+  },
+
+  'GET /api/mp/merchant/order/detail': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const m = currentMerchant(ctx.d, ctx.user.userId);
+      const order = findOrderForMerchant(ctx.d, m, ctx.q.orderNo);
+      return orderViewForMerchant(ctx.d, m, order);
+    },
+  },
+
+  'POST /api/mp/merchant/order/accept': {
+    auth: 'mp',
+    handle: async function (ctx) {
+      const m = currentMerchant(ctx.d, ctx.user.userId);
+      const o = (ctx.d.orders || []).filter(function (x) {
+        return String(x.orderNo) === String(ctx.q.orderNo);
+      })[0];
+      if (!o) throw bizError(40403, '订单不存在');
+      if (!merchantScope.ownsOrder(m.actor, o)) throw bizError(40403, '订单不存在');
+      if (merchantScope.orderItemsFor(m.actor, o).length !== (o.items || []).length) {
+        throw bizError(40006, '该订单包含其他商家的商品，不能整单发货，请联系平台拆分');
+      }
+      await shipping.ship({ d: ctx.d }, o, {
+        expressCompany: ctx.q.expressCompany,
+        expressNo: ctx.q.expressNo,
+        triggerEnd: 'MERCHANT',
+        operatorId: 0,
+      });
+      ctx.save();
+      return { orderNo: o.orderNo, status: o.status, statusText: rules.fulfillStatusText(o), express: o.express };
+    },
+  },
+
+  'POST /api/mp/merchant/refund/approve': {
+    auth: 'mp',
+    handle: async function (ctx) {
+      const m = currentMerchant(ctx.d, ctx.user.userId);
+      const order = findOrderForMerchant(ctx.d, m, ctx.q.orderNo);
+      if (Number(order.status) !== orderState.STATUS.AFTER_SALE) {
+        throw bizError(40904, '订单当前不在售后处理中，请刷新');
+      }
+      if (merchantScope.orderItemsFor(m.actor, order).length !== (order.items || []).length) {
+        throw bizError(40932, '该订单包含其他商家的商品，不能由单一商家审核退款');
+      }
+      const actor = {
+        adminId: 0,
+        id: 0,
+        name: m.farmer.name || '',
+        adminName: m.farmer.name || '',
+        roleCodes: [merchantScope.MERCHANT_ROLE],
+      };
+      await payment.approveAndProcessRefund(ctx, actor, order, {
+        triggerEnd: 'MERCHANT',
+        auditNote: '商家审核通过，发起原路退款',
+      });
+      ctx.save();
+      return orderViewForMerchant(ctx.d, m, order);
+    },
+  },
+
+  'POST /api/mp/merchant/refund/reject': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const m = currentMerchant(ctx.d, ctx.user.userId);
+      const order = findOrderForMerchant(ctx.d, m, ctx.q.orderNo);
+      const reason = String(ctx.q.reason || '').trim();
+      if (!reason) throw bizError(40002, '请填写驳回原因');
+      if (merchantScope.orderItemsFor(m.actor, order).length !== (order.items || []).length) {
+        throw bizError(40932, '该订单包含其他商家的商品，不能由单一商家审核退款');
+      }
+      const actor = {
+        adminId: 0,
+        id: 0,
+        name: m.farmer.name || '',
+        adminName: m.farmer.name || '',
+      };
+      payment.rejectRefund(ctx, actor, order, reason, {
+        triggerEnd: 'MERCHANT',
+        remark: '商家驳回售后申请：' + reason.slice(0, 80),
+      });
+      ctx.save();
+      return orderViewForMerchant(ctx.d, m, order);
+    },
+  },
+
+  'GET /api/mp/merchant/settlement/summary': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const m = currentMerchant(ctx.d, ctx.user.userId);
+      const page = merchantSettlement.list(ctx.d, {
+        shopId: Number(m.shop.shopId),
+        pageNum: 1,
+        pageSize: 10,
+      });
+      return {
+        pendingCount: Number(page.summary.pendingCount || 0),
+        pendingAmountFen: Number(page.summary.pendingFen || 0),
+        paidCount: Number(page.summary.paidCount || 0),
+        paidAmountFen: Number(page.summary.paidFen || 0),
+        reversalAmountFen: Number(page.summary.reversalFen || 0),
+        list: (page.list || []).map(function (row) {
+          return {
+            settlementNo: row.settlementNo,
+            orderNo: row.orderNo,
+            status: Number(row.status),
+            statusText: row.statusText,
+            actualFen: Number(row.actualFen || 0),
+            sourceType: row.sourceType,
+            sourceTypeText: row.sourceTypeText,
+            createTime: row.createTime || '',
+            paidTime: row.paidTime || '',
+          };
+        }),
+      };
+    },
+  },
+
+  'GET /api/mp/merchant/shop': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const m = currentMerchant(ctx.d, ctx.user.userId);
+      return {
+        shopId: Number(m.shop.shopId),
+        farmerId: Number(m.farmer && m.farmer.farmerId || 0),
+        name: m.shop.name || '',
+        logo: m.shop.logo || '',
+        intro: m.shop.intro || '',
+        phone: m.shop.phone || '',
+        address: m.shop.address || '',
+        businessHours: m.shop.businessHours || '',
+        deliveryEnabled: Number(m.shop.deliveryEnabled || 0) === 1,
+        status: Number(m.shop.status || 0),
+        statusText: Number(m.shop.status) === 1 ? '营业中' : '暂停营业',
+      };
+    },
+  },
+
+  'POST /api/mp/merchant/shop/save': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const m = currentMerchant(ctx.d, ctx.user.userId);
+      const shop = m.shop;
+      const name = String(ctx.q.name !== undefined ? ctx.q.name : shop.name || '').trim();
+      if (!name) throw bizError(40002, '请填写店铺名称');
+      if (name.length > 60) throw bizError(40002, '店铺名称不能超过 60 个字');
+      const phone = String(ctx.q.phone !== undefined ? ctx.q.phone : shop.phone || '').trim();
+      const address = String(ctx.q.address !== undefined ? ctx.q.address : shop.address || '').trim();
+      const businessHours = String(
+        ctx.q.businessHours !== undefined ? ctx.q.businessHours : shop.businessHours || ''
+      ).trim();
+      shop.name = name;
+      shop.phone = phone.slice(0, 32);
+      shop.address = address.slice(0, 255);
+      shop.businessHours = businessHours.slice(0, 64);
+      if (ctx.q.intro !== undefined) shop.intro = String(ctx.q.intro || '').slice(0, 200);
+      if (ctx.q.logo !== undefined) shop.logo = String(ctx.q.logo || '').slice(0, 512);
+      if (ctx.q.deliveryEnabled !== undefined) {
+        shop.deliveryEnabled = ctx.q.deliveryEnabled === true ||
+          Number(ctx.q.deliveryEnabled) === 1 ? 1 : 0;
+      }
+      shop.updateTime = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+      ctx.save();
+      return {
+        shopId: Number(shop.shopId),
+        farmerId: Number(m.farmer && m.farmer.farmerId || 0),
+        name: shop.name,
+        logo: shop.logo || '',
+        intro: shop.intro || '',
+        phone: shop.phone,
+        address: shop.address,
+        businessHours: shop.businessHours,
+        deliveryEnabled: Number(shop.deliveryEnabled || 0) === 1,
+      };
+    },
+  },
+};

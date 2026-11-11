@@ -10,11 +10,11 @@
   <view class="deco">
     <view class="grain"></view>
     <image class="mountains" src="/assets/images/launch-mountains.png" mode="widthFix" />
-    <view class="tape tape-l"></view>
-    <view class="tape tape-r"></view>
+    <view class="tape tape-l" style="top:{{tapeTopPx}}px"></view>
+    <view class="tape tape-r" style="top:{{tapeTopPx}}px"></view>
   </view>
 
-  <view class="stack">
+  <view class="stack" style="padding-top:{{stackTopPx}}px">
     <!-- 品牌落款：小 logo + 印章名 -->
     <view class="brand anim-1">
       <view class="logo-wrap">
@@ -24,10 +24,18 @@
       <view class="brand-sub">助残增收 · 农货直供 · 乡村振兴</view>
     </view>
 
-    <!-- 主张：一起做公益 -->
+    <!-- 主张：一起做公益（1105 会议：五个字改竖排） -->
     <view class="hero anim-2">
-      <view class="hero-t serif">一起做公益</view>
-      <view class="hero-underline"></view>
+      <!-- 视觉上逐字竖排；保留一句无障碍/静态检查可见的完整文案 -->
+      <text class="hero-a11y">一起做公益</text>
+      <view class="hero-v">
+        <text class="hero-char serif">一</text>
+        <text class="hero-char serif">起</text>
+        <text class="hero-char serif">做</text>
+        <text class="hero-char serif">公</text>
+        <text class="hero-char serif">益</text>
+      </view>
+      <view class="hero-rule"></view>
       <view class="hero-d">一个人的善意很小，一群人的善意能改一块田</view>
     </view>
 

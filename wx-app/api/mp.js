@@ -9,8 +9,8 @@ const http = require('../utils/request');
 module.exports = {
   /* ---------------- 首页 ---------------- */
   /** 故事流（原型 v2 首页）：一次拿全量，前端本地轮换 */
-  getStoryFeed: function () {
-    return http.get('/api/mp/story/feed');
+  getStoryFeed: function (params) {
+    return http.get('/api/mp/story/feed', params);
   },
 
   /* ---------------- 关爱他一下 ---------------- */
@@ -104,6 +104,10 @@ module.exports = {
   payOrder: function (data) {
     return http.post('/api/mp/order/pay', data);
   },
+  /** 真实支付：服务端下单并签名，返回 wx.requestPayment 所需的一次性参数 */
+  preparePayment: function (data) {
+    return http.post('/api/mp/order/payment/prepare', data);
+  },
   /** 跨店拆单：groups=[{shopId, fulfillType, items, addressId}] */
   createOrderBatch: function (data) {
     return http.post('/api/mp/order/batch-create', data);
@@ -176,21 +180,82 @@ module.exports = {
   getFarmerIncome: function (params) {
     return http.get('/api/mp/farmer/income', params);
   },
+  /** 我收藏的店铺（关爱即自动收藏，数据源 follows） */
+  getFollowing: function (params) {
+    return http.get('/api/mp/farmer/following', params, { silent: true });
+  },
+  getRecentStoreViews: function (params) {
+    return http.get('/api/mp/farmer/recent-views', params, { silent: true });
+  },
   /** 认证材料访问记录（合规留痕，只读，分页） */
   getFarmerMaterialLogs: function (params) {
     return http.get('/api/mp/farmer/material-log', params);
   },
 
-  /* ---------------- 曝光位售卖（农户购买故事流推荐位） ---------------- */
-  /** 档期位置与天/周/月价格 */
-  getExposureSlots: function () {
-    return http.get('/api/mp/exposure/slots');
+  /* ---------------- 小程序商家版（认证通过后切换） ---------------- */
+  getMerchantContext: function () {
+    // 普通用户没有农户档案时会 40030，这是预期分支，不弹全局错误
+    return http.get('/api/mp/merchant/context', {}, { silent: true });
+  },
+  searchMerchant: function (keyword) {
+    return http.get('/api/mp/merchant/search', { keyword: keyword });
+  },
+  getMerchantVideos: function () {
+    return http.get('/api/mp/merchant/videos');
+  },
+  getMerchantGoods: function (params) {
+    return http.get('/api/mp/merchant/goods/list', params);
+  },
+  getMerchantGoodsDetail: function (goodsId) {
+    return http.get('/api/mp/merchant/goods/detail', { goodsId: goodsId });
+  },
+  getMerchantGoodsOptions: function () {
+    return http.get('/api/mp/merchant/goods/options');
+  },
+  getMerchantQualificationContext: function (params) {
+    return http.get('/api/mp/merchant/goods/qualification-context', params);
+  },
+  saveMerchantGoods: function (data) {
+    return http.post('/api/mp/merchant/goods/save', data);
+  },
+  setMerchantGoodsStatus: function (goodsId, status) {
+    return http.post('/api/mp/merchant/goods/status', { goodsId: goodsId, status: status });
+  },
+  getMerchantOrders: function (params) {
+    return http.get('/api/mp/merchant/order/list', params);
+  },
+  acceptMerchantOrder: function (data) {
+    return http.post('/api/mp/merchant/order/accept', data);
+  },
+  getMerchantOrderDetail: function (orderNo) {
+    return http.get('/api/mp/merchant/order/detail', { orderNo: orderNo });
+  },
+  approveMerchantRefund: function (orderNo) {
+    return http.post('/api/mp/merchant/refund/approve', { orderNo: orderNo });
+  },
+  rejectMerchantRefund: function (orderNo, reason) {
+    return http.post('/api/mp/merchant/refund/reject', { orderNo: orderNo, reason: reason });
+  },
+  getMerchantSettlementSummary: function () {
+    return http.get('/api/mp/merchant/settlement/summary');
+  },
+  getMerchantShop: function () {
+    return http.get('/api/mp/merchant/shop');
+  },
+  saveMerchantShop: function (data) {
+    return http.post('/api/mp/merchant/shop/save', data);
+  },
+
+  /* ---------------- 视频加热（提升该商家全部视频权重） ---------------- */
+  /** 周期与价格 */
+  getExposurePlans: function () {
+    return http.get('/api/mp/exposure/plans');
   },
   /** 我的商品（选素材用） */
   getFarmerGoods: function () {
     return http.get('/api/mp/farmer/goods');
   },
-  /** 我的曝光订单 */
+  /** 我的视频加热订单 */
   getExposureOrders: function () {
     return http.get('/api/mp/exposure/orders');
   },
@@ -280,6 +345,15 @@ module.exports = {
   getLoveProject: function () {
     return http.get('/api/mp/love/project', {}, { silent: true });
   },
+  getLoveProjects: function (params) {
+    return http.get('/api/mp/love/projects', params || {}, { silent: true });
+  },
+  getRecommendedLoveProject: function () {
+    return http.get('/api/mp/love/projects/recommended', {}, { silent: true });
+  },
+  getLoveProjectDetail: function (projectId) {
+    return http.get('/api/mp/love/projects/detail', { projectId: projectId }, { silent: true });
+  },
   /**
    * 申请兑换公益时长（F 批次）
    * @param {{amount:number}} data amount 为爱心值个数，**须命中档位**（summary.durationTiers）
@@ -304,11 +378,11 @@ module.exports = {
   },
   /* ---------------- E 批次 内容与荣誉 ---------------- */
   /**
-   * 曝光卡点击上报（跳转前打点，运营端看转化漏斗）。
+   * 视频点击上报（跳转商品前打点，运营端看转化漏斗）。
    * 服务端对不存在的 id 也返回 ok —— 打点失败不拦跳转，这里同样不做强提示。
    */
-  reportExposureClick: function (exposureId) {
-    return http.post('/api/mp/exposure/click', { id: exposureId }, { silent: true });
+  reportStoryClick: function (storyVideoId) {
+    return http.post('/api/mp/story/click', { storyVideoId: storyVideoId }, { silent: true });
   },
   /**
    * 提交供货/入驻线索（招商表单）。

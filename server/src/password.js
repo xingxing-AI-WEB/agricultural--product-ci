@@ -8,6 +8,9 @@
  */
 
 const crypto = require('crypto');
+const { promisify } = require('util');
+
+const scryptAsync = promisify(crypto.scrypt);
 
 const N = 16384;      // CPU/内存代价
 const R = 8;
@@ -19,6 +22,12 @@ function hash(plain) {
   const salt = crypto.randomBytes(16);
   const key = crypto.scryptSync(String(plain), salt, KEYLEN, { N: N, r: R, p: P });
   return ['scrypt', N, R, P, salt.toString('base64'), key.toString('base64')].join('$');
+}
+
+async function hashAsync(plain) {
+  const salt = crypto.randomBytes(16);
+  const key = await scryptAsync(String(plain), salt, KEYLEN, { N: N, r: R, p: P });
+  return ['scrypt', N, R, P, salt.toString('base64'), Buffer.from(key).toString('base64')].join('$');
 }
 
 /** 进程内缓存（种子数据每次 buildSeed 都会算哈希，缓存避免重复开销） */
@@ -57,6 +66,27 @@ function verify(plain, stored) {
   return crypto.timingSafeEqual(key, expected);
 }
 
+async function verifyAsync(plain, stored) {
+  if (!stored) return false;
+  if (!isHashed(stored)) {
+    return String(stored) === String(plain);
+  }
+  const parts = String(stored).split('$');
+  if (parts.length !== 6) return false;
+  const n = parseInt(parts[1], 10);
+  const r = parseInt(parts[2], 10);
+  const p = parseInt(parts[3], 10);
+  const salt = Buffer.from(parts[4], 'base64');
+  const expected = Buffer.from(parts[5], 'base64');
+  try {
+    const key = Buffer.from(await scryptAsync(String(plain), salt, expected.length, { N: n, r: r, p: p }));
+    if (key.length !== expected.length) return false;
+    return crypto.timingSafeEqual(key, expected);
+  } catch (e) {
+    return false;
+  }
+}
+
 /** 是否需要升级存储形态（明文 → 哈希） */
 function needsUpgrade(stored) {
   return !isHashed(stored);
@@ -73,4 +103,7 @@ function checkPolicy(plain) {
   return { ok: true, message: '' };
 }
 
-module.exports = { hash, hashCached, verify, isHashed, needsUpgrade, checkPolicy, SCRYPT: { N: N, r: R, p: P } };
+module.exports = {
+  hash, hashAsync, hashCached, verify, verifyAsync, isHashed, needsUpgrade, checkPolicy,
+  SCRYPT: { N: N, r: R, p: P },
+};

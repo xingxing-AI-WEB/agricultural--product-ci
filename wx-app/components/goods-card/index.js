@@ -1,12 +1,14 @@
 const money = require('../../utils/money');
 
-/** 首页 / 列表商品卡（gcard）：1:1 主图 + 左上角角标 + 2 行截断名称 + 价格 + 圆形加购 */
+/** 首页 / 列表商品卡（gcard）：1:1 主图 + 左上角角标 + 2 行截断名称 + 价格。 */
 Component({
   options: { styleIsolation: 'apply-shared' },
 
   properties: {
     goods: { type: Object, value: {} },
     from: { type: String, value: 'home_rec' },
+    /** v2 全站无购物车，默认不显示加购按钮。 */
+    showAdd: { type: Boolean, value: false },
   },
 
   data: {

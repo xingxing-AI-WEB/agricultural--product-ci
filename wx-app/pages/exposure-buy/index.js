@@ -1,35 +1,27 @@
 /**
- * 曝光位推广（农户购买故事流推荐位）
- *
- * 口径：已认证农户 → 选位置/周期/日期/商品 → 下单 → 支付（演示）→ 运营审核 → 上刊
- * 展示必须带「推广」标；同一位置同一时段只卖一单，后端校验冲突。
+ * 视频加热：爱心值兑换后提升商家全部视频权重。
+ * 不再选择图片推荐位、素材或商品，也不再做二次素材审核。
  */
 
 const api = require('../../api/mp');
 const track = require('../../utils/track');
-
-const CYCLES = [
-  { key: 'day', name: '1 天' },
-  { key: 'week', name: '7 天' },
-  { key: 'month', name: '30 天' },
-];
 
 function pad(n) {
   return n < 10 ? '0' + n : String(n);
 }
 
 function dateLabel(d, i) {
-  const m = pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-  if (i === 0) return '今天 ' + m;
-  if (i === 1) return '明天 ' + m;
+  const monthDay = pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  if (i === 0) return '今天 ' + monthDay;
+  if (i === 1) return '明天 ' + monthDay;
   const week = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()];
-  return m + ' ' + week;
+  return monthDay + ' ' + week;
 }
 
 function buildDates() {
   const out = [];
   const base = new Date();
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 30; i++) {
     const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i);
     out.push({
       value: d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()),
@@ -44,23 +36,19 @@ Page({
     loading: true,
     failed: false,
     certified: false,
-    slots: [],
-    slot: 0,
-    cycles: CYCLES,
+    plans: [],
     cycle: 'day',
     dates: buildDates(),
     dateIndex: 0,
-    goods: [],
-    goodsIndex: 0,
     orders: [],
-    totalText: '0.00',
+    loveCost: 0,
+    weight: 3,
     creating: false,
-    /** 正在支付的订单号：非空时锁住该单的「去支付」，连点不会重复扣款 */
     payingNo: '',
   },
 
   onLoad: function () {
-    track.track('page_view', { pageName: 'exposure_buy' }, 'exposure-buy');
+    track.track('page_view', { pageName: 'video_boost' }, 'exposure-buy');
     this.load();
   },
 
@@ -72,31 +60,25 @@ Page({
   load: function () {
     const self = this;
     this.setData({ failed: false });
-    return api
-      .getFarmerCenter()
+    return api.getFarmerCenter()
       .then(function (c) {
-        const certified = c && c.certStatus === 1;
+        const certified = !!c && Number(c.certStatus) === 1;
         self.setData({ certified: certified });
         if (!certified) return null;
-        return Promise.all([api.getExposureSlots(), api.getFarmerGoods(), api.getExposureOrders()]);
+        return Promise.all([api.getExposurePlans(), api.getExposureOrders()]);
       })
       .then(function (res) {
         if (!res) {
           self.setData({ loading: false });
           return;
         }
-        const slots = (res[0] && res[0].list) || [];
-        const goods = ((res[1] && res[1].list) || []).filter(function (g) { return g.status === 1; });
-        const orders = (res[2] && res[2].list) || [];
-        const slot = slots[0] ? slots[0].slot : 0;
+        const plans = (res[0] && res[0].list) || [];
         self.setData({
           loading: false,
-          slots: slots,
-          slot: slot,
-          goods: goods,
-          goodsIndex: 0,
-          orders: orders,
-          totalText: self.priceText(slots, slot, self.data.cycle),
+          plans: plans,
+          orders: (res[1] && res[1].list) || [],
+          weight: Number((res[0] && res[0].weight) || 3),
+          loveCost: self.costOf(plans, self.data.cycle),
         });
       })
       .catch(function () {
@@ -104,63 +86,49 @@ Page({
       });
   },
 
-  priceText: function (slots, slot, cycle) {
-    const s = (slots || []).filter(function (x) { return x.slot === slot; })[0];
-    if (!s || !s.prices[cycle]) return '0.00';
-    return s.prices[cycle].text;
-  },
-
-  onSlot: function (e) {
-    const slot = Number(e.currentTarget.dataset.pos);
-    this.setData({ slot: slot, totalText: this.priceText(this.data.slots, slot, this.data.cycle) });
-    track.track('exposure_slot', { slot: slot }, 'exposure-buy');
+  costOf: function (plans, cycle) {
+    const row = (plans || []).filter(function (x) { return x.cycle === cycle; })[0];
+    return row ? Number(row.loveCost || 0) : 0;
   },
 
   onCycle: function (e) {
     const cycle = e.currentTarget.dataset.cycle;
-    this.setData({ cycle: cycle, totalText: this.priceText(this.data.slots, this.data.slot, cycle) });
+    this.setData({ cycle: cycle, loveCost: this.costOf(this.data.plans, cycle) });
   },
 
   onDate: function (e) {
     this.setData({ dateIndex: Number(e.detail.value) });
   },
 
-  onGoods: function (e) {
-    this.setData({ goodsIndex: Number(e.detail.value) });
-  },
-
   onCreatePay: function () {
     const self = this;
     if (this.data.creating) return;
-    if (!this.data.certified) return wx.showToast({ title: '认证通过后才能购买', icon: 'none' });
-    const goods = this.data.goods[this.data.goodsIndex];
-    if (!goods) return wx.showToast({ title: '先上架一个商品再投放', icon: 'none' });
-    const date = this.data.dates[this.data.dateIndex];
-
+    if (!this.data.certified) {
+      wx.showToast({ title: '认证通过后才能兑换', icon: 'none' });
+      return;
+    }
     this.setData({ creating: true });
-    api
-      .createExposureOrder({
-        slot: this.data.slot,
-        cycle: this.data.cycle,
-        startDate: date.value,
-        goodsId: goods.goodsId,
+    api.createExposureOrder({
+      cycle: this.data.cycle,
+      startDate: this.data.dates[this.data.dateIndex].value,
+    })
+      .then(function (order) {
+        return api.payExposureOrder({ orderNo: order.orderNo }).then(function () { return order; });
       })
       .then(function (order) {
-        return api.payExposureOrder({ orderNo: order.orderNo }).then(function () {
-          return order;
-        });
-      })
-      .then(function (order) {
-        track.track('exposure_paid', { orderNo: order.orderNo, slot: self.data.slot }, 'exposure-buy');
+        track.track('video_boost_paid', {
+          orderNo: order.orderNo,
+          cycle: self.data.cycle,
+        }, 'exposure-buy');
         wx.showModal({
-          title: '支付成功',
-          content: '已提交运营审核，通过后按档期投放；可在下方「我的曝光位」查看状态。',
+          title: '视频加热已开通',
+          content: '已扣减爱心值。生效期间，你当前和活动期内新发布的全部视频都会获得 3 倍展示权重。',
           showCancel: false,
         });
         return self.load();
       })
       .catch(function (err) {
-        wx.showToast({ title: (err && err.message) || '下单失败', icon: 'none' });
+        wx.showToast({ title: (err && err.message) || '兑换失败', icon: 'none' });
       })
       .then(function () {
         self.setData({ creating: false });
@@ -170,21 +138,15 @@ Page({
   onPay: function (e) {
     const self = this;
     const orderNo = e.currentTarget.dataset.no;
-    // 防抖：一笔在途时忽略所有「去支付」，否则连点会重复扣款
     if (this.data.payingNo) return;
     this.setData({ payingNo: orderNo });
-    api
-      .payExposureOrder({ orderNo: orderNo })
+    api.payExposureOrder({ orderNo: orderNo })
       .then(function () {
-        wx.showToast({ title: '支付成功，待审核', icon: 'success' });
+        wx.showToast({ title: '支付成功', icon: 'success' });
         return self.load();
       })
-      .catch(function () {
-        // 失败提示由 request 层统一 toast，这里只兜底防 unhandled
-      })
-      .then(function () {
-        self.setData({ payingNo: '' });
-      });
+      .catch(function () {})
+      .then(function () { self.setData({ payingNo: '' }); });
   },
 
   onGoCert: function () {

@@ -210,9 +210,7 @@ export interface ShopRow {
   geoHash: string
   businessHours: string
   avgPrepareMin: number
-  pickupEnabled: number // 0/1
   deliveryEnabled: number // 0/1
-  deliveryRangeM: number
   deliveryFeeFen: number
   freeDeliveryFen: number
   minOrderFen: number
@@ -372,6 +370,7 @@ export interface SnapshotRow {
 /** v2.0 商家结算台账行（pending 只记账；MSR 开头 = 冲正行，金额为负） */
 export interface MerchantSettlementRow {
   settlementNo: string
+  orderNo?: string
   shopId: number
   shopName: string
   periodStart: string
@@ -381,9 +380,19 @@ export interface MerchantSettlementRow {
   platformFeeFen: number
   distFeeFen: number
   agentFeeFen: number
+  deductDebtFen?: number
   actualFen: number
   payChannel: string
+  sourceType?: 'income' | 'refund_reverse'
+  reverseOf?: string
   status: number
+  confirmOperatorId?: number
+  confirmTime?: string
+  payOperatorId?: number
+  paidTime?: string
+  voucherUrl?: string
+  settleTime?: string
+  stateHistory?: { status: number; time: string; operatorId: number; operatorName: string; note: string }[]
   remark: string
   createTime: string
 }
@@ -460,6 +469,7 @@ export interface MockDb {
   loveTxs: LoveTxRow[]
   loveExchanges: LoveExchangeRow[]
   exposures: ExposureRow[]
+  storyVideos: StoryVideoRow[]
   leads: LeadRow[]
   shootTasks: ShootTaskRow[]
   donations: DonationRow[]
@@ -558,7 +568,8 @@ export function createSeed(): MockDb {
       // 已认证农户材料已完成 24h 内删除（合规演示）
       materialDeleted: certStatusVal === 1,
       materials: certStatusVal === 1 ? [] : [
-        { type: 'id_card', name: '身份证正面.jpg', url: placeholder('身份证', '#8A6A3B', 320, 200) },
+        { type: 'id_card_front', name: '身份证正面.jpg', url: placeholder('身份证正面', '#8A6A3B', 320, 200) },
+        { type: 'id_card_back', name: '身份证反面.jpg', url: placeholder('身份证反面', '#8A6A3B', 320, 200) },
         { type: 'disability_card', name: '残疾人证.jpg', url: placeholder('残疾人证', '#2E6B4A', 320, 200) },
       ],
     }
@@ -569,7 +580,7 @@ export function createSeed(): MockDb {
     const farmer = farmers.find((f) => f.name === farmerName)
     const catName = {
       veg: '时令蔬菜', fruit: '新鲜水果', grain: '生态粮油', egg: '散养禽蛋',
-      dry: '山野干货', honey: '天然蜂蜜', hand: '竹编手作',
+      dry: '山野干货', honey: '天然蜂蜜', hand: '手作工艺',
     }[categoryKey] ?? ''
     return {
       id: i + 1,
@@ -662,7 +673,7 @@ export function createSeed(): MockDb {
       refundReason: status === 5 || status === 6 ? '商品变质或损坏' : '',
       refundRemark: status === 5 || status === 6 ? '收到时已有挤压破损，申请仅退款' : '',
       refundVoucher: status === 5 || status === 6 ? placeholder('凭证图', '#D64541', 240, 240) : '',
-      afterSaleResult: status === 6 ? '同意' : '',
+      afterSaleResult: status === 6 ? '审核通过' : '',
       remark: '',
     })
   })
@@ -883,7 +894,7 @@ export function createSeed(): MockDb {
       content: '孙叔山货坊 · 提交于 2 天前', link: '/farmer', readFlag: false, createTime: iso(-2 * DAY),
     },
     {
-      id: 2, type: 'order', title: '2 笔订单待接单',
+      id: 2, type: 'order', title: '2 笔订单待发货',
       content: '最早 2026-09-28 下单 · 超时 1 笔', link: '/fulfill', readFlag: false, createTime: iso(-1 * DAY),
     },
     {
@@ -910,7 +921,7 @@ export function createSeed(): MockDb {
   /* ---------------- 审计日志 ---------------- */
   const operationLogs: OperationLogRow[] = [
     {
-      id: 1, adminId: 1, adminName: '超级管理员', module: '履约管理', action: '快递发货',
+      id: 1, adminId: 1, adminName: '超级管理员', module: '发货与收货', action: '快递发货',
       targetId: orders[10]?.orderNo ?? '', targetDesc: '接单发货（中通快递，运单号已录入）',
       beforeJson: '{"status":2}', afterJson: '{"status":3}', ip: '10.10.1.21', location: '湖南·湘西',
       createTime: iso(-2 * DAY),
@@ -943,7 +954,7 @@ export function createSeed(): MockDb {
   const materialLogs: MaterialLogRow[] = [
     {
       id: 1, farmerId: 6, farmerName: '孙叔山货坊', adminId: 3, adminName: '农户审核员',
-      materialType: 'id_card', action: 'view', purpose: '农户认证审核',
+      materialType: 'id_card_front', action: 'view', purpose: '农户认证审核',
       ip: '10.10.2.11', location: '湖南·长沙', createTime: iso(-2 * DAY + 3600000),
     },
     {
@@ -981,8 +992,6 @@ export function createSeed(): MockDb {
     province: '湖南',
     geoHash: s.lng !== 0 && s.lat !== 0 ? `mock_${s.lng.toFixed(3)}_${s.lat.toFixed(3)}` : '',
     deliveryEnabled: s.deliveryEnabled === 0 ? 0 : 1,
-    pickupEnabled: 1,
-    deliveryRangeM: 2000,
     deliveryFeeFen: 300,
     freeDeliveryFen: 0,
     minOrderFen: 0,
@@ -1135,7 +1144,7 @@ export function createSeed(): MockDb {
   const merchantSettlements: MerchantSettlementRow[] = [
     { settlementNo: 'MS20261027100001', shopId: 9, shopName: '鲜果园·麓山店', periodStart: '2026-10-27', periodEnd: '2026-10-27', orderCount: 1, gmvFen: 9600, platformFeeFen: 576, distFeeFen: 2496, agentFeeFen: 0, actualFen: 6528, payChannel: 'pending', status: 0, remark: '按结算快照自动分账（推广员科目不进现金）', createTime: '2026-10-27 10:00:01' },
     { settlementNo: 'MS20261026143012', shopId: 9, shopName: '鲜果园·麓山店', periodStart: '2026-10-26', periodEnd: '2026-10-26', orderCount: 1, gmvFen: 8704, platformFeeFen: 522, distFeeFen: 2263, agentFeeFen: 0, actualFen: 5919, payChannel: 'pending', status: 0, remark: '按结算快照自动分账（推广员科目不进现金）', createTime: '2026-10-26 14:30:12' },
-    { settlementNo: 'MSR20261025120001', shopId: 9, shopName: '鲜果园·麓山店', periodStart: '2026-10-25', periodEnd: '2026-10-25', orderCount: 1, gmvFen: -5600, platformFeeFen: -336, distFeeFen: -1456, agentFeeFen: 0, actualFen: -3808, payChannel: 'pending', status: 0, remark: '订单全额退款 → 供货方应收回冲', createTime: '2026-10-25 12:00:00' },
+    { settlementNo: 'MSR20261025120001', shopId: 9, shopName: '鲜果园·麓山店', periodStart: '2026-10-25', periodEnd: '2026-10-25', orderCount: 1, gmvFen: -5600, platformFeeFen: -336, distFeeFen: -1456, agentFeeFen: 0, deductDebtFen: 0, actualFen: -3808, payChannel: 'pending', sourceType: 'refund_reverse', reverseOf: 'MS20261025120001', status: 3, settleTime: '2026-10-25 12:00:00', remark: '订单全额退款 → 供货方应收回冲', createTime: '2026-10-25 12:00:00' },
   ]
   // 账户恒等式 balance === totalIn − totalOut；余额是「爱心值个数」
   const loveAccounts: LoveAccountRow[] = [
@@ -1183,11 +1192,9 @@ export function createSeed(): MockDb {
     loveAccounts,
     loveTxs,
     loveExchanges,
-    exposures: [
-      { id: 1, title: '您也想把山货卖出去吗？', image: '/assets/uploads/exposure-recruit.jpg', linkType: 'form', linkValue: '/pages/lead-form/lead-form', sort: 1, enabled: true, startAt: 0, endAt: 0, viewCount: 86, clickCount: 9, createTime: '2026-10-28 09:00:00', updateTime: '2026-10-28 09:00:00' },
-      { id: 2, title: '秋收特惠专场', image: '/assets/uploads/exposure-autumn.jpg', linkType: 'goods', linkValue: '3', sort: 2, enabled: true, startAt: 0, endAt: 0, viewCount: 52, clickCount: 15, createTime: '2026-10-28 09:05:00', updateTime: '2026-10-28 09:05:00' },
-      { id: 3, title: '年货节预热（已下线）', image: '/assets/uploads/exposure-ny.jpg', linkType: 'none', linkValue: '', sort: 3, enabled: false, startAt: 0, endAt: 0, viewCount: 120, clickCount: 30, createTime: '2026-10-20 09:00:00', updateTime: '2026-10-25 09:00:00' },
-    ],
+    // 图片曝光卡已下线；exposures 只保存视频加热订单。
+    exposures: [],
+    storyVideos: [],
     leads: [
       { id: 2, name: '李果商', phone: '13800008888', region: '浏阳市大瑶镇', category: '柑橘', scale: '20 亩', note: '自家果园想上平台', status: 0, followNote: '', followTime: '', followAdminName: '', fromUserId: 1003, createTimeMs: 1793148000000, createTime: '2026-10-28 10:20:00', updateTime: '2026-10-28 10:20:00' },
       { id: 1, name: '王农户', phone: '13800007777', region: '湘西州十八洞村', category: '猕猴桃', scale: '10 亩', note: '想加入平台卖山货', status: 1, followNote: '已电话联系，约定下周看果园', followTime: '2026-10-27 15:30:00', followAdminName: '超级管理员', fromUserId: 1002, createTimeMs: 1792000000000, createTime: '2026-10-26 14:05:00', updateTime: '2026-10-27 15:30:00' },
@@ -1325,4 +1332,30 @@ export interface CertRow {
 }
 
 /** 种子数据结构版本：调整种子数据时递增，使浏览器中的旧缓存自动失效 */
-export const CURRENT_DB_VERSION = 12
+export interface StoryVideoRow {
+  storyVideoId: number
+  farmerId: number
+  shopId: number
+  goodsId: number
+  displayName: string
+  title: string
+  description: string
+  sourceName: string
+  sourceUrl: string
+  videoUrl: string
+  posterUrl: string
+  durationSec: number
+  width: number
+  height: number
+  status: 'uploaded' | 'queued' | 'processing' | 'ready' | 'failed' | 'disabled'
+  enabled: boolean
+  sort: number
+  errorMessage: string
+  attemptCount: number
+  uploadAdminName: string
+  publishTime: number
+  createTime: string
+  updateTime: string
+}
+
+export const CURRENT_DB_VERSION = 14

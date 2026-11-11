@@ -1,5 +1,5 @@
 <view class="page">
-  <nav-bar mode="search" searchText="搜索农副产品" bind:search="onSearchTap" />
+  <nav-bar mode="search" searchText="搜索农副产品" back="{{true}}" bind:search="onSearchTap" />
 
   <view class="cat-wrap" style="height:{{contentHeight}}px">
     <!-- 左侧一级分类 -->

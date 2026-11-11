@@ -12,7 +12,16 @@ const distribute = require('../distribute');
 const settlementSnapshot = require('../settlementSnapshot');
 const settlementConfig = require('../settlementConfig');
 const orderState = require('../orderState');
+const orderDeduction = require('../orderDeduction');
+const payment = require('../payment');
+const wechatNotify = require('../wechatNotify');
+const wechatPay = require('../wechatPay');
+const merchantOwnership = require('../merchantOwnership');
 const { bizError } = require('../http');
+
+function enabledFlag(value) {
+  return value === true || Number(value) === 1 || String(value || '').toLowerCase() === 'true';
+}
 
 /**
  * 凭证图片归一化 + 临时路径拦截（纵深防御）
@@ -90,6 +99,7 @@ module.exports = {
       const g = rules.findGoods(q.goodsId);
       const sku = rules.findSku(q.skuId);
       if (!g || !sku || g.status !== 1) throw bizError(40004, '商品已下架，请重新选择');
+      merchantOwnership.assertCanPurchase(ctx.d, ctx.user.userId, g);
       const qty = Math.max(1, Math.min(rules.CONST.MAX_CART_QTY, parseInt(q.qty, 10) || 1));
       let item = ctx.d.carts.filter(function (c) {
         return c.userId === ctx.user.userId && String(c.goodsId) === String(q.goodsId) && String(c.skuId) === String(q.skuId);
@@ -229,6 +239,8 @@ module.exports = {
         payAmountFen: o.payAmount,
         freightFen: o.freightAmount || 0,
         deductFen: o.deductFen || 0,
+        loveDeductFen: o.loveDeductFen ||
+          (o.discountDetail && o.discountDetail.loveDeductFen) || 0,
         payTimeText: o.payTime ? util.formatTime(o.payTime, 'YYYY-MM-DD HH:mm') : '',
         farmer: farmer,
         // 结算口径是否已就绪：false 时下列金额全为 null，前端不得自行估算
@@ -249,7 +261,7 @@ module.exports = {
     handle: function (ctx) {
       const list = ctx.d.orders.filter(function (o) { return o.userId === ctx.user.userId; });
       const c = function (s) { return list.filter(function (o) { return o.status === s; }).length; };
-      return { pay: c(0), ship: c(1), receive: c(2), done: c(3), refund: c(6), total: list.length };
+      return { pay: c(0), ship: c(1), receive: c(2), done: c(3), refund: c(5), total: list.length };
     },
   },
 
@@ -276,6 +288,7 @@ module.exports = {
         const g = rules.findGoods(it.goodsId);
         const sku = rules.findSku(it.skuId);
         if (!g || !sku || g.status !== 1) throw bizError(40004, '商品已下架，请重新选择');
+        merchantOwnership.assertCanPurchase(ctx.d, ctx.user.userId, g);
         const qty = Math.max(1, Math.min(rules.CONST.MAX_CART_QTY, parseInt(it.qty, 10) || 1));
         if (sku.stock < qty) {
           throw bizError(40005, rules.isSoldOut(ctx.d, g.goodsId)
@@ -292,7 +305,17 @@ module.exports = {
         userId: ctx.user.userId,
         inviterUserId: ctx.user.inviterUserId || 0,
       });
-      const afterDeduct = Math.max(0, totalAmount - plan.deductFen);
+      const useLoveDeduct = enabledFlag(ctx.q.useLoveDeduct);
+      const lovePlan = orderDeduction.quote(
+        ctx.d, ctx.user.userId, items, plan, useLoveDeduct, ctx.q.loveDeductLove
+      );
+      if (useLoveDeduct && lovePlan.selfExclusive) {
+        throw bizError(40002, '自购抵扣与爱心值抵扣不能同时使用');
+      }
+      if (useLoveDeduct && !lovePlan.eligible) {
+        throw bizError(40072, '当前没有可用于抵扣的可兑爱心值');
+      }
+      const afterDeduct = Math.max(0, totalAmount - plan.deductFen - lovePlan.appliedFen);
 
       return {
         // 货款合计（不含运费）
@@ -301,6 +324,10 @@ module.exports = {
         selfBuy: plan.selfBuy,
         deductFen: plan.deductFen,
         deductLines: plan.deductLines,
+        loveDeductFen: lovePlan.appliedFen,
+        loveDeductLove: lovePlan.appliedLove,
+        totalDeductFen: plan.deductFen + lovePlan.appliedFen,
+        loveDeduct: lovePlan,
         // 抵扣后货款，前端 + 运费 = 实付
         payAmountAfterDeduct: afterDeduct,
         items: items,
@@ -330,6 +357,12 @@ module.exports = {
           ? '自提已下线，请选择快递配送'
           : '请选择快递配送');
       }
+
+      // 所有权必须在地址、库存等其他校验前判断：商家无论提交什么参数都不能购买自己的商品。
+      q.items.forEach(function (item) {
+        const ownedGoods = rules.findGoods(item.goodsId);
+        if (ownedGoods) merchantOwnership.assertCanPurchase(ctx.d, ctx.user.userId, ownedGoods);
+      });
 
       /*
        * 快递必须要收货地址。
@@ -363,6 +396,7 @@ module.exports = {
         const g = rules.findGoods(it.goodsId);
         const sku = rules.findSku(it.skuId);
         if (!g || !sku || g.status !== 1) throw bizError(40004, '商品已下架，请重新选择');
+        merchantOwnership.assertCanPurchase(ctx.d, ctx.user.userId, g);
         const qty = Math.max(1, Math.min(rules.CONST.MAX_CART_QTY, parseInt(it.qty, 10) || 1));
         if (sku.stock < qty) {
           // 售罄与「库存不足」分开报：售罄是商品级状态，前端要据此隐藏推广/分享入口
@@ -412,6 +446,17 @@ module.exports = {
         if (goodsShopIds.indexOf(sid) === -1) goodsShopIds.push(sid);
       });
       if (goodsShopIds.length > 1) throw bizError(40008, '暂不支持跨门店合并下单，请按门店分开结算');
+      // 同一门店下也不允许跨农户合并：农户商家按 farmerId 收窄数据域，
+      // 合并后会出现「A 农户能看/能发 B 农户商品」的越权和结算归属问题。
+      const goodsFarmerIds = [];
+      items.forEach(function (it) {
+        const g = rules.findGoods(it.goodsId);
+        const fid = Number((g && g.farmerId) || 0);
+        if (fid && goodsFarmerIds.indexOf(fid) === -1) goodsFarmerIds.push(fid);
+      });
+      if (goodsFarmerIds.length > 1) {
+        throw bizError(40008, '暂不支持同一门店多农户合并下单，请按农户分开结算');
+      }
       if (askedShopId && goodsShopIds.length && goodsShopIds[0] !== askedShopId) {
         throw bizError(40008, '订单门店与商品门店不一致，请刷新后重试');
       }
@@ -440,20 +485,46 @@ module.exports = {
         userId: ctx.user.userId,
         inviterUserId: ctx.user.inviterUserId || 0,
       });
-      const payAmount = Math.max(0, totalAmount - settlePlan.deductFen) + freightAmount;
+      const useLoveDeduct = enabledFlag(q.useLoveDeduct);
+      const lovePlan = orderDeduction.quote(
+        ctx.d, ctx.user.userId, items, settlePlan, useLoveDeduct, q.loveDeductLove
+      );
+      if (useLoveDeduct && lovePlan.selfExclusive) {
+        throw bizError(40002, '自购抵扣与爱心值抵扣不能同时使用');
+      }
+      if (useLoveDeduct && !lovePlan.eligible) {
+        throw bizError(40072, '当前没有可用于抵扣的可兑爱心值');
+      }
+      const payAmount = Math.max(
+        0,
+        totalAmount - settlePlan.deductFen - lovePlan.appliedFen
+      ) + freightAmount;
+      const orderNo = util.genOrderNo();
+      const discountDetail = {
+        loveDeductFen: lovePlan.appliedFen,
+        loveDeductLove: lovePlan.appliedLove,
+        loveDeductRate: lovePlan.loveRate,
+        loveDeductLines: lovePlan.lines,
+      };
 
       const order = {
-        orderNo: util.genOrderNo(),
+        orderNo: orderNo,
         userId: ctx.user.userId,
         status: 0,
         createTime: Date.now(),
         payTime: null,
+        paymentMode: '',
+        paymentStatus: 'unpaid',
+        outTradeNo: '',
+        transactionId: '',
+        prepayId: '',
         shipTime: null,
         receiveTime: null,
         finishTime: null,
         cancelTime: null,
         totalAmount: totalAmount,
         freightAmount: freightAmount,
+        freightDetail: fulfillCtx.detail || null,
         payAmount: payAmount,
         /*
          * 金额构成固化（跨端一致性 2026-11-03）：
@@ -464,6 +535,10 @@ module.exports = {
          */
         discountFen: 0,
         deductFen: settlePlan.deductFen,
+        loveDeductFen: lovePlan.appliedFen,
+        loveDeductLove: lovePlan.appliedLove,
+        loveDeductRate: lovePlan.loveRate,
+        discountDetail: discountDetail,
         selfBuy: settlePlan.selfBuy,
         remark: q.remark || '',
         receiverName: addr ? addr.name : '',
@@ -488,7 +563,10 @@ module.exports = {
       // 状态流水：订单创建（from = -1），后续每次迁移由 orderState.transition 补写
       orderState.logCreated(ctx, order, ctx.user.userId);
       // 结算快照：把成交那一刻的分账口径（命中链 + 三科目金额 + T+N + 自购抵扣）整体定格
+      settlePlan.loveDeductFen = lovePlan.appliedFen;
+      settlePlan.loveDeductLines = lovePlan.lines;
       settlementSnapshot.record(ctx.d, order, settlePlan);
+      orderDeduction.spend(ctx.d, ctx.user.userId, order.orderNo, lovePlan);
       if (q.idempotentKey) ctx.d.idempotents[q.idempotentKey] = order.orderNo;
 
       // 下单成功后移除购物车中对应的勾选条目
@@ -505,6 +583,8 @@ module.exports = {
           payAmount: order.payAmount,
           freightAmount: freightAmount,
           deductFen: order.deductFen,
+          loveDeductFen: order.loveDeductFen,
+          loveDeductLove: order.loveDeductLove,
           selfBuy: order.selfBuy,
           fulfillType: order.fulfillType,
           shopId: order.shopId,
@@ -513,72 +593,234 @@ module.exports = {
     },
   },
 
-  'POST /api/mp/order/pay': {
+  /**
+   * 真实支付准备：服务端下单并签名，客户端只拿一次性 requestPayment 参数。
+   */
+  'POST /api/mp/order/payment/prepare': {
     auth: 'mp',
-    handle: function (ctx) {
+    handle: async function (ctx) {
       const o = rules.findOrder(ctx.q.orderNo);
       if (!o || o.userId !== ctx.user.userId) throw bizError(40403, '订单不存在');
       if (o.status !== 0) throw bizError(40006, '订单状态已变更，请刷新后重试');
-      /*
-       * 状态迁移走状态机：写流水 + version 自增（乐观锁）。
-       * 改造前这里直接 o.status = 1，运营端/商家端刷新时序不同就会看到不一致，
-       * 且并发支付回调会互覆写。
-       */
-      orderState.transition(ctx, o, orderState.STATUS.WAIT_SHIP, {
-        triggerEnd: 'MP', operatorId: ctx.user.userId, remark: '支付成功',
+      if (payment.paymentMode() === 'mock') {
+        const tx = payment.createPaymentAttempt(ctx.d, o, 'mock');
+        ctx.save();
+        return { mode: 'mock', orderNo: o.orderNo, outTradeNo: tx.outTradeNo };
+      }
+      const c = config.payment.wechat;
+      if (!wechatPay.credentialsReady(c)) throw bizError(50301, '微信支付商户参数未配置完整');
+      const mode = String(c.mode || 'partner').toLowerCase();
+      const tx = payment.createPaymentAttempt(ctx.d, o, mode);
+      const shop = (ctx.d.shops || []).filter(function (s) {
+        return Number(s.shopId) === Number(o.shopId);
+      })[0] || {};
+      const prepared = await wechatPay.createMiniProgramPayment(o, {
+        shop: shop,
+        openid: ctx.user.openid || ctx.user.openId || '',
+        outTradeNo: tx.outTradeNo,
       });
-      o.payTime = Date.now();
-      /*
-       * 资金台账：支付成功即入账（+1，含运费）。
-       * 分账点（确认收货 + T+N）只拆科目（shop_settle / platform_fee），
-       * 不再重复写 order_in —— settlementEngine.settle 已加幂等兜底。
-       * 这样「已支付订单必有入账流水」（R22）在待发货阶段就成立，
-       * 不用等 T+N 才能对账。
-       */
-      const settlementEngine = require('../settlementEngine');
-      settlementEngine.appendLedger(ctx.d, {
-        bizType: 'order_in', orderNo: o.orderNo, shopId: Number(o.shopId || 0),
-        userId: Number(o.userId || 0), direction: 1, amountFen: Number(o.payAmount || 0),
-        remark: '支付入账：实付 ¥' + (Number(o.payAmount || 0) / 100).toFixed(2) +
-          '（含运费 ¥' + (Number(o.freightAmount || 0) / 100).toFixed(2) + '）',
-      });
-      /*
-       * 支付成功即自动成为爱心推广员（幂等：已有身份不重建）。
-       * 退款不回收身份 —— 退款链路不碰 distributors，身份一次获得长期有效。
-       * 这也是「复购自购抵扣」的前提：首单还没身份所以全价，付完款才享折扣。
-       */
-      distribute.ensureDistributor(ctx);
+      tx.prepayId = prepared.prepayId;
+      tx.subMchid = String(shop.wechatSubMchid || '');
+      tx.updateTime = Date.now();
+      o.prepayId = prepared.prepayId;
       ctx.save();
-      /*
-       * 真实微信支付接入点：
-       * 1) 服务端调统一下单（JSAPI）换取 prepay_id 并签名；
-       * 2) 返回 { timeStamp, nonceStr, package, signType, paySign } 给小程序调 wx.requestPayment；
-       * 3) 支付结果以微信支付回调为准（需 HTTPS 公网回调地址 + 商户证书）。
-       * 本项目无商户号，故此处按「演示支付」直接置为已支付，联调时替换本段即可。
-       */
-      return { orderNo: o.orderNo, status: o.status, payAmount: o.payAmount, payMode: 'demo' };
+      return Object.assign({ mode: 'wechat', orderNo: o.orderNo, outTradeNo: tx.outTradeNo }, prepared.params);
+    },
+  },
+
+  'POST /api/mp/order/pay': {
+    auth: 'mp',
+    handle: async function (ctx) {
+      const o = rules.findOrder(ctx.q.orderNo);
+      if (!o || o.userId !== ctx.user.userId) throw bizError(40403, '订单不存在');
+      if (o.status !== 0) {
+        const paidTx = payment.findOrderPayment(ctx.d, o.orderNo);
+        if (paidTx && paidTx.status === payment.PAYMENT_STATUS.PAID) {
+          return {
+            orderNo: o.orderNo,
+            status: o.status,
+            payAmount: o.payAmount,
+            payMode: 'mock',
+            transactionId: paidTx.transactionId,
+            idempotent: true,
+          };
+        }
+        throw bizError(40006, '订单状态已变更，请刷新后重试');
+      }
+      const paid = await payment.mockPay(ctx, o);
+      ctx.save();
+      return {
+        orderNo: o.orderNo,
+        status: o.status,
+        payAmount: o.payAmount,
+        payMode: 'mock',
+        outTradeNo: paid.payment.outTradeNo,
+        transactionId: paid.payment.transactionId,
+      };
+    },
+  },
+
+  /** 仅 mock 支付联调：模拟服务端收到并验签后的支付通知。 */
+  'POST /api/mp/payment/mock/notify': {
+    auth: 'mp',
+    handle: async function (ctx) {
+      if (payment.paymentMode() !== 'mock') throw bizError(40400, '接口不存在');
+      const o = rules.findOrder(ctx.q.orderNo);
+      if (!o || o.userId !== ctx.user.userId) throw bizError(40403, '订单不存在');
+      const out = await payment.completePayment(ctx, {
+        orderNo: o.orderNo,
+        outTradeNo: ctx.q.outTradeNo,
+        transactionId: ctx.q.transactionId || ('MOCKTX' + o.orderNo),
+        amountFen: Number(ctx.q.amountFen || 0),
+        eventId: ctx.q.eventId || ('MOCK-NOTIFY-' + ctx.q.outTradeNo),
+        provider: 'mock',
+      });
+      ctx.save();
+      return out;
+    },
+  },
+
+  /**
+   * 微信支付 APIv3 支付通知。
+   * 验签与解密失败返回非 2xx，让微信重试；业务处理成功后返回空 200。
+   */
+  'POST /api/mp/payment/wechat/notify': {
+    rawOk: true,
+    handle: async function (ctx) {
+      if (payment.paymentMode() !== 'wechat') throw bizError(40400, '接口不存在');
+      const note = wechatNotify.verifyFromConfig(ctx.headers, ctx.body);
+      if (note.eventType !== 'TRANSACTION.SUCCESS') return {};
+      const r = note.resource || {};
+      if (r.trade_state !== 'SUCCESS') return {};
+      const tx = payment.findPayment(ctx.d, r.out_trade_no);
+      if (!tx) throw bizError(40401, '支付流水不存在');
+      const c = config.payment.wechat;
+      if (tx.providerMode === 'partner') {
+        if (c.spMchid && String(r.sp_mchid) !== String(c.spMchid)) throw bizError(40921, '服务商商户号不匹配');
+        if (tx.subMchid && r.sub_mchid && String(r.sub_mchid) !== String(tx.subMchid)) {
+          throw bizError(40921, '二级商户号不匹配');
+        }
+        if (c.spAppid && r.sp_appid && String(r.sp_appid) !== String(c.spAppid)) {
+          throw bizError(40921, '服务商 AppID 不匹配');
+        }
+      } else if (c.mchid && String(r.mchid) !== String(c.mchid)) {
+        throw bizError(40921, '商户号不匹配');
+      } else if (c.appid && r.appid && String(r.appid) !== String(c.appid)) {
+        throw bizError(40921, '支付 AppID 不匹配');
+      }
+      await payment.completePayment(ctx, {
+        orderNo: tx.orderNo,
+        outTradeNo: r.out_trade_no,
+        transactionId: r.transaction_id,
+        amountFen: Number(r.amount && r.amount.total),
+        successTime: r.success_time ? Date.parse(r.success_time) : Date.now(),
+        eventId: note.eventId,
+        provider: 'wechat',
+        payload: note.payload,
+      });
+      ctx.save();
+      return {};
+    },
+  },
+
+  /** 微信支付 APIv3 退款通知。 */
+  'POST /api/mp/payment/wechat/refund-notify': {
+    rawOk: true,
+    handle: async function (ctx) {
+      if (payment.paymentMode() !== 'wechat') throw bizError(40400, '接口不存在');
+      const note = wechatNotify.verifyFromConfig(ctx.headers, ctx.body);
+      if (note.eventType !== 'REFUND.SUCCESS') return {};
+      const r = note.resource || {};
+      if (r.refund_status !== 'SUCCESS') {
+        if (r.refund_status === 'ABNORMAL' || r.refund_status === 'CLOSED') {
+          const refund = payment.findRefundByOutRefundNo(ctx.d, r.out_refund_no);
+          const order = refund ? rules.findOrder(refund.orderNo) : null;
+          if (order) {
+            payment.failRefund(ctx, order, {
+              reason: r.refund_status,
+              eventId: note.eventId,
+              provider: 'wechat',
+              payload: note.payload,
+            });
+            ctx.save();
+          }
+        }
+        return {};
+      }
+      const refund = payment.findRefundByOutRefundNo(ctx.d, r.out_refund_no);
+      if (!refund) throw bizError(40401, '退款流水不存在');
+      const order = rules.findOrder(refund.orderNo);
+      if (!order) throw bizError(40403, '订单不存在');
+      if (Number(r.amount && r.amount.refund) !== Number(refund.amountFen)) {
+        throw bizError(40921, '退款通知金额与退款流水不一致');
+      }
+      if (r.transaction_id && refund.transactionId &&
+          String(r.transaction_id) !== String(refund.transactionId)) {
+        throw bizError(40921, '退款通知支付交易号不一致');
+      }
+      const payTx = payment.findPayment(ctx.d, refund.outTradeNo);
+      if (payTx && payTx.providerMode === 'partner' && payTx.subMchid &&
+          r.sub_mchid && String(r.sub_mchid) !== String(payTx.subMchid)) {
+        throw bizError(40921, '退款通知二级商户号不一致');
+      }
+      await payment.completeRefund(ctx, order, {
+        channelRefundNo: r.refund_id,
+        eventId: note.eventId,
+        provider: 'wechat',
+        payload: note.payload,
+      });
+      ctx.save();
+      return {};
     },
   },
 
   'POST /api/mp/order/cancel': {
     auth: 'mp',
-    handle: function (ctx) {
+    handle: async function (ctx) {
       const o = rules.findOrder(ctx.q.orderNo);
       if (!o || o.userId !== ctx.user.userId) throw bizError(40403, '订单不存在');
-      if (o.status !== 0) throw bizError(40006, '仅待付款订单可取消');
+      if (o.status === orderState.STATUS.CLOSED && o.refund && o.refund.auto) {
+        return {
+          orderNo: o.orderNo,
+          status: o.status,
+          paymentStatus: o.paymentStatus || payment.PAYMENT_STATUS.REFUNDING,
+          refundNo: o.refund.refundNo,
+          refundStatus: o.refund.status,
+          idempotent: true,
+        };
+      }
+      if (o.status !== orderState.STATUS.WAIT_PAY && o.status !== orderState.STATUS.WAIT_SHIP) {
+        throw bizError(40006, '仅待付款或待发货订单可取消');
+      }
+      if (o.status === orderState.STATUS.WAIT_PAY) {
+        payment.markPaymentClosed(ctx.d, o);
+        orderDeduction.refund(ctx.d, o);
+      } else {
+        await payment.cancelPaidOrder(ctx, o, {
+          operatorId: ctx.user.userId,
+          reason: String(ctx.q.reason || '').trim() || '用户取消未发货订单',
+        });
+      }
       // 先落回滚流水再真正加库存：重复点击/重试只回滚一次（唯一键幂等）
       const todo = require('../stockRollback').plan(ctx.d, o.orderNo, o.items, 'cancel');
-      orderState.transition(ctx, o, orderState.STATUS.CLOSED, {
-        triggerEnd: 'MP', operatorId: ctx.user.userId, remark: '用户取消订单',
-      });
+      if (o.status === orderState.STATUS.WAIT_PAY) {
+        orderState.transition(ctx, o, orderState.STATUS.CLOSED, {
+          triggerEnd: 'MP', operatorId: ctx.user.userId, remark: '用户取消订单',
+        });
+      }
       o.cancelTime = Date.now();
       // 释放库存：数据库原子加回，并带 orderNo/reason 走流水唯一键幂等仲裁
-      return (todo.length
-        ? require('../store').releaseStock(todo, { orderNo: o.orderNo, reason: 'cancel' })
-        : Promise.resolve()).then(function () {
-        ctx.save();
-        return { orderNo: o.orderNo, status: o.status };
-      });
+      if (todo.length) {
+        await require('../store').releaseStock(todo, { orderNo: o.orderNo, reason: 'cancel' });
+      }
+      ctx.save();
+      return {
+        orderNo: o.orderNo,
+        status: o.status,
+        paymentStatus: o.paymentStatus || 'unpaid',
+        refundNo: (o.refund && o.refund.refundNo) || '',
+        refundStatus: o.refund ? o.refund.status : null,
+      };
     },
   },
 
@@ -588,17 +830,29 @@ module.exports = {
       const q = ctx.q;
       const o = rules.findOrder(q.orderNo);
       if (!o || o.userId !== ctx.user.userId) throw bizError(40403, '订单不存在');
-      if (o.status !== 3) throw bizError(40006, '仅已完成订单可申请售后');
+      if (o.status !== orderState.STATUS.WAIT_RECEIVE && o.status !== orderState.STATUS.DONE) {
+        throw bizError(40006, '仅待收货或已完成订单可申请仅退款');
+      }
+      if (o.status === orderState.STATUS.DONE) {
+        // 已确认收货：保留确认收货后的 7 天售后窗口。
+        const afterSaleDays = Number(require('../config').BIZ.order.afterSaleDays) || 7;
+        const receivedAt = Number(o.receiveTime || o.finishTime || 0);
+        if (receivedAt && Date.now() > receivedAt + afterSaleDays * 24 * 3600 * 1000) {
+          throw bizError(40006, '已超过 ' + afterSaleDays + ' 天售后期限');
+        }
+      }
       if (!q.reason) throw bizError(40007, '请选择退款原因');
       const images = normalizeImages(q.images);
       const refundNo = 'RF' + util.genOrderNo();
+      const beforeStatus = Number(o.status);
       o.refund = {
         refundNo: refundNo,
         reason: q.reason,
         desc: q.desc || '',
         images: images,
         amount: o.payAmount, // 仅退款，本期全额（Q15）
-        status: 1, // 1 待审核 / 3 已退款
+        status: payment.REFUND_STATUS.PENDING, // 0 待审核 / 3 已退款 / 4 渠道退款中
+        scenario: beforeStatus === orderState.STATUS.WAIT_RECEIVE ? 'unreceived' : 'received',
         applyTime: util.formatTime(Date.now()),
         applyAt: Date.now(),
         /*
@@ -614,7 +868,13 @@ module.exports = {
       };
       orderState.transition(ctx, o, orderState.STATUS.AFTER_SALE, {
         triggerEnd: 'MP', operatorId: ctx.user.userId, bizSeq: refundNo,
-        remark: '申请仅退款：' + q.reason,
+        remark: (beforeStatus === orderState.STATUS.WAIT_RECEIVE
+          ? '待收货申请仅退款：'
+          : '已收货申请仅退款：') + q.reason,
+      });
+      payment.requestRefund(ctx.d, o, {
+        refundNo: refundNo,
+        reason: q.reason,
       });
       ctx.save();
       return { orderNo: o.orderNo, status: o.status, refundNo: refundNo };

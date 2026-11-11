@@ -10,10 +10,11 @@
 
 const adminRules = require('../../adminRules');
 const merchantScope = require('../../merchantScope');
+const merchantOrders = require('../../merchantOrders');
 const rules = require('../../rules');
 const util = require('../../util');
 const fulfill = require('../../fulfill');
-const orderState = require('../../orderState');
+const shipping = require('../../shipping');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
 
@@ -26,6 +27,7 @@ function communityOrder(ctx, expectStatus, actionText) {
   // 发货是写操作，越权校验必须在状态校验之前：先告诉越权者「状态不对」等于泄露订单状态
   const m = merchantScope.merchantOf(ctx.d, ctx.admin);
   if (m.kind !== 'platform' && !merchantScope.ownsOrder(m, o)) throw bizError(40005, '订单不存在');
+  merchantOrders.assertWholeOrder(m, o);
   if (o.status !== expectStatus) throw bizError(40901, '订单状态已变更，请刷新');
   return o;
 }
@@ -64,7 +66,8 @@ module.exports = {
        */
       const canShip = adminRules.hasPermission(ctx.d, ctx.admin, 'order:fulfill:accept');
       page.list = page.list.map(function (o) {
-        const row = adminRules.adminOrderRow(o, ctx.d);
+        const scoped = merchantOrders.scopedOrder(m, o);
+        const row = adminRules.adminOrderRow(scoped, ctx.d);
         row.shopId = Number(o.shopId || 0);
         if (canShip) {
           row.receiverName = o.receiverName || '';
@@ -87,41 +90,25 @@ module.exports = {
   'POST /api/admin/fulfill/accept': {
     auth: 'admin',
     perm: 'order:fulfill:accept',
-    handle: function (ctx) {
+    handle: async function (ctx) {
       const o = communityOrder(ctx, 1, '发货');
       if (Number(o.fulfillType) !== TYPE.DELIVERY) {
         // 老路径（0）与已下线的自提（1）都不允许发货
-        throw bizError(40006, '该订单不是快递履约订单（自提已下线，老路径请联系技术清理历史数据）');
+        throw bizError(40006, '该订单不是快递发货订单（请联系平台清理历史数据）');
       }
-      const company = str(ctx.q.expressCompany || '').trim();
-      const no = str(ctx.q.expressNo || '').trim();
-      if (!company) throw bizError(40002, '请填写快递公司');
-      if (!no) throw bizError(40002, '请填写快递运单号');
-      if (no.length > 64) throw bizError(40002, '运单号过长（64 位以内）');
-
       const before = { status: o.status };
-      const now = Date.now();
-      o.deliverTime = now;
-      o.shipTime = now;
-      // 状态迁移走状态机：写流水 + version 自增；并发点发货只有一次能成功
-      orderState.transition(ctx, o, orderState.STATUS.WAIT_RECEIVE, {
-        triggerEnd: 'MERCHANT', operatorId: Number(ctx.admin.adminId || 0),
-        bizSeq: no, remark: '商家发货（' + company.slice(0, 32) + '）',
+      await shipping.ship(ctx, o, {
+        expressCompany: ctx.q.expressCompany,
+        expressNo: ctx.q.expressNo,
+        triggerEnd: 'MERCHANT',
+        operatorId: Number(ctx.admin.adminId || 0),
       });
-      o.express = {
-        company: company.slice(0, 32),
-        no: no,
-        traces: [{
-          time: util.formatTime(now, 'YYYY-MM-DD HH:mm'),
-          text: '【已发货】' + company.slice(0, 32) + ' ' + no + '，包裹已交快递揽收',
-        }],
-      };
-      require('../../sweep').pushMessage(ctx.d, 'order', '商家已发货',
-        '订单 ' + o.orderNo + ' 已由 ' + company.slice(0, 32) + ' 发出，运单号 ' + no + '，请注意查收。');
+      const company = o.express.company;
+      const no = o.express.no;
 
       adminRules.pushAdminMessage(ctx.d, 'order', '快递已发货',
         '订单 ' + o.orderNo + ' 已发货（' + company.slice(0, 32) + ' ' + no + '）', '/fulfill');
-      adminRules.writeOperationLog(ctx.d, ctx.admin, '履约管理', '快递发货', o.orderNo, no,
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '发货与收货', '快递发货', o.orderNo, no,
         before, { status: o.status, expressCompany: company, expressNo: no });
       ctx.save();
       return adminRules.adminOrderDetail(o, ctx.d);
@@ -138,7 +125,10 @@ module.exports = {
     handle: function (ctx) {
       // 商家进这个页面看到的是「本店待发货」，不是全平台；看板与列表必须同一份数据域
       const m = merchantScope.merchantOf(ctx.d, ctx.admin);
-      const list = merchantScope.filterOrders(m, ctx.d.orders.slice());
+      // 与列表同口径：只统计有履约方式的订单，避免历史 fulfillType=0 计入 KPI 但列表看不到
+      const list = merchantScope.filterOrders(m, ctx.d.orders.slice()).filter(function (o) {
+        return Number(o.fulfillType || 0) > 0;
+      });
       const todayStart = new Date();
       todayStart.setHours(0, 0, 0, 0);
       const t0 = todayStart.getTime();
@@ -154,10 +144,18 @@ module.exports = {
         if (o.status === 1 && Number(o.fulfillType) === TYPE.DELIVERY) shopMap[k].accept += 1;
         if (o.status === 3) {
           shopMap[k].done += 1;
-          shopMap[k].amountFen += o.payAmount;
+          // 金额必须与列表一样按当前商家可见商品行计算，历史多农户单不能把
+          // 同店其他农户的货款算进这家商家的履约看板。
+          shopMap[k].amountFen += merchantOrders.amountOf(m, o);
         }
       });
-      const shops = (ctx.d.shops || []).map(function (s) {
+      const visibleShops = (ctx.d.shops || []).filter(function (s) {
+        if (m.kind === 'platform') return true;
+        if (m.kind === 'shop') return Number(s.shopId) === Number(m.shopId);
+        if (m.kind === 'farmer') return Number(s.farmerId) === Number(m.farmerId);
+        return false;
+      });
+      const shops = visibleShops.map(function (s) {
         const row = shopMap[s.shopId] || { total: 0, accept: 0, done: 0, amountFen: 0 };
         // 今日完成：按完成时间落在今日口径统计（与顶部概览一致）
         const doneToday = list.filter(function (o) {
@@ -194,7 +192,9 @@ module.exports = {
           return Number(o.fulfillType) === TYPE.DELIVERY && o.status === 1;
         })),
         todayCount: c(today),
-        todayAmountFen: today.reduce(function (s, o) { return s + (o.status === 3 ? o.payAmount : 0); }, 0),
+        todayAmountFen: today.reduce(function (s, o) {
+          return s + (o.status === 3 ? merchantOrders.amountOf(m, o) : 0);
+        }, 0),
         deliveryDoneToday: c(list.filter(function (o) {
           return Number(o.fulfillType) === TYPE.DELIVERY && o.status === 3 && o.finishTime >= t0;
         })),

@@ -33,6 +33,11 @@ if (USE_MYSQL) {
 process.env.XZ_JWT_SECRET = 'smoke-fulfill-secret';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
+process.env.WX_APPID = '';
+process.env.WX_SECRET = '';
+process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
+process.env.NODE_ENV = 'test';
+process.env.XZ_TEST_BYPASS_OWN_SHOP_GUARD = 'true';
 
 const server = require(path.join(__dirname, '..', 'src', 'app.js'));
 // 用通用 store 而非 jsonStore：两种驱动都支持 runInScope，套件本身与存储无关
@@ -337,19 +342,21 @@ function pickGoods(dump, shopId) {
     assert.deepStrictEqual(det.actions, ['pay', 'cancel']);
     ok('待付款：' + det.statusText + ' / ' + det.fulfill.typeName + ' / ' + det.fulfill.tips);
 
-    // 2.2 支付 → 待接单
+    // 2.2 支付 → 待发货
     await call('POST', '/api/mp/order/pay', { orderNo: create1.orderNo }, token);
     det = await call('GET', '/api/mp/order/detail?orderNo=' + create1.orderNo, undefined, token);
     assert.strictEqual(det.status, 1);
-    assert.strictEqual(det.statusText, '待接单');
+    assert.strictEqual(det.statusText, '待发货');
     assert.deepStrictEqual(det.adminActions, ['accept']);
-    ok('已支付：状态「待接单」，运营端动作为发货');
+    ok('已支付：状态「待发货」，运营端动作为发货');
 
     // 2.3 缺快递公司 / 缺运单号
     await expectCode('POST', '/api/admin/fulfill/accept', { orderNo: create1.orderNo }, adminToken,
       40002, '缺快递公司');
     await expectCode('POST', '/api/admin/fulfill/accept',
       { orderNo: create1.orderNo, expressCompany: '中通快递' }, adminToken, 40002, '缺运单号');
+    await expectCode('POST', '/api/admin/fulfill/accept',
+      { orderNo: create1.orderNo, expressCompany: '中通快递', expressNo: '111' }, adminToken, 40002, '无效运单号');
     ok('发货必填快递公司与运单号（缺一 40002）——不打真单号用户端查不到物流');
 
     // 2.4 接单即发货
@@ -364,9 +371,10 @@ function pickGoods(dump, shopId) {
 
     // 2.5 C 端详情：动作与状态
     det = await call('GET', '/api/mp/order/detail?orderNo=' + create1.orderNo, undefined, token);
-    assert.deepStrictEqual(det.actions, ['logistics', 'confirm'], '待收货应可确认收货');
+    assert.deepStrictEqual(det.actions, ['logistics', 'confirm', 'refund'], '待收货应可确认收货或申请仅退款');
     assert.ok(det.express && det.express.company === '中通快递' && det.express.no === 'ZT7531289900567',
       'C 端详情应下发快递公司与运单号');
+    assert.strictEqual(det.express.verifyStatus, 'format_valid', '默认模式应明确标记仅完成格式校验');
     ok('C 端可见物流：' + det.express.company + ' ' + det.express.no);
 
     // 2.6 重复发货被拒（状态机）
@@ -439,7 +447,7 @@ function pickGoods(dump, shopId) {
     det = await call('GET', '/api/mp/order/detail?orderNo=' + legacyOrder.orderNo, undefined, token);
     assert.strictEqual(det.fulfill, null, '老路径详情 fulfill 应为 null');
     assert.strictEqual(det.express, null, '老路径详情不得下发快递公司 / 运单号');
-    assert.strictEqual(det.statusText, '待接单');
+    assert.strictEqual(det.statusText, '待发货');
     ok('老路径订单详情不下发履约块与快递信息（fulfill=null / express=null）');
 
     // 4.3 履约订单列表
@@ -474,7 +482,7 @@ function pickGoods(dump, shopId) {
     }, token);
     await call('POST', '/api/mp/order/pay', { orderNo: opOrder.orderNo }, token);
     const opAccept = await call('POST', '/api/admin/fulfill/accept', {
-      orderNo: opOrder.orderNo, expressCompany: '韵达快递', expressNo: 'YD1000001',
+      orderNo: opOrder.orderNo, expressCompany: '韵达快递', expressNo: 'YD1000000001',
     }, opToken);
     assert.strictEqual(opAccept.status, 2);
     ok('运营专员按角色权限可执行发货（权限矩阵生效，韵达 YD1000001）');

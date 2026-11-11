@@ -11,6 +11,7 @@ const config = require('../../config/index');
 const money = require('../../utils/money');
 const util = require('../../utils/util');
 const track = require('../../utils/track');
+const payment = require('../../utils/payment');
 
 const PAGE_SIZE = 5;
 
@@ -205,13 +206,15 @@ Page({
     if (action === 'cancel') {
       wx.showModal({
         title: '取消订单',
-        content: '取消后商品会放回货架，确定取消吗？',
+        content: (this.data.orders.filter(function (x) { return x.orderNo === orderNo; })[0] || {}).status === 1
+          ? '订单已支付但商家尚未发货。取消后商品会放回货架，并自动发起原路退款，确定取消吗？'
+          : '取消后商品会放回货架，确定取消吗？',
         confirmColor: '#2F5C46',
         success: function (res) {
           if (!res.confirm) return;
           // 失败提示由 request 层统一 toast，这里只兜底防 unhandled
           api.cancelOrder({ orderNo: orderNo }).then(function () {
-            wx.showToast({ title: '订单已取消', icon: 'none' });
+            wx.showToast({ title: '订单已取消，退款处理中', icon: 'none' });
             self.loadList(true);
             if (getApp().refreshOrderBadges) getApp().refreshOrderBadges();
           }).catch(function () {});
@@ -244,11 +247,17 @@ Page({
     auth
       .ensureLogin()
       .then(function () {
-        return api.payOrder({ orderNo: orderNo });
+          return payment.requestPayment(orderNo);
       })
-      .then(function () {
-        track.track('pay_result', { orderNo: orderNo, result: 'success' }, 'order-list');
-        wx.showToast({ title: '支付成功', icon: 'success' });
+      .then(function (result) {
+        track.track('pay_result', {
+          orderNo: orderNo,
+          result: result && result.paying ? 'paying' : 'success',
+        }, 'order-list');
+        wx.showToast({
+          title: result && result.paying ? '支付结果确认中' : '支付成功',
+          icon: result && result.paying ? 'none' : 'success',
+        });
         self.loadList(true);
         if (getApp().refreshOrderBadges) getApp().refreshOrderBadges();
       })
@@ -272,7 +281,7 @@ function decorate(o) {
     actionList: (o.actions || []).map(function (a) {
       return {
         key: a,
-        text: ACTION_TEXT[a] || a,
+        text: a === 'cancel' && o.status === 1 ? '取消并退款' : (ACTION_TEXT[a] || a),
         primary: a === 'pay' || a === 'confirm',
       };
     }),

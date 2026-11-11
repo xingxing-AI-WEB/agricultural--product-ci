@@ -55,6 +55,9 @@ Page({
     // 定向捐赠（二期）：0 = 助残公共池；>0 = 指定农户（店铺主页进入）
     targetFarmerId: 0,
     targetName: '',
+    farmerOptions: [],
+    farmerNames: [],
+    farmerIndex: -1,
 
     // 公益项目透明化（2026-11-03 客户反馈「不知道钱帮到了什么」）：
     // 项目卡 / 实时进度 / 帮扶成果 / 项目动态，抖音公益的公示口径
@@ -72,7 +75,6 @@ Page({
     // 定向捐赠（二期）：从店铺主页带 farmerId 进入时，捐赠挂到该农户名下；
     // 无参数 = 助残公共池（与现有口径完全兼容，不互斥）
     const targetFarmerId = Number(options && options.farmerId) || 0;
-    this.setData({ targetFarmerId: targetFarmerId });
     if (targetFarmerId) {
       const self = this;
       api.getFarmerDetail({ farmerId: targetFarmerId }).then(function (f) {
@@ -81,11 +83,66 @@ Page({
     }
     track.track('page_view', { pageName: 'love_donate', targetFarmerId: targetFarmerId || 0 }, 'love');
     const self = this;
-    this.loadSummary().then(function () {
-      self.loadList(true);
-    });
+    this.loadFarmers(targetFarmerId)
+      .then(function () { return self.loadSummary(); })
+      .then(function () { self.loadList(true); });
     // 项目公示与账户数据独立加载：拉不到项目信息不能把捐赠表单也拖死
-    this.loadProject();
+  },
+
+  /** 捐赠必须落到具体农户店铺；从店铺主页进入时优先选中对应农户。 */
+  loadFarmers: function (preferredFarmerId) {
+    const self = this;
+    return api
+      .getFarmerList({ pageNum: 1, pageSize: 50 })
+      .then(function (res) {
+        const options = ((res && res.list) || []).map(function (f) {
+          return { farmerId: Number(f.farmerId), name: f.name || '未命名农户' };
+        });
+        if (!options.length) {
+          self.setData({
+            farmerOptions: [],
+            farmerNames: [],
+            farmerIndex: -1,
+            targetFarmerId: 0,
+            targetName: '',
+            canDonate: false,
+            shortTip: '暂无已认证农户，暂时无法定向捐赠',
+          });
+          return [];
+        }
+        const wanted = Number(preferredFarmerId || self.data.targetFarmerId || 0);
+        let index = options.findIndex(function (f) { return f.farmerId === wanted; });
+        if (index < 0) index = 0;
+        const picked = options[index];
+        self.setData({
+          farmerOptions: options,
+          farmerNames: options.map(function (f) { return f.name; }),
+          farmerIndex: index,
+          targetFarmerId: picked.farmerId,
+          targetName: picked.name,
+        });
+        return options;
+      })
+      .catch(function () {
+        self.setData({ shortTip: '农户列表加载失败，请稍后重试', canDonate: false });
+        return [];
+      });
+  },
+
+  onTargetFarmerChange: function (e) {
+    const index = Number(e.detail.value);
+    const picked = this.data.farmerOptions[index];
+    if (!picked) return;
+    this.setData({
+      farmerIndex: index,
+      targetFarmerId: picked.farmerId,
+      targetName: picked.name,
+      canDonate: this.data.donateEnabled && this.data.balance >= this.data.minLove,
+      shortTip: this.data.balance < this.data.minLove
+        ? '当前爱心值不足 ' + this.data.minLove + ' 个，攒够就能捐啦'
+        : '',
+    });
+    track.track('love_donate_target', { farmerId: picked.farmerId }, 'love');
   },
 
   /**
@@ -132,7 +189,7 @@ Page({
         const balance = Number(s.balance) || 0;
         const minLove = Number(s.donateMinLove) || 10;
         const donateEnabled = !!s.donateEnabled;
-        const canDonate = donateEnabled && balance >= minLove;
+        const canDonate = donateEnabled && balance >= minLove && Number(self.data.targetFarmerId) > 0;
 
         self.setData({
           loading: false,
@@ -145,7 +202,9 @@ Page({
           minLove: minLove,
           canDonate: canDonate,
           shortTip: donateEnabled
-            ? (balance < minLove
+            ? (!self.data.targetFarmerId
+              ? '请选择要支持的农户店铺'
+              : balance < minLove
               ? '当前爱心值不足 ' + minLove + ' 个，攒够就能捐啦'
               : '')
             : '爱心捐赠暂未开放',
@@ -258,7 +317,8 @@ Page({
     wx.showModal({
       title: '确认捐赠',
       content: '将捐出 ' + amount + ' 爱心值（约 ¥' + this.data.fenText +
-        '）。捐赠即时生效、不可撤回，感谢你支持助残农户。',
+        '）给「' + (this.data.targetName || '该农户') +
+        '」的店铺。捐赠即时生效、不可撤回。',
       confirmText: '确认捐赠',
       cancelText: '再想想',
       success: function (r) {

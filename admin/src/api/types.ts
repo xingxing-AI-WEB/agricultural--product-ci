@@ -56,6 +56,7 @@ export interface LoginResult {
   token?: string
   mfaRequired?: boolean
   mfaToken?: string
+  demoCodeEnabled?: boolean
   userInfo?: UserInfo
   roleCodes?: string[]
   permissions?: string[]

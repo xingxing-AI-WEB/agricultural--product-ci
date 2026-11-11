@@ -5,12 +5,26 @@
  */
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { freightApi, type FreightTemplate } from '@/api/freight'
+import { freightApi, type FreightDefaults, type FreightTemplate } from '@/api/freight'
 import { PERM } from '@/config/constants'
 import PanelCard from '@/components/PanelCard.vue'
 
+interface RegionRuleForm {
+  id: string
+  name: string
+  provinces: string
+  default: boolean
+  disabled: boolean
+  firstWeightG: number
+  firstFeeYuan: number
+  extraWeightUnitG: number
+  extraFeeYuan: number
+  freeYuan: number
+}
+
 const loading = ref(false)
 const list = ref<FreightTemplate[]>([])
+let defaults: FreightDefaults | null = null
 
 const dialog = reactive({
   visible: false,
@@ -18,21 +32,24 @@ const dialog = reactive({
   form: {
     id: 0,
     name: '',
-    baseYuan: 3,
-    freeYuan: 49,
+    baseYuan: 0,
+    freeYuan: 0,
     minYuan: 0,
-    surchargeYuan: 8,
+    surchargeYuan: 0,
     weightBilling: false,
     firstWeightG: 1000,
     extraWeightYuan: 0,
-    provinces: '新疆,西藏,内蒙古,青海,宁夏,海南',
+    provinces: '',
+    packagingWeightG: 0,
+    regionRules: [] as RegionRuleForm[],
   },
 })
 
 async function load(): Promise<void> {
   loading.value = true
   try {
-    const res = await freightApi.list()
+    const [res, options] = await Promise.all([freightApi.list(), freightApi.options()])
+    defaults = options.defaults
     list.value = res.list
   } finally {
     loading.value = false
@@ -45,8 +62,40 @@ function yuan(fen: number): number {
   return Number((fen / 100).toFixed(2))
 }
 
+function defaultRegionRules(source: FreightDefaults): RegionRuleForm[] {
+  return source.regionRules.map((r) => ({
+    id: r.id,
+    name: r.name,
+    provinces: (r.provinces || []).join(','),
+    default: !!r.default,
+    disabled: !!r.disabled,
+    firstWeightG: r.firstWeightG,
+    firstFeeYuan: yuan(r.firstFeeFen),
+    extraWeightUnitG: r.extraWeightUnitG,
+    extraFeeYuan: yuan(r.extraFeeFen),
+    freeYuan: yuan(r.freeThresholdFen),
+  }))
+}
+
 function onAdd(): void {
-  dialog.form = { id: 0, name: '', baseYuan: 3, freeYuan: 49, minYuan: 0, surchargeYuan: 8, weightBilling: false, firstWeightG: 1000, extraWeightYuan: 0, provinces: '新疆,西藏,内蒙古,青海,宁夏,海南' }
+  if (!defaults) {
+    ElMessage.warning('运费默认配置尚未加载，请刷新后重试')
+    return
+  }
+  dialog.form = {
+    id: 0,
+    name: '',
+    baseYuan: yuan(defaults.baseFeeFen),
+    freeYuan: yuan(defaults.freeThresholdFen),
+    minYuan: yuan(defaults.minOrderFen),
+    surchargeYuan: yuan(defaults.remoteSurchargeFen),
+    weightBilling: !!defaults.weightBilling,
+    firstWeightG: defaults.firstWeightG,
+    extraWeightYuan: yuan(defaults.extraWeightFeeFen),
+    provinces: defaults.remoteProvinces.join(','),
+    packagingWeightG: defaults.packagingWeightG,
+    regionRules: defaultRegionRules(defaults),
+  }
   dialog.visible = true
 }
 
@@ -62,6 +111,19 @@ function onEdit(row: FreightTemplate): void {
     firstWeightG: row.firstWeightG || 1000,
     extraWeightYuan: yuan(row.extraWeightFeeFen || 0),
     provinces: row.remoteProvinces.join(','),
+    packagingWeightG: row.packagingWeightG || 0,
+    regionRules: (row.regionRules || []).map((r) => ({
+      id: r.id,
+      name: r.name,
+      provinces: (r.provinces || []).join(','),
+      default: !!r.default,
+      disabled: !!r.disabled,
+      firstWeightG: r.firstWeightG,
+      firstFeeYuan: yuan(r.firstFeeFen),
+      extraWeightUnitG: r.extraWeightUnitG,
+      extraFeeYuan: yuan(r.extraFeeFen),
+      freeYuan: yuan(r.freeThresholdFen),
+    })),
   }
   dialog.visible = true
 }
@@ -82,9 +144,22 @@ async function onSave(): Promise<void> {
       minOrderFen: Math.round(f.minYuan * 100),
       remoteSurchargeFen: Math.round(f.surchargeYuan * 100),
       remoteProvinces: f.provinces,
+      packagingWeightG: f.packagingWeightG,
       weightBilling: f.weightBilling,
       firstWeightG: f.firstWeightG,
       extraWeightFeeFen: Math.round(f.extraWeightYuan * 100),
+      regionRules: f.regionRules.map((r) => ({
+        id: r.id,
+        name: r.name.trim(),
+        provinces: r.default ? [] : r.provinces.split(/[,，\s]+/).map((x) => x.trim()).filter(Boolean),
+        default: r.default,
+        disabled: r.disabled,
+        firstWeightG: r.firstWeightG,
+        firstFeeFen: Math.round(Number(r.firstFeeYuan || 0) * 100),
+        extraWeightUnitG: r.extraWeightUnitG,
+        extraFeeFen: Math.round(Number(r.extraFeeYuan || 0) * 100),
+        freeThresholdFen: Math.round(Number(r.freeYuan || 0) * 100),
+      })),
     })
     ElMessage.success('已保存')
     dialog.visible = false
@@ -94,6 +169,30 @@ async function onSave(): Promise<void> {
   } finally {
     dialog.saving = false
   }
+}
+
+function addRegionRule(): void {
+  dialog.form.regionRules.push({
+    id: 'R' + Date.now(),
+    name: '新区域',
+    provinces: '',
+    default: false,
+    disabled: false,
+    firstWeightG: 1000,
+    firstFeeYuan: dialog.form.baseYuan,
+    extraWeightUnitG: 1000,
+    extraFeeYuan: dialog.form.extraWeightYuan,
+    freeYuan: 0,
+  })
+}
+
+function removeRegionRule(index: number): void {
+  if (dialog.form.regionRules[index]?.default) return
+  dialog.form.regionRules.splice(index, 1)
+}
+
+function setDefaultRule(index: number): void {
+  dialog.form.regionRules.forEach((r, i) => { r.default = i === index })
 }
 
 /** 启停防连点：请求进行中禁用对应行按钮 */
@@ -190,6 +289,53 @@ async function onToggle(row: FreightTemplate): Promise<void> {
           <el-input-number v-model="dialog.form.minYuan" :min="0" :precision="2" />
           <span class="unit">元（0 = 不限）</span>
         </el-form-item>
+        <el-form-item label="包装重量">
+          <el-input-number v-model="dialog.form.packagingWeightG" :min="0" :step="100" />
+          <span class="unit">克（计入计费重量）</span>
+        </el-form-item>
+        <el-form-item label="区域规则">
+          <div class="region-editor">
+            <el-table :data="dialog.form.regionRules" size="small">
+              <el-table-column label="区域" min-width="100">
+                <template #default="{ row }"><el-input v-model="row.name" /></template>
+              </el-table-column>
+              <el-table-column label="省份（逗号分隔）" min-width="180">
+                <template #default="{ row }">
+                  <el-input v-model="row.provinces" :disabled="row.default" placeholder="默认组留空" />
+                </template>
+              </el-table-column>
+              <el-table-column label="默认" width="64">
+                <template #default="{ row, $index }">
+                  <el-radio :model-value="row.default" :value="true" @change="setDefaultRule($index)"><span /></el-radio>
+                </template>
+              </el-table-column>
+              <el-table-column label="首重g" width="92">
+                <template #default="{ row }"><el-input-number v-model="row.firstWeightG" :min="100" :step="500" controls-position="right" /></template>
+              </el-table-column>
+              <el-table-column label="首费" width="90">
+                <template #default="{ row }"><el-input-number v-model="row.firstFeeYuan" :min="0" :precision="2" controls-position="right" /></template>
+              </el-table-column>
+              <el-table-column label="续重g" width="92">
+                <template #default="{ row }"><el-input-number v-model="row.extraWeightUnitG" :min="100" :step="500" controls-position="right" /></template>
+              </el-table-column>
+              <el-table-column label="续费" width="90">
+                <template #default="{ row }"><el-input-number v-model="row.extraFeeYuan" :min="0" :precision="2" controls-position="right" /></template>
+              </el-table-column>
+              <el-table-column label="包邮" width="90">
+                <template #default="{ row }"><el-input-number v-model="row.freeYuan" :min="0" :precision="2" controls-position="right" /></template>
+              </el-table-column>
+              <el-table-column label="停发" width="60">
+                <template #default="{ row }"><el-switch v-model="row.disabled" /></template>
+              </el-table-column>
+              <el-table-column width="60">
+                <template #default="{ $index }">
+                  <el-button link type="danger" @click="removeRegionRule($index)">删</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-button size="small" style="margin-top: 8px" @click="addRegionRule">新增区域</el-button>
+          </div>
+        </el-form-item>
         <el-form-item label="偏远省份">
           <el-input v-model="dialog.form.provinces" placeholder="逗号分隔，如：新疆,西藏" />
         </el-form-item>
@@ -231,4 +377,5 @@ async function onToggle(row: FreightTemplate): Promise<void> {
   font-size: 12px;
   color: var(--ink-3);
 }
+.region-editor { width: 100%; }
 </style>

@@ -2,7 +2,6 @@
 
 import axios, { type AxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus'
-import { handleMockRequest } from '@/mock'
 import { storage, TOKEN_KEY, USER_KEY } from './storage'
 
 export interface ApiResponse<T = unknown> {
@@ -73,6 +72,7 @@ export async function request<T = unknown>(options: RequestOptions): Promise<T> 
     let res: ApiResponse<T>
 
     if (USE_MOCK) {
+      const { handleMockRequest } = await import('@/mock')
       res = (await handleMockRequest<T>({
         url: `${API_BASE}${options.url}`,
         method,
@@ -128,7 +128,16 @@ export async function postRaw<T = unknown>(
   silent = false,
 ): Promise<T> {
   if (USE_MOCK) {
-    return { url: '/assets/images/goods-tomato.jpg', bytes: 0 } as unknown as T
+    const { handleMockRequest } = await import('@/mock')
+    const mocked = (await handleMockRequest<T>({
+      url: `${API_BASE}${url}`,
+      method: 'POST',
+      params,
+      data: params,
+      token: getToken(),
+    })) as ApiResponse<T>
+    if (mocked.code === 0) return mocked.data
+    throw new BizError(mocked.code, mocked.message)
   }
   try {
     const qs = new URLSearchParams()
@@ -138,7 +147,7 @@ export async function postRaw<T = unknown>(
       method: 'POST',
       data: body as AxiosRequestConfig['data'],
       headers: { 'Content-Type': 'application/octet-stream' },
-      timeout: 120000,
+      timeout: 600000,
     })
     const res = raw.data
     if (res.code === 0) return res.data

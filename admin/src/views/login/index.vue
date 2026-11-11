@@ -12,6 +12,7 @@ const user = useUserStore()
 
 const step = ref<'login' | 'mfa' | 'activate'>('login')
 const mfaToken = ref('')
+const mfaDemoEnabled = ref(false)
 const loading = ref(false)
 const formRef = ref<FormInstance>()
 
@@ -33,10 +34,11 @@ async function onLogin(): Promise<void> {
     const res = await user.login(form.account.trim(), form.password)
     if (res.mfaRequired) {
       mfaToken.value = res.mfaToken ?? ''
+      mfaDemoEnabled.value = res.demoCodeEnabled === true
       step.value = 'mfa'
       // P0 修复（2026-11-05）：演示动态码提示只在本机开发/Mock 环境出现，
       // 生产构建不再向所有访问者公告「超管二次验证可被固定码绕过」
-      if (isDemoHintVisible) ElMessage.info('超级管理员需二次校验（演示动态码 123456）')
+      if (mfaDemoEnabled.value) ElMessage.info('超级管理员需二次校验（当前启用演示动态码 123456）')
       else ElMessage.info('超级管理员需二次校验，请输入动态令牌')
       return
     }
@@ -273,7 +275,12 @@ const brandPoints = ['全国快递 · 接单即发货', '分账参数三层可�
         <template v-else>
           <div class="mfa-tip">
             <el-icon><Lock /></el-icon>
-            该账号已开启 MFA 二次校验，请输入 6 位动态码（演示码 <b>123456</b>）
+            <template v-if="mfaDemoEnabled">
+              该账号已开启 MFA 二次校验，当前环境可输入演示动态码 <b>123456</b>
+            </template>
+            <template v-else>
+              该账号已开启 MFA 二次校验，请输入身份验证器中的 6 位动态码
+            </template>
           </div>
           <el-form :model="mfaForm" label-position="top" @keyup.enter="onMfa">
             <el-form-item label="动态码">

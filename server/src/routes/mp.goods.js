@@ -2,6 +2,7 @@
 
 const rules = require('../rules');
 const distribute = require('../distribute');
+const merchantOwnership = require('../merchantOwnership');
 const { bizError } = require('../http');
 
 /**
@@ -46,10 +47,8 @@ function shopBriefOf(d, g) {
     lat: s.lat,
     businessHours: s.businessHours || '',
     avgPrepareMin: s.avgPrepareMin || 15,
-    pickupEnabled: Number(s.pickupEnabled) === 1,
     deliveryEnabled: Number(s.deliveryEnabled) === 1,
     deliveryFeeFen: s.deliveryFeeFen || 0,
-    deliveryRangeM: s.deliveryRangeM || 0,
   };
 }
 
@@ -80,6 +79,7 @@ module.exports = {
   },
 
   'GET /api/mp/goods/detail': {
+    auth: 'mp-optional',
     handle: function (ctx) {
       const g = rules.findGoods(ctx.q.goodsId);
       if (!g) throw bizError(40401, '商品不存在或已删除');
@@ -120,14 +120,20 @@ module.exports = {
         originPrice: g.originPrice,
         soldText: g.soldText,
         images: g.images,
-        tags: g.tags,
+        tags: (g.tags || []).filter(function (tag) {
+          return ['助残直供', '助残手作', '农户'].indexOf(String(tag)) === -1;
+        }),
         services: g.services,
         stock: g.stock,
         soldOut: soldOut,
+        isOwnGoods: merchantOwnership.ownsGoods(ctx.d, ctx.user && ctx.user.userId, g),
         promotion: promotionOf(ctx.d, g, soldOut),
         status: g.status,
         desc: g.desc,
         categoryKey: g.categoryKey,
+        goodsType: Number(g.goodsType || 1),
+        videoUrl: g.videoUrl || '',
+        videoPoster: g.videoPoster || '',
         skus: g.skus.map(function (s) {
           return { skuId: s.skuId, spec: s.specName, price: s.price, stock: s.stock };
         }),
@@ -137,7 +143,7 @@ module.exports = {
           region: farmer.regionFull,
           disabilityType: farmer.disabilityType,
           businessType: farmer.businessType,
-          desc: '助残农户直供 · 收益直达农户',
+          desc: '认证农户经营 · 商家发货 · 平台售后协调',
           storyEntry: !!farmer.story,
           // 海报要一句能带走的话：给完整故事，由客户端按版面截断并补省略号。
           // 这里先 slice(0,40) 会让海报拿到半句（「6 户残疾」直接断掉）。

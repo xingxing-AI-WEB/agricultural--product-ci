@@ -2,8 +2,9 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { farmerApi, farmerVideoApi, type FarmerDetail } from '@/api/farmer'
-import { CERT_STATUS, PERM } from '@/config/constants'
+import { farmerApi, type FarmerDetail } from '@/api/farmer'
+import { storyVideoApi, type StoryVideoItem } from '@/api/storyVideo'
+import { CERT_STATUS, FARMER_MATERIAL_TYPES, PERM } from '@/config/constants'
 import { fen2yuan, formatWan } from '@/utils/money'
 import { formatDateTime } from '@/utils/date'
 import { useUserStore } from '@/store/user'
@@ -21,6 +22,11 @@ const materialVisible = ref(false)
 const material = ref<{ type: string; name: string; url: string } | null>(null)
 
 const canViewMaterial = computed(() => user.hasPerm(PERM.FARMER_MATERIAL_VIEW))
+const uploadedMaterialTypes = computed(() => {
+  const uploaded = new Set(detail.value?.materialTypes ?? [])
+  if (uploaded.has('id_card')) uploaded.add('id_card_front')
+  return FARMER_MATERIAL_TYPES.filter((t) => uploaded.has(t.key))
+})
 
 function certMeta(status: number) {
   return CERT_STATUS[status] ?? { text: '未知', tone: 'n' as const }
@@ -79,72 +85,48 @@ async function onStorySubmit(): Promise<void> {
   }
 }
 
-/* ---------------- 故事视频（C 端故事流视频通道） ---------------- */
+/* ---------------- 已发布短视频：只读关联，统一到短视频内容页管理 ---------------- */
 
-const videoDialog = reactive({
-  visible: false,
-  uploading: false,
-  saving: false,
-  file: null as File | null,
-  duration: 0,
-})
+const publishedVideoDialog = ref(false)
+const publishedVideoLoading = ref(false)
+const publishedVideos = ref<StoryVideoItem[]>([])
 
-function onOpenVideo(): void {
-  videoDialog.file = null
-  videoDialog.duration = 0
-  videoDialog.visible = true
-}
-
-function onPickVideo(e: Event): void {
-  const input = e.target as HTMLInputElement
-  const f = input.files?.[0]
-  videoDialog.file = null
-  videoDialog.duration = 0
-  if (!f) return
-  if (!/\.mp4$/i.test(f.name)) {
-    ElMessage.warning('仅支持 mp4 格式（微信 video 组件最稳的容器）')
-    input.value = ''
-    return
-  }
-  if (f.size > 120 * 1024 * 1024) {
-    ElMessage.warning('视频不能超过 120MB')
-    input.value = ''
-    return
-  }
-  videoDialog.file = f
-  // 从本地元数据读时长，免得运营再手动填
-  const el = document.createElement('video')
-  el.preload = 'metadata'
-  el.onloadedmetadata = () => {
-    videoDialog.duration = Math.round(el.duration || 0)
-    URL.revokeObjectURL(el.src)
-  }
-  el.src = URL.createObjectURL(f)
-}
-
-async function onVideoSubmit(): Promise<void> {
-  if (!videoDialog.file) {
-    ElMessage.warning('请选择 mp4 视频文件')
-    return
-  }
-  videoDialog.uploading = true
+async function loadPublishedVideos(): Promise<void> {
+  publishedVideoLoading.value = true
   try {
-    const up = await farmerVideoApi.upload(videoDialog.file.name, videoDialog.file)
-    videoDialog.saving = true
-    await farmerVideoApi.save({
+    const res = await storyVideoApi.list({
       farmerId: farmerId.value,
-      videoUrl: up.url,
-      videoPoster: '',
-      videoDurationSec: videoDialog.duration,
+      status: 'ready',
+      pageNum: 1,
+      pageSize: 100,
     })
-    ElMessage.success('故事视频已保存，小程序首页故事流即时生效')
-    videoDialog.visible = false
-  } catch {
-    /* 错误由 request 层提示 */
+    publishedVideos.value = res.list
+      .filter((row) => row.enabled)
+      .sort((a, b) => Number(b.publishTime || 0) - Number(a.publishTime || 0))
   } finally {
-    videoDialog.uploading = false
-    videoDialog.saving = false
+    publishedVideoLoading.value = false
   }
+}
+
+async function onOpenPublishedVideos(): Promise<void> {
+  publishedVideoDialog.value = true
+  await loadPublishedVideos()
+}
+
+function goStoryVideoManagement(): void {
+  publishedVideoDialog.value = false
+  router.push({ path: '/content/story-videos', query: { farmerId: String(farmerId.value) } })
+}
+
+function relatedGoodsText(row: StoryVideoItem): string {
+  return row.relatedGoods?.length
+    ? row.relatedGoods.map((item) => item.name).join('、')
+    : row.productName || '农户介绍视频'
+}
+
+function durationText(seconds: number): string {
+  const total = Math.max(0, Number(seconds || 0))
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
 }
 
 onMounted(load)
@@ -155,7 +137,7 @@ onMounted(load)
     <PanelCard>
       <template #extra>
         <el-button v-perm="PERM.FARMER_STORY_EDIT" type="primary" plain @click="onEditStory">代编辑故事</el-button>
-        <el-button v-perm="PERM.FARMER_STORY_EDIT" plain @click="onOpenVideo">故事视频</el-button>
+        <el-button v-perm="PERM.FARMER_STORY_EDIT" plain @click="onOpenPublishedVideos">查看已发布视频</el-button>
         <el-button @click="router.back()">返回</el-button>
       </template>
       <div v-if="detail" class="head">
@@ -166,7 +148,7 @@ onMounted(load)
               {{ detail.name }}
               <StatusBadge :tone="certMeta(detail.certStatus).tone" :text="certMeta(detail.certStatus).text" />
             </div>
-            <div class="sub">{{ detail.region }} · {{ detail.disabilityType }} · {{ detail.manageType }}</div>
+            <div class="sub">{{ detail.region }} · {{ detail.disabilityText || detail.disabilityType }}</div>
           </div>
         </div>
         <div class="right">
@@ -200,15 +182,16 @@ onMounted(load)
               查看需独立权限 <code>farmer:material:view</code>，并会写入不可篡改的访问日志。
             </div>
             <div class="mb-ops">
-              <el-button v-perm="PERM.FARMER_MATERIAL_VIEW" size="small" @click="viewMaterial('id_card')">
-                查看身份证
+              <el-button
+                v-for="t in uploadedMaterialTypes"
+                :key="t.key"
+                v-perm="PERM.FARMER_MATERIAL_VIEW"
+                size="small"
+                @click="viewMaterial(t.key)"
+              >
+                查看{{ t.name }}
               </el-button>
-              <el-button v-perm="PERM.FARMER_MATERIAL_VIEW" size="small" @click="viewMaterial('disability_card')">
-                查看残疾证
-              </el-button>
-              <el-button v-perm="PERM.FARMER_MATERIAL_VIEW" size="small" @click="viewMaterial('food_license')">
-                查看食品/生鲜资质
-              </el-button>
+              <span v-if="!uploadedMaterialTypes.length" class="text-dim">本次申请没有可查看的认证材料</span>
               <span v-if="!canViewMaterial" class="text-dim">当前账号无材料查看权限</span>
             </div>
           </template>
@@ -272,29 +255,56 @@ onMounted(load)
         <el-button type="primary" :loading="storyDialog.saving" @click="onStorySubmit">保存</el-button>
       </template>
     </el-dialog>
-    <el-dialog v-model="videoDialog.visible" title="故事视频" width="520px">
+    <el-dialog
+      v-model="publishedVideoDialog"
+      :title="`${detail?.name || '农户'}已发布视频`"
+      width="780px"
+    >
       <el-alert
         type="info"
         :closable="false"
         show-icon
-        title="竖版 mp4 直传"
-        description="上传后小程序首页故事流即以视频播放这条故事；封面留空则自动用首个在售商品主图。"
+        title="这里只查看已通过转码并发布成功的视频"
+        description="视频的上传、绑定、发布和停用统一在「短视频内容」中管理，避免重复维护。"
         style="margin-bottom: 14px"
       />
-      <input type="file" accept="video/mp4" @change="onPickVideo" />
-      <div v-if="videoDialog.file" class="video-file">
-        {{ videoDialog.file.name }}（{{ (videoDialog.file.size / 1024 / 1024).toFixed(1) }}MB
-        <template v-if="videoDialog.duration">· {{ videoDialog.duration }} 秒</template>）
-      </div>
+      <el-table
+        v-loading="publishedVideoLoading"
+        :data="publishedVideos"
+        size="small"
+        empty-text="该农户还没有已发布视频"
+      >
+        <el-table-column label="预览" width="80">
+          <template #default="{ row }">
+            <el-link :href="row.videoUrl" target="_blank" type="primary">播放</el-link>
+          </template>
+        </el-table-column>
+        <el-table-column label="署名 / 标题" min-width="180">
+          <template #default="{ row }">
+            <div>{{ row.displayName }}</div>
+            <div v-if="row.title && row.title !== row.displayName" class="video-sub">{{ row.title }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="关联商品" min-width="180" show-overflow-tooltip>
+          <template #default="{ row }">{{ relatedGoodsText(row) }}</template>
+        </el-table-column>
+        <el-table-column label="时长" width="80">
+          <template #default="{ row }">{{ durationText(row.durationSec) }}</template>
+        </el-table-column>
+        <el-table-column label="发布时间" width="170">
+          <template #default="{ row }">{{ formatDateTime(row.publishTime) }}</template>
+        </el-table-column>
+      </el-table>
       <template #footer>
-        <el-button @click="videoDialog.visible = false">取消</el-button>
-        <el-button
-          type="primary"
-          :loading="videoDialog.uploading || videoDialog.saving"
-          @click="onVideoSubmit"
-        >
-          {{ videoDialog.uploading ? '上传中…' : '保存' }}
-        </el-button>
+        <div class="published-footer">
+          <span class="published-total">共 {{ publishedVideos.length }} 条已发布视频</span>
+          <div>
+            <el-button @click="publishedVideoDialog = false">关闭</el-button>
+            <el-button v-perm="PERM.FARMER_STORY_EDIT" type="primary" @click="goStoryVideoManagement">
+              前往短视频内容
+            </el-button>
+          </div>
+        </div>
       </template>
     </el-dialog>
   </div>
@@ -401,9 +411,21 @@ onMounted(load)
   border: 1px solid var(--line);
 }
 
-.video-file {
-  margin-top: 10px;
+.video-sub {
+  margin-top: 3px;
   font-size: 12px;
   color: var(--ink-2);
+}
+
+.published-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.published-total {
+  color: var(--ink-3);
+  font-size: 12px;
 }
 </style>

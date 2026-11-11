@@ -10,13 +10,18 @@ Page({
   data: {
     _chime: null,
     _leaving: false,
+    stackTopPx: 76,
+    tapeTopPx: 70,
   },
 
   onLoad() {
+    const g = (getApp() && getApp().globalData) || {};
+    const top = Math.max(Number(g.navTotalHeight || 64), Number(g.capsuleBottom || 64)) + 12;
+    this.setData({ stackTopPx: top, tapeTopPx: top - 6 });
     this.playChime();
-    // 淡入总时长约 1.55s（0.95s 延迟 + 0.6s 动画），停留到 2.4s 进入首页
+    // 1105 会议：启动页停留 7 秒，7 秒内点击任意位置立即进入；7 秒到自动进首页
     // P2：定时器句柄挂 this，不进 data（避免触发无意义的 setData 序列化开销）
-    this._timer = setTimeout(() => this.goHome(), 2400);
+    this._timer = setTimeout(() => this.goHome(), 7000);
   },
 
   onUnload() {

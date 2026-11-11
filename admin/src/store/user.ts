@@ -81,10 +81,13 @@ export const useUserStore = defineStore('user', {
     },
 
     /** 登录：返回是否仍需 MFA */
-    async login(account: string, password: string): Promise<{ mfaRequired: boolean; mfaToken?: string }> {
+    async login(
+      account: string,
+      password: string,
+    ): Promise<{ mfaRequired: boolean; mfaToken?: string; demoCodeEnabled?: boolean }> {
       const res = await authApi.login({ account, password })
       if (res.mfaRequired) {
-        return { mfaRequired: true, mfaToken: res.mfaToken }
+        return { mfaRequired: true, mfaToken: res.mfaToken, demoCodeEnabled: res.demoCodeEnabled }
       }
       this.setSession(res)
       return { mfaRequired: false }

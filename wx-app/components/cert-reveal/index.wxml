@@ -7,7 +7,7 @@
     <view class="cr-photo-mask"></view>
 
     <view class="cr-head">
-      <view class="cr-head-k serif">乡善集 · 捐赠感谢卡</view>
+      <view class="cr-head-k serif">乡善集 · 捐赠证书</view>
       <view class="cr-head-d">颁发日期 {{cert.issueDate}}</view>
     </view>
 

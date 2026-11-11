@@ -76,7 +76,22 @@ const form = reactive({
   settleDays: null as number | null,
   loveRate: null as number | null,
   exchangeEnabled: 1,
+  exchangeMinFen: null as number | null,
+  exchangeMaxFen: null as number | null,
   noReferrerOwner: '',
+  // 1105 会议：签到 / 捐赠 / 售后时效（仅 L1 可编辑）
+  dailyStayLove: null as number | null,
+  stayStreak7Love: null as number | null,
+  donateEnabled: 1,
+  donateMinLove: null as number | null,
+  donatePlatformBp: null as number | null,
+  autoConfirmDays: null as number | null,
+  afterSaleDays: null as number | null,
+  loveDeductMaxBp: null as number | null,
+  allowProcessedFood: 0,
+  boostDayYuan: null as number | null,
+  boostWeekYuan: null as number | null,
+  boostMonthYuan: null as number | null,
 })
 
 function fillForm(rec: SettleConfigRecord | null): void {
@@ -92,7 +107,21 @@ function fillForm(rec: SettleConfigRecord | null): void {
   form.settleDays = c?.settleDays ?? null
   form.loveRate = c?.loveRate ?? null
   form.exchangeEnabled = c?.exchangeEnabled ?? 1
+  form.exchangeMinFen = c?.exchangeMinFen ?? null
+  form.exchangeMaxFen = c?.exchangeMaxFen ?? null
   form.noReferrerOwner = c?.noReferrerOwner ?? ''
+  form.dailyStayLove = c?.dailyStayLove ?? null
+  form.stayStreak7Love = c?.stayStreak7Love ?? null
+  form.donateEnabled = c?.donateEnabled ?? 1
+  form.donateMinLove = c?.donateMinLove ?? null
+  form.donatePlatformBp = bp2pct(c?.donatePlatformBp)
+  form.autoConfirmDays = c?.autoConfirmDays ?? null
+  form.afterSaleDays = c?.afterSaleDays ?? null
+  form.loveDeductMaxBp = bp2pct(c?.loveDeductMaxBp)
+  form.allowProcessedFood = c?.allowProcessedFood ?? 0
+  form.boostDayYuan = c?.boostDayFen == null ? null : Number(c.boostDayFen) / 100
+  form.boostWeekYuan = c?.boostWeekFen == null ? null : Number(c.boostWeekFen) / 100
+  form.boostMonthYuan = c?.boostMonthFen == null ? null : Number(c.boostMonthFen) / 100
 }
 
 /* ---------------- 实时校验提示 ---------------- */
@@ -157,8 +186,17 @@ async function onSave(): Promise<void> {
     ElMessage.error(err)
     return
   }
+  if (scopeLevel.value === 'category' && !scopeCategoryKey.value) {
+    ElMessage.warning('请先选择要配置的品类')
+    return
+  }
+  if (scopeLevel.value === 'item' && !scopeSkuId.value) {
+    ElMessage.warning('请先选择要配置的单品规格')
+    return
+  }
   saving.value = true
   try {
+    const isGlobal = currentScope.value.level === 1;
     const payload: Record<string, unknown> = {
       level: currentScope.value.level,
       scopeId: currentScope.value.scopeId,
@@ -171,13 +209,33 @@ async function onSave(): Promise<void> {
         referrerRateBp: pct2bp(form.referrerPct),
         taxRateBp: pct2bp(form.taxPct),
         settleDays: form.settleDays,
-        loveRate: form.loveRate,
-        exchangeEnabled: form.exchangeEnabled,
         techFeeMode: form.techFeeMode, // '' 会被 compact 丢掉
+        /*
+         * 以下字段只对全局层生效。之前 L2/L3 也提交，且 fillForm 用 ??1/??0 填默认值，
+         * 保存任意品类/单品都会把 L1 的开关覆盖掉；非 L1 一律不提交。
+         */
+        ...(isGlobal ? compact({
+          loveRate: form.loveRate,
+          exchangeEnabled: form.exchangeEnabled,
+          exchangeMinFen: form.exchangeMinFen,
+          exchangeMaxFen: form.exchangeMaxFen,
+          dailyStayLove: form.dailyStayLove,
+          stayStreak7Love: form.stayStreak7Love,
+          donateEnabled: form.donateEnabled,
+          donateMinLove: form.donateMinLove,
+          donatePlatformBp: pct2bp(form.donatePlatformBp),
+          autoConfirmDays: form.autoConfirmDays,
+          afterSaleDays: form.afterSaleDays,
+          loveDeductMaxBp: pct2bp(form.loveDeductMaxBp),
+          allowProcessedFood: form.allowProcessedFood,
+          boostDayFen: form.boostDayYuan === null ? null : Math.round(Number(form.boostDayYuan) * 100),
+          boostWeekFen: form.boostWeekYuan === null ? null : Math.round(Number(form.boostWeekYuan) * 100),
+          boostMonthFen: form.boostMonthYuan === null ? null : Math.round(Number(form.boostMonthYuan) * 100),
+        }) : {}),
       }),
     }
-    // noReferrerOwner 例外：'' 有意义（挂起），单独补回
-    payload.noReferrerOwner = form.noReferrerOwner
+    // noReferrerOwner 例外：'' 有意义（挂起），单独补回；同样只对全局层提交
+    if (isGlobal) payload.noReferrerOwner = form.noReferrerOwner
     await settlementConfigApi.save(payload)
     ElMessage.success('保存成功，新配置对之后的订单生效；已成交订单按成交时点口径执行，不受影响')
     await load()
@@ -203,6 +261,20 @@ const CONFIG_FIELD_LABEL: Record<string, string> = {
   settleDays: '结算周期',
   loveRate: '爱心值汇率',
   exchangeEnabled: '兑换开关',
+  exchangeMinFen: '提现门槛',
+  exchangeMaxFen: '单笔兑换上限',
+  dailyStayLove: '每日暖心',
+  stayStreak7Love: '连签奖励',
+  donateEnabled: '捐赠开关',
+  donateMinLove: '最小捐赠',
+  donatePlatformBp: '捐赠平台分成',
+  autoConfirmDays: '自动确认天数',
+  afterSaleDays: '售后窗口',
+  loveDeductMaxBp: '爱心值抵扣上限',
+  allowProcessedFood: '加工食品开关',
+  boostDayFen: '视频加热 1 天价',
+  boostWeekFen: '视频加热 7 天价',
+  boostMonthFen: '视频加热 30 天价',
   buyLoveRateBp: '买货赠送（已下线）',
   noReferrerOwner: '无推荐人归属',
 }
@@ -315,14 +387,24 @@ async function load(): Promise<void> {
 }
 
 async function searchSku(): Promise<void> {
-  // 商品选择器数据：复用商品列表接口（mock 与 server 同路径）
+  /*
+   * L3 的 scopeId 必须是 skuId，不是 goodsId。
+   * 先按商品名搜商品，再逐商品取 SKU；最多取前 10 个商品，避免远程搜索一次打 20 个详情请求。
+   */
   const { get } = await import('@/utils/request')
   const res = await get<{ list: { id: number; name: string }[] }>('/admin/goods/list', {
     name: skuKeyword.value,
     pageNum: 1,
-    pageSize: 20,
+    pageSize: 10,
   })
-  skuOptions.value = res.list
+  const details = await Promise.all(
+    (res.list || []).map((g) => settlementConfigApi.goods(g.id).catch(() => null)),
+  )
+  skuOptions.value = details.flatMap((d) =>
+    d
+      ? (d.skus || []).map((s) => ({ id: s.skuId, name: `${d.name} · ${s.spec}` }))
+      : [],
+  )
 }
 
 watch([scopeLevel, scopeCategoryKey, scopeSkuId], () => {
@@ -467,20 +549,92 @@ onMounted(() => {
             <el-input-number v-model="form.settleDays" :min="0" :max="365" :controls="false" placeholder="?" style="width: 120px" />
             <span class="unit">天</span>
           </div>
-          <div class="row">
+          <div v-if="currentScope.level === 1" class="row">
             <div class="lbl">爱心值汇率<small>1 元 = N 爱心值</small></div>
             <el-input-number v-model="form.loveRate" :min="0" :max="1000" :precision="0" :controls="false" placeholder="?" style="width: 120px" />
             <span class="unit">个</span>
           </div>
-          <div class="row">
+          <div v-if="currentScope.level === 1" class="row">
             <div class="lbl">爱心值兑换开关</div>
             <el-switch v-model="form.exchangeEnabled" :active-value="1" :inactive-value="0" />
             <span class="unit">{{ form.exchangeEnabled === 1 ? 'C 端可兑换零钱' : 'C 端显示「即将开放」' }}</span>
           </div>
+          <div v-if="currentScope.level === 1" class="row">
+            <div class="lbl">提现门槛<small>换零钱最低金额；后台可改</small></div>
+            <el-input-number v-model="form.exchangeMinFen" :min="0" :max="20000000" :precision="0" :controls="false" placeholder="?" style="width: 120px" />
+            <span class="unit">分</span>
+          </div>
+          <template v-if="currentScope.level === 1">
+            <div class="row">
+              <div class="lbl">单笔兑换上限<small>0 = 不限</small></div>
+              <el-input-number v-model="form.exchangeMaxFen" :min="0" :max="20000000" :precision="0" :controls="false" placeholder="?" style="width: 120px" />
+              <span class="unit">分</span>
+            </div>
+            <div class="row">
+              <div class="lbl">每日暖心<small>每天首次打开故事流</small></div>
+              <el-input-number v-model="form.dailyStayLove" :min="0" :max="1000" :precision="0" :controls="false" placeholder="?" style="width: 120px" />
+              <span class="unit">爱心值</span>
+            </div>
+            <div class="row">
+              <div class="lbl">连签 7 天奖励<small>每 7 天最多一次</small></div>
+              <el-input-number v-model="form.stayStreak7Love" :min="0" :max="10000" :precision="0" :controls="false" placeholder="?" style="width: 120px" />
+              <span class="unit">爱心值</span>
+            </div>
+            <div class="row">
+              <div class="lbl">爱心捐赠开关</div>
+              <el-switch v-model="form.donateEnabled" :active-value="1" :inactive-value="0" />
+              <span class="unit">{{ form.donateEnabled === 1 ? 'C 端可捐赠' : 'C 端显示「即将开放」' }}</span>
+            </div>
+            <div class="row">
+              <div class="lbl">最小捐赠个数</div>
+              <el-input-number v-model="form.donateMinLove" :min="0" :max="100000" :precision="0" :controls="false" placeholder="?" style="width: 120px" />
+              <span class="unit">爱心值</span>
+            </div>
+            <div class="row">
+              <div class="lbl">捐赠平台分成</div>
+              <el-input-number v-model="form.donatePlatformBp" :min="0" :max="100" :precision="2" :controls="false" placeholder="?" style="width: 120px" />
+              <span class="unit">%</span>
+            </div>
+            <div class="row">
+              <div class="lbl">自动确认收货<small>发货后 N 天未确认</small></div>
+              <el-input-number v-model="form.autoConfirmDays" :min="0" :max="365" :precision="0" :controls="false" placeholder="?" style="width: 120px" />
+              <span class="unit">天</span>
+            </div>
+            <div class="row">
+              <div class="lbl">售后窗口<small>确认收货后 N 天</small></div>
+              <el-input-number v-model="form.afterSaleDays" :min="0" :max="365" :precision="0" :controls="false" placeholder="?" style="width: 120px" />
+              <span class="unit">天</span>
+            </div>
+            <div class="row">
+              <div class="lbl">爱心值抵扣上限<small>单笔货款的百分比</small></div>
+              <el-input-number v-model="form.loveDeductMaxBp" :min="0" :max="100" :precision="2" :controls="false" placeholder="?" style="width: 120px" />
+              <span class="unit">%</span>
+            </div>
+            <div class="row">
+              <div class="lbl">加工食品开关<small>前期先做工艺品/生鲜</small></div>
+              <el-switch v-model="form.allowProcessedFood" :active-value="1" :inactive-value="0" />
+              <span class="unit">{{ form.allowProcessedFood === 1 ? '允许上架加工食品（需资质）' : '隐藏加工食品选项' }}</span>
+            </div>
+            <div class="row">
+              <div class="lbl">视频加热 1 天价<small>爱心值按当前汇率折算</small></div>
+              <el-input-number v-model="form.boostDayYuan" :min="0" :precision="2" :controls="false" placeholder="19.90" style="width: 120px" />
+              <span class="unit">元</span>
+            </div>
+            <div class="row">
+              <div class="lbl">视频加热 7 天价<small>生效期内全部视频权重 ×3</small></div>
+              <el-input-number v-model="form.boostWeekYuan" :min="0" :precision="2" :controls="false" placeholder="99.00" style="width: 120px" />
+              <span class="unit">元</span>
+            </div>
+            <div class="row">
+              <div class="lbl">视频加热 30 天价<small>同一商家订单不可重叠</small></div>
+              <el-input-number v-model="form.boostMonthYuan" :min="0" :precision="2" :controls="false" placeholder="299.00" style="width: 120px" />
+              <span class="unit">元</span>
+            </div>
+          </template>
         </PanelCard>
 
         <!-- ⑦ 无推荐人归属 -->
-        <PanelCard title="⑦ 无推荐人归属">
+        <PanelCard v-if="currentScope.level === 1" title="⑦ 无推荐人归属">
           <div class="row">
             <div class="lbl">无推荐人时佣金归属</div>
             <el-select v-model="form.noReferrerOwner" style="width: 220px">

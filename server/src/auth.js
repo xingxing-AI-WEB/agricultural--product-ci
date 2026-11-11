@@ -92,7 +92,7 @@ function tokenFromHeaders(headers) {
  * - 未配置：降级为演示模式。openid 必须**稳定**（不能由一次性 code 推导），
  *   否则开发者工具每次 wx.login 换一个 openid，登录态和用户身份就跟着漂
  */
-function code2session(code) {
+function code2session(code, experienceDeviceId) {
   if (!WX_APPID || !WX_SECRET) {
     // 生产环境必须配真签名，否则身份不可信（任何人都能换到同一个 openid）
     if (!ALLOW_DEMO_LOGIN) {
@@ -131,12 +131,17 @@ function code2session(code) {
         });
       })
       .on('error', reject);
+  }).catch(function (err) {
+    if (process.env.XZ_EXPERIENCE_LOGIN !== 'true' || !experienceDeviceId) throw err;
+    const digest = crypto.createHash('sha256').update(String(experienceDeviceId)).digest('hex').slice(0, 28);
+    console.warn('[experience-login] 微信凭据未就绪，使用体验身份 ' + digest.slice(0, 8));
+    return { openid: 'experience_' + digest, demo: true, experienceFallback: true };
   });
 }
 
-function mpLogin(code) {
+function mpLogin(code, experienceDeviceId) {
   const d = store.load();
-  return code2session(code).then(function (session) {
+  return code2session(code, experienceDeviceId).then(function (session) {
     // 多用户改造（A3，2026-10-28）：openid ↔ 用户一一对应
     let user = (d.users || []).filter(function (u) { return u.openid === session.openid; })[0];
     if (!user && String(session.openid).indexOf('demo_multi:') !== 0) {
@@ -183,7 +188,7 @@ function currentUser(headers) {
 
 /* ---------------- B 端 ---------------- */
 
-function adminLogin(account, password) {
+async function adminLogin(account, password) {
   const d = store.load();
   const admin = d.adminUsers.filter(function (a) { return a.account === account; })[0];
   if (!admin) {
@@ -208,7 +213,7 @@ function adminLogin(account, password) {
     err.code = 40106;
     throw err;
   }
-  if (!passwordLib.verify(password, admin.password)) {
+  if (!(await passwordLib.verifyAsync(password, admin.password))) {
     // 失败计数直写数据库：失败请求不会走快照提交，必须单独落库
     const err = new Error('账号或密码错误');
     err.code = 40001;
@@ -228,12 +233,16 @@ function adminLogin(account, password) {
   admin.failCount = 0;
   admin.lockedUntil = 0;
   if (passwordLib.needsUpgrade(admin.password)) {
-    admin.password = passwordLib.hash(password);
+    admin.password = await passwordLib.hashAsync(password);
     admin.passwordUpdatedAt = require('./util').formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
   }
   // 需要 MFA：先发一张短时 mfaToken，前端拿它换正式 token
   if (admin.mfaEnabled) {
-    return { mfaRequired: true, mfaToken: signToken({ scope: 'mfa', adminId: admin.adminId }, 5 * 60 * 1000) };
+    return {
+      mfaRequired: true,
+      mfaToken: signToken({ scope: 'mfa', adminId: admin.adminId }, 5 * 60 * 1000),
+      demoCodeEnabled: !!MFA_DEMO_CODE,
+    };
   }
   return adminTokenPayload(admin);
 }
@@ -253,7 +262,7 @@ function adminMfa(mfaToken, code) {
   const ok = (admin.mfaSecret && totp.verify(admin.mfaSecret, code)) ||
     (MFA_DEMO_CODE && String(code) === MFA_DEMO_CODE);
   if (!ok) {
-    const err = new Error(admin.mfaSecret ? '动态码错误' : '动态码错误（演示码 ' + MFA_DEMO_CODE + '）');
+    const err = new Error('动态码错误，请检查验证器或联系超级管理员');
     err.code = 40003;
     throw err;
   }

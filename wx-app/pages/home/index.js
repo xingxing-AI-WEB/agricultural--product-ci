@@ -47,6 +47,28 @@ function fmtSec(sec) {
   return (m < 10 ? '0' + m : String(m)) + ':' + (r < 10 ? '0' + r : String(r));
 }
 
+function prepareStoryCards(list, offset) {
+  return (list || []).filter(function (c) {
+    return !!(c && c.videoUrl);
+  }).map(function (c, i) {
+    const card = Object.assign({}, c);
+    card.feedKey = 'v' + card.storyVideoId + '-' + (Number(offset || 0) + i);
+    if (card.videoUrl && !/^https?:\/\//.test(card.videoUrl)) {
+      card.videoUrl = config.baseUrl + card.videoUrl;
+    }
+    if (card.videoPoster && !/^https?:\/\//.test(card.videoPoster)) {
+      card.videoPoster = config.baseUrl + card.videoPoster;
+    }
+    card.minPriceText = card.minPriceFen ? money.fen2yuan(card.minPriceFen) : '';
+    card.whoInitial = (card.displayName || card.name || '').charAt(0);
+    return card;
+  });
+}
+
+/** 无限流窗口：超过上限后裁掉最前面一段，避免 stories 无限增长 */
+const FEED_MAX = 80;
+const FEED_TRIM = 20;
+
 Page({
   data: {
     loading: true,
@@ -55,6 +77,7 @@ Page({
     stayTip: '',
     stories: [],
     total: 0,
+    feedLoading: false,
     index: 0,
     current: null,
     // 全屏故事没有 nav-bar：进度条/跳过按钮要避开状态栏和右上角胶囊
@@ -88,6 +111,7 @@ Page({
     videoOn: false,
     // 视频起播前显示加载占位（不用商品图冒充封面 —— 客户反馈「先图后视频内容对不上」）
     videoLoading: false,
+    videoError: false,
     videoMuted: STORY_VIDEO.muted !== false,
     // 当前分段进度填充百分比：图片模式恒 100（进这一段就算看完），视频模式跟播放进度走
     videoRatio: 100,
@@ -106,6 +130,9 @@ Page({
   },
 
   onLoad: function () {
+    this._videoCache = Object.create(null);
+    this._videoCacheOrder = [];
+    this._videoPrefetching = '';
     const app = getApp();
     const statusBarHeight = (app && app.globalData && app.globalData.statusBarHeight) || 20;
     // 胶囊在右上角（分享/关闭），跳过按钮必须落在它下面；
@@ -147,6 +174,7 @@ Page({
       this.setData({ paused: false });
     }
     this.startCarePoll();
+    this.refreshCare(false);
   },
 
   onHide: function () {
@@ -160,6 +188,7 @@ Page({
   onUnload: function () {
     if (this._whoTimer) clearTimeout(this._whoTimer);
     if (this._careTimer) clearTimeout(this._careTimer);
+    if (this._stayTimer) clearTimeout(this._stayTimer);
     this.stopCarePoll();
     this.stopChromeTimer();
     this.stopVideo();
@@ -179,57 +208,47 @@ Page({
     const self = this;
     this.setData({ loading: true, failed: false });
     return api
-      .getStoryFeed()
+      .getStoryFeed({ pageSize: 10 })
       .then(function (res) {
-        // 故事卡与曝光卡混排（E 批次）：故事卡没有 farmerId 之外的稳定 key，
-        // 曝光卡根本没有 farmerId —— wx:key 用这里补的 feedKey，别用 farmerId
-        const list = ((res && res.list) || []).map(function (c, i) {
-          c.cardType = c.cardType || 'story';
-          c.feedKey = c.cardType === 'exposure' ? 'e' + c.exposureId : 's' + c.farmerId + '-' + i;
-          // video 组件的 src 必须是完整 URL：服务端下发相对路径 /uploads/...，
-          // 开发者工具能解析、真机加载失败触发 onError 降级回图片（用户看到「没有视频」）
-          if (c.videoUrl && !/^https?:\/\//.test(c.videoUrl)) {
-            c.videoUrl = config.baseUrl + c.videoUrl;
-          }
-          if (c.videoPoster && !/^https?:\/\//.test(c.videoPoster)) {
-            c.videoPoster = config.baseUrl + c.videoPoster;
-          }
-          // 便签上的「¥X 起」：金额在 JS 里转好，WXML 不做 /100
-          c.minPriceText = c.minPriceFen ? money.fen2yuan(c.minPriceFen) : '';
-          // 头像圈里的姓氏首字：故事封面本身就是整屏背景，不能再当头像用，
-          // 否则那个圈看起来像「头像加载失败的空白图」。WXML 不能取字符串下标，这里算好。
-          c.whoInitial = (c.name || '').charAt(0);
-          return c;
-        });
+        // 首页是纯视频流。服务端分页下发，前端只保留一个滚动窗口。
+        const list = prepareStoryCards(res && res.list, 0);
+        self._nextCursor = String((res && res.nextCursor) || '');
+        self._feedLoading = false;
         const first = list[0] || null;
         const videoOn = self.videoPlayable(first);
         // 每日暖心（批次 G）：服务端每天首次打开发 +10，连签奖励每 7 天一次 +50。
-        // 该积分不可换零钱，只能捐赠/公益时长，提示里要说清楚。
+        // 该积分不可换零钱、不可换公益时长，只能捐赠，提示里要说清楚。
         const stay = res && res.stay;
         if (stay && stay.granted && auth.isLogin()) {
+          // 金额由后台配置下发，不在前端写死 +10
+          const daily = Number(stay.amount || 0) || 2;
           // 文案短一点：横幅宽度有限，「仅可捐赠」这句才是用户最容易误解的点
           const tip = stay.streakBonus > 0
-            ? '每日暖心 +10，连签 7 天再 +' + stay.streakBonus
-            : '每日暖心 +10 爱心值';
-          // 不加自动消失定时器：4 秒太短用户根本看不完，只由点 × 手动关闭
-          self.setData({ stayTip: tip + '（可捐赠，不可换零钱）' });
+            ? '每日暖心 +' + daily + '，连签 7 天再 +' + stay.streakBonus
+            : '每日暖心 +' + daily + ' 爱心值';
+          // 保留 1 分钟供阅读，之后自动消失；用户也可以立即手动关闭。
+          self.setData({ stayTip: tip + '（仅可捐赠，不可换零钱）' });
+          self.scheduleStayHide();
         }
         self.setData(
           Object.assign(self.resetPlayer(), {
             loading: false,
+            feedLoading: false,
             stories: list,
             total: list.length,
             index: 0,
-            current: first,
+            current: self.storyWithPlayUrl(first),
             showWho: false,
             videoOn: videoOn,
             videoLoading: videoOn,
+            videoError: false,
             videoRatio: videoOn ? 0 : 100,
           }),
           function () {
             // 必须等 setData 落地（video 组件真正挂载）再取 context，否则 play() 静默无效
             if (videoOn) { self.playVideo(); self.startVideoLoadGuard(); }
             self.scheduleChromeHide();
+            setTimeout(function () { self.prefetchNextVideo(); }, 260);
           }
         );
         if (first) self.fadeWho();
@@ -239,6 +258,36 @@ Page({
       .catch(function () {
         self.setData({ loading: false, failed: true });
         return null;
+      });
+  },
+
+  loadMoreStories: function () {
+    const self = this;
+    if (this._feedLoading || !this._nextCursor) return Promise.resolve(false);
+    this._feedLoading = true;
+    this.setData({ feedLoading: true });
+    return api.getStoryFeed({ cursor: this._nextCursor, pageSize: 10 })
+      .then(function (res) {
+        const current = self.data.stories || [];
+        const incoming = prepareStoryCards(res && res.list, current.length);
+        self._nextCursor = String((res && res.nextCursor) || '');
+        self._feedLoading = false;
+        if (!incoming.length) {
+          self.setData({ feedLoading: false });
+          return false;
+        }
+        const list = current.concat(incoming);
+        self.setData({
+          stories: list,
+          total: list.length,
+          feedLoading: false,
+        });
+        return true;
+      })
+      .catch(function () {
+        self._feedLoading = false;
+        self.setData({ feedLoading: false });
+        return false;
       });
   },
 
@@ -260,6 +309,47 @@ Page({
    */
   videoPlayable: function (story) {
     return !!(STORY_VIDEO.enabled && story && story.videoUrl);
+  },
+
+  /** 优先使用预下载到本机临时目录的视频，减少上下条切换时的首帧等待。 */
+  storyWithPlayUrl: function (story) {
+    if (!story) return null;
+    const cached = this._videoCache && story.feedKey ? this._videoCache[story.feedKey] : '';
+    return Object.assign({}, story, { playUrl: cached || story.videoUrl });
+  },
+
+  /** 当前视频起播后预取池中下一条，只保留最近两条临时文件引用。 */
+  prefetchNextVideo: function () {
+    const list = this.data.stories || [];
+    if (!list.length || !this._videoCache) return;
+    const story = list[Number(this.data.index) + 1];
+    if (!story || !story.videoUrl || !/^https?:\/\//.test(story.videoUrl)) return;
+    const key = story.feedKey || ('v' + story.storyVideoId);
+    if (this._videoCache[key] || this._videoPrefetching === key) return;
+    this._videoPrefetching = key;
+    const self = this;
+    wx.downloadFile({
+      url: story.videoUrl,
+      timeout: 30000,
+      success: function (res) {
+        if (res.statusCode !== 200 || !res.tempFilePath) return;
+        self._videoCache[key] = res.tempFilePath;
+        self._videoCacheOrder.push(key);
+        while (self._videoCacheOrder.length > 2) {
+          const stale = self._videoCacheOrder.shift();
+          if (stale !== key) {
+            const stalePath = self._videoCache[stale];
+            delete self._videoCache[stale];
+            if (stalePath) {
+              try { wx.getFileSystemManager().unlink({ filePath: stalePath }); } catch (e) {}
+            }
+          }
+        }
+      },
+      complete: function () {
+        if (self._videoPrefetching === key) self._videoPrefetching = '';
+      },
+    });
   },
 
   /**
@@ -357,6 +447,7 @@ Page({
     if (this.data.videoLoading) this.setData({ videoLoading: false });
     if (this.data.paused) this.setData({ paused: false });
     this.scheduleChromeHide();
+    this.prefetchNextVideo();
   },
 
   onVideoPause: function () {
@@ -375,20 +466,31 @@ Page({
     this.onNext();
   },
 
-  /**
-   * 视频挂了（地址失效 / 格式不支持 / 被 CDN 拦）不能白屏，也不能一直转圈：
-   * 就地退回这条故事的主图，用户仍然看得到画面和字幕。
-   * 同时上报埋点 —— 一条视频坏掉如果没人知道，就等于这条故事从没上线过。
-   */
   onVideoError: function (e) {
-    console.warn('[story] 视频加载失败，回退商品主图', e && e.detail);
+    console.warn('[story] 视频加载失败', e && e.detail);
     this.clearVideoLoadGuard();
     track.track('story_video_fail', {
-      farmerId: (this.data.current || {}).farmerId,
+      storyVideoId: (this.data.current || {}).storyVideoId,
       errMsg: (e && e.detail && e.detail.errMsg) || '',
     }, 'home');
-    // 降级回图片分支时控件要一起收掉，否则进度条挂在一个不存在的播放器上
-    this.setData(Object.assign(this.resetPlayer(), { videoOn: false, videoLoading: false, videoRatio: 100 }));
+    this.setData(Object.assign(this.resetPlayer(), {
+      videoOn: false,
+      videoLoading: false,
+      videoError: true,
+    }));
+  },
+
+  retryVideo: function () {
+    const self = this;
+    if (!this.data.current || !this.data.current.videoUrl) return;
+    this.setData(Object.assign(this.resetPlayer(), {
+      videoOn: true,
+      videoLoading: true,
+      videoError: false,
+    }), function () {
+      self.playVideo();
+      self.startVideoLoadGuard();
+    });
   },
 
   onToggleMute: function () {
@@ -397,8 +499,22 @@ Page({
 
   /* ---------------- 每日暖心横幅 ---------------- */
 
+  /** 到账提示保留 1 分钟，既能看清内容，也不会长期遮挡视频。 */
+  scheduleStayHide: function () {
+    const self = this;
+    if (this._stayTimer) clearTimeout(this._stayTimer);
+    this._stayTimer = setTimeout(function () {
+      self._stayTimer = null;
+      if (self.data.stayTip) self.setData({ stayTip: '' });
+    }, 60 * 1000);
+  },
+
   /** 手动关掉「每日暖心」横幅 */
   onCloseStayTip: function () {
+    if (this._stayTimer) {
+      clearTimeout(this._stayTimer);
+      this._stayTimer = null;
+    }
     this.setData({ stayTip: '' });
   },
 
@@ -418,6 +534,7 @@ Page({
       clearMode: false, // 清屏只服务当前这条：切条恢复文字（需求拍板「不记忆」）
       chromeOn: true,
       paused: false,
+      videoError: false,
       pbarFill: 0,
       dragOn: false,
       dragRatio: 0,
@@ -582,56 +699,79 @@ Page({
 
   /* ---------------- 交互 ---------------- */
 
-  /** 跳过 / 下一条：到头回到第一条。故事流是循环的，不做「没有更多」的死胡同 */
+  /** 下一条：当前窗口用尽时向服务端要下一页，不在本地造重复池。 */
   onNext: function () {
-    const total = this.data.total;
-    if (!total) return;
-    const next = (this.data.index + 1) % total;
-    const cur = this.data.stories[next];
+    const stories = this.data.stories || [];
+    if (!stories.length) return;
+    let list = stories;
+    let next = Number(this.data.index) + 1;
+
+    if (next >= list.length) {
+      if (this._nextCursor) {
+        const self = this;
+        this.loadMoreStories().then(function (loaded) {
+          if (loaded) self.onNext();
+        });
+      }
+      return;
+    }
+
+    // 窗口裁剪：只保留最近一段，避免无限流把内存撑爆
+    if (list.length > FEED_MAX && next > FEED_TRIM) {
+      list = list.slice(FEED_TRIM);
+      next -= FEED_TRIM;
+    }
+
+    const cur = list[next];
+    if (!cur) return;
     const videoOn = this.videoPlayable(cur);
     const self = this;
     // 先停上一条：不清的话它会继续在后台播，两条声音叠在一起
     this.stopVideo();
     this.setData(
       Object.assign(this.resetPlayer(), {
+        stories: list,
+        total: list.length,
         index: next,
-        current: cur,
+        current: this.storyWithPlayUrl(cur),
         showWho: false,
         videoOn: videoOn,
         videoLoading: videoOn,
+        videoError: false,
         videoRatio: videoOn ? 0 : 100,
       }),
       function () {
         if (videoOn) { self.playVideo(); self.startVideoLoadGuard(); }
         self.scheduleChromeHide();
+        if (next >= list.length - 3) self.loadMoreStories();
       }
     );
     this.fadeWho();
     this.refreshCare(true);
-    // 曝光卡没有 farmerId，埋点分开记，运营端才能区分「看了故事」和「看了广告位」
-    if (cur.cardType === 'exposure') {
-      track.track('story_skip', { exposureId: cur.exposureId, index: next }, 'home');
-    } else {
-      track.track('story_skip', { farmerId: cur.farmerId, index: next }, 'home');
-    }
+    track.track('story_skip', {
+      farmerId: cur.farmerId,
+      storyVideoId: cur.storyVideoId,
+      index: next,
+    }, 'home');
   },
 
-  /** 上一条：与 onNext 对称，支持下滑 / 右滑 */
+  /** 上一条：无限流不回到池底；已经在第 0 条时保持不动 */
   onPrev: function () {
-    const total = this.data.total;
-    if (!total) return;
-    const prev = (this.data.index - 1 + total) % total;
+    const prev = Number(this.data.index) - 1;
+    if (prev < 0) return;
     const cur = this.data.stories[prev];
+    if (!cur) return;
     const videoOn = this.videoPlayable(cur);
     const self = this;
     this.stopVideo();
     this.setData(
       Object.assign(this.resetPlayer(), {
         index: prev,
-        current: cur,
+        current: this.storyWithPlayUrl(cur),
         showWho: false,
         videoOn: videoOn,
         videoLoading: videoOn,
+        videoError: false,
         videoRatio: videoOn ? 0 : 100,
       }),
       function () {
@@ -679,48 +819,41 @@ Page({
     }
   },
 
-  /** 曝光卡点击：先打点再跳转（打点失败不拦跳转，reportExposureClick 本身就是 silent） */
-  onExposureTap: function () {
-    const cur = this.data.current;
-    if (!cur || cur.cardType !== 'exposure') return;
-    track.track('exposure_click', { exposureId: cur.exposureId, linkType: cur.linkType }, 'home');
-    api.reportExposureClick(cur.exposureId);
-    if (cur.linkType === 'goods') {
-      wx.navigateTo({ url: '/pages/goods-detail/index?goodsId=' + cur.linkValue });
-    } else if (cur.linkType === 'form') {
-      // form 卡的 linkValue 就是供货表单页路径（运营端可改），留空回落默认页
-      wx.navigateTo({ url: cur.linkValue || '/pages/lead-form/lead-form' });
-    }
-    // linkType none：纯品牌曝光，只打点不跳转
-  },
-
   /**
    * 看故事（1104 会议）：进二级页 —— 完整介绍 + 分享 + 我来帮都在那边。
    * 一级页只留店铺名 + 关心，这是从一级页进二级页的统一入口。
    */
   onOpenStory: function () {
     const cur = this.data.current;
-    if (!cur || cur.cardType === 'exposure' || !cur.farmerId) return;
+    if (!cur || !cur.farmerId) return;
     track.track('story_to_detail', { farmerId: cur.farmerId }, 'home');
     wx.navigateTo({ url: '/pages/farmer-story/index?farmerId=' + cur.farmerId });
   },
 
   /**
-   * 我有货要卖（1104 会议）：供货填报入口置于首页显眼位置，一键直达表单。
+   * 农户入驻（1105 会议）：线索池/「我有货要卖」已舍弃，
+   * 故事页入口直接进农户认证，避免用户先填线索表再填一遍认证资料。
    */
   onSellTap: function () {
-    track.track('home_sell_entry', {}, 'home');
-    wx.navigateTo({ url: '/pages/lead-form/lead-form' });
+    track.track('home_farmer_entry', {}, 'home');
+    wx.navigateTo({ url: '/pages/farmer-center/index' });
   },
 
   /** 轻商城入口：进这位农户的货架（故事流里唯一的「买」路径） */
   onFarmerGoodsTap: function () {
     const cur = this.data.current;
-    if (!cur || cur.cardType === 'exposure' || !cur.farmerId) return;
-    track.track('home_farmer_goods', { farmerId: cur.farmerId }, 'home');
-    wx.navigateTo({
-      url: '/pages/goods-list/index?farmerId=' + cur.farmerId + '&farmerName=' + encodeURIComponent(cur.name || ''),
-    });
+    if (!cur || !cur.farmerId) return;
+    track.track('home_farmer_goods', {
+      farmerId: cur.farmerId,
+      storyVideoId: cur.storyVideoId,
+      goodsId: cur.goodsId || 0,
+    }, 'home');
+    api.reportStoryClick(cur.storyVideoId);
+    if (Number(cur.goodsCount || 0) === 1 && cur.goodsId) {
+      wx.navigateTo({ url: '/pages/goods-detail/index?goodsId=' + cur.goodsId });
+      return;
+    }
+    wx.navigateTo({ url: '/pages/farmer-story/index?farmerId=' + cur.farmerId });
   },
 
   /** 逛集市：首页仍然讲故事为主，这里是主动找货的侧门 */
@@ -740,14 +873,14 @@ Page({
    */
   onShareAppMessage: function () {
     const cur = this.data.current;
-    if (!cur || cur.cardType === 'exposure' || !cur.farmerId) {
+    if (!cur || !cur.farmerId) {
       return { title: '乡善集 · 汇聚乡村善意', path: '/pages/home/index' };
     }
     track.track('story_share', { farmerId: cur.farmerId }, 'home');
     return {
-      title: (cur.name || '这位农户') + ' · 助残农户故事',
+      title: (cur.displayName || cur.name || '这位农户') + ' · 好物故事',
       path: '/pages/farmer-story/index?farmerId=' + cur.farmerId,
-      imageUrl: cur.videoPoster || cur.coverImage || '',
+      imageUrl: cur.videoPoster || '',
     };
   },
 
@@ -757,7 +890,7 @@ Page({
   refreshCare: function (isSwitch) {
     const self = this;
     const cur = this.data.current;
-    if (!cur || cur.cardType === 'exposure' || !cur.farmerId) {
+    if (!cur || !cur.farmerId) {
       this.setData({
         'care.loaded': false,
         'care.carers': [],
@@ -855,7 +988,7 @@ Page({
   pollCare: function () {
     const self = this;
     const cur = this.data.current;
-    if (!cur || cur.cardType === 'exposure' || !cur.farmerId) return;
+    if (!cur || !cur.farmerId) return;
     if (!this.data.care.loaded) return;
     api.getCareSummary(cur.farmerId).then(function (res) {
       const now = self.data.current;

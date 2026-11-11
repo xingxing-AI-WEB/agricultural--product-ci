@@ -10,7 +10,32 @@
 const rules = require('../rules');
 const sweepTask = require('../sweep');
 const util = require('../util');
+const farmerProfile = require('../farmerProfile');
+const merchantAccount = require('../merchantAccount');
+const store = require('../store');
 const { bizError } = require('../http');
+
+const enrollAttempts = new Map();
+
+function checkEnrollRate(userId) {
+  const key = String(userId || 0);
+  const now = Date.now();
+  const row = enrollAttempts.get(key);
+  if (!row || row.resetAt <= now) return;
+  if (row.count >= 5) throw bizError(40079, '入驻码尝试次数过多，请 10 分钟后再试');
+}
+
+function recordEnrollFailure(userId) {
+  const key = String(userId || 0);
+  const now = Date.now();
+  let row = enrollAttempts.get(key);
+  if (!row || row.resetAt <= now) {
+    row = { count: 0, resetAt: now + 10 * 60 * 1000 };
+    enrollAttempts.set(key, row);
+  }
+  row.count += 1;
+  if (row.count >= 5) throw bizError(40079, '入驻码尝试次数过多，请 10 分钟后再试');
+}
 
 module.exports = {
   /* ---------------- 助残专区（买家可见） ---------------- */
@@ -47,20 +72,44 @@ module.exports = {
     handle: function (ctx) {
       const code = String(ctx.q.code || '').trim();
       if (!/^\d{6}$/.test(code)) throw bizError(40030, '请输入 6 位入驻码');
+      checkEnrollRate(ctx.user.userId);
       const f = ctx.d.farmers.filter(function (x) { return x.enrollCode === code; })[0];
-      if (!f) throw bizError(40402, '入驻码不存在，请核对后再输');
+      if (!f) {
+        recordEnrollFailure(ctx.user.userId);
+        throw bizError(40402, '入驻码不存在，请核对后再输');
+      }
+      if (Number(f.certStatus) !== 1) {
+        recordEnrollFailure(ctx.user.userId);
+        throw bizError(40030, '该商家尚未通过认证，暂不能认领');
+      }
       const uid = Number(ctx.user.userId);
       if (Number(f.userId || 0) && Number(f.userId) !== uid) {
+        recordEnrollFailure(uid);
         throw bizError(40031, '该店铺已被认领，请联系平台重新发放入驻码');
       }
       const mine = ctx.d.farmers.filter(function (x) { return Number(x.userId || 0) === uid; })[0];
       if (mine && Number(mine.farmerId) !== Number(f.farmerId)) {
+        recordEnrollFailure(uid);
         throw bizError(40031, '你已认领过「' + mine.name + '」，一个微信号只能经营一家店');
       }
       f.userId = uid;
+      f.enrollCode = '';
+      enrollAttempts.delete(String(uid));
       f.contactName = f.contactName || ctx.user.nickname || '';
+      // 代建商户认领后补门店（已有则幂等返回），结算/商家版都依赖 shopId
+      const shop = farmerProfile.createShopForFarmer(ctx.d, f);
+      // 老账号可能在建店前就开通了（只有 farmerId）；认领时把 shopId 补上，
+      // 否则账号下单/上货会落 shopId=0，结算引擎判“门店不存在”整单挂起。
+      try {
+        merchantAccount.openForSubject(ctx.d, {
+          farmerId: f.farmerId,
+          shopId: shop ? shop.shopId : 0,
+        }, { adminId: 0, name: 'system' });
+      } catch (e) {
+        // 账号补绑失败不回滚认领；运营可在账号管理里补绑
+      }
       ctx.save();
-      return { farmerId: f.farmerId, name: f.name, certStatus: f.certStatus };
+      return { farmerId: f.farmerId, name: f.name, certStatus: f.certStatus, shopId: shop ? shop.shopId : 0 };
     },
   },
 
@@ -82,13 +131,18 @@ module.exports = {
   'POST /api/mp/farmer/care-visible': {
     auth: 'mp',
     handle: function (ctx) {
-      const f = ctx.d.farmerSelf;
+      const uid = Number(ctx.user.userId);
+      const f = farmerProfile.findByUserId(ctx.d, uid) ||
+        (ctx.d.farmerSelf && Number(ctx.d.farmerSelf.userId) === uid ? ctx.d.farmerSelf : null);
       if (!f || !f.farmerId) throw bizError(40030, '请先完成农户认证');
       const visible = !(ctx.q.visible === false || ctx.q.visible === 'false' || Number(ctx.q.visible) === 0);
       f.careListVisible = visible;
       (ctx.d.farmers || []).forEach(function (x) {
         if (Number(x.farmerId) === Number(f.farmerId)) x.careListVisible = visible;
       });
+      if (ctx.d.farmerSelf && Number(ctx.d.farmerSelf.farmerId) === Number(f.farmerId)) {
+        ctx.d.farmerSelf.careListVisible = visible;
+      }
       ctx.save();
       return { ok: true, farmerId: f.farmerId, careListVisible: visible };
     },
@@ -105,65 +159,73 @@ module.exports = {
     auth: 'mp',
     handle: function (ctx) {
       const q = ctx.q;
-      const f = ctx.d.farmerSelf;
+      const current = farmerProfile.findByUserId(ctx.d, ctx.user.userId);
+      if (current && (Number(current.certStatus) === 0 || Number(current.certStatus) === 1)) {
+        throw bizError(40030, Number(current.certStatus) === 0
+          ? '认证材料已在审核中，请等待审核结果'
+          : '认证已通过，如需修改资料请联系平台客服');
+      }
 
-      if (!q.name || !String(q.name).trim()) throw bizError(40030, '请填写农户 / 农场名称');
+      if (!q.name || !String(q.name).trim()) throw bizError(40030, '请填写店铺名称');
       if (!q.contactName || !String(q.contactName).trim()) throw bizError(40030, '请填写联系人姓名');
       if (!/^1[3-9]\d{9}$/.test(String(q.phone || '').trim())) throw bizError(40030, '请填写正确的联系手机号');
       if (!q.regionText) throw bizError(40030, '请选择所在地区');
       if (rules.DISABILITY_TYPES.indexOf(q.disabilityType) < 0) throw bizError(40030, '请选择残疾类型');
-      if (rules.MANAGE_TYPES.indexOf(q.manageType) < 0) throw bizError(40030, '请选择经营类型');
+      if (rules.DISABILITY_LEVELS[Number(q.disabilityLevel || 0) - 1] === undefined) {
+        throw bizError(40030, '请选择残疾等级（1–4 级）');
+      }
       if (!q.agreed) throw bizError(40030, '请先阅读并同意《认证信息采集与使用授权》');
 
       const uploaded = q.materials || [];
       const uploadedKeys = uploaded.map(function (m) { return m.type; });
+      // 经营类型已删除：只校验“所有类型都必传”的材料；食品/合作社证明按商品资质再校验
       const missing = rules.FARMER_MATERIAL_TYPES.filter(function (t) {
-        const need = t.required || (t.requiredForManageTypes || []).indexOf(q.manageType) > -1;
-        return need && uploadedKeys.indexOf(t.key) < 0;
+        return t.required && uploadedKeys.indexOf(t.key) < 0;
       });
       if (missing.length) throw bizError(40030, '请上传' + missing[0].name);
 
-      f.name = String(q.name).trim();
-      f.contactName = String(q.contactName).trim();
-      f.phone = String(q.phone).trim();
-      f.region = q.region || [];
-      f.regionText = q.regionText;
-      f.disabilityType = q.disabilityType;
-      f.manageType = q.manageType;
-      f.certStatus = 0;
-      f.submitTime = Date.now();
-      f.certTime = 0;
-      f.rejectReason = '';
-      f.materialDeleted = false;
-      f.materials = uploaded.map(function (m) {
-        // P0 修复（2026-11-05）：材料从「只存文件名」改为存真实上传 url，
-        // 运营端审核凭 url 看图（见 rules.farmerCertPayload / admin 审核弹窗）
-        return {
-          type: String(m.type || ''),
-          name: String(m.name || ''),
-          url: String(m.url || '').slice(0, 512),
-          uploadTime: Date.now(),
-        };
+      const result = farmerProfile.applyCertification(ctx.d, ctx.user.userId, {
+        name: q.name,
+        contactName: q.contactName,
+        phone: q.phone,
+        region: q.region,
+        regionText: q.regionText,
+        disabilityType: q.disabilityType,
+        disabilityLevel: q.disabilityLevel,
+        materials: uploaded.map(function (m) {
+          // P0 修复（2026-11-05）：材料从「只存文件名」改为存真实上传 url，
+          // 运营端审核凭 url 看图（见 rules.farmerCertPayload / admin 审核弹窗）
+          return {
+            type: String(m.type || ''),
+            name: String(m.name || ''),
+            url: String(m.url || '').slice(0, 512),
+          };
+        }),
       });
+      const f = result.farmer;
 
       sweepTask.pushMessage(
         ctx.d,
+        ctx.user.userId,
         'cert',
         '认证材料已提交',
         '「' + f.name + '」的助残农户认证材料已提交，运营会在 1 个工作日内完成审核。'
       );
       ctx.save();
-      return rules.farmerCertPayload(ctx.d);
+      return rules.farmerCertPayload(ctx.d, ctx.user.userId);
     },
   },
 
   'GET /api/mp/farmer/income': {
     auth: 'mp',
     handle: function (ctx) {
-      const f = ctx.d.farmerSelf;
-      const summary = rules.farmerIncomeSummary(ctx.d);
+      const own = farmerProfile.findByUserId(ctx.d, ctx.user.userId);
+      const legacy = (ctx.d.farmerSelf &&
+        Number(ctx.d.farmerSelf.userId) === Number(ctx.user.userId)) ? ctx.d.farmerSelf : null;
+      const f = own || legacy || {};
+      const summary = rules.farmerIncomeSummary(ctx.d, f.farmerId || 0);
       const pageSize = ctx.q.pageSize || 10;
-      if (f.certStatus !== 1) {
+      if (Number(f.certStatus) !== 1) {
         return {
           certified: false,
           summary: summary,
@@ -188,7 +250,7 @@ module.exports = {
   'GET /api/mp/farmer/goods': {
     auth: 'mp',
     handle: function (ctx) {
-      const f = ctx.d.farmerSelf;
+      const f = farmerProfile.findByUserId(ctx.d, ctx.user.userId) || { farmerId: 0 };
       const list = (ctx.d.goods || [])
         .filter(function (g) { return Number(g.farmerId) === Number(f.farmerId); })
         .map(function (g) {
@@ -205,7 +267,7 @@ module.exports = {
   'GET /api/mp/farmer/material-log': {
     auth: 'mp',
     handle: function (ctx) {
-      const f = ctx.d.farmerSelf;
+      const f = farmerProfile.findByUserId(ctx.d, ctx.user.userId) || { farmerId: 0 };
       // 直接查库（只读、按农户过滤），不把审计表整表读进快照
       // P2（2026-11-05）：分页参数由小程序端下发，触底加载下一页
       return require('../store').listMaterialLogs({
@@ -229,6 +291,119 @@ module.exports = {
           notice: '认证材料属敏感个人信息，仅认证审核人员在审核期间可查看，且每次查看都会留痕。认证通过后 24 小时内自动删除。',
         };
       });
+    },
+  },
+
+  /**
+   * 我收藏的店铺（1105 会议：关爱即自动关注收藏，不再单独做关注/收藏按钮）
+   *
+   * 数据源就是「关爱他一下」写入的 follows：同一用户对同一农户只留一条，
+   * followTime 为首次关爱时间。这里只下发店铺展示需要的脱敏字段。
+   */
+  'GET /api/mp/farmer/following': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const uid = Number(ctx.user.userId);
+      const follows = (ctx.d.follows || [])
+        .filter(function (x) { return Number(x.userId) === uid; })
+        .sort(function (a, b) {
+          return (Number(b.id) || 0) - (Number(a.id) || 0);
+        });
+
+      const all = follows.map(function (x) {
+        const f = (ctx.d.farmers || []).filter(function (row) {
+          return Number(row.farmerId) === Number(x.farmerId) && Number(row.certStatus) === 1;
+        })[0];
+        if (!f) return null;
+        const goods = (ctx.d.goods || []).filter(function (g) {
+          return Number(g.farmerId) === Number(f.farmerId) && Number(g.status) === 1;
+        });
+        const prices = goods.map(function (g) { return Number(g.price) || 0; })
+          .filter(function (p) { return p > 0; });
+        const cover = (goods.filter(function (g) { return g.mainImage; })[0] || {}).mainImage || '';
+        return {
+          farmerId: Number(f.farmerId),
+          name: f.name || '',
+          region: f.regionFull || f.region || '',
+          disabilityType: f.disabilityType || '',
+          disabilityLevel: Number(f.disabilityLevel || 0),
+          disabilityText: rules.disabilityText(f.disabilityType, f.disabilityLevel),
+          coverImage: cover,
+          goodsCount: goods.length,
+          minPriceFen: prices.length ? Math.min.apply(null, prices) : 0,
+          followTime: Number(x.followTime || 0),
+        };
+      }).filter(Boolean);
+      const pageSize = Math.min(50, Math.max(1, Number(ctx.q.pageSize || ctx.q.limit) || 20));
+      const page = rules.paginate(all, ctx.q.pageNum || 1, pageSize);
+      page.hasMore = Number(page.pageNum) * Number(page.pageSize) < Number(page.total);
+      return page;
+    },
+  },
+
+  'GET /api/mp/farmer/recent-views': {
+    auth: 'mp',
+    handle: async function (ctx) {
+      const uid = Number(ctx.user.userId);
+      const events = typeof store.listUserTrackEvents === 'function'
+        ? await store.listUserTrackEvents(
+          uid,
+          ['store_view', 'page_view', 'goods_detail_view'],
+          Date.now() - 90 * 86400000,
+          500
+        )
+        : [];
+      const goodsById = {};
+      (ctx.d.goods || []).forEach(function (g) { goodsById[Number(g.goodsId)] = g; });
+      const byFarmer = {};
+      events.forEach(function (event) {
+        const params = event.params || {};
+        let farmerId = Number(params.farmerId || 0);
+        if (!farmerId && params.goodsId && goodsById[Number(params.goodsId)]) {
+          farmerId = Number(goodsById[Number(params.goodsId)].farmerId || 0);
+        }
+        if (!farmerId) return;
+        if (!byFarmer[farmerId]) {
+          byFarmer[farmerId] = { farmerId: farmerId, viewedAt: event.ts || 0, viewCount: 0 };
+        }
+        byFarmer[farmerId].viewCount += 1;
+        byFarmer[farmerId].viewedAt = Math.max(byFarmer[farmerId].viewedAt, Number(event.ts || 0));
+      });
+
+      const all = Object.keys(byFarmer).map(function (key) {
+        const visit = byFarmer[key];
+        const farmer = (ctx.d.farmers || []).filter(function (row) {
+          return Number(row.farmerId) === Number(visit.farmerId) && Number(row.certStatus) === 1;
+        })[0];
+        if (!farmer) return null;
+        const goods = (ctx.d.goods || []).filter(function (g) {
+          return Number(g.farmerId) === Number(farmer.farmerId) && Number(g.status) === 1;
+        });
+        const prices = goods.map(function (g) { return Number(g.price || 0); })
+          .filter(function (price) { return price > 0; });
+        return {
+          farmerId: Number(farmer.farmerId),
+          name: farmer.name || '',
+          region: farmer.regionFull || farmer.region || '',
+          disabilityText: rules.disabilityText(farmer.disabilityType, farmer.disabilityLevel),
+          coverImage: (goods.filter(function (g) { return g.mainImage; })[0] || {}).mainImage || '',
+          goodsCount: goods.length,
+          minPriceFen: prices.length ? Math.min.apply(null, prices) : 0,
+          viewedAt: visit.viewedAt,
+          viewTimeText: util.formatTime(visit.viewedAt, 'YYYY-MM-DD HH:mm'),
+          viewCount: visit.viewCount,
+        };
+      }).filter(Boolean).sort(function (a, b) {
+        return Number(b.viewedAt) - Number(a.viewedAt);
+      });
+
+      const page = rules.paginate(
+        all,
+        ctx.q.pageNum || 1,
+        Math.min(50, Math.max(1, Number(ctx.q.pageSize) || 20))
+      );
+      page.hasMore = Number(page.pageNum) * Number(page.pageSize) < Number(page.total);
+      return page;
     },
   },
 };

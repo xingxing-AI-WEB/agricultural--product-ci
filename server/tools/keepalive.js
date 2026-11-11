@@ -31,6 +31,7 @@ const PORT = Number(process.env.PORT || 8080);
 const APP = path.join(__dirname, '..', 'src', 'app.js');
 const INTERVAL = Number(process.env.KA_INTERVAL_MS || 5000);
 const MAX_FAIL = Number(process.env.KA_MAX_RESTART || 3);
+const MAX_RSS_MB = Number(process.env.KA_MAX_RSS_MB || 900);
 const RESTART_WINDOW_MS = 60 * 1000; // 稳定跑满 1 分钟才算「这次启动成功了」
 
 const LOG_DIR = path.join(__dirname, '..', 'data', 'logs');
@@ -46,6 +47,7 @@ function log(msg) {
 let child = null;
 let stopping = false;
 let failCount = 0;
+let highMemoryCount = 0;
 let backoff = 1000;
 let lastStartAt = 0;
 
@@ -86,13 +88,18 @@ function probe() {
         res.on('data', function (c) { body += c; });
         res.on('end', function () {
           let ok = false;
-          try { ok = res.statusCode === 200 && JSON.parse(body).code === 0; } catch (e) {}
-          resolve(ok);
+          let memoryMB = 0;
+          try {
+            const json = JSON.parse(body);
+            ok = res.statusCode === 200 && json.code === 0;
+            memoryMB = Number(json.data && json.data.memoryMB || 0);
+          } catch (e) {}
+          resolve({ ok: ok, memoryMB: memoryMB });
         });
       }
     );
-    req.on('error', function () { resolve(false); });
-    req.on('timeout', function () { req.destroy(); resolve(false); });
+    req.on('error', function () { resolve({ ok: false, memoryMB: 0 }); });
+    req.on('timeout', function () { req.destroy(); resolve({ ok: false, memoryMB: 0 }); });
     req.end();
   });
 }
@@ -100,10 +107,21 @@ function probe() {
 (async function watch() {
   while (!stopping) {
     await new Promise(function (r) { setTimeout(r, INTERVAL); });
-    const ok = await probe();
-    if (ok) {
+    const result = await probe();
+    if (result.ok) {
       if (failCount) log('服务已恢复正常');
       failCount = 0;
+      if (result.memoryMB > MAX_RSS_MB) {
+        highMemoryCount += 1;
+        log('RSS 过高 ' + result.memoryMB + 'MB / ' + MAX_RSS_MB + 'MB（' + highMemoryCount + '/3）');
+        if (highMemoryCount >= 3 && child && !stopping) {
+          highMemoryCount = 0;
+          log('连续高内存，判定可能泄漏，杀掉进程重启');
+          try { child.kill('SIGKILL'); } catch (e) {}
+        }
+      } else {
+        highMemoryCount = 0;
+      }
       continue;
     }
     failCount += 1;
@@ -116,15 +134,24 @@ function probe() {
   }
 })();
 
-process.on('SIGINT', function () {
+function stop() {
   log('守护进程收到退出信号，停止守护（后端进程将随父进程退出）');
   stopping = true;
   if (child) { try { child.kill('SIGINT'); } catch (e) {} }
   process.exit(0);
-});
+}
+process.on('SIGINT', stop);
+process.on('SIGTERM', stop);
 
 log('========================================================');
-log('后端守护已启动：探活 ' + INTERVAL + 'ms，连续 ' + MAX_FAIL + ' 次失败即重启');
+log('后端守护已启动：探活 ' + INTERVAL + 'ms，连续 ' + MAX_FAIL +
+  ' 次失败或 RSS 连续 3 次超过 ' + MAX_RSS_MB + 'MB 即重启');
 log('日志文件：' + LOG_FILE);
 log('========================================================');
-start();
+probe().then(function (existing) {
+  if (existing.ok) {
+    log('端口 ' + PORT + ' 已有健康后端，本次不再重复启动');
+    process.exit(0);
+  }
+  start();
+});

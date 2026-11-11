@@ -103,6 +103,7 @@ Page({
       hasMore: false,
       loading: false,       // 首屏 / 筛选变更中的加载
       loadingMore: false,   // 触底追加载
+      failed: false,        // 货架请求失败；不能伪装成“暂时没有商品”
       farmers: [],
       categories: [],
     },
@@ -161,6 +162,10 @@ Page({
   onShow: function () {
     // 从爱心值页返回时刷新：刚解冻到账的会变
     if (!this.data.loading) this.loadAll();
+    // 页面可能留在页面栈中；后台刚上架商品或上次恰逢部署时，重新拉一次货架。
+    if (!this.data.shelf.loading && (!this.data.shelf.inited || this.data.shelf.total === 0)) {
+      this.loadShelf(true);
+    }
   },
 
   onUnload: function () {
@@ -198,8 +203,15 @@ Page({
         const stall = me.stall || {};
         const earn = me.earn30 || {};
         const rules = me.rules || {};
+        const mappedShareGoods = (me.shareGoods || []).map(function (g) {
+          return Object.assign({}, g, {
+            loveLabel: g.love === null || g.love === undefined
+              ? '配置后可见'
+              : '成交约 ' + money.groupInt(g.love) + ' 爱心值',
+          });
+        });
+        const updates = {
 
-        self.setData({
           loading: false,
           failed: false,
 
@@ -232,13 +244,7 @@ Page({
           earnDeductCount: earn.selfDeductCount || 0,
 
           // 精选位已被选品货架接管；shareGoods 仍在响应里但不再上屏
-          shareGoods: (me.shareGoods || []).map(function (g) {
-            return Object.assign({}, g, {
-              loveLabel: g.love === null || g.love === undefined
-                ? '配置后可见'
-                : '成交约 ' + money.groupInt(g.love) + ' 爱心值',
-            });
-          }),
+          shareGoods: mappedShareGoods,
 
           inviteCode: me.inviteCode || '',
           bound: !!me.bound,
@@ -256,7 +262,21 @@ Page({
           rateConfigured: !!rules.rateConfigured,
           freezeDaysText: String(rules.freezeDays || 7),
           rulesNote: rules.note || '',
-        });
+        };
+        /*
+         * /me 已带回 4 件商品。货架接口若临时失败、返回旧空结果，
+         * 或页面停留在上次部署前的缓存状态，先把这批商品显示出来；
+         * 货架接口随后返回完整分页数据时会自动覆盖。
+         */
+        if (!self.shelfHasFilter(self.data.shelf) &&
+            !self.data.shelf.list.length && mappedShareGoods.length) {
+          updates['shelf.inited'] = true;
+          updates['shelf.list'] = mappedShareGoods;
+          updates['shelf.total'] = mappedShareGoods.length;
+          updates['shelf.hasMore'] = false;
+          updates['shelf.failed'] = false;
+        }
+        self.setData(updates);
         return me;
       })
       .catch(function () {
@@ -274,16 +294,16 @@ Page({
   noop: function () {},
 
   // ---------- 爱心值出口 ----------
-  /** 换零钱：接口属批次 3，这里只给明确预期，不做假按钮 */
+  /** 换零钱：走真实爱心值兑换页（门槛/开关由服务端 summary 下发） */
   onExchange: function () {
     track.track('stall_exchange_click', {}, 'distribute');
-    wx.showToast({ title: '换零钱即将开放', icon: 'none' });
+    wx.navigateTo({ url: '/pages/love-exchange/index' });
   },
 
-  /** 捐赠：同样等批次 3 的接口 */
+  /** 捐赠：走真实捐赠页；可兑桶捐赠后农户可提现，签到桶只能进公益积分 */
   onDonate: function () {
     track.track('stall_donate_click', {}, 'distribute');
-    wx.showToast({ title: '捐赠即将开放', icon: 'none' });
+    wx.navigateTo({ url: '/pages/love-donate/index?from=distribute' });
   },
 
   onOpenLove: function () {
@@ -365,20 +385,27 @@ Page({
 
     return api.getShareGoods(this.shelfQuery(pageNum))
       .then(function (r) {
-        const items = (r.list || []).map(function (g) {
+        let items = (r.list || []).map(function (g) {
           return Object.assign({}, g, {
             loveLabel: g.love === null || g.love === undefined
               ? '比例待配置'
               : '成交约 ' + money.groupInt(g.love) + ' 爱心值',
           });
         });
+        let total = Number(r.total || 0);
+        if (reset && !self.shelfHasFilter(self.data.shelf) &&
+            !items.length && self.data.shareGoods.length) {
+          items = self.data.shareGoods.slice();
+          total = items.length;
+        }
         const next = {
           'shelf.inited': true,
           'shelf.loading': false,
           'shelf.loadingMore': false,
+          'shelf.failed': false,
           'shelf.pageNum': r.pageNum || pageNum,
-          'shelf.total': r.total || 0,
-          'shelf.hasMore': !!r.hasMore,
+          'shelf.total': total,
+          'shelf.hasMore': total > items.length ? !!r.hasMore : false,
           'shelf.list': reset ? items : shelf.list.concat(items),
           'shelf.farmers': r.farmers && r.farmers.length ? r.farmers : shelf.farmers,
           'shelf.categories': r.categories && r.categories.length ? r.categories : shelf.categories,
@@ -387,10 +414,35 @@ Page({
         return r;
       })
       .catch(function () {
-        // 追加失败不打断已有内容，下次触底再试；首屏失败给空态
-        self.setData({ 'shelf.loading': false, 'shelf.loadingMore': false });
+        const current = self.data.shelf;
+        const fallback = !self.shelfHasFilter(current) && !current.list.length
+          ? (self.data.shareGoods || [])
+          : [];
+        if (fallback.length) {
+          self.setData({
+            'shelf.inited': true,
+            'shelf.loading': false,
+            'shelf.loadingMore': false,
+            'shelf.failed': false,
+            'shelf.list': fallback,
+            'shelf.total': fallback.length,
+            'shelf.hasMore': false,
+          });
+          return null;
+        }
+        // 追加失败不打断已有内容；首屏且没有兜底商品时才显示可重试的失败态。
+        self.setData({
+          'shelf.inited': true,
+          'shelf.loading': false,
+          'shelf.loadingMore': false,
+          'shelf.failed': !current.list.length,
+        });
         return null;
       });
+  },
+
+  onRetryShelf: function () {
+    this.loadShelf(true);
   },
 
   /** 搜索框输入（只存实时值，确认时才请求 —— 打字每敲一键都请求是流量灾难） */

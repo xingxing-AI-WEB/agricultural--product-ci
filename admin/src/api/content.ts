@@ -7,27 +7,6 @@ import type { PageResult } from './types'
  * 业务闭环：曝光位招募卡 → 供货人填表单 → 线索池跟进 → 已入驻走农户认证。
  */
 
-/** 曝光位（运营卡） */
-export interface ExposureItem {
-  id: number
-  title: string
-  image: string
-  /** goods 商品详情 / form 供货表单 / none 纯展示 */
-  linkType: string
-  linkValue: string
-  /** 展示顺序（小在前），故事流每隔 3 张故事卡插一张 */
-  sort: number
-  enabled: boolean
-  /** 生效时段（毫秒，0=不限） */
-  startAt: number
-  endAt: number
-  /** feed 下发即计一次曝光 */
-  viewCount: number
-  clickCount: number
-  createTime: string
-  updateTime: string
-}
-
 /** 招商线索 */
 export interface LeadItem {
   id: number
@@ -52,38 +31,30 @@ export interface ExposureOrderItem {
   orderNo: string
   farmerId: number
   shopName: string
-  slot: number
-  slotName: string
   cycle: string
   cycleText: string
+  weight: number
   amountFen: number
   amountText: string
   status: number
   statusText: string
-  title: string
-  image: string
-  goodsId: number
+  loveCost: number
+  lovePaidWelfare: number
+  lovePaidCash: number
   startText: string
   endText: string
   payTimeText: string
-  auditNote: string
+  cancelNote: string
   viewCount: number
   clickCount: number
   ctr: number | null
 }
 
 export const exposureApi = {
-  list: () => get<{ list: ExposureItem[]; total: number }>('/admin/exposure/list'),
-  /** 保存（新增不传 id；编辑未传字段保留旧值——后端按 prev 回退） */
-  save: (data: Record<string, unknown>) => post<ExposureItem>('/admin/exposure/save', data),
-  toggle: (id: number) => post<ExposureItem>('/admin/exposure/toggle', { id }),
-  remove: (id: number) => post<{ ok: boolean }>('/admin/exposure/remove', { id }),
-
-  /** 农户购买的曝光位订单 */
   orders: (params: Record<string, unknown>) =>
     get<PageResult<ExposureOrderItem>>('/admin/exposure-order/list', params),
-  auditOrder: (data: { id: number; pass: boolean; note: string }) =>
-    post<ExposureOrderItem>('/admin/exposure-order/audit', data),
+  cancelOrder: (data: { id: number; note: string }) =>
+    post<ExposureOrderItem>('/admin/exposure-order/cancel', data),
 }
 
 export const leadApi = {

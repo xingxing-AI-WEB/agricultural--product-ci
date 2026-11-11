@@ -25,7 +25,7 @@ const TYPE = BIZ.enums.fulfillType;
  */
 function statusText(order) {
   const base = {
-    0: '待付款', 1: '待接单', 2: '待收货', 3: '已完成',
+    0: '待付款', 1: '待发货', 2: '待收货', 3: '已完成',
     4: '已取消', 5: '售后中', 6: '已退款',
   };
   return base[order.status] || '';
@@ -39,9 +39,15 @@ function mpActions(order) {
   const st = order.status;
 
   if (st === 0) return ['pay', 'cancel'];
-  if (st === 1) return ['detail'];
-  if (st === 2) return ['logistics', 'confirm'];
-  if (st === 3) return ['detail', 'refund'];
+  if (st === 1) return ['detail', 'cancel'];
+  if (st === 2) return ['logistics', 'confirm', 'refund'];
+  if (st === 3) {
+    // 7 天售后窗口：过期后不再下发 refund 动作，前端不渲染入口
+    const days = Number(BIZ.order && BIZ.order.afterSaleDays) || 7;
+    const base = Number(order.receiveTime || order.finishTime || 0);
+    if (base && Date.now() > base + days * 24 * 3600 * 1000) return ['detail'];
+    return ['detail', 'refund'];
+  }
   if (st === 4) return ['detail'];
   if (st === 5) return ['detail'];
   return ['detail'];
@@ -77,16 +83,30 @@ function isRemoteProvince(province, list) {
 
 function calcDeliveryFee(shop, goodsAmountFen, province, policy, totalWeightG) {
   const tpl = policy || null;
-  const base = tpl ? Number(tpl.baseFeeFen)
+  const packaging = tpl ? Number(tpl.packagingWeightG || 0) : 0;
+  const weight = Math.max(0, Number(totalWeightG || 0) + packaging);
+  const rule = tpl ? require('./freightTemplates').resolveRule(tpl, province) : null;
+  const nonDefaultRegion = !!(rule && !rule.default);
+  if (rule && rule.disabled) {
+    return {
+      fee: 0, free: false, remote: false, disabled: true, reason: 'disabled',
+      needFen: 0, chargeableWeightG: weight, regionName: rule.name,
+      msg: '该地区暂不支持配送',
+    };
+  }
+  const base = rule ? Number(rule.firstFeeFen)
     : Number(shop.deliveryFeeFen === undefined ? F.deliveryFeeFen : shop.deliveryFeeFen);
-  const weight = Math.max(0, Number(totalWeightG || 0));
-  const weightFee = (tpl && tpl.weightBilling && tpl.extraWeightFeeFen > 0 && weight > Number(tpl.firstWeightG || 1000))
-    ? Math.ceil((weight - Number(tpl.firstWeightG || 1000)) / Number(tpl.firstWeightG || 1000)) * Number(tpl.extraWeightFeeFen)
+  const firstWeight = rule ? Number(rule.firstWeightG || 1000) : Number(tpl && tpl.firstWeightG || 1000);
+  const extraUnit = rule ? Number(rule.extraWeightUnitG || firstWeight) : firstWeight;
+  const extraFee = rule ? Number(rule.extraFeeFen || 0) : Number(tpl && tpl.extraWeightFeeFen || 0);
+  const weightFee = (weight > firstWeight && extraFee > 0)
+    ? Math.ceil((weight - firstWeight) / extraUnit) * extraFee
     : 0;
   const fee = base + weightFee;
-  const freeThreshold = tpl ? Number(tpl.freeThresholdFen)
-    : (shop.freeDeliveryFen === undefined || shop.freeDeliveryFen === null
-      ? Number(F.freeDeliveryFen || 0) : Number(shop.freeDeliveryFen));
+  const freeThreshold = rule ? Number(rule.freeThresholdFen || 0)
+    : (tpl ? Number(tpl.freeThresholdFen)
+      : (shop.freeDeliveryFen === undefined || shop.freeDeliveryFen === null
+        ? Number(F.freeDeliveryFen || 0) : Number(shop.freeDeliveryFen)));
   const minOrder = tpl ? Number(tpl.minOrderFen || 0) : Number(shop.minOrderFen || F.minOrderFen);
 
   if (minOrder > 0 && goodsAmountFen < minOrder) {
@@ -96,11 +116,13 @@ function calcDeliveryFee(shop, goodsAmountFen, province, policy, totalWeightG) {
       remote: false,
       reason: 'minOrder',
       needFen: minOrder - goodsAmountFen,
+      chargeableWeightG: weight,
+      regionName: rule ? rule.name : '',
       msg: '未达起送价，还差 ¥' + ((minOrder - goodsAmountFen) / 100).toFixed(2),
     };
   }
 
-  if (isRemoteProvince(province, tpl ? tpl.remoteProvinces : null)) {
+  if (!rule && isRemoteProvince(province, tpl ? tpl.remoteProvinces : null)) {
     const surcharge = tpl ? Number(tpl.remoteSurchargeFen || 0) : Number(F.remoteSurchargeFen || 0);
     return {
       fee: fee + surcharge,
@@ -114,17 +136,30 @@ function calcDeliveryFee(shop, goodsAmountFen, province, policy, totalWeightG) {
   }
 
   if (freeThreshold > 0 && goodsAmountFen >= freeThreshold) {
-    return { fee: 0, free: true, remote: false, reason: 'threshold', needFen: 0, msg: '已满额包邮' };
+    return {
+      fee: 0, free: true, remote: false, reason: 'threshold', needFen: 0,
+      chargeableWeightG: weight, regionName: rule ? rule.name : '',
+      firstFeeFen: base, firstWeightG: firstWeight, extraWeightUnitG: extraUnit,
+      msg: '已满额包邮',
+    };
   }
   return {
     fee: fee,
     free: false,
-    remote: false,
+    remote: nonDefaultRegion,
     reason: 'normal',
     needFen: freeThreshold > 0 ? freeThreshold - goodsAmountFen : 0,
     weightFeeFen: weightFee,
     weightG: weight,
-    msg: freeThreshold > 0
+    chargeableWeightG: weight,
+    firstWeightG: firstWeight,
+    firstFeeFen: base,
+    extraWeightUnitG: extraUnit,
+    regionName: rule ? rule.name : '',
+    msg: nonDefaultRegion
+      ? rule.name + '运费 ¥' + (fee / 100).toFixed(2) +
+        (weightFee ? '（含续重 ¥' + (weightFee / 100).toFixed(2) + '，共 ' + (weight / 1000).toFixed(1) + 'kg）' : '')
+      : freeThreshold > 0
       ? '再买 ¥' + ((freeThreshold - goodsAmountFen) / 100).toFixed(2) + ' 包邮' +
         (weightFee ? '（当前含续重 ¥' + (weightFee / 100).toFixed(2) + '）' : '')
       : '快递费 ¥' + (fee / 100).toFixed(2) +
@@ -183,11 +218,12 @@ function checkFulfill(ctx, opts) {
   // 4) 起送门槛与快递费（运费模板优先，未配置回退门店字段）
   const policy = require('./freightTemplates').ofShop(ctx.d, shop);
   const r = calcDeliveryFee(shop, Number(o.goodsAmountFen || 0), o.province, policy, totalWeightG);
+  if (r.disabled) throw bizError(40011, r.msg);
   if (r.reason === 'minOrder') {
     throw bizError(40011, r.msg);
   }
 
-  return { legacy: false, shop: shop, deliveryFee: r.fee };
+  return { legacy: false, shop: shop, deliveryFee: r.fee, detail: r };
 }
 
 /**
@@ -205,17 +241,20 @@ function optionsFor(shop, goodsAmountFen, province, policy, totalWeightG) {
   const fee = calcDeliveryFee(shop, goodsAmountFen, province, policy, totalWeightG);
   let desc = fee.msg;
   if (!deliveryOk) desc = '该店铺暂不支持快递配送';
-  else if (fee.reason === 'minOrder') desc = fee.msg;
+  else if (fee.reason === 'minOrder' || fee.disabled) desc = fee.msg;
 
   return [{
     type: TYPE.DELIVERY,
     name: '全国快递',
-    available: deliveryOk && fee.reason !== 'minOrder',
+    available: deliveryOk && fee.reason !== 'minOrder' && !fee.disabled,
     feeFen: fee.fee,
     feeText: fee.free ? '包邮' : '¥' + (fee.fee / 100).toFixed(2),
     weightG: fee.weightG || 0,
     weightFeeFen: fee.weightFeeFen || 0,
     weightText: fee.weightG ? (fee.weightG / 1000).toFixed(1) + 'kg' : '',
+    regionName: fee.regionName || '',
+    firstWeightG: fee.firstWeightG || 0,
+    firstFeeFen: fee.firstFeeFen || 0,
     rangeText: '',
     desc: desc,
     remote: fee.remote,

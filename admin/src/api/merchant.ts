@@ -87,6 +87,7 @@ export interface MerchantShop {
 /** 货款结算行（门店 / 农户两套台账已归一） */
 export interface MerchantSettlement {
   settlementNo: string
+  orderNo: string
   /** 门店 = 记账日；农户 = 结算周期 */
   periodText: string
   orderCount: number
@@ -106,6 +107,10 @@ export interface MerchantSettlement {
 export interface MerchantSettlementPage {
   summary: { pendingCount: number; pendingFen: number; paidCount: number; paidFen: number }
   list: MerchantSettlement[]
+  total: number
+  pageNum: number
+  pageSize: number
+  hasMore: boolean
 }
 
 /** 商家域数据统计（服务端已按 merchantScope 收窄，不会带出全平台数据） */
@@ -170,7 +175,8 @@ export const merchantApi = {
   overview: () => get<MerchantOverview>('/admin/merchant/overview'),
   shop: () => get<MerchantShop>('/admin/merchant/shop'),
   saveShop: (data: Record<string, unknown>) => post<{ ok: boolean }>('/admin/merchant/shop/save', data),
-  settlements: () => get<MerchantSettlementPage>('/admin/merchant/settlements'),
+  settlements: (params?: Record<string, unknown>) =>
+    get<MerchantSettlementPage>('/admin/merchant/settlements', params),
   stats: (range: number) => get<MerchantStats>('/admin/merchant/stats', { range }),
   care: () => get<MerchantCare>('/admin/merchant/care'),
 }

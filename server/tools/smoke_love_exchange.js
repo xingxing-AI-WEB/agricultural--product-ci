@@ -283,7 +283,7 @@ function txOf(d, refNo) {
     // 提交后把全局汇率改成 20：退回仍应按单内快照 10 退 200，而不是 400
     withConfig(dRej, { loveRate: 20 });
     assert.strictEqual(loveValue.exchangePolicy(dRej).loveRate, 20, '前置：汇率已改为 20');
-    const rejOut = loveValue.handleExchange(dRej, { adminId: 1, name: '超级管理员' },
+    const rejOut = await loveValue.handleExchange(dRej, { adminId: 1, name: '超级管理员' },
       { exchangeNo: rRej.exchangeNo, action: 'reject', remark: '收款账户信息有误' });
     assert.strictEqual(rejOut.status, 2);
     assert.strictEqual(rejOut.statusText, '已拒绝');
@@ -311,8 +311,8 @@ function txOf(d, refNo) {
     ok('退回提醒：标题「换零钱申请未通过」，正文带原因与退回数额');
 
     const before5 = dRej.loveTransactions.length;
-    assert.throws(function () {
-      loveValue.handleExchange(dRej, { adminId: 1, name: '超级管理员' },
+    await assert.rejects(async function () {
+      await loveValue.handleExchange(dRej, { adminId: 1, name: '超级管理员' },
         { exchangeNo: rRej.exchangeNo, action: 'reject', remark: '再拒一次' });
     }, function (e) { return e.code === 40077; }, '已拒绝的单不能再处理');
     assert.strictEqual(dRej.loveTransactions.length, before5, '不能再产生退回流水');
@@ -338,7 +338,7 @@ function txOf(d, refNo) {
     console.log('⑥ 退回后可重来、按状态筛');
     const dRetry = makeDb(500);
     const rR0 = loveValue.exchangeApply(dRetry, 21, { amountFen: 1000 });
-    loveValue.handleExchange(dRetry, { adminId: 1, name: '超级管理员' },
+    await loveValue.handleExchange(dRetry, { adminId: 1, name: '超级管理员' },
       { exchangeNo: rR0.exchangeNo, action: 'reject', remark: '收款账号填错' });
     const rR1 = loveValue.exchangeApply(dRetry, 21, { amountFen: 1000 });
     assert.strictEqual(rR1.status, 0, '退回后可以重新提交');
@@ -350,7 +350,7 @@ function txOf(d, refNo) {
     const dFilter = makeDb(500);
     const f0 = loveValue.exchangeApply(dFilter, 21, { amountFen: 1000 });
     loveValue.exchangeApply(dFilter, 21, { amountFen: 1000 });
-    loveValue.handleExchange(dFilter, { adminId: 1, name: '超级管理员' },
+    await loveValue.handleExchange(dFilter, { adminId: 1, name: '超级管理员' },
       { exchangeNo: f0.exchangeNo, action: 'paid', channelNo: 'WXFILTER001' });
     assert.strictEqual(loveValue.myExchanges(dFilter, 21, { status: 0 }).total, 1, '只看待打款应 1 条');
     assert.strictEqual(loveValue.myExchanges(dFilter, 21, { status: 1 }).total, 1, '只看已打款应 1 条');
@@ -363,7 +363,7 @@ function txOf(d, refNo) {
     const dPaid = makeDb(500);
     const rPaid = loveValue.exchangeApply(dPaid, 21, { amountFen: 1000 });
     const txCountBefore = dPaid.loveTransactions.length;
-    const paidOut = loveValue.handleExchange(dPaid, { adminId: 1, name: '超级管理员' },
+    const paidOut = await loveValue.handleExchange(dPaid, { adminId: 1, name: '超级管理员' },
       { exchangeNo: rPaid.exchangeNo, action: 'paid', channelNo: 'WX202610270001' });
     assert.strictEqual(paidOut.status, 1);
     assert.strictEqual(paidOut.statusText, '已打款');
@@ -372,23 +372,23 @@ function txOf(d, refNo) {
     assert.strictEqual(dPaid.loveTransactions.length, txCountBefore, '打款不产生新流水（钱在提交时就扣了）');
     ok('打款：只改状态与通道单号，不再动余额与流水（扣除发生在提交时）');
 
-    assert.throws(function () {
-      loveValue.handleExchange(dPaid, { adminId: 1, name: '超级管理员' },
+    await assert.rejects(async function () {
+      await loveValue.handleExchange(dPaid, { adminId: 1, name: '超级管理员' },
         { exchangeNo: rPaid.exchangeNo, action: 'paid' });
     }, function (e) { return e.code === 40077; }, '已打款不能再处理');
-    assert.throws(function () {
-      loveValue.handleExchange(dPaid, { adminId: 1, name: '超级管理员' },
+    await assert.rejects(async function () {
+      await loveValue.handleExchange(dPaid, { adminId: 1, name: '超级管理员' },
         { exchangeNo: rPaid.exchangeNo, action: 'reject' });
     }, function (e) { return e.code === 40077; }, '已打款不能改成拒绝');
     ok('状态机：已打款的单既不能重复打款、也不能改成拒绝（40077，防重复付款/退款）');
 
-    assert.throws(function () {
-      loveValue.handleExchange(dPaid, { adminId: 1 }, { exchangeNo: 'EX00000000000000', action: 'paid' });
+    await assert.rejects(async function () {
+      await loveValue.handleExchange(dPaid, { adminId: 1 }, { exchangeNo: 'EX00000000000000', action: 'paid' });
     }, function (e) { return e.code === 40076; }, '单号不存在应 40076');
     // 非法动作要用一张**待打款**的单来试：已打款的单会先被 40077 拦住，测不到动作校验
     const rBad = loveValue.exchangeApply(dPaid, 21, { amountFen: 100 });
-    assert.throws(function () {
-      loveValue.handleExchange(dPaid, { adminId: 1 }, { exchangeNo: rBad.exchangeNo, action: 'cancel' });
+    await assert.rejects(async function () {
+      await loveValue.handleExchange(dPaid, { adminId: 1 }, { exchangeNo: rBad.exchangeNo, action: 'cancel' });
     }, function (e) { return e.code === 40078; }, '动作非法应 40078');
     assert.strictEqual(loveValue.findExchange(dPaid, rBad.exchangeNo).status, 0, '非法动作不应改状态');
     ok('异常入参：单号不存在 40076 / 动作非法 40078（且不改状态）');

@@ -30,7 +30,7 @@ function ensureDir() {
  * @param {string} ext 扩展名（jpg/jpeg/png/webp/gif）
  * @returns {string} 相对访问路径，如 /uploads/avatar-1.jpg
  */
-function saveImage(name, base64, ext) {
+function saveImage(name, base64, ext, maxBytes) {
   const safeExt = EXT_WHITELIST[String(ext || '').toLowerCase().replace(/^\./, '')];
   if (!safeExt) throw bizError(40008, '不支持的图片格式（仅支持 jpg/png/webp/gif）');
 
@@ -44,7 +44,10 @@ function saveImage(name, base64, ext) {
     throw bizError(40008, '图片内容不是合法的 base64');
   }
   if (!buf.length) throw bizError(40008, '图片内容为空');
-  if (buf.length > MAX_BYTES) throw bizError(40008, '图片不能超过 2MB');
+  const limit = Number(maxBytes) > 0 ? Number(maxBytes) : MAX_BYTES;
+  if (buf.length > limit) {
+    throw bizError(40008, '图片不能超过 ' + Math.round(limit / 1024) + 'KB');
+  }
 
   const file = String(name).replace(/[^a-zA-Z0-9_-]/g, '') + '.' + safeExt;
   ensureDir();
@@ -57,20 +60,59 @@ function saveImage(name, base64, ext) {
  * - 只接受 mp4（微信 video 组件最稳的容器），上限 120MB（v1 素材 49MB，留足余量）
  * - 文件名加时间戳与随机段，避免同名覆盖（旧文件由调用方按需 removeByUrl 清理）
  */
-const VIDEO_WHITELIST = { mp4: 'mp4' };
-const MAX_VIDEO_BYTES = 128 * 1024 * 1024;
+const VIDEO_WHITELIST = { mp4: 'mp4', mov: 'mov' };
+const MAX_VIDEO_BYTES = 256 * 1024 * 1024;
+const MAX_STORY_VIDEO_BYTES = 256 * 1024 * 1024;
+const STORY_ROOT = path.join(ROOT, 'story-videos');
 
 function saveVideo(name, buf) {
   if (!Buffer.isBuffer(buf) || !buf.length) throw bizError(40008, '缺少视频内容');
-  if (buf.length > MAX_VIDEO_BYTES) throw bizError(40008, '视频不能超过 120MB');
+  if (buf.length > MAX_VIDEO_BYTES) throw bizError(40008, '视频不能超过 256MB');
   const ext = VIDEO_WHITELIST[String(name || '').toLowerCase().split('.').pop().replace(/^\./, '')];
-  if (!ext) throw bizError(40008, '不支持的视频格式（仅支持 mp4）');
+  if (!ext) throw bizError(40008, '不支持的视频格式（仅支持 MP4/MOV）');
 
   const base = String(name).replace(/\.[^.]*$/, '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || 'video';
   const file = base + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + '.' + ext;
   ensureDir();
   fs.writeFileSync(path.join(ROOT, file), buf);
   return '/uploads/' + file;
+}
+
+function storyDir(id) {
+  return path.join(STORY_ROOT, String(Number(id) || 0));
+}
+
+function storySourcePath(id, name) {
+  const ext = String(name || '').toLowerCase().split('.').pop().replace(/^\./, '');
+  const safeExt = ['mp4', 'mov'].indexOf(ext) > -1 ? ext : 'mp4';
+  return path.join(storyDir(id), 'source.' + safeExt);
+}
+
+function saveStorySource(id, name, buf) {
+  if (!Buffer.isBuffer(buf) || !buf.length) throw bizError(40008, '缺少视频内容');
+  if (buf.length > MAX_STORY_VIDEO_BYTES) throw bizError(40008, '视频不能超过 256MB');
+  const ext = String(name || '').toLowerCase().split('.').pop().replace(/^\./, '');
+  if (['mp4', 'mov'].indexOf(ext) === -1) {
+    throw bizError(40008, '仅支持 MP4 / MOV 视频');
+  }
+  ensureDir();
+  fs.mkdirSync(storyDir(id), { recursive: true });
+  const target = storySourcePath(id, name);
+  fs.writeFileSync(target, buf);
+  return target;
+}
+
+function removeStoryDir(id) {
+  const target = path.resolve(storyDir(id));
+  const root = path.resolve(STORY_ROOT);
+  if (target.indexOf(root + path.sep) !== 0) return;
+  fs.rmSync(target, { recursive: true, force: true });
+}
+
+function toUploadUrl(file) {
+  const rel = path.relative(ROOT, file);
+  if (rel.indexOf('..') === 0 || path.isAbsolute(rel)) return '';
+  return '/uploads/' + rel.split(path.sep).join('/');
 }
 
 /**
@@ -87,4 +129,17 @@ function removeByUrl(url) {
   } catch (e) {}
 }
 
-module.exports = { saveImage, saveVideo, removeByUrl, ROOT, MAX_BYTES, MAX_VIDEO_BYTES };
+module.exports = {
+  saveImage,
+  saveVideo,
+  saveStorySource,
+  removeStoryDir,
+  storyDir,
+  storySourcePath,
+  toUploadUrl,
+  removeByUrl,
+  ROOT,
+  MAX_BYTES,
+  MAX_VIDEO_BYTES,
+  MAX_STORY_VIDEO_BYTES,
+};

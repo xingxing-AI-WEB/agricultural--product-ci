@@ -17,7 +17,7 @@
  */
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { financeApi, type LedgerItem, type LedgerSummary } from '@/api/finance'
+import { financeApi, type LedgerItem, type LedgerSummary, type LedgerTrendPoint } from '@/api/finance'
 import {
   PERM,
   LEDGER_BIZ_TYPE_OPTIONS,
@@ -33,6 +33,7 @@ import Pager from '@/components/Pager.vue'
 const loading = ref(false)
 const list = ref<LedgerItem[]>([])
 const summary = ref<LedgerSummary | null>(null)
+const balanceTrendData = ref<LedgerTrendPoint[]>([])
 const pageNum = ref(1)
 const total = ref(0)
 
@@ -50,8 +51,8 @@ const bizTypeTabs = [
 
 const directionTabs = [
   { key: 'all', name: '全部方向' },
-  { key: '1', name: '入账' },
-  { key: '-1', name: '出账' },
+  { key: '1', name: '钱增加' },
+  { key: '-1', name: '钱减少' },
 ]
 
 function directionMeta(direction: number) {
@@ -78,6 +79,7 @@ async function loadList(): Promise<void> {
     list.value = res.list
     total.value = res.total
     summary.value = res.summary
+    balanceTrendData.value = res.balanceTrend || []
   } finally {
     loading.value = false
   }
@@ -169,12 +171,8 @@ async function onAdjust(row: LedgerItem): Promise<void> {
 
 /* ---------------- 余额走势（简化版） ---------------- */
 const balanceTrend = computed(() => {
-  if (!list.value.length) return []
-  // 按 id 正序取最近 20 条，计算余额走势
-  return [...list.value]
-    .sort((a, b) => a.id - b.id)
-    .slice(-20)
-    .map((r) => ({
+  if (!balanceTrendData.value.length) return []
+  return balanceTrendData.value.map((r) => ({
       id: r.id,
       balance: r.balanceFen,
       bizType: r.bizTypeText,
@@ -189,25 +187,25 @@ const balanceTrend = computed(() => {
     <div class="kpi-row">
       <div class="kpi kpi-total">
         <div class="kpi-v"><span class="cur"><i>¥</i>{{ fen2yuan(summary?.lastBalanceFen ?? 0) }}</span></div>
-        <div class="kpi-k">平台累计余额</div>
+        <div class="kpi-k">可提现余额</div>
       </div>
       <div class="kpi kpi-green">
         <div class="kpi-v"><span class="cur"><i>¥</i>{{ fen2yuan(summary?.totalInFen ?? 0) }}</span></div>
-        <div class="kpi-k">累计入账</div>
+        <div class="kpi-k">累计收款</div>
       </div>
       <div class="kpi kpi-orange">
         <div class="kpi-v"><span class="cur"><i>¥</i>{{ fen2yuan(summary?.totalOutFen ?? 0) }}</span></div>
-        <div class="kpi-k">累计出账</div>
+        <div class="kpi-k">累计支出</div>
       </div>
       <div class="kpi kpi-gray">
         <div class="kpi-v">{{ summary?.totalCount ?? 0 }}</div>
-        <div class="kpi-k">分录总数</div>
+        <div class="kpi-k">流水笔数</div>
       </div>
       <div class="kpi" :class="summary?.balanced ? 'kpi-green' : 'kpi-red'">
         <div class="kpi-v">
           <StatusBadge :tone="summary?.balanced ? 'g' : 'r'" :text="summary?.balanced ? '平衡' : '不平'" />
         </div>
-        <div class="kpi-k">借贷平衡（INV-5）</div>
+        <div class="kpi-k">账目核对</div>
       </div>
     </div>
 
@@ -268,7 +266,7 @@ const balanceTrend = computed(() => {
 
       <el-table v-loading="loading" :data="list" empty-text="暂无台账记录" style="width: 100%">
         <el-table-column label="ID" width="70" prop="id" />
-        <el-table-column label="业务类型" min-width="140">
+        <el-table-column label="发生了什么" min-width="140">
           <template #default="{ row }">
             <el-button link type="primary" @click="quickFilterBizType(row.bizType)">{{ row.bizTypeText }}</el-button>
           </template>
@@ -286,7 +284,7 @@ const balanceTrend = computed(() => {
             <span v-if="!row.shopName && !row.agentName" class="text-dim">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="方向" min-width="80">
+        <el-table-column label="钱的变化" min-width="90">
           <template #default="{ row }">
             <StatusBadge :tone="directionMeta(row.direction).tone" :text="row.directionText" />
           </template>
@@ -298,12 +296,12 @@ const balanceTrend = computed(() => {
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="累计余额" min-width="120">
+        <el-table-column label="变更后余额" min-width="120">
           <template #default="{ row }">
             <span class="balance"><i>¥</i>{{ fen2yuan(row.balanceFen) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="冲正原分录" min-width="100">
+        <el-table-column label="更正的原记录" min-width="110">
           <template #default="{ row }">
             <span v-if="row.reverseOf" class="link-warn">#{{ row.reverseOf }}</span>
             <span v-else class="text-dim">—</span>

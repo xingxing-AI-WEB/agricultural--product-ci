@@ -22,9 +22,7 @@ export interface ShopListItem {
   hasGeo: boolean
   businessHours: string
   avgPrepareMin: number
-  pickupEnabled: boolean
   deliveryEnabled: boolean
-  deliveryRangeM: number
   deliveryFeeFen: number
   freeDeliveryFen: number
   minOrderFen: number
@@ -37,6 +35,8 @@ export interface ShopListItem {
   farmerName: string
   /** 店主 C 端 id；编辑门店是全量提交，必须原样回传，否则会被清零 */
   ownerUserId: number
+  /** 微信支付二级商户号（平台收付通）；空 = 尚未进件 */
+  wechatSubMchid: string
   /** 商家后台工号（审核通过时自动开通；null = 还没开通） */
   merchantAccount: MerchantAccountView | null
   score: number
@@ -44,6 +44,10 @@ export interface ShopListItem {
   status: number
   statusText: string
   createTime: string
+  /** 驳回原因（仅已驳回状态有值） */
+  auditReason: string
+  /** 最近审核时间 */
+  auditTime: string
   goodsCount: number
   orderCount: number
   pendingOrders: number
@@ -109,6 +113,7 @@ export interface ShopSavePayload {
   name: string
   shopType: number
   ownerUserId?: number
+  wechatSubMchid?: string
   logo?: string
   intro?: string
   phone?: string
@@ -119,8 +124,6 @@ export interface ShopSavePayload {
   lng: number
   lat: number
   deliveryEnabled: number
-  pickupEnabled: number
-  deliveryRangeM: number
   deliveryFeeFen: number
   freeDeliveryFen: number
   minOrderFen: number
@@ -148,6 +151,9 @@ export const shopApi = {
   /** 入驻审核（result: 1 通过 / 2 驳回） */
   audit: (data: { shopId: number; result: 1 | 2; reason?: string }) =>
     post<ShopListItem>('/admin/shop/audit', data as unknown as Record<string, unknown>),
+  /** 驳回后重新提交，重新进入待审核 */
+  resubmit: (shopId: number) =>
+    post<ShopListItem>('/admin/shop/resubmit', { shopId }),
   /** 启停门店（status: 1 营业 / 3 停业） */
   status: (data: { shopId: number; status: 1 | 3 }) =>
     post<ShopListItem>('/admin/shop/status', data as unknown as Record<string, unknown>),
