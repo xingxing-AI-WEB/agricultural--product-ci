@@ -33,7 +33,7 @@ const COMMISSION_STATUS_TEXT = {
 /** 佣金类型文案 */
 const COMMISSION_TYPE_TEXT = {
   1: '分销佣金',
-  2: '区域代理佣金',
+  // 2 区域代理佣金已下线：历史数据在查询层硬过滤，不再展示
   3: '发货补贴',
   4: '入驻奖励',
   5: '拉新奖励',
@@ -45,7 +45,6 @@ const COMMISSION_TYPE_TEXT = {
  */
 const COMMISSION_TYPE_TEXT_MP = {
   1: '卖货回馈',
-  2: '区域回馈',
   3: '履约补贴',
   4: '入驻奖励',
   5: '邀请奖励',
@@ -259,6 +258,14 @@ function splitOf(d, order, snap) {
   const inviter = distOf(d, inviterUserId);
   if (!isValidDist(inviter)) return out;
 
+  /*
+   * 业务定稿（方案 B）：佣金池只在「出单人（直接推广员）」和
+   * 「出单人的直接邀请人」之间拆。
+   *
+   * 只取一层：直接邀请人的邀请人（A）不再参与。
+   * 这里严禁改成 while (parentId) 向上递归 —— 一旦多查一层就是二级分佣。
+   * 现有 A→B→C→D 测试已断言：D 成交时 C 记 self、B 记 upline、A 无记录。
+   */
   const upId = Number(inviter.inviterUserId || 0);
   const upline = (upId && upId !== inviterUserId && upId !== Number(order.userId)) ? distOf(d, upId) : null;
   const hasUpline = isValidDist(upline);
@@ -383,6 +390,14 @@ function createPoolSplit(ctx, order, snap, baseTime) {
  * @returns {Array|null} 新建的佣金记录；不满足计佣条件返回 null
  */
 function createCommissionOnDone(ctx, order, baseTime) {
+  /*
+   * 只有真正完成的订单才计佣。
+   *
+   * 分账引擎每轮扫描会对所有「已配置」快照调用本函数；若这里不校验订单状态，
+   * 未支付、待发货、已取消的订单都会在第一次扫描时生成佣金，
+   * 冻结期满后还会被 loveValue 折算成爱心值 —— 等于下单不付款就能刷爱心值。
+   */
+  if (!order || Number(order.status) !== E.orderStatus.DONE) return null;
   const snap = require('./settlementSnapshot').find(ctx.d, order.orderNo);
   if (!snap) return null;
   const S = require('./settlementSnapshot').STATUS;
@@ -397,8 +412,16 @@ function invalidateByOrder(ctx, orderNo) {
   let n = 0;
   d.commissionRecords.forEach(function (c) {
     if (c.orderNo !== orderNo) return;
-    // 已结算的不能改（本期不会到这一步，留作将来结算冲正用）
-    if (c.status === E.commissionStatus.SETTLED) return;
+    /*
+     * 已结算也要冲回：历史 status=2 的佣金如果退款时不置失效，
+     * 对应爱心值会永久留在用户账上。标记 reversalRequired 供离线对账找出来。
+     */
+    if (c.status === E.commissionStatus.SETTLED) {
+      c.status = E.commissionStatus.INVALID;
+      c.reversalRequired = true;
+      n += 1;
+      return;
+    }
     // 已失效的跳过，保证幂等：重复调用不会重复计数、重复推送运营通知
     if (c.status === E.commissionStatus.INVALID) return;
     c.status = E.commissionStatus.INVALID;
@@ -418,6 +441,16 @@ function sweepFreeze(ctx) {
   let n = 0;
   d.commissionRecords.forEach(function (c) {
     if (c.status !== E.commissionStatus.FROZEN) return;
+    // 与 sweep.js / loveValue.runDue 同口径：只推进一级佣金且订单已完成、快照未回冲
+    if (Number(c.commissionType) !== E.commissionType.DIST) return;
+    const order = (d.orders || []).filter(function (o) {
+      return String(o.orderNo) === String(c.orderNo);
+    })[0];
+    if (!order || Number(order.status) !== E.orderStatus.DONE) return;
+    const snap = (d.settlementSnapshots || []).filter(function (s) {
+      return String(s.orderNo) === String(c.orderNo);
+    })[0];
+    if (snap && Number(snap.status) === 3) return;
     if (!c.freezeUntil || c.freezeUntil > now) return;
     c.status = E.commissionStatus.WITHDRAWABLE;
     n += 1;
@@ -452,7 +485,15 @@ function commissionView(c) {
 function commissionViewMp(d, c) {
   const lv = require('./loveValue');
   const v = commissionView(c);
-  v.typeName = COMMISSION_TYPE_TEXT_MP[c.commissionType] || '回馈';
+  /*
+   * C 端文案按份额角色区分：
+   *   self   = 直接推广员（出单人）自己拿的，叫「卖货回馈」；
+   *   upline = 直接推广员的邀请人拿的，叫「推荐奖励」。
+   * 两者都是同一条佣金池里的钱，但对用户是两种不同的收益来源。
+   */
+  v.typeName = c.shareRole === 'upline'
+    ? '推荐奖励'
+    : (COMMISSION_TYPE_TEXT_MP[c.commissionType] || '回馈');
   // 汇率读成交时快照，不用当前配置 —— 否则事后改汇率会把老订单的爱心值算歪
   v.amountLove = lv.loveOfFen(c.amountFen, lv.loveRateOf(d, c.orderNo));
   return v;
@@ -480,7 +521,10 @@ function promoterRateText(d) {
 
 /** 我的佣金汇总（服务端唯一口径，前端只展示） */
 function summaryOf(d, userId) {
-  const list = (d.commissionRecords || []).filter(function (c) { return c.toUserId === userId; });
+  const list = (d.commissionRecords || []).filter(function (c) {
+    // 一级分销口径：历史代理佣金（type=2）不进入用户侧汇总
+    return c.toUserId === userId && Number(c.commissionType) === E.commissionType.DIST;
+  });
   const sum = function (arr) { return arr.reduce(function (s, c) { return s + c.amountFen; }, 0); };
   const frozen = list.filter(function (c) { return c.status === E.commissionStatus.FROZEN; });
   const withdrawable = list.filter(function (c) { return c.status === E.commissionStatus.WITHDRAWABLE; });

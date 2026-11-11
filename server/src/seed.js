@@ -95,7 +95,7 @@ const SHOPS = [
   { shopId: 8, farmerId: 8, name: '张大姐竹编工坊·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '雨花区', address: '雨花区洞井街道兰沟村直供点', lng: 113.020, lat: 28.105, businessHours: '09:00-18:00', avgPrepareMin: 60, platformRate: 0.0600, status: 1 },
   // 9 社区水果店（同城自营，归属岳麓区·王代理）
   // farmerId：店主本人（19–22 与 9–12 一一对应），「商家 = 助残农户」的归属落点
-  { shopId: 9, farmerId: 19, name: '鲜果园·麓山店', shopType: 1, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区麓山南路 168 号', lng: 112.948, lat: 28.171, businessHours: '07:00-22:00', avgPrepareMin: 15, platformRate: 0.0800, status: 1, agentId: 1 },
+  { shopId: 9, farmerId: 19, name: '鲜果园·麓山店', shopType: 1, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区麓山南路 168 号', lng: 112.948, lat: 28.171, businessHours: '07:00-22:00', avgPrepareMin: 15, platformRate: 0.0800, status: 1 },
   // 10 原为「纯自提点」，批次 4 起改为普通快递直供点（自提已下线）
   { shopId: 10, farmerId: 20, name: '农场直供点·金星中路', shopType: 4, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区金星中路 288 号 1 楼', lng: 112.950, lat: 28.175, businessHours: '08:00-21:00', avgPrepareMin: 10, platformRate: 0.0500, status: 1 },
   // 11–12 社区便利店（补齐 1~2km 档位，便于演示「1km / 1-2km / 2km外」三层）
@@ -122,33 +122,12 @@ SHOPS.forEach(function (s) {
   s.freeDeliveryFen = 4900;
   s.minOrderFen = 0;
   s.freightTemplateId = Number(s.freightTemplateId) || 1;
-  s.agentId = Number(s.agentId) || 0;
   s.settleCycle = 'T+1';
   s.score = 5.00;
   s.soldCount = 0;
   s.createTime = '2026-10-10 09:00:00';
 });
 
-// 区域代理（演示：3 个，覆盖全部状态）
-const AGENTS = [
-  { agentId: 1, userId: 0, name: '岳麓区·王代理', contact: '王代理', phone: '13800000001', agentLevel: 3,
-    regionCode: '430104', regionName: '长沙市·岳麓区', commissionRate: 0.0200,
-    entryBonusFen: 20000, fulfillBonusFen: 50, depositFen: 1000000, status: 1,
-    settleCycle: 'T+1', referralCode: 'AGENT01',
-    createTime: '2026-10-10 09:00:00' },
-  // 2 待审核：演示「准入审核」流程
-  { agentId: 2, userId: 0, name: '雨花区·李代理', contact: '李代理', phone: '13800000002', agentLevel: 3,
-    regionCode: '430111', regionName: '长沙市·雨花区', commissionRate: 0.0150,
-    entryBonusFen: 15000, fulfillBonusFen: 50, depositFen: 500000, status: 0,
-    settleCycle: 'T+1', referralCode: 'AGENT02',
-    createTime: '2026-10-12 14:30:00' },
-  // 3 停用：演示「停用 / 解约」流程
-  { agentId: 3, userId: 0, name: '天心区·张代理', contact: '张代理', phone: '13800000003', agentLevel: 3,
-    regionCode: '430103', regionName: '长沙市·天心区', commissionRate: 0.0180,
-    entryBonusFen: 18000, fulfillBonusFen: 40, depositFen: 800000, status: 2,
-    settleCycle: 'T+1', referralCode: 'AGENT03',
-    createTime: '2026-09-20 10:00:00' },
-];
 
 /**
  * 平台资金台账（演示数据）
@@ -166,21 +145,21 @@ const AGENTS = [
  */
 var PLATFORM_LEDGER = [
   // 订单 1：¥100 收单 → 平台费 ¥5 → 分销佣金 ¥5 → 代理返点 ¥1
-  { id: 1, bizType: 'order_in', orderNo: '20260927151220', shopId: 9, agentId: 1, userId: 0, direction: 1, amountFen: 10000, balanceFen: 10000, reverseOf: 0, remark: '收单入账：高山有机番茄 5斤装', createTime: '2026-09-27 15:12:20' },
-  { id: 2, bizType: 'platform_fee', orderNo: '20260927151220', shopId: 9, agentId: 1, userId: 0, direction: -1, amountFen: 500, balanceFen: 9500, reverseOf: 0, remark: '平台技术服务费 5%', createTime: '2026-09-27 15:12:21' },
-  { id: 3, bizType: 'dist_commission', orderNo: '20260927151220', shopId: 9, agentId: 1, userId: 0, direction: -1, amountFen: 500, balanceFen: 9000, reverseOf: 0, remark: '一级分销佣金 5%（冻结 7 天）', createTime: '2026-09-27 15:12:22' },
-  { id: 4, bizType: 'agent_bonus', orderNo: '20260927151220', shopId: 9, agentId: 1, userId: 0, direction: -1, amountFen: 100, balanceFen: 8900, reverseOf: 0, remark: '区域代理返点 1%（岳麓区·王代理）', createTime: '2026-09-27 15:12:23' },
+  { id: 1, bizType: 'order_in', orderNo: '20260927151220', shopId: 9, userId: 0, direction: 1, amountFen: 10000, balanceFen: 10000, reverseOf: 0, remark: '收单入账：高山有机番茄 5斤装', createTime: '2026-09-27 15:12:20' },
+  { id: 2, bizType: 'platform_fee', orderNo: '20260927151220', shopId: 9, userId: 0, direction: -1, amountFen: 500, balanceFen: 9500, reverseOf: 0, remark: '平台技术服务费 5%', createTime: '2026-09-27 15:12:21' },
+  { id: 3, bizType: 'dist_commission', orderNo: '20260927151220', shopId: 9, userId: 0, direction: -1, amountFen: 500, balanceFen: 9000, reverseOf: 0, remark: '一级分销佣金 5%（冻结 7 天）', createTime: '2026-09-27 15:12:22' },
+  { id: 4, bizType: 'agent_bonus', orderNo: '20260927151220', shopId: 9, userId: 0, direction: -1, amountFen: 100, balanceFen: 8900, reverseOf: 0, remark: '区域代理返点 1%（岳麓区·王代理）', createTime: '2026-09-27 15:12:23' },
 
   // 订单 2：¥25.60 收单 → 平台费 ¥1.28 → 分销佣金 ¥1.28
-  { id: 5, bizType: 'order_in', orderNo: '20260928150231', shopId: 9, agentId: 1, userId: 0, direction: 1, amountFen: 2560, balanceFen: 11460, reverseOf: 0, remark: '收单入账：高山有机番茄 3斤装 × 2', createTime: '2026-09-28 15:02:31' },
-  { id: 6, bizType: 'platform_fee', orderNo: '20260928150231', shopId: 9, agentId: 1, userId: 0, direction: -1, amountFen: 128, balanceFen: 11332, reverseOf: 0, remark: '平台技术服务费 5%', createTime: '2026-09-28 15:02:32' },
-  { id: 7, bizType: 'dist_commission', orderNo: '20260928150231', shopId: 9, agentId: 1, userId: 0, direction: -1, amountFen: 128, balanceFen: 11204, reverseOf: 0, remark: '一级分销佣金 5%（冻结 7 天）', createTime: '2026-09-28 15:02:33' },
+  { id: 5, bizType: 'order_in', orderNo: '20260928150231', shopId: 9, userId: 0, direction: 1, amountFen: 2560, balanceFen: 11460, reverseOf: 0, remark: '收单入账：高山有机番茄 3斤装 × 2', createTime: '2026-09-28 15:02:31' },
+  { id: 6, bizType: 'platform_fee', orderNo: '20260928150231', shopId: 9, userId: 0, direction: -1, amountFen: 128, balanceFen: 11332, reverseOf: 0, remark: '平台技术服务费 5%', createTime: '2026-09-28 15:02:32' },
+  { id: 7, bizType: 'dist_commission', orderNo: '20260928150231', shopId: 9, userId: 0, direction: -1, amountFen: 128, balanceFen: 11204, reverseOf: 0, remark: '一级分销佣金 5%（冻结 7 天）', createTime: '2026-09-28 15:02:33' },
 
   // 退款演示：订单 2 用户退款 → 原路退回 ¥25.60
-  { id: 8, bizType: 'refund_out', orderNo: '20260928150231', shopId: 9, agentId: 1, userId: 0, direction: -1, amountFen: 2560, balanceFen: 8644, reverseOf: 5, remark: '退款出账（原路退回），冲正 id=5', createTime: '2026-09-29 10:30:00' },
+  { id: 8, bizType: 'refund_out', orderNo: '20260928150231', shopId: 9, userId: 0, direction: -1, amountFen: 2560, balanceFen: 8644, reverseOf: 5, remark: '退款出账（原路退回），冲正 id=5', createTime: '2026-09-29 10:30:00' },
 
   // 人工冲正演示：客服核查发现 id=3 分销佣金多计提 ¥1，冲正补回
-  { id: 9, bizType: 'adjust', orderNo: '20260927151220', shopId: 9, agentId: 1, userId: 0, direction: 1, amountFen: 100, balanceFen: 8744, reverseOf: 3, remark: '人工冲正：id=3 分销佣金多计提 ¥1.00，由 superadmin 核查后冲回', createTime: '2026-09-30 14:00:00' },
+  { id: 9, bizType: 'adjust', orderNo: '20260927151220', shopId: 9, userId: 0, direction: 1, amountFen: 100, balanceFen: 8744, reverseOf: 3, remark: '人工冲正：id=3 分销佣金多计提 ¥1.00，由 superadmin 核查后冲回', createTime: '2026-09-30 14:00:00' },
 ];
 
 /**
@@ -201,7 +180,7 @@ const COMMISSION_RECORDS = [
   {
     id: 1, orderNo: '20260927151220', orderItemId: 0,
     fromUserId: 1, toUserId: 2, commissionType: 1, distLevel: 1,
-    agentId: 1, shopId: 9, baseFen: 10000, rate: 0.05, amountFen: 500,
+    shopId: 9, baseFen: 10000, rate: 0.05, amountFen: 500,
     status: 1, freezeUntil: Date.parse('2026-10-04 15:12:22'),
     settleId: '', settleNo: '', createTime: '2026-09-27 15:12:22',
   },
@@ -209,7 +188,7 @@ const COMMISSION_RECORDS = [
   {
     id: 2, orderNo: '20260927151220', orderItemId: 0,
     fromUserId: 1, toUserId: 0, commissionType: 2, distLevel: 0,
-    agentId: 1, shopId: 9, baseFen: 10000, rate: 0.01, amountFen: 100,
+    shopId: 9, baseFen: 10000, rate: 0.01, amountFen: 100,
     status: 2, freezeUntil: 0,
     settleId: 'SETTLE-20261001-001', settleNo: 'BANK-2026100101', createTime: '2026-09-27 15:12:23',
   },
@@ -217,7 +196,7 @@ const COMMISSION_RECORDS = [
   {
     id: 3, orderNo: '20260928150231', orderItemId: 0,
     fromUserId: 1, toUserId: 2, commissionType: 1, distLevel: 1,
-    agentId: 1, shopId: 9, baseFen: 2560, rate: 0.05, amountFen: 128,
+    shopId: 9, baseFen: 2560, rate: 0.05, amountFen: 128,
     status: 0, freezeUntil: Date.parse('2026-10-05 15:02:33'),
     settleId: '', settleNo: '', createTime: '2026-09-28 15:02:33',
   },
@@ -225,7 +204,7 @@ const COMMISSION_RECORDS = [
   {
     id: 4, orderNo: '20260928150231', orderItemId: 0,
     fromUserId: 1, toUserId: 2, commissionType: 1, distLevel: 1,
-    agentId: 1, shopId: 9, baseFen: 2560, rate: 0.05, amountFen: 128,
+    shopId: 9, baseFen: 2560, rate: 0.05, amountFen: 128,
     status: 3, freezeUntil: 0,
     settleId: '', settleNo: '', createTime: '2026-09-29 10:30:00',
   },
@@ -297,7 +276,7 @@ function buildGoods() {
       stock: g.stock,
       status: 1,
       sort: 100 - g.id,
-      services: ['全国快递', '坏果包赔'],
+      services: ['快递配送', '坏果包赔'],
       desc: '来自' + farmer.regionFull + '的' + farmer.name + '，' + farmer.businessType + '直供，订单收益直达农户。',
       skus: goodsSkus,
       // v0.4 社区电商 → 批次 4：履约只剩快递
@@ -351,7 +330,7 @@ function buildGoods() {
       originPrice: g.origin,
       mainImage: mainImage,
       images: [mainImage, IMG.apple, IMG.greens],
-      tags: farmer ? ['助残直供', '全国快递', '坏果包赔'] : ['产地直供', '全国快递', '坏果包赔'],
+      tags: farmer ? ['助残直供', '快递配送', '坏果包赔'] : ['产地直供', '快递配送', '坏果包赔'],
       isCharity: farmer ? 1 : 0,
       isHandmade: 0,
       soldCount: g.sold,
@@ -359,7 +338,7 @@ function buildGoods() {
       stock: g.stock,
       status: 1,
       sort: 100 - goodsId,
-      services: ['产地现发', '坏果包赔', '全国快递'],
+      services: ['产地现发', '坏果包赔', '快递配送'],
       desc: farmer
         ? '来自' + farmer.regionFull + '的' + farmer.name + '，' + farmer.businessType + '直供，订单收益直达农户。'
         : shop.name + ' 在售，产地直发全国，快递费以结算页为准。',
@@ -916,7 +895,6 @@ function buildSeed() {
       remoteSurchargeFen: 800, enabled: true,
       createTime: '2026-10-29 00:00:00', updateTime: '2026-10-29 00:00:00',
     }],
-    agents: AGENTS,
     distributors: [
       { userId: 2, inviterUserId: 0, inviteCode: 'XZ2026', distLevel: 1, totalCommissionFen: 628, withdrawableFen: 0, status: 1, createTime: '2026-09-20 10:00:00' },
     ],

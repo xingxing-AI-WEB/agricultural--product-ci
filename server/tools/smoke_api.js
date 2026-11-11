@@ -310,6 +310,10 @@ function waitHealthy(timeoutMs) {
     assert.strictEqual(adminStep1.mfaRequired, true, '超管登录应返回 mfaRequired');
     const adminLogin = await call('POST', '/api/admin/auth/mfa', { mfaToken: adminStep1.mfaToken, code: '123456' });
     const adminToken = adminLogin.token;
+    const merchantLogin = await call('POST', '/api/admin/auth/login', {
+      account: 'merchant1', password: '123456',
+    });
+    const merchantToken = merchantLogin.token;
     assert.ok(adminToken && adminLogin.permissions.indexOf('*') > -1, '超管应返回 token 与全量权限');
     ok('运营端两步登录成功（MFA 动态码校验通过，权限 ' + adminLogin.permissions.join(',') + '）');
 
@@ -380,21 +384,21 @@ function waitHealthy(timeoutMs) {
     assert.ok(kpi.pendingAccept >= 1, '工作台 KPI 应含待接单数');
     ok('工作台 KPI：今日订单 ' + kpi.todayOrder + ' / 待接单 ' + kpi.pendingAccept + ' / 帮扶农户 ' + kpi.farmerCount);
 
-    // 运营端接单即发货（批次 4：必填快递公司 + 运单号）
-    const missingNo = await api('POST', '/api/admin/fulfill/accept', { orderNo: order.orderNo }, adminToken);
+    // 商家发货（批次 4：必填快递公司 + 运单号）；运营端不得代发
+    const missingNo = await api('POST', '/api/admin/fulfill/accept', { orderNo: order.orderNo }, merchantToken);
     assert.strictEqual(missingNo.code, 40002, '缺运单号应 40002，实际：' + missingNo.message);
     ok('发货缺运单号被拦截（40002）');
 
     const accepted = await call('POST', '/api/admin/fulfill/accept', {
       orderNo: order.orderNo, expressCompany: '中通快递', expressNo: 'ZT7531289900567',
-    }, adminToken);
+    }, merchantToken);
     assert.strictEqual(accepted.status, 2, '发货后应为待收货');
     assert.ok(accepted.expressTraces && accepted.expressTraces.length >= 1, '发货应写物流轨迹');
-    ok('运营端接单即发货 → 待收货（中通快递 ZT7531289900567）');
+    ok('商家发货 → 待收货（中通快递 ZT7531289900567）');
 
     const reaccept = await api('POST', '/api/admin/fulfill/accept', {
       orderNo: order.orderNo, expressCompany: '中通快递', expressNo: 'ZT-X2',
-    }, adminToken);
+    }, merchantToken);
     assert.notStrictEqual(reaccept.code, 0, '重复发货应被拒绝');
     ok('重复发货被拦截（状态机 CAS）：' + reaccept.message);
 
@@ -456,7 +460,7 @@ function waitHealthy(timeoutMs) {
     // 正好验证规则的另一半：没入账就没有可回收的东西，佣金失效即永不产生。
     const agree = await call('POST', '/api/admin/order/aftersale/handle', {
       orderNo: order.orderNo, result: 'agree',
-    }, adminToken);
+    }, merchantToken);
     assert.strictEqual(agree.status, 6, '同意售后后订单应为已退款');
     const loveSum = await call('GET', '/api/mp/love/summary', undefined, token);
     const loveRecs = await call('GET', '/api/mp/love/records?type=refund_reverse&pageNum=1&pageSize=20', undefined, token);
@@ -539,7 +543,7 @@ function waitHealthy(timeoutMs) {
     await call('POST', '/api/mp/order/pay', { orderNo: farOrder.orderNo }, token);
     const dAccepted = await call('POST', '/api/admin/fulfill/accept', {
       orderNo: farOrder.orderNo, expressCompany: '圆通速递', expressNo: 'YT75543426495895',
-    }, adminToken);
+    }, merchantToken);
     assert.strictEqual(dAccepted.status, 2, '发货后应为待收货');
     assert.ok(dAccepted.expressTraces && dAccepted.expressTraces.length > 0, '发货应生成快递轨迹');
     ok('快递单接单即发货 → 待收货（圆通速递 YT75543426495895）');
@@ -573,7 +577,7 @@ function waitHealthy(timeoutMs) {
     await call('POST', '/api/mp/order/pay', { orderNo: timingOrder.orderNo }, token);
     await call('POST', '/api/admin/fulfill/accept', {
       orderNo: timingOrder.orderNo, expressCompany: '圆通速递', expressNo: 'YT99999999999999',
-    }, adminToken);
+    }, merchantToken);
     await store.runInScope(function () {
       const d = store.load();
       const o = d.orders.filter(function (x) { return x.orderNo === timingOrder.orderNo; })[0];
@@ -737,12 +741,11 @@ function waitHealthy(timeoutMs) {
      * 只有真正落库的字段才算数。
      */
 
-    // 7.1 代理路由停用验证（P1-14，2026-11-04）：代理商端本期下线，
-    // /api/admin/agent/* 应返回 404；恢复 = env 设 XZ_AGENT_ENABLED=1。
-    // 原邀请码落库断言随功能下线移除（代码保留在 routes/admin/agent.js）。
+    // 7.1 代理路由已彻底移除（2026-11-11）：页面/路由/API/后端路由文件均删除，
+    // /api/admin/agent/* 应返回 404，不再保留 XZ_AGENT_ENABLED 恢复开关。
     const agentDead = await api('GET', '/api/admin/agent/list?pageNum=1&pageSize=50', undefined, adminToken);
-    assert.strictEqual(agentDead.code, 40400, '代理商路由应已停用（P1-14 下线，404）');
-    ok('代理商路由停用确认：/agent/list → 404（XZ_AGENT_ENABLED 默认关）');
+    assert.strictEqual(agentDead.code, 40400, '代理路由应已删除（404）');
+    ok('代理路由已删除：/agent/list → 404（无恢复开关）');
 
     // 7.2 平台台账冲正链：reverse_of 必须落库，否则「重复冲正」防护形同虚设
     const ledgerPage = await call('GET', '/api/admin/finance/ledger?pageNum=1&pageSize=50', undefined, adminToken);

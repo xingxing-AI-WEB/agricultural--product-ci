@@ -63,9 +63,11 @@ module.exports = {
         updateTime: require('../util').formatTime(Date.now(), 'YYYY-MM-DD HH:mm'),
       };
       ctx.d.leads.push(row);
-      ctx.save();
+      // 必须在 save 之前写运营消息；先 save 再 push 的写法消息永远不会落库
       require('../adminRules').pushAdminMessage(ctx.d, 'lead', '新招商线索',
-        row.name + '（' + phone + '）提交了供货意向，请及时跟进', '/leads');
+        row.name + '（' + phone + '）提交了供货意向，请及时跟进', '/leads',
+        'lead:' + row.id);
+      ctx.save();
       return { ok: true };
     },
   },

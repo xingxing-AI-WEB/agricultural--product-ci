@@ -197,7 +197,7 @@ function fulfillView(o, d) {
   const shop = shops.filter(function (s) { return s.shopId === Number(o.shopId); })[0] || null;
   return {
     type: ft,
-    typeName: ft === 2 ? '全国快递' : '到店自提',
+    typeName: ft === 2 ? '快递配送' : '到店自提',
     shopId: Number(o.shopId || 0),
     shopName: shop ? shop.name : '',
     shopAddress: shop ? shop.address || '' : '',

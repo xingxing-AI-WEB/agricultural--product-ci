@@ -19,6 +19,13 @@ const BIZ = {
   SUPER_ADMIN_LIMIT: 2,
 };
 
+/** 销售口径：只认已付款及之后、退款完成前的订单。待付款、已取消、已退款都不算。 */
+const SALES_STATUS = [1, 2, 3, 5];
+
+function isSalesOrder(order) {
+  return !!order && SALES_STATUS.indexOf(Number(order.status)) > -1;
+}
+
 const CATEGORY_NAMES = productCatalog.CATEGORIES.reduce(function (out, row) {
   out[row.categoryKey] = row.name;
   return out;
@@ -96,14 +103,6 @@ const PERMISSION_TREE = [
           { label: '新增/编辑', code: 'shop:shop:save' },
           { label: '入驻审核', code: 'shop:shop:audit' },
           { label: '启停门店', code: 'shop:shop:status' },
-        ],
-      },
-      {
-        label: '代理管理',
-        children: [
-          { label: '查看', code: 'agent:agent:view' },
-          { label: '新增/编辑', code: 'agent:agent:save' },
-          { label: '准入审核 / 启停解约', code: 'agent:agent:audit' },
         ],
       },
       {
@@ -267,9 +266,19 @@ function writeMaterialLog(d, admin, farmerId, farmerName, materialType) {
   return d.materialLogs[0];
 }
 
-/** 运营端站内信（3 类：认证 / 订单 / 资金） */
-function pushAdminMessage(d, type, title, content, link) {
+/** 运营端站内信（认证 / 订单 / 资金 / 商品 / 线索 / 内容） */
+function pushAdminMessage(d, type, title, content, link, noticeKey) {
   if (!d.adminMessages) d.adminMessages = [];
+  const key = String(noticeKey || '');
+  /*
+   * 业务幂等键：同一运营事件重复触发时只保留一条消息。
+   * 例：退款回冲、商品强制下架、门店审核被重复请求时，消息不能叠加。
+   */
+  if (key && d.adminMessages.some(function (m) {
+    return String(m.noticeKey || '') === key;
+  })) {
+    return null;
+  }
   d.seq.adminMessage = (d.seq.adminMessage || 100) + 1;
   d.adminMessages.unshift({
     id: d.seq.adminMessage,
@@ -279,6 +288,7 @@ function pushAdminMessage(d, type, title, content, link) {
     link: link,
     readFlag: false,
     createTime: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
+    ...(key ? { noticeKey: key } : {}),
   });
   return d.adminMessages[0];
 }
@@ -530,6 +540,8 @@ function adminGoodsDetail(g, d) {
     }),
     swiper: g.images || [g.mainImage],
     description: g.desc || '',
+    // 统一媒体列表（含转码状态与草稿行）；没有媒体行时按旧字段推导，id=0
+    media: d ? require('./goodsMedia').adminView(d, g) : [],
   });
 }
 
@@ -552,7 +564,7 @@ function trendData(d, days) {
     const date = new Date(Date.now() - i * 86400000);
     const key = dayKey(date);
     const dayOrders = d.orders.filter(function (o) {
-      return dayKey(o.createTime) === key && o.status !== 4;
+      return dayKey(o.createTime) === key && isSalesOrder(o);
     });
     dates.push((date.getMonth() + 1) + '-' + date.getDate());
     orders.push(dayOrders.length);
@@ -600,6 +612,8 @@ function platformStat(d) {
 
 module.exports = {
   BIZ,
+  SALES_STATUS,
+  isSalesOrder,
   CATEGORY_NAMES,
   PERMISSION_TREE,
   permissionsOf,

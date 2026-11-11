@@ -16,14 +16,14 @@ export interface LedgerItem {
   orderNo: string
   shopId: number
   shopName: string
-  agentId: number
-  agentName: string
   userId: number
   direction: number // 1 入账 / -1 出账
   directionText: string
   amountFen: number
   balanceFen: number
   reverseOf: number
+  /** 非 0 = 已被冲正（指向反向分录 id），前端隐藏「冲正」按钮 */
+  adjustedBy: number
   remark: string
   createTime: string
 }
@@ -40,6 +40,9 @@ export interface LedgerBizBreakdown {
 /** 台账汇总（含借贷平衡校验） */
 export interface LedgerSummary {
   totalCount: number
+  /** 已下线的历史代理流水，不参与统计但会告知隐藏数量 */
+  excludedCount: number
+  excludedFen: number
   totalInFen: number
   totalOutFen: number
   lastBalanceFen: number
@@ -50,6 +53,8 @@ export interface LedgerSummary {
   filteredInFen: number
   filteredOutFen: number
   filteredNetFen: number
+  /** 当前台账实际出现过的门店，供筛选下拉使用 */
+  shopOptions: { shopId: number; shopName: string }[]
 }
 
 export interface LedgerTrendPoint {
@@ -74,7 +79,7 @@ export interface LedgerExportResult {
 }
 
 export const financeApi = {
-  /** 台账列表（biz_type / 期间 / 门店 / 代理 / 订单号 / 方向筛选） */
+  /** 台账列表（业务类型 / 期间 / 门店 / 订单号 / 方向筛选） */
   list: (params: Record<string, unknown>) => get<LedgerListResult>('/admin/finance/ledger', params),
   /** 导出 CSV（按当前筛选条件全量） */
   export: (params: Record<string, unknown>) => get<LedgerExportResult>('/admin/finance/ledger/export', params),

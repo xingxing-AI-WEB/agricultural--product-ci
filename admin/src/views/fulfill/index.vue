@@ -13,7 +13,7 @@ import { fulfillApi, type FulfillOrderItem } from '@/api/community'
 import { orderApi } from '@/api/order'
 import { PERM } from '@/config/constants'
 import { useUserStore } from '@/store/user'
-import { fen2yuan } from '@/utils/money'
+import { fen2yuan, formatAmountCompact } from '@/utils/money'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
@@ -23,6 +23,12 @@ const user = useUserStore()
 const route = useRoute()
 /** 商家只有一家店：店铺筛选、门店履约能力表都没有意义 */
 const isMerchant = computed(() => user.isMerchant)
+/**
+ * 谁能录运单：
+ *   - 商家账号：只能发自己店里的单（服务端 ownsOrder 兜底）
+ *   - 平台运营：只读协调，不能代商家发货
+ */
+const canShip = computed(() => isMerchant.value && user.hasPerm(PERM.FULFILL_ACCEPT))
 
 const loading = ref(false)
 const list = ref<FulfillOrderItem[]>([])
@@ -41,7 +47,7 @@ const shopFilter = ref<number | ''>('')
 
 const typeTabs = [
   { key: 'all', name: '全部方式' },
-  { key: '2', name: '全国快递' },
+  { key: '2', name: '快递配送' },
 ]
 
 const statusTabs = [
@@ -94,7 +100,7 @@ function load(): void {
 
 /* ---------------- 接单即发货（expressCompany / expressNo 双必填） ---------------- */
 
-const SHIP_DIALOG_TITLE = '接单发货'
+const shipDialogTitle = '商家发货'
 
 /** 已支持物流真实查询的承运商；新增承运商时同步维护 providerCode。 */
 const EXPRESS_COMPANY_SUGGESTIONS = ['中通快递', '圆通速递', '韵达快递', '申通快递', '极兔速递', '顺丰速运', '京东物流', '邮政快递包裹']
@@ -256,7 +262,7 @@ onMounted(() => {
         <div class="kpi-k">售后待处理</div>
       </div>
       <div class="kpi">
-        <div class="kpi-v"><i>¥</i>{{ fen2yuan(summary?.todayAmountFen ?? 0) }}</div>
+        <div class="kpi-v">{{ formatAmountCompact(summary?.todayAmountFen ?? 0) }}</div>
         <div class="kpi-k">今日已完成金额</div>
       </div>
       <div class="kpi">
@@ -288,7 +294,7 @@ onMounted(() => {
         <el-table-column label="收货方式" min-width="110">
           <template #default="{ row }">
             <el-tag :type="row.fulfillType === 2 ? 'warning' : 'info'" size="small" effect="light">
-              {{ row.fulfillType === 2 ? '全国快递' : row.fulfillType === 1 ? '到店自提（历史订单）' : row.fulfillTypeName }}
+              {{ row.fulfillType === 2 ? '快递配送' : row.fulfillType === 1 ? '到店自提（历史订单）' : row.fulfillTypeName }}
             </el-tag>
           </template>
         </el-table-column>
@@ -305,14 +311,17 @@ onMounted(() => {
         <el-table-column label="操作" min-width="110" fixed="right">
           <template #default="{ row }">
             <el-button
-              v-if="row.status === 1 && row.fulfillType === 2"
+              v-if="canShip && row.status === 1 && row.fulfillType === 2"
               v-perm="PERM.FULFILL_ACCEPT"
               link
               type="primary"
               @click="onAccept(row)"
             >
-              接单发货
+              商家发货
             </el-button>
+            <span v-else-if="!isMerchant && row.status === 1 && row.fulfillType === 2" class="text-dim">
+              待商家发货
+            </span>
             <el-button
               v-else-if="row.status === 5"
               v-perm="PERM.ORDER_AFTERSALE"
@@ -367,13 +376,13 @@ onMounted(() => {
         </el-table-column>
         <el-table-column label="今日完成" min-width="100" prop="doneToday" />
         <el-table-column label="累计完成额" min-width="120">
-          <template #default="{ row }"><span class="price"><i>¥</i>{{ fen2yuan(row.amountFen) }}</span></template>
+          <template #default="{ row }"><span class="price">{{ formatAmountCompact(row.amountFen) }}</span></template>
         </el-table-column>
       </el-table>
     </PanelCard>
 
-    <!-- 接单发货弹窗：接单即发货，快递公司 + 运单号必填 -->
-    <el-dialog v-model="shipDialog.visible" :title="SHIP_DIALOG_TITLE" width="440px" :close-on-click-modal="false">
+    <!-- 商家发货弹窗：快递公司 + 运单号必填 -->
+    <el-dialog v-model="shipDialog.visible" :title="shipDialogTitle" width="440px" :close-on-click-modal="false">
       <div class="ship-tip">
         接单即发货并通知买家，<b>快递公司与运单号提交后不可修改</b>；请核对无误后再提交。
       </div>
@@ -412,7 +421,9 @@ onMounted(() => {
       </el-form>
       <template #footer>
         <el-button @click="shipDialog.visible = false">取消</el-button>
-        <el-button type="primary" :loading="shipDialog.saving" @click="onShipSubmit">确认发货</el-button>
+        <el-button type="primary" :loading="shipDialog.saving" @click="onShipSubmit">
+          确认发货
+        </el-button>
       </template>
     </el-dialog>
 

@@ -12,6 +12,7 @@ const farmerProfile = require('../farmerProfile');
 const orderState = require('../orderState');
 const settlementConfig = require('../settlementConfig');
 const goodsSku = require('../goodsSku');
+const goodsMedia = require('../goodsMedia');
 const productCatalog = require('../productCatalog');
 const farmerQualifications = require('../farmerQualifications');
 const shipping = require('../shipping');
@@ -23,6 +24,7 @@ const goodsModeration = require('../goodsModeration');
 const rules = require('../rules');
 const util = require('../util');
 const { bizError } = require('../http');
+const inputValidation = require('../inputValidation');
 
 function bindQualification(d, goodsId, qualificationId) {
   if (!d.goodsQualificationBindings) d.goodsQualificationBindings = [];
@@ -547,6 +549,9 @@ module.exports = {
         .map(function (u) { return String(u || '').trim(); })
         .filter(Boolean).slice(0, 6);
       const image = String(p.image || '').trim() || images[0] || '';
+      const charityEligible = Number(m.farmer.certStatus) === 1;
+      const goodsTags = (goodsType === 3 ? ['手作工艺', '产地直发'] : ['产地直发'])
+        .concat(charityEligible ? ['助残直供'] : []);
 
       let g;
       let needsResubmit = false;
@@ -562,8 +567,8 @@ module.exports = {
         g.stock = stock;
         g.weightG = Math.max(0, Number(p.weightG || g.weightG || 0));
         g.isHandmade = goodsType === 3 ? 1 : 0;
-        g.isCharity = 0;
-        g.tags = goodsType === 3 ? ['手作工艺', '产地直发'] : ['产地直发'];
+        g.isCharity = charityEligible ? 1 : 0;
+        g.tags = goodsTags;
         g.goodsType = goodsType;
         g.licenseType = qualification ? qualification.typeCode : '';
         g.licenseUrl = qualification ? qualification.fileUrl : '';
@@ -599,13 +604,13 @@ module.exports = {
           videoUrl: String(p.videoUrl || '').slice(0, 512),
           videoPoster: String(p.videoPoster || '').slice(0, 512),
           isHandmade: goodsType === 3 ? 1 : 0,
-          isCharity: 0,
-          tags: goodsType === 3 ? ['手作工艺', '产地直发'] : ['产地直发'],
+          isCharity: charityEligible ? 1 : 0,
+          tags: goodsTags,
           soldCount: 0,
           soldText: '月销0',
           status: 0,
           sort: 100 - newId,
-          services: ['全国快递', '坏果包赔'],
+          services: ['快递配送', '坏果包赔'],
           desc: String(p.description || '').slice(0, 500),
           specs: [],
           skus: [],
@@ -630,9 +635,16 @@ module.exports = {
           'goods',
           '商家商品重新提审',
           '商家已修改「' + g.name + '」，请复核后决定是否重新上架。',
-          '/goods'
+          '/goods',
+          'goods-resubmit:' + g.goodsId + ':' + nowText
         );
       }
+      /*
+       * 商家端不传 media：按刚刚写过的 image/images/videoUrl 同步媒体行，
+       * 否则运营端统一媒体区看到的是旧图，C 端详情页也可能与商家改后的不一致。
+       * 转码中的视频行会被保留（见 goodsMedia.syncFromLegacy）。
+       */
+      goodsMedia.syncFromLegacy(ctx.d, g);
       if (!g.updateTime) g.updateTime = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
       ctx.save();
       return goodRow(g);
@@ -850,11 +862,17 @@ module.exports = {
       const name = String(ctx.q.name !== undefined ? ctx.q.name : shop.name || '').trim();
       if (!name) throw bizError(40002, '请填写店铺名称');
       if (name.length > 60) throw bizError(40002, '店铺名称不能超过 60 个字');
-      const phone = String(ctx.q.phone !== undefined ? ctx.q.phone : shop.phone || '').trim();
+      const phone = inputValidation.assertPhone(
+        ctx.q.phone !== undefined ? ctx.q.phone : shop.phone || '',
+        '店铺联系电话'
+      );
+      if (!phone) throw bizError(40030, '请填写店铺联系电话');
       const address = String(ctx.q.address !== undefined ? ctx.q.address : shop.address || '').trim();
-      const businessHours = String(
-        ctx.q.businessHours !== undefined ? ctx.q.businessHours : shop.businessHours || ''
-      ).trim();
+      const businessHours = inputValidation.assertBusinessHours(
+        ctx.q.businessHours !== undefined ? ctx.q.businessHours : shop.businessHours || '',
+        '营业时间'
+      );
+      if (!businessHours) throw bizError(40030, '请填写营业时间，例如 08:00-19:00');
       shop.name = name;
       shop.phone = phone.slice(0, 32);
       shop.address = address.slice(0, 255);

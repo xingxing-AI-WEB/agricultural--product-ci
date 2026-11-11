@@ -97,10 +97,10 @@ async function createPaidOrder(mpToken, suffix, complete) {
   return { orderNo: order.orderNo, paid: paid };
 }
 
-async function completeOrder(mpToken, adminToken, orderNo) {
+async function completeOrder(mpToken, merchantToken, orderNo) {
   await call('POST', '/api/admin/fulfill/accept', {
     orderNo: orderNo, expressCompany: '中通快递', expressNo: 'ZT' + String(Date.now()).slice(-12),
-  }, adminToken);
+  }, merchantToken);
   await call('POST', '/api/mp/order/confirm', { orderNo: orderNo }, mpToken);
 }
 
@@ -215,6 +215,9 @@ function signedCallback(resource, privateKey) {
         ledger: d.platformLedger.filter(function (l) {
           return l.orderNo === first.orderNo && l.bizType === 'order_in';
         }),
+        messages: (d.messages || []).filter(function (m) {
+          return Number(m.userId) === Number(order.userId);
+        }),
       };
     });
     assert.strictEqual(firstState.order.status, 1);
@@ -226,7 +229,9 @@ function signedCallback(resource, privateKey) {
     assert.strictEqual(firstState.tx[0].status, 'paid');
     assert.strictEqual(firstState.events.length, 1);
     assert.strictEqual(firstState.ledger.length, 1);
-    ok('支付成功写入订单标识、支付流水、通知事件和资金台账');
+    assert.ok(firstState.messages.some(function (m) { return m.title === '支付成功'; }),
+      '买家支付成功后应收到「支付成功」站内信');
+    ok('支付成功写入订单标识、支付流水、通知事件和资金台账，并通知买家');
 
     const retry = await call('POST', '/api/mp/order/pay', { orderNo: first.orderNo }, mpToken);
     assert.strictEqual(retry.idempotent, true);
@@ -289,7 +294,7 @@ function signedCallback(resource, privateKey) {
 
     console.log('\n【3】退款状态机与收益回冲');
     const third = await createPaidOrder(mpToken, 'refund', true);
-    await completeOrder(mpToken, adminToken, third.orderNo);
+    await completeOrder(mpToken, merchantToken, third.orderNo);
     const incomeBefore = await store.runInScope(function (d) {
       return {
         income: d.farmerIncome.filter(function (r) { return r.orderNo === third.orderNo; }),
@@ -366,13 +371,13 @@ function signedCallback(resource, privateKey) {
 
     console.log('\n【4】售后驳回');
     const fourth = await createPaidOrder(mpToken, 'reject', true);
-    await completeOrder(mpToken, adminToken, fourth.orderNo);
+    await completeOrder(mpToken, merchantToken, fourth.orderNo);
     const rejectReq = await call('POST', '/api/mp/order/refund', {
       orderNo: fourth.orderNo, reason: '拍错了 / 不想要了', desc: '批次测试驳回',
     }, mpToken);
     await call('POST', '/api/admin/order/aftersale/handle', {
       orderNo: fourth.orderNo, result: 'reject', remark: '不符合退款条件',
-    }, adminToken);
+    }, merchantToken);
     const rejected = await store.runInScope(function (d) {
       const order = d.orders.filter(function (o) { return o.orderNo === fourth.orderNo; })[0];
       return {
@@ -425,7 +430,7 @@ function signedCallback(resource, privateKey) {
       orderNo: sixth.orderNo,
       expressCompany: '中通快递',
       expressNo: 'ZT' + String(Date.now()).slice(-12),
-    }, adminToken);
+    }, merchantToken);
     const receiveRefund = await call('POST', '/api/mp/order/refund', {
       orderNo: sixth.orderNo,
       reason: '物流显示签收但未收到',

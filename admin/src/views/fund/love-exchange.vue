@@ -14,10 +14,14 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { loveApi, type LoveExchangeItem } from '@/api/love'
 import { PERM } from '@/config/constants'
-import { fen2yuan } from '@/utils/money'
+import { useUserStore } from '@/store/user'
+import { fen2yuan, formatAmountCompact } from '@/utils/money'
+import ImageUploader from '@/components/ImageUploader.vue'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
+
+const userStore = useUserStore()
 
 const loading = ref(false)
 const list = ref<LoveExchangeItem[]>([])
@@ -60,22 +64,33 @@ async function load(): Promise<void> {
 
 /* ---------------- 打款（二次确认，不可撤销） ---------------- */
 
-const payDialog = reactive({ visible: false, row: null as LoveExchangeItem | null, channelNo: '', saving: false })
+const payDialog = reactive({
+  visible: false,
+  row: null as LoveExchangeItem | null,
+  channelNo: '',
+  voucherUrl: '',
+  saving: false,
+})
 
 function onPay(row: LoveExchangeItem): void {
   payDialog.row = row
   payDialog.channelNo = ''
+  payDialog.voucherUrl = ''
   payDialog.visible = true
 }
 
 async function onPaySubmit(): Promise<void> {
   const row = payDialog.row
   if (!row) return
+  if (!payDialog.voucherUrl) {
+    ElMessage.warning('确认打款前必须上传打款凭证')
+    return
+  }
   try {
     await ElMessageBox.confirm(
       `确认已向用户 #${row.userId} 转账 ¥${row.amountText}？\n\n此操作不可撤销，爱心值将随即扣账。`,
-      '打款二次确认',
-      { confirmButtonText: '确认已打款', cancelButtonText: '再核一下', type: 'warning' },
+      '确认打款',
+      { confirmButtonText: '确认打款', cancelButtonText: '再核一下', type: 'warning' },
     )
   } catch {
     return
@@ -87,6 +102,7 @@ async function onPaySubmit(): Promise<void> {
       exchangeNo: row.exchangeNo,
       action: 'paid',
       channelNo: payDialog.channelNo.trim(),
+      voucherUrl: payDialog.voucherUrl,
     })
     ElMessage.success(`兑换单 ${row.exchangeNo} 已登记打款`)
     payDialog.visible = false
@@ -151,7 +167,7 @@ onMounted(load)
         <div class="kpi-k">待打款单数（当前页）</div>
       </div>
       <div class="kpi kpi-warn">
-        <div class="kpi-v"><i>¥</i>{{ fen2yuan(pendingFen) }}</div>
+        <div class="kpi-v">{{ formatAmountCompact(pendingFen) }}</div>
         <div class="kpi-k">待打款金额</div>
       </div>
       <div class="kpi-note">
@@ -204,11 +220,23 @@ onMounted(load)
         <el-table-column label="处理人" min-width="100">
           <template #default="{ row }">{{ row.auditAdminName || '—' }}</template>
         </el-table-column>
+        <el-table-column label="打款凭证" min-width="90">
+          <template #default="{ row }">
+            <el-link v-if="row.voucherUrl" :href="row.voucherUrl" target="_blank" type="primary">查看</el-link>
+            <span v-else class="text-dim">—</span>
+          </template>
+        </el-table-column>
         <el-table-column label="操作" min-width="150" fixed="right">
           <template #default="{ row }">
             <template v-if="row.status === 0">
-              <el-button v-perm="PERM.FUND_LOVE_EXCHANGE" link type="primary" @click="onPay(row)">打款</el-button>
-              <el-button v-perm="PERM.FUND_LOVE_EXCHANGE" link type="danger" @click="onReject(row)">拒绝</el-button>
+              <el-button
+                v-if="userStore.isSuperAdmin"
+                v-perm="PERM.FUND_LOVE_EXCHANGE"
+                link
+                type="primary"
+                @click="onPay(row)"
+              >确认打款</el-button>
+              <el-button v-if="userStore.isSuperAdmin" v-perm="PERM.FUND_LOVE_EXCHANGE" link type="danger" @click="onReject(row)">拒绝</el-button>
             </template>
             <el-tooltip
               v-else
@@ -223,16 +251,20 @@ onMounted(load)
     </PanelCard>
 
     <!-- 打款弹窗 -->
-    <el-dialog v-model="payDialog.visible" title="登记打款" width="420px" :close-on-click-modal="false">
+    <el-dialog v-model="payDialog.visible" title="确认打款" width="440px" :close-on-click-modal="false">
       <div class="pay-brief">
         <div class="pay-line"><span>用户</span><b>#{{ payDialog.row?.userId }}</b></div>
         <div class="pay-line"><span>兑现金额</span><b class="price">¥{{ payDialog.row?.amountText }}</b></div>
         <div class="pay-line"><span>兑换单号</span><b class="code">{{ payDialog.row?.exchangeNo }}</b></div>
       </div>
+      <div class="pay-field">
+        <div class="pay-label">打款凭证 <i>*</i></div>
+        <ImageUploader v-model="payDialog.voucherUrl" :width="180" :height="110" hint="上传银行回单或转账截图" />
+      </div>
       <el-input v-model="payDialog.channelNo" placeholder="转账流水号（选填，便于日后对账）" maxlength="64" clearable />
       <template #footer>
         <el-button @click="payDialog.visible = false">取消</el-button>
-        <el-button type="primary" :loading="payDialog.saving" @click="onPaySubmit">下一步（二次确认）</el-button>
+        <el-button type="primary" :loading="payDialog.saving" @click="onPaySubmit">确认打款</el-button>
       </template>
     </el-dialog>
 
@@ -364,6 +396,21 @@ onMounted(load)
     span {
       color: var(--ink-3);
     }
+  }
+}
+
+.pay-field {
+  margin: 0 0 12px;
+}
+
+.pay-label {
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--ink-2);
+
+  i {
+    color: var(--red, #d64541);
+    font-style: normal;
   }
 }
 

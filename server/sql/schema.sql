@@ -181,6 +181,35 @@ CREATE TABLE IF NOT EXISTS `goods` (
   KEY `idx_geo` (`geo_hash`)
 ) ENGINE=InnoDB COMMENT='商品';
 
+-- 商品多媒体：图片与视频统一轮播（《商品详情处理方案》第二阶段）
+-- goods.main_image / images / video_url / video_poster 继续保留并保持同步，旧客户端不受影响
+CREATE TABLE IF NOT EXISTS `goods_media` (
+  `id`            BIGINT NOT NULL AUTO_INCREMENT,
+  `goods_id`      INT NOT NULL DEFAULT 0 COMMENT '所属商品；0=运营端草稿',
+  `media_type`    VARCHAR(16) NOT NULL COMMENT 'image / video',
+  `role_type`     VARCHAR(16) NOT NULL DEFAULT 'gallery' COMMENT 'cover / gallery / product_video',
+  `url`           VARCHAR(512) NOT NULL,
+  `poster_url`    VARCHAR(512) NOT NULL DEFAULT '',
+  `thumbnail_url` VARCHAR(512) NOT NULL DEFAULT '',
+  `duration_ms`   INT NOT NULL DEFAULT 0,
+  `width`         INT NOT NULL DEFAULT 0,
+  `height`        INT NOT NULL DEFAULT 0,
+  `size_bytes`    BIGINT NOT NULL DEFAULT 0,
+  `mime_type`     VARCHAR(64) NOT NULL DEFAULT '',
+  `sort`          INT NOT NULL DEFAULT 0 COMMENT '越小越靠前，0 通常为视频首屏',
+  `status`        VARCHAR(24) NOT NULL DEFAULT 'ready' COMMENT 'uploaded/queued/processing/ready/failed',
+  `error_message` VARCHAR(255) NOT NULL DEFAULT '',
+  `source_url`    VARCHAR(512) NOT NULL DEFAULT '' COMMENT '视频原始素材（转码用）',
+  `uploader_admin_id` INT NOT NULL DEFAULT 0 COMMENT '上传者账号 id；草稿行只能由本人操作',
+  `attempt_count` INT NOT NULL DEFAULT 0,
+  `lease_until`   BIGINT NOT NULL DEFAULT 0 COMMENT '转码租约（多实例防重）',
+  `create_time`   DATETIME NOT NULL,
+  `update_time`   DATETIME NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_goods_sort` (`goods_id`, `sort`),
+  KEY `idx_status` (`status`, `media_type`)
+) ENGINE=InnoDB COMMENT='商品多媒体（图片/视频统一轮播）';
+
 CREATE TABLE IF NOT EXISTS `skus` (
   `sku_id`     INT NOT NULL,
   `goods_id`   INT NOT NULL,
@@ -452,6 +481,7 @@ CREATE TABLE IF NOT EXISTS `messages` (
   `time`      VARCHAR(32) NOT NULL DEFAULT '',
   `read_flag` TINYINT NOT NULL DEFAULT 0,
   `goods_id`  INT NOT NULL DEFAULT 0 COMMENT '商品消息关联商品，0=无',
+  `notice_key` VARCHAR(128) NOT NULL DEFAULT '' COMMENT '业务幂等键；同用户同键只推一条',
   PRIMARY KEY (`msg_id`),
   KEY `idx_user` (`user_id`, `read_flag`)
 ) ENGINE=InnoDB COMMENT='C 端站内信（认证 / 订单 / 资金 / 商品）';
@@ -463,6 +493,7 @@ CREATE TABLE IF NOT EXISTS `admin_messages` (
   `content`     VARCHAR(512) NOT NULL DEFAULT '',
   `link`        VARCHAR(128) NOT NULL DEFAULT '',
   `read_flag`   TINYINT NOT NULL DEFAULT 0,
+  `notice_key`  VARCHAR(128) NOT NULL DEFAULT '' COMMENT '业务幂等键；同键只推一条',
   `create_time` VARCHAR(32) NOT NULL DEFAULT '',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB COMMENT='运营端消息中心';
@@ -779,7 +810,6 @@ CREATE TABLE IF NOT EXISTS `shops` (
   `freight_template_id` INT NOT NULL DEFAULT 0 COMMENT '运费模板，0=用门店自身字段',
   `business_hours`    VARCHAR(64) NOT NULL DEFAULT '08:00-21:00',
   `avg_prepare_min`   INT NOT NULL DEFAULT 20,
-  `agent_id`          INT NOT NULL DEFAULT 0,
   `platform_rate`     DECIMAL(5,4) NOT NULL DEFAULT 0.0600 COMMENT '平台技术服务费（建议 6%，HARDCODED v0.4）',
   `settle_cycle`      VARCHAR(16) NOT NULL DEFAULT 'T+1',
   `status`            TINYINT NOT NULL DEFAULT 1 COMMENT '0 待审核/1 营业中/2 已驳回/3 已停业',
@@ -789,35 +819,8 @@ CREATE TABLE IF NOT EXISTS `shops` (
   PRIMARY KEY (`shop_id`),
   UNIQUE KEY `uk_farmer` (`farmer_id`) COMMENT '一家农户只能开一家店（NULL 不参与唯一）',
   KEY `idx_geo` (`geo_hash`),
-  KEY `idx_agent` (`agent_id`),
   KEY `idx_status` (`status`)
 ) ENGINE=InnoDB COMMENT='商家/店铺（发货方，全国快递；farmer_id 表达「农户即商家」）';
-
--- ---------------------------------------------------------------- 新表：区域代理人
-CREATE TABLE IF NOT EXISTS `agents` (
-  `agent_id`            INT NOT NULL,
-  `user_id`             INT NOT NULL DEFAULT 0,
-  `name`                VARCHAR(128) NOT NULL DEFAULT '',
-  `contact`             VARCHAR(64) NOT NULL DEFAULT '',
-  `phone`               VARCHAR(20) NOT NULL DEFAULT '',
-  `agent_level`         TINYINT NOT NULL DEFAULT 2 COMMENT '区域粒度 1 城市/2 区县/3 街道（非代理层级）',
-  `region_code`         VARCHAR(32) NOT NULL DEFAULT '',
-  `region_name`         VARCHAR(128) NOT NULL DEFAULT '',
-  `referral_code`       VARCHAR(32) NOT NULL DEFAULT '' COMMENT '代理邀请码（全局唯一，应用侧生成校验）',
-  `boundary`            JSON NULL,
-  `parent_agent_id`     INT NOT NULL DEFAULT 0,
-  `commission_rate`     DECIMAL(5,4) NOT NULL DEFAULT 0.0200 COMMENT '区域流水返点（建议 2%，HARDCODED v0.4）',
-  `entry_bonus_fen`     BIGINT NOT NULL DEFAULT 20000 COMMENT '商家入驻奖励（分）',
-  `fulfill_bonus_fen`   BIGINT NOT NULL DEFAULT 50 COMMENT '履约补贴（分/单）',
-  `referral_bonus_fen`  BIGINT NOT NULL DEFAULT 0,
-  `deposit_fen`         BIGINT NOT NULL DEFAULT 1000000 COMMENT '保证金（默认 ¥10,000）',
-  `settle_cycle`        VARCHAR(16) NOT NULL DEFAULT 'T+1',
-  `status`              TINYINT NOT NULL DEFAULT 0 COMMENT '0 待审核/1 正常/2 停用/3 已解约',
-  `create_time`         VARCHAR(32) NOT NULL DEFAULT '',
-  PRIMARY KEY (`agent_id`),
-  KEY `idx_region` (`region_code`, `agent_level`),
-  KEY `idx_user` (`user_id`)
-) ENGINE=InnoDB COMMENT='区域代理人（仅一级代理）';
 
 -- ---------------------------------------------------------------- 新表：分销关系（一级）
 CREATE TABLE IF NOT EXISTS `distributors` (
@@ -840,10 +843,9 @@ CREATE TABLE IF NOT EXISTS `commission_records` (
   `order_item_id`   BIGINT NOT NULL DEFAULT 0,
   `from_user_id`    INT NOT NULL DEFAULT 0,
   `to_user_id`      INT NOT NULL DEFAULT 0,
-  `commission_type` TINYINT NOT NULL DEFAULT 1 COMMENT '1 分销/2 区域代理/3 履约补贴/4 入驻奖励/5 拉新奖励',
+  `commission_type` TINYINT NOT NULL DEFAULT 1 COMMENT '1 分销/3 履约补贴/4 入驻奖励/5 拉新奖励',
   `dist_level`      TINYINT NOT NULL DEFAULT 1 COMMENT '计佣层级（本期固定 1）',
   `share_role`      VARCHAR(16) NOT NULL DEFAULT '' COMMENT '佣金池份额角色：self 推广份额 / upline 推荐奖励（空=旧口径）',
-  `agent_id`        INT NOT NULL DEFAULT 0,
   `shop_id`         INT NOT NULL DEFAULT 0,
   `base_fen`        BIGINT NOT NULL DEFAULT 0,
   `rate`            DECIMAL(5,4) NOT NULL DEFAULT 0,
@@ -855,9 +857,8 @@ CREATE TABLE IF NOT EXISTS `commission_records` (
   `create_time`     VARCHAR(32) NOT NULL DEFAULT '',
   PRIMARY KEY (`id`),
   KEY `idx_to_user` (`to_user_id`, `status`),
-  KEY `idx_order` (`order_no`),
-  KEY `idx_agent` (`agent_id`)
-) ENGINE=InnoDB COMMENT='佣金流水（分销+代理统一台账）';
+  KEY `idx_order` (`order_no`)
+) ENGINE=InnoDB COMMENT='佣金流水（一级分销台账）';
 
 -- ---------------------------------------------------------------- 新表：商家结算单（本期无打款，仅台账/账单/导出）
 CREATE TABLE IF NOT EXISTS `merchant_settlements` (
@@ -872,13 +873,13 @@ CREATE TABLE IF NOT EXISTS `merchant_settlements` (
   `freight_fen`     BIGINT NOT NULL DEFAULT 0,
   `platform_fee_fen` BIGINT NOT NULL DEFAULT 0,
   `dist_fee_fen`    BIGINT NOT NULL DEFAULT 0,
-  `agent_fee_fen`   BIGINT NOT NULL DEFAULT 0,
   `deduct_debt_fen` BIGINT NOT NULL DEFAULT 0,
   `actual_fen`      BIGINT NOT NULL DEFAULT 0,
   `pay_channel`     VARCHAR(16) NOT NULL DEFAULT 'pending',
   `source_type`     VARCHAR(24) NOT NULL DEFAULT 'income',
   `reverse_of`      VARCHAR(32) NOT NULL DEFAULT '',
-  `status`          TINYINT NOT NULL DEFAULT 0 COMMENT '0 待确认/1 已确认/2 已打款/3 已结清',
+  `status`          TINYINT NOT NULL DEFAULT 0 COMMENT '0 待确认/1 已确认/2 已打款/3 已结清/4 已回冲',
+  `version`         INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本；退款/打款并发时防止覆盖',
   `confirm_operator_id` INT NOT NULL DEFAULT 0,
   `confirm_time`    VARCHAR(32) NOT NULL DEFAULT '',
   `pay_operator_id` INT NOT NULL DEFAULT 0,
@@ -897,15 +898,15 @@ CREATE TABLE IF NOT EXISTS `merchant_settlements` (
 -- ---------------------------------------------------------------- 新表：平台资金台账
 CREATE TABLE IF NOT EXISTS `platform_ledger` (
   `id`           BIGINT NOT NULL COMMENT '应用侧 sequences.platformLedger 生成',
-  `biz_type`     VARCHAR(32) NOT NULL COMMENT 'order_in/refund_out/platform_fee/dist_commission/agent_bonus/shop_settle/withdraw',
+  `biz_type`     VARCHAR(32) NOT NULL COMMENT 'order_in/refund_out/platform_fee/dist_commission/shop_settle/freight_settle/love_exchange_out/withdraw/adjust',
   `order_no`     VARCHAR(32) NOT NULL DEFAULT '',
   `shop_id`      INT NOT NULL DEFAULT 0,
-  `agent_id`     INT NOT NULL DEFAULT 0,
   `user_id`      INT NOT NULL DEFAULT 0,
   `direction`    TINYINT NOT NULL DEFAULT 1 COMMENT '1 入账/-1 出账',
   `amount_fen`   BIGINT NOT NULL DEFAULT 0,
   `balance_fen`  BIGINT NOT NULL DEFAULT 0,
   `reverse_of`   BIGINT NOT NULL DEFAULT 0 COMMENT '被冲正的原分录 id（0=普通分录）；运营端据此拦重复冲正',
+  `adjusted_by`  BIGINT NOT NULL DEFAULT 0 COMMENT '被人工冲正时指向反向分录 id；0=未冲正（并发抢占用）',
   `pay_channel`  VARCHAR(16) NOT NULL DEFAULT 'pending' COMMENT '打款通道（本期恒 pending，只留痕）',
   `remark`       VARCHAR(255) NOT NULL DEFAULT '',
   `create_time`  VARCHAR(32) NOT NULL DEFAULT '',
@@ -918,7 +919,6 @@ CREATE TABLE IF NOT EXISTS `platform_ledger` (
 -- （pickup 序列随自提下线删除，2026-10-27）
 INSERT IGNORE INTO `sequences` (`name`, `value`) VALUES
   ('shop', 100),
-  ('agent', 100),
   ('platformLedger', 0),
   ('commission', 0);
 
@@ -956,6 +956,7 @@ CREATE TABLE IF NOT EXISTS `settlement_snapshots` (
   `settle_days`   INT NULL COMMENT 'T+N 快照（未配置挂起时为 NULL，补算时回填）',
   `love_rate`     BIGINT NULL COMMENT '爱心值汇率快照（1 元 = N 爱心值）',
   `status`        TINYINT NOT NULL DEFAULT 0 COMMENT '0 未配置挂起/1 已配置/2 已分账/3 已回冲',
+  `version`       INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本；分账/回冲并发时防止覆盖',
   `hold_reason`   VARCHAR(160) NOT NULL DEFAULT '' COMMENT '异常挂起原因（待人工真实性审核）',
   `settle_time`   VARCHAR(32) NOT NULL DEFAULT '' COMMENT '分账落账时间',
   `recalc_at`     VARCHAR(32) NOT NULL DEFAULT '' COMMENT '补算时间（非成交时点口径）',
@@ -973,6 +974,7 @@ CREATE TABLE IF NOT EXISTS `love_accounts` (
   `balance`     BIGINT NOT NULL DEFAULT 0 COMMENT '余额 = 累计发放 − 累计消耗',
   `total_in`    BIGINT NOT NULL DEFAULT 0 COMMENT '累计发放',
   `total_out`   BIGINT NOT NULL DEFAULT 0 COMMENT '累计消耗（兑换/捐赠）',
+  `version`     INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本；并发资金变动时防止覆盖',
   `create_time` VARCHAR(32) NOT NULL DEFAULT '',
   `update_time` VARCHAR(32) NOT NULL DEFAULT '',
   PRIMARY KEY (`user_id`),
@@ -1017,6 +1019,7 @@ CREATE TABLE IF NOT EXISTS `love_exchanges` (
   `channel`          VARCHAR(16) NOT NULL DEFAULT 'manual' COMMENT '出金通道：manual 人工打款 / wxpay 商家转账到零钱',
   `status`           TINYINT NOT NULL DEFAULT 0 COMMENT '0 待打款 / 1 已打款 / 2 已拒绝（爱心值已退回）',
   `channel_no`       VARCHAR(64) NOT NULL DEFAULT '' COMMENT '通道转账单号（人工打款可留空）',
+  `voucher_url`      VARCHAR(512) NOT NULL DEFAULT '' COMMENT '打款凭证（确认打款必填）',
   `remark`           VARCHAR(128) NOT NULL DEFAULT '' COMMENT '用户备注 / 拒绝原因',
   `audit_admin_id`   BIGINT NOT NULL DEFAULT 0 COMMENT '处理人',
   `audit_admin_name` VARCHAR(64) NOT NULL DEFAULT '',

@@ -1,7 +1,6 @@
 const api = require('../../../api/mp');
 const money = require('../../../utils/money');
-
-const COURIERS = ['中通快递', '圆通速递', '韵达快递', '申通快递', '极兔速递', '顺丰速运', '京东物流', '邮政快递包裹'];
+const merchantShipping = require('../../../utils/merchantShipping');
 
 Page({
   data: {
@@ -62,39 +61,18 @@ Page({
     const self = this;
     const order = this.data.order;
     if (!order || !order.canShip || this.data.shipping) return;
-    wx.showActionSheet({
-      itemList: COURIERS,
-      success: function (res) {
-        const company = COURIERS[res.tapIndex];
-        wx.showModal({
-          title: '填写运单号',
-          editable: true,
-          placeholderText: company + ' 运单号',
-          success: function (modal) {
-            if (!modal.confirm) return;
-            const expressNo = String(modal.content || '').trim();
-            if (!expressNo) {
-              wx.showToast({ title: '请填写运单号', icon: 'none' });
-              return;
-            }
-            if (!/^[A-Za-z0-9 ]{6,64}$/.test(expressNo)) {
-              wx.showToast({ title: '运单号至少 6 位，只能包含字母和数字', icon: 'none' });
-              return;
-            }
-            self.setData({ shipping: true });
-            api.acceptMerchantOrder({
-              orderNo: order.orderNo,
-              expressCompany: company,
-              expressNo: expressNo,
-            }).then(function () {
-              wx.showToast({ title: '已发货', icon: 'success' });
-              return self.load();
-            }).catch(function () {}).then(function () {
-              self.setData({ shipping: false });
-            });
-          },
-        });
-      },
+    merchantShipping.chooseShipment(function (shipment) {
+      self.setData({ shipping: true });
+      api.acceptMerchantOrder({
+        orderNo: order.orderNo,
+        expressCompany: shipment.expressCompany,
+        expressNo: shipment.expressNo,
+      }).then(function () {
+        wx.showToast({ title: '已发货', icon: 'success' });
+        return self.load();
+      }).catch(function () {}).then(function () {
+        self.setData({ shipping: false });
+      });
     });
   },
 

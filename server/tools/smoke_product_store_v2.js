@@ -81,6 +81,18 @@ async function waitReady(id, token) {
   throw new Error('视频转码超时');
 }
 
+/** 商品视频第二阶段改为异步转码：上传只落原始素材，产物要轮询 media-status 才拿到 */
+async function waitMediaReady(mediaId, token) {
+  const deadline = Date.now() + 120000;
+  while (Date.now() < deadline) {
+    const rows = await call('GET', '/api/admin/goods/media-status?ids=' + mediaId, undefined, token);
+    const row = rows && rows[0];
+    if (row && (row.status === 'ready' || row.status === 'failed')) return row;
+    await new Promise(function (resolve) { setTimeout(resolve, 400); });
+  }
+  throw new Error('商品视频转码超时');
+}
+
 async function main() {
   let server = null;
   try {
@@ -191,10 +203,11 @@ async function main() {
       isCharity: true, tags: ['助残直供'], specs: ['默认'],
       skus: [{ spec: '默认', priceFen: 1990, stock: 10 }],
     }, token);
-    assert.strictEqual(saved.isCharity, false);
+    // 已认证农户的商品由服务端自动带出助残标识；客户端传的 isCharity 不参与判定
+    assert.strictEqual(saved.isCharity, true);
     assert.ok(!String(saved.categoryName).match(/合作社/));
     await call('POST', '/api/admin/goods/status', { goodsId: saved.id, status: 1 }, token);
-    ok('新资质写入农户资质库并成功复用上架，商品助残手工字段被忽略');
+    ok('新资质写入农户资质库并成功复用上架，助残标识由已认证农户自动带出');
 
     const beforeExpiry = await store.readScope({ cache: false });
     const savedBinding = beforeExpiry.data.goodsQualificationBindings.find(function (row) {
@@ -239,10 +252,20 @@ async function main() {
       body: fs.readFileSync(VIDEO),
     }).then(function (r) { return r.json(); });
     assert.strictEqual(goodsVideo.code, 0, goodsVideo.message);
-    assert.ok(/^\/uploads\/.*\.mp4$/.test(goodsVideo.data.url));
-    const rangedVideo = await fetch(BASE + goodsVideo.data.url, { headers: { Range: 'bytes=0-31' } });
+    // 第二阶段起：上传只建媒体草稿行，720×720 转码 + 封面在后台异步完成，不能当场拿到可播地址
+    assert.ok(goodsVideo.data.mediaId > 0, '上传应返回媒体行 id');
+    assert.ok(['uploaded', 'queued', 'processing', 'ready'].indexOf(goodsVideo.data.status) > -1,
+      '上传后状态应为转码中，实际 ' + goodsVideo.data.status);
+    const media = await waitMediaReady(goodsVideo.data.mediaId, token);
+    assert.strictEqual(media.status, 'ready', '转码应成功：' + (media.errorMessage || ''));
+    assert.ok(/^\/uploads\/.*\.mp4$/.test(media.url), '转码产物应为 mp4：' + media.url);
+    assert.strictEqual(media.width, 720, '转码宽度应为 720，实际 ' + media.width);
+    assert.strictEqual(media.height, 720, '转码高度应为 720，实际 ' + media.height);
+    assert.ok(/^\/uploads\/.*\.jpg$/.test(media.posterUrl || ''), '应自动生成视频封面：' + media.posterUrl);
+    assert.ok(media.durationMs > 0, '应回显真实时长');
+    const rangedVideo = await fetch(BASE + media.url, { headers: { Range: 'bytes=0-31' } });
     assert.strictEqual(rangedVideo.status, 206);
-    ok('商品视频支持 MP4 上传、真实时长校验与 Range 播放');
+    ok('商品视频上传 → 720×720 异步转码 + 自动封面，产物支持 Range 播放');
 
     const stores = await call('GET', '/api/admin/store/list?pageNum=1&pageSize=100', undefined, token);
     assert.ok(stores.list.length >= 1);

@@ -32,7 +32,7 @@ function communitySubText(ft, status) {
     if (status === 1) return '商家已收到订单，正在备货发货';
     if (status === 2) return '包裹已发出，请注意查收';
     if (status === 3) return '已签收，感谢支持助农';
-    return '产地直发，全国快递配送上门';
+    return '产地直发，快递配送上门';
   }
   return '';
 }

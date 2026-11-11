@@ -9,6 +9,14 @@ const payment = require('../../payment');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
 
+const STATUS_BY_TAB = { pay: 0, ship: 1, receive: 2, done: 3, aftersale: 5 };
+
+function filterStatus(value) {
+  const key = str(value).trim();
+  if (key in STATUS_BY_TAB) return STATUS_BY_TAB[key];
+  return num(key, NaN);
+}
+
 /** 商家只能碰自己的单；不归自己时按不存在返回，避免泄露单号。 */
 function scopedOrder(ctx, orderNo) {
   const o = rules.findOrder(str(orderNo));
@@ -27,7 +35,9 @@ module.exports = {
       let list = merchantScope.filterOrders(m, ctx.d.orders.slice());
       const status = ctx.q.status;
       if (status !== undefined && status !== '' && status !== null && status !== 'all') {
-        list = list.filter(function (o) { return o.status === num(status); });
+        const wanted = filterStatus(status);
+        if (!Number.isFinite(wanted)) throw bizError(40011, '订单状态筛选值无效');
+        list = list.filter(function (o) { return o.status === wanted; });
       }
       const range = str(ctx.q.timeRange);
       if (range && range !== 'all') {
@@ -75,9 +85,16 @@ module.exports = {
       o.urgeCount += 1;
       o.urgeTimes = o.urgeTimes || [];
       o.urgeTimes.push(util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'));
+      // 真正发给买家：之前只写运营消息，买家端完全不知道被催付
+      require('../../notify').push(
+        ctx.d, o.userId, 'order', '订单待支付提醒',
+        '订单 ' + o.orderNo + ' 尚未支付，请尽快完成支付，避免超时自动取消。',
+        { noticeKey: 'urge:' + o.orderNo + ':' + o.urgeCount }
+      );
       adminRules.pushAdminMessage(
         ctx.d, 'order', '已催付',
-        '订单 ' + o.orderNo + ' 第 ' + o.urgeCount + ' 次催付已发送（订阅消息）', '/order'
+        '订单 ' + o.orderNo + ' 第 ' + o.urgeCount + ' 次催付已发送（站内信）', '/order',
+        'urge-admin:' + o.orderNo + ':' + o.urgeCount
       );
       adminRules.writeOperationLog(
         ctx.d, ctx.admin, '订单管理', '催付', o.orderNo,

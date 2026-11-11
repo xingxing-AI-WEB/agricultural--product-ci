@@ -27,6 +27,11 @@ if (USE_MYSQL) {
 process.env.XZ_JWT_SECRET = 'snap-smoke-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
+process.env.WX_APPID = '';
+process.env.WX_SECRET = '';
+process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
+process.env.XZ_TEST_BYPASS_OWN_SHOP_GUARD = 'true';
+process.env.NODE_ENV = 'test';
 
 const server = require(path.join(__dirname, '..', 'src', 'app.js'));
 // 读库内快照：MySQL 模式下没有 db.json，统一走 store.readScope()

@@ -6,6 +6,7 @@ import { orderApi, type OrderListItem } from '@/api/order'
 import { BIZ, ORDER_STATUS, ORDER_TABS, PERM, TIME_RANGES } from '@/config/constants'
 import { fen2yuan } from '@/utils/money'
 import { formatShortTime } from '@/utils/date'
+import { useUserStore } from '@/store/user'
 import PanelCard from '@/components/PanelCard.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
@@ -13,11 +14,18 @@ import Pager from '@/components/Pager.vue'
 
 const route = useRoute()
 const router = useRouter()
+const user = useUserStore()
 
 const tabs = ORDER_TABS.map((t) => ({ key: t.key, name: t.name }))
 
+function initialStatusKey(): string {
+  const raw = String(route.query.status ?? 'all')
+  const matched = ORDER_TABS.find((tab) => tab.key === raw || String(tab.status) === raw)
+  return matched?.key ?? 'all'
+}
+
 const query = reactive({
-  status: String(route.query.status ?? 'all'),
+  status: initialStatusKey(),
   timeRange: '30d',
   orderNo: '',
   pageNum: 1,
@@ -55,12 +63,21 @@ function isOverdue(row: OrderListItem): boolean {
 async function load(): Promise<void> {
   loading.value = true
   try {
-    const res = await orderApi.list({ ...query })
+    const selected = ORDER_TABS.find((tab) => tab.key === query.status)
+    const res = await orderApi.list({
+      ...query,
+      status: selected?.status ?? '',
+    })
     list.value = res.list
     total.value = res.total
   } finally {
     loading.value = false
   }
+}
+
+function onStatusChange(value: string | number | boolean | undefined): void {
+  query.status = String(value || 'all')
+  search()
 }
 
 function search(): void {
@@ -138,7 +155,7 @@ onMounted(load)
         <FilterTabs
           :model-value="query.status"
           :options="tabs"
-          @update:model-value="(v) => { query.status = String(v); search() }"
+          @update:model-value="onStatusChange"
         />
         <div class="spacer" />
         <el-input
@@ -182,7 +199,7 @@ onMounted(load)
         <el-table-column label="操作" min-width="200" fixed="right">
           <template #default="{ row }">
             <el-button v-if="row.status === 1" link type="primary" @click="goFulfill">
-              去发货
+              {{ user.isMerchant ? '去发货' : '查看履约' }}
             </el-button>
             <el-button v-if="row.status === 0" v-perm="PERM.ORDER_URGE" link type="warning" :loading="urgingOrderNo === row.orderNo" @click="urge(row)">
               催付{{ row.urgeCount ? `(${row.urgeCount}/${BIZ.URGE_MAX_TIMES})` : '' }}

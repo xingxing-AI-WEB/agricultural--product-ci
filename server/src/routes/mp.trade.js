@@ -18,6 +18,10 @@ const wechatNotify = require('../wechatNotify');
 const wechatPay = require('../wechatPay');
 const merchantOwnership = require('../merchantOwnership');
 const { bizError } = require('../http');
+const { claim } = require('../claim');
+const notify = require('../notify');
+const merchantNotify = require('../merchantNotify');
+const adminRules = require('../adminRules');
 
 function enabledFlag(value) {
   return value === true || Number(value) === 1 || String(value || '').toLowerCase() === 'true';
@@ -826,7 +830,7 @@ module.exports = {
 
   'POST /api/mp/order/refund': {
     auth: 'mp',
-    handle: function (ctx) {
+    handle: async function (ctx) {
       const q = ctx.q;
       const o = rules.findOrder(q.orderNo);
       if (!o || o.userId !== ctx.user.userId) throw bizError(40403, '订单不存在');
@@ -834,8 +838,8 @@ module.exports = {
         throw bizError(40006, '仅待收货或已完成订单可申请仅退款');
       }
       if (o.status === orderState.STATUS.DONE) {
-        // 已确认收货：保留确认收货后的 7 天售后窗口。
-        const afterSaleDays = Number(require('../config').BIZ.order.afterSaleDays) || 7;
+        // 已确认收货：售后窗口读运营配置（不再读环境变量，否则后台改了不生效）
+        const afterSaleDays = Number(settlementConfig.effective(ctx.d, {}).config.afterSaleDays) || 7;
         const receivedAt = Number(o.receiveTime || o.finishTime || 0);
         if (receivedAt && Date.now() > receivedAt + afterSaleDays * 24 * 3600 * 1000) {
           throw bizError(40006, '已超过 ' + afterSaleDays + ' 天售后期限');
@@ -845,39 +849,88 @@ module.exports = {
       const images = normalizeImages(q.images);
       const refundNo = 'RF' + util.genOrderNo();
       const beforeStatus = Number(o.status);
-      o.refund = {
-        refundNo: refundNo,
-        reason: q.reason,
-        desc: q.desc || '',
-        images: images,
-        amount: o.payAmount, // 仅退款，本期全额（Q15）
-        status: payment.REFUND_STATUS.PENDING, // 0 待审核 / 3 已退款 / 4 渠道退款中
-        scenario: beforeStatus === orderState.STATUS.WAIT_RECEIVE ? 'unreceived' : 'received',
-        applyTime: util.formatTime(Date.now()),
-        applyAt: Date.now(),
+      /*
+       * 并发抢占：连点两次「申请退款」时，两个请求都可能先读到 status=2/3。
+       * 用条件 UPDATE 把订单从 2/3 抢到 5，只有抢到的那个请求能继续创建退款单；
+       * 另一个拿 40904，不会生成两张退款单。
+       */
+      await claim({
+        table: 'orders',
+        pk: 'order_no',
+        id: o.orderNo,
+        expect: 'status IN (2,3)',
+        set: { status: orderState.STATUS.AFTER_SALE },
+        conflictCode: 40904,
+        conflictMessage: '订单状态已变更，请刷新后重试',
+      });
+      try {
+        o.refund = {
+          refundNo: refundNo,
+          reason: q.reason,
+          desc: q.desc || '',
+          images: images,
+          amount: o.payAmount, // 仅退款，本期全额（Q15）
+          status: payment.REFUND_STATUS.PENDING, // 0 待审核 / 3 已退款 / 4 渠道退款中
+          scenario: beforeStatus === orderState.STATUS.WAIT_RECEIVE ? 'unreceived' : 'received',
+          applyTime: util.formatTime(Date.now()),
+          applyAt: Date.now(),
+          /*
+           * 审核留痕字段（跨端一致性 2026-11-03）：
+           * 改造前只有 status，运营端审完不知道是谁、什么时候、为什么驳回，
+           * 出争议时没有任何证据；同时缺渠道退款单号，无法证明钱真退了。
+           */
+          auditorId: 0,
+          auditAt: null,
+          rejectReason: '',
+          channelRefundNo: '',
+          refundedAt: null,
+        };
+        orderState.transition(ctx, o, orderState.STATUS.AFTER_SALE, {
+          triggerEnd: 'MP', operatorId: ctx.user.userId, bizSeq: refundNo,
+          remark: (beforeStatus === orderState.STATUS.WAIT_RECEIVE
+            ? '待收货申请仅退款：'
+            : '已收货申请仅退款：') + q.reason,
+        });
+        payment.requestRefund(ctx.d, o, {
+          refundNo: refundNo,
+          reason: q.reason,
+        });
+        // 买家确认 + 商家/运营待处理：售后单不能只靠工作台轮询
+        notify.push(
+          ctx.d, o.userId, notify.TYPE.ORDER, '售后申请已提交',
+          '订单 ' + o.orderNo + ' 的仅退款申请已提交，退款单号 ' + refundNo + '，请等待商家/平台审核。',
+          { noticeKey: 'refund-request:' + refundNo }
+        );
+        merchantNotify.pushToOrder(
+          ctx.d, o, 'order', '新售后申请',
+          '订单 ' + o.orderNo + ' 买家申请仅退款：' + q.reason + '，请及时处理。',
+          'refund-request-merchant:' + refundNo
+        );
+        adminRules.pushAdminMessage(
+          ctx.d, 'order', '新售后申请',
+          '订单 ' + o.orderNo + ' 买家申请仅退款：' + q.reason + '，退款单号 ' + refundNo,
+          '/order?status=refund',
+          'refund-request-admin:' + refundNo
+        );
+        ctx.save();
+        return { orderNo: o.orderNo, status: o.status, refundNo: refundNo };
+      } catch (e) {
         /*
-         * 审核留痕字段（跨端一致性 2026-11-03）：
-         * 改造前只有 status，运营端审完不知道是谁、什么时候、为什么驳回，
-         * 出争议时没有任何证据；同时缺渠道退款单号，无法证明钱真退了。
+         * claim 已在数据库把订单改成 5，但退款单还没提交成功。
+         * 不补偿的话订单会永远卡在「售后中」且没有退款记录，用户重试还会被 40006 拦住。
+         * 这里按原状态回滚；只在 MySQL 下执行（JSON 的 claim 本身是 no-op）。
          */
-        auditorId: 0,
-        auditAt: null,
-        rejectReason: '',
-        channelRefundNo: '',
-        refundedAt: null,
-      };
-      orderState.transition(ctx, o, orderState.STATUS.AFTER_SALE, {
-        triggerEnd: 'MP', operatorId: ctx.user.userId, bizSeq: refundNo,
-        remark: (beforeStatus === orderState.STATUS.WAIT_RECEIVE
-          ? '待收货申请仅退款：'
-          : '已收货申请仅退款：') + q.reason,
-      });
-      payment.requestRefund(ctx.d, o, {
-        refundNo: refundNo,
-        reason: q.reason,
-      });
-      ctx.save();
-      return { orderNo: o.orderNo, status: o.status, refundNo: refundNo };
+        const store = require('../store');
+        if (store.driverName === 'mysql' && typeof store.query === 'function') {
+          try {
+            await store.query(
+              'UPDATE `orders` SET `status` = ? WHERE `order_no` = ? AND `status` = ?',
+              [beforeStatus, o.orderNo, orderState.STATUS.AFTER_SALE]
+            );
+          } catch (e2) {}
+        }
+        throw e;
+      }
     },
   },
 };

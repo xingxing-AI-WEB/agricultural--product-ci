@@ -82,12 +82,103 @@
   transform: rotate(-3deg);
   z-index: 3;
 }
+/* 视频项：与图片同尺寸同圆角（方案要求混播后媒体项观感一致） */
+.d-hero-vbox {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
 .d-hero-video {
   width: 100%;
-  height: 420rpx;
-  margin-bottom: 12rpx;
+  height: 100%;
   border-radius: 12rpx;
   background: #1B1A17;
+}
+/* 透明手势层：铺在视频上承接播放/暂停轻点，z-index 低于控制按钮 */
+.d-hero-gesture {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+/* 中央播放按钮（暂停态显示） */
+.d-hero-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 2;
+  width: 104rpx;
+  height: 104rpx;
+  margin: -52rpx 0 0 -52rpx;
+  border-radius: 50%;
+  background: rgba(20, 18, 14, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.d-hero-play-tri {
+  width: 0;
+  height: 0;
+  margin-left: 8rpx;
+  border-top: 22rpx solid transparent;
+  border-bottom: 22rpx solid transparent;
+  border-left: 34rpx solid #FFFDF6;
+}
+/* 右上角静音切换：胶囊文字按钮，选中态随静音状态变化 */
+.d-hero-mute {
+  position: absolute;
+  top: 16rpx;
+  right: 16rpx;
+  z-index: 3;
+  padding: 8rpx 22rpx;
+  border-radius: 999rpx;
+  background: rgba(20, 18, 14, 0.55);
+  font-size: 22rpx;
+  color: #FFFDF6;
+}
+/* 左下角「视频」标识 */
+.d-hero-vtag {
+  position: absolute;
+  left: 16rpx;
+  bottom: 16rpx;
+  z-index: 3;
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  background: rgba(20, 18, 14, 0.55);
+  font-size: 22rpx;
+  color: #FFFDF6;
+}
+/* 视频加载失败浮层：保留封面底，给出重试 */
+.d-hero-verr {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20rpx;
+  background: rgba(20, 18, 14, 0.45);
+  font-size: 26rpx;
+  color: #FFFDF6;
+}
+.d-hero-verr-btn {
+  padding: 10rpx 44rpx;
+  border-radius: 999rpx;
+  background: #FFFDF6;
+  font-size: 26rpx;
+  color: #2F5C46;
+}
+/* 弱网加载提示 */
+.d-hero-vload {
+  position: absolute;
+  top: 16rpx;
+  left: 16rpx;
+  z-index: 3;
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  background: rgba(20, 18, 14, 0.55);
+  font-size: 22rpx;
+  color: #FFFDF6;
 }
 
 .d-hero {

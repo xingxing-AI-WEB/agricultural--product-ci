@@ -63,6 +63,8 @@ Page({
 
     // 提交
     submitting: false,
+    /** 提交幂等键：成功前重试复用，成功后清空，避免重复生成兑换单 */
+    requestId: '',
     /** 提交成功后的结果卡：null 时不展示 */
     result: null,
 
@@ -276,14 +278,16 @@ Page({
       return;
     }
 
-    this.setData({ submitting: true });
+    const requestId = this.data.requestId || ('wxex-' + Date.now() + '-' + Math.floor(Math.random() * 1000000));
+    this.setData({ submitting: true, requestId: requestId });
     track.track('love_exchange_submit', { amountFen: amountFen }, 'love');
 
     api
-      .exchangeLove({ amountFen: amountFen })
+      .exchangeLove({ amountFen: amountFen, requestId: requestId })
       .then(function (res) {
         self.setData({
           submitting: false,
+          requestId: '',
           amount: '',
           amountText: '',
           loveAmount: 0,

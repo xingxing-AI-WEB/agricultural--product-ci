@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SettlementItem, SettlementSummary } from '@/api/settlement'
 import { BIZ, PERM } from '@/config/constants'
-import { fen2yuan } from '@/utils/money'
+import { fen2yuan, formatAmountCompact } from '@/utils/money'
 import StatusBadge from '@/components/StatusBadge.vue'
 import Pager from '@/components/Pager.vue'
 
@@ -24,16 +24,17 @@ function statusMeta(row: SettlementItem) {
   if (row.status === 0) return { text: '待确认', tone: 'o' as const }
   if (row.status === 1) return { text: '已确认', tone: 'b' as const }
   if (row.status === 2) return { text: '已打款', tone: 'g' as const }
+  if (row.status === 4) return { text: '已回冲', tone: 'r' as const }
   return { text: '已结清', tone: 'n' as const }
 }
 </script>
 
 <template>
   <div class="summary-row">
-    <span>待确认/待打款 <b>¥{{ fen2yuan(summary?.pendingFen ?? 0) }}</b>（{{ summary?.pendingCount ?? 0 }} 笔）</span>
-    <span>已打款/已结清 <b>¥{{ fen2yuan(summary?.paidFen ?? 0) }}</b>（{{ summary?.paidCount ?? 0 }} 笔）</span>
+    <span>待确认/待打款 <b>{{ formatAmountCompact(summary?.pendingFen ?? 0) }}</b>（{{ summary?.pendingCount ?? 0 }} 笔）</span>
+    <span>已打款/已结清 <b>{{ formatAmountCompact(summary?.paidFen ?? 0) }}</b>（{{ summary?.paidCount ?? 0 }} 笔）</span>
     <span :class="{ down: (summary?.reversalFen ?? 0) < 0 }">
-      退款回冲 {{ summary?.reversalFen ? `-¥${fen2yuan(Math.abs(summary.reversalFen))}` : '¥0.00' }}
+      退款回冲 {{ formatAmountCompact(summary?.reversalFen ?? 0) }}
     </span>
   </div>
 

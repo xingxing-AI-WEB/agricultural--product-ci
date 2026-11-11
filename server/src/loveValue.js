@@ -286,7 +286,7 @@ function accountOf(d, userId) {
   let acc = list.filter(function (a) { return Number(a.userId) === id; })[0];
   if (!acc) {
     const ts = nowText(Date.now());
-    acc = { userId: id, balance: 0, totalIn: 0, totalOut: 0, createTime: ts, updateTime: ts };
+    acc = { userId: id, balance: 0, totalIn: 0, totalOut: 0, version: 0, createTime: ts, updateTime: ts };
     list.push(acc);
   }
   return acc;
@@ -353,6 +353,7 @@ function credit(d, input) {
   const ts = nowText(Date.now());
   acc.balance += amount;
   acc.totalIn += amount;
+  acc.version = Number(acc.version || 0) + 1;
   acc.updateTime = ts;
 
   d.seq.loveTx = (d.seq.loveTx || 0) + 1;
@@ -404,12 +405,32 @@ function debit(d, input) {
   if (!userId || !(amount > 0)) return null;
   const type = TX_TYPE_TEXT[input.type] ? input.type : TX_TYPE.EXCHANGE;
   const acc = accountOf(d, userId);
+  if (acc.overdraft || acc.balance < 0) {
+    throw bizError(40092, '存在退款欠款，暂不可兑换/抵扣');
+  }
   if (acc.balance < amount) {
     throw bizError(40072, '爱心值余额不足');
+  }
+  /*
+   * 桶隔离：debit 不能只校验总余额。
+   * gift（签到积分）只能捐赠，welfare（公益积分）只能曝光，
+   * 否则旧报价/并发下会把不可兑部分当现金花掉。
+   */
+  if (input.bucket === 'cash') {
+    const gift = giftBalanceOf(d, userId);
+    const welfare = welfareBalanceOf(d, userId);
+    if (Math.max(0, acc.balance - gift - welfare) < amount) {
+      throw bizError(40090, '可兑爱心值不足，签到/公益积分不可用于该操作');
+    }
+  } else if (input.bucket === 'welfare') {
+    if (welfareBalanceOf(d, userId) < amount) throw bizError(40090, '公益积分不足');
+  } else if (input.bucket === 'gift') {
+    if (giftBalanceOf(d, userId) < amount) throw bizError(40090, '签到积分不足');
   }
   const ts = nowText(Date.now());
   acc.balance -= amount;
   acc.totalOut += amount;
+  acc.version = Number(acc.version || 0) + 1;
   acc.updateTime = ts;
 
   d.seq.loveTx = (d.seq.loveTx || 0) + 1;
@@ -524,6 +545,9 @@ function exchangeApply(d, userId, input) {
 
   const acc = findAccount(d, id);
   const balance = acc ? Number(acc.balance) : 0;
+  if (acc && (acc.overdraft || balance < 0)) {
+    throw bizError(40092, '存在退款欠款，暂不可兑换零钱');
+  }
   if (balance < loveAmount) {
     throw bizError(40072, '爱心值余额不足，当前 ' + balance + ' 爱心值，本次需 ' + loveAmount + ' 爱心值');
   }
@@ -550,6 +574,7 @@ function exchangeApply(d, userId, input) {
     channel: 'manual',             // 出金通道：当前人工打款，微信零钱通道接入后另开
     status: EXCHANGE_STATUS.PENDING,
     channelNo: '',
+    voucherUrl: '',
     remark: '',
     auditAdminId: 0,
     auditAdminName: '',
@@ -561,6 +586,8 @@ function exchangeApply(d, userId, input) {
 
   debit(d, {
     userId: id,
+    type: TX_TYPE.EXCHANGE,
+    bucket: 'cash',
     amount: loveAmount,
     baseFen: amountFen,
     loveRate: p.loveRate,
@@ -591,6 +618,8 @@ function exchangeView(x, forMp) {
     status: x.status,
     statusText: EXCHANGE_STATUS_TEXT[x.status] || '',
     channelNo: x.channelNo || '',
+    // 打款凭证只在运营端下发；C 端不需要知道平台内部凭证
+    voucherUrl: forMp ? undefined : (x.voucherUrl || ''),
     // 拒绝原因写在这里，C 端要能看到「为什么没兑成」
     remark: x.remark || '',
     createTime: x.createTime,
@@ -673,6 +702,15 @@ async function handleExchange(d, admin, input) {
    * 只有一个能把 status=0 改到目标态；另一个拿 40077，不会双打款/双退值。
    * JSON 演示驱动没有 SQL 抢占能力，claim 会 no-op，仍靠上面的状态检查兜底。
    */
+  /*
+   * 打款凭证：与商家结算「登记打款」同口径，先校验再抢占状态。
+   * 必须放在 claim 之前 —— claim 已经把 status 改成 1 后再抛错，
+   * 数据库里就会留下一张「已打款但没有凭证」的单，无法回退。
+   */
+  if (action === 'paid' && !String(src.voucherUrl || '').trim()) {
+    throw bizError(40079, '确认打款必须上传打款凭证');
+  }
+
   const target = action === 'paid' ? EXCHANGE_STATUS.PAID : EXCHANGE_STATUS.REJECTED;
   await claim({
     table: 'love_exchanges', pk: 'exchange_no', id: rec.exchangeNo,
@@ -685,9 +723,49 @@ async function handleExchange(d, admin, input) {
   if (action === 'paid') {
     rec.status = EXCHANGE_STATUS.PAID;
     rec.channelNo = String(src.channelNo || '').slice(0, 64);
+    rec.voucherUrl = String(src.voucherUrl || '').trim().slice(0, 512);
     if (src.remark !== undefined && src.remark !== null && src.remark !== '') {
       rec.remark = String(src.remark).slice(0, 128);
     }
+    /*
+     * 平台资金台账补一条现金出账。
+     *
+     * 爱心值在佣金解冻时只是平台侧负债（推广员科目没有写现金行），
+     * 真正付出现金是在「确认打款」这一刻。不记这一行，
+     * 资金台账的余额会永远停留在「未付的推广员负债」，与银行流水对不上。
+     * 幂等：同一兑换单号只写一次；claim 已保证只有一次 paid 处理。
+     */
+    const engine = require('./settlementEngine');
+    const hasOut = (d.platformLedger || []).some(function (r) {
+      return r.bizType === 'love_exchange_out' && String(r.orderNo) === String(rec.exchangeNo);
+    });
+    if (!hasOut) {
+      engine.appendLedger(d, {
+        bizType: 'love_exchange_out',
+        orderNo: rec.exchangeNo,
+        userId: rec.userId,
+        direction: -1,
+        amountFen: rec.amountFen,
+        remark: '爱心值换零钱打款 ¥' + fenText(rec.amountFen) +
+          '（' + rec.loveAmount + ' 爱心值，' + rec.exchangeNo + '）',
+        createTime: ts,
+      });
+    }
+    /*
+     * 打款完成必须主动告知用户。
+     * 提交时只发过「申请已提交」，如果这里不补一条，用户不知道钱已经到账；
+     * 拒绝分支已经通过 credit() 发了「申请未通过」，成功分支不能是唯一的静默路径。
+     */
+    const payAcc = findAccount(d, rec.userId);
+    notify.push(
+      d, rec.userId, notify.TYPE.FUND,
+      '换零钱已到账',
+      '兑换单 ' + rec.exchangeNo + ' 已打款 ¥' + fenText(rec.amountFen) +
+        '（扣减 ' + rec.loveAmount + ' 爱心值）' +
+        (rec.channelNo ? '，转账单号 ' + rec.channelNo : '') +
+        '。当前余额 ' + (payAcc ? Number(payAcc.balance || 0) : 0) + ' 爱心值。',
+      { noticeKey: 'exchange-paid:' + rec.exchangeNo }
+    );
   } else {
     rec.status = EXCHANGE_STATUS.REJECTED;
     rec.remark = String(src.remark || '不符合兑换条件').slice(0, 128);
@@ -839,6 +917,9 @@ function donateApply(d, userId, input) {
 
   const acc = findAccount(d, id);
   const balance = acc ? Number(acc.balance) : 0;
+  if (acc && (acc.overdraft || balance < 0)) {
+    throw bizError(40092, '存在退款欠款，暂不可捐赠');
+  }
   if (balance < amount) {
     throw bizError(40072, '爱心值余额不足，当前 ' + balance + ' 爱心值，本次需 ' + amount + ' 爱心值');
   }
@@ -954,8 +1035,32 @@ function donateApply(d, userId, input) {
     d, id, notify.TYPE.FUND,
     '爱心捐赠成功',
     '已捐出 ' + amount + ' 爱心值（折合 ' + fenText(amountFen) + ' 元），捐赠编号 ' + rec.donationNo +
-      '。捐赠不可撤回，感谢你支持助残农户。当前余额 ' + (balance - amount) + ' 爱心值。'
+      '。捐赠不可撤回，感谢你支持助残农户。当前余额 ' + (balance - amount) + ' 爱心值。',
+    { noticeKey: 'donation:' + rec.donationNo }
   );
+  /*
+   * 运营端也需要一条实时消息：捐赠台账是只读的，运营不会主动刷新；
+   * 尤其定向捐赠给未绑定小程序账号的农户时，需要人工认领户主，否则受赠方永远收不到通知。
+   */
+  const adminRules = require('./adminRules');
+  const targetText = targetFarmer
+    ? '定向农户「' + targetFarmer.name + '」'
+    : (targetProject ? '公益项目「' + targetProject.title + '」' : '助残公益池');
+  adminRules.pushAdminMessage(
+    d, 'fund', '收到爱心捐赠',
+    '用户 #' + id + ' 捐出 ' + amount + ' 爱心值（折合 ¥' + fenText(amountFen) + '）→ ' + targetText +
+      '，捐赠编号 ' + rec.donationNo,
+    '/fund/donation',
+    'donation-admin:' + rec.donationNo
+  );
+  if (targetFarmer && !Number(targetFarmer.userId || 0)) {
+    adminRules.pushAdminMessage(
+      d, 'fund', '捐赠受益农户未绑定账号',
+      '农户「' + targetFarmer.name + '」收到爱心捐赠，但尚未绑定小程序账号，受赠通知无法送达，请协助认领。',
+      '/farmer',
+      'donation-unbound:' + rec.donationNo
+    );
+  }
   // 结果卡直接带去向：定向捐赠显示农户名，公共池显示「助残公益池」——不用前端再猜
   const out = donationView(rec, true);
   out.targetFarmerId = rec.targetFarmerId;
@@ -1184,6 +1289,17 @@ function durationApply(d, userId, input) {
     createTime: nowText(Date.now()),
   };
   durationOrdersOf(d).unshift(rec);
+  notify.push(
+    d, id, notify.TYPE.FUND, '公益时长申请已提交',
+    '申请用 ' + amount + ' 爱心值兑换 ' + tier.hours + ' 小时公益时长，已提交运营审核，审核通过后才扣减爱心值。',
+    { noticeKey: 'duration-apply:' + rec.id }
+  );
+  require('./adminRules').pushAdminMessage(
+    d, 'fund', '公益时长待审核',
+    '用户 #' + id + ' 申请 ' + amount + ' 爱心值兑换 ' + tier.hours + ' 小时公益时长，请审核。',
+    '/fund/duration',
+    'duration-apply-admin:' + rec.id
+  );
   return durationView(rec, true);
 }
 
@@ -1279,6 +1395,7 @@ async function reviewDuration(d, admin, input) {
     debit(d, {
       userId: rec.userId,
       type: TX_TYPE.DURATION,
+      bucket: 'cash',
       amount: rec.amount,
       refNo: rec.code,
       remark: '兑换公益时长 ' + rec.hours + ' 小时',
@@ -1319,6 +1436,27 @@ async function reviewDuration(d, admin, input) {
  * 由定时扫描器调用；也供补账与自测直接调用。
  * @returns {object} 各来源本次入账条数
  */
+/**
+ * 佣金是否允许解冻/折算爱心值。
+ *
+ * 只认「订单已完成且快照未回冲」：售后中（5）、已退款（6）、已取消（4）、
+ * 待发货/待收货都不得入账。否则用户可以在冻结期满前后发起退款，
+ * 佣金先折成爱心值，退款审核完成后再扣回 —— 中间存在花掉再负余额的套利窗口。
+ */
+function orderEligibleForCommission(d, orderNo) {
+  const no = String(orderNo || '');
+  if (!no) return false;
+  const order = (d.orders || []).filter(function (o) {
+    return String(o.orderNo) === no;
+  })[0];
+  if (!order || Number(order.status) !== BIZ.enums.orderStatus.DONE) return false;
+  const snap = (d.settlementSnapshots || []).filter(function (s) {
+    return String(s.orderNo) === no;
+  })[0];
+  if (snap && Number(snap.status) === 3) return false;
+  return true;
+}
+
 function runDue(d, now) {
   const t = now || Date.now();
   const out = { commission: 0, referral: 0, selfDeduct: 0, buyBonus: 0 };
@@ -1327,6 +1465,9 @@ function runDue(d, now) {
   (d.commissionRecords || []).forEach(function (c) {
     if (Number(c.status) === BIZ.enums.commissionStatus.INVALID) return;
     if (!c.freezeUntil || Number(c.freezeUntil) > t) return;
+    // 只处理一级分销佣金；历史代理佣金（type=2）不得折爱心值
+    if (Number(c.commissionType) !== BIZ.enums.commissionType.DIST) return;
+    if (!orderEligibleForCommission(d, c.orderNo)) return;
     if (!(Number(c.amountFen) > 0)) return;
     const type = c.shareRole === 'upline' ? TX_TYPE.REFERRAL : TX_TYPE.COMMISSION;
     const tx = credit(d, {
@@ -1403,8 +1544,12 @@ function revokeByOrder(d, orderNo) {
     // 余额被扣成负数只可能是数据异常，verify() 会把负余额当异常报出来。
     acc.balance -= amount;
     acc.totalOut += amount;
+    acc.version = Number(acc.version || 0) + 1;
     acc.updateTime = ts;
-    if (acc.balance < 0 && result.overdraft.indexOf(userId) === -1) result.overdraft.push(userId);
+    if (acc.balance < 0) {
+      acc.overdraft = true;
+      if (result.overdraft.indexOf(userId) === -1) result.overdraft.push(userId);
+    }
 
     d.seq.loveTx = (d.seq.loveTx || 0) + 1;
     const tx = {
@@ -1569,6 +1714,8 @@ function pendingOf(d, userId) {
   (d.commissionRecords || []).forEach(function (c) {
     if (Number(c.toUserId) !== id) return;
     if (Number(c.status) === BIZ.enums.commissionStatus.INVALID) return;
+    if (Number(c.commissionType) !== BIZ.enums.commissionType.DIST) return;
+    if (!orderEligibleForCommission(d, c.orderNo)) return;
     const type = c.shareRole === 'upline' ? TX_TYPE.REFERRAL : TX_TYPE.COMMISSION;
     if (done[id + '|' + type + '|' + c.orderNo]) return;
     bump(type === TX_TYPE.REFERRAL ? 'referral' : 'commission',

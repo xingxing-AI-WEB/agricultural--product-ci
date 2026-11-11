@@ -3,7 +3,7 @@ import type { PageResult } from './types'
 
 export interface MessageItem {
   id: number
-  type: 'cert' | 'order' | 'fund'
+  type: 'cert' | 'order' | 'fund' | 'goods' | 'lead' | 'content'
   title: string
   content: string
   link: string

@@ -3,6 +3,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { storeApi, type FarmerStoreItem } from '@/api/store'
 import { PERM } from '@/config/constants'
+import { isValidPhone } from '@/utils/validation'
 import PanelCard from '@/components/PanelCard.vue'
 import Pager from '@/components/Pager.vue'
 
@@ -13,6 +14,7 @@ const total = ref(0)
 const pageNum = ref(1)
 const pageSize = ref(20)
 const editVisible = ref(false)
+const dispatchConfigured = ref(false)
 const form = reactive({
   storeId: 0,
   storeName: '',
@@ -44,12 +46,25 @@ function openEdit(row: FarmerStoreItem): void {
     dispatchRegion: row.dispatchRegion,
     dispatchAddress: row.dispatchAddress,
   })
+  dispatchConfigured.value = row.dispatchConfigured
   editVisible.value = true
 }
 
 async function save(): Promise<void> {
   if (!form.storeName.trim()) {
     ElMessage.warning('店铺名称不能为空')
+    return
+  }
+  if (!form.dispatchContactName.trim() || !form.dispatchRegion.trim() || !form.dispatchAddress.trim()) {
+    ElMessage.warning('请完整填写发货联系人、发货地区和发货地址')
+    return
+  }
+  if (!form.dispatchPhone.trim() && !dispatchConfigured.value) {
+    ElMessage.warning('首次配置发货地址时必须填写发货电话')
+    return
+  }
+  if (form.dispatchPhone.trim() && !isValidPhone(form.dispatchPhone)) {
+    ElMessage.warning('发货电话格式不正确，请填写手机号或带区号的座机号')
     return
   }
   const payload: Record<string, unknown> = { ...form }
@@ -80,8 +95,18 @@ onMounted(load)
         <template #default="{ row }">在售 {{ row.onSaleCount }} / 共 {{ row.goodsCount }}</template>
       </el-table-column>
       <el-table-column label="待发货" prop="pendingShipCount" width="100" />
-      <el-table-column label="发货地址" prop="dispatchAddress" min-width="260" show-overflow-tooltip />
-      <el-table-column label="联系电话" prop="phoneMasked" width="140" />
+      <el-table-column label="发货联系人" min-width="150">
+        <template #default="{ row }">
+          <span v-if="row.dispatchConfigured">{{ row.dispatchContactName }} {{ row.dispatchPhoneMasked }}</span>
+          <span v-else class="text-warn">未配置</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="发货地址（包裹寄出地）" min-width="280" show-overflow-tooltip>
+        <template #default="{ row }">
+          {{ row.dispatchConfigured ? row.dispatchRegion + row.dispatchAddress : '未配置，商家无法打单发货' }}
+        </template>
+      </el-table-column>
+      <el-table-column label="农户联系电话" prop="phoneMasked" width="140" />
       <el-table-column label="状态" width="100">
         <template #default="{ row }">
           <el-tag :type="row.status === 'active' ? 'success' : 'info'">
@@ -102,10 +127,23 @@ onMounted(load)
     <el-form label-width="100px">
       <el-form-item label="店铺名称"><el-input v-model="form.storeName" maxlength="64" /></el-form-item>
       <el-form-item label="店铺简介"><el-input v-model="form.intro" type="textarea" :rows="3" maxlength="500" /></el-form-item>
-      <el-form-item label="发货联系人"><el-input v-model="form.dispatchContactName" /></el-form-item>
-      <el-form-item label="发货电话"><el-input v-model="form.dispatchPhone" /></el-form-item>
-      <el-form-item label="所在地区"><el-input v-model="form.dispatchRegion" /></el-form-item>
-      <el-form-item label="发货地址"><el-input v-model="form.dispatchAddress" type="textarea" :rows="2" /></el-form-item>
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        title="发货地址是商家把包裹寄出的地址，不是买家的收货地址"
+        description="请填写真实联系人、电话和上门取件地址，商家发货与物流核验会使用这里的信息。"
+        style="margin-bottom: 14px"
+      />
+      <el-form-item label="发货联系人" required><el-input v-model="form.dispatchContactName" /></el-form-item>
+      <el-form-item label="发货电话" :required="!dispatchConfigured">
+        <el-input
+          v-model="form.dispatchPhone"
+          :placeholder="dispatchConfigured ? '留空表示不修改原电话' : '手机号或带区号的座机号'"
+        />
+      </el-form-item>
+      <el-form-item label="所在地区" required><el-input v-model="form.dispatchRegion" placeholder="省 市 区县" /></el-form-item>
+      <el-form-item label="详细地址" required><el-input v-model="form.dispatchAddress" type="textarea" :rows="2" placeholder="街道、门牌号、村组" /></el-form-item>
     </el-form>
     <template #footer>
       <el-button @click="editVisible = false">取消</el-button>
@@ -118,4 +156,5 @@ onMounted(load)
 .toolbar { display: flex; gap: 8px; margin-bottom: 14px; }
 .store-name { font-weight: 600; }
 .sub { margin-top: 3px; font-size: 12px; color: var(--ink-3); }
+.text-warn { color: var(--el-color-danger); font-size: 12px; }
 </style>

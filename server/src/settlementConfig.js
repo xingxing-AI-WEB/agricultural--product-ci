@@ -140,8 +140,8 @@ function validate(input) {
    * settlementSnapshot 取 min(池额, 推广员科目额) 作为抵扣上限。
    */
   if (pool !== null && filled.length === 3 && pool > rates.promoterRateBp) {
-    throw bizError(40069, '佣金池比例不得超过推广员科目比例，当前佣金池 ' +
-      (pool / 100).toFixed(2) + '% > 推广员科目 ' + (rates.promoterRateBp / 100).toFixed(2) + '%');
+    throw bizError(40069, '佣金池比例不得超过爱心推广员（一级）科目比例，当前佣金池 ' +
+      (pool / 100).toFixed(2) + '% > 爱心推广员（一级）科目 ' + (rates.promoterRateBp / 100).toFixed(2) + '%');
   }
 
   const techMode = src.techFeeMode === undefined || src.techFeeMode === null ? '' : String(src.techFeeMode);
@@ -562,20 +562,96 @@ function effective(d, opts) {
   return { sourceLevel: sourceLevel, chain: chain, config: merged };
 }
 
+/**
+ * 三方比例取整（金额分，整数）
+ *
+ * 不能各自 Math.round：33.33% / 33.33% / 33.34% × 99.99 元会得到
+ * 3333 + 3333 + 3334 = 10000，比实付多 1 分，分账引擎会把这单永久挂起。
+ *
+ * 规则：三科目齐全且合计 100% 时，按「最大余额法」把取整残差分给
+ * 小数部分最大的科目；并列时按 供货方 → 平台 → 推广员 的固定顺序。
+ * 每方最多差 1 分，且三方合计恒等于实付。比例未填齐（历史/挂起配置）
+ * 仍按各自 round，保持原来的 null 语义。
+ *
+ * @returns {{parts:Array<number|null>, roundingFen:number}}
+ */
+function splitThreeFen(amount, bps) {
+  /*
+   * JS Number 安全整数上限：amount × bp 不能超过 2^53，否则尾差会失真。
+   * 正常订单远低于这个值；这里是防异常大额单的硬闸。
+   */
+  const maxSafeFen = Math.floor(Number.MAX_SAFE_INTEGER / RATE_FULL);
+  if (Number(amount) > maxSafeFen) {
+    throw bizError(40030, '订单金额超出安全分账计算范围');
+  }
+  const anyMissing = bps.some(function (bp) { return bp === null || bp === undefined; });
+  if (anyMissing) {
+    return {
+      parts: bps.map(function (bp) {
+        return bp === null || bp === undefined ? null : Math.round(amount * Number(bp) / RATE_FULL);
+      }),
+      roundingFen: 0,
+      roundingOwner: -1,
+      roundingDetail: [],
+    };
+  }
+  const sumBp = bps.reduce(function (s, bp) { return s + Number(bp); }, 0);
+  const naive = bps.map(function (bp) { return Math.round(amount * Number(bp) / RATE_FULL); });
+  if (sumBp !== RATE_FULL) {
+    // 历史脏配置合计不是 100%：不做残差分配，交给挂起校验暴露问题
+    return { parts: naive, roundingFen: 0, roundingOwner: -1, roundingDetail: [] };
+  }
+  const raw = bps.map(function (bp) { return amount * Number(bp) / RATE_FULL; });
+  const floors = raw.map(function (v) { return Math.floor(v); });
+  let residual = amount - floors.reduce(function (s, v) { return s + v; }, 0);
+  if (residual > 0) {
+    const order = raw.map(function (v, i) { return { i: i, frac: v - floors[i] }; })
+      .sort(function (a, b) { return (b.frac - a.frac) || (a.i - b.i); });
+    for (let k = 0; k < residual; k++) floors[order[k % floors.length].i] += 1;
+  }
+  const delta = floors.map(function (v, i) { return Number(v) - Number(naive[i]); });
+  const ownerIndex = delta.reduce(function (found, v, i) {
+    return found === -1 && v !== 0 ? i : found;
+  }, -1);
+  return {
+    parts: floors,
+    // 与「各自四舍五入」相比的差额：负数表示这次从总额里减掉了尾差
+    roundingFen: amount - naive.reduce(function (s, v) { return s + v; }, 0),
+    // 谁承担/获得了尾差：0 供货方 / 1 平台 / 2 推广员；-1 = 无
+    roundingOwner: ownerIndex,
+    roundingDetail: delta,
+  };
+}
+
 /** 按配置把金额拆到三科目（分，整数） */
 function breakdown(amountFen, config) {
   const c = Object.assign({}, DEFAULTS, config || {});
   const amount = Math.max(0, intOf(amountFen, 0));
-  const part = function (bp) {
-    return bp === null || bp === undefined ? null : Math.round(amount * bp / RATE_FULL);
-  };
+  const split = splitThreeFen(amount, [c.supplierRateBp, c.platformRateBp, c.promoterRateBp]);
+  const supplierFen = split.parts[0];
+  const platformFen = split.parts[1];
+  const promoterFen = split.parts[2];
   const poolBp = c.commissionPoolRateBp;
+  let poolFen = poolBp === null || poolBp === undefined ? null : Math.round(amount * poolBp / RATE_FULL);
+  /*
+   * 佣金池是推广员科目的子集：极端配置（池比 = 推广员比）下，
+   * 尾差重分配可能让推广员科目少 1 分，池不能大于科目，否则自购抵扣会扣穿。
+   * 正常配置（池 20% / 推广员 26%）不会触发。
+   */
+  if (poolFen !== null && promoterFen !== null && poolFen > promoterFen) {
+    poolFen = promoterFen;
+  }
   return {
     amountFen: amount,
-    supplierFen: part(c.supplierRateBp),
-    platformFen: part(c.platformRateBp),
-    promoterFen: part(c.promoterRateBp),
-    poolFen: poolBp === null || poolBp === undefined ? null : Math.round(amount * poolBp / RATE_FULL),
+    supplierFen: supplierFen,
+    platformFen: platformFen,
+    promoterFen: promoterFen,
+    poolFen: poolFen,
+    // 尾差调整额（分）：0 = 各自四舍五入刚好；±1/±2 = 已按最大余额法重分配
+    roundingFen: split.roundingFen,
+    // 谁承担/获得尾差：0 供货方 / 1 平台 / 2 推广员；-1 = 无
+    roundingOwner: split.roundingOwner,
+    roundingDetail: split.roundingDetail,
     settleDays: c.settleDays,
     loveRate: c.loveRate,
     exchangeEnabled: c.exchangeEnabled,

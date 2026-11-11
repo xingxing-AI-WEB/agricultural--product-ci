@@ -109,6 +109,42 @@ function removeStoryDir(id) {
   fs.rmSync(target, { recursive: true, force: true });
 }
 
+/* ---------------- 商品视频（详情页混播，转码产物与故事视频分开存放） ---------------- */
+
+const GOODS_VIDEO_ROOT = path.join(ROOT, 'goods-videos');
+
+function goodsVideoDir(id) {
+  return path.join(GOODS_VIDEO_ROOT, String(Number(id) || 0));
+}
+
+function goodsVideoSourcePath(id, name) {
+  const ext = String(name || '').toLowerCase().split('.').pop().replace(/^\./, '');
+  const safeExt = ['mp4', 'mov'].indexOf(ext) > -1 ? ext : 'mp4';
+  return path.join(goodsVideoDir(id), 'source.' + safeExt);
+}
+
+/** 商品视频原始素材落盘（转码成功后会删除，失败保留以便重新转码） */
+function saveGoodsVideoSource(id, name, buf) {
+  if (!Buffer.isBuffer(buf) || !buf.length) throw bizError(40008, '缺少视频内容');
+  if (buf.length > MAX_VIDEO_BYTES) throw bizError(40008, '商品视频不能超过 256MB');
+  const ext = String(name || '').toLowerCase().split('.').pop().replace(/^\./, '');
+  if (['mp4', 'mov'].indexOf(ext) === -1) {
+    throw bizError(40008, '商品视频仅支持 MP4 / MOV');
+  }
+  ensureDir();
+  fs.mkdirSync(goodsVideoDir(id), { recursive: true });
+  const target = goodsVideoSourcePath(id, name);
+  fs.writeFileSync(target, buf);
+  return target;
+}
+
+function removeGoodsVideoDir(id) {
+  const target = path.resolve(goodsVideoDir(id));
+  const root = path.resolve(GOODS_VIDEO_ROOT);
+  if (target.indexOf(root + path.sep) !== 0) return;
+  fs.rmSync(target, { recursive: true, force: true });
+}
+
 function toUploadUrl(file) {
   const rel = path.relative(ROOT, file);
   if (rel.indexOf('..') === 0 || path.isAbsolute(rel)) return '';
@@ -136,6 +172,10 @@ module.exports = {
   removeStoryDir,
   storyDir,
   storySourcePath,
+  saveGoodsVideoSource,
+  removeGoodsVideoDir,
+  goodsVideoDir,
+  goodsVideoSourcePath,
   toUploadUrl,
   removeByUrl,
   ROOT,

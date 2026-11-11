@@ -218,6 +218,25 @@ const L1 = {
     assert.strictEqual(recC.status, E.commissionStatus.FROZEN, '记录初始为冻结中');
     ok('冻结期按快照 T+N 定格；无现金打款单号（单轨，解冻转爱心值）');
 
+    /*
+     * 小程序「我邀请的人」口径：统计的是被我邀请的人「卖货」给我带来的佣金，
+     * 不是我邀请的人自己买东西。A 的邀请人是 B，B 卖货（订单 inviter=B）时：
+     *   B 拿 self 80%，A 拿 upline 20%，C（B 的上级）不参与。
+     */
+    const dInv = chainDb();
+    dInv.orders = [{ orderNo: 'XZ4INV', userId: D_ID, inviterUserId: B_ID, status: 3 }];
+    dInv.settlementSnapshots.push(mkSnap('XZ4INV', D_ID, 2000, 1));
+    distribute.createCommissionOnDone(fakeCtx(dInv), dInv.orders[0]);
+    const mpDistribute = require(path.join(__dirname, '..', 'src', 'routes', 'mp.distribute.js'));
+    const invA = mpDistribute['GET /api/mp/distribute/invites'].handle({
+      d: dInv, user: { userId: A_ID },
+    });
+    assert.strictEqual(invA.total, 1, 'A 的邀请人列表应有 1 个直接邀请人 B');
+    assert.strictEqual(invA.list[0].userId, B_ID, '列表主体应是 B');
+    assert.strictEqual(invA.list[0].amountFen, 400, 'A 应看到 B 卖货带来的 20% 推荐奖励 ¥4.00');
+    assert.strictEqual(invA.list[0].orderCount, 1, 'B 卖货 1 单');
+    ok('小程序「我邀请的人」：按被邀请人卖货口径统计，A 看到 B 贡献的 ¥4.00（不是 B 自己下单）');
+
     console.log('② 无上级 / 上级失效');
     const d2 = chainDb();
     d2.distributors.push(mkDist(D_ID, 'DDDDDD', 0));
@@ -282,6 +301,30 @@ const L1 = {
     assert.strictEqual(selfRet, null, '自购不计佣');
     assert.strictEqual(d5.commissionRecords.length, 0);
     ok('自购（无上级）不计佣：佣金改为货款抵扣');
+
+    console.log('⑤b 未完成 / 售后中不计佣、不折爱心值');
+    const dUnpaid = chainDb();
+    dUnpaid.settlementSnapshots.push(mkSnap('XZ4U', D_ID, 2000, 1));
+    const unpaidOrder = mkOrder('XZ4U', D_ID, C_ID, 10000);
+    unpaidOrder.status = 0; // 待付款
+    assert.strictEqual(distribute.createCommissionOnDone(fakeCtx(dUnpaid), unpaidOrder), null,
+      '待付款订单不应计佣');
+    assert.strictEqual(dUnpaid.commissionRecords.length, 0);
+    ok('待付款订单不计佣：不能再出现「下单不付款、冻结期满拿爱心值」');
+
+    const dAfter = chainDb();
+    dAfter.orders = [{ orderNo: 'XZ4S', userId: D_ID, inviterUserId: C_ID, status: 5 }];
+    dAfter.commissionRecords.push({
+      id: 1, orderNo: 'XZ4S', orderItemId: 0, fromUserId: D_ID, toUserId: C_ID,
+      commissionType: 1, distLevel: 1, shareRole: 'self', agentId: 0, shopId: 9,
+      baseFen: 2000, rate: 0.8, amountFen: 1600, status: 0,
+      freezeUntil: Date.now() - 1000, settleId: '', settleNo: '', createTime: '',
+    });
+    const lv = require(path.join(__dirname, '..', 'src', 'loveValue.js'));
+    lv.runDue(dAfter, Date.now());
+    assert.strictEqual((dAfter.loveTransactions || []).length, 0,
+      '售后中订单即使冻结到期也不得折爱心值（防止先入账再退款）');
+    ok('售后中订单不解冻/不入爱心值：退款审核期间没有套利窗口');
 
     console.log("⑤ 挂起快照不记账（T7 已删旧 5% 过渡口径）");
     const d6 = chainDb();

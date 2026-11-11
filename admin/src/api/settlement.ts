@@ -15,7 +15,6 @@ export interface SettlementItem {
   freightFenText: string
   platformFeeFen: number
   distFeeFen: number
-  agentFeeFen: number
   feeFen: number
   deductDebtFen: number
   actualFen: number

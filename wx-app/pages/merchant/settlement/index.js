@@ -21,9 +21,9 @@ Page({
         self.setData({
           loading: false,
           summary: Object.assign({}, data, {
-            pendingText: money.fen2yuan(data.pendingAmountFen || 0),
-            paidText: money.fen2yuan(data.paidAmountFen || 0),
-            reversalText: money.fen2yuan(data.reversalAmountFen || 0),
+            pendingText: money.fen2compact(data.pendingAmountFen || 0),
+            paidText: money.fen2compact(data.paidAmountFen || 0),
+            reversalText: money.fen2compact(data.reversalAmountFen || 0),
           }),
           rows: (data.list || []).map(function (row) {
             return Object.assign({}, row, {

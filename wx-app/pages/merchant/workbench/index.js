@@ -79,9 +79,9 @@ Page({
           loading: false,
           failed: false,
           ctx: Object.assign({}, rawCtx, {
-            pendingAmountText: money.fen2yuan(rawCtx.settleableAmountFen || 0),
-            paidAmountText: money.fen2yuan(rawCtx.paidAmountFen || 0),
-            reversalAmountText: money.fen2yuan(rawCtx.reversalAmountFen || 0),
+            pendingAmountText: money.fen2compact(rawCtx.settleableAmountFen || 0),
+            paidAmountText: money.fen2compact(rawCtx.paidAmountFen || 0),
+            reversalAmountText: money.fen2compact(rawCtx.reversalAmountFen || 0),
             stockAlertCount: Number(rawCtx.stockAlertCount || rawCtx.lowStockCount || 0),
           }),
           goods: goods,

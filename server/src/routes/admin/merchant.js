@@ -19,6 +19,7 @@ const freightTemplates = require('../../freightTemplates');
 const rules = require('../../rules');
 const medal = require('../../medal');
 const util = require('../../util');
+const inputValidation = require('../../inputValidation');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
 
@@ -148,7 +149,7 @@ module.exports = {
           }).length,
           // 与履约列表同口径：只看有履约方式的订单，历史 fulfillType=0 不制造空待办。
           afterSale: allOrders.filter(function (o) {
-            return Number(o.status) === 5 && Number(o.fulfillType || 0) > 0;
+            return Number(o.status) === 5 && Number(o.fulfillType) === DELIVERY_TYPE;
           }).length,
           onSaleCount: onSale.length,
           offSaleCount: goods.filter(function (g) { return Number(g.status) !== 1; }).length,
@@ -243,10 +244,7 @@ module.exports = {
       const m = requireMerchant(ctx);
       const p = ctx.q;
 
-      const hours = str(p.businessHours).trim();
-      if (hours && !/^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/.test(hours)) {
-        throw bizError(40030, '营业时间格式应为 07:00-22:00');
-      }
+      const hours = inputValidation.assertBusinessHours(p.businessHours, '营业时间');
       const hasPrepare = p.avgPrepareMin !== undefined && p.avgPrepareMin !== '';
       const prepare = hasPrepare ? num(p.avgPrepareMin, 0) : null;
       if (prepare !== null && (prepare < 1 || prepare > 180)) throw bizError(40030, '备货时长请在 1–180 分钟之间');
@@ -369,7 +367,7 @@ module.exports = {
             periodText: String(s.createTime || '').slice(0, 10),
             orderCount: Number(s.orderCount || 0),
             gmvFen: Number(s.gmvFen || 0),
-            feeFen: Number(s.platformFeeFen || 0) + Number(s.distFeeFen || 0) + Number(s.agentFeeFen || 0),
+            feeFen: Number(s.platformFeeFen || 0) + Number(s.distFeeFen || 0),
             amountFen: Number(s.actualFen || 0),
             paid: status >= 2,
             statusText: reversal && status === 3

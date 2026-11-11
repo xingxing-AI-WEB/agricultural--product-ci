@@ -45,7 +45,7 @@ function rebuild(g, specs, priceFen, stock, skuRows, catalogSkus) {
   g.skus = list.map(function (spec, index) {
     const input = rows.filter(function (row) {
       return String(row && (row.spec || row.specName) || '') === spec;
-    })[0] || rows[index] || {};
+    })[0] || {};
     let skuId = Number(input.skuId || 0);
     if (!oldById[String(skuId)]) skuId = Number((oldByName[spec] || {}).skuId || 0);
     if (!skuId || used[skuId]) {
@@ -77,7 +77,7 @@ function rebuild(g, specs, priceFen, stock, skuRows, catalogSkus) {
       specName: spec,
       price: Number.isFinite(price) ? Math.max(0, Math.round(price)) : Math.max(0, Math.round(Number(priceFen) || 0)),
       stock: Number.isFinite(rowStock) ? Math.max(0, Math.round(rowStock)) : perStock,
-      soldCount: Number(old.soldCount || input.soldCount || 0),
+      soldCount: Number(old.soldCount || 0),
     };
   });
 

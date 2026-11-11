@@ -57,6 +57,24 @@ function maskPhone(phone) {
   return s.slice(0, 3) + '****' + s.slice(-4);
 }
 
+function isValidPhone(phone) {
+  const s = String(phone || '').trim();
+  return /^1[3-9]\d{9}$/.test(s) || /^0\d{2,3}-?\d{7,8}$/.test(s);
+}
+
+function isValidBusinessHours(value) {
+  const text = String(value || '').trim();
+  const rangeRe = /^(?:[01]\d|2[0-3]):[0-5]\d-(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/;
+  if (!text) return false;
+  // 与 server/src/inputValidation.js 对齐：中英文逗号/分号都算分隔符
+  return text.split(/[,，;；]/).every(function (raw) {
+    const range = raw.trim();
+    if (!rangeRe.test(range)) return false;
+    const bits = range.split('-');
+    return bits[0] !== bits[1];
+  });
+}
+
 /**
  * 相对资源路径（如 /uploads/avatar-1.jpg、/assets/images/x.jpg）拼成可访问地址。
  * 服务端只存相对路径，各端按自己的域名拼接，避免把 127.0.0.1 / 测试域名写进库里。
@@ -78,5 +96,7 @@ module.exports = {
   randInt,
   clone,
   maskPhone,
+  isValidPhone,
+  isValidBusinessHours,
   absoluteUrl,
 };

@@ -3,7 +3,7 @@
  *
  * 接口清单（与 docx/修改设计文档.md §8.3 一一对应）：
  *   GET  /api/admin/shop/list         门店列表（status / city / keyword / noCoord / shopType 筛选）
- *   GET  /api/admin/shop/detail       门店详情（含商品数 / 履约单量 / 关联代理）
+ *   GET  /api/admin/shop/detail       门店详情（含商品数 / 履约单量）
  *   POST /api/admin/shop/save         新建 / 编辑（含费率合计校验）
  *   POST /api/admin/shop/audit        入驻审核（通过 / 驳回，驳回必填原因）
  *   POST /api/admin/shop/status       启停门店（1 营业中 ↔ 3 已停业）
@@ -11,7 +11,7 @@
  *
  * 设计原则：
  *   1. 不删除门店：停业用 status=3，保留历史订单与佣金快照可追溯
- *   2. 费率合计校验：platform_rate + 代理返点 ≤ 10%（1000bp），超限 42301
+ *   2. 平台费率校验：platform_rate ≤ 10%（1000bp），超限 42301
  *      （推广员佣金属于供应商分账成本，不计入平台封顶，只在报错文案里提示）
  *   3. 坐标缺失的门店不参与 LBS 排序（与 mp.shop.js visible() 口径一致）
  *   4. 审核与启停分离：status=0 必须走 audit；status=1/3 走 status 切换
@@ -23,7 +23,9 @@ const util = require('../../util');
 const geo = require('../../geo');
 const config = require('../../config');
 const merchantAccount = require('../../merchantAccount');
+const merchantNotify = require('../../merchantNotify');
 const freightTemplates = require('../../freightTemplates');
+const inputValidation = require('../../inputValidation');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
 
@@ -46,7 +48,7 @@ const SHOP_STATUS_TEXT = {
   3: '已停业',
 };
 
-/** 费率封顶：平台费 + 分销佣金 + 代理返点 合计 ≤ 10%（design §8.3） */
+/** 平台费率封顶：≤ 10%（design §8.3） */
 const MAX_TOTAL_RATE_BP = 1000;
 
 /** 门店是否有可信坐标（与 mp.shop.js hasGeo 口径一致） */
@@ -55,42 +57,32 @@ function hasGeo(shop) {
 }
 
 /**
- * 费率合计（bp）：平台费 + 分销佣金 + 代理返点，agent 缺省 0
+ * 平台费率（bp）：代理概念已下线，只算门店平台费率
  *
  * T7 起分销佣金率不再取 dist.commissionRate 硬编码，改读结算配置层的
  * 推广员科目比例（L1 全局口径）；未配置时不占额度（0），
  * 让「配置还没填」不会反过来卡住门店保存。
  */
 /**
- * 费率合计（bp）：平台费 + 代理返点 ≤ 10%
+ * 平台费率（bp）：≤ 10%
  *
  * 推广员佣金率（T7 结算配置 L1，当前 26%）刻意**不计入**平台封顶：
  * 它按订单从供应商分账里出（供应商 68% / 平台 6% / 推广员 26%），是供应商侧成本，
  * 不是平台抽成。早前把它算进来，配置改成 26% 之后所有门店一保存就 42301
- * （平台 8% + 推广员 26% + 代理 2% = 36%），门店编辑功能实际是死的。
+ * （平台 8% + 推广员 26% = 34%），门店编辑功能实际是死的。
  *
  * 注意：`promoterRateBpOf` 仍然保留在下面的提示文案里，运营需要知道
  * 「这单实际被谁分走了多少」，只是不拿它卡平台封顶。
  */
 function totalRateBp(d, shop) {
-  const platform = Math.round(Number(shop.platformRate || 0) * 10000);
-  const agent = shop.agentId ? Math.round(getAgentRate(shop.agentId) * 10000) : 0;
-  return platform + agent;
+  // 代理概念已下线：平台费率封顶只看平台费本身
+  return Math.round(Number(shop.platformRate || 0) * 10000);
 }
 
 /** 推广员佣金率（bp）：仅用于超限提示，不参与封顶判定 */
 function promoterBpOf(d) {
   const bp = require('../../distribute').promoterRateBpOf(d);
   return bp === null ? 0 : bp;
-}
-
-/** 取代理返点率（找不到代理按 0） */
-function getAgentRate(agentId) {
-  if (!agentId) return 0;
-  // 代理表本期建表未启用结算，沿用种子里的 commissionRate 字段
-  const list = require('../../store').load().agents || [];
-  const a = list.filter(function (x) { return Number(x.agentId) === Number(agentId); })[0];
-  return a ? Number(a.commissionRate || 0) : 0;
 }
 
 /**
@@ -121,9 +113,6 @@ function shopListRow(d, s) {
     return Number(g.shopId) === Number(s.shopId);
   }).length;
   const pending = orders.filter(function (o) { return o.status === 1; }).length;
-  const agent = s.agentId ? (d.agents || []).filter(function (a) {
-    return Number(a.agentId) === Number(s.agentId);
-  })[0] : null;
   /**
    * 店主农户（平台口径：门店 = 助残农户的社区直供点）
    * 0 表示还没关联 —— 商家端「爱心与荣誉」会显示空态，运营在编辑抽屉里补。
@@ -150,8 +139,6 @@ function shopListRow(d, s) {
     minOrderFen: Number(s.minOrderFen || 0),
     freightTemplateId: Number(s.freightTemplateId || 0),
     platformRate: Number(s.platformRate || 0),
-    agentId: Number(s.agentId || 0),
-    agentName: agent ? agent.name : '',
     farmerId: Number(s.farmerId || 0),
     farmerName: farmer ? farmer.name : '',
     /** 店主 C 端 id：编辑门店是「全量提交」，这里不回传，保存就会把它清成 0 */
@@ -223,6 +210,8 @@ function sanitizeSave(ctx) {
   if (wechatSubMchid && !/^\d{6,32}$/.test(wechatSubMchid)) {
     throw bizError(40002, '微信二级商户号应为 6–32 位数字');
   }
+  const phone = inputValidation.assertPhone(q.phone, '门店联系电话');
+  const businessHours = inputValidation.assertBusinessHours(q.businessHours, '营业时间') || '08:00-21:00';
 
   return {
     shopId: shopId,
@@ -232,7 +221,7 @@ function sanitizeSave(ctx) {
     wechatSubMchid: wechatSubMchid,
     logo: str(q.logo).slice(0, 512),
     intro: str(q.intro).slice(0, 512),
-    phone: str(q.phone).slice(0, 20),
+    phone: phone.slice(0, 20),
     province: str(q.province).slice(0, 32),
     city: str(q.city).slice(0, 32),
     district: str(q.district).slice(0, 32),
@@ -244,9 +233,8 @@ function sanitizeSave(ctx) {
     freeDeliveryFen: Math.max(0, num(q.freeDeliveryFen, 0)),
     minOrderFen: Math.max(0, num(q.minOrderFen, 0)),
     freightTemplateId: freightTemplateId,
-    businessHours: str(q.businessHours).slice(0, 64) || '08:00-21:00',
+    businessHours: businessHours.slice(0, 64),
     avgPrepareMin: Math.min(180, Math.max(0, num(q.avgPrepareMin, 20))),
-    agentId: num(q.agentId, 0),
     farmerId: farmerId,
     platformRate: platformRate,
     settleCycle: str(q.settleCycle).slice(0, 16) || 'T+1',
@@ -311,7 +299,7 @@ module.exports = {
 
   /**
    * 门店详情
-   * 含商品清单（前 20 条）+ 近期订单（前 20 条）+ 关联代理
+   * 含商品清单（前 20 条）+ 近期订单（前 20 条）
    */
   'GET /api/admin/shop/detail': {
     auth: 'admin',
@@ -345,10 +333,6 @@ module.exports = {
         row.pickupCode = o.pickupCode || '';
         return row;
       });
-      const agent = s.agentId ? (ctx.d.agents || []).filter(function (a) {
-        return Number(a.agentId) === Number(s.agentId);
-      })[0] : null;
-
       return Object.assign(base, {
         logo: s.logo || '',
         intro: s.intro || '',
@@ -358,12 +342,6 @@ module.exports = {
         settleCycle: s.settleCycle || 'T+1',
         totalRateBp: totalRateBp(ctx.d, s),
         maxTotalRateBp: MAX_TOTAL_RATE_BP,
-        agent: agent ? {
-          agentId: agent.agentId,
-          name: agent.name,
-          regionName: agent.regionName,
-          commissionRate: Number(agent.commissionRate || 0),
-        } : null,
         goods: goods,
         orders: orders,
       });
@@ -381,14 +359,13 @@ module.exports = {
       const data = sanitizeSave(ctx);
 
       /**
-       * 费率合计校验（design §8.3）：平台费 + 代理返点 ≤ 10%
-       * 推广员佣金不进这个池子，只写进错误文案里做参考 —— 看到「被谁分走多少」
-       * 才能判断该降平台费还是该降返点。
+       * 平台费率校验（design §8.3）：平台费率 ≤ 10%
+       * 推广员科目不进这个池子，只写进错误文案里做参考。
        */
       const totalBp = totalRateBp(ctx.d, data);
       if (totalBp > MAX_TOTAL_RATE_BP) {
-        throw bizError(42301, '费率合计超过封顶 10%（平台费 + 代理返点 = ' + (totalBp / 100).toFixed(2) +
-          '%，另有推广员佣金 ' + (promoterBpOf(ctx.d) / 100).toFixed(2) + '% 从供应商分账出），请调整后保存');
+        throw bizError(42301, '平台费率超过封顶 10%（当前 ' + (totalBp / 100).toFixed(2) +
+          '%，另有推广员科目 ' + (promoterBpOf(ctx.d) / 100).toFixed(2) + '% 从供应商分账出），请调整后保存');
       }
 
       const now = Date.now();
@@ -428,7 +405,6 @@ module.exports = {
           freightTemplateId: data.freightTemplateId,
           businessHours: data.businessHours,
           avgPrepareMin: data.avgPrepareMin,
-          agentId: data.agentId,
           platformRate: data.platformRate,
           settleCycle: data.settleCycle,
         });
@@ -491,7 +467,8 @@ module.exports = {
           name: target.name, shopType: target.shopType, city: target.city,
         });
       adminRules.pushAdminMessage(ctx.d, 'order', '新门店待审核',
-        '门店「' + target.name + '」已提交，待审核后开业', '/shop?status=0');
+        '门店「' + target.name + '」已提交，待审核后开业', '/shop?status=0',
+        'shop-create:' + target.shopId);
       ctx.save();
       return shopListRow(ctx.d, target);
     },
@@ -510,11 +487,14 @@ module.exports = {
       if (!s) throw bizError(40020, '门店不存在');
       if (Number(s.status) !== E.shopStatus.REJECTED) throw bizError(40921, '只有已驳回门店可以重新提交');
       const before = { status: s.status };
+      const resubmitKey = 'shop-resubmit:' + s.shopId + ':' + String(s.auditTime || s.auditReason || Date.now());
       s.status = E.shopStatus.PENDING;
       s.auditReason = '';
       s.auditTime = '';
       adminRules.writeOperationLog(ctx.d, ctx.admin, '门店管理', '重新提交审核',
         String(s.shopId), s.name, before, { status: s.status });
+      adminRules.pushAdminMessage(ctx.d, 'order', '门店重新提交审核',
+        '门店「' + s.name + '」已重新提交，请审核', '/shop?status=0', resubmitKey);
       ctx.save();
       return shopListRow(ctx.d, s);
     },
@@ -565,7 +545,16 @@ module.exports = {
           ? '已通过审核，可以营业。商家工号 ' + opened.account + '，激活码 ' + opened.activateCode
             + '（' + util.formatTime(opened.activateExpireAt, 'YYYY-MM-DD HH:mm') + ' 前有效，请转交商家）'
           : '未通过审核：' + reason),
-        '/shop');
+        '/shop',
+        'shop-audit-admin:' + s.shopId + ':' + s.status);
+      merchantNotify.pushToShop(
+        ctx.d, s.shopId, 'cert',
+        result === 1 ? '门店审核已通过' : '门店审核未通过',
+        result === 1
+          ? '「' + s.name + '」已通过审核，可以营业。请使用商家后台账号登录。'
+          : '「' + s.name + '」审核未通过：' + reason + '。请修改后重新提交。',
+        'shop-audit:' + s.shopId + ':' + s.status
+      );
       ctx.save();
       const out = shopListRow(ctx.d, s);
       if (opened && out.merchantAccount) {
@@ -610,8 +599,16 @@ module.exports = {
       if (target === E.shopStatus.SUSPENDED) {
         adminRules.pushAdminMessage(ctx.d, 'order', '门店已停业',
           '门店「' + s.name + '」已停业，C 端不再展示，已成立的订单按原履约流程完成',
-          '/shop');
+          '/shop', 'shop-status-admin:' + s.shopId + ':' + target);
       }
+      merchantNotify.pushToShop(
+        ctx.d, s.shopId, 'order',
+        target === E.shopStatus.OPEN ? '门店已复业' : '门店已停业',
+        target === E.shopStatus.OPEN
+          ? '「' + s.name + '」已恢复营业，C 端可正常展示。'
+          : '「' + s.name + '」已被平台停业，C 端不再展示；已成立订单按原履约流程完成。',
+        'shop-status:' + s.shopId + ':' + target
+      );
       ctx.save();
       return shopListRow(ctx.d, s);
     },

@@ -36,7 +36,14 @@ export interface FarmerDetail extends FarmerListItem {
   materialCount: number
   materialTypes: string[]
   goods: { id: number; name: string; priceFen: number; stock: number; status: number }[]
-  incomeList: { orderNo: string; date: string; incomeFen: number }[]
+  incomeList: {
+    orderNo: string
+    date: string
+    incomeFen: number
+    entryType: string
+    settleStatus: number
+    settleStatusText: string
+  }[]
 }
 
 export interface ExportPayload {

@@ -5,7 +5,7 @@ import { ElMessage } from 'element-plus'
 import { farmerApi, type FarmerDetail } from '@/api/farmer'
 import { storyVideoApi, type StoryVideoItem } from '@/api/storyVideo'
 import { CERT_STATUS, FARMER_MATERIAL_TYPES, PERM } from '@/config/constants'
-import { fen2yuan, formatWan } from '@/utils/money'
+import { fen2yuan, formatAmountCompact } from '@/utils/money'
 import { formatDateTime } from '@/utils/date'
 import { useUserStore } from '@/store/user'
 import PanelCard from '@/components/PanelCard.vue'
@@ -152,7 +152,7 @@ onMounted(load)
           </div>
         </div>
         <div class="right">
-          <div class="k"><span>累计增收</span><b class="price">{{ formatWan(detail.incomeFen) }}</b></div>
+          <div class="k"><span>累计增收（含待结算）</span><b class="price">{{ formatAmountCompact(detail.incomeFen) }}</b></div>
           <div class="k"><span>在售商品</span><b>{{ detail.goodsCount }} 款</b></div>
         </div>
       </div>
@@ -212,7 +212,7 @@ onMounted(load)
           </el-table-column>
         </el-table>
 
-        <div class="income-title">增收明细（近 8 笔已完成订单）</div>
+        <div class="income-title">增收明细（近 8 笔已完成订单；完成即计入待结算，打款后转已结算）</div>
         <el-table :data="detail?.incomeList ?? []" size="small" empty-text="暂无增收记录">
           <el-table-column label="订单号" min-width="150" prop="orderNo" />
           <el-table-column label="日期" width="110" prop="date" />
@@ -221,6 +221,7 @@ onMounted(load)
               <span class="price"><i>¥</i>{{ fen2yuan(row.incomeFen) }}</span>
             </template>
           </el-table-column>
+          <el-table-column label="状态" width="100" prop="settleStatusText" />
         </el-table>
       </PanelCard>
     </div>

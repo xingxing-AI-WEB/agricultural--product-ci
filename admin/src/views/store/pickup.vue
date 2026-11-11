@@ -3,6 +3,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { storeApi, type FarmerStoreItem, type PickupPointItem } from '@/api/store'
 import { PERM } from '@/config/constants'
+import { isValidBusinessHours, isValidPhone } from '@/utils/validation'
 import PanelCard from '@/components/PanelCard.vue'
 import Pager from '@/components/Pager.vue'
 
@@ -13,6 +14,7 @@ const total = ref(0)
 const pageNum = ref(1)
 const pageSize = ref(20)
 const visible = ref(false)
+const hasSavedPhone = ref(false)
 const form = reactive({
   pickupPointId: 0,
   storeId: 0,
@@ -45,6 +47,7 @@ async function loadStores(): Promise<void> {
 }
 
 function openCreate(): void {
+  hasSavedPhone.value = false
   Object.assign(form, {
     pickupPointId: 0,
     storeId: stores.value[0]?.storeId ?? 0,
@@ -64,12 +67,25 @@ function openCreate(): void {
 
 function openEdit(row: PickupPointItem): void {
   Object.assign(form, row, { contactPhone: '' })
+  hasSavedPhone.value = !!row.phoneMasked && row.phoneMasked !== '-'
   visible.value = true
 }
 
 async function save(): Promise<void> {
   if (!form.storeId || !form.name.trim() || !form.address.trim()) {
     ElMessage.warning('店铺、名称和地址必填')
+    return
+  }
+  if (!form.contactPhone.trim() && !hasSavedPhone.value) {
+    ElMessage.warning('请填写履约点联系电话')
+    return
+  }
+  if (form.contactPhone.trim() && !isValidPhone(form.contactPhone)) {
+    ElMessage.warning('联系电话格式不正确，请填写手机号或带区号的座机号')
+    return
+  }
+  if (!isValidBusinessHours(form.businessHours)) {
+    ElMessage.warning('营业时间格式应为 08:00-19:00，可填写多段，如 08:00-12:00,14:00-19:00')
     return
   }
   const payload: Record<string, unknown> = { ...form }
@@ -132,7 +148,12 @@ onMounted(async () => {
         </el-radio-group>
       </el-form-item>
       <el-form-item label="联系人"><el-input v-model="form.contactName" /></el-form-item>
-      <el-form-item label="联系电话"><el-input v-model="form.contactPhone" /></el-form-item>
+      <el-form-item label="联系电话" :required="!hasSavedPhone">
+        <el-input
+          v-model="form.contactPhone"
+          :placeholder="hasSavedPhone ? '留空表示不修改原电话' : '手机号或带区号的座机号'"
+        />
+      </el-form-item>
       <el-form-item label="省市区">
         <div class="region">
           <el-input v-model="form.province" placeholder="省" />
@@ -141,7 +162,10 @@ onMounted(async () => {
         </div>
       </el-form-item>
       <el-form-item label="详细地址"><el-input v-model="form.address" type="textarea" :rows="2" /></el-form-item>
-      <el-form-item label="营业时间"><el-input v-model="form.businessHours" /></el-form-item>
+      <el-form-item label="营业时间" required>
+        <el-input v-model="form.businessHours" placeholder="08:00-19:00" />
+        <div class="form-tip">24 小时制；多段用逗号分隔；支持跨午夜，如 20:00-02:00</div>
+      </el-form-item>
       <el-form-item label="启用状态">
         <el-radio-group v-model="form.status">
           <el-radio value="active">启用</el-radio>
@@ -160,4 +184,5 @@ onMounted(async () => {
 .name { font-weight: 600; }
 .sub { margin-top: 3px; font-size: 12px; color: var(--ink-3); }
 .region { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; }
+.form-tip { margin-top: 4px; font-size: 12px; color: var(--ink-3); }
 </style>

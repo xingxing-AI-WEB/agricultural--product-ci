@@ -3,7 +3,7 @@
  * v0.4 D6/D7 · 资金台账（platform_ledger）
  *
  * 与后端 server/src/routes/admin/finance.js 一一对应：
- *   - 台账列表（biz_type / 期间 / 门店 / 代理 / 订单号 / 方向筛选）
+ *   - 台账列表（biz_type / 期间 / 门店 / 订单号 / 方向筛选）
  *   - 借贷平衡校验（INV-5：Σ(direction × amount) = 末条 balance）
  *   - 业务类型汇总（按 biz_type 聚合入账 / 出账金额）
  *   - CSV 导出（按当前筛选条件全量）
@@ -23,7 +23,8 @@ import {
   LEDGER_BIZ_TYPE_OPTIONS,
   LEDGER_DIRECTION,
 } from '@/config/constants'
-import { fen2yuan } from '@/utils/money'
+import { useUserStore } from '@/store/user'
+import { fen2yuan, formatAmountCompact } from '@/utils/money'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
@@ -37,12 +38,12 @@ const balanceTrendData = ref<LedgerTrendPoint[]>([])
 const pageNum = ref(1)
 const total = ref(0)
 
+const userStore = useUserStore()
 const bizTypeFilter = ref('all')
 const directionFilter = ref('all')
 const dateRange = ref<[string, string] | []>([])
 const orderNoInput = ref('')
 const shopIdInput = ref('')
-const agentIdInput = ref('')
 
 const bizTypeTabs = [
   { key: 'all', name: '全部类型' },
@@ -67,7 +68,6 @@ async function loadList(): Promise<void> {
       direction: directionFilter.value === 'all' ? '' : directionFilter.value,
       orderNo: orderNoInput.value.trim(),
       shopId: shopIdInput.value.trim(),
-      agentId: agentIdInput.value.trim(),
       pageNum: pageNum.value,
       pageSize: 50,
     }
@@ -91,7 +91,6 @@ function resetFilters(): void {
   dateRange.value = []
   orderNoInput.value = ''
   shopIdInput.value = ''
-  agentIdInput.value = ''
   pageNum.value = 1
   loadList()
 }
@@ -116,7 +115,6 @@ async function onExport(): Promise<void> {
       direction: directionFilter.value === 'all' ? '' : directionFilter.value,
       orderNo: orderNoInput.value.trim(),
       shopId: shopIdInput.value.trim(),
-      agentId: agentIdInput.value.trim(),
     }
     if (dateRange.value && dateRange.value.length === 2) {
       params.startDate = dateRange.value[0]
@@ -143,6 +141,8 @@ async function onExport(): Promise<void> {
 }
 
 /* ---------------- 人工冲正 ---------------- */
+const adjusting = ref(false)
+
 async function onAdjust(row: LedgerItem): Promise<void> {
   if (row.bizType === 'adjust') {
     ElMessage.warning('冲正分录不可再次冲正')
@@ -161,9 +161,14 @@ async function onAdjust(row: LedgerItem): Promise<void> {
         inputValidator: (v: string) => (v && v.trim().length >= 4) || '冲正原因至少 4 个字',
       },
     )
-    await financeApi.adjust({ originalId: row.id, reason: value.trim() })
-    ElMessage.success('已冲正，借贷自动平衡')
-    loadList()
+    adjusting.value = true
+    try {
+      await financeApi.adjust({ originalId: row.id, reason: value.trim() })
+      ElMessage.success('已冲正，借贷自动平衡')
+      loadList()
+    } finally {
+      adjusting.value = false
+    }
   } catch (e) {
     if (e !== 'cancel' && e !== 'close') console.warn('adjust failed', e)
   }
@@ -186,15 +191,15 @@ const balanceTrend = computed(() => {
     <!-- KPI -->
     <div class="kpi-row">
       <div class="kpi kpi-total">
-        <div class="kpi-v"><span class="cur"><i>¥</i>{{ fen2yuan(summary?.lastBalanceFen ?? 0) }}</span></div>
+        <div class="kpi-v"><span class="cur">{{ formatAmountCompact(summary?.lastBalanceFen ?? 0) }}</span></div>
         <div class="kpi-k">可提现余额</div>
       </div>
       <div class="kpi kpi-green">
-        <div class="kpi-v"><span class="cur"><i>¥</i>{{ fen2yuan(summary?.totalInFen ?? 0) }}</span></div>
+        <div class="kpi-v"><span class="cur">{{ formatAmountCompact(summary?.totalInFen ?? 0) }}</span></div>
         <div class="kpi-k">累计收款</div>
       </div>
       <div class="kpi kpi-orange">
-        <div class="kpi-v"><span class="cur"><i>¥</i>{{ fen2yuan(summary?.totalOutFen ?? 0) }}</span></div>
+        <div class="kpi-v"><span class="cur">{{ formatAmountCompact(summary?.totalOutFen ?? 0) }}</span></div>
         <div class="kpi-k">累计支出</div>
       </div>
       <div class="kpi kpi-gray">
@@ -240,27 +245,30 @@ const balanceTrend = computed(() => {
       </div>
 
       <div class="toolbar second">
-        <el-input
+        <el-select
           v-model="shopIdInput"
-          placeholder="门店 ID"
+          placeholder="全部门店"
           clearable
-          style="width: 120px"
-          @keyup.enter="loadList"
+          filterable
+          style="width: 220px"
+          @change="loadList"
           @clear="loadList"
-        />
-        <el-input
-          v-model="agentIdInput"
-          placeholder="代理 ID"
-          clearable
-          style="width: 120px"
-          @keyup.enter="loadList"
-          @clear="loadList"
-        />
+        >
+          <el-option
+            v-for="shop in summary?.shopOptions ?? []"
+            :key="shop.shopId"
+            :label="`${shop.shopName}（#${shop.shopId}）`"
+            :value="String(shop.shopId)"
+          />
+        </el-select>
         <el-button type="primary" @click="loadList">查询</el-button>
         <el-button @click="resetFilters">重置</el-button>
-        <el-button v-perm="PERM.LEDGER_EXPORT" :loading="exporting" @click="onExport">导出 CSV</el-button>
+        <el-button v-perm="PERM.LEDGER_EXPORT" :loading="exporting" @click="onExport">导出表格（Excel）</el-button>
         <span class="tip">
           只增表（只 INSERT）；人工冲正写入反向分录，不修改原分录；冲正仅限超级管理员
+          <template v-if="summary?.excludedCount">
+            ；已隐藏历史代理流水 {{ summary.excludedCount }} 笔
+          </template>
         </span>
       </div>
 
@@ -277,11 +285,10 @@ const balanceTrend = computed(() => {
             <span v-else class="text-dim">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="门店 / 代理" min-width="160" show-overflow-tooltip>
+        <el-table-column label="门店" min-width="160" show-overflow-tooltip>
           <template #default="{ row }">
             <span v-if="row.shopName">{{ row.shopName }}</span>
-            <span v-if="row.agentName" class="ml dim">/ {{ row.agentName }}</span>
-            <span v-if="!row.shopName && !row.agentName" class="text-dim">—</span>
+            <span v-else class="text-dim">—</span>
           </template>
         </el-table-column>
         <el-table-column label="钱的变化" min-width="90">
@@ -315,15 +322,21 @@ const balanceTrend = computed(() => {
         <el-table-column label="时间" min-width="160" prop="createTime" />
         <el-table-column label="操作" min-width="100" fixed="right">
           <template #default="{ row }">
-            <el-button
-              v-if="row.bizType !== 'adjust' && !row.reverseOf"
-              v-perm="PERM.LEDGER_ADJUST"
-              link
-              type="danger"
-              @click="onAdjust(row)"
+            <el-tooltip
+              v-if="userStore.isSuperAdmin && row.bizType !== 'adjust' && !row.reverseOf && !row.adjustedBy"
+              content="仅在订单金额错误、退款异常时使用。操作将生成反向流水，原记录保留，不可逆，请谨慎操作！"
+              placement="top"
             >
-              冲正
-            </el-button>
+              <el-button
+                v-perm="PERM.LEDGER_ADJUST"
+                link
+                type="danger"
+                :loading="adjusting"
+                @click="onAdjust(row)"
+              >
+                冲正（撤销原流水）
+              </el-button>
+            </el-tooltip>
             <span v-else class="text-dim">—</span>
           </template>
         </el-table-column>
@@ -339,8 +352,8 @@ const balanceTrend = computed(() => {
       <div class="table-foot">
         <span>当前筛选 {{ summary?.filteredCount ?? 0 }} 条，共 {{ summary?.totalCount ?? 0 }} 条</span>
         <span class="text-dim">
-          筛选区间净额：<span class="price"><i>¥</i>{{ fen2yuan(summary?.filteredNetFen ?? 0) }}</span>
-          （入 {{ fen2yuan(summary?.filteredInFen ?? 0) }} / 出 {{ fen2yuan(summary?.filteredOutFen ?? 0) }}）
+          筛选区间净额：<span class="price">{{ formatAmountCompact(summary?.filteredNetFen ?? 0) }}</span>
+          （入 {{ formatAmountCompact(summary?.filteredInFen ?? 0) }} / 出 {{ formatAmountCompact(summary?.filteredOutFen ?? 0) }}）
         </span>
       </div>
     </PanelCard>
@@ -356,20 +369,20 @@ const balanceTrend = computed(() => {
         <el-table-column label="分录数" min-width="100" prop="count" />
         <el-table-column label="入账金额" min-width="140">
           <template #default="{ row }">
-            <span v-if="row.inFen > 0" class="price in"><i>¥</i>{{ fen2yuan(row.inFen) }}</span>
+            <span v-if="row.inFen > 0" class="price in">{{ formatAmountCompact(row.inFen) }}</span>
             <span v-else class="text-dim">—</span>
           </template>
         </el-table-column>
         <el-table-column label="出账金额" min-width="140">
           <template #default="{ row }">
-            <span v-if="row.outFen > 0" class="price out"><i>¥</i>{{ fen2yuan(row.outFen) }}</span>
+            <span v-if="row.outFen > 0" class="price out">{{ formatAmountCompact(row.outFen) }}</span>
             <span v-else class="text-dim">—</span>
           </template>
         </el-table-column>
         <el-table-column label="净额" min-width="140">
           <template #default="{ row }">
             <span class="price" :class="row.inFen - row.outFen >= 0 ? 'in' : 'out'">
-              {{ row.inFen - row.outFen >= 0 ? '+' : '-' }}<i>¥</i>{{ fen2yuan(Math.abs(row.inFen - row.outFen)) }}
+              {{ row.inFen - row.outFen >= 0 ? '+' : '' }}{{ formatAmountCompact(row.inFen - row.outFen) }}
             </span>
           </template>
         </el-table-column>
@@ -383,7 +396,7 @@ const balanceTrend = computed(() => {
           <div class="trend-label">余额</div>
           <div class="trend-bars">
             <div v-for="point in balanceTrend" :key="point.id" class="bar-wrap">
-              <div class="bar-value">¥{{ fen2yuan(point.balance) }}</div>
+              <div class="bar-value">{{ formatAmountCompact(point.balance) }}</div>
               <div class="bar" :style="{ height: Math.max(4, (point.balance / Math.max(...balanceTrend.map((p) => p.balance), 1)) * 80) + 'px' }" />
               <div class="bar-label">{{ point.time }}</div>
             </div>

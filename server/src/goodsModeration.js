@@ -1,4 +1,4 @@
-const util = require('./util');
+const notify = require('./notify');
 
 const STATUS = {
   OFF: 0,
@@ -50,27 +50,16 @@ function merchantUserIdsOfGoods(d, goods) {
 }
 
 function notifyMerchantOffline(d, goods, reason, suggestion) {
-  if (!d.messages) d.messages = [];
-  let maxId = d.messages.reduce(function (max, row) {
-    return Math.max(max, Number(row.msgId) || 0);
-  }, Number(d.seq && d.seq.message || 0));
   const userIds = merchantUserIdsOfGoods(d, goods);
-  const nowText = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm');
+  const noticeKey = 'goods-offline:' + Number(goods.goodsId || 0) + ':' + String(reason || '').slice(0, 40);
   userIds.forEach(function (userId) {
-    maxId += 1;
-    d.messages.unshift({
-      msgId: maxId,
-      userId: userId,
-      type: 'goods',
-      title: '商品被平台下架',
-      content: '商品「' + goods.name + '」因「' + reason + '」被平台下架。整改建议：' + suggestion,
-      time: nowText,
-      read: false,
-      goodsId: Number(goods.goodsId),
-    });
+    notify.push(
+      d, userId, notify.TYPE.GOODS,
+      '商品被平台下架',
+      '商品「' + goods.name + '」因「' + reason + '」被平台下架。整改建议：' + suggestion,
+      { noticeKey: noticeKey, goodsId: goods.goodsId }
+    );
   });
-  if (!d.seq) d.seq = {};
-  d.seq.message = maxId;
   return userIds;
 }
 

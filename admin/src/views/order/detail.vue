@@ -20,6 +20,7 @@ function statusMeta(status: number) {
 }
 
 const traces = computed(() => detail.value?.expressTraces ?? [])
+const mockPayment = computed(() => detail.value?.paymentMode === 'mock')
 
 async function load(): Promise<void> {
   loading.value = true
@@ -51,11 +52,20 @@ onMounted(load)
           <div class="sub">下单 {{ formatDateTime(detail.createTime) }} · 支付 {{ formatDateTime(detail.payTime) }}</div>
           <div class="sub">
             支付状态 {{ detail.paymentStatusText || '未支付' }}
-            <template v-if="detail.paymentMode"> · {{ detail.paymentMode }}</template>
+            <template v-if="detail.paymentMode"> · {{ mockPayment ? '演示支付' : detail.paymentMode }}</template>
             <template v-if="detail.outTradeNo"> · 商户单号 {{ detail.outTradeNo }}</template>
             <template v-if="detail.transactionId"> · 交易号 {{ detail.transactionId }}</template>
           </div>
         </div>
+        <el-alert
+          v-if="mockPayment"
+          type="warning"
+          :closable="false"
+          show-icon
+          title="演示支付订单，不对应真实资金"
+          description="上线前请切换微信支付并核对商户单号、微信交易号与支付回调，避免演示流水进入结算。"
+          class="payment-alert"
+        />
       </div>
     </PanelCard>
 
@@ -97,7 +107,7 @@ onMounted(load)
         <el-descriptions :column="1" border size="small">
           <el-descriptions-item label="收货方式">
             <el-tag size="small" :type="detail?.fulfillType === 2 ? 'warning' : 'info'" effect="light">
-              {{ detail?.fulfillTypeName || (detail?.fulfillType === 2 ? '全国快递' : detail?.fulfillType === 1 ? '到店自提（历史订单）' : '—') }}
+              {{ detail?.fulfillTypeName || (detail?.fulfillType === 2 ? '快递配送' : detail?.fulfillType === 1 ? '到店自提（历史订单）' : '—') }}
             </el-tag>
           </el-descriptions-item>
           <el-descriptions-item label="销售门店">{{ detail?.shopName || '—' }}</el-descriptions-item>
@@ -160,6 +170,10 @@ onMounted(load)
   margin-top: 6px;
   font-size: 12px;
   color: var(--ink-3);
+}
+
+.payment-alert {
+  margin-top: 12px;
 }
 
 .gname {

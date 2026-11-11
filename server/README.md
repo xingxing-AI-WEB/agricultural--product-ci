@@ -234,7 +234,7 @@ server/
 | `XZ_DATA_DIR` | `server/data` | JSON 驱动的数据目录 |
 | `XZ_JWT_SECRET` | 开发默认值 | **生产必须设置**，否则 token 可被伪造 |
 | `WX_APPID` / `WX_SECRET` | 空 | 两个都配才走真实微信 `code2session`；只配 `WX_APPID` 或都不配 = 演示模式，使用固定 openid `demo_openid_devtools`（不要用一次性 code 推导，否则每次登录都会换人） |
-| `XZ_DEMO_AUTO_SHIP` | `true` | 演示用「支付满 60s 自动发货」。**生产置 `false`**，发货只能由运营端触发 |
+| `XZ_DEMO_AUTO_SHIP` | `true` | 演示用「支付满 60s 自动发货」。**生产置 `false`**，发货只能由所属商家触发，平台运营只做协调 |
 | `XZ_DEMO_AUTO_CERT` | `true` | 演示用「认证提交满 20s 自动过审」。**生产置 `false`**，只能由运营端一级审核 |
 | `XZ_ORDER_TIMEOUT_MS` | 15 分钟 | 待付款超时，自动化测试可调小 |
 | `XZ_STATIC_DIR` | `../admin/dist` | 运营端构建产物目录；不存在则纯 API 模式 |

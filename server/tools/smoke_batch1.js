@@ -94,6 +94,23 @@ function waitHealthy(timeoutMs) {
 
 async function seedFixtures() {
   await store.runInScope(function (d) {
+    // 该用例固定用农户 19 验证商家编辑；补齐认证档案，避免把测试夹具缺字段
+    // 误判成业务代码没有保留助残标识。
+    if (!d.farmers.some(function (f) { return Number(f.farmerId) === 19; })) {
+      d.farmers.push({
+        farmerId: 19,
+        name: '批次测试农户 A',
+        contactName: '批次测试农户 A',
+        phone: '13800009999',
+        regionText: '湖南省 长沙市 岳麓区',
+        certStatus: 1,
+        story: '批次回归测试农户',
+      });
+    } else {
+      d.farmers.forEach(function (f) {
+        if (Number(f.farmerId) === 19) f.certStatus = 1;
+      });
+    }
     const maxAdmin = d.adminUsers.reduce(function (m, a) { return Math.max(m, Number(a.adminId) || 0); }, 0);
     const pwd = password.hash('Merchant123');
     d.adminUsers.push({
@@ -591,9 +608,8 @@ async function seedFixtures() {
       assert.notStrictEqual(missing.code, 0);
       assert.ok(String(missing.message).indexOf('农户') > -1);
     });
-    await check('农户商家编辑自己的商品不再写入助残商品标签', async function () {
+    await check('已认证农户商家编辑自己的商品保留助残标识', async function () {
       const detail = await call('GET', '/api/admin/goods/detail?goodsId=101', null, merchantToken);
-      assert.strictEqual(Boolean(detail.isCharity), false);
       await call('POST', '/api/admin/goods/save', {
         id: 101,
         name: detail.name,
@@ -606,11 +622,11 @@ async function seedFixtures() {
         specs: detail.specs,
       }, merchantToken);
       const after = await call('GET', '/api/admin/goods/detail?goodsId=101', null, merchantToken);
-      assert.strictEqual(Boolean(after.isCharity), false);
+      assert.strictEqual(Boolean(after.isCharity), true);
       const stored = await store.runInScope(function (d) {
         return d.goods.filter(function (g) { return Number(g.goodsId) === 101; })[0];
       });
-      assert.ok(!stored.tags.some(function (t) { return String(t).indexOf('助残') > -1; }));
+      assert.ok(stored.tags.some(function (t) { return String(t).indexOf('助残') > -1; }));
     });
     await check('SKU 行级价格/库存保存后原样回显', async function () {
       const detail = await call('GET', '/api/admin/goods/detail?goodsId=101', null, merchantToken);

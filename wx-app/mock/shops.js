@@ -55,7 +55,7 @@ function buildShopGoods() {
       originPrice: g.origin,
       mainImage: mainImage,
       images: [mainImage, IMG.basket, IMG.honey],
-      tags: ['产地现发', '坏果包赔', '全国快递'],
+      tags: ['产地现发', '坏果包赔', '快递配送'],
       isCharity: 0,
       isHandmade: 0,
       soldCount: g.sold,
@@ -63,8 +63,8 @@ function buildShopGoods() {
       stock: g.stock,
       status: 1,
       sort: 100 - (g.id % 100),
-      services: ['产地现发', '坏果包赔', '全国快递'],
-      desc: shop.name + ' 在售，产地直发全国快递，' + (shop.deliveryEnabled === 0
+      services: ['产地现发', '坏果包赔', '快递配送'],
+      desc: shop.name + ' 在售，产地直发快递配送，' + (shop.deliveryEnabled === 0
         ? '当前快递配送暂停'
         : (Number(shop.freeDeliveryFen) > 0 ? '满 ' + (shop.freeDeliveryFen / 100) + ' 元包邮' : '快递费 ' + (shop.deliveryFeeFen / 100) + ' 元')) + '。',
       shopId: shop.shopId,

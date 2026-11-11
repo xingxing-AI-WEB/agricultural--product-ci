@@ -28,14 +28,20 @@ module.exports = {
       if (canOrder) {
         const todayKey = adminRules.dayKey(Date.now());
         const yestKey = adminRules.dayKey(Date.now() - 86400000);
-        const today = d.orders.filter(function (o) { return adminRules.dayKey(o.createTime) === todayKey; });
-        const yesterday = d.orders.filter(function (o) { return adminRules.dayKey(o.createTime) === yestKey; });
+        const today = d.orders.filter(function (o) {
+          return adminRules.dayKey(o.createTime) === todayKey && Number(o.status) !== 4;
+        });
+        const yesterday = d.orders.filter(function (o) {
+          return adminRules.dayKey(o.createTime) === yestKey && Number(o.status) !== 4;
+        });
+        const todaySales = today.filter(adminRules.isSalesOrder);
+        const yesterdaySales = yesterday.filter(adminRules.isSalesOrder);
         const sum = function (list) { return list.reduce(function (s, o) { return s + o.payAmount; }, 0); };
         const pending = d.orders.filter(function (o) { return o.status === 1; });
         out.todayOrder = today.length;
         out.todayOrderDelta = delta(today.length, yesterday.length);
-        out.todayAmountFen = sum(today);
-        out.todayAmountDelta = delta(sum(today), sum(yesterday));
+        out.todayAmountFen = sum(todaySales);
+        out.todayAmountDelta = delta(sum(todaySales), sum(yesterdaySales));
         out.pendingAccept = pending.length;
         out.pendingAcceptOverdue = pending.filter(adminRules.isAcceptOverdue).length;
       }

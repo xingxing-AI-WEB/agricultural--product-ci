@@ -101,6 +101,7 @@ function fakeCtx(d, userId) {
 function makeDb() {
   return {
     distributors: [],
+    orders: [],
     commissionRecords: [],
     settlementSnapshots: [],
     seq: { commission: 0 },
@@ -342,7 +343,9 @@ async function adminLogin() {
     const dE = makeDb();
     dE.distributors.push(mkDist(1, 'AAAAAA'));
     dE.settlementSnapshots.push(mkSnap('XZE1', { amountFen: 20000, poolFen: 4000, settleDays: 3 }));
-    const recE = distribute.createCommissionOnDone(fakeCtx(dE, 1), mkOrder('XZE1', 2, 1, 20000, 0))[0];
+    const orderE = mkOrder('XZE1', 2, 1, 20000, 0);
+    dE.orders.push(orderE);
+    const recE = distribute.createCommissionOnDone(fakeCtx(dE, 1), orderE)[0];
     assert.ok(recE.freezeUntil - Date.now() < 3.1 * 86400000, 'T+3 快照应只冻 3 天');
     assert.strictEqual(distribute.sweepFreeze(fakeCtx(dE, 1)), 0, '未到期不应转可提现');
     assert.strictEqual(recE.status, E.commissionStatus.FROZEN);
@@ -371,14 +374,16 @@ async function adminLogin() {
     assert.strictEqual(sumE2.withdrawableFen, 0, '失效后不再计入可提现');
     ok('退款后佣金置失效（失效 ¥' + sumE2.invalidText + '，可提现归零）');
 
-    // 已结算的不被冲正
+    // 已结算佣金也必须冲回：否则退款后爱心值永久留在用户账上
     const dF = makeDb();
     dF.commissionRecords.push({
       id: 1, orderNo: 'XZF1', fromUserId: 2, toUserId: 1, commissionType: 1, baseFen: 2000,
       rate: 0.2, amountFen: 2000, status: E.commissionStatus.SETTLED, freezeUntil: 0,
     });
-    assert.strictEqual(distribute.invalidateByOrder(fakeCtx(dF, 1), 'XZF1'), 0, '已结算佣金不应被退款冲正');
-    ok('已结算佣金不被退款冲正（留给将来结算冲正流程）');
+    assert.strictEqual(distribute.invalidateByOrder(fakeCtx(dF, 1), 'XZF1'), 1, '已结算佣金退款时应置失效');
+    assert.strictEqual(dF.commissionRecords[0].status, E.commissionStatus.INVALID);
+    assert.strictEqual(dF.commissionRecords[0].reversalRequired, true, '应标记待冲回，供离线对账');
+    ok('已结算佣金退款：置失效并标记 reversalRequired');
 
     console.log('========================================================');
     console.log('⑥ 真实 HTTP 链路');
@@ -468,7 +473,18 @@ async function adminLogin() {
       name: '分销测试B', phone: '13800001235',
       region: '湖南省 长沙市 岳麓区', detail: '测试地址 2 号', isDefault: 1,
     }, tokenB);
-    const shop = dump.shops.filter(function (s) { return Number(s.deliveryEnabled) === 1; })[0];
+    const merchantAdmin = dump.adminUsers.filter(function (a) {
+      return (a.roleCodes || []).indexOf('AU') > -1 && Number(a.shopId) > 0;
+    })[0];
+    assert.ok(merchantAdmin, '应有可登录的商家账号');
+    const shop = dump.shops.filter(function (s) {
+      return Number(s.shopId) === Number(merchantAdmin.shopId) && Number(s.deliveryEnabled) === 1;
+    })[0];
+    assert.ok(shop, '商家账号应绑定启用了快递的店铺');
+    const merchantLogin = await call('POST', '/api/admin/auth/login', {
+      account: merchantAdmin.account, password: '123456',
+    });
+    const merchantToken = merchantLogin.token;
     const goods = dump.goods.filter(function (g) {
       return g.shopId === shop.shopId && g.status === 1 && g.skus[0].stock > 0;
     })[0];
@@ -481,7 +497,7 @@ async function adminLogin() {
     // 批次 4：接单即发货（必填快递公司 + 运单号），完成走用户确认收货
     await call('POST', '/api/admin/fulfill/accept', {
       orderNo: created.orderNo, expressCompany: '中通快递', expressNo: 'ZT202611100001',
-    }, adminToken);
+    }, merchantToken);
     await call('POST', '/api/mp/order/confirm', { orderNo: created.orderNo }, tokenB);
     const goodsFen = created.payAmount - created.freightAmount;
     assert.strictEqual(created.freightAmount, 300, '快递费按店铺配置 ¥3（种子，未达包邮门槛）');

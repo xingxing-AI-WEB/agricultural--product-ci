@@ -176,9 +176,9 @@ async function main() {
     ok('新商品在库里唯一（没有串到旧 id）',
       d2.goods.filter(function (g) { return g.goodsId === createdId; }).length === 1);
     ok('新商品自动落在自己店名下', Number(row.shopId) === myShopId, row && row.shopId);
-    ok('农户认证门店的新商品不再写商品级「助残」标签',
-      Number(row.isCharity) === 0 && Number(row.isHandmade) === 0 &&
-        !(row.tags || []).some(function (tag) { return String(tag).indexOf('助残') > -1; }),
+    ok('农户认证门店的新商品保留商品级「助残」标签',
+      Number(row.isCharity) === 1 && Number(row.isHandmade) === 0 &&
+        (row.tags || []).some(function (tag) { return String(tag).indexOf('助残') > -1; }),
       { isCharity: row.isCharity, isHandmade: row.isHandmade, tags: row.tags });
     ok('新商品默认下架，需显式上架', Number(row.status) === 0, row.status);
     ok('新商品 id 落在最大 id 之后', createdId > 110, createdId);

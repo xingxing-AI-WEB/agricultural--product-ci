@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { settlementApi, type SettlementItem } from '@/api/settlement'
+import { fen2yuan } from '@/utils/money'
 import ImageUploader from '@/components/ImageUploader.vue'
 
 const props = defineProps<{
@@ -34,6 +35,23 @@ async function submit(): Promise<void> {
   if (needsVoucher.value && !form.voucherUrl) {
     ElMessage.warning('登记打款时必须上传打款凭证')
     return
+  }
+  /*
+   * 确认应付是资金动作的起点：必须先让运营核对「付给谁、多少钱」。
+   * 门店名和金额都取当前行，不要从表单里再取一次，避免弹窗打开后列表刷新导致对不上。
+   */
+  if (form.status === 1) {
+    const shopName = props.row?.shopName || '该门店'
+    const amount = fen2yuan(props.row?.actualFen ?? 0)
+    try {
+      await ElMessageBox.confirm(
+        `即将向【${shopName}】打款 ¥${amount}，请核对无误`,
+        '确认应付',
+        { confirmButtonText: '确认应付', cancelButtonText: '再核对一下', type: 'warning' },
+      )
+    } catch {
+      return
+    }
   }
   saving.value = true
   try {

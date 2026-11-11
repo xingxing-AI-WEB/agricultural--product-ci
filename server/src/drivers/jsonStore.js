@@ -68,6 +68,8 @@ function migrate(d) {
   if (!d.storyVideoGoods) d.storyVideoGoods = [];
   if (!d.farmerQualifications) d.farmerQualifications = [];
   if (!d.goodsQualificationBindings) d.goodsQualificationBindings = [];
+  // 商品多媒体（《商品详情处理方案》第二阶段）：图片/视频统一轮播
+  if (!d.goodsMedia) d.goodsMedia = [];
   if (!d.farmerStores) d.farmerStores = [];
   if (!d.pickupPoints) d.pickupPoints = [];
   // ---- 内容与荣誉（E 批次，2026-10-28）----

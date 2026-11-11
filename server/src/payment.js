@@ -432,7 +432,8 @@ async function completePayment(ctx, input) {
     });
     require('./sweep').pushMessage(
       d, order.userId, 'order', '订单已取消，退款处理中',
-      '订单 ' + order.orderNo + ' 在取消后收到支付，系统已登记原路退款。'
+      '订单 ' + order.orderNo + ' 在取消后收到支付，系统已登记原路退款。',
+      { noticeKey: 'late-pay:' + order.orderNo }
     );
   } else {
     if (Number(order.status) !== orderState.STATUS.WAIT_PAY) {
@@ -445,6 +446,19 @@ async function completePayment(ctx, input) {
       remark: '支付成功',
     });
     appendPaidSideEffects(ctx, order);
+    // 买家：支付成功确认；商家：新订单待发货（商家工作台未读数读 d.messages）
+    require('./notify').push(
+      d, order.userId, 'order', '支付成功',
+      '订单 ' + order.orderNo + ' 已支付 ¥' + (Number(order.payAmount || 0) / 100).toFixed(2) +
+        '，等待商家发货。',
+      { noticeKey: 'pay-success:' + order.orderNo }
+    );
+    require('./merchantNotify').pushToOrder(
+      d, order, 'order', '新订单待发货',
+      '订单 ' + order.orderNo + ' 买家已支付 ¥' + (Number(order.payAmount || 0) / 100).toFixed(2) +
+        '，请尽快发货。',
+      'pay-merchant:' + order.orderNo
+    );
   }
   recordEvent(d, {
     eventId: input.eventId,
@@ -557,7 +571,8 @@ function approveRefund(ctx, admin, order, options) {
   pushRefundState(row, REFUND_STATUS.APPROVED, opts.auditNote || '运营审核通过');
   require('./sweep').pushMessage(
     ctx.d, order.userId, 'order', '售后审核已通过',
-    '订单 ' + order.orderNo + ' 的售后申请已通过，退款正在处理中。'
+    '订单 ' + order.orderNo + ' 的售后申请已通过，退款正在处理中。',
+    { noticeKey: 'refund-approved:' + (order.refund && order.refund.refundNo || order.orderNo) }
   );
   return row;
 }
@@ -609,7 +624,8 @@ async function completeRefund(ctx, order, input) {
   if (invalidCount) {
     require('./adminRules').pushAdminMessage(
       ctx.d, 'fund', '分销佣金已置失效',
-      '订单 ' + order.orderNo + ' 退款，其 ' + invalidCount + ' 条分销佣金已置失效', '/commission'
+      '订单 ' + order.orderNo + ' 退款，其 ' + invalidCount + ' 条分销佣金已置失效', '/commission',
+      'refund-commission:' + order.orderNo
     );
   }
   const revoke = require('./loveValue').revokeByOrder(ctx.d, order.orderNo);
@@ -617,14 +633,16 @@ async function completeRefund(ctx, order, input) {
     require('./adminRules').pushAdminMessage(
       ctx.d, 'fund', '爱心值已回收',
       '订单 ' + order.orderNo + ' 退款：收回 ' + revoke.count + ' 笔共 ' + revoke.amount + ' 爱心值',
-      '/love-records'
+      '/love-records',
+      'refund-love:' + order.orderNo
     );
   }
   const rev = require('./settlementEngine').reverse(ctx.d, order);
   if (rev.reversed) {
     require('./adminRules').pushAdminMessage(
       ctx.d, 'fund', '结算台账已回冲',
-      '订单 ' + order.orderNo + ' 退款：' + rev.reason, '/settlement-config'
+      '订单 ' + order.orderNo + ' 退款：' + rev.reason, '/settlement-config',
+      'refund-settle:' + order.orderNo
     );
   }
   require('./settlementEngine').ensureRefundOut(ctx.d, order);
@@ -691,7 +709,8 @@ async function completeRefund(ctx, order, input) {
   orderDeduction.refund(ctx.d, order);
   require('./sweep').pushMessage(
     ctx.d, order.userId, 'order', '退款已完成',
-    '订单 ' + order.orderNo + ' 已原路退款 ¥' + (Number(order.refund.amount || 0) / 100).toFixed(2) + '。'
+    '订单 ' + order.orderNo + ' 已原路退款 ¥' + (Number(order.refund.amount || 0) / 100).toFixed(2) + '。',
+    { noticeKey: 'refund-done:' + (order.refund && order.refund.refundNo || order.orderNo) }
   );
   return { refund: refundView(order.refund), idempotent: false };
 }
@@ -720,7 +739,8 @@ function rejectRefund(ctx, admin, order, reason, options) {
   require('./sweep').pushMessage(
     ctx.d, order.userId, 'order', '售后已驳回',
     '订单 ' + order.orderNo + ' 的售后申请未通过' +
-      (order.refund && order.refund.rejectReason ? '：' + order.refund.rejectReason : '。')
+      (order.refund && order.refund.rejectReason ? '：' + order.refund.rejectReason : '。'),
+    { noticeKey: 'refund-rejected:' + (order.refund && order.refund.refundNo || order.orderNo) }
   );
   return order;
 }
@@ -746,7 +766,14 @@ function failRefund(ctx, order, input) {
   });
   require('./sweep').pushMessage(
     ctx.d, order.userId, 'order', '退款失败',
-    '订单 ' + order.orderNo + ' 的渠道退款失败：' + order.refund.failReason + '，请联系客服处理。'
+    '订单 ' + order.orderNo + ' 的渠道退款失败：' + order.refund.failReason + '，请联系客服处理。',
+    { noticeKey: 'refund-failed:' + (order.refund && order.refund.refundNo || order.orderNo) }
+  );
+  require('./adminRules').pushAdminMessage(
+    ctx.d, 'order', '退款失败',
+    '订单 ' + order.orderNo + ' 渠道退款失败：' + order.refund.failReason + '，请人工处理',
+    '/order?status=refund',
+    'refund-fail:' + order.orderNo + ':' + order.refund.refundNo
   );
   return refundView(order.refund);
 }

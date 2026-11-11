@@ -11,7 +11,7 @@
  */
 import { computed, onMounted, ref } from 'vue'
 import { merchantApi, type MerchantCare } from '@/api/merchant'
-import { fen2yuan, formatWan } from '@/utils/money'
+import { fen2yuan, formatAmountCompact } from '@/utils/money'
 import KpiCard from '@/components/KpiCard.vue'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
@@ -114,10 +114,10 @@ function badgeChar(name: string): string {
       />
       <KpiCard
         label="捐赠总额"
-        :value="formatWan(kpi?.totalAmountFen ?? 0)"
+        :value="formatAmountCompact(kpi?.totalAmountFen ?? 0)"
         icon="Money"
         icon-bg="#2E6B4A"
-        :delta-text="`其中归属本店 ¥${fen2yuan(kpi?.farmerAmountFen ?? 0)}`"
+        :delta-text="`其中归属本店 ${formatAmountCompact(kpi?.farmerAmountFen ?? 0)}`"
       />
       <KpiCard
         label="荣誉勋章"

@@ -9,7 +9,7 @@
 import { onMounted, ref } from 'vue'
 import { merchantApi, type MerchantSettlementPage } from '@/api/merchant'
 import { BIZ } from '@/config/constants'
-import { fen2yuan } from '@/utils/money'
+import { fen2yuan, formatAmountCompact } from '@/utils/money'
 import PanelCard from '@/components/PanelCard.vue'
 import Pager from '@/components/Pager.vue'
 
@@ -19,6 +19,7 @@ const pageNum = ref(1)
 const total = ref(0)
 
 const yuan = (fen: number): string => `¥${fen2yuan(fen)}`
+const compact = (fen: number): string => formatAmountCompact(fen)
 
 async function load(): Promise<void> {
   loading.value = true
@@ -37,11 +38,11 @@ onMounted(load)
   <div class="page" v-loading="loading">
     <div class="kpi-row">
       <div class="kpi warn">
-        <div class="kpi-v">{{ yuan(data?.summary.pendingFen ?? 0) }}</div>
+        <div class="kpi-v">{{ compact(data?.summary.pendingFen ?? 0) }}</div>
         <div class="kpi-k">待收货款（{{ data?.summary.pendingCount ?? 0 }} 笔）</div>
       </div>
       <div class="kpi">
-        <div class="kpi-v">{{ yuan(data?.summary.paidFen ?? 0) }}</div>
+        <div class="kpi-v">{{ compact(data?.summary.paidFen ?? 0) }}</div>
         <div class="kpi-k">累计已到账（{{ data?.summary.paidCount ?? 0 }} 笔）</div>
       </div>
     </div>

@@ -37,6 +37,10 @@ if (USE_MYSQL) {
 process.env.XZ_JWT_SECRET = 'exchange-smoke-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
+process.env.WX_APPID = '';
+process.env.WX_SECRET = '';
+process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
+process.env.NODE_ENV = 'test';
 
 const loveValue = require(path.join(__dirname, '..', 'src', 'loveValue.js'));
 const settlementConfig = require(path.join(__dirname, '..', 'src', 'settlementConfig.js'));
@@ -351,7 +355,7 @@ function txOf(d, refNo) {
     const f0 = loveValue.exchangeApply(dFilter, 21, { amountFen: 1000 });
     loveValue.exchangeApply(dFilter, 21, { amountFen: 1000 });
     await loveValue.handleExchange(dFilter, { adminId: 1, name: '超级管理员' },
-      { exchangeNo: f0.exchangeNo, action: 'paid', channelNo: 'WXFILTER001' });
+      { exchangeNo: f0.exchangeNo, action: 'paid', channelNo: 'WXFILTER001', voucherUrl: 'https://example.com/voucher-001.jpg' });
     assert.strictEqual(loveValue.myExchanges(dFilter, 21, { status: 0 }).total, 1, '只看待打款应 1 条');
     assert.strictEqual(loveValue.myExchanges(dFilter, 21, { status: 1 }).total, 1, '只看已打款应 1 条');
     assert.strictEqual(loveValue.myExchanges(dFilter, 21, {}).total, 2, '不筛应 2 条');
@@ -364,7 +368,7 @@ function txOf(d, refNo) {
     const rPaid = loveValue.exchangeApply(dPaid, 21, { amountFen: 1000 });
     const txCountBefore = dPaid.loveTransactions.length;
     const paidOut = await loveValue.handleExchange(dPaid, { adminId: 1, name: '超级管理员' },
-      { exchangeNo: rPaid.exchangeNo, action: 'paid', channelNo: 'WX202610270001' });
+      { exchangeNo: rPaid.exchangeNo, action: 'paid', channelNo: 'WX202610270001', voucherUrl: 'https://example.com/voucher-002.jpg' });
     assert.strictEqual(paidOut.status, 1);
     assert.strictEqual(paidOut.statusText, '已打款');
     assert.strictEqual(paidOut.channelNo, 'WX202610270001', '应留通道单号便于对账');
@@ -423,9 +427,15 @@ function txOf(d, refNo) {
       d.loveTransactions = [];
       d.loveExchanges = [];
       d.loveAccounts = [];
+      // 佣金只认「订单已完成」：补一笔终态订单，否则新口径会正确地跳过入账
+      d.orders.unshift({
+        orderNo: 'XZEXH1', userId: uid + 1, shopId: 9, status: 3,
+        inviterUserId: uid, payAmount: 5000, freightAmount: 0,
+        createTime: Date.now(), items: [],
+      });
       d.commissionRecords.unshift({
         id: 9101, orderNo: 'XZEXH1', fromUserId: uid + 1, toUserId: uid,
-        commissionType: 'dist', distLevel: 1, shareRole: 'self',
+        commissionType: 1, distLevel: 1, shareRole: 'self',
         shopId: 9, baseFen: 5000, rate: 0.8, amountFen: 4000,
         status: 1, freezeUntil: Date.now() - 1000,
         settleId: '', createTime: '2026-10-01 10:00:00', settleNo: '',
@@ -485,10 +495,55 @@ function txOf(d, refNo) {
     ok('权限分离：运营专员有 fund:love:view 但无 fund:love:exchange，打款被 40302 拦下');
 
     const paid = await call('POST', '/api/admin/love/exchanges/handle',
-      { exchangeNo: ex.exchangeNo, action: 'paid', channelNo: 'WX202610270099' }, superToken);
+      { exchangeNo: ex.exchangeNo, action: 'paid', channelNo: 'WX202610270099', voucherUrl: 'https://example.com/voucher-003.jpg' }, superToken);
     assert.strictEqual(paid.status, 1);
     assert.strictEqual(paid.channelNo, 'WX202610270099');
-    ok('超级管理员打款：状态落「已打款」，通道单号 WX202610270099');
+    assert.strictEqual(paid.voucherUrl, 'https://example.com/voucher-003.jpg', '打款凭证应随单落库');
+    ok('超级管理员打款：状态落「已打款」，通道单号与凭证已留痕');
+
+    // 对账：打款必须在平台资金台账写一条现金出账，否则台账余额与银行流水对不上
+    const ledger = await call('GET', '/api/admin/finance/ledger', null, superToken, {
+      bizType: 'love_exchange_out', pageNum: 1, pageSize: 10,
+    });
+    assert.strictEqual(ledger.total, 1, '确认打款应写一条 love_exchange_out（不多不少）');
+    assert.strictEqual(ledger.list[0].direction, -1, '换零钱打款是平台现金流出');
+    assert.strictEqual(ledger.list[0].amountFen, 1000, '出账金额应等于兑换单兑现金额');
+    assert.strictEqual(ledger.list[0].orderNo, ex.exchangeNo, '出账行应能回溯到兑换单号');
+    ok('平台资金台账：换零钱打款写入现金出账 ¥10.00，可回溯兑换单号');
+
+    // 打款完成必须给用户一条站内信，不能只有「申请已提交」
+    const fundMsgs = await call('GET', '/api/mp/message/list', null, mpToken, { type: 'fund' });
+    const paidMsg = fundMsgs.list.filter(function (m) { return m.title === '换零钱已到账'; })[0];
+    assert.ok(paidMsg, '打款完成后应收到「换零钱已到账」消息');
+    assert.ok(paidMsg.content.indexOf(ex.exchangeNo) > -1, '消息正文应带兑换单号');
+    ok('打款完成通知：用户消息中心出现「换零钱已到账」');
+
+    // 重复打款被状态机拦截，通知不能叠加
+    const paidAgain = await api('POST', '/api/admin/love/exchanges/handle', {
+      exchangeNo: ex.exchangeNo, action: 'paid', channelNo: 'WX-DUP',
+      voucherUrl: 'https://example.com/voucher-dup.jpg',
+    }, superToken);
+    assert.strictEqual(paidAgain.code, 40077, '重复打款应 40077');
+    const fundMsgs2 = await call('GET', '/api/mp/message/list', null, mpToken, { type: 'fund' });
+    assert.strictEqual(
+      fundMsgs2.list.filter(function (m) { return m.title === '换零钱已到账'; }).length,
+      1,
+      '重复打款不得重复发送到账通知'
+    );
+    ok('通知幂等：重复打款被拦截，到账消息仍只有 1 条');
+
+    // 提交幂等：同一 requestId 连发两次只生成一张兑换单
+    const e1 = await call('POST', '/api/mp/love/exchange', { amountFen: 1000, requestId: 'idem-exchange-1' }, mpToken);
+    const e2 = await call('POST', '/api/mp/love/exchange', { amountFen: 1000, requestId: 'idem-exchange-1' }, mpToken);
+    assert.strictEqual(e2.exchangeNo, e1.exchangeNo, '同 requestId 应返回同一张兑换单');
+    assert.strictEqual(e2.idempotent, true, '第二次请求应标记幂等');
+    const exList = await call('GET', '/api/mp/love/exchanges', null, mpToken, { pageNum: 1, pageSize: 20 });
+    assert.strictEqual(
+      exList.list.filter(function (x) { return x.exchangeNo === e1.exchangeNo; }).length,
+      1,
+      '同 requestId 不应生成第二张兑换单'
+    );
+    ok('提交幂等：同 requestId 连发两次只生成一张兑换单');
 
     const unauth = await api('POST', '/api/mp/love/exchange', { amountFen: 1000 });
     assert.strictEqual(unauth.code, 40101, '未登录应被拦');

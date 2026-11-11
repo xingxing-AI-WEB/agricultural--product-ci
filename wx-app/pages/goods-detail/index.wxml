@@ -56,27 +56,62 @@
     <view class="d-nav-space" style="height:{{navTotalHeight}}px"></view>
     <view class="d-hero-wrap">
       <view class="d-hero-tape"></view>
-      <video
-        wx:if="{{videoUrl}}"
-        class="d-hero-video"
-        src="{{videoUrl}}"
-        poster="{{videoPoster}}"
-        controls="{{true}}"
-        object-fit="cover"
-      ></video>
+      <!-- 统一媒体轮播：视频与图片同尺寸混播（方案第一阶段），顺序由服务端 media 决定 -->
       <swiper
         class="d-hero"
-        circular="{{images.length > 1}}"
+        circular="{{media.length > 1}}"
         autoplay="{{false}}"
-        bindchange="onImageChange"
+        bindchange="onMediaChange"
+        bindtouchstart="onMediaTouchStart"
+        bindtouchmove="onMediaTouchMove"
       >
-        <swiper-item wx:for="{{images}}" wx:key="*this">
-          <image class="d-hero-pic" src="{{item}}" mode="aspectFill" lazy-load="{{true}}" binderror="onImageError" data-index="{{index}}" />
-          <!-- 主图加载失败兜底：浅灰底 + 提示文案（口径同首页 story-img-empty） -->
-          <view wx:if="{{imageErrors[index]}}" class="d-hero-empty">图片没显示出来</view>
+        <swiper-item wx:for="{{media}}" wx:key="key">
+          <!-- 视频项：不用原生 controls（与 Swiper 手势冲突），控制层自绘 -->
+          <block wx:if="{{item.type === 'video'}}">
+            <view class="d-hero-vbox">
+              <video
+                id="productVideo"
+                class="d-hero-video"
+                src="{{item.url}}"
+                poster="{{item.posterUrl}}"
+                controls="{{false}}"
+                show-center-play-btn="{{false}}"
+                show-play-btn="{{false}}"
+                enable-progress-gesture="{{false}}"
+                autoplay="{{mediaIndex === index && !userPaused}}"
+                muted="{{videoMuted}}"
+                object-fit="cover"
+                bindplay="onVideoPlay"
+                bindpause="onVideoPause"
+                bindended="onVideoEnded"
+                bindwaiting="onVideoWaiting"
+                binderror="onVideoError"
+              ></video>
+              <!-- 控制层：基础库同层渲染下 view 可覆盖 video；手势层只拦截空白区，不压按钮 -->
+              <block wx:if="{{mediaIndex === index}}">
+                <view class="d-hero-gesture" bindtap="onVideoToggle"></view>
+                <view wx:if="{{!videoPlaying && !videoError}}" class="d-hero-play" bindtap="onVideoToggle">
+                  <view class="d-hero-play-tri"></view>
+                </view>
+                <view class="d-hero-mute" catchtap="onMuteToggle">{{videoMuted ? '静音' : '开启声音'}}</view>
+                <view class="d-hero-vtag">视频</view>
+                <view wx:if="{{videoError}}" class="d-hero-verr">
+                  <text>视频暂时无法播放</text>
+                  <view class="d-hero-verr-btn" catchtap="onVideoRetry">重试</view>
+                </view>
+              </block>
+              <view wx:if="{{videoWaiting && !videoError && mediaIndex === index}}" class="d-hero-vload">加载中…</view>
+            </view>
+          </block>
+          <!-- 图片项 -->
+          <block wx:else>
+            <image class="d-hero-pic" src="{{item.url}}" mode="aspectFill" lazy-load="{{true}}" binderror="onImageError" data-index="{{index}}" />
+            <!-- 图片加载失败兜底：浅灰底 + 提示文案（口径同首页 story-img-empty） -->
+            <view wx:if="{{imageErrors[index]}}" class="d-hero-empty">图片没显示出来</view>
+          </block>
         </swiper-item>
       </swiper>
-      <view wx:if="{{images.length > 1}}" class="d-hero-idx">{{imageIndex + 1}}/{{images.length}}</view>
+      <view wx:if="{{media.length > 1}}" class="d-hero-idx">{{mediaIndex + 1}}/{{media.length}}<text wx:if="{{media[mediaIndex].type === 'video'}}"> · 视频</text></view>
     </view>
 
     <view class="d-main">

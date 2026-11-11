@@ -36,6 +36,10 @@ if (USE_MYSQL) {
 process.env.XZ_JWT_SECRET = 'love-smoke-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
+process.env.WX_APPID = '';
+process.env.WX_SECRET = '';
+process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
+process.env.NODE_ENV = 'test';
 
 const loveValue = require(path.join(__dirname, '..', 'src', 'loveValue.js'));
 const E = require(path.join(__dirname, '..', 'src', 'config.js')).BIZ.enums;
@@ -185,6 +189,7 @@ function mkOrder(no, userId, receiveDaysAgo) {
 
     console.log('② 佣金冻结期满计入');
     const d1 = makeDb();
+    d1.orders.push(mkOrder('XZLV01', 7, 1));
     d1.commissionRecords.push(mkCommission('XZLV01', 7, 1600));
     d1.settlementSnapshots.push(mkSnap('XZLV01', 7, { loveRate: 10 }));
     let r1 = loveValue.runDue(d1, Date.now());
@@ -203,12 +208,14 @@ function mkOrder(no, userId, receiveDaysAgo) {
 
     console.log('③ 未到期 / 已失效');
     const d2 = makeDb();
+    d2.orders.push(mkOrder('XZLV02', 8, 0));
     d2.commissionRecords.push(mkCommission('XZLV02', 8, 1600, { freezeUntil: Date.now() + DAY }));
     loveValue.runDue(d2, Date.now());
     assert.strictEqual(loveValue.findAccount(d2, 8), null, '未到解冻点不应建账户');
     ok('冻结期未满：不产生爱心值（与佣金同步解冻）');
 
     const d3 = makeDb();
+    d3.orders.push(mkOrder('XZLV03', 9, 1));
     d3.commissionRecords.push(mkCommission('XZLV03', 9, 1600, { status: E.commissionStatus.INVALID }));
     loveValue.runDue(d3, Date.now());
     assert.strictEqual(loveValue.findAccount(d3, 9), null, '失效佣金不应产生爱心值');
@@ -216,6 +223,7 @@ function mkOrder(no, userId, receiveDaysAgo) {
 
     console.log('④ 上级推荐奖励来源');
     const d4 = makeDb();
+    d4.orders.push(mkOrder('XZLV04', 11, 1));
     d4.commissionRecords.push(mkCommission('XZLV04', 10, 400, { shareRole: 'upline' }));
     d4.settlementSnapshots.push(mkSnap('XZLV04', 11, {}));
     loveValue.runDue(d4, Date.now());
@@ -349,6 +357,7 @@ function mkOrder(no, userId, receiveDaysAgo) {
 
     // 已解冻入账 → 退款 → 原路收回
     const d9 = makeDb();
+    d9.orders.push(mkOrder('XZLV09', 16, 1));
     d9.commissionRecords.push(mkCommission('XZLV09', 16, 1600));
     loveValue.runDue(d9, Date.now());
     assert.strictEqual(loveValue.findAccount(d9, 16).balance, 160, '前置：应先入账 160');
@@ -389,6 +398,7 @@ function mkOrder(no, userId, receiveDaysAgo) {
 
     // 未解冻就退款：没有流水可回收（佣金失效即永不产生）
     const d10 = makeDb();
+    d10.orders.push(mkOrder('XZLV10', 17, 0));
     d10.commissionRecords.push(mkCommission('XZLV10', 17, 1600, { freezeUntil: Date.now() + DAY }));
     const rv10 = loveValue.revokeByOrder(d10, 'XZLV10');
     assert.strictEqual(rv10.count, 0, '未解冻的单没有流水，不应回收');
@@ -408,6 +418,7 @@ function mkOrder(no, userId, receiveDaysAgo) {
 
     // 负余额要当异常报出来（扣成负数说明流水有问题，不能默默放过）
     const d12 = makeDb();
+    d12.orders.push(mkOrder('XZLV12', 19, 1));
     d12.commissionRecords.push(mkCommission('XZLV12', 19, 1600));
     loveValue.runDue(d12, Date.now());
     loveValue.findAccount(d12, 19).balance -= 200; // 模拟「先花后撤」
@@ -450,6 +461,11 @@ function mkOrder(no, userId, receiveDaysAgo) {
     await store.runInScope(function (d) {
       // 清掉种子里的演示佣金，保证本次断言只反映注入的两条
       d.commissionRecords = [];
+      // 新口径只给「已完成」订单入账，补一笔终态订单
+      d.orders.push({
+        orderNo: 'XZLVH1', userId: uid, shopId: 9, status: E.orderStatus.DONE,
+        payAmount: 5000, freightAmount: 0, receiveTime: Date.now(), createTime: Date.now(), items: [],
+      });
       d.commissionRecords.unshift({
         id: 9001, orderNo: 'XZLVH1', fromUserId: uid + 1, toUserId: uid,
         commissionType: E.commissionType.DIST, distLevel: 1, shareRole: 'self',

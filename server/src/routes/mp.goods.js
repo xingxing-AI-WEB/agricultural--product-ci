@@ -3,6 +3,7 @@
 const rules = require('../rules');
 const distribute = require('../distribute');
 const merchantOwnership = require('../merchantOwnership');
+const goodsMedia = require('../goodsMedia');
 const { bizError } = require('../http');
 
 /**
@@ -134,6 +135,15 @@ module.exports = {
         goodsType: Number(g.goodsType || 1),
         videoUrl: g.videoUrl || '',
         videoPoster: g.videoPoster || '',
+        /*
+         * 商品媒体列表（《商品详情处理方案》第二/一阶段）：
+         * 优先取 goods_media（运营端统一媒体区维护，支持拖拽排序与转码状态），
+         * 只下发 ready 的视频；没有媒体行的老商品按「视频第一 + 主图副图」推导，
+         * 与第一阶段客户端口径完全一致。
+         * 旧字段 images / videoUrl / videoPoster 原样保留：列表卡片、分享卡片、
+         * 购物车批量接口与旧客户端继续走老口径，互不影响。
+         */
+        media: goodsMedia.published(ctx.d, g),
         skus: g.skus.map(function (s) {
           return { skuId: s.skuId, spec: s.specName, price: s.price, stock: s.stock };
         }),

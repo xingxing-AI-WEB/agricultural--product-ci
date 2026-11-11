@@ -173,19 +173,23 @@ function settle(d, snap, order, ts) {
       createTime: ts,
     });
   }
-  appendLedger(d, {
-    bizType: 'shop_settle', orderNo: snap.orderNo, shopId: snap.shopId,
-    direction: -1, amountFen: supplierFen,
-    remark: '结算供货方「' + shopName + '」供货方科目 ¥' + (supplierFen / 100).toFixed(2),
-    createTime: ts,
-  });
-  appendLedger(d, {
-    bizType: 'platform_fee', orderNo: snap.orderNo, shopId: snap.shopId,
-    direction: -1, amountFen: platformFen,
-    remark: '平台技术服务费 ¥' + (platformFen / 100).toFixed(2) +
-      (promoterFen > 0 ? '（推广员科目 ¥' + (promoterFen / 100).toFixed(2) + ' 转爱心值，不参与现金分账）' : ''),
-    createTime: ts,
-  });
+  if (!hasLedger(d, snap.orderNo, 'shop_settle')) {
+    appendLedger(d, {
+      bizType: 'shop_settle', orderNo: snap.orderNo, shopId: snap.shopId,
+      direction: -1, amountFen: supplierFen,
+      remark: '结算供货方「' + shopName + '」供货方科目 ¥' + (supplierFen / 100).toFixed(2),
+      createTime: ts,
+    });
+  }
+  if (!hasLedger(d, snap.orderNo, 'platform_fee')) {
+    appendLedger(d, {
+      bizType: 'platform_fee', orderNo: snap.orderNo, shopId: snap.shopId,
+      direction: -1, amountFen: platformFen,
+      remark: '平台技术服务费 ¥' + (platformFen / 100).toFixed(2) +
+        (promoterFen > 0 ? '（推广员科目 ¥' + (promoterFen / 100).toFixed(2) + ' 转爱心值，不参与现金分账）' : ''),
+      createTime: ts,
+    });
+  }
 
   // 商家结算台账：一单一行的供货方应收（pending：只记账不打款）
   const settlementNo = 'MS' + snap.orderNo;
@@ -241,6 +245,7 @@ function settle(d, snap, order, ts) {
   snap.settleTime = ts;
   snap.updateTime = ts;
   snap.holdReason = '';
+  snap.version = Number(snap.version || 0) + 1;
   return snap;
 }
 
@@ -261,6 +266,7 @@ function reverse(d, order) {
     snap.status = STATUS.REVERSED;
     snap.updateTime = ts;
     snap.holdReason = '';
+    snap.version = Number(snap.version || 0) + 1;
     return { reversed: true, cash: false, reason: '未分账，直接作废' };
   }
 
@@ -318,6 +324,15 @@ function reverse(d, order) {
       createTime: ts,
     });
   }
+  const freightId = findId('freight_settle');
+  if (freightId) {
+    appendLedger(d, {
+      bizType: 'freight_settle', orderNo: snap.orderNo, shopId: snap.shopId,
+      direction: 1, amountFen: Number(snap.freightFen || 0), reverseOf: freightId,
+      remark: '退款回冲：运费结算冲正 ¥' + (Number(snap.freightFen || 0) / 100).toFixed(2),
+      createTime: ts,
+    });
+  }
 
   // 商家结算台账冲正行（台账只增不删，用负数行表达回冲）
   const revNo = 'MSR' + snap.orderNo;
@@ -361,8 +376,38 @@ function reverse(d, order) {
     });
   }
 
+  /*
+   * 原结算单作废（未打款时）。
+   *
+   * 只写 MSR 负数行还不够：原 MS 行仍是「已确认」，运营列表还会给出
+   * 「登记打款」按钮，退款后仍能点，等于退款 + 打款双出。
+   * 这里把 status 0/1 的原单置为 4「已回冲」；已打款（2/3）不改历史状态，
+   * 由 MSR 负数行承担回冲，后续如需追偿另行生成欠款。
+   */
+  const originalNo = 'MS' + snap.orderNo;
+  const original = merchantsOf(d).filter(function (m) {
+    return String(m.settlementNo) === originalNo;
+  })[0];
+  if (original) {
+    // 无论是否已打款都推进版本：正在“登记打款”的并发请求会因 CAS 冲突而失败
+    original.version = Number(original.version || 0) + 1;
+  }
+  if (original && Number(original.status) < 2) {
+    original.status = 4;
+    original.remark = '订单退款，原结算单作废（对应回冲行 ' + revNo + '）';
+    if (!Array.isArray(original.stateHistory)) original.stateHistory = [];
+    original.stateHistory.push({
+      status: 4,
+      time: ts,
+      operatorId: 0,
+      operatorName: 'SYSTEM',
+      note: '退款完成，原结算单自动作废',
+    });
+  }
+
   snap.status = STATUS.REVERSED;
   snap.updateTime = ts;
+  snap.version = Number(snap.version || 0) + 1;
   return { reversed: true, cash: true, reason: '已分账，按快照回冲' };
 }
 
@@ -464,7 +509,7 @@ function merchantView(m) {
     sourceType: m.sourceType || (String(m.settlementNo || '').indexOf('MSR') === 0
       ? 'refund_reverse' : 'income'),
     status: m.status,
-    statusText: ['待确认', '已确认', '已打款', '已结清'][Number(m.status)] || '',
+    statusText: ['待确认', '已确认', '已打款', '已结清', '已回冲'][Number(m.status)] || '',
     orderNo: m.orderNo || '',
     reverseOf: m.reverseOf || '',
     confirmOperatorId: Number(m.confirmOperatorId || 0),
@@ -494,7 +539,9 @@ function listMerchantSettlements(d, q) {
   list.sort(function (a, b) { return String(b.createTime).localeCompare(String(a.createTime)); });
   const page = rules.paginate(list, q && q.pageNum, q && q.pageSize);
   page.list = page.list.map(merchantView);
-  page.totalActualFen = list.reduce(function (s, m) { return s + Number(m.actualFen || 0); }, 0);
+  // 已回冲的原单（status=4）不再计入应收；回冲负数行仍计入，净额才是当前应收
+  page.totalActualFen = list.filter(function (m) { return Number(m.status) !== 4; })
+    .reduce(function (s, m) { return s + Number(m.actualFen || 0); }, 0);
   return page;
 }
 

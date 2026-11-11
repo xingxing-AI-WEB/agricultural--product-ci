@@ -185,7 +185,7 @@ export const DEBT_STATUS: Record<number, { text: string; tone: Tone }> = {
  */
 export const FULFILL_TYPE_LABEL: Record<number, string> = {
   1: '到店自提（历史订单）',
-  2: '全国快递',
+  2: '快递配送',
 }
 
 /* ---------------- v0.4 M4 一级分销（口径与后端 config.js 一致） ---------------- */
@@ -203,7 +203,7 @@ export const COMMISSION_STATUS: Record<number, { text: string; tone: Tone }> = {
 /** 佣金类型 */
 export const COMMISSION_TYPE: Record<number, string> = {
   1: '分销佣金',
-  2: '区域代理佣金',
+  // 2 区域代理佣金已下线：历史数据由后端硬过滤，不再展示
   3: '发货补贴',
   4: '入驻奖励',
   5: '拉新奖励',
@@ -289,30 +289,6 @@ export const SHOP_TYPE_OPTIONS = [
   { key: '4', name: '直供服务点' },
 ]
 
-/* ---------------- v0.4 D5/D7 代理管理 ---------------- */
-
-/** 区域代理状态（与后端 config.js BIZ.enums.agentStatus 同源） */
-export const AGENT_STATUS: Record<number, { text: string; tone: Tone }> = {
-  0: { text: '待审核', tone: 'o' },
-  1: { text: '正常', tone: 'g' },
-  2: { text: '停用', tone: 'n' },
-  3: { text: '已解约', tone: 'r' },
-}
-
-/** 区域粒度（agentLevel 非代理层级，仅区域粒度） */
-export const AGENT_LEVEL: Record<number, string> = {
-  1: '城市',
-  2: '区县',
-  3: '街道',
-}
-
-/** 区域粒度选项（用于筛选与表单） */
-export const AGENT_LEVEL_OPTIONS = [
-  { key: '1', name: '城市' },
-  { key: '2', name: '区县' },
-  { key: '3', name: '街道' },
-]
-
 /* ---------------- v0.4 D6/D7 资金台账 ---------------- */
 
 /** 台账业务类型文案（与后端 config.js BIZ.enums.ledgerBizType 同源；withdraw 为历史枚举位，单轨下不再产生新记录） */
@@ -321,8 +297,9 @@ export const LEDGER_BIZ_TYPE: Record<string, string> = {
   refund_out: '退款',
   platform_fee: '平台服务费',
   dist_commission: '分享成交奖励',
-  agent_bonus: '区域推广奖励',
   shop_settle: '店铺结算',
+  freight_settle: '运费结算',
+  love_exchange_out: '爱心值换零钱',
   withdraw: '历史提现',
   adjust: '账目更正',
 }
@@ -333,8 +310,9 @@ export const LEDGER_BIZ_TYPE_OPTIONS = [
   { key: 'refund_out', name: '退款' },
   { key: 'platform_fee', name: '平台服务费' },
   { key: 'dist_commission', name: '分享成交奖励' },
-  { key: 'agent_bonus', name: '区域推广奖励' },
   { key: 'shop_settle', name: '店铺结算' },
+  { key: 'freight_settle', name: '运费结算' },
+  { key: 'love_exchange_out', name: '爱心值换零钱' },
   { key: 'withdraw', name: '历史提现' },
   { key: 'adjust', name: '账目更正' },
 ]
@@ -350,6 +328,9 @@ export const MESSAGE_TYPES = [
   { key: 'cert', name: '认证' },
   { key: 'order', name: '订单' },
   { key: 'fund', name: '资金' },
+  { key: 'goods', name: '商品' },
+  { key: 'lead', name: '线索' },
+  { key: 'content', name: '内容' },
 ]
 
 /** 退款原因（与用户端一致） */
@@ -435,10 +416,6 @@ export const PERM = {
   /* ---------------- F 批次：公益时长审核 ---------------- */
   FUND_DURATION_VIEW: 'fund:duration:view',
   FUND_DURATION_EDIT: 'fund:duration:edit',
-  /* ---------------- v0.4 D5/D7 代理管理 ---------------- */
-  AGENT_VIEW: 'agent:agent:view',
-  AGENT_SAVE: 'agent:agent:save',
-  AGENT_AUDIT: 'agent:agent:audit',
   /* ---------------- v0.4 D6/D7 资金台账 ---------------- */
   LEDGER_VIEW: 'finance:ledger:view',
   LEDGER_EXPORT: 'finance:ledger:export',

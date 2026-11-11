@@ -28,6 +28,20 @@ Page({
     images: [],
     videoUrl: '',
     videoPoster: '',
+    /*
+     * 统一媒体列表（《商品详情处理方案》第一阶段）：视频与图片合并进同一个 Swiper，
+     * 服务端 media 决定顺序（视频默认第一）。images / videoUrl / videoPoster 保留：
+     * 分享卡片仍用 images[0]，视频 URL 保留供老逻辑兜底。
+     */
+    media: [],
+    mediaIndex: 0,
+    /** 视频默认静音自动播放（微信环境带声自动播放体验差且易触发平台限制）；用户切换后本页保持选择 */
+    videoMuted: true,
+    videoPlaying: false,
+    videoWaiting: false,
+    videoError: false,
+    /** 用户主动暂停过：切图再回到视频不强制重新播放，直到用户再点播放 */
+    userPaused: false,
     imageIndex: 0,
     /** 每张主图的加载失败标记（binderror 兜底展示占位） */
     imageErrors: [],
@@ -75,7 +89,13 @@ Page({
   onShow: function () {
   },
 
+  onHide: function () {
+    // 进后台/跳其他页强制暂停，不能回后台还在出声
+    this.pauseVideo(false);
+  },
+
   onUnload: function () {
+    this.pauseVideo(false);
     track.flushOnUnload();
   },
 
@@ -112,6 +132,27 @@ Page({
         // 商品级售罄以服务端为准（= 全部 SKU 无货）；当前规格缺货单独标记
         const goodsSoldOut = !!d.soldOut;
         const skuSoldOut = sku.stock <= 0;
+        const absVideo = function (u) {
+          if (!u) return '';
+          return /^https?:\/\//.test(u) ? u : config.baseUrl + u;
+        };
+        // 统一媒体列表：优先服务端 media（顺序由服务端定）；老接口没下发时按「视频第一」兜底拼装
+        const media = (function () {
+          const raw = d.media && d.media.length
+            ? d.media
+            : (d.videoUrl
+                ? [{ type: 'video', url: d.videoUrl, posterUrl: d.videoPoster || d.images[0] || '' }]
+                : []).concat((d.images || []).map(function (u) { return { type: 'image', url: u }; }));
+          return raw.map(function (m, i) {
+            return {
+              key: m.type === 'video' ? 'video' : 'img' + i,
+              type: m.type,
+              // 图片沿用现有口径原样透传（种子图为包内路径）；视频/封面需补 baseUrl 才能真机加载
+              url: m.type === 'video' ? absVideo(m.url) : m.url,
+              posterUrl: m.type === 'video' ? absVideo(m.posterUrl) : '',
+            };
+          });
+        })();
         self.setData({
           loading: false,
           notFound: false,
@@ -119,14 +160,15 @@ Page({
           offline: false,
           images: d.images || [],
           // 商品视频：服务端下发相对路径，video 组件需要完整 URL
-          videoUrl: (function (u) {
-            if (!u) return '';
-            return /^https?:\/\//.test(u) ? u : config.baseUrl + u;
-          })(d.videoUrl),
-          videoPoster: (function (u) {
-            if (!u) return '';
-            return /^https?:\/\//.test(u) ? u : config.baseUrl + u;
-          })(d.videoPoster),
+          videoUrl: absVideo(d.videoUrl),
+          videoPoster: absVideo(d.videoPoster),
+          media: media,
+          mediaIndex: 0,
+          videoMuted: true,
+          videoPlaying: false,
+          videoWaiting: false,
+          videoError: false,
+          userPaused: false,
           imageIndex: 0,
           imageErrors: [],
           name: d.name,
@@ -212,13 +254,106 @@ Page({
     this.loadDetail();
   },
 
-  /* ---------------- 交互 ---------------- */
+  /* ---------------- 媒体混播（视频 + 图片同一个 Swiper） ---------------- */
 
-  onImageChange: function (e) {
-    this.setData({ imageIndex: e.detail.current });
+  videoContext: function () {
+    return wx.createVideoContext('productVideo', this);
   },
 
-  /** 主图加载失败：标记该张，wxml 显示浅灰占位而不是破图 */
+  /** isUser=true 表示用户主动暂停（切图回来不自动续播）；false 表示系统暂停（切页/隐藏，回来照常续播） */
+  pauseVideo: function (isUser) {
+    if (!this.hasVideoCurrent()) return;
+    this.videoContext().pause();
+    this.setData({ videoPlaying: false, videoWaiting: false, userPaused: isUser === true });
+  },
+
+  hasVideoCurrent: function () {
+    const m = this.data.media[this.data.mediaIndex];
+    return !!m && m.type === 'video';
+  },
+
+  /** 回到视频项时的续播判定：用户暂停过或视频报错时不强制播放 */
+  playVideoWhenReady: function () {
+    if (this.data.userPaused || this.data.videoError) return;
+    this.videoContext().play();
+  },
+
+  /** Swiper 切换：离开视频项立即暂停（不能切到图片后声音还在），进入视频项按需续播 */
+  onMediaChange: function (e) {
+    const nextIndex = e.detail.current;
+    const prev = this.data.media[this.data.mediaIndex];
+    const next = this.data.media[nextIndex];
+    if (prev && prev.type === 'video' && nextIndex !== this.data.mediaIndex) {
+      this.pauseVideo(false);
+    }
+    this.setData({ mediaIndex: nextIndex, imageIndex: nextIndex });
+    if (next && next.type === 'video') {
+      this.playVideoWhenReady();
+    }
+  },
+
+  /** 手势识别：横向滑动立即暂停（避免拖动时声音拖尾）；轻点不算滑动，交给手势层做播放/暂停 */
+  onMediaTouchStart: function (e) {
+    const t = e.touches && e.touches[0];
+    this._mediaTouch = t ? { x: t.clientX, y: t.clientY, swiped: false } : null;
+  },
+
+  onMediaTouchMove: function (e) {
+    if (!this._mediaTouch || this._mediaTouch.swiped) return;
+    const t = e.touches && e.touches[0];
+    if (!t) return;
+    if (Math.abs(t.clientX - this._mediaTouch.x) > 24) {
+      this._mediaTouch.swiped = true;
+      if (this.hasVideoCurrent() && this.data.videoPlaying) {
+        this.pauseVideo(false);
+      }
+    }
+  },
+
+  /** 点视频手势层：播放/暂停切换（暂停 = 用户意图，切图回来不自动播） */
+  onVideoToggle: function () {
+    if (this.data.videoError) return;
+    if (this.data.videoPlaying) {
+      this.pauseVideo(true);
+    } else {
+      this.setData({ userPaused: false, videoError: false });
+      this.videoContext().play();
+    }
+  },
+
+  /** 静音切换：用户选择在本页内保持，不随切图重置 */
+  onMuteToggle: function () {
+    this.setData({ videoMuted: !this.data.videoMuted });
+  },
+
+  onVideoPlay: function () {
+    this.setData({ videoPlaying: true, videoWaiting: false, videoError: false, userPaused: false });
+  },
+
+  onVideoPause: function () {
+    this.setData({ videoPlaying: false });
+  },
+
+  /** 播完自然结束：与用户暂停同口径，回到该项不自动重播 */
+  onVideoEnded: function () {
+    this.setData({ videoPlaying: false, userPaused: true });
+  },
+
+  onVideoWaiting: function () {
+    this.setData({ videoWaiting: true });
+  },
+
+  /** 视频加载失败：保留封面，给「重试」入口（不整页报错，商品信息照常可用） */
+  onVideoError: function () {
+    this.setData({ videoError: true, videoPlaying: false, videoWaiting: false });
+  },
+
+  onVideoRetry: function () {
+    this.setData({ videoError: false, userPaused: false });
+    this.videoContext().play();
+  },
+
+  /** 图片加载失败：标记该张，wxml 显示浅灰占位而不是破图 */
   onImageError: function (e) {
     const i = Number(e.currentTarget.dataset.index);
     if (this.data.imageErrors[i]) return;

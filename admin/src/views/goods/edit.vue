@@ -2,13 +2,13 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { goodsApi, type SkuItem } from '@/api/goods'
+import { goodsApi, type SkuItem, type GoodsMediaItem } from '@/api/goods'
 import { farmerApi, type FarmerListItem } from '@/api/farmer'
 import { CATEGORIES_BY_NATURE, PERM } from '@/config/constants'
 import { useUserStore } from '@/store/user'
 import PanelCard from '@/components/PanelCard.vue'
 import ImageUploader from '@/components/ImageUploader.vue'
-import VideoUploader from '@/components/VideoUploader.vue'
+import GoodsMediaEditor from '@/components/GoodsMediaEditor.vue'
 import SkuEditor, { type SkuRow } from '@/components/SkuEditor.vue'
 
 const route = useRoute()
@@ -34,8 +34,6 @@ const form = reactive({
   stock: 0,
   weightG: 0,
   description: '',
-  image: '',
-  images: [] as string[],
   goodsType: 1,
   licenseType: '',
   licenseUrl: '',
@@ -48,8 +46,8 @@ const form = reactive({
   qualificationRequired: false,
   qualificationLoading: false,
   primaryVideoId: 0,
-  videoUrl: '',
-  videoPoster: '',
+  /** 统一媒体列表：图片 + 视频按同一顺序进详情页轮播（顺序 = 买家首屏顺序） */
+  media: [] as GoodsMediaItem[],
   specs: ['默认'] as string[],
   skus: [] as SkuRow[],
 })
@@ -119,13 +117,6 @@ async function loadOptions(): Promise<void> {
   }
 }
 
-function setSubImage(i: number, v: string): void {
-  const list = [...form.images]
-  while (list.length <= i) list.push('')
-  list[i] = v
-  form.images = list.slice(0, 3)
-}
-
 async function loadDetail(): Promise<void> {
   if (!goodsId.value) return
   loading.value = true
@@ -140,15 +131,13 @@ async function loadDetail(): Promise<void> {
     form.stock = d.stock
     form.weightG = (d as { weightG?: number }).weightG || 0
     form.description = d.description
-    form.image = d.image
-    form.images = (d.images || []).filter((u) => u && u !== d.image).slice(0, 3)
     form.goodsType = Number(d.goodsType || 1)
     form.licenseType = d.licenseType || ''
     form.licenseUrl = d.licenseUrl || ''
     form.licenseIssuer = d.licenseIssuer || ''
-    form.videoUrl = d.videoUrl || ''
-    form.videoPoster = d.videoPoster || ''
     form.primaryVideoId = d.primaryVideoId || 0
+    // 统一媒体：服务端已按旧字段推导（老商品）或返回 goods_media 行（新商品）
+    form.media = (d.media || []).map((m) => ({ ...m }))
     form.specs = d.specs?.length ? [...d.specs] : ['默认']
     form.skus = (d.skus ?? []).map((s: SkuItem) => ({
       skuId: s.skuId,
@@ -216,7 +205,7 @@ async function save(): Promise<void> {
     return
   }
   // 商家商品归属由服务端按账号写入，不需要也不允许自己选农户
-  if (!isMerchant.value && !form.farmerName) {
+  if (!isMerchant.value && !selectedFarmerId.value) {
     ElMessage.warning('请选择关联的助残农户（仅可选择已认证农户）')
     return
   }
@@ -244,20 +233,45 @@ async function save(): Promise<void> {
     ElMessage.warning('请填写代改原因（至少 4 个字）')
     return
   }
+  const mediaImages = form.media.filter((m) => m.type === 'image')
+  if (!mediaImages.length) {
+    ElMessage.warning('请至少上传一张商品封面图（买家在商品列表里靠它认货）')
+    return
+  }
+  // 只有转码完成的视频才能保存为已发布媒体（方案 §五）
+  const pendingVideo = form.media.find((m) => m.type === 'video' && (m.status !== 'ready' || !m.url))
+  if (pendingVideo) {
+    ElMessage.warning(`商品视频还在转码中（${pendingVideo.statusText || pendingVideo.status}），完成后才能保存`)
+    return
+  }
+  const cover = mediaImages.find((m) => m.role === 'cover') || mediaImages[0]
+  const video = form.media.find((m) => m.type === 'video' && m.status === 'ready' && m.url)
   saving.value = true
   try {
-    const selectedFarmer = farmers.value.find((f) => f.name === form.farmerName)
+    const selectedFarmer = farmers.value.find((f) => f.id === selectedFarmerId.value)
     await goodsApi.save({
       id: form.id,
       name: form.name,
       categoryKey: form.categoryKey,
-      farmerName: isMerchant.value ? '' : form.farmerName,
-      farmerId: isMerchant.value ? undefined : selectedFarmer?.id,
+      farmerName: isMerchant.value ? '' : (selectedFarmer?.name || form.farmerName),
+      farmerId: isMerchant.value ? undefined : selectedFarmerId.value,
       priceFen: form.priceFen,
       stock: form.stock,
       weightG: form.weightG,
-      image: form.image,
-      images: [form.image, ...form.images].filter(Boolean),
+      // 旧字段继续下发：服务端保持它们与 media 同步，列表/分享/旧客户端不受影响
+      image: cover.url,
+      images: mediaImages.map((m) => m.url),
+      videoUrl: video ? video.url : '',
+      videoPoster: video ? video.posterUrl : '',
+      // 统一媒体列表：顺序即买家详情页轮播顺序
+      media: form.media.map((m, i) => ({
+        id: m.id || undefined,
+        type: m.type,
+        role: m.type === 'video' ? 'product_video' : m.role || 'gallery',
+        url: m.url,
+        posterUrl: m.posterUrl,
+        sort: i * 10,
+      })),
       goodsType: form.goodsType,
       licenseType: form.goodsType === 2 ? form.licenseType : '',
       licenseUrl: form.goodsType === 2 ? form.licenseUrl : '',
@@ -266,8 +280,6 @@ async function save(): Promise<void> {
       qualificationNo: form.goodsType === 2 ? form.qualificationNo : '',
       qualificationValidTo: form.goodsType === 2 ? form.qualificationValidTo : '',
       primaryVideoId: form.primaryVideoId,
-      videoUrl: form.videoUrl,
-      videoPoster: form.videoPoster,
       specs: form.specs,
       // 逐 SKU 价格/库存：不传的话后端会按统一价格重建，运营改完等于没改
       skus: form.skus.map((s) => ({
@@ -367,8 +379,8 @@ onMounted(async () => {
         </el-form-item>
 
         <el-form-item v-if="!isMerchant" label="关联农户" required>
-          <el-select v-model="form.farmerName" filterable placeholder="仅可选已认证农户" style="width: 280px">
-            <el-option v-for="f in farmers" :key="f.id" :label="`${f.name}（${f.region}）`" :value="f.name" />
+          <el-select v-model="form.farmerId" filterable placeholder="仅可选已认证农户" style="width: 280px">
+            <el-option v-for="f in farmers" :key="f.id" :label="`${f.name}（${f.region}） #${f.id}`" :value="f.id" />
           </el-select>
           <span class="tip">农户须先认证通过</span>
         </el-form-item>
@@ -420,29 +432,8 @@ onMounted(async () => {
           <span class="tip unit">克（0 = 不计重，运费按模板首重收）</span>
         </el-form-item>
 
-        <el-form-item label="商品主图">
-          <ImageUploader v-model="form.image" :width="160" :height="120" hint="建议 1:1，≤ 500KB" />
-        </el-form-item>
-
-        <el-form-item label="商品副图">
-          <div class="sub-imgs">
-            <ImageUploader
-              v-for="i in 3"
-              :key="i"
-              :model-value="form.images[i - 1] || ''"
-              :width="120"
-              :height="90"
-              @update:model-value="(v: string) => setSubImage(i - 1, v)"
-            />
-          </div>
-          <span class="tip">最多 3 张，买家详情页轮播展示</span>
-        </el-form-item>
-
-        <el-form-item label="商品视频">
-          <VideoUploader
-            v-model="form.videoUrl"
-            hint="MP4/MOV，≤256MB，≤5 分钟；建议竖版 9:16、15–60 秒。上传完成后再保存商品。"
-          />
+        <el-form-item label="商品多媒体" required>
+          <GoodsMediaEditor v-model="form.media" :goods-id="form.id" :max-images="6" />
         </el-form-item>
 
         <el-form-item label="规格模板">
@@ -517,12 +508,6 @@ onMounted(async () => {
   display: flex;
   gap: 8px;
   align-items: center;
-}
-
-.sub-imgs {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
 }
 
 </style>

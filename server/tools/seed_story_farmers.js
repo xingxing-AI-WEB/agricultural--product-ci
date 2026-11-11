@@ -68,7 +68,7 @@ function buildGoodsRow(g) {
     stock: g.stock,
     status: 1,
     sort: 100 - g.id,
-    services: ['全国快递', '坏果包赔'],
+    services: ['快递配送', '坏果包赔'],
     desc: '来自' + farmer.regionFull + '的' + farmer.name + '，' + farmer.businessType + '直供，订单收益直达农户。',
     skus: skus,
     shopId: shop ? shop.shopId : 0,

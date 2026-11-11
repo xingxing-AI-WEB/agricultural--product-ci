@@ -30,6 +30,9 @@ process.env.DB_DRIVER = 'json';
 process.env.XZ_JWT_SECRET = 'donate-smoke-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
+process.env.WX_APPID = '';
+process.env.WX_SECRET = '';
+process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
 
 const loveValue = require(path.join(__dirname, '..', 'src', 'loveValue.js'));
 
@@ -152,6 +155,15 @@ function txOf(d, refNo) {
     assert.strictEqual(led0b.merchantFen, 240);
     ok('拆分：100 个 = 1000 分 = 平台 200 + 商家 800；30 个 = 300 分 = 60 + 240');
 
+    // 通知：捐赠人一条 + 运营端一条（运营端台账是只读的，不主动刷新）
+    assert.ok(d0.messages.some(function (m) {
+      return Number(m.userId) === 21 && m.title === '爱心捐赠成功';
+    }), '捐赠人应收到「爱心捐赠成功」站内信');
+    assert.ok((d0.adminMessages || []).some(function (m) {
+      return m.title === '收到爱心捐赠';
+    }), '运营端应收到「收到爱心捐赠」消息');
+    ok('通知：捐赠人收到成功消息，运营端收到捐赠台账提醒');
+
     console.log('② 提交：余额 / 台账 / 流水');
     assert.strictEqual(loveValue.findAccount(d0, 21).balance, 870, '1000 − 100 − 30 = 870');
     assert.strictEqual(txOf(d0, r0.donationNo).length, 1, '一张捐赠单一条支出流水');
@@ -218,9 +230,15 @@ function txOf(d, refNo) {
       d.loveExchanges = [];
       d.loveAccounts = [];
       d.donations = [];
+      // 新口径只给「已完成」订单入账：补终态订单，否则佣金不会折爱心值
+      d.orders.unshift({
+        orderNo: 'XZDN1', userId: uid + 1, shopId: 9, status: 3,
+        inviterUserId: uid, payAmount: 5000, freightAmount: 0,
+        createTime: Date.now(), items: [],
+      });
       d.commissionRecords.unshift({
         id: 9201, orderNo: 'XZDN1', fromUserId: uid + 1, toUserId: uid,
-        commissionType: 'dist', distLevel: 1, shareRole: 'self',
+        commissionType: 1, distLevel: 1, shareRole: 'self',
         shopId: 9, baseFen: 5000, rate: 0.8, amountFen: 4000,
         status: 1, freezeUntil: Date.now() - 1000,
         settleId: '', createTime: '2026-10-01 10:00:00', settleNo: '',

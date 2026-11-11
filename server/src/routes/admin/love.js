@@ -1,6 +1,7 @@
 /** 爱心值台账（/admin/love/*）：账户余额、全量流水、余额校验、换零钱兑换单 */
 
 const loveValue = require('../../loveValue');
+const { bizError } = require('../../http');
 
 module.exports = {
   'GET /api/admin/love/accounts': {
@@ -47,10 +48,19 @@ module.exports = {
     auth: 'admin',
     perm: 'fund:love:exchange',
     handle: async function (ctx) {
+      /*
+       * 二次角色校验：权限点可以被自定义角色授予，但「把爱心值负债变成真实现金」
+       * 这个动作只允许超级管理员。与资金台账人工冲正同口径。
+       */
+      const roleCodes = (ctx.admin && ctx.admin.roleCodes) || [];
+      if (roleCodes.indexOf('SUPER_ADMIN') === -1) {
+        throw bizError(40310, '爱心值换零钱打款仅限超级管理员操作');
+      }
       const out = await loveValue.handleExchange(ctx.d, ctx.admin, {
         exchangeNo: ctx.q.exchangeNo,
         action: ctx.q.action,
         channelNo: ctx.q.channelNo,
+        voucherUrl: ctx.q.voucherUrl,
         remark: ctx.q.remark,
       });
       require('../../adminRules').writeOperationLog(

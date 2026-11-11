@@ -17,7 +17,6 @@ import {
   type GoodsRow,
   type AdminRow,
   type ShopRow,
-  type AgentRow,
   type LedgerRow,
   type CommissionRecordRow,
   type StoryVideoRow,
@@ -41,6 +40,9 @@ export interface MockRequestOptions {
 /* ------------------------------ DB ------------------------------ */
 
 let db: MockDb = loadDb()
+
+/** Mock 媒体自增 id：只用于让「上传 → 轮询状态」这条链路在演示环境里走得通 */
+let mockMediaSeq = 9000
 
 function loadDb(): MockDb {
   const cached = storage.get<MockDb | null>(MOCK_DB_KEY, null)
@@ -553,6 +555,19 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       if (!g) return fail(40004, '商品不存在') as MockResult<T>
       return ok({
         ...g,
+        /*
+         * 统一媒体列表：mock 没有转码链路，保存什么就回显什么；
+         * 老 mock 商品只有 image 字段，按后端 adminView 的口径推导成一张封面，
+         * 否则编辑器打开就是空列表，保存会被“至少一张封面”拦住。
+         */
+        media: Array.isArray(g.media) && g.media.length
+          ? g.media
+          : (g.image
+            ? [{
+                id: 0, type: 'image', role: 'cover', url: g.image, posterUrl: '',
+                thumbnailUrl: g.image, status: 'ready', statusText: '可发布',
+              }]
+            : []),
         skus: g.specs.map((spec, i) => ({
           skuId: g.id * 100 + i,
           spec,
@@ -588,6 +603,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
           specs: specs.length ? specs : g.specs,
           isHandmade: num(payload.goodsType, 1) === 3,
           isCharity: false,
+          ...(Array.isArray(payload.media) ? { media: payload.media } : {}),
         })
         writeOperationLog(admin, '商品管理', '编辑', String(id), g.name, before, g)
         save()
@@ -610,6 +626,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         sales: 0,
         createdAt: new Date().toISOString(),
         specs: specs.length ? specs : ['默认'],
+        media: Array.isArray(payload.media) ? payload.media : [],
       }
       db.goods.unshift(row)
       writeOperationLog(admin, '商品管理', '新增', String(newId), row.name, {}, row)
@@ -655,7 +672,37 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       return ok({ url: placeholder('已上传', '#3E8E5F', 400, 400) }) as MockResult<T>
     }
     case 'POST /upload/goods-video': {
-      return ok({ url: '/assets/images/goods-tomato.jpg', bytes: 0 }) as MockResult<T>
+      // Mock 不做真实转码：直接给一条「已完成」的媒体行，前端不用等轮询
+      mockMediaSeq += 1
+      return ok({
+        id: mockMediaSeq,
+        mediaId: mockMediaSeq,
+        url: '/assets/images/goods-tomato.jpg',
+        status: 'ready',
+        statusText: '已完成',
+        bytes: 0,
+      }) as MockResult<T>
+    }
+    case 'GET /goods/media-status': {
+      // 与真实接口同形：入参 ids=1,2 → 各返回一行媒体状态
+      const ids = str(params.ids)
+        .split(',')
+        .map((x) => num(x))
+        .filter(Boolean)
+      return ok(
+        ids.map((id) => ({
+          id,
+          type: 'video',
+          role: 'product_video',
+          url: '/assets/images/goods-tomato.jpg',
+          posterUrl: '',
+          thumbnailUrl: '',
+          status: 'ready',
+          statusText: '已完成',
+          durationMs: 8000,
+          errorMessage: '',
+        })),
+      ) as MockResult<T>
     }
     case 'POST /upload/video': {
       return ok({ url: '/assets/images/goods-tomato.jpg', bytes: 0 }) as MockResult<T>
@@ -703,7 +750,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         shipTime: o.shipTime,
         // 批次 4 履约信息（快递公司 / 运单号轨迹；自提字段已删，与后端 adminOrderDetail 一致）
         fulfillType: o.fulfillType,
-        fulfillTypeName: o.fulfillType === 2 ? '全国快递' : o.fulfillType === 1 ? '到店自提（历史订单）' : '',
+        fulfillTypeName: o.fulfillType === 2 ? '快递配送' : o.fulfillType === 1 ? '到店自提（历史订单）' : '',
         shopName: '鲜果园·麓山店',
         shopAddress: '岳麓区麓山南路 168 号',
         expressTraces: o.fulfillType === 2 ? o.expressTraces : [],
@@ -1561,7 +1608,6 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       const s = db.shops.find((x) => x.shopId === num(params.shopId))
       if (!s) return fail(40020, '门店不存在') as MockResult<T>
       const base = shopListRow(s)
-      const agent = s.agentId ? db.agents.find((a) => a.agentId === s.agentId) ?? null : null
       // mock 订单 / 商品未挂 shopId，详情页商品 / 订单列表为空（离线演示可接受）
       return ok({
         ...base,
@@ -1573,14 +1619,6 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         settleCycle: s.settleCycle,
         totalRateBp: totalRateBp(s),
         maxTotalRateBp: 1000,
-        agent: agent
-          ? {
-              agentId: agent.agentId,
-              name: agent.name,
-              regionName: agent.regionName,
-              commissionRate: agent.commissionRate,
-            }
-          : null,
         goods: [],
         orders: [],
       }) as MockResult<T>
@@ -1599,8 +1637,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       }
       const lng = num(payload.lng, 0)
       const lat = num(payload.lat, 0)
-      const tmpForRate = { platformRate, agentId: num(payload.agentId, 0) }
-      if (totalRateBp(tmpForRate) > 1000) {
+      if (totalRateBp({ platformRate }) > 1000) {
         return fail(42301, '费率合计超过封顶 10%') as MockResult<T>
       }
       const now = new Date().toISOString()
@@ -1628,7 +1665,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
           minOrderFen: Math.max(0, num(payload.minOrderFen, 0)),
           businessHours: str(payload.businessHours, '08:00-22:00'),
           avgPrepareMin: Math.min(180, Math.max(0, num(payload.avgPrepareMin, 20))),
-          agentId: num(payload.agentId, 0),
+          agentId: 0,
           platformRate,
           settleCycle: str(payload.settleCycle, 'T+1'),
         })
@@ -1662,7 +1699,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         freeDeliveryFen: Math.max(0, num(payload.freeDeliveryFen, 0)),
         minOrderFen: Math.max(0, num(payload.minOrderFen, 0)),
         platformRate,
-        agentId: num(payload.agentId, 0),
+        agentId: 0,
         settleCycle: str(payload.settleCycle, 'T+1'),
         score: 5,
         soldCount: 0,
@@ -1778,233 +1815,11 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       return ok({ refreshed, total: db.shops.length }) as MockResult<T>
     }
 
-    /* -------------------------- v0.4 D5/D7 代理管理 -------------------------- */
-    case 'GET /agent/list': {
-      const deny = need('agent:agent:view')
-      if (deny) return deny as MockResult<T>
-      let list = [...db.agents]
-      const status = params.status
-      if (status !== undefined && status !== '' && status !== null && status !== 'all') {
-        list = list.filter((a) => a.status === num(status))
-      }
-      const agentLevel = params.agentLevel
-      if (agentLevel !== undefined && agentLevel !== '' && agentLevel !== null && agentLevel !== 'all') {
-        list = list.filter((a) => a.agentLevel === num(agentLevel))
-      }
-      const region = str(params.region).trim().toLowerCase()
-      if (region) {
-        list = list.filter(
-          (a) =>
-            (a.regionName || '').toLowerCase().includes(region) ||
-            (a.regionCode || '').toLowerCase().includes(region),
-        )
-      }
-      const keyword = str(params.keyword).trim()
-      if (keyword) {
-        list = list.filter(
-          (a) =>
-            (a.name || '').includes(keyword) ||
-            (a.contact || '').includes(keyword) ||
-            (a.phone || '').includes(keyword),
-        )
-      }
-      list.sort((a, b) => b.agentId - a.agentId)
-      const page = paginate(list, num(params.pageNum, 1), num(params.pageSize, 50))
-      const all = db.agents
-      const summary = {
-        total: all.length,
-        normal: all.filter((a) => a.status === 1).length,
-        pending: all.filter((a) => a.status === 0).length,
-        disabled: all.filter((a) => a.status === 2).length,
-        terminated: all.filter((a) => a.status === 3).length,
-      }
-      return ok({ ...page, list: page.list.map((a) => agentListRow(a)), summary }) as MockResult<T>
-    }
-    case 'GET /agent/detail': {
-      const deny = need('agent:agent:view')
-      if (deny) return deny as MockResult<T>
-      const a = db.agents.find((x) => x.agentId === num(params.agentId))
-      if (!a) return fail(40020, '代理不存在') as MockResult<T>
-      const base = agentListRow(a)
-      const shops = db.shops
-        .filter((s) => s.agentId === a.agentId)
-        .map((s) => ({
-          shopId: s.shopId,
-          name: s.name,
-          city: s.city,
-          district: s.district,
-          status: s.status,
-          platformRate: s.platformRate,
-        }))
-      const commissionSummary = {
-        totalFen: 0,
-        settledFen: 0,
-        pendingFen: 0,
-        count: 0,
-      }
-      return ok({
-        ...base,
-        userId: a.userId,
-        parentAgentId: a.parentAgentId,
-        boundary: a.boundary,
-        referralBonusFen: a.referralBonusFen,
-        auditTime: a.auditTime,
-        auditReason: a.auditReason,
-        shops,
-        commissionSummary,
-      }) as MockResult<T>
-    }
-    case 'POST /agent/save': {
-      const deny = need('agent:agent:save')
-      if (deny) return deny as MockResult<T>
-      if (!admin) return fail(40100, '登录已失效') as MockResult<T>
-      const payload = data as Record<string, unknown>
-      const agentId = num(payload.agentId, 0)
-      const name = str(payload.name).trim()
-      if (!name) return fail(40002, '代理名称必填') as MockResult<T>
-      const regionName = str(payload.regionName).trim()
-      if (!regionName) return fail(40002, '区域名称必填') as MockResult<T>
-      const commissionRate = Number(payload.commissionRate)
-      if (!Number.isFinite(commissionRate) || commissionRate < 0 || commissionRate > 0.05) {
-        return fail(40002, '代理返点率范围 0 ~ 5%') as MockResult<T>
-      }
-      const now = new Date().toISOString()
-      if (agentId) {
-        const a = db.agents.find((x) => x.agentId === agentId)
-        if (!a) return fail(40020, '代理不存在') as MockResult<T>
-        const before = { name: a.name, commissionRate: a.commissionRate, regionName: a.regionName }
-        Object.assign(a, {
-          name,
-          contact: str(payload.contact).trim() || name,
-          phone: str(payload.phone),
-          agentLevel: num(payload.agentLevel, a.agentLevel),
-          regionCode: str(payload.regionCode),
-          regionName,
-          commissionRate,
-          entryBonusFen: Math.max(0, num(payload.entryBonusFen, a.entryBonusFen)),
-          fulfillBonusFen: Math.max(0, num(payload.fulfillBonusFen, a.fulfillBonusFen)),
-          depositFen: Math.max(0, num(payload.depositFen, a.depositFen)),
-          settleCycle: str(payload.settleCycle, 'T+1'),
-        })
-        writeOperationLog(admin, '代理管理', '编辑代理', String(agentId), a.name, before, {
-          name: a.name,
-          commissionRate: a.commissionRate,
-        })
-        save()
-        return ok(agentListRow(a)) as MockResult<T>
-      }
-      const newId = ++db.seq.agent
-      const row: AgentRow = {
-        agentId: newId,
-        userId: num(payload.userId, 0),
-        name,
-        contact: str(payload.contact).trim() || name,
-        phone: str(payload.phone),
-        agentLevel: num(payload.agentLevel, 2),
-        regionCode: str(payload.regionCode),
-        regionName,
-        commissionRate,
-        entryBonusFen: Math.max(0, num(payload.entryBonusFen, 0)),
-        fulfillBonusFen: Math.max(0, num(payload.fulfillBonusFen, 0)),
-        depositFen: Math.max(0, num(payload.depositFen, 0)),
-        referralCode: 'AGENT0' + newId,
-        settleCycle: str(payload.settleCycle, 'T+1'),
-        parentAgentId: num(payload.parentAgentId, 0),
-        referralBonusFen: 0,
-        boundary: '',
-        status: 0,
-        auditTime: '',
-        auditReason: '',
-        createTime: now,
-      }
-      db.agents.push(row)
-      writeOperationLog(admin, '代理管理', '新建代理', String(newId), row.name, {}, {
-        name: row.name,
-        regionName: row.regionName,
-        commissionRate: row.commissionRate,
-      })
-      pushMessage('order', '新代理待审核', `代理「${row.name}」已提交，待审核后正常运营`, '/agent?status=0')
-      save()
-      return ok(agentListRow(row)) as MockResult<T>
-    }
-    case 'POST /agent/audit': {
-      const deny = need('agent:agent:audit')
-      if (deny) return deny as MockResult<T>
-      if (!admin) return fail(40100, '登录已失效') as MockResult<T>
-      const agentId = num(data.agentId)
-      const result = num(data.result) as 1 | 2
-      if (result !== 1 && result !== 2) {
-        return fail(40002, '审核结果无效（1 通过 / 2 驳回）') as MockResult<T>
-      }
-      const reason = str(data.reason).trim()
-      if (result === 2 && !reason) return fail(40008, '驳回原因必填') as MockResult<T>
-      const a = db.agents.find((x) => x.agentId === agentId)
-      if (!a) return fail(40020, '代理不存在') as MockResult<T>
-      if (a.status !== 0) return fail(40920, '该代理已审核，请刷新后重试') as MockResult<T>
-      const before = { status: a.status }
-      a.status = result === 1 ? 1 : 2
-      a.auditTime = new Date().toISOString()
-      a.auditReason = result === 2 ? reason : ''
-      writeOperationLog(
-        admin,
-        '代理管理',
-        result === 1 ? '代理审核通过' : '代理审核驳回',
-        String(a.agentId),
-        a.name,
-        before,
-        { status: a.status, reason },
-      )
-      pushMessage(
-        'order',
-        result === 1 ? '代理已审核通过' : '代理审核未通过',
-        `代理「${a.name}」${result === 1 ? '已通过审核，可以正常运营' : '未通过审核：' + reason}`,
-        '/agent',
-      )
-      save()
-      return ok(agentListRow(a)) as MockResult<T>
-    }
-    case 'POST /agent/status': {
-      const deny = need('agent:agent:audit')
-      if (deny) return deny as MockResult<T>
-      if (!admin) return fail(40100, '登录已失效') as MockResult<T>
-      const agentId = num(data.agentId)
-      const target = num(data.status) as 1 | 2 | 3
-      if (target !== 1 && target !== 2 && target !== 3) {
-        return fail(40002, '目标状态无效（1 正常 / 2 停用 / 3 解约）') as MockResult<T>
-      }
-      const a = db.agents.find((x) => x.agentId === agentId)
-      if (!a) return fail(40020, '代理不存在') as MockResult<T>
-      if (a.status === 0) return fail(40921, '待审核代理不能直接启停，请先走审核流程') as MockResult<T>
-      if (a.status === 3) return fail(40922, '已解约代理不可恢复，请新建代理') as MockResult<T>
-      if (a.status === target) return fail(40923, '代理当前已是该状态') as MockResult<T>
-      if (target === 3) {
-        const reason = str(data.reason).trim()
-        if (!reason) return fail(40008, '解约原因必填') as MockResult<T>
-        a.auditReason = reason
-      }
-      const before = { status: a.status }
-      a.status = target
-      const actionText = target === 1 ? '代理恢复' : target === 2 ? '代理停用' : '代理解约'
-      writeOperationLog(admin, '代理管理', actionText, String(a.agentId), a.name, before, {
-        status: a.status,
-      })
-      if (target === 2 || target === 3) {
-        pushMessage(
-          'order',
-          actionText,
-          `代理「${a.name}」已${target === 2 ? '停用，停止新增归属' : '解约，名下商家归属由运营端处理'}`,
-          '/agent',
-        )
-      }
-      save()
-      return ok(agentListRow(a)) as MockResult<T>
-    }
-
     /* -------------------------- v0.4 D6/D7 资金台账 -------------------------- */
     case 'GET /finance/ledger': {
       const deny = need('finance:ledger:view')
       if (deny) return deny as MockResult<T>
-      let list = [...db.platformLedger]
+      let list = db.platformLedger.filter(visibleLedgerRow)
       const bizType = str(params.bizType).trim()
       if (bizType && bizType !== 'all') {
         list = list.filter((r) => r.bizType === bizType)
@@ -2016,8 +1831,6 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       }
       const shopId = num(params.shopId)
       if (shopId) list = list.filter((r) => r.shopId === shopId)
-      const agentId = num(params.agentId)
-      if (agentId) list = list.filter((r) => r.agentId === agentId)
       const orderNo = str(params.orderNo).trim()
       if (orderNo) list = list.filter((r) => r.orderNo.includes(orderNo))
       // 期间筛选
@@ -2035,14 +1848,15 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       const page = paginate(list, num(params.pageNum, 1), num(params.pageSize, 50)) as ReturnType<
         typeof paginate<LedgerRow>
       > & { summary: ReturnType<typeof buildLedgerSummary> }
-      page.list = page.list.map((r) => ledgerView(r))
+      // 视图已去掉代理字段；mock 的分页泛型仍按种子 LedgerRow 推导，这里做一次视图转换
+      page.list = page.list.map((r) => ledgerView(r) as unknown as LedgerRow)
       page.summary = buildLedgerSummary(db.platformLedger, list)
       return ok(page) as MockResult<T>
     }
     case 'GET /finance/ledger/export': {
       const deny = need('finance:ledger:export')
       if (deny) return deny as MockResult<T>
-      let list = [...db.platformLedger]
+      let list = db.platformLedger.filter(visibleLedgerRow)
       const bizType = str(params.bizType).trim()
       if (bizType && bizType !== 'all') {
         list = list.filter((r) => r.bizType === bizType)
@@ -2054,8 +1868,6 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       }
       const shopId = num(params.shopId)
       if (shopId) list = list.filter((r) => r.shopId === shopId)
-      const agentId = num(params.agentId)
-      if (agentId) list = list.filter((r) => r.agentId === agentId)
       const orderNo = str(params.orderNo).trim()
       if (orderNo) list = list.filter((r) => r.orderNo.includes(orderNo))
       const startDate = str(params.startDate).trim()
@@ -2069,11 +1881,11 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         })
       }
       list.sort((a, b) => a.id - b.id)
-      const header = ['ID', '业务类型', '订单号', '门店', '代理', '方向', '金额(元)', '累计余额(元)', '冲正原分录', '备注', '时间']
+      const header = ['ID', '业务类型', '订单号', '门店', '方向', '金额(元)', '累计余额(元)', '冲正原分录', '备注', '时间']
       const rows = list.map((r) => {
         const v = ledgerView(r)
         return [
-          v.id, v.bizTypeText, v.orderNo, v.shopName || v.shopId, v.agentName || v.agentId,
+          v.id, v.bizTypeText, v.orderNo, v.shopName || v.shopId,
           v.directionText, (v.amountFen / 100).toFixed(2), (v.balanceFen / 100).toFixed(2),
           v.reverseOf || '', v.remark.replace(/[\r\n,]/g, ' '), v.createTime,
         ].join(',')
@@ -2106,6 +1918,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       const amountFen = original.amountFen
       const newBalance = lastBalance + newDirection * amountFen
       const newId = db.platformLedger.length + 1
+      original.adjustedBy = newId
       const now = new Date()
       const pad = (n: number) => (n < 10 ? '0' + n : '' + n)
       const createTime = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds())
@@ -2148,7 +1961,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
           status,
           statusText: FULFILL_STATUS[2]?.[status] || ORDER_STATUS[status]?.text || '',
           fulfillType,
-          fulfillTypeName: fulfillType === 2 ? '全国快递' : fulfillType === 1 ? '到店自提（历史订单）' : '',
+          fulfillTypeName: fulfillType === 2 ? '快递配送' : fulfillType === 1 ? '到店自提（历史订单）' : '',
           shopName: shop?.name || '',
           shopId,
           createTime: iso(-offsetMin * 60000),
@@ -2243,7 +2056,8 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
     case 'GET /commission/list': {
       const deny = need('fund:commission:view')
       if (deny) return deny as MockResult<T>
-      let list = [...db.commissionRecords]
+      // 一级分销白名单：历史代理佣金（type=2）不进入新台账
+      let list = db.commissionRecords.filter((c) => c.commissionType === 1)
       const status = params.status
       if (status !== undefined && status !== '' && status !== 'all') {
         list = list.filter((c) => c.status === num(status))
@@ -2280,7 +2094,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         dist.filter(fn).reduce((s, c) => s + c.amountFen, 0)
       const pendingFen = sumBy((c) => c.status === 0)
       const payableFen = sumBy((c) => c.status === 1)
-      const invalidFen = db.commissionRecords.filter((c) => c.status === 3).reduce((s, c) => s + c.amountFen, 0)
+      const invalidFen = dist.filter((c) => c.status === 3).reduce((s, c) => s + c.amountFen, 0)
       // 按受益人聚合
       const byUser: Record<number, { userId: number; count: number; amountFen: number; frozenFen: number }> = {}
       dist.forEach((c) => {
@@ -2575,14 +2389,16 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         list = list.filter((s) => s.status === num(status))
       }
       list.sort((a, b) => b.orderNo.localeCompare(a.orderNo))
-      return ok(paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE))) as MockResult<T>
+      const page = paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE)) as any
+      page.list = page.list.map(snapshotView)
+      return ok(page) as MockResult<T>
     }
     case 'GET /settlement-snapshot/detail': {
       const deny = need('fund:settlement:view')
       if (deny) return deny as MockResult<T>
       const snap = db.settlementSnapshots.find((s) => s.orderNo === str(params.orderNo).trim())
       if (!snap) return fail(40067, '该订单暂无结算快照') as MockResult<T>
-      return ok(snap) as MockResult<T>
+      return ok(snapshotView(snap)) as MockResult<T>
     }
     case 'GET /merchant-settlement/list': {
       const deny = need('fund:settlement:view')
@@ -2673,9 +2489,13 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       if (e.status !== 0) return fail(40077, '该单已处理过（当前状态：' + (EX_STATUS_TEXT[e.status] ?? e.status) + '），请刷新列表') as MockResult<T>
       const action = str(payload.action ?? '')
       if (action !== 'paid' && action !== 'reject') return fail(40078, 'action 非法') as MockResult<T>
+      if (action === 'paid' && !str(payload.voucherUrl ?? '').trim()) {
+        return fail(40079, '确认打款必须上传打款凭证') as MockResult<T>
+      }
       const now = new Date().toISOString().replace('T', ' ').slice(0, 19)
       e.status = action === 'paid' ? 1 : 2
       e.channelNo = action === 'paid' ? str(payload.channelNo ?? '') : ''
+      e.voucherUrl = action === 'paid' ? str(payload.voucherUrl ?? '').trim() : ''
       e.remark = action === 'reject' ? str(payload.remark ?? '').trim() || '不符合兑换条件' : ''
       e.auditAdminId = 1
       e.auditAdminName = '超级管理员'
@@ -3076,7 +2896,6 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
 }
 
 /** v0.4 D7 门店列表行（与后端 shopListRow 字段一致） */function shopListRow(s: ShopRow) {
-  const agent = s.agentId ? db.agents.find((a) => a.agentId === s.agentId) : null
   const hasGeo = s.lng !== 0 && s.lat !== 0
   return {
     shopId: s.shopId,
@@ -3096,8 +2915,6 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
     freeDeliveryFen: s.freeDeliveryFen,
     minOrderFen: s.minOrderFen,
     platformRate: s.platformRate,
-    agentId: s.agentId,
-    agentName: agent?.name ?? '',
     score: s.score,
     soldCount: s.soldCount,
     status: s.status,
@@ -3109,14 +2926,9 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
   }
 }
 
-/** 费率合计（bp）：平台 + 分销佣金 5% + 代理返点 */
-function totalRateBp(s: { platformRate: number; agentId?: number }): number {
-  const platform = Math.round(s.platformRate * 10000)
-  const dist = 500
-  const agent = s.agentId
-    ? db.agents.find((a) => a.agentId === s.agentId)?.commissionRate ?? 0
-    : 0
-  return platform + dist + Math.round(agent * 10000)
+/** 平台费率（bp）：代理概念已下线，只算平台费 */
+function totalRateBp(s: { platformRate: number }): number {
+  return Math.round(s.platformRate * 10000)
 }
 
 const SHOP_TYPE_LABEL: Record<number, string> = {
@@ -3133,61 +2945,28 @@ const SHOP_STATUS_TEXT: Record<number, string> = {
   3: '已停业',
 }
 
-/** v0.4 D5/D7 代理列表行（与后端 agentListRow 字段一致） */
-function agentListRow(a: AgentRow) {
-  const shopCount = db.shops.filter((s) => s.agentId === a.agentId).length
-  return {
-    agentId: a.agentId,
-    name: a.name,
-    contact: a.contact,
-    phone: a.phone,
-    agentLevel: a.agentLevel,
-    agentLevelText: AGENT_LEVEL_TEXT[a.agentLevel] ?? '区县',
-    regionCode: a.regionCode,
-    regionName: a.regionName,
-    commissionRate: a.commissionRate,
-    entryBonusFen: a.entryBonusFen,
-    fulfillBonusFen: a.fulfillBonusFen,
-    depositFen: a.depositFen,
-    referralCode: a.referralCode,
-    settleCycle: a.settleCycle,
-    status: a.status,
-    statusText: AGENT_STATUS_TEXT[a.status] ?? '未知',
-    createTime: a.createTime,
-    shopCount,
-    commissionTotalFen: 0,
-  }
-}
-
-const AGENT_LEVEL_TEXT: Record<number, string> = {
-  1: '城市',
-  2: '区县',
-  3: '街道',
-}
-
-const AGENT_STATUS_TEXT: Record<number, string> = {
-  0: '待审核',
-  1: '正常',
-  2: '停用',
-  3: '已解约',
-}
-
 /** v0.4 D6 台账 biz_type 文案 */
 const LEDGER_BIZ_TYPE_TEXT: Record<string, string> = {
   order_in: '收单入账',
   refund_out: '退款出账',
   platform_fee: '平台技术服务费',
   dist_commission: '分销佣金',
-  agent_bonus: '代理返点',
   shop_settle: '商家结算',
+  freight_settle: '运费结算',
+  love_exchange_out: '爱心值换零钱',
   withdraw: '提现',
   adjust: '人工冲正',
+}
+
+/** 已下线业务类型：只保留在库里，查询时硬过滤 */
+const LEGACY_LEDGER_TYPES = ['agent_bonus']
+function visibleLedgerRow(r: LedgerRow): boolean {
+  return LEGACY_LEDGER_TYPES.indexOf(String(r.bizType || '')) === -1
 }
 
 /** 台账行视图（运营视角，补充文案） */
 function ledgerView(r: LedgerRow) {
   const shop = r.shopId ? db.shops.find((s) => s.shopId === r.shopId) : null
-  const agent = r.agentId ? db.agents.find((a) => a.agentId === r.agentId) : null
   return {
     id: r.id,
     bizType: r.bizType,
@@ -3195,14 +2974,13 @@ function ledgerView(r: LedgerRow) {
     orderNo: r.orderNo,
     shopId: r.shopId,
     shopName: shop ? shop.name : '',
-    agentId: r.agentId,
-    agentName: agent ? agent.name : '',
     userId: r.userId,
     direction: r.direction,
     directionText: r.direction === 1 ? '入账' : '出账',
     amountFen: r.amountFen,
     balanceFen: r.balanceFen,
     reverseOf: r.reverseOf,
+    adjustedBy: r.adjustedBy || 0,
     remark: r.remark,
     createTime: r.createTime,
   }
@@ -3210,8 +2988,10 @@ function ledgerView(r: LedgerRow) {
 
 /** 台账汇总：按 biz_type 聚合 + 借贷平衡校验 */
 function buildLedgerSummary(all: LedgerRow[], filtered: LedgerRow[]) {
+  const visible = all.filter(visibleLedgerRow)
+  const excluded = all.filter((r) => !visibleLedgerRow(r))
   const byBiz: Record<string, { bizType: string; bizTypeText: string; count: number; inFen: number; outFen: number }> = {}
-  all.forEach((r) => {
+  visible.forEach((r) => {
     const k = r.bizType || 'unknown'
     if (!byBiz[k]) byBiz[k] = { bizType: k, bizTypeText: LEDGER_BIZ_TYPE_TEXT[k] || k, count: 0, inFen: 0, outFen: 0 }
     byBiz[k].count += 1
@@ -3225,9 +3005,11 @@ function buildLedgerSummary(all: LedgerRow[], filtered: LedgerRow[]) {
   const filteredIn = filtered.filter((r) => r.direction === 1).reduce((s, r) => s + r.amountFen, 0)
   const filteredOut = filtered.filter((r) => r.direction === -1).reduce((s, r) => s + r.amountFen, 0)
   return {
-    totalCount: all.length,
-    totalInFen: all.filter((r) => r.direction === 1).reduce((s, r) => s + r.amountFen, 0),
-    totalOutFen: all.filter((r) => r.direction === -1).reduce((s, r) => s + r.amountFen, 0),
+    totalCount: visible.length,
+    excludedCount: excluded.length,
+    excludedFen: excluded.reduce((s, r) => s + Math.abs(r.amountFen), 0),
+    totalInFen: visible.filter((r) => r.direction === 1).reduce((s, r) => s + r.amountFen, 0),
+    totalOutFen: visible.filter((r) => r.direction === -1).reduce((s, r) => s + r.amountFen, 0),
     lastBalanceFen: lastBalance,
     balanced,
     balanceCheckText: balanced
@@ -3241,9 +3023,17 @@ function buildLedgerSummary(all: LedgerRow[], filtered: LedgerRow[]) {
   }
 }
 
+/** 结算快照视图：补三科目差额 / 尾差（与后端 settlementSnapshot.viewOf 对齐） */
+function snapshotView(s: any) {
+  const diff = s.configured
+    ? Number(s.amountFen || 0) - (Number(s.supplierFen || 0) + Number(s.platformFen || 0) + Number(s.promoterFen || 0))
+    : 0
+  return { ...s, balanceDiffFen: diff, roundingFen: Number(s.roundingFen || 0) }
+}
+
 /** v0.4 佣金流水视图（与后端 distribute.commissionView 对齐） */
 const COMMISSION_TYPE_TEXT: Record<number, string> = {
-  1: '分销佣金', 2: '区域代理佣金', 3: '履约奖励', 4: '入驻奖励', 5: '推荐奖励',
+  1: '分销佣金', 3: '履约奖励', 4: '入驻奖励', 5: '推荐奖励',
 }
 /** 单轨口径：解冻即折爱心值，不再有「可提现」态 */
 const COMMISSION_STATUS_TEXT: Record<number, string> = {
@@ -3284,7 +3074,6 @@ function commissionView(c: CommissionRecordRow) {
     fromUserId: c.fromUserId,
     toUserId: c.toUserId,
     distLevel: c.distLevel,
-    agentId: c.agentId,
     fromUserName: maskNickname(db, c.fromUserId),
     toUserName: maskNickname(db, c.toUserId),
   }

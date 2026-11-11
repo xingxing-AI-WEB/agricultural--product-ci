@@ -34,7 +34,10 @@ module.exports = {
     perm: 'fund:commission:view',
     handle: function (ctx) {
       const q = ctx.q;
-      let list = (ctx.d.commissionRecords || []).slice();
+      // 一级分销白名单：历史代理佣金（type=2）不进入新台账
+      let list = (ctx.d.commissionRecords || []).filter(function (c) {
+        return Number(c.commissionType) === E.commissionType.DIST;
+      });
 
       const status = q.status;
       if (status !== undefined && status !== '' && status !== 'all') {
@@ -62,7 +65,6 @@ module.exports = {
           fromUserId: c.fromUserId,
           toUserId: c.toUserId,
           distLevel: c.distLevel,
-          agentId: c.agentId,
           freezeUntil: c.freezeUntil,
           fromUserName: maskNickname(ctx.d, c.fromUserId),
           toUserName: maskNickname(ctx.d, c.toUserId),
@@ -77,7 +79,9 @@ module.exports = {
     auth: 'admin',
     perm: 'fund:commission:view',
     handle: function (ctx) {
-      const list = (ctx.d.commissionRecords || []).slice();
+      const list = (ctx.d.commissionRecords || []).filter(function (c) {
+        return Number(c.commissionType) === E.commissionType.DIST;
+      });
       const freed = distribute.sweepFreeze(ctx);
       if (freed) ctx.save();
 

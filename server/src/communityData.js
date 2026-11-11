@@ -28,7 +28,7 @@ const geo = require('./geo');
 const COMMUNITY_GOODS_ID_FROM = 100;
 
 /** 店铺履约口径的服务承诺（批次 4 起统一为全国快递） */
-const COMMUNITY_SERVICES = ['全国快递', '坏果包赔'];
+const COMMUNITY_SERVICES = ['快递配送', '坏果包赔'];
 
 /** 旧履约话术（自提/门店配送）：命中的服务承诺需要改写成快递口径 */
 const LEGACY_SERVICE_WORDS = ['自提', '到店', '门店配送', '同城配送', '骑手'];

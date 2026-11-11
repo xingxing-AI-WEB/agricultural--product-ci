@@ -267,7 +267,7 @@ function commissionView(c) {
 }
 
 /** C 端回馈类型文案（红线：卖货人端不出现「佣金」） */
-const TYPE_TEXT_MP = { 1: '卖货回馈', 2: '区域回馈', 3: '发货补贴', 4: '入驻奖励', 5: '邀请奖励' };
+const TYPE_TEXT_MP = { 1: '卖货回馈', 3: '发货补贴', 4: '入驻奖励', 5: '邀请奖励' };
 
 /** C 端视图：类型名与爱心值金额都由服务端口径给，前端不自己换算 */
 function commissionViewMp(d, c) {

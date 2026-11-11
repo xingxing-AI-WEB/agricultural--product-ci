@@ -420,11 +420,11 @@ const VALID = {
   assert.strictEqual(opts.code, 0);
   assert.strictEqual(opts.data.options.length, 1, '应只返回全国快递一个选项');
   assert.strictEqual(opts.data.options[0].type, 2);
-  assert.strictEqual(opts.data.options[0].name, '全国快递');
+  assert.strictEqual(opts.data.options[0].name, '快递配送');
   assert.strictEqual(opts.data.options[0].feeFen, 300, '快递费应为店铺配置 3 元');
   assert.strictEqual(opts.data.options[0].available, true);
   assert.strictEqual(opts.data.recommendType, 2, '推荐即快递');
-  ok('履约选项：唯一「全国快递」/ ' + opts.data.options[0].feeText + '（不依赖定位与距离）');
+  ok('履约选项：唯一「快递配送」/ ' + opts.data.options[0].feeText + '（不依赖定位与距离）');
 
   // 店铺级开关：关闭快递后唯一选项置灰并说明原因
   const opts10 = await call('GET', '/api/mp/fulfill/options', { shopId: 10, goodsAmountFen: 5000 });
@@ -465,7 +465,7 @@ const VALID = {
   await call('POST', '/api/mp/order/pay', { orderNo: expressOrder.data.orderNo });
   let od = await call('GET', '/api/mp/order/detail', { orderNo: expressOrder.data.orderNo });
   assert.strictEqual(od.data.statusText, '待发货', '社区订单待发货文案');
-  assert.ok(od.data.fulfill && od.data.fulfill.typeName === '全国快递', '详情应含快递履约块');
+  assert.ok(od.data.fulfill && od.data.fulfill.typeName === '快递配送', '详情应含快递履约块');
   assert.strictEqual(od.data.express, null, '未接单时不应有快递信息');
   ok('快递已支付：' + od.data.statusText + ' / ' + od.data.fulfill.tips);
 

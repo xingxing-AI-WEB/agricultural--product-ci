@@ -12,6 +12,7 @@ const store = require('./store');
 const util = require('./util');
 const upload = require('./upload');
 const storyVideos = require('./storyVideos');
+const notify = require('./notify');
 const { claim } = require('./claim');
 
 const TICK_MS = 2000;
@@ -124,6 +125,25 @@ async function updateRow(id, patch) {
     const row = storyVideos.find(d, id);
     if (!row) return null;
     Object.assign(row, patch, { updateTime: nowText() });
+    /*
+     * 转码结果通知绑定农户：失败时更要通知，否则农户不知道视频为什么没上首页。
+     * 只在 final 状态发，processing 等中间态不打扰。
+     */
+    if (patch.status === storyVideos.STATUS.READY || patch.status === storyVideos.STATUS.FAILED) {
+      const farmer = storyVideos.farmerOf(d, row.farmerId);
+      const uid = Number(farmer && farmer.userId || 0);
+      if (uid) {
+        notify.push(
+          d, uid, notify.TYPE.GOODS,
+          patch.status === storyVideos.STATUS.READY ? '故事视频转码完成' : '故事视频转码失败',
+          patch.status === storyVideos.STATUS.READY
+            ? '视频「' + (row.displayName || row.storyVideoId) + '」已转码完成，可在短视频内容中发布。'
+            : '视频「' + (row.displayName || row.storyVideoId) + '」转码失败：' +
+              String(patch.errorMessage || '请重新上传').slice(0, 120),
+          { noticeKey: 'video:' + row.storyVideoId + ':' + patch.status + ':' + Number(row.attemptCount || 0) }
+        );
+      }
+    }
     return JSON.parse(JSON.stringify(row));
   });
 }

@@ -46,6 +46,8 @@ Page({
 
     // 提交
     submitting: false,
+    /** 提交幂等键：成功前重试复用，成功后清空，避免重复捐赠 */
+    requestId: '',
     /** 提交成功后的结果卡：null 时不展示 */
     result: null,
     /** 证书发放动效（1105 反馈 item 6）：捐成功当场展开这张证书 */
@@ -330,10 +332,11 @@ Page({
 
   doDonate: function (amount) {
     const self = this;
-    this.setData({ submitting: true });
+    const requestId = this.data.requestId || ('wxdn-' + Date.now() + '-' + Math.floor(Math.random() * 1000000));
+    this.setData({ submitting: true, requestId: requestId });
     track.track('love_donate_submit', { amount: amount }, 'love');
 
-    const payload = { amount: amount };
+    const payload = { amount: amount, requestId: requestId };
     // 定向捐赠：带农户参数（onLoad 存的 targetFarmerId），公共池为 0 后端按无定向处理
     if (this.data.targetFarmerId) payload.targetFarmerId = this.data.targetFarmerId;
     api
@@ -342,6 +345,7 @@ Page({
         const cert = (res && res.cert) || null;
         self.setData({
           submitting: false,
+          requestId: '',
           amount: '',
           amountText: '',
           amountFen: 0,

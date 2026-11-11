@@ -22,12 +22,11 @@ const farmerProfile = require('./farmerProfile');
 const merchantAccount = require('./merchantAccount');
 const farmerQualifications = require('./farmerQualifications');
 const productCatalog = require('./productCatalog');
+const fundLock = require('./fundLock');
 
 const AUTO_SHIP_AFTER_MS = 60 * 1000;
 const AUTO_CERT_APPROVE_AFTER_MS = 20 * 1000;
 const INTERVAL_MS = 3000;
-/** 发货后 N 天未确认 → 自动确认收货（1105 会议，默认 15 天） */
-const AUTO_CONFIRM_MS = (Number(config.BIZ.order.autoConfirmDays) || 15) * 24 * 3600 * 1000;
 
 const DEMO_AUTO_SHIP = process.env.XZ_DEMO_AUTO_SHIP !== 'false';
 const DEMO_AUTO_CERT = process.env.XZ_DEMO_AUTO_CERT !== 'false';
@@ -55,7 +54,8 @@ function mockAccept(d, order) {
   });
   if (Number(order.fulfillType) === TYPE.PICKUP) {
     // 自提已下线（批次 4）：此处仅剩历史枚举兜底，不应再产生新单
-    pushMessage(d, order.userId, 'order', '订单状态更新', '订单 ' + order.orderNo + ' 已接单。');
+    pushMessage(d, order.userId, 'order', '订单状态更新', '订单 ' + order.orderNo + ' 已接单。',
+      { noticeKey: 'demo-accept:' + order.orderNo });
   } else {
     // 演示固定用中通：真实链路里快递公司与单号由商家发货时录入
     const courier = '中通快递';
@@ -69,7 +69,8 @@ function mockAccept(d, order) {
         text: '【已发货】商家已交 ' + courier + ' 揽收',
       }],
     };
-    pushMessage(d, order.userId, 'order', '商家已发货', '订单 ' + order.orderNo + ' 已发货（演示快递），请注意查收。');
+    pushMessage(d, order.userId, 'order', '商家已发货', '订单 ' + order.orderNo + ' 已发货（演示快递），请注意查收。',
+      { noticeKey: 'demo-ship:' + order.orderNo });
   }
 }
 
@@ -78,15 +79,20 @@ function mockAccept(d, order) {
  * 爱心值到账不走这里：它由 loveValue 触发，收件人是受益人而不是当前用户，
  * 见 notify.push()。
  */
-function pushMessage(d, userId, type, title, content) {
+function pushMessage(d, userId, type, title, content, opts) {
   // sweep 是后台定时任务，没有请求上下文；多用户下必须按事件主体（订单/认证的主人）推送，
   // 原实现取「当前用户」在单用户时代凑巧等价，多用户会推错人
-  notify.push(d, Number(userId) || 0, type, title, content);
+  notify.push(d, Number(userId) || 0, type, title, content, opts);
 }
 
 /** ① / ③ / ④ */
 function sweepOrdersAndCert(d, now) {
   let changed = false;
+  // 自动确认 / 售后窗口读运营配置（1105 会议配置项），不再只认环境变量
+  const effCfg = require('./settlementConfig').effective(d, {}).config;
+  const autoConfirmDays = Number(effCfg.autoConfirmDays) || 15;
+  const autoConfirmMs = autoConfirmDays * 24 * 3600 * 1000;
+  const afterSaleDays = Number(effCfg.afterSaleDays) || 7;
 
   d.orders.forEach(function (o) {
     if (o.status === 0 && now - o.createTime >= rules.CONST.ORDER_TIMEOUT_MS) {
@@ -102,7 +108,8 @@ function sweepOrdersAndCert(d, now) {
       require('./orderDeduction').refund(d, o);
       o.cancelTime = o.createTime + rules.CONST.ORDER_TIMEOUT_MS;
       o._cancelReason = 'timeout';
-      pushMessage(d, o.userId, 'order', '订单已自动取消', '订单 ' + o.orderNo + ' 超过 15 分钟未支付，已自动取消并释放库存。');
+      pushMessage(d, o.userId, 'order', '订单已自动取消', '订单 ' + o.orderNo + ' 超过 15 分钟未支付，已自动取消并释放库存。',
+        { noticeKey: 'order-timeout:' + o.orderNo });
       changed = true;
       return;
     }
@@ -112,17 +119,17 @@ function sweepOrdersAndCert(d, now) {
      * receiveTime 按“应确认时刻”（shipTime + 15 天）回填而不是扫描时刻，
      * 否则补跑会把结算 T+N 的起点整体往后推。
      */
-    if (o.status === 2 && o.shipTime && now - o.shipTime >= AUTO_CONFIRM_MS) {
-      o.receiveTime = Number(o.shipTime) + AUTO_CONFIRM_MS;
+    if (o.status === 2 && o.shipTime && now - o.shipTime >= autoConfirmMs) {
+      o.receiveTime = Number(o.shipTime) + autoConfirmMs;
       o.finishTime = now;
       orderState.transition({ d: d }, o, orderState.STATUS.DONE, {
         triggerEnd: 'SYSTEM', operatorId: 0,
-        remark: '超过 ' + Math.round(AUTO_CONFIRM_MS / 86400000) + ' 天未确认，系统自动确认收货',
+        remark: '超过 ' + autoConfirmDays + ' 天未确认，系统自动确认收货',
       });
-      const afterSaleDays = Number(config.BIZ.order.afterSaleDays) || 7;
       pushMessage(d, o.userId, 'order', '订单已自动确认收货',
-        '订单 ' + o.orderNo + ' 发货后超过 ' + Math.round(AUTO_CONFIRM_MS / 86400000) +
-        ' 天未确认，系统已自动确认收货。如有质量问题请在 ' + afterSaleDays + ' 天内申请售后。');
+        '订单 ' + o.orderNo + ' 发货后超过 ' + autoConfirmDays +
+        ' 天未确认，系统已自动确认收货。如有质量问题请在 ' + afterSaleDays + ' 天内申请售后。',
+        { noticeKey: 'order-auto-confirm:' + o.orderNo });
       changed = true;
       return;
     }
@@ -191,10 +198,12 @@ function approveFarmerRow(d, f, auditorName, now) {
 
   if (Number(f.userId || 0)) {
     pushMessage(d, f.userId, 'cert', '农户认证已通过',
-      '「' + (f.name || '您的店铺') + '」的助残农户认证已通过审核，证件材料已按合规要求删除。');
+      '「' + (f.name || '您的店铺') + '」的助残农户认证已通过审核，证件材料已按合规要求删除。',
+      { noticeKey: 'cert-auto:' + f.farmerId });
   }
   adminRules.pushAdminMessage(d, 'cert', '农户认证已通过',
-    (f.name || '农户') + ' · 已生成店铺' + (shop ? ' #' + shop.shopId : ''), '/farmer');
+    (f.name || '农户') + ' · 已生成店铺' + (shop ? ' #' + shop.shopId : ''), '/farmer',
+    'cert-auto:' + f.farmerId);
 }
 
 /**
@@ -226,8 +235,10 @@ function approveFarmerCert(d, auditorName, now) {
     merchantAccount.openForSubject(d, { farmerId: f.farmerId }, { adminId: 0, name: 'system' });
   } catch (e) {}
 
-  pushMessage(d, f.userId, 'cert', '农户认证已通过', '「' + (f.name || '您的农场') + '」的助残农户认证已通过审核，证件材料已按合规要求删除。');
-  require('./adminRules').pushAdminMessage(d, 'cert', '农户认证已通过', (f.name || '农户') + ' · 已生成店铺' + (shop ? ' #' + shop.shopId : ''), '/farmer');
+  pushMessage(d, f.userId, 'cert', '农户认证已通过', '「' + (f.name || '您的农场') + '」的助残农户认证已通过审核，证件材料已按合规要求删除。',
+    { noticeKey: 'cert-auto:' + f.farmerId });
+  require('./adminRules').pushAdminMessage(d, 'cert', '农户认证已通过', (f.name || '农户') + ' · 已生成店铺' + (shop ? ' #' + shop.shopId : ''), '/farmer',
+    'cert-auto:' + f.farmerId);
 }
 
 /** ② 认证材料 24 小时保留期到期清理（合规 C-1） */
@@ -254,6 +265,17 @@ function sweepCommissionFreeze(d, now) {
   let changed = false;
   (d.commissionRecords || []).forEach(function (c) {
     if (c.status !== 0) return; // 0 冻结中
+    // 只处理一级分销佣金；历史代理佣金不再推进
+    if (Number(c.commissionType) !== config.BIZ.enums.commissionType.DIST) return;
+    /*
+     * 订单未完成（待付款/待发货/待收货/已取消/售后中/已退款）不得解冻。
+     * 与 loveValue.runDue 同口径：解冻本身不动钱，但状态会被列表当成「可入账」，
+     * 两边必须一起拦，否则运营看到「已解冻」而余额没涨，对账口径会打架。
+     */
+    const order = (d.orders || []).filter(function (o) {
+      return String(o.orderNo) === String(c.orderNo);
+    })[0];
+    if (!order || Number(order.status) !== config.BIZ.enums.orderStatus.DONE) return;
     if (c.amountFen <= 0) {
       c.status = 3; // 3 已失效
       changed = true;
@@ -360,35 +382,41 @@ function sweep() {
  * - MySQL 下用命名锁（GET_LOCK）保证同一时刻只有一个实例在跑，避免多实例重复发货/重复过审
  */
 async function sweepOnce() {
-  if (store.driverName === 'mysql') {
-    const mysqlStore = require('./drivers/mysqlStore');
-    const conn = await mysqlStore.getPool().getConnection();
-    try {
-      const [rows] = await conn.query('SELECT GET_LOCK(?, 0) AS got', ['xz_sweep']);
-      if (!rows.length || Number(rows[0].got) !== 1) return false; // 其它实例正在执行
+  // 与资金写请求共用同一把锁：sweep 的自动分账/爱心值入账不能与用户退款/兑换交错
+  const releaseFund = await fundLock.acquire(fundLock.LOCK_NAME, 15);
+  try {
+    if (store.driverName === 'mysql') {
+      const mysqlStore = require('./drivers/mysqlStore');
+      const conn = await mysqlStore.getPool().getConnection();
       try {
-        const result = await store.runInScope(function () { return sweep(); });
-        // 超时取消的订单：库存在事务提交后原子释放
-        if (result && result.release && result.release.length) {
-          for (let i = 0; i < result.release.length; i++) {
-            await store.releaseStock(result.release[i].items, result.release[i].meta);
+        const [rows] = await conn.query('SELECT GET_LOCK(?, 0) AS got', ['xz_sweep']);
+        if (!rows.length || Number(rows[0].got) !== 1) return false; // 其它实例正在执行
+        try {
+          const result = await store.runInScope(function () { return sweep(); });
+          // 超时取消的订单：库存在事务提交后原子释放
+          if (result && result.release && result.release.length) {
+            for (let i = 0; i < result.release.length; i++) {
+              await store.releaseStock(result.release[i].items, result.release[i].meta);
+            }
           }
+          return true;
+        } finally {
+          await conn.query('SELECT RELEASE_LOCK(?)', ['xz_sweep']);
         }
-        return true;
       } finally {
-        await conn.query('SELECT RELEASE_LOCK(?)', ['xz_sweep']);
+        conn.release();
       }
-    } finally {
-      conn.release();
     }
-  }
-  const result = await store.runInScope(function () { return sweep(); });
-  if (result && result.release && result.release.length) {
-    for (let i = 0; i < result.release.length; i++) {
-      await store.releaseStock(result.release[i].items, result.release[i].meta);
+    const result = await store.runInScope(function () { return sweep(); });
+    if (result && result.release && result.release.length) {
+      for (let i = 0; i < result.release.length; i++) {
+        await store.releaseStock(result.release[i].items, result.release[i].meta);
+      }
     }
+    return true;
+  } finally {
+    await releaseFund();
   }
-  return true;
 }
 
 function start() {

@@ -3,8 +3,8 @@ import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { farmerApi, type FarmerListItem, type FarmerSummary } from '@/api/farmer'
-import { BIZ, CERT_STATUS, DISABILITY_LEVELS, DISABILITY_TYPES, FARMER_MATERIAL_TYPES, PERM } from '@/config/constants'
-import { formatWan } from '@/utils/money'
+import { BIZ, CERT_STATUS, FARMER_MATERIAL_TYPES, PERM } from '@/config/constants'
+import { formatAmountCompact } from '@/utils/money'
 import type { MerchantAccountView } from '@/api/types'
 import PanelCard from '@/components/PanelCard.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
@@ -28,72 +28,10 @@ const total = ref(0)
 const loading = ref(false)
 const summary = ref<FarmerSummary | null>(null)
 
-/* ---- 代建商家（二期） ---- */
-const createVisible = ref(false)
-const creating = ref(false)
-const resetting = ref(false)
-const createForm = reactive({ name: '', contactName: '', phone: '', regionText: '', disabilityType: '肢体残疾', disabilityLevel: 0, story: '' })
-const enrollResult = reactive({ show: false, name: '', code: '', account: '', activateCode: '' })
-
 /** 认证通过后自动开通的商家工号（激活码只显示这一次） */
 const openedVisible = ref(false)
 const openedAccount = ref<MerchantAccountView | null>(null)
 const openedSubject = ref('')
-
-function openCreate() {
-  Object.assign(createForm, { name: '', contactName: '', phone: '', regionText: '', disabilityType: '肢体残疾', disabilityLevel: 0, story: '' })
-  enrollResult.show = false
-  createVisible.value = true
-}
-
-async function submitCreate() {
-  if (!createForm.name.trim() || !createForm.contactName.trim()) { ElMessage.warning('请填写商家名称与联系人'); return }
-  if (!/^1[3-9]\d{9}$/.test(createForm.phone.trim())) { ElMessage.warning('请填写正确的联系手机号'); return }
-  creating.value = true
-  try {
-    const res = await farmerApi.create({
-      name: createForm.name.trim(), contactName: createForm.contactName.trim(),
-      phone: createForm.phone.trim(), regionText: createForm.regionText.trim(),
-      disabilityType: createForm.disabilityType, disabilityLevel: createForm.disabilityLevel,
-      story: createForm.story.trim(),
-    })
-    enrollResult.show = true
-    enrollResult.name = res.name
-    enrollResult.code = res.enrollCode
-    // 代建即运营确认（免材料审核），所以后台工号也一并开通，激活码要一起转交商家
-    enrollResult.account = res.merchantAccount?.account || ''
-    enrollResult.activateCode = res.merchantAccount?.activateCode || ''
-    ElMessage.success('商家已创建')
-    await load()
-  } finally { creating.value = false }
-}
-
-/** P0 修复（2026-11-05）：重置入驻码会使原码立即失效、传入 userId 时还会解绑
- * 认领人（影响商家登录），必须先确认后果；补 loading 防连点。 */
-async function resetEnroll(row: FarmerListItem) {
-  const clearOwner = Number(row.userId || 0) ? 1 : 0
-  try {
-    await ElMessageBox.confirm(
-      clearOwner
-        ? `重置「${row.name}」的入驻码：原码立即失效，且将解绑当前认领人（该商家将无法用旧码登录），确定继续？`
-        : `重置「${row.name}」的入驻码：原码立即失效，确定继续？`,
-      '重置入驻码',
-      { type: 'warning', confirmButtonText: '确定重置', cancelButtonText: '取消' }
-    )
-  } catch {
-    return
-  }
-  resetting.value = true
-  try {
-    const res = await farmerApi.enrollReset({ farmerId: row.id, clearOwner })
-    enrollResult.show = true
-    enrollResult.name = row.name
-    enrollResult.code = res.enrollCode
-    ElMessage.success(res.unbound ? '已重置并解绑原认领人' : '入驻码已重置')
-  } finally {
-    resetting.value = false
-  }
-}
 
 const rejectVisible = ref(false)
 const rejectReason = ref('')
@@ -222,9 +160,9 @@ onMounted(load)
         <div class="ds">认证率 {{ summary?.certRate ?? 0 }}%</div>
       </div>
       <div class="stat">
-        <div class="lb">累计带动增收</div>
-        <div class="num num-font">{{ formatWan(summary?.incomeTotalFen ?? 0) }}</div>
-        <div class="ds">户均增收 <span class="up">{{ formatWan(summary?.avgIncomeFen ?? 0) }}</span></div>
+        <div class="lb">累计带动增收（含待结算）</div>
+        <div class="num num-font">{{ formatAmountCompact(summary?.incomeTotalFen ?? 0) }}</div>
+        <div class="ds">户均增收 <span class="up">{{ formatAmountCompact(summary?.avgIncomeFen ?? 0) }}</span></div>
       </div>
     </div>
 
@@ -236,8 +174,6 @@ onMounted(load)
           @update:model-value="(v) => { query.certStatus = String(v); search() }"
         />
         <div class="spacer" />
-        <!-- 主操作降级为次要样式：筛选工具条以查数为主，新建不该抢视觉焦点 -->
-        <el-button v-perm="PERM.FARMER_SAVE" plain @click="openCreate">新建商家</el-button>
         <el-input
           v-model="query.keyword"
           placeholder="农户名 / 地区"
@@ -271,9 +207,9 @@ onMounted(load)
         <el-table-column label="在售商品" min-width="110">
           <template #default="{ row }">{{ row.goodsCount }} 款</template>
         </el-table-column>
-        <el-table-column label="累计增收" min-width="120">
+        <el-table-column label="累计增收（含待结算）" min-width="150">
           <template #default="{ row }">
-            <span class="price">{{ formatWan(row.incomeFen) }}</span>
+            <span class="price">{{ formatAmountCompact(row.incomeFen) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="状态" min-width="110">
@@ -288,7 +224,6 @@ onMounted(load)
               <el-button v-perm="PERM.FARMER_AUDIT" link type="success" @click="approve(row)">通过</el-button>
               <el-button v-perm="PERM.FARMER_AUDIT" link type="danger" @click="openReject(row)">驳回</el-button>
             </template>
-            <el-button v-perm="PERM.FARMER_SAVE" link type="warning" :loading="resetting" @click="resetEnroll(row)">重置入驻码</el-button>
             <el-button link type="primary" @click="router.push(`/farmer/detail/${row.id}`)">查看</el-button>
           </template>
         </el-table-column>
@@ -306,40 +241,6 @@ onMounted(load)
         />
       </div>
     </PanelCard>
-
-    <!-- 代建商家（二期）：3 字段建档 → 入驻码交付 -->
-    <el-dialog v-model="createVisible" title="新建商家账号" width="480px">
-      <el-form label-width="90px">
-        <el-form-item label="商家名称" required><el-input v-model="createForm.name" maxlength="20" placeholder="如：老王蜂蜜、张宝元小女儿" /></el-form-item>
-        <el-form-item label="联系人" required><el-input v-model="createForm.contactName" maxlength="12" /></el-form-item>
-        <el-form-item label="联系手机号" required><el-input v-model="createForm.phone" maxlength="11" /></el-form-item>
-        <el-form-item label="所在地区"><el-input v-model="createForm.regionText" maxlength="30" placeholder="省·市·县，可留空" /></el-form-item>
-        <el-form-item label="残疾类型">
-          <el-select v-model="createForm.disabilityType" style="width: 100%">
-            <el-option v-for="t in DISABILITY_TYPES" :key="t" :label="t" :value="t" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="残疾等级">
-          <el-select v-model="createForm.disabilityLevel" clearable style="width: 100%">
-            <el-option v-for="(t, i) in DISABILITY_LEVELS" :key="t" :label="t" :value="i + 1" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="店铺故事"><el-input v-model="createForm.story" type="textarea" :rows="2" maxlength="120" placeholder="可留空，商家认领后可自行完善" /></el-form-item>
-      </el-form>
-      <div v-if="enrollResult.show" class="enroll-result">
-        <div>「{{ enrollResult.name }}」入驻码（发给商家，小程序农户中心输码认领）：</div>
-        <div class="enroll-code">{{ enrollResult.code }}</div>
-        <div v-if="enrollResult.account" class="enroll-account">
-          商家后台工号 <b>{{ enrollResult.account }}</b>
-          <template v-if="enrollResult.activateCode">，激活码 <b class="enroll-activate">{{ enrollResult.activateCode }}</b></template>
-          —— 让商家在后台登录页「激活账号」里自设密码
-        </div>
-      </div>
-      <template #footer>
-        <el-button @click="createVisible = false">关闭</el-button>
-        <el-button type="primary" :loading="creating" @click="submitCreate">创建并生成入驻码</el-button>
-      </template>
-    </el-dialog>
 
     <el-dialog v-model="rejectVisible" title="驳回农户认证" width="440px">
       <div class="reject-tip">

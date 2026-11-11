@@ -114,13 +114,6 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '运费模板', permission: PERM.SHOP_VIEW },
       },
       {
-        // v2 无代理界面（菜单已隐藏），区域代理 2% 仅是资金口径，数据不动
-        path: 'agent',
-        name: 'agent',
-        component: () => import('@/views/agent/index.vue'),
-        meta: { title: '代理管理', permission: PERM.AGENT_VIEW, hidden: true },
-      },
-      {
         path: 'finance',
         name: 'finance',
         component: () => import('@/views/finance/index.vue'),
@@ -193,6 +186,12 @@ export const routes: RouteRecordRaw[] = [
         name: 'content-story-videos',
         component: () => import('@/views/content/story-videos.vue'),
         meta: { title: '短视频内容', permission: PERM.FARMER_STORY_EDIT },
+      },
+      {
+        path: 'charity/projects',
+        name: 'charity-projects',
+        component: () => import('@/views/charity/projects.vue'),
+        meta: { title: '助残项目', permission: PERM.CHARITY_CONTENT_VIEW },
       },
       {
         path: 'content/exposure-orders',

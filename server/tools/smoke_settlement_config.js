@@ -324,6 +324,26 @@ const L1 = {
     const badRange = Object.assign({}, L1, { supplierRateBp: -5000, platformRateBp: 15000, promoterRateBp: 0 });
     expectBiz(await api('POST', '/api/admin/settlement-config/save', badRange, superToken), '单项超范围', 40065);
     ok('单科目比例越界（即使合计=100%）被拒（40065）');
+
+    console.log('⑥b 取整尾差：33.33% / 33.33% / 33.34% × 99.99 元');
+    const tail = settlementConfig.breakdown(9999, {
+      supplierRateBp: 3333, platformRateBp: 3333, promoterRateBp: 3334,
+      commissionPoolRateBp: 0, selfShareRateBp: 8000, referrerRateBp: 2000,
+      techFeeMode: 'inside', settleDays: 7, loveRate: 10,
+    });
+    assert.strictEqual(tail.supplierFen + tail.platformFen + tail.promoterFen, 9999,
+      '三科目合计必须正好等于实付 9999 分，不能多/少 1 分');
+    assert.strictEqual(tail.roundingFen, -1, '各自四舍五入会多 1 分，取整尾差应记为 -1');
+    ok('尾差按最大余额法重分配：33.33/33.33/33.34 × ¥99.99 → 合计正好 ¥99.99（尾差 -1 分已解释）');
+
+    console.log('⑦ 加工食品开关与商品表单联动');
+    const optionsOff = await call('GET', '/api/admin/goods/options', null, superToken);
+    assert.strictEqual(optionsOff.allowProcessedFood, false, 'L1 关闭时商品性质应禁用加工食品');
+    await call('POST', '/api/admin/settlement-config/save',
+      Object.assign({}, L1, { allowProcessedFood: 1 }), superToken);
+    const optionsOn = await call('GET', '/api/admin/goods/options', null, superToken);
+    assert.strictEqual(optionsOn.allowProcessedFood, true, 'L1 打开后商品表单应立即读取到可选项');
+    ok('L1 加工食品开关开/关均正确下发到商品表单选项');
   } catch (e) {
     failed = e;
     console.error('\n[FAIL] ' + e.message);

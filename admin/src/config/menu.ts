@@ -20,15 +20,11 @@ export interface MenuGroup {
  * 原型中仍未实现的项（代发布 / 志愿时长 / 证书模板 / 捐赠管理）
  * 见 docs/specs/spec-content-honor-f-v1.md 排期——逐项随 F 批次补齐，不造空壳。
  *
- * 已隐藏（v2 小程序暂不需要，路由保留可直连，恢复 = 加回一行）：
- * - 代理管理 /agent   —— v2 无代理界面；区域代理 2% 仅是资金口径，数据不动
- * - 助残专区 /charity —— v2 首页是故事流，Banner/内容暂无 C 端展示位
- *
  * 注：门店管理 /shop 曾在此隐藏，现已恢复显示（下方 MENU_GROUPS「人和货」组保留该项）。
  *
- * P1-14（2026-11-04）：代理管理本期明确下线，不止隐藏菜单 ——
- * 后端 /api/admin/agent/* 路由也默认停用（XZ_AGENT_ENABLED 默认关，请求 404）。
- * 恢复 = 后端 env 设 XZ_AGENT_ENABLED=1 + 本文件加回菜单行，两处同步。
+ * 2026-11-11：代理管理已彻底下线 —— 页面、路由、API、后端路由文件、权限码均已删除，
+ * 不再保留 XZ_AGENT_ENABLED 恢复开关。
+ * 同日助残专区重新开放，但只保留“助残项目”；Banner 和专区图文内容管理已移除。
  */
 export const MENU_GROUPS: MenuGroup[] = [
   {
@@ -61,6 +57,7 @@ export const MENU_GROUPS: MenuGroup[] = [
     title: '内容与荣誉',
     items: [
       { title: '短视频内容', path: '/content/story-videos', permission: PERM.FARMER_STORY_EDIT, icon: 'VideoCamera' },
+      { title: '助残项目', path: '/charity/projects', permission: PERM.CHARITY_CONTENT_VIEW, icon: 'Present' },
       { title: '视频加热订单', path: '/content/exposure-orders', permission: PERM.CONTENT_EXPOSURE_VIEW, icon: 'Tickets' },
       { title: '拍摄任务', path: '/content/shoot', permission: PERM.CONTENT_SHOOT_VIEW, icon: 'Camera' },
       { title: '捐赠证书', path: '/content/cert', permission: PERM.CONTENT_CERT_VIEW, icon: 'Postcard' },

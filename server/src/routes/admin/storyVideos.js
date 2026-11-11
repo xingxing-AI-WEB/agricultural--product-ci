@@ -5,6 +5,7 @@ const rules = require('../../rules');
 const util = require('../../util');
 const upload = require('../../upload');
 const storyVideos = require('../../storyVideos');
+const notify = require('../../notify');
 const videoProcessor = require('../../videoProcessor');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
@@ -293,6 +294,21 @@ module.exports = {
         row.updateTime = nowText();
       } else {
         throw bizError(40002, '不支持的操作');
+      }
+      if (action === 'publish' || action === 'disable' || action === 'remove') {
+        const farmer = storyVideos.farmerOf(ctx.d, row.farmerId);
+        const uid = Number(farmer && farmer.userId || 0);
+        if (uid) {
+          notify.push(
+            ctx.d, uid, notify.TYPE.GOODS,
+            action === 'publish' ? '故事视频已发布' : '故事视频已停用',
+            '视频「' + (row.displayName || row.storyVideoId) + '」' +
+              (action === 'publish'
+                ? '已发布，会出现在首页故事流。'
+                : (action === 'remove' ? '已被运营移除。' : '已被停用，首页不再展示。')),
+            { noticeKey: 'video-action:' + row.storyVideoId + ':' + action + ':' + row.updateTime }
+          );
+        }
       }
       adminRules.writeOperationLog(
         ctx.d, ctx.admin, '短视频内容', action, String(row.storyVideoId),

@@ -1,4 +1,5 @@
 const api = require('../../../api/mp');
+const util = require('../../../utils/util');
 
 Page({
   data: {
@@ -47,6 +48,14 @@ Page({
     if (this.data.saving) return;
     if (!String(this.data.form.name || '').trim()) {
       wx.showToast({ title: '请填写店铺名称', icon: 'none' });
+      return;
+    }
+    if (!util.isValidPhone(this.data.form.phone)) {
+      wx.showToast({ title: '请填写正确的联系电话', icon: 'none' });
+      return;
+    }
+    if (!util.isValidBusinessHours(this.data.form.businessHours)) {
+      wx.showToast({ title: '营业时间格式如 08:00-19:00', icon: 'none' });
       return;
     }
     this.setData({ saving: true });

@@ -75,7 +75,7 @@ watch(
       <div class="sec-title">状态证据</div>
       <el-table :data="detail.stateHistory" size="small" border empty-text="暂无状态流水">
         <el-table-column label="状态" width="90">
-          <template #default="{ row }">{{ ['待确认', '已确认', '已打款', '已结清'][row.status] || row.status }}</template>
+          <template #default="{ row }">{{ ['待确认', '已确认', '已打款', '已结清', '已回冲'][row.status] || row.status }}</template>
         </el-table-column>
         <el-table-column label="时间" min-width="160" prop="time" />
         <el-table-column label="操作人" min-width="110" prop="operatorName" />

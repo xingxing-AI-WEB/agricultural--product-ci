@@ -174,10 +174,10 @@ function pickGoods(dump, shopId) {
     undefined, token);
     assert.strictEqual(opts.options.length, 1, '履约选项应只剩快递 1 项，实际 ' + opts.options.length);
     assert.strictEqual(opts.options[0].type, 2, '唯一选项应为快递（type=2）');
-    assert.strictEqual(opts.options[0].name, '全国快递');
+    assert.strictEqual(opts.options[0].name, '快递配送');
     assert.strictEqual(opts.recommendType, 2, '默认应推荐快递');
     assert.strictEqual(opts.distanceKnown, undefined, '不应再下发距离字段（全国范围无意义）');
-    ok('履约选项：唯一「全国快递」，运费 ' + opts.options[0].feeText);
+    ok('履约选项：唯一「快递配送」，运费 ' + opts.options[0].feeText);
 
     // 1.2 快递下单：运费取店铺配置；传不传定位都一样（坐标已不参与任何判断）
     const create1 = await call('POST', '/api/mp/order/create', {
@@ -338,7 +338,7 @@ function pickGoods(dump, shopId) {
     let det = await call('GET', '/api/mp/order/detail?orderNo=' + create1.orderNo, undefined, token);
     assert.strictEqual(det.status, 0);
     assert.strictEqual(det.statusText, '待付款');
-    assert.ok(det.fulfill && det.fulfill.typeName === '全国快递', '详情应含快递履约信息');
+    assert.ok(det.fulfill && det.fulfill.typeName === '快递配送', '详情应含快递履约信息');
     assert.deepStrictEqual(det.actions, ['pay', 'cancel']);
     ok('待付款：' + det.statusText + ' / ' + det.fulfill.typeName + ' / ' + det.fulfill.tips);
 
@@ -348,15 +348,33 @@ function pickGoods(dump, shopId) {
     assert.strictEqual(det.status, 1);
     assert.strictEqual(det.statusText, '待发货');
     assert.deepStrictEqual(det.adminActions, ['accept']);
-    ok('已支付：状态「待发货」，运营端动作为发货');
+    ok('已支付：状态「待发货」，发货动作由商家执行');
+
+    // 后续链路换商家账号跑（商家自发），平台代发必须被拒绝。
+    const merchantAdmin = dump.adminUsers.filter(function (a) {
+      return Number(a.shopId) === Number(shopA.shopId) &&
+        (a.roleCodes || []).indexOf('AU') > -1;
+    })[0];
+    assert.ok(merchantAdmin, '样本店铺应有已开通的商家账号');
+    const merchantLogin = await call('POST', '/api/admin/auth/login', {
+      account: merchantAdmin.account,
+      password: '123456',
+    });
+    const merchantToken = merchantLogin.token;
+    const platformProbe = await expectCode('POST', '/api/admin/fulfill/accept', {
+      orderNo: create1.orderNo,
+      expressCompany: '中通快递',
+    }, adminToken, 40307, '平台运营代发货');
+    assert.ok(/商家发货/.test(platformProbe.message));
+    ok('平台运营代发货被拒（40307）：订单必须由所属商家发货');
 
     // 2.3 缺快递公司 / 缺运单号
-    await expectCode('POST', '/api/admin/fulfill/accept', { orderNo: create1.orderNo }, adminToken,
+    await expectCode('POST', '/api/admin/fulfill/accept', { orderNo: create1.orderNo }, merchantToken,
       40002, '缺快递公司');
     await expectCode('POST', '/api/admin/fulfill/accept',
-      { orderNo: create1.orderNo, expressCompany: '中通快递' }, adminToken, 40002, '缺运单号');
+      { orderNo: create1.orderNo, expressCompany: '中通快递' }, merchantToken, 40002, '缺运单号');
     await expectCode('POST', '/api/admin/fulfill/accept',
-      { orderNo: create1.orderNo, expressCompany: '中通快递', expressNo: '111' }, adminToken, 40002, '无效运单号');
+      { orderNo: create1.orderNo, expressCompany: '中通快递', expressNo: '111' }, merchantToken, 40002, '无效运单号');
     ok('发货必填快递公司与运单号（缺一 40002）——不打真单号用户端查不到物流');
 
     // 2.4 接单即发货
@@ -364,7 +382,7 @@ function pickGoods(dump, shopId) {
       orderNo: create1.orderNo,
       expressCompany: '中通快递',
       expressNo: 'ZT7531289900567',
-    }, adminToken);
+    }, merchantToken);
     assert.strictEqual(acc.status, 2);
     assert.ok(acc.expressTraces && acc.expressTraces.length >= 1, '发货应写物流轨迹');
     ok('接单即发货：状态「待收货」，中通快递 ZT7531289900567');
@@ -379,7 +397,7 @@ function pickGoods(dump, shopId) {
 
     // 2.6 重复发货被拒（状态机）
     await expectCode('POST', '/api/admin/fulfill/accept',
-      { orderNo: create1.orderNo, expressCompany: '中通快递', expressNo: 'ZTx2' }, adminToken, 40901, '重复发货');
+      { orderNo: create1.orderNo, expressCompany: '中通快递', expressNo: 'ZTx2' }, merchantToken, 40901, '重复发货');
     ok('重复发货被拦截（40901）：状态已是待收货，运费/单号不可被二次改写');
 
     // 2.7 确认收货 → 已完成
@@ -471,7 +489,7 @@ function pickGoods(dump, shopId) {
     ok('履约看板：快递费 ' + shopRow.deliveryFeeText + ' / 包邮门槛 ' + shopRow.freeDeliveryFen +
       ' 分 / 今日完成 ' + shopRow.doneToday);
 
-    // 4.5 运营专员按角色权限执行发货（OPERATOR 已在 seed 授予 order:fulfill:accept）
+    // 4.5 运营专员即使拥有发货权限，也不能代商家发货。
     const opFirst = await call('POST', '/api/admin/auth/login', { account: 'operator', password: '123456' });
     const opToken = opFirst.token;
     const opOrder = await call('POST', '/api/mp/order/create', {
@@ -481,11 +499,11 @@ function pickGoods(dump, shopId) {
       items: [{ goodsId: targetB.goods.goodsId, skuId: targetB.sku.skuId, qty: 1 }],
     }, token);
     await call('POST', '/api/mp/order/pay', { orderNo: opOrder.orderNo }, token);
-    const opAccept = await call('POST', '/api/admin/fulfill/accept', {
+    const opAccept = await expectCode('POST', '/api/admin/fulfill/accept', {
       orderNo: opOrder.orderNo, expressCompany: '韵达快递', expressNo: 'YD1000000001',
-    }, opToken);
-    assert.strictEqual(opAccept.status, 2);
-    ok('运营专员按角色权限可执行发货（权限矩阵生效，韵达 YD1000001）');
+    }, opToken, 40307, '运营专员代发货');
+    assert.ok(/商家发货/.test(opAccept.message));
+    ok('运营专员代发货被拒（40307）：权限不能绕过商家归属');
 
     // 4.6 履约订单列表带 shopId（后台按店铺筛选依赖该字段）
     const fl2 = await call('GET', '/api/admin/fulfill/orders?shopId=' + shopB.shopId, undefined, adminToken);
@@ -493,6 +511,44 @@ function pickGoods(dump, shopId) {
     assert.ok(fl2.list.every(function (r) { return r.shopId === shopB.shopId; }),
       '按店铺筛选不应混入其他店铺');
     ok('履约列表按店铺筛选正常（' + fl2.total + ' 单，带 shopId）');
+
+    // 4.7 订单状态页签：前端传 key（ship）或数字（1）都必须落到同一状态；
+    // 历史故障是前端传 key、后端 Number('ship')=NaN，导致除「全部」外全是空表。
+    const shipByKey = await call('GET', '/api/admin/order/list?status=ship&pageNum=1&pageSize=50', undefined, adminToken);
+    const shipByNumber = await call('GET', '/api/admin/order/list?status=1&pageNum=1&pageSize=50', undefined, adminToken);
+    assert.ok(shipByKey.total > 0, '待发货页签应有数据');
+    assert.strictEqual(shipByKey.total, shipByNumber.total, '页签 key 与数字状态应返回同一批订单');
+    assert.ok(shipByKey.list.every(function (o) { return o.status === 1; }), '待发货页签不得混入其他状态');
+    ok('订单页签筛选正常：待发货 ' + shipByKey.total + ' 单，key/数字口径一致');
+
+    // 4.8 门店/履约点联系信息格式校验
+    const storePage = await call('GET', '/api/admin/store/list?pageNum=1&pageSize=1', undefined, adminToken);
+    assert.ok(storePage.list[0], '应至少有一家农户店铺');
+    const sampleStore = storePage.list[0];
+    const badStorePhone = await expectCode('POST', '/api/admin/store/save', {
+      storeId: sampleStore.storeId,
+      storeName: sampleStore.storeName,
+      dispatchContactName: '测试发货人',
+      dispatchPhone: '1',
+      dispatchRegion: '湖南省 长沙市',
+      dispatchAddress: '测试发货地址 1 号',
+    }, adminToken, 40030, '发货电话格式');
+    assert.ok(/发货电话/.test(badStorePhone.message));
+    const badPickupHours = await expectCode('POST', '/api/admin/pickup-point/save', {
+      storeId: sampleStore.storeId,
+      name: '格式校验履约点',
+      pointType: 'pickup',
+      contactName: '测试联系人',
+      contactPhone: '13800138000',
+      province: '湖南省',
+      city: '长沙市',
+      district: '岳麓区',
+      address: '测试地址',
+      businessHours: '99点',
+      status: 'active',
+    }, adminToken, 40030, '履约点营业时间格式');
+    assert.ok(/营业时间/.test(badPickupHours.message));
+    ok('发货电话、履约点营业时间的非法格式均被服务端拒绝');
 
     console.log('========================================================');
     console.log('全部通过 ✅  共 ' + passed + ' 项断言');

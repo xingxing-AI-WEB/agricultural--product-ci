@@ -11,8 +11,10 @@ export interface FarmerStoreItem {
   intro: string
   logo: string
   dispatchContactName: string
+  dispatchPhoneMasked: string
   dispatchAddress: string
   dispatchRegion: string
+  dispatchConfigured: boolean
   status: string
   goodsCount: number
   onSaleCount: number

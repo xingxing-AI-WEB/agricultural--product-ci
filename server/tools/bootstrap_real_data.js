@@ -375,7 +375,7 @@ function buildRecords(manifest, codes) {
       tags: Number(input.isHandmade) === 1 || Number(input.goodsType) === 3
         ? ['助残手作', '产地直发']
         : ['助残直供', '产地直发'],
-      services: ['全国快递', '坏损包赔'],
+      services: ['快递配送', '坏损包赔'],
       specs: list,
       skus: [],
       isCharity: Number(input.goodsType) === 3 ? 0 : 1,

@@ -185,10 +185,22 @@ module.exports = {
       const list = ctx.d.distributors.filter(function (x) {
         return x.inviterUserId === ctx.user.userId;
       });
+      const ordersByNo = {};
+      (ctx.d.orders || []).forEach(function (o) { ordersByNo[String(o.orderNo)] = o; });
       const rows = list.map(function (x) {
-        // 该被邀请人已产生的佣金笔数与金额
+        /*
+         * 该被邀请人「卖货」给我带来的佣金。
+         *
+         * 口径：订单的下单人（inviterUserId）必须是我邀请的这个人，
+         * 且佣金受益人是当前用户（我是直接推广员的邀请人 → shareRole=upline）。
+         * 不能再用 fromUserId === x.userId：fromUserId 是买单人，
+         * 那样会把我邀请的人「自己买东西」算成「他卖货」，口径正好反了。
+         */
         const comms = ctx.d.commissionRecords.filter(function (c) {
-          return c.fromUserId === x.userId && c.toUserId === ctx.user.userId;
+          const order = ordersByNo[String(c.orderNo)];
+          return Number(c.toUserId) === Number(ctx.user.userId) &&
+            Number(c.commissionType) === E.commissionType.DIST &&
+            !!order && Number(order.inviterUserId) === Number(x.userId);
         });
         const valid = comms.filter(function (c) {
           return c.status !== E.commissionStatus.INVALID;
@@ -217,7 +229,8 @@ module.exports = {
     auth: 'mp',
     handle: function (ctx) {
       let list = ctx.d.commissionRecords.filter(function (c) {
-        return c.toUserId === ctx.user.userId;
+        return c.toUserId === ctx.user.userId &&
+          Number(c.commissionType) === E.commissionType.DIST;
       });
       const status = ctx.q.status;
       if (status !== undefined && status !== '' && status !== 'all') {

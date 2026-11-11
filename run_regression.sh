@@ -34,23 +34,32 @@ run_test() {
 echo "=== REGRESSION START $(date) ===" | tee "$LOG"
 
 run_test "wx mock" wx-app tools/smoke_mock.js
+run_test "wx money format" wx-app tools/smoke_money.js
+run_test "wx merchant interactions" wx-app tools/smoke_merchant_interactions.js
 run_test "wx stall fallback" wx-app tools/smoke_stall_fallback.js
 run_test "wx launch visibility" wx-app tools/check_launch_visibility.js
 run_test "wx contract e2e" wx-app tools/e2e_backend.js
 run_test "server api" server tools/smoke_api.js
 run_test "server admin" server tools/smoke_admin.js
+run_test "notification idempotency" server tools/smoke_notify.js
 run_test "account security" server tools/smoke_account_security.js
 run_test "security" server tools/smoke_security.js
 run_test "farmer onboarding" server tools/smoke_farmer_onboard.js
 run_test "merchant onboarding" server tools/smoke_merchant_onboard.js
 run_test "merchant scope" server tools/smoke_merchant_scope.js
 run_test "batch1 regressions" server tools/smoke_batch1.js
+run_test "tester issue regressions" server tools/smoke_tester_issues.js
 run_test "merchant app" server tools/smoke_merchant_app.js
+run_test "dashboard stats" server tools/smoke_dashboard_stats.js
 run_test "own purchase guard" server tools/smoke_own_purchase_guard.js
 run_test "fulfillment" server tools/smoke_fulfill.js
 run_test "payment refund" server tools/smoke_payment_refund.js
 run_test "settlement engine" server tools/smoke_settlement_engine.js
+run_test "settlement config" server tools/smoke_settlement_config.js
+run_test "settlement snapshot" server tools/smoke_settlement_snapshot.js
 run_test "commission split" server tools/smoke_commission_split.js
+run_test "love value" server tools/smoke_love_value.js
+run_test "love exchange" server tools/smoke_love_exchange.js
 run_test "content" server tools/smoke_content.js
 run_test "logistics" server tools/smoke_logistics.js
 run_test "regional freight" server tools/smoke_freight_regions.js
@@ -100,6 +109,16 @@ PREVIEW_RC=${PIPESTATUS[0]}
 [ "$PREVIEW_RC" -eq 0 ] || FAILED=1
 
 echo "" | tee -a "$LOG"
+echo ">>> admin money format" | tee -a "$LOG"
+(cd "$ROOT/admin" && node tools/smoke_money.mjs) | tee -a "$LOG"
+MONEY_RC=${PIPESTATUS[0]}
+[ "$MONEY_RC" -eq 0 ] || FAILED=1
+
+echo ">>> admin charity navigation" | tee -a "$LOG"
+(cd "$ROOT/admin" && node tools/smoke_charity_admin.mjs) | tee -a "$LOG"
+CHARITY_RC=${PIPESTATUS[0]}
+[ "$CHARITY_RC" -eq 0 ] || FAILED=1
+
 echo ">>> admin build" | tee -a "$LOG"
 (cd "$ROOT/admin" && npm run build) | tee -a "$LOG"
 BUILD_RC=${PIPESTATUS[0]}

@@ -27,6 +27,13 @@ const scope = require('./scope');
 const logger = require('./logger');
 const { ok, fail, readBody, readRawBody, parseQuery, corsHeaders } = require('./http');
 const requestGate = require('./requestGate');
+const fundLock = require('./fundLock');
+
+/**
+ * 资金写操作路径：这些 POST 在 readScope 之前拿全局资金锁。
+ * 读接口不加锁；GET 永远不写资金。
+ */
+const FUND_LOCK_RE = /^\/api\/(?:mp\/(?:order|payment|love|distribute|fulfill|exposure|merchant\/refund)|admin\/(?:finance|settlement|settlement-config|love|payment|order))\//;
 
 /** raw 二进制请求体的路由（路径 → 体积上限）：视频上传不走 JSON，base64 太浪费 */
 const RAW_BODY_ROUTES = {
@@ -170,6 +177,16 @@ function handleRequest(req, res) {
   Promise.resolve(rawLimit ? readRawBody(req, rawLimit) : readBody(req, url.pathname === '/api/mp/user/avatar' ? 4 * 1024 * 1024 : undefined))
     .then(function (body) {
       return requestGate.run(function () {
+        /*
+         * 两个 GET 会顺带写资金/佣金状态，必须一起上锁：
+         *   GET /api/mp/story/feed       —— 每日暖心/连签爱心值入账
+         *   GET /api/admin/commission/*  —— sweepFreeze 解冻佣金
+         */
+        const fundReadMutation = /^\/api\/(?:mp\/story\/feed|admin\/commission\/)/.test(url.pathname);
+        const needFundLock = fundReadMutation || (req.method !== 'GET' && FUND_LOCK_RE.test(url.pathname));
+        // 资金写操作在 readScope 之前拿锁：保证快照不是锁前的旧数据
+        return (needFundLock ? fundLock.acquire(fundLock.LOCK_NAME, 15) : Promise.resolve(null))
+          .then(function (releaseFundLock) {
         // 请求级数据快照（直连查库）；处理完成后只把脏数据写回
         return store.readScope({ cache: req.method === 'GET' }).then(function (sc) {
         return scope.run(sc.data, function () {
@@ -231,6 +248,9 @@ function handleRequest(req, res) {
             })
             .catch(respondError);
         });
+        }).finally(function () {
+          if (releaseFundLock) releaseFundLock();
+        });
         });
       });
     })
@@ -272,6 +292,8 @@ store.init().then(function () {
 }).then(function (repair) {
   sweep.start();
   require('./videoProcessor').start();
+  // 商品视频转码队列（720×720 + 自动封面），与故事视频队列相互独立
+  require('./goodsVideoProcessor').start();
   server.listen(PORT, function () {
     const target = store.describe();
     console.log('========================================================');

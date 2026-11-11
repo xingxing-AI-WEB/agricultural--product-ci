@@ -21,6 +21,7 @@ const rules = require('../../rules');
 const util = require('../../util');
 const config = require('../../config');
 const { bizError } = require('../../http');
+const { claim } = require('../../claim');
 const { num, str } = require('./_shared');
 
 const BIZ = config.BIZ;
@@ -32,19 +33,27 @@ const BIZ_TYPE_TEXT = {
   refund_out: '退款',
   platform_fee: '平台服务费',
   dist_commission: '分享成交奖励',
-  agent_bonus: '区域推广奖励',
   shop_settle: '店铺结算',
+  freight_settle: '运费结算',
+  love_exchange_out: '爱心值换零钱',
   withdraw: '历史提现',
   adjust: '账目更正',
 };
+
+/**
+ * 已下线的历史业务类型：只在库中存在，不再进入新台账视图。
+ * 不物理删除，保留审计；查询时硬过滤，避免旧代理流水干扰新账。
+ */
+const LEGACY_BIZ_TYPES = ['agent_bonus'];
+
+function isVisibleLedgerRow(row) {
+  return LEGACY_BIZ_TYPES.indexOf(String(row.bizType || '')) === -1;
+}
 
 /** 台账行视图（运营视角，补充文案） */
 function ledgerView(d, row) {
   const shop = row.shopId ? (d.shops || []).filter(function (s) {
     return Number(s.shopId) === Number(row.shopId);
-  })[0] : null;
-  const agent = row.agentId ? (d.agents || []).filter(function (a) {
-    return Number(a.agentId) === Number(row.agentId);
   })[0] : null;
   return {
     id: Number(row.id),
@@ -53,14 +62,14 @@ function ledgerView(d, row) {
     orderNo: row.orderNo || '',
     shopId: Number(row.shopId || 0),
     shopName: shop ? shop.name : '',
-    agentId: Number(row.agentId || 0),
-    agentName: agent ? agent.name : '',
     userId: Number(row.userId || 0),
     direction: Number(row.direction || 1),
     directionText: Number(row.direction) === 1 ? '钱增加' : '钱减少',
     amountFen: Number(row.amountFen || 0),
     balanceFen: Number(row.balanceFen || 0),
     reverseOf: Number(row.reverseOf || 0),
+    // 0 = 未被冲正；非 0 = 已冲正（指向反向分录 id），前端据此隐藏按钮
+    adjustedBy: Number(row.adjustedBy || 0),
     remark: row.remark || '',
     createTime: row.createTime || '',
   };
@@ -79,7 +88,10 @@ function filterByPeriod(list, startDate, endDate) {
 
 /** 台账汇总：按 biz_type 聚合，校验借贷平衡 */
 function buildSummary(d, list) {
-  var all = d.platformLedger || [];
+  var full = d.platformLedger || [];
+  // 新视图只统计未下线的业务类型；余额链仍按全量算，否则会报借贷不平
+  var all = full.filter(isVisibleLedgerRow);
+  var excluded = full.filter(function (r) { return !isVisibleLedgerRow(r); });
   // 按业务类型聚合
   var byBiz = {};
   all.forEach(function (r) {
@@ -92,9 +104,13 @@ function buildSummary(d, list) {
   var bizBreakdown = Object.keys(byBiz).map(function (k) { return byBiz[k]; })
     .sort(function (a, b) { return (b.inFen + b.outFen) - (a.inFen + a.outFen); });
 
-  // 借贷平衡校验（INV-5）
-  var sumDirection = all.reduce(function (s, r) { return s + Number(r.direction) * Number(r.amountFen); }, 0);
-  var lastBalance = all.length ? Number(all[all.length - 1].balanceFen) : 0;
+  // 借贷平衡校验（INV-5）：必须用全量，过滤掉的历史流水也参与过余额链
+  var sumDirection = full.reduce(function (s, r) { return s + Number(r.direction) * Number(r.amountFen); }, 0);
+  // 不能依赖数组顺序：MySQL SELECT * 没有 ORDER BY，必须按最大 id 取末条余额
+  var lastRow = full.reduce(function (acc, r) {
+    return Number(r.id) >= Number(acc.id) ? r : acc;
+  }, { id: 0, balanceFen: 0 });
+  var lastBalance = Number(lastRow.balanceFen || 0);
   var balanced = sumDirection === lastBalance;
 
   // 当前筛选区间的金额合计
@@ -102,9 +118,24 @@ function buildSummary(d, list) {
     .reduce(function (s, r) { return s + Number(r.amountFen); }, 0);
   var filteredOut = list.filter(function (r) { return Number(r.direction) === -1; })
     .reduce(function (s, r) { return s + Number(r.amountFen); }, 0);
+  var shopMap = {};
+  all.forEach(function (row) {
+    var shopId = Number(row.shopId || 0);
+    if (!shopId || shopMap[shopId]) return;
+    var shop = (d.shops || []).filter(function (item) {
+      return Number(item.shopId) === shopId;
+    })[0];
+    shopMap[shopId] = {
+      shopId: shopId,
+      shopName: (shop && shop.name) || '门店 #' + shopId,
+    };
+  });
 
   return {
     totalCount: all.length,
+    // 已下线的历史代理流水：不参与统计，但明确告知运营被隐藏了多少
+    excludedCount: excluded.length,
+    excludedFen: excluded.reduce(function (s, r) { return s + Math.abs(Number(r.amountFen || 0)); }, 0),
     totalInFen: all.filter(function (r) { return Number(r.direction) === 1; })
       .reduce(function (s, r) { return s + Number(r.amountFen); }, 0),
     totalOutFen: all.filter(function (r) { return Number(r.direction) === -1; })
@@ -119,20 +150,22 @@ function buildSummary(d, list) {
     filteredInFen: filteredIn,
     filteredOutFen: filteredOut,
     filteredNetFen: filteredIn - filteredOut,
+    shopOptions: Object.keys(shopMap).map(function (key) { return shopMap[key]; })
+      .sort(function (a, b) { return a.shopId - b.shopId; }),
   };
 }
 
 module.exports = {
   /**
    * 台账列表
-   * 筛选：bizType / startDate / endDate / shopId / agentId / orderNo / direction
+   * 筛选：bizType / startDate / endDate / shopId / orderNo / direction
    */
   'GET /api/admin/finance/ledger': {
     auth: 'admin',
     perm: 'finance:ledger:view',
     handle: function (ctx) {
       var q = ctx.q;
-      var list = (ctx.d.platformLedger || []).slice();
+      var list = (ctx.d.platformLedger || []).filter(isVisibleLedgerRow);
 
       var bizType = str(q.bizType).trim();
       if (bizType && bizType !== 'all') {
@@ -145,8 +178,6 @@ module.exports = {
       }
       var shopId = num(q.shopId);
       if (shopId) list = list.filter(function (r) { return Number(r.shopId) === shopId; });
-      var agentId = num(q.agentId);
-      if (agentId) list = list.filter(function (r) { return Number(r.agentId) === agentId; });
       var orderNo = str(q.orderNo).trim();
       if (orderNo) list = list.filter(function (r) { return String(r.orderNo).indexOf(orderNo) > -1; });
 
@@ -181,7 +212,7 @@ module.exports = {
     perm: 'finance:ledger:export',
     handle: function (ctx) {
       var q = ctx.q;
-      var list = (ctx.d.platformLedger || []).slice();
+      var list = (ctx.d.platformLedger || []).filter(isVisibleLedgerRow);
 
       var bizType = str(q.bizType).trim();
       if (bizType && bizType !== 'all') {
@@ -194,8 +225,6 @@ module.exports = {
       }
       var shopId = num(q.shopId);
       if (shopId) list = list.filter(function (r) { return Number(r.shopId) === shopId; });
-      var agentId = num(q.agentId);
-      if (agentId) list = list.filter(function (r) { return Number(r.agentId) === agentId; });
       var orderNo = str(q.orderNo).trim();
       if (orderNo) list = list.filter(function (r) { return String(r.orderNo).indexOf(orderNo) > -1; });
 
@@ -203,7 +232,7 @@ module.exports = {
       list.sort(function (a, b) { return Number(a.id) - Number(b.id); });
 
       // CSV 表头
-      var header = ['ID', '业务类型', '订单号', '门店', '代理', '方向', '金额(元)', '累计余额(元)', '冲正原分录', '备注', '时间'];
+      var header = ['ID', '业务类型', '订单号', '门店', '方向', '金额(元)', '累计余额(元)', '冲正原分录', '备注', '时间'];
       var rows = list.map(function (r) {
         var v = ledgerView(ctx.d, r);
         return [
@@ -211,7 +240,6 @@ module.exports = {
           v.bizTypeText,
           v.orderNo,
           v.shopName || v.shopId,
-          v.agentName || v.agentId,
           v.directionText,
           (v.amountFen / 100).toFixed(2),
           (v.balanceFen / 100).toFixed(2),
@@ -248,7 +276,7 @@ module.exports = {
   'POST /api/admin/finance/ledger/adjust': {
     auth: 'admin',
     perm: 'finance:ledger:adjust',
-    handle: function (ctx) {
+    handle: async function (ctx) {
       // 角色二次校验：仅 SUPER_ADMIN
       var roleCodes = (ctx.admin && ctx.admin.roleCodes) || [];
       var isSuper = roleCodes.indexOf('SUPER_ADMIN') > -1;
@@ -285,12 +313,28 @@ module.exports = {
       var newBalance = lastBalance + newDirection * amountFen;
       var newId = ledger.reduce(function (m, r) { return Math.max(m, Number(r.id) || 0); }, 0) + 1;
 
+      /*
+       * 并发抢占：两个运营同时点「冲正」时，内存里的 alreadyReversed 检查不是原子的。
+       * 用条件 UPDATE 把原分录的 adjusted_by 从 0 改成反向分录 id，只有改到行的那个请求
+       * 才能继续插入；另一个拿 40930。JSON 驱动没有 SQL 抢占，claim 会 no-op，
+       * 仍由上面的内存查重兜底。
+       */
+      await claim({
+        table: 'platform_ledger',
+        pk: 'id',
+        id: originalId,
+        expect: "adjusted_by = 0 AND biz_type <> 'adjust'",
+        set: { adjusted_by: newId },
+        conflictCode: 40930,
+        conflictMessage: '该分录已被冲正，请刷新后重试',
+      });
+      original.adjustedBy = newId;
+
       var newRow = {
         id: newId,
         bizType: E.ledgerBizType.ADJUST,
         orderNo: original.orderNo || '',
         shopId: Number(original.shopId || 0),
-        agentId: Number(original.agentId || 0),
         userId: Number(original.userId || 0),
         direction: newDirection,
         amountFen: amountFen,
@@ -310,7 +354,7 @@ module.exports = {
         });
       adminRules.pushAdminMessage(ctx.d, 'order', '台账人工冲正',
         'superadmin 已冲正分录 #' + originalId + '，金额 ¥' + (amountFen / 100).toFixed(2) +
-        '，原因：' + reason, '/finance');
+        '，原因：' + reason, '/finance', 'adjust:' + newId);
 
       ctx.save();
       return ledgerView(ctx.d, newRow);

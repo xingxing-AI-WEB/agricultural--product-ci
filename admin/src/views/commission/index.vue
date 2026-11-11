@@ -14,7 +14,7 @@ import {
   type CommissionSummary,
 } from '@/api/community'
 import { COMMISSION_STATUS, COMMISSION_TYPE } from '@/config/constants'
-import { fen2yuan } from '@/utils/money'
+import { fen2yuan, formatAmountCompact } from '@/utils/money'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
@@ -24,7 +24,6 @@ const loading = ref(false)
 const list = ref<CommissionItem[]>([])
 const summary = ref<CommissionSummary | null>(null)
 const statusFilter = ref('all')
-const typeFilter = ref('1')
 const orderNoInput = ref('')
 const toUserInput = ref('')
 const freedCount = ref(0)
@@ -37,12 +36,6 @@ const statusTabs = [
   { key: '1', name: '已解冻' },
   { key: '2', name: '已结算' },
   { key: '3', name: '已失效' },
-]
-
-const typeTabs = [
-  { key: '1', name: '分销佣金' },
-  { key: '2', name: '区域代理佣金' },
-  { key: 'all', name: '全部类型' },
 ]
 
 /** 比例读分账配置（后端下发），未配置明示「未配置」，不兜默认值 */
@@ -61,7 +54,8 @@ async function loadList(): Promise<void> {
   try {
     const res = await commissionApi.list({
       status: statusFilter.value,
-      commissionType: typeFilter.value === 'all' ? '' : typeFilter.value,
+      // 一级分销口径：页面只看 DIST；历史代理佣金由后端硬过滤
+      commissionType: '1',
       orderNo: orderNoInput.value.trim(),
       toUserId: toUserInput.value.trim(),
       pageNum: pageNum.value,
@@ -86,7 +80,6 @@ function load(): void {
 
 function resetFilters(): void {
   statusFilter.value = 'all'
-  typeFilter.value = '1'
   orderNoInput.value = ''
   toUserInput.value = ''
   pageNum.value = 1
@@ -111,19 +104,19 @@ onMounted(load)
     <!-- 汇总 -->
     <div class="kpi-row">
       <div class="kpi kpi-total">
-        <div class="kpi-v"><i>¥</i>{{ summary?.totalText ?? '0.00' }}</div>
+        <div class="kpi-v">{{ formatAmountCompact(summary?.totalFen ?? 0) }}</div>
         <div class="kpi-k">应付佣金合计（记账口径）</div>
       </div>
       <div class="kpi kpi-warn">
-        <div class="kpi-v"><i>¥</i>{{ summary?.pendingText ?? '0.00' }}</div>
+        <div class="kpi-v">{{ formatAmountCompact(summary?.pendingFen ?? 0) }}</div>
         <div class="kpi-k">冻结中（待 {{ summary?.freezeDays ?? 7 }} 天）</div>
       </div>
       <div class="kpi kpi-green">
-        <div class="kpi-v"><i>¥</i>{{ summary?.payableText ?? '0.00' }}</div>
+        <div class="kpi-v">{{ formatAmountCompact(summary?.payableFen ?? 0) }}</div>
         <div class="kpi-k">已解冻（折爱心值）</div>
       </div>
       <div class="kpi kpi-gray">
-        <div class="kpi-v"><i>¥</i>{{ summary?.invalidText ?? '0.00' }}</div>
+        <div class="kpi-v">{{ formatAmountCompact(summary?.invalidFen ?? 0) }}</div>
         <div class="kpi-k">已失效（退款）</div>
       </div>
       <div class="kpi">
@@ -143,7 +136,6 @@ onMounted(load)
     <PanelCard body-class="no-pad">
       <div class="toolbar">
         <FilterTabs v-model="statusFilter" :options="statusTabs" @update:model-value="loadList" />
-        <FilterTabs v-model="typeFilter" :options="typeTabs" @update:model-value="loadList" />
         <div class="spacer" />
         <el-input
           v-model="orderNoInput"
@@ -185,10 +177,10 @@ onMounted(load)
             <span v-else class="text-dim">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="来源用户（受邀）" min-width="130">
+        <el-table-column label="下单用户" min-width="130">
           <template #default="{ row }">{{ row.fromUserName }}<span class="text-dim"> #{{ row.fromUserId }}</span></template>
         </el-table-column>
-        <el-table-column label="受益用户（邀请人）" min-width="140">
+        <el-table-column label="受益用户（出单人 / 直接推荐人）" min-width="180">
           <template #default="{ row }">{{ row.toUserName }}<span class="text-dim"> #{{ row.toUserId }}</span></template>
         </el-table-column>
         <el-table-column label="计佣基数" min-width="110">

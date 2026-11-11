@@ -245,7 +245,7 @@ function optionsFor(shop, goodsAmountFen, province, policy, totalWeightG) {
 
   return [{
     type: TYPE.DELIVERY,
-    name: '全国快递',
+    name: '快递配送',
     available: deliveryOk && fee.reason !== 'minOrder' && !fee.disabled,
     feeFen: fee.fee,
     feeText: fee.free ? '包邮' : '¥' + (fee.fee / 100).toFixed(2),

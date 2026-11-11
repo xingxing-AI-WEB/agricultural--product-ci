@@ -2434,7 +2434,7 @@ function fulfillOptions(shop, goodsAmountFen) {
   else if (fee.reason === 'minOrder') desc = fee.msg;
   return [{
     type: 2,
-    name: '全国快递',
+    name: '快递配送',
     available: deliveryOk && fee.reason !== 'minOrder',
     feeFen: fee.fee,
     feeText: fee.free ? '包邮' : '¥' + (fee.fee / 100).toFixed(2),
@@ -2481,7 +2481,7 @@ function fulfillView(o, d) {
   const ft = Number(o.fulfillType);
   return {
     type: ft,
-    typeName: ft === 2 ? '全国快递' : '到店自提',
+    typeName: ft === 2 ? '快递配送' : '到店自提',
     shopId: Number(o.shopId || 0),
     shopName: shop ? shop.name : '',
     shopAddress: shop ? shop.address || '' : '',

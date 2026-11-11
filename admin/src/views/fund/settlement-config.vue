@@ -10,7 +10,7 @@
  * - 空 ≠ 0：留空 = 未设置继承上层，保存时空值不提交（compact），noReferrerOwner='' 例外；
  * - 比例界面按 % 展示，提交转万分比（pct2bp）；
  * - selfShare / referrer 输入联动补 100%，保存前先拦 40068；
- * - 佣金池 ≤ 40% 且 ≤ 推广员科目（40069 前端先拦）；
+ * - 佣金池 ≤ 40% 且 ≤ 爱心推广员（一级）科目（40069 前端先拦）；
  * - 保存 = 新版本，只增不删；回滚 = 把旧版本写成新版本。
  * - 金额一律服务端算：试算走 POST trial，前端不做本地金额换算。
  */
@@ -148,7 +148,10 @@ const shareState = computed(() => {
   if (shareSum.value === null) return 'partial'
   return Math.abs(shareSum.value - 100) < 0.005 ? 'ok' : 'bad'
 })
-/** 40069：佣金池 > 推广员科目时自购抵扣会扣穿 */
+/** 推荐人比例为 0：直接推广员拿全部，邀请人没有收益，给运营一个业务警告 */
+const referrerZero = computed(() => form.referrerPct !== null && Number(form.referrerPct) === 0)
+
+/** 40069：佣金池 > 爱心推广员（一级）科目时自购抵扣会扣穿 */
 const poolOverPromoter = computed(
   () => form.poolPct !== null && form.promoterPct !== null && Number(form.poolPct) > Number(form.promoterPct),
 )
@@ -175,7 +178,7 @@ function validateBeforeSave(): string | null {
   if (threeState.value === 'bad') return `三科目合计必须为 100%，当前 ${(threeSum.value ?? 0).toFixed(2)}%`
   if (threeState.value === 'ok' && !form.techFeeMode) return '请选择技术服务费口径'
   if (form.poolPct !== null && Number(form.poolPct) > 40) return '佣金池比例不得超过 40%'
-  if (poolOverPromoter.value) return '佣金池比例不得超过推广员科目比例（自购抵扣会扣穿推广员科目）'
+  if (poolOverPromoter.value) return '佣金池比例不得超过爱心推广员（一级）科目比例（自购抵扣会扣穿爱心推广员（一级）科目）'
   if (shareState.value === 'bad') return '本人份额 + 推荐奖励比必须合计 100%'
   return null
 }
@@ -252,7 +255,7 @@ const historyLoading = ref(false)
 const CONFIG_FIELD_LABEL: Record<string, string> = {
   supplierRateBp: '供货方',
   platformRateBp: '平台',
-  promoterRateBp: '推广员',
+  promoterRateBp: '爱心推广员（一级）',
   commissionPoolRateBp: '佣金池',
   selfShareRateBp: '本人份额',
   referrerRateBp: '推荐奖励',
@@ -473,7 +476,7 @@ onMounted(() => {
 
         <!-- ② 三方分成 -->
         <PanelCard title="② 三方分成">
-          <p class="hint">供货方 + 平台 + 爱心推广员，三者之和必须等于 100%。整层填写：要么全空（继承上层），要么全填。</p>
+          <p class="hint">供货方 + 平台 + 爱心推广员（一级），三者之和必须等于 100%。整层填写：要么全空（继承上层），要么全填。</p>
           <div class="row">
             <div class="lbl">供货方分成<small>残疾人 / 农户实际所得</small></div>
             <el-input-number v-model="form.supplierPct" :min="0" :max="100" :precision="2" :controls="false" placeholder="?" style="width: 120px" @input="scheduleTrial" />
@@ -485,7 +488,7 @@ onMounted(() => {
             <span class="unit">%</span>
           </div>
           <div class="row">
-            <div class="lbl">爱心推广员科目<small>佣金池从这里切出</small></div>
+            <div class="lbl">爱心推广员（一级）科目<small>佣金池从这里切出</small></div>
             <el-input-number v-model="form.promoterPct" :min="0" :max="100" :precision="2" :controls="false" placeholder="?" style="width: 120px" @input="scheduleTrial" />
             <span class="unit">%</span>
             <span class="sum" :class="threeState">
@@ -496,33 +499,42 @@ onMounted(() => {
 
         <!-- ③ 佣金池 -->
         <PanelCard title="③ 佣金池占比">
-          <p class="hint">佣金池从「推广员科目」里切出，不是另外加钱。<b>必须 ≤ 推广员科目比例</b>（自购抵扣会扣穿推广员科目，后端 40069）。</p>
+          <p class="hint">佣金池从「爱心推广员（一级）科目」里切出，不是另外加钱。<b>必须 ≤ 爱心推广员（一级）科目比例</b>（自购抵扣会扣穿爱心推广员（一级）科目，后端 40069）。</p>
           <div class="row">
             <div class="lbl">佣金池占比<small>上限 40%</small></div>
             <el-input-number v-model="form.poolPct" :min="0" :max="40" :precision="2" :controls="false" placeholder="?" style="width: 120px" @input="scheduleTrial" />
             <span class="unit">%</span>
             <span class="sum" :class="poolState">
-              {{ poolState === 'empty' ? '未设置' : poolOverPromoter ? `超过推广员科目 ${form.promoterPct}%` : `占推广员科目 ${form.promoterPct !== null && form.poolPct !== null && Number(form.promoterPct) > 0 ? ((Number(form.poolPct) / Number(form.promoterPct)) * 100).toFixed(1) : '—'}%` }}
+              {{ poolState === 'empty' ? '未设置' : poolOverPromoter ? `超过爱心推广员（一级）科目 ${form.promoterPct}%` : `占爱心推广员（一级）科目 ${form.promoterPct !== null && form.poolPct !== null && Number(form.promoterPct) > 0 ? ((Number(form.poolPct) / Number(form.promoterPct)) * 100).toFixed(1) : '—'}%` }}
             </span>
           </div>
         </PanelCard>
 
         <!-- ④ 佣金池内部分配 -->
         <PanelCard title="④ 佣金池内部分配">
-          <p class="hint">仅决定佣金池在两个人之间怎么拆。两个输入框联动，合计必须 100%（后端 40068）。只做一层：上级拿推荐奖励，剩下归本人。</p>
+          <p class="hint">仅决定佣金池在两个人之间怎么拆。两个输入框联动，合计必须 100%（后端 40068）。只做一层：直接邀请人拿推荐奖励，剩下归出单人（直接推广员）。</p>
           <div class="row">
-            <div class="lbl">出单人（被推荐人自己卖）</div>
+            <div class="lbl">出单人（直接推广员 / 分享人）</div>
             <el-input-number v-model="form.selfSharePct" :min="0" :max="100" :precision="2" :controls="false" placeholder="?" style="width: 120px" @input="onSelfShareInput(); scheduleTrial()" />
             <span class="unit">%</span>
           </div>
           <div class="row">
-            <div class="lbl">推荐人（直接推荐人）</div>
+            <div class="lbl">推荐人（直接邀请人）</div>
             <el-input-number v-model="form.referrerPct" :min="0" :max="100" :precision="2" :controls="false" placeholder="?" style="width: 120px" @input="onReferrerInput(); scheduleTrial()" />
             <span class="unit">%</span>
             <span class="sum" :class="shareState">
               {{ shareState === 'empty' ? '未设置（默认 80 / 20）' : shareState === 'partial' ? '填一个会自动补齐另一个' : `合计 ${shareSum?.toFixed(2)}%` }}
             </span>
           </div>
+          <el-alert
+            v-if="referrerZero"
+            type="warning"
+            :closable="false"
+            show-icon
+            class="referrer-zero"
+            title="当前推荐人为 0%，A 分享给 B，B 购买后 A 无收益"
+            description="如果业务需要「分享赚奖励」，请把推荐人比例调到大于 0；只有直接邀请人参与分配，再往上的人不参与。"
+          />
           <div class="locked"><span class="dot" />佣金层级已锁定为 <b>最多 1 层</b>：推荐人之上再无人参与分配，界面不提供二级及以上选项。</div>
         </PanelCard>
 
@@ -703,7 +715,7 @@ onMounted(() => {
               <span class="val after" :class="{ changed: trial.after.platformFen !== trial.before.platformFen }">{{ money(trial.after.platformFen) }}</span>
             </div>
             <div class="line">
-              <span class="name">推广员科目<small class="sub">（佣金池来源）</small></span>
+              <span class="name">爱心推广员（一级）科目<small class="sub">（佣金池来源）</small></span>
               <span class="val">{{ money(trial.before.promoterFen) }}</span>
               <span class="val after" :class="{ changed: trial.after.promoterFen !== trial.before.promoterFen }">{{ money(trial.after.promoterFen) }}</span>
             </div>
@@ -715,7 +727,7 @@ onMounted(() => {
             <div class="check" :class="threeState === 'bad' || shareState === 'bad' || poolState === 'bad' ? 'bad' : 'ok'">
               {{ threeState === 'bad' ? `✗ 三科目合计 ${threeSum?.toFixed(2)}% ≠ 100%` :
                  shareState === 'bad' ? '✗ 佣金池内部两项合计需等于 100%' :
-                 poolState === 'bad' ? (Number(form.poolPct) > 40 ? '✗ 佣金池不得超过 40%' : '✗ 佣金池超过推广员科目') :
+                 poolState === 'bad' ? (Number(form.poolPct) > 40 ? '✗ 佣金池不得超过 40%' : '✗ 佣金池超过爱心推广员（一级）科目') :
                  '✓ 校验通过，可保存（金额由服务端按命中链计算）' }}
             </div>
             <p class="note">试算仅用于确认影响面；实际记账以成交时点的订单快照固化为准。</p>
@@ -809,6 +821,10 @@ onMounted(() => {
     background: #fbeaea;
     color: #a32d2d;
   }
+}
+
+.referrer-zero {
+  margin-top: 10px;
 }
 
 .locked {

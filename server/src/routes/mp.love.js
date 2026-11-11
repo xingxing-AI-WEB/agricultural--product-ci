@@ -35,7 +35,26 @@ module.exports = {
   'POST /api/mp/love/exchange': {
     auth: 'mp',
     handle: function (ctx) {
+      /*
+       * 请求幂等：同一 requestId 只允许生成一张兑换单。
+       * 前端弱网重试 / 连点两次时，第二次直接返回第一次的兑换单，不再扣一次爱心值。
+       */
+      const requestId = String(ctx.q.requestId || '').trim();
+      const idemKey = requestId ? 'love-exchange:' + ctx.user.userId + ':' + requestId : '';
+      if (idemKey && ctx.d.idempotents && ctx.d.idempotents[idemKey]) {
+        const exist = loveValue.findExchange(ctx.d, ctx.d.idempotents[idemKey]);
+        if (exist) {
+          const out = loveValue.exchangeView(exist, true);
+          out.summary = loveValue.summaryOf(ctx.d, ctx.user.userId);
+          out.idempotent = true;
+          return out;
+        }
+      }
       const out = loveValue.exchangeApply(ctx.d, ctx.user.userId, { amountFen: intOf(ctx.q.amountFen, 0) });
+      if (idemKey) {
+        if (!ctx.d.idempotents) ctx.d.idempotents = {};
+        ctx.d.idempotents[idemKey] = out.exchangeNo;
+      }
       // 兑换后余额变了：随结果带回最新账户，前端不必再刷一次
       out.summary = loveValue.summaryOf(ctx.d, ctx.user.userId);
       ctx.save();
@@ -59,12 +78,29 @@ module.exports = {
   'POST /api/mp/love/donate': {
     auth: 'mp',
     handle: function (ctx) {
+      const requestId = String(ctx.q.requestId || '').trim();
+      const idemKey = requestId ? 'love-donate:' + ctx.user.userId + ':' + requestId : '';
+      if (idemKey && ctx.d.idempotents && ctx.d.idempotents[idemKey]) {
+        const exist = (ctx.d.donations || []).filter(function (x) {
+          return String(x.donationNo) === String(ctx.d.idempotents[idemKey]);
+        })[0];
+        if (exist) {
+          const dup = loveValue.donationView(exist, true);
+          dup.summary = loveValue.summaryOf(ctx.d, ctx.user.userId);
+          dup.idempotent = true;
+          return dup;
+        }
+      }
       const out = loveValue.donateApply(ctx.d, ctx.user.userId, {
         // 原样传，不要在路由层取整：否则 10.5 先被收成 11，服务端的整数校验永远看不到小数
         amount: ctx.q.amount,
         targetFarmerId: intOf(ctx.q.targetFarmerId, 0),
         targetProjectId: intOf(ctx.q.targetProjectId, 0),
       });
+      if (idemKey) {
+        if (!ctx.d.idempotents) ctx.d.idempotents = {};
+        ctx.d.idempotents[idemKey] = out.donationNo;
+      }
       // 捐赠后余额变了：随结果带回最新账户，前端不必再刷一次
       out.summary = loveValue.summaryOf(ctx.d, ctx.user.userId);
       // 同事务联动：捐赠证书（幂等，同一捐赠编号只发一张）
@@ -77,6 +113,12 @@ module.exports = {
         // 整份证书视图随结果下发：客户端发放动效要当场画证书，
         // 只给 certNo 就得让页面再回查一次列表，动效会被网络往返打断
         out.cert = certificate.certView(ctx.d, cert, true);
+        require('../notify').push(
+          ctx.d, ctx.user.userId, 'fund', '捐赠证书已发放',
+          '捐赠编号 ' + out.donationNo + ' 的感谢卡已生成，证书编号 ' + cert.certNo +
+            '，可在「我的证书」查看。',
+          { noticeKey: 'donate-cert:' + out.donationNo }
+        );
       }
       ctx.save();
       return out;

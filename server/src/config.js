@@ -161,22 +161,6 @@ const BIZ = {
     referrerRateBp: 2000,
   },
 
-  // ---------------------------------------------------------------- 区域代理（只记账）
-  agent: {
-    /** 代理返点比例（占商品实付） */
-    commissionRate: 0.02,
-    /** 代理等级：1 省 / 2 市 / 3 区 */
-    levelDistrict: 3,
-    /** 入驻保证金（分）= 10000 元 */
-    depositFen: 1000000,
-    /** 入驻奖励（分）= 200 元 */
-    entryBonusFen: 20000,
-    /** 每单履约补贴（分）= 0.5 元 */
-    fulfillBonusFen: 50,
-    /** 结算周期（本期只记账，不打款） */
-    settleCycle: 'T+1',
-  },
-
   // ---------------------------------------------------------------- 平台与结算（M5 本期不做）
   platform: {
     /**
@@ -211,21 +195,21 @@ const BIZ = {
     /** 佣金台账状态 */
     commissionStatus: { FROZEN: 0, WITHDRAWABLE: 1, SETTLED: 2, INVALID: 3 },
     /** 佣金类型 */
-    commissionType: { DIST: 1, AGENT: 2, FULFILL_BONUS: 3, ENTRY_BONUS: 4, REFERRAL_BONUS: 5 },
+    // 2（区域代理佣金）已下线，历史数据由查询层过滤
+    commissionType: { DIST: 1, FULFILL_BONUS: 3, ENTRY_BONUS: 4, REFERRAL_BONUS: 5 },
     /** 门店状态：0 待审核 / 1 营业中 / 2 已驳回 / 3 已停业 */
     shopStatus: { PENDING: 0, OPEN: 1, REJECTED: 2, SUSPENDED: 3 },
     /** 店铺类型（4 原为「纯自提点」，批次 4 起仅作为历史类型值保留） */
     shopType: { FRUIT: 1, CONVENIENCE: 2, FARM_DIRECT: 3, PICKUP_ONLY: 4 },
-    /** 区域代理状态：0 待审核 / 1 正常 / 2 停用 / 3 已解约 */
-    agentStatus: { PENDING: 0, NORMAL: 1, DISABLED: 2, TERMINATED: 3 },
     /** 平台台账业务类型（biz_type 字符串枚举，用于筛选） */
     ledgerBizType: {
       ORDER_IN: 'order_in',           // 收单入账
       REFUND_OUT: 'refund_out',       // 退款出账
       PLATFORM_FEE: 'platform_fee',   // 平台技术服务费
       DIST_COMMISSION: 'dist_commission', // 分销佣金
-      AGENT_BONUS: 'agent_bonus',     // 代理返点
       SHOP_SETTLE: 'shop_settle',     // 商家结算
+      FREIGHT_SETTLE: 'freight_settle', // 运费结算给商家（商家打款时出账）
+      LOVE_EXCHANGE_OUT: 'love_exchange_out', // 爱心值换零钱打款（真实现金出账）
       WITHDRAW: 'withdraw',           // 出款（历史枚举位，单轨下不再产生新记录）
       ADJUST: 'adjust',               // 人工冲正
     },

@@ -193,6 +193,32 @@ function reverseForOrder(d, orderNo, refundNo) {
   return { removed: pending.length, reversedFen: reversedFen, appended: appended };
 }
 
+/**
+ * 农户累计收益（待结算 + 已结算）。
+ * 运营端「带动增收」必须读这里，不能读 farmers.income_total 静态字段 ——
+ * 那个字段只用于历史基线/演示，不会随真实订单更新。
+ */
+function totalOf(d, farmerId) {
+  const fid = Number(farmerId || 0);
+  if (!fid) return 0;
+  return rowsOf(d).filter(function (r) {
+    return Number(r.farmerId) === fid;
+  }).reduce(function (sum, r) {
+    return sum + Number(r.incomeFen || 0);
+  }, 0);
+}
+
+/** 已结算收益（钱已进入分账台账） */
+function settledOf(d, farmerId) {
+  const fid = Number(farmerId || 0);
+  if (!fid) return 0;
+  return rowsOf(d).filter(function (r) {
+    return Number(r.farmerId) === fid && Number(r.settleStatus) === 1;
+  }).reduce(function (sum, r) {
+    return sum + Number(r.incomeFen || 0);
+  }, 0);
+}
+
 module.exports = {
   rowsOf,
   ensureForOrder,
@@ -201,4 +227,6 @@ module.exports = {
   settledAmountForOrder,
   settledRowsForOrder,
   reverseForOrder,
+  totalOf,
+  settledOf,
 };

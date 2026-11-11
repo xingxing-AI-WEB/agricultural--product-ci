@@ -1,7 +1,18 @@
 /** 运营端路由共用工具 */
 
 const adminRules = require('../../adminRules');
+const notify = require('../../notify');
 const rules = require('../../rules');
+
+/** 认证结果通知：同一农户同一结果只推一条（重复审核/重试不叠加） */
+function notifyCert(d, userId, farmerId, status, content) {
+  notify.push(
+    d, userId, notify.TYPE.CERT,
+    status === 1 ? '农户认证已通过' : '农户认证被驳回',
+    content,
+    { noticeKey: 'cert:' + Number(farmerId || 0) + ':' + Number(status || 0) }
+  );
+}
 const farmerProfile = require('../../farmerProfile');
 const { bizError } = require('../../http');
 
@@ -65,7 +76,7 @@ function farmerRow(d, f) {
     // 经营类型已删除；保留空串给老前端，避免 undefined
     manageType: '',
     goodsCount: d.goods.filter(function (g) { return g.farmerId === f.farmerId; }).length,
-    incomeFen: f.incomeTotal,
+    incomeFen: require('../../farmerIncome').totalOf(d, f.farmerId),
     certStatus: cert.certStatus,
     submitTime: cert.submitTime ? require('../../util').formatTime(cert.submitTime, 'YYYY-MM-DD HH:mm:ss') : '',
     auditTime: cert.auditTime ? require('../../util').formatTime(cert.auditTime, 'YYYY-MM-DD HH:mm:ss') : '',
@@ -91,9 +102,9 @@ function applyCertResult(d, cert, result, reason, admin) {
         const log = adminRules.writeMaterialLog(d, admin, f.farmerId, f.name, m.type);
         log.time = now - i * 60 * 1000;
       });
-      require('../../sweep').pushMessage(d, f.userId, 'cert', '农户认证已通过', '「' + f.name + '」的助残农户认证已通过审核，身份证/残疾证材料已按合规要求删除，资质/证明已存档。');
+      notifyCert(d, f.userId, f.farmerId, 1, '「' + f.name + '」的助残农户认证已通过审核，身份证/残疾证材料已按合规要求删除，资质/证明已存档。');
     } else {
-      require('../../sweep').pushMessage(d, f.userId, 'cert', '农户认证被驳回', '「' + f.name + '」的认证未通过：' + reason + '。请补充材料后重新提交。');
+      notifyCert(d, f.userId, f.farmerId, 2, '「' + f.name + '」的认证未通过：' + reason + '。请补充材料后重新提交。');
     }
     return;
   }
@@ -112,6 +123,18 @@ function applyCertResult(d, cert, result, reason, admin) {
       meta.materials = (meta.materials || []).filter(keep);
       meta.materialDeleted = true;
     }
+  }
+  /*
+   * 多农户（非 farmerSelf）也必须通知到本人：
+   * 这是真实入驻用户，不是演示单例；之前只更新状态，运营消息却写「已通知农户」。
+   */
+  if (Number(row.userId || 0)) {
+    notifyCert(
+      d, row.userId, row.farmerId, result,
+      result === 1
+        ? '「' + row.name + '」的助残农户认证已通过审核，店铺与商家能力已开通。'
+        : '「' + row.name + '」的认证未通过：' + (reason || '材料不符合要求') + '。请补充材料后重新提交。'
+    );
   }
 }
 

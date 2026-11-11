@@ -18,6 +18,28 @@ function fen2wan(fen) {
 }
 
 /**
+ * 分 → 自适应展示值（不含 ¥，模板自行决定是否加符号）。
+ * 999.00 / 1千 / 1.23千 / 2万 / 12.5万
+ * 明细金额继续使用 fen2yuan，保证对账精确。
+ */
+function fen2compact(fen) {
+  const n = Number(fen) || 0
+  const sign = n < 0 ? '-' : ''
+  const yuan = Math.abs(n) / 100
+  if (yuan < 1000) return sign + yuan.toFixed(2).replace(/\.0+$/, '').replace(/(\.\d*?)0+$/, '$1')
+  if (yuan < 10000) {
+    const thousand = compactScaled(yuan / 1000)
+    if (thousand < 10) return sign + thousand.toFixed(2).replace(/\.0+$/, '').replace(/(\.\d*?)0+$/, '$1') + '千'
+  }
+  return sign + compactScaled(yuan / 10000).toFixed(2).replace(/\.0+$/, '').replace(/(\.\d*?)0+$/, '$1') + '万'
+}
+
+function compactScaled(value) {
+  const digits = value >= 100 ? 0 : value >= 10 ? 1 : 2
+  return Number(value.toFixed(digits))
+}
+
+/**
  * 整数千分位（爱心值是「个」，不是「分」，不能走 fen2yuan）
  * 75620 → '75,620'
  */
@@ -29,5 +51,6 @@ function groupInt(n) {
 module.exports = {
   fen2yuan,
   fen2wan,
+  fen2compact,
   groupInt,
 };

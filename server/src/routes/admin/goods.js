@@ -6,7 +6,8 @@ const upload = require('../../upload');
 const goodsSku = require('../../goodsSku');
 const productCatalog = require('../../productCatalog');
 const farmerQualifications = require('../../farmerQualifications');
-const videoProcessor = require('../../videoProcessor');
+const goodsVideoProcessor = require('../../goodsVideoProcessor');
+const goodsMedia = require('../../goodsMedia');
 const goodsModeration = require('../../goodsModeration');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
@@ -66,24 +67,21 @@ function qualificationTypeLabel(typeCode) {
  * skuId 按规格名继承，新增规格才分配新 id —— 购物车/订单按 skuId 引用，
  * 不能因为调换规格顺序就复用旧 id 给新规格。
  */
-module.exports = {
-  'POST /api/admin/upload/goods-video': {
-    auth: 'admin',
-    perm: 'goods:goods:save',
-    handle: async function (ctx) {
-      if (!Buffer.isBuffer(ctx.body)) throw bizError(40008, '商品视频必须使用原始二进制上传');
-      const url = upload.saveVideo(str(ctx.q.name, 'goods-video.mp4'), ctx.body);
-      const file = require('path').join(upload.ROOT, url.slice('/uploads/'.length));
-      try {
-        await videoProcessor.probe(file);
-      } catch (error) {
-        upload.removeByUrl(url);
-        throw bizError(40008, '商品视频校验失败：' + String(error.message || '').slice(0, 160));
-      }
-      return { url: url, bytes: ctx.body.length };
-    },
-  },
+/**
+ * 商品状态变化通知商家（上架/下架/复核通过）。
+ * 接收人包含店主、农户本人和绑定商家后台账号，避免只发运营消息。
+ */
+function notifyGoodsMerchant(d, goods, title, content, keyPrefix) {
+  const ids = goodsModeration.merchantUserIdsOfGoods(d, goods);
+  const prefix = String(keyPrefix || '');
+  ids.forEach(function (uid) {
+    require('../../notify').push(d, uid, 'goods', title, content,
+      prefix ? { noticeKey: prefix + ':' + uid } : undefined);
+  });
+  return ids.length;
+}
 
+module.exports = {
   'GET /api/admin/goods/categories': {
     auth: 'admin',
     handle: function () {
@@ -242,9 +240,18 @@ module.exports = {
       // 商家不能自己指定归属：服务端强制写自己那份，前端传什么都不认
       const farmerIdInput = p.farmerId !== undefined && p.farmerId !== '' ? num(p.farmerId, 0) : 0;
       const farmerName = isMerchant ? '' : str(p.farmerName);
-      const farmer = isMerchant ? null : (farmerIdInput
-        ? ctx.d.farmers.filter(function (f) { return Number(f.farmerId) === farmerIdInput; })[0]
-        : ctx.d.farmers.filter(function (f) { return f.name === farmerName; })[0]);
+      let farmer = null;
+      if (!isMerchant) {
+        if (farmerIdInput) {
+          farmer = ctx.d.farmers.filter(function (f) { return Number(f.farmerId) === farmerIdInput; })[0];
+        } else if (farmerName) {
+          const matched = ctx.d.farmers.filter(function (f) { return f.name === farmerName; });
+          if (matched.length > 1) {
+            throw bizError(40030, '存在同名农户，请重新选择具体农户后再保存');
+          }
+          farmer = matched[0] || null;
+        }
+      }
 
       /**
        * 商品必须能落到可履约门店，否则运营能建出卖不掉的商品：
@@ -278,12 +285,15 @@ module.exports = {
       const existingBefore = id
         ? ctx.d.goods.filter(function (row) { return Number(row.goodsId) === id; })[0]
         : null;
-      const ownerFarmerId = isMerchant
+      let ownerFarmerId = isMerchant
         ? Number(m.farmerId || (m.farmer && m.farmer.farmerId) || 0)
         : Number((farmer && farmer.farmerId) || (existingBefore && existingBefore.farmerId) || 0);
-      const ownerFarmer = (ctx.d.farmers || []).filter(function (row) {
+      let ownerFarmer = (ctx.d.farmers || []).filter(function (row) {
         return Number(row.farmerId) === ownerFarmerId;
       })[0] || null;
+      if (!ownerFarmer && isMerchant) ownerFarmer = merchantScope.farmerOf(ctx.d, m);
+      if (!ownerFarmerId && ownerFarmer) ownerFarmerId = Number(ownerFarmer.farmerId || 0);
+      const charityEligible = !!ownerFarmer && Number(ownerFarmer.certStatus) === 1;
       let qualification = null;
       let qualificationBindingId = 0;
       if (goodsType === 2) {
@@ -301,6 +311,9 @@ module.exports = {
         if (!qualification) {
           if (!licenseUrl) {
             throw bizError(40030, '该农户没有可复用的有效资质，请上传食品加工相关资质');
+          }
+          if (!str(p.qualificationValidTo).trim()) {
+            throw bizError(40030, '请填写资质有效期');
           }
           if (!productCatalog.isAcceptedQualificationType(licenseType)) {
             throw bizError(40030, '资质类型不符合加工食品要求');
@@ -371,14 +384,15 @@ module.exports = {
         g.stock = num(p.stock, g.stock);
         g.weightG = Math.max(0, num(p.weightG, g.weightG || 0));
         g.isHandmade = goodsType === 3 ? 1 : 0;
-        g.isCharity = 0;
-        g.tags = goodsType === 3 ? ['手作工艺', '产地直发'] : ['产地直发'];
+        g.isCharity = charityEligible ? 1 : 0;
+        g.tags = (goodsType === 3 ? ['手作工艺', '产地直发'] : ['产地直发'])
+          .concat(charityEligible ? ['助残直供'] : []);
         // 描述 / 主图 / 副图 / 视频 / 资质
         if (p.description !== undefined) g.desc = str(p.description);
         if (p.image !== undefined) g.mainImage = str(p.image);
-        if (Array.isArray(p.images) && p.images.length) {
+        if (Array.isArray(p.images)) {
           const imgs = p.images.map(function (u) { return str(u).trim(); }).filter(Boolean).slice(0, 6);
-          g.images = imgs.length ? imgs : [g.mainImage];
+          g.images = imgs;
           if (!str(p.image) && g.images[0]) g.mainImage = g.images[0];
         } else if (str(p.image)) {
           g.images = [str(p.image)];
@@ -390,6 +404,9 @@ module.exports = {
         g.videoUrl = str(p.videoUrl).slice(0, 512);
         g.videoPoster = str(p.videoPoster).slice(0, 512);
         g.primaryVideoId = num(p.primaryVideoId, g.primaryVideoId || 0);
+        // 统一媒体：显式提交 media 时按列表重建；老客户端只传 image/images/videoUrl 时按旧字段同步
+        if (Array.isArray(p.media)) goodsMedia.replaceForGoods(ctx.d, g, p.media, ctx.admin);
+        else goodsMedia.syncFromLegacy(ctx.d, g);
         if (qualificationBindingId) bindQualification(ctx.d, g.goodsId, qualificationBindingId, 'farmer');
         goodsSku.rebuild(g, specs, g.price, g.stock, p.skus, ctx.d.skus || []);
         goodsSku.sync(ctx.d, g);
@@ -397,10 +414,9 @@ module.exports = {
           name: g.name, price: g.price, stock: g.stock, status: g.status,
           onBehalf: onBehalf, reason: reason,
         });
-        // 代改必须让农户知道：写一条 C 端站内信（无绑定用户时 push 内部会跳过）
+        // 代改必须让真实农户知道：用 ownerFarmer.userId，不能只认 farmerSelf（多农户场景会丢消息）
         if (onBehalf) {
-          const self = ctx.d.farmerSelf;
-          const uid = self && Number(self.farmerId) === Number(ownerFarmerId) ? self.userId : 0;
+          const uid = Number(ownerFarmer && ownerFarmer.userId || 0);
           require('../../notify').push(
             ctx.d, uid, 'order', '商品信息已由运营调整',
             '「' + g.name + '」由运营代你修改：' + reason + '。如有疑问可在消息中心联系客服。'
@@ -438,8 +454,8 @@ module.exports = {
         categoryKey: categoryKey,
         // 商家自营商品归属自己；平台建的商品按所选农户（不再默认挂到农户 1 名下）
         shopId: ownerShopId,
-        farmerId: isMerchant ? (m.farmerId || 0) : (farmer ? farmer.farmerId : 0),
-        farmerName: isMerchant ? (m.kind === 'farmer' ? m.name : '') : (farmer ? farmer.name : ''),
+        farmerId: isMerchant ? ownerFarmerId : (farmer ? farmer.farmerId : 0),
+        farmerName: isMerchant ? (ownerFarmer ? ownerFarmer.name : '') : (farmer ? farmer.name : ''),
         farmerRegion: isMerchant ? ((m.farmer && m.farmer.regionFull) || '') : (farmer ? farmer.regionFull : ''),
         price: num(p.priceFen, 0),
         originPrice: num(p.originPriceFen, 0) || num(p.priceFen, 0),
@@ -452,8 +468,9 @@ module.exports = {
         videoUrl: str(p.videoUrl).slice(0, 512),
         videoPoster: str(p.videoPoster).slice(0, 512),
         primaryVideoId: num(p.primaryVideoId, 0),
-        tags: goodsType === 3 ? ['手作工艺', '产地直发'] : ['产地直发'],
-        isCharity: 0,
+        tags: (goodsType === 3 ? ['手作工艺', '产地直发'] : ['产地直发'])
+          .concat(charityEligible ? ['助残直供'] : []),
+        isCharity: charityEligible ? 1 : 0,
         isHandmade: handmade ? 1 : 0,
         soldCount: 0,
         soldText: '月销0',
@@ -462,7 +479,7 @@ module.exports = {
         status: 0,
         sort: 100 - newId,
         // 批次 4 口径：全国快递发货
-        services: ['全国快递', '坏果包赔'],
+        services: ['快递配送', '坏果包赔'],
         desc: str(p.description) || (catName + ' · 产地直发。'),
         specs: [],
         skus: [],
@@ -470,6 +487,9 @@ module.exports = {
       goodsSku.rebuild(g, specs, g.price, g.stock, p.skus, ctx.d.skus || []);
       goodsSku.sync(ctx.d, g);
       ctx.d.goods.unshift(g);
+      // 新商品：把运营端已上传的草稿媒体（goodsId=0）挂上来，并回写旧字段
+      if (Array.isArray(p.media)) goodsMedia.replaceForGoods(ctx.d, g, p.media, ctx.admin);
+      else goodsMedia.syncFromLegacy(ctx.d, g);
       if (qualificationBindingId) bindQualification(ctx.d, g.goodsId, qualificationBindingId, 'farmer');
       adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', '新增', String(newId), g.name, {}, {
         name: g.name, shopId: g.shopId, merchant: m.kind,
@@ -529,12 +549,21 @@ module.exports = {
           throw bizError(40030, '加工食品缺少有效资质，补齐审核通过后才能上架');
         }
       }
-      const before = { status: g.status };
+      const before = { status: g.status, reviewStatus: g.reviewStatus || '' };
       g.status = targetStatus === 1 ? goodsModeration.STATUS.ON : goodsModeration.STATUS.OFF;
       g.reviewStatus = targetStatus === 1 ? 'approved' : '';
       if (targetStatus === 1) g.reviewSubmitTime = '';
       adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', g.status === 1 ? '上架' : '下架',
         String(g.goodsId), g.name, before, { status: g.status });
+      notifyGoodsMerchant(
+        ctx.d, g,
+        targetStatus === 1
+          ? (before.reviewStatus === 'pending' ? '商品复核通过' : '商品已上架')
+          : '商品已下架',
+        '商品「' + g.name + '」已' +
+          (targetStatus === 1 ? '上架，买家可以看到并购买。' : '下架，买家端不再展示。'),
+        'goods-status:' + g.goodsId + ':' + g.status
+      );
       ctx.save();
       return adminRules.adminGoodsRow(g, ctx.d);
     },
@@ -584,6 +613,12 @@ module.exports = {
         if (status === 1) g.reviewSubmitTime = '';
         adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', status === 1 ? '批量上架' : '批量下架',
           String(g.goodsId), g.name, before, { status: status });
+        notifyGoodsMerchant(
+          ctx.d, g,
+          status === 1 ? '商品已批量上架' : '商品已批量下架',
+          '商品「' + g.name + '」已' + (status === 1 ? '上架，买家可以看到并购买。' : '下架，买家端不再展示。'),
+          'goods-status:' + g.goodsId + ':' + g.status
+        );
       });
       ctx.save();
       return { ok: true, count: rows.length, status: status };
@@ -610,6 +645,8 @@ module.exports = {
       if (used) throw bizError(40030, '这件商品有历史订单，不能删除；如需停售请保持下架');
       const idx = ctx.d.goods.indexOf(g);
       ctx.d.goods.splice(idx, 1);
+      // 商品删除连带清掉媒体记录与本地视频文件，避免孤儿数据占盘
+      goodsMedia.removeForGoods(ctx.d, id);
       adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', '删除', String(id), g.name,
         { name: g.name }, { deleted: true });
       ctx.save();
@@ -637,17 +674,142 @@ module.exports = {
     },
   },
 
-  /** 商品视频上传（raw mp4，≤50MB）；审核/运营端用，农户商家版后续复用 mp 通道 */
+  /**
+   * 商品视频上传（raw mp4，≤256MB）→ 建媒体草稿行 → 异步转码（720×720 + 自动封面）。
+   *
+   * 为什么不再直接返回 url：商品详情页要把视频和图片放进同一个轮播，
+   * 需要明确的媒体记录（顺序、封面、转码状态）。上传即建 goods_id=0 的草稿行，
+   * 保存商品时再把媒体挂到商品上；转码完成前该视频不会出现在买家端。
+   */
   'POST /api/admin/upload/goods-video': {
     auth: 'admin',
     perm: 'goods:goods:save',
-    handle: function (ctx) {
+    handle: async function (ctx) {
       if (!Buffer.isBuffer(ctx.body)) throw bizError(40008, '视频上传需 raw 二进制请求体');
-      const url = upload.saveVideo(str(ctx.q.name, 'goods.mp4'), ctx.body);
-      adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', '上传商品视频', '', str(ctx.q.name),
-        {}, { url: url, bytes: ctx.body.length });
+      const m = merchantScope.merchantOf(ctx.d, ctx.admin);
+      const goodsId = num(ctx.q.goodsId, 0);
+      if (goodsId) {
+        const g = ctx.d.goods.filter(function (x) { return Number(x.goodsId) === goodsId; })[0];
+        merchantScope.assertOwnsGoods(m, g, bizError);
+      }
+      /*
+       * 一律建草稿行（goodsId=0），保存商品时才挂载。
+       * 若上传即挂到商品上，该商品的买家端 media 会立刻只剩这一条视频
+       * （媒体行一旦存在就优先于旧字段），等于把原有图片全部挤掉。
+       */
+      const draft = goodsMedia.createVideoDraft(ctx.d, {
+        goodsId: 0,
+        uploaderAdminId: Number(ctx.admin && (ctx.admin.adminId || ctx.admin.id) || 0),
+      });
+      const file = upload.saveGoodsVideoSource(draft.id, str(ctx.q.name, 'goods.mp4'), ctx.body);
+      draft.sourceUrl = upload.toUploadUrl(file);
+      draft.status = goodsMedia.STATUS.QUEUED;
+      draft.mimeType = 'video/mp4';
+      draft.updateTime = goodsMedia.nowText();
+      try {
+        const meta = await goodsVideoProcessor.probe(file);
+        if (meta.duration > goodsMedia.MAX_DURATION_SEC) {
+          throw new Error('视频超过 ' + (goodsMedia.MAX_DURATION_SEC / 60) + ' 分钟，请先裁剪后再上传');
+        }
+        draft.durationMs = meta.duration * 1000;
+      } catch (error) {
+        /*
+         * 没有 ffprobe 的机器：不要在这里判死。
+         * goodsVideoProcessor 的 processRow 有 ENOENT 降级分支（直接使用原视频），
+         * 这里放行后由转码队列统一处理，否则“无 ffmpeg 环境”的降级永远走不到。
+         */
+        if (error && (error.code === 'ENOENT' || /ENOENT/.test(String(error.message || '')))) {
+          draft.durationMs = 0;
+          draft.errorMessage = '未检测到 ffprobe，交由转码任务降级处理';
+        } else {
+          goodsMedia.removeRow(ctx.d, draft);
+          throw bizError(40008, '商品视频校验失败：' + String(error.message || '').slice(0, 160));
+        }
+      }
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', '上传商品视频', String(goodsId || ''), str(ctx.q.name),
+        {}, { mediaId: draft.id, bytes: ctx.body.length });
       ctx.save();
-      return { url: url, bytes: ctx.body.length };
+      goodsVideoProcessor.kick();
+      return {
+        id: draft.id,
+        mediaId: draft.id,
+        url: '',
+        status: draft.status,
+        statusText: goodsMedia.STATUS_TEXT[draft.status],
+        bytes: ctx.body.length,
+      };
+    },
+  },
+
+  /** 转码状态轮询：运营端上传后每 3 秒拉一次，直到 ready/failed */
+  'GET /api/admin/goods/media-status': {
+    auth: 'admin',
+    perm: 'goods:goods:view',
+    handle: function (ctx) {
+      const ids = String(ctx.q.ids || '').split(',').map(Number).filter(Boolean);
+      const m = merchantScope.merchantOf(ctx.d, ctx.admin);
+      return ids.map(function (id) {
+        const row = goodsMedia.find(ctx.d, id);
+        if (!row) return { id: id, missing: true };
+        // 已挂商品的媒体要校验归属；草稿行（goodsId=0）只有上传者本人/超管能看
+        if (row.goodsId) {
+          const g = ctx.d.goods.filter(function (x) { return Number(x.goodsId) === Number(row.goodsId); })[0];
+          if (!g || !merchantScope.ownsGoods(m, g)) return { id: id, missing: true };
+        } else if (!goodsMedia.canUseDraft(row, ctx.admin)) {
+          return { id: id, missing: true };
+        }
+        return goodsMedia.view(row);
+      });
+    },
+  },
+
+  /** 重新转码：失败/被中断的视频可以重排队（原始素材在失败时会保留） */
+  'POST /api/admin/goods/media-retranscode': {
+    auth: 'admin',
+    perm: 'goods:goods:save',
+    handle: function (ctx) {
+      const id = num(ctx.q.mediaId);
+      const row = goodsMedia.find(ctx.d, id);
+      if (!row || row.mediaType !== 'video') throw bizError(40004, '视频不存在');
+      if (row.goodsId) {
+        const m = merchantScope.merchantOf(ctx.d, ctx.admin);
+        const g = ctx.d.goods.filter(function (x) { return Number(x.goodsId) === Number(row.goodsId); })[0];
+        merchantScope.assertOwnsGoods(m, g, bizError);
+      } else if (!goodsMedia.canUseDraft(row, ctx.admin)) {
+        throw bizError(40004, '视频不存在');
+      }
+      if (row.status === goodsMedia.STATUS.QUEUED || row.status === goodsMedia.STATUS.PROCESSING) {
+        return goodsMedia.view(row);
+      }
+      if (!row.sourceUrl) throw bizError(40030, '原始素材已清理，请重新上传视频');
+      row.status = goodsMedia.STATUS.QUEUED;
+      row.errorMessage = '';
+      row.leaseUntil = 0;
+      row.updateTime = goodsMedia.nowText();
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', '重新转码商品视频', String(id), '', {}, {});
+      ctx.save();
+      goodsVideoProcessor.kick();
+      return goodsMedia.view(row);
+    },
+  },
+
+  /** 删除草稿媒体（还没保存到商品上的上传物）；已挂商品的媒体只能通过保存商品移除 */
+  'POST /api/admin/goods/media-delete': {
+    auth: 'admin',
+    perm: 'goods:goods:save',
+    handle: function (ctx) {
+      const id = num(ctx.q.mediaId);
+      const row = goodsMedia.find(ctx.d, id);
+      if (!row) return { ok: true };
+      if (row.goodsId) {
+        throw bizError(40030, '该媒体已挂在商品上，请在商品编辑页删除后保存');
+      }
+      if (!goodsMedia.canUseDraft(row, ctx.admin)) {
+        throw bizError(40004, '媒体不存在');
+      }
+      goodsMedia.removeRow(ctx.d, row);
+      ctx.save();
+      return { ok: true };
     },
   },
 };

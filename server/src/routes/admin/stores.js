@@ -4,6 +4,7 @@ const merchantScope = require('../../merchantScope');
 const farmerStore = require('../../farmerStore');
 const adminRules = require('../../adminRules');
 const util = require('../../util');
+const inputValidation = require('../../inputValidation');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
 
@@ -44,8 +45,11 @@ function storeRows(d, merchant) {
       intro: store.intro || '',
       logo: store.logo || '',
       dispatchContactName: store.dispatchContactName || '',
+      dispatchPhoneMasked: adminRules.maskPhone(store.dispatchPhone || ''),
       dispatchAddress: store.dispatchAddress || '',
       dispatchRegion: store.dispatchRegion || '',
+      dispatchConfigured: !!(store.dispatchContactName && store.dispatchPhone &&
+        store.dispatchRegion && store.dispatchAddress),
       status: store.status || 'active',
       goodsCount: goods.length,
       onSaleCount: goods.filter(function (row) { return Number(row.status) === 1; }).length,
@@ -111,10 +115,30 @@ module.exports = {
         if (name) store.storeName = name.slice(0, 64);
         if (ctx.q.intro !== undefined) store.intro = str(ctx.q.intro).slice(0, 500);
         if (ctx.q.logo !== undefined) store.logo = str(ctx.q.logo).slice(0, 512);
-        if (ctx.q.dispatchContactName !== undefined) store.dispatchContactName = str(ctx.q.dispatchContactName).slice(0, 64);
-        if (ctx.q.dispatchPhone !== undefined) store.dispatchPhone = str(ctx.q.dispatchPhone).slice(0, 20);
-        if (ctx.q.dispatchRegion !== undefined) store.dispatchRegion = str(ctx.q.dispatchRegion).slice(0, 128);
-        if (ctx.q.dispatchAddress !== undefined) store.dispatchAddress = str(ctx.q.dispatchAddress).slice(0, 255);
+        const dispatchTouched = [
+          'dispatchContactName', 'dispatchPhone', 'dispatchRegion', 'dispatchAddress',
+        ].some(function (key) { return ctx.q[key] !== undefined; });
+        const dispatchContactName = str(
+          ctx.q.dispatchContactName !== undefined ? ctx.q.dispatchContactName : store.dispatchContactName
+        ).trim();
+        const dispatchPhone = inputValidation.assertPhone(
+          ctx.q.dispatchPhone !== undefined ? ctx.q.dispatchPhone : store.dispatchPhone,
+          '发货电话'
+        );
+        const dispatchRegion = str(
+          ctx.q.dispatchRegion !== undefined ? ctx.q.dispatchRegion : store.dispatchRegion
+        ).trim();
+        const dispatchAddress = str(
+          ctx.q.dispatchAddress !== undefined ? ctx.q.dispatchAddress : store.dispatchAddress
+        ).trim();
+        if (dispatchTouched &&
+            (!dispatchContactName || !dispatchPhone || !dispatchRegion || !dispatchAddress)) {
+          throw bizError(40030, '请完整填写发货联系人、发货电话、发货地区和详细地址');
+        }
+        if (ctx.q.dispatchContactName !== undefined) store.dispatchContactName = dispatchContactName.slice(0, 64);
+        if (ctx.q.dispatchPhone !== undefined) store.dispatchPhone = dispatchPhone.slice(0, 20);
+        if (ctx.q.dispatchRegion !== undefined) store.dispatchRegion = dispatchRegion.slice(0, 128);
+        if (ctx.q.dispatchAddress !== undefined) store.dispatchAddress = dispatchAddress.slice(0, 255);
         store.updateTime = nowText();
         adminRules.writeOperationLog(ctx.d, ctx.admin, '店铺管理', '保存店铺', String(store.storeId), store.storeName, {}, {});
         ctx.save();
@@ -155,6 +179,22 @@ module.exports = {
       const name = str(ctx.q.name).trim();
       const address = str(ctx.q.address).trim();
       if (!name || !address) throw bizError(40030, '履约点名称和地址必填');
+      const contactPhone = inputValidation.assertPhone(
+        ctx.q.contactPhone !== undefined ? ctx.q.contactPhone : point && point.contactPhone,
+        '履约点联系电话'
+      );
+      if (!point && !contactPhone) {
+        throw bizError(40030, '新建履约点必须填写联系电话');
+      }
+      const businessHours = inputValidation.assertBusinessHours(
+        ctx.q.businessHours !== undefined ? ctx.q.businessHours : point && point.businessHours,
+        '履约点营业时间'
+      );
+      if (!businessHours) throw bizError(40030, '请填写履约点营业时间，例如 08:00-19:00');
+      const pointStatus = str(ctx.q.status, 'active');
+      if (['active', 'suspended'].indexOf(pointStatus) === -1) {
+        throw bizError(40030, '履约点状态只能是启用或停用');
+      }
       if (!point) {
         point = {
           pickupPointId: farmerStore.nextPointId(ctx.d),
@@ -170,18 +210,16 @@ module.exports = {
         pointType: ['pickup', 'ship_from', 'both'].indexOf(str(ctx.q.pointType)) > -1
           ? str(ctx.q.pointType) : 'pickup',
         contactName: str(ctx.q.contactName).slice(0, 64),
-        contactPhone: ctx.q.contactPhone === undefined
-          ? String(point.contactPhone || '')
-          : str(ctx.q.contactPhone).slice(0, 20),
+        contactPhone: contactPhone.slice(0, 20),
         province: str(ctx.q.province).slice(0, 32),
         city: str(ctx.q.city).slice(0, 32),
         district: str(ctx.q.district).slice(0, 32),
         address: address.slice(0, 255),
         lng: Number(ctx.q.lng || 0),
         lat: Number(ctx.q.lat || 0),
-        businessHours: str(ctx.q.businessHours).slice(0, 128),
+        businessHours: businessHours.slice(0, 128),
         pickupEnabled: point.pointType === 'pickup' || point.pointType === 'both' ? 1 : 0,
-        status: str(ctx.q.status, 'active'),
+        status: pointStatus,
         updateTime: nowText(),
       });
       adminRules.writeOperationLog(ctx.d, ctx.admin, '履约点管理', point.pickupPointId ? '保存履约点' : '新建履约点',

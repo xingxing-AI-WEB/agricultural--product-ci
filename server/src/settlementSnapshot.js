@@ -140,7 +140,7 @@ function record(d, order, plan) {
      */
     const bd = canSplit
       ? settlementConfig.breakdown(listFen, eff.config)
-      : { supplierFen: null, platformFen: null, promoterFen: null, poolFen: null };
+      : { supplierFen: null, platformFen: null, promoterFen: null, poolFen: null, roundingFen: 0 };
     // 抵扣上限 = 推广员科目：跨层配置不匹配（L1 池 20% + L2 推广员 10%）时兜底，
     // 否则推广员科目会被扣成负数，settlementEngine 的「三科目合计 = 实付」校验直接挂起
     const rawDeductFen = Number((p.deductLines && p.deductLines[idx]) || 0);
@@ -184,6 +184,10 @@ function record(d, order, plan) {
       // 推广员科目落「扣过抵扣后的净额」：台账与爱心值都按净额走，不另存毛额再减一次
       promoterFen: bd.promoterFen === null ? null : bd.promoterFen - deductFen,
       poolFen: bd.poolFen,
+      // 三科目取整尾差（已按最大余额法重分配；0 = 正好平）
+      roundingFen: bd.roundingFen || 0,
+      // 尾差承担方：0 供货方 / 1 平台 / 2 推广员；-1 = 无
+      roundingOwner: bd.roundingOwner === undefined ? -1 : bd.roundingOwner,
       // 佣金池在「直接推广员 / 直属上级」之间的拆分口径，此处一并定格
       selfShareRateBp: canSplit ? eff.config.selfShareRateBp : null,
       referrerRateBp: canSplit ? eff.config.referrerRateBp : null,
@@ -210,6 +214,8 @@ function record(d, order, plan) {
     platformFen: sumOf('platformFen'),
     promoterFen: sumOf('promoterFen'),
     poolFen: sumOf('poolFen'),
+    // 三科目取整尾差合计（负数表示从三方合计里减掉的尾差；正常已重分配后仍保留供对账）
+    roundingFen: configured ? lines.reduce(function (s, l) { return s + Number(l.roundingFen || 0); }, 0) : 0,
     // 自购抵扣额（T4）：从推广员科目自身消化，不是平台补贴
     subsidyFen: subsidyFen,
     loveSubsidyFen: loveSubsidyFen,
@@ -221,6 +227,7 @@ function record(d, order, plan) {
     })(),
     settleDays: configured ? settleDays : null,
     status: configured ? STATUS.CONFIGURED : STATUS.PENDING_CONFIG,
+    version: 0,
     chain: chain,
     lines: lines,
     createTime: now,
@@ -283,7 +290,7 @@ function recalc(d, rec) {
     }
     const bd = canSplit
       ? settlementConfig.breakdown(lineAmount, eff.config)
-      : { supplierFen: null, platformFen: null, promoterFen: null, poolFen: null };
+      : { supplierFen: null, platformFen: null, promoterFen: null, poolFen: null, roundingFen: 0 };
     lines.push({
       goodsId: it.goodsId,
       skuId: it.skuId,
@@ -299,6 +306,8 @@ function recalc(d, rec) {
       platformFen: bd.platformFen,
       promoterFen: bd.promoterFen,
       poolFen: bd.poolFen,
+      roundingFen: bd.roundingFen || 0,
+      roundingOwner: bd.roundingOwner === undefined ? -1 : bd.roundingOwner,
       selfShareRateBp: canSplit ? eff.config.selfShareRateBp : null,
       referrerRateBp: canSplit ? eff.config.referrerRateBp : null,
       loveRate: canSplit ? eff.config.loveRate : null,
@@ -318,11 +327,13 @@ function recalc(d, rec) {
   rec.platformFen = sumOf('platformFen');
   rec.promoterFen = sumOf('promoterFen');
   rec.poolFen = sumOf('poolFen');
+  rec.roundingFen = lines.reduce(function (s, l) { return s + Number(l.roundingFen || 0); }, 0);
   rec.settleDays = settleDays;
   rec.loveRate = loveRate;
   rec.chain = chain;
   rec.lines = lines;
   rec.status = STATUS.CONFIGURED;
+  rec.version = Number(rec.version || 0) + 1;
   rec.recalcAt = ts;
   rec.updateTime = ts;
   return true;
@@ -331,10 +342,23 @@ function recalc(d, rec) {
 function viewOf(rec) {
   if (!rec) return null;
   const configured = rec.status !== STATUS.PENDING_CONFIG;
+  /*
+   * 三科目恒等式：实付（不含运费） = 供货方 + 平台 + 爱心推广员（净额）。
+   * 非 0 即异常（正常尾差已在 breakdown 里按最大余额法分配），运营端红色告警。
+   * 注意不要再把「佣金池 / 自购抵扣」加到等式右边：佣金池是推广员科目的子集，
+   * 自购抵扣已经从实付与推广员净额里扣掉，重复加会算成两遍。
+   */
+  const balanceDiffFen = configured
+    ? Number(rec.amountFen || 0) - (
+      Number(rec.supplierFen || 0) + Number(rec.platformFen || 0) + Number(rec.promoterFen || 0)
+    )
+    : 0;
   return {
     orderNo: rec.orderNo, userId: rec.userId, shopId: rec.shopId,
     amountFen: rec.amountFen, freightFen: rec.freightFen,
     amountMismatchFen: rec.amountMismatchFen || 0,
+    balanceDiffFen: balanceDiffFen,
+    roundingFen: Number(rec.roundingFen || 0),
     supplierFen: rec.supplierFen, platformFen: rec.platformFen,
     promoterFen: rec.promoterFen, poolFen: rec.poolFen, subsidyFen: rec.subsidyFen,
     loveSubsidyFen: rec.loveSubsidyFen || 0,

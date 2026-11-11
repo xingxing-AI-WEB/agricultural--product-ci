@@ -5,7 +5,7 @@ import { ElMessage } from 'element-plus'
 import type { EChartsOption } from 'echarts'
 import { statsApi, type StatsOverview } from '@/api/stats'
 import { ORDER_STATUS, TIME_RANGES, PERM } from '@/config/constants'
-import { fen2yuan, fen2yuanThousands } from '@/utils/money'
+import { formatAmountCompact } from '@/utils/money'
 import { useUserStore } from '@/store/user'
 import PanelCard from '@/components/PanelCard.vue'
 import ChartBox from '@/components/ChartBox.vue'
@@ -202,15 +202,14 @@ onMounted(load)
     <div class="kpi-grid">
       <KpiCard
         label="销售额"
-        :value="fen2yuanThousands(overview?.amountFen ?? 0)"
-        unit="元"
+        :value="formatAmountCompact(overview?.amountFen ?? 0)"
         icon="Money"
         icon-bg="#2E6B4A"
         :delta="overview?.delta.amount ?? null"
         delta-text="环比"
       />
       <KpiCard
-        label="订单量"
+        label="成交订单"
         :value="overview?.orderCount ?? 0"
         unit="笔"
         icon="Tickets"
@@ -220,8 +219,7 @@ onMounted(load)
       />
       <KpiCard
         label="平均客单价"
-        :value="fen2yuan(overview?.avgAmountFen ?? 0)"
-        unit="元"
+        :value="formatAmountCompact(overview?.avgAmountFen ?? 0)"
         icon="Wallet"
         icon-bg="#D97A2E"
         :delta="overview?.delta.avg ?? null"
@@ -248,7 +246,7 @@ onMounted(load)
         <ChartBox :option="stateOption" height="280px" :empty="!orderState.length" />
       </PanelCard>
 
-      <PanelCard title="品类销售占比" subtitle="点击扇区可下钻到商品列表">
+      <PanelCard title="品类销售占比" subtitle="已完成订单累计 · 点击扇区可下钻">
         <ChartBox :option="pieOption" height="280px" :empty="!pie.length" @chart-click="onPieClick" />
       </PanelCard>
 

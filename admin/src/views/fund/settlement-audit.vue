@@ -11,7 +11,7 @@ import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { settlementAuditApi, type MerchantSettlementItem, type SnapshotItem } from '@/api/settlementAudit'
 import { SETTLE_LEVEL, SNAPSHOT_STATUS } from '@/config/constants'
-import { fen2yuan } from '@/utils/money'
+import { fen2yuan, formatAmountCompact } from '@/utils/money'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
@@ -53,10 +53,18 @@ function msStatusText(status: number): string {
   return '未知'
 }
 
-/** 挂起行整行标黄 */
+/** 挂起/差额行整行标黄：差额是资金风险，必须比普通挂起更醒目 */
 function holdRowClass({ row }: { row: SnapshotItem }): string {
+  if (row.balanceDiffFen !== 0 || row.amountMismatchFen !== 0) return 'hold-row risk-row'
   return row.status === 0 ? 'hold-row' : ''
 }
+
+/** 当前页需要人工核查的行（三科目差额 / 行合计差额 / 非挂起态却带 holdReason） */
+const riskRows = computed(() =>
+  snapList.value.filter(
+    (r) => r.balanceDiffFen !== 0 || r.amountMismatchFen !== 0 || !!(r.holdReason && r.status !== 0),
+  ),
+)
 
 async function loadSnapshots(): Promise<void> {
   loading.value = true
@@ -145,6 +153,15 @@ onMounted(load)
       </div>
 
       <!-- 分账快照 -->
+      <el-alert
+        v-if="tab === 'snapshots' && riskRows.length"
+        class="risk-alert"
+        type="error"
+        :closable="false"
+        show-icon
+        :title="`发现 ${riskRows.length} 笔快照金额不平，已整行标红，请立即人工核查`"
+        description="正常口径：实付（不含运费） = 供货方 + 平台 + 爱心推广员（一级）净额；三科目取整尾差已按最大余额法分配，正常不应再有差额。"
+      />
       <el-table
         v-if="tab === 'snapshots'"
         v-loading="loading"
@@ -163,7 +180,7 @@ onMounted(load)
         <el-table-column label="平台" min-width="90">
           <template #default="{ row }">{{ money(row.platformFen) }}</template>
         </el-table-column>
-        <el-table-column label="推广员（净额）" min-width="110">
+        <el-table-column label="爱心推广员（一级）净额" min-width="150">
           <template #default="{ row }">{{ money(row.promoterFen) }}</template>
         </el-table-column>
         <el-table-column label="佣金池" min-width="90">
@@ -175,9 +192,21 @@ onMounted(load)
             <span v-else class="text-dim">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="差额核查" min-width="90">
+        <el-table-column label="三科目差额" min-width="100">
           <template #default="{ row }">
-            <span v-if="row.amountMismatchFen !== 0" class="warn-text">≠0 人工核查</span>
+            <span v-if="row.balanceDiffFen !== 0" class="danger-text">≠0 人工核查</span>
+            <span v-else class="text-dim">0</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="尾差调整" min-width="90">
+          <template #default="{ row }">
+            <span v-if="row.roundingFen" class="warn-text">{{ row.roundingFen }} 分</span>
+            <span v-else class="text-dim">0</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="行合计差额" min-width="100">
+          <template #default="{ row }">
+            <span v-if="row.amountMismatchFen !== 0" class="danger-text">≠0 人工核查</span>
             <span v-else class="text-dim">0</span>
           </template>
         </el-table-column>
@@ -204,7 +233,7 @@ onMounted(load)
       <!-- 商家结算台账 -->
       <template v-else>
         <div class="ms-total">
-          当前筛选供货方应收合计：<b class="price"><i>¥</i>{{ fen2yuan(totalActualFen) }}</b>
+          当前筛选供货方应收合计：<b class="price">{{ formatAmountCompact(totalActualFen) }}</b>
           <span class="text-dim">（pending 只记账不打款，打款流程未上线）</span>
         </div>
         <el-table v-loading="loading" :data="msList" empty-text="暂无结算行" style="width: 100%">
@@ -270,18 +299,22 @@ onMounted(load)
         <el-descriptions :column="3" border size="small" class="mt">
           <el-descriptions-item label="实付（不含运费）">{{ money(detail.amountFen) }}</el-descriptions-item>
           <el-descriptions-item label="运费">¥{{ fen2yuan(detail.freightFen) }}</el-descriptions-item>
-          <el-descriptions-item label="差额核查">
+          <el-descriptions-item label="三科目差额">
+            <span :class="detail.balanceDiffFen !== 0 ? 'danger-text' : ''">{{ detail.balanceDiffFen }} 分</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="行合计差额">
             <span :class="detail.amountMismatchFen !== 0 ? 'warn-text' : ''">{{ detail.amountMismatchFen }} 分</span>
           </el-descriptions-item>
+          <el-descriptions-item label="取整尾差">{{ detail.roundingFen }} 分</el-descriptions-item>
           <el-descriptions-item label="供货方">{{ money(detail.supplierFen) }}</el-descriptions-item>
           <el-descriptions-item label="平台">{{ money(detail.platformFen) }}</el-descriptions-item>
-          <el-descriptions-item label="推广员净额">{{ money(detail.promoterFen) }}</el-descriptions-item>
+          <el-descriptions-item label="爱心推广员（一级）净额">{{ money(detail.promoterFen) }}</el-descriptions-item>
           <el-descriptions-item label="佣金池">{{ money(detail.poolFen) }}</el-descriptions-item>
           <el-descriptions-item label="自购抵扣">{{ detail.subsidyFen ? `¥${fen2yuan(detail.subsidyFen)}` : '—' }}</el-descriptions-item>
           <el-descriptions-item label="定格汇率">{{ detail.loveRate ?? '—' }}</el-descriptions-item>
         </el-descriptions>
 
-        <div class="trace-title">行级明细（三科目按行原价拆分；推广员为扣抵扣后净额）</div>
+        <div class="trace-title">行级明细（三科目按行原价拆分；爱心推广员为扣抵扣后净额）</div>
         <el-table :data="detail.lines" size="small" border>
           <el-table-column label="商品" min-width="160" prop="goodsName" show-overflow-tooltip />
           <el-table-column label="规格" min-width="90" prop="skuId" />
@@ -297,8 +330,13 @@ onMounted(load)
           <el-table-column label="平台" min-width="70">
             <template #default="{ row }">{{ row.platformFen === null ? '—' : `¥${fen2yuan(row.platformFen)}` }}</template>
           </el-table-column>
-          <el-table-column label="推广员" min-width="80">
+          <el-table-column label="爱心推广员（一级）" min-width="120">
             <template #default="{ row }">{{ row.promoterFen === null ? '—' : `¥${fen2yuan(row.promoterFen)}` }}</template>
+          </el-table-column>
+          <el-table-column label="尾差承担" width="90">
+            <template #default="{ row }">
+              {{ row.roundingOwner === 0 ? '供货方' : row.roundingOwner === 1 ? '平台' : row.roundingOwner === 2 ? '推广员' : '—' }}
+            </template>
           </el-table-column>
           <el-table-column label="命中层" min-width="110">
             <template #default="{ row }">
@@ -403,6 +441,19 @@ onMounted(load)
 .warn-text {
   color: var(--amber, #c96a20);
   font-weight: 600;
+}
+
+.danger-text {
+  color: var(--red, #d64541);
+  font-weight: 600;
+}
+
+.risk-alert {
+  margin: 12px 16px;
+}
+
+:deep(.risk-row) {
+  background: #fdecec;
 }
 
 .text-dim {

@@ -71,6 +71,8 @@ const COLLECTION_PK = {
   storyVideos: 'storyVideoId',
   storyVideoGoods: 'id',
   goodsQualificationBindings: 'id',
+  // ---- 商品多媒体（第二阶段，2026-11-11）：图片/视频统一轮播 ----
+  goodsMedia: 'id',
 };
 
 function isPlainObject(v) {

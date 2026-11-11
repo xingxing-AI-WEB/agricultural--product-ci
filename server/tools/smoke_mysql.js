@@ -348,7 +348,6 @@ async function reachable() {
           'confirm_time', 'pay_operator_id', 'paid_time', 'voucher_url', 'state_history', 'freight_fen'],
           'merchant settlement state history'],
         ['platform_ledger', ['reverse_of', 'pay_channel'], '冲正链（缺了重复冲正防护失效）'],
-        ['agents', ['referral_code'], '代理邀请码（缺了查重形同虚设）'],
         ['commission_records', ['share_role', 'settle_no'], '份额归属 / 打款凭证号'],
         ['admin_users', ['mfa_secret', 'fail_count', 'locked_until', 'password_updated_at'],
           '两步验证与锁定策略'],

@@ -119,7 +119,6 @@ export interface CommissionItem {
   fromUserId: number
   toUserId: number
   distLevel: number
-  agentId: number
   fromUserName: string
   toUserName: string
 }

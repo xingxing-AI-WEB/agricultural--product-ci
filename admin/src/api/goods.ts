@@ -40,12 +40,29 @@ export interface SkuItem {
   image: string
 }
 
+/** 商品多媒体（图片/视频统一轮播） */
+export interface GoodsMediaItem {
+  id: number
+  type: 'image' | 'video'
+  role: 'cover' | 'gallery' | 'product_video'
+  url: string
+  posterUrl: string
+  thumbnailUrl?: string
+  durationMs?: number
+  sort?: number
+  /** uploaded/queued/processing/ready/failed */
+  status?: string
+  statusText?: string
+  errorMessage?: string
+}
+
 export interface GoodsDetail extends GoodsListItem {
   skus: SkuItem[]
   swiper: string[]
   description: string
   specs: string[]
   primaryVideoId?: number
+  media?: GoodsMediaItem[]
 }
 
 export interface QualificationContext {
@@ -97,7 +114,23 @@ export const goodsApi = {
   /** 真实图片上传（base64 → /uploads/...），商品场景服务端限 500KB */
   uploadImage: (data?: { data?: string; ext?: string; scene?: string }) =>
     post<{ url: string }>('/admin/upload/image', data || {}),
-  /** 商品视频上传（raw mp4，≤50MB） */
-  uploadVideo: (file: Blob, name: string) =>
-    postRaw<{ url: string; bytes: number }>('/admin/upload/goods-video', { name }, file),
+  /**
+   * 商品视频上传（raw mp4，≤256MB）
+   * 上传即建媒体草稿行并异步转码，返回 mediaId；转码完成前不会出现在买家端
+   */
+  uploadVideo: (file: Blob, name: string, goodsId?: number) =>
+    postRaw<{ id: number; mediaId: number; url: string; status: string; statusText: string; bytes: number }>(
+      '/admin/upload/goods-video',
+      // postRaw 自己拼 query，goodsId 必须放进 params，不能拼在 url 上
+      { name, ...(goodsId ? { goodsId } : {}) },
+      file,
+    ),
+  /** 转码状态轮询：运营端上传后每 3 秒拉一次 */
+  mediaStatus: (ids: number[]) =>
+    get<(GoodsMediaItem & { missing?: boolean })[]>('/admin/goods/media-status', { ids: ids.join(',') }),
+  /** 重新转码（失败/中断的视频，原始素材仍在时可用） */
+  retranscodeMedia: (mediaId: number) =>
+    post<GoodsMediaItem>('/admin/goods/media-retranscode', { mediaId }),
+  /** 删除草稿媒体（还没保存到商品上的上传物） */
+  deleteMedia: (mediaId: number) => post<{ ok: boolean }>('/admin/goods/media-delete', { mediaId }),
 }

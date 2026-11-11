@@ -20,12 +20,15 @@ const { num, str } = require('./_shared');
 
 const TYPE = fulfill.TYPE;
 
-/** 校验订单存在、属于本商家且在指定状态 */
+/** 校验订单存在、属于本商家且在指定状态。平台运营只协调，不代商家发货。 */
 function communityOrder(ctx, expectStatus, actionText) {
   const o = rules.findOrder(str(ctx.q.orderNo));
   if (!o) throw bizError(40005, '订单不存在');
   // 发货是写操作，越权校验必须在状态校验之前：先告诉越权者「状态不对」等于泄露订单状态
   const m = merchantScope.merchantOf(ctx.d, ctx.admin);
+  if (m.kind === 'platform') {
+    throw bizError(40307, '平台运营只负责协调，订单必须由所属商家发货');
+  }
   if (m.kind !== 'platform' && !merchantScope.ownsOrder(m, o)) throw bizError(40005, '订单不存在');
   merchantOrders.assertWholeOrder(m, o);
   if (o.status !== expectStatus) throw bizError(40901, '订单状态已变更，请刷新');
@@ -64,7 +67,8 @@ module.exports = {
        * 列表页默认脱敏的「张*」打不出单。所以只在下发时判断「有发货权限」，
        * 没这个权限的角色（如只读看板）仍然只看脱敏 buyerName。
        */
-      const canShip = adminRules.hasPermission(ctx.d, ctx.admin, 'order:fulfill:accept');
+      const canShip = m.kind !== 'platform' &&
+        adminRules.hasPermission(ctx.d, ctx.admin, 'order:fulfill:accept');
       page.list = page.list.map(function (o) {
         const scoped = merchantOrders.scopedOrder(m, o);
         const row = adminRules.adminOrderRow(scoped, ctx.d);
@@ -109,7 +113,10 @@ module.exports = {
       adminRules.pushAdminMessage(ctx.d, 'order', '快递已发货',
         '订单 ' + o.orderNo + ' 已发货（' + company.slice(0, 32) + ' ' + no + '）', '/fulfill');
       adminRules.writeOperationLog(ctx.d, ctx.admin, '发货与收货', '快递发货', o.orderNo, no,
-        before, { status: o.status, expressCompany: company, expressNo: no });
+        before, {
+          status: o.status, expressCompany: company, expressNo: no,
+          sellerShop: o.shopName || '',
+        });
       ctx.save();
       return adminRules.adminOrderDetail(o, ctx.d);
     },
@@ -199,7 +206,9 @@ module.exports = {
           return Number(o.fulfillType) === TYPE.DELIVERY && o.status === 3 && o.finishTime >= t0;
         })),
         /** 售后中：商家要第一时间看到退款申请（处理入口在操作列） */
-        afterSale: c(list.filter(function (o) { return o.status === 5; })),
+        afterSale: c(list.filter(function (o) {
+          return Number(o.fulfillType) === TYPE.DELIVERY && o.status === 5;
+        })),
         shops: shops,
       };
     },

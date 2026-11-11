@@ -67,6 +67,7 @@ const statusTabs = [
   { key: '1', name: '已确认' },
   { key: '2', name: '已打款' },
   { key: '3', name: '已结清' },
+  { key: '4', name: '已回冲' },
 ]
 
 function debtMeta(status: number) {

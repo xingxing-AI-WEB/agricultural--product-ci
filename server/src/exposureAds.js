@@ -11,6 +11,7 @@
 const util = require('./util');
 const adminRules = require('./adminRules');
 const loveValue = require('./loveValue');
+const notify = require('./notify');
 const settlementConfig = require('./settlementConfig');
 const storyVideos = require('./storyVideos');
 const exposureStatus = require('./exposureStatus');
@@ -234,7 +235,18 @@ async function pay(d, farmer, orderNo) {
     d, 'content', '视频加热订单已支付',
     checked.row.shopName + ' · ' + CYCLE_TEXT[checked.row.cycle] + ' · ' +
       (target === STATUS.LIVE ? '已生效，视频权重 3 倍' : '等待开始日期生效'),
-    '/content/exposure-orders'
+    '/content/exposure-orders',
+    'exposure-paid-admin:' + checked.row.orderNo
+  );
+  // 付费农户本人也要收到站内信，否则扣了爱心值却看不到生效结果
+  notify.push(
+    d, checked.uid, notify.TYPE.ORDER,
+    target === STATUS.LIVE ? '视频加热已生效' : '视频加热订单已支付',
+    '订单 ' + checked.row.orderNo + ' · ' + CYCLE_TEXT[checked.row.cycle] + ' · ' +
+      (target === STATUS.LIVE
+        ? '已生效，店铺全部已发布视频权重提升为 3 倍。'
+        : '已支付，将在开始日期自动生效。'),
+    { noticeKey: 'exposure-paid:' + checked.row.orderNo }
   );
   return viewOf(checked.row);
 }

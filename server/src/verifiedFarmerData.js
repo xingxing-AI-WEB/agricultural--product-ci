@@ -231,7 +231,7 @@ function goodsStories() {
         mainImage: goods.mainImage,
         images: [goods.mainImage],
         tags: ['产地直发', '实物拍摄'],
-        services: ['全国快递', '售后协调'],
+        services: ['快递配送', '售后协调'],
         isCharity: 0,
         isHandmade: goods.goodsType === 3 ? 1 : 0,
         goodsType: goods.goodsType,

@@ -17,6 +17,8 @@ export interface GoodsRow {
   sales: number
   createdAt: string
   specs: string[]
+  /** 统一媒体列表（mock 保存商品时落在这里） */
+  media?: unknown[]
 }
 export interface OrderItemRow {
   goodsId: number
@@ -260,6 +262,8 @@ export interface LedgerRow {
   amountFen: number
   balanceFen: number
   reverseOf: number
+  /** 非 0 = 已被人工冲正（指向反向分录 id） */
+  adjustedBy?: number
   remark: string
   createTime: string
 }
@@ -431,6 +435,7 @@ export interface LoveExchangeRow {
   channel: string
   status: number
   channelNo: string
+  voucherUrl?: string
   remark: string
   createTime: string
   updateTime: string
@@ -1127,17 +1132,18 @@ export function createSeed(): MockDb {
       ],
     },
     {
-      // 自购单：三科目按行原价拆，抵扣 1024 只从推广员科目扣净额
+      // 自购单：三科目按行原价拆（68/6/26），抵扣 1741（佣金池 20%）只从推广员科目扣净额
+      // 恒等式：list 8704 − 抵扣 1741 = 6963 = 供货 5919 + 平台 522 + 推广员净额 522
       orderNo: '20261024091200', userId: 1001, shopId: 9,
-      amountFen: 7680, freightFen: 0, amountMismatchFen: 0,
-      supplierFen: 5376, platformFen: 768, promoterFen: 512, poolFen: 1536,
-      subsidyFen: 1024, selfBuy: true,
+      amountFen: 6963, freightFen: 0, amountMismatchFen: 0,
+      supplierFen: 5919, platformFen: 522, promoterFen: 522, poolFen: 1741,
+      subsidyFen: 1741, selfBuy: true,
       loveRate: 10, settleDays: 7,
       status: 1, statusText: '已配置', configured: true, holdReason: '',
       settleTime: '', recalcAt: '2026-10-26 18:00:00',
       chain: chain1,
       lines: [
-        { goodsId: 3, skuId: 301, goodsName: '自购演示商品', categoryKey: 'veg', listFen: 8704, deductFen: 1024, amountFen: 7680, sourceLevel: 1, chain: chain1, supplierFen: 5376, platformFen: 768, promoterFen: 512, poolFen: 1536, selfShareRateBp: 8000, referrerRateBp: 2000, loveRate: 10 },
+        { goodsId: 3, skuId: 301, goodsName: '自购演示商品', categoryKey: 'veg', listFen: 8704, deductFen: 1741, amountFen: 6963, sourceLevel: 1, chain: chain1, supplierFen: 5919, platformFen: 522, promoterFen: 522, poolFen: 1741, selfShareRateBp: 8000, referrerRateBp: 2000, loveRate: 10 },
       ],
     },
   ]
@@ -1358,4 +1364,4 @@ export interface StoryVideoRow {
   updateTime: string
 }
 
-export const CURRENT_DB_VERSION = 14
+export const CURRENT_DB_VERSION = 15

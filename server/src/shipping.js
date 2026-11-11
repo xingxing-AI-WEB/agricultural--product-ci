@@ -78,7 +78,8 @@ async function ship(ctx, order, input) {
     order.userId,
     'order',
     '商家已发货',
-    '订单 ' + order.orderNo + ' 已由 ' + exp.carrierName + ' 发出，运单号 ' + exp.waybillNo + '，请注意查收。'
+    '订单 ' + order.orderNo + ' 已由 ' + exp.carrierName + ' 发出，运单号 ' + exp.waybillNo + '，请注意查收。',
+    { noticeKey: 'order-ship:' + order.orderNo }
   );
   return order;
 }

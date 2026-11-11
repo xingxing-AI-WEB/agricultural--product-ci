@@ -28,8 +28,6 @@ export interface ShopListItem {
   minOrderFen: number
   freightTemplateId?: number
   platformRate: number
-  agentId: number
-  agentName: string
   /** 店主助残农户；0 = 还没关联（商家端爱心页走空态） */
   farmerId: number
   farmerName: string
@@ -86,13 +84,6 @@ export interface ShopOrderBrief {
   createTime: string
 }
 
-export interface ShopAgentBrief {
-  agentId: number
-  name: string
-  regionName: string
-  commissionRate: number
-}
-
 export interface ShopDetail extends ShopListItem {
   logo: string
   intro: string
@@ -102,7 +93,6 @@ export interface ShopDetail extends ShopListItem {
   settleCycle: string
   totalRateBp: number
   maxTotalRateBp: number
-  agent: ShopAgentBrief | null
   goods: ShopGoodsBrief[]
   orders: ShopOrderBrief[]
 }
@@ -131,7 +121,6 @@ export interface ShopSavePayload {
   freightTemplateId?: number
   businessHours: string
   avgPrepareMin: number
-  agentId?: number
   /**
    * 关联助残农户；0 = 主动解除关联。
    * 不传 = 本次不改（服务端据此区分「没传」与「传 0」，避免误清已有归属）
@@ -144,7 +133,7 @@ export interface ShopSavePayload {
 export const shopApi = {
   /** 门店列表（支持 status / city / keyword / noCoord / shopType 筛选） */
   list: (params: Record<string, unknown>) => get<ShopListResult>('/admin/shop/list', params),
-  /** 门店详情（含商品 / 近期订单 / 关联代理） */
+  /** 门店详情（含商品 / 近期订单） */
   detail: (shopId: number) => get<ShopDetail>('/admin/shop/detail', { shopId }),
   /** 新建 / 编辑（含费率合计校验） */
   save: (payload: ShopSavePayload) => post<ShopListItem>('/admin/shop/save', payload as unknown as Record<string, unknown>),

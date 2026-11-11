@@ -538,6 +538,7 @@ const SPECS = [
         msg_id: m.msgId, user_id: m.userId, type: m.type, title: m.title,
         content: m.content, time: m.time, read_flag: m.read ? 1 : 0,
         goods_id: Number(m.goodsId || 0),
+        notice_key: m.noticeKey || '',
       };
     },
     from: function (r) {
@@ -545,6 +546,7 @@ const SPECS = [
         msgId: r.msg_id, userId: r.user_id, type: r.type, title: r.title,
         content: r.content, time: r.time, read: !!r.read_flag,
         goodsId: Number(r.goods_id || 0),
+        noticeKey: r.notice_key || '',
       };
     },
   },
@@ -553,13 +555,14 @@ const SPECS = [
     to: function (m) {
       return {
         id: m.id, type: m.type, title: m.title, content: m.content, link: m.link || '',
-        read_flag: m.readFlag ? 1 : 0, create_time: m.createTime || '',
+        read_flag: m.readFlag ? 1 : 0, notice_key: m.noticeKey || '',
+        create_time: m.createTime || '',
       };
     },
     from: function (r) {
       return {
         id: r.id, type: r.type, title: r.title, content: r.content, link: r.link,
-        readFlag: !!r.read_flag, createTime: r.create_time,
+        readFlag: !!r.read_flag, noticeKey: r.notice_key || '', createTime: r.create_time,
       };
     },
   },
@@ -805,7 +808,6 @@ const SPECS = [
         freight_template_id: s.freightTemplateId || 0,
         business_hours: s.businessHours || '08:00-21:00',
         avg_prepare_min: s.avgPrepareMin || BIZ.fulfill.avgPrepareMin,
-        agent_id: s.agentId || 0,
         // 门店平台费率只作历史字段保留（不参与分账）；不再兜 BIZ.platform.rate 硬编码
         platform_rate: s.platformRate !== undefined ? s.platformRate : 0,
         settle_cycle: s.settleCycle || 'T+1',
@@ -829,7 +831,6 @@ const SPECS = [
         freeDeliveryFen: Number(r.free_delivery_fen), minOrderFen: Number(r.min_order_fen),
         freightTemplateId: Number(r.freight_template_id || 0),
         businessHours: r.business_hours, avgPrepareMin: r.avg_prepare_min,
-        agentId: r.agent_id,
         platformRate: Number(r.platform_rate),
         settleCycle: r.settle_cycle,
         status: r.status, score: Number(r.score), soldCount: r.sold_count,
@@ -873,36 +874,6 @@ const SPECS = [
     },
   },
   {
-    collection: 'agents', table: 'agents', pk: 'agent_id',
-    to: function (a) {
-      return {
-        agent_id: a.agentId, user_id: a.userId || 0, name: a.name || '', contact: a.contact || '',
-        phone: a.phone || '',         agent_level: a.agentLevel || 2,
-        region_code: a.regionCode || '', region_name: a.regionName || '',
-        referral_code: a.referralCode || '',
-        boundary: JSON.stringify(a.boundary || null), parent_agent_id: a.parentAgentId || 0,
-        commission_rate: a.commissionRate !== undefined ? a.commissionRate : BIZ.agent.commissionRate,
-        entry_bonus_fen: a.entryBonusFen || 0, fulfill_bonus_fen: a.fulfillBonusFen || 0,
-        referral_bonus_fen: a.referralBonusFen || 0,
-        deposit_fen: a.depositFen || 0, settle_cycle: a.settleCycle || BIZ.agent.settleCycle,
-        status: a.status === undefined ? 0 : a.status, create_time: a.createTime || '',
-      };
-    },
-    from: function (r) {
-      return {
-        agentId: r.agent_id, userId: r.user_id, name: r.name, contact: r.contact, phone: r.phone,
-        agentLevel: r.agent_level, regionCode: r.region_code, regionName: r.region_name,
-        referralCode: r.referral_code || '',
-        boundary: parseJson(r.boundary, null), parentAgentId: r.parent_agent_id,
-        commissionRate: Number(r.commission_rate),
-        entryBonusFen: Number(r.entry_bonus_fen), fulfillBonusFen: Number(r.fulfill_bonus_fen),
-        referralBonusFen: Number(r.referral_bonus_fen),
-        depositFen: Number(r.deposit_fen), settleCycle: r.settle_cycle,
-        status: r.status, createTime: r.create_time,
-      };
-    },
-  },
-  {
     collection: 'distributors', table: 'distributors', pk: 'user_id',
     to: function (d) {
       return {
@@ -931,7 +902,7 @@ const SPECS = [
         from_user_id: c.fromUserId || 0, to_user_id: c.toUserId || 0,
         commission_type: c.commissionType || 1, dist_level: c.distLevel || 1,
         share_role: c.shareRole || '',
-        agent_id: c.agentId || 0, shop_id: c.shopId || 0,
+        shop_id: c.shopId || 0,
         base_fen: c.baseFen || 0, rate: c.rate || 0, amount_fen: c.amountFen || 0,
         status: c.status === undefined ? 0 : c.status,
         freeze_until: c.freezeUntil || 0, settle_id: c.settleId || '',
@@ -945,7 +916,7 @@ const SPECS = [
         fromUserId: r.from_user_id, toUserId: r.to_user_id,
         commissionType: r.commission_type, distLevel: r.dist_level,
         shareRole: r.share_role || '',
-        agentId: r.agent_id, shopId: r.shop_id,
+        shopId: r.shop_id,
         baseFen: Number(r.base_fen), rate: Number(r.rate), amountFen: Number(r.amount_fen),
         status: r.status, freezeUntil: Number(r.freeze_until), settleId: r.settle_id,
         settleNo: r.settle_no || '',
@@ -963,10 +934,11 @@ const SPECS = [
         order_count: m.orderCount || 0, gmv_fen: m.gmvFen || 0,
         freight_fen: m.freightFen || 0,
         platform_fee_fen: m.platformFeeFen || 0, dist_fee_fen: m.distFeeFen || 0,
-        agent_fee_fen: m.agentFeeFen || 0, deduct_debt_fen: m.deductDebtFen || 0,
+        deduct_debt_fen: m.deductDebtFen || 0,
         actual_fen: m.actualFen || 0, pay_channel: m.payChannel || 'pending',
         source_type: m.sourceType || 'income', reverse_of: m.reverseOf || '',
         status: m.status === undefined ? 0 : m.status,
+        version: Number(m.version || 0),
         confirm_operator_id: Number(m.confirmOperatorId || 0),
         confirm_time: m.confirmTime || '',
         pay_operator_id: Number(m.payOperatorId || 0),
@@ -985,16 +957,22 @@ const SPECS = [
         orderCount: r.order_count, gmvFen: Number(r.gmv_fen),
         freightFen: Number(r.freight_fen || 0),
         platformFeeFen: Number(r.platform_fee_fen), distFeeFen: Number(r.dist_fee_fen),
-        agentFeeFen: Number(r.agent_fee_fen), deductDebtFen: Number(r.deduct_debt_fen),
+        deductDebtFen: Number(r.deduct_debt_fen),
         actualFen: Number(r.actual_fen), payChannel: r.pay_channel,
         sourceType: r.source_type || 'income', reverseOf: r.reverse_of || '',
         status: r.status,
+        version: Number(r.version || 0), _versionLoaded: Number(r.version || 0),
         confirmOperatorId: Number(r.confirm_operator_id || 0), confirmTime: r.confirm_time || '',
         payOperatorId: Number(r.pay_operator_id || 0), paidTime: r.paid_time || '',
         voucherUrl: r.voucher_url, remark: r.remark,
         stateHistory: parseJson(r.state_history, []),
         operatorId: r.operator_id, settleTime: r.settle_time, createTime: r.create_time,
       };
+    },
+    /** 退款回冲 / 打款并发：写回前按读到的 version 抢占 */
+    cas: {
+      sql: 'UPDATE `merchant_settlements` SET `version` = ? WHERE `settlement_no` = ? AND `version` = ?',
+      loadedField: '_versionLoaded',
     },
   },
   {
@@ -1003,11 +981,13 @@ const SPECS = [
       return {
         id: p.id,
         biz_type: p.bizType || 'order_in', order_no: p.orderNo || '',
-        shop_id: p.shopId || 0, agent_id: p.agentId || 0, user_id: p.userId || 0,
+        shop_id: p.shopId || 0, user_id: p.userId || 0,
         direction: p.direction || 1, amount_fen: p.amountFen || 0,
         balance_fen: p.balanceFen || 0,
         // 冲正链：运营端靠 reverse_of 判断「这笔已经冲过了」，漏映射会让重复冲正防护失效
         reverse_of: p.reverseOf || 0,
+        // 并发抢占标记：人工冲正先条件更新原行，两个并发请求只有一个能成功
+        adjusted_by: p.adjustedBy || 0,
         pay_channel: p.payChannel || 'pending',
         remark: p.remark || '',
         create_time: p.createTime || '',
@@ -1016,10 +996,11 @@ const SPECS = [
     from: function (r) {
       return {
         id: r.id, bizType: r.biz_type, orderNo: r.order_no,
-        shopId: r.shop_id, agentId: r.agent_id, userId: r.user_id,
+        shopId: r.shop_id, userId: r.user_id,
         direction: r.direction, amountFen: Number(r.amount_fen),
         balanceFen: Number(r.balance_fen),
         reverseOf: Number(r.reverse_of || 0),
+        adjustedBy: Number(r.adjusted_by || 0),
         payChannel: r.pay_channel || 'pending',
         remark: r.remark,
         createTime: r.create_time,
@@ -1069,6 +1050,7 @@ const SPECS = [
         settle_days: nullOr(s.settleDays),
         love_rate: nullOr(s.loveRate),
         status: s.status === undefined ? 0 : s.status,
+        version: Number(s.version || 0),
         hold_reason: s.holdReason || '',
         settle_time: s.settleTime || '',
         recalc_at: s.recalcAt || '',
@@ -1096,6 +1078,7 @@ const SPECS = [
         settleDays: nullOr(r.settle_days),
         loveRate: nullOr(r.love_rate),
         status: r.status,
+        version: Number(r.version || 0), _versionLoaded: Number(r.version || 0),
         holdReason: r.hold_reason || '',
         settleTime: r.settle_time || '',
         recalcAt: r.recalc_at || '',
@@ -1103,6 +1086,11 @@ const SPECS = [
         lines: lines,
         createTime: r.create_time, updateTime: r.update_time,
       };
+    },
+    /** 分账 / 回冲并发：写回前按读到的 version 抢占 */
+    cas: {
+      sql: 'UPDATE `settlement_snapshots` SET `version` = ? WHERE `order_no` = ? AND `version` = ?',
+      loadedField: '_versionLoaded',
     },
   },
   {
@@ -1155,6 +1143,7 @@ const SPECS = [
       return {
         user_id: a.userId, balance: a.balance || 0,
         total_in: a.totalIn || 0, total_out: a.totalOut || 0,
+        version: Number(a.version || 0),
         create_time: a.createTime || '', update_time: a.updateTime || '',
       };
     },
@@ -1162,8 +1151,14 @@ const SPECS = [
       return {
         userId: Number(r.user_id), balance: Number(r.balance),
         totalIn: Number(r.total_in), totalOut: Number(r.total_out),
+        version: Number(r.version || 0), _versionLoaded: Number(r.version || 0),
         createTime: r.create_time, updateTime: r.update_time,
       };
+    },
+    /** 并发兑换/捐赠/抵扣：写回前按读到的 version 抢占，防止余额覆盖 */
+    cas: {
+      sql: 'UPDATE `love_accounts` SET `version` = ? WHERE `user_id` = ? AND `version` = ?',
+      loadedField: '_versionLoaded',
     },
   },
   {
@@ -1429,6 +1424,7 @@ const SPECS = [
         channel: x.channel || 'manual',
         status: x.status || 0,
         channel_no: x.channelNo || '',
+        voucher_url: x.voucherUrl || '',
         remark: x.remark || '',
         audit_admin_id: x.auditAdminId || 0,
         audit_admin_name: x.auditAdminName || '',
@@ -1446,6 +1442,7 @@ const SPECS = [
         channel: r.channel || 'manual',
         status: Number(r.status),
         channelNo: r.channel_no || '',
+        voucherUrl: r.voucher_url || '',
         remark: r.remark || '',
         auditAdminId: Number(r.audit_admin_id),
         auditAdminName: r.audit_admin_name || '',
@@ -1555,6 +1552,61 @@ const SPECS = [
         id: Number(r.id),
         goodsId: Number(r.goods_id), qualificationId: Number(r.qualification_id),
         sourceType: r.source_type || 'farmer', createTime: r.create_time || '',
+      };
+    },
+  },
+  {
+    // 商品多媒体（《商品详情处理方案》第二阶段）：
+    // goods_id=0 表示运营端刚上传、商品还没保存的草稿行，保存商品时再挂上去。
+    collection: 'goodsMedia', table: 'goods_media', pk: 'id',
+    to: function (m) {
+      return {
+        id: m.id || undefined,
+        goods_id: Number(m.goodsId || 0),
+        media_type: m.mediaType || 'image',
+        role_type: m.roleType || 'gallery',
+        url: m.url || '',
+        poster_url: m.posterUrl || '',
+        thumbnail_url: m.thumbnailUrl || '',
+        duration_ms: Number(m.durationMs || 0),
+        width: Number(m.width || 0),
+        height: Number(m.height || 0),
+        size_bytes: Number(m.sizeBytes || 0),
+        mime_type: m.mimeType || '',
+        sort: Number(m.sort || 0),
+        status: m.status || 'ready',
+        error_message: m.errorMessage || '',
+        source_url: m.sourceUrl || '',
+        uploader_admin_id: Number(m.uploaderAdminId || 0),
+        attempt_count: Number(m.attemptCount || 0),
+        lease_until: Number(m.leaseUntil || 0),
+        create_time: m.createTime || '',
+        update_time: m.updateTime || '',
+      };
+    },
+    from: function (r) {
+      return {
+        id: Number(r.id),
+        goodsId: Number(r.goods_id || 0),
+        mediaType: r.media_type || 'image',
+        roleType: r.role_type || 'gallery',
+        url: r.url || '',
+        posterUrl: r.poster_url || '',
+        thumbnailUrl: r.thumbnail_url || '',
+        durationMs: Number(r.duration_ms || 0),
+        width: Number(r.width || 0),
+        height: Number(r.height || 0),
+        sizeBytes: Number(r.size_bytes || 0),
+        mimeType: r.mime_type || '',
+        sort: Number(r.sort || 0),
+        status: r.status || 'ready',
+        errorMessage: r.error_message || '',
+        sourceUrl: r.source_url || '',
+        uploaderAdminId: Number(r.uploader_admin_id || 0),
+        attemptCount: Number(r.attempt_count || 0),
+        leaseUntil: Number(r.lease_until || 0),
+        createTime: r.create_time || '',
+        updateTime: r.update_time || '',
       };
     },
   },
@@ -2224,13 +2276,6 @@ const COLUMN_MIGRATIONS = [
     ],
   },
   {
-    // 代理邀请码：运营端列表要展示、新建时要查重，MySQL 下丢字段会让查重形同虚设
-    table: 'agents',
-    columns: [
-      { name: 'referral_code', ddl: "ADD COLUMN `referral_code` VARCHAR(32) NOT NULL DEFAULT ''" },
-    ],
-  },
-  {
     // 佣金打款凭证号（单轨本期恒空，留痕占位）
     table: 'commission_records',
     columns: [
@@ -2355,6 +2400,57 @@ const COLUMN_MIGRATIONS = [
       { name: 'scope_type', ddl: "ADD COLUMN `scope_type` VARCHAR(24) NOT NULL DEFAULT 'farmer_story'" },
     ],
   },
+  {
+    // 2026-11-11：换零钱打款凭证 / 人工冲正并发抢占 / 商品视频草稿归属
+    table: 'love_exchanges',
+    columns: [
+      { name: 'voucher_url', ddl: "ADD COLUMN `voucher_url` VARCHAR(512) NOT NULL DEFAULT ''" },
+    ],
+  },
+  {
+    table: 'platform_ledger',
+    columns: [
+      { name: 'adjusted_by', ddl: 'ADD COLUMN `adjusted_by` BIGINT NOT NULL DEFAULT 0' },
+    ],
+  },
+  {
+    table: 'goods_media',
+    columns: [
+      { name: 'uploader_admin_id', ddl: 'ADD COLUMN `uploader_admin_id` INT NOT NULL DEFAULT 0' },
+    ],
+  },
+  {
+    // 2026-11-11：站内信业务幂等键（重复操作不叠加消息）
+    table: 'messages',
+    columns: [
+      { name: 'notice_key', ddl: "ADD COLUMN `notice_key` VARCHAR(128) NOT NULL DEFAULT ''" },
+    ],
+  },
+  {
+    table: 'admin_messages',
+    columns: [
+      { name: 'notice_key', ddl: "ADD COLUMN `notice_key` VARCHAR(128) NOT NULL DEFAULT ''" },
+    ],
+  },
+  {
+    // 2026-11-11：资金并发乐观锁（爱心值账户 / 结算快照 / 商家结算单）
+    table: 'love_accounts',
+    columns: [
+      { name: 'version', ddl: 'ADD COLUMN `version` INT NOT NULL DEFAULT 0' },
+    ],
+  },
+  {
+    table: 'settlement_snapshots',
+    columns: [
+      { name: 'version', ddl: 'ADD COLUMN `version` INT NOT NULL DEFAULT 0' },
+    ],
+  },
+  {
+    table: 'merchant_settlements',
+    columns: [
+      { name: 'version', ddl: 'ADD COLUMN `version` INT NOT NULL DEFAULT 0' },
+    ],
+  },
 ];
 
 const COLUMN_TYPE_MIGRATIONS = [
@@ -2418,6 +2514,20 @@ async function ensureDomainTables() {
       "`source_type` VARCHAR(24) NOT NULL DEFAULT 'farmer',`create_time` VARCHAR(32) NOT NULL DEFAULT ''," +
       "PRIMARY KEY (`id`),UNIQUE KEY `uk_goods_qualification` (`goods_id`,`qualification_id`)," +
       "KEY `idx_qualification` (`qualification_id`)) ENGINE=InnoDB",
+    "CREATE TABLE IF NOT EXISTS `goods_media` (" +
+      "`id` BIGINT NOT NULL AUTO_INCREMENT,`goods_id` INT NOT NULL DEFAULT 0," +
+      "`media_type` VARCHAR(16) NOT NULL,`role_type` VARCHAR(16) NOT NULL DEFAULT 'gallery'," +
+      "`url` VARCHAR(512) NOT NULL,`poster_url` VARCHAR(512) NOT NULL DEFAULT ''," +
+      "`thumbnail_url` VARCHAR(512) NOT NULL DEFAULT '',`duration_ms` INT NOT NULL DEFAULT 0," +
+      "`width` INT NOT NULL DEFAULT 0,`height` INT NOT NULL DEFAULT 0," +
+      "`size_bytes` BIGINT NOT NULL DEFAULT 0,`mime_type` VARCHAR(64) NOT NULL DEFAULT ''," +
+      "`sort` INT NOT NULL DEFAULT 0,`status` VARCHAR(24) NOT NULL DEFAULT 'ready'," +
+      "`error_message` VARCHAR(255) NOT NULL DEFAULT '',`source_url` VARCHAR(512) NOT NULL DEFAULT ''," +
+      "`uploader_admin_id` INT NOT NULL DEFAULT 0," +
+      "`attempt_count` INT NOT NULL DEFAULT 0,`lease_until` BIGINT NOT NULL DEFAULT 0," +
+      "`create_time` DATETIME NOT NULL,`update_time` DATETIME NOT NULL," +
+      "PRIMARY KEY (`id`),KEY `idx_goods_sort` (`goods_id`,`sort`)," +
+      "KEY `idx_status` (`status`,`media_type`)) ENGINE=InnoDB",
   ];
   for (let i = 0; i < statements.length; i++) await query(statements[i]);
 }

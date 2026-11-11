@@ -7,6 +7,7 @@ const upload = require('../../upload');
 const merchantAccount = require('../../merchantAccount');
 const farmerProfile = require('../../farmerProfile');
 const farmerQualifications = require('../../farmerQualifications');
+const farmerIncome = require('../../farmerIncome');
 const { bizError } = require('../../http');
 const { num, str, effectiveCert, farmerRow, applyCertResult } = require('./_shared');
 const { claim } = require('../../claim');
@@ -43,7 +44,10 @@ module.exports = {
       const certified = d.farmers.filter(function (f) { return effectiveCert(d, f.farmerId).certStatus === 1; }).length;
       const villages = {};
       d.farmers.forEach(function (f) { villages[f.regionFull] = 1; });
-      const incomeTotal = d.farmers.reduce(function (s, f) { return s + f.incomeTotal; }, 0);
+      // 真实订单收益从 farmer_income 汇总；farmers.income_total 只是历史基线/演示值
+      const incomeTotal = d.farmers.reduce(function (s, f) {
+        return s + farmerIncome.totalOf(d, f.farmerId);
+      }, 0);
       return {
         total: total,
         villageCount: Object.keys(villages).length,
@@ -98,7 +102,7 @@ module.exports = {
         // 经营类型已删除；保留空串给老前端
         manageType: '',
         goodsCount: d.goods.filter(function (g) { return g.farmerId === f.farmerId; }).length,
-        incomeFen: f.incomeTotal || 0,
+        incomeFen: farmerIncome.totalOf(d, f.farmerId),
         certStatus: cert.certStatus,
         submitTime: cert.submitTime ? util.formatTime(cert.submitTime, 'YYYY-MM-DD HH:mm:ss') : '',
         auditTime: cert.auditTime ? util.formatTime(cert.auditTime, 'YYYY-MM-DD HH:mm:ss') : '',
@@ -115,9 +119,29 @@ module.exports = {
           }),
         incomeList: (d.farmerIncome || [])
           .filter(function (r) { return String(r.farmerId) === String(f.farmerId); })
+          .sort(function (a, b) {
+            // 待结算的收益最需要运营关注，优先展示；其余按日期倒序。
+            const pendingA = String(a.entryType || 'income') !== 'refund_reverse' &&
+              Number(a.settleStatus || 0) === 0 ? 0 : 1;
+            const pendingB = String(b.entryType || 'income') !== 'refund_reverse' &&
+              Number(b.settleStatus || 0) === 0 ? 0 : 1;
+            if (pendingA !== pendingB) return pendingA - pendingB;
+            return String(b.date || '').localeCompare(String(a.date || ''));
+          })
           .slice(0, 8)
           .map(function (r) {
-            return { orderNo: r.orderNo, date: r.date, incomeFen: r.incomeFen };
+            const entryType = String(r.entryType || 'income');
+            const settleStatus = Number(r.settleStatus || 0);
+            return {
+              orderNo: r.orderNo,
+              date: r.date,
+              incomeFen: r.incomeFen,
+              entryType: entryType,
+              settleStatus: settleStatus,
+              settleStatusText: entryType === 'refund_reverse'
+                ? '退款回冲'
+                : settleStatus === 1 ? '已结算' : '待结算',
+            };
           }),
       };
     },
@@ -190,7 +214,8 @@ module.exports = {
         cert.row.name + (result === 1
           ? ' · 商家工号 ' + opened.account + '，激活码 ' + opened.activateCode
             + '（' + util.formatTime(opened.activateExpireAt, 'YYYY-MM-DD HH:mm') + ' 前有效，请转交商家）'
-          : ' · 驳回原因已通知农户'), '/farmer');
+          : ' · 驳回原因已通知农户'), '/farmer',
+        'cert-audit:' + cert.row.farmerId + ':' + result);
       ctx.save();
       return {
         farmerId: cert.row.farmerId,

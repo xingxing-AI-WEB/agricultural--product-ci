@@ -12,7 +12,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import type { EChartsOption } from 'echarts'
 import { merchantApi, type MerchantStats } from '@/api/merchant'
-import { fen2yuan, formatWan } from '@/utils/money'
+import { fen2yuan, formatAmountCompact } from '@/utils/money'
 import KpiCard from '@/components/KpiCard.vue'
 import PanelCard from '@/components/PanelCard.vue'
 import ChartBox from '@/components/ChartBox.vue'
@@ -197,7 +197,7 @@ const peakText = computed(() => {
     <div class="kpi-grid">
       <KpiCard
         label="销售额"
-        :value="formatWan(s?.gmvFen ?? 0)"
+        :value="formatAmountCompact(s?.gmvFen ?? 0)"
         icon="Money"
         icon-bg="#3E8E5F"
         :delta-text="deltaText"
@@ -213,7 +213,7 @@ const peakText = computed(() => {
       />
       <KpiCard
         label="客单价"
-        :value="formatWan(s?.avgAmountFen ?? 0)"
+        :value="formatAmountCompact(s?.avgAmountFen ?? 0)"
         icon="Wallet"
         icon-bg="#D97A2E"
         :delta-text="`退款 ${s?.refundCount ?? 0} 单 · 取消 ${s?.cancelCount ?? 0} 单`"

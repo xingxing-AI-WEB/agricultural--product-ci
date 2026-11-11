@@ -4,15 +4,15 @@
  *
  * 与后端 server/src/routes/admin/shop.js 一一对应：
  *   - 列表（status / shopType / city / keyword / noCoord 筛选）
- *   - 详情抽屉（含商品 / 近期订单 / 关联代理）
+ *   - 详情抽屉（含商品 / 近期订单）
  *   - 新建 / 编辑（含费率合计校验）
  *   - 入驻审核（通过 / 驳回，驳回必填原因）
  *   - 启停门店（1 营业 ↔ 3 停业）
  *   - 批量刷新坐标缺失门店的 geo_hash
  *
  * 业务规则：
- *   - 费率合计 ≤ 10%（1000bp），超限由服务端 42301 拦截
- *     口径 = 平台费 + 代理返点；推广员佣金按结算配置从供应商分账里出，不计入
+ *   - 平台费率 ≤ 10%（1000bp），超限由服务端 42301 拦截
+ *     推广员科目按结算配置从供应商分账里出，不计入平台费率
  *   - 待审核 / 已驳回 门店不能直接启停，必须先走 audit 流程
  *   - 坐标缺失（lng=0 或 lat=0）的门店不参与 LBS 排序
  */
@@ -27,6 +27,7 @@ import {
   SHOP_TYPE_OPTIONS,
 } from '@/config/constants'
 import { fen2yuan, yuan2fen } from '@/utils/money'
+import { isValidBusinessHours, isValidPhone } from '@/utils/validation'
 import type { MerchantAccountView } from '@/api/types'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
@@ -188,7 +189,6 @@ const editor = reactive<ShopSavePayload>({
   freightTemplateId: 1,
   businessHours: '08:00-22:00',
   avgPrepareMin: 20,
-  agentId: 0,
   farmerId: 0,
   platformRate: 0.06,
   settleCycle: 'T+1',
@@ -232,7 +232,6 @@ function openCreateEditor(): void {
     freightTemplateId: 1,
     businessHours: '08:00-22:00',
     avgPrepareMin: 20,
-    agentId: 0,
     farmerId: 0,
     platformRate: 0.06,
     settleCycle: 'T+1',
@@ -270,7 +269,6 @@ async function openEditEditor(row: ShopListItem): Promise<void> {
       freightTemplateId: Number(d.freightTemplateId || 0),
       businessHours: d.businessHours,
       avgPrepareMin: d.avgPrepareMin,
-      agentId: d.agentId,
       farmerId: d.farmerId,
       platformRate: d.platformRate,
       settleCycle: d.settleCycle || 'T+1',
@@ -287,6 +285,14 @@ async function onEditorSave(): Promise<void> {
   }
   if (editor.platformRate < 0 || editor.platformRate > 0.5) {
     ElMessage.warning('平台费率范围 0 ~ 50%')
+    return
+  }
+  if (String(editor.phone || '').trim() && !isValidPhone(String(editor.phone || '').trim())) {
+    ElMessage.warning('门店联系电话格式不正确，请填写手机号或带区号的座机号')
+    return
+  }
+  if (!isValidBusinessHours(editor.businessHours)) {
+    ElMessage.warning('营业时间格式应为 08:00-22:00，可填写多段营业时间')
     return
   }
   editorSaving.value = true
@@ -487,7 +493,7 @@ async function onRefreshGeo(): Promise<void> {
         <el-table-column label="发货能力" min-width="170">
           <template #default="{ row }">
             <el-tag :type="row.deliveryEnabled ? 'warning' : 'info'" size="small" effect="light">
-              {{ row.deliveryEnabled ? '全国快递' : '已关闭' }}
+              {{ row.deliveryEnabled ? '快递配送' : '已关闭' }}
             </el-tag>
             <span v-if="row.freeDeliveryFen > 0" class="form-tip" style="margin-left: 4px">满{{ fen2yuan(row.freeDeliveryFen) }}包邮</span>
           </template>
@@ -551,7 +557,7 @@ async function onRefreshGeo(): Promise<void> {
 
       <div class="table-foot">
         <span>共 {{ total }} 条</span>
-        <span class="text-dim">费率合计 = 平台费 + 分销佣金（5%）+ 代理返点，封顶 10%（1000bp）</span>
+        <span class="text-dim">费率合计 = 平台费（推广员科目走结算配置，从供应商分账出）</span>
       </div>
     </PanelCard>
 
@@ -600,7 +606,6 @@ async function onRefreshGeo(): Promise<void> {
             <div class="cell"><div class="k">联系电话</div><div class="v">{{ detail.phone || '—' }}</div></div>
             <div class="cell"><div class="k">坐标</div><div class="v">{{ detail.hasGeo ? `${detail.lng}, ${detail.lat}` : '缺失（不参与 LBS 排序）' }}</div></div>
             <div class="cell"><div class="k">GeoHash</div><div class="v code">{{ detail.geoHash || '—' }}</div></div>
-            <div class="cell"><div class="k">关联代理</div><div class="v">{{ detail.agent ? `${detail.agent.name}（${detail.agent.regionName} · ${(detail.agent.commissionRate * 100).toFixed(1)}%）` : '无' }}</div></div>
             <div class="cell"><div class="k">创建时间</div><div class="v">{{ detail.createTime }}</div></div>
           </div>
 
@@ -638,7 +643,7 @@ async function onRefreshGeo(): Promise<void> {
               <el-table-column label="发货" min-width="100">
                 <template #default="{ row }">
                   <el-tag :type="row.fulfillType === 2 ? 'warning' : 'info'" size="small" effect="light">
-                    {{ row.fulfillType === 2 ? '全国快递' : row.fulfillType === 1 ? '到店自提（历史订单）' : '—' }}
+                    {{ row.fulfillType === 2 ? '快递配送' : row.fulfillType === 1 ? '到店自提（历史订单）' : '—' }}
                   </el-tag>
                 </template>
               </el-table-column>
@@ -741,9 +746,8 @@ async function onRefreshGeo(): Promise<void> {
         <el-form-item label="平台费率" required>
           <el-input-number v-model="editor.platformRate" :precision="4" :step="0.005" :min="0" :max="0.5" />
           <span class="unit">{{ (editor.platformRate * 100).toFixed(2) }}%</span>
-          <span class="form-tip">平台费 + 代理返点 ≤ 10%（推广员佣金走结算配置，从供应商分账出，不占这个额度）</span>
+          <span class="form-tip">平台费封顶 10%（推广员科目走结算配置，从供应商分账出，不占这个额度）</span>
         </el-form-item>
-        <!-- 关联代理已随代理管理下线移除表单项；editor.agentId 不再可编辑，编辑时回显原值随全量提交保留 -->
         <el-form-item label="助残农户">
           <el-select
             v-model="editor.farmerId"

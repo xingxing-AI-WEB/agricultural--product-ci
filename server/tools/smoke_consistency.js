@@ -42,6 +42,11 @@ process.env.XZ_JWT_SECRET = 'consistency-secret';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_ORDER_TIMEOUT_MS = '600000'; // 别让超时取消插进来干扰断言
+process.env.WX_APPID = '';
+process.env.WX_SECRET = '';
+process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
+process.env.XZ_TEST_BYPASS_OWN_SHOP_GUARD = 'true';
+process.env.NODE_ENV = 'test';
 
 require(path.join(__dirname, '..', 'src', 'app.js'));
 
@@ -125,6 +130,10 @@ async function db() {
     const adminStep1 = await call('POST', '/api/admin/auth/login', { account: 'superadmin', password: '123456' });
     const adminLogin = await call('POST', '/api/admin/auth/mfa', { mfaToken: adminStep1.mfaToken, code: '123456' });
     const adminToken = adminLogin.token;
+    const merchantLogin = await call('POST', '/api/admin/auth/login', {
+      account: 'merchant1', password: '123456',
+    });
+    const merchantToken = merchantLogin.token;
 
     /* 取两个归属不同门店的在售商品，用于跨店下单断言 */
     let crossItems = null;
@@ -243,7 +252,7 @@ async function db() {
     console.log('③ 商家发货 → 用户收货');
     await call('POST', '/api/admin/fulfill/accept', {
       orderNo: orderNo, expressCompany: '顺丰速运', expressNo: 'SF' + Date.now(),
-    }, adminToken);
+    }, merchantToken);
     await call('POST', '/api/mp/order/confirm', { orderNo: orderNo }, token);
     if (conn) {
       const logs = await conn.q('SELECT from_status, to_status, trigger_end FROM order_status_log WHERE order_no = ? ORDER BY id', [orderNo]);
@@ -360,7 +369,7 @@ async function db() {
     await call('POST', '/api/mp/order/pay', { orderNo: c3.orderNo }, token);
     await call('POST', '/api/admin/fulfill/accept', {
       orderNo: c3.orderNo, expressCompany: '中通快递', expressNo: 'ZT' + Date.now(),
-    }, adminToken);
+    }, merchantToken);
     // 5 个请求同时确认收货
     const racing = await Promise.all(new Array(5).fill(0).map(function () {
       return api('POST', '/api/mp/order/confirm', { orderNo: c3.orderNo }, token);

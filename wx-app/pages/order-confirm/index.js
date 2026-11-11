@@ -384,7 +384,7 @@ Page({
         return Object.assign({}, g, {
           shopName: res.shopName || g.shopName,
           fulfillType: picked.type || config.const.FULFILL.DELIVERY,
-          fulfillText: picked.name || config.const.FULFILL_TEXT[picked.type] || '全国快递',
+          fulfillText: picked.name || config.const.FULFILL_TEXT[picked.type] || '快递配送',
           freightFen: fee,
           freightText: money.fen2yuan(fee),
           // 本店运费那一行已经报了数，note 只留服务端给的口径说明（如「再买 ¥X 包邮」）
@@ -464,14 +464,14 @@ Page({
         return s + Number(g.freightFen || 0);
       }, 0);
       // 拆单规则顶部横幅已经说过一遍，这里不再复述
-      fulfillTip = '商家接单后由产地发出，全国快递配送上门';
+      fulfillTip = '商家接单后由产地发出，快递配送上门';
     } else if (isCom && ft > 0) {
       const opt = (this.data.fulfillOptions || []).filter(function (o) {
         return o.type === ft;
       }, this)[0];
       freight = opt && opt.available ? Number(opt.feeFen || 0) : 0;
       // 运费口径（含满额包邮）就写在所选配送方式下面，费用说明再抄一遍是重复
-      fulfillTip = '商家接单后由产地发出，全国快递配送上门';
+      fulfillTip = '商家接单后由产地发出，快递配送上门';
     } else if (isCom) {
       // 单店但履约选项还没回来：此时别处说不出运费怎么算，这句才有价值
       feeNote = '快递费按店铺标准收取';
@@ -498,8 +498,8 @@ Page({
       payText: money.fen2yuan(pay),
       feeNote: feeNote,
       fulfillTip: fulfillTip,
-      fulfillText: multi ? '全国快递（按店发货）'
-        : (ft === 2 ? '全国快递' : (isCom ? '待选择' : '暂不可用')),
+      fulfillText: multi ? '快递配送（按店发货）'
+        : (ft === 2 ? '快递配送' : (isCom ? '待选择' : '暂不可用')),
     });
   },
 

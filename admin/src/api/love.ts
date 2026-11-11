@@ -68,6 +68,8 @@ export interface LoveExchangeItem {
   status: 0 | 1 | 2
   statusText: string
   channelNo: string
+  /** 打款凭证（运营端可见，确认打款时必填） */
+  voucherUrl: string
   /** 拒绝原因 —— C 端会看到这段文字，不是内部备注 */
   remark: string
   createTime: string
@@ -93,7 +95,7 @@ export const loveApi = {
    * action: paid=已打款（channelNo 选填）/ reject=拒绝（remark 必填，原样给 C 端看）。
    * 只有 status=0 可处理，重复处理 40077 → 前端应刷新列表而不是重试。
    */
-  handleExchange: (data: { exchangeNo: string; action: 'paid' | 'reject'; channelNo?: string; remark?: string }) =>
+  handleExchange: (data: { exchangeNo: string; action: 'paid' | 'reject'; channelNo?: string; voucherUrl?: string; remark?: string }) =>
     post<LoveExchangeItem>('/admin/love/exchanges/handle', data),  /** 捐赠台账（F 批次，只读：20/80 拆分独立核算；捐赠不可撤回，无处理动作） */
   donations: (params: Record<string, unknown>) =>
     get<PageResult<DonationItem>>('/admin/donation/list', params),

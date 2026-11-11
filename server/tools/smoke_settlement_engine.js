@@ -42,6 +42,7 @@ process.env.XZ_TEST_BYPASS_OWN_SHOP_GUARD = 'true';
 
 const engine = require(path.join(__dirname, '..', 'src', 'settlementEngine.js'));
 const snapshot = require(path.join(__dirname, '..', 'src', 'settlementSnapshot.js'));
+const merchantSettlement = require(path.join(__dirname, '..', 'src', 'merchantSettlement.js'));
 const E = require(path.join(__dirname, '..', 'src', 'config.js')).BIZ.enums;
 
 // 读库内快照：MySQL 模式下没有 db.json，统一走 store.readScope()
@@ -298,7 +299,17 @@ function ledgerBalanced(d) {
     assert.strictEqual(d6.merchantSettlements.length, 2, '商家台账应有原单 + 冲正单两行');
     assert.ok(d6.merchantSettlements[1].settlementNo.indexOf('MSR') === 0, '冲正单号前缀 MSR');
     assert.strictEqual(d6.merchantSettlements[1].actualFen, -7000, '冲正单金额为负');
-    ok('已分账退款：三行反向冲正 + 商家台账负数冲正行，余额可复原');
+    assert.strictEqual(d6.merchantSettlements[0].status, 4, '退款后原结算单应置为「已回冲」，不能继续打款');
+    // 已回冲的原单即使仍被前端点到「登记打款」，后端也必须拦住
+    let payErr = null;
+    try {
+      await merchantSettlement.transition(
+        { d: d6, admin: { adminId: 1, name: 'superadmin', roleCodes: ['SUPER_ADMIN'] } },
+        d6.merchantSettlements[0].settlementNo, 2, { voucherUrl: 'https://example.com/v.jpg' }
+      );
+    } catch (e) { payErr = e; }
+    assert.ok(payErr && Number(payErr.code) === 40906, '退款后原结算单不能再登记打款（40906）');
+    ok('已分账退款：三行反向冲正 + 商家台账负数冲正行，原单作废且禁止继续打款');
 
     const revAgain = engine.reverse(d6, d6.orders[0]);
     assert.strictEqual(revAgain.reversed, false, '重复回冲应幂等');

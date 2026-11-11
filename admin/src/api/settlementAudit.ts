@@ -23,6 +23,8 @@ export interface SnapshotLine {
   selfShareRateBp: number | null
   referrerRateBp: number | null
   loveRate: number | null
+  /** 取整尾差承担方：0 供货方 / 1 平台 / 2 推广员 / -1 无 */
+  roundingOwner?: number
 }
 
 export interface SnapshotItem {
@@ -33,6 +35,10 @@ export interface SnapshotItem {
   freightFen: number
   /** 行合计与实付差额，正常 0，非 0 需人工核查 */
   amountMismatchFen: number
+  /** 实付 −（供货方 + 平台 + 推广员净额），正常 0；非 0 红色告警 */
+  balanceDiffFen: number
+  /** 三科目取整尾差（已按最大余额法重分配，仅用于解释「1 分钱去哪了」） */
+  roundingFen: number
   /** 未配置时全为 null；promoterFen 是扣过自购抵扣后的净额 */
   supplierFen: number | null
   platformFen: number | null
@@ -63,7 +69,6 @@ export interface MerchantSettlementItem {
   gmvFen: number
   platformFeeFen: number
   distFeeFen: number
-  agentFeeFen: number
   actualFen: number
   actualText: string
   payChannel: string

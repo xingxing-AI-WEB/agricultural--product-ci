@@ -11,6 +11,8 @@ const route = useRoute()
 const user = useUserStore()
 
 const step = ref<'login' | 'mfa' | 'activate'>('login')
+type LoginMode = 'platform' | 'merchant'
+const loginMode = ref<LoginMode>('platform')
 const mfaToken = ref('')
 const mfaDemoEnabled = ref(false)
 const loading = ref(false)
@@ -24,6 +26,32 @@ const actForm = reactive({ account: '', code: '', password: '', password2: '' })
 const rules: FormRules = {
   account: [{ required: true, message: '请输入账号', trigger: 'blur' }],
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
+}
+
+function defaultHome(): string {
+  return user.isMerchant ? '/merchant/dashboard' : '/dashboard'
+}
+
+/**
+ * 账号密码接口由运营端和商家端复用。登录前先明确入口身份，
+ * 登录后再按服务端下发的 merchant 上下文校验，避免商家误入运营工作台或运营误入商家端。
+ */
+function assertLoginMode(): boolean {
+  const actualMerchant = !!user.userInfo?.merchant?.isMerchant
+  if ((loginMode.value === 'merchant') !== actualMerchant) {
+    user.clearSession()
+    ElMessage.error(actualMerchant
+      ? '这是商家账号，请选择「商家登录」'
+      : '这是运营账号，请选择「运营人员登录」')
+    return false
+  }
+  return true
+}
+
+function goAfterLogin(): void {
+  if (!assertLoginMode()) return
+  const redirect = route.query.redirect as string | undefined
+  router.replace(redirect || defaultHome())
 }
 
 async function onLogin(): Promise<void> {
@@ -43,7 +71,7 @@ async function onLogin(): Promise<void> {
       return
     }
     ElMessage.success('登录成功')
-    router.replace((route.query.redirect as string) || '/dashboard')
+    goAfterLogin()
   } catch (err) {
     /* 其余错误提示已由 request 层处理 */
     // 审核自动开通的工号还没有密码 → 40106：直接把商家送到激活页，别让他对着「未激活」自己猜
@@ -101,8 +129,12 @@ async function onMfa(): Promise<void> {
   loading.value = true
   try {
     await user.mfaLogin(mfaToken.value, mfaForm.code.trim())
+    if (!assertLoginMode()) {
+      step.value = 'login'
+      return
+    }
     ElMessage.success('登录成功')
-    router.replace((route.query.redirect as string) || '/dashboard')
+    goAfterLogin()
   } catch {
     /* ignore */
   } finally {
@@ -140,7 +172,7 @@ onMounted(async () => {
   }
 })
 
-const brandPoints = ['全国快递 · 接单即发货', '分账参数三层可配 · 订单快照固化', '农户资质与合规审计']
+const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层可配 · 订单快照固化', '农户资质与合规审计']
 </script>
 
 <template>
@@ -164,7 +196,7 @@ const brandPoints = ['全国快递 · 接单即发货', '分账参数三层可�
 
       <div class="hero-body">
         <h1 class="slogan">让每一份山货<br />都被看见</h1>
-        <p class="slogan-sub">残疾人农户的农副产品，从田间直达餐桌——产地直发全国快递，每笔订单都在支持助残事业。</p>
+        <p class="slogan-sub">残疾人农户的农副产品，从田间直达餐桌——产地直发，每笔订单都在支持助残事业。</p>
 
         <div class="hero-stats">
           <div v-for="s in brandStats" :key="s.label" class="stat">
@@ -186,8 +218,22 @@ const brandPoints = ['全国快递 · 接单即发货', '分账参数三层可�
       <div class="card">
         <template v-if="step === 'login'">
           <div class="welcome">
-            <div class="t">欢迎回来</div>
-            <div class="sub">登录运营管理平台，继续守护每一份助农订单</div>
+            <div class="t">{{ loginMode === 'merchant' ? '商家登录' : '运营人员登录' }}</div>
+            <div class="sub">
+              {{ loginMode === 'merchant'
+                ? '查看自己的店铺、商品、订单与到账记录'
+                : '登录运营管理平台，继续守护每一份助农订单' }}
+            </div>
+          </div>
+
+          <el-radio-group v-model="loginMode" class="login-mode" size="large">
+            <el-radio-button value="platform">运营人员登录</el-radio-button>
+            <el-radio-button value="merchant">商家登录</el-radio-button>
+          </el-radio-group>
+
+          <div v-if="loginMode === 'merchant'" class="mode-tip">
+            商家账号由农户认证或门店审核通过后自动开通。商家也可直接使用微信小程序商家版。
+            网页扫码登录需接入微信开放平台网页授权，本版仍使用账号加激活码。
           </div>
 
           <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @keyup.enter="onLogin">
@@ -212,7 +258,7 @@ const brandPoints = ['全国快递 · 接单即发货', '分账参数三层可�
             </el-button>
           </el-form>
 
-          <div class="activate-entry">
+          <div v-if="loginMode === 'merchant'" class="activate-entry">
             第一次使用？拿到运营转交的激活码后，
             <el-button link type="primary" @click="step = 'activate'">在这里激活账号</el-button>
           </div>
@@ -491,6 +537,29 @@ const brandPoints = ['全国快递 · 接单即发货', '分账参数三层可�
 
 .welcome {
   margin-bottom: 24px;
+}
+
+.login-mode {
+  width: 100%;
+  margin-bottom: 18px;
+
+  :deep(.el-radio-button) {
+    flex: 1;
+  }
+
+  :deep(.el-radio-button__inner) {
+    width: 100%;
+  }
+}
+
+.mode-tip {
+  margin: -6px 0 18px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--green-100);
+  color: var(--green-700);
+  font-size: 12px;
+  line-height: 1.7;
 }
 
 .welcome .t {

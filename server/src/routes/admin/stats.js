@@ -57,11 +57,11 @@ module.exports = {
       const w = rangeWindow(range);
       const inWin = function (o) {
         const t = new Date(o.createTime).getTime();
-        return t >= w.start && t <= w.end && o.status !== 4;
+        return t >= w.start && t <= w.end && adminRules.isSalesOrder(o);
       };
       const inPrev = function (o) {
         const t = new Date(o.createTime).getTime();
-        return t >= w.start - w.span && t < w.start && o.status !== 4;
+        return t >= w.start - w.span && t < w.start && adminRules.isSalesOrder(o);
       };
       const cur = metricsOf(d.orders.filter(inWin), d.orders);
       const prev = metricsOf(d.orders.filter(inPrev), d.orders);

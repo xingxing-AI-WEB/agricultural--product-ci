@@ -18,10 +18,13 @@ const list = ref<MessageItem[]>([])
 const total = ref(0)
 const loading = ref(false)
 
-const TYPE_META: Record<string, { text: string; type: 'success' | 'warning' | 'danger'; tone: string }> = {
+const TYPE_META: Record<string, { text: string; type: 'success' | 'warning' | 'danger' | 'info'; tone: string }> = {
   cert: { text: '认证', type: 'warning', tone: 'o' },
   order: { text: '订单', type: 'success', tone: 'g' },
   fund: { text: '资金', type: 'danger', tone: 'r' },
+  goods: { text: '商品', type: 'warning', tone: 'o' },
+  lead: { text: '线索', type: 'info', tone: 'n' },
+  content: { text: '内容', type: 'info', tone: 'n' },
 }
 
 async function load(): Promise<void> {

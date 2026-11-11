@@ -39,6 +39,7 @@ skills-lock.json
 # 本地测试临时目录（测试脚本 / 截图 / 依赖副本，不入库）
 .scratch/
 .deploy_tmp/
+系统截图/
 
 # IDE 本地设置与 PowerShell 误重定向文件
 .vscode/

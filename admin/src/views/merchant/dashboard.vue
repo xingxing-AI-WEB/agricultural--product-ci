@@ -10,7 +10,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import type { EChartsOption } from 'echarts'
 import { merchantApi, type MerchantOverview } from '@/api/merchant'
-import { fen2yuan, formatWan } from '@/utils/money'
+import { fen2yuan, formatAmountCompact } from '@/utils/money'
 import { useUserStore } from '@/store/user'
 import KpiCard from '@/components/KpiCard.vue'
 import PanelCard from '@/components/PanelCard.vue'
@@ -163,10 +163,10 @@ const todos = computed(() => [
       />
       <KpiCard
         label="今日销售额"
-        :value="formatWan(kpi?.todayAmountFen ?? 0)"
+        :value="formatAmountCompact(kpi?.todayAmountFen ?? 0)"
         icon="Money"
         icon-bg="#3E8E5F"
-        :delta-text="`近 30 天 ${formatWan(kpi?.last30AmountFen ?? 0)}`"
+        :delta-text="`近 30 天 ${formatAmountCompact(kpi?.last30AmountFen ?? 0)}`"
       />
       <KpiCard
         label="待发货"

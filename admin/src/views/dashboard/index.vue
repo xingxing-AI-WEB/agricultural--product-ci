@@ -10,7 +10,7 @@ import {
   type TrendData,
 } from '@/api/dashboard'
 import { ORDER_STATUS, PERM } from '@/config/constants'
-import { fen2yuan, fen2yuanThousands, formatWan } from '@/utils/money'
+import { fen2yuan, formatAmountCompact } from '@/utils/money'
 import { formatShortTime } from '@/utils/date'
 import { useUserStore } from '@/store/user'
 import KpiCard from '@/components/KpiCard.vue'
@@ -176,8 +176,7 @@ onMounted(loadAll)
         />
         <KpiCard
           label="今日销售额"
-          :value="fen2yuanThousands(kpi?.todayAmountFen ?? 0)"
-          unit="元"
+          :value="formatAmountCompact(kpi?.todayAmountFen ?? 0)"
           icon="Money"
           icon-bg="#D97A2E"
           :delta="kpi?.todayAmountDelta ?? 0"
@@ -200,7 +199,7 @@ onMounted(loadAll)
       <KpiCard
         v-if="showStats"
         label="助残增收累计"
-        :value="formatWan(kpi?.charityIncomeTotalFen ?? 0)"
+        :value="formatAmountCompact(kpi?.charityIncomeTotalFen ?? 0)"
         icon="Present"
         icon-bg="#3E8E5F"
         :delta-text="`帮扶农户 ${kpi?.farmerCount ?? 0} 户 · 含历史累计`"
@@ -215,7 +214,7 @@ onMounted(loadAll)
         <ChartBox :option="trendOption" height="300px" :empty="!trend.dates.length" />
       </PanelCard>
 
-      <PanelCard title="品类销售占比" subtitle="本月">
+      <PanelCard title="品类销售占比" subtitle="已完成订单累计">
         <ChartBox :option="pieOption" height="300px" :empty="!pie.length" />
       </PanelCard>
     </div>

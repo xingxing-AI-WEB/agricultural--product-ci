@@ -153,9 +153,9 @@ onMounted(load)
         </el-form-item>
 
         <template v-if="!isFarmer">
-          <el-form-item label="同城配送">
+          <el-form-item label="快递发货">
             <el-switch v-model="form.deliveryEnabled" active-text="开启" inactive-text="关闭" inline-prompt />
-            <span class="tip">关闭后买家只能选择快递</span>
+            <span class="tip">关闭后买家暂时无法下单快递配送</span>
           </el-form-item>
 
           <!-- 平台运费模板接管时，下面三项填了也不生效，直接置灰并说明生效值 -->
