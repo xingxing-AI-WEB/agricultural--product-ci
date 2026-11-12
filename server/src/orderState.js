@@ -157,6 +157,11 @@ function transition(ctx, order, toStatus, opts) {
    */
   if (to === STATUS.DONE) {
     require('./farmerIncome').ensureForOrder(ctx.d, order);
+    /*
+     * 公益时长：确认收货（DONE）即按商品实付自动发放（¥10 = 1 小时）。
+     * 以订单号幂等，售后回退到 DONE 再确认也不会重复发放。
+     */
+    require('./loveValue').earnDurationForOrder(ctx.d, order);
   }
   if (to === STATUS.REFUNDED) {
     require('./farmerIncome').reverseForOrder(
@@ -164,6 +169,8 @@ function transition(ctx, order, toStatus, opts) {
       order.orderNo,
       order.refund && order.refund.refundNo
     );
+    // 公益时长：退款冲回该单已发放的时长（未发放过则跳过，不会出现负余额）
+    require('./loveValue').reverseDurationForOrder(ctx.d, order);
   }
 
   return order;

@@ -75,8 +75,9 @@ function notifyGoodsMerchant(d, goods, title, content, keyPrefix) {
   const ids = goodsModeration.merchantUserIdsOfGoods(d, goods);
   const prefix = String(keyPrefix || '');
   ids.forEach(function (uid) {
-    require('../../notify').push(d, uid, 'goods', title, content,
-      prefix ? { noticeKey: prefix + ':' + uid } : undefined);
+    const opts = { scope: 'merchant' };
+    if (prefix) opts.noticeKey = prefix + ':' + uid;
+    require('../../notify').push(d, uid, 'goods', title, content, opts);
   });
   return ids.length;
 }
@@ -121,8 +122,13 @@ module.exports = {
       if (Number(farmer.certStatus) !== 1) throw bizError(40030, '关联农户尚未通过认证');
       const categoryCheck = productCatalog.assertCategoryForNature(categoryKey, goodsType);
       if (!categoryCheck.ok) throw bizError(40030, categoryCheck.message);
-      farmerQualifications.syncFromFarmerMaterials(ctx.d, farmer);
       const resolved = farmerQualifications.resolve(ctx.d, farmerId, categoryKey);
+      // 原图与认证材料同权限：只有 farmer:material:view 才下发 fileUrl。
+      if (!adminRules.hasPermission(ctx.d, ctx.admin, 'farmer:material:view')) {
+        resolved.qualifications = (resolved.qualifications || []).map(function (q) {
+          return Object.assign({}, q, { fileUrl: '', fileUrlHidden: true });
+        });
+      }
       if (resolved.reusable) {
         const first = resolved.qualifications[0];
         return Object.assign({}, resolved, {
@@ -319,7 +325,7 @@ module.exports = {
             throw bizError(40030, '资质类型不符合加工食品要求');
           }
           const mayApprove = adminRules.hasPermission(ctx.d, ctx.admin, 'farmer:farmer:audit');
-          qualification = farmerQualifications.create(ctx.d, {
+          qualification = farmerQualifications.saveUploaded(ctx.d, {
             farmerId: ownerFarmerId,
             typeCode: licenseType,
             certificateNo: str(p.qualificationNo),

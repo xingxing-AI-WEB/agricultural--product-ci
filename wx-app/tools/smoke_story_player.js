@@ -207,6 +207,9 @@ const tick = function (n) {
   ok('轮询把人数刷新到最新', p.data.care.careTotal === 12);
 
   // ---- 换条时清空上一条的头像（不能把张三的头像挂到李四名下）----
+  // 上一步拖到末尾后已停在最后一条；此时 onNext 在等下一页（无 cursor 为空操作），
+  // 先回到首条，再验证真正换条时的清态。
+  p.data.index = 0;
   p.data.care.carers = [{ userId: 2, nickname: '阿**', initial: '阿' }];
   p.onNext();
   ok('切条瞬间清空上一条的关爱者', p.data.care.carers.length === 0 && p.data.care.loaded === false);

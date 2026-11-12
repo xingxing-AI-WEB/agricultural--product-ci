@@ -131,8 +131,8 @@ const ADDRESSES = [
 /** 消息中心（仅 3 类：认证 / 订单 / 资金） */
 const MESSAGES = [
   { msgId: 1, type: 'order', title: '商家已发货', content: '您的订单 20260927003 已由中通快递揽收，运单号 ZT27003881，请注意查收。', time: '2026-09-28 18:20', read: false },
-  { msgId: 2, type: 'fund', title: '农户收益已结算', content: '本期助农增收 ¥1,286.30 已由平台在次日人工打款完成。', time: '2026-09-28 09:00', read: false },
-  { msgId: 3, type: 'cert', title: '农户认证通过', content: '「李大哥家庭农场」的助残农户认证已通过审核，感谢您的支持。', time: '2026-09-26 15:42', read: true },
+  { msgId: 2, type: 'fund', scope: 'merchant', title: '农户收益已结算', content: '本期助农增收 ¥1,286.30 已由平台在次日人工打款完成。', time: '2026-09-28 09:00', read: false },
+  { msgId: 3, type: 'cert', scope: 'merchant', title: '农户认证通过', content: '「李大哥家庭农场」的助残农户认证已通过审核，感谢您的支持。', time: '2026-09-26 15:42', read: true },
   { msgId: 4, type: 'order', title: '待付款提醒', content: '订单 20260930001 将在 15 分钟内自动取消，请尽快完成支付。', time: '2026-09-29 10:13', read: true },
 ];
 

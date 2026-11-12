@@ -20,6 +20,7 @@ module.exports = Object.assign(
   require('./search'),
   require('./freight'),
   require('./finance'),
+  require('./fundAudit'),
   require('./payment'),
   require('./farmer'),
   require('./charity'),

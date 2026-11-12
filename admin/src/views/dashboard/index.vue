@@ -9,6 +9,7 @@ import {
   type TodoItem,
   type TrendData,
 } from '@/api/dashboard'
+import { fundAuditApi, type FundAuditSummary } from '@/api/fundAudit'
 import { ORDER_STATUS, PERM } from '@/config/constants'
 import { fen2yuan, formatAmountCompact } from '@/utils/money'
 import { formatShortTime } from '@/utils/date'
@@ -37,11 +38,10 @@ const TODO_TONE: Record<string, string> = {
   aftersale: '#D64541',
   stock: '#D98E2B',
   duration: '#7B5EA7',
-  enroll: '#C9A227',
-  charity: '#3E8E5F',
 }
 
 const latest = ref<LatestOrder[]>([])
+const fundAlerts = ref<FundAuditSummary | null>(null)
 const loading = ref(false)
 
 const PIE_COLOR = ['#2E6B4A', '#3E8E5F', '#7DBB99', '#E8933F', '#F2C879', '#C96A20', '#8A6A3B']
@@ -52,8 +52,10 @@ const trendOption = computed<EChartsOption>(() => ({
     renderMode: 'richText',
     confine: true,
   },
-  legend: { right: 0, top: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11 } },
-  grid: { left: 8, right: 8, top: 34, bottom: 4, containLabel: true },
+  // 图例放中间、轴名放在图例下方：旧版图例在右上角，和右侧「订单量(单)」轴名
+  // 完全重叠，运营看到的就是文字叠字。
+  legend: { left: 'center', top: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11 } },
+  grid: { left: 8, right: 8, top: 48, bottom: 4, containLabel: true },
   xAxis: {
     type: 'category',
     data: trend.value.dates,
@@ -65,6 +67,7 @@ const trendOption = computed<EChartsOption>(() => ({
     {
       type: 'value',
       name: '销售额(元)',
+      nameGap: 18,
       nameTextStyle: { fontSize: 10, color: '#A8A294' },
       splitLine: { lineStyle: { color: '#F0EEE6' } },
       axisLabel: { fontSize: 11, color: '#A8A294' },
@@ -72,6 +75,7 @@ const trendOption = computed<EChartsOption>(() => ({
     {
       type: 'value',
       name: '订单量(单)',
+      nameGap: 18,
       nameTextStyle: { fontSize: 10, color: '#A8A294' },
       splitLine: { show: false },
       axisLabel: { fontSize: 11, color: '#A8A294' },
@@ -133,18 +137,20 @@ const pieOption = computed<EChartsOption>(() => ({
 async function loadAll(): Promise<void> {
   loading.value = true
   try {
-    const [k, t, p, td, lo] = await Promise.all([
+    const [k, t, p, td, lo, fa] = await Promise.all([
       dashboardApi.kpi(),
       dashboardApi.trend(14),
       dashboardApi.categoryPie(),
       dashboardApi.todo(),
       dashboardApi.latestOrders(5),
+      fundAuditApi.dashboardAlerts().catch(() => null),
     ])
     kpi.value = k
     trend.value = t
     pie.value = p
     todos.value = td
     latest.value = lo
+    fundAlerts.value = fa
   } finally {
     loading.value = false
   }
@@ -163,6 +169,41 @@ onMounted(loadAll)
 
 <template>
   <div v-loading="loading" class="page">
+    <div class="page-note">
+      <b>工作台</b>：今天要处理什么 —— 今日订单 / 销售额、待办事项、近 14 日趋势和最新订单。
+      看一段时间的经营分析和排行，请前往「数据统计」。
+      <el-button link type="primary" @click="go('/stats')">前往数据统计 ›</el-button>
+    </div>
+
+    <!-- 资金对账告警：超管必读，发现即为异常，不等人工打开台账 -->
+    <div
+      v-if="fundAlerts?.visible && !fundAlerts.ok"
+      class="fund-alert"
+      :class="fundAlerts.criticalCount > 0 ? 'is-critical' : 'is-warning'"
+      @click="go('/finance')"
+    >
+      <div class="fund-alert-title">
+        <el-icon><WarningFilled /></el-icon>
+        资金对账异常 {{ fundAlerts.issueCount }} 笔
+        <span class="fund-alert-sub">
+          严重 {{ fundAlerts.criticalCount }} / 高风险 {{ fundAlerts.highCount }} ·
+          {{ fundAlerts.checkedAtText }} · 点击前往资金台账处理
+        </span>
+      </div>
+      <div class="fund-alert-layers">
+        <span>支付与订单 {{ fundAlerts.layers.payment.count }}</span>
+        <span>退款与结算 {{ fundAlerts.layers.refund.count }}</span>
+        <span>总账复核 {{ fundAlerts.layers.ledger.count }}</span>
+        <span v-if="fundAlerts.balance.outflowExceedsInflow" class="bad">资金流出 &gt; 流入</span>
+      </div>
+      <ul>
+        <li v-for="(item, idx) in fundAlerts.issues.slice(0, 3)" :key="item.code + item.orderNo + idx">
+          <b>{{ item.severity === 'critical' ? '严重' : '高风险' }}</b>
+          {{ item.orderNo ? item.orderNo + '：' : '' }}{{ item.message }}
+        </li>
+      </ul>
+    </div>
+
     <div v-if="showOrder || showStats" class="kpi-grid">
       <template v-if="showOrder">
         <KpiCard
@@ -202,7 +243,8 @@ onMounted(loadAll)
         :value="formatAmountCompact(kpi?.charityIncomeTotalFen ?? 0)"
         icon="Present"
         icon-bg="#3E8E5F"
-        :delta-text="`帮扶农户 ${kpi?.farmerCount ?? 0} 户 · 含历史累计`"
+        :delta-text="`帮扶农户 ${kpi?.farmerCount ?? 0} 户`"
+        hint="仅统计已入库的农户收益账单，不含演示历史基线；上线后从 0 开始累计"
       />
     </div>
 
@@ -273,6 +315,80 @@ onMounted(loadAll)
 </template>
 
 <style scoped lang="scss">
+.page-note {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: #f7f4ea;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.7;
+
+  b {
+    color: var(--ink-1);
+  }
+}
+
+.fund-alert {
+  margin-bottom: 14px;
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(214, 69, 65, 0.35);
+  background: rgba(214, 69, 65, 0.07);
+  cursor: pointer;
+
+  &.is-warning {
+    border-color: rgba(217, 142, 43, 0.4);
+    background: rgba(217, 142, 43, 0.08);
+  }
+
+  .fund-alert-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--red, #d64541);
+  }
+
+  &.is-warning .fund-alert-title {
+    color: #b26a12;
+  }
+
+  .fund-alert-sub {
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--ink-2);
+  }
+
+  .fund-alert-layers {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--ink-2);
+
+    .bad {
+      color: var(--red, #d64541);
+      font-weight: 700;
+    }
+  }
+
+  ul {
+    margin: 8px 0 0;
+    padding-left: 18px;
+    font-size: 12px;
+    line-height: 1.7;
+    color: var(--ink-1);
+
+    b {
+      margin-right: 6px;
+      color: var(--red, #d64541);
+    }
+  }
+}
+
 .table-scroll {
   overflow-x: auto;
 }

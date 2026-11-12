@@ -58,6 +58,23 @@ export interface OrderRow {
   afterSaleResult: string
   remark: string
 }
+export interface MockQualificationRow {
+  qualificationId: number
+  farmerId: number
+  typeCode: string
+  typeLabel: string
+  certificateNo: string
+  issuer: string
+  validFrom: string
+  validTo: string
+  status: 'pending' | 'approved' | 'rejected' | 'expired'
+  statusText: string
+  fileName: string
+  fileUrl: string
+  source: string
+  createTime: string
+  updateTime: string
+}
 export interface FarmerRow {
   id: number
   name: string
@@ -76,6 +93,8 @@ export interface FarmerRow {
   disabilityCardNo: string
   materialDeleted: boolean
   materials: { type: string; name: string; url: string }[]
+  /** 加工食品资质存档（入驻转档 / 商品页上传），运营端可审核 */
+  qualifications: MockQualificationRow[]
   /** 故事文案（F 批次代发布可编辑；C 端故事流消费），种子未给 = 空 */
   story?: string
 }
@@ -532,6 +551,12 @@ const GOODS_SEED: Array<[string, string, string, number, number, 0 | 1, boolean,
   ['深山土蜂蜜 500g', 'honey', '周叔养蜂场', 5800, 85, 1, false, 152, ['500g']],
   ['手工竹编收纳篮', 'hand', '张大姐竹编工坊', 4500, 63, 1, true, 88, ['小号', '中号', '大号']],
 ]
+const QUALIFICATION_LABELS: Record<string, string> = {
+  food_production: '食品生产许可证',
+  food_workshop: '食品小作坊登记证',
+  food_business: '食品经营许可证',
+  legacy_food_license: '历史食品资质',
+}
 const FARMER_SEED: Array<[string, string, string, string, string, number, number]> = [
   ['李大哥家庭农场', '湖南湘西', '十八洞村', '肢体残疾', '种植', 1, 4_200_000],
   ['王阿姨蔬菜基地', '贵州遵义', '赤水', '听力障碍', '种植', 1, 2_800_000],
@@ -554,6 +579,47 @@ export function createSeed(): MockDb {
     const goodsCount = GOODS_SEED.filter((g) => g[2] === name).length
     const submitTime = iso(-1 * (12 + i * 3) * DAY)
     const certStatusVal = certStatus as number
+    // 演示数据：已认证农户保留历史食品资质；孙叔山货坊留一条待审核资质，便于走复核流程
+    const qualifications: MockQualificationRow[] = []
+    if (i === 0 || i === 3) {
+      const typeCode = i === 0 ? 'food_production' : 'food_business'
+      qualifications.push({
+        qualificationId: i + 1,
+        farmerId: i + 1,
+        typeCode,
+        typeLabel: QUALIFICATION_LABELS[typeCode],
+        certificateNo: `SC${String(120000 + i * 37)}****01`,
+        issuer: '州市场监督管理局',
+        validFrom: '2024-01-01',
+        validTo: '2030-12-31',
+        status: 'approved',
+        statusText: '有效',
+        fileName: '入驻食品资质.jpg',
+        fileUrl: placeholder('食品资质', '#2E6B4A', 320, 200),
+        source: 'onboarding',
+        createTime: iso(-1 * (20 + i) * DAY),
+        updateTime: iso(-1 * (20 + i) * DAY),
+      })
+    }
+    if (i === 5) {
+      qualifications.push({
+        qualificationId: 100,
+        farmerId: i + 1,
+        typeCode: 'food_workshop',
+        typeLabel: QUALIFICATION_LABELS.food_workshop,
+        certificateNo: 'XK****0098',
+        issuer: '昭通市市场监督管理局',
+        validFrom: '2025-01-01',
+        validTo: '2028-12-31',
+        status: 'pending',
+        statusText: '审核中',
+        fileName: '商家上传食品资质.jpg',
+        fileUrl: placeholder('小作坊登记证', '#8A6A3B', 320, 200),
+        source: 'goods',
+        createTime: iso(-2 * DAY),
+        updateTime: iso(-2 * DAY),
+      })
+    }
     return {
       id: i + 1,
       name,
@@ -577,6 +643,7 @@ export function createSeed(): MockDb {
         { type: 'id_card_back', name: '身份证反面.jpg', url: placeholder('身份证反面', '#8A6A3B', 320, 200) },
         { type: 'disability_card', name: '残疾人证.jpg', url: placeholder('残疾人证', '#2E6B4A', 320, 200) },
       ],
+      qualifications,
     }
   })
   /* ---------------- 商品 ---------------- */
@@ -928,31 +995,31 @@ export function createSeed(): MockDb {
     {
       id: 1, adminId: 1, adminName: '超级管理员', module: '发货与收货', action: '快递发货',
       targetId: orders[10]?.orderNo ?? '', targetDesc: '接单发货（中通快递，运单号已录入）',
-      beforeJson: '{"status":2}', afterJson: '{"status":3}', ip: '10.10.1.21', location: '湖南·湘西',
+      beforeJson: '{"status":2}', afterJson: '{"status":3}', ip: '10.10.1.21', location: '内网',
       createTime: iso(-2 * DAY),
     },
     {
       id: 2, adminId: 2, adminName: '运营管理员', module: '商品管理', action: '下架',
       targetId: '6', targetDesc: '野生黑木耳 250g',
-      beforeJson: '{"status":1}', afterJson: '{"status":0}', ip: '10.10.1.35', location: '湖南·长沙',
+      beforeJson: '{"status":1}', afterJson: '{"status":0}', ip: '10.10.1.35', location: '内网',
       createTime: iso(-3 * DAY),
     },
     {
       id: 3, adminId: 1, adminName: '超级管理员', module: '农户管理', action: '审核通过',
       targetId: '1', targetDesc: '李大哥家庭农场',
-      beforeJson: '{"certStatus":0}', afterJson: '{"certStatus":1}', ip: '10.10.1.21', location: '湖南·湘西',
+      beforeJson: '{"certStatus":0}', afterJson: '{"certStatus":1}', ip: '10.10.1.21', location: '内网',
       createTime: iso(-10 * DAY),
     },
     {
       id: 4, adminId: 2, adminName: '运营管理员', module: '助残专区', action: '发布内容',
       targetId: '1', targetDesc: '张大姐的竹编人生',
-      beforeJson: '{"status":0}', afterJson: '{"status":1}', ip: '10.10.1.35', location: '湖南·长沙',
+      beforeJson: '{"status":0}', afterJson: '{"status":1}', ip: '10.10.1.35', location: '内网',
       createTime: iso(-14 * DAY),
     },
     {
       id: 5, adminId: 1, adminName: '超级管理员', module: '结算管理', action: '标记已结算',
       targetId: settlements[0]?.settlementNo ?? '', targetDesc: '李大哥家庭农场 结算单',
-      beforeJson: '{"status":2}', afterJson: '{"status":3}', ip: '10.10.1.21', location: '湖南·湘西',
+      beforeJson: '{"status":2}', afterJson: '{"status":3}', ip: '10.10.1.21', location: '内网',
       createTime: iso(-1 * DAY),
     },
   ]
@@ -960,12 +1027,12 @@ export function createSeed(): MockDb {
     {
       id: 1, farmerId: 6, farmerName: '孙叔山货坊', adminId: 3, adminName: '农户审核员',
       materialType: 'id_card_front', action: 'view', purpose: '农户认证审核',
-      ip: '10.10.2.11', location: '湖南·长沙', createTime: iso(-2 * DAY + 3600000),
+      ip: '10.10.2.11', location: '内网', createTime: iso(-2 * DAY + 3600000),
     },
     {
       id: 2, farmerId: 6, farmerName: '孙叔山货坊', adminId: 3, adminName: '农户审核员',
       materialType: 'disability_card', action: 'view', purpose: '农户认证审核',
-      ip: '10.10.2.11', location: '湖南·长沙', createTime: iso(-2 * DAY + 3620000),
+      ip: '10.10.2.11', location: '内网', createTime: iso(-2 * DAY + 3620000),
     },
   ]
   /* ---------------- v0.4 D7 门店 + 代理 ---------------- */
@@ -1211,9 +1278,11 @@ export function createSeed(): MockDb {
     ],
     donations: [],
     durationOrders: [
-      { id: 1, userId: 1002, amount: 500, hours: 10, status: 0, code: '', reviewNote: '', reviewTime: '', reviewAdminId: 0, reviewAdminName: '', createTime: '2026-10-28 09:20:00' },
-      { id: 2, userId: 1003, amount: 100, hours: 2, status: 1, code: 'GD20261027000088', reviewNote: '', reviewTime: '2026-10-27 16:40:00', reviewAdminId: 1, reviewAdminName: '超级管理员', createTime: '2026-10-27 10:05:00' },
-      { id: 3, userId: 1004, amount: 300, hours: 0, status: 2, code: '', reviewNote: '档位已调整，请按新档位重新申请', reviewTime: '2026-10-26 15:00:00', reviewAdminId: 1, reviewAdminName: '超级管理员', createTime: '2026-10-26 11:30:00' },
+      { id: 5, userId: 1002, amount: 0, hours: 3, status: 1, source: 'order', direction: 1, refNo: 'XZ202611120001', remark: '购物实付 ¥32.00，得 3 小时', code: 'GD20261112000105', reviewNote: '', reviewTime: '', reviewAdminId: 0, reviewAdminName: '系统', createTime: '2026-11-12 10:06:00' },
+      { id: 4, userId: 1003, amount: 0, hours: 5, status: 1, source: 'admin_grant', direction: 1, refNo: 'GD20261111000204', remark: '公益活动回馈', code: 'GD20261111000204', reviewNote: '', reviewTime: '2026-11-11 15:20:00', reviewAdminId: 1, reviewAdminName: '超级管理员', createTime: '2026-11-11 15:20:00' },
+      { id: 1, userId: 1002, amount: 500, hours: 10, status: 0, source: 'love_exchange', direction: 1, refNo: '', remark: '爱心值兑换 10 小时（待审核）', code: '', reviewNote: '', reviewTime: '', reviewAdminId: 0, reviewAdminName: '', createTime: '2026-10-28 09:20:00' },
+      { id: 2, userId: 1003, amount: 100, hours: 2, status: 1, source: 'love_exchange', direction: 1, refNo: 'GD20261027000088', remark: '爱心值兑换 2 小时', code: 'GD20261027000088', reviewNote: '', reviewTime: '2026-10-27 16:40:00', reviewAdminId: 1, reviewAdminName: '超级管理员', createTime: '2026-10-27 10:05:00' },
+      { id: 3, userId: 1004, amount: 300, hours: 0, status: 2, source: 'love_exchange', direction: 1, refNo: '', remark: '', code: '', reviewNote: '档位已调整，请按新档位重新申请', reviewTime: '2026-10-26 15:00:00', reviewAdminId: 1, reviewAdminName: '超级管理员', createTime: '2026-10-26 11:30:00' },
     ],
     certificates: [
       { id: 2, certNo: 'CERT-2026-0004', userId: 1003, holderName: '爱心用户 5678', type: 1, refNo: 'DN20261027665544', title: '爱心捐赠 20.00 元 · 捐赠证书', issueTime: '2026-10-27 18:05:00', status: 1, revokeNote: '', revokeAdminName: '', createTime: '2026-10-27 18:05:00', amountText: '20.00', partnerSeq: 1047, targetName: '李大哥家庭农场' },
@@ -1276,13 +1345,21 @@ export interface DonationRow {
 export interface DurationRow {
   id: number
   userId: number
-  /** 兑换爱心值（整数个，须命中档位） */
+  /** 历史爱心值兑换消耗（新记录恒 0） */
   amount: number
-  /** 兑换公益时长（小时） */
+  /** 公益时长（小时，正数；方向看 direction） */
   hours: number
   /** 0 待审核 / 1 已发放 / 2 已拒绝 */
   status: number
-  /** 发放编号（GD+日期+6位，审核通过时才生成） */
+  /** order 购物 / admin_grant 运营发放 / order_refund 退款收回 / love_exchange 历史兑换 / service 服务兑换 */
+  source: string
+  /** 1 入账 / -1 出账 */
+  direction: number
+  /** 关联单号（订单号 / 发放编号） */
+  refNo: string
+  /** 备注：购物金额 / 发放原因 / 退款收回 */
+  remark: string
+  /** 发放编号（GD+日期+6位） */
   code: string
   reviewNote: string
   reviewTime: string
@@ -1364,4 +1441,4 @@ export interface StoryVideoRow {
   updateTime: string
 }
 
-export const CURRENT_DB_VERSION = 15
+export const CURRENT_DB_VERSION = 16

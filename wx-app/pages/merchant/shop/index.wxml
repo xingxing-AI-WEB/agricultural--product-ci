@@ -33,6 +33,52 @@
         <view class="mh-label">支持快递发货</view>
         <switch color="#2F5C46" checked="{{form.deliveryEnabled}}" bindchange="onDeliveryChange" />
       </view>
+      <view wx:if="{{fromTemplate}}" class="mh-tip">
+        <view>本店配送费由平台运费模板「{{templateName}}」统一控制。</view>
+        <view wx:if="{{templateDisabled}}">当前模板默认区域暂停配送，如有疑问请联系运营。</view>
+        <view wx:elif="{{templateRegional}}">下方为默认区域首重价，实际按收货地区与重量计算。</view>
+        <view wx:else>下方为模板当前生效值，如需调整请联系运营。</view>
+      </view>
+      <view class="mh-row">
+        <view class="mh-label">快递费</view>
+        <input
+          class="mh-input {{fromTemplate ? 'is-disabled' : ''}}"
+          type="digit"
+          disabled="{{fromTemplate}}"
+          value="{{form.deliveryFee}}"
+          data-field="deliveryFee"
+          bindinput="onInput"
+          placeholder="0.00"
+        />
+        <text class="mh-unit">元</text>
+      </view>
+      <view class="mh-row">
+        <view class="mh-label">包邮门槛</view>
+        <input
+          class="mh-input {{fromTemplate ? 'is-disabled' : ''}}"
+          type="digit"
+          disabled="{{fromTemplate}}"
+          value="{{form.freeDelivery}}"
+          data-field="freeDelivery"
+          bindinput="onInput"
+          placeholder="0.00"
+        />
+        <text class="mh-unit">元</text>
+      </view>
+      <view class="mh-row">
+        <view class="mh-label">起送额</view>
+        <input
+          class="mh-input {{fromTemplate ? 'is-disabled' : ''}}"
+          type="digit"
+          disabled="{{fromTemplate}}"
+          value="{{form.minOrder}}"
+          data-field="minOrder"
+          bindinput="onInput"
+          placeholder="0.00"
+        />
+        <text class="mh-unit">元</text>
+      </view>
+      <view class="mh-hint">快递费填 0 表示包邮；包邮门槛、起送额填 0 表示不设限制。</view>
     </view>
     <view class="mh-save {{saving ? 'disabled' : ''}}" bindtap="onSave">{{saving ? '保存中…' : '保存设置'}}</view>
     <view class="mh-note">店铺认证、结算费率等平台资质信息不能由商家自行修改。</view>

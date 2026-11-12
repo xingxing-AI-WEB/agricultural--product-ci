@@ -209,7 +209,8 @@ module.exports = {
         ctx.user.userId,
         'cert',
         '认证材料已提交',
-        '「' + f.name + '」的助残农户认证材料已提交，运营会在 1 个工作日内完成审核。'
+        '「' + f.name + '」的助残农户认证材料已提交，运营会在 1 个工作日内完成审核。',
+        { scope: 'merchant' }
       );
       // 运营端待审提醒：之前只有农户本人确认，运营只能主动刷新列表
       require('../adminRules').pushAdminMessage(

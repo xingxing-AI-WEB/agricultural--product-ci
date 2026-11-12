@@ -73,7 +73,10 @@ function pushToUsers(d, userIds, type, title, content, keyPrefix) {
   const list = Array.isArray(userIds) ? userIds : [];
   const prefix = String(keyPrefix || '');
   list.forEach(function (uid) {
-    notify.push(d, uid, type, title, content, prefix ? { noticeKey: prefix + ':' + uid } : undefined);
+    // 商家经营消息统一进商家工作台，不混入买家消息中心
+    const opts = { scope: 'merchant' };
+    if (prefix) opts.noticeKey = prefix + ':' + uid;
+    notify.push(d, uid, type, title, content, opts);
   });
   return list.length;
 }

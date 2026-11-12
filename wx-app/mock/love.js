@@ -723,23 +723,40 @@ function myDonations(d, userId, q) {
   };
 }
 
-/* ---------------- 公益时长（F 批次） ----------------
+/* ---------------- 公益时长（2026-11-12 新口径） ----------------
  *
- * 与后端 loveValue.durationApply 同口径：
- *   - 只能按档位换（个数 → 小时映射），档位外 40086；
- *   - **申请不扣钱**，人工审核通过时才扣（拒绝不扣）—— 挂单制，与捐赠「即时扣减」相反；
+ * 与后端 loveValue 同口径：
+ *   - 确认收货时按商品实付每 ¥10 自动发放 1 小时（运费不计）；
+ *   - 运营端可发放（admin mock 入口），用户端只读；
+ *   - 退款收回该单已发放的时长；
+ *   - 爱心值兑换出口已下线（durationApply 返回 40085），历史单保留展示；
  *   - 文案红线：对外叫「公益时长」，禁「志愿」字样。
- * Mock 环境没有运营审核动作（审核在 admin mock 里），C 端只覆盖申请与记录。
  */
 
 const DURATION_POLICY = {
-  enabled: true,        // 与后端同默认开放
+  enabled: false,       // 爱心值兑换出口已下线（2026-11-12）
   tiers: [
     { love: 100, hours: 2 },
     { love: 500, hours: 10 },
     { love: 1000, hours: 20 },
   ],
 };
+
+const DURATION_SOURCE = {
+  ORDER: 'order',
+  ORDER_REFUND: 'order_refund',
+  ADMIN_GRANT: 'admin_grant',
+  LOVE_EXCHANGE: 'love_exchange',
+  SERVICE: 'service',
+};
+const DURATION_SOURCE_TEXT = {
+  order: '购物获得',
+  order_refund: '退款收回',
+  admin_grant: '平台发放',
+  love_exchange: '爱心值兑换',
+  service: '服务兑换',
+};
+const DURATION_EARN_FEN_PER_HOUR = 1000;
 
 function durationOrdersOf(d) {
   if (!d.durationOrders) d.durationOrders = [];
@@ -756,14 +773,24 @@ function durationTierOf(love) {
 
 function durationView(x, forMp) {
   if (!x) return null;
+  const source = x.source || DURATION_SOURCE.LOVE_EXCHANGE;
+  const direction = Number(x.direction) === -1 ? -1 : 1;
+  const hours = Number(x.hours || 0);
   const v = {
     id: Number(x.id),
     userId: Number(x.userId),
-    amount: x.amount,
-    hours: x.hours,
+    amount: Number(x.amount || 0),
+    hours: hours,
+    signedHours: direction * hours,
+    source: source,
+    sourceText: DURATION_SOURCE_TEXT[source] || source,
+    direction: direction,
+    directionText: direction === 1 ? '入账' : '出账',
     status: x.status,
     statusText: ['待审核', '已发放', '已拒绝'][x.status] || '',
     code: x.code || '',
+    refNo: x.refNo || '',
+    remark: x.remark || '',
     reviewNote: x.reviewNote || '',
     reviewTime: x.reviewTime || '',
     createTime: x.createTime,
@@ -772,11 +799,120 @@ function durationView(x, forMp) {
   return v;
 }
 
+/** 公益时长余额：只计已发放，按方向 × 小时汇总 */
+function durationBalanceOf(d, userId) {
+  const id = Number(userId || 0);
+  if (!id) return 0;
+  return durationOrdersOf(d).reduce(function (sum, x) {
+    if (Number(x.userId) !== id || Number(x.status) !== 1) return sum;
+    return sum + (Number(x.direction) === -1 ? -1 : 1) * Number(x.hours || 0);
+  }, 0);
+}
+
+function durationEarnHoursOfOrder(order) {
+  if (!order) return 0;
+  const goodsPaid = Math.max(0, Number(order.payAmount || 0) - Number(order.freightAmount || 0));
+  return Math.floor(goodsPaid / DURATION_EARN_FEN_PER_HOUR);
+}
+
+function durationRowByRef(d, source, refNo) {
+  const no = String(refNo || '');
+  if (!no) return null;
+  return durationOrdersOf(d).filter(function (x) {
+    return (x.source || DURATION_SOURCE.LOVE_EXCHANGE) === source &&
+      String(x.refNo || '') === no;
+  })[0] || null;
+}
+
+/** 确认收货 → 自动发放（幂等：同一订单号只发一次） */
+function earnDurationForOrder(d, order) {
+  if (!order || Number(order.status) !== 3) return null;
+  const orderNo = String(order.orderNo || '');
+  const userId = Number(order.userId || 0);
+  if (!orderNo || !userId) return null;
+  if (durationRowByRef(d, DURATION_SOURCE.ORDER, orderNo)) return null;
+  const hours = durationEarnHoursOfOrder(order);
+  if (hours <= 0) return null;
+  const goodsPaidFen = Math.max(0, Number(order.payAmount || 0) - Number(order.freightAmount || 0));
+  const rec = {
+    id: nextDurationId(d),
+    userId: userId,
+    amount: 0,
+    hours: hours,
+    status: 1,
+    source: DURATION_SOURCE.ORDER,
+    direction: 1,
+    refNo: orderNo,
+    remark: '购物实付 ¥' + (goodsPaidFen / 100).toFixed(2) + '，得 ' + hours + ' 小时',
+    code: genDurationCode(d),
+    reviewNote: '',
+    reviewTime: '',
+    reviewAdminId: 0,
+    reviewAdminName: '系统',
+    createTime: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
+  };
+  durationOrdersOf(d).unshift(rec);
+  return rec;
+}
+
+/** 退款 → 收回购物获得的时长（幂等：同一订单号只冲回一次） */
+function reverseDurationForOrder(d, order) {
+  if (!order) return null;
+  const orderNo = String(order.orderNo || '');
+  const userId = Number(order.userId || 0);
+  if (!orderNo || !userId) return null;
+  const earned = durationRowByRef(d, DURATION_SOURCE.ORDER, orderNo);
+  if (!earned) return null;
+  if (durationRowByRef(d, DURATION_SOURCE.ORDER_REFUND, orderNo)) return null;
+  const hours = Number(earned.hours || 0);
+  if (hours <= 0) return null;
+  const rec = {
+    id: nextDurationId(d),
+    userId: userId,
+    amount: 0,
+    hours: hours,
+    status: 1,
+    source: DURATION_SOURCE.ORDER_REFUND,
+    direction: -1,
+    refNo: orderNo,
+    remark: '订单退款，收回购物获得的 ' + hours + ' 小时',
+    code: genDurationCode(d),
+    reviewNote: '',
+    reviewTime: '',
+    reviewAdminId: 0,
+    reviewAdminName: '系统',
+    createTime: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
+  };
+  durationOrdersOf(d).unshift(rec);
+  return rec;
+}
+
+/** 下一个自增 ID（申请与自动发放共用） */
+function nextDurationId(d) {
+  let maxId = 0;
+  durationOrdersOf(d).forEach(function (x) { maxId = Math.max(maxId, Number(x.id) || 0); });
+  if (!d.seq) d.seq = {};
+  d.seq.durationOrder = Math.max(Number(d.seq.durationOrder || 0), maxId) + 1;
+  return d.seq.durationOrder;
+}
+
+/** 发放编号：GD + yyyyMMdd + 6 位 */
+function genDurationCode(d) {
+  const head = 'GD' + util.formatTime(Date.now(), 'YYYYMMDD');
+  for (let i = 0; i < 20; i++) {
+    const no = head + String(Math.floor(100000 + Math.random() * 900000));
+    if (!durationOrdersOf(d).some(function (x) { return x.code === no; })) return no;
+  }
+  return head + String(Date.now()).slice(-6);
+}
+
 /** 申请兑换公益时长：只挂单不扣钱（真正的扣减在运营审核通过时） */
 function durationApply(d, userId, input) {
   const id = Number(userId || 0);
   if (!id) return { ok: false, code: 40001, message: '请先登录' };
-  if (!DURATION_POLICY.enabled) return { ok: false, code: 40085, message: '公益时长暂未开放，请稍后再试' };
+  if (!DURATION_POLICY.enabled) {
+    return { ok: false, code: 40085, message: '公益时长已改为购物自动发放，不再支持爱心值兑换' };
+  }
 
   const amount = Math.round(Number((input || {}).amount || 0));
   const tier = durationTierOf(amount);
@@ -808,6 +944,10 @@ function durationApply(d, userId, input) {
     amount: amount,
     hours: tier.hours,
     status: 0,
+    source: DURATION_SOURCE.LOVE_EXCHANGE,
+    direction: 1,
+    refNo: '',
+    remark: '爱心值兑换 ' + tier.hours + ' 小时（待审核）',
     code: '',
     reviewNote: '',
     reviewTime: '',
@@ -835,6 +975,8 @@ function myDurations(d, userId, q) {
     pageNum: pn,
     pageSize: ps,
     hasMore: start + ps < list.length,
+    balance: durationBalanceOf(d, id),
+    fenPerHour: DURATION_EARN_FEN_PER_HOUR,
   };
 }
 
@@ -968,12 +1110,16 @@ function summaryOf(d, userId) {
     // 捐赠开关与最小额（与 server summaryOf 同字段，C 端入口置灰用）
     donateEnabled: DONATE_POLICY.enabled,
     donateMinLove: DONATE_POLICY.minLove,
-    durationEntryEnabled: false,
     dailyStayLove: 2,
     stayStreak7Love: 10,
     afterSaleDays: 7,
-    // 公益时长开关与档位（与 server summaryOf 同字段）
+    // 公益时长（2026-11-12 新口径）：购物自动发放 + 运营发放
+    // durationEnabled 保留旧语义（兑换入口）；卡片展示看 durationVisible
     durationEnabled: DURATION_POLICY.enabled,
+    durationVisible: true,
+    durationBalance: durationBalanceOf(d, userId),
+    durationFenPerHour: DURATION_EARN_FEN_PER_HOUR,
+    durationExchangeEnabled: DURATION_POLICY.enabled,
     durationTiers: DURATION_POLICY.tiers.map(function (t) {
       return { love: t.love, hours: t.hours };
     }),
@@ -1151,10 +1297,14 @@ module.exports = {
   donationView: donationView,
   maskNickname: maskNickname,
   farmerSupportersOf: farmerSupportersOf,
-  // ---- 公益时长（F 批次） ----
+  // ---- 公益时长（2026-11-12：购物自动发放 + 运营发放） ----
   durationApply: durationApply,
   myDurations: myDurations,
   durationView: durationView,
+  durationBalanceOf: durationBalanceOf,
+  durationEarnHoursOfOrder: durationEarnHoursOfOrder,
+  earnDurationForOrder: earnDurationForOrder,
+  reverseDurationForOrder: reverseDurationForOrder,
   // ---- 捐赠证书（2026-11-02 收口：只保留捐赠证书） ----
   issueForDonate: issueForDonate,
   myCertificates: myCertificates,

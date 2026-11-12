@@ -277,9 +277,11 @@ const VALID = {
   assert.strictEqual(r.data.materials.length, 4, '应记录 4 份材料');
   ok('提交成功 → 待审核，材料 4 份');
 
-  const msg = await call('GET', '/api/mp/message/list', { type: 'cert' });
-  assert.ok(msg.data.list.length >= 1, '应推送认证类站内信');
-  ok('提交后写入认证类站内信');
+  const msg = await call('GET', '/api/mp/message/list', { type: 'cert', scope: 'merchant' });
+  assert.ok(msg.data.list.length >= 1, '应推送认证类商家消息');
+  const userCert = await call('GET', '/api/mp/message/list', { type: 'cert' });
+  assert.strictEqual(userCert.data.list.length, 0, '认证消息不应混入买家消息中心');
+  ok('提交后写入认证类商家消息，且不混入买家消息');
 
   /* 11. 模拟运营端一级审核通过（前移提交时间越过 Mock 自动过审阈值） */
   const db = mock._db();
@@ -897,33 +899,63 @@ const VALID = {
   assert.strictEqual(dnTxPage.data.list[0].refNo, dnOk.data.donationNo, '流水应挂到捐赠编号上');
   ok('流水联动：出现「爱心捐赠」支出 100，refNo = 捐赠编号');
 
-  // 5.8 公益时长（F 批次）：与后端 loveValue.durationApply 同口径（档位制，申请不扣钱）
-  assert.strictEqual(sumAfterDn.data.durationEnabled, true, '时长接口已落地，开关默认开');
+  // 5.8 公益时长（2026-11-12 新口径）：购物自动发放，不再由爱心值兑换
+  assert.strictEqual(sumAfterDn.data.durationEnabled, false, 'durationEnabled 保留旧兑换入口语义，已关闭');
+  assert.strictEqual(sumAfterDn.data.durationVisible, true, '时长卡片仍展示');
+  assert.strictEqual(sumAfterDn.data.durationFenPerHour, 1000, '折算口径 ¥10 = 1 小时');
+  assert.strictEqual(sumAfterDn.data.durationExchangeEnabled, false, '爱心值兑换出口已下线');
   assert.deepStrictEqual(sumAfterDn.data.durationTiers,
     [{ love: 100, hours: 2 }, { love: 500, hours: 10 }, { love: 1000, hours: 20 }],
-    '三档字面量钉死（与 server DURATION_POLICY 一致）');
-  const duTier = await call('POST', '/api/mp/love/duration/apply', { amount: 300 });
-  assert.strictEqual(duTier.code, 40086, '档位外 300 应 40086，实际：' + duTier.code + ' ' + duTier.message);
-  const duPoor = await call('POST', '/api/mp/love/duration/apply', { amount: 1000 });
-  assert.strictEqual(duPoor.code, 40072, '余额不足应 40072');
-  ok('时长校验：档位外 40086 / 余额不足 40072');
+    '历史档位仅兼容展示（审核旧单用），不代表还能兑换');
+  const duClosed = await call('POST', '/api/mp/love/duration/apply', { amount: 100 });
+  assert.strictEqual(duClosed.code, 40085, '兑换已下线应 40085，实际：' + duClosed.code + ' ' + duClosed.message);
+  assert.ok(/购物自动发放/.test(duClosed.message), '应说明改为购物自动发放：' + duClosed.message);
+  ok('时长兑换已下线：爱心值不能再换公益时长');
 
-  const duOk = await call('POST', '/api/mp/love/duration/apply', { amount: 100 });
-  assert.strictEqual(duOk.code, 0, '申 100 个档位应成功，实际：' + duOk.message);
-  assert.strictEqual(duOk.data.hours, 2, '100 个 → 2 小时');
-  assert.strictEqual(duOk.data.status, 0, '挂单待审核');
-  assert.strictEqual(duOk.data.code, '', '编号审核通过时才发');
-  const sumAfterDu = await call('GET', '/api/mp/love/summary');
-  assert.strictEqual(sumAfterDu.data.balance, sumAfterDn.data.balance,
-    '申请不扣钱：余额应保持 ' + sumAfterDn.data.balance);
-  ok('时长申请：100 → 2 小时挂单，余额不变（通过才扣，与捐赠口径相反）');
+  // 纯折算规则：商品实付（扣掉运费）每满 ¥10 得 1 小时，向下取整
+  const LOVE = require(path.join(__dirname, '..', 'mock', 'love.js'));
+  assert.strictEqual(LOVE.durationEarnHoursOfOrder({ payAmount: 1050, freightAmount: 50 }), 1);
+  assert.strictEqual(LOVE.durationEarnHoursOfOrder({ payAmount: 999, freightAmount: 0 }), 0);
+  assert.strictEqual(LOVE.durationEarnHoursOfOrder({ payAmount: 3000, freightAmount: 800 }), 2);
+  ok('时长折算：商品实付每满 ¥10 得 1 小时，运费不计、不足 10 元不计');
 
+  // 账本层：发货 / 幂等 / 退款收回 / 幂等，挂到当前演示账号名下
+  const dDur = mock._db();
+  const durUser = A_ID;
+  const durBefore = LOVE.durationBalanceOf(dDur, durUser);
+  const earnOrder = {
+    orderNo: 'XZDU' + Date.now(), userId: durUser, status: 3,
+    payAmount: 2560, freightAmount: 560,
+  };
+  const earned = LOVE.earnDurationForOrder(dDur, earnOrder);
+  assert.ok(earned, '确认收货应自动发放');
+  assert.strictEqual(earned.hours, 2, '实付 ¥25.60 − 运费 ¥5.60 = ¥20 → 2 小时');
+  assert.strictEqual(earned.source, 'order');
+  assert.strictEqual(earned.direction, 1);
+  assert.strictEqual(LOVE.earnDurationForOrder(dDur, earnOrder), null, '重复确认收货不得重复发放');
+  assert.strictEqual(LOVE.durationBalanceOf(dDur, durUser), durBefore + 2, '余额 +2');
+  const reversed = LOVE.reverseDurationForOrder(dDur, earnOrder);
+  assert.ok(reversed && reversed.direction === -1 && reversed.hours === 2, '退款应收回 2 小时');
+  assert.strictEqual(reversed.source, 'order_refund');
+  assert.strictEqual(LOVE.reverseDurationForOrder(dDur, earnOrder), null, '重复退款不得重复收回');
+  assert.strictEqual(LOVE.durationBalanceOf(dDur, durUser), durBefore, '收回后余额回到原值');
+  ok('时长发放幂等：确认收货 +2，重复确认不重发；退款收回 −2，重复退款不重扣');
+
+  // C 端明细：来源/方向/说明齐全，且不下发核发人身份
   const myDu = await call('GET', '/api/mp/love/durations', { pageNum: 1, pageSize: 10 });
-  assert.strictEqual(myDu.code, 0, '申请记录应可查');
-  assert.strictEqual(myDu.data.total, 1, '应有 1 条申请记录');
-  assert.strictEqual(myDu.data.list[0].statusText, '待审核');
-  assert.strictEqual(myDu.data.list[0].reviewAdminName, undefined, 'C 端不下发审核人');
-  ok('我的时长申请：1 条待审核，无审核人身份');
+  assert.strictEqual(myDu.code, 0, '时长明细应可查');
+  const duEarn = myDu.data.list.filter(function (x) { return x.refNo === earnOrder.orderNo && x.direction === 1; })[0];
+  const duBack = myDu.data.list.filter(function (x) { return x.refNo === earnOrder.orderNo && x.direction === -1; })[0];
+  assert.ok(duEarn && duBack, '应有「购物获得」与「退款收回」两条记录');
+  assert.strictEqual(duEarn.sourceText, '购物获得');
+  assert.strictEqual(duBack.sourceText, '退款收回');
+  assert.strictEqual(duEarn.signedHours, 2, '入账按正数展示');
+  assert.strictEqual(duBack.signedHours, -2, '出账按负数展示');
+  assert.ok(/得 2 小时/.test(duEarn.remark), '说明里写清实付与小时数：' + duEarn.remark);
+  assert.strictEqual(duEarn.reviewAdminName, undefined, 'C 端不下发核发人');
+  assert.strictEqual(myDu.data.balance, durBefore, '明细页余额与账本一致');
+  assert.strictEqual(myDu.data.fenPerHour, 1000);
+  ok('我的公益时长：购物获得 / 退款收回成对出现，余额与账本一致');
 
   // 5.9 捐赠证书（2026-11-02 收口）：种子 2 张（1 有效 1 作废）+ 捐赠联动发的证；样式/字段齐全
   // 证书按当前用户过滤，而 2 张种子证书属 userId 1 —— 这里切回种子账号，

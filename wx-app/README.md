@@ -34,7 +34,7 @@ cd ../server && npm install && node tools/setup_mysql.js && node src/app.js
 
 ```bash
 python tools/verify.py            # 静态校验：语法/路由/组件/图标/资源/接口对齐
-node tools/smoke_mock.js          # 链路自测：买家主链路 + 故事流 + 农户侧 + 我的小摊 + 爱心值/换零钱/捐赠/公益时长/证书 + 全国快递履约 + 曝光卡/招商线索（100 项断言）
+node tools/smoke_mock.js          # 链路自测：买家主链路 + 故事流 + 农户侧 + 我的小摊 + 爱心值/换零钱/捐赠/公益时长/证书 + 全国快递履约 + 曝光卡/招商线索（102 项断言）
 node tools/e2e_backend.js         # 契约自测：用本工程真实 api/mp.js 打真实后端（42 项断言，需先起 server）
 python tools/render_preview.py    # 生成 preview/index.html（可浏览器直接打开，支持 ?page=N 看单页）
 python tools/shoot_preview.py     # 无头 Chrome 逐页截图到 preview/shots/

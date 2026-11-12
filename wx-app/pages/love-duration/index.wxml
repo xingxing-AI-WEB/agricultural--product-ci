@@ -10,7 +10,7 @@
     <empty
       icon="warn"
       iconColor="ink3"
-      text="加载失败"
+      text="公益时长加载失败"
       desc="请检查网络后重试"
       actionText="重新加载"
       bind:action="onRetry"
@@ -18,84 +18,57 @@
   </view>
 
   <block wx:else>
-    <!-- 余额 -->
+    <!-- 余额：只读，购物自动发放 + 运营发放，不再支持爱心值兑换 -->
     <view class="lu-card lu-bal">
-      <view class="lu-bal-lb">可用爱心值</view>
+      <view class="lu-bal-lb">可用公益时长</view>
       <view class="lu-bal-n">
         <text class="lu-bal-v serif">{{balanceText}}</text>
-        <view class="ic ic-star-gold lu-bal-ic"></view>
+        <text class="lu-bal-u">小时</text>
       </view>
-      <view class="lu-bal-sub">公益时长由平台人工审核发放，审核通过时才扣减爱心值</view>
+      <view class="lu-bal-sub">购物确认收货自动到账，平台也会不定期发放</view>
     </view>
 
-    <!-- 结果卡：申请成功后就地展示，不跳页 -->
-    <view wx:if="{{result}}" class="lu-card lu-result">
-      <view class="lu-result-hd">
-        <view class="ic ic-check-green lu-result-ic"></view>
-        <text class="lu-result-t">申请已提交</text>
-        <view class="lu-tag lu-tag-amber">{{result.statusText}}</view>
-      </view>
-      <view class="lu-result-amt">
-        <text class="lu-result-v serif">{{result.hours}}</text>
-        <text class="lu-result-k">小时公益时长 · 待审核</text>
-      </view>
-      <view class="lu-result-row">
-        <text class="lu-result-rk">兑换档位</text>
-        <text class="lu-result-rv">{{result.amount}} 爱心值 → {{result.hours}} 小时</text>
-      </view>
-      <view class="lu-result-row">
-        <text class="lu-result-rk">扣减说明</text>
-        <text class="lu-result-rv">审核通过时才扣减爱心值并发放编号，未通过不扣</text>
-      </view>
-      <view class="lu-result-ft">
-        <view class="lu-result-btn" bindtap="onGoRecords">看爱心明细</view>
-        <view class="lu-result-btn lu-result-btn-pri" bindtap="onResultClose">再申请一单</view>
-      </view>
-    </view>
+    <!-- 获取方式 -->
+    <view class="lu-card">
+      <view class="lu-title">公益时长怎么来</view>
 
-    <!-- 档位选择 -->
-    <view wx:if="{{!result}}" class="lu-card">
-      <view class="lu-title">选择兑换档位</view>
-
-      <view wx:if="{{!durationEnabled}}" class="lu-lock">
-        <view class="ic ic-info-ink3 lu-lock-ic"></view>
-        <text>公益时长暂未开放，开放后可按档位申请兑换</text>
-      </view>
-
-      <block wx:else>
-        <view
-          wx:for="{{tiers}}"
-          wx:key="love"
-          class="lu-tier {{tierIndex === index ? 'on' : ''}} {{balance < item.love ? 'off' : ''}}"
-          data-index="{{index}}"
-          bindtap="onTierTap"
-        >
-          <view class="lu-tier-main">
-            <text class="lu-tier-love serif">{{item.loveText}}</text>
-            <text class="lu-tier-unit">爱心值</text>
-          </view>
-          <view class="lu-tier-arrow">→</view>
-          <view class="lu-tier-main">
-            <text class="lu-tier-hours serif">{{item.hours}}</text>
-            <text class="lu-tier-unit">小时公益时长</text>
-          </view>
-          <view wx:if="{{balance < item.love}}" class="lu-tier-tag">爱心值不够</view>
+      <view class="lu-how">
+        <view class="ic ic-cart-amber lu-how-ic"></view>
+        <view class="lu-how-main">
+          <view class="lu-how-t">购物获得</view>
+          <view class="lu-how-d">商品实付每满 ¥{{durationYuanText}} 得 1 小时，确认收货后自动到账；运费不计入。</view>
         </view>
-      </block>
+      </view>
+
+      <view class="lu-how">
+        <view class="ic ic-star-gold lu-how-ic"></view>
+        <view class="lu-how-main">
+          <view class="lu-how-t">平台发放</view>
+          <view class="lu-how-d">运营根据活动、公益回馈等直接发放，到账后会收到站内信通知。</view>
+        </view>
+      </view>
+
+      <view class="lu-how">
+        <view class="ic ic-refresh-ink3 lu-how-ic"></view>
+        <view class="lu-how-main">
+          <view class="lu-how-t">退款收回</view>
+          <view class="lu-how-d">订单发生退款时，该单赠送的公益时长会按原路收回，并记一笔「退款收回」。</view>
+        </view>
+      </view>
     </view>
 
-    <!-- 记录 -->
-    <view wx:if="{{!result}}" class="lu-sec">
+    <!-- 时长明细 -->
+    <view class="lu-sec">
       <view class="lu-sec-hd">
-        <text class="lu-sec-t">申请记录</text>
-        <text wx:if="{{total}}" class="lu-sec-more">共 {{total}} 单</text>
+        <text class="lu-sec-t">时长明细</text>
+        <text wx:if="{{total}}" class="lu-sec-more">共 {{total}} 笔</text>
       </view>
 
       <view wx:if="{{listFailed && !list.length}}" class="lu-empty">
         <empty
           icon="warn"
           iconColor="ink3"
-          text="申请记录加载失败"
+          text="明细加载失败"
           desc="可能是网络不稳，点一下再试"
           actionText="重新加载"
           bind:action="onLoadListRetry"
@@ -106,19 +79,23 @@
         <empty
           icon="star"
           iconColor="ink3"
-          text="还没有申请记录"
-          desc="选好档位提交申请，审核进度会显示在这里"
+          text="还没有公益时长"
+          desc="购物确认收货后，这里会自动记录"
         />
       </view>
 
       <view wx:for="{{list}}" wx:key="id" class="lu-item">
         <view class="lu-item-main">
           <view class="lu-item-hd">
-            <text class="lu-item-amt serif">{{item.amount}} 爱心值 → {{item.hours}} 小时</text>
-            <view class="lu-tag lu-tag-{{item.tone}}">{{item.statusText}}</view>
+            <text class="lu-item-src">{{item.sourceText}}</text>
+            <text class="lu-item-amt lu-item-amt-{{item.tone}} serif">{{item.signedText}} 小时</text>
           </view>
-          <view wx:if="{{item.code}}" class="lu-item-meta">发放编号 {{item.code}}</view>
-          <view wx:if="{{item.reviewNote}}" class="lu-item-remark">原因：{{item.reviewNote}}</view>
+          <view class="lu-item-tags">
+            <view wx:if="{{item.tagText}}" class="lu-tag lu-tag-{{item.tone}}">{{item.tagText}}</view>
+            <text wx:if="{{item.code}}" class="lu-item-meta">编号 {{item.code}}</text>
+          </view>
+          <view wx:if="{{item.refNo && item.refNo !== item.code}}" class="lu-item-meta">关联单号 {{item.refNo}}</view>
+          <view wx:if="{{item.remark}}" class="lu-item-remark">{{item.remark}}</view>
           <view class="lu-item-ft">
             <text>{{item.createTime}}</text>
             <text wx:if="{{item.reviewTime}}">审核于 {{item.reviewTime}}</text>
@@ -132,19 +109,13 @@
 
     <!-- 规则 -->
     <view class="lu-note">
-      <view class="lu-note-p">· 只能按档位申请兑换，档位以页面展示为准；余额不足的档位不可选。</view>
-      <view class="lu-note-p">· 提交申请不扣爱心值；平台人工审核，通过时才扣减并发编号，未通过不扣。</view>
-      <view class="lu-note-p">· 每日暖心获得的爱心值只能捐赠，不能兑换公益时长；只有卖货回馈等其他方式得到的爱心值可以换。</view>
-      <view class="lu-note-p">· 公益时长由平台记录与管理，发放后不可撤回。</view>
+      <view class="lu-note-p">· 折算规则：商品实付每满 ¥{{durationYuanText}} 得 1 小时，不足 {{durationYuanText}} 元的部分不计；运费、优惠券抵扣后的实付为准，且按整单一次性结算。</view>
+      <view class="lu-note-p">· 到账时机：订单确认收货后自动发放；未确认收货、已取消的订单不产生时长。</view>
+      <view class="lu-note-p">· 退款说明：订单退款成功后，平台收回该单赠送的时长；已使用的时长会记入欠账，后续获得时优先抵扣。</view>
+      <view class="lu-note-p">· 公益时长不再由爱心值兑换；此前提交的历史兑换单仍可在运营端完成审核。</view>
+      <view class="lu-note-p">· 公益时长可用于后续开放的公益服务兑换，具体服务以上线公告为准。</view>
     </view>
 
     <view class="pb-bar"></view>
-
-    <view wx:if="{{!result}}" class="lu-bar safe-bottom-bar">
-      <view
-        class="btn lu-submit {{(!durationEnabled || submitting || tierIndex < 0) ? 'btn-disabled' : ''}}"
-        bindtap="onSubmit"
-      >{{submitting ? '提交中…' : '提交申请'}}</view>
-    </view>
   </block>
 </view>

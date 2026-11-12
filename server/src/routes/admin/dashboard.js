@@ -81,7 +81,6 @@ module.exports = {
       const d = ctx.d;
       const canOrder = can(ctx, 'order:order:view') || can(ctx, 'order:fulfill:accept');
       const canFarmer = can(ctx, 'farmer:farmer:view');
-      const canCharity = can(ctx, 'charity:banner:view');
       const canGoods = can(ctx, 'goods:goods:view');
       const canDuration = can(ctx, 'fund:duration:view');
       const pending = d.orders.filter(function (o) { return o.status === 1; });
@@ -134,39 +133,55 @@ module.exports = {
           });
         }
       }
-      // 公益时长待审（本平台特有）：兑换申请挂单待人工打款
+      // 公益时长待审（本平台特有）：只剩 2026-11-12 前的历史爱心值兑换单
       if (canDuration) {
-        const durationPending = (d.durations || []).filter(function (x) { return Number(x.status) === 0; });
+        const durationPending = (d.durationOrders || []).filter(function (x) { return Number(x.status) === 0; });
         if (durationPending.length) {
           items.push({
             type: 'duration',
-            title: durationPending.length + ' 笔公益时长兑换待审核',
-            desc: '审核通过即扣爱心值并进入打款流程',
+            title: durationPending.length + ' 笔历史公益时长兑换待审核',
+            desc: '2026-11-12 前的爱心值兑换申请，处理完即清空；新口径不再产生申请',
             targetPage: '/fund/duration',
           });
         }
       }
-      // 商家入驻码未认领跟进（二期代建后商家还没输码）
-      if (canFarmer) {
-        const unclaimed = d.farmers.filter(function (f) { return f.enrollCode && Number(f.userId || 0) === 0; });
-        if (unclaimed.length) {
-          items.push({
-            type: 'enroll',
-            title: unclaimed.length + ' 家代建商家尚未认领',
-            desc: '最近一家：' + unclaimed[0].name + '，提醒商家输码认领',
-            targetPage: '/farmer',
-          });
-        }
-      }
-      if (canCharity) {
-        items.push({
-          type: 'charity',
-          title: '助残专区素材待更新',
-          desc: '建议更新 1 张活动 Banner',
-          targetPage: '/charity',
-        });
-      }
+      /*
+       * 已下线待办，勿再恢复：
+       * - 「助残专区素材待更新」：Banner / 专区图文管理已随助残项目改版删除；
+       * - 「代建商家尚未认领」：运营端代建商家入口已隐藏，商家统一从小程序进入。
+       * 待办只保留当前仍可点击处理的事项，避免工作台指向不存在的页面。
+       */
       return items;
+    },
+  },
+
+  /**
+   * 资金对账告警（首页横幅）：
+   * 只有具备资金台账查看权限的角色才返回明细，避免订单/财务数据越权。
+   * 每次请求实时扫描，和资金台账顶部同一口径。
+   */
+  'GET /api/admin/dashboard/fund-alerts': {
+    auth: 'admin',
+    perm: 'dashboard:view',
+    handle: function (ctx) {
+      if (!can(ctx, 'finance:ledger:view')) {
+        return { visible: false, ok: true, issueCount: 0, criticalCount: 0, highCount: 0 };
+      }
+      const result = require('../../fundAudit').scan(ctx.d);
+      return {
+        visible: true,
+        checkedAt: result.checkedAt,
+        checkedAtText: result.checkedAtText,
+        ok: result.ok,
+        severity: result.severity,
+        issueCount: result.issueCount,
+        criticalCount: result.criticalCount,
+        highCount: result.highCount,
+        layers: result.layers,
+        issues: result.issues.slice(0, 20),
+        balance: result.balance,
+        watch: result.watch,
+      };
     },
   },
 

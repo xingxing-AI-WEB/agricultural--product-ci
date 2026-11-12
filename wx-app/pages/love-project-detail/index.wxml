@@ -47,10 +47,12 @@
         <view class="pd-calc">约 ¥{{amountText}}</view>
       </block>
       <view class="pd-all-projects" bindtap="onAllProjects">查看其他公益项目</view>
+      <view class="pd-my-love" bindtap="onMyLove">查看我的爱心值</view>
     </view>
     <view class="pb-bar"></view>
-    <view wx:if="{{canDonate}}" class="pd-submit safe-bottom-bar" bindtap="onSubmit">
-      {{submitting ? '提交中…' : '确认捐赠'}}
+    <!-- 按钮不再随条件隐藏：余额不足/项目结束时置灰并提示原因 -->
+    <view class="pd-submit safe-bottom-bar {{canDonate ? '' : 'disabled'}}" bindtap="onSubmit">
+      {{submitting ? '提交中…' : (canDonate ? '确认捐赠' : '暂不可捐赠')}}
     </view>
   </block>
 </view>

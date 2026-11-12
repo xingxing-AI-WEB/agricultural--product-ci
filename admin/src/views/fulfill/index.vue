@@ -356,7 +356,18 @@ onMounted(() => {
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="快递费" min-width="100" prop="deliveryFeeText" />
+        <el-table-column label="快递费" min-width="150">
+          <template #default="{ row }">
+            <span :class="row.deliveryFeeText === '暂停配送' ? 'text-dim' : ''">{{ row.deliveryFeeText }}</span>
+            <el-tooltip
+              v-if="row.fromTemplate"
+              :content="`由运费模板「${row.templateName}」控制，按收货地区/重量计算`"
+              placement="top"
+            >
+              <el-tag size="small" type="info" effect="plain" style="margin-left: 4px">模板</el-tag>
+            </el-tooltip>
+          </template>
+        </el-table-column>
         <el-table-column label="包邮门槛" min-width="120">
           <template #default="{ row }">
             <span :class="row.freeDeliveryFen > 0 ? '' : 'text-dim'">{{ freeDeliveryText(row.freeDeliveryFen) }}</span>

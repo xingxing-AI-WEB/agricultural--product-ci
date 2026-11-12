@@ -47,6 +47,16 @@ function ensure(d) {
     farmerQualifications.syncFromFarmerMaterials(d, farmer);
     if ((d.farmerQualifications || []).length !== before) changed = true;
   });
+  // 历史单例农户不在 farmers 表里：启动时也要转档，否则只读详情不再 sync 后就永远缺资质存档
+  if (d.farmerSelf && Number(d.farmerSelf.farmerId)) {
+    const selfId = Number(d.farmerSelf.farmerId);
+    const inFarmers = (d.farmers || []).some(function (f) { return Number(f.farmerId) === selfId; });
+    if (!inFarmers) {
+      const before = (d.farmerQualifications || []).length;
+      farmerQualifications.syncFromFarmerMaterials(d, d.farmerSelf);
+      if ((d.farmerQualifications || []).length !== before) changed = true;
+    }
+  }
 
   if (!d.storyVideoGoods) d.storyVideoGoods = [];
   const now = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');

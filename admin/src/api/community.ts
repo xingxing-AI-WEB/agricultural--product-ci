@@ -60,6 +60,9 @@ export interface FulfillShopRow {
   shopName: string
   status: number
   deliveryEnabled: boolean
+  /** 是否由平台运费模板接管配送参数 */
+  fromTemplate: boolean
+  templateName: string
   deliveryFeeFen: number
   deliveryFeeText: string
   /** 满额包邮门槛（分），0 = 不包邮 */

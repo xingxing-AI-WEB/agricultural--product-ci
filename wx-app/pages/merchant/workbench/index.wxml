@@ -106,7 +106,7 @@
           </view>
           <view class="mw-act" bindtap="onMessages">
             <view class="ic ic-comment-green mw-act-ic"></view>
-            <text>系统消息</text>
+            <text>商家消息</text>
             <text wx:if="{{unreadBadge}}" class="mw-act-badge">{{unreadBadge}}</text>
           </view>
           <button class="mw-act mw-share-btn" open-type="share">

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { farmerApi, type FarmerDetail } from '@/api/farmer'
 import { storyVideoApi, type StoryVideoItem } from '@/api/storyVideo'
-import { CERT_STATUS, FARMER_MATERIAL_TYPES, PERM } from '@/config/constants'
+import { CERT_STATUS, FARMER_MATERIAL_TYPES, PERM, type Tone } from '@/config/constants'
 import { fen2yuan, formatAmountCompact } from '@/utils/money'
 import { formatDateTime } from '@/utils/date'
 import { useUserStore } from '@/store/user'
@@ -22,6 +22,7 @@ const materialVisible = ref(false)
 const material = ref<{ type: string; name: string; url: string } | null>(null)
 
 const canViewMaterial = computed(() => user.hasPerm(PERM.FARMER_MATERIAL_VIEW))
+const canAudit = computed(() => user.hasPerm(PERM.FARMER_AUDIT))
 const uploadedMaterialTypes = computed(() => {
   const uploaded = new Set(detail.value?.materialTypes ?? [])
   if (uploaded.has('id_card')) uploaded.add('id_card_front')
@@ -30,6 +31,48 @@ const uploadedMaterialTypes = computed(() => {
 
 function certMeta(status: number) {
   return CERT_STATUS[status] ?? { text: '未知', tone: 'n' as const }
+}
+
+function qualificationTone(status: string): Tone {
+  if (status === 'approved') return 'g'
+  if (status === 'pending') return 'o'
+  if (status === 'rejected') return 'r'
+  return 'n'
+}
+
+function qualificationSourceText(source: string): string {
+  if (source === 'onboarding') return '入驻材料转档'
+  if (source === 'goods') return '商品页上传'
+  return '其他来源'
+}
+
+type QualificationRow = FarmerDetail['qualifications'][number]
+
+async function onAuditQualification(row: QualificationRow, result: 1 | 2): Promise<void> {
+  let reason = ''
+  if (result === 2) {
+    try {
+      const { value } = await ElMessageBox.prompt('请填写驳回原因（商家可见）', '驳回食品资质', {
+        inputValidator: (v: string) => (v && v.trim() ? true : '请填写驳回原因'),
+      })
+      reason = (value || '').trim()
+    } catch {
+      return
+    }
+  } else {
+    try {
+      await ElMessageBox.confirm(
+        '审核通过后，该资质可用于加工食品商品上架；请确认证件在有效期内。',
+        '通过食品资质',
+        { type: 'warning' },
+      )
+    } catch {
+      return
+    }
+  }
+  await farmerApi.auditQualification({ qualificationId: row.qualificationId, result, reason })
+  ElMessage.success(result === 1 ? '资质已通过审核' : '资质已驳回')
+  await load()
 }
 
 async function load(): Promise<void> {
@@ -49,6 +92,18 @@ async function viewMaterial(type: string): Promise<void> {
     ElMessage.info('本次查看已写入材料访问日志（可被农户查询）')
   } catch {
     /* 无权限 403 / 材料已删除 41001 由 request 层提示 */
+  }
+}
+
+/** 资质原图单独走接口：只有真正点开看图才落材料日志，刷新详情不产生重复记录 */
+async function viewQualification(row: QualificationRow): Promise<void> {
+  try {
+    const res = await farmerApi.qualificationMaterial(row.qualificationId)
+    material.value = res
+    materialVisible.value = true
+    ElMessage.info('本次查看已写入材料访问日志（可被农户查询）')
+  } catch {
+    /* 无权限 / 无原图由 request 层提示 */
   }
 }
 
@@ -195,6 +250,72 @@ onMounted(load)
               <span v-if="!canViewMaterial" class="text-dim">当前账号无材料查看权限</span>
             </div>
           </template>
+        </div>
+
+        <div class="material-box">
+          <div class="mb-title">加工食品资质存档</div>
+          <div class="mb-tip">
+            商家在小程序商品页上传的食品资质会自动归档到这里，与入驻材料转档一起作为平台合规凭证留存；
+            证件号展示已脱敏，原图可点开查看。
+          </div>
+          <el-table
+            :data="detail?.qualifications ?? []"
+            size="small"
+            empty-text="暂无加工食品资质存档"
+          >
+            <el-table-column label="资质类型" min-width="150" prop="typeLabel" />
+            <el-table-column label="证书编号" width="130" prop="certificateNo" />
+            <el-table-column label="有效期至" width="110">
+              <template #default="{ row }">{{ row.validTo || '长期' }}</template>
+            </el-table-column>
+            <el-table-column label="来源" width="120">
+              <template #default="{ row }">{{ qualificationSourceText(row.source) }}</template>
+            </el-table-column>
+            <el-table-column label="状态" width="90">
+              <template #default="{ row }">
+                <StatusBadge :tone="qualificationTone(row.status)" :text="row.statusText" />
+              </template>
+            </el-table-column>
+            <el-table-column label="存档图" width="90">
+              <template #default="{ row }">
+                <el-button
+                  v-if="row.fileUrl"
+                  link
+                  type="primary"
+                  @click="viewQualification(row)"
+                >
+                  查看
+                </el-button>
+                <span v-else-if="row.fileUrlHidden" class="text-dim">无权限</span>
+                <span v-else class="text-dim">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="130" fixed="right">
+              <template #default="{ row }">
+                <template v-if="row.status === 'pending'">
+                  <el-button
+                    v-perm="PERM.FARMER_AUDIT"
+                    link
+                    type="primary"
+                    :disabled="!canAudit"
+                    @click="onAuditQualification(row, 1)"
+                  >
+                    通过
+                  </el-button>
+                  <el-button
+                    v-perm="PERM.FARMER_AUDIT"
+                    link
+                    type="danger"
+                    :disabled="!canAudit"
+                    @click="onAuditQualification(row, 2)"
+                  >
+                    驳回
+                  </el-button>
+                </template>
+                <span v-else class="text-dim">—</span>
+              </template>
+            </el-table-column>
+          </el-table>
         </div>
       </PanelCard>
 

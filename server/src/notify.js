@@ -20,6 +20,16 @@ const TYPE = {
 };
 
 /**
+ * 消息归属：同一个微信用户可能既是买家又是商家。
+ * 买家侧（下单/退款/爱心值）进 user 消息中心，商家经营侧（新订单/结算/商品审核/认证）
+ * 进商家工作台消息，两边各看各的未读数，互不串台。
+ * 历史数据没有 scope，按 user 兼容。
+ */
+function scopeOf(m) {
+  return m && m.scope === 'merchant' ? 'merchant' : 'user';
+}
+
+/**
  * 给某个用户推一条消息
  * @param {object} d       数据快照
  * @param {number} userId  收件人（0/空则不推，避免产生孤儿消息）
@@ -51,6 +61,7 @@ function push(d, userId, type, title, content, opts) {
     msgId: d.seq.message,
     userId: uid,
     type: type,
+    scope: o.scope === 'merchant' ? 'merchant' : 'user',
     title: title,
     content: content,
     time: util.formatTime(Date.now()),
@@ -66,4 +77,4 @@ function push(d, userId, type, title, content, opts) {
 // pushToCurrent 已随多用户改造（A3，2026-10-28）删除：没有「当前用户」这种全局上下文，
 // 调用方必须显式给 userId（见 sweep.pushMessage 与各路由 notify.push(d, ctx.user.userId, ...)）
 
-module.exports = { TYPE, push };
+module.exports = { TYPE, push, scopeOf };

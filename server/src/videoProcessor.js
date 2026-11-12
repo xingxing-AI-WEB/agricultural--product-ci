@@ -140,7 +140,10 @@ async function updateRow(id, patch) {
             ? '视频「' + (row.displayName || row.storyVideoId) + '」已转码完成，可在短视频内容中发布。'
             : '视频「' + (row.displayName || row.storyVideoId) + '」转码失败：' +
               String(patch.errorMessage || '请重新上传').slice(0, 120),
-          { noticeKey: 'video:' + row.storyVideoId + ':' + patch.status + ':' + Number(row.attemptCount || 0) }
+          {
+            noticeKey: 'video:' + row.storyVideoId + ':' + patch.status + ':' + Number(row.attemptCount || 0),
+            scope: 'merchant',
+          }
         );
       }
     }

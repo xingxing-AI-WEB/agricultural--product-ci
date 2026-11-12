@@ -150,7 +150,7 @@ onMounted(load)
           { key: 1, name: '有效' },
           { key: 0, name: '已作废' },
         ]"
-        @change="reloadFirstPage"
+        @update:model-value="reloadFirstPage"
       />
 
       <el-table v-loading="loading" :data="list" class="table">

@@ -246,7 +246,7 @@ async function pay(d, farmer, orderNo) {
       (target === STATUS.LIVE
         ? '已生效，店铺全部已发布视频权重提升为 3 倍。'
         : '已支付，将在开始日期自动生效。'),
-    { noticeKey: 'exposure-paid:' + checked.row.orderNo }
+    { noticeKey: 'exposure-paid:' + checked.row.orderNo, scope: 'merchant' }
   );
   return viewOf(checked.row);
 }
@@ -315,6 +315,7 @@ async function cancel(d, admin, input) {
         userId: uid, type: loveValue.TX_TYPE.EXPOSURE_REFUND, bucket: 'welfare',
         amount: welfare, refNo: row.orderNo + ':refund:welfare',
         remark: '视频加热取消，退回公益积分',
+        scope: 'merchant',
       });
     }
     if (uid && cash > 0) {
@@ -322,6 +323,7 @@ async function cancel(d, admin, input) {
         userId: uid, type: loveValue.TX_TYPE.EXPOSURE_REFUND, bucket: 'cash',
         amount: cash, refNo: row.orderNo + ':refund:cash',
         remark: '视频加热取消，退回可兑爱心值',
+        scope: 'merchant',
       });
     }
   }

@@ -14,7 +14,7 @@ export const statsApi = {
   trend: (days = 30) => get<TrendData>('/admin/stats/trend', { days }),
   orderState: () => get<{ status: number; name: string; value: number }[]>('/admin/stats/order-state'),
   categoryPie: () => get<{ name: string; value: number }[]>('/admin/stats/category-pie'),
-  farmerTop: (limit = 5) => get<{ name: string; value: number }[]>('/admin/stats/farmer-top', { limit }),
+  farmerTop: (limit = 5) => get<{ name: string; value: number; incomeFen?: number }[]>('/admin/stats/farmer-top', { limit }),
   drill: (dimension: string, value: string) =>
     get<{ path: string; query: Record<string, string> }>('/admin/stats/drill', { dimension, value }),
 }

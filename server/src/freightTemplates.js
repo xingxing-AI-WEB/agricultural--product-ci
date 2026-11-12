@@ -181,6 +181,31 @@ function ofShop(d, shop) {
   return row ? textOf(row) : null;
 }
 
+/**
+ * 门店实际生效的配送参数（模板优先，未挂模板回退门店字段）。
+ *
+ * 只用于「展示/回显」：默认区域的首重价与包邮门槛，起送价取模板级配置。
+ * 真正下单仍由 calcDeliveryFee 按收货省份/重量逐单计算，不能用这里的值代替。
+ */
+function effectiveOfShop(d, shop) {
+  const policy = ofShop(d, shop);
+  const rule = policy ? resolveRule(policy, '') : null;
+  const s = shop || {};
+  return {
+    template: policy,
+    defaultRule: rule,
+    deliveryFeeFen: rule ? Number(rule.firstFeeFen || 0) : Number(s.deliveryFeeFen || 0),
+    freeDeliveryFen: rule ? Number(rule.freeThresholdFen || 0) : Number(s.freeDeliveryFen || 0),
+    minOrderFen: policy ? Number(policy.minOrderFen || 0) : Number(s.minOrderFen || 0),
+    regional: !!(policy && (
+      (policy.regionRules || []).length > 1 ||
+      policy.weightBilling ||
+      Number(rule && rule.extraFeeFen || 0) > 0
+    )),
+    disabled: !!(rule && rule.disabled),
+  };
+}
+
 function matchesProvince(province, names) {
   const p = String(province || '').trim();
   return !!p && (names || []).some(function (name) {
@@ -273,6 +298,7 @@ module.exports = {
   defaults,
   list,
   ofShop,
+  effectiveOfShop,
   save,
   toggle,
   viewOf: textOf,

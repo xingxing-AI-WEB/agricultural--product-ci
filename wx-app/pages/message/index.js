@@ -1,5 +1,9 @@
 /**
- * 消息中心（轻量级，Q14：顶栏红点 + 抽屉，仅认证 / 订单 / 资金 3 类）
+ * 消息中心（认证 / 订单 / 资金 / 商品 4 类）
+ *
+ * scope=user（默认）：我的-消息中心，只看买家消息；
+ * scope=merchant：商家工作台-商家消息，只看经营消息。
+ * 同一微信用户可能既是买家又是商家，两端未读与全部已读互不影响。
  */
 
 const api = require('../../api/mp');
@@ -22,6 +26,9 @@ Page({
       { key: 'cert', name: '认证' },
       { key: 'goods', name: '商品' },
     ],
+    // user=买家消息中心；merchant=商家工作台消息。同一用户两种身份各看各的
+    scope: 'user',
+    pageTitle: '消息中心',
     type: '',
     list: [],
     unread: 0,
@@ -30,9 +37,15 @@ Page({
   },
 
   onLoad: function (query) {
-    if (query && query.type) this.setData({ type: query.type });
+    const q = query || {};
+    const scope = q.scope === 'merchant' ? 'merchant' : 'user';
+    this.setData({
+      scope: scope,
+      pageTitle: scope === 'merchant' ? '商家消息' : '消息中心',
+      type: q.type || '',
+    });
     this.loadList();
-    track.track('page_view', { pageName: 'message' }, 'message');
+    track.track('page_view', { pageName: scope === 'merchant' ? 'merchant_message' : 'message' }, 'message');
   },
 
   onUnload: function () {
@@ -43,7 +56,7 @@ Page({
     const self = this;
     this.setData({ loading: true, failed: false });
     return api
-      .getMessageList({ type: this.data.type })
+      .getMessageList({ type: this.data.type, scope: this.data.scope })
       .then(function (data) {
         const list = (data.list || []).map(function (m) {
           const meta = TYPE_META[m.type] || TYPE_META.order;
@@ -98,7 +111,7 @@ Page({
 
   onReadAll: function () {
     const self = this;
-    api.readMessage({}).then(function () {
+    api.readMessage({ scope: this.data.scope }).then(function () {
       self.setData({
         list: self.data.list.map(function (m) {
           return Object.assign({}, m, { read: true });

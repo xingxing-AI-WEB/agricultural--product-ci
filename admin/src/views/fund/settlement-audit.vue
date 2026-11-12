@@ -159,7 +159,7 @@ onMounted(load)
         type="error"
         :closable="false"
         show-icon
-        :title="`发现 ${riskRows.length} 笔快照金额不平，已整行标红，请立即人工核查`"
+        :title="`【高优告警】发现 ${riskRows.length} 笔快照金额不平（对账异常），已整行标红，请立即人工核查`"
         description="正常口径：实付（不含运费） = 供货方 + 平台 + 爱心推广员（一级）净额；三科目取整尾差已按最大余额法分配，正常不应再有差额。"
       />
       <el-table
@@ -194,7 +194,7 @@ onMounted(load)
         </el-table-column>
         <el-table-column label="三科目差额" min-width="100">
           <template #default="{ row }">
-            <span v-if="row.balanceDiffFen !== 0" class="danger-text">≠0 人工核查</span>
+            <span v-if="row.balanceDiffFen !== 0" class="danger-text">对账异常</span>
             <span v-else class="text-dim">0</span>
           </template>
         </el-table-column>
@@ -206,7 +206,7 @@ onMounted(load)
         </el-table-column>
         <el-table-column label="行合计差额" min-width="100">
           <template #default="{ row }">
-            <span v-if="row.amountMismatchFen !== 0" class="danger-text">≠0 人工核查</span>
+            <span v-if="row.amountMismatchFen !== 0" class="danger-text">对账异常</span>
             <span v-else class="text-dim">0</span>
           </template>
         </el-table-column>

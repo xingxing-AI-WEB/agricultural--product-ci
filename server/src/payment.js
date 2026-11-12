@@ -637,6 +637,20 @@ async function completeRefund(ctx, order, input) {
       'refund-love:' + order.orderNo
     );
   }
+  /*
+   * 用户已把爱心值花掉 → 余额被扣成负数。账要真，不做截断；
+   * 但这是资损风险，必须第一时间让超管看到：停止其继续消费，运营登记追偿。
+   */
+  if (revoke.overdraft && revoke.overdraft.length) {
+    require('./adminRules').pushAdminMessage(
+      ctx.d, 'fund', '【超管必读】退款回收导致爱心值透支',
+      '订单 ' + order.orderNo + ' 退款回收后，用户 #' + revoke.overdraft.join('、#') +
+        ' 爱心值余额为负，已禁止继续消费/兑换；请到「爱心值流水」登记追偿或人工调整。',
+      '/love-records',
+      'refund-love-overdraft:' + order.orderNo,
+      { targetRole: 'SUPER_ADMIN' }
+    );
+  }
   const rev = require('./settlementEngine').reverse(ctx.d, order);
   if (rev.reversed) {
     require('./adminRules').pushAdminMessage(

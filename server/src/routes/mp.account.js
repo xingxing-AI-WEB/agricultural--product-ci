@@ -63,9 +63,10 @@ module.exports = {
         updateTime: require('../util').formatTime(Date.now(), 'YYYY-MM-DD HH:mm'),
       };
       ctx.d.leads.push(row);
-      // 必须在 save 之前写运营消息；先 save 再 push 的写法消息永远不会落库
+      // 必须在 save 之前写运营消息；先 save 再 push 的写法消息永远不会落库。
+      // 线索池页面已下线，消息不再跳转死链接：联系方式直接写在正文里，运营可电话跟进。
       require('../adminRules').pushAdminMessage(ctx.d, 'lead', '新招商线索',
-        row.name + '（' + phone + '）提交了供货意向，请及时跟进', '/leads',
+        row.name + '（' + phone + '）提交了供货意向，请直接电话跟进', '',
         'lead:' + row.id);
       ctx.save();
       return { ok: true };
@@ -210,24 +211,32 @@ module.exports = {
   'GET /api/mp/message/list': {
     auth: 'mp',
     handle: function (ctx) {
+      const notify = require('../notify');
+      // 不传 scope 默认买家消息：旧版小程序/全局红点不会把商家经营消息算进去
+      const scope = ctx.q.scope === 'merchant' ? 'merchant' : 'user';
+      const mine = ctx.d.messages.filter(function (m) {
+        return m.userId === ctx.user.userId && notify.scopeOf(m) === scope;
+      });
       // MySQL 快照按主键升序回填，不能依赖数组顺序；新消息必须排在最前
-      let list = ctx.d.messages
-        .filter(function (m) { return m.userId === ctx.user.userId; })
-        .sort(function (a, b) { return Number(b.msgId) - Number(a.msgId); });
+      let list = mine.slice().sort(function (a, b) { return Number(b.msgId) - Number(a.msgId); });
       if (ctx.q.type) list = list.filter(function (m) { return m.type === ctx.q.type; });
-      const unread = ctx.d.messages.filter(function (m) { return m.userId === ctx.user.userId && !m.read; }).length;
-      return { list: list, unread: unread };
+      const unread = mine.filter(function (m) { return !m.read; }).length;
+      return { list: list, unread: unread, scope: scope };
     },
   },
 
   'POST /api/mp/message/read': {
     auth: 'mp',
     handle: function (ctx) {
+      const notify = require('../notify');
+      const scope = ctx.q.scope === 'merchant' ? 'merchant' : 'user';
       ctx.d.messages.forEach(function (m) {
         if (m.userId !== ctx.user.userId) return;
         if (ctx.q.msgId) {
+          // 单条已读按 msgId 操作；调用方可能未带 scope，不因此漏标
           if (String(m.msgId) === String(ctx.q.msgId)) m.read = true;
-        } else {
+        } else if (notify.scopeOf(m) === scope) {
+          // 全部已读只清当前端，商家消息不能把买家红点一起清掉，反之亦然
           m.read = true;
         }
       });

@@ -1,5 +1,5 @@
 <view class="page">
-  <nav-bar mode="title" title="消息中心" back="{{true}}" bg="#FBF6E8" />
+  <nav-bar mode="title" title="{{pageTitle}}" back="{{true}}" bg="#FBF6E8" />
 
   <!-- 类型 Tabs -->
   <view class="msg-tabs">

@@ -172,6 +172,10 @@ const PERMISSION_TREE = [
         children: [
           { label: '查看账户与流水', code: 'fund:love:view' },
           { label: '处理换零钱（打款/拒绝）', code: 'fund:love:exchange' },
+          { label: '发放爱心值（仅超管）', code: 'fund:love:grant' },
+          { label: '查看公益时长台账', code: 'fund:duration:view' },
+          { label: '审核历史兑换单（发放/拒绝）', code: 'fund:duration:edit' },
+          { label: '发放公益时长', code: 'fund:duration:grant' },
         ],
       },
     ],
@@ -227,8 +231,9 @@ function writeOperationLog(d, admin, module, action, targetId, targetDesc, befor
     targetDesc: targetDesc || '',
     beforeJson: JSON.stringify(before === undefined ? {} : before),
     afterJson: JSON.stringify(after === undefined ? {} : after),
-    ip: '10.10.1.21',
-    location: '湖南·长沙',
+    // 真实 IP / 地点由 app.js 在请求结束时回填；这里留空，绝不写死假地址。
+    ip: '',
+    location: '',
     createTime: util.formatTime(now, 'YYYY-MM-DD HH:mm:ss'),
     // C 端兼容字段
     target: targetDesc || '',
@@ -240,11 +245,23 @@ function writeOperationLog(d, admin, module, action, targetId, targetDesc, befor
   return d.auditLogs[0];
 }
 
-/** 材料访问记录（敏感：每次访问必留痕） */
-function writeMaterialLog(d, admin, farmerId, farmerName, materialType) {
+/**
+ * 材料访问记录（敏感：每次访问必留痕）
+ *
+ * 材料键历史上出现过 `id-card-back`（短横线）和 `id_card`（旧身份证键），
+ * 统一归一成下划线键再落库，避免运营端把原始英文键当材料名展示。
+ */
+function normalizeMaterialType(type) {
+  const raw = String(type || '').trim().replace(/-/g, '_');
+  // 旧数据只有一个 id_card，按业务含义视为身份证正面
+  return raw === 'id_card' ? 'id_card_front' : raw;
+}
+
+function writeMaterialLog(d, admin, farmerId, farmerName, materialType, purpose) {
   if (!d.seq.materialLog) d.seq.materialLog = 100;
   d.seq.materialLog += 1;
   const now = Date.now();
+  const type = normalizeMaterialType(materialType);
   d.materialLogs.unshift({
     id: d.seq.materialLog,
     logId: d.seq.materialLog,
@@ -252,12 +269,13 @@ function writeMaterialLog(d, admin, farmerId, farmerName, materialType) {
     farmerName: farmerName,
     adminId: admin ? admin.adminId : 0,
     adminName: admin ? admin.name : '匿名',
-    materialType: materialType,
-    materialName: rules.materialTypeMeta(materialType).name + '.jpg',
+    materialType: type,
+    materialName: rules.materialTypeMeta(type).name + '.jpg',
     action: 'view',
-    purpose: '农户认证审核',
-    ip: '10.10.2.11',
-    location: '湖南·长沙',
+    purpose: purpose || '农户认证审核',
+    // 真实 IP / 地点由 app.js 在请求结束时回填。
+    ip: '',
+    location: '',
     createTime: util.formatTime(now, 'YYYY-MM-DD HH:mm:ss'),
     // C 端兼容字段
     time: now,
@@ -267,7 +285,7 @@ function writeMaterialLog(d, admin, farmerId, farmerName, materialType) {
 }
 
 /** 运营端站内信（认证 / 订单 / 资金 / 商品 / 线索 / 内容） */
-function pushAdminMessage(d, type, title, content, link, noticeKey) {
+function pushAdminMessage(d, type, title, content, link, noticeKey, opts) {
   if (!d.adminMessages) d.adminMessages = [];
   const key = String(noticeKey || '');
   /*
@@ -279,6 +297,8 @@ function pushAdminMessage(d, type, title, content, link, noticeKey) {
   })) {
     return null;
   }
+  // targetRole：定向角色可见（资金告警只给 SUPER_ADMIN）；空 = 所有运营可见
+  const targetRole = opts && opts.targetRole ? String(opts.targetRole) : '';
   d.seq.adminMessage = (d.seq.adminMessage || 100) + 1;
   d.adminMessages.unshift({
     id: d.seq.adminMessage,
@@ -289,6 +309,7 @@ function pushAdminMessage(d, type, title, content, link, noticeKey) {
     readFlag: false,
     createTime: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
     ...(key ? { noticeKey: key } : {}),
+    ...(targetRole ? { targetRole: targetRole } : {}),
   });
   return d.adminMessages[0];
 }
@@ -551,11 +572,6 @@ function completedOrders(d) {
   return d.orders.filter(function (o) { return o.status === 3; });
 }
 
-/** 助残增收累计 = 已完成订单里的农户收益之和 + 历史基线 */
-function charityIncomeTotal(d) {
-  return completedOrders(d).reduce(function (s, o) { return s + orderFarmerIncome(o); }, 0);
-}
-
 function trendData(d, days) {
   const dates = [];
   const amounts = [];
@@ -593,14 +609,23 @@ function categoryPie(d) {
 }
 
 function farmerTop(d, limit) {
+  // 一次遍历建索引：原来每个农户都全表扫一遍 farmer_income，农户数 × 收益行数会把统计页拖垮
+  const incomeByFarmer = {};
+  (d.farmerIncome || []).forEach(function (row) {
+    const id = Number(row.farmerId || 0);
+    if (!id) return;
+    incomeByFarmer[id] = (incomeByFarmer[id] || 0) + Number(row.incomeFen || 0);
+  });
   return d.farmers
     .filter(function (f) { return f.certStatus === 1; })
-    .slice()
-    .sort(function (a, b) { return b.incomeTotal - a.incomeTotal; })
-    .slice(0, limit)
     .map(function (f) {
-      return { name: f.name, value: round2(f.incomeTotal / 100 / 10000) };
+      const incomeFen = incomeByFarmer[Number(f.farmerId)] || 0;
+      return { name: f.name, value: round2(incomeFen / 100 / 10000), incomeFen: incomeFen };
     })
+    // 排行与农户管理同口径：只排真实收益 > 0 的农户，避免旧演示收入混进榜单
+    .filter(function (f) { return f.incomeFen > 0; })
+    .sort(function (a, b) { return b.incomeFen - a.incomeFen; })
+    .slice(0, limit)
     .reverse();
 }
 
@@ -635,7 +660,6 @@ module.exports = {
   adminGoodsRow,
   adminGoodsDetail,
   completedOrders,
-  charityIncomeTotal,
   trendData,
   categoryPie,
   farmerTop,

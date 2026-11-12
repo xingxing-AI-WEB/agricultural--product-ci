@@ -18,6 +18,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { financeApi, type LedgerItem, type LedgerSummary, type LedgerTrendPoint } from '@/api/finance'
+import { fundAuditApi, type FundAuditSummary } from '@/api/fundAudit'
 import {
   PERM,
   LEDGER_BIZ_TYPE_OPTIONS,
@@ -35,6 +36,7 @@ const loading = ref(false)
 const list = ref<LedgerItem[]>([])
 const summary = ref<LedgerSummary | null>(null)
 const balanceTrendData = ref<LedgerTrendPoint[]>([])
+const audit = ref<FundAuditSummary | null>(null)
 const pageNum = ref(1)
 const total = ref(0)
 
@@ -75,11 +77,15 @@ async function loadList(): Promise<void> {
       params.startDate = dateRange.value[0]
       params.endDate = dateRange.value[1]
     }
-    const res = await financeApi.list(params)
+    const [res, auditRes] = await Promise.all([
+      financeApi.list(params),
+      fundAuditApi.summary().catch(() => null),
+    ])
     list.value = res.list
     total.value = res.total
     summary.value = res.summary
     balanceTrendData.value = res.balanceTrend || []
+    audit.value = auditRes
   } finally {
     loading.value = false
   }
@@ -140,6 +146,59 @@ async function onExport(): Promise<void> {
   }
 }
 
+/* ---------------- 对账单导出（支付流水） ---------------- */
+const statementExporting = ref(false)
+
+/**
+ * 对账单以支付流水为主表，固定输出：
+ * 系统订单号 / 微信交易号 / 支付金额 / 支付状态（可附带商户单号、时间）。
+ * 时间范围沿用页面上的日期筛选，便于和微信账单按日核对。
+ */
+async function onExportStatement(): Promise<void> {
+  statementExporting.value = true
+  try {
+    const params: Record<string, unknown> = {}
+    if (dateRange.value && dateRange.value.length === 2) {
+      params.startDate = dateRange.value[0]
+      params.endDate = dateRange.value[1]
+    }
+    const res = await fundAuditApi.paymentStatement(params)
+    const blob = new Blob([res.csv], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = res.filename
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+    ElMessage.success(`已导出 ${res.count} 笔支付流水对账单`)
+  } catch (e: unknown) {
+    console.warn('statement export failed', e)
+    ElMessage.error('对账单导出失败，请重试')
+  } finally {
+    statementExporting.value = false
+  }
+}
+
+/* ---------------- 手动复跑每日对账（超管） ---------------- */
+const auditRunning = ref(false)
+async function onRunAudit(): Promise<void> {
+  auditRunning.value = true
+  try {
+    const r = await fundAuditApi.run()
+    ElMessage.success(
+      `对账已复跑：异常 ${r.issueCount} 笔（严重 ${r.criticalCount} / 高 ${r.highCount}），已写审计日志`,
+    )
+    await loadList()
+  } catch (e: unknown) {
+    console.warn('audit run failed', e)
+    ElMessage.error('对账复跑失败，请重试')
+  } finally {
+    auditRunning.value = false
+  }
+}
+
 /* ---------------- 人工冲正 ---------------- */
 const adjusting = ref(false)
 
@@ -188,15 +247,86 @@ const balanceTrend = computed(() => {
 
 <template>
   <div class="page">
+    <!-- 资金对账异常横幅：严重=红，高风险=黄；数据每次实时计算 -->
+    <div
+      v-if="audit && !audit.ok"
+      class="audit-banner"
+      :class="audit.criticalCount > 0 ? 'is-critical' : 'is-warning'"
+    >
+      <div class="audit-head">
+        <div class="audit-title">
+          <el-icon><WarningFilled /></el-icon>
+          对账异常：{{ audit.issueCount }} 笔
+          <span class="audit-sub">
+            严重 {{ audit.criticalCount }} / 高风险 {{ audit.highCount }} ·
+            检查于 {{ audit.checkedAtText }}
+          </span>
+        </div>
+        <div class="audit-actions">
+          <el-button
+            v-perm="PERM.LEDGER_EXPORT"
+            size="small"
+            :loading="statementExporting"
+            @click="onExportStatement"
+          >
+            导出对账单
+          </el-button>
+          <el-button
+            v-if="userStore.isSuperAdmin"
+            v-perm="PERM.LEDGER_ADJUST"
+            size="small"
+            type="danger"
+            plain
+            :loading="auditRunning"
+            @click="onRunAudit"
+          >
+            立即复跑对账
+          </el-button>
+        </div>
+      </div>
+      <div class="audit-layers">
+        <span
+          v-for="layer in [audit.layers.payment, audit.layers.refund, audit.layers.ledger]"
+          :key="layer.key"
+          class="audit-chip"
+          :class="{ bad: layer.count > 0 }"
+        >
+          {{ layer.name }}：{{ layer.count }}
+        </span>
+      </div>
+      <ul class="audit-list">
+        <li v-for="(item, idx) in audit.issues.slice(0, 5)" :key="item.code + item.orderNo + idx">
+          <span class="audit-sev">{{ item.severity === 'critical' ? '严重' : '高风险' }}</span>
+          <span class="mono">{{ item.orderNo || '全局' }}</span>
+          {{ item.message }}
+        </li>
+      </ul>
+      <div class="audit-more">
+        完整异常已写入「系统管理 → 审计日志」（模块：资金对账，告警=是）；
+        超级管理员同时会收到站内信。
+      </div>
+    </div>
+
+    <!-- 资金流出 > 流入：没有其他异常时也要单独提示 -->
+    <el-alert
+      v-else-if="audit && audit.balance.outflowExceedsInflow"
+      type="error"
+      :closable="false"
+      show-icon
+      title="资金流出大于资金流入，请立即核对退款与结算打款"
+      :description="`累计流入 ¥${formatAmountCompact(audit.balance.totalInFen)} / 累计流出 ¥${formatAmountCompact(audit.balance.totalOutFen)}`"
+      class="audit-alert"
+    />
+
     <!-- KPI -->
     <div class="kpi-row">
       <div class="kpi kpi-total">
-        <div class="kpi-v"><span class="cur">{{ formatAmountCompact(summary?.lastBalanceFen ?? 0) }}</span></div>
-        <div class="kpi-k">可提现余额</div>
+        <div class="kpi-v"><span class="cur">{{ formatAmountCompact(summary?.withdrawableFen ?? 0) }}</span></div>
+        <div class="kpi-k">可提现余额（实时）</div>
       </div>
       <div class="kpi kpi-green">
-        <div class="kpi-v"><span class="cur">{{ formatAmountCompact(summary?.totalInFen ?? 0) }}</span></div>
-        <div class="kpi-k">累计收款</div>
+        <div class="kpi-v"><span class="cur">{{ formatAmountCompact(summary?.orderInFen ?? 0) }}</span></div>
+        <div class="kpi-k">累计收款（order_in）</div>
       </div>
       <div class="kpi kpi-orange">
         <div class="kpi-v"><span class="cur">{{ formatAmountCompact(summary?.totalOutFen ?? 0) }}</span></div>
@@ -217,6 +347,13 @@ const balanceTrend = computed(() => {
     <!-- 借贷平衡提示 -->
     <div v-if="summary" class="balance-check" :class="{ ok: summary.balanced, warn: !summary.balanced }">
       {{ summary.balanceCheckText }}
+    </div>
+    <div v-if="summary" class="balance-formula" :class="{ warn: summary.withdrawableFen < 0 }">
+      可提现余额实时口径：{{ summary.formulaText }}
+      <span v-if="summary.otherCashOutFen" class="text-dim">
+        ；再扣爱心值换零钱/提现等 ¥{{ formatAmountCompact(summary.otherCashOutFen) }} 后为
+        ¥{{ formatAmountCompact(summary.cashBalanceFen) }}
+      </span>
     </div>
 
     <PanelCard body-class="no-pad">
@@ -264,6 +401,15 @@ const balanceTrend = computed(() => {
         <el-button type="primary" @click="loadList">查询</el-button>
         <el-button @click="resetFilters">重置</el-button>
         <el-button v-perm="PERM.LEDGER_EXPORT" :loading="exporting" @click="onExport">导出表格（Excel）</el-button>
+        <el-button
+          v-perm="PERM.LEDGER_EXPORT"
+          type="success"
+          plain
+          :loading="statementExporting"
+          @click="onExportStatement"
+        >
+          对账单导出
+        </el-button>
         <span class="tip">
           只增表（只 INSERT）；人工冲正写入反向分录，不修改原分录；冲正仅限超级管理员
           <template v-if="summary?.excludedCount">
@@ -465,6 +611,114 @@ const balanceTrend = computed(() => {
     color: var(--red, #d64541);
     border: 1px solid rgba(214, 69, 65, 0.2);
   }
+}
+
+.balance-formula {
+  margin: -4px 0 12px;
+  padding: 0 16px;
+  font-size: 12px;
+  color: var(--ink-3);
+
+  &.warn {
+    color: var(--red, #d64541);
+    font-weight: 600;
+  }
+}
+
+.audit-banner {
+  margin-bottom: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius, 10px);
+  border: 1px solid rgba(214, 69, 65, 0.35);
+  background: rgba(214, 69, 65, 0.07);
+
+  &.is-warning {
+    border-color: rgba(217, 142, 43, 0.4);
+    background: rgba(217, 142, 43, 0.08);
+  }
+
+  .audit-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .audit-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--red, #d64541);
+  }
+
+  &.is-warning .audit-title {
+    color: #b26a12;
+  }
+
+  .audit-sub {
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--ink-2);
+  }
+
+  .audit-actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  .audit-layers {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+  }
+
+  .audit-chip {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    background: rgba(61, 143, 95, 0.1);
+    color: var(--ink-2);
+
+    &.bad {
+      background: rgba(214, 69, 65, 0.12);
+      color: var(--red, #d64541);
+      font-weight: 600;
+    }
+  }
+
+  .audit-list {
+    margin: 10px 0 0;
+    padding-left: 18px;
+    font-size: 12px;
+    line-height: 1.8;
+    color: var(--ink-1);
+
+    .audit-sev {
+      display: inline-block;
+      margin-right: 6px;
+      color: var(--red, #d64541);
+      font-weight: 700;
+    }
+
+    .mono {
+      margin-right: 6px;
+      font-family: Menlo, Consolas, monospace;
+    }
+  }
+
+  .audit-more {
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+}
+
+.audit-alert {
+  margin-bottom: 12px;
 }
 
 .toolbar {

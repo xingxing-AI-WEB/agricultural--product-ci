@@ -1,27 +1,35 @@
 <script setup lang="ts">
 /**
- * 公益时长审核（F 批次，2026-10-28）
+ * 公益时长台账（2026-11-12 新口径）
  *
- * 爱心值换公益时长：人工审核发放（无外部系统对接）。
- *   - 通过 = 扣爱心值 + 发编号（GD 开头）；拒绝不扣；
- *   - 只有「待审核」可处理，重复处理 40088 → 刷新列表而不是重试；
- *   - 通过时若用户余额已被花光，服务端报 40072，改判拒绝即可。
+ * 获得方式：
+ *   1. 购物自动发放 —— 订单确认收货后，商品实付每满 ¥10 得 1 小时（系统入账）；
+ *   2. 运营发放 —— 本页「发放公益时长」，必须填写原因。
+ * 退款会生成一条出账记录冲回该单已发放的时长。
+ *
+ * 历史爱心值兑换单保留审核入口（仅 status=0 可处理）：
+ *   通过 = 扣爱心值 + 发编号；拒绝不扣。新口径下不再产生兑换申请。
  * 文案红线：对外叫「公益时长」，全站不出现「志愿」字样。
  */
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { loveApi, type DurationItem } from '@/api/love'
-import { DURATION_STATUS } from '@/config/constants'
+import { DURATION_STATUS, PERM } from '@/config/constants'
+import { useUserStore } from '@/store/user'
 import FilterTabs from '@/components/FilterTabs.vue'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import Pager from '@/components/Pager.vue'
+
+const userStore = useUserStore()
+const canGrant = computed(() => userStore.hasPerm(PERM.FUND_DURATION_GRANT))
 
 const loading = ref(false)
 const list = ref<DurationItem[]>([])
 const total = ref(0)
 const pageNum = ref(1)
 const status = ref<'all' | 0 | 1 | 2>('all')
+const source = ref<'all' | 'order' | 'admin_grant' | 'order_refund' | 'love_exchange'>('all')
 const keyword = ref('')
 
 const reviewDialog = reactive<{
@@ -32,11 +40,28 @@ const reviewDialog = reactive<{
 }>({ visible: false, row: null, action: 'pass', note: '' })
 const reviewing = ref(false)
 
+const grantDialog = reactive<{
+  visible: boolean
+  userId: string
+  hours: number
+  reason: string
+  /** 本次发放的幂等键：打开弹窗时生成，重试期间保持不变，成功后随弹窗一起作废 */
+  requestNo: string
+}>({
+  visible: false,
+  userId: '',
+  hours: 1,
+  reason: '',
+  requestNo: '',
+})
+const granting = ref(false)
+
 async function load(): Promise<void> {
   loading.value = true
   try {
     const res = await loveApi.durations({
       status: status.value === 'all' ? undefined : status.value,
+      source: source.value === 'all' ? undefined : source.value,
       keyword: keyword.value.trim(),
       pageNum: pageNum.value,
       pageSize: 50,
@@ -81,13 +106,64 @@ async function onReview(): Promise<void> {
   }
 }
 
+function onFilterChange(): void {
+  pageNum.value = 1
+  load()
+}
+
 function onRevokeHint(row: DurationItem): void {
+  const isOut = Number(row.direction) === -1
   ElMessageBox.alert(
-    '发放编号 ' + row.code + '，用户 ' + row.userId + ' 已用 ' + row.amount +
-      ' 爱心值兑换 ' + row.hours + ' 小时公益时长（人工线下兑现）。发放不可撤回。',
-    '发放详情',
+    '发放编号 ' + row.code + '，用户 ' + row.userId + (isOut ? ' 被收回 ' : ' 已获得 ') + row.hours +
+      ' 小时公益时长（来源：' + row.sourceText + '）。' +
+      (isOut
+        ? '该记录为退款冲回，已从账户余额中扣减。'
+        : '公益时长不能兑换现金，退款时平台会收回对应时长。'),
+    isOut ? '收回详情' : '发放详情',
     { confirmButtonText: '知道了' },
   )
+}
+
+function newRequestNo(): string {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
+}
+
+function openGrant(): void {
+  grantDialog.userId = ''
+  grantDialog.hours = 1
+  grantDialog.reason = ''
+  grantDialog.requestNo = newRequestNo()
+  grantDialog.visible = true
+}
+
+async function submitGrant(): Promise<void> {
+  const userId = Number(grantDialog.userId)
+  if (!Number.isInteger(userId) || userId <= 0) {
+    ElMessage.warning('请填写有效的小程序用户 ID')
+    return
+  }
+  if (!Number.isInteger(grantDialog.hours) || grantDialog.hours <= 0) {
+    ElMessage.warning('发放小时数必须是正整数')
+    return
+  }
+  if (!grantDialog.reason.trim()) {
+    ElMessage.warning('请填写发放原因')
+    return
+  }
+  granting.value = true
+  try {
+    const res = await loveApi.grantDuration({
+      userId,
+      hours: grantDialog.hours,
+      reason: grantDialog.reason.trim(),
+      requestNo: grantDialog.requestNo,
+    })
+    grantDialog.visible = false
+    ElMessage.success('已发放 ' + res.hours + ' 小时，用户当前共 ' + res.balance + ' 小时')
+    load()
+  } finally {
+    granting.value = false
+  }
 }
 
 onMounted(load)
@@ -95,45 +171,57 @@ onMounted(load)
 
 <template>
   <div class="page">
-    <PanelCard title="公益时长审核">
+    <PanelCard title="公益时长台账">
       <template #extra>
-        <span class="stat text-dim">共 {{ total }} 单</span>
+        <span class="stat text-dim">共 {{ total }} 条</span>
         <el-input
-          v-model="keyword" placeholder="发放编号 / 用户 ID" clearable style="width: 220px"
+          v-model="keyword" placeholder="发放编号 / 订单号 / 用户 ID" clearable style="width: 240px"
           @keyup.enter="load" @clear="load"
         >
           <template #append>
             <el-button @click="load">搜索</el-button>
           </template>
         </el-input>
+        <el-button v-if="canGrant" plain type="warning" @click="openGrant">发放公益时长</el-button>
       </template>
 
       <el-alert
         class="hint" type="info" :closable="false" show-icon
-        title="公益时长由人工审核发放：通过时才扣减爱心值并生成发放编号，拒绝不扣。档位：100 爱心值 = 2 小时 / 500 = 10 小时 / 1000 = 20 小时。"
+        title="购物确认收货后自动发放：商品实付每满 ¥10 得 1 小时（运费不计）；退款自动收回。运营也可在此直接发放，需填写原因。"
       />
 
+      <FilterTabs
+        v-model="source"
+        class="tabs"
+        :options="[
+          { key: 'all', name: '全部来源' },
+          { key: 'order', name: '购物获得' },
+          { key: 'admin_grant', name: '平台发放' },
+          { key: 'order_refund', name: '退款收回' },
+          { key: 'love_exchange', name: '历史兑换' },
+        ]"
+        @update:model-value="onFilterChange"
+      />
       <FilterTabs
         v-model="status"
         class="tabs"
         :options="[
-          { key: 'all', name: '全部' },
-          { key: 0, name: '待审核' },
+          { key: 'all', name: '全部状态' },
+          { key: 0, name: '待审核（历史）' },
           { key: 1, name: '已发放' },
           { key: 2, name: '已拒绝' },
         ]"
-        @change="load"
+        @update:model-value="onFilterChange"
       />
 
       <el-table v-loading="loading" :data="list" class="table">
         <template #empty>
           <el-empty
-            description="还没有公益时长申请；用户在小程序「我的爱心 → 换公益时长」提交后进入这里"
+            description="还没有公益时长记录；用户确认收货后系统自动入账，或由运营在此发放"
             :image-size="70"
           />
         </template>
-        <el-table-column label="申请单" width="90" prop="id" />
-        <el-table-column label="用户" width="130">
+        <el-table-column label="用户" width="140">
           <template #default="{ row }">
             <div class="user-cell">
               <span class="user-name">{{ row.userName || '用户' }}</span>
@@ -141,28 +229,40 @@ onMounted(load)
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="兑换档位" width="150">
-          <template #default="{ row }">{{ row.amount }} 爱心值 → {{ row.hours }} 小时</template>
+        <el-table-column label="来源" width="110">
+          <template #default="{ row }">{{ row.sourceText }}</template>
         </el-table-column>
-        <el-table-column label="状态" width="100">
+        <el-table-column label="变动" width="110">
+          <template #default="{ row }">
+            <span class="hours" :class="row.direction === 1 ? 'in' : 'out'">
+              {{ row.direction === 1 ? '+' : '−' }}{{ row.hours }} 小时
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="90">
           <template #default="{ row }">
             <StatusBadge :tone="DURATION_STATUS[row.status]?.tone || 'n'" :text="row.statusText" />
           </template>
         </el-table-column>
-        <el-table-column label="发放编号" min-width="160">
+        <el-table-column label="发放编号" min-width="170">
           <template #default="{ row }">
             <span v-if="row.code" class="mono">{{ row.code }}</span>
             <span v-else class="text-dim">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="审核备注" min-width="150" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.reviewNote || '—' }}</template>
+        <el-table-column label="关联单号" min-width="160">
+          <template #default="{ row }">
+            <span v-if="row.refNo" class="mono">{{ row.refNo }}</span>
+            <span v-else class="text-dim">—</span>
+          </template>
         </el-table-column>
-        <el-table-column label="审核人" width="110">
-          <template #default="{ row }">{{ row.reviewAdminName || '—' }}</template>
+        <el-table-column label="说明" min-width="200" show-overflow-tooltip>
+          <template #default="{ row }">
+            {{ row.remark || row.reviewNote || '—' }}
+          </template>
         </el-table-column>
-        <el-table-column label="申请时间" min-width="150" prop="createTime" />
-        <el-table-column label="操作" width="130" fixed="right">
+        <el-table-column label="时间" min-width="150" prop="createTime" />
+        <el-table-column label="操作" width="110" fixed="right">
           <template #default="{ row }">
             <el-button
               v-if="row.status === 0" v-perm="'fund:duration:edit'"
@@ -182,13 +282,42 @@ onMounted(load)
         v-model:page-num="pageNum"
         :total="total"
         :page-size="50"
-        unit="单申请"
+        unit="条记录"
         @update:page-num="load"
       />
     </PanelCard>
 
+    <!-- 运营发放 -->
+    <el-dialog v-model="grantDialog.visible" title="发放公益时长" width="460px">
+      <el-alert
+        type="warning" :closable="false" show-icon
+        title="只增不减，发放后不可撤回"
+        description="发放会写入公益时长账本、操作日志，并给用户发送站内信；用户可在小程序「我的爱心 → 公益时长」查看。退款回收与未来服务兑换不走这里。"
+        style="margin-bottom: 14px"
+      />
+      <el-form label-width="88px">
+        <el-form-item label="用户 ID" required>
+          <el-input v-model="grantDialog.userId" placeholder="小程序用户 ID" />
+        </el-form-item>
+        <el-form-item label="发放小时" required>
+          <el-input-number v-model="grantDialog.hours" :min="1" :max="10000" :step="1" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="发放原因" required>
+          <el-input
+            v-model="grantDialog.reason" maxlength="200" show-word-limit
+            placeholder="例如：公益活动回馈 / 客服补偿 / 活动奖励"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="grantDialog.visible = false">取消</el-button>
+        <el-button type="primary" :loading="granting" @click="submitGrant">确认发放</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 历史爱心值兑换单审核 -->
     <el-dialog
-      v-model="reviewDialog.visible" title="审核公益时长申请" width="460px"
+      v-model="reviewDialog.visible" title="审核历史公益时长兑换单" width="460px"
       @closed="reviewDialog.row = null"
     >
       <div v-if="reviewDialog.row" class="review-body">
@@ -200,6 +329,10 @@ onMounted(load)
           <span class="k">兑换档位</span>
           <span>{{ reviewDialog.row.amount }} 爱心值 → {{ reviewDialog.row.hours }} 小时公益时长</span>
         </div>
+        <div class="review-row">
+          <span class="k">申请时间</span>
+          <span>{{ reviewDialog.row.createTime }}</span>
+        </div>
         <el-radio-group v-model="reviewDialog.action" class="review-actions">
           <el-radio value="pass">通过发放（扣 {{ reviewDialog.row.amount }} 爱心值 + 发编号）</el-radio>
           <el-radio value="reject">拒绝（不扣爱心值）</el-radio>
@@ -210,7 +343,7 @@ onMounted(load)
         />
         <el-alert
           class="review-hint" type="warning" :closable="false" show-icon
-          title="通过时若该用户爱心值余额已被兑换/捐赠花光，发放会失败（40072），可改判拒绝。"
+          title="仅历史爱心值兑换单需要审核；新口径下购物时长自动到账、运营发放即时生效。"
         />
       </div>
       <template #footer>
@@ -226,6 +359,8 @@ onMounted(load)
 .table { margin-top: 12px; }
 .tabs { margin-top: 12px; }
 .mono { font-family: Menlo, Consolas, monospace; }
+.hours.in { color: var(--el-color-success); font-weight: 600; }
+.hours.out { color: var(--el-color-danger); font-weight: 600; }
 .review-body { display: flex; flex-direction: column; gap: 14px; }
 .review-row { display: flex; gap: 14px; font-size: 14px; }
 .review-row .k { color: var(--el-text-color-secondary); width: 70px; flex-shrink: 0; }

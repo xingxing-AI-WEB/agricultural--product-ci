@@ -21,15 +21,16 @@ const overview = ref<StatsOverview | null>(null)
 const trend = ref<{ dates: string[]; amounts: number[]; orders: number[] }>({ dates: [], amounts: [], orders: [] })
 const orderState = ref<{ status: number; name: string; value: number }[]>([])
 const pie = ref<{ name: string; value: number }[]>([])
-const farmerTop = ref<{ name: string; value: number }[]>([])
+const farmerTop = ref<{ name: string; value: number; incomeFen?: number }[]>([])
 
 const PIE_COLOR = ['#2E6B4A', '#3E8E5F', '#7DBB99', '#E8933F', '#F2C879', '#C96A20', '#8A6A3B']
 const STATE_COLOR: Record<number, string> = { 0: '#E8933F', 1: '#3B6EA5', 2: '#A8A294', 5: '#D64541' }
 
 const trendOption = computed<EChartsOption>(() => ({
   tooltip: { trigger: 'axis', renderMode: 'richText', confine: true },
-  legend: { right: 0, top: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11 } },
-  grid: { left: 8, right: 8, top: 34, bottom: 4, containLabel: true },
+  // 图例居中，两个 Y 轴名下移：避免右侧「订单量(单)」与图例叠字
+  legend: { left: 'center', top: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11 } },
+  grid: { left: 8, right: 8, top: 48, bottom: 4, containLabel: true },
   xAxis: {
     type: 'category',
     data: trend.value.dates,
@@ -41,6 +42,7 @@ const trendOption = computed<EChartsOption>(() => ({
     {
       type: 'value',
       name: '销售额(元)',
+      nameGap: 18,
       nameTextStyle: { fontSize: 10, color: '#A8A294' },
       splitLine: { lineStyle: { color: '#F0EEE6' } },
       axisLabel: { fontSize: 11, color: '#A8A294' },
@@ -48,6 +50,7 @@ const trendOption = computed<EChartsOption>(() => ({
     {
       type: 'value',
       name: '订单量(单)',
+      nameGap: 18,
       nameTextStyle: { fontSize: 10, color: '#A8A294' },
       splitLine: { show: false },
       axisLabel: { fontSize: 11, color: '#A8A294' },
@@ -117,10 +120,24 @@ const pieOption = computed<EChartsOption>(() => ({
   ],
 }))
 
+/** 金额单位实时自适应：千元以下显示元，千/万自动切换，避免所有金额都硬套「万」 */
+function compactYuan(yuan: number): string {
+  return formatAmountCompact(Math.round(Number(yuan || 0) * 100))
+}
+
 const farmerOption = computed<EChartsOption>(() => ({
-  tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, confine: true },
-  grid: { left: 8, right: 40, top: 10, bottom: 4, containLabel: true },
-  xAxis: { type: 'value', splitLine: { lineStyle: { color: '#F0EEE6' } }, axisLabel: { fontSize: 11, color: '#A8A294' } },
+  tooltip: {
+    trigger: 'axis',
+    axisPointer: { type: 'shadow' },
+    confine: true,
+    valueFormatter: (v: unknown) => compactYuan(Number(v)),
+  },
+  grid: { left: 8, right: 56, top: 10, bottom: 4, containLabel: true },
+  xAxis: {
+    type: 'value',
+    splitLine: { lineStyle: { color: '#F0EEE6' } },
+    axisLabel: { fontSize: 11, color: '#A8A294', formatter: (v: unknown) => compactYuan(Number(v)) },
+  },
   yAxis: {
     type: 'category',
     inverse: true,
@@ -133,9 +150,18 @@ const farmerOption = computed<EChartsOption>(() => ({
     {
       type: 'bar',
       barWidth: 12,
-      data: farmerTop.value.map((f) => f.value),
+      // 统一换算成「元」作图，标签再用 compactYuan 自适应千/万
+      data: farmerTop.value.map((f) =>
+        f.incomeFen !== undefined ? f.incomeFen / 100 : f.value * 10000,
+      ),
       itemStyle: { color: '#2E6B4A', borderRadius: [0, 6, 6, 0] },
-      label: { show: true, position: 'right', formatter: '{c} 万', fontSize: 11, color: '#6F6A5E' },
+      label: {
+        show: true,
+        position: 'right',
+        formatter: (p: { value?: unknown }) => compactYuan(Number(p.value || 0)),
+        fontSize: 11,
+        color: '#6F6A5E',
+      },
     },
   ],
 }))
@@ -186,6 +212,12 @@ onMounted(load)
 
 <template>
   <div v-loading="loading" class="page">
+    <div class="page-note">
+      <b>数据统计</b>：一段时间内的经营分析 —— 销售额、成交单量、客单价、复购率、订单状态、品类占比和农户增收排行。
+      日常待办和今日概览请回「工作台」。
+      <el-button link type="primary" @click="router.push('/dashboard')">返回工作台 ›</el-button>
+    </div>
+
     <PanelCard body-class="no-pad">
       <div class="toolbar" style="padding: 14px 16px">
         <span class="label">时间范围</span>
@@ -258,6 +290,20 @@ onMounted(load)
 </template>
 
 <style scoped lang="scss">
+.page-note {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: #f7f4ea;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.7;
+
+  b {
+    color: var(--ink-1);
+  }
+}
+
 .label {
   font-size: 12px;
   color: var(--ink-2);

@@ -35,6 +35,25 @@ export interface FarmerDetail extends FarmerListItem {
   materialDeleted: boolean
   materialCount: number
   materialTypes: string[]
+  /** 加工食品资质存档（含入驻材料转档与商家商品页上传，证件号已脱敏） */
+  qualifications: {
+    qualificationId: number
+    typeCode: string
+    typeLabel: string
+    certificateNo: string
+    issuer: string
+    validFrom: string
+    validTo: string
+    status: 'pending' | 'approved' | 'rejected' | 'expired'
+    statusText: string
+    fileName: string
+    /** 原图地址：仅 farmer:material:view 账号下发，否则为空 */
+    fileUrl: string
+    /** 无材料查看权限时为 true（fileUrl 已被服务端隐去） */
+    fileUrlHidden?: boolean
+    source: string
+    createTime: string
+  }[]
   goods: { id: number; name: string; priceFen: number; stock: number; status: number }[]
   incomeList: {
     orderNo: string
@@ -62,6 +81,12 @@ export const farmerApi = {
       '/admin/farmer/audit', data as unknown as Record<string, unknown>),
   material: (farmerId: number, type: string) =>
     get<{ type: string; name: string; url: string }>('/admin/farmer/material', { farmerId, type }),
+  /** 加工食品资质原图：点开时服务端落材料访问日志 */
+  qualificationMaterial: (qualificationId: number) =>
+    get<{ type: string; name: string; url: string }>('/admin/farmer/qualification/material', { qualificationId }),
+  /** 加工食品资质复核（result: 1 通过 / 2 驳回），通过后商品才可上架 */
+  auditQualification: (data: { qualificationId: number; result: 1 | 2; reason?: string }) =>
+    post<FarmerDetail['qualifications'][number]>('/admin/farmer/qualification/audit', data),
   exportList: () => get<ExportPayload>('/admin/farmer/export'),
   /** 拉当前故事文案（详情接口不返回 story，编辑弹窗单独取） */
   getStory: (farmerId: number) => get<{ farmerId: number; story: string }>('/admin/farmer/story', { farmerId }),

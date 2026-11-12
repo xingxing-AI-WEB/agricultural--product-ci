@@ -78,8 +78,14 @@ Page({
     stayStreak7Love: 10,
     /** 提现门槛（元） */
     exchangeMinText: '1.00',
-    /** 公益时长开关与档位：同样服务端下发 */
+    /** 公益时长（2026-11-12）：购物自动发放 + 运营发放，余额随 summary 下发 */
     durationEnabled: false,
+    durationVisible: false,
+    durationBalance: 0,
+    durationBalanceText: '0',
+    durationFenPerHour: 1000,
+    durationYuanText: '10',
+    /** 历史爱心值兑换档位：仅用于兼容旧接口，不再展示选择入口 */
     durationTiers: [],
     // 汇率文案：1 元 → N 爱心值（配置可改，不能写死 10）
     rateText: '1 元 = 10 爱心值',
@@ -180,6 +186,11 @@ Page({
           dailyStayLove: Number(sum.dailyStayLove) || 0,
           stayStreak7Love: Number(sum.stayStreak7Love) || 0,
           durationEnabled: !!sum.durationEnabled,
+          durationVisible: sum.durationVisible !== false,
+          durationBalance: Number(sum.durationBalance) || 0,
+          durationBalanceText: fmt(Number(sum.durationBalance) || 0),
+          durationFenPerHour: Number(sum.durationFenPerHour) || 1000,
+          durationYuanText: String(((Number(sum.durationFenPerHour) || 1000) / 100).toFixed(0)),
           durationTiers: Array.isArray(sum.durationTiers) ? sum.durationTiers : [],
           list: reset ? rows : self.data.list.concat(rows),
           pageNum: pageNum,
@@ -252,15 +263,15 @@ Page({
    * 对外一律叫「公益时长」，不出现「志愿」等关联词。
    */
   onGoDuration: function () {
-    track.track('love_duration_tap', { enabled: this.data.durationEnabled }, 'love');
-    if (this.data.durationEnabled) {
+    track.track('love_duration_tap', { enabled: this.data.durationVisible }, 'love');
+    if (this.data.durationVisible) {
       this._goingSub = true;
       wx.navigateTo({ url: '/pages/love-duration/index' });
       return;
     }
     wx.showModal({
       title: '公益时长即将开放',
-      content: '用爱心值兑换公益时长的功能正在准备中，开放后可以按档位申请兑换。',
+      content: '购物确认收货后会自动发放公益时长，运营也会不定期发放，开放后可以在这里查看。',
       showCancel: false,
       confirmText: '知道了',
     });

@@ -14,6 +14,7 @@ const merchantOrders = require('../../merchantOrders');
 const rules = require('../../rules');
 const util = require('../../util');
 const fulfill = require('../../fulfill');
+const freightTemplates = require('../../freightTemplates');
 const shipping = require('../../shipping');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
@@ -168,16 +169,26 @@ module.exports = {
         const doneToday = list.filter(function (o) {
           return Number(o.shopId) === Number(s.shopId) && o.status === 3 && o.finishTime >= t0;
         }).length;
+        /*
+         * 配送参数必须展示「实际生效值」：门店绑定运费模板后，下单走模板的
+         * 首重/包邮/起送配置，门店原始字段不参与计算。直接读 s.deliveryFeeFen
+         * 会让运营看到一套数、买家结算页看到另一套数。
+         */
+        const eff = freightTemplates.effectiveOfShop(ctx.d, s);
         return {
           shopId: s.shopId,
           shopName: s.name,
           status: s.status,
           deliveryEnabled: Number(s.deliveryEnabled) === 1,
-          // 快递费口径直接下发，前端不再硬编码
-          deliveryFeeFen: Number(s.deliveryFeeFen || 0),
-          deliveryFeeText: '¥' + (Number(s.deliveryFeeFen || 0) / 100).toFixed(2),
-          freeDeliveryFen: Number(s.freeDeliveryFen || 0),
-          minOrderFen: Number(s.minOrderFen || 0),
+          fromTemplate: !!eff.template,
+          templateName: eff.template ? eff.template.name : '',
+          // 默认区域首重价；模板按地区/重量计费时加「起」字
+          deliveryFeeFen: eff.deliveryFeeFen,
+          deliveryFeeText: eff.disabled
+            ? '暂停配送'
+            : '¥' + (eff.deliveryFeeFen / 100).toFixed(2) + (eff.regional ? ' 起' : ''),
+          freeDeliveryFen: eff.freeDeliveryFen,
+          minOrderFen: eff.minOrderFen,
           total: row.total,
           pendingAccept: row.accept,
           done: row.done,

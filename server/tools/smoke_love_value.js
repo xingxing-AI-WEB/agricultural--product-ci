@@ -536,6 +536,32 @@ function mkOrder(no, userId, receiveDaysAgo) {
     assert.strictEqual(txs.total, 1, '运营端流水应可按用户筛选');
     ok('运营端全量流水（按用户筛选）');
 
+    // 运营手动发放（测试造数 / 客服补偿）：仅超管，只增不减，流水与日志双留痕
+    const grantPayload = {
+      userId: uid, amount: 600, reason: '演示测试造数', requestNo: 'smoke-love-grant-1',
+    };
+    const granted = await call('POST', '/api/admin/love/grant', grantPayload, superToken);
+    assert.strictEqual(granted.amount, 600);
+    assert.strictEqual(granted.balance, 1000, '发放后余额应为 400 + 600');
+    // 同一 requestNo 重试：返回原流水，不得重复发钱
+    const grantedRetry = await call('POST', '/api/admin/love/grant', grantPayload, superToken);
+    assert.strictEqual(grantedRetry.txId, granted.txId, '重试应命中同一条流水');
+    assert.strictEqual(grantedRetry.balance, 1000, '重试不得让余额翻倍');
+    const afterGrant = await call('GET', '/api/mp/love/summary', null, mpToken);
+    assert.strictEqual(afterGrant.balance, 1000, 'C 端余额应与发放结果一致');
+    const grantTx = await call('GET', '/api/mp/love/records', null, mpToken, { type: 'admin_grant' });
+    assert.strictEqual(grantTx.total, 1, '流水应记录运营发放');
+    assert.strictEqual(grantTx.list[0].typeText, '平台赠送');
+    const grantDenied = await api('POST', '/api/admin/love/grant', {
+      userId: uid, amount: 100, reason: '越权尝试',
+    }, operatorToken);
+    assert.notStrictEqual(grantDenied.code, 0, '无权限账号不能发放爱心值');
+    const badGrant = await api('POST', '/api/admin/love/grant', {
+      userId: uid, amount: 0, reason: '非法数量',
+    }, superToken);
+    assert.notStrictEqual(badGrant.code, 0, '0 或负数发放应被拦截');
+    ok('运营端可给指定用户发放爱心值（仅超管，流水与余额同步）');
+
     const check = await call('GET', '/api/admin/love/check', null, operatorToken);
     assert.strictEqual(check.balanced, true, '余额校验应通过');
     assert.strictEqual(check.mismatch.length, 0);

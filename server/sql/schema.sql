@@ -476,6 +476,7 @@ CREATE TABLE IF NOT EXISTS `messages` (
   `msg_id`    INT NOT NULL,
   `user_id`   INT NOT NULL,
   `type`      VARCHAR(16) NOT NULL COMMENT 'cert / order / fund / goods',
+  `scope`     VARCHAR(16) NOT NULL DEFAULT 'user' COMMENT 'user=买家消息 / merchant=商家工作台消息',
   `title`     VARCHAR(128) NOT NULL DEFAULT '',
   `content`   VARCHAR(512) NOT NULL DEFAULT '',
   `time`      VARCHAR(32) NOT NULL DEFAULT '',
@@ -494,6 +495,7 @@ CREATE TABLE IF NOT EXISTS `admin_messages` (
   `link`        VARCHAR(128) NOT NULL DEFAULT '',
   `read_flag`   TINYINT NOT NULL DEFAULT 0,
   `notice_key`  VARCHAR(128) NOT NULL DEFAULT '' COMMENT '业务幂等键；同键只推一条',
+  `target_role` VARCHAR(32) NOT NULL DEFAULT '' COMMENT '定向角色；空=全部运营，SUPER_ADMIN=仅超管',
   `create_time` VARCHAR(32) NOT NULL DEFAULT '',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB COMMENT='运营端消息中心';
@@ -1138,14 +1140,18 @@ CREATE TABLE IF NOT EXISTS `donations` (
   KEY `idx_user` (`user_id`)
 ) ENGINE=InnoDB COMMENT='爱心捐赠台账（平台/商家两科目独立核算）';
 
--- F 批次：公益时长申请单（人工审核发放；审核通过才扣爱心值）
+-- 公益时长账本（2026-11-12：购物自动发放 + 运营发放；历史爱心值兑换单保留只读/审核）
 CREATE TABLE IF NOT EXISTS `duration_orders` (
   `id`                INT NOT NULL,
   `user_id`           BIGINT NOT NULL,
-  `amount`            INT NOT NULL DEFAULT 0 COMMENT '兑换爱心值（整数个，须命中档位）',
-  `hours`             INT NOT NULL DEFAULT 0 COMMENT '兑换公益时长（小时）',
+  `amount`            INT NOT NULL DEFAULT 0 COMMENT '历史爱心值兑换消耗（新记录恒 0）',
+  `hours`             INT NOT NULL DEFAULT 0 COMMENT '公益时长（小时，正数；方向看 direction）',
   `status`            TINYINT NOT NULL DEFAULT 0 COMMENT '0 待审核 / 1 已发放 / 2 已拒绝',
-  `code`              VARCHAR(32) NOT NULL DEFAULT '' COMMENT '发放编号 GD+日期+6位，通过时生成',
+  `source`            VARCHAR(24) NOT NULL DEFAULT 'love_exchange' COMMENT 'order 购物 / admin_grant 运营发放 / order_refund 退款收回 / love_exchange 历史兑换 / service 服务兑换',
+  `direction`         TINYINT NOT NULL DEFAULT 1 COMMENT '1 入账 / -1 出账',
+  `ref_no`            VARCHAR(64) NOT NULL DEFAULT '' COMMENT '关联单号（订单号 / 发放编号），同来源幂等',
+  `remark`            VARCHAR(255) NOT NULL DEFAULT '' COMMENT '备注（购物金额 / 发放原因 / 退款收回）',
+  `code`              VARCHAR(32) NOT NULL DEFAULT '' COMMENT '发放编号 GD+日期+6位',
   `review_note`       VARCHAR(128) NOT NULL DEFAULT '' COMMENT '审核备注/拒绝原因',
   `review_time`       VARCHAR(32) NOT NULL DEFAULT '',
   `review_admin_id`   BIGINT NOT NULL DEFAULT 0,
@@ -1153,8 +1159,10 @@ CREATE TABLE IF NOT EXISTS `duration_orders` (
   `create_time`       VARCHAR(32) NOT NULL DEFAULT '',
   PRIMARY KEY (`id`),
   KEY `idx_user` (`user_id`),
-  KEY `idx_status` (`status`)
-) ENGINE=InnoDB COMMENT='公益时长申请单（爱心值人工审核出口）';
+  KEY `idx_status` (`status`),
+  KEY `idx_user_source` (`user_id`, `source`),
+  KEY `idx_ref_no` (`ref_no`)
+) ENGINE=InnoDB COMMENT='公益时长账本（购物自动发放 / 运营发放 / 退款收回 / 历史兑换）';
 
 -- F 批次：捐赠证书（编号体系 CERT-YYYY-序号；幂等键 type+refNo；作废不回收编号）
 -- 2026-11-02：证书收口为捐赠场景，type 恒为 1（爱心关爱/推广/农户荣誉已下线）

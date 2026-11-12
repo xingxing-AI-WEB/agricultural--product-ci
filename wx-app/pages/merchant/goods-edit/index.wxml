@@ -19,9 +19,18 @@
 
       <view class="me-field">
         <view class="me-label">商品性质</view>
-        <picker mode="selector" range="{{goodsTypes}}" range-key="name" value="{{goodsTypeIndex}}" bindchange="onGoodsType">
-          <view class="me-input me-picker">{{goodsTypes[goodsTypeIndex].name}}<text class="me-arr">›</text></view>
-        </picker>
+        <view class="me-types">
+          <view
+            wx:for="{{goodsTypes}}"
+            wx:key="key"
+            class="me-type {{goodsTypeIndex === index ? 'on' : ''}} {{item.disabled ? 'off' : ''}}"
+            data-index="{{index}}"
+            bindtap="onGoodsTypeTap"
+          >{{item.name}}</view>
+        </view>
+        <view wx:if="{{processedFoodBlocked}}" class="me-tip me-warn">
+          加工食品暂未开放，请改选其他商品性质后再保存。
+        </view>
       </view>
 
       <view class="me-field">
@@ -42,15 +51,57 @@
       </view>
 
       <view class="me-field">
-        <view class="me-label">商品主图</view>
-        <view class="me-upload" data-field="image" bindtap="onPickImage">
-          <image wx:if="{{image}}" class="me-upload-img" src="{{image}}" mode="aspectFill" />
-          <view wx:else class="me-upload-ph">
-            <view class="ic ic-camera-ink3 me-upload-ic"></view>
-            <text>{{uploading === 'image' ? '上传中…' : '选择图片'}}</text>
+        <view class="me-label">商品图片<text class="me-req">*</text></view>
+        <view class="me-media-grid">
+          <view wx:for="{{images}}" wx:key="*this" class="me-img-card">
+            <image class="me-img" src="{{item}}" mode="aspectFill" data-index="{{index}}" bindtap="onPreviewImage" />
+            <view wx:if="{{index === 0}}" class="me-img-cover">封面</view>
+            <view class="me-img-ops">
+              <text wx:if="{{index > 0}}" class="me-img-op" data-index="{{index}}" bindtap="onSetCover">设封面</text>
+              <text wx:if="{{index > 0}}" class="me-img-op" data-index="{{index}}" data-direction="-1" bindtap="onMoveImage">前移</text>
+              <text wx:if="{{index < images.length - 1}}" class="me-img-op" data-index="{{index}}" data-direction="1" bindtap="onMoveImage">后移</text>
+              <text class="me-img-op me-img-del" data-index="{{index}}" bindtap="onRemoveImage">删除</text>
+            </view>
+          </view>
+          <view wx:if="{{images.length < 6}}" class="me-img-add" bindtap="onAddImages">
+            <view wx:if="{{uploading === 'images'}}" class="me-img-add-t">上传中…</view>
+            <block wx:else>
+              <view class="ic ic-plus-ink3 me-img-add-ic"></view>
+              <text class="me-img-add-t">添加图片</text>
+            </block>
           </view>
         </view>
-        <view class="me-tip">建议 1:1，服务端限制 500KB 以内</view>
+        <view class="me-tip">最多 6 张，第一张为列表/分享封面；可前移、后移调整详情页顺序。</view>
+      </view>
+
+      <view class="me-field">
+        <view class="me-label">商品视频（选填）</view>
+        <view wx:if="{{videoUrl || videoMediaId || videoUploading}}" class="me-video-box">
+          <video
+            wx:if="{{videoUrl}}"
+            class="me-video"
+            src="{{videoUrl}}"
+            poster="{{videoPoster}}"
+            controls="{{true}}"
+            object-fit="contain"
+            show-center-play-btn="{{true}}"
+          ></video>
+          <view wx:else class="me-video-ph">
+            <text>{{videoUploading ? '上传中…' : (videoStatusText || '转码中…')}}</text>
+          </view>
+          <view class="me-video-ops">
+            <text class="me-video-op" bindtap="onPreviewVideo">预览</text>
+            <text class="me-video-op me-video-del" bindtap="onRemoveVideo">删除</text>
+          </view>
+        </view>
+        <view wx:else class="me-upload me-video-add" bindtap="onPickVideo">
+          <view class="ic ic-camera-ink3 me-upload-ic"></view>
+          <text>选择视频</text>
+        </view>
+        <view wx:if="{{videoStatus && videoStatus !== 'ready'}}" class="me-tip">
+          {{videoStatusText || '处理中'}}{{videoError ? '：' + videoError : ''}}
+        </view>
+        <view class="me-tip">最多 1 个，支持 MP4 / MOV；上传后自动转码为 720×720 并生成封面，完成前买家看不到。</view>
       </view>
 
       <block wx:if="{{goodsTypes[goodsTypeIndex].key === 2}}">

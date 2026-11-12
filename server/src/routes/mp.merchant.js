@@ -16,11 +16,14 @@ const goodsMedia = require('../goodsMedia');
 const productCatalog = require('../productCatalog');
 const farmerQualifications = require('../farmerQualifications');
 const shipping = require('../shipping');
+const freightTemplates = require('../freightTemplates');
 const merchantSettlement = require('../merchantSettlement');
 const payment = require('../payment');
 const store = require('../store');
 const storyVideos = require('../storyVideos');
 const goodsModeration = require('../goodsModeration');
+const goodsVideoProcessor = require('../goodsVideoProcessor');
+const upload = require('../upload');
 const rules = require('../rules');
 const util = require('../util');
 const { bizError } = require('../http');
@@ -47,6 +50,60 @@ function bindQualification(d, goodsId, qualificationId) {
   };
   d.goodsQualificationBindings.push(row);
   return row;
+}
+
+/**
+ * 商家上传的商品视频草稿只能自己可见/挂载。
+ *
+ * 草稿行（goodsId=0）没有商家字段，复用 uploaderAdminId 记录「-userId」：
+ * 运营账号 id 为正数，商家用户 id 取负，两者不会串号；
+ * goodsMedia.canUseDraft 的运营端逻辑也因此不会把商家草稿当成自己的上传。
+ */
+function merchantVideoRow(ctx, m, mediaId) {
+  const row = goodsMedia.find(ctx.d, Number(mediaId || 0));
+  if (!row || row.mediaType !== 'video') return null;
+  if (Number(row.goodsId) === 0) {
+    return Number(row.uploaderAdminId) === -Number(ctx.user.userId) ? row : null;
+  }
+  const g = (ctx.d.goods || []).filter(function (x) {
+    return Number(x.goodsId) === Number(row.goodsId);
+  })[0];
+  if (!g || !merchantScope.ownsGoods(m.actor, g)) return null;
+  return row;
+}
+
+/**
+ * 从 wx.uploadFile 的 multipart 请求体里取出文件内容。
+ *
+ * 小程序视频动辄几十 MB，base64/JSON 会白白膨胀且受 wx.request 体积限制，
+ * 所以这里只解析单文件 multipart；字段值（文件名等）走 query string。
+ * 本项目零依赖，不引入 busboy，边界解析只需要支持这一个固定形态。
+ */
+function multipartFile(ctx) {
+  const body = ctx.body;
+  if (!Buffer.isBuffer(body) || !body.length) throw bizError(40008, '缺少视频内容');
+  const contentType = String(ctx.headers['content-type'] || '');
+  const matched = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(contentType);
+  if (!matched) throw bizError(40008, '视频上传需使用 multipart/form-data');
+  const boundary = Buffer.from('--' + String(matched[1] || matched[2]).trim());
+  const first = body.indexOf(boundary);
+  if (first < 0) throw bizError(40008, '视频上传内容格式不正确');
+  const headerEnd = body.indexOf(Buffer.from('\r\n\r\n'), first + boundary.length);
+  if (headerEnd < 0) throw bizError(40008, '视频上传内容格式不正确');
+  const headers = body.slice(first + boundary.length, headerEnd).toString('utf8');
+  const dataStart = headerEnd + 4;
+  const delimiter = Buffer.concat([Buffer.from('\r\n'), boundary]);
+  let next = body.indexOf(delimiter, dataStart);
+  // 视频二进制里偶尔会出现与边界相同的字节串；必须确认后面跟着 \r\n 或 --
+  while (next > -1) {
+    const markStart = next + delimiter.length;
+    const mark = body.slice(markStart, markStart + 2).toString('utf8');
+    if (mark === '\r\n' || mark === '--') break;
+    next = body.indexOf(delimiter, next + 1);
+  }
+  if (next < 0) throw bizError(40008, '视频上传内容不完整');
+  const filename = (/filename="([^"]*)"/i.exec(headers) || [])[1] || 'goods.mp4';
+  return { filename: filename, data: body.slice(dataStart, next) };
 }
 
 function currentMerchant(d, userId) {
@@ -346,8 +403,10 @@ module.exports = {
           bounds.end
         )
         : 0;
+      const notify = require('../notify');
       const unreadMessageCount = (ctx.d.messages || []).filter(function (message) {
-        return Number(message.userId) === Number(ctx.user.userId) && !message.read;
+        return Number(message.userId) === Number(ctx.user.userId) &&
+          notify.scopeOf(message) === 'merchant' && !message.read;
       }).length;
       return {
         canSwitch: true,
@@ -439,6 +498,11 @@ module.exports = {
         return Number(x.goodsId) === Number(ctx.q.goodsId);
       })[0];
       merchantScope.assertOwnsGoods(m.actor, g, bizError);
+      // 商品绑定的资质可能是 pending：回显有效期，编辑价格时不必让商家重填。
+      const binding = (ctx.d.goodsQualificationBindings || []).filter(function (row) {
+        return Number(row.goodsId) === Number(g.goodsId);
+      })[0];
+      const qualification = binding ? farmerQualifications.find(ctx.d, binding.qualificationId) : null;
       return Object.assign(goodRow(g), {
         images: g.images || [],
         description: g.desc || '',
@@ -448,8 +512,12 @@ module.exports = {
         }),
         licenseType: g.licenseType || '',
         licenseIssuer: g.licenseIssuer || '',
+        qualificationValidTo: qualification ? qualification.validTo || '' : '',
+        qualificationStatus: qualification ? qualification.status || '' : '',
         videoUrl: g.videoUrl || '',
         videoPoster: g.videoPoster || '',
+        // 统一媒体列表：商家端也要能看到视频转码状态（排队中/处理中/可发布）
+        media: goodsMedia.adminView(ctx.d, g),
       });
     },
   },
@@ -471,6 +539,94 @@ module.exports = {
     },
   },
 
+  /**
+   * 商家版商品视频上传（mp4/mov，multipart，≤256MB）。
+   *
+   * 与运营端一致：上传即建 goods_id=0 的草稿行并异步转码（720×720 + 自动封面），
+   * 保存商品时通过 videoMediaId 挂载。转码完成前买家端不会展示该视频。
+   */
+  'POST /api/mp/upload/goods-video': {
+    auth: 'mp',
+    handle: async function (ctx) {
+      currentMerchant(ctx.d, ctx.user.userId);
+      const file = multipartFile(ctx);
+      if (file.data.length > 256 * 1024 * 1024) throw bizError(40008, '商品视频不能超过 256MB');
+      const name = String(ctx.q.name || file.filename || 'goods.mp4').slice(0, 120);
+      const draft = goodsMedia.createVideoDraft(ctx.d, {
+        goodsId: 0,
+        // 负数 = 小程序商家用户；运营端上传记录正数 adminId，互不串号
+        uploaderAdminId: -Number(ctx.user.userId || 0),
+      });
+      let saved = null;
+      try {
+        saved = upload.saveGoodsVideoSource(draft.id, name, file.data);
+      } catch (error) {
+        goodsMedia.removeRow(ctx.d, draft);
+        throw error;
+      }
+      draft.sourceUrl = upload.toUploadUrl(saved);
+      draft.status = goodsMedia.STATUS.QUEUED;
+      draft.mimeType = 'video/mp4';
+      draft.updateTime = goodsMedia.nowText();
+      try {
+        const meta = await goodsVideoProcessor.probe(saved);
+        if (meta.duration > goodsMedia.MAX_DURATION_SEC) {
+          throw new Error('视频超过 ' + (goodsMedia.MAX_DURATION_SEC / 60) + ' 分钟，请先裁剪后再上传');
+        }
+        draft.durationMs = meta.duration * 1000;
+      } catch (error) {
+        // 没有 ffprobe 的环境交给转码队列降级处理，不在这里判死
+        if (error && (error.code === 'ENOENT' || /ENOENT/.test(String(error.message || '')))) {
+          draft.durationMs = 0;
+          draft.errorMessage = '未检测到 ffprobe，交由转码任务降级处理';
+        } else {
+          goodsMedia.removeRow(ctx.d, draft);
+          throw bizError(40008, '商品视频校验失败：' + String(error.message || '').slice(0, 160));
+        }
+      }
+      ctx.save();
+      goodsVideoProcessor.kick();
+      return {
+        id: draft.id,
+        mediaId: draft.id,
+        url: '',
+        posterUrl: '',
+        status: draft.status,
+        statusText: goodsMedia.STATUS_TEXT[draft.status],
+        bytes: file.data.length,
+      };
+    },
+  },
+
+  /** 视频转码状态轮询：商家只能查自己的草稿或自己商品的视频 */
+  'GET /api/mp/merchant/goods/media-status': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const m = currentMerchant(ctx.d, ctx.user.userId);
+      const ids = String(ctx.q.ids || '').split(',').map(Number).filter(Boolean);
+      return ids.map(function (id) {
+        const row = merchantVideoRow(ctx, m, id);
+        return row ? goodsMedia.view(row) : { id: id, missing: true };
+      });
+    },
+  },
+
+  /** 删除还没挂到商品上的视频草稿；已挂商品的视频在保存商品时移除 */
+  'POST /api/mp/merchant/goods/media-remove': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const m = currentMerchant(ctx.d, ctx.user.userId);
+      const row = merchantVideoRow(ctx, m, ctx.q.mediaId);
+      if (!row) throw bizError(40004, '视频不存在');
+      if (Number(row.goodsId) !== 0) {
+        throw bizError(40030, '已保存到商品的视频，请在商品编辑页删除后保存');
+      }
+      goodsMedia.removeRow(ctx.d, row);
+      ctx.save();
+      return { removed: true };
+    },
+  },
+
   'GET /api/mp/merchant/goods/qualification-context': {
     auth: 'mp',
     handle: function (ctx) {
@@ -478,7 +634,7 @@ module.exports = {
       const categoryKey = productCatalog.normalizeCategoryKey(ctx.q.categoryKey);
       const check = productCatalog.assertCategoryForNature(categoryKey, 2);
       if (!check.ok) throw bizError(40030, check.message);
-      farmerQualifications.syncFromFarmerMaterials(ctx.d, m.farmer);
+      // 只读接口不再顺带转档：转档在认证审核通过、商品保存与启动补全时完成。
       const resolved = farmerQualifications.resolve(ctx.d, m.farmer.farmerId, categoryKey);
       if (resolved.reusable) {
         const first = resolved.qualifications[0];
@@ -489,6 +645,13 @@ module.exports = {
           status: first.status,
           validTo: first.validTo,
           certificateNo: first.certificateNo,
+        });
+      }
+      if (resolved.pending) {
+        return Object.assign({}, resolved, {
+          pendingQualificationId: resolved.pending.qualificationId,
+          pendingTypeCode: resolved.pending.typeCode,
+          pendingValidTo: resolved.pending.validTo,
         });
       }
       return resolved;
@@ -529,15 +692,32 @@ module.exports = {
         })[0] : valid[0];
         if (!qualification) {
           if (!licenseUrl) throw bizError(40030, '该农户没有可复用资质，请上传食品加工资质');
-          if (!productCatalog.isAcceptedQualificationType(licenseType)) {
+          /*
+           * 同一张图可能已提交过待审核资质。商家只改价格时不应被强制重填有效期：
+           * 前端回显、旧客户端、直接调 API 三条路径都允许沿用 pending 记录的有效期。
+           */
+          const pendingSameFile = farmerQualifications.rowsOf(ctx.d).filter(function (row) {
+            return Number(row.farmerId) === Number(m.farmer.farmerId) &&
+              row.status === farmerQualifications.STATUS.PENDING &&
+              row.fileUrl === licenseUrl &&
+              policy.acceptedTypes.indexOf(row.typeCode) > -1;
+          }).sort(function (a, b) {
+            return String(b.createTime || '').localeCompare(String(a.createTime || ''));
+          })[0] || null;
+          // 有效期不能留空：空值会被 isEffective 当作「长期有效」，资质永久不过期。
+          const qualificationValidTo = (String(p.qualificationValidTo || '').trim() ||
+            String(pendingSameFile && pendingSameFile.validTo || '')).slice(0, 10);
+          if (!qualificationValidTo) throw bizError(40030, '请填写资质有效期');
+          const qualificationType = licenseType || String(pendingSameFile && pendingSameFile.typeCode || '');
+          if (!productCatalog.isAcceptedQualificationType(qualificationType)) {
             throw bizError(40030, '资质类型不符合加工食品要求');
           }
-          qualification = farmerQualifications.create(ctx.d, {
+          qualification = farmerQualifications.saveUploaded(ctx.d, {
             farmerId: m.farmer.farmerId,
-            typeCode: licenseType,
+            typeCode: qualificationType,
             certificateNo: String(p.qualificationNo || ''),
             issuer: String(p.licenseIssuer || ''),
-            validTo: String(p.qualificationValidTo || ''),
+            validTo: qualificationValidTo,
             fileName: '商家版商品资质',
             fileUrl: licenseUrl,
             source: 'goods',
@@ -573,8 +753,6 @@ module.exports = {
         g.licenseType = qualification ? qualification.typeCode : '';
         g.licenseUrl = qualification ? qualification.fileUrl : '';
         g.licenseIssuer = qualification ? qualification.issuer : '';
-        g.videoUrl = String(p.videoUrl || g.videoUrl || '').slice(0, 512);
-        g.videoPoster = String(p.videoPoster || g.videoPoster || '').slice(0, 512);
         if (image) { g.mainImage = image; g.images = images.length ? images : [image]; }
         if (p.description !== undefined) g.desc = String(p.description || '').slice(0, 500);
         if (qualification) bindQualification(ctx.d, g.goodsId, qualification.qualificationId);
@@ -601,8 +779,8 @@ module.exports = {
           licenseType: qualification ? qualification.typeCode : '',
           licenseUrl: qualification ? qualification.fileUrl : '',
           licenseIssuer: qualification ? qualification.issuer : '',
-          videoUrl: String(p.videoUrl || '').slice(0, 512),
-          videoPoster: String(p.videoPoster || '').slice(0, 512),
+          videoUrl: '',
+          videoPoster: '',
           isHandmade: goodsType === 3 ? 1 : 0,
           isCharity: charityEligible ? 1 : 0,
           tags: goodsTags,
@@ -624,6 +802,54 @@ module.exports = {
         if (!ctx.d.goods) ctx.d.goods = [];
         ctx.d.goods.push(g);
         if (qualification) bindQualification(ctx.d, g.goodsId, qualification.qualificationId);
+      }
+      /*
+       * 商品视频：
+       * - 新上传的草稿（goodsId=0）在这里挂到商品上，转码中的行由 syncFromLegacy 保留；
+       * - 已就绪的视频回写旧字段，保证列表/分享/旧客户端可见；
+       * - videoUrl 显式传空表示删除视频（不能再用 `p.videoUrl || g.videoUrl` 兜底）。
+       */
+      const videoMediaId = Number(p.videoMediaId || 0);
+      let videoRow = null;
+      if (videoMediaId) {
+        videoRow = merchantVideoRow(ctx, m, videoMediaId);
+        if (!videoRow) throw bizError(40004, '视频不存在');
+        if (Number(videoRow.goodsId) !== 0 && Number(videoRow.goodsId) !== Number(g.goodsId)) {
+          throw bizError(40030, '该视频已属于其他商品，请重新上传');
+        }
+        videoRow.goodsId = Number(g.goodsId);
+        videoRow.roleType = 'product_video';
+        videoRow.updateTime = goodsMedia.nowText();
+        if (videoRow.status === goodsMedia.STATUS.READY && videoRow.url) {
+          g.videoUrl = String(videoRow.url).slice(0, 512);
+          g.videoPoster = String(videoRow.posterUrl || '').slice(0, 512);
+        } else {
+          // 转码中/失败：旧字段先清空，避免详情页拿到不可播放的地址
+          g.videoUrl = '';
+          g.videoPoster = '';
+        }
+      } else if (p.videoUrl !== undefined) {
+        g.videoUrl = String(p.videoUrl || '').slice(0, 512);
+        g.videoPoster = String(p.videoPoster || '').slice(0, 512);
+      }
+      /*
+       * 显式删除视频：转码中/排队中的媒体行会被 syncFromLegacy 保留，
+       * 只传空 videoUrl 清不掉，所以客户端删除已保存商品上的视频时带这个标记。
+       * 先删行再同步，避免仅清旧字段后又被重建。
+       */
+      if (p.videoRemoved) {
+        const keepId = Number(videoMediaId || 0);
+        goodsMedia.rowsOf(ctx.d).slice().forEach(function (row) {
+          if (Number(row.goodsId) === Number(g.goodsId) && row.mediaType === 'video' &&
+            Number(row.id) !== keepId) {
+            goodsMedia.removeRow(ctx.d, row);
+          }
+        });
+        // 只删旧视频：本次同时挂载了新草稿时，旧字段已由上面的分支写好，不要回清
+        if (!keepId) {
+          g.videoUrl = '';
+          g.videoPoster = '';
+        }
       }
       if (needsResubmit) {
         const nowText = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
@@ -838,6 +1064,7 @@ module.exports = {
     auth: 'mp',
     handle: function (ctx) {
       const m = currentMerchant(ctx.d, ctx.user.userId);
+      const eff = freightTemplates.effectiveOfShop(ctx.d, m.shop);
       return {
         shopId: Number(m.shop.shopId),
         farmerId: Number(m.farmer && m.farmer.farmerId || 0),
@@ -848,6 +1075,14 @@ module.exports = {
         address: m.shop.address || '',
         businessHours: m.shop.businessHours || '',
         deliveryEnabled: Number(m.shop.deliveryEnabled || 0) === 1,
+        // 模板优先：有模板时回显模板实际生效值，避免商家改一个不会生效的数
+        deliveryFeeFen: eff.deliveryFeeFen,
+        freeDeliveryFen: eff.freeDeliveryFen,
+        minOrderFen: eff.minOrderFen,
+        fromTemplate: !!eff.template,
+        templateName: eff.template ? eff.template.name : '',
+        templateRegional: eff.regional,
+        templateDisabled: eff.disabled,
         status: Number(m.shop.status || 0),
         statusText: Number(m.shop.status) === 1 ? '营业中' : '暂停营业',
       };
@@ -883,8 +1118,57 @@ module.exports = {
         shop.deliveryEnabled = ctx.q.deliveryEnabled === true ||
           Number(ctx.q.deliveryEnabled) === 1 ? 1 : 0;
       }
+
+      /*
+       * 配送三参数：模板接管时只允许回传原值（新页面直接不提交），
+       * 未挂模板才写入。金额一律以「分」接收，必须是非负整数。
+       */
+      const hasFee = ctx.q.deliveryFeeFen !== undefined && ctx.q.deliveryFeeFen !== '';
+      const hasFree = ctx.q.freeDeliveryFen !== undefined && ctx.q.freeDeliveryFen !== '';
+      const hasMinOrder = ctx.q.minOrderFen !== undefined && ctx.q.minOrderFen !== '';
+      if (hasFee || hasFree || hasMinOrder) {
+        const fee = hasFee ? Number(ctx.q.deliveryFeeFen) : null;
+        const free = hasFree ? Number(ctx.q.freeDeliveryFen) : null;
+        const minOrder = hasMinOrder ? Number(ctx.q.minOrderFen) : null;
+        if (fee !== null && (!Number.isInteger(fee) || fee < 0 || fee > 50000)) {
+          throw bizError(40030, '快递费请控制在 0–500 元之间');
+        }
+        if (free !== null && (!Number.isInteger(free) || free < 0 || free > 100000)) {
+          throw bizError(40030, '包邮门槛请控制在 0–1000 元之间');
+        }
+        if (minOrder !== null && (!Number.isInteger(minOrder) || minOrder < 0 || minOrder > 100000)) {
+          throw bizError(40030, '起送额请控制在 0–1000 元之间');
+        }
+        const policy = freightTemplates.ofShop(ctx.d, shop);
+        if (policy) {
+          /*
+           * GET 返回的是模板生效值，不是门店旧字段。只跟旧字段比较会把
+           * 「读出 5 元再原样写回」误判成修改并抛 40030；因此只要提交值等于
+           * 生效值或等于旧字段（真正的 no-op），都视为未修改。
+           */
+          const eff = freightTemplates.effectiveOfShop(ctx.d, shop);
+          const unchanged = function (value, rawValue, effectiveValue) {
+            return value === null ||
+              value === Number(rawValue || 0) ||
+              value === Number(effectiveValue || 0);
+          };
+          const changed = !unchanged(fee, shop.deliveryFeeFen, eff.deliveryFeeFen)
+            || !unchanged(free, shop.freeDeliveryFen, eff.freeDeliveryFen)
+            || !unchanged(minOrder, shop.minOrderFen, eff.minOrderFen);
+          if (changed) {
+            throw bizError(40030, '本店配送费 / 包邮门槛 / 起送额由平台运费模板「' +
+              policy.name + '」统一控制，如需调整请联系运营');
+          }
+        } else {
+          if (fee !== null) shop.deliveryFeeFen = fee;
+          if (free !== null) shop.freeDeliveryFen = free;
+          if (minOrder !== null) shop.minOrderFen = minOrder;
+        }
+      }
+
       shop.updateTime = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
       ctx.save();
+      const eff = freightTemplates.effectiveOfShop(ctx.d, shop);
       return {
         shopId: Number(shop.shopId),
         farmerId: Number(m.farmer && m.farmer.farmerId || 0),
@@ -895,6 +1179,13 @@ module.exports = {
         address: shop.address,
         businessHours: shop.businessHours,
         deliveryEnabled: Number(shop.deliveryEnabled || 0) === 1,
+        deliveryFeeFen: eff.deliveryFeeFen,
+        freeDeliveryFen: eff.freeDeliveryFen,
+        minOrderFen: eff.minOrderFen,
+        fromTemplate: !!eff.template,
+        templateName: eff.template ? eff.template.name : '',
+        templateRegional: eff.regional,
+        templateDisabled: eff.disabled,
       };
     },
   },

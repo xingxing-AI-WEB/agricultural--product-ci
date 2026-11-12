@@ -57,7 +57,7 @@ function notifyMerchantOffline(d, goods, reason, suggestion) {
       d, userId, notify.TYPE.GOODS,
       '商品被平台下架',
       '商品「' + goods.name + '」因「' + reason + '」被平台下架。整改建议：' + suggestion,
-      { noticeKey: noticeKey, goodsId: goods.goodsId }
+      { noticeKey: noticeKey, goodsId: goods.goodsId, scope: 'merchant' }
     );
   });
   return userIds;

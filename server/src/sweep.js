@@ -199,7 +199,7 @@ function approveFarmerRow(d, f, auditorName, now) {
   if (Number(f.userId || 0)) {
     pushMessage(d, f.userId, 'cert', '农户认证已通过',
       '「' + (f.name || '您的店铺') + '」的助残农户认证已通过审核，证件材料已按合规要求删除。',
-      { noticeKey: 'cert-auto:' + f.farmerId });
+      { noticeKey: 'cert-auto:' + f.farmerId, scope: 'merchant' });
   }
   adminRules.pushAdminMessage(d, 'cert', '农户认证已通过',
     (f.name || '农户') + ' · 已生成店铺' + (shop ? ' #' + shop.shopId : ''), '/farmer',
@@ -236,7 +236,7 @@ function approveFarmerCert(d, auditorName, now) {
   } catch (e) {}
 
   pushMessage(d, f.userId, 'cert', '农户认证已通过', '「' + (f.name || '您的农场') + '」的助残农户认证已通过审核，证件材料已按合规要求删除。',
-    { noticeKey: 'cert-auto:' + f.farmerId });
+    { noticeKey: 'cert-auto:' + f.farmerId, scope: 'merchant' });
   require('./adminRules').pushAdminMessage(d, 'cert', '农户认证已通过', (f.name || '农户') + ' · 已生成店铺' + (shop ? ' #' + shop.shopId : ''), '/farmer',
     'cert-auto:' + f.farmerId);
 }
@@ -359,7 +359,7 @@ function sweepGoodsQualification(d, now) {
   return changed;
 }
 
-function sweep() {
+async function sweep() {
   const d = store.load();
   const now = Date.now();
   pendingRelease = [];
@@ -369,9 +369,11 @@ function sweep() {
   const sChanged = sweepSettlement(d, now);
   const tChanged = sweepLogistics(d, now);
   const qChanged = sweepGoodsQualification(d, now);
+  // 资金三层对账：每分钟扫描 + 凌晨 2 点落审计日志/推超管站内信
+  const aChanged = await require('./fundAudit').sweep(d, now);
   return {
     data: d,
-    changed: changed || cChanged || lChanged || sChanged || tChanged || qChanged,
+    changed: changed || cChanged || lChanged || sChanged || tChanged || qChanged || aChanged,
     release: pendingRelease,
   };
 }

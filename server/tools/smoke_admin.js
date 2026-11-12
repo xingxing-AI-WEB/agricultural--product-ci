@@ -138,9 +138,19 @@ async function login(account) {
     assert.strictEqual(auditorReset.code, 40302, '审核员不能解绑商家入驻人');
     ok('只读审核员不能代建商家或重置入驻码');
 
-    const noPerm = await api('GET', '/api/admin/settlement/list', null, operatorToken, { pageNum: 1 });
-    assert.strictEqual(noPerm.code, 40302, '运营专员访问结算管理应 403');
-    ok('越权访问结算管理 → 403（服务端权限二次校验）');
+    // 2026-11-12：运营专员补齐资金只读权限（结算 / 台账 / 分账配置），
+    // 但仍不能确认结算、登记打款 —— 只读与写入必须是两个权限码。
+    const canReadSettlement = await api('GET', '/api/admin/settlement/list', null, operatorToken, { pageNum: 1 });
+    assert.strictEqual(canReadSettlement.code, 0, '运营专员应能只读结算管理');
+    const canReadLedger = await api('GET', '/api/admin/finance/ledger', null, operatorToken, { pageNum: 1 });
+    assert.strictEqual(canReadLedger.code, 0, '运营专员应能只读支付台账');
+    const canReadSplit = await api('GET', '/api/admin/settlement-config/list', null, operatorToken);
+    assert.strictEqual(canReadSplit.code, 0, '运营专员应能只读分账配置');
+    const noSettleConfirm = await api('POST', '/api/admin/settlement/confirm', {
+      settlementNo: 'SMOKE-NOT-EXIST', status: 1,
+    }, operatorToken);
+    assert.strictEqual(noSettleConfirm.code, 40302, '运营专员确认结算仍应 403');
+    ok('运营专员资金页只读可达，确认结算仍 403（服务端权限二次校验）');
 
     const noRoleRead = await api('GET', '/api/admin/system/role/list', null, operatorToken);
     assert.strictEqual(noRoleRead.code, 40302, '运营专员读取角色管理应 403');

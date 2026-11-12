@@ -535,7 +535,8 @@ const SPECS = [
     collection: 'messages', table: 'messages', pk: 'msg_id',
     to: function (m) {
       return {
-        msg_id: m.msgId, user_id: m.userId, type: m.type, title: m.title,
+        msg_id: m.msgId, user_id: m.userId, type: m.type, scope: m.scope || 'user',
+        title: m.title,
         content: m.content, time: m.time, read_flag: m.read ? 1 : 0,
         goods_id: Number(m.goodsId || 0),
         notice_key: m.noticeKey || '',
@@ -543,7 +544,9 @@ const SPECS = [
     },
     from: function (r) {
       return {
-        msgId: r.msg_id, userId: r.user_id, type: r.type, title: r.title,
+        msgId: r.msg_id, userId: r.user_id, type: r.type,
+        scope: r.scope === 'merchant' ? 'merchant' : 'user',
+        title: r.title,
         content: r.content, time: r.time, read: !!r.read_flag,
         goodsId: Number(r.goods_id || 0),
         noticeKey: r.notice_key || '',
@@ -556,13 +559,15 @@ const SPECS = [
       return {
         id: m.id, type: m.type, title: m.title, content: m.content, link: m.link || '',
         read_flag: m.readFlag ? 1 : 0, notice_key: m.noticeKey || '',
+        target_role: m.targetRole || '',
         create_time: m.createTime || '',
       };
     },
     from: function (r) {
       return {
         id: r.id, type: r.type, title: r.title, content: r.content, link: r.link,
-        readFlag: !!r.read_flag, noticeKey: r.notice_key || '', createTime: r.create_time,
+        readFlag: !!r.read_flag, noticeKey: r.notice_key || '',
+        targetRole: r.target_role || '', createTime: r.create_time,
       };
     },
   },
@@ -1359,6 +1364,10 @@ const SPECS = [
           status: x.status || 0, code: x.code || '', review_note: x.reviewNote || '',
           review_time: x.reviewTime || '', review_admin_id: x.reviewAdminId || 0,
           review_admin_name: x.reviewAdminName || '', create_time: x.createTime || '',
+          source: x.source || 'love_exchange',
+          direction: Number(x.direction) === -1 ? -1 : 1,
+          ref_no: String(x.refNo || '').slice(0, 64),
+          remark: String(x.remark || '').slice(0, 255),
         };
       },
       from: function (r) {
@@ -1368,6 +1377,10 @@ const SPECS = [
           reviewNote: r.review_note, reviewTime: r.review_time,
           reviewAdminId: Number(r.review_admin_id), reviewAdminName: r.review_admin_name,
           createTime: r.create_time,
+          source: r.source || 'love_exchange',
+          direction: Number(r.direction) === -1 ? -1 : 1,
+          refNo: r.ref_no || '',
+          remark: r.remark || '',
         };
       },
     },
@@ -2131,7 +2144,47 @@ async function init() {
       '\n  处理方式：① 在 server/.env 配置正确的 DB_USER / DB_PASSWORD；② 或先用 DB_DRIVER=json 走文件存储。');
   }
   await ensureBuiltInPermissions();
+  await migrateMessageScopes();
   return true;
+}
+
+/**
+ * 站内信 scope 回填（2026-11-12）
+ *
+ * messages.scope 是后加的列，老库一律落到默认值 'user'；如果不回填，
+ * 升级后商家工作台会突然「一条历史经营消息都没有」。这里按业务特征把历史行
+ * 归到 merchant，而不是无差别全改：
+ *   - type=goods / cert：只有商家侧会收到（商品审核、故事视频、认证/门店审核）；
+ *   - 商家通知的 noticeKey 前缀（订单、售后、结算、视频加热、资质…）；
+ *   - 商家爱心值到账（捐赠到账 / 视频加热退回）用标题前缀兜底（这些推送没有 key）。
+ * 买家侧同名类型（order / fund）不在此列，保持 user 不变。
+ */
+async function migrateMessageScopes() {
+  try {
+    const res = await query(
+      'UPDATE `messages` SET `scope` = \'merchant\' WHERE `scope` <> \'merchant\' AND (' +
+        "`type` IN ('goods', 'cert')" +
+        " OR `notice_key` LIKE 'settle:%'" +
+        " OR `notice_key` LIKE 'pay-merchant:%'" +
+        " OR `notice_key` LIKE 'refund-request-merchant:%'" +
+        " OR `notice_key` LIKE 'shop-audit:%'" +
+        " OR `notice_key` LIKE 'shop-status:%'" +
+        " OR `notice_key` LIKE 'exposure-paid:%'" +
+        " OR `notice_key` LIKE 'goods-offline:%'" +
+        " OR `notice_key` LIKE 'qualification:%'" +
+        " OR `notice_key` LIKE 'video:%'" +
+        " OR `notice_key` LIKE 'video-action:%'" +
+        " OR (`type` = 'fund' AND (`title` LIKE '爱心捐赠到账%'" +
+        "   OR `title` LIKE '公益积分到账%' OR `title` LIKE '视频加热%'))" +
+      ')'
+    );
+    const affected = Number(res && res.affectedRows || 0);
+    if (affected > 0) {
+      console.log('[store:mysql] 数据迁移：messages.scope 回填商家消息 ' + affected + ' 条');
+    }
+  } catch (e) {
+    // 首次建库（messages 还不存在）或极老库缺 notice_key：忽略，下一次启动再试
+  }
 }
 
 /**
@@ -2140,11 +2193,26 @@ async function init() {
  * INSERT IGNORE 不会覆盖运营已手工撤回的自定义权限，只补内置角色缺的基线项。
  */
 async function ensureBuiltInPermissions() {
+  // 2026-11-12：公益时长改为「购物自动发放 + 运营发放」，运营专员默认获得发放权限。
+  // 老库只跑 --schema-only 时不会重灌 seed，这里幂等补上；INSERT IGNORE 不覆盖已撤回的自定义权限。
+  const grants = [
+    ['OPERATOR', 'farmer:farmer:save'],
+    ['OPERATOR', 'fund:duration:view'],
+    ['OPERATOR', 'fund:duration:edit'],
+    ['OPERATOR', 'fund:duration:grant'],
+    // 2026-11-12：运营端结算 / 支付台账 / 分账配置三个页面此前 403，
+    // 因为 OPERATOR 只有写入类权限、缺只读码。这里补基线（仍不含确认/冲正/改配置）。
+    ['OPERATOR', 'settlement:settlement:view'],
+    ['OPERATOR', 'finance:ledger:view'],
+    ['OPERATOR', 'fund:settlement:view'],
+  ];
   try {
-    await query(
-      'INSERT IGNORE INTO `role_permissions` (`role_code`, `permission`) VALUES (?, ?)',
-      ['OPERATOR', 'farmer:farmer:save']
-    );
+    for (let i = 0; i < grants.length; i++) {
+      await query(
+        'INSERT IGNORE INTO `role_permissions` (`role_code`, `permission`) VALUES (?, ?)',
+        grants[i]
+      );
+    }
   } catch (e) {
     if (!e || Number(e.errno) !== 1146) throw e;
   }
@@ -2159,6 +2227,32 @@ async function ensureBuiltInPermissions() {
  * 每新增一列，这里都要登记一次（新装用户走 schema.sql，老库走这里）。
  */
 const COLUMN_MIGRATIONS = [
+  {
+    // 2026-11-12：资金对账告警只给超管看（target_role='SUPER_ADMIN'）。
+    // 老库缺列时写回会静默丢字段，导致告警对所有运营可见。
+    table: 'admin_messages',
+    columns: [
+      { name: 'target_role', ddl: "ADD COLUMN `target_role` VARCHAR(32) NOT NULL DEFAULT ''" },
+    ],
+  },
+  {
+    // 2026-11-12：公益时长从「爱心值兑换单」升级为通用账本（购物自动发放/运营发放/退款收回）。
+    // 老库缺这些列时，新口径的发放记录写入会静默丢字段，必须登记自愈。
+    table: 'duration_orders',
+    columns: [
+      { name: 'source', ddl: "ADD COLUMN `source` VARCHAR(24) NOT NULL DEFAULT 'love_exchange'" },
+      { name: 'direction', ddl: 'ADD COLUMN `direction` TINYINT NOT NULL DEFAULT 1' },
+      { name: 'ref_no', ddl: "ADD COLUMN `ref_no` VARCHAR(64) NOT NULL DEFAULT ''" },
+      { name: 'remark', ddl: "ADD COLUMN `remark` VARCHAR(255) NOT NULL DEFAULT ''" },
+    ],
+  },
+  {
+    // 2026-11-12：站内信分买家/商家两端。老库缺列时读写 scope 会 500，必须自愈。
+    table: 'messages',
+    columns: [
+      { name: 'scope', ddl: "ADD COLUMN `scope` VARCHAR(16) NOT NULL DEFAULT 'user'" },
+    ],
+  },
   {
     // 2026-11-06：merchantSettlements 改为唯一新主账，补齐确认/打款/结清证据链。
     table: 'merchant_settlements',

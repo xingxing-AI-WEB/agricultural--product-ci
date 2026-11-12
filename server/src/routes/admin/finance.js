@@ -17,6 +17,7 @@
  */
 
 const adminRules = require('../../adminRules');
+const fundAudit = require('../../fundAudit');
 const rules = require('../../rules');
 const util = require('../../util');
 const config = require('../../config');
@@ -131,6 +132,14 @@ function buildSummary(d, list) {
     };
   });
 
+  /*
+   * 可提现余额（实时财务口径）：
+   *   累计收款 − 累计退款 − 累计结算打款 − 累计平台手续费
+   * 不读缓存、不看台账末条余额；台账末条只用于校验借贷链是否闭合。
+   * 这是图1「可提现余额」的唯一展示口径。
+   */
+  const metrics = fundAudit.balanceMetrics(d);
+
   return {
     totalCount: all.length,
     // 已下线的历史代理流水：不参与统计，但明确告知运营被隐藏了多少
@@ -141,10 +150,23 @@ function buildSummary(d, list) {
     totalOutFen: all.filter(function (r) { return Number(r.direction) === -1; })
       .reduce(function (s, r) { return s + Number(r.amountFen); }, 0),
     lastBalanceFen: lastBalance,
+    /** 图1「可提现余额」：实时公式值，不是台账缓存余额 */
+    withdrawableFen: metrics.formulaBalanceFen,
+    cashBalanceFen: metrics.cashBalanceFen,
+    ledgerBalanceFen: metrics.ledgerBalanceFen,
+    orderInFen: metrics.orderInFen,
+    refundOutFen: metrics.refundOutFen,
+    merchantPaidFen: metrics.merchantPaidFen,
+    platformFeeNetFen: metrics.platformFeeNetFen,
+    otherCashOutFen: metrics.otherCashOutFen,
+    formulaText: metrics.formulaText,
+    outflowExceedsInflow: metrics.outflowExceedsInflow,
     balanced: balanced,
     balanceCheckText: balanced
-      ? '账目已核对，当前可用余额 ' + (lastBalance / 100).toFixed(2) + ' 元'
-      : '账目待核对：计算余额 ' + (sumDirection / 100).toFixed(2) + ' 元，记录余额 ' + (lastBalance / 100).toFixed(2) + ' 元',
+      ? '台账借贷已闭合；可提现余额 ' + (metrics.formulaBalanceFen / 100).toFixed(2) +
+        ' 元（累计收款 − 累计退款 − 累计结算打款 − 累计平台手续费）'
+      : '账目待核对：台账计算余额 ' + (sumDirection / 100).toFixed(2) +
+        ' 元，记录余额 ' + (lastBalance / 100).toFixed(2) + ' 元',
     bizBreakdown: bizBreakdown,
     filteredCount: list.length,
     filteredInFen: filteredIn,

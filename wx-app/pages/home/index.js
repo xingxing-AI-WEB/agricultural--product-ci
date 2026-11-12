@@ -24,7 +24,7 @@ const track = require('../../utils/track');
 const carersUtil = require('../../utils/carers');
 const money = require('../../utils/money');
 
-const STORY_VIDEO = config.STORY_VIDEO || { enabled: false, muted: true, autoNext: true };
+const STORY_VIDEO = config.STORY_VIDEO || { enabled: false, muted: false, autoNext: true };
 
 /** 控件（进度条）自动淡出：播放中 3s 无操作就收起，别让一条白线常驻挡画面 */
 const CHROME_IDLE_MS = 3000;

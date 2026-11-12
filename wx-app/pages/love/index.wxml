@@ -50,6 +50,19 @@
       </view>
     </view>
 
+    <!-- 公益时长（2026-11-12）：购物自动发放 + 运营发放，点卡片看明细 -->
+    <view wx:if="{{durationVisible}}" class="lv-card lv-duration" bindtap="onGoDuration">
+      <view class="lv-duration-hd">
+        <view class="lv-duration-t">公益时长</view>
+        <view class="lv-duration-more">明细 ›</view>
+      </view>
+      <view class="lv-duration-n">
+        <text class="lv-duration-v serif">{{durationBalanceText}}</text>
+        <text class="lv-duration-u">小时</text>
+      </view>
+      <view class="lv-duration-sub">购物实付每满 ¥{{durationYuanText}} 得 1 小时，确认收货后到账</view>
+    </view>
+
     <!-- 汇率与出口说明 -->
     <view class="lv-rate">
       <view class="ic ic-star-gold lv-rate-ic"></view>

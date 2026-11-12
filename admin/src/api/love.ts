@@ -87,6 +87,13 @@ export const loveApi = {
     get<PageResult<LoveTransaction>>('/admin/love/transactions', params),
   /** 余额校验：账户与流水双向对平（每日对账入口） */
   check: () => get<LoveCheck>('/admin/love/check'),
+  /**
+   * 手动发放爱心值（仅超管；只增不减，必须填写原因）。
+   * requestNo 由前端在打开弹窗时生成并跨重试复用，服务端据此去重，避免超时重试重复发钱。
+   */
+  grant: (data: { userId: number; amount: number; reason: string; requestNo?: string }) =>
+    post<{ userId: number; amount: number; balance: number; txId: number; createTime: string }>(
+      '/admin/love/grant', data),
   /** 兑换单列表（后端已排好序：待打款最前，同状态按提交时间倒序，前端别再排一遍） */
   exchanges: (params: Record<string, unknown>) =>
     get<PageResult<LoveExchangeItem>>('/admin/love/exchanges', params),
@@ -99,15 +106,21 @@ export const loveApi = {
     post<LoveExchangeItem>('/admin/love/exchanges/handle', data),  /** 捐赠台账（F 批次，只读：20/80 拆分独立核算；捐赠不可撤回，无处理动作） */
   donations: (params: Record<string, unknown>) =>
     get<PageResult<DonationItem>>('/admin/donation/list', params),
-  /** 公益时长申请列表（F 批次）：待审核排前面 */
+  /** 公益时长台账：历史待审核单排前面（新口径下不再产生兑换申请） */
   durations: (params: Record<string, unknown>) =>
     get<PageResult<DurationItem>>('/admin/duration/list', params),
   /**
-   * 审核公益时长申请：pass=通过发放（扣爱心值 + 发编号）/ reject=拒绝（不扣）。
+   * 审核历史爱心值兑换单：pass=通过发放（扣爱心值 + 发编号）/ reject=拒绝（不扣）。
    * 只有 status=0 可处理，重复处理 40088 → 前端应刷新列表而不是重试。
    */
   reviewDuration: (data: { id: number; action: 'pass' | 'reject'; reviewNote?: string }) =>
     post<DurationItem>('/admin/duration/review', data),
+  /**
+   * 运营端发放公益时长：只增不减，必须填写原因。
+   * requestNo 同爱心值发放，用于网络重试幂等。
+   */
+  grantDuration: (data: { userId: number; hours: number; reason: string; requestNo?: string }) =>
+    post<DurationItem & { balance: number }>('/admin/duration/grant', data),
 }
 
 /* ---------------- 爱心捐赠台账（F 批次） ---------------- */
@@ -134,22 +147,34 @@ export interface DonationItem {
   targetFarmerId: number
 }
 
-/* ---------------- 公益时长申请（F 批次） ---------------- */
+/* ---------------- 公益时长台账（2026-11-12：购物自动发放 + 运营发放） ---------------- */
 
 export interface DurationItem {
   id: number
   userId: number
   /** 用户昵称（运营端台账展示，取不到时为空串） */
   userName?: string
-  /** 兑换爱心值（整数个，须命中档位） */
+  /** 历史爱心值兑换消耗（新记录恒 0） */
   amount: number
-  /** 兑换公益时长（小时） */
+  /** 公益时长（小时，正数；方向看 direction） */
   hours: number
+  /** 带方向的变动小时数：入账为正、出账为负 */
+  signedHours: number
+  /** order 购物 / admin_grant 运营发放 / order_refund 退款收回 / love_exchange 历史兑换 / service 服务兑换 */
+  source: string
+  sourceText: string
+  /** 1 入账 / -1 出账 */
+  direction: number
+  directionText: string
   /** 0 待审核 / 1 已发放 / 2 已拒绝 */
   status: number
   statusText: string
-  /** 发放编号（GD+日期+6位，审核通过时才生成） */
+  /** 发放编号（GD+日期+6位） */
   code: string
+  /** 关联单号（订单号 / 发放编号） */
+  refNo: string
+  /** 备注：购物金额 / 发放原因 / 退款收回 */
+  remark: string
   reviewNote: string
   reviewTime: string
   createTime: string

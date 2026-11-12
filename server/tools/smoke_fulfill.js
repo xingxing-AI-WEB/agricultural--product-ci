@@ -486,6 +486,12 @@ function pickGoods(dump, shopId) {
     assert.ok(shopRow.deliveryFeeText, '店铺行应下发快递费文案');
     assert.ok('freeDeliveryFen' in shopRow, '店铺行应下发包邮门槛');
     assert.ok('doneToday' in shopRow, '店铺行应下发今日完成数');
+    if (savedTplId) {
+      assert.strictEqual(shopRow.fromTemplate, true, '绑定运费模板的门店应标记 fromTemplate');
+      assert.ok(shopRow.templateName, '绑定模板时应下发模板名称，运营才知道按哪套规则计费');
+      assert.ok(shopRow.deliveryFeeText.indexOf('¥') === 0 || shopRow.deliveryFeeText === '暂停配送',
+        '模板接管时快递费应展示生效值，实际：' + shopRow.deliveryFeeText);
+    }
     ok('履约看板：快递费 ' + shopRow.deliveryFeeText + ' / 包邮门槛 ' + shopRow.freeDeliveryFen +
       ' 分 / 今日完成 ' + shopRow.doneToday);
 

@@ -36,6 +36,12 @@ const PROJECT = {
   cover: '/assets/images/charity-1.jpg',
   intro: '残疾人农户最缺的不是订单，而是生产工具和安全防护。本计划把爱心捐赠折算成一项项具体帮扶：采摘手套、滴灌设备、工坊防割垫……每落实一项都在这里公示。',
   goalFen: 30000,
+  // 与服务端 charityProject.viewOf 对齐：详情页用 active 判断捐赠按钮是否可用。
+  // 之前 mock 缺这个字段，导致演示环境永远判定「项目已结束」，只能看内容。
+  status: 1,
+  active: true,
+  recommended: true,
+  sort: 0,
   outcomes: [
     { id: 1, text: '为赵大叔果园添置防滑采摘手套 50 副、腰挂果剪袋 10 个', costFen: 6000, time: '2026-10-28' },
     { id: 2, text: '为王阿姨蔬菜基地更换老化滴灌软管 120 米', costFen: 9000, time: '2026-11-01' },
@@ -380,6 +386,8 @@ function sweep() {
       DIST.invalidateByOrder(d, o.orderNo);
       // 客户 2026-10-26 拍板：退款要回收已发放的爱心值（未解冻的无流水，回收 0 笔）
       LOVE.revokeByOrder(d, o.orderNo);
+      // 2026-11-12：退款收回该单已发放的购物公益时长（未发放过则跳过）
+      LOVE.reverseDurationForOrder(d, o);
       refundLoveDeduction(d, o);
       changed = true;
     }
@@ -430,6 +438,7 @@ function sweepFarmerCert(d, now) {
   d.messages.unshift({
     msgId: d.seq.message,
     type: 'cert',
+    scope: 'merchant',
     title: '农户认证已通过',
     content: '「' + (f.name || '您的农场') + '」的助残农户认证已通过审核，证件材料已按合规要求删除。',
     time: util.formatTime(now),
@@ -746,15 +755,56 @@ const routes = {
     return ok(profilePayload());
   },
 
-  /* 售后凭证上传：离线演示不回写磁盘，直接把 base64 回成 data URI（会话内可预览） */
+  /* 售后凭证 / 商品图片上传：离线演示不回写磁盘，直接把 base64 回成 data URI（会话内可预览） */
   'POST /api/mp/upload/image': function (q) {
     const scene = String((q && q.scene) || 'refund');
-    if (scene !== 'refund') return fail(40002, '暂不支持该场景的图片上传');
+    if (['refund', 'farmer-cert', 'goods'].indexOf(scene) < 0) {
+      return fail(40002, '暂不支持该场景的图片上传');
+    }
     const data = String((q && (q.data || q.base64)) || '');
     if (!data) return fail(40002, '缺少图片内容');
     if (data.length > 3 * 1024 * 1024) return fail(40002, '图片过大（请压缩到 2MB 以内）');
     const ext = String((q && q.ext) || 'jpg').replace(/[^a-z0-9]/gi, '').slice(0, 5) || 'jpg';
     return ok({ url: 'data:image/' + ext + ';base64,' + data });
+  },
+
+  /* 商家版商品视频：离线演示不转码，直接把本地临时路径作为可播放地址 */
+  'POST /api/mp/upload/goods-video': function (q) {
+    const d = load();
+    const filePath = String((q && q.filePath) || '');
+    if (!filePath) return fail(40008, '缺少视频内容');
+    if (!d.merchantVideoDrafts) d.merchantVideoDrafts = {};
+    const id = Object.keys(d.merchantVideoDrafts).reduce(function (m, k) {
+      return Math.max(m, Number(k) || 0);
+    }, 0) + 1;
+    const row = {
+      id: id,
+      type: 'video',
+      role: 'product_video',
+      url: filePath,
+      posterUrl: '',
+      thumbnailUrl: '',
+      status: 'ready',
+      statusText: '可发布',
+      errorMessage: '',
+    };
+    d.merchantVideoDrafts[id] = row;
+    save();
+    return ok(Object.assign({ mediaId: id, bytes: 0 }, row));
+  },
+  'GET /api/mp/merchant/goods/media-status': function (q) {
+    const d = load();
+    const drafts = d.merchantVideoDrafts || {};
+    const ids = String(q.ids || '').split(',').map(Number).filter(Boolean);
+    return ok(ids.map(function (id) {
+      return drafts[id] ? Object.assign({}, drafts[id]) : { id: id, missing: true };
+    }));
+  },
+  'POST /api/mp/merchant/goods/media-remove': function (q) {
+    const d = load();
+    if (d.merchantVideoDrafts) delete d.merchantVideoDrafts[Number(q.mediaId)];
+    save();
+    return ok({ removed: true });
   },
 
   /* ---------------- 订单 ---------------- */
@@ -1174,6 +1224,8 @@ const routes = {
     o.finishTime = Date.now();
     // v0.4 一级分销：订单完成 → 计提佣金（冻结 7 天）；自购不计佣
     DIST.createCommissionOnDone(load(), o);
+    // 2026-11-12：确认收货 → 按商品实付每 ¥10 发放 1 小时公益时长（订单号幂等）
+    LOVE.earnDurationForOrder(load(), o);
     // 勋章（批次 G）：首单点亮「初遇暖阳」+ 残友首单「开门迎客」
     MEDAL.onOrderDone(load(), o);
     save();
@@ -1691,17 +1743,25 @@ const routes = {
   /* ---------------- 消息中心 ---------------- */
   'GET /api/mp/message/list': function (q) {
     const d = load();
-    let list = d.messages.slice();
+    // 缺省 scope 只返回买家消息；商家工作台传 merchant 单独取
+    const scope = q.scope === 'merchant' ? 'merchant' : 'user';
+    const mine = d.messages.filter(function (m) {
+      return (m.scope === 'merchant' ? 'merchant' : 'user') === scope;
+    });
+    let list = mine.slice();
     if (q.type) list = list.filter(function (m) { return m.type === q.type; });
-    const unread = d.messages.filter(function (m) { return !m.read; }).length;
-    return ok({ list: list, unread: unread });
+    const unread = mine.filter(function (m) { return !m.read; }).length;
+    return ok({ list: list, unread: unread, scope: scope });
   },
   'POST /api/mp/message/read': function (q) {
     const d = load();
+    const scope = q.scope === 'merchant' ? 'merchant' : 'user';
     if (q.msgId) {
       d.messages.forEach(function (m) { if (String(m.msgId) === String(q.msgId)) m.read = true; });
     } else {
-      d.messages.forEach(function (m) { m.read = true; });
+      d.messages.forEach(function (m) {
+        if ((m.scope === 'merchant' ? 'merchant' : 'user') === scope) m.read = true;
+      });
     }
     save();
     return ok({ ok: true });
@@ -1772,7 +1832,9 @@ const routes = {
       lowStock: lowStock,
       todayOrderCount: todayOrders.length,
       todayViewCount: 0,
-      unreadMessageCount: 0,
+      unreadMessageCount: (d.messages || []).filter(function (m) {
+        return m.scope === 'merchant' && !m.read;
+      }).length,
       orderCount: orders.length,
     });
   },
@@ -1883,10 +1945,25 @@ const routes = {
       return Number(x.goodsId) === Number(q.goodsId) && Number(x.farmerId) === Number(d.farmerSelf.farmerId);
     })[0];
     if (!g) return fail(40004, '商品不存在');
+    const media = [];
+    if (g.videoUrl) {
+      media.push({
+        id: Number(g.videoMediaId || 0), type: 'video', role: 'product_video',
+        url: g.videoUrl, posterUrl: g.videoPoster || '', status: 'ready', statusText: '可发布',
+        errorMessage: '',
+      });
+    }
+    const images = (g.images && g.images.length ? g.images : (g.mainImage ? [g.mainImage] : []));
+    images.forEach(function (url, i) {
+      media.push({
+        id: 0, type: 'image', role: i === 0 ? 'cover' : 'gallery', url: url,
+        posterUrl: '', status: 'ready', statusText: '可发布', errorMessage: '',
+      });
+    });
     return ok(Object.assign({}, g, {
       priceFen: g.price, mainImage: g.mainImage,
       description: g.desc || '', specs: g.specs || ['默认'],
-      isOwnGoods: false,
+      isOwnGoods: false, media: media,
       skus: (g.skus || []).map(function (s) { return { skuId: s.skuId, spec: s.specName, priceFen: s.price, stock: s.stock }; }),
     }));
   },
@@ -1943,6 +2020,8 @@ const routes = {
         goodsType: Number(q.goodsType || 1), licenseUrl: q.licenseUrl || '',
         licenseType: q.licenseType || '', licenseIssuer: q.licenseIssuer || '',
         mainImage: q.image || g.mainImage, images: q.images || g.images,
+        videoUrl: q.videoUrl || '', videoPoster: q.videoPoster || '',
+        videoMediaId: Number(q.videoMediaId || 0),
         desc: q.description || g.desc, specs: q.specs || g.specs,
         isCharity: 0, isHandmade: Number(q.goodsType) === 3 ? 1 : 0,
         tags: Number(q.goodsType) === 3 ? ['手作工艺', '产地直发'] : ['产地直发'],
@@ -1956,6 +2035,8 @@ const routes = {
       farmerId: f.farmerId, farmerName: f.name || '', shopId: f.farmerId,
       price: Number(q.priceFen || 0), stock: Number(q.stock || 0),
       mainImage: q.image || '', images: q.images || [],
+      videoUrl: q.videoUrl || '', videoPoster: q.videoPoster || '',
+      videoMediaId: Number(q.videoMediaId || 0),
       goodsType: Number(q.goodsType || 1), licenseUrl: q.licenseUrl || '',
       licenseType: q.licenseType || '', licenseIssuer: q.licenseIssuer || '',
       desc: q.description || '', specs: q.specs || ['默认'], skus: [],
@@ -2053,6 +2134,8 @@ const routes = {
       o.refund.status = 3;
       o.refund.refundedAt = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
     }
+    // 退款收回该单已发放的购物公益时长（幂等；未发放过则不产生记录）
+    LOVE.reverseDurationForOrder(d, o);
     save();
     return routes['GET /api/mp/merchant/order/detail'](q);
   },
@@ -2085,6 +2168,13 @@ const routes = {
       logo: shop.logo || '', intro: shop.intro || f.story || '', phone: shop.phone || f.phone || '',
       address: shop.address || f.region || '', businessHours: shop.businessHours || '08:00-19:00',
       deliveryEnabled: Number(shop.deliveryEnabled === undefined ? 1 : shop.deliveryEnabled) === 1,
+      deliveryFeeFen: Number(shop.deliveryFeeFen === undefined ? 300 : shop.deliveryFeeFen),
+      freeDeliveryFen: Number(shop.freeDeliveryFen || 0),
+      minOrderFen: Number(shop.minOrderFen || 0),
+      fromTemplate: false,
+      templateName: '',
+      templateRegional: false,
+      templateDisabled: false,
       status: Number(shop.status === undefined ? 1 : shop.status),
       statusText: Number(shop.status === undefined ? 1 : shop.status) === 1 ? '营业中' : '暂停营业',
     });
@@ -2105,6 +2195,9 @@ const routes = {
     shop.intro = String(q.intro || '');
     shop.logo = String(q.logo || '');
     if (q.deliveryEnabled !== undefined) shop.deliveryEnabled = q.deliveryEnabled ? 1 : 0;
+    if (q.deliveryFeeFen !== undefined) shop.deliveryFeeFen = Math.max(0, Number(q.deliveryFeeFen) || 0);
+    if (q.freeDeliveryFen !== undefined) shop.freeDeliveryFen = Math.max(0, Number(q.freeDeliveryFen) || 0);
+    if (q.minOrderFen !== undefined) shop.minOrderFen = Math.max(0, Number(q.minOrderFen) || 0);
     save();
     return routes['GET /api/mp/merchant/shop']();
   },
@@ -2203,6 +2296,7 @@ const routes = {
     d.messages.unshift({
       msgId: d.seq.message,
       type: 'cert',
+      scope: 'merchant',
       title: '认证材料已提交',
       content: '「' + f.name + '」的助残农户认证材料已提交，运营会在 1 个工作日内完成审核。',
       time: util.formatTime(Date.now()),

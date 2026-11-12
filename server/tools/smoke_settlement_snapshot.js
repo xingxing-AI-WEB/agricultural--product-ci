@@ -188,10 +188,12 @@ const L1 = {
     ok('一单一快照（列表共 ' + all.total + ' 条）');
 
     console.log('④ 权限');
-    const blocked = await api('GET', '/api/admin/settlement-snapshot/detail',
+    // 2026-11-12：运营专员补齐资金只读权限（fund:settlement:view），
+    // 可查看快照排障；确认/打款仍需 settlement:settlement:confirm（见 smoke_admin）。
+    const operatorRead = await api('GET', '/api/admin/settlement-snapshot/detail',
       null, operatorToken, { orderNo: order2.orderNo });
-    assert.strictEqual(blocked.code, 40302, '运营专员查看快照应被拒');
-    ok('运营专员查看快照被拒（40302）');
+    assert.strictEqual(operatorRead.code, 0, '运营专员应能只读查看分账快照');
+    ok('运营专员可只读查看快照（写权限仍归超管）');
 
     const missing = await api('GET', '/api/admin/settlement-snapshot/detail',
       null, superToken, { orderNo: 'NOT-EXIST' });

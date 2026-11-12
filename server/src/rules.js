@@ -91,9 +91,11 @@ const FARMER_MATERIAL_TYPES = [
  * 真实运营后基线归零，全部由库内数据累计得出。
  */
 const PLATFORM_BASE = {
-  incomeFen: 128000000, // ¥128 万（历史累计助残增收）
-  farmerCount: 39,
-  villageCount: 5,
+  // 上线即清零：助残增收、帮扶户数、覆盖乡村全部从当前库内真实数据累计，
+  // 不再把演示用的历史基线（原 128 万 / 39 户 / 5 村）带进生产口径。
+  incomeFen: 0,
+  farmerCount: 0,
+  villageCount: 0,
 };
 
 /* ---------------- 通用 ---------------- */
@@ -339,18 +341,31 @@ function profilePayload(d, user) {
   };
 }
 
-/** 平台数据：助残增收累计 = 历史基线 + 已完成订单农户收益；帮扶户数 / 覆盖乡村由库内计算 */
+/**
+ * 平台数据：助残增收累计 = 农户收益账单汇总（与农户管理同一数据源）；
+ * 帮扶户数 / 覆盖乡村由库内计算。
+ *
+ * 之前这里按订单商品的 `farmerIncome` 近似值累加，农户管理按 farmer_income
+ * 账单累加，两处会因快照/退款回冲产生差额；统一到账单后，工作台、数据统计
+ * 和农户管理三处口径一致。
+ */
 function platformStat(d) {
-  const completedIncome = d.orders
-    .filter(function (o) { return o.status === 3; })
-    .reduce(function (sum, o) {
-      return sum + o.items.reduce(function (s, i) { return s + (i.farmerIncome || 0); }, 0);
-    }, 0);
+  const farmerIncome = require('./farmerIncome');
+  // 一次遍历建 farmerId → 收益合计，避免每个农户都全表扫一遍 farmer_income
+  const incomeByFarmer = {};
+  farmerIncome.rowsOf(d).forEach(function (r) {
+    const fid = Number(r.farmerId || 0);
+    if (!fid) return;
+    incomeByFarmer[fid] = (incomeByFarmer[fid] || 0) + Number(r.incomeFen || 0);
+  });
+  const incomeTotal = (d.farmers || []).reduce(function (sum, f) {
+    return sum + (incomeByFarmer[Number(f.farmerId)] || 0);
+  }, 0);
   const certified = d.farmers.filter(function (f) { return f.certStatus === 1; });
   const villages = {};
   certified.forEach(function (f) { villages[f.regionFull] = 1; });
   return {
-    incomeTotal: PLATFORM_BASE.incomeFen + completedIncome,
+    incomeTotal: PLATFORM_BASE.incomeFen + incomeTotal,
     farmerCount: PLATFORM_BASE.farmerCount + certified.length,
     villageCount: PLATFORM_BASE.villageCount + Object.keys(villages).length,
   };

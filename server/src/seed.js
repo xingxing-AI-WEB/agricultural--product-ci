@@ -424,8 +424,8 @@ const ADDRESSES = [
 
 const MESSAGES = [
   { msgId: 1, userId: 1, type: 'order', title: '商家已发货', content: '订单 20260928002 已由中通快递发出，运单号 ZT20260928002，请注意查收。', time: '2026-09-28 18:20', read: false },
-  { msgId: 2, userId: 1, type: 'fund', title: '农户收益已结算', content: '本期助农增收 ¥1,286.30 已按 T+1 人工结算完成。', time: '2026-09-28 09:00', read: false },
-  { msgId: 3, userId: 1, type: 'cert', title: '农户认证通过', content: '「李大哥家庭农场」的助残农户认证已通过审核，感谢您的支持。', time: '2026-09-26 15:42', read: true },
+  { msgId: 2, userId: 1, type: 'fund', scope: 'merchant', title: '农户收益已结算', content: '本期助农增收 ¥1,286.30 已按 T+1 人工结算完成。', time: '2026-09-28 09:00', read: false },
+  { msgId: 3, userId: 1, type: 'cert', scope: 'merchant', title: '农户认证通过', content: '「李大哥家庭农场」的助残农户认证已通过审核，感谢您的支持。', time: '2026-09-26 15:42', read: true },
   { msgId: 4, userId: 1, type: 'order', title: '待付款提醒', content: '订单 20260929001 将在 15 分钟内自动取消，请尽快完成支付。', time: '2026-09-29 10:13', read: true },
 ];
 
@@ -473,6 +473,8 @@ const ROLES = [
       'dashboard:view', 'goods:goods:view', 'goods:goods:status', 'goods:goods:save',
       'goods:goods:onbehalf', 'order:order:view',
       'order:order:urge', 'order:fulfill:accept', 'order:fulfill:verify', 'fund:commission:view',
+      // 资金只读：结算单 / 支付台账 / 分账配置与快照。运营能看不能改（人工冲正、改配置仍归超管）。
+      'settlement:settlement:view', 'finance:ledger:view', 'fund:settlement:view',
       'fund:love:view',
       'farmer:farmer:view', 'farmer:farmer:save', 'charity:banner:view', 'charity:content:view',
       'charity:content:save', 'stats:stats:view', 'message:message:view',
@@ -480,7 +482,7 @@ const ROLES = [
       'content:exposure:view', 'content:exposure:edit', 'lead:view', 'lead:follow',
       'content:shoot:view', 'content:shoot:edit',
       'farmer:story:edit', 'fund:donation:view',
-      'fund:duration:view', 'fund:duration:edit',
+      'fund:duration:view', 'fund:duration:edit', 'fund:duration:grant',
       'content:cert:view', 'content:cert:edit',
     ],
   },
@@ -777,32 +779,32 @@ function buildSeed() {
     {
       id: 1, logId: 1, adminId: 1, adminName: '超级管理员', module: '履约管理', action: '自提核销',
       targetId: orders[3] ? orders[3].orderNo : '', targetDesc: '自提核销（自提码 4321）',
-      beforeJson: '{"status":2}', afterJson: '{"status":3}', ip: '10.10.1.21', location: '湖南·湘西',
+      beforeJson: '{"status":2}', afterJson: '{"status":3}', ip: '10.10.1.21', location: '内网',
       createTime: agoText(2 * DAY), target: '自提核销（自提码 4321）', detail: '自提核销', time: ago(2 * DAY),
       timeText: agoText(2 * DAY),
     },
     {
       id: 2, logId: 2, adminId: 2, adminName: '运营管理员', module: '商品管理', action: '下架',
       targetId: '6', targetDesc: '野生黑木耳 250g', beforeJson: '{"status":1}', afterJson: '{"status":0}',
-      ip: '10.10.1.35', location: '湖南·长沙', createTime: agoText(3 * DAY), target: '野生黑木耳 250g',
+      ip: '10.10.1.35', location: '内网', createTime: agoText(3 * DAY), target: '野生黑木耳 250g',
       detail: '下架', time: ago(3 * DAY), timeText: agoText(3 * DAY),
     },
     {
       id: 3, logId: 3, adminId: 1, adminName: '超级管理员', module: '农户管理', action: '审核通过',
       targetId: '1', targetDesc: '李大哥家庭农场', beforeJson: '{"certStatus":0}', afterJson: '{"certStatus":1}',
-      ip: '10.10.1.21', location: '湖南·湘西', createTime: agoText(10 * DAY), target: '李大哥家庭农场',
+      ip: '10.10.1.21', location: '内网', createTime: agoText(10 * DAY), target: '李大哥家庭农场',
       detail: '审核通过', time: ago(10 * DAY), timeText: agoText(10 * DAY),
     },
     {
       id: 4, logId: 4, adminId: 2, adminName: '运营管理员', module: '助残专区', action: '发布内容',
       targetId: '1', targetDesc: '张大姐的竹编人生', beforeJson: '{"status":0}', afterJson: '{"status":1}',
-      ip: '10.10.1.35', location: '湖南·长沙', createTime: agoText(14 * DAY), target: '张大姐的竹编人生',
+      ip: '10.10.1.35', location: '内网', createTime: agoText(14 * DAY), target: '张大姐的竹编人生',
       detail: '发布内容', time: ago(14 * DAY), timeText: agoText(14 * DAY),
     },
     {
       id: 5, logId: 5, adminId: 1, adminName: '超级管理员', module: '结算管理', action: '标记已结算',
       targetId: settlements[0] ? settlements[0].settlementNo : '', targetDesc: '李大哥家庭农场 结算单',
-      beforeJson: '{"status":2}', afterJson: '{"status":3}', ip: '10.10.1.21', location: '湖南·湘西',
+      beforeJson: '{"status":2}', afterJson: '{"status":3}', ip: '10.10.1.21', location: '内网',
       createTime: agoText(1 * DAY), target: '李大哥家庭农场 结算单', detail: '标记已结算', time: ago(1 * DAY),
       timeText: agoText(1 * DAY),
     },
@@ -813,13 +815,13 @@ function buildSeed() {
     {
       id: 1, logId: 1, farmerId: 6, farmerName: '孙叔山货坊', adminId: 3, adminName: '农户审核员',
       materialType: 'id_card', materialName: '身份证正面.jpg', action: 'view', purpose: '农户认证审核',
-      ip: '10.10.2.11', location: '湖南·长沙', createTime: agoText(2 * DAY - 3600000),
+      ip: '10.10.2.11', location: '内网', createTime: agoText(2 * DAY - 3600000),
       time: ago(2 * DAY - 3600000), timeText: agoText(2 * DAY - 3600000),
     },
     {
       id: 2, logId: 2, farmerId: 6, farmerName: '孙叔山货坊', adminId: 3, adminName: '农户审核员',
       materialType: 'disability_card', materialName: '残疾人证.jpg', action: 'view', purpose: '农户认证审核',
-      ip: '10.10.2.11', location: '湖南·长沙', createTime: agoText(2 * DAY - 3620000),
+      ip: '10.10.2.11', location: '内网', createTime: agoText(2 * DAY - 3620000),
       time: ago(2 * DAY - 3620000), timeText: agoText(2 * DAY - 3620000),
     },
   ];

@@ -313,3 +313,52 @@
 .pb-bar {
   height: calc(env(safe-area-inset-bottom) + 140rpx);
 }
+
+/* ---------- 公益时长卡（2026-11-12）：购物自动发放，点整卡看明细 ---------- */
+.lv-duration {
+  background: #F2F6F1;
+  border-color: rgba(47, 92, 70, 0.28);
+}
+.lv-duration::before {
+  background: #4A7A60;
+}
+.lv-duration-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 6rpx;
+}
+.lv-duration-t {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #2F5C46;
+  letter-spacing: 2rpx;
+}
+.lv-duration-more {
+  font-size: 20rpx;
+  color: #6E8B7A;
+}
+.lv-duration-n {
+  display: flex;
+  align-items: baseline;
+  gap: 10rpx;
+  margin-top: 8rpx;
+  padding-left: 6rpx;
+}
+.lv-duration-v {
+  font-size: 64rpx;
+  font-weight: 700;
+  color: #2F5C46;
+  line-height: 1.1;
+}
+.lv-duration-u {
+  font-size: 23rpx;
+  color: #4A7A60;
+}
+.lv-duration-sub {
+  margin-top: 6rpx;
+  padding-left: 6rpx;
+  font-size: 20rpx;
+  color: #7A8C7F;
+  line-height: 1.6;
+}

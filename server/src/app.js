@@ -28,22 +28,54 @@ const logger = require('./logger');
 const { ok, fail, readBody, readRawBody, parseQuery, corsHeaders } = require('./http');
 const requestGate = require('./requestGate');
 const fundLock = require('./fundLock');
+const requestMeta = require('./requestMeta');
 
 /**
  * 资金写操作路径：这些 POST 在 readScope 之前拿全局资金锁。
  * 读接口不加锁；GET 永远不写资金。
  */
-const FUND_LOCK_RE = /^\/api\/(?:mp\/(?:order|payment|love|distribute|fulfill|exposure|merchant\/refund)|admin\/(?:finance|settlement|settlement-config|love|payment|order))\//;
+const FUND_LOCK_RE = /^\/api\/(?:mp\/(?:order|payment|love|distribute|fulfill|exposure|merchant\/refund)|admin\/(?:finance|settlement|settlement-config|love|payment|order|duration))\//;
 
 /** raw 二进制请求体的路由（路径 → 体积上限）：视频上传不走 JSON，base64 太浪费 */
 const RAW_BODY_ROUTES = {
   'POST /api/admin/upload/video': 256 * 1024 * 1024,
   'POST /api/admin/upload/goods-video': 256 * 1024 * 1024,
   'POST /api/admin/story-videos/upload': 256 * 1024 * 1024,
+  'POST /api/mp/upload/goods-video': 256 * 1024 * 1024,
   'POST /api/mp/payment/wechat/notify': 256 * 1024,
   'POST /api/mp/payment/wechat/refund-notify': 256 * 1024,
   'POST /api/mp/logistics/kuaidi100/callback': 256 * 1024,
 };
+
+/**
+ * 审计日志的真实来源信息回填。
+ *
+ * 业务代码（农户/商品/结算等）只负责写“发生了什么”，不应该知道 HTTP 细节；
+ * 请求结束时由这里统一把本次新增日志的 IP / 地点补成真实值。
+ * 这样既不用改几十处 writeOperationLog 调用，也不会再出现写死的长沙地址。
+ */
+function maxLogId(list) {
+  return (list || []).reduce(function (max, row) {
+    return Math.max(max, Number(row && row.id) || 0);
+  }, 0);
+}
+
+function stampRequestLogs(d, req, auditFrom, materialFrom) {
+  if (!d) return;
+  const ip = requestMeta.clientIp(req);
+  const location = requestMeta.locationOf(req, ip);
+  const stamp = function (row) {
+    if (!row) return;
+    row.ip = ip;
+    row.location = location;
+  };
+  (d.auditLogs || []).forEach(function (row) {
+    if (Number(row.id) > auditFrom) stamp(row);
+  });
+  (d.materialLogs || []).forEach(function (row) {
+    if (Number(row.id) > materialFrom) stamp(row);
+  });
+}
 
 const routes = Object.assign(
   {},
@@ -203,6 +235,9 @@ function handleRequest(req, res) {
 
           return Promise.resolve()
             .then(function () {
+              // 记下请求开始时的日志水位，结束后只回填本次新增的日志
+              ctx.__auditFrom = maxLogId(ctx.d.auditLogs);
+              ctx.__materialFrom = maxLogId(ctx.d.materialLogs);
               // 认证与权限：服务端二次校验，前端隐藏按钮不等于安全
               if (route.auth === 'mp') {
                 ctx.user = auth.currentUser(req.headers);
@@ -225,7 +260,8 @@ function handleRequest(req, res) {
                     key, '缺少权限：' + route.perm, {}, {});
                   if (log) {
                     log.alert = true;
-                    log.ip = req.socket.remoteAddress || '';
+                    log.ip = requestMeta.clientIp(req);
+                    log.location = requestMeta.locationOf(req, log.ip);
                   }
                   return sc.commit().then(function () {
                     fail(res, 40302, '无权限访问该资源', 403);
@@ -234,6 +270,11 @@ function handleRequest(req, res) {
                 }
               }
               return route.handle(ctx);
+            })
+            .then(function (data) {
+              // 业务处理完、提交前回填审计来源（含处理中新增的操作/材料日志）
+              stampRequestLogs(ctx.d, req, ctx.__auditFrom, ctx.__materialFrom);
+              return data;
             })
             .then(function (data) {
               if (data === null || res.writableEnded) return null;
@@ -291,6 +332,8 @@ store.init().then(function () {
   });
 }).then(function (repair) {
   sweep.start();
+  // 第一层防漏单：每 5 分钟主动向微信查单，补偿丢失的支付回调
+  require('./paymentWatch').start();
   require('./videoProcessor').start();
   // 商品视频转码队列（720×720 + 自动封面），与故事视频队列相互独立
   require('./goodsVideoProcessor').start();

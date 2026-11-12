@@ -132,6 +132,14 @@ module.exports = {
   uploadImage: function (data) {
     return http.post('/api/mp/upload/image', data);
   },
+  /** 商家版商品视频上传（multipart 直传，避免大视频 base64/JSON 膨胀） */
+  uploadMerchantGoodsVideo: function (filePath, name) {
+    return http.uploadFile(
+      '/api/mp/upload/goods-video?name=' + encodeURIComponent(name || 'goods.mp4'),
+      filePath,
+      { name: name || 'goods.mp4' }
+    );
+  },
 
   /* ---------------- 地址 ---------------- */
   getAddressList: function () {
@@ -217,6 +225,12 @@ module.exports = {
   },
   saveMerchantGoods: function (data) {
     return http.post('/api/mp/merchant/goods/save', data);
+  },
+  getMerchantGoodsMediaStatus: function (ids) {
+    return http.get('/api/mp/merchant/goods/media-status', { ids: (ids || []).join(',') });
+  },
+  removeMerchantGoodsVideo: function (mediaId) {
+    return http.post('/api/mp/merchant/goods/media-remove', { mediaId: mediaId }, { silent: true });
   },
   setMerchantGoodsStatus: function (goodsId, status) {
     return http.post('/api/mp/merchant/goods/status', { goodsId: goodsId, status: status });
@@ -355,16 +369,15 @@ module.exports = {
     return http.get('/api/mp/love/projects/detail', { projectId: projectId }, { silent: true });
   },
   /**
-   * 申请兑换公益时长（F 批次）
-   * @param {{amount:number}} data amount 为爱心值个数，**须命中档位**（summary.durationTiers）
+   * 历史爱心值兑换公益时长入口（2026-11-12 起停用）。
    *
-   * 申请只挂单不扣钱，人工审核通过时才扣（拒绝不扣）；
-   * 校验（开关 40085 / 档位 40086 / 余额 40072）全在服务端。
+   * 现改为购物确认收货自动发放 + 运营端发放；本接口只为老版本小程序保留，
+   * 调用会固定返回 40085（提示改为购物自动发放），不要在新页面里使用。
    */
   applyDuration: function (data) {
     return http.post('/api/mp/love/duration/apply', data);
   },
-  /** 我的公益时长申请记录 */
+  /** 我的公益时长明细（含余额与折算口径） */
   getMyDurations: function (params) {
     return http.get('/api/mp/love/durations', params);
   },

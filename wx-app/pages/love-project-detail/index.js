@@ -67,6 +67,32 @@ Page({
     this.load();
   },
 
+  /**
+   * 不满足捐赠条件时，按钮仍然保留（以前直接隐藏，用户只能看到内容，
+   * 不知道是不能捐还是页面坏了）。点一下给出具体原因和下一步。
+   */
+  onDisabledTap: function () {
+    if (this.data.submitting) return;
+    const tip = this.data.tip || '当前暂不可捐赠';
+    const canTopUp = /可兑换爱心值不足/.test(tip);
+    wx.showModal({
+      title: '暂不可捐赠',
+      content: tip + (canTopUp ? '。可以先去「爱心值」页签到攒积分。' : ''),
+      showCancel: canTopUp,
+      cancelText: '知道了',
+      confirmText: canTopUp ? '去爱心值' : '知道了',
+      success: function (res) {
+        if (canTopUp && res.confirm) {
+          wx.navigateTo({ url: '/pages/love/index' });
+        }
+      },
+    });
+  },
+
+  onMyLove: function () {
+    wx.navigateTo({ url: '/pages/love/index' });
+  },
+
   onAllProjects: function () {
     wx.navigateTo({ url: '/pages/love-project-list/index' });
   },
@@ -91,7 +117,12 @@ Page({
   onSubmit: function () {
     const self = this;
     const amount = Number(this.data.amount || 0);
-    if (this.data.submitting || !this.data.canDonate) return;
+    // 按钮始终存在：不满足条件时点击走「说明原因」而不是静默无反应
+    if (!this.data.canDonate) {
+      this.onDisabledTap();
+      return;
+    }
+    if (this.data.submitting) return;
     if (!Number.isInteger(amount) || amount < this.data.minLove) {
       wx.showToast({ title: '至少捐 ' + this.data.minLove + ' 个爱心值', icon: 'none' });
       return;
@@ -104,9 +135,13 @@ Page({
     api.donateLove({ amount: amount, targetProjectId: this.data.projectId })
       .then(function (res) {
         track.track('love_project_donate', { projectId: self.data.projectId, amount: amount }, 'love');
+        const cert = (res && res.cert) || null;
         wx.showModal({
           title: '捐赠成功',
-          content: '已向「' + self.data.project.title + '」捐出 ' + amount + ' 个爱心值。',
+          content: '已向「' + self.data.project.title + '」捐出 ' + amount + ' 个爱心值。' +
+            (cert
+              ? '\n捐赠证书 ' + cert.certNo + ' 已自动发放，可在「我的证书」查看。'
+              : ''),
           showCancel: false,
           success: function () { self.load(); },
         });

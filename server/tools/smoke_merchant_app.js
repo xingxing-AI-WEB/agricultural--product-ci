@@ -1,8 +1,10 @@
 /** 小程序商家版闭环：工作台、订单详情、退款审核、结算摘要、店铺设置。 */
 
 const assert = require('assert');
+const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { spawnSync } = require('child_process');
 
 const PORT = 8806;
 const BASE = 'http://127.0.0.1:' + PORT;
@@ -20,6 +22,7 @@ process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
 
 const store = require('../src/store');
 const farmerProfile = require('../src/farmerProfile');
+const goodsMedia = require('../src/goodsMedia');
 
 let passed = 0;
 function ok(message) {
@@ -60,6 +63,45 @@ async function waitHealthy() {
   throw new Error('服务启动超时');
 }
 
+function toolAvailable(bin) {
+  try {
+    const out = spawnSync(bin, ['-version'], { stdio: 'ignore', windowsHide: true, timeout: 10000 });
+    return out.status === 0;
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
+ * 上传用例的视频素材。
+ *
+ * 有 ffmpeg/ffprobe 时必须传真视频：转码队列会真实探测并转码，伪造字节会被判 failed；
+ * 没有 ffprobe 的机器上传路由走「直接使用原视频」降级，随便一段字节也能到 ready。
+ * 返回 bytes=null 表示本机工具链齐全但生成失败，调用方跳过该组用例而不是误报失败。
+ */
+function makeTestVideo() {
+  const ffmpeg = process.env.XZ_FFMPEG || 'ffmpeg';
+  const ffprobe = process.env.XZ_FFPROBE || 'ffprobe';
+  const noTooling = !toolAvailable(ffprobe) || !toolAvailable(ffmpeg);
+  if (noTooling) return { bytes: Buffer.from('merchant-video-smoke'), real: false };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xz-merchant-video-'));
+  const file = path.join(dir, 'merchant-test.mp4');
+  // libx264 不在时退回 mpeg4，二者都是 mp4 容器里的合法视频流
+  const codecs = [
+    ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart'],
+    ['-c:v', 'mpeg4', '-q:v', '5'],
+  ];
+  for (let i = 0; i < codecs.length; i += 1) {
+    const out = spawnSync(ffmpeg, [
+      '-y', '-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=15:duration=1',
+    ].concat(codecs[i], [file]), { stdio: 'ignore', windowsHide: true, timeout: 60000 });
+    if (out.status === 0 && fs.existsSync(file)) {
+      return { bytes: fs.readFileSync(file), real: true };
+    }
+  }
+  return { bytes: null, real: true };
+}
+
 (async function run() {
   let server = null;
   try {
@@ -73,6 +115,8 @@ async function waitHealthy() {
       const shop = farmerProfile.createShopForFarmer(d, farmer);
       shop.status = 1;
       shop.ownerUserId = 1;
+      // 本用例验证门店自填配送参数，先解除种子模板绑定
+      shop.freightTemplateId = 0;
       d.orders = [];
       d.paymentTransactions = [];
       d.refundTransactions = [];
@@ -241,6 +285,190 @@ async function waitHealthy() {
     }), '新增 SKU 不能占用已有商品或其他新商品的编号');
     ok('我的小摊可分享货架正常，连续新增商品不会撞 SKU 唯一键');
 
+    /* ---------------- 商家版多媒体与加工食品开关 ---------------- */
+
+    const goodsOptions = await call('GET', '/api/mp/merchant/goods/options', undefined, token);
+    assert.strictEqual(goodsOptions.allowProcessedFood, false);
+    const blockedProcessed = await api('POST', '/api/mp/merchant/goods/save', {
+      name: '[SMOKE] 加工食品开关关闭时不可新增',
+      categoryKey: 'honey',
+      goodsType: 2,
+      priceFen: 1000,
+      stock: 1,
+      specs: ['默认'],
+      image: '/uploads/goods-a.jpg',
+      images: ['/uploads/goods-a.jpg'],
+    }, token);
+    assert.strictEqual(blockedProcessed.code, 40030);
+    assert.ok(String(blockedProcessed.message || '').indexOf('加工食品') > -1);
+    ok('运营端加工食品开关关闭时，商家端保存同样被服务端拦截');
+
+    // 打开开关后：商家首次上传资质落 pending 存档，重复保存商品不能刷出重复条目
+    await store.runInScope(function (d) {
+      if (!d.settlementConfigs) d.settlementConfigs = [];
+      d.settlementConfigs.push({
+        id: 999, level: 1, scopeId: '0', version: 999,
+        config: { allowProcessedFood: 1 },
+      });
+    });
+    const enabledOptions = await call('GET', '/api/mp/merchant/goods/options', undefined, token);
+    assert.strictEqual(enabledOptions.allowProcessedFood, true);
+    const processedPayload = {
+      name: '[SMOKE] 商家加工食品资质存档',
+      categoryKey: 'honey',
+      goodsType: 2,
+      priceFen: 2200,
+      stock: 3,
+      specs: ['默认'],
+      image: '/uploads/goods-honey.jpg',
+      images: ['/uploads/goods-honey.jpg'],
+      licenseType: 'food_business',
+      licenseUrl: '/uploads/qualification/honey-license.jpg',
+      qualificationNo: 'JY-SMOKE-0001',
+      licenseIssuer: '湘西州市场监管局',
+      qualificationValidTo: '2099-12-31',
+    };
+    // 有效期不能留空：空值会被当作「长期有效」，资质永久不过期
+    const missingValidTo = await api('POST', '/api/mp/merchant/goods/save', Object.assign({}, processedPayload, {
+      name: '[SMOKE] 商家资质缺有效期',
+      qualificationValidTo: '',
+    }), token);
+    assert.strictEqual(missingValidTo.code, 40030);
+    assert.ok(String(missingValidTo.message || '').indexOf('有效期') > -1);
+    ok('商家上传食品资质缺有效期 → 40030');
+    const createdQualGoods = await call('POST', '/api/mp/merchant/goods/save', processedPayload, token);
+    await call('POST', '/api/mp/merchant/goods/save', Object.assign({}, processedPayload, {
+      name: '[SMOKE] 商家加工食品资质存档（再次保存）',
+    }), token);
+    // 资质仍在 pending：编辑价格时必须能回显有效期，不能强迫商家重填
+    const pendingDetail = await call(
+      'GET', '/api/mp/merchant/goods/detail?goodsId=' + createdQualGoods.goodsId, undefined, token);
+    assert.strictEqual(pendingDetail.qualificationValidTo, '2099-12-31',
+      '待审核资质也要回显有效期');
+    const priceOnlySave = await call('POST', '/api/mp/merchant/goods/save', Object.assign({}, processedPayload, {
+      id: createdQualGoods.goodsId,
+      priceFen: 2300,
+      qualificationValidTo: pendingDetail.qualificationValidTo,
+    }), token);
+    assert.strictEqual(priceOnlySave.goodsId, createdQualGoods.goodsId, '待审核期间可以只改价格');
+    const qualScope = await store.readScope();
+    const qualRows = (qualScope.data.farmerQualifications || []).filter(function (row) {
+      return row.fileUrl === '/uploads/qualification/honey-license.jpg';
+    });
+    assert.strictEqual(qualRows.length, 1, '同一张资质图重复保存商品只能保留一条存档');
+    assert.strictEqual(qualRows[0].status, 'pending', '商家新上传资质初始应为待审核');
+    assert.ok(qualRows[0].qualificationId > 0);
+    ok('商家上传食品资质落档为待审核，重复保存不产生重复存档');
+
+    const testVideo = makeTestVideo();
+    if (!testVideo.bytes) {
+      console.log('  [SKIP] 本机 ffmpeg/ffprobe 可用但无法生成测试视频，跳过视频上传与多媒体用例');
+    } else {
+      const form = new FormData();
+      form.append('file', new Blob([testVideo.bytes], { type: 'video/mp4' }), 'merchant-test.mp4');
+      const uploadRes = await fetch(BASE + '/api/mp/upload/goods-video?name=merchant-test.mp4', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token },
+        body: form,
+      });
+      const uploadJson = await uploadRes.json();
+      assert.strictEqual(uploadJson.code, 0, '商家上传视频应成功：' + uploadJson.message);
+      const videoMediaId = Number(uploadJson.data.id);
+      assert.ok(videoMediaId > 0);
+      let videoStatus = uploadJson.data.status;
+      const videoDeadline = Date.now() + 8000;
+      while (videoStatus !== 'ready' && videoStatus !== 'failed' && Date.now() < videoDeadline) {
+        await new Promise(function (resolve) { setTimeout(resolve, 300); });
+        const rows = await call('GET', '/api/mp/merchant/goods/media-status?ids=' + videoMediaId, undefined, token);
+        assert.strictEqual(rows[0].missing, undefined);
+        videoStatus = rows[0].status;
+      }
+      assert.strictEqual(
+        videoStatus,
+        'ready',
+        testVideo.real ? '真实视频应转码成功' : '缺少 ffprobe 时应降级为直接使用原视频'
+      );
+      ok('商家可上传商品视频并轮询到转码完成');
+
+      const multimedia = await call('POST', '/api/mp/merchant/goods/save', {
+        name: '[SMOKE] 商家多媒体商品',
+        categoryKey: fixture.categoryKey,
+        goodsType: 1,
+        priceFen: 1300,
+        stock: 5,
+        specs: ['默认'],
+        image: '/uploads/goods-a.jpg',
+        images: ['/uploads/goods-a.jpg', '/uploads/goods-b.jpg'],
+        videoMediaId: videoMediaId,
+      }, token);
+      assert.strictEqual(multimedia.goodsId > 0, true);
+      const multimediaDetail = await call(
+        'GET', '/api/mp/merchant/goods/detail?goodsId=' + multimedia.goodsId, undefined, token
+      );
+      assert.deepStrictEqual(multimediaDetail.images, ['/uploads/goods-a.jpg', '/uploads/goods-b.jpg']);
+      assert.strictEqual(multimediaDetail.mainImage, '/uploads/goods-a.jpg');
+      assert.ok(multimediaDetail.videoUrl, '视频应回写到商品');
+      const videoMedia = (multimediaDetail.media || []).filter(function (m) { return m.type === 'video'; })[0];
+      assert.ok(videoMedia && videoMedia.status === 'ready');
+      ok('商品保存后图片顺序、封面与视频媒体行保持一致');
+
+      // 换视频：videoRemoved 清旧行时必须保留本次 videoMediaId 挂载的新视频
+      const staleVideoId = await store.runInScope(function (d) {
+        const row = goodsMedia.createRow(d, {
+          goodsId: multimedia.goodsId,
+          mediaType: 'video',
+          roleType: 'product_video',
+          url: '/uploads/goods-videos/stale.mp4',
+          posterUrl: '',
+          status: 'ready',
+        });
+        return row.id;
+      });
+      await call('POST', '/api/mp/merchant/goods/save', {
+        id: multimedia.goodsId,
+        name: '[SMOKE] 商家多媒体商品',
+        categoryKey: fixture.categoryKey,
+        goodsType: 1,
+        priceFen: 1300,
+        stock: 5,
+        specs: ['默认'],
+        image: '/uploads/goods-a.jpg',
+        images: ['/uploads/goods-a.jpg', '/uploads/goods-b.jpg'],
+        videoMediaId: videoMediaId,
+        videoRemoved: true,
+      }, token);
+      const replaced = await call(
+        'GET', '/api/mp/merchant/goods/detail?goodsId=' + multimedia.goodsId, undefined, token
+      );
+      const replacedVideos = (replaced.media || []).filter(function (m) { return m.type === 'video'; });
+      assert.strictEqual(replacedVideos.length, 1, '换视频后只应保留新视频');
+      assert.strictEqual(Number(replacedVideos[0].id), videoMediaId);
+      assert.ok(replacedVideos.every(function (m) { return Number(m.id) !== staleVideoId; }));
+      ok('换视频时 videoRemoved 清理旧行，但不误删本次挂载的新视频');
+
+      await call('POST', '/api/mp/merchant/goods/save', {
+        id: multimedia.goodsId,
+        name: '[SMOKE] 商家多媒体商品',
+        categoryKey: fixture.categoryKey,
+        goodsType: 1,
+        priceFen: 1300,
+        stock: 5,
+        specs: ['默认'],
+        image: '/uploads/goods-a.jpg',
+        images: ['/uploads/goods-a.jpg', '/uploads/goods-b.jpg'],
+        videoUrl: '',
+        videoPoster: '',
+        videoMediaId: 0,
+        videoRemoved: true,
+      }, token);
+      const cleared = await call(
+        'GET', '/api/mp/merchant/goods/detail?goodsId=' + multimedia.goodsId, undefined, token
+      );
+      assert.strictEqual(cleared.videoUrl, '');
+      assert.strictEqual((cleared.media || []).filter(function (m) { return m.type === 'video'; }).length, 0);
+      ok('商家删除商品视频后媒体行同步清理，买家端不再展示');
+    }
+
     const merchantVideos = await call('GET', '/api/mp/merchant/videos', undefined, token);
     assert.strictEqual(merchantVideos.readOnly, true);
     assert.strictEqual(merchantVideos.list.length, 1);
@@ -266,7 +494,7 @@ async function waitHealthy() {
     }, adminToken);
     assert.strictEqual(forced.status, 2);
     assert.strictEqual(forced.offlineReason, '商品主图与实物不一致');
-    const goodsMessages = await call('GET', '/api/mp/message/list?type=goods&pageNum=1&pageSize=20', undefined, token);
+    const goodsMessages = await call('GET', '/api/mp/message/list?scope=merchant&type=goods&pageNum=1&pageSize=20', undefined, token);
     assert.ok(goodsMessages.list.some(function (message) {
       return message.goodsId === fixture.goodsId &&
         message.content.indexOf('整改建议') > -1;
@@ -343,6 +571,46 @@ async function waitHealthy() {
     const shopRead = await call('GET', '/api/mp/merchant/shop', undefined, token);
     assert.strictEqual(shopRead.businessHours, '07:30-20:30');
     ok('商家可维护店铺基础设置，认证与费率字段不可改');
+
+    const savedDelivery = await call('POST', '/api/mp/merchant/shop/save', {
+      deliveryFeeFen: 500,
+      freeDeliveryFen: 5000,
+      minOrderFen: 2000,
+    }, token);
+    assert.strictEqual(savedDelivery.deliveryFeeFen, 500);
+    assert.strictEqual(savedDelivery.freeDeliveryFen, 5000);
+    assert.strictEqual(savedDelivery.minOrderFen, 2000);
+    const shopDeliveryRead = await call('GET', '/api/mp/merchant/shop', undefined, token);
+    assert.strictEqual(shopDeliveryRead.deliveryFeeFen, 500);
+    assert.strictEqual(shopDeliveryRead.freeDeliveryFen, 5000);
+    assert.strictEqual(shopDeliveryRead.minOrderFen, 2000);
+    assert.strictEqual(shopDeliveryRead.fromTemplate, false);
+    ok('商家可在小程序设置快递费 / 包邮门槛 / 起送额，回读一致');
+
+    // 绑定模板后：回显模板生效值，且不允许商家改三项配送参数
+    await store.runInScope(function (d) {
+      const shop = d.shops.filter(function (row) {
+        return Number(row.shopId) === Number(fixture.shopId);
+      })[0];
+      shop.freightTemplateId = 1;
+    });
+    const shopTemplateRead = await call('GET', '/api/mp/merchant/shop', undefined, token);
+    assert.strictEqual(shopTemplateRead.fromTemplate, true);
+    assert.ok(shopTemplateRead.templateName, '应返回模板名称');
+    // 读后原样写回必须幂等：GET 返回的是模板生效值，不是门店旧字段
+    const roundTrip = await call('POST', '/api/mp/merchant/shop/save', {
+      deliveryFeeFen: shopTemplateRead.deliveryFeeFen,
+      freeDeliveryFen: shopTemplateRead.freeDeliveryFen,
+      minOrderFen: shopTemplateRead.minOrderFen,
+    }, token);
+    assert.strictEqual(roundTrip.deliveryFeeFen, shopTemplateRead.deliveryFeeFen,
+      '模板生效值读后写回应被接受');
+    const lockedFee = await api('POST', '/api/mp/merchant/shop/save', {
+      deliveryFeeFen: 600,
+    }, token);
+    assert.strictEqual(lockedFee.code, 40030, '模板接管后商家不能直接改快递费');
+    assert.ok(String(lockedFee.message).indexOf('运费模板') > -1, '拦截文案应说明模板控制');
+    ok('平台模板接管时：小程序回显生效值，商家改配送参数被 40030 拦截');
 
     console.log('========================================================');
     console.log('全部通过 ✅  共 ' + passed + ' 项断言');

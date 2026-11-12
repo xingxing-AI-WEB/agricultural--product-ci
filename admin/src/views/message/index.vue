@@ -23,8 +23,13 @@ const TYPE_META: Record<string, { text: string; type: 'success' | 'warning' | 'd
   order: { text: '订单', type: 'success', tone: 'g' },
   fund: { text: '资金', type: 'danger', tone: 'r' },
   goods: { text: '商品', type: 'warning', tone: 'o' },
-  lead: { text: '线索', type: 'info', tone: 'n' },
-  content: { text: '内容', type: 'info', tone: 'n' },
+  lead: { text: '招商线索', type: 'info', tone: 'n' },
+  content: { text: '内容加热', type: 'info', tone: 'n' },
+}
+
+/** 历史消息可能带旧类型 / 空类型，兜底成「系统」而不是空白标签 */
+function typeMeta(type: string): { text: string; type: 'success' | 'warning' | 'danger' | 'info'; tone: string } {
+  return TYPE_META[type] ?? { text: '系统', type: 'info', tone: 'n' }
 }
 
 async function load(): Promise<void> {
@@ -68,6 +73,11 @@ onMounted(load)
         <el-button @click="markAll">全部已读</el-button>
       </div>
 
+      <div class="msg-hint">
+        线索：小程序「供货入驻」表单提交的招商线索（原线索池已下线，联系方式见消息正文）；
+        内容加热：视频加热订单等运营提醒。
+      </div>
+
       <div v-loading="loading" class="msg-list">
         <el-empty v-if="!loading && !list.length" description="暂无消息" />
         <div
@@ -77,10 +87,10 @@ onMounted(load)
           :class="{ unread: !m.readFlag }"
           @click="markRead(m)"
         >
-          <span class="dot" :class="TYPE_META[m.type]?.tone" />
+          <span class="dot" :class="typeMeta(m.type).tone" />
           <div class="body">
             <div class="row">
-              <el-tag size="small" :type="TYPE_META[m.type]?.type">{{ TYPE_META[m.type]?.text }}</el-tag>
+              <el-tag size="small" :type="typeMeta(m.type).type">{{ typeMeta(m.type).text }}</el-tag>
               <span class="tt">{{ m.title }}</span>
               <el-tag v-if="!m.readFlag" size="small" type="danger" effect="plain">未读</el-tag>
             </div>
@@ -102,6 +112,16 @@ onMounted(load)
 </template>
 
 <style scoped lang="scss">
+.msg-hint {
+  margin: 0 16px 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #f7f4ea;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
 .msg-list {
   min-height: 160px;
   padding: 8px 16px 16px;

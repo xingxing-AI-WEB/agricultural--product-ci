@@ -10,7 +10,7 @@ function notifyCert(d, userId, farmerId, status, content) {
     d, userId, notify.TYPE.CERT,
     status === 1 ? '农户认证已通过' : '农户认证被驳回',
     content,
-    { noticeKey: 'cert:' + Number(farmerId || 0) + ':' + Number(status || 0) }
+    { noticeKey: 'cert:' + Number(farmerId || 0) + ':' + Number(status || 0), scope: 'merchant' }
   );
 }
 const farmerProfile = require('../../farmerProfile');

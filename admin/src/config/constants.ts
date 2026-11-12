@@ -323,14 +323,22 @@ export const LEDGER_DIRECTION: Record<number, { text: string; tone: Tone }> = {
   [-1]: { text: '钱减少', tone: 'o' },
 }
 
-/** 消息类型（仅 3 类，主文档 Q14） */
+/**
+ * 消息类型
+ *
+ * 运营端消息中心按业务来源分 6 类：
+ * - cert/order/fund/goods：认证、订单、资金、商品；
+ * - lead：小程序「供货入驻」表单提交的招商线索（原线索池页面已下线，
+ *   联系方式直接写在消息正文，点开不跳转死链接）；
+ * - content：视频加热订单等内容运营提醒。
+ */
 export const MESSAGE_TYPES = [
   { key: 'cert', name: '认证' },
   { key: 'order', name: '订单' },
   { key: 'fund', name: '资金' },
   { key: 'goods', name: '商品' },
-  { key: 'lead', name: '线索' },
-  { key: 'content', name: '内容' },
+  { key: 'lead', name: '招商线索' },
+  { key: 'content', name: '内容加热' },
 ]
 
 /** 退款原因（与用户端一致） */
@@ -393,6 +401,8 @@ export const PERM = {
   FUND_LOVE_VIEW: 'fund:love:view',
   /** 处理换零钱（打款/拒绝）：与 view 分离——把爱心值负债变成现金流出，只给超管 */
   FUND_LOVE_EXCHANGE: 'fund:love:exchange',
+  /** 手动发放爱心值（仅超管，测试造数 / 客服补偿） */
+  FUND_LOVE_GRANT: 'fund:love:grant',
   /* ---------------- v0.4 D7 门店管理 ---------------- */
   SHOP_VIEW: 'shop:shop:view',
   SHOP_SAVE: 'shop:shop:save',
@@ -413,9 +423,12 @@ export const PERM = {
   CONTENT_CERT_EDIT: 'content:cert:edit',
   /* ---------------- F 批次：爱心捐赠台账 ---------------- */
   FUND_DONATION_VIEW: 'fund:donation:view',
-  /* ---------------- F 批次：公益时长审核 ---------------- */
+  /* ---------------- 公益时长台账（2026-11-12：购物自动发放 + 运营发放） ---------------- */
   FUND_DURATION_VIEW: 'fund:duration:view',
+  /** 审核历史爱心值兑换单（存量待审核单专用） */
   FUND_DURATION_EDIT: 'fund:duration:edit',
+  /** 运营端直接发放公益时长 */
+  FUND_DURATION_GRANT: 'fund:duration:grant',
   /* ---------------- v0.4 D6/D7 资金台账 ---------------- */
   LEDGER_VIEW: 'finance:ledger:view',
   LEDGER_EXPORT: 'finance:ledger:export',
@@ -535,8 +548,10 @@ export const PERMISSION_TREE: PermNode[] = [
           { label: '查看账户与流水', code: PERM.FUND_LOVE_VIEW },
           { label: '处理换零钱（打款/拒绝）', code: PERM.FUND_LOVE_EXCHANGE },
           { label: '查看捐赠台账', code: PERM.FUND_DONATION_VIEW },
-          { label: '查看公益时长申请', code: PERM.FUND_DURATION_VIEW },
-          { label: '审核公益时长（发放/拒绝）', code: PERM.FUND_DURATION_EDIT },
+          { label: '查看公益时长台账', code: PERM.FUND_DURATION_VIEW },
+          { label: '审核历史兑换单（发放/拒绝）', code: PERM.FUND_DURATION_EDIT },
+          { label: '发放公益时长', code: PERM.FUND_DURATION_GRANT },
+          { label: '发放爱心值（仅超管）', code: PERM.FUND_LOVE_GRANT },
         ],
       },
     ],
@@ -642,6 +657,9 @@ export const OPERATOR_PERMISSIONS: string[] = [
   /* v0.4 D6/D7 资金台账：演示用，授予查看 + 导出（人工冲正仅 SUPER_ADMIN） */
   PERM.LEDGER_VIEW,
   PERM.LEDGER_EXPORT,
+  /* 结算单 / 分账配置与快照：只读。确认结算、改配置、人工冲正仍仅 SUPER_ADMIN */
+  PERM.SETTLEMENT_VIEW,
+  PERM.FUND_SETTLEMENT_VIEW,
   /* E/F 批次 内容与荣誉：曝光位 / 线索池 / 拍摄任务（与 server seed OPERATOR 同步） */
   PERM.CONTENT_EXPOSURE_VIEW,
   PERM.CONTENT_EXPOSURE_EDIT,
@@ -653,6 +671,7 @@ export const OPERATOR_PERMISSIONS: string[] = [
   PERM.FUND_DONATION_VIEW,
   PERM.FUND_DURATION_VIEW,
   PERM.FUND_DURATION_EDIT,
+  PERM.FUND_DURATION_GRANT,
   PERM.CONTENT_CERT_VIEW,
   PERM.CONTENT_CERT_EDIT,
 ]
@@ -680,6 +699,7 @@ export const LOVE_TX_TYPE: Record<string, string> = {
   refund_reverse: '退款回收',
   donate: '爱心捐赠',
   duration: '公益时长',
+  admin_grant: '运营发放',
 }
 
 /** 配置层级 */

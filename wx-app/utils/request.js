@@ -135,9 +135,74 @@ function post(url, data, options) {
   return request(Object.assign({ url: url, method: 'POST', data: data }, options || {}));
 }
 
+/**
+ * 文件上传（微信 multipart，适合几十 MB 的商品视频）。
+ *
+ * 不能走 request()：视频 base64 进 JSON 会膨胀 1/3，而且 wx.request 对大体积请求体不友好。
+ * server 端对应路由按 multipart 单文件解析，字段名固定为 file，文件名等参数放 query。
+ */
+function uploadFile(url, filePath, options) {
+  const opt = options || {};
+  if (config.mock.enable) {
+    const mock = require('../mock/index');
+    // 与真实分支保持同一契约：只有 code===0 才 resolve(data)，否则按失败抛出
+    return mock
+      .handle({
+        url: url,
+        method: 'POST',
+        data: { filePath: filePath, name: opt.name || 'goods.mp4' },
+        header: {},
+      }, opt)
+      .then(function (res) {
+        if (res && res.code === 0) return res.data;
+        const err = {
+          code: (res && res.code) || -1,
+          message: (res && res.message) || '上传失败，请稍后重试',
+        };
+        if (!opt.silent) wx.showToast({ title: err.message, icon: 'none', duration: 2000 });
+        throw err;
+      });
+  }
+  const token = getToken();
+  return new Promise(function (resolve, reject) {
+    wx.uploadFile({
+      url: config.baseUrl + url,
+      filePath: filePath,
+      name: 'file',
+      header: token ? { Authorization: 'Bearer ' + token } : {},
+      timeout: opt.timeout || 10 * 60 * 1000,
+      success: function (res) {
+        let body = null;
+        try {
+          body = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+        } catch (e) {
+          body = null;
+        }
+        if (res.statusCode >= 200 && res.statusCode < 300 && body && body.code === 0) {
+          resolve(body.data);
+          return;
+        }
+        const err = {
+          code: body && body.code ? body.code : res.statusCode || -1,
+          message: (body && body.message) || '上传失败，请稍后重试',
+        };
+        if (!opt.silent) wx.showToast({ title: err.message, icon: 'none', duration: 2000 });
+        reject(err);
+      },
+      fail: function (err) {
+        const e = { code: -1, message: networkMessage(err), errMsg: err && err.errMsg };
+        if (!opt.silent) wx.showToast({ title: e.message, icon: 'none', duration: 2000 });
+        reject(e);
+      },
+    });
+  });
+}
+
 module.exports = request;
 module.exports.request = request;
 module.exports.get = get;
 module.exports.post = post;
+module.exports.uploadFile = uploadFile;
+module.exports.getToken = getToken;
 module.exports.setReloginHandler = setReloginHandler;
 module.exports.getToken = getToken;

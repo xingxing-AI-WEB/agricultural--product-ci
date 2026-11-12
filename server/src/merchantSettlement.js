@@ -60,6 +60,28 @@ function orderOf(d, orderNo) {
   })[0] || null;
 }
 
+/**
+ * 「既退款又结算」的第二道闸：除订单状态外，再直接检查退款申请与退款流水。
+ *
+ * 订单状态是聚合结果，历史数据/人工改状态都可能与 refundTransactions 不一致；
+ * 打款是资金动作，必须以退款流水本身为准：
+ *   待审核(0) / 审核通过(1) / 已退款(3) / 渠道退款中(4) → 一律拦截确认、打款、结清。
+ */
+function blockingRefundOf(d, order) {
+  if (!order) return null;
+  const row = (d.refundTransactions || []).filter(function (r) {
+    if (String(r.orderNo) !== String(order.orderNo)) return false;
+    const s = typeof r.status === 'number' ? r.status : String(r.status || '');
+    return s === 0 || s === 1 || s === 3 || s === 4 ||
+      s === 'pending_audit' || s === 'approved' || s === 'refunded' || s === 'channel_pending';
+  })[0];
+  if (row) return row;
+  if (order.refund && [0, 1, 3, 4].indexOf(Number(order.refund.status)) > -1) {
+    return order.refund;
+  }
+  return null;
+}
+
 function farmerIdsOf(d, row) {
   const ids = [];
   const order = orderOf(d, row.orderNo);
@@ -134,6 +156,10 @@ async function transition(ctx, settlementNo, targetStatus, input) {
     const snap = (ctx.d.settlementSnapshots || []).filter(function (s) {
       return String(s.orderNo) === String(row.orderNo);
     })[0];
+    const blockingRefund = blockingRefundOf(ctx.d, order);
+    if (blockingRefund) {
+      throw bizError(40906, '该订单存在进行中或已完成的退款，禁止确认/打款结算；请先完成退款回冲');
+    }
     if (order && Number(order.status) !== 3) {
       throw bizError(40906, '关联订单已取消、售后中或退款，不能继续推进结算');
     }

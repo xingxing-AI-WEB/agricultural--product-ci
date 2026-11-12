@@ -53,6 +53,7 @@ process.env.XZ_TEST_BYPASS_OWN_SHOP_GUARD = 'true';
 const server = require(path.join(__dirname, '..', 'src', 'app.js'));
 // 结构往返守卫要用：从库里重新读一遍，而不是信内存里的对象
 const store = require(path.join(__dirname, '..', 'src', 'store.js'));
+const farmerQualifications = require(path.join(__dirname, '..', 'src', 'farmerQualifications.js'));
 
 let passed = 0;
 const failures = [];
@@ -632,10 +633,10 @@ function waitHealthy(timeoutMs) {
       region: ['湖南省', '湘西州', '十八洞村'], regionText: '湖南省 湘西州 十八洞村',
       disabilityType: '肢体残疾', disabilityLevel: 2,
       materials: [
-        { type: 'id_card_front', name: '身份证正面.jpg' },
-        { type: 'id_card_back', name: '身份证反面.jpg' },
-        { type: 'disability_card', name: '残疾人证.jpg' },
-        { type: 'food_license', name: '食品经营许可证.jpg' },
+        { type: 'id_card_front', name: '身份证正面.jpg', url: '/uploads/cert/id_front.jpg' },
+        { type: 'id_card_back', name: '身份证反面.jpg', url: '/uploads/cert/id_back.jpg' },
+        { type: 'disability_card', name: '残疾人证.jpg', url: '/uploads/cert/disability.jpg' },
+        { type: 'food_license', name: '食品经营许可证.jpg', url: '/uploads/cert/food_license.jpg' },
       ],
       agreed: true,
     };
@@ -681,7 +682,36 @@ function waitHealthy(timeoutMs) {
     assert.strictEqual(cert.materialDeleted, true, '通过后证件材料应删除');
     assert.deepStrictEqual(cert.materials.map(function (m) { return m.type; }), ['food_license'],
       '身份证/残疾证应清空，食品资质保留存档');
-    ok('运营端一级审核通过 → 已认证，证件材料已删除、食品资质保留');
+    const archivedDetail = await call('GET', '/api/admin/farmer/detail?farmerId=' + auditFarmerId, undefined, auditorToken);
+    assert.ok(archivedDetail.qualifications.length >= 1, '审核通过后食品资质应转入农户资质存档');
+    assert.strictEqual(archivedDetail.qualifications[0].source, 'onboarding');
+    assert.ok(archivedDetail.qualifications[0].fileUrl, '资质存档必须保留原图地址');
+    ok('运营端一级审核通过 → 已认证，证件材料已删除、食品资质保留存档并可查');
+
+    // 商家商品页上传的资质默认 pending，运营复核后才可用于加工食品上架
+    const pendingQual = await store.runInScope(function (d) {
+      return farmerQualifications.create(d, {
+        farmerId: auditFarmerId,
+        typeCode: 'food_business',
+        certificateNo: 'SMOKE-QUAL-001',
+        issuer: '湘西州市场监管局',
+        validTo: '2099-12-31',
+        fileName: '商家上传食品资质.jpg',
+        fileUrl: '/uploads/cert/merchant_food.jpg',
+        source: 'goods',
+      }, { status: farmerQualifications.STATUS.PENDING });
+    });
+    const approvedQual = await call('POST', '/api/admin/farmer/qualification/audit', {
+      qualificationId: pendingQual.qualificationId,
+      result: 1,
+    }, auditorToken);
+    assert.strictEqual(approvedQual.status, 'approved');
+    assert.strictEqual(approvedQual.certificateNo, 'SM****-001', '资质证件号应脱敏展示');
+    const detailAfterQual = await call('GET', '/api/admin/farmer/detail?farmerId=' + auditFarmerId, undefined, auditorToken);
+    assert.ok(detailAfterQual.qualifications.some(function (row) {
+      return Number(row.qualificationId) === Number(pendingQual.qualificationId) && row.status === 'approved';
+    }), '商家上传资质复核通过后应进入有效存档');
+    ok('商家上传的加工食品资质可由运营复核，通过后进入有效资质存档');
 
     income = await call('GET', '/api/mp/farmer/income?pageNum=1&pageSize=5', undefined, token);
     assert.strictEqual(income.certified, true, '认证后账单开放');
@@ -717,9 +747,14 @@ function waitHealthy(timeoutMs) {
     assert.ok(maskedDetail.phone.indexOf('****') > -1, '无材料权限的账号只能看到脱敏手机号');
     ok('运营专员查看农户详情：手机号脱敏（' + maskedDetail.phone + '）');
 
-    const deniedSettlement = await api('GET', '/api/admin/settlement/list', undefined, operatorToken);
-    assert.strictEqual(deniedSettlement.code, 40302, '运营专员无结算管理权限应 403');
-    ok('越权访问结算管理被拦截 → 40302');
+    // 2026-11-12：运营专员已有资金只读权限，但确认结算仍是超管专属。
+    const readSettlement = await api('GET', '/api/admin/settlement/list', undefined, operatorToken);
+    assert.strictEqual(readSettlement.code, 0, '运营专员应能只读结算管理');
+    const deniedSettlement = await api('POST', '/api/admin/settlement/confirm', {
+      settlementNo: 'SMOKE-NOT-EXIST', status: 1,
+    }, operatorToken);
+    assert.strictEqual(deniedSettlement.code, 40302, '运营专员确认结算应 403');
+    ok('运营专员读结算放行、确认结算被拦截 → 40302');
 
     const logs = await call('GET', '/api/admin/audit/operation/list?pageNum=1&pageSize=50&keyword=%E8%B6%8A%E6%9D%83', undefined, adminToken);
     const hasAlert = logs.list.some(function (l) { return l.action === '越权访问被拦截'; });

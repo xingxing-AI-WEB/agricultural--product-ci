@@ -70,6 +70,7 @@ const deltaLabel = computed(() => {
 
 <style scoped lang="scss">
 .kpi {
+  min-width: 0;
   background: var(--paper);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
@@ -105,11 +106,18 @@ const deltaLabel = computed(() => {
   margin-top: 10px;
   font-size: 26px;
   font-weight: 700;
-  line-height: 1.1;
+  line-height: 1.2;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  /* 数值和单位各占自己的位置：窄卡片里不再互相压字 */
+  white-space: nowrap;
 
   small {
+    flex: 0 0 auto;
     font-size: 12px;
     font-weight: 400;
+    line-height: 1;
     color: var(--ink-3);
   }
 }

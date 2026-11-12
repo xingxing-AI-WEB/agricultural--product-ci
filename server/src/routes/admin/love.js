@@ -1,6 +1,7 @@
 /** 爱心值台账（/admin/love/*）：账户余额、全量流水、余额校验、换零钱兑换单 */
 
 const loveValue = require('../../loveValue');
+const adminRules = require('../../adminRules');
 const { bizError } = require('../../http');
 
 module.exports = {
@@ -26,6 +27,49 @@ module.exports = {
     perm: 'fund:love:view',
     handle: function (ctx) {
       return loveValue.verify(ctx.d);
+    },
+  },
+
+  /**
+   * 手动发放爱心值（测试造数 / 客服补偿）。
+   *
+   * 与换零钱打款同级：只允许 SUPER_ADMIN，必须填写原因，
+   * 同时写爱心值流水与操作日志。只增不减 —— 扣减应走退款回收。
+   */
+  'POST /api/admin/love/grant': {
+    auth: 'admin',
+    perm: 'fund:love:grant',
+    handle: function (ctx) {
+      const roleCodes = (ctx.admin && ctx.admin.roleCodes) || [];
+      if (roleCodes.indexOf('SUPER_ADMIN') === -1) {
+        throw bizError(40310, '发放爱心值仅限超级管理员操作');
+      }
+      const userId = Number(ctx.q.userId || 0);
+      const user = (ctx.d.users || []).filter(function (u) {
+        return Number(u.userId) === userId;
+      })[0];
+      if (!userId || !user) throw bizError(40007, '用户不存在');
+      const before = loveValue.accountOf(ctx.d, userId).balance;
+      const out = loveValue.grant(ctx.d, {
+        userId: userId,
+        amount: ctx.q.amount,
+        reason: ctx.q.reason,
+        requestNo: ctx.q.requestNo,
+      });
+      // 同一次发放因超时重试：返回原流水，不重复入账，也不再写一条操作日志。
+      if (!out.duplicated) {
+        adminRules.writeOperationLog(ctx.d, ctx.admin, '爱心值台账', '发放爱心值',
+          String(userId), (user.nickname || '用户 ' + userId) + ' +' + out.tx.amount,
+          { balance: before }, { balance: out.balance, reason: String(ctx.q.reason || '') });
+        ctx.save();
+      }
+      return {
+        userId: userId,
+        amount: out.tx.amount,
+        balance: out.balance,
+        txId: out.tx.id,
+        createTime: out.tx.createTime,
+      };
     },
   },
 
@@ -94,7 +138,41 @@ module.exports = {
   },
 
   /**
+   * 运营端直接发放公益时长（2026-11-12 新口径：购物自动发放之外的补充入口）。
+   *
+   * 只增不减，必须填写原因；写公益时长账本 + 操作日志 + 站内信。
+   * 与爱心值发放不同，公益时长不涉及现金负债，运营专员也可操作，
+   * 但仍用独立权限点 `fund:duration:grant`，不给「查看台账」的人自动带上。
+   */
+  'POST /api/admin/duration/grant': {
+    auth: 'admin',
+    perm: 'fund:duration:grant',
+    handle: function (ctx) {
+      const userId = Number(ctx.q.userId || 0);
+      const user = (ctx.d.users || []).filter(function (u) {
+        return Number(u.userId) === userId;
+      })[0];
+      if (!userId || !user) throw bizError(40007, '用户不存在');
+      const before = loveValue.durationBalanceOf(ctx.d, userId);
+      const out = loveValue.grantDuration(ctx.d, ctx.admin, {
+        userId: userId,
+        hours: ctx.q.hours,
+        reason: ctx.q.reason,
+        requestNo: ctx.q.requestNo,
+      });
+      if (!out.duplicated) {
+        adminRules.writeOperationLog(ctx.d, ctx.admin, '公益时长', '发放公益时长',
+          String(userId), (user.nickname || '用户 ' + userId) + ' +' + out.hours + ' 小时',
+          { balance: before }, { balance: out.balance, reason: String(ctx.q.reason || '') });
+        ctx.save();
+      }
+      return out;
+    },
+  },
+
+  /**
    * 审核公益时长申请：pass（通过发放 = 扣爱心值 + 发编号）/ reject（拒绝不扣）。
+   * 历史爱心值兑换单专用：2026-11-12 起不再产生新申请，存量仍可审核。
    * 资金动作与打款同级：fund:duration:edit 单独权限点，不给查看者自动带上。
    */
   'POST /api/admin/duration/review': {

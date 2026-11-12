@@ -129,6 +129,17 @@ Page({
     }
   },
 
+  /**
+   * 保存成功后主动解除离开确认。
+   * 若只 navigateBack 而不关守卫，enableAlertBeforeUnload 仍认为表单有未保存修改，
+   * 会在「已保存」提示后紧接着弹出「地址还没保存，确定要离开吗？」，让用户误以为没保存。
+   */
+  clearDirtyGuard: function () {
+    this._snapshot = null;
+    this._dirtyGuardOn = false;
+    if (wx.disableAlertBeforeUnload) wx.disableAlertBeforeUnload();
+  },
+
   onSave: function () {
     const self = this;
     if (this.data.submitting) return;
@@ -165,6 +176,8 @@ Page({
         isDefault: this.data.isDefault ? 1 : 0,
       })
       .then(function () {
+        // 先解除守卫再提示/返回，避免「已保存」后又被拦下询问是否离开
+        self.clearDirtyGuard();
         self.setData({ submitting: false });
         wx.showToast({ title: '已保存', icon: 'success' });
         setTimeout(function () {

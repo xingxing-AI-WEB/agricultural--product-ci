@@ -20,6 +20,7 @@ import {
   type LedgerRow,
   type CommissionRecordRow,
   type StoryVideoRow,
+  type DurationRow,
 } from './seed'
 
 export interface MockResult<T = unknown> {
@@ -92,6 +93,31 @@ function paginate<T>(list: T[], pageNum: number, pageSize: number) {
     total: list.length,
     pageNum: pn,
     pageSize: ps,
+  }
+}
+
+/** 公益时长账本视图（与 server loveValue.durationView 同字段） */
+const DURATION_SOURCE_TEXT: Record<string, string> = {
+  order: '购物获得',
+  order_refund: '退款收回',
+  admin_grant: '平台发放',
+  love_exchange: '爱心值兑换',
+  service: '服务兑换',
+}
+const DURATION_STATUS_TEXT = ['待审核', '已发放', '已拒绝']
+function durationViewOf(x: DurationRow) {
+  const source = x.source || 'love_exchange'
+  const direction = x.direction === -1 ? -1 : 1
+  return {
+    ...x,
+    source,
+    sourceText: DURATION_SOURCE_TEXT[source] || source,
+    direction,
+    directionText: direction === 1 ? '入账' : '出账',
+    signedHours: direction * x.hours,
+    refNo: x.refNo || '',
+    remark: x.remark || '',
+    statusText: DURATION_STATUS_TEXT[x.status] || '',
   }
 }
 
@@ -197,8 +223,9 @@ function writeOperationLog(
     targetDesc,
     beforeJson: JSON.stringify(before ?? {}),
     afterJson: JSON.stringify(after ?? {}),
-    ip: '10.10.1.21',
-    location: '湖南·长沙',
+    // mock 环境没有真实请求上下文：不再伪造长沙地址，页面会显示「内网 / 未知」
+    ip: '',
+    location: '',
     createTime: new Date().toISOString(),
   })
 }
@@ -214,8 +241,8 @@ function writeMaterialLog(admin: AdminRow, farmerId: number, farmerName: string,
     materialType,
     action: 'view',
     purpose: '农户认证审核',
-    ip: '10.10.1.21',
-    location: '湖南·长沙',
+    ip: '',
+    location: '',
     createTime: new Date().toISOString(),
   })
 }
@@ -322,9 +349,10 @@ function categoryPie() {
 function farmerTop(limit: number) {
   return [...db.farmers]
     .filter((f) => f.certStatus === 1)
+    .map((f) => ({ name: f.name, value: round2(f.incomeFen / 100 / 10000), incomeFen: f.incomeFen }))
+    .filter((f) => f.incomeFen > 0)
     .sort((a, b) => b.incomeFen - a.incomeFen)
     .slice(0, limit)
-    .map((f) => ({ name: f.name, value: round2(f.incomeFen / 100 / 10000) }))
     .reverse()
 }
 
@@ -461,12 +489,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
           targetPage: '/farmer?certStatus=0',
         })
       }
-      items.push({
-        type: 'charity',
-        title: '助残专区素材待更新',
-        desc: '建议更新 1 张活动 Banner',
-        targetPage: '/charity',
-      })
+      // 助残 Banner / 代建商家认领已下线，待办不再推已删除的页面
       return ok(items) as MockResult<T>
     }
     case 'GET /dashboard/latest-orders': {
@@ -890,6 +913,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         materialDeleted: f.materialDeleted,
         materialCount: f.materials.length,
         materialTypes: Array.from(new Set(f.materials.map((m) => m.type === 'id_card' ? 'id_card_front' : m.type))),
+        qualifications: (f.qualifications ?? []).map((q) => ({ ...q, fileUrlHidden: false })),
         goods: db.goods
           .filter((g) => g.farmerId === f.id)
           .map((g) => ({ id: g.id, name: g.name, priceFen: g.priceFen, stock: g.stock, status: g.status })),
@@ -916,6 +940,49 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       writeMaterialLog(admin as AdminRow, f.id, f.name, material.type)
       save()
       return ok({ type: material.type, name: material.name, url: material.url }) as MockResult<T>
+    }
+    case 'GET /farmer/qualification/material': {
+      const deny = need('farmer:material:view')
+      if (deny) return deny as MockResult<T>
+      const qualificationId = num(params.qualificationId)
+      const farmer = db.farmers.find((f) => (f.qualifications ?? []).some((q) => q.qualificationId === qualificationId))
+      const qualification = farmer?.qualifications.find((q) => q.qualificationId === qualificationId)
+      if (!farmer || !qualification?.fileUrl) return fail(41001, '该资质未上传原图或已归档') as MockResult<T>
+      writeMaterialLog(admin as AdminRow, farmer.id, farmer.name, qualification.typeCode || 'food_license')
+      save()
+      return ok({
+        type: qualification.typeCode || 'food_license',
+        name: qualification.fileName || '加工食品资质',
+        url: qualification.fileUrl,
+      }) as MockResult<T>
+    }
+    case 'POST /farmer/qualification/audit': {
+      const deny = need('farmer:farmer:audit')
+      if (deny) return deny as MockResult<T>
+      const qualificationId = num(data.qualificationId)
+      const farmer = db.farmers.find((f) => (f.qualifications ?? []).some((q) => q.qualificationId === qualificationId))
+      const qualification = farmer?.qualifications.find((q) => q.qualificationId === qualificationId)
+      if (!farmer || !qualification) return fail(40007, '资质存档不存在') as MockResult<T>
+      if (qualification.status !== 'pending') return fail(40030, '该资质已审核，请刷新') as MockResult<T>
+      const result = num(data.result)
+      const reason = str(data.reason).trim()
+      if (result !== 1 && result !== 2) return fail(40008, '审核结果只能是 1 通过 / 2 驳回') as MockResult<T>
+      if (result === 2 && !reason) return fail(40008, '驳回原因必填') as MockResult<T>
+      const before = { status: qualification.status }
+      qualification.status = result === 1 ? 'approved' : 'rejected'
+      qualification.statusText = result === 1 ? '有效' : '已驳回'
+      qualification.updateTime = new Date().toISOString()
+      writeOperationLog(
+        admin,
+        '农户管理',
+        result === 1 ? '食品资质审核通过' : '食品资质审核驳回',
+        String(qualification.qualificationId),
+        `${qualification.fileName || qualification.typeLabel} · 农户 ${farmer.id}`,
+        before,
+        { status: qualification.status, reason },
+      )
+      save()
+      return ok(qualification) as MockResult<T>
     }
     case 'POST /farmer/audit': {
       const deny = need('farmer:farmer:audit')
@@ -1815,6 +1882,141 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       return ok({ refreshed, total: db.shops.length }) as MockResult<T>
     }
 
+    /* -------------------------- 资金三层对账 -------------------------- */
+    case 'GET /fund-audit/summary':
+    case 'GET /dashboard/fund-alerts': {
+      const deny = need('finance:ledger:view')
+      if (deny) {
+        // 首页横幅：无资金权限时静默隐藏，不报错
+        if (url.includes('/dashboard/fund-alerts')) return ok({ visible: false, ok: true }) as MockResult<T>
+        return deny as MockResult<T>
+      }
+      const ledgerSummary = buildLedgerSummary(db.platformLedger, [])
+      const issues: Array<Record<string, unknown>> = []
+      if (ledgerSummary.outflowExceedsInflow) {
+        issues.push({
+          code: 'outflow_exceeds_inflow', layer: 'ledger', layerText: '第三层 · 总账复核',
+          severity: 'critical', orderNo: '',
+          message: `资金流出 ¥${(ledgerSummary.totalOutFen / 100).toFixed(2)} > 资金流入 ¥${(ledgerSummary.totalInFen / 100).toFixed(2)}`,
+        })
+      }
+      if (!ledgerSummary.balanced) {
+        issues.push({
+          code: 'ledger_chain_broken', layer: 'ledger', layerText: '第三层 · 总账复核',
+          severity: 'critical', orderNo: '', message: ledgerSummary.balanceCheckText,
+        })
+      }
+      db.settlementSnapshots.forEach((s) => {
+        if (Number(s.status) === 0) return
+        const diff = Number(s.amountFen || 0) -
+          (Number(s.supplierFen || 0) + Number(s.platformFen || 0) + Number(s.promoterFen || 0))
+        if (diff !== 0) {
+          issues.push({
+            code: 'split_sum_mismatch', layer: 'refund', layerText: '第二层 · 退款与结算',
+            severity: 'critical', orderNo: s.orderNo, balanceDiffFen: diff,
+            message: `分账差额核查不平：实付 ¥${(Number(s.amountFen || 0) / 100).toFixed(2)} − 各项分账合计差额 ¥${(diff / 100).toFixed(2)}`,
+          })
+        }
+      })
+      const layerOf = (key: string, name: string) => {
+        const list = issues.filter((i) => i.layer === key)
+        return {
+          key, name, count: list.length,
+          criticalCount: list.filter((i) => i.severity === 'critical').length,
+          highCount: list.filter((i) => i.severity === 'high').length,
+          issues: list,
+        }
+      }
+      const now = new Date()
+      const pad = (n: number) => (n < 10 ? '0' + n : '' + n)
+      const checkedAtText = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
+      return ok({
+        visible: true,
+        checkedAt: now.getTime(),
+        checkedAtText,
+        ok: issues.length === 0,
+        severity: issues.some((i) => i.severity === 'critical') ? 'critical' : (issues.length ? 'high' : 'ok'),
+        issueCount: issues.length,
+        criticalCount: issues.filter((i) => i.severity === 'critical').length,
+        highCount: issues.filter((i) => i.severity === 'high').length,
+        layers: {
+          payment: layerOf('payment', '第一层 · 支付与订单'),
+          refund: layerOf('refund', '第二层 · 退款与结算'),
+          ledger: layerOf('ledger', '第三层 · 总账复核'),
+        },
+        issues,
+        balance: {
+          ledgerBalanceFen: ledgerSummary.ledgerBalanceFen,
+          chainSumFen: ledgerSummary.ledgerBalanceFen,
+          chainBalanced: ledgerSummary.balanced,
+          totalInFen: ledgerSummary.totalInFen,
+          totalOutFen: ledgerSummary.totalOutFen,
+          netInFen: ledgerSummary.totalInFen - ledgerSummary.totalOutFen,
+          outflowExceedsInflow: ledgerSummary.outflowExceedsInflow,
+          orderInFen: ledgerSummary.orderInFen,
+          refundOutFen: ledgerSummary.refundOutFen,
+          merchantPaidFen: ledgerSummary.merchantPaidFen,
+          platformFeeNetFen: ledgerSummary.platformFeeNetFen,
+          otherCashOutFen: ledgerSummary.otherCashOutFen,
+          otherCashInFen: 0,
+          formulaBalanceFen: ledgerSummary.withdrawableFen,
+          cashBalanceFen: ledgerSummary.cashBalanceFen,
+          formulaText: ledgerSummary.formulaText,
+          live: true,
+        },
+        watch: { candidateCount: 0 },
+      }) as MockResult<T>
+    }
+    case 'POST /fund-audit/run': {
+      const deny = need('finance:ledger:adjust')
+      if (deny) return deny as MockResult<T>
+      if (!admin || !admin.roleCodes.includes('SUPER_ADMIN')) {
+        return fail(40310, '资金对账跑批仅限超级管理员操作') as MockResult<T>
+      }
+      return ok({
+        day: new Date().toISOString().slice(0, 10),
+        issueCount: 0, criticalCount: 0, highCount: 0, logged: 1, notified: 0,
+      }) as MockResult<T>
+    }
+    case 'GET /payment/statement': {
+      const deny = need('finance:ledger:export')
+      if (deny) return deny as MockResult<T>
+      const startDate = str(params.startDate).trim()
+      const endDate = str(params.endDate).trim()
+      const ORDER_TEXT: Record<number, string> = { 0: '待付款', 1: '已支付', 2: '已支付', 3: '已支付', 5: '退款中', 6: '已退款' }
+      const rows = db.orders.filter((o) => {
+        const t = String(o.createTime || '').slice(0, 10)
+        if (startDate && t < startDate) return false
+        if (endDate && t > endDate) return false
+        return true
+      }).map((o) => ({
+        orderNo: o.orderNo,
+        transactionId: '（演示未接微信）',
+        outTradeNo: 'DEMO-' + o.orderNo,
+        amountFen: o.payAmountFen,
+        payStatusText: ORDER_TEXT[o.status] || '未知',
+        provider: '微信支付',
+        createTime: o.createTime,
+        successTime: o.payTime || '',
+      }))
+      // 与后端 CSV 列严格一致：前四列是财务对账必含项，后四列便于定位。
+      const header = [
+        '系统订单号', '微信交易号', '支付金额(元)', '支付状态',
+        '商户单号', '支付渠道', '流水创建时间', '支付成功时间',
+      ]
+      const csv = '﻿' + header.join(',') + '\n' + rows.map((r) => [
+        r.orderNo, r.transactionId, (r.amountFen / 100).toFixed(2), r.payStatusText,
+        r.outTradeNo, r.provider, r.createTime, r.successTime,
+      ].join(',')).join('\n')
+      return ok({
+        csv,
+        filename: 'payment_statement_demo.csv',
+        count: rows.length,
+        totalAmountFen: rows.reduce((s, r) => s + r.amountFen, 0),
+        columns: header,
+      }) as MockResult<T>
+    }
+
     /* -------------------------- v0.4 D6/D7 资金台账 -------------------------- */
     case 'GET /finance/ledger': {
       const deny = need('finance:ledger:view')
@@ -2031,6 +2233,8 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
           shopName: s.name,
           status: s.status,
           deliveryEnabled: s.deliveryEnabled === 1,
+          fromTemplate: false,
+          templateName: '',
           deliveryFeeFen: s.deliveryFeeFen || 300,
           deliveryFeeText: '¥' + ((s.deliveryFeeFen || 300) / 100).toFixed(2),
           freeDeliveryFen: s.freeDeliveryFen || 0,
@@ -2465,6 +2669,56 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         mismatch,
       }) as MockResult<T>
     }
+    case 'POST /love/grant': {
+      const deny = need('fund:love:grant')
+      if (deny) return deny as MockResult<T>
+      if (!admin || !admin.roleCodes.includes('SUPER_ADMIN')) {
+        return fail(40310, '发放爱心值仅限超级管理员操作') as MockResult<T>
+      }
+      const userId = num(data.userId)
+      const amount = Math.round(num(data.amount))
+      const reason = str(data.reason).trim()
+      if (!userId) return fail(40008, '请填写用户 ID') as MockResult<T>
+      if (!(amount > 0)) return fail(40008, '发放数量必须是正整数') as MockResult<T>
+      if (amount > 100000) return fail(40008, '单次最多发放 100000 爱心值') as MockResult<T>
+      if (!reason) return fail(40008, '请填写发放原因') as MockResult<T>
+      let acc = db.loveAccounts.find((a) => a.userId === userId)
+      const now = new Date().toISOString().replace('T', ' ').slice(0, 19)
+      if (!acc) {
+        acc = {
+          userId, balance: 0, giftBalance: 0, exchangeableBalance: 0,
+          totalIn: 0, totalOut: 0, createTime: now, updateTime: now,
+        }
+        db.loveAccounts.push(acc)
+      }
+      // 幂等键：同一次发放的重试命中原流水，直接返回，不再入账
+      const requestNo = str(data.requestNo ?? '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48)
+      const refNo = requestNo ? 'ADJ-' + requestNo : 'ADJ-' + Date.now()
+      if (requestNo) {
+        const existed = db.loveTxs.find((t) =>
+          t.userId === userId && t.type === 'admin_grant' && t.refNo === refNo)
+        if (existed) {
+          return ok({
+            userId, amount: existed.amount, balance: acc.balance,
+            txId: existed.id, createTime: existed.createTime,
+          }) as MockResult<T>
+        }
+      }
+      const before = acc.balance
+      acc.balance += amount
+      acc.totalIn += amount
+      acc.exchangeableBalance = acc.balance - acc.giftBalance
+      acc.updateTime = now
+      db.seq.loveTx = (db.seq.loveTx ?? 0) + 1
+      db.loveTxs.unshift({
+        id: db.seq.loveTx, userId, type: 'admin_grant', direction: 1, amount,
+        balanceAfter: acc.balance, baseFen: 0, loveRate: 0,
+        refNo: refNo, remark: reason, createTime: now,
+      })
+      writeOperationLog(admin, '爱心值台账', '发放爱心值', String(userId), `用户 ${userId} +${amount}`, { balance: before }, { balance: acc.balance, reason })
+      save()
+      return ok({ userId, amount, balance: acc.balance, txId: db.seq.loveTx, createTime: now }) as MockResult<T>
+    }
     case 'GET /love/exchanges': {
       const deny = need('fund:love:view')
       if (deny) return deny as MockResult<T>
@@ -2774,7 +3028,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       return ok(page) as MockResult<T>
     }
 
-    // ---- 内容与荣誉（F 批次）：公益时长审核（通过才扣爱心值，同 server 口径） ----
+    // ---- 公益时长台账（2026-11-12：购物自动发放 + 运营发放；历史兑换单仍可审核） ----
     case 'GET /duration/list': {
       const deny = need('fund:duration:view')
       if (deny) return deny as MockResult<T>
@@ -2783,8 +3037,18 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       if (st !== undefined && st !== null && st !== '' && st !== 'all') {
         list = list.filter((x) => x.status === Number(st))
       }
+      const src = params.source
+      if (src !== undefined && src !== null && src !== '' && src !== 'all') {
+        list = list.filter((x) => (x.source || 'love_exchange') === String(src))
+      }
       const keyword = str(params.keyword ?? '').trim()
-      if (keyword) list = list.filter((x) => x.code.includes(keyword) || String(x.userId).includes(keyword))
+      if (keyword) {
+        list = list.filter((x) =>
+          (x.code || '').includes(keyword) ||
+          (x.refNo || '').includes(keyword) ||
+          (x.remark || '').includes(keyword) ||
+          String(x.userId).includes(keyword))
+      }
       list.sort((a, b) => {
         const sa = a.status === 0 ? 0 : 1
         const sb = b.status === 0 ? 0 : 1
@@ -2792,7 +3056,52 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         return b.createTime.localeCompare(a.createTime)
       })
       const page = paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE)) as any
+      page.list = page.list.map((x: any) => ({
+        ...durationViewOf(x),
+        userName: maskNickname(db, x.userId),
+      }))
       return ok(page) as MockResult<T>
+    }
+
+    case 'POST /duration/grant': {
+      const deny = need('fund:duration:grant')
+      if (deny) return deny as MockResult<T>
+      const userId = num(data.userId)
+      const hours = num(data.hours)
+      const reason = str(data.reason).trim()
+      if (!userId) return fail(40007, '用户不存在') as MockResult<T>
+      // 与服务端一致：小数不能四舍五入「凑」成合法小时数
+      if (!Number.isInteger(hours) || hours <= 0) return fail(40093, '发放小时数必须是正整数') as MockResult<T>
+      if (hours > 10000) return fail(40093, '单次最多发放 10000 小时公益时长') as MockResult<T>
+      if (!reason) return fail(40094, '请填写发放原因') as MockResult<T>
+      // 幂等键：同一次发放的重试命中原记录，直接返回，不再入账
+      const requestNo = str(data.requestNo ?? '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48)
+      const reqRef = requestNo ? 'REQ-' + requestNo : ''
+      const balanceOf = (id: number): number => db.durationOrders
+        .filter((x) => x.userId === id && x.status === 1)
+        .reduce((s, x) => s + (x.direction === -1 ? -1 : 1) * x.hours, 0)
+      if (reqRef) {
+        const existed = db.durationOrders.find((x) =>
+          x.userId === userId && x.source === 'admin_grant' && x.refNo === reqRef)
+        if (existed) {
+          return ok({ ...durationViewOf(existed), balance: balanceOf(userId) }) as MockResult<T>
+        }
+      }
+      const now = new Date().toISOString().replace('T', ' ').slice(0, 19)
+      const maxId = db.durationOrders.reduce((m, x) => Math.max(m, x.id), 0)
+      const code = 'GD' + now.replace(/-/g, '').slice(0, 8) + String(maxId + 1).padStart(6, '0')
+      const row: DurationRow = {
+        id: maxId + 1, userId, amount: 0, hours, status: 1,
+        source: 'admin_grant', direction: 1, refNo: reqRef || code, remark: reason.slice(0, 200),
+        code, reviewNote: '', reviewTime: now,
+        reviewAdminId: 1, reviewAdminName: admin?.name || '超级管理员', createTime: now,
+      }
+      db.durationOrders.unshift(row)
+      const balance = balanceOf(userId)
+      writeOperationLog(admin, '公益时长', '发放公益时长', String(userId),
+        `用户 ${userId} +${hours} 小时`, { balance: balance - hours }, { balance, reason })
+      save()
+      return ok({ ...durationViewOf(row), balance }) as MockResult<T>
     }
 
     case 'POST /duration/review': {
@@ -2810,6 +3119,10 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       if (action === 'pass') {
         row.status = 1
         row.code = 'GD' + now.replace(/-/g, '').slice(0, 8) + String(row.id).padStart(6, '0')
+        row.source = row.source || 'love_exchange'
+        row.direction = row.direction === -1 ? -1 : 1
+        row.refNo = row.code
+        row.remark = row.remark || ('爱心值兑换 ' + row.hours + ' 小时')
       } else {
         row.status = 2
         row.reviewNote = str(payload.reviewNote ?? '').trim() || '不符合兑换条件'
@@ -2818,7 +3131,8 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       // Mock 单管理员环境，审核人硬编码（与兑换单 handle 同口径）
       row.reviewAdminId = 1
       row.reviewAdminName = '超级管理员'
-      return ok(row) as MockResult<T>
+      save()
+      return ok(durationViewOf(row)) as MockResult<T>
     }
 
     // ---- 内容与荣誉（F 批次）：捐赠证书（编号体系 + 幂等，同 server 口径） ----
@@ -3004,13 +3318,50 @@ function buildLedgerSummary(all: LedgerRow[], filtered: LedgerRow[]) {
   const balanced = sumDirection === lastBalance
   const filteredIn = filtered.filter((r) => r.direction === 1).reduce((s, r) => s + r.amountFen, 0)
   const filteredOut = filtered.filter((r) => r.direction === -1).reduce((s, r) => s + r.amountFen, 0)
+  const totalInFen = visible.filter((r) => r.direction === 1).reduce((s, r) => s + r.amountFen, 0)
+  const totalOutFen = visible.filter((r) => r.direction === -1).reduce((s, r) => s + r.amountFen, 0)
+
+  /* 图1 可提现余额（与 server/src/fundAudit.balanceMetrics 同口径） */
+  const sumBy = (bizType: string, direction: number) =>
+    visible.filter((r) => r.bizType === bizType && r.direction === direction)
+      .reduce((s, r) => s + r.amountFen, 0)
+  const orderInFen = sumBy('order_in', 1)
+  const refundOutFen = sumBy('refund_out', -1)
+  const platformFeeNetFen = sumBy('platform_fee', -1) - sumBy('platform_fee', 1)
+  const merchantPaidFen = (db.merchantSettlements || [])
+    .filter((row) => (row.sourceType || 'income') === 'income' && [2, 3].includes(Number(row.status)))
+    .reduce((s, row) => s + Number(row.actualFen || 0), 0)
+  const otherCashOutFen =
+    sumBy('love_exchange_out', -1) + sumBy('withdraw', -1) + sumBy('dist_commission', -1) +
+    sumBy('adjust', -1) - sumBy('adjust', 1)
+  const formulaBalanceFen = orderInFen - refundOutFen - merchantPaidFen - platformFeeNetFen
+  const cashBalanceFen = formulaBalanceFen - otherCashOutFen
+  const fmt = (fen: number) => (fen / 100).toFixed(2)
+  const shopOptions = Array.from(new Set(visible.map((r) => Number(r.shopId || 0)).filter(Boolean)))
+    .map((shopId) => ({
+      shopId,
+      shopName: db.shops.find((s) => Number(s.shopId) === shopId)?.name || `门店 #${shopId}`,
+    }))
+
   return {
     totalCount: visible.length,
     excludedCount: excluded.length,
     excludedFen: excluded.reduce((s, r) => s + Math.abs(r.amountFen), 0),
-    totalInFen: visible.filter((r) => r.direction === 1).reduce((s, r) => s + r.amountFen, 0),
-    totalOutFen: visible.filter((r) => r.direction === -1).reduce((s, r) => s + r.amountFen, 0),
+    totalInFen,
+    totalOutFen,
     lastBalanceFen: lastBalance,
+    withdrawableFen: formulaBalanceFen,
+    cashBalanceFen,
+    ledgerBalanceFen: lastBalance,
+    orderInFen,
+    refundOutFen,
+    merchantPaidFen,
+    platformFeeNetFen,
+    otherCashOutFen,
+    formulaText:
+      `累计收款 ¥${fmt(orderInFen)} − 累计退款 ¥${fmt(refundOutFen)} − ` +
+      `累计结算打款 ¥${fmt(merchantPaidFen)} − 累计平台手续费 ¥${fmt(platformFeeNetFen)} = ¥${fmt(formulaBalanceFen)}`,
+    outflowExceedsInflow: totalOutFen > totalInFen,
     balanced,
     balanceCheckText: balanced
       ? '借贷平衡：Σ(direction × amount) = ' + (lastBalance / 100).toFixed(2) + ' 元'
@@ -3020,6 +3371,7 @@ function buildLedgerSummary(all: LedgerRow[], filtered: LedgerRow[]) {
     filteredInFen: filteredIn,
     filteredOutFen: filteredOut,
     filteredNetFen: filteredIn - filteredOut,
+    shopOptions,
   }
 }
 
@@ -3047,6 +3399,7 @@ const LOVE_TX_TYPE_TEXT: Record<string, string> = {
   first_order: '首单奖励', daily_stay: '每日暖心',
   buy_bonus: '买货赠送（已下线）', exchange: '兑换消耗', exchange_refund: '兑换退回',
   refund_reverse: '退款回收', donate: '爱心捐赠', duration: '公益时长',
+  admin_grant: '运营发放',
 }
 /** 兑换单状态 */
 const EX_STATUS_TEXT: Record<number, string> = { 0: '待打款', 1: '已打款', 2: '已拒绝' }

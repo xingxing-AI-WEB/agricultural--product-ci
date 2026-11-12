@@ -1881,52 +1881,39 @@ PAGE_DATA['pages/love-donate-short/index'] = dict(
     }
 )
 
-# 公益时长（F 批次）：默认态 = 已选中第二档（500 → 10 小时）。挂单制：申请不扣钱，审核通过才扣
+# 公益时长（2026-11-12 新口径）：只读余额 + 获取方式 + 明细，不再有档位与申请提交。
+# 明细里刻意同框「购物入账 / 平台发放 / 退款收回 / 历史爱心值兑换」，
+# 出账用暖色，避免用户把退款收回看成获得
 PAGE_DATA['pages/love-duration/index'] = {
     'loading': False, 'failed': False,
-    'balance': 606, 'balanceText': '606',
-    'durationEnabled': True,
-    'tiers': [
-        {'love': 100, 'hours': 2, 'loveText': '100'},
-        {'love': 500, 'hours': 10, 'loveText': '500'},
-        {'love': 1000, 'hours': 20, 'loveText': '1000'},
-    ],
-    'tierIndex': 1,
-    'submitting': False, 'result': None,
+    'balanceText': '16',
+    'durationYuanText': '10',
     'list': [
-        {'id': 2, 'amount': 100, 'hours': 2, 'status': 1, 'statusText': '已发放',
-         'tone': 'green', 'code': 'GD20261027000088', 'reviewNote': '',
-         'reviewTime': '2026-10-27 16:40:00', 'createTime': '2026-10-27 10:05:00'},
-        {'id': 3, 'amount': 500, 'hours': 10, 'status': 2, 'statusText': '已拒绝',
-         'tone': 'ink', 'code': '', 'reviewNote': '信息待补充',
-         'reviewTime': '2026-10-26 15:00:00', 'createTime': '2026-10-26 11:30:00'},
+        {'id': 6, 'sourceText': '购物获得', 'direction': 1, 'tone': 'green',
+         'signedText': '+3', 'tagText': '入账', 'code': 'GD20261112000123',
+         'refNo': 'XZ202611120001', 'remark': '购物实付 ¥35.00，得 3 小时',
+         'createTime': '2026-11-12 10:20:00', 'reviewTime': ''},
+        {'id': 5, 'sourceText': '平台发放', 'direction': 1, 'tone': 'green',
+         'signedText': '+5', 'tagText': '入账', 'code': 'GD20261110000045',
+         'refNo': 'GD20261110000045', 'remark': '助残日公益活动发放',
+         'createTime': '2026-11-10 09:00:00', 'reviewTime': ''},
+        {'id': 4, 'sourceText': '退款收回', 'direction': -1, 'tone': 'amber',
+         'signedText': '−2', 'tagText': '出账', 'code': 'GD20261108000021',
+         'refNo': 'XZ202611050008', 'remark': '订单退款，收回购物获得的 2 小时',
+         'createTime': '2026-11-08 14:30:00', 'reviewTime': ''},
+        {'id': 3, 'sourceText': '爱心值兑换', 'direction': 1, 'tone': 'green',
+         'signedText': '+10', 'tagText': '已发放', 'code': 'GD20261027000088',
+         'refNo': 'GD20261027000088', 'remark': '爱心值兑换 10 小时',
+         'createTime': '2026-10-27 10:05:00', 'reviewTime': '2026-10-27 16:40:00'},
     ],
-    'total': 2, 'pageNum': 1, 'hasMore': False, 'listLoading': False,
+    'total': 4, 'pageNum': 1, 'hasMore': False, 'listLoading': False,
 }
 
-# 申请结果态：结果卡强调「审核通过才扣减」，默认态（档位选择）渲染不到
-PAGE_DATA['pages/love-duration-done/index'] = dict(
+# 空态：新用户还没确认收货，明细区只渲染 empty 分支，默认帧看不到
+PAGE_DATA['pages/love-duration-empty/index'] = dict(
     PAGE_DATA['pages/love-duration/index'],
     **{
-        'tierIndex': -1,
-        'result': {
-            'id': 4, 'amount': 500, 'hours': 10, 'status': 0,
-            'statusText': '待审核', 'code': '', 'reviewNote': '', 'reviewTime': '',
-        },
-        'list': [{'id': 4, 'amount': 500, 'hours': 10, 'status': 0, 'statusText': '待审核',
-                  'tone': 'amber', 'code': '', 'reviewNote': '', 'reviewTime': '',
-                  'createTime': '2026-10-28 10:20:00'}] +
-                 PAGE_DATA['pages/love-duration/index']['list'],
-        'total': 3,
-    }
-)
-
-# 未开放态：开关关闭或档位为空 → 整块换成锁定说明
-PAGE_DATA['pages/love-duration-lock/index'] = dict(
-    PAGE_DATA['pages/love-duration/index'],
-    **{
-        'durationEnabled': False, 'tiers': [], 'tierIndex': -1,
-        'list': [], 'total': 0,
+        'balanceText': '0', 'list': [], 'total': 0, 'hasMore': False,
     }
 )
 
@@ -2402,10 +2389,8 @@ EXTRA_STATES = [
      'pages/love-donate/index'),
     ('pages/love-donate-cert/index', '证书发放动效',
      'pages/love-donate/index'),
-    # 时长页三态：申请结果卡（审核通过才扣减说明）、未开放锁定，默认态都渲染不到
-    ('pages/love-duration-done/index', '公益时长·已申请',
-     'pages/love-duration/index'),
-    ('pages/love-duration-lock/index', '公益时长·未开放',
+    # 时长页空态：新用户还没确认收货，明细区只渲染 empty 分支，默认帧看不到
+    ('pages/love-duration-empty/index', '公益时长·空态',
      'pages/love-duration/index'),
 ]
 

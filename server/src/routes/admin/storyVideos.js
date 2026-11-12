@@ -306,7 +306,10 @@ module.exports = {
               (action === 'publish'
                 ? '已发布，会出现在首页故事流。'
                 : (action === 'remove' ? '已被运营移除。' : '已被停用，首页不再展示。')),
-            { noticeKey: 'video-action:' + row.storyVideoId + ':' + action + ':' + row.updateTime }
+            {
+              noticeKey: 'video-action:' + row.storyVideoId + ':' + action + ':' + row.updateTime,
+              scope: 'merchant',
+            }
           );
         }
       }

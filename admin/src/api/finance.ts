@@ -46,6 +46,18 @@ export interface LedgerSummary {
   totalInFen: number
   totalOutFen: number
   lastBalanceFen: number
+  /** 图1「可提现余额」：实时公式值（累计收款 − 累计退款 − 累计结算打款 − 累计平台手续费） */
+  withdrawableFen: number
+  /** 再扣掉爱心值换零钱/提现/冲正等其它现金出账 */
+  cashBalanceFen: number
+  ledgerBalanceFen: number
+  orderInFen: number
+  refundOutFen: number
+  merchantPaidFen: number
+  platformFeeNetFen: number
+  otherCashOutFen: number
+  formulaText: string
+  outflowExceedsInflow: boolean
   balanced: boolean
   balanceCheckText: string
   bizBreakdown: LedgerBizBreakdown[]

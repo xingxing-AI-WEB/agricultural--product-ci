@@ -5,9 +5,11 @@
  * 单位铁律：balance / amount 是「爱心值个数（整数）」，不是「分」——
  * 展示直接用数字，绝不能过 fen2yuan()（差 100 倍）。
  */
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { ElMessage } from 'element-plus'
 import { loveApi, type LoveAccount, type LoveCheck, type LoveTransaction } from '@/api/love'
-import { LOVE_TX_TYPE } from '@/config/constants'
+import { useUserStore } from '@/store/user'
+import { LOVE_TX_TYPE, PERM } from '@/config/constants'
 import { fen2yuan } from '@/utils/money'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
@@ -43,6 +45,7 @@ const typeTabs = [
   { key: 'exchange', name: '兑换消耗' },
   { key: 'exchange_refund', name: '兑换退回' },
   { key: 'self_deduct', name: '自购抵扣（历史）' },
+  { key: 'admin_grant', name: '运营发放' },
 ]
 
 async function loadCheck(): Promise<void> {
@@ -84,6 +87,64 @@ function load(): void {
 
 function txTone(direction: 1 | -1): 'g' | 'r' {
   return direction === 1 ? 'g' : 'r'
+}
+
+/* ---------------- 手动发放（仅超管，测试造数 / 客服补偿） ---------------- */
+
+const userStore = useUserStore()
+const canGrant = computed(() => userStore.hasPerm(PERM.FUND_LOVE_GRANT))
+const grantVisible = ref(false)
+const grantSaving = ref(false)
+const grantForm = reactive({
+  userId: '',
+  amount: 1000,
+  reason: '',
+  /** 本次发放的幂等键：打开弹窗时生成，网络重试复用，避免重复发钱 */
+  requestNo: '',
+})
+
+function newRequestNo(): string {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
+}
+
+function openGrant(): void {
+  grantForm.userId = userFilter.value.trim()
+  grantForm.amount = 1000
+  grantForm.reason = ''
+  grantForm.requestNo = newRequestNo()
+  grantVisible.value = true
+}
+
+async function submitGrant(): Promise<void> {
+  const userId = Number(grantForm.userId)
+  const amount = Number(grantForm.amount)
+  if (!userId) {
+    ElMessage.warning('请填写用户 ID')
+    return
+  }
+  if (!Number.isInteger(amount) || amount <= 0) {
+    ElMessage.warning('发放数量必须是正整数')
+    return
+  }
+  if (!grantForm.reason.trim()) {
+    ElMessage.warning('请填写发放原因')
+    return
+  }
+  grantSaving.value = true
+  try {
+    const res = await loveApi.grant({
+      userId,
+      amount,
+      reason: grantForm.reason.trim(),
+      requestNo: grantForm.requestNo,
+    })
+    ElMessage.success('已发放 ' + res.amount + ' 爱心值，当前余额 ' + res.balance)
+    grantVisible.value = false
+    userFilter.value = String(userId)
+    await load()
+  } finally {
+    grantSaving.value = false
+  }
 }
 
 onMounted(load)
@@ -151,6 +212,7 @@ onMounted(load)
         />
         <FilterTabs v-if="tab === 'txs'" v-model="typeFilter" :options="typeTabs" @update:model-value="loadTxs" />
         <el-button type="primary" @click="load">查询</el-button>
+        <el-button v-if="canGrant" plain type="warning" @click="openGrant">发放爱心值</el-button>
       </div>
 
       <!-- 账户 -->
@@ -226,6 +288,32 @@ onMounted(load)
         @update:page-num="loadTxs"
       />
     </PanelCard>
+
+    <el-dialog v-model="grantVisible" title="发放爱心值（测试 / 客服补偿）" width="460px">
+      <el-alert
+        type="warning"
+        :closable="false"
+        show-icon
+        title="仅超级管理员可操作，只增不减"
+        description="发放计入可兑爱心值，可用于换零钱和捐赠；同时写入爱心值流水与操作日志。需要扣减时请走退款回收或账目冲正。"
+        style="margin-bottom: 14px"
+      />
+      <el-form label-width="88px">
+        <el-form-item label="用户 ID" required>
+          <el-input v-model="grantForm.userId" placeholder="小程序用户 ID" />
+        </el-form-item>
+        <el-form-item label="发放数量" required>
+          <el-input-number v-model="grantForm.amount" :min="1" :max="100000" :step="100" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="发放原因" required>
+          <el-input v-model="grantForm.reason" maxlength="100" show-word-limit placeholder="例如：演示测试造数 / 客服补偿" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="grantVisible = false">取消</el-button>
+        <el-button type="primary" :loading="grantSaving" @click="submitGrant">确认发放</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 

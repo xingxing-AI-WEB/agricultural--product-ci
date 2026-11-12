@@ -101,7 +101,8 @@ Page({
   },
 
   onMessages: function () {
-    wx.navigateTo({ url: '/pages/message/index' });
+    // 商家工作台只进商家消息，避免把买家订单/退款消息混进经营待办
+    wx.navigateTo({ url: '/pages/message/index?scope=merchant' });
   },
 
   onAddGoods: function () {

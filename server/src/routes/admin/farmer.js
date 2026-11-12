@@ -8,9 +8,25 @@ const merchantAccount = require('../../merchantAccount');
 const farmerProfile = require('../../farmerProfile');
 const farmerQualifications = require('../../farmerQualifications');
 const farmerIncome = require('../../farmerIncome');
+const notify = require('../../notify');
 const { bizError } = require('../../http');
 const { num, str, effectiveCert, farmerRow, applyCertResult } = require('./_shared');
 const { claim } = require('../../claim');
+
+/**
+ * 资质存档视图：原图访问与认证材料同权限。
+ *
+ * 资质图属于敏感原件，只有具备 farmer:material:view 的账号才能拿到 fileUrl；
+ * 否则只下发类型/有效期/状态等元数据，避免仅凭 farmer:farmer:view 绕过材料权限。
+ */
+function qualificationViewFor(ctx, row) {
+  const view = farmerQualifications.view(row);
+  if (!adminRules.hasPermission(ctx.d, ctx.admin, 'farmer:material:view')) {
+    view.fileUrl = '';
+    view.fileUrlHidden = true;
+  }
+  return view;
+}
 
 /**
  * 并发审核保护：把 cert_status 原子地抢占为目标值，抢不到就说明别人先审了。
@@ -92,6 +108,24 @@ module.exports = {
         // 历史材料键 id_card 表示身份证正面；新提交统一使用 id_card_front / id_card_back。
         return String(m.type || '') === 'id_card' ? 'id_card_front' : String(m.type || '');
       }).filter(Boolean)));
+      /*
+       * 加工食品资质是合规存档：入驻材料转档 + 商家商品页上传的资质都要让运营看得到。
+       * 转档在两个写入口完成（认证审核通过 / 商品保存），启动时也会对全量农户补一次；
+       * 这里不能再 sync —— GET 里写库会造成并发重复转档与主键冲突。
+       */
+      const qualificationRows = (d.farmerQualifications || [])
+        .filter(function (row) { return Number(row.farmerId) === Number(f.farmerId); })
+        .sort(function (a, b) {
+          return String(b.createTime || '').localeCompare(String(a.createTime || ''));
+        });
+      /*
+       * 详情只读，不写材料访问日志。
+       * 之前按「每张资质一张图」在这里落日志，运营每刷新一次详情就新增 N 条
+       * 相同记录，无法区分真正的看图行为；改为在专用原图接口落日志。
+       */
+      const qualifications = qualificationRows.map(function (row) {
+        return qualificationViewFor(ctx, row);
+      });
       return {
         id: f.farmerId,
         name: cert.isSelf && f.name ? f.name : f.name,
@@ -112,6 +146,7 @@ module.exports = {
         materialDeleted: !!cert.materialDeleted,
         materialCount: (cert.materials || []).length,
         materialTypes: materialTypes,
+        qualifications: qualifications,
         goods: d.goods
           .filter(function (g) { return g.farmerId === f.farmerId; })
           .map(function (g) {
@@ -147,6 +182,76 @@ module.exports = {
     },
   },
 
+  /**
+   * 加工食品资质复核：商家在商品页新上传的资质默认 pending，
+   * 只有运营在这里审核通过后，商品才满足「加工食品需有效资质」的上架条件。
+   */
+  'POST /api/admin/farmer/qualification/audit': {
+    auth: 'admin',
+    perm: 'farmer:farmer:audit',
+    handle: async function (ctx) {
+      const row = farmerQualifications.find(ctx.d, num(ctx.q.qualificationId));
+      if (!row) throw bizError(40007, '资质存档不存在');
+      if (row.status !== farmerQualifications.STATUS.PENDING) {
+        throw bizError(40030, '该资质已审核，请刷新');
+      }
+      const result = num(ctx.q.result);
+      const reason = str(ctx.q.reason).trim();
+      if (result !== 1 && result !== 2) throw bizError(40008, '审核结果只能是 1 通过 / 2 驳回');
+      if (result === 2 && !reason) throw bizError(40008, '驳回原因必填');
+
+      const before = { status: row.status };
+      const now = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+      const reviewedBy = Number(ctx.admin && ctx.admin.adminId || 0);
+      /*
+       * 与农户认证审核同一套并发保护：快照里的 row.status 都是 pending 时，
+       * 两个管理员会各写各的结果。用条件 UPDATE 原子抢占，后提交的一方 40030。
+       */
+      await claim({
+        table: 'farmer_qualifications',
+        pk: 'qualification_id',
+        id: Number(row.qualificationId),
+        expect: "status = 'pending'",
+        set: {
+          status: result === 1 ? farmerQualifications.STATUS.APPROVED : farmerQualifications.STATUS.REJECTED,
+          reviewed_by: reviewedBy,
+          review_time: now,
+          update_time: now,
+        },
+        conflictCode: 40030,
+        conflictMessage: '该资质已审核，请刷新',
+      });
+      row.status = result === 1 ? farmerQualifications.STATUS.APPROVED : farmerQualifications.STATUS.REJECTED;
+      row.reviewedBy = reviewedBy;
+      row.reviewTime = now;
+      row.updateTime = now;
+
+      const farmer = (ctx.d.farmers || []).filter(function (f) {
+        return Number(f.farmerId) === Number(row.farmerId);
+      })[0] || (ctx.d.farmerSelf && Number(ctx.d.farmerSelf.farmerId) === Number(row.farmerId)
+        ? ctx.d.farmerSelf : null);
+      const ownerUserId = farmer ? Number(farmer.userId || 0) : 0;
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '农户管理',
+        result === 1 ? '食品资质审核通过' : '食品资质审核驳回',
+        String(row.qualificationId), (row.fileName || row.typeCode) + ' · 农户 ' + row.farmerId,
+        before, { status: row.status, reason: reason });
+      notify.push(ctx.d, ownerUserId, notify.TYPE.CERT,
+        result === 1 ? '食品资质审核通过' : '食品资质审核未通过',
+        result === 1
+          ? '您上传的加工食品资质已通过审核，可继续提交加工食品商品上架。'
+          : '您上传的加工食品资质未通过：' + reason + '。请重新上传有效资质。',
+        { scope: 'merchant', noticeKey: 'qualification:' + row.qualificationId + ':' + result });
+      const out = qualificationViewFor(ctx, row);
+      if (out.fileUrl) {
+        adminRules.writeMaterialLog(ctx.d, ctx.admin, row.farmerId,
+          farmer ? farmer.name : '', row.typeCode || 'food_license',
+          '食品资质审核 #' + row.qualificationId);
+      }
+      ctx.save();
+      return out;
+    },
+  },
+
   /** 认证材料原图（敏感）：需 farmer:material:view，且每次访问落材料访问记录 */
   'GET /api/admin/farmer/material': {
     auth: 'admin',
@@ -176,6 +281,29 @@ module.exports = {
         url: hit.url || '',
         legacy: !hit.url,
         note: hit.url ? '' : '该材料提交于旧版（仅存档名称），无图片',
+      };
+    },
+
+  },
+  /** 加工食品资质原图：只有真正点开看图才落材料访问日志 */
+  'GET /api/admin/farmer/qualification/material': {
+    auth: 'admin',
+    perm: 'farmer:material:view',
+    handle: function (ctx) {
+      const row = farmerQualifications.find(ctx.d, num(ctx.q.qualificationId));
+      if (!row || !row.fileUrl) throw bizError(41001, '该资质未上传原图或已归档');
+      const farmer = (ctx.d.farmers || []).filter(function (f) {
+        return Number(f.farmerId) === Number(row.farmerId);
+      })[0] || (ctx.d.farmerSelf && Number(ctx.d.farmerSelf.farmerId) === Number(row.farmerId)
+        ? ctx.d.farmerSelf : null);
+      adminRules.writeMaterialLog(ctx.d, ctx.admin, row.farmerId,
+        farmer ? farmer.name : '', row.typeCode || 'food_license',
+        '加工食品资质复核 #' + row.qualificationId);
+      ctx.save();
+      return {
+        type: row.typeCode || 'food_license',
+        name: row.fileName || '加工食品资质',
+        url: row.fileUrl,
       };
     },
   },

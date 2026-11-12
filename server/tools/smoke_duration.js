@@ -1,22 +1,23 @@
 /**
- * 公益时长（F 批次）自测
+ * 公益时长（2026-11-12 新口径）自测
  *
- * 口径来源：2026-10-28 拍板排期（规格 docs/specs/spec-content-honor-f-v1.md F-4）。
- *   - 爱心值换公益时长，**人工审核发放**（无外部系统对接）；
- *   - 只能按档位捐（100/500/1000 个 → 2/10/20 小时），档位外 40086；
- *   - **申请不扣钱，审核通过才扣**（拒绝不扣）—— 与兑换单「先扣后审」相反；
- *   - 文案红线：对外叫「公益时长」，禁「志愿北京」等关联词。
+ * 业务口径：
+ *   - 用户买商品自动获得：确认收货后，商品实付每满 ¥10 得 1 小时（运费不计，向下取整）；
+ *   - 运营端可直接发放（`POST /api/admin/duration/grant`），必须写原因；
+ *   - 订单退款时收回该单赠送的时长（未发放过则跳过，不会产生负余额）；
+ *   - **不再由爱心值兑换**；历史待审核单仍可在运营端审核通过/拒绝；
+ *   - 文案红线：对外一律叫「公益时长」，全站不出现「志愿」字样。
  *
  * 覆盖（期望值取字面量，不拿实现重算一遍）：
- *   ① 档位映射：100→2h / 500→10h / 1000→20h；档位外 40086
- *   ② 申请不扣钱：余额不变 / 无流水 / status=0 / code 空
- *   ③ 校验：余额预检 40072；审核动作非法 40088；单不存在 40087
- *   ④ 通过发放：扣减 / 编号 GD+14位 / duration 支出流水（refNo=编号）/ 状态与留痕
- *   ⑤ 拒绝：不扣钱 / 原因留痕 / 消息推送
- *   ⑥ 状态机：重复审核 40088；挂单期间余额被花光 → pass 报 40072 不改状态
- *   ⑦ 视图：C 端不带审核人身份；admin 带留痕全量
- *   ⑧ summary 下发 durationEnabled / durationTiers（三档字面量）
- *   ⑨ HTTP：申请 → 审核通过 → 余额/流水/天平 verify；未登录 40101
+ *   ① 折算规则：扣运费后每满 ¥10 = 1 小时；不足 ¥10 / 非已完成订单不发
+ *   ② 入账：来源 / 方向 / 编号 / 说明 / 站内信；同订单幂等
+ *   ③ 退款收回：−N 小时 / 幂等 / 无入账不发负余额
+ *   ④ 运营发放：正整数 + 原因校验 / 余额 / 留痕 / 站内信
+ *   ⑤ 历史兑换：apply 固定 40085；存量单 pass 扣爱心值、reject 不扣
+ *   ⑥ 视图：C 端不带审核人；admin 带；来源筛选与关键字
+ *   ⑦ summary：durationEnabled / durationBalance / fenPerHour / 兑换关闭
+ *   ⑧ 订单状态机联动：2→3 发放，3→5→6 收回
+ *   ⑨ HTTP：未登录 / 越权 / 发放权限 / 参数校验 / 用户侧余额与明细 / 操作日志
  *
  * 用法：node tools/smoke_duration.js
  */
@@ -101,6 +102,7 @@ function waitHealthy(timeoutMs) {
 /** 最小库：userId=21 有 balance 个爱心值（流水与账户等额，verify 才能对平） */
 function makeDb(balance) {
   const d = {
+    users: [{ userId: 21, nickname: '测试用户', avatar: '', phone: '13800000021' }],
     orders: [],
     commissionRecords: [],
     settlementSnapshots: [],
@@ -111,7 +113,10 @@ function makeDb(balance) {
     donations: [],
     durationOrders: [],
     messages: [],
-    seq: { commission: 0, loveTx: 0 },
+    farmerIncome: [],
+    orderStatusLogs: [],
+    auditLogs: [],
+    seq: { commission: 0, loveTx: 0, orderStatusLog: 0, auditLog: 100, durationOrder: 0 },
     user: { userId: 1 },
   };
   if (balance) {
@@ -134,113 +139,221 @@ function txOf(d, refNo) {
   return (d.loveTransactions || []).filter(function (t) { return t.refNo === refNo; });
 }
 
+function durationRowsOf(d, userId) {
+  return (d.durationOrders || []).filter(function (x) { return Number(x.userId) === Number(userId); });
+}
+
 const ADMIN = { adminId: 1, name: '测试管理员' };
+
+function orderFixture(no, userId, payAmount, freightAmount, status) {
+  return {
+    orderNo: no,
+    userId: userId,
+    status: status === undefined ? 3 : status,
+    payAmount: payAmount,
+    freightAmount: freightAmount,
+    totalAmount: payAmount,
+    items: [],
+    version: 0,
+    statusBeforeRefund: undefined,
+  };
+}
 
 (async function run() {
   let failed = null;
   let server = null;
   try {
-    console.log('公益时长自测（F 批次：档位制，人工审核，通过才扣）');
+    console.log('公益时长自测（2026-11-12：购物自动发放 + 运营发放）');
     console.log('========================================================');
 
-    console.log('① 档位映射');
-    const d0 = makeDb(2000);
-    const a100 = loveValue.durationApply(d0, 21, { amount: 100 });
-    const a500 = loveValue.durationApply(d0, 21, { amount: 500 });
-    const a1000 = loveValue.durationApply(d0, 21, { amount: 1000 });
-    assert.strictEqual(a100.hours, 2, '100 个 → 2 小时');
-    assert.strictEqual(a500.hours, 10, '500 个 → 10 小时');
-    assert.strictEqual(a1000.hours, 20, '1000 个 → 20 小时');
-    assert.throws(function () { loveValue.durationApply(d0, 21, { amount: 50 }); },
-      function (e) { return e.code === 40086; }, '档位外 50 应 40086');
-    assert.throws(function () { loveValue.durationApply(d0, 21, { amount: 300 }); },
-      function (e) { return e.code === 40086; }, '档位外 300 应 40086');
-    assert.throws(function () { loveValue.durationApply(d0, 21, { amount: 0 }); },
-      function (e) { return e.code === 40086; }, '0 应 40086');
-    ok('档位：100→2h / 500→10h / 1000→20h；50/300/0 档位外 40086');
+    console.log('① 折算规则');
+    assert.strictEqual(loveValue.durationEarnHoursOfOrder({ payAmount: 1050, freightAmount: 50 }), 1,
+      '¥10.50 − ¥0.50 运费 = ¥10 → 1 小时');
+    assert.strictEqual(loveValue.durationEarnHoursOfOrder({ payAmount: 999, freightAmount: 0 }), 0,
+      '不足 ¥10 不发');
+    assert.strictEqual(loveValue.durationEarnHoursOfOrder({ payAmount: 3560, freightAmount: 560 }), 3,
+      '¥35.60 − ¥5.60 = ¥30 → 3 小时');
+    assert.strictEqual(loveValue.durationEarnHoursOfOrder({ payAmount: 1000, freightAmount: 1000 }), 0,
+      '实付全是运费不发');
+    assert.strictEqual(loveValue.durationEarnHoursOfOrder(null), 0, '空订单不发');
+    ok('折算：扣运费后每满 ¥10 得 1 小时，向下取整；不足 ¥10 或全是运费不发');
 
-    console.log('② 申请不扣钱');
-    assert.strictEqual(loveValue.findAccount(d0, 21).balance, 2000, '申请不动余额');
-    assert.strictEqual(txOf(d0, a100.code).length, 0, '无流水');
-    assert.strictEqual(a100.status, 0, '待审核');
-    assert.strictEqual(a100.code, '', '编号审核通过时才发');
-    ok('申请：余额 2000 不变 / 无流水 / status=0 / 编号留空');
+    console.log('② 购物入账：字段 / 幂等 / 非完成态不发');
+    const d0 = makeDb(0);
+    assert.strictEqual(loveValue.earnDurationForOrder(d0, orderFixture('XZD001', 21, 2560, 560, 2)), null,
+      '待收货（status=2）不得提前发放');
+    const earned = loveValue.earnDurationForOrder(d0, orderFixture('XZD001', 21, 2560, 560, 3));
+    assert.ok(earned, '确认收货应发放');
+    assert.strictEqual(earned.hours, 2, '¥25.60 − ¥5.60 = ¥20 → 2 小时');
+    assert.strictEqual(earned.status, 1, '已发放');
+    assert.strictEqual(earned.source, 'order', '来源=购物获得');
+    assert.strictEqual(earned.direction, 1, '入账');
+    assert.strictEqual(earned.refNo, 'XZD001', '幂等键=订单号');
+    assert.ok(/^GD\d{14}$/.test(earned.code), '编号 GD+14 位，实际：' + earned.code);
+    assert.strictEqual(earned.remark, '购物实付 ¥20.00，得 2 小时');
+    assert.strictEqual(loveValue.durationBalanceOf(d0, 21), 2, '余额 2 小时');
+    assert.strictEqual(d0.messages.filter(function (m) {
+      return m.title === '公益时长到账 +2 小时';
+    }).length, 1, '应发一条到账站内信');
+    assert.strictEqual(loveValue.earnDurationForOrder(d0, orderFixture('XZD001', 21, 2560, 560, 3)), null,
+      '重复确认收货不得重复发放');
+    assert.strictEqual(d0.durationOrders.length, 1, '账本只有一条');
+    assert.strictEqual(loveValue.earnDurationForOrder(d0, orderFixture('XZD002', 21, 900, 0, 3)), null,
+      '不足 ¥10 不产生记录');
+    assert.strictEqual(d0.durationOrders.length, 1, '零小时订单不落账本');
+    ok('入账：2 小时 / 来源方向编号说明齐全 / 站内信 1 条 / 重复确认与零小时均不落账');
 
-    console.log('③ 校验：余额预检 / 单不存在 / 动作非法');
-    const d1 = makeDb(50);
+    console.log('③ 退款收回：−N / 幂等 / 不发负余额');
+    const refundOrder = orderFixture('XZD001', 21, 2560, 560, 6);
+    const reversed = loveValue.reverseDurationForOrder(d0, refundOrder);
+    assert.ok(reversed, '退款应收回');
+    assert.strictEqual(reversed.hours, 2);
+    assert.strictEqual(reversed.direction, -1, '出账');
+    assert.strictEqual(reversed.source, 'order_refund', '来源=退款收回');
+    assert.strictEqual(reversed.refNo, 'XZD001', '挂在同一订单号上');
+    assert.strictEqual(loveValue.durationBalanceOf(d0, 21), 0, '收回后余额 0');
+    assert.strictEqual(d0.messages.filter(function (m) {
+      return m.title === '公益时长收回 -2 小时';
+    }).length, 1, '应发一条收回站内信');
+    assert.strictEqual(loveValue.reverseDurationForOrder(d0, refundOrder), null, '重复退款不得重复收回');
+    assert.strictEqual(d0.durationOrders.length, 2, '一入一出两条，不抹历史');
+    assert.strictEqual(loveValue.reverseDurationForOrder(d0, orderFixture('XZD002', 21, 900, 0, 6)), null,
+      '从未发放过的订单退款跳过（不产生负余额）');
+    assert.strictEqual(loveValue.durationBalanceOf(d0, 21), 0);
+    ok('退款：−2 出账 / 幂等 / 未发放过不补负余额 / 历史两条都在');
+
+    console.log('④ 运营发放：校验 / 余额 / 留痕 / 站内信');
+    assert.throws(function () { loveValue.grantDuration(d0, ADMIN, { userId: 0, hours: 1, reason: 'x' }); },
+      function (e) { return e.code === 40001; }, '缺用户 40001');
+    assert.throws(function () { loveValue.grantDuration(d0, ADMIN, { userId: 21, hours: 0, reason: 'x' }); },
+      function (e) { return e.code === 40093; }, '0 小时 40093');
+    assert.throws(function () { loveValue.grantDuration(d0, ADMIN, { userId: 21, hours: 1.5, reason: 'x' }); },
+      function (e) { return e.code === 40093; }, '小数小时 40093');
+    assert.throws(function () { loveValue.grantDuration(d0, ADMIN, { userId: 21, hours: 10001, reason: 'x' }); },
+      function (e) { return e.code === 40093; }, '超上限 40093');
+    assert.throws(function () { loveValue.grantDuration(d0, ADMIN, { userId: 21, hours: 5, reason: '   ' }); },
+      function (e) { return e.code === 40094; }, '缺原因 40094');
+    const granted = loveValue.grantDuration(d0, ADMIN, { userId: 21, hours: 5, reason: '助残日公益活动' });
+    assert.strictEqual(granted.hours, 5);
+    assert.strictEqual(granted.status, 1);
+    assert.strictEqual(granted.source, 'admin_grant');
+    assert.strictEqual(granted.direction, 1);
+    assert.strictEqual(granted.refNo, granted.code, '无订单号时 refNo=发放编号');
+    assert.strictEqual(granted.remark, '助残日公益活动');
+    assert.strictEqual(granted.reviewAdminName, '测试管理员', '运营端视图带留痕');
+    assert.strictEqual(granted.balance, 5, '发放后余额 5');
+    assert.strictEqual(loveValue.durationBalanceOf(d0, 21), 5);
+    assert.strictEqual(d0.messages.filter(function (m) {
+      return m.title === '公益时长发放 +5 小时';
+    }).length, 1, '应发一条发放站内信');
+    ok('发放：40001/40093/40094 校验；成功后 +5 小时、来源=平台发放、留痕与站内信齐全');
+
+    console.log('⑤ 历史爱心值兑换：入口关闭，存量单仍可审核');
+    const d1 = makeDb(2000);
     assert.throws(function () { loveValue.durationApply(d1, 21, { amount: 100 }); },
-      function (e) { return e.code === 40072; }, '余额不足应 40072');
-    assert.strictEqual(loveValue.findAccount(d1, 21).balance, 50, '校验失败不动余额');
-    await assert.rejects(async function () {
-      await loveValue.reviewDuration(d0, ADMIN, { id: 9999, action: 'pass' });
-    }, function (e) { return e.code === 40087; }, '单不存在应 40087');
-    await assert.rejects(async function () {
-      await loveValue.reviewDuration(d0, ADMIN, { id: a100.id, action: 'hack' });
-    }, function (e) { return e.code === 40088; }, '动作非法应 40088');
-    ok('校验：余额预检 40072 / 单不存在 40087 / 动作非法 40088');
+      function (e) { return e.code === 40085 && /购物自动发放/.test(e.message); },
+      '历史兑换入口应 40085 并说明改为购物自动发放');
+    assert.strictEqual(loveValue.findAccount(d1, 21).balance, 2000, '被拒后余额不动');
 
-    console.log('④ 通过发放：扣减 / 编号 / 流水');
-    const pass = await loveValue.reviewDuration(d0, ADMIN, { id: a500.id, action: 'pass' });
+    // 存量待审核单（历史数据没有 source/refNo，靠默认值回落 love_exchange）
+    d1.durationOrders.push({
+      id: 9001, userId: 21, amount: 500, hours: 10, status: 0,
+      code: '', reviewNote: '', reviewTime: '', reviewAdminId: 0, reviewAdminName: '',
+      createTime: '2026-10-27 10:00:00',
+    });
+    d1.seq.durationOrder = 9001;
+    const pass = await loveValue.reviewDuration(d1, ADMIN, { id: 9001, action: 'pass' });
     assert.strictEqual(pass.status, 1);
-    assert.strictEqual(pass.statusText, '已发放');
-    assert.ok(/^GD\d{14}$/.test(pass.code), '编号应形如 GD+日期+6 位，实际：' + pass.code);
-    assert.strictEqual(loveValue.findAccount(d0, 21).balance, 1500, '2000 − 500 = 1500');
-    const tx0 = txOf(d0, pass.code)[0];
-    assert.strictEqual(tx0.type, 'duration');
-    assert.strictEqual(tx0.direction, -1);
-    assert.strictEqual(tx0.amount, 500);
-    assert.strictEqual(tx0.typeText, '公益时长', '台账文案「公益时长」，无「志愿」字样');
+    assert.ok(/^GD\d{14}$/.test(pass.code), '通过才发编号');
+    assert.strictEqual(pass.source, 'love_exchange', '存量单来源落为爱心值兑换');
+    assert.strictEqual(pass.direction, 1);
+    assert.strictEqual(pass.refNo, pass.code);
+    assert.strictEqual(pass.remark, '爱心值兑换 10 小时');
     assert.strictEqual(pass.reviewAdminName, '测试管理员');
-    ok('发放：扣 500 → 余额 1500 / 编号 ' + pass.code + ' / duration 支出流水 / 留痕');
+    assert.strictEqual(loveValue.findAccount(d1, 21).balance, 1500, '2000 − 500 = 1500');
+    const legacyTx = txOf(d1, pass.code)[0];
+    assert.ok(legacyTx, '通过时应写爱心值支出流水');
+    assert.strictEqual(legacyTx.type, 'duration');
+    assert.strictEqual(legacyTx.direction, -1);
+    assert.strictEqual(legacyTx.amount, 500);
+    assert.ok(!/志愿/.test(legacyTx.typeText), '台账文案不含「志愿」');
+    assert.strictEqual(loveValue.durationBalanceOf(d1, 21), 10, '公益时长 +10 小时');
 
-    console.log('⑤ 拒绝不扣');
-    const rej = await loveValue.reviewDuration(d0, ADMIN, { id: a100.id, action: 'reject', reviewNote: '信息待补充' });
+    d1.durationOrders.push({
+      id: 9002, userId: 21, amount: 100, hours: 2, status: 0,
+      code: '', reviewNote: '', reviewTime: '', reviewAdminId: 0, reviewAdminName: '',
+      createTime: '2026-10-27 11:00:00',
+    });
+    const rej = await loveValue.reviewDuration(d1, ADMIN, { id: 9002, action: 'reject', reviewNote: '信息待补充' });
     assert.strictEqual(rej.status, 2);
-    assert.strictEqual(rej.statusText, '已拒绝');
     assert.strictEqual(rej.code, '', '拒绝不发编号');
-    assert.strictEqual(loveValue.findAccount(d0, 21).balance, 1500, '拒绝不动余额');
     assert.strictEqual(rej.reviewNote, '信息待补充');
-    const pushed = d0.messages.filter(function (m) { return m.title === '公益时长申请未通过'; });
-    assert.strictEqual(pushed.length, 1, '拒绝应有站内消息');
-    ok('拒绝：余额不变 / 无编号 / 原因留痕 / 消息推送');
+    assert.strictEqual(loveValue.findAccount(d1, 21).balance, 1500, '拒绝不动爱心值');
+    assert.strictEqual(loveValue.durationBalanceOf(d1, 21), 10, '拒绝不增加公益时长');
+    await assert.rejects(async function () {
+      await loveValue.reviewDuration(d1, ADMIN, { id: 9999, action: 'pass' });
+    }, function (e) { return e.code === 40087; }, '单不存在 40087');
+    await assert.rejects(async function () {
+      await loveValue.reviewDuration(d1, ADMIN, { id: 9001, action: 'pass' });
+    }, function (e) { return e.code === 40088; }, '重复审核 40088');
+    await assert.rejects(async function () {
+      await loveValue.reviewDuration(d1, ADMIN, { id: 9002, action: 'hack' });
+    }, function (e) { return e.code === 40088; }, '动作非法 40088');
+    ok('历史兑换：apply 40085；存量 pass 扣 500 发 10 小时、reject 不扣；40087/40088 保留');
 
-    console.log('⑥ 状态机：重复审核 / 挂单期间余额被花光');
-    await assert.rejects(async function () {
-      await loveValue.reviewDuration(d0, ADMIN, { id: a500.id, action: 'pass' });
-    }, function (e) { return e.code === 40088; }, '已发放不能重复处理');
-    await assert.rejects(async function () {
-      await loveValue.reviewDuration(d0, ADMIN, { id: a500.id, action: 'reject' });
-    }, function (e) { return e.code === 40088; }, '已发放也不能再拒绝');
-    // 挂单期间余额被兑换花掉：pass 必须报 40072 且不改状态
-    loveValue.exchangeApply(d0, 21, { amountFen: 15000 }); // 1500 个全兑掉，余额 0
-    assert.strictEqual(loveValue.findAccount(d0, 21).balance, 0);
-    await assert.rejects(async function () {
-      await loveValue.reviewDuration(d0, ADMIN, { id: a1000.id, action: 'pass' });
-    }, function (e) { return e.code === 40072; }, '余额被花光后 pass 应 40072');
-    const still = loveValue.listDurations(d0, {}).list.filter(function (x) { return x.id === a1000.id; })[0];
-    assert.strictEqual(still.status, 0, '发放失败不改状态（仍待审核，可改判拒绝）');
-    ok('状态机：重复处理 40088；挂单期余额不足 pass 40072 且状态保持待审核');
-
-    console.log('⑦ 视图：C 端不带审核人 / admin 带留痕');
+    console.log('⑥ 视图 / 筛选 / 分页');
     const mine = loveValue.myDurations(d0, 21, {});
-    assert.strictEqual(mine.total, 3);
+    assert.strictEqual(mine.balance, 5, '明细页随页返回余额');
+    assert.strictEqual(mine.fenPerHour, 1000, '明细页下发折算口径');
     assert.strictEqual(mine.list[0].reviewAdminName, undefined, 'C 端不下发审核人');
-    assert.ok(mine.list[0].reviewTime || mine.list[0].status === 0, 'C 端可见审核时间');
-    const adm = loveValue.listDurations(d0, {});
-    const admIssued = adm.list.filter(function (x) { return x.status === 1; })[0];
-    assert.strictEqual(admIssued.reviewAdminName, '测试管理员', 'admin 带审核人');
-    ok('视图：C 端无审核人身份；admin 留痕全量（待审核排前）');
+    assert.ok(mine.list.some(function (x) { return x.sourceText === '购物获得'; }));
+    assert.ok(mine.list.some(function (x) { return x.sourceText === '退款收回' && x.signedHours === -2; }));
+    assert.ok(mine.list.some(function (x) { return x.sourceText === '平台发放' && x.signedHours === 5; }));
 
-    console.log('⑧ summary 下发时长策略');
-    const sum = loveValue.summaryOf(makeDb(1), 21);
-    assert.strictEqual(sum.durationEnabled, true, '时长开关默认开放（接口已落地）');
+    const adminAll = loveValue.listDurations(d0, {});
+    assert.strictEqual(adminAll.list[0].reviewAdminName, '测试管理员', 'admin 视图带审核人');
+    const adminGrant = loveValue.listDurations(d0, { source: 'admin_grant' });
+    assert.strictEqual(adminGrant.total, 1, '来源筛选：平台发放 1 条');
+    assert.strictEqual(adminGrant.list[0].source, 'admin_grant');
+    const kw = loveValue.listDurations(d0, { keyword: '助残日' });
+    assert.strictEqual(kw.total, 1, '关键字命中说明');
+    const kwNo = loveValue.listDurations(d0, { keyword: 'XZD001' });
+    assert.strictEqual(kwNo.total, 2, '关键字命中关联订单号（购物 + 退款收回）');
+    assert.ok(!/志愿/.test(JSON.stringify(adminAll)), '台账视图不含「志愿」字样');
+    ok('视图：C 端无审核人、余额/口径齐全；admin 带留痕；来源筛选与关键字可用');
+
+    console.log('⑦ summary 下发时长口径');
+    const sum = loveValue.summaryOf(d0, 21);
+    assert.strictEqual(sum.durationEnabled, false, 'durationEnabled 保留旧语义：兑换入口关闭');
+    assert.strictEqual(sum.durationVisible, true, '新客户端用 durationVisible 展示时长卡片');
+    assert.strictEqual(sum.durationBalance, 5, '余额随 summary 下发');
+    assert.strictEqual(sum.durationFenPerHour, 1000, '¥10 = 1 小时');
+    assert.strictEqual(sum.durationExchangeEnabled, false, '爱心值兑换出口已关闭');
     assert.deepStrictEqual(sum.durationTiers,
       [{ love: 100, hours: 2 }, { love: 500, hours: 10 }, { love: 1000, hours: 20 }],
-      '三档字面量钉死');
-    ok('summary 下发 durationEnabled=true / durationTiers 三档');
+      '历史档位仅兼容展示');
+    ok('summary：visible=true / enabled=false（旧兑换语义）/ balance=5 / 1000 分每小时 / 历史档位保留');
+
+    console.log('⑧ 订单状态机联动（确认收货发、退款收回）');
+    const d2 = makeDb(0);
+    const orderState = require(path.join(__dirname, '..', 'src', 'orderState.js'));
+    const o = orderFixture('XZD-MACHINE-1', 21, 3260, 260, 2);
+    d2.orders.push(o);
+    const ctx = { d: d2 };
+    orderState.transition(ctx, o, 3, { triggerEnd: 'MP' });
+    assert.strictEqual(loveValue.durationBalanceOf(d2, 21), 3, '2→3 自动发 3 小时');
+    orderState.transition(ctx, o, 3, { triggerEnd: 'MP' });
+    assert.strictEqual(d2.durationOrders.length, 1, '同状态重复提交不重复发放');
+    orderState.transition(ctx, o, 5, { triggerEnd: 'MP' });
+    orderState.transition(ctx, o, 6, { triggerEnd: 'OPS' });
+    assert.strictEqual(loveValue.durationBalanceOf(d2, 21), 0, '退款后收回 3 小时');
+    assert.strictEqual(d2.durationOrders.length, 2, '一入一出两条');
+    const machineRows = durationRowsOf(d2, 21);
+    assert.strictEqual(machineRows.filter(function (x) { return x.source === 'order_refund'; }).length, 1);
+    ok('状态机：确认收货 +3 小时，售后退款 −3 小时，历史不覆盖');
 
     console.log('========================================================');
-    console.log('⑨ HTTP：C 端与运营端');
+    console.log('⑨ HTTP：用户端与运营端');
 
     server = require(path.join(__dirname, '..', 'src', 'app.js'));
     await waitHealthy(15000);
@@ -249,84 +362,113 @@ const ADMIN = { adminId: 1, name: '测试管理员' };
     const mpToken = mp.token;
     const uid = mp.userInfo.userId;
 
-    const store = require(path.join(__dirname, '..', 'src', 'store'));
-    await store.runInScope(function (d) {
-      d.commissionRecords = [];
-      d.loveTransactions = [];
-      d.loveExchanges = [];
-      d.loveAccounts = [];
-      d.donations = [];
-      d.durationOrders = [];
-      d.commissionRecords.unshift({
-        id: 9301, orderNo: 'XZDR1', fromUserId: uid + 1, toUserId: uid,
-        commissionType: 'dist', distLevel: 1, shareRole: 'self',
-        shopId: 9, baseFen: 30000, rate: 0.8, amountFen: 24000,
-        status: 1, freezeUntil: Date.now() - 1000,
-        settleId: '', createTime: '2026-10-01 10:00:00', settleNo: '',
-      });
-      d.settlementSnapshots.push({
-        orderNo: 'XZDR1', userId: uid, shopId: 9, amountFen: 30000, freightFen: 0,
-        amountMismatchFen: 0, supplierFen: null, platformFen: null, promoterFen: null,
-        poolFen: 6000, subsidyFen: 0, selfBuy: false, settleDays: 7, loveRate: 10,
-        status: 1, chain: [], lines: [],
-      });
-      loveValue.runDue(d, Date.now());
-    });
-
     const sum0 = await call('GET', '/api/mp/love/summary', null, mpToken);
-    assert.strictEqual(sum0.balance, 2400, '前置：余额应为 2400');
-    assert.strictEqual(sum0.durationEnabled, true);
-    assert.strictEqual(sum0.durationTiers.length, 3);
-    ok('summary：余额 2400 / durationEnabled=true / 3 档');
+    assert.strictEqual(sum0.durationEnabled, false, '旧兑换开关关闭');
+    assert.strictEqual(sum0.durationVisible, true, '时长卡片仍展示');
+    assert.strictEqual(sum0.durationBalance, 0, '新用户初始 0 小时');
+    assert.strictEqual(sum0.durationFenPerHour, 1000);
+    assert.strictEqual(sum0.durationExchangeEnabled, false);
+    ok('summary：新用户 0 小时，兑换关闭');
 
     const unauth = await api('POST', '/api/mp/love/duration/apply', { amount: 100 });
-    assert.strictEqual(unauth.code, 40101, '未登录应被拦');
+    assert.strictEqual(unauth.code, 40101, '未登录申请应被拦');
     ok('未登录申请被拒（40101）');
 
-    await expectCode('POST', '/api/mp/love/duration/apply', { amount: 300 }, mpToken, null, 40086, '档位外');
-    const ap = await call('POST', '/api/mp/love/duration/apply', { amount: 500 }, mpToken);
-    assert.strictEqual(ap.hours, 10);
-    assert.strictEqual(ap.status, 0);
-    ok('POST /love/duration/apply：500 个 → 10 小时，挂单待审核');
+    const closed = await expectCode('POST', '/api/mp/love/duration/apply', { amount: 100 },
+      mpToken, null, 40085, '历史兑换入口');
+    assert.ok(/购物自动发放/.test(closed.message), '应说明改为购物自动发放：' + closed.message);
+    ok('POST /love/duration/apply：40085，文案指向购物自动发放');
 
-    const balAfterApply = (await call('GET', '/api/mp/love/summary', null, mpToken)).balance;
-    assert.strictEqual(balAfterApply, 2400, '申请不动余额');
+    // 越权：C 端 token 不能调运营发放（admin 校验不过 → 40102 登录态失效）
+    await expectCode('POST', '/api/admin/duration/grant',
+      { userId: uid, hours: 1, reason: 'x' }, mpToken, null, 40102, 'C 端 token 调发放');
+    ok('C 端 token 调运营发放被拒（40102）');
 
-    // 越权：C 端 token 不能调运营审核接口（admin 校验不过 → 40102 登录态失效）
-    await expectCode('POST', '/api/admin/duration/review',
-      { id: ap.id, action: 'pass' }, mpToken, null, 40102, 'C 端 token 调审核');
+    await expectCode('POST', '/api/admin/duration/grant',
+      { userId: 999999, hours: 1, reason: 'x' }, superToken, null, 40007, '用户不存在');
+    await expectCode('POST', '/api/admin/duration/grant',
+      { userId: uid, hours: 0, reason: 'x' }, superToken, null, 40093, '小时数非法');
+    await expectCode('POST', '/api/admin/duration/grant',
+      { userId: uid, hours: 2, reason: '  ' }, superToken, null, 40094, '缺发放原因');
+    ok('发放校验：用户不存在 40007 / 小时数 40093 / 缺原因 40094');
 
+    const grantPayload = {
+      userId: uid, hours: 3, reason: '新用户公益礼包', requestNo: 'smoke-duration-grant-1',
+    };
+    const grantedHttp = await call('POST', '/api/admin/duration/grant', grantPayload, superToken);
+    assert.strictEqual(grantedHttp.hours, 3);
+    assert.strictEqual(grantedHttp.balance, 3);
+    assert.strictEqual(grantedHttp.source, 'admin_grant');
+    // 同一 requestNo 重试（模拟响应超时后管理员再点一次）：返回原记录，不重复发放
+    const grantedRetry = await call('POST', '/api/admin/duration/grant', grantPayload, superToken);
+    assert.strictEqual(grantedRetry.id, grantedHttp.id, '重试应命中同一条发放记录');
+    assert.strictEqual(grantedRetry.code, grantedHttp.code);
+    assert.strictEqual(grantedRetry.balance, 3, '重试不得让余额翻倍');
+    ok('POST /admin/duration/grant：+3 小时；同 requestNo 重试幂等');
+
+    const sumAfter = await call('GET', '/api/mp/love/summary', null, mpToken);
+    assert.strictEqual(sumAfter.durationBalance, 3, '用户端 summary 余额同步');
     const myDur = await call('GET', '/api/mp/love/durations', null, mpToken, { pageNum: 1, pageSize: 10 });
     assert.strictEqual(myDur.total, 1);
-    assert.strictEqual(myDur.list[0].statusText, '待审核');
-    ok('GET /love/durations：1 条待审核，余额仍 2400');
+    assert.strictEqual(myDur.balance, 3);
+    assert.strictEqual(myDur.list[0].sourceText, '平台发放');
+    assert.strictEqual(myDur.list[0].remark, '新用户公益礼包');
+    assert.strictEqual(myDur.list[0].reviewAdminName, undefined, 'C 端不下发审核人');
+    ok('用户端：summary / 明细余额 3，来源与原因可见，无审核人身份');
 
-    const admList = await call('GET', '/api/admin/duration/list', null, superToken, { pageNum: 1, pageSize: 10 });
-    const arow = admList.list.filter(function (x) { return x.id === ap.id; })[0];
-    assert.ok(arow, '运营列表应含该单');
+    const msgs = await call('GET', '/api/mp/message/list', null, mpToken, { pageNum: 1, pageSize: 10 });
+    const grantMsg = (msgs.list || []).filter(function (m) { return m.title === '公益时长发放 +3 小时'; })[0];
+    assert.ok(grantMsg, '用户应看到发放站内信');
+    ok('站内信：公益时长发放 +3 小时');
 
-    const reviewed = await call('POST', '/api/admin/duration/review',
-      { id: ap.id, action: 'pass' }, superToken);
-    assert.strictEqual(reviewed.status, 1);
-    assert.ok(/^GD\d{14}$/.test(reviewed.code), '编号 ' + reviewed.code);
-    ok('POST /admin/duration/review：pass 发放，编号 ' + reviewed.code);
+    const store = require(path.join(__dirname, '..', 'src', 'store'));
 
-    const balAfterPass = (await call('GET', '/api/mp/love/summary', null, mpToken)).balance;
-    assert.strictEqual(balAfterPass, 1900, '2400 − 500 = 1900');
-    const txs = await call('GET', '/api/mp/love/records', null, mpToken, { type: 'duration' });
-    assert.strictEqual(txs.total, 1, '流水页应能看到公益时长消耗');
-    assert.strictEqual(txs.list[0].typeText, '公益时长', 'C 端文案「公益时长」');
-    assert.strictEqual(txs.list[0].refNo, reviewed.code, '流水挂发放编号');
-    assert.ok(txs.list[0].typeText.indexOf('志愿') === -1);
-    ok('流水联动：「公益时长」支出 500，refNo = 发放编号（无「志愿」字样）');
+    // 工作台待办：历史兑换单（status=0）必须能在 durationOrders 里被发现
+    await store.runInScope(function (d) {
+      d.durationOrders.push({
+        id: 999001, userId: uid, amount: 100, hours: 2, status: 0,
+        source: 'love_exchange', direction: 1, refNo: '', remark: '',
+        code: '', reviewNote: '', reviewTime: '', reviewAdminId: 0, reviewAdminName: '',
+        createTime: '2026-11-01 10:00:00',
+      });
+    });
+    const todo = await call('GET', '/api/admin/dashboard/todo', null, superToken);
+    assert.ok(todo.some(function (t) {
+      return t.type === 'duration' && /历史公益时长兑换待审核/.test(t.title);
+    }), '工作台应出现历史公益时长待审待办');
+    ok('工作台待办：历史兑换单进入 durationOrders 待审提醒');
 
-    await expectCode('POST', '/api/admin/duration/review',
-      { id: ap.id, action: 'reject' }, superToken, null, 40088, '重复审核');
+    await store.runInScope(function (d) {
+      const log = (d.auditLogs || [])[0];
+      assert.ok(log, '应写操作日志');
+      assert.strictEqual(log.module, '公益时长');
+      assert.strictEqual(log.action, '发放公益时长');
+      assert.strictEqual(log.targetId, String(uid));
+      assert.ok(/\+3 小时/.test(log.targetDesc), '描述含发放小时数：' + log.targetDesc);
+      assert.ok(/"balance":0/.test(log.beforeJson), 'before 记录发放前余额');
+      assert.ok(/"balance":3/.test(log.afterJson), 'after 记录发放后余额');
+      assert.ok(/"reason":"新用户公益礼包"/.test(log.afterJson), 'after 记录原因');
+    });
+    ok('操作日志：模块/动作/目标/前后余额/原因齐全');
 
-    const chk = await call('GET', '/api/admin/love/check', null, superToken);
-    assert.strictEqual(chk.balanced, true, '发放后账应平');
-    assert.strictEqual(chk.mismatch.length, 0);
-    ok('运营端余额校验：' + chk.accounts + ' 账户 / ' + chk.transactions + ' 流水，全部对平');
+    // 资质原图属于敏感材料：只有 farmer:material:view 能拿到 fileUrl
+    const opToken = (await loginAdmin('operator')).token;
+    await store.runInScope(function (d) {
+      d.farmerQualifications.push({
+        qualificationId: 999002, farmerId: 1, typeCode: 'food_business', certificateNo: 'JY-X',
+        issuer: '', validFrom: '', validTo: '2099-12-31', fileName: 'smoke-license.jpg',
+        fileUrl: '/uploads/qualification/smoke-license.jpg', status: 'approved', source: 'goods',
+        reviewedBy: 0, reviewTime: '', createTime: '2026-11-01 10:00:00', updateTime: '2026-11-01 10:00:00',
+      });
+    });
+    const supFarmer = await call('GET', '/api/admin/farmer/detail?farmerId=1', undefined, superToken);
+    const opFarmer = await call('GET', '/api/admin/farmer/detail?farmerId=1', undefined, opToken);
+    const supQual = supFarmer.qualifications.filter(function (x) { return x.qualificationId === 999002; })[0];
+    const opQual = opFarmer.qualifications.filter(function (x) { return x.qualificationId === 999002; })[0];
+    assert.strictEqual(supQual.fileUrl, '/uploads/qualification/smoke-license.jpg');
+    assert.strictEqual(opQual.fileUrl, '', '运营专员无材料权限，不得下发资质原图');
+    assert.strictEqual(opQual.fileUrlHidden, true);
+    ok('农户详情：资质原图仅材料查看权限下发，运营专员只见元数据');
   } catch (e) {
     failed = e;
     console.error('\n[FAIL] ' + (e && e.message ? e.message : e));
