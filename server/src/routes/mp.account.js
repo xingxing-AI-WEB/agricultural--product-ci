@@ -97,9 +97,9 @@ module.exports = {
    */
   'POST /api/mp/user/avatar': {
     auth: 'mp',
-    handle: function (ctx) {
+    handle: async function (ctx) {
       const previous = ctx.user.avatar;
-      const url = upload.saveImage(
+      const url = await upload.saveImage(
         'avatar-' + ctx.user.userId + '-' + Date.now(),
         ctx.q.data || ctx.q.base64,
         ctx.q.ext || 'jpg'
@@ -125,7 +125,7 @@ module.exports = {
    */
   'POST /api/mp/upload/image': {
     auth: 'mp',
-    handle: function (ctx) {
+    handle: async function (ctx) {
       const q = ctx.q;
       const scene = String(q.scene || 'refund');
       // P0 修复（2026-11-05）：farmer-cert（助残农户认证材料）接入真实上传，
@@ -137,7 +137,7 @@ module.exports = {
       if (data.length > 3 * 1024 * 1024) throw bizError(40002, '图片过大（请压缩到 2MB 以内）');
       const ext = String(q.ext || 'jpg').replace(/[^a-z0-9]/gi, '').slice(0, 5) || 'jpg';
       const maxBytes = scene === 'goods' ? 500 * 1024 : undefined;
-      const url = upload.saveImage(
+      const url = await upload.saveImage(
         scene + '-' + ctx.user.userId + '-' + Date.now() + '-' + Math.floor(Math.random() * 10000),
         data, ext, maxBytes
       );

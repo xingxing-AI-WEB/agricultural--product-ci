@@ -72,8 +72,7 @@ async function probe(file) {
 
 function pathsOf(row) {
   const dir = upload.storyDir(row.storyVideoId);
-  const parsed = path.parse(String(row.sourceUrl || ''));
-  const source = path.join(dir, parsed.base || 'source.mp4');
+  const source = upload.storySourcePath(row.storyVideoId, row.sourceName || 'source.mp4');
   return {
     dir: dir,
     source: source,
@@ -181,7 +180,7 @@ async function claimNext() {
 async function processRow(row) {
   const paths = pathsOf(row);
   try {
-    if (!fs.existsSync(paths.source)) throw new Error('原始视频文件不存在');
+    await upload.ensureSource(row.sourceUrl, paths.source);
     const meta = await probe(paths.source);
     await transcode(
       paths.source,
@@ -192,10 +191,20 @@ async function processRow(row) {
     );
     const outputMeta = await probe(paths.video);
     const stat = fs.statSync(paths.video);
+    const videoUrl = await upload.publishFile(
+      paths.video,
+      'story-videos/' + row.storyVideoId + '/video.mp4',
+      'video/mp4'
+    );
+    const posterUrl = await upload.publishFile(
+      paths.poster,
+      'story-videos/' + row.storyVideoId + '/poster.jpg',
+      'image/jpeg'
+    );
     await updateRow(row.storyVideoId, {
       status: storyVideos.STATUS.READY,
-      videoUrl: upload.toUploadUrl(paths.video),
-      posterUrl: upload.toUploadUrl(paths.poster),
+      videoUrl: videoUrl,
+      posterUrl: posterUrl,
       durationSec: outputMeta.duration,
       width: outputMeta.width,
       height: outputMeta.height,
@@ -204,7 +213,11 @@ async function processRow(row) {
       leaseUntil: 0,
       enabled: false,
     });
-    try { fs.unlinkSync(paths.source); } catch (e) {}
+    if (upload.ossEnabled()) {
+      [paths.source, paths.video, paths.poster].forEach(function (file) {
+        try { fs.unlinkSync(file); } catch (e) {}
+      });
+    }
   } catch (e) {
     await updateRow(row.storyVideoId, {
       status: storyVideos.STATUS.FAILED,

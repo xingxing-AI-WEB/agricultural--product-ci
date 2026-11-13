@@ -1,5 +1,6 @@
 /** 农户管理（/admin/farmer/*） */
 
+const path = require('path');
 const adminRules = require('../../adminRules');
 const rules = require('../../rules');
 const util = require('../../util');
@@ -397,9 +398,12 @@ module.exports = {
   'POST /api/admin/upload/video': {
     auth: 'admin',
     perm: 'farmer:story:edit',
-    handle: function (ctx) {
+    handle: async function (ctx) {
       if (!Buffer.isBuffer(ctx.body)) throw bizError(40008, '视频上传需 raw 二进制请求体');
-      const url = upload.saveVideo(str(ctx.q.name, 'video.mp4'), ctx.body);
+      const name = str(ctx.q.name, 'video.mp4');
+      const file = upload.saveVideo(name, ctx.body);
+      const key = 'farmer-videos/' + path.basename(file);
+      const url = await upload.publishAndCleanup(key, file, 'video/mp4');
       adminRules.writeOperationLog(ctx.d, ctx.admin, '农户管理', '上传故事视频', '', str(ctx.q.name),
         {}, { url: url, bytes: ctx.body.length });
       ctx.save();

@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 
 const { bizError } = require('./http');
+const oss = require('./oss');
 
 const ROOT = process.env.XZ_UPLOAD_DIR || path.join(__dirname, '..', 'data', 'uploads');
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -50,6 +51,10 @@ function saveImage(name, base64, ext, maxBytes) {
   }
 
   const file = String(name).replace(/[^a-zA-Z0-9_-]/g, '') + '.' + safeExt;
+  const key = 'images/' + file;
+  if (oss.enabled()) {
+    return oss.putBuffer(key, buf, safeExt === 'jpg' ? 'image/jpeg' : 'image/' + safeExt);
+  }
   ensureDir();
   fs.writeFileSync(path.join(ROOT, file), buf);
   return '/uploads/' + file;
@@ -76,6 +81,29 @@ function saveVideo(name, buf) {
   ensureDir();
   fs.writeFileSync(path.join(ROOT, file), buf);
   return '/uploads/' + file;
+}
+
+/** Upload a locally generated/staged file and return its durable URL. */
+async function publishFile(file, key, contentType) {
+  if (!file || !fs.existsSync(file)) throw new Error('待发布文件不存在');
+  if (oss.enabled()) return oss.putFile(key, file, contentType || 'application/octet-stream');
+  return toUploadUrl(file);
+}
+
+/** Upload a file that is no longer needed locally after successful publication. */
+async function publishAndCleanup(file, key, contentType) {
+  const url = await publishFile(file, key, contentType);
+  if (oss.enabled()) {
+    try { fs.unlinkSync(file); } catch (e) {}
+  }
+  return url;
+}
+
+/** Restore an OSS source to the local temp path when a worker restarts. */
+async function ensureSource(url, target) {
+  if (target && fs.existsSync(target)) return target;
+  if (oss.enabled() && oss.keyOfUrl(url)) return oss.downloadToFile(url, target);
+  throw new Error('原始视频文件不存在');
 }
 
 function storyDir(id) {
@@ -107,6 +135,11 @@ function removeStoryDir(id) {
   const root = path.resolve(STORY_ROOT);
   if (target.indexOf(root + path.sep) !== 0) return;
   fs.rmSync(target, { recursive: true, force: true });
+  if (oss.enabled()) {
+    ['source.mp4', 'source.mov', 'video.mp4', 'poster.jpg'].forEach(function (name) {
+      oss.remove('story-videos/' + Number(id) + '/' + name).catch(function () {});
+    });
+  }
 }
 
 /* ---------------- 商品视频（详情页混播，转码产物与故事视频分开存放） ---------------- */
@@ -143,6 +176,11 @@ function removeGoodsVideoDir(id) {
   const root = path.resolve(GOODS_VIDEO_ROOT);
   if (target.indexOf(root + path.sep) !== 0) return;
   fs.rmSync(target, { recursive: true, force: true });
+  if (oss.enabled()) {
+    ['source.mp4', 'source.mov', 'video.mp4', 'poster.jpg'].forEach(function (name) {
+      oss.remove('goods-videos/' + Number(id) + '/' + name).catch(function () {});
+    });
+  }
 }
 
 function toUploadUrl(file) {
@@ -157,6 +195,10 @@ function toUploadUrl(file) {
  */
 function removeByUrl(url) {
   const s = String(url || '');
+  if (oss.enabled()) {
+    const remoteKey = oss.keyOfUrl(s);
+    if (remoteKey) oss.remove(remoteKey).catch(function () {});
+  }
   if (s.indexOf('/uploads/') !== 0) return;
   const name = s.slice('/uploads/'.length);
   if (!name || name.indexOf('/') > -1 || name.indexOf('..') > -1) return;
@@ -177,6 +219,10 @@ module.exports = {
   goodsVideoDir,
   goodsVideoSourcePath,
   toUploadUrl,
+  publishFile,
+  publishAndCleanup,
+  ensureSource,
+  ossEnabled: oss.enabled,
   removeByUrl,
   ROOT,
   MAX_BYTES,

@@ -662,7 +662,7 @@ module.exports = {
 
   'POST /api/admin/upload/image': {
     auth: 'admin',
-    handle: function (ctx) {
+    handle: async function (ctx) {
       const data = str(ctx.q.data || ctx.q.base64);
       // 兼容「用示例图」：没有真实文件时仍返回占位图
       if (!data) {
@@ -672,7 +672,7 @@ module.exports = {
       const ext = str(ctx.q.ext, 'jpg').replace(/[^a-z0-9]/gi, '').slice(0, 5) || 'jpg';
       // 商品图目标 ≤500KB；其它场景沿用 2MB
       const maxBytes = scene === 'goods' ? 500 * 1024 : 2 * 1024 * 1024;
-      const url = upload.saveImage(
+      const url = await upload.saveImage(
         scene + '-' + Date.now() + '-' + Math.floor(Math.random() * 10000),
         data, ext, maxBytes
       );
@@ -708,7 +708,12 @@ module.exports = {
         uploaderAdminId: Number(ctx.admin && (ctx.admin.adminId || ctx.admin.id) || 0),
       });
       const file = upload.saveGoodsVideoSource(draft.id, str(ctx.q.name, 'goods.mp4'), ctx.body);
-      draft.sourceUrl = upload.toUploadUrl(file);
+      const sourceExt = String(str(ctx.q.name, 'goods.mp4')).toLowerCase().endsWith('.mov') ? 'mov' : 'mp4';
+      draft.sourceUrl = await upload.publishFile(
+        file,
+        'goods-videos/' + draft.id + '/source.' + sourceExt,
+        sourceExt === 'mov' ? 'video/quicktime' : 'video/mp4'
+      );
       draft.status = goodsMedia.STATUS.QUEUED;
       draft.mimeType = 'video/mp4';
       draft.updateTime = goodsMedia.nowText();

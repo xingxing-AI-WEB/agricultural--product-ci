@@ -79,9 +79,10 @@ function absoluteOf(url) {
 
 function pathsOf(row) {
   const dir = upload.goodsVideoDir(row.id);
+  const localSource = absoluteOf(row.sourceUrl);
   return {
     dir: dir,
-    source: absoluteOf(row.sourceUrl),
+    source: localSource || path.join(dir, 'source.mp4'),
     video: path.join(dir, 'video.mp4'),
     poster: path.join(dir, 'poster.jpg'),
   };
@@ -166,7 +167,7 @@ async function claimNext() {
 async function processRow(row) {
   const paths = pathsOf(row);
   try {
-    if (!paths.source || !fs.existsSync(paths.source)) throw new Error('原始视频文件不存在');
+    await upload.ensureSource(row.sourceUrl, paths.source);
     const meta = await probe(paths.source);
     if (meta.duration > MAX_SECONDS) {
       throw new Error('视频超过 ' + (MAX_SECONDS / 60) + ' 分钟，请先裁剪后再上传');
@@ -174,10 +175,20 @@ async function processRow(row) {
     await transcode(paths.source, paths.video, paths.poster, Math.max(0.2, meta.duration * 0.1), meta.hasAudio);
     const outputMeta = await probe(paths.video);
     const stat = fs.statSync(paths.video);
+    const videoUrl = await upload.publishFile(
+      paths.video,
+      'goods-videos/' + row.id + '/video.mp4',
+      'video/mp4'
+    );
+    const posterUrl = await upload.publishFile(
+      paths.poster,
+      'goods-videos/' + row.id + '/poster.jpg',
+      'image/jpeg'
+    );
     await updateRow(row.id, {
       status: goodsMedia.STATUS.READY,
-      url: upload.toUploadUrl(paths.video),
-      posterUrl: upload.toUploadUrl(paths.poster),
+      url: videoUrl,
+      posterUrl: posterUrl,
       durationMs: Math.round(outputMeta.duration * 1000),
       width: outputMeta.width,
       height: outputMeta.height,
@@ -186,7 +197,11 @@ async function processRow(row) {
       leaseUntil: 0,
     });
     // 成品就绪后删除原始素材，避免 data 目录无限增长（失败时保留，便于重新转码）
-    try { fs.unlinkSync(paths.source); } catch (e) {}
+    if (upload.ossEnabled()) {
+      [paths.source, paths.video, paths.poster].forEach(function (file) {
+        try { fs.unlinkSync(file); } catch (e) {}
+      });
+    }
   } catch (e) {
     const message = String((e && e.message) || '视频处理失败');
     // 没有 ffmpeg 的环境：降级为直接使用原视频，不能让运营端彻底发不了视频

@@ -565,7 +565,12 @@ module.exports = {
         goodsMedia.removeRow(ctx.d, draft);
         throw error;
       }
-      draft.sourceUrl = upload.toUploadUrl(saved);
+      const sourceExt = String(name || '').toLowerCase().endsWith('.mov') ? 'mov' : 'mp4';
+      draft.sourceUrl = await upload.publishFile(
+        saved,
+        'goods-videos/' + draft.id + '/source.' + sourceExt,
+        sourceExt === 'mov' ? 'video/quicktime' : 'video/mp4'
+      );
       draft.status = goodsMedia.STATUS.QUEUED;
       draft.mimeType = 'video/mp4';
       draft.updateTime = goodsMedia.nowText();

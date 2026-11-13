@@ -148,7 +148,12 @@ module.exports = {
         upload.removeStoryDir(id);
         throw bizError(40008, '视频校验失败：' + String(error.message || '').slice(0, 160));
       }
-      const sourceUrl = upload.toUploadUrl(sourcePath);
+      const sourceExt = String(sourceName || '').toLowerCase().endsWith('.mov') ? 'mov' : 'mp4';
+      const sourceUrl = await upload.publishFile(
+        sourcePath,
+        'story-videos/' + id + '/source.' + sourceExt,
+        sourceExt === 'mov' ? 'video/quicktime' : 'video/mp4'
+      );
       const row = {
         storyVideoId: id,
         farmerId: 0,

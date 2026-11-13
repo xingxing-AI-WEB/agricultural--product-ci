@@ -27,8 +27,10 @@ const scope = require('./scope');
 const logger = require('./logger');
 const { ok, fail, readBody, readRawBody, parseQuery, corsHeaders } = require('./http');
 const requestGate = require('./requestGate');
+const uploadGate = require('./uploadGate');
 const fundLock = require('./fundLock');
 const requestMeta = require('./requestMeta');
+const oss = require('./oss');
 
 /**
  * 资金写操作路径：这些 POST 在 readScope 之前拿全局资金锁。
@@ -170,6 +172,11 @@ function handleRequest(req, res) {
         },
         memoryMB: Math.round(mem.rss / 1048576),
         heapUsedMB: Math.round(mem.heapUsed / 1048576),
+        storage: {
+          driver: oss.enabled() ? 'oss' : 'local',
+          bucket: oss.enabled() ? oss.BUCKET : '',
+          endpoint: oss.enabled() ? oss.ENDPOINT : '',
+        },
         capacity: {
           supported: cap.supported,
           level: cap.level,
@@ -179,11 +186,25 @@ function handleRequest(req, res) {
         },
         snapshotCache: snapshotCache,
         requestGate: gate,
+        uploadGate: uploadGate.stats(),
         time: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
       });
     }).catch(function (e) {
       fail(res, 50000, '健康检查失败：' + e.message);
     });
+  }
+  if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/api/media') {
+    const key = url.searchParams.get('key') || '';
+    if (!oss.enabled() || !key || key.indexOf('..') > -1) {
+      fail(res, 40400, '媒体文件不存在', 404);
+      return;
+    }
+    res.writeHead(302, {
+      Location: oss.signedGetUrl(key, 6 * 3600),
+      'Cache-Control': 'private, no-store',
+    });
+    res.end();
+    return;
   }
  // 路径重写：前端 /admin/xxx → 后端 /api/admin/xxx
   if (url.pathname.startsWith('/admin/')) {
@@ -206,7 +227,9 @@ function handleRequest(req, res) {
   // 头像上传是唯一允许大请求体的接口（base64 图片，其余接口保持 1MB 上限）；
   // 视频上传走 raw 二进制（Buffer 直接进 ctx.body，业务侧自行校验）
   const rawLimit = RAW_BODY_ROUTES[key];
-  Promise.resolve(rawLimit ? readRawBody(req, rawLimit) : readBody(req, url.pathname === '/api/mp/user/avatar' ? 4 * 1024 * 1024 : undefined))
+  Promise.resolve(rawLimit
+    ? uploadGate.run(function () { return readRawBody(req, rawLimit); })
+    : readBody(req, url.pathname === '/api/mp/user/avatar' ? 4 * 1024 * 1024 : undefined))
     .then(function (body) {
       return requestGate.run(function () {
         /*

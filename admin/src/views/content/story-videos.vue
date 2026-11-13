@@ -221,7 +221,8 @@ async function uploadFiles(event: Event): Promise<void> {
     }
   }
   try {
-    await Promise.all(Array.from({ length: Math.min(3, accepted.length) }, () => worker()))
+    // 视频原始文件最大 256MB，逐个上传避免多条请求同时占用 Node 内存和带宽。
+    await worker()
     await load()
     if (success) ElMessage.success(`已提交 ${success} 条视频，转码完成后可发布`)
     if (failed.length) {

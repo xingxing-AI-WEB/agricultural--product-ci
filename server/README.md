@@ -239,6 +239,10 @@ server/
 | `XZ_ORDER_TIMEOUT_MS` | 15 分钟 | 待付款超时，自动化测试可调小 |
 | `XZ_STATIC_DIR` | `../admin/dist` | 运营端构建产物目录；不存在则纯 API 模式 |
 | `XZ_MFA_DEMO_CODE` | `123456` | 演示 MFA 动态码（生产接 TOTP / 短信） |
+| `ALIYUN_OSS_BUCKET` / `ALIYUN_OSS_ENDPOINT` | 空 / `oss-cn-beijing.aliyuncs.com` | OSS Bucket 与地域 Endpoint；与 AccessKey 一起配置后启用 |
+| `ALIYUN_OSS_ACCESS_KEY_ID` / `ALIYUN_OSS_ACCESS_KEY_SECRET` | 空 | OSS 凭据；只放 `.env`，禁止提交 |
+| `ALIYUN_OSS_OBJECT_ACL` | `public-read` | 上传对象访问权限；私有桶应改用 CDN 或签名访问 |
+| `XZ_MAX_CONCURRENT_VIDEO_UPLOADS` | `1` | 同时读入内存的视频上传数；大文件禁止并发上传 |
 
 ```bash
 # 生产化启动示例（PowerShell）
@@ -355,7 +359,7 @@ node tools/backup_db.js --keep 30 --out D:\bak
 | 微信支付 | 演示支付（直接置为已支付） | `routes/mp.trade.js` → `order/pay` 注释处：换 prepay_id + 签名 + 支付回调 |
 | 微信登录 | 未配 appid/secret 时用 demo openid | `auth.code2session`：配好环境变量即走真实接口 |
 | 短信 / 订阅消息 | 仅站内信（消息中心） | `sweep.pushMessage` 处扩展 |
-| 文件上传（商品图 / 认证材料） | 只记录文件名 | 建议对接 OSS：服务端签发直传凭证，材料存私有桶 + 短时签名 URL |
+| 文件上传（商品图 / 认证材料 / 视频） | 已支持阿里云 OSS；未配置凭据时回退本地 `/uploads` | `src/oss.js` + `src/upload.js`；视频原始素材和转码产物均上传 OSS，本地只保留处理期临时文件 |
 | 数据库 | **已切 MySQL 8**（38 张表）；JSON 驱动保留作离线演示 | 表结构 `sql/schema.sql`；多实例部署需去掉内存镜像（见 0.3） |
 | 定时任务 | 进程内 `setInterval` | 多实例部署时换成独立调度（如 cron / 分布式锁） |
 
