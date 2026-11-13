@@ -915,7 +915,20 @@ const routes = {
     sweep();
     const d = load();
     function c(s) { return d.orders.filter(function (o) { return o.status === s; }).length; }
-    return ok({ pay: c(0), ship: c(1), receive: c(2), done: c(3), refund: c(5), total: d.orders.length });
+    const keys = { pay: 0, ship: 1, receive: 2, done: 3, refund: 5 };
+    const latest = {};
+    Object.keys(keys).forEach(function (key) {
+      const rows = d.orders.filter(function (o) { return Number(o.status) === keys[key]; });
+      rows.sort(function (a, b) {
+        const timeDiff = Number(b.createTime || 0) - Number(a.createTime || 0);
+        return timeDiff || String(b.orderNo || '').localeCompare(String(a.orderNo || ''));
+      });
+      latest[key] = rows.length ? String(rows[0].orderNo || '') : '';
+    });
+    return ok({
+      pay: c(0), ship: c(1), receive: c(2), done: c(3),
+      refund: c(5), total: d.orders.length, latest: latest,
+    });
   },
   /**
    * 下单前金额试算（只算货款侧，运费另由 fulfill/options 给）

@@ -10,6 +10,22 @@
 .mh-input.is-disabled { color: #A79A84; }
 .mh-textarea { flex: 1; min-height: 120rpx; font-size: 25rpx; line-height: 1.55; color: #5A4D3C; }
 .mh-unit { flex: 0 0 auto; font-size: 23rpx; color: #8C7C63; }
+/* 营业时间：原生时间滚轮（开始 / 结束） */
+.mh-row picker { flex: 1; min-width: 0; }
+.mh-picker {
+  width: 100%;
+  height: 70rpx;
+  line-height: 70rpx;
+  border-radius: 12rpx;
+  background: #F7F2E6;
+  color: #3B3226;
+  font-size: 26rpx;
+  text-align: center;
+}
+.mh-hours-sep { flex: 0 0 auto; font-size: 24rpx; color: #8C7C63; }
+.mh-row-mini { min-height: 0; padding: 10rpx 0 0; border-bottom: 0; align-items: flex-start; }
+.mh-hours-tip { flex: 1; font-size: 21rpx; line-height: 1.6; color: #A79A84; }
+.mh-hours-link { margin-left: 10rpx; color: #2F5C46; text-decoration: underline; }
 .mh-tip { margin: 18rpx 0 0; padding: 18rpx 20rpx; border-radius: 14rpx; background: #F4EEDC; border: 1rpx solid #E6D7BC; font-size: 22rpx; line-height: 1.6; color: #6B5C45; }
 .mh-hint { padding: 14rpx 0 6rpx; font-size: 21rpx; line-height: 1.6; color: #A79A84; }
 .mh-save { margin-top: 28rpx; padding: 24rpx 0; border-radius: 999rpx; text-align: center; font-size: 29rpx; font-weight: 600; color: #FFFDF6; background: #2F5C46; }

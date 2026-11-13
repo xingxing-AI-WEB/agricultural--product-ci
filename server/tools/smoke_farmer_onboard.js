@@ -118,6 +118,38 @@ function certBody(name, phone, disabilityType, level) {
     assert.strictEqual(afterB.name, '张宝元小女儿', 'B 不能读到 A 的资料');
     ok('审核后各自回到自己的档案：' + afterA.name + ' / ' + afterB.name);
 
+    /*
+     * 入驻审核结果必须进消息中心：
+     *   - 申请人平时看「我的 → 消息中心」（scope=user），审核时还没进商家端；
+     *   - 认证通过后商家工作台（scope=merchant）也能看到同一条结果。
+     */
+    const certMsgUser = await call('GET', '/api/mp/message/list?scope=user&type=cert', null, a.token);
+    assert.ok((certMsgUser.list || []).some(function (m) {
+      return String(m.title).indexOf('入驻审核已通过') > -1;
+    }), '审核通过应通知申请人的普通消息中心');
+    const certMsgMerchant = await call('GET', '/api/mp/message/list?scope=merchant&type=cert', null, a.token);
+    assert.ok((certMsgMerchant.list || []).some(function (m) {
+      return String(m.title).indexOf('入驻审核已通过') > -1;
+    }), '审核通过应同时出现在商家消息中心');
+    ok('入驻审核通过 → 申请人消息中心 + 商家消息各一条');
+
+    // 驳回分支：直接走审核结果函数，验证标题/原因/双端都写入
+    const sharedAdmin = require(path.join(__dirname, '..', 'src', 'routes', 'admin', '_shared.js'));
+    const rejectD = { messages: [], seq: {}, farmers: [], farmerMaterials: [], farmerSelf: {} };
+    const rejectMeta = { farmerId: 99001, certStatus: 0, materials: [], auditTime: 0 };
+    const rejectRow = { farmerId: 99001, userId: 99001, name: '驳回测试农户', certStatus: 0 };
+    sharedAdmin.applyCertResult(rejectD, {
+      row: rejectRow, isSelf: false, certStatus: 0, meta: rejectMeta, materials: [],
+    }, 2, '身份证照片不清晰', { adminId: 1, name: '测试运营' });
+    const rejectMsgs = (rejectD.messages || []).filter(function (m) { return Number(m.userId) === 99001; });
+    assert.strictEqual(rejectMsgs.length, 2, '驳回应同时写 user / merchant 两条消息');
+    assert.ok(rejectMsgs.every(function (m) {
+      return String(m.title).indexOf('入驻审核未通过') > -1 &&
+        String(m.content).indexOf('身份证照片不清晰') > -1;
+    }), '驳回消息标题与原因应完整');
+    assert.deepStrictEqual(rejectMsgs.map(function (m) { return m.scope; }).sort(), ['merchant', 'user']);
+    ok('入驻审核驳回 → 双端消息带驳回原因');
+
     const sc = await store.readScope();
     const rowA = sc.data.farmers.filter(function (f) { return Number(f.userId) === Number(beforeA.userId || 0); })[0];
     // beforeA 不一定下发 userId；改用 farmerId 精确核对

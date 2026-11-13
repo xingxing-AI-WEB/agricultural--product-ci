@@ -318,6 +318,19 @@ module.exports = {
         ctx.d, ctx.admin, '捐赠证书', '作废证书', out.certNo,
         out.holderName + ' · ' + out.typeText, { status: 1 }, { status: 0, revokeNote: out.revokeNote }
       );
+      /*
+       * 作废要通知到持有人：C 端证书卡会变灰并挂「已作废」，但用户不一定主动点进去看。
+       * 说明作废原因，并告知需要补发可联系运营（编号不回收，补发会生成新编号）。
+       */
+      if (out.userId) {
+        require('../../notify').push(
+          ctx.d, out.userId, 'fund', '捐赠证书已作废',
+          '证书 ' + out.certNo + ' 已作废' +
+            (out.revokeNote ? '：' + out.revokeNote : '') +
+            '。如需补发，请联系平台运营。',
+          { noticeKey: 'cert-revoked:' + out.certNo }
+        );
+      }
       ctx.save();
       return out;
     },

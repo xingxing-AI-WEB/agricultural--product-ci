@@ -5,7 +5,8 @@
  *   接口失败时回退到 profile.lovePoint（服务端同源的账户余额）。
  *   旧口径「每完成 1 单 +1」已废止，勿再按订单数推算。
  * - 爱心订单数 = 已完成订单数（只统计，不代表爱心值）
- * - 订单入口 4 个角标与订单列表各状态数量一致（来自服务端 order/count）
+ * - 订单入口角标：待付款/待收货/售后显示实时待办数量；
+ *   待发货/已完成是信息型提示，进入对应订单页后清除，有新单再按增量出现
  */
 
 const api = require('../../api/mp');
@@ -15,6 +16,7 @@ const config = require('../../config/index');
 const money = require('../../utils/money');
 const track = require('../../utils/track');
 const util = require('../../utils/util');
+const orderBadges = require('../../utils/orderBadges');
 
 const TAB_PAGES = ['/pages/home/index', '/pages/love/index', '/pages/mine/index'];
 
@@ -376,7 +378,15 @@ Page({
       .getOrderCount()
       .then(function (b) {
         userStore.setOrderBadges(b);
-        self.setData({ badges: b });
+        /*
+         * 待付款 / 待收货 / 售后是买家需要动作的待办，显示实时数量；
+         * 待发货（等商家发货，买家无事可做）与已完成是信息型提示，
+         * 进入对应订单页后清掉，有新订单时再出现（2026-11-13 客户反馈）。
+         */
+        const shown = Object.assign({}, b);
+        shown.ship = orderBadges.unseen('ship', b.ship, b.latest && b.latest.ship);
+        shown.done = orderBadges.unseen('done', b.done, b.latest && b.latest.done);
+        self.setData({ badges: shown });
       })
       .catch(function () {});
   },
@@ -533,6 +543,7 @@ Page({
         userStore.setProfile(null);
         userStore.setOrderBadges({ pay: 0, ship: 0, receive: 0, done: 0, total: 0 });
         userStore.setUnread(0);
+        orderBadges.reset();
         self.setData({
           profile: null,
           profileDone: false,

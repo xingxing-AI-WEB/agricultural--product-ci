@@ -146,8 +146,12 @@ Page({
       return scope === 'merchant' ? '/pages/merchant/settlement/index' : '/pages/love/index';
     }
     if (m.type === 'cert') {
-      // 商家侧认证消息既有农户认证也有门店审核，统一进商家工作台（两个入口都在那里）
-      return scope === 'merchant' ? '/pages/merchant/workbench/index' : '/pages/cert-list/index';
+      /*
+       * cert 是「农户入驻 / 认证审核」的消息，不是捐赠证书：
+       * 买家侧进农户中心看审核结果；商家侧进商家工作台。
+       * （捐赠证书走 fund 类型，目标是 /pages/cert-list）
+       */
+      return scope === 'merchant' ? '/pages/merchant/workbench/index' : '/pages/farmer-center/index';
     }
     return '';
   },

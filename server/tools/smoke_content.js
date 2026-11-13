@@ -312,7 +312,15 @@ function waitHealthy(timeoutMs) {
     assert.strictEqual(revokeAgain.code, 40089, '重复作废应 40089');
     const myAfter = await call('GET', '/api/mp/cert/list', null, mpToken);
     assert.strictEqual(myAfter.total, 1, '作废的不是该用户的，我的证书不变');
-    ok('作废：状态翻转 / 编号不复用 / 重复作废 40089');
+    // 作废持证人自己的证书：C 端要收到站内信（2026-11-13 客户问「作废是什么效果」）
+    await call('POST', '/api/admin/cert/revoke', { id: cert1.id, revokeNote: '测试作废通知' }, adminToken);
+    const revokeMsgs = await call('GET', '/api/mp/message/list', null, mpToken, { type: 'fund' });
+    assert.ok((revokeMsgs.list || []).some(function (m) {
+      return String(m.title).indexOf('作废') > -1;
+    }), '作废持证人的证书后，小程序应收到「证书已作废」通知');
+    const mineAfterRevoke = await call('GET', '/api/mp/cert/list', null, mpToken);
+    assert.strictEqual(mineAfterRevoke.list[0].statusText, '已作废', 'C 端证书状态应为已作废');
+    ok('作废：状态翻转 / 编号不复用 / 重复作废 40089 / 持证人收到通知');
 
     console.log('========================================================');
     console.log('全部通过 ✅  共 ' + passed + ' 项断言');

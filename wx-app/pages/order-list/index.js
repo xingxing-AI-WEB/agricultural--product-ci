@@ -12,6 +12,7 @@ const money = require('../../utils/money');
 const util = require('../../utils/util');
 const track = require('../../utils/track');
 const payment = require('../../utils/payment');
+const orderBadges = require('../../utils/orderBadges');
 
 const PAGE_SIZE = 5;
 
@@ -129,11 +130,14 @@ Page({
 
   loadList: function (reset) {
     const self = this;
-    if (this.data.loading) return Promise.resolve();
+    if (this.data.loading && !reset) return Promise.resolve();
+    const requestedStatus = this.data.status;
+    const requestId = (this._loadSeq || 0) + 1;
+    this._loadSeq = requestId;
     const pageNum = reset ? 1 : this.data.pageNum + 1;
     this.setData({ loading: true, failed: false });
 
-    const statusFen = this._statusMap[this.data.status];
+    const statusFen = this._statusMap[requestedStatus];
     return api
       .getOrderList({
         status: statusFen === null || statusFen === undefined ? '' : statusFen,
@@ -141,6 +145,7 @@ Page({
         pageSize: PAGE_SIZE,
       })
       .then(function (page) {
+        if (requestId !== self._loadSeq || self.data.status !== requestedStatus) return;
         const list = page.list.map(decorate);
         self.setData({
           orders: reset ? list : self.data.orders.concat(list),
@@ -151,9 +156,26 @@ Page({
           firstLoading: false,
         });
         self.updateCountdown();
-        if (getApp().refreshOrderBadges) getApp().refreshOrderBadges();
+        /*
+         * 进入某个状态页即视为看过：把「待发货 / 已完成」的已看基线推到当前数量，
+         * 返回「我的」后角标消失；待付款/待收货/售后仍显示实时待办数量。
+         */
+        const app = getApp();
+        if (app && app.refreshOrderBadges) {
+          app.refreshOrderBadges().then(function (b) {
+            if (requestId !== self._loadSeq || self.data.status !== requestedStatus) return;
+            if (b && requestedStatus && requestedStatus !== 'all') {
+              orderBadges.markSeen(
+                requestedStatus,
+                b[requestedStatus] || 0,
+                b.latest && b.latest[requestedStatus]
+              );
+            }
+          });
+        }
       })
       .catch(function () {
+        if (requestId !== self._loadSeq || self.data.status !== requestedStatus) return;
         self.setData({ loading: false, failed: true, firstLoading: false });
       });
   },

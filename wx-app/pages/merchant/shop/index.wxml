@@ -19,7 +19,32 @@
       </view>
       <view class="mh-row">
         <view class="mh-label">营业时间</view>
-        <input class="mh-input" maxlength="64" value="{{form.businessHours}}" data-field="businessHours" bindinput="onInput" placeholder="如 08:00-19:00" />
+        <block wx:if="{{!businessMulti}}">
+          <picker mode="time" value="{{businessStart}}" bindchange="onBusinessStart">
+            <view class="mh-picker">{{businessStart}}</view>
+          </picker>
+          <text class="mh-hours-sep">至</text>
+          <picker mode="time" value="{{businessEnd}}" bindchange="onBusinessEnd">
+            <view class="mh-picker">{{businessEnd}}</view>
+          </picker>
+        </block>
+        <input
+          wx:else
+          class="mh-input"
+          maxlength="64"
+          value="{{businessText}}"
+          bindinput="onBusinessTextInput"
+          placeholder="如 08:00-12:00,14:00-19:00"
+        />
+      </view>
+      <view class="mh-row mh-row-mini">
+        <view class="mh-label"></view>
+        <view class="mh-hours-tip">
+          {{businessMulti ? '多时段用中英文逗号分隔，可跨午夜（如 20:00-02:00）' : '点时间滚轮选择；跨午夜可直接选 20:00 至 02:00'}}
+          <text class="mh-hours-link" bindtap="onBusinessMultiToggle">
+            {{businessMulti ? '改为单时段' : '多时段 / 跨午夜？'}}
+          </text>
+        </view>
       </view>
       <view class="mh-row mh-row-top">
         <view class="mh-label">店铺地址</view>

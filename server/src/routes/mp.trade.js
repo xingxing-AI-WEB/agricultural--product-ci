@@ -265,7 +265,20 @@ module.exports = {
     handle: function (ctx) {
       const list = ctx.d.orders.filter(function (o) { return o.userId === ctx.user.userId; });
       const c = function (s) { return list.filter(function (o) { return o.status === s; }).length; };
-      return { pay: c(0), ship: c(1), receive: c(2), done: c(3), refund: c(5), total: list.length };
+      const keys = { pay: 0, ship: 1, receive: 2, done: 3, refund: 5 };
+      const latest = {};
+      Object.keys(keys).forEach(function (key) {
+        const rows = list.filter(function (o) { return Number(o.status) === keys[key]; });
+        rows.sort(function (a, b) {
+          const timeDiff = Number(b.createTime || 0) - Number(a.createTime || 0);
+          return timeDiff || String(b.orderNo || '').localeCompare(String(a.orderNo || ''));
+        });
+        latest[key] = rows.length ? String(rows[0].orderNo || '') : '';
+      });
+      return {
+        pay: c(0), ship: c(1), receive: c(2), done: c(3),
+        refund: c(5), total: list.length, latest: latest,
+      };
     },
   },
 

@@ -35,7 +35,7 @@ const BASE_URL = {
 };
 
 const config = {
-  version: '1.0.9',
+  version: '1.0.10',
   env: ENV,
   baseUrl: BASE_URL[ENV] || '',
 

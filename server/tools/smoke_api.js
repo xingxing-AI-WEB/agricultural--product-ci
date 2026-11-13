@@ -264,6 +264,8 @@ function waitHealthy(timeoutMs) {
 
     const orderCount = await call('GET', '/api/mp/order/count', undefined, token);
     assert.ok(orderCount.pay >= 1, '待付款角标应 ≥ 1');
+    assert.strictEqual(orderCount.latest && orderCount.latest.pay, order.orderNo,
+      '待付款角标应带最新订单号，用于识别同数量新订单');
     ok('订单角标（待付款 ' + orderCount.pay + ' / 待接单 ' + orderCount.ship + '）');
 
     // 未支付就还没有「帮到」这件事：凭证接口必须拒绝

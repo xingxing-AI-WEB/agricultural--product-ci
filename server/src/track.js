@@ -25,6 +25,9 @@ const COLLECTION_PK = {
   adminMessages: 'id',
   banners: 'id',
   contents: 'id',
+  // 助残公益项目：MySQL 下漏登记会导致新建项目、设推荐、停用全部静默不落库
+  // （2026-11-13 客户反馈「新建不显示、推荐/停用点了没效果」）
+  charityProjects: 'projectId',
   farmerIncome: 'incomeId',
   farmerMaterials: 'farmerId',
   settlements: 'settlementNo',

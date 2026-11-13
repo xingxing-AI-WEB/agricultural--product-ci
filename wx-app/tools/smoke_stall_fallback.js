@@ -1,8 +1,12 @@
 /**
- * 我的小摊兜底回归。
+ * 我的小摊货架回归。
  *
- * 生产上 /distribute/me 已返回可分享商品，但货架接口偶尔会返回空结果或请求失败。
- * 页面不能因此把已有商品藏掉，更不能把临时失败显示成「暂时没有可分享的商品」。
+ * 2026-11-13 客户反馈：货架接口失败/为空时，页面把「我的小摊」顶部那 4 个精选商品
+ * 冒充成货架商品，用户误以为全平台只有 4 件，点农户小店又全空。
+ * 现在口径：
+ *   - 接口成功但为空 → 如实显示空态，不拿 4 个精选顶替；
+ *   - 首屏请求失败 → 显示失败态并允许重试（inited 保持 false）；
+ *   - 已有列表后追加失败 → 保留已有列表，不打断浏览。
  */
 
 const assert = require('assert');
@@ -71,7 +75,9 @@ function loadDistributePage(apiStub) {
     love: null,
     loveLabel: '比例待配置',
   }];
-  const page = loadDistributePage({
+
+  // 1) 接口成功但为空：如实显示空态，不拿 /me 的 4 个精选顶替
+  const emptyPage = loadDistributePage({
     getShareGoods: function () {
       return Promise.resolve({
         list: [],
@@ -83,12 +89,13 @@ function loadDistributePage(apiStub) {
       });
     },
   });
-  page.data.shareGoods = fallbackGoods;
-  await page.loadShelf(true);
-  assert.strictEqual(page.data.shelf.list.length, 1, '货架接口为空时应显示 /me 返回的商品');
-  assert.strictEqual(page.data.shelf.total, 1, '兜底商品应计入货架数量');
-  assert.strictEqual(page.data.shelf.failed, false, '兜底成功后不应显示加载失败');
+  emptyPage.data.shareGoods = fallbackGoods;
+  await emptyPage.loadShelf(true);
+  assert.strictEqual(emptyPage.data.shelf.list.length, 0, '接口为空时不能拿精选商品冒充货架');
+  assert.strictEqual(emptyPage.data.shelf.total, 0, '数量必须是接口返回的真实数量');
+  assert.strictEqual(emptyPage.data.shelf.failed, false, '接口成功（只是为空）不应显示加载失败');
 
+  // 2) 首屏请求失败：显示失败态，且 inited 保持 false 以便自动重试
   const failedPage = loadDistributePage({
     getShareGoods: function () {
       return Promise.reject(new Error('network'));
@@ -96,10 +103,23 @@ function loadDistributePage(apiStub) {
   });
   failedPage.data.shareGoods = fallbackGoods;
   await failedPage.loadShelf(true);
-  assert.strictEqual(failedPage.data.shelf.list.length, 1, '请求失败时也应保留已拿到的商品');
-  assert.strictEqual(failedPage.data.shelf.failed, false, '有兜底商品时不能显示成空列表');
+  assert.strictEqual(failedPage.data.shelf.list.length, 0, '首屏失败不能拿精选商品冒充货架');
+  assert.strictEqual(failedPage.data.shelf.failed, true, '首屏失败应显示可重试的失败态');
+  assert.strictEqual(failedPage.data.shelf.inited, false, '首屏失败不应冻结 inited，否则不会再重试');
 
-  console.log('我的小摊货架兜底回归通过');
+  // 3) 已有列表后追加失败：保留已有列表，不打断浏览
+  const morePage = loadDistributePage({
+    getShareGoods: function () {
+      return Promise.reject(new Error('network'));
+    },
+  });
+  morePage.data.shelf.inited = true;
+  morePage.data.shelf.list = fallbackGoods;
+  await morePage.loadShelf(false);
+  assert.strictEqual(morePage.data.shelf.list.length, 1, '追加失败应保留已加载的商品');
+  assert.strictEqual(morePage.data.shelf.failed, false, '已有内容时不显示整页失败态');
+
+  console.log('我的小摊货架回归通过');
 })().catch(function (error) {
   console.error(error.stack || error.message);
   process.exit(1);

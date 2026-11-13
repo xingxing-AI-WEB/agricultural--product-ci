@@ -338,12 +338,17 @@ module.exports = {
 
       adminRules.writeOperationLog(ctx.d, ctx.admin, '农户管理', result === 1 ? '审核通过' : '审核驳回',
         String(cert.row.farmerId), cert.row.name, before, { certStatus: result === 1 ? 1 : 2, reason: reason });
+      // 没有绑定小程序账号的农户收不到站内信，运营提示不能写成「已通知」
+      const notifyUserId = Number(
+        (cert.row && cert.row.userId) ||
+        (cert.isSelf && ctx.d.farmerSelf && ctx.d.farmerSelf.userId) || 0
+      );
       adminRules.pushAdminMessage(ctx.d, 'cert',
-        result === 1 ? '农户认证已通过' : '农户认证已驳回',
+        result === 1 ? '农户入驻审核已通过' : '农户入驻审核未通过',
         cert.row.name + (result === 1
           ? ' · 商家工号 ' + opened.account + '，激活码 ' + opened.activateCode
             + '（' + util.formatTime(opened.activateExpireAt, 'YYYY-MM-DD HH:mm') + ' 前有效，请转交商家）'
-          : ' · 驳回原因已通知农户'), '/farmer',
+          : (notifyUserId ? ' · 驳回原因已通知农户' : ' · 该农户未绑定小程序账号，站内信未发送')), '/farmer',
         'cert-audit:' + cert.row.farmerId + ':' + result);
       ctx.save();
       return {

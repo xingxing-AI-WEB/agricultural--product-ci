@@ -4,14 +4,21 @@ const adminRules = require('../../adminRules');
 const notify = require('../../notify');
 const rules = require('../../rules');
 
-/** 认证结果通知：同一农户同一结果只推一条（重复审核/重试不叠加） */
+/**
+ * 入驻/认证结果通知：同一农户同一结果只推一条（重复审核/重试不叠加）。
+ *
+ * 同时写两个端：
+ *   - user：申请人平时在「我的 → 消息中心」查看（审核时还没进商家端，只看商家消息等于看不到）；
+ *   - merchant：认证通过后进入商家工作台，在「商家消息」也能看到同一条结果。
+ * 两个 scope 各自独立未读，不会互相清红点。
+ */
 function notifyCert(d, userId, farmerId, status, content) {
-  notify.push(
-    d, userId, notify.TYPE.CERT,
-    status === 1 ? '农户认证已通过' : '农户认证被驳回',
-    content,
-    { noticeKey: 'cert:' + Number(farmerId || 0) + ':' + Number(status || 0), scope: 'merchant' }
-  );
+  const title = status === 1 ? '农户入驻审核已通过' : '农户入驻审核未通过';
+  const key = Number(farmerId || 0) + ':' + Number(status || 0);
+  notify.push(d, userId, notify.TYPE.CERT, title, content,
+    { noticeKey: 'cert-user:' + key, scope: 'user' });
+  notify.push(d, userId, notify.TYPE.CERT, title, content,
+    { noticeKey: 'cert-merchant:' + key, scope: 'merchant' });
 }
 const farmerProfile = require('../../farmerProfile');
 const { bizError } = require('../../http');
@@ -102,9 +109,9 @@ function applyCertResult(d, cert, result, reason, admin) {
         const log = adminRules.writeMaterialLog(d, admin, f.farmerId, f.name, m.type);
         log.time = now - i * 60 * 1000;
       });
-      notifyCert(d, f.userId, f.farmerId, 1, '「' + f.name + '」的助残农户认证已通过审核，身份证/残疾证材料已按合规要求删除，资质/证明已存档。');
+      notifyCert(d, f.userId, f.farmerId, 1, '「' + f.name + '」的农户入驻审核已通过，店铺与商家能力已开通。身份证/残疾证材料已按合规要求删除，资质/证明已存档。');
     } else {
-      notifyCert(d, f.userId, f.farmerId, 2, '「' + f.name + '」的认证未通过：' + reason + '。请补充材料后重新提交。');
+      notifyCert(d, f.userId, f.farmerId, 2, '「' + f.name + '」的农户入驻审核未通过：' + reason + '。请补充材料后重新提交。');
     }
     return;
   }
@@ -132,8 +139,8 @@ function applyCertResult(d, cert, result, reason, admin) {
     notifyCert(
       d, row.userId, row.farmerId, result,
       result === 1
-        ? '「' + row.name + '」的助残农户认证已通过审核，店铺与商家能力已开通。'
-        : '「' + row.name + '」的认证未通过：' + (reason || '材料不符合要求') + '。请补充材料后重新提交。'
+        ? '「' + row.name + '」的农户入驻审核已通过，店铺与商家能力已开通。'
+        : '「' + row.name + '」的农户入驻审核未通过：' + (reason || '材料不符合要求') + '。请补充材料后重新提交。'
     );
   }
 }
