@@ -217,6 +217,8 @@ async function processRow(row) {
       [paths.source, paths.video, paths.poster].forEach(function (file) {
         try { fs.unlinkSync(file); } catch (e) {}
       });
+      // 成品已上传并落库，原始素材不再需要长期占用 OSS。
+      upload.removeByUrl(row.sourceUrl);
     }
   } catch (e) {
     await updateRow(row.storyVideoId, {
