@@ -77,7 +77,7 @@ Page({
     const canTopUp = /可兑换爱心值不足/.test(tip);
     wx.showModal({
       title: '暂不可捐赠',
-      content: tip + (canTopUp ? '。可以先去「爱心值」页签到攒积分。' : ''),
+      content: tip + (canTopUp ? '。可以先去「我的爱心」查看余额和爱心值来源。' : ''),
       showCancel: canTopUp,
       cancelText: '知道了',
       confirmText: canTopUp ? '去爱心值' : '知道了',

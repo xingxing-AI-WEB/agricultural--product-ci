@@ -36,6 +36,11 @@ process.env.DB_DRIVER = 'json';
 process.env.XZ_JWT_SECRET = 'duration-smoke-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
+process.env.WX_APPID = '';
+process.env.WX_SECRET = '';
+process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
+process.env.NODE_ENV = 'test';
+process.env.XZ_TEST_BYPASS_OWN_SHOP_GUARD = 'true';
 
 const loveValue = require(path.join(__dirname, '..', 'src', 'loveValue.js'));
 
