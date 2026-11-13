@@ -469,6 +469,58 @@ function signedCallback(resource, privateKey) {
     assert.strictEqual(queryInMock.code, 40920, '演示支付模式不能调用微信主动查单');
     ok('四表逐单对账通过；演示模式明确拒绝真实查单入口');
 
+    console.log('\n【8】退款失败重试');
+    const eighth = await createPaidOrder(mpToken, 'refund-retry', true);
+    await completeOrder(mpToken, merchantToken, eighth.orderNo);
+    const retryReq = await call('POST', '/api/mp/order/refund', {
+      orderNo: eighth.orderNo, reason: '商品与描述不符', desc: '退款失败重试测试',
+    }, mpToken);
+    // 模拟渠道退款失败：审核通过后由渠道侧标记 FAILED（真实环境来自退款通知 ABNORMAL/CLOSED）
+    await store.runInScope(function (d) {
+      const order = d.orders.filter(function (o) { return o.orderNo === eighth.orderNo; })[0];
+      const ctx = { d: d };
+      const admin = { adminId: 1, name: 'superadmin' };
+      payment.approveRefund(ctx, admin, order, {});
+      payment.failRefund(ctx, order, { reason: '渠道余额不足，退款失败', eventId: 'SMOKE-REFUND-FAIL-' + eighth.orderNo });
+    });
+    const failedState = await store.runInScope(function (d) {
+      const order = d.orders.filter(function (o) { return o.orderNo === eighth.orderNo; })[0];
+      return {
+        order: order,
+        refund: d.refundTransactions.filter(function (r) { return r.refundNo === retryReq.refundNo; })[0],
+      };
+    });
+    assert.strictEqual(failedState.order.refund.status, 5);
+    assert.strictEqual(failedState.refund.status, 'failed');
+    assert.ok(failedState.order.refund.failReason, '退款失败必须留失败原因');
+    ok('渠道退款失败落 FAILED 状态并保留失败原因');
+
+    // 运营端重试：mock 模式应立即闭环（真实模式进入渠道退款中）
+    await call('POST', '/api/admin/order/refund/retry', { orderNo: eighth.orderNo }, adminToken);
+    const retried = await store.runInScope(function (d) {
+      const order = d.orders.filter(function (o) { return o.orderNo === eighth.orderNo; })[0];
+      return {
+        order: order,
+        refund: d.refundTransactions.filter(function (r) { return r.refundNo === retryReq.refundNo; })[0],
+        refundOut: d.platformLedger.filter(function (l) {
+          return l.orderNo === eighth.orderNo && l.bizType === 'refund_out';
+        }).length,
+      };
+    });
+    assert.strictEqual(retried.order.status, 6);
+    assert.strictEqual(retried.order.refund.status, 3);
+    assert.strictEqual(retried.order.paymentStatus, 'refunded');
+    assert.ok(retried.refund.stateHistory.some(function (s) { return s.status === 'failed'; }));
+    assert.ok(retried.refund.stateHistory.some(function (s) {
+      return s.status === 'approved' && String(s.note || '').indexOf('重试') > -1;
+    }), '重试必须在 stateHistory 留痕：' + JSON.stringify(retried.refund.stateHistory));
+    assert.ok(retried.refund.stateHistory.some(function (s) { return s.status === 'refunded'; }));
+    assert.strictEqual(retried.refundOut, 1, '重试退款只能落一笔 refund_out');
+    // 已退款订单再点重试必须被拦截
+    const again = await api('POST', '/api/admin/order/refund/retry', { orderNo: eighth.orderNo }, adminToken);
+    assert.notStrictEqual(again.code, 0, '已退款订单不能再次重试');
+    ok('退款失败可经运营端重试闭环（stateHistory 留重试轨迹），二次重试被拦截');
+
     console.log('========================================================');
     console.log('全部通过 ✅ 共 ' + passed + ' 项断言');
   } catch (e) {

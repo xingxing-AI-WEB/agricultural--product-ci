@@ -1439,6 +1439,10 @@ const SPECS = [
         channel_no: x.channelNo || '',
         voucher_url: x.voucherUrl || '',
         remark: x.remark || '',
+        payee_type: x.payeeType || '',
+        payee_name: x.payeeName || '',
+        payee_account: x.payeeAccount || '',
+        payee_phone: x.payeePhone || '',
         audit_admin_id: x.auditAdminId || 0,
         audit_admin_name: x.auditAdminName || '',
         audit_time: x.auditTime || '',
@@ -1457,6 +1461,10 @@ const SPECS = [
         channelNo: r.channel_no || '',
         voucherUrl: r.voucher_url || '',
         remark: r.remark || '',
+        payeeType: r.payee_type || '',
+        payeeName: r.payee_name || '',
+        payeeAccount: r.payee_account || '',
+        payeePhone: r.payee_phone || '',
         auditAdminId: Number(r.audit_admin_id),
         auditAdminName: r.audit_admin_name || '',
         auditTime: r.audit_time || '',
@@ -2205,8 +2213,79 @@ async function ensureBuiltInPermissions() {
     ['OPERATOR', 'settlement:settlement:view'],
     ['OPERATOR', 'finance:ledger:view'],
     ['OPERATOR', 'fund:settlement:view'],
+    // 2026-11-13：现有运营账号的客服与用户检索能力。只跑 schema-only 时
+    // 不会重灌 seed，必须在这里补，否则新菜单和完整收件入口会持续 403。
+    ['OPERATOR', 'order:contact:view'],
+    ['OPERATOR', 'user:user:view'],
   ];
   try {
+    /**
+     * 商家(AU)角色必须**连角色行一起**自愈（2026-11-13）。
+     *
+     * 老库只跑 `--schema-only` 时不会重灌 seed，而 AU 是后加进 seed 的角色：
+     * 一旦 roles / role_permissions 里没有它，商家账号照样能登录（归属与 AU 角色码都在），
+     * 但 permissionsOf 解析出空数组 → 前端路由守卫对每个商家页都判 403，
+     * 表现为「激活码激活成功、一登录就 403」。这类故障安静且致命，不能指望运营记得跑手工 SQL。
+     *
+     * 只补缺的基线项（INSERT IGNORE）。AU 的基线是商家端「能登录」的前提：
+     * 缺 merchant:merchant:view 时整个商家端都会 403，所以这里按基线自愈，
+     * 而不是像普通自定义角色那样允许运营把基线项撤空。
+     */
+    const auRows = await query("SELECT `id`, `status` FROM `roles` WHERE `role_code` = 'AU'");
+    if (!auRows.length) {
+      // 多实例同时启动时可能都判「缺角色」→ 用 INSERT IGNORE 让后到者静默失败，
+      // 不能因为并发的重复键把启动流程打挂（role_code 有唯一键兜底）
+      await query(
+        'INSERT IGNORE INTO `roles` (`id`, `role_code`, `role_name`, `builtin`, `status`, `remark`) ' +
+        "SELECT COALESCE(MAX(`id`), 0) + 1, 'AU', '商家', 0, 1, ? FROM `roles`",
+        ['门店商家 / 助残农户：只看自己这家店，负责上货、发货、售后、看经营与结算']
+      );
+      console.log('[store:mysql] 数据修复：缺失商家(AU)角色 → 已补建');
+    } else if (Number(auRows[0].status) !== 1) {
+      console.warn('[store:mysql] 商家(AU)角色已被停用（status=' + auRows[0].status +
+        '）→ 所有商家登录后都会 403，请确认这是有意配置');
+    }
+
+    const AU_PERMISSIONS = [
+      'merchant:merchant:view', 'merchant:shop:save',
+      'goods:goods:view', 'goods:goods:save', 'goods:goods:status',
+      'order:order:view', 'order:order:urge', 'order:order:aftersale', 'order:fulfill:accept',
+    ];
+    let addedAu = 0;
+    for (let i = 0; i < AU_PERMISSIONS.length; i++) {
+      const res = await query(
+        'INSERT IGNORE INTO `role_permissions` (`role_code`, `permission`) VALUES (?, ?)',
+        ['AU', AU_PERMISSIONS[i]]
+      );
+      if (res && Number(res.affectedRows) > 0) addedAu += 1;
+    }
+    if (addedAu) {
+      console.log('[store:mysql] 数据修复：商家(AU)角色补基线权限 ' + addedAu + ' 项');
+    }
+
+    /**
+     * 有归属却没有 AU 角色码的账号：merchantScope 已经把它当商家（数据域收窄到本店），
+     * 但权限层拿不到任何商家权限码 → 登录后首页 403。
+     * 归属即商家，这里把角色补齐，挡住「运营编辑账号时误删 AU」造成的历史脏数据。
+     */
+    const orphanMerchants = await query(
+      'SELECT `admin_id`, `account` FROM `admin_users` ' +
+      'WHERE (`shop_id` > 0 OR `farmer_id` > 0) ' +
+      "AND `admin_id` NOT IN (SELECT `admin_id` FROM `admin_roles` WHERE `role_code` = 'AU')"
+    );
+    for (let i = 0; i < orphanMerchants.length; i++) {
+      await query(
+        'INSERT IGNORE INTO `admin_roles` (`admin_id`, `role_code`) VALUES (?, ?)',
+        [orphanMerchants[i].admin_id, 'AU']
+      );
+    }
+    if (orphanMerchants.length) {
+      console.log('[store:mysql] 数据修复：' + orphanMerchants.length +
+        ' 个有归属的商家账号缺 AU 角色 → 已补齐（' +
+        orphanMerchants.slice(0, 5).map(function (a) { return a.account; }).join('、') +
+        (orphanMerchants.length > 5 ? ' 等' : '') + '）');
+    }
+
     for (let i = 0; i < grants.length; i++) {
       await query(
         'INSERT IGNORE INTO `role_permissions` (`role_code`, `permission`) VALUES (?, ?)',
@@ -2244,6 +2323,17 @@ const COLUMN_MIGRATIONS = [
       { name: 'direction', ddl: 'ADD COLUMN `direction` TINYINT NOT NULL DEFAULT 1' },
       { name: 'ref_no', ddl: "ADD COLUMN `ref_no` VARCHAR(64) NOT NULL DEFAULT ''" },
       { name: 'remark', ddl: "ADD COLUMN `remark` VARCHAR(255) NOT NULL DEFAULT ''" },
+    ],
+  },
+  {
+    // 2026-11-13：换零钱补收款账户。老库缺这四列时，兑换单写入会静默丢收款信息，
+    // 表现为「用户填了账号、后台看不到」—— 而这张单本来是打不出去的，必须自愈。
+    table: 'love_exchanges',
+    columns: [
+      { name: 'payee_type', ddl: "ADD COLUMN `payee_type` VARCHAR(16) NOT NULL DEFAULT ''" },
+      { name: 'payee_name', ddl: "ADD COLUMN `payee_name` VARCHAR(32) NOT NULL DEFAULT ''" },
+      { name: 'payee_account', ddl: "ADD COLUMN `payee_account` VARCHAR(64) NOT NULL DEFAULT ''" },
+      { name: 'payee_phone', ddl: "ADD COLUMN `payee_phone` VARCHAR(20) NOT NULL DEFAULT ''" },
     ],
   },
   {

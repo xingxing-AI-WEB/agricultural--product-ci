@@ -83,14 +83,16 @@ Page({
       confirmText: canTopUp ? '去爱心值' : '知道了',
       success: function (res) {
         if (canTopUp && res.confirm) {
-          wx.navigateTo({ url: '/pages/love/index' });
+          // 爱心值页是 tabBar 页：navigateTo 会静默失败，必须 switchTab
+          wx.switchTab({ url: '/pages/love/index' });
         }
       },
     });
   },
 
   onMyLove: function () {
-    wx.navigateTo({ url: '/pages/love/index' });
+    // 同上：tabBar 页只能用 switchTab
+    wx.switchTab({ url: '/pages/love/index' });
   },
 
   onAllProjects: function () {

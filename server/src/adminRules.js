@@ -92,6 +92,7 @@ const PERMISSION_TREE = [
           { label: '查看', code: 'order:order:view' },
           { label: '催付', code: 'order:order:urge' },
           { label: '售后处理', code: 'order:order:aftersale' },
+          { label: '查看完整收件信息', code: 'order:contact:view' },
           { label: '快递发货', code: 'order:fulfill:accept' },
           { label: '佣金台账', code: 'fund:commission:view' },
         ],
@@ -121,6 +122,14 @@ const PERMISSION_TREE = [
           { label: '代建/重置入驻', code: 'farmer:farmer:save' },
           { label: '导出名单', code: 'farmer:farmer:export' },
           { label: '查看认证材料（敏感）', code: 'farmer:material:view' },
+        ],
+      },
+      {
+        // 用户聚合（只读）：跨台账按 userId 把人摊开，不含任何写操作，
+        // 因此与「发放爱心值」「处理换零钱」等权限点严格分离
+        label: '用户查询',
+        children: [
+          { label: '查看用户聚合', code: 'user:user:view' },
         ],
       },
     ],
@@ -385,6 +394,12 @@ function adminOrderRow(o, d) {
   return {
     orderNo: o.orderNo,
     buyerName: maskName(o.receiverName),
+    /*
+     * 下单用户 ID：买家姓名是脱敏的（张*山），昵称与手机号也不下发，
+     * 运营看到一行订单后无法确认「这是同一个小程序用户在别的模块里的记录」。
+     * userId 是内部主键、非个人信息，下发它才能和爱心值台账 / 佣金台账对上人。
+     */
+    userId: Number(o.userId || 0),
     goodsText: goodsText,
     payAmountFen: o.payAmount,
     status: o.status,

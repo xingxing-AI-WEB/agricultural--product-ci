@@ -46,6 +46,13 @@ const loveValue = require(path.join(__dirname, '..', 'src', 'loveValue.js'));
 const settlementConfig = require(path.join(__dirname, '..', 'src', 'settlementConfig.js'));
 
 let passed = 0;
+/* 收款方式（40080）为 2026-11-13 新增硬校验：成功路径的提交必须带合法收款信息 */
+const EX_PAYEE = {
+  payeeType: 'wechat',
+  payeeName: '张三',
+  payeeAccount: 'zhangsan_wx',
+  payeePhone: '13812345678',
+};
 function ok(msg) {
   passed += 1;
   console.log('  [PASS] ' + msg);
@@ -182,7 +189,7 @@ function txOf(d, refNo) {
 
     console.log('② 提交兑换');
     const d1 = makeDb(500);
-    const r1 = loveValue.exchangeApply(d1, 21, { amountFen: 2500 });
+    const r1 = loveValue.exchangeApply(d1, 21, Object.assign({ amountFen: 2500 }, EX_PAYEE));
     assert.strictEqual(r1.status, 0, '新单应为待打款');
     assert.strictEqual(r1.statusText, '待打款');
     assert.strictEqual(r1.amountFen, 2500);
@@ -216,14 +223,14 @@ function txOf(d, refNo) {
 
     console.log('③ 校验（顺序：开关 → 金额 → 起兑额 → 上限 → 余额）');
     const dOff = withConfig(makeDb(500), { exchangeEnabled: 0 });
-    assert.throws(function () { loveValue.exchangeApply(dOff, 21, { amountFen: 1000 }); },
+    assert.throws(function () { loveValue.exchangeApply(dOff, 21, Object.assign({ amountFen: 1000 }, EX_PAYEE)); },
       function (e) { return e.code === 40071; }, '关闭兑换后应 40071');
     ok('开关关闭：40071，C 端回到「即将开放」');
 
     const dC = makeDb(500);
-    assert.throws(function () { loveValue.exchangeApply(dC, 21, { amountFen: 0 }); },
+    assert.throws(function () { loveValue.exchangeApply(dC, 21, Object.assign({ amountFen: 0 }, EX_PAYEE)); },
       function (e) { return e.code === 40073; }, '金额 0 应 40073');
-    assert.throws(function () { loveValue.exchangeApply(dC, 21, { amountFen: 350 }); },
+    assert.throws(function () { loveValue.exchangeApply(dC, 21, Object.assign({ amountFen: 350 }, EX_PAYEE)); },
       function (e) { return e.code === 40073; }, '带角分应 40073');
     ok('金额非法：0 元与 3.50 元都拒（40073，爱心值没有小数，兑不了角分）');
 
@@ -233,9 +240,9 @@ function txOf(d, refNo) {
      * 就会一路走到 debit(-1000) —— 那是给用户白加 100 爱心值，不是扣。
      */
     const dZeroMin = withConfig(makeDb(500), { exchangeMinFen: 0 });
-    assert.throws(function () { loveValue.exchangeApply(dZeroMin, 21, { amountFen: -1000 }); },
+    assert.throws(function () { loveValue.exchangeApply(dZeroMin, 21, Object.assign({ amountFen: -1000 }, EX_PAYEE)); },
       function (e) { return e.code === 40073; }, '负数应被金额校验拦下（40073）');
-    assert.throws(function () { loveValue.exchangeApply(dZeroMin, 21, { amountFen: 'abc' }); },
+    assert.throws(function () { loveValue.exchangeApply(dZeroMin, 21, Object.assign({ amountFen: 'abc' }, EX_PAYEE)); },
       function (e) { return e.code === 40073; }, '非数字应 40073');
     assert.throws(function () { loveValue.exchangeApply(dZeroMin, 21, {}); },
       function (e) { return e.code === 40073; }, '不传金额应 40073');
@@ -245,23 +252,23 @@ function txOf(d, refNo) {
     // 起兑额默认 ¥1.00，低于它的金额本身就凑不成整数元，会先被 40073 拦下 ——
     // 「低于起兑额」（40074）只在起兑额被调高到 > ¥1 时才可能出现（见 ④）。
     // 这不是漏判：金额格式先于业务门槛，报错才对得上用户手上的输入。
-    assert.throws(function () { loveValue.exchangeApply(dC, 21, { amountFen: 50 }); },
+    assert.throws(function () { loveValue.exchangeApply(dC, 21, Object.assign({ amountFen: 50 }, EX_PAYEE)); },
       function (e) { return e.code === 40073; }, '¥0.50 应先被整数元校验拦下');
     ok('¥0.50 先被「整数元」拦下（40073）；40074 只在起兑额 > ¥1 时出现，见 ④');
 
     const dMax = withConfig(makeDb(500), { exchangeMaxFen: 2000 });
-    assert.throws(function () { loveValue.exchangeApply(dMax, 21, { amountFen: 3000 }); },
+    assert.throws(function () { loveValue.exchangeApply(dMax, 21, Object.assign({ amountFen: 3000 }, EX_PAYEE)); },
       function (e) { return e.code === 40075; }, '超单笔上限应 40075');
     ok('超单笔上限：配置上限 ¥20，兑 ¥30 被拒（40075）');
 
-    assert.throws(function () { loveValue.exchangeApply(dC, 21, { amountFen: 6000 }); },
+    assert.throws(function () { loveValue.exchangeApply(dC, 21, Object.assign({ amountFen: 6000 }, EX_PAYEE)); },
       function (e) { return e.code === 40072; }, '余额不足应 40072');
     ok('余额不足：500 爱心值想兑 ¥60（需 600）被拒（40072）');
 
     // 连点两次：第二次必须被余额挡住，不能出现负余额
     const dTwice = makeDb(100);
-    loveValue.exchangeApply(dTwice, 21, { amountFen: 1000 });
-    assert.throws(function () { loveValue.exchangeApply(dTwice, 21, { amountFen: 1000 }); },
+    loveValue.exchangeApply(dTwice, 21, Object.assign({ amountFen: 1000 }, EX_PAYEE));
+    assert.throws(function () { loveValue.exchangeApply(dTwice, 21, Object.assign({ amountFen: 1000 }, EX_PAYEE)); },
       function (e) { return e.code === 40072; }, '连点第二次应余额不足');
     assert.strictEqual(loveValue.findAccount(dTwice, 21).balance, 0, '余额应停在 0，不出现负数');
     assert.strictEqual(loveValue.myExchanges(dTwice, 21, {}).total, 1, '只应生成一张单');
@@ -272,18 +279,18 @@ function txOf(d, refNo) {
     const p = loveValue.exchangePolicy(dCfg);
     assert.strictEqual(p.minFen, 5000, '起兑额应读到配置值');
     assert.strictEqual(p.maxFen, 0, '上限 0 = 不限');
-    assert.throws(function () { loveValue.exchangeApply(dCfg, 21, { amountFen: 1000 }); },
+    assert.throws(function () { loveValue.exchangeApply(dCfg, 21, Object.assign({ amountFen: 1000 }, EX_PAYEE)); },
       function (e) { return e.code === 40074; }, '起兑额提到 ¥50 后 ¥10 应被拒');
     ok('配置生效：起兑额改成 ¥50 后 ¥10 立即被拒（不写死在前端）');
 
     const dUnlimited = makeDb(500);
-    const rUn = loveValue.exchangeApply(dUnlimited, 21, { amountFen: 5000 });
+    const rUn = loveValue.exchangeApply(dUnlimited, 21, Object.assign({ amountFen: 5000 }, EX_PAYEE));
     assert.strictEqual(rUn.amountFen, 5000, '默认上限 0 = 不限，¥50 可以一次兑完');
     ok('上限默认 0：不限单笔，¥50 可一次兑完（客户未给限额，不替客户拍数）');
 
     console.log('⑤ 汇率快照：老单定格、退回原额');
     const dRej = makeDb(500);
-    const rRej = loveValue.exchangeApply(dRej, 21, { amountFen: 2000 });
+    const rRej = loveValue.exchangeApply(dRej, 21, Object.assign({ amountFen: 2000 }, EX_PAYEE));
     // 提交后把全局汇率改成 20：退回仍应按单内快照 10 退 200，而不是 400
     withConfig(dRej, { loveRate: 20 });
     assert.strictEqual(loveValue.exchangePolicy(dRej).loveRate, 20, '前置：汇率已改为 20');
@@ -333,7 +340,7 @@ function txOf(d, refNo) {
      * 只测「改了汇率老单不变」，会漏掉「把汇率写死在创建时的那份配置里」这种实现 ——
      * 那会让汇率调整永远不生效，运营改了配置却不生效比改了生效更危险。
      */
-    const rNewRate = loveValue.exchangeApply(dRej, 21, { amountFen: 1000 });
+    const rNewRate = loveValue.exchangeApply(dRej, 21, Object.assign({ amountFen: 1000 }, EX_PAYEE));
     assert.strictEqual(rNewRate.loveRate, 20, '新单应定格当前汇率 20');
     assert.strictEqual(rNewRate.loveAmount, 200, '¥10 × 20 = 200 爱心值（新单跟随新汇率）');
     assert.strictEqual(loveValue.findAccount(dRej, 21).balance, 300, '500 − 200 = 300');
@@ -341,10 +348,10 @@ function txOf(d, refNo) {
 
     console.log('⑥ 退回后可重来、按状态筛');
     const dRetry = makeDb(500);
-    const rR0 = loveValue.exchangeApply(dRetry, 21, { amountFen: 1000 });
+    const rR0 = loveValue.exchangeApply(dRetry, 21, Object.assign({ amountFen: 1000 }, EX_PAYEE));
     await loveValue.handleExchange(dRetry, { adminId: 1, name: '超级管理员' },
       { exchangeNo: rR0.exchangeNo, action: 'reject', remark: '收款账号填错' });
-    const rR1 = loveValue.exchangeApply(dRetry, 21, { amountFen: 1000 });
+    const rR1 = loveValue.exchangeApply(dRetry, 21, Object.assign({ amountFen: 1000 }, EX_PAYEE));
     assert.strictEqual(rR1.status, 0, '退回后可以重新提交');
     assert.notStrictEqual(rR1.exchangeNo, rR0.exchangeNo, '重新提交是新单号，不是复活老单');
     assert.strictEqual(loveValue.findAccount(dRetry, 21).balance, 400, '500 − 100 = 400');
@@ -352,8 +359,8 @@ function txOf(d, refNo) {
     ok('退回后可重来：余额回到 500，重新提交生成新单并再扣 100，被拒的那张仍留痕');
 
     const dFilter = makeDb(500);
-    const f0 = loveValue.exchangeApply(dFilter, 21, { amountFen: 1000 });
-    loveValue.exchangeApply(dFilter, 21, { amountFen: 1000 });
+    const f0 = loveValue.exchangeApply(dFilter, 21, Object.assign({ amountFen: 1000 }, EX_PAYEE));
+    loveValue.exchangeApply(dFilter, 21, Object.assign({ amountFen: 1000 }, EX_PAYEE));
     await loveValue.handleExchange(dFilter, { adminId: 1, name: '超级管理员' },
       { exchangeNo: f0.exchangeNo, action: 'paid', channelNo: 'WXFILTER001', voucherUrl: 'https://example.com/voucher-001.jpg' });
     assert.strictEqual(loveValue.myExchanges(dFilter, 21, { status: 0 }).total, 1, '只看待打款应 1 条');
@@ -365,7 +372,7 @@ function txOf(d, refNo) {
 
     console.log('⑦ 状态机与打款');
     const dPaid = makeDb(500);
-    const rPaid = loveValue.exchangeApply(dPaid, 21, { amountFen: 1000 });
+    const rPaid = loveValue.exchangeApply(dPaid, 21, Object.assign({ amountFen: 1000 }, EX_PAYEE));
     const txCountBefore = dPaid.loveTransactions.length;
     const paidOut = await loveValue.handleExchange(dPaid, { adminId: 1, name: '超级管理员' },
       { exchangeNo: rPaid.exchangeNo, action: 'paid', channelNo: 'WX202610270001', voucherUrl: 'https://example.com/voucher-002.jpg' });
@@ -390,7 +397,7 @@ function txOf(d, refNo) {
       await loveValue.handleExchange(dPaid, { adminId: 1 }, { exchangeNo: 'EX00000000000000', action: 'paid' });
     }, function (e) { return e.code === 40076; }, '单号不存在应 40076');
     // 非法动作要用一张**待打款**的单来试：已打款的单会先被 40077 拦住，测不到动作校验
-    const rBad = loveValue.exchangeApply(dPaid, 21, { amountFen: 100 });
+    const rBad = loveValue.exchangeApply(dPaid, 21, Object.assign({ amountFen: 100 }, EX_PAYEE));
     await assert.rejects(async function () {
       await loveValue.handleExchange(dPaid, { adminId: 1 }, { exchangeNo: rBad.exchangeNo, action: 'cancel' });
     }, function (e) { return e.code === 40078; }, '动作非法应 40078');
@@ -461,7 +468,7 @@ function txOf(d, refNo) {
     await expectCode('POST', '/api/mp/love/exchange', { amountFen: 350 }, mpToken, null, 40073, '带角分');
     ok('POST /love/exchange：¥3.50 被拒（40073，只兑整数元）');
 
-    const ex = await call('POST', '/api/mp/love/exchange', { amountFen: 1000 }, mpToken);
+    const ex = await call('POST', '/api/mp/love/exchange', Object.assign({ amountFen: 1000 }, EX_PAYEE), mpToken);
     assert.strictEqual(ex.amountFen, 1000);
     assert.strictEqual(ex.loveAmount, 100, '¥10 × 10 = 100 爱心值');
     assert.strictEqual(ex.status, 0);
@@ -488,6 +495,54 @@ function txOf(d, refNo) {
     assert.strictEqual(row.userId, uid);
     assert.ok(row.auditAdminName !== undefined, '运营端列表带审核人字段（未处理时为空）');
     ok('运营端列表：运营专员可看（fund:love:view），待打款单排前');
+
+    /*
+     * 收款账户是打款的前提：没有它这张单永远打不出去。
+     * 列表脱敏、打款详情全量，两级权限必须真的分开 —— 能在列表里搜到账号 ≠ 能读全量账号。
+     */
+    assert.ok(String(row.payeeAccount || '').indexOf('****') > -1,
+      '运营端列表里的收款账号必须脱敏，实际：' + row.payeeAccount);
+    assert.ok(String(row.payeePhone || '').indexOf('****') > -1,
+      '运营端列表里的收款手机号必须脱敏，实际：' + row.payeePhone);
+    assert.strictEqual(row.payeeName, EX_PAYEE.payeeName, '列表必须展示收款户名，运营才能核对');
+    const shortMasked = loveValue.exchangeView({
+      exchangeNo: 'EX-MASK-SHORT',
+      userId: 21,
+      loveAmount: 1000,
+      amountFen: 1000,
+      loveRate: 10,
+      status: 0,
+      payeeType: 'wechat',
+      payeeName: '张三',
+      payeeAccount: 'abcde',
+      payeePhone: '13812345678',
+    }, false, false);
+    assert.ok(shortMasked.payeeAccount.indexOf('****') > -1, '六位以内的微信号也必须脱敏');
+    assert.strictEqual(shortMasked.payeeAccountTail, '', '短账号在列表中不能暴露完整尾号');
+    assert.ok(shortMasked.payeePhone.indexOf('****') > -1, '短账号场景下手机号也必须脱敏');
+    assert.strictEqual(row.payeeMissing, false);
+    ok('收款账户：列表展示户名 + 脱敏账号（可核对、不可抄走）');
+
+    await expectCode('GET', '/api/admin/love/exchanges/detail', null, operatorToken,
+      { exchangeNo: ex.exchangeNo }, 40302, '运营专员看完整收款账号');
+    ok('完整收款账号：运营专员被 40302 拦下（需 fund:love:exchange + 超管）');
+
+    const full = await call('GET', '/api/admin/love/exchanges/detail', null, superToken,
+      { exchangeNo: ex.exchangeNo });
+    assert.strictEqual(full.payeeAccount, EX_PAYEE.payeeAccount, '打款详情必须给完整账号');
+    assert.strictEqual(full.payeeType, 'wechat');
+    ok('完整收款账号：超管可见，打款时可照号转账');
+
+    // 存量单补录：改造前提交的兑换单没有账户，只能待打款状态下补
+    const backfilled = await call('POST', '/api/admin/love/exchanges/payee',
+      { exchangeNo: ex.exchangeNo, payeeType: 'bank', payeeName: '张三', payeeAccount: '6222021234567890123' },
+      superToken);
+    assert.strictEqual(backfilled.payeeType, 'bank');
+    assert.strictEqual(backfilled.payeeAccount, '6222021234567890123');
+    await expectCode('POST', '/api/admin/love/exchanges/payee',
+      { exchangeNo: ex.exchangeNo, payeeType: 'bank', payeeName: '张三', payeeAccount: '123' },
+      superToken, null, 40097, '卡号位数不对');
+    ok('存量单补录收款账户：合法则落库，卡号格式错 40097 拒绝');
 
     // 权限点分离：能看台账 ≠ 能打款
     await expectCode('POST', '/api/admin/love/exchanges/handle',
@@ -533,8 +588,8 @@ function txOf(d, refNo) {
     ok('通知幂等：重复打款被拦截，到账消息仍只有 1 条');
 
     // 提交幂等：同一 requestId 连发两次只生成一张兑换单
-    const e1 = await call('POST', '/api/mp/love/exchange', { amountFen: 1000, requestId: 'idem-exchange-1' }, mpToken);
-    const e2 = await call('POST', '/api/mp/love/exchange', { amountFen: 1000, requestId: 'idem-exchange-1' }, mpToken);
+    const e1 = await call('POST', '/api/mp/love/exchange', Object.assign({ amountFen: 1000, requestId: 'idem-exchange-1' }, EX_PAYEE), mpToken);
+    const e2 = await call('POST', '/api/mp/love/exchange', Object.assign({ amountFen: 1000, requestId: 'idem-exchange-1' }, EX_PAYEE), mpToken);
     assert.strictEqual(e2.exchangeNo, e1.exchangeNo, '同 requestId 应返回同一张兑换单');
     assert.strictEqual(e2.idempotent, true, '第二次请求应标记幂等');
     const exList = await call('GET', '/api/mp/love/exchanges', null, mpToken, { pageNum: 1, pageSize: 20 });

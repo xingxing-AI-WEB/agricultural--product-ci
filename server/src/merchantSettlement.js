@@ -147,6 +147,17 @@ async function transition(ctx, settlementNo, targetStatus, input) {
   const incomeRow = (row.sourceType || 'income') === 'income';
   const order = orderOf(ctx.d, row.orderNo);
   /*
+   * Mock 隔离硬拦截（2026-11-13 资金对账审查 P0-2）：
+   * 演示支付（payChannel=mock）的结算单此前只有「演示支付」标识，没有拦截，
+   * 补一张凭证即可登记真实打款。真实支付模式下（config.payment.mode=wechat）
+   * 一律禁止推进；mock 演示模式下不拦，保留演示全流程能力。
+   */
+  if (incomeRow &&
+    String(row.payChannel || '') === 'mock' &&
+    String(require('./config').payment.mode) === 'wechat') {
+    throw bizError(40907, '演示支付（mock）订单的结算单禁止真实打款：请先清理或隔离历史 Mock 流水');
+  }
+  /*
    * 任何资金状态推进（确认应付 / 登记打款 / 结清）前都要重新校验订单与快照。
    *
    * 只校验 target=1 不够：运营确认应付后、打款前用户发起仅退款，

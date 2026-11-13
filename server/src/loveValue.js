@@ -131,6 +131,14 @@ const REVOKABLE_TYPES = [TX_TYPE.COMMISSION, TX_TYPE.REFERRAL, TX_TYPE.SELF_DEDU
 const EXCHANGE_STATUS = { PENDING: 0, PAID: 1, REJECTED: 2 };
 const EXCHANGE_STATUS_TEXT = ['待打款', '已打款', '已拒绝'];
 
+/*
+ * 收款方式（2026-11-13 补）：
+ * 换零钱是平台真金白银打给个人，运营必须知道「打给谁、打到哪」。
+ * 此前系统只收金额、不收账户，后台只有一串 userId —— 兑换单永远打不出去。
+ */
+const PAYEE_TYPE = { WECHAT: 'wechat', BANK: 'bank' };
+const PAYEE_TYPE_TEXT = { wechat: '微信', bank: '银行卡' };
+
 /**
  * 方向：1 收入 / -1 支出。回收也是「支出」而不是负数冲正 —— 入账那条流水原样留着。
  * 余额正常应 ≥ 0；被回收扣成负数属异常，由 verify() 报出来。
@@ -527,6 +535,68 @@ function fenText(fen) {
   return (Number(fen || 0) / 100).toFixed(2);
 }
 
+/**
+ * 收款账号脱敏：只留头尾，供列表展示。
+ * 打款弹窗走 exchangeView(x, false, true) 拿全量 —— 运营照着转账时必须是完整账号。
+ */
+function maskPayeeAccount(type, account) {
+  const s = String(account || '');
+  if (!s) return '';
+  if (s.length <= 2) return '*'.repeat(s.length);
+  if (s.length <= 6) return s.slice(0, 1) + '****' + s.slice(-1);
+  if (type === PAYEE_TYPE.BANK) return s.slice(0, 4) + ' **** **** ' + s.slice(-4);
+  return s.slice(0, 3) + '****' + s.slice(-2);
+}
+
+/** 收款手机号脱敏；完整号码只随 C 端本人或打款详情返回 */
+function maskPayeePhone(phone) {
+  const s = String(phone || '');
+  if (!s) return '';
+  if (s.length <= 4) return '*'.repeat(s.length);
+  if (s.length < 7) return s.slice(0, 1) + '****' + s.slice(-1);
+  return s.slice(0, 3) + '****' + s.slice(-4);
+}
+
+/**
+ * 校验并规范化收款信息（换零钱的打款前提）
+ *
+ * 为什么必须放在扣减爱心值之前：这一步失败时用户的爱心值还没动，
+ * 让他改完账户再提交即可；若放到 debit 之后，就等于「钱扣了、单废了」。
+ * 放在金额校验之后、余额校验之前，是为了让用户先把不会变的错改完，
+ * 不要「改完金额才发现账户填错、改完账户又说余额不足」来回两趟。
+ */
+function normalizePayee(src) {
+  const q = src || {};
+  const type = String(q.payeeType || '').trim();
+  if (type !== PAYEE_TYPE.WECHAT && type !== PAYEE_TYPE.BANK) {
+    throw bizError(40095, '请选择收款方式（微信 / 银行卡）');
+  }
+  const name = String(q.payeeName || '').trim();
+  if (name.length < 2 || name.length > 20) {
+    throw bizError(40096, '请填写收款人真实姓名（2–20 个字）');
+  }
+  const account = String(q.payeeAccount || '').replace(/\s/g, '');
+  if (type === PAYEE_TYPE.BANK) {
+    // 银行卡：12–19 位纯数字（借记卡 16/19 位为常见，储蓄卡 12–19 位区间留够）
+    if (!/^\d{12,19}$/.test(account)) {
+      throw bizError(40097, '请填写 12–19 位银行卡号（不要有空格或横杠）');
+    }
+  } else if (account.length < 5 || account.length > 30) {
+    // 微信：填微信号或绑定微信的手机号，两种都收
+    throw bizError(40097, '请填写微信号或绑定微信的手机号');
+  }
+  const phone = String(q.payeePhone || '').replace(/[\s-]/g, '');
+  if (phone && !/^1[3-9]\d{9}$/.test(phone)) {
+    throw bizError(40098, '预留手机号格式不正确（11 位手机号）');
+  }
+  return {
+    payeeType: type,
+    payeeName: name,
+    payeeAccount: account,
+    payeePhone: phone,
+  };
+}
+
 /** 兑换单号：EX + yyyyMMdd + 6 位；撞号重摇（订单号同款规则，人可读优先于全局唯一序列） */
 function genExchangeNo(d) {
   const head = 'EX' + util.formatTime(Date.now(), 'YYYYMMDD');
@@ -617,6 +687,13 @@ function exchangeApply(d, userId, input) {
     throw bizError(40090, '签到积分/公益积分不可换零钱：当前可兑 ' + exchangeable + ' 爱心值，另有 ' +
       gift + ' 签到积分仅可用于捐赠、' + welfare + ' 公益积分仅可用于曝光');
   }
+  /*
+   * 收款账户校验放在余额之后、扣值之前：
+   * - 必须在 debit 之前 —— 否则就是「爱心值扣了、单因为没账户变成死单」；
+   * - 放在余额之后 —— 余额不足 / 签到积分不可兑是更根本的堵点，
+   *   不该让用户先被要求填账号，填完才发现这笔根本兑不了。
+   */
+  const payee = normalizePayee(src);
 
   const ts = nowText(Date.now());
   const rec = {
@@ -630,6 +707,11 @@ function exchangeApply(d, userId, input) {
     channelNo: '',
     voucherUrl: '',
     remark: '',
+    // 收款账户快照：用户提交时填的，之后改自己资料不影响这张单
+    payeeType: payee.payeeType,
+    payeeName: payee.payeeName,
+    payeeAccount: payee.payeeAccount,
+    payeePhone: payee.payeePhone,
     auditAdminId: 0,
     auditAdminName: '',
     auditTime: '',
@@ -654,13 +736,26 @@ function exchangeApply(d, userId, input) {
     '换零钱申请已提交',
     '已扣减 ' + loveAmount + ' 爱心值，兑换 ' + fenText(amountFen) +
       ' 元（1 元 = ' + p.loveRate + ' 爱心值）。兑换单号 ' + rec.exchangeNo +
-      '，打款完成后会再通知你。当前余额 ' + (balance - loveAmount) + ' 爱心值。'
+      '，将打款至你填写的' + PAYEE_TYPE_TEXT[payee.payeeType] + '账户（尾号 ' +
+      payee.payeeAccount.slice(-4) + '），打款完成后会再通知你。当前余额 ' +
+      (balance - loveAmount) + ' 爱心值。'
   );
   return exchangeView(rec, true);
 }
 
-function exchangeView(x, forMp) {
+/**
+ * 兑换单视图
+ *
+ * @param x            兑换单记录
+ * @param forMp        true = C 端（看自己的单，账号全量返回，是自己填的）
+ * @param fullPayee    运营端是否返回完整收款账号。列表默认脱敏；
+ *                     只有打款弹窗（带 fund:love:exchange 权限 + 超管）才要全量，
+ *                     因为运营必须照着完整账号转账。
+ */
+function exchangeView(x, forMp, fullPayee) {
   if (!x) return null;
+  const payeeType = x.payeeType || '';
+  const account = String(x.payeeAccount || '');
   const v = {
     exchangeNo: x.exchangeNo,
     userId: Number(x.userId),
@@ -672,6 +767,15 @@ function exchangeView(x, forMp) {
     status: x.status,
     statusText: EXCHANGE_STATUS_TEXT[x.status] || '',
     channelNo: x.channelNo || '',
+    // 收款账户：户名全量（运营要核对是谁），账号按调用场景决定是否脱敏
+    payeeType: payeeType,
+    payeeTypeText: PAYEE_TYPE_TEXT[payeeType] || '',
+    payeeName: x.payeeName || '',
+    payeeAccount: (forMp || fullPayee) ? account : maskPayeeAccount(payeeType, account),
+    payeeAccountTail: (forMp || fullPayee || account.length > 6) ? account.slice(-4) : '',
+    payeePhone: (forMp || fullPayee) ? (x.payeePhone || '') : maskPayeePhone(x.payeePhone),
+    /** 存量单（本次改造前提交）没有收款账户，后台要显式提示补录，不能静默 */
+    payeeMissing: !payeeType || !account || !x.payeeName,
     // 打款凭证只在运营端下发；C 端不需要知道平台内部凭证
     voucherUrl: forMp ? undefined : (x.voucherUrl || ''),
     // 拒绝原因写在这里，C 端要能看到「为什么没兑成」
@@ -716,7 +820,11 @@ function listExchanges(d, q) {
   const kw = q && q.keyword ? String(q.keyword).trim() : '';
   if (kw) {
     list = list.filter(function (x) {
-      return String(x.exchangeNo).indexOf(kw) > -1 || String(x.userId).indexOf(kw) > -1;
+      // 收款人姓名也纳入搜索：财务拿到一张银行回单，往往是先看到户名
+      return String(x.exchangeNo).indexOf(kw) > -1 ||
+        String(x.userId).indexOf(kw) > -1 ||
+        String(x.payeeName || '').indexOf(kw) > -1 ||
+        String(x.payeeAccount || '').indexOf(kw) > -1;
     });
   }
   list.sort(function (a, b) {
@@ -729,6 +837,42 @@ function listExchanges(d, q) {
   const page = rules.paginate(list, q && q.pageNum, q && q.pageSize);
   page.list = page.list.map(function (x) { return exchangeView(x, false); });
   return page;
+}
+
+/**
+ * 兑换单打款详情（完整收款账号）
+ *
+ * 列表脱敏、详情全量：运营核对户名与账号是打款动作的一部分，
+ * 但"看得到"比"能搜到"风险高，所以单独一个入口，由路由层收紧权限
+ * （fund:love:exchange + 超管），不跟着 fund:love:view 一起放出去。
+ */
+function exchangeDetail(d, exchangeNo) {
+  const rec = findExchange(d, exchangeNo);
+  if (!rec) throw bizError(40076, '兑换单不存在');
+  return exchangeView(rec, false, true);
+}
+
+/**
+ * 补录收款账户（存量单专用）
+ *
+ * 2026-11-13 之前提交的兑换单没有收款账户，这些单现在打不出去。
+ * 补录只能改待打款的单：已打款 / 已拒绝的单动它就是改历史账，
+ * 而且已经发生的资金流向不会因为事后补一个账号而变成真的。
+ */
+function backfillPayee(d, exchangeNo, input) {
+  const rec = findExchange(d, exchangeNo);
+  if (!rec) throw bizError(40076, '兑换单不存在');
+  if (Number(rec.status) !== EXCHANGE_STATUS.PENDING) {
+    throw bizError(40077, '兑换单已是「' + (EXCHANGE_STATUS_TEXT[rec.status] || '未知状态') +
+      '」，不能再改收款账户');
+  }
+  const payee = normalizePayee(input);
+  rec.payeeType = payee.payeeType;
+  rec.payeeName = payee.payeeName;
+  rec.payeeAccount = payee.payeeAccount;
+  rec.payeePhone = payee.payeePhone;
+  rec.updateTime = nowText(Date.now());
+  return exchangeView(rec, false, true);
 }
 
 /**
@@ -773,6 +917,31 @@ async function handleExchange(d, admin, input) {
     conflictMessage: '兑换单已被其他管理员处理，请刷新',
   });
 
+  /*
+   * claim 已在数据库把 status 改成 target，后续业务（台账/凭证/通知）一旦抛错，
+   * 请求作用域回滚，但 DB 里 status 仍是 target —— 形成孤儿单：
+   * paid 场景会「已打款但没有 love_exchange_out 台账、没有凭证」，且对账不覆盖。
+   * 参照 mp.trade.js 退款申请的同场景补偿：按条件把 status 回滚到 0（仅 MySQL）。
+   */
+  try {
+    await completeExchangeAction(d, admin, rec, action, src, target);
+  } catch (e) {
+    const store = require('./store');
+    if (store.driverName === 'mysql' && typeof store.query === 'function') {
+      try {
+        await store.query(
+          'UPDATE `love_exchanges` SET `status` = 0 WHERE `exchange_no` = ? AND `status` = ?',
+          [rec.exchangeNo, target]
+        );
+      } catch (e2) {}
+    }
+    throw e;
+  }
+  return exchangeView(rec, false);
+}
+
+/** claim 之后的实际处理动作（打款落账 / 拒绝退值），供异常回滚包裹。 */
+async function completeExchangeAction(d, admin, rec, action, src, target) {
   const ts = nowText(Date.now());
   if (action === 'paid') {
     rec.status = EXCHANGE_STATUS.PAID;
@@ -1184,8 +1353,11 @@ function listDonations(d, q) {
   let list = donationsOf(d).slice();
   const kw = q && q.keyword ? String(q.keyword).trim() : '';
   if (kw) {
+    // 三本台账（爱心值 / 公益时长 / 捐赠）搜索口径统一：昵称与用户 ID 都能搜到
     list = list.filter(function (x) {
-      return String(x.donationNo).indexOf(kw) > -1 || String(x.userId).indexOf(kw) > -1;
+      return String(x.donationNo).indexOf(kw) > -1 ||
+        String(x.userId).indexOf(kw) > -1 ||
+        userNameOf(d, x.userId).indexOf(kw) > -1;
     });
   }
   list.sort(function (a, b) { return String(b.createTime).localeCompare(String(a.createTime)); });
@@ -1631,11 +1803,13 @@ function listDurations(d, q) {
   }
   const kw = q && q.keyword ? String(q.keyword).trim() : '';
   if (kw) {
+    // 与爱心值台账同口径：运营手上有昵称、不一定有用户 ID，两种都要能搜到
     list = list.filter(function (x) {
-      return String(x.code || '').indexOf(kw) > -1 ||
+      if (String(x.code || '').indexOf(kw) > -1 ||
         String(x.refNo || '').indexOf(kw) > -1 ||
         String(x.remark || '').indexOf(kw) > -1 ||
-        String(x.userId).indexOf(kw) > -1;
+        String(x.userId).indexOf(kw) > -1) return true;
+      return userNameOf(d, x.userId).indexOf(kw) > -1;
     });
   }
   list.sort(function (a, b) {
@@ -1996,6 +2170,13 @@ function myRecords(d, userId, q) {
     if (type === 'expense') list = list.filter(function (t) { return Number(t.direction) === -1; });
     else list = list.filter(function (t) { return t.type === type; });
   }
+  // 最新的在最上面：MySQL 快照按主键升序回填，不能依赖数组顺序。
+  // 客户 2026-11-13 反馈「我的爱心是时间从远到近」，根因就是这里没排序。
+  list.sort(function (a, b) {
+    const diff = Number(b.id || 0) - Number(a.id || 0);
+    if (diff !== 0) return diff;
+    return String(b.createTime || '').localeCompare(String(a.createTime || ''));
+  });
   const page = rules.paginate(list, q && q.pageNum, q && q.pageSize);
   page.list = page.list.map(txViewMp);
   return page;
@@ -2044,22 +2225,57 @@ function pendingOf(d, userId) {
   return out;
 }
 
+/** 用户昵称/头像（运营端展示与检索用；不下发 openid 等身份凭据） */
+function userBriefOf(d, userId) {
+  const id = Number(userId || 0);
+  const u = (d.users || []).filter(function (x) { return Number(x.userId) === id; })[0];
+  return {
+    userId: id,
+    nickname: (u && u.nickname) || ('爱心用户 ' + id),
+    avatar: (u && u.avatar) || '',
+  };
+}
+
+/** 一次构建 userId → 昵称/头像，避免列表里对每条流水都全表扫用户 */
+function userBriefMap(d) {
+  const map = {};
+  (d.users || []).forEach(function (u) {
+    const id = Number(u.userId || 0);
+    if (!id) return;
+    map[String(id)] = {
+      userId: id,
+      nickname: u.nickname || ('爱心用户 ' + id),
+      avatar: u.avatar || '',
+    };
+  });
+  return map;
+}
+
 /** 运营端账户列表 */
 function listAccounts(d, q) {
   const gifts = giftBalanceMap(d);
   const welfares = welfareBalanceMap(d);
+  const users = userBriefMap(d);
   let list = accountsOf(d).slice();
   const kw = q && q.keyword ? String(q.keyword).trim() : '';
   if (kw) {
-    list = list.filter(function (a) { return String(a.userId).indexOf(kw) > -1; });
+    // 运营手上有昵称、不一定有数字 ID：两种都要能搜到，否则发爱心值只能靠猜
+    list = list.filter(function (a) {
+      if (String(a.userId).indexOf(kw) > -1) return true;
+      return (users[String(a.userId)] || {}).nickname &&
+        String(users[String(a.userId)].nickname).indexOf(kw) > -1;
+    });
   }
   list.sort(function (a, b) { return b.balance - a.balance; });
   const page = rules.paginate(list, q && q.pageNum, q && q.pageSize);
   page.list = page.list.map(function (a) {
     const gift = gifts[String(a.userId)] || 0;
     const welfare = welfares[String(a.userId)] || 0;
+    const user = users[String(a.userId)] || userBriefOf(d, a.userId);
     return {
       userId: a.userId,
+      nickname: user.nickname,
+      avatar: user.avatar,
       balance: a.balance,
       // 分桶：gift 只能捐赠；welfare 只能买曝光/公益；exchangeable 可换零钱
       giftBalance: gift,
@@ -2078,18 +2294,65 @@ function listAccounts(d, q) {
 
 /** 运营端全量流水 */
 function listTransactions(d, q) {
+  const users = userBriefMap(d);
   let list = txsOf(d).slice();
   if (q && q.userId) {
-    list = list.filter(function (t) { return Number(t.userId) === Number(q.userId); });
+    const kw = String(q.userId).trim();
+    list = list.filter(function (t) {
+      if (String(t.userId) === kw || String(t.userId).indexOf(kw) > -1) return true;
+      const u = users[String(t.userId)] || userBriefOf(d, t.userId);
+      return u.nickname.indexOf(kw) > -1;
+    });
   }
   if (q && q.type && q.type !== 'all') {
     list = list.filter(function (t) { return t.type === q.type; });
   }
+  // 运营对账看最新变动：倒序，不依赖 MySQL 快照的物理顺序
+  list.sort(function (a, b) {
+    const diff = Number(b.id || 0) - Number(a.id || 0);
+    if (diff !== 0) return diff;
+    return String(b.createTime || '').localeCompare(String(a.createTime || ''));
+  });
   const page = rules.paginate(list, q && q.pageNum, q && q.pageSize);
   page.list = page.list.map(function (t) {
     const v = txView(t);
+    const user = users[String(t.userId)] || userBriefOf(d, t.userId);
     v.userId = t.userId;
+    v.nickname = user.nickname;
+    v.avatar = user.avatar;
     return v;
+  });
+  return page;
+}
+
+/**
+ * 运营端用户检索（发放爱心值时选人用）。
+ *
+ * 为什么单独开一个接口：发放弹窗此前只有一个裸的「用户 ID」输入框，
+ * 运营手上通常只有昵称/订单里的昵称，无法反查 ID，等于发不了。
+ * 这里只回昵称、头像、ID，不下发 openid / 手机号等身份凭据。
+ */
+function adminUserList(d, q) {
+  const kw = q && q.keyword ? String(q.keyword).trim() : '';
+  const briefs = userBriefMap(d);
+  let list = (d.users || []).slice();
+  if (kw) {
+    list = list.filter(function (u) {
+      return String(u.userId).indexOf(kw) > -1 ||
+        String(u.nickname || '').indexOf(kw) > -1;
+    });
+  }
+  list.sort(function (a, b) { return Number(b.userId) - Number(a.userId); });
+  const page = rules.paginate(list, q && q.pageNum, q && q.pageSize);
+  page.list = page.list.map(function (u) {
+    const brief = briefs[String(u.userId)] || userBriefOf(d, u.userId);
+    return {
+      userId: brief.userId,
+      nickname: brief.nickname,
+      avatar: brief.avatar,
+      roleTag: u.roleTag || '',
+      createTime: u.createTime || '',
+    };
   });
   return page;
 }
@@ -2183,12 +2446,15 @@ module.exports = {
   myRecords: myRecords,
   listAccounts: listAccounts,
   listTransactions: listTransactions,
+  adminUserList: adminUserList,
   // ---- 换零钱（批次 3） ----
   exchangePolicy: exchangePolicy,
   loveOfExchange: loveOfExchange,
   exchangeApply: exchangeApply,
   myExchanges: myExchanges,
   listExchanges: listExchanges,
+  exchangeDetail: exchangeDetail,
+  backfillPayee: backfillPayee,
   handleExchange: handleExchange,
   findExchange: findExchange,
   exchangeView: exchangeView,

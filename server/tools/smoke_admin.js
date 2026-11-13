@@ -442,6 +442,29 @@ async function login(account) {
     assert.strictEqual(published.status, 1);
     ok('一级审核通过 → 发布成功（提交人不可自审规则生效）');
 
+    /*
+     * 助残项目：默认项目是「虚拟行」时，新建项目会撞 id、设推荐/停用会 404。
+     * 2026-11-13 客户反馈的正是这条链路，这里锁死。
+     */
+    const projects0 = await call('GET', '/api/admin/charity/projects', null, superToken, { pageNum: 1, pageSize: 50 });
+    assert.ok(projects0.list.some(function (p) { return p.projectId === 1; }), '应有默认公益项目');
+    const createdProject = await call('POST', '/api/admin/charity/project/save', {
+      title: '契约测试公益项目', goalFen: 10000, status: 1, recommended: false, sort: 0,
+    }, superToken);
+    assert.notStrictEqual(createdProject.projectId, 1, '新项目不能和默认项目撞 projectId');
+    const projects1 = await call('GET', '/api/admin/charity/projects', null, superToken, { pageNum: 1, pageSize: 50 });
+    assert.ok(projects1.list.some(function (p) { return p.projectId === 1; }), '新建后默认项目不能消失');
+    assert.ok(projects1.list.some(function (p) { return p.projectId === createdProject.projectId; }), '新建项目应出现在列表');
+    const recommendedDefault = await call('POST', '/api/admin/charity/project/recommend', { projectId: 1 }, superToken);
+    assert.strictEqual(recommendedDefault.recommended, true, '默认项目应能设为推荐');
+    const disabledDefault = await call('POST', '/api/admin/charity/project/status', { projectId: 1, status: 0 }, superToken);
+    assert.strictEqual(disabledDefault.status, 0, '默认项目应能停用');
+    await call('POST', '/api/admin/charity/project/status', { projectId: 1, status: 1 }, superToken);
+    const mpProjects = await call('GET', '/api/mp/love/projects', null, null, { pageNum: 1, pageSize: 20 });
+    assert.ok(mpProjects.list.some(function (p) { return p.projectId === createdProject.projectId; }),
+      '新建项目应即时出现在小程序项目列表');
+    ok('助残项目：新建 id=' + createdProject.projectId + ' / 默认项目可推荐可停用 / 小程序可见');
+
     console.log('========================================================');
     console.log('⑦ 数据统计');
 
@@ -596,6 +619,124 @@ async function login(account) {
     const alerts = alertLogs.list.filter(function (l) { return l.action === '越权访问被拦截'; });
     assert.ok(alerts.length >= 2, '越权访问应落告警日志');
     ok('越权告警日志 ' + alerts.length + ' 条（合规 C-2）');
+
+    /* ---------------- 跨端可达性：此前「页面写了但没挂路由」的两条链路 ---------------- */
+
+    // 招商线索池：小程序「供货入驻」提交到这里，运营必须能打开列表跟进
+    const leadList = await call('GET', '/api/admin/lead/list', null, superToken,
+      { pageNum: 1, pageSize: 10 });
+    assert.ok(Array.isArray(leadList.list), '线索池列表接口必须可用（否则线索进库无人跟进）');
+    ok('招商线索池接口可达（/admin/lead/list 挂在运营端）');
+
+    // 完整收件信息：详情页手机号强制脱敏，客服回电需要受控的完整号码入口
+    const anyOrder = await call('GET', '/api/admin/order/list', null, superToken,
+      { pageNum: 1, pageSize: 1 });
+    if (anyOrder.list && anyOrder.list.length) {
+      const orderNo = anyOrder.list[0].orderNo;
+      const detailView = await call('GET', '/api/admin/order/detail', null, superToken, { orderNo });
+      assert.ok(String(detailView.buyerPhone || '').indexOf('****') > -1,
+        '订单详情里的手机号必须默认脱敏');
+      const contactView = await call('GET', '/api/admin/order/contact', null, superToken, { orderNo });
+      assert.ok(/^\d{6,}$/.test(contactView.receiverPhone),
+        '受控接口应返回完整手机号（供客服回电），实际：' + contactView.receiverPhone);
+      assert.strictEqual(contactView.receiverPhone.indexOf('****'), -1);
+      ok('完整收件信息：详情脱敏 / 受控接口全量（含操作日志）');
+
+      /* ------------- D-07：客服手上的线索从来不是订单号 ------------- */
+
+      assert.ok(Number(anyOrder.list[0].userId) > 0,
+        '订单列表必须下发下单用户 ID，否则后台的订单无法与用户台账对上人');
+
+      const keywordUid = Number(anyOrder.list[0].userId);
+      const byUid = await call('GET', '/api/admin/order/list', null, superToken,
+        { keyword: String(keywordUid), pageNum: 1, pageSize: 20 });
+      assert.ok(byUid.total > 0, '按用户 ID 应能检索到订单');
+      assert.ok(byUid.list.every(function (r) { return Number(r.userId) === keywordUid; }),
+        '按用户 ID 检索的结果必须都属于该用户');
+
+      // 手机号后四位：客服最常拿到的线索
+      const tail4 = String(contactView.receiverPhone).slice(-4);
+      const byTail = await call('GET', '/api/admin/order/list', null, superToken,
+        { keyword: tail4, pageNum: 1, pageSize: 50 });
+      assert.ok(byTail.list.some(function (r) { return r.orderNo === orderNo; }),
+        '按手机号后四位 ' + tail4 + ' 应能检索到订单');
+      assert.notStrictEqual(byTail.list[0].buyerName, contactView.receiverName,
+        '关键词检索不得让买家姓名脱敏失效');
+
+      // 昵称：运营在小程序侧看到的就是昵称，订单表却不存昵称
+      const keywordUser = await call('GET', '/api/admin/love/users', null, superToken,
+        { keyword: String(keywordUid), pageNum: 1, pageSize: 10 });
+      const keywordNick = (keywordUser.list[0] || {}).nickname || '';
+      if (keywordNick) {
+        const byNick = await call('GET', '/api/admin/order/list', null, superToken,
+          { keyword: keywordNick, pageNum: 1, pageSize: 50 });
+        assert.ok(byNick.list.some(function (r) { return r.orderNo === orderNo; }),
+          '按买家昵称「' + keywordNick + '」应能检索到订单');
+        ok('订单检索支持 订单号 / 昵称「' + keywordNick + '」/ 用户 ID / 手机号后四位 ' + tail4);
+      }
+    }
+
+    /* ------------- D-09：佣金台账按昵称 / 用户 ID 检索 ------------- */
+
+    const commAll = await call('GET', '/api/admin/commission/list', null, superToken,
+      { pageNum: 1, pageSize: 5 });
+    if (commAll.list && commAll.list.length) {
+      const target = commAll.list[0];
+      const byBeneficiary = await call('GET', '/api/admin/commission/list', null, superToken,
+        { keyword: String(target.toUserId), pageNum: 1, pageSize: 50 });
+      assert.ok(byBeneficiary.total > 0, '佣金台账按受益人 ID 应能检索到记录');
+      assert.ok(
+        byBeneficiary.list.every(function (c) { return Number(c.toUserId) === Number(target.toUserId); }),
+        '按受益人 ID 检索的结果必须都属于该受益人'
+      );
+      const nickText = String(target.toUserName || '');
+      assert.ok(nickText.length > 0, '受益人昵称不得为空（空串等于无法辨认）');
+      if (nickText.length >= 3 && nickText.indexOf('用户 ') !== 0) {
+        assert.ok(nickText.indexOf('*') > -1, '受益人昵称必须脱敏，实际：' + nickText);
+      }
+      ok('佣金台账按关键词检索可用（' + nickText + ' #' + target.toUserId + '）');
+    }
+
+    /* ------------- D-06：用户聚合（后台唯一的「人」视角） ------------- */
+
+    const userList = await call('GET', '/api/admin/user/list', null, superToken,
+      { pageNum: 1, pageSize: 5 });
+    assert.ok(Array.isArray(userList.list) && userList.list.length > 0,
+      '用户列表必须可用（否则其余台账的 userId 无处可点）');
+    const u0 = userList.list[0];
+    assert.ok(Number(u0.userId) > 0, '用户行必须带 userId');
+    assert.ok(typeof u0.loveBalance === 'number', '用户行必须带爱心值余额');
+    assert.ok(typeof u0.orderCount === 'number', '用户行必须带订单数');
+    ok('用户列表可用（' + (u0.nickname || '未设昵称') + ' #' + u0.userId + '）');
+
+    const userDetail = await call('GET', '/api/admin/user/detail', null, superToken, { userId: u0.userId });
+    assert.strictEqual(Number(userDetail.profile.userId), Number(u0.userId));
+    assert.ok(userDetail.love && typeof userDetail.love.balance === 'number', '聚合详情必须含爱心值余额');
+    assert.ok(typeof userDetail.love.durationHours === 'number', '聚合详情必须含公益时长');
+    assert.ok(userDetail.commission && typeof userDetail.commission.amountFen === 'number', '含佣金汇总');
+    assert.ok(userDetail.orders && typeof userDetail.orders.count === 'number', '含订单汇总');
+    assert.ok(userDetail.donations && typeof userDetail.donations.count === 'number', '含捐赠汇总');
+    assert.ok(userDetail.certs && typeof userDetail.certs.count === 'number', '含证书汇总');
+    assert.ok(Array.isArray(userDetail.recent.orders) && Array.isArray(userDetail.recent.loveTx),
+      '含最近订单与最近爱心值流水');
+    const userOrders = await call('GET', '/api/admin/order/list', null, superToken,
+      { keyword: String(u0.userId), pageNum: 1, pageSize: 200 });
+    const openedOrders = (userOrders.list || []).filter(function (o) {
+      return Number(o.userId) === Number(u0.userId);
+    });
+    const expectedPaidFen = openedOrders.reduce(function (sum, o) {
+      return sum + ([1, 2, 3, 5].indexOf(Number(o.status)) > -1 ? Number(o.payAmountFen || 0) : 0);
+    }, 0);
+    assert.strictEqual(Number(u0.payFen), expectedPaidFen,
+      '用户列表实付金额必须排除待付款、已取消和已退款订单');
+    assert.strictEqual(Number(userDetail.orders.payFen), expectedPaidFen,
+      '用户详情实付金额必须与用户列表一致');
+    ok('用户聚合详情 6 类资产齐备（用户 #' + u0.userId + '）');
+    ok('用户实付口径：排除待付款、已取消和已退款订单');
+
+    const badUser = await api('GET', '/api/admin/user/detail', null, superToken, { userId: 999999 });
+    assert.strictEqual(badUser.code, 40001, '不存在的 userId 必须明确报「用户不存在」，实际：' + badUser.code);
+    ok('用户聚合对不存在的 ID 明确报错（40001，不返回空壳）');
 
     console.log('========================================================');
     console.log('全部通过 ✅  共 ' + passed + ' 项断言');

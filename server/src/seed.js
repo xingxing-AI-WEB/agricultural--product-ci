@@ -473,6 +473,10 @@ const ROLES = [
       'dashboard:view', 'goods:goods:view', 'goods:goods:status', 'goods:goods:save',
       'goods:goods:onbehalf', 'order:order:view',
       'order:order:urge', 'order:fulfill:accept', 'order:fulfill:verify', 'fund:commission:view',
+      // 客服回电要用完整手机号：单独一个权限点，每次查看都落操作日志
+      'order:contact:view',
+      // 用户聚合（只读）：客服按昵称/ID 找到人，一次看全各台账（不含发放/打款）
+      'user:user:view',
       // 资金只读：结算单 / 支付台账 / 分账配置与快照。运营能看不能改（人工冲正、改配置仍归超管）。
       'settlement:settlement:view', 'finance:ledger:view', 'fund:settlement:view',
       'fund:love:view',

@@ -289,6 +289,17 @@ module.exports = {
         ctx.d, ctx.admin, '捐赠证书', '补发证书', out.certNo,
         out.holderName + ' · ' + out.typeText, {}, { refNo: out.refNo, title: out.title }
       );
+      /*
+       * 补发证书要通知到人（2026-11-13 客户反馈「补发证书小程序不会通知」）。
+       * 只在本次真正新发时才推，幂等重放不重复打扰；证书编号是幂等键。
+       */
+      if (out.created && out.userId) {
+        require('../../notify').push(
+          ctx.d, out.userId, 'fund', '捐赠证书已补发',
+          '证书编号 ' + out.certNo + ' 已补发，可在「我的证书」查看。',
+          { noticeKey: 'admin-cert:' + out.certNo }
+        );
+      }
       ctx.save();
       return out;
     },

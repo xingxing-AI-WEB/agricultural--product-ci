@@ -6,8 +6,9 @@
  * 展示直接用数字，绝不能过 fen2yuan()（差 100 倍）。
  */
 import { computed, onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
-import { loveApi, type LoveAccount, type LoveCheck, type LoveTransaction } from '@/api/love'
+import { useRoute } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { loveApi, type LoveAccount, type LoveCheck, type LoveTransaction, type LoveUserBrief } from '@/api/love'
 import { useUserStore } from '@/store/user'
 import { LOVE_TX_TYPE, PERM } from '@/config/constants'
 import { fen2yuan } from '@/utils/money'
@@ -15,6 +16,8 @@ import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import Pager from '@/components/Pager.vue'
+import UserPicker from '@/components/UserPicker.vue'
+import CopyText from '@/components/CopyText.vue'
 
 const tab = ref('accounts')
 const tabs = [
@@ -26,7 +29,7 @@ const loading = ref(false)
 const accounts = ref<LoveAccount[]>([])
 const txs = ref<LoveTransaction[]>([])
 const check = ref<LoveCheck | null>(null)
-const userFilter = ref('')
+const userFilter = ref(String(useRoute().query.keyword ?? ''))
 const typeFilter = ref('all')
 const accPageNum = ref(1)
 const accTotal = ref(0)
@@ -96,19 +99,29 @@ const canGrant = computed(() => userStore.hasPerm(PERM.FUND_LOVE_GRANT))
 const grantVisible = ref(false)
 const grantSaving = ref(false)
 const grantForm = reactive({
-  userId: '',
+  /** 已选用户 ID；0 = 未选。选人走 UserPicker，不再裸输文本框 */
+  userId: 0,
   amount: 1000,
   reason: '',
   /** 本次发放的幂等键：打开弹窗时生成，网络重试复用，避免重复发钱 */
   requestNo: '',
 })
+/** 已选用户（用于提交前二次确认「是不是这个人」） */
+const grantUser = ref<LoveUserBrief | null>(null)
 
 function newRequestNo(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
 }
 
 function openGrant(): void {
-  grantForm.userId = userFilter.value.trim()
+  /*
+   * 预填只在筛选词是纯数字时生效：
+   * 运营常常先用昵称搜过列表再点发放，直接把「张三」塞进用户 ID 框，
+   * 提交时 Number('张三') = NaN，只会得到一句莫名其妙的「请填写用户 ID」。
+   */
+  const kw = userFilter.value.trim()
+  grantForm.userId = /^\d{1,12}$/.test(kw) ? Number(kw) : 0
+  grantUser.value = null
   grantForm.amount = 1000
   grantForm.reason = ''
   grantForm.requestNo = newRequestNo()
@@ -116,10 +129,10 @@ function openGrant(): void {
 }
 
 async function submitGrant(): Promise<void> {
-  const userId = Number(grantForm.userId)
+  const userId = Number(grantForm.userId || 0)
   const amount = Number(grantForm.amount)
   if (!userId) {
-    ElMessage.warning('请填写用户 ID')
+    ElMessage.warning('请选择要发放的用户')
     return
   }
   if (!Number.isInteger(amount) || amount <= 0) {
@@ -130,6 +143,22 @@ async function submitGrant(): Promise<void> {
     ElMessage.warning('请填写发放原因')
     return
   }
+  /*
+   * 二次确认：发放只增不减，发错人只能靠账目冲正。
+   * 提示里必须带昵称 —— 只显示 ID 等于没让人确认。
+   */
+  const who = grantUser.value && grantUser.value.nickname
+    ? `${grantUser.value.nickname}（ID ${userId}）`
+    : `ID ${userId}`
+  try {
+    await ElMessageBox.confirm(
+      `确认向「${who}」发放 ${amount} 爱心值？\n\n原因：${grantForm.reason.trim()}\n\n发放后不可撤回，如需扣减请走退款回收或账目冲正。`,
+      '确认发放',
+      { confirmButtonText: '确认发放', cancelButtonText: '再核一下', type: 'warning' },
+    )
+  } catch {
+    return
+  }
   grantSaving.value = true
   try {
     const res = await loveApi.grant({
@@ -138,7 +167,9 @@ async function submitGrant(): Promise<void> {
       reason: grantForm.reason.trim(),
       requestNo: grantForm.requestNo,
     })
-    ElMessage.success('已发放 ' + res.amount + ' 爱心值，当前余额 ' + res.balance)
+    ElMessage.success(
+      `已向 ${res.nickname || who} 发放 ${res.amount} 爱心值，当前余额 ${res.balance}`,
+    )
     grantVisible.value = false
     userFilter.value = String(userId)
     await load()
@@ -204,9 +235,9 @@ onMounted(load)
         <div class="spacer" />
         <el-input
           v-model="userFilter"
-          placeholder="用户 ID"
+          placeholder="用户 ID / 昵称"
           clearable
-          style="width: 140px"
+          style="width: 180px"
           @keyup.enter="load"
           @clear="load"
         />
@@ -217,8 +248,13 @@ onMounted(load)
 
       <!-- 账户 -->
       <el-table v-if="tab === 'accounts'" v-loading="loading" :data="accounts" empty-text="暂无账户" style="width: 100%">
-        <el-table-column label="用户" min-width="110">
-          <template #default="{ row }"><span class="text-dim">#</span>{{ row.userId }}</template>
+        <el-table-column label="用户" min-width="160">
+          <template #default="{ row }">
+            <div class="user-cell">
+              <span class="user-name">{{ row.nickname || '未设昵称' }}</span>
+              <CopyText :value="row.userId" label="用户 ID" class="text-dim user-id">ID {{ row.userId }}</CopyText>
+            </div>
+          </template>
         </el-table-column>
         <el-table-column label="余额（爱心值）" min-width="130">
           <template #default="{ row }"><b class="love-num">{{ row.balance }}</b></template>
@@ -253,8 +289,13 @@ onMounted(load)
       <!-- 流水 -->
       <el-table v-else v-loading="loading" :data="txs" empty-text="暂无流水" style="width: 100%">
         <el-table-column label="流水号" min-width="80" prop="id" />
-        <el-table-column label="用户" min-width="90">
-          <template #default="{ row }"><span class="text-dim">#</span>{{ row.userId }}</template>
+        <el-table-column label="用户" min-width="160">
+          <template #default="{ row }">
+            <div class="user-cell">
+              <span class="user-name">{{ row.nickname || '未设昵称' }}</span>
+              <CopyText :value="row.userId" label="用户 ID" class="text-dim user-id">ID {{ row.userId }}</CopyText>
+            </div>
+          </template>
         </el-table-column>
         <el-table-column label="类型" min-width="110">
           <template #default="{ row }">{{ row.typeText || LOVE_TX_TYPE[row.type] || row.type }}</template>
@@ -299,8 +340,12 @@ onMounted(load)
         style="margin-bottom: 14px"
       />
       <el-form label-width="88px">
-        <el-form-item label="用户 ID" required>
-          <el-input v-model="grantForm.userId" placeholder="小程序用户 ID" />
+        <el-form-item label="用户" required>
+          <UserPicker
+            v-model="grantForm.userId"
+            placeholder="搜索昵称，或直接输入小程序用户 ID"
+            @change="grantUser = $event"
+          />
         </el-form-item>
         <el-form-item label="发放数量" required>
           <el-input-number v-model="grantForm.amount" :min="1" :max="100000" :step="100" style="width: 100%" />
@@ -411,5 +456,27 @@ onMounted(load)
 
 .text-dim {
   color: var(--ink-3);
+}
+
+/* 用户列：昵称在上、ID 在下，运营一眼能对上「哪个人」而不只是编号 */
+.user-cell {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+
+  .user-name {
+    font-weight: 500;
+  }
+
+  .user-id {
+    font-size: 12px;
+  }
+}
+
+.form-tip {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--ink-3);
+  line-height: 1.5;
 }
 </style>

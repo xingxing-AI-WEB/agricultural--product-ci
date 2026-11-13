@@ -43,12 +43,17 @@ async function load(): Promise<void> {
   }
 }
 
-async function markRead(row: MessageItem): Promise<void> {
-  if (!row.readFlag) {
-    await messageApi.read([row.id])
-    row.readFlag = true
-  }
+function markRead(row: MessageItem): void {
+  // 跳转不等待「标已读」接口：网络慢时点消息像没反应，2026-11-13 客户反馈过。
+  // 先乐观标已读并立即跳转，失败再回滚红点状态。
+  const wasUnread = !row.readFlag
   if (row.link) router.push(row.link)
+  if (wasUnread) {
+    row.readFlag = true
+    messageApi.read([row.id]).catch(() => {
+      row.readFlag = false
+    })
+  }
 }
 
 async function markAll(): Promise<void> {

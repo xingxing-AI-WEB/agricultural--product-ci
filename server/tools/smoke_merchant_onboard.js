@@ -205,8 +205,12 @@ function waitHealthy(timeoutMs) {
     const mLogin = await login(acct.account, NEW_PWD);
     assert.ok(mLogin.token, '激活后可正常登录');
     assert.deepStrictEqual(mLogin.roleCodes, [merchantAccount.MERCHANT_ROLE]);
+    // 登录响应必须带商家端权限码：缺了它前端路由守卫会把 /merchant/dashboard 判 403，
+    // 表现为「激活成功、一登录就 403」（2026-11-13 生产故障）
+    assert.ok((mLogin.permissions || []).indexOf('merchant:merchant:view') > -1,
+      '商家登录响应缺 merchant:merchant:view：' + JSON.stringify(mLogin.permissions));
     const mToken = mLogin.token;
-    ok('商家用新密码登录成功（角色 ' + mLogin.roleCodes.join('/') + '，无 MFA 一步到位）');
+    ok('商家用新密码登录成功（角色 ' + mLogin.roleCodes.join('/') + '，带 merchant:merchant:view）');
 
     /* ---------------- ④ 一个主体只有一个工号 ---------------- */
     console.log('========================================================');
@@ -328,6 +332,16 @@ function waitHealthy(timeoutMs) {
       stillOperator.roleCodes.indexOf(merchantAccount.MERCHANT_ROLE) === -1,
       '失败请求不得污染原角色（快照不提交）：' + stillOperator.roleCodes.join('/'));
     ok('给运营发 AU 却没绑主体 → 40033，且原角色未被改写');
+
+    // 编辑账号时把有归属商家的角色改成运营：归属还在，它就还是商家，AU 必须保留。
+    // 否则 merchantScope 仍按商家收窄数据域，但权限层没有商家权限码 → 登录首页直接 403。
+    const demoted = await api('POST', '/api/admin/system/admin/save', {
+      id: row.adminId, name: row.name, roleCodes: ['OPERATOR'],
+    }, superToken);
+    assert.strictEqual(demoted.code, 0, '编辑商家账号应成功，实际：' + demoted.code + ' ' + demoted.message);
+    assert.ok(((demoted.data && demoted.data.roleCodes) || []).indexOf(merchantAccount.MERCHANT_ROLE) > -1,
+      '有归属的账号必须保留 AU：' + JSON.stringify(demoted.data && demoted.data.roleCodes));
+    ok('归属还在的商家被改成运营角色 → AU 自动保留（否则登录即 403）');
 
     const taken = await api('POST', '/api/admin/system/admin/save', {
       id: 0, name: '抢归属', roleCodes: [merchantAccount.MERCHANT_ROLE], shopId: Number(merchantShopIdOf(snapshot())),

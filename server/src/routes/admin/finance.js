@@ -56,6 +56,16 @@ function ledgerView(d, row) {
   const shop = row.shopId ? (d.shops || []).filter(function (s) {
     return Number(s.shopId) === Number(row.shopId);
   })[0] : null;
+  const direction = Number(row.direction || 1);
+  /*
+   * 平台服务费不是平台账户的现金流出，而是「从商家结算池转到平台收入」。
+   * 分录方向仍记 −1 用于闭合结算池余额链，但文案要说清钱去了哪里，
+   * 否则运营会以为平台收的服务费又被当成支出扣掉了（2026-11-13 客户反馈）。
+   */
+  let directionText = direction === 1 ? '钱增加' : '钱减少';
+  if (row.bizType === 'platform_fee') {
+    directionText = direction === 1 ? '平台收入冲回' : '转平台收入';
+  }
   return {
     id: Number(row.id),
     bizType: row.bizType || '',
@@ -64,8 +74,8 @@ function ledgerView(d, row) {
     shopId: Number(row.shopId || 0),
     shopName: shop ? shop.name : '',
     userId: Number(row.userId || 0),
-    direction: Number(row.direction || 1),
-    directionText: Number(row.direction) === 1 ? '钱增加' : '钱减少',
+    direction: direction,
+    directionText: directionText,
     amountFen: Number(row.amountFen || 0),
     balanceFen: Number(row.balanceFen || 0),
     reverseOf: Number(row.reverseOf || 0),
@@ -133,10 +143,10 @@ function buildSummary(d, list) {
   });
 
   /*
-   * 可提现余额（实时财务口径）：
-   *   累计收款 − 累计退款 − 累计结算打款 − 累计平台手续费
+   * 平台可提现余额（实时财务口径）：
+   *   累计收款 − 累计退款 − 累计结算打款 − 爱心值换零钱/提现等其他出账 + 账目更正
    * 不读缓存、不看台账末条余额；台账末条只用于校验借贷链是否闭合。
-   * 这是图1「可提现余额」的唯一展示口径。
+   * 平台服务费是平台留存收入，**不扣减**（2026-11-13 客户反馈）。
    */
   const metrics = fundAudit.balanceMetrics(d);
 
@@ -163,8 +173,9 @@ function buildSummary(d, list) {
     outflowExceedsInflow: metrics.outflowExceedsInflow,
     balanced: balanced,
     balanceCheckText: balanced
-      ? '台账借贷已闭合；可提现余额 ' + (metrics.formulaBalanceFen / 100).toFixed(2) +
-        ' 元（累计收款 − 累计退款 − 累计结算打款 − 累计平台手续费）'
+      ? '台账借贷已闭合；平台可提现余额 ' + (metrics.formulaBalanceFen / 100).toFixed(2) +
+        ' 元（累计收款 − 累计退款 − 累计结算打款 − 爱心值换零钱/提现等其他出账 + 账目更正；' +
+        '平台服务费 ' + (metrics.platformFeeNetFen / 100).toFixed(2) + ' 元属于平台留存收入，不扣减）'
       : '账目待核对：台账计算余额 ' + (sumDirection / 100).toFixed(2) +
         ' 元，记录余额 ' + (lastBalance / 100).toFixed(2) + ' 元',
     bizBreakdown: bizBreakdown,
@@ -328,7 +339,11 @@ module.exports = {
       }
 
       // 计算新分录
-      var lastRow = ledger[ledger.length - 1];
+      // 余额链末条：不能依赖数组顺序，按最大 id 取（与 fundAudit.balanceMetrics 同口径）；
+      // MySQL SELECT 无 ORDER BY 时数组顺序不可靠，取错会把新分录余额接在旧值上、借贷链断裂。
+      var lastRow = ledger.reduce(function (last, r) {
+        return !last || Number(r.id) > Number(last.id) ? r : last;
+      }, null);
       var lastBalance = lastRow ? Number(lastRow.balanceFen) : 0;
       var newDirection = Number(original.direction) === 1 ? E.ledgerDirection.OUT : E.ledgerDirection.IN;
       var amountFen = Number(original.amountFen);

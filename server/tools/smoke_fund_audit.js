@@ -126,9 +126,14 @@ function orderOf(d, orderNo) {
     assert.strictEqual(
       summary.balance.formulaBalanceFen,
       summary.balance.orderInFen - summary.balance.refundOutFen -
-        summary.balance.merchantPaidFen - summary.balance.platformFeeNetFen,
-      '可提现余额必须严格等于「累计收款 − 累计退款 − 累计结算打款 − 累计平台手续费」'
+        summary.balance.merchantPaidFen - summary.balance.otherCashOutFen +
+        summary.balance.otherCashInFen,
+      '平台可提现余额 = 累计收款 − 累计退款 − 累计结算打款 − 其他现金出账 + 账目更正（平台服务费不扣减）'
     );
+    assert.ok(summary.balance.formulaText.indexOf('平台服务费') > -1,
+      '公式文案必须说明平台服务费为平台留存收入、不扣减');
+    assert.ok(summary.balance.formulaText.indexOf('平台手续费') === -1,
+      '公式不应再把平台手续费当现金流出扣减');
     const seedIssues = await store.runInScope(function (d) {
       return fundAudit.scan(d).issues.length;
     });

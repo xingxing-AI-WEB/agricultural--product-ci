@@ -23,6 +23,8 @@ module.exports = Object.assign(
   require('./fundAudit'),
   require('./payment'),
   require('./farmer'),
+  // 用户聚合（只读）：此前没有「人」的维度，客服补补偿要在 4 本台账间手工拼人
+  require('./user'),
   require('./charity'),
   require('./stats'),
   require('./settlement'),

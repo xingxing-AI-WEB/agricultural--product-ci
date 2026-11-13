@@ -75,5 +75,59 @@ try {
 assert.strictEqual(blockedError && blockedError.code, 40011);
 ok('不可配送区域在下单服务端最终拦截');
 
+/* 新增偏远区域：列表展示的偏远省份/附加费必须从区域规则反推，
+ * 不能再出现「改了旧字段、运费没变」的假配置（2026-11-13 客户反馈）。 */
+const remoteOnly = freight.save(d, admin, {
+  name: '偏远专项模板',
+  baseFeeFen: 300,
+  freeThresholdFen: 0,
+  minOrderFen: 0,
+  remoteProvinces: '内蒙古',
+  remoteSurchargeFen: 100,
+  regionRules: [
+    {
+      id: 'default', name: '普通地区', provinces: [], default: true,
+      firstWeightG: 1000, firstFeeFen: 300, extraWeightUnitG: 1000, extraFeeFen: 0,
+      freeThresholdFen: 0,
+    },
+    {
+      id: 'remote', name: '偏远地区', provinces: ['新疆', '西藏'],
+      firstWeightG: 1000, firstFeeFen: 1300, extraWeightUnitG: 1000, extraFeeFen: 500,
+      freeThresholdFen: 0,
+    },
+  ],
+});
+assert.deepStrictEqual(remoteOnly.remoteProvinces, ['新疆', '西藏'],
+  '列表偏远省份应取区域规则，而不是旧的 remoteProvinces 字段');
+assert.strictEqual(remoteOnly.remoteSurchargeFen, 1000,
+  '列表偏远附加费应 = 偏远区域首费 − 基础运费');
+ok('新增偏远区域后，列表的偏远省份/附加费与区域规则一致');
+
+// 非默认区域漏填省份：错误必须点名是哪一行，而不是笼统的「只能有一个默认组」
+let namedError = null;
+try {
+  freight.save(d, admin, {
+    name: '错误模板', baseFeeFen: 300, freeThresholdFen: 0, minOrderFen: 0,
+    regionRules: [
+      {
+        id: 'default', name: '普通地区', provinces: [], default: true,
+        firstWeightG: 1000, firstFeeFen: 300, extraWeightUnitG: 1000, extraFeeFen: 0,
+        freeThresholdFen: 0,
+      },
+      {
+        id: 'r2', name: '漏填省份的区域', provinces: [], default: false,
+        firstWeightG: 1000, firstFeeFen: 500, extraWeightUnitG: 1000, extraFeeFen: 0,
+        freeThresholdFen: 0,
+      },
+    ],
+  });
+} catch (e) {
+  namedError = e;
+}
+assert.strictEqual(namedError && namedError.code, 40080);
+assert.ok(String(namedError && namedError.message).indexOf('漏填省份的区域') > -1,
+  '报错要指出具体区域名：' + (namedError && namedError.message));
+ok('非默认区域漏填省份 → 40080 且点名具体区域');
+
 console.log('========================================================');
 console.log('全部通过 ✅  共 ' + passed + ' 项断言');

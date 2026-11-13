@@ -392,12 +392,12 @@ Page({
               : '成交约 ' + money.groupInt(g.love) + ' 爱心值',
           });
         });
-        let total = Number(r.total || 0);
-        if (reset && !self.shelfHasFilter(self.data.shelf) &&
-            !items.length && self.data.shareGoods.length) {
-          items = self.data.shareGoods.slice();
-          total = items.length;
-        }
+        const total = Number(r.total || 0);
+        /*
+         * 这里以前会把接口返回的空列表替换成「我的小摊」顶部那 4 个精选商品，
+         * 让人误以为货架只有 4 件；接口真失败时也一样。空就是空，
+         * 失败就显示失败态 + 重试，不能拿另一份数据糊过去（2026-11-13 客户反馈）。
+         */
         const next = {
           'shelf.inited': true,
           'shelf.loading': false,
@@ -415,27 +415,14 @@ Page({
       })
       .catch(function () {
         const current = self.data.shelf;
-        const fallback = !self.shelfHasFilter(current) && !current.list.length
-          ? (self.data.shareGoods || [])
-          : [];
-        if (fallback.length) {
-          self.setData({
-            'shelf.inited': true,
-            'shelf.loading': false,
-            'shelf.loadingMore': false,
-            'shelf.failed': false,
-            'shelf.list': fallback,
-            'shelf.total': fallback.length,
-            'shelf.hasMore': false,
-          });
-          return null;
-        }
-        // 追加失败不打断已有内容；首屏且没有兜底商品时才显示可重试的失败态。
+        const hasList = current.list.length > 0;
+        // 追加失败不打断已有内容；首屏失败显示可重试的失败态。
+        // 首屏失败时不要把 inited 置 true，否则 onShow / 下次进入都不会自动重试。
         self.setData({
-          'shelf.inited': true,
+          'shelf.inited': hasList ? true : false,
           'shelf.loading': false,
           'shelf.loadingMore': false,
-          'shelf.failed': !current.list.length,
+          'shelf.failed': !hasList,
         });
         return null;
       });

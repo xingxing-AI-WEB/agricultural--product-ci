@@ -18,7 +18,11 @@
 
   <view class="hp-contact">
     <view class="hp-contact-t serif">还需要人工帮助？</view>
-    <view class="hp-contact-d">请准备好订单号、农户名称或问题截图，方便客服快速定位。</view>
+    <view class="hp-contact-d">请准备好<text class="hp-strong">用户 ID</text>、订单号或问题截图，方便客服快速定位。</view>
+    <view class="hp-uid" bindtap="onCopyUid">
+      <text class="hp-uid-t">{{uid ? '我的 ID：' + uid : '登录后可查看我的 ID'}}</text>
+      <text wx:if="{{uid}}" class="hp-uid-c">复制</text>
+    </view>
     <button class="hp-contact-btn" open-type="contact" session-from="help-page">
       <view class="ic ic-headset-white hp-contact-ic"></view>
       <text>联系微信客服</text>

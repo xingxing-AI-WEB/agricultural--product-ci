@@ -35,11 +35,9 @@ const dialog = reactive({
     baseYuan: 0,
     freeYuan: 0,
     minYuan: 0,
-    surchargeYuan: 0,
     weightBilling: false,
     firstWeightG: 1000,
     extraWeightYuan: 0,
-    provinces: '',
     packagingWeightG: 0,
     regionRules: [] as RegionRuleForm[],
   },
@@ -88,11 +86,9 @@ function onAdd(): void {
     baseYuan: yuan(defaults.baseFeeFen),
     freeYuan: yuan(defaults.freeThresholdFen),
     minYuan: yuan(defaults.minOrderFen),
-    surchargeYuan: yuan(defaults.remoteSurchargeFen),
     weightBilling: !!defaults.weightBilling,
     firstWeightG: defaults.firstWeightG,
     extraWeightYuan: yuan(defaults.extraWeightFeeFen),
-    provinces: defaults.remoteProvinces.join(','),
     packagingWeightG: defaults.packagingWeightG,
     regionRules: defaultRegionRules(defaults),
   }
@@ -106,11 +102,9 @@ function onEdit(row: FreightTemplate): void {
     baseYuan: yuan(row.baseFeeFen),
     freeYuan: yuan(row.freeThresholdFen),
     minYuan: yuan(row.minOrderFen),
-    surchargeYuan: yuan(row.remoteSurchargeFen),
     weightBilling: !!row.weightBilling,
     firstWeightG: row.firstWeightG || 1000,
     extraWeightYuan: yuan(row.extraWeightFeeFen || 0),
-    provinces: row.remoteProvinces.join(','),
     packagingWeightG: row.packagingWeightG || 0,
     regionRules: (row.regionRules || []).map((r) => ({
       id: r.id,
@@ -134,6 +128,38 @@ async function onSave(): Promise<void> {
     ElMessage.warning('请填写模板名称')
     return
   }
+  // 区域规则先自检：错误指到具体那一行，别让运营对着「必须且只能有一个默认组」猜
+  const defaultRows = f.regionRules.filter((r) => r.default)
+  if (defaultRows.length !== 1) {
+    ElMessage.warning(defaultRows.length ? '只能有一个默认区域' : '请保留一个默认区域（用于未单独配置的省份）')
+    return
+  }
+  const seen = new Set<string>()
+  for (const r of f.regionRules) {
+    if (r.default) continue
+    const provinces = r.provinces.split(/[,，\s]+/).map((x) => x.trim()).filter(Boolean)
+    if (!provinces.length) {
+      ElMessage.warning(`区域「${r.name || '未命名'}」不是默认组，请填写省份`)
+      return
+    }
+    for (const p of provinces) {
+      if (seen.has(p)) {
+        ElMessage.warning(`省份「${p}」不能出现在多个区域`)
+        return
+      }
+      seen.add(p)
+    }
+  }
+
+  /*
+   * 偏远地区以区域规则为唯一事实源：区域表里「偏远地区」这一行改了什么，
+   * 列表展示的偏远省份/附加费就跟什么，不再出现「改了旧字段但运费不变」。
+   */
+  const remoteRule = f.regionRules.find((r) => !r.default && (r.id === 'remote' || r.name.indexOf('偏远') > -1))
+  const remoteProvinces = remoteRule ? remoteRule.provinces : ''
+  const remoteSurchargeFen = remoteRule
+    ? Math.max(0, Math.round((Number(remoteRule.firstFeeYuan || 0) - Number(f.baseYuan || 0)) * 100))
+    : 0
   dialog.saving = true
   try {
     await freightApi.save({
@@ -142,8 +168,8 @@ async function onSave(): Promise<void> {
       baseFeeFen: Math.round(f.baseYuan * 100),
       freeThresholdFen: Math.round(f.freeYuan * 100),
       minOrderFen: Math.round(f.minYuan * 100),
-      remoteSurchargeFen: Math.round(f.surchargeYuan * 100),
-      remoteProvinces: f.provinces,
+      remoteSurchargeFen,
+      remoteProvinces,
       packagingWeightG: f.packagingWeightG,
       weightBilling: f.weightBilling,
       firstWeightG: f.firstWeightG,
@@ -192,7 +218,22 @@ function removeRegionRule(index: number): void {
 }
 
 function setDefaultRule(index: number): void {
+  const target = dialog.form.regionRules[index]
+  if (!target || target.default) return
+  const prevIndex = dialog.form.regionRules.findIndex((r) => r.default)
+  const moved = target.provinces
   dialog.form.regionRules.forEach((r, i) => { r.default = i === index })
+  /*
+   * 默认组不能有省份；原默认组被换成具名区域后必须覆盖一块省份。
+   * 把新默认组原来的省份让渡给原默认组，避免切换后立刻出现一行「未填省份」的无效配置。
+   */
+  target.provinces = ''
+  if (prevIndex >= 0 && prevIndex !== index) {
+    dialog.form.regionRules[prevIndex].provinces = moved
+  }
+  if (!moved.trim() && prevIndex >= 0) {
+    ElMessage.info('已切换默认区域；原默认区域需要补充省份后才能保存')
+  }
 }
 
 /** 启停防连点：请求进行中禁用对应行按钮 */
@@ -272,7 +313,13 @@ async function onToggle(row: FreightTemplate): Promise<void> {
       </el-table>
     </PanelCard>
 
-    <el-dialog v-model="dialog.visible" :title="dialog.form.id ? '编辑运费模板' : '新建运费模板'" width="520px">
+    <el-dialog
+      v-model="dialog.visible"
+      :title="dialog.form.id ? '编辑运费模板' : '新建运费模板'"
+      width="1180px"
+      top="5vh"
+      :style="{ maxWidth: '96vw' }"
+    >
       <el-form label-width="110px">
         <el-form-item label="模板名称" required>
           <el-input v-model="dialog.form.name" maxlength="40" placeholder="如：标准快递（满 49 包邮）" />
@@ -334,14 +381,11 @@ async function onToggle(row: FreightTemplate): Promise<void> {
               </el-table-column>
             </el-table>
             <el-button size="small" style="margin-top: 8px" @click="addRegionRule">新增区域</el-button>
+            <p class="form-tip">
+              偏远地区直接在这里维护：新增一行、填省份（如 新疆,西藏）、把首费设成该区域的运费即可，
+              该区域的包邮门槛设 0 就表示不包邮。列表页的「偏远地区 / 附加费」由这一行自动汇总。
+            </p>
           </div>
-        </el-form-item>
-        <el-form-item label="偏远省份">
-          <el-input v-model="dialog.form.provinces" placeholder="逗号分隔，如：新疆,西藏" />
-        </el-form-item>
-        <el-form-item label="偏远附加费">
-          <el-input-number v-model="dialog.form.surchargeYuan" :min="0" :precision="2" />
-          <span class="unit">元（偏远不参与包邮）</span>
         </el-form-item>
         <el-form-item label="重量计费">
           <el-switch v-model="dialog.form.weightBilling" />
@@ -378,4 +422,10 @@ async function onToggle(row: FreightTemplate): Promise<void> {
   color: var(--ink-3);
 }
 .region-editor { width: 100%; }
+.form-tip {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
 </style>

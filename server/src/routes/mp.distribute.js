@@ -174,7 +174,15 @@ module.exports = {
         inviteCode: ctx.user.inviteCode || '',
         inviterUserId: Number(ctx.user.inviterUserId || 0),
       };
-      return distribute.shareGoodsPage(ctx.d, self, ctx.q);
+      try {
+        return distribute.shareGoodsPage(ctx.d, self, ctx.q);
+      } catch (e) {
+        // 货架一挂，页面只能退回顶部 4 个精选，用户会以为「只有这四个」。
+        // 把用户与筛选条件打进日志，便于按线上数据定位是哪一件商品/哪个分面炸的。
+        console.error('[mp-distribute] share-goods 失败 userId=' + (ctx.user && ctx.user.userId) +
+          ' q=' + JSON.stringify(ctx.q || {}) + '：' + (e && e.stack || e));
+        throw e;
+      }
     },
   },
 

@@ -3,7 +3,10 @@ import type { PageResult } from './types'
 
 export interface OrderListItem {
   orderNo: string
+  /** 买家姓名（服务端脱敏：张*山） */
   buyerName: string
+  /** 下单用户 ID（内部主键，用于跨模块对账；姓名/手机号仍脱敏） */
+  userId: number
   goodsText: string
   payAmountFen: number
   status: number
@@ -72,6 +75,15 @@ export interface OrderDetail {
 export const orderApi = {
   list: (params: Record<string, unknown>) => get<PageResult<OrderListItem>>('/admin/order/list', params),
   detail: (orderNo: string) => get<OrderDetail>('/admin/order/detail', { orderNo }),
+  /**
+   * 完整收件信息（姓名 / 手机号 / 地址）
+   *
+   * 详情接口里的买家信息是服务端强制脱敏的；客服回电必须拿到完整号码，
+   * 所以单独走这个接口 —— 权限点 order:contact:view，服务端会写操作日志。
+   */
+  contact: (orderNo: string) =>
+    get<{ orderNo: string; receiverName: string; receiverPhone: string; receiverAddress: string }>(
+      '/admin/order/contact', { orderNo }),
   urge: (orderNo: string) => post<{ urgeCount: number; max: number }>('/admin/order/urge', { orderNo }),
   handleAfterSale: (data: { orderNo: string; result: 'agree' | 'reject'; remark: string }) =>
     post<unknown>('/admin/order/aftersale/handle', data),

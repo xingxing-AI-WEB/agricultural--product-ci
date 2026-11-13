@@ -366,6 +366,8 @@ export const PERM = {
   ORDER_VIEW: 'order:order:view',
   ORDER_URGE: 'order:order:urge',
   ORDER_AFTERSALE: 'order:order:aftersale',
+  /* 查看完整收件人姓名/手机号/地址：客服回电与核对地址必需，与「查看订单」分开授权 */
+  ORDER_CONTACT_VIEW: 'order:contact:view',
   FARMER_VIEW: 'farmer:farmer:view',
   FARMER_AUDIT: 'farmer:farmer:audit',
   FARMER_SAVE: 'farmer:farmer:save',
@@ -433,6 +435,8 @@ export const PERM = {
   LEDGER_VIEW: 'finance:ledger:view',
   LEDGER_EXPORT: 'finance:ledger:export',
   LEDGER_ADJUST: 'finance:ledger:adjust',
+  /* ---------------- 用户聚合（只读）：跨台账按 userId 找到同一个人 ---------------- */
+  USER_VIEW: 'user:user:view',
 } as const
 
 /** 全部权限码 */
@@ -475,6 +479,7 @@ export const PERMISSION_TREE: PermNode[] = [
           { label: '查看', code: PERM.ORDER_VIEW },
           { label: '催付', code: PERM.ORDER_URGE },
           { label: '售后处理', code: PERM.ORDER_AFTERSALE },
+          { label: '查看完整收件信息', code: PERM.ORDER_CONTACT_VIEW },
         ],
       },
       {
@@ -504,6 +509,11 @@ export const PERMISSION_TREE: PermNode[] = [
           { label: '查看认证材料（敏感）', code: PERM.FARMER_MATERIAL_VIEW },
           { label: '代编辑故事文案（代发布）', code: PERM.FARMER_STORY_EDIT },
         ],
+      },
+      {
+        // 只读聚合：客服按昵称/ID 找到同一个人，看全各台账；发放与打款仍在各自模块
+        label: '用户查询',
+        children: [{ label: '查看用户聚合', code: PERM.USER_VIEW }],
       },
     ],
   },
@@ -642,6 +652,8 @@ export const OPERATOR_PERMISSIONS: string[] = [
   PERM.GOODS_ONBEHALF,
   PERM.ORDER_VIEW,
   PERM.ORDER_URGE,
+  /* 客服回电要用完整手机号：默认给运营专员，但每次查看都会落操作日志 */
+  PERM.ORDER_CONTACT_VIEW,
   PERM.FULFILL_ACCEPT,
   PERM.FARMER_VIEW,
   PERM.CHARITY_BANNER_VIEW,
@@ -674,6 +686,8 @@ export const OPERATOR_PERMISSIONS: string[] = [
   PERM.FUND_DURATION_GRANT,
   PERM.CONTENT_CERT_VIEW,
   PERM.CONTENT_CERT_EDIT,
+  /* 用户聚合（只读，与 server seed OPERATOR 同步） */
+  PERM.USER_VIEW,
 ]
 
 /* ---------------- v2.0 分账参数配置 / 结算快照 / 爱心值台账 ---------------- */

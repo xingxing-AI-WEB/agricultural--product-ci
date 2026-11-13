@@ -7,16 +7,36 @@
  * 平台 20% / 商家 80% 两列是核算口径，用户端不下发。
  */
 import { onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { loveApi, type DonationItem } from '@/api/love'
+import { PERM } from '@/config/constants'
 import { fen2yuan } from '@/utils/money'
 import PanelCard from '@/components/PanelCard.vue'
 import Pager from '@/components/Pager.vue'
+import CopyText from '@/components/CopyText.vue'
 
+const route = useRoute()
+const router = useRouter()
 const loading = ref(false)
 const list = ref<DonationItem[]>([])
 const total = ref(0)
 const pageNum = ref(1)
-const keyword = ref('')
+// 从「用户详情」跳过来时带了 keyword（用户 ID），直接按人筛选
+const keyword = ref(String(route.query.keyword ?? ''))
+
+/**
+ * 跳到「捐赠证书」页补发。
+ *
+ * 补发证书的幂等键就是 donationNo，而这一列以前是纯文本、页面也没有任何操作列 ——
+ * 运营只能眼睛抄 20 位编号再手输到另一个模块，抄错就是「以为补发了、其实发了张新证书」。
+ * 现在直接把 refNo + userId 带过去预填，人只需要确认。
+ */
+function goReissue(row: DonationItem): void {
+  router.push({
+    path: '/content/cert',
+    query: { refNo: row.donationNo, userId: String(row.userId), from: 'donation' },
+  })
+}
 
 async function load(): Promise<void> {
   loading.value = true
@@ -42,7 +62,7 @@ onMounted(load)
       <template #extra>
         <span class="stat text-dim">共 {{ total }} 笔</span>
         <el-input
-          v-model="keyword" placeholder="捐赠编号 / 用户 ID" clearable style="width: 220px"
+          v-model="keyword" placeholder="捐赠编号 / 用户 ID / 昵称" clearable style="width: 240px"
           @keyup.enter="load" @clear="load"
         >
           <template #append>
@@ -63,12 +83,16 @@ onMounted(load)
             :image-size="70"
           />
         </template>
-        <el-table-column label="捐赠编号" min-width="170" prop="donationNo" />
+        <el-table-column label="捐赠编号" min-width="170">
+          <template #default="{ row }">
+            <CopyText :value="row.donationNo" label="捐赠编号" mono>{{ row.donationNo }}</CopyText>
+          </template>
+        </el-table-column>
         <el-table-column label="用户" width="130">
           <template #default="{ row }">
             <div class="user-cell">
-              <span class="user-name">{{ row.userName || '用户' }}</span>
-              <span class="user-id">ID {{ row.userId }}</span>
+              <span class="user-name">{{ row.userName || '未设昵称' }}</span>
+              <CopyText :value="row.userId" label="用户 ID" class="user-id">ID {{ row.userId }}</CopyText>
             </div>
           </template>
         </el-table-column>
@@ -96,6 +120,13 @@ onMounted(load)
           <template #default="{ row }">1 元 = {{ row.loveRate }}</template>
         </el-table-column>
         <el-table-column label="时间" min-width="150" prop="createTime" />
+        <el-table-column label="操作" width="110" fixed="right">
+          <template #default="{ row }">
+            <el-button v-perm="PERM.CONTENT_CERT_EDIT" link type="primary" @click="goReissue(row)">
+              补发证书
+            </el-button>
+          </template>
+        </el-table-column>
       </el-table>
 
       <Pager

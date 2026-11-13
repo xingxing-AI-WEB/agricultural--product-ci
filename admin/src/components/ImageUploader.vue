@@ -10,8 +10,14 @@ const props = withDefaults(
     width?: number
     height?: number
     hint?: string
+    /** 压缩目标（KB）；打款凭证等文档类图片要看得清金额，别压成 500KB */
+    maxKb?: number
+    /** 选择原图的上限（MB）：手机原图常 3–8MB，先放行再在浏览器里压缩 */
+    maxSizeMB?: number
+    /** 服务端场景：goods 限 500KB，其他场景 2MB */
+    scene?: string
   }>(),
-  { width: 160, height: 100, hint: '' },
+  { width: 160, height: 100, hint: '', maxKb: 2000, maxSizeMB: 20, scene: 'admin' },
 )
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
@@ -24,8 +30,8 @@ function pick(): void {
   fileRef.value?.click()
 }
 
-/** 浏览器端压缩到 ≤500KB，避免把小程序的 500KB 限制带进后台 */
-function compress(file: File, maxBytes = 500 * 1024): Promise<{ data: string; ext: string }> {
+/** 浏览器端先缩尺寸、再逐级降质量，压到调用方给的目标（默认 2MB，够看清银行回单） */
+function compress(file: File, maxBytes = 2 * 1024 * 1024): Promise<{ data: string; ext: string }> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file)
     const img = new Image()
@@ -34,7 +40,8 @@ function compress(file: File, maxBytes = 500 * 1024): Promise<{ data: string; ex
       const canvas = document.createElement('canvas')
       let w = img.naturalWidth
       let h = img.naturalHeight
-      const maxSide = 1600
+      // 凭证/回单类图片保留更多像素，金额和印章才看得清
+      const maxSide = props.maxKb >= 1000 ? 2400 : 1600
       if (Math.max(w, h) > maxSide) {
         const scale = maxSide / Math.max(w, h)
         w = Math.round(w * scale)
@@ -77,15 +84,19 @@ async function onFile(e: Event): Promise<void> {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
   if (!file) return
-  if (file.size > BIZ.BANNER_MAX_SIZE_MB * 1024 * 1024) {
-    ElMessage.warning(`图片不能超过 ${BIZ.BANNER_MAX_SIZE_MB}MB`)
+  // 先按「原图」放宽上限：手机直出照片普遍 3–8MB，按 500KB 拦会让运营误以为不能上传。
+  // 真正的体积控制在 compress() 里按 maxKb 完成。
+  const maxSourceMB = Math.max(Number(props.maxSizeMB) || 20, Number(BIZ.BANNER_MAX_SIZE_MB) || 0.5)
+  if (file.size > maxSourceMB * 1024 * 1024) {
+    ElMessage.warning(`图片不能超过 ${maxSourceMB}MB`)
     input.value = ''
     return
   }
   uploading.value = true
   try {
-    const { data, ext } = await compress(file)
-    const res = await goodsApi.uploadImage({ data, ext, scene: 'goods' })
+    // 留 2% 余量：base64 体积是估算的，压到刚好 2MB 可能被服务端按字节数拒绝
+    const { data, ext } = await compress(file, Math.floor((Number(props.maxKb) || 2000) * 1024 * 0.98))
+    const res = await goodsApi.uploadImage({ data, ext, scene: props.scene })
     emit('update:modelValue', res.url)
     ElMessage.success('图片已上传')
   } catch (err) {

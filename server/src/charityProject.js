@@ -36,9 +36,26 @@ function yuanText(fen) {
   return (n / 100).toFixed(1).replace(/\.0$/, '');
 }
 
+/**
+ * 取项目数组，并把「默认项目」实体化。
+ *
+ * 历史库的 charityProjects 是空数组，默认项目由 allOf 临时补出来（虚拟行）。
+ * 虚拟行没有落到 d.charityProjects 里，导致：
+ *   - 第一个新建项目拿到的 projectId 也是 1，和默认项目撞号，保存后默认项目消失；
+ *   - 对默认项目点「设推荐 / 停用」时按 id 查库查不到 → 404「公益项目不存在」。
+ * 所以任何写操作前都先把默认项目补进数组，让「看到的」和「能操作的」是同一行。
+ * 读接口也会调用这里，未保存的虚拟行随请求结束丢弃，不影响只读语义。
+ */
+function ensureProjects(d) {
+  if (!Array.isArray(d.charityProjects)) d.charityProjects = [];
+  if (!d.charityProjects.length) {
+    d.charityProjects.push(JSON.parse(JSON.stringify(DEFAULT_PROJECT)));
+  }
+  return d.charityProjects;
+}
+
 function allOf(d) {
-  const rows = Array.isArray(d.charityProjects) ? d.charityProjects.filter(Boolean) : [];
-  return rows.length ? rows : [Object.assign({}, DEFAULT_PROJECT)];
+  return ensureProjects(d).filter(Boolean);
 }
 
 function activeOf(project, now) {
@@ -146,6 +163,7 @@ module.exports = {
   DEFAULT_PROJECT: DEFAULT_PROJECT,
   yuanText: yuanText,
   activeOf: activeOf,
+  ensureProjects: ensureProjects,
   allOf: allOf,
   viewOf: viewOf,
   listOf: listOf,

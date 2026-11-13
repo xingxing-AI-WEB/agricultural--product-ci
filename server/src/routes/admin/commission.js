@@ -18,14 +18,44 @@ const { num, str } = require('./_shared');
 const BIZ = config.BIZ;
 const E = BIZ.enums;
 
-/** 脱敏昵称：不返回真实昵称，避免佣金台账泄露用户信息 */
+/**
+ * 脱敏昵称：不返回真实昵称，避免佣金台账泄露用户信息
+ *
+ * 注意保留首尾各 1 个字：早期实现是 slice(0,1) + '**' + slice(-2)，
+ * 3 字昵称（张**三丰 / 王**小明）会被完整还原，等于没脱敏；
+ * 2 字昵称则原样返回。这里按「首字 + 星号 + 末字」统一口径，且星号数量固定。
+ */
 function maskNickname(d, userId) {
   const u = (d.users || []).filter(function (x) { return Number(x.userId) === Number(userId); })[0] || null;
   if (u && u.nickname) {
     const n = String(u.nickname);
-    return n.length <= 2 ? n : n.slice(0, 1) + '**' + n.slice(-2);
+    if (n.length <= 1) return n;
+    if (n.length === 2) return n.slice(0, 1) + '*';
+    return n.slice(0, 1) + '**' + n.slice(-1);
   }
   return '用户 ' + userId;
+}
+
+/** 真实昵称（只用于检索比对，绝不下发） */
+function nicknameOf(d, userId) {
+  const u = (d.users || []).filter(function (x) { return Number(x.userId) === Number(userId); })[0];
+  return u ? String(u.nickname || '') : '';
+}
+
+/**
+ * 关键词检索：订单号 / 双方用户 ID / 双方昵称
+ *
+ * 为什么不能只认精确 toUserId：运营手上的线索是昵称（用户在小程序里报的就是昵称），
+ * 用户 ID 只有用户自己那串数字、运营平常看不到。台账里昵称又是脱敏的，
+ * 于是「看得见但搜不到、搜得到但要精确 ID」—— 三头堵死，只能一页页翻。
+ * 检索走真实昵称，展示仍走脱敏，两者不冲突。
+ */
+function matchKeyword(d, c, kw) {
+  if (String(c.orderNo || '').indexOf(kw) > -1) return true;
+  if (String(c.fromUserId || '').indexOf(kw) > -1) return true;
+  if (String(c.toUserId || '').indexOf(kw) > -1) return true;
+  if (nicknameOf(d, c.fromUserId).indexOf(kw) > -1) return true;
+  return nicknameOf(d, c.toUserId).indexOf(kw) > -1;
 }
 
 module.exports = {
@@ -52,6 +82,10 @@ module.exports = {
 
       const toUserId = num(q.toUserId);
       if (toUserId) list = list.filter(function (c) { return c.toUserId === toUserId; });
+
+      // keyword 统一检索口；orderNo / toUserId 保留兼容老调用
+      const keyword = str(q.keyword).trim();
+      if (keyword) list = list.filter(function (c) { return matchKeyword(ctx.d, c, keyword); });
 
       // 冻结到期扫描：每次查询顺带把到期的转可提现，避免运营看到过期「冻结中」
       const freed = distribute.sweepFreeze(ctx);

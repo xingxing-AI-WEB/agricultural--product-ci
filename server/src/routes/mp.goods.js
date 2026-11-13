@@ -71,11 +71,20 @@ module.exports = {
         const kw = String(q.keyword).trim().toLowerCase();
         list = list.filter(function (g) { return g.name.toLowerCase().indexOf(kw) > -1; });
       }
-      if (q.sort === 'sales') list = list.slice().sort(function (a, b) { return b.soldCount - a.soldCount; });
+      // 月销从订单实时算；整个列表只算一次，逐件复用
+      const soldMap = rules.monthSoldMap(ctx.d);
+      if (q.sort === 'sales') {
+        // 按「本月实际成交」排序，而不是从未维护的 goods.soldCount
+        list = list.slice().sort(function (a, b) {
+          return Number(soldMap[String(b.goodsId)] || 0) - Number(soldMap[String(a.goodsId)] || 0);
+        });
+      }
       else if (q.sort === 'price_asc') list = list.slice().sort(function (a, b) { return a.price - b.price; });
       else if (q.sort === 'price_desc') list = list.slice().sort(function (a, b) { return b.price - a.price; });
       else list = list.slice().sort(function (a, b) { return b.sort - a.sort; });
-      return rules.paginate(list.map(function (g) { return rules.briefGoods(g, ctx.d); }), q.pageNum, q.pageSize);
+      return rules.paginate(list.map(function (g) {
+        return rules.briefGoods(g, ctx.d, soldMap);
+      }), q.pageNum, q.pageSize);
     },
   },
 
@@ -112,6 +121,7 @@ module.exports = {
         singleFreightFen: baseFeeFen + itemWeightFeeFen,
       };
 
+      const monthSold = rules.monthSoldOf(ctx.d, g.goodsId);
       return {
         goodsId: g.goodsId,
         name: g.name,
@@ -119,7 +129,8 @@ module.exports = {
         weightG: Number(g.weightG || 0),
         freightPreview: freightPreview,
         originPrice: g.originPrice,
-        soldText: g.soldText,
+        soldText: '月销' + monthSold,
+        soldCount: monthSold,
         images: g.images,
         tags: (g.tags || []).filter(function (tag) {
           return ['助残直供', '助残手作', '农户'].indexOf(String(tag)) === -1;

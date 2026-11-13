@@ -39,13 +39,43 @@ Page({
   onLoad: function (query) {
     const q = query || {};
     const scope = q.scope === 'merchant' ? 'merchant' : 'user';
+    const self = this;
     this.setData({
       scope: scope,
       pageTitle: scope === 'merchant' ? '商家消息' : '消息中心',
       type: q.type || '',
     });
-    this.loadList();
+    this.loadList().then(function (ok) {
+      // 打开消息中心即视为「已看过」：先把当前端全部标为已读，入口红点才会在返回时消失。
+      // 只在列表加载成功后才清，弱网/接口失败时保留未读，下次进来还能看到。
+      if (ok) self.markScopeRead();
+    });
     track.track('page_view', { pageName: scope === 'merchant' ? 'merchant_message' : 'message' }, 'message');
+  },
+
+  /**
+   * 标记当前端（买家/商家）全部已读。
+   *
+   * 页内本次展示的未读样式保留（用户还能看到哪些是新消息），
+   * 只把服务端未读与全局 store 清零 —— 2026-11-13 客户反馈
+   * 「订单消息打开再关闭后小红点一直存在」，根因是只标了被点开的那一条。
+   */
+  markScopeRead: function () {
+    const self = this;
+    const app = getApp();
+    // 只清当前分类：从「商品」分类进来（带 type）时，不该顺手把资金/认证也标已读
+    const payload = { scope: this.data.scope };
+    if (this.data.type) payload.type = this.data.type;
+    return api.readMessage(payload).then(function () {
+      if (app && app.refreshUnread) {
+        app.refreshUnread().then(function (n) {
+          userStore.setUnread(n || 0);
+        });
+      }
+      self.setData({ unread: 0 });
+    }).catch(function () {
+      // 弱网失败不影响浏览，下次进入消息中心会再标一次
+    });
   },
 
   onUnload: function () {
@@ -63,9 +93,11 @@ Page({
           return Object.assign({}, m, { meta: meta, typeName: meta.name });
         });
         self.setData({ list: list, unread: data.unread || 0, loading: false, failed: false });
+        return true;
       })
       .catch(function () {
         self.setData({ loading: false, failed: true });
+        return false;
       });
   },
 
@@ -74,6 +106,65 @@ Page({
     if (key === this.data.type) return;
     this.setData({ type: key, list: [] });
     this.loadList();
+  },
+
+  /** 从消息正文里抽订单号：历史消息没有结构化 orderNo，正文都带「订单 2026...」 */
+  orderNoOf: function (m) {
+    if (!m) return '';
+    if (m.orderNo) return String(m.orderNo);
+    const hit = /订单\s*([0-9]{8,})/.exec(String(m.content || '') + ' ' + String(m.title || ''));
+    return hit ? hit[1] : '';
+  },
+
+  /**
+   * 消息 → 目标页。
+   *
+   * 不同消息来源的目标不同，不能一律「只标已读」：
+   *   订单 → 买家/商家订单详情（抽不到单号就进列表）
+   *   资金 → 爱心值明细 / 商家结算
+   *   认证 → 我的证书（买家）/ 商家工作台（商家）
+   *   商品 → 商品编辑（商家）
+   * 服务端以后下发 link 时优先用 link。
+   */
+  targetUrlOf: function (m) {
+    if (!m) return '';
+    const scope = this.data.scope;
+    if (m.link) return String(m.link);
+    if (m.type === 'goods' && m.goodsId) {
+      return '/pages/merchant/goods-edit/index?id=' + m.goodsId + '&resubmit=1';
+    }
+    if (m.type === 'order') {
+      const no = this.orderNoOf(m);
+      if (scope === 'merchant') {
+        return no
+          ? '/pages/merchant/order-detail/index?orderNo=' + no
+          : '/pages/merchant/order-list/index';
+      }
+      return no ? '/pages/order-detail/index?orderNo=' + no : '/pages/order-list/index';
+    }
+    if (m.type === 'fund') {
+      return scope === 'merchant' ? '/pages/merchant/settlement/index' : '/pages/love/index';
+    }
+    if (m.type === 'cert') {
+      // 商家侧认证消息既有农户认证也有门店审核，统一进商家工作台（两个入口都在那里）
+      return scope === 'merchant' ? '/pages/merchant/workbench/index' : '/pages/cert-list/index';
+    }
+    return '';
+  },
+
+  goTarget: function (url) {
+    if (!url) return;
+    // 爱心页是 tabBar 页，只能 switchTab；其余页面走 navigateTo，失败再兜底 switchTab
+    if (url === '/pages/love/index') {
+      wx.switchTab({ url: url });
+      return;
+    }
+    wx.navigateTo({
+      url: url,
+      fail: function () {
+        wx.switchTab({ url: url, fail: function () {} });
+      },
+    });
   },
 
   onItemTap: function (e) {
@@ -91,6 +182,9 @@ Page({
       }),
       unread: Math.max(0, prevUnread - 1),
     });
+    // 跳转不依赖「标已读」请求成功：弱网下用户点消息也应该能进详情页
+    const url = this.targetUrlOf(current);
+    if (url) this.goTarget(url);
     api.readMessage({ msgId: id }).then(function () {
       const app = getApp();
       if (app.refreshUnread) {
@@ -98,14 +192,9 @@ Page({
           userStore.setUnread(n);
         });
       }
-      if (current && current.type === 'goods' && current.goodsId) {
-        wx.navigateTo({
-          url: '/pages/merchant/goods-edit/index?id=' + current.goodsId + '&resubmit=1',
-        });
-      }
     }).catch(function () {
-      // 标记失败：恢复本地已读状态，下次进入可重试
-      self.setData({ list: prevList, unread: prevUnread });
+      // 标记失败：恢复本地已读状态，下次进入可重试（页面已经跳走了就无需回滚）
+      if (!url) self.setData({ list: prevList, unread: prevUnread });
     });
   },
 

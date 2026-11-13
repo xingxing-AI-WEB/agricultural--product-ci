@@ -90,6 +90,19 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '农户详情', permission: PERM.FARMER_VIEW, hidden: true },
       },
       {
+        // 用户聚合（只读）：其余台账都是业务对象视角，只有这一页是「人」的视角
+        path: 'users',
+        name: 'users',
+        component: () => import('@/views/user/index.vue'),
+        meta: { title: '用户查询', permission: PERM.USER_VIEW },
+      },
+      {
+        path: 'user/:userId',
+        name: 'user-detail',
+        component: () => import('@/views/user/detail.vue'),
+        meta: { title: '用户详情', permission: PERM.USER_VIEW, hidden: true },
+      },
+      {
         path: 'stores',
         name: 'stores',
         component: () => import('@/views/store/index.vue'),

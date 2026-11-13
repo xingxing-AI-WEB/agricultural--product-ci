@@ -73,7 +73,11 @@ function openEdit(row: PickupPointItem): void {
 
 async function save(): Promise<void> {
   if (!form.storeId || !form.name.trim() || !form.address.trim()) {
-    ElMessage.warning('店铺、名称和地址必填')
+    ElMessage.warning('所属店铺、名称和详细地址必填')
+    return
+  }
+  if (!form.province.trim() || !form.city.trim() || !form.district.trim()) {
+    ElMessage.warning('请完整填写省、市、区县（只填详细地址无法定位配送范围）')
     return
   }
   if (!form.contactPhone.trim() && !hasSavedPhone.value) {
@@ -134,12 +138,12 @@ onMounted(async () => {
 
   <el-dialog v-model="visible" :title="form.pickupPointId ? '编辑履约点' : '新建履约点'" width="580px">
     <el-form label-width="100px">
-      <el-form-item label="所属店铺">
+      <el-form-item label="所属店铺" required>
         <el-select v-model="form.storeId" style="width: 100%">
           <el-option v-for="s in stores" :key="s.storeId" :label="s.storeName" :value="s.storeId" />
         </el-select>
       </el-form-item>
-      <el-form-item label="名称"><el-input v-model="form.name" /></el-form-item>
+      <el-form-item label="名称" required><el-input v-model="form.name" /></el-form-item>
       <el-form-item label="类型">
         <el-radio-group v-model="form.pointType">
           <el-radio value="pickup">自提点</el-radio>
@@ -154,14 +158,14 @@ onMounted(async () => {
           :placeholder="hasSavedPhone ? '留空表示不修改原电话' : '手机号或带区号的座机号'"
         />
       </el-form-item>
-      <el-form-item label="省市区">
+      <el-form-item label="省市区" required>
         <div class="region">
           <el-input v-model="form.province" placeholder="省" />
           <el-input v-model="form.city" placeholder="市" />
           <el-input v-model="form.district" placeholder="区县" />
         </div>
       </el-form-item>
-      <el-form-item label="详细地址"><el-input v-model="form.address" type="textarea" :rows="2" /></el-form-item>
+      <el-form-item label="详细地址" required><el-input v-model="form.address" type="textarea" :rows="2" /></el-form-item>
       <el-form-item label="营业时间" required>
         <el-input v-model="form.businessHours" placeholder="08:00-19:00" />
         <div class="form-tip">24 小时制；多段用逗号分隔；支持跨午夜，如 20:00-02:00</div>

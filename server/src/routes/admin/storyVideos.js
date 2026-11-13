@@ -46,7 +46,13 @@ function validateTarget(d, farmerId, goodsIds, primaryGoodsId) {
 
 function exportRow(d, row) {
   return Object.assign(storyVideos.view(d, row), {
-    canPublish: row.status === storyVideos.STATUS.READY,
+    /*
+     * 已停用的视频必须能重新发布（2026-11-13 客户反馈「停用后绑定仍停用」）：
+     * publish 接口本来就允许 READY / DISABLED 两种状态，但这里只放行 READY，
+     * 前端「发布」按钮就被藏掉了，停用视频永远没有回到首页的入口。
+     */
+    canPublish: (row.status === storyVideos.STATUS.READY || row.status === storyVideos.STATUS.DISABLED) &&
+      !!row.videoUrl,
     canRetry: row.status === storyVideos.STATUS.FAILED,
     canDisable: !!row.enabled,
   });

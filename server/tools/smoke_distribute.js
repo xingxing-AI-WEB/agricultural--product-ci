@@ -562,6 +562,24 @@ async function adminLogin() {
     });
     ok('小摊：待入账 ' + meA.stall.pendingLove + ' 爱心值 / 可分享 ' +
       meA.shareGoods.length + ' 款 / 全文无红线词');
+
+    // 6.7c 选品货架：全部与按农户筛选都必须有货（客户反馈「点农户小店全空」）
+    const shelfAll = await call('GET', '/api/mp/distribute/share-goods?pageNum=1&pageSize=20',
+      undefined, tokenA, '选品货架（全部）');
+    assert.ok(shelfAll.total > 0, '货架全部不应为空');
+    assert.strictEqual(shelfAll.list.length, Math.min(20, shelfAll.total), '首页条数应与 total 对得上');
+    assert.ok((shelfAll.farmers || []).length > 0, '货架必须下发农户分面，否则没法按小店筛选');
+    const firstFarmer = shelfAll.farmers[0];
+    assert.ok(firstFarmer.goodsCount > 0, '农户分面应带在售商品数');
+    const shelfOne = await call(
+      'GET', '/api/mp/distribute/share-goods?pageNum=1&pageSize=20&farmerId=' + firstFarmer.farmerId,
+      undefined, tokenA, '选品货架（按农户）'
+    );
+    assert.ok(shelfOne.total > 0, '按农户筛选不应为空（分面里有货就必须能筛出来）');
+    assert.ok(shelfOne.list.every(function (g) { return Number(g.farmerId) === Number(firstFarmer.farmerId); }),
+      '筛选结果必须都属于该农户');
+    ok('选品货架：全部 ' + shelfAll.total + ' 件 / 农户「' + firstFarmer.name + '」' +
+      firstFarmer.goodsCount + ' 件，筛选可见');
     const sumA = await call('GET', '/api/admin/commission/summary', undefined, adminToken);
     assert.strictEqual(sumA.rateText, '20%', '运营台账比例也应来自配置层');
     assert.strictEqual(sumA.level, 1);

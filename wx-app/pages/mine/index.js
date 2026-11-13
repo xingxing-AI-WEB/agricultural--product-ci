@@ -484,6 +484,28 @@ Page({
     wx.navigateTo({ url: '/pages/farmer-center/index' });
   },
 
+  /**
+   * 复制我的用户 ID
+   *
+   * 客服补偿、后台发放爱心值/公益时长都要这个 ID，而用户此前在端上看不到它 ——
+   * 只能靠昵称对上人，重名就会发错。这里露出并可一键复制。
+   */
+  onCopyUid: function () {
+    const profile = this.data.profile;
+    const uid = profile && profile.userId;
+    if (!uid) {
+      wx.showToast({ title: '登录后可查看', icon: 'none' });
+      return;
+    }
+    wx.setClipboardData({
+      data: String(uid),
+      success: function () {
+        // setClipboardData 自带「内容已复制」提示，这里不重复弹
+        track.track('mine_copy_uid', {}, 'mine');
+      },
+    });
+  },
+
   onSettingTap: function () {
     const self = this;
     if (!auth.isLogin()) {

@@ -2,7 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { orderApi, type OrderDetail } from '@/api/order'
-import { ORDER_STATUS } from '@/config/constants'
+import { ORDER_STATUS, PERM } from '@/config/constants'
+import { useUserStore } from '@/store/user'
 import { fen2yuan } from '@/utils/money'
 import { formatDateTime } from '@/utils/date'
 import PanelCard from '@/components/PanelCard.vue'
@@ -11,9 +12,31 @@ import StatusBadge from '@/components/StatusBadge.vue'
 const route = useRoute()
 const router = useRouter()
 const orderNo = computed(() => String(route.params.orderNo))
+const userStore = useUserStore()
 
 const detail = ref<OrderDetail | null>(null)
 const loading = ref(false)
+
+/* ---------------- 完整收件信息（客服回电用） ---------------- */
+
+const canViewContact = computed(() => userStore.hasPerm(PERM.ORDER_CONTACT_VIEW))
+const contact = ref<{ receiverName: string; receiverPhone: string; receiverAddress: string }>({
+  receiverName: '',
+  receiverPhone: '',
+  receiverAddress: '',
+})
+const contactLoading = ref(false)
+
+async function onShowContact(): Promise<void> {
+  contactLoading.value = true
+  try {
+    // 服务端会写一条「查看完整收件信息」操作日志，所以这里不做缓存
+    const res = await orderApi.contact(orderNo.value)
+    contact.value = res
+  } finally {
+    contactLoading.value = false
+  }
+}
 
 function statusMeta(status: number) {
   return ORDER_STATUS[status] ?? { text: '未知', tone: 'n' as const }
@@ -103,7 +126,7 @@ onMounted(load)
         </div>
       </PanelCard>
 
-      <PanelCard title="发货与收货" subtitle="买家信息已脱敏">
+      <PanelCard title="发货与收货" subtitle="买家姓名/手机号/地址默认脱敏">
         <el-descriptions :column="1" border size="small">
           <el-descriptions-item label="收货方式">
             <el-tag size="small" :type="detail?.fulfillType === 2 ? 'warning' : 'info'" effect="light">
@@ -112,9 +135,28 @@ onMounted(load)
           </el-descriptions-item>
           <el-descriptions-item label="销售门店">{{ detail?.shopName || '—' }}</el-descriptions-item>
           <el-descriptions-item v-if="detail?.fulfillType === 1" label="门店地址">{{ detail?.shopAddress || '—' }}</el-descriptions-item>
-          <el-descriptions-item v-else label="收货地址">{{ detail?.address }}</el-descriptions-item>
-          <el-descriptions-item label="买家">{{ detail?.buyerName }}</el-descriptions-item>
-          <el-descriptions-item label="联系电话">{{ detail?.buyerPhone }}</el-descriptions-item>
+          <el-descriptions-item v-else label="收货地址">
+            <span>{{ contact.receiverAddress || detail?.address }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="买家">
+            <span>{{ contact.receiverName || detail?.buyerName }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="联系电话">
+            <span class="masked">{{ contact.receiverPhone || detail?.buyerPhone }}</span>
+            <!--
+              客服回电、核对地址必须拿到完整号码，而详情接口是强制脱敏的。
+              所以给一个受控入口：独立权限点 + 服务端落操作日志，而不是把脱敏整体放开。
+            -->
+            <el-button
+              v-if="!contact.receiverPhone && canViewContact"
+              link type="primary" size="small" class="ml8"
+              :loading="contactLoading"
+              @click="onShowContact"
+            >查看完整</el-button>
+            <el-tooltip v-else-if="!contact.receiverPhone" content="无「查看完整收件信息」权限" placement="top">
+              <span class="ml8 text-dim tip-q">?</span>
+            </el-tooltip>
+          </el-descriptions-item>
           <el-descriptions-item v-if="detail?.expressCompany" label="快递单">
             {{ detail?.expressCompany }} {{ detail?.expressNo || '' }}
           </el-descriptions-item>
@@ -157,6 +199,18 @@ onMounted(load)
 </template>
 
 <style scoped lang="scss">
+.ml8 {
+  margin-left: 8px;
+}
+
+.masked {
+  font-variant-numeric: tabular-nums;
+}
+
+.tip-q {
+  cursor: help;
+}
+
 .head .title {
   display: flex;
   align-items: center;

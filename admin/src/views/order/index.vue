@@ -11,6 +11,7 @@ import PanelCard from '@/components/PanelCard.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import Pager from '@/components/Pager.vue'
+import CopyText from '@/components/CopyText.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -27,7 +28,13 @@ function initialStatusKey(): string {
 const query = reactive({
   status: initialStatusKey(),
   timeRange: '30d',
-  orderNo: '',
+  /**
+   * 统一检索关键词：订单号 / 买家昵称 / 手机号后四位 / 用户 ID
+   *
+   * 只留订单号一个输入框时，客服拿到「张三没收到货」这类线索是查不了的 ——
+   * 手上根本没有单号，只能先跑去别的模块翻。服务端 order/list 已支持该口径。
+   */
+  keyword: String(route.query.keyword ?? ''),
   pageNum: 1,
   pageSize: BIZ.PAGE_SIZE,
 })
@@ -159,10 +166,10 @@ onMounted(load)
         />
         <div class="spacer" />
         <el-input
-          v-model="query.orderNo"
-          placeholder="订单号"
+          v-model="query.keyword"
+          placeholder="订单号 / 买家昵称 / 手机号后四位 / 用户 ID"
           clearable
-          style="width: 160px"
+          style="width: 280px"
           @keyup.enter="search"
           @clear="search"
         />
@@ -179,7 +186,14 @@ onMounted(load)
             <el-tag v-if="isOverdue(row)" size="small" type="danger" effect="plain" class="ml">超24h</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="买家" min-width="100" prop="buyerName" />
+        <el-table-column label="买家" min-width="150">
+          <template #default="{ row }">
+            <span>{{ row.buyerName }}</span>
+            <span v-if="row.userId" class="uid">
+              <CopyText :value="row.userId" label="用户 ID">ID {{ row.userId }}</CopyText>
+            </span>
+          </template>
+        </el-table-column>
         <el-table-column label="商品" min-width="240" prop="goodsText" show-overflow-tooltip />
         <el-table-column label="金额" min-width="110">
           <template #default="{ row }">
@@ -278,6 +292,13 @@ onMounted(load)
 
 .ml {
   margin-left: 6px;
+}
+
+.uid {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ink-3);
 }
 
 .voucher {

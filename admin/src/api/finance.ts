@@ -46,7 +46,7 @@ export interface LedgerSummary {
   totalInFen: number
   totalOutFen: number
   lastBalanceFen: number
-  /** 图1「可提现余额」：实时公式值（累计收款 − 累计退款 − 累计结算打款 − 累计平台手续费） */
+  /** 平台可提现余额：累计收款 − 累计退款 − 累计结算打款 − 其他现金出账 + 账目更正（平台服务费不扣减） */
   withdrawableFen: number
   /** 再扣掉爱心值换零钱/提现/冲正等其它现金出账 */
   cashBalanceFen: number

@@ -140,7 +140,8 @@ onMounted(load)
 
     <PanelCard title="经营设置" class="mt">
       <el-form label-width="110px" label-position="right" class="setting-form">
-        <el-form-item label="营业时间">
+        <!-- 营业时间在 save() 里做了必填校验，这里必须有 required 标识，否则商家只能靠点保存试错 -->
+        <el-form-item label="营业时间" required>
           <el-time-select v-model="openAt" start="05:00" step="00:30" end="23:30" placeholder="开门" style="width: 130px" />
           <span class="sep">至</span>
           <el-time-select v-model="closeAt" start="05:00" step="00:30" end="23:59" placeholder="打烊" style="width: 130px" />

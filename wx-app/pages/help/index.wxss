@@ -88,6 +88,32 @@
   color: #7A6C58;
 }
 
+.hp-strong {
+  font-weight: 600;
+  color: #2F4A34;
+}
+
+/* 我的 ID：可点复制，客服凭它定位账号 */
+.hp-uid {
+  display: inline-flex;
+  align-items: center;
+  gap: 14rpx;
+  margin-top: 14rpx;
+  padding: 10rpx 18rpx;
+  font-size: 22rpx;
+  color: #2F4A34;
+  background: #F2F6EC;
+  border: 1rpx dashed #B9CFA2;
+  border-radius: 8rpx;
+}
+.hp-uid-t {
+  font-variant-numeric: tabular-nums;
+}
+.hp-uid-c {
+  font-weight: 600;
+  color: #3B6D11;
+}
+
 .hp-contact-btn {
   margin-top: 24rpx;
   height: 84rpx;

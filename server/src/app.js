@@ -34,7 +34,7 @@ const requestMeta = require('./requestMeta');
  * 资金写操作路径：这些 POST 在 readScope 之前拿全局资金锁。
  * 读接口不加锁；GET 永远不写资金。
  */
-const FUND_LOCK_RE = /^\/api\/(?:mp\/(?:order|payment|love|distribute|fulfill|exposure|merchant\/refund)|admin\/(?:finance|settlement|settlement-config|love|payment|order|duration))\//;
+const FUND_LOCK_RE = /^\/api\/(?:mp\/(?:order|payment|love|distribute|fulfill|exposure|merchant\/refund)|admin\/(?:finance|settlement|settlement-config|love|payment|order|duration|exposure-order))\//;
 
 /** raw 二进制请求体的路由（路径 → 体积上限）：视频上传不走 JSON，base64 太浪费 */
 const RAW_BODY_ROUTES = {
@@ -254,10 +254,21 @@ function handleRequest(req, res) {
                   fail(res, 40102, '登录态失效，请重新登录');
                   return null;
                 }
-                if (route.perm && !adminRules.hasPermission(ctx.d, ctx.admin, route.perm)) {
+                /*
+                 * perm 支持字符串或数组（数组 = 任一命中即可放行）。
+                 * 用途：选人检索这类「多个业务模块都要用」的公共能力，
+                 * 不能因为只在爱心值台账下开过一次，就让公益时长的运营被挡在外面。
+                 */
+                const needPerms = route.perm
+                  ? (Array.isArray(route.perm) ? route.perm : [route.perm])
+                  : [];
+                const permOk = needPerms.length === 0 || needPerms.some(function (p) {
+                  return adminRules.hasPermission(ctx.d, ctx.admin, p);
+                });
+                if (!permOk) {
                   // 越权访问：返回 403 并落告警日志（合规 C-2）
                   const log = adminRules.writeOperationLog(ctx.d, ctx.admin, '系统管理', '越权访问被拦截',
-                    key, '缺少权限：' + route.perm, {}, {});
+                    key, '缺少权限：' + needPerms.join(' / '), {}, {});
                   if (log) {
                     log.alert = true;
                     log.ip = requestMeta.clientIp(req);

@@ -291,7 +291,10 @@ function mkOrder(no, userId, receiveDaysAgo) {
     assert.strictEqual(sum9.exchangeableBalance, 10, '可兑部分只有佣金 10');
     let code9 = 0;
     try {
-      loveValue.exchangeApply(dGift, 1, { amountFen: 500 });
+      // 收款方式校验（40080）已前置，这里必须带合法收款信息，才能测到分桶拦截 40090。
+      loveValue.exchangeApply(dGift, 1, {
+        amountFen: 500, payeeType: 'wechat', payeeName: '测试用户', payeeAccount: 'smoke-wechat-01',
+      });
     } catch (e) { code9 = e.code; }
     assert.strictEqual(code9, 40090, '签到积分不可换零钱，应 40090');
     ok('兑换拦截：总余额 110，但签到积分 100 不可兑 → 40090');
@@ -306,13 +309,42 @@ function mkOrder(no, userId, receiveDaysAgo) {
     assert.strictEqual(farmerSum.exchangeableBalance, 0, '公益积分不可换零钱');
     ok('捐赠：优先扣签到积分（100→50），可兑部分保持 10；农户得 40 公益积分');
 
-    loveValue.exchangeApply(dGift, 1, { amountFen: 100 });
+    // 收款账户是换零钱的硬前提：没账户的单运营打不出去，所以服务端必须拦
+    const PAYEE = { payeeType: 'wechat', payeeName: '张三', payeeAccount: 'zhangsan_wx', payeePhone: '13800001111' };
+
+    let noPayeeCode = 0;
+    try { loveValue.exchangeApply(dGift, 1, { amountFen: 100 }); } catch (e) { noPayeeCode = e.code; }
+    assert.strictEqual(noPayeeCode, 40095, '缺收款方式应拒绝，不能生成打不出去的死单');
+
+    let badBankCode = 0;
+    try {
+      loveValue.exchangeApply(dGift, 1, { amountFen: 100, payeeType: 'bank', payeeName: '张三', payeeAccount: '123' });
+    } catch (e) { badBankCode = e.code; }
+    assert.strictEqual(badBankCode, 40097, '银行卡号位数不对应拒绝');
+    ok('收款账户校验：缺方式 40095、卡号格式 40097');
+
+    const applied = loveValue.exchangeApply(dGift, 1, Object.assign({ amountFen: 100 }, PAYEE));
+    assert.strictEqual(applied.payeeName, '张三', '兑换单应带回收款人');
+    assert.strictEqual(applied.payeeType, 'wechat');
+    assert.ok(loveValue.findExchange(dGift, applied.exchangeNo).payeeAccount === 'zhangsan_wx', '收款账号必须落库');
+    ok('收款账户随单落库：户名 / 方式 / 账号均可查');
+
     sum9 = loveValue.summaryOf(dGift, 1);
     assert.strictEqual(sum9.balance, 50);
     assert.strictEqual(sum9.giftBalance, 50);
     assert.strictEqual(sum9.exchangeableBalance, 0);
     assert.strictEqual(loveValue.verify(dGift).balanced, true, '分桶后账仍平');
     ok('兑换：只扣可兑部分 10，签到积分 50 原样保留，账实相符');
+
+    // 运营端视图：列表脱敏、打款详情全量 —— 不能只靠前端自觉
+    const listRow = loveValue.listExchanges(dGift, { status: 'all' }).list.filter(function (x) {
+      return x.exchangeNo === applied.exchangeNo;
+    })[0];
+    assert.ok(listRow.payeeAccount.indexOf('****') > -1, '列表里的收款账号必须脱敏');
+    assert.strictEqual(listRow.payeeMissing, false);
+    const fullRow = loveValue.exchangeDetail(dGift, applied.exchangeNo);
+    assert.strictEqual(fullRow.payeeAccount, 'zhangsan_wx', '打款详情必须给完整账号');
+    ok('脱敏分级：列表脱敏、打款详情全量');
 
     console.log('⑧ 幂等、到账提醒与余额校验');
 
@@ -530,7 +562,28 @@ function mkOrder(no, userId, receiveDaysAgo) {
     const mine = accounts.list.filter(function (a) { return a.userId === uid; })[0];
     assert.strictEqual(mine.balance, 400);
     assert.strictEqual(mine.balanced, true, '账户自身应天平');
-    ok('运营端账户列表（运营专员可看，账户标记已对平）');
+    assert.ok(mine.nickname, '账户列表必须带昵称，运营才能把 ID 和人对上');
+    ok('运营端账户列表（运营专员可看，账户标记已对平、带昵称）');
+
+    // 发放弹窗选人：运营通常只知道昵称，必须能检索到对应的小程序用户 ID
+    const userLookup = await call('GET', '/api/admin/love/users', null, operatorToken,
+      { keyword: String(uid), pageNum: 1, pageSize: 20 });
+    assert.ok((userLookup.list || []).some(function (u) { return u.userId === uid; }),
+      '按用户 ID 检索应能找到该用户');
+    assert.ok(userLookup.list[0].nickname, '检索结果应带昵称');
+    assert.strictEqual(userLookup.list[0].openid, undefined, '不得向运营下发 openid');
+    ok('运营端用户检索：发放弹窗可按 ID / 昵称选人，且不泄露 openid');
+
+    /*
+     * 打款详情是「列表脱敏、详情全量」里的全量那一半，权限比查看台账更严。
+     * 这里只验证路由已挂 + 不存在单号如实报错（40076），
+     * 避免路径写错时前端只能收到 40400 的「接口不存在」。
+     */
+    const detailRaw = await api('GET', '/api/admin/love/exchanges/detail', null, superToken,
+      { exchangeNo: 'EX-NOT-EXIST' });
+    assert.strictEqual(detailRaw.code, 40076,
+      '打款详情接口必须已挂载且对不存在的单返回 40076，实际：' + detailRaw.code + ' ' + detailRaw.message);
+    ok('打款详情接口已挂载（超管 + fund:love:exchange，单号不存在 → 40076）');
 
     const txs = await call('GET', '/api/admin/love/transactions', null, operatorToken, { userId: uid });
     assert.strictEqual(txs.total, 1, '运营端流水应可按用户筛选');
@@ -549,6 +602,14 @@ function mkOrder(no, userId, receiveDaysAgo) {
     assert.strictEqual(grantedRetry.balance, 1000, '重试不得让余额翻倍');
     const afterGrant = await call('GET', '/api/mp/love/summary', null, mpToken);
     assert.strictEqual(afterGrant.balance, 1000, 'C 端余额应与发放结果一致');
+    // 我的爱心流水：最新在前（2026-11-13 客户反馈「时间从远到近」）
+    const allRecs = await call('GET', '/api/mp/love/records', null, mpToken, { pageNum: 1, pageSize: 20 });
+    assert.ok(allRecs.list.length >= 2, '应至少有佣金与发放两条流水');
+    for (let i = 1; i < allRecs.list.length; i++) {
+      assert.ok(Number(allRecs.list[i - 1].id) > Number(allRecs.list[i].id),
+        '我的爱心流水必须按最新在前排序，实际 id 顺序：' + allRecs.list.map(function (x) { return x.id; }).join(','));
+    }
+    ok('我的爱心流水：最新一笔在最上面');
     const grantTx = await call('GET', '/api/mp/love/records', null, mpToken, { type: 'admin_grant' });
     assert.strictEqual(grantTx.total, 1, '流水应记录运营发放');
     assert.strictEqual(grantTx.list[0].typeText, '平台赠送');

@@ -35,7 +35,12 @@ function normalizeRule(rule, index) {
     id: String(r.id || ('R' + (index + 1))),
     name: String(r.name || (index === 0 ? '默认区域' : '地区' + (index + 1))).slice(0, 40),
     provinces: normalizeProvinces(r.provinces),
-    default: !!r.default || !normalizeProvinces(r.provinces).length,
+    /*
+     * 不再「没填省份就自动当默认组」：那会在运营新增一个空区域时悄悄多出第二个默认组，
+     * 保存时报「必须且只能有一个默认组」，用户完全看不出是哪一行的问题。
+     * 默认组只认显式标记；缺少默认组时 rulesOf 会补一条兜底。
+     */
+    default: !!r.default,
     disabled: !!r.disabled || !!r.deliveryDisabled,
     firstWeightG: Math.max(100, Number(r.firstWeightG || 1000)),
     firstFeeFen: Math.max(0, Number(r.firstFeeFen === undefined ? 300 : r.firstFeeFen)),
@@ -94,10 +99,22 @@ function rulesOf(t) {
 
 function textOf(t) {
   const rules = rulesOf(t);
+  const baseFeeFen = Number(t.baseFeeFen || 0);
+  /*
+   * 列表里的「偏远地区 / 附加费」从区域规则反推（与 save 时同一口径），
+   * 避免老模板还没有重新保存时，显示的是已经不再生效的旧 remoteProvinces 字段。
+   */
+  const remoteRule = rules.filter(function (r) {
+    return !r.default && (r.id === 'remote' || String(r.name).indexOf('偏远') > -1);
+  })[0];
+  const remoteProvinces = remoteRule ? remoteRule.provinces : (t.remoteProvinces || []);
+  const remoteSurchargeFen = remoteRule
+    ? Math.max(0, Number(remoteRule.firstFeeFen || 0) - baseFeeFen)
+    : Number(t.remoteSurchargeFen || 0);
   return {
     id: t.id,
     name: t.name,
-    baseFeeFen: Number(t.baseFeeFen || 0),
+    baseFeeFen: baseFeeFen,
     baseFeeText: fenText(t.baseFeeFen),
     freeThresholdFen: Number(t.freeThresholdFen || 0),
     freeThresholdText: fenText(t.freeThresholdFen),
@@ -107,9 +124,9 @@ function textOf(t) {
     firstWeightG: Number(t.firstWeightG || 1000),
     extraWeightFeeFen: Number(t.extraWeightFeeFen || 0),
     extraWeightFeeText: fenText(t.extraWeightFeeFen),
-    remoteProvinces: t.remoteProvinces || [],
-    remoteSurchargeFen: Number(t.remoteSurchargeFen || 0),
-    remoteSurchargeText: fenText(t.remoteSurchargeFen),
+    remoteProvinces: remoteProvinces,
+    remoteSurchargeFen: remoteSurchargeFen,
+    remoteSurchargeText: fenText(remoteSurchargeFen),
     regionRules: rules.map(function (r) {
       return Object.assign({}, r, {
         firstFeeText: fenText(r.firstFeeFen),
@@ -239,17 +256,41 @@ function validate(q) {
   const rules = (Array.isArray(q.regionRules) ? q.regionRules : []).map(normalizeRule);
   if (rules.length) {
     const defaults = rules.filter(function (r) { return r.default; });
-    if (defaults.length !== 1) throw bizError(40080, '区域规则必须且只能有一个默认组');
+    if (defaults.length !== 1) {
+      throw bizError(40080, defaults.length
+        ? '区域规则里只能有一个默认组，请检查哪一行被重复勾选为默认'
+        : '区域规则里必须有一个默认组（用于未单独配置的省份）');
+    }
     const seen = {};
     rules.forEach(function (r) {
       if (r.default) return;
-      if (!r.provinces.length) throw bizError(40080, '非默认区域必须选择省份');
+      if (!r.provinces.length) {
+        throw bizError(40080, '区域「' + r.name + '」不是默认组，必须填写省份');
+      }
       r.provinces.forEach(function (province) {
         if (seen[province]) throw bizError(40080, '省份「' + province + '」不能出现在多个区域');
         seen[province] = true;
       });
     });
   }
+
+  /*
+   * 偏远地区展示字段（列表里的「偏远地区 / 附加费」）从区域规则反推。
+   *
+   * 早期模板没有 regionRules，偏远配置写在 remoteProvinces / remoteSurchargeFen；
+   * 一旦保存过一次，运费计算只看 regionRules，旧的偏远字段就再也不生效。
+   * 这里统一以区域规则为准，避免「改了偏远附加费但运费没变」的假配置。
+   */
+  let remoteProvinces = normalizeProvinces(q.remoteProvinces);
+  let remoteSurchargeFen = Math.max(0, Number(q.remoteSurchargeFen || 0));
+  const remoteRule = rules.filter(function (r) {
+    return !r.default && (r.id === 'remote' || String(r.name).indexOf('偏远') > -1);
+  })[0];
+  if (remoteRule) {
+    remoteProvinces = remoteRule.provinces.slice();
+    remoteSurchargeFen = Math.max(0, Number(remoteRule.firstFeeFen || 0) - base);
+  }
+
   return {
     name: name,
     baseFeeFen: base,
@@ -259,8 +300,8 @@ function validate(q) {
     weightBilling: !!q.weightBilling,
     firstWeightG: Math.max(100, Number(q.firstWeightG || 1000)),
     extraWeightFeeFen: Math.max(0, Number(q.extraWeightFeeFen || 0)),
-    remoteProvinces: normalizeProvinces(q.remoteProvinces),
-    remoteSurchargeFen: Math.max(0, Number(q.remoteSurchargeFen || 0)),
+    remoteProvinces: remoteProvinces,
+    remoteSurchargeFen: remoteSurchargeFen,
     regionRules: rules,
     enabled: q.enabled === undefined ? true : !!q.enabled,
   };

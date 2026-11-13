@@ -1,7 +1,10 @@
 const track = require('../../utils/track');
+const userStore = require('../../store/user');
 
 Page({
   data: {
+    /** 用户 ID：客服定位账号的第一标识，登录后才有 */
+    uid: 0,
     faqs: [
       {
         id: 'order',
@@ -32,6 +35,24 @@ Page({
 
   onLoad: function () {
     track.track('page_view', { pageName: 'help' }, 'help');
+    // 资料可能是缓存里的旧数据，但 userId 是稳定标识，缓存值可直接用
+    const profile = userStore.getProfile();
+    if (profile && profile.userId) this.setData({ uid: profile.userId });
+  },
+
+  /** 复制用户 ID：让用户把「我是谁」一秒钟交给客服，而不是描述昵称 */
+  onCopyUid: function () {
+    const uid = this.data.uid;
+    if (!uid) {
+      wx.showToast({ title: '登录后可查看', icon: 'none' });
+      return;
+    }
+    wx.setClipboardData({
+      data: String(uid),
+      success: function () {
+        track.track('help_copy_uid', {}, 'help');
+      },
+    });
   },
 
   onToggle: function (e) {

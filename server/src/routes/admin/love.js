@@ -13,6 +13,21 @@ module.exports = {
     },
   },
 
+  /**
+   * 用户检索（发放爱心值 / 发放公益时长 选人）
+   * 只给 ID / 昵称 / 头像，用于把「小程序里的那个人」和运营手上的昵称对上。
+   *
+   * perm 允许两个业务模块之一命中：发放公益时长的运营不一定有 fund:love:view，
+   * 但他们同样需要选人 —— 否则这一页又退回「裸输用户 ID」。
+   */
+  'GET /api/admin/love/users': {
+    auth: 'admin',
+    perm: ['fund:love:view', 'fund:duration:grant', 'fund:love:grant'],
+    handle: function (ctx) {
+      return loveValue.adminUserList(ctx.d, ctx.q);
+    },
+  },
+
   'GET /api/admin/love/transactions': {
     auth: 'admin',
     perm: 'fund:love:view',
@@ -65,6 +80,8 @@ module.exports = {
       }
       return {
         userId: userId,
+        // 回传昵称：发放成功的提示必须能说出「发给了谁」，否则运营无法自证发对了人
+        nickname: user.nickname || '',
         amount: out.tx.amount,
         balance: out.balance,
         txId: out.tx.id,
@@ -79,6 +96,58 @@ module.exports = {
     perm: 'fund:love:view',
     handle: function (ctx) {
       return loveValue.listExchanges(ctx.d, ctx.q);
+    },
+  },
+
+  /**
+   * 兑换单打款详情：返回完整收款账号
+   *
+   * 列表脱敏、打款时才全量 —— 运营核对户名与账号是打款动作的一部分，
+   * 但「能看全」比「能搜到」风险高，所以单独入口 + 打款同级权限 + 超管 + 写日志。
+   * 不挂 fund:love:view：能看台账的人不必自动拥有读取用户收款账号的资格。
+   */
+  'GET /api/admin/love/exchanges/detail': {
+    auth: 'admin',
+    perm: 'fund:love:exchange',
+    handle: function (ctx) {
+      const roleCodes = (ctx.admin && ctx.admin.roleCodes) || [];
+      if (roleCodes.indexOf('SUPER_ADMIN') === -1) {
+        throw bizError(40310, '查看收款账户仅限超级管理员操作');
+      }
+      const out = loveValue.exchangeDetail(ctx.d, ctx.q.exchangeNo);
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '爱心值台账', '查看收款账户',
+        out.exchangeNo, '用户 ' + out.userId + '，' + out.payeeTypeText + ' 尾号 ' + out.payeeAccountTail,
+        {}, {});
+      ctx.save();
+      return out;
+    },
+  },
+
+  /**
+   * 补录收款账户（存量单专用）
+   *
+   * 2026-11-13 之前提交的兑换单没有收款账户，不打款也打不出去。
+   * 只允许改待打款的单；已打款/已拒绝动它就是改历史账。
+   */
+  'POST /api/admin/love/exchanges/payee': {
+    auth: 'admin',
+    perm: 'fund:love:exchange',
+    handle: function (ctx) {
+      const roleCodes = (ctx.admin && ctx.admin.roleCodes) || [];
+      if (roleCodes.indexOf('SUPER_ADMIN') === -1) {
+        throw bizError(40310, '补录收款账户仅限超级管理员操作');
+      }
+      const out = loveValue.backfillPayee(ctx.d, ctx.q.exchangeNo, {
+        payeeType: ctx.q.payeeType,
+        payeeName: ctx.q.payeeName,
+        payeeAccount: ctx.q.payeeAccount,
+        payeePhone: ctx.q.payeePhone,
+      });
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '爱心值台账', '补录收款账户',
+        out.exchangeNo, '用户 ' + out.userId + '，' + out.payeeTypeText + ' 尾号 ' + out.payeeAccountTail,
+        { payeeName: '' }, { payeeName: out.payeeName });
+      ctx.save();
+      return out;
     },
   },
 
@@ -166,6 +235,12 @@ module.exports = {
           { balance: before }, { balance: out.balance, reason: String(ctx.q.reason || '') });
         ctx.save();
       }
+      /*
+       * 回传昵称：前端必须能说出「发给了谁」。
+       * 只回 hours / balance 时，运营点完确认无法自证发对了人 —— 而发错是不可撤回的。
+       */
+      out.nickname = user.nickname || '';
+      out.userId = userId;
       return out;
     },
   },

@@ -9,6 +9,11 @@ function intOf(v, def) {
   return Number.isFinite(n) ? Math.round(n) : def;
 }
 
+/** 取字符串参数（收款账户这类文本，null/undefined 统一成空串，交给下校验层判空） */
+function strOf(v) {
+  return v === null || v === undefined ? '' : String(v).trim();
+}
+
 module.exports = {
   'GET /api/mp/love/summary': {
     auth: 'mp',
@@ -50,7 +55,18 @@ module.exports = {
           return out;
         }
       }
-      const out = loveValue.exchangeApply(ctx.d, ctx.user.userId, { amountFen: intOf(ctx.q.amountFen, 0) });
+      /*
+       * 收款账户随申请一起提交并落库（2026-11-13）：
+       * 平台是人工转账，运营必须知道打给谁、打到哪 —— 缺这一段兑换单就是死单。
+       * 校验全部在 loveValue.normalizePayee 里做，这里只做取值。
+       */
+      const out = loveValue.exchangeApply(ctx.d, ctx.user.userId, {
+        amountFen: intOf(ctx.q.amountFen, 0),
+        payeeType: strOf(ctx.q.payeeType),
+        payeeName: strOf(ctx.q.payeeName),
+        payeeAccount: strOf(ctx.q.payeeAccount),
+        payeePhone: strOf(ctx.q.payeePhone),
+      });
       if (idemKey) {
         if (!ctx.d.idempotents) ctx.d.idempotents = {};
         ctx.d.idempotents[idemKey] = out.exchangeNo;

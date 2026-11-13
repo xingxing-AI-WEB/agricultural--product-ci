@@ -273,7 +273,13 @@ function waitHealthy(timeoutMs) {
       type: 1, refNo: 'DONATE-SMOKE-1', holderName: '随便写也不影响',
     }, adminToken);
     assert.strictEqual(certDup.certNo, cert1.certNo, '同 type+refNo 应返回已有证书（不新发）');
-    ok('发证：编号 ' + cert1.certNo + ' / userId 反查昵称 / 幂等（同 refNo 不重复发）');
+    // 补发证书要通知到人：小程序消息中心能收到；幂等重放不重复推
+    const certMsgs = await call('GET', '/api/mp/message/list', null, mpToken, { type: 'fund' });
+    const certNotices = (certMsgs.list || []).filter(function (m) {
+      return String(m.title).indexOf('证书') > -1;
+    });
+    assert.strictEqual(certNotices.length, 1, '补发证书应推一条站内信，实际 ' + certNotices.length + ' 条');
+    ok('发证：编号 ' + cert1.certNo + ' / userId 反查昵称 / 幂等（同 refNo 不重复发）/ 小程序收到通知');
 
     // 无账号持有人：holderName 必填
     const certManual = await call('POST', '/api/admin/cert/issue', {

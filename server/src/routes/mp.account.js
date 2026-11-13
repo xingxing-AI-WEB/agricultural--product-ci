@@ -230,12 +230,14 @@ module.exports = {
     handle: function (ctx) {
       const notify = require('../notify');
       const scope = ctx.q.scope === 'merchant' ? 'merchant' : 'user';
+      // 带 type = 只清当前分类（从「商品」等分类进入消息中心时，不替用户把其他分类也清掉）
+      const type = String(ctx.q.type || '').trim();
       ctx.d.messages.forEach(function (m) {
         if (m.userId !== ctx.user.userId) return;
         if (ctx.q.msgId) {
           // 单条已读按 msgId 操作；调用方可能未带 scope，不因此漏标
           if (String(m.msgId) === String(ctx.q.msgId)) m.read = true;
-        } else if (notify.scopeOf(m) === scope) {
+        } else if (notify.scopeOf(m) === scope && (!type || m.type === type)) {
           // 全部已读只清当前端，商家消息不能把买家红点一起清掉，反之亦然
           m.read = true;
         }

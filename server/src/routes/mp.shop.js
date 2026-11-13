@@ -87,7 +87,7 @@ function shopView(shop, loc) {
 }
 
 /** 商品对外视图的 LBS 附加字段（保持原商品字段不变，只追加） */
-function goodsWithDistance(goods, shopMap, loc, opts) {
+function goodsWithDistance(goods, shopMap, loc, data, soldMap) {
   const out = Object.assign({}, goods);
   const shop = shopMap[goods.shopId];
   if (shop && hasGeo(shop) && loc) {
@@ -107,6 +107,13 @@ function goodsWithDistance(goods, shopMap, loc, opts) {
     out.tier = 2;
     out.tierLabel = '';
     out.fulfillTypes = goods.fulfillTypes || [];
+  }
+  if (data) {
+    // 月销按订单实时算（goods.soldCount 是历史演示字段，支付后不会变）
+    const map = soldMap || rules.monthSoldMap(data);
+    const sold = Number(map[String(goods.goodsId)] || 0);
+    out.soldCount = sold;
+    out.soldText = '月销' + sold;
   }
   return out;
 }
@@ -227,12 +234,13 @@ module.exports = {
         limit: 100, maxDistanceM: hasGeo(shop) ? 99999999 : BIZ.lbs.midM,
       });
 
+      const soldMap = rules.monthSoldMap(ctx.d);
       return {
         shop: view,
         location: { lng: loc.lng, lat: loc.lat, fallback: loc.fallback },
         goodsCount: goods.length,
         goods: (sorted.list.length ? sorted.list : goods).map(function (g) {
-          return goodsWithDistance(g, goodsMap, hasGeo(shop) ? loc : null);
+          return goodsWithDistance(g, goodsMap, hasGeo(shop) ? loc : null, ctx.d, soldMap);
         }),
       };
     },
@@ -273,11 +281,13 @@ module.exports = {
         return { g: g, d: d };
       }).filter(function (x) { return x.d <= radius; });
 
+      const soldMap = rules.monthSoldMap(ctx.d);
       withDist.sort(function (a, b) {
         const ta = geo.tierOf(a.d), tb = geo.tierOf(b.d);
         if (ta !== tb) return ta - tb;
         if (a.d !== b.d) return a.d - b.d;
-        return (b.g.soldCount || 0) - (a.g.soldCount || 0);
+        // 同距同层按本月实际成交排，而不是从未维护的 soldCount
+        return Number(soldMap[String(b.g.goodsId)] || 0) - Number(soldMap[String(a.g.goodsId)] || 0);
       });
 
       const tiers = { near: 0, mid: 0, far: 0 };
@@ -297,7 +307,7 @@ module.exports = {
         },
         total: withDist.length,
         list: withDist.slice(0, limit).map(function (x) {
-          return goodsWithDistance(x.g, shopMap, loc);
+          return goodsWithDistance(x.g, shopMap, loc, ctx.d, soldMap);
         }),
       };
     },

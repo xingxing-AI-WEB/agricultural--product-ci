@@ -172,7 +172,7 @@ async function uploadFiles(event: Event): Promise<void> {
     return
   }
   if (!target.displayName.trim()) {
-    ElMessage.warning('请填写视频署名')
+    ElMessage.warning('请填写首页署名')
     return
   }
   uploading.value = true
@@ -255,6 +255,10 @@ async function saveEdit(): Promise<void> {
   const row = editing.value
   const farmer = options.value[editForm.farmerIndex]
   if (!row || !farmer) return
+  if (!editForm.displayName.trim()) {
+    ElMessage.warning('请填写首页署名')
+    return
+  }
   await storyVideoApi.save({
     storyVideoId: row.storyVideoId,
     farmerId: farmer.farmerId,
@@ -265,7 +269,14 @@ async function saveEdit(): Promise<void> {
     description: editForm.description,
     sort: editForm.sort,
   })
-  ElMessage.success(row.status === 'uploaded' || row.status === 'failed' ? '已保存并进入转码队列' : '已保存')
+  if (row.status === 'uploaded' || row.status === 'failed') {
+    ElMessage.success('已保存并进入转码队列')
+  } else if (row.status === 'disabled') {
+    // 绑定不会自动改变发布状态：明确告诉运营下一步，避免以为「保存了就该上线」
+    ElMessage.success('已保存；该视频仍为停用，点击「发布」可重新上架')
+  } else {
+    ElMessage.success('已保存')
+  }
   editVisible.value = false
   load()
 }
@@ -400,7 +411,7 @@ onBeforeUnmount(() => {
             :value="g.goodsId"
           />
         </el-select>
-        <el-input v-model="target.displayName" maxlength="128" placeholder="首页署名，如：张三蜂蜜" />
+        <el-input v-model="target.displayName" maxlength="128" placeholder="首页署名（必填），如：张三蜂蜜" />
         <el-input v-model="target.title" maxlength="128" placeholder="视频标题（可选）" />
       </div>
       <el-input
@@ -517,7 +528,8 @@ onBeforeUnmount(() => {
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="首页署名"><el-input v-model="editForm.displayName" maxlength="128" /></el-form-item>
+        <!-- 上传时强制必填，编辑这里也要一致：否则可以在编辑里把署名清空 -->
+        <el-form-item label="首页署名" required><el-input v-model="editForm.displayName" maxlength="128" /></el-form-item>
         <el-form-item label="标题"><el-input v-model="editForm.title" maxlength="128" /></el-form-item>
         <el-form-item label="说明"><el-input v-model="editForm.description" type="textarea" :rows="3" maxlength="500" /></el-form-item>
       </el-form>

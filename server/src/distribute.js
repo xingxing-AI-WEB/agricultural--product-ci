@@ -599,9 +599,26 @@ function estimateShareLove(d, self, g) {
   return { priceFen: priceFen, love: love, poolBp: poolBp };
 }
 
+/**
+ * 安全版卡片视图：单件商品的数据异常不能把整页货架打成 500。
+ * 生产数据里一条脏商品（缺 SKU、异常配置等）就足以让「我的小摊」只剩顶部 4 个精选，
+ * 这里跳过坏行并留日志，其余商品照常展示。
+ */
+function safeShareGoodsView(d, self, g, soldMap) {
+  try {
+    return shareGoodsView(d, self, g, soldMap);
+  } catch (e) {
+    console.error('[distribute] 选品卡片计算失败，已跳过 goodsId=' +
+      (g && g.goodsId) + '：' + (e && e.message));
+    return null;
+  }
+}
+
 /** 选品卡片视图：精选与货架共用同一套字段，避免两处各长一样 */
-function shareGoodsView(d, self, g) {
+function shareGoodsView(d, self, g, soldMap) {
   const est = estimateShareLove(d, self, g);
+  const map = soldMap || require('./rules').monthSoldMap(d);
+  const soldCount = Number(map[String(g.goodsId)] || 0);
   return {
     goodsId: g.goodsId,
     name: g.name,
@@ -609,7 +626,7 @@ function shareGoodsView(d, self, g) {
     farmerId: Number(g.farmerId || 0),
     farmerName: g.farmerName || '',
     categoryKey: g.categoryKey || '',
-    soldCount: Number(g.soldCount || 0),
+    soldCount: soldCount,
     priceFen: est.priceFen,
     priceText: (est.priceFen / 100).toFixed(2),
     love: est.love,
@@ -623,11 +640,15 @@ function shareGoodsView(d, self, g) {
 function shareGoodsOf(d, self, limit) {
   const rules = require('./rules');
   const cap = Number(limit) > 0 ? Number(limit) : 4;
+  const soldMap = rules.monthSoldMap(d);
   return (d.goods || [])
     .filter(function (g) { return Number(g.status) === 1 && !rules.isSoldOut(d, g.goodsId); })
-    .sort(function (a, b) { return Number(b.soldCount || 0) - Number(a.soldCount || 0); })
+    .sort(function (a, b) {
+      return Number(soldMap[String(b.goodsId)] || 0) - Number(soldMap[String(a.goodsId)] || 0);
+    })
     .slice(0, cap)
-    .map(function (g) { return shareGoodsView(d, self, g); });
+    .map(function (g) { return safeShareGoodsView(d, self, g, soldMap); })
+    .filter(Boolean);
 }
 
 /**
@@ -694,7 +715,9 @@ function shareGoodsPage(d, self, q) {
     });
   }
 
-  const items = list.map(function (g) { return shareGoodsView(d, self, g); });
+  // 单件商品异常只跳过该件，不把整页货架打成 500（见 safeShareGoodsView）
+  const soldMap = rules.monthSoldMap(d);
+  const items = list.map(function (g) { return safeShareGoodsView(d, self, g, soldMap); }).filter(Boolean);
 
   if (sort === 'sales') items.sort(function (a, b) { return Number(b.soldCount || 0) - Number(a.soldCount || 0); });
   else if (sort === 'price_asc') items.sort(function (a, b) { return a.priceFen - b.priceFen; });

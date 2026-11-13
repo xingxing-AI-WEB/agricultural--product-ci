@@ -47,7 +47,10 @@ export interface FundAuditBalance {
   platformFeeNetFen: number
   otherCashOutFen: number
   otherCashInFen: number
-  /** 图1 可提现余额：累计收款 − 累计退款 − 累计结算打款 − 累计平台手续费 */
+  /**
+   * 平台可提现余额：累计收款 − 累计退款 − 累计结算打款 − 爱心值换零钱/提现等其他出账 + 账目更正。
+   * 平台服务费是平台留存收入，不扣减（2026-11-13 口径修正）。
+   */
   formulaBalanceFen: number
   cashBalanceFen: number
   formulaText: string

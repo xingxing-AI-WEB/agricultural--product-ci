@@ -126,9 +126,11 @@ const L1 = {
     assert.deepStrictEqual(initList.category, [], '初始 L2 应为空数组');
     ok('初始三层均未配置');
 
-    const blockedList = await api('GET', '/api/admin/settlement-config/list', null, operatorToken);
-    expectBiz(blockedList, '运营专员读取分账配置', 40302);
-    ok('运营专员读取被拒（40302）：分账配置仅超管可见');
+    // 2026-11-13 口径：OPERATOR 角色已带 fund:settlement:view（资金只读），读取放行、修改仍拦。
+    const operatorList = await call('GET', '/api/admin/settlement-config/list', null, operatorToken);
+    assert.ok(operatorList, '运营专员应可只读分账配置');
+    assert.strictEqual(operatorList.global, null, '运营看到的初始 L1 也应为空');
+    ok('运营专员可只读分账配置（fund:settlement:view）');
 
     console.log('② 保存与校验');
     const saved = await call('POST', '/api/admin/settlement-config/save', L1, superToken);

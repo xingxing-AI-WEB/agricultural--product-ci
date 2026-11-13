@@ -274,9 +274,19 @@ function waitHealthy(timeoutMs) {
     console.log('========================================================');
     console.log('③ 交易闭环：支付 → 接单 → 到店核销 → 售后');
 
+    // 月销必须从订单实时算：支付前基线 → 支付后 +1（2026-11-13 客户反馈月售不涨）
+    const soldBefore = (await call('GET', '/api/mp/goods/detail?goodsId=1')).soldCount;
     await call('POST', '/api/mp/order/pay', { orderNo: order.orderNo }, token);
     let od = await call('GET', '/api/mp/order/detail?orderNo=' + order.orderNo, undefined, token);
     assert.strictEqual(od.status, 1, '支付后应为待接单');
+    const soldAfterPay = await call('GET', '/api/mp/goods/detail?goodsId=1');
+    const paidQty = ((od.items || order.items || [])).reduce(function (sum, it) {
+      return Number(it.goodsId) === 1 ? sum + Number(it.qty || 0) : sum;
+    }, 0);
+    assert.strictEqual(soldAfterPay.soldCount, Number(soldBefore) + paidQty,
+      '支付成功后商品月销应增加本单件数 ' + paidQty);
+    assert.strictEqual(soldAfterPay.soldText, '月销' + soldAfterPay.soldCount, '月销文案应与数字一致');
+    ok('商品月销随支付增加：' + soldBefore + ' → ' + soldAfterPay.soldCount);
     const payState = await store.runInScope(function (d) {
       return {
         tx: (d.paymentTransactions || []).filter(function (p) { return p.orderNo === order.orderNo; }),
@@ -459,10 +469,14 @@ function waitHealthy(timeoutMs) {
     // 客户 2026-10-26 拍板：退款要回收已发放的爱心值。
     // 本单刚核销、佣金还在冻结期（没有解冻入账），所以这里回收 0 笔 ——
     // 正好验证规则的另一半：没入账就没有可回收的东西，佣金失效即永不产生。
+    const soldBeforeRefund = (await call('GET', '/api/mp/goods/detail?goodsId=1')).soldCount;
     const agree = await call('POST', '/api/admin/order/aftersale/handle', {
       orderNo: order.orderNo, result: 'agree',
     }, merchantToken);
     assert.strictEqual(agree.status, 6, '同意售后后订单应为已退款');
+    const soldAfterRefund = (await call('GET', '/api/mp/goods/detail?goodsId=1')).soldCount;
+    assert.strictEqual(soldAfterRefund, soldBeforeRefund - paidQty, '退款完成后月销应扣回本单件数');
+    ok('商品月销随退款扣回：' + soldBeforeRefund + ' → ' + soldAfterRefund);
     const loveSum = await call('GET', '/api/mp/love/summary', undefined, token);
     const loveRecs = await call('GET', '/api/mp/love/records?type=refund_reverse&pageNum=1&pageSize=20', undefined, token);
     assert.strictEqual(loveRecs.total, 0, '未解冻就退款的单不应产生回收流水');

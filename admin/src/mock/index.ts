@@ -1958,7 +1958,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
           merchantPaidFen: ledgerSummary.merchantPaidFen,
           platformFeeNetFen: ledgerSummary.platformFeeNetFen,
           otherCashOutFen: ledgerSummary.otherCashOutFen,
-          otherCashInFen: 0,
+          otherCashInFen: ledgerSummary.otherCashInFen,
           formulaBalanceFen: ledgerSummary.withdrawableFen,
           cashBalanceFen: ledgerSummary.cashBalanceFen,
           formulaText: ledgerSummary.formulaText,
@@ -3332,10 +3332,11 @@ function buildLedgerSummary(all: LedgerRow[], filtered: LedgerRow[]) {
     .filter((row) => (row.sourceType || 'income') === 'income' && [2, 3].includes(Number(row.status)))
     .reduce((s, row) => s + Number(row.actualFen || 0), 0)
   const otherCashOutFen =
-    sumBy('love_exchange_out', -1) + sumBy('withdraw', -1) + sumBy('dist_commission', -1) +
-    sumBy('adjust', -1) - sumBy('adjust', 1)
-  const formulaBalanceFen = orderInFen - refundOutFen - merchantPaidFen - platformFeeNetFen
-  const cashBalanceFen = formulaBalanceFen - otherCashOutFen
+    sumBy('love_exchange_out', -1) + sumBy('withdraw', -1) + sumBy('dist_commission', -1) + sumBy('adjust', -1)
+  const otherCashInFen = sumBy('adjust', 1)
+  /* 平台服务费是平台留存收入，不扣减可提现余额（与服务端 fundAudit.balanceMetrics 同口径） */
+  const formulaBalanceFen = orderInFen - refundOutFen - merchantPaidFen - otherCashOutFen + otherCashInFen
+  const cashBalanceFen = formulaBalanceFen
   const fmt = (fen: number) => (fen / 100).toFixed(2)
   const shopOptions = Array.from(new Set(visible.map((r) => Number(r.shopId || 0)).filter(Boolean)))
     .map((shopId) => ({
@@ -3358,9 +3359,12 @@ function buildLedgerSummary(all: LedgerRow[], filtered: LedgerRow[]) {
     merchantPaidFen,
     platformFeeNetFen,
     otherCashOutFen,
+    otherCashInFen,
     formulaText:
       `累计收款 ¥${fmt(orderInFen)} − 累计退款 ¥${fmt(refundOutFen)} − ` +
-      `累计结算打款 ¥${fmt(merchantPaidFen)} − 累计平台手续费 ¥${fmt(platformFeeNetFen)} = ¥${fmt(formulaBalanceFen)}`,
+      `累计结算打款 ¥${fmt(merchantPaidFen)} − 爱心值换零钱/提现等其他出账 ¥${fmt(otherCashOutFen)}` +
+      ` + 账目更正 ¥${fmt(otherCashInFen)} = ¥${fmt(formulaBalanceFen)}` +
+      `（平台服务费 ¥${fmt(platformFeeNetFen)} 为平台留存收入，不扣减）`,
     outflowExceedsInflow: totalOutFen > totalInFen,
     balanced,
     balanceCheckText: balanced

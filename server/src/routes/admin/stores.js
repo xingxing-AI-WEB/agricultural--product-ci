@@ -178,7 +178,17 @@ module.exports = {
       if (id && !point) throw bizError(40400, '履约点不存在');
       const name = str(ctx.q.name).trim();
       const address = str(ctx.q.address).trim();
-      if (!name || !address) throw bizError(40030, '履约点名称和地址必填');
+      if (!name || !address) throw bizError(40030, '履约点名称和详细地址必填');
+      /*
+       * 省市区必须完整：履约点用于配送范围与运费区域匹配，只有一段「详细地址」
+       * 既没法按省分组计费，也没法在小程序按地区展示（2026-11-13 客户反馈可跳过）。
+       */
+      const province = str(ctx.q.province).trim();
+      const city = str(ctx.q.city).trim();
+      const district = str(ctx.q.district).trim();
+      if (!province || !city || !district) {
+        throw bizError(40030, '请完整填写省、市、区县');
+      }
       const contactPhone = inputValidation.assertPhone(
         ctx.q.contactPhone !== undefined ? ctx.q.contactPhone : point && point.contactPhone,
         '履约点联系电话'

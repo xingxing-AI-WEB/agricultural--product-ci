@@ -12,14 +12,17 @@
  * 文案红线：对外叫「公益时长」，全站不出现「志愿」字样。
  */
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { loveApi, type DurationItem } from '@/api/love'
+import { loveApi, type DurationItem, type LoveUserBrief } from '@/api/love'
 import { DURATION_STATUS, PERM } from '@/config/constants'
 import { useUserStore } from '@/store/user'
 import FilterTabs from '@/components/FilterTabs.vue'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import Pager from '@/components/Pager.vue'
+import UserPicker from '@/components/UserPicker.vue'
+import CopyText from '@/components/CopyText.vue'
 
 const userStore = useUserStore()
 const canGrant = computed(() => userStore.hasPerm(PERM.FUND_DURATION_GRANT))
@@ -30,7 +33,7 @@ const total = ref(0)
 const pageNum = ref(1)
 const status = ref<'all' | 0 | 1 | 2>('all')
 const source = ref<'all' | 'order' | 'admin_grant' | 'order_refund' | 'love_exchange'>('all')
-const keyword = ref('')
+const keyword = ref(String(useRoute().query.keyword ?? ''))
 
 const reviewDialog = reactive<{
   visible: boolean
@@ -42,18 +45,21 @@ const reviewing = ref(false)
 
 const grantDialog = reactive<{
   visible: boolean
-  userId: string
+  /** 已选用户 ID；0 = 未选。选人走 UserPicker，不再裸输文本框 */
+  userId: number
   hours: number
   reason: string
   /** 本次发放的幂等键：打开弹窗时生成，重试期间保持不变，成功后随弹窗一起作废 */
   requestNo: string
 }>({
   visible: false,
-  userId: '',
+  userId: 0,
   hours: 1,
   reason: '',
   requestNo: '',
 })
+/** 已选用户（提交前二次确认「是不是这个人」） */
+const grantUser = ref<LoveUserBrief | null>(null)
 const granting = ref(false)
 
 async function load(): Promise<void> {
@@ -129,7 +135,8 @@ function newRequestNo(): string {
 }
 
 function openGrant(): void {
-  grantDialog.userId = ''
+  grantDialog.userId = 0
+  grantUser.value = null
   grantDialog.hours = 1
   grantDialog.reason = ''
   grantDialog.requestNo = newRequestNo()
@@ -137,9 +144,9 @@ function openGrant(): void {
 }
 
 async function submitGrant(): Promise<void> {
-  const userId = Number(grantDialog.userId)
+  const userId = Number(grantDialog.userId || 0)
   if (!Number.isInteger(userId) || userId <= 0) {
-    ElMessage.warning('请填写有效的小程序用户 ID')
+    ElMessage.warning('请选择要发放的用户')
     return
   }
   if (!Number.isInteger(grantDialog.hours) || grantDialog.hours <= 0) {
@@ -148,6 +155,19 @@ async function submitGrant(): Promise<void> {
   }
   if (!grantDialog.reason.trim()) {
     ElMessage.warning('请填写发放原因')
+    return
+  }
+  // 发放只增不减：提交前必须让运营再看一眼「发给谁」，只显示 ID 等于没确认
+  const who = grantUser.value && grantUser.value.nickname
+    ? `${grantUser.value.nickname}（ID ${userId}）`
+    : `ID ${userId}`
+  try {
+    await ElMessageBox.confirm(
+      `确认向「${who}」发放 ${grantDialog.hours} 小时公益时长？\n\n原因：${grantDialog.reason.trim()}\n\n发放后不可撤回。`,
+      '确认发放',
+      { confirmButtonText: '确认发放', cancelButtonText: '再核一下', type: 'warning' },
+    )
+  } catch {
     return
   }
   granting.value = true
@@ -159,7 +179,9 @@ async function submitGrant(): Promise<void> {
       requestNo: grantDialog.requestNo,
     })
     grantDialog.visible = false
-    ElMessage.success('已发放 ' + res.hours + ' 小时，用户当前共 ' + res.balance + ' 小时')
+    ElMessage.success(
+      `已向 ${res.nickname || who} 发放 ${res.hours} 小时，该用户当前共 ${res.balance} 小时`,
+    )
     load()
   } finally {
     granting.value = false
@@ -175,7 +197,7 @@ onMounted(load)
       <template #extra>
         <span class="stat text-dim">共 {{ total }} 条</span>
         <el-input
-          v-model="keyword" placeholder="发放编号 / 订单号 / 用户 ID" clearable style="width: 240px"
+          v-model="keyword" placeholder="发放编号 / 订单号 / 用户 ID / 昵称" clearable style="width: 260px"
           @keyup.enter="load" @clear="load"
         >
           <template #append>
@@ -224,8 +246,8 @@ onMounted(load)
         <el-table-column label="用户" width="140">
           <template #default="{ row }">
             <div class="user-cell">
-              <span class="user-name">{{ row.userName || '用户' }}</span>
-              <span class="user-id">ID {{ row.userId }}</span>
+              <span class="user-name">{{ row.userName || '未设昵称' }}</span>
+              <CopyText :value="row.userId" label="用户 ID" class="user-id">ID {{ row.userId }}</CopyText>
             </div>
           </template>
         </el-table-column>
@@ -246,13 +268,13 @@ onMounted(load)
         </el-table-column>
         <el-table-column label="发放编号" min-width="170">
           <template #default="{ row }">
-            <span v-if="row.code" class="mono">{{ row.code }}</span>
+            <CopyText v-if="row.code" :value="row.code" label="发放编号" mono>{{ row.code }}</CopyText>
             <span v-else class="text-dim">—</span>
           </template>
         </el-table-column>
         <el-table-column label="关联单号" min-width="160">
           <template #default="{ row }">
-            <span v-if="row.refNo" class="mono">{{ row.refNo }}</span>
+            <CopyText v-if="row.refNo" :value="row.refNo" label="关联单号" mono>{{ row.refNo }}</CopyText>
             <span v-else class="text-dim">—</span>
           </template>
         </el-table-column>
@@ -296,8 +318,12 @@ onMounted(load)
         style="margin-bottom: 14px"
       />
       <el-form label-width="88px">
-        <el-form-item label="用户 ID" required>
-          <el-input v-model="grantDialog.userId" placeholder="小程序用户 ID" />
+        <el-form-item label="用户" required>
+          <UserPicker
+            v-model="grantDialog.userId"
+            placeholder="搜索昵称，或直接输入小程序用户 ID"
+            @change="grantUser = $event"
+          />
         </el-form-item>
         <el-form-item label="发放小时" required>
           <el-input-number v-model="grantDialog.hours" :min="1" :max="10000" :step="1" style="width: 100%" />

@@ -215,6 +215,16 @@ function issueCertificate(d, input) {
   if (!refNo) throw bizError40001('证书业务单号（refNo）不能为空');
 
   const userId = Number(src.userId || 0) || 0;
+  /*
+   * 传了 userId 就必须是真实存在的用户。
+   *
+   * 此前查不到昵称时会走到「请填写证书持有人名称」—— 运营照着改，手填一个名字，
+   * 证书就挂在一个不存在的 userId 上：颁发成功、用户永远收不到站内信，
+   * 而且因为幂等键已占用，后面想改都没法重发。错因必须如实报出来。
+   */
+  if (userId && !(d.users || []).some(function (u) { return Number(u.userId) === userId; })) {
+    throw bizError40001('用户不存在：请核对小程序用户 ID（或留空只填持有人名称）');
+  }
   const holderName = String(src.holderName || '').trim() ||
     (userId ? holderNameOf(d, userId) : '');
   if (!holderName) throw bizError40001('请填写证书持有人名称');
@@ -223,7 +233,10 @@ function issueCertificate(d, input) {
   const exist = certsOf(d).filter(function (x) {
     return Number(x.type) === type && x.refNo === refNo && Number(x.status) === CERT_STATUS.ACTIVE;
   })[0];
-  if (exist) return certView(d, exist, false);
+  if (exist) {
+    // created=false：幂等重放，调用方据此决定要不要再推一条站内信
+    return Object.assign(certView(d, exist, false), { created: false });
+  }
 
   const now = Date.now();
   const donation = donationOf(d, refNo);
@@ -242,7 +255,7 @@ function issueCertificate(d, input) {
     revokeAdminName: '',
   };
   certsOf(d).unshift(rec);
-  return certView(d, rec, false);
+  return Object.assign(certView(d, rec, false), { created: true });
 }
 
 /** 捐赠成功自动发证（幂等 refNo = 捐赠编号；失败不阻断捐赠主流程） */

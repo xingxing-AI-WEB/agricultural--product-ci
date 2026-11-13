@@ -407,7 +407,7 @@ onMounted(async () => {
             </el-select>
           </el-form-item>
           <el-form-item v-if="!form.qualificationReusable" label="资质图片" required>
-            <ImageUploader v-model="form.licenseUrl" :width="160" :height="120" hint="食品生产、小作坊或食品经营资质，≤ 500KB" />
+            <ImageUploader v-model="form.licenseUrl" :width="160" :height="120" scene="license" hint="食品生产、小作坊或食品经营资质，单张 ≤2MB" />
           </el-form-item>
           <el-form-item v-if="!form.qualificationReusable" label="资质有效期" required>
             <el-input v-model="form.qualificationValidTo" placeholder="YYYY-MM-DD" style="width: 180px" />

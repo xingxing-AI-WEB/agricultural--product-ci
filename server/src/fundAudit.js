@@ -415,11 +415,16 @@ function refundIssues(d, orderByNo, base, index) {
  * ------------------------------------------------------------------ */
 
 /**
- * 可提现余额（财务口径，实时计算，不读缓存）：
- *   累计收款（order_in）− 累计退款（refund_out）− 累计结算打款（merchant_settlements 已打款）
- *   − 累计平台手续费（platform_fee 净额）
+ * 平台可提现余额（财务口径，实时计算，不读缓存）：
+ *   累计收款（order_in）
+ *   − 累计退款（refund_out）
+ *   − 累计结算打款（merchant_settlements 中已打款的单）
+ *   − 爱心值换零钱 / 历史提现 / 分销打款等其他现金出账
+ *   + 账目更正净额（adjust 入账）
  *
- * 另给出「含其他现金出账」的余额：爱心值换零钱、历史提现、人工冲正净额。
+ * **平台服务费不扣减**：它属于平台留存收入，钱没有离开平台账户。
+ * 台账里的 platform_fee 分录是「商家结算池」的备查分录（方向记 −1 用于闭合链条），
+ * 不是真实现金流出；从可提现余额里再减一次等于把平台自己的收入也算成支出。
  */
 function balanceMetrics(d) {
   const ledger = d.platformLedger || [];
@@ -471,8 +476,14 @@ function balanceMetrics(d) {
   });
 
   const platformFeeNetFen = platformFeeOutFen - platformFeeReverseFen;
-  const formulaBalanceFen = orderInFen - refundOutFen - merchantPaidFen - platformFeeNetFen;
-  const cashBalanceFen = formulaBalanceFen - otherCashOutFen + otherCashInFen;
+  /*
+   * 平台服务费是平台留存收入，不是现金流出：
+   * 收款时钱已经进了平台账户，只不过「归属平台」而不是「待结算给商家」。
+   * 因此可提现余额 = 收款 − 退款 − 已打款 − 其他现金出账 + 更正入账，
+   * 不能再减 platformFeeNetFen（2026-11-13 客户反馈：平台服务费本来就属于平台）。
+   */
+  const formulaBalanceFen = orderInFen - refundOutFen - merchantPaidFen - otherCashOutFen + otherCashInFen;
+  const cashBalanceFen = formulaBalanceFen;
 
   return {
     ledgerBalanceFen: lastBalanceFen,
@@ -494,8 +505,10 @@ function balanceMetrics(d) {
       '累计收款 ¥' + fenText(orderInFen) +
       ' − 累计退款 ¥' + fenText(refundOutFen) +
       ' − 累计结算打款 ¥' + fenText(merchantPaidFen) +
-      ' − 累计平台手续费 ¥' + fenText(platformFeeNetFen) +
-      ' = ¥' + fenText(formulaBalanceFen),
+      ' − 爱心值换零钱/提现等其他出账 ¥' + fenText(otherCashOutFen) +
+      ' + 账目更正 ¥' + fenText(otherCashInFen) +
+      ' = ¥' + fenText(formulaBalanceFen) +
+      '（平台服务费 ¥' + fenText(platformFeeNetFen) + ' 为平台留存收入，不扣减）',
     live: true,
   };
 }
@@ -516,10 +529,9 @@ function ledgerIssues(d, orderByNo, index) {
       fenText(metrics.totalInFen) + '，净流出 ¥' + fenText(-metrics.netInFen) +
       '；必须立即核对退款与结算打款');
   }
-  if (metrics.formulaBalanceFen < 0 || metrics.cashBalanceFen < 0) {
+  if (metrics.formulaBalanceFen < 0) {
     pushIssue(issues, 'ledger', 'platform_balance_negative', SEVERITY.CRITICAL, '',
-      '可提现余额为负：' + metrics.formulaText +
-      '；含其他出账后 ¥' + fenText(metrics.cashBalanceFen));
+      '平台可提现余额为负：' + metrics.formulaText);
   }
 
   const orderInCount = {};
@@ -553,6 +565,26 @@ function ledgerIssues(d, orderByNo, index) {
       pushIssue(issues, 'ledger', 'ledger_duplicate_order_in', SEVERITY.CRITICAL, no,
         '同一订单存在 ' + count + ' 笔 order_in 收单入账，余额被重复放大');
     }
+  });
+
+  /*
+   * 换零钱孤儿单检查（2026-11-13 资金对账审查 P0-3）：
+   * 兑换单已打款（status=1）但平台台账没有 love_exchange_out 现金出账，
+   * 意味着钱付了账没记，台账余额虚高且无凭证可查 —— 与 refund_out 缺失同级别的资金漏洞。
+   */
+  const exchangeLedgerByNo = {};
+  (d.platformLedger || []).forEach(function (r) {
+    if (r.bizType === 'love_exchange_out' && r.orderNo) {
+      exchangeLedgerByNo[String(r.orderNo)] = true;
+    }
+  });
+  (d.loveExchanges || []).forEach(function (rec) {
+    if (Number(rec.status) !== 1) return;
+    const no = String(rec.exchangeNo || '');
+    if (!no || exchangeLedgerByNo[no]) return;
+    pushIssue(issues, 'ledger', 'love_exchange_paid_ledger_missing', SEVERITY.CRITICAL, no,
+      '兑换单 ' + no + ' 已打款 ¥' + fenText(rec.amountFen) + '，但平台台账没有 love_exchange_out 出账，' +
+      '请人工补记并核对打款凭证');
   });
 
   return { issues: issues, metrics: metrics };

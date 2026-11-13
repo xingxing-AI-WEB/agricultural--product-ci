@@ -322,7 +322,9 @@ const balanceTrend = computed(() => {
     <div class="kpi-row">
       <div class="kpi kpi-total">
         <div class="kpi-v"><span class="cur">{{ formatAmountCompact(summary?.withdrawableFen ?? 0) }}</span></div>
-        <div class="kpi-k">可提现余额（实时）</div>
+        <div class="kpi-k" title="累计收款 − 累计退款 − 累计结算打款 − 爱心值换零钱/提现等其他出账 + 账目更正；平台服务费为平台留存收入，不扣减">
+          平台可提现余额（实时）
+        </div>
       </div>
       <div class="kpi kpi-green">
         <div class="kpi-v"><span class="cur">{{ formatAmountCompact(summary?.orderInFen ?? 0) }}</span></div>
@@ -330,7 +332,9 @@ const balanceTrend = computed(() => {
       </div>
       <div class="kpi kpi-orange">
         <div class="kpi-v"><span class="cur">{{ formatAmountCompact(summary?.totalOutFen ?? 0) }}</span></div>
-        <div class="kpi-k">累计支出</div>
+        <div class="kpi-k" title="台账里所有方向为「钱减少」的分录合计，含退款、商家结算、平台服务费计提等；平台服务费是平台留存收入，不减少可提现余额">
+          累计支出（台账出账）
+        </div>
       </div>
       <div class="kpi kpi-gray">
         <div class="kpi-v">{{ summary?.totalCount ?? 0 }}</div>
@@ -349,10 +353,10 @@ const balanceTrend = computed(() => {
       {{ summary.balanceCheckText }}
     </div>
     <div v-if="summary" class="balance-formula" :class="{ warn: summary.withdrawableFen < 0 }">
-      可提现余额实时口径：{{ summary.formulaText }}
-      <span v-if="summary.otherCashOutFen" class="text-dim">
-        ；再扣爱心值换零钱/提现等 ¥{{ formatAmountCompact(summary.otherCashOutFen) }} 后为
-        ¥{{ formatAmountCompact(summary.cashBalanceFen) }}
+      平台可提现余额实时口径：{{ summary.formulaText }}
+      <span class="text-dim">
+        ；台账里的「平台服务费」是平台留存收入（记账时冲减的是商家结算池），不是现金流出，因此不从可提现余额中扣除。
+        下方流水的「变更后余额」是商家结算池余额（用于校验分录链），与上方可提现余额不是同一个口径。
       </span>
     </div>
 
@@ -437,7 +441,7 @@ const balanceTrend = computed(() => {
             <span v-else class="text-dim">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="钱的变化" min-width="90">
+        <el-table-column label="结算池变化" min-width="100">
           <template #default="{ row }">
             <StatusBadge :tone="directionMeta(row.direction).tone" :text="row.directionText" />
           </template>

@@ -8,6 +8,7 @@
  *   页面不设任何出款入口。
  */
 import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   commissionApi,
   type CommissionItem,
@@ -19,13 +20,20 @@ import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import Pager from '@/components/Pager.vue'
+import CopyText from '@/components/CopyText.vue'
 
 const loading = ref(false)
 const list = ref<CommissionItem[]>([])
 const summary = ref<CommissionSummary | null>(null)
 const statusFilter = ref('all')
-const orderNoInput = ref('')
-const toUserInput = ref('')
+/**
+ * 统一检索关键词：订单号 / 下单用户昵称 / 受益人昵称 / 双方用户 ID
+ *
+ * 原来只有「订单号」和「受益人 ID」两个输入框，而昵称在台账里是脱敏的（张**三），
+ * 运营手上的线索偏偏是昵称 —— 看得见、搜不到，只能靠精确 ID，等于查不了人。
+ * 服务端检索走真实昵称、展示仍走脱敏，两头都不冲突。
+ */
+const keywordInput = ref(String(useRoute().query.keyword ?? ''))
 const freedCount = ref(0)
 const pageNum = ref(1)
 const total = ref(0)
@@ -56,8 +64,7 @@ async function loadList(): Promise<void> {
       status: statusFilter.value,
       // 一级分销口径：页面只看 DIST；历史代理佣金由后端硬过滤
       commissionType: '1',
-      orderNo: orderNoInput.value.trim(),
-      toUserId: toUserInput.value.trim(),
+      keyword: keywordInput.value.trim(),
       pageNum: pageNum.value,
       pageSize: 20,
     })
@@ -80,8 +87,7 @@ function load(): void {
 
 function resetFilters(): void {
   statusFilter.value = 'all'
-  orderNoInput.value = ''
-  toUserInput.value = ''
+  keywordInput.value = ''
   pageNum.value = 1
   load()
 }
@@ -138,18 +144,10 @@ onMounted(load)
         <FilterTabs v-model="statusFilter" :options="statusTabs" @update:model-value="loadList" />
         <div class="spacer" />
         <el-input
-          v-model="orderNoInput"
-          placeholder="订单号"
+          v-model="keywordInput"
+          placeholder="订单号 / 昵称 / 用户 ID"
           clearable
-          style="width: 170px"
-          @keyup.enter="loadList"
-          @clear="loadList"
-        />
-        <el-input
-          v-model="toUserInput"
-          placeholder="受益人 ID"
-          clearable
-          style="width: 130px"
+          style="width: 230px"
           @keyup.enter="loadList"
           @clear="loadList"
         />
@@ -178,10 +176,16 @@ onMounted(load)
           </template>
         </el-table-column>
         <el-table-column label="下单用户" min-width="130">
-          <template #default="{ row }">{{ row.fromUserName }}<span class="text-dim"> #{{ row.fromUserId }}</span></template>
+          <template #default="{ row }">
+            {{ row.fromUserName }}
+            <CopyText :value="row.fromUserId" label="下单用户 ID" class="uid">#{{ row.fromUserId }}</CopyText>
+          </template>
         </el-table-column>
         <el-table-column label="受益用户（出单人 / 直接推荐人）" min-width="180">
-          <template #default="{ row }">{{ row.toUserName }}<span class="text-dim"> #{{ row.toUserId }}</span></template>
+          <template #default="{ row }">
+            {{ row.toUserName }}
+            <CopyText :value="row.toUserId" label="受益用户 ID" class="uid">#{{ row.toUserId }}</CopyText>
+          </template>
         </el-table-column>
         <el-table-column label="计佣基数" min-width="110">
           <template #default="{ row }"><span class="price"><i>¥</i>{{ fen2yuan(row.baseFen) }}</span></template>
@@ -218,6 +222,7 @@ onMounted(load)
         <span>共 {{ total }} 条</span>
         <span class="text-dim">
           计佣基数为商品金额，不含快递费；佣金池按「推广份额 / 推荐奖励」拆分，取整残差归本人；退款后该笔佣金自动失效。
+          昵称按合规要求脱敏展示，检索框可直接输入完整昵称或用户 ID 定位。
         </span>
       </div>
     </PanelCard>
@@ -226,7 +231,10 @@ onMounted(load)
     <PanelCard title="受益人排行（Top 10）" class="mt">
       <el-table :data="summary?.top ?? []" size="small" empty-text="暂无数据" style="width: 100%">
         <el-table-column label="受益人" min-width="180">
-          <template #default="{ row }">{{ row.nickname }}<span class="text-dim"> #{{ row.userId }}</span></template>
+          <template #default="{ row }">
+            {{ row.nickname }}
+            <CopyText :value="row.userId" label="受益用户 ID" class="uid">#{{ row.userId }}</CopyText>
+          </template>
         </el-table-column>
         <el-table-column label="佣金笔数" min-width="110" prop="count" />
         <el-table-column label="累计佣金" min-width="120">
@@ -330,6 +338,12 @@ onMounted(load)
 }
 
 .text-dim {
+  color: var(--ink-3);
+}
+
+.uid {
+  margin-left: 4px;
+  font-size: 12px;
   color: var(--ink-3);
 }
 

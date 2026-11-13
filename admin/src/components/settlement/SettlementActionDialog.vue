@@ -75,7 +75,14 @@ async function submit(): Promise<void> {
     <el-form label-width="100px">
       <el-form-item label="结算单号">{{ form.settlementNo }}</el-form-item>
       <el-form-item v-if="form.status === 2" label="打款凭证">
-        <ImageUploader v-model="form.voucherUrl" :width="180" :height="110" hint="上传银行回单或微信支付分账凭证" />
+        <ImageUploader
+          v-model="form.voucherUrl"
+          :width="180"
+          :height="110"
+          :max-kb="2000"
+          scene="voucher"
+          hint="上传银行回单或微信支付分账凭证（单张 ≤2MB，支持手机原图自动压缩）"
+        />
       </el-form-item>
       <el-form-item label="备注">
         <el-input v-model="form.remark" type="textarea" :rows="3" placeholder="记录确认依据、打款流水号或结清说明" />

@@ -138,8 +138,12 @@ export const certApi = {
    * 补发捐赠证书（正常由捐赠流程自动发；同 refNo 重复提交幂等返回已有证书）。
    * 只接受 type=1；userId 可为 0（无账号持有人，holderName 必填）。
    */
+  /**
+   * 补发证书。幂等键 = refNo（捐赠编号）：同号重放不会重复发证，
+   * 服务端回 created=false 并返回已有证书 —— 前端据此区分「新发」与「已存在」，不能都提示「已补发」。
+   */
   issue: (data: { type?: number; refNo: string; userId?: number; holderName?: string; title?: string }) =>
-    post<CertItem>('/admin/cert/issue', data),
+    post<CertItem & { created?: boolean }>('/admin/cert/issue', data),
   /** 作废：只改状态不删记录、不回收编号；重复作废 40089 */
   revoke: (data: { id: number; revokeNote?: string }) => post<CertItem>('/admin/cert/revoke', data),
 }

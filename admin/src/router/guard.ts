@@ -1,5 +1,6 @@
 import type { Router } from 'vue-router'
 import { useUserStore } from '@/store/user'
+import { PERM } from '@/config/constants'
 import { LOGIN_PATH } from './routes'
 
 export function setupGuard(router: Router): void {
@@ -35,6 +36,12 @@ export function setupGuard(router: Router): void {
 
     const permission = to.meta.permission as string | undefined
     if (permission && !user.hasPerm(permission)) {
+      // 商家误入平台页面（常见于登录前带着 /finance 之类的 redirect）：
+      // 这些权限商家本来就不该有，送回自己的工作台，而不是甩一个 403。
+      // 商家页自身缺权限时仍走 403 —— 那说明商家权限确实没配好，必须暴露出来。
+      if (user.isMerchant && to.path !== '/merchant/dashboard' && user.hasPerm(PERM.MERCHANT_VIEW)) {
+        return { path: '/merchant/dashboard' }
+      }
       return { path: '/403' }
     }
 

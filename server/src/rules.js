@@ -151,8 +151,49 @@ function changeStock(items, direction) {
 
 /* ---------------- 商品 / 订单视图 ---------------- */
 
-function briefGoods(g, d) {
+/**
+ * 本月销量（按已付款且未取消/退款的订单明细实时汇总）。
+ *
+ * 为什么不再直接展示 goods.soldCount：这个字段只在种子里写过，支付/退款流程从未维护，
+ * 所以商品买出去以后「月销」永远停在 0（2026-11-13 客户反馈）。
+ * 改成从订单实时算：付款即计入、退款/取消自动扣回、跨月自动归零，不需要定时任务。
+ *
+ * 口径：订单状态 1/2/3/5（已付款、待发货/收货、完成、售后中），
+ * 以 payTime 落在当前自然月为准；同一订单多行按 qty 累加。
+ *
+ * 注意：不要按 d 做跨调用缓存 —— JSON 驱动下请求可能复用同一个快照对象，
+ * 缓存会把「支付前算出的 0」带到支付后，月销仍然不涨。
+ */
+function monthSoldMap(d, now) {
+  if (!d || typeof d !== 'object') return {};
+  const t = now === undefined ? Date.now() : Number(now);
+  const month = util.formatTime(t, 'YYYY-MM');
+
+  const map = {};
+  (d.orders || []).forEach(function (o) {
+    if ([1, 2, 3, 5].indexOf(Number(o.status)) === -1) return;
+    const payAt = Number(o.payTime || 0);
+    if (!payAt || util.formatTime(payAt, 'YYYY-MM') !== month) return;
+    (o.items || []).forEach(function (it) {
+      const gid = Number(it.goodsId || 0);
+      if (!gid) return;
+      map[gid] = (map[gid] || 0) + Math.max(0, Number(it.qty || 0));
+    });
+  });
+  return map;
+}
+
+/** 单个商品的本月销量 */
+function monthSoldOf(d, goodsId, now) {
+  return Number(monthSoldMap(d, now)[String(Number(goodsId || 0))] || 0);
+}
+
+function briefGoods(g, d, soldMap) {
   const stock = Number(g.stock || 0);
+  // 传了数据快照就按订单实时算月销；列表路由可传入一次算好的 soldMap 避免逐件重算
+  // 单测/无快照场景保留原字段
+  const map = soldMap || (d ? monthSoldMap(d) : null);
+  const soldCount = map ? Number(map[String(g.goodsId)] || 0) : Number(g.soldCount || 0);
   return {
     goodsId: g.goodsId,
     // 卡片要能跳回「她的店」：用 farmerId，别用 farmerName 反查（同名会串）
@@ -162,8 +203,8 @@ function briefGoods(g, d) {
     price: g.price,
     originPrice: g.originPrice,
     mainImage: g.mainImage,
-    soldText: g.soldText,
-    soldCount: g.soldCount,
+    soldText: '月销' + soldCount,
+    soldCount: soldCount,
     stock: g.stock,
     /*
      * 售罄即停止推广分发（US29）：前端据此隐藏「分享得爱心值」入口。
@@ -651,6 +692,8 @@ module.exports = {
   findOrder,
   paginate,
   changeStock,
+  monthSoldMap,
+  monthSoldOf,
   briefGoods,
   orderBrief,
   orderDetail,

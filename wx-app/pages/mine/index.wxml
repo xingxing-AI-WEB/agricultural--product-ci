@@ -30,6 +30,14 @@
           <text>微信登录，同步头像昵称</text>
           <view class="ic ic-chevron-right-ink3 mine-role-arr"></view>
         </view>
+        <!--
+          我的 ID：客服补偿、发放爱心值/公益时长都要它，而这是用户在端上唯一能看到的地方。
+          点一下复制，用户直接发给客服即可，不用再截图圈数字。
+        -->
+        <view wx:if="{{profileDone && profile.userId}}" class="mine-uid" catchtap="onCopyUid">
+          <text class="mine-uid-t">ID {{profile.userId}}</text>
+          <text class="mine-uid-c">复制</text>
+        </view>
       </view>
       <view class="mine-gear" catchtap="onSettingTap">
         <view class="ic ic-gear-ink mine-gear-ic"></view>

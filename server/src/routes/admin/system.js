@@ -59,6 +59,21 @@ function assertMerchantBound(a) {
   }
 }
 
+/**
+ * 有归属 = 商家：角色必须带上 AU。
+ *
+ * merchantScope 判定商家只看归属列，不看角色码；如果账号被绑了门店/农户却丢了 AU 角色，
+ * 它会被当成商家收窄数据域，却拿不到任何商家权限码 —— 登录后首页直接 403。
+ * 编辑账号时运营很容易只勾「运营专员」而把 AU 去掉，这里按归属兜底，保证两者不漂移。
+ */
+function syncMerchantRole(a) {
+  if (!a || (!Number(a.shopId || 0) && !Number(a.farmerId || 0))) return;
+  if (!Array.isArray(a.roleCodes)) a.roleCodes = [];
+  if (a.roleCodes.indexOf(merchantAccount.MERCHANT_ROLE) === -1) {
+    a.roleCodes.push(merchantAccount.MERCHANT_ROLE);
+  }
+}
+
 /** 门店侧反向记归属人，并摘掉旧门店上的残留（归属改绑时不能两家店都挂着） */
 function bindShopOwner(d, a) {
   (d.shops || []).forEach(function (s) {
@@ -344,6 +359,7 @@ module.exports = {
           a.farmerId = ownership.farmerId;
           bindShopOwner(ctx.d, a);
         }
+        syncMerchantRole(a);
         assertMerchantBound(a);
         // 改密：走强度策略 + scrypt 哈希（不落明文）；给了口令就作废未使用的激活码
         applyPassword(a, p.password);
@@ -372,6 +388,7 @@ module.exports = {
         row.orgName = str(p.orgName, row.name);
         if (p.status !== undefined) row.status = num(p.status, 1);
         if (roleCodes.length) row.roleCodes = roleCodes;
+        syncMerchantRole(row);
         assertMerchantBound(row);
         const waiting = applyPassword(row, p.password);
         adminRules.writeOperationLog(ctx.d, ctx.admin, '系统管理',

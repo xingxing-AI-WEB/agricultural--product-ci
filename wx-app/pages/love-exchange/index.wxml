@@ -44,9 +44,13 @@
         <text class="lx-result-rk">兑换单号</text>
         <text class="lx-result-rv">{{result.exchangeNo}}</text>
       </view>
+      <view wx:if="{{result.payeeText}}" class="lx-result-row">
+        <text class="lx-result-rk">打款至</text>
+        <text class="lx-result-rv">{{result.payeeText}}</text>
+      </view>
       <view class="lx-result-row">
         <text class="lx-result-rk">打款说明</text>
-        <text class="lx-result-rv">平台将在 1–3 个工作日内处理，到账后会发消息通知你</text>
+        <text class="lx-result-rv">平台将在 1–3 个工作日内打款至上述账户，到账后会发消息通知你</text>
       </view>
       <view class="lx-result-ft">
         <view class="lx-result-btn" bindtap="onGoRecords">看爱心明细</view>
@@ -90,6 +94,71 @@
       </block>
     </view>
 
+    <!-- 收款账户：平台人工转账，必须知道打给谁、打到哪 -->
+    <view wx:if="{{!result}}" class="lx-card">
+      <view class="lx-title">收款账户</view>
+
+      <view wx:if="{{!canExchange}}" class="lx-pay-lock">
+        <text>余额够起兑额后即可填写收款账户</text>
+      </view>
+
+      <block wx:else>
+        <view class="lx-pay-tabs">
+          <view
+            class="lx-pay-tab {{payeeType === 'wechat' ? 'on' : ''}}"
+            data-type="wechat"
+            bindtap="onPayeeType"
+          >微信</view>
+          <view
+            class="lx-pay-tab {{payeeType === 'bank' ? 'on' : ''}}"
+            data-type="bank"
+            bindtap="onPayeeType"
+          >银行卡</view>
+        </view>
+
+        <view class="lx-field">
+          <text class="lx-field-k">真实姓名</text>
+          <input
+            class="lx-field-i"
+            value="{{payeeName}}"
+            placeholder="须与收款账户户名一致"
+            placeholder-class="lx-ph"
+            maxlength="20"
+            bindinput="onPayeeName"
+          />
+        </view>
+
+        <view class="lx-field">
+          <text class="lx-field-k">{{payeeType === 'bank' ? '银行卡号' : '微信号'}}</text>
+          <input
+            class="lx-field-i"
+            type="{{payeeType === 'bank' ? 'number' : 'text'}}"
+            value="{{payeeAccount}}"
+            placeholder="{{payeeType === 'bank' ? '请填写 12–19 位银行卡号' : '微信号或绑定微信的手机号'}}"
+            placeholder-class="lx-ph"
+            maxlength="{{payeeType === 'bank' ? 19 : 30}}"
+            bindinput="onPayeeAccount"
+          />
+        </view>
+
+        <view class="lx-field">
+          <text class="lx-field-k">手机号</text>
+          <input
+            class="lx-field-i"
+            type="number"
+            value="{{payeePhone}}"
+            placeholder="选填，打款异常时联系你"
+            placeholder-class="lx-ph"
+            maxlength="11"
+            bindinput="onPayeePhone"
+          />
+        </view>
+
+        <view wx:if="{{payeeTip}}" class="lx-pay-tip warn">{{payeeTip}}</view>
+        <view wx:else class="lx-pay-tip">平台按此信息人工转账，户名与账号不一致会导致打款失败，请仔细核对。</view>
+      </block>
+    </view>
+
     <!-- 记录 -->
     <view wx:if="{{!result}}" class="lx-sec">
       <view class="lx-sec-hd">
@@ -124,6 +193,7 @@
             <view class="lx-tag lx-tag-{{item.tone}}">{{item.statusText}}</view>
           </view>
           <view class="lx-item-meta">{{item.loveAmountText}} 爱心值　·　{{item.rateText}}</view>
+          <view wx:if="{{item.payeeText}}" class="lx-item-meta">打款至 {{item.payeeText}}</view>
           <view wx:if="{{item.remark}}" class="lx-item-remark">原因：{{item.remark}}</view>
           <view class="lx-item-ft">
             <text>{{item.createTime}}</text>
@@ -147,7 +217,7 @@
 
     <view wx:if="{{!result}}" class="lx-bar safe-bottom-bar">
       <view
-        class="btn lx-submit {{(!canExchange || submitting || !amount || inputTip) ? 'btn-disabled' : ''}}"
+        class="btn lx-submit {{(!canExchange || submitting || !amount || inputTip || !payeeReady) ? 'btn-disabled' : ''}}"
         bindtap="onSubmit"
       >{{submitting ? '提交中…' : '确认兑换'}}</view>
     </view>

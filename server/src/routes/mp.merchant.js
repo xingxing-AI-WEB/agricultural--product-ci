@@ -199,7 +199,7 @@ function nextGoodsId(d) {
   return d.seq.goods;
 }
 
-function goodRow(g) {
+function goodRow(g, data) {
   const meta = goodsModeration.statusMeta(g);
   return {
     goodsId: Number(g.goodsId),
@@ -219,7 +219,8 @@ function goodRow(g) {
     mainImage: g.mainImage || '',
     goodsType: Number(g.goodsType || 1),
     licenseUrl: g.licenseUrl || '',
-    soldCount: Number(g.soldCount || 0),
+    // 月销按订单实时算：sold_count 是历史演示字段，支付后不会变
+    soldCount: data ? require('../rules').monthSoldOf(data, g.goodsId) : Number(g.soldCount || 0),
     updateTime: g.updateTime || '',
   };
 }
@@ -503,7 +504,7 @@ module.exports = {
         return Number(row.goodsId) === Number(g.goodsId);
       })[0];
       const qualification = binding ? farmerQualifications.find(ctx.d, binding.qualificationId) : null;
-      return Object.assign(goodRow(g), {
+      return Object.assign(goodRow(g, ctx.d), {
         images: g.images || [],
         description: g.desc || '',
         specs: g.specs || [],
@@ -873,7 +874,7 @@ module.exports = {
       goodsMedia.syncFromLegacy(ctx.d, g);
       if (!g.updateTime) g.updateTime = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
       ctx.save();
-      return goodRow(g);
+      return goodRow(g, ctx.d);
     },
   },
 
@@ -902,7 +903,7 @@ module.exports = {
       if (status === 0) g.reviewStatus = '';
       g.updateTime = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
       ctx.save();
-      return goodRow(g);
+      return goodRow(g, ctx.d);
     },
   },
 

@@ -9,6 +9,7 @@
  *   - 证书样式对齐抖音公益：照片 + 「第 N 位爱心伙伴」+ 乡善集落款，C 端负责排版导出。
  */
 import { onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { certApi, type CertItem } from '@/api/content'
 import { HONOR_CERT_STATUS } from '@/config/constants'
@@ -17,6 +18,9 @@ import PanelCard from '@/components/PanelCard.vue'
 import Pager from '@/components/Pager.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 
+const route = useRoute()
+const router = useRouter()
+
 const loading = ref(false)
 const list = ref<CertItem[]>([])
 const total = ref(0)
@@ -24,6 +28,9 @@ const status = ref<'all' | 0 | 1>('all')
 const keyword = ref('')
 const pageNum = ref(1)
 const pageSize = ref(50)
+
+/** 从爱心捐赠台账跳转带入的上下文（D-11），仅用于弹窗提示 */
+const prefilledFrom = ref('')
 
 const issueDialog = reactive<{
   visible: boolean
@@ -67,7 +74,31 @@ function onIssue(): void {
   issueDialog.userId = ''
   issueDialog.holderName = ''
   issueDialog.title = ''
+  prefilledFrom.value = ''
   issueDialog.visible = true
+}
+
+/**
+ * 从「爱心捐赠台账 → 补发证书」跳过来时自动带参并弹窗。
+ *
+ * 幂等键是捐赠编号（refNo）：同号重复补发只会返回已有证书，不会重复发证，
+ * 所以这里预填不会造成重复发证书的副作用；但「编号填错」会发成一张新证书，
+ * 因此额外提示来源，让运营知道这是带进来的、不需要再手输。
+ * 打开后立即清掉 query，避免刷新页面又弹一次。
+ */
+function applyQueryPrefill(): void {
+  const refNo = String(route.query.refNo ?? '').trim()
+  if (!refNo) return
+  const userId = String(route.query.userId ?? '').trim()
+  issueDialog.refNo = refNo
+  issueDialog.userId = /^\d+$/.test(userId) ? userId : ''
+  issueDialog.holderName = ''
+  issueDialog.title = ''
+  prefilledFrom.value = String(route.query.from ?? '') === 'donation'
+    ? '爱心捐赠台账'
+    : '上一页'
+  issueDialog.visible = true
+  router.replace({ path: route.path, query: {} })
 }
 
 async function onIssueSubmit(): Promise<void> {
@@ -89,7 +120,14 @@ async function onIssueSubmit(): Promise<void> {
       title: issueDialog.title.trim() || undefined,
     })
     issueDialog.visible = false
-    ElMessage.success('已补发：' + res.certNo)
+    // 同名重放不是「又发了一张」——必须说清是已有证书，否则运营会以为发重了 / 发成功了
+    const who = res.holderName ? '，持有人：' + res.holderName + (res.userId ? '（ID ' + res.userId + '）' : '') : ''
+    ElMessage.success(
+      res.created === false
+        ? '该业务单号已发过证书，未重复颁发：' + res.certNo + who
+        : '已补发：' + res.certNo + who
+    )
+    prefilledFrom.value = ''
     load()
   } finally {
     issuing.value = false
@@ -116,7 +154,10 @@ async function onRevokeSubmit(): Promise<void> {
   }
 }
 
-onMounted(load)
+onMounted(function () {
+  load()
+  applyQueryPrefill()
+})
 </script>
 
 <template>
@@ -207,6 +248,11 @@ onMounted(load)
 
     <el-dialog v-model="issueDialog.visible" title="补发捐赠证书" width="480px">
       <div class="issue-body">
+        <el-alert
+          v-if="prefilledFrom"
+          class="issue-hint" type="success" :closable="false" show-icon
+          :title="`已从${prefilledFrom}带入捐赠编号与用户 ID，无需手抄；请核对后补发。`"
+        />
         <div class="issue-row">
           <span class="k">业务单号</span>
           <el-input v-model="issueDialog.refNo" placeholder="捐赠编号（防重复发证的幂等键）" />

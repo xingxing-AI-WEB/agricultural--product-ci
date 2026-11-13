@@ -44,25 +44,25 @@ function projectInput(p, existingId) {
 }
 
 function saveProject(d, admin, p) {
-  if (!Array.isArray(d.charityProjects)) d.charityProjects = [];
+  // 先把默认项目实体化：否则第一个新建项目会拿到 projectId=1，和虚拟默认项目撞号
+  const projects = charityProject.ensureProjects(d);
   const requested = num(p.projectId || p.id, 0);
   let row = requested
-    ? d.charityProjects.filter(function (x) { return Number(x.projectId) === requested; })[0]
+    ? projects.filter(function (x) { return Number(x.projectId) === requested; })[0]
     : null;
   const next = projectInput(p, row && row.projectId);
   if (!row) {
-    const max = d.charityProjects.reduce(function (m, x) {
+    const max = projects.reduce(function (m, x) {
       return Math.max(m, Number(x.projectId) || 0);
     }, 0);
     next.projectId = max + 1;
-    if (!d.charityProjects.length) next.recommended = true;
     row = next;
-    d.charityProjects.push(row);
+    projects.push(row);
   } else {
     Object.assign(row, next);
   }
   if (row.recommended) {
-    d.charityProjects.forEach(function (x) {
+    projects.forEach(function (x) {
       if (Number(x.projectId) !== Number(row.projectId)) x.recommended = false;
     });
   }
@@ -129,7 +129,8 @@ module.exports = {
     auth: 'admin',
     perm: 'charity:content:save',
     handle: function (ctx) {
-      const row = (ctx.d.charityProjects || []).filter(function (p) {
+      // 默认项目可能只是虚拟行：先实体化，否则按 id 永远查不到（客户反馈 404「不存在」）
+      const row = charityProject.ensureProjects(ctx.d).filter(function (p) {
         return Number(p.projectId) === num(ctx.q.projectId);
       })[0];
       if (!row) throw bizError(40407, '公益项目不存在');
@@ -149,12 +150,13 @@ module.exports = {
     auth: 'admin',
     perm: 'charity:content:save',
     handle: function (ctx) {
-      const row = (ctx.d.charityProjects || []).filter(function (p) {
+      const projects = charityProject.ensureProjects(ctx.d);
+      const row = projects.filter(function (p) {
         return Number(p.projectId) === num(ctx.q.projectId);
       })[0];
       if (!row) throw bizError(40407, '公益项目不存在');
       if (Number(row.status) !== 1) throw bizError(40011, '只有启用中的项目可设为推荐');
-      ctx.d.charityProjects.forEach(function (p) { p.recommended = Number(p.projectId) === Number(row.projectId); });
+      projects.forEach(function (p) { p.recommended = Number(p.projectId) === Number(row.projectId); });
       row.updateTime = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
       adminRules.writeOperationLog(ctx.d, ctx.admin, '助残专区', '设置推荐公益项目',
         String(row.projectId), row.title, {}, { recommended: true });
@@ -167,7 +169,7 @@ module.exports = {
     auth: 'admin',
     perm: 'charity:content:save',
     handle: function (ctx) {
-      const existing = (ctx.d.charityProjects || [])[0];
+      const existing = charityProject.ensureProjects(ctx.d)[0];
       const row = saveProject(ctx.d, ctx.admin, Object.assign({}, ctx.q, {
         projectId: existing ? existing.projectId : 1,
       }));

@@ -70,8 +70,9 @@ module.exports = {
   },
   'GET /api/mp/home/recommend': {
     handle: function (ctx) {
+      const soldMap = rules.monthSoldMap(ctx.d);
       const list = ctx.d.goods.filter(function (g) { return g.status === 1; }).map(function (g) {
-        return rules.briefGoods(g, ctx.d);
+        return rules.briefGoods(g, ctx.d, soldMap);
       });
       return rules.paginate(list, ctx.q.pageNum, ctx.q.pageSize || 6);
     },

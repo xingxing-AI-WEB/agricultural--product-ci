@@ -8,8 +8,19 @@ import type { PageResult } from './types'
  * 展示直接用数字，绝不能过 fen2yuan()（差 100 倍）。
  */
 
+export interface LoveUserBrief {
+  userId: number
+  nickname: string
+  avatar: string
+  roleTag?: string
+  createTime?: string
+}
+
 export interface LoveAccount {
   userId: number
+  /** 小程序昵称：运营靠它把用户和订单/捐赠对上 */
+  nickname?: string
+  avatar?: string
   /** 爱心值个数（整数），不是分 */
   balance: number
   /** 仅可捐赠/公益时长的部分（每日签到积分，2026-11-02 起不可换零钱） */
@@ -27,6 +38,8 @@ export interface LoveAccount {
 export interface LoveTransaction {
   id: number
   userId: number
+  nickname?: string
+  avatar?: string
   type: string
   typeText: string
   /** 1 收入 / -1 支出 */
@@ -68,6 +81,21 @@ export interface LoveExchangeItem {
   status: 0 | 1 | 2
   statusText: string
   channelNo: string
+  /**
+   * 收款账户（2026-11-13 新增，换零钱的打款前提）
+   *
+   * 列表接口返回的 payeeAccount 是脱敏后的（脱敏在服务端做，前端不要自己拼），
+   * 完整账号只在打款详情接口（超管 + fund:love:exchange）里下发。
+   */
+  payeeType?: 'wechat' | 'bank' | ''
+  payeeTypeText?: string
+  payeeName?: string
+  payeeAccount?: string
+  /** 账号后四位，脱敏展示时用它提示「尾号」 */
+  payeeAccountTail?: string
+  payeePhone?: string
+  /** 存量单（改造前提交）没有收款账户，打不出去，需补录 */
+  payeeMissing?: boolean
   /** 打款凭证（运营端可见，确认打款时必填） */
   voucherUrl: string
   /** 拒绝原因 —— C 端会看到这段文字，不是内部备注 */
@@ -80,8 +108,10 @@ export interface LoveExchangeItem {
 }
 
 export const loveApi = {
-  /** 账户列表（keyword 按 userId 模糊） */
+  /** 账户列表（keyword 支持用户 ID / 昵称） */
   accounts: (params: Record<string, unknown>) => get<PageResult<LoveAccount>>('/admin/love/accounts', params),
+  /** 用户检索：发放爱心值选人（只回 ID / 昵称 / 头像） */
+  users: (params: Record<string, unknown>) => get<PageResult<LoveUserBrief>>('/admin/love/users', params),
   /** 流水列表（type: all/commission/referral/self_deduct/buy_bonus/exchange） */
   transactions: (params: Record<string, unknown>) =>
     get<PageResult<LoveTransaction>>('/admin/love/transactions', params),
@@ -92,11 +122,27 @@ export const loveApi = {
    * requestNo 由前端在打开弹窗时生成并跨重试复用，服务端据此去重，避免超时重试重复发钱。
    */
   grant: (data: { userId: number; amount: number; reason: string; requestNo?: string }) =>
-    post<{ userId: number; amount: number; balance: number; txId: number; createTime: string }>(
+    post<{ userId: number; nickname: string; amount: number; balance: number; txId: number; createTime: string }>(
       '/admin/love/grant', data),
   /** 兑换单列表（后端已排好序：待打款最前，同状态按提交时间倒序，前端别再排一遍） */
   exchanges: (params: Record<string, unknown>) =>
     get<PageResult<LoveExchangeItem>>('/admin/love/exchanges', params),
+  /**
+   * 兑换单打款详情：返回**完整**收款账号
+   *
+   * 列表里的账号是脱敏的，打款时必须拿全量照着转账，所以单独一个接口。
+   * 服务端限定 fund:love:exchange + 超管，并写一条「查看收款账户」操作日志。
+   */
+  exchangeDetail: (exchangeNo: string) =>
+    get<LoveExchangeItem>('/admin/love/exchanges/detail', { exchangeNo }),
+  /**
+   * 补录收款账户（存量单专用）
+   *
+   * 2026-11-13 之前提交的兑换单没有收款账户，只能由超管按用户提供的信息补录后才能打款。
+   * 只有待打款的单允许补录。
+   */
+  backfillPayee: (data: { exchangeNo: string; payeeType: 'wechat' | 'bank'; payeeName: string; payeeAccount: string; payeePhone?: string }) =>
+    post<LoveExchangeItem>('/admin/love/exchanges/payee', data),
   /**
    * 处理兑换单（权限 fund:love:exchange，与 view 分开）。
    * action: paid=已打款（channelNo 选填）/ reject=拒绝（remark 必填，原样给 C 端看）。
@@ -120,7 +166,7 @@ export const loveApi = {
    * requestNo 同爱心值发放，用于网络重试幂等。
    */
   grantDuration: (data: { userId: number; hours: number; reason: string; requestNo?: string }) =>
-    post<DurationItem & { balance: number }>('/admin/duration/grant', data),
+    post<DurationItem & { balance: number; nickname: string }>('/admin/duration/grant', data),
 }
 
 /* ---------------- 爱心捐赠台账（F 批次） ---------------- */

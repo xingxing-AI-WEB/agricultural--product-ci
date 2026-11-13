@@ -26,6 +26,30 @@ function scopedOrder(ctx, orderNo) {
   return o;
 }
 
+/** 买家昵称：订单表只存 userId，昵称在 users 表里 */
+function nicknameOf(d, userId) {
+  const u = (d.users || []).filter(function (x) { return Number(x.userId) === Number(userId); })[0];
+  return u ? String(u.nickname || '') : '';
+}
+
+/**
+ * 订单关键词检索：订单号 / 买家姓名 / 买家昵称 / 用户 ID / 手机号（支持只输后四位）
+ *
+ * 为什么不能只按订单号搜：客服接到的诉求几乎都是「张三说没收到货」「尾号 8899 的要退款」
+ * 「这个用户 ID 下的单退一下」，手上根本没有订单号。原实现只匹配 orderNo，
+ * 运营必须先绕到别的模块把单号翻出来才查得到 —— 一个「有入口但没有前提条件」的空功能。
+ *
+ * 手机号只参与服务端匹配，回包里的买家信息仍然是脱敏的（adminOrderRow），
+ * 因此放开模糊匹配不会多泄露一位号码；真要打电话走 order/contact 受控接口。
+ */
+function matchKeyword(d, o, kw) {
+  if (String(o.orderNo || '').indexOf(kw) > -1) return true;
+  if (String(o.receiverName || '').indexOf(kw) > -1) return true;
+  if (String(o.receiverPhone || '').indexOf(kw) > -1) return true;
+  if (String(o.userId || '').indexOf(kw) > -1) return true;
+  return nicknameOf(d, o.userId).indexOf(kw) > -1;
+}
+
 module.exports = {
   'GET /api/admin/order/list': {
     auth: 'admin',
@@ -47,6 +71,9 @@ module.exports = {
       if (orderNo) list = list.filter(function (o) { return String(o.orderNo).indexOf(orderNo) > -1; });
       const buyer = str(ctx.q.buyer).trim();
       if (buyer) list = list.filter(function (o) { return String(o.receiverName).indexOf(buyer) > -1; });
+      // keyword 是统一检索口（订单号 / 姓名 / 昵称 / 用户 ID / 手机号后四位）；orderNo 保留兼容老调用
+      const keyword = str(ctx.q.keyword).trim();
+      if (keyword) list = list.filter(function (o) { return matchKeyword(ctx.d, o, keyword); });
       list.sort(function (a, b) { return b.createTime - a.createTime; });
       const page = rules.paginate(list, ctx.q.pageNum, num(ctx.q.pageSize, adminRules.BIZ.PAGE_SIZE));
       page.list = page.list.map(function (o) {
@@ -69,6 +96,32 @@ module.exports = {
         }, 0);
       }
       return view;
+    },
+  },
+
+  /**
+   * 查看完整收件信息（客服回电 / 核对地址用）
+   *
+   * 为什么单独一个接口：详情页的手机号与姓名在 adminRules.adminOrderDetail 里
+   * 是强制脱敏的（合规要求），但客服「用户说没收到货」时必须能打通电话。
+   * 数据本来就在订单里（发货清单早已下发完整 receiverPhone），
+   * 缺的是一个受控的查看入口 —— 所以这里用独立权限点 + 落操作日志。
+   */
+  'GET /api/admin/order/contact': {
+    auth: 'admin',
+    perm: 'order:contact:view',
+    handle: function (ctx) {
+      const o = scopedOrder(ctx, ctx.q.orderNo);
+      const out = {
+        orderNo: o.orderNo,
+        receiverName: o.receiverName || '',
+        receiverPhone: o.receiverPhone || '',
+        receiverAddress: o.receiverAddress || '',
+      };
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '订单管理', '查看完整收件信息',
+        o.orderNo, out.receiverName + ' / ' + out.receiverPhone, {}, {});
+      ctx.save();
+      return out;
     },
   },
 
@@ -142,6 +195,28 @@ module.exports = {
         );
       }
       o.remark = str(ctx.q.remark, o.remark || '');
+      ctx.save();
+      return adminRules.adminOrderDetail(o, ctx.d);
+    },
+  },
+
+  /**
+   * 退款失败重试（2026-11-13 资金对账审查 P0-1）。
+   * 渠道退款失败后此前只能线下人工处理；现在运营可直接把退款单
+   * 重新提交渠道（同一 outRefundNo，渠道侧幂等），stateHistory 保留重试轨迹。
+   */
+  'POST /api/admin/order/refund/retry': {
+    auth: 'admin',
+    perm: 'order:order:aftersale',
+    handle: async function (ctx) {
+      const o = scopedOrder(ctx, ctx.q.orderNo);
+      merchantOrders.assertWholeOrder(merchantScope.merchantOf(ctx.d, ctx.admin), o);
+      const before = { status: o.status, refundStatus: o.refund && o.refund.status };
+      const output = await payment.retryFailedRefund(ctx, ctx.admin, o);
+      adminRules.writeOperationLog(
+        ctx.d, ctx.admin, '订单管理', '退款失败重试', o.orderNo, o.orderNo,
+        before, { refundStatus: o.refund && o.refund.status, channelPending: !!output.channelPending }
+      );
       ctx.save();
       return adminRules.adminOrderDetail(o, ctx.d);
     },

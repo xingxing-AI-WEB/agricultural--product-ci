@@ -16,7 +16,7 @@ export interface MenuGroup {
  * 侧栏菜单（按权限过滤后渲染）
  *
  * 分组按「分账配置页原型」导航结构对齐：人和货 / 钱 / 内容与荣誉 / 支撑。
- * 「内容与荣誉」组：E 批次（曝光位、线索池）+ F 批次（拍摄任务）。
+ * 「内容与荣誉」组：短视频内容、助残项目、视频加热订单、拍摄任务与证书。
  * 原型中仍未实现的项（代发布 / 证书模板 / 捐赠管理）
  * 见 docs/specs/spec-content-honor-f-v1.md 排期——逐项随 F 批次补齐，不造空壳。
  *
@@ -32,6 +32,7 @@ export const MENU_GROUPS: MenuGroup[] = [
     items: [
       { title: '商品管理', path: '/goods', permission: PERM.GOODS_VIEW, icon: 'Goods' },
       { title: '农户管理', path: '/farmer', permission: PERM.FARMER_VIEW, icon: 'User' },
+      { title: '用户查询', path: '/users', permission: PERM.USER_VIEW, icon: 'Search' },
       { title: '店铺管理', path: '/stores', permission: PERM.SHOP_VIEW, icon: 'Shop' },
       { title: '履约点管理', path: '/pickup-points', permission: PERM.SHOP_VIEW, icon: 'Location' },
       { title: '运费模板', path: '/freight', permission: PERM.SHOP_VIEW, icon: 'Van' },

@@ -291,6 +291,17 @@ function adminTokenPayload(admin) {
   // 商家上下文随登录一起下发：前端要据此切换菜单、隐藏「农户管理 / 结算 / 系统」这些平台功能。
   // 前端隐藏只是体验，真正的数据边界在路由层按同一份 merchantScope 判断。
   const m = merchantScope.merchantOf(d, admin);
+  const permissions = rules.permissionsOf(d, admin);
+  /**
+   * 商家登录成功但一个商家权限码都没有：前端路由守卫会对每个商家页判 403，
+   * 用户看到的是「激活成功 → 一登录就 403」。这类数据缺失必须留痕，
+   * 否则只会在用户截图里出现，服务端日志一片安静。
+   */
+  if (m.isMerchant && permissions.indexOf('*') === -1 &&
+      permissions.indexOf('merchant:merchant:view') === -1) {
+    console.error('[auth] 商家账号 ' + admin.account + ' 缺少 merchant:merchant:view → 登录后全部商家页 403；'
+      + '请检查 roles / role_permissions 中 AU 角色是否存在、是否启用');
+  }
   return {
     token: signToken({ scope: 'admin', adminId: admin.adminId, roleKey: admin.roleKey }, ADMIN_TTL_MS),
     userInfo: {
@@ -302,7 +313,7 @@ function adminTokenPayload(admin) {
       merchant: merchantScope.briefOf(m),
     },
     roleCodes: admin.roleCodes || [],
-    permissions: rules.permissionsOf(d, admin),
+    permissions: permissions,
   };
 }
 

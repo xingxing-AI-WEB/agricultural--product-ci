@@ -301,7 +301,8 @@ async function submitApprovedRefund(ctx, order, row, input) {
       triggerEnd: opts.triggerEnd || 'SYSTEM',
       operatorId: Number(opts.operatorId || 0),
       channelRefundNo: 'MOCKREF' + row.id,
-      eventId: 'MOCK-REFUND-' + row.refundNo,
+      // 失败重试时必须换新 eventId，否则与首次提交的幂等键相同会被早退。
+      eventId: opts.retryEventId || ('MOCK-REFUND-' + row.refundNo),
       provider: 'mock',
     });
   }
@@ -633,7 +634,7 @@ async function completeRefund(ctx, order, input) {
     require('./adminRules').pushAdminMessage(
       ctx.d, 'fund', '爱心值已回收',
       '订单 ' + order.orderNo + ' 退款：收回 ' + revoke.count + ' 笔共 ' + revoke.amount + ' 爱心值',
-      '/love-records',
+      '/fund/love',
       'refund-love:' + order.orderNo
     );
   }
@@ -646,7 +647,7 @@ async function completeRefund(ctx, order, input) {
       ctx.d, 'fund', '【超管必读】退款回收导致爱心值透支',
       '订单 ' + order.orderNo + ' 退款回收后，用户 #' + revoke.overdraft.join('、#') +
         ' 爱心值余额为负，已禁止继续消费/兑换；请到「爱心值流水」登记追偿或人工调整。',
-      '/love-records',
+      '/fund/love',
       'refund-love-overdraft:' + order.orderNo,
       { targetRole: 'SUPER_ADMIN' }
     );
@@ -655,7 +656,7 @@ async function completeRefund(ctx, order, input) {
   if (rev.reversed) {
     require('./adminRules').pushAdminMessage(
       ctx.d, 'fund', '结算台账已回冲',
-      '订单 ' + order.orderNo + ' 退款：' + rev.reason, '/settlement-config',
+      '订单 ' + order.orderNo + ' 退款：' + rev.reason, '/fund/settlement-audit',
       'refund-settle:' + order.orderNo
     );
   }
@@ -802,6 +803,47 @@ async function approveAndProcessRefund(ctx, admin, order, options) {
   });
 }
 
+/**
+ * 退款失败重试（2026-11-13 资金对账审查 P0-1）：
+ * 渠道退款失败（REFUND_STATUS.FAILED）此前没有任何重试入口，退款单悬死。
+ * 重试把退款单重置为「审核通过」并重新提交渠道：
+ *   - outRefundNo 保持不变，微信渠道侧按退款单号幂等，不会重复退钱；
+ *   - mock 环境立即闭环，eventId 使用重试序号避免撞上首次提交的幂等键；
+ *   - stateHistory 追加「运营重试退款」，保留完整操作轨迹。
+ */
+async function retryFailedRefund(ctx, admin, order, options) {
+  const opts = options || {};
+  if (!order.refund) throw bizError(40904, '该订单没有退款单');
+  const row = findRefund(ctx.d, order.refund.refundNo);
+  if (!row) throw bizError(40401, '退款流水不存在');
+  if (Number(order.refund.status) !== REFUND_STATUS.FAILED) {
+    throw bizError(40904, '仅退款失败的订单可重试退款，请刷新');
+  }
+  const autoCancelled = Number(order.status) === orderState.STATUS.CLOSED && order.refund.auto;
+  if (!autoCancelled && Number(order.status) !== orderState.STATUS.AFTER_SALE) {
+    throw bizError(40904, '订单状态已变更，请刷新');
+  }
+  const attempts = (row.stateHistory || []).filter(function (s) {
+    return s && s.status === REFUND_STATE[REFUND_STATUS.FAILED];
+  }).length;
+  order.refund.status = REFUND_STATUS.APPROVED;
+  order.refund.failReason = '';
+  order.refund.auditorId = Number(admin.adminId || admin.id || 0);
+  order.refund.auditAt = textNow();
+  order.paymentStatus = PAYMENT_STATUS.REFUNDING;
+  pushRefundState(row, REFUND_STATUS.APPROVED, '运营重试退款（第 ' + (attempts + 1) + ' 次提交）');
+  require('./sweep').pushMessage(
+    ctx.d, order.userId, 'order', '退款重试已发起',
+    '订单 ' + order.orderNo + ' 的退款已重新提交，到账后我们会再次通知你。',
+    { noticeKey: 'refund-retry:' + order.refund.refundNo + ':' + (attempts + 1) }
+  );
+  return submitApprovedRefund(ctx, order, row, {
+    triggerEnd: opts.triggerEnd || 'OPS',
+    operatorId: Number(admin.adminId || admin.id || 0),
+    retryEventId: 'MOCK-REFUND-' + row.refundNo + '-R' + (attempts + 1),
+  });
+}
+
 function closePendingPayment(d, order) {
   return markPaymentClosed(d, order);
 }
@@ -931,6 +973,7 @@ module.exports = {
   completeRefund,
   rejectRefund,
   failRefund,
+  retryFailedRefund,
   approveAndProcessRefund,
   findPayment,
   findOrderPayment,
