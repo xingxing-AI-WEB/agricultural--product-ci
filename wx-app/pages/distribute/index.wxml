@@ -123,6 +123,10 @@
       </view>
 
       <!-- 商品区：双列卡片 / 单列列表，两种布局同一份数据 -->
+      <view wx:if="{{shelf.fallback}}" class="st-lite st-fallback">
+        完整货架加载失败，当前为精选商品
+        <text class="st-more" bindtap="onRetryShelf"> 重新加载</text>
+      </view>
       <view wx:if="{{shelf.failed && !shelf.list.length}}" class="st-lite">
         商品加载失败，请检查网络后重试
         <text class="st-more" bindtap="onRetryShelf"> 重新加载</text>
@@ -135,7 +139,7 @@
         <view wx:for="{{shelf.list}}" wx:key="goodsId" class="st-g" data-id="{{item.goodsId}}" bindtap="onGoodsTap">
           <view class="st-g-imgwrap">
             <image class="st-g-img" src="{{item.mainImage}}" mode="aspectFill" lazy-load />
-            <button class="st-g-poster" data-id="{{item.goodsId}}" catchtap="onPoster">分享</button>
+            <button class="st-g-poster" data-id="{{item.goodsId}}" catchtap="onPoster">生成海报</button>
           </view>
           <view class="st-g-n">{{item.name}}</view>
           <view class="st-g-f">{{item.farmerName}}</view>
@@ -156,14 +160,14 @@
               <text class="st-g-price">¥{{item.priceText}}</text>
               <text class="st-g-love {{item.love === null ? 'is-pending' : ''}}">{{item.loveLabel}}</text>
             </view>
-            <button class="st-g-poster2" data-id="{{item.goodsId}}" catchtap="onPoster">分享这件货</button>
+            <button class="st-g-poster2" data-id="{{item.goodsId}}" catchtap="onPoster">生成海报</button>
           </view>
         </view>
       </view>
 
       <view wx:if="{{shelf.loading}}" class="st-more">加载中…</view>
       <view wx:elif="{{shelf.loadingMore}}" class="st-more">加载中…</view>
-      <view wx:elif="{{shelf.list.length && !shelf.hasMore}}" class="st-more">— 到底了 —</view>
+      <view wx:elif="{{shelf.list.length && !shelf.hasMore}}" class="st-more">— 没有更多了 —</view>
     </view>
 
     <!-- 筛选抽屉：价格区间 + 分类，与工具条条件叠加生效 -->
@@ -281,7 +285,7 @@
           </view>
           <view class="st-inv-right">
             <view class="st-inv-love">+{{item.loveText}}</view>
-            <view class="st-inv-lb">{{item.orderCount}} 单贡献</view>
+            <view class="st-inv-lb">贡献 {{item.orderCount}} 单</view>
           </view>
         </view>
       </view>

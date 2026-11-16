@@ -59,6 +59,33 @@ async function ship(ctx, order, input) {
     name: shop ? shop.name || '' : '',
     address: shop ? [shop.province, shop.city, shop.district, shop.address].filter(Boolean).join(' ') : '',
   };
+
+  /*
+   * 方案 A（2026-11-16）：发货后把物流信息同步给微信「发货信息管理」。
+   * 成功/跳过/失败都记在 order.express.wechatUpload（express 是 JSON 列，无需加表字段），
+   * 失败不阻断发货 —— 微信接口不可用时商家仍然要能把货发出去。
+   */
+  try {
+    const wxLogistics = require('./wechatLogistics');
+    const wxUpload = await wxLogistics.runOnce(String(order.orderNo), function () {
+      return wxLogistics.uploadShippingInfo(ctx, order);
+    });
+    order.express.wechatUpload = Object.assign({
+      provider: 'wechat',
+      time: util.formatTime(now, 'YYYY-MM-DD HH:mm:ss'),
+    }, wxUpload);
+    if (wxUpload.status === 'failed') {
+      console.error('[shipping] 微信发货信息上传失败 ' + order.orderNo + '：' + wxUpload.reason);
+    }
+  } catch (e) {
+    order.express.wechatUpload = {
+      provider: 'wechat',
+      status: 'failed',
+      reason: e.message || '上传发货信息失败',
+      time: util.formatTime(now, 'YYYY-MM-DD HH:mm:ss'),
+    };
+    console.error('[shipping] 微信发货信息上传异常 ' + order.orderNo + '：' + (e && e.message));
+  }
   if (exp.verifyStatus === 'verified' || exp.verifyStatus === 'pending_pickup' ||
       exp.verifyStatus === 'provider_unavailable') {
     try {

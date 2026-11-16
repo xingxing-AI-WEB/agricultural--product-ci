@@ -18,6 +18,8 @@ export interface FarmerListItem {
   submitTime: string
   auditTime: string
   auditReason: string
+  /** 实际存在的材料类型（id_card_front / id_card_back / ...）；空数组=没有可查看材料 */
+  materialTypes?: string[]
 }
 
 export interface FarmerSummary {
@@ -79,8 +81,8 @@ export const farmerApi = {
   audit: (data: { farmerId: number; result: 1 | 2; reason: string }) =>
     post<{ farmerId: number; certStatus: number; merchantAccount: MerchantAccountView | null }>(
       '/admin/farmer/audit', data as unknown as Record<string, unknown>),
-  material: (farmerId: number, type: string) =>
-    get<{ type: string; name: string; url: string }>('/admin/farmer/material', { farmerId, type }),
+  material: (farmerId: number, type: string, silent = false) =>
+    get<{ type: string; name: string; url: string }>('/admin/farmer/material', { farmerId, type }, silent),
   /** 加工食品资质原图：点开时服务端落材料访问日志 */
   qualificationMaterial: (qualificationId: number) =>
     get<{ type: string; name: string; url: string }>('/admin/farmer/qualification/material', { qualificationId }),

@@ -7,14 +7,30 @@ const api = require('../../api/mp');
 const money = require('../../utils/money');
 const track = require('../../utils/track');
 
+/** 兼容旧链接传「肢体/听力/言语/视力」的短 key，统一成库里的规范值 */
+function canonicalDisability(value) {
+  const raw = String(value || '').trim();
+  return ({
+    '肢体': '肢体残疾',
+    '听力': '听力障碍',
+    '言语': '言语残疾',
+    '视力': '视力残疾',
+  })[raw] || raw;
+}
+
 Page({
   data: {
+    /*
+     * 筛选 key 必须与库里 disabilityType 的规范值一致（肢体残疾 / 听力障碍 / 言语残疾 / 视力残疾）。
+     * 之前写成「肢体/听力…」，而真实数据存的是全称，精确匹配全部落空 ——
+     * 选了「肢体残疾」看不到任何「肢体4级」的农户（2026-11-16 反馈）。
+     */
     filters: [
       { key: '', name: '全部' },
-      { key: '肢体', name: '肢体残疾' },
-      { key: '听力', name: '听力残疾' },
-      { key: '言语', name: '言语残疾' },
-      { key: '视力', name: '视力残疾' },
+      { key: '肢体残疾', name: '肢体残疾' },
+      { key: '听力障碍', name: '听力障碍' },
+      { key: '言语残疾', name: '言语残疾' },
+      { key: '视力残疾', name: '视力残疾' },
     ],
     filter: '',
     list: [],
@@ -26,7 +42,7 @@ Page({
   },
 
   onLoad: function (query) {
-    if (query && query.disabilityType) this.setData({ filter: query.disabilityType });
+    if (query && query.disabilityType) this.setData({ filter: canonicalDisability(query.disabilityType) });
     this.loadList(true);
     track.track('page_view', { pageName: 'farmer_list' }, 'farmer-list');
   },
@@ -52,7 +68,7 @@ Page({
         const list = page.list.map(function (f) {
           // 元 + 千分位（与 farmer-story 口径一致）。原 fen2wan 落到单个农户
           // 头上就是「¥0万」—— 低于 1 万的增收一分都显不出来，最伤信任。
-          return Object.assign({}, f, { incomeText: money.groupInt(money.fen2yuan(f.incomeTotal, 0)) });
+          return Object.assign({}, f, { incomeText: money.fen2compact(f.incomeTotal) });
         });
         self.setData({
           list: reset ? list : self.data.list.concat(list),

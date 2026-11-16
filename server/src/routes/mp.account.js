@@ -221,7 +221,19 @@ module.exports = {
       let list = mine.slice().sort(function (a, b) { return Number(b.msgId) - Number(a.msgId); });
       if (ctx.q.type) list = list.filter(function (m) { return m.type === ctx.q.type; });
       const unread = mine.filter(function (m) { return !m.read; }).length;
-      return { list: list, unread: unread, scope: scope };
+      // 消息中心分页：默认每页 20，最新在前；以前一次返回全量，消息多了会越来越慢
+      const pageNum = Math.max(1, Number(ctx.q.pageNum) || 1);
+      const pageSize = Math.min(50, Math.max(1, Number(ctx.q.pageSize) || 20));
+      const start = (pageNum - 1) * pageSize;
+      return {
+        list: list.slice(start, start + pageSize),
+        total: list.length,
+        pageNum: pageNum,
+        pageSize: pageSize,
+        hasMore: start + pageSize < list.length,
+        unread: unread,
+        scope: scope,
+      };
     },
   },
 
@@ -244,6 +256,40 @@ module.exports = {
       });
       ctx.save();
       return { ok: true };
+    },
+  },
+
+  /**
+   * 删除消息：单条（msgId）或清空当前端/分类（all + scope/type）。
+   *
+   * 只能删自己的消息；商家消息与买家消息按 scope 隔离，清空买家不会动商家未读。
+   */
+  'POST /api/mp/message/delete': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const notify = require('../notify');
+      const scope = ctx.q.scope === 'merchant' ? 'merchant' : 'user';
+      const type = String(ctx.q.type || '').trim();
+      const msgId = String(ctx.q.msgId || '').trim();
+      const all = ctx.q.all === true || ctx.q.all === 'true' || ctx.q.all === 1 || ctx.q.all === '1';
+      if (!msgId && !all) throw require('../http').bizError(40002, '请指定要删除的消息');
+      if (!Array.isArray(ctx.d.messages)) return { ok: true, deleted: 0 };
+      let deleted = 0;
+      // 倒序 splice：删除后索引不漂移，代理数组会把被删主键标记为 deleted
+      for (let i = ctx.d.messages.length - 1; i >= 0; i--) {
+        const m = ctx.d.messages[i];
+        if (!m || m.userId !== ctx.user.userId) continue;
+        if (msgId) {
+          if (String(m.msgId) !== msgId) continue;
+        } else {
+          if (notify.scopeOf(m) !== scope) continue;
+          if (type && m.type !== type) continue;
+        }
+        ctx.d.messages.splice(i, 1);
+        deleted += 1;
+      }
+      if (deleted) ctx.save();
+      return { ok: true, deleted: deleted };
     },
   },
 };

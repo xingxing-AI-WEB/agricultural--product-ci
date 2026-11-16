@@ -409,6 +409,17 @@ function waitHealthy(timeoutMs) {
     assert.ok(accepted.expressTraces && accepted.expressTraces.length >= 1, '发货应写物流轨迹');
     ok('商家发货 → 待收货（中通快递 ZT7531289900567）');
 
+    // 方案 A：发货后尝试同步微信发货信息；模拟支付单应 skipped 且不阻断发货
+    const wxUpload = await store.runInScope(function (d) {
+      const row = d.orders.filter(function (x) { return x.orderNo === order.orderNo; })[0];
+      return row && row.express && row.express.wechatUpload;
+    });
+    assert.ok(wxUpload && wxUpload.status === 'skipped', '模拟支付订单应跳过微信发货同步');
+    const retryWx = await call('POST', '/api/admin/fulfill/wechat-shipping/retry',
+      { orderNo: order.orderNo }, merchantToken);
+    assert.strictEqual(retryWx.upload.status, 'skipped', '重试接口对模拟支付单仍应 skipped');
+    ok('微信发货同步：模拟支付订单 skipped，重试接口可用且不阻断发货');
+
     const reaccept = await api('POST', '/api/admin/fulfill/accept', {
       orderNo: order.orderNo, expressCompany: '中通快递', expressNo: 'ZT-X2',
     }, merchantToken);
@@ -630,6 +641,15 @@ function waitHealthy(timeoutMs) {
     assert.strictEqual(farmerJson.indexOf('idCardNo'), -1, 'C 端农户列表不得含证件号');
     assert.strictEqual(farmerJson.indexOf('18899'), -1, 'C 端农户列表不得含手机号');
     ok('助残专区列表 ' + farmerList.total + ' 户（脱敏：无证件号 / 无手机号）');
+
+    // 残疾筛选：全称/简称都要命中同一批，且不因等级不同而漏掉（肢体4级也应显示）
+    const disShort = await call('GET', '/api/mp/farmer/list?disabilityType=肢体&pageNum=1&pageSize=50');
+    const disFull = await call('GET', '/api/mp/farmer/list?disabilityType=肢体残疾&pageNum=1&pageSize=50');
+    assert.ok(disFull.total > 0, '选「肢体残疾」应能看到肢体类农户');
+    assert.strictEqual(disShort.total, disFull.total, '简称/全称筛选结果必须一致');
+    assert.ok(disFull.list.every(function (f) { return String(f.disabilityType).indexOf('肢体') > -1; }),
+      '筛选结果必须都属于肢体类');
+    ok('残疾筛选：简称/全称一致，命中 ' + disFull.total + ' 户肢体类农户（含各等级）');
 
     const farmerDetail = await call('GET', '/api/mp/farmer/detail?farmerId=1');
     assert.ok(farmerDetail.story && farmerDetail.authNote, '农户故事应含授权说明');

@@ -20,7 +20,12 @@
   </view>
 
   <view wx:else class="mg-body">
-    <view wx:if="{{!list.length && !loading}}" class="mg-empty">
+    <view wx:if="{{!list.length && !loading && stockFilter === 'alert'}}" class="mg-empty">
+      <view class="mg-empty-t">没有库存紧张的商品</view>
+      <view class="mg-empty-d">当前在售商品库存都高于 5 件，可以放心卖。</view>
+      <view class="mg-empty-btn" bindtap="onClearStock">查看全部商品</view>
+    </view>
+    <view wx:elif="{{!list.length && !loading}}" class="mg-empty">
       <view class="mg-empty-t">还没有商品</view>
       <view class="mg-empty-d">拍一张清楚的照片，写上价格和库存，就能开始卖。</view>
       <view class="mg-empty-btn" bindtap="onAdd">上架第一个商品</view>

@@ -220,6 +220,11 @@ function applyTrackingPayload(d, payload) {
  */
 async function verifyShipment(company, no, options) {
   const checked = validateFormat(company, no);
+  /*
+   * 快递100 暂不接入（2026-11-16 客户确认先保证发货通畅）：
+   * 默认只做格式校验，不发任何外部请求；以后接入时显式设置
+   * XZ_LOGISTICS_VERIFY_MODE=query 并配好 KD100_CUSTOMER/KD100_KEY 即可。
+   */
   const mode = String(process.env.XZ_LOGISTICS_VERIFY_MODE || 'format').toLowerCase();
   const provider = String(process.env.XZ_LOGISTICS_PROVIDER || 'kuaidi100').toLowerCase();
   const required = process.env.XZ_LOGISTICS_PROVIDER_REQUIRED === 'true';

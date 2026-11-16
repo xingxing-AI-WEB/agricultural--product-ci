@@ -487,6 +487,8 @@ function adminOrderDetail(o, d) {
     shipTime: o.shipTime ? util.formatTime(o.shipTime, 'YYYY-MM-DD HH:mm:ss') : '',
     expressCompany: isDelivery ? ((o.express && o.express.company) || '') : '',
     expressNo: isDelivery ? ((o.express && o.express.no) || '') : '',
+    // 微信「发货信息管理」同步结果：运营可据此判断是否需要重试
+    wechatShippingUpload: isDelivery && o.express ? (o.express.wechatUpload || null) : null,
     urgeCount: o.urgeCount || 0,
     urgeTimes: o.urgeTimes || [],
     refundReason: (o.refund && o.refund.reason) || '',

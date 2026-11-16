@@ -99,14 +99,26 @@ async function openMaterials(row: FarmerListItem): Promise<void> {
   materialsVisible.value = true
   materialsLoading.value = true
   try {
-    // 材料类型必须与 server/src/rules.js 的 key 完全一致，否则后端按类型精确报缺
-    const types: Array<{ key: string; name: string }> =
-      (row as FarmerListItem & { materialTypes?: Array<{ key: string; name: string }> }).materialTypes ||
-      FARMER_MATERIAL_TYPES
+    /*
+     * 材料类型必须与 server/src/rules.js 的 key 完全一致，否则后端按类型精确报缺。
+     * 列表接口现在会下发实际存在的类型：
+     *   - undefined（老接口）→ 退回全部类型；
+     *   - 空数组 → 没有材料，不发起请求；
+     *   - 有值 → 只拉这些类型。
+     * 逐类请求用 silent 模式：缺图/合规删除是预期状态，由行内占位提示，
+     * 不再每个类型弹一次全局错误 toast。
+     */
+    const nameOf: Record<string, string> = Object.fromEntries(
+      FARMER_MATERIAL_TYPES.map((t) => [t.key, t.name]),
+    )
+    const rawTypes = row.materialTypes
+    const types: Array<{ key: string; name: string }> = Array.isArray(rawTypes)
+      ? rawTypes.map((key) => ({ key, name: nameOf[key] || key }))
+      : FARMER_MATERIAL_TYPES
     const results = await Promise.all(
       types.map(async (t) => {
         try {
-          const r = await farmerApi.material(row.id, t.key)
+          const r = await farmerApi.material(row.id, t.key, true)
           return {
             type: t.key,
             typeText: t.name,
@@ -117,7 +129,13 @@ async function openMaterials(row: FarmerListItem): Promise<void> {
               : '',
           } as MaterialRow
         } catch {
-          return { type: t.key, typeText: t.name, url: '', timeText: '', note: '未上传该类型材料' } as MaterialRow
+          return {
+            type: t.key,
+            typeText: t.name,
+            url: '',
+            timeText: '',
+            note: '未上传或已按合规要求删除',
+          } as MaterialRow
         }
       })
     )

@@ -5,7 +5,9 @@
  * 冒充成货架商品，用户误以为全平台只有 4 件，点农户小店又全空。
  * 现在口径：
  *   - 接口成功但为空 → 如实显示空态，不拿 4 个精选顶替；
- *   - 首屏请求失败 → 显示失败态并允许重试（inited 保持 false）；
+ *   - 首屏请求失败且有 /me 精选 → 展示精选并明确标注 fallback（不能只剩空白），
+ *     页面同时提供重新加载入口；
+ *   - 首屏失败且没有精选 → 显示失败态并允许重试；
  *   - 已有列表后追加失败 → 保留已有列表，不打断浏览。
  */
 
@@ -94,8 +96,9 @@ function loadDistributePage(apiStub) {
   assert.strictEqual(emptyPage.data.shelf.list.length, 0, '接口为空时不能拿精选商品冒充货架');
   assert.strictEqual(emptyPage.data.shelf.total, 0, '数量必须是接口返回的真实数量');
   assert.strictEqual(emptyPage.data.shelf.failed, false, '接口成功（只是为空）不应显示加载失败');
+  assert.strictEqual(emptyPage.data.shelf.fallback, false, '接口成功时不能标记为精选兜底');
 
-  // 2) 首屏请求失败：显示失败态，且 inited 保持 false 以便自动重试
+  // 2) 首屏请求失败且有精选：展示精选并明确标记 fallback，页面提示可重新加载
   const failedPage = loadDistributePage({
     getShareGoods: function () {
       return Promise.reject(new Error('network'));
@@ -103,9 +106,10 @@ function loadDistributePage(apiStub) {
   });
   failedPage.data.shareGoods = fallbackGoods;
   await failedPage.loadShelf(true);
-  assert.strictEqual(failedPage.data.shelf.list.length, 0, '首屏失败不能拿精选商品冒充货架');
-  assert.strictEqual(failedPage.data.shelf.failed, true, '首屏失败应显示可重试的失败态');
-  assert.strictEqual(failedPage.data.shelf.inited, false, '首屏失败不应冻结 inited，否则不会再重试');
+  assert.strictEqual(failedPage.data.shelf.list.length, 1, '首屏失败时应展示精选商品，不能空白');
+  assert.strictEqual(failedPage.data.shelf.fallback, true, '精选兜底必须标记 fallback，页面要明确提示');
+  assert.strictEqual(failedPage.data.shelf.failed, false, '有精选兜底时不显示整页失败态');
+  assert.strictEqual(failedPage.data.shelf.inited, true, '有兜底内容时标记已初始化');
 
   // 3) 已有列表后追加失败：保留已有列表，不打断浏览
   const morePage = loadDistributePage({

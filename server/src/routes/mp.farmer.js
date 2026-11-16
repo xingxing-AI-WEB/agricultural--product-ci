@@ -17,6 +17,15 @@ const { bizError } = require('../http');
 
 const enrollAttempts = new Map();
 
+/**
+ * 残疾类型归一：库里同时存在「肢体」与「肢体残疾」、「听力」与「听力障碍」两种历史写法。
+ * 筛选按类型（不按等级）匹配，所以去掉「残疾/障碍」后缀再比；
+ * 这样选「肢体残疾」能看到「肢体4级」等所有等级。
+ */
+function disabilityKey(value) {
+  return String(value || '').replace(/残疾|障碍/g, '').trim();
+}
+
 function checkEnrollRate(userId) {
   const key = String(userId || 0);
   const now = Date.now();
@@ -43,7 +52,8 @@ module.exports = {
     handle: function (ctx) {
       let list = ctx.d.farmers.filter(function (f) { return f.certStatus === 1; });
       if (ctx.q.disabilityType) {
-        list = list.filter(function (f) { return f.disabilityType === ctx.q.disabilityType; });
+        const want = disabilityKey(ctx.q.disabilityType);
+        list = list.filter(function (f) { return disabilityKey(f.disabilityType) === want; });
       }
       const mapped = list.map(rules.farmerBrief);
       return rules.paginate(mapped, ctx.q.pageNum, ctx.q.pageSize || 20);

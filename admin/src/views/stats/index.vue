@@ -203,6 +203,17 @@ function onPieClick(params: { name?: string }): void {
   if (params.name) drill('category', params.name)
 }
 
+/** 订单状态分布 → 订单列表对应状态 tab */
+function onStateClick(params: { name?: string }): void {
+  const row = orderState.value.filter((s) => s.name === params.name)[0]
+  if (!row) return
+  if (!user.hasPerm(PERM.ORDER_VIEW)) {
+    ElMessage.warning('当前账号无订单查看权限')
+    return
+  }
+  router.push({ path: '/order', query: { status: String(row.status) } })
+}
+
 function onFarmerClick(params: { name?: string }): void {
   if (params.name) drill('village', params.name)
 }
@@ -227,7 +238,7 @@ onMounted(load)
           @update:model-value="load"
         />
         <div class="spacer" />
-        <span class="text-dim">点击图表数字可下钻到列表页（固定维度：分类 / 乡村）</span>
+        <span class="text-dim">点击图表数字可下钻到列表页（订单状态 / 分类 / 乡村）</span>
       </div>
     </PanelCard>
 
@@ -275,7 +286,12 @@ onMounted(load)
       </PanelCard>
 
       <PanelCard title="订单状态分布" subtitle="当前在途">
-        <ChartBox :option="stateOption" height="280px" :empty="!orderState.length" />
+        <ChartBox
+          :option="stateOption"
+          height="280px"
+          :empty="!orderState.length"
+          @chart-click="onStateClick"
+        />
       </PanelCard>
 
       <PanelCard title="品类销售占比" subtitle="已完成订单累计 · 点击扇区可下钻">

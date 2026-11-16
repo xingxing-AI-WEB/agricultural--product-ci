@@ -88,6 +88,15 @@ function farmerRow(d, f) {
     submitTime: cert.submitTime ? require('../../util').formatTime(cert.submitTime, 'YYYY-MM-DD HH:mm:ss') : '',
     auditTime: cert.auditTime ? require('../../util').formatTime(cert.auditTime, 'YYYY-MM-DD HH:mm:ss') : '',
     auditReason: cert.auditReason || '',
+    /*
+     * 列表也要下发实际存在的材料类型：
+     * 之前列表页拿不到，就按「全部类型」逐个拉原图，没上传的类型各弹一次
+     * 「该类型认证材料未上传」—— 4 个错误 toast 叠在材料弹窗上。
+     * 现在只请求真正存在的类型；已删除/未上传的类型由弹窗自己显示占位。
+     */
+    materialTypes: Array.from(new Set((cert.materials || []).map(function (m) {
+      return String(m.type || '') === 'id_card' ? 'id_card_front' : String(m.type || '');
+    }).filter(Boolean))),
   };
 }
 

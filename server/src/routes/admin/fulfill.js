@@ -124,6 +124,39 @@ module.exports = {
   },
 
   /**
+   * 重试微信「发货信息管理」同步。
+   *
+   * 发货时不阻断微信接口失败，但运营修好凭证/网络后需要能把漏掉的单补上；
+   * 已同步成功的订单直接幂等返回，不重复调微信。
+   */
+  'POST /api/admin/fulfill/wechat-shipping/retry': {
+    auth: 'admin',
+    perm: 'order:fulfill:accept',
+    handle: async function (ctx) {
+      const o = rules.findOrder(str(ctx.q.orderNo));
+      if (!o) throw bizError(40005, '订单不存在');
+      const m = merchantScope.merchantOf(ctx.d, ctx.admin);
+      if (m.kind !== 'platform' && !merchantScope.ownsOrder(m, o)) throw bizError(40005, '订单不存在');
+      if (!o.express || !o.express.no) throw bizError(40002, '订单还没有物流信息，请先发货');
+      if (o.express.wechatUpload && o.express.wechatUpload.status === 'uploaded') {
+        return { orderNo: o.orderNo, upload: o.express.wechatUpload, idempotent: true };
+      }
+      const wxLogistics = require('../../wechatLogistics');
+      const out = await wxLogistics.runOnce(String(o.orderNo), function () {
+        return wxLogistics.uploadShippingInfo(ctx, o);
+      });
+      o.express.wechatUpload = Object.assign({
+        provider: 'wechat',
+        time: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
+      }, out);
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '履约管理', '重试微信发货同步',
+        o.orderNo, o.express.company + ' ' + o.express.no, {}, { upload: out });
+      ctx.save();
+      return { orderNo: o.orderNo, upload: o.express.wechatUpload };
+    },
+  },
+
+  /**
    * 履约看板：待接单 / 待收货 / 今日完成
    * 只做轻量聚合，不新建统计表；数据量上来后再落汇总表。
    */

@@ -374,9 +374,12 @@ module.exports = {
       const status = merchantContext(ctx.d, ctx.user.userId);
       if (!status.canSwitch) return status;
       const m = currentMerchant(ctx.d, ctx.user.userId);
-      const ownGoods = (ctx.d.goods || []).filter(function (g) {
-        return Number(g.farmerId) === Number(m.farmer.farmerId);
-      });
+      /*
+       * 工作台与商品列表必须用同一个数据域判定（merchantScope）。
+       * 之前这里按 farmerId 过滤，而商品列表对门店商家按 shopId 过滤：
+       * 两者不一致时，工作台「库存要看看」有数字，点进去却可能一条都没有。
+       */
+      const ownGoods = merchantScope.filterGoods(m.actor, (ctx.d.goods || []).slice());
       const orders = merchantScope.filterOrders(m.actor, ctx.d.orders || []);
       const settlement = merchantSettlement.list(ctx.d, {
         shopId: m.shop ? m.shop.shopId : 0,
@@ -929,7 +932,8 @@ module.exports = {
           status: Number(o.status),
           statusText: rules.fulfillStatusText(o),
           payAmount: Number(items.reduce(function (s, it) { return s + it.price * it.qty; }, 0)),
-          canShip: items.length === (o.items || []).length && Number(o.status) === 1,
+          canShip: items.length === (o.items || []).length &&
+            Number(o.status) === 1 && Number(o.fulfillType) === 2,
           canAuditRefund: items.length === (o.items || []).length && Number(o.status) === 5,
           needsSplit: items.length !== (o.items || []).length,
           createTime: o.createTime,

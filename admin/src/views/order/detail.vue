@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { orderApi, type OrderDetail } from '@/api/order'
 import { ORDER_STATUS, PERM } from '@/config/constants'
 import { useUserStore } from '@/store/user'
@@ -44,6 +45,27 @@ function statusMeta(status: number) {
 
 const traces = computed(() => detail.value?.expressTraces ?? [])
 const mockPayment = computed(() => detail.value?.paymentMode === 'mock')
+
+/* 微信「发货信息管理」同步状态：发货时失败/跳过，可在这里补同步 */
+const wechatUpload = computed(() => detail.value?.wechatShippingUpload ?? null)
+const wechatRetrying = ref(false)
+
+function wechatUploadText(status?: string): string {
+  return status === 'uploaded' ? '已同步' : status === 'failed' ? '同步失败' : status === 'skipped' ? '已跳过' : '未同步'
+}
+
+async function onRetryWechatShipping(): Promise<void> {
+  if (wechatRetrying.value) return
+  wechatRetrying.value = true
+  try {
+    const res = await orderApi.retryWechatShipping(orderNo.value)
+    detail.value = await orderApi.detail(orderNo.value)
+    if (res.upload.status === 'uploaded') ElMessage.success('微信发货信息已同步')
+    else ElMessage.warning('仍未同步：' + (res.upload.reason || res.upload.status))
+  } finally {
+    wechatRetrying.value = false
+  }
+}
 
 async function load(): Promise<void> {
   loading.value = true
@@ -159,6 +181,27 @@ onMounted(load)
           </el-descriptions-item>
           <el-descriptions-item v-if="detail?.expressCompany" label="快递单">
             {{ detail?.expressCompany }} {{ detail?.expressNo || '' }}
+          </el-descriptions-item>
+          <el-descriptions-item v-if="detail?.expressCompany" label="微信物流同步">
+            <el-tag
+              size="small"
+              :type="wechatUpload?.status === 'uploaded' ? 'success' : wechatUpload?.status === 'failed' ? 'danger' : 'info'"
+            >
+              {{ wechatUploadText(wechatUpload?.status) }}
+            </el-tag>
+            <span v-if="wechatUpload?.reason" class="text-dim ml8">{{ wechatUpload.reason }}</span>
+            <el-button
+              v-if="wechatUpload?.status !== 'uploaded'"
+              v-perm="PERM.FULFILL_ACCEPT"
+              link
+              type="primary"
+              size="small"
+              class="ml8"
+              :loading="wechatRetrying"
+              @click="onRetryWechatShipping"
+            >
+              重试
+            </el-button>
           </el-descriptions-item>
         </el-descriptions>
 

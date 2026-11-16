@@ -614,11 +614,34 @@ function safeShareGoodsView(d, self, g, soldMap) {
   }
 }
 
+/** 回馈估算异常日志限流：一页 20 件，不能每件都刷一条 error */
+let estimateWarnedAt = 0;
+
 /** 选品卡片视图：精选与货架共用同一套字段，避免两处各长一样 */
 function shareGoodsView(d, self, g, soldMap) {
-  const est = estimateShareLove(d, self, g);
-  const map = soldMap || require('./rules').monthSoldMap(d);
-  const soldCount = Number(map[String(g.goodsId)] || 0);
+  /*
+   * 回馈估算依赖结算配置。生产上一条异常配置可能让单件商品估算抛错；
+   * 之前 safeShareGoodsView 会把整件商品跳过，结果「去分享」全部为空。
+   * 这里降级为「配置后可见」，商品本身仍然要展示出来。
+   */
+  let est;
+  try {
+    est = estimateShareLove(d, self, g);
+  } catch (e) {
+    if (Date.now() - estimateWarnedAt > 60000) {
+      estimateWarnedAt = Date.now();
+      console.error('[distribute] 回馈估算失败，按“配置后可见”展示 goodsId=' +
+        (g && g.goodsId) + '：' + (e && e.message));
+    }
+    est = { priceFen: sharePriceFenOf(g), love: null, poolBp: 0 };
+  }
+  let soldCount = 0;
+  try {
+    const map = soldMap || require('./rules').monthSoldMap(d);
+    soldCount = Number(map[String(g.goodsId)] || 0);
+  } catch (e) {
+    soldCount = 0;
+  }
   return {
     goodsId: g.goodsId,
     name: g.name,

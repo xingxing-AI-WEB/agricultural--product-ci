@@ -34,6 +34,12 @@ Page({
     unread: 0,
     loading: true,
     failed: false,
+    /* 分页：每页 20 条，最新在前；以前一次返回全量，消息多了会越来越慢 */
+    pageNum: 1,
+    pageSize: 20,
+    hasMore: true,
+    listLoading: false,
+    total: 0,
   },
 
   onLoad: function (query) {
@@ -45,7 +51,7 @@ Page({
       pageTitle: scope === 'merchant' ? '商家消息' : '消息中心',
       type: q.type || '',
     });
-    this.loadList().then(function (ok) {
+    this.loadList(true).then(function (ok) {
       // 打开消息中心即视为「已看过」：先把当前端全部标为已读，入口红点才会在返回时消失。
       // 只在列表加载成功后才清，弱网/接口失败时保留未读，下次进来还能看到。
       if (ok) self.markScopeRead();
@@ -82,30 +88,57 @@ Page({
     track.flushOnUnload();
   },
 
-  loadList: function () {
+  loadList: function (reset) {
     const self = this;
-    this.setData({ loading: true, failed: false });
+    if (this.data.listLoading) return Promise.resolve(false);
+    const pageNum = reset ? 1 : this.data.pageNum + 1;
+    this.setData(reset
+      ? { loading: true, failed: false }
+      : { listLoading: true });
     return api
-      .getMessageList({ type: this.data.type, scope: this.data.scope })
+      .getMessageList({
+        type: this.data.type,
+        scope: this.data.scope,
+        pageNum: pageNum,
+        pageSize: this.data.pageSize,
+      })
       .then(function (data) {
-        const list = (data.list || []).map(function (m) {
+        const rows = (data.list || []).map(function (m) {
           const meta = TYPE_META[m.type] || TYPE_META.order;
           return Object.assign({}, m, { meta: meta, typeName: meta.name });
         });
-        self.setData({ list: list, unread: data.unread || 0, loading: false, failed: false });
+        self.setData({
+          list: reset ? rows : self.data.list.concat(rows),
+          unread: data.unread || 0,
+          total: Number(data.total || 0),
+          pageNum: Number(data.pageNum || pageNum),
+          hasMore: !!data.hasMore,
+          loading: false,
+          listLoading: false,
+          failed: false,
+        });
         return true;
       })
       .catch(function () {
-        self.setData({ loading: false, failed: true });
+        self.setData({
+          loading: false,
+          listLoading: false,
+          failed: reset && !self.data.list.length,
+        });
         return false;
       });
+  },
+
+  onReachBottom: function () {
+    if (!this.data.hasMore || this.data.loading || this.data.listLoading) return;
+    this.loadList(false);
   },
 
   onTabTap: function (e) {
     const key = e.currentTarget.dataset.key;
     if (key === this.data.type) return;
-    this.setData({ type: key, list: [] });
-    this.loadList();
+    this.setData({ type: key, list: [], pageNum: 1, hasMore: true, total: 0 });
+    this.loadList(true);
   },
 
   /** 从消息正文里抽订单号：历史消息没有结构化 orderNo，正文都带「订单 2026...」 */
@@ -172,6 +205,8 @@ Page({
   },
 
   onItemTap: function (e) {
+    // 长按删除后紧跟的 tap 不再跳转
+    if (this._skipTapAt && Date.now() - this._skipTapAt < 800) return;
     const id = e.currentTarget.dataset.id;
     const self = this;
     const current = this.data.list.filter(function (m) {
@@ -217,7 +252,62 @@ Page({
     });
   },
 
+  /** 长按单条消息 → 删除 */
+  onItemLongPress: function (e) {
+    const id = e.currentTarget.dataset.id;
+    const self = this;
+    this._skipTapAt = Date.now();
+    wx.showModal({
+      title: '删除消息',
+      content: '删除这条消息？删除后不可恢复。',
+      confirmText: '删除',
+      confirmColor: '#C44B3B',
+      success: function (res) {
+        if (!res.confirm) return;
+        api.deleteMessage({ msgId: id }).then(function () {
+          wx.showToast({ title: '已删除', icon: 'none' });
+          self.loadList(true);
+          const app = getApp();
+          if (app.refreshUnread) {
+            app.refreshUnread().then(function (n) { userStore.setUnread(n || 0); });
+          }
+        }).catch(function () {});
+      },
+    });
+  },
+
+  /** 清空当前分类（全部/订单/资金/认证/商品）当前端的消息 */
+  onClearMessages: function () {
+    if (!this.data.list.length) {
+      wx.showToast({ title: '当前没有可删除的消息', icon: 'none' });
+      return;
+    }
+    const self = this;
+    const typeName = this.data.type
+      ? ({ order: '订单', fund: '资金', cert: '认证', goods: '商品' })[this.data.type] || this.data.type
+      : '全部';
+    wx.showModal({
+      title: '清空消息',
+      content: '清空「' + typeName + '」分类的全部消息？删除后不可恢复。',
+      confirmText: '清空',
+      confirmColor: '#C44B3B',
+      success: function (res) {
+        if (!res.confirm) return;
+        const payload = { scope: self.data.scope, all: true };
+        if (self.data.type) payload.type = self.data.type;
+        api.deleteMessage(payload).then(function (out) {
+          wx.showToast({ title: '已删除 ' + (out.deleted || 0) + ' 条', icon: 'none' });
+          self.loadList(true);
+          const app = getApp();
+          if (app.refreshUnread) {
+            app.refreshUnread().then(function (n) { userStore.setUnread(n || 0); });
+          }
+        }).catch(function () {});
+      },
+    });
+  },
+
   onRetry: function () {
-    this.loadList();
+    this.loadList(true);
   },
 });

@@ -114,7 +114,15 @@ Page({
   },
 
   onLowStock: function () {
-    wx.navigateTo({ url: '/pages/merchant/goods-list/index?stock=alert' });
+    /*
+     * 只有确实存在库存紧张商品时才带 stock=alert。
+     * 库存充足（count=0）时如果还带筛选，商品列表第一屏必然为空，
+     * 刷新也不会变，只有切 tab 才「正常」—— 2026-11-16 反馈的正是这个。
+     */
+    const count = Number((this.data.ctx && this.data.ctx.stockAlertCount) || 0);
+    wx.navigateTo({
+      url: '/pages/merchant/goods-list/index' + (count > 0 ? '?stock=alert' : ''),
+    });
   },
 
   onPendingShip: function () {

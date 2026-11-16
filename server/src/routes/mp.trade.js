@@ -188,6 +188,8 @@ module.exports = {
       const o = rules.findOrder(ctx.q.orderNo);
       if (!o || o.userId !== ctx.user.userId) throw bizError(40403, '订单不存在');
       const out = rules.orderDetail(o, ctx.d);
+      // 微信发货信息同步状态是服务端运维字段，只给运营端看，不对买家下发
+      if (out.express) delete out.express.wechatUpload;
       // P1-9（2026-11-04）：帮扶可感知 —— 农户收益去向（人人有）+
       // 推广员本单待解冻回馈（有佣金才给）。买家自己的单不产生爱心值，绝不虚报。
       out.impact = require('../orderImpact').of(ctx.d, o, ctx.user.userId);

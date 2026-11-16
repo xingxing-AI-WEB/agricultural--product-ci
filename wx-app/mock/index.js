@@ -687,7 +687,12 @@ const routes = {
   /* ---------------- 助残专区 ---------------- */
   'GET /api/mp/farmer/list': function (q) {
     let list = load().farmers.filter(function (f) { return f.certStatus === 1; });
-    if (q.disabilityType) list = list.filter(function (f) { return f.disabilityType === q.disabilityType; });
+    if (q.disabilityType) {
+      // 兼容「肢体 / 肢体残疾」「听力 / 听力障碍」两种历史写法，按类型匹配所有等级
+      const key = function (v) { return String(v || '').replace(/残疾|障碍/g, '').trim(); };
+      const want = key(q.disabilityType);
+      list = list.filter(function (f) { return key(f.disabilityType) === want; });
+    }
     const mapped = list.map(function (f) {
       return {
         farmerId: f.farmerId,

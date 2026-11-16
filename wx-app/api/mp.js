@@ -162,6 +162,10 @@ module.exports = {
   readMessage: function (data) {
     return http.post('/api/mp/message/read', data);
   },
+  /** 删除消息：{ msgId } 单条；{ scope, type, all: true } 清空当前端/分类 */
+  deleteMessage: function (data) {
+    return http.post('/api/mp/message/delete', data);
+  },
 
   /* ---------------- 农户侧（助残农户端） ---------------- */
   /** 农户工作台：认证状态 + 收益汇总 + 在售商品数 */

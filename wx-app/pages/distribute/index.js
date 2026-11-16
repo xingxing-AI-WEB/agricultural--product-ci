@@ -104,6 +104,7 @@ Page({
       loading: false,       // 首屏 / 筛选变更中的加载
       loadingMore: false,   // 触底追加载
       failed: false,        // 货架请求失败；不能伪装成“暂时没有商品”
+      fallback: false,      // 货架失败时回落到 /me 精选商品（页面会有明确提示，不冒充全量）
       farmers: [],
       categories: [],
     },
@@ -207,7 +208,7 @@ Page({
           return Object.assign({}, g, {
             loveLabel: g.love === null || g.love === undefined
               ? '配置后可见'
-              : '成交约 ' + money.groupInt(g.love) + ' 爱心值',
+              : '预计可得 ' + money.groupInt(g.love) + ' 爱心值',
           });
         });
         const updates = {
@@ -388,8 +389,8 @@ Page({
         let items = (r.list || []).map(function (g) {
           return Object.assign({}, g, {
             loveLabel: g.love === null || g.love === undefined
-              ? '比例待配置'
-              : '成交约 ' + money.groupInt(g.love) + ' 爱心值',
+              ? '配置后可见'
+              : '预计可得 ' + money.groupInt(g.love) + ' 爱心值',
           });
         });
         const total = Number(r.total || 0);
@@ -403,6 +404,7 @@ Page({
           'shelf.loading': false,
           'shelf.loadingMore': false,
           'shelf.failed': false,
+          'shelf.fallback': false,
           'shelf.pageNum': r.pageNum || pageNum,
           'shelf.total': total,
           'shelf.hasMore': total > items.length ? !!r.hasMore : false,
@@ -418,11 +420,35 @@ Page({
         const hasList = current.list.length > 0;
         // 追加失败不打断已有内容；首屏失败显示可重试的失败态。
         // 首屏失败时不要把 inited 置 true，否则 onShow / 下次进入都不会自动重试。
+        if (!hasList && (self.data.shareGoods || []).length) {
+          // 货架接口异常时仍要给用户能分享的商品：回落到 /me 的精选，
+          // 但必须明确标注「精选」，并在页面上提供重新加载入口，不能冒充全量货架。
+          const fallback = self.data.shareGoods.map(function (g) {
+            return Object.assign({}, g, {
+              loveLabel: g.love === null || g.love === undefined
+                ? '配置后可见'
+                : '预计可得 ' + money.groupInt(g.love) + ' 爱心值',
+            });
+          });
+          self.setData({
+            'shelf.inited': true,
+            'shelf.failed': false,
+            'shelf.fallback': true,
+            'shelf.list': fallback,
+            'shelf.total': fallback.length,
+            'shelf.hasMore': false,
+            'shelf.loading': false,
+            'shelf.loadingMore': false,
+          });
+          return null;
+        }
         self.setData({
           'shelf.inited': hasList ? true : false,
           'shelf.loading': false,
           'shelf.loadingMore': false,
           'shelf.failed': !hasList,
+          // 追加/筛选失败时保留原有列表；如果原来就是精选兜底，提示也不能消失
+          'shelf.fallback': hasList ? !!current.fallback : false,
         });
         return null;
       });

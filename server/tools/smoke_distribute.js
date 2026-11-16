@@ -580,6 +580,27 @@ async function adminLogin() {
       '筛选结果必须都属于该农户');
     ok('选品货架：全部 ' + shelfAll.total + ' 件 / 农户「' + firstFarmer.name + '」' +
       firstFarmer.goodsCount + ' 件，筛选可见');
+
+    // 结算配置异常时，回馈估算失败不能把商品从货架里删掉
+    const badConfigDb = {
+      goods: [{
+        goodsId: 999, name: '坏配置商品', status: 1, farmerId: 1, price: 1000, stock: 10,
+        mainImage: '', skus: [{ skuId: 99901, price: 1000, stock: 10 }],
+      }],
+      skus: [{ skuId: 99901, goodsId: 999, price: 1000, stock: 10 }],
+      farmers: [{ farmerId: 1, name: '测试农户' }],
+      categories: [],
+      orders: [],
+      settlementConfigs: [{ id: 1, level: 1, scopeId: '0', version: 1, config: null }],
+      distributors: [],
+      users: [],
+    };
+    const badOut = distribute.shareGoodsPage(badConfigDb, { userId: 9001, inviterUserId: 0 },
+      { pageNum: 1, pageSize: 20 });
+    assert.strictEqual(badOut.total, 1, '结算配置异常时商品仍应展示');
+    assert.strictEqual(badOut.list[0].love, null, '估算失败应按「配置后可见」降级');
+    assert.strictEqual(badOut.list[0].priceFen, 1000, '降级后价格仍应正确');
+    ok('回馈估算异常降级：商品不消失，爱心值显示为「配置后可见」');
     const sumA = await call('GET', '/api/admin/commission/summary', undefined, adminToken);
     assert.strictEqual(sumA.rateText, '20%', '运营台账比例也应来自配置层');
     assert.strictEqual(sumA.level, 1);

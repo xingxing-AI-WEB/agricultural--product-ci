@@ -11,8 +11,12 @@
       bindtap="onTabTap"
     >{{item.name}}</view>
   </view>
+  <view class="msg-scope-note">仅显示本人订单、资金、认证、商品通知；招商线索池已下线，不再混入消息中心。</view>
   <view class="msg-tools">
+    <view class="msg-hint">共 {{total}} 条 · 长按可删除</view>
+    <view class="msg-tools-sp"></view>
     <view class="msg-readall" bindtap="onReadAll">全部已读</view>
+    <view class="msg-clear" bindtap="onClearMessages">清空</view>
   </view>
 
   <view class="msg-body">
@@ -27,6 +31,7 @@
         class="msg-card {{item.read ? '' : 'unread'}}"
         data-id="{{item.msgId}}"
         bindtap="onItemTap"
+        bindlongpress="onItemLongPress"
       >
         <view class="msg-ic" style="background:{{item.meta.bg}}">
           <view class="ic ic-{{item.meta.icon}}-{{item.meta.color}} msg-icn"></view>
@@ -40,6 +45,8 @@
           <view class="msg-time">{{item.time}}</view>
         </view>
       </view>
+      <view wx:if="{{listLoading}}" class="msg-more">加载中…</view>
+      <view wx:elif="{{!hasMore}}" class="msg-more">— 没有更多了 —</view>
     </view>
 
     <empty

@@ -55,6 +55,8 @@ export interface OrderDetail {
   shipTime: string
   expressCompany: string
   expressNo: string
+  /** 微信「发货信息管理」同步结果（uploaded / failed / skipped） */
+  wechatShippingUpload?: { status: string; reason?: string; time?: string } | null
   urgeCount: number
   refundReason: string
   refundRemark: string
@@ -87,4 +89,8 @@ export const orderApi = {
   urge: (orderNo: string) => post<{ urgeCount: number; max: number }>('/admin/order/urge', { orderNo }),
   handleAfterSale: (data: { orderNo: string; result: 'agree' | 'reject'; remark: string }) =>
     post<unknown>('/admin/order/aftersale/handle', data),
+  /** 重试微信「发货信息管理」同步（发货时失败/跳过，修好配置后补同步） */
+  retryWechatShipping: (orderNo: string) =>
+    post<{ orderNo: string; upload: { status: string; reason?: string; time?: string } }>(
+      '/admin/fulfill/wechat-shipping/retry', { orderNo }),
 }

@@ -161,14 +161,32 @@ const poolState = computed(() => {
   return poolOverPromoter.value ? 'bad' : 'ok'
 })
 
-/** selfShare / referrer 联动：改任意一个，另一个自动补成 100 − 值 */
-function onSelfShareInput(): void {
-  if (form.selfSharePct === null || form.selfSharePct === ('' as unknown as number)) return
-  form.referrerPct = Math.round((100 - Number(form.selfSharePct)) * 100) / 100
+/**
+ * selfShare / referrer 联动：改任意一个，另一个自动补成 100 − 值。
+ *
+ * 必须在 change（输入完成/失焦）时联动，不能在 input 每敲一个字符就联动：
+ * 输入「80」时第一下是「8」，另一个会被补成 92；第二下 0 到达时模型还没更新，
+ * 最终就看到 80 / 92 —— 2026-11-16 反馈的正是这个现象。
+ */
+function pctValue(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const n = Number(value)
+  if (!Number.isFinite(n)) return null
+  return Math.round(Math.min(100, Math.max(0, n)) * 100) / 100
 }
-function onReferrerInput(): void {
-  if (form.referrerPct === null || form.referrerPct === ('' as unknown as number)) return
-  form.selfSharePct = Math.round((100 - Number(form.referrerPct)) * 100) / 100
+
+function onSelfShareChange(value: number | null | undefined): void {
+  const n = pctValue(value)
+  if (n === null) return
+  form.referrerPct = Math.round((100 - n) * 100) / 100
+  scheduleTrial()
+}
+
+function onReferrerChange(value: number | null | undefined): void {
+  const n = pctValue(value)
+  if (n === null) return
+  form.selfSharePct = Math.round((100 - n) * 100) / 100
+  scheduleTrial()
 }
 
 /* ---------------- 保存 ---------------- */
@@ -512,15 +530,15 @@ onMounted(() => {
 
         <!-- ④ 佣金池内部分配 -->
         <PanelCard title="④ 佣金池内部分配">
-          <p class="hint">仅决定佣金池在两个人之间怎么拆。两个输入框联动，合计必须 100%（后端 40068）。只做一层：直接邀请人拿推荐奖励，剩下归出单人（直接推广员）。</p>
+          <p class="hint">仅决定佣金池在两个人之间怎么拆。输入完成后另一个自动补齐，合计必须 100%（后端 40068）。只做一层：直接邀请人拿推荐奖励，剩下归出单人（直接推广员）。</p>
           <div class="row">
             <div class="lbl">出单人（直接推广员 / 分享人）</div>
-            <el-input-number v-model="form.selfSharePct" :min="0" :max="100" :precision="2" :controls="false" placeholder="?" style="width: 120px" @input="onSelfShareInput(); scheduleTrial()" />
+            <el-input-number v-model="form.selfSharePct" :min="0" :max="100" :precision="2" :controls="false" placeholder="?" style="width: 120px" @change="onSelfShareChange" @input="scheduleTrial()" />
             <span class="unit">%</span>
           </div>
           <div class="row">
             <div class="lbl">推荐人（直接邀请人）</div>
-            <el-input-number v-model="form.referrerPct" :min="0" :max="100" :precision="2" :controls="false" placeholder="?" style="width: 120px" @input="onReferrerInput(); scheduleTrial()" />
+            <el-input-number v-model="form.referrerPct" :min="0" :max="100" :precision="2" :controls="false" placeholder="?" style="width: 120px" @change="onReferrerChange" @input="scheduleTrial()" />
             <span class="unit">%</span>
             <span class="sum" :class="shareState">
               {{ shareState === 'empty' ? '未设置（默认 80 / 20）' : shareState === 'partial' ? '填一个会自动补齐另一个' : `合计 ${shareSum?.toFixed(2)}%` }}

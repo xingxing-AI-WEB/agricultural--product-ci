@@ -102,6 +102,14 @@ function certBody(name, phone, disabilityType, level) {
       '运营端待审核列表应同时出现两位申请人');
     ok('运营端待审核列表同时出现两人（共 ' + pending.total + ' 条待审核）');
 
+    // 列表必须下发实际材料类型：前端据此只拉存在的材料，避免逐类 41001 toast
+    const pendingA = pending.list.filter(function (f) { return f.name === '老王蜂蜜'; })[0];
+    assert.ok(pendingA && Array.isArray(pendingA.materialTypes), '农户列表应下发 materialTypes');
+    assert.deepStrictEqual(pendingA.materialTypes.slice().sort(),
+      ['disability_card', 'id_card_back', 'id_card_front'].sort(),
+      'materialTypes 应只包含实际上传的三类材料');
+    ok('农户列表 materialTypes：' + pendingA.materialTypes.join('/') + '（不再盲拉全部类型）');
+
     const auditA = await call('POST', '/api/admin/farmer/audit',
       { farmerId: certA.farmerId, result: 1 }, admin.token);
     const auditB = await call('POST', '/api/admin/farmer/audit',
