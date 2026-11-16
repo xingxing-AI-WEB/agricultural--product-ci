@@ -8,6 +8,7 @@
  */
 
 const productCatalog = require('./productCatalog');
+const bannedWords = require('./bannedWords');
 
 const IMG = {
   banner1: '/assets/images/banner-1.jpg',
@@ -355,6 +356,65 @@ function buildGoods() {
 }
 
 /**
+ * 商品评价种子（只用于演示环境「评价数 / 好评率」有可读内容）。
+ *
+ * 生产数据由真实订单评价沉淀，这里的文案刻意保持通用，不虚构疗效、不承诺功效。
+ * 昵称以脱敏形式落库（nicknameMasked=true），与公示口径一致，避免前端二次脱敏出错。
+ */
+function buildReviews(goods) {
+  const util = require('./util');
+  const names = ['李**', '王**', '张**', '陈**', '刘**', '周**', '吴**', '赵**', '孙**', '何**'];
+  const phrases = [
+    '收到就拆了，很新鲜，包装也扎实，家里老人很喜欢。',
+    '第二次回购了，产地直发的东西吃着放心。',
+    '物流比预期快，个头匀称，会再买。',
+    '按说明放了几天，口感更好，值得支持。',
+    '分量足，坏果很少，客服回复也及时。',
+    '给爸妈买的，他们说和老家味道一样。',
+  ];
+  const reviews = [];
+  let id = 1;
+  const now = Date.now();
+  (goods || []).forEach(function (g) {
+    // 3–5 条：按 goodsId 稳定变化，同一份种子每次启动一致
+    const count = 3 + (Number(g.goodsId || 0) % 3);
+    for (let i = 0; i < count; i++) {
+      // 每 7 个商品安排一条 3 星，避免所有商品都是 100% 好评率（看起来像假数据）
+      const rating = (Number(g.goodsId) % 7 === 0 && i === count - 1) ? 3 : (i === 1 ? 4 : 5);
+      const replied = i === 0 && Number(g.goodsId) % 4 === 0;
+      reviews.push({
+        id: id++,
+        // 种子评价给一个唯一订单号：真实评价按 orderNo + goodsId + skuId 去重，
+        // 种子数据也不能出现「同一订单同一商品多条」的脏口径。
+        orderNo: 'SEED-' + Number(g.goodsId) + '-' + (i + 1),
+        goodsId: Number(g.goodsId),
+        skuId: (g.skus && g.skus[0] && g.skus[0].skuId) || 0,
+        shopId: Number(g.shopId || 0),
+        farmerId: Number(g.farmerId || 0),
+        goodsName: String(g.name || ''),
+        goodsImage: String(g.mainImage || ''),
+        userId: 0,
+        nickname: names[(Number(g.goodsId) + i) % names.length],
+        nicknameMasked: true,
+        rating: rating,
+        content: phrases[(Number(g.goodsId) * 2 + i) % phrases.length],
+        specText: (g.skus && g.skus[0] && g.skus[0].specName) || '',
+        status: 1,
+        sort: id,
+        createTime: util.formatTime(now - (i + 1) * 86400000 - Number(g.goodsId) * 3600000, 'YYYY-MM-DD HH:mm:ss'),
+        // 部分种子评价带一条商家回复，演示商家端「已回复」状态与买家端展示
+        replyContent: replied ? '谢谢你的支持，我们会继续把好每一道关。' : '',
+        replyTime: replied
+          ? util.formatTime(now - i * 86400000 - Number(g.goodsId) * 3600000, 'YYYY-MM-DD HH:mm:ss')
+          : '',
+        replyByName: replied ? String(g.farmerName || '') : '',
+      });
+    }
+  });
+  return reviews;
+}
+
+/**
  * v0.4 社区门店自营商品（挂 9/10/11/12 号城市门店）
  *
  * 批次 4 起 10 号也是普通快递直供点（原「纯自提点」已随自提下线改造）。
@@ -508,7 +568,7 @@ const ROLES = [
    */
   {
     id: 4, roleCode: 'AU', roleName: '商家', builtin: false, status: 1,
-    remark: '门店商家 / 助残农户：只看自己这家店，负责上货、发货、售后、看经营与结算',
+    remark: '店铺商家 / 助残农户：只看自己这家店，负责上货、发货、售后、看经营与结算',
     permissions: [
       'merchant:merchant:view', 'merchant:shop:save',
       'goods:goods:view', 'goods:goods:save', 'goods:goods:status',
@@ -848,6 +908,10 @@ function buildSeed() {
     }),
     goods: built.goods,
     skus: built.skus,
+    // 商品评价：详情页「商品评价(X) · 好评率 XX%」与列表卡片的评分口径都读这里
+    reviews: buildReviews(built.goods),
+    // 违禁词库（2026-11-16）：运营可维护，商品保存时按启用词校验
+    bannedWords: bannedWords.seedRows(),
     banners: BANNERS,
     charityZone: CHARITY_ZONE,
     addresses: ADDRESSES,
@@ -944,7 +1008,7 @@ function buildSeed() {
       shop: 100, agent: 100, commission: 0, platformLedger: 0,
       settlementConfig: 100, loveTx: 0,
       farmer: 100, farmerIncome: 100, payment: 0, refund: 0,
-      storyVideo: 0,
+      storyVideo: 0, review: 0, bannedWord: 0,
     },
   };
 }

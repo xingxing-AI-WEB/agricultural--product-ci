@@ -34,12 +34,19 @@ const ALLOW_DEMO_LOGIN = process.env.XZ_ALLOW_DEMO_LOGIN === undefined
 const LOGIN_MAX_FAILS = parseInt(process.env.XZ_LOGIN_MAX_FAILS, 10) || 5;
 const LOGIN_LOCK_MS = (parseInt(process.env.XZ_LOGIN_LOCK_MINUTES, 10) || 15) * 60 * 1000;
 /**
- * 演示动态码；生产把 XZ_MFA_DEMO_CODE 设为空字符串即强制真实 TOTP。
- * 生产默认关闭：不显式配置就不给后门，避免超管 MFA 被一个固定码绕过。
+ * 演示动态码。
+ *
+ * 安全红线（2026-11-16 线上实测）：生产环境出现过登录页直接提示「演示动态码 123456」，
+ * 且该码与超管初始密码相同、无时效限制。这里做服务端强制收口：
+ *   - 默认关闭：没有显式配置 XZ_MFA_DEMO_CODE 时一律只认真实 TOTP；
+ *   - NODE_ENV=production 时**忽略**任何 XZ_MFA_DEMO_CODE 配置；
+ *   - 本地联调 / 自动化测试需要演示码时，显式设置 XZ_MFA_DEMO_CODE=123456。
  */
-const MFA_DEMO_CODE = process.env.XZ_MFA_DEMO_CODE !== undefined
-  ? process.env.XZ_MFA_DEMO_CODE
-  : (isProd ? '' : '123456');
+const MFA_DEMO_ENV = process.env.XZ_MFA_DEMO_CODE;
+const MFA_DEMO_CODE = isProd ? '' : (MFA_DEMO_ENV !== undefined ? MFA_DEMO_ENV : '');
+if (isProd && MFA_DEMO_ENV) {
+  throw new Error('生产环境禁止配置 XZ_MFA_DEMO_CODE，请删除该变量后重新启动');
+}
 
 function b64url(input) {
   return Buffer.from(input).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -258,15 +265,33 @@ function adminMfa(mfaToken, code) {
     err.code = 40100;
     throw err;
   }
-  // 真实 TOTP（RFC 6238）优先；未绑定密钥时才允许演示码（生产把 XZ_MFA_DEMO_CODE 置空）
+  // 动态码连续错误锁定：与密码登录共用 failCount/lockedUntil，失败请求也不会放过
+  if (admin.lockedUntil && admin.lockedUntil > Date.now()) {
+    const mins = Math.ceil((admin.lockedUntil - Date.now()) / 60000);
+    const err = new Error('账号已锁定，请 ' + mins + ' 分钟后再试');
+    err.code = 40105;
+    throw err;
+  }
+  // 真实 TOTP（RFC 6238）优先；未设置演示码时只认 TOTP（生产默认关闭）
   const ok = (admin.mfaSecret && totp.verify(admin.mfaSecret, code)) ||
     (MFA_DEMO_CODE && String(code) === MFA_DEMO_CODE);
   if (!ok) {
-    const err = new Error('动态码错误，请检查验证器或联系超级管理员');
+    // 统一提示，不区分「码不存在」和「码过期」
+    const err = new Error('动态码错误或已过期，请检查验证器后重试');
     err.code = 40003;
+    // 路由层据此写失败审计 + 累加锁定计数
+    err.admin = admin;
     throw err;
   }
+  admin.failCount = 0;
+  admin.lockedUntil = 0;
   return adminTokenPayload(admin);
+}
+
+/** MFA 失败计数（直写库；失败请求不走请求快照提交） */
+function recordMfaFailure(admin) {
+  if (!admin || !admin.account) return Promise.resolve(null);
+  return store.recordLoginFailure(admin.account, LOGIN_MAX_FAILS, LOGIN_LOCK_MS);
 }
 
 /** 取/生成 TOTP 密钥（用于绑定验证器），返回可扫描的 otpauth 链接 */
@@ -338,6 +363,7 @@ module.exports = {
   currentUser,
   adminLogin,
   adminMfa,
+  recordMfaFailure,
   mfaBinding,
   currentAdmin,
   hasPermission,

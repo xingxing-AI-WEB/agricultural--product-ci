@@ -448,6 +448,8 @@ function donateApply(d, userId, input) {
     loveRate: loveRate,
     targetFarmerId: Number(src.targetFarmerId || 0) || 0,
     targetProjectId: targetProjectId,
+    // 祝福语随捐赠留档（与 server/src/loveValue.js 同口径，不公开展示）
+    blessing: String(src.blessing == null ? '' : src.blessing).trim().slice(0, 100),
     createTime: now,
   };
   donationsOf(d).unshift(rec);

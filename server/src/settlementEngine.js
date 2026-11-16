@@ -127,7 +127,7 @@ function anomalyOf(d, snap, order) {
   if (Number(snap.amountMismatchFen || 0) !== 0) {
     return '明细行合计与实付不符（差额 ' + snap.amountMismatchFen + ' 分）';
   }
-  if (!shopOf(d, snap.shopId)) return '门店不存在（shopId=' + snap.shopId + '）';
+  if (!shopOf(d, snap.shopId)) return '店铺不存在（shopId=' + snap.shopId + '）';
   if (!order.receiveTime) return '缺少确认收货时间';
   return '';
 }
@@ -155,7 +155,7 @@ function settle(d, snap, order, ts) {
   const platformFen = Number(snap.platformFen || 0);
   const promoterFen = Number(snap.promoterFen || 0);
   const shop = shopOf(d, snap.shopId);
-  const shopName = shop ? shop.name : '门店' + snap.shopId;
+  const shopName = shop ? shop.name : '店铺' + snap.shopId;
   const payChannel = order.paymentMode === 'wechat'
     ? (String(config.payment.wechat.mode || 'partner').toLowerCase() === 'direct'
       ? 'wechat_direct' : 'wechat_partner')
@@ -275,7 +275,7 @@ function reverse(d, order) {
   const platformFen = Number(snap.platformFen || 0);
   const promoterFen = Number(snap.promoterFen || 0);
   const shop = shopOf(d, snap.shopId);
-  const shopName = shop ? shop.name : '门店' + snap.shopId;
+  const shopName = shop ? shop.name : '店铺' + snap.shopId;
   const payment = (d.paymentTransactions || []).filter(function (p) {
     return String(p.orderNo) === String(snap.orderNo) && p.status === 'paid';
   })[0];

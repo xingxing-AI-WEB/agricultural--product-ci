@@ -40,13 +40,16 @@ function statusMeta(row: SettlementItem) {
 
   <el-table v-loading="loading" :data="list" empty-text="暂无商家结算单" style="width: 100%">
     <el-table-column label="结算单号" min-width="180" prop="settlementNo" />
-    <el-table-column label="门店" min-width="150" prop="shopName" show-overflow-tooltip />
+    <el-table-column label="店铺" min-width="150" prop="shopName" show-overflow-tooltip />
     <el-table-column label="来源订单" min-width="165" prop="orderNo" />
     <el-table-column label="类型" width="100">
       <template #default="{ row }">{{ row.sourceTypeText }}</template>
     </el-table-column>
-    <el-table-column label="销售额" min-width="105">
+    <el-table-column label="商品销售额（不含运费）" min-width="145">
       <template #default="{ row }"><span class="price"><i>¥</i>{{ fen2yuan(row.gmvFen) }}</span></template>
+    </el-table-column>
+    <el-table-column label="运费" min-width="95">
+      <template #default="{ row }">¥{{ fen2yuan(row.freightFen) }}</template>
     </el-table-column>
     <el-table-column label="扣费" min-width="100">
       <template #default="{ row }"><span class="down">-¥{{ fen2yuan(row.feeFen) }}</span></template>

@@ -38,10 +38,10 @@ async function submit(): Promise<void> {
   }
   /*
    * 确认应付是资金动作的起点：必须先让运营核对「付给谁、多少钱」。
-   * 门店名和金额都取当前行，不要从表单里再取一次，避免弹窗打开后列表刷新导致对不上。
+   * 店铺名和金额都取当前行，不要从表单里再取一次，避免弹窗打开后列表刷新导致对不上。
    */
   if (form.status === 1) {
-    const shopName = props.row?.shopName || '该门店'
+    const shopName = props.row?.shopName || '该店铺'
     const amount = fen2yuan(props.row?.actualFen ?? 0)
     try {
       await ElMessageBox.confirm(

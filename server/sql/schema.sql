@@ -210,6 +210,49 @@ CREATE TABLE IF NOT EXISTS `goods_media` (
   KEY `idx_status` (`status`, `media_type`)
 ) ENGINE=InnoDB COMMENT='商品多媒体（图片/视频统一轮播）';
 
+-- 商品评价（2026-11-16）：详情页评价数 / 好评率与列表卡片同源
+CREATE TABLE IF NOT EXISTS `reviews` (
+  `id`              INT NOT NULL,
+  `order_no`        VARCHAR(32) NOT NULL DEFAULT '' COMMENT '来源订单；种子数据用 SEED-*',
+  `goods_id`        INT NOT NULL DEFAULT 0,
+  `sku_id`          INT NOT NULL DEFAULT 0,
+  `shop_id`         INT NOT NULL DEFAULT 0,
+  `farmer_id`       INT NOT NULL DEFAULT 0,
+  `goods_name`      VARCHAR(128) NOT NULL DEFAULT '' COMMENT '下单时商品名快照',
+  `goods_image`     VARCHAR(512) NOT NULL DEFAULT '' COMMENT '下单时商品图快照',
+  `user_id`         INT NOT NULL DEFAULT 0,
+  `nickname`        VARCHAR(64) NOT NULL DEFAULT '' COMMENT '买家昵称；读取时脱敏',
+  `nickname_masked` TINYINT NOT NULL DEFAULT 0 COMMENT '1=已脱敏，读取时不再二次处理',
+  `rating`          TINYINT NOT NULL DEFAULT 5 COMMENT '1-5 星；4 星及以上计入好评',
+  `content`         VARCHAR(1000) NOT NULL DEFAULT '',
+  `spec_text`       VARCHAR(128) NOT NULL DEFAULT '',
+  `status`          TINYINT NOT NULL DEFAULT 1 COMMENT '0=运营下架，不参与展示',
+  `sort`            INT NOT NULL DEFAULT 0,
+  `create_time`     VARCHAR(32) NOT NULL DEFAULT '',
+  `reply_content`   VARCHAR(500) NOT NULL DEFAULT '' COMMENT '商家回复',
+  `reply_time`      VARCHAR(32) NOT NULL DEFAULT '',
+  `reply_by_name`   VARCHAR(64) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  KEY `idx_goods_status` (`goods_id`, `status`),
+  KEY `idx_farmer` (`farmer_id`),
+  KEY `idx_order` (`order_no`),
+  UNIQUE KEY `uk_order_goods_sku` (`order_no`, `goods_id`, `sku_id`)
+) ENGINE=InnoDB COMMENT='商品评价（买家提交 + 商家回复）';
+
+-- 违禁词库（2026-11-16）：运营可增删启停，商品保存时按启用词校验
+CREATE TABLE IF NOT EXISTS `banned_words` (
+  `id`          INT NOT NULL,
+  `word`        VARCHAR(64) NOT NULL,
+  `category`    VARCHAR(32) NOT NULL DEFAULT '其他违规',
+  `level`       VARCHAR(16) NOT NULL DEFAULT 'block' COMMENT 'block=拦截 / warn=提示',
+  `enabled`     TINYINT NOT NULL DEFAULT 1,
+  `create_time` VARCHAR(32) NOT NULL DEFAULT '',
+  `update_time` VARCHAR(32) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_word` (`word`),
+  KEY `idx_enabled` (`enabled`)
+) ENGINE=InnoDB COMMENT='违禁词库';
+
 CREATE TABLE IF NOT EXISTS `skus` (
   `sku_id`     INT NOT NULL,
   `goods_id`   INT NOT NULL,
@@ -730,6 +773,19 @@ CREATE TABLE IF NOT EXISTS `operation_logs` (
 ) ENGINE=InnoDB COMMENT='操作日志（合规：只 INSERT，不 UPDATE/DELETE）';
 
 -- ---------------------------------------------------------------- 其它
+CREATE TABLE IF NOT EXISTS `operation_log_redactions` (
+  `id`          BIGINT NOT NULL AUTO_INCREMENT,
+  `log_id`      INT NOT NULL,
+  `target_desc` VARCHAR(255) NOT NULL DEFAULT '',
+  `before_json` TEXT NULL,
+  `after_json`  TEXT NULL,
+  `reason`      VARCHAR(255) NOT NULL DEFAULT '',
+  `created_by`  VARCHAR(64) NOT NULL DEFAULT 'system-cleanup',
+  `create_time` VARCHAR(32) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  KEY `idx_log_latest` (`log_id`, `id`)
+) ENGINE=InnoDB COMMENT='操作日志脱敏覆盖（追加，不修改原审计记录）';
+
 CREATE TABLE IF NOT EXISTS `track_events` (
   `id`      BIGINT NOT NULL AUTO_INCREMENT,
   `event`   VARCHAR(64) NOT NULL,
@@ -1138,6 +1194,7 @@ CREATE TABLE IF NOT EXISTS `donations` (
   `love_rate`        INT NOT NULL DEFAULT 10 COMMENT '汇率快照',
   `target_farmer_id` BIGINT NOT NULL DEFAULT 0 COMMENT '定向农户（0=平台统筹）',
   `target_project_id` INT NOT NULL DEFAULT 0,
+  `blessing`         VARCHAR(200) NOT NULL DEFAULT '' COMMENT '捐赠祝福语（只留档，不公示）',
   `create_time`      VARCHAR(32) NOT NULL DEFAULT '',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_donation_no` (`donation_no`),

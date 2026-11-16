@@ -9,6 +9,7 @@
     "start:direct": "node src/app.js",
     "keepalive": "node tools/keepalive.js",
     "dev": "node src/app.js",
+    "preflight:prod": "node tools/production_preflight.js",
     "seed:verifiable": "node tools/seed_verifiable_farmers.js",
     "smoke": "node tools/smoke_api.js",
     "smoke:consistency": "node tools/smoke_consistency.js",

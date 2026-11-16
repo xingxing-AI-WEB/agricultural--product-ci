@@ -1,3 +1,4 @@
+process.env.XZ_MFA_DEMO_CODE = '123456';
 /**
  * 短视频主链路专项：真实视频识别、转码参数、封面、发布门槛、
  * 纯视频 feed、权重抽样与 Range/HEAD 播放。

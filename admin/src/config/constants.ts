@@ -263,9 +263,9 @@ export const EXPOSURE_LINK_TYPE: Record<string, string> = {
   none: '纯展示',
 }
 
-/* ---------------- v0.4 D7 门店管理 ---------------- */
+/* ---------------- v0.4 D7 店铺管理 ---------------- */
 
-/** 门店状态（与后端 config.js BIZ.enums.shopStatus 同源） */
+/** 店铺状态（与后端 config.js BIZ.enums.shopStatus 同源） */
 export const SHOP_STATUS: Record<number, { text: string; tone: Tone }> = {
   0: { text: '待审核', tone: 'o' },
   1: { text: '营业中', tone: 'g' },
@@ -273,7 +273,7 @@ export const SHOP_STATUS: Record<number, { text: string; tone: Tone }> = {
   3: { text: '已停业', tone: 'n' },
 }
 
-/** 门店类型（与后端 mp.shop.js SHOP_TYPE_LABEL 同源） */
+/** 店铺类型（与后端 mp.shop.js SHOP_TYPE_LABEL 同源） */
 export const SHOP_TYPE: Record<number, string> = {
   1: '社区水果店',
   2: '便利店',
@@ -281,7 +281,7 @@ export const SHOP_TYPE: Record<number, string> = {
   4: '直供服务点',
 }
 
-/** 门店类型选项（用于筛选与表单） */
+/** 店铺类型选项（用于筛选与表单） */
 export const SHOP_TYPE_OPTIONS = [
   { key: '1', name: '社区水果店' },
   { key: '2', name: '便利店' },
@@ -405,7 +405,7 @@ export const PERM = {
   FUND_LOVE_EXCHANGE: 'fund:love:exchange',
   /** 手动发放爱心值（仅超管，测试造数 / 客服补偿） */
   FUND_LOVE_GRANT: 'fund:love:grant',
-  /* ---------------- v0.4 D7 门店管理 ---------------- */
+  /* ---------------- v0.4 D7 店铺管理 ---------------- */
   SHOP_VIEW: 'shop:shop:view',
   SHOP_SAVE: 'shop:shop:save',
   SHOP_AUDIT: 'shop:shop:audit',
@@ -483,12 +483,12 @@ export const PERMISSION_TREE: PermNode[] = [
         ],
       },
       {
-        label: '门店管理',
+        label: '店铺管理',
         children: [
           { label: '查看', code: PERM.SHOP_VIEW },
           { label: '新增/编辑', code: PERM.SHOP_SAVE },
           { label: '入驻审核', code: PERM.SHOP_AUDIT },
-          { label: '启停门店', code: PERM.SHOP_STATUS },
+          { label: '启停店铺', code: PERM.SHOP_STATUS },
         ],
       },
       {
@@ -661,7 +661,7 @@ export const OPERATOR_PERMISSIONS: string[] = [
   PERM.CHARITY_CONTENT_SAVE,
   PERM.STATS_VIEW,
   PERM.MESSAGE_VIEW,
-  /* v0.4 D7 门店管理：演示用，授予查看 + 编辑 + 审核 + 启停 */
+  /* v0.4 D7 店铺管理：演示用，授予查看 + 编辑 + 审核 + 启停 */
   PERM.SHOP_VIEW,
   PERM.SHOP_SAVE,
   PERM.SHOP_AUDIT,

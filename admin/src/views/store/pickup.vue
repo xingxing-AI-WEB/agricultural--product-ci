@@ -6,6 +6,7 @@ import { PERM } from '@/config/constants'
 import { isValidBusinessHours, isValidPhone } from '@/utils/validation'
 import PanelCard from '@/components/PanelCard.vue'
 import Pager from '@/components/Pager.vue'
+import RegionCascader from '@/components/RegionCascader.vue'
 
 const loading = ref(false)
 const list = ref<PickupPointItem[]>([])
@@ -131,6 +132,14 @@ async function save(): Promise<void> {
     ElMessage.warning('所属店铺、名称和详细地址必填')
     return
   }
+  if (!form.contactName.trim()) {
+    ElMessage.warning('请填写履约点联系人')
+    return
+  }
+  if (form.address.trim().length < 5 || /测试|test/i.test(form.address)) {
+    ElMessage.warning('请填写真实的详细地址（至少 5 个字，不能是测试串）')
+    return
+  }
   if (!form.province.trim() || !form.city.trim() || !form.district.trim()) {
     ElMessage.warning('请完整填写省、市、区县（只填详细地址无法定位配送范围）')
     return
@@ -226,11 +235,14 @@ onMounted(async () => {
         />
       </el-form-item>
       <el-form-item label="省市区" required>
-        <div class="region">
-          <el-input v-model="form.province" placeholder="省" />
-          <el-input v-model="form.city" placeholder="市" />
-          <el-input v-model="form.district" placeholder="区县" />
-        </div>
+        <RegionCascader
+          :province="form.province"
+          :city="form.city"
+          :district="form.district"
+          @update:province="form.province = $event"
+          @update:city="form.city = $event"
+          @update:district="form.district = $event"
+        />
       </el-form-item>
       <el-form-item label="详细地址" required><el-input v-model="form.address" type="textarea" :rows="2" /></el-form-item>
       <el-form-item label="营业时间" required>

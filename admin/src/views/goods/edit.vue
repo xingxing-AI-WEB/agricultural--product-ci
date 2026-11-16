@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { goodsApi, type SkuItem, type GoodsMediaItem } from '@/api/goods'
+import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+import { goodsApi, type SkuItem, type GoodsMediaItem, type BannedWordItem } from '@/api/goods'
 import { farmerApi, type FarmerListItem } from '@/api/farmer'
 import { CATEGORIES_BY_NATURE, PERM } from '@/config/constants'
 import { useUserStore } from '@/store/user'
+import {
+  checkName,
+  findBannedWords,
+  parsePriceInput,
+  parseStockInput,
+} from '@/utils/goodsValidation'
 import PanelCard from '@/components/PanelCard.vue'
 import ImageUploader from '@/components/ImageUploader.vue'
 import GoodsMediaEditor from '@/components/GoodsMediaEditor.vue'
@@ -23,6 +29,11 @@ const goodsId = computed(() => {
 const loading = ref(false)
 const saving = ref(false)
 const farmers = ref<FarmerListItem[]>([])
+const bannedWordItems = ref<BannedWordItem[]>([])
+const bannedWordsLoaded = ref(false)
+const blockWordList = computed(() => bannedWordItems.value.filter((row) => row.level !== 'warn').map((row) => row.word))
+const warnWordList = computed(() => bannedWordItems.value.filter((row) => row.level === 'warn').map((row) => row.word))
+const formRef = ref<FormInstance>()
 
 const form = reactive({
   id: 0,
@@ -31,9 +42,14 @@ const form = reactive({
   farmerId: 0,
   farmerName: '',
   priceFen: 0,
+  /** 售价输入（元字符串）：不用 el-input-number 自动取整，超过两位小数要显式报错 */
+  priceInput: '',
   stock: 0,
+  /** 库存输入（整数字符串）：1.5 / -1 必须显式报错，不能静默取整 */
+  stockInput: '',
   weightG: 0,
   description: '',
+  onBehalfReason: '',
   goodsType: 1,
   licenseType: '',
   licenseUrl: '',
@@ -76,14 +92,82 @@ const isMerchant = computed(() => user.isMerchant)
 /** 编辑已归属农户的商品 = 代改：需要独立权限，并强制写原因（仅平台视角） */
 const isFarmerGoods = computed(() => !isMerchant.value && form.id > 0 && form.farmerId > 0)
 const canOnBehalf = computed(() => user.hasPerm(PERM.GOODS_ONBEHALF))
-const onBehalfReason = ref('')
 
-const priceYuan = computed({
-  get: () => Number((form.priceFen / 100).toFixed(2)),
-  set: (v: number) => {
-    form.priceFen = Math.round((v || 0) * 100)
-  },
+/** 名称里命中的违禁词：直接展示在输入框下方，提交前就能看见 */
+/** 名称命中词：block 红字拦截，warn 橙字提示但允许确认保存 */
+const nameBannedHits = computed(() => {
+  const hits: Array<{ word: string; level: 'block' | 'warn' }> = []
+  findBannedWords(form.name, blockWordList.value, !bannedWordsLoaded.value)
+    .forEach((word) => hits.push({ word, level: 'block' }))
+  findBannedWords(form.name, warnWordList.value, false)
+    .forEach((word) => hits.push({ word, level: 'warn' }))
+  return hits
 })
+
+/**
+ * 字段级校验：
+ * 必填项一次性标红，不再「补一个再弹下一个」；价格/库存用字符串输入，
+ * 9.999 / 1.5 / -1 都会在字段下方给出明确原因，而不是被静默改值。
+ */
+const rules = computed<FormRules>(() => ({
+  name: [{
+    validator: (_rule: unknown, value: unknown, callback: (error?: string | Error) => void) => {
+      const message = checkName(String(value || ''), blockWordList.value, !bannedWordsLoaded.value)
+      message ? callback(new Error(message)) : callback()
+    },
+    trigger: 'blur',
+  }],
+  goodsType: [{ required: true, message: '请选择商品性质', trigger: 'change' }],
+  categoryKey: [{
+    validator: (_rule: unknown, value: unknown, callback: (error?: string | Error) => void) => {
+      const key = String(value || '')
+      if (!key) return callback(new Error('请选择与商品性质匹配的商品分类'))
+      if (!availableCategories.value.some((c) => c.categoryKey === key)) {
+        return callback(new Error('当前商品性质下没有这个分类，请重新选择'))
+      }
+      callback()
+    },
+    trigger: 'change',
+  }],
+  farmerId: [{
+    validator: (_rule: unknown, _value: unknown, callback: (error?: string | Error) => void) => {
+      if (isMerchant.value) return callback()
+      if (!form.farmerId) return callback(new Error('请选择关联的助残农户（仅可选择已认证农户）'))
+      callback()
+    },
+    trigger: 'change',
+  }],
+  priceInput: [{
+    validator: (_rule: unknown, value: unknown, callback: (error?: string | Error) => void) => {
+      const parsed = parsePriceInput(String(value == null ? '' : value))
+      parsed.ok ? callback() : callback(new Error(parsed.message))
+    },
+    trigger: 'blur',
+  }],
+  stockInput: [{
+    validator: (_rule: unknown, value: unknown, callback: (error?: string | Error) => void) => {
+      const parsed = parseStockInput(String(value == null ? '' : value))
+      parsed.ok ? callback() : callback(new Error(parsed.message))
+    },
+    trigger: 'blur',
+  }],
+  media: [{
+    validator: (_rule: unknown, _value: unknown, callback: (error?: string | Error) => void) => {
+      const hasImage = form.media.some((m) => m.type === 'image' && !!m.url)
+      hasImage ? callback() : callback(new Error('请至少上传一张商品图片'))
+    },
+    trigger: 'change',
+  }],
+  onBehalfReason: [{
+    validator: (_rule: unknown, _value: unknown, callback: (error?: string | Error) => void) => {
+      if (isFarmerGoods.value && form.onBehalfReason.trim().length < 4) {
+        return callback(new Error('请填写代改原因（至少 4 个字）'))
+      }
+      callback()
+    },
+    trigger: 'blur',
+  }],
+}))
 
 const newSpec = ref('')
 
@@ -128,7 +212,9 @@ async function loadDetail(): Promise<void> {
     form.farmerId = d.farmerId || 0
     form.farmerName = d.farmerName
     form.priceFen = d.priceFen
+    form.priceInput = (Number(d.priceFen || 0) / 100).toFixed(2)
     form.stock = d.stock
+    form.stockInput = String(Number(d.stock || 0))
     form.weightG = (d as { weightG?: number }).weightG || 0
     form.description = d.description
     form.goodsType = Number(d.goodsType || 1)
@@ -147,6 +233,17 @@ async function loadDetail(): Promise<void> {
     }))
   } finally {
     loading.value = false
+  }
+}
+
+async function loadBannedWords(): Promise<void> {
+  try {
+    const res = await goodsApi.bannedWords({ enabled: 1, pageNum: 1, pageSize: 500 })
+    bannedWordItems.value = res.list || []
+    bannedWordsLoaded.value = true
+  } catch {
+    // 词库拉不到时仍用内置起步词库做预检，服务端仍是最终防线
+    bannedWordItems.value = []
   }
 }
 
@@ -196,23 +293,32 @@ watch(
 )
 
 async function save(): Promise<void> {
-  if (!form.name.trim()) {
-    ElMessage.warning('请填写商品名称')
+  // 字段级校验：一次把所有必填/格式错误标在字段下方（不再逐项弹 toast）
+  const valid = await formRef.value?.validate().catch(() => false)
+  if (!valid) {
+    const firstError = document.querySelector('.el-form-item.is-error')
+    if (firstError && firstError.scrollIntoView) {
+      firstError.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
     return
   }
-  if (!form.categoryKey) {
-    ElMessage.warning('请选择与商品性质匹配的商品分类')
+  const priceParsed = parsePriceInput(form.priceInput)
+  const stockParsed = parseStockInput(form.stockInput)
+  if (!priceParsed.ok || !stockParsed.ok) return
+  form.priceFen = priceParsed.fen
+  form.stock = stockParsed.value
+  // 逐 SKU 独立定价：行内价格非法（0/三位小数）时先拦在前端
+  const badSku = form.skus.find((s) => !(Number(s.priceFen) > 0))
+  if (badSku) {
+    ElMessage.warning(`「${badSku.spec}」的价格不合法，请检查规格价格`)
     return
   }
-  // 商家商品归属由服务端按账号写入，不需要也不允许自己选农户
-  if (!isMerchant.value && !selectedFarmerId.value) {
-    ElMessage.warning('请选择关联的助残农户（仅可选择已认证农户）')
+  const badStockSku = form.skus.find((s) => !Number.isInteger(Number(s.stock)) || Number(s.stock) < 0)
+  if (badStockSku) {
+    ElMessage.warning(`「${badStockSku.spec}」的库存必须是非负整数`)
     return
   }
-  if (form.priceFen <= 0) {
-    ElMessage.warning('请填写商品价格')
-    return
-  }
+
   if (form.goodsType === 2 && !allowProcessedFood.value) {
     ElMessage.warning('加工食品暂未开放，当前只支持生鲜/初级农产品与工艺品')
     return
@@ -229,15 +335,7 @@ async function save(): Promise<void> {
     ElMessage.warning('编辑农户商品需要「代改」权限，请联系管理员授权')
     return
   }
-  if (isFarmerGoods.value && onBehalfReason.value.trim().length < 4) {
-    ElMessage.warning('请填写代改原因（至少 4 个字）')
-    return
-  }
   const mediaImages = form.media.filter((m) => m.type === 'image')
-  if (!mediaImages.length) {
-    ElMessage.warning('请至少上传一张商品封面图（买家在商品列表里靠它认货）')
-    return
-  }
   // 只有转码完成的视频才能保存为已发布媒体（方案 §五）
   const pendingVideo = form.media.find((m) => m.type === 'video' && (m.status !== 'ready' || !m.url))
   if (pendingVideo) {
@@ -246,12 +344,32 @@ async function save(): Promise<void> {
   }
   const cover = mediaImages.find((m) => m.role === 'cover') || mediaImages[0]
   const video = form.media.find((m) => m.type === 'video' && m.status === 'ready' && m.url)
+
+  /*
+   * warn 级别违禁词：只提示，不阻断。把名称/简介/规格名一起过一遍，
+   * 确认后继续保存；取消则留在表单里修改。
+   */
+  const warnText = [form.name, form.description, ...form.specs, ...form.skus.map((s) => s.spec)]
+    .join('\n').toLowerCase()
+  const warnHits = warnWordList.value.filter((word) => warnText.includes(String(word).toLowerCase()))
+  if (warnHits.length) {
+    try {
+      await ElMessageBox.confirm(
+        `商品文案包含提示词：${warnHits.join('、')}。平台仅作提醒，确认仍要保存吗？`,
+        '违禁词提示',
+        { type: 'warning', confirmButtonText: '确认保存', cancelButtonText: '返回修改' },
+      )
+    } catch {
+      return
+    }
+  }
+
   saving.value = true
   try {
     const selectedFarmer = farmers.value.find((f) => f.id === selectedFarmerId.value)
     await goodsApi.save({
       id: form.id,
-      name: form.name,
+      name: form.name.trim(),
       categoryKey: form.categoryKey,
       farmerName: isMerchant.value ? '' : (selectedFarmer?.name || form.farmerName),
       farmerId: isMerchant.value ? undefined : selectedFarmerId.value,
@@ -288,7 +406,7 @@ async function save(): Promise<void> {
         priceFen: s.priceFen,
         stock: s.stock,
       })),
-      onBehalfReason: isFarmerGoods.value ? onBehalfReason.value.trim() : '',
+      onBehalfReason: isFarmerGoods.value ? form.onBehalfReason.trim() : '',
     })
     ElMessage.success(form.id ? '已保存' : '已新增（默认下架，需显式上架）')
     router.push('/goods')
@@ -315,7 +433,7 @@ async function removeGoods(): Promise<void> {
 }
 
 onMounted(async () => {
-  await Promise.all([loadOptions(), loadFarmers(), loadDetail()])
+  await Promise.all([loadOptions(), loadFarmers(), loadDetail(), loadBannedWords()])
 })
 </script>
 
@@ -343,10 +461,10 @@ onMounted(async () => {
         style="margin-bottom: 16px"
       />
 
-      <el-form label-width="110px" label-position="right">
-        <el-form-item v-if="isFarmerGoods" label="代改原因" required>
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="110px" label-position="right">
+        <el-form-item v-if="isFarmerGoods" label="代改原因" prop="onBehalfReason" required>
           <el-input
-            v-model="onBehalfReason"
+            v-model="form.onBehalfReason"
             type="textarea"
             :rows="2"
             maxlength="100"
@@ -354,11 +472,15 @@ onMounted(async () => {
             placeholder="如：农户电话要求改价 / 运营核对规格后修正"
           />
         </el-form-item>
-        <el-form-item label="商品名称" required>
-          <el-input v-model="form.name" placeholder="如：高山有机番茄 3斤装" maxlength="60" show-word-limit />
+        <el-form-item label="商品名称" prop="name" required>
+          <el-input v-model="form.name" placeholder="如：高山有机番茄 3斤装" maxlength="30" show-word-limit />
+          <div v-if="nameBannedHits.length" class="banned-hits">
+            命中违禁词：
+            <b v-for="w in nameBannedHits" :key="w.word" :class="{ warn: w.level === 'warn' }">{{ w.word }}</b>
+          </div>
         </el-form-item>
 
-        <el-form-item label="商品性质" required>
+        <el-form-item label="商品性质" prop="goodsType" required>
           <el-select v-model="form.goodsType" style="width: 240px">
             <el-option
               v-for="t in goodsTypes"
@@ -371,14 +493,14 @@ onMounted(async () => {
           <span class="tip">商品性质决定可选分类和资质规则</span>
         </el-form-item>
 
-        <el-form-item label="商品分类" required>
+        <el-form-item label="商品分类" prop="categoryKey" required>
           <el-select v-model="form.categoryKey" placeholder="请选择匹配分类" style="width: 240px">
             <el-option v-for="c in availableCategories" :key="c.categoryKey" :label="c.name" :value="c.categoryKey" />
           </el-select>
           <span class="tip">切换商品性质后会自动清空不匹配的分类</span>
         </el-form-item>
 
-        <el-form-item v-if="!isMerchant" label="关联农户" required>
+        <el-form-item v-if="!isMerchant" label="关联农户" prop="farmerId" required>
           <el-select v-model="form.farmerId" filterable placeholder="仅可选已认证农户" style="width: 280px">
             <el-option v-for="f in farmers" :key="f.id" :label="`${f.name}（${f.region}） #${f.id}`" :value="f.id" />
           </el-select>
@@ -420,11 +542,18 @@ onMounted(async () => {
           </el-form-item>
         </template>
 
-        <el-form-item label="售价 / 库存" required>
-          <el-input-number v-model="priceYuan" :min="0" :precision="2" :step="1" controls-position="right" />
-          <span class="tip unit">元</span>
-          <el-input-number v-model="form.stock" :min="0" style="margin-left: 16px" controls-position="right" />
-          <span class="tip unit">件</span>
+        <el-form-item label="售价" prop="priceInput" required>
+          <el-input v-model="form.priceInput" placeholder="0.00" style="width: 160px">
+            <template #suffix>元</template>
+          </el-input>
+          <span class="tip">最多两位小数；超过上限会拒绝保存，不会自动改价</span>
+        </el-form-item>
+
+        <el-form-item label="库存" prop="stockInput" required>
+          <el-input v-model="form.stockInput" placeholder="0" style="width: 140px">
+            <template #suffix>件</template>
+          </el-input>
+          <span class="tip">必须是非负整数；0 = 售罄，买家端不可下单</span>
         </el-form-item>
 
         <el-form-item label="单件重量">
@@ -432,7 +561,7 @@ onMounted(async () => {
           <span class="tip unit">克（0 = 不计重，运费按模板首重收）</span>
         </el-form-item>
 
-        <el-form-item label="商品多媒体" required>
+        <el-form-item label="商品多媒体" prop="media" required>
           <GoodsMediaEditor v-model="form.media" :goods-id="form.id" :max-images="6" />
         </el-form-item>
 
@@ -487,6 +616,26 @@ onMounted(async () => {
   margin-left: 10px;
   font-size: 11px;
   color: var(--ink-3);
+}
+
+.banned-hits {
+  width: 100%;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-color-danger);
+}
+
+.banned-hits b {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--el-color-danger-light-9);
+}
+.banned-hits b.warn {
+  background: var(--el-color-warning-light-9);
+  color: var(--el-color-warning-dark-2);
 }
 
 .unit {

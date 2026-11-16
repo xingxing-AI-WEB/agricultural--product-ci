@@ -13,6 +13,8 @@ const util = require('../util');
 const farmerProfile = require('../farmerProfile');
 const merchantAccount = require('../merchantAccount');
 const store = require('../store');
+const careValue = require('../careValue');
+const storyVideos = require('../storyVideos');
 const { bizError } = require('../http');
 
 const enrollAttempts = new Map();
@@ -61,12 +63,33 @@ module.exports = {
   },
 
   'GET /api/mp/farmer/detail': {
+    // 可选登录：匿名也能看故事；登录用户额外得到「是否已关注」，用于顶部按钮初始态
+    auth: 'mp-optional',
     handle: function (ctx) {
       const f = ctx.d.farmers.filter(function (x) { return String(x.farmerId) === String(ctx.q.farmerId); })[0];
       if (!f) throw bizError(40402, '农户不存在');
       const out = rules.farmerDetail(f);
       // 「谁支持了我」（二期 · 定向捐赠公示，脱敏）：店铺主页展示最近 10 位
       out.supporters = rules.farmerSupportersOf(ctx.d, f.farmerId, 10);
+      /*
+       * 故事页顶部媒体与信任信息：
+       * - video 取该农户最新一条可发布视频（与首页故事流同一 eligible 口径）；
+       * - coverImage / avatar 回退到该农户第一件在售商品主图，不编造生活照；
+       * - careTotal 与「谁关爱了 Ta」同源（careValue.statsOf）。
+       */
+      const goods = (ctx.d.goods || []).filter(function (g) {
+        return Number(g.farmerId) === Number(f.farmerId) && Number(g.status) === 1;
+      });
+      const cover = (goods.filter(function (g) { return !!g.mainImage; })[0] || {}).mainImage || '';
+      out.video = storyVideos.publishedForFarmer(ctx.d, f.farmerId);
+      out.coverImage = cover;
+      out.avatar = f.avatar || cover;
+      out.goodsCount = goods.length;
+      out.careTotal = careValue.statsOf(ctx.d, f.farmerId).careTotal;
+      const uid = Number(ctx.user && ctx.user.userId);
+      out.followed = !!uid && (ctx.d.follows || []).some(function (x) {
+        return Number(x.userId) === uid && Number(x.farmerId) === Number(f.farmerId);
+      });
       return out;
     },
   },

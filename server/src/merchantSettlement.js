@@ -263,7 +263,7 @@ async function transition(ctx, settlementNo, targetStatus, input) {
   const settleTitle = target === 1 ? '结算单已确认' : (target === 2 ? '结算款已打款' : '结算单已结清');
   require('./merchantNotify').pushToShop(
     ctx.d, row.shopId, 'fund', settleTitle,
-    '结算单 ' + row.settlementNo + '（' + (row.shopName || '门店') + '）已' +
+    '结算单 ' + row.settlementNo + '（' + (row.shopName || '店铺') + '）已' +
       (target === 1 ? '确认应付' : (target === 2 ? '登记打款' : '结清')) +
       '，应付 ¥' + (Number(row.actualFen || 0) / 100).toFixed(2) + '。',
     'settle:' + row.settlementNo + ':' + target
@@ -429,7 +429,7 @@ function exportPayload(d, query) {
   const rows = filtered(d, query);
   return {
     filename: '商家结算单',
-    header: ['结算单号', '门店', '订单号', '周期', '订单数', '销售额(元)', '平台费(元)',
+    header: ['结算单号', '店铺', '订单号', '周期', '订单数', '销售额(元)', '平台费(元)',
       '爱心推广员（一级）费(元)', '抵扣欠款(元)', '应付(元)', '状态', '打款时间', '凭证'],
     rows: rows.map(function (r) {
       return [

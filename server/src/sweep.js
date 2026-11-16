@@ -96,8 +96,15 @@ function sweepOrdersAndCert(d, now) {
 
   d.orders.forEach(function (o) {
     if (o.status === 0 && now - o.createTime >= rules.CONST.ORDER_TIMEOUT_MS) {
-      // 先落回滚流水再去释放：多个实例同时扫到这一单时，只有先写到的那次真正加库存
-      const todo = stockRollback.plan(d, o.orderNo, o.items, 'timeout');
+      /*
+       * 先算出「本次该还多少库存」，再去释放：
+       * MySQL 驱动下流水必须由 releaseStock 在独立事务里 INSERT IGNORE 写入。
+       * 如果这里先随快照提交流水，releaseStock 会命中唯一键、把它当成「已回滚过」
+       * 直接跳过 —— 结果是订单已取消、库存却没还（2026-11-16 回归）。
+       */
+      const todo = stockRollback.plan(d, o.orderNo, o.items, 'timeout', {
+        persist: store.driverName !== 'mysql',
+      });
       if (todo.length) {
         pendingRelease.push({ items: todo, meta: { orderNo: o.orderNo, reason: 'timeout' } });
       }

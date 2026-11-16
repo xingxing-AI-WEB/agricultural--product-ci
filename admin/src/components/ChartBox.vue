@@ -15,12 +15,18 @@ const props = withDefaults(
 const el = ref<HTMLDivElement>()
 const chart = shallowRef<ECharts | null>(null)
 let echartsMod: typeof import('echarts') | null = null
+let observer: ResizeObserver | null = null
+let disposed = false
 
 const emit = defineEmits<{ 'chart-click': [params: { name?: string; seriesName?: string; value?: unknown }] }>()
 
 async function ensureChart(): Promise<void> {
-  if (!el.value) return
+  // 容器未挂载 / 宽高为 0（父级 v-if、隐藏 tab、flex 尚未计算）时直接跳过；
+  // echarts.init 在这种元素上会取不到 canvas 属性（线上实测 getAttribute of null）。
+  if (disposed || !el.value || !el.value.clientWidth || !el.value.clientHeight) return
   if (!echartsMod) echartsMod = await import('echarts')
+  // 异步 import 期间组件可能已卸载/切走
+  if (disposed || !el.value) return
   if (!chart.value) {
     chart.value = echartsMod.init(el.value)
     chart.value.on('click', (params) => {
@@ -32,7 +38,13 @@ async function ensureChart(): Promise<void> {
 async function render(): Promise<void> {
   await nextTick()
   if (props.empty) return
+  // empty 态时模板渲染的是 el-empty，chart-canvas 还没挂载；切回数据态后再补观察
+  if (!observer && typeof ResizeObserver !== 'undefined' && el.value) {
+    observer = new ResizeObserver(() => resize())
+    observer.observe(el.value)
+  }
   await ensureChart()
+  if (disposed) return
   chart.value?.setOption(props.option, true)
   chart.value?.resize()
 }
@@ -60,7 +72,12 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  disposed = true
   window.removeEventListener('resize', resize)
+  if (observer) {
+    observer.disconnect()
+    observer = null
+  }
   chart.value?.dispose()
   chart.value = null
 })

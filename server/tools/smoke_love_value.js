@@ -1,3 +1,4 @@
+process.env.XZ_MFA_DEMO_CODE = '123456';
 /**
  * 爱心值账户与流水自测（T5）
  *

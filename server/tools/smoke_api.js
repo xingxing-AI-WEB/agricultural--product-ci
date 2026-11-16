@@ -1,3 +1,4 @@
+process.env.XZ_MFA_DEMO_CODE = '123456';
 /**
  * 后端接口链路自测（真正起 HTTP 服务，走完整请求/鉴权/落库）
  *
@@ -159,6 +160,24 @@ function waitHealthy(timeoutMs) {
     assert.ok(detail.skus.length >= 2 && detail.farmer.farmerId, '商品详情应含 SKU 与农户信息');
     assert.strictEqual(detail.idCardNo, undefined, '商品详情不应含无关敏感字段');
     ok('商品详情：' + detail.name + '（' + detail.skus.length + ' 规格，农户 ' + detail.farmer.name + '）');
+
+    // 2026-11-16：评价数与好评率必须由同一个 reviews 集合算出（双库渲染一致）
+    const reviewPage = await call('GET', '/api/mp/goods/reviews?goodsId=1&pageNum=1&pageSize=20');
+    assert.ok(reviewPage.list.length > 0, 'C 端评价列表应有种子评价');
+    assert.strictEqual(reviewPage.list[0].orderNo, undefined, 'C 端公开评价不得下发订单号');
+    assert.strictEqual(reviewPage.list[0].shopId, undefined, 'C 端公开评价不得下发店铺内部 ID');
+    assert.strictEqual(reviewPage.list[0].farmerId, undefined, 'C 端公开评价不得下发农户内部 ID');
+    assert.ok(detail.reviewSummary && detail.reviewSummary.count > 0, '商品详情应下发评价统计');
+    assert.strictEqual(reviewPage.summary.count, detail.reviewSummary.count,
+      '详情评价数与评价列表口径应一致');
+    assert.strictEqual(reviewPage.list.length, reviewPage.total, '评价列表首屏条数应等于总数（20 条内）');
+    assert.ok(reviewPage.list[0].nickname.indexOf('*') > -1, '评价昵称必须脱敏');
+    ok('商品评价：' + detail.reviewSummary.count + ' 条 / 好评率 ' + detail.reviewSummary.goodRate + '%');
+
+    // 发货地 / 发货时效 / 快递公司：详情页信任区结构化参数
+    assert.ok(detail.shippingInfo && detail.shippingInfo.origin && detail.shippingInfo.deliveryTime &&
+      detail.shippingInfo.courier, '详情应下发发货结构化参数');
+    ok('发货参数：' + detail.shippingInfo.origin + ' / ' + detail.shippingInfo.deliveryTime);
 
     const batch = await call('GET', '/api/mp/goods/batch?goodsIds=1,2');
     assert.ok(batch['1'] && batch['2'], '批量取商品应返回 map');
@@ -841,6 +860,235 @@ function waitHealthy(timeoutMs) {
       'reverse_of 必须落库（缺列会让重复冲正防护静默失效，账目可被重复调整）');
     ok('冲正链落库：adjust id=' + adjustRow.id + ' → 原分录 id=' + originRow.id +
       '，重复冲正拦截 40930');
+
+    console.log('========================================================');
+    console.log('⑧ 买家评价与商家回复');
+
+    // farOrder 已在 ④ 确认收货（商品 4 / 规格 401），这里走完整评价链路
+    const odBefore = await call('GET', '/api/mp/order/detail?orderNo=' + farOrder.orderNo, undefined, token);
+    assert.strictEqual(odBefore.reviewable, true, '已完成订单应可评价');
+    assert.ok(odBefore.actions.indexOf('review') > -1, '订单详情应下发 review 动作');
+    assert.strictEqual(odBefore.items[0].reviewed, false, '评价前应为未评价');
+
+    const createdReview = await call('POST', '/api/mp/order/review', {
+      orderNo: farOrder.orderNo,
+      items: [{ goodsId: 1, skuId: sku.skuId, rating: 5, content: '冒烟测试评价：番茄很新鲜，包装也扎实。' }],
+    }, token);
+    assert.strictEqual(createdReview.count, 1, '应创建 1 条评价');
+    ok('买家提交评价成功：' + createdReview.reviews[0].reviewId);
+
+    const odAfter = await call('GET', '/api/mp/order/detail?orderNo=' + farOrder.orderNo, undefined, token);
+    assert.strictEqual(odAfter.items[0].reviewed, true, '评价后订单行应标记已评价');
+    assert.strictEqual(odAfter.reviewable, false, '全部评完后不再下发 review 动作');
+    ok('订单详情已回填评价状态（' + odAfter.items[0].reviewRating + ' 星）');
+
+    const reviewDup = await api('POST', '/api/mp/order/review', {
+      orderNo: farOrder.orderNo,
+      items: [{ goodsId: 1, skuId: sku.skuId, rating: 5, content: '重复提交' }],
+    }, token);
+    assert.strictEqual(reviewDup.code, 40084, '同一订单商品重复评价应被拦截');
+    ok('重复评价被拦截：' + reviewDup.message);
+
+    const reviewList = await call('GET', '/api/mp/goods/reviews?goodsId=1&pageNum=1&pageSize=20');
+    const myReview = reviewList.list.filter(function (r) {
+      return r.content === '冒烟测试评价：番茄很新鲜，包装也扎实。';
+    })[0];
+    assert.ok(myReview, '商品评价列表应包含刚提交的评价');
+    assert.ok(myReview.nickname.indexOf('*') > -1, '评价昵称必须脱敏');
+    ok('商品评价列表可见：' + myReview.nickname + ' / ' + myReview.rating + ' 星');
+
+    // 用户 1 在 ⑤ 已完成农户认证（绑定 1 号农户），可直接调用商家端接口
+    const merchantReviews = await call('GET', '/api/mp/merchant/reviews?pageNum=1&pageSize=20', undefined, token);
+    const target = merchantReviews.list.filter(function (r) {
+      return Number(r.reviewId) === Number(myReview.reviewId);
+    })[0];
+    assert.ok(target, '商家应能看到自家商品的评价');
+    assert.strictEqual(target.replyContent, '', '新评价应处于待回复状态');
+    ok('商家评价列表可见（待回复 ' + merchantReviews.pendingReply + ' 条）');
+
+    const reply = await call('POST', '/api/mp/merchant/review/reply', {
+      reviewId: myReview.reviewId,
+      content: '谢谢你的评价，欢迎下次再来。',
+    }, token);
+    assert.strictEqual(reply.replyContent, '谢谢你的评价，欢迎下次再来。', '商家回复应写入成功');
+    ok('商家回复成功：' + reply.replyByName);
+
+    const reviewList2 = await call('GET', '/api/mp/goods/reviews?goodsId=1&pageNum=1&pageSize=20');
+    const replied = reviewList2.list.filter(function (r) {
+      return Number(r.reviewId) === Number(myReview.reviewId);
+    })[0];
+    assert.strictEqual(replied.replyContent, '谢谢你的评价，欢迎下次再来。', 'C 端评价列表应展示商家回复');
+    ok('C 端评价展示商家回复');
+
+    // 归属隔离：另一个商家（2 号农户）不能回复 1 号农户的评价
+    const crossLogin = await call('POST', '/api/mp/auth/login', { code: 'multi:other2' });
+    await store.runInScope(function (d) {
+      const farmer = (d.farmers || []).filter(function (f) { return Number(f.farmerId) === 2; })[0];
+      if (farmer) farmer.userId = crossLogin.userInfo.userId;
+    });
+    const crossReply = await api('POST', '/api/mp/merchant/review/reply', {
+      reviewId: myReview.reviewId,
+      content: '越权回复',
+    }, crossLogin.token);
+    assert.strictEqual(crossReply.code, 40004,
+      '越权回复应按「评价不存在」拦截，实际 ' + crossReply.code);
+    ok('商家回复归属隔离生效（40004）');
+
+    console.log('========================================================');
+    console.log('⑨ 运营端修复项：名称/违禁词/价格/库存/审计脱敏/地址');
+
+    // BUG-005 / BUG-010：名称长度与违禁词（后端第二道防线）
+    const longName = await api('POST', '/api/admin/goods/save', {
+      name: '一'.repeat(31), priceFen: 1280, stock: 10, categoryKey: 'veg', goodsType: 1,
+    }, adminToken);
+    assert.strictEqual(longName.code, 40030, '31 字商品名应被拒绝');
+    const bannedName = await api('POST', '/api/admin/goods/save', {
+      name: '最顶级第一包治百病', priceFen: 1280, stock: 10, categoryKey: 'veg', goodsType: 1,
+    }, adminToken);
+    assert.strictEqual(bannedName.code, 40030, '违禁词商品名应被拒绝');
+    assert.ok(String(bannedName.message).indexOf('违禁词') > -1, '应提示命中违禁词');
+    ok('商品名长度/违禁词拦截：' + bannedName.message);
+
+    // BUG-010：词库落表后，运营新增的词立即生效
+    const wordPage = await call('GET', '/api/admin/goods/banned-words?pageNum=1&pageSize=5', undefined, adminToken);
+    assert.ok(wordPage.total > 0, '违禁词库应有默认词');
+    const addedWord = await call('POST', '/api/admin/goods/banned-word/save', {
+      word: '冒烟违禁词', category: '其他违规', level: 'block', enabled: 1,
+    }, adminToken);
+    assert.ok(addedWord.id, '新增违禁词应返回 id');
+    const dbBanned = await api('POST', '/api/admin/goods/save', {
+      name: '冒烟违禁词测试商品', priceFen: 1280, stock: 10, categoryKey: 'veg', goodsType: 1,
+    }, adminToken);
+    assert.strictEqual(dbBanned.code, 40030, '运营新增的违禁词也应立即拦截');
+    await call('POST', '/api/admin/goods/banned-word/delete', { id: addedWord.id }, adminToken);
+    const wordGone = await call('GET', '/api/admin/goods/banned-words?keyword=冒烟违禁词', undefined, adminToken);
+    assert.strictEqual(wordGone.total, 0, '删除后词库不应再命中');
+    ok('违禁词库落表：默认词 ' + wordPage.total + ' 个，新增词即时生效并已删除');
+
+    // warn 级别只提示不阻断：保存应成功（前端会弹二次确认）
+    const warnWord = await call('POST', '/api/admin/goods/banned-word/save', {
+      word: '试用装', category: '其他违规', level: 'warn', enabled: 1,
+    }, adminToken);
+    const warnGoods = await call('POST', '/api/admin/goods/save', {
+      name: '试用装冒烟商品', categoryKey: 'veg', goodsType: 1, farmerId: 1,
+      priceFen: 1000, stock: 10, specs: ['默认'],
+      skus: [{ spec: '默认', priceFen: 1000, stock: 10 }],
+      image: '/assets/images/goods-tomato.jpg',
+      images: ['/assets/images/goods-tomato.jpg'],
+    }, adminToken);
+    assert.ok(warnGoods.id, 'warn 级别违禁词不应阻断保存');
+    await call('POST', '/api/admin/goods/banned-word/delete', { id: warnWord.id }, adminToken);
+    ok('warn 级别违禁词只提示不阻断');
+
+    // BUG-011：9.999 与超上限都必须拒绝，不能静默改价
+    const badPrice = await api('POST', '/api/admin/goods/save', {
+      name: '冒烟测试商品', priceFen: 9.999, stock: 10, categoryKey: 'veg', goodsType: 1,
+    }, adminToken);
+    assert.strictEqual(badPrice.code, 40030, '三位小数价格应被拒绝');
+    assert.ok(String(badPrice.message).indexOf('两位小数') > -1, '应提示最多两位小数');
+    const hugePrice = await api('POST', '/api/admin/goods/save', {
+      name: '冒烟测试商品', priceFen: 100000000, stock: 10, categoryKey: 'veg', goodsType: 1,
+    }, adminToken);
+    assert.strictEqual(hugePrice.code, 40030, '超上限价格应被拒绝');
+    ok('售价校验：' + badPrice.message + ' / ' + hugePrice.message);
+
+    // BUG-006：同一商品的两个 SKU 可以独立定价
+    const pricedGoods = await call('POST', '/api/admin/goods/save', {
+      name: '冒烟独立定价商品', categoryKey: 'veg', goodsType: 1, farmerId: 1,
+      priceFen: 1000, stock: 15,
+      specs: ['3斤装', '5斤装'],
+      skus: [
+        { spec: '3斤装', priceFen: 1000, stock: 10 },
+        { spec: '5斤装', priceFen: 2000, stock: 5 },
+      ],
+      image: '/assets/images/goods-tomato.jpg',
+      images: ['/assets/images/goods-tomato.jpg'],
+      description: '冒烟测试独立定价',
+    }, adminToken);
+    const pricedDetail = await call('GET', '/api/mp/goods/detail?goodsId=' + pricedGoods.id);
+    const pricedSkus = (pricedDetail.skus || []).slice().sort(function (a, b) { return a.price - b.price; });
+    assert.deepStrictEqual(pricedSkus.map(function (s) { return s.price; }), [1000, 2000],
+      '两个 SKU 应保存各自独立的价格');
+    assert.strictEqual(pricedDetail.price, 1000, '商品售价应取最低 SKU 价');
+    assert.strictEqual(pricedDetail.stock, 15, '商品库存应为 SKU 合计');
+    ok('SKU 独立定价：3斤装 ¥10.00 / 5斤装 ¥20.00，商品价取最低价');
+
+    // 小程序商家版同样支持逐 SKU 定价（payload 与商家端页面一致）
+    const merchantPriced = await call('POST', '/api/mp/merchant/goods/save', {
+      name: '商家独立定价商品', categoryKey: 'veg', goodsType: 1,
+      priceFen: 1000, stock: 9,
+      specs: ['3斤装', '5斤装'],
+      skus: [
+        { spec: '3斤装', priceFen: 1000, stock: 6 },
+        { spec: '5斤装', priceFen: 2500, stock: 3 },
+      ],
+      image: '/assets/images/goods-tomato.jpg',
+      images: ['/assets/images/goods-tomato.jpg'],
+      description: '商家端独立定价冒烟测试',
+    }, token);
+    const merchantDetail = await call('GET', '/api/mp/merchant/goods/detail?goodsId=' + merchantPriced.goodsId, undefined, token);
+    const merchantSkus = (merchantDetail.skus || []).slice().sort(function (a, b) { return a.priceFen - b.priceFen; });
+    assert.deepStrictEqual(merchantSkus.map(function (s) { return s.priceFen; }), [1000, 2500],
+      '商家端保存也应保留逐 SKU 价格');
+    ok('小程序商家版 SKU 独立定价：¥10.00 / ¥25.00');
+
+    // BUG-012：库存小数必须拒绝（用编辑已有商品，避免脏数据落库）
+    const badStock = await api('POST', '/api/admin/goods/save', {
+      id: 1, name: '高山有机番茄 3斤装', categoryKey: 'veg', goodsType: 1,
+      priceFen: 1280, stock: 1.5, onBehalfReason: '冒烟测试库存校验',
+    }, adminToken);
+    assert.strictEqual(badStock.code, 40030, '小数库存应被拒绝');
+    assert.ok(String(badStock.message).indexOf('整数') > -1, '应提示库存必须为整数');
+    ok('库存校验：' + badStock.message);
+
+    // BUG-003：查看完整收件信息后，日志里只允许脱敏手机号
+    const contact = await call('GET', '/api/admin/order/contact?orderNo=' + order.orderNo, undefined, adminToken);
+    assert.ok(contact.receiverPhone, '有权限时应返回完整收件信息（接口本身可用）');
+    const audit = await call('GET', '/api/admin/audit/operation/list?pageNum=1&pageSize=20', undefined, adminToken);
+    const contactLog = (audit.list || []).filter(function (l) {
+      return l.action === '查看完整收件信息' && String(l.targetId) === String(order.orderNo);
+    })[0];
+    assert.ok(contactLog, '应写入「查看完整收件信息」操作日志');
+    const logText = JSON.stringify(contactLog);
+    assert.ok(!/(?<!\d)1[3-9]\d{9}(?!\d)/.test(logText), '操作日志不能出现 11 位明文手机号');
+    assert.ok(logText.indexOf('****') > -1, '操作日志应包含脱敏手机号');
+    ok('审计日志脱敏：' + contactLog.targetDesc);
+
+    // BUG-007：履约点地址去重 / 去占位文案
+    const storePage = await call('GET', '/api/admin/store/list?pageNum=1&pageSize=1', undefined, adminToken);
+    const firstStore = (storePage.list || [])[0];
+    if (firstStore) {
+      const savedPoint = await call('POST', '/api/admin/pickup-point/save', {
+        storeId: firstStore.storeId,
+        name: '冒烟履约点',
+        pointType: 'ship_from',
+        contactName: '测试联系人',
+        contactPhone: '13712345678',
+        province: '河南省',
+        city: '周口市',
+        district: '鹿邑县',
+        address: '河南省周口市鹿邑县河南省周口市鹿邑县王庄村承包地（详细发货地址待人工核验）',
+        businessHours: '08:00-18:00',
+        status: 'active',
+      }, adminToken);
+      assert.strictEqual(savedPoint.address, '王庄村承包地',
+        '地址应去掉重复省市区与「待人工核验」占位文案');
+      const badPoint = await api('POST', '/api/admin/pickup-point/save', {
+        storeId: firstStore.storeId,
+        name: '冒烟无效履约点',
+        pointType: 'ship_from',
+        contactName: '测试联系人',
+        contactPhone: '13712345678',
+        province: '河南省',
+        city: '周口市',
+        district: '鹿邑县',
+        address: 'cs测试cscs',
+        businessHours: '08:00-18:00',
+        status: 'active',
+      }, adminToken);
+      assert.strictEqual(badPoint.code, 40030, '测试串地址应被拒绝');
+      ok('履约点地址清洗：重复省市/占位文案已处理，测试串被拦截');
+    }
 
     console.log('========================================================');
     console.log('全部通过 ✅  共 ' + passed + ' 项断言');

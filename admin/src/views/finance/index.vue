@@ -3,7 +3,7 @@
  * v0.4 D6/D7 · 资金台账（platform_ledger）
  *
  * 与后端 server/src/routes/admin/finance.js 一一对应：
- *   - 台账列表（biz_type / 期间 / 门店 / 订单号 / 方向筛选）
+ *   - 台账列表（biz_type / 期间 / 店铺 / 订单号 / 方向筛选）
  *   - 借贷平衡校验（INV-5：Σ(direction × amount) = 末条 balance）
  *   - 业务类型汇总（按 biz_type 聚合入账 / 出账金额）
  *   - CSV 导出（按当前筛选条件全量）
@@ -388,7 +388,7 @@ const balanceTrend = computed(() => {
       <div class="toolbar second">
         <el-select
           v-model="shopIdInput"
-          placeholder="全部门店"
+          placeholder="全部店铺"
           clearable
           filterable
           style="width: 220px"
@@ -435,7 +435,7 @@ const balanceTrend = computed(() => {
             <span v-else class="text-dim">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="门店" min-width="160" show-overflow-tooltip>
+        <el-table-column label="店铺" min-width="160" show-overflow-tooltip>
           <template #default="{ row }">
             <span v-if="row.shopName">{{ row.shopName }}</span>
             <span v-else class="text-dim">—</span>

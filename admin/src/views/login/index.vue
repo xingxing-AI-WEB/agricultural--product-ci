@@ -62,7 +62,8 @@ async function onLogin(): Promise<void> {
     const res = await user.login(form.account.trim(), form.password)
     if (res.mfaRequired) {
       mfaToken.value = res.mfaToken ?? ''
-      mfaDemoEnabled.value = res.demoCodeEnabled === true
+      // 生产构建绝不把演示码渲染到 DOM：即使服务端误配了演示码，页面也只提示输入真实动态码
+      mfaDemoEnabled.value = res.demoCodeEnabled === true && isDemoHintVisible
       step.value = 'mfa'
       // P0 修复（2026-11-05）：演示动态码提示只在本机开发/Mock 环境出现，
       // 生产构建不再向所有访问者公告「超管二次验证可被固定码绕过」
@@ -113,7 +114,7 @@ async function onActivate(): Promise<void> {
     actForm.password = ''
     actForm.password2 = ''
     step.value = 'login'
-    if (!res.merchantBound) ElMessage.warning('该账号还没绑定门店或农户，请联系运营补齐归属')
+    if (!res.merchantBound) ElMessage.warning('该账号还没绑定店铺或农户，请联系运营补齐归属')
   } catch {
     /* 40107 码不对 / 40108 已过期 / 40015 密码太弱，提示由 request 层给出 */
   } finally {
@@ -155,7 +156,7 @@ const isDemoHintVisible = isMockMode || import.meta.env.DEV
 /* 品牌叙事区数据：公开接口取库内真实数量，取不到时回落到演示值 */
 const brandStats = ref([
   { num: '8', label: '助残农户' },
-  { num: '14', label: '社区门店' },
+  { num: '14', label: '社区店铺' },
   { num: '26', label: '在售山货' },
 ])
 
@@ -164,7 +165,7 @@ onMounted(async () => {
     const s = await get<{ farmers: number; shops: number; goods: number }>('/mp/home/brand-stats')
     brandStats.value = [
       { num: String(s.farmers), label: '助残农户' },
-      { num: String(s.shops), label: '社区门店' },
+      { num: String(s.shops), label: '社区店铺' },
       { num: String(s.goods), label: '在售山货' },
     ]
   } catch {
@@ -232,7 +233,7 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
           </el-radio-group>
 
           <div v-if="loginMode === 'merchant'" class="mode-tip">
-            商家账号由农户认证或门店审核通过后自动开通。商家也可直接使用微信小程序商家版。
+            商家账号由农户认证或店铺审核通过后自动开通。商家也可直接使用微信小程序商家版。
             网页扫码登录需接入微信开放平台网页授权，本版仍使用账号加激活码。
           </div>
 

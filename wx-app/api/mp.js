@@ -42,6 +42,10 @@ module.exports = {
   getGoodsDetail: function (params, options) {
     return http.get('/api/mp/goods/detail', params, options);
   },
+  /** 商品评价列表（详情页半屏弹层）：{ goodsId, pageNum, pageSize } */
+  getGoodsReviews: function (params) {
+    return http.get('/api/mp/goods/reviews', params, { silent: true });
+  },
   /** 批量取商品（购物车刷新价格/库存/失效态用） */
   getGoodsBatch: function (params) {
     return http.get('/api/mp/goods/batch', params, { silent: true });
@@ -121,6 +125,14 @@ module.exports = {
   },
   confirmOrder: function (data) {
     return http.post('/api/mp/order/confirm', data);
+  },
+  /**
+   * 提交订单评价（订单完成后）
+   * @param {{orderNo:string, items:Array<{goodsId:number, skuId:number, rating:number, content?:string}>}} data
+   * 星级/归属/重复评价全部由服务端校验；已评价商品幂等跳过。
+   */
+  submitOrderReview: function (data) {
+    return http.post('/api/mp/order/review', data);
   },
   refundOrder: function (data) {
     return http.post('/api/mp/order/refund', data);
@@ -257,6 +269,14 @@ module.exports = {
   getMerchantSettlementSummary: function () {
     return http.get('/api/mp/merchant/settlement/summary');
   },
+  /** 商家评价列表（含回复状态，按创建时间倒序） */
+  getMerchantReviews: function (params) {
+    return http.get('/api/mp/merchant/reviews', params);
+  },
+  /** 商家回复 / 修改回复评价：{ reviewId, content } */
+  replyMerchantReview: function (data) {
+    return http.post('/api/mp/merchant/review/reply', data);
+  },
   getMerchantShop: function () {
     return http.get('/api/mp/merchant/shop');
   },
@@ -344,10 +364,10 @@ module.exports = {
   },
   /**
    * 爱心捐赠（F 批次）
-   * @param {{amount:number, targetFarmerId?:number}} data amount 为爱心值个数（整数，≥ donateMinLove）
+   * @param {{amount:number, targetFarmerId?:number, blessing?:string}} data amount 为爱心值个数（整数，≥ donateMinLove）
    *
    * 校验（开关 40083 / 个数 40084 / 余额 40072）全部在服务端；
-   * 捐赠不可撤回，页面提交前必须二次确认。
+   * 捐赠不可撤回，页面提交前必须二次确认。blessing 选填，只随捐赠留档。
    */
   donateLove: function (data) {
     return http.post('/api/mp/love/donate', data);

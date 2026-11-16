@@ -39,6 +39,13 @@ module.exports = {
   load: driver.load,
   readScope: driver.readScope,
   runInScope: driver.runInScope,
+  /**
+   * 请求串行锁（仅 JSON 驱动提供）：JSON 整份文件提交无法承受并发交错，
+   * HTTP 层用它把请求串起来；MySQL 返回空实现。
+   */
+  acquireRequestLock: driver.acquireRequestLock || function () {
+    return Promise.resolve(function () {});
+  },
   /** 驱动级原子 SQL（仅 MySQL 有效）：用于并发抢占这类「读-判-写」必须原子的场景 */
   query: driver.query,
   /** MySQL 连接池：资金锁等需要独立连接的长事务场景使用；JSON 下方为 undefined */

@@ -62,18 +62,28 @@ function append(d, row) {
  * @param orderNo  订单号
  * @param items    订单明细 [{ goodsId, skuId, qty }]
  * @param reason   cancel（主动取消）/ timeout（超时取消）/ refund（退款已退）
+ * @param opts     { persist:false } 只算待回滚明细，不往快照里写流水
+ *                 —— MySQL 的 sweep 必须这样用：流水由 releaseStock 在同一事务里
+ *                 INSERT IGNORE 写入；若先随快照提交，releaseStock 会把它当成
+ *                 「已回滚过」而跳过加库存（2026-11-16 超时释放库存回归）。
  * @returns {Array} 需要执行 releaseStock 的明细
  */
-function plan(d, orderNo, items, reason) {
+function plan(d, orderNo, items, reason, opts) {
+  const persist = !opts || opts.persist !== false;
   const todo = [];
   (items || []).forEach(function (it) {
     const qty = Number(it.qty || 0);
     if (qty <= 0) return;
-    if (append(d, {
-      orderNo: orderNo, goodsId: it.goodsId, skuId: it.skuId, qty: qty, reason: reason,
-    })) {
-      todo.push({ goodsId: it.goodsId, skuId: it.skuId, qty: qty });
+    if (persist) {
+      if (append(d, {
+        orderNo: orderNo, goodsId: it.goodsId, skuId: it.skuId, qty: qty, reason: reason,
+      })) {
+        todo.push({ goodsId: it.goodsId, skuId: it.skuId, qty: qty });
+      }
+      return;
     }
+    if (done(d, orderNo, it.goodsId, it.skuId, reason)) return;
+    todo.push({ goodsId: it.goodsId, skuId: it.skuId, qty: qty });
   });
   return todo;
 }

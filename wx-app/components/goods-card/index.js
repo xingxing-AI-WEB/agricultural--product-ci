@@ -9,6 +9,8 @@ Component({
     from: { type: String, value: 'home_rec' },
     /** v2 全站无购物车，默认不显示加购按钮。 */
     showAdd: { type: Boolean, value: false },
+    /** 农户故事页等需要「月销 + 好评率」的场景打开；列表默认保持原样 */
+    showReview: { type: Boolean, value: false },
   },
 
   data: {

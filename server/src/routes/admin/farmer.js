@@ -325,8 +325,8 @@ module.exports = {
       applyCertResult(ctx.d, cert, result, reason, ctx.admin);
 
       /**
-       * 认证通过即开通商家后台账号（与门店审核共用 merchantAccount.openForSubject）。
-       * 商家 = 门店 = 助残农户：这位农户已有直供门店时，账号会同时挂上 shopId 并复用
+       * 认证通过即开通商家后台账号（与店铺审核共用 merchantAccount.openForSubject）。
+       * 商家 = 店铺 = 助残农户：这位农户已有直供店铺时，账号会同时挂上 shopId 并复用
        * 同一个工号，绝不另开第二个 —— 两个工号会让结算与助残溯源不知道给谁。
        */
       // 审核通过先建店：商家账号要同时挂 farmerId+shopId，结算也要求 shopId 存在

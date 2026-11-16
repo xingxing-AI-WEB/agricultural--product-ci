@@ -14,7 +14,9 @@
     <view class="me-card">
       <view class="me-field">
         <view class="me-label">商品名称<text class="me-req">*</text></view>
-        <input class="me-input" value="{{name}}" maxlength="60" placeholder="如：高山有机番茄 3斤装" placeholder-class="me-ph" bindinput="onName" />
+        <input class="me-input" value="{{name}}" maxlength="30" placeholder="如：高山有机番茄 3斤装" placeholder-class="me-ph" bindinput="onName" />
+        <view wx:if="{{nameBannedHits.length}}" class="me-banned">命中违禁词：{{nameBannedHits}}</view>
+        <view wx:if="{{nameWarnHits.length}}" class="me-warn-word">提示词：{{nameWarnHits}}（保存前会再次确认）</view>
       </view>
 
       <view class="me-field">
@@ -41,13 +43,31 @@
       </view>
 
       <view class="me-field">
-        <view class="me-label">售价 / 库存<text class="me-req">*</text></view>
-        <view class="me-row">
-          <input class="me-input me-half" type="digit" value="{{price}}" placeholder="0.00" placeholder-class="me-ph" bindinput="onPrice" />
-          <text class="me-unit">元</text>
-          <input class="me-input me-half" type="number" value="{{stock}}" placeholder="库存" placeholder-class="me-ph" bindinput="onStock" />
-          <text class="me-unit">件</text>
+        <view class="me-label">规格价格与库存<text class="me-req">*</text></view>
+        <view wx:for="{{skus}}" wx:key="skuId" class="me-sku-row">
+          <text class="me-sku-spec">{{item.spec}}</text>
+          <input
+            class="me-sku-input"
+            type="digit"
+            value="{{item.price}}"
+            placeholder="价格"
+            placeholder-class="me-ph"
+            data-index="{{index}}"
+            bindinput="onSkuPrice"
+          />
+          <text class="me-sku-unit">元</text>
+          <input
+            class="me-sku-input"
+            type="number"
+            value="{{item.stock}}"
+            placeholder="库存"
+            placeholder-class="me-ph"
+            data-index="{{index}}"
+            bindinput="onSkuStock"
+          />
+          <text class="me-sku-unit">件</text>
         </view>
+        <view class="me-tip">每个规格可独立定价；商品列表价取最低规格价，库存取合计。</view>
       </view>
 
       <view class="me-field">

@@ -1,6 +1,7 @@
 <view class="gcard" catchtap="onTap">
   <view class="gcard-img">
-    <image class="gcard-pic" src="{{goods.mainImage}}" mode="aspectFill" lazy-load="{{true}}" />
+    <!-- 缺图兜底放模板里：不依赖组件 observer，预览器 / 老基础库也能显示默认农货图 -->
+    <image class="gcard-pic" src="{{goods.mainImage || '/assets/images/cat-veg.jpg'}}" mode="aspectFill" lazy-load="{{true}}" />
     <view wx:if="{{goods.tag}}" class="gcard-tag {{goods.isHandmade ? 'hand' : ''}}">{{goods.tag}}</view>
     <view wx:if="{{soldOut}}" class="gcard-mask">已售罄</view>
   </view>
@@ -9,7 +10,15 @@
     <view class="gcard-farmer ellipsis">{{goods.farmerName}}</view>
     <view class="gcard-row">
       <text class="price gcard-price"><text class="cur">¥</text>{{priceText}}</text>
-      <text class="gcard-sold">{{goods.soldText}}</text>
+      <block wx:if="{{showReview}}">
+        <view class="gcard-meta">
+          <text class="gcard-sold">{{goods.soldText}}</text>
+          <text wx:if="{{goods.reviewCount}}" class="gcard-rate">好评率 {{goods.goodRate}}%</text>
+        </view>
+      </block>
+      <block wx:else>
+        <text class="gcard-sold">{{goods.soldText}}</text>
+      </block>
       <view wx:if="{{showAdd}}" class="gcard-add" catchtap="onAdd">
         <view class="ic ic-plus-white gcard-add-ic"></view>
       </view>

@@ -87,6 +87,16 @@ export interface QualificationContext {
   }[]
 }
 
+export interface BannedWordItem {
+  id: number
+  word: string
+  category: string
+  level: 'block' | 'warn'
+  enabled: number
+  createTime: string
+  updateTime: string
+}
+
 export const goodsApi = {
   list: (params: Record<string, unknown>) => get<PageResult<GoodsListItem>>('/admin/goods/list', params),
   detail: (goodsId: number) => get<GoodsDetail>('/admin/goods/detail', { goodsId }),
@@ -133,4 +143,11 @@ export const goodsApi = {
     post<GoodsMediaItem>('/admin/goods/media-retranscode', { mediaId }),
   /** 删除草稿媒体（还没保存到商品上的上传物） */
   deleteMedia: (mediaId: number) => post<{ ok: boolean }>('/admin/goods/media-delete', { mediaId }),
+  /** 违禁词库：列表 / 新增 / 修改 / 删除 */
+  bannedWords: (params: Record<string, unknown>) =>
+    get<PageResult<BannedWordItem>>('/admin/goods/banned-words', params),
+  saveBannedWord: (data: Partial<BannedWordItem> & { word: string }) =>
+    post<BannedWordItem>('/admin/goods/banned-word/save', data),
+  deleteBannedWord: (id: number) =>
+    post<{ ok: boolean; id: number }>('/admin/goods/banned-word/delete', { id }),
 }

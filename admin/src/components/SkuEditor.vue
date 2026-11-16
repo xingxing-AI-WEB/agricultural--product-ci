@@ -5,6 +5,8 @@ export interface SkuRow {
   skuId?: number
   spec: string
   priceFen: number
+  /** 价格输入原文：保留 9.999 这类非法输入，显式报错而不是静默四舍五入 */
+  priceInput?: string
   stock: number
   image?: string
 }
@@ -44,17 +46,37 @@ function fillBySpec(): void {
 }
 
 function batchFill(field: 'priceFen' | 'stock', value: number): void {
-  rows.value = rows.value.map((r) => ({ ...r, [field]: value }))
+  rows.value = rows.value.map((r) => field === 'priceFen'
+    ? { ...r, priceFen: value, priceInput: (value / 100).toFixed(2) }
+    : { ...r, stock: value })
 }
 
 function priceYuan(fen: number): number {
   return Number((fen / 100).toFixed(2))
 }
 
-function setPrice(index: number, yuan: number): void {
+/** 价格输入：保留原文并显式校验，不静默四舍五入 */
+function setPriceInput(index: number, raw: string | number | undefined): void {
+  const text = String(raw == null ? '' : raw).trim()
   const list = [...rows.value]
-  list[index] = { ...list[index], priceFen: Math.round(Number(yuan || 0) * 100) }
+  const parts = text.split('.')
+  const valid = /^\d+(\.\d+)?$/.test(text) && (!parts[1] || parts[1].length <= 2)
+  list[index] = {
+    ...list[index],
+    priceInput: text,
+    // 非法值先落 0，保存时由服务端/表单校验统一拦截；行内也会显示错误
+    priceFen: valid ? Math.round(Number(text) * 100) : 0,
+  }
   rows.value = list
+}
+
+function priceError(row: SkuRow): string {
+  const text = String(row.priceInput == null ? priceYuan(row.priceFen).toFixed(2) : row.priceInput)
+  if (!text) return ''
+  if (!/^\d+(\.\d+)?$/.test(text)) return '请输入正确的价格'
+  if (text.split('.')[1] && text.split('.')[1].length > 2) return '最多保留两位小数'
+  if (Number(text) <= 0) return '价格必须大于 0'
+  return ''
 }
 </script>
 
@@ -63,7 +85,7 @@ function setPrice(index: number, yuan: number): void {
     <div class="bar">
       <el-button size="small" @click="fillBySpec">按规格模板生成</el-button>
       <el-button size="small" @click="addRow">新增规格</el-button>
-      <span class="text-dim tip">同规格同价（Q3）；如需不同价请拆成两个独立商品</span>
+      <span class="text-dim tip">每个规格可独立定价；保存后商品售价取最低规格价，库存取合计</span>
     </div>
 
     <el-table :data="rows" size="small" border>
@@ -79,18 +101,15 @@ function setPrice(index: number, yuan: number): void {
           </el-select>
         </template>
       </el-table-column>
-      <el-table-column label="价格（元）" min-width="130">
+      <el-table-column label="价格（元）" min-width="150">
         <template #default="{ row, $index }">
-          <el-input-number
-            :model-value="priceYuan(row.priceFen)"
-            :min="0"
-            :precision="2"
-            :step="1"
+          <el-input
+            :model-value="row.priceInput == null ? priceYuan(row.priceFen).toFixed(2) : row.priceInput"
             size="small"
-            controls-position="right"
-            style="width: 100%"
-            @update:model-value="(v: number | undefined) => setPrice($index, v ?? 0)"
+            placeholder="0.00"
+            @update:model-value="(v: string) => setPriceInput($index, v)"
           />
+          <div v-if="priceError(row)" class="price-err">{{ priceError(row) }}</div>
         </template>
       </el-table-column>
       <el-table-column label="库存" min-width="120">
@@ -98,6 +117,8 @@ function setPrice(index: number, yuan: number): void {
           <el-input-number
             :model-value="row.stock"
             :min="0"
+            :precision="0"
+            :step="1"
             size="small"
             controls-position="right"
             style="width: 100%"
@@ -153,6 +174,12 @@ function setPrice(index: number, yuan: number): void {
 
 .tip {
   font-size: 11px;
+}
+
+.price-err {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--el-color-danger);
 }
 
 .batch {

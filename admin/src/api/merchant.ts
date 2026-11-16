@@ -62,7 +62,7 @@ export interface MerchantShop {
   freeDeliveryFen?: number
   minOrderFen?: number
   /**
-   * 门店绑定了平台运费模板时为 true：此时上面三个字段不生效，
+   * 店铺绑定了平台运费模板时为 true：此时上面三个字段不生效，
    * 真正生效的是下面三个 effective* 值，前端要禁用输入并提示。
    */
   deliveryFromTemplate?: boolean
@@ -84,11 +84,11 @@ export interface MerchantShop {
   certStatus?: number
 }
 
-/** 货款结算行（门店 / 农户两套台账已归一） */
+/** 货款结算行（店铺 / 农户两套台账已归一） */
 export interface MerchantSettlement {
   settlementNo: string
   orderNo: string
-  /** 门店 = 记账日；农户 = 结算周期 */
+  /** 店铺 = 记账日；农户 = 结算周期 */
   periodText: string
   orderCount: number
   /** 销售额 / 结算基数 */

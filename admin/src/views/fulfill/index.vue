@@ -21,7 +21,7 @@ import Pager from '@/components/Pager.vue'
 
 const user = useUserStore()
 const route = useRoute()
-/** 商家只有一家店：店铺筛选、门店履约能力表都没有意义 */
+/** 商家只有一家店：店铺筛选、店铺履约能力表都没有意义 */
 const isMerchant = computed(() => user.isMerchant)
 /**
  * 谁能录运单：
@@ -277,7 +277,7 @@ onMounted(() => {
         <el-select
           v-if="!isMerchant"
           v-model="shopFilter"
-          placeholder="全部门店"
+          placeholder="全部店铺"
           clearable
           style="width: 180px"
           @change="load"
@@ -290,7 +290,7 @@ onMounted(() => {
 
       <el-table v-loading="loading" :data="list" empty-text="暂无发货订单" style="width: 100%">
         <el-table-column label="订单号" min-width="170" prop="orderNo" />
-        <el-table-column v-if="!isMerchant" label="门店" min-width="150" prop="shopName" show-overflow-tooltip />
+        <el-table-column v-if="!isMerchant" label="店铺" min-width="150" prop="shopName" show-overflow-tooltip />
         <el-table-column label="收货方式" min-width="110">
           <template #default="{ row }">
             <el-tag :type="row.fulfillType === 2 ? 'warning' : 'info'" size="small" effect="light">
@@ -345,10 +345,10 @@ onMounted(() => {
       />
     </PanelCard>
 
-    <!-- 门店发货能力：平台视角才有意义（商家只有一家店，上面的 KPI 已经说完了） -->
-    <PanelCard v-if="!isMerchant" title="门店发货能力" class="mt">
-      <el-table :data="summary?.shops ?? []" size="small" empty-text="暂无门店" style="width: 100%">
-        <el-table-column label="门店" min-width="160" prop="shopName" />
+    <!-- 店铺发货能力：平台视角才有意义（商家只有一家店，上面的 KPI 已经说完了） -->
+    <PanelCard v-if="!isMerchant" title="店铺发货能力" class="mt">
+      <el-table :data="summary?.shops ?? []" size="small" empty-text="暂无店铺" style="width: 100%">
+        <el-table-column label="店铺" min-width="160" prop="shopName" />
         <el-table-column label="快递配送" width="90">
           <template #default="{ row }">
             <el-tag :type="row.deliveryEnabled ? 'warning' : 'info'" size="small" effect="light">

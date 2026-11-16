@@ -1,3 +1,4 @@
+process.env.XZ_MFA_DEMO_CODE = '123456';
 /**
  * 商家入驻即开通后台账号 · 端到端冒烟
  *

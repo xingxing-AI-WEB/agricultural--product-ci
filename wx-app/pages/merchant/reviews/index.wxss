@@ -1,0 +1,239 @@
+.mr-body {
+  padding: 22rpx 27rpx 0;
+}
+
+.mr-empty {
+  padding: 160rpx 20rpx;
+  text-align: center;
+  color: #A79A84;
+}
+.mr-empty-ic {
+  width: 110rpx;
+  height: 110rpx;
+  margin-bottom: 16rpx;
+  opacity: 0.7;
+}
+.mr-empty-t {
+  font-size: 27rpx;
+  color: #3B3226;
+  font-weight: 600;
+}
+.mr-empty-d {
+  margin-top: 10rpx;
+  font-size: 21rpx;
+}
+
+.mr-card {
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  border-radius: 20rpx;
+  box-shadow: 0 4rpx 0 rgba(230, 215, 188, 0.42);
+  padding: 24rpx;
+  margin-bottom: 20rpx;
+}
+
+.mr-hd {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+.mr-nick {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #3B3226;
+}
+.mr-stars {
+  display: flex;
+  align-items: center;
+  gap: 2rpx;
+}
+.mr-star {
+  font-size: 26rpx;
+  line-height: 1;
+  color: #E0D0B0;
+}
+.mr-star.on {
+  color: #D9A83F;
+}
+.mr-time {
+  margin-left: auto;
+  font-size: 19rpx;
+  color: #A79A84;
+}
+
+.mr-goods {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin-top: 16rpx;
+  padding: 12rpx;
+  border-radius: 12rpx;
+  background: #FBF6E8;
+}
+.mr-img {
+  width: 84rpx;
+  height: 84rpx;
+  border-radius: 10rpx;
+  background: #F1E6D1;
+  flex-shrink: 0;
+}
+.mr-goods-info {
+  flex: 1;
+  min-width: 0;
+}
+.mr-goods-nm {
+  font-size: 23rpx;
+  color: #3B3226;
+}
+.mr-goods-sp {
+  margin-top: 4rpx;
+  font-size: 20rpx;
+  color: #A79A84;
+}
+
+.mr-content {
+  margin-top: 16rpx;
+  font-size: 24rpx;
+  line-height: 1.8;
+  color: #3B3226;
+  word-break: break-word;
+}
+.mr-content-empty {
+  color: #A79A84;
+  font-size: 22rpx;
+}
+
+.mr-reply {
+  margin-top: 16rpx;
+  padding: 14rpx 18rpx;
+  border-radius: 10rpx;
+  background: #DDE9DA;
+}
+.mr-reply-hd {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.mr-reply-lb {
+  font-size: 21rpx;
+  font-weight: 600;
+  color: #2F5C46;
+}
+.mr-reply-tm {
+  font-size: 18rpx;
+  color: #7A8D7E;
+}
+.mr-reply-tx {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  line-height: 1.7;
+  color: #2F5C46;
+}
+
+.mr-ft {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16rpx;
+}
+.mr-btn {
+  padding: 10rpx 26rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid #2F5C46;
+  color: #2F5C46;
+  font-size: 21rpx;
+  background: #FFFDF6;
+}
+
+.mr-more {
+  padding: 20rpx 0 40rpx;
+  text-align: center;
+  font-size: 21rpx;
+  color: #A79A84;
+}
+
+.mr-sheet-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 200;
+  background: rgba(20, 18, 14, 0.52);
+  display: flex;
+  align-items: flex-end;
+}
+.mr-sheet {
+  width: 100%;
+  background: #FBF6E8;
+  border-radius: 28rpx 28rpx 0 0;
+  padding: 30rpx 34rpx calc(env(safe-area-inset-bottom) + 26rpx);
+}
+.mr-sheet-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.mr-sheet-t {
+  font-family: Georgia, "Songti SC", serif;
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #3B3226;
+}
+.mr-sheet-close {
+  width: 52rpx;
+  height: 52rpx;
+  line-height: 48rpx;
+  text-align: center;
+  border-radius: 50%;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  color: #7A6C58;
+  font-size: 36rpx;
+}
+.mr-sheet-quote {
+  margin-top: 14rpx;
+  padding: 14rpx 18rpx;
+  border-radius: 10rpx;
+  background: #F6EEDC;
+  color: #7A6C58;
+  font-size: 21rpx;
+  line-height: 1.7;
+}
+.mr-sheet-ta {
+  width: 100%;
+  height: 160rpx;
+  margin-top: 18rpx;
+  padding: 16rpx 18rpx;
+  box-sizing: border-box;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  border-radius: 12rpx;
+  font-size: 24rpx;
+  line-height: 1.7;
+  color: #3B3226;
+}
+.mr-sheet-ph {
+  color: #C9BFAC;
+  font-size: 23rpx;
+}
+.mr-sheet-submit {
+  margin-top: 20rpx;
+  padding: 20rpx 0;
+  text-align: center;
+  border-radius: 14rpx;
+  background: linear-gradient(180deg, #4A7A60 0%, #2F5C46 70%, #234535 100%);
+  color: #FFFDF6;
+  font-size: 27rpx;
+  font-weight: 700;
+  letter-spacing: 1rpx;
+  box-shadow: 0 5rpx 0 #1C382B;
+}
+.mr-sheet-submit.off {
+  opacity: 0.6;
+}
+.mr-sheet-note {
+  margin-top: 14rpx;
+  text-align: center;
+  font-size: 20rpx;
+  color: #A79A84;
+}

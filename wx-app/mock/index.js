@@ -96,9 +96,10 @@ function buildDemoCareLogs(farmers) {
 }
 
 function buildDb() {
+  const allGoods = D.GOODS.concat(S.buildShopGoods());
   return {
     // 老农产商品（挂农户店铺） + v0.4 门店自营商品
-    goods: D.GOODS.concat(S.buildShopGoods()),
+    goods: allGoods,
     skus: D.GOODS_SKU.concat(S.buildShopSkus()),
     categories: D.CATEGORIES,
     farmers: D.FARMERS,
@@ -134,6 +135,8 @@ function buildDb() {
     // 演示数据：mock 下没有真实用户，空表会让「谁关爱了 Ta」永远是 0 人
     careLogs: buildDemoCareLogs(D.FARMERS),
     follows: [],
+    // 商品评价（2026-11-16）：买家可提交、商家可回复；初始化一份演示评价
+    reviews: buildInitialReviews(allGoods),
     // 勋章（批次 G）：点亮记录
     medals: [],
     seq: {
@@ -186,6 +189,8 @@ function load() {
       if (!db.exposures) db.exposures = util.clone(D.EXPOSURES);
       if (!db.storyVideos) db.storyVideos = util.clone(D.STORY_VIDEOS);
       if (!db.leads) db.leads = util.clone(D.LEADS);
+      // 商品评价（2026-11-16）：旧缓存补齐，否则评价数与商家回复页全是空
+      if (!db.reviews) db.reviews = buildInitialReviews(db.goods || D.GOODS);
       db.goods = db.goods || [];
       db.skus = db.skus || [];
       S.SHOP_GOODS.forEach(function (g) {
@@ -285,7 +290,106 @@ function paginate(list, pageNum, pageSize) {
 }
 
 /** 精简商品字段（列表用） */
-function briefGoods(g) {
+/**
+ * 商品评价（mock 版）：与 server/src/goodsReviews.js 同一套文案与口径。
+ * 生产由真实评价沉淀，离演示环境需要「评价数 / 好评率」有可读内容。
+ */
+const REVIEW_NICKNAMES = ['李**', '王**', '张**', '陈**', '刘**', '周**', '吴**', '赵**', '孙**', '何**'];
+const REVIEW_PHRASES = [
+  '收到就拆了，很新鲜，包装也扎实，家里老人很喜欢。',
+  '第二次回购了，产地直发的东西吃着放心。',
+  '物流比预期快，个头匀称，会再买。',
+  '按说明放了几天，口感更好，值得支持。',
+  '分量足，坏果很少，客服回复也及时。',
+  '给爸妈买的，他们说和老家味道一样。',
+];
+
+function mockReviewsOf(d, g) {
+  const id = Number(g.goodsId || 0);
+  return ((d && d.reviews) || []).filter(function (r) {
+    return Number(r.goodsId) === id && Number(r.status) !== 0;
+  });
+}
+
+function reviewSummaryOf(d, g) {
+  const list = mockReviewsOf(d, g);
+  const count = list.length;
+  const good = list.filter(function (r) { return Number(r.rating) >= 4; }).length;
+  const avg = count ? list.reduce(function (s, r) { return s + Number(r.rating); }, 0) / count : 0;
+  return {
+    count: count,
+    goodCount: good,
+    goodRate: count ? Math.round(good * 100 / count) : 0,
+    avgRating: Math.round(avg * 10) / 10,
+    avgText: count ? avg.toFixed(1) : '暂无评价',
+  };
+}
+
+/** 评价展示结构：与 server/src/goodsReviews.reviewView 同口径 */
+function reviewView(r) {
+  const chars = Array.from(String(r.nickname || '爱心用户'));
+  const nick = r.nicknameMasked
+    ? String(r.nickname || '')
+    : (chars.length <= 2 ? chars[0] + '**' : chars[0] + '**' + chars[chars.length - 1]);
+  return {
+    reviewId: Number(r.id || 0),
+    goodsId: Number(r.goodsId || 0),
+    skuId: Number(r.skuId || 0),
+    orderNo: String(r.orderNo || ''),
+    goodsName: String(r.goodsName || ''),
+    goodsImage: String(r.goodsImage || ''),
+    nickname: nick,
+    rating: Number(r.rating || 5),
+    content: String(r.content || ''),
+    specText: String(r.specText || ''),
+    createTimeText: String(r.createTime || '').slice(0, 10),
+    replyContent: String(r.replyContent || ''),
+    replyTimeText: String(r.replyTime || '').slice(0, 10),
+    replyByName: String(r.replyByName || ''),
+  };
+}
+
+/** 初始化评价：mock 也需要「评价数 / 好评率 / 商家回复」有可读内容 */
+function buildInitialReviews(goods) {
+  const names = REVIEW_NICKNAMES;
+  const phrases = REVIEW_PHRASES;
+  const out = [];
+  let id = 1;
+  const now = Date.now();
+  (goods || []).forEach(function (g) {
+    const gid = Number(g.goodsId || 0);
+    const count = 3 + (gid % 3);
+    for (let i = 0; i < count; i++) {
+      const replied = i === 0 && gid % 4 === 0;
+      out.push({
+        id: id++,
+        orderNo: 'SEED-' + gid + '-' + (i + 1),
+        goodsId: gid,
+        skuId: (g.skus && g.skus[0] && g.skus[0].skuId) || 0,
+        shopId: Number(g.shopId || 0),
+        farmerId: Number(g.farmerId || 0),
+        goodsName: String(g.name || ''),
+        goodsImage: String(g.mainImage || ''),
+        userId: 0,
+        nickname: names[(gid + i) % names.length],
+        nicknameMasked: true,
+        rating: (gid % 7 === 0 && i === count - 1) ? 3 : (i === 1 ? 4 : 5),
+        content: phrases[(gid * 2 + i) % phrases.length],
+        specText: (g.skus && g.skus[0] && g.skus[0].specName) || '',
+        status: 1,
+        sort: id,
+        createTime: util.formatTime(now - (i + 1) * 86400000, 'YYYY-MM-DD HH:mm:ss'),
+        replyContent: replied ? '谢谢你的支持，我们会继续把好每一道关。' : '',
+        replyTime: replied ? util.formatTime(now - i * 86400000, 'YYYY-MM-DD HH:mm:ss') : '',
+        replyByName: replied ? String(g.farmerName || '') : '',
+      });
+    }
+  });
+  return out;
+}
+
+function briefGoods(g, d) {
+  const summary = reviewSummaryOf(d, g);
   return {
     goodsId: g.goodsId,
     // 卡片要能跳回「她的店」：用 farmerId，别用 farmerName 反查（同名会串）
@@ -297,6 +401,9 @@ function briefGoods(g) {
     mainImage: g.mainImage,
     soldText: g.soldText,
     soldCount: g.soldCount,
+    // 评价口径与 server/src/goodsReviews.js 对齐：JSON / MySQL / mock 三处同源
+    reviewCount: summary.count,
+    goodRate: summary.goodRate,
     stock: g.stock,
     // 商品级售罄（SKU 全无货）：卡片据此显示「已售罄」并拦截快捷加购
     soldOut: isSoldOut(g),
@@ -588,7 +695,8 @@ const routes = {
     return ok(load().categories.slice().sort(function (a, b) { return a.sort - b.sort; }));
   },
   'GET /api/mp/goods/list': function (q) {
-    let list = load().goods.filter(function (g) { return g.status === 1; });
+    const d = load();
+    let list = d.goods.filter(function (g) { return g.status === 1; });
     if (q.farmerId) list = list.filter(function (g) { return String(g.farmerId) === String(q.farmerId); });
     if (q.categoryKey) list = list.filter(function (g) { return g.categoryKey === q.categoryKey; });
     if (q.keyword) {
@@ -599,12 +707,13 @@ const routes = {
     else if (q.sort === 'price_asc') list = list.slice().sort(function (a, b) { return a.price - b.price; });
     else if (q.sort === 'price_desc') list = list.slice().sort(function (a, b) { return b.price - a.price; });
     else list = list.slice().sort(function (a, b) { return b.sort - a.sort; });
-    return ok(paginate(list.map(briefGoods), q.pageNum, q.pageSize));
+    return ok(paginate(list.map(function (g) { return briefGoods(g, d); }), q.pageNum, q.pageSize));
   },
   'GET /api/mp/goods/detail': function (q) {
+    const d = load();
     const g = findGoods(q.goodsId);
     if (!g) return fail(40401, '商品不存在或已删除');
-    const farmer = load().farmers.filter(function (f) { return f.farmerId === g.farmerId; })[0] || {};
+    const farmer = d.farmers.filter(function (f) { return f.farmerId === g.farmerId; })[0] || {};
     return ok({
       goodsId: g.goodsId,
       name: g.name,
@@ -612,6 +721,25 @@ const routes = {
       originPrice: g.originPrice,
       soldText: g.soldText,
       images: g.images,
+      // 长标题前置卖点 + 评价统计 + 发货结构化参数（与真实服务端同口径）
+      sellingPoint: (g.tags || []).slice(0, 2).join(' · ') ||
+        (g.services || []).slice(0, 2).join(' · ') || '产地直发 · 平台售后',
+      reviewSummary: reviewSummaryOf(d, g),
+      shippingInfo: (function () {
+        const sh = findShop(load(), g.shopId) || {};
+        const prepareMin = Number(sh.avgPrepareMin || 0);
+        return {
+          origin: [sh.city, sh.district].filter(Boolean).join(' ') || sh.address || farmer.regionFull || '产地直发',
+          originDetail: sh.address || '',
+          deliveryTime: prepareMin > 0
+            ? (prepareMin >= 60
+              ? '商家接单后约 ' + (Math.round(prepareMin / 6) / 10) + ' 小时内发出'
+              : '商家接单后约 ' + prepareMin + ' 分钟内发出')
+            : '下单后 48 小时内发出',
+          courier: '中通快递 / 圆通速递 / 韵达快递（以商家实际发货为准）',
+          promise: '坏果包赔 · 平台售后协调',
+        };
+      })(),
       tags: g.tags,
       services: g.services,
       stock: g.stock,
@@ -652,6 +780,27 @@ const routes = {
           deliveryFeeFen: sh.deliveryFeeFen || 0,
         };
       })(),
+    });
+  },
+
+  /* ---------------- 商品评价 ---------------- */
+  'GET /api/mp/goods/reviews': function (q) {
+    const d = load();
+    const g = findGoods(q && q.goodsId);
+    if (!g) return fail(40401, '商品不存在或已删除');
+    const list = mockReviewsOf(d, g).slice().sort(function (a, b) {
+      return Number(b.sort || 0) - Number(a.sort || 0) || Number(b.id) - Number(a.id);
+    });
+    const pageNum = Math.max(1, Math.floor(Number(q.pageNum) || 1));
+    const pageSize = Math.min(20, Math.max(1, Math.floor(Number(q.pageSize) || 10)));
+    const start = (pageNum - 1) * pageSize;
+    return ok({
+      summary: reviewSummaryOf(d, g),
+      list: list.slice(start, start + pageSize).map(reviewView),
+      total: list.length,
+      pageNum: pageNum,
+      pageSize: pageSize,
+      hasMore: start + pageSize < list.length,
     });
   },
 
@@ -727,6 +876,20 @@ const routes = {
     };
     // 「谁支持了我」（二期 · 定向捐赠公示，脱敏）：店铺主页展示最近 10 位
     out.supporters = LOVE.farmerSupportersOf(d, f.farmerId, 10);
+    // 故事页顶部媒体与信任信息（与 server/src/routes/mp.farmer.js 同口径）
+    const ownGoods = (d.goods || []).filter(function (g) {
+      return Number(g.farmerId) === Number(f.farmerId) && Number(g.status) === 1;
+    });
+    const cover = (ownGoods.filter(function (g) { return !!g.mainImage; })[0] || {}).mainImage || '';
+    const uid = Number((d.user || {}).userId || 0);
+    out.video = null; // 离线 mock 不伪造视频：没有就回退主图
+    out.coverImage = cover;
+    out.avatar = cover;
+    out.goodsCount = ownGoods.length;
+    out.careTotal = _careStats(d, f.farmerId).careTotal;
+    out.followed = !!uid && (d.follows || []).some(function (x) {
+      return Number(x.userId) === uid && Number(x.farmerId) === Number(f.farmerId);
+    });
     return ok(out);
   },
 
@@ -823,9 +986,10 @@ const routes = {
   },
   'GET /api/mp/order/detail': function (q) {
     sweep();
+    const d = load();
     const o = findOrder(q.orderNo);
     if (!o) return fail(40403, '订单不存在');
-    return ok(orderDetail(o));
+    return ok(orderDetail(o, d));
   },
   /**
    * 支付成功 · 助农凭证（与 server/src/routes/mp.trade.js 同口径）
@@ -1248,6 +1412,62 @@ const routes = {
     MEDAL.onOrderDone(load(), o);
     save();
     return ok({ orderNo: o.orderNo, status: o.status });
+  },
+  'POST /api/mp/order/review': function (q) {
+    const d = load();
+    const o = findOrder(q.orderNo);
+    if (!o) return fail(40403, '订单不存在');
+    if (Number(o.status) !== 3) return fail(40006, '订单完成后才能评价');
+    const rows = Array.isArray(q.items) ? q.items : [];
+    if (!rows.length) return fail(40084, '请选择要评价的商品');
+    if (!d.reviews) d.reviews = [];
+    let maxId = d.reviews.reduce(function (m, r) { return Math.max(m, Number(r.id) || 0); }, 0);
+    const created = [];
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i] || {};
+      const goodsId = Number(row.goodsId);
+      const skuId = Number(row.skuId);
+      const item = (o.items || []).filter(function (it) {
+        return Number(it.goodsId) === goodsId && Number(it.skuId) === skuId;
+      })[0];
+      if (!item) return fail(40084, '评价的商品不属于该订单');
+      const exists = d.reviews.some(function (r) {
+        return String(r.orderNo) === String(o.orderNo) &&
+          Number(r.goodsId) === goodsId && Number(r.skuId) === skuId;
+      });
+      if (exists) continue;
+      const rating = Number(row.rating);
+      if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+        return fail(40084, '请给商品打 1–5 星');
+      }
+      const review = {
+        id: ++maxId,
+        orderNo: String(o.orderNo),
+        goodsId: goodsId,
+        skuId: skuId,
+        shopId: Number(item.shopId || o.shopId || 0),
+        farmerId: Number(item.farmerId || 0),
+        goodsName: String(item.goodsName || ''),
+        goodsImage: String(item.image || ''),
+        userId: Number((d.user || {}).userId || 1),
+        nickname: String((d.user || {}).nickname || '爱心用户'),
+        nicknameMasked: false,
+        rating: rating,
+        content: String(row.content == null ? '' : row.content).trim().slice(0, 200),
+        specText: String(item.spec || ''),
+        status: 1,
+        sort: maxId,
+        createTime: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
+        replyContent: '',
+        replyTime: '',
+        replyByName: '',
+      };
+      d.reviews.push(review);
+      created.push(review);
+    }
+    if (!created.length) return fail(40084, '这些商品已经评价过了');
+    save();
+    return ok({ count: created.length, reviews: created.map(reviewView) });
   },
   'POST /api/mp/order/refund': function (q) {
     sweep();
@@ -1829,6 +2049,9 @@ const routes = {
     const shop = (d.shops || []).filter(function (s) {
       return Number(s.shopId) === Number(f.farmerId);
     })[0] || {};
+    const ownReviews = (d.reviews || []).filter(function (r) {
+      return Number(r.farmerId) === Number(f.farmerId);
+    });
     const todayOrders = orders.filter(function (o) {
       return Number(o.payTime || 0) > 0 && Number(o.status) !== 0 && Number(o.status) !== 4;
     });
@@ -1854,7 +2077,46 @@ const routes = {
         return m.scope === 'merchant' && !m.read;
       }).length,
       orderCount: orders.length,
+      reviewCount: ownReviews.length,
+      pendingReplyCount: ownReviews.filter(function (r) {
+        return !String(r.replyContent || '').trim();
+      }).length,
     });
+  },
+  'GET /api/mp/merchant/reviews': function (q) {
+    const d = load();
+    const f = d.farmerSelf;
+    const all = (d.reviews || []).filter(function (r) {
+      return Number(r.farmerId) === Number(f.farmerId);
+    }).sort(function (a, b) {
+      return Number(b.sort || 0) - Number(a.sort || 0) || Number(b.id) - Number(a.id);
+    });
+    const pageNum = Math.max(1, Math.floor(Number(q.pageNum) || 1));
+    const pageSize = Math.min(20, Math.max(1, Math.floor(Number(q.pageSize) || 10)));
+    const start = (pageNum - 1) * pageSize;
+    return ok({
+      list: all.slice(start, start + pageSize).map(reviewView),
+      total: all.length,
+      pageNum: pageNum,
+      pageSize: pageSize,
+      hasMore: start + pageSize < all.length,
+      pendingReply: all.filter(function (r) { return !String(r.replyContent || '').trim(); }).length,
+    });
+  },
+  'POST /api/mp/merchant/review/reply': function (q) {
+    const d = load();
+    const f = d.farmerSelf;
+    const review = (d.reviews || []).filter(function (r) {
+      return Number(r.id) === Number(q.reviewId) && Number(r.farmerId) === Number(f.farmerId);
+    })[0];
+    if (!review) return fail(40004, '评价不存在');
+    const text = String(q.content == null ? '' : q.content).trim().slice(0, 200);
+    if (!text) return fail(40084, '请输入回复内容');
+    review.replyContent = text;
+    review.replyTime = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+    review.replyByName = f.name || '';
+    save();
+    return ok(reviewView(review));
   },
   'GET /api/mp/merchant/search': function (q) {
     const d = load();
@@ -2627,8 +2889,27 @@ function orderBrief(o) {
   };
 }
 
-function orderDetail(o) {
-  return Object.assign(orderBrief(o), {
+function orderDetail(o, d) {
+  const reviewed = {};
+  ((d && d.reviews) || []).forEach(function (r) {
+    if (String(r.orderNo || '') === String(o.orderNo || '')) {
+      reviewed[Number(r.goodsId) + ':' + Number(r.skuId)] = r;
+    }
+  });
+  const items = (o.items || []).map(function (it) {
+    const rv = reviewed[Number(it.goodsId) + ':' + Number(it.skuId)];
+    return Object.assign({}, it, {
+      goodsName: it.goodsName,
+      reviewable: false,
+      reviewed: !!rv,
+      reviewId: rv ? Number(rv.id) : 0,
+      reviewRating: rv ? Number(rv.rating) : 0,
+      reviewContent: rv ? String(rv.content || '') : '',
+      reviewReply: rv ? String(rv.replyContent || '') : '',
+    });
+  });
+  const reviewable = Number(o.status) === 3 && items.some(function (it) { return !it.reviewed; });
+  const out = Object.assign(orderBrief(o), {
     totalAmount: o.totalAmount,
     freightAmount: o.freightAmount,
     deductFen: o.deductFen || 0,
@@ -2662,9 +2943,12 @@ function orderDetail(o) {
           finishTime: o.refund.finishTime || '',
         }
       : null,
-    items: o.items,
+    items: items,
+    reviewable: reviewable,
     statusText: fulfillStatusText(o),
   });
+  if (reviewable) out.actions = (out.actions || []).concat(['review']);
+  return out;
 }
 
 /* ------------------------------------------------------------------ *
@@ -2858,6 +3142,16 @@ function careSubmit(d, userId, farmerId) {
   });
   const stat = _careStats(d, farmerId);
   if (dup) {
+    // 与 server 同口径：每日限关爱一次，但「关爱即关注」要补上
+    if (!d.follows) d.follows = [];
+    if (!d.follows.some(function (x) {
+      return Number(x.userId) === Number(userId) && Number(x.farmerId) === farmerId;
+    })) {
+      d.follows.push({
+        id: d.follows.reduce(function (m, x) { return Math.max(m, Number(x.id) || 0); }, 0) + 1,
+        userId: Number(userId), farmerId: farmerId, followTime: Date.now(),
+      });
+    }
     return { ok: false, reason: 'daily_done', farmerName: farmerName, careTotal: stat.careTotal,
              myTotal: logs.filter(function (x) { return Number(x.userId) === Number(userId) && Number(x.farmerId) === farmerId; }).length,
              caredToday: true, followed: true };

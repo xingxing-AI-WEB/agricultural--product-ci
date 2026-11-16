@@ -1,3 +1,4 @@
+process.env.XZ_MFA_DEMO_CODE = '123456';
 /**
  * C 端生效参数接口自测（T2）
  *

@@ -1,0 +1,83 @@
+<view class="page">
+  <nav-bar mode="title" title="买家评价" back="{{true}}" bg="#FBF6E8" />
+
+  <view wx:if="{{failed}}" class="mr-body">
+    <empty icon="warn" iconColor="ink3" text="评价加载失败" desc="请检查网络后重试"
+      actionText="重新加载" bind:action="onRetry" />
+  </view>
+
+  <view wx:else class="mr-body">
+    <view wx:if="{{!list.length && !loading}}" class="mr-empty">
+      <view class="ic ic-comment-ink3 mr-empty-ic"></view>
+      <view class="mr-empty-t">还没有买家评价</view>
+      <view class="mr-empty-d">买家确认收货后就能在这里看到评价</view>
+    </view>
+
+    <view wx:for="{{list}}" wx:for-item="rv" wx:key="reviewId" class="mr-card">
+      <view class="mr-hd">
+        <text class="mr-nick">{{rv.nickname}}</text>
+        <view class="mr-stars">
+          <text
+            wx:for="{{stars}}"
+            wx:for-item="s"
+            wx:key="*this"
+            class="mr-star {{rv.rating >= s ? 'on' : ''}}"
+          >★</text>
+        </view>
+        <text class="mr-time">{{rv.createTimeText}}</text>
+      </view>
+
+      <view class="mr-goods">
+        <image class="mr-img" src="{{rv.goodsImage || '/assets/images/cat-veg.jpg'}}" mode="aspectFill" lazy-load="{{true}}" />
+        <view class="mr-goods-info">
+          <view class="mr-goods-nm ellipsis">{{rv.goodsName || '商品已下架'}}</view>
+          <view class="mr-goods-sp">{{rv.specText}}</view>
+        </view>
+      </view>
+
+      <view wx:if="{{rv.content}}" class="mr-content">{{rv.content}}</view>
+      <view wx:else class="mr-content mr-content-empty">买家只打了分，没有写文字</view>
+
+      <view wx:if="{{rv.replyContent}}" class="mr-reply">
+        <view class="mr-reply-hd">
+          <text class="mr-reply-lb">我的回复</text>
+          <text class="mr-reply-tm">{{rv.replyTimeText}}</text>
+        </view>
+        <view class="mr-reply-tx">{{rv.replyContent}}</view>
+      </view>
+
+      <view class="mr-ft">
+        <view class="mr-btn" data-id="{{rv.reviewId}}" bindtap="onOpenReply">
+          {{rv.replyContent ? '修改回复' : '回复评价'}}
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{loading}}" class="mr-more">加载中…</view>
+    <view wx:elif="{{!hasMore && list.length}}" class="mr-more">已经到底了</view>
+  </view>
+
+  <!-- 回复弹层 -->
+  <view wx:if="{{replySheet}}" class="mr-sheet-mask" catchtap="onCloseReply">
+    <view class="mr-sheet" catchtap="onNoop">
+      <view class="mr-sheet-hd">
+        <text class="mr-sheet-t">回复 {{replyReview.nickname}}</text>
+        <view class="mr-sheet-close" bindtap="onCloseReply">×</view>
+      </view>
+      <view class="mr-sheet-quote">{{replyReview.content || '买家只打了分，没有写文字'}}</view>
+      <textarea
+        class="mr-sheet-ta"
+        value="{{replyContent}}"
+        bindinput="onReplyInput"
+        maxlength="200"
+        placeholder="感谢支持，或说明一下后续处理（最多 200 字）"
+        placeholder-class="mr-sheet-ph"
+      ></textarea>
+      <view class="mr-sheet-submit {{replySubmitting ? 'off' : ''}}" bindtap="onSubmitReply">
+        <block wx:if="{{replySubmitting}}">提交中…</block>
+        <block wx:else>发布回复</block>
+      </view>
+      <view class="mr-sheet-note">回复会展示在商品详情页的该条评价下方。</view>
+    </view>
+  </view>
+</view>

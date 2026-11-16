@@ -41,7 +41,7 @@ function requireMerchant(ctx) {
     throw bizError(40305, '这是商家专用接口，平台账号请用运营端功能');
   }
   if (m.kind === 'unbound') {
-    throw bizError(40304, '账号还没绑定门店，请联系平台开通后再操作');
+    throw bizError(40304, '账号还没绑定店铺，请联系平台开通后再操作');
   }
   return m;
 }
@@ -121,7 +121,7 @@ module.exports = {
           shopId: m.shopId || 0,
           name: m.name,
           kind: m.kind,
-          kindText: m.kind === 'farmer' ? '助残农户' : '门店商家',
+          kindText: m.kind === 'farmer' ? '助残农户' : '店铺商家',
           shopType: (m.shop && m.shop.shopType) || 0,
           shopTypeText: (m.shop && SHOP_TYPE_TEXT[m.shop.shopType]) || '—',
           address: (m.shop && m.shop.address) || '',
@@ -199,8 +199,8 @@ module.exports = {
       }
       const s = m.shop || {};
       /**
-       * 运费模板优先于门店字段（见 freightTemplates.ofShop）：
-       * 门店一旦绑了模板，商家在这里改配送费/起送价根本不生效。
+       * 运费模板优先于店铺字段（见 freightTemplates.ofShop）：
+       * 店铺一旦绑了模板，商家在这里改配送费/起送价根本不生效。
        * 与其让店家改完发现没反应，不如把「谁说了算」直接告诉前端。
        */
       const policy = freightTemplates.ofShop(ctx.d, s);
@@ -250,7 +250,7 @@ module.exports = {
       if (prepare !== null && (prepare < 1 || prepare > 180)) throw bizError(40030, '备货时长请在 1–180 分钟之间');
       /*
        * 三个运费字段必须区分「未提交」和「提交 0」：
-       * 门店挂了运费模板时前端会故意省略它们；如果这里默认成 0 再去和旧值比较，
+       * 店铺挂了运费模板时前端会故意省略它们；如果这里默认成 0 再去和旧值比较，
        * 任何一次保存（哪怕只改公告）都会被误判成「改了配送费」而拒绝。
        */
       const hasFee = p.deliveryFeeFen !== undefined && p.deliveryFeeFen !== '';
@@ -267,7 +267,7 @@ module.exports = {
       if (hasNotice && notice.length > 60) throw bizError(40030, '店铺公告最多 60 个字');
 
       if (m.kind === 'farmer') {
-        // 农户没有门店行，公告与备货时长挂在 farmerSelf 上，避免为一个字段新建表
+        // 农户没有店铺行，公告与备货时长挂在 farmerSelf 上，避免为一个字段新建表
         const f = m.farmer;
         if (!f) throw bizError(40004, '农户资料不存在');
         const before = { notice: f.notice || '', avgPrepareMin: f.avgPrepareMin || 0 };
@@ -280,8 +280,8 @@ module.exports = {
       }
 
       const s = m.shop;
-      if (!s) throw bizError(40004, '门店不存在');
-      if (Number(s.status) === 3) throw bizError(40306, '门店已停业，无法修改设置，请联系平台');
+      if (!s) throw bizError(40004, '店铺不存在');
+      if (Number(s.status) === 3) throw bizError(40306, '店铺已停业，无法修改设置，请联系平台');
 
       const before = {
         businessHours: s.businessHours,
@@ -337,7 +337,7 @@ module.exports = {
    * 货款结算台账（商家视角，只读）
    * 打款动作在运营端（/merchant-settlement 打款、/settlement 标记已结算），
    * 商家只关心：这期多少钱、扣了什么费、什么时候到账。
-   * 门店与农户走两套台账，这里归一成同一种行结构。
+   * 店铺与农户走两套台账，这里归一成同一种行结构。
    */
   'GET /api/admin/merchant/settlements': {
     auth: 'admin',
@@ -448,7 +448,7 @@ module.exports = {
       /**
        * 商品维度：只统计「自己的商品」。
        * 订单行里没有 shopId（历史数据结构），所以用 goodsId 白名单兜底 ——
-       * 门店帮农户代销的单，商品不归门店，靠这一步挡在统计之外。
+       * 店铺帮农户代销的单，商品不归店铺，靠这一步挡在统计之外。
        */
       const catMap = {};
       const goodsMap = {};
@@ -525,7 +525,7 @@ module.exports = {
    * 爱心与荣誉（所有商家）
    *
    * 平台口径是「商家 = 助残农户」，所以两类商家都要能看，不再按 kind 卡人。
-   * 农户身份由 merchantScope.farmerOf 解析（农户账号直接用，门店按供货农户推断）。
+   * 农户身份由 merchantScope.farmerOf 解析（农户账号直接用，店铺按供货农户推断）。
    * 解析不到时返回 linked=false 的空态 —— 让页面说「本店还没关联农户档案」，
    * 而不是甩一个 403 让人以为功能坏了。
    *

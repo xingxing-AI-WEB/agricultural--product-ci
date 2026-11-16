@@ -1,0 +1,92 @@
+<view class="page">
+  <nav-bar mode="title" title="评价订单" back="{{true}}" />
+
+  <view wx:if="{{loading}}" class="or-body">
+    <view class="or-sk sk"></view>
+    <view class="or-sk or-sk-sm sk"></view>
+  </view>
+
+  <view wx:elif="{{failed}}" class="or-body">
+    <empty icon="warn" iconColor="ink3" text="订单加载失败" desc="请检查网络后重试"
+      actionText="重新加载" bind:action="onRetry" />
+  </view>
+
+  <block wx:else>
+    <view class="or-body">
+      <view wx:if="{{!hasPending}}" class="or-all-done">
+        <view class="ic ic-check-circle-green or-all-ic"></view>
+        <text>本订单已全部评价，感谢你的分享</text>
+      </view>
+
+      <view wx:for="{{items}}" wx:key="skuId" wx:for-index="iIdx" class="or-card">
+        <view class="or-goods">
+          <image class="or-img" src="{{item.image || '/assets/images/cat-veg.jpg'}}" mode="aspectFill" lazy-load="{{true}}" />
+          <view class="or-goods-info">
+            <view class="or-nm clamp2">{{item.goodsName}}</view>
+            <view class="or-spec">{{item.spec}} ×{{item.qty}}</view>
+          </view>
+        </view>
+
+        <!-- 已评价：只读回显，避免用户重复提交 -->
+        <block wx:if="{{item.reviewed}}">
+          <view class="or-done">
+            <text class="or-done-lb">我的评价</text>
+            <view class="or-stars-read">
+              <text
+                wx:for="{{stars}}"
+                wx:for-item="s"
+                wx:for-index="sIdx"
+                wx:key="*this"
+                class="or-star {{item.rating >= s ? 'on' : ''}}"
+              >★</text>
+            </view>
+            <text class="or-done-tip">已评价</text>
+          </view>
+          <view wx:if="{{item.content}}" class="or-done-content">{{item.content}}</view>
+          <view wx:if="{{item.replyContent}}" class="or-reply">
+            <text class="or-reply-lb">商家回复</text>
+            <text class="or-reply-tx">{{item.replyContent}}</text>
+          </view>
+        </block>
+
+        <!-- 未评价：星级 + 文字 -->
+        <block wx:else>
+          <view class="or-rate-row">
+            <view class="or-stars">
+              <text
+                wx:for="{{stars}}"
+                wx:for-item="s"
+                wx:for-index="sIdx"
+                wx:key="*this"
+                class="or-star {{item.rating >= s ? 'on' : ''}}"
+                data-index="{{iIdx}}"
+                data-star="{{s}}"
+                catchtap="onStar"
+              >★</text>
+            </view>
+            <text class="or-rate-tip">{{item.rating ? ratingTexts[item.rating] : '点击星星评分'}}</text>
+          </view>
+          <textarea
+            class="or-ta"
+            value="{{item.content}}"
+            data-index="{{iIdx}}"
+            bindinput="onContent"
+            maxlength="200"
+            placeholder="说说这次收到的货怎么样（选填，最多 200 字）"
+            placeholder-class="or-ph"
+          ></textarea>
+        </block>
+      </view>
+
+      <view class="or-note">评价发布后会展示在商品详情页，帮助更多人选到好农货。</view>
+      <view class="or-fill"></view>
+    </view>
+
+    <view wx:if="{{hasPending}}" class="or-bar safe-bottom-bar">
+      <view class="or-submit {{submitting ? 'off' : ''}}" bindtap="onSubmit">
+        <block wx:if="{{submitting}}">提交中…</block>
+        <block wx:else>发布评价</block>
+      </view>
+    </view>
+  </block>
+</view>

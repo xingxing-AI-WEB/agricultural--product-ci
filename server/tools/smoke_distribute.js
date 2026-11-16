@@ -1,3 +1,4 @@
+process.env.XZ_MFA_DEMO_CODE = '123456';
 /**
  * M4 一级分销自测（只记账，转爱心值）
  *

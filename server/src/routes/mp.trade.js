@@ -17,6 +17,7 @@ const payment = require('../payment');
 const wechatNotify = require('../wechatNotify');
 const wechatPay = require('../wechatPay');
 const merchantOwnership = require('../merchantOwnership');
+const goodsReviews = require('../goodsReviews');
 const { bizError } = require('../http');
 const { claim } = require('../claim');
 const notify = require('../notify');
@@ -193,6 +194,30 @@ module.exports = {
       // P1-9（2026-11-04）：帮扶可感知 —— 农户收益去向（人人有）+
       // 推广员本单待解冻回馈（有佣金才给）。买家自己的单不产生爱心值，绝不虚报。
       out.impact = require('../orderImpact').of(ctx.d, o, ctx.user.userId);
+      return out;
+    },
+  },
+
+  /**
+   * 买家评价（完成后一次）
+   *
+   * 允许一单多件分件评价；已评价的商品幂等跳过，前端刷新后可继续补评剩余商品。
+   * 归属、状态、商品行、星级全部服务端校验，前端只管收集输入。
+   */
+  'POST /api/mp/order/review': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const o = rules.findOrder(ctx.q.orderNo);
+      if (!o || Number(o.userId) !== Number(ctx.user.userId)) throw bizError(40403, '订单不存在');
+      if (Number(o.status) !== 3) throw bizError(40006, '订单完成后才能评价');
+      const out = goodsReviews.createForOrder(
+        ctx.d,
+        ctx.user.userId,
+        o,
+        { items: ctx.q.items },
+        ctx.user.nickname || ''
+      );
+      ctx.save();
       return out;
     },
   },

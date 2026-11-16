@@ -242,6 +242,9 @@ function handleRequest(req, res) {
         // 资金写操作在 readScope 之前拿锁：保证快照不是锁前的旧数据
         return (needFundLock ? fundLock.acquire(fundLock.LOCK_NAME, 15) : Promise.resolve(null))
           .then(function (releaseFundLock) {
+        // JSON 驱动整份文件提交无法承受请求交错（并发购买会互相覆盖库存），
+        // 由驱动提供串行锁；MySQL 下是空实现，不牺牲并发。
+        return store.acquireRequestLock().then(function (releaseRequestLock) {
         // 请求级数据快照（直连查库）；处理完成后只把脏数据写回
         return store.readScope({ cache: req.method === 'GET' }).then(function (sc) {
         return scope.run(sc.data, function () {
@@ -324,7 +327,9 @@ function handleRequest(req, res) {
             .catch(respondError);
         });
         }).finally(function () {
+          releaseRequestLock();
           if (releaseFundLock) releaseFundLock();
+        });
         });
         });
       });

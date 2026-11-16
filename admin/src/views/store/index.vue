@@ -59,6 +59,10 @@ async function save(): Promise<void> {
     ElMessage.warning('请完整填写发货联系人、发货地区和发货地址')
     return
   }
+  if (form.dispatchAddress.trim().length < 5 || /测试|test/i.test(form.dispatchAddress)) {
+    ElMessage.warning('请填写真实的发货详细地址（至少 5 个字，不能是测试串）')
+    return
+  }
   if (!form.dispatchPhone.trim() && !dispatchConfigured.value) {
     ElMessage.warning('首次配置发货地址时必须填写发货电话')
     return

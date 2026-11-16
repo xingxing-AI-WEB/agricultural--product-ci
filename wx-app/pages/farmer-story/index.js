@@ -1,10 +1,14 @@
 /**
- * 农户故事（运营后台录入 + 先审后发，Q11）
- * 合规：前端不展示任何证件号；故事需取得农户本人书面授权后方可发布
+ * 农户故事 / 店铺主页
  *
- * v1 播放体验优化（2026-11-02）新增「谁关爱了 Ta」：
- * 头像附近展示最近关爱者的头像叠放 + 人数，点击展开完整列表。
- * 与首页故事流共用 utils/carers 的展示口径，两处不会各长一个样。
+ * 结构（2026-11-16 改版）：
+ *   顶部视频/主图 → 农户名 + 认证/残疾等级 + 关注/进店 → 创收卡 →
+ *   TA 的故事 → TA 家的农货 → 爱心支持墙 → 吸底操作栏
+ *
+ * 数据口径：
+ *   - 创收 / 支持记录 / 商品销量好评率全部来自服务端，前端不自行估算；
+ *   - 捐赠走现有 /api/mp/love/donate，祝福语随捐赠留档；
+ *   - 关注复用「关爱即关注」：第一次点击关爱并静默关注，之后显示已关注。
  */
 
 const api = require('../../api/mp');
@@ -12,6 +16,44 @@ const auth = require('../../utils/auth');
 const money = require('../../utils/money');
 const track = require('../../utils/track');
 const carersUtil = require('../../utils/carers');
+const config = require('../../config/index');
+
+const DEFAULT_STORY = 'TA 正在整理自己的故事，稍后再来看看。';
+
+/** 服务端相对路径转完整 URL（视频/封面需要，商品图沿用包内路径） */
+function absUrl(u) {
+  if (!u) return '';
+  return /^https?:\/\//.test(u) ? u : config.baseUrl + u;
+}
+
+/**
+ * 故事正文清洗：历史上出现过运营误把「1」或「测试」当正文提交。
+ * 这类占位内容不能直接渲染到情感区，回退到一句温和的提示。
+ */
+function cleanStory(raw) {
+  // 保留换行（运营录入的长图文靠换行分段），只压缩行内空白
+  const text = String(raw == null ? '' : raw)
+    .replace(/\r\n/g, '\n')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  if (!text) return '';
+  if (/^[1\s]+$/.test(text)) return '';
+  if (/^(测试|test|暂无|待补充|待完善|占位)$/i.test(text)) return '';
+  return text;
+}
+
+/** 爱心档位：至少包含服务端最小额，且不超过当前余额 */
+function supportPresets(minLove, balance) {
+  const min = Math.max(1, Number(minLove) || 10);
+  const bal = Math.max(0, Number(balance) || 0);
+  const list = [];
+  [min, 50, 100, 200].forEach(function (v) {
+    if (v <= bal && list.indexOf(v) < 0) list.push(v);
+  });
+  if (!list.length) list.push(min);
+  return list;
+}
 
 Page({
   data: {
@@ -19,9 +61,25 @@ Page({
     farmer: null,
     incomeText: '0',
     heroImage: '',
+    /** 顶部视频（有可发布故事视频时优先于主图） */
+    videoUrl: '',
+    videoPoster: '',
+    displayStory: '',
+    hasStory: false,
     goods: [],
+    goodsLoading: true,
+    goodsFailed: false,
     loading: true,
     failed: false,
+    disabilityText: '',
+    followed: false,
+    followBusy: false,
+
+    /* ---------- 导航（悬浮返回/更多） ---------- */
+    statusBarHeight: 20,
+    navBarHeight: 44,
+    capsuleWidth: 96,
+
     /* ---------- 谁关爱了 Ta ---------- */
     careTotal: 0,
     carers: [],
@@ -30,11 +88,30 @@ Page({
     carersSheet: false,
     carersAll: [],
     carersAllTotal: 0,
+
+    /* ---------- 爱心支持弹层 ---------- */
+    supportSheet: false,
+    supportBalance: 0,
+    supportMinLove: 10,
+    supportAmount: 10,
+    supportPresets: [],
+    supportBlessing: '',
+    supportSubmitting: false,
+    supportRequestId: '',
+    supportRate: 10,
+    /** 余额不足时弹层内的提示（弹层仍然打开，避免「点了没反应」） */
+    supportShortTip: '',
   },
 
   onLoad: function (query) {
     const farmerId = (query && query.farmerId) || '';
-    this.setData({ farmerId: farmerId });
+    const g = (getApp().globalData || {});
+    this.setData({
+      farmerId: farmerId,
+      statusBarHeight: g.statusBarHeight || 20,
+      navBarHeight: g.navBarHeight || 44,
+      capsuleWidth: g.capsuleWidth || 96,
+    });
     this.loadFarmer();
     this.loadCarers();
     track.track('page_view', { pageName: 'farmer_story', farmerId: farmerId }, 'farmer-story');
@@ -47,38 +124,73 @@ Page({
     track.flushOnUnload();
   },
 
-  loadFarmer: function () {
+  loadFarmer: function (retried) {
     const self = this;
+    /*
+     * 首次进入故事页时偶发请求失败（弱网 / 微信静默重登）会先闪一下「故事加载失败」，
+     * 0.5 秒后数据到了又变成故事。这里对非 404 的失败自动重试一次：
+     * 重试期间保持 loading，不展示失败态；两次都失败才让用户看到「重新加载」。
+     */
+    this.setData({ loading: true, failed: false });
     return api
       .getFarmerDetail({ farmerId: this.data.farmerId })
       .then(function (f) {
+        const incomeFen = Number(f.incomeTotal || 0);
+        const story = cleanStory(f.story);
+        const video = f.video || null;
+        const heroImage = f.coverImage || f.avatar || '';
         self.setData({
           farmer: f,
-          // 接口下发的是残疾类型「级别词」本身（肢体/听力/言语/视力），
-          // 直接当标签显示只剩「肢体」两个字，看不出是残疾类别；
-          // 与「助残专区」筛选器同口径，补上「残疾」。
           disabilityText: f.disabilityText || (f.disabilityType
             ? (f.disabilityType.indexOf('残疾') >= 0 ? f.disabilityType : f.disabilityType + '残疾')
             : ''),
-          // 元 + 千分位。原来走 fen2wan 是「平台大盘」口径，落到单个农户头上
-          // 就是截图里那个「¥0万」—— 一分都没显示出来的零，最伤信任。
-          incomeText: money.groupInt(money.fen2yuan(f.incomeTotal, 0)),
+          incomeText: incomeFen > 0 ? money.groupInt(money.fen2yuan(incomeFen, 0)) : '0',
+          heroImage: heroImage,
+          videoUrl: video ? absUrl(video.videoUrl) : '',
+          videoPoster: video ? (absUrl(video.posterUrl) || heroImage) : '',
+          displayStory: story || DEFAULT_STORY,
+          hasStory: !!story,
+          followed: !!f.followed,
+          careTotal: Number(f.careTotal || 0) || self.data.careTotal,
           loading: false,
           failed: false,
         });
         // 按 farmerId 取她家的货（后端支持 farmerId 过滤）；别用 farmerName 比对，同名会串
-        return api.getGoodsList({ farmerId: f.farmerId, pageNum: 1, pageSize: 50 });
+        return self.loadGoods();
       })
-      .then(function (page) {
-        if (!page) return;
-        const list = page.list || [];
-        // 头图用她家在售农货的第一张主图：农户详情接口出于合规不返回生活照，
-        // 有真实产地图就当拍立得，没有就留纸质占位，不拿网图冒充。
-        self.setData({ goods: list, heroImage: (list[0] && list[0].mainImage) || '' });
-      })
-      .catch(function () {
+      .catch(function (err) {
+        const code = Number((err && err.code) || 0);
+        // 404 / 403 是确定的业务结果，重试没有意义；网络抖动、5xx 才重试一次
+        if (!retried && code !== 40402 && code !== 40405 && code !== 40307) {
+          setTimeout(function () { self.loadFarmer(true); }, 500);
+          return;
+        }
         self.setData({ loading: false, failed: true });
       });
+  },
+
+  /** 农货列表：独立请求、独立失败 —— 故事看得到、货没拉到时只降级商品区 */
+  loadGoods: function () {
+    const self = this;
+    this.setData({ goodsLoading: true, goodsFailed: false });
+    return api.getGoodsList({ farmerId: this.data.farmerId, pageNum: 1, pageSize: 50 })
+      .then(function (page) {
+        const list = (page && page.list) || [];
+        self.setData({
+          goods: list,
+          goodsLoading: false,
+          // 头图用她家在售农货的第一张主图：农户详情接口出于合规不返回生活照
+          heroImage: self.data.heroImage ||
+            (list[0] ? (list[0].mainImage || '/assets/images/cat-veg.jpg') : ''),
+        });
+      })
+      .catch(function () {
+        self.setData({ goodsLoading: false, goodsFailed: true, goods: [] });
+      });
+  },
+
+  onReloadGoods: function () {
+    this.loadGoods();
   },
 
   /**
@@ -93,11 +205,10 @@ Page({
     api.getCareCarers(farmerId, 5).then(function (res) {
       const list = ((res && res.list) || []).map(carersUtil.decorate);
       self.setData({
-        careTotal: (res && res.total) || 0,
+        careTotal: (res && res.total) || self.data.careTotal || 0,
         carers: list,
         carersHidden: !!(res && res.hidden),
-        // 口径与 utils/carers.js note() 一致：用「Ta」不用「他」—— 农户有男有女，
-        // 这一行会出现在王阿姨的页面上。
+        // 口径与 utils/carers.js note() 一致：用「Ta」不用「他」—— 农户有男有女
         careNote: list.length
           ? '等 ' + ((res && res.total) || 0) + ' 人关爱了 Ta'
           : '已有 ' + ((res && res.total) || 0) + ' 人关爱 Ta',
@@ -132,19 +243,181 @@ Page({
     this.loadCarers();
   },
 
+  /* ---------------- 顶部操作 ---------------- */
+
+  onBack: function () {
+    const pages = getCurrentPages();
+    if (pages.length > 1) {
+      wx.navigateBack({ delta: 1 });
+    } else {
+      wx.switchTab({ url: '/pages/home/index' });
+    }
+  },
+
+  onMore: function () {
+    wx.showActionSheet({
+      itemList: ['返回首页', '帮助与客服'],
+      success: function (res) {
+        if (res.tapIndex === 0) {
+          wx.switchTab({ url: '/pages/home/index' });
+        } else {
+          wx.navigateTo({ url: '/pages/help/index' });
+        }
+      },
+      fail: function () {},
+    });
+  },
+
+  /** 关注：复用「关爱即关注」，第一次点击会同时完成一次关爱（每日一次） */
+  onFollow: function () {
+    const self = this;
+    if (this.data.followed) {
+      wx.showToast({ title: '已关注，感谢你的支持', icon: 'none' });
+      return;
+    }
+    if (this.data.followBusy) return;
+    this.setData({ followBusy: true });
+    auth.ensureLogin()
+      .then(function () { return api.submitCare(self.data.farmerId); })
+      .then(function (res) {
+        self.setData({
+          followed: true,
+          followBusy: false,
+          careTotal: (res && res.careTotal) || self.data.careTotal,
+        });
+        self.loadCarers();
+        wx.showToast({
+          title: (res && res.first) ? '你是第一个关心 TA 的人' : '已关注，感谢你的关爱',
+          icon: 'none',
+        });
+      })
+      .catch(function (err) {
+        self.setData({ followBusy: false });
+        wx.showToast({ title: (err && err.message) || '关注失败，请稍后重试', icon: 'none' });
+      });
+  },
+
+  /** 进店：列出该农户全部在售农货 */
+  onEnterShop: function () {
+    const farmer = this.data.farmer || {};
+    if (!farmer.farmerId) return;
+    wx.navigateTo({
+      url: '/pages/goods-list/index?farmerId=' + farmer.farmerId +
+        '&farmerName=' + encodeURIComponent(farmer.name || ''),
+    });
+  },
+
   onGoodsTap: function (e) {
     const d = e.detail;
     if (!d || !d.goodsId) return;
     wx.navigateTo({ url: '/pages/goods-detail/index?goodsId=' + d.goodsId + '&from=farmer_story' });
   },
 
-  /** 定向支持（二期）：带 farmerId 进捐赠页，捐赠挂到该农户名下（未登录会被 auth 拦截） */
-  onSupportTap: function () {
-    if (!auth.isLogin()) {
-      wx.showToast({ title: '请先登录后再支持', icon: 'none' });
+  /* ---------------- 爱心支持（半屏弹层） ---------------- */
+
+  onOpenSupport: function () {
+    const self = this;
+    auth.ensureLogin()
+      .then(function () { return api.getLoveSummary(); })
+      .then(function (sum) {
+        const s = sum || {};
+        const balance = Number(s.balance) || 0;
+        const minLove = Number(s.donateMinLove) || 10;
+        if (!s.donateEnabled) {
+          wx.showToast({ title: '爱心捐赠暂未开放，请稍后再试', icon: 'none' });
+          return;
+        }
+        self.setData({
+          supportSheet: true,
+          supportBalance: balance,
+          supportMinLove: minLove,
+          supportAmount: minLove,
+          supportPresets: supportPresets(minLove, balance),
+          supportBlessing: '',
+          supportRate: Number(s.loveRate) || 10,
+          supportRequestId: '',
+          supportShortTip: balance < minLove
+            ? '当前爱心值不足 ' + minLove + ' 个，攒够就能支持 TA 啦'
+            : '',
+        });
+      })
+      .catch(function (err) {
+        wx.showToast({ title: (err && err.message) || '请先登录后再支持', icon: 'none' });
+      });
+  },
+
+  onCloseSupport: function () {
+    if (this.data.supportSubmitting) return;
+    this.setData({ supportSheet: false });
+  },
+
+  onPickSupportAmount: function (e) {
+    const amount = Number(e.currentTarget.dataset.amount);
+    if (!amount) return;
+    this.setData({ supportAmount: amount });
+  },
+
+  onSupportAmountInput: function (e) {
+    const raw = String(e.detail.value || '').replace(/[^\d]/g, '');
+    this.setData({ supportAmount: raw ? Number(raw) : 0 });
+  },
+
+  onBlessingInput: function (e) {
+    this.setData({ supportBlessing: e.detail.value || '' });
+  },
+
+  onSubmitSupport: function () {
+    const self = this;
+    if (this.data.supportSubmitting) return;
+    const amount = Number(this.data.supportAmount);
+    const min = Number(this.data.supportMinLove) || 10;
+    if (!Number.isInteger(amount) || amount <= 0) {
+      wx.showToast({ title: '请输入要送出的爱心值个数', icon: 'none' });
       return;
     }
-    wx.navigateTo({ url: '/pages/love-donate/index?farmerId=' + this.data.farmerId });
+    if (amount < min) {
+      wx.showToast({ title: '每次至少送出 ' + min + ' 个爱心值', icon: 'none' });
+      return;
+    }
+    if (amount > this.data.supportBalance) {
+      wx.showToast({ title: '爱心值余额不足', icon: 'none' });
+      return;
+    }
+    this.setData({ supportSubmitting: true });
+    const requestId = this.data.supportRequestId || ('fd-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10));
+    this.setData({ supportRequestId: requestId });
+    auth.ensureLogin()
+      .then(function () {
+        return api.donateLove({
+          amount: amount,
+          targetFarmerId: Number(self.data.farmerId) || 0,
+          blessing: self.data.supportBlessing || '',
+          requestId: requestId,
+        });
+      })
+      .then(function (res) {
+        self.setData({
+          supportSheet: false,
+          supportSubmitting: false,
+          supportRequestId: '',
+          supportBlessing: '',
+        });
+        wx.showToast({
+          title: '已送出 ' + ((res && res.loveAmount) || amount) + ' 个爱心值',
+          icon: 'none',
+        });
+        // 支持墙 / 关爱数就地刷新，不整页重新 loading
+        api.getFarmerDetail({ farmerId: self.data.farmerId }).then(function (f) {
+          self.setData({
+            'farmer.supporters': (f && f.supporters) || self.data.farmer.supporters,
+            careTotal: Number((f && f.careTotal) || 0) || self.data.careTotal,
+          });
+        }).catch(function () {});
+      })
+      .catch(function (err) {
+        self.setData({ supportSubmitting: false });
+        wx.showToast({ title: (err && err.message) || '支持失败，请稍后重试', icon: 'none' });
+      });
   },
 
   onShareAppMessage: function () {

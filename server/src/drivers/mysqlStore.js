@@ -19,10 +19,20 @@ let pool = null;
 let snapshotCache = null;
 let snapshotCacheAt = 0;
 let snapshotLoading = null;
+/**
+ * 快照代际：invalidate 时自增。
+ *
+ * 为什么需要：一次「重建快照」可能正好跨过库存释放/扣减的提交窗口 ——
+ * 它读到的是旧库存，却在新一代缓存已清空之后才返回，把旧数据又写回缓存。
+ * 结果就是「订单已超时取消，库存却还是占用值」，要等缓存过期才恢复。
+ * 带上代际后，过期代际的构建结果只服务当前请求，不再回填缓存。
+ */
+let snapshotGeneration = 0;
 
 const SNAPSHOT_CACHE_MS = Math.max(0, Number(process.env.XZ_SNAPSHOT_CACHE_MS || 1000));
 
 function invalidateSnapshotCache() {
+  snapshotGeneration += 1;
   snapshotCache = null;
   snapshotCacheAt = 0;
   snapshotLoading = null;
@@ -319,6 +329,59 @@ const SPECS = [
       return {
         skuId: r.sku_id, goodsId: r.goods_id, specName: r.spec_name,
         price: Number(r.price), stock: r.stock, soldCount: r.sold_count,
+      };
+    },
+  },
+  {
+    // 商品评价（2026-11-16）：详情页「商品评价(X) · 好评率 XX%」与列表卡片的
+    // 评价口径必须双库一致，因此评价必须落表，而不是只写在 JSON 快照里。
+    collection: 'reviews', table: 'reviews', pk: 'id',
+    to: function (r) {
+      return {
+        id: r.id, order_no: r.orderNo || '', goods_id: r.goodsId || 0,
+        sku_id: r.skuId || 0, shop_id: r.shopId || 0, farmer_id: r.farmerId || 0,
+        goods_name: r.goodsName || '', goods_image: r.goodsImage || '',
+        user_id: r.userId || 0,
+        nickname: r.nickname || '', nickname_masked: r.nicknameMasked ? 1 : 0,
+        rating: r.rating || 5, content: r.content || '',
+        spec_text: r.specText || '', status: r.status === undefined ? 1 : Number(r.status),
+        sort: r.sort || 0, create_time: r.createTime || '',
+        reply_content: r.replyContent || '', reply_time: r.replyTime || '',
+        reply_by_name: r.replyByName || '',
+      };
+    },
+    from: function (r) {
+      return {
+        id: Number(r.id), orderNo: r.order_no || '', goodsId: Number(r.goods_id),
+        skuId: Number(r.sku_id || 0), shopId: Number(r.shop_id || 0),
+        farmerId: Number(r.farmer_id || 0),
+        goodsName: r.goods_name || '', goodsImage: r.goods_image || '',
+        userId: Number(r.user_id),
+        nickname: r.nickname || '', nicknameMasked: !!r.nickname_masked,
+        rating: Number(r.rating || 5), content: r.content || '', specText: r.spec_text || '',
+        status: Number(r.status), sort: Number(r.sort || 0), createTime: r.create_time || '',
+        replyContent: r.reply_content || '', replyTime: r.reply_time || '',
+        replyByName: r.reply_by_name || '',
+      };
+    },
+  },
+  {
+    // 违禁词库（2026-11-16）：运营可增删启停；商品保存时按启用词校验
+    collection: 'bannedWords', table: 'banned_words', pk: 'id',
+    to: function (r) {
+      return {
+        id: r.id, word: r.word || '', category: r.category || '其他违规',
+        level: r.level === 'warn' ? 'warn' : 'block',
+        enabled: Number(r.enabled) === 0 ? 0 : 1,
+        create_time: r.createTime || '', update_time: r.updateTime || '',
+      };
+    },
+    from: function (r) {
+      return {
+        id: Number(r.id), word: r.word || '', category: r.category || '其他违规',
+        level: r.level === 'warn' ? 'warn' : 'block',
+        enabled: Number(r.enabled) === 0 ? 0 : 1,
+        createTime: r.create_time || '', updateTime: r.update_time || '',
       };
     },
   },
@@ -1337,6 +1400,8 @@ const SPECS = [
           merchant_gift_fen: x.merchantGiftFen || 0, merchant_cash_fen: x.merchantCashFen || 0,
           love_rate: x.loveRate || 0, target_farmer_id: x.targetFarmerId || 0,
           target_project_id: x.targetProjectId || 0,
+          // 2026-11-16：故事页半屏捐赠可填祝福语；只留档不公示
+          blessing: x.blessing || '',
           create_time: x.createTime || '',
         };
       },
@@ -1351,6 +1416,7 @@ const SPECS = [
           merchantCashFen: Number(r.merchant_cash_fen || 0),
           loveRate: Number(r.love_rate), targetFarmerId: Number(r.target_farmer_id),
           targetProjectId: Number(r.target_project_id || 0),
+          blessing: r.blessing || '',
           createTime: r.create_time,
         };
       },
@@ -1749,13 +1815,17 @@ async function getSnapshotTemplate(useCache) {
   }
   if (useCache && snapshotLoading) return snapshotLoading;
 
+  const generation = snapshotGeneration;
   const loading = buildSnapshotTemplate().then(function (template) {
-    snapshotCache = template;
-    snapshotCacheAt = Date.now();
-    snapshotLoading = null;
+    // 过期代际：构建期间已有写操作清空缓存，这份旧快照不能再回填
+    if (generation === snapshotGeneration) {
+      snapshotCache = template;
+      snapshotCacheAt = Date.now();
+    }
+    if (snapshotLoading === loading) snapshotLoading = null;
     return template;
   }).catch(function (error) {
-    snapshotLoading = null;
+    if (snapshotLoading === loading) snapshotLoading = null;
     throw error;
   });
   if (useCache) snapshotLoading = loading;
@@ -2066,38 +2136,53 @@ async function listOperationLogs(q) {
   const where = [];
   const params = [];
   if (q.module && q.module !== 'all') {
-    where.push('`module` = ?');
+    where.push('o.`module` = ?');
     params.push(q.module);
   }
   if (q.keyword) {
-    where.push('(`admin_name` LIKE ? OR `target_desc` LIKE ? OR `action` LIKE ?)');
+    where.push('(o.`admin_name` LIKE ? OR COALESCE(rr.`target_desc`, o.`target_desc`) LIKE ? OR o.`action` LIKE ?)');
     const kw = '%' + q.keyword + '%';
     params.push(kw, kw, kw);
   }
   if (q.timeRange && q.timeRange !== 'all') {
     const days = q.timeRange === 'today' ? 1 : q.timeRange === '7d' ? 7 : q.timeRange === '30d' ? 30 : 0;
     if (days) {
-      where.push('`ts` >= ?');
+      where.push('o.`ts` >= ?');
       params.push(Date.now() - days * 86400000);
     } else if (q.timeRange === 'month') {
       const d = new Date();
-      where.push('`create_time` >= ?');
+      where.push('o.`create_time` >= ?');
       params.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-01');
     }
   }
   const clause = where.length ? ' WHERE ' + where.join(' AND ') : '';
   const page = await queryPage(
-    'SELECT * FROM `operation_logs`' + clause + ' ORDER BY `id` DESC',
-    'SELECT COUNT(*) AS n FROM `operation_logs`' + clause,
+    'SELECT o.*, rr.`target_desc` AS redacted_target_desc,' +
+      ' rr.`before_json` AS redacted_before_json, rr.`after_json` AS redacted_after_json' +
+      ' FROM `operation_logs` o' +
+      ' LEFT JOIN `operation_log_redactions` rr ON rr.`id` = (' +
+      'SELECT MAX(r.`id`) FROM `operation_log_redactions` r WHERE r.`log_id` = o.`id`)' +
+      clause + ' ORDER BY o.`id` DESC',
+    'SELECT COUNT(*) AS n FROM `operation_logs` o' +
+      ' LEFT JOIN `operation_log_redactions` rr ON rr.`id` = (' +
+      'SELECT MAX(r.`id`) FROM `operation_log_redactions` r WHERE r.`log_id` = o.`id`)' + clause,
     params, q.pageNum, q.pageSize
   );
   page.list = page.list.map(function (r) {
     return {
       id: r.id, logId: r.id, adminId: r.admin_id, adminName: r.admin_name, module: r.module,
-      action: r.action, targetId: r.target_id, targetDesc: r.target_desc,
-      beforeJson: r.before_json, afterJson: r.after_json, ip: r.ip, location: r.location,
+      action: r.action, targetId: r.target_id,
+      targetDesc: r.redacted_target_desc === null || r.redacted_target_desc === undefined
+        ? r.target_desc : r.redacted_target_desc,
+      beforeJson: r.redacted_before_json === null || r.redacted_before_json === undefined
+        ? r.before_json : r.redacted_before_json,
+      afterJson: r.redacted_after_json === null || r.redacted_after_json === undefined
+        ? r.after_json : r.redacted_after_json,
+      ip: r.ip, location: r.location,
       alert: !!r.alert, createTime: r.create_time, time: Number(r.ts), timeText: r.create_time,
-      target: r.target_desc, detail: r.action,
+      target: r.redacted_target_desc === null || r.redacted_target_desc === undefined
+        ? r.target_desc : r.redacted_target_desc,
+      detail: r.action,
     };
   });
   return page;
@@ -2241,13 +2326,18 @@ async function ensureBuiltInPermissions() {
       await query(
         'INSERT IGNORE INTO `roles` (`id`, `role_code`, `role_name`, `builtin`, `status`, `remark`) ' +
         "SELECT COALESCE(MAX(`id`), 0) + 1, 'AU', '商家', 0, 1, ? FROM `roles`",
-        ['门店商家 / 助残农户：只看自己这家店，负责上货、发货、售后、看经营与结算']
+        ['店铺商家 / 助残农户：只看自己这家店，负责上货、发货、售后、看经营与结算']
       );
       console.log('[store:mysql] 数据修复：缺失商家(AU)角色 → 已补建');
     } else if (Number(auRows[0].status) !== 1) {
       console.warn('[store:mysql] 商家(AU)角色已被停用（status=' + auRows[0].status +
         '）→ 所有商家登录后都会 403，请确认这是有意配置');
     }
+    // 2026-11-16 文案统一：门店 → 店铺（只改展示备注，不动角色码与权限）
+    await query(
+      "UPDATE `roles` SET `remark` = ? WHERE `role_code` = 'AU' AND `remark` LIKE '门店%'",
+      ['店铺商家 / 助残农户：只看自己这家店，负责上货、发货、售后、看经营与结算']
+    );
 
     const AU_PERMISSIONS = [
       'merchant:merchant:view', 'merchant:shop:save',
@@ -2337,6 +2427,29 @@ const COLUMN_MIGRATIONS = [
       { name: 'payee_name', ddl: "ADD COLUMN `payee_name` VARCHAR(32) NOT NULL DEFAULT ''" },
       { name: 'payee_account', ddl: "ADD COLUMN `payee_account` VARCHAR(64) NOT NULL DEFAULT ''" },
       { name: 'payee_phone', ddl: "ADD COLUMN `payee_phone` VARCHAR(20) NOT NULL DEFAULT ''" },
+    ],
+  },
+  {
+    // 2026-11-16：故事页捐赠弹层支持祝福语。老库缺列时祝福语写入会静默丢失。
+    table: 'donations',
+    columns: [
+      { name: 'blessing', ddl: "ADD COLUMN `blessing` VARCHAR(200) NOT NULL DEFAULT ''" },
+    ],
+  },
+  {
+    // 2026-11-16：评价从「只读展示」升级为买家可写、商家可回复。
+    // 老库缺这些列时，新评价与回复写入会静默丢字段（C 端提交成功却查不到）。
+    table: 'reviews',
+    columns: [
+      { name: 'order_no', ddl: "ADD COLUMN `order_no` VARCHAR(32) NOT NULL DEFAULT ''" },
+      { name: 'sku_id', ddl: 'ADD COLUMN `sku_id` INT NOT NULL DEFAULT 0' },
+      { name: 'shop_id', ddl: 'ADD COLUMN `shop_id` INT NOT NULL DEFAULT 0' },
+      { name: 'farmer_id', ddl: 'ADD COLUMN `farmer_id` INT NOT NULL DEFAULT 0' },
+      { name: 'goods_name', ddl: "ADD COLUMN `goods_name` VARCHAR(128) NOT NULL DEFAULT ''" },
+      { name: 'goods_image', ddl: "ADD COLUMN `goods_image` VARCHAR(512) NOT NULL DEFAULT ''" },
+      { name: 'reply_content', ddl: "ADD COLUMN `reply_content` VARCHAR(500) NOT NULL DEFAULT ''" },
+      { name: 'reply_time', ddl: "ADD COLUMN `reply_time` VARCHAR(32) NOT NULL DEFAULT ''" },
+      { name: 'reply_by_name', ddl: "ADD COLUMN `reply_by_name` VARCHAR(64) NOT NULL DEFAULT ''" },
     ],
   },
   {
@@ -2715,8 +2828,56 @@ async function ensureDomainTables() {
       "`create_time` DATETIME NOT NULL,`update_time` DATETIME NOT NULL," +
       "PRIMARY KEY (`id`),KEY `idx_goods_sort` (`goods_id`,`sort`)," +
       "KEY `idx_status` (`status`,`media_type`)) ENGINE=InnoDB",
+    "CREATE TABLE IF NOT EXISTS `reviews` (" +
+      "`id` INT NOT NULL,`order_no` VARCHAR(32) NOT NULL DEFAULT ''," +
+      "`goods_id` INT NOT NULL DEFAULT 0,`sku_id` INT NOT NULL DEFAULT 0," +
+      "`shop_id` INT NOT NULL DEFAULT 0,`farmer_id` INT NOT NULL DEFAULT 0," +
+      "`goods_name` VARCHAR(128) NOT NULL DEFAULT '',`goods_image` VARCHAR(512) NOT NULL DEFAULT ''," +
+      "`user_id` INT NOT NULL DEFAULT 0," +
+      "`nickname` VARCHAR(64) NOT NULL DEFAULT '',`nickname_masked` TINYINT NOT NULL DEFAULT 0," +
+      "`rating` TINYINT NOT NULL DEFAULT 5,`content` VARCHAR(1000) NOT NULL DEFAULT ''," +
+      "`spec_text` VARCHAR(128) NOT NULL DEFAULT '',`status` TINYINT NOT NULL DEFAULT 1," +
+      "`sort` INT NOT NULL DEFAULT 0,`create_time` VARCHAR(32) NOT NULL DEFAULT ''," +
+      "`reply_content` VARCHAR(500) NOT NULL DEFAULT '',`reply_time` VARCHAR(32) NOT NULL DEFAULT ''," +
+      "`reply_by_name` VARCHAR(64) NOT NULL DEFAULT ''," +
+      "PRIMARY KEY (`id`),KEY `idx_goods_status` (`goods_id`,`status`)," +
+      "KEY `idx_farmer` (`farmer_id`),KEY `idx_order` (`order_no`)," +
+      "UNIQUE KEY `uk_order_goods_sku` (`order_no`,`goods_id`,`sku_id`)) ENGINE=InnoDB",
+    "CREATE TABLE IF NOT EXISTS `banned_words` (" +
+      "`id` INT NOT NULL,`word` VARCHAR(64) NOT NULL,`category` VARCHAR(32) NOT NULL DEFAULT '其他违规'," +
+      "`level` VARCHAR(16) NOT NULL DEFAULT 'block',`enabled` TINYINT NOT NULL DEFAULT 1," +
+      "`create_time` VARCHAR(32) NOT NULL DEFAULT '',`update_time` VARCHAR(32) NOT NULL DEFAULT ''," +
+      "PRIMARY KEY (`id`),UNIQUE KEY `uk_word` (`word`),KEY `idx_enabled` (`enabled`)) ENGINE=InnoDB",
+    "CREATE TABLE IF NOT EXISTS `operation_log_redactions` (" +
+      "`id` BIGINT NOT NULL AUTO_INCREMENT,`log_id` INT NOT NULL," +
+      "`target_desc` VARCHAR(255) NOT NULL DEFAULT '',`before_json` TEXT NULL,`after_json` TEXT NULL," +
+      "`reason` VARCHAR(255) NOT NULL DEFAULT '',`created_by` VARCHAR(64) NOT NULL DEFAULT 'system-cleanup'," +
+      "`create_time` VARCHAR(32) NOT NULL DEFAULT '',PRIMARY KEY (`id`),KEY `idx_log_latest` (`log_id`,`id`)) ENGINE=InnoDB",
   ];
   for (let i = 0; i < statements.length; i++) await query(statements[i]);
+  try {
+    await query('ALTER TABLE `reviews` ADD UNIQUE KEY `uk_order_goods_sku` (`order_no`,`goods_id`,`sku_id`)');
+  } catch (e) {
+    if (e && e.code !== 'ER_DUP_KEYNAME') throw e;
+  }
+  // 老库新建 banned_words 表后是空的：补一次默认词库，避免升级后违禁词拦截静默失效
+  try {
+    const rows = await query('SELECT COUNT(*) AS n FROM `banned_words`');
+    if (!rows.length || Number(rows[0].n) === 0) {
+      const seedRows = require('../bannedWords').seedRows();
+      if (seedRows.length) {
+        await query(
+          'INSERT IGNORE INTO `banned_words` (`id`,`word`,`category`,`level`,`enabled`,`create_time`,`update_time`) VALUES ?',
+          [seedRows.map(function (r) {
+            return [r.id, r.word, r.category, r.level, r.enabled, r.createTime, r.updateTime];
+          })]
+        );
+        console.log('[store:mysql] 数据修复：违禁词库为空 → 已写入默认词库');
+      }
+    }
+  } catch (e) {
+    // 表不存在时由 schema.sql / 下次启动补齐，不阻断启动
+  }
 }
 
 async function ensureColumns() {

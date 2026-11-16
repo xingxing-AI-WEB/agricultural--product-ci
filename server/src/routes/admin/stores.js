@@ -5,6 +5,7 @@ const farmerStore = require('../../farmerStore');
 const adminRules = require('../../adminRules');
 const util = require('../../util');
 const inputValidation = require('../../inputValidation');
+const addressText = require('../../addressText');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
 
@@ -35,6 +36,8 @@ function storeRows(d, merchant) {
     const orders = (d.orders || []).filter(function (row) {
       return Number(row.shopId) === Number(store.storeId);
     });
+    const dispatchParts = String(store.dispatchRegion || '').split(/\s+/).filter(Boolean);
+    const dispatchAddress = addressText.cleanAddress(store.dispatchAddress || '', dispatchParts);
     return {
       storeId: Number(store.storeId),
       farmerId: Number(store.farmerId),
@@ -46,10 +49,10 @@ function storeRows(d, merchant) {
       logo: store.logo || '',
       dispatchContactName: store.dispatchContactName || '',
       dispatchPhoneMasked: adminRules.maskPhone(store.dispatchPhone || ''),
-      dispatchAddress: store.dispatchAddress || '',
+      dispatchAddress: dispatchAddress,
       dispatchRegion: store.dispatchRegion || '',
       dispatchConfigured: !!(store.dispatchContactName && store.dispatchPhone &&
-        store.dispatchRegion && store.dispatchAddress),
+        store.dispatchRegion && !addressText.isInvalidAddress(dispatchAddress, 3)),
       status: store.status || 'active',
       goodsCount: goods.length,
       onSaleCount: goods.filter(function (row) { return Number(row.status) === 1; }).length,
@@ -70,7 +73,9 @@ function pointRows(d, merchant) {
   }
   return rows.map(function (point) {
     const farmer = farmerOf(d, point.farmerId) || {};
+    const address = addressText.cleanAddress(point.address || '', [point.province, point.city, point.district]);
     return Object.assign({}, point, {
+      address: address,
       farmerName: farmer.name || '',
       pointTypeText: point.pointType === 'ship_from' ? '发货点'
         : point.pointType === 'both' ? '发货/自提点' : '自提点',
@@ -128,12 +133,19 @@ module.exports = {
         const dispatchRegion = str(
           ctx.q.dispatchRegion !== undefined ? ctx.q.dispatchRegion : store.dispatchRegion
         ).trim();
-        const dispatchAddress = str(
+        const dispatchAddressRaw = str(
           ctx.q.dispatchAddress !== undefined ? ctx.q.dispatchAddress : store.dispatchAddress
         ).trim();
+        const dispatchAddress = addressText.cleanAddress(
+          dispatchAddressRaw,
+          dispatchRegion.split(/\s+/).filter(Boolean)
+        );
         if (dispatchTouched &&
             (!dispatchContactName || !dispatchPhone || !dispatchRegion || !dispatchAddress)) {
           throw bizError(40030, '请完整填写发货联系人、发货电话、发货地区和详细地址');
+        }
+        if (dispatchTouched && addressText.isInvalidAddress(dispatchAddress)) {
+          throw bizError(40030, '请填写真实的发货详细地址（至少 5 个字，不能是测试串或占位文案）');
         }
         if (ctx.q.dispatchContactName !== undefined) store.dispatchContactName = dispatchContactName.slice(0, 64);
         if (ctx.q.dispatchPhone !== undefined) store.dispatchPhone = dispatchPhone.slice(0, 20);
@@ -177,8 +189,8 @@ module.exports = {
       })[0] : null;
       if (id && !point) throw bizError(40400, '履约点不存在');
       const name = str(ctx.q.name).trim();
-      const address = str(ctx.q.address).trim();
-      if (!name || !address) throw bizError(40030, '履约点名称和详细地址必填');
+      const rawAddress = str(ctx.q.address).trim();
+      if (!name || !rawAddress) throw bizError(40030, '履约点名称和详细地址必填');
       /*
        * 省市区必须完整：履约点用于配送范围与运费区域匹配，只有一段「详细地址」
        * 既没法按省分组计费，也没法在小程序按地区展示（2026-11-13 客户反馈可跳过）。
@@ -189,6 +201,13 @@ module.exports = {
       if (!province || !city || !district) {
         throw bizError(40030, '请完整填写省、市、区县');
       }
+      // 详细地址去掉重复省市区与内部占位文案；过短/测试串直接拒绝
+      const address = addressText.cleanAddress(rawAddress, [province, city, district]);
+      if (addressText.isInvalidAddress(address)) {
+        throw bizError(40030, '请填写真实的详细地址（至少 5 个字，不能是测试串或占位文案）');
+      }
+      const contactName = str(ctx.q.contactName).trim();
+      if (!contactName) throw bizError(40030, '请填写履约点联系人');
       const contactPhone = inputValidation.assertPhone(
         ctx.q.contactPhone !== undefined ? ctx.q.contactPhone : point && point.contactPhone,
         '履约点联系电话'
@@ -219,7 +238,7 @@ module.exports = {
         name: name.slice(0, 64),
         pointType: ['pickup', 'ship_from', 'both'].indexOf(str(ctx.q.pointType)) > -1
           ? str(ctx.q.pointType) : 'pickup',
-        contactName: str(ctx.q.contactName).slice(0, 64),
+        contactName: contactName.slice(0, 64),
         contactPhone: contactPhone.slice(0, 20),
         province: str(ctx.q.province).slice(0, 32),
         city: str(ctx.q.city).slice(0, 32),

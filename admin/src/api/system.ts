@@ -25,7 +25,7 @@ export interface AdminItem {
   passwordUpdatedAt: string
   lastLoginTime: string
   roleCodes: string[]
-  /** 商家归属（商家 = 门店 = 助残农户）；两个都是 0 表示平台账号或尚未绑定 */
+  /** 商家归属（商家 = 店铺 = 助残农户）；两个都是 0 表示平台账号或尚未绑定 */
   shopId: number
   farmerId: number
   /** 归属主体名，列表直接展示 */
@@ -38,7 +38,7 @@ export interface AdminItem {
 export interface AdminSaveResult extends AdminItem {
   activateCode?: string
   activateExpireAt?: number
-  /** 该门店/农户原本已有工号，本次只补归属（一家店只留一个工号） */
+  /** 该店铺/农户原本已有工号，本次只补归属（一家店只留一个工号） */
   reused?: boolean
 }
 

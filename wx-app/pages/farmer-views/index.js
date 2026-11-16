@@ -1,6 +1,7 @@
 const api = require('../../api/mp');
 const money = require('../../utils/money');
 const track = require('../../utils/track');
+const recentViews = require('../../utils/recentViews');
 
 Page({
   data: {
@@ -55,6 +56,14 @@ Page({
           pageNum: pageNum,
           hasMore: !!(res && res.hasMore),
         });
+        /*
+         * 打开最近浏览页即视为「已看」：记住本页最新一条的 viewedAt，
+         * 返回「我的」时红点才会消失；之后有新浏览（viewedAt 更新）再重新出现。
+         * 只在首屏成功加载时记，翻页/失败不改变已读基线。
+         */
+        if (reset) {
+          recentViews.markSeenAt(recentViews.maxViewedAt(rows));
+        }
       })
       .catch(function () {
         self.setData({ loading: false, firstLoading: false, failed: true });

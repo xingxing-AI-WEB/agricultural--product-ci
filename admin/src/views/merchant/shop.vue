@@ -102,7 +102,7 @@ async function save(): Promise<void> {
       payload.minOrderFen = yuan2fen(form.minOrder)
     }
     await merchantApi.saveShop(payload)
-    ElMessage.success('已保存，C 端门店信息会同步更新')
+    ElMessage.success('已保存，C 端店铺信息会同步更新')
     await load()
   } finally {
     saving.value = false
@@ -117,7 +117,7 @@ onMounted(load)
     <PanelCard title="店铺资料" subtitle="以下信息由平台审核维护，如需变更请联系运营">
       <el-descriptions v-if="info" :column="2" border>
         <el-descriptions-item label="店铺名称">{{ info.name }}</el-descriptions-item>
-        <el-descriptions-item :label="isFarmer ? '经营身份' : '门店类型'">
+        <el-descriptions-item :label="isFarmer ? '经营身份' : '店铺类型'">
           {{ isFarmer ? '助残农户' : info.shopTypeText || '—' }}
         </el-descriptions-item>
         <el-descriptions-item v-if="!isFarmer" label="发货地址" :span="2">
@@ -208,7 +208,7 @@ onMounted(load)
         :closable="false"
         show-icon
         title="个体农户默认使用快递发货"
-        description="专属店铺不要求线下门店，因此这里不提供同城配送参数；如需新增自提点，请联系平台运营在履约点管理中配置。"
+        description="专属店铺不要求线下店铺，因此这里不提供同城配送参数；如需新增自提点，请联系平台运营在履约点管理中配置。"
         class="mt-sm"
       />
     </PanelCard>

@@ -2,7 +2,7 @@
  * v0.4 D6/D7 · 运营端资金台账（platform_ledger）
  *
  * 接口清单（与 docx/修改设计文档.md §8.3 一一对应）：
- *   GET  /api/admin/finance/ledger         台账列表（biz_type / 期间 / 门店 / 代理 / 订单号筛选）
+ *   GET  /api/admin/finance/ledger         台账列表（biz_type / 期间 / 店铺 / 代理 / 订单号筛选）
  *   GET  /api/admin/finance/ledger/export  导出（CSV，按当前筛选条件全量）
  *   POST /api/admin/finance/ledger/adjust  人工冲正（仅 SUPER_ADMIN，强审计）
  *
@@ -138,7 +138,7 @@ function buildSummary(d, list) {
     })[0];
     shopMap[shopId] = {
       shopId: shopId,
-      shopName: (shop && shop.name) || '门店 #' + shopId,
+      shopName: (shop && shop.name) || '店铺 #' + shopId,
     };
   });
 
@@ -265,7 +265,7 @@ module.exports = {
       list.sort(function (a, b) { return Number(a.id) - Number(b.id); });
 
       // CSV 表头
-      var header = ['ID', '业务类型', '订单号', '门店', '方向', '金额(元)', '累计余额(元)', '冲正原分录', '备注', '时间'];
+      var header = ['ID', '业务类型', '订单号', '店铺', '方向', '金额(元)', '累计余额(元)', '冲正原分录', '备注', '时间'];
       var rows = list.map(function (r) {
         var v = ledgerView(ctx.d, r);
         return [

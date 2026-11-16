@@ -791,6 +791,8 @@ def brief(g):
         'goodsId': g['goodsId'], 'name': g['name'], 'price': g['price'],
         'originPrice': g['originPrice'], 'mainImage': g['mainImage'],
         'soldText': g['soldText'], 'stock': g['stock'],
+        # 评价口径（仅预览展示；真实值由接口计算）
+        'reviewCount': 4, 'goodRate': 100,
         'tag': '助残手作' if g['isHandmade'] else '助残直供',
         'isHandmade': g['isHandmade'], 'farmerName': g['farmerName'],
         'defaultSku': {'skuId': g['skus'][0]['skuId'], 'spec': g['skus'][0]['specName'],
@@ -852,6 +854,19 @@ DETAIL_DATA = {
     'statusBarHeight': 44 * PX2, 'navTotalHeight': 88 * PX2,
     'loading': False, 'notFound': False, 'offline': False,
     'images': DETAIL['images'], 'imageIndex': 0, 'name': DETAIL['name'],
+    # 统一媒体轮播（视频/图片同一个 Swiper）：预览用主图列表
+    'media': [{'key': 'img' + str(i), 'type': 'image', 'url': u, 'posterUrl': ''}
+              for i, u in enumerate(DETAIL['images'])],
+    'mediaIndex': 0,
+    'sellingPoint': '乡村振兴 · 产地直发',
+    'reviewSummary': {'count': 4, 'goodCount': 4, 'goodRate': 100, 'avgRating': 4.8, 'avgText': '4.8'},
+    'reviewSheet': False, 'reviews': [], 'reviewsLoading': False, 'reviewsFailed': False,
+    'shippingInfo': {
+        'origin': '长沙 岳麓区', 'originDetail': '岳麓区西湖街道十八洞村直供点',
+        'deliveryTime': '商家接单后约 30 分钟内发出',
+        'courier': '中通快递 / 圆通速递 / 韵达快递（以商家实际发货为准）',
+        'promise': '坏果包赔 · 平台售后协调',
+    },
     'tags': DETAIL['tags'], 'services': DETAIL['services'], 'desc': DETAIL['desc'],
     'skus': DETAIL_SKUS, 'skuIndex': 0, 'spec': DETAIL_SKUS[0]['spec'],
     'priceText': f"{DETAIL['price'] / 100:.2f}",
@@ -1001,6 +1016,7 @@ PAGE_DATA = {
                 'pendingAmountText': '128.60', 'paidAmountText': '280.00',
                 'reversalAmountText': '0.00', 'reversalAmountFen': 0,
                 'pendingSettlementCount': 1, 'stockAlertCount': 1,
+                'reviewCount': 6, 'pendingReplyCount': 2,
                 'todayOrderCount': 2, 'shopStatusText': '店铺正常营业'},
         'todayViewText': '18', 'unreadBadge': '2',
         'goods': [
@@ -1019,6 +1035,7 @@ PAGE_DATA = {
                 'pendingAmountText': '0.00', 'paidAmountText': '0.00',
                 'reversalAmountText': '0.00', 'reversalAmountFen': 0,
                 'pendingSettlementCount': 0, 'stockAlertCount': 0,
+                'reviewCount': 0, 'pendingReplyCount': 0,
                 'todayOrderCount': 0, 'shopStatusText': '店铺正常营业'},
         'todayViewText': '--', 'unreadBadge': '',
         'goods': [],
@@ -1055,7 +1072,9 @@ PAGE_DATA = {
                        {'key': 3, 'name': '工艺品 / 手工作品'}],
         'licenseTypes': [{'key': 'coop_certificate', 'name': '合作社证明'}],
         'categoryIndex': 0, 'goodsTypeIndex': 2, 'licenseTypeIndex': 0,
-        'name': '竹编果篮', 'price': '39.00', 'stock': '12',
+        'name': '竹编果篮',
+        'skus': [{'skuId': 1, 'spec': '默认', 'price': '39.00', 'stock': '12'}],
+        'nameBannedHits': [], 'bannedWordList': [],
         'description': '手工竹编，每一只纹理都不同。', 'image': D['GOODS'][0].get('mainImage', ''),
         'licenseUrl': '', 'licenseIssuer': '', 'specs': ['默认'], 'uploading': '',
     },
@@ -2142,6 +2161,8 @@ PAGE_DATA['pages/message/index'] = {
 _F0 = D['FARMERS'][0] if D['FARMERS'] else {}
 PAGE_DATA['pages/farmer-story/index'] = {
     'loading': False,
+    # 悬浮返回/更多按钮
+    'statusBarHeight': 44 * PX2, 'navBarHeight': 44 * PX2, 'capsuleWidth': 88 * PX2,
     # 与 mock GET /api/mp/farmer/detail 同口径（原来这里自造了一个「李建国 + 脐橙」，
     # 和首页故事卡、商品图完全对不上，肉眼核对时会误判成数据 bug）
     'farmer': {
@@ -2149,15 +2170,88 @@ PAGE_DATA['pages/farmer-story/index'] = {
         'disabilityType': _F0.get('disabilityType'), 'businessType': _F0.get('businessType'),
         'story': _F0.get('story'),
         'authNote': '本故事已取得农户本人书面授权后发布',
+        'supporters': {
+            'total': 3, 'totalLove': 180,
+            'list': [
+                {'nickname': '阿**', 'loveAmount': 100, 'time': '2026-11-12'},
+                {'nickname': '小**', 'loveAmount': 50, 'time': '2026-11-10'},
+                {'nickname': '南**', 'loveAmount': 30, 'time': '2026-11-08'},
+            ],
+        },
     },
     'disabilityText': (_F0.get('disabilityType') or '') + '残疾',
     'incomeText': '{:,}'.format(int(round((_F0.get('incomeTotal') or 0) / 100))),
     'heroImage': GOODS_BRIEF[0]['mainImage'],
+    'videoUrl': '', 'videoPoster': '',
+    'displayStory': _F0.get('story'), 'hasStory': True,
+    'followed': False, 'followBusy': False,
     'goods': [dict(GOODS_BRIEF[0], priceText='%.2f' % (GOODS_BRIEF[0]['price'] / 100))],
+    'goodsLoading': False, 'goodsFailed': False,
+    'supportSheet': False, 'supportBalance': 120, 'supportMinLove': 10,
+    'supportAmount': 50, 'supportPresets': [10, 50, 100], 'supportBlessing': '',
+    'supportSubmitting': False, 'supportRequestId': '', 'supportRate': 10,
+    'supportShortTip': '',
     # 谁关爱了 Ta（农户主页版）：头卡里头像叠放 + 人数
     'careTotal': 9, 'carers': CARE_CARERS, 'carersHidden': False,
     'careNote': '等 9 人关爱了 Ta',
     'carersSheet': False, 'carersAll': [], 'carersAllTotal': 0,
+}
+
+PAGE_DATA['pages/farmer-story-support/index'] = dict(
+    PAGE_DATA['pages/farmer-story/index'], supportSheet=True,
+    supportBalance=120, supportMinLove=10, supportAmount=50,
+    supportPresets=[10, 50, 100], supportBlessing='', supportSubmitting=False,
+    supportShortTip='', supportRate=10)
+
+PAGE_DATA['pages/goods-detail-reviews/index'] = dict(
+    DETAIL_DATA, reviewSheet=True, reviewsLoading=False, reviewsFailed=False,
+    reviews=[
+        {'reviewId': 1, 'nickname': '刘**', 'rating': 5, 'content': '给爸妈买的，他们说和老家味道一样。',
+         'specText': '3斤装', 'createTimeText': '2026-11-12'},
+        {'reviewId': 2, 'nickname': '李**', 'rating': 5, 'content': '收到就拆了，很新鲜，包装也扎实，家里老人很喜欢。',
+         'specText': '3斤装', 'createTimeText': '2026-11-11'},
+        {'reviewId': 3, 'nickname': '王**', 'rating': 4, 'content': '物流比预期快，个头匀称，会再买。',
+         'specText': '3斤装', 'createTimeText': '2026-11-10'},
+        {'reviewId': 4, 'nickname': '陈**', 'rating': 5, 'content': '分量足，坏果很少，客服回复也及时。',
+         'specText': '3斤装', 'createTimeText': '2026-11-09'},
+    ])
+
+PAGE_DATA['pages/order-review/index'] = {
+    'orderNo': '20260927003', 'loading': False, 'failed': False,
+    'order': {'orderNo': '20260927003', 'status': 3},
+    'stars': [1, 2, 3, 4, 5],
+    'ratingTexts': {1: '差评', 2: '一般', 3: '还行', 4: '满意', 5: '非常满意'},
+    'hasPending': True, 'submitting': False,
+    'items': [
+        {'goodsId': GOODS_BRIEF[0]['goodsId'], 'skuId': GOODS_BRIEF[0]['defaultSku']['skuId'],
+         'goodsName': GOODS_BRIEF[0]['name'], 'spec': GOODS_BRIEF[0]['defaultSku']['spec'],
+         'qty': 1, 'image': GOODS_BRIEF[0]['mainImage'],
+         'reviewed': True, 'rating': 5, 'content': '很新鲜，包装也扎实，家里老人很喜欢。',
+         'replyContent': '谢谢你的支持，我们会继续把好每一道关。'},
+        {'goodsId': GOODS_BRIEF[1]['goodsId'], 'skuId': GOODS_BRIEF[1]['defaultSku']['skuId'],
+         'goodsName': GOODS_BRIEF[1]['name'], 'spec': GOODS_BRIEF[1]['defaultSku']['spec'],
+         'qty': 2, 'image': GOODS_BRIEF[1]['mainImage'],
+         'reviewed': False, 'rating': 0, 'content': '', 'replyContent': ''},
+    ],
+}
+
+PAGE_DATA['pages/merchant/reviews/index'] = {
+    'loading': False, 'failed': False, 'pageNum': 1, 'hasMore': False,
+    'stars': [1, 2, 3, 4, 5],
+    'replySheet': False, 'replyReview': None, 'replyContent': '', 'replySubmitting': False,
+    'list': [
+        {'reviewId': 1, 'nickname': '刘**', 'rating': 5, 'createTimeText': '2026-11-12',
+         'goodsName': GOODS_BRIEF[0]['name'], 'goodsImage': GOODS_BRIEF[0]['mainImage'],
+         'specText': GOODS_BRIEF[0]['defaultSku']['spec'],
+         'content': '给爸妈买的，他们说和老家味道一样。',
+         'replyContent': '', 'replyTimeText': '', 'replyByName': ''},
+        {'reviewId': 2, 'nickname': '李**', 'rating': 4, 'createTimeText': '2026-11-11',
+         'goodsName': GOODS_BRIEF[1]['name'], 'goodsImage': GOODS_BRIEF[1]['mainImage'],
+         'specText': GOODS_BRIEF[1]['defaultSku']['spec'],
+         'content': '物流比预期快，个头匀称，会再买。',
+         'replyContent': '谢谢支持，后续有需要随时留言。', 'replyTimeText': '2026-11-11',
+         'replyByName': '李大哥家庭农场'},
+    ],
 }
 
 PAGE_DATA['pages/refund-apply/index'] = {
@@ -2291,12 +2385,14 @@ PAGE_LABELS = {
     'pages/poster/index': '一起做公益',
     'pages/order-list/index': '我的订单',
     'pages/order-detail/index': '订单详情', 'pages/refund-apply/index': '申请售后',
+    'pages/order-review/index': '评价订单',
     'pages/farmer-list/index': '助残专区',
     'pages/merchant/workbench/index': '我的卖货台',
     'pages/merchant/goods-list/index': '商家商品',
     'pages/merchant/goods-edit/index': '商家上货',
     'pages/merchant/order-list/index': '商家订单',
     'pages/merchant/order-detail/index': '商家订单详情',
+    'pages/merchant/reviews/index': '商家评价',
     'pages/merchant/settlement/index': '商家结算',
     'pages/merchant/shop/index': '商家店铺设置',
     'pages/merchant/search/index': '商家搜索',
@@ -2392,6 +2488,11 @@ EXTRA_STATES = [
     # 时长页空态：新用户还没确认收货，明细区只渲染 empty 分支，默认帧看不到
     ('pages/love-duration-empty/index', '公益时长·空态',
      'pages/love-duration/index'),
+    # 2026-11-16 改版：评价弹层与爱心支持弹层都是点击后才出现，默认帧看不到
+    ('pages/goods-detail-reviews/index', '商品详情·评价弹层',
+     'pages/goods-detail/index'),
+    ('pages/farmer-story-support/index', '农户故事·爱心支持弹层',
+     'pages/farmer-story/index'),
 ]
 
 # app.json 里 tabBar.list 的三个页签；主状态与副状态都要按这个下标高亮

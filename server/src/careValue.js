@@ -23,6 +23,25 @@ function followsOf(d) {
   return d.follows;
 }
 
+/** 关爱即静默关注（幂等）：已关注不重复插入 */
+function ensureFollow(d, userId, farmerId, ts) {
+  const uid = Number(userId || 0);
+  const fid = Number(farmerId || 0);
+  if (!uid || !fid) return false;
+  const follows = followsOf(d);
+  const exists = follows.some(function (x) {
+    return Number(x.userId) === uid && Number(x.farmerId) === fid;
+  });
+  if (exists) return false;
+  follows.push({
+    id: follows.reduce(function (m, x) { return Math.max(m, Number(x.id) || 0); }, 0) + 1,
+    userId: uid,
+    farmerId: fid,
+    followTime: Number(ts || Date.now()),
+  });
+  return true;
+}
+
 /** 自然日（UTC+8）：跨天的防刷以北京时间为准，不受服务器时区影响 */
 function shanghaiDate(ts) {
   return new Date(ts + 8 * 3600 * 1000).toISOString().slice(0, 10);
@@ -232,6 +251,9 @@ function care(d, userId, farmerId, now) {
     return Number(x.userId) === uid && Number(x.farmerId) === fid && x.careDate === today;
   });
   if (dup) {
+    // 关爱每日限一次，但「关爱即关注」必须补上：历史数据里可能出现
+    // 「今天已关爱、关注关系却没落库」的错位，否则页面显示已关注、刷新又变回未关注。
+    ensureFollow(d, uid, fid, ts);
     const stat = statsOf(d, fid);
     const mine = logs.filter(function (x) {
       return Number(x.userId) === uid && Number(x.farmerId) === fid;
@@ -258,18 +280,7 @@ function care(d, userId, farmerId, now) {
   logs.push(rec);
 
   // 静默关注：关爱即关注（已关注不重复插入）
-  const follows = followsOf(d);
-  const alreadyFollowed = follows.some(function (x) {
-    return Number(x.userId) === uid && Number(x.farmerId) === fid;
-  });
-  if (!alreadyFollowed) {
-    follows.push({
-      id: follows.reduce(function (m, x) { return Math.max(m, Number(x.id) || 0); }, 0) + 1,
-      userId: uid,
-      farmerId: fid,
-      followTime: ts,
-    });
-  }
+  ensureFollow(d, uid, fid, ts);
 
   // 2026-11-02：关爱不再发「爱心关爱证书」（产品口径只保留捐赠证书），
   // 首次关爱只回 first 标记，供前端提示「你是第一个关心 TA 的人」。

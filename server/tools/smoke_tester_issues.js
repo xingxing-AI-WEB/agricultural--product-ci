@@ -1,3 +1,4 @@
+process.env.XZ_MFA_DEMO_CODE = '123456';
 /** 测试同学新增问题的后端回归：农户增收口径、资金台账旧代理过滤与门店筛选。 */
 
 const assert = require('assert');

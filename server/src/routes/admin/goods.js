@@ -9,6 +9,7 @@ const farmerQualifications = require('../../farmerQualifications');
 const goodsVideoProcessor = require('../../goodsVideoProcessor');
 const goodsMedia = require('../../goodsMedia');
 const goodsModeration = require('../../goodsModeration');
+const goodsValidation = require('../../goodsValidation');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
 
@@ -210,12 +211,18 @@ module.exports = {
     perm: 'goods:goods:save',
     handle: function (ctx) {
       const p = ctx.q;
-      const submittedName = str(p.name).trim();
-      const submittedPriceFen = num(p.priceFen, NaN);
-      if (!submittedName) throw bizError(40030, '请填写商品名称');
-      if (!(submittedPriceFen > 0)) throw bizError(40030, '请填写商品价格');
+      const submittedName = goodsValidation.assertName(p.name, ctx.d);
+      const submittedPriceFen = goodsValidation.assertPriceFen(p.priceFen);
       const id = num(p.id, 0);
       const specs = Array.isArray(p.specs) && p.specs.length ? p.specs : ['默认'];
+      // 名称 / 简介 / 规格名统一查违禁词（后端第二道防线，前端只是预检）
+      goodsValidation.assertGoodsText({
+        name: submittedName,
+        description: p.description,
+        specs: specs,
+      }, ctx.d);
+      // BUG-006：逐 SKU 独立定价必须逐行合法，不能被 clamp/round 静默改值
+      goodsValidation.assertSkuRows(p.skus);
       const m = merchantScope.merchantOf(ctx.d, ctx.admin);
 
       /*
@@ -237,10 +244,10 @@ module.exports = {
       }
       const isMerchant = m.kind === 'shop' || m.kind === 'farmer';
 
-      // 商家角色但没绑定门店：属于运营漏配，不是「降级成平台视角」。
+      // 商家角色但没绑定店铺：属于运营漏配，不是「降级成平台视角」。
       // 放过去就等于让一个没有归属的账号能操作全平台商品。
       if (m.kind === 'unbound') {
-        throw bizError(40304, '账号还没绑定门店，请联系平台开通后再上货');
+        throw bizError(40304, '账号还没绑定店铺，请联系平台开通后再上货');
       }
 
       // 商家不能自己指定归属：服务端强制写自己那份，前端传什么都不认
@@ -260,9 +267,9 @@ module.exports = {
       }
 
       /**
-       * 商品必须能落到可履约门店，否则运营能建出卖不掉的商品：
-       * shopId=0 → C 端结算无门店，订单与分账全部挂起。
-       * 平台账号按所选农户反查唯一门店；商家账号固定落到自己的店。
+       * 商品必须能落到可履约店铺，否则运营能建出卖不掉的商品：
+       * shopId=0 → C 端结算无店铺，订单与分账全部挂起。
+       * 平台账号按所选农户反查唯一店铺；商家账号固定落到自己的店。
        */
       let ownerShopId = 0;
       if (isMerchant) {
@@ -345,7 +352,7 @@ module.exports = {
 
       /**
        * 助残标识只有两类主体能打：已认证助残农户，或平台代农户上架。
-       * 普通门店（水果店 / 便利店 / 自提点）打「助残直供」属于虚假公益标识，
+       * 普通店铺（水果店 / 便利店 / 自提点）打「助残直供」属于虚假公益标识，
        * 既是合规红线，也会让 C 端助残专区的公益承诺失真。
        */
       if (id) {
@@ -367,7 +374,7 @@ module.exports = {
         }
 
         const before = { name: g.name, price: g.price, stock: g.stock, status: g.status };
-        g.name = str(p.name, g.name);
+        g.name = submittedName;
         g.categoryKey = categoryKey;
         g.categoryId = g.categoryKey;
         if (isMerchant) {
@@ -386,8 +393,8 @@ module.exports = {
           g.farmerDisability = farmer.disabilityType;
           g.farmerBusiness = farmer.businessType;
         }
-        g.price = num(p.priceFen, g.price);
-        g.stock = num(p.stock, g.stock);
+        g.price = submittedPriceFen;
+        g.stock = goodsValidation.assertStock(p.stock !== undefined ? p.stock : g.stock);
         g.weightG = Math.max(0, num(p.weightG, g.weightG || 0));
         g.isHandmade = goodsType === 3 ? 1 : 0;
         g.isCharity = charityEligible ? 1 : 0;
@@ -455,7 +462,7 @@ module.exports = {
       const handmade = goodsType === 3;
       const g = {
         goodsId: newId,
-        name: str(p.name, '未命名商品'),
+        name: submittedName,
         categoryId: categoryKey,
         categoryKey: categoryKey,
         // 商家自营商品归属自己；平台建的商品按所选农户（不再默认挂到农户 1 名下）
@@ -463,8 +470,8 @@ module.exports = {
         farmerId: isMerchant ? ownerFarmerId : (farmer ? farmer.farmerId : 0),
         farmerName: isMerchant ? (ownerFarmer ? ownerFarmer.name : '') : (farmer ? farmer.name : ''),
         farmerRegion: isMerchant ? ((m.farmer && m.farmer.regionFull) || '') : (farmer ? farmer.regionFull : ''),
-        price: num(p.priceFen, 0),
-        originPrice: num(p.originPriceFen, 0) || num(p.priceFen, 0),
+        price: submittedPriceFen,
+        originPrice: num(p.originPriceFen, 0) || submittedPriceFen,
         mainImage: image,
         images: images,
         goodsType: goodsType,
@@ -480,7 +487,7 @@ module.exports = {
         isHandmade: handmade ? 1 : 0,
         soldCount: 0,
         soldText: '月销0',
-        stock: num(p.stock, 0),
+        stock: goodsValidation.assertStock(p.stock),
         weightG: Math.max(0, num(p.weightG, 0)),
         status: 0,
         sort: 100 - newId,

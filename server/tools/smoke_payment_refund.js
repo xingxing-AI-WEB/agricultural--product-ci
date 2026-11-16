@@ -1,3 +1,4 @@
+process.env.XZ_MFA_DEMO_CODE = '123456';
 /**
  * 第二批：支付流水、通知幂等、超时支付补偿、退款状态机和农户收益回冲。
  * 用法：node tools/smoke_payment_refund.js

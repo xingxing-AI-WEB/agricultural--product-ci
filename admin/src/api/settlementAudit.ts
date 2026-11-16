@@ -1,4 +1,4 @@
-import { get } from '@/utils/request'
+import { get, post } from '@/utils/request'
 import type { PageResult } from './types'
 
 /**
@@ -83,6 +83,9 @@ export const settlementAuditApi = {
     get<PageResult<SnapshotItem>>('/admin/settlement-snapshot/list', params),
   /** 快照详情（排障主入口；无快照 40067 = 历史老订单，属正常） */
   snapshotDetail: (orderNo: string) => get<SnapshotItem>('/admin/settlement-snapshot/detail', { orderNo }),
+  /** 仅补齐“未配置挂起”的历史快照；服务端权限、状态、原因和审计均二次校验 */
+  recalcSnapshot: (orderNo: string, reason: string) =>
+    post<SnapshotItem>('/admin/settlement-snapshot/recalc', { orderNo, reason }),
   /** 商家结算台账（分账产物，pending 只记账不打款；MSR 开头 = 冲正行，金额为负） */
   merchantSettlements: (params: Record<string, unknown>) =>
     get<PageResult<MerchantSettlementItem> & { totalActualFen: number }>(

@@ -116,6 +116,24 @@
         </view>
       </view>
 
+      <view class="mw-card">
+        <view class="mw-card-hd">
+          <view>
+            <view class="mw-card-t serif">买家评价</view>
+            <view class="mw-sec-d">{{ctx.reviewCount ? '共 ' + ctx.reviewCount + ' 条，' + ctx.pendingReplyCount + ' 条待回复' : '还没有买家评价'}}</view>
+          </view>
+          <text class="mw-card-more" bindtap="onReviews">去查看 ›</text>
+        </view>
+        <view class="mw-review-entry" bindtap="onReviews">
+          <view class="ic ic-comment-green mw-review-ic"></view>
+          <view class="mw-review-tx">
+            <view class="mw-review-t">{{ctx.pendingReplyCount ? '有 ' + ctx.pendingReplyCount + ' 条评价等你回复' : '评价都回复完了'}}</view>
+            <view class="mw-review-d">回复会展示在商品详情页</view>
+          </view>
+          <view class="ic ic-chevron-right-ink3 mw-review-arw"></view>
+        </view>
+      </view>
+
       <view class="mw-card mw-money">
         <view class="mw-card-hd">
           <view>

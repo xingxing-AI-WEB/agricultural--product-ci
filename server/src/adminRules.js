@@ -98,12 +98,12 @@ const PERMISSION_TREE = [
         ],
       },
       {
-        label: '门店管理',
+        label: '店铺管理',
         children: [
           { label: '查看', code: 'shop:shop:view' },
           { label: '新增/编辑', code: 'shop:shop:save' },
           { label: '入驻审核', code: 'shop:shop:audit' },
-          { label: '启停门店', code: 'shop:shop:status' },
+          { label: '启停店铺', code: 'shop:shop:status' },
         ],
       },
       {
@@ -229,6 +229,7 @@ function writeOperationLog(d, admin, module, action, targetId, targetDesc, befor
   if (!d.seq.auditLog) d.seq.auditLog = 100;
   d.seq.auditLog += 1;
   const now = Date.now();
+  const safeDesc = maskSensitiveText(targetDesc);
   d.auditLogs.unshift({
     id: d.seq.auditLog,
     logId: d.seq.auditLog,
@@ -237,15 +238,16 @@ function writeOperationLog(d, admin, module, action, targetId, targetDesc, befor
     module: module,
     action: action,
     targetId: String(targetId === undefined || targetId === null ? '' : targetId),
-    targetDesc: targetDesc || '',
-    beforeJson: JSON.stringify(before === undefined ? {} : before),
-    afterJson: JSON.stringify(after === undefined ? {} : after),
+    targetDesc: safeDesc,
+    // 审计日志可能落手机号 / 身份证 / 银行卡：写库前统一脱敏，不能靠各路由自觉
+    beforeJson: JSON.stringify(sanitizeSensitive(before === undefined ? {} : before)),
+    afterJson: JSON.stringify(sanitizeSensitive(after === undefined ? {} : after)),
     // 真实 IP / 地点由 app.js 在请求结束时回填；这里留空，绝不写死假地址。
     ip: '',
     location: '',
     createTime: util.formatTime(now, 'YYYY-MM-DD HH:mm:ss'),
     // C 端兼容字段
-    target: targetDesc || '',
+    target: safeDesc,
     detail: action,
     time: now,
     timeText: util.formatTime(now, 'YYYY-MM-DD HH:mm:ss'),
@@ -299,7 +301,7 @@ function pushAdminMessage(d, type, title, content, link, noticeKey, opts) {
   const key = String(noticeKey || '');
   /*
    * 业务幂等键：同一运营事件重复触发时只保留一条消息。
-   * 例：退款回冲、商品强制下架、门店审核被重复请求时，消息不能叠加。
+   * 例：退款回冲、商品强制下架、店铺审核被重复请求时，消息不能叠加。
    */
   if (key && d.adminMessages.some(function (m) {
     return String(m.noticeKey || '') === key;
@@ -331,6 +333,44 @@ function dayKey(v) {
 
 function round2(n) {
   return Math.round(Number(n || 0) * 100) / 100;
+}
+
+/** 审计日志文本脱敏：手机号 / 身份证 / 银行卡，保留可追溯的首尾位 */
+function maskSensitiveText(text) {
+  return String(text == null ? '' : text)
+    // 手机号：前后都不能还是数字，避免把 14 位订单号截出 11 位
+    .replace(/(?<!\d)(1[3-9]\d{9})(?!\d)/g, function (m) {
+      return m.slice(0, 3) + '****' + m.slice(-4);
+    })
+    // 身份证：18 位（末位可为 X）
+    .replace(/(?<!\d)(\d{17}[\dXx])(?!\d)/g, function (m) {
+      return m.slice(0, 3) + '********' + m.slice(-4);
+    })
+    // 银行卡：16–19 位连续数字
+    .replace(/(?<!\d)(\d{4})\d{8,11}(\d{4})(?!\d)/g, '$1****$2');
+}
+
+/** 递归脱敏对象/数组里的字符串；beforeJson / afterJson 不再落明文手机号 */
+function sanitizeSensitive(value) {
+  if (typeof value === 'string') return maskSensitiveText(value);
+  if (Array.isArray(value)) return value.map(sanitizeSensitive);
+  if (value && typeof value === 'object') {
+    const out = {};
+    Object.keys(value).forEach(function (key) {
+      const v = value[key];
+      if (/phone|mobile|tel|idcard|id_card|contactphone/i.test(key)) {
+        out[key] = maskPhone(v);
+        return;
+      }
+      if (/^(receiverName|buyerName|contactName|holderName)$/i.test(key)) {
+        out[key] = maskName(v);
+        return;
+      }
+      out[key] = sanitizeSensitive(v);
+    });
+    return out;
+  }
+  return value;
 }
 
 function maskName(name) {
@@ -667,6 +707,8 @@ module.exports = {
   round2,
   maskName,
   maskPhone,
+  maskSensitiveText,
+  sanitizeSensitive,
   placeholder,
   withinRange,
   isAcceptOverdue,

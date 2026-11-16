@@ -123,7 +123,7 @@ function buildPayload(d, order, tx, now) {
     ? String(tx.subMchid || '')
     : String(config.payment.wechat.mchid || '');
   if (!mchid) {
-    return { skip: mode === 'partner' ? '门店未配置微信支付二级商户号' : '未配置 WX_PAY_MCHID' };
+    return { skip: mode === 'partner' ? '店铺未配置微信支付二级商户号' : '未配置 WX_PAY_MCHID' };
   }
 
   const shop = shopOf(d, order);

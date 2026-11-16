@@ -104,6 +104,7 @@
           <view class="od-nm clamp2">{{item.goodsName}}</view>
           <view class="od-sp">{{item.spec}}</view>
           <view class="od-farmer">助残农户 · {{item.farmerName}}</view>
+          <view wx:if="{{item.reviewed}}" class="od-reviewed">已评价 {{item.reviewRating}} 星</view>
         </view>
         <view class="od-right">
           <text class="price od-price"><text class="cur">¥</text>{{item.priceText}}</text>

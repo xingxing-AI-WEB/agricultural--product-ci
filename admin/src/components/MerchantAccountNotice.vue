@@ -14,7 +14,7 @@ import { formatDateTime } from '@/utils/date'
 const props = defineProps<{
   modelValue: boolean
   account: MerchantAccountView | null
-  /** 主体名（门店名 / 农户名），让运营确认开的是哪家店 */
+  /** 主体名（店铺名 / 农户名），让运营确认开的是哪家店 */
   subjectName?: string
 }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void }>()

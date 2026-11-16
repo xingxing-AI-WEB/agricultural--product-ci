@@ -40,8 +40,8 @@ const showMessage = computed(() => !user.isMerchant)
  */
 const roleText = computed(() => {
   if (user.isMerchant) {
-    if (user.merchantUnbound) return '未绑定门店'
-    return user.merchantKind === 'farmer' ? '助残农户' : '门店商家'
+    if (user.merchantUnbound) return '未绑定店铺'
+    return user.merchantKind === 'farmer' ? '助残农户' : '店铺商家'
   }
   return user.roleCodes.join(' / ') || '—'
 })
@@ -125,9 +125,18 @@ function openResult(item: SearchItem): void {
   router.push(item.route)
 }
 
+/** 搜索空态的下一步动作：直接去对应管理页，不让运营靠猜 */
+function goFromSearch(path: string): void {
+  searchVisible.value = false
+  router.push(path)
+}
+
 const searchCount = computed(() =>
   Object.values(searchGroups.value).reduce((sum, group) => sum + Number(group?.total || 0), 0),
 )
+
+/** 含特殊字符时给一句解释：拦截是安全的，但用户需要知道为什么搜不到 */
+const searchHasSpecial = computed(() => /[^\w一-龥\s-]/.test(searchKeyword.value.trim()))
 
 function resultAmount(item: SearchItem): string {
   return typeof item.amountFen === 'number' ? '¥' + fen2yuan(item.amountFen) : ''
@@ -196,12 +205,28 @@ onBeforeUnmount(() => {
         v-if="!searchKeyword.trim()"
         description="搜索订单号、商品名称或农户姓名"
         :image-size="70"
-      />
+      >
+        <div class="search-empty">
+          <div class="search-hot">试试：时令蔬菜、蜂蜜、西瓜</div>
+        </div>
+      </el-empty>
       <el-empty
         v-else-if="!searchLoading && searchCount === 0"
         description="没有找到相关结果"
         :image-size="70"
-      />
+      >
+        <div class="search-empty">
+          <div v-if="searchHasSpecial" class="search-tip">
+            搜索词里包含特殊字符，去掉符号后再试一次
+          </div>
+          <div class="search-hot">可以换成商品名、订单号或农户姓名</div>
+          <div class="search-links">
+            <el-button link type="primary" @click="goFromSearch('/goods')">去商品管理看看</el-button>
+            <el-button link type="primary" @click="goFromSearch('/farmer')">去农户管理看看</el-button>
+            <el-button link type="primary" @click="goFromSearch('/order')">去订单管理看看</el-button>
+          </div>
+        </div>
+      </el-empty>
       <template v-else>
         <section v-if="searchGroups.orders?.items.length" class="search-group">
           <div class="group-title">订单 <span>{{ searchGroups.orders.total }}</span></div>
@@ -375,6 +400,31 @@ onBeforeUnmount(() => {
   min-height: 190px;
   max-height: 520px;
   overflow: auto;
+}
+
+.search-empty {
+  text-align: center;
+  margin-top: 4px;
+}
+
+.search-hot {
+  font-size: 12px;
+  color: var(--ink-3);
+  line-height: 1.8;
+}
+
+.search-tip {
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--amber-700);
+}
+
+.search-links {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+  flex-wrap: wrap;
 }
 
 .search-group {

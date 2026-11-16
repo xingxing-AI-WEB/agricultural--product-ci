@@ -1,3 +1,4 @@
+process.env.XZ_MFA_DEMO_CODE = '123456';
 /** 账号锁定、解锁、密码重置与 MFA 提示安全回归。 */
 
 const assert = require('assert');
@@ -136,6 +137,39 @@ function ok(message) {
     });
     assert.strictEqual(newPassword.roleCodes[0], 'OPERATOR');
     ok('超级管理员可重置密码并要求重新登录');
+
+    /*
+     * MFA 连续错误锁定 + 失败审计：
+     * mfaStep 的成功密码登录会把 failCount 清零，所以这里连续错 5 次，第 5 次应锁定。
+     */
+    const mfaLockStep = await call('POST', '/api/admin/auth/login', {
+      account: 'superadmin', password: '123456',
+    });
+    let lastMfa = null;
+    for (let i = 0; i < 5; i++) {
+      lastMfa = await api('POST', '/api/admin/auth/mfa', {
+        mfaToken: mfaLockStep.mfaToken, code: '000000',
+      });
+    }
+    assert.strictEqual(lastMfa.code, 40105, '连续 5 次 MFA 错误后应锁定');
+    assert.ok(String(lastMfa.message).indexOf('锁定') > -1, '锁定提示应包含剩余时间');
+    ok('MFA 连续错误 5 次锁定：' + lastMfa.message);
+
+    let failLogs = 0;
+    if (DRIVER === 'mysql') {
+      const rows = await store.query(
+        "SELECT COUNT(*) AS n FROM `operation_logs` WHERE `action` = 'MFA 校验失败'"
+      );
+      failLogs = Number(rows[0] && rows[0].n || 0);
+    } else {
+      await store.runInScope(function (d) {
+        failLogs = (d.auditLogs || []).filter(function (log) {
+          return log.action === 'MFA 校验失败';
+        }).length;
+      });
+    }
+    assert.ok(failLogs >= 5, 'MFA 失败应写审计日志，实际 ' + failLogs + ' 条');
+    ok('MFA 失败审计已落库（' + failLogs + ' 条）');
 
     console.log('========================================================');
     console.log('全部通过 ✅  共 ' + passed + ' 项断言');

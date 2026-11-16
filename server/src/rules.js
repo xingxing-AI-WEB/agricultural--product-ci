@@ -9,6 +9,8 @@ const store = require('./store');
 const util = require('./util');
 const fulfill = require('./fulfill');
 const config = require('./config');
+const goodsReviews = require('./goodsReviews');
+const addressText = require('./addressText');
 
 const CONST = {
   /** 待付款超时（默认 15 分钟；可用 XZ_ORDER_TIMEOUT_MS 覆盖，便于自动化测试） */
@@ -188,12 +190,16 @@ function monthSoldOf(d, goodsId, now) {
   return Number(monthSoldMap(d, now)[String(Number(goodsId || 0))] || 0);
 }
 
-function briefGoods(g, d, soldMap) {
+function briefGoods(g, d, soldMap, reviewMap) {
   const stock = Number(g.stock || 0);
   // 传了数据快照就按订单实时算月销；列表路由可传入一次算好的 soldMap 避免逐件重算
   // 单测/无快照场景保留原字段
   const map = soldMap || (d ? monthSoldMap(d) : null);
   const soldCount = map ? Number(map[String(g.goodsId)] || 0) : Number(g.soldCount || 0);
+  // 评价口径：列表路由传入一次算好的 summaryMap，逐件复用；无快照的单测不展示评价
+  const review = reviewMap
+    ? (reviewMap[String(g.goodsId)] || null)
+    : (d ? goodsReviews.summaryOf(d, g.goodsId) : null);
   return {
     goodsId: g.goodsId,
     // 卡片要能跳回「她的店」：用 farmerId，别用 farmerName 反查（同名会串）
@@ -205,6 +211,9 @@ function briefGoods(g, d, soldMap) {
     mainImage: g.mainImage,
     soldText: '月销' + soldCount,
     soldCount: soldCount,
+    // 商品卡上的「好评率」：与详情页同一个 reviews 集合、同一套舍入
+    reviewCount: review ? Number(review.count || 0) : 0,
+    goodRate: review ? Number(review.goodRate || 0) : 0,
     stock: g.stock,
     /*
      * 售罄即停止推广分发（US29）：前端据此隐藏「分享得爱心值」入口。
@@ -243,7 +252,7 @@ function fulfillView(o, d) {
     typeName: ft === 2 ? '快递配送' : '到店自提',
     shopId: Number(o.shopId || 0),
     shopName: shop ? shop.name : '',
-    shopAddress: shop ? shop.address || '' : '',
+    shopAddress: shop ? addressText.cleanAddress(shop.address || '', [shop.province, shop.city, shop.district]) : '',
     shopPhone: shop ? shop.phone || '' : '',
     deliveryFee: Number(o.deliveryFee || 0),
     deliverTimeText: o.deliverTime ? util.formatTime(o.deliverTime, 'YYYY-MM-DD HH:mm') : '',
@@ -297,7 +306,20 @@ function orderBrief(o, d) {
 
 function orderDetail(o, d) {
   const st = ORDER_STATUS[o.status] || {};
-  return Object.assign(orderBrief(o, d), {
+  // 评价状态：订单完成页/详情页据此显示「去评价 / 已评价」，并决定是否把 review 动作下发
+  const reviewed = d ? goodsReviews.reviewedMapOfOrder(d, o.orderNo) : {};
+  const items = (o.items || []).map(function (it) {
+    const rv = reviewed[String(Number(it.goodsId) || 0) + ':' + String(Number(it.skuId) || 0)];
+    return Object.assign({}, it, {
+      reviewed: !!rv,
+      reviewId: rv ? Number(rv.reviewId) : 0,
+      reviewRating: rv ? Number(rv.rating) : 0,
+      reviewContent: rv ? String(rv.content || '') : '',
+      reviewReply: rv ? String(rv.replyContent || '') : '',
+    });
+  });
+  const reviewable = Number(o.status) === 3 && items.some(function (it) { return !it.reviewed; });
+  const out = Object.assign(orderBrief(o, d), {
     totalAmount: o.totalAmount,
     freightAmount: o.freightAmount,
     deductFen: Number(o.deductFen || 0),
@@ -343,8 +365,11 @@ function orderDetail(o, d) {
           finishTime: o.refund.finishTime || '',
         }
       : null,
-    items: o.items,
+    items: items,
+    reviewable: reviewable,
   });
+  if (reviewable) out.actions = (out.actions || []).concat(['review']);
+  return out;
 }
 
 /**
@@ -609,6 +634,7 @@ function farmerCertPayload(d, userId) {
 
 /** 农户列表（助残专区）：仅脱敏字段（残疾类型 + 省·市·村） */
 function farmerBrief(f) {
+  const story = cleanFarmerStory(f.story);
   return {
     farmerId: f.farmerId,
     name: f.name,
@@ -619,8 +645,26 @@ function farmerBrief(f) {
     businessType: f.businessType,
     incomeTotal: f.incomeTotal,
     certStatus: f.certStatus,
-    storyBrief: f.story ? f.story.slice(0, 48) + '…' : '',
+    storyBrief: story ? story.slice(0, 48) + '…' : '',
   };
+}
+
+/**
+ * 故事正文清洗（C 端统一口径）：
+ * 运营历史数据里出现过把「1」「测试」当正文提交的占位行。情感区一旦渲染出来，
+ * 用户会直接判定平台是假数据。这里在服务端先清掉，列表摘要与详情共用同一口径，
+ * 前端再兜一层（老版本客户端也安全）。
+ */
+function cleanFarmerStory(raw) {
+  const text = String(raw == null ? '' : raw)
+    .replace(/\r\n/g, '\n')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  if (!text) return '';
+  if (/^[1\s]+$/.test(text)) return '';
+  if (/^(测试|test|暂无|待补充|待完善|占位)$/i.test(text)) return '';
+  return text;
 }
 
 /**
@@ -668,7 +712,7 @@ function farmerDetail(f) {
     // P1-8（2026-11-04）：详情必须与 list 同口径带 certStatus，否则用户从列表点进
     // 主页反而看不到「已认证」标识 —— 信任感恰好在关键节点断掉
     certStatus: f.certStatus,
-    story: f.story,
+    story: cleanFarmerStory(f.story),
     authNote: '本故事已取得农户本人书面授权后发布',
   };
 }
@@ -713,4 +757,5 @@ module.exports = {
   farmerCertPayload,
   farmerBrief,
   farmerDetail,
+  cleanFarmerStory,
 };

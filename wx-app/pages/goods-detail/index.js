@@ -46,6 +46,17 @@ Page({
     /** 每张主图的加载失败标记（binderror 兜底展示占位） */
     imageErrors: [],
     name: '',
+    /** 长标题前的一句卖点（与标签同源，服务端下发） */
+    sellingPoint: '',
+    /** 评价入口：{ count, goodRate, avgText } */
+    reviewSummary: null,
+    /** 评价半屏弹层 */
+    reviewSheet: false,
+    reviews: [],
+    reviewsLoading: false,
+    reviewsFailed: false,
+    /** 发货地 / 发货时效 / 快递公司 */
+    shippingInfo: null,
     tags: [],
     services: [],
     desc: '',
@@ -172,6 +183,9 @@ Page({
           imageIndex: 0,
           imageErrors: [],
           name: d.name,
+          sellingPoint: d.sellingPoint || '',
+          reviewSummary: d.reviewSummary || { count: 0, goodRate: 0, avgText: '暂无评价' },
+          shippingInfo: d.shippingInfo || null,
           tags: d.tags || [],
           services: d.services || [],
           desc: d.desc || '',
@@ -252,6 +266,42 @@ Page({
   onReload: function () {
     if (this.data.loading) return;
     this.loadDetail();
+  },
+
+  /* ---------------- 商品评价（半屏弹层） ---------------- */
+
+  onOpenReviews: function () {
+    this.setData({ reviewSheet: true });
+    if (this.data.reviews.length) return;
+    this.loadReviews();
+  },
+
+  onCloseReviews: function () {
+    this.setData({ reviewSheet: false });
+  },
+
+  onNoop: function () { },
+
+  loadReviews: function () {
+    const self = this;
+    if (this.data.reviewsLoading) return;
+    this.setData({ reviewsLoading: true, reviewsFailed: false });
+    api.getGoodsReviews({ goodsId: this.data.goodsId, pageNum: 1, pageSize: 20 })
+      .then(function (res) {
+        self.setData({
+          reviews: (res && res.list) || [],
+          reviewSummary: (res && res.summary) || self.data.reviewSummary,
+          reviewsLoading: false,
+        });
+      })
+      .catch(function () {
+        // 评价拉不到不影响购买主流程，弹层里给一个可重试的空态
+        self.setData({ reviewsLoading: false, reviewsFailed: true });
+      });
+  },
+
+  onReviewRetry: function () {
+    this.loadReviews();
   },
 
   /* ---------------- 媒体混播（视频 + 图片同一个 Swiper） ---------------- */
@@ -441,6 +491,25 @@ Page({
     track.track('farmer_story_click', { farmerId: this.data.farmer.farmerId }, 'goods-detail');
     track.track('store_view', { farmerId: this.data.farmer.farmerId, from: 'goods_detail' }, 'goods-detail');
     wx.navigateTo({ url: '/pages/farmer-story/index?farmerId=' + this.data.farmer.farmerId });
+  },
+
+  /** 进店：按 farmerId 列该农户全部在售商品（没故事也能进店，不把入口做成死链） */
+  onEnterFarmerShop: function () {
+    const farmer = this.data.farmer || {};
+    if (!farmer.farmerId) {
+      wx.showToast({ title: '店铺信息加载中，请稍后', icon: 'none' });
+      return;
+    }
+    track.track('store_view', { farmerId: farmer.farmerId, from: 'goods_detail' }, 'goods-detail');
+    wx.navigateTo({
+      url: '/pages/goods-list/index?farmerId=' + farmer.farmerId +
+        '&farmerName=' + encodeURIComponent(farmer.name || ''),
+    });
+  },
+
+  /** 底部「客服」：当前无在线客服，统一落到帮助中心（不假装有 IM 入口） */
+  onCustomerService: function () {
+    wx.navigateTo({ url: '/pages/help/index' });
   },
 
   onService: function () {

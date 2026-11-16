@@ -46,9 +46,12 @@ watch(
     <template v-if="detail">
       <el-descriptions :column="2" border size="small">
         <el-descriptions-item label="结算单号">{{ detail.settlementNo }}</el-descriptions-item>
-        <el-descriptions-item label="门店">{{ detail.shopName }}</el-descriptions-item>
+        <el-descriptions-item label="店铺">{{ detail.shopName }}</el-descriptions-item>
         <el-descriptions-item label="来源订单">{{ detail.orderNo }}</el-descriptions-item>
         <el-descriptions-item label="类型">{{ detail.sourceTypeText }}</el-descriptions-item>
+        <el-descriptions-item label="商品销售额（不含运费）">¥{{ fen2yuan(detail.gmvFen) }}</el-descriptions-item>
+        <el-descriptions-item label="运费">¥{{ fen2yuan(detail.freightFen) }}</el-descriptions-item>
+        <el-descriptions-item label="扣费">-¥{{ fen2yuan(detail.feeFen) }}</el-descriptions-item>
         <el-descriptions-item label="应付/回冲">¥{{ fen2yuan(detail.actualFen) }}</el-descriptions-item>
         <el-descriptions-item label="抵扣欠款">¥{{ fen2yuan(detail.deductDebtFen) }}</el-descriptions-item>
         <el-descriptions-item label="确认时间">{{ detail.confirmTime || '—' }}</el-descriptions-item>

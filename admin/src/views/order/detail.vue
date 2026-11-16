@@ -155,8 +155,8 @@ onMounted(load)
               {{ detail?.fulfillTypeName || (detail?.fulfillType === 2 ? '快递配送' : detail?.fulfillType === 1 ? '到店自提（历史订单）' : '—') }}
             </el-tag>
           </el-descriptions-item>
-          <el-descriptions-item label="销售门店">{{ detail?.shopName || '—' }}</el-descriptions-item>
-          <el-descriptions-item v-if="detail?.fulfillType === 1" label="门店地址">{{ detail?.shopAddress || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="销售店铺">{{ detail?.shopName || '—' }}</el-descriptions-item>
+          <el-descriptions-item v-if="detail?.fulfillType === 1" label="店铺地址">{{ detail?.shopAddress || '—' }}</el-descriptions-item>
           <el-descriptions-item v-else label="收货地址">
             <span>{{ contact.receiverAddress || detail?.address }}</span>
           </el-descriptions-item>

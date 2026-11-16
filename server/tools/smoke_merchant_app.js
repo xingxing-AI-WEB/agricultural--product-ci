@@ -1,3 +1,4 @@
+process.env.XZ_MFA_DEMO_CODE = '123456';
 /** 小程序商家版闭环：工作台、订单详情、退款审核、结算摘要、店铺设置。 */
 
 const assert = require('assert');

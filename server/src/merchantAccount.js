@@ -1,13 +1,13 @@
 /**
- * 商家后台账号开通（商家 = 门店 = 助残农户）
+ * 商家后台账号开通（商家 = 店铺 = 助残农户）
  *
- * 平台口径只有一种商家：一位助残农户、它的直供门店、以及挂在它们名下的商品，
+ * 平台口径只有一种商家：一位助残农户、它的直供店铺、以及挂在它们名下的商品，
  * 是同一个人的三面。所以「开通商家账号」必须只有一个入口、产出一个账号 ——
- * 早期门店审核建一个工号、农户认证再建一个工号，同一家店就会出现两套归属，
+ * 早期店铺审核建一个工号、农户认证再建一个工号，同一家店就会出现两套归属，
  * 结算与助残溯源到底给谁全都对不上。
  *
  * 归属仍然只有两列（不引入第三套模型，见 merchantScope.js）：
- *   shopId   → 门店侧数据域（商品/订单/发货）
+ *   shopId   → 店铺侧数据域（商品/订单/发货）
  *   farmerId → 农户侧数据域（爱心值/捐赠/勋章）
  * 能同时解析出来就同时写，一条链路的两个面都通。
  *
@@ -47,7 +47,7 @@ function farmerById(d, farmerId) {
 
 /**
  * 解析主体两侧的归属。
- * 门店没显式关联农户时，按「本店商品挂得最多的那位农户」兜底（口径同 merchantScope.farmerOf），
+ * 店铺没显式关联农户时，按「本店商品挂得最多的那位农户」兜底（口径同 merchantScope.farmerOf），
  * 这正是「上商品的就是商家」—— 商品是商家身份最硬的证据。
  */
 function resolveSubject(d, opts) {
@@ -92,7 +92,7 @@ function pickAccount(d, subject) {
  * 开通（或修好）商家后台账号。
  *
  * 幂等：已有账号只补归属与 AU 角色，绝不新建第二个工号；
- * 重复审核、审核后再编辑门店都不会开出多余账号。
+ * 重复审核、审核后再编辑店铺都不会开出多余账号。
  *
  * @param {object} d 请求级数据快照
  * @param {object} opts { shopId?, farmerId? } 至少一个
@@ -104,7 +104,7 @@ function openForSubject(d, opts, admin) {
   const bizError = require('./http').bizError;
   const subject = resolveSubject(d, opts || {});
   if (!subject.shop && !subject.farmer) {
-    throw bizError(40020, '门店与农户都不存在，无法开通商家账号');
+    throw bizError(40020, '店铺与农户都不存在，无法开通商家账号');
   }
   const name = (subject.shop && subject.shop.name) || (subject.farmer && subject.farmer.name) || '未命名商家';
   const shopId = subject.shop ? Number(subject.shop.shopId) : 0;
@@ -143,7 +143,7 @@ function openForSubject(d, opts, admin) {
      * 覆盖一次就等于把原来那家店（或那位农户）的后台权限整片摘走。
      */
     if (shopId && curShop && curShop !== shopId) {
-      throw bizError(40031, '该主体已有工号「' + account.account + '」，但它归属的是门店 ' + curShop
+      throw bizError(40031, '该主体已有工号「' + account.account + '」，但它归属的是店铺 ' + curShop
         + '；请先在账号管理里解绑，再开通');
     }
     if (farmerId && curFarmer && curFarmer !== farmerId) {
@@ -159,7 +159,7 @@ function openForSubject(d, opts, admin) {
     account.passwordUpdatedAt = account.passwordUpdatedAt || '';
   }
 
-  // 门店侧反向记归属人。ownerAdminId 与 ownerUserId 语义不同：
+  // 店铺侧反向记归属人。ownerAdminId 与 ownerUserId 语义不同：
   // 后者是 C 端买家 id，复用会让 C 端误以为店主是某个用户。
   if (subject.shop) subject.shop.ownerAdminId = account.adminId;
 
@@ -241,7 +241,7 @@ function reissue(d, adminId, admin) {
   if (!account) throw bizError(40014, '账号不存在');
   if (!isUnactivated(account)) throw bizError(40034, '该账号已设过密码，无需激活；要改密码请用重置密码');
   if (!Number(account.shopId || 0) && !Number(account.farmerId || 0)) {
-    throw bizError(40033, '账号还没归属到门店或农户，请先绑定主体');
+    throw bizError(40033, '账号还没归属到店铺或农户，请先绑定主体');
   }
   account.activateCode = genActivateCode();
   account.activateExpireAt = Date.now() + ACTIVATE_TTL_MS;

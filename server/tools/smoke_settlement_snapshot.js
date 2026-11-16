@@ -1,3 +1,4 @@
+process.env.XZ_MFA_DEMO_CODE = '123456';
 /**
  * 下单结算快照自测（T3）
  *
@@ -156,6 +157,17 @@ const L1 = {
 
     console.log('② 配置生效后：新订单快照已配置且金额正确');
     await call('POST', '/api/admin/settlement-config/save', L1, superToken);
+    const recalculated = await call('POST', '/api/admin/settlement-snapshot/recalc', {
+      orderNo: order1.orderNo,
+      reason: '配置生效后补齐历史挂起快照',
+    }, superToken);
+    assert.strictEqual(recalculated.status, 1, '配置生效后挂起快照应可重算');
+    const recalcAgain = await api('POST', '/api/admin/settlement-snapshot/recalc', {
+      orderNo: order1.orderNo,
+      reason: '重复重算应被状态守卫拦截',
+    }, superToken);
+    assert.strictEqual(recalcAgain.code, 40911, '已完成快照不得再次重算');
+    ok('运营端单笔快照重算成功，重复重算被状态守卫拦截');
     const order2 = await call('POST', '/api/mp/order/create', {
       fulfillType: 2, shopId: shop.shopId,
       items: [{ goodsId: goods.goodsId, skuId: sku.skuId, qty: 2 }],

@@ -7,6 +7,7 @@
 
 const api = require('../../../api/mp');
 const track = require('../../../utils/track');
+const goodsValidation = require('../../../utils/goodsValidation');
 
 const MAX_IMAGES = 6;
 const MAX_VIDEO_BYTES = 256 * 1024 * 1024;
@@ -68,8 +69,13 @@ Page({
     processedFoodBlocked: false,
     licenseTypeIndex: 0,
     name: '',
-    price: '',
-    stock: '',
+    nameBannedHits: [],
+    nameWarnHits: [],
+    bannedWordList: [],
+    warnWordList: [],
+    bannedWordsLoaded: false,
+    // 逐 SKU 独立定价：规格名只读展示，价格/库存逐行编辑
+    skus: [{ skuId: 0, spec: '默认', price: '', stock: '' }],
     description: '',
     // 商品图片：顺序 = 买家详情页顺序；第一张同时作为列表/分享封面
     images: [],
@@ -156,6 +162,9 @@ Page({
         const patch = self.buildGoodsTypes(self.data.currentGoodsType);
         patch.farmerId = Number(shop.farmerId || 0);
         patch.licenseTypes = options.licenseTypes || LICENSE_TYPES;
+        patch.bannedWordList = options.bannedWords || [];
+        patch.warnWordList = options.warnWords || [];
+        patch.bannedWordsLoaded = true;
         self.setData(patch, function () {
           self.refreshQualification();
         });
@@ -180,14 +189,24 @@ Page({
         const media = g.media || [];
         const video = media.filter(function (m) { return m.type === 'video'; })[0] || null;
         const videoStatus = video ? String(video.status || '') : (g.videoUrl ? 'ready' : '');
+        const skuRows = (g.skus && g.skus.length
+          ? g.skus
+          : [{ skuId: 0, spec: '默认', priceFen: g.priceFen || 0, stock: g.stock || 0 }]
+        ).map(function (s) {
+          return {
+            skuId: Number(s.skuId || 0),
+            spec: String(s.spec || '默认'),
+            price: (Number(s.priceFen || 0) / 100).toFixed(2),
+            stock: String(Number(s.stock || 0)),
+          };
+        });
         const patch = Object.assign(self.buildGoodsTypes(goodsType), {
           loading: false,
           categories: categories,
           name: g.name || '',
           categoryIndex: catIndex,
           licenseTypeIndex: licIndex,
-          price: (Number(g.priceFen || 0) / 100).toFixed(2),
-          stock: String(g.stock || 0),
+          skus: skuRows,
           description: g.description || '',
           status: Number(g.status || 0),
           statusText: g.statusText || '',
@@ -225,9 +244,28 @@ Page({
       });
   },
 
-  onName: function (e) { this.setData({ name: e.detail.value }); },
-  onPrice: function (e) { this.setData({ price: e.detail.value }); },
-  onStock: function (e) { this.setData({ stock: e.detail.value }); },
+  onName: function (e) {
+    const name = e.detail.value;
+    this.setData({
+      name: name,
+      nameBannedHits: goodsValidation.findBannedWords(name, this.data.bannedWordList, !this.data.bannedWordsLoaded),
+      nameWarnHits: goodsValidation.findBannedWords(name, this.data.warnWordList, false),
+    });
+  },
+  onSkuPrice: function (e) {
+    const index = Number(e.currentTarget.dataset.index);
+    const skus = this.data.skus.slice();
+    if (!skus[index]) return;
+    skus[index] = Object.assign({}, skus[index], { price: e.detail.value });
+    this.setData({ skus: skus });
+  },
+  onSkuStock: function (e) {
+    const index = Number(e.currentTarget.dataset.index);
+    const skus = this.data.skus.slice();
+    if (!skus[index]) return;
+    skus[index] = Object.assign({}, skus[index], { stock: e.detail.value });
+    this.setData({ skus: skus });
+  },
   onDesc: function (e) { this.setData({ description: e.detail.value }); },
   onIssuer: function (e) { this.setData({ licenseIssuer: e.detail.value }); },
   onLicenseType: function (e) {
@@ -589,7 +627,8 @@ Page({
   onSave: function () {
     const d = this.data;
     if (d.saving) return;
-    if (!d.name.trim()) return wx.showToast({ title: '请填写商品名称', icon: 'none' });
+    const nameError = goodsValidation.checkName(d.name, d.bannedWordList, !d.bannedWordsLoaded);
+    if (nameError) return wx.showToast({ title: nameError, icon: 'none' });
     if (!d.images.length) return wx.showToast({ title: '请至少上传一张商品图片', icon: 'none' });
     if (d.processedFoodBlocked) {
       return wx.showToast({ title: '加工食品暂未开放，请先改选其他商品性质', icon: 'none' });
@@ -598,8 +637,32 @@ Page({
     if (d.videoStatus === 'failed') {
       return wx.showToast({ title: '视频转码失败，请删除后重新上传', icon: 'none' });
     }
-    const priceFen = Math.round(Number(d.price || 0) * 100);
-    if (!(priceFen > 0)) return wx.showToast({ title: '请填写商品价格', icon: 'none' });
+    // BUG-006：逐 SKU 独立定价，每一行单独校验；不再用商品级价格覆盖全部规格
+    const skuRows = [];
+    for (let i = 0; i < d.skus.length; i++) {
+      const row = d.skus[i];
+      const parsedPrice = goodsValidation.parsePriceInput(row.price);
+      if (!parsedPrice.ok) {
+        return wx.showToast({ title: '「' + row.spec + '」' + parsedPrice.message, icon: 'none' });
+      }
+      const parsedStock = goodsValidation.parseStockInput(row.stock);
+      if (!parsedStock.ok) {
+        return wx.showToast({ title: '「' + row.spec + '」' + parsedStock.message, icon: 'none' });
+      }
+      skuRows.push({
+        skuId: Number(row.skuId || 0),
+        spec: row.spec,
+        priceFen: parsedPrice.fen,
+        stock: parsedStock.value,
+      });
+    }
+    if (!skuRows.length) return wx.showToast({ title: '请至少填写一个规格的价格与库存', icon: 'none' });
+    const priceFen = Math.min.apply(null, skuRows.map(function (s) { return s.priceFen; }));
+    const totalStock = skuRows.reduce(function (sum, s) { return sum + s.stock; }, 0);
+    const descHits = goodsValidation.findBannedWords(d.description, d.bannedWordList, !d.bannedWordsLoaded);
+    if (descHits.length) {
+      return wx.showToast({ title: '商品简介包含违禁词：' + descHits.join('、'), icon: 'none' });
+    }
     const goodsType = Number(d.goodsTypes[d.goodsTypeIndex].key);
     if (goodsType === 2 && !d.qualificationReusable && !d.licenseUrl) {
       return wx.showToast({ title: '该农户没有可复用资质，请上传食品加工资质', icon: 'none' });
@@ -612,8 +675,10 @@ Page({
       id: d.id,
       name: d.name.trim(),
       categoryKey: d.categories[d.categoryIndex].key,
+      // 商品级价格/库存是列表与兜底字段：取最低 SKU 价、库存合计
       priceFen: priceFen,
-      stock: Math.max(0, Math.round(Number(d.stock || 0))),
+      stock: totalStock,
+      skus: skuRows,
       goodsType: goodsType,
       licenseType: goodsType === 2 ? d.licenseTypes[d.licenseTypeIndex].key : '',
       licenseUrl: goodsType === 2 ? d.licenseUrl : '',
@@ -629,22 +694,46 @@ Page({
       // 已保存商品上删除视频：单靠空 videoUrl 不够（转码中的行会被保留），显式标记
       videoRemoved: !!d.videoRemoved,
       description: d.description.trim(),
-      specs: d.specs && d.specs.length ? d.specs : ['默认'],
+      specs: skuRows.map(function (s) { return s.spec; }),
     };
     const self = this;
-    this.setData({ saving: true });
-    api
-      .saveMerchantGoods(payload)
-      .then(function () {
-        self.stopVideoPolling();
-        wx.showToast({ title: d.id ? '已保存' : '已新增，默认下架', icon: 'none' });
-        setTimeout(function () {
-          wx.navigateBack({ delta: 1 });
-        }, 700);
-      })
-      .catch(function () {})
-      .then(function () {
-        self.setData({ saving: false });
+    const submit = function () {
+      self.setData({ saving: true });
+      api
+        .saveMerchantGoods(payload)
+        .then(function () {
+          self.stopVideoPolling();
+          wx.showToast({ title: d.id ? '已保存' : '已新增，默认下架', icon: 'none' });
+          setTimeout(function () {
+            wx.navigateBack({ delta: 1 });
+          }, 700);
+        })
+        .catch(function () {})
+        .then(function () {
+          self.setData({ saving: false });
+        });
+    };
+
+    /*
+     * warn 级别违禁词：只提示，不阻断。名称/简介/规格名一起过一遍，
+     * 用户确认后继续保存，取消则留在表单里修改。
+     */
+    const warnText = [d.name, d.description].concat(skuRows.map(function (s) { return s.spec; })).join('\n').toLowerCase();
+    const warnHits = (d.warnWordList || []).filter(function (word) {
+      return warnText.indexOf(String(word).toLowerCase()) > -1;
+    });
+    if (warnHits.length) {
+      wx.showModal({
+        title: '违禁词提示',
+        content: '商品文案包含提示词：' + warnHits.join('、') + '。平台仅作提醒，确认仍要保存吗？',
+        confirmText: '确认保存',
+        cancelText: '返回修改',
+        success: function (res) {
+          if (res.confirm) submit();
+        },
       });
+      return;
+    }
+    submit();
   },
 });

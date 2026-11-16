@@ -155,7 +155,7 @@ async function createMiniProgramPayment(order, input) {
   let appid;
   if (mode === 'partner') {
     const subMchid = String(shop.wechatSubMchid || '');
-    if (!subMchid) throw new Error('门店未配置微信支付二级商户号');
+    if (!subMchid) throw new Error('店铺未配置微信支付二级商户号');
     path = '/v3/pay/partner/transactions/jsapi';
     appid = c.spAppid;
     body = Object.assign(common, {
@@ -200,7 +200,7 @@ async function createRefund(order, refund, input) {
   };
   if (mode === 'partner') {
     const subMchid = String(shop.wechatSubMchid || '');
-    if (!subMchid) throw new Error('门店未配置微信支付二级商户号');
+    if (!subMchid) throw new Error('店铺未配置微信支付二级商户号');
     body.sub_mchid = subMchid;
   }
   return request('/v3/refund/domestic/refunds', body, c);
@@ -208,7 +208,7 @@ async function createRefund(order, refund, input) {
 
 function partnerQuery(c, shop) {
   const subMchid = String(shop && shop.wechatSubMchid || '').trim();
-  if (!subMchid) throw new Error('门店未配置微信支付二级商户号');
+  if (!subMchid) throw new Error('店铺未配置微信支付二级商户号');
   return 'sp_mchid=' + encodeURIComponent(c.spMchid) +
     '&sub_mchid=' + encodeURIComponent(subMchid);
 }
@@ -239,7 +239,7 @@ async function closePayment(transaction, input) {
     const path = '/v3/pay/partner/transactions/out-trade-no/' +
       encodeURIComponent(outTradeNo) + '/close';
     const subMchid = String(shop.wechatSubMchid || '');
-    if (!subMchid) throw new Error('门店未配置微信支付二级商户号');
+    if (!subMchid) throw new Error('店铺未配置微信支付二级商户号');
     return request(path, { sp_mchid: c.spMchid, sub_mchid: subMchid }, c);
   }
   return request('/v3/pay/transactions/out-trade-no/' +

@@ -213,7 +213,7 @@ export interface MaterialLogRow {
   location: string
   createTime: string
 }
-/** v0.4 D7 门店（与后端 server/src/seed.js SHOPS 字段一致） */
+/** v0.4 D7 店铺（与后端 server/src/seed.js SHOPS 字段一致） */
 export interface ShopRow {
   shopId: number
   name: string
@@ -462,6 +462,16 @@ export interface LoveExchangeRow {
   auditAdminName: string
   auditTime: string
 }
+export interface BannedWordRow {
+  id: number
+  word: string
+  category: string
+  level: 'block' | 'warn'
+  enabled: number
+  createTime: string
+  updateTime: string
+}
+
 export interface MockDb {
   version: number
   goods: GoodsRow[]
@@ -476,7 +486,7 @@ export interface MockDb {
   messages: MessageRow[]
   operationLogs: OperationLogRow[]
   materialLogs: MaterialLogRow[]
-  /* v0.4 D7 门店 + 代理 */
+  /* v0.4 D7 店铺 + 代理 */
   shops: ShopRow[]
   agents: AgentRow[]
   /* v0.4 D6 资金台账 */
@@ -499,6 +509,7 @@ export interface MockDb {
   donations: DonationRow[]
   durationOrders: DurationRow[]
   certificates: CertRow[]
+  bannedWords: BannedWordRow[]
   seq: Record<string, number>
 }
 /* ------------------------------ 工具 ------------------------------ */
@@ -688,7 +699,7 @@ export function createSeed(): MockDb {
     const g = goods[Math.floor(rnd() * goods.length)]
     const qty = 1 + Math.floor(rnd() * 3)
     const goodsAmountFen = g.priceFen * qty
-    // 批次 4 履约：全国快递，运费 = 店铺固定快递费（与门店 deliveryFeeFen=300 一致，满额包邮门槛由结算页按单判断）
+    // 批次 4 履约：全国快递，运费 = 店铺固定快递费（与店铺 deliveryFeeFen=300 一致，满额包邮门槛由结算页按单判断）
     const fulfillType = 2
     const freightFen = 300
     const farmerIncomeFen = Math.round(goodsAmountFen * 0.68)
@@ -1035,7 +1046,7 @@ export function createSeed(): MockDb {
       ip: '10.10.2.11', location: '内网', createTime: iso(-2 * DAY + 3620000),
     },
   ]
-  /* ---------------- v0.4 D7 门店 + 代理 ---------------- */
+  /* ---------------- v0.4 D7 店铺 + 代理 ---------------- */
   // 与后端 server/src/seed.js SHOPS 字段一致；14 家覆盖全部演示场景：
   //   1-8 农场直供点（与 farmer 同 ID） / 9 社区水果店 / 10 直供服务点
   //   11-12 便利店与水果店（1km/2km 档位演示）/ 13 待审核 / 14 缺坐标
@@ -1288,6 +1299,21 @@ export function createSeed(): MockDb {
       { id: 2, certNo: 'CERT-2026-0004', userId: 1003, holderName: '爱心用户 5678', type: 1, refNo: 'DN20261027665544', title: '爱心捐赠 20.00 元 · 捐赠证书', issueTime: '2026-10-27 18:05:00', status: 1, revokeNote: '', revokeAdminName: '', createTime: '2026-10-27 18:05:00', amountText: '20.00', partnerSeq: 1047, targetName: '李大哥家庭农场' },
       { id: 3, certNo: 'CERT-2026-0005', userId: 1004, holderName: '爱心用户 9012', type: 1, refNo: 'DN20261028103322', title: '爱心捐赠 1.00 元 · 捐赠证书', issueTime: '2026-10-28 10:33:22', status: 1, revokeNote: '', revokeAdminName: '', createTime: '2026-10-28 10:33:22', amountText: '1.00', partnerSeq: 1048, targetName: '王阿姨蔬菜基地' },
     ],
+    bannedWords: [
+      '最好', '最佳', '最优', '最强', '最高级', '最低价', '第一', '顶级',
+      '国家级', '世界级', '绝无仅有', '独一无二', '史无前例', '万能', '百分百', '100%有效',
+      '治疗', '治愈', '根治', '包治百病', '药效', '抗癌', '降血压', '降血糖',
+      '增强免疫', '预防疾病', '疗效',
+      '微信号', '加微信', '加V', 'QQ号', '联系方式', '扫码加', '私聊',
+    ].map((word, index) => ({
+      id: index + 1,
+      word,
+      category: index < 16 ? '极限词' : index < 27 ? '医疗功效' : '站外导流',
+      level: 'block' as const,
+      enabled: 1,
+      createTime: iso(-20 * DAY),
+      updateTime: iso(-20 * DAY),
+    })),
     seq: { goods: 100, banner: 100, content: 100, role: 100, admin: 100, settlement: 100, debt: 100, shop: 100, agent: 100, platformLedger: 100, commission: 100, settleConfig: 100, loveTx: 40, cert: 3, certNo: 5 },
   }
 }
@@ -1441,4 +1467,4 @@ export interface StoryVideoRow {
   updateTime: string
 }
 
-export const CURRENT_DB_VERSION = 16
+export const CURRENT_DB_VERSION = 17

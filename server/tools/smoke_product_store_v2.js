@@ -1,3 +1,4 @@
+process.env.XZ_MFA_DEMO_CODE = '123456';
 /** 商品分类/资质、店铺履约点、全局搜索、视频多商品关联专项。 */
 
 const assert = require('assert');

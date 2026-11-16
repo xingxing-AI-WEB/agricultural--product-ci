@@ -1,23 +1,24 @@
 /**
- * v0.4 D7 · 运营端门店管理（商家管理）
+ * v0.4 D7 · 运营端店铺管理（商家管理）
  *
  * 接口清单（与 docx/修改设计文档.md §8.3 一一对应）：
- *   GET  /api/admin/shop/list         门店列表（status / city / keyword / noCoord / shopType 筛选）
- *   GET  /api/admin/shop/detail       门店详情（含商品数 / 履约单量）
+ *   GET  /api/admin/shop/list         店铺列表（status / city / keyword / noCoord / shopType 筛选）
+ *   GET  /api/admin/shop/detail       店铺详情（含商品数 / 履约单量）
  *   POST /api/admin/shop/save         新建 / 编辑（含费率合计校验）
  *   POST /api/admin/shop/audit        入驻审核（通过 / 驳回，驳回必填原因）
- *   POST /api/admin/shop/status       启停门店（1 营业中 ↔ 3 已停业）
- *   POST /api/admin/shop/refresh-geo   批量刷新坐标缺失门店的 geo_hash
+ *   POST /api/admin/shop/status       启停店铺（1 营业中 ↔ 3 已停业）
+ *   POST /api/admin/shop/refresh-geo   批量刷新坐标缺失店铺的 geo_hash
  *
  * 设计原则：
- *   1. 不删除门店：停业用 status=3，保留历史订单与佣金快照可追溯
+ *   1. 不删除店铺：停业用 status=3，保留历史订单与佣金快照可追溯
  *   2. 平台费率校验：platform_rate ≤ 10%（1000bp），超限 42301
  *      （推广员佣金属于供应商分账成本，不计入平台封顶，只在报错文案里提示）
- *   3. 坐标缺失的门店不参与 LBS 排序（与 mp.shop.js visible() 口径一致）
+ *   3. 坐标缺失的店铺不参与 LBS 排序（与 mp.shop.js visible() 口径一致）
  *   4. 审核与启停分离：status=0 必须走 audit；status=1/3 走 status 切换
  */
 
 const adminRules = require('../../adminRules');
+const addressText = require('../../addressText');
 const rules = require('../../rules');
 const util = require('../../util');
 const geo = require('../../geo');
@@ -32,7 +33,7 @@ const { num, str } = require('./_shared');
 const BIZ = config.BIZ;
 const E = BIZ.enums;
 
-/** 门店类型文案（与 mp.shop.js SHOP_TYPE_LABEL 同源） */
+/** 店铺类型文案（与 mp.shop.js SHOP_TYPE_LABEL 同源） */
 const SHOP_TYPE_LABEL = {
   1: '社区水果店',
   2: '便利店',
@@ -40,7 +41,7 @@ const SHOP_TYPE_LABEL = {
   4: '社区自提点',
 };
 
-/** 门店状态文案（与 admin/src/config/constants.ts SHOP_STATUS 同源） */
+/** 店铺状态文案（与 admin/src/config/constants.ts SHOP_STATUS 同源） */
 const SHOP_STATUS_TEXT = {
   0: '待审核',
   1: '营业中',
@@ -51,25 +52,25 @@ const SHOP_STATUS_TEXT = {
 /** 平台费率封顶：≤ 10%（design §8.3） */
 const MAX_TOTAL_RATE_BP = 1000;
 
-/** 门店是否有可信坐标（与 mp.shop.js hasGeo 口径一致） */
+/** 店铺是否有可信坐标（与 mp.shop.js hasGeo 口径一致） */
 function hasGeo(shop) {
   return shop && Number(shop.lng) !== 0 && Number(shop.lat) !== 0;
 }
 
 /**
- * 平台费率（bp）：代理概念已下线，只算门店平台费率
+ * 平台费率（bp）：代理概念已下线，只算店铺平台费率
  *
  * T7 起分销佣金率不再取 dist.commissionRate 硬编码，改读结算配置层的
  * 推广员科目比例（L1 全局口径）；未配置时不占额度（0），
- * 让「配置还没填」不会反过来卡住门店保存。
+ * 让「配置还没填」不会反过来卡住店铺保存。
  */
 /**
  * 平台费率（bp）：≤ 10%
  *
  * 推广员佣金率（T7 结算配置 L1，当前 26%）刻意**不计入**平台封顶：
  * 它按订单从供应商分账里出（供应商 68% / 平台 6% / 推广员 26%），是供应商侧成本，
- * 不是平台抽成。早前把它算进来，配置改成 26% 之后所有门店一保存就 42301
- * （平台 8% + 推广员 26% = 34%），门店编辑功能实际是死的。
+ * 不是平台抽成。早前把它算进来，配置改成 26% 之后所有店铺一保存就 42301
+ * （平台 8% + 推广员 26% = 34%），店铺编辑功能实际是死的。
  *
  * 注意：`promoterRateBpOf` 仍然保留在下面的提示文案里，运营需要知道
  * 「这单实际被谁分走了多少」，只是不拿它卡平台封顶。
@@ -86,7 +87,7 @@ function promoterBpOf(d) {
 }
 
 /**
- * 门店的商家后台账号视图（运营看「这家店开通了没有」）。
+ * 店铺的商家后台账号视图（运营看「这家店开通了没有」）。
  * unactivated=true 时商家还登不进去，需要把激活码发给对方。
  */
 function merchantViewOf(d, s) {
@@ -104,7 +105,7 @@ function merchantViewOf(d, s) {
   };
 }
 
-/** 门店列表行（运营视角，下发费率与配置；不脱敏门店名） */
+/** 店铺列表行（运营视角，下发费率与配置；不脱敏店铺名） */
 function shopListRow(d, s) {
   const orders = (d.orders || []).filter(function (o) {
     return Number(o.shopId) === Number(s.shopId);
@@ -114,7 +115,7 @@ function shopListRow(d, s) {
   }).length;
   const pending = orders.filter(function (o) { return o.status === 1; }).length;
   /**
-   * 店主农户（平台口径：门店 = 助残农户的社区直供点）
+   * 店主农户（平台口径：店铺 = 助残农户的社区直供点）
    * 0 表示还没关联 —— 商家端「爱心与荣誉」会显示空态，运营在编辑抽屉里补。
    */
   const farmer = Number(s.farmerId || 0)
@@ -124,10 +125,10 @@ function shopListRow(d, s) {
     shopId: Number(s.shopId),
     name: s.name || '',
     shopType: Number(s.shopType || 0),
-    shopTypeLabel: SHOP_TYPE_LABEL[Number(s.shopType)] || '门店',
+    shopTypeLabel: SHOP_TYPE_LABEL[Number(s.shopType)] || '店铺',
     city: s.city || '',
     district: s.district || '',
-    address: s.address || '',
+    address: addressText.cleanAddress(s.address || '', [s.province, s.city, s.district]),
     lng: Number(s.lng || 0),
     lat: Number(s.lat || 0),
     hasGeo: hasGeo(s),
@@ -141,7 +142,7 @@ function shopListRow(d, s) {
     platformRate: Number(s.platformRate || 0),
     farmerId: Number(s.farmerId || 0),
     farmerName: farmer ? farmer.name : '',
-    /** 店主 C 端 id：编辑门店是「全量提交」，这里不回传，保存就会把它清成 0 */
+    /** 店主 C 端 id：编辑店铺是「全量提交」，这里不回传，保存就会把它清成 0 */
     ownerUserId: Number(s.ownerUserId || 0),
     wechatSubMchid: s.wechatSubMchid || '',
     merchantAccount: merchantViewOf(d, s),
@@ -163,11 +164,11 @@ function sanitizeSave(ctx) {
   const q = ctx.q;
   const shopId = num(q.shopId);
   const name = str(q.name).trim();
-  if (!name) throw bizError(40002, '门店名称必填');
-  if (name.length > 64) throw bizError(40002, '门店名称过长（≤64 字）');
+  if (!name) throw bizError(40002, '店铺名称必填');
+  if (name.length > 64) throw bizError(40002, '店铺名称过长（≤64 字）');
 
   const shopType = num(q.shopType, 1);
-  if (!SHOP_TYPE_LABEL[shopType]) throw bizError(40002, '门店类型无效');
+  if (!SHOP_TYPE_LABEL[shopType]) throw bizError(40002, '店铺类型无效');
 
   const lng = num(q.lng, 0);
   const lat = num(q.lat, 0);
@@ -185,7 +186,7 @@ function sanitizeSave(ctx) {
    *
    * null = 本次不改。必须区分「没传」和「传 0」：
    *   传 0    → 运营主动解除关联
-   *   没传    → 老前端（或漏传字段）不改动，否则任何一次保存门店都会把
+   *   没传    → 老前端（或漏传字段）不改动，否则任何一次保存店铺都会把
    *             已有的 farmerId 冲成 0，商家端爱心页集体退化成空态。
    * 非 0 必须真实存在：关联到不存在的农户，商家端照样是空态，
    * 而运营会以为「我明明配了」。
@@ -210,7 +211,7 @@ function sanitizeSave(ctx) {
   if (wechatSubMchid && !/^\d{6,32}$/.test(wechatSubMchid)) {
     throw bizError(40002, '微信二级商户号应为 6–32 位数字');
   }
-  const phone = inputValidation.assertPhone(q.phone, '门店联系电话');
+  const phone = inputValidation.assertPhone(q.phone, '店铺联系电话');
   const businessHours = inputValidation.assertBusinessHours(q.businessHours, '营业时间') || '08:00-21:00';
 
   return {
@@ -243,7 +244,7 @@ function sanitizeSave(ctx) {
 
 module.exports = {
   /**
-   * 门店列表
+   * 店铺列表
    * 筛选：status / city / keyword / noCoord=1（只看缺坐标的）/ shopType
    */
   'GET /api/admin/shop/list': {
@@ -284,7 +285,7 @@ module.exports = {
       const page = rules.paginate(list, q.pageNum, num(q.pageSize, adminRules.BIZ.PAGE_SIZE));
       page.list = page.list.map(function (s) { return shopListRow(ctx.d, s); });
 
-      // 顶部 KPI：四态门店数 + 缺坐标数（运营要批量补坐标）
+      // 顶部 KPI：四态店铺数 + 缺坐标数（运营要批量补坐标）
       const all = ctx.d.shops || [];
       page.summary = {
         total: all.length,
@@ -298,7 +299,7 @@ module.exports = {
   },
 
   /**
-   * 门店详情
+   * 店铺详情
    * 含商品清单（前 20 条）+ 近期订单（前 20 条）
    */
   'GET /api/admin/shop/detail': {
@@ -310,7 +311,7 @@ module.exports = {
       const s = (ctx.d.shops || []).filter(function (x) {
         return Number(x.shopId) === shopId;
       })[0];
-      if (!s) throw bizError(40020, '门店不存在');
+      if (!s) throw bizError(40020, '店铺不存在');
 
       const base = shopListRow(ctx.d, s);
       const goods = (ctx.d.goods || []).filter(function (g) {
@@ -349,7 +350,7 @@ module.exports = {
   },
 
   /**
-   * 新建 / 编辑门店
+   * 新建 / 编辑店铺
    * 新建时 status 起始 = 0（待审核），运营专员不能直接开店绕过审核
    */
   'POST /api/admin/shop/save': {
@@ -376,7 +377,7 @@ module.exports = {
         target = (ctx.d.shops || []).filter(function (s) {
           return Number(s.shopId) === data.shopId;
         })[0];
-        if (!target) throw bizError(40020, '门店不存在');
+        if (!target) throw bizError(40020, '店铺不存在');
 
         const before = {
           name: target.name, shopType: target.shopType, status: target.status,
@@ -395,7 +396,7 @@ module.exports = {
           province: data.province,
           city: data.city,
           district: data.district,
-          address: data.address,
+          address: addressText.cleanAddress(data.address || '', [data.province, data.city, data.district]),
           lng: data.lng,
           lat: data.lat,
           deliveryEnabled: data.deliveryEnabled,
@@ -414,7 +415,7 @@ module.exports = {
           const changing = nextFarmerId !== Number(target.farmerId || 0);
           if (changing) {
             if ((ctx.d.goods || []).some(function (g) { return Number(g.shopId) === Number(target.shopId); })) {
-              throw bizError(40030, '门店已有商品，不能直接改绑农户；请先转移或清理商品归属');
+              throw bizError(40030, '店铺已有商品，不能直接改绑农户；请先转移或清理商品归属');
             }
             if (nextFarmerId) {
               const farmer = (ctx.d.farmers || []).filter(function (f) { return Number(f.farmerId) === nextFarmerId; })[0];
@@ -423,7 +424,7 @@ module.exports = {
               const other = (ctx.d.shops || []).filter(function (s) {
                 return Number(s.shopId) !== Number(target.shopId) && Number(s.farmerId) === nextFarmerId;
               })[0];
-              if (other) throw bizError(40031, '该农户已关联门店「' + other.name + '」，一家农户只能开一家店');
+              if (other) throw bizError(40031, '该农户已关联店铺「' + other.name + '」，一家农户只能开一家店');
             }
           }
           target.farmerId = nextFarmerId || null;
@@ -435,7 +436,7 @@ module.exports = {
           target.geoHash = '';
         }
         // 纯自提点（关闭配送）兜底收敛 fulfillTypes，与 seed.js 同口径
-        adminRules.writeOperationLog(ctx.d, ctx.admin, '门店管理', '编辑门店',
+        adminRules.writeOperationLog(ctx.d, ctx.admin, '店铺管理', '编辑店铺',
           String(target.shopId), target.name, before, {
             name: target.name, shopType: target.shopType, platformRate: target.platformRate,
             lng: target.lng, lat: target.lat, farmerId: Number(target.farmerId || 0),
@@ -462,12 +463,12 @@ module.exports = {
       if (!ctx.d.shops) ctx.d.shops = [];
       ctx.d.shops.push(target);
 
-      adminRules.writeOperationLog(ctx.d, ctx.admin, '门店管理', '新建门店',
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '店铺管理', '新建店铺',
         String(newId), target.name, {}, {
           name: target.name, shopType: target.shopType, city: target.city,
         });
-      adminRules.pushAdminMessage(ctx.d, 'order', '新门店待审核',
-        '门店「' + target.name + '」已提交，待审核后开业', '/shop?status=0',
+      adminRules.pushAdminMessage(ctx.d, 'order', '新店铺待审核',
+        '店铺「' + target.name + '」已提交，待审核后开业', '/shop?status=0',
         'shop-create:' + target.shopId);
       ctx.save();
       return shopListRow(ctx.d, target);
@@ -484,17 +485,17 @@ module.exports = {
     handle: function (ctx) {
       const shopId = num(ctx.q.shopId);
       const s = (ctx.d.shops || []).filter(function (x) { return Number(x.shopId) === shopId; })[0];
-      if (!s) throw bizError(40020, '门店不存在');
-      if (Number(s.status) !== E.shopStatus.REJECTED) throw bizError(40921, '只有已驳回门店可以重新提交');
+      if (!s) throw bizError(40020, '店铺不存在');
+      if (Number(s.status) !== E.shopStatus.REJECTED) throw bizError(40921, '只有已驳回店铺可以重新提交');
       const before = { status: s.status };
       const resubmitKey = 'shop-resubmit:' + s.shopId + ':' + String(s.auditTime || s.auditReason || Date.now());
       s.status = E.shopStatus.PENDING;
       s.auditReason = '';
       s.auditTime = '';
-      adminRules.writeOperationLog(ctx.d, ctx.admin, '门店管理', '重新提交审核',
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '店铺管理', '重新提交审核',
         String(s.shopId), s.name, before, { status: s.status });
-      adminRules.pushAdminMessage(ctx.d, 'order', '门店重新提交审核',
-        '门店「' + s.name + '」已重新提交，请审核', '/shop?status=0', resubmitKey);
+      adminRules.pushAdminMessage(ctx.d, 'order', '店铺重新提交审核',
+        '店铺「' + s.name + '」已重新提交，请审核', '/shop?status=0', resubmitKey);
       ctx.save();
       return shopListRow(ctx.d, s);
     },
@@ -518,9 +519,9 @@ module.exports = {
       const s = (ctx.d.shops || []).filter(function (x) {
         return Number(x.shopId) === shopId;
       })[0];
-      if (!s) throw bizError(40020, '门店不存在');
+      if (!s) throw bizError(40020, '店铺不存在');
       if (Number(s.status) !== E.shopStatus.PENDING) {
-        throw bizError(40920, '该门店已审核，请刷新后重试');
+        throw bizError(40920, '该店铺已审核，请刷新后重试');
       }
 
       const before = { status: s.status };
@@ -529,19 +530,19 @@ module.exports = {
       s.auditReason = result === 2 ? reason : '';
 
       /**
-       * 审核通过即开通商家后台账号（商家 = 门店 = 助残农户，见 merchantAccount.js）。
-       * 此前门店审核只管主体，后台账号要靠运营在「系统管理」手建 + 线下发 123456，
-       * 而建号接口又没有归属入参 —— 门店与账号从来没在流程上接上。
+       * 审核通过即开通商家后台账号（商家 = 店铺 = 助残农户，见 merchantAccount.js）。
+       * 此前店铺审核只管主体，后台账号要靠运营在「系统管理」手建 + 线下发 123456，
+       * 而建号接口又没有归属入参 —— 店铺与账号从来没在流程上接上。
        * 幂等：同一家店重复审核不会开出第二个工号。
        */
       const opened = result === 1 ? merchantAccount.openForSubject(ctx.d, { shopId: shopId }, ctx.admin) : null;
 
-      adminRules.writeOperationLog(ctx.d, ctx.admin, '门店管理',
-        result === 1 ? '门店审核通过' : '门店审核驳回',
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '店铺管理',
+        result === 1 ? '店铺审核通过' : '店铺审核驳回',
         String(s.shopId), s.name, before, { status: s.status, reason: reason });
       adminRules.pushAdminMessage(ctx.d, 'order',
-        result === 1 ? '门店已审核通过' : '门店审核未通过',
-        '门店「' + s.name + '」' + (result === 1
+        result === 1 ? '店铺已审核通过' : '店铺审核未通过',
+        '店铺「' + s.name + '」' + (result === 1
           ? '已通过审核，可以营业。商家工号 ' + opened.account + '，激活码 ' + opened.activateCode
             + '（' + util.formatTime(opened.activateExpireAt, 'YYYY-MM-DD HH:mm') + ' 前有效，请转交商家）'
           : '未通过审核：' + reason),
@@ -549,7 +550,7 @@ module.exports = {
         'shop-audit-admin:' + s.shopId + ':' + s.status);
       merchantNotify.pushToShop(
         ctx.d, s.shopId, 'cert',
-        result === 1 ? '门店审核已通过' : '门店审核未通过',
+        result === 1 ? '店铺审核已通过' : '店铺审核未通过',
         result === 1
           ? '「' + s.name + '」已通过审核，可以营业。请使用商家后台账号登录。'
           : '「' + s.name + '」审核未通过：' + reason + '。请修改后重新提交。',
@@ -567,7 +568,7 @@ module.exports = {
   },
 
   /**
-   * 启停门店
+   * 启停店铺
    * status=1 → 3 停业；status=3 → 1 复业；status=0/2 不在此接口处理（走 audit）
    */
   'POST /api/admin/shop/status': {
@@ -583,27 +584,27 @@ module.exports = {
       const s = (ctx.d.shops || []).filter(function (x) {
         return Number(x.shopId) === shopId;
       })[0];
-      if (!s) throw bizError(40020, '门店不存在');
+      if (!s) throw bizError(40020, '店铺不存在');
       if (Number(s.status) === E.shopStatus.PENDING || Number(s.status) === E.shopStatus.REJECTED) {
-        throw bizError(40921, '待审核 / 已驳回门店不能直接启停，请先走审核流程');
+        throw bizError(40921, '待审核 / 已驳回店铺不能直接启停，请先走审核流程');
       }
       if (Number(s.status) === target) {
-        throw bizError(40922, '门店当前已是该状态');
+        throw bizError(40922, '店铺当前已是该状态');
       }
 
       const before = { status: s.status };
       s.status = target;
-      adminRules.writeOperationLog(ctx.d, ctx.admin, '门店管理',
-        target === E.shopStatus.OPEN ? '门店复业' : '门店停业',
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '店铺管理',
+        target === E.shopStatus.OPEN ? '店铺复业' : '店铺停业',
         String(s.shopId), s.name, before, { status: s.status });
       if (target === E.shopStatus.SUSPENDED) {
-        adminRules.pushAdminMessage(ctx.d, 'order', '门店已停业',
-          '门店「' + s.name + '」已停业，C 端不再展示，已成立的订单按原履约流程完成',
+        adminRules.pushAdminMessage(ctx.d, 'order', '店铺已停业',
+          '店铺「' + s.name + '」已停业，C 端不再展示，已成立的订单按原履约流程完成',
           '/shop', 'shop-status-admin:' + s.shopId + ':' + target);
       }
       merchantNotify.pushToShop(
         ctx.d, s.shopId, 'order',
-        target === E.shopStatus.OPEN ? '门店已复业' : '门店已停业',
+        target === E.shopStatus.OPEN ? '店铺已复业' : '店铺已停业',
         target === E.shopStatus.OPEN
           ? '「' + s.name + '」已恢复营业，C 端可正常展示。'
           : '「' + s.name + '」已被平台停业，C 端不再展示；已成立订单按原履约流程完成。',
@@ -615,8 +616,8 @@ module.exports = {
   },
 
   /**
-   * 批量刷新坐标缺失门店的 geo_hash
-   * 仅对 lng/lat 已补但 geoHash 为空的门店生效；返回刷新条数
+   * 批量刷新坐标缺失店铺的 geo_hash
+   * 仅对 lng/lat 已补但 geoHash 为空的店铺生效；返回刷新条数
    */
   'POST /api/admin/shop/refresh-geo': {
     auth: 'admin',
@@ -634,7 +635,7 @@ module.exports = {
         }
       });
       if (refreshed > 0) {
-        adminRules.writeOperationLog(ctx.d, ctx.admin, '门店管理', '批量刷新坐标',
+        adminRules.writeOperationLog(ctx.d, ctx.admin, '店铺管理', '批量刷新坐标',
           ids.length + ' 家', ids.join(','), {}, { refreshed: refreshed });
         ctx.save();
       }

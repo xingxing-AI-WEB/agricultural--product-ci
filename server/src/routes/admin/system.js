@@ -29,7 +29,7 @@ function permissionCodes() {
 }
 
 /**
- * 归属解析（商家 = 门店 = 助残农户）。
+ * 归属解析（商家 = 店铺 = 助残农户）。
  *
  * 一家店 / 一位农户只允许一个工号：两个工号会让「这家店归谁」变成没有答案的问题，
  * 结算分账与助残溯源全部对不上，所以占用冲突直接报错，不静默覆盖。
@@ -39,7 +39,7 @@ function resolveOwnership(d, p, selfAdminId) {
   const shopId = num(p.shopId, 0);
   const farmerId = num(p.farmerId, 0);
   if (shopId && !(d.shops || []).some(function (s) { return Number(s.shopId) === shopId; })) {
-    throw bizError(40020, '归属门店不存在');
+    throw bizError(40020, '归属店铺不存在');
   }
   if (farmerId && !(d.farmers || []).some(function (f) { return Number(f.farmerId) === farmerId; })) {
     throw bizError(40007, '归属农户不存在');
@@ -55,14 +55,14 @@ function resolveOwnership(d, p, selfAdminId) {
 /** 商家角色必须有归属：没绑主体的 AU 账号一登录就被 40304 拦住，商家端等于没接通 */
 function assertMerchantBound(a) {
   if ((a.roleCodes || []).indexOf(merchantAccount.MERCHANT_ROLE) > -1 && !a.shopId && !a.farmerId) {
-    throw bizError(40033, '商家角色必须归属到门店或农户，否则该账号登录后什么都操作不了');
+    throw bizError(40033, '商家角色必须归属到店铺或农户，否则该账号登录后什么都操作不了');
   }
 }
 
 /**
  * 有归属 = 商家：角色必须带上 AU。
  *
- * merchantScope 判定商家只看归属列，不看角色码；如果账号被绑了门店/农户却丢了 AU 角色，
+ * merchantScope 判定商家只看归属列，不看角色码；如果账号被绑了店铺/农户却丢了 AU 角色，
  * 它会被当成商家收窄数据域，却拿不到任何商家权限码 —— 登录后首页直接 403。
  * 编辑账号时运营很容易只勾「运营专员」而把 AU 去掉，这里按归属兜底，保证两者不漂移。
  */
@@ -74,7 +74,7 @@ function syncMerchantRole(a) {
   }
 }
 
-/** 门店侧反向记归属人，并摘掉旧门店上的残留（归属改绑时不能两家店都挂着） */
+/** 店铺侧反向记归属人，并摘掉旧店铺上的残留（归属改绑时不能两家店都挂着） */
 function bindShopOwner(d, a) {
   (d.shops || []).forEach(function (s) {
     if (Number(s.ownerAdminId || 0) !== Number(a.adminId)) return;
@@ -371,7 +371,7 @@ module.exports = {
 
       /*
        * 新建 · 带归属 → 走开通函数。
-       * 与门店/农户审核同一套口径（AU 角色、双向归属、一次性激活码），
+       * 与店铺/农户审核同一套口径（AU 角色、双向归属、一次性激活码），
        * 这样「运营手建」和「审核自动开」不会出现两套行为。
        */
       if (ownership.shopId || ownership.farmerId) {
@@ -405,7 +405,7 @@ module.exports = {
       }
 
       if (roleCodes.indexOf(merchantAccount.MERCHANT_ROLE) > -1) {
-        throw bizError(40033, '商家角色必须归属到门店或农户，否则该账号登录后什么都操作不了');
+        throw bizError(40033, '商家角色必须归属到店铺或农户，否则该账号登录后什么都操作不了');
       }
       // 平台账号必须显式给初始密码：原先兜底 123456，等于所有新建工号共享同一口令，
       // 知道账号名就能横着登进别人的后台。

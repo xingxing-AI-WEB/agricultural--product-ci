@@ -10,9 +10,9 @@ export interface PageResult<T> {
  *
  * kind：
  *   platform  平台运营，全量数据
- *   shop      门店商家，数据域 = 本店
+ *   shop      店铺商家，数据域 = 本店
  *   farmer    助残农户，数据域 = 本人
- *   unbound   商家角色但没绑定门店（运营漏配，功能一律不可用）
+ *   unbound   商家角色但没绑定店铺（运营漏配，功能一律不可用）
  */
 export interface MerchantBrief {
   isMerchant: boolean
@@ -28,7 +28,7 @@ export interface MerchantBrief {
 /**
  * 商家后台账号视图（审核通过 / 代建时由服务端自动开通）
  *
- * 商家 = 门店 = 助残农户，一家店只对应一个工号。
+ * 商家 = 店铺 = 助残农户，一家店只对应一个工号。
  * unactivated=true 表示商家还没用激活码设密码，此时登录被 40106 拦下。
  * activateCode 只在「审核通过 / 新建 / 重发」那一次响应里下发，列表接口不带。
  */

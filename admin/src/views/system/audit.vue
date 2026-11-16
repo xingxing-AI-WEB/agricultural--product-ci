@@ -91,7 +91,7 @@ const FIELD_LABEL: Record<string, string> = {
   name: '名称',
   account: '登录账号',
   orgName: '所属组织',
-  shopId: '门店 ID',
+  shopId: '店铺 ID',
   farmerId: '农户 ID',
   type: '类型',
   result: '结果',

@@ -21,6 +21,7 @@ const ACTION_TEXT = {
   confirm: '确认收货',
   detail: '查看详情',
   refund: '申请售后',
+  review: '评价晒单',
 };
 
 /** 状态头副文案（快递单口径；ft=1 仅作历史自提单兜底） */
@@ -203,6 +204,16 @@ Page({
     if (action === 'detail') {
       // 兜底：正常情况下 actionList 已过滤掉 detail，避免历史数据/服务端新增时出现死按钮
       wx.showToast({ title: '当前已是订单详情', icon: 'none' });
+      return;
+    }
+    if (action === 'review') {
+      if (this._reviewLock) return;
+      this._reviewLock = true;
+      this._needRefresh = true;
+      wx.navigateTo({
+        url: '/pages/order-review/index?orderNo=' + orderNo,
+        complete: function () { self._reviewLock = false; },
+      });
       return;
     }
     if (action === 'refund') {

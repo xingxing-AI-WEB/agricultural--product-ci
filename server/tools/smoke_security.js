@@ -1,3 +1,4 @@
+process.env.XZ_MFA_DEMO_CODE = '123456';
 // 账号安全自测：密码哈希 / 登录失败锁定 / TOTP 动态口令 / 明文自动升级
 //
 // 用法：node tools/smoke_security.js        （默认用 server/.env 的驱动）

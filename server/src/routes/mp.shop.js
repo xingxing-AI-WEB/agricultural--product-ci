@@ -1,12 +1,12 @@
 /**
- * M2 · 门店与 LBS（文档 v0.4 第 3 章 / 8.1）
+ * M2 · 店铺与 LBS（文档 v0.4 第 3 章 / 8.1）
  *
  * 设计要点：
  *   1. 定位可缺省：前端拿不到授权时不传 lng/lat，服务端回落配置的兜底中心点，
  *      并在响应里回传 location.fallback=true，让前端提示「未使用你的位置」。
  *   2. 距离分层由服务端算好（tier + distanceM + distanceText），前端不重复实现。
- *   3. 只展示营业中（status=1）且有坐标的门店；老农产路径门店（无坐标）不参与 LBS 排序。
- *   4. 商品列表的「附近优先」与门店列表共用 geo.sortByDistance，口径一致。
+ *   3. 只展示营业中（status=1）且有坐标的店铺；老农产路径店铺（无坐标）不参与 LBS 排序。
+ *   4. 商品列表的「附近优先」与店铺列表共用 geo.sortByDistance，口径一致。
  */
 
 const geo = require('../geo');
@@ -14,10 +14,10 @@ const rules = require('../rules');
 const { bizError } = require('../http');
 const BIZ = require('../config').BIZ;
 
-/** 门店状态：仅营业中可被 C 端看到 */
+/** 店铺状态：仅营业中可被 C 端看到 */
 const SHOP_OPEN = BIZ.enums.shopStatus.OPEN;
 
-/** 门店类型文案 */
+/** 店铺类型文案 */
 const SHOP_TYPE_LABEL = {
   1: '社区水果店',
   2: '便利店',
@@ -36,17 +36,17 @@ function locate(ctx) {
   };
 }
 
-/** 门店是否可被 C 端展示 */
+/** 店铺是否可被 C 端展示 */
 function visible(shop) {
   return shop && shop.status === SHOP_OPEN;
 }
 
-/** 门店是否有坐标（没坐标 = 老农产路径，不进 LBS） */
+/** 店铺是否有坐标（没坐标 = 老农产路径，不进 LBS） */
 function hasGeo(shop) {
   return shop && Number(shop.lng) !== 0 && Number(shop.lat) !== 0;
 }
 
-/** 门店对外视图（不泄漏 ownerUserId / 费率 / 保证金等内部字段） */
+/** 店铺对外视图（不泄漏 ownerUserId / 费率 / 保证金等内部字段） */
 function shopView(shop, loc) {
   const distance = loc ? geo.distanceM(loc.lng, loc.lat, Number(shop.lng), Number(shop.lat)) : null;
   const tier = distance === null ? 2 : geo.tierOf(distance);
@@ -54,7 +54,7 @@ function shopView(shop, loc) {
     shopId: shop.shopId,
     name: shop.name,
     shopType: shop.shopType,
-    shopTypeLabel: SHOP_TYPE_LABEL[shop.shopType] || '门店',
+    shopTypeLabel: SHOP_TYPE_LABEL[shop.shopType] || '店铺',
     logo: shop.logo || '',
     cover: shop.cover || [],
     intro: shop.intro || '',
@@ -100,7 +100,7 @@ function goodsWithDistance(goods, shopMap, loc, data, soldMap) {
     // 该商品可用的履约方式：批次 4 只剩快递，店铺不支持则视为无履约方式
     out.fulfillTypes = Number(shop.deliveryEnabled) === 1 ? ['delivery'] : [];
   } else {
-    // 老农产路径：无门店、无距离，走原来的物流履约
+    // 老农产路径：无店铺、无距离，走原来的物流履约
     out.shopName = '';
     out.distanceM = null;
     out.distanceText = '';
@@ -135,7 +135,7 @@ module.exports = {
 
   /**
    * GET /api/mp/home/nearby
-   * 首页「周边好店」：按距离分层的门店列表
+   * 首页「周边好店」：按距离分层的店铺列表
    * 查询：lng, lat, radius(可选，默认 2km), limit(可选，默认 10)
    */
   'GET /api/mp/home/nearby': {
@@ -169,7 +169,7 @@ module.exports = {
 
   /**
    * GET /api/mp/shop/list
-   * 门店列表（支持按层级/类型筛选，支持关键字）
+   * 店铺列表（支持按层级/类型筛选，支持关键字）
    * 查询：lng, lat, tier(0/1/2，可选), shopType(可选), keyword(可选), radius, limit
    */
   'GET /api/mp/shop/list': {
@@ -211,17 +211,17 @@ module.exports = {
 
   /**
    * GET /api/mp/shop/detail
-   * 门店详情 + 在售商品（同样按距离标注）
+   * 店铺详情 + 在售商品（同样按距离标注）
    * 查询：shopId, lng, lat
    */
   'GET /api/mp/shop/detail': {
     handle: function (ctx) {
       const shopId = parseInt(ctx.q.shopId, 10);
-      if (!shopId) throw bizError(40008, '缺少门店 ID');
+      if (!shopId) throw bizError(40008, '缺少店铺 ID');
 
       const shop = (ctx.d.shops || []).filter(function (s) { return s.shopId === shopId; })[0];
-      if (!shop) throw bizError(40405, '门店不存在');
-      if (!visible(shop)) throw bizError(40405, '门店暂停营业');
+      if (!shop) throw bizError(40405, '店铺不存在');
+      if (!visible(shop)) throw bizError(40405, '店铺暂停营业');
 
       const loc = locate(ctx);
       const view = shopView(shop, hasGeo(shop) ? loc : null);
@@ -248,7 +248,7 @@ module.exports = {
 
   /**
    * GET /api/mp/goods/nearby
-   * 「附近好货」：商品按所属门店距离排序（替代原「按上架时间」的商品流）
+   * 「附近好货」：商品按所属店铺距离排序（替代原「按上架时间」的商品流）
    * 查询：lng, lat, categoryKey(可选), radius, limit
    */
   'GET /api/mp/goods/nearby': {
@@ -260,12 +260,12 @@ module.exports = {
       const shopMap = module.exports._.shopMapOf(ctx.d);
       let goods = (ctx.d.goods || []).filter(function (g) {
         if (g.status !== undefined && g.status !== 1) return false;
-        // 社区电商商品：挂了门店且门店在营业
+        // 社区电商商品：挂了店铺且店铺在营业
         if (g.shopId) {
           const s = shopMap[g.shopId];
           return !!(s && visible(s) && hasGeo(s));
         }
-        // 老农产路径：没有门店，不进「附近好货」
+        // 老农产路径：没有店铺，不进「附近好货」
         return false;
       });
 
@@ -274,7 +274,7 @@ module.exports = {
         goods = goods.filter(function (g) { return g.categoryKey === ck; });
       }
 
-      // 按门店聚合距离（同店商品距离相同，按店排 → 店内在销量）
+      // 按店铺聚合距离（同店商品距离相同，按店排 → 店内在销量）
       const withDist = goods.map(function (g) {
         const shop = shopMap[g.shopId];
         const d = geo.distanceM(loc.lng, loc.lat, Number(shop.lng), Number(shop.lat));

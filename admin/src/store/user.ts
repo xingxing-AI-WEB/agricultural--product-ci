@@ -38,7 +38,7 @@ export const useUserStore = defineStore('user', {
     merchant: (s): MerchantBrief | undefined => s.userInfo?.merchant,
     isMerchant: (s): boolean => !!s.userInfo?.merchant?.isMerchant,
     merchantKind: (s): string => s.userInfo?.merchant?.kind ?? 'platform',
-    /** 商家角色但没绑门店：功能全灰，需要一个明确的提示而不是空白页 */
+    /** 商家角色但没绑店铺：功能全灰，需要一个明确的提示而不是空白页 */
     merchantUnbound: (s): boolean => s.userInfo?.merchant?.kind === 'unbound',
     shopName: (s): string => s.userInfo?.merchant?.name ?? '',
   },

@@ -1132,6 +1132,8 @@ function donateApply(d, userId, input) {
   if (amount < policy.minLove) {
     throw bizError(40084, '每次至少捐赠 ' + policy.minLove + ' 爱心值');
   }
+  // 祝福语（可选）：只随捐赠留档，不在公开支持墙展示，避免用户内容未经审核就公示
+  const blessing = String(src.blessing == null ? '' : src.blessing).trim().slice(0, 100);
 
   const eff = settlementConfig.effective(d, {}).config;
   const loveRate = Number(eff.loveRate);
@@ -1192,6 +1194,7 @@ function donateApply(d, userId, input) {
     loveRate: loveRate,
     targetFarmerId: Number(src.targetFarmerId || 0) || 0,
     targetProjectId: targetProject ? Number(targetProject.projectId) : 0,
+    blessing: blessing,
     createTime: ts,
   };
   donationsOf(d).unshift(rec);
@@ -1312,6 +1315,7 @@ function donationView(x, forMp) {
     targetProjectId: Number(x.targetProjectId || 0),
     targetType: Number(x.targetProjectId || 0) ? 'project'
       : (Number(x.targetFarmerId || 0) ? 'farmer' : 'legacy'),
+    blessing: x.blessing || '',
     createTime: x.createTime,
   };
   if (!forMp) {

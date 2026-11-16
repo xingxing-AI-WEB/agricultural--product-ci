@@ -65,7 +65,7 @@ export interface LedgerSummary {
   filteredInFen: number
   filteredOutFen: number
   filteredNetFen: number
-  /** 当前台账实际出现过的门店，供筛选下拉使用 */
+  /** 当前台账实际出现过的店铺，供筛选下拉使用 */
   shopOptions: { shopId: number; shopName: string }[]
 }
 
@@ -91,7 +91,7 @@ export interface LedgerExportResult {
 }
 
 export const financeApi = {
-  /** 台账列表（业务类型 / 期间 / 门店 / 订单号 / 方向筛选） */
+  /** 台账列表（业务类型 / 期间 / 店铺 / 订单号 / 方向筛选） */
   list: (params: Record<string, unknown>) => get<LedgerListResult>('/admin/finance/ledger', params),
   /** 导出 CSV（按当前筛选条件全量） */
   export: (params: Record<string, unknown>) => get<LedgerExportResult>('/admin/finance/ledger/export', params),

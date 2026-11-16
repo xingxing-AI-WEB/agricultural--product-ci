@@ -20,7 +20,7 @@ export interface MenuGroup {
  * 原型中仍未实现的项（代发布 / 证书模板 / 捐赠管理）
  * 见 docs/specs/spec-content-honor-f-v1.md 排期——逐项随 F 批次补齐，不造空壳。
  *
- * 注：门店管理 /shop 曾在此隐藏，现已恢复显示（下方 MENU_GROUPS「人和货」组保留该项）。
+ * 注：店铺管理 /shop 曾在此隐藏，现已恢复显示（下方 MENU_GROUPS「人和货」组保留该项）。
  *
  * 2026-11-11：代理管理已彻底下线 —— 页面、路由、API、后端路由文件、权限码均已删除，
  * 不再保留 XZ_AGENT_ENABLED 恢复开关。
@@ -106,8 +106,8 @@ const MERCHANT_MENU_GROUPS: MenuGroup[] = [
 /**
  * 「爱心与荣誉」
  *
- * 平台口径是「商家 = 助残农户」，所以这一项对**所有商家**都成立，不再按门店/农户区分。
- * 门店商家没关联农户档案时，页面自己给空态（linked=false），不需要菜单层先猜。
+ * 平台口径是「商家 = 助残农户」，所以这一项对**所有商家**都成立，不再按店铺/农户区分。
+ * 店铺商家没关联农户档案时，页面自己给空态（linked=false），不需要菜单层先猜。
  */
 const MERCHANT_CARE_ITEM: MenuItem = {
   title: '爱心与荣誉',

@@ -2,13 +2,13 @@ import { get, post } from '@/utils/request'
 import type { MerchantAccountView, PageResult } from './types'
 
 /**
- * v0.4 D7 · 门店管理（商家管理）
+ * v0.4 D7 · 店铺管理（商家管理）
  *
  * 与 docx/修改设计文档.md §8.3 一一对应，字段名与后端
  * server/src/routes/admin/shop.js 的 shopListRow 严格对齐。
  */
 
-/** 门店列表行（运营视角） */
+/** 店铺列表行（运营视角） */
 export interface ShopListItem {
   shopId: number
   name: string
@@ -31,7 +31,7 @@ export interface ShopListItem {
   /** 店主助残农户；0 = 还没关联（商家端爱心页走空态） */
   farmerId: number
   farmerName: string
-  /** 店主 C 端 id；编辑门店是全量提交，必须原样回传，否则会被清零 */
+  /** 店主 C 端 id；编辑店铺是全量提交，必须原样回传，否则会被清零 */
   ownerUserId: number
   /** 微信支付二级商户号（平台收付通）；空 = 尚未进件 */
   wechatSubMchid: string
@@ -62,7 +62,7 @@ export interface ShopListSummary {
 
 export type ShopListResult = PageResult<ShopListItem> & { summary: ShopListSummary }
 
-/** 门店详情附加字段（列表行已有字段不再重复声明） */
+/** 店铺详情附加字段（列表行已有字段不再重复声明） */
 export interface ShopGoodsBrief {
   goodsId: number
   name: string
@@ -97,7 +97,7 @@ export interface ShopDetail extends ShopListItem {
   orders: ShopOrderBrief[]
 }
 
-/** 新建 / 编辑门店 payload */
+/** 新建 / 编辑店铺 payload */
 export interface ShopSavePayload {
   shopId?: number
   name: string
@@ -117,7 +117,7 @@ export interface ShopSavePayload {
   deliveryFeeFen: number
   freeDeliveryFen: number
   minOrderFen: number
-  /** 运费模板；0 = 回退门店自身运费字段 */
+  /** 运费模板；0 = 回退店铺自身运费字段 */
   freightTemplateId?: number
   businessHours: string
   avgPrepareMin: number
@@ -131,9 +131,9 @@ export interface ShopSavePayload {
 }
 
 export const shopApi = {
-  /** 门店列表（支持 status / city / keyword / noCoord / shopType 筛选） */
+  /** 店铺列表（支持 status / city / keyword / noCoord / shopType 筛选） */
   list: (params: Record<string, unknown>) => get<ShopListResult>('/admin/shop/list', params),
-  /** 门店详情（含商品 / 近期订单） */
+  /** 店铺详情（含商品 / 近期订单） */
   detail: (shopId: number) => get<ShopDetail>('/admin/shop/detail', { shopId }),
   /** 新建 / 编辑（含费率合计校验） */
   save: (payload: ShopSavePayload) => post<ShopListItem>('/admin/shop/save', payload as unknown as Record<string, unknown>),
@@ -143,9 +143,9 @@ export const shopApi = {
   /** 驳回后重新提交，重新进入待审核 */
   resubmit: (shopId: number) =>
     post<ShopListItem>('/admin/shop/resubmit', { shopId }),
-  /** 启停门店（status: 1 营业 / 3 停业） */
+  /** 启停店铺（status: 1 营业 / 3 停业） */
   status: (data: { shopId: number; status: 1 | 3 }) =>
     post<ShopListItem>('/admin/shop/status', data as unknown as Record<string, unknown>),
-  /** 批量刷新坐标缺失门店的 geo_hash */
+  /** 批量刷新坐标缺失店铺的 geo_hash */
   refreshGeo: () => post<{ refreshed: number; total: number }>('/admin/shop/refresh-geo'),
 }

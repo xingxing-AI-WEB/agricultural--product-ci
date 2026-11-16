@@ -190,6 +190,15 @@
   color: #2F5C46;
   margin-top: 6rpx;
 }
+.od-reviewed {
+  display: inline-block;
+  margin-top: 8rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 5rpx;
+  background: #F8EBCB;
+  color: #A8842F;
+  font-size: 18rpx;
+}
 .od-right {
   text-align: right;
   flex-shrink: 0;

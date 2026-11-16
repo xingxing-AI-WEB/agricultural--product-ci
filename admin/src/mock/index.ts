@@ -530,6 +530,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         ),
         // Mock 默认打开，便于离线演示加工食品表单
         allowProcessedFood: true,
+        bannedWords: db.bannedWords.filter((r) => r.enabled === 1).map((r) => r.word),
       }) as MockResult<T>
     case 'GET /goods/qualification-context':
       return ok({
@@ -552,6 +553,63 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
           validTo: '2030-12-31',
         }],
       }) as MockResult<T>
+    case 'GET /goods/banned-words': {
+      const deny = need('goods:goods:view')
+      if (deny) return deny as MockResult<T>
+      let list = [...db.bannedWords]
+      const keyword = str(params.keyword).toLowerCase()
+      if (keyword) list = list.filter((r) => r.word.toLowerCase().includes(keyword))
+      if (params.category && params.category !== 'all') list = list.filter((r) => r.category === params.category)
+      if (params.level && params.level !== 'all') list = list.filter((r) => r.level === params.level)
+      if (String(params.enabled) === '1') list = list.filter((r) => r.enabled === 1)
+      if (String(params.enabled) === '0') list = list.filter((r) => r.enabled === 0)
+      list.sort((a, b) => b.id - a.id)
+      return ok(paginate(list, num(params.pageNum, 1), num(params.pageSize, 20))) as MockResult<T>
+    }
+    case 'POST /goods/banned-word/save': {
+      const deny = need('goods:goods:save')
+      if (deny) return deny as MockResult<T>
+      const payload = data as Record<string, unknown>
+      const id = num(payload.id, 0)
+      const word = str(payload.word).trim()
+      if (!word) return fail(40030, '请输入违禁词') as MockResult<T>
+      const existed = db.bannedWords.find((r) => r.word.toLowerCase() === word.toLowerCase() && r.id !== id)
+      if (existed) return fail(40030, `「${word}」已在词库中`) as MockResult<T>
+      const now = iso(0)
+      if (id) {
+        const row = db.bannedWords.find((r) => r.id === id)
+        if (!row) return fail(40400, '违禁词不存在') as MockResult<T>
+        Object.assign(row, {
+          word,
+          category: str(payload.category, row.category),
+          level: str(payload.level) === 'warn' ? 'warn' : 'block',
+          enabled: num(payload.enabled, row.enabled) === 0 ? 0 : 1,
+          updateTime: now,
+        })
+        return ok(row) as MockResult<T>
+      }
+      const row = {
+        id: db.bannedWords.reduce((m, r) => Math.max(m, r.id), 0) + 1,
+        word,
+        category: str(payload.category, '其他违规'),
+        level: str(payload.level) === 'warn' ? 'warn' as const : 'block' as const,
+        enabled: num(payload.enabled, 1) === 0 ? 0 : 1,
+        createTime: now,
+        updateTime: now,
+      }
+      db.bannedWords.unshift(row)
+      return ok(row) as MockResult<T>
+    }
+    case 'POST /goods/banned-word/delete': {
+      const deny = need('goods:goods:save')
+      if (deny) return deny as MockResult<T>
+      const payload = data as Record<string, unknown>
+      const id = num(payload.id, 0)
+      const index = db.bannedWords.findIndex((r) => r.id === id)
+      if (index < 0) return fail(40400, '违禁词不存在') as MockResult<T>
+      db.bannedWords.splice(index, 1)
+      return ok({ ok: true, id }) as MockResult<T>
+    }
     case 'GET /goods/list': {
       const deny = need('goods:goods:view')
       if (deny) return deny as MockResult<T>
@@ -1441,7 +1499,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       save()
       return ok({
         filename: '商家结算单',
-        header: ['结算单号', '门店', '订单号', '销售额(元)', '扣费(元)', '抵扣欠款(元)', '应付(元)', '状态'],
+        header: ['结算单号', '店铺', '订单号', '销售额(元)', '扣费(元)', '抵扣欠款(元)', '应付(元)', '状态'],
         rows: db.merchantSettlements.map((s) => [
           s.settlementNo,
           s.shopName,
@@ -1630,7 +1688,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       return ok(paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE))) as MockResult<T>
     }
 
-    /* -------------------------- v0.4 D7 门店管理 -------------------------- */
+    /* -------------------------- v0.4 D7 店铺管理 -------------------------- */
     case 'GET /shop/list': {
       const deny = need('shop:shop:view')
       if (deny) return deny as MockResult<T>
@@ -1673,7 +1731,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       const deny = need('shop:shop:view')
       if (deny) return deny as MockResult<T>
       const s = db.shops.find((x) => x.shopId === num(params.shopId))
-      if (!s) return fail(40020, '门店不存在') as MockResult<T>
+      if (!s) return fail(40020, '店铺不存在') as MockResult<T>
       const base = shopListRow(s)
       // mock 订单 / 商品未挂 shopId，详情页商品 / 订单列表为空（离线演示可接受）
       return ok({
@@ -1697,7 +1755,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       const payload = data as Record<string, unknown>
       const shopId = num(payload.shopId, 0)
       const name = str(payload.name).trim()
-      if (!name) return fail(40002, '门店名称必填') as MockResult<T>
+      if (!name) return fail(40002, '店铺名称必填') as MockResult<T>
       const platformRate = Number(payload.platformRate)
       if (!Number.isFinite(platformRate) || platformRate < 0 || platformRate > 0.5) {
         return fail(40002, '平台费率范围 0 ~ 50%') as MockResult<T>
@@ -1710,7 +1768,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       const now = new Date().toISOString()
       if (shopId) {
         const s = db.shops.find((x) => x.shopId === shopId)
-        if (!s) return fail(40020, '门店不存在') as MockResult<T>
+        if (!s) return fail(40020, '店铺不存在') as MockResult<T>
         const before = { ...s }
         Object.assign(s, {
           name,
@@ -1736,7 +1794,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
           platformRate,
           settleCycle: str(payload.settleCycle, 'T+1'),
         })
-        writeOperationLog(admin, '门店管理', '编辑门店', String(shopId), s.name, before, {
+        writeOperationLog(admin, '店铺管理', '编辑店铺', String(shopId), s.name, before, {
           name: s.name,
           platformRate: s.platformRate,
         })
@@ -1776,12 +1834,12 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         createTime: now,
       }
       db.shops.push(row)
-      writeOperationLog(admin, '门店管理', '新建门店', String(newId), row.name, {}, {
+      writeOperationLog(admin, '店铺管理', '新建店铺', String(newId), row.name, {}, {
         name: row.name,
         shopType: row.shopType,
         city: row.city,
       })
-      pushMessage('order', '新门店待审核', `门店「${row.name}」已提交，待审核后开业`, '/shop?status=0')
+      pushMessage('order', '新店铺待审核', `店铺「${row.name}」已提交，待审核后开业`, '/shop?status=0')
       save()
       return ok(shopListRow(row)) as MockResult<T>
     }
@@ -1797,16 +1855,16 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       const reason = str(data.reason).trim()
       if (result === 2 && !reason) return fail(40008, '驳回原因必填') as MockResult<T>
       const s = db.shops.find((x) => x.shopId === shopId)
-      if (!s) return fail(40020, '门店不存在') as MockResult<T>
-      if (s.status !== 0) return fail(40920, '该门店已审核，请刷新后重试') as MockResult<T>
+      if (!s) return fail(40020, '店铺不存在') as MockResult<T>
+      if (s.status !== 0) return fail(40920, '该店铺已审核，请刷新后重试') as MockResult<T>
       const before = { status: s.status }
       s.status = result === 1 ? 1 : 2
       s.auditTime = new Date().toISOString()
       s.auditReason = result === 2 ? reason : ''
       writeOperationLog(
         admin,
-        '门店管理',
-        result === 1 ? '门店审核通过' : '门店审核驳回',
+        '店铺管理',
+        result === 1 ? '店铺审核通过' : '店铺审核驳回',
         String(s.shopId),
         s.name,
         before,
@@ -1814,8 +1872,8 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       )
       pushMessage(
         'order',
-        result === 1 ? '门店已审核通过' : '门店审核未通过',
-        `门店「${s.name}」${result === 1 ? '已通过审核，可以营业' : '未通过审核：' + reason}`,
+        result === 1 ? '店铺已审核通过' : '店铺审核未通过',
+        `店铺「${s.name}」${result === 1 ? '已通过审核，可以营业' : '未通过审核：' + reason}`,
         '/shop',
       )
       save()
@@ -1831,17 +1889,17 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         return fail(40002, '目标状态无效（1 营业 / 3 停业）') as MockResult<T>
       }
       const s = db.shops.find((x) => x.shopId === shopId)
-      if (!s) return fail(40020, '门店不存在') as MockResult<T>
+      if (!s) return fail(40020, '店铺不存在') as MockResult<T>
       if (s.status === 0 || s.status === 2) {
-        return fail(40921, '待审核 / 已驳回门店不能直接启停，请先走审核流程') as MockResult<T>
+        return fail(40921, '待审核 / 已驳回店铺不能直接启停，请先走审核流程') as MockResult<T>
       }
-      if (s.status === target) return fail(40922, '门店当前已是该状态') as MockResult<T>
+      if (s.status === target) return fail(40922, '店铺当前已是该状态') as MockResult<T>
       const before = { status: s.status }
       s.status = target
       writeOperationLog(
         admin,
-        '门店管理',
-        target === 1 ? '门店复业' : '门店停业',
+        '店铺管理',
+        target === 1 ? '店铺复业' : '店铺停业',
         String(s.shopId),
         s.name,
         before,
@@ -1850,8 +1908,8 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       if (target === 3) {
         pushMessage(
           'order',
-          '门店已停业',
-          `门店「${s.name}」已停业，C 端不再展示，已成立的订单按原履约流程完成`,
+          '店铺已停业',
+          `店铺「${s.name}」已停业，C 端不再展示，已成立的订单按原履约流程完成`,
           '/shop',
         )
       }
@@ -1874,7 +1932,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         }
       })
       if (refreshed > 0) {
-        writeOperationLog(admin, '门店管理', '批量刷新坐标', `${ids.length} 家`, ids.join(','), {}, {
+        writeOperationLog(admin, '店铺管理', '批量刷新坐标', `${ids.length} 家`, ids.join(','), {}, {
           refreshed,
         })
         save()
@@ -2083,7 +2141,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         })
       }
       list.sort((a, b) => a.id - b.id)
-      const header = ['ID', '业务类型', '订单号', '门店', '方向', '金额(元)', '累计余额(元)', '冲正原分录', '备注', '时间']
+      const header = ['ID', '业务类型', '订单号', '店铺', '方向', '金额(元)', '累计余额(元)', '冲正原分录', '备注', '时间']
       const rows = list.map((r) => {
         const v = ledgerView(r)
         return [
@@ -2226,7 +2284,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       const deny = need('order:fulfill:accept')
       if (deny) return deny as MockResult<T>
       const shops = db.shops.filter((s) => s.status === 1).map((s) => {
-        // 演示数据：每个门店的接单 / 完成统计
+        // 演示数据：每个店铺的接单 / 完成统计
         const seed = (s.shopId * 7) % 10
         return {
           shopId: s.shopId,
@@ -3209,13 +3267,13 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
   }
 }
 
-/** v0.4 D7 门店列表行（与后端 shopListRow 字段一致） */function shopListRow(s: ShopRow) {
+/** v0.4 D7 店铺列表行（与后端 shopListRow 字段一致） */function shopListRow(s: ShopRow) {
   const hasGeo = s.lng !== 0 && s.lat !== 0
   return {
     shopId: s.shopId,
     name: s.name,
     shopType: s.shopType,
-    shopTypeLabel: SHOP_TYPE_LABEL[s.shopType] ?? '门店',
+    shopTypeLabel: SHOP_TYPE_LABEL[s.shopType] ?? '店铺',
     city: s.city,
     district: s.district,
     address: s.address,
@@ -3341,7 +3399,7 @@ function buildLedgerSummary(all: LedgerRow[], filtered: LedgerRow[]) {
   const shopOptions = Array.from(new Set(visible.map((r) => Number(r.shopId || 0)).filter(Boolean)))
     .map((shopId) => ({
       shopId,
-      shopName: db.shops.find((s) => Number(s.shopId) === shopId)?.name || `门店 #${shopId}`,
+      shopName: db.shops.find((s) => Number(s.shopId) === shopId)?.name || `店铺 #${shopId}`,
     }))
 
   return {

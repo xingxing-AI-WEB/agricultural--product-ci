@@ -28,6 +28,7 @@ function migrate(d) {
   if (!d.farmerMaterials) d.farmerMaterials = seed.farmerMaterials;
   if (!d.carts) d.carts = [];
   if (!d.auditLogs) d.auditLogs = [];
+  if (!d.auditLogRedactions) d.auditLogRedactions = [];
   if (!d.idempotents) d.idempotents = {};
   if (!d.trackEvents) d.trackEvents = [];
   // 勋章点亮记录（批次 G）：老库补空集合，medal.js 自带兜底，这里保证集合存在
@@ -43,8 +44,16 @@ function migrate(d) {
       if (p !== '*' && have.indexOf(p) < 0) have.push(p);
     });
     r.permissions = have;
+    // 2026-11-16 文案统一：门店 → 店铺（只改展示备注）
+    if (r.roleCode === 'AU' && /^门店/.test(String(r.remark || ''))) {
+      r.remark = sr.remark || '店铺商家 / 助残农户：只看自己这家店，负责上货、发货、售后、看经营与结算';
+    }
   });
   if (!d.contents) d.contents = seed.contents;
+  // 商品评价（2026-11-16）：老库补空集合，商品详情/列表的评价口径不能因缺集合变成 undefined
+  if (!d.reviews) d.reviews = seed.reviews || [];
+  // 违禁词库（2026-11-16）：老库补默认词库
+  if (!d.bannedWords) d.bannedWords = seed.bannedWords || [];
   if (!d.settlements) d.settlements = seed.settlements;
   if (!d.debts) d.debts = seed.debts;
   if (!d.adminMessages) d.adminMessages = seed.adminMessages;
@@ -250,6 +259,32 @@ async function readScope() {
   };
 }
 
+/*
+ * HTTP 请求串行锁（仅 JSON 驱动；由 app.js 在 readScope 之前获取）。
+ *
+ * 为什么需要：JSON 提交写的是**整份文件**。两个请求若交错执行
+ * 「克隆快照 → 扣库存 → 整份写回」，后提交的旧快照会覆盖先提交的扣减，
+ * 并发「立即购买」就会超卖。MySQL 靠数据库原子 UPDATE，不需要这把锁。
+ *
+ * 只包 HTTP 请求，不包 readScope 本身：启动自检 / 运维脚本会直接 readScope
+ * 且不一定 commit，把锁放进驱动会让这些调用永久占锁、服务直接卡死。
+ */
+let requestChain = Promise.resolve();
+
+function acquireRequestLock() {
+  const wait = requestChain;
+  let release;
+  requestChain = new Promise(function (resolve) { release = resolve; });
+  return wait.then(function () {
+    let released = false;
+    return function () {
+      if (released) return;
+      released = true;
+      release();
+    };
+  });
+}
+
 async function runInScope(fn) {
   const sc = await readScope();
   const result = await scope.run(sc.data, function () { return fn(sc.data); });
@@ -290,7 +325,21 @@ function page(list, pageNum, pageSize) {
 
 async function listOperationLogs(q) {
   const source = scope.current() || loadFile();
-  let list = (source.auditLogs || []).slice();
+  const latest = {};
+  (source.auditLogRedactions || []).forEach(function (r) {
+    const logId = String(r.logId || 0);
+    if (!latest[logId] || Number(r.id || 0) > Number(latest[logId].id || 0)) latest[logId] = r;
+  });
+  let list = (source.auditLogs || []).map(function (log) {
+    const redaction = latest[String(log.id || log.logId || 0)];
+    if (!redaction) return Object.assign({}, log);
+    return Object.assign({}, log, {
+      targetDesc: redaction.targetDesc,
+      target: redaction.targetDesc,
+      beforeJson: redaction.beforeJson,
+      afterJson: redaction.afterJson,
+    });
+  });
   if (q.module && q.module !== 'all') list = list.filter(function (l) { return l.module === q.module; });
   if (q.keyword) {
     list = list.filter(function (l) {
@@ -353,6 +402,7 @@ async function listUserTrackEvents(userId, events, startTs, limit) {
 
 module.exports = {
   init, load, readScope, runInScope, reset, describe, close, query,
+  acquireRequestLock,
   cacheStats: function () { return { enabled: false, ttlMs: 0 }; },
   listOperationLogs, listMaterialLogs, countMerchantViewsToday, listUserTrackEvents,
   DB_FILE, DATA_DIR,

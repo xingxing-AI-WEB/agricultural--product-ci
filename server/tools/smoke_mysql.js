@@ -1,3 +1,4 @@
+process.env.XZ_MFA_DEMO_CODE = '123456';
 // MySQL 存储链路自测（真连 MySQL，包含「重启后数据仍在」的持久化验证）
 //
 // 用法：
@@ -195,6 +196,34 @@ async function reachable() {
     ok('库存扣减写回：' + stockBefore + ' → ' + afterOrder.skus[0].stock);
 
     await call('POST', '/api/mp/order/pay', { orderNo: order.orderNo }, mpToken);
+    const reviewOrderNo = 'REVIEW-CONCURRENT-' + Date.now();
+    await store.runInScope(function (d) {
+      const source = d.orders.filter(function (row) { return row.orderNo === order.orderNo; })[0];
+      if (!source) throw new Error('source order missing');
+      const reviewOrder = Object.assign({}, source, {
+        orderNo: reviewOrderNo,
+        status: 3,
+        finishTime: Date.now(),
+        createTime: Date.now(),
+      });
+      delete reviewOrder._versionLoaded;
+      delete reviewOrder._version;
+      d.orders.push(reviewOrder);
+    });
+    const reviewPayload = {
+      orderNo: reviewOrderNo,
+      items: [{ goodsId: 1, skuId: sku.skuId, rating: 5, content: '并发评价幂等' }],
+    };
+    await Promise.all([
+      api('POST', '/api/mp/order/review', reviewPayload, mpToken),
+      api('POST', '/api/mp/order/review', reviewPayload, mpToken),
+    ]);
+    const reviewRows = await store.query(
+      'SELECT COUNT(*) AS n FROM `reviews` WHERE `order_no` = ? AND `goods_id` = ? AND `sku_id` = ?',
+      [reviewOrderNo, 1, sku.skuId]
+    );
+    assert.strictEqual(Number(reviewRows[0].n), 1, '并发评价只能落一条');
+    ok('并发评价由 MySQL 唯一键收敛为一条');
     ok('支付成功（订单状态写回）');
 
     await call('POST', '/api/mp/farmer/cert/submit', {
@@ -309,6 +338,13 @@ async function reachable() {
         ['OPERATOR', 'farmer:farmer:save']
       );
       assert.strictEqual(Number(farmerSavePerm[0].n), 1, 'OPERATOR 应具备农户建档写权限');
+      const [reviewUnique] = await conn.query(
+        'SELECT `column_name` AS c FROM information_schema.statistics ' +
+        'WHERE `table_schema` = ? AND `table_name` = ? AND `index_name` = ? ORDER BY `seq_in_index`',
+        [config.mysql.database, 'reviews', 'uk_order_goods_sku']
+      );
+      assert.deepStrictEqual(reviewUnique.map(function (row) { return row.c; }),
+        ['order_no', 'goods_id', 'sku_id'], 'reviews 必须有订单商品 SKU 唯一键');
       const [profiles] = await conn.query(
         'SELECT `farmer_id`, `cert_status` FROM `farmers` WHERE `name` = ? AND `user_id` IS NOT NULL LIMIT 1',
         ['李大哥家庭农场']

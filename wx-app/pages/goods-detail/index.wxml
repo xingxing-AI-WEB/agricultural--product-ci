@@ -111,7 +111,7 @@
           </block>
         </swiper-item>
       </swiper>
-      <view wx:if="{{media.length > 1}}" class="d-hero-idx">{{mediaIndex + 1}}/{{media.length}}<text wx:if="{{media[mediaIndex].type === 'video'}}"> · 视频</text></view>
+      <view wx:if="{{media.length}}" class="d-hero-idx">{{mediaIndex + 1}}/{{media.length}}<text wx:if="{{media[mediaIndex].type === 'video'}}"> · 视频</text></view>
     </view>
 
     <view class="d-main">
@@ -121,6 +121,19 @@
         <text wx:if="{{originText}}" class="d-origin">¥{{originText}}</text>
         <text class="d-sold">{{soldText}}</text>
       </view>
+
+      <!-- 评价入口：评价数 / 好评率都来自服务端（JSON 与 MySQL 同源） -->
+      <view class="d-review-entry" bindtap="onOpenReviews">
+        <view class="ic ic-comment-ink3 d-review-ic"></view>
+        <text class="d-review-t">商品评价({{reviewSummary.count}})</text>
+        <text wx:if="{{reviewSummary.count}}" class="d-review-rate">好评率 {{reviewSummary.goodRate}}%</text>
+        <text wx:elif="{{reviewSummary}}" class="d-review-muted">暂无评价</text>
+        <text wx:if="{{reviewSummary.count}}" class="d-review-avg">{{reviewSummary.avgText}} 分</text>
+        <view class="ic ic-chevron-right-ink3 d-review-arw"></view>
+      </view>
+
+      <!-- 卖点前置：先给一句短卖点，再落到长标题 -->
+      <view wx:if="{{sellingPoint}}" class="d-selling">{{sellingPoint}}</view>
 
       <!-- 商品名 -->
       <view class="d-name">{{name}}</view>
@@ -148,7 +161,7 @@
         </view>
       </view>
 
-      <!-- 农户卡 -->
+      <!-- 农户卡：信任区（故事入口高亮 + 进店 + 结构化发货参数） -->
       <view wx:if="{{farmer}}" class="farmer-card">
         <view class="farmer-av">
           <view class="ic ic-user-green farmer-av-ic"></view>
@@ -157,9 +170,33 @@
           <view class="farmer-tt">{{farmer.name}}</view>
           <view class="farmer-st">{{farmer.desc}}</view>
         </view>
-        <view wx:if="{{farmer.storyEntry}}" class="farmer-more" bindtap="onFarmerStory">
-          <text>查看故事</text>
-          <view class="ic ic-chevron-right-ink3 farmer-more-ic"></view>
+        <view class="farmer-actions">
+          <view wx:if="{{farmer.storyEntry}}" class="farmer-story-btn" bindtap="onFarmerStory">
+            <text>查看故事</text>
+          </view>
+          <view class="farmer-enter-btn" bindtap="onEnterFarmerShop">
+            <text>进店</text>
+            <view class="ic ic-chevron-right-ink3 farmer-enter-ic"></view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 发货参数：发货地 / 发货时效 / 快递公司，全部由服务端组装 -->
+      <view wx:if="{{shippingInfo}}" class="d-ship-info">
+        <view class="d-ship-info-row">
+          <view class="ic ic-location-ink3 d-ship-info-ic"></view>
+          <text class="d-ship-info-k">发货地</text>
+          <text class="d-ship-info-v">{{shippingInfo.origin}}</text>
+        </view>
+        <view class="d-ship-info-row">
+          <view class="ic ic-clock-ink3 d-ship-info-ic"></view>
+          <text class="d-ship-info-k">发货时效</text>
+          <text class="d-ship-info-v">{{shippingInfo.deliveryTime}}</text>
+        </view>
+        <view class="d-ship-info-row">
+          <view class="ic ic-truck-ink3 d-ship-info-ic"></view>
+          <text class="d-ship-info-k">快递公司</text>
+          <text class="d-ship-info-v">{{shippingInfo.courier}}</text>
         </view>
       </view>
 
@@ -209,22 +246,24 @@
         </view>
       </view>
 
-      <!-- 推广承诺：比例来自平台结算配置，售罄即关闭（不再对外承诺收益） -->
-      <view wx:if="{{promotion}}" class="promo {{promotion.enabled ? '' : 'promo-off'}}">
-        <view class="promo-hd">
-          <view class="ic ic-{{promotion.enabled ? 'gift-green' : 'box-ink3'}} promo-hd-ic"></view>
-          <view class="promo-hd-t">{{promotion.enabled ? '分享推广赚爱心值' : '暂不可推广'}}</view>
+      <!-- 售后标准：生鲜「坏果包赔」的图文说明（降低农户售后纠纷） -->
+      <view class="opt-card d-aftersale">
+        <view class="opt-t">坏果包赔 · 售后标准</view>
+        <view class="d-as-step">
+          <text class="d-as-num">1</text>
+          <text class="d-as-tx">签收后 24 小时内拍摄坏果与快递面单（同框），保留原包装。</text>
         </view>
-        <view wx:if="{{promotion.enabled}}" class="promo-d">
-          <block wx:if="{{promotion.promoterRateConfigured}}">
-            好友通过你的分享下单，成交后平台回馈 <text class="promo-strong">{{promotion.promoterRateText}}</text> 按你的份额折算爱心值（不算运费）
-          </block>
-          <block wx:else>推广奖励比例待平台公布，定好后本页会自动更新</block>
+        <view class="d-as-step">
+          <text class="d-as-num">2</text>
+          <text class="d-as-tx">在「我的订单 - 申请售后」提交，选择「坏果包赔」，上传凭证。</text>
         </view>
-        <view wx:else class="promo-d">{{promotion.reason}}</view>
-        <view wx:if="{{promotion.enabled}}" class="promo-ft">
-          <button class="promo-share" open-type="share">分享给好友</button>
-          <text class="promo-tip">你自己再买时，平台回馈直接抵货款，下单页会显示抵扣金额</text>
+        <view class="d-as-step">
+          <text class="d-as-num">3</text>
+          <text class="d-as-tx">审核通过后按实际坏果比例退款或补发，运费不参与赔付。</text>
+        </view>
+        <view class="d-as-note">
+          <view class="ic ic-shield-check-green d-as-note-ic"></view>
+          <text>生鲜签收后 24 小时内反馈有效；平台售后协调，商家 48 小时内响应。</text>
         </view>
       </view>
 
@@ -237,17 +276,70 @@
       <view class="pb-bar"></view>
     </view>
 
-    <!-- 底部操作栏：客服未接入前不暴露入口，只留「TA 的店 + 立即购买」 -->
+    <!-- 推广悬浮气泡：右侧常驻，售罄自动隐藏（不占正文版位） -->
+    <button
+      wx:if="{{promotion && promotion.enabled && !isOwnGoods}}"
+      class="d-promo-float"
+      open-type="share"
+      hover-class="d-promo-float-hover"
+    >
+      <view class="ic ic-gift-white d-promo-float-ic"></view>
+      <text class="d-promo-float-t">分享赚</text>
+      <text wx:if="{{promotion.promoterRateConfigured}}" class="d-promo-float-rate">{{promotion.promoterRateText}}</text>
+      <text class="d-promo-float-sub">爱心值</text>
+    </button>
+
+    <!-- 底部操作栏：客服 | 店铺 | 立即购买（全站无购物车，分享入口在顶部与悬浮气泡） -->
     <view wx:if="{{isOwnGoods}}" class="d-own-bar safe-bottom-bar">
       <view class="ic ic-info-ink3 d-own-ic"></view>
       <text>这是您自己的商品，无法购买哦~</text>
     </view>
     <view wx:else class="d-action safe-bottom-bar">
-      <view class="d-mini" bindtap="onFarmerStory">
+      <view class="d-mini" bindtap="onCustomerService">
+        <view class="ic ic-headset-ink d-mini-ic"></view>
+        <text>客服</text>
+      </view>
+      <view class="d-mini" bindtap="onEnterFarmerShop">
         <view class="ic ic-store-ink d-mini-ic"></view>
-        <text>TA 的店</text>
+        <text>店铺</text>
       </view>
       <view class="btn d-btn-buy d-btn-full" bindtap="onBuyNow">{{goodsSoldOut ? '卖完了' : '立即购买'}}</view>
     </view>
   </block>
+
+  <!-- 评价半屏弹层 -->
+  <view wx:if="{{reviewSheet}}" class="d-sheet-mask" catchtap="onCloseReviews">
+    <view class="d-sheet" catchtap="onNoop">
+      <view class="d-sheet-hd">
+        <text class="d-sheet-t">商品评价({{reviewSummary.count}})</text>
+        <text wx:if="{{reviewSummary.count}}" class="d-sheet-rate">好评率 {{reviewSummary.goodRate}}% · {{reviewSummary.avgText}} 分</text>
+        <view class="d-sheet-close" bindtap="onCloseReviews">×</view>
+      </view>
+      <scroll-view scroll-y class="d-sheet-list">
+        <view wx:if="{{reviewsLoading}}" class="d-sheet-empty">加载中…</view>
+        <block wx:elif="{{reviewsFailed}}">
+          <view class="d-sheet-empty">评价加载失败</view>
+          <view class="d-sheet-retry" bindtap="onReviewRetry">重新加载</view>
+        </block>
+        <block wx:elif="{{!reviews.length}}">
+          <view class="d-sheet-empty">还没有评价，收到货后欢迎回来分享体验</view>
+        </block>
+        <block wx:else>
+          <view wx:for="{{reviews}}" wx:key="reviewId" class="d-review-row">
+            <view class="d-review-row-hd">
+              <text class="d-review-nm">{{item.nickname}}</text>
+              <text class="d-review-stars">{{item.rating}} 星</text>
+              <text class="d-review-tm">{{item.createTimeText}}</text>
+            </view>
+            <view class="d-review-content">{{item.content}}</view>
+            <view wx:if="{{item.specText}}" class="d-review-spec">{{item.specText}}</view>
+            <view wx:if="{{item.replyContent}}" class="d-review-reply">
+              <text class="d-review-reply-lb">商家回复</text>
+              <text class="d-review-reply-tx">{{item.replyContent}}</text>
+            </view>
+          </view>
+        </block>
+      </scroll-view>
+    </view>
+  </view>
 </view>

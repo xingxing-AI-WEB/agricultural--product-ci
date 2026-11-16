@@ -46,7 +46,7 @@ module.exports = {
     perm: 'order:order:view',
     handle: function (ctx) {
       const q = ctx.q;
-      // 老路径订单（fulfillType=0，v0.4 之前的农产物流单）没有门店履约，
+      // 老路径订单（fulfillType=0，v0.4 之前的农产物流单）没有店铺履约，
       // 不进履约看板，否则运营会对着「待接单」的旧单点发货。
       const m = merchantScope.merchantOf(ctx.d, ctx.admin);
       let list = merchantScope.filterOrders(m, ctx.d.orders.filter(function (o) { return Number(o.fulfillType || 0) > 0; }));
@@ -203,8 +203,8 @@ module.exports = {
           return Number(o.shopId) === Number(s.shopId) && o.status === 3 && o.finishTime >= t0;
         }).length;
         /*
-         * 配送参数必须展示「实际生效值」：门店绑定运费模板后，下单走模板的
-         * 首重/包邮/起送配置，门店原始字段不参与计算。直接读 s.deliveryFeeFen
+         * 配送参数必须展示「实际生效值」：店铺绑定运费模板后，下单走模板的
+         * 首重/包邮/起送配置，店铺原始字段不参与计算。直接读 s.deliveryFeeFen
          * 会让运营看到一套数、买家结算页看到另一套数。
          */
         const eff = freightTemplates.effectiveOfShop(ctx.d, s);

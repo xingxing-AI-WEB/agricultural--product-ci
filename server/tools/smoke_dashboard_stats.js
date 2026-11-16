@@ -1,3 +1,4 @@
+process.env.XZ_MFA_DEMO_CODE = '123456';
 /** 工作台 / 统计销售额口径回归：待付款、已取消、已退款不得计入成交额。 */
 
 const assert = require('assert');

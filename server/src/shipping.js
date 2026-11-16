@@ -3,6 +3,7 @@
 const orderState = require('./orderState');
 const util = require('./util');
 const logistics = require('./logistics');
+const addressText = require('./addressText');
 const { bizError } = require('./http');
 
 function normalizeInput(input) {
@@ -57,7 +58,8 @@ async function ship(ctx, order, input) {
   order.express.origin = {
     shopId: Number(order.shopId || 0),
     name: shop ? shop.name || '' : '',
-    address: shop ? [shop.province, shop.city, shop.district, shop.address].filter(Boolean).join(' ') : '',
+    address: shop ? [shop.province, shop.city, shop.district,
+      addressText.cleanAddress(shop.address || '', [shop.province, shop.city, shop.district])].filter(Boolean).join(' ') : '',
   };
 
   /*

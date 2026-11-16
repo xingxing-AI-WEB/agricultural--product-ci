@@ -12,12 +12,17 @@
 
 const COLLECTION_PK = {
   categories: 'categoryKey',
+  auditLogRedactions: 'id',
   farmers: 'farmerId',
   farmerQualifications: 'qualificationId',
   farmerStores: 'storeId',
   pickupPoints: 'pickupPointId',
   goods: 'goodsId',
   skus: 'skuId',
+  // 商品评价（2026-11-16）：详情页评价数与好评率双库同源
+  reviews: 'id',
+  // 违禁词库（2026-11-16）：运营可增删启停
+  bannedWords: 'id',
   addresses: 'addressId',
   carts: 'cartId',
   orders: 'orderNo',

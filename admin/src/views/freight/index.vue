@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 运费模板：基础运费 + 满额包邮 + 偏远地区附加费。
- * 门店在「门店管理」里选用模板；这里只维护模板本身。
+ * 店铺在「店铺管理」里选用模板；这里只维护模板本身。
  */
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -245,8 +245,8 @@ async function onToggle(row: FreightTemplate): Promise<void> {
     await ElMessageBox.confirm(
       `确认${verb}模板「${row.name}」？${
         row.enabled
-          ? '停用后选用该模板的门店将回退到门店自己的运费配置，影响下单运费计算。'
-          : '启用后门店可重新选用该模板。'
+          ? '停用后选用该模板的店铺将回退到店铺自己的运费配置，影响下单运费计算。'
+          : '启用后店铺可重新选用该模板。'
       }`,
       `${verb}运费模板`,
       { type: 'warning', confirmButtonText: `确认${verb}` },
@@ -267,7 +267,7 @@ async function onToggle(row: FreightTemplate): Promise<void> {
 
 <template>
   <div class="page">
-    <PanelCard title="运费模板" subtitle="基础运费 + 满额包邮 + 偏远附加；门店可选用不同模板">
+    <PanelCard title="运费模板" subtitle="基础运费 + 满额包邮 + 偏远附加；店铺可选用不同模板">
       <template #extra>
         <el-button v-perm="PERM.SHOP_SAVE" type="primary" @click="onAdd">新建模板</el-button>
       </template>
@@ -276,7 +276,7 @@ async function onToggle(row: FreightTemplate): Promise<void> {
         type="info"
         :closable="false"
         show-icon
-        title="模板在门店编辑页选用；未选模板的门店回退到门店自己的运费字段。"
+        title="模板在店铺编辑页选用；未选模板的店铺回退到店铺自己的运费字段。"
         style="margin-bottom: 12px"
       />
 

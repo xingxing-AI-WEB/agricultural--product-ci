@@ -1,20 +1,20 @@
 <script setup lang="ts">
 /**
- * v0.4 D7 · 门店管理（商家管理）
+ * v0.4 D7 · 店铺管理（商家管理）
  *
  * 与后端 server/src/routes/admin/shop.js 一一对应：
  *   - 列表（status / shopType / city / keyword / noCoord 筛选）
  *   - 详情抽屉（含商品 / 近期订单）
  *   - 新建 / 编辑（含费率合计校验）
  *   - 入驻审核（通过 / 驳回，驳回必填原因）
- *   - 启停门店（1 营业 ↔ 3 停业）
- *   - 批量刷新坐标缺失门店的 geo_hash
+ *   - 启停店铺（1 营业 ↔ 3 停业）
+ *   - 批量刷新坐标缺失店铺的 geo_hash
  *
  * 业务规则：
  *   - 平台费率 ≤ 10%（1000bp），超限由服务端 42301 拦截
  *     推广员科目按结算配置从供应商分账里出，不计入平台费率
- *   - 待审核 / 已驳回 门店不能直接启停，必须先走 audit 流程
- *   - 坐标缺失（lng=0 或 lat=0）的门店不参与 LBS 排序
+ *   - 待审核 / 已驳回 店铺不能直接启停，必须先走 audit 流程
+ *   - 坐标缺失（lng=0 或 lat=0）的店铺不参与 LBS 排序
  */
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -33,6 +33,7 @@ import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import MerchantAccountNotice from '@/components/MerchantAccountNotice.vue'
+import RegionCascader from '@/components/RegionCascader.vue'
 
 /* ---------------- 列表 ---------------- */
 const loading = ref(false)
@@ -154,7 +155,7 @@ const editorMode = ref<'create' | 'edit'>('create')
 
 /**
  * 关联助残农户下拉。
- * 平台口径是「门店 = 助残农户的社区直供点」，但新店往往先开业后补农户，
+ * 平台口径是「店铺 = 助残农户的社区直供点」，但新店往往先开业后补农户，
  * 所以这里允许留空（= 未关联），商家端爱心页会给出「请联系平台关联」的空态。
  */
 const farmerOptions = ref<{ id: number; name: string; region: string }[]>([])
@@ -240,7 +241,7 @@ function openCreateEditor(): void {
 }
 
 /** P0 修复（2026-11-05）：编辑回显改拉 detail —— 原来硬编码 phone:''/intro:''/
- * province:'湖南'，保存是全量提交，一次「编辑→保存」就把门店电话、简介清空、
+ * province:'湖南'，保存是全量提交，一次「编辑→保存」就把店铺电话、简介清空、
  * 省份改成湖南，并把运费模板清成 0。列表行没有这些字段，必须用 detail 回填。 */
 async function openEditEditor(row: ShopListItem): Promise<void> {
   editorMode.value = 'edit'
@@ -274,13 +275,13 @@ async function openEditEditor(row: ShopListItem): Promise<void> {
       settleCycle: d.settleCycle || 'T+1',
     })
   } catch {
-    ElMessage.error('门店详情加载失败，请关闭后重试（直接保存会丢失未回显字段）')
+    ElMessage.error('店铺详情加载失败，请关闭后重试（直接保存会丢失未回显字段）')
   }
 }
 
 async function onEditorSave(): Promise<void> {
   if (!editor.name.trim()) {
-    ElMessage.warning('门店名称必填')
+    ElMessage.warning('店铺名称必填')
     return
   }
   if (editor.platformRate < 0 || editor.platformRate > 0.5) {
@@ -288,7 +289,7 @@ async function onEditorSave(): Promise<void> {
     return
   }
   if (String(editor.phone || '').trim() && !isValidPhone(String(editor.phone || '').trim())) {
-    ElMessage.warning('门店联系电话格式不正确，请填写手机号或带区号的座机号')
+    ElMessage.warning('店铺联系电话格式不正确，请填写手机号或带区号的座机号')
     return
   }
   if (!isValidBusinessHours(editor.businessHours)) {
@@ -319,7 +320,7 @@ const openedSubject = ref('')
 async function onResubmit(row: ShopListItem): Promise<void> {
   try {
     await ElMessageBox.confirm(
-      `将「${row.name}」重新提交审核？门店会回到「待审核」，不会直接恢复营业。`,
+      `将「${row.name}」重新提交审核？店铺会回到「待审核」，不会直接恢复营业。`,
       '重新提交审核',
       { type: 'warning', confirmButtonText: '重新提交', cancelButtonText: '取消' },
     )
@@ -340,7 +341,7 @@ async function onAudit(row: ShopListItem, result: 1 | 2): Promise<void> {
   if (result === 1) {
     try {
       await ElMessageBox.confirm(
-        `确认通过门店「${row.name}」的入驻审核？通过后即可在 C 端展示与下单，并自动开通该店的商家后台工号。`,
+        `确认通过店铺「${row.name}」的入驻审核？通过后即可在 C 端展示与下单，并自动开通该店的商家后台工号。`,
         '审核通过',
         { confirmButtonText: '通过', cancelButtonText: '取消', type: 'success' },
       )
@@ -360,7 +361,7 @@ async function onAudit(row: ShopListItem, result: 1 | 2): Promise<void> {
   }
   // 驳回：必填原因
   try {
-    const { value } = await ElMessageBox.prompt('请填写驳回原因（必填，将通知门店）', '驳回门店', {
+    const { value } = await ElMessageBox.prompt('请填写驳回原因（必填，将通知店铺）', '驳回店铺', {
       confirmButtonText: '驳回',
       cancelButtonText: '取消',
       inputType: 'textarea',
@@ -368,7 +369,7 @@ async function onAudit(row: ShopListItem, result: 1 | 2): Promise<void> {
       inputValidator: (v: string) => (v && v.trim().length >= 4) || '驳回原因至少 4 个字',
     })
     await shopApi.audit({ shopId: row.shopId, result: 2, reason: value.trim() })
-    ElMessage.success('已驳回并通知门店')
+    ElMessage.success('已驳回并通知店铺')
     loadList()
     if (detail.value?.shopId === row.shopId) openDetail(row)
   } catch (e) {
@@ -376,16 +377,16 @@ async function onAudit(row: ShopListItem, result: 1 | 2): Promise<void> {
   }
 }
 
-/* ---------------- 启停门店 ---------------- */
+/* ---------------- 启停店铺 ---------------- */
 async function onToggleStatus(row: ShopListItem): Promise<void> {
   const target: 1 | 3 = row.status === 1 ? 3 : 1
   const verb = target === 3 ? '停业' : '复业'
   try {
     await ElMessageBox.confirm(
-      `确认将门店「${row.name}」切换为「${verb}」？${
+      `确认将店铺「${row.name}」切换为「${verb}」？${
         target === 3 ? '停业后 C 端不再展示，已成立订单按原发货流程完成。' : '复业后即可正常发货。'
       }`,
-      `门店${verb}`,
+      `店铺${verb}`,
       { confirmButtonText: verb, cancelButtonText: '取消', type: target === 3 ? 'warning' : 'success' },
     )
     await shopApi.status({ shopId: row.shopId, status: target })
@@ -404,7 +405,7 @@ async function onRefreshGeo(): Promise<void> {
   try {
     const res = await shopApi.refreshGeo()
     if (res.refreshed > 0) {
-      ElMessage.success(`已刷新 ${res.refreshed} 家门店的坐标 Hash`)
+      ElMessage.success(`已刷新 ${res.refreshed} 家店铺的坐标 Hash`)
     } else {
       ElMessage.info('没有需要刷新的坐标')
     }
@@ -421,7 +422,7 @@ async function onRefreshGeo(): Promise<void> {
     <div class="kpi-row">
       <div class="kpi kpi-total" @click="quickFilter('all')">
         <div class="kpi-v">{{ summary?.total ?? 0 }}</div>
-        <div class="kpi-k">门店总数</div>
+        <div class="kpi-k">店铺总数</div>
       </div>
       <div class="kpi kpi-green" @click="quickFilter('1')">
         <div class="kpi-v">{{ summary?.open ?? 0 }}</div>
@@ -456,7 +457,7 @@ async function onRefreshGeo(): Promise<void> {
         />
         <el-input
           v-model="keywordInput"
-          placeholder="门店名 / 地址"
+          placeholder="店铺名 / 地址"
           clearable
           style="width: 200px"
           @keyup.enter="loadList"
@@ -467,18 +468,18 @@ async function onRefreshGeo(): Promise<void> {
       </div>
 
       <div class="action-bar">
-        <el-button v-perm="PERM.SHOP_SAVE" type="primary" @click="openCreateEditor">新建门店</el-button>
+        <el-button v-perm="PERM.SHOP_SAVE" type="primary" @click="openCreateEditor">新建店铺</el-button>
         <el-button v-perm="PERM.SHOP_SAVE" :loading="refreshing" @click="onRefreshGeo">
           批量刷新坐标
         </el-button>
         <span class="tip">
-          待审核门店需通过审核才能营业；停业门店 C 端不再展示，保留历史订单与佣金快照
+          待审核店铺需通过审核才能营业；停业店铺 C 端不再展示，保留历史订单与佣金快照
         </span>
       </div>
 
-      <el-table v-loading="loading" :data="list" empty-text="暂无门店" style="width: 100%">
+      <el-table v-loading="loading" :data="list" empty-text="暂无店铺" style="width: 100%">
         <el-table-column label="ID" width="70" prop="shopId" />
-        <el-table-column label="门店名称" min-width="200" show-overflow-tooltip>
+        <el-table-column label="店铺名称" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">
             <el-button link type="primary" @click="openDetail(row)">{{ row.name }}</el-button>
             <span v-if="!row.hasGeo" class="tag-no-geo">坐标缺失</span>
@@ -551,7 +552,7 @@ async function onRefreshGeo(): Promise<void> {
         v-model:page-num="pageNum"
         :total="total"
         :page-size="50"
-        unit="家门店"
+        unit="家店铺"
         @update:page-num="loadList"
       />
 
@@ -562,7 +563,7 @@ async function onRefreshGeo(): Promise<void> {
     </PanelCard>
 
     <!-- 详情抽屉 -->
-    <el-drawer v-model="detailVisible" title="门店详情" size="55%" direction="rtl">
+    <el-drawer v-model="detailVisible" title="店铺详情" size="55%" direction="rtl">
       <div v-loading="detailLoading" class="detail">
         <template v-if="detail">
           <!-- 基本信息 -->
@@ -682,28 +683,31 @@ async function onRefreshGeo(): Promise<void> {
     <!-- 新建 / 编辑 -->
     <el-dialog
       v-model="editorVisible"
-      :title="editorMode === 'create' ? '新建门店' : '编辑门店'"
+      :title="editorMode === 'create' ? '新建店铺' : '编辑店铺'"
       width="640px"
       :close-on-click-modal="false"
     >
       <el-form :model="editor" label-width="100px" label-position="right">
-        <el-form-item label="门店名称" required>
+        <el-form-item label="店铺名称" required>
           <el-input v-model="editor.name" placeholder="示例：鲜果园·麓山店" maxlength="64" show-word-limit />
         </el-form-item>
-        <el-form-item label="门店类型" required>
+        <el-form-item label="店铺类型" required>
           <el-select v-model="editor.shopType" style="width: 100%">
             <el-option v-for="t in SHOP_TYPE_OPTIONS" :key="t.key" :label="t.name" :value="Number(t.key)" />
           </el-select>
         </el-form-item>
         <el-form-item label="联系电话">
-          <el-input v-model="editor.phone" placeholder="门店联系电话" maxlength="20" />
+          <el-input v-model="editor.phone" placeholder="店铺联系电话" maxlength="20" />
         </el-form-item>
         <el-form-item label="所在地区">
-          <div class="region-row">
-            <el-input v-model="editor.province" placeholder="省" style="flex: 1" />
-            <el-input v-model="editor.city" placeholder="市" style="flex: 1; margin-left: 8px" />
-            <el-input v-model="editor.district" placeholder="区/县" style="flex: 1; margin-left: 8px" />
-          </div>
+          <RegionCascader
+            :province="editor.province"
+            :city="editor.city"
+            :district="editor.district"
+            @update:province="editor.province = $event"
+            @update:city="editor.city = $event"
+            @update:district="editor.district = $event"
+          />
         </el-form-item>
         <el-form-item label="详细地址" required>
           <el-input v-model="editor.address" placeholder="街道门牌号" maxlength="255" />
@@ -725,8 +729,8 @@ async function onRefreshGeo(): Promise<void> {
           <el-checkbox v-model="editor.deliveryEnabled" :true-value="1" :false-value="0">开启快递配送</el-checkbox>
         </el-form-item>
         <el-form-item label="运费模板">
-          <el-select v-model="editor.freightTemplateId" placeholder="不使用模板（按下方门店字段）" clearable style="width: 320px">
-            <el-option :value="0" label="不使用模板（按门店字段）" />
+          <el-select v-model="editor.freightTemplateId" placeholder="不使用模板（按下方店铺字段）" clearable style="width: 320px">
+            <el-option :value="0" label="不使用模板（按店铺字段）" />
             <el-option v-for="t in freightTemplates" :key="t.id" :value="t.id" :label="t.name" />
           </el-select>
           <div class="form-tip">选择模板后，下方「配送配置」的运费/包邮门槛不再生效</div>
@@ -765,7 +769,7 @@ async function onRefreshGeo(): Promise<void> {
             />
           </el-select>
           <div class="form-tip">
-            门店 = 助残农户的社区直供点：关联后商家端「爱心与荣誉」可看本店农户收到的爱心与勋章
+            店铺 = 助残农户的社区直供点：关联后商家端「爱心与荣誉」可看本店农户收到的爱心与勋章
           </div>
         </el-form-item>
         <el-form-item label="结算周期">
@@ -773,10 +777,10 @@ async function onRefreshGeo(): Promise<void> {
         </el-form-item>
         <el-form-item label="微信二级商户号">
           <el-input v-model="editor.wechatSubMchid" maxlength="32" placeholder="平台收付通进件成功后填写，空 = 尚未接入" style="width: 320px" />
-          <div class="form-tip">真实支付按门店使用该二级商户号；未填写时只允许 mock 支付，不能上线真实收款。</div>
+          <div class="form-tip">真实支付按店铺使用该二级商户号；未填写时只允许 mock 支付，不能上线真实收款。</div>
         </el-form-item>
-        <el-form-item label="门店简介">
-          <el-input v-model="editor.intro" type="textarea" :rows="2" maxlength="512" show-word-limit placeholder="用于 C 端门店详情页" />
+        <el-form-item label="店铺简介">
+          <el-input v-model="editor.intro" type="textarea" :rows="2" maxlength="512" show-word-limit placeholder="用于 C 端店铺详情页" />
         </el-form-item>
       </el-form>
       <template #footer>

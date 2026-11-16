@@ -233,6 +233,7 @@ onMounted(() => {
           <el-button v-perm="PERM.GOODS_STATUS" size="small" @click="batchStatus(1)">批量上架</el-button>
           <el-button v-if="isMerchant" v-perm="PERM.GOODS_STATUS" size="small" @click="batchStatus(0)">批量下架</el-button>
         </template>
+        <el-button v-if="!isMerchant" v-perm="PERM.GOODS_VIEW" @click="router.push('/goods/banned-words')">违禁词库</el-button>
         <el-button v-perm="PERM.GOODS_SAVE" type="primary" @click="goEdit()">
           <el-icon style="margin-right: 4px"><Plus /></el-icon>新增商品
         </el-button>

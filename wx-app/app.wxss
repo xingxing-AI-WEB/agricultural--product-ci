@@ -36,6 +36,8 @@ page {
   font-size: 28rpx;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  /* 禁止页面回弹把 fixed 的 TabBar 一起拖走；普通滚动不受影响 */
+  overscroll-behavior-y: contain;
 }
 
 /* 页面根容器：35 个页面的 .page 都是这两条声明，收上来一次写；

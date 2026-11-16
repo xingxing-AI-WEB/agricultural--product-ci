@@ -19,8 +19,8 @@ const loading = ref(false)
 const saving = ref(false)
 
 /**
- * 归属候选（商家 = 门店 = 助残农户）。
- * 拉取失败不阻断本页：运营可能只有账号管理权限而没有门店/农户查看权限，
+ * 归属候选（商家 = 店铺 = 助残农户）。
+ * 拉取失败不阻断本页：运营可能只有账号管理权限而没有店铺/农户查看权限，
  * 那种情况下归属下拉置空并给出提示，而不是整页报错。
  */
 const shops = ref<{ shopId: number; name: string }[]>([])
@@ -108,7 +108,7 @@ async function save(): Promise<void> {
   }
   // 商家角色必须有归属：没绑主体的 AU 账号一登录就撞 40304，等于开了个废号
   if (isMerchantRole.value && !form.shopId && !form.farmerId) {
-    ElMessage.warning('商家角色需要归属到门店或农户')
+    ElMessage.warning('商家角色需要归属到店铺或农户')
     return
   }
   const isMerchantAcct = isMerchantAccount.value
@@ -325,22 +325,22 @@ onMounted(() => {
           </el-select>
         </el-form-item>
         <template v-if="isMerchantRole">
-          <el-form-item label="归属门店">
+          <el-form-item label="归属店铺">
             <el-select v-model="form.shopId" clearable filterable :disabled="scopeDenied"
-              placeholder="选择这家工号代表哪家门店" style="width: 100%">
+              placeholder="选择这家工号代表哪家店铺" style="width: 100%">
               <el-option v-for="s in shops" :key="s.shopId" :label="s.name" :value="s.shopId" />
             </el-select>
           </el-form-item>
           <el-form-item label="归属农户">
             <el-select v-model="form.farmerId" clearable filterable :disabled="scopeDenied"
-              placeholder="助残农户（商家＝门店＝农户，同一主体）" style="width: 100%">
+              placeholder="助残农户（商家＝店铺＝农户，同一主体）" style="width: 100%">
               <el-option v-for="f in farmers" :key="f.id" :label="f.name" :value="f.id" />
             </el-select>
             <p v-if="scopeDenied" class="form-tip">
-              当前账号没有门店/农户查看权限，无法在此选择归属；请让有权限的运营在门店/农户页审核开通。
+              当前账号没有店铺/农户查看权限，无法在此选择归属；请让有权限的运营在店铺/农户页审核开通。
             </p>
             <p v-else class="form-tip">
-              门店与农户至少填一个；一家主体只保留一个工号，重复绑定会被拒绝。
+              店铺与农户至少填一个；一家主体只保留一个工号，重复绑定会被拒绝。
             </p>
           </el-form-item>
         </template>

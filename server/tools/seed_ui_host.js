@@ -1,3 +1,4 @@
+process.env.XZ_MFA_DEMO_CODE = '123456';
 /**
  * 运营端 UI 截图演示数据 —— 单进程宿主版
  *

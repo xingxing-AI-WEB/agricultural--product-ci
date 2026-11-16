@@ -4,6 +4,8 @@ const rules = require('../rules');
 const distribute = require('../distribute');
 const merchantOwnership = require('../merchantOwnership');
 const goodsMedia = require('../goodsMedia');
+const goodsReviews = require('../goodsReviews');
+const addressText = require('../addressText');
 const { bizError } = require('../http');
 
 /**
@@ -73,6 +75,8 @@ module.exports = {
       }
       // 月销从订单实时算；整个列表只算一次，逐件复用
       const soldMap = rules.monthSoldMap(ctx.d);
+      // 评价数 / 好评率同样一次算好复用，避免逐件扫评价集合
+      const reviewMap = goodsReviews.summaryMap(ctx.d);
       if (q.sort === 'sales') {
         // 按「本月实际成交」排序，而不是从未维护的 goods.soldCount
         list = list.slice().sort(function (a, b) {
@@ -83,7 +87,7 @@ module.exports = {
       else if (q.sort === 'price_desc') list = list.slice().sort(function (a, b) { return b.price - a.price; });
       else list = list.slice().sort(function (a, b) { return b.sort - a.sort; });
       return rules.paginate(list.map(function (g) {
-        return rules.briefGoods(g, ctx.d, soldMap);
+        return rules.briefGoods(g, ctx.d, soldMap, reviewMap);
       }), q.pageNum, q.pageSize);
     },
   },
@@ -122,6 +126,37 @@ module.exports = {
       };
 
       const monthSold = rules.monthSoldOf(ctx.d, g.goodsId);
+      // 长标题前置卖点：先给一句短卖点，再落到商品全名（详情页视觉层级用）
+      const visibleTags = (g.tags || []).filter(function (tag) {
+        return ['助残直供', '助残手作', '农户'].indexOf(String(tag)) === -1;
+      });
+      const sellingPoint = visibleTags.slice(0, 2).join(' · ') ||
+        (g.services || []).slice(0, 2).join(' · ') || '产地直发 · 平台售后';
+      /*
+       * 发货结构化参数（详情页信任区）：数据必须来自门店/配置，不能前端硬编码。
+       * - 发货地：门店省市 > 门店地址 > 农户所在地区；
+       * - 发货时效：门店 avgPrepareMin（分钟），无门店按平台 48 小时兜底；
+       * - 快递公司：平台已接入的承运商，实际以商家发货录入为准。
+       */
+      const prepareMin = Number(shop.avgPrepareMin || 0);
+      const originText = [shop.province, shop.city, shop.district].filter(Boolean).join(' ') ||
+        addressText.cleanAddress(shop.address || '', [shop.province, shop.city, shop.district]) ||
+        String(farmer.regionFull || farmer.region || '').trim() ||
+        '产地直发';
+      const deliveryTimeText = prepareMin > 0
+        ? (prepareMin >= 60
+          ? '商家接单后约 ' + (Math.round(prepareMin / 6) / 10) + ' 小时内发出'
+          : '商家接单后约 ' + prepareMin + ' 分钟内发出')
+        : '下单后 48 小时内发出';
+      const courierText = require('../logistics').CARRIERS.slice(0, 3)
+        .map(function (c) { return c.name; }).join(' / ') + '（以商家实际发货为准）';
+      const shippingInfo = {
+        origin: originText,
+        originDetail: addressText.cleanAddress(shop.address || '', [shop.province, shop.city, shop.district]),
+        deliveryTime: deliveryTimeText,
+        courier: courierText,
+        promise: '坏果包赔 · 平台售后协调',
+      };
       return {
         goodsId: g.goodsId,
         name: g.name,
@@ -132,12 +167,16 @@ module.exports = {
         soldText: '月销' + monthSold,
         soldCount: monthSold,
         images: g.images,
-        tags: (g.tags || []).filter(function (tag) {
-          return ['助残直供', '助残手作', '农户'].indexOf(String(tag)) === -1;
-        }),
+        // 卖点：与下方标签同源，保证「标题上的卖点」和标签不会互相打脸
+        sellingPoint: sellingPoint,
+        tags: visibleTags,
         services: g.services,
         stock: g.stock,
         soldOut: soldOut,
+        // 评价数与好评率（与列表卡、农户故事商品卡同一 reviews 集合）
+        reviewSummary: goodsReviews.summaryOf(ctx.d, g.goodsId),
+        // 发货地 / 时效 / 快递公司（信任区结构化参数）
+        shippingInfo: shippingInfo,
         isOwnGoods: merchantOwnership.ownsGoods(ctx.d, ctx.user && ctx.user.userId, g),
         promotion: promotionOf(ctx.d, g, soldOut),
         status: g.status,
@@ -165,10 +204,10 @@ module.exports = {
           disabilityType: farmer.disabilityType,
           businessType: farmer.businessType,
           desc: '认证农户经营 · 商家发货 · 平台售后协调',
-          storyEntry: !!farmer.story,
+          storyEntry: !!rules.cleanFarmerStory(farmer.story),
           // 海报要一句能带走的话：给完整故事，由客户端按版面截断并补省略号。
           // 这里先 slice(0,40) 会让海报拿到半句（「6 户残疾」直接断掉）。
-          storyBrief: farmer.story || '',
+          storyBrief: rules.cleanFarmerStory(farmer.story),
         },
         // v0.4 社区电商：门店与履约能力（结算页据此决定走自提/配送还是老路径）
         shopId: Number(g.shopId || 0),
@@ -176,6 +215,15 @@ module.exports = {
         fulfillTypes: g.fulfillTypes || [],
         shop: shopBriefOf(ctx.d, g),
       };
+    },
+  },
+
+  /** 商品评价列表（详情页半屏弹层）：昵称已脱敏，只返回展示字段 */
+  'GET /api/mp/goods/reviews': {
+    handle: function (ctx) {
+      const g = rules.findGoods(ctx.q.goodsId);
+      if (!g) throw bizError(40401, '商品不存在或已删除');
+      return goodsReviews.pageOf(ctx.d, g.goodsId, ctx.q);
     },
   },
 

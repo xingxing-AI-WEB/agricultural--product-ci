@@ -1,3 +1,4 @@
+process.env.XZ_MFA_DEMO_CODE = '123456';
 /**
  * 已下线履约（老路径 / 自提）清理链路自测
  *

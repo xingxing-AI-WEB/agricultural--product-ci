@@ -22,10 +22,13 @@ const payment = require('../payment');
 const store = require('../store');
 const storyVideos = require('../storyVideos');
 const goodsModeration = require('../goodsModeration');
+const goodsValidation = require('../goodsValidation');
+const bannedWords = require('../bannedWords');
 const goodsVideoProcessor = require('../goodsVideoProcessor');
 const upload = require('../upload');
 const rules = require('../rules');
 const util = require('../util');
+const goodsReviews = require('../goodsReviews');
 const { bizError } = require('../http');
 const inputValidation = require('../inputValidation');
 
@@ -119,7 +122,7 @@ function currentMerchant(d, userId) {
       : '认证未通过，请先完成农户认证');
   }
   const shop = farmerProfile.shopOfFarmer(d, farmer.farmerId);
-  if (!shop) throw bizError(40030, '门店尚未开通，请联系平台完成商家开通');
+  if (!shop) throw bizError(40030, '店铺尚未开通，请联系平台完成商家开通');
   // kind=farmer：商品/订单按 farmerId 归属；save 时再显式写 shopId
   const actor = {
     // kind 必须显式写：merchantScope.ownsGoods/orderItemsFor 直接读 m.kind，
@@ -376,7 +379,7 @@ module.exports = {
       const m = currentMerchant(ctx.d, ctx.user.userId);
       /*
        * 工作台与商品列表必须用同一个数据域判定（merchantScope）。
-       * 之前这里按 farmerId 过滤，而商品列表对门店商家按 shopId 过滤：
+       * 之前这里按 farmerId 过滤，而商品列表对店铺商家按 shopId 过滤：
        * 两者不一致时，工作台「库存要看看」有数字，点进去却可能一条都没有。
        */
       const ownGoods = merchantScope.filterGoods(m.actor, (ctx.d.goods || []).slice());
@@ -412,6 +415,7 @@ module.exports = {
         return Number(message.userId) === Number(ctx.user.userId) &&
           notify.scopeOf(message) === 'merchant' && !message.read;
       }).length;
+      const ownReviews = goodsReviews.merchantReviewsOf(ctx.d, m.actor);
       return {
         canSwitch: true,
         state: 'approved',
@@ -439,6 +443,10 @@ module.exports = {
         todayViewCount: todayViewCount,
         unreadMessageCount: unreadMessageCount,
         orderCount: orders.length,
+        reviewCount: ownReviews.length,
+        pendingReplyCount: ownReviews.filter(function (r) {
+          return !String(r.replyContent || '').trim();
+        }).length,
       };
     },
   },
@@ -534,6 +542,9 @@ module.exports = {
         categories: productCatalog.CATEGORIES,
         goodsTypes: productCatalog.NATURES,
         licenseTypes: productCatalog.licenseTypes(),
+        // 违禁词库：商家端本地预检用，最终仍以保存接口校验为准
+        bannedWords: bannedWords.enabledRows(ctx.d).filter(function (row) { return row.level !== 'warn'; }).map(function (row) { return row.word; }),
+        warnWords: bannedWords.enabledRows(ctx.d).filter(function (row) { return row.level === 'warn'; }).map(function (row) { return row.word; }),
         categoriesByNature: productCatalog.NATURES.reduce(function (out, nature) {
           out[nature.code] = productCatalog.categoriesFor(nature.code);
           return out;
@@ -673,12 +684,17 @@ module.exports = {
       const m = currentMerchant(ctx.d, ctx.user.userId);
       const p = ctx.q || {};
       const id = Number(p.id || 0);
-      const name = String(p.name || '').trim();
-      if (!name) throw bizError(40030, '请填写商品名称');
-      const priceFen = Math.max(0, Math.round(Number(p.priceFen || 0)));
-      if (!(priceFen > 0)) throw bizError(40030, '请填写商品价格');
-      const stock = Math.max(0, Math.round(Number(p.stock || 0)));
+      const name = goodsValidation.assertName(p.name, ctx.d);
+      const priceFen = goodsValidation.assertPriceFen(p.priceFen);
+      const stock = goodsValidation.assertStock(p.stock);
       const specs = Array.isArray(p.specs) && p.specs.length ? p.specs : ['默认'];
+      goodsValidation.assertGoodsText({
+        name: name,
+        description: p.description,
+        specs: specs,
+      }, ctx.d);
+      // BUG-006：逐 SKU 独立定价必须逐行合法
+      goodsValidation.assertSkuRows(p.skus);
 
       const cfg = settlementConfig.effective(ctx.d, {}).config;
       const goodsType = Math.max(1, Math.min(3, Number(p.goodsType || 1)));
@@ -749,7 +765,7 @@ module.exports = {
         merchantScope.assertOwnsGoods(m.actor, g, bizError);
         needsResubmit = Number(g.status) === goodsModeration.STATUS.PLATFORM_OFF ||
           String(g.reviewStatus || '') === 'pending';
-        g.name = name.slice(0, 60);
+        g.name = name;
         g.categoryKey = categoryKey;
         g.categoryId = g.categoryKey;
         g.price = priceFen;
@@ -771,7 +787,7 @@ module.exports = {
         const newId = nextGoodsId(ctx.d);
         g = {
           goodsId: newId,
-          name: name.slice(0, 60),
+          name: name,
           categoryId: categoryKey,
           categoryKey: categoryKey,
           farmerId: Number(m.farmer.farmerId),
@@ -1038,6 +1054,31 @@ module.exports = {
     },
   },
 
+  /* ---------------- 买家评价（商家回复） ---------------- */
+  'GET /api/mp/merchant/reviews': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const m = currentMerchant(ctx.d, ctx.user.userId);
+      return goodsReviews.merchantPage(ctx.d, m.actor, ctx.q);
+    },
+  },
+
+  'POST /api/mp/merchant/review/reply': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const m = currentMerchant(ctx.d, ctx.user.userId);
+      const out = goodsReviews.merchantReply(
+        ctx.d,
+        m.actor,
+        ctx.q.reviewId,
+        ctx.q.content,
+        m.actor.name || m.farmer.name || ''
+      );
+      ctx.save();
+      return out;
+    },
+  },
+
   'GET /api/mp/merchant/settlement/summary': {
     auth: 'mp',
     handle: function (ctx) {
@@ -1152,7 +1193,7 @@ module.exports = {
         const policy = freightTemplates.ofShop(ctx.d, shop);
         if (policy) {
           /*
-           * GET 返回的是模板生效值，不是门店旧字段。只跟旧字段比较会把
+           * GET 返回的是模板生效值，不是店铺旧字段。只跟旧字段比较会把
            * 「读出 5 元再原样写回」误判成修改并抛 40030；因此只要提交值等于
            * 生效值或等于旧字段（真正的 no-op），都视为未修改。
            */

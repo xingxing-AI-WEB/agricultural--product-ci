@@ -12,6 +12,7 @@ module.exports = Object.assign(
   require('./dashboard'),
   require('./merchant'),
   require('./goods'),
+  require('./bannedWords'),
   require('./order'),
   require('./fulfill'),
   require('./commission'),

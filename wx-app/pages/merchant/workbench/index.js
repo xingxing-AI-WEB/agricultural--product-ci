@@ -145,6 +145,10 @@ Page({
     wx.navigateTo({ url: '/pages/merchant/settlement/index' });
   },
 
+  onReviews: function () {
+    wx.navigateTo({ url: '/pages/merchant/reviews/index' });
+  },
+
   onVideos: function () {
     wx.navigateTo({ url: '/pages/merchant/videos/index' });
   },

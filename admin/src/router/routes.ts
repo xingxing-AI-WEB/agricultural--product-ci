@@ -47,7 +47,7 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '数据统计', permission: PERM.MERCHANT_VIEW },
       },
       {
-        // 只对助残农户开放（菜单里按 merchantKind 控制）；门店商家直接访问会拿到 40307
+        // 只对助残农户开放（菜单里按 merchantKind 控制）；店铺商家直接访问会拿到 40307
         path: 'merchant/care',
         name: 'merchant-care',
         component: () => import('@/views/merchant/care.vue'),
@@ -64,6 +64,12 @@ export const routes: RouteRecordRaw[] = [
         name: 'goods-edit',
         component: () => import('@/views/goods/edit.vue'),
         meta: { title: '新增/编辑', permission: PERM.GOODS_SAVE, hidden: true },
+      },
+      {
+        path: 'goods/banned-words',
+        name: 'goods-banned-words',
+        component: () => import('@/views/goods/banned-words.vue'),
+        meta: { title: '违禁词库', permission: PERM.GOODS_VIEW, hidden: true },
       },
       {
         path: 'order',
@@ -118,7 +124,7 @@ export const routes: RouteRecordRaw[] = [
         path: 'shop',
         name: 'shop',
         component: () => import('@/views/shop/index.vue'),
-        meta: { title: '旧门店管理', permission: PERM.SHOP_VIEW, hidden: true },
+        meta: { title: '旧店铺管理', permission: PERM.SHOP_VIEW, hidden: true },
       },
       {
         path: 'freight',

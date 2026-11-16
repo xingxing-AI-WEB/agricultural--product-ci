@@ -112,6 +112,8 @@ module.exports = {
         amount: ctx.q.amount,
         targetFarmerId: intOf(ctx.q.targetFarmerId, 0),
         targetProjectId: intOf(ctx.q.targetProjectId, 0),
+        // 祝福语选填：只随捐赠留档，不进公开支持墙
+        blessing: strOf(ctx.q.blessing),
       });
       if (idemKey) {
         if (!ctx.d.idempotents) ctx.d.idempotents = {};

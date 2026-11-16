@@ -304,6 +304,40 @@
   border: none;
 }
 
+.mw-review-entry {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  padding: 16rpx 18rpx;
+  border-radius: 14rpx;
+  background: #FBF8EF;
+  border: 1rpx dashed #EADDC8;
+}
+.mw-review-ic {
+  width: 34rpx;
+  height: 34rpx;
+  flex-shrink: 0;
+}
+.mw-review-tx {
+  flex: 1;
+  min-width: 0;
+}
+.mw-review-t {
+  font-size: 23rpx;
+  color: #3B3226;
+  font-weight: 600;
+}
+.mw-review-d {
+  margin-top: 4rpx;
+  font-size: 19rpx;
+  color: #A79A84;
+}
+.mw-review-arw {
+  width: 22rpx;
+  height: 22rpx;
+  flex-shrink: 0;
+}
+
 .mw-money {
   overflow: hidden;
 }

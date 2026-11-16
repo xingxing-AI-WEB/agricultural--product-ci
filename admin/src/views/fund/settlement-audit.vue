@@ -8,9 +8,9 @@
  * settlementNo 以 MSR 开头 = 冲正行（金额为负），要区分标记。
  */
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { settlementAuditApi, type MerchantSettlementItem, type SnapshotItem } from '@/api/settlementAudit'
-import { SETTLE_LEVEL, SNAPSHOT_STATUS } from '@/config/constants'
+import { PERM, SETTLE_LEVEL, SNAPSHOT_STATUS } from '@/config/constants'
 import { fen2yuan, formatAmountCompact } from '@/utils/money'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
@@ -117,6 +117,22 @@ async function openDetail(row: SnapshotItem): Promise<void> {
   }
 }
 
+async function onRecalcSnapshot(row: SnapshotItem): Promise<void> {
+  const result = await ElMessageBox.prompt(
+    `仅补齐订单 ${row.orderNo} 的挂起快照，不修改已收金额。请填写补算原因：`,
+    '重算结算快照',
+    {
+      confirmButtonText: '确认重算',
+      cancelButtonText: '取消',
+      inputValidator: (value) => String(value || '').trim().length >= 4 || '请填写至少 4 个字的补算原因',
+    },
+  )
+  await settlementAuditApi.recalcSnapshot(row.orderNo, String(result.value).trim())
+  ElMessage.success('结算快照已重算并写入操作日志')
+  await loadSnapshots()
+  if (detail.value?.orderNo === row.orderNo) detail.value = await settlementAuditApi.snapshotDetail(row.orderNo)
+}
+
 const detailStatus = computed(() => (detail.value ? statusMeta(detail.value.status) : null))
 
 function chainText(node: { level: number; scopeId: string }): string {
@@ -218,6 +234,13 @@ onMounted(load)
         <el-table-column label="操作" width="80" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openDetail(row)">详情</el-button>
+            <el-button
+              v-if="row.status === 0"
+              v-perm="PERM.FUND_SETTLEMENT_EDIT"
+              link
+              type="warning"
+              @click="onRecalcSnapshot(row)"
+            >重算</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -243,7 +266,7 @@ onMounted(load)
               <el-tag v-if="row.settlementNo.startsWith('MSR')" size="small" type="info" effect="plain" class="ml">回冲</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="门店" min-width="150" prop="shopName" show-overflow-tooltip />
+          <el-table-column label="店铺" min-width="150" prop="shopName" show-overflow-tooltip />
           <el-table-column label="订单数" min-width="80" prop="orderCount" />
           <el-table-column label="销售额" min-width="100">
             <template #default="{ row }"><span class="price"><i>¥</i>{{ fen2yuan(row.gmvFen) }}</span></template>

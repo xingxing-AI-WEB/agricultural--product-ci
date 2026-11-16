@@ -17,6 +17,7 @@ const money = require('../../utils/money');
 const track = require('../../utils/track');
 const util = require('../../utils/util');
 const orderBadges = require('../../utils/orderBadges');
+const recentViews = require('../../utils/recentViews');
 
 const TAB_PAGES = ['/pages/home/index', '/pages/love/index', '/pages/mine/index'];
 
@@ -191,11 +192,16 @@ Page({
       });
   },
 
+  /**
+   * 最近浏览红点：看过的店铺不再提示，有新浏览（viewedAt 更新）才重新出现。
+   * 拉 50 条是为了在「打开过最近浏览页」后，用 viewedAt 与服务端逐条比对；
+   * 只拉 1 条时 total 仍是历史总数，红点永远清不掉。
+   */
   loadRecentViews: function () {
     const self = this;
-    return api.getRecentStoreViews({ pageNum: 1, pageSize: 1 })
+    return api.getRecentStoreViews({ pageNum: 1, pageSize: 50 })
       .then(function (res) {
-        self.setData({ recentViewCount: Number(res && res.total || 0) });
+        self.setData({ recentViewCount: recentViews.unseenCount(res) });
         return res;
       })
       .catch(function () {

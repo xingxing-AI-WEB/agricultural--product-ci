@@ -29,7 +29,7 @@ function validateTarget(d, farmerId, goodsIds, primaryGoodsId) {
   const shop = storyVideos.shopOf(d, ((d.shops || []).filter(function (s) {
     return Number(s.farmerId) === Number(farmerId);
   })[0] || {}).shopId);
-  if (!shop) throw bizError(40004, '商家门店不存在');
+  if (!shop) throw bizError(40004, '商家店铺不存在');
   const primary = Number(primaryGoodsId || ids[0] || 0);
   if (primary && ids.indexOf(primary) < 0) {
     throw bizError(40002, '主商品必须在关联商品中');

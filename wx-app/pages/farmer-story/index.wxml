@@ -1,38 +1,71 @@
 <view class="page">
-  <nav-bar mode="title" title="农户故事" back="{{true}}" />
+  <!-- 顶部悬浮操作：不占正文版位，压在视频/主图上 -->
+  <view class="fs-top" style="padding-top:{{statusBarHeight}}px">
+    <view class="fs-top-btn" bindtap="onBack">
+      <view class="ic ic-chevron-left-ink fs-top-ic"></view>
+    </view>
+    <view class="fs-top-btn fs-top-more" style="margin-right:{{capsuleWidth}}px" bindtap="onMore">
+      <view class="ic ic-cat-more-ink fs-top-ic"></view>
+    </view>
+  </view>
 
   <block wx:if="{{farmer}}">
-    <!--
-      ============ 头部：贴在牛皮纸上的拍立得（1105 反馈重做） ============
-      原来是一块深绿大色卡 + 白色圆形头像 + ¥0万，既不像「故事」，
-      又把最该露脸的「人」压成一个空圈。改成手账里的一张照片：
-      照片来自她家在售农货的主图（农户detail接口不返图片，合规上也不给生活照），
-      姓名手写在地脚上，地区做邮戳，身份做印章。
-    -->
+    <!-- ============ 1. 顶部主视觉：视频优先，没有就高清主图 ============ -->
     <view class="fs-hero">
-      <view class="fs-photo">
-        <image wx:if="{{heroImage}}" class="fs-photo-img" src="{{heroImage}}" mode="aspectFill" lazy-load />
-        <view wx:else class="fs-photo-ph">
-          <view class="ic ic-user-ink3 fs-photo-ph-ic"></view>
-          <text class="fs-photo-ph-t">TA 的照片整理中</text>
+      <video
+        wx:if="{{videoUrl}}"
+        class="fs-hero-media"
+        src="{{videoUrl}}"
+        poster="{{videoPoster}}"
+        controls="{{true}}"
+        show-center-play-btn="{{true}}"
+        object-fit="cover"
+      ></video>
+      <image
+        wx:elif="{{heroImage}}"
+        class="fs-hero-media"
+        src="{{heroImage}}"
+        mode="aspectFill"
+        lazy-load="{{true}}"
+      />
+      <view wx:else class="fs-hero-ph">
+        <view class="ic ic-user-ink3 fs-hero-ph-ic"></view>
+        <text class="fs-hero-ph-t">TA 的照片整理中</text>
+      </view>
+      <view class="fs-hero-shade"></view>
+      <view class="fs-hero-seal">
+        <text>助残</text>
+        <text>农户</text>
+      </view>
+    </view>
+
+    <!-- 基本信息卡：头像 / 真实姓名 / 认证与残疾等级 / 关注 + 进店 -->
+    <view class="fs-profile card-lg">
+      <view class="fs-profile-row">
+        <view class="fs-avatar">
+          <image wx:if="{{heroImage}}" class="fs-avatar-img" src="{{heroImage}}" mode="aspectFill" lazy-load="{{true}}" />
+          <view wx:else class="ic ic-user-ink3 fs-avatar-ic"></view>
         </view>
-        <view class="fs-photo-tape"></view>
-        <view class="fs-photo-cap">
-          <text class="fs-nm serif">{{farmer.name}}</text>
-          <text class="fs-region">{{farmer.region}}</text>
+        <view class="fs-profile-info">
+          <view class="fs-name-row">
+            <text class="fs-nm serif">{{farmer.name}}</text>
+          </view>
+          <view class="fs-tags">
+            <text class="fs-tag fs-tag-green">认证农户</text>
+            <text wx:if="{{disabilityText}}" class="fs-tag">{{disabilityText}}</text>
+          </view>
         </view>
-        <view class="fs-seal stamp-seal">
-          <text>助残</text>
-          <text>农户</text>
+        <view class="fs-follow {{followed ? 'on' : ''}}" bindtap="onFollow">
+          {{followed ? '已关注' : (followBusy ? '处理中' : '＋ 关注')}}
         </view>
       </view>
 
-      <view class="fs-chips">
-        <text class="fs-chip">{{disabilityText}}</text>
-        <text class="fs-chip fs-chip-ok">认证农户</text>
+      <view class="fs-enter-row" bindtap="onEnterShop">
+        <text class="fs-region">{{farmer.region}}</text>
+        <text class="fs-enter">进店 <text class="fs-enter-arw">›</text></text>
       </view>
 
-      <!-- 谁关爱了 Ta：头像叠放 + 人数（不能只给一个数字），点击展开完整列表 -->
+      <!-- 谁关爱了 Ta：头像叠放 + 人数，点击展开完整列表 -->
       <view wx:if="{{careTotal}}" class="fs-carers" catchtap="onOpenCarers">
         <view wx:if="{{!carersHidden && carers.length}}" class="fs-carers-stack">
           <view wx:for="{{carers}}" wx:key="userId" class="fs-carer {{item.hasMedal ? 'has-medal' : ''}}" style="background: {{item.bg}}">
@@ -43,58 +76,69 @@
         <text class="fs-carers-note">{{careNote}}</text>
         <view wx:if="{{!carersHidden && carers.length}}" class="fs-carers-arw ic ic-chevron-right-ink3"></view>
       </view>
-
-      <!-- 增收票根：左右两段 + 中间打孔虚线，比「白字压在深绿底上」好读，也不会显示成 ¥0万 -->
-      <view class="fs-ticket">
-        <view class="fs-ticket-main">
-          <view class="fs-ticket-num serif">¥{{incomeText}}</view>
-          <view class="fs-ticket-lb">平台累计带动增收（元）</view>
-        </view>
-        <view class="fs-ticket-perf"></view>
-        <view class="fs-ticket-stub">
-          <text class="fs-ticket-stub-t">农货</text>
-          <text class="fs-ticket-stub-t">直供</text>
-        </view>
-      </view>
     </view>
 
-    <!-- ============ 中部：故事纸条（装订线 + 落款印章） ============ -->
+    <!-- ============ 2. 核心成就卡：温情文案，0 元不说 ¥0 ============ -->
+    <view class="fs-income-card">
+      <text class="fs-income-emoji">🌾</text>
+      <block wx:if="{{incomeText === '0'}}">
+        <text class="fs-income-main">刚刚加入，期待您的第一笔订单</text>
+      </block>
+      <block wx:else>
+        <text class="fs-income-main">已帮 TA 创收</text>
+        <text class="fs-income-num serif">¥{{incomeText}}</text>
+      </block>
+    </view>
+
+    <!-- ============ 3. 农户故事区 ============ -->
     <view class="fs-card">
       <view class="fs-title serif hand-underline">TA 的故事</view>
-      <view class="fs-story">{{farmer.story}}</view>
+      <view class="fs-story {{hasStory ? '' : 'fs-story-empty'}}">{{displayStory}}</view>
       <view class="fs-auth">
         <view class="ic ic-shield-check-green fs-auth-ic"></view>
-        <text>{{farmer.authNote}}</text>
+        <text>本故事已取得农户本人书面授权后发布</text>
       </view>
     </view>
 
-    <!-- 谁支持了我（二期 · 定向捐赠公示，昵称脱敏） -->
-    <view wx:if="{{farmer.supporters && farmer.supporters.total}}" class="fs-card">
-      <view class="fs-title">谁支持了我</view>
-      <view class="fs-sup-sum">
-        <text>{{farmer.supporters.total}} 位爱心伙伴定向支持</text>
-        <text class="fs-sup-love serif">{{farmer.supporters.totalLove}} 爱心值</text>
-      </view>
-      <view class="fs-sup" wx:for="{{farmer.supporters.list}}" wx:key="index">
-        <view class="ic ic-heart-green fs-sup-ic"></view>
-        <text class="fs-sup-nm">{{item.nickname}}</text>
-        <text class="fs-sup-amt">{{item.loveAmount}} 爱心值</text>
-        <text class="fs-sup-tm">{{item.time}}</text>
-      </view>
-      <view class="fs-sup-note">定向捐赠将直接用于支持这位残友的店铺经营</view>
-      <view class="fs-sup-btn" bindtap="onSupportTap">我也定向支持 TA</view>
+    <!-- ============ 4. 农货商品区 ============ -->
+    <view class="fs-sec-hd">
+      <text class="fs-sec-t serif">TA 家的农货</text>
+      <text wx:if="{{goods.length}}" class="fs-sec-more" bindtap="onEnterShop">全部 {{goods.length}} 件 ›</text>
     </view>
-
-    <!-- 该农户的农货 -->
-    <view wx:if="{{goods.length}}" class="fs-goods-hd">TA 家的农货</view>
-    <view wx:if="{{goods.length}}" class="fs-grid">
+    <view wx:if="{{goodsLoading}}" class="fs-goods-tip">正在装车…</view>
+    <view wx:elif="{{goodsFailed}}" class="fs-goods-tip fs-goods-retry" bindtap="onReloadGoods">
+      农货加载失败，点此重试
+    </view>
+    <view wx:elif="{{!goods.length}}" class="fs-goods-tip">农户正在努力上新中...</view>
+    <view wx:else class="fs-grid">
       <goods-card
         wx:for="{{goods}}"
         wx:key="goodsId"
         goods="{{item}}"
         from="farmer_story"
+        showReview="{{true}}"
         bind:cardtap="onGoodsTap"
       />
+    </view>
+
+    <!-- ============ 5. 爱心支持墙 ============ -->
+    <view class="fs-card fs-wall">
+      <view class="fs-title">爱心支持墙</view>
+      <view wx:if="{{farmer.supporters && farmer.supporters.total}}" class="fs-sup-sum">
+        <text>{{farmer.supporters.total}} 位爱心伙伴</text>
+        <text class="fs-sup-love serif">{{farmer.supporters.totalLove}} 爱心值</text>
+      </view>
+      <view wx:if="{{farmer.supporters && farmer.supporters.list.length}}" class="fs-sup-list">
+        <view class="fs-sup" wx:for="{{farmer.supporters.list}}" wx:key="index">
+          <view class="ic ic-heart-green fs-sup-ic"></view>
+          <text class="fs-sup-nm">{{item.nickname}}</text>
+          <text class="fs-sup-amt">{{item.loveAmount}} 爱心值</text>
+          <text class="fs-sup-tm">{{item.time}}</text>
+        </view>
+      </view>
+      <view wx:else class="fs-wall-empty">还没有人送上爱心，成为第一个吧</view>
+      <view class="fs-sup-btn" bindtap="onOpenSupport">为 TA 送上爱心</view>
+      <view class="fs-sup-note">爱心值将直接支持这位残友的店铺经营</view>
     </view>
 
     <!-- 合规提示 -->
@@ -106,25 +150,23 @@
 
   <view wx:elif="{{loading}}" class="fs-card sk" style="height:300rpx;margin:23rpx 27rpx"></view>
 
-  <!--
-    底部操作栏（1105 反馈）：「我来帮」不再重复出现在这里 ——
-    一级页便签的 CTA 就是「我来帮」（买 TA 家的货），二级页页面里本来就有农货网格；
-    底栏只留「分享爱」：看完完整故事，把 TA 讲给别人听。
-  -->
-  <block wx:if="{{farmer}}">
-    <view class="fs-filler"></view>
-    <view class="fs-bar safe-bottom-bar">
-      <button class="fs-bar-share" hover-class="fs-bar-hover" open-type="share">
-        <view class="ic ic-share-white fs-bar-ic"></view>
-        <text>分享 TA 的故事</text>
-      </button>
-    </view>
-  </block>
-
   <view wx:else class="fs-fail">
     <view class="fs-fail-t">故事加载失败</view>
     <view class="fs-fail-btn" bindtap="onRetry">重新加载</view>
   </view>
+
+  <!-- ============ 6. 吸底操作栏：分享 / TA的小店 / 支持TA ============ -->
+  <block wx:if="{{farmer}}">
+    <view class="fs-filler"></view>
+    <view class="fs-bar safe-bottom-bar">
+      <button class="fs-bar-share" hover-class="fs-bar-hover" open-type="share">
+        <view class="ic ic-share-green fs-bar-share-ic"></view>
+      </button>
+      <view class="fs-bar-shop" bindtap="onEnterShop">TA 的小店</view>
+      <view class="fs-bar-support" bindtap="onOpenSupport">支持 TA ❤️</view>
+    </view>
+  </block>
+
   <!-- 关爱过 TA 的人（完整列表） -->
   <view wx:if="{{carersSheet}}" class="fs-sheet-mask" catchtap="onCloseCarers">
     <view class="fs-sheet" catchtap="onNoop">
@@ -145,6 +187,55 @@
         <view wx:if="{{!carersAll.length}}" class="fs-sheet-empty">还没有人关爱过 TA</view>
       </scroll-view>
       <view class="fs-sheet-note">为保护隐私，昵称只显示第一个字</view>
+    </view>
+  </view>
+
+  <!-- 爱心支持半屏弹层：选数量 + 写祝福语 -->
+  <view wx:if="{{supportSheet}}" class="fs-sheet-mask" catchtap="onCloseSupport">
+    <view class="fs-support-sheet" catchtap="onNoop">
+      <view class="fs-support-hd">
+        <text class="fs-support-t serif">为 TA 送上爱心</text>
+        <view class="fs-support-close" bindtap="onCloseSupport">×</view>
+      </view>
+      <view class="fs-support-bal">可用 {{supportBalance}} 爱心值 · 每次至少 {{supportMinLove}} 个</view>
+      <view wx:if="{{supportShortTip}}" class="fs-support-short">{{supportShortTip}}</view>
+
+      <view class="fs-support-presets">
+        <view
+          wx:for="{{supportPresets}}"
+          wx:key="*this"
+          class="fs-support-preset {{supportAmount === item ? 'on' : ''}}"
+          data-amount="{{item}}"
+          bindtap="onPickSupportAmount"
+        >{{item}}</view>
+      </view>
+
+      <view class="fs-support-input-row">
+        <text class="fs-support-input-lb">爱心值</text>
+        <input
+          class="fs-support-input"
+          type="number"
+          value="{{supportAmount}}"
+          bindinput="onSupportAmountInput"
+          placeholder="输入数量"
+          placeholder-class="fs-support-ph"
+        />
+      </view>
+
+      <textarea
+        class="fs-support-textarea"
+        value="{{supportBlessing}}"
+        placeholder="写一句祝福语（选填，最多 100 字）"
+        placeholder-class="fs-support-ph"
+        maxlength="100"
+        bindinput="onBlessingInput"
+      ></textarea>
+
+      <view class="fs-support-submit {{supportSubmitting ? 'off' : ''}}" bindtap="onSubmitSupport">
+        <block wx:if="{{supportSubmitting}}">提交中…</block>
+        <block wx:else>确认送出 {{supportAmount}} 个爱心值</block>
+      </view>
+      <view class="fs-support-note">爱心值送出后不可撤回，将计入 TA 的店铺爱心支持墙。</view>
     </view>
   </view>
 </view>
