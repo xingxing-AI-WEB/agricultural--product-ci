@@ -149,6 +149,27 @@ async function reachable() {
 
     const login = await call('POST', '/api/mp/auth/login', { code: 'mysql-smoke' });
     const mpToken = login.token;
+
+    /*
+     * 埋点必须走真实的 readScope -> track/batch -> ctx.save() -> commitScope。
+     * 直接 INSERT track_events 只能证明表可写，无法覆盖 commitScope 漏判 trackEvents 的历史缺陷。
+     */
+    const trackMarker = 'mysql-track-commit-' + Date.now();
+    await call('POST', '/api/mp/track/batch', {
+      list: [{
+        event: trackMarker,
+        params: { marker: trackMarker },
+        page: 'mysql-smoke',
+        ts: Date.now(),
+      }],
+    }, mpToken);
+    const committedTracks = await store.query(
+      'SELECT `user_id` FROM `track_events` WHERE `event` = ? LIMIT 1',
+      [trackMarker]
+    );
+    assert.strictEqual(committedTracks.length, 1, 'track/batch 应通过 ctx.save() 写入 track_events');
+    assert.ok(Number(committedTracks[0].user_id) > 0, '登录用户埋点必须归属真实 userId');
+    ok('登录埋点经 HTTP 接口提交并落库');
     ok('微信登录（openid 写入 mp_users）');
 
     const goods = await call('GET', '/api/mp/goods/list', null, null, { categoryKey: 'veg', pageNum: 1, pageSize: 20 });

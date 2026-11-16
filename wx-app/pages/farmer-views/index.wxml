@@ -16,7 +16,7 @@
 
     <view wx:else class="fv-list">
       <view wx:for="{{list}}" wx:key="farmerId" class="fv-card"
-        data-item="{{item}}" bindtap="onOpen">
+        data-id="{{item.farmerId}}" data-name="{{item.name}}" bindtap="onOpen">
         <image wx:if="{{item.cover}}" class="fv-cover" src="{{item.cover}}" mode="aspectFill" />
         <view wx:else class="fv-cover fv-cover-empty">
           <view class="ic ic-store-green fv-cover-ic"></view>

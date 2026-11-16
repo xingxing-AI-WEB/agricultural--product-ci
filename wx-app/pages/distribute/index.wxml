@@ -200,7 +200,7 @@
           <view
             wx:for="{{shelf.categories}}"
             wx:key="categoryKey"
-            class="st-dchip {{shelf.categoryKey === item.categoryKey ? 'is-on' : ''}}"
+            class="st-dchip {{filterCategoryKey === item.categoryKey ? 'is-on' : ''}}"
             data-key="{{item.categoryKey}}"
             bindtap="onPickCategory"
           >{{item.name}} · {{item.goodsCount}}</view>

@@ -4,7 +4,7 @@ const track = require('../../utils/track');
 
 Page({
   data: {
-    loading: true,
+    loading: false,
     firstLoading: true,
     failed: false,
     list: [],
@@ -15,6 +15,13 @@ Page({
 
   onLoad: function () {
     track.track('page_view', { pageName: 'farmer_views' }, 'mine');
+  },
+
+  /*
+   * 每次显示都重新拉取：从浏览足迹点进农户故事、再返回时，
+   * 新的 store_view 可能刚写入（或刚补发），只在 onLoad 加载会一直显示旧数据/0。
+   */
+  onShow: function () {
     this.load(true);
   },
 
@@ -28,6 +35,7 @@ Page({
 
   load: function (reset) {
     const self = this;
+    if (this.data.loading) return Promise.resolve();
     const pageNum = reset ? 1 : this.data.pageNum + 1;
     this.setData({ loading: true, failed: false });
     return api.getRecentStoreViews({ pageNum: pageNum, pageSize: 20 })
@@ -54,11 +62,14 @@ Page({
   },
 
   onOpen: function (e) {
-    const item = e.currentTarget.dataset.item;
-    if (!item || !item.farmerId) return;
+    // 只传基础类型：data-item 传整个对象时，部分基础库会序列化成字符串，
+    // dataset.item.farmerId 变成 undefined，点卡片没反应。
+    const farmerId = Number(e.currentTarget.dataset.id || 0);
+    if (!farmerId) return;
+    const name = String(e.currentTarget.dataset.name || '');
     wx.navigateTo({
-      url: '/pages/goods-list/index?farmerId=' + item.farmerId +
-        '&farmerName=' + encodeURIComponent(item.name || ''),
+      url: '/pages/goods-list/index?farmerId=' + farmerId +
+        '&farmerName=' + encodeURIComponent(name),
     });
   },
 

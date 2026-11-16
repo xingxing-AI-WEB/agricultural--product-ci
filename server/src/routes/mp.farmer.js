@@ -365,7 +365,12 @@ module.exports = {
       const events = typeof store.listUserTrackEvents === 'function'
         ? await store.listUserTrackEvents(
           uid,
-          ['store_view', 'page_view', 'goods_detail_view'],
+          /*
+           * 只认真正的「进店/看货」事件。
+           * page_view 也带 farmerId（商品列表/故事页），再算一遍会让同一访问
+           * 被计成 2 次；store_view 与 goods_detail_view 已覆盖全部入口。
+           */
+          ['store_view', 'goods_detail_view'],
           Date.now() - 90 * 86400000,
           500
         )
@@ -393,8 +398,10 @@ module.exports = {
           return Number(row.farmerId) === Number(visit.farmerId) && Number(row.certStatus) === 1;
         })[0];
         if (!farmer) return null;
+        // 「件在售」与商品列表/选品货架同口径：售罄的不算可买商品
         const goods = (ctx.d.goods || []).filter(function (g) {
-          return Number(g.farmerId) === Number(farmer.farmerId) && Number(g.status) === 1;
+          return Number(g.farmerId) === Number(farmer.farmerId) &&
+            Number(g.status) === 1 && !rules.isSoldOut(ctx.d, g.goodsId);
         });
         const prices = goods.map(function (g) { return Number(g.price || 0); })
           .filter(function (price) { return price > 0; });

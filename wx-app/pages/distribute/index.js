@@ -111,11 +111,12 @@ Page({
     /** 当前是否有生效中的筛选（价格/分类/关键词），决定「筛选」按钮的高亮 */
     hasFilter: false,
 
-    // 筛选抽屉
+    // 筛选抽屉（草稿态：只有点「确定」才写回 shelf，取消不改变当前列表）
     showFilter: false,
     filterPriceIdx: -1,     // 快捷档选中下标（自定义输入时置 -1）
     inputPriceMin: '',
     inputPriceMax: '',
+    filterCategoryKey: '',
 
     // 推荐码 / 推荐人
     inviteCode: '',
@@ -164,7 +165,9 @@ Page({
     // 从爱心值页返回时刷新：刚解冻到账的会变
     if (!this.data.loading) this.loadAll();
     // 页面可能留在页面栈中；后台刚上架商品或上次恰逢部署时，重新拉一次货架。
-    if (!this.data.shelf.loading && (!this.data.shelf.inited || this.data.shelf.total === 0)) {
+    // fallback 也视为未加载完整：下次进入要尝试恢复真实货架，不能一直停在精选 4 件。
+    if (!this.data.shelf.loading &&
+        (!this.data.shelf.inited || this.data.shelf.total === 0 || this.data.shelf.fallback)) {
       this.loadShelf(true);
     }
   },
@@ -264,20 +267,15 @@ Page({
           freezeDaysText: String(rules.freezeDays || 7),
           rulesNote: rules.note || '',
         };
-        /*
-         * /me 已带回 4 件商品。货架接口若临时失败、返回旧空结果，
-         * 或页面停留在上次部署前的缓存状态，先把这批商品显示出来；
-         * 货架接口随后返回完整分页数据时会自动覆盖。
-         */
-        if (!self.shelfHasFilter(self.data.shelf) &&
-            !self.data.shelf.list.length && mappedShareGoods.length) {
-          updates['shelf.inited'] = true;
-          updates['shelf.list'] = mappedShareGoods;
-          updates['shelf.total'] = mappedShareGoods.length;
-          updates['shelf.hasMore'] = false;
-          updates['shelf.failed'] = false;
-        }
         self.setData(updates);
+        /*
+         * 货架可能先于 /me 返回失败（此时还没有精选商品可兜底）。
+         * /me 到了以后重试一次：成功就展示完整货架，失败则由 loadShelf
+         * 用带明确标记的精选兜底，不能在这里静默塞 4 件商品冒充货架。
+         */
+        if (self.data.shelf.failed && !self.data.shelf.list.length) {
+          self.loadShelf(true);
+        }
         return me;
       })
       .catch(function () {
@@ -321,8 +319,10 @@ Page({
     const ds = (e && e.target && e.target.dataset) || {};
     const goodsId = Number(ds.id || 0);
     const code = this.data.inviteCode;
-    const base = '/pages/goods-detail/index?goodsId=' + goodsId;
-    const url = code ? base + '&inviteCode=' + code : base;
+    // 从右上角菜单分享时没有具体商品，回落到故事流，不要生成 goodsId=0 的死链接
+    const base = goodsId ? '/pages/goods-detail/index?goodsId=' + goodsId : '/pages/home/index';
+    const sep = base.indexOf('?') > -1 ? '&' : '?';
+    const url = code ? base + sep + 'inviteCode=' + code : base;
     const good = (this.data.shelf.list || []).filter(function (g) {
       return Number(g.goodsId) === goodsId;
     })[0] || (this.data.shareGoods || []).filter(function (g) {
@@ -378,7 +378,13 @@ Page({
     const self = this;
     const shelf = this.data.shelf;
     const pageNum = reset ? 1 : shelf.pageNum + 1;
-    const first = reset || !shelf.inited;
+    /*
+     * 请求序号：用户快速切换农户/全部时，先发的筛选请求可能后到。
+     * 没有序号时慢请求会把「全部」的新结果覆盖成空列表 —— 点了别人店铺为 0、
+     * 再点全部也空了（2026-11-16 反馈）。只认最后一次请求的结果。
+     */
+    const seq = (this._shelfSeq || 0) + 1;
+    this._shelfSeq = seq;
 
     this.setData(reset
       ? { 'shelf.loading': true, 'shelf.pageNum': 1 }
@@ -386,6 +392,7 @@ Page({
 
     return api.getShareGoods(this.shelfQuery(pageNum))
       .then(function (r) {
+        if (seq !== self._shelfSeq) return null;
         let items = (r.list || []).map(function (g) {
           return Object.assign({}, g, {
             loveLabel: g.love === null || g.love === undefined
@@ -416,11 +423,12 @@ Page({
         return r;
       })
       .catch(function () {
+        if (seq !== self._shelfSeq) return null;
         const current = self.data.shelf;
         const hasList = current.list.length > 0;
         // 追加失败不打断已有内容；首屏失败显示可重试的失败态。
         // 首屏失败时不要把 inited 置 true，否则 onShow / 下次进入都不会自动重试。
-        if (!hasList && (self.data.shareGoods || []).length) {
+        if (!hasList && !self.shelfHasFilter(self.data.shelf) && (self.data.shareGoods || []).length) {
           // 货架接口异常时仍要给用户能分享的商品：回落到 /me 的精选，
           // 但必须明确标注「精选」，并在页面上提供重新加载入口，不能冒充全量货架。
           const fallback = self.data.shareGoods.map(function (g) {
@@ -476,6 +484,8 @@ Page({
   applyShelfKeyword: function (kw) {
     const v = String(kw || '').trim();
     this.setData({ 'shelf.keyword': v, 'shelf.keywordInput': v });
+    // 搜索也是筛选条件：漏了这一步，筛选按钮的高亮/「重置」状态会与列表不一致
+    this.syncHasFilter();
     track.track('stall_search', { keyword: v }, 'distribute');
     this.loadShelf(true);
   },
@@ -527,6 +537,7 @@ Page({
       filterPriceIdx: idx,
       inputPriceMin: Number(s.priceMin) > 0 ? String(s.priceMin) : '',
       inputPriceMax: Number(s.priceMax) > 0 ? String(s.priceMax) : '',
+      filterCategoryKey: s.categoryKey || '',
     });
   },
 
@@ -551,16 +562,17 @@ Page({
 
   onPickCategory: function (e) {
     const key = e.currentTarget.dataset.key || '';
-    const next = key === this.data.shelf.categoryKey ? '' : key;
-    this.setData({ 'shelf.categoryKey': next });
+    const next = key === this.data.filterCategoryKey ? '' : key;
+    this.setData({ filterCategoryKey: next });
   },
 
   onResetFilter: function () {
+    // 只重置草稿，点「确定」才真正清掉当前筛选；取消不会改变列表
     this.setData({
       filterPriceIdx: -1,
       inputPriceMin: '',
       inputPriceMax: '',
-      'shelf.categoryKey': '',
+      filterCategoryKey: '',
     });
   },
 
@@ -583,13 +595,14 @@ Page({
       showFilter: false,
       'shelf.priceMin': priceMin,
       'shelf.priceMax': priceMax,
+      'shelf.categoryKey': this.data.filterCategoryKey || '',
       inputPriceMin: priceMin ? String(priceMin) : '',
       inputPriceMax: priceMax ? String(priceMax) : '',
     });
     this.syncHasFilter();
     track.track('stall_filter_apply', {
       priceMin: priceMin || 0, priceMax: priceMax || 0,
-      categoryKey: this.data.shelf.categoryKey || '',
+      categoryKey: this.data.filterCategoryKey || '',
     }, 'distribute');
     this.loadShelf(true);
   },

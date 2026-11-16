@@ -1847,7 +1847,10 @@ async function commitScope(d, tracker) {
     return tracker.dirty(c).length || tracker.deleted(c).length;
   }) || tracker.dirty('user').length || tracker.dirty('farmerSelf').length ||
     tracker.dirty('seq').length || tracker.dirty('idempotents').length ||
-    (d.auditLogs && d.auditLogs.length) || (d.materialLogs && d.materialLogs.length);
+    (d.auditLogs && d.auditLogs.length) || (d.materialLogs && d.materialLogs.length) ||
+    // 埋点走独立的 track_events 批量 INSERT，不在 COLLECTION_PK 里；
+    // 不把它算进“有变更”，track/batch 的 ctx.save() 会直接返回，足迹永远不落库。
+    (d.trackEvents && d.trackEvents.length);
   if (!hasChanges) return;
 
   return withRetry(function () { return commitOnce(d, tracker); });

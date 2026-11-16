@@ -233,8 +233,10 @@ function makeTestVideo() {
       'GET', '/api/mp/farmer/recent-views?pageNum=1&pageSize=20', undefined, token
     );
     assert.strictEqual(recentViews.list[0].farmerId, fixture.farmerId);
-    assert.strictEqual(recentViews.list[0].viewCount, 2);
-    ok('商家今日浏览统计店铺访问，用户端浏览足迹同步记录');
+    // 同一访问会同时产生 page_view 与 store_view；足迹只按 store_view 计一次，
+    // 商家「今日浏览」仍按两条事件计（两个指标口径不同）。
+    assert.strictEqual(recentViews.list[0].viewCount, 1);
+    ok('商家今日浏览统计店铺访问，用户端足迹按一次访问记录');
 
     const search = await call(
       'GET', '/api/mp/merchant/search?keyword=' + encodeURIComponent('MCHAPPROVE'), undefined, token

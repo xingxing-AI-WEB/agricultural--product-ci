@@ -224,16 +224,21 @@ function unit() {
   assert.strictEqual(has6('strong-star', 2), true, '自强之星：农户 2 累计 100 笔点亮');
   ok('频次/贡献层勋章：常客暖心 / 月度之约 / 点灯人 / 稳步前行 / 自强之星，幂等可重跑');
 
-  // 7. 传声筒：share/poster 类埋点累计 ≥ 20 次
+  // 7. 传声筒：真实分享类埋点累计 ≥ 20 次
   const d7 = makeDb();
-  for (let i = 1; i <= 19; i++) d7.trackEvents.push({ userId: 7, event: 'share_' + i });
-  orderGift.shareMedal(d7, 7, 'poster_share');
+  for (let i = 1; i <= 19; i++) d7.trackEvents.push({ userId: 7, event: 'story_share' });
+  orderGift.shareMedal(d7, 7, 'story_share');
   assert.strictEqual(medal.grantedOf(d7, 'user', 7, 'first-voice'), true, '首次分享亮举手之劳');
   assert.strictEqual(medal.grantedOf(d7, 'user', 7, 'share-star'), false, '19 次不亮传声筒');
-  d7.trackEvents.push({ userId: 7, event: 'share_20' });
-  orderGift.shareMedal(d7, 7, 'poster_share');
+  d7.trackEvents.push({ userId: 7, event: 'story_share' });
+  orderGift.shareMedal(d7, 7, 'story_share');
   assert.strictEqual(medal.grantedOf(d7, 'user', 7, 'share-star'), true, '第 20 次亮传声筒');
-  ok('传声筒：累计分享 20 次点亮，首次分享点亮举手之劳');
+  // 分享勋章墙本身不是分享故事，不能点亮「举手之劳」
+  const d8 = makeDb();
+  orderGift.shareMedal(d8, 8, 'medal_share');
+  assert.strictEqual(medal.grantedOf(d8, 'user', 8, 'first-voice'), false,
+    'medal_share 只是分享勋章墙，不能点亮举手之劳');
+  ok('传声筒：累计分享 20 次点亮，首次分享点亮举手之劳，medal_share 不计入');
 }
 
 /* ---------------- HTTP ---------------- */
@@ -307,12 +312,19 @@ async function http() {
   assert.strictEqual(Number(sum1.balance) - Number(sum0.balance), medal.DAILY_STAY_LOVE, '余额恰好多了每日暖心');
   ok('每日暖心：feed 首刷 +' + medal.DAILY_STAY_LOVE + ' 入账，同日重复打开幂等');
 
-  // 3. 分享埋点点亮「举手之劳」
-  await call('POST', '/api/mp/track/batch', { list: [{ event: 'poster_share', params: { goodsId: 1 } }] }, token);
+  // 3. 分享故事点亮「举手之劳」；分享勋章墙本身不算
+  await call('POST', '/api/mp/track/batch',
+    { list: [{ event: 'medal_share', params: { granted: 0 } }] }, token);
+  const wallMedalShare = await call('GET', '/api/mp/medal/list', null, token);
+  const voice0 = wallMedalShare.groups[1].medals.filter(function (m) { return m.code === 'first-voice'; })[0];
+  assert.strictEqual(voice0.granted, false, 'medal_share 只是分享勋章墙，不应点亮举手之劳');
+
+  await call('POST', '/api/mp/track/batch',
+    { list: [{ event: 'story_share', params: { farmerId: 1 } }] }, token);
   const wall2 = await call('GET', '/api/mp/medal/list', null, token);
   const voice = wall2.groups[1].medals.filter(function (m) { return m.code === 'first-voice'; })[0];
-  assert.strictEqual(voice.granted, true, '分享埋点点亮举手之劳');
-  ok('分享埋点：poster_share 上报后「举手之劳」点亮');
+  assert.strictEqual(voice.granted, true, '分享故事埋点点亮举手之劳');
+  ok('分享统计：story_share 点亮「举手之劳」，medal_share 不计入');
 
   // 4. sweep 全链路：手动造一笔 DONE 单（新用户无历史）→ sweepOnce → 勋章墙可见
   const store = require(path.join(__dirname, '..', 'src', 'store.js'));

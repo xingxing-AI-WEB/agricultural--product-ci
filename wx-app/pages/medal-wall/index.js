@@ -37,6 +37,13 @@ Page({
       activeGroup: farmerId > 0 ? 'farmer' : 'user',
     });
     track.track('page_view', { pageName: 'medal_wall' }, 'medal');
+  },
+
+  /*
+   * 从故事页分享后返回勋章墙时要能看到刚点亮的状态；
+   * 只在 onLoad 加载会让用户以为分享没生效。
+   */
+  onShow: function () {
     this.load();
   },
 

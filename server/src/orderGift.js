@@ -197,16 +197,30 @@ function stayReward(d, userId, now) {
  * 传声筒计数直接从 trackEvents 统计（上限 1000 条，演示规模可接受；
  * 真要抗截断时再落独立计数器，不值得为它加一个集合同步点）。
  */
-function shareMedal(d, userId, event) {
+/**
+ * 计入「分享」的埋点事件。
+ * 不能只判断事件名里有没有 share：medal_share 是分享勋章墙本身，
+ * 把它算进来会出现「点分享勋章墙 → 点亮分享勋章」的循环。
+ */
+const SHARE_EVENTS = ['story_share', 'stall_share', 'poster_share'];
+
+function isShareEvent(event) {
+  return SHARE_EVENTS.indexOf(String(event || '')) > -1;
+}
+
+/**
+ * @param {number} [totalShares] 历史分享次数（含本次 batch）；不传时回退到当前快照的 trackEvents
+ */
+function shareMedal(d, userId, event, totalShares) {
   const uid = Number(userId || 0);
-  if (!uid) return;
-  if (String(event || '').indexOf('share') < 0 && String(event || '').indexOf('poster') < 0) return;
+  if (!uid || !isShareEvent(event)) return;
   medal.grant(d, medal.GROUP.USER, uid, 'first-voice', String(event || '') + '-' + Date.now());
-  const shares = (d.trackEvents || []).filter(function (x) {
-    if (Number(x.userId) !== uid) return false;
-    const e = String(x.event || '');
-    return e.indexOf('share') > -1 || e.indexOf('poster') > -1;
-  }).length;
+  let shares = Number(totalShares);
+  if (!Number.isFinite(shares) || shares < 1) {
+    shares = (d.trackEvents || []).filter(function (x) {
+      return Number(x.userId) === uid && isShareEvent(x.event);
+    }).length;
+  }
   if (shares >= 20) {
     medal.grant(d, medal.GROUP.USER, uid, 'share-star', 'shares-' + shares);
   }
@@ -310,6 +324,8 @@ function medalSweep(d, now) {
 module.exports = {
   runDue: runDue,
   stayReward: stayReward,
+  SHARE_EVENTS: SHARE_EVENTS,
+  isShareEvent: isShareEvent,
   shareMedal: shareMedal,
   medalSweep: medalSweep,
   firstDoneOrder: firstDoneOrder,

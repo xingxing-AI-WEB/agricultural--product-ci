@@ -148,6 +148,12 @@ Page({
   },
 
   onShareAppMessage: function () {
+    /*
+     * 故事详情页也要上报分享事件：
+     * 之前只有首页 onShareAppMessage 上报 story_share，用户读完故事在详情页点分享
+     * 不会触发「举手之劳」勋章（2026-11-16 反馈）。
+     */
+    track.track('story_share', { farmerId: this.data.farmerId, from: 'farmer_story' }, 'farmer-story');
     return {
       title: this.data.farmer ? this.data.farmer.name + ' · 助残农户故事' : '乡善集',
       path: '/pages/farmer-story/index?farmerId=' + this.data.farmerId,
