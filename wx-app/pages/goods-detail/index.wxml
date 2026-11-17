@@ -132,8 +132,14 @@
         <view class="ic ic-chevron-right-ink3 d-review-arw"></view>
       </view>
 
-      <!-- 卖点前置：先给一句短卖点，再落到长标题 -->
-      <view wx:if="{{sellingPoint}}" class="d-selling">{{sellingPoint}}</view>
+      <!--
+        卖点前置区已下线（2026-11-17）：
+        服务端 sellingPoint 就是 tags.slice(0, 2).join(' · ') 派生出来的
+        （见 server/src/routes/mp.goods.js），同一组标签在「评价区下方」与
+        「标题下方 d-tags」各渲染一次，一屏出现两遍「手作工艺 · 产地直发」。
+        按走查结论只保留标题下方那一处，此处不再渲染。
+        若后续仍需头部卖点，请让服务端下发**与标签不同源**的独立卖点文案。
+      -->
 
       <!-- 商品名 -->
       <view class="d-name">{{name}}</view>

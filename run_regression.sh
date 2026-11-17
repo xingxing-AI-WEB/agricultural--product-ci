@@ -37,6 +37,9 @@ run_test "wx mock" wx-app tools/smoke_mock.js
 run_test "wx money format" wx-app tools/smoke_money.js
 run_test "wx merchant interactions" wx-app tools/smoke_merchant_interactions.js
 run_test "wx stall fallback" wx-app tools/smoke_stall_fallback.js
+run_test "wx story video control" wx-app tools/smoke_farmer_story_video.js
+run_test "wx story entry video" wx-app tools/smoke_story_entry_video.js
+run_test "wx layout dedup" wx-app tools/smoke_layout_dedup.js
 run_test "wx launch visibility" wx-app tools/check_launch_visibility.js
 run_test "wx contract e2e" wx-app tools/e2e_backend.js
 run_test "server api" server tools/smoke_api.js
@@ -67,6 +70,10 @@ run_test "love projects" server tools/smoke_love_projects.js
 run_test "love deduction" server tools/smoke_love_deduction.js
 run_test "medals" server tools/smoke_medal.js
 run_test "story videos" server tools/smoke_story_videos.js
+# 首页故事流 ⇄ 农户故事页 视频一致性（入口 storyVideoId 锁定）
+run_test "story consistency (json)" server tools/smoke_story_consistency.js
+# 评价准入（确认收货后即可评价）—— 显式锁 DB_DRIVER=json，不碰开发库/生产库
+run_test "review unlock (json)" server tools/smoke_review_unlock.js
 run_test "product store v2" server tools/smoke_product_store_v2.js
 run_test "bootstrap data" server tools/smoke_bootstrap_real_data.js
 
@@ -94,6 +101,44 @@ if [ "$MYSQL_RC" -eq 0 ]; then
   echo "[PASS] MySQL smoke" | tee -a "$LOG"
 else
   echo "[FAIL] MySQL smoke (exit=$MYSQL_RC)" | tee -a "$LOG"
+  FAILED=1
+fi
+
+# 评价准入的 MySQL 验收会 reset 库，用独立库隔离，避免毁掉上面 smoke3 里的数据
+REVIEW_DB="${REVIEW_DB:-xiangzhu_youxuan_review_unlock}"
+echo ">>> [START] MySQL review unlock schema (DB_NAME=$REVIEW_DB)" | tee -a "$LOG"
+(
+  cd "$ROOT/server"
+  DB_NAME="$REVIEW_DB" timeout 240 node tools/setup_mysql.js --schema-only 2>&1
+) | tee -a "$LOG"
+REVIEW_SCHEMA_RC=${PIPESTATUS[0]}
+[ "$REVIEW_SCHEMA_RC" -eq 0 ] || FAILED=1
+
+echo ">>> [START] MySQL review unlock (DB_NAME=$REVIEW_DB)" | tee -a "$LOG"
+(
+  cd "$ROOT/server"
+  DB_NAME="$REVIEW_DB" SMOKE_DRIVER=mysql \
+    timeout 240 node tools/smoke_review_unlock.js 2>&1
+) | tee -a "$LOG"
+REVIEW_MYSQL_RC=${PIPESTATUS[0]}
+if [ "$REVIEW_MYSQL_RC" -eq 0 ]; then
+  echo "[PASS] MySQL review unlock" | tee -a "$LOG"
+else
+  echo "[FAIL] MySQL review unlock (exit=$REVIEW_MYSQL_RC)" | tee -a "$LOG"
+  FAILED=1
+fi
+
+echo ">>> [START] MySQL story consistency (DB_NAME=$REVIEW_DB)" | tee -a "$LOG"
+(
+  cd "$ROOT/server"
+  DB_NAME="$REVIEW_DB" SMOKE_DRIVER=mysql SMOKE_PORT=8794 \
+    timeout 240 node tools/smoke_story_consistency.js 2>&1
+) | tee -a "$LOG"
+STORY_MYSQL_RC=${PIPESTATUS[0]}
+if [ "$STORY_MYSQL_RC" -eq 0 ]; then
+  echo "[PASS] MySQL story consistency" | tee -a "$LOG"
+else
+  echo "[FAIL] MySQL story consistency (exit=$STORY_MYSQL_RC)" | tee -a "$LOG"
   FAILED=1
 fi
 

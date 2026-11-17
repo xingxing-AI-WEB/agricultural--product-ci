@@ -209,7 +209,13 @@ module.exports = {
     handle: function (ctx) {
       const o = rules.findOrder(ctx.q.orderNo);
       if (!o || Number(o.userId) !== Number(ctx.user.userId)) throw bizError(40403, '订单不存在');
-      if (Number(o.status) !== 3) throw bizError(40006, '订单完成后才能评价');
+      /*
+       * 准入：只要**曾经确认收货**就能评价，不看当前状态。
+       * 申请售后会把 status 3 → 5，退款完成 → 6；用 status===3 判断会让用户在
+       * 售后期间（甚至退款后永久）失去评价权，与「评价""售后」相互独立的产品口径冲突。
+       */
+      if (!rules.everReceived(o)) throw bizError(40006, '确认收货后即可评价');
+      if (!rules.reviewSubmissionAllowed(o)) throw bizError(40006, '确认收货后即可评价');
       const out = goodsReviews.createForOrder(
         ctx.d,
         ctx.user.userId,

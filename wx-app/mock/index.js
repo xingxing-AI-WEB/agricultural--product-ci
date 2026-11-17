@@ -1417,7 +1417,7 @@ const routes = {
     const d = load();
     const o = findOrder(q.orderNo);
     if (!o) return fail(40403, '订单不存在');
-    if (Number(o.status) !== 3) return fail(40006, '订单完成后才能评价');
+    if (!everReceived(o)) return fail(40006, '确认收货后即可评价');
     const rows = Array.isArray(q.items) ? q.items : [];
     if (!rows.length) return fail(40084, '请选择要评价的商品');
     if (!d.reviews) d.reviews = [];
@@ -2889,6 +2889,25 @@ function orderBrief(o) {
   };
 }
 
+/**
+ * 评价准入唯一口径 —— 与服务端 server/src/rules.js 保持一致（双库同源）。
+ * 评价与售后相互独立：申请售后会把 status 3 → 5，退款完成 → 6，
+ * 因此不能用 status === 3 判断，只能看「是否曾经确认收货」。
+ */
+const REVIEW_BLOCKED_STATUS = { 0: true, 4: true };
+
+function everReceived(o) {
+  if (!o) return false;
+  return Number(o.finishTime || 0) > 0 || Number(o.status) === 3;
+}
+
+function reviewableOrder(o, items) {
+  if (!o || REVIEW_BLOCKED_STATUS[Number(o.status)]) return false;
+  if (!everReceived(o)) return false;
+  if (!items || !items.length) return false;
+  return items.some(function (it) { return !it.reviewed; });
+}
+
 function orderDetail(o, d) {
   const reviewed = {};
   ((d && d.reviews) || []).forEach(function (r) {
@@ -2908,7 +2927,7 @@ function orderDetail(o, d) {
       reviewReply: rv ? String(rv.replyContent || '') : '',
     });
   });
-  const reviewable = Number(o.status) === 3 && items.some(function (it) { return !it.reviewed; });
+  const reviewable = reviewableOrder(o, items);
   const out = Object.assign(orderBrief(o), {
     totalAmount: o.totalAmount,
     freightAmount: o.freightAmount,

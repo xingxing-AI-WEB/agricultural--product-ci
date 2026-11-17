@@ -376,12 +376,29 @@ function touchBoostClick(d, storyVideoId, now) {
   return changed;
 }
 
+/** 下发给小程序的视频视图：故事流卡片与故事页顶部必须同构，避免两处字段名漂移 */
+function videoOf(row) {
+  if (!row) return null;
+  return {
+    storyVideoId: Number(row.storyVideoId),
+    farmerId: Number(row.farmerId),
+    videoUrl: row.videoUrl || '',
+    posterUrl: row.posterUrl || '',
+    durationSec: Number(row.durationSec || 0),
+    title: row.title || '',
+    description: row.description || '',
+  };
+}
+
 /**
  * 农户故事页顶部媒体：取该农户最新一条「可发布」的视频。
  *
  * 与首页故事流用同一个 eligible() 判定（视频 ready + 已发布 + 农户认证 +
  * 门店营业 + 商品在售），避免出现「首页刷不到、故事页却能播」的口径分叉。
  * 没有合格视频时返回 null，故事页回退到商品主图 —— 不拿假视频占位。
+ *
+ * ⚠️ 这只是**兜底口径**。用户从首页某条故事点进来时必须用 publishedById 锁定那一集，
+ * 否则同一农户有多条视频时会出现「首页看的是 A、点进来变成 B」（见 publishedById 注释）。
  */
 function publishedForFarmer(d, farmerId, now) {
   const fid = Number(farmerId) || 0;
@@ -392,16 +409,29 @@ function publishedForFarmer(d, farmerId, now) {
       return Number(b.publishTime || 0) - Number(a.publishTime || 0) ||
         Number(b.storyVideoId || 0) - Number(a.storyVideoId || 0);
     });
-  const row = rows[0];
-  if (!row) return null;
-  return {
-    storyVideoId: Number(row.storyVideoId),
-    videoUrl: row.videoUrl || '',
-    posterUrl: row.posterUrl || '',
-    durationSec: Number(row.durationSec || 0),
-    title: row.title || '',
-    description: row.description || '',
-  };
+  return videoOf(rows[0]);
+}
+
+/**
+ * 农户故事页顶部媒体（按入口锁定）：从首页故事流某张卡片点进来时，继续播**这一条**。
+ *
+ * 为什么必须存在：
+ *   feedPage 用 weightedCycle 把全部可发布视频加权轮播打散，同一农户有多条时，
+ *   首屏露出的往往**不是**最新那条；而 publishedForFarmer 固定取最新。
+ *   两者一撞就是客户反馈的「故事首页和农户故事页视频不一样」——
+ *   用户看到 A 点「我来帮」进去变 B，观感像点错了人。
+ *
+ * 仍然过 eligible()：视频被下架/停用、农户掉认证、店铺打烊后，
+ * 不能靠把一个旧 storyVideoId 挂在 URL 上复活。
+ * 不满足时返回 null，调用方回退 publishedForFarmer。
+ */
+function publishedById(d, storyVideoId, now) {
+  const id = Number(storyVideoId) || 0;
+  if (!id) return null;
+  const row = eligible(d, now).filter(function (x) {
+    return Number(x.storyVideoId) === id;
+  })[0];
+  return videoOf(row);
 }
 
 module.exports = {
@@ -429,4 +459,6 @@ module.exports = {
   touchBoostImpressions,
   touchBoostClick,
   publishedForFarmer,
+  publishedById,
+  videoOf,
 };

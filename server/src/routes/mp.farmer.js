@@ -73,7 +73,14 @@ module.exports = {
       out.supporters = rules.farmerSupportersOf(ctx.d, f.farmerId, 10);
       /*
        * 故事页顶部媒体与信任信息：
-       * - video 取该农户最新一条可发布视频（与首页故事流同一 eligible 口径）；
+       * - video 优先锁定「入口指定的那一条」：从首页故事流某张卡片点进来时，
+       *   storyVideoId 跟着跳转带过来，保证「首页看的哪集、点进来还是哪集」。
+       *   feedPage 是加权轮播，同一农户多条视频时首屏露出的往往不是最新那条，
+       *   而 publishedForFarmer 只取最新 —— 只用兜底口径就会出现
+       *   「首页看到 A、点我来帮变成 B」。
+       * - 必须校验归属：否则把别人家的 storyVideoId 挂在 URL 上，
+       *   这位农户的故事页会播另一位农户的视频。
+       * - 该视频已下架/停用/农户掉认证时 publishedById 返回 null，回退最新一条。
        * - coverImage / avatar 回退到该农户第一件在售商品主图，不编造生活照；
        * - careTotal 与「谁关爱了 Ta」同源（careValue.statsOf）。
        */
@@ -81,7 +88,10 @@ module.exports = {
         return Number(g.farmerId) === Number(f.farmerId) && Number(g.status) === 1;
       });
       const cover = (goods.filter(function (g) { return !!g.mainImage; })[0] || {}).mainImage || '';
-      out.video = storyVideos.publishedForFarmer(ctx.d, f.farmerId);
+      const pinned = storyVideos.publishedById(ctx.d, ctx.q.storyVideoId);
+      out.video = (pinned && Number(pinned.farmerId) === Number(f.farmerId))
+        ? pinned
+        : storyVideos.publishedForFarmer(ctx.d, f.farmerId);
       out.coverImage = cover;
       out.avatar = f.avatar || cover;
       out.goodsCount = goods.length;

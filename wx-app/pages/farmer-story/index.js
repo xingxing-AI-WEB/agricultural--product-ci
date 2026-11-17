@@ -58,12 +58,20 @@ function supportPresets(minLove, balance) {
 Page({
   data: {
     farmerId: '',
+    /** 首页故事流带过来的入口视频（为空则服务端回退到该农户最新一条） */
+    storyVideoId: '',
     farmer: null,
     incomeText: '0',
     heroImage: '',
     /** 顶部视频（有可发布故事视频时优先于主图） */
     videoUrl: '',
     videoPoster: '',
+    /* ---------- 顶部视频播放状态（自绘控制层，见 onVideoToggle） ---------- */
+    autoplayVideo: true,
+    videoPlaying: false,
+    videoMuted: true,
+    videoWaiting: false,
+    videoError: false,
     displayStory: '',
     hasStory: false,
     goods: [],
@@ -105,9 +113,17 @@ Page({
 
   onLoad: function (query) {
     const farmerId = (query && query.farmerId) || '';
+    /*
+     * 入口锁定视频：首页故事流是加权轮播，同一农户有多条视频时，
+     * 首屏露出的往往不是最新那条。跳转时把当前卡片的 storyVideoId 带过来，
+     * 服务端就用这一条 —— 否则会出现「首页看到 A、点我来帮变成 B」。
+     * 非首页入口（扫码 / 分享 / 农户主页）没有这个参数，服务端回退到最新一条。
+     */
+    const storyVideoId = (query && query.storyVideoId) || '';
     const g = (getApp().globalData || {});
     this.setData({
       farmerId: farmerId,
+      storyVideoId: storyVideoId,
       statusBarHeight: g.statusBarHeight || 20,
       navBarHeight: g.navBarHeight || 44,
       capsuleWidth: g.capsuleWidth || 96,
@@ -133,7 +149,11 @@ Page({
      */
     this.setData({ loading: true, failed: false });
     return api
-      .getFarmerDetail({ farmerId: this.data.farmerId })
+      .getFarmerDetail({
+        farmerId: this.data.farmerId,
+        // 带上入口视频 id，服务端优先播这一条（见 onLoad 注释）
+        storyVideoId: this.data.storyVideoId || undefined,
+      })
       .then(function (f) {
         const incomeFen = Number(f.incomeTotal || 0);
         const story = cleanStory(f.story);
@@ -148,6 +168,11 @@ Page({
           heroImage: heroImage,
           videoUrl: video ? absUrl(video.videoUrl) : '',
           videoPoster: video ? (absUrl(video.posterUrl) || heroImage) : '',
+          // 换视频源时重置播放态，避免沿用上一条视频的「已暂停/加载失败」
+          autoplayVideo: true,
+          videoPlaying: false,
+          videoWaiting: false,
+          videoError: false,
           displayStory: story || DEFAULT_STORY,
           hasStory: !!story,
           followed: !!f.followed,
@@ -241,6 +266,58 @@ Page({
   onRetry: function () {
     this.loadFarmer();
     this.loadCarers();
+  },
+
+  /* ---------------- 顶部视频（自绘控制层，不再用原生 controls） ---------------- */
+
+  _videoCtx: function () {
+    if (!this._vctx) this._vctx = wx.createVideoContext('storyVideo', this);
+    return this._vctx;
+  },
+
+  /**
+   * 点击画面任意位置切换播放/暂停（抖音式）
+   * 用自绘手势层而不是原生 controls，原因是原生控制条固定贴底，
+   * 会被顶部渐变遮罩与「助残农户」印章压住，出现看得到点不到。
+   */
+  onVideoToggle: function () {
+    if (this.data.videoError) return;
+    const ctx = this._videoCtx();
+    if (this.data.videoPlaying) {
+      ctx.pause();
+    } else {
+      ctx.play();
+    }
+  },
+
+  onVideoPlay: function () {
+    this.setData({ videoPlaying: true, videoWaiting: false, videoError: false });
+  },
+
+  onVideoPause: function () {
+    this.setData({ videoPlaying: false });
+  },
+
+  onVideoEnded: function () {
+    // loop 模式下正常不会触发；留兜底，避免按钮状态卡在「播放中」
+    this.setData({ videoPlaying: false });
+  },
+
+  onVideoWaiting: function () {
+    this.setData({ videoWaiting: true });
+  },
+
+  onVideoError: function () {
+    this.setData({ videoError: true, videoWaiting: false, videoPlaying: false });
+  },
+
+  onVideoRetry: function () {
+    this.setData({ videoError: false, videoWaiting: true });
+    this._videoCtx().play();
+  },
+
+  onMuteToggle: function () {
+    this.setData({ videoMuted: !this.data.videoMuted });
   },
 
   /* ---------------- 顶部操作 ---------------- */
@@ -427,9 +504,16 @@ Page({
      * 不会触发「举手之劳」勋章（2026-11-16 反馈）。
      */
     track.track('story_share', { farmerId: this.data.farmerId, from: 'farmer_story' }, 'farmer-story');
+    /*
+     * 分享链接要带上当前播的这一条 storyVideoId：
+     * 好友点开看到的是「我分享的那一集」，而不是这位农户的最新一集。
+     * 没有入口参数（扫码/农户列表进来的）时保持原样，服务端回退最新。
+     */
+    const sharePath = '/pages/farmer-story/index?farmerId=' + this.data.farmerId +
+      (this.data.storyVideoId ? '&storyVideoId=' + this.data.storyVideoId : '');
     return {
       title: this.data.farmer ? this.data.farmer.name + ' · 助残农户故事' : '乡善集',
-      path: '/pages/farmer-story/index?farmerId=' + this.data.farmerId,
+      path: sharePath,
       imageUrl: this.data.heroImage || '',
     };
   },

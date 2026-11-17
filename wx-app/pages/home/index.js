@@ -827,7 +827,21 @@ Page({
     const cur = this.data.current;
     if (!cur || !cur.farmerId) return;
     track.track('story_to_detail', { farmerId: cur.farmerId }, 'home');
-    wx.navigateTo({ url: '/pages/farmer-story/index?farmerId=' + cur.farmerId });
+    wx.navigateTo({ url: this.storyUrlOf(cur) });
+  },
+
+  /**
+   * 进农户故事页的 URL（统一出口）
+   *
+   * storyVideoId 必须带上：首页故事流是加权轮播，同一农户有多条可发布视频时，
+   * 首屏露出的往往不是最新那条。故事页如果只按「取最新」兜底，
+   * 用户从 A 点进去会看到 B —— 观感像点错了人。
+   * 带上 id 后服务端就播这一条，入口与落地严格一致。
+   */
+  storyUrlOf: function (cur) {
+    let url = '/pages/farmer-story/index?farmerId=' + cur.farmerId;
+    if (cur.storyVideoId) url += '&storyVideoId=' + cur.storyVideoId;
+    return url;
   },
 
   /**
@@ -853,7 +867,7 @@ Page({
       wx.navigateTo({ url: '/pages/goods-detail/index?goodsId=' + cur.goodsId });
       return;
     }
-    wx.navigateTo({ url: '/pages/farmer-story/index?farmerId=' + cur.farmerId });
+    wx.navigateTo({ url: this.storyUrlOf(cur) });
   },
 
   /** 逛集市：首页仍然讲故事为主，这里是主动找货的侧门 */
@@ -879,7 +893,8 @@ Page({
     track.track('story_share', { farmerId: cur.farmerId }, 'home');
     return {
       title: (cur.displayName || cur.name || '这位农户') + ' · 好物故事',
-      path: '/pages/farmer-story/index?farmerId=' + cur.farmerId,
+      // 分享出去也要落到「我刚才看的这一集」，不是这位农户的最新一集
+      path: this.storyUrlOf(cur),
       imageUrl: cur.videoPoster || '',
     };
   },

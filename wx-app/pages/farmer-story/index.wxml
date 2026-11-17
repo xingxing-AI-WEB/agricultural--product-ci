@@ -12,15 +12,43 @@
   <block wx:if="{{farmer}}">
     <!-- ============ 1. 顶部主视觉：视频优先，没有就高清主图 ============ -->
     <view class="fs-hero">
-      <video
-        wx:if="{{videoUrl}}"
-        class="fs-hero-media"
-        src="{{videoUrl}}"
-        poster="{{videoPoster}}"
-        controls="{{true}}"
-        show-center-play-btn="{{true}}"
-        object-fit="cover"
-      ></video>
+      <block wx:if="{{videoUrl}}">
+        <video
+          id="storyVideo"
+          class="fs-hero-media"
+          src="{{videoUrl}}"
+          poster="{{videoPoster}}"
+          controls="{{false}}"
+          show-center-play-btn="{{false}}"
+          show-play-btn="{{false}}"
+          enable-progress-gesture="{{false}}"
+          autoplay="{{autoplayVideo}}"
+          muted="{{videoMuted}}"
+          loop="{{true}}"
+          object-fit="cover"
+          bindplay="onVideoPlay"
+          bindpause="onVideoPause"
+          bindended="onVideoEnded"
+          bindwaiting="onVideoWaiting"
+          binderror="onVideoError"
+        ></video>
+        <!--
+          播放控制（2026-11-17 修复）：不再使用原生 controls。
+          原生控制条在底部，正好被 .fs-hero-shade 渐变与 .fs-hero-seal 印章压住，
+          出现「看得到点不到」。改为抖音式：点屏幕任意位置切换播放/暂停，
+          自绘控件只有静音一枚，层级由 CSS 显式分层，不依赖客户端原生组件顺序。
+        -->
+        <view class="fs-hero-gesture" bindtap="onVideoToggle"></view>
+        <view wx:if="{{!videoPlaying && !videoError}}" class="fs-hero-play" bindtap="onVideoToggle">
+          <view class="fs-hero-play-tri"></view>
+        </view>
+        <view wx:if="{{videoMuted}}" class="fs-hero-mute" catchtap="onMuteToggle">点击开启声音</view>
+        <view wx:if="{{videoError}}" class="fs-hero-verr">
+          <text>视频暂时无法播放</text>
+          <view class="fs-hero-verr-btn" catchtap="onVideoRetry">重试</view>
+        </view>
+        <view wx:if="{{videoWaiting && !videoError}}" class="fs-hero-vload">加载中…</view>
+      </block>
       <image
         wx:elif="{{heroImage}}"
         class="fs-hero-media"
@@ -60,9 +88,12 @@
         </view>
       </view>
 
-      <view class="fs-enter-row" bindtap="onEnterShop">
+      <!--
+        进店入口已下线（2026-11-17 走查）：底部固定栏已有「TA 的小店」，
+        一屏内不再放第二套同样的操作入口。这里只保留所在地区这一条展示信息。
+      -->
+      <view class="fs-enter-row">
         <text class="fs-region">{{farmer.region}}</text>
-        <text class="fs-enter">进店 <text class="fs-enter-arw">›</text></text>
       </view>
 
       <!-- 谁关爱了 Ta：头像叠放 + 人数，点击展开完整列表 -->
@@ -137,8 +168,11 @@
         </view>
       </view>
       <view wx:else class="fs-wall-empty">还没有人送上爱心，成为第一个吧</view>
-      <view class="fs-sup-btn" bindtap="onOpenSupport">为 TA 送上爱心</view>
-      <view class="fs-sup-note">爱心值将直接支持这位残友的店铺经营</view>
+      <!--
+        中部「为 TA 送上爱心」按钮已下线（2026-11-17 走查）：
+        底部固定栏「支持 TA」是全局主操作区，支持记录区只做社交证明，不再重复 CTA。
+      -->
+      <view class="fs-sup-note">爱心值将直接支持这位残友的店铺经营，点底部「支持 TA」送出</view>
     </view>
 
     <!-- 合规提示 -->
@@ -155,17 +189,21 @@
     <view class="fs-fail-btn" bindtap="onRetry">重新加载</view>
   </view>
 
-  <!-- ============ 6. 吸底操作栏：分享 / TA的小店 / 支持TA ============ -->
-  <block wx:if="{{farmer}}">
-    <view class="fs-filler"></view>
-    <view class="fs-bar safe-bottom-bar">
-      <button class="fs-bar-share" hover-class="fs-bar-hover" open-type="share">
-        <view class="ic ic-share-green fs-bar-share-ic"></view>
-      </button>
-      <view class="fs-bar-shop" bindtap="onEnterShop">TA 的小店</view>
-      <view class="fs-bar-support" bindtap="onOpenSupport">支持 TA ❤️</view>
-    </view>
-  </block>
+    <!-- ============ 6. 吸底操作栏：分享(图标+文字) / TA的小店 / 支持TA ============ -->
+    <block wx:if="{{farmer}}">
+      <view class="fs-filler"></view>
+      <view class="fs-bar safe-bottom-bar">
+        <button class="fs-bar-share" hover-class="fs-bar-share-hover" open-type="share">
+          <view class="ic ic-share-green fs-bar-share-ic"></view>
+          <text class="fs-bar-share-t">分享</text>
+        </button>
+        <view class="fs-bar-shop" hover-class="fs-bar-shop-hover" bindtap="onEnterShop">TA 的小店</view>
+        <view class="fs-bar-support" hover-class="fs-bar-support-hover" bindtap="onOpenSupport">
+          <text>支持 TA</text>
+          <text class="fs-bar-support-heart">❤️</text>
+        </view>
+      </view>
+    </block>
 
   <!-- 关爱过 TA 的人（完整列表） -->
   <view wx:if="{{carersSheet}}" class="fs-sheet-mask" catchtap="onCloseCarers">

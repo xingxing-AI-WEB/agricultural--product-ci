@@ -267,6 +267,46 @@ function fulfillView(o, d) {
   };
 }
 
+/**
+ * 评价准入唯一口径（2026-11-17 修复）
+ *
+ * 业务规则：评价是「反馈商品好坏」，售后是「解决交易纠纷」，两者互相独立。
+ * 用户确认收货后必须能评价，**不因为售后进行中或退款完成而失去评价权**。
+ *
+ * 历史缺陷：原实现用 `status === 3` 判断，而申请售后会把订单状态从 3 抢成 5
+ * （见 mp.trade.js 的 claim），于是用户一点「申请售后」就同时失去评价入口与提交权限；
+ * 退款成功后状态变 6，更是永久无法评价。这与产品口径冲突。
+ *
+ * 现在的判定依据是「曾经完成收货」这一**历史事实**（finishTime 一旦写入不再清除），
+ * 而不是当前状态。只有从未收到货的订单（待付款 0 / 已取消 4）没有评价权。
+ *
+ * 口径收在这一处，orderView 与提交接口都调用它，避免两处各写一份再次漂移。
+ */
+const REVIEW_BLOCKED_STATUS = { 0: true, 4: true };
+
+/** 是否曾经完成过收货（老数据没有 finishTime 时按已完成状态兜底） */
+function everReceived(o) {
+  if (!o) return false;
+  return Number(o.finishTime || 0) > 0 || Number(o.status) === 3;
+}
+
+/** 提交评价的基础准入：至少曾经收货，且当前不是从未收款的终态。 */
+function reviewSubmissionAllowed(o) {
+  if (!o || REVIEW_BLOCKED_STATUS[Number(o.status)]) return false;
+  return everReceived(o);
+}
+
+/**
+ * 订单是否还有可评价的商品
+ * @param o     订单
+ * @param items 已附加 reviewed 标记的订单行（调用方负责组装）
+ */
+function reviewableOrder(o, items) {
+  if (!reviewSubmissionAllowed(o)) return false;
+  if (!items || !items.length) return false;
+  return items.some(function (it) { return !it.reviewed; });
+}
+
 function orderBrief(o, d) {
   const st = ORDER_STATUS[o.status] || {};
   return {
@@ -318,7 +358,7 @@ function orderDetail(o, d) {
       reviewReply: rv ? String(rv.replyContent || '') : '',
     });
   });
-  const reviewable = Number(o.status) === 3 && items.some(function (it) { return !it.reviewed; });
+  const reviewable = reviewableOrder(o, items);
   const out = Object.assign(orderBrief(o, d), {
     totalAmount: o.totalAmount,
     freightAmount: o.freightAmount,
@@ -741,6 +781,9 @@ module.exports = {
   briefGoods,
   orderBrief,
   orderDetail,
+  everReceived,
+  reviewableOrder,
+  reviewSubmissionAllowed,
   fulfillView,
   fulfillStatusText: fulfill.statusText,
   profilePayload,
