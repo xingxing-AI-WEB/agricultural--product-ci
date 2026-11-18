@@ -398,26 +398,8 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       }
       // 40104 与后端 auth.js 同口径（P1-11：40002 已让位给「参数错误」通用码）
       if (target.status !== 1) return fail(40104, '账号已停用，请联系超级管理员') as MockResult<T>
-      if (target.mfaEnabled) {
-        return ok({ mfaRequired: true, mfaToken: makeToken(target.id) }) as MockResult<T>
-      }
       target.lastLoginTime = new Date().toISOString()
       writeOperationLog(target, '登录', '登录成功', target.account, target.name, {}, { result: 'success' })
-      save()
-      return ok({
-        token: makeToken(target.id),
-        userInfo: { id: target.id, account: target.account, name: target.name, orgName: target.orgName },
-        roleCodes: target.roleCodes,
-        permissions: permissionsOf(target),
-      }) as MockResult<T>
-    }
-    case 'POST /auth/mfa': {
-      const payload = parseToken(str(data.mfaToken))
-      const target = payload ? db.admins.find((a) => a.id === payload.id) : null
-      if (!target) return fail(40100, 'MFA 会话已失效，请重新登录') as MockResult<T>
-      if (str(data.code) !== '123456') return fail(40003, '动态码错误（演示码 123456）') as MockResult<T>
-      target.lastLoginTime = new Date().toISOString()
-      writeOperationLog(target, '登录', 'MFA 校验通过', target.account, target.name, {}, { result: 'success' })
       save()
       return ok({
         token: makeToken(target.id),
@@ -1636,7 +1618,6 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
           orgName: str(payload.orgName, a.orgName),
           status: num(payload.status, a.status),
           roleCodes: roleCodes.length ? roleCodes : a.roleCodes,
-          mfaEnabled: roleCodes.includes('SUPER_ADMIN') || a.mfaEnabled,
         })
         writeOperationLog(admin, '系统管理', '编辑账号', String(id), a.name, before, { ...a, password: '***' })
         save()
@@ -1650,7 +1631,6 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         password: str(payload.password, '123456'),
         orgName: str(payload.orgName, '乡村振兴项目组'),
         status: 1,
-        mfaEnabled: isSuper,
         lastLoginTime: '',
         roleCodes,
       }

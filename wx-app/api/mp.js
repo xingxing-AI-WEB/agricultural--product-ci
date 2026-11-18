@@ -134,6 +134,13 @@ module.exports = {
   submitOrderReview: function (data) {
     return http.post('/api/mp/order/review', data);
   },
+  /**
+   * 我的评价：待评价订单 + 已提交评价。
+   * @param {{pageNum?:number,pageSize?:number}} params
+   */
+  getMyReviews: function (params) {
+    return http.get('/api/mp/reviews/mine', params);
+  },
   refundOrder: function (data) {
     return http.post('/api/mp/order/refund', data);
   },

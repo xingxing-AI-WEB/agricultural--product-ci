@@ -830,7 +830,8 @@ const SPECS = [
       return {
         adminId: r.admin_id, account: r.account, password: r.password, name: r.name,
         orgName: r.org_name, shopId: Number(r.shop_id || 0), farmerId: Number(r.farmer_id || 0),
-        status: r.status, mfaEnabled: !!r.mfa_enabled,
+        // MFA 已下线（2026-11-17）：忽略存量库的 mfa_enabled，登录不再要求动态码
+        status: r.status, mfaEnabled: false,
         lastLoginTime: r.last_login_time, roleCodes: [],
         mfaSecret: r.mfa_secret || '', failCount: r.fail_count || 0,
         lockedUntil: Number(r.locked_until || 0), passwordUpdatedAt: r.password_updated_at || '',
@@ -3080,16 +3081,6 @@ async function setAdminPassword(adminId, passwordHash) {
   invalidateSnapshotCache();
 }
 
-/** 取 TOTP 密钥，未绑定时用 generator 生成并入库 */
-async function getOrCreateMfaSecret(adminId, generator) {
-  const rows = await query('SELECT `mfa_secret` FROM `admin_users` WHERE `admin_id` = ?', [adminId]);
-  if (rows.length && rows[0].mfa_secret) return rows[0].mfa_secret;
-  const secret = generator();
-  await query('UPDATE `admin_users` SET `mfa_secret` = ? WHERE `admin_id` = ?', [secret, adminId]);
-  invalidateSnapshotCache();
-  return secret;
-}
-
 /**
  * 库存占用 / 释放：**数据库层原子操作**
  *
@@ -3184,5 +3175,5 @@ module.exports = {
   listUserTrackEvents,
   getPool, SPECS, SINGLE_SPECS,
   counts, importSnapshot, claimStock, releaseStock,
-  recordLoginFailure, clearLoginFailure, setAdminPassword, getOrCreateMfaSecret,
+  recordLoginFailure, clearLoginFailure, setAdminPassword,
 };

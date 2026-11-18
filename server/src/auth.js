@@ -1,14 +1,16 @@
 /**
  * 鉴权：JWT（HS256，node:crypto 自签自验，无第三方依赖）
  * - C 端：微信 code2session 换 openid → 签发 token（Authorization: Bearer xxx）
- * - B 端：账号密码 + 可选 MFA → 签发 token，并做**服务端权限二次校验**
+ * - B 端：账号密码 → 签发 token，并做**服务端权限二次校验**
+ *
+ * MFA（TOTP 动态口令）已于 2026-11-17 整体下线：运营端只需账号密码一步登录。
+ * 账号安全改由「密码强度策略 + 连续失败锁定 + 全量操作审计」保证。
  */
 
 const crypto = require('crypto');
 const https = require('https');
 const store = require('./store');
 const passwordLib = require('./password');
-const totp = require('./totp');
 
 const SECRET = process.env.XZ_JWT_SECRET || 'xz-dev-secret-change-me';
 const MP_TTL_MS = 7 * 24 * 3600 * 1000;
@@ -33,21 +35,6 @@ const ALLOW_DEMO_LOGIN = process.env.XZ_ALLOW_DEMO_LOGIN === undefined
 /** 登录失败锁定：连续 5 次失败锁定 15 分钟（可用环境变量调整） */
 const LOGIN_MAX_FAILS = parseInt(process.env.XZ_LOGIN_MAX_FAILS, 10) || 5;
 const LOGIN_LOCK_MS = (parseInt(process.env.XZ_LOGIN_LOCK_MINUTES, 10) || 15) * 60 * 1000;
-/**
- * 演示动态码。
- *
- * 安全红线（2026-11-16 线上实测）：生产环境出现过登录页直接提示「演示动态码 123456」，
- * 且该码与超管初始密码相同、无时效限制。这里做服务端强制收口：
- *   - 默认关闭：没有显式配置 XZ_MFA_DEMO_CODE 时一律只认真实 TOTP；
- *   - NODE_ENV=production 时**忽略**任何 XZ_MFA_DEMO_CODE 配置；
- *   - 本地联调 / 自动化测试需要演示码时，显式设置 XZ_MFA_DEMO_CODE=123456。
- */
-const MFA_DEMO_ENV = process.env.XZ_MFA_DEMO_CODE;
-const MFA_DEMO_CODE = isProd ? '' : (MFA_DEMO_ENV !== undefined ? MFA_DEMO_ENV : '');
-if (isProd && MFA_DEMO_ENV) {
-  throw new Error('生产环境禁止配置 XZ_MFA_DEMO_CODE，请删除该变量后重新启动');
-}
-
 function b64url(input) {
   return Buffer.from(input).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
@@ -243,67 +230,8 @@ async function adminLogin(account, password) {
     admin.password = await passwordLib.hashAsync(password);
     admin.passwordUpdatedAt = require('./util').formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
   }
-  // 需要 MFA：先发一张短时 mfaToken，前端拿它换正式 token
-  if (admin.mfaEnabled) {
-    return {
-      mfaRequired: true,
-      mfaToken: signToken({ scope: 'mfa', adminId: admin.adminId }, 5 * 60 * 1000),
-      demoCodeEnabled: !!MFA_DEMO_CODE,
-    };
-  }
+  // MFA 已下线：密码校验通过即签发正式 token（2026-11-17）
   return adminTokenPayload(admin);
-}
-
-function adminMfa(mfaToken, code) {
-  const d = store.load();
-  const payload = verifyToken(mfaToken);
-  const admin = payload && payload.scope === 'mfa'
-    ? d.adminUsers.filter(function (a) { return a.adminId === payload.adminId; })[0]
-    : null;
-  if (!admin || admin.status !== 1) {
-    const err = new Error('MFA 会话已失效，请重新登录');
-    err.code = 40100;
-    throw err;
-  }
-  // 动态码连续错误锁定：与密码登录共用 failCount/lockedUntil，失败请求也不会放过
-  if (admin.lockedUntil && admin.lockedUntil > Date.now()) {
-    const mins = Math.ceil((admin.lockedUntil - Date.now()) / 60000);
-    const err = new Error('账号已锁定，请 ' + mins + ' 分钟后再试');
-    err.code = 40105;
-    throw err;
-  }
-  // 真实 TOTP（RFC 6238）优先；未设置演示码时只认 TOTP（生产默认关闭）
-  const ok = (admin.mfaSecret && totp.verify(admin.mfaSecret, code)) ||
-    (MFA_DEMO_CODE && String(code) === MFA_DEMO_CODE);
-  if (!ok) {
-    // 统一提示，不区分「码不存在」和「码过期」
-    const err = new Error('动态码错误或已过期，请检查验证器后重试');
-    err.code = 40003;
-    // 路由层据此写失败审计 + 累加锁定计数
-    err.admin = admin;
-    throw err;
-  }
-  admin.failCount = 0;
-  admin.lockedUntil = 0;
-  return adminTokenPayload(admin);
-}
-
-/** MFA 失败计数（直写库；失败请求不走请求快照提交） */
-function recordMfaFailure(admin) {
-  if (!admin || !admin.account) return Promise.resolve(null);
-  return store.recordLoginFailure(admin.account, LOGIN_MAX_FAILS, LOGIN_LOCK_MS);
-}
-
-/** 取/生成 TOTP 密钥（用于绑定验证器），返回可扫描的 otpauth 链接 */
-async function mfaBinding(admin) {
-  const secret = await store.getOrCreateMfaSecret(admin.adminId, function () { return totp.generateSecret(); });
-  return {
-    secret: secret,
-    otpauthUri: totp.otpauthUri(secret, admin.account, '乡善集运营平台'),
-    bound: !!secret,
-    demoCodeEnabled: !!MFA_DEMO_CODE,
-    issuer: '乡善集运营平台',
-  };
 }
 
 /** 登录成功响应体（与 admin/src/api/types.ts LoginResult 对齐） */
@@ -362,13 +290,9 @@ module.exports = {
   mpLogin,
   currentUser,
   adminLogin,
-  adminMfa,
-  recordMfaFailure,
-  mfaBinding,
   currentAdmin,
   hasPermission,
   wxConfigured: !!(WX_APPID && WX_SECRET),
-  /** 供启动自检用：演示登录 / 演示 MFA 码是否开启 */
+  /** 供启动自检用：演示登录是否开启 */
   demoLoginEnabled: ALLOW_DEMO_LOGIN,
-  demoCodeEnabled: !!MFA_DEMO_CODE,
 };

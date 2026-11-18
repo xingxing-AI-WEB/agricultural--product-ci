@@ -173,9 +173,6 @@ onMounted(load)
             <el-tag v-for="c in row.roleCodes" :key="c" size="small" style="margin-right: 4px">{{ c }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="MFA" min-width="80">
-          <template #default="{ row }">{{ row.mfaEnabled ? '已开启' : '—' }}</template>
-        </el-table-column>
       </el-table>
     </PanelCard>
 
@@ -237,7 +234,7 @@ onMounted(load)
         type="info"
         :closable="false"
         show-icon
-        title="超级管理员角色强制 MFA，且账号数 ≤ 2（主文档 Q8）"
+        title="超级管理员角色拥有全部权限，且账号数 ≤ 2（主文档 Q8）"
       />
       <template #footer>
         <el-button @click="assignVisible = false">取消</el-button>

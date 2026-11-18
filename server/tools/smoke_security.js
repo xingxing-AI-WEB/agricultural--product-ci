@@ -1,5 +1,4 @@
-process.env.XZ_MFA_DEMO_CODE = '123456';
-// 账号安全自测：密码哈希 / 登录失败锁定 / TOTP 动态口令 / 明文自动升级
+// 账号安全自测：密码哈希 / 一步登录 / 登录失败锁定 / 明文自动升级
 //
 // 用法：node tools/smoke_security.js        （默认用 server/.env 的驱动）
 
@@ -47,7 +46,6 @@ async function login(account, password) {
 
 (async function run() {
   const passwordLib = require('../src/password');
-  const totp = require('../src/totp');
   const store = require('../src/store');
   const seed = require('../src/seed');
   const app = require('../src/app');
@@ -75,46 +73,23 @@ async function login(account, password) {
     assert.ok(!passwordLib.needsUpgrade(h), '哈希不应再升级');
     ok('历史明文兼容 + 自动升级标记');
 
-    console.log('========================================================');
-    console.log('② TOTP 动态口令（RFC 6238）');
-
-    // RFC 6238 官方测试向量（SHA1 / 8 位）
-    const rfcSecret = totp.base32Encode(Buffer.from('12345678901234567890', 'ascii'));
-    assert.strictEqual(totp.code(rfcSecret, 59 * 1000, 30, 8), '94287082');
-    assert.strictEqual(totp.code(rfcSecret, 1111111109 * 1000, 30, 8), '07081804');
-    assert.strictEqual(totp.code(rfcSecret, 2000000000 * 1000, 30, 8), '69279037');
-    ok('RFC 6238 测试向量全部匹配（T=59 / 1111111109 / 2000000000）');
-
-    const secret = totp.generateSecret();
-    assert.ok(totp.verify(secret, totp.code(secret)), '当前动态码应校验通过');
-    assert.ok(totp.verify(secret, totp.code(secret, Date.now() - 30000)), '允许前 1 个时间窗（时钟漂移）');
-    assert.ok(!totp.verify(secret, '000000'), '错误动态码应校验失败');
-    assert.ok(totp.otpauthUri(secret, 'superadmin', '乡善集运营平台').indexOf('otpauth://totp/') === 0, 'otpauth 链接格式正确');
-    ok('TOTP 校验：当前码通过 / ±1 窗口容错 / 错误码拒绝 / 可生成验证器链接');
 
     console.log('========================================================');
-    console.log('③ 登录：真实哈希校验 + TOTP');
+    console.log('③ 登录：真实哈希校验（MFA 已下线，一步登录）');
 
     const superLogin = await login('superadmin', '123456');
-    assert.strictEqual(superLogin.code, 0, '正确密码应进入 MFA 步骤：' + superLogin.message);
-    assert.strictEqual(superLogin.data.mfaRequired, true);
-    ok('超管登录第一步：密码哈希校验通过 → 要求动态口令');
+    assert.strictEqual(superLogin.code, 0, '正确密码应直接登录：' + superLogin.message);
+    assert.strictEqual(superLogin.data.mfaRequired, undefined, 'MFA 已下线，不应再要求动态口令');
+    assert.ok(superLogin.data.token, '登录成功应直接返回 token');
+    ok('超管一步登录成功：密码哈希校验通过 → 直接签发 token（无动态码）');
 
-    const wrongMfa = await api('POST', '/api/admin/auth/mfa', { mfaToken: superLogin.data.mfaToken, code: '111111' });
-    assert.notStrictEqual(wrongMfa.code, 0, '错误动态码应被拒');
-    ok('错误动态码被拒：' + wrongMfa.message);
+    const goneMfa = await api('POST', '/api/admin/auth/mfa', { mfaToken: 'x', code: '123456' });
+    assert.notStrictEqual(goneMfa.code, 0, '动态码接口应已移除');
+    ok('动态码接口已移除：' + goneMfa.message);
 
-    // 用真实 TOTP（种子密钥）完成第二步，证明不是只能走演示码
-    const superSecret = 'JBSWY3DPEHPK3PXP';
-    const realCode = totp.code(superSecret);
-    const mfaOk = await api('POST', '/api/admin/auth/mfa', { mfaToken: superLogin.data.mfaToken, code: realCode });
-    assert.strictEqual(mfaOk.code, 0, '真实 TOTP 动态码应通过：' + mfaOk.message);
-    ok('真实 TOTP 动态码登录成功（验证器算出的 ' + realCode + ' 被接受）');
-
-    const binding = await api('GET', '/api/admin/auth/mfa-binding', null, mfaOk.data.token);
-    assert.strictEqual(binding.code, 0);
-    assert.ok(binding.data.otpauthUri.indexOf('otpauth://') === 0, '应返回可扫描的绑定链接');
-    ok('动态口令绑定接口可用（密钥 ' + binding.data.secret.slice(0, 6) + '… / 演示码开关 ' + binding.data.demoCodeEnabled + '）');
+    const goneBinding = await api('GET', '/api/admin/auth/mfa-binding', null, superLogin.data.token);
+    assert.notStrictEqual(goneBinding.code, 0, '动态口令绑定接口应已移除');
+    ok('绑定接口已移除：' + goneBinding.message);
 
     console.log('========================================================');
     console.log('④ 登录失败锁定');

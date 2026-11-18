@@ -157,6 +157,23 @@ function reviewedMapOfOrder(d, orderNo) {
   return map;
 }
 
+/** 一次扫描建立多个订单的评价索引，供列表和聚合接口复用。 */
+function reviewedMapsOfOrders(d, orderNos) {
+  const wanted = {};
+  (orderNos || []).forEach(function (orderNo) {
+    const key = String(orderNo || '');
+    if (key) wanted[key] = true;
+  });
+  const maps = {};
+  rowsOf(d).forEach(function (r) {
+    const orderNo = String(r.orderNo || '');
+    if (!wanted[orderNo]) return;
+    if (!maps[orderNo]) maps[orderNo] = {};
+    maps[orderNo][String(Number(r.goodsId) || 0) + ':' + String(Number(r.skuId) || 0)] = reviewView(r);
+  });
+  return maps;
+}
+
 function nextReviewId(d) {
   const max = rowsOf(d).reduce(function (m, r) { return Math.max(m, Number(r.id) || 0); }, 0);
   d.seq = d.seq || {};
@@ -268,6 +285,37 @@ function merchantPage(d, actor, query) {
 }
 
 /** 商家回复 / 修改回复 */
+/** 我的评价：只按 userId 过滤，包含已隐藏评价（前台标状态，不混入公开列表） */
+function mineReviewsOf(d, userId) {
+  return rowsOf(d).filter(function (r) {
+    return Number(r.userId) === Number(userId);
+  }).sort(function (a, b) {
+    if (Number(a.sort || 0) !== Number(b.sort || 0)) return Number(b.sort || 0) - Number(a.sort || 0);
+    return Number(b.id || 0) - Number(a.id || 0);
+  });
+}
+
+function minePage(d, userId, query) {
+  const q = query || {};
+  const all = mineReviewsOf(d, userId);
+  const pageNum = Math.max(1, Math.floor(Number(q.pageNum) || 1));
+  const pageSize = Math.min(20, Math.max(1, Math.floor(Number(q.pageSize) || 10)));
+  const start = (pageNum - 1) * pageSize;
+  const rows = all.slice(start, start + pageSize);
+  return {
+    list: rows.map(function (r) {
+      const v = reviewView(r);
+      v.status = Number(r.status || 0);
+      v.statusText = Number(r.status) === 0 ? '已隐藏' : '已发布';
+      return v;
+    }),
+    total: all.length,
+    pageNum: pageNum,
+    pageSize: pageSize,
+    hasMore: start + rows.length < all.length,
+  };
+}
+
 function merchantReply(d, actor, reviewId, content, operatorName) {
   const id = Number(reviewId || 0);
   const review = merchantReviewsOf(d, actor).filter(function (r) { return Number(r.id) === id; })[0];
@@ -286,7 +334,10 @@ module.exports = {
   summaryMap: summaryMap,
   pageOf: pageOf,
   reviewedMapOfOrder: reviewedMapOfOrder,
+  reviewedMapsOfOrders: reviewedMapsOfOrders,
   createForOrder: createForOrder,
+  mineReviewsOf: mineReviewsOf,
+  minePage: minePage,
   merchantReviewsOf: merchantReviewsOf,
   merchantPage: merchantPage,
   merchantReply: merchantReply,

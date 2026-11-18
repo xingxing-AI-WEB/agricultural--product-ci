@@ -1,5 +1,4 @@
-process.env.XZ_MFA_DEMO_CODE = '123456';
-/** 账号锁定、解锁、密码重置与 MFA 提示安全回归。 */
+/** 账号锁定、解锁、密码重置与一步登录安全回归（MFA 已于 2026-11-17 下线）。 */
 
 const assert = require('assert');
 const fs = require('fs');
@@ -57,13 +56,12 @@ async function waitHealthy() {
 }
 
 async function superToken() {
+  // MFA 已下线（2026-11-17）：账号密码一次登录即拿到 token
   const first = await call('POST', '/api/admin/auth/login', {
     account: 'superadmin', password: '123456',
   });
-  assert.strictEqual(first.demoCodeEnabled, true, '测试环境应明确返回演示码开关');
-  return (await call('POST', '/api/admin/auth/mfa', {
-    mfaToken: first.mfaToken, code: '123456',
-  })).token;
+  assert.ok(first.token, '超管登录应直接返回 token');
+  return first.token;
 }
 
 let passed = 0;
@@ -93,15 +91,19 @@ function ok(message) {
     assert.strictEqual(demoteLastSuper.code, 40302);
     ok('最后一个启用超级管理员不能被降权');
 
-    const mfaStep = await call('POST', '/api/admin/auth/login', {
-      account: 'superadmin', password: '123456',
+    const badLogin = await api('POST', '/api/admin/auth/login', {
+      account: 'superadmin', password: 'wrong-password',
     });
-    const wrongMfa = await api('POST', '/api/admin/auth/mfa', {
-      mfaToken: mfaStep.mfaToken, code: '000000',
-    });
-    assert.notStrictEqual(wrongMfa.code, 0);
-    assert.strictEqual(wrongMfa.message.indexOf('123456'), -1);
-    ok('MFA 错误提示不再泄露固定演示码');
+    assert.strictEqual(badLogin.code, 40001);
+    assert.strictEqual(badLogin.message.indexOf('123456'), -1, '失败提示不应泄露任何固定口令');
+    assert.strictEqual(badLogin.message.indexOf('动态码'), -1, 'MFA 已下线，提示不应再提动态码');
+    ok('登录失败提示统一为「账号或密码错误」，不泄露口令也不提动态码');
+    const failedLogs = await call('GET',
+      '/api/admin/audit/operation/list?keyword=superadmin&pageNum=1&pageSize=50', undefined, token);
+    assert.ok((failedLogs.list || []).some(function (row) {
+      return row.action === '登录失败' && String(row.afterJson || '').indexOf('failed') > -1;
+    }), '密码登录失败应写入独立审计日志');
+    ok('密码登录失败已写入审计日志');
 
     for (let i = 0; i < 5; i++) {
       const wrong = await api('POST', '/api/admin/auth/login', {
@@ -137,39 +139,6 @@ function ok(message) {
     });
     assert.strictEqual(newPassword.roleCodes[0], 'OPERATOR');
     ok('超级管理员可重置密码并要求重新登录');
-
-    /*
-     * MFA 连续错误锁定 + 失败审计：
-     * mfaStep 的成功密码登录会把 failCount 清零，所以这里连续错 5 次，第 5 次应锁定。
-     */
-    const mfaLockStep = await call('POST', '/api/admin/auth/login', {
-      account: 'superadmin', password: '123456',
-    });
-    let lastMfa = null;
-    for (let i = 0; i < 5; i++) {
-      lastMfa = await api('POST', '/api/admin/auth/mfa', {
-        mfaToken: mfaLockStep.mfaToken, code: '000000',
-      });
-    }
-    assert.strictEqual(lastMfa.code, 40105, '连续 5 次 MFA 错误后应锁定');
-    assert.ok(String(lastMfa.message).indexOf('锁定') > -1, '锁定提示应包含剩余时间');
-    ok('MFA 连续错误 5 次锁定：' + lastMfa.message);
-
-    let failLogs = 0;
-    if (DRIVER === 'mysql') {
-      const rows = await store.query(
-        "SELECT COUNT(*) AS n FROM `operation_logs` WHERE `action` = 'MFA 校验失败'"
-      );
-      failLogs = Number(rows[0] && rows[0].n || 0);
-    } else {
-      await store.runInScope(function (d) {
-        failLogs = (d.auditLogs || []).filter(function (log) {
-          return log.action === 'MFA 校验失败';
-        }).length;
-      });
-    }
-    assert.ok(failLogs >= 5, 'MFA 失败应写审计日志，实际 ' + failLogs + ' 条');
-    ok('MFA 失败审计已落库（' + failLogs + ' 条）');
 
     console.log('========================================================');
     console.log('全部通过 ✅  共 ' + passed + ' 项断言');

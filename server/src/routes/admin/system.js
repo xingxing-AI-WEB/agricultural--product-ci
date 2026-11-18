@@ -100,7 +100,6 @@ function adminRowView(d, a) {
     name: a.name,
     orgName: a.orgName,
     status: a.status,
-    mfaEnabled: !!a.mfaEnabled,
     failCount: Number(a.failCount || 0),
     locked: !!a.lockedUntil && Number(a.lockedUntil) > Date.now(),
     lockedUntil: Number(a.lockedUntil || 0),
@@ -228,7 +227,6 @@ module.exports = {
       }
       const before = { roleCodes: target.roleCodes };
       target.roleCodes = roleCodes;
-      target.mfaEnabled = roleCodes.indexOf('SUPER_ADMIN') > -1 || !!target.mfaEnabled;
       // 发了商家角色却没绑主体：这个工号登进去只会撞 40304，当场拒绝比留个半成品好
       assertMerchantBound(target);
       adminRules.writeOperationLog(ctx.d, ctx.admin, '系统管理', '分配角色', String(target.adminId), target.name, before, { roleCodes: roleCodes });
@@ -352,7 +350,6 @@ module.exports = {
         a.orgName = str(p.orgName, a.orgName);
         a.status = num(p.status, a.status);
         a.roleCodes = roleCodes.length ? roleCodes : a.roleCodes;
-        a.mfaEnabled = a.roleCodes.indexOf('SUPER_ADMIN') > -1 || !!a.mfaEnabled;
         // 归属：这两个键没传 = 不动；传了 = 按新值改绑（可以清成 0 解除绑定）
         if (p.shopId !== undefined || p.farmerId !== undefined) {
           a.shopId = ownership.shopId;
@@ -424,9 +421,6 @@ module.exports = {
         shopId: 0,
         farmerId: 0,
         status: 1,
-        // 这里必须是布尔值；写入 isSuper 函数会让 !!mfaEnabled 恒为 true。
-        // 普通平台账号默认关闭 MFA，超管账号按本次角色申请自动开启。
-        mfaEnabled: wantSuper,
         lastLoginTime: '',
         roleCodes: roleCodes,
         mfaSecret: '', failCount: 0, lockedUntil: 0,

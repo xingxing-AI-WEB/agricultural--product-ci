@@ -244,7 +244,7 @@ async function reachable() {
     console.log('③ 运营端审核（跨端 + 审计留痕落库）');
 
     const step1 = await call('POST', '/api/admin/auth/login', { account: 'superadmin', password: '123456' });
-    const adminSession = await call('POST', '/api/admin/auth/mfa', { mfaToken: step1.mfaToken, code: '123456' });
+    const adminSession = step1;
     const adminToken = adminSession.token;
     ok('运营端两步登录（last_login_time 写回）');
 

@@ -164,7 +164,12 @@ function migrate(d) {
     }
     if (a.orgName === undefined) a.orgName = '乡村振兴项目组';
     if (a.status === undefined) a.status = 1;
-    if (a.mfaEnabled === undefined) a.mfaEnabled = a.account === 'superadmin';
+    /*
+     * MFA 已下线（2026-11-17 产品决策）：运营端改为「强密码 + 失败锁定 + 操作审计」。
+     * 这里强制归一化为 false，是为了兜住存量库里 mfaEnabled=true / 遗留 TOTP 密钥的账号——
+     * 升级后不需要任何人手工改库，登录也不会再被要求输入动态码。
+     */
+    a.mfaEnabled = false;
     if (a.lastLoginTime === undefined) a.lastLoginTime = '';
     if (a.mfaSecret === undefined) a.mfaSecret = '';
     if (a.failCount === undefined) a.failCount = 0;
@@ -464,15 +469,5 @@ module.exports = {
       }
     });
     writeFile();
-  },
-  getOrCreateMfaSecret: async function (adminId, generator) {
-    const d = loadFile();
-    const a = (d.adminUsers || []).filter(function (x) { return String(x.adminId) === String(adminId); })[0];
-    if (!a) return '';
-    if (!a.mfaSecret) {
-      a.mfaSecret = generator();
-      writeFile();
-    }
-    return a.mfaSecret;
   },
 };

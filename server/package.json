@@ -16,6 +16,7 @@
     "smoke:admin": "node tools/smoke_admin.js",
     "smoke:onboard": "node tools/smoke_merchant_onboard.js",
     "smoke:mysql": "node tools/smoke_mysql.js",
+    "check:pay": "node tools/check_wechat_pay_config.js",
     "setup:mysql": "node tools/setup_mysql.js",
     "migrate:json": "node tools/migrate_json_to_mysql.js",
     "reset": "node tools/reset_db.js"

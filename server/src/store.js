@@ -69,7 +69,6 @@ module.exports = {
   recordLoginFailure: driver.recordLoginFailure,
   clearLoginFailure: driver.clearLoginFailure,
   setAdminPassword: driver.setAdminPassword,
-  getOrCreateMfaSecret: driver.getOrCreateMfaSecret,
   driverName: config.driver,
   config,
 };

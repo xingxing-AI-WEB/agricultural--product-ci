@@ -10,11 +10,15 @@
 
 - [ ] **A1 微信支付接入**（最重，周期最长）
   - 现状：`server/src/routes/mp.trade.js` 的 `POST /api/mp/order/pay` 是演示支付（代码注释明写「无商户号，直接置为已支付」）。
+  - 一期口径：**平台直连统一收银（A），供货人不需要商户号**；平台作为销售/代销主体，确认收货且售后期结束后按结算单给供货人付款。
   - 待办：
-    - [ ] 注册微信支付商户号（企业主体）并开通 JSAPI 支付
+    - [ ] 用平台主体（民办非企业可用登记证书）注册微信支付普通商户号，开通 JSAPI 支付
     - [ ] 统一下单 → 返回 `timeStamp/nonceStr/package/signType/paySign` 给 `wx.requestPayment`（trade.js 注释已预留接口形状）
     - [ ] 支付结果回调（需 HTTPS 公网地址 + 商户证书 + 验签），以回调为准改订单状态
     - [ ] 退款接口（现金退款；爱心值回收已实现，见 `refund_reverse` 流水）
+    - [ ] 生产 `.env`：`XZ_PAY_MODE=wechat`、`WX_PAY_MODE=direct`、`WX_PAY_MCHID`、`WX_PAY_APPID`、APIv3 密钥/证书/公钥/回调地址
+    - [ ] 运行 `node tools/check_wechat_pay_config.js`，确认无阻塞项
+    - [ ] 补平台与供货人的采购/代销合同、结算单、发票/完税方案（二清与税务边界需法务/税务确认）
   - 关联：C2（爱心值换零钱的合规风险）。
 
 - [ ] **A2 HTTPS + 备案域名**
@@ -60,8 +64,8 @@
 
 - [ ] **B1 JWT 密钥**：生产 `XZ_JWT_SECRET` 换随机长串（本机 `.env` 里的是联调值，禁止照抄）
 - [ ] **B2 管理端凭证**：
-  - [ ] superadmin 初始密码 123456 改掉
-  - [ ] 当前为便于运营登录临时启用固定演示码 `123456`；完成 TOTP 验证器绑定后必须将 `XZ_MFA_DEMO_CODE` 置空并重启
+  - [ ] superadmin 初始密码 123456 改掉（MFA 已下线，密码是唯一入口，务必换成独立强口令）
+  - [x] 登录失败锁定（连续 5 次锁 15 分钟）与操作审计已启用；`XZ_MFA_DEMO_CODE` 已废弃，不再生效
 - [x] **B3 运营端生产地址**：`admin/.env.production` 已统一为 `https://xsj.xingxingjob.com/api`。
 - [x] **B4 安全组复核**：8080 不对公网（保持 nginx 80/443 反代）
 

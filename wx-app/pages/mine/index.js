@@ -44,6 +44,11 @@ Page({
     profile: null,
     badges: { pay: 0, ship: 0, receive: 0, done: 0, refund: 0, total: 0 },
     entries: config.MINE_ORDER_ENTRIES,
+    /** 我的评价摘要：待评价订单数 / 待评价商品数 / 已评价条数 */
+    reviewPendingCount: 0,
+    reviewPendingItemCount: 0,
+    reviewedTotal: 0,
+    reviewLoaded: false,
     /** 我收藏的店铺（关爱即自动收藏，数据源 follows） */
     followedStores: [],
     followedTotal: 0,
@@ -124,6 +129,7 @@ Page({
     this.loadFollowing();
     this.loadRecentViews();
     this.loadMerchant();
+    this.loadReviewSummary();
   },
 
   onUnload: function () {
@@ -139,6 +145,7 @@ Page({
       this.loadFollowing(),
       this.loadRecentViews(),
       this.loadMerchant(),
+      this.loadReviewSummary(),
     ]).then(function () {
       wx.stopPullDownRefresh();
     });
@@ -397,6 +404,39 @@ Page({
       .catch(function () {});
   },
 
+  /**
+   * 我的评价摘要：待评价订单 + 已评价数。
+   * 只取 1 条已评价列表用于计数，避免「我的」页被评价正文拖慢。
+   */
+  loadReviewSummary: function () {
+    const self = this;
+    return api.getMyReviews({ pageNum: 1, pageSize: 1, pendingPageNum: 1, pendingPageSize: 1 })
+      .then(function (res) {
+        self.setData({
+          reviewPendingCount: Number((res && res.pendingCount) || 0),
+          reviewPendingItemCount: Number((res && res.pendingItemCount) || 0),
+          reviewedTotal: Number((res && res.reviewedTotal) || 0),
+          reviewLoaded: true,
+        });
+        return res;
+      })
+      .catch(function () {
+        self.setData({ reviewLoaded: true });
+        return null;
+      });
+  },
+
+  /** 我的评价入口：有待评价先看待评价，否则看已评价 */
+  onMyReviews: function () {
+    const self = this;
+    const tab = this.data.reviewPendingCount > 0 ? 'pending' : 'reviewed';
+    track.track('mine_reviews_enter', { tab: tab }, 'mine');
+    auth.ensureLogin().then(function () {
+      self.loadReviewSummary();
+      wx.navigateTo({ url: '/pages/my-reviews/index?tab=' + tab });
+    }).catch(function () {});
+  },
+
   /** 未完善资料时点头像 = 微信登录入口；已完善则进入修改 */
   onLoginTap: function () {
     const p = this.data.profile || {};
@@ -556,6 +596,9 @@ Page({
           avatarUrl: '',
           msgUnread: 0,
           badges: { pay: 0, ship: 0, receive: 0, done: 0, total: 0 },
+          reviewPendingCount: 0,
+          reviewPendingItemCount: 0,
+          reviewedTotal: 0,
         });
         wx.showToast({ title: '已退出登录', icon: 'none' });
       },

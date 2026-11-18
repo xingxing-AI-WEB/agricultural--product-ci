@@ -524,7 +524,7 @@ const FARMER_INCOME_SEED = [
 const ROLES = [
   {
     id: 1, roleCode: 'SUPER_ADMIN', roleName: '超级管理员', builtin: true, status: 1,
-    remark: '内置角色，拥有全部权限；强制 MFA，账号数 ≤ 2', permissions: ['*'],
+    remark: '内置角色，拥有全部权限；账号数 ≤ 2', permissions: ['*'],
   },
   {
     id: 2, roleCode: 'OPERATOR', roleName: '运营专员', builtin: false, status: 1,
@@ -583,10 +583,9 @@ const password = require('./password');
 const ADMIN_USERS = [
   {
     adminId: 1, account: 'superadmin', password: password.hashCached('123456'), name: '超级管理员',
-    orgName: '乡村振兴项目组', status: 1, mfaEnabled: true, lastLoginTime: '2026-09-30 09:00:00',
+    // MFA 已下线（2026-11-17）：运营端只保留强密码 + 失败锁定 + 操作审计
+    orgName: '乡村振兴项目组', status: 1, mfaEnabled: false, lastLoginTime: '2026-09-30 09:00:00',
     roleCodes: ['SUPER_ADMIN'],
-    // 演示用固定 TOTP 密钥（可用验证器绑定；也可用 XZ_MFA_DEMO_CODE 走演示码）
-    mfaSecret: 'JBSWY3DPEHPK3PXP',
     failCount: 0, lockedUntil: 0, passwordUpdatedAt: '2026-09-30 09:00:00',
   },
   {

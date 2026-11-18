@@ -481,9 +481,7 @@ function makeTestVideo() {
     const adminStep1 = await call('POST', '/api/admin/auth/login', {
       account: 'superadmin', password: '123456',
     });
-    const adminSession = await call('POST', '/api/admin/auth/mfa', {
-      mfaToken: adminStep1.mfaToken, code: '123456',
-    });
+    const adminSession = adminStep1;
     const adminToken = adminSession.token;
     const missingReason = await api('POST', '/api/admin/goods/status', {
       goodsId: fixture.goodsId, status: 2,

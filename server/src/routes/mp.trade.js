@@ -179,7 +179,12 @@ module.exports = {
       let list = ctx.d.orders.filter(function (o) { return o.userId === ctx.user.userId; });
       if (status !== null) list = list.filter(function (o) { return o.status === status; });
       list = list.slice().sort(function (a, b) { return b.createTime - a.createTime; });
-      return rules.paginate(list.map(function (o) { return rules.orderBrief(o, ctx.d); }), ctx.q.pageNum, ctx.q.pageSize || 5);
+      const reviewedByOrder = goodsReviews.reviewedMapsOfOrders(ctx.d, list.map(function (o) {
+        return o.orderNo;
+      }));
+      return rules.paginate(list.map(function (o) {
+        return rules.orderBrief(o, ctx.d, reviewedByOrder[String(o.orderNo)] || {});
+      }), ctx.q.pageNum, ctx.q.pageSize || 5);
     },
   },
 
@@ -225,6 +230,78 @@ module.exports = {
       );
       ctx.save();
       return out;
+    },
+  },
+
+  /**
+   * 我的评价：待评价订单 + 我已提交的评价。
+   *
+   * 「我的」页用这个接口做入口：不再让用户只能从订单详情里找评价入口。
+   * 待评价按订单聚合（一个订单可能只剩部分商品未评），已评价按 userId 过滤。
+   */
+  'GET /api/mp/reviews/mine': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const userId = Number(ctx.user.userId);
+      const orders = (ctx.d.orders || []).filter(function (o) {
+        if (Number(o.userId) !== userId) return false;
+        return Number(o.finishTime || 0) > 0 ||
+          [3, 5, 6].indexOf(Number(o.status)) > -1;
+      }).sort(function (a, b) {
+        return Number(b.createTime || 0) - Number(a.createTime || 0);
+      });
+
+      const reviewedByOrder = goodsReviews.reviewedMapsOfOrders(ctx.d, orders.map(function (o) {
+        return o.orderNo;
+      }));
+      const pending = [];
+      let pendingItemCount = 0;
+      orders.forEach(function (o) {
+        const detail = rules.orderDetail(o, ctx.d, reviewedByOrder[String(o.orderNo)] || {});
+        if (!detail.reviewable) return;
+        const items = (detail.items || []).filter(function (it) {
+          return !it.reviewed;
+        }).map(function (it) {
+          return {
+            goodsId: Number(it.goodsId || 0),
+            skuId: Number(it.skuId || 0),
+            goodsName: String(it.goodsName || ''),
+            spec: String(it.spec || ''),
+            image: String(it.image || ''),
+            qty: Number(it.qty || 0),
+          };
+        });
+        if (!items.length) return;
+        pendingItemCount += items.length;
+        pending.push({
+          orderNo: String(o.orderNo || ''),
+          statusText: detail.statusText || '',
+          createTimeText: util.formatTime(o.createTime, 'YYYY-MM-DD HH:mm'),
+          receiveTimeText: o.receiveTime
+            ? util.formatTime(o.receiveTime, 'YYYY-MM-DD HH:mm')
+            : '',
+          items: items,
+        });
+      });
+
+      const reviewed = goodsReviews.minePage(ctx.d, userId, ctx.q);
+      const pendingPageNum = Math.max(1, Math.floor(Number(ctx.q.pendingPageNum) || 1));
+      const pendingPageSize = Math.min(20, Math.max(1, Math.floor(Number(ctx.q.pendingPageSize) || 10)));
+      const pendingStart = (pendingPageNum - 1) * pendingPageSize;
+      const pendingRows = pending.slice(pendingStart, pendingStart + pendingPageSize);
+      return {
+        pendingCount: pending.length,
+        pendingItemCount: pendingItemCount,
+        pending: pendingRows,
+        pendingPageNum: pendingPageNum,
+        pendingPageSize: pendingPageSize,
+        pendingHasMore: pendingStart + pendingRows.length < pending.length,
+        reviewed: reviewed.list,
+        reviewedTotal: reviewed.total,
+        pageNum: reviewed.pageNum,
+        pageSize: reviewed.pageSize,
+        hasMore: reviewed.hasMore,
+      };
     },
   },
 
@@ -659,7 +736,7 @@ module.exports = {
       }
       const c = config.payment.wechat;
       if (!wechatPay.credentialsReady(c)) throw bizError(50301, '微信支付商户参数未配置完整');
-      const mode = String(c.mode || 'partner').toLowerCase();
+      const mode = String(c.mode || 'direct').toLowerCase();
       const tx = payment.createPaymentAttempt(ctx.d, o, mode);
       const shop = (ctx.d.shops || []).filter(function (s) {
         return Number(s.shopId) === Number(o.shopId);

@@ -121,7 +121,13 @@ function waitHealthy(timeoutMs) {
 
     let health = await call('GET', '/api/health', undefined, undefined, '健康检查');
     assert.ok(health.goods >= 16, '商品数量应 ≥ 16');
-    ok('健康检查通过：商品 ' + health.goods + ' / 订单 ' + health.orders + '，登录方式 ' + health.wxLogin);
+    assert.ok(health.payment && ['mock', 'wechat'].indexOf(health.payment.mode) > -1,
+      '健康检查应暴露支付总开关');
+    assert.strictEqual(health.payment.providerMode, 'direct', '一期 A 应固定为直连模式');
+    assert.strictEqual(typeof health.payment.configured, 'boolean',
+      '健康检查应暴露微信支付凭据是否完整');
+    ok('健康检查通过：商品 ' + health.goods + ' / 订单 ' + health.orders + '，登录方式 ' +
+      health.wxLogin + '，支付 ' + health.payment.mode + '/direct');
 
     const banners = await call('GET', '/api/mp/home/banner');
     assert.ok(banners.length >= 2 && banners[0].image.indexOf('/assets/images/') === 0, 'Banner 结构应正确');
@@ -337,21 +343,19 @@ function waitHealthy(timeoutMs) {
     assert.strictEqual(acceptFail.code, 40102, '未登录运营端应被拒');
     ok('运营端接口未登录访问 → 40102');
 
-    // 运营端登录：超管两步（账号密码 → MFA 动态码）
-    const adminStep1 = await call('POST', '/api/admin/auth/login', { account: 'superadmin', password: '123456' });
-    assert.strictEqual(adminStep1.mfaRequired, true, '超管登录应返回 mfaRequired');
-    const adminLogin = await call('POST', '/api/admin/auth/mfa', { mfaToken: adminStep1.mfaToken, code: '123456' });
+    // 运营端登录：MFA 已下线（2026-11-17），账号密码一步签发 token
+    const adminLogin = await call('POST', '/api/admin/auth/login', { account: 'superadmin', password: '123456' });
     const adminToken = adminLogin.token;
     const merchantLogin = await call('POST', '/api/admin/auth/login', {
       account: 'merchant1', password: '123456',
     });
     const merchantToken = merchantLogin.token;
     assert.ok(adminToken && adminLogin.permissions.indexOf('*') > -1, '超管应返回 token 与全量权限');
-    ok('运营端两步登录成功（MFA 动态码校验通过，权限 ' + adminLogin.permissions.join(',') + '）');
+    ok('运营端一步登录成功（MFA 已下线，权限 ' + adminLogin.permissions.join(',') + '）');
 
-    const badCode = await api('POST', '/api/admin/auth/mfa', { mfaToken: adminStep1.mfaToken, code: '000000' });
-    assert.notStrictEqual(badCode.code, 0, '错误动态码应被拦');
-    ok('错误动态码被拦截（' + badCode.code + '）');
+    const goneMfa = await api('POST', '/api/admin/auth/mfa', { mfaToken: 'x', code: '123456' });
+    assert.notStrictEqual(goneMfa.code, 0, '动态码接口应已移除');
+    ok('动态码接口已移除（' + goneMfa.code + '）');
 
     /*
      * 助农凭证（已配置态）：运营端配好三科目后，新订单的凭证必须按快照算出真数。
@@ -870,6 +874,23 @@ function waitHealthy(timeoutMs) {
     assert.ok(odBefore.actions.indexOf('review') > -1, '订单详情应下发 review 动作');
     assert.strictEqual(odBefore.items[0].reviewed, false, '评价前应为未评价');
 
+    const doneList = await call('GET', '/api/mp/order/list?status=done&pageNum=1&pageSize=20', undefined, token);
+    const doneRow = (doneList.list || []).filter(function (o) {
+      return o.orderNo === farOrder.orderNo;
+    })[0];
+    assert.ok(doneRow && (doneRow.actions || []).indexOf('review') > -1,
+      '已完成未评价订单的列表应下发「去评价」动作');
+
+    const mineBefore = await call('GET', '/api/mp/reviews/mine?pageNum=1&pageSize=10', undefined, token);
+    assert.ok(mineBefore.pendingCount > 0, '我的评价应列出待评价订单');
+    assert.ok(mineBefore.pending.some(function (x) { return x.orderNo === farOrder.orderNo; }),
+      '确认收货未评价的订单应进入待评价');
+    assert.strictEqual(typeof mineBefore.pendingItemCount, 'number', '应返回待评价商品数');
+    assert.strictEqual(typeof mineBefore.pendingHasMore, 'boolean', '应返回待评价分页状态');
+    assert.strictEqual(mineBefore.pendingPageNum, 1, '待评价第一页应从 1 开始');
+    ok('我的评价：待评价 ' + mineBefore.pendingCount + ' 单 / ' +
+      mineBefore.pendingItemCount + ' 件');
+
     const createdReview = await call('POST', '/api/mp/order/review', {
       orderNo: farOrder.orderNo,
       items: [{ goodsId: 1, skuId: sku.skuId, rating: 5, content: '冒烟测试评价：番茄很新鲜，包装也扎实。' }],
@@ -881,6 +902,22 @@ function waitHealthy(timeoutMs) {
     assert.strictEqual(odAfter.items[0].reviewed, true, '评价后订单行应标记已评价');
     assert.strictEqual(odAfter.reviewable, false, '全部评完后不再下发 review 动作');
     ok('订单详情已回填评价状态（' + odAfter.items[0].reviewRating + ' 星）');
+
+    const doneAfter = await call('GET', '/api/mp/order/list?status=done&pageNum=1&pageSize=20', undefined, token);
+    const doneAfterRow = (doneAfter.list || []).filter(function (o) {
+      return o.orderNo === farOrder.orderNo;
+    })[0];
+    assert.ok(doneAfterRow && (doneAfterRow.actions || []).indexOf('review') === -1,
+      '全部评完后列表不应再下发「去评价」');
+
+    const mineAfter = await call('GET', '/api/mp/reviews/mine?pageNum=1&pageSize=10', undefined, token);
+    assert.ok(mineAfter.reviewedTotal > 0, '我的评价应包含已提交评价');
+    assert.ok(mineAfter.reviewed.some(function (x) {
+      return x.content === '冒烟测试评价：番茄很新鲜，包装也扎实。';
+    }), '已评价列表应回显评价内容');
+    assert.ok(!mineAfter.pending.some(function (x) { return x.orderNo === farOrder.orderNo; }),
+      '全部评完后订单应离开待评价');
+    ok('我的评价：已评价 ' + mineAfter.reviewedTotal + ' 条，订单已移出待评价');
 
     const reviewDup = await api('POST', '/api/mp/order/review', {
       orderNo: farOrder.orderNo,

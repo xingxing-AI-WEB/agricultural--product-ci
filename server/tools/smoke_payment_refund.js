@@ -77,11 +77,8 @@ function waitHealthy(timeoutMs) {
 }
 
 async function loginAdmin() {
-  const first = await call('POST', '/api/admin/auth/login', {
+  return call('POST', '/api/admin/auth/login', {
     account: 'superadmin', password: '123456',
-  });
-  return call('POST', '/api/admin/auth/mfa', {
-    mfaToken: first.mfaToken, code: '123456',
   });
 }
 

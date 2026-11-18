@@ -307,8 +307,21 @@ function reviewableOrder(o, items) {
   return items.some(function (it) { return !it.reviewed; });
 }
 
-function orderBrief(o, d) {
+function orderBrief(o, d, reviewedByOrder) {
   const st = ORDER_STATUS[o.status] || {};
+  const mpActions = d ? fulfill.mpActions(o).slice() : (st.mpActions || []).slice();
+  /*
+   * 订单列表也要能看到「去评价」：此前只有订单详情会附 review 动作，
+   * 用户在「我的订单」里确认收货后找不到评价入口。
+   * 评价准入与详情页同源（曾经收货 + 还有未评价商品）。
+   */
+  if (d && reviewSubmissionAllowed(o)) {
+    const reviewed = reviewedByOrder || goodsReviews.reviewedMapOfOrder(d, o.orderNo);
+    const hasPending = (o.items || []).some(function (it) {
+      return !reviewed[String(Number(it.goodsId) || 0) + ':' + String(Number(it.skuId) || 0)];
+    });
+    if (hasPending) mpActions.push('review');
+  }
   return {
     orderNo: o.orderNo,
     status: o.status,
@@ -324,7 +337,7 @@ function orderBrief(o, d) {
     items: o.items.map(function (i) {
       return { goodsId: i.goodsId, goodsName: i.goodsName, spec: i.spec, image: i.image, price: i.price, qty: i.qty };
     }),
-    actions: d ? fulfill.mpActions(o) : (st.mpActions || []),
+    actions: mpActions,
     adminActions: d ? fulfill.adminActions(o) : null,
     expireAt: o.status === 0 ? o.createTime + CONST.ORDER_TIMEOUT_MS : null,
     // 售后剩余时间：C 端据此显示「还剩 X 天可申请售后」，过期不渲染入口
@@ -344,10 +357,12 @@ function orderBrief(o, d) {
   };
 }
 
-function orderDetail(o, d) {
+function orderDetail(o, d, reviewedByOrder) {
   const st = ORDER_STATUS[o.status] || {};
   // 评价状态：订单完成页/详情页据此显示「去评价 / 已评价」，并决定是否把 review 动作下发
-  const reviewed = d ? goodsReviews.reviewedMapOfOrder(d, o.orderNo) : {};
+  const reviewed = d
+    ? (reviewedByOrder || goodsReviews.reviewedMapOfOrder(d, o.orderNo))
+    : {};
   const items = (o.items || []).map(function (it) {
     const rv = reviewed[String(Number(it.goodsId) || 0) + ':' + String(Number(it.skuId) || 0)];
     return Object.assign({}, it, {
@@ -359,7 +374,7 @@ function orderDetail(o, d) {
     });
   });
   const reviewable = reviewableOrder(o, items);
-  const out = Object.assign(orderBrief(o, d), {
+  const out = Object.assign(orderBrief(o, d, reviewed), {
     totalAmount: o.totalAmount,
     freightAmount: o.freightAmount,
     deductFen: Number(o.deductFen || 0),

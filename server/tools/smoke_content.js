@@ -73,7 +73,7 @@ function waitHealthy(timeoutMs) {
     console.log('① 登录');
 
     const adminLogin = await call('POST', '/api/admin/auth/login', { account: 'superadmin', password: '123456' });
-    const adminToken = (await call('POST', '/api/admin/auth/mfa', { mfaToken: adminLogin.mfaToken, code: '123456' })).token;
+    const adminToken = (adminLogin).token;
     ok('运营端登录');
 
     const mpLogin = await call('POST', '/api/mp/auth/login', { code: 'content-smoke' });

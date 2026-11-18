@@ -5,7 +5,35 @@ const adminRules = require('../../adminRules');
 const merchantAccount = require('../../merchantAccount');
 const passwordLib = require('../../password');
 const store = require('../../store');
+const requestMeta = require('../../requestMeta');
 const { bizError } = require('../../http');
+
+/** 登录失败请求不会提交请求快照，审计必须走独立作用域落库。 */
+async function recordLoginFailureAudit(account, error, ctx) {
+  try {
+    await store.runInScope(function (d) {
+      const target = (d.adminUsers || []).filter(function (a) {
+        return String(a.account) === String(account);
+      })[0] || null;
+      const log = adminRules.writeOperationLog(
+        d,
+        target || { adminId: 0, name: account },
+        '登录',
+        '登录失败',
+        account,
+        account,
+        {},
+        { result: 'failed', code: Number(error && error.code) || 0 }
+      );
+      if (ctx && ctx.req) {
+        log.ip = requestMeta.clientIp(ctx.req);
+        log.location = requestMeta.locationOf(ctx.req, log.ip);
+      }
+    });
+  } catch (logError) {
+    console.error('[auth] 登录失败审计写入失败：' + (logError && logError.message));
+  }
+}
 
 module.exports = {
   'POST /api/admin/auth/login': {
@@ -17,13 +45,12 @@ module.exports = {
       try {
         result = await auth.adminLogin(account, password);
       } catch (e) {
-        // 登录失败计数必须落库（失败请求不走快照提交）
+        await recordLoginFailureAudit(account, e, ctx);
         if (e && typeof e.defer === 'function') {
-          return e.defer().then(function () { throw e; });
+          await e.defer();
         }
         throw e;
       }
-      if (result.mfaRequired) return result;
       adminRules.writeOperationLog(ctx.d, ctx.admin || { adminId: 0, name: account }, '登录', '登录成功', account, account, {}, { result: 'success' });
       ctx.save();
       return result;
@@ -49,57 +76,6 @@ module.exports = {
       adminRules.writeOperationLog(ctx.d, row, '登录', '商家账号激活设密', account, row.name, {}, { result: 'success' });
       ctx.save();
       return { account: row.account, name: row.name, merchantBound: !!(row.shopId || row.farmerId) };
-    },
-  },
-
-  /** 动态口令绑定信息（TOTP 密钥 + 可扫描链接） */
-  'GET /api/admin/auth/mfa-binding': {
-    auth: 'admin',
-    handle: function (ctx) {
-      return auth.mfaBinding(ctx.admin);
-    },
-  },
-
-  'POST /api/admin/auth/mfa': {
-    handle: async function (ctx) {
-      const mfaToken = String(ctx.q.mfaToken || '');
-      const code = String(ctx.q.code || '');
-      if (!mfaToken) throw bizError(40100, 'MFA 会话已失效，请重新登录');
-      let result;
-      try {
-        result = auth.adminMfa(mfaToken, code);
-      } catch (e) {
-        /*
-         * 动态码错误：失败请求不会走正常快照提交，但审计与锁定必须落库。
-         * 用独立作用域写失败日志，再直写 failCount/lockedUntil（与密码登录同一套计数）。
-         */
-        if (e && e.code === 40003 && e.admin) {
-          const admin = e.admin;
-          try {
-            await store.runInScope(function (d) {
-              adminRules.writeOperationLog(d, admin, '登录', 'MFA 校验失败',
-                admin.account, admin.name, {}, { result: 'failed' });
-            });
-          } catch (logError) {
-            console.error('[auth] MFA 失败日志写入失败：' + (logError && logError.message));
-          }
-          try {
-            const row = await auth.recordMfaFailure(admin);
-            if (row && Number(row.locked_until) > Date.now()) {
-              const mins = Math.ceil((Number(row.locked_until) - Date.now()) / 60000);
-              e.message = '动态码错误次数过多，账号已锁定，请 ' + mins + ' 分钟后再试';
-              e.code = 40105;
-            }
-          } catch (countError) {
-            console.error('[auth] MFA 失败计数写入失败：' + (countError && countError.message));
-          }
-        }
-        throw e;
-      }
-      const admin = ctx.d.adminUsers.filter(function (a) { return a.adminId === result.userInfo.id; })[0];
-      adminRules.writeOperationLog(ctx.d, admin, '登录', 'MFA 校验通过', admin.account, admin.name, {}, { result: 'success' });
-      ctx.save();
-      return result;
     },
   },
 

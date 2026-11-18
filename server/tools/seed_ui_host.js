@@ -63,7 +63,7 @@ async function call(method, url, body, token) {
 async function adminLogin() {
   let d = await call('POST', '/api/admin/auth/login', { account: 'superadmin', password: '123456' });
   if (!d.mfaRequired) return d.token;
-  d = await call('POST', '/api/admin/auth/mfa', { mfaToken: d.mfaToken, code: '123456' });
+  d = d;
   return d.token;
 }
 

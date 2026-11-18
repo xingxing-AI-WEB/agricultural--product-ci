@@ -157,7 +157,7 @@ function settle(d, snap, order, ts) {
   const shop = shopOf(d, snap.shopId);
   const shopName = shop ? shop.name : '店铺' + snap.shopId;
   const payChannel = order.paymentMode === 'wechat'
-    ? (String(config.payment.wechat.mode || 'partner').toLowerCase() === 'direct'
+    ? (String(config.payment.wechat.mode || 'direct').toLowerCase() === 'direct'
       ? 'wechat_direct' : 'wechat_partner')
     : 'mock';
 
@@ -280,7 +280,7 @@ function reverse(d, order) {
     return String(p.orderNo) === String(snap.orderNo) && p.status === 'paid';
   })[0];
   const payChannel = payment && payment.provider === 'wechat'
-    ? (payment.providerMode === 'direct' ? 'wechat_direct' : 'wechat_partner')
+    ? (payment.providerMode === 'partner' ? 'wechat_partner' : 'wechat_direct')
     : 'mock';
 
   const findId = function (bizType) {

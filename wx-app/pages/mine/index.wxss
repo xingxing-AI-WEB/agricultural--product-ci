@@ -446,6 +446,95 @@
   color: #7A6C58;
 }
 
+/* ---------------- 我的评价 ---------------- */
+.mine-review {
+  margin: 22rpx 27rpx 0;
+  padding: 22rpx 22rpx 20rpx;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  border-radius: 18rpx;
+  box-shadow: 0 4rpx 0 rgba(230, 215, 188, 0.5);
+}
+
+.mine-review-hd {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12rpx;
+  padding-bottom: 14rpx;
+  border-bottom: 2rpx dashed #DCCBAB;
+}
+
+.mine-review-t {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #3B3226;
+}
+
+.mine-review-sub {
+  font-size: 20rpx;
+  color: #A79A84;
+}
+
+.mine-review-bd {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding-top: 16rpx;
+}
+
+.mine-review-ic {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 50%;
+  background: #DDE9DA;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.mine-review-icn {
+  width: 36rpx;
+  height: 36rpx;
+}
+
+.mine-review-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.mine-review-lb {
+  font-size: 25rpx;
+  color: #3B3226;
+  font-weight: 600;
+}
+
+.mine-review-desc {
+  margin-top: 6rpx;
+  font-size: 21rpx;
+  color: #9B8A72;
+}
+
+.mine-review-badge {
+  min-width: 34rpx;
+  height: 34rpx;
+  padding: 0 8rpx;
+  border-radius: 999rpx;
+  background: #C44B3B;
+  color: #fff;
+  font-size: 18rpx;
+  line-height: 34rpx;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.mine-review-arr {
+  width: 28rpx;
+  height: 28rpx;
+  flex-shrink: 0;
+}
+
 /* ---------------- 功能贴纸格 ---------------- */
 /*
  * 两列：不用 flex gap，改成「两列总宽 < 100%，靠 space-between 撑出间隙」。

@@ -80,21 +80,13 @@ export const useUserStore = defineStore('user', {
       storage.remove(PERM_KEY)
     },
 
-    /** 登录：返回是否仍需 MFA */
-    async login(
-      account: string,
-      password: string,
-    ): Promise<{ mfaRequired: boolean; mfaToken?: string; demoCodeEnabled?: boolean }> {
+    /**
+     * 登录：账号密码校验通过即签发 token。
+     * MFA（动态口令）已于 2026-11-17 下线，不再有第二步。
+     */
+    async login(account: string, password: string): Promise<void> {
       const res = await authApi.login({ account, password })
-      if (res.mfaRequired) {
-        return { mfaRequired: true, mfaToken: res.mfaToken, demoCodeEnabled: res.demoCodeEnabled }
-      }
-      this.setSession(res)
-      return { mfaRequired: false }
-    },
-
-    async mfaLogin(mfaToken: string, code: string): Promise<void> {
-      const res = await authApi.mfa({ mfaToken, code })
+      if (!res.token) throw new Error('登录响应缺少 token')
       this.setSession(res)
     },
 

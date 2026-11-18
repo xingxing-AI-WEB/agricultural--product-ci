@@ -10,16 +10,13 @@ const router = useRouter()
 const route = useRoute()
 const user = useUserStore()
 
-const step = ref<'login' | 'mfa' | 'activate'>('login')
+const step = ref<'login' | 'activate'>('login')
 type LoginMode = 'platform' | 'merchant'
 const loginMode = ref<LoginMode>('platform')
-const mfaToken = ref('')
-const mfaDemoEnabled = ref(false)
 const loading = ref(false)
 const formRef = ref<FormInstance>()
 
 const form = reactive({ account: '', password: '' })
-const mfaForm = reactive({ code: '' })
 /** 商家首设密码：账号 + 运营转交的激活码 + 新密码（输两遍防手滑，码一旦被消费就只能找运营重发） */
 const actForm = reactive({ account: '', code: '', password: '', password2: '' })
 
@@ -59,18 +56,7 @@ async function onLogin(): Promise<void> {
   if (!valid) return
   loading.value = true
   try {
-    const res = await user.login(form.account.trim(), form.password)
-    if (res.mfaRequired) {
-      mfaToken.value = res.mfaToken ?? ''
-      // 生产构建绝不把演示码渲染到 DOM：即使服务端误配了演示码，页面也只提示输入真实动态码
-      mfaDemoEnabled.value = res.demoCodeEnabled === true && isDemoHintVisible
-      step.value = 'mfa'
-      // P0 修复（2026-11-05）：演示动态码提示只在本机开发/Mock 环境出现，
-      // 生产构建不再向所有访问者公告「超管二次验证可被固定码绕过」
-      if (mfaDemoEnabled.value) ElMessage.info('超级管理员需二次校验（当前启用演示动态码 123456）')
-      else ElMessage.info('超级管理员需二次校验，请输入动态令牌')
-      return
-    }
+    await user.login(form.account.trim(), form.password)
     ElMessage.success('登录成功')
     goAfterLogin()
   } catch (err) {
@@ -122,26 +108,6 @@ async function onActivate(): Promise<void> {
   }
 }
 
-async function onMfa(): Promise<void> {
-  if (!mfaForm.code.trim()) {
-    ElMessage.warning('请输入动态码')
-    return
-  }
-  loading.value = true
-  try {
-    await user.mfaLogin(mfaToken.value, mfaForm.code.trim())
-    if (!assertLoginMode()) {
-      step.value = 'login'
-      return
-    }
-    ElMessage.success('登录成功')
-    goAfterLogin()
-  } catch {
-    /* ignore */
-  } finally {
-    loading.value = false
-  }
-}
 
 function useDemo(account: string): void {
   form.account = account
@@ -267,7 +233,7 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
           <div v-if="isDemoHintVisible" class="demo">
             <div class="demo-title">演示账号 <span>{{ isMockMode ? '本地 Mock 数据' : '真实后端' }} · 密码均为 123456</span></div>
             <div class="demo-list">
-              <el-tag class="tag" @click="useDemo('superadmin')">superadmin · 超管（含 MFA）</el-tag>
+              <el-tag class="tag" @click="useDemo('superadmin')">superadmin · 超管</el-tag>
               <!-- 商家端：登录后进「经营工作台」，数据域只剩这家店 -->
               <el-tag class="tag" type="success" @click="useDemo('merchant1')">merchant1 · 商家（李大哥家庭农场·社区直供点）</el-tag>
             </div>
@@ -319,26 +285,6 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
           </el-form>
         </template>
 
-        <template v-else>
-          <div class="mfa-tip">
-            <el-icon><Lock /></el-icon>
-            <template v-if="mfaDemoEnabled">
-              该账号已开启 MFA 二次校验，当前环境可输入演示动态码 <b>123456</b>
-            </template>
-            <template v-else>
-              该账号已开启 MFA 二次校验，请输入身份验证器中的 6 位动态码
-            </template>
-          </div>
-          <el-form :model="mfaForm" label-position="top" @keyup.enter="onMfa">
-            <el-form-item label="动态码">
-              <el-input v-model="mfaForm.code" maxlength="6" placeholder="6 位动态码" size="large" />
-            </el-form-item>
-            <el-button type="primary" size="large" class="submit" :loading="loading" @click="onMfa">
-              验证并登录
-            </el-button>
-            <el-button text class="back" @click="step = 'login'">返回账号登录</el-button>
-          </el-form>
-        </template>
       </div>
     </main>
   </div>
@@ -586,18 +532,6 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
 .back {
   width: 100%;
   margin-top: 8px;
-}
-
-.mfa-tip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 10px 12px;
-  margin-bottom: 14px;
-  border-radius: 10px;
-  background: var(--amber-100);
-  color: var(--amber-700);
-  font-size: 12px;
 }
 
 .activate-tip {

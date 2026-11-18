@@ -91,11 +91,11 @@ npm run dev
 
 微信开发者工具导入 `wx-app/`，本地联调时关闭合法域名校验。演示账号：
 
-- 运营超管：`superadmin / 123456`，演示 MFA `123456`
+- 运营超管：`superadmin / 123456`（账号密码直接登录，**不再需要动态码**）
 - 商家账号：`merchant9 / 123456`
 - 另有 `operator`、`auditor` 用于权限回归
 
-生产环境必须关闭演示支付、自动审核、自动发货和固定 MFA，并配置微信登录、微信支付和 HTTPS 域名。
+生产环境必须关闭演示支付、自动审核、自动发货，并配置微信登录、微信支付和 HTTPS 域名。
 
 ## 配置说明
 
@@ -111,7 +111,7 @@ npm run dev
 | `WX_APPID` / `WX_SECRET` | 空 | 两个都配才走真实微信登录 |
 | `XZ_PAY_MODE` | `mock` | `mock` / `wechat`；`NODE_ENV=production` 默认强制 `wechat` |
 | `XZ_DEMO_AUTO_SHIP` / `XZ_DEMO_AUTO_CERT` | `true` | 演示自动发货/自动过审，**生产置 `false`** |
-| `XZ_MFA_DEMO_CODE` | `123456` | 演示 MFA 动态码，**生产置空**走真实 TOTP |
+| `XZ_MFA_DEMO_CODE` | - | **已废弃**：运营端已下线 MFA，配置后不再生效，可安全删除 |
 | `XZ_STATIC_DIR` | `../admin/dist` | 运营端构建产物目录，不存在则纯 API 模式 |
 | `XZ_FFMPEG` / `XZ_FFPROBE` | `ffmpeg` / `ffprobe` | 转码工具路径 |
 | `XZ_TRUST_PROXY` | 空 | 设为 `1` 才信任 `X-Forwarded-For` / `X-Real-IP` / 城市头；不设时仅本机/内网对端可信（公网直连一律用 socket IP） |
@@ -220,8 +220,9 @@ DB_NAME=xiangzhu_youxuan_smoke3 node tools/smoke_mysql.js
 **访问 `http://127.0.0.1:8080/` 只有接口没有页面？**
 运营端尚未构建。先在 `admin/` 下执行 `npm run build`，服务端检测到 `admin/dist` 后自动托管。
 
-**登录要求动态码？**
-演示环境输入 `123456`（`XZ_MFA_DEMO_CODE`）；生产置空该变量即强制真实 TOTP 动态码。
+**登录还要输动态码吗？**
+不用了。运营端的 MFA 动态口令已于 2026-11-17 整体下线，所有账号（含超级管理员）都是「账号 + 密码」一步登录，不需要验证器、不需要扫码、不需要恢复码。
+账号安全由三件事保证：密码强度策略、连续 5 次失败锁定、全量操作审计（登录失败也会留痕）。忘记密码由管理员在「系统管理 → 账号管理」直接重置。
 
 **支付没有拉起微信收银台？**
 开发环境 `XZ_PAY_MODE=mock` 为演示支付，直接置为已支付；接入真实微信支付需配置 API v3 凭证并切 `wechat` 模式。

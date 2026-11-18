@@ -123,7 +123,7 @@ node tools/reset_db.js                                      # 重置为种子数
 | --- | --- | --- |
 | `0` | 成功 | 直接取 `data` |
 | `40101` | C 端登录态失效 | 小程序静默重登后**重放一次** |
-| `40102` / `40103` | B 端未登录 / 需要 MFA 动态码 | 跳登录页 |
+| `40102` / `40103` | B 端未登录 / 登录态失效 | 跳登录页 |
 | `40302` | 服务端权限校验不通过 | 提示无权限，同时落**告警日志** |
 | `4040x` | 资源不存在 | 展示空态 |
 | `400xx` | 业务规则不通过（库存/状态/校验） | Toast 文案 |
@@ -146,7 +146,7 @@ node tools/reset_db.js                                      # 重置为种子数
 
 | 前端模块 | 已实现接口 |
 | --- | --- |
-| `api/auth.ts` | `auth/login`（返回 `mfaRequired` + `mfaToken`）、`auth/mfa`、`auth/logout`、`auth/profile` |
+| `api/auth.ts` | `auth/login`（账号密码直接返回 token）、`auth/activate`、`auth/logout`、`auth/profile` |
 | `api/dashboard.ts` | `dashboard/kpi`、`dashboard/trend`、`dashboard/category-pie`、`dashboard/todo`、`dashboard/latest-orders` |
 | `api/goods.ts` | `goods/list`、`goods/detail`、`goods/save`、`goods/status`、`goods/categories`、`goods/spec-templates`、`upload/image` |
 | `api/order.ts` | `order/list`、`order/detail`、`order/ship`、`order/urge`、`order/aftersale/handle`、`express/companies`、`express/trace` |
@@ -198,7 +198,7 @@ server/
 │  ├─ setup_mysql.js      建库建表 + 灌种子（--app-user 建低权限账号；--schema-only 老库只补结构不清数据）
 │  ├─ migrate_json_to_mysql.js  JSON → MySQL 数据迁移
 │  ├─ smoke_mysql.js      MySQL 存储自测（持久化 + 直连 SQL 校验）
-│  ├─ smoke_security.js   账号安全自测（scrypt / 口令策略 / TOTP / 登录锁定）
+│  ├─ smoke_security.js   账号安全自测（scrypt / 口令策略 / 登录锁定）
 │  ├─ backup_db.js        数据库备份（mysqldump 优先，JS 导出兜底，自动保留 14 份）
 │  ├─ smoke_api.js        小程序端链路自测（真起服务 + 真发 HTTP）
 │  ├─ smoke_admin.js      运营端接口契约自测（逐一核对页面读取字段）
@@ -238,7 +238,7 @@ server/
 | `XZ_DEMO_AUTO_CERT` | `true` | 演示用「认证提交满 20s 自动过审」。**生产置 `false`**，只能由运营端一级审核 |
 | `XZ_ORDER_TIMEOUT_MS` | 15 分钟 | 待付款超时，自动化测试可调小 |
 | `XZ_STATIC_DIR` | `../admin/dist` | 运营端构建产物目录；不存在则纯 API 模式 |
-| `XZ_MFA_DEMO_CODE` | `123456` | 演示 MFA 动态码（生产接 TOTP / 短信） |
+| `XZ_MFA_DEMO_CODE` | - | **已废弃**：MFA 已下线，配置后不再生效 |
 | `ALIYUN_OSS_BUCKET` / `ALIYUN_OSS_ENDPOINT` | 空 / `oss-cn-beijing.aliyuncs.com` | OSS Bucket 与地域 Endpoint；与 AccessKey 一起配置后启用 |
 | `ALIYUN_OSS_ACCESS_KEY_ID` / `ALIYUN_OSS_ACCESS_KEY_SECRET` | 空 | OSS 凭据；只放 `.env`，禁止提交 |
 | `ALIYUN_OSS_OBJECT_ACL` | `public-read` | 上传对象访问权限；私有桶应改用 CDN 或签名访问 |
@@ -262,7 +262,7 @@ node src/app.js
 3. 运营端（二选一）：
    - **免构建**：`npm.cmd run build --prefix admin` 后直接访问 `http://127.0.0.1:8080/`（后端托管 dist，同源无跨域）；
    - **开发热更新**：`npm.cmd run dev --prefix admin` → `http://localhost:5173`（vite proxy `/api` → `8080`）。
-4. 演示账号：`superadmin / 123456`（动态码 `123456`，超管）、`merchant9 / 123456`（商家，赵大叔果园·社区直供点）。
+4. 演示账号：`superadmin / 123456`（超管，账号密码一步登录）、`merchant9 / 123456`（商家，赵大叔果园·社区直供点）。
    `operator` / `auditor` 为平台内部岗位号，仅用于权限回归脚本验证越权拦截，演示时无需使用。
 
 跨端联动可验证：小程序提交农户认证 → 运营端（`auditor`）查看材料并审核 → 小程序端认证状态变「已认证」、证件材料删除、材料访问记录出现留痕。
@@ -313,8 +313,7 @@ node tools/backup_db.js --keep 30 --out D:\bak
 | 密码存储 | **scrypt 加盐哈希**（`src/password.js`），历史明文登录时自动升级；接口从不回传密码 |
 | 口令策略 | 新建/改密要求 ≥ 8 位且含字母+数字 |
 | 登录锁定 | 连续 5 次失败锁定 15 分钟（`XZ_LOGIN_MAX_FAILS` / `XZ_LOGIN_LOCK_MINUTES` 可调） |
-| MFA | **真实 TOTP（RFC 6238）**，兼容验证器 App；`GET /api/admin/auth/mfa-binding` 返回密钥与 otpauth 链接 |
-| 演示码 | `XZ_MFA_DEMO_CODE`（默认 `123456`）；**生产置空即强制真实动态码** |
+| MFA | **已下线**（2026-11-17）：运营端为「账号 + 密码」一步登录，不再要求验证器 / 动态码 / 恢复码；`/api/admin/auth/mfa*` 接口已移除 |
 | 数据库账号 | 应用使用最小权限账号 `xz_app`（仅业务表 CRUD，无 DDL），已写入 `.env` |
 
 > 建表/迁移需要 DDL 权限时临时用 root：`$env:DB_USER="root"; $env:DB_PASSWORD="…"; node tools/setup_mysql.js`

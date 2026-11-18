@@ -187,6 +187,25 @@ const VALID = {
   assert.strictEqual(detail.data.status, 3, '确认收货后应为已完成');
   ok('确认收货 → 已完成');
 
+  const minePending = await call('GET', '/api/mp/reviews/mine', { pageNum: 1, pageSize: 10 });
+  assert.strictEqual(minePending.code, 0, '我的评价接口应成功');
+  assert.ok(minePending.data.pending.some(function (x) { return x.orderNo === orderNo; }),
+    '已收货未评价的订单应进入待评价');
+  assert.strictEqual(typeof minePending.data.pendingHasMore, 'boolean',
+    '待评价列表应返回独立的分页状态');
+  const reviewItem = (detail.data.items || []).filter(function (it) { return !it.reviewed; })[0];
+  const reviewSubmit = await call('POST', '/api/mp/order/review', {
+    orderNo: orderNo,
+    items: [{ goodsId: reviewItem.goodsId, skuId: reviewItem.skuId, rating: 5, content: 'mock 我的评价测试' }],
+  });
+  assert.strictEqual(reviewSubmit.code, 0, '提交评价应成功');
+  const mineAfter = await call('GET', '/api/mp/reviews/mine', { pageNum: 1, pageSize: 10 });
+  assert.ok(mineAfter.data.reviewed.some(function (x) { return x.content === 'mock 我的评价测试'; }),
+    '已评价列表应回显刚提交的评价');
+  assert.ok(!mineAfter.data.pending.some(function (x) { return x.orderNo === orderNo; }),
+    '评价后订单应离开待评价');
+  ok('我的评价：待评价 → 已评价闭环');
+
   r = await call('POST', '/api/mp/order/refund', { orderNo: orderNo, reason: '拍错了 / 不想要了' });
   assert.strictEqual(r.code, 0, '申请售后应成功：' + r.message);
   detail = await call('GET', '/api/mp/order/detail', { orderNo: orderNo });

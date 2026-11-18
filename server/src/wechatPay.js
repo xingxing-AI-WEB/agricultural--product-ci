@@ -20,7 +20,7 @@ function cfg() {
 }
 
 function credentialsReady(c) {
-  const mode = String((c || cfg()).mode || 'partner').toLowerCase();
+  const mode = String((c || cfg()).mode || 'direct').toLowerCase();
   const x = c || cfg();
   const base = !!(x.apiV3Key && x.merchantSerialNo && x.merchantPrivateKeyPath && x.publicKeyPath);
   if (!base) return false;
@@ -138,7 +138,7 @@ function miniProgramSign(appid, prepayId, privateKey) {
 
 async function createMiniProgramPayment(order, input) {
   const c = cfg();
-  const mode = String(c.mode || 'partner').toLowerCase();
+  const mode = String(c.mode || 'direct').toLowerCase();
   const shop = input && input.shop ? input.shop : {};
   const payerOpenid = String((input && input.openid) || '');
   if (!payerOpenid) throw new Error('缺少支付用户 OpenID');
@@ -185,7 +185,7 @@ async function createMiniProgramPayment(order, input) {
 
 async function createRefund(order, refund, input) {
   const c = cfg();
-  const mode = String(c.mode || 'partner').toLowerCase();
+  const mode = String(c.mode || 'direct').toLowerCase();
   const shop = input && input.shop ? input.shop : {};
   const body = {
     out_trade_no: String(order.outTradeNo || ''),
@@ -216,7 +216,7 @@ function partnerQuery(c, shop) {
 /** 主动查询支付结果；只读，不修改本地订单。 */
 async function queryPayment(transaction, input) {
   const c = cfg();
-  const mode = String(c.mode || 'partner').toLowerCase();
+  const mode = String(c.mode || 'direct').toLowerCase();
   const outTradeNo = String(transaction && transaction.outTradeNo || '');
   if (!outTradeNo) throw new Error('缺少微信支付商户订单号');
   const shop = input && input.shop ? input.shop : {};
@@ -231,7 +231,7 @@ async function queryPayment(transaction, input) {
 /** 关闭未支付订单。关单返回 ORDERPAID 时，调用方必须转为查询并补记支付。 */
 async function closePayment(transaction, input) {
   const c = cfg();
-  const mode = String(c.mode || 'partner').toLowerCase();
+  const mode = String(c.mode || 'direct').toLowerCase();
   const outTradeNo = String(transaction && transaction.outTradeNo || '');
   if (!outTradeNo) throw new Error('缺少微信支付商户订单号');
   const shop = input && input.shop ? input.shop : {};

@@ -173,7 +173,6 @@ export interface AdminRow {
   password: string
   orgName: string
   status: number
-  mfaEnabled: boolean
   lastLoginTime: string
   roleCodes: string[]
 }
@@ -908,7 +907,7 @@ export function createSeed(): MockDb {
       roleName: '超级管理员',
       builtin: true,
       status: 1,
-      remark: '内置角色，拥有全部权限；强制 MFA，账号数 ≤ 2',
+      remark: '内置角色，拥有全部权限；账号数 ≤ 2',
       permissions: ['*'],
     },
     {
@@ -943,7 +942,6 @@ export function createSeed(): MockDb {
       password: '123456',
       orgName: '乡村振兴项目组',
       status: 1,
-      mfaEnabled: true,
       lastLoginTime: iso(-3600000),
       roleCodes: ['SUPER_ADMIN'],
     },
@@ -954,7 +952,6 @@ export function createSeed(): MockDb {
       password: '123456',
       orgName: '乡村振兴项目组',
       status: 1,
-      mfaEnabled: false,
       lastLoginTime: iso(-6 * 3600000),
       roleCodes: ['OPERATOR'],
     },
@@ -965,7 +962,6 @@ export function createSeed(): MockDb {
       password: '123456',
       orgName: '乡村振兴项目组',
       status: 1,
-      mfaEnabled: false,
       lastLoginTime: iso(-2 * DAY),
       roleCodes: ['AUDITOR'],
     },

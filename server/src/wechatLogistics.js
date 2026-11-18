@@ -118,7 +118,7 @@ function buildPayload(d, order, tx, now) {
     return { skip: '快递公司未映射到微信编码：' + (order.express.company || carrierCode || '未知') };
   }
 
-  const mode = String(config.payment.wechat.mode || 'partner').toLowerCase();
+  const mode = String(config.payment.wechat.mode || 'direct').toLowerCase();
   const mchid = mode === 'partner'
     ? String(tx.subMchid || '')
     : String(config.payment.wechat.mchid || '');

@@ -105,6 +105,31 @@
     </view>
   </view>
 
+  <!-- 我的评价：待评价 / 已评价统一入口，避免只能从订单详情找评价 -->
+  <view class="mine-review" bindtap="onMyReviews">
+    <view class="mine-review-hd">
+      <text class="mine-review-t serif hand-underline">我的评价</text>
+      <text class="mine-review-sub">
+        待评价 {{reviewPendingItemCount}} 件 · 已评价 {{reviewedTotal}} 条
+      </text>
+    </view>
+    <view class="mine-review-bd">
+      <view class="mine-review-ic">
+        <view class="ic ic-comment-green mine-review-icn"></view>
+      </view>
+      <view class="mine-review-info">
+        <view class="mine-review-lb">
+          {{reviewPendingCount ? '有 ' + reviewPendingCount + ' 个订单待评价' : '评价都写完了'}}
+        </view>
+        <view class="mine-review-desc">
+          {{reviewPendingCount ? '收货后分享体验，帮助更多人选到好农货' : '看看你写过的评价和商家回复'}}
+        </view>
+      </view>
+      <view wx:if="{{reviewPendingCount}}" class="mine-review-badge">{{reviewPendingCount > 99 ? '99+' : reviewPendingCount}}</view>
+      <view class="ic ic-chevron-right-ink3 mine-review-arr"></view>
+    </view>
+  </view>
+
   <!-- 农户中心入口（助残农户端） -->
   <view wx:if="{{showFarmerCenterEntry}}" class="mine-farmer" bindtap="onFarmerTap">
     <view class="mine-farmer-ic">

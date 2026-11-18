@@ -129,7 +129,7 @@ async function db() {
     const login = await call('POST', '/api/mp/auth/login', { code: 'consistency_code' });
     const token = login.token;
     const adminStep1 = await call('POST', '/api/admin/auth/login', { account: 'superadmin', password: '123456' });
-    const adminLogin = await call('POST', '/api/admin/auth/mfa', { mfaToken: adminStep1.mfaToken, code: '123456' });
+    const adminLogin = adminStep1;
     const adminToken = adminLogin.token;
     const merchantLogin = await call('POST', '/api/admin/auth/login', {
       account: 'merchant1', password: '123456',

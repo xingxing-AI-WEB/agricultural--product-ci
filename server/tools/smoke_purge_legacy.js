@@ -124,7 +124,7 @@ async function main() {
   ok('订单详情：fulfill=null / express=null（旧履约信息被拦在下发之前）');
 
   const adminFirst = await call('POST', '/api/admin/auth/login', { account: 'superadmin', password: '123456' });
-  const adminSecond = await call('POST', '/api/admin/auth/mfa', { mfaToken: adminFirst.mfaToken, code: '123456' });
+  const adminSecond = adminFirst;
   const adminToken = adminSecond.token;
   const adminDet = await call('GET', '/api/admin/order/detail?orderNo=' + legacyNo, undefined, adminToken);
   assert.strictEqual(adminDet.expressCompany, '', '老路径订单运营端不应显示快递公司');

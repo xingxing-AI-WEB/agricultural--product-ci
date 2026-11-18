@@ -96,7 +96,7 @@ function certBody(name, phone, disabilityType, level) {
     ok('两人分别提交：farmerId ' + certA.farmerId + ' / ' + certB.farmerId + '（互不覆盖）');
 
     const step1 = await call('POST', '/api/admin/auth/login', { account: 'superadmin', password: '123456' });
-    const admin = await call('POST', '/api/admin/auth/mfa', { mfaToken: step1.mfaToken, code: '123456' });
+    const admin = step1;
     const pending = await call('GET', '/api/admin/farmer/list?certStatus=0&pageNum=1&pageSize=50', null, admin.token);
     const names = pending.list.map(function (f) { return f.name; });
     assert.ok(names.indexOf('老王蜂蜜') > -1 && names.indexOf('张宝元小女儿') > -1,

@@ -89,7 +89,7 @@ function adminOf(d, account) {
 async function login(account, password) {
   const first = await call('POST', '/api/admin/auth/login', { account: account, password: password || '123456' });
   if (first.mfaRequired) {
-    return await call('POST', '/api/admin/auth/mfa', { mfaToken: first.mfaToken, code: '123456' });
+    return first;
   }
   return first;
 }

@@ -18,7 +18,6 @@ export interface AdminItem {
   name: string
   orgName: string
   status: number
-  mfaEnabled: boolean
   failCount: number
   locked: boolean
   lockedUntil: number

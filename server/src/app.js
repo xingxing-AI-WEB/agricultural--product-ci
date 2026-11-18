@@ -155,6 +155,7 @@ function handleRequest(req, res) {
       const cap = r[1] || {};
       const snapshotCache = r[2] || { enabled: false };
       const gate = r[3] || {};
+      const payCfg = require('./config').payment;
       const mem = process.memoryUsage();
       ok(res, {
         status: 'ok',
@@ -164,6 +165,11 @@ function handleRequest(req, res) {
         goods: c.goods,
         orders: c.orders,
         wxLogin: auth.wxConfigured ? 'wechat-code2session' : 'demo-openid',
+        payment: {
+          mode: String(payCfg.mode || 'mock'),
+          providerMode: String(payCfg.wechat.mode || 'direct'),
+          configured: require('./wechatPay').credentialsReady(payCfg.wechat),
+        },
         logistics: {
           mode: String(process.env.XZ_LOGISTICS_VERIFY_MODE || 'format'),
           provider: String(process.env.XZ_LOGISTICS_PROVIDER || 'kuaidi100'),
@@ -435,14 +441,20 @@ function securitySelfCheck() {
   if (auth.demoLoginEnabled && process.env.NODE_ENV === 'production') {
     warnings.push('生产环境仍开启演示登录（XZ_ALLOW_DEMO_LOGIN）→ 任何人可换取他人身份');
   }
-  if (auth.demoCodeEnabled) {
-    warnings.push('MFA 演示码开启（XZ_MFA_DEMO_CODE）→ 超管二次验证可被固定码绕过，生产请置空');
-  }
   if (process.env.XZ_EXPERIENCE_PAY === 'true') {
     warnings.push('体验版模拟支付开启（XZ_EXPERIENCE_PAY）→ 测试结束后必须关闭并重启');
   }
   if (process.env.XZ_EXPERIENCE_LOGIN === 'true') {
     warnings.push('体验版模拟登录开启（XZ_EXPERIENCE_LOGIN）→ 正式发布必须关闭并换正确 AppSecret');
+  }
+  const payCfg = require('./config').payment;
+  if (payCfg.mode === 'wechat') {
+    if (!require('./wechatPay').credentialsReady(payCfg.wechat)) {
+      warnings.push('真实微信支付已开启但商户参数不完整 → 下单会返回 50301，请检查 WX_PAY_* 配置');
+    }
+    if (!/^https:\/\//i.test(String(payCfg.wechat.notifyUrl || ''))) {
+      warnings.push('微信支付回调地址未配置或不是 HTTPS → 支付成功后无法可靠回调');
+    }
   }
 
   // 弱密码检测：需要数据作用域，异步跑完再统一输出（不改库，只提醒）

@@ -1413,6 +1413,75 @@ const routes = {
     save();
     return ok({ orderNo: o.orderNo, status: o.status });
   },
+  'GET /api/mp/reviews/mine': function (q) {
+    const d = load();
+    const uid = Number((d.user || {}).userId || 1);
+    const orders = (d.orders || []).filter(function (o) {
+      if (Number(o.userId) !== uid) return false;
+      return Number(o.finishTime || 0) > 0 || [3, 5, 6].indexOf(Number(o.status)) > -1;
+    }).sort(function (a, b) {
+      return Number(b.createTime || 0) - Number(a.createTime || 0);
+    });
+    const pending = [];
+    let pendingItemCount = 0;
+    orders.forEach(function (o) {
+      const detail = orderDetail(o, d);
+      if (!detail.reviewable) return;
+      const items = (detail.items || []).filter(function (it) {
+        return !it.reviewed;
+      }).map(function (it) {
+        return {
+          goodsId: Number(it.goodsId || 0),
+          skuId: Number(it.skuId || 0),
+          goodsName: String(it.goodsName || ''),
+          spec: String(it.spec || ''),
+          image: String(it.image || ''),
+          qty: Number(it.qty || 0),
+        };
+      });
+      if (!items.length) return;
+      pendingItemCount += items.length;
+      pending.push({
+        orderNo: String(o.orderNo || ''),
+        statusText: detail.statusText || '',
+        createTimeText: util.formatTime(o.createTime, 'YYYY-MM-DD HH:mm'),
+        receiveTimeText: o.receiveTime
+          ? util.formatTime(o.receiveTime, 'YYYY-MM-DD HH:mm')
+          : '',
+        items: items,
+      });
+    });
+    const reviewedAll = (d.reviews || []).filter(function (r) {
+      return Number(r.userId) === uid;
+    }).sort(function (a, b) {
+      return Number(b.sort || b.id || 0) - Number(a.sort || a.id || 0);
+    });
+    const pageNum = Math.max(1, Math.floor(Number(q && q.pageNum) || 1));
+    const pageSize = Math.min(20, Math.max(1, Math.floor(Number(q && q.pageSize) || 10)));
+    const start = (pageNum - 1) * pageSize;
+    const pendingPageNum = Math.max(1, Math.floor(Number(q && q.pendingPageNum) || 1));
+    const pendingPageSize = Math.min(20, Math.max(1, Math.floor(Number(q && q.pendingPageSize) || 10)));
+    const pendingStart = (pendingPageNum - 1) * pendingPageSize;
+    const pendingRows = pending.slice(pendingStart, pendingStart + pendingPageSize);
+    return ok({
+      pendingCount: pending.length,
+      pendingItemCount: pendingItemCount,
+      pending: pendingRows,
+      pendingPageNum: pendingPageNum,
+      pendingPageSize: pendingPageSize,
+      pendingHasMore: pendingStart + pendingRows.length < pending.length,
+      reviewed: reviewedAll.slice(start, start + pageSize).map(function (r) {
+        const v = reviewView(r);
+        v.status = Number(r.status || 0);
+        v.statusText = Number(r.status) === 0 ? '已隐藏' : '已发布';
+        return v;
+      }),
+      reviewedTotal: reviewedAll.length,
+      pageNum: pageNum,
+      pageSize: pageSize,
+      hasMore: start + pageSize < reviewedAll.length,
+    });
+  },
   'POST /api/mp/order/review': function (q) {
     const d = load();
     const o = findOrder(q.orderNo);
@@ -2870,6 +2939,24 @@ function fulfillView(o, d) {
 
 function orderBrief(o) {
   const st = config.ORDER_STATUS[o.status] || {};
+  const actions = fulfillMpActions(o).slice();
+  /*
+   * 与服务端 rules.orderBrief 同口径：已收货且还有未评价商品时，
+   * 订单列表也下发 review 动作，用户不必再进详情找评价入口。
+   */
+  if (everReceived(o) && !REVIEW_BLOCKED_STATUS[Number(o.status)]) {
+    const reviewed = {};
+    ((load().reviews) || []).forEach(function (r) {
+      if (String(r.orderNo || '') !== String(o.orderNo || '')) return;
+      reviewed[Number(r.goodsId) + ':' + Number(r.skuId)] = true;
+    });
+    const items = (o.items || []).map(function (it) {
+      return Object.assign({}, it, {
+        reviewed: !!reviewed[Number(it.goodsId) + ':' + Number(it.skuId)],
+      });
+    });
+    if (reviewableOrder(o, items)) actions.push('review');
+  }
   return {
     orderNo: o.orderNo,
     status: o.status,
@@ -2883,7 +2970,7 @@ function orderBrief(o) {
     }),
     fulfillType: Number(o.fulfillType || 0),
     fulfill: fulfillView(o, load()),
-    actions: fulfillMpActions(o),
+    actions: actions,
     // 待付款倒计时截止时间（前端据此展示倒计时）
     expireAt: o.status === 0 ? o.createTime + config.const.ORDER_TIMEOUT_MS : null,
   };

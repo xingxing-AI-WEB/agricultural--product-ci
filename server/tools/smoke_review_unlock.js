@@ -155,9 +155,7 @@ async function orderRow(orderNo) {
     const adminStep1 = await call('POST', '/api/admin/auth/login', {
       account: 'superadmin', password: '123456',
     });
-    const adminLogin = await call('POST', '/api/admin/auth/mfa', {
-      mfaToken: adminStep1.mfaToken, code: '123456',
-    });
+    const adminLogin = adminStep1;
     const adminToken = adminLogin.token;
 
     const merchantLogin = await call('POST', '/api/admin/auth/login', {

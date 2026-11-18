@@ -68,7 +68,9 @@ const config = {
     mode: (process.env.XZ_PAY_MODE || (process.env.NODE_ENV === 'production' ? 'wechat' : 'mock')).toLowerCase(),
     provider: 'wechat',
     wechat: {
-      mode: (process.env.WX_PAY_MODE || 'partner').toLowerCase(),
+      // 一期 A：平台直连统一收银，不要求门店/供货人配置二级商户号。
+      // 后续切平台收付通时再显式改为 partner。
+      mode: (process.env.WX_PAY_MODE || 'direct').toLowerCase(),
       spMchid: process.env.WX_PAY_SP_MCHID || '',
       spAppid: process.env.WX_PAY_SP_APPID || '',
       mchid: process.env.WX_PAY_MCHID || '',

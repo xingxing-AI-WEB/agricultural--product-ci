@@ -1,0 +1,93 @@
+<view class="page">
+  <nav-bar mode="title" title="我的评价" back="{{true}}" bg="#FBF6E8" />
+
+  <view class="mrtabs" style="top:{{navTotalHeight}}px">
+    <view class="mrtab {{tab === 'pending' ? 'on' : ''}}" data-tab="pending" bindtap="onTabTap">
+      待评价
+      <text wx:if="{{pendingCount}}" class="mrtab-num">{{pendingCount}}</text>
+    </view>
+    <view class="mrtab {{tab === 'reviewed' ? 'on' : ''}}" data-tab="reviewed" bindtap="onTabTap">
+      已评价
+      <text wx:if="{{reviewedTotal}}" class="mrtab-num">{{reviewedTotal}}</text>
+    </view>
+  </view>
+
+  <view class="mrbody">
+    <view wx:if="{{loading}}" class="mrsk">
+      <view class="mrsk-card sk"></view>
+      <view class="mrsk-card sk"></view>
+    </view>
+
+    <view wx:elif="{{failed}}" class="mrstate">
+      <empty icon="warn" iconColor="ink3" text="评价加载失败" desc="请检查网络后重试"
+        actionText="重新加载" bind:action="onRetry" />
+    </view>
+
+    <!-- 待评价 -->
+    <block wx:elif="{{tab === 'pending'}}">
+      <view wx:if="{{pending.length}}" class="mrtip">
+        还有 {{pendingItemCount}} 件商品没评价，收货后说说真实感受吧
+      </view>
+      <view wx:for="{{pending}}" wx:key="orderNo" class="mrcard">
+        <view class="mrcard-hd" data-no="{{item.orderNo}}" bindtap="onOrderTap">
+          <text class="mrcard-no">订单 {{item.orderNo}}</text>
+          <text class="mrcard-time">{{item.receiveTimeText || item.createTimeText}}</text>
+        </view>
+        <view wx:for="{{item.items}}" wx:for-item="g" wx:key="skuId" class="mritem">
+          <image class="mritem-img" src="{{g.image || '/assets/images/cat-veg.jpg'}}" mode="aspectFill" lazy-load="{{true}}" />
+          <view class="mritem-info">
+            <view class="mritem-nm clamp2">{{g.goodsName}}</view>
+            <view class="mritem-sp">{{g.spec}} ×{{g.qty}}</view>
+          </view>
+        </view>
+        <view class="mrcard-ft">
+          <text class="mrcard-st">{{item.statusText}}</text>
+          <view class="mrbtn primary" data-no="{{item.orderNo}}" catchtap="onGoReview">去评价</view>
+        </view>
+      </view>
+      <view wx:if="{{!pending.length}}" class="mrstate">
+        <empty icon="check-circle" iconColor="green" text="没有待评价的商品"
+          desc="确认收货后，订单会出现在这里" actionText="去逛逛" bind:action="onGoHome" />
+      </view>
+      <view wx:if="{{loadingPendingMore}}" class="mrtip">正在加载…</view>
+      <view wx:elif="{{!pendingHasMore && pending.length}}" class="mrtip">— 已经到底啦 —</view>
+    </block>
+
+    <!-- 已评价 -->
+    <block wx:else>
+      <view wx:if="{{reviewed.length}}" class="mrtip">共 {{reviewedTotal}} 条评价，感谢你的分享</view>
+      <view wx:for="{{reviewed}}" wx:key="reviewId" class="mrcard">
+        <view class="mrcard-hd">
+          <text class="mrcard-no">订单 {{item.orderNo}}</text>
+          <text class="mrcard-time">{{item.createTimeText}}</text>
+        </view>
+        <view class="mritem" data-gid="{{item.goodsId}}" bindtap="onGoodsTap">
+          <image class="mritem-img" src="{{item.goodsImage || '/assets/images/cat-veg.jpg'}}" mode="aspectFill" lazy-load="{{true}}" />
+          <view class="mritem-info">
+            <view class="mritem-nm clamp2">{{item.goodsName}}</view>
+            <view class="mritem-sp">{{item.specText}}</view>
+          </view>
+          <view wx:if="{{item.status === 0}}" class="mr-hidden">已隐藏</view>
+        </view>
+        <view class="mrrate">
+          <text wx:for="{{stars}}" wx:for-item="s" wx:key="*this"
+            class="mrstar {{item.rating >= s ? 'on' : ''}}">★</text>
+          <text class="mrrate-tip">{{item.rating}} 星</text>
+        </view>
+        <view wx:if="{{item.content}}" class="mrcontent">{{item.content}}</view>
+        <view wx:if="{{item.replyContent}}" class="mrreply">
+          <text class="mrreply-lb">商家回复</text>
+          <text class="mrreply-tx">{{item.replyContent}}</text>
+        </view>
+      </view>
+      <view wx:if="{{!reviewed.length}}" class="mrstate">
+        <empty icon="comment" iconColor="ink3" text="还没有评价"
+          desc="收货后分享体验，帮助更多人选到好农货" actionText="去逛逛" bind:action="onGoHome" />
+      </view>
+      <view wx:if="{{loadingMore}}" class="mrtip">正在加载…</view>
+      <view wx:elif="{{!hasMore && reviewed.length}}" class="mrtip">— 已经到底啦 —</view>
+    </block>
+  </view>
+
+  <view class="mr-pb"></view>
+</view>

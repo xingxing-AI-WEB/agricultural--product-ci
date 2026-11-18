@@ -231,7 +231,7 @@ onMounted(() => {
 
 <template>
   <div class="page">
-    <PanelCard title="账号管理" :subtitle="`超级管理员账号数上限 ${BIZ.SUPER_ADMIN_LIMIT} 个，强制 MFA`">
+    <PanelCard title="账号管理" :subtitle="`超级管理员账号数上限 ${BIZ.SUPER_ADMIN_LIMIT} 个`">
       <template #extra>
         <el-button v-perm="PERM.ADMIN_SAVE" type="primary" size="small" @click="openEdit()">
           <el-icon style="margin-right: 4px"><Plus /></el-icon>新建账号
@@ -260,13 +260,6 @@ onMounted(() => {
           <template #default="{ row }">
             <el-tag v-for="c in row.roleCodes" :key="c" size="small" effect="plain" style="margin-right: 4px">
               {{ roleName(c) }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="MFA" min-width="90">
-          <template #default="{ row }">
-            <el-tag size="small" :type="row.mfaEnabled ? 'success' : 'info'" effect="plain">
-              {{ row.mfaEnabled ? '强制' : '未开启' }}
             </el-tag>
           </template>
         </el-table-column>

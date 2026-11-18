@@ -23,6 +23,7 @@ const ACTION_TEXT = {
   confirm: '确认收货',
   detail: '查看详情',
   refund: '申请售后',
+  review: '去评价',
 };
 
 Page({
@@ -219,6 +220,11 @@ Page({
     if (action === 'refund') {
       this._needRefresh = true;
       wx.navigateTo({ url: '/pages/refund-apply/index?orderNo=' + orderNo });
+      return;
+    }
+    if (action === 'review') {
+      this._needRefresh = true;
+      wx.navigateTo({ url: '/pages/order-review/index?orderNo=' + orderNo });
       return;
     }
     if (action === 'pay') {

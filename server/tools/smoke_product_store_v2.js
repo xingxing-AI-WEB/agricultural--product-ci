@@ -113,7 +113,7 @@ async function main() {
     await waitHealthy();
 
     const first = await call('POST', '/api/admin/auth/login', { account: 'superadmin', password: '123456' });
-    const token = (await call('POST', '/api/admin/auth/mfa', { mfaToken: first.mfaToken, code: '123456' })).token;
+    const token = (first).token;
     ok('运营端登录');
 
     const options = await call('GET', '/api/admin/goods/options', undefined, token);

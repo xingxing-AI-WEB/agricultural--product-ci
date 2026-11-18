@@ -14,6 +14,7 @@
     "pages/order-list/index",
     "pages/order-detail/index",
     "pages/order-review/index",
+    "pages/my-reviews/index",
     "pages/refund-apply/index",
     "pages/search/index",
     "pages/farmer-list/index",

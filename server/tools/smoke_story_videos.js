@@ -111,9 +111,7 @@ async function waitStory(id, token) {
     const first = await call('POST', '/api/admin/auth/login', {
       account: 'superadmin', password: '123456',
     });
-    const adminToken = (await call('POST', '/api/admin/auth/mfa', {
-      mfaToken: first.mfaToken, code: '123456',
-    })).token;
+    const adminToken = first.token;
     ok('运营端登录');
 
     const options = await call('GET', '/api/admin/story-videos/options', undefined, adminToken);

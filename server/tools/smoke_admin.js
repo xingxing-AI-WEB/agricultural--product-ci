@@ -83,14 +83,9 @@ function waitHealthy(timeoutMs) {
   });
 }
 
-/** 完整登录（超管带 MFA 两步；其余账号一步） */
+/** 完整登录（MFA 已下线，所有账号均为一步） */
 async function login(account) {
-  const first = await call('POST', '/api/admin/auth/login', { account: account, password: '123456' });
-  if (first.mfaRequired) {
-    const second = await call('POST', '/api/admin/auth/mfa', { mfaToken: first.mfaToken, code: '123456' });
-    return second;
-  }
-  return first;
+  return call('POST', '/api/admin/auth/login', { account: account, password: '123456' });
 }
 
 (async function run() {
@@ -99,23 +94,22 @@ async function login(account) {
     await waitHealthy(15000);
     console.log('运营端接口契约自测（服务已在 :' + PORT + ' 启动）');
     console.log('========================================================');
-    console.log('① 登录 / MFA / 权限');
+    console.log('① 登录 / 权限');
 
-    const step1 = await call('POST', '/api/admin/auth/login', { account: 'superadmin', password: '123456' });
-    assert.strictEqual(step1.mfaRequired, true, '超管登录应返回 mfaRequired');
-    assert.ok(step1.mfaToken, '应返回 mfaToken');
-    ok('超管登录第一步 → mfaRequired + mfaToken');
+    const superLogin = await call('POST', '/api/admin/auth/login', { account: 'superadmin', password: '123456' });
+    assert.strictEqual(superLogin.mfaRequired, undefined, 'MFA 已下线，登录不应再返回 mfaRequired');
+    assert.ok(superLogin.token, '登录成功应直接返回 token');
+    ok('超管一步登录：账号密码 → 直接签发 token（无动态码）');
 
-    const bad = await api('POST', '/api/admin/auth/mfa', { mfaToken: step1.mfaToken, code: '000000' }, null);
-    assert.notStrictEqual(bad.code, 0, '错误动态码应被拒');
-    ok('动态码错误被拦截：' + bad.message);
+    const bad = await api('POST', '/api/admin/auth/login', { account: 'superadmin', password: 'wrong-password' }, null);
+    assert.notStrictEqual(bad.code, 0, '错误密码应被拒');
+    ok('错误密码被拦截：' + bad.message);
 
-    const superLogin = await call('POST', '/api/admin/auth/mfa', { mfaToken: step1.mfaToken, code: '123456' });
     hasFields(superLogin, ['token', 'userInfo', 'roleCodes', 'permissions'], 'LoginResult');
     hasFields(superLogin.userInfo, ['id', 'account', 'name', 'orgName'], 'userInfo');
     assert.ok(superLogin.permissions.indexOf('*') > -1, '超管权限应为 *');
     const superToken = superLogin.token;
-    ok('MFA 校验通过 → token + userInfo{id,account,name,orgName} + roleCodes');
+    ok('一步登录响应 → token + userInfo{id,account,name,orgName} + roleCodes');
 
     const profile = await call('GET', '/api/admin/auth/profile', null, superToken);
     hasFields(profile, ['userInfo', 'roleCodes', 'permissions'], 'ProfileResult');
@@ -565,7 +559,7 @@ async function login(account) {
     ok('新增角色成功（' + newRole.roleCode + '，权限 ' + newRole.permissions.length + ' 项）');
 
     const admins = await call('GET', '/api/admin/system/admin/list', null, superToken);
-    hasFields(admins.list[0], ['id', 'account', 'name', 'orgName', 'status', 'mfaEnabled', 'lastLoginTime', 'roleCodes'], 'AdminItem');
+    hasFields(admins.list[0], ['id', 'account', 'name', 'orgName', 'status', 'lastLoginTime', 'roleCodes'], 'AdminItem');
     assert.strictEqual(admins.list[0].password, undefined, '不得下发密码');
     ok('账号列表 ' + admins.total + ' 个（不下发密码）');
 
@@ -585,9 +579,10 @@ async function login(account) {
     const newAdmin = await call('POST', '/api/admin/system/admin/save', {
       account: 'smoke_admin', name: '契约测试账号', password: 'Smoke2026pwd', orgName: '乡村振兴项目组', roleCodes: ['OPERATOR'],
     }, superToken);
-    assert.ok(newAdmin.id && newAdmin.mfaEnabled === false);
+    assert.ok(newAdmin.id);
+    assert.strictEqual(newAdmin.mfaEnabled, undefined, 'MFA 已下线，账号视图不应再下发该字段');
     assert.strictEqual(newAdmin.password, undefined, '接口不得回传密码明文/哈希');
-    ok('新增账号成功（' + newAdmin.account + '，密码已哈希入库，MFA ' + newAdmin.mfaEnabled + '）');
+    ok('新增账号成功（' + newAdmin.account + '，密码已哈希入库，登录只需账号密码）');
 
     const shopPage = await call('GET', '/api/admin/shop/list', null, superToken, {
       pageNum: 1, pageSize: 1, status: 0,
