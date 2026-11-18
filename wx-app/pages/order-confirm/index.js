@@ -724,8 +724,13 @@ Page({
           })
             .then(function (r) {
               const nos = (r.orders || []).map(function (o) { return o.orderNo; });
+              // 真实微信支付不能走旧的批量 mock 支付：先把订单建好，
+              // 再让用户回订单列表逐笔拉起微信收银台。
+              if (!config.mock.pay) {
+                return { __done: true, count: nos.length, needPay: true };
+              }
               return api.payOrderBatch({ orderNos: nos }).then(function () {
-                return { __done: true, count: nos.length };
+                return { __done: true, count: nos.length, needPay: false };
               });
             })
             .then(function (r) {
@@ -736,7 +741,11 @@ Page({
                 payAmount: self.data.payFen,
                 from: self._from,
               }, 'order-confirm');
-              wx.showToast({ title: '已拆为 ' + r.count + ' 单并支付', icon: 'success' });
+              if (r.needPay) {
+                wx.showToast({ title: '已创建 ' + r.count + ' 单，请逐笔支付', icon: 'none' });
+              } else {
+                wx.showToast({ title: '已拆为 ' + r.count + ' 单并支付', icon: 'success' });
+              }
               wx.redirectTo({ url: '/pages/order-list/index' });
               return { __done: true };
             });

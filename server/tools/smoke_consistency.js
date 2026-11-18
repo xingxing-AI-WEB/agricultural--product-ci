@@ -1,4 +1,5 @@
 process.env.XZ_MFA_DEMO_CODE = '123456';
+process.env.XZ_PAY_MODE = 'mock';
 /**
  * 跨端数据一致性回归（2026-11-03 改造专项）
  *

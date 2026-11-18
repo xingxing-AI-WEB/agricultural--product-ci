@@ -29,6 +29,23 @@ function requireHttps(name, value) {
   }
 }
 
+function requireRootHttpsOrigin(name, value) {
+  requireValue(name, value);
+  const raw = String(value || '').trim();
+  if (!raw) return;
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch (e) {
+    failures.push(name + ' must be a valid URL');
+    return;
+  }
+  if (parsed.protocol !== 'https:') failures.push(name + ' must use HTTPS');
+  if (parsed.pathname !== '/' || parsed.search || parsed.hash || parsed.username || parsed.password) {
+    failures.push(name + ' must be an origin without path, query, credentials, or fragment');
+  }
+}
+
 function requireKeyFile(name, value) {
   const raw = String(value || '').trim();
   requireValue(name, raw);
@@ -57,6 +74,26 @@ if (String(process.env.XZ_DEMO_AUTO_CERT || '').toLowerCase() !== 'false') {
 }
 if (String(pay.mode || '').toLowerCase() !== 'wechat') {
   failures.push('XZ_PAY_MODE must be wechat in production');
+}
+if (String(config.driver || '').toLowerCase() !== 'mysql') {
+  failures.push('DB_DRIVER must be mysql in production');
+}
+const ossEnabled = !!(
+  process.env.ALIYUN_OSS_BUCKET &&
+  process.env.ALIYUN_OSS_ENDPOINT &&
+  process.env.ALIYUN_OSS_ACCESS_KEY_ID &&
+  process.env.ALIYUN_OSS_ACCESS_KEY_SECRET
+);
+const ossPublicBase = String(process.env.ALIYUN_OSS_PUBLIC_BASE || '').trim();
+const ossMode = String(process.env.ALIYUN_OSS_URL_MODE || (ossPublicBase ? 'public' : 'proxy')).toLowerCase();
+if (['proxy', 'public'].indexOf(ossMode) === -1) {
+  failures.push('ALIYUN_OSS_URL_MODE must be proxy or public');
+}
+if (ossEnabled && ossMode === 'proxy') {
+  requireRootHttpsOrigin('XZ_PUBLIC_BASE_URL', process.env.XZ_PUBLIC_BASE_URL);
+}
+if (ossEnabled && ossMode === 'public' && ossPublicBase) {
+  requireRootHttpsOrigin('ALIYUN_OSS_PUBLIC_BASE', ossPublicBase);
 }
 if (String(wx.mode || '').toLowerCase() !== 'direct') {
   failures.push('WX_PAY_MODE must be direct for the current release');

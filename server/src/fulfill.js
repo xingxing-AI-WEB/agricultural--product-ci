@@ -122,6 +122,25 @@ function calcDeliveryFee(shop, goodsAmountFen, province, policy, totalWeightG) {
     };
   }
 
+  /*
+   * 全场免运费开关（模板级，2026-11-18）。
+   *
+   * 位置很关键：放在「起送门槛」之后、「偏远附加 / 满额包邮」之前。
+   *   - 起送门槛仍生效：起送是「能不能下单」，免运费是「收不收运费」，两件事
+   *   - 偏远附加不再叠加：免运费就是对全国都免，否则新疆用户还会被收 8 元
+   *   - 不再走包邮文案：直接给明确原因，运营在联调时一眼能看出开关生效了
+   *
+   * 用途：0.01 元 / 1 元真实支付联调时，避免运费干扰对金额的核对。
+   */
+  if (tpl && tpl.freeShipping) {
+    return {
+      fee: 0, free: true, remote: false, reason: 'freeShipping', needFen: 0,
+      chargeableWeightG: weight, regionName: rule ? rule.name : '',
+      firstFeeFen: base, firstWeightG: firstWeight, extraWeightUnitG: extraUnit,
+      msg: '当前全场免运费',
+    };
+  }
+
   if (!rule && isRemoteProvince(province, tpl ? tpl.remoteProvinces : null)) {
     const surcharge = tpl ? Number(tpl.remoteSurchargeFen || 0) : Number(F.remoteSurchargeFen || 0);
     return {

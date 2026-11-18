@@ -1,4 +1,5 @@
 process.env.XZ_MFA_DEMO_CODE = '123456';
+process.env.XZ_PAY_MODE = 'mock';
 /**
  * 修复验收 · 评价准入 & 故事页视频（双库专项）
  *

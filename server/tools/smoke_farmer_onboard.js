@@ -1,4 +1,5 @@
 process.env.XZ_MFA_DEMO_CODE = '123456';
+process.env.XZ_PAY_MODE = 'mock';
 /**
  * 多租户农户入驻自测（2026-11-06）
  *

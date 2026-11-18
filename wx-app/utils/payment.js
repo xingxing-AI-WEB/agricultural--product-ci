@@ -36,4 +36,24 @@ function requestPayment(orderNo) {
   })
 }
 
-module.exports = { requestPayment }
+/**
+ * 支付结果只描述客户端收银台结果：
+ * - paid=true 仅 mock 环境；
+ * - paying=true 表示收银台已调起成功，最终以服务端回调为准；
+ * - cancelled=true 表示用户主动关闭/取消；
+ * 绝不能把“未付款 + 非 paying”显示成支付成功。
+ */
+function resultView(result) {
+  if (result && result.paid) {
+    return { title: '支付成功', icon: 'success', tone: 'success' };
+  }
+  if (result && result.paying) {
+    return { title: '支付结果确认中，请稍后刷新', icon: 'none', tone: 'paying' };
+  }
+  if (result && result.cancelled) {
+    return { title: '已取消支付', icon: 'none', tone: 'cancelled' };
+  }
+  return { title: '支付未完成，请重试', icon: 'none', tone: 'fail' };
+}
+
+module.exports = { requestPayment, resultView }

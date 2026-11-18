@@ -1,4 +1,5 @@
 process.env.XZ_MFA_DEMO_CODE = '123456';
+process.env.XZ_PAY_MODE = 'mock';
 /**
  * 后端接口链路自测（真正起 HTTP 服务，走完整请求/鉴权/落库）
  *

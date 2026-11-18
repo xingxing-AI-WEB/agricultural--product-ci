@@ -1,4 +1,5 @@
 process.env.XZ_MFA_DEMO_CODE = '123456';
+process.env.XZ_PAY_MODE = 'mock';
 /**
  * M3 履约链路自测（批次 4：全国发快递，自提已删除）
  *
@@ -550,7 +551,7 @@ function pickGoods(dump, shopId) {
       province: '湖南省',
       city: '长沙市',
       district: '岳麓区',
-      address: '测试地址',
+      address: '湖南省长沙市岳麓区麓谷大道 88 号',
       businessHours: '99点',
       status: 'active',
     }, adminToken, 40030, '履约点营业时间格式');

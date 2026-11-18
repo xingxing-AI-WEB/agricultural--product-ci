@@ -39,6 +39,7 @@ const dialog = reactive({
     firstWeightG: 1000,
     extraWeightYuan: 0,
     packagingWeightG: 0,
+    freeShipping: false,
     regionRules: [] as RegionRuleForm[],
   },
 })
@@ -90,6 +91,7 @@ function onAdd(): void {
     firstWeightG: defaults.firstWeightG,
     extraWeightYuan: yuan(defaults.extraWeightFeeFen),
     packagingWeightG: defaults.packagingWeightG,
+    freeShipping: !!defaults.freeShipping,
     regionRules: defaultRegionRules(defaults),
   }
   dialog.visible = true
@@ -106,6 +108,7 @@ function onEdit(row: FreightTemplate): void {
     firstWeightG: row.firstWeightG || 1000,
     extraWeightYuan: yuan(row.extraWeightFeeFen || 0),
     packagingWeightG: row.packagingWeightG || 0,
+    freeShipping: !!row.freeShipping,
     regionRules: (row.regionRules || []).map((r) => ({
       id: r.id,
       name: r.name,
@@ -174,6 +177,7 @@ async function onSave(): Promise<void> {
       weightBilling: f.weightBilling,
       firstWeightG: f.firstWeightG,
       extraWeightFeeFen: Math.round(f.extraWeightYuan * 100),
+      freeShipping: f.freeShipping,
       regionRules: f.regionRules.map((r) => ({
         id: r.id,
         name: r.name.trim(),
@@ -293,6 +297,12 @@ async function onToggle(row: FreightTemplate): Promise<void> {
         <el-table-column label="包邮门槛" width="120">
           <template #default="{ row }">{{ row.freeThresholdFen ? '满 ¥' + row.freeThresholdText : '不包邮' }}</template>
         </el-table-column>
+        <el-table-column label="运费" width="96">
+          <template #default="{ row }">
+            <el-tag v-if="row.freeShipping" size="small" type="success">全场免</el-tag>
+            <span v-else class="sub">正常计费</span>
+          </template>
+        </el-table-column>
         <el-table-column label="起送价" width="100">
           <template #default="{ row }">{{ row.minOrderFen ? '¥' + (row.minOrderFen / 100).toFixed(2) : '不限' }}</template>
         </el-table-column>
@@ -324,12 +334,21 @@ async function onToggle(row: FreightTemplate): Promise<void> {
         <el-form-item label="模板名称" required>
           <el-input v-model="dialog.form.name" maxlength="40" placeholder="如：标准快递（满 49 包邮）" />
         </el-form-item>
+        <el-form-item label="全场免运费">
+          <div class="free-row">
+            <el-switch v-model="dialog.form.freeShipping" active-text="免运费" inactive-text="正常计费" />
+            <span class="unit">
+              打开后所有订单不收运费（含偏远附加），<b>起送价仍然生效</b>；
+              用于 0.01 元真实支付联调或活动期包邮
+            </span>
+          </div>
+        </el-form-item>
         <el-form-item label="基础运费">
-          <el-input-number v-model="dialog.form.baseYuan" :min="0" :precision="2" />
-          <span class="unit">元 / 单</span>
+          <el-input-number v-model="dialog.form.baseYuan" :min="0" :precision="2" :disabled="dialog.form.freeShipping" />
+          <span class="unit">元 / 单{{ dialog.form.freeShipping ? '（已免运费，此值不生效）' : '' }}</span>
         </el-form-item>
         <el-form-item label="包邮门槛">
-          <el-input-number v-model="dialog.form.freeYuan" :min="0" :precision="2" />
+          <el-input-number v-model="dialog.form.freeYuan" :min="0" :precision="2" :disabled="dialog.form.freeShipping" />
           <span class="unit">元（0 = 不包邮）</span>
         </el-form-item>
         <el-form-item label="起送价">
@@ -420,6 +439,18 @@ async function onToggle(row: FreightTemplate): Promise<void> {
   margin-left: 8px;
   font-size: 12px;
   color: var(--ink-3);
+}
+.free-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 0;
+
+  .unit {
+    flex-basis: 100%;
+    margin-left: 0;
+    line-height: 1.6;
+  }
 }
 .region-editor { width: 100%; }
 .form-tip {

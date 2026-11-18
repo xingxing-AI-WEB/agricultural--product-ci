@@ -1,4 +1,5 @@
 process.env.XZ_MFA_DEMO_CODE = '123456';
+process.env.XZ_PAY_MODE = 'mock';
 // MySQL 存储链路自测（真连 MySQL，包含「重启后数据仍在」的持久化验证）
 //
 // 用法：

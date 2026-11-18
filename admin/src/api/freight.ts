@@ -16,6 +16,8 @@ export interface FreightTemplate {
   remoteProvinces: string[]
   remoteSurchargeFen: number
   remoteSurchargeText: string
+  /** 全场免运费开关：打开后不算基础运费、续重与偏远附加（起送门槛仍生效） */
+  freeShipping?: boolean
   regionRules: {
     id: string
     name: string
@@ -45,6 +47,7 @@ export interface FreightDefaults {
   extraWeightFeeFen: number
   remoteProvinces: string[]
   remoteSurchargeFen: number
+  freeShipping?: boolean
   regionRules: FreightTemplate['regionRules']
 }
 

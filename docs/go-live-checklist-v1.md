@@ -31,6 +31,9 @@
     - [x] SSL 证书并部署 Nginx HTTPS（证书到期 2027-02-07，已配置每日续期检查）
     - [x] `config/index.js` 的 `BASE_URL.prod` 改为真实域名，ENV 切 `prod`
     - [ ] 微信公众平台「开发 → 开发设置 → 服务器域名」配置合法域名（2026-10-28 已定位该页：现有 qingmang.mobi 旧域名不影响，追加即可；**request + downloadFile 两栏都要加**，uploadFile 暂无上传场景可不配；域名每月修改次数有限，一次配齐）
+      - **downloadFile 必须包含媒体域名**：`<image>` / `<video>` / `wx.downloadFile` 都走 downloadFile 白名单，只配 request 会导致图片视频在真机加载不出来
+      - **私有桶 302 的额外一项**：`/api/media` 会 302 到 `{BUCKET}.oss-{region}.aliyuncs.com` 的签名直链，302 目标是 OSS 域名，**大概率也要进 downloadFile 白名单**（如 `xiangshanji.oss-cn-beijing.aliyuncs.com`）。真机验证：若控制台报「不在合法域名列表」或图片空白，优先补这一项；补不了则改用 CDN 域名（`ALIYUN_OSS_PUBLIC_BASE` + `URL_MODE=public`）把媒体域名收敛成一个
+      - 详见 `docs/媒体存储配置-XZ_PUBLIC_BASE_URL-说明-v1.md`
     - [ ] 微信支付回调域名同步配置（A1）
 
 - [ ] **A3 WX_SECRET 配置**（代码侧已完成，2026-10-28：多用户改造落地）

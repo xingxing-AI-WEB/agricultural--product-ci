@@ -26,8 +26,9 @@ const DEV_LAN_HOST = '192.168.0.19';
 /**
  * 体验版没有微信支付时开启服务端模拟支付。
  * 正式发布前必须改回 false；接口仍连接线上 HTTPS。
+ * 2026-11-18：真实微信支付已接通，关闭体验模拟支付，否则提交订单不会拉起收银台。
  */
-const EXPERIENCE_MODE = true;
+const EXPERIENCE_MODE = false;
 
 const BASE_URL = {
   dev: 'http://' + DEV_LAN_HOST + ':8080',

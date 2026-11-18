@@ -242,14 +242,9 @@ Page({
           return payment.requestPayment(orderNo);
         })
         .then(function (result) {
-          track.track('pay_result', {
-            orderNo: orderNo,
-            result: result && result.paying ? 'paying' : 'success',
-          }, 'order-detail');
-          wx.showToast({
-            title: result && result.paying ? '支付结果确认中' : '支付成功',
-            icon: result && result.paying ? 'none' : 'success',
-          });
+          const view = payment.resultView(result);
+          track.track('pay_result', { orderNo: orderNo, result: view.tone }, 'order-detail');
+          wx.showToast({ title: view.title, icon: view.icon });
           self.loadDetail();
           if (getApp().refreshOrderBadges) getApp().refreshOrderBadges();
         })

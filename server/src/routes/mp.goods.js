@@ -103,8 +103,19 @@ module.exports = {
       // 运费预览：用于详情页「再买 ¥X 包邮」进度条（按当前商品单价算）
       const shop = (ctx.d.shops || []).filter(function (s) { return Number(s.shopId) === Number(g.shopId); })[0] || {};
       const policy = require('../freightTemplates').ofShop(ctx.d, shop);
-      const baseFeeFen = policy ? Number(policy.baseFeeFen) : Number(shop.deliveryFeeFen || 300);
-      const freeThresholdFen = policy ? Number(policy.freeThresholdFen) : Number(shop.freeDeliveryFen || 0);
+      /*
+       * 详情页运费预览。
+       * 1) 免运费开关打开时直接显示 0，否则会出现「详情页写 ¥3、结算页免运费」的前后矛盾；
+       * 2) 店铺字段用「未定义」判断，0 元是合法配置（原来 `|| 300` 会把 0 改成 3 元）。
+       */
+      const baseFeeFen = policy
+        ? (policy.freeShipping ? 0 : Number(policy.baseFeeFen))
+        : (shop.deliveryFeeFen === undefined || shop.deliveryFeeFen === null
+          ? 300 : Number(shop.deliveryFeeFen));
+      const freeThresholdFen = policy
+        ? (policy.freeShipping ? 0 : Number(policy.freeThresholdFen))
+        : (shop.freeDeliveryFen === undefined || shop.freeDeliveryFen === null
+          ? 0 : Number(shop.freeDeliveryFen));
       const needFen = freeThresholdFen > 0 ? Math.max(0, freeThresholdFen - Number(g.price || 0)) : 0;
       const itemWeightG = Number(g.weightG || 0);
       const firstWeightG = policy ? Number(policy.firstWeightG || 1000) : 0;

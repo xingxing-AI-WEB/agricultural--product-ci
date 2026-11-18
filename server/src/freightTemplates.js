@@ -135,6 +135,14 @@ function textOf(t) {
       });
     }),
     enabled: t.enabled !== false,
+    /*
+     * 全场免运费开关（2026-11-18，为真实支付联调与会话活动预留）。
+     *
+     * 打开后 calcDeliveryFee 直接返回 0 元运费，不看基础运费与偏远附加，
+     * 但「起送门槛」仍然生效 —— 起送是「能不能下单」，免运费是「收不收运费」，
+     * 两件事不能混。0.01 元真实支付联调时把起送也设 0 即可。
+     */
+    freeShipping: !!t.freeShipping,
     updateTime: t.updateTime || '',
   };
 }
@@ -163,6 +171,8 @@ function defaults() {
     extraWeightFeeFen: 0,
     remoteProvinces: REMOTE_DEFAULT.slice(),
     remoteSurchargeFen: remoteSurchargeFen,
+    // 新建模板默认照常收运费；需要免运费时由运营显式打开
+    freeShipping: false,
     regionRules: [
       normalizeRule({
         id: 'default',
@@ -208,12 +218,18 @@ function effectiveOfShop(d, shop) {
   const policy = ofShop(d, shop);
   const rule = policy ? resolveRule(policy, '') : null;
   const s = shop || {};
+  // 免运费开关打开时，展示层也必须显示 0，否则运营在列表里看到 3 元、
+  // 下单却免运费，会误判成「配置没生效」。
+  const freeAll = !!(policy && policy.freeShipping);
   return {
     template: policy,
     defaultRule: rule,
-    deliveryFeeFen: rule ? Number(rule.firstFeeFen || 0) : Number(s.deliveryFeeFen || 0),
-    freeDeliveryFen: rule ? Number(rule.freeThresholdFen || 0) : Number(s.freeDeliveryFen || 0),
+    deliveryFeeFen: freeAll ? 0
+      : (rule ? Number(rule.firstFeeFen || 0) : Number(s.deliveryFeeFen || 0)),
+    freeDeliveryFen: freeAll ? 0
+      : (rule ? Number(rule.freeThresholdFen || 0) : Number(s.freeDeliveryFen || 0)),
     minOrderFen: policy ? Number(policy.minOrderFen || 0) : Number(s.minOrderFen || 0),
+    freeShipping: freeAll,
     regional: !!(policy && (
       (policy.regionRules || []).length > 1 ||
       policy.weightBilling ||
@@ -291,7 +307,7 @@ function validate(q) {
     remoteSurchargeFen = Math.max(0, Number(remoteRule.firstFeeFen || 0) - base);
   }
 
-  return {
+  const out = {
     name: name,
     baseFeeFen: base,
     freeThresholdFen: free,
@@ -305,6 +321,14 @@ function validate(q) {
     regionRules: rules,
     enabled: q.enabled === undefined ? true : !!q.enabled,
   };
+  /*
+   * freeShipping 只在显式传入时返回。
+   * 老版本运营端保存模板时不会带这个字段，如果这里给个默认 false 再被
+   * Object.assign 写进已有模板，就会把运营刚打开的开关悄悄关掉 ——
+   * 与上面 enabled 的保留语义保持一致：不传 = 不动。
+   */
+  if (q.freeShipping !== undefined) out.freeShipping = !!q.freeShipping;
+  return out;
 }
 
 function save(d, admin, q) {

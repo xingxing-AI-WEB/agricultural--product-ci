@@ -1134,6 +1134,7 @@ module.exports = {
         templateName: eff.template ? eff.template.name : '',
         templateRegional: eff.regional,
         templateDisabled: eff.disabled,
+        freeShipping: !!eff.freeShipping,
         status: Number(m.shop.status || 0),
         statusText: Number(m.shop.status) === 1 ? '营业中' : '暂停营业',
       };
@@ -1237,6 +1238,8 @@ module.exports = {
         templateName: eff.template ? eff.template.name : '',
         templateRegional: eff.regional,
         templateDisabled: eff.disabled,
+        // 平台开了全场免运费时，商家端要能看出「这不是我配的 0，是平台免了」
+        freeShipping: !!eff.freeShipping,
       };
     },
   },

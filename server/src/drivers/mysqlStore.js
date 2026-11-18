@@ -871,9 +871,18 @@ const SPECS = [
         province: s.province || '', city: s.city || '', district: s.district || '', address: s.address || '',
         lng: s.lng || 0, lat: s.lat || 0, geo_hash: s.geoHash || '',
         delivery_enabled: s.deliveryEnabled === false || Number(s.deliveryEnabled) === 0 ? 0 : 1,
-        delivery_fee_fen: s.deliveryFeeFen || BIZ.fulfill.deliveryFeeFen,
-        free_delivery_fen: s.freeDeliveryFen || BIZ.fulfill.freeDeliveryFen,
-        min_order_fen: s.minOrderFen || BIZ.fulfill.minOrderFen,
+        /*
+         * 这三个字段必须用「未定义」判断，不能用 `|| 默认值`。
+         * 0 是合法配置（免运费 / 不设包邮门槛 / 不限起送），
+         * 用 `||` 会把商家辛苦设的 0 元改成默认 3 元运费 ——
+         * 表现就是「后台设了 0，下单还是收 3 块」，且刷新后台又显示 3 元。
+         */
+        delivery_fee_fen: (s.deliveryFeeFen === undefined || s.deliveryFeeFen === null)
+          ? BIZ.fulfill.deliveryFeeFen : Number(s.deliveryFeeFen),
+        free_delivery_fen: (s.freeDeliveryFen === undefined || s.freeDeliveryFen === null)
+          ? BIZ.fulfill.freeDeliveryFen : Number(s.freeDeliveryFen),
+        min_order_fen: (s.minOrderFen === undefined || s.minOrderFen === null)
+          ? BIZ.fulfill.minOrderFen : Number(s.minOrderFen),
         freight_template_id: s.freightTemplateId || 0,
         business_hours: s.businessHours || '08:00-21:00',
         avg_prepare_min: s.avgPrepareMin || BIZ.fulfill.avgPrepareMin,
@@ -921,6 +930,8 @@ const SPECS = [
         extra_weight_fee_fen: t.extraWeightFeeFen || 0,
         remote_provinces: (t.remoteProvinces || []).join(','),
         remote_surcharge_fen: t.remoteSurchargeFen || 0,
+        // 免运费开关（2026-11-18）：0/1 存 TINYINT，缺列时由 AUTO_DDL 自动补
+        free_shipping: t.freeShipping ? 1 : 0,
         enabled: t.enabled === false ? 0 : 1,
         create_time: t.createTime || '', update_time: t.updateTime || '',
       };
@@ -937,6 +948,7 @@ const SPECS = [
         extraWeightFeeFen: Number(r.extra_weight_fee_fen || 0),
         remoteProvinces: String(r.remote_provinces || '').split(',').filter(Boolean),
         remoteSurchargeFen: Number(r.remote_surcharge_fen),
+        freeShipping: !!Number(r.free_shipping || 0),
         enabled: !!r.enabled,
         createTime: r.create_time, updateTime: r.update_time,
       };
@@ -2544,6 +2556,8 @@ const COLUMN_MIGRATIONS = [
     columns: [
       { name: 'packaging_weight_g', ddl: 'ADD COLUMN `packaging_weight_g` INT NOT NULL DEFAULT 0' },
       { name: 'region_rules', ddl: 'ADD COLUMN `region_rules` JSON NULL' },
+      // 免运费开关：老库启动时自动补列，默认 0（照常收运费），无需手工跑迁移
+      { name: 'free_shipping', ddl: 'ADD COLUMN `free_shipping` TINYINT NOT NULL DEFAULT 0' },
     ],
   },
   {

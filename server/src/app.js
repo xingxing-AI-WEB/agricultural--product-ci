@@ -457,6 +457,40 @@ function securitySelfCheck() {
     }
   }
 
+  /*
+   * 媒体存储自检（2026-11-18）：私有桶 + proxy 模式下，媒体 URL 形如
+   *   {XZ_PUBLIC_BASE_URL}/api/media?key=...
+   * 这是后端代理接口，不是 OSS 原生地址。填错（填 Endpoint / CDN）不会报错，
+   * 只会在小程序端白屏、图片 404 —— 属于「本地能跑、上线就是事故」。
+   */
+  const ossMod = require('./oss');
+  if (ossMod.enabled()) {
+    const urlMode = String(
+      process.env.ALIYUN_OSS_URL_MODE ||
+      (process.env.ALIYUN_OSS_PUBLIC_BASE ? 'public' : 'proxy')
+    ).toLowerCase();
+    const appOrigin = String(process.env.XZ_PUBLIC_BASE_URL || '').trim();
+    if (urlMode !== 'public' && !appOrigin) {
+      warnings.push('OSS 已启用但 XZ_PUBLIC_BASE_URL 未配置 → 媒体地址退化为 /api/media 相对路径，小程序与独立域名的运营端无法加载');
+    }
+    if (appOrigin && /aliyuncs\.com|myqcloud\.com|aliyuncs\.com\.cn/i.test(appOrigin)) {
+      warnings.push('XZ_PUBLIC_BASE_URL 疑似填成了 OSS/CDN 的存储域名（' + appOrigin + '）→ 该变量应填后端 API 公网域名，否则 /api/media 代理会 404；CDN 直链请改用 ALIYUN_OSS_PUBLIC_BASE');
+    }
+    if (appOrigin && !/^https:\/\//i.test(appOrigin)) {
+      warnings.push('XZ_PUBLIC_BASE_URL 不是 HTTPS（' + appOrigin + '）→ 小程序正式版不允许 HTTP 资源，图片视频会被拦截');
+    }
+    if (appOrigin) {
+      try {
+        const u = new URL(appOrigin);
+        if (u.pathname !== '/' || u.search || u.hash || u.username || u.password) {
+          warnings.push('XZ_PUBLIC_BASE_URL 必须是站点根域名（不含路径、查询或账号信息）：' + appOrigin);
+        }
+      } catch (e) {
+        warnings.push('XZ_PUBLIC_BASE_URL 不是合法 URL：' + appOrigin);
+      }
+    }
+  }
+
   // 弱密码检测：需要数据作用域，异步跑完再统一输出（不改库，只提醒）
   const store2 = require('./store');
   store2.runInScope(function (d) {

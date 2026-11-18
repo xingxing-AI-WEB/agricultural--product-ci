@@ -8,6 +8,7 @@ const PORT = 8821;
 const BASE = 'http://127.0.0.1:' + PORT;
 process.env.PORT = String(PORT);
 process.env.NODE_ENV = 'test';
+process.env.XZ_PAY_MODE = 'mock';
 const USE_MYSQL = /^mysql$/i.test(process.env.SMOKE_DRIVER || '');
 if (USE_MYSQL) {
   process.env.DB_DRIVER = 'mysql';

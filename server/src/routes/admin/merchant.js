@@ -204,6 +204,9 @@ module.exports = {
        * 与其让店家改完发现没反应，不如把「谁说了算」直接告诉前端。
        */
       const policy = freightTemplates.ofShop(ctx.d, s);
+      // 平台开了全场免运费时，生效口径必须显示 0，否则运营在店铺列表看到 ¥3、
+      // 实际下单却是 0，会以为运费模板的开关坏了。
+      const freeAll = !!(policy && policy.freeShipping);
       return {
         kind: 'shop',
         shopId: m.shopId,
@@ -221,9 +224,12 @@ module.exports = {
         minOrderFen: Number(s.minOrderFen || 0),
         // 生效口径：有模板时以模板为准，前端据此禁用并提示
         deliveryFromTemplate: !!policy,
-        effectiveDeliveryFeeFen: policy ? policy.baseFeeFen : Number(s.deliveryFeeFen || 0),
-        effectiveFreeDeliveryFen: policy ? policy.freeThresholdFen : Number(s.freeDeliveryFen || 0),
+        effectiveDeliveryFeeFen: freeAll ? 0
+          : (policy ? policy.baseFeeFen : Number(s.deliveryFeeFen || 0)),
+        effectiveFreeDeliveryFen: freeAll ? 0
+          : (policy ? policy.freeThresholdFen : Number(s.freeDeliveryFen || 0)),
         effectiveMinOrderFen: policy ? policy.minOrderFen : Number(s.minOrderFen || 0),
+        freeShipping: freeAll,
         notice: s.notice || '',
         status: Number(s.status || 1),
         statusText: SHOP_STATUS_TEXT[s.status] || '',
