@@ -181,7 +181,7 @@ function merchantContext(d, userId) {
       farmerId: Number(farmer.farmerId),
       name: farmer.name || '',
       certStatus: certStatus,
-      reason: '认证已通过，店铺正在开通，请联系平台',
+      reason: '入驻资料已提交，店铺尚未开通，请联系平台',
     };
   }
   return {

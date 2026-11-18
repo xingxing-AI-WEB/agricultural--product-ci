@@ -32,9 +32,9 @@ function merchantCopy(state, reason) {
     return { title: '商家认证未通过', desc: reason || '点击补充资料后重新提交' };
   }
   if (state === 'shop_missing') {
-    return { title: '店铺开通中', desc: reason || '认证已通过，请联系平台完成开店' };
+    return { title: '商家资料待确认', desc: reason || '入驻信息尚未完成开店，请联系平台确认' };
   }
-  return { title: '切换商家版', desc: '未入驻，完成助残农户认证后即可使用' };
+  return { title: '商家入驻', desc: '尚未提交入驻申请，完成助残农户认证后即可使用' };
 }
 
 Page({

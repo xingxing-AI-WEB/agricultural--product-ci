@@ -51,7 +51,7 @@ export const MENU_GROUPS: MenuGroup[] = [
       { title: '爱心值台账', path: '/fund/love', permission: PERM.FUND_LOVE_VIEW, icon: 'Star' },
       { title: '爱心值兑换单', path: '/fund/love-exchange', permission: PERM.FUND_LOVE_VIEW, icon: 'Handbag' },
       { title: '爱心捐赠台账', path: '/fund/donation', permission: PERM.FUND_DONATION_VIEW, icon: 'Present' },
-      { title: '公益时长审核', path: '/fund/duration', permission: PERM.FUND_DURATION_VIEW, icon: 'AlarmClock' },
+      { title: '公益时长台账', path: '/fund/duration', permission: PERM.FUND_DURATION_VIEW, icon: 'AlarmClock' },
     ],
   },
   {

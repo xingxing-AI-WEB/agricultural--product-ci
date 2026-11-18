@@ -194,11 +194,11 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '爱心捐赠台账', permission: PERM.FUND_DONATION_VIEW },
       },
       {
-        // 公益时长审核（F 批次：人工审核，通过才扣爱心值）
+        // 公益时长台账（购物自动发放 + 运营发放；仅保留历史兑换单审核）
         path: 'fund/duration',
         name: 'fund-duration',
         component: () => import('@/views/fund/duration.vue'),
-        meta: { title: '公益时长审核', permission: PERM.FUND_DURATION_VIEW },
+        meta: { title: '公益时长台账', permission: PERM.FUND_DURATION_VIEW },
       },
       {
         path: 'content/story-videos',

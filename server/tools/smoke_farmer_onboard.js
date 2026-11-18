@@ -84,6 +84,9 @@ function certBody(name, phone, disabilityType, level) {
     const beforeA = await call('GET', '/api/mp/farmer/cert', null, a.token);
     assert.strictEqual(beforeA.certStatus, -1, 'A 初始未入驻');
     assert.strictEqual(beforeA.name, '', '新用户不能看到演示农户的资料');
+    const merchantBeforeA = await call('GET', '/api/mp/merchant/context', null, a.token);
+    assert.strictEqual(merchantBeforeA.state, 'not_applied', '未提交入驻时商家状态必须是 not_applied');
+    assert.strictEqual(merchantBeforeA.canSwitch, false, '未提交入驻时不能切换商家版');
     ok('用户 A/B 登录成功，初始均为未入驻');
 
     const certA = await call('POST', '/api/mp/farmer/cert/submit',

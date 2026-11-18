@@ -35,6 +35,45 @@ const TABS = [
 /** 爱心值是整数，展示加千分位（不走 money.fen2yuan，那个是「分 → 元」） */
 const fmt = money.groupInt;
 
+/**
+ * summary 字段统一映射。
+ * 爱心页是常驻 tab：从公益时长明细等子页返回时也要刷新，
+ * 否则后台刚发放的时长会停留在旧余额（详情页 2、爱心页仍显示 0）。
+ */
+function loveSummaryPatch(summary) {
+  const sum = summary || {};
+  const loveRate = Number(sum.loveRate) || 10;
+  const giftBalance = Number(sum.giftBalance) || 0;
+  const welfareBalance = Number(sum.welfareBalance) || 0;
+  const fenPerHour = Number(sum.durationFenPerHour) || 1000;
+  return {
+    balanceText: fmt(sum.balance),
+    giftBalance: giftBalance,
+    giftText: fmt(giftBalance),
+    welfareBalance: welfareBalance,
+    welfareText: fmt(welfareBalance),
+    totalInText: fmt(sum.totalIn),
+    totalOutText: fmt(sum.totalOut),
+    monthInText: fmt(sum.monthIn),
+    recordCount: Number(sum.records || 0),
+    loveRate: loveRate,
+    rateText: '1 元 = ' + loveRate + ' 爱心值',
+    exchangeEnabled: !!sum.exchangeEnabled,
+    exchangeMinText: sum.exchangeMinText || '1.00',
+    donateEnabled: !!sum.donateEnabled,
+    donateMinLove: Number(sum.donateMinLove) || 10,
+    dailyStayLove: Number(sum.dailyStayLove) || 0,
+    stayStreak7Love: Number(sum.stayStreak7Love) || 0,
+    durationEnabled: !!sum.durationEnabled,
+    durationVisible: sum.durationVisible !== false,
+    durationBalance: Number(sum.durationBalance) || 0,
+    durationBalanceText: fmt(Number(sum.durationBalance) || 0),
+    durationFenPerHour: fenPerHour,
+    durationYuanText: (fenPerHour / 100).toFixed(0),
+    durationTiers: Array.isArray(sum.durationTiers) ? sum.durationTiers : [],
+  };
+}
+
 /** 来源类型 → 图标（复用现有 icon 体系，无 heart 图标时用 star 兜底） */
 const TYPE_ICON = {
   commission: 'wallet-green',
@@ -113,6 +152,8 @@ Page({
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       this.getTabBar().setData({ selected: 1 });
     }
+    // tab 页实例常驻；每次显示都静默刷新汇总，不重置列表和滚动位置。
+    this.refreshSummary();
     // 2026-11-03 客户反馈：tab 页实例常驻，上次滑到下面后从「我的」切回来直接停在页底。
     // 跳子页（兑换/捐赠/时长/小摊）返回时要保留浏览位置，用 _goingSub 区分两种离开。
     if (this._goingSub) {
@@ -135,6 +176,19 @@ Page({
     this.load(true).then(function () {
       self.setData({ refreshing: false });
     });
+  },
+
+  /** 仅刷新汇总（余额 / 公益时长），不重载流水，也不打断当前浏览位置 */
+  refreshSummary: function () {
+    const self = this;
+    return api.getLoveSummary()
+      .then(function (sum) {
+        self.setData(loveSummaryPatch(sum));
+        return sum;
+      })
+      .catch(function () {
+        return null;
+      });
   },
 
   /** scroll-view 的触底加载（bindscrolltolower） */
@@ -172,39 +226,14 @@ Page({
           });
         });
 
-        const loveRate = Number(sum.loveRate) || 10;
-        self.setData({
+        self.setData(Object.assign({
           loading: false,
           failed: false,
           listLoading: false,
-          balanceText: fmt(sum.balance),
-          giftBalance: Number(sum.giftBalance) || 0,
-          giftText: fmt(Number(sum.giftBalance) || 0),
-          welfareBalance: Number(sum.welfareBalance) || 0,
-          welfareText: fmt(Number(sum.welfareBalance) || 0),
-          totalInText: fmt(sum.totalIn),
-          totalOutText: fmt(sum.totalOut),
-          monthInText: fmt(sum.monthIn),
-          recordCount: Number(sum.records || 0),
-          loveRate: loveRate,
-          rateText: '1 元 = ' + loveRate + ' 爱心值',
-          exchangeEnabled: !!sum.exchangeEnabled,
-          exchangeMinText: sum.exchangeMinText || '1.00',
-          donateEnabled: !!sum.donateEnabled,
-          donateMinLove: Number(sum.donateMinLove) || 10,
-          dailyStayLove: Number(sum.dailyStayLove) || 0,
-          stayStreak7Love: Number(sum.stayStreak7Love) || 0,
-          durationEnabled: !!sum.durationEnabled,
-          durationVisible: sum.durationVisible !== false,
-          durationBalance: Number(sum.durationBalance) || 0,
-          durationBalanceText: fmt(Number(sum.durationBalance) || 0),
-          durationFenPerHour: Number(sum.durationFenPerHour) || 1000,
-          durationYuanText: String(((Number(sum.durationFenPerHour) || 1000) / 100).toFixed(0)),
-          durationTiers: Array.isArray(sum.durationTiers) ? sum.durationTiers : [],
           list: reset ? rows : self.data.list.concat(rows),
           pageNum: pageNum,
           hasMore: !!(res && res.hasMore),
-        });
+        }, loveSummaryPatch(sum)));
         return res;
       })
       .catch(function () {

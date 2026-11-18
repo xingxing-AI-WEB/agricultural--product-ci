@@ -384,7 +384,8 @@ function scheduleTrial(): void {
 }
 
 async function runTrial(): Promise<void> {
-  const yuan = Number(trialAmountYuan)
+  // ref 在 <script setup> 的普通 JS 中不会自动解包；取对象会导致 Number() = NaN。
+  const yuan = Number(trialAmountYuan.value)
   trialError.value = ''
   if (!Number.isFinite(yuan) || yuan <= 0) {
     trial.value = null
