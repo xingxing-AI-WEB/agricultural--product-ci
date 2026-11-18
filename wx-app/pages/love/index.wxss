@@ -1,5 +1,10 @@
 
 
+/* 滚动容器：整页交给 scroll-view，页面本身不滚动，下拉刷新才不会把 fixed 的 tabBar 拖走 */
+.pg-scroll {
+  height: 100vh;
+}
+
 .lv-body {
   padding: 23rpx 27rpx 0;
 }

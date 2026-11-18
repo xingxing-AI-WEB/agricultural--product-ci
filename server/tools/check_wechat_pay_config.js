@@ -92,6 +92,13 @@ if (pay.mode !== 'wechat') {
   warnings.push('XZ_PAY_MODE 当前不是 wechat；即使商户参数完整，下单仍走 mock 支付');
 }
 
+const wxSecret = String(process.env.WX_SECRET || '').trim();
+if (pay.mode === 'wechat' && !wxSecret) {
+  warnings.push('WX_SECRET 未配置：小程序登录会走 demo openid，真实 JSAPI 支付会报「appid和openid不匹配」');
+} else if (wxSecret && wxSecret.length !== 32) {
+  warnings.push('WX_SECRET 长度为 ' + wxSecret.length + '，微信小程序 AppSecret 应为 32 位；请重新复制，避免多一个字符/注释');
+}
+
 if (wx.appid && process.env.WX_APPID && String(wx.appid) !== String(process.env.WX_APPID)) {
   warnings.push('WX_PAY_APPID 与小程序登录 WX_APPID 不一致；直连模式下 openid 必须属于同一 AppID');
 }

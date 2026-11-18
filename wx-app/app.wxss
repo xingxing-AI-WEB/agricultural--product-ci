@@ -36,7 +36,11 @@ page {
   font-size: 28rpx;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
-  /* 禁止页面回弹把 fixed 的 TabBar 一起拖走；普通滚动不受影响 */
+  /*
+   * 只对 WebKit 的回弹（iOS 橡胶带）有效，管不了微信客户端在 Android 上的原生下拉刷新
+   * —— 那个是客户端把整个 WebView 表面往下拖，CSS 拦不住。
+   * 所以 tab 页的下拉刷新已改成 scroll-view 的 refresher，见各 tab 页 onRefresh。
+   */
   overscroll-behavior-y: contain;
 }
 

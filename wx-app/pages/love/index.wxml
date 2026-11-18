@@ -1,4 +1,23 @@
 <view class="page">
+  <!--
+    下拉刷新改由 scroll-view 的 refresher 承担，页面本身不再开 enablePullDownRefresh。
+    原因：页面级下拉在 Android 上是客户端把整个 WebView 表面往下拖（原生手势，CSS 拦不住），
+    自定义 tabBar 是页面里的 DOM 节点，就跟着一起下移；iOS 的 fixed 由 WebKit 单独接管，所以正常。
+    改成「页面不滚动、只有 scroll-view 滚动」后，下拉只动内容层，tabBar 的 fixed 才真钉住。
+    下面这块内容保持原缩进未重排，方便 review diff。
+  -->
+  <scroll-view
+    class="pg-scroll"
+    scroll-y="{{true}}"
+    refresher-enabled="{{true}}"
+    refresher-triggered="{{refreshing}}"
+    refresher-background="#FBF6E8"
+    bindrefresherrefresh="onRefresh"
+    bindscrolltolower="onReachBottom"
+    lower-threshold="120"
+    scroll-top="{{scrollTop}}"
+    scroll-with-animation="{{false}}"
+  >
   <nav-bar mode="title" title="我的爱心" bg="#FBF6E8" />
 
   <view wx:if="{{loading}}" class="lv-body">
@@ -136,4 +155,5 @@
 
   <!-- 本页是 tabBar 页，底部让位给自定义 TabBar（100rpx + 安全区），用 pb-tab 而不是 pb-bar -->
   <view class="pb-tab"></view>
+  </scroll-view>
 </view>

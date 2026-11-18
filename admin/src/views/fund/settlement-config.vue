@@ -353,10 +353,28 @@ async function onRollback(rec: SettleConfigRecord): Promise<void> {
 
 const trialAmountYuan = ref<number | string>(100)
 const trialing = ref(false)
+const trialError = ref('')
 const trial = ref<{ before: TrialSide; after: TrialSide } | null>(null)
+const trialConfigured = computed(() => !!(
+  trial.value &&
+  trial.value.after.supplierFen !== null &&
+  trial.value.after.platformFen !== null &&
+  trial.value.after.promoterFen !== null
+))
 
 function money(fen: number | null): string {
   return fen === null ? '—' : '¥' + fen2yuan(fen)
+}
+
+/** 佣金池内部：本人份额 / 推荐奖励。池为 0 或比例缺失时给出可读占位。 */
+function poolSplit(side: TrialSide): string {
+  if (side.poolFen === null || side.poolFen === undefined) return '—'
+  const selfBp = Number(side.selfShareRateBp)
+  const refBp = Number(side.referrerRateBp)
+  if (!Number.isFinite(selfBp) && !Number.isFinite(refBp)) return '—'
+  const selfFen = Number.isFinite(selfBp) ? Math.round(side.poolFen * selfBp / 10000) : 0
+  const refFen = Math.max(0, side.poolFen - selfFen)
+  return `${money(selfFen)} / ${money(refFen)}`
 }
 
 let trialTimer: ReturnType<typeof setTimeout> | null = null
@@ -367,7 +385,12 @@ function scheduleTrial(): void {
 
 async function runTrial(): Promise<void> {
   const yuan = Number(trialAmountYuan)
-  if (!Number.isFinite(yuan) || yuan <= 0) return
+  trialError.value = ''
+  if (!Number.isFinite(yuan) || yuan <= 0) {
+    trial.value = null
+    trialError.value = '请输入大于 0 的订单金额'
+    return
+  }
   trialing.value = true
   try {
     // 表单草稿直接当 draft 传（空值不传），改前/改后由服务端合并重算
@@ -388,6 +411,9 @@ async function runTrial(): Promise<void> {
       draft,
     })
     trial.value = { before: res.before, after: res.after }
+  } catch (e) {
+    trial.value = null
+    trialError.value = (e as { message?: string })?.message || '试算失败，请检查配置或权限'
   } finally {
     trialing.value = false
   }
@@ -401,9 +427,10 @@ async function load(): Promise<void> {
     listData.value = await settlementConfigApi.list()
     fillForm(currentRecord.value)
     await loadHistory()
-    scheduleTrial()
   } finally {
     loading.value = false
+    // 列表失败也要让试算面板可用；面板会明确显示错误，不静默空白
+    scheduleTrial()
   }
 }
 
@@ -436,6 +463,8 @@ watch([scopeLevel, scopeCategoryKey, scopeSkuId], () => {
 
 onMounted(() => {
   load()
+  // 不等配置列表加载完：默认金额 100 元先把试算面板拉起来，列表失败也能看到错误/空值原因
+  scheduleTrial()
   searchSku()
 })
 </script>
@@ -712,12 +741,22 @@ onMounted(() => {
         <PanelCard title="试算面板" :body-class="'trial-body'">
           <div class="amt">
             <span class="lbl-inline">订单金额</span>
-            <el-input-number v-model="trialAmountYuan" :min="1" :precision="2" :controls="false" style="width: 110px" @input="scheduleTrial" />
+            <el-input-number v-model="trialAmountYuan" :min="0.01" :precision="2" :controls="false" style="width: 110px" @change="scheduleTrial" @input="scheduleTrial" @keyup.enter="runTrial" />
             <span class="unit">元</span>
+            <el-button size="small" :loading="trialing" @click="runTrial">试算</el-button>
             <i v-if="trialing" class="trial-loading">计算中…</i>
           </div>
 
-          <template v-if="trial">
+          <el-alert v-if="trialError" :title="trialError" type="error" :closable="false" show-icon class="trial-error" />
+          <el-alert
+            v-if="trial && !trialConfigured"
+            title="当前层级三科目未配置，试算无法拆分到账金额；请先在左侧填写并保存供货方 / 平台 / 推广员比例"
+            type="warning"
+            :closable="false"
+            show-icon
+            class="trial-error"
+          />
+          <template v-if="trial && trialConfigured">
             <div class="trial-head">
               <span />
               <span>改前</span><span>改后</span>
@@ -742,6 +781,11 @@ onMounted(() => {
               <span class="val">{{ money(trial.before.poolFen) }}</span>
               <span class="val after" :class="{ changed: trial.after.poolFen !== trial.before.poolFen }">{{ money(trial.after.poolFen) }}</span>
             </div>
+            <div class="line line-sub">
+              <span class="name">其中：本人 / 推荐人</span>
+              <span class="val">{{ poolSplit(trial.before) }}</span>
+              <span class="val after">{{ poolSplit(trial.after) }}</span>
+            </div>
             <div class="check" :class="threeState === 'bad' || shareState === 'bad' || poolState === 'bad' ? 'bad' : 'ok'">
               {{ threeState === 'bad' ? `✗ 三科目合计 ${threeSum?.toFixed(2)}% ≠ 100%` :
                  shareState === 'bad' ? '✗ 佣金池内部两项合计需等于 100%' :
@@ -750,7 +794,11 @@ onMounted(() => {
             </div>
             <p class="note">试算仅用于确认影响面；实际记账以成交时点的订单快照固化为准。</p>
           </template>
-          <el-empty v-else description="输入金额后显示试算" :image-size="60" />
+          <el-empty
+            v-else
+            :description="trial ? '当前层级三科目未配置，补齐比例后即可试算到账' : '输入金额后显示试算'"
+            :image-size="60"
+          />
         </PanelCard>
       </div>
     </div>
@@ -905,6 +953,10 @@ onMounted(() => {
   font-style: normal;
 }
 
+.trial-error {
+  margin-bottom: 12px;
+}
+
 .trial-head {
   display: grid;
   grid-template-columns: 1fr 84px 84px;
@@ -943,6 +995,17 @@ onMounted(() => {
     &.after.changed {
       color: var(--amber, #c96a20);
     }
+  }
+}
+
+.line.line-sub {
+  font-size: 11px;
+  color: var(--ink-3);
+
+  .val {
+    width: 100px;
+    font-weight: 500;
+    white-space: nowrap;
   }
 }
 

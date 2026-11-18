@@ -881,6 +881,9 @@ function waitHealthy(timeoutMs) {
     assert.ok(doneRow && (doneRow.actions || []).indexOf('review') > -1,
       '已完成未评价订单的列表应下发「去评价」动作');
 
+    const countBeforeReview = await call('GET', '/api/mp/order/count', undefined, token);
+    assert.ok(countBeforeReview.reviewPending > 0, '已完成角标应统计待评价订单');
+
     const mineBefore = await call('GET', '/api/mp/reviews/mine?pageNum=1&pageSize=10', undefined, token);
     assert.ok(mineBefore.pendingCount > 0, '我的评价应列出待评价订单');
     assert.ok(mineBefore.pending.some(function (x) { return x.orderNo === farOrder.orderNo; }),
@@ -917,7 +920,11 @@ function waitHealthy(timeoutMs) {
     }), '已评价列表应回显评价内容');
     assert.ok(!mineAfter.pending.some(function (x) { return x.orderNo === farOrder.orderNo; }),
       '全部评完后订单应离开待评价');
-    ok('我的评价：已评价 ' + mineAfter.reviewedTotal + ' 条，订单已移出待评价');
+    const countAfterReview = await call('GET', '/api/mp/order/count', undefined, token);
+    assert.strictEqual(countAfterReview.reviewPending, countBeforeReview.reviewPending - 1,
+      '评价完成后已完成角标应减少，不能继续显示旧红点');
+    ok('我的评价：已评价 ' + mineAfter.reviewedTotal + ' 条，订单已移出待评价，角标 ' +
+      countBeforeReview.reviewPending + ' → ' + countAfterReview.reviewPending);
 
     const reviewDup = await api('POST', '/api/mp/order/review', {
       orderNo: farOrder.orderNo,

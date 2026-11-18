@@ -10,13 +10,12 @@
   padding-bottom: calc(14rpx + constant(safe-area-inset-bottom));
   padding-bottom: calc(14rpx + env(safe-area-inset-bottom));
   /*
-   * iOS 微信滚动/回弹时，普通 fixed 元素可能跟着页面基线移动（原生层重排）。
-   * 提升为独立合成层，TabBar 不再参与页面滚动重排。
+   * 这里刻意不加 transform / will-change / backface-visibility。
+   * 它们只会把 TabBar 提升成独立合成层，而 Android 的下拉刷新是客户端把整个 WebView 表面往下拖
+   * （原生手势），提升后的层照样被一起拖走；部分 X5/Chromium 内核上还会因此建出新的包含块，
+   * 让 fixed 表现得像 absolute —— 就是「祖先有 transform 导致 fixed 失效」的同一类问题。
+   * TabBar 能钉住靠的是「tab 页不再使用页面级下拉刷新」，见各 tab 页的 onRefresh。
    */
-  transform: translate3d(0, 0, 0);
-  -webkit-transform: translate3d(0, 0, 0);
-  will-change: transform;
-  backface-visibility: hidden;
 }
 
 .tabbar-paper {

@@ -111,10 +111,14 @@ Page({
     api.submitOrderReview({ orderNo: this.data.orderNo, items: payload })
       .then(function (res) {
         self.setData({ submitting: false });
-        // 让订单详情页返回时重新拉取「已评价」状态
+        // 让订单详情/我的评价/我的页都重新拉取「已评价」状态与角标
         const pages = getCurrentPages();
-        const prev = pages[pages.length - 2];
-        if (prev) prev._needRefresh = true;
+        pages.forEach(function (p) {
+          if (!p) return;
+          p._needRefresh = true;
+          if (typeof p.loadReviewSummary === 'function') p.loadReviewSummary();
+          if (typeof p.loadBadges === 'function') p.loadBadges();
+        });
         wx.showToast({
           title: '评价已发布' + ((res && res.count) ? '（' + res.count + ' 件）' : ''),
           icon: 'success',

@@ -87,6 +87,11 @@ async function load(): Promise<void> {
 async function viewMaterial(type: string): Promise<void> {
   try {
     const res = await farmerApi.material(farmerId.value, type)
+    // 旧版提交的材料只有存档名称、没有原图：直接提示，不要开一个空图弹层（img src="" 会显示破图）
+    if (!res.url) {
+      ElMessage.warning('该材料只有存档名称，没有可查看的原图（旧版提交），无法核验')
+      return
+    }
     material.value = res
     materialVisible.value = true
     ElMessage.info('本次查看已写入材料访问日志（可被农户查询）')

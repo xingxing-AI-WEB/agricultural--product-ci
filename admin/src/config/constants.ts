@@ -120,13 +120,13 @@ export const DISABILITY_LEVELS = ['1级', '2级', '3级', '4级']
 
 /** 农户认证材料类型（与 server/src/rules.js FARMER_MATERIAL_TYPES 同源） */
 export const FARMER_MATERIAL_TYPES = [
-  { key: 'id_card_front', name: '身份证正面' },
-  { key: 'id_card_back', name: '身份证反面' },
-  { key: 'disability_card', name: '残疾人证' },
-  { key: 'food_license', name: '食品加工资质' },
-  { key: 'village_proof', name: '村委会证明' },
-  { key: 'gov_recommend', name: '政府推荐文件' },
-  { key: 'farm_photo', name: '种植养殖 / 制作实拍' },
+  { key: 'id_card_front', name: '身份证正面', required: true },
+  { key: 'id_card_back', name: '身份证反面', required: true },
+  { key: 'disability_card', name: '残疾人证', required: true },
+  { key: 'food_license', name: '食品加工资质', required: false },
+  { key: 'village_proof', name: '村委会证明', required: false },
+  { key: 'gov_recommend', name: '政府推荐文件', required: false },
+  { key: 'farm_photo', name: '种植养殖 / 制作实拍', required: false },
 ]
 
 /** 经营类型已于 2026-11-06 删除；保留空数组兼容仍引用它的旧页面 */

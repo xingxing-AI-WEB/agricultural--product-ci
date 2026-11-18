@@ -164,6 +164,7 @@ function reviewedMapsOfOrders(d, orderNos) {
     const key = String(orderNo || '');
     if (key) wanted[key] = true;
   });
+  if (!Object.keys(wanted).length) return {};
   const maps = {};
   rowsOf(d).forEach(function (r) {
     const orderNo = String(r.orderNo || '');

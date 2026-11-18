@@ -1,4 +1,18 @@
 <view class="page">
+  <!--
+    下拉刷新改由 scroll-view 的 refresher 承担，不再开页面级 enablePullDownRefresh。
+    页面级下拉在 Android 上是客户端拖整个 WebView，自定义 tabBar 会跟着下移；iOS 正常。
+    下面内容保持原缩进未重排，方便 review diff。
+  -->
+  <scroll-view
+    class="pg-scroll"
+    scroll-y="{{true}}"
+    refresher-enabled="{{true}}"
+    refresher-triggered="{{refreshing}}"
+    refresher-background="#F6F2E9"
+    bindrefresherrefresh="onRefresh"
+    lower-threshold="120"
+  >
   <!-- 绿→深绿渐变头部 -->
   <view class="mine-head" style="padding-top:{{statusBarHeight + 12}}px">
     <view class="mine-user" bindtap="onLoginTap">
@@ -190,6 +204,7 @@
   </view>
 
   <view class="pb-tab"></view>
+  </scroll-view>
 
   <!-- 微信资料：头像昵称填写能力（wx.getUserProfile 已废弃） -->
   <view wx:if="{{profileVisible}}" class="dlg-mask" catchtap="closeProfileDlg">

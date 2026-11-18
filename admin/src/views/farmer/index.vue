@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { farmerApi, type FarmerListItem, type FarmerSummary } from '@/api/farmer'
@@ -90,7 +90,14 @@ function openReject(row: FarmerListItem): void {
 const materialsVisible = ref(false)
 const materialsLoading = ref(false)
 const materialsTarget = ref<FarmerListItem | null>(null)
-interface MaterialRow { type: string; typeText: string; url: string; timeText: string; note: string }
+interface MaterialRow {
+  type: string
+  typeText: string
+  url: string
+  timeText: string
+  note: string
+  required: boolean
+}
 const materialsRows = ref<MaterialRow[]>([])
 
 async function openMaterials(row: FarmerListItem): Promise<void> {
@@ -108,15 +115,23 @@ async function openMaterials(row: FarmerListItem): Promise<void> {
      * 逐类请求用 silent 模式：缺图/合规删除是预期状态，由行内占位提示，
      * 不再每个类型弹一次全局错误 toast。
      */
-    const nameOf: Record<string, string> = Object.fromEntries(
-      FARMER_MATERIAL_TYPES.map((t) => [t.key, t.name]),
-    )
     const rawTypes = row.materialTypes
-    const types: Array<{ key: string; name: string }> = Array.isArray(rawTypes)
-      ? rawTypes.map((key) => ({ key, name: nameOf[key] || key }))
-      : FARMER_MATERIAL_TYPES
+    const existingTypes = new Set(Array.isArray(rawTypes) ? rawTypes : [])
     const results = await Promise.all(
-      types.map(async (t) => {
+      FARMER_MATERIAL_TYPES.map(async (t) => {
+        // 新接口只下发现有文件；缺的类型仍要进入完整清单，否则“缺几类”永远算不出来。
+        if (Array.isArray(rawTypes) && !existingTypes.has(t.key)) {
+          return {
+            type: t.key,
+            typeText: t.name,
+            url: '',
+            timeText: '',
+            required: t.required,
+            note: t.required
+              ? '必填材料未上传或已按合规要求删除'
+              : '选填材料未上传或已按合规要求删除',
+          } as MaterialRow
+        }
         try {
           const r = await farmerApi.material(row.id, t.key, true)
           return {
@@ -124,6 +139,7 @@ async function openMaterials(row: FarmerListItem): Promise<void> {
             typeText: t.name,
             url: r.url || '',
             timeText: '',
+            required: t.required,
             note: (r as { legacy?: boolean; note?: string }).legacy
               ? '该材料提交于旧版（仅存档名称），无图片'
               : '',
@@ -134,6 +150,7 @@ async function openMaterials(row: FarmerListItem): Promise<void> {
             typeText: t.name,
             url: '',
             timeText: '',
+            required: t.required,
             note: '未上传或已按合规要求删除',
           } as MaterialRow
         }
@@ -143,6 +160,41 @@ async function openMaterials(row: FarmerListItem): Promise<void> {
   } finally {
     materialsLoading.value = false
   }
+}
+
+/* 材料查看结果的汇总：缺几类、能不能核验。缺证不是异常报错，是审核员必须知道的事实 */
+const materialsStat = computed(() => {
+  const missingRequired = materialsRows.value.filter((m) => m.required && !m.url).length
+  const missingOptional = materialsRows.value.filter((m) => !m.required && !m.url).length
+  return {
+    total: materialsRows.value.length,
+    missing: missingRequired + missingOptional,
+    missingRequired,
+    missingOptional,
+    blocking: missingRequired > 0,
+  }
+})
+
+const requiredMaterialKeys = FARMER_MATERIAL_TYPES
+  .filter((t) => t.required)
+  .map((t) => t.key)
+
+function hasMissingRequired(row: FarmerListItem): boolean {
+  if (!Array.isArray(row.materialTypes)) return false
+  return requiredMaterialKeys.some((key) => !row.materialTypes?.includes(key))
+}
+
+/**
+ * 材料缺失时的唯一出路：驳回并请农户重新提交。
+ * 以前这里只有一条「未上传或已按合规要求删除」，运营看完还是不知道下一步该做什么。
+ */
+function rejectForMissing(): void {
+  const row = materialsTarget.value
+  if (!row) return
+  materialsVisible.value = false
+  rejectTarget.value = row
+  rejectReason.value = '认证材料缺失或已按合规要求删除，无法核验身份，请重新提交清晰完整的证件照片'
+  rejectVisible.value = true
 }
 
 async function submitReject(): Promise<void> {
@@ -233,6 +285,11 @@ onMounted(load)
         <el-table-column label="状态" min-width="110">
           <template #default="{ row }">
             <StatusBadge :tone="certMeta(row.certStatus).tone" :text="certMeta(row.certStatus).text" />
+            <!-- 待审核但必填材料不全：点进去才发现就晚了，这里先提示 -->
+            <span
+              v-if="row.certStatus === 0 && hasMissingRequired(row)"
+              class="mat-warn"
+            >材料缺失</span>
           </template>
         </el-table-column>
         <el-table-column label="操作" min-width="200" fixed="right">
@@ -281,18 +338,69 @@ onMounted(load)
     <!-- 认证材料查看（P0-6 配套，2026-11-05）：逐类拉取原图，敏感操作每次都落访问留痕 -->
     <el-dialog v-model="materialsVisible" :title="`认证材料 · ${materialsTarget?.name || ''}`" width="560px">
       <div v-loading="materialsLoading" class="mat-list">
+        <!--
+          缺材料不弹全局错误（每类弹一次会叠成 5 条一模一样的气泡，截图里就是这个问题）。
+          改成这里一条汇总：缺几类、为什么缺、下一步怎么办。
+        -->
+        <el-alert
+          v-if="!materialsLoading && materialsStat.blocking"
+          class="mat-alert"
+          type="warning"
+          :closable="false"
+          show-icon
+          :title="`${materialsStat.missingRequired} 类必填材料无法查看`"
+          description="未上传，或已在审核完成后按合规要求删除（证件原图保留不超过 24 小时）。缺证时无法核验身份，请驳回并请农户重新提交。"
+        />
+        <el-alert
+          v-else-if="!materialsLoading && materialsStat.missingOptional"
+          class="mat-alert"
+          type="info"
+          :closable="false"
+          show-icon
+          :title="`${materialsStat.missingOptional} 类选填材料未上传`"
+          description="选填材料不作为身份核验的阻塞项。"
+        />
         <div v-for="m in materialsRows" :key="m.type" class="mat-row">
           <div class="mat-head">
             <span class="mat-name">{{ m.typeText }}</span>
-            <span class="mat-time">{{ m.timeText }}</span>
+            <span v-if="!m.url" class="mat-tag">无法查看</span>
+            <span v-else class="mat-time">{{ m.timeText }}</span>
           </div>
-          <img v-if="m.url" :src="m.url" class="mat-img" :alt="m.typeText" />
-          <div v-else class="mat-legacy">{{ m.note || '无图片' }}</div>
+          <el-image
+            v-if="m.url"
+            class="mat-img"
+            :src="m.url"
+            :alt="m.typeText"
+            :preview-src-list="[m.url]"
+            :initial-index="0"
+            preview-teleported
+            fit="contain"
+            hide-on-click-modal
+          >
+            <template #error>
+              <div class="mat-miss">
+                <el-icon><WarningFilled /></el-icon>
+                <span>原图已不可访问（文件可能已按合规要求清理）</span>
+              </div>
+            </template>
+          </el-image>
+          <div v-else class="mat-miss">
+            <el-icon><WarningFilled /></el-icon>
+            <span>{{ m.note || '未上传或已按合规要求删除' }}</span>
+          </div>
         </div>
-        <el-empty v-if="!materialsLoading && !materialsRows.length" description="没有可查看的材料" />
       </div>
-      <div class="mat-note">查看行为将记入材料访问留痕（合规审计）</div>
+      <div class="mat-note">查看行为将记入材料访问留痕（合规审计）· 点图片可放大核对证件号</div>
       <template #footer>
+        <el-button
+          v-if="materialsStat.blocking && materialsTarget"
+          v-perm="PERM.FARMER_AUDIT"
+          type="danger"
+          plain
+          @click="rejectForMissing"
+        >
+          驳回并请其重新提交
+        </el-button>
         <el-button @click="materialsVisible = false">关闭</el-button>
       </template>
     </el-dialog>
@@ -362,6 +470,14 @@ onMounted(load)
   font-weight: 500;
 }
 
+/* 待审核但无材料：一行小字提醒，避免点开弹层才发现没法核验 */
+.mat-warn {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #e6a23c;
+}
+
 .pager-wrap {
   display: flex;
   align-items: center;
@@ -415,12 +531,49 @@ onMounted(load)
   letter-spacing: 0.5px;
   user-select: all;
 }
-.mat-list { min-height: 160px; }
+/* 材料弹层：body 自己滚，避免 7 类长图把弹层撑出视口（关闭按钮跑到底下就点不到了） */
+.mat-list { min-height: 160px; max-height: 58vh; overflow-y: auto; padding-right: 4px; }
+.mat-alert { margin-bottom: 12px; }
 .mat-row { margin-bottom: 16px; }
-.mat-head { display: flex; justify-content: space-between; margin-bottom: 8px; }
+.mat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .mat-name { font-weight: 600; }
 .mat-time { color: #909399; font-size: 12px; }
-.mat-img { max-width: 100%; max-height: 320px; border-radius: 6px; border: 1px solid #ebeef5; display: block; }
-.mat-legacy { padding: 24px; background: #f5f7fa; border-radius: 6px; color: #909399; font-size: 13px; }
+.mat-tag {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #fdf6ec;
+  color: #b88230;
+  font-size: 12px;
+}
+/* 证件图 / 资质图统一限高 + 可点开放大：审核要看证件号，缩略图看不清 */
+.mat-img {
+  display: block;
+  width: 100%;
+  height: 220px;
+  border-radius: 6px;
+  border: 1px solid #ebeef5;
+  background: #fafafa;
+  cursor: zoom-in;
+}
+.mat-miss {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 96px;
+  padding: 20px;
+  background: #f7f8fa;
+  border: 1px dashed #dcdfe6;
+  border-radius: 6px;
+  color: #909399;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+}
+.mat-miss .el-icon { font-size: 20px; color: #e6a23c; }
+/* 图片加载失败时，占位块已经在外层限高框里，去掉重复的边框与底色 */
+.mat-img .mat-miss { min-height: 0; padding: 0; border: 0; background: transparent; }
 .mat-note { margin-top: 8px; color: #909399; font-size: 12px; }
 </style>

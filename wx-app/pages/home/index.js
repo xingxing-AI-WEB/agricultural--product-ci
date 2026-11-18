@@ -196,10 +196,16 @@ Page({
     track.flushOnUnload();
   },
 
-  onPullDownRefresh: function () {
-    this.loadFeed().then(function () {
-      wx.stopPullDownRefresh();
-    });
+  /*
+   * 首页下拉刷新：本页是 100vh 全屏故事，没有可滚动的内容层。
+   * 页面级 enablePullDownRefresh 在 Android 上是客户端拖整个 WebView 表面（原生手势），
+   * fixed 的自定义 tabBar 会跟着一起下移（iOS 由 WebKit 单独接管，所以正常），CSS 拦不住。
+   * 所以关掉原生下拉，改成「已经在第一条还继续往下拉」触发刷新 ——
+   * 这个手势原本没有对应动作（onPrev 在 index 0 直接 return），不会和翻页抢手势。
+   */
+  onRefresh: function () {
+    if (this.data.loading) return;
+    this.loadFeed();
   },
 
   /* ---------------- 数据 ---------------- */
@@ -790,12 +796,20 @@ Page({
    * 阈值 50px + 主轴判断，避免点按钮时的轻微抖动被当成翻页。
    */
   onTouchStart: function (e) {
+    if (this.data.carersSheet) {
+      this._touch = null
+      return
+    }
     const t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
     if (!t) return;
     this._touch = { x: t.clientX, y: t.clientY, time: Date.now() };
   },
 
   onTouchEnd: function (e) {
+    if (this.data.carersSheet) {
+      this._touch = null
+      return
+    }
     const start = this._touch;
     this._touch = null;
     if (!start || !this.data.total) return;
@@ -810,7 +824,9 @@ Page({
     // 竖滑优先：故事是全屏竖向内容，纵向手势更容易误触
     if (ady >= 50 && ady > adx) {
       if (dy < 0) this.onNext();
-      else this.onPrev();
+      // 第一条再往下拉没有上一条可翻，这个动作改作下拉刷新（见 onRefresh）
+      else if (Number(this.data.index) > 0) this.onPrev();
+      else this.onRefresh();
       return;
     }
     if (adx >= 50 && adx > ady) {

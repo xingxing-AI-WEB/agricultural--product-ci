@@ -385,8 +385,24 @@ module.exports = {
         });
         latest[key] = rows.length ? String(rows[0].orderNo || '') : '';
       });
+      // 已完成角标只统计「已完成但还有商品没评价」的订单：
+      // 评价完成后应自动消失，而不是继续显示历史已完成单数。
+      const doneOrders = list.filter(function (o) { return Number(o.status) === 3; });
+      const reviewedMaps = goodsReviews.reviewedMapsOfOrders(ctx.d, doneOrders.map(function (o) {
+        return o.orderNo;
+      }));
+      const reviewPending = doneOrders.filter(function (o) {
+        const reviewed = reviewedMaps[String(o.orderNo)] || {};
+        const items = (o.items || []).map(function (it) {
+          return Object.assign({}, it, {
+            reviewed: !!reviewed[String(Number(it.goodsId) || 0) + ':' + String(Number(it.skuId) || 0)],
+          });
+        });
+        return rules.reviewableOrder(o, items);
+      }).length;
       return {
         pay: c(0), ship: c(1), receive: c(2), done: c(3),
+        reviewPending: reviewPending,
         refund: c(5), total: list.length, latest: latest,
       };
     },

@@ -97,6 +97,10 @@ Page({
     pageNum: 1,
     hasMore: false,
     listLoading: false,
+    /** scroll-view 的 refresher 状态：onRefresh 开始时置 true，拉完置 false */
+    refreshing: false,
+    /** scroll-view 的滚动位置：只在「回到顶部」时改动，用户手动滚动不回写 */
+    scrollTop: 0,
   },
 
   onLoad: function () {
@@ -115,20 +119,25 @@ Page({
       this._goingSub = false;
       return;
     }
-    wx.pageScrollTo({ scrollTop: 0, duration: 0 });
+    // 页面已交给 scroll-view 滚动，wx.pageScrollTo 对 scroll-view 无效，
+    // 改成改 scroll-top。scroll-top 只有值变化才生效，所以 0 / 0.01 来回切（都等于在顶部）。
+    this.setData({ scrollTop: this.data.scrollTop === 0 ? 0.01 : 0 });
   },
 
   onUnload: function () {
     track.flushOnUnload();
   },
 
-  onPullDownRefresh: function () {
+  /** scroll-view 的下拉刷新（bindrefresherrefresh）。页面级 onPullDownRefresh 已关闭 */
+  onRefresh: function () {
     const self = this;
+    this.setData({ refreshing: true });
     this.load(true).then(function () {
-      wx.stopPullDownRefresh();
+      self.setData({ refreshing: false });
     });
   },
 
+  /** scroll-view 的触底加载（bindscrolltolower） */
   onReachBottom: function () {
     if (!this.data.hasMore || this.data.listLoading) return;
     this.load(false);

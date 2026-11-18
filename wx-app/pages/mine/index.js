@@ -39,6 +39,8 @@ function merchantCopy(state, reason) {
 
 Page({
   data: {
+    /** scroll-view 的 refresher 状态：onRefresh 开始时置 true，拉完置 false */
+    refreshing: false,
     statusBarHeight: 20,
     navBarHeight: 44,
     profile: null,
@@ -136,8 +138,10 @@ Page({
     track.flushOnUnload();
   },
 
-  onPullDownRefresh: function () {
+  /** scroll-view 的下拉刷新（bindrefresherrefresh）。页面级 onPullDownRefresh 已关闭 */
+  onRefresh: function () {
     const self = this;
+    this.setData({ refreshing: true });
     Promise.all([
       this.loadProfile(),
       this.loadBadges(),
@@ -147,7 +151,7 @@ Page({
       this.loadMerchant(),
       this.loadReviewSummary(),
     ]).then(function () {
-      wx.stopPullDownRefresh();
+      self.setData({ refreshing: false });
     });
   },
 
@@ -398,7 +402,8 @@ Page({
          */
         const shown = Object.assign({}, b);
         shown.ship = orderBadges.unseen('ship', b.ship, b.latest && b.latest.ship);
-        shown.done = orderBadges.unseen('done', b.done, b.latest && b.latest.done);
+        // 「已完成」角标 = 已完成但还没评价的订单；评价后由服务端 reviewPending 归零。
+        shown.done = Number(b.reviewPending || 0);
         self.setData({ badges: shown });
       })
       .catch(function () {});

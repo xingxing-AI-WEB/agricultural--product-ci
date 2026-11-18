@@ -1094,8 +1094,23 @@ const routes = {
       });
       latest[key] = rows.length ? String(rows[0].orderNo || '') : '';
     });
+    const doneOrders = d.orders.filter(function (o) { return Number(o.status) === 3; });
+    const reviewPending = doneOrders.filter(function (o) {
+      const reviewed = {};
+      (d.reviews || []).forEach(function (r) {
+        if (String(r.orderNo || '') !== String(o.orderNo || '')) return;
+        reviewed[Number(r.goodsId) + ':' + Number(r.skuId)] = true;
+      });
+      const items = (o.items || []).map(function (it) {
+        return Object.assign({}, it, {
+          reviewed: !!reviewed[Number(it.goodsId) + ':' + Number(it.skuId)],
+        });
+      });
+      return reviewableOrder(o, items);
+    }).length;
     return ok({
       pay: c(0), ship: c(1), receive: c(2), done: c(3),
+      reviewPending: reviewPending,
       refund: c(5), total: d.orders.length, latest: latest,
     });
   },

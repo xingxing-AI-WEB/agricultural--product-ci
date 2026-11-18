@@ -187,6 +187,8 @@ const VALID = {
   assert.strictEqual(detail.data.status, 3, '确认收货后应为已完成');
   ok('确认收货 → 已完成');
 
+  const countBeforeReview = await call('GET', '/api/mp/order/count');
+  assert.ok(countBeforeReview.data.reviewPending >= 1, '已完成角标应统计待评价订单');
   const minePending = await call('GET', '/api/mp/reviews/mine', { pageNum: 1, pageSize: 10 });
   assert.strictEqual(minePending.code, 0, '我的评价接口应成功');
   assert.ok(minePending.data.pending.some(function (x) { return x.orderNo === orderNo; }),
@@ -204,7 +206,10 @@ const VALID = {
     '已评价列表应回显刚提交的评价');
   assert.ok(!mineAfter.data.pending.some(function (x) { return x.orderNo === orderNo; }),
     '评价后订单应离开待评价');
-  ok('我的评价：待评价 → 已评价闭环');
+  const countAfterReview = await call('GET', '/api/mp/order/count');
+  assert.strictEqual(countAfterReview.data.reviewPending, countBeforeReview.data.reviewPending - 1,
+    '评价完成后已完成角标应减少');
+  ok('我的评价：待评价 → 已评价闭环，角标同步减少');
 
   r = await call('POST', '/api/mp/order/refund', { orderNo: orderNo, reason: '拍错了 / 不想要了' });
   assert.strictEqual(r.code, 0, '申请售后应成功：' + r.message);

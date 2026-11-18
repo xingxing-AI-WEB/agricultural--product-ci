@@ -48,3 +48,7 @@ skills-lock.json
 # Python 运行产物（预览渲染脚本）
 __pycache__/
 *.pyc
+
+# secrets / certs
+server/certs/
+支付需要文件/
