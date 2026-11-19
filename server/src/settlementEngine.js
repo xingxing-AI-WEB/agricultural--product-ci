@@ -463,18 +463,21 @@ function runDue(d, now) {
     const order = orderOf(d, snap.orderNo);
     if (!order) return;
 
-    /*
-     * 异常校验必须先于佣金计提。归属错误或金额不平的快照如果在计佣之后才挂起，
-     * 会出现“现金分账被拦住、佣金却已生成并可能在冻结期满后转成爱心值”的漏洞。
-     */
-    const hold = anomalyOf(d, snap, order);
-    if (hold) {
-      if (snap.holdReason !== hold) {
-        snap.holdReason = hold;
-        snap.updateTime = ts;
+    if (Number(order.status) === BIZ.enums.orderStatus.DONE) {
+      /*
+       * 异常校验必须先于佣金计提。归属错误或金额不平的快照如果在计佣之后才挂起，
+       * 会出现“现金分账被拦住、佣金却已生成并可能在冻结期满后转成爱心值”的漏洞。
+       * 未完成订单不参与异常检查，避免在正常运输等待期写入“缺少收货时间”的假挂起。
+       */
+      const hold = anomalyOf(d, snap, order);
+      if (hold) {
+        if (snap.holdReason !== hold) {
+          snap.holdReason = hold;
+          snap.updateTime = ts;
+        }
+        out.held += 1;
+        return;
       }
-      out.held += 1;
-      return;
     }
 
     // ② 补记佣金（幂等：已记账的订单 createPoolSplit 内部会跳过）

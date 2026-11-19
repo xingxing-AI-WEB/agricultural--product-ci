@@ -245,6 +245,23 @@ function ledgerBalanced(d) {
     assert.strictEqual(engine.runDue(d3, Date.now()).settled, 0, '售后中不应分账');
     ok('售后中订单：不分账（等售后结论）');
 
+    const d3b = makeDb();
+    const waitingOrder = mkOrder('XZEN03B', {
+      status: E.orderStatus.TO_RECEIVE,
+      inviterUserId: 22,
+    });
+    waitingOrder.receiveTime = 0;
+    waitingOrder.finishTime = 0;
+    d3b.orders.push(waitingOrder);
+    d3b.distributors = [{ userId: 22, status: 1, isLocked: false }];
+    d3b.settlementSnapshots.push(mkSnap('XZEN03B'));
+    const r3b = engine.runDue(d3b, Date.now());
+    assert.strictEqual(r3b.settled, 0);
+    assert.strictEqual(r3b.held, 0, '未完成订单不应被当成资金异常挂起');
+    assert.strictEqual(d3b.commissionRecords.length, 0, '未完成订单不得计佣');
+    assert.strictEqual(d3b.settlementSnapshots[0].holdReason || '', '', '不得写入缺少收货时间假挂起');
+    ok('未收货订单：不计佣、不挂起、不写异常原因');
+
     console.log('③ 挂起补算');
     const d4 = makeDb();
     d4.orders.push(mkOrder('XZEN04'));
