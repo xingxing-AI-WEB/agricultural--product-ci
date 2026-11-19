@@ -320,8 +320,11 @@ const L1 = {
       userId: D_ID, inviterUserId: 0, items: [{ goodsId: 9 }],
     }), false, '购买他人商品不得识别为自购');
     assert.strictEqual(settlementSnapshot.ownershipMismatchOf(selfDb, {
-      userId: D_ID, selfBuy: true, lines: [{ goodsId: 9 }],
+      userId: D_ID, selfBuy: true, subsidyFen: 10, lines: [{ goodsId: 9, deductFen: 10 }],
     }), true, '历史错误自购快照必须能被识别');
+    assert.strictEqual(settlementSnapshot.ownershipMismatchOf(selfDb, {
+      userId: D_ID, selfBuy: true, subsidyFen: 0, lines: [{ goodsId: 9, deductFen: 0 }],
+    }), false, '未发生抵扣的旧标记不应冒充资金风险');
     ok('自购判定：必须同时满足推广员、无推荐人、整单商品归本人');
 
     console.log('⑤b 未完成 / 售后中不计佣、不折爱心值');

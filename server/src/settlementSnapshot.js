@@ -72,6 +72,9 @@ function isSelfBuy(d, input) {
 function ownershipMismatchOf(d, rec) {
   if (!rec || !rec.selfBuy) return false;
   const lines = rec.lines || [];
+  const hasSelfDeduction = Number(rec.subsidyFen || 0) > 0 ||
+    lines.some(function (line) { return Number(line.deductFen || 0) > 0; });
+  if (!hasSelfDeduction) return false;
   if (!lines.length) return false;
   return lines.some(function (line) {
     const goods = goodsOf(d, line.goodsId);
