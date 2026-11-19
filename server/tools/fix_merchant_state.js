@@ -58,7 +58,10 @@ function loadOf(d, farmerId) {
   const id = num(farmerId);
   return {
     goods: (d.goods || []).filter(function (g) { return num(g.farmerId) === id; }).length,
-    orders: (d.orders || []).filter(function (o) { return num(o.farmerId) === id; }).length,
+    orders: (d.orders || []).filter(function (o) {
+      return num(o.farmerId) === id ||
+        (o.items || []).some(function (item) { return num(item.farmerId) === id; });
+    }).length,
     income: (d.farmerIncome || []).filter(function (r) { return num(r.farmerId) === id; }).length,
   };
 }
@@ -184,13 +187,24 @@ function resetOne(d, r) {
   return 'reset（农户档案已删除）';
 }
 
+/**
+ * 预览必须真正只读：JSON 驱动的 runInScope 总是整文件提交，
+ * 即使没有业务变更也会把迁移补齐后的快照写回。未加 --apply 时只取只读快照。
+ */
+function runDataScope(fn) {
+  if (APPLY) return store.runInScope(fn);
+  return store.readScope().then(function (sc) {
+    return fn(sc.data);
+  });
+}
+
 function main() {
   return store.init().then(function () {
     console.log('[fix] 驱动：' + config.driver + ' · ' + JSON.stringify(store.describe()));
     console.log('[fix] 模式：' + (APPLY ? 'APPLY（真实写入）' : 'DRY-RUN（只体检，不写）') +
       (MODE_RESET ? ' + reset' : '') + (MODE_REPAIR ? ' + repair' : ''));
     console.log('');
-    return store.runInScope(function (d) {
+    return runDataScope(function (d) {
       const rows = diagnose(d);
       printReport(rows);
       if (!MODE_RESET && !MODE_REPAIR) {
@@ -217,17 +231,24 @@ function main() {
       let changed = 0;
       // 只有历史单例绑定、没有 farmers 行时，上面的列表是空的，但单例同样要清
       if (MODE_RESET && ONLY_USER && d.farmerSelf && num(d.farmerSelf.userId) === ONLY_USER) {
-        clearSelfSingleton(d);
+        if (APPLY) clearSelfSingleton(d);
         changed += 1;
-        console.log('  · userId=' + ONLY_USER + ' farmerSelf → reset（历史单例已清空）');
+        console.log('  · userId=' + ONLY_USER + ' farmerSelf → ' +
+          (APPLY ? 'reset（历史单例已清空）' : 'would reset（历史单例将清空）'));
       }
       targets.forEach(function (r) {
         let note;
         if (MODE_REPAIR) {
-          const shop = farmerProfile.createShopForFarmer(d, r.row);
-          note = 'repaired（补建门店 shopId=' + (shop ? shop.shopId : 0) + '）';
+          if (APPLY) {
+            const shop = farmerProfile.createShopForFarmer(d, r.row);
+            note = 'repaired（补建门店 shopId=' + (shop ? shop.shopId : 0) + '）';
+          } else {
+            note = 'would repair（将补建门店）';
+          }
         } else {
-          note = resetOne(d, r);
+          note = APPLY ? resetOne(d, r) : (
+            resettable(r) ? 'would reset（将清除空壳绑定）' : 'skipped（有商品/订单/收益，保留数据请改跑 --repair）'
+          );
         }
         if (note.indexOf('skipped') !== 0) changed += 1;
         console.log('  · userId=' + r.uid + ' farmerId=' + r.farmerId + ' ' + r.name + ' → ' + note);
