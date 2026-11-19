@@ -1,7 +1,7 @@
 /**
  * C 端分账展示参数（免登录）
  *
- * 只下发展示必需字段：推广员佣金比例、自购抵扣口径、爱心值汇率、兑换开关。
+ * 只下发展示必需字段：推广员佣金比例、爱心值汇率、兑换开关。
  * 内部资金口径（供货方/平台科目、佣金池内部分配比、技术服务费、税金、无推荐人归属、
  * T+N）一律不下发——那部分只对运营端超管可见（见 routes/admin/settlementConfig.js）。
  *
@@ -20,7 +20,7 @@ function pct(bp) {
 
 module.exports = {
   'GET /api/mp/settlement/params': {
-    // 故意不设 auth：游客浏览商品时也能展示分享可得；自购优惠不在公开页宣传。
+    // 故意不设 auth：游客浏览商品时也能展示分享可得；抵扣资格由登录后的订单试算返回。
     handle: function (ctx) {
       const eff = settlementConfig.effective(ctx.d, {
         categoryKey: ctx.q.categoryKey,
@@ -36,7 +36,7 @@ module.exports = {
         promoterRateBp: configured && c.promoterRateBp !== null && c.promoterRateBp !== undefined
           ? c.promoterRateBp : null,
         promoterRateText: configured ? pct(c.promoterRateBp) : null,
-        // 自购仅适用于“商品归买家本人”的内部场景，不能面向普通浏览用户宣传。
+        // 历史兼容字段。自购折扣已停用，爱心值抵扣资格由登录后的订单试算返回。
         selfPurchaseRateBp: null,
         selfPurchaseText: null,
         // 爱心值汇率：1 元 = loveRate 爱心值

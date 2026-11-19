@@ -25,11 +25,8 @@ Page({
     totalText: '0.00',
     freightText: '0.00',
     payText: '0.00',
-    /** 自购抵扣（推广员复购时佣金池抵货款，只抵货款不抵快递费） */
-    deductFen: 0,
-    deductText: '0.00',
-    selfBuy: false,
     loveDeductEligible: false,
+    loveDeductReason: '',
     loveDeductAvailableLove: 0,
     loveDeductMaxLove: 0,
     loveDeductMaxFen: 0,
@@ -212,7 +209,7 @@ Page({
           // 跨店分组的小计/重量也依赖实时价，价格一变就要重建分组
           if (needRefresh || self.data.multiShop) self.resolveFulfill();
           else self.calcAmount();
-          self.loadSelfBuyQuote();
+          self.loadOrderQuote();
         });
       })
       .catch(function () {
@@ -226,7 +223,7 @@ Page({
       self.resolveFulfill();
       self.calcAmount();
       // 抵扣与商品行强相关（逐行按各行比例算），商品一变就得重新问服务端
-      self.loadSelfBuyQuote();
+      self.loadOrderQuote();
     });
   },
 
@@ -481,17 +478,15 @@ Page({
       feeNote = '暂时没有可选的配送方式';
     }
 
-    // 自购抵扣与爱心值抵扣都只抵货款，两者由服务端保证互斥。
-    const deduct = Math.min(Number(this.data.deductFen || 0), total);
-    const loveDeduct = Math.min(Number(this.data.loveDeductFen || 0), Math.max(0, total - deduct));
-    const pay = Math.max(0, total - deduct - loveDeduct) + freight;
+    // 爱心值抵扣只抵货款，不抵运费。
+    const loveDeduct = Math.min(Number(this.data.loveDeductFen || 0), total);
+    const pay = Math.max(0, total - loveDeduct) + freight;
     this.setData({
       totalFen: total,
       freightFen: freight,
       freightTotalFen: freight,
       payFen: pay,
       totalText: money.fen2yuan(total),
-      deductText: money.fen2yuan(deduct),
       loveDeductText: money.fen2yuan(loveDeduct),
       freightText: freight === 0 ? '包邮' : money.fen2yuan(freight),
       freightTotalText: money.fen2yuan(freight),
@@ -504,13 +499,10 @@ Page({
   },
 
   /**
-   * 拉自购抵扣（服务端唯一口径）
-   *
-   * 抵扣是「逐行 × 该行命中的佣金池比例」，L2/L3 单品覆盖会让各行比例不同，
-   * 前端无法用单一比例复现 —— 所以一律问服务端，不在本地估。
-   * 失败时按 0 处理（宁可不显示优惠，也不能报一个付不出去的价）。
+   * 拉订单试算（服务端唯一口径）。
+   * 仅爱心推广员或商家购买他人商品时，服务端会返回可用的爱心值抵扣额度。
    */
-  loadSelfBuyQuote: function () {
+  loadOrderQuote: function () {
     const self = this;
     const groups = this.data.multiShop ? (this.data.shopGroups || []) : [];
     const toPayload = function (arr) {
@@ -526,35 +518,32 @@ Page({
       return Promise.all(groups.map(function (g) {
         return api.quoteOrder({ items: toPayload(g.items) }).catch(function () { return null; });
       })).then(function (list) {
-        let deduct = 0;
-        let selfBuy = false;
         let loveAvailable = 0;
         let loveMaxLove = 0;
         let loveMaxFen = 0;
         let loveRate = 10;
+        let reason = '';
         list.forEach(function (res) {
           if (!res) return;
-          selfBuy = selfBuy || !!res.selfBuy;
-          deduct += Number(res.deductFen || 0);
           const love = res.loveDeduct || {};
           loveAvailable = Math.max(loveAvailable, Number(love.availableLove || 0));
           loveRate = Number(love.loveRate || loveRate) || 10;
-          if (!res.selfBuy && love.eligible) {
+          reason = love.reason || reason;
+          if (love.eligible) {
             loveMaxLove += Number(love.maxLove || 0);
             loveMaxFen += Number(love.maxFen || 0);
           }
         });
         loveMaxLove = Math.min(loveMaxLove, loveAvailable);
         loveMaxFen = Math.round(loveMaxLove * 100 / loveRate);
-        const useLove = !!self.data.useLoveDeduct && !selfBuy && loveMaxLove > 0;
+        const useLove = !!self.data.useLoveDeduct && loveMaxLove > 0;
         self.setData({
-          selfBuy: selfBuy,
-          deductFen: deduct,
-          loveDeductEligible: !selfBuy && loveMaxLove > 0,
+          loveDeductEligible: loveMaxLove > 0,
           loveDeductAvailableLove: loveAvailable,
           loveDeductMaxLove: loveMaxLove,
           loveDeductMaxFen: loveMaxFen,
           loveDeductMaxText: money.fen2yuan(loveMaxFen),
+          loveDeductReason: reason,
           useLoveDeduct: useLove,
           loveDeductFen: useLove ? loveMaxFen : 0,
         }, function () {
@@ -570,13 +559,12 @@ Page({
         const data = res || {};
         self.setData(
           {
-            selfBuy: !!data.selfBuy,
-            deductFen: Number(data.deductFen || 0),
             loveDeductEligible: !!data.loveDeduct && data.loveDeduct.eligible,
             loveDeductAvailableLove: Number((data.loveDeduct || {}).availableLove || 0),
             loveDeductMaxLove: Number((data.loveDeduct || {}).maxLove || 0),
             loveDeductMaxFen: Number((data.loveDeduct || {}).maxFen || 0),
             loveDeductMaxText: money.fen2yuan(Number((data.loveDeduct || {}).maxFen || 0)),
+            loveDeductReason: String((data.loveDeduct || {}).reason || ''),
             useLoveDeduct: !!self.data.useLoveDeduct && !!data.loveDeduct.eligible,
             loveDeductFen: self.data.useLoveDeduct && data.loveDeduct.eligible
               ? Number(data.loveDeduct.maxFen || 0) : 0,
@@ -588,20 +576,17 @@ Page({
         return res;
       })
       .catch(function () {
-        if (self.data.deductFen !== 0) {
-          self.setData({
-            selfBuy: false,
-            deductFen: 0,
-            loveDeductEligible: false,
-            loveDeductMaxLove: 0,
-            loveDeductMaxFen: 0,
-            loveDeductMaxText: '0.00',
-            useLoveDeduct: false,
-            loveDeductFen: 0,
-          }, function () {
-            self.calcAmount();
-          });
-        }
+        self.setData({
+          loveDeductEligible: false,
+          loveDeductMaxLove: 0,
+          loveDeductMaxFen: 0,
+          loveDeductMaxText: '0.00',
+          loveDeductReason: '',
+          useLoveDeduct: false,
+          loveDeductFen: 0,
+        }, function () {
+          self.calcAmount();
+        });
         return null;
       });
   },
@@ -613,7 +598,10 @@ Page({
   onLoveDeductChange: function (e) {
     const checked = !!(e && e.detail && e.detail.value);
     if (checked && !this.data.loveDeductEligible) {
-      wx.showToast({ title: '当前没有可用于抵扣的可兑爱心值', icon: 'none' });
+      wx.showToast({
+        title: this.data.loveDeductReason || '当前没有可用于抵扣的可兑爱心值',
+        icon: 'none',
+      });
       return;
     }
     this.setData({

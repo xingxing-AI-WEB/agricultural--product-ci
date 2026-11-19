@@ -271,7 +271,7 @@ const L1 = {
     expectBiz(await api('POST', '/api/admin/settlement-config/save',
       Object.assign({}, L1, { commissionPoolRateBp: 3000 }), superToken),
       '池 30% > 推广员科目 20%', 40069);
-    ok('佣金池 30% > 推广员科目 20% 被拒（40069）：自购抵扣会扣穿推广员科目');
+    ok('佣金池 30% > 推广员科目 20% 被拒（40069）：池不能大于其所属科目');
 
     // 边界「池 = 推广员科目」是合法配置，由 ① 的 L1 基线（20% / 20%）已覆盖，
     // 这里不再重复保存 —— 多存一版会把下面 ④ 的版本号断言带偏

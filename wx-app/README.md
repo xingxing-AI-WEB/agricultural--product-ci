@@ -74,7 +74,7 @@ wx-app/
 │  ├─ shops.js                       门店 / 门店商品 / 履约口径
 │  ├─ settlement.js                  结算配置层（三科目 / 佣金池 / 汇率，未配置时降级）
 │  ├─ love.js                        爱心值账户与流水（幂等键 / 解冻记账 / 余额衔接）
-│  ├─ distribute.js                  一级分销（邀请码 / 佣金池拆分 / 自购抵扣）
+│  ├─ distribute.js                  一级分销（邀请码 / 佣金池拆分）
 │  └─ index.js                       Mock 路由表 + Storage 持久化 + 订单超时/自动发货/售后审核/解冻 sweep
 ├─ store/                            极简发布订阅 Store：user.js（用户与角标；cart.js 已随购物车下线删除）
 ├─ utils/

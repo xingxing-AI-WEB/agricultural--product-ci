@@ -706,7 +706,7 @@ export const LOVE_TX_TYPE: Record<string, string> = {
   referral: '推荐奖励',
   first_order: '首单奖励',
   daily_stay: '每日暖心',
-  self_deduct: '自购抵扣',
+  self_deduct: '历史自购抵扣',
   buy_bonus: '买货赠送（已下线）',
   exchange: '兑换消耗',
   exchange_refund: '兑换退回',

@@ -37,10 +37,6 @@
         <text wx:else class="pr-v pending">金额确认后更新，善款直达农户</text>
       </view>
 
-      <view wx:if="{{showDeduct}}" class="pr-line">
-        <text class="pr-k">自购抵扣</text>
-        <text class="pr-v">−¥{{deductText}}</text>
-      </view>
       <view wx:if="{{showLoveDeduct}}" class="pr-line">
         <text class="pr-k">爱心值抵扣</text>
         <text class="pr-v">−¥{{loveDeductText}}</text>

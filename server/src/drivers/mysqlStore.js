@@ -452,7 +452,7 @@ const SPECS = [
         // 抵扣额不落库时，DB 里 pay_amount 与 total+运费 对不上，对账必然断裂。
         // 恒等式（R6）：pay_amount = total_amount + delivery_fee - discount_fen - deduct_fen
         //   discount_fen 平台优惠（券/活动，本期恒 0）
-        //   deduct_fen   自购抵扣（佣金池抵扣，只抵货款不抵运费）
+        //   deduct_fen   历史自购抵扣兼容字段（新订单恒为 0）
         version: Number(o.version || 0),
         status_before_refund: o.statusBeforeRefund === undefined ? -1 : Number(o.statusBeforeRefund),
         discount_fen: Number(o.discountFen || 0),

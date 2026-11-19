@@ -133,11 +133,7 @@ function validate(input) {
   /*
    * 佣金池必须装得进推广员科目（池 ≤ 推广员科目）。
    *
-   * 自购抵扣额的定义就是「佣金池全额」，而它只能从推广员科目自身出 ——
-   * 超过推广员科目就没有承担方了：要么倒扣供货方（客户明确反对），
-   * 要么变成推广员科目负数（账目倒挂）。两种都是对不上账的配置，保存时直接拦掉。
-   * 跨层组合（L1 池 + L2 三科目）在保存单层时看不出来，由运行时口径兜底：
-   * settlementSnapshot 取 min(池额, 推广员科目额) 作为抵扣上限。
+   * 佣金池本身就是推广员科目的子集，不能超过总科目；跨层组合也要在运行时兜底。
    */
   if (pool !== null && filled.length === 3 && pool > rates.promoterRateBp) {
     throw bizError(40069, '佣金池比例不得超过爱心推广员科目比例，当前佣金池 ' +
@@ -635,7 +631,7 @@ function breakdown(amountFen, config) {
   let poolFen = poolBp === null || poolBp === undefined ? null : Math.round(amount * poolBp / RATE_FULL);
   /*
    * 佣金池是推广员科目的子集：极端配置（池比 = 推广员比）下，
-   * 尾差重分配可能让推广员科目少 1 分，池不能大于科目，否则自购抵扣会扣穿。
+   * 尾差重分配可能让推广员科目少 1 分，池不能大于科目。
    * 正常配置（池 20% / 推广员 26%）不会触发。
    */
   if (poolFen !== null && promoterFen !== null && poolFen > promoterFen) {

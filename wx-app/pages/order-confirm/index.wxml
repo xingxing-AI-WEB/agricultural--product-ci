@@ -174,14 +174,6 @@
       </view>
       <switch checked="{{useLoveDeduct}}" color="#2F5C46" bindchange="onLoveDeductChange" />
     </view>
-    <!-- 自购抵扣：推广员复购时佣金池直接抵货款（只抵货款，不抵快递费） -->
-    <view wx:if="{{deductFen > 0}}" class="oc-row">
-      <text class="oc-row-lb">
-        自购抵扣
-        <text class="oc-row-hint">自己买也能抵</text>
-      </text>
-      <text class="oc-row-val c-green">-¥{{deductText}}</text>
-    </view>
     <view wx:if="{{loveDeductFen > 0}}" class="oc-row">
       <text class="oc-row-lb">爱心值抵扣</text>
       <text class="oc-row-val c-green">-¥{{loveDeductText}}</text>
@@ -189,9 +181,6 @@
     <view class="oc-total">
       <text class="oc-total-lb">{{multiShop ? '合计实付' : '实付金额'}}</text>
       <text class="price oc-total-num"><text class="cur">¥</text>{{payText}}</text>
-    </view>
-    <view wx:if="{{deductFen > 0}}" class="oc-deduct-note">
-      自购抵扣来自本单回馈额度：已直接抵扣货款，抵扣部分不再折算爱心值
     </view>
     <view wx:if="{{loveDeductFen > 0}}" class="oc-deduct-note">
       爱心值抵扣只抵货款、不抵运费；订单取消或退款后会退回可兑爱心值

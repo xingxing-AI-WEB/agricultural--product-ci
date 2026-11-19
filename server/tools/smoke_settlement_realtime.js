@@ -322,8 +322,8 @@ async function snapshotOf(orderNo) {
     assert.strictEqual(line5.supplierFen, expectL3.supplierFen, '该 SKU 新订单供货方应按 L3 50%');
     assert.strictEqual(line5.platformFen, expectL3.platformFen, '该 SKU 新订单平台应按 L3 10%');
     assert.strictEqual(line5.poolFen, expectL3.poolFen, '佣金池应按 L3 30%');
-    // 推广员科目落「扣过自购抵扣后的净额」：本单买家已是推广员，自购按池全额 384 抵扣
-    assert.strictEqual(line5.promoterFen, expectL3.promoterFen - 384, '推广员净额 = L3 毛额 − 自购抵扣 384');
+    assert.strictEqual(line5.promoterFen, expectL3.promoterFen, '推广员科目应按 L3 40% 全额保留');
+    assert.strictEqual(line5.deductFen, 0, '新订单不得再产生佣金池自购抵扣');
     assert.ok(s5.snap.chain.some(function (c) { return c.level === 3; }), '快照命中链应含 L3');
     ok('L3 单品覆盖实时生效：该 SKU 40%，全局仍 26%，新订单按 L3 拆分');
 

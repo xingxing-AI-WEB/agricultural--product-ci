@@ -411,11 +411,8 @@ module.exports = {
   /**
    * 下单前金额试算（货款侧）
    *
-   * 为什么要有这个接口：自购抵扣（T4）是「逐行 × 该行命中的佣金池比例」，
-   * L2/L3 单品覆盖会让每行比例不同 —— 前端无法用单一比例复现，
-   * 旧实现里确认页直接 `pay = 货款 + 运费`，推广员复购时会比实际付款多报一笔钱。
-   * 这里只算货款与抵扣，运费仍由 /api/mp/fulfill/options 给（同源 fulfill 模块），
-   * 两者相加即确认页显示的实付。
+   * 这里只算货款、爱心值抵扣和运费可用口径。自购折扣已停用；
+   * 爱心推广员或商家购买他人商品时，才按可兑爱心值计算抵扣。
    *
    * 只读：不写任何实体，可随履约方式切换反复调用。
    */
@@ -450,26 +447,23 @@ module.exports = {
       });
       const useLoveDeduct = enabledFlag(ctx.q.useLoveDeduct);
       const lovePlan = orderDeduction.quote(
-        ctx.d, ctx.user.userId, items, plan, useLoveDeduct, ctx.q.loveDeductLove
+        ctx.d, ctx.user.userId, items, useLoveDeduct, ctx.q.loveDeductLove
       );
-      if (useLoveDeduct && lovePlan.selfExclusive) {
-        throw bizError(40002, '自购抵扣与爱心值抵扣不能同时使用');
-      }
       if (useLoveDeduct && !lovePlan.eligible) {
-        throw bizError(40072, '当前没有可用于抵扣的可兑爱心值');
+        throw bizError(40072, lovePlan.reason || '当前没有可用于抵扣的可兑爱心值');
       }
-      const afterDeduct = Math.max(0, totalAmount - plan.deductFen - lovePlan.appliedFen);
+      const afterDeduct = Math.max(0, totalAmount - lovePlan.appliedFen);
 
       return {
         // 货款合计（不含运费）
         totalAmount: totalAmount,
-        // 自购抵扣：只抵货款不抵运费；非自购或佣金池未配置时为 0
-        selfBuy: plan.selfBuy,
-        deductFen: plan.deductFen,
+        // 兼容旧客户端：自购折扣已停用，新订单恒为 false / 0
+        selfBuy: false,
+        deductFen: 0,
         deductLines: plan.deductLines,
         loveDeductFen: lovePlan.appliedFen,
         loveDeductLove: lovePlan.appliedLove,
-        totalDeductFen: plan.deductFen + lovePlan.appliedFen,
+        totalDeductFen: lovePlan.appliedFen,
         loveDeduct: lovePlan,
         // 抵扣后货款，前端 + 运费 = 实付
         payAmountAfterDeduct: afterDeduct,
@@ -619,10 +613,8 @@ module.exports = {
       const freightAmount = fulfillCtx.deliveryFee;
 
       /*
-       * 自购抵扣（2026-11-19 修正）：仅当买家是有效推广员、本单无推荐人，
-       * 且整单商品全部归买家本人时才成立；购买他人商品一律全价。
-       * 抵扣只抵货款不抵运费；佣金池未配置期间不打折。
-       * 逐行算完再定点数，与快照落库口径完全一致（快照里也是逐行扣）。
+       * 自购折扣已停用。爱心推广员或商家购买他人商品时，可使用可兑爱心值抵扣；
+       * 商家购买自己的商品会先被 merchantOwnership 拦截。
        */
       const settlePlan = settlementSnapshot.quote(ctx.d, {
         items: items,
@@ -631,17 +623,14 @@ module.exports = {
       });
       const useLoveDeduct = enabledFlag(q.useLoveDeduct);
       const lovePlan = orderDeduction.quote(
-        ctx.d, ctx.user.userId, items, settlePlan, useLoveDeduct, q.loveDeductLove
+        ctx.d, ctx.user.userId, items, useLoveDeduct, q.loveDeductLove
       );
-      if (useLoveDeduct && lovePlan.selfExclusive) {
-        throw bizError(40002, '自购抵扣与爱心值抵扣不能同时使用');
-      }
       if (useLoveDeduct && !lovePlan.eligible) {
-        throw bizError(40072, '当前没有可用于抵扣的可兑爱心值');
+        throw bizError(40072, lovePlan.reason || '当前没有可用于抵扣的可兑爱心值');
       }
       const payAmount = Math.max(
         0,
-        totalAmount - settlePlan.deductFen - lovePlan.appliedFen
+        totalAmount - lovePlan.appliedFen
       ) + freightAmount;
       const orderNo = util.genOrderNo();
       const discountDetail = {
@@ -672,18 +661,18 @@ module.exports = {
         payAmount: payAmount,
         /*
          * 金额构成固化（跨端一致性 2026-11-03）：
-         * 恒等式 payAmount = totalAmount + freightAmount - discountFen - deductFen
-         * 三项全部落库，运营端/商家端/小程序三端读数才对得上，对账 SQL（R6）才闭环。
+         * 恒等式 payAmount = totalAmount + freightAmount - discountFen - loveDeductFen
+         * 各项全部落库，运营端/商家端/小程序三端读数才对得上，对账 SQL（R6）才闭环。
          *   discountFen 平台优惠（券/活动，本期恒 0，字段预留）
-         *   deductFen   自购抵扣（佣金池抵扣，只抵货款不抵运费）
+         *   deductFen   历史兼容字段，新订单恒为 0
          */
         discountFen: 0,
-        deductFen: settlePlan.deductFen,
+        deductFen: 0,
         loveDeductFen: lovePlan.appliedFen,
         loveDeductLove: lovePlan.appliedLove,
         loveDeductRate: lovePlan.loveRate,
         discountDetail: discountDetail,
-        selfBuy: settlePlan.selfBuy,
+        selfBuy: false,
         remark: q.remark || '',
         receiverName: addr ? addr.name : '',
         receiverPhone: addr ? addr.phone : '',
@@ -706,7 +695,7 @@ module.exports = {
       ctx.d.orders.unshift(order);
       // 状态流水：订单创建（from = -1），后续每次迁移由 orderState.transition 补写
       orderState.logCreated(ctx, order, ctx.user.userId);
-      // 结算快照：把成交那一刻的分账口径（命中链 + 三科目金额 + T+N + 自购抵扣）整体定格
+      // 结算快照：把成交那一刻的分账口径（命中链 + 三科目金额 + T+N + 爱心值抵扣）整体定格
       settlePlan.loveDeductFen = lovePlan.appliedFen;
       settlePlan.loveDeductLines = lovePlan.lines;
       settlementSnapshot.record(ctx.d, order, settlePlan);

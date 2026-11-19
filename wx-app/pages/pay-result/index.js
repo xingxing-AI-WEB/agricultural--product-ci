@@ -37,10 +37,8 @@ Page({
     farmerRegion: '',
     payText: '',
     freightText: '',
-    deductText: '',
     loveDeductText: '',
     showFreight: false,
-    showDeduct: false,
     showLoveDeduct: false,
     configured: true,
     farmerIncomeText: '',
@@ -73,7 +71,6 @@ Page({
       .then(function (res) {
         const f = (res && res.farmer) || {};
         const freightFen = Number(res.freightFen || 0);
-        const deductFen = Number(res.deductFen || 0);
         const loveDeductFen = Number(res.loveDeductFen || 0);
         self.setData({
           loading: false,
@@ -84,8 +81,6 @@ Page({
           payText: money.fen2yuan(res.payAmountFen || 0),
           freightText: money.fen2yuan(freightFen),
           showFreight: freightFen > 0,
-          deductText: money.fen2yuan(deductFen),
-          showDeduct: deductFen > 0,
           loveDeductText: money.fen2yuan(loveDeductFen),
           showLoveDeduct: loveDeductFen > 0,
           configured: !!res.configured,

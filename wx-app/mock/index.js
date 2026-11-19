@@ -61,6 +61,47 @@ function charityYuanText(fen) {
 
 let db = null;
 
+function loveDeductRole(d, userId, items) {
+  const uid = Number(userId || 0);
+  const promoter = (d.distributors || []).some(function (row) {
+    return Number(row.userId) === uid &&
+      Number(row.status) === 1 &&
+      row.isLocked !== false;
+  });
+  const merchant = (d.shops || []).some(function (row) {
+    return Number(row.ownerUserId) === uid;
+  }) || (d.farmers || []).some(function (row) {
+    return Number(row.userId) === uid;
+  }) || !!(
+    d.user &&
+    Number(d.user.userId) === uid &&
+    (Number(d.user.shopId || 0) || Number(d.user.farmerId || 0))
+  );
+  let ownGoods = false;
+  (items || []).forEach(function (item) {
+    const goods = (d.goods || []).filter(function (row) {
+      return Number(row.goodsId) === Number(item.goodsId);
+    })[0];
+    if (!goods) return;
+    if (promoter || merchant) {
+      const ownShop = (d.shops || []).some(function (shop) {
+        return Number(shop.ownerUserId) === uid &&
+          Number(shop.shopId) === Number(goods.shopId);
+      });
+      const ownFarmer = (d.farmers || []).some(function (farmer) {
+        return Number(farmer.userId) === uid &&
+          Number(farmer.farmerId) === Number(goods.farmerId);
+      });
+      if (ownShop || ownFarmer) ownGoods = true;
+    }
+  });
+  return {
+    eligible: (promoter || merchant) && !ownGoods,
+    ownGoods: ownGoods,
+    roleType: promoter && merchant ? 'both' : (promoter ? 'promoter' : (merchant ? 'merchant' : '')),
+  };
+}
+
 /**
  * 关爱演示用户：昵称虚构、无头像（前端用首字圆形兜底）。
  * 与 server/tools/seed_care_demo.js 保持同一套人设，演示环境切 mock / 切后端看到的是同一批人。
@@ -1133,34 +1174,42 @@ const routes = {
       items.push({ goodsId: g.goodsId, skuId: sku.skuId, price: sku.price, qty: qty });
     }
     const totalAmount = items.reduce(function (s, i) { return s + i.price * i.qty; }, 0);
-    const plan = DIST.selfBuyQuote(d, {
-      items: items,
-      userId: (d.user && d.user.userId) || 1,
-      inviterUserId: (d.user && d.user.inviterUserId) || 0,
-    });
     const uid = (d.user && d.user.userId) || 1;
+    const role = loveDeductRole(d, uid, items);
     const loveSummary = LOVE.summaryOf(d, uid);
     const loveRate = Number(SET.loveRate() || 10);
     const loveCapBp = SET.loveDeductMaxBp();
     const loveCapFen = Math.floor(totalAmount * loveCapBp / 10000);
     const availableFen = Math.floor(Number(loveSummary.exchangeableBalance || 0) * 100 / loveRate);
-    const maxFen = plan.selfBuy ? 0 : Math.max(0, Math.min(loveCapFen, availableFen));
+    const maxFen = role.eligible ? Math.max(0, Math.min(loveCapFen, availableFen)) : 0;
     const maxLove = Math.floor(maxFen * loveRate / 100);
-    const useLove = !plan.selfBuy && (q.useLoveDeduct === true || Number(q.useLoveDeduct) === 1 ||
-      String(q.useLoveDeduct || '').toLowerCase() === 'true');
+    const wantsLove = q.useLoveDeduct === true || Number(q.useLoveDeduct) === 1 ||
+      String(q.useLoveDeduct || '').toLowerCase() === 'true';
+    if (wantsLove && !role.eligible) {
+      return fail(40072, role.ownGoods
+        ? '不能购买自己的商品'
+        : '仅爱心推广员或商家购买他人商品时可使用爱心值抵扣');
+    }
+    if (wantsLove && maxLove <= 0) return fail(40072, '当前没有可用于抵扣的可兑爱心值');
+    const useLove = wantsLove;
     const appliedLove = useLove ? maxLove : 0;
     const appliedFen = Math.floor(appliedLove * 100 / loveRate);
+    const reason = role.eligible
+      ? (maxLove > 0 ? '' : '当前没有可用于抵扣的可兑爱心值')
+      : (role.ownGoods ? '不能购买自己的商品' : '仅爱心推广员或商家购买他人商品时可使用爱心值抵扣');
     return ok({
       totalAmount: totalAmount,
-      selfBuy: plan.selfBuy,
-      deductFen: plan.deductFen,
-      deductLines: plan.deductLines,
+      selfBuy: false,
+      deductFen: 0,
+      deductLines: items.map(function () { return 0; }),
       loveDeductFen: appliedFen,
       loveDeductLove: appliedLove,
-      totalDeductFen: plan.deductFen + appliedFen,
+      totalDeductFen: appliedFen,
       loveDeduct: {
-        eligible: !plan.selfBuy && maxLove > 0,
-        selfExclusive: !!(plan.selfBuy || plan.deductFen > 0),
+        eligible: role.eligible && maxLove > 0,
+        roleEligible: role.eligible,
+        roleType: role.roleType,
+        reason: reason,
         availableLove: Number(loveSummary.exchangeableBalance || 0),
         loveRate: loveRate,
         capBp: loveCapBp,
@@ -1170,7 +1219,7 @@ const routes = {
         appliedFen: appliedFen,
         lines: appliedFen ? [appliedFen] : [],
       },
-      payAmountAfterDeduct: Math.max(0, totalAmount - plan.deductFen - appliedFen),
+      payAmountAfterDeduct: Math.max(0, totalAmount - appliedFen),
       items: items,
     });
   },
@@ -1219,24 +1268,23 @@ const routes = {
     if (fctx && fctx.code) return fctx;
     const freightAmount = fctx.deliveryFee;
 
-    // 自购抵扣：买家已是推广员且本单无上级 → 实付 = 原价 − 佣金池全额（只抵货款）
-    const selfPlan = DIST.selfBuyQuote(d, {
-      items: items,
-      userId: (d.user && d.user.userId) || 1,
-      inviterUserId: (d.user && d.user.inviterUserId) || 0,
-    });
-    const deductFen = selfPlan.deductFen;
     const uid = (d.user && d.user.userId) || 1;
+    const role = loveDeductRole(d, uid, items);
     const loveSummary = LOVE.summaryOf(d, uid);
     const loveRate = Number(SET.loveRate() || 10);
     const loveCapBp = SET.loveDeductMaxBp();
     const loveCapFen = Math.floor(totalAmount * loveCapBp / 10000);
     const availableFen = Math.floor(Number(loveSummary.exchangeableBalance || 0) * 100 / loveRate);
-    const maxLoveFen = selfPlan.selfBuy ? 0 : Math.max(0, Math.min(loveCapFen, availableFen));
+    const maxLoveFen = role.eligible ? Math.max(0, Math.min(loveCapFen, availableFen)) : 0;
     const maxLove = Math.floor(maxLoveFen * loveRate / 100);
     const useLoveDeduct = q.useLoveDeduct === true || Number(q.useLoveDeduct) === 1 ||
       String(q.useLoveDeduct || '').toLowerCase() === 'true';
-    if (useLoveDeduct && selfPlan.selfBuy) return fail(40002, '自购抵扣与爱心值抵扣不能同时使用');
+    if (useLoveDeduct && !role.eligible) {
+      return fail(40072, role.ownGoods
+        ? '不能购买自己的商品'
+        : '仅爱心推广员或商家购买他人商品时可使用爱心值抵扣');
+    }
+    if (useLoveDeduct && maxLove <= 0) return fail(40072, '当前没有可用于抵扣的可兑爱心值');
     const loveDeductLove = useLoveDeduct ? maxLove : 0;
     const loveDeductFen = Math.floor(loveDeductLove * 100 / loveRate);
 
@@ -1256,13 +1304,12 @@ const routes = {
       cancelTime: null,
       totalAmount: totalAmount,
       freightAmount: freightAmount,
-      // 自购抵扣额（0 = 非自购或佣金池未配置）
-      deductFen: deductFen,
+      deductFen: 0,
       loveDeductFen: loveDeductFen,
       loveDeductLove: loveDeductLove,
       loveDeductRate: loveRate,
-      selfBuy: selfPlan.selfBuy,
-      payAmount: Math.max(0, totalAmount - deductFen - loveDeductFen) + freightAmount,
+      selfBuy: false,
+      payAmount: Math.max(0, totalAmount - loveDeductFen) + freightAmount,
       remark: q.remark || '',
       receiverName: addr ? addr.name : '',
       receiverPhone: addr ? addr.phone : '',
@@ -1297,11 +1344,10 @@ const routes = {
       orderNo: orderNo,
       payAmount: order.payAmount,
       freightAmount: freightAmount,
-      // 自购抵扣：前端支付结果面板可展示「已抵 ¥X」
-      deductFen: deductFen,
+      deductFen: 0,
       loveDeductFen: loveDeductFen,
       loveDeductLove: loveDeductLove,
-      selfBuy: selfPlan.selfBuy,
+      selfBuy: false,
       fulfillType: fulfillType,
       shopId: order.shopId,
     });

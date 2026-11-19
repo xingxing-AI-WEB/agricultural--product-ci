@@ -20,13 +20,14 @@ process.env.XZ_JWT_SECRET = 'love-deduct-smoke-secret';
 process.env.WX_APPID = '';
 process.env.WX_SECRET = '';
 process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
-process.env.XZ_TEST_BYPASS_OWN_SHOP_GUARD = 'true';
+delete process.env.XZ_TEST_BYPASS_OWN_SHOP_GUARD;
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 
 const store = require('../src/store');
 const loveValue = require('../src/loveValue');
 const settlementConfig = require('../src/settlementConfig');
+const merchantOwnership = require('../src/merchantOwnership');
 
 let passed = 0;
 function ok(message) {
@@ -77,7 +78,7 @@ async function waitHealthy() {
       }
       await store.reset();
     }
-    const userId = await store.runInScope(function (d) {
+    await store.runInScope(function (d) {
       settlementConfig.save(d, { adminId: 1, name: 'SMOKE' }, {
         level: 1,
         scopeId: '0',
@@ -98,41 +99,82 @@ async function waitHealthy() {
         donateEnabled: 1,
         allowProcessedFood: 0,
       });
-      const user = d.users[0];
+    });
+
+    server = require('../src/app');
+    await waitHealthy();
+    const login = await call('POST', '/api/mp/auth/login', { code: 'multi:love-deduction-smoke' });
+    const token = login.token;
+    const userId = Number(login.userInfo.userId);
+    await store.runInScope(function (d) {
+      d.distributors = (d.distributors || []).filter(function (row) {
+        return Number(row.userId) !== userId;
+      });
       loveValue.credit(d, {
-        userId: user.userId,
+        userId: userId,
         type: loveValue.TX_TYPE.COMMISSION,
         amount: 200,
         bucket: 'cash',
         refNo: 'SMOKE-LOVE-DEDUCT',
         remark: '购物抵扣测试余额',
       });
-      return user.userId;
     });
-
-    server = require('../src/app');
-    await waitHealthy();
-    const login = await call('POST', '/api/mp/auth/login', { code: 'love-deduction-smoke' });
-    const token = login.token;
-    const detail = await call('GET', '/api/mp/goods/detail?goodsId=1');
+    const goodsId = await store.runInScope(function (d) {
+      const goods = (d.goods || []).filter(function (row) {
+        return Number(row.status) === 1 && !merchantOwnership.ownsGoods(d, userId, row);
+      })[0];
+      return goods ? goods.goodsId : 0;
+    });
+    assert.ok(goodsId, '测试买家应有可购买的其他经营主体商品');
+    const detail = await call('GET', '/api/mp/goods/detail?goodsId=' + goodsId);
     const sku = detail.skus[0];
     const item = [{ goodsId: detail.goodsId, skuId: sku.skuId, qty: 1 }];
+
+    const ordinaryQuote = await api('POST', '/api/mp/order/quote', {
+      items: item,
+      useLoveDeduct: true,
+    }, token);
+    assert.strictEqual(ordinaryQuote.code, 40072,
+      '普通用户不得使用爱心值抵扣（user=' + userId + '，实际=' +
+      JSON.stringify(ordinaryQuote.data || ordinaryQuote.message) + '）');
+    assert.ok(ordinaryQuote.message.indexOf('爱心推广员或商家') > -1,
+      '拒绝原因应明确角色限制');
+    ok('普通用户即使有可兑爱心值，也不能使用爱心值抵扣');
+
+    await store.runInScope(function (d) {
+      d.distributors.push({
+        userId: userId,
+        inviteCode: 'LOVE-D1',
+        inviterUserId: 0,
+        bindTime: 0,
+        status: 1,
+        isLocked: true,
+      });
+    });
 
     const quote = await call('POST', '/api/mp/order/quote', {
       items: item,
       useLoveDeduct: true,
     }, token);
     assert.strictEqual(quote.selfBuy, false);
+    assert.strictEqual(quote.loveDeduct.roleType, 'promoter');
     assert.ok(quote.loveDeductFen > 0, '可兑余额应可抵扣');
     assert.ok(quote.loveDeductFen <= Math.floor(quote.totalAmount * 0.1),
       '抵扣不得超过货款 10%');
     assert.strictEqual(quote.payAmountAfterDeduct, quote.totalAmount - quote.loveDeductFen);
     ok('报价使用可兑爱心值，封顶货款 10%，不涉及运费');
 
+    const address = await call('POST', '/api/mp/address/save', {
+      name: '抵扣测试买家',
+      phone: '13800008888',
+      region: '湖南省 长沙市 岳麓区',
+      detail: '测试路 88 号',
+      isDefault: 1,
+    }, token);
     const order = await call('POST', '/api/mp/order/create', {
       items: item,
       fulfillType: 2,
-      addressId: 1,
+      addressId: address.addressId,
       shopId: detail.shopId,
       useLoveDeduct: true,
       idempotentKey: 'love-deduct-order',
@@ -170,25 +212,37 @@ async function waitHealthy() {
     assert.strictEqual(restoredAgain, 200, '重复取消不能重复退回');
     ok('退款退回抵扣爱心值，重复取消幂等');
 
-    await store.runInScope(function (d) {
-      if (!d.distributors.some(function (row) { return Number(row.userId) === Number(userId); })) {
-        d.distributors.push({
-          userId: userId,
-          inviteCode: 'LOVE01',
-          inviterUserId: 0,
-          bindTime: 0,
-          status: 1,
-          isLocked: true,
-        });
-      }
+    const merchantLogin = await call('POST', '/api/mp/auth/login', {
+      code: 'multi:love-deduction-merchant',
     });
-    const conflict = await api('POST', '/api/mp/order/quote', {
+    const merchantToken = merchantLogin.token;
+    const merchantId = Number(merchantLogin.userInfo.userId);
+    await store.runInScope(function (d) {
+      const shopId = (d.shops || []).reduce(function (max, row) {
+        return Math.max(max, Number(row.shopId || 0));
+      }, 0) + 1;
+      d.shops.push({
+        shopId: shopId,
+        ownerUserId: merchantId,
+        farmerId: shopId,
+        name: '抵扣测试商家',
+      });
+      loveValue.credit(d, {
+        userId: merchantId,
+        type: loveValue.TX_TYPE.COMMISSION,
+        amount: 200,
+        bucket: 'cash',
+        refNo: 'SMOKE-LOVE-DEDUCT-MERCHANT',
+        remark: '商家购物抵扣测试余额',
+      });
+    });
+    const merchantQuote = await call('POST', '/api/mp/order/quote', {
       items: item,
       useLoveDeduct: true,
-    }, token);
-    assert.notStrictEqual(conflict.code, 0);
-    assert.ok(conflict.message.indexOf('不能同时使用') > -1);
-    ok('自购抵扣与爱心值抵扣互斥');
+    }, merchantToken);
+    assert.strictEqual(merchantQuote.loveDeduct.roleType, 'merchant');
+    assert.ok(merchantQuote.loveDeductFen > 0, '商家购买他人商品应可使用爱心值抵扣');
+    ok('商家购买其他经营主体的商品可使用爱心值抵扣');
 
     console.log('========================================================');
     console.log('全部通过 ✅  共 ' + passed + ' 项断言');

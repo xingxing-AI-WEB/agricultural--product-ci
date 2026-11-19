@@ -78,8 +78,6 @@ Page({
     earnSelfCount: 0,
     earnReferralText: '0',
     earnReferralCount: 0,
-    earnDeductText: '0',
-    earnDeductCount: 0,
 
     // 去分享（精选位已由选品货架接管，/me 的 shareGoods 不再往页面上摆）
     shareGoods: [],
@@ -244,8 +242,6 @@ Page({
           earnSelfCount: earn.selfCount || 0,
           earnReferralText: money.groupInt(earn.referralLove),
           earnReferralCount: earn.referralCount || 0,
-          earnDeductText: money.groupInt(earn.selfDeductLove),
-          earnDeductCount: earn.selfDeductCount || 0,
 
           // 精选位已被选品货架接管；shareGoods 仍在响应里但不再上屏
           shareGoods: mappedShareGoods,

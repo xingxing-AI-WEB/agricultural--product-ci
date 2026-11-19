@@ -7,7 +7,7 @@
  *      → 已认证 → 收益账单（分页 / 筛选 / 汇总）→ 材料访问记录 → 合规断言
  *   ③ 全国快递履约（批次 4：自提已删除）与故事流：故事流每条都要有故事 + 主图 + 在售商品，
  *      「看看她的店」按 farmerId 过滤不串店
- *   ④ 一级分销（只记账）⑤ 爱心值账户 ⑥ 推广承诺与自购抵扣
+ *   ④ 一级分销（只记账）⑤ 爱心值账户 ⑥ 推广承诺与爱心值抵扣
  *
  * 原型 v2 起不再有购物车：下单只走单品直购，购物车相关断言随页面一起删除。
  *
@@ -1051,7 +1051,7 @@ const VALID = {
   ok('关爱他一下：每日防刷 / 静默关注 / 不发证书 / 农户端 careReceived 可见');
 
   console.log('========================================================');
-  console.log('⑥ v0.5 D5/D6 推广承诺与自购抵扣');
+  console.log('⑥ v0.5 D5/D6 推广承诺与爱心值抵扣');
 
   // 6.1 详情页推广承诺：有货 → enabled + 配置比例
   const d0 = mock._db();
@@ -1101,8 +1101,16 @@ const VALID = {
   assert.strictEqual(detOne.data.promotion.enabled, true, '仍有货可售 → 继续允许推广');
   ok('售罄判定以 SKU 为准：1 个规格有货即恢复推广（商品级 soldOut=false）');
 
-  // 6.4 自购抵扣：先清掉历史推广员身份，验证「非推广员一分不抵」
-  mock._db().distributors = [];
+  // 6.4 普通用户即使有可兑爱心值，也不能使用爱心值抵扣
+  const deductDb = mock._db();
+  const deductUserId = Number(deductDb.user.userId);
+  deductDb.distributors = [];
+  deductDb.shops.forEach(function (shop) {
+    if (Number(shop.ownerUserId) === deductUserId) shop.ownerUserId = 0;
+  });
+  deductDb.farmers.forEach(function (farmer) {
+    if (Number(farmer.userId) === deductUserId) farmer.userId = 0;
+  });
   const buyGoods = d0.goods.filter(function (g) {
     return g.shopId === shop0.shopId && g.status === 1 && g.skus[0].stock > 3;
   })[0];
@@ -1111,15 +1119,22 @@ const VALID = {
   })[0];
   const q1 = await call('POST', '/api/mp/order/quote', {
     items: [{ goodsId: buyGoods.goodsId, skuId: buySku.skuId, qty: 2 }],
+    useLoveDeduct: true,
   });
   const expectTotal = buySku.price * 2;
-  assert.strictEqual(q1.data.totalAmount, expectTotal, '试算货款 = 单价 × 数量');
-  assert.strictEqual(q1.data.selfBuy, false, '非推广员不算自购');
-  assert.strictEqual(q1.data.deductFen, 0, '非推广员不应有抵扣');
-  assert.strictEqual(q1.data.payAmountAfterDeduct, q1.data.totalAmount, '无抵扣时抵扣后货款 = 货款');
-  ok('试算接口（非推广员）：货款 ¥' + (q1.data.totalAmount / 100).toFixed(2) + ' / 抵扣 ¥0.00');
+  assert.strictEqual(q1.code, 40072, '普通用户应被拒绝');
+  assert.ok(q1.message.indexOf('爱心推广员或商家') > -1, '应说明角色限制');
+  ok('试算接口（普通用户）：即使有爱心值也不能抵扣');
+  const ordinary = await call('POST', '/api/mp/order/quote', {
+    items: [{ goodsId: buyGoods.goodsId, skuId: buySku.skuId, qty: 2 }],
+  });
+  assert.strictEqual(ordinary.data.totalAmount, expectTotal, '试算货款 = 单价 × 数量');
+  assert.strictEqual(ordinary.data.selfBuy, false, '新订单不再产生自购标记');
+  assert.strictEqual(ordinary.data.deductFen, 0, '不再使用佣金池做自购抵扣');
+  assert.strictEqual(ordinary.data.payAmountAfterDeduct, ordinary.data.totalAmount,
+    '关闭爱心值抵扣时货款不变');
 
-  // 6.5 走一遍「下单 → 支付成为推广员 → 复购」验证抵扣真的生效
+  // 6.5 下单支付后成为推广员，再购买他人商品可用爱心值抵扣
   const o1 = await call('POST', '/api/mp/order/create', {
     fulfillType: 2, shopId: shop0.shopId, addressId: 1,
     items: [{ goodsId: buyGoods.goodsId, skuId: buySku.skuId, qty: 1 }],
@@ -1133,29 +1148,28 @@ const VALID = {
 
   const q2 = await call('POST', '/api/mp/order/quote', {
     items: [{ goodsId: buyGoods.goodsId, skuId: buySku.skuId, qty: 2 }],
+    useLoveDeduct: true,
   });
   const o2 = await call('POST', '/api/mp/order/create', {
     fulfillType: 2, shopId: shop0.shopId, addressId: 1,
     items: [{ goodsId: buyGoods.goodsId, skuId: buySku.skuId, qty: 2 }],
+    useLoveDeduct: true,
   });
-  assert.strictEqual(q2.data.selfBuy, true, '复购应识别为自购');
-  assert.strictEqual(o2.data.selfBuy, true, '下单也应识别为自购');
-  assert.ok(q2.data.deductFen > 0, '复购应有抵扣');
-  assert.strictEqual(q2.data.deductFen, o2.data.deductFen, '试算抵扣必须等于下单抵扣');
+  assert.strictEqual(q2.data.selfBuy, false, '新订单不再识别自购');
+  assert.strictEqual(o2.data.selfBuy, false, '下单同样没有自购折扣');
+  assert.strictEqual(q2.data.deductFen, 0, '佣金池不参与买家抵扣');
+  assert.ok(q2.data.loveDeductFen > 0, '推广员购买他人商品应可使用爱心值抵扣');
+  assert.strictEqual(q2.data.loveDeductFen, o2.data.loveDeductFen,
+    '试算爱心值抵扣必须等于下单抵扣');
   assert.strictEqual(q2.data.payAmountAfterDeduct + o2.data.freightAmount, o2.data.payAmount,
     '抵扣后货款 + 运费 = 实付（试算与下单必须对得上）');
-  ok('复购自购抵扣生效：抵扣 ¥' + (o2.data.deductFen / 100).toFixed(2) +
+  ok('推广员购买他人商品：爱心值抵扣 ¥' + (o2.data.loveDeductFen / 100).toFixed(2) +
     ' / 实付 ¥' + (o2.data.payAmount / 100).toFixed(2) + '（试算与下单一致）');
 
-  // 6.6 抵扣后不再产生佣金（自购不计佣）
+  // 6.6 下单使用爱心值后仍按普通购买链路处理
   await call('POST', '/api/mp/order/pay', { orderNo: o2.data.orderNo });
-  mock.acceptNow(o2.data.orderNo);
-  await call('POST', '/api/mp/order/confirm', { orderNo: o2.data.orderNo });
-  const selfComm = mock._db().commissionRecords.filter(function (c) {
-    return String(c.orderNo) === String(o2.data.orderNo);
-  });
-  assert.strictEqual(selfComm.length, 0, '自购订单不应产生佣金（已用抵扣兑现）');
-  ok('自购订单不计佣：佣金池以抵扣形式兑现，不再重复发放');
+  assert.strictEqual(o2.data.deductFen, 0, '支付结果不得出现自购折扣');
+  ok('爱心值抵扣与佣金池分离：不再出现“自购抵扣”字段金额');
 
   console.log('========================================================');
   console.log('全部通过 ✅  共 ' + passed + ' 项断言');

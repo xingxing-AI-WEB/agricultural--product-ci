@@ -229,10 +229,6 @@
           <text class="st-calc-k">我推荐的人卖出 · {{earnReferralCount}} 单</text>
           <text class="st-calc-v">{{earnReferralText}}</text>
         </view>
-        <view wx:if="{{earnDeductCount}}" class="st-calc-row">
-          <text class="st-calc-k">我自己买 · 自购抵扣 {{earnDeductCount}} 单</text>
-          <text class="st-calc-v">{{earnDeductText}}</text>
-        </view>
         <view class="st-calc-row st-calc-sum">
           <text class="st-calc-k">合计</text>
           <text class="st-calc-v">{{earnTotalText}}</text>

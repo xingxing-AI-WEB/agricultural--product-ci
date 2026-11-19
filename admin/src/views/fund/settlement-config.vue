@@ -10,7 +10,7 @@
  * - 空 ≠ 0：留空 = 未设置继承上层，保存时空值不提交（compact），noReferrerOwner='' 例外；
  * - 比例界面按 % 展示，提交转万分比（pct2bp）；
  * - selfShare / referrer 输入联动补 100%，保存前先拦 40068；
- * - 佣金池 ≤ 40% 且 ≤ 爱心推广员（一级）科目（40069 前端先拦）；
+ * - 佣金池 ≤ 40% 且 ≤ 爱心推广员科目（40069 前端先拦）；
  * - 保存 = 新版本，只增不删；回滚 = 把旧版本写成新版本。
  * - 金额一律服务端算：试算走 POST trial，前端不做本地金额换算。
  */
@@ -151,7 +151,7 @@ const shareState = computed(() => {
 /** 推荐人比例为 0：直接推广员拿全部，邀请人没有收益，给运营一个业务警告 */
 const referrerZero = computed(() => form.referrerPct !== null && Number(form.referrerPct) === 0)
 
-/** 40069：佣金池 > 爱心推广员（一级）科目时自购抵扣会扣穿 */
+/** 40069：佣金池是爱心推广员科目的子集，不能大于该科目 */
 const poolOverPromoter = computed(
   () => form.poolPct !== null && form.promoterPct !== null && Number(form.poolPct) > Number(form.promoterPct),
 )
@@ -196,7 +196,7 @@ function validateBeforeSave(): string | null {
   if (threeState.value === 'bad') return `三科目合计必须为 100%，当前 ${(threeSum.value ?? 0).toFixed(2)}%`
   if (threeState.value === 'ok' && !form.techFeeMode) return '请选择技术服务费口径'
   if (form.poolPct !== null && Number(form.poolPct) > 40) return '佣金池比例不得超过 40%'
-  if (poolOverPromoter.value) return '佣金池比例不得超过爱心推广员科目比例（自购抵扣会扣穿爱心推广员科目）'
+  if (poolOverPromoter.value) return '佣金池比例不得超过爱心推广员科目比例'
   if (shareState.value === 'bad') return '本人份额 + 推荐奖励比必须合计 100%'
   return null
 }
@@ -474,7 +474,7 @@ onMounted(() => {
   <div class="page" v-loading="loading">
     <!-- 顶部警示条 -->
     <div class="banner">
-      <b>比例未配置前，配置范围的所有订单将挂起（不计佣、不自购抵扣）。</b>
+      <b>比例未配置前，配置范围的所有订单将挂起（不计佣，爱心值抵扣上限也未生效）。</b>
       三项留空即代表「未设置，继承上层」，填完且合计为 100% 才能保存生效。填错比不填更危险。
     </div>
 
@@ -547,7 +547,7 @@ onMounted(() => {
 
         <!-- ③ 佣金池 -->
         <PanelCard title="③ 佣金池占比">
-          <p class="hint">佣金池从「爱心推广员科目」里切出，不是另外加钱。<b>必须 ≤ 爱心推广员科目比例</b>（自购抵扣会扣穿爱心推广员科目，后端 40069）。</p>
+          <p class="hint">佣金池从「爱心推广员科目」里切出，不是另外加钱。<b>必须 ≤ 爱心推广员科目比例</b>（佣金池是推广员科目的子集，后端 40069）。</p>
           <div class="row">
             <div class="lbl">佣金池占比<small>上限 40%</small></div>
             <el-input-number v-model="form.poolPct" :min="0" :max="40" :precision="2" :controls="false" placeholder="?" style="width: 120px" @input="scheduleTrial" />
@@ -666,7 +666,7 @@ onMounted(() => {
               <span class="unit">天</span>
             </div>
             <div class="row">
-              <div class="lbl">爱心值抵扣上限<small>单笔货款的百分比</small></div>
+              <div class="lbl">爱心值抵扣上限<small>单笔货款百分比；仅推广员/商家购买他人商品可用</small></div>
               <el-input-number v-model="form.loveDeductMaxBp" :min="0" :max="100" :precision="2" :controls="false" placeholder="?" style="width: 120px" />
               <span class="unit">%</span>
             </div>

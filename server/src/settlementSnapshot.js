@@ -47,28 +47,9 @@ function goodsOf(d, goodsId) {
 }
 
 /**
- * 自购判定：买家是有效推广员、本单没有推荐人，且整单商品都属于买家。
- *
- * 仅有推广员身份、没有推荐人但购买别人商品，只是普通购买，不能享受自购抵扣。
- * 混合购物车只要有一件不属于本人，整单也不按自购处理。
+ * 历史异常识别：旧版本曾错误地给购买他人商品的订单记录“自购抵扣”。
+ * 仅当旧快照确实发生过抵扣且商品不属于买家时返回 true；新订单不会命中。
  */
-function isSelfBuy(d, input) {
-  const userId = Number(input.userId || 0);
-  if (!userId) return false;
-  const inviter = Number(input.inviterUserId || 0);
-  if (inviter !== 0) return false;
-  const distributor = (d.distributors || []).some(function (x) {
-    return Number(x.userId) === userId && Number(x.status) === 1;
-  });
-  if (!distributor) return false;
-  const items = input.items || [];
-  if (!items.length) return false;
-  return items.every(function (item) {
-    const goods = goodsOf(d, item.goodsId);
-    return !!goods && merchantOwnership.ownsGoods(d, userId, goods);
-  });
-}
-
 function ownershipMismatchOf(d, rec) {
   if (!rec || !rec.selfBuy) return false;
   const lines = rec.lines || [];
@@ -83,41 +64,20 @@ function ownershipMismatchOf(d, rec) {
 }
 
 /**
- * 下单前试算：自购时逐行算「佣金池全额抵扣」，供 create 先得出实付金额。
+ * 下单前货款试算。
  *
- * 抵扣只抵货款、不抵运费；逐行按该行命中的佣金池比例算，行级取整后再相加，
- * 保证「抵扣合计 = 各行抵扣之和」，不会出现整单取整导致的对不上账。
- * 佣金池未配置（null）时抵扣为 0 —— 未配置期间自购不打折。
- * 行抵扣额以该行「推广员科目」为上限：抵扣定义上就是佣金池全额，而佣金池长在推广员科目里，
- * 正常配置（池 ≤ 推广员科目）下永远打不到上限，只有跨层配错时才封顶兜底。
- *
- * @returns {{selfBuy:boolean, deductFen:number, deductLines:number[]}}
+ * “自购抵扣”（用佣金池给购买自己商品的买家打折）已停用：商家和推广员均不得
+ * 购买自己的商品；购买他人商品时，符合角色条件的用户通过 orderDeduction 使用
+ * 可兑爱心值抵扣。这里保留 selfBuy/deductFen 字段仅为兼容旧客户端和历史快照，
+ * 新订单恒为 false / 0。
  */
 function quote(d, input) {
   const items = input.items || [];
-  const selfBuy = isSelfBuy(d, input);
-  let deductFen = 0;
-  const deductLines = items.map(function (it) {
-    if (!selfBuy) return 0;
-    const listFen = Math.round((it.price || 0) * (it.qty || 0));
-    if (listFen <= 0) return 0;
-    const eff = settlementConfig.effective(d, {
-      categoryKey: categoryOf(d, it.goodsId),
-      skuId: it.skuId,
-    });
-    if (!settlementConfig.isConfigured(eff.config)) return 0;
-    const poolBp = eff.config.commissionPoolRateBp;
-    if (poolBp === null || poolBp === undefined) return 0;
-    // 抵扣只能从推广员科目里出：跨层配置把池配得比推广员科目还大时，按推广员科目封顶，
-    // 与 record() 的兜底同口径 —— 两处不同口径就会出现「报价减 20、落账减 10」
-    const promoterBp = eff.config.promoterRateBp;
-    const cap = promoterBp === null || promoterBp === undefined
-      ? Infinity : Math.round(listFen * Number(promoterBp) / 10000);
-    const dv = Math.min(Math.round(listFen * Number(poolBp) / 10000), cap);
-    deductFen += dv;
-    return dv;
-  });
-  return { selfBuy: selfBuy, deductFen: deductFen, deductLines: deductLines };
+  return {
+    selfBuy: false,
+    deductFen: 0,
+    deductLines: items.map(function () { return 0; }),
+  };
 }
 
 /**
@@ -127,11 +87,11 @@ function quote(d, input) {
  * - 整单 chain = 各行链去重合并（US30「命中配置链整体序列化」）
  * - 整单 T+N = 各行中的最大值（保守：等最长的那个）
  * - 未配置时 T+N 留 null（不固化默认值，补算时按当时配置回填）
- * - 自购抵扣逐行定格（plan 由下单前的 quote 传入），三科目按「行原价」拆分、抵扣只减推广员科目
+ * - 历史自购抵扣仍按旧 plan 回放；新订单 quote 恒为 0，爱心值抵扣从平台科目扣减
  * - 拆分比例（自卖分配比 / 推荐奖励比）一并定格：确认收货分账时不再读当时配置
  * - 幂等：同一订单重复调用返回已有快照，不再追加
  *
- * @param {object} [plan] quote() 的结果；不传则现算（自购为 false 的历史调用路径）
+ * @param {object} [plan] quote() 的结果；不传则按无现金抵扣的历史兼容路径处理
  */
 function record(d, order, plan) {
   const existed = find(d, order.orderNo);
@@ -244,7 +204,7 @@ function record(d, order, plan) {
     poolFen: sumOf('poolFen'),
     // 三科目取整尾差合计（负数表示从三方合计里减掉的尾差；正常已重分配后仍保留供对账）
     roundingFen: configured ? lines.reduce(function (s, l) { return s + Number(l.roundingFen || 0); }, 0) : 0,
-    // 自购抵扣额（T4）：从推广员科目自身消化，不是平台补贴
+    // 历史自购抵扣额：仅为旧快照兼容保留；新订单恒为 0
     subsidyFen: subsidyFen,
     loveSubsidyFen: loveSubsidyFen,
     selfBuy: !!p.selfBuy,
@@ -425,5 +385,5 @@ function detail(d, orderNo) {
 
 module.exports = {
   STATUS, STATUS_TEXT, record, recalc, find, viewOf, list, detail,
-  isSelfBuy, ownershipMismatchOf, quote,
+  ownershipMismatchOf, quote,
 };

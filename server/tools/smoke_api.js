@@ -358,12 +358,7 @@ function waitHealthy(timeoutMs) {
     assert.notStrictEqual(goneMfa.code, 0, '动态码接口应已移除');
     ok('动态码接口已移除（' + goneMfa.code + '）');
 
-    /*
-     * 助农凭证（已配置态）：运营端配好三科目后，新订单的凭证必须按快照算出真数。
-     * 断言方式刻意「用凭证自己给的原价反算 70%」—— 这张单是自购单（买家用同一账号
-     * 先付过一单，已是推广员），抵扣只减推广员科目、不减供货方，所以农户实得必须按
-     * 行原价（实付 + 抵扣）算；谁要是改回「按折后实付算」，这里立刻对不上。
-     */
+    /* 助农凭证（已配置态）：农户实得必须按成交快照的供货方科目计算。 */
     await call('POST', '/api/admin/settlement-config/save', {
       level: 1,
       supplierRateBp: 7000, platformRateBp: 1000, promoterRateBp: 2000,
@@ -377,8 +372,7 @@ function waitHealthy(timeoutMs) {
     await call('POST', '/api/mp/order/pay', { orderNo: cfgOrder.orderNo }, token);
     const rc = await call('GET', '/api/mp/order/receipt?orderNo=' + cfgOrder.orderNo, undefined, token);
     const baseFen = rc.payAmountFen - rc.freightFen;
-    // 行原价 = 抵扣后实付 + 抵扣：三科目按原价拆，抵扣只从推广员科目出
-    const listFen = baseFen + Number(rc.deductFen || 0);
+    const listFen = baseFen;
     assert.strictEqual(rc.configured, true, '配好三科目后凭证应就绪');
     assert.strictEqual(rc.farmerIncomeFen, Math.round(listFen * 7000 / 10000),
       '农户实得 = 行原价 × 供货方科目 70%，实际 ' + rc.farmerIncomeFen + ' / 原价 ' + listFen);
@@ -386,8 +380,8 @@ function waitHealthy(timeoutMs) {
     assert.strictEqual(rc.settleDays, 7, 'T+N 应沿用快照');
     assert.ok(rc.promoterLove === null || rc.promoterLove > 0, '推广人爱心值要么为空（无推荐人）要么为正');
     ok('助农凭证（已配置态）：实付 ' + (rc.payAmountFen / 100).toFixed(2) +
-      ' 元（原价 ' + (listFen / 100).toFixed(2) + ' 元 − 自购抵扣 ' + (Number(rc.deductFen || 0) / 100).toFixed(2) +
-      ' 元）→ 农户实得 ' + (rc.farmerIncomeFen / 100).toFixed(2) + ' 元（原价 70%，一分未少）');
+      ' 元（货款 ' + (listFen / 100).toFixed(2) + ' 元）→ 农户实得 ' +
+      (rc.farmerIncomeFen / 100).toFixed(2) + ' 元（货款 70%，一分未少）');
 
     // 未登录不得看别人的凭证
     const rcGuest = await api('GET', '/api/mp/order/receipt?orderNo=' + cfgOrder.orderNo);

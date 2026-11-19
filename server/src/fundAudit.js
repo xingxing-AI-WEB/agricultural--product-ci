@@ -318,7 +318,7 @@ function refundIssues(d, orderByNo, base, index) {
           '快照明细行合计与实付货款差额 ' + fenText(snap.amountMismatchFen) + ' 元，需人工核查');
       }
 
-      // 订单金额构成恒等式：订单总额 + 运费 = 三方分账 + 运费 + 优惠 + 自购抵扣 + 爱心值抵扣
+      // 订单金额构成恒等式：订单总额 + 运费 = 三方分账 + 运费 + 优惠 + 历史自购抵扣 + 爱心值抵扣
       if (Number.isFinite(Number(order.totalAmount))) {
         const left = num(order.totalAmount) + num(order.freightAmount);
         const right = splitSum + num(order.freightAmount) + num(order.discountFen) +

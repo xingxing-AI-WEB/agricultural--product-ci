@@ -1,7 +1,7 @@
 process.env.XZ_MFA_DEMO_CODE = '123456';
 process.env.XZ_PAY_MODE = 'mock';
 /**
- * 推广员身份、佣金池拆分与自购抵扣自测（T4）
+ * 推广员身份、佣金池拆分与历史遗留口径自测
  *
  * 覆盖：
  *   ① 支付成功自动建推广员（幂等、退款不回收）
@@ -9,7 +9,7 @@ process.env.XZ_PAY_MODE = 'mock';
  *   ③ 无上级拿全额；上级失效时份额归直接推广员（不挂空账）
  *   ④ 幂等：重复确认收货不重复记账
  *   ⑤ 无推荐人不计佣；快照挂起走过渡口径
- *   ⑥ 普通推广员购买他人商品仍是全价；自购只认本人商品
+ *   ⑥ 商家自购由所有权守卫拦截；新订单不再产生佣金池自购折扣
  *   ⑦ 单轨：佣金记录只有账面，无现金打款出口
  *
  * 用法：node tools/smoke_commission_split.js
@@ -302,7 +302,7 @@ const L1 = {
     const selfRet = distribute.createCommissionOnDone(fakeCtx(d5), mkOrder('XZ4E', D_ID, 0, 10000));
     assert.strictEqual(selfRet, null, '自购不计佣');
     assert.strictEqual(d5.commissionRecords.length, 0);
-    ok('无推荐人不计佣：推广员购买他人商品不会再产生佣金或抵扣');
+    ok('无推荐人不计佣：推广员购买他人商品不会再产生佣金池抵扣');
 
     const selfDb = {
       distributors: [mkDist(D_ID, 'DDDDDD', 0)],
@@ -311,21 +311,21 @@ const L1 = {
       farmers: [{ farmerId: 9, userId: D_ID }],
       goods: [{ goodsId: 9, shopId: 9, farmerId: 9 }],
     };
-    assert.strictEqual(settlementSnapshot.isSelfBuy(selfDb, {
-      userId: D_ID, inviterUserId: 0, items: [{ goodsId: 9 }],
-    }), true, '推广员购买自己全部商品才算自购');
+    const retiredSelfDiscount = settlementSnapshot.quote(selfDb, {
+      userId: D_ID, inviterUserId: 0, items: [{ goodsId: 9, price: 10000, qty: 1 }],
+    });
+    assert.strictEqual(retiredSelfDiscount.selfBuy, false, '新订单不再产生自购标记');
+    assert.strictEqual(retiredSelfDiscount.deductFen, 0, '新订单不再消耗佣金池做自购抵扣');
+    assert.deepStrictEqual(retiredSelfDiscount.deductLines, [0], '逐行自购抵扣恒为 0');
     selfDb.goods[0].shopId = 10;
     selfDb.goods[0].farmerId = 10;
-    assert.strictEqual(settlementSnapshot.isSelfBuy(selfDb, {
-      userId: D_ID, inviterUserId: 0, items: [{ goodsId: 9 }],
-    }), false, '购买他人商品不得识别为自购');
     assert.strictEqual(settlementSnapshot.ownershipMismatchOf(selfDb, {
       userId: D_ID, selfBuy: true, subsidyFen: 10, lines: [{ goodsId: 9, deductFen: 10 }],
     }), true, '历史错误自购快照必须能被识别');
     assert.strictEqual(settlementSnapshot.ownershipMismatchOf(selfDb, {
       userId: D_ID, selfBuy: true, subsidyFen: 0, lines: [{ goodsId: 9, deductFen: 0 }],
     }), false, '未发生抵扣的旧标记不应冒充资金风险');
-    ok('自购判定：必须同时满足推广员、无推荐人、整单商品归本人');
+    ok('自购折扣已停用；历史异常快照仍可审计');
 
     console.log('⑤b 未完成 / 售后中不计佣、不折爱心值');
     const dUnpaid = chainDb();
@@ -428,21 +428,21 @@ const L1 = {
 
     await call('POST', '/api/admin/settlement-config/save', L1, superToken);
 
-    // 已配置但还没付过款 → 仍不是推广员 → 首单全价
+    // 已配置但还没付过款 → 普通订单不产生佣金池自购折扣
     const o2 = await call('POST', '/api/mp/order/create', {
       fulfillType: 2, shopId: shop.shopId,
       items: [{ goodsId: goods.goodsId, skuId: sku.skuId, qty: 2 }],
     }, mpToken);
-    assert.strictEqual(o2.selfBuy, false, '首单时买家还不是推广员，不算自购');
+    assert.strictEqual(o2.selfBuy, false, '新订单不再产生自购标记');
     assert.strictEqual(o2.deductFen, 0, '首单无抵扣');
     // 试算同样不能凭空打折
     const q2 = await call('POST', '/api/mp/order/quote', {
       items: [{ goodsId: goods.goodsId, skuId: sku.skuId, qty: 2 }],
     }, mpToken);
-    assert.strictEqual(q2.selfBuy, false, '首单试算不算自购');
+    assert.strictEqual(q2.selfBuy, false, '试算不再产生自购标记');
     assert.strictEqual(q2.deductFen, 0, '首单试算无抵扣');
     assert.strictEqual(q2.payAmountAfterDeduct, q2.totalAmount, '无抵扣时试算实付 = 货款');
-    ok('首单（付款前）仍全价：抵扣只对已有推广员身份的复购生效（试算同口径）');
+    ok('付款前普通订单全价，且没有佣金池自购折扣');
 
     // 未登录不能试算（价格与抵扣都属用户维度信息）
     const qAnon = await api('POST', '/api/mp/order/quote', {
@@ -455,14 +455,14 @@ const L1 = {
     assert.strictEqual(await countDist(), 1, '支付成功应自动创建推广员身份');
     ok('支付成功 → 自动成为爱心推广员（1 条身份）');
 
-    // 支付后虽自动成为推广员，但商品不属于该买家，不能按自购抵扣。
+    // 支付后自动成为推广员；购买他人商品不再产生佣金池自购折扣。
     const q3 = await call('POST', '/api/mp/order/quote', {
       items: [{ goodsId: goods.goodsId, skuId: sku.skuId, qty: 2 }],
     }, mpToken);
     assert.strictEqual(q3.selfBuy, false, '购买他人商品不能识别为自购');
-    assert.strictEqual(q3.deductFen, 0, '购买他人商品不得产生自购抵扣');
+    assert.strictEqual(q3.deductFen, 0, '佣金池不参与买家抵扣');
     assert.strictEqual(q3.payAmountAfterDeduct, unitFen * 2, '购买他人商品按全价试算');
-    assert.deepStrictEqual(q3.deductLines, [0], '非自购时逐行抵扣必须为 0');
+    assert.deepStrictEqual(q3.deductLines, [0], '佣金池逐行抵扣必须为 0');
     assert.strictEqual(q3.totalAmount, unitFen * 2, '试算货款合计不含运费');
 
     const o3 = await call('POST', '/api/mp/order/create', {
@@ -470,18 +470,18 @@ const L1 = {
       items: [{ goodsId: goods.goodsId, skuId: sku.skuId, qty: 2 }],
     }, mpToken);
     assert.strictEqual(o3.selfBuy, false, '购买他人商品不能识别为自购');
-    assert.strictEqual(o3.deductFen, 0, '购买他人商品不得抵扣');
+    assert.strictEqual(o3.deductFen, 0, '佣金池不参与买家抵扣');
     assert.strictEqual(o3.payAmount, unitFen * 2, '购买他人商品必须全价支付');
     // 确认页显示多少，就该扣多少（无运费，两者必须相等）
     assert.strictEqual(q3.payAmountAfterDeduct, o3.payAmount, '试算实付必须等于实际下单实付');
-    ok('推广员购买他人商品：试算与下单均按全价 ¥' +
-      (o3.payAmount / 100).toFixed(2) + '，抵扣为 0');
+    ok('推广员购买他人商品：佣金池自购折扣为 0，实付 ¥' +
+      (o3.payAmount / 100).toFixed(2));
 
     const snap3 = await call('GET', '/api/admin/settlement-snapshot/detail',
       null, superToken, { orderNo: o3.orderNo });
     assert.strictEqual(snap3.selfBuy, false, '快照不得标记自购');
     assert.strictEqual(snap3.ownershipMismatch, false, '普通购买不得标记自购归属异常');
-    assert.strictEqual(snap3.subsidyFen, 0, '快照不得记录自购抵扣');
+    assert.strictEqual(snap3.subsidyFen, 0, '快照不得记录佣金池自购抵扣');
     assert.strictEqual(snap3.amountFen, o3.payAmount, '快照金额应为全价实付（不含运费）');
     assert.strictEqual(snap3.lines[0].deductFen, 0, '行级抵扣必须为 0');
     assert.strictEqual(snap3.lines[0].amountFen, unitFen * 2, '行金额为全价');

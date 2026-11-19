@@ -13,6 +13,7 @@ export interface SnapshotLine {
   categoryKey: string
   listFen: number
   deductFen: number
+  loveDeductFen: number
   amountFen: number
   sourceLevel: number
   chain: { level: number; scopeId: string; recordId: number; version: number; fields: string[] }[]
@@ -39,13 +40,15 @@ export interface SnapshotItem {
   balanceDiffFen: number
   /** 三科目取整尾差（已按最大余额法重分配，仅用于解释「1 分钱去哪了」） */
   roundingFen: number
-  /** 未配置时全为 null；promoterFen 是扣过自购抵扣后的净额 */
+  /** 未配置时全为 null；promoterFen 是扣过历史异常自购抵扣后的净额 */
   supplierFen: number | null
   platformFen: number | null
   promoterFen: number | null
   poolFen: number | null
-  /** 自购抵扣合计（只从推广员科目消化） */
+  /** 历史自购抵扣合计（新订单恒为 0） */
   subsidyFen: number
+  /** 爱心值抵扣货款，由平台科目承担 */
+  loveSubsidyFen: number
   selfBuy: boolean
   ownershipMismatch: boolean
   loveRate: number | null

@@ -186,7 +186,7 @@ onMounted(load)
         :closable="false"
         show-icon
         :title="`【高优告警】发现 ${riskRows.length} 笔结算风险快照（金额差额或商品归属异常），已整行标红，请立即人工核查`"
-        description="正常口径：实付（不含运费） = 供货方 + 平台 + 爱心推广员净额；自购抵扣必须与商品归属一致，异常快照已禁止自动分账。"
+        description="正常口径：实付（不含运费） = 供货方 + 平台 + 爱心推广员净额；新订单不再产生自购折扣，历史异常快照已禁止自动分账。"
       />
       <el-table
         v-if="tab === 'snapshots'"
@@ -212,9 +212,15 @@ onMounted(load)
         <el-table-column label="佣金池" min-width="90">
           <template #default="{ row }">{{ money(row.poolFen) }}</template>
         </el-table-column>
-        <el-table-column label="自购抵扣" min-width="90">
+        <el-table-column label="历史自购抵扣" min-width="110">
           <template #default="{ row }">
             <span v-if="row.subsidyFen > 0" class="warn-text">¥{{ fen2yuan(row.subsidyFen) }}</span>
+            <span v-else class="text-dim">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="爱心值抵扣" min-width="100">
+          <template #default="{ row }">
+            <span v-if="row.loveSubsidyFen > 0" class="warn-text">¥{{ fen2yuan(row.loveSubsidyFen) }}</span>
             <span v-else class="text-dim">—</span>
           </template>
         </el-table-column>
@@ -335,8 +341,8 @@ onMounted(load)
           type="error"
           :closable="false"
           show-icon
-          title="自购抵扣与商品归属不符"
-          description="买家并非该商品的经营主体，此快照已标记为规则异常，禁止自动分账，请停止发货并人工核验。"
+          title="历史自购抵扣与商品归属不符"
+          description="这是旧口径遗留快照；买家并非该商品的经营主体，系统已禁止自动分账，请人工核验资金处置。"
         />
 
         <el-descriptions :column="3" border size="small" class="mt">
@@ -353,7 +359,8 @@ onMounted(load)
           <el-descriptions-item label="平台">{{ money(detail.platformFen) }}</el-descriptions-item>
           <el-descriptions-item label="爱心推广员净额">{{ money(detail.promoterFen) }}</el-descriptions-item>
           <el-descriptions-item label="佣金池">{{ money(detail.poolFen) }}</el-descriptions-item>
-          <el-descriptions-item label="自购抵扣">{{ detail.subsidyFen ? `¥${fen2yuan(detail.subsidyFen)}` : '—' }}</el-descriptions-item>
+          <el-descriptions-item label="历史自购抵扣">{{ detail.subsidyFen ? `¥${fen2yuan(detail.subsidyFen)}` : '—' }}</el-descriptions-item>
+          <el-descriptions-item label="爱心值抵扣">{{ detail.loveSubsidyFen ? `¥${fen2yuan(detail.loveSubsidyFen)}` : '—' }}</el-descriptions-item>
           <el-descriptions-item label="定格汇率">{{ detail.loveRate ?? '—' }}</el-descriptions-item>
         </el-descriptions>
 
@@ -364,8 +371,11 @@ onMounted(load)
           <el-table-column label="行原价" min-width="90">
             <template #default="{ row }">¥{{ fen2yuan(row.listFen) }}</template>
           </el-table-column>
-          <el-table-column label="行抵扣" min-width="80">
+          <el-table-column label="历史自购抵扣" min-width="110">
             <template #default="{ row }">{{ row.deductFen ? `¥${fen2yuan(row.deductFen)}` : '—' }}</template>
+          </el-table-column>
+          <el-table-column label="爱心值抵扣" min-width="100">
+            <template #default="{ row }">{{ row.loveDeductFen ? `¥${fen2yuan(row.loveDeductFen)}` : '—' }}</template>
           </el-table-column>
           <el-table-column label="供货方" min-width="80">
             <template #default="{ row }">{{ row.supplierFen === null ? '—' : `¥${fen2yuan(row.supplierFen)}` }}</template>

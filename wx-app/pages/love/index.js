@@ -26,7 +26,7 @@ const TABS = [
   { key: 'commission', name: '卖货回馈' },
   { key: 'referral', name: '推荐奖励' },
   { key: 'daily_stay', name: '每日暖心' },
-  { key: 'self_deduct', name: '自购抵扣' },
+  { key: 'self_deduct', name: '历史自购抵扣' },
   // 支出不是一个 type，而是 direction=-1（捐赠/公益时长/换零钱/退款回收）
   { key: 'expense', name: '支出' },
   // 首单奖励 2026-11-03 下线：不再出现在筛选与文案映射里（后端同步停发）
