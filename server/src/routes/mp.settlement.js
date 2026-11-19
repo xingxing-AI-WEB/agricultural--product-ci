@@ -20,7 +20,7 @@ function pct(bp) {
 
 module.exports = {
   'GET /api/mp/settlement/params': {
-    // 故意不设 auth：游客浏览商品时也要能展示「分享可得 / 自购立减」
+    // 故意不设 auth：游客浏览商品时也能展示分享可得；自购优惠不在公开页宣传。
     handle: function (ctx) {
       const eff = settlementConfig.effective(ctx.d, {
         categoryKey: ctx.q.categoryKey,
@@ -36,10 +36,9 @@ module.exports = {
         promoterRateBp: configured && c.promoterRateBp !== null && c.promoterRateBp !== undefined
           ? c.promoterRateBp : null,
         promoterRateText: configured ? pct(c.promoterRateBp) : null,
-        // 自购抵扣口径（= 佣金池比例；未配置期间不打折）
-        selfPurchaseRateBp: configured && c.commissionPoolRateBp !== null && c.commissionPoolRateBp !== undefined
-          ? c.commissionPoolRateBp : null,
-        selfPurchaseText: configured ? pct(c.commissionPoolRateBp) : null,
+        // 自购仅适用于“商品归买家本人”的内部场景，不能面向普通浏览用户宣传。
+        selfPurchaseRateBp: null,
+        selfPurchaseText: null,
         // 爱心值汇率：1 元 = loveRate 爱心值
         loveRate: c.loveRate,
         exchangeEnabled: !!c.exchangeEnabled,

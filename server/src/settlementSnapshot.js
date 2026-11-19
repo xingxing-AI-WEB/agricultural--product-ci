@@ -16,6 +16,7 @@
 const util = require('./util');
 const rules = require('./rules');
 const settlementConfig = require('./settlementConfig');
+const merchantOwnership = require('./merchantOwnership');
 const { bizError } = require('./http');
 
 const STATUS = {
@@ -39,19 +40,33 @@ function categoryOf(d, goodsId) {
   return g ? String(g.categoryKey || '') : '';
 }
 
+function goodsOf(d, goodsId) {
+  return (d && d.goods ? d.goods : []).filter(function (x) {
+    return String(x.goodsId) === String(goodsId);
+  })[0] || null;
+}
+
 /**
- * 自购判定：买家已是爱心推广员，且本单没有上级（无推荐人）。
+ * 自购判定：买家是有效推广员、本单没有推荐人，且整单商品都属于买家。
  *
- * 首单时买家还不是推广员（支付成功才自动成为，见 mp.trade 支付链路），
- * 所以首单全价、复购才享抵扣 —— 与「复购享折扣」的对外口径一致。
- * 被他人邀请来的推广员下单不算自购（那一单要给上级记账）。
+ * 仅有推广员身份、没有推荐人但购买别人商品，只是普通购买，不能享受自购抵扣。
+ * 混合购物车只要有一件不属于本人，整单也不按自购处理。
  */
 function isSelfBuy(d, input) {
   const userId = Number(input.userId || 0);
   if (!userId) return false;
   const inviter = Number(input.inviterUserId || 0);
-  if (inviter && inviter !== userId) return false;
-  return (d.distributors || []).some(function (x) { return Number(x.userId) === userId; });
+  if (inviter !== 0) return false;
+  const distributor = (d.distributors || []).some(function (x) {
+    return Number(x.userId) === userId && Number(x.status) === 1;
+  });
+  if (!distributor) return false;
+  const items = input.items || [];
+  if (!items.length) return false;
+  return items.every(function (item) {
+    const goods = goodsOf(d, item.goodsId);
+    return !!goods && merchantOwnership.ownsGoods(d, userId, goods);
+  });
 }
 
 /**

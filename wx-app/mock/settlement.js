@@ -79,8 +79,8 @@ function paramsView() {
     statusText: configured ? '' : '推广奖励规则待平台公布',
     promoterRateBp: configured ? c.promoterRateBp : null,
     promoterRateText: configured ? pct(c.promoterRateBp) : null,
-    selfPurchaseRateBp: configured ? c.commissionPoolRateBp : null,
-    selfPurchaseText: configured ? pct(c.commissionPoolRateBp) : null,
+    selfPurchaseRateBp: null,
+    selfPurchaseText: null,
     loveRate: c.loveRate,
     exchangeEnabled: !!c.exchangeEnabled,
   };
