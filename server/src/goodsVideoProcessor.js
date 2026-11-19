@@ -16,6 +16,7 @@ const path = require('path');
 const { execFile } = require('child_process');
 const store = require('./store');
 const upload = require('./upload');
+const uploadGate = require('./uploadGate');
 const goodsMedia = require('./goodsMedia');
 const { claim } = require('./claim');
 
@@ -164,7 +165,7 @@ async function claimNext() {
   });
 }
 
-async function processRow(row) {
+async function processRowUnlocked(row) {
   const paths = pathsOf(row);
   try {
     await upload.ensureSource(row.sourceUrl, paths.source);
@@ -226,17 +227,22 @@ async function processRow(row) {
   }
 }
 
-async function runOnce() {
+async function runOnceUnlocked() {
   if (busy) return false;
   busy = true;
   try {
     const row = await claimNext();
     if (!row) return false;
-    await processRow(row);
+    await processRowUnlocked(row);
     return true;
   } finally {
     busy = false;
   }
+}
+
+async function runOnce() {
+  // Share one global video-work slot with uploads and the story transcoder.
+  return uploadGate.run(runOnceUnlocked);
 }
 
 /** 重启恢复：processing 且租约已过期/不存在的行重新排队 */
