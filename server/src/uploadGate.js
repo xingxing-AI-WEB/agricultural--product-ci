@@ -1,7 +1,9 @@
-/** Serialises raw video uploads before they are buffered into Node memory. */
+/** Serialises raw video uploads across the entire request lifecycle. */
+
+const limits = require('./uploadLimits');
 
 const MAX_ACTIVE = Math.max(1, Number(process.env.XZ_MAX_CONCURRENT_VIDEO_UPLOADS || 1));
-const TIMEOUT_MS = Math.max(1000, Number(process.env.XZ_VIDEO_UPLOAD_QUEUE_TIMEOUT_MS || 60000));
+const TIMEOUT_MS = limits.QUEUE_TIMEOUT_MS;
 
 let active = 0;
 let peak = 0;

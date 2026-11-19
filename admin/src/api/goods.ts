@@ -125,7 +125,7 @@ export const goodsApi = {
   uploadImage: (data?: { data?: string; ext?: string; scene?: string }) =>
     post<{ url: string }>('/admin/upload/image', data || {}),
   /**
-   * 商品视频上传（raw mp4，≤256MB）
+   * 商品视频上传（raw mp4，受服务端 XZ_MAX_VIDEO_UPLOAD_MB 限制，默认 96MB）
    * 上传即建媒体草稿行并异步转码，返回 mediaId；转码完成前不会出现在买家端
    */
   uploadVideo: (file: Blob, name: string, goodsId?: number) =>

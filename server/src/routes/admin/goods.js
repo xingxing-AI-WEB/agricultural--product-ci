@@ -688,7 +688,7 @@ module.exports = {
   },
 
   /**
-   * 商品视频上传（raw mp4，≤256MB）→ 建媒体草稿行 → 异步转码（720×720 + 自动封面）。
+   * 商品视频上传（raw mp4，默认≤96MB）→ 建媒体草稿行 → 异步转码（720×720 + 自动封面）。
    *
    * 为什么不再直接返回 url：商品详情页要把视频和图片放进同一个轮播，
    * 需要明确的媒体记录（顺序、封面、转码状态）。上传即建 goods_id=0 的草稿行，
@@ -699,6 +699,9 @@ module.exports = {
     perm: 'goods:goods:save',
     handle: async function (ctx) {
       if (!Buffer.isBuffer(ctx.body)) throw bizError(40008, '视频上传需 raw 二进制请求体');
+      let body = ctx.body;
+      const sourceBytes = body.length;
+      ctx.body = null;
       const m = merchantScope.merchantOf(ctx.d, ctx.admin);
       const goodsId = num(ctx.q.goodsId, 0);
       if (goodsId) {
@@ -714,7 +717,8 @@ module.exports = {
         goodsId: 0,
         uploaderAdminId: Number(ctx.admin && (ctx.admin.adminId || ctx.admin.id) || 0),
       });
-      const file = upload.saveGoodsVideoSource(draft.id, str(ctx.q.name, 'goods.mp4'), ctx.body);
+      const file = upload.saveGoodsVideoSource(draft.id, str(ctx.q.name, 'goods.mp4'), body);
+      body = null;
       const sourceExt = String(str(ctx.q.name, 'goods.mp4')).toLowerCase().endsWith('.mov') ? 'mov' : 'mp4';
       draft.sourceUrl = await upload.publishFile(
         file,
@@ -745,7 +749,7 @@ module.exports = {
         }
       }
       adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', '上传商品视频', String(goodsId || ''), str(ctx.q.name),
-        {}, { mediaId: draft.id, bytes: ctx.body.length });
+        {}, { mediaId: draft.id, bytes: sourceBytes });
       ctx.save();
       goodsVideoProcessor.kick();
       return {
@@ -754,7 +758,7 @@ module.exports = {
         url: '',
         status: draft.status,
         statusText: goodsMedia.STATUS_TEXT[draft.status],
-        bytes: ctx.body.length,
+        bytes: sourceBytes,
       };
     },
   },

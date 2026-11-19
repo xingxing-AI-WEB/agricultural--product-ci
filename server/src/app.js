@@ -28,6 +28,7 @@ const logger = require('./logger');
 const { ok, fail, readBody, readRawBody, parseQuery, corsHeaders } = require('./http');
 const requestGate = require('./requestGate');
 const uploadGate = require('./uploadGate');
+const uploadLimits = require('./uploadLimits');
 const fundLock = require('./fundLock');
 const requestMeta = require('./requestMeta');
 const oss = require('./oss');
@@ -40,10 +41,10 @@ const FUND_LOCK_RE = /^\/api\/(?:mp\/(?:order|payment|love|distribute|fulfill|ex
 
 /** raw 二进制请求体的路由（路径 → 体积上限）：视频上传不走 JSON，base64 太浪费 */
 const RAW_BODY_ROUTES = {
-  'POST /api/admin/upload/video': 256 * 1024 * 1024,
-  'POST /api/admin/upload/goods-video': 256 * 1024 * 1024,
-  'POST /api/admin/story-videos/upload': 256 * 1024 * 1024,
-  'POST /api/mp/upload/goods-video': 256 * 1024 * 1024,
+  'POST /api/admin/upload/video': uploadLimits.MAX_VIDEO_BYTES,
+  'POST /api/admin/upload/goods-video': uploadLimits.MAX_VIDEO_BYTES,
+  'POST /api/admin/story-videos/upload': uploadLimits.MAX_VIDEO_BYTES,
+  'POST /api/mp/upload/goods-video': uploadLimits.MAX_VIDEO_BYTES,
   'POST /api/mp/payment/wechat/notify': 256 * 1024,
   'POST /api/mp/payment/wechat/refund-notify': 256 * 1024,
   'POST /api/mp/logistics/kuaidi100/callback': 256 * 1024,
@@ -233,8 +234,9 @@ function handleRequest(req, res) {
   // 头像上传是唯一允许大请求体的接口（base64 图片，其余接口保持 1MB 上限）；
   // 视频上传走 raw 二进制（Buffer 直接进 ctx.body，业务侧自行校验）
   const rawLimit = RAW_BODY_ROUTES[key];
-  Promise.resolve(rawLimit
-    ? uploadGate.run(function () { return readRawBody(req, rawLimit); })
+  const readAndHandle = function () {
+  return Promise.resolve(rawLimit
+    ? readRawBody(req, rawLimit)
     : readBody(req, url.pathname === '/api/mp/user/avatar' ? 4 * 1024 * 1024 : undefined))
     .then(function (body) {
       return requestGate.run(function () {
@@ -255,6 +257,9 @@ function handleRequest(req, res) {
         return store.readScope({ cache: req.method === 'GET' }).then(function (sc) {
         return scope.run(sc.data, function () {
           const ctx = buildContext(req, url, body, sc.data);
+          // Release the request-body closure reference after building ctx. Raw
+          // video routes then drop ctx.body as soon as the file is staged.
+          body = null;
 
           const respondError = function (err) {
             const e = err || {};
@@ -339,7 +344,9 @@ function handleRequest(req, res) {
         });
         });
       });
-    })
+    });
+  };
+  (rawLimit ? uploadGate.run(readAndHandle) : readAndHandle())
     .catch(function (err) {
       const e = err || {};
       if (e.biz) return fail(res, e.code, e.message);
@@ -357,10 +364,10 @@ const server = http.createServer(function (req, res) {
     fail(res, 50000, '服务器内部错误');
   }
 });
-server.requestTimeout = Number(process.env.XZ_REQUEST_TIMEOUT_MS || 30000);
+server.requestTimeout = Number(process.env.XZ_REQUEST_TIMEOUT_MS || uploadLimits.REQUEST_TIMEOUT_MS);
 server.headersTimeout = Number(process.env.XZ_HEADERS_TIMEOUT_MS || 15000);
 server.keepAliveTimeout = Number(process.env.XZ_KEEPALIVE_TIMEOUT_MS || 5000);
-server.timeout = Number(process.env.XZ_SOCKET_TIMEOUT_MS || 35000);
+server.timeout = Number(process.env.XZ_SOCKET_TIMEOUT_MS || (uploadLimits.REQUEST_TIMEOUT_MS + 60000));
 
 /** 先初始化存储（MySQL 需要先建表并载入数据），再开始监听 */
 store.init().then(function () {

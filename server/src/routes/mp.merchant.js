@@ -568,7 +568,7 @@ module.exports = {
   },
 
   /**
-   * 商家版商品视频上传（mp4/mov，multipart，≤256MB）。
+   * 商家版商品视频上传（mp4/mov，multipart，默认≤96MB）。
    *
    * 与运营端一致：上传即建 goods_id=0 的草稿行并异步转码（720×720 + 自动封面），
    * 保存商品时通过 videoMediaId 挂载。转码完成前买家端不会展示该视频。
@@ -578,7 +578,12 @@ module.exports = {
     handle: async function (ctx) {
       currentMerchant(ctx.d, ctx.user.userId);
       const file = multipartFile(ctx);
-      if (file.data.length > 256 * 1024 * 1024) throw bizError(40008, '商品视频不能超过 256MB');
+      const sourceBytes = file.data.length;
+      if (sourceBytes > upload.MAX_VIDEO_BYTES) {
+        const mb = Math.floor(upload.MAX_VIDEO_BYTES / 1024 / 1024);
+        throw bizError(40008, '商品视频不能超过 ' + mb + 'MB');
+      }
+      ctx.body = null;
       const name = String(ctx.q.name || file.filename || 'goods.mp4').slice(0, 120);
       const draft = goodsMedia.createVideoDraft(ctx.d, {
         goodsId: 0,
@@ -588,6 +593,7 @@ module.exports = {
       let saved = null;
       try {
         saved = upload.saveGoodsVideoSource(draft.id, name, file.data);
+        file.data = null;
       } catch (error) {
         goodsMedia.removeRow(ctx.d, draft);
         throw error;
@@ -626,7 +632,7 @@ module.exports = {
         posterUrl: '',
         status: draft.status,
         statusText: goodsMedia.STATUS_TEXT[draft.status],
-        bytes: file.data.length,
+        bytes: sourceBytes,
       };
     },
   },

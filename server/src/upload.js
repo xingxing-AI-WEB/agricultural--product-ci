@@ -14,6 +14,7 @@ const path = require('path');
 
 const { bizError } = require('./http');
 const oss = require('./oss');
+const uploadLimits = require('./uploadLimits');
 
 const ROOT = process.env.XZ_UPLOAD_DIR || path.join(__dirname, '..', 'data', 'uploads');
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -66,13 +67,15 @@ function saveImage(name, base64, ext, maxBytes) {
  * - 文件名加时间戳与随机段，避免同名覆盖（旧文件由调用方按需 removeByUrl 清理）
  */
 const VIDEO_WHITELIST = { mp4: 'mp4', mov: 'mov' };
-const MAX_VIDEO_BYTES = 256 * 1024 * 1024;
-const MAX_STORY_VIDEO_BYTES = 256 * 1024 * 1024;
+const MAX_VIDEO_BYTES = uploadLimits.MAX_VIDEO_BYTES;
+const MAX_STORY_VIDEO_BYTES = uploadLimits.MAX_VIDEO_BYTES;
 const STORY_ROOT = path.join(ROOT, 'story-videos');
 
 function saveVideo(name, buf) {
   if (!Buffer.isBuffer(buf) || !buf.length) throw bizError(40008, '缺少视频内容');
-  if (buf.length > MAX_VIDEO_BYTES) throw bizError(40008, '视频不能超过 256MB');
+  if (buf.length > MAX_VIDEO_BYTES) {
+    throw bizError(40008, '视频不能超过 ' + uploadLimits.MAX_VIDEO_MB + 'MB');
+  }
   const ext = VIDEO_WHITELIST[String(name || '').toLowerCase().split('.').pop().replace(/^\./, '')];
   if (!ext) throw bizError(40008, '不支持的视频格式（仅支持 MP4/MOV）');
 
@@ -118,7 +121,9 @@ function storySourcePath(id, name) {
 
 function saveStorySource(id, name, buf) {
   if (!Buffer.isBuffer(buf) || !buf.length) throw bizError(40008, '缺少视频内容');
-  if (buf.length > MAX_STORY_VIDEO_BYTES) throw bizError(40008, '视频不能超过 256MB');
+  if (buf.length > MAX_STORY_VIDEO_BYTES) {
+    throw bizError(40008, '视频不能超过 ' + uploadLimits.MAX_VIDEO_MB + 'MB');
+  }
   const ext = String(name || '').toLowerCase().split('.').pop().replace(/^\./, '');
   if (['mp4', 'mov'].indexOf(ext) === -1) {
     throw bizError(40008, '仅支持 MP4 / MOV 视频');
@@ -159,7 +164,9 @@ function goodsVideoSourcePath(id, name) {
 /** 商品视频原始素材落盘（转码成功后会删除，失败保留以便重新转码） */
 function saveGoodsVideoSource(id, name, buf) {
   if (!Buffer.isBuffer(buf) || !buf.length) throw bizError(40008, '缺少视频内容');
-  if (buf.length > MAX_VIDEO_BYTES) throw bizError(40008, '商品视频不能超过 256MB');
+  if (buf.length > MAX_VIDEO_BYTES) {
+    throw bizError(40008, '商品视频不能超过 ' + uploadLimits.MAX_VIDEO_MB + 'MB');
+  }
   const ext = String(name || '').toLowerCase().split('.').pop().replace(/^\./, '');
   if (['mp4', 'mov'].indexOf(ext) === -1) {
     throw bizError(40008, '商品视频仅支持 MP4 / MOV');

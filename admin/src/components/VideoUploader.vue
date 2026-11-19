@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { goodsApi } from '@/api/goods'
+import { MAX_VIDEO_UPLOAD_BYTES, MAX_VIDEO_UPLOAD_MB } from '@/config/upload'
 
 withDefaults(defineProps<{ modelValue: string; hint?: string }>(), { hint: '' })
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
@@ -22,8 +23,8 @@ async function onFile(event: Event): Promise<void> {
     ElMessage.warning('商品视频仅支持 MP4 / MOV')
     return
   }
-  if (file.size > 256 * 1024 * 1024) {
-    ElMessage.warning('商品视频不能超过 256MB')
+  if (file.size > MAX_VIDEO_UPLOAD_BYTES) {
+    ElMessage.warning(`商品视频不能超过 ${MAX_VIDEO_UPLOAD_MB}MB`)
     return
   }
   uploading.value = true

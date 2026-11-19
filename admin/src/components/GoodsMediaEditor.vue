@@ -11,6 +11,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { goodsApi, type GoodsMediaItem } from '@/api/goods'
+import { MAX_VIDEO_UPLOAD_BYTES, MAX_VIDEO_UPLOAD_MB } from '@/config/upload'
 
 const props = withDefaults(
   defineProps<{ modelValue: GoodsMediaItem[]; goodsId?: number; maxImages?: number }>(),
@@ -225,8 +226,8 @@ async function onVideoFile(e: Event): Promise<void> {
     ElMessage.warning('商品视频仅支持 MP4 / MOV')
     return
   }
-  if (file.size > 256 * 1024 * 1024) {
-    ElMessage.warning('商品视频不能超过 256MB')
+  if (file.size > MAX_VIDEO_UPLOAD_BYTES) {
+    ElMessage.warning(`商品视频不能超过 ${MAX_VIDEO_UPLOAD_MB}MB`)
     return
   }
   uploadingVideo.value = true
@@ -482,7 +483,7 @@ onBeforeUnmount(stopPolling)
     </div>
 
     <div class="foot-tip">
-      图片建议 1:1（1080×1080，≤500KB）；视频 MP4/MOV、≤256MB、≤3 分钟，上传后自动转码为 720×720
+      图片建议 1:1（1080×1080，≤500KB）；视频 MP4/MOV、≤{{ MAX_VIDEO_UPLOAD_MB }}MB、≤3 分钟，上传后自动转码为 720×720
       并生成封面。转码完成后才会在买家端展示。
     </div>
 

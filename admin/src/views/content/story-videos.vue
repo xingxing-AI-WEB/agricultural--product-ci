@@ -8,6 +8,7 @@ import {
   type StoryVideoOption,
 } from '@/api/storyVideo'
 import { PERM } from '@/config/constants'
+import { MAX_VIDEO_UPLOAD_MB } from '@/config/upload'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import Pager from '@/components/Pager.vue'
@@ -23,6 +24,7 @@ const status = ref('all')
 const keyword = ref('')
 const options = ref<StoryVideoOption[]>([])
 const maxDurationSec = ref(300)
+const maxVideoMB = ref(MAX_VIDEO_UPLOAD_MB)
 const uploading = ref(false)
 const fileInput = ref<HTMLInputElement>()
 const progressText = ref('')
@@ -112,6 +114,7 @@ async function loadOptions(): Promise<void> {
   const res = await storyVideoApi.options()
   options.value = res.farmers
   maxDurationSec.value = res.maxDurationSec
+  maxVideoMB.value = Number(res.maxVideoMB) || maxVideoMB.value
   if (farmerFilterId.value) {
     const index = options.value.findIndex((item) => item.farmerId === farmerFilterId.value)
     if (index >= 0) {
@@ -183,8 +186,8 @@ async function uploadFiles(event: Event): Promise<void> {
       failed.push(`${file.name}（格式不支持）`)
       continue
     }
-    if (file.size > 256 * 1024 * 1024) {
-      failed.push(`${file.name}（超过 256MB）`)
+    if (file.size > maxVideoMB.value * 1024 * 1024) {
+      failed.push(`${file.name}（超过 ${maxVideoMB.value}MB）`)
       continue
     }
     accepted.push(file)
@@ -221,7 +224,7 @@ async function uploadFiles(event: Event): Promise<void> {
     }
   }
   try {
-    // 视频原始文件最大 256MB，逐个上传避免多条请求同时占用 Node 内存和带宽。
+    // 视频原始文件受服务端上限约束，逐个上传避免多条请求同时占用 Node 内存和带宽。
     await worker()
     await load()
     if (success) ElMessage.success(`已提交 ${success} 条视频，转码完成后可发布`)
@@ -428,7 +431,7 @@ onBeforeUnmount(() => {
         type="info"
         :closable="false"
         show-icon
-        :title="`支持 MP4/MOV，单文件不超过 256MB、时长不超过 ${Math.round(maxDurationSec / 60)} 分钟；上传后统一转为 720×1280、H.264/AAC、faststart。`"
+        :title="`支持 MP4/MOV，单文件不超过 ${maxVideoMB}MB、时长不超过 ${Math.round(maxDurationSec / 60)} 分钟；上传后统一转为 720×1280、H.264/AAC、faststart。`"
       />
       <div v-if="progressText" class="progress">{{ progressText }}</div>
 

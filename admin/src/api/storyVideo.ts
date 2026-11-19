@@ -55,7 +55,12 @@ export interface StoryVideoOption {
 }
 
 export const storyVideoApi = {
-  options: () => get<{ farmers: StoryVideoOption[]; maxDurationSec: number }>('/admin/story-videos/options'),
+  options: () => get<{
+    farmers: StoryVideoOption[]
+    maxDurationSec: number
+    maxVideoMB: number
+    maxVideoBytes: number
+  }>('/admin/story-videos/options'),
   list: (params: Record<string, unknown>) =>
     get<PageResult<StoryVideoItem>>('/admin/story-videos/list', params),
   detail: (storyVideoId: number) =>

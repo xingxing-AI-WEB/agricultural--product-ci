@@ -7,6 +7,7 @@ const upload = require('../../upload');
 const storyVideos = require('../../storyVideos');
 const notify = require('../../notify');
 const videoProcessor = require('../../videoProcessor');
+const uploadLimits = require('../../uploadLimits');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
 
@@ -84,7 +85,12 @@ module.exports = {
             }),
           };
         });
-      return { farmers: farmers, maxDurationSec: videoProcessor.MAX_SECONDS };
+      return {
+        farmers: farmers,
+        maxDurationSec: videoProcessor.MAX_SECONDS,
+        maxVideoMB: uploadLimits.MAX_VIDEO_MB,
+        maxVideoBytes: uploadLimits.MAX_VIDEO_BYTES,
+      };
     },
   },
 
@@ -139,9 +145,13 @@ module.exports = {
     perm: 'farmer:story:edit',
     handle: async function (ctx) {
       if (!Buffer.isBuffer(ctx.body)) throw bizError(40008, '视频上传需 raw 二进制请求体');
+      let body = ctx.body;
+      const sourceBytes = body.length;
+      ctx.body = null;
       const id = storyVideos.nextId(ctx.d);
       const sourceName = str(ctx.q.name, 'video.mp4').slice(0, 255);
-      const sourcePath = upload.saveStorySource(id, sourceName, ctx.body);
+      const sourcePath = upload.saveStorySource(id, sourceName, body);
+      body = null;
       try {
         await videoProcessor.probe(sourcePath);
       } catch (error) {
@@ -171,7 +181,7 @@ module.exports = {
         durationSec: 0,
         width: 0,
         height: 0,
-        bytes: ctx.body.length,
+        bytes: sourceBytes,
         status: storyVideos.STATUS.UPLOADED,
         enabled: false,
         sort: 0,
@@ -187,7 +197,7 @@ module.exports = {
       storyVideos.rowsOf(ctx.d).unshift(row);
       adminRules.writeOperationLog(
         ctx.d, ctx.admin, '短视频内容', '上传视频', String(id),
-        sourceName, {}, { sourceUrl: sourceUrl, bytes: ctx.body.length }
+        sourceName, {}, { sourceUrl: sourceUrl, bytes: sourceBytes }
       );
       ctx.save();
       return { storyVideoId: id, status: row.status, sourceUrl: sourceUrl };

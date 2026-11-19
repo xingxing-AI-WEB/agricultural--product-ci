@@ -405,14 +405,18 @@ module.exports = {
     perm: 'farmer:story:edit',
     handle: async function (ctx) {
       if (!Buffer.isBuffer(ctx.body)) throw bizError(40008, '视频上传需 raw 二进制请求体');
+      let body = ctx.body;
+      const sourceBytes = body.length;
+      ctx.body = null;
       const name = str(ctx.q.name, 'video.mp4');
-      const file = upload.saveVideo(name, ctx.body);
+      const file = upload.saveVideo(name, body);
+      body = null;
       const key = 'farmer-videos/' + path.basename(file);
-      const url = await upload.publishAndCleanup(key, file, 'video/mp4');
+      const url = await upload.publishAndCleanup(file, key, 'video/mp4');
       adminRules.writeOperationLog(ctx.d, ctx.admin, '农户管理', '上传故事视频', '', str(ctx.q.name),
-        {}, { url: url, bytes: ctx.body.length });
+        {}, { url: url, bytes: sourceBytes });
       ctx.save();
-      return { url: url, bytes: ctx.body.length };
+      return { url: url, bytes: sourceBytes };
     },
   },
 

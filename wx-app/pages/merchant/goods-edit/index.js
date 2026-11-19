@@ -10,7 +10,8 @@ const track = require('../../../utils/track');
 const goodsValidation = require('../../../utils/goodsValidation');
 
 const MAX_IMAGES = 6;
-const MAX_VIDEO_BYTES = 256 * 1024 * 1024;
+const MAX_VIDEO_MB = 96;
+const MAX_VIDEO_BYTES = MAX_VIDEO_MB * 1024 * 1024;
 
 const CATEGORY_TREE = {
   primary: [
@@ -475,12 +476,24 @@ Page({
       success: function (res) {
         const file = (res.tempFiles || [])[0];
         if (!file) return;
-        if (Number(file.size || 0) > MAX_VIDEO_BYTES) {
-          wx.showToast({ title: '视频不能超过 256MB', icon: 'none' });
-          return;
-        }
         const upload = function (filePath) {
-          self.uploadVideo(filePath);
+          if (!wx.getFileSystemManager) {
+            self.uploadVideo(filePath);
+            return;
+          }
+          wx.getFileSystemManager().getFileInfo({
+            filePath: filePath,
+            success: function (info) {
+              if (Number(info.size || 0) > MAX_VIDEO_BYTES) {
+                wx.showToast({ title: '压缩后视频仍超过 ' + MAX_VIDEO_MB + 'MB', icon: 'none' });
+                return;
+              }
+              self.uploadVideo(filePath);
+            },
+            fail: function () {
+              self.uploadVideo(filePath);
+            },
+          });
         };
         // 先压缩再上传：微信 compressVideo 失败时退回原视频，不阻断流程
         if (wx.compressVideo) {

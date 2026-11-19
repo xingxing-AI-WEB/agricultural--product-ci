@@ -69,21 +69,54 @@ function readBody(req, limitBytes) {
 function readRawBody(req, limitBytes) {
   const limit = limitBytes || 1024 * 1024;
   return new Promise(function (resolve, reject) {
+    const declared = Number(req.headers['content-length']);
+    if (Number.isFinite(declared) && declared > limit) {
+      req.resume();
+      return reject(Object.assign(
+        new Error('请求体过大（上限 ' + Math.floor(limit / 1024 / 1024) + 'MB）'),
+        { code: 41300 }
+      ));
+    }
+
     let size = 0;
-    const chunks = [];
+    let settled = false;
+    const preallocated = Number.isFinite(declared) && declared > 0
+      ? Buffer.allocUnsafe(declared)
+      : null;
+    const chunks = preallocated ? null : [];
+    const fail = function (err) {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
     req.on('data', function (c) {
       size += c.length;
       if (size > limit) {
-        reject(Object.assign(new Error('请求体过大'), { code: 41300 }));
+        fail(Object.assign(new Error('请求体过大'), { code: 41300 }));
         req.destroy();
         return;
       }
-      chunks.push(c);
+      if (preallocated && size > preallocated.length) {
+        fail(Object.assign(new Error('请求体长度与 Content-Length 不一致'), { code: 40007 }));
+        req.destroy();
+        return;
+      }
+      if (preallocated) {
+        c.copy(preallocated, size - c.length);
+      } else {
+        chunks.push(c);
+      }
     });
     req.on('end', function () {
+      if (settled) return;
+      settled = true;
+      if (preallocated) {
+        resolve(size === preallocated.length ? preallocated : preallocated.subarray(0, size));
+        return;
+      }
       resolve(Buffer.concat(chunks));
     });
-    req.on('error', reject);
+    req.on('error', fail);
   });
 }
 
