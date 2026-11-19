@@ -152,12 +152,18 @@ function resettable(r) {
 
 /** 历史单例恢复成「空档案」：userId=0 / farmerId=0 / certStatus=-1 */
 function clearSelfSingleton(d) {
-  d.farmerSelf = {
+  const empty = {
     farmerId: 0, userId: 0, name: '', contactName: '', phone: '',
     region: [], regionText: '', disabilityType: '', disabilityLevel: 0,
     manageType: '', certStatus: -1, submitTime: 0, certTime: 0,
     rejectReason: '', materialDeleted: false, materials: [],
   };
+  const self = d.farmerSelf && typeof d.farmerSelf === 'object' ? d.farmerSelf : {};
+  Object.keys(self).forEach(function (key) {
+    if (!(key in empty)) delete self[key];
+  });
+  Object.keys(empty).forEach(function (key) { self[key] = empty[key]; });
+  d.farmerSelf = self;
 }
 
 function resetOne(d, r) {
