@@ -61,8 +61,8 @@ Page({
     merchantState: 'not_applied',
     merchantReason: '',
     merchantLoaded: false,
-    merchantTitle: '切换商家版',
-    merchantDesc: '未入驻，完成助残农户认证后即可使用',
+    merchantTitle: '商家入驻',
+    merchantDesc: '尚未提交入驻申请，完成助残农户认证后即可使用',
     functions: [
       /*
        * 图标配色：浅底 + 深色图标（对比度 ≥ 4.5:1）
@@ -244,7 +244,7 @@ Page({
           merchantState: 'not_applied',
           merchantReason: '商家状态加载失败，请稍后重试',
           merchantLoaded: true,
-          merchantTitle: '切换商家版',
+          merchantTitle: '商家入驻',
           merchantDesc: '商家状态加载失败，请点击重试',
         });
         return null;

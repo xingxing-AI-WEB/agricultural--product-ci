@@ -144,7 +144,11 @@ Page({
 
   onLoad: function () {
     track.track('page_view', { pageName: 'love' }, 'love');
-    this.load(true);
+    const self = this;
+    this._initialLoad = this.load(true).then(function (res) {
+      self._initialLoad = null;
+      return res;
+    });
   },
 
   /** v2 起爱心值是 TabBar 第二页：同步选中态（不设的话切回来高亮会停在上一个 tab） */
@@ -152,8 +156,11 @@ Page({
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       this.getTabBar().setData({ selected: 1 });
     }
-    // tab 页实例常驻；每次显示都静默刷新汇总，不重置列表和滚动位置。
-    this.refreshSummary();
+    // 首次显示等流水加载完成后再刷新汇总，避免两个请求乱序覆盖新余额。
+    const self = this;
+    const refresh = function () { self.refreshSummary(); };
+    if (this._initialLoad) this._initialLoad.then(refresh, refresh);
+    else refresh();
     // 2026-11-03 客户反馈：tab 页实例常驻，上次滑到下面后从「我的」切回来直接停在页底。
     // 跳子页（兑换/捐赠/时长/小摊）返回时要保留浏览位置，用 _goingSub 区分两种离开。
     if (this._goingSub) {

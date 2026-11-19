@@ -158,6 +158,7 @@ async function main() {
     await conn.beginTransaction();
     // 先锁账号主表，再读角色聚合，避免 GROUP BY + FOR UPDATE 的兼容性差异。
     await conn.query('SELECT admin_id FROM admin_users FOR UPDATE');
+    await conn.query('SELECT id FROM roles FOR UPDATE');
     const locked = await readAccounts(conn);
     validateKeep(locked, keep);
     const remove = locked.filter(function (row) { return keep.indexOf(row.account) < 0; });
@@ -198,8 +199,6 @@ async function main() {
     } else {
       console.log('[accounts] 无需删除角色');
     }
-    await conn.commit();
-
     const after = await readAccounts(conn);
     const rolesAfter = await readRoles(conn);
     const leaked = after.filter(function (row) { return keep.indexOf(row.account) < 0; });
@@ -211,6 +210,8 @@ async function main() {
       throw new Error('清理后仍有非保留角色：' +
         leakedRoles.map(function (row) { return row.role_code; }).join(', '));
     }
+    // 复核通过后再提交；发现任何残留都在事务内回滚。
+    await conn.commit();
     console.log('[accounts] 清理完成，当前仅剩：' + after.map(function (row) { return row.account; }).join(', '));
     console.log('[accounts] 当前角色：' + rolesAfter.map(function (row) { return row.role_code; }).join(', '));
   } catch (e) {
