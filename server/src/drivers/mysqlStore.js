@@ -1717,6 +1717,27 @@ SPECS.forEach(function (s) { BY_COLLECTION[s.collection] = s; });
 
 // 单实体（非集合）映射
 // user 已随多用户改造（A3，2026-10-28）移入 SPECS（collection: 'users'）
+function emptyFarmerSelf() {
+  return {
+    farmerId: 0,
+    userId: 0,
+    name: '',
+    contactName: '',
+    phone: '',
+    region: [],
+    regionText: '',
+    disabilityType: '',
+    disabilityLevel: 0,
+    manageType: '',
+    certStatus: -1,
+    submitTime: 0,
+    certTime: 0,
+    rejectReason: '',
+    materialDeleted: false,
+    materials: [],
+  };
+}
+
 const SINGLE_SPECS = {
   farmerSelf: {
     table: 'farmer_profiles', pk: 'user_id',
@@ -1767,7 +1788,9 @@ async function buildSnapshotTemplateOnce() {
     // 空表就是空集合；不能再回填演示账号，否则“清空用户”在 MySQL 下会复活。
     d.users = Array.isArray(d.users) ? d.users : [];
     const [profileRows] = await conn.query('SELECT * FROM `farmer_profiles` LIMIT 1');
-    d.farmerSelf = profileRows.length ? SINGLE_SPECS.farmerSelf.from(profileRows[0]) : seed.farmerSelf;
+    // 历史单例无行时必须为空档案，不能回退到种子 userId=1。
+    // 否则生产清库后会自动“绑定”到 1 号用户，旧接口会把它当成本人农户。
+    d.farmerSelf = profileRows.length ? SINGLE_SPECS.farmerSelf.from(profileRows[0]) : emptyFarmerSelf();
 
     // 关联表回填（角色权限 / 账号角色）
     const [permRows] = await conn.query('SELECT * FROM `role_permissions`');
@@ -1989,7 +2012,15 @@ async function commitOnce(d, tracker) {
 
     // 3) 单实体（农户档案；用户已随多用户改造 A3 移入 SPECS 集合保存）
     const profileDirty = tracker.dirty('farmerSelf');
-    if (profileDirty.length) await writeEntity(conn, SINGLE_SPECS.farmerSelf, d.farmerSelf);
+    if (profileDirty.length) {
+      // 空档案表示“没有绑定任何用户”，删除遗留单例行；不要用 userId=0 写一行，
+      // 旧映射会把 0 兜底成 1，导致解绑后仍绑定到 1 号用户。
+      if (!Number(d.farmerSelf && d.farmerSelf.userId)) {
+        await conn.query('DELETE FROM `farmer_profiles`');
+      } else {
+        await writeEntity(conn, SINGLE_SPECS.farmerSelf, d.farmerSelf);
+      }
+    }
 
     // 4) 序号
     const seqDirty = tracker.dirty('seq');
