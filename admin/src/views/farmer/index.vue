@@ -86,6 +86,29 @@ function openReject(row: FarmerListItem): void {
   rejectVisible.value = true
 }
 
+/**
+ * 解绑认领：把这家农户从当前微信账号上摘下来（clearOwner=1）。
+ * 只动账号绑定，门店、商品、订单、收益全部保留 —— 换商家接手时也走这里。
+ */
+async function unbind(row: FarmerListItem): Promise<void> {
+  try {
+    await ElMessageBox.confirm(
+      `确认解除「${row.name}」与当前微信账号的绑定？解绑后该账号在小程序里回到「未提交入驻」，门店、商品与订单不受影响。`,
+      '解绑认领',
+      { type: 'warning', confirmButtonText: '确认解绑' },
+    )
+  } catch {
+    return
+  }
+  try {
+    const res = await farmerApi.enrollReset({ farmerId: row.id, clearOwner: 1 })
+    ElMessage.success(res.unbound ? '已解绑，新入驻码：' + res.enrollCode : '已重置入驻码：' + res.enrollCode)
+    load()
+  } catch {
+    /* 接口层已提示错误 */
+  }
+}
+
 /* ---------------- 认证材料查看（P0-6 配套） ---------------- */
 const materialsVisible = ref(false)
 const materialsLoading = ref(false)
@@ -290,6 +313,15 @@ onMounted(load)
               v-if="row.certStatus === 0 && hasMissingRequired(row)"
               class="mat-warn"
             >材料缺失</span>
+            <!--
+              已认证却没有门店 = 数据不一致：C 端「我的」会显示
+              「商家资料待确认 · 入驻资料已提交，店铺尚未开通」。运营必须先看到，
+              再决定是补建门店（真实农户）还是解绑（测试/误绑残留）。
+            -->
+            <span
+              v-if="row.certStatus === 1 && row.hasShop === false"
+              class="mat-warn"
+            >无门店</span>
           </template>
         </el-table-column>
         <el-table-column label="操作" min-width="200" fixed="right">
@@ -300,6 +332,14 @@ onMounted(load)
               <el-button v-perm="PERM.FARMER_AUDIT" link type="danger" @click="openReject(row)">驳回</el-button>
             </template>
             <el-button link type="primary" @click="router.push(`/farmer/detail/${row.id}`)">查看</el-button>
+            <!-- 解绑认领：让这个微信号回到「未提交入驻」，门店与商品不动 -->
+            <el-button
+              v-if="row.certStatus === 1 && Number(row.boundUserId || 0) > 0"
+              v-perm="PERM.FARMER_SAVE"
+              link
+              type="warning"
+              @click="unbind(row)"
+            >解绑认领</el-button>
           </template>
         </el-table-column>
       </el-table>

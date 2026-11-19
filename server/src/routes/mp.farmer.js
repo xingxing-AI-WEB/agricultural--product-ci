@@ -175,8 +175,9 @@ module.exports = {
     auth: 'mp',
     handle: function (ctx) {
       const uid = Number(ctx.user.userId);
+      // uid=0 时不能走单例兜底：farmerSelf.userId 也是 0，会误命中
       const f = farmerProfile.findByUserId(ctx.d, uid) ||
-        (ctx.d.farmerSelf && Number(ctx.d.farmerSelf.userId) === uid ? ctx.d.farmerSelf : null);
+        (uid > 0 && ctx.d.farmerSelf && Number(ctx.d.farmerSelf.userId) === uid ? ctx.d.farmerSelf : null);
       if (!f || !f.farmerId) throw bizError(40030, '请先完成农户认证');
       const visible = !(ctx.q.visible === false || ctx.q.visible === 'false' || Number(ctx.q.visible) === 0);
       f.careListVisible = visible;

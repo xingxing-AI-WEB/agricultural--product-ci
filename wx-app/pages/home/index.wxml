@@ -1,3 +1,29 @@
+<!--
+  一级页三个出口：我来帮 / 农户中心 / 逛集市。
+
+  抽成模板的原因（2026-11-19 反馈）：原来这段写死在 `.story-body` 里，
+  而 `.story-body` 属于 `wx:else` 分支 —— 没有故事时整条链走 `wx:elif="{{!total}}"`，
+  三个出口一起消失，「农户中心」和「逛集市」就没入口了。
+  集市本身有「这个分类下还没有商品」空态，没商品是可以正常浏览的，
+  不能因为故事为空就把入口藏掉。
+-->
+<template name="storyExits">
+  <view class="story-links">
+    <view class="story-more" catchtap="onFarmerGoodsTap">
+      <text>我来帮</text>
+      <view class="story-more-arw ic ic-chevron-right-white"></view>
+    </view>
+    <view class="story-sell" catchtap="onSellTap">
+      <view class="story-sell-ic ic ic-store-white"></view>
+      <text>农户中心</text>
+    </view>
+    <view class="story-market" catchtap="onMarketTap">
+      <view class="story-market-ic ic ic-grid-white"></view>
+      <text>逛集市</text>
+    </view>
+  </view>
+</template>
+
 <!-- 首页 · 故事流（原型 v2）：一条故事 + 两个按钮，仅此而已 -->
 <view class="pg {{clearMode ? 'clearing' : ''}} {{chromeOn ? '' : 'chrome-off'}}" bindtouchstart="onTouchStart" bindtouchend="onTouchEnd">
   <!--
@@ -24,18 +50,24 @@
     <view class="sk-block"></view>
   </view>
 
-  <!-- 拉取失败：给重试，不白屏 -->
+  <!-- 拉取失败：给重试，不白屏；出口保留，避免一条故事拉不到就困在首页 -->
   <view wx:elif="{{failed}}" class="story story-fail">
     <view class="fail-ic ic ic-warn-ink3"></view>
     <view class="fail-t">故事没加载出来</view>
     <view class="fail-d">可能是网络不稳，点一下再试</view>
     <view class="fail-btn" bindtap="onRetry">重新加载</view>
+    <view class="fail-exits">
+      <template is="storyExits" />
+    </view>
   </view>
 
-  <!-- 空态：所有农户都下架了 -->
+  <!-- 空态：还没有已发布的故事。三者常驻，不能因为没故事就没入口 -->
   <view wx:elif="{{!total}}" class="story story-fail">
     <view class="fail-t">暂时还没有故事</view>
-    <view class="fail-d">运营正在拍摄录入，晚点再来看看</view>
+    <view class="fail-d">运营正在拍摄录入；也可以先逛逛集市</view>
+    <view class="fail-exits">
+      <template is="storyExits" />
+    </view>
   </view>
 
   <!-- 故事本体：首页只展示已发布且可播放的真实视频 -->
@@ -229,21 +261,8 @@
       <!-- 1105 会议：首页加一句「一起做公益」引导语，说明看故事/买农货就是在帮人 -->
       <view class="story-slogan">看视频 · 选好物 · 帮农户</view>
 
-      <!-- 进二级页 / 农户入驻 / 逛集市：一级页三个出口，按「先看故事 → 再卖自己的货 → 最后逛集市」排 -->
-      <view class="story-links">
-        <view class="story-more" catchtap="onFarmerGoodsTap">
-          <text>我来帮</text>
-          <view class="story-more-arw ic ic-chevron-right-white"></view>
-        </view>
-        <view class="story-sell" catchtap="onSellTap">
-          <view class="story-sell-ic ic ic-store-white"></view>
-          <text>农户中心</text>
-        </view>
-        <view class="story-market" catchtap="onMarketTap">
-          <view class="story-market-ic ic ic-grid-white"></view>
-          <text>逛集市</text>
-        </view>
-      </view>
+      <!-- 进二级页 / 农户入驻 / 逛集市：一级页三个出口 -->
+      <template is="storyExits" />
     </view>
 
     <!-- 暂停态中央图标：先出图标再等视频真停，视觉上「点了立刻有反应」 -->

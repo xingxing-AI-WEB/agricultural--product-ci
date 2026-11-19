@@ -608,7 +608,8 @@
 
 .clearing .story-top,
 .clearing .story-body,
-.clearing .shop-slip {
+.clearing .shop-slip,
+.clearing .fail-exits {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -642,6 +643,34 @@
   align-items: center;
   justify-content: center;
   gap: 14rpx;
+}
+
+/*
+ * 空态 / 失败态的底部出口（2026-11-19）：
+ * 底边距与 .story-body 完全一致，故事↔空态切换时三个按钮位置不跳动。
+ * 空态时居中排，避免三个按钮悬在左下角显得像残留。
+ */
+.fail-exits {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 0 40rpx calc(env(safe-area-inset-bottom) + 150rpx);
+}
+
+.fail-exits .story-links {
+  margin-top: 0;
+  justify-content: center;
+  gap: 20rpx;
+}
+
+/*
+ * 空态不显示「我来帮」：它买的是「当前这条故事所属农户」的货，
+ * 没有故事时 onFarmerGoodsTap 会直接 return —— 留着就是个点了没反应的死按钮。
+ * 只保留「农户中心」和「逛集市」，两个都能独立进入。
+ */
+.fail-exits .story-more {
+  display: none;
 }
 
 .fail-ic {

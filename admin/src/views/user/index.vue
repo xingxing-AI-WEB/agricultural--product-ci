@@ -121,13 +121,23 @@ onMounted(load)
 </template>
 
 <style scoped lang="scss">
+/*
+ * 页头标题 + 一行说明（2026-11-19 反馈「和旁边靠得太紧」）。
+ * 原来标题只加了 font-weight 600，字号仍是 14px，和 12px 的说明在视觉上连成一句；
+ * 这里用「字号 + 字重 + 间距」三层把层级拉开，光加 margin 不够。
+ */
 .title {
-  font-weight: 600;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-bold);
+  color: var(--ink);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
 }
 
 .tip {
-  margin-left: 10px;
-  font-size: 12px;
+  margin-left: 8px;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
 }
 
 .user-cell {

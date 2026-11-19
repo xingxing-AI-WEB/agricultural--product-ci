@@ -97,6 +97,17 @@ function farmerRow(d, f) {
     materialTypes: Array.from(new Set((cert.materials || []).map(function (m) {
       return String(m.type || '') === 'id_card' ? 'id_card_front' : String(m.type || '');
     }).filter(Boolean))),
+    /*
+     * 账号绑定与门店存在性：运营要能一眼看出「已认证但没门店」的异常态
+     * （C 端会显示「商家资料待确认 / 入驻资料已提交，店铺尚未开通」），
+     * 也需要在列表上直接解绑误绑的微信账号。
+     */
+    boundUserId: Number(
+      f.userId ||
+      (cert.isSelf && d.farmerSelf ? d.farmerSelf.userId : 0) ||
+      0
+    ),
+    hasShop: !!(require('../../farmerProfile').shopOfFarmer(d, f.farmerId)),
   };
 }
 

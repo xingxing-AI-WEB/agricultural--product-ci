@@ -536,7 +536,13 @@ module.exports = {
     },
   },
 
-  /** 重置入驻码：clearOwner=1 时同时解绑当前认领人（换商家接手用） */
+  /**
+   * 重置入驻码：clearOwner=1 时同时解绑当前认领人（换商家接手用）
+   *
+   * 注意落库行：`effectiveCert().row` 在「历史单例 farmerSelf」场景下是
+   * `Object.assign({}, 种子行, ...)` 生成的**副本**，往上写 userId 不会落库 ——
+   * 这正是「解绑点了没反应、商家版一直卡在待确认」的原因。这里一律写真实行。
+   */
   'POST /api/admin/farmer/enroll-reset': {
     auth: 'admin',
     perm: 'farmer:farmer:save',
@@ -544,16 +550,31 @@ module.exports = {
       const d = ctx.d;
       const cert = effectiveCert(d, ctx.q.farmerId);
       const f = cert.row;
-      f.enrollCode = genEnrollCode(d);
+      const real = farmerProfile.findById(d, f.farmerId) || f;
+      real.enrollCode = genEnrollCode(d);
+      const ownerUid = Number(real.userId || 0);
       let unbound = false;
-      if (num(ctx.q.clearOwner) === 1 && Number(f.userId || 0)) {
-        f.userId = 0;
-        unbound = true;
+      if (num(ctx.q.clearOwner) === 1) {
+        if (ownerUid) {
+          real.userId = 0;
+          unbound = true;
+        }
+        // 同一农户的历史单例绑定、门店归属人都是同一个人，换人接手时一并清
+        const self = d.farmerSelf;
+        if (self && (Number(self.farmerId) === Number(real.farmerId) ||
+            (ownerUid && Number(self.userId) === ownerUid))) {
+          if (Number(self.userId || 0)) unbound = true;
+          self.userId = 0;
+          self.certStatus = -1;
+        }
+        (d.shops || []).forEach(function (s) {
+          if (Number(s.farmerId) === Number(real.farmerId)) s.ownerUserId = 0;
+        });
       }
       adminRules.writeOperationLog(d, ctx.admin, '农户管理', '重置商家入驻码',
-        'farmer-' + f.farmerId, f.name + ' → ' + f.enrollCode + (unbound ? '（已解绑原认领人）' : ''), {}, {});
+        'farmer-' + real.farmerId, real.name + ' → ' + real.enrollCode + (unbound ? '（已解绑原认领人）' : ''), {}, {});
       ctx.save();
-      return { farmerId: f.farmerId, enrollCode: f.enrollCode, unbound: unbound };
+      return { farmerId: real.farmerId, enrollCode: real.enrollCode, unbound: unbound };
     },
   },
 };

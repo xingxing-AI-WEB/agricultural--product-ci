@@ -137,22 +137,35 @@ function currentMerchant(d, userId) {
   return { farmer: farmer, shop: shop, actor: actor };
 }
 
+function notApplied() {
+  return {
+    canSwitch: false,
+    state: 'not_applied',
+    farmerId: 0,
+    name: '',
+    certStatus: -1,
+    reason: '尚未提交助残农户认证',
+  };
+}
+
 function merchantContext(d, userId) {
-  let farmer = farmerProfile.findByUserId(d, userId);
-  if (!farmer && d.farmerSelf && Number(d.farmerSelf.userId) === Number(userId)) {
+  const uid = Number(userId || 0);
+  // uid 为 0 时不能走 farmerSelf 兜底：历史单例的 userId 也是 0，
+  // 会把「没有登录用户」误判成「这个用户就是那个农户」。
+  // 曾导致数据清空后「我的」页凭空显示「商家资料待确认 / 入驻资料已提交」。
+  if (!uid) return notApplied();
+
+  let farmer = farmerProfile.findByUserId(d, uid);
+  if (!farmer && d.farmerSelf && Number(d.farmerSelf.userId) === uid) {
     farmer = d.farmerSelf;
   }
-  if (!farmer) {
-    return {
-      canSwitch: false,
-      state: 'not_applied',
-      farmerId: 0,
-      name: '',
-      certStatus: -1,
-      reason: '尚未提交助残农户认证',
-    };
-  }
+  if (!farmer) return notApplied();
+
   const certStatus = Number(farmer.certStatus);
+  // -1 / undefined / 非法值都算「未入驻」。漏掉这一支会让流程掉到下面的
+  // 「没有店铺」判断，从而把未提交说成「入驻资料已提交」。
+  if (certStatus !== 0 && certStatus !== 1 && certStatus !== 2) return notApplied();
+
   if (certStatus === 0) {
     return {
       canSwitch: false,

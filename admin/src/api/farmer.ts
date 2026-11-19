@@ -20,6 +20,10 @@ export interface FarmerListItem {
   auditReason: string
   /** 实际存在的材料类型（id_card_front / id_card_back / ...）；空数组=没有可查看材料 */
   materialTypes?: string[]
+  /** 绑定该农户的小程序 userId：>0 表示这个微信号已经认领了这家农户 */
+  boundUserId?: number
+  /** 是否已有门店。已认证但无门店 = 异常态，C 端会显示「商家资料待确认」 */
+  hasShop?: boolean
 }
 
 export interface FarmerSummary {
