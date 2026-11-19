@@ -319,6 +319,9 @@ const L1 = {
     assert.strictEqual(settlementSnapshot.isSelfBuy(selfDb, {
       userId: D_ID, inviterUserId: 0, items: [{ goodsId: 9 }],
     }), false, '购买他人商品不得识别为自购');
+    assert.strictEqual(settlementSnapshot.ownershipMismatchOf(selfDb, {
+      userId: D_ID, selfBuy: true, lines: [{ goodsId: 9 }],
+    }), true, '历史错误自购快照必须能被识别');
     ok('自购判定：必须同时满足推广员、无推荐人、整单商品归本人');
 
     console.log('⑤b 未完成 / 售后中不计佣、不折爱心值');
@@ -474,6 +477,7 @@ const L1 = {
     const snap3 = await call('GET', '/api/admin/settlement-snapshot/detail',
       null, superToken, { orderNo: o3.orderNo });
     assert.strictEqual(snap3.selfBuy, false, '快照不得标记自购');
+    assert.strictEqual(snap3.ownershipMismatch, false, '普通购买不得标记自购归属异常');
     assert.strictEqual(snap3.subsidyFen, 0, '快照不得记录自购抵扣');
     assert.strictEqual(snap3.amountFen, o3.payAmount, '快照金额应为全价实付（不含运费）');
     assert.strictEqual(snap3.lines[0].deductFen, 0, '行级抵扣必须为 0');

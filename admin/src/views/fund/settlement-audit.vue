@@ -55,14 +55,24 @@ function msStatusText(status: number): string {
 
 /** 挂起/差额行整行标黄：差额是资金风险，必须比普通挂起更醒目 */
 function holdRowClass({ row }: { row: SnapshotItem }): string {
-  if (row.balanceDiffFen !== 0 || row.amountMismatchFen !== 0) return 'hold-row risk-row'
+  if (
+    (row.status !== 3 && row.ownershipMismatch) ||
+    row.balanceDiffFen !== 0 ||
+    row.amountMismatchFen !== 0
+  ) {
+    return 'hold-row risk-row'
+  }
   return row.status === 0 ? 'hold-row' : ''
 }
 
 /** 当前页需要人工核查的行（三科目差额 / 行合计差额 / 非挂起态却带 holdReason） */
 const riskRows = computed(() =>
   snapList.value.filter(
-    (r) => r.balanceDiffFen !== 0 || r.amountMismatchFen !== 0 || !!(r.holdReason && r.status !== 0),
+    (r) =>
+      (r.status !== 3 && r.ownershipMismatch) ||
+      r.balanceDiffFen !== 0 ||
+      r.amountMismatchFen !== 0 ||
+      !!(r.holdReason && r.status !== 0),
   ),
 )
 
@@ -175,8 +185,8 @@ onMounted(load)
         type="error"
         :closable="false"
         show-icon
-        :title="`【高优告警】发现 ${riskRows.length} 笔快照金额不平（对账异常），已整行标红，请立即人工核查`"
-        description="正常口径：实付（不含运费） = 供货方 + 平台 + 爱心推广员（一级）净额；三科目取整尾差已按最大余额法分配，正常不应再有差额。"
+        :title="`【高优告警】发现 ${riskRows.length} 笔结算风险快照（金额差额或商品归属异常），已整行标红，请立即人工核查`"
+        description="正常口径：实付（不含运费） = 供货方 + 平台 + 爱心推广员净额；自购抵扣必须与商品归属一致，异常快照已禁止自动分账。"
       />
       <el-table
         v-if="tab === 'snapshots'"
@@ -196,7 +206,7 @@ onMounted(load)
         <el-table-column label="平台" min-width="90">
           <template #default="{ row }">{{ money(row.platformFen) }}</template>
         </el-table-column>
-        <el-table-column label="爱心推广员（一级）净额" min-width="150">
+        <el-table-column label="爱心推广员净额" min-width="150">
           <template #default="{ row }">{{ money(row.promoterFen) }}</template>
         </el-table-column>
         <el-table-column label="佣金池" min-width="90">
@@ -319,6 +329,16 @@ onMounted(load)
           <div v-if="!detail.chain.length" class="text-dim">无命中链（未配置挂起）</div>
         </div>
 
+        <el-alert
+          v-if="detail.ownershipMismatch"
+          class="mt"
+          type="error"
+          :closable="false"
+          show-icon
+          title="自购抵扣与商品归属不符"
+          description="买家并非该商品的经营主体，此快照已标记为规则异常，禁止自动分账，请停止发货并人工核验。"
+        />
+
         <el-descriptions :column="3" border size="small" class="mt">
           <el-descriptions-item label="实付（不含运费）">{{ money(detail.amountFen) }}</el-descriptions-item>
           <el-descriptions-item label="运费">¥{{ fen2yuan(detail.freightFen) }}</el-descriptions-item>
@@ -331,7 +351,7 @@ onMounted(load)
           <el-descriptions-item label="取整尾差">{{ detail.roundingFen }} 分</el-descriptions-item>
           <el-descriptions-item label="供货方">{{ money(detail.supplierFen) }}</el-descriptions-item>
           <el-descriptions-item label="平台">{{ money(detail.platformFen) }}</el-descriptions-item>
-          <el-descriptions-item label="爱心推广员（一级）净额">{{ money(detail.promoterFen) }}</el-descriptions-item>
+          <el-descriptions-item label="爱心推广员净额">{{ money(detail.promoterFen) }}</el-descriptions-item>
           <el-descriptions-item label="佣金池">{{ money(detail.poolFen) }}</el-descriptions-item>
           <el-descriptions-item label="自购抵扣">{{ detail.subsidyFen ? `¥${fen2yuan(detail.subsidyFen)}` : '—' }}</el-descriptions-item>
           <el-descriptions-item label="定格汇率">{{ detail.loveRate ?? '—' }}</el-descriptions-item>
@@ -353,7 +373,7 @@ onMounted(load)
           <el-table-column label="平台" min-width="70">
             <template #default="{ row }">{{ row.platformFen === null ? '—' : `¥${fen2yuan(row.platformFen)}` }}</template>
           </el-table-column>
-          <el-table-column label="爱心推广员（一级）" min-width="120">
+          <el-table-column label="爱心推广员" min-width="120">
             <template #default="{ row }">{{ row.promoterFen === null ? '—' : `¥${fen2yuan(row.promoterFen)}` }}</template>
           </el-table-column>
           <el-table-column label="尾差承担" width="90">

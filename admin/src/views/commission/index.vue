@@ -111,11 +111,11 @@ onMounted(load)
     <div class="kpi-row">
       <div class="kpi kpi-total">
         <div class="kpi-v">{{ formatAmountCompact(summary?.totalFen ?? 0) }}</div>
-        <div class="kpi-k">应付佣金合计（记账口径）</div>
+        <div class="kpi-k">佣金合计（记账口径）</div>
       </div>
       <div class="kpi kpi-warn">
         <div class="kpi-v">{{ formatAmountCompact(summary?.pendingFen ?? 0) }}</div>
-        <div class="kpi-k">冻结中（待 {{ summary?.freezeDays ?? 7 }} 天）</div>
+        <div class="kpi-k">冻结中（当前 T+{{ summary?.freezeDays ?? 7 }}）</div>
       </div>
       <div class="kpi kpi-green">
         <div class="kpi-v">{{ formatAmountCompact(summary?.payableFen ?? 0) }}</div>
@@ -135,7 +135,7 @@ onMounted(load)
       </div>
       <div class="kpi kpi-rate">
         <div class="kpi-v">{{ rateText }}</div>
-        <div class="kpi-k">{{ summary?.level === 1 ? '一级分销' : `${summary?.level} 级分销` }}比例</div>
+        <div class="kpi-k">爱心推广员科目比例</div>
       </div>
     </div>
 

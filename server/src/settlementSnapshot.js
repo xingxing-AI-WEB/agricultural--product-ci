@@ -69,6 +69,16 @@ function isSelfBuy(d, input) {
   });
 }
 
+function ownershipMismatchOf(d, rec) {
+  if (!rec || !rec.selfBuy) return false;
+  const lines = rec.lines || [];
+  if (!lines.length) return false;
+  return lines.some(function (line) {
+    const goods = goodsOf(d, line.goodsId);
+    return !goods || !merchantOwnership.ownsGoods(d, Number(rec.userId || 0), goods);
+  });
+}
+
 /**
  * 下单前试算：自购时逐行算「佣金池全额抵扣」，供 create 先得出实付金额。
  *
@@ -354,7 +364,7 @@ function recalc(d, rec) {
   return true;
 }
 
-function viewOf(rec) {
+function viewOf(rec, d) {
   if (!rec) return null;
   const configured = rec.status !== STATUS.PENDING_CONFIG;
   /*
@@ -378,6 +388,7 @@ function viewOf(rec) {
     promoterFen: rec.promoterFen, poolFen: rec.poolFen, subsidyFen: rec.subsidyFen,
     loveSubsidyFen: rec.loveSubsidyFen || 0,
     selfBuy: !!rec.selfBuy,
+    ownershipMismatch: d ? ownershipMismatchOf(d, rec) : false,
     loveRate: rec.loveRate === undefined ? null : rec.loveRate,
     settleDays: rec.settleDays,
     status: rec.status, statusText: STATUS_TEXT[rec.status] || '',
@@ -399,14 +410,17 @@ function list(d, q) {
   }
   filtered.sort(function (a, b) { return String(b.createTime).localeCompare(String(a.createTime)); });
   const page = rules.paginate(filtered, q && q.pageNum, q && q.pageSize);
-  page.list = page.list.map(viewOf);
+  page.list = page.list.map(function (rec) { return viewOf(rec, d); });
   return page;
 }
 
 function detail(d, orderNo) {
   const rec = find(d, orderNo);
   if (!rec) throw bizError(40067, '该订单暂无结算快照');
-  return viewOf(rec);
+  return viewOf(rec, d);
 }
 
-module.exports = { STATUS, STATUS_TEXT, record, recalc, find, viewOf, list, detail, isSelfBuy, quote };
+module.exports = {
+  STATUS, STATUS_TEXT, record, recalc, find, viewOf, list, detail,
+  isSelfBuy, ownershipMismatchOf, quote,
+};

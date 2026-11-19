@@ -196,7 +196,7 @@ function validateBeforeSave(): string | null {
   if (threeState.value === 'bad') return `三科目合计必须为 100%，当前 ${(threeSum.value ?? 0).toFixed(2)}%`
   if (threeState.value === 'ok' && !form.techFeeMode) return '请选择技术服务费口径'
   if (form.poolPct !== null && Number(form.poolPct) > 40) return '佣金池比例不得超过 40%'
-  if (poolOverPromoter.value) return '佣金池比例不得超过爱心推广员（一级）科目比例（自购抵扣会扣穿爱心推广员（一级）科目）'
+  if (poolOverPromoter.value) return '佣金池比例不得超过爱心推广员科目比例（自购抵扣会扣穿爱心推广员科目）'
   if (shareState.value === 'bad') return '本人份额 + 推荐奖励比必须合计 100%'
   return null
 }
@@ -273,7 +273,7 @@ const historyLoading = ref(false)
 const CONFIG_FIELD_LABEL: Record<string, string> = {
   supplierRateBp: '供货方',
   platformRateBp: '平台',
-  promoterRateBp: '爱心推广员（一级）',
+  promoterRateBp: '爱心推广员科目',
   commissionPoolRateBp: '佣金池',
   selfShareRateBp: '本人份额',
   referrerRateBp: '推荐奖励',
@@ -524,7 +524,7 @@ onMounted(() => {
 
         <!-- ② 三方分成 -->
         <PanelCard title="② 三方分成">
-          <p class="hint">供货方 + 平台 + 爱心推广员（一级），三者之和必须等于 100%。整层填写：要么全空（继承上层），要么全填。</p>
+          <p class="hint">供货方 + 平台 + 爱心推广员科目，三者之和必须等于 100%。整层填写：要么全空（继承上层），要么全填。</p>
           <div class="row">
             <div class="lbl">供货方分成<small>残疾人 / 农户实际所得</small></div>
             <el-input-number v-model="form.supplierPct" :min="0" :max="100" :precision="2" :controls="false" placeholder="?" style="width: 120px" @input="scheduleTrial" />
@@ -536,7 +536,7 @@ onMounted(() => {
             <span class="unit">%</span>
           </div>
           <div class="row">
-            <div class="lbl">爱心推广员（一级）科目<small>佣金池从这里切出</small></div>
+            <div class="lbl">爱心推广员科目<small>佣金池从这里切出</small></div>
             <el-input-number v-model="form.promoterPct" :min="0" :max="100" :precision="2" :controls="false" placeholder="?" style="width: 120px" @input="scheduleTrial" />
             <span class="unit">%</span>
             <span class="sum" :class="threeState">
@@ -547,13 +547,13 @@ onMounted(() => {
 
         <!-- ③ 佣金池 -->
         <PanelCard title="③ 佣金池占比">
-          <p class="hint">佣金池从「爱心推广员（一级）科目」里切出，不是另外加钱。<b>必须 ≤ 爱心推广员（一级）科目比例</b>（自购抵扣会扣穿爱心推广员（一级）科目，后端 40069）。</p>
+          <p class="hint">佣金池从「爱心推广员科目」里切出，不是另外加钱。<b>必须 ≤ 爱心推广员科目比例</b>（自购抵扣会扣穿爱心推广员科目，后端 40069）。</p>
           <div class="row">
             <div class="lbl">佣金池占比<small>上限 40%</small></div>
             <el-input-number v-model="form.poolPct" :min="0" :max="40" :precision="2" :controls="false" placeholder="?" style="width: 120px" @input="scheduleTrial" />
             <span class="unit">%</span>
             <span class="sum" :class="poolState">
-              {{ poolState === 'empty' ? '未设置' : poolOverPromoter ? `超过爱心推广员（一级）科目 ${form.promoterPct}%` : `占爱心推广员（一级）科目 ${form.promoterPct !== null && form.poolPct !== null && Number(form.promoterPct) > 0 ? ((Number(form.poolPct) / Number(form.promoterPct)) * 100).toFixed(1) : '—'}%` }}
+              {{ poolState === 'empty' ? '未设置' : poolOverPromoter ? `超过爱心推广员科目 ${form.promoterPct}%` : `占爱心推广员科目 ${form.promoterPct !== null && form.poolPct !== null && Number(form.promoterPct) > 0 ? ((Number(form.poolPct) / Number(form.promoterPct)) * 100).toFixed(1) : '—'}%` }}
             </span>
           </div>
         </PanelCard>
@@ -773,7 +773,7 @@ onMounted(() => {
               <span class="val after" :class="{ changed: trial.after.platformFen !== trial.before.platformFen }">{{ money(trial.after.platformFen) }}</span>
             </div>
             <div class="line">
-              <span class="name">爱心推广员（一级）科目<small class="sub">（佣金池来源）</small></span>
+              <span class="name">爱心推广员科目<small class="sub">（佣金池来源）</small></span>
               <span class="val">{{ money(trial.before.promoterFen) }}</span>
               <span class="val after" :class="{ changed: trial.after.promoterFen !== trial.before.promoterFen }">{{ money(trial.after.promoterFen) }}</span>
             </div>
@@ -790,7 +790,7 @@ onMounted(() => {
             <div class="check" :class="threeState === 'bad' || shareState === 'bad' || poolState === 'bad' ? 'bad' : 'ok'">
               {{ threeState === 'bad' ? `✗ 三科目合计 ${threeSum?.toFixed(2)}% ≠ 100%` :
                  shareState === 'bad' ? '✗ 佣金池内部两项合计需等于 100%' :
-                 poolState === 'bad' ? (Number(form.poolPct) > 40 ? '✗ 佣金池不得超过 40%' : '✗ 佣金池超过爱心推广员（一级）科目') :
+                 poolState === 'bad' ? (Number(form.poolPct) > 40 ? '✗ 佣金池不得超过 40%' : '✗ 佣金池超过爱心推广员科目') :
                  '✓ 校验通过，可保存（金额由服务端按命中链计算）' }}
             </div>
             <p class="note">试算仅用于确认影响面；实际记账以成交时点的订单快照固化为准。</p>

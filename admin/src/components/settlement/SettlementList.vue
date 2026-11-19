@@ -38,7 +38,7 @@ function statusMeta(row: SettlementItem) {
     </span>
   </div>
 
-  <el-table v-loading="loading" :data="list" empty-text="暂无商家结算单" style="width: 100%">
+  <el-table v-loading="loading" :data="list" empty-text="订单确认收货并达到结算周期后会生成商家结算单" style="width: 100%">
     <el-table-column label="结算单号" min-width="180" prop="settlementNo" />
     <el-table-column label="店铺" min-width="150" prop="shopName" show-overflow-tooltip />
     <el-table-column label="来源订单" min-width="165" prop="orderNo" />

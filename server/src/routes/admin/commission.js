@@ -11,6 +11,7 @@
 const adminRules = require('../../adminRules');
 const rules = require('../../rules');
 const distribute = require('../../distribute');
+const settlementConfig = require('../../settlementConfig');
 const config = require('../../config');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
@@ -152,13 +153,17 @@ module.exports = {
         return c.commissionType === E.commissionType.DIST && c.status === E.commissionStatus.WITHDRAWABLE;
       });
       const invalidFen = sumBy(function (c) { return c.status === E.commissionStatus.INVALID; });
+      const currentCfg = settlementConfig.effective(ctx.d, {}).config;
+      const configuredDays = Number(currentCfg && currentCfg.settleDays);
+      const freezeDays = Number.isFinite(configuredDays) && configuredDays >= 0
+        ? configuredDays : Number(BIZ.dist.freezeDays);
 
       return {
         // 比例读结算配置层（三层就近生效），未配置则明示「未配置」，不兜默认值
         rateText: distribute.promoterRateText(ctx.d),
         rateConfigured: distribute.promoterRateBpOf(ctx.d) !== null,
         level: Number(BIZ.dist.level),
-        freezeDays: Number(BIZ.dist.freezeDays),
+        freezeDays: freezeDays,
         // 只记账：应付金额是「记账口径」，不是实际待打款
         payableFen: payableFen,
         payableText: (payableFen / 100).toFixed(2),
@@ -172,7 +177,8 @@ module.exports = {
         distributorCount: Object.keys(byUser).length,
         // 本期只记账：明确告知前端不开放打款（单轨口径：解冻折爱心值，不发现金）
         withdrawEnabled: !!BIZ.platform.withdrawEnabled,
-        notice: '佣金冻结 ' + BIZ.dist.freezeDays + ' 天期满后解冻，按汇率折算为爱心值发放（不发现金）；爱心值可在平台内兑换零钱。',
+        notice: '佣金冻结期按每笔成交快照的 T+N 执行（当前默认 T+' + freezeDays +
+          '），到期解冻并按汇率折算为爱心值（不发现金）；爱心值可在平台内兑换零钱。',
         top: top,
         freedCount: freed,
       };

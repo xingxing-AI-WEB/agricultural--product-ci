@@ -140,8 +140,8 @@ function validate(input) {
    * settlementSnapshot 取 min(池额, 推广员科目额) 作为抵扣上限。
    */
   if (pool !== null && filled.length === 3 && pool > rates.promoterRateBp) {
-    throw bizError(40069, '佣金池比例不得超过爱心推广员（一级）科目比例，当前佣金池 ' +
-      (pool / 100).toFixed(2) + '% > 爱心推广员（一级）科目 ' + (rates.promoterRateBp / 100).toFixed(2) + '%');
+    throw bizError(40069, '佣金池比例不得超过爱心推广员科目比例，当前佣金池 ' +
+      (pool / 100).toFixed(2) + '% > 爱心推广员科目 ' + (rates.promoterRateBp / 100).toFixed(2) + '%');
   }
 
   const techMode = src.techFeeMode === undefined || src.techFeeMode === null ? '' : String(src.techFeeMode);

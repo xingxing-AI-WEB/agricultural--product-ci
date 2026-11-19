@@ -35,7 +35,7 @@ module.exports = {
       if (rec.status !== settlementSnapshot.STATUS.PENDING_CONFIG) {
         throw bizError(40911, '仅未配置挂起的快照允许重算');
       }
-      const before = settlementSnapshot.viewOf(rec);
+      const before = settlementSnapshot.viewOf(rec, ctx.d);
       if (!settlementSnapshot.recalc(ctx.d, rec)) {
         throw bizError(40068, '分账配置仍未配齐，无法重算');
       }
@@ -47,10 +47,10 @@ module.exports = {
         orderNo,
         orderNo,
         before,
-        settlementSnapshot.viewOf(rec),
+        settlementSnapshot.viewOf(rec, ctx.d),
       );
       ctx.save();
-      return settlementSnapshot.viewOf(rec);
+      return settlementSnapshot.viewOf(rec, ctx.d);
     },
   },
 

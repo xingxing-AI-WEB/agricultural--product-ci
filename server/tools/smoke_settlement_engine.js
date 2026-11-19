@@ -138,6 +138,7 @@ function mkOrder(no, opts) {
     payAmount: 10000,
     receiveTime: received,
     finishTime: received,
+    inviterUserId: Number(o.inviterUserId || 0),
     items: [{ goodsId: 1, skuId: 101, goodsName: '测试商品', price: 10000, qty: 1, farmerId: 1 }],
   };
 }
@@ -270,7 +271,8 @@ function ledgerBalanced(d) {
 
     console.log('④ 异常挂起');
     const d5 = makeDb();
-    d5.orders.push(mkOrder('XZEN05'));
+    d5.orders.push(mkOrder('XZEN05', { inviterUserId: 22 }));
+    d5.distributors = [{ userId: 22, status: 1, isLocked: false }];
     d5.settlementSnapshots.push(mkSnap('XZEN05', { supplier: 6000, platform: 1000, promoter: 2000 }));
     const r5 = engine.runDue(d5, Date.now());
     assert.strictEqual(r5.held, 1, '科目合计不符应挂起');
@@ -278,8 +280,9 @@ function ledgerBalanced(d) {
     assert.strictEqual(d5.settlementSnapshots[0].status, 1, '挂起不改状态，等人工审核');
     assert.ok(d5.settlementSnapshots[0].holdReason, '应记录挂起原因');
     assert.strictEqual(d5.platformLedger.length, 0, '挂起不落台账');
+    assert.strictEqual(d5.commissionRecords.length, 0, '挂起不得先计提佣金');
     ok('异常订单挂起：科目合计≠实付 → 不落账，原因「' +
-      snapshot.viewOf(d5.settlementSnapshots[0]).holdReason + '」');
+      snapshot.viewOf(d5.settlementSnapshots[0]).holdReason + '」，且不计佣');
 
     console.log('⑤ 退款回冲');
     const d6 = makeDb();

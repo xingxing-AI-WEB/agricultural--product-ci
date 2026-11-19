@@ -182,13 +182,13 @@ async function snapshotOf(orderNo) {
     assert.strictEqual(afterA.configured, true);
     assert.strictEqual(afterA.promoterRateBp, 2600, 'promoterRateBp 应立即变为 2600');
     assert.strictEqual(afterA.promoterRateText, '26%');
-    assert.strictEqual(afterA.selfPurchaseRateBp, 2000, '自购抵扣口径=佣金池 20%');
-    assert.strictEqual(afterA.selfPurchaseText, '20%');
+    assert.strictEqual(afterA.selfPurchaseRateBp, null, '公开接口不得宣传普通购买自购抵扣');
+    assert.strictEqual(afterA.selfPurchaseText, null, '公开接口不得返回自购抵扣文案');
     assert.strictEqual(afterA.loveRate, 10);
     assert.strictEqual(afterA.exchangeEnabled, false, '兑换开关应跟随配置为关');
     const promoA = (await goodsPromotion(1)).promotion;
     assert.strictEqual(promoA.promoterRateText, '26%', '商品页推广比例应实时变 26%');
-    ok('保存后立刻生效：params 26%/20%/10 爱心值、兑换关；商品页同步 26%');
+    ok('保存后立刻生效：params 26%/公开自购抵扣隐藏/10 爱心值、兑换关；商品页同步 26%');
 
     console.log('\n【3】配置 A 下下单：快照按 A 定格');
     const o1 = await createOrder(mpToken, 'a', 1);
@@ -210,11 +210,12 @@ async function snapshotOf(orderNo) {
     const afterB = await getParams();
     assert.strictEqual(afterB.promoterRateBp, 3000, 'C 端推广比例应立即 30%');
     assert.strictEqual(afterB.promoterRateText, '30%');
-    assert.strictEqual(afterB.selfPurchaseText, '25%');
+    assert.strictEqual(afterB.selfPurchaseRateBp, null);
+    assert.strictEqual(afterB.selfPurchaseText, null);
     assert.strictEqual(afterB.loveRate, 5, 'C 端汇率应立即 5');
     assert.strictEqual(afterB.exchangeEnabled, true, '兑换开关应立即开');
     assert.strictEqual((await goodsPromotion(1)).promotion.promoterRateText, '30%', '商品页应立即 30%');
-    ok('改配置后立刻生效：params 30%/25%/汇率5/兑换开；商品页同步 30%');
+    ok('改配置后立刻生效：params 30%/公开自购抵扣隐藏/汇率5/兑换开；商品页同步 30%');
 
     console.log('\n【5】配置 B 下下单：新单用新口径，老单不被追溯');
     const o2 = await createOrder(mpToken, 'b', 1);

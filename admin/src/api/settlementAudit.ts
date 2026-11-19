@@ -47,6 +47,7 @@ export interface SnapshotItem {
   /** 自购抵扣合计（只从推广员科目消化） */
   subsidyFen: number
   selfBuy: boolean
+  ownershipMismatch: boolean
   loveRate: number | null
   settleDays: number | null
   status: number

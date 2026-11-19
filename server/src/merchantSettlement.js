@@ -430,7 +430,7 @@ function exportPayload(d, query) {
   return {
     filename: '商家结算单',
     header: ['结算单号', '店铺', '订单号', '周期', '订单数', '销售额(元)', '平台费(元)',
-      '爱心推广员（一级）费(元)', '抵扣欠款(元)', '应付(元)', '状态', '打款时间', '凭证'],
+      '爱心推广员科目(元)', '抵扣欠款(元)', '应付(元)', '状态', '打款时间', '凭证'],
     rows: rows.map(function (r) {
       return [
         r.settlementNo,

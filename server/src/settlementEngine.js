@@ -120,6 +120,9 @@ function hasLedger(d, orderNo, bizType) {
  * @returns {string} 挂起原因；正常返回空串
  */
 function anomalyOf(d, snap, order) {
+  if (settlementSnapshot.ownershipMismatchOf(d, snap)) {
+    return '历史自购抵扣与商品归属不符，禁止自动分账，请人工核验';
+  }
   const sum = Number(snap.supplierFen || 0) + Number(snap.platformFen || 0) + Number(snap.promoterFen || 0);
   if (sum !== Number(snap.amountFen || 0)) {
     return '三科目合计与实付不符（' + sum + ' ≠ ' + snap.amountFen + '）';
@@ -460,14 +463,10 @@ function runDue(d, now) {
     const order = orderOf(d, snap.orderNo);
     if (!order) return;
 
-    // ② 补记佣金（幂等：已记账的订单 createPoolSplit 内部会跳过）
-    const created = distribute.createCommissionOnDone(
-      { d: d }, order, Number(order.receiveTime || order.finishTime || 0) || t
-    );
-    if (created) out.commissioned += created.length;
-
-    if (!dueAt(snap, order, t)) return;
-
+    /*
+     * 异常校验必须先于佣金计提。归属错误或金额不平的快照如果在计佣之后才挂起，
+     * 会出现“现金分账被拦住、佣金却已生成并可能在冻结期满后转成爱心值”的漏洞。
+     */
     const hold = anomalyOf(d, snap, order);
     if (hold) {
       if (snap.holdReason !== hold) {
@@ -477,6 +476,15 @@ function runDue(d, now) {
       out.held += 1;
       return;
     }
+
+    // ② 补记佣金（幂等：已记账的订单 createPoolSplit 内部会跳过）
+    const created = distribute.createCommissionOnDone(
+      { d: d }, order, Number(order.receiveTime || order.finishTime || 0) || t
+    );
+    if (created) out.commissioned += created.length;
+
+    if (!dueAt(snap, order, t)) return;
+
     settle(d, snap, order, ts);
     out.settled += 1;
   });

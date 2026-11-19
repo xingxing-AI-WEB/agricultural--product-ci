@@ -135,9 +135,9 @@ const L1 = {
     assert.strictEqual(after.configured, true, '保存后 configured 应为 true');
     assert.strictEqual(after.promoterRateBp, 2000, '推广员比例应为 20%（2000 万分比）');
     assert.strictEqual(after.promoterRateText, '20%', '推广员比例应有可直出的百分比文案');
-    assert.strictEqual(after.selfPurchaseRateBp, 2000, '自购抵扣口径应取佣金池比例 20%');
-    assert.strictEqual(after.selfPurchaseText, '20%', '自购抵扣应有可直出的百分比文案');
-    ok('保存后立即生效：推广员 20% / 自购抵扣 20%（无需重启、无缓存）');
+    assert.strictEqual(after.selfPurchaseRateBp, null, '公开接口不得宣传普通购买自购抵扣');
+    assert.strictEqual(after.selfPurchaseText, null, '公开接口不得返回自购抵扣文案');
+    ok('保存后立即生效：推广员 20% / 公开自购抵扣隐藏（无需重启、无缓存）');
 
     console.log('③ 品类与单品就近生效');
     await call('POST', '/api/admin/settlement-config/save', {
@@ -147,7 +147,7 @@ const L1 = {
     }, superToken);
     const byCategory = await call('GET', '/api/mp/settlement/params', null, null, { categoryKey: 'fruit' });
     assert.strictEqual(byCategory.promoterRateBp, 2500, '水果品类应命中 L2 的 25%');
-    assert.strictEqual(byCategory.selfPurchaseRateBp, 2500, '自购抵扣同层命中 L2 的 25%');
+    assert.strictEqual(byCategory.selfPurchaseRateBp, null, '品类层也不得向普通购买公开自购抵扣');
     assert.strictEqual(byCategory.loveRate, 10, 'L2 未填汇率应回退 L1');
     ok('带 categoryKey 时命中品类层；未填字段回退上层');
 
@@ -157,7 +157,8 @@ const L1 = {
       commissionPoolRateBp: 1500, techFeeMode: 'separate',
     }, superToken);
     const bySku = await call('GET', '/api/mp/settlement/params', null, null, { categoryKey: 'fruit', skuId: '101' });
-    assert.strictEqual(bySku.selfPurchaseRateBp, 1500, '单品 101 应命中 L3 的 15%');
+    assert.strictEqual(bySku.promoterRateBp, 2500, '单品未覆盖推广员字段时应回退 L2');
+    assert.strictEqual(bySku.selfPurchaseRateBp, null, '单品层也不得向普通购买公开自购抵扣');
     ok('带 skuId 时单品层优先生效');
 
     console.log('④ 汇率与兑换开关可下发变化');
@@ -169,13 +170,13 @@ const L1 = {
     assert.strictEqual(switched.exchangeEnabled, false, '兑换开关关闭应下发 false');
     ok('汇率 10→20、兑换开关 开→关 均即时下发');
 
-    console.log('⑤ 佣金池留空：三科目已配但自购不打折');
+    console.log('⑤ 佣金池留空：三科目已配但公开自购抵扣仍不下发');
     const noPool = Object.assign({}, L1, { commissionPoolRateBp: null });
     await call('POST', '/api/admin/settlement-config/save', noPool, superToken);
     const poolEmpty = await call('GET', '/api/mp/settlement/params');
     assert.strictEqual(poolEmpty.status, 'configured', '三科目齐全仍算已配置');
-    assert.strictEqual(poolEmpty.selfPurchaseRateBp, null, '佣金池留空时自购抵扣为 null（不打折）');
-    ok('佣金池未配置：推广员比例照常下发，自购抵扣为 null 而非 0');
+    assert.strictEqual(poolEmpty.selfPurchaseRateBp, null, '公开自购抵扣始终为 null');
+    ok('佣金池未配置：推广员比例照常下发，公开自购抵扣保持隐藏');
 
     console.log('========================================================');
     console.log('C 端生效参数接口自测通过：' + passed + ' 项');
