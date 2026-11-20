@@ -23,6 +23,7 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import Pager from '@/components/Pager.vue'
 import UserPicker from '@/components/UserPicker.vue'
 import CopyText from '@/components/CopyText.vue'
+import { createLoadGuard } from '@/utils/seq'
 
 const userStore = useUserStore()
 const canGrant = computed(() => userStore.hasPerm(PERM.FUND_DURATION_GRANT))
@@ -62,7 +63,10 @@ const grantDialog = reactive<{
 const grantUser = ref<LoveUserBrief | null>(null)
 const granting = ref(false)
 
+const loadGuard = createLoadGuard()
+
 async function load(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   try {
     const res = await loveApi.durations({
@@ -72,10 +76,11 @@ async function load(): Promise<void> {
       pageNum: pageNum.value,
       pageSize: 50,
     })
+    if (!loadGuard.isLatest(my)) return
     list.value = res.list
     total.value = res.total
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 

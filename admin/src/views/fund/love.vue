@@ -18,6 +18,7 @@ import FilterTabs from '@/components/FilterTabs.vue'
 import Pager from '@/components/Pager.vue'
 import UserPicker from '@/components/UserPicker.vue'
 import CopyText from '@/components/CopyText.vue'
+import { createLoadGuard } from '@/utils/seq'
 
 const tab = ref('accounts')
 const tabs = [
@@ -55,18 +56,25 @@ async function loadCheck(): Promise<void> {
   check.value = await loveApi.check()
 }
 
+/* 账户 / 流水两个 tab 共用一个守卫：load() 同一时刻只发一条，
+ * 切 tab 时旧请求作废、新请求接管 loading */
+const loadGuard = createLoadGuard()
+
 async function loadAccounts(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   try {
     const res = await loveApi.accounts({ keyword: userFilter.value.trim(), pageNum: accPageNum.value, pageSize: 20 })
+    if (!loadGuard.isLatest(my)) return
     accounts.value = res.list
     accTotal.value = res.total
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 
 async function loadTxs(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   try {
     const res = await loveApi.transactions({
@@ -75,10 +83,11 @@ async function loadTxs(): Promise<void> {
       pageNum: txPageNum.value,
       pageSize: 20,
     })
+    if (!loadGuard.isLatest(my)) return
     txs.value = res.list
     txTotal.value = res.total
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 

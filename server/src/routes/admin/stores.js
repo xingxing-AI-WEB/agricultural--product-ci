@@ -1,6 +1,7 @@
 /** 农户专属店铺与线下履约点管理。 */
 
 const merchantScope = require('../../merchantScope');
+const merchantAccount = require('../../merchantAccount');
 const farmerStore = require('../../farmerStore');
 const adminRules = require('../../adminRules');
 const util = require('../../util');
@@ -122,6 +123,12 @@ module.exports = {
           store.storeName = name.slice(0, 64);
           // 买家端读 shops.name，运营改名要同步过去（两边本来一致才跟随）
           farmerStore.syncShopNameOfStore(ctx.d, store, store.storeName, prevStoreName);
+          // 商家账号显示名同样跟随（只在还挂着旧名时改，人工改过的不动）
+          merchantAccount.syncSubjectName(ctx.d, {
+            shopId: store.storeId,
+            oldName: prevStoreName,
+            newName: store.storeName,
+          });
         }
         if (ctx.q.intro !== undefined) store.intro = str(ctx.q.intro).slice(0, 500);
         if (ctx.q.logo !== undefined) store.logo = str(ctx.q.logo).slice(0, 512);

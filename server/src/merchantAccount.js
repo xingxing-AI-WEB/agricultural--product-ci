@@ -250,6 +250,41 @@ function reissue(d, adminId, admin) {
   return { account: account.account, activateCode: account.activateCode, activateExpireAt: account.activateExpireAt };
 }
 
+/**
+ * 主体（店铺 / 农户）改名后，把商家账号的显示名跟过来。
+ *
+ * 账号 name 的默认值就是主体名（openForSubject 里取 shop.name / farmer.name），
+ * 但那是开通那一刻的快照：店铺后来改名，运营端「账号管理」里还是旧名，
+ * 一屏两个工号时很容易把归属看串。
+ *
+ * 只在「账号名仍等于旧名」时同步 —— 运营手工改过的名字（如「老张（代管）」）
+ * 不能被冲掉，那是他们真实的意图。
+ *
+ * @returns {object[]} 实际被改名的账号
+ */
+function syncSubjectName(d, opts) {
+  const o = opts || {};
+  const oldName = String(o.oldName === undefined || o.oldName === null ? '' : o.oldName).trim();
+  const newName = String(o.newName === undefined || o.newName === null ? '' : o.newName).trim();
+  const shopId = Number(o.shopId || 0);
+  const farmerId = Number(o.farmerId || 0);
+  if (!oldName || !newName || oldName === newName || (!shopId && !farmerId)) return [];
+  const next = newName.slice(0, 64);
+  const changed = [];
+  (d.adminUsers || []).forEach(function (a) {
+    // 店铺侧优先：商家账号可能同时绑店与农户，店名才是运营眼里的主标识
+    const matched = shopId
+      ? Number(a.shopId || 0) === shopId
+      : Number(a.farmerId || 0) === farmerId;
+    if (!matched) return;
+    if (String(a.name || '').trim() !== oldName) return;
+    a.name = next;
+    if (String(a.orgName || '').trim() === oldName) a.orgName = next;
+    changed.push(a);
+  });
+  return changed;
+}
+
 module.exports = {
   MERCHANT_ROLE,
   ACTIVATE_TTL_MS,
@@ -261,4 +296,5 @@ module.exports = {
   activate,
   viewOf,
   reissue,
+  syncSubjectName,
 };

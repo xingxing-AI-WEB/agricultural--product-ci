@@ -5,6 +5,7 @@ import { goodsApi, type BannedWordItem } from '@/api/goods'
 import { PERM } from '@/config/constants'
 import PanelCard from '@/components/PanelCard.vue'
 import Pager from '@/components/Pager.vue'
+import { createLoadGuard } from '@/utils/seq'
 
 const CATEGORIES = ['极限词', '医疗功效', '站外导流', '其他违规']
 const LEVELS = [
@@ -29,7 +30,10 @@ const form = reactive({
   enabled: 1,
 })
 
+const loadGuard = createLoadGuard()
+
 async function load(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   try {
     const res = await goodsApi.bannedWords({
@@ -40,10 +44,11 @@ async function load(): Promise<void> {
       pageNum: pageNum.value,
       pageSize: pageSize.value,
     })
+    if (!loadGuard.isLatest(my)) return
     list.value = res.list
     total.value = res.total
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 

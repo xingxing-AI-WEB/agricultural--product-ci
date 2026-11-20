@@ -19,6 +19,7 @@ const farmerQualifications = require('../farmerQualifications');
 const shipping = require('../shipping');
 const freightTemplates = require('../freightTemplates');
 const merchantSettlement = require('../merchantSettlement');
+const merchantAccount = require('../merchantAccount');
 const payment = require('../payment');
 const store = require('../store');
 const storyVideos = require('../storyVideos');
@@ -1244,7 +1245,16 @@ module.exports = {
        * 运营端「店铺管理」读的是 farmer_stores.store_name，不是 shops.name。
        * 商家在这里改名后不同步，运营会一直看到旧店名（买家端看到的却是新名）。
        */
-      if (prevShopName !== name) farmerStore.syncStoreNameOfShop(ctx.d, shop, name, prevShopName);
+      if (prevShopName !== name) {
+        farmerStore.syncStoreNameOfShop(ctx.d, shop, name, prevShopName);
+        // 商家账号的显示名是开店那一刻的店名快照，改名后要跟过来，
+        // 否则运营端「账号管理」里还挂着旧店名，一屏两个工号容易看串
+        merchantAccount.syncSubjectName(ctx.d, {
+          shopId: shop.shopId,
+          oldName: prevShopName,
+          newName: name,
+        });
+      }
       shop.phone = phone.slice(0, 32);
       shop.address = address.slice(0, 255);
       shop.businessHours = businessHours.slice(0, 64);

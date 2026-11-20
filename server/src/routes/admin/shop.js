@@ -435,6 +435,12 @@ module.exports = {
         } else {
           target.geoHash = '';
         }
+        // 店名变了：商家账号显示名跟随（只在还挂着旧名时改，运营手工改过的不动）
+        merchantAccount.syncSubjectName(ctx.d, {
+          shopId: target.shopId,
+          oldName: before.name,
+          newName: target.name,
+        });
         // 纯自提点（关闭配送）兜底收敛 fulfillTypes，与 seed.js 同口径
         adminRules.writeOperationLog(ctx.d, ctx.admin, '店铺管理', '编辑店铺',
           String(target.shopId), target.name, before, {

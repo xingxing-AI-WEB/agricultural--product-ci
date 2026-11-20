@@ -6,6 +6,7 @@ import { formatDateTime } from '@/utils/date'
 import { useUserStore } from '@/store/user'
 import PanelCard from '@/components/PanelCard.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
+import { createLoadGuard } from '@/utils/seq'
 
 const user = useUserStore()
 
@@ -35,31 +36,40 @@ const keyword = computed({
   },
 })
 
+/* 操作日志 / 材料访问两个 tab 共用一个守卫（load() 同时只发一条） */
+const loadGuard = createLoadGuard()
+
 async function loadOperation(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   try {
     const res = await systemApi.operationLogs({ ...opQuery })
+    if (!loadGuard.isLatest(my)) return
     opList.value = res.list
     opTotal.value = res.total
   } catch {
+    if (!loadGuard.isLatest(my)) return
     opList.value = []
     opTotal.value = 0
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 
 async function loadMaterial(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   try {
     const res = await systemApi.materialLogs({ ...matQuery })
+    if (!loadGuard.isLatest(my)) return
     matList.value = res.list
     matTotal.value = res.total
   } catch {
+    if (!loadGuard.isLatest(my)) return
     matList.value = []
     matTotal.value = 0
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 

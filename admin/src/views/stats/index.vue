@@ -12,6 +12,7 @@ import PanelCard from '@/components/PanelCard.vue'
 import ChartBox from '@/components/ChartBox.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import KpiCard from '@/components/KpiCard.vue'
+import { createLoadGuard } from '@/utils/seq'
 
 const router = useRouter()
 const user = useUserStore()
@@ -172,7 +173,10 @@ const farmerOption = computed<EChartsOption>(() => ({
   ],
 }))
 
+const loadGuard = createLoadGuard()
+
 async function load(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   try {
     const [o, t, s, p, f] = await Promise.all([
@@ -182,13 +186,14 @@ async function load(): Promise<void> {
       statsApi.categoryPie(),
       statsApi.farmerTop(5),
     ])
+    if (!loadGuard.isLatest(my)) return
     overview.value = o
     trend.value = t
     orderState.value = s
     pie.value = p
     farmerTop.value = f
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 

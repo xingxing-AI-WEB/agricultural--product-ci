@@ -8,6 +8,7 @@ import { formatDateTime } from '@/utils/date'
 import PanelCard from '@/components/PanelCard.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import Pager from '@/components/Pager.vue'
+import { createLoadGuard } from '@/utils/seq'
 
 const router = useRouter()
 
@@ -32,14 +33,18 @@ function typeMeta(type: string): { text: string; type: 'success' | 'warning' | '
   return TYPE_META[type] ?? { text: '系统', type: 'info', tone: 'n' }
 }
 
+const loadGuard = createLoadGuard()
+
 async function load(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   try {
     const res = await messageApi.list({ ...query })
+    if (!loadGuard.isLatest(my)) return
     list.value = res.list
     total.value = res.total
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 

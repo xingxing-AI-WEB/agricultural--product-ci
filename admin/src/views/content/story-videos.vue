@@ -12,6 +12,7 @@ import { MAX_VIDEO_UPLOAD_MB } from '@/config/upload'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import Pager from '@/components/Pager.vue'
+import { createLoadGuard } from '@/utils/seq'
 
 const route = useRoute()
 const router = useRouter()
@@ -93,7 +94,10 @@ function resetTargetName(): void {
       : ''
 }
 
+const loadGuard = createLoadGuard()
+
 async function load(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   try {
     const res = await storyVideoApi.list({
@@ -103,10 +107,11 @@ async function load(): Promise<void> {
       pageNum: pageNum.value,
       pageSize: pageSize.value,
     })
+    if (!loadGuard.isLatest(my)) return
     list.value = res.list
     total.value = res.total
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 

@@ -14,6 +14,7 @@ import { fen2yuan } from '@/utils/money'
 import PanelCard from '@/components/PanelCard.vue'
 import Pager from '@/components/Pager.vue'
 import CopyText from '@/components/CopyText.vue'
+import { createLoadGuard } from '@/utils/seq'
 
 const route = useRoute()
 const router = useRouter()
@@ -38,7 +39,10 @@ function goReissue(row: DonationItem): void {
   })
 }
 
+const loadGuard = createLoadGuard()
+
 async function load(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   try {
     const res = await loveApi.donations({
@@ -46,10 +50,11 @@ async function load(): Promise<void> {
       pageNum: pageNum.value,
       pageSize: 50,
     })
+    if (!loadGuard.isLatest(my)) return
     list.value = res.list
     total.value = res.total
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 

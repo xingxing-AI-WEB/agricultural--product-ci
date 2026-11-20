@@ -60,6 +60,7 @@ run_test "security" server tools/smoke_security.js
 run_test "farmer onboarding" server tools/smoke_farmer_onboard.js
 run_test "merchant onboarding" server tools/smoke_merchant_onboard.js
 run_test "merchant scope" server tools/smoke_merchant_scope.js
+run_test "merchant name sync" server tools/smoke_merchant_name_sync.js
 run_test "batch1 regressions" server tools/smoke_batch1.js
 run_test "tester issue regressions" server tools/smoke_tester_issues.js
 run_test "merchant app" server tools/smoke_merchant_app.js
