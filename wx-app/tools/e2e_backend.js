@@ -295,15 +295,23 @@ async function adminLogin(account) {
     }
     ok('海报小程序码：' + (poster.configured ? '已出码' : '未配置 AppSecret，降级为推荐码 ' + poster.scene));
 
-    // 运营端接单即发货：必填快递公司 + 运单号
+    // 多商户口径：发货只能由订单所属商家操作，平台运营不得代发
     const adminToken = await adminLogin('superadmin');
+    const platformAccept = await adminCallRaw('/api/admin/fulfill/accept',
+      { orderNo: created.orderNo, expressCompany: '中通快递', expressNo: 'ZT7852012345678' }, adminToken);
+    assert.ok(platformAccept && platformAccept.code === 40307,
+      '平台运营代商家发货应 40307，实际 ' + JSON.stringify(platformAccept));
+    ok('平台运营代发货被拒：' + platformAccept.message);
+
+    // 商家端接单即发货：必填快递公司 + 运单号
+    const merchantToken = await adminLogin('merchant1');
     const missingNo = await adminCallRaw('/api/admin/fulfill/accept',
-      { orderNo: created.orderNo, expressCompany: '中通快递' }, adminToken);
+      { orderNo: created.orderNo, expressCompany: '中通快递' }, merchantToken);
     assert.ok(missingNo && missingNo.code === 40002, '缺运单号应 40002，实际 ' + JSON.stringify(missingNo));
     ok('发货缺运单号被拦截：' + missingNo.message);
 
     await adminCall('/api/admin/fulfill/accept',
-      { orderNo: created.orderNo, expressCompany: '中通快递', expressNo: 'ZT7852012345678' }, adminToken);
+      { orderNo: created.orderNo, expressCompany: '中通快递', expressNo: 'ZT7852012345678' }, merchantToken);
     const accepted = await api.getOrderDetail({ orderNo: created.orderNo });
     assert.strictEqual(accepted.status, 2, '接单即发货 → 待收货');
     assert.strictEqual(accepted.statusText, '待收货');
@@ -499,10 +507,15 @@ async function adminLogin(account) {
     assert.strictEqual(trackJson.data.received, 1);
     ok('埋点上报接口可用（/api/mp/track/batch 接收 1 条）');
 
+    // health 只暴露存活信息，业务量必须走业务接口（明细端点要令牌，契约层不该依赖）
     const healthRes = await fetch('http://127.0.0.1:' + E2E_PORT + '/api/health');
     const health = (await healthRes.json()).data;
-    assert.ok(health.orders >= 5, '订单应已写库');
-    ok('后端落库正常（商品 ' + health.goods + ' / 订单 ' + health.orders + '）');
+    assert.strictEqual(health.status, 'ok', '健康检查应报存活');
+    assert.ok(health.version && health.time, '健康检查应带版本与时间');
+    assert.strictEqual(health.orders, undefined, 'health 不得回传内部业务量');
+    const allOrders = await api.getOrderList({ status: 'all', pageNum: 1, pageSize: 20 });
+    assert.ok(allOrders.total >= 5, '订单应已写库，实际 ' + allOrders.total);
+    ok('后端落库正常（我的订单 ' + allOrders.total + ' 单；health 仅存活信息）');
 
     console.log('========================================================');
     console.log('全部通过 ✅  共 ' + passed + ' 项断言（小程序端未改任何调用代码，仅切换 ENV）');

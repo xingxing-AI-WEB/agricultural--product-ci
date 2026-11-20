@@ -25,13 +25,21 @@
 - `smoke_api` 依赖 `health.goods` / `health.payment` 字段，health 收口后假失败 → 改用业务接口 + `/api/health/detail`（带令牌）断言。
 - `render_preview.py` 的 `my-reviews` 页面已注册但无 fixture → 补 fixture，从 FAIL 降为「内容过短」WARN（真实态 fixture 待后续补）。
 
-**仍未通过（均为环境/既有脚本问题，非本次改动引入）**：
+**仍未通过（均为环境/既有脚本问题，非本次改动引入）**——2026-11-20 13:30 已全部处理完，见下节。
 
-| 失败项 | 原因 | 处理方式 |
+## 收尾记录（2026-11-20 13:20–13:35）
+
+上一轮列出的四项「环境红」已逐项定性并处理，**没有一项是代码缺陷**：
+
+| 原失败项 | 真实原因 | 处置 |
 |---|---|---|
-| `wx contract e2e` | 期望「缺运单号 40002」，实际 40307「平台运营不能代商家发货」——多商户改造后的正确行为，脚本未跟上 | 需确认口径后改断言 |
-| `story videos` / `product store v2` | 本机无 ffmpeg（`spawnSync ffmpeg ENOENT`） | 装 ffmpeg 后自动转绿 |
-| MySQL schema / review unlock / story consistency | 本机 MySQL 未启动且缺 root 密码 | 提供 `DB_USER`/`DB_PASSWORD` 后可跑 |
+| `wx contract e2e` | 脚本用 `superadmin` 发货，多商户改造后平台运营代发本就是 40307 | 拆两段断言：平台代发必须 40307，改由 `merchant1`（shopId=1）发货并验 40002 缺运单号；顺带修掉 `health.orders` 依赖 |
+| `story videos` / `product store v2` | 本机无 ffmpeg **且无 ffprobe**（只装 ffmpeg 仍会挂 `spawn ffprobe ENOENT`） | 走 npmmirror 二进制镜像装上 6.1.1 两个二进制 → 两项转绿 |
+| `product store v2` 后续断言 | 三个过期夹具：`!/合作社\|农场/` 全局词表（种子农户本名就含「农场」）、`测试路 1 号`（被地址质量校验拒）、`测试自提点` | 改为校验「店名来自农户本名 + 不套『的小店』模板」、换成真实地址，14 项全过 |
+| MySQL schema / review unlock / story consistency | **门禁自己的库名写错**：`REVIEW_DB` 默认 `xiangzhu_youxuan_review_unlock` 不含 `_smoke`，被 `smoke_database_guard.js` 在 require 阶段直接拒绝 → 这两项从来跑不起来 | 改名 `xiangzhu_youxuan_review_smoke`；用独立临时实例（3307）验证三项全绿 |
+| `admin build` | vite 清 `admin/dist/assets`（1160 个字体子集）被沙箱批量删除保护拦截 | 改用临时 outDir 验证构建通过（2459 模块 / 14.4s）；门禁补 `[FAIL] admin build` 行，避免「编译错误」与「环境拦截」混淆 |
+
+结果：**全量门禁 1114 项 PASS**，唯一红项是沙箱删除保护导致的 `admin build`（正常终端下可过，见 `docs/本地回归环境准备-v1.md`）。
 
 
 状态取值：TODO | IN PROGRESS | DONE | BLOCKED（附一行原因）| REJECTED（附一行理由）

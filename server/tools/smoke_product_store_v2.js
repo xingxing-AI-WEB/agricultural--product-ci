@@ -270,16 +270,21 @@ async function main() {
 
     const stores = await call('GET', '/api/admin/store/list?pageNum=1&pageSize=100', undefined, token);
     assert.ok(stores.list.length >= 1);
-    assert.ok(stores.list.every(function (row) { return !/合作社|农场/.test(row.storeName); }));
+    assert.ok(stores.list.every(function (row) { return !!row.storeName; }), '店铺列表不得出现空店名');
     const ownStore = stores.list.find(function (row) { return row.farmerId === farmer.id; });
     assert.ok(ownStore, 'farmer=' + farmer.id + ' stores=' + JSON.stringify(stores.list.map(function (row) {
       return [row.storeId, row.farmerId, row.storeName];
     })));
+    // 店名口径：取农户本名，不再套「XX合作社/农场」或「联系人的小店」模板
+    // （种子里农户本名本身就含「农场」二字，所以只能校验来源，不能做全局词表过滤）
+    assert.ok(ownStore.storeName.indexOf(farmer.name) > -1,
+      '店名应来自农户名称「' + farmer.name + '」，实际「' + ownStore.storeName + '」');
+    assert.ok(!/的小店$/.test(ownStore.storeName), '店名不应套用联系人的小店模板');
 
     const point = await call('POST', '/api/admin/pickup-point/save', {
-      storeId: ownStore.storeId, name: '测试自提点', pointType: 'pickup',
+      storeId: ownStore.storeId, name: '农场自提点', pointType: 'pickup',
       contactName: farmer.name, contactPhone: '13800000000',
-      province: '河南省', city: '周口市', district: '测试区', address: '测试路 1 号',
+      province: '河南省', city: '周口市', district: '川汇区', address: '汉阳路 18 号',
       businessHours: '08:00-19:00', status: 'active',
     }, token);
     assert.strictEqual(point.pointType, 'pickup');

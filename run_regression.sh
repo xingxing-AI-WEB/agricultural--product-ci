@@ -136,8 +136,25 @@ else
   FAILED=1
 fi
 
+# 库存补偿必须在 MySQL 下验证才算数：JSON 驱动靠进程内串行锁，天然不会暴露
+# 「事务回滚了但库存没还」这类问题。本用例会 reset 库，放在 smoke_mysql 之后跑。
+echo ">>> [START] MySQL stock compensation (DB_NAME=${DB_NAME:-xiangzhu_youxuan_smoke3})" | tee -a "$LOG"
+(
+  cd "$ROOT/server"
+  DB_NAME="${DB_NAME:-xiangzhu_youxuan_smoke3}" SMOKE_DRIVER=mysql \
+    timeout 240 node tools/smoke_order_commit_compensation.js 2>&1
+) | tee -a "$LOG"
+COMP_RC=${PIPESTATUS[0]}
+if [ "$COMP_RC" -eq 0 ]; then
+  echo "[PASS] MySQL stock compensation" | tee -a "$LOG"
+else
+  echo "[FAIL] MySQL stock compensation (exit=$COMP_RC)" | tee -a "$LOG"
+  FAILED=1
+fi
+
 # 评价准入的 MySQL 验收会 reset 库，用独立库隔离，避免毁掉上面 smoke3 里的数据
-REVIEW_DB="${REVIEW_DB:-xiangzhu_youxuan_review_unlock}"
+# 库名必须含 _smoke：smoke_database_guard 会拒绝任何非 _smoke 库（reset 保护）
+REVIEW_DB="${REVIEW_DB:-xiangzhu_youxuan_review_smoke}"
 echo ">>> [START] MySQL review unlock schema (DB_NAME=$REVIEW_DB)" | tee -a "$LOG"
 (
   cd "$ROOT/server"
@@ -199,7 +216,14 @@ CHARITY_RC=${PIPESTATUS[0]}
 echo ">>> admin build" | tee -a "$LOG"
 (cd "$ROOT/admin" && npm run build) | tee -a "$LOG"
 BUILD_RC=${PIPESTATUS[0]}
-[ "$BUILD_RC" -eq 0 ] || FAILED=1
+if [ "$BUILD_RC" -eq 0 ]; then
+  echo "[PASS] admin build" | tee -a "$LOG"
+else
+  # 构建失败一定要留 [FAIL] 行：vite 清理 outDir 被外部策略拦截时，
+  # 日志里只有 "Build failed"，没有这一行就分不清「编译错误」和「环境拦截」
+  echo "[FAIL] admin build (exit=$BUILD_RC)" | tee -a "$LOG"
+  FAILED=1
+fi
 
 echo ">>> admin production guard" | tee -a "$LOG"
 (cd "$ROOT/admin" && node tools/verify_production_build.js) | tee -a "$LOG"
