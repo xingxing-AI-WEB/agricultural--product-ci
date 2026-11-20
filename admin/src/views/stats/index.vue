@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import type { EChartsOption } from 'echarts'
+import { CHART_INK, CHART_PALETTE } from '@/utils/chartTheme'
 import { statsApi, type StatsOverview } from '@/api/stats'
 import { ORDER_STATUS, TIME_RANGES, PERM } from '@/config/constants'
 import { formatAmountCompact } from '@/utils/money'
@@ -23,8 +24,13 @@ const orderState = ref<{ status: number; name: string; value: number }[]>([])
 const pie = ref<{ name: string; value: number }[]>([])
 const farmerTop = ref<{ name: string; value: number; incomeFen?: number }[]>([])
 
-const PIE_COLOR = ['#2E6B4A', '#3E8E5F', '#7DBB99', '#E8933F', '#F2C879', '#C96A20', '#8A6A3B']
-const STATE_COLOR: Record<number, string> = { 0: '#E8933F', 1: '#3B6EA5', 2: '#A8A294', 5: '#D64541' }
+const PIE_COLOR = CHART_PALETTE
+const STATE_COLOR: Record<number, string> = {
+  0: CHART_PALETTE[2], // 待付款
+  1: CHART_PALETTE[3], // 已付款
+  2: CHART_PALETTE[6], // 已发货
+  5: CHART_PALETTE[5], // 已退款
+}
 
 const trendOption = computed<EChartsOption>(() => ({
   tooltip: { trigger: 'axis', renderMode: 'richText', confine: true },
@@ -35,25 +41,25 @@ const trendOption = computed<EChartsOption>(() => ({
     type: 'category',
     data: trend.value.dates,
     axisTick: { show: false },
-    axisLine: { lineStyle: { color: '#E7E1D2' } },
-    axisLabel: { fontSize: 11, color: '#A8A294', interval: 4 },
+    axisLine: { lineStyle: { color: CHART_INK.axis } },
+    axisLabel: { fontSize: 11, color: CHART_INK.label, interval: 4 },
   },
   yAxis: [
     {
       type: 'value',
       name: '销售额(元)',
       nameGap: 18,
-      nameTextStyle: { fontSize: 10, color: '#A8A294' },
-      splitLine: { lineStyle: { color: '#F0EEE6' } },
-      axisLabel: { fontSize: 11, color: '#A8A294' },
+      nameTextStyle: { fontSize: 10, color: CHART_INK.label },
+      splitLine: { lineStyle: { color: CHART_INK.split } },
+      axisLabel: { fontSize: 11, color: CHART_INK.label },
     },
     {
       type: 'value',
       name: '订单量(单)',
       nameGap: 18,
-      nameTextStyle: { fontSize: 10, color: '#A8A294' },
+      nameTextStyle: { fontSize: 10, color: CHART_INK.label },
       splitLine: { show: false },
-      axisLabel: { fontSize: 11, color: '#A8A294' },
+      axisLabel: { fontSize: 11, color: CHART_INK.label },
     },
   ],
   series: [
@@ -63,8 +69,8 @@ const trendOption = computed<EChartsOption>(() => ({
       smooth: true,
       showSymbol: false,
       data: trend.value.amounts,
-      lineStyle: { color: '#2E6B4A', width: 2 },
-      itemStyle: { color: '#2E6B4A' },
+      lineStyle: { color: CHART_PALETTE[0], width: 2 },
+      itemStyle: { color: CHART_PALETTE[0] },
       areaStyle: {
         color: {
           type: 'linear',
@@ -85,7 +91,7 @@ const trendOption = computed<EChartsOption>(() => ({
       yAxisIndex: 1,
       barWidth: 8,
       data: trend.value.orders,
-      itemStyle: { color: '#D97A2E', borderRadius: [3, 3, 0, 0] },
+      itemStyle: { color: CHART_PALETTE[2], borderRadius: [3, 3, 0, 0] },
     },
   ],
 }))
@@ -135,14 +141,14 @@ const farmerOption = computed<EChartsOption>(() => ({
   grid: { left: 8, right: 56, top: 10, bottom: 4, containLabel: true },
   xAxis: {
     type: 'value',
-    splitLine: { lineStyle: { color: '#F0EEE6' } },
-    axisLabel: { fontSize: 11, color: '#A8A294', formatter: (v: unknown) => compactYuan(Number(v)) },
+    splitLine: { lineStyle: { color: CHART_INK.split } },
+    axisLabel: { fontSize: 11, color: CHART_INK.label, formatter: (v: unknown) => compactYuan(Number(v)) },
   },
   yAxis: {
     type: 'category',
     inverse: true,
     data: farmerTop.value.map((f) => f.name),
-    axisLine: { lineStyle: { color: '#E7E1D2' } },
+    axisLine: { lineStyle: { color: CHART_INK.axis } },
     axisTick: { show: false },
     axisLabel: { fontSize: 11, color: '#6F6A5E' },
   },
@@ -154,7 +160,7 @@ const farmerOption = computed<EChartsOption>(() => ({
       data: farmerTop.value.map((f) =>
         f.incomeFen !== undefined ? f.incomeFen / 100 : f.value * 10000,
       ),
-      itemStyle: { color: '#2E6B4A', borderRadius: [0, 6, 6, 0] },
+      itemStyle: { color: CHART_PALETTE[0], borderRadius: [0, 6, 6, 0] },
       label: {
         show: true,
         position: 'right',
@@ -256,7 +262,7 @@ onMounted(load)
         :value="overview?.orderCount ?? 0"
         unit="笔"
         icon="Tickets"
-        icon-bg="#3B6EA5"
+        icon-bg="#2563eb"
         :delta="overview?.delta.order ?? null"
         delta-text="环比"
       />
@@ -264,7 +270,7 @@ onMounted(load)
         label="平均客单价"
         :value="formatAmountCompact(overview?.avgAmountFen ?? 0)"
         icon="Wallet"
-        icon-bg="#D97A2E"
+        icon-bg="#b45309"
         :delta="overview?.delta.avg ?? null"
         delta-text="环比"
       />
@@ -273,7 +279,7 @@ onMounted(load)
         :value="overview?.repurchaseRate ?? 0"
         unit="%"
         icon="Refresh"
-        icon-bg="#A8A294"
+        icon-bg="#71717a"
         :delta="overview?.delta.repurchase ?? null"
         delta-text="环比"
         hint="按买家（收货人）去重；仅统计累计已完成订单 ≥2 单的买家，样本少时会偏高"

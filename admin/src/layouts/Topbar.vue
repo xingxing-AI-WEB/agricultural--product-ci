@@ -154,18 +154,23 @@ onBeforeUnmount(() => {
     <el-icon class="burger" @click="app.openDrawer()"><Menu /></el-icon>
 
     <div class="crumb">
-      乡善集 / <b>{{ crumbTitle }}</b>
+      <span class="root">乡善集</span>
+      <el-icon class="sep"><ArrowRight /></el-icon>
+      <b>{{ crumbTitle }}</b>
     </div>
 
     <div class="spacer" />
 
     <div class="search" @click="onSearchClick">
       <el-icon><Search /></el-icon>
-      <span>搜索订单、商品或农户</span>
+      <span class="ph">搜索订单、商品或农户</span>
+      <kbd>Ctrl K</kbd>
     </div>
 
     <el-badge v-if="showMessage" :value="unread" :hidden="unread === 0" class="bell">
-      <el-icon @click="openDrawer"><Bell /></el-icon>
+      <button class="icon-btn" type="button" title="消息中心" @click="openDrawer">
+        <el-icon><Bell /></el-icon>
+      </button>
     </el-badge>
 
     <el-dropdown trigger="click">
@@ -229,7 +234,7 @@ onBeforeUnmount(() => {
       </el-empty>
       <template v-else>
         <section v-if="searchGroups.orders?.items.length" class="search-group">
-          <div class="group-title">订单 <span>{{ searchGroups.orders.total }}</span></div>
+          <div class="gtitle">订单 <span>{{ searchGroups.orders.total }}</span></div>
           <button v-for="item in searchGroups.orders.items" :key="'o' + item.entityId" class="result" @click="openResult(item)">
             <div>
               <div class="result-title">{{ item.title }}</div>
@@ -239,7 +244,7 @@ onBeforeUnmount(() => {
           </button>
         </section>
         <section v-if="searchGroups.goods?.items.length" class="search-group">
-          <div class="group-title">商品 <span>{{ searchGroups.goods.total }}</span></div>
+          <div class="gtitle">商品 <span>{{ searchGroups.goods.total }}</span></div>
           <button v-for="item in searchGroups.goods.items" :key="'g' + item.entityId" class="result" @click="openResult(item)">
             <div>
               <div class="result-title">{{ item.title }}</div>
@@ -249,7 +254,7 @@ onBeforeUnmount(() => {
           </button>
         </section>
         <section v-if="searchGroups.farmers?.items.length" class="search-group">
-          <div class="group-title">农户 <span>{{ searchGroups.farmers.total }}</span></div>
+          <div class="gtitle">农户 <span>{{ searchGroups.farmers.total }}</span></div>
           <button v-for="item in searchGroups.farmers.items" :key="'f' + item.entityId" class="result" @click="openResult(item)">
             <div>
               <div class="result-title">{{ item.title }}</div>
@@ -294,23 +299,41 @@ onBeforeUnmount(() => {
   height: 56px;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 0 20px;
-  background: var(--paper);
-  border-bottom: 1px solid var(--line);
+  gap: 12px;
+  padding: 0 16px;
+  background: hsl(var(--card));
+  border-bottom: 1px solid hsl(var(--border));
 }
 
 .burger {
   display: none;
-  font-size: 20px;
+  font-size: 18px;
   cursor: pointer;
+  color: hsl(var(--muted-foreground));
 }
 
 .crumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 13px;
-  color: var(--ink-2);
+  min-width: 0;
+
+  .root {
+    color: hsl(var(--muted-foreground));
+  }
+
+  .sep {
+    font-size: 10px;
+    color: hsl(var(--muted-foreground) / 0.6);
+  }
+
   b {
-    color: var(--ink);
+    color: hsl(var(--foreground));
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 
@@ -318,25 +341,69 @@ onBeforeUnmount(() => {
   flex: 1;
 }
 
+/* 搜索：做成「伪输入框」，与真实输入框同一套描边语言 */
 .search {
   display: flex;
   align-items: center;
   gap: 6px;
   height: 32px;
-  padding: 0 12px;
-  border-radius: 16px;
-  background: var(--bg);
-  color: var(--ink-3);
+  padding: 0 8px 0 10px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-md);
+  background: hsl(var(--card));
+  color: hsl(var(--muted-foreground));
   font-size: 12px;
   cursor: pointer;
-  min-width: 200px;
+  min-width: 240px;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+
+  &:hover {
+    background: hsl(var(--muted) / 0.7);
+  }
+
+  .ph {
+    flex: 1;
+    text-align: left;
+  }
+
+  kbd {
+    flex: none;
+    font-family: inherit;
+    font-size: 10px;
+    line-height: 1;
+    padding: 3px 5px;
+    border: 1px solid hsl(var(--border));
+    border-radius: 4px;
+    background: hsl(var(--muted));
+    color: hsl(var(--muted-foreground));
+  }
+}
+
+/* 图标按钮：正方形描边按钮，替代裸图标 */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-md);
+  background: hsl(var(--card));
+  color: hsl(var(--muted-foreground));
+  font-size: 15px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+
+  &:hover {
+    background: hsl(var(--muted));
+    color: hsl(var(--foreground));
+  }
 }
 
 .bell {
-  cursor: pointer;
-  font-size: 18px;
-  color: var(--ink-2);
   display: inline-flex;
+  line-height: 1;
 }
 
 .admin {
@@ -344,21 +411,30 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   cursor: pointer;
+  height: 32px;
+  padding: 0 8px 0 4px;
+  border-radius: var(--radius-md);
   /* 店铺名比运营账号长（「鲜果园·麓山店」），不加 shrink:0 会被搜索框挤到换行 */
   flex-shrink: 0;
   max-width: 220px;
+  transition: background-color 0.15s ease;
+
+  &:hover {
+    background: hsl(var(--muted));
+  }
 }
 
 .admin .avatar {
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   flex: none;
   border-radius: 50%;
-  background: var(--green-100);
-  color: var(--green-700);
+  background: hsl(var(--primary) / 0.1);
+  color: hsl(var(--primary));
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  font-size: 13px;
 }
 
 /* 名字 + 角色两行都必须单行省略：一旦换行，头像和箭头会跟着错位 */
@@ -375,17 +451,19 @@ onBeforeUnmount(() => {
 }
 
 .admin .nm {
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .admin .rl {
   font-size: 11px;
-  color: var(--ink-3);
+  color: hsl(var(--muted-foreground));
 }
 
 .arrow {
-  font-size: 12px;
-  color: var(--ink-3);
+  font-size: 11px;
+  color: hsl(var(--muted-foreground));
+  flex: none;
 }
 
 .drawer-hd {
@@ -409,14 +487,14 @@ onBeforeUnmount(() => {
 
 .search-hot {
   font-size: 12px;
-  color: var(--ink-3);
+  color: hsl(var(--muted-foreground));
   line-height: 1.8;
 }
 
 .search-tip {
   margin-bottom: 6px;
   font-size: 12px;
-  color: var(--amber-700);
+  color: var(--amber-600);
 }
 
 .search-links {
@@ -431,21 +509,25 @@ onBeforeUnmount(() => {
   margin-bottom: 12px;
 }
 
-.group-title {
+.gtitle {
   display: flex;
   gap: 6px;
   align-items: center;
-  margin: 4px 0 6px;
-  color: var(--ink-3);
-  font-size: 12px;
+  margin: 6px 0 6px;
+  color: hsl(var(--muted-foreground));
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
 }
 
-.group-title span {
+.gtitle span {
   min-width: 18px;
   padding: 0 5px;
-  border-radius: 9px;
-  background: var(--bg);
+  border-radius: 999px;
+  background: hsl(var(--muted));
   text-align: center;
+  font-size: 10px;
+  letter-spacing: 0;
 }
 
 .result {
@@ -454,27 +536,28 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 10px 12px;
+  padding: 8px 10px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--ink);
+  color: hsl(var(--foreground));
   text-align: left;
   cursor: pointer;
-}
+  font-family: inherit;
 
-.result:hover {
-  background: var(--green-100);
+  &:hover {
+    background: hsl(var(--muted));
+  }
 }
 
 .result-title {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .result-sub {
-  margin-top: 3px;
-  color: var(--ink-3);
+  margin-top: 2px;
+  color: hsl(var(--muted-foreground));
   font-size: 12px;
 }
 
@@ -484,14 +567,19 @@ onBeforeUnmount(() => {
 
 .msg-item {
   padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  border: 1px solid hsl(var(--border));
   margin-bottom: 8px;
   cursor: pointer;
+  transition: background-color 0.15s ease;
+
+  &:hover {
+    background: hsl(var(--muted) / 0.5);
+  }
 
   &.unread {
-    background: var(--green-100);
-    border-color: #cfe4d7;
+    background: hsl(var(--primary) / 0.05);
+    border-color: hsl(var(--primary) / 0.2);
   }
 
   .row {
@@ -508,13 +596,13 @@ onBeforeUnmount(() => {
   .content {
     margin-top: 4px;
     font-size: 12px;
-    color: var(--ink-2);
+    color: hsl(var(--muted-foreground));
   }
 
   .time {
     margin-top: 4px;
     font-size: 11px;
-    color: var(--ink-3);
+    color: hsl(var(--muted-foreground) / 0.8);
   }
 }
 

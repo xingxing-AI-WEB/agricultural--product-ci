@@ -109,7 +109,7 @@ function badgeChar(name: string): string {
         label="累计收到爱心值"
         :value="kpi?.totalLove ?? 0"
         icon="Star"
-        icon-bg="#E8933F"
+        icon-bg="#d97706"
         delta-text="买家捐赠折算"
       />
       <KpiCard
@@ -124,7 +124,7 @@ function badgeChar(name: string): string {
         :value="kpi?.medalCount ?? 0"
         unit="枚"
         icon="Trophy"
-        icon-bg="#3B6EA5"
+        icon-bg="#2563eb"
         :delta-text="(kpi?.medalCount ?? 0) > 0 ? '来自平台勋章体系' : '继续经营可解锁'"
       />
     </div>

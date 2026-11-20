@@ -29,14 +29,13 @@ const route = useRoute()
 
 <style scoped lang="scss">
 .m-title {
-  font-family: 'Noto Serif SC', serif;
-  font-weight: 700;
+  font-weight: 600;
   margin-bottom: 12px;
 }
 
 .m-group {
   font-size: 11px;
-  color: var(--ink-3);
+  color: hsl(var(--muted-foreground) / 0.8);
   padding: 10px 4px 4px;
 }
 
@@ -44,15 +43,16 @@ const route = useRoute()
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 38px;
-  padding: 0 10px;
-  border-radius: 10px;
+  height: 36px;
+  padding: 0 9px;
+  border-radius: var(--radius-md);
   font-size: 13px;
+  color: hsl(var(--muted-foreground));
   cursor: pointer;
 
   &.on {
-    background: var(--green-100);
-    color: var(--green-700);
+    background: hsl(var(--muted));
+    color: hsl(var(--foreground));
     font-weight: 500;
   }
 }

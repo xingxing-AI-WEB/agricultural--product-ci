@@ -13,6 +13,7 @@ import { fundAuditApi, type FundAuditSummary } from '@/api/fundAudit'
 import { ORDER_STATUS, PERM } from '@/config/constants'
 import { fen2yuan, formatAmountCompact } from '@/utils/money'
 import { formatShortTime } from '@/utils/date'
+import { CHART_INK, CHART_PALETTE, alpha } from '@/utils/chartTheme'
 import { useUserStore } from '@/store/user'
 import KpiCard from '@/components/KpiCard.vue'
 import PanelCard from '@/components/PanelCard.vue'
@@ -33,18 +34,18 @@ const pie = ref<{ name: string; value: number }[]>([])
 const todos = ref<TodoItem[]>([])
 /** 待办类型 → 提示色（新增待办类型在此登记，未登记的走绿色兜底） */
 const TODO_TONE: Record<string, string> = {
-  order: '#D97A2E',
-  farmer: '#3B6EA5',
-  aftersale: '#D64541',
-  stock: '#D98E2B',
-  duration: '#7B5EA7',
+  order: '#b45309',
+  farmer: '#2563eb',
+  aftersale: '#dc2626',
+  stock: '#d97706',
+  duration: '#7c3aed',
 }
 
 const latest = ref<LatestOrder[]>([])
 const fundAlerts = ref<FundAuditSummary | null>(null)
 const loading = ref(false)
 
-const PIE_COLOR = ['#2E6B4A', '#3E8E5F', '#7DBB99', '#E8933F', '#F2C879', '#C96A20', '#8A6A3B']
+const PIE_COLOR = CHART_PALETTE
 
 const trendOption = computed<EChartsOption>(() => ({
   tooltip: {
@@ -59,26 +60,26 @@ const trendOption = computed<EChartsOption>(() => ({
   xAxis: {
     type: 'category',
     data: trend.value.dates,
-    axisLine: { lineStyle: { color: '#E7E1D2' } },
+    axisLine: { lineStyle: { color: CHART_INK.axis } },
     axisTick: { show: false },
-    axisLabel: { fontSize: 11, color: '#A8A294' },
+    axisLabel: { fontSize: 11, color: CHART_INK.label },
   },
   yAxis: [
     {
       type: 'value',
       name: '销售额(元)',
       nameGap: 18,
-      nameTextStyle: { fontSize: 10, color: '#A8A294' },
-      splitLine: { lineStyle: { color: '#F0EEE6' } },
-      axisLabel: { fontSize: 11, color: '#A8A294' },
+      nameTextStyle: { fontSize: 10, color: CHART_INK.label },
+      splitLine: { lineStyle: { color: CHART_INK.split } },
+      axisLabel: { fontSize: 11, color: CHART_INK.label },
     },
     {
       type: 'value',
       name: '订单量(单)',
       nameGap: 18,
-      nameTextStyle: { fontSize: 10, color: '#A8A294' },
+      nameTextStyle: { fontSize: 10, color: CHART_INK.label },
       splitLine: { show: false },
-      axisLabel: { fontSize: 11, color: '#A8A294' },
+      axisLabel: { fontSize: 11, color: CHART_INK.label },
     },
   ],
   series: [
@@ -90,8 +91,8 @@ const trendOption = computed<EChartsOption>(() => ({
       symbolSize: 5,
       yAxisIndex: 0,
       data: trend.value.amounts,
-      itemStyle: { color: '#2E6B4A' },
-      lineStyle: { color: '#2E6B4A', width: 2 },
+      itemStyle: { color: CHART_PALETTE[0] },
+      lineStyle: { color: CHART_PALETTE[0], width: 2 },
       areaStyle: {
         color: {
           type: 'linear',
@@ -100,8 +101,8 @@ const trendOption = computed<EChartsOption>(() => ({
           x2: 0,
           y2: 1,
           colorStops: [
-            { offset: 0, color: 'rgba(46,107,74,0.20)' },
-            { offset: 1, color: 'rgba(46,107,74,0.02)' },
+            { offset: 0, color: alpha(CHART_PALETTE[0], 0.18) },
+            { offset: 1, color: alpha(CHART_PALETTE[0], 0.01) },
           ],
         },
       },
@@ -112,7 +113,7 @@ const trendOption = computed<EChartsOption>(() => ({
       yAxisIndex: 1,
       barWidth: 10,
       data: trend.value.orders,
-      itemStyle: { color: '#D97A2E', borderRadius: [4, 4, 0, 0] },
+      itemStyle: { color: CHART_PALETTE[2], borderRadius: [4, 4, 0, 0] },
     },
   ],
 }))
@@ -219,7 +220,7 @@ onMounted(loadAll)
           label="今日销售额"
           :value="formatAmountCompact(kpi?.todayAmountFen ?? 0)"
           icon="Money"
-          icon-bg="#D97A2E"
+          icon-bg="#b45309"
           :delta="kpi?.todayAmountDelta ?? 0"
           delta-text="较昨日"
         />
@@ -228,7 +229,7 @@ onMounted(loadAll)
           :value="kpi?.pendingAccept ?? 0"
           unit="单"
           icon="Van"
-          icon-bg="#3B6EA5"
+          icon-bg="#2563eb"
           :delta-text="
             kpi && (kpi.pendingAcceptOverdue ?? 0) > 0
               ? `超时 ${kpi.pendingAcceptOverdue} 笔（>24h）`
@@ -399,7 +400,7 @@ onMounted(loadAll)
   border-collapse: collapse;
 
   th {
-    background: #faf8f1;
+    background: hsl(var(--muted) / 0.55);
     color: var(--ink-2);
     font-size: 12px;
     font-weight: 500;
@@ -444,8 +445,8 @@ onMounted(loadAll)
   align-items: center;
   gap: 10px;
   padding: 10px;
-  border-radius: 10px;
-  background: #fbf9f3;
+  border-radius: var(--radius-md);
+  background: hsl(var(--muted) / 0.45);
 }
 
 .todo-item .ic {

@@ -27,6 +27,24 @@ const props = withDefaults(
   },
 )
 
+/**
+ * 把 6 位 hex 转成 10% 透明度的 rgba。
+ * 页面传进来的是品牌色（#2E6B4A 等），shadcn 风格的图标块是
+ * 「浅色底 + 同色图标」，不是实心色块，所以需要这一步派生。
+ * 传入非 6 位 hex 时退化为透明底，不影响渲染。
+ */
+function tint(hex: string, alpha: number): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex.trim())
+  if (!m) return 'transparent'
+  const n = parseInt(m[1], 16)
+  const r = (n >> 16) & 255
+  const g = (n >> 8) & 255
+  const b = n & 255
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`
+}
+
+const iconStyle = computed(() => ({ color: props.iconBg, background: tint(props.iconBg, 0.1) }))
+
 const deltaClass = computed(() => {
   if (props.deltaDanger) return 'down'
   if (props.delta === null || props.delta === undefined) return ''
@@ -47,16 +65,16 @@ const deltaLabel = computed(() => {
 <template>
   <div class="kpi">
     <div class="lb">
-      <span class="ic" :style="{ background: iconBg }">
+      <span class="ic" :style="iconStyle">
         <el-icon><component :is="icon" /></el-icon>
       </span>
-      {{ label }}
+      <span class="lb-text">{{ label }}</span>
       <el-tooltip v-if="hint" :content="hint" placement="top">
         <el-icon class="hint"><QuestionFilled /></el-icon>
       </el-tooltip>
     </div>
-    <div class="num num-font">
-      {{ value }}<small v-if="unit"> {{ unit }}</small>
+    <div class="num">
+      {{ value }}<small v-if="unit">{{ unit }}</small>
     </div>
     <div class="delta">
       <template v-if="deltaText && !deltaLabel">{{ deltaText }} —</template>
@@ -71,31 +89,44 @@ const deltaLabel = computed(() => {
 <style scoped lang="scss">
 .kpi {
   min-width: 0;
-  background: var(--paper);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 14px 16px;
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-lg);
+  padding: 14px 16px 15px;
+  transition: border-color 0.15s ease;
+
+  &:hover {
+    border-color: hsl(var(--border-color-dark, 240 5% 84%));
+  }
 }
 
 .lb {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   font-size: 12px;
-  color: var(--ink-2);
+  color: hsl(var(--muted-foreground));
+}
+
+.lb-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .hint {
-  color: var(--ink-3);
+  color: hsl(var(--muted-foreground) / 0.8);
   cursor: help;
-  font-size: 13px;
+  font-size: 12px;
+  flex: none;
 }
 
 .ic {
   width: 24px;
   height: 24px;
-  border-radius: 8px;
-  color: #fff;
+  flex: none;
+  border-radius: 6px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -105,8 +136,11 @@ const deltaLabel = computed(() => {
 .num {
   margin-top: 10px;
   font-size: 26px;
-  font-weight: 700;
-  line-height: 1.2;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--foreground));
   display: flex;
   align-items: baseline;
   gap: 4px;
@@ -118,18 +152,18 @@ const deltaLabel = computed(() => {
     font-size: 12px;
     font-weight: 400;
     line-height: 1;
-    color: var(--ink-3);
+    color: hsl(var(--muted-foreground));
   }
 }
 
 .delta {
-  margin-top: 8px;
+  margin-top: 6px;
   font-size: 12px;
-  color: var(--ink-3);
+  color: hsl(var(--muted-foreground));
 
   .pre {
     margin-right: 4px;
-    color: var(--ink-3);
+    color: hsl(var(--muted-foreground));
   }
 }
 </style>

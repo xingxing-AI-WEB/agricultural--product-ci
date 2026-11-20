@@ -11,6 +11,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import type { EChartsOption } from 'echarts'
+import { CHART_INK, CHART_PALETTE } from '@/utils/chartTheme'
 import { merchantApi, type MerchantStats } from '@/api/merchant'
 import { fen2yuan, formatAmountCompact } from '@/utils/money'
 import KpiCard from '@/components/KpiCard.vue'
@@ -33,7 +34,7 @@ const data = ref<MerchantStats | null>(null)
 
 const s = computed(() => data.value?.summary)
 
-const BRAND = ['#3E8E5F', '#E8933F', '#8A6A3B', '#D97A2E', '#6F6A5E', '#C96A20', '#2E6B4A']
+const BRAND = CHART_PALETTE
 
 async function load(): Promise<void> {
   loading.value = true
@@ -73,24 +74,24 @@ const trendOption = computed<EChartsOption>(() => ({
   xAxis: {
     type: 'category',
     data: data.value?.trend.dates ?? [],
-    axisLine: { lineStyle: { color: '#E7E1D2' } },
+    axisLine: { lineStyle: { color: CHART_INK.axis } },
     axisTick: { show: false },
-    axisLabel: { fontSize: 11, color: '#A8A294', interval: range.value > 30 ? 6 : 0 },
+    axisLabel: { fontSize: 11, color: CHART_INK.label, interval: range.value > 30 ? 6 : 0 },
   },
   yAxis: [
     {
       type: 'value',
       name: '销售额(元)',
-      nameTextStyle: { fontSize: 10, color: '#A8A294' },
-      splitLine: { lineStyle: { color: '#F0EEE6' } },
-      axisLabel: { fontSize: 10, color: '#A8A294' },
+      nameTextStyle: { fontSize: 10, color: CHART_INK.label },
+      splitLine: { lineStyle: { color: CHART_INK.split } },
+      axisLabel: { fontSize: 10, color: CHART_INK.label },
     },
     {
       type: 'value',
       name: '订单数',
-      nameTextStyle: { fontSize: 10, color: '#A8A294' },
+      nameTextStyle: { fontSize: 10, color: CHART_INK.label },
       splitLine: { show: false },
-      axisLabel: { fontSize: 10, color: '#A8A294' },
+      axisLabel: { fontSize: 10, color: CHART_INK.label },
     },
   ],
   series: [
@@ -98,7 +99,7 @@ const trendOption = computed<EChartsOption>(() => ({
       name: '销售额',
       type: 'bar',
       barMaxWidth: 20,
-      itemStyle: { color: '#3E8E5F', borderRadius: [4, 4, 0, 0] },
+      itemStyle: { color: CHART_PALETTE[1], borderRadius: [4, 4, 0, 0] },
       data: (data.value?.trend.amounts ?? []).map((v) => Number((v / 100).toFixed(2))),
     },
     {
@@ -107,8 +108,8 @@ const trendOption = computed<EChartsOption>(() => ({
       yAxisIndex: 1,
       smooth: true,
       symbolSize: 5,
-      lineStyle: { width: 2, color: '#E8933F' },
-      itemStyle: { color: '#E8933F' },
+      lineStyle: { width: 2, color: CHART_PALETTE[2] },
+      itemStyle: { color: CHART_PALETTE[2] },
       data: data.value?.trend.orders ?? [],
     },
   ],
@@ -140,15 +141,15 @@ const hourOption = computed<EChartsOption>(() => ({
   xAxis: {
     type: 'category',
     data: Array.from({ length: 24 }, (_, i) => `${i}`),
-    axisLine: { lineStyle: { color: '#E7E1D2' } },
+    axisLine: { lineStyle: { color: CHART_INK.axis } },
     axisTick: { show: false },
-    axisLabel: { fontSize: 10, color: '#A8A294', interval: 2 },
+    axisLabel: { fontSize: 10, color: CHART_INK.label, interval: 2 },
   },
   yAxis: {
     type: 'value',
     minInterval: 1,
-    splitLine: { lineStyle: { color: '#F0EEE6' } },
-    axisLabel: { fontSize: 10, color: '#A8A294' },
+    splitLine: { lineStyle: { color: CHART_INK.split } },
+    axisLabel: { fontSize: 10, color: CHART_INK.label },
   },
   series: [
     {
@@ -215,7 +216,7 @@ const peakText = computed(() => {
         label="客单价"
         :value="formatAmountCompact(s?.avgAmountFen ?? 0)"
         icon="Wallet"
-        icon-bg="#D97A2E"
+        icon-bg="#b45309"
         :delta-text="`退款 ${s?.refundCount ?? 0} 单 · 取消 ${s?.cancelCount ?? 0} 单`"
       />
       <KpiCard
@@ -223,7 +224,7 @@ const peakText = computed(() => {
         :value="s?.paidRate ?? 0"
         unit="%"
         icon="TrendCharts"
-        icon-bg="#3B6EA5"
+        icon-bg="#2563eb"
         :delta-text="(s?.paidRate ?? 0) >= 80 ? '下单意愿很好' : '有较多未付款订单'"
       />
     </div>

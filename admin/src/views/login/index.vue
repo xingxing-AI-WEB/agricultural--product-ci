@@ -305,7 +305,9 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
   flex-direction: column;
   padding: 48px 56px 28px;
   color: #fff;
-  background: linear-gradient(155deg, #143a28 0%, #1d4f36 52%, #2e6b4a 100%);
+  background:
+    radial-gradient(900px 520px at 96% 104%, rgba(46, 107, 74, 0.5), transparent 62%),
+    linear-gradient(160deg, #09090b 0%, #18181b 58%, #1c1c20 100%);
   overflow: hidden;
 }
 
@@ -321,7 +323,7 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
   height: 520px;
   right: -160px;
   top: -180px;
-  background: rgba(232, 147, 63, 0.14);
+  background: rgba(46, 107, 74, 0.3);
 }
 
 .hero-deco-2 {
@@ -329,10 +331,11 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
   height: 300px;
   left: -110px;
   bottom: 60px;
-  background: rgba(125, 187, 153, 0.12);
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .hero-hills {
+  opacity: 0.28;
   position: absolute;
   left: 0;
   right: 0;
@@ -352,8 +355,8 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
 .logo {
   width: 46px;
   height: 46px;
-  border-radius: 13px;
-  background: linear-gradient(160deg, rgba(232, 147, 63, 0.95), rgba(201, 106, 32, 0.95));
+  border-radius: 10px;
+  background: var(--green-700);
   color: #fff;
   display: inline-flex;
   align-items: center;
@@ -361,14 +364,13 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
   font-family: var(--font-serif);
   font-size: 22px;
   font-weight: 700;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  box-shadow: none;
 }
 
 .hero-brand .name {
-  font-family: var(--font-serif);
-  font-size: 21px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
 }
 
 .hero-brand .en {
@@ -386,18 +388,17 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
 
 .slogan {
   margin: 0;
-  font-family: var(--font-serif);
-  font-size: clamp(34px, 4.2vw, 52px);
-  font-weight: 700;
-  line-height: 1.28;
-  letter-spacing: 0.06em;
+  font-size: clamp(28px, 3.2vw, 40px);
+  font-weight: 600;
+  line-height: 1.22;
+  letter-spacing: 0;
 }
 
 .slogan-sub {
   margin: 18px 0 0;
-  font-size: 14px;
-  line-height: 1.9;
-  color: rgba(255, 255, 255, 0.78);
+  font-size: 13px;
+  line-height: 1.8;
+  color: rgba(255, 255, 255, 0.62);
   max-width: 440px;
 }
 
@@ -405,10 +406,10 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
   display: flex;
   gap: 44px;
   margin-top: 40px;
-  padding: 20px 24px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 16px 20px;
+  border-radius: var(--radius-lg);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   backdrop-filter: blur(4px);
 }
 
@@ -467,19 +468,18 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
   display: flex;
   align-items: center;
   justify-content: center;
-  background:
-    radial-gradient(720px 320px at 82% -8%, rgba(232, 147, 63, 0.08), transparent 60%),
-    var(--bg);
+  background: hsl(var(--background));
   padding: 40px 32px;
 }
 
 .card {
-  width: 420px;
+  width: 400px;
   max-width: 100%;
-  padding: 34px 34px 26px;
-  background: var(--paper);
-  border-radius: 20px;
-  box-shadow: 0 24px 60px rgba(52, 60, 44, 0.14), 0 2px 8px rgba(52, 60, 44, 0.06);
+  padding: 28px;
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-lg);
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.04);
 }
 
 .welcome {
@@ -502,7 +502,7 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
 .mode-tip {
   margin: -6px 0 18px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--green-100);
   color: var(--green-700);
   font-size: 12px;
@@ -510,10 +510,9 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
 }
 
 .welcome .t {
-  font-family: var(--font-serif);
-  font-size: 26px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0;
 }
 
 .welcome .sub {
@@ -525,8 +524,6 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
 .submit {
   width: 100%;
   margin-top: 4px;
-  letter-spacing: 0.3em;
-  text-indent: 0.3em;
 }
 
 .back {
@@ -540,7 +537,7 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
   gap: 6px;
   padding: 10px 12px;
   margin-bottom: 14px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--green-100);
   color: var(--green-700);
   font-size: 12px;
@@ -557,7 +554,7 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
 .demo {
   margin-top: 22px;
   padding-top: 16px;
-  border-top: 1px dashed var(--line);
+  border-top: 1px solid hsl(var(--border));
 }
 
 .demo-title {

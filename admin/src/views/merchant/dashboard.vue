@@ -9,6 +9,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import type { EChartsOption } from 'echarts'
+import { CHART_INK, CHART_PALETTE } from '@/utils/chartTheme'
 import { merchantApi, type MerchantOverview } from '@/api/merchant'
 import { fen2yuan, formatAmountCompact } from '@/utils/money'
 import { useUserStore } from '@/store/user'
@@ -60,24 +61,24 @@ const trendOption = computed<EChartsOption>(() => ({
   xAxis: {
     type: 'category',
     data: data.value?.trend.dates ?? [],
-    axisLine: { lineStyle: { color: '#E7E1D2' } },
+    axisLine: { lineStyle: { color: CHART_INK.axis } },
     axisTick: { show: false },
-    axisLabel: { fontSize: 11, color: '#A8A294' },
+    axisLabel: { fontSize: 11, color: CHART_INK.label },
   },
   yAxis: [
     {
       type: 'value',
       name: '销售额(元)',
-      nameTextStyle: { fontSize: 10, color: '#A8A294' },
-      splitLine: { lineStyle: { color: '#F0EEE6' } },
-      axisLabel: { fontSize: 10, color: '#A8A294' },
+      nameTextStyle: { fontSize: 10, color: CHART_INK.label },
+      splitLine: { lineStyle: { color: CHART_INK.split } },
+      axisLabel: { fontSize: 10, color: CHART_INK.label },
     },
     {
       type: 'value',
       name: '订单数',
-      nameTextStyle: { fontSize: 10, color: '#A8A294' },
+      nameTextStyle: { fontSize: 10, color: CHART_INK.label },
       splitLine: { show: false },
-      axisLabel: { fontSize: 10, color: '#A8A294' },
+      axisLabel: { fontSize: 10, color: CHART_INK.label },
     },
   ],
   series: [
@@ -85,7 +86,7 @@ const trendOption = computed<EChartsOption>(() => ({
       name: '销售额',
       type: 'bar',
       barMaxWidth: 22,
-      itemStyle: { color: '#3E8E5F', borderRadius: [4, 4, 0, 0] },
+      itemStyle: { color: CHART_PALETTE[1], borderRadius: [4, 4, 0, 0] },
       data: (data.value?.trend.amounts ?? []).map((v) => Number((v / 100).toFixed(2))),
     },
     {
@@ -94,8 +95,8 @@ const trendOption = computed<EChartsOption>(() => ({
       yAxisIndex: 1,
       smooth: true,
       symbolSize: 6,
-      lineStyle: { width: 2, color: '#E8933F' },
-      itemStyle: { color: '#E8933F' },
+      lineStyle: { width: 2, color: CHART_PALETTE[2] },
+      itemStyle: { color: CHART_PALETTE[2] },
       data: data.value?.trend.orders ?? [],
     },
   ],
@@ -173,7 +174,7 @@ const todos = computed(() => [
         :value="kpi?.pendingShip ?? 0"
         unit="单"
         icon="Van"
-        icon-bg="#D97A2E"
+        icon-bg="#b45309"
         :delta-text="(kpi?.pendingShip ?? 0) > 0 ? '需当天处理' : '没有积压'"
         :delta-danger="(kpi?.pendingShip ?? 0) > 0"
       />
@@ -182,7 +183,7 @@ const todos = computed(() => [
         :value="kpi?.onSaleCount ?? 0"
         unit="件"
         icon="Goods"
-        icon-bg="#3B6EA5"
+        icon-bg="#2563eb"
         :delta-text="`下架 ${kpi?.offSaleCount ?? 0} 件 · 共 ${kpi?.goodsTotal ?? 0} 件`"
       />
     </div>

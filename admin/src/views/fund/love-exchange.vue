@@ -228,9 +228,17 @@ async function onRejectSubmit(): Promise<void> {
   }
 }
 
-/** 汇率复核：loveAmount === amountFen / 100 * loveRate（展示一致性提示） */
+/**
+ * 汇率复核：与后端 loveValue.js 的 roundLove 口径对齐。
+ *
+ * 后端口径是「保留两位小数」：roundLove(fen × rate / 100) = Math.round(fen × rate) / 100，
+ * 爱心值因此可能是 103.32 这种小数。
+ * 旧实现按整数比对（Math.round((fen/100)*rate)），爱心值改成两位小数后
+ * 几乎每单都会判为不一致，表格里满屏「汇率 ?」，真正的异常反而被淹掉。
+ */
 function rateCheck(row: LoveExchangeItem): boolean {
-  return row.loveAmount === Math.round((row.amountFen / 100) * row.loveRate)
+  const expect = Math.round(Number(row.amountFen) * Number(row.loveRate)) / 100
+  return Math.abs(Number(row.loveAmount) - expect) < 0.005
 }
 
 onMounted(load)
@@ -246,7 +254,7 @@ onMounted(load)
       </div>
       <div class="kpi kpi-warn">
         <div class="kpi-v">{{ formatAmountCompact(pendingFen) }}</div>
-        <div class="kpi-k">待打款金额</div>
+        <div class="kpi-k">待打款金额（当前页）</div>
       </div>
       <div class="kpi-note">
         打款 = 平台真实现金流出，只有超级管理员能操作；处理过的单不可重放（后端 40077 拦截）。

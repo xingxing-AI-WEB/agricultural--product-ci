@@ -1,39 +1,51 @@
-// 设计 Token —— 严格来自《乡善集运营管理平台.html》设计稿
+// 设计 Token —— shadcn 设计语言（zinc 中性阶 + 品牌绿 primary）
+//
+// 【兼容约定】下面这些 CSS 变量名是老设计稿留下的，68 个页面在 scoped style
+// 里直接 var(--xxx) 引用，所以名字一个都不能改，只能改值。
+// 新增的 --background / --border / --primary 等是 shadcn 标准 token，
+// 供 Tailwind 工具类（bg-primary、border-border）和后续新组件使用。
 
-$green-900: #143a28;
-$green-800: #1d4f36;
-$green-700: #2e6b4a;
+/* ------------------------------ 品牌绿（primary 来源） ------------------------------ */
+$green-900: #0f2d20;
+$green-800: #17422f;
+$green-700: #2e6b4a; // primary：hsl(148 40% 30%)
 $green-500: #3e8e5f;
 $green-300: #7dbb99;
-$green-100: #e4f1e9;
+$green-100: #ebf3ee;
 
-$amber-700: #c96a20;
-$amber-600: #d97a2e;
-$amber-500: #e8933f;
-$amber-100: #fbeedd;
+/* ------------------------------ 金额/预警橙 ------------------------------ */
+$amber-700: #92400e;
+$amber-600: #b45309; // 价格主色，白底对比度 4.5:1 以上
+$amber-500: #d97706;
+$amber-100: #fef3c7;
 
-$bg: #f5f2ea;
-$paper: #ffffff;
-$ink: #24211c;
-$ink-2: #6f6a5e;
-$ink-3: #a8a294;
-$line: #e7e1d2;
+/* ------------------------------ 中性阶（zinc） ------------------------------ */
+$bg: #fafafa; // --background 页面底（zinc-50）
+$paper: #ffffff; // --card 卡片面
+$ink: #09090b; // --foreground（zinc-950）
+$ink-2: #52525b; // --muted-foreground（zinc-600，正文次级）
+$ink-3: #a1a1aa; // 占位/弱提示（zinc-400）
+$line: #e4e4e7; // --border（zinc-200）
 
-$red: #d64541;
-$red-100: #fbe9e8;
-$blue: #3b6ea5;
-$blue-100: #eaf1f8;
+/* ------------------------------ 语义色 ------------------------------ */
+$red: #dc2626;
+$red-100: #fef2f2;
+$blue: #2563eb;
+$blue-100: #eff6ff;
 
-$radius: 14px;
-$shadow: 0 6px 20px rgba(52, 60, 44, 0.08);
+/* shadcn 的层次靠描边而不是投影，--shadow 置空，
+   让历史样式里的 `box-shadow: var(--shadow)` 自然失效而不报错 */
+$radius: 8px;
+$shadow: 0 0 0 0 transparent;
 
 /* ------------------------------ 字体体系 ------------------------------ */
 /* 正文字体：Noto Sans SC（本地 webfont，@fontsource 按需分片加载） */
 $font-sans: 'Noto Sans SC', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
-/* 展示字体：品牌标题 / 大数字 / 价格，衬线更有质感 */
+/* 展示字体：品牌标题 / 大数字，衬线更有质感 */
 $font-serif: 'Noto Serif SC', 'Source Han Serif SC', Georgia, 'Times New Roman', serif;
 
 :root {
+  /* ---- 历史变量名（值改为 shadcn 色阶） ---- */
   --green-900: #{$green-900};
   --green-800: #{$green-800};
   --green-700: #{$green-700};
@@ -57,6 +69,32 @@ $font-serif: 'Noto Serif SC', 'Source Han Serif SC', Georgia, 'Times New Roman',
   --shadow: #{$shadow};
   --radius: #{$radius};
 
+  /* ---- shadcn 标准 token（HSL 通道，供 Tailwind 用） ---- */
+  --background: 0 0% 98%;
+  --foreground: 240 10% 3.9%;
+  --card: 0 0% 100%;
+  --card-foreground: 240 10% 3.9%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 240 10% 3.9%;
+  --primary: 148 40% 30%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 240 4.8% 96%;
+  --secondary-foreground: 240 5.9% 10%;
+  --muted: 240 4.8% 96%;
+  --muted-foreground: 240 3.8% 46.1%;
+  --accent: 240 4.8% 96%;
+  --accent-foreground: 240 5.9% 10%;
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 240 5.9% 90%;
+  --input: 240 5.9% 90%;
+  --ring: 148 40% 30%;
+
+  /* 圆角阶梯：shadcn 惯例 8 / 6 / 4 */
+  --radius-lg: #{$radius};
+  --radius-md: calc(#{$radius} - 2px);
+  --radius-sm: calc(#{$radius} - 4px);
+
   /* 字体族 */
   --font-sans: #{$font-sans};
   --font-serif: #{$font-serif};
@@ -72,5 +110,5 @@ $font-serif: 'Noto Serif SC', 'Source Han Serif SC', Georgia, 'Times New Roman',
   /* 字重阶梯 */
   --fw-regular: 400;
   --fw-medium: 500;
-  --fw-bold: 700;
+  --fw-bold: 600;
 }

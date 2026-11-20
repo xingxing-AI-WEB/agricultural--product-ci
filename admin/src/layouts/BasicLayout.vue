@@ -24,18 +24,18 @@ const app = useAppStore()
 .layout {
   display: flex;
   min-height: 100vh;
-  background: var(--bg);
+  background: hsl(var(--background));
 }
 
 .layout-side {
-  flex: 0 0 224px;
-  width: 224px;
+  flex: 0 0 220px;
+  width: 220px;
   transition: width 0.18s ease, flex-basis 0.18s ease;
 }
 
 .layout.is-collapsed .layout-side {
-  flex-basis: 66px;
-  width: 66px;
+  flex-basis: 60px;
+  width: 60px;
 }
 
 .layout-main {
@@ -47,14 +47,14 @@ const app = useAppStore()
 
 .layout-content {
   flex: 1;
-  padding: 20px;
+  padding: 20px 20px 32px;
   min-width: 0;
 }
 
 @media (max-width: 900px) {
   .layout-side {
-    flex-basis: 66px;
-    width: 66px;
+    flex-basis: 60px;
+    width: 60px;
   }
 }
 
@@ -63,7 +63,7 @@ const app = useAppStore()
     display: none;
   }
   .layout-content {
-    padding: 12px;
+    padding: 12px 12px 24px;
   }
 }
 </style>

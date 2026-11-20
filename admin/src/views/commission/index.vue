@@ -16,6 +16,7 @@ import {
 } from '@/api/community'
 import { COMMISSION_STATUS, COMMISSION_TYPE } from '@/config/constants'
 import { fen2yuan, formatAmountCompact } from '@/utils/money'
+import { ratio2pctText } from '@/utils/rate'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
@@ -191,7 +192,7 @@ onMounted(load)
           <template #default="{ row }"><span class="price"><i>¥</i>{{ fen2yuan(row.baseFen) }}</span></template>
         </el-table-column>
         <el-table-column label="比例" min-width="80">
-          <template #default="{ row }">{{ (row.rate * 100).toFixed(0) }}%</template>
+          <template #default="{ row }">{{ ratio2pctText(row.rate) }}</template>
         </el-table-column>
         <el-table-column label="佣金" min-width="110">
           <template #default="{ row }"><span class="price strong"><i>¥</i>{{ fen2yuan(row.amountFen) }}</span></template>

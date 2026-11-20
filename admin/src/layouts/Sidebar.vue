@@ -75,14 +75,20 @@ function isActive(path: string): boolean {
 </template>
 
 <style scoped lang="scss">
+/*
+ * 浅色侧栏：白底 + 1px 右描边。
+ * 深绿渐变的侧栏是旧设计语言（暖纸 + 品牌绿大面积铺色），
+ * 与 shadcn 的「中性灰 + 局部品牌色」冲突，且大面积深色会压掉内容区的层次。
+ */
 .sidebar {
   display: flex;
   flex-direction: column;
   height: 100vh;
   position: sticky;
   top: 0;
-  background: linear-gradient(180deg, var(--green-900), var(--green-800));
-  color: #eaf3ec;
+  background: hsl(var(--card));
+  border-right: 1px solid hsl(var(--border));
+  color: hsl(var(--foreground));
   overflow: hidden;
 }
 
@@ -90,121 +96,169 @@ function isActive(path: string): boolean {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 18px 16px 16px;
+  height: 56px;
+  padding: 0 14px;
+  border-bottom: 1px solid hsl(var(--border));
 }
 
 .logo {
-  flex: 0 0 34px;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.14);
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: hsl(var(--primary));
+  color: #fff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-family: 'Noto Serif SC', serif;
-  font-size: 18px;
+  font-family: var(--font-serif);
+  font-size: 15px;
   font-weight: 700;
 }
 
-.brand-text .name {
-  font-family: 'Noto Serif SC', serif;
-  font-size: 15px;
-  font-weight: 700;
+.brand-text {
+  min-width: 0;
   line-height: 1.2;
+}
+
+.brand-text .name {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
 }
 
 .brand-text .sub {
   font-size: 11px;
-  color: rgba(234, 243, 236, 0.62);
+  color: hsl(var(--muted-foreground));
 }
 
 .menu {
   flex: 1;
-  padding: 4px 10px 16px;
+  padding: 8px 8px 16px;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .group-title {
   padding: 14px 8px 6px;
   font-size: 11px;
-  color: rgba(234, 243, 236, 0.45);
-  letter-spacing: 0.06em;
+  font-weight: 500;
+  color: hsl(var(--muted-foreground) / 0.8);
+  letter-spacing: 0.04em;
 }
 
 .item {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 40px;
-  padding: 0 10px;
-  margin-bottom: 2px;
-  border-radius: 10px;
-  color: rgba(234, 243, 236, 0.78);
+  gap: 9px;
+  height: 34px;
+  padding: 0 9px;
+  margin-bottom: 1px;
+  border-radius: var(--radius-md);
+  color: hsl(var(--muted-foreground));
+  font-size: 13px;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background-color 0.12s ease, color 0.12s ease;
 
   &:hover {
-    background: rgba(255, 255, 255, 0.08);
-    color: #fff;
+    background: hsl(var(--muted));
+    color: hsl(var(--foreground));
   }
 
+  /* 选中态：中性底 + 前景色加重 + 左侧 2px 品牌色指示条 */
   &.on {
-    background: rgba(255, 255, 255, 0.16);
-    color: #fff;
+    background: hsl(var(--muted));
+    color: hsl(var(--foreground));
     font-weight: 500;
+
+    &::before {
+      content: '';
+      position: absolute;
+      left: -8px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 2px;
+      height: 18px;
+      border-radius: 0 2px 2px 0;
+      background: hsl(var(--primary));
+    }
+
+    .ic {
+      color: hsl(var(--primary));
+    }
   }
 }
 
 .ic {
-  font-size: 17px;
+  font-size: 16px;
+  flex: none;
 }
 
 .txt {
-  font-size: 13px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .foot {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  gap: 9px;
+  padding: 10px 12px;
+  border-top: 1px solid hsl(var(--border));
 }
 
 .avatar {
-  flex: 0 0 30px;
-  width: 30px;
-  height: 30px;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.14);
+  background: hsl(var(--muted));
+  color: hsl(var(--muted-foreground));
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  font-size: 14px;
+}
+
+.foot .info {
+  min-width: 0;
+  line-height: 1.25;
 }
 
 .foot .nm {
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .foot .rl {
   font-size: 11px;
-  color: rgba(234, 243, 236, 0.55);
+  color: hsl(var(--muted-foreground));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .collapsed {
   .brand {
     justify-content: center;
-    padding-left: 0;
-    padding-right: 0;
+    padding: 0;
   }
   .item {
     justify-content: center;
     padding: 0;
+
+    &.on::before {
+      left: 0;
+    }
   }
   .foot {
     justify-content: center;
+    padding: 10px 0;
   }
 }
 </style>
