@@ -30,9 +30,25 @@ async function main() {
 
   /* 收集所有仍被引用的上传 url（白名单） */
   const alive = new Set();
+  /*
+   * 单独统计「白名单里的证件文件数」。
+   *
+   * 为什么必须打出来：`scanned=0` 有三种完全不同的含义 ——
+   *   ① 上传目录配错（最危险：清理等于没做，证件照仍在 /uploads 下裸奔）
+   *   ② 目录是空的
+   *   ③ 确实没有 farmer-cert-* 文件
+   * 只看 scanned 无法区分。把库里的引用数一起打出来，① 就会立刻暴露：
+   * alive>0 而 scanned=0 = 目录不对，不是「干净」。
+   * （2026-11-20 本地实测：种子库 18 条资质记录里只有 name 没有 url，alive=0，
+   *   所以 scanned=0 是正常结果 —— 这个组合才叫干净。）
+   */
+  let aliveCert = 0;
   const collect = function (list) {
     (list || []).forEach(function (m) {
-      if (m && m.url) alive.add(String(m.url));
+      if (!m || !m.url) return;
+      const u = String(m.url);
+      alive.add(u);
+      if (u.indexOf('/uploads/' + PREFIX) === 0) aliveCert += 1;
     });
   };
   /*
@@ -58,7 +74,11 @@ async function main() {
     names = fs.readdirSync(ROOT);
   } catch (e) {
     console.log('上传目录不存在，无需清理：' + ROOT);
-    console.log('scanned=0 orphan=0 deleted=0');
+    console.log('scanned=0 orphan=0 deleted=0 alive=' + aliveCert);
+    if (aliveCert > 0) {
+      console.log('⚠️ 但库里有 ' + aliveCert + ' 个证件文件被引用 —— 目录路径大概不对（当前 ' + ROOT +
+        '），本次清理实际没做，证件照可能仍可被直接访问。');
+    }
     return;
   }
 
@@ -87,7 +107,15 @@ async function main() {
 
   console.log('');
   console.log('scanned=' + certFiles.length + ' orphan=' + orphan + ' deleted=' + deleted +
-    (APPLY ? '' : '（DRY-RUN，加 --apply 才会真删）'));
+    ' alive=' + aliveCert + (APPLY ? '' : '（DRY-RUN，加 --apply 才会真删）'));
+  /*
+   * 空转告警：库里有引用、磁盘一张都没扫到 —— 说明 ROOT 指错了地址。
+   * 这种情况下「scanned=0」看起来像「很干净」，实际是「根本没检查」。
+   */
+  if (!certFiles.length && aliveCert > 0) {
+    console.log('⚠️ 库里有 ' + aliveCert + ' 个证件文件被引用，但 ' + ROOT + ' 下没扫到任何 farmer-cert-* 文件。' +
+      '请确认 XZ_UPLOAD_DIR 是否指向真实上传目录 —— 本次清理等于没做。');
+  }
   if (store.close) await store.close();
 }
 

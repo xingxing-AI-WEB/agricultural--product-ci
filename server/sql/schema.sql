@@ -824,6 +824,12 @@ CREATE TABLE IF NOT EXISTS `freight_templates` (
   `remote_provinces`     VARCHAR(255) NOT NULL DEFAULT '新疆,西藏,内蒙古,青海,宁夏,海南',
   `remote_surcharge_fen` BIGINT NOT NULL DEFAULT 800,
   `enabled`              TINYINT NOT NULL DEFAULT 1,
+  /*
+   * 整单包邮开关（2026-11 补登记）。原先只在 mysqlStore 的 COLUMN_MIGRATIONS 里，
+   * 新库靠 ensureColumns 也能加上，但 schema.sql 缺列会让「文档即结构」失效：
+   * 按 schema.sql 手工建库的 DBA / 只读结构评审都会漏掉它，运费判读随即错。
+   */
+  `free_shipping`        TINYINT NOT NULL DEFAULT 0 COMMENT '1=整单包邮（跳过基础运费与重量计费）',
   `create_time`          VARCHAR(32) NOT NULL DEFAULT '',
   `update_time`          VARCHAR(32) NOT NULL DEFAULT '',
   PRIMARY KEY (`id`)
@@ -873,6 +879,16 @@ CREATE TABLE IF NOT EXISTS `shops` (
   `status`            TINYINT NOT NULL DEFAULT 1 COMMENT '0 待审核/1 营业中/2 已驳回/3 已停业',
   `score`             DECIMAL(3,2) NOT NULL DEFAULT 5.00,
   `sold_count`        INT NOT NULL DEFAULT 0,
+  /*
+   * 商家在「店铺设置」里完成保存的时间戳（毫秒），0 = 从未保存过。
+   * 三个用途，都不能省：
+   *   1) 上架前置校验：未设置过的店上架商品会被 40310 拦下；
+   *   2) 建店时刻的店名可能是旧规则生成的「X的小店」，setup_time>0 后
+   *      fix_store_names 不再自动改名（商家自己的选择要尊重）；
+   *   3) 判断新店是否走完引导流程。
+   * 原先只在 COLUMN_MIGRATIONS 里，schema.sql 缺列（2026-11-20 补登记）。
+   */
+  `setup_time`        BIGINT NOT NULL DEFAULT 0 COMMENT '店铺设置完成时间（ms），0=未设置',
   `create_time`       VARCHAR(32) NOT NULL DEFAULT '',
   PRIMARY KEY (`shop_id`),
   UNIQUE KEY `uk_farmer` (`farmer_id`) COMMENT '一家农户只能开一家店（NULL 不参与唯一）',

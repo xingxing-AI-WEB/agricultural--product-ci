@@ -52,6 +52,9 @@ run_test "wx layout dedup" wx-app tools/smoke_layout_dedup.js
 run_test "wx launch visibility" wx-app tools/check_launch_visibility.js
 run_test "wx contract e2e" wx-app tools/e2e_backend.js
 run_test "error code policy" server tools/smoke_error_code_policy.js
+run_test "backup export esc" server tools/smoke_backup_export.js
+run_test "schema roundtrip" server tools/audit_roundtrip.js
+run_test "prod guards" server tools/check_prod_guards.js
 run_test "server api" server tools/smoke_api.js
 run_test "server admin" server tools/smoke_admin.js
 run_test "notification idempotency" server tools/smoke_notify.js

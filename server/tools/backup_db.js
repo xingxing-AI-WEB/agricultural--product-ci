@@ -34,14 +34,52 @@ function findMysqldump() {
     '/usr/bin/mysqldump',
     '/usr/local/bin/mysqldump',
   ];
-  return candidates.filter(function (p) { return fs.existsSync(p); })[0] || '';
+  const hit = candidates.filter(function (p) { return fs.existsSync(p); })[0];
+  if (hit) return hit;
+  /*
+   * 再按 PATH 找一次。
+   *
+   * 为什么必须补这一步：Windows 上 MySQL 经常装在非默认目录（本机就是
+   * D:\MySQL Server 8.0），既不在上面几个硬编码路径里、又没加进 PATH ——
+   * 于是每次备份都静默退化到「仅数据」的 JS 导出，而运维看到的是「备份成功」。
+   * 等到真要回滚才发现这份备份根本恢复不出结构。
+   */
+  try {
+    const { execFileSync } = require('child_process');
+    const which = process.platform === 'win32' ? 'where' : 'which';
+    const found = String(execFileSync(which, ['mysqldump'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }) || '')
+      .split(/\r?\n/)[0]
+      .trim();
+    if (found && fs.existsSync(found)) return found;
+  } catch (e) { /* 没装就是没有，走 JS 导出 */ }
+  return '';
 }
 
-/** 转义 SQL 值（JS 回退导出用） */
+/**
+ * 转义 SQL 值（JS 回退导出用）。
+ *
+ * 2026-11-20 实测修的三类静默丢数据（都曾让「备份成功」变成假备份）：
+ *   1. **JSON 列**：mysql2 会把 JSON 列读成已解析的对象/数组。旧实现直接 `String(v)`，
+ *      数组变成 `''`、对象变成 `'[object Object]'` —— 导出的文件导入时报
+ *      `Invalid JSON text: The document is empty`（实测 23 个 JSON 列全中）。
+ *      现在统一先 JSON.stringify 再按字符串转义。
+ *   2. **DATETIME 列**：驱动返回 Date 对象，旧实现同样会 String 成
+ *      `Wed Nov 20 2026 ...`，导入直接语法错。现在按本地时区格式化成
+ *      `YYYY-MM-DD HH:mm:ss`（不能用 toISOString，它会把本地时间转成 UTC 造成偏移）。
+ *   3. **二进制列**：Buffer 走十六进制字面量，避免编码破坏。
+ */
 function esc(v) {
   if (v === null || v === undefined) return 'NULL';
-  if (typeof v === 'number') return String(v);
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : 'NULL';
   if (typeof v === 'boolean') return v ? '1' : '0';
+  if (Buffer.isBuffer(v)) return "X'" + v.toString('hex') + "'";
+  if (v instanceof Date) {
+    const p = function (n) { return n < 10 ? '0' + n : '' + n; };
+    return "'" + v.getFullYear() + '-' + p(v.getMonth() + 1) + '-' + p(v.getDate()) + ' ' +
+      p(v.getHours()) + ':' + p(v.getMinutes()) + ':' + p(v.getSeconds()) + "'";
+  }
+  // JSON 列：驱动已解析成对象/数组，必须先序列化，否则内容会整个丢失
+  if (typeof v === 'object') return esc(JSON.stringify(v));
   const s = String(v)
     .replace(/\\/g, '\\\\')
     .replace(/'/g, "\\'")
@@ -50,21 +88,56 @@ function esc(v) {
   return "'" + s + "'";
 }
 
+/**
+ * JS 回退导出：**必须同时导出结构**。
+ *
+ * 历史坑（2026-11-20 实测）：早期版本只导数据，文件里 0 条 CREATE TABLE。
+ * 结果是「备份成功」但回滚路径不成立 —— 整库恢复到空库时第一条 INSERT 就报
+ * `Table 'xxx.addresses' doesn't exist`。备份文件不包含结构，等于没有备份。
+ *
+ * 现在按「先全部建表、再逐表覆盖数据」两趟写：
+ *   - 第一趟 `SHOW CREATE TABLE`，统一改写成 CREATE TABLE IF NOT EXISTS；
+ *   - 第二趟 DELETE + INSERT，保证可重入（导入已有库也能覆盖回快照）。
+ * 建表统一前置，避免外键表依赖顺序问题（文件头已关 FOREIGN_KEY_CHECKS）。
+ */
 async function exportByJs(conn, file) {
   const [tables] = await conn.query(
     'SELECT table_name AS t FROM information_schema.tables WHERE table_schema = ? ORDER BY table_name',
     [config.mysql.database]
   );
   const out = [];
-  out.push('-- 乡善集 · 数据备份（JS 导出，无 mysqldump 环境使用）');
+  out.push('-- 乡善集 · 数据库备份（JS 导出，无 mysqldump 环境使用）');
+  out.push('-- 库：' + config.mysql.database);
   out.push('-- 时间：' + new Date().toISOString());
+  out.push('-- 说明：本文件自包含「结构 + 数据」，可直接导入空库；逐表 DELETE 后重灌，可重入。');
   out.push('SET NAMES utf8mb4;');
   out.push('SET FOREIGN_KEY_CHECKS=0;');
   out.push('');
+
+  // 第一趟：结构
+  let ddlCount = 0;
+  const ddls = [];
+  for (let i = 0; i < tables.length; i++) {
+    const t = tables[i].t;
+    const [ddlRows] = await conn.query('SHOW CREATE TABLE `' + t + '`');
+    const row = ddlRows[0] || {};
+    let ddl = String(row['Create Table'] || '');
+    if (!ddl) continue; // 视图等非建表对象跳过
+    ddl = ddl.replace(/^CREATE TABLE `/, 'CREATE TABLE IF NOT EXISTS `');
+    ddls.push('-- ---------- ' + t + ' 结构 ----------');
+    ddls.push(ddl + ';');
+    ddls.push('');
+    ddlCount += 1;
+  }
+  out.push.apply(out, ddls);
+
+  // 第二趟：数据
+  let rowCount = 0;
   for (let i = 0; i < tables.length; i++) {
     const t = tables[i].t;
     const [rows] = await conn.query('SELECT * FROM `' + t + '`');
-    out.push('-- ---------- ' + t + ' (' + rows.length + ' 行) ----------');
+    rowCount += rows.length;
+    out.push('-- ---------- ' + t + ' 数据 (' + rows.length + ' 行) ----------');
     out.push('DELETE FROM `' + t + '`;');
     rows.forEach(function (r) {
       const cols = Object.keys(r);
@@ -75,13 +148,17 @@ async function exportByJs(conn, file) {
   }
   out.push('SET FOREIGN_KEY_CHECKS=1;');
   fs.writeFileSync(file, out.join('\n'), 'utf8');
-  return tables.length;
+  return { tables: tables.length, ddl: ddlCount, rows: rowCount };
 }
 
 function prune() {
   try {
+    /*
+     * 文件名前缀是**实际库名**（见下方 file 的拼法），所以这里按通用时间戳形状匹配，
+     * 不写死 xiangzhu_youxuan —— 否则换库名之后旧备份永远不会被轮转清理。
+     */
     const files = fs.readdirSync(OUT_DIR)
-      .filter(function (f) { return /^xiangzhu_youxuan-.*\.sql$/.test(f); })
+      .filter(function (f) { return /^.+\-\d{8}-\d{6}\.sql$/.test(f); })
       .map(function (f) { return { f: f, t: fs.statSync(path.join(OUT_DIR, f)).mtimeMs }; })
       .sort(function (a, b) { return b.t - a.t; });
     files.slice(KEEP).forEach(function (x) {
@@ -91,9 +168,14 @@ function prune() {
   } catch (e) {}
 }
 
-(async function main() {
+async function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
-  const file = path.join(OUT_DIR, 'xiangzhu_youxuan-' + stamp() + '.sql');
+  /*
+   * 文件名用**实际库名**而不是写死的 xiangzhu_youxuan。
+   * 写死会导致：生产库叫别的名字时，运维看着 xiangzhu_youxuan-xxx.sql 去恢复，
+   * 分不清这份到底是哪个库的，多环境（预发/生产/演练）下极易灌错。
+   */
+  const file = path.join(OUT_DIR, config.mysql.database + '-' + stamp() + '.sql');
   console.log('数据库备份');
   console.log('  库：' + config.mysql.user + '@' + config.mysql.host + ':' + config.mysql.port + '/' + config.mysql.database);
 
@@ -125,21 +207,48 @@ function prune() {
 
   if (mode === 'js') {
     const conn = await mysql.createConnection(config.mysql);
+    let stat = null;
     try {
-      const n = await exportByJs(conn, file);
-      console.log('  已导出 ' + n + ' 张表');
+      stat = await exportByJs(conn, file);
+      console.log('  已导出 ' + stat.tables + ' 张表（结构 ' + stat.ddl + ' / 数据 ' + stat.rows + ' 行）');
     } finally {
       await conn.end();
     }
+    if (stat && stat.ddl !== stat.tables) {
+      console.log('  ⚠️ 有 ' + (stat.tables - stat.ddl) + ' 张表未取到建表语句（视图/异常对象），恢复前请确认');
+    }
+  }
+
+  /*
+   * 落盘后自检（两种模式都过一遍）：备份文件里没有建表语句 = 回滚路径不成立。
+   * 宁可这里报失败，也不要让运维以为手里有一份能用的备份。
+   * 之所以覆盖 mysqldump 分支：XZ_MYSQLDUMP 指错程序时 mysqldump 可能「成功退出但输出为空」，
+   * 只看退出码会写出一份 0 字节备份还报成功。
+   */
+  const written = fs.readFileSync(file, 'utf8');
+  if (written.indexOf('CREATE TABLE') === -1) {
+    throw new Error('备份文件不含建表语句（大小 ' + written.length + ' 字节），无法用于整库恢复；' +
+      '请检查 XZ_MYSQLDUMP 是否指向真正的 mysqldump');
   }
 
   const size = (fs.statSync(file).size / 1024).toFixed(1);
-  console.log('  方式：' + (mode === 'mysqldump' ? 'mysqldump（含建表语句，可直接恢复）' : 'JS 导出（仅数据）'));
+  console.log('  方式：' + (mode === 'mysqldump' ? 'mysqldump（含建表语句，可直接恢复）' : 'JS 导出（结构 + 数据，可直接恢复）'));
   console.log('  文件：' + file + '（' + size + ' KB）');
   prune();
   console.log('  保留最近 ' + KEEP + ' 份');
   console.log('恢复：mysql -u <user> -p < "' + file + '"');
-})().catch(function (e) {
-  console.error('备份失败：' + e.message);
-  process.exit(1);
-});
+}
+
+if (require.main === module) {
+  main().catch(function (e) {
+    console.error('备份失败：' + e.message);
+    process.exit(1);
+  });
+}
+
+/*
+ * 导出转义函数供 tools/smoke_backup_export.js 断言。
+ * 这不是为了「测私有实现」，而是因为这里的三个分支（JSON / Date / Buffer）各自
+ * 对应一次真实的数据丢失事故，必须有东西把它钉住 —— 光跑备份成功是看不出来的。
+ */
+module.exports = { esc: esc };

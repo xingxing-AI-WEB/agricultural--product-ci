@@ -522,6 +522,27 @@ store.init().then(function () {
   });
 }).catch(function (e) {
   console.error('启动失败：' + e.message);
+  /*
+   * 新装库最常见的一条：库是空的（0 张表），直接启动必撞 ER_NO_SUCH_TABLE。
+   *
+   * 不提示的话，运维只能看到「Table 'xx.categories' doesn't exist」，很容易误判成
+   * 「代码或结构坏了」，转而手工建表 —— 结果建出一套与 schema.sql 不一致的结构，
+   * 后面真正的 schema_diff 反而更难对齐。所以这里直接把正确动作摆出来。
+   *
+   * 注意：启动过程会通过 ensureSchemaStatements 顺手建掉一小部分表（banned_words 等），
+   * 空库失败后库里会留下 9 张「半初始化」表。它们都是 IF NOT EXISTS，不影响后续
+   * setup_mysql 幂等补齐，不需要手工清理。
+   */
+  if (e && e.code === 'ER_NO_SUCH_TABLE') {
+    let driver = '';
+    try { driver = require('./config').driver; } catch (err) {}
+    if (driver === 'mysql') {
+      console.error('  原因：MySQL 库结构不完整（新装库，或代码升级后没同步结构）。');
+      console.error('  做法：先在 server/ 下补齐结构，再启动服务 ——');
+      console.error('        node tools/setup_mysql.js --schema-only   # 只补结构，不动已有数据');
+      console.error('        node tools/setup_mysql.js                 # 空库初始化（建表 + 灌种子）');
+    }
+  }
   process.exit(1);
 });
 
@@ -547,7 +568,9 @@ function securitySelfCheck() {
     if (fatals.length) {
       console.error('\n❌ 生产环境配置不合规，拒绝启动：');
       fatals.forEach(function (f) { console.error('   · ' + f); });
-      console.error('\n修好 .env 后重启；本地联调请用 NODE_ENV=test。\n');
+      console.error('\n修好后重启。注意：配置类问题看 .env；账号密码类问题不在 .env 里，' +
+        '用 node tools/reset_admin_password.js --list 查看并改密。');
+      console.error('本地联调请用 NODE_ENV=test。\n');
       process.exit(1);
     }
     if (warnings.length || fatals.length) console.log('');
@@ -634,10 +657,27 @@ function securitySelfCheck() {
   const store2 = require('./store');
   store2.runInScope(function (d) {
     const weak = ['123456', '123456', '12345678', '111111', '000000', 'admin', 'password'];
+    /*
+     * 生产环境必须 fatal，不能只告警。
+     *
+     * 理由：运营端登录页是公网可访问的，seed 里 5 个账号统一 123456，
+     * 带着默认密码上线等于把后台明码交出去 —— 平台里有钱、有订单、有证件照。
+     * 而且「弱密码」只是启动日志里的一行告警，夹在几十行日志中间极易被忽略，
+     * 等发现时通常已经出了事。这与本函数「配置错了就不该能跑」的定位一致。
+     *
+     * 逃生阀 XZ_ALLOW_WEAK_ADMIN_PASSWORD=true：给「已经在跑的老环境升级代码」留的，
+     * 避免因为存量账号密码没换而直接停机（那会变成由升级引发的事故）。
+     * 新装环境不要用它，先改密码：
+     *   node tools/reset_admin_password.js --list
+     *   printf '%s' "$NEW_PWD" | node tools/reset_admin_password.js --account superadmin --password-stdin --apply
+     */
+    const allowWeak = String(process.env.XZ_ALLOW_WEAK_ADMIN_PASSWORD || '').toLowerCase() === 'true';
     (d.adminUsers || []).forEach(function (a) {
       for (let i = 0; i < weak.length; i++) {
         if (passwordLib.verify(weak[i], a.password)) {
-          warnings.push('账号 ' + a.account + ' 仍使用弱密码（' + weak[i] + '）→ 必须修改');
+          const text = '账号 ' + a.account + ' 仍使用弱密码（' + weak[i] + '）→ 必须修改';
+          if (isProd && !allowWeak) fatals.push(text + '（生产环境禁止带默认密码启动）');
+          else warnings.push(text + (isProd ? '（已用 XZ_ALLOW_WEAK_ADMIN_PASSWORD 放行，尽快改）' : ''));
           break;
         }
       }

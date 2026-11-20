@@ -9,9 +9,14 @@
  *   2. 生产 + 缺 JWT 密钥          → 退出码 1，输出点名 XZ_JWT_SECRET
  *   3. 生产 + 体验版模拟支付       → 退出码 1，输出点名 XZ_EXPERIENCE_PAY
  *   4. 测试环境 + 同样开关         → 必须能正常启动（不能把本地联调堵死）
+ *   5. 生产 + 账号仍是默认密码     → 退出码 1，输出点名「弱密码」
+ *   6. 生产 + 默认密码 + 显式放行  → 降级为告警（老环境升级不被误杀）
+ *
+ * 场景 5/6 是 2026-11-20 按上线清单执行时补的：种子账号统一 123456，
+ * 而运营端是公网登录入口，带默认密码上线等于把后台交出去。
  *
  * 用法：cd server && node tools/check_prod_guards.js
- * 输出：4/4 PASS 且退出码 0
+ * 输出：6/6 PASS 且退出码 0
  */
 const { spawnSync, spawn } = require('child_process');
 const path = require('path');
@@ -96,6 +101,41 @@ function runAndExit(env) {
   }));
   check('生产 + XZ_EXPERIENCE_PAY=true 拒绝启动',
     r.code === 1 && /XZ_EXPERIENCE_PAY/.test(r.out),
+    'exit=' + r.code);
+})();
+
+/* ---------------- 场景 5：生产 + 账号仍是默认密码 ---------------- */
+(function scenarioWeakPassword() {
+  /*
+   * 临时数据目录由 buildSeed 灌种子，种子账号密码统一 123456 —— 天然满足本场景，
+   * 不需要连数据库，也不会碰到任何真实环境。
+   */
+  const r = runAndExit(tempEnv({
+    NODE_ENV: 'production',
+    PORT: '18085',
+    XZ_JWT_SECRET: VALID_JWT,
+  }));
+  check('生产 + 账号默认密码 拒绝启动',
+    r.code === 1 && /弱密码/.test(r.out) && /生产环境禁止带默认密码启动/.test(r.out),
+    'exit=' + r.code);
+})();
+
+/* ---------------- 场景 6：显式放行后降级为告警 ---------------- */
+(function scenarioWeakPasswordAllowed() {
+  const r = runAndExit(tempEnv({
+    NODE_ENV: 'production',
+    PORT: '18086',
+    XZ_JWT_SECRET: VALID_JWT,
+    XZ_ALLOW_WEAK_ADMIN_PASSWORD: 'true',
+  }));
+  /*
+   * 这里不要求进程「能启动」：生产环境同时把支付模式压成了 mock（见 tempEnv 注释），
+   * 那一项本身就是 fatal，进程仍会退出。本场景只验证一条 —— 弱密码已从 fatal
+   * 降级成「放行」告警，不再出现在拒绝启动的名单里。
+   */
+  check('生产 + 默认密码 + 显式放行 → 降级为告警',
+    /已用 XZ_ALLOW_WEAK_ADMIN_PASSWORD 放行/.test(r.out) &&
+      !/弱密码[^\n]*生产环境禁止带默认密码启动/.test(r.out),
     'exit=' + r.code);
 })();
 
