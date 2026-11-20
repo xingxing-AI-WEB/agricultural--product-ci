@@ -893,6 +893,18 @@ const SPECS = [
         score: s.score || 5.00, sold_count: s.soldCount || 0,
         // 商家确认店铺设置的时间戳（毫秒）；0 = 从未确认过运费/起送价
         setup_time: Number(s.setupTime || 0),
+        /*
+         * 主体证照：运营核验登记（《电商法》第二十七条）。
+         * 这里**不能**用 `|| ''` 兜住缺列的情况——缺列会由上面的 AUTO_DDL 自愈，
+         * 如果这里静默兜空，证照就变成"永远存不进去但也不报错"，
+         * 而审核门禁又会一直拦着商店开业，运营完全查不出原因。
+         */
+        entity_type: s.entityType || '',
+        license_no: s.licenseNo || '',
+        license_name: s.licenseName || '',
+        license_img: s.licenseImg || '',
+        license_expire: s.licenseExpire || '',
+        license_verified_at: Number(s.licenseVerifiedAt || 0),
         create_time: s.createTime || '',
       };
     },
@@ -915,6 +927,13 @@ const SPECS = [
         settleCycle: r.settle_cycle,
         status: r.status, score: Number(r.score), soldCount: r.sold_count,
         setupTime: Number(r.setup_time || 0),
+        // 主体证照（缺列时 AUTO_DDL 会补；老数据为 ''，即「未登记」）
+        entityType: r.entity_type || '',
+        licenseNo: r.license_no || '',
+        licenseName: r.license_name || '',
+        licenseImg: r.license_img || '',
+        licenseExpire: r.license_expire || '',
+        licenseVerifiedAt: Number(r.license_verified_at || 0),
         createTime: r.create_time,
       };
     },
@@ -2624,6 +2643,17 @@ const COLUMN_MIGRATIONS = [
       // 店铺设置确认时间：老库没有这列时，商家保存设置会被静默丢掉，
       // 表现为「明明设过运费，还是被当成没设置」—— 必须登记自愈
       { name: 'setup_time', ddl: 'ADD COLUMN `setup_time` BIGINT NOT NULL DEFAULT 0' },
+      /*
+       * 主体证照（2026-11-20）：上线审计发现 shops 表没有主体资质字段，
+       * 《电商法》第二十七条要求的核验登记无法落地。缺列时运营端录不进去，
+       * 而审核门禁又会把所有店铺拦下 —— 必须自愈。
+       */
+      { name: 'entity_type', ddl: "ADD COLUMN `entity_type` VARCHAR(24) NOT NULL DEFAULT ''" },
+      { name: 'license_no', ddl: "ADD COLUMN `license_no` VARCHAR(64) NOT NULL DEFAULT ''" },
+      { name: 'license_name', ddl: "ADD COLUMN `license_name` VARCHAR(128) NOT NULL DEFAULT ''" },
+      { name: 'license_img', ddl: "ADD COLUMN `license_img` VARCHAR(512) NOT NULL DEFAULT ''" },
+      { name: 'license_expire', ddl: "ADD COLUMN `license_expire` VARCHAR(16) NOT NULL DEFAULT ''" },
+      { name: 'license_verified_at', ddl: 'ADD COLUMN `license_verified_at` BIGINT NOT NULL DEFAULT 0' },
     ],
   },
   {

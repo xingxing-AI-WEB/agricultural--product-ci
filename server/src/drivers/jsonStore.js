@@ -145,6 +145,18 @@ function migrate(d) {
     if (s.agentId === undefined) s.agentId = 0;
     // 商家后台归属账号（与 MySQL 的 owner_admin_id 同步；0 = 还没开通商家账号）
     if (s.ownerAdminId === undefined) s.ownerAdminId = 0;
+    /*
+     * 主体证照（2026-11-20）：老 JSON 库没有这组字段。
+     * 显式补空串而不是留着 undefined —— 前端读 undefined 会渲染成 "undefined"，
+     * 审核门禁的 `String(x || '')` 虽然兜得住，但运营端列表会显示成空对象缺键，
+     * 让「未登记」看起来像「字段不存在」。补成 '' 语义才是「未登记」。
+     */
+    if (s.entityType === undefined) s.entityType = '';
+    if (s.licenseNo === undefined) s.licenseNo = '';
+    if (s.licenseName === undefined) s.licenseName = '';
+    if (s.licenseImg === undefined) s.licenseImg = '';
+    if (s.licenseExpire === undefined) s.licenseExpire = '';
+    if (s.licenseVerifiedAt === undefined) s.licenseVerifiedAt = 0;
     // 旧库残留的自提/距离字段清掉，防止误用
     if (s.pickupEnabled !== undefined) delete s.pickupEnabled;
     if (s.deliveryRangeM !== undefined) delete s.deliveryRangeM;

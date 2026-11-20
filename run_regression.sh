@@ -64,6 +64,7 @@ run_test "farmer onboarding" server tools/smoke_farmer_onboard.js
 run_test "merchant onboarding" server tools/smoke_merchant_onboard.js
 run_test "merchant scope" server tools/smoke_merchant_scope.js
 run_test "merchant name sync" server tools/smoke_merchant_name_sync.js
+run_test "shop license gate" server tools/smoke_shop_license.js
 run_test "batch1 regressions" server tools/smoke_batch1.js
 run_test "tester issue regressions" server tools/smoke_tester_issues.js
 run_test "merchant app" server tools/smoke_merchant_app.js
@@ -193,6 +194,38 @@ if [ "$STORY_MYSQL_RC" -eq 0 ]; then
   echo "[PASS] MySQL story consistency" | tee -a "$LOG"
 else
   echo "[FAIL] MySQL story consistency (exit=$STORY_MYSQL_RC)" | tee -a "$LOG"
+  FAILED=1
+fi
+
+echo "" | tee -a "$LOG"
+# 店铺证照：独立库，避免与 review 用例互相污染（本套件会写数据）
+LICENSE_DB="${LICENSE_DB:-xiangzhu_license_smoke}"
+echo ">>> [START] MySQL shop license schema (DB_NAME=$LICENSE_DB)" | tee -a "$LOG"
+(
+  cd "$ROOT/server"
+  # 必须显式带 DB_DRIVER=mysql：首次建库时若依赖默认值，reset() 会静默写不进种子
+  # （2026-11-20 实测踩到，setup_mysql 已加自检兜底）
+  DB_DRIVER=mysql DB_NAME="$LICENSE_DB" timeout 240 node tools/setup_mysql.js 2>&1
+) | tee -a "$LOG"
+LICENSE_SETUP_RC=${PIPESTATUS[0]}
+if [ "$LICENSE_SETUP_RC" -eq 0 ]; then
+  echo "[PASS] MySQL shop license schema" | tee -a "$LOG"
+else
+  echo "[FAIL] MySQL shop license schema (exit=$LICENSE_SETUP_RC)" | tee -a "$LOG"
+  FAILED=1
+fi
+
+echo ">>> [START] MySQL shop license (DB_NAME=$LICENSE_DB)" | tee -a "$LOG"
+(
+  cd "$ROOT/server"
+  SMOKE_DRIVER=mysql DB_NAME="$LICENSE_DB" SMOKE_PORT=8796 \
+    timeout 240 node tools/smoke_shop_license.js 2>&1
+) | tee -a "$LOG"
+LICENSE_MYSQL_RC=${PIPESTATUS[0]}
+if [ "$LICENSE_MYSQL_RC" -eq 0 ]; then
+  echo "[PASS] MySQL shop license" | tee -a "$LOG"
+else
+  echo "[FAIL] MySQL shop license (exit=$LICENSE_MYSQL_RC)" | tee -a "$LOG"
   FAILED=1
 fi
 

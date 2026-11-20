@@ -116,7 +116,21 @@ async function main() {
 
   await store.reset();
   await mysqlStore.close();
-  await report(false);
+  const stat = await report(false);
+  /*
+   * 自检：reset 之后业务表必须真的有数据。
+   *
+   * 2026-11-20 实测踩到过：首次建库、且进程启动时没有显式 DB_DRIVER=mysql 的情况下，
+   * reset() 会静默返回成功但一条都没写进去，脚本照样打印「完成」。
+   * 后果是下一个脚本对着空库跑，报一堆「种子数据里应有…」的错，
+   * 而人还在怀疑是自己的测试写错了。这里直接拦住，把话说清楚。
+   */
+  if (!stat.goods || !stat.admins) {
+    throw new Error(
+      '种子数据没有写进库（商品 ' + stat.goods + ' / 账号 ' + stat.admins + '）。' +
+        '请在命令前显式加 DB_DRIVER=mysql 后重试（例：DB_DRIVER=mysql DB_NAME=xxx node tools/setup_mysql.js）',
+    );
+  }
 
   console.log('完成：现在可以执行 node src/app.js（默认 DB_DRIVER=mysql）');
 }
@@ -143,6 +157,13 @@ async function report(schemaOnly) {
       '  ' + (schemaOnly ? '现有数据（未改动）' : '种子数据') + '：商品 ' + goods[0].n +
         ' / 农户 ' + farmers[0].n + ' / 订单 ' + orders[0].n + ' / 账号 ' + admins[0].n
     );
+    // 返回值供 main() 自检「种子到底写进去了没有」
+    return {
+      goods: Number(goods[0].n),
+      farmers: Number(farmers[0].n),
+      orders: Number(orders[0].n),
+      admins: Number(admins[0].n),
+    };
   } finally {
     await conn.end();
   }

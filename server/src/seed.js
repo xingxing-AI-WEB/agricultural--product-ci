@@ -129,6 +129,54 @@ SHOPS.forEach(function (s) {
   s.createTime = '2026-10-10 09:00:00';
 });
 
+/**
+ * 主体证照（《电子商务法》第二十七条核验登记）
+ *
+ * 两条路线，不是「填不填」的问题而是「这家店到底是谁」的问题：
+ *   ① 农场直供点 / 直供服务点（shopType 3/4）：农户卖自产农副产品，
+ *      依第十条免于市场主体登记 → entityType='individual'，靠 farmerId 实名核验；
+ *   ② 社区水果店 / 便利店（shopType 1/2）：经营性主体 → 个体工商户，四要素齐全。
+ *
+ * 9 / 11 / 13 补一套完整演示证照（13 是种子里的待审核店，
+ * smoke_merchant_onboard 要靠它走通「审核通过即开通工号」，缺证照会直接被门禁拦下）；
+ * 12 故意留「未登记」，用来演示审核被拦、以及运营端列表里的灰色未登记标签。
+ *
+ * 执照照片指向 /uploads/seed/license-demo.png —— 演示环境不落这张图，
+ * 运营端会显示「加载失败」占位，真实上线时由运营上传原件替换。
+ * 不要改成包内 /assets/images/ 路径：那是小程序静态资源前缀，
+ * 而且 shopLicense.sanitize 只接受 /uploads/ 或 http(s)，改完这家店就保存不了。
+ */
+SHOPS.forEach(function (s) {
+  const biz = Number(s.shopType) === 1 || Number(s.shopType) === 2;
+  if (!biz) {
+    s.entityType = 'individual';
+    s.licenseNo = '';
+    s.licenseName = '';
+    s.licenseImg = '';
+    s.licenseExpire = '';
+    // 个人豁免：核验的就是农户实名，审核通过时统一落核验时间
+    s.licenseVerifiedAt = Number(s.status) === 1 ? Date.parse('2026-10-12T10:00:00') : 0;
+    return;
+  }
+  if (s.shopId === 9 || s.shopId === 11 || s.shopId === 13) {
+    s.entityType = 'individual_business';
+    // 演示用假码，18 位、格式合法但不是真实主体（不要拿去报送）
+    s.licenseNo = '92430104MA4L3K2X' + String(s.shopId).padStart(2, '0');
+    s.licenseName = String(s.name).split('·')[0] + '（个体工商户）';
+    s.licenseImg = '/uploads/seed/license-demo.png';
+    s.licenseExpire = '长期';
+    s.licenseVerifiedAt = Number(s.status) === 1 ? Date.parse('2026-10-12T10:00:00') : 0;
+    return;
+  }
+  // 12：未登记（演示审核门禁）
+  s.entityType = '';
+  s.licenseNo = '';
+  s.licenseName = '';
+  s.licenseImg = '';
+  s.licenseExpire = '';
+  s.licenseVerifiedAt = 0;
+});
+
 
 /**
  * 平台资金台账（演示数据）

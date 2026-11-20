@@ -1695,15 +1695,33 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       if (num(params.noCoord) === 1) {
         list = list.filter((s) => s.lng === 0 || s.lat === 0)
       }
+      // gap = 除「已核验」以外全部；其余按 state 精确匹配（与真后端同口径）
+      const licenseState = str(params.licenseState).trim()
+      if (licenseState) {
+        list = list.filter((s) => {
+          const st = licenseSummaryOf(s).state
+          return licenseState === 'gap' ? st !== 'verified' : st === licenseState
+        })
+      }
       list.sort((a, b) => b.shopId - a.shopId)
       const page = paginate(list, num(params.pageNum, 1), num(params.pageSize, 50))
       const all = db.shops
+      const license = { missing: 0, expired: 0, pending: 0, exempt: 0, verified: 0 }
+      all.forEach((s) => {
+        const sum = licenseSummaryOf(s)
+        if (sum.state === 'verified') license.verified += 1
+        else if (sum.state === 'expired') license.expired += 1
+        else if (sum.state === 'pending') license.pending += 1
+        else license.missing += 1
+        if (sum.exempt) license.exempt += 1
+      })
       const summary = {
         total: all.length,
         open: all.filter((s) => s.status === 1).length,
         pending: all.filter((s) => s.status === 0).length,
         suspended: all.filter((s) => s.status === 3).length,
         noCoord: all.filter((s) => s.lng === 0 || s.lat === 0).length,
+        license,
       }
       return ok({ ...page, list: page.list.map((s) => shopListRow(s)), summary }) as MockResult<T>
     }
@@ -1724,6 +1742,18 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         settleCycle: s.settleCycle,
         totalRateBp: totalRateBp(s),
         maxTotalRateBp: 1000,
+        // 详情里的 license 是摘要的超集（多主体名称、照片、主体类型下拉）
+        license: {
+          ...licenseSummaryOf(s),
+          licenseName: s.licenseName || '',
+          licenseImg: s.licenseImg || '',
+          options: Object.keys(LICENSE_TYPE_LABEL).map((k) => ({
+            key: k,
+            name: LICENSE_TYPE_LABEL[k],
+            desc: '',
+            needLicense: !!LICENSE_NEED[k],
+          })),
+        },
         goods: [],
         orders: [],
       }) as MockResult<T>
@@ -1774,6 +1804,23 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
           platformRate,
           settleCycle: str(payload.settleCycle, 'T+1'),
         })
+        /*
+         * 主体证照：只有显式传了 entityType 才改（不传 = 本次不改），
+         * 改动任一证照字段就清零核验时间 —— 与 server 端 save 同口径。
+         */
+        if (payload.entityType !== undefined) {
+          const next = {
+            entityType: str(payload.entityType),
+            licenseNo: str(payload.licenseNo).toUpperCase(),
+            licenseName: str(payload.licenseName),
+            licenseImg: str(payload.licenseImg),
+            licenseExpire: str(payload.licenseExpire),
+          }
+          const keys = ['entityType', 'licenseNo', 'licenseName', 'licenseImg', 'licenseExpire'] as const
+          const changed = keys.some((k) => String(s[k] ?? '') !== String(next[k] ?? ''))
+          Object.assign(s, next)
+          if (changed) s.licenseVerifiedAt = 0
+        }
         writeOperationLog(admin, '店铺管理', '编辑店铺', String(shopId), s.name, before, {
           name: s.name,
           platformRate: s.platformRate,
@@ -1812,6 +1859,13 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         auditTime: '',
         auditReason: '',
         createTime: now,
+        // 主体证照：新建可留空（分步录入），但审核时会被门禁拦
+        entityType: str(payload.entityType),
+        licenseNo: str(payload.licenseNo).toUpperCase(),
+        licenseName: str(payload.licenseName),
+        licenseImg: str(payload.licenseImg),
+        licenseExpire: str(payload.licenseExpire),
+        licenseVerifiedAt: 0,
       }
       db.shops.push(row)
       writeOperationLog(admin, '店铺管理', '新建店铺', String(newId), row.name, {}, {
@@ -1822,6 +1876,26 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       pushMessage('order', '新店铺待审核', `店铺「${row.name}」已提交，待审核后开业`, '/shop?status=0')
       save()
       return ok(shopListRow(row)) as MockResult<T>
+    }
+    case 'POST /shop/verify-license': {
+      const deny = need('shop:shop:audit')
+      if (deny) return deny as MockResult<T>
+      if (!admin) return fail(40100, '登录已失效') as MockResult<T>
+      const s = db.shops.find((x) => x.shopId === num(data.shopId))
+      if (!s) return fail(40020, '店铺不存在') as MockResult<T>
+      const elig = licenseSummaryOf(s)
+      if (!elig.eligible) {
+        return fail(40030, '证照未就绪，不能确认核验：' + elig.reason) as MockResult<T>
+      }
+      const before = { licenseVerifiedAt: Number(s.licenseVerifiedAt ?? 0) }
+      s.licenseVerifiedAt = Date.now()
+      writeOperationLog(admin, '店铺管理', '核验证照', String(s.shopId), s.name, before, {
+        entityType: s.entityType || '',
+        licenseExpire: s.licenseExpire || '',
+        licenseVerifiedAt: s.licenseVerifiedAt,
+      })
+      save()
+      return ok(licenseSummaryOf(s)) as MockResult<T>
     }
     case 'POST /shop/audit': {
       const deny = need('shop:shop:audit')
@@ -1837,8 +1911,19 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       const s = db.shops.find((x) => x.shopId === shopId)
       if (!s) return fail(40020, '店铺不存在') as MockResult<T>
       if (s.status !== 0) return fail(40920, '该店铺已审核，请刷新后重试') as MockResult<T>
+      /*
+       * 证照门禁（《电商法》第二十七条）：通过审核前必须完成主体核验登记。
+       * 驳回不校验 —— 缺材料的店正是该被驳回的对象。
+       */
+      if (result === 1) {
+        const elig = licenseSummaryOf(s)
+        if (!elig.eligible) {
+          return fail(40030, '证照未就绪，不能通过审核：' + elig.reason) as MockResult<T>
+        }
+      }
       const before = { status: s.status }
       s.status = result === 1 ? 1 : 2
+      if (result === 1) s.licenseVerifiedAt = Date.now()
       s.auditTime = new Date().toISOString()
       s.auditReason = result === 2 ? reason : ''
       writeOperationLog(
@@ -3247,6 +3332,91 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
   }
 }
 
+/* ---------- 主体证照（与 server/src/shopLicense.js 同口径的最小复刻） ---------- */
+const LICENSE_NEED: Record<string, boolean> = {
+  enterprise: true,
+  individual_business: true,
+  cooperative: true,
+  individual: false,
+}
+const LICENSE_TYPE_LABEL: Record<string, string> = {
+  enterprise: '企业',
+  individual_business: '个体工商户',
+  cooperative: '农民专业合作社',
+  individual: '个人（自产农副产品直销）',
+}
+const LICENSE_FIELD_LABEL: Record<string, string> = {
+  entityType: '主体类型',
+  licenseNo: '统一社会信用代码',
+  licenseName: '证照主体名称',
+  licenseImg: '营业执照照片',
+  licenseExpire: '证照有效期',
+}
+const LICENSE_STATE_TEXT: Record<string, string> = {
+  missing: '未登记',
+  incomplete: '待补齐',
+  expired: '已过期',
+  pending: '待核验',
+  verified: '已核验',
+}
+
+/** 只判「到期没到期」，格式合法性在真实后端校验；mock 不重复造规则 */
+function mockLicenseExpired(expire: string): boolean {
+  if (!expire || expire === '长期') return false
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(expire)) return false
+  const end = new Date(expire + 'T23:59:59').getTime()
+  return !Number.isNaN(end) && Date.now() > end
+}
+
+/**
+ * 证照摘要。mock 的 ShopRow 没有 farmerId 字段，所以「个人豁免需绑定农户」这一条
+ * 在 mock 里视为已满足 —— 离线演示不覆盖这项门禁，真机行为以服务端为准。
+ */
+function licenseSummaryOf(s: ShopRow) {
+  const type = s.entityType || ''
+  const need = type ? !!LICENSE_NEED[type] : false
+  const exempt = type === 'individual'
+  const missing: string[] = []
+  if (!type) missing.push('entityType')
+  else if (need) {
+    if (!s.licenseNo) missing.push('licenseNo')
+    if (!s.licenseName) missing.push('licenseName')
+    if (!s.licenseImg) missing.push('licenseImg')
+    if (!s.licenseExpire) missing.push('licenseExpire')
+  }
+  const expired = need && missing.length === 0 && mockLicenseExpired(s.licenseExpire || '')
+  const eligible = missing.length === 0 && !expired
+  const verifiedAt = Number(s.licenseVerifiedAt ?? 0)
+  let state: keyof typeof LICENSE_STATE_TEXT = 'missing'
+  if (eligible) state = verifiedAt > 0 ? 'verified' : 'pending'
+  else if (expired) state = 'expired'
+  else state = type ? 'incomplete' : 'missing'
+
+  let reason = ''
+  if (!type) {
+    reason = '未登记主体类型：请先确认这家店是企业、个体工商户、合作社，还是个人自产自销'
+  } else if (missing.length) {
+    reason =
+      LICENSE_TYPE_LABEL[type] + '必须登记营业执照，缺少：' +
+      missing.map((k) => LICENSE_FIELD_LABEL[k]).join('、')
+  } else if (expired) {
+    reason = `营业执照已于 ${s.licenseExpire} 到期，请更新证照后再审核`
+  }
+
+  return {
+    entityType: type,
+    entityTypeLabel: LICENSE_TYPE_LABEL[type] ?? '',
+    licenseNo: s.licenseNo || '',
+    licenseExpire: s.licenseExpire || '',
+    verifiedAt,
+    eligible,
+    exempt,
+    state,
+    stateText: LICENSE_STATE_TEXT[state],
+    reason,
+  }
+}
+
 /** v0.4 D7 店铺列表行（与后端 shopListRow 字段一致） */function shopListRow(s: ShopRow) {
   const hasGeo = s.lng !== 0 && s.lat !== 0
   return {
@@ -3272,6 +3442,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
     status: s.status,
     statusText: SHOP_STATUS_TEXT[s.status] ?? '未知',
     createTime: s.createTime,
+    license: licenseSummaryOf(s),
     goodsCount: 0,
     orderCount: 0,
     pendingOrders: 0,

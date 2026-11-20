@@ -243,6 +243,17 @@ export interface ShopRow {
   auditTime: string
   auditReason: string
   createTime: string
+  /**
+   * 主体证照（《电商法》第二十七条核验登记）。
+   * 与 server/src/shopLicense.js 同口径：individual = 个人自产农副产品直销，依法免登记。
+   */
+  entityType?: string
+  licenseNo?: string
+  licenseName?: string
+  licenseImg?: string
+  licenseExpire?: string
+  /** 核验时间（ms）；0/未定义 = 未核验 */
+  licenseVerifiedAt?: number
 }
 /** v0.4 区域代理 */
 export interface AgentRow {
@@ -1046,6 +1057,41 @@ export function createSeed(): MockDb {
   // 与后端 server/src/seed.js SHOPS 字段一致；14 家覆盖全部演示场景：
   //   1-8 农场直供点（与 farmer 同 ID） / 9 社区水果店 / 10 直供服务点
   //   11-12 便利店与水果店（1km/2km 档位演示）/ 13 待审核 / 14 缺坐标
+  /**
+   * mock 店铺的主体证照。
+   *
+   * 真实口径在 server/src/shopLicense.js，这里是离线演示用的最小复刻：
+   *   - 直供点/自提点（shopType 3/4）是农户自产农副产品直销，依法免登记
+   *   - 社区水果店/便利店（shopType 1/2）按个体工商户补一套演示证照
+   * 特意只给 9 / 11 / 13 三家补齐（13 是待审核店，用来演示「审核通过即落核验」），
+   * 12 留空演示「未登记被拦」—— 全是绿标反而看不出这套门禁在做什么。
+   */
+  const MOCK_LICENSE_IMG =
+    'data:image/svg+xml;utf8,' +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400">' +
+        '<rect width="600" height="400" fill="#f7f7f7" stroke="#dddddd"/>' +
+        '<text x="300" y="205" font-size="26" text-anchor="middle" fill="#999999">营业执照（演示图）</text></svg>',
+    )
+  function mockLicenseOf(s: { shopId: number; shopType: number; name: string }): Partial<ShopRow> {
+    if (s.shopType !== 1 && s.shopType !== 2) {
+      return { entityType: 'individual', licenseNo: '', licenseName: '', licenseImg: '', licenseExpire: '', licenseVerifiedAt: 0 }
+    }
+    if (s.shopId === 9 || s.shopId === 11 || s.shopId === 13) {
+      return {
+        entityType: 'individual_business',
+        licenseNo: '92430104MA4L3K2X' + String(s.shopId).padStart(2, '0'),
+        licenseName: s.name.split('·')[0] + '（个体工商户）',
+        licenseImg: MOCK_LICENSE_IMG,
+        licenseExpire: '长期',
+        // 9 已核验、11 与 13 待核验（13 是待审核店，走一遍审核就能看到「核验时间被落下」）
+        licenseVerifiedAt: s.shopId === 9 ? Date.now() - 5 * DAY : 0,
+      }
+    }
+    // 12：未登记，用来演示审核被拦
+    return { entityType: '', licenseNo: '', licenseName: '', licenseImg: '', licenseExpire: '', licenseVerifiedAt: 0 }
+  }
+
   const shops: ShopRow[] = [
     { shopId: 1, name: '李大哥家庭农场·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '岳麓区', address: '岳麓区西湖街道十八洞村直供点', lng: 112.93, lat: 28.22, businessHours: '06:00-20:00', avgPrepareMin: 30, platformRate: 0.06, status: 1 },
     { shopId: 2, name: '王阿姨蔬菜基地·社区直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '雨花区', address: '雨花区侯家塘潭头村直供点', lng: 112.998, lat: 28.137, businessHours: '06:00-20:00', avgPrepareMin: 25, platformRate: 0.06, status: 1 },
@@ -1065,6 +1111,7 @@ export function createSeed(): MockDb {
     { shopId: 14, name: '蔬菜公社·望城直供点', shopType: 3, ownerUserId: 0, city: '长沙', district: '望城区', address: '望城区月亮岛街道办', lng: 0, lat: 0, businessHours: '07:00-19:00', avgPrepareMin: 25, platformRate: 0.06, status: 1 },
   ].map((s) => ({
     ...s,
+    ...mockLicenseOf(s),
     logo: '',
     intro: '',
     phone: '',
@@ -1463,4 +1510,9 @@ export interface StoryVideoRow {
   updateTime: string
 }
 
-export const CURRENT_DB_VERSION = 17
+/**
+ * mock 数据集版本。
+ * 改 seed 结构就要 +1，否则本地已缓存的旧库不会重建 ——
+ * v18：店铺新增主体证照字段（2026-11-20），旧库缺字段时列表全是「未登记」。
+ */
+export const CURRENT_DB_VERSION = 18

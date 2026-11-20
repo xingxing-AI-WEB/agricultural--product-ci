@@ -54,3 +54,6 @@ __pycache__/
 # secrets / certs
 server/certs/
 支付需要文件/
+
+# 本地工作区元数据（会话记忆 / 任务概览），不进仓库
+.workbuddy/

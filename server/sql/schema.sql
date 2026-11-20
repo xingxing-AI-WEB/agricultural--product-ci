@@ -889,6 +889,25 @@ CREATE TABLE IF NOT EXISTS `shops` (
    * 原先只在 COLUMN_MIGRATIONS 里，schema.sql 缺列（2026-11-20 补登记）。
    */
   `setup_time`        BIGINT NOT NULL DEFAULT 0 COMMENT '店铺设置完成时间（ms），0=未设置',
+  /*
+   * 主体证照（2026-11-20 补登，上线审计 P0 缺口）
+   * ----------------------------------------------------------------
+   * 此前 shops 表没有任何主体资质字段，平台无法回答「这家店背后是谁、
+   * 有没有执照、哪天到期」——《电子商务法》第二十七条要求平台核验登记
+   * 平台内经营者的身份与行政许可，《电子商务法》第二十八条要求报送，
+   * 因此证号必须结构化落库，不能只留一张图片。
+   *
+   * entity_type 取值见 server/src/shopLicense.js：
+   *   enterprise / individual_business / cooperative / individual
+   * individual = 个人销售自产农副产品，依《电子商务法》第十条免于
+   * 市场主体登记，但必须关联已认证农户（farmer_id 非空）。
+   */
+  `entity_type`       VARCHAR(24) NOT NULL DEFAULT '' COMMENT '主体类型，空=未登记',
+  `license_no`        VARCHAR(64) NOT NULL DEFAULT '' COMMENT '统一社会信用代码/注册号（个人豁免时为空）',
+  `license_name`      VARCHAR(128) NOT NULL DEFAULT '' COMMENT '证照上的主体名称（与店名可能不同，分开存）',
+  `license_img`       VARCHAR(512) NOT NULL DEFAULT '' COMMENT '营业执照照片（核验留档）',
+  `license_expire`    VARCHAR(16) NOT NULL DEFAULT '' COMMENT "有效期至：'长期' 或 YYYY-MM-DD",
+  `license_verified_at` BIGINT NOT NULL DEFAULT 0 COMMENT '运营核验通过时间（ms），0=未核验；改动证照即清零',
   `create_time`       VARCHAR(32) NOT NULL DEFAULT '',
   PRIMARY KEY (`shop_id`),
   UNIQUE KEY `uk_farmer` (`farmer_id`) COMMENT '一家农户只能开一家店（NULL 不参与唯一）',

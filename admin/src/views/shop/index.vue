@@ -18,7 +18,7 @@
  */
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { shopApi, type ShopListItem, type ShopDetail, type ShopSavePayload } from '@/api/shop'
+import { shopApi, type ShopListItem, type ShopDetail, type ShopSavePayload, type ShopLicenseState, type ShopListSummary } from '@/api/shop'
 import { freightApi, type FreightTemplate } from '@/api/freight'
 import { farmerApi } from '@/api/farmer'
 import {
@@ -27,6 +27,7 @@ import {
   SHOP_TYPE_OPTIONS,
 } from '@/config/constants'
 import { fen2yuan, yuan2fen } from '@/utils/money'
+import { formatDateTime } from '@/utils/date'
 import { isValidBusinessHours, isValidPhone } from '@/utils/validation'
 import type { MerchantAccountView } from '@/api/types'
 import PanelCard from '@/components/PanelCard.vue'
@@ -34,18 +35,35 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import MerchantAccountNotice from '@/components/MerchantAccountNotice.vue'
 import RegionCascader from '@/components/RegionCascader.vue'
+import ImageUploader from '@/components/ImageUploader.vue'
 import { createLoadGuard } from '@/utils/seq'
 
 /* ---------------- 列表 ---------------- */
 const loading = ref(false)
 const list = ref<ShopListItem[]>([])
-const summary = ref<{ total: number; open: number; pending: number; suspended: number; noCoord: number } | null>(null)
+const summary = ref<ShopListSummary | null>(null)
 const pageNum = ref(1)
 const total = ref(0)
+
+/**
+ * 证照待办数 = 未登记/待补齐 + 已过期 + 待核验。
+ * 「已核验」之外都算待办 —— 过期不换证，监管抽查时就是问题店，
+ * 不能因为「当年登记过」就从待办里消失。
+ */
+const licenseGapCount = computed(() => {
+  const l = summary.value?.license
+  if (!l) return 0
+  return l.missing + l.expired + l.pending
+})
 
 const statusFilter = ref('all')
 const typeFilter = ref('all')
 const noCoordOnly = ref(false)
+/**
+ * 证照筛选：'' 全部 / 'gap' 未核验（未登记+待补齐+已过期+待核验）/ 其余按状态精确匹配。
+ * 与「坐标缺失」一样，这两个都是运营的待办队列，不是浏览维度。
+ */
+const licenseFilter = ref('')
 const cityInput = ref('')
 const keywordInput = ref('')
 
@@ -76,6 +94,7 @@ async function loadList(): Promise<void> {
       status: statusFilter.value === 'all' ? '' : statusFilter.value,
       shopType: typeFilter.value === 'all' ? '' : typeFilter.value,
       noCoord: noCoordOnly.value ? 1 : '',
+      licenseState: licenseFilter.value,
       city: cityInput.value.trim(),
       keyword: keywordInput.value.trim(),
       pageNum: pageNum.value,
@@ -94,6 +113,7 @@ function resetFilters(): void {
   statusFilter.value = 'all'
   typeFilter.value = 'all'
   noCoordOnly.value = false
+  licenseFilter.value = ''
   cityInput.value = ''
   keywordInput.value = ''
   pageNum.value = 1
@@ -104,12 +124,23 @@ function resetFilters(): void {
 function quickFilter(status: string): void {
   statusFilter.value = status
   noCoordOnly.value = false
+  licenseFilter.value = ''
   pageNum.value = 1
   loadList()
 }
 
 function quickFilterNoCoord(): void {
   noCoordOnly.value = true
+  licenseFilter.value = ''
+  statusFilter.value = 'all'
+  pageNum.value = 1
+  loadList()
+}
+
+/** 顶部「证照待核验」KPI 点击：把未核验的店排成待办队列 */
+function quickFilterLicense(): void {
+  licenseFilter.value = 'gap'
+  noCoordOnly.value = false
   statusFilter.value = 'all'
   pageNum.value = 1
   loadList()
@@ -175,6 +206,24 @@ async function loadFarmerOptions(): Promise<void> {
   }
 }
 
+/**
+ * 主体类型下拉：与 server/src/shopLicense.js 的 ENTITY_TYPES 同源。
+ * 前端硬编码一份是因为「新建店铺」时还没有 detail 可拿（后端在 detail 里下发 options）。
+ * 漂移防护：server/tools/smoke_shop_license.js 会断言本文件的 key 与后端枚举一致，
+ * 改了后端忘了改前端会直接挂门禁，不会等到运营点开表单才发现。
+ */
+const LICENSE_ENTITY_OPTIONS = [
+  { key: 'enterprise', name: '企业', needLicense: true, desc: '有限公司等企业法人，需营业执照' },
+  { key: 'individual_business', name: '个体工商户', needLicense: true, desc: '个体工商户营业执照' },
+  { key: 'cooperative', name: '农民专业合作社', needLicense: true, desc: '农民专业合作社法人营业执照' },
+  {
+    key: 'individual',
+    name: '个人（自产农副产品直销）',
+    needLicense: false,
+    desc: '依《电子商务法》第十条免于市场主体登记，但必须关联已认证农户',
+  },
+]
+
 const editor = reactive<ShopSavePayload>({
   shopId: 0,
   name: '',
@@ -200,10 +249,15 @@ const editor = reactive<ShopSavePayload>({
   farmerId: 0,
   platformRate: 0.06,
   settleCycle: 'T+1',
+  // 主体证照（《电商法》第二十七条核验登记）；空 = 未登记
+  entityType: '',
+  licenseNo: '',
+  licenseName: '',
+  licenseImg: '',
+  licenseExpire: '',
 })
 
-/** 配送配置三项以「元」输入（存储/提交仍是「分」）：回显分→元，保存元→分（yuan2fen 取整） */
-const deliveryFeeYuan = computed({
+/** 配送配置三项以「元」输入（存储/提交仍是「分」）：回显分→元，保存元→分（yuan2fen 取整） */const deliveryFeeYuan = computed({
   get: () => editor.deliveryFeeFen / 100,
   set: (v) => { editor.deliveryFeeFen = v == null ? 0 : yuan2fen(v) },
 })
@@ -214,6 +268,24 @@ const freeDeliveryYuan = computed({
 const minOrderYuan = computed({
   get: () => editor.minOrderFen / 100,
   set: (v) => { editor.minOrderFen = v == null ? 0 : yuan2fen(v) },
+})
+
+/** ImageUploader 要求非空字符串，而 payload 里的证照字段是可选（undefined = 本次不改） */
+const licenseImgModel = computed({
+  get: () => editor.licenseImg || '',
+  set: (v: string) => { editor.licenseImg = v },
+})
+
+/** 当前主体类型是否要营业执照（个人自产自销依法免登记） */
+const entityNeedsLicense = computed(() => {
+  const t = LICENSE_ENTITY_OPTIONS.find((x) => x.key === editor.entityType)
+  return !!t?.needLicense
+})
+
+const entityHint = computed(() => {
+  const t = LICENSE_ENTITY_OPTIONS.find((x) => x.key === editor.entityType)
+  if (!t) return '未登记主体类型时不能通过审核 —— 《电子商务法》第二十七条要求平台核验登记经营者身份与行政许可'
+  return t.desc
 })
 
 function openCreateEditor(): void {
@@ -244,6 +316,11 @@ function openCreateEditor(): void {
     farmerId: 0,
     platformRate: 0.06,
     settleCycle: 'T+1',
+    entityType: '',
+    licenseNo: '',
+    licenseName: '',
+    licenseImg: '',
+    licenseExpire: '',
   })
   editorVisible.value = true
 }
@@ -282,6 +359,11 @@ async function openEditEditor(row: ShopListItem): Promise<void> {
       farmerId: d.farmerId,
       platformRate: d.platformRate,
       settleCycle: d.settleCycle || 'T+1',
+      entityType: d.license?.entityType || '',
+      licenseNo: d.license?.licenseNo || '',
+      licenseName: d.license?.licenseName || '',
+      licenseImg: d.license?.licenseImg || '',
+      licenseExpire: d.license?.licenseExpire || '',
     })
   } catch {
     // 失败原因（如「店铺不存在」「无权限」）已由 request 层弹出原文，
@@ -291,6 +373,16 @@ async function openEditEditor(row: ShopListItem): Promise<void> {
 }
 
 async function onEditorSave(): Promise<void> {
+  /*
+   * 详情没加载成功时禁止保存。
+   * 这是全量提交接口，表单里此时是空值/默认值，一保存就会把电话、简介、
+   * 运费模板、以及刚录入的主体证照全部覆盖掉。原来只在弹窗里挂一条 alert，
+   * 提示完人还是会顺手点保存 —— 直接拦住才是对的。
+   */
+  if (editorMode.value === 'edit' && editorLoadFailed.value) {
+    ElMessage.warning('店铺详情没加载成功，请关闭弹窗重试后再保存')
+    return
+  }
   if (!editor.name.trim()) {
     ElMessage.warning('店铺名称必填')
     return
@@ -348,8 +440,30 @@ async function onResubmit(row: ShopListItem): Promise<void> {
   }
 }
 
+/** 证照状态配色：已核验绿、待核验黄、过期红、未登记灰 */
+function licenseTone(state?: ShopLicenseState): 'success' | 'warning' | 'danger' | 'info' {
+  if (state === 'verified') return 'success'
+  if (state === 'pending') return 'warning'
+  if (state === 'expired') return 'danger'
+  return 'info'
+}
+
 async function onAudit(row: ShopListItem, result: 1 | 2): Promise<void> {
   if (result === 1) {
+    /*
+     * 证照预检：服务端审核接口本来就会拦（40030），但那时人已经点了两次确认，
+     * 弹出来的却是一句错误提示，体验上像「系统坏了」。
+     * 列表行里已经带了 eligible/reason，直接在前端把话说清楚，
+     * 并且给出可执行的下一步（去编辑店铺补录），而不是干瘪的报错。
+     */
+    if (!row.license?.eligible) {
+      ElMessageBox.alert(
+        `${row.license?.reason || '该店还没有登记主体证照'}。\n请先点「编辑店铺」补录并核对证照原件，再回来通过审核。`,
+        '证照未就绪，不能通过审核',
+        { type: 'warning', confirmButtonText: '知道了' },
+      ).catch(() => {})
+      return
+    }
     try {
       await ElMessageBox.confirm(
         `确认通过店铺「${row.name}」的入驻审核？通过后即可在 C 端展示与下单，并自动开通该店的商家后台工号。`,
@@ -385,6 +499,27 @@ async function onAudit(row: ShopListItem, result: 1 | 2): Promise<void> {
     if (detail.value?.shopId === row.shopId) openDetail(row)
   } catch (e) {
     if (e !== 'cancel' && e !== 'close') console.warn('audit reject failed', e)
+  }
+}
+
+/* ---------------- 核验证照 ---------------- */
+/**
+ * 营业中的店铺换执照后，编辑保存会把核验时间清零（服务端纪律），
+ * 状态停在「待核验」。运营核对原件后在这里补一次确认动作。
+ */
+async function onVerifyLicense(row: ShopListItem): Promise<void> {
+  try {
+    await ElMessageBox.confirm(
+      `确认已核对「${row.name}」的营业执照原件并完成核验登记？\n核验时间与主体类型会写入操作日志，供监管追溯。`,
+      '核验证照',
+      { confirmButtonText: '已核对，确认核验', cancelButtonText: '取消', type: 'success' },
+    )
+    await shopApi.verifyLicense(row.shopId)
+    ElMessage.success('已记录核验')
+    loadList()
+    if (detail.value?.shopId === row.shopId) openDetail(row)
+  } catch (e) {
+    if (e !== 'cancel' && e !== 'close') console.warn('verify license failed', e)
   }
 }
 
@@ -450,6 +585,10 @@ async function onRefreshGeo(): Promise<void> {
       <div class="kpi kpi-red" @click="quickFilterNoCoord">
         <div class="kpi-v">{{ summary?.noCoord ?? 0 }}</div>
         <div class="kpi-k">坐标缺失（点击筛选）</div>
+      </div>
+      <div class="kpi kpi-warn" @click="quickFilterLicense">
+        <div class="kpi-v">{{ licenseGapCount }}</div>
+        <div class="kpi-k">证照待核验（点击筛选）</div>
       </div>
     </div>
 
@@ -528,14 +667,36 @@ async function onRefreshGeo(): Promise<void> {
             <span v-else class="form-tip">未开通</span>
           </template>
         </el-table-column>
+        <el-table-column label="主体证照" min-width="150">
+          <template #default="{ row }">
+            <el-tooltip :disabled="!row.license?.reason" :content="row.license?.reason || ''" placement="top">
+              <span>
+                <el-tag :type="licenseTone(row.license?.state)" size="small" effect="light">
+                  {{ row.license?.stateText || '未登记' }}
+                </el-tag>
+                <span v-if="row.license?.exempt" class="form-tip" style="margin-left: 4px">免登记</span>
+              </span>
+            </el-tooltip>
+          </template>
+        </el-table-column>
         <el-table-column label="状态" min-width="100">
           <template #default="{ row }">
             <StatusBadge :tone="statusMeta(row.status).tone" :text="row.statusText" />
           </template>
         </el-table-column>
-        <el-table-column label="操作" min-width="240" fixed="right">
+        <el-table-column label="操作" min-width="300" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openDetail(row)">详情</el-button>
+            <!-- 营业中店铺换证后核验时间被清零，只能在这里复验（audit 只收待审核店铺） -->
+            <el-button
+              v-if="row.license?.state === 'pending'"
+              v-perm="PERM.SHOP_AUDIT"
+              link
+              type="warning"
+              @click="onVerifyLicense(row)"
+            >
+              核验证照
+            </el-button>
             <el-button v-if="row.status === 0" v-perm="PERM.SHOP_AUDIT" link type="success" @click="onAudit(row, 1)">
               通过
             </el-button>
@@ -619,6 +780,59 @@ async function onRefreshGeo(): Promise<void> {
             <div class="cell"><div class="k">坐标</div><div class="v">{{ detail.hasGeo ? `${detail.lng}, ${detail.lat}` : '缺失（不参与 LBS 排序）' }}</div></div>
             <div class="cell"><div class="k">GeoHash</div><div class="v code">{{ detail.geoHash || '—' }}</div></div>
             <div class="cell"><div class="k">创建时间</div><div class="v">{{ detail.createTime }}</div></div>
+          </div>
+
+          <!-- 主体证照（《电商法》第二十七条核验登记） -->
+          <div class="sect">
+            <div class="sect-hd">
+              主体证照
+              <el-tag
+                :type="licenseTone(detail.license.state)"
+                size="small"
+                effect="light"
+                style="margin-left: 8px"
+              >
+                {{ detail.license.stateText }}
+              </el-tag>
+              <el-button
+                v-if="detail.license.state === 'pending'"
+                v-perm="PERM.SHOP_AUDIT"
+                link
+                type="warning"
+                @click="onVerifyLicense(detailRow!)"
+              >
+                确认已核验
+              </el-button>
+            </div>
+            <div class="grid">
+              <div class="cell">
+                <div class="k">主体类型</div>
+                <div class="v">
+                  {{ detail.license.entityTypeLabel || '未登记' }}
+                  <span v-if="detail.license.exempt" class="form-tip">（免登记）</span>
+                </div>
+              </div>
+              <div class="cell"><div class="k">证照主体名称</div><div class="v">{{ detail.license.licenseName || '—' }}</div></div>
+              <div class="cell"><div class="k">统一社会信用代码</div><div class="v code">{{ detail.license.licenseNo || '—' }}</div></div>
+              <div class="cell"><div class="k">有效期至</div><div class="v">{{ detail.license.licenseExpire || '—' }}</div></div>
+              <div class="cell">
+                <div class="k">核验时间</div>
+                <div class="v">{{ detail.license.verifiedAt ? formatDateTime(detail.license.verifiedAt) : '未核验' }}</div>
+              </div>
+            </div>
+            <div v-if="detail.license.reason" class="license-reason">{{ detail.license.reason }}</div>
+            <div v-if="detail.license.licenseImg" class="license-img">
+              <el-image
+                :src="detail.license.licenseImg"
+                :preview-src-list="[detail.license.licenseImg]"
+                :preview-teleported="true"
+                fit="contain"
+              >
+                <template #error>
+                  <div class="license-img-error">证照图加载失败<br />请确认文件仍在上传目录</div>
+                </template>
+              </el-image>
+            </div>
           </div>
 
           <!-- 在售商品 -->
@@ -802,6 +1016,53 @@ async function onRefreshGeo(): Promise<void> {
         <el-form-item label="店铺简介">
           <el-input v-model="editor.intro" type="textarea" :rows="2" maxlength="512" show-word-limit placeholder="用于 C 端店铺详情页" />
         </el-form-item>
+
+        <el-divider content-position="left">主体证照</el-divider>
+        <el-form-item label="主体类型">
+          <el-select v-model="editor.entityType" clearable placeholder="请选择主体类型" style="width: 320px">
+            <el-option v-for="t in LICENSE_ENTITY_OPTIONS" :key="t.key" :value="t.key" :label="t.name" />
+          </el-select>
+          <div class="form-tip">{{ entityHint }}</div>
+        </el-form-item>
+
+        <template v-if="entityNeedsLicense">
+          <el-form-item label="证照主体名称">
+            <el-input v-model="editor.licenseName" maxlength="128" placeholder="营业执照上的名称（通常与店名不同）" />
+          </el-form-item>
+          <el-form-item label="信用代码">
+            <el-input v-model="editor.licenseNo" maxlength="32" placeholder="统一社会信用代码 / 注册号" style="width: 320px" />
+            <div class="form-tip">18 位统一社会信用代码；老版营业执照可填 15 位注册号</div>
+          </el-form-item>
+          <el-form-item label="有效期至">
+            <el-input v-model="editor.licenseExpire" maxlength="16" placeholder="长期 或 2030-12-31" style="width: 200px" />
+            <el-button link type="primary" style="margin-left: 8px" @click="editor.licenseExpire = '长期'">长期</el-button>
+            <div v-if="editor.licenseExpire && editor.licenseExpire !== '长期'" class="form-tip">
+              填写营业执照上的营业期限截止日
+            </div>
+          </el-form-item>
+          <el-form-item label="执照照片">
+            <ImageUploader
+              v-model="licenseImgModel"
+              :width="220"
+              :height="140"
+              hint="原件照片，需看清信用代码与公章"
+            />
+          </el-form-item>
+        </template>
+        <el-alert
+          v-else-if="editor.entityType === 'individual'"
+          type="info"
+          :closable="false"
+          show-icon
+          title="个人销售自产农副产品依《电子商务法》第十条免于市场主体登记。此时必须在上方关联已认证农户，否则不能通过审核。"
+        />
+        <el-alert
+          v-else
+          type="warning"
+          :closable="false"
+          show-icon
+          title="未登记主体类型时不能通过审核 —— 《电子商务法》第二十七条要求平台核验登记经营者的身份与行政许可。"
+        />
       </el-form>
       <template #footer>
         <el-button @click="editorVisible = false">取消</el-button>
@@ -826,7 +1087,7 @@ async function onRefreshGeo(): Promise<void> {
 
 .kpi-row {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 12px;
   margin-bottom: 12px;
 }
@@ -978,6 +1239,42 @@ async function onRefreshGeo(): Promise<void> {
   font-size: 13px;
   color: var(--ink-2);
   line-height: 1.6;
+}
+
+/* 证照未就绪的原因：给运营看的「下一步该做什么」，不是装饰 */
+.license-reason {
+  margin-top: 8px;
+  padding: 8px 12px;
+  background: var(--warn-bg, #fff8eb);
+  border-left: 3px solid var(--warning, #e6a23c);
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+.license-img {
+  margin-top: 10px;
+
+  :deep(.el-image) {
+    width: 220px;
+    height: 140px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+}
+
+.license-img-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-2, #f7f8fa);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink-3, #909399);
+  text-align: center;
 }
 
 .grid {

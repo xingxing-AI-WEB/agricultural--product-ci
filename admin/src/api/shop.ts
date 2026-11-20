@@ -8,6 +8,34 @@ import type { MerchantAccountView, PageResult } from './types'
  * server/src/routes/admin/shop.js 的 shopListRow 严格对齐。
  */
 
+/** 主体证照状态：missing 未登记 / incomplete 待补齐 / expired 已过期 / pending 待核验 / verified 已核验 */
+export type ShopLicenseState = 'missing' | 'incomplete' | 'expired' | 'pending' | 'verified'
+
+/** 主体证照摘要（列表行下发；照片与主体名在详情里） */
+export interface ShopLicenseSummary {
+  entityType: string
+  entityTypeLabel: string
+  licenseNo: string
+  licenseExpire: string
+  /** 运营核验通过时间（ms）；0 = 未核验 */
+  verifiedAt: number
+  /** 四要素齐备，可过审核（豁免主体只要挂上农户即可） */
+  eligible: boolean
+  /** 个人销售自产农副产品，依《电商法》第十条免于市场主体登记 */
+  exempt: boolean
+  state: ShopLicenseState
+  stateText: string
+  /** 不可审核的原因（可审核时为空串） */
+  reason: string
+}
+
+/** 主体证照详情（详情接口下发，含主体名称与执照照片） */
+export interface ShopLicenseDetail extends ShopLicenseSummary {
+  licenseName: string
+  licenseImg: string
+  options: { key: string; name: string; desc: string; needLicense: boolean }[]
+}
+
 /** 店铺列表行（运营视角） */
 export interface ShopListItem {
   shopId: number
@@ -46,6 +74,8 @@ export interface ShopListItem {
   auditReason: string
   /** 最近审核时间 */
   auditTime: string
+  /** 主体证照摘要（《电商法》第二十七条核验登记） */
+  license: ShopLicenseSummary
   goodsCount: number
   orderCount: number
   pendingOrders: number
@@ -58,6 +88,8 @@ export interface ShopListSummary {
   pending: number
   suspended: number
   noCoord: number
+  /** 证照口径：missing=未登记/待补齐（合并）、expired 已过期、pending 待核验、verified 已核验 */
+  license: { missing: number; expired: number; pending: number; exempt: number; verified: number }
 }
 
 export type ShopListResult = PageResult<ShopListItem> & { summary: ShopListSummary }
@@ -93,6 +125,8 @@ export interface ShopDetail extends ShopListItem {
   settleCycle: string
   totalRateBp: number
   maxTotalRateBp: number
+  /** 详情里的 license 是摘要的超集（含主体名称、执照照片、主体类型下拉） */
+  license: ShopLicenseDetail
   goods: ShopGoodsBrief[]
   orders: ShopOrderBrief[]
 }
@@ -128,6 +162,16 @@ export interface ShopSavePayload {
   farmerId?: number
   platformRate: number
   settleCycle?: string
+  /**
+   * 主体证照。整组字段只有传了 entityType 才生效：
+   * 不传 = 本次不改（服务端据此保护已核验的证照，避免改个电话就清零核验）。
+   */
+  entityType?: string
+  licenseNo?: string
+  licenseName?: string
+  licenseImg?: string
+  /** '长期' 或 YYYY-MM-DD */
+  licenseExpire?: string
 }
 
 export const shopApi = {
@@ -143,6 +187,12 @@ export const shopApi = {
   /** 驳回后重新提交，重新进入待审核 */
   resubmit: (shopId: number) =>
     post<ShopListItem>('/admin/shop/resubmit', { shopId }),
+  /**
+   * 确认证照已核验（营业中店铺换证后使用）。
+   * 编辑店铺改动任一证照字段都会把核验时间清零，运营核对原件后点这里恢复。
+   */
+  verifyLicense: (shopId: number) =>
+    post<ShopLicenseSummary>('/admin/shop/verify-license', { shopId }),
   /** 启停店铺（status: 1 营业 / 3 停业） */
   status: (data: { shopId: number; status: 1 | 3 }) =>
     post<ShopListItem>('/admin/shop/status', data as unknown as Record<string, unknown>),

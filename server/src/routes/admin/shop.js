@@ -6,6 +6,7 @@
  *   GET  /api/admin/shop/detail       店铺详情（含商品数 / 履约单量）
  *   POST /api/admin/shop/save         新建 / 编辑（含费率合计校验）
  *   POST /api/admin/shop/audit        入驻审核（通过 / 驳回，驳回必填原因）
+ *   POST /api/admin/shop/verify-license 确认主体证照已核验（营业中店铺换证后复验）
  *   POST /api/admin/shop/status       启停店铺（1 营业中 ↔ 3 已停业）
  *   POST /api/admin/shop/refresh-geo   批量刷新坐标缺失店铺的 geo_hash
  *
@@ -15,6 +16,8 @@
  *      （推广员佣金属于供应商分账成本，不计入平台封顶，只在报错文案里提示）
  *   3. 坐标缺失的店铺不参与 LBS 排序（与 mp.shop.js visible() 口径一致）
  *   4. 审核与启停分离：status=0 必须走 audit；status=1/3 走 status 切换
+ *   5. 主体证照是审核前置：《电商法》第二十七条要求核验登记，缺证照不给开业
+ *      （口径统一在 shopLicense.js，本文件只做调用与落库）
  */
 
 const adminRules = require('../../adminRules');
@@ -27,6 +30,7 @@ const merchantAccount = require('../../merchantAccount');
 const merchantNotify = require('../../merchantNotify');
 const freightTemplates = require('../../freightTemplates');
 const inputValidation = require('../../inputValidation');
+const shopLicense = require('../../shopLicense');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
 
@@ -153,6 +157,12 @@ function shopListRow(d, s) {
     createTime: s.createTime || '',
     auditReason: s.auditReason || '',
     auditTime: s.auditTime || '',
+    /*
+     * 主体证照摘要：列表只下发「齐不齐 / 核没核 / 过没过期」，照片与主体名在详情里。
+     * 不下发的理由：100 家店的列表每行多带 512 字节图片地址没有意义，
+     * 而且证照图是敏感材料，能少下发就少下发。
+     */
+    license: shopLicense.summaryOf(s),
     goodsCount: goodsCount,
     orderCount: orders.length,
     pendingOrders: pending,
@@ -214,6 +224,27 @@ function sanitizeSave(ctx) {
   const phone = inputValidation.assertPhone(q.phone, '店铺联系电话');
   const businessHours = inputValidation.assertBusinessHours(q.businessHours, '营业时间') || '08:00-21:00';
 
+  /**
+   * 主体证照：只有显式传了 entityType 才处理。
+   *
+   * null = 本次不改。为什么要这个区分：这是个「全量提交」的保存接口，
+   * 但证照是 2026-11-20 才加的字段，老前端、脚本、小程序商家端都不会带它。
+   * 如果无条件写空串，任何一次改电话的保存都会把已核验的执照清掉，
+   * 而运营完全看不出是自己哪一步弄丢的。
+   *
+   * 保存时不做必填校验（允许分步录入），必填在 audit 环节拦 —— 见 shopLicense.auditEligibility。
+   */
+  let license = null;
+  if (q.entityType !== undefined) {
+    license = shopLicense.sanitize({
+      entityType: q.entityType,
+      licenseNo: q.licenseNo,
+      licenseName: q.licenseName,
+      licenseImg: q.licenseImg,
+      licenseExpire: q.licenseExpire,
+    });
+  }
+
   return {
     shopId: shopId,
     name: name,
@@ -239,6 +270,7 @@ function sanitizeSave(ctx) {
     farmerId: farmerId,
     platformRate: platformRate,
     settleCycle: str(q.settleCycle).slice(0, 16) || 'T+1',
+    license: license,
   };
 }
 
@@ -280,6 +312,18 @@ module.exports = {
       if (num(q.noCoord) === 1) {
         list = list.filter(function (s) { return !hasGeo(s); });
       }
+      /*
+       * 证照筛选：gap = 除「已核验」以外全部（未登记/待补齐/已过期/待核验）。
+       * 运营的实际动作是「把没核验的清掉」，所以 gap 是最常用的那一个；
+       * 其余按 state 精确匹配，便于单独处理过期的店（换证）。
+       */
+      const licenseState = str(q.licenseState).trim();
+      if (licenseState) {
+        list = list.filter(function (s) {
+          const st = shopLicense.summaryOf(s).state;
+          return licenseState === 'gap' ? st !== 'verified' : st === licenseState;
+        });
+      }
 
       list.sort(function (a, b) { return Number(b.shopId) - Number(a.shopId); });
       const page = rules.paginate(list, q.pageNum, num(q.pageSize, adminRules.BIZ.PAGE_SIZE));
@@ -287,12 +331,27 @@ module.exports = {
 
       // 顶部 KPI：四态店铺数 + 缺坐标数（运营要批量补坐标）
       const all = ctx.d.shops || [];
+      /*
+       * 证照口径单独统计：这是上线审计的 P0 项（《电商法》第二十七条核验登记）。
+       * 只给三个数就够运营排期 —— 未登记/待补齐、已过期、已登记未核验。
+       * 「已核验」不单独给：total - 前三者 - 豁免 即为已核验，多一个数反而要对账。
+       */
+      const licenseStats = { missing: 0, expired: 0, pending: 0, exempt: 0, verified: 0 };
+      all.forEach(function (s) {
+        const sum = shopLicense.summaryOf(s);
+        if (sum.state === 'verified') licenseStats.verified += 1;
+        else if (sum.state === 'expired') licenseStats.expired += 1;
+        else if (sum.state === 'pending') licenseStats.pending += 1;
+        else licenseStats.missing += 1; // missing + incomplete 合并成「待补录」
+        if (sum.exempt) licenseStats.exempt += 1;
+      });
       page.summary = {
         total: all.length,
         open: all.filter(function (s) { return Number(s.status) === E.shopStatus.OPEN; }).length,
         pending: all.filter(function (s) { return Number(s.status) === E.shopStatus.PENDING; }).length,
         suspended: all.filter(function (s) { return Number(s.status) === E.shopStatus.SUSPENDED; }).length,
         noCoord: all.filter(function (s) { return !hasGeo(s); }).length,
+        license: licenseStats,
       };
       return page;
     },
@@ -341,6 +400,12 @@ module.exports = {
         province: s.province || '',
         geoHash: s.geoHash || '',
         settleCycle: s.settleCycle || 'T+1',
+        /*
+         * 详情里的 license 覆盖列表的摘要版，附带主体名称、照片与主体类型下拉。
+         * 前端的编辑抽屉直接拿它回填 —— 只有一条数据通路，避免「表单用 A 字段、
+         * 列表用 B 字段」这种两套口径最后对不上。
+         */
+        license: shopLicense.detailOf(s),
         totalRateBp: totalRateBp(ctx.d, s),
         maxTotalRateBp: MAX_TOTAL_RATE_BP,
         goods: goods,
@@ -429,6 +494,19 @@ module.exports = {
           }
           target.farmerId = nextFarmerId || null;
         }
+        /*
+         * 主体证照：改了就清零核验时间。
+         *
+         * 为什么必须清零：不清零的话，运营把 A 公司的执照换成 B 公司的，
+         * 系统仍然显示「已核验（2026-11-20）」—— 核验记录的时间与内容对不上，
+         * 这条档案在监管检查时是站不住的。改动只认这五个字段，改电话/简介不影响。
+         */
+        if (data.license) {
+          const changed = ['entityType', 'licenseNo', 'licenseName', 'licenseImg', 'licenseExpire']
+            .some(function (k) { return String(target[k] || '') !== String(data.license[k] || ''); });
+          Object.assign(target, data.license);
+          if (changed) target.licenseVerifiedAt = 0;
+        }
         // 坐标变更后重算 geoHash；清空坐标则同时清空 hash
         if (data.lng !== 0 && data.lat !== 0) {
           target.geoHash = geo.encode(data.lng, data.lat);
@@ -446,6 +524,9 @@ module.exports = {
           String(target.shopId), target.name, before, {
             name: target.name, shopType: target.shopType, platformRate: target.platformRate,
             lng: target.lng, lat: target.lat, farmerId: Number(target.farmerId || 0),
+            // 证照改动会让核验失效，日志里留下主体类型与核验时间才能解释「为什么变待核验」
+            entityType: target.entityType || '',
+            licenseVerifiedAt: Number(target.licenseVerifiedAt || 0),
           });
         ctx.save();
         return shopListRow(ctx.d, target);
@@ -466,6 +547,16 @@ module.exports = {
         status: E.shopStatus.PENDING,
         createTime: timeText,
       });
+      /*
+       * sanitizeSave 把证照挂在 license 键下（用于区分「本次不改」），
+       * 这里必须展开成扁平字段再入库，否则 shops.license 会变成一个
+       * 谁都不认识的嵌套对象，MySQL 写回时又会因为列不存在直接报错。
+       */
+      const licenseData = data.license;
+      delete target.license;
+      if (licenseData) Object.assign(target, licenseData);
+      // 新建的店一律未核验：核验是运营看过原件之后的动作，不是「保存」这个动作
+      target.licenseVerifiedAt = 0;
       if (!ctx.d.shops) ctx.d.shops = [];
       ctx.d.shops.push(target);
 
@@ -530,8 +621,22 @@ module.exports = {
         throw bizError(40920, '该店铺已审核，请刷新后重试');
       }
 
+      /*
+       * 证照门禁（《电子商务法》第二十七条）：通过审核前必须已完成主体核验登记。
+       * 驳回**不**校验 —— 缺材料的店正是该被驳回的对象，
+       * 如果缺证照连驳回都拦，运营就只能卡着不处理，队列永远清不掉。
+       */
+      if (result === 1) {
+        const elig = shopLicense.auditEligibility(s);
+        if (!elig.ok) {
+          throw bizError(40030, '证照未就绪，不能通过审核：' + elig.reason);
+        }
+      }
+
       const before = { status: s.status };
       s.status = result === 1 ? E.shopStatus.OPEN : E.shopStatus.REJECTED;
+      // 审核通过即视为运营已看过证照原件并完成核验，落核验时间供监管追溯
+      if (result === 1) s.licenseVerifiedAt = Date.now();
       s.auditTime = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
       s.auditReason = result === 2 ? reason : '';
 
@@ -577,6 +682,43 @@ module.exports = {
    * 启停店铺
    * status=1 → 3 停业；status=3 → 1 复业；status=0/2 不在此接口处理（走 audit）
    */
+  /**
+   * 确认主体证照已核验
+   *
+   * 为什么需要独立动作：营业中的店铺换执照后，save 会把 licenseVerifiedAt 清零
+   * （否则「换了张别人的执照，系统还显示已核验」），但它的 status 仍是 1，
+   * 走不了 audit（audit 只收 status=0，否则 40920）。
+   * 没有这个接口，店就一直停在「待核验」，运营手上没有任何补救动作。
+   */
+  'POST /api/admin/shop/verify-license': {
+    auth: 'admin',
+    perm: 'shop:shop:audit',
+    handle: function (ctx) {
+      const shopId = num(ctx.q.shopId);
+      if (!shopId) throw bizError(40002, 'shopId 必填');
+      const s = (ctx.d.shops || []).filter(function (x) {
+        return Number(x.shopId) === shopId;
+      })[0];
+      if (!s) throw bizError(40020, '店铺不存在');
+
+      const elig = shopLicense.auditEligibility(s);
+      if (!elig.ok) throw bizError(40030, '证照未就绪，不能确认核验：' + elig.reason);
+
+      const before = { licenseVerifiedAt: Number(s.licenseVerifiedAt || 0) };
+      s.licenseVerifiedAt = Date.now();
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '店铺管理', '核验证照',
+        String(s.shopId), s.name, before, {
+          entityType: s.entityType || '',
+          // 证号不进操作日志正文：日志可被多人查阅，证照号属于主体敏感信息，
+          // 需要追溯时到店铺详情看（那里有权限控制）
+          licenseExpire: s.licenseExpire || '',
+          licenseVerifiedAt: s.licenseVerifiedAt,
+        });
+      ctx.save();
+      return shopLicense.summaryOf(s);
+    },
+  },
+
   'POST /api/admin/shop/status': {
     auth: 'admin',
     perm: 'shop:shop:status',
