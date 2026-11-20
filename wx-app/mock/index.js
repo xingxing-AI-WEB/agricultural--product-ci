@@ -1073,7 +1073,7 @@ const routes = {
     }
     const loveOf = function (fen) {
       if (!loveRate || !(fen > 0)) return null;
-      return Math.round(fen * loveRate / 100);
+      return LOVE.roundLove(fen * loveRate / 100);
     };
     const supplierBp = SET.supplierRateBp();
 
@@ -1182,7 +1182,7 @@ const routes = {
     const loveCapFen = Math.floor(totalAmount * loveCapBp / 10000);
     const availableFen = Math.floor(Number(loveSummary.exchangeableBalance || 0) * 100 / loveRate);
     const maxFen = role.eligible ? Math.max(0, Math.min(loveCapFen, availableFen)) : 0;
-    const maxLove = Math.floor(maxFen * loveRate / 100);
+    const maxLove = LOVE.roundLove(maxFen * loveRate / 100);
     const wantsLove = q.useLoveDeduct === true || Number(q.useLoveDeduct) === 1 ||
       String(q.useLoveDeduct || '').toLowerCase() === 'true';
     if (wantsLove && !role.eligible) {
@@ -1276,7 +1276,7 @@ const routes = {
     const loveCapFen = Math.floor(totalAmount * loveCapBp / 10000);
     const availableFen = Math.floor(Number(loveSummary.exchangeableBalance || 0) * 100 / loveRate);
     const maxLoveFen = role.eligible ? Math.max(0, Math.min(loveCapFen, availableFen)) : 0;
-    const maxLove = Math.floor(maxLoveFen * loveRate / 100);
+    const maxLove = LOVE.roundLove(maxLoveFen * loveRate / 100);
     const useLoveDeduct = q.useLoveDeduct === true || Number(q.useLoveDeduct) === 1 ||
       String(q.useLoveDeduct || '').toLowerCase() === 'true';
     if (useLoveDeduct && !role.eligible) {

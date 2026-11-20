@@ -146,11 +146,11 @@ Page({
           loading: false,
           failed: false,
           balance: balance,
-          balanceText: money.groupInt(balance),
+          balanceText: money.groupLove(balance),
           exchangeable: exchangeable,
-          exchangeableText: money.groupInt(exchangeable),
+          exchangeableText: money.groupLove(exchangeable),
           giftBalance: gift,
-          giftText: money.groupInt(gift),
+          giftText: money.groupLove(gift),
           loveRate: loveRate,
           rateText: '1 元 = ' + loveRate + ' 爱心值',
           minYuan: minYuan,
@@ -188,7 +188,7 @@ Page({
         const rows = ((res && res.list) || []).map(function (x) {
           return Object.assign({}, x, {
             tone: STATUS_TONE[x.status] || 'ink',
-            loveAmountText: money.groupInt(x.loveAmount),
+            loveAmountText: money.groupLove(x.loveAmount),
             rateText: '1 元 = ' + (x.loveRate || 10) + ' 爱心值',
             // 让用户自己也能核对「这笔是打到哪个账户的」
             payeeText: x.payeeTypeText
@@ -331,7 +331,7 @@ Page({
       amount: v,
       amountText: v,
       loveAmount: loveAmount,
-      loveAmountText: money.groupInt(loveAmount),
+      loveAmountText: money.groupLove(loveAmount),
       inputTip: tip,
     });
   },
@@ -393,7 +393,7 @@ Page({
           // 收款账户保留在页面上：同一用户再兑一笔多半还是同一个账户，不必重填
           result: Object.assign({}, res, {
             tone: STATUS_TONE[res.status] || 'amber',
-            loveAmountText: money.groupInt(res.loveAmount),
+            loveAmountText: money.groupLove(res.loveAmount),
             payeeText: (res.payeeTypeText || '') +
               (res.payeeAccountTail ? ' 尾号 ' + res.payeeAccountTail : '') +
               (res.payeeName ? ' · ' + res.payeeName : ''),
@@ -411,11 +411,11 @@ Page({
           const maxYuan = loveRate > 0 ? Math.floor(exchangeable / loveRate) : 0;
           self.setData({
             balance: balance,
-            balanceText: money.groupInt(balance),
+            balanceText: money.groupLove(balance),
             exchangeable: exchangeable,
-            exchangeableText: money.groupInt(exchangeable),
+            exchangeableText: money.groupLove(exchangeable),
             giftBalance: gift,
-            giftText: money.groupInt(gift),
+            giftText: money.groupLove(gift),
             maxYuan: maxYuan,
             canExchange: !!sum.exchangeEnabled && maxYuan >= self.data.minYuan,
             shortTip: maxYuan < self.data.minYuan

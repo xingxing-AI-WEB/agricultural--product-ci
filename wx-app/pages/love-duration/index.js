@@ -72,7 +72,7 @@ Page({
         self.setData({
           loading: false,
           failed: false,
-          balanceText: money.groupInt(balance),
+          balanceText: money.groupLove(balance),
           durationYuanText: (fenPerHour / 100).toFixed(0),
         });
         return s;
@@ -110,7 +110,7 @@ Page({
         // 明细页随页返回余额：下拉刷新一次同时更新两处
         const extra = {};
         if (res && res.balance !== undefined) {
-          extra.balanceText = money.groupInt(Number(res.balance) || 0);
+          extra.balanceText = money.groupLove(Number(res.balance) || 0);
         }
         self.setData(Object.assign({
           listLoading: false,

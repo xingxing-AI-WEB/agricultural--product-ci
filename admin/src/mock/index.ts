@@ -3304,6 +3304,7 @@ const LEDGER_BIZ_TYPE_TEXT: Record<string, string> = {
   platform_fee: '平台技术服务费',
   dist_commission: '分销佣金',
   shop_settle: '商家结算',
+  charity_pool: '公益池',
   freight_settle: '运费结算',
   love_exchange_out: '爱心值换零钱',
   withdraw: '提现',

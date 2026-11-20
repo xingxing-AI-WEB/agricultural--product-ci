@@ -302,7 +302,9 @@ function viewOf(row) {
     freightFen: Number(row.freightFen || 0),
     freightFenText: (Number(row.freightFen || 0) / 100).toFixed(2),
     // 代理概念已下线：新账只有平台费 + 推广员科目，历史 agent_fee_fen 不再计入
-    feeFen: Number(row.platformFeeFen || 0) + Number(row.distFeeFen || 0),
+    charityFeeFen: Number(row.charityFeeFen || 0),
+    feeFen: Number(row.platformFeeFen || 0) + Number(row.distFeeFen || 0) +
+      Number(row.charityFeeFen || 0),
     canHandle: !!next,
     nextStatus: next ? next.target : null,
     nextActionText: next ? next.text : '',
@@ -430,7 +432,7 @@ function exportPayload(d, query) {
   return {
     filename: '商家结算单',
     header: ['结算单号', '店铺', '订单号', '周期', '订单数', '销售额(元)', '平台费(元)',
-      '爱心推广员科目(元)', '抵扣欠款(元)', '应付(元)', '状态', '打款时间', '凭证'],
+      '爱心推广员科目(元)', '公益池(元)', '抵扣欠款(元)', '应付(元)', '状态', '打款时间', '凭证'],
     rows: rows.map(function (r) {
       return [
         r.settlementNo,
@@ -441,6 +443,7 @@ function exportPayload(d, query) {
         (Number(r.gmvFen || 0) / 100).toFixed(2),
         (Number(r.platformFeeFen || 0) / 100).toFixed(2),
         (Number(r.distFeeFen || 0) / 100).toFixed(2),
+        (Number(r.charityFeeFen || 0) / 100).toFixed(2),
         (Number(r.deductDebtFen || 0) / 100).toFixed(2),
         (Number(r.actualFen || 0) / 100).toFixed(2),
         viewOf(r).statusText,

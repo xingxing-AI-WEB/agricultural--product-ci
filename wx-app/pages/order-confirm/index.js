@@ -534,7 +534,7 @@ Page({
             loveMaxFen += Number(love.maxFen || 0);
           }
         });
-        loveMaxLove = Math.min(loveMaxLove, loveAvailable);
+        loveMaxLove = Number(Math.min(loveMaxLove, loveAvailable).toFixed(2));
         loveMaxFen = Math.round(loveMaxLove * 100 / loveRate);
         const useLove = !!self.data.useLoveDeduct && loveMaxLove > 0;
         self.setData({

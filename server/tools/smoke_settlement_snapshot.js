@@ -99,6 +99,7 @@ const L1 = {
   level: 1, scopeId: '0',
   supplierRateBp: 7000, platformRateBp: 1000, promoterRateBp: 2000,
   commissionPoolRateBp: 2000, techFeeMode: 'separate', settleDays: 7, loveRate: 10,
+  noReferrerOwner: 'platform',
 };
 
 (async function run() {
@@ -184,6 +185,7 @@ const L1 = {
     assert.strictEqual(snap2.lines[0].promoterFen, Math.round(goodsFen * 0.2), '推广员 20%');
     assert.strictEqual(snap2.lines[0].poolFen, Math.round(goodsFen * 0.2), '佣金池 20%');
     assert.strictEqual(snap2.settleDays, 7, '快照应固化 T+N');
+    assert.strictEqual(snap2.noReferrerOwner, 'platform', '快照应固化无推荐人佣金归属');
     ok('快照金额拆分正确（商品 ¥' + (goodsFen / 100).toFixed(2) + '：供货 70% / 平台 10% / 推广 20%）');
 
     console.log('③ 快照命中链与唯一性');

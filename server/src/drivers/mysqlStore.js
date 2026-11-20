@@ -1018,6 +1018,7 @@ const SPECS = [
         order_count: m.orderCount || 0, gmv_fen: m.gmvFen || 0,
         freight_fen: m.freightFen || 0,
         platform_fee_fen: m.platformFeeFen || 0, dist_fee_fen: m.distFeeFen || 0,
+        charity_fee_fen: m.charityFeeFen || 0,
         deduct_debt_fen: m.deductDebtFen || 0,
         actual_fen: m.actualFen || 0, pay_channel: m.payChannel || 'pending',
         source_type: m.sourceType || 'income', reverse_of: m.reverseOf || '',
@@ -1041,6 +1042,7 @@ const SPECS = [
         orderCount: r.order_count, gmvFen: Number(r.gmv_fen),
         freightFen: Number(r.freight_fen || 0),
         platformFeeFen: Number(r.platform_fee_fen), distFeeFen: Number(r.dist_fee_fen),
+        charityFeeFen: Number(r.charity_fee_fen || 0),
         deductDebtFen: Number(r.deduct_debt_fen),
         actualFen: Number(r.actual_fen), payChannel: r.pay_channel,
         sourceType: r.source_type || 'income', reverseOf: r.reverse_of || '',
@@ -1129,6 +1131,8 @@ const SPECS = [
         platform_fen: nullOr(s.platformFen),
         promoter_fen: nullOr(s.promoterFen),
         pool_fen: nullOr(s.poolFen),
+        no_referrer_owner: s.noReferrerOwner === null || s.noReferrerOwner === undefined
+          ? 'legacy' : (s.noReferrerOwner || ''),
         subsidy_fen: s.subsidyFen || 0,
         self_buy: s.selfBuy ? 1 : 0,
         settle_days: nullOr(s.settleDays),
@@ -1154,6 +1158,8 @@ const SPECS = [
         platformFen: nullOr(r.platform_fen),
         promoterFen: nullOr(r.promoter_fen),
         poolFen: nullOr(r.pool_fen),
+        noReferrerOwner: r.no_referrer_owner === 'legacy'
+          ? null : (r.no_referrer_owner || ''),
         subsidyFen: Number(r.subsidy_fen),
         loveSubsidyFen: lines.reduce(function (sum, line) {
           return sum + Number(line.loveDeductFen || 0);
@@ -2447,6 +2453,15 @@ async function ensureBuiltInPermissions() {
  */
 const COLUMN_MIGRATIONS = [
   {
+    table: 'settlement_snapshots',
+    columns: [
+      {
+        name: 'no_referrer_owner',
+        ddl: "ADD COLUMN `no_referrer_owner` VARCHAR(16) NOT NULL DEFAULT 'legacy'",
+      },
+    ],
+  },
+  {
     // 2026-11-12：资金对账告警只给超管看（target_role='SUPER_ADMIN'）。
     // 老库缺列时写回会静默丢字段，导致告警对所有运营可见。
     table: 'admin_messages',
@@ -2519,6 +2534,7 @@ const COLUMN_MIGRATIONS = [
       { name: 'paid_time', ddl: "ADD COLUMN `paid_time` VARCHAR(32) NOT NULL DEFAULT ''" },
       { name: 'state_history', ddl: 'ADD COLUMN `state_history` JSON NULL' },
       { name: 'freight_fen', ddl: 'ADD COLUMN `freight_fen` BIGINT NOT NULL DEFAULT 0' },
+      { name: 'charity_fee_fen', ddl: 'ADD COLUMN `charity_fee_fen` BIGINT NOT NULL DEFAULT 0' },
     ],
   },
   {
@@ -2810,8 +2826,49 @@ const COLUMN_TYPE_MIGRATIONS = [
     // order_deduct_refund 为 19 字符；旧 VARCHAR(16) 会令退款提交整单回滚。
     table: 'love_transactions',
     column: 'type',
+    dataType: 'varchar',
     minLength: 32,
     ddl: "MODIFY COLUMN `type` VARCHAR(32) NOT NULL DEFAULT ''",
+  },
+  {
+    table: 'love_accounts',
+    column: 'balance',
+    dataType: 'decimal',
+    precision: 18,
+    scale: 2,
+    ddl: 'MODIFY COLUMN `balance` DECIMAL(18,2) NOT NULL DEFAULT 0',
+  },
+  {
+    table: 'love_accounts',
+    column: 'total_in',
+    dataType: 'decimal',
+    precision: 18,
+    scale: 2,
+    ddl: 'MODIFY COLUMN `total_in` DECIMAL(18,2) NOT NULL DEFAULT 0',
+  },
+  {
+    table: 'love_accounts',
+    column: 'total_out',
+    dataType: 'decimal',
+    precision: 18,
+    scale: 2,
+    ddl: 'MODIFY COLUMN `total_out` DECIMAL(18,2) NOT NULL DEFAULT 0',
+  },
+  {
+    table: 'love_transactions',
+    column: 'amount',
+    dataType: 'decimal',
+    precision: 18,
+    scale: 2,
+    ddl: 'MODIFY COLUMN `amount` DECIMAL(18,2) NOT NULL DEFAULT 0',
+  },
+  {
+    table: 'love_transactions',
+    column: 'balance_after',
+    dataType: 'decimal',
+    precision: 18,
+    scale: 2,
+    ddl: 'MODIFY COLUMN `balance_after` DECIMAL(18,2) NOT NULL DEFAULT 0',
   },
 ];
 
@@ -2958,16 +3015,31 @@ async function ensureColumnTypes() {
     const target = COLUMN_TYPE_MIGRATIONS[i];
     try {
       const rows = await query(
-        'SELECT CHARACTER_MAXIMUM_LENGTH AS len FROM information_schema.`columns` ' +
+        'SELECT DATA_TYPE AS data_type, CHARACTER_MAXIMUM_LENGTH AS len, ' +
+        'NUMERIC_PRECISION AS num_precision, NUMERIC_SCALE AS num_scale ' +
+        'FROM information_schema.`columns` ' +
         'WHERE `table_schema` = ? AND `table_name` = ? AND `column_name` = ? LIMIT 1',
         [config.mysql.database, target.table, target.column]
       );
-      if (!rows.length || Number(rows[0].len || 0) >= target.minLength) continue;
+      if (!rows.length) continue;
+      const row = rows[0];
+      if (target.dataType === 'decimal') {
+        if (String(row.data_type || '').toLowerCase() === 'decimal' &&
+            Number(row.num_precision || 0) >= Number(target.precision || 0) &&
+            Number(row.num_scale || 0) >= Number(target.scale || 0)) {
+          continue;
+        }
+      } else if (Number(row.len || 0) >= target.minLength) {
+        continue;
+      }
       await query('ALTER TABLE `' + target.table + '` ' + target.ddl);
       console.log('[store:mysql] 结构迁移：' + target.table + '.' + target.column +
-        ' 扩展到 VARCHAR(' + target.minLength + ')');
+        ' 类型已更新');
     } catch (e) {
-      // 新库由 schema.sql 直接建对；旧库由上面的 MODIFY 自愈。
+      // 资金精度迁移失败不能静默继续：BIGINT 会把小数爱心值再次截断。
+      console.error('[store:mysql] 字段类型迁移失败：' +
+        target.table + '.' + target.column + '：' + e.message);
+      throw e;
     }
   }
 }

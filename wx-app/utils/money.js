@@ -48,9 +48,18 @@ function groupInt(n) {
   return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
+/** 爱心值保留最多两位小数，整数不显示小数尾巴。 */
+function groupLove(n) {
+  const rounded = Math.round((Number(n) || 0) * 100) / 100;
+  const [whole, decimal] = rounded.toFixed(2).split('.');
+  const body = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return decimal.replace(/0+$/, '') ? body + '.' + decimal.replace(/0+$/, '') : body;
+}
+
 module.exports = {
   fen2yuan,
   fen2wan,
   fen2compact,
   groupInt,
+  groupLove,
 };

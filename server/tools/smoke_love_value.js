@@ -184,9 +184,23 @@ function mkOrder(no, userId, receiveDaysAgo) {
 
     assert.strictEqual(loveValue.loveOfFen(1600, 10), 160, '¥16.00 × 10 = 160 爱心值');
     assert.strictEqual(loveValue.loveOfFen(2000, 20), 400, '¥20.00 × 20 = 400 爱心值');
+    assert.strictEqual(loveValue.loveOfFen(8, 10), 0.8, '¥0.08 × 10 = 0.8 爱心值，不得取整丢失');
+    assert.strictEqual(loveValue.loveOfFen(2, 10), 0.2, '¥0.02 × 10 = 0.2 爱心值，不得取整丢失');
     assert.strictEqual(loveValue.loveOfFen(0, 10), 0, '金额 0 不产生爱心值');
     assert.strictEqual(loveValue.loveOfFen(1600, 0), 0, '汇率为 0 不产生爱心值');
-    ok('换算：分 × 汇率 ÷ 100（¥16 × 10 = 160 爱心值）');
+    const dFraction = makeDb();
+    loveValue.credit(dFraction, {
+      userId: 16, type: loveValue.TX_TYPE.COMMISSION,
+      amount: 0.8, refNo: 'XZLV-FRACTION-SELF',
+    });
+    loveValue.credit(dFraction, {
+      userId: 17, type: loveValue.TX_TYPE.REFERRAL,
+      amount: 0.2, refNo: 'XZLV-FRACTION-UP',
+    });
+    assert.strictEqual(loveValue.summaryOf(dFraction, 16).balance, 0.8, '小额本人佣金应按 0.8 到账');
+    assert.strictEqual(loveValue.summaryOf(dFraction, 17).balance, 0.2, '小额推荐奖励应按 0.2 到账');
+    assert.strictEqual(loveValue.verify(dFraction).balanced, true, '小数爱心值账实必须平衡');
+    ok('换算：分 × 汇率 ÷ 100，保留两位小数（¥16→160；¥0.08→0.8；¥0.02→0.2）');
 
     console.log('② 佣金冻结期满计入');
     const d1 = makeDb();

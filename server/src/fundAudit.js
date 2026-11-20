@@ -541,7 +541,7 @@ function ledgerIssues(d, orderByNo, index) {
       if (!no) return;
       orderInCount[no] = (orderInCount[no] || 0) + 1;
     }
-    if (r.orderNo && ['order_in', 'refund_out', 'shop_settle', 'platform_fee', 'freight_settle'].indexOf(r.bizType) > -1 &&
+    if (r.orderNo && ['order_in', 'refund_out', 'shop_settle', 'platform_fee', 'charity_pool', 'freight_settle'].indexOf(r.bizType) > -1 &&
         !orderByNo[String(r.orderNo)]) {
       pushIssue(issues, 'ledger', 'ledger_orphan_order', SEVERITY.HIGH, r.orderNo,
         '台账分录 #' + r.id + '（' + r.bizType + '）找不到订单 ' + r.orderNo);

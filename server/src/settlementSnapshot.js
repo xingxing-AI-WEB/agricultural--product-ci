@@ -73,10 +73,12 @@ function ownershipMismatchOf(d, rec) {
  */
 function quote(d, input) {
   const items = input.items || [];
+  const current = settlementConfig.effective(d, {}).config;
   return {
     selfBuy: false,
     deductFen: 0,
     deductLines: items.map(function () { return 0; }),
+    noReferrerOwner: current.noReferrerOwner || '',
   };
 }
 
@@ -202,6 +204,7 @@ function record(d, order, plan) {
     platformFen: sumOf('platformFen'),
     promoterFen: sumOf('promoterFen'),
     poolFen: sumOf('poolFen'),
+    noReferrerOwner: p.noReferrerOwner || '',
     // 三科目取整尾差合计（负数表示从三方合计里减掉的尾差；正常已重分配后仍保留供对账）
     roundingFen: configured ? lines.reduce(function (s, l) { return s + Number(l.roundingFen || 0); }, 0) : 0,
     // 历史自购抵扣额：仅为旧快照兼容保留；新订单恒为 0
@@ -315,6 +318,7 @@ function recalc(d, rec) {
   rec.platformFen = sumOf('platformFen');
   rec.promoterFen = sumOf('promoterFen');
   rec.poolFen = sumOf('poolFen');
+  rec.noReferrerOwner = settlementConfig.effective(d, {}).config.noReferrerOwner || '';
   rec.roundingFen = lines.reduce(function (s, l) { return s + Number(l.roundingFen || 0); }, 0);
   rec.settleDays = settleDays;
   rec.loveRate = loveRate;
@@ -349,6 +353,9 @@ function viewOf(rec, d) {
     roundingFen: Number(rec.roundingFen || 0),
     supplierFen: rec.supplierFen, platformFen: rec.platformFen,
     promoterFen: rec.promoterFen, poolFen: rec.poolFen, subsidyFen: rec.subsidyFen,
+    noReferrerOwner: rec.noReferrerOwner === null || rec.noReferrerOwner === undefined
+      ? (d ? settlementConfig.effective(d, {}).config.noReferrerOwner || '' : '')
+      : rec.noReferrerOwner,
     loveSubsidyFen: rec.loveSubsidyFen || 0,
     selfBuy: !!rec.selfBuy,
     ownershipMismatch: d ? ownershipMismatchOf(d, rec) : false,

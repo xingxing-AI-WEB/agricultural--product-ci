@@ -2,7 +2,7 @@
 /**
  * O-08 爱心值台账（改动文档 3.7）：校验卡 + 账户 / 流水两 Tab。
  *
- * 单位铁律：balance / amount 是「爱心值个数（整数）」，不是「分」——
+ * 单位铁律：balance / amount 是「爱心值个数（最多两位小数）」，不是「分」——
  * 展示直接用数字，绝不能过 fen2yuan()（差 100 倍）。
  */
 import { computed, onMounted, reactive, ref } from 'vue'

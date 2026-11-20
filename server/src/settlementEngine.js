@@ -19,6 +19,7 @@ const config = require('./config');
 const util = require('./util');
 const rules = require('./rules');
 const settlementSnapshot = require('./settlementSnapshot');
+const settlementConfig = require('./settlementConfig');
 const distribute = require('./distribute');
 
 const BIZ = config.BIZ;
@@ -108,6 +109,50 @@ function receiversOf(snap) {
   return list;
 }
 
+/**
+ * 将三科目中未被任何有效推广员承接的佣金池，按成交快照的 noReferrerOwner
+ * 归到平台、供货方或公益池。归属为空时返回 unallocatedFen > 0，由 anomalyOf 挂起。
+ */
+function allocationOf(d, snap, order) {
+  const supplierFen = Number(snap.supplierFen || 0);
+  const platformFen = Number(snap.platformFen || 0);
+  const promoterFen = Number(snap.promoterFen || 0);
+  const split = distribute.splitOf(d, order || {}, snap);
+  const allocatedFen = Number(split.selfFen || 0) + Number(split.upFen || 0);
+  const unallocatedFen = Math.max(0, promoterFen - allocatedFen);
+  const snapshotOwner = snap.noReferrerOwner;
+  const owner = String(snapshotOwner === null || snapshotOwner === undefined
+    ? settlementConfig.effective(d, {}).config.noReferrerOwner || ''
+    : snapshotOwner);
+
+  let supplierCashFen = supplierFen;
+  let platformCashFen = platformFen;
+  let charityFen = 0;
+  let promoterLiabilityFen = Math.max(0, promoterFen - allocatedFen);
+  let promoterReportFen = promoterFen;
+  if (unallocatedFen > 0 && owner === 'supplier') {
+    supplierCashFen += unallocatedFen;
+    promoterLiabilityFen = 0;
+  } else if (unallocatedFen > 0 && owner === 'platform') {
+    platformCashFen += unallocatedFen;
+    promoterLiabilityFen = 0;
+  } else if (unallocatedFen > 0 && owner === 'charity') {
+    charityFen = unallocatedFen;
+    promoterLiabilityFen = 0;
+  }
+  if (unallocatedFen > 0 && owner) promoterReportFen = promoterLiabilityFen;
+  return {
+    owner: owner,
+    allocatedFen: allocatedFen,
+    unallocatedFen: unallocatedFen,
+    supplierCashFen: supplierCashFen,
+    platformCashFen: platformCashFen,
+    charityFen: charityFen,
+    promoterLiabilityFen: promoterLiabilityFen,
+    promoterReportFen: promoterReportFen,
+  };
+}
+
 /** 分账台账是否已写过该单该类型（幂等兜底） */
 function hasLedger(d, orderNo, bizType) {
   return ledgerOf(d).some(function (r) {
@@ -122,6 +167,10 @@ function hasLedger(d, orderNo, bizType) {
 function anomalyOf(d, snap, order) {
   if (settlementSnapshot.ownershipMismatchOf(d, snap)) {
     return '历史自购抵扣与商品归属不符，禁止自动分账，请人工核验';
+  }
+  const allocation = allocationOf(d, snap, order);
+  if (allocation.unallocatedFen > 0 && !allocation.owner) {
+    return '无有效推广员承接佣金池，且“无推荐人归属”未配置';
   }
   const sum = Number(snap.supplierFen || 0) + Number(snap.platformFen || 0) + Number(snap.promoterFen || 0);
   if (sum !== Number(snap.amountFen || 0)) {
@@ -157,6 +206,7 @@ function settle(d, snap, order, ts) {
   const supplierFen = Number(snap.supplierFen || 0);
   const platformFen = Number(snap.platformFen || 0);
   const promoterFen = Number(snap.promoterFen || 0);
+  const allocation = allocationOf(d, snap, order);
   const shop = shopOf(d, snap.shopId);
   const shopName = shop ? shop.name : '店铺' + snap.shopId;
   const payChannel = order.paymentMode === 'wechat'
@@ -179,17 +229,31 @@ function settle(d, snap, order, ts) {
   if (!hasLedger(d, snap.orderNo, 'shop_settle')) {
     appendLedger(d, {
       bizType: 'shop_settle', orderNo: snap.orderNo, shopId: snap.shopId,
-      direction: -1, amountFen: supplierFen,
-      remark: '结算供货方「' + shopName + '」供货方科目 ¥' + (supplierFen / 100).toFixed(2),
+      direction: -1, amountFen: allocation.supplierCashFen,
+      remark: '结算供货方「' + shopName + '」供货方科目 ¥' + (allocation.supplierCashFen / 100).toFixed(2),
       createTime: ts,
     });
   }
   if (!hasLedger(d, snap.orderNo, 'platform_fee')) {
     appendLedger(d, {
       bizType: 'platform_fee', orderNo: snap.orderNo, shopId: snap.shopId,
-      direction: -1, amountFen: platformFen,
-      remark: '平台技术服务费 ¥' + (platformFen / 100).toFixed(2) +
-        (promoterFen > 0 ? '（推广员科目 ¥' + (promoterFen / 100).toFixed(2) + ' 转爱心值，不参与现金分账）' : ''),
+      direction: -1, amountFen: allocation.platformCashFen,
+      remark: '平台技术服务费 ¥' + (allocation.platformCashFen / 100).toFixed(2) +
+        (allocation.unallocatedFen > 0 && allocation.owner === 'platform'
+          ? '（含无有效推广员佣金池 ¥' + (allocation.unallocatedFen / 100).toFixed(2) + '，归平台）'
+          : (allocation.promoterLiabilityFen > 0
+            ? '（推广员科目 ¥' + (allocation.promoterLiabilityFen / 100).toFixed(2) +
+              ' 转爱心值，不参与现金分账）'
+            : '')),
+      createTime: ts,
+    });
+  }
+  if (allocation.charityFen > 0 && !hasLedger(d, snap.orderNo, 'charity_pool')) {
+    appendLedger(d, {
+      bizType: 'charity_pool', orderNo: snap.orderNo, shopId: snap.shopId,
+      direction: -1, amountFen: allocation.charityFen,
+      remark: '无有效推广员，佣金池 ¥' +
+        (allocation.charityFen / 100).toFixed(2) + ' 归入公益池',
       createTime: ts,
     });
   }
@@ -208,11 +272,12 @@ function settle(d, snap, order, ts) {
       orderCount: 1,
       gmvFen: amountFen,
       freightFen: Number(snap.freightFen || 0),
-      platformFeeFen: platformFen,
-      distFeeFen: promoterFen,
+      platformFeeFen: allocation.platformCashFen,
+      distFeeFen: allocation.promoterReportFen,
+      charityFeeFen: allocation.charityFen,
       agentFeeFen: 0,
       deductDebtFen: 0,
-      actualFen: supplierFen + Number(snap.freightFen || 0),
+      actualFen: allocation.supplierCashFen + Number(snap.freightFen || 0),
       payChannel: payChannel,
       sourceType: 'income',
       reverseOf: '',
@@ -242,6 +307,9 @@ function settle(d, snap, order, ts) {
    */
   const farmerIncome = require('./farmerIncome');
   farmerIncome.ensureForOrder(d, order);
+  if (allocation.unallocatedFen > 0 && allocation.owner === 'supplier') {
+    farmerIncome.ensureNoReferrerPool(d, order, allocation.unallocatedFen);
+  }
   farmerIncome.markSettled(d, order.orderNo, String(ts).slice(0, 10));
 
   snap.status = STATUS.SETTLED;
@@ -277,6 +345,7 @@ function reverse(d, order) {
   const supplierFen = Number(snap.supplierFen || 0);
   const platformFen = Number(snap.platformFen || 0);
   const promoterFen = Number(snap.promoterFen || 0);
+  const allocation = allocationOf(d, snap, order);
   const shop = shopOf(d, snap.shopId);
   const shopName = shop ? shop.name : '店铺' + snap.shopId;
   const payment = (d.paymentTransactions || []).filter(function (p) {
@@ -286,11 +355,10 @@ function reverse(d, order) {
     ? (payment.providerMode === 'partner' ? 'wechat_partner' : 'wechat_direct')
     : 'mock';
 
-  const findId = function (bizType) {
-    const row = ledgerOf(d).filter(function (r) {
+  const findRow = function (bizType) {
+    return ledgerOf(d).filter(function (r) {
       return String(r.orderNo) === String(snap.orderNo) && r.bizType === bizType;
     })[0];
-    return row ? Number(row.id) : 0;
   };
 
   /*
@@ -300,8 +368,9 @@ function reverse(d, order) {
   const refundFen = Number(order && order.payAmount ? order.payAmount : amountFen);
 
   // 三行反向冲正：金额取反、方向取反、reverseOf 指原行
-  const inId = findId('order_in');
-  if (inId && !hasLedger(d, snap.orderNo, 'refund_out')) {
+  const inRow = findRow('order_in');
+  const inId = inRow ? Number(inRow.id) : 0;
+  if (inRow && !hasLedger(d, snap.orderNo, 'refund_out')) {
     appendLedger(d, {
       bizType: 'refund_out', orderNo: snap.orderNo, shopId: snap.shopId,
       direction: -1, amountFen: refundFen, reverseOf: inId,
@@ -309,29 +378,49 @@ function reverse(d, order) {
       createTime: ts,
     });
   }
-  const settleId = findId('shop_settle');
-  if (settleId) {
+  const settleRow = findRow('shop_settle');
+  const settledSupplierFen = settleRow
+    ? Number(settleRow.amountFen || allocation.supplierCashFen)
+    : allocation.supplierCashFen;
+  if (settleRow) {
     appendLedger(d, {
       bizType: 'shop_settle', orderNo: snap.orderNo, shopId: snap.shopId,
-      direction: 1, amountFen: supplierFen, reverseOf: settleId,
-      remark: '退款回冲：向「' + shopName + '」冲回供货方科目 ¥' + (supplierFen / 100).toFixed(2),
+      direction: 1, amountFen: settledSupplierFen, reverseOf: Number(settleRow.id),
+      remark: '退款回冲：向「' + shopName + '」冲回供货方科目 ¥' +
+        (settledSupplierFen / 100).toFixed(2),
       createTime: ts,
     });
   }
-  const feeId = findId('platform_fee');
-  if (feeId) {
+  const feeRow = findRow('platform_fee');
+  const settledPlatformFen = feeRow
+    ? Number(feeRow.amountFen || allocation.platformCashFen)
+    : allocation.platformCashFen;
+  if (feeRow) {
     appendLedger(d, {
       bizType: 'platform_fee', orderNo: snap.orderNo, shopId: snap.shopId,
-      direction: 1, amountFen: platformFen, reverseOf: feeId,
-      remark: '退款回冲：平台技术服务费冲正 ¥' + (platformFen / 100).toFixed(2),
+      direction: 1, amountFen: settledPlatformFen, reverseOf: Number(feeRow.id),
+      remark: '退款回冲：平台技术服务费冲正 ¥' +
+        (settledPlatformFen / 100).toFixed(2),
       createTime: ts,
     });
   }
-  const freightId = findId('freight_settle');
-  if (freightId) {
+  const charityRow = findRow('charity_pool');
+  const settledCharityFen = charityRow
+    ? Number(charityRow.amountFen || allocation.charityFen)
+    : allocation.charityFen;
+  if (charityRow) {
+    appendLedger(d, {
+      bizType: 'charity_pool', orderNo: snap.orderNo, shopId: snap.shopId,
+      direction: 1, amountFen: settledCharityFen, reverseOf: Number(charityRow.id),
+      remark: '退款回冲：公益池冲正 ¥' + (settledCharityFen / 100).toFixed(2),
+      createTime: ts,
+    });
+  }
+  const freightRow = findRow('freight_settle');
+  if (freightRow) {
     appendLedger(d, {
       bizType: 'freight_settle', orderNo: snap.orderNo, shopId: snap.shopId,
-      direction: 1, amountFen: Number(snap.freightFen || 0), reverseOf: freightId,
+      direction: 1, amountFen: Number(snap.freightFen || 0), reverseOf: Number(freightRow.id),
       remark: '退款回冲：运费结算冲正 ¥' + (Number(snap.freightFen || 0) / 100).toFixed(2),
       createTime: ts,
     });
@@ -339,6 +428,11 @@ function reverse(d, order) {
 
   // 商家结算台账冲正行（台账只增不删，用负数行表达回冲）
   const revNo = 'MSR' + snap.orderNo;
+  const originalMerchant = merchantsOf(d).filter(function (m) {
+    return m.settlementNo === 'MS' + snap.orderNo;
+  })[0];
+  const settledDistFeeFen = originalMerchant
+    ? Number(originalMerchant.distFeeFen || 0) : allocation.promoterReportFen;
   if (!merchantsOf(d).some(function (m) { return m.settlementNo === revNo; })) {
     merchantsOf(d).push({
       settlementNo: revNo,
@@ -350,11 +444,12 @@ function reverse(d, order) {
       orderCount: 0,
       gmvFen: -amountFen,
       freightFen: -Number(snap.freightFen || 0),
-      platformFeeFen: -platformFen,
-      distFeeFen: -promoterFen,
+      platformFeeFen: -settledPlatformFen,
+      distFeeFen: -settledDistFeeFen,
+      charityFeeFen: -settledCharityFen,
       agentFeeFen: 0,
       deductDebtFen: 0,
-      actualFen: -(supplierFen + Number(snap.freightFen || 0)),
+      actualFen: -(settledSupplierFen + Number(snap.freightFen || 0)),
       payChannel: payChannel,
       sourceType: 'refund_reverse',
       reverseOf: 'MS' + snap.orderNo,
@@ -507,6 +602,7 @@ function merchantView(m) {
     gmvFen: m.gmvFen,
     platformFeeFen: m.platformFeeFen,
     distFeeFen: m.distFeeFen,
+    charityFeeFen: Number(m.charityFeeFen || 0),
     agentFeeFen: m.agentFeeFen,
     actualFen: m.actualFen,
     actualText: (Number(m.actualFen || 0) / 100).toFixed(2),

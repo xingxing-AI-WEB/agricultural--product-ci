@@ -82,7 +82,7 @@ function quote(d, userId, items, useLoveDeduct, requestedLove) {
   }, 0);
   const availableFen = loveRate > 0 ? Math.floor(availableLove * 100 / loveRate) : 0;
   const maxFen = Math.max(0, Math.min(byCap, byPlatform, availableFen));
-  const maxLove = loveRate > 0 ? Math.floor(maxFen * loveRate / 100) : 0;
+  const maxLove = loveRate > 0 ? loveValue.roundLove(maxFen * loveRate / 100) : 0;
   const eligible = role.eligible && capBp > 0 && loveRate > 0 && maxLove > 0;
   let reason = '';
   if (!role.eligible) {
@@ -100,7 +100,7 @@ function quote(d, userId, items, useLoveDeduct, requestedLove) {
   let appliedLove = 0;
   if (eligible && (useLoveDeduct === true || Number(useLoveDeduct) === 1)) {
     const wanted = requestedLove === undefined || requestedLove === null || requestedLove === ''
-      ? maxLove : Math.max(0, Math.floor(Number(requestedLove) || 0));
+      ? maxLove : Math.max(0, loveValue.roundLove(requestedLove));
     appliedLove = Math.min(maxLove, wanted);
   }
   let remainingFen = loveRate > 0 ? Math.floor(appliedLove * 100 / loveRate) : 0;
@@ -132,7 +132,7 @@ function quote(d, userId, items, useLoveDeduct, requestedLove) {
 }
 
 function spend(d, userId, orderNo, deduction) {
-  const amount = Math.max(0, Math.floor(Number(deduction && deduction.appliedLove || 0)));
+  const amount = Math.max(0, loveValue.roundLove(deduction && deduction.appliedLove));
   if (!amount) return null;
   return loveValue.debit(d, {
     userId: userId,

@@ -209,7 +209,7 @@ Page({
           return Object.assign({}, g, {
             loveLabel: g.love === null || g.love === undefined
               ? '配置后可见'
-              : '预计可得 ' + money.groupInt(g.love) + ' 爱心值',
+              : '预计可得 ' + money.groupLove(g.love) + ' 爱心值',
           });
         });
         const updates = {
@@ -217,30 +217,30 @@ Page({
           loading: false,
           failed: false,
 
-          monthInText: money.groupInt(love.monthIn),
-          balanceText: money.groupInt(love.balance),
-          exchangeableText: money.groupInt(
+          monthInText: money.groupLove(love.monthIn),
+          balanceText: money.groupLove(love.balance),
+          exchangeableText: money.groupLove(
             love.exchangeableBalance === undefined ? love.balance : love.exchangeableBalance
           ),
           yuanText: love.yuanText || '0.00',
           loveRate: love.loveRate || rules.loveRate || 10,
 
           monthOrderCount: stall.monthOrderCount || 0,
-          pendingLoveText: money.groupInt(stall.pendingLove),
+          pendingLoveText: money.groupLove(stall.pendingLove),
           pendingCount: stall.pendingCount || 0,
           nextFreezeText: stall.nextFreezeText || '',
           inviteeCount: stall.inviteeCount || 0,
           invitees: (inv.list || []).map(function (it) {
             return Object.assign({}, it, {
               initial: String(it.nickname || '爱').slice(-1),
-              loveText: money.groupInt(it.amountLove),
+              loveText: money.groupLove(it.amountLove),
             });
           }),
 
-          earnTotalText: money.groupInt(earn.total),
-          earnSelfText: money.groupInt(earn.selfLove),
+          earnTotalText: money.groupLove(earn.total),
+          earnSelfText: money.groupLove(earn.selfLove),
           earnSelfCount: earn.selfCount || 0,
-          earnReferralText: money.groupInt(earn.referralLove),
+          earnReferralText: money.groupLove(earn.referralLove),
           earnReferralCount: earn.referralCount || 0,
 
           // 精选位已被选品货架接管；shareGoods 仍在响应里但不再上屏
@@ -253,7 +253,7 @@ Page({
 
           recent: (rec.list || []).map(function (t) {
             return Object.assign({}, t, {
-              amountText: money.groupInt(t.amount),
+              amountText: money.groupLove(t.amount),
               out: t.direction === -1,
             });
           }),
@@ -393,7 +393,7 @@ Page({
           return Object.assign({}, g, {
             loveLabel: g.love === null || g.love === undefined
               ? '配置后可见'
-              : '预计可得 ' + money.groupInt(g.love) + ' 爱心值',
+              : '预计可得 ' + money.groupLove(g.love) + ' 爱心值',
           });
         });
         const total = Number(r.total || 0);
@@ -431,7 +431,7 @@ Page({
             return Object.assign({}, g, {
               loveLabel: g.love === null || g.love === undefined
                 ? '配置后可见'
-                : '预计可得 ' + money.groupInt(g.love) + ' 爱心值',
+                : '预计可得 ' + money.groupLove(g.love) + ' 爱心值',
             });
           });
           self.setData({

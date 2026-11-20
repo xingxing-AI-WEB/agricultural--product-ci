@@ -656,7 +656,7 @@ const VALID = {
   // 4.12 我的小摊：爱心值口径 + 三个数 + 收益构成 + 去分享
   //      d.user 此刻是 A（4.9 切的），A 有 1 笔冻结中的回馈
   const stall = await call('GET', '/api/mp/distribute/me');
-  const expectLove = Math.round(cm.amountFen * 10 / 100);
+  const expectLove = Math.round(cm.amountFen * 10) / 100;
   assert.strictEqual(stall.data.stall.pendingLove, expectLove, '待入账爱心值 = 冻结份额 × 汇率');
   assert.strictEqual(stall.data.stall.pendingCount, 1, '待入账应为 1 笔');
   assert.ok(stall.data.stall.monthOrderCount >= 1, '本月成交应含 B 这一单');
@@ -711,7 +711,8 @@ const VALID = {
   const txs = loveOfOrder();
   assert.strictEqual(txs.length, 1, '解冻后应产生 1 条爱心值流水');
   assert.strictEqual(txs[0].type, 'commission', '来源类型应为卖货佣金');
-  assert.strictEqual(txs[0].amount, Math.round(cm.amountFen * 10 / 100), '爱心值 = 佣金 × 汇率 ÷ 100');
+  assert.strictEqual(txs[0].amount, Math.round(cm.amountFen * 10) / 100,
+    '爱心值 = 佣金 × 汇率 ÷ 100，保留两位小数');
   assert.strictEqual(txs[0].direction, 1, '方向为收入');
   ok('佣金解冻 → 爱心值入账 ¥' + (cm.amountFen / 100).toFixed(2) + ' × 10 = ' +
     txs[0].amount + ' 爱心值（幂等键 ' + txs[0].refNo + '）');
@@ -735,7 +736,7 @@ const VALID = {
   const revokeTx = txsAfterRefund.filter(function (t) { return t.type === 'refund_reverse'; })[0];
   assert.ok(revokeTx, '应生成 refund_reverse 流水');
   assert.strictEqual(revokeTx.direction, -1, '回收是支出方向');
-  assert.strictEqual(revokeTx.amount, Math.round(cm.amountFen * 10 / 100), '回收金额等于原入账额');
+  assert.strictEqual(revokeTx.amount, txs[0].amount, '回收金额等于原入账额');
   assert.strictEqual(revokeTx.balanceAfter, 0, '回收后余额应归 0');
   assert.ok(String(revokeTx.remark).indexOf('收回') > -1, '备注应写明收回');
   const revokeMsg = (mock._db().messages || []).filter(function (m) { return /退款回收/.test(m.title); })[0];
@@ -758,7 +759,8 @@ const VALID = {
   assert.strictEqual(loveSum.data.withdrawEnabled, false, '爱心值不可提现');
   // 兑换接口批次 3 已落地：开关语义是「这个能力真的可用」，默认就必须是开
   assert.strictEqual(loveSum.data.exchangeEnabled, true, '兑换接口已上线，开关默认开');
-  assert.strictEqual(loveSum.data.balance, loveSum.data.totalIn - loveSum.data.totalOut,
+  assert.strictEqual(loveSum.data.balance,
+    Math.round((loveSum.data.totalIn - loveSum.data.totalOut) * 100) / 100,
     '余额必须等于累计收入 − 累计消耗');
   ok('爱心值汇总：余额 ' + loveSum.data.balance + ' / 累计获得 ' + loveSum.data.totalIn +
     ' / 累计消耗 ' + loveSum.data.totalOut + ' / 汇率 10');
@@ -845,7 +847,8 @@ const VALID = {
   const sumAfterEx = await call('GET', '/api/mp/love/summary');
   assert.strictEqual(sumAfterEx.data.balance, balBefore - 100, '再次查询余额应与结果一致');
   assert.strictEqual(sumAfterEx.data.balance,
-    sumAfterEx.data.totalIn - sumAfterEx.data.totalOut, '兑换后账户恒等式仍成立');
+    Math.round((sumAfterEx.data.totalIn - sumAfterEx.data.totalOut) * 100) / 100,
+    '兑换后账户恒等式仍成立');
   ok('兑换后对账：余额 ' + sumAfterEx.data.balance + ' = 累计获得 − 累计消耗');
 
   const myEx = await call('GET', '/api/mp/love/exchanges', { pageNum: 1, pageSize: 10 });
@@ -898,7 +901,9 @@ const VALID = {
   ok('捐赠提交：100 爱心值 → 约 ¥10，编号 ' + dnOk.data.donationNo + '，余额 ' + dnOk.data.summary.balance + '（拆分只落台账）');
 
   const sumAfterDn = await call('GET', '/api/mp/love/summary');
-  assert.strictEqual(sumAfterDn.data.balance, sumAfterDn.data.totalIn - sumAfterDn.data.totalOut, '捐赠后账户恒等式仍成立');
+  assert.strictEqual(sumAfterDn.data.balance,
+    Math.round((sumAfterDn.data.totalIn - sumAfterDn.data.totalOut) * 100) / 100,
+    '捐赠后账户恒等式仍成立');
 
   const myDn = await call('GET', '/api/mp/love/donations', { pageNum: 1, pageSize: 10 });
   assert.strictEqual(myDn.code, 0, '捐赠记录应可查');

@@ -197,7 +197,7 @@ Page({
           loading: false,
           failed: false,
           balance: balance,
-          balanceText: money.groupInt(balance),
+          balanceText: money.groupLove(balance),
           loveRate: loveRate,
           rateText: '1 元 = ' + loveRate + ' 爱心值',
           donateEnabled: donateEnabled,
@@ -231,7 +231,7 @@ Page({
       .then(function (res) {
         const rows = ((res && res.list) || []).map(function (x) {
           return Object.assign({}, x, {
-            loveAmountText: money.groupInt(x.loveAmount),
+            loveAmountText: money.groupLove(x.loveAmount),
           });
         });
         self.setData({
@@ -352,7 +352,7 @@ Page({
           fenText: '0.00',
           inputTip: '',
           result: Object.assign({}, res, {
-            loveAmountText: money.groupInt(res.loveAmount),
+            loveAmountText: money.groupLove(res.loveAmount),
           }),
           // 证书发放动效代替「捐赠成功」toast：展开的证书本身就是成功反馈，
           // 两个一起弹会互相打断；没配到证书（老数据）时才退回 toast
@@ -366,7 +366,7 @@ Page({
           const balance = Number(sum.balance) || 0;
           self.setData({
             balance: balance,
-            balanceText: money.groupInt(balance),
+            balanceText: money.groupLove(balance),
             canDonate: !!sum.donateEnabled && balance >= self.data.minLove,
             shortTip: balance < self.data.minLove
               ? '当前爱心值不足 ' + self.data.minLove + ' 个，攒够就能捐啦'

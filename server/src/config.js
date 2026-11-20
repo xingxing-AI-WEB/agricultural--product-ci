@@ -210,6 +210,7 @@ const BIZ = {
       PLATFORM_FEE: 'platform_fee',   // 平台技术服务费
       DIST_COMMISSION: 'dist_commission', // 分销佣金
       SHOP_SETTLE: 'shop_settle',     // 商家结算
+      CHARITY_POOL: 'charity_pool',   // 无有效推广员时佣金池归公益池
       FREIGHT_SETTLE: 'freight_settle', // 运费结算给商家（商家打款时出账）
       LOVE_EXCHANGE_OUT: 'love_exchange_out', // 爱心值换零钱打款（真实现金出账）
       WITHDRAW: 'withdraw',           // 出款（历史枚举位，单轨下不再产生新记录）

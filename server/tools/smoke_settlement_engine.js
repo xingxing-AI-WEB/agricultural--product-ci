@@ -45,6 +45,7 @@ process.env.XZ_TEST_BYPASS_OWN_SHOP_GUARD = 'true';
 const engine = require(path.join(__dirname, '..', 'src', 'settlementEngine.js'));
 const snapshot = require(path.join(__dirname, '..', 'src', 'settlementSnapshot.js'));
 const merchantSettlement = require(path.join(__dirname, '..', 'src', 'merchantSettlement.js'));
+const farmerIncome = require(path.join(__dirname, '..', 'src', 'farmerIncome.js'));
 const E = require(path.join(__dirname, '..', 'src', 'config.js')).BIZ.enums;
 
 // 读库内快照：MySQL 模式下没有 db.json，统一走 store.readScope()
@@ -139,7 +140,10 @@ function mkOrder(no, opts) {
     receiveTime: received,
     finishTime: received,
     inviterUserId: Number(o.inviterUserId || 0),
-    items: [{ goodsId: 1, skuId: 101, goodsName: '测试商品', price: 10000, qty: 1, farmerId: 1 }],
+    items: [{
+      goodsId: 1, skuId: 101, goodsName: '测试商品',
+      price: 10000, qty: 1, farmerId: 1, farmerIncome: 7000,
+    }],
   };
 }
 
@@ -157,6 +161,7 @@ function mkSnap(no, opts) {
     platformFen: configured ? (o.platform === undefined ? 1000 : o.platform) : null,
     promoterFen: configured ? (o.promoter === undefined ? 2000 : o.promoter) : null,
     poolFen: configured ? 2000 : null,
+    noReferrerOwner: o.noReferrerOwner === undefined ? 'platform' : o.noReferrerOwner,
     subsidyFen: 0,
     selfBuy: false,
     settleDays: configured ? 7 : null,
@@ -183,7 +188,8 @@ function ledgerBalanced(d) {
     console.log('① 到期自动分账');
 
     const d1 = makeDb();
-    d1.orders.push(mkOrder('XZEN01'));
+    d1.distributors = [{ userId: 22, status: 1, isLocked: true }];
+    d1.orders.push(mkOrder('XZEN01', { inviterUserId: 22 }));
     d1.settlementSnapshots.push(mkSnap('XZEN01'));
     const r1 = engine.runDue(d1, Date.now());
     assert.strictEqual(r1.settled, 1, '应分账 1 单');
@@ -232,6 +238,16 @@ function ledgerBalanced(d) {
     assert.strictEqual(d1.merchantSettlements.length, 1);
     ok('重复扫描幂等：不重复写台账');
 
+    d1.distributors[0].status = 0;
+    engine.reverse(d1, d1.orders[0]);
+    const reversedFee = d1.platformLedger.filter(function (x) {
+      return x.bizType === 'platform_fee' && x.direction === 1;
+    })[0];
+    assert.strictEqual(reversedFee.amountFen, 1000,
+      '推广员结算后停用，退款仍按原平台费冲正，不得重新按无推荐人归属拆账');
+    assert.strictEqual(ledgerBalanced(d1), true);
+    ok('退款按原台账金额冲正：成交后推广员状态变化不影响历史科目');
+
     const d2 = makeDb();
     d2.orders.push(mkOrder('XZEN02', { daysAgo: 2 }));
     d2.settlementSnapshots.push(mkSnap('XZEN02'));
@@ -272,7 +288,7 @@ function ledgerBalanced(d) {
       config: {
         supplierRateBp: 7000, platformRateBp: 1000, promoterRateBp: 2000,
         commissionPoolRateBp: 2000, techFeeMode: 'separate', settleDays: 7, loveRate: 10,
-        selfShareRateBp: 8000, referrerRateBp: 2000,
+        selfShareRateBp: 8000, referrerRateBp: 2000, noReferrerOwner: 'platform',
       },
       operatorId: 0, operatorName: '', createTime: '',
     });
@@ -283,6 +299,7 @@ function ledgerBalanced(d) {
     assert.strictEqual(snap4.status, snapshot.STATUS.SETTLED);
     assert.strictEqual(snap4.supplierFen, 7000, '补算应按当前配置填三科目');
     assert.strictEqual(snap4.subsidyFen, 0, '补算不追溯自购优惠（钱已按原价收）');
+    assert.strictEqual(snap4.noReferrerOwner, 'platform', '补算应回填无推荐人归属快照');
     assert.ok(snap4.recalcAt, '应记录补算时间');
     ok('挂起快照补算后当趟分账（按当前配置，不追溯优惠）');
 
@@ -300,6 +317,62 @@ function ledgerBalanced(d) {
     assert.strictEqual(d5.commissionRecords.length, 0, '挂起不得先计提佣金');
     ok('异常订单挂起：科目合计≠实付 → 不落账，原因「' +
       snapshot.viewOf(d5.settlementSnapshots[0]).holdReason + '」，且不计佣');
+
+    console.log('④b 无有效推广员时的佣金归属');
+    function noReferrerDb(owner) {
+      const db = makeDb();
+      db.orders.push(mkOrder('XZNR-' + (owner || 'blank')));
+      const snap = mkSnap('XZNR-' + (owner || 'blank'));
+      snap.noReferrerOwner = owner;
+      db.settlementSnapshots.push(snap);
+      return db;
+    }
+
+    const dPlatform = noReferrerDb('platform');
+    const rPlatform = engine.runDue(dPlatform, Date.now());
+    assert.strictEqual(rPlatform.settled, 1);
+    assert.strictEqual(dPlatform.platformLedger.filter(function (r) {
+      return r.bizType === 'platform_fee';
+    })[0].amountFen, 3000, '归平台时平台侧应拿平台费 + 无主佣金池');
+    assert.strictEqual(dPlatform.merchantSettlements[0].actualFen, 7000);
+    assert.strictEqual(dPlatform.commissionRecords.length, 0);
+    engine.reverse(dPlatform, dPlatform.orders[0]);
+    assert.strictEqual(ledgerBalanced(dPlatform), true, '归平台订单退款后台账仍闭合');
+    ok('无推荐人归平台：供货方 7000 / 平台 3000，台账闭合');
+
+    const dSupplier = noReferrerDb('supplier');
+    engine.runDue(dSupplier, Date.now());
+    assert.strictEqual(dSupplier.platformLedger.filter(function (r) {
+      return r.bizType === 'shop_settle';
+    })[0].amountFen, 9000, '归供货方时应增加供货方现金科目');
+    assert.strictEqual(dSupplier.merchantSettlements[0].actualFen, 9000);
+    assert.strictEqual(farmerIncome.totalOf(dSupplier, 1), 9000,
+      '归供货方时农户收益账单必须与商家结算应收一致');
+    assert.strictEqual(farmerIncome.settledAmountForOrder(dSupplier, dSupplier.orders[0].orderNo), 9000,
+      '退款欠款应包含商品收益与无推荐人佣金池，不能只算普通商品行');
+    assert.strictEqual(farmerIncome.settledRowsForOrder(dSupplier, dSupplier.orders[0].orderNo).length, 2,
+      '无推荐人归供货方时应有商品收益与佣金池两条已结算原始行');
+    engine.reverse(dSupplier, dSupplier.orders[0]);
+    farmerIncome.reverseForOrder(dSupplier, dSupplier.orders[0].orderNo, 'TEST-NO-REF');
+    assert.strictEqual(farmerIncome.totalOf(dSupplier, 1), 0,
+      '归供货方的退款应同时冲回商品收益与无推荐人佣金池');
+    assert.strictEqual(ledgerBalanced(dSupplier), true);
+    ok('无推荐人归供货方：供货方 9000 / 台账闭合');
+
+    const dCharity = noReferrerDb('charity');
+    engine.runDue(dCharity, Date.now());
+    assert.strictEqual(dCharity.platformLedger.filter(function (r) {
+      return r.bizType === 'charity_pool';
+    })[0].amountFen, 2000, '归公益池时应单独落公益池分录');
+    assert.strictEqual(ledgerBalanced(dCharity), true);
+    ok('无推荐人归公益池：佣金池 2000 单独入公益池分录');
+
+    const dBlank = noReferrerDb('');
+    const rBlank = engine.runDue(dBlank, Date.now());
+    assert.strictEqual(rBlank.held, 1);
+    assert.ok(dBlank.settlementSnapshots[0].holdReason.indexOf('未配置') > -1);
+    assert.strictEqual(dBlank.platformLedger.length, 0);
+    ok('无推荐人归属留空：挂起，不静默留在平台');
 
     console.log('⑤ 退款回冲');
     const d6 = makeDb();
@@ -396,6 +469,7 @@ function ledgerBalanced(d) {
       s.platformFen = Math.round(goodsFen * 0.1);
       s.promoterFen = Math.round(goodsFen * 0.2);
       s.poolFen = Math.round(goodsFen * 0.2);
+      s.noReferrerOwner = 'platform';
       s.settleDays = 7;
       s.loveRate = 10;
       ran = engine.runDue(d, Date.now());

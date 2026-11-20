@@ -84,6 +84,39 @@ function ensureForOrder(d, order) {
 }
 
 /**
+ * 无有效推广员且佣金池归供货方时，追加一条已结算收益行。
+ * 主商品收益仍按行供应商科目记账；这里只记录额外受让的佣金池，
+ * 避免“商家结算单 80 元、农户收益账单仍是 70 元”。
+ */
+function ensureNoReferrerPool(d, order, amountFen) {
+  const amount = Number(amountFen || 0);
+  if (!order || Number(order.status) !== 3 || !(amount > 0)) return 0;
+  const item = (order.items || [])[0] || {};
+  const farmerId = Number(item.farmerId || 0);
+  if (!farmerId) return 0;
+  const exists = rowsOf(d).some(function (row) {
+    return String(row.orderNo) === String(order.orderNo) &&
+      String(row.entryType || 'income') === 'no_referrer_pool';
+  });
+  if (exists) return 0;
+  rowsOf(d).push({
+    incomeId: nextIncomeId(d),
+    farmerId: farmerId,
+    orderNo: order.orderNo,
+    date: dateOf(order.receiveTime || order.finishTime || Date.now()),
+    goodsName: '无推荐人佣金池',
+    spec: '',
+    qty: 0,
+    amountFen: 0,
+    incomeFen: amount,
+    entryType: 'no_referrer_pool',
+    settleStatus: 1,
+    settleDate: dateOf(Date.now()),
+  });
+  return 1;
+}
+
+/**
  * 分账完成 → 把该单的待结算行置为已结算。
  * 只动 settleStatus=0 的行；重复调用幂等。
  * @returns {number} 本次更新行数
@@ -118,23 +151,24 @@ function removeUnsettled(d, orderNo) {
   return before - d.farmerIncome.length;
 }
 
-/** 本单已结算收益合计（退款前调用，用于欠款/回冲金额）。 */
-function settledAmountForOrder(d, orderNo) {
-  return rowsOf(d)
-    .filter(function (r) {
-      return String(r.orderNo) === String(orderNo) &&
-        Number(r.settleStatus) === 1 &&
-        String(r.entryType || 'income') === 'income';
-    })
-    .reduce(function (sum, r) { return sum + Number(r.incomeFen || 0); }, 0);
-}
-
+/**
+ * 本单已结算的原始收益行。
+ * 无推荐人佣金池归供货方时会额外生成 no_referrer_pool，它同样是应回冲的农户收益，
+ * 退款欠款不能只统计普通商品行，否则会少记一批已打给供货方的钱。
+ */
 function settledRowsForOrder(d, orderNo) {
   return rowsOf(d).filter(function (r) {
+    const type = String(r.entryType || 'income');
     return String(r.orderNo) === String(orderNo) &&
       Number(r.settleStatus) === 1 &&
-      String(r.entryType || 'income') === 'income';
+      (type === 'income' || type === 'no_referrer_pool');
   });
+}
+
+/** 本单已结算收益合计（退款前调用，用于欠款/回冲金额）。 */
+function settledAmountForOrder(d, orderNo) {
+  return settledRowsForOrder(d, orderNo)
+    .reduce(function (sum, r) { return sum + Number(r.incomeFen || 0); }, 0);
 }
 
 /**
@@ -222,6 +256,7 @@ function settledOf(d, farmerId) {
 module.exports = {
   rowsOf,
   ensureForOrder,
+  ensureNoReferrerPool,
   markSettled,
   removeUnsettled,
   settledAmountForOrder,

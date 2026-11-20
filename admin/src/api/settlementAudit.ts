@@ -45,6 +45,7 @@ export interface SnapshotItem {
   platformFen: number | null
   promoterFen: number | null
   poolFen: number | null
+  noReferrerOwner: '' | 'platform' | 'supplier' | 'charity' | null
   /** 历史自购抵扣合计（新订单恒为 0） */
   subsidyFen: number
   /** 爱心值抵扣货款，由平台科目承担 */
@@ -73,6 +74,7 @@ export interface MerchantSettlementItem {
   gmvFen: number
   platformFeeFen: number
   distFeeFen: number
+  charityFeeFen: number
   actualFen: number
   actualText: string
   payChannel: string

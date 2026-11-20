@@ -105,7 +105,7 @@ const CONFIG_A = {
   commissionPoolRateBp: 2000, selfShareRateBp: 8000, referrerRateBp: 2000,
   techFeeMode: 'separate', taxRateBp: 0,
   settleDays: 0, afterSaleDays: 0,
-  loveRate: 10, exchangeEnabled: 0,
+  loveRate: 10, exchangeEnabled: 0, noReferrerOwner: 'platform',
 };
 
 const CONFIG_B = {
@@ -114,7 +114,7 @@ const CONFIG_B = {
   commissionPoolRateBp: 2500, selfShareRateBp: 7500, referrerRateBp: 2500,
   techFeeMode: 'separate', taxRateBp: 0,
   settleDays: 0, afterSaleDays: 0,
-  loveRate: 5, exchangeEnabled: 1,
+  loveRate: 5, exchangeEnabled: 1, noReferrerOwner: 'platform',
 };
 
 const CONFIG_C = Object.assign({}, CONFIG_B, { settleDays: 3, loveRate: 8 });
@@ -200,6 +200,7 @@ async function snapshotOf(orderNo) {
     assert.strictEqual(line1.supplierFen, expectA.supplierFen, '供货方科目应按 68%');
     assert.strictEqual(line1.platformFen, expectA.platformFen, '平台科目应按 6%');
     assert.strictEqual(line1.promoterFen, expectA.promoterFen, '推广员科目应按 26%');
+    assert.strictEqual(s1.snap.noReferrerOwner, 'platform', '快照应固化无推荐人佣金归属');
     assert.strictEqual(s1.snap.loveRate, 10, '爱心值汇率按 A 定格');
     assert.strictEqual(s1.snap.settleDays, 0, 'T+N 按 A 定格');
     ok('订单 1 快照：68/6/26、汇率 10、T+0（' + line1.listFen + ' 分 → ' +
@@ -256,9 +257,10 @@ async function snapshotOf(orderNo) {
     const l2Fee = f2.ledger.filter(function (l) { return l.bizType === 'platform_fee'; })[0];
     assert.ok(l1Shop && l2Shop, '两单都应有 shop_settle 台账');
     assert.strictEqual(l1Shop.amountFen, f1.snap.supplierFen, '台账供货方出账应等于快照供货方');
-    assert.strictEqual(l1Fee.amountFen, f1.snap.platformFen, '台账平台费应等于快照平台费');
+    assert.strictEqual(l1Fee.amountFen, f1.snap.platformFen + f1.snap.promoterFen,
+      '无推荐人归平台：台账平台侧应含平台科目 + 佣金池');
     assert.strictEqual(l2Shop.amountFen, f2.snap.supplierFen);
-    assert.strictEqual(l2Fee.amountFen, f2.snap.platformFen);
+    assert.strictEqual(l2Fee.amountFen, f2.snap.platformFen + f2.snap.promoterFen);
     // 同一商品同价，两种配置下金额必须不同：证明资金数据真的跟着配置走
     assert.notStrictEqual(l1Shop.amountFen, l2Shop.amountFen, '不同配置下供货方金额应不同');
     assert.notStrictEqual(l1Fee.amountFen, l2Fee.amountFen, '不同配置下平台费应不同');

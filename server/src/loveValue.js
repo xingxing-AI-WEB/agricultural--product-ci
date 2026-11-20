@@ -2,7 +2,8 @@
  * 爱心值账户与流水（T5）
  *
  * 单轨口径下的唯一可变现资产（2026-10-26 拍板、2026-10-27 二次确认）：
- * 推广员拿到的**只有爱心值**，佣金池份额不发现金，解冻时按金额 × 汇率（默认 10：1）计入；
+ * 推广员拿到的**只有爱心值**，佣金池份额不发现金，解冻时按金额 × 汇率（默认 10：1）计入，
+ * 爱心值保留两位小数；
  * 想用钱走「换零钱」这一个出口，**不是零钱 + 爱心值同时发**。
  *
  * 计入时机（与佣金同步解冻，避免回冲）：
@@ -155,6 +156,16 @@ const GIFT_FIRST_SPEND_TYPES = [TX_TYPE.DONATE];
 /** 新口径生效时间：此前的时长兑换流水按旧规（gift-first）重放，保证老账户重放可平 */
 const DURATION_CASH_ONLY_SINCE = '2026-11-05';
 
+/** 爱心值保留两位小数，避免佣金拆分后不足 1 个的部分被整数取整吞掉。 */
+function roundLove(value) {
+  const n = Number(value || 0);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
+}
+
+function loveEquals(a, b) {
+  return Math.abs(roundLove(a) - roundLove(b)) < 0.005;
+}
+
 function txTimeKey(t) {
   return String((t && t.createTime) || '');
 }
@@ -182,7 +193,7 @@ function bucketsFrom(list) {
   let gift = 0;
   let welfare = 0;
   sorted.forEach(function (t) {
-    const amount = Number(t.amount || 0);
+    const amount = roundLove(t.amount);
     if (!(amount > 0)) return;
     if (t.direction === DIRECTION.IN) {
       if (t.bucket === 'gift') gift += amount;
@@ -221,7 +232,11 @@ function bucketsFrom(list) {
       cash -= amount;
     }
   });
-  return { cash: cash, gift: gift, welfare: welfare };
+  return {
+    cash: roundLove(cash),
+    gift: roundLove(gift),
+    welfare: roundLove(welfare),
+  };
 }
 
 /**
@@ -340,7 +355,7 @@ function loveOfFen(baseFen, loveRate) {
   const fen = Number(baseFen || 0);
   const rate = Number(loveRate || 0);
   if (!(fen > 0) || !(rate > 0)) return 0;
-  return Math.round(fen * rate / 100);
+  return roundLove(fen * rate / 100);
 }
 
 /**
@@ -356,14 +371,15 @@ function credit(d, input) {
   if (!TX_TYPE_TEXT[type]) return null;
   const loveRate = Number(input.loveRate || 0);
   const baseFen = Math.max(0, Number(input.baseFen || 0));
-  const amount = Number(input.amount) > 0 ? Math.round(Number(input.amount)) : loveOfFen(baseFen, loveRate);
+  const amount = Number(input.amount) > 0
+    ? roundLove(input.amount) : loveOfFen(baseFen, loveRate);
   if (amount <= 0) return null;
   if (input.refNo && hasTx(d, userId, type, input.refNo)) return null;
 
   const acc = accountOf(d, userId);
   const ts = nowText(Date.now());
-  acc.balance += amount;
-  acc.totalIn += amount;
+  acc.balance = roundLove(Number(acc.balance || 0) + amount);
+  acc.totalIn = roundLove(Number(acc.totalIn || 0) + amount);
   acc.version = Number(acc.version || 0) + 1;
   acc.updateTime = ts;
   /*
@@ -463,7 +479,7 @@ function grant(d, input) {
  */
 function debit(d, input) {
   const userId = Number(input.userId || 0);
-  const amount = Math.round(Number(input.amount || 0));
+  const amount = roundLove(input.amount);
   if (!userId || !(amount > 0)) return null;
   const type = TX_TYPE_TEXT[input.type] ? input.type : TX_TYPE.EXCHANGE;
   const acc = accountOf(d, userId);
@@ -481,7 +497,7 @@ function debit(d, input) {
   if (input.bucket === 'cash') {
     const gift = giftBalanceOf(d, userId);
     const welfare = welfareBalanceOf(d, userId);
-    if (Math.max(0, acc.balance - gift - welfare) < amount) {
+    if (roundLove(Math.max(0, Number(acc.balance || 0) - gift - welfare)) < amount) {
       throw bizError(40090, '可兑爱心值不足，签到/公益积分不可用于该操作');
     }
   } else if (input.bucket === 'welfare') {
@@ -490,8 +506,8 @@ function debit(d, input) {
     if (giftBalanceOf(d, userId) < amount) throw bizError(40090, '签到积分不足');
   }
   const ts = nowText(Date.now());
-  acc.balance -= amount;
-  acc.totalOut += amount;
+  acc.balance = roundLove(Number(acc.balance || 0) - amount);
+  acc.totalOut = roundLove(Number(acc.totalOut || 0) + amount);
   acc.version = Number(acc.version || 0) + 1;
   acc.updateTime = ts;
 
@@ -2024,14 +2040,14 @@ function revokeByOrder(d, orderNo) {
     const refNo = no + ':' + origin.type;
     if (hasTx(d, userId, TX_TYPE.REFUND_REVERSE, refNo)) return;
 
-    const amount = Math.round(Number(origin.amount || 0));
+    const amount = roundLove(origin.amount);
     if (!(amount > 0)) return;
 
     const acc = accountOf(d, userId);
     // 全额扣回，不截断：账要真。本期爱心值没有消耗出口（兑换属批次 3），
     // 余额被扣成负数只可能是数据异常，verify() 会把负余额当异常报出来。
-    acc.balance -= amount;
-    acc.totalOut += amount;
+    acc.balance = roundLove(Number(acc.balance || 0) - amount);
+    acc.totalOut = roundLove(Number(acc.totalOut || 0) + amount);
     acc.version = Number(acc.version || 0) + 1;
     acc.updateTime = ts;
     if (acc.balance < 0) {
@@ -2078,18 +2094,18 @@ function summaryOf(d, userId) {
   const acc = findAccount(d, userId);
   const monthKey = util.formatTime(Date.now(), 'YYYY-MM');
   const mine = txsOf(d).filter(function (t) { return Number(t.userId) === Number(userId); });
-  const monthIn = mine.filter(function (t) {
+  const monthIn = roundLove(mine.filter(function (t) {
     return t.direction === DIRECTION.IN && String(t.createTime).slice(0, 7) === monthKey;
-  }).reduce(function (s, t) { return s + t.amount; }, 0);
+  }).reduce(function (s, t) { return s + roundLove(t.amount); }, 0));
 
   const p = exchangePolicy(d);
   const dp = donatePolicy(d);
   const cfg = settlementConfig.effective(d, {}).config;
-  const balance = acc ? Number(acc.balance) : 0;
+  const balance = acc ? roundLove(acc.balance) : 0;
   // 展示口径：gift/welfare 各自不超过总余额，可兑部分为剩余
-  const gift = Math.min(giftBalanceOf(d, userId), balance);
-  const welfare = Math.min(welfareBalanceOf(d, userId), Math.max(0, balance - gift));
-  const cashBalance = Math.max(0, balance - gift - welfare);
+  const gift = roundLove(Math.min(giftBalanceOf(d, userId), balance));
+  const welfare = roundLove(Math.min(welfareBalanceOf(d, userId), Math.max(0, balance - gift)));
+  const cashBalance = roundLove(Math.max(0, balance - gift - welfare));
   return {
     userId: Number(userId),
     balance: balance,
@@ -2098,8 +2114,8 @@ function summaryOf(d, userId) {
     welfareBalance: welfare,
     cashBalance: cashBalance,
     exchangeableBalance: cashBalance,
-    totalIn: acc ? acc.totalIn : 0,
-    totalOut: acc ? acc.totalOut : 0,
+    totalIn: acc ? roundLove(acc.totalIn) : 0,
+    totalOut: acc ? roundLove(acc.totalOut) : 0,
     monthIn: monthIn,
     // 展示参数：汇率、兑换开关、起兑额与单笔上限（C 端兑换页直接用，不在前端另存一份默认值）
     loveRate: p.loveRate,
@@ -2139,8 +2155,8 @@ function txView(t) {
     direction: t.direction,
     directionText: t.directionText || DIRECTION_TEXT[t.direction] || '',
     bucket: t.bucket || '',
-    amount: t.amount,
-    balanceAfter: t.balanceAfter,
+    amount: roundLove(t.amount),
+    balanceAfter: roundLove(t.balanceAfter),
     baseFen: t.baseFen,
     baseText: (Number(t.baseFen || 0) / 100).toFixed(2),
     loveRate: t.loveRate,
@@ -2280,15 +2296,15 @@ function listAccounts(d, q) {
       userId: a.userId,
       nickname: user.nickname,
       avatar: user.avatar,
-      balance: a.balance,
+      balance: roundLove(a.balance),
       // 分桶：gift 只能捐赠；welfare 只能买曝光/公益；exchangeable 可换零钱
       giftBalance: gift,
       welfareBalance: welfare,
-      exchangeableBalance: Math.max(0, Number(a.balance) - gift - welfare),
-      totalIn: a.totalIn,
-      totalOut: a.totalOut,
+      exchangeableBalance: roundLove(Math.max(0, Number(a.balance) - gift - welfare)),
+      totalIn: roundLove(a.totalIn),
+      totalOut: roundLove(a.totalOut),
       // 账户自身恒等式：不平即数据异常
-      balanced: Number(a.balance) === Number(a.totalIn) - Number(a.totalOut),
+      balanced: loveEquals(a.balance, Number(a.totalIn) - Number(a.totalOut)),
       createTime: a.createTime,
       updateTime: a.updateTime,
     };
@@ -2376,22 +2392,23 @@ function verify(d) {
     const uid = Number(a.userId);
     const mine = txsOf(d).filter(function (t) { return Number(t.userId) === uid; });
     const flowIn = mine.filter(function (t) { return t.direction === DIRECTION.IN; })
-      .reduce(function (s, t) { return s + t.amount; }, 0);
+      .reduce(function (s, t) { return s + roundLove(t.amount); }, 0);
     const flowOut = mine.filter(function (t) { return t.direction === DIRECTION.OUT; })
-      .reduce(function (s, t) { return s + t.amount; }, 0);
-    totalBalance += Number(a.balance);
-    totalIn += Number(a.totalIn);
-    totalOut += Number(a.totalOut);
-    const okSelf = Number(a.balance) === Number(a.totalIn) - Number(a.totalOut);
-    const okFlow = Number(a.balance) === flowIn - flowOut &&
-      Number(a.totalIn) === flowIn && Number(a.totalOut) === flowOut;
+      .reduce(function (s, t) { return s + roundLove(t.amount); }, 0);
+    totalBalance = roundLove(totalBalance + Number(a.balance));
+    totalIn = roundLove(totalIn + Number(a.totalIn));
+    totalOut = roundLove(totalOut + Number(a.totalOut));
+    const okSelf = loveEquals(a.balance, Number(a.totalIn) - Number(a.totalOut));
+    const okFlow = loveEquals(a.balance, flowIn - flowOut) &&
+      loveEquals(a.totalIn, flowIn) && loveEquals(a.totalOut, flowOut);
     // 负余额：退款回收是「全额扣回」，理论上一单一人只回收自己入账的那份，
     // 扣成负数只可能是流水异常或有人先花后撤 —— 必须当异常报出来，不能默默放过
     const okNonNegative = Number(a.balance) >= 0;
     // 分桶恒等式：0 ≤ 签到积分 ≤ 总余额；超出说明流水顺序/回收把可兑部分透支了
     const gift = Number(gifts[String(uid)] || 0);
     const welfare = Number(welfares[String(uid)] || 0);
-    const okGift = gift >= 0 && welfare >= 0 && gift + welfare <= Number(a.balance);
+    const okGift = gift >= 0 && welfare >= 0 &&
+      roundLove(gift + welfare) <= roundLove(a.balance);
     if (!okSelf || !okFlow || !okNonNegative || !okGift) {
       mismatch.push({
         userId: uid,
@@ -2415,7 +2432,7 @@ function verify(d) {
     totalBalance: totalBalance,
     totalIn: totalIn,
     totalOut: totalOut,
-    balanced: mismatch.length === 0 && totalBalance === totalIn - totalOut,
+    balanced: mismatch.length === 0 && loveEquals(totalBalance, totalIn - totalOut),
     mismatch: mismatch,
   };
 }
@@ -2429,6 +2446,7 @@ module.exports = {
   EXCHANGE_STATUS: EXCHANGE_STATUS,
   EXCHANGE_STATUS_TEXT: EXCHANGE_STATUS_TEXT,
   loveOfFen: loveOfFen,
+  roundLove: roundLove,
   loveRateOf: loveRateOf,
   accountOf: accountOf,
   findAccount: findAccount,

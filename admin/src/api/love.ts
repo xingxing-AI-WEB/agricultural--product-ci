@@ -4,7 +4,7 @@ import type { PageResult } from './types'
 /**
  * 爱心值台账 + 兑换单（改动文档 2.10–2.12、第 8 节 O-09）
  *
- * 单位铁律：balance / amount 是「爱心值个数（整数）」，不是「分」，
+ * 单位铁律：balance / amount 是「爱心值个数（最多两位小数）」，不是「分」，
  * 展示直接用数字，绝不能过 fen2yuan()（差 100 倍）。
  */
 

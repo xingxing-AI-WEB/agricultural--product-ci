@@ -153,6 +153,11 @@ function money(fen: number | null): string {
   return fen === null ? '未配置' : `¥${fen2yuan(fen)}`
 }
 
+function noReferrerOwnerText(value: string | null): string {
+  return (value ? ({ platform: '归平台', supplier: '归供货方', charity: '归公益池' } as Record<string, string>)[value] : '')
+    || '未配置（挂起）'
+}
+
 onMounted(load)
 </script>
 
@@ -293,6 +298,9 @@ onMounted(load)
           <el-table-column label="分销费" min-width="90">
             <template #default="{ row }">¥{{ fen2yuan(row.distFeeFen) }}</template>
           </el-table-column>
+          <el-table-column label="公益池" min-width="90">
+            <template #default="{ row }">¥{{ fen2yuan(row.charityFeeFen) }}</template>
+          </el-table-column>
           <el-table-column label="应收" min-width="110">
             <template #default="{ row }">
               <span class="price" :class="{ 'warn-text': row.actualFen < 0 }"><i>¥</i>{{ row.actualText }}</span>
@@ -359,6 +367,7 @@ onMounted(load)
           <el-descriptions-item label="平台">{{ money(detail.platformFen) }}</el-descriptions-item>
           <el-descriptions-item label="爱心推广员净额">{{ money(detail.promoterFen) }}</el-descriptions-item>
           <el-descriptions-item label="佣金池">{{ money(detail.poolFen) }}</el-descriptions-item>
+          <el-descriptions-item label="无推荐人归属">{{ noReferrerOwnerText(detail.noReferrerOwner) }}</el-descriptions-item>
           <el-descriptions-item label="历史自购抵扣">{{ detail.subsidyFen ? `¥${fen2yuan(detail.subsidyFen)}` : '—' }}</el-descriptions-item>
           <el-descriptions-item label="爱心值抵扣">{{ detail.loveSubsidyFen ? `¥${fen2yuan(detail.loveSubsidyFen)}` : '—' }}</el-descriptions-item>
           <el-descriptions-item label="定格汇率">{{ detail.loveRate ?? '—' }}</el-descriptions-item>

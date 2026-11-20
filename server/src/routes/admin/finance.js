@@ -35,6 +35,7 @@ const BIZ_TYPE_TEXT = {
   platform_fee: '平台服务费',
   dist_commission: '分享成交奖励',
   shop_settle: '店铺结算',
+  charity_pool: '公益池',
   freight_settle: '运费结算',
   love_exchange_out: '爱心值换零钱',
   withdraw: '历史提现',

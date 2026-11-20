@@ -93,6 +93,11 @@ function pushFundMessage(d, typeText, amount, refNo, loveRate, balance, opts) {
   });
 }
 
+function roundLove(value) {
+  const n = Number(value || 0);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
+}
+
 function credit(d, input) {
   const userId = Number(input.userId || 0);
   const type = input.type;
@@ -102,14 +107,15 @@ function credit(d, input) {
 
   const loveRate = input.loveRate === undefined || input.loveRate === null ? SET.loveRate() : Number(input.loveRate);
   const baseFen = Number(input.baseFen || 0);
-  const amount = input.amount !== undefined ? Number(input.amount) : Math.round(baseFen * loveRate / 100);
+  const amount = input.amount !== undefined
+    ? roundLove(input.amount) : roundLove(baseFen * loveRate / 100);
   if (!(amount > 0)) return null;
 
   const acc = ensureAccount(d, userId);
   const meta = LOVE.TYPES[type] || { text: type };
   const now = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
-  acc.balance = Number(acc.balance || 0) + amount;
-  acc.totalIn = Number(acc.totalIn || 0) + amount;
+  acc.balance = roundLove(Number(acc.balance || 0) + amount);
+  acc.totalIn = roundLove(Number(acc.totalIn || 0) + amount);
   acc.updateTime = now;
 
   const tx = {
@@ -144,12 +150,12 @@ function credit(d, input) {
  */
 function debit(d, input) {
   const userId = Number(input.userId || 0);
-  const amount = Number(input.amount || 0);
+  const amount = roundLove(input.amount);
   const acc = ensureAccount(d, userId);
   if (!(amount > 0) || Number(acc.balance || 0) < amount) return null;
   const now = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
-  acc.balance -= amount;
-  acc.totalOut = Number(acc.totalOut || 0) + amount;
+  acc.balance = roundLove(Number(acc.balance || 0) - amount);
+  acc.totalOut = roundLove(Number(acc.totalOut || 0) + amount);
   acc.updateTime = now;
   const tx = {
     id: nextTxId(d),
@@ -1030,13 +1036,13 @@ function revokeByOrder(d, orderNo) {
     const userId = origin.userId;
     const refNo = no + ':' + origin.type;
     if (hasTx(d, userId, 'refund_reverse', refNo)) return;
-    const amount = Math.round(Number(origin.amount || 0));
+    const amount = roundLove(origin.amount);
     if (!(amount > 0)) return;
 
     const acc = ensureAccount(d, userId);
     const now = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
-    acc.balance -= amount;
-    acc.totalOut += amount;
+    acc.balance = roundLove(Number(acc.balance || 0) - amount);
+    acc.totalOut = roundLove(Number(acc.totalOut || 0) + amount);
     acc.updateTime = now;
 
     const id = nextTxId(d);
@@ -1186,7 +1192,7 @@ function loveOfFen(baseFen, loveRate) {
   const fen = Number(baseFen || 0);
   const rate = Number(loveRate || 0);
   if (!(fen > 0) || !(rate > 0)) return 0;
-  return Math.round(fen * rate / 100);
+  return roundLove(fen * rate / 100);
 }
 
 /** 汇率读成交时的快照，没有快照才退回当前配置（事后改汇率不影响老订单） */
@@ -1284,6 +1290,7 @@ module.exports = {
   txViewMp: txViewMp,
   pendingOf: pendingOf,
   loveOfFen: loveOfFen,
+  roundLove: roundLove,
   loveRateOf: loveRateOf,
   orderNoOf: orderNoOf,
   myRecords: myRecords,
