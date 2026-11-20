@@ -9,6 +9,7 @@ import { createLoadGuard } from '@/utils/seq'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import ImageUploader from '@/components/ImageUploader.vue'
+import Pager from '@/components/Pager.vue'
 
 const loading = ref(false)
 const projects = ref<CharityProjectItem[]>([])
@@ -32,16 +33,19 @@ const form = reactive({
 })
 
 /**
- * 头部 KPI 走后端全量汇总（`/admin/charity/projects/summary`）。
- * 早期实现是拉 200 条在前端求和，项目数超过 200 就静默偏小 —— 数字看着正常但已经错了。
- * 列表本身仍是「一次取 200 条」，超过时页面提示「仅显示前 200 条」。
+ * 头部 KPI 走后端全量汇总（`/admin/charity/projects/summary`），与分页无关。
+ *
+ * 列表本身是服务端分页：早期版本固定请求 `pageSize: 200` 想「一次取完」，
+ * 但后端 `rules.paginate` 有 `MAX_PAGE_SIZE = 50` 的硬上限，实际只回 50 条。
+ * 于是项目超过 50 个时既有项目看不到，提示文案还写着「前 200 个」—— 两个数字都是错的。
  */
-const LIST_LIMIT = 200
+const PAGE_SIZE = 20
+const pageNum = ref(1)
+const total = ref(0)
 const summary = ref<CharityProjectSummary>({ total: 0, activeCount: 0, raisedFen: 0, supporters: 0 })
 const activeCount = computed(() => summary.value.activeCount)
 const raisedFen = computed(() => summary.value.raisedFen)
 const supporterCount = computed(() => summary.value.supporters)
-const listTruncated = computed(() => summary.value.total > projects.value.length)
 
 const loadGuard = createLoadGuard()
 
@@ -50,11 +54,12 @@ async function load(): Promise<void> {
   loading.value = true
   try {
     const [res, sum] = await Promise.all([
-      charityApi.projects({ pageNum: 1, pageSize: LIST_LIMIT }),
+      charityApi.projects({ pageNum: pageNum.value, pageSize: PAGE_SIZE }),
       charityApi.projectSummary(),
     ])
     if (!loadGuard.isLatest(my)) return
     projects.value = res.list
+    total.value = res.total
     summary.value = sum
   } finally {
     if (loadGuard.isLatest(my)) loading.value = false
@@ -111,6 +116,7 @@ async function saveProject(): Promise<void> {
     ElMessage.warning('项目结束时间必须晚于开始时间')
     return
   }
+  const isCreate = !form.projectId
   saving.value = true
   try {
     await charityApi.projectCreateSave({
@@ -130,6 +136,8 @@ async function saveProject(): Promise<void> {
     })
     ElMessage.success('项目已保存，小程序助残专区即时生效')
     visible.value = false
+    // 新建项目的落位由 sort/projectId 决定，可能不在当前页；回到第一页才是「看得见」的确认
+    if (isCreate) pageNum.value = 1
     await load()
   } finally {
     saving.value = false
@@ -139,6 +147,8 @@ async function saveProject(): Promise<void> {
 async function recommendProject(row: CharityProjectItem): Promise<void> {
   await charityApi.projectRecommend(row.projectId)
   ElMessage.success('已设为推荐项目')
+  // 推荐项目固定排到第一位，跳到第一页才能看到结果
+  pageNum.value = 1
   await load()
 }
 
@@ -178,10 +188,6 @@ onMounted(load)
           新建项目
         </el-button>
       </template>
-
-      <div v-if="listTruncated" class="list-hint">
-        共 {{ summary.total }} 个项目，当前仅显示前 {{ LIST_LIMIT }} 个；头部统计为全部项目合计。
-      </div>
 
       <el-table v-loading="loading" :data="projects" empty-text="暂无助残项目">
         <el-table-column label="项目" min-width="260">
@@ -242,6 +248,13 @@ onMounted(load)
           </template>
         </el-table-column>
       </el-table>
+      <Pager
+        v-model:page-num="pageNum"
+        :total="total"
+        :page-size="PAGE_SIZE"
+        unit="个项目"
+        @update:page-num="load"
+      />
     </PanelCard>
 
     <el-dialog
@@ -315,16 +328,6 @@ onMounted(load)
 </template>
 
 <style scoped lang="scss">
-.list-hint {
-  margin-bottom: 10px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--paper);
-  color: var(--text-muted);
-  font-size: 12px;
-}
-
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

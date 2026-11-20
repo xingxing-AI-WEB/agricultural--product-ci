@@ -455,6 +455,19 @@ async function login(account) {
     hasFields(projectSummary, ['total', 'activeCount', 'raisedFen', 'supporters'], 'CharityProjectSummary');
     assert.strictEqual(projectSummary.total, projects1.total, '汇总项目数应与列表 total 一致（与分页无关）');
     assert.ok(projectSummary.activeCount >= 0 && projectSummary.activeCount <= projectSummary.total, '进行中项目数不能超过总数');
+    /**
+     * 真分页语义：`rules.paginate` 有 MAX_PAGE_SIZE=50 的硬上限。
+     * 前端曾按 pageSize=200「一次取完」，实际只回 50 条 —— 项目超过 50 个就看不到，
+     * 页面提示还写着「前 200 个」。这里锁住「分页拿得到全部、total 不受分页影响」。
+     */
+    const projPage1 = await call('GET', '/api/admin/charity/projects', null, superToken, { pageNum: 1, pageSize: 1 });
+    const projPage2 = await call('GET', '/api/admin/charity/projects', null, superToken, { pageNum: 2, pageSize: 1 });
+    assert.strictEqual(projPage1.list.length, 1, 'pageSize=1 应只返回 1 条');
+    assert.strictEqual(projPage1.total, projects1.total, '换页不应改变 total');
+    assert.notStrictEqual(projPage1.list[0].projectId, projPage2.list[0].projectId, '第 1、2 页不能返回同一条项目');
+    const projOverflow = await call('GET', '/api/admin/charity/projects', null, superToken, { pageNum: 999, pageSize: 20 });
+    assert.strictEqual(projOverflow.list.length, 0, '越界页应返回空列表而不是报错');
+    assert.strictEqual(projOverflow.total, projects1.total, '越界页仍要回 total，前端才能据此回退页码');
     const recommendedDefault = await call('POST', '/api/admin/charity/project/recommend', { projectId: 1 }, superToken);
     assert.strictEqual(recommendedDefault.recommended, true, '默认项目应能设为推荐');
     const disabledDefault = await call('POST', '/api/admin/charity/project/status', { projectId: 1, status: 0 }, superToken);
