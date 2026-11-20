@@ -116,8 +116,13 @@ module.exports = {
       }
       if (!store && storeId) throw bizError(40400, '店铺不存在');
       if (store) {
+        const prevStoreName = str(store.storeName).trim();
         const name = str(ctx.q.storeName).trim();
-        if (name) store.storeName = name.slice(0, 64);
+        if (name) {
+          store.storeName = name.slice(0, 64);
+          // 买家端读 shops.name，运营改名要同步过去（两边本来一致才跟随）
+          farmerStore.syncShopNameOfStore(ctx.d, store, store.storeName, prevStoreName);
+        }
         if (ctx.q.intro !== undefined) store.intro = str(ctx.q.intro).slice(0, 500);
         if (ctx.q.logo !== undefined) store.logo = str(ctx.q.logo).slice(0, 512);
         const dispatchTouched = [

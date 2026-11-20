@@ -36,7 +36,7 @@
 
         <view wx:if="{{editable}}" class="fa-field">
           <view class="fa-label">店铺名称<text class="fa-req">*</text></view>
-          <input class="fa-input" value="{{name}}" placeholder="如：老王蜂蜜、张宝元小女儿" placeholder-class="fa-ph" bindinput="onNameInput" />
+          <input class="fa-input" maxlength="60" value="{{name}}" placeholder="如：星云卖瓜、老王蜂蜜" placeholder-class="fa-ph" bindinput="onNameInput" />
         </view>
         <view wx:else class="fa-row">
           <view class="fa-label">店铺名称</view>

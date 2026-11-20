@@ -9,6 +9,7 @@
 const adminRules = require('../adminRules');
 const merchantScope = require('../merchantScope');
 const farmerProfile = require('../farmerProfile');
+const farmerStore = require('../farmerStore');
 const orderState = require('../orderState');
 const settlementConfig = require('../settlementConfig');
 const goodsSku = require('../goodsSku');
@@ -1237,7 +1238,13 @@ module.exports = {
         '营业时间'
       );
       if (!businessHours) throw bizError(40030, '请填写营业时间，例如 08:00-19:00');
+      const prevShopName = String(shop.name || '').trim();
       shop.name = name;
+      /*
+       * 运营端「店铺管理」读的是 farmer_stores.store_name，不是 shops.name。
+       * 商家在这里改名后不同步，运营会一直看到旧店名（买家端看到的却是新名）。
+       */
+      if (prevShopName !== name) farmerStore.syncStoreNameOfShop(ctx.d, shop, name, prevShopName);
       shop.phone = phone.slice(0, 32);
       shop.address = address.slice(0, 255);
       shop.businessHours = businessHours.slice(0, 64);

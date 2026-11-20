@@ -83,7 +83,7 @@ onMounted(load)
 </script>
 
 <template>
-  <PanelCard title="店铺管理" subtitle="农户认证通过后自动创建专属线上店铺；店铺名称默认使用“联系人姓名的小店”">
+  <PanelCard title="店铺管理" subtitle="农户认证通过后自动创建专属线上店铺；店铺名称取农户入驻时填写的店铺名称">
     <div class="toolbar">
       <el-input v-model="keyword" clearable placeholder="店铺名 / 农户名" style="width: 220px" @keyup.enter="load" />
       <el-button @click="load">查询</el-button>
@@ -92,7 +92,8 @@ onMounted(load)
       <el-table-column label="店铺" min-width="220">
         <template #default="{ row }">
           <div class="store-name">{{ row.storeName }}</div>
-          <div class="sub">{{ row.farmerName }} · {{ row.contactName }}</div>
+          <!-- 店名现在取入驻填的店铺名称，再复述一次农户名会变成两行一样的字 -->
+          <div v-if="row.contactName" class="sub">联系人 {{ row.contactName }}</div>
         </template>
       </el-table-column>
       <el-table-column label="商品" width="150">

@@ -211,6 +211,8 @@ module.exports = {
       }
 
       if (!q.name || !String(q.name).trim()) throw bizError(40030, '请填写店铺名称');
+      // 店名会直接落 shops.name（商家端限 60 字），提交时不拦住会出现“能提交、改不回”
+      if (String(q.name).trim().length > 60) throw bizError(40030, '店铺名称不能超过 60 个字');
       if (!q.contactName || !String(q.contactName).trim()) throw bizError(40030, '请填写联系人姓名');
       if (!/^1[3-9]\d{9}$/.test(String(q.phone || '').trim())) throw bizError(40030, '请填写正确的联系手机号');
       if (!q.regionText) throw bizError(40030, '请选择所在地区');

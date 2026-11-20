@@ -202,11 +202,43 @@ function nextShopId(d) {
  * 整单挂起「门店不存在」；C 端“附近”也读不到。门店坐标先留空（不参与附近），
  * 商家可在商家版补地址。
  */
+/**
+ * 纠正历史店名。
+ *
+ * 入驻表单第一个字段早期叫「农户 / 农场名称」，建店时被改写成「联系人姓名的小店」；
+ * 它现在就是「店铺名称」（如「星云卖瓜」），旧规则却仍在取联系人，于是审核通过后
+ * 店里挂的是「肖作龙的小店」。
+ *
+ * 只改同时满足两条的店：商家还没保存过店铺设置（setupTime=0）、现有名字正好是
+ * 旧规则算出来的那个。商家自己改过的名字一律不动。
+ */
+function repairLegacyShopName(d, f, shop) {
+  const want = String(f && f.name || '').trim().slice(0, 64);
+  if (!want || !shop) return false;
+  if (Number(shop.setupTime || 0) > 0) return false;
+  const legacy = farmerStore.contactStoreName(f, f.farmerId);
+  if (String(shop.name || '').trim() !== legacy || legacy === want) return false;
+  const ts = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+  shop.name = want;
+  shop.updateTime = ts;
+  (d.farmerStores || []).forEach(function (row) {
+    if (Number(row.farmerId) !== Number(f.farmerId)) return;
+    const cur = String(row.storeName || '').trim();
+    if (cur && cur !== legacy) return;
+    row.storeName = want;
+    row.updateTime = ts;
+  });
+  return true;
+}
+
 function createShopForFarmer(d, farmer, now) {
   const f = farmer;
   if (!f || !f.farmerId) return null;
   const existed = shopOfFarmer(d, f.farmerId);
-  if (existed) return existed;
+  if (existed) {
+    repairLegacyShopName(d, f, existed);
+    return existed;
+  }
 
   const regionArr = Array.isArray(f.regionJson) ? f.regionJson : [];
   const text = String(f.regionFull || f.region || '').trim();
@@ -215,6 +247,7 @@ function createShopForFarmer(d, farmer, now) {
   const shop = {
     shopId: nextShopId(d),
     farmerId: Number(f.farmerId),
+    // 店名 = 入驻时填的「店铺名称」；老数据没填才回落到「联系人的小店」
     name: farmerStore.defaultStoreName(f, f.farmerId),
     ownerUserId: Number(f.userId || 0),
     ownerAdminId: 0,

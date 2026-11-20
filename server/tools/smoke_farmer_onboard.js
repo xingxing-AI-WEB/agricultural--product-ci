@@ -176,6 +176,21 @@ function certBody(name, phone, disabilityType, level) {
     assert.strictEqual(Number(shopA.farmerId), Number(certA.farmerId), '门店 farmerId 必须回指农户');
     ok('库内核对：两条 farmers 各自 userId，门店 farmerId 一一对应');
 
+    /*
+     * 店名 = 入驻时填的「店铺名称」。
+     * 旧规则取联系人姓名拼「X的小店」，于是「星云卖瓜 / 肖作龙」审核通过后
+     * 店里挂成「肖作龙的小店」，商家自己起的名字被丢掉了。
+     */
+    assert.strictEqual(String(shopA.name), '老王蜂蜜', '店名应取入驻填写的店铺名称：' + shopA.name);
+    assert.strictEqual(String(shopB.name), '张宝元小女儿', '店名应取入驻填写的店铺名称：' + shopB.name);
+    const storeRowA = (sc.data.farmerStores || []).filter(function (s) {
+      return Number(s.farmerId) === Number(certA.farmerId);
+    })[0];
+    assert.ok(storeRowA, '审核通过应有 farmerStores 记录');
+    assert.strictEqual(String(storeRowA.storeName), '老王蜂蜜',
+      '运营端店铺名应与门店一致：' + storeRowA.storeName);
+    ok('店名取「店铺名称」：' + shopA.name + ' / ' + shopB.name + '（不再是「老王的小店」）');
+
     // 1105：关爱即自动收藏，我的页读 /farmer/following
     const cared = await call('POST', '/api/mp/care', { farmerId: certB.farmerId }, a.token);
     assert.strictEqual(cared.followed, true, '关爱应自动关注');
@@ -214,14 +229,26 @@ function certBody(name, phone, disabilityType, level) {
     ok('首次上架被拦 → ' + gate.message);
 
     const confirmed = await call('POST', '/api/mp/merchant/shop/save', {
-      name: beforeSetup.name || '测试小店',
+      name: '湘西老王蜂蜜',
       phone: beforeSetup.phone || '13800001111',
       address: beforeSetup.address || '湖南省长沙市测试路 1 号',
       businessHours: beforeSetup.businessHours || '08:00-19:00',
       deliveryFeeFen: 500, freeDeliveryFen: 4900, minOrderFen: 0,
     }, a.token);
     assert.strictEqual(confirmed.setupDone, true, '保存后应确认设置');
-    ok('确认店铺设置：快递费 ' + (Number(confirmed.deliveryFeeFen) / 100).toFixed(2) + ' 元');
+    assert.strictEqual(confirmed.name, '湘西老王蜂蜜', '改名应生效');
+    /*
+     * 运营端「店铺管理」读 farmer_stores.store_name，买家端读 shops.name。
+     * 商家在店铺设置里改名后两边必须同步，否则运营看到旧名、买家看到新名。
+     */
+    const scRenamed = await store.readScope();
+    const storeRowRenamed = (scRenamed.data.farmerStores || []).filter(function (s) {
+      return Number(s.farmerId) === Number(certA.farmerId);
+    })[0];
+    assert.strictEqual(String(storeRowRenamed.storeName), '湘西老王蜂蜜',
+      '运营端店铺名应跟随商家改名：' + storeRowRenamed.storeName);
+    ok('确认店铺设置：快递费 ' + (Number(confirmed.deliveryFeeFen) / 100).toFixed(2) +
+      ' 元；改名同步运营端「湘西老王蜂蜜」');
 
     const gDetail = await call('GET', '/api/mp/merchant/goods/detail?goodsId=' + goods.goodsId, null, a.token);
     const onShelf = await call('POST', '/api/mp/merchant/goods/status', {
