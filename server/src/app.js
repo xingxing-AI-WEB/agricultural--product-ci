@@ -105,6 +105,37 @@ const routes = Object.assign(
 const PORT = parseInt(process.env.PORT, 10) || 8080;
 const START_AT = Date.now();
 
+/**
+ * 构建版本号：优先取部署注入的 XZ_BUILD_SHA，其次读 git，最后回落 1.0.0。
+ * 硬编码 '1.0.0' 让「线上跑的到底是不是新代码」无法验证——这是上线验收的硬需求。
+ */
+const BUILD_VERSION = (function () {
+  const env = String(process.env.XZ_BUILD_SHA || '').trim();
+  if (env) return env.slice(0, 12);
+  try {
+    return require('child_process').execSync('git rev-parse --short HEAD', {
+      cwd: __dirname, stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000,
+    }).toString().trim() || '1.0.0';
+  } catch (e) {
+    return '1.0.0';
+  }
+})();
+
+function newTraceId() {
+  return String(Date.now()).slice(-8) + Math.random().toString(36).slice(2, 6);
+}
+
+/**
+ * 500 文案策略：生产只给固定文案 + 编号，细节去日志里查；非生产保留原始信息。
+ * 原来直接把 e.message 回传，会把 SQL 语句、服务器路径、上游返回体一起送到客户端。
+ */
+function internalErrorText(traceId, detail) {
+  if (process.env.NODE_ENV === 'production') {
+    return '服务器内部错误，请稍后重试（编号 ' + traceId + '）';
+  }
+  return '服务器内部错误：' + (detail || 'unknown');
+}
+
 /** 每个请求的上下文（d 来自请求级数据快照） */
 function buildContext(req, url, body, d) {
   const ctx = {
@@ -141,8 +172,36 @@ function handleRequest(req, res) {
     return res.end();
   }
 
-  // 健康检查：基础存活 + 数据量守卫 + 进程内存（keepalive / 监控告警的数据源）
+  /*
+   * 公开健康检查：只报存活 + 版本。
+   * 原响应把 store/表行数/OSS bucket/支付配置/内存明细全给未鉴权的任何人，
+   * 等于把攻击者的侦察清单送到手上。明细搬到 /api/health/detail（需令牌）。
+   */
   if (url.pathname === '/api/health') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({
+      code: 0,
+      message: 'ok',
+      data: {
+        status: 'ok',
+        version: BUILD_VERSION,
+        time: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
+      },
+    }));
+    return;
+  }
+
+  /*
+   * 内部健康明细：必须带 x-health-token。
+   * XZ_HEALTH_TOKEN 未配置时一律 401 —— 不能因为"没配"就退化成公开端点。
+   */
+  if (url.pathname === '/api/health/detail') {
+    const expectToken = String(process.env.XZ_HEALTH_TOKEN || '').trim();
+    const gotToken = String(req.headers['x-health-token'] || '').trim();
+    if (!expectToken || gotToken !== expectToken) {
+      fail(res, 40102, '未授权', 401);
+      return;
+    }
     return Promise.all([
       store.counts(),
       // ?fresh=1 跳过 60s 缓存，供压测 / 排障取实时值；常规监控走缓存避免自我压测
@@ -160,7 +219,7 @@ function handleRequest(req, res) {
       const mem = process.memoryUsage();
       ok(res, {
         status: 'ok',
-        version: '1.0.0',
+        version: BUILD_VERSION,
         store: store.driverName,
         uptimeSec: Math.round((Date.now() - START_AT) / 1000),
         goods: c.goods,
@@ -197,7 +256,9 @@ function handleRequest(req, res) {
         time: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
       });
     }).catch(function (e) {
-      fail(res, 50000, '健康检查失败：' + e.message);
+      const traceId = newTraceId();
+      logger.error('健康检查明细失败', { traceId: traceId, message: String((e && e.message) || e) });
+      fail(res, 50000, internalErrorText(traceId, e && e.message));
     });
   }
   if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/api/media') {
@@ -265,9 +326,10 @@ function handleRequest(req, res) {
             const e = err || {};
             if (e.biz) return fail(res, e.code, e.message);
             if (e.code && typeof e.code === 'number') return fail(res, e.code, e.message);
-            logger.error('未捕获异常 ' + req.method + ' ' + url.pathname, { message: e.message, stack: String(e.stack || '').slice(0, 800) });
-            console.error('[500]', req.method, url.pathname, e && e.stack ? e.stack : e);
-            fail(res, 50000, '服务器内部错误：' + (e.message || 'unknown'));
+            const traceId = newTraceId();
+            logger.error('未捕获异常 ' + req.method + ' ' + url.pathname, { traceId: traceId, message: e.message, stack: String(e.stack || '').slice(0, 800) });
+            console.error('[500]', traceId, req.method, url.pathname, e && e.stack ? e.stack : e);
+            fail(res, 50000, internalErrorText(traceId, e.message));
           };
 
           return Promise.resolve()
@@ -326,14 +388,33 @@ function handleRequest(req, res) {
             })
             .then(function (data) {
               if (data === null || res.writableEnded) return null;
-              return sc.commit().then(function () {
-                if (route.rawOk) {
-                  res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-                  res.end();
-                  return;
-                }
-                ok(res, data);
-              });
+              return sc.commit()
+                .then(function () {
+                  if (route.rawOk) {
+                    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+                    res.end();
+                    return;
+                  }
+                  ok(res, data);
+                })
+                .catch(function (err) {
+                  /*
+                   * 提交失败补偿（2026-11-20）：有些处理器在 commit 之前做了独立的库层写入
+                   * （最典型是下单先 claimStock 扣库存）。提交回滚会让订单消失，那次写入
+                   * 却不会跟着回滚 —— 弱网重试撞幂等键就会白扣一件库存。
+                   * 由处理器注册 ctx.__onCommitError 自己归还，钩子必须自身幂等。
+                   * 补偿失败不能掩盖原始错误，所以只记日志。
+                   */
+                  if (typeof ctx.__onCommitError !== 'function') throw err;
+                  return Promise.resolve()
+                    .then(ctx.__onCommitError)
+                    .catch(function (e2) {
+                      logger.error('提交失败补偿未完成', {
+                        message: String((e2 && e2.message) || e2),
+                      });
+                    })
+                    .then(function () { throw err; });
+                });
             })
             .catch(respondError);
         });
@@ -351,8 +432,9 @@ function handleRequest(req, res) {
       const e = err || {};
       if (e.biz) return fail(res, e.code, e.message);
       if (e.code && typeof e.code === 'number') return fail(res, e.code, e.message);
-      console.error('[500]', req.method, url.pathname, e && e.stack ? e.stack : e);
-      fail(res, 50000, '服务器内部错误：' + (e.message || 'unknown'));
+      const traceId = newTraceId();
+      console.error('[500]', traceId, req.method, url.pathname, e && e.stack ? e.stack : e);
+      fail(res, 50000, internalErrorText(traceId, e.message));
     });
 }
 
@@ -390,6 +472,17 @@ store.init().then(function () {
   // 商品视频转码队列（720×720 + 自动封面），与故事视频队列相互独立
   require('./goodsVideoProcessor').start();
   server.listen(PORT, function () {
+    /*
+     * 把运营配的「自动确认 / 售后窗口」同步进 config.BIZ.order（审计 003）。
+     * rules.js / fulfill.js 是纯函数（只拿到 order，没有 d），靠这个同步让
+     * C 端入口渲染与服务端判定同源；否则后台改 30 天、前端还按 env 的 7 天藏入口。
+     */
+    Promise.resolve(store.runInScope(function (d) {
+      require('./settlementConfig').syncBizDays(d);
+      return null;
+    })).catch(function (e) {
+      console.error('同步结算天数失败（沿用环境变量兜底）：' + String((e && e.message) || e));
+    });
     const target = store.describe();
     console.log('========================================================');
     console.log('乡善集 · 后端服务已启动');
@@ -400,8 +493,14 @@ store.init().then(function () {
     console.log('  路由数量  : ' + Object.keys(routes).length);
     console.log('  静态托管  : ' + (staticServer.enabled() ? staticServer.ROOT : '未启用（未找到 admin/dist）'));
     console.log('  微信登录  : ' + (auth.wxConfigured ? '已配置 appid/secret（走真实 code2session）' : '未配置（使用确定性 demo openid）'));
-    console.log('  演示自动接单/自动过审 : ' + (process.env.XZ_DEMO_AUTO_SHIP === 'false' ? '接单已关闭' : '接单开启') +
-      ' / ' + (process.env.XZ_DEMO_AUTO_CERT === 'false' ? '过审已关闭' : '过审开启'));
+    /*
+     * 横幅必须反映「实际生效」的开关，不能再看 process.env：
+     * 2026-11-20 起默认值是关闭（只有显式 =true 且非生产才开），
+     * 继续读 env 会把「没配」误显示成「已关闭/已开启」而与真实行为不符。
+     */
+    const sweepFlags = require('./sweep');
+    console.log('  演示自动接单/自动过审 : ' + (sweepFlags.DEMO_AUTO_SHIP ? '接单开启' : '接单已关闭') +
+      ' / ' + (sweepFlags.DEMO_AUTO_CERT ? '过审开启' : '过审已关闭'));
     if (repair && repair.community) console.log('  社区数据自检 : ' + repair.community.message);
     if (repair && repair.legacy && repair.legacy.needed) console.log('  老路径残留   : ' + repair.legacy.message);
     // 记录 PID（按端口命名，避免测试用的临时实例覆盖主服务的 PID 文件）
@@ -429,38 +528,71 @@ store.init().then(function () {
 /**
  * 启动安全自检：把「能跑但上线就是事故」的配置摆到明面上。
  *
- * 不做拦截（避免本地联调被挡），只在控制台大声告警 —— 运维一眼能看到。
+ * 2026-11-20 起分两级：
+ *   - 生产环境命中 fatal 项 → 打印原因后 process.exit(1)，配置错了就不该能跑；
+ *   - 非生产环境一律只告警，避免本地联调被挡。
+ * 与 tools/production_preflight.js 的口径保持一致（那边是手动跑，这里是启动即生效）。
  */
 function securitySelfCheck() {
   const auth = require('./auth');
   const passwordLib = require('./password');
   const warnings = [];
+  const fatals = [];
+  const isProd = process.env.NODE_ENV === 'production';
   const flush = function () {
-    if (!warnings.length) return;
-    console.log('\n⚠️  安全自检告警（上线前必须处理）');
-    warnings.forEach(function (w) { console.log('   · ' + w); });
-    console.log('');
+    if (warnings.length) {
+      console.log('\n⚠️  安全自检告警（上线前必须处理）');
+      warnings.forEach(function (w) { console.log('   · ' + w); });
+    }
+    if (fatals.length) {
+      console.error('\n❌ 生产环境配置不合规，拒绝启动：');
+      fatals.forEach(function (f) { console.error('   · ' + f); });
+      console.error('\n修好 .env 后重启；本地联调请用 NODE_ENV=test。\n');
+      process.exit(1);
+    }
+    if (warnings.length || fatals.length) console.log('');
   };
 
   if (!process.env.WX_APPID || !process.env.WX_SECRET) {
-    warnings.push('微信登录未配置（WX_APPID/WX_SECRET）→ 当前走演示 openid，用户身份可伪造');
+    const text = '微信登录未配置（WX_APPID/WX_SECRET）→ 当前走演示 openid，用户身份可伪造';
+    if (isProd) fatals.push(text); else warnings.push(text);
   }
-  if (auth.demoLoginEnabled && process.env.NODE_ENV === 'production') {
-    warnings.push('生产环境仍开启演示登录（XZ_ALLOW_DEMO_LOGIN）→ 任何人可换取他人身份');
+  /* 以下几项只在生产有意义（本地就是要开演示登录），非生产不刷屏 */
+  if (isProd && auth.demoLoginEnabled) {
+    fatals.push('演示登录开启（XZ_ALLOW_DEMO_LOGIN）→ 任何人可换取他人身份');
   }
+  if (String(process.env.XZ_JWT_SECRET || '').trim().length < 32) {
+    const text = 'XZ_JWT_SECRET 缺失或长度不足 32 位 → 兜底密钥是公开的，任何人都能伪造 admin token';
+    if (isProd) fatals.push(text); else warnings.push(text);
+  }
+  /* 体验版开关：生产环境必须是 false，否则等同于留下后门 */
+  ['XZ_EXPERIENCE_PAY', 'XZ_EXPERIENCE_LOGIN'].forEach(function (key) {
+    if (String(process.env[key] || '').toLowerCase() !== 'true') return;
+    const text = key + ' 在生效 → 体验版模拟通道，正式环境必须关闭';
+    if (isProd) fatals.push(text); else warnings.push(text);
+  });
   if (process.env.XZ_EXPERIENCE_PAY === 'true') {
     warnings.push('体验版模拟支付开启（XZ_EXPERIENCE_PAY）→ 测试结束后必须关闭并重启');
   }
-  if (process.env.XZ_EXPERIENCE_LOGIN === 'true') {
-    warnings.push('体验版模拟登录开启（XZ_EXPERIENCE_LOGIN）→ 正式发布必须关闭并换正确 AppSecret');
-  }
+  /* 演示自动化：sweep.js 已保证生产恒关，这里只提示「有人显式开了」 */
+  ['XZ_DEMO_AUTO_SHIP', 'XZ_DEMO_AUTO_CERT'].forEach(function (key) {
+    if (String(process.env[key] || '').toLowerCase() !== 'true') return;
+    const text = key + '=true → 演示自动化开关被显式打开';
+    if (isProd) fatals.push(text); else warnings.push(text);
+  });
   const payCfg = require('./config').payment;
+  if (payCfg.mode !== 'wechat') {
+    const text = '支付模式不是 wechat（当前 ' + payCfg.mode + '）→ 生产环境无法收真实款项';
+    if (isProd) fatals.push(text); else warnings.push(text);
+  }
   if (payCfg.mode === 'wechat') {
     if (!require('./wechatPay').credentialsReady(payCfg.wechat)) {
-      warnings.push('真实微信支付已开启但商户参数不完整 → 下单会返回 50301，请检查 WX_PAY_* 配置');
+      const text = '真实微信支付已开启但商户参数不完整 → 下单会返回 50301，请检查 WX_PAY_* 配置';
+      if (isProd) fatals.push(text); else warnings.push(text);
     }
     if (!/^https:\/\//i.test(String(payCfg.wechat.notifyUrl || ''))) {
-      warnings.push('微信支付回调地址未配置或不是 HTTPS → 支付成功后无法可靠回调');
+      const text = '微信支付回调地址未配置或不是 HTTPS → 支付成功后无法可靠回调';
+      if (isProd) fatals.push(text); else warnings.push(text);
     }
   }
 
@@ -619,3 +751,6 @@ process.on('exit', function () {
 });
 
 module.exports = server;
+/* 供 smoke 用例断言 500 文案策略；server 仍是主导出，不影响调用方 */
+module.exports.internalErrorText = internalErrorText;
+module.exports.BUILD_VERSION = BUILD_VERSION;

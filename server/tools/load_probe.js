@@ -118,6 +118,8 @@ function httpCall(method, pathname, token, body) {
   const h = { 'Content-Type': 'application/json' };
   if (payload) h['Content-Length'] = Buffer.byteLength(payload);
   if (token) h.Authorization = 'Bearer ' + token;
+  /* 2026-11-20：明细字段搬到 /api/health/detail，需带健康令牌 */
+  if (process.env.XZ_HEALTH_TOKEN) h['x-health-token'] = String(process.env.XZ_HEALTH_TOKEN);
   return new Promise(function (resolve) {
     const req = http.request({ host: '127.0.0.1', port: PORT, path: pathname, method: method,
       headers: h, family: 4, timeout: 60000 }, function (res) {
@@ -151,7 +153,7 @@ async function timed(pathname, token, times) {
 
 async function waitHealthy(tries) {
   for (let i = 0; i < tries; i++) {
-    const r = await httpCall('GET', '/api/health');
+    const r = await httpCall('GET', '/api/health/detail');
     if (r.code === 0 && r.data && r.data.status === 'ok') return r.data;
     await new Promise(function (res) { setTimeout(res, 500); });
   }
@@ -217,7 +219,7 @@ async function main() {
     const target = stages[s];
     await addOrders(cursor, target - cursor);
     cursor = target;
-    const health = await httpCall('GET', '/api/health?fresh=1');
+    const health = await httpCall('GET', '/api/health/detail?fresh=1');
     const h = (health && health.data) || {};
     const orderApi = await timed('/api/admin/order/list?pageNum=1&pageSize=20', adminToken, 5);
     const goodsApi = await timed('/api/admin/goods/list?pageNum=1&pageSize=20', adminToken, 5);

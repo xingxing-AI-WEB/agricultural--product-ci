@@ -12,7 +12,20 @@ const https = require('https');
 const store = require('./store');
 const passwordLib = require('./password');
 
-const SECRET = process.env.XZ_JWT_SECRET || 'xz-dev-secret-change-me';
+const rawJwtSecret = String(process.env.XZ_JWT_SECRET || '').trim();
+/*
+ * 生产环境绝不接受「兜底密钥」：仓库里的常量是公开的，一旦漏配就等于
+ * 任何读过源码的人都能签发 scope:'admin' 的 token，后台完全失守。
+ * 开发/测试环境保留兜底，方便本地跑冒烟脚本。
+ *
+ * 阈值取 32 位：低于这个长度的口令类密钥在离线爆破面前基本等于没有。
+ */
+if (process.env.NODE_ENV === 'production' && rawJwtSecret.length < 32) {
+  console.error('[fatal] XZ_JWT_SECRET 缺失或长度不足 32 位，生产环境拒绝启动。');
+  console.error('        请在服务器 .env 配置 32 位以上随机串（例：openssl rand -hex 32 的输出）后重启。');
+  process.exit(1);
+}
+const SECRET = rawJwtSecret || 'xz-dev-secret-change-me';
 const MP_TTL_MS = 7 * 24 * 3600 * 1000;
 const ADMIN_TTL_MS = 12 * 3600 * 1000;
 

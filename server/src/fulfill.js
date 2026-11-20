@@ -43,7 +43,8 @@ function mpActions(order) {
   if (st === 2) return ['logistics', 'confirm', 'refund'];
   if (st === 3) {
     // 7 天售后窗口：过期后不再下发 refund 动作，前端不渲染入口
-    const days = Number(BIZ.order && BIZ.order.afterSaleDays) || 7;
+    // 售后窗口天数：0 是合法值（关闭售后），不能用 `|| 7` 吞掉
+    const days = require('./settlementConfig').daysOf(BIZ.order && BIZ.order.afterSaleDays, 7);
     const base = Number(order.receiveTime || order.finishTime || 0);
     if (base && Date.now() > base + days * 24 * 3600 * 1000) return ['detail'];
     return ['detail', 'refund'];

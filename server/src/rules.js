@@ -345,13 +345,13 @@ function orderBrief(o, d, reviewedByOrder) {
       if (Number(o.status) !== 3) return 0;
       const base = Number(o.receiveTime || o.finishTime || 0);
       if (!base) return 0;
-      return base + Number(config.BIZ.order.afterSaleDays || 7) * 24 * 3600 * 1000;
+      return base + require('./settlementConfig').daysOf(config.BIZ.order.afterSaleDays, 7) * 24 * 3600 * 1000;
     })(),
     afterSaleDaysLeft: (function () {
       if (Number(o.status) !== 3) return 0;
       const base = Number(o.receiveTime || o.finishTime || 0);
       if (!base) return 0;
-      const left = base + Number(config.BIZ.order.afterSaleDays || 7) * 24 * 3600 * 1000 - Date.now();
+      const left = base + require('./settlementConfig').daysOf(config.BIZ.order.afterSaleDays, 7) * 24 * 3600 * 1000 - Date.now();
       return Math.max(0, Math.ceil(left / (24 * 3600 * 1000)));
     })(),
   };

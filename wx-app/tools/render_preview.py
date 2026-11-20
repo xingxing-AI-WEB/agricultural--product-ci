@@ -918,6 +918,22 @@ CARE_DEMO = {
 PAGE_DATA = {
     # 启动页：纯静态视觉（标题/logo/副标题依次淡入），无数据绑定
     'pages/launch/index': {},
+    # 我的评价（2026-11-20 补入）：此前 app.json 注册了页面、mine 页也能跳进来，
+    # 但预览清单没有 fixture，「预览通过」并不代表这一屏被看过。
+    'pages/my-reviews/index': {
+        'tab': 'pending',
+        'pendingCount': 1, 'pendingItemCount': 1,
+        'pending': [{
+            'orderNo': 'PD202611200001',
+            'goodsId': 20,
+            'goodsName': GOODS_BRIEF[0]['name'],
+            'goodsImage': GOODS_BRIEF[0]['mainImage'],
+            'receiveTimeText': '2026-11-19 16:20',
+            'items': [{'name': GOODS_BRIEF[0]['name'], 'specText': '5 斤装', 'qty': 1}],
+        }],
+        'reviewed': [], 'reviewedTotal': 0,
+        'loading': False, 'failed': False,
+    },
     # 首页 = 故事流（原型 v2）：没有 banner / 分类九宫格 / 搜索框 / 种草列表，
     # 只有「一条故事 + 分段进度 + 两个按钮」。extra 的两种态在 EXTRA_STATES 里补。
     'pages/home/index': {

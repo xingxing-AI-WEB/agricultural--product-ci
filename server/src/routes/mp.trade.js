@@ -709,7 +709,21 @@ module.exports = {
         return keys.indexOf(c.goodsId + '-' + c.skuId) === -1;
       });
       // 库存占用走数据库原子更新（多实例下不会超卖），不走快照写回
-      return require('../store').claimStock(items).then(function () {
+      const stockStore = require('../store');
+      /*
+       * 提交失败补偿（2026-11-20）：幂等键主键冲突会让订单事务整体回滚
+       * （mysqlStore 的幂等键是纯 INSERT，故意不做 upsert），但下面的 claimStock
+       * 已经独立提交过库存。这里登记钩子：提交失败按同一 orderNo 归还，
+       * stock_rollback_log 的唯一键保证只还一次，不会重复加库存。
+       * JSON 驱动有全局请求串行锁、releaseStock 写当前作用域，不会触发该缺陷。
+       */
+      ctx.__onCommitError = function () {
+        return stockStore.releaseStock(items, {
+          orderNo: order.orderNo,
+          reason: 'order-commit-failed',
+        });
+      };
+      return stockStore.claimStock(items).then(function () {
         ctx.save();
         return {
           orderNo: order.orderNo,
@@ -967,8 +981,9 @@ module.exports = {
         throw bizError(40006, '仅待收货或已完成订单可申请仅退款');
       }
       if (o.status === orderState.STATUS.DONE) {
-        // 已确认收货：售后窗口读运营配置（不再读环境变量，否则后台改了不生效）
-        const afterSaleDays = Number(settlementConfig.effective(ctx.d, {}).config.afterSaleDays) || 7;
+        // 已确认收货：售后窗口读运营配置（0 天 = 关闭售后，用 daysOf 保证不被吞掉）
+        const afterSaleDays = settlementConfig.daysOf(
+          settlementConfig.effective(ctx.d, {}).config.afterSaleDays, 7);
         const receivedAt = Number(o.receiveTime || o.finishTime || 0);
         if (receivedAt && Date.now() > receivedAt + afterSaleDays * 24 * 3600 * 1000) {
           throw bizError(40006, '已超过 ' + afterSaleDays + ' 天售后期限');

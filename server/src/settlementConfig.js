@@ -688,8 +688,46 @@ function isConfigured(config) {
   return !!(config && hasValue(config.supplierRateBp) && hasValue(config.platformRateBp) && hasValue(config.promoterRateBp));
 }
 
+/**
+ * 天数取值：0 是合法值（关闭售后 / 立即确认），不能被 `|| 默认值` 吞掉。
+ * 只有 undefined / null / 空串 / NaN / 负数才回落到 fallback。
+ *
+ * 背景（2026-11-20 审计 003）：校验层一直允许 0，但所有消费点写的是
+ * `Number(x) || 7`，于是「关闭售后」被悄悄变成「7 天售后」——后台显示 0、
+ * 行为是 7，是典型的配置口径事故。
+ */
+function daysOf(value, fallback) {
+  const n = Number(value);
+  if (value === null || value === undefined || value === '' ||
+      !Number.isFinite(n) || n < 0) return fallback;
+  return Math.floor(n);
+}
+
+/**
+ * 把运营配的「自动确认 / 售后窗口」同步进全局 config.BIZ.order。
+ *
+ * 为什么要同步，而不是让 rules.js / fulfill.js 直接读运营配置：
+ * 这两个模块是纯函数（只拿到 order，没有 d），改签名会波及几十个调用点。
+ * 在「进程启动」与「保存配置」两个时点把值写进 config.BIZ.order，
+ * 前端入口（refund 按钮、售后剩余天数）就和服务端判定同源了。
+ *
+ * 注意：这是进程内快照，多实例部署时保存只影响处理该请求的进程，
+ * 其余实例需重启或等下次 sweep。上多实例前应改为按请求上下文下发。
+ */
+function syncBizDays(d) {
+  const cfg = effective(d || {}, {}).config;
+  const biz = require('./config').BIZ;
+  biz.order.autoConfirmDays = daysOf(cfg.autoConfirmDays, 15);
+  biz.order.afterSaleDays = daysOf(cfg.afterSaleDays, 7);
+  return {
+    autoConfirmDays: biz.order.autoConfirmDays,
+    afterSaleDays: biz.order.afterSaleDays,
+  };
+}
+
 module.exports = {
   LEVEL_NAME, CONFIG_FIELDS, DEFAULTS, POOL_MAX, TECH_FEE_MODES,
   validate, save, rollback, history, listLayers, effective, breakdown, trial,
   isConfigured, viewOf, goodsDetail,
+  daysOf, syncBizDays,
 };

@@ -37,6 +37,11 @@ module.exports = {
     handle: function (ctx) {
       const rec = settlementConfig.save(ctx.d, ctx.admin, ctx.q);
       ctx.save();
+      /*
+       * 保存后立刻同步到 config.BIZ.order（审计 003）：否则运营把售后窗口改大，
+       * C 端入口仍按旧值隐藏「申请售后」——改后台不生效，用户被自己界面挡住。
+       */
+      settlementConfig.syncBizDays(ctx.d);
       return settlementConfig.viewOf(rec);
     },
   },

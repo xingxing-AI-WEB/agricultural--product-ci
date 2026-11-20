@@ -347,6 +347,44 @@ const L1 = {
     const optionsOn = await call('GET', '/api/admin/goods/options', null, superToken);
     assert.strictEqual(optionsOn.allowProcessedFood, true, 'L1 打开后商品表单应立即读取到可选项');
     ok('L1 加工食品开关开/关均正确下发到商品表单选项');
+
+    /*
+     * ⑧ 审计 003：0 天是合法值（关闭售后 / 立即确认），不能被 `|| 默认值` 吞掉，
+     * 且保存后必须立刻同步进 config.BIZ.order —— 否则后台改了、C 端入口还按旧值渲染。
+     */
+    console.log('⑧ 售后/自动确认天数：0 天合法且保存后立即同步到 BIZ');
+    const bizCfg = require('../src/config').BIZ;
+    const daysOf = require('../src/settlementConfig').daysOf;
+    await call('POST', '/api/admin/settlement-config/save',
+      Object.assign({}, L1, { afterSaleDays: 0, autoConfirmDays: 0 }), superToken);
+    assert.strictEqual(bizCfg.order.afterSaleDays, 0, '售后窗口 0 天应同步进 BIZ.order');
+    ok('保存 afterSaleDays=0 后 BIZ.order.afterSaleDays 为 0');
+    assert.strictEqual(bizCfg.order.autoConfirmDays, 0, '自动确认 0 天应同步进 BIZ.order');
+    ok('保存 autoConfirmDays=0 后 BIZ.order.autoConfirmDays 为 0');
+    // 恢复默认值，避免影响后续用例与其它脚本的假设
+    await call('POST', '/api/admin/settlement-config/save',
+      Object.assign({}, L1, { afterSaleDays: 7, autoConfirmDays: 15 }), superToken);
+    assert.strictEqual(bizCfg.order.afterSaleDays, 7, '恢复 7 天后 BIZ 应同步');
+    ok('恢复 7 天后 BIZ.order 双向同步回 7');
+    assert.strictEqual(daysOf(0, 7), 0, 'daysOf(0) 必须是 0');
+    assert.strictEqual(daysOf(null, 7), 7, 'daysOf(null) 应回落');
+    assert.strictEqual(daysOf(undefined, 7), 7, 'daysOf(undefined) 应回落');
+    assert.strictEqual(daysOf('abc', 7), 7, 'daysOf(非法) 应回落');
+    assert.strictEqual(daysOf(-1, 7), 7, 'daysOf(负数) 应回落');
+    ok('daysOf：0 保留，null/undefined/非法/负数回落默认值');
+
+    /* 入口侧端到端：0 天窗口下 C 端不能再看到「申请售后」 */
+    const mpActions = require('../src/fulfill').mpActions;
+    bizCfg.order.afterSaleDays = 0;
+    const actionsZero = mpActions({ status: 3, receiveTime: Date.now() - 1000 });
+    assert.ok(actionsZero.indexOf('refund') === -1,
+      '售后窗口 0 天时 mpActions 不应下发 refund，实际 ' + JSON.stringify(actionsZero));
+    ok('售后窗口 0 天 → C 端不再下发 refund 入口');
+    bizCfg.order.afterSaleDays = 7;
+    const actionsSeven = mpActions({ status: 3, receiveTime: Date.now() - 1000 });
+    assert.ok(actionsSeven.indexOf('refund') > -1,
+      '售后窗口 7 天时应有 refund，实际 ' + JSON.stringify(actionsSeven));
+    ok('售后窗口恢复 7 天 → C 端 refund 入口回来');
   } catch (e) {
     failed = e;
     console.error('\n[FAIL] ' + e.message);

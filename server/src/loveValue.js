@@ -2129,7 +2129,7 @@ function summaryOf(d, userId) {
     donateMinLove: dp.minLove,
     dailyStayLove: Number(cfg.dailyStayLove) || 0,
     stayStreak7Love: Number(cfg.stayStreak7Love) || 0,
-    afterSaleDays: Number(cfg.afterSaleDays) || 7,
+    afterSaleDays: require('./settlementConfig').daysOf(cfg.afterSaleDays, 7),
     // 公益时长（2026-11-12 新口径）：购物自动发放 + 运营发放，余额与规则随 summary 下发
     // 旧字段 durationEnabled 的历史语义是「爱心值兑换入口开放」，必须保持兼容；
     // 新客户端用 durationVisible 判断是否展示公益时长卡片。

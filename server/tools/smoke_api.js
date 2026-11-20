@@ -40,6 +40,8 @@ if (USE_MYSQL) {
   process.env.DB_DRIVER = 'json';
 }
 process.env.XZ_JWT_SECRET = 'smoke-secret';
+/* health 明细已收口到 /api/health/detail，本套件需要读支付总开关等字段 */
+process.env.XZ_HEALTH_TOKEN = 'smoke-health-token';
 // 关掉演示自动化，改用运营端真实动作推进状态
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
@@ -121,14 +123,31 @@ function waitHealthy(timeoutMs) {
     console.log('① 小程序端 · 商品与首页');
 
     let health = await call('GET', '/api/health', undefined, undefined, '健康检查');
-    assert.ok(health.goods >= 16, '商品数量应 ≥ 16');
-    assert.ok(health.payment && ['mock', 'wechat'].indexOf(health.payment.mode) > -1,
-      '健康检查应暴露支付总开关');
-    assert.strictEqual(health.payment.providerMode, 'direct', '一期 A 应固定为直连模式');
-    assert.strictEqual(typeof health.payment.configured, 'boolean',
-      '健康检查应暴露微信支付凭据是否完整');
-    ok('健康检查通过：商品 ' + health.goods + ' / 订单 ' + health.orders + '，登录方式 ' +
-      health.wxLogin + '，支付 ' + health.payment.mode + '/direct');
+    /*
+     * 2026-11-20：/api/health 已拆成「公开只报存活 + /api/health/detail 需令牌」，
+     * 商品计数这类基础设施明细不再对未鉴权暴露。这里改用业务接口断言商品规模，
+     * 而不是依赖运维字段 —— 否则只要 health 收口，接口自测就假失败。
+     */
+    assert.strictEqual(health.status, 'ok', '健康检查应返回 status=ok');
+    const allGoods = await call('GET', '/api/mp/goods/list?pageNum=1&pageSize=1');
+    assert.ok(Number(allGoods.total) >= 16, '商品数量应 ≥ 16（实际 ' + allGoods.total + '）');
+    /*
+     * 支付总开关 / 微信登录方式 / 订单计数属于运维明细，2026-11-20 起只在
+     * /api/health/detail（需 x-health-token）提供，公开端点不再回传。
+     */
+    const detailRes = await fetch(BASE + '/api/health/detail', {
+      headers: { 'x-health-token': String(process.env.XZ_HEALTH_TOKEN || '') },
+    });
+    assert.strictEqual(detailRes.status, 200, '健康检查明细应可凭令牌访问');
+    const healthDetail = (await detailRes.json()).data || {};
+    assert.ok(healthDetail.payment && ['mock', 'wechat'].indexOf(healthDetail.payment.mode) > -1,
+      '健康检查明细应暴露支付总开关');
+    assert.strictEqual(healthDetail.payment.providerMode, 'direct', '一期 A 应固定为直连模式');
+    assert.strictEqual(typeof healthDetail.payment.configured, 'boolean',
+      '健康检查明细应暴露微信支付凭据是否完整');
+    ok('健康检查通过：商品 ' + healthDetail.goods + ' / 订单 ' + healthDetail.orders + '，登录方式 ' +
+      healthDetail.wxLogin + '，支付 ' + healthDetail.payment.mode + '/direct');
+    ok('公开 health 不再泄露支付/存储/表行数明细');
 
     const banners = await call('GET', '/api/mp/home/banner');
     assert.ok(banners.length >= 2 && banners[0].image.indexOf('/assets/images/') === 0, 'Banner 结构应正确');

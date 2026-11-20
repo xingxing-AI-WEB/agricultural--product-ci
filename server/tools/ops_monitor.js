@@ -1,14 +1,14 @@
 /**
  * 运维监控 · 探活 + 指标 + 告警（P0-7）
  *
- * 数据源：GET /api/health（本项目已暴露 status / capacity / memoryMB / wxLogin / uptimeSec）
+ * 数据源：GET /api/health/detail（本项目已暴露 status / capacity / memoryMB / wxLogin / uptimeSec）
  * 告警渠道：企业微信群机器人 / 钉钉 / 任意兼容 webhook（XZ_ALERT_WEBHOOK）
  * 去重：同一标题在 XZ_ALERT_COOLDOWN_MS（默认 5 分钟）内只发一次，避免刷屏
  *
  * 用法：
  *   node tools/ops_monitor.js --once              # 单次检查，critical 时退出码 1（可接 CI / 计划任务）
  *   node tools/ops_monitor.js --daemon            # 常驻，每 XZ_MONITOR_INTERVAL_MS 检查一次
- *   XZ_MONITOR_URL=http://app:8080/api/health node tools/ops_monitor.js --daemon
+ *   XZ_MONITOR_URL=http://app:8080/api/health/detail node tools/ops_monitor.js --daemon
  *
  * 环境变量：
  *   XZ_MONITOR_URL          默认 http://127.0.0.1:8080/api/health
@@ -24,7 +24,7 @@ const https = require('https');
 const fs = require('fs');
 const path = require('path');
 
-const TARGET_URL = process.env.XZ_MONITOR_URL || 'http://127.0.0.1:8080/api/health';
+const TARGET_URL = process.env.XZ_MONITOR_URL || 'http://127.0.0.1:8080/api/health/detail';
 const INTERVAL = Number(process.env.XZ_MONITOR_INTERVAL_MS || 30000);
 const MEM_WARN_MB = Number(process.env.XZ_MEM_WARN_MB || 512);
 const WEBHOOK = process.env.XZ_ALERT_WEBHOOK || '';
@@ -93,6 +93,8 @@ function probe() {
     const req = mod.request({
       hostname: u.hostname, port: u.port || (u.protocol === 'https:' ? 443 : 80),
       path: u.pathname + u.search, method: 'GET', family: 4, timeout: 5000,
+      /* 2026-11-20：明细字段已搬到 /api/health/detail，需要这个头才能拿到 capacity */
+      headers: { 'x-health-token': String(process.env.XZ_HEALTH_TOKEN || '') },
     }, function (res) {
       let b = '';
       res.on('data', function (c) { b += c; });

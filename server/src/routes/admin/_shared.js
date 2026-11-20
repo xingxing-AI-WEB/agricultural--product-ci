@@ -3,6 +3,8 @@
 const adminRules = require('../../adminRules');
 const notify = require('../../notify');
 const rules = require('../../rules');
+/* 证件材料审核通过后要真删文件，不只是删记录（审计 005） */
+const upload = require('../../upload');
 
 /**
  * 入驻/认证结果通知：同一农户同一结果只推一条（重复审核/重试不叠加）。
@@ -132,6 +134,12 @@ function applyCertResult(d, cert, result, reason, admin) {
       f.materials = (f.materials || []).filter(keep);
       f.materialDeleted = true;
       removed.forEach(function (m, i) {
+        /*
+         * 合规红线（2026-11-20 审计 005）：通过后必须删掉证件文件本身，
+         * 不只是删记录。原来只过滤 materials，身份证照片仍躺在磁盘上，
+         * 而 /uploads/* 先于鉴权直出 —— 与「24 小时内删除」的承诺直接矛盾。
+         */
+        if (m && m.url) upload.removeByUrl(m.url);
         const log = adminRules.writeMaterialLog(d, admin, f.farmerId, f.name, m.type);
         log.time = now - i * 60 * 1000;
       });
@@ -152,7 +160,10 @@ function applyCertResult(d, cert, result, reason, admin) {
     if (result === 1) {
       const keep = function (m) { return farmerProfile.KEEP_AFTER_APPROVE.indexOf(m.type) > -1; };
       (meta.materials || []).forEach(function (m) {
-        if (!keep(m)) adminRules.writeMaterialLog(d, admin, row.farmerId, row.name, m.type);
+        if (keep(m)) return;
+        /* 同上：删记录的同时必须删文件，否则证件照仍可被直接访问 */
+        if (m && m.url) upload.removeByUrl(m.url);
+        adminRules.writeMaterialLog(d, admin, row.farmerId, row.name, m.type);
       });
       meta.materials = (meta.materials || []).filter(keep);
       meta.materialDeleted = true;
@@ -172,4 +183,6 @@ function applyCertResult(d, cert, result, reason, admin) {
   }
 }
 
-module.exports = { num, str, effectiveCert, farmerRow, applyCertResult, adminRules, rules };
+module.exports = {
+  num, str, effectiveCert, farmerRow, applyCertResult, adminRules, rules,
+};

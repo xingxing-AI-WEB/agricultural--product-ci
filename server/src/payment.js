@@ -482,9 +482,17 @@ async function completePayment(ctx, input) {
 
 /** mock 环境直接模拟支付通知；正式环境只允许服务端验签后调用 completePayment。 */
 async function mockPay(ctx, order) {
+  /*
+   * 生产环境一律否决，不看任何体验开关。
+   * 原来 XZ_EXPERIENCE_PAY=true 会让两道拦截同时失效 —— 任何登录用户对自己的
+   * 待付款订单调一次支付接口，就能零成本变成「已支付」，连带发货、结算、佣金、爱心值。
+   * 体验版要模拟支付，请用 XZ_PAY_MODE=mock 的独立环境，不要在正式环境开后门。
+   */
+  if (process.env.NODE_ENV === 'production') {
+    throw bizError(50301, '真实支付请先调用支付准备接口，禁止直接标记已支付');
+  }
   const experiencePay = process.env.XZ_EXPERIENCE_PAY === 'true';
-  if ((paymentMode() !== 'mock' && !experiencePay) ||
-      (process.env.NODE_ENV === 'production' && !experiencePay)) {
+  if (paymentMode() !== 'mock' && !experiencePay) {
     throw bizError(50301, '真实支付请先调用支付准备接口，禁止直接标记已支付');
   }
   const tx = createPaymentAttempt(ctx.d, order, 'mock');

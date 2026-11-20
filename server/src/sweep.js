@@ -28,8 +28,17 @@ const AUTO_SHIP_AFTER_MS = 60 * 1000;
 const AUTO_CERT_APPROVE_AFTER_MS = 20 * 1000;
 const INTERVAL_MS = 3000;
 
-const DEMO_AUTO_SHIP = process.env.XZ_DEMO_AUTO_SHIP !== 'false';
-const DEMO_AUTO_CERT = process.env.XZ_DEMO_AUTO_CERT !== 'false';
+/*
+ * 演示自动化：只有显式写 'true' 才开，且生产环境一律关。
+ *
+ * 原来是 `!== 'false'`（不配即开）：配了 XZ_DEMO_AUTO_CERT 的部署忘了关，
+ * 残疾人认证提交 20 秒后自动过审——这是助残资质，不是普通商品；
+ * AUTO_SHIP 同理，付款后自动标记发货会凭空产生履约记录。
+ * 默认值一律取安全侧：不配 = 关闭。
+ */
+const IS_PROD = process.env.NODE_ENV === 'production';
+const DEMO_AUTO_SHIP = !IS_PROD && process.env.XZ_DEMO_AUTO_SHIP === 'true';
+const DEMO_AUTO_CERT = !IS_PROD && process.env.XZ_DEMO_AUTO_CERT === 'true';
 
 /**
  * 本次进程启动时间：演示自动化只作用于「本次运行期间新产生」的数据，
@@ -90,9 +99,10 @@ function sweepOrdersAndCert(d, now) {
   let changed = false;
   // 自动确认 / 售后窗口读运营配置（1105 会议配置项），不再只认环境变量
   const effCfg = require('./settlementConfig').effective(d, {}).config;
-  const autoConfirmDays = Number(effCfg.autoConfirmDays) || 15;
+  /* 0 是合法值（关闭售后 / 立即确认），必须用 daysOf 而不是 `|| 默认值` */
+  const autoConfirmDays = require('./settlementConfig').daysOf(effCfg.autoConfirmDays, 15);
   const autoConfirmMs = autoConfirmDays * 24 * 3600 * 1000;
-  const afterSaleDays = Number(effCfg.afterSaleDays) || 7;
+  const afterSaleDays = require('./settlementConfig').daysOf(effCfg.afterSaleDays, 7);
 
   d.orders.forEach(function (o) {
     if (o.status === 0 && now - o.createTime >= rules.CONST.ORDER_TIMEOUT_MS) {
@@ -190,6 +200,8 @@ function approveFarmerRow(d, f, auditorName, now) {
   row.auditReason = '';
   const removed = farmerProfile.pruneMaterialsAfterApprove(row);
   removed.forEach(function (m, i) {
+    /* 审计 005：自动过审路径同样要真删文件，不能只删记录 */
+    if (m && m.url) require('./upload').removeByUrl(m.url);
     const log = adminRules.writeMaterialLog(d, { adminId: 3, name: auditorName }, f.farmerId, f.name, m.type);
     log.purpose = '助残农户认证一级审核';
     log.time = now - i * 60 * 1000;
@@ -229,6 +241,8 @@ function approveFarmerCert(d, auditorName, now) {
   f.materials = f.materials.filter(keep);
 
   removed.forEach(function (m, i) {
+    /* 审计 005：删记录的同时删文件 */
+    if (m && m.url) require('./upload').removeByUrl(m.url);
     const adminRules = require('./adminRules');
     const log = adminRules.writeMaterialLog(d, { adminId: 3, name: auditorName }, f.farmerId, f.name, m.type);
     log.purpose = '助残农户认证一级审核';
@@ -255,6 +269,15 @@ function sweepMaterialRetention(d, now) {
     const base = m.auditTime || m.submitTime;
     if (!m.materialDeleted && base && now - base >= rules.CONST.MATERIAL_RETENTION_MS) {
       m.materialDeleted = true;
+      /*
+       * 24 小时保留期到期清理（审计 005）：同样必须删掉文件本身。
+       * 原来这里只过滤掉记录，身份证照片仍留在磁盘上且可被直连访问。
+       */
+      (m.materials || []).forEach(function (x) {
+        if (!x) return;
+        if (farmerProfile.KEEP_AFTER_APPROVE.indexOf(x.type) > -1) return;
+        if (x.url) require('./upload').removeByUrl(x.url);
+      });
       m.materials = m.materials.filter(function (x) {
         return farmerProfile.KEEP_AFTER_APPROVE.indexOf(x.type) > -1;
       });
@@ -445,4 +468,7 @@ module.exports = {
   approveFarmerCert,
   pushMessage,
   sweepGoodsQualification,
+  /* 供启动横幅与安全自检读取「实际生效」的值，避免再拿 process.env 猜 */
+  DEMO_AUTO_SHIP,
+  DEMO_AUTO_CERT,
 };

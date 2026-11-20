@@ -137,8 +137,14 @@ module.exports = {
       if (data.length > 3 * 1024 * 1024) throw bizError(40002, '图片过大（请压缩到 2MB 以内）');
       const ext = String(q.ext || 'jpg').replace(/[^a-z0-9]/gi, '').slice(0, 5) || 'jpg';
       const maxBytes = scene === 'goods' ? 500 * 1024 : undefined;
+      /*
+       * 证件类文件名不能可枚举（审计 005）：原来是「userId + 毫秒 + 4 位随机」，
+       * 知道大致上传时间窗就能暴破。改成 16 位 crypto 随机 hex。
+       * 注意用 hex 而非 base64：saveImage 会过滤非安全字符，base64 的 +/ 会被吃掉。
+       */
+      const rand = require('crypto').randomBytes(8).toString('hex');
       const url = await upload.saveImage(
-        scene + '-' + ctx.user.userId + '-' + Date.now() + '-' + Math.floor(Math.random() * 10000),
+        scene + '-' + ctx.user.userId + '-' + Date.now() + '-' + rand,
         data, ext, maxBytes
       );
       return { url: url };

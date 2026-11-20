@@ -17,10 +17,18 @@ function formatTime(ts, pattern) {
     .replace('ss', pad(d.getSeconds()));
 }
 
-/** 订单号：yyyyMMdd + 6 位序号 */
+/**
+ * 订单号：yyyyMMddHHmmss + 6 位随机。
+ *
+ * 原来只精确到日期、尾段 6 位随机（约 90 万空间），日订单上千后同一天撞号是
+ * 概率问题，撞上就是一次下单 500。精确到秒后，只有「同一秒内 + 尾号相同」才撞，
+ * 概率降到可忽略，且不引入跨请求共享序号（快照里的 d.seq 并发下会取到同一个值）。
+ * 长度 20 位，前缀 14 位时间戳对运营排障也可读。
+ */
 function genOrderNo() {
   const d = new Date();
-  const head = '' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate());
+  const head = '' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
+    pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
   return head + String(Math.floor(Math.random() * 900000) + 100000);
 }
 

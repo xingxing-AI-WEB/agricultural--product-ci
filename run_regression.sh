@@ -4,6 +4,15 @@ set -u
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 export NODE_ENV=test
+# 门禁必须是确定性的：server/.env 一旦配了 XZ_PAY_MODE=wechat，config.js 会优先取它，
+# 于是 mock 用例真去打微信退款接口（404 订单不存在）、演示下单被真实支付拦截，
+# 门禁红得莫名其妙。这里强制 mock，真实支付链路由 production_preflight 与线上验证负责。
+export XZ_PAY_MODE=mock
+# 兜底隔离数据目录：任何忘了自己设 XZ_DATA_DIR 的冒烟脚本都不会读写到 server/data
+# （12:47 那次事故就是某脚本在默认库上提交了空快照，把本地数据清空了）。
+# 自己设了 XZ_DATA_DIR 的脚本不受影响（它们会覆盖这个值）。
+export XZ_DATA_DIR="${TMPDIR:-/tmp}/xz-regression-$$"
+mkdir -p "$XZ_DATA_DIR"
 # Legacy checkout fixtures share the seeded merchant account with the buyer.
 # The dedicated own-purchase test explicitly removes this test-only bypass.
 export XZ_TEST_BYPASS_OWN_SHOP_GUARD=true
@@ -76,6 +85,29 @@ run_test "story consistency (json)" server tools/smoke_story_consistency.js
 run_test "review unlock (json)" server tools/smoke_review_unlock.js
 run_test "product store v2" server tools/smoke_product_store_v2.js
 run_test "bootstrap data" server tools/smoke_bootstrap_real_data.js
+# ---------------------------------------------------------------------------
+# 上线前审计补入（2026-11-20）：这 16 个脚本此前没进门禁，其中超卖、资金对账、
+# 发货同步、实时结算正是「出事最疼」的几块。未纳入的脚本见 server/tools/gate_allowlist.txt。
+# ---------------------------------------------------------------------------
+run_test "oversell" server tools/smoke_oversell.js
+run_test "fund audit" server tools/smoke_fund_audit.js
+run_test "wechat shipping" server tools/smoke_wechat_shipping.js
+run_test "settlement realtime" server tools/smoke_settlement_realtime.js
+run_test "oss" server tools/smoke_oss.js
+run_test "donate" server tools/smoke_donate.js
+run_test "shop setup gate" server tools/smoke_shop_setup_gate.js
+run_test "store name" server tools/smoke_store_name.js
+run_test "admin fixes" server tools/smoke_admin_fixes.js
+run_test "audit redaction" server tools/smoke_audit_redaction.js
+run_test "consistency" server tools/smoke_consistency.js
+run_test "database guard" server tools/smoke_database_guard.js
+run_test "duration config" server tools/smoke_duration.js
+run_test "message" server tools/smoke_message.js
+run_test "mp settlement params" server tools/smoke_mp_settlement_params.js
+run_test "recent views" server tools/smoke_recent_views.js
+run_test "order commit compensation" server tools/smoke_order_commit_compensation.js
+run_test "health exposure" server tools/smoke_health_exposure.js
+run_test "cert material purge" server tools/smoke_cert_material_purge.js
 
 echo "" | tee -a "$LOG"
 echo ">>> [START] MySQL schema (DB_NAME=${DB_NAME:-xiangzhu_youxuan_smoke3})" | tee -a "$LOG"
@@ -173,6 +205,13 @@ echo ">>> admin production guard" | tee -a "$LOG"
 (cd "$ROOT/admin" && node tools/verify_production_build.js) | tee -a "$LOG"
 PROD_GUARD_RC=${PIPESTATUS[0]}
 [ "$PROD_GUARD_RC" -eq 0 ] || FAILED=1
+
+# 漏跑检测：新增 smoke_*.js 必须接进门禁或在 gate_allowlist.txt 写理由，
+# 否则「门禁全绿」就不代表「全跑过」。
+echo ">>> gate coverage" | tee -a "$LOG"
+node "$ROOT/server/tools/gate_coverage.js" | tee -a "$LOG"
+GATE_RC=${PIPESTATUS[0]}
+[ "$GATE_RC" -eq 0 ] || FAILED=1
 
 echo "" | tee -a "$LOG"
 echo "=== REGRESSION DONE $(date) failed=$FAILED ===" | tee -a "$LOG"
