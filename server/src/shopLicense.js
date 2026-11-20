@@ -134,6 +134,25 @@ function isExpired(expire, nowMs) {
   return now > end;
 }
 
+/** 临期预警窗口（天）：到期前 30 天内提醒运营换证，对应第二十七条「定期核验更新」 */
+const EXPIRING_DAYS = 30;
+
+/**
+ * 证照是否即将到期（30 天内）
+ *
+ * 已过期不算临期 —— 过期是「已经违规」，处理动作不同（先停业还是先换证），
+ * 混在一个数里会让运营分不清轻重缓急。
+ */
+function isExpiring(expire, nowMs) {
+  const s = String(expire || '').trim();
+  if (!s || s === LONG_TERM) return false;
+  if (!isExpireText(s)) return false;
+  const now = nowMs === undefined ? Date.now() : nowMs;
+  if (isExpired(s, now)) return false;
+  const end = new Date(s + 'T23:59:59').getTime();
+  return end - now <= EXPIRING_DAYS * 24 * 3600 * 1000;
+}
+
 /**
  * 清洗运营端提交的证照字段（保存时用，宽松：允许分步录入）
  *
@@ -266,6 +285,12 @@ function summaryOf(shop, nowMs) {
     /** 已登记且四要素齐（不管核验时间），可审核通过 */
     eligible: el.ok,
     exempt: el.exempt,
+    /**
+     * 30 天内到期。单独给字段而不是塞进 state：
+     * state 已被前端做成配色映射（4 色 5 值），再插一个值要连带改配色和筛选，
+     * 而「临期」本质是 pending/verified 之上的一个提醒标记，不该改变核验状态本身。
+     */
+    expiring: !el.expired && isExpiring(s.licenseExpire, nowMs),
     state: state,
     stateText: STATE_TEXT[state],
     reason: el.reason,
@@ -291,17 +316,95 @@ function detailOf(shop, nowMs) {
   });
 }
 
+/**
+ * C 端公示视图（《电子商务法》第十五条）
+ *
+ * 第十五条：电子商务经营者应当在其首页显著位置，持续公示营业执照信息、
+ * 与其经营业务有关的行政许可信息、属于依照本法第十条规定的不需要办理
+ * 市场主体登记情形等信息，或者上述信息的链接标识。
+ *
+ * 平台内经营者也在「电子商务经营者」范围内 —— 商家店铺页/商品页公示
+ * 主体信息是法定义务，不只是平台自身在「关于我们」页挂个执照就行。
+ *
+ * 三条硬口径：
+ *   1. 只公示「已核验且未过期」的。未核验 = 平台还没履行核验义务，
+ *      这时候把信息挂出去等于公示一份没核过的材料，比不公示更糟。
+ *      注意返回 disclosed:false 而不是 "暂未公示" 文案 —— 那是把平台的
+ *      失职印在顾客脸上，前端应该整块隐藏。
+ *   2. 豁免户不公示执照，公示「依法无需登记」这一事实本身，
+ *      这正是第十五条第二类应公示信息。写成一句能看懂的人话，
+ *      而不是甩法条编号。
+ *   3. **不下发照片地址**。营业执照照片是核验留档，公示的是登记信息
+ *      （名称/类型/代码/有效期），原图给出去会被拿去冒用开店。
+ *      因此这里刻意不含 licenseImg，前端也拿不到。
+ *
+ * @returns {{disclosed:false} | object}
+ */
+function publicView(shop, nowMs) {
+  const s = shop || {};
+  const verifiedAt = Number(s.licenseVerifiedAt || 0);
+  const el = auditEligibility(s, nowMs);
+
+  // 未核验 / 已过期 / 要素不齐 → 不公示
+  if (!verifiedAt || !el.ok) return { disclosed: false };
+
+  if (el.exempt) {
+    return {
+      disclosed: true,
+      exempt: true,
+      entityType: 'individual',
+      entityTypeLabel: labelOf('individual'),
+      licenseName: '',
+      licenseNo: '',
+      licenseExpire: '',
+      title: '依法无需办理市场主体登记',
+      note: '本店销售农户自产的农副产品，依《电子商务法》第十条免于办理市场主体登记；' +
+        '经营者身份已由平台核验，并已关联实名认证农户。',
+      verifiedAt: verifiedAt,
+      verifiedDate: fmtDate(verifiedAt),
+    };
+  }
+
+  return {
+    disclosed: true,
+    exempt: false,
+    entityType: s.entityType,
+    entityTypeLabel: labelOf(s.entityType),
+    licenseName: s.licenseName || '',
+    licenseNo: s.licenseNo || '',
+    licenseExpire: s.licenseExpire || '',
+    title: '营业执照',
+    note: '以上主体信息由平台核验登记，与营业执照登记信息一致。',
+    verifiedAt: verifiedAt,
+    verifiedDate: fmtDate(verifiedAt),
+  };
+}
+
+/** 毫秒时间戳 → YYYY-MM-DD（公示页只显示到天，不必给到秒） */
+function fmtDate(ms) {
+  const n = Number(ms || 0);
+  if (!n) return '';
+  const d = new Date(n);
+  if (isNaN(d.getTime())) return '';
+  return d.getFullYear() + '-' +
+    String(d.getMonth() + 1).padStart(2, '0') + '-' +
+    String(d.getDate()).padStart(2, '0');
+}
+
 module.exports = {
   ENTITY_TYPES: ENTITY_TYPES,
   LONG_TERM: LONG_TERM,
+  EXPIRING_DAYS: EXPIRING_DAYS,
   FIELD_LABEL: FIELD_LABEL,
   options: options,
   typeOf: typeOf,
   labelOf: labelOf,
   isExpireText: isExpireText,
   isExpired: isExpired,
+  isExpiring: isExpiring,
   sanitize: sanitize,
   auditEligibility: auditEligibility,
   summaryOf: summaryOf,
   detailOf: detailOf,
+  publicView: publicView,
 };

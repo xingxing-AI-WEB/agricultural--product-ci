@@ -56,6 +56,15 @@ const licenseGapCount = computed(() => {
   return l.missing + l.expired + l.pending
 })
 
+/**
+ * 证照 30 天内到期数。
+ *
+ * 这一项和「待核验」分开算，因为动作不同：待核验是「材料还没核对」，
+ * 临期是「已经核对过，但 30 天后会失效」—— 前者补材料，后者催商家换证。
+ * 混成一个数，运营就会把换证的事一直往后拖，直到过期那天变成「已过期」。
+ */
+const licenseExpiringCount = computed(() => summary.value?.license?.expiring ?? 0)
+
 const statusFilter = ref('all')
 const typeFilter = ref('all')
 const noCoordOnly = ref(false)
@@ -140,6 +149,15 @@ function quickFilterNoCoord(): void {
 /** 顶部「证照待核验」KPI 点击：把未核验的店排成待办队列 */
 function quickFilterLicense(): void {
   licenseFilter.value = 'gap'
+  noCoordOnly.value = false
+  statusFilter.value = 'all'
+  pageNum.value = 1
+  loadList()
+}
+
+/** 顶部「证照临期」KPI 点击：30 天内到期的店排成换证队列 */
+function quickFilterLicenseExpiring(): void {
+  licenseFilter.value = 'expiring'
   noCoordOnly.value = false
   statusFilter.value = 'all'
   pageNum.value = 1
@@ -590,6 +608,10 @@ async function onRefreshGeo(): Promise<void> {
         <div class="kpi-v">{{ licenseGapCount }}</div>
         <div class="kpi-k">证照待核验（点击筛选）</div>
       </div>
+      <div class="kpi kpi-gold" @click="quickFilterLicenseExpiring">
+        <div class="kpi-v">{{ licenseExpiringCount }}</div>
+        <div class="kpi-k">证照 30 天内到期</div>
+      </div>
     </div>
 
     <PanelCard body-class="no-pad">
@@ -675,6 +697,8 @@ async function onRefreshGeo(): Promise<void> {
                   {{ row.license?.stateText || '未登记' }}
                 </el-tag>
                 <span v-if="row.license?.exempt" class="form-tip" style="margin-left: 4px">免登记</span>
+                <!-- 临期单独标出来：state 还是「已核验」，但再不换证就变「已过期」 -->
+                <span v-if="row.license?.expiring" class="expiring-note">{{ row.license?.licenseExpire }} 到期</span>
               </span>
             </el-tooltip>
           </template>
@@ -814,7 +838,7 @@ async function onRefreshGeo(): Promise<void> {
               </div>
               <div class="cell"><div class="k">证照主体名称</div><div class="v">{{ detail.license.licenseName || '—' }}</div></div>
               <div class="cell"><div class="k">统一社会信用代码</div><div class="v code">{{ detail.license.licenseNo || '—' }}</div></div>
-              <div class="cell"><div class="k">有效期至</div><div class="v">{{ detail.license.licenseExpire || '—' }}</div></div>
+              <div class="cell"><div class="k">有效期至</div><div class="v">{{ detail.license.licenseExpire || '—' }}<span v-if="detail.license.expiring" class="expiring-note">30 天内到期，请提醒商家换证</span></div></div>
               <div class="cell">
                 <div class="k">核验时间</div>
                 <div class="v">{{ detail.license.verifiedAt ? formatDateTime(detail.license.verifiedAt) : '未核验' }}</div>
@@ -1087,7 +1111,9 @@ async function onRefreshGeo(): Promise<void> {
 
 .kpi-row {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  /* 7 张卡：总数 / 营业 / 待审 / 停业 / 缺坐标 / 待核验 / 临期。
+     运营端主用 1440+，每列 170px 左右刚好放两行标签 */
+  grid-template-columns: repeat(7, 1fr);
   gap: 12px;
   margin-bottom: 12px;
 }
@@ -1120,6 +1146,15 @@ async function onRefreshGeo(): Promise<void> {
 .kpi-total .kpi-v { color: var(--green-800, #17452e); }
 .kpi-green .kpi-v { color: var(--green-600, #3d8f5f); }
 .kpi-warn .kpi-v { color: var(--amber, #c96a20); }
+.kpi-gold .kpi-v { color: var(--gold-700, #a8842f); }
+
+/* 证照临期标注：跟 state 标签并列，提醒「再过几天就失效了」 */
+.expiring-note {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--amber, #c96a20);
+  white-space: nowrap;
+}
 .kpi-gray .kpi-v { color: var(--ink-3); }
 .kpi-red .kpi-v { color: var(--red, #d64541); }
 

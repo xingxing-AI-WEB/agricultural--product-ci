@@ -140,6 +140,41 @@ async function createShop(token, extra) {
   return call('POST', '/api/admin/shop/save', payload, token, '新建店铺');
 }
 
+/**
+ * 组装「改店铺」的完整 payload。
+ *
+ * 运营端 save 是整体覆盖语义，少传基础字段会被当成清空，
+ * 所以每次改一家店都要把基础字段带全（证照字段例外：不传 = 不改）。
+ */
+function shopPayload(shopId, name, extra) {
+  return Object.assign({
+    shopId: shopId,
+    name: name,
+    shopType: 1,
+    province: '湖南',
+    city: '长沙',
+    district: '岳麓区',
+    address: '岳麓区测试路 1 号',
+    lng: 112.9,
+    lat: 28.2,
+    deliveryEnabled: 1,
+    deliveryFeeFen: 300,
+    freeDeliveryFen: 0,
+    minOrderFen: 0,
+    businessHours: '08:00-22:00',
+    avgPrepareMin: 20,
+    platformRate: 0.06,
+  }, extra || {});
+}
+
+/** 相对今天的日期文本（YYYY-MM-DD），用于临期边界断言 */
+function dayText(offsetDays) {
+  const d = new Date(Date.now() + offsetDays * 86400000);
+  return d.getFullYear() + '-' +
+    String(d.getMonth() + 1).padStart(2, '0') + '-' +
+    String(d.getDate()).padStart(2, '0');
+}
+
 (async function run() {
   let failed = null;
   try {
@@ -388,6 +423,131 @@ async function createShop(token, extra) {
     );
     ok('KPI 口径自洽：verified ' + sum.verified + ' + missing ' + sum.missing +
       ' + expired ' + sum.expired + ' + pending ' + sum.pending + ' = ' + verifiedList.summary.total);
+
+    /* ---------------- ⑬ C 端公示（《电商法》第十五条） ---------------- */
+    console.log('⑬ C 端公示：只公示已核验且有效的主体信息');
+    const pub = await call('GET', '/api/mp/shop/license?shopId=' + plain.shopId,
+      null, undefined, 'C 端公示');
+    assert.strictEqual(pub.license.disclosed, true, '已核验且营业中的店应当公示');
+    assert.strictEqual(pub.license.licenseNo, '92430104MA4L9Z9K9Y', '公示的信用代码应与核验登记一致');
+    assert.strictEqual(pub.license.exempt, false, '个体工商户不属于免登记主体');
+    assert.ok(pub.license.licenseName, '公示必须带主体名称 —— 报送与人工核对都靠它');
+    assert.ok(pub.license.verifiedDate, '公示要给核验日期，否则说不清「什么时候核过」');
+    /*
+     * 照片不下发：营业执照原图外流会被拿去冒用开店。
+     * 这里断言整个响应体不含 /uploads/ 路径，比只查一个字段更严 ——
+     * 以后有人「顺手」加个 img 字段进来，这条也会挡住。
+     */
+    assert.strictEqual(pub.license.licenseImg, undefined, '公示内容不得包含执照照片字段');
+    assert.ok(JSON.stringify(pub).indexOf('/uploads/') === -1, '响应体里不该出现任何上传文件路径');
+    ok('已核验店公示：' + pub.license.entityTypeLabel + ' / ' + pub.license.licenseNo + '（不含照片）');
+
+    // 未核验 / 已过期 / 要素不全：一律不公示 —— 没核过就挂出去，比不公示更糟
+    const nowMs = Date.now();
+    const sample = {
+      entityType: 'individual_business',
+      licenseNo: '92430104MA4L9Z9K9Y',
+      licenseName: '长沙市岳麓区测试水果店',
+      licenseImg: '/uploads/seed/license-demo.png',
+      licenseExpire: '长期',
+    };
+    assert.strictEqual(
+      shopLicense.publicView(Object.assign({}, sample, { licenseVerifiedAt: 0 }), nowMs).disclosed,
+      false, '未核验不得公示');
+    assert.strictEqual(
+      shopLicense.publicView(Object.assign({}, sample, {
+        licenseVerifiedAt: nowMs, licenseExpire: '2020-01-01',
+      }), nowMs).disclosed,
+      false, '已过期不得公示');
+    assert.strictEqual(
+      shopLicense.publicView(Object.assign({}, sample, { licenseVerifiedAt: nowMs, licenseImg: '' }), nowMs).disclosed,
+      false, '要素不全不得公示');
+    ok('未核验 / 已过期 / 要素不全 → 一律不公示');
+
+    // 免登记主体（个人自销自产农副产品）：公示的是「无需登记」这个事实本身
+    const exemptPub = shopLicense.publicView(
+      { entityType: 'individual', farmerId: 1, licenseVerifiedAt: nowMs }, nowMs);
+    assert.strictEqual(exemptPub.disclosed, true, '豁免户已核验应公示免登记说明');
+    assert.strictEqual(exemptPub.exempt, true, '应标记为免登记');
+    assert.ok(exemptPub.note.indexOf('第十条') > -1, '免登记说明要给出法条依据，实际：' + exemptPub.note);
+    assert.strictEqual(exemptPub.licenseNo, '', '豁免户没有信用代码，不能编一个出来');
+    assert.strictEqual(exemptPub.licenseExpire, '', '豁免户没有证照有效期');
+    ok('免登记主体：公示「依法无需办理市场主体登记」+ 法条依据');
+
+    /* ---------------- ⑭ 临期提醒（第二十七条「定期核验更新」） ---------------- */
+    console.log('⑭ 证照 30 天内到期要能提前发现');
+    assert.strictEqual(shopLicense.isExpiring(dayText(20)), true, '20 天后到期应算临期');
+    assert.strictEqual(shopLicense.isExpiring(dayText(29)), true, '29 天后到期应算临期');
+    assert.strictEqual(shopLicense.isExpiring(dayText(40)), false,
+      '40 天后到期不该报临期 —— 提醒放太宽就变成噪音，没人会看');
+    assert.strictEqual(shopLicense.isExpiring('长期'), false, '长期证照永不临期');
+    assert.strictEqual(shopLicense.isExpiring('2020-01-01'), false, '已过期归「已过期」，不混进临期');
+    ok('临期窗口 30 天：20/29 天算，40 天不算，长期与已过期都不算');
+
+    // 接口层：临期的店要能被筛出来（运营的实际动作是「点一下拿到换证清单」）
+    const soonText = dayText(20);
+    await call('POST', '/api/admin/shop/save', shopPayload(plain.shopId, plain.name, {
+      entityType: 'individual_business',
+      licenseNo: '92430104MA4L9Z9K9Y',
+      licenseName: '长沙市岳麓区测试水果店',
+      licenseImg: '/uploads/seed/license-demo.png',
+      licenseExpire: soonText,
+    }), token, '改成临期');
+    const expiringList = await call('GET',
+      '/api/admin/shop/list?licenseState=expiring&pageNum=1&pageSize=50', null, token, '临期筛选');
+    const soonRow = expiringList.list.filter(function (s) { return s.shopId === plain.shopId; })[0];
+    assert.ok(soonRow, '刚改成 ' + soonText + ' 到期的店应出现在临期队列里');
+    assert.strictEqual(soonRow.license.expiring, true, '列表行应标出临期');
+    assert.ok(expiringList.summary.license.expiring >= 1, 'KPI 临期数应 >= 1');
+    // 临期不改变核验状态本身（换证清零是另一条规则，这里只改有效期，核验时间保持）
+    assert.notStrictEqual(soonRow.license.state, 'expired', '临期不等于过期，状态不该是 expired');
+    ok('临期筛选：命中 ' + expiringList.list.length + ' 家，KPI 计数 ' +
+      expiringList.summary.license.expiring);
+
+    // 复原成长期有效并重新核验，避免影响后面的复业用例
+    await call('POST', '/api/admin/shop/save', shopPayload(plain.shopId, plain.name, {
+      entityType: 'individual_business',
+      licenseNo: '92430104MA4L9Z9K9Y',
+      licenseName: '长沙市岳麓区测试水果店',
+      licenseImg: '/uploads/seed/license-demo.png',
+      licenseExpire: '长期',
+    }), token, '复原长期');
+    await call('POST', '/api/admin/shop/verify-license', { shopId: plain.shopId }, token, '重新核验');
+
+    /* ---------------- ⑮ 复业门禁 ---------------- */
+    console.log('⑮ 停业后复业同样要过证照门禁（堵住绕过审核的旁路）');
+    const reopen = await createShop(token, { name: '复业门禁测试店' + Math.floor(Math.random() * 10000) });
+    const reopenLicense = {
+      entityType: 'individual_business',
+      licenseNo: '92430104MA4L8Y8J8W',
+      licenseName: '长沙市岳麓区复业测试水果店',
+      licenseImg: '/uploads/seed/license-demo.png',
+      licenseExpire: '长期',
+    };
+    await call('POST', '/api/admin/shop/save',
+      shopPayload(reopen.shopId, reopen.name, reopenLicense), token, '补齐证照');
+    const opened = await call('POST', '/api/admin/shop/audit',
+      { shopId: reopen.shopId, result: 1 }, token, '审核通过');
+    assert.strictEqual(opened.status, 1, '证照齐全应能审核通过并营业');
+
+    await call('POST', '/api/admin/shop/status', { shopId: reopen.shopId, status: 3 }, token, '先停业');
+    // 停业期间执照到期：这是真实会发生的场景（一停半年，回来执照已经过期）
+    await call('POST', '/api/admin/shop/save', shopPayload(reopen.shopId, reopen.name,
+      Object.assign({}, reopenLicense, { licenseExpire: '2020-01-01' })), token, '执照到期');
+    const reopenBlocked = await expectFail('POST', '/api/admin/shop/status',
+      { shopId: reopen.shopId, status: 1 }, token, 40030, '证照过期复业');
+    assert.ok(reopenBlocked.message.indexOf('证照') > -1,
+      '报错应指向证照问题，实际：' + reopenBlocked.message);
+    ok('执照到期的停业店不能直接复业 → 40030「' + reopenBlocked.message.slice(0, 24) + '…」');
+
+    // 换证后应当能正常复业（门禁不能变成「永远开不了门」）
+    await call('POST', '/api/admin/shop/save', shopPayload(reopen.shopId, reopen.name,
+      Object.assign({}, reopenLicense, { licenseExpire: '2030-12-31' })), token, '换新证');
+    await call('POST', '/api/admin/shop/verify-license', { shopId: reopen.shopId }, token, '核验新证');
+    const reopened = await call('POST', '/api/admin/shop/status',
+      { shopId: reopen.shopId, status: 1 }, token, '换证后复业');
+    assert.strictEqual(reopened.status, 1, '换证并核验后应能复业');
+    ok('换证 + 核验后可以正常复业（门禁只拦不合规，不挡正常经营）');
   } catch (e) {
     failed = e;
   } finally {

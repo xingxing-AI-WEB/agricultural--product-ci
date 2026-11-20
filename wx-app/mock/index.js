@@ -809,6 +809,8 @@ const routes = {
       shop: (function () {
         const sh = findShop(load(), g.shopId);
         if (!sh) return null;
+        // 主体信息公示态（《电商法》第十五条）：只给两个布尔量，正文在公示页单独取
+        const pv = S.publicLicenseOf(sh.shopId);
         return {
           shopId: sh.shopId,
           name: sh.name,
@@ -819,8 +821,25 @@ const routes = {
           avgPrepareMin: sh.avgPrepareMin || 15,
           deliveryEnabled: Number(sh.deliveryEnabled) === 1,
           deliveryFeeFen: sh.deliveryFeeFen || 0,
+          licenseDisclosed: !!pv.disclosed,
+          licenseExempt: !!pv.disclosed && !!pv.exempt,
         };
       })(),
+    });
+  },
+
+  /* ---------------- 商家主体信息公示（《电商法》第十五条） ---------------- */
+  'GET /api/mp/shop/license': function (q) {
+    const shopId = Number((q && q.shopId) || 0);
+    if (!shopId) return fail(40008, '缺少店铺 ID');
+    const sh = findShop(load(), shopId);
+    if (!sh) return fail(40405, '店铺不存在');
+    // 停业的店 C 端不展示，公示页跟着下线（与真实服务端一致）
+    if (Number(sh.status) !== 1) return fail(40405, '店铺暂停营业');
+    return ok({
+      shopId: sh.shopId,
+      name: sh.name,
+      license: S.publicLicenseOf(sh.shopId),
     });
   },
 

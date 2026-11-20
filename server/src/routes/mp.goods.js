@@ -6,6 +6,7 @@ const merchantOwnership = require('../merchantOwnership');
 const goodsMedia = require('../goodsMedia');
 const goodsReviews = require('../goodsReviews');
 const addressText = require('../addressText');
+const shopLicense = require('../shopLicense');
 const { bizError } = require('../http');
 
 /**
@@ -42,6 +43,7 @@ function shopBriefOf(d, g) {
   if (!shopId) return null;
   const s = (d.shops || []).filter(function (x) { return x.shopId === shopId; })[0];
   if (!s) return null;
+  const pv = shopLicense.publicView(s);
   return {
     shopId: s.shopId,
     name: s.name,
@@ -52,6 +54,15 @@ function shopBriefOf(d, g) {
     avgPrepareMin: s.avgPrepareMin || 15,
     deliveryEnabled: Number(s.deliveryEnabled) === 1,
     deliveryFeeFen: s.deliveryFeeFen || 0,
+    /*
+     * 主体信息公示态（《电商法》第十五条）。
+     * 只给「有没有公示 / 是不是豁免户」两个布尔量：
+     * 详情页靠它们决定显示「营业执照」还是「依法无需登记」；
+     * 证照正文（名称/代码/有效期）由 /api/mp/shop/license 单独取，
+     * 不跟着商品流到处复制。
+     */
+    licenseDisclosed: pv.disclosed,
+    licenseExempt: pv.disclosed && !!pv.exempt,
   };
 }
 

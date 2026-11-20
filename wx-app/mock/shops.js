@@ -93,10 +93,98 @@ function buildShopSkus() {
   }, []);
 }
 
+/**
+ * 主体证照（与后端 seed 同口径）
+ *
+ *   社区水果店 / 便利店（shopType 1、2）→ 个体工商户，持营业执照
+ *   农场直供点 / 农户店（shopType 3、4）→ 个人销售自产农副产品，
+ *                                       依《电子商务法》第十条免于市场主体登记
+ *
+ * 演示数据刻意做成三种公示态，否则看不出这套东西在做什么：
+ *   9 / 11 已核验 → 公示营业执照
+ *   12     未核验 → 不公示（商品详情页不出现「经营主体」入口）
+ *   其余   豁免户已核验 → 公示「依法无需办理市场主体登记」
+ */
+const LICENSE = {
+  9: {
+    entityType: 'individual_business',
+    licenseNo: '92430104MA4L3K2X09',
+    licenseName: '长沙市岳麓区鲜果园水果店',
+    licenseExpire: '长期',
+    verified: true,
+  },
+  11: {
+    entityType: 'individual_business',
+    licenseNo: '92430104MA4L3K2X11',
+    licenseName: '长沙市岳麓区好邻居便利店',
+    licenseExpire: '2028-06-30',
+    verified: true,
+  },
+  12: {
+    entityType: 'individual_business',
+    licenseNo: '92430104MA4L3K2X12',
+    licenseName: '长沙市岳麓区果鲜生水果店',
+    licenseExpire: '长期',
+    // 录了但还没核验：用来演示「未核验不公示」
+    verified: false,
+  },
+};
+
+/** 演示用核验时间（固定值，避免每次刷新时间都在变） */
+const VERIFIED_AT = Date.parse('2026-10-08T10:00:00');
+const VERIFIED_DATE = '2026-10-08';
+
+/**
+ * 主体信息公示视图（《电子商务法》第十五条）
+ *
+ * mock 只负责「给出结果」，不复制服务端的判定逻辑 —— 真实环境由
+ * server/src/shopLicense.js 的 publicView 计算，两边口径由 smoke 用例守。
+ */
+function publicLicenseOf(shopId) {
+  const id = Number(shopId);
+  const s = SHOPS.filter(function (x) { return x.shopId === id; })[0];
+  if (!s) return { disclosed: false };
+
+  const fixed = LICENSE[id];
+  if (fixed && fixed.verified) {
+    return {
+      disclosed: true,
+      exempt: false,
+      entityType: fixed.entityType,
+      entityTypeLabel: '个体工商户',
+      licenseName: fixed.licenseName,
+      licenseNo: fixed.licenseNo,
+      licenseExpire: fixed.licenseExpire,
+      title: '营业执照',
+      note: '以上主体信息由平台核验登记，与营业执照登记信息一致。',
+      verifiedAt: VERIFIED_AT,
+      verifiedDate: VERIFIED_DATE,
+    };
+  }
+  if (fixed) return { disclosed: false }; // 已录入未核验
+
+  // 不在 LICENSE 表里的都是农户店 / 直供点：个人自销自产农副产品
+  return {
+    disclosed: true,
+    exempt: true,
+    entityType: 'individual',
+    entityTypeLabel: '个人（自产农副产品直销）',
+    licenseName: '',
+    licenseNo: '',
+    licenseExpire: '',
+    title: '依法无需办理市场主体登记',
+    note: '本店销售农户自产的农副产品，依《电子商务法》第十条免于办理市场主体登记；' +
+      '经营者身份已由平台核验，并已关联实名认证农户。',
+    verifiedAt: VERIFIED_AT,
+    verifiedDate: VERIFIED_DATE,
+  };
+}
+
 module.exports = {
   SHOPS: SHOPS,
   SHOP_GOODS: buildShopGoods(),
   SHOP_SKUS: buildShopSkus(),
   buildShopGoods: buildShopGoods,
   buildShopSkus: buildShopSkus,
+  publicLicenseOf: publicLicenseOf,
 };

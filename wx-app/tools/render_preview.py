@@ -880,6 +880,9 @@ DETAIL_DATA = {
     'promotion': {'enabled': True, 'soldOut': False, 'reason': '',
                   'promoterRateText': '20%', 'promoterRateConfigured': True},
     'farmer': {'farmerId': 1, 'name': DETAIL['farmerName'], 'desc': '助残农户直供 · 收益直达农户', 'storyEntry': True},
+    # 商家主体信息公示入口（《电商法》第十五条）：已核验的店才会出现这一行，
+    # 默认帧出「营业执照已公示」，豁免户的文案在 shop-license 预览里单独核对
+    'merchant': {'shopId': 9, 'name': '鲜果园·麓山店', 'licenseDisclosed': True, 'licenseExempt': False},
     'qty': 1, 'maxQty': 99,
 }
 
@@ -956,6 +959,41 @@ PAGE_DATA = {
     },
     'pages/goods-detail/index': DETAIL_DATA,
     'pages/goods-detail-own/index': DETAIL_OWN_DATA,
+    # 商家主体信息公示（《电商法》第十五条）：默认帧 = 普通主体（营业执照）。
+    # 「豁免户」和「未核验」走的是 wxml 里另外两支，只出默认帧等于这两支从没被看过，
+    # 所以用 EXTRA_STATES 各补一帧。
+    'pages/shop-license/index': {
+        'shopId': 9, 'name': '鲜果园·麓山店',
+        'loading': False, 'error': '', 'gone': False,
+        'license': {
+            'disclosed': True, 'exempt': False,
+            'entityType': 'individual_business', 'entityTypeLabel': '个体工商户',
+            'licenseName': '长沙市岳麓区鲜果园水果店',
+            'licenseNo': '92430104MA4L3K2X09',
+            'licenseExpire': '长期',
+            'title': '营业执照',
+            'note': '以上主体信息由平台核验登记，与营业执照登记信息一致。',
+            'verifiedAt': 1791280800000, 'verifiedDate': '2026-10-08',
+        },
+    },
+    'pages/shop-license-exempt/index': {
+        'shopId': 13, 'name': '李大哥家庭农场',
+        'loading': False, 'error': '', 'gone': False,
+        'license': {
+            'disclosed': True, 'exempt': True,
+            'entityType': 'individual', 'entityTypeLabel': '个人（自产农副产品直销）',
+            'licenseName': '', 'licenseNo': '', 'licenseExpire': '',
+            'title': '依法无需办理市场主体登记',
+            'note': '本店销售农户自产的农副产品，依《电子商务法》第十条免于办理市场主体登记；'
+                    '经营者身份已由平台核验，并已关联实名认证农户。',
+            'verifiedAt': 1791280800000, 'verifiedDate': '2026-10-08',
+        },
+    },
+    'pages/shop-license-none/index': {
+        'shopId': 12, 'name': '果鲜生·观沙岭店',
+        'loading': False, 'error': '', 'gone': False,
+        'license': {'disclosed': False},
+    },
     'pages/mine/index': {
         'statusBarHeight': 44 * PX2, 'navBarHeight': 44 * PX2, 'profile': PROFILE, 'profileDone': True, 'badges': BADGES,
         'avatarUrl': '',
@@ -2509,6 +2547,12 @@ EXTRA_STATES = [
      'pages/goods-detail/index'),
     ('pages/farmer-story-support/index', '农户故事·爱心支持弹层',
      'pages/farmer-story/index'),
+    # 主体信息公示的另两支：豁免户（个人自销农副产品）与「已录未核验」，
+    # 默认帧走的是「营业执照」那支，这两块 UI 不单独出帧就等于没核对
+    ('pages/shop-license-exempt/index', '经营主体·免登记说明',
+     'pages/shop-license/index'),
+    ('pages/shop-license-none/index', '经营主体·暂未公示',
+     'pages/shop-license/index'),
 ]
 
 # app.json 里 tabBar.list 的三个页签；主状态与副状态都要按这个下标高亮

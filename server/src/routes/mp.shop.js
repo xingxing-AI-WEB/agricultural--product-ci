@@ -11,6 +11,7 @@
 
 const geo = require('../geo');
 const rules = require('../rules');
+const shopLicense = require('../shopLicense');
 const { bizError } = require('../http');
 const BIZ = require('../config').BIZ;
 
@@ -47,9 +48,10 @@ function hasGeo(shop) {
 }
 
 /** 店铺对外视图（不泄漏 ownerUserId / 费率 / 保证金等内部字段） */
-function shopView(shop, loc) {
+function shopView(shop, loc, fullLicense) {
   const distance = loc ? geo.distanceM(loc.lng, loc.lat, Number(shop.lng), Number(shop.lat)) : null;
   const tier = distance === null ? 2 : geo.tierOf(distance);
+  const pv = shopLicense.publicView(shop);
   return {
     shopId: shop.shopId,
     name: shop.name,
@@ -83,6 +85,14 @@ function shopView(shop, loc) {
     tier: tier,
     tierLabel: geo.TIER_LABEL[tier],
     tierDesc: geo.TIER_DESC[tier],
+    /*
+     * 《电子商务法》第十五条：公示主体信息。
+     * 只有「已核验且有效」的才公示（未核验返回 disclosed:false），且不含执照照片。
+     *
+     * 列表只带回两个布尔量：附近店铺一次十几家，每家塞一份证照全文纯属浪费；
+     * 详情页才下发完整公示内容（fullLicense=true）。
+     */
+    license: fullLicense ? pv : { disclosed: pv.disclosed, exempt: !!pv.exempt },
   };
 }
 
@@ -224,7 +234,8 @@ module.exports = {
       if (!visible(shop)) throw bizError(40405, '店铺暂停营业');
 
       const loc = locate(ctx);
-      const view = shopView(shop, hasGeo(shop) ? loc : null);
+      // 详情页下发完整公示内容（列表只要两个布尔量，见 shopView 的说明）
+      const view = shopView(shop, hasGeo(shop) ? loc : null, true);
 
       const goods = (ctx.d.goods || []).filter(function (g) {
         return g.shopId === shopId && (g.status === undefined || g.status === 1);
@@ -242,6 +253,34 @@ module.exports = {
         goods: (sorted.list.length ? sorted.list : goods).map(function (g) {
           return goodsWithDistance(g, goodsMap, hasGeo(shop) ? loc : null, ctx.d, soldMap);
         }),
+      };
+    },
+  },
+
+  /**
+   * GET /api/mp/shop/license
+   * 商家主体信息公示（《电子商务法》第十五条）
+   *
+   * 单独立接口而不是塞进 /shop/detail：
+   *   1. 公示入口在商品详情页也要能调（那里只拿到 shopId，不想为查个证照
+   *      把整个店铺 + 100 条商品拉一遍）；
+   *   2. 公示内容可能因换证/过期而变，独立接口便于单独缓存与单独断言。
+   *
+   * 已停业的店返回 40405：C 端本来就不展示，公示页跟着下线即可。
+   */
+  'GET /api/mp/shop/license': {
+    handle: function (ctx) {
+      const shopId = parseInt(ctx.q.shopId, 10);
+      if (!shopId) throw bizError(40008, '缺少店铺 ID');
+
+      const shop = (ctx.d.shops || []).filter(function (s) { return s.shopId === shopId; })[0];
+      if (!shop) throw bizError(40405, '店铺不存在');
+      if (!visible(shop)) throw bizError(40405, '店铺暂停营业');
+
+      return {
+        shopId: shop.shopId,
+        name: shop.name,
+        license: shopLicense.publicView(shop),
       };
     },
   },

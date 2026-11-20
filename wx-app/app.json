@@ -8,6 +8,7 @@
     "pages/farmer-views/index",
     "pages/goods-list/index",
     "pages/goods-detail/index",
+    "pages/shop-license/index",
     "pages/order-confirm/index",
     "pages/pay-result/index",
     "pages/poster/index",

@@ -320,8 +320,11 @@ module.exports = {
       const licenseState = str(q.licenseState).trim();
       if (licenseState) {
         list = list.filter(function (s) {
-          const st = shopLicense.summaryOf(s).state;
-          return licenseState === 'gap' ? st !== 'verified' : st === licenseState;
+          const sum = shopLicense.summaryOf(s);
+          if (licenseState === 'gap') return sum.state !== 'verified';
+          // 临期不是 state，是叠加在「已核验/待核验」上的提醒标记
+          if (licenseState === 'expiring') return sum.expiring;
+          return sum.state === licenseState;
         });
       }
 
@@ -336,7 +339,7 @@ module.exports = {
        * 只给三个数就够运营排期 —— 未登记/待补齐、已过期、已登记未核验。
        * 「已核验」不单独给：total - 前三者 - 豁免 即为已核验，多一个数反而要对账。
        */
-      const licenseStats = { missing: 0, expired: 0, pending: 0, exempt: 0, verified: 0 };
+      const licenseStats = { missing: 0, expired: 0, expiring: 0, pending: 0, exempt: 0, verified: 0 };
       all.forEach(function (s) {
         const sum = shopLicense.summaryOf(s);
         if (sum.state === 'verified') licenseStats.verified += 1;
@@ -344,6 +347,8 @@ module.exports = {
         else if (sum.state === 'pending') licenseStats.pending += 1;
         else licenseStats.missing += 1; // missing + incomplete 合并成「待补录」
         if (sum.exempt) licenseStats.exempt += 1;
+        // 临期单独算：这些店目前合法，但 30 天内会变成「已过期」，要提前排期换证
+        if (sum.expiring) licenseStats.expiring += 1;
       });
       page.summary = {
         total: all.length,
@@ -738,6 +743,17 @@ module.exports = {
       }
       if (Number(s.status) === target) {
         throw bizError(40922, '店铺当前已是该状态');
+      }
+      /*
+       * 复业门禁：证照不合格不允许重新开业。
+       *
+       * 审核环节已经拦住「首次开业」，但「停业 → 复业」是一条绕过审核的旁路：
+       * 一家店停了大半年、执照到期了，运营点一下「复业」就又能卖货，
+       * 等于给第二十七条的核验义务开了后门。这里与 audit 用同一套口径。
+       */
+      if (target === E.shopStatus.OPEN) {
+        const el = shopLicense.auditEligibility(s);
+        if (!el.ok) throw bizError(40030, '证照未通过核验，不能复业：' + el.reason);
       }
 
       const before = { status: s.status };

@@ -220,6 +220,21 @@ Page({
           // v0.4 社区电商：门店归属（加购随单落库，结算页据此分流履约方式）
           shopId: Number(d.shopId || 0),
           fulfillTypes: d.fulfillTypes || [],
+          /*
+           * 商家主体信息公示（《电商法》第十五条）。
+           * 服务端只回「有没有公示 / 是不是豁免户」两个布尔量，
+           * 正文在公示页单独取 —— 商品详情体里不放证照全文。
+           */
+          merchant: (function () {
+            const sp = d.shop;
+            if (!sp || !sp.shopId) return null;
+            return {
+              shopId: sp.shopId,
+              name: sp.name || '',
+              licenseDisclosed: !!sp.licenseDisclosed,
+              licenseExempt: !!sp.licenseExempt,
+            };
+          })(),
           maxQty: Math.max(1, Math.min(config.const.MAX_CART_QTY, sku.stock)),
         });
         track.track('goods_detail_view', {
@@ -505,6 +520,18 @@ Page({
       url: '/pages/goods-list/index?farmerId=' + farmer.farmerId +
         '&farmerName=' + encodeURIComponent(farmer.name || ''),
     });
+  },
+
+  /**
+   * 打开经营主体信息公示（《电子商务法》第十五条）
+   *
+   * 只有服务端确认「已核验且有效」时才显示入口（licenseDisclosed），
+   * 前端不做二次判断 —— 否则会出现「入口点了进去说暂未公示」的割裂。
+   */
+  onOpenLicense: function () {
+    const m = this.data.merchant;
+    if (!m || !m.licenseDisclosed || !m.shopId) return;
+    wx.navigateTo({ url: '/pages/shop-license/index?shopId=' + m.shopId });
   },
 
   /** 底部「客服」：当前无在线客服，统一落到帮助中心（不假装有 IM 入口） */

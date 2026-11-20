@@ -1699,14 +1699,17 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       const licenseState = str(params.licenseState).trim()
       if (licenseState) {
         list = list.filter((s) => {
-          const st = licenseSummaryOf(s).state
-          return licenseState === 'gap' ? st !== 'verified' : st === licenseState
+          const sum = licenseSummaryOf(s)
+          if (licenseState === 'gap') return sum.state !== 'verified'
+          // 临期不是 state，是叠加在核验状态上的提醒标记
+          if (licenseState === 'expiring') return sum.expiring
+          return sum.state === licenseState
         })
       }
       list.sort((a, b) => b.shopId - a.shopId)
       const page = paginate(list, num(params.pageNum, 1), num(params.pageSize, 50))
       const all = db.shops
-      const license = { missing: 0, expired: 0, pending: 0, exempt: 0, verified: 0 }
+      const license = { missing: 0, expired: 0, expiring: 0, pending: 0, exempt: 0, verified: 0 }
       all.forEach((s) => {
         const sum = licenseSummaryOf(s)
         if (sum.state === 'verified') license.verified += 1
@@ -1714,6 +1717,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         else if (sum.state === 'pending') license.pending += 1
         else license.missing += 1
         if (sum.exempt) license.exempt += 1
+        if (sum.expiring) license.expiring += 1
       })
       const summary = {
         total: all.length,
@@ -1959,6 +1963,19 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         return fail(40921, '待审核 / 已驳回店铺不能直接启停，请先走审核流程') as MockResult<T>
       }
       if (s.status === target) return fail(40922, '店铺当前已是该状态') as MockResult<T>
+      /*
+       * 复业门禁（与后端一致）：审核通过后停业、执照到期的店，
+       * 不能靠「复业」绕开证照核验直接恢复营业。
+       */
+      if (target === 1) {
+        const el = licenseSummaryOf(s)
+        if (!el.eligible) {
+          return fail(
+            40030,
+            `证照未通过核验，不能复业：${el.reason || '该店还没有登记主体证照'}`,
+          ) as MockResult<T>
+        }
+      }
       const before = { status: s.status }
       s.status = target
       writeOperationLog(
@@ -3368,6 +3385,16 @@ function mockLicenseExpired(expire: string): boolean {
   return !Number.isNaN(end) && Date.now() > end
 }
 
+/** 30 天内到期（与后端 shopLicense.EXPIRING_DAYS 同口径）；已过期不算临期 */
+function mockLicenseExpiring(expire: string): boolean {
+  if (!expire || expire === '长期') return false
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(expire)) return false
+  if (mockLicenseExpired(expire)) return false
+  const end = new Date(expire + 'T23:59:59').getTime()
+  if (Number.isNaN(end)) return false
+  return end - Date.now() <= 30 * 24 * 3600 * 1000
+}
+
 /**
  * 证照摘要。mock 的 ShopRow 没有 farmerId 字段，所以「个人豁免需绑定农户」这一条
  * 在 mock 里视为已满足 —— 离线演示不覆盖这项门禁，真机行为以服务端为准。
@@ -3413,11 +3440,13 @@ function licenseSummaryOf(s: ShopRow) {
     exempt,
     state,
     stateText: LICENSE_STATE_TEXT[state],
+    expiring: !expired && mockLicenseExpiring(s.licenseExpire || ''),
     reason,
   }
 }
 
-/** v0.4 D7 店铺列表行（与后端 shopListRow 字段一致） */function shopListRow(s: ShopRow) {
+/** v0.4 D7 店铺列表行（与后端 shopListRow 字段一致） */
+function shopListRow(s: ShopRow) {
   const hasGeo = s.lng !== 0 && s.lat !== 0
   return {
     shopId: s.shopId,

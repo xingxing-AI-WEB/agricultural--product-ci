@@ -459,6 +459,37 @@
   line-height: 1.6;
 }
 
+/* 经营主体公示入口：复用发货卡的卡片外观，只把右侧做成「链接」 */
+.d-license {
+  padding: 14rpx 22rpx;
+}
+
+.d-license-r {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.d-license-v {
+  flex: 1;
+  min-width: 0;
+  font-size: 21rpx;
+  color: #2F5C46;
+}
+
+.d-license-ic {
+  width: 22rpx;
+  height: 22rpx;
+  flex-shrink: 0;
+  margin-left: 8rpx;
+}
+
+.d-license-hover {
+  background: #FBF6E8;
+}
+
 /* ---------------- 规格 / 数量 ---------------- */
 .opt-card {
   background: #FFFDF6;

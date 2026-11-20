@@ -25,6 +25,12 @@ export interface ShopLicenseSummary {
   exempt: boolean
   state: ShopLicenseState
   stateText: string
+  /**
+   * 30 天内到期。刻意不并进 state：
+   * state 是「核验到哪一步」，临期是「核验过了但快失效」，两个维度，
+   * 合并会让运营以为换证也算一种核验状态。
+   */
+  expiring: boolean
   /** 不可审核的原因（可审核时为空串） */
   reason: string
 }
@@ -89,7 +95,15 @@ export interface ShopListSummary {
   suspended: number
   noCoord: number
   /** 证照口径：missing=未登记/待补齐（合并）、expired 已过期、pending 待核验、verified 已核验 */
-  license: { missing: number; expired: number; pending: number; exempt: number; verified: number }
+  license: {
+    missing: number
+    expired: number
+    /** 30 天内到期（仍算已核验，但需要排期换证） */
+    expiring: number
+    pending: number
+    exempt: number
+    verified: number
+  }
 }
 
 export type ShopListResult = PageResult<ShopListItem> & { summary: ShopListSummary }

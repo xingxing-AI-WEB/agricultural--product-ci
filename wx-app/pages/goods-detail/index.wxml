@@ -206,6 +206,23 @@
         </view>
       </view>
 
+      <!-- 经营主体公示入口（《电子商务法》第十五条）：只有已核验的店才出现 -->
+      <view
+        wx:if="{{merchant && merchant.licenseDisclosed}}"
+        class="d-ship-info d-license"
+        hover-class="d-license-hover"
+        bindtap="onOpenLicense"
+      >
+        <view class="d-ship-info-row">
+          <view class="ic ic-user-green d-ship-info-ic"></view>
+          <text class="d-ship-info-k">经营主体</text>
+          <view class="d-license-r">
+            <text class="d-license-v">{{merchant.licenseExempt ? '依法无需办理市场主体登记' : '营业执照已公示'}}</text>
+            <view class="ic ic-chevron-right-ink3 d-license-ic"></view>
+          </view>
+        </view>
+      </view>
+
       <!-- 规格 + 数量 -->
       <view class="opt-card">
         <view class="opt-t">规格</view>

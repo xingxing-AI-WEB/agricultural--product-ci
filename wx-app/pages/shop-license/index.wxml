@@ -1,0 +1,80 @@
+<view class="page">
+  <nav-bar mode="title" title="经营主体信息" back="{{true}}" />
+
+  <!-- 加载中 / 失败 -->
+  <view wx:if="{{loading}}" class="sl-tip">正在加载…</view>
+  <view wx:elif="{{error}}" class="sl-tip" bindtap="onRetry">
+    <view class="sl-tip-t">{{error}}</view>
+    <view wx:if="{{!gone}}" class="sl-tip-retry">点击重试</view>
+  </view>
+
+  <block wx:else>
+    <!-- 店铺抬头：公示要有明确的归属对象，只挂一张证照没有主体归属等于没说 -->
+    <view class="sl-hero">
+      <view class="sl-hero-shop">{{name}}</view>
+      <view wx:if="{{license.disclosed}}" class="sl-hero-badge">
+        <view class="sl-dot"></view>
+        <text>平台已核验</text>
+      </view>
+      <view wx:else class="sl-hero-badge sl-hero-badge-dim">
+        <text>暂未公示</text>
+      </view>
+    </view>
+
+    <!-- 已公示：证照要素 -->
+    <block wx:if="{{license.disclosed}}">
+      <view class="sl-card">
+        <view class="sl-card-hd">{{license.title}}</view>
+
+        <view class="sl-row">
+          <text class="sl-k">主体类型</text>
+          <text class="sl-v">{{license.entityTypeLabel}}</text>
+        </view>
+
+        <block wx:if="{{!license.exempt}}">
+          <view class="sl-row">
+            <text class="sl-k">主体名称</text>
+            <text class="sl-v">{{license.licenseName}}</text>
+          </view>
+          <view class="sl-row">
+            <text class="sl-k">统一社会信用代码</text>
+            <view class="sl-v-wrap">
+              <text class="sl-v sl-v-code">{{license.licenseNo}}</text>
+              <text class="sl-copy" bindtap="onCopyNo">复制</text>
+            </view>
+          </view>
+          <view class="sl-row">
+            <text class="sl-k">有效期至</text>
+            <text class="sl-v">{{license.licenseExpire}}</text>
+          </view>
+        </block>
+
+        <view class="sl-row sl-row-last">
+          <text class="sl-k">核验时间</text>
+          <text class="sl-v">{{license.verifiedDate}}</text>
+        </view>
+      </view>
+
+      <!-- 说明：公示必须让人看懂「这是谁核的、凭什么核的」 -->
+      <view class="sl-note">
+        <view class="sl-note-t">关于这条信息</view>
+        <view class="sl-note-d">{{license.note}}</view>
+        <view class="sl-note-d">依据《中华人民共和国电子商务法》第十五条，经营者应当在首页显著位置持续公示上述信息。</view>
+      </view>
+
+      <!--
+        照片说明只对「持证主体」说：豁免户压根没有营业执照，
+        给他挂一句「执照原件留存」等于凭空捏造了一份材料。
+      -->
+      <view wx:if="{{!license.exempt}}" class="sl-foot">
+        营业执照原件由平台留存用于核验，按最小必要原则不对外展示图片，仅公示登记信息。
+      </view>
+    </block>
+
+    <!-- 未公示：不说「平台没核验」，也不假装有。给一个明确的下一步 -->
+    <view wx:else class="sl-empty">
+      <view class="sl-empty-t">该店铺暂未公示经营主体信息</view>
+      <view class="sl-empty-d">平台正在核验这家店的经营资质。在下单前如需确认，可直接联系店铺或平台客服。</view>
+    </view>
+  </block>
+</view>

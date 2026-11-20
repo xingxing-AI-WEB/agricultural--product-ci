@@ -436,4 +436,14 @@ module.exports = {
   submitLead: function (data) {
     return http.post('/api/mp/lead/submit', data);
   },
+
+  /* ---------------- 商家主体信息公示 ---------------- */
+  /**
+   * 店铺主体信息（《电子商务法》第十五条）。
+   * 只返回「已核验且未过期」的内容，未核验时 license.disclosed=false；
+   * 刻意不含营业执照照片地址（照片是平台核验留档，公示的是登记信息）。
+   */
+  getShopLicense: function (shopId) {
+    return http.get('/api/mp/shop/license', { shopId: shopId });
+  },
 };
