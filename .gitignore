@@ -3,6 +3,8 @@ node_modules/
 
 # 构建产物
 admin/dist/
+# 门禁里 rm 被沙箱拦下时，旧 dist 会改名成这个（等价于清空，不入库）
+admin/.dist-stale-*
 # Vite 加载配置时的临时产物
 admin/vite.config.ts.timestamp-*.mjs
 

@@ -2135,6 +2135,32 @@ const routes = {
     return ok({ ok: true });
   },
 
+  /* 删除消息：与 server/src/routes/mp.account.js 同语义
+   * （msgId 删单条；all + scope/type 清空当前端分类）。缺这条时本地演示点「删除」直接 404。 */
+  'POST /api/mp/message/delete': function (q) {
+    const d = load();
+    const scope = q.scope === 'merchant' ? 'merchant' : 'user';
+    const type = String(q.type || '').trim();
+    const msgId = String(q.msgId || '').trim();
+    const all = q.all === true || q.all === 'true' || q.all === 1 || q.all === '1';
+    if (!msgId && !all) return fail(40002, '请指定要删除的消息');
+    // 倒序 splice：删除后索引不漂移
+    let deleted = 0;
+    for (let i = d.messages.length - 1; i >= 0; i--) {
+      const m = d.messages[i];
+      if (msgId) {
+        if (String(m.msgId) !== msgId) continue;
+      } else {
+        if ((m.scope === 'merchant' ? 'merchant' : 'user') !== scope) continue;
+        if (type && m.type !== type) continue;
+      }
+      d.messages.splice(i, 1);
+      deleted += 1;
+    }
+    if (deleted) save();
+    return ok({ ok: true, deleted: deleted });
+  },
+
   /* ---------------- 农户侧（M8） ---------------- */
   'POST /api/mp/farmer/enroll': function (q) {
     const d = load();

@@ -22,6 +22,7 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import Pager from '@/components/Pager.vue'
 import CopyText from '@/components/CopyText.vue'
+import { createLoadGuard } from '@/utils/seq'
 
 const loading = ref(false)
 const list = ref<CommissionItem[]>([])
@@ -58,7 +59,10 @@ function typeName(type: number): string {
   return COMMISSION_TYPE[type] ?? '佣金'
 }
 
+const loadGuard = createLoadGuard()
+
 async function loadList(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   try {
     const res = await commissionApi.list({
@@ -69,11 +73,12 @@ async function loadList(): Promise<void> {
       pageNum: pageNum.value,
       pageSize: 20,
     })
+    if (!loadGuard.isLatest(my)) return
     list.value = res.list
     total.value = res.total
     freedCount.value = res.freedCount ?? 0
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 

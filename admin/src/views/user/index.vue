@@ -18,6 +18,7 @@ import { fen2yuan } from '@/utils/money'
 import PanelCard from '@/components/PanelCard.vue'
 import Pager from '@/components/Pager.vue'
 import CopyText from '@/components/CopyText.vue'
+import { createLoadGuard } from '@/utils/seq'
 
 const router = useRouter()
 
@@ -26,14 +27,18 @@ const list = ref<UserListItem[]>([])
 const total = ref(0)
 const loading = ref(false)
 
+const loadGuard = createLoadGuard()
+
 async function load(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   try {
     const res = await userApi.list({ ...query })
+    if (!loadGuard.isLatest(my)) return
     list.value = res.list
     total.value = res.total
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 

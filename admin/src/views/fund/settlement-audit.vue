@@ -16,6 +16,7 @@ import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import Pager from '@/components/Pager.vue'
+import { createLoadGuard } from '@/utils/seq'
 
 const tab = ref('snapshots')
 const tabs = [
@@ -76,7 +77,12 @@ const riskRows = computed(() =>
   ),
 )
 
+/* 两个 tab 共用一个守卫：`load()` 只会有一条活跃请求，
+ * 切 tab 时旧请求作废、新请求接管 loading，避免旧结果关掉新请求的遮罩 */
+const loadGuard = createLoadGuard()
+
 async function loadSnapshots(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   try {
     const res = await settlementAuditApi.snapshots({
@@ -84,14 +90,16 @@ async function loadSnapshots(): Promise<void> {
       pageNum: snapPageNum.value,
       pageSize: 20,
     })
+    if (!loadGuard.isLatest(my)) return
     snapList.value = res.list
     snapTotal.value = res.total
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 
 async function loadMerchant(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   try {
     const res = await settlementAuditApi.merchantSettlements({
@@ -99,11 +107,12 @@ async function loadMerchant(): Promise<void> {
       pageNum: msPageNum.value,
       pageSize: 20,
     })
+    if (!loadGuard.isLatest(my)) return
     msList.value = res.list
     msTotal.value = res.total
     totalActualFen.value = res.totalActualFen ?? 0
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 

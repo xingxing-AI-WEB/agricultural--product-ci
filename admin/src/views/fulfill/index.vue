@@ -18,6 +18,7 @@ import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import Pager from '@/components/Pager.vue'
+import { createLoadGuard } from '@/utils/seq'
 
 const user = useUserStore()
 const route = useRoute()
@@ -72,7 +73,10 @@ const shopOptions = computed(() =>
   (summary.value?.shops ?? []).map((s) => ({ value: s.shopId, label: s.shopName })),
 )
 
+const loadGuard = createLoadGuard()
+
 async function loadOrders(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   try {
     const res = await fulfillApi.orders({
@@ -82,10 +86,11 @@ async function loadOrders(): Promise<void> {
       pageNum: pageNum.value,
       pageSize: 20,
     })
+    if (!loadGuard.isLatest(my)) return
     list.value = res.list
     total.value = res.total
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 

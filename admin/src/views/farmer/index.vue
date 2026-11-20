@@ -11,6 +11,7 @@ import FilterTabs from '@/components/FilterTabs.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import ExportButton from '@/components/ExportButton.vue'
 import MerchantAccountNotice from '@/components/MerchantAccountNotice.vue'
+import { createLoadGuard } from '@/utils/seq'
 
 const route = useRoute()
 const router = useRouter()
@@ -41,15 +42,19 @@ function certMeta(status: number) {
   return CERT_STATUS[status] ?? { text: '未知', tone: 'n' as const }
 }
 
+const loadGuard = createLoadGuard()
+
 async function load(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   try {
     const [res, sum] = await Promise.all([farmerApi.list({ ...query }), farmerApi.summary()])
+    if (!loadGuard.isLatest(my)) return
     list.value = res.list
     total.value = res.total
     summary.value = sum
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 

@@ -115,6 +115,14 @@ module.exports = {
     },
   },
 
+  'GET /api/admin/charity/projects/summary': {
+    auth: 'admin',
+    perm: 'charity:content:view',
+    handle: function (ctx) {
+      return charityProject.summaryOf(ctx.d);
+    },
+  },
+
   'POST /api/admin/charity/project/save': {
     auth: 'admin',
     perm: 'charity:content:save',

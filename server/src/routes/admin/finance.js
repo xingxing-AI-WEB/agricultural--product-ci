@@ -315,7 +315,7 @@ module.exports = {
       var roleCodes = (ctx.admin && ctx.admin.roleCodes) || [];
       var isSuper = roleCodes.indexOf('SUPER_ADMIN') > -1;
       if (!isSuper) {
-        throw bizError(40310, '人工冲正仅限超级管理员操作');
+        throw bizError(40308, '人工冲正仅限超级管理员操作');
       }
 
       var q = ctx.q;

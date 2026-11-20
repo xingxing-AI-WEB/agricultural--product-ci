@@ -6,6 +6,7 @@ import { PERM } from '@/config/constants'
 import { isValidPhone } from '@/utils/validation'
 import PanelCard from '@/components/PanelCard.vue'
 import Pager from '@/components/Pager.vue'
+import { createLoadGuard } from '@/utils/seq'
 
 const loading = ref(false)
 const keyword = ref('')
@@ -25,14 +26,18 @@ const form = reactive({
   dispatchAddress: '',
 })
 
+const loadGuard = createLoadGuard()
+
 async function load(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   try {
     const res = await storeApi.list({ keyword: keyword.value.trim(), pageNum: pageNum.value, pageSize: pageSize.value })
+    if (!loadGuard.isLatest(my)) return
     list.value = res.list
     total.value = res.total
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 

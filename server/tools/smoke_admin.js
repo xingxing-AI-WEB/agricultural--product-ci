@@ -450,6 +450,11 @@ async function login(account) {
     const projects1 = await call('GET', '/api/admin/charity/projects', null, superToken, { pageNum: 1, pageSize: 50 });
     assert.ok(projects1.list.some(function (p) { return p.projectId === 1; }), '新建后默认项目不能消失');
     assert.ok(projects1.list.some(function (p) { return p.projectId === createdProject.projectId; }), '新建项目应出现在列表');
+    // 头部 KPI 走后端全量汇总：不能再靠「拉一页在前端求和」，否则项目超过一页就静默偏小
+    const projectSummary = await call('GET', '/api/admin/charity/projects/summary', null, superToken);
+    hasFields(projectSummary, ['total', 'activeCount', 'raisedFen', 'supporters'], 'CharityProjectSummary');
+    assert.strictEqual(projectSummary.total, projects1.total, '汇总项目数应与列表 total 一致（与分页无关）');
+    assert.ok(projectSummary.activeCount >= 0 && projectSummary.activeCount <= projectSummary.total, '进行中项目数不能超过总数');
     const recommendedDefault = await call('POST', '/api/admin/charity/project/recommend', { projectId: 1 }, superToken);
     assert.strictEqual(recommendedDefault.recommended, true, '默认项目应能设为推荐');
     const disabledDefault = await call('POST', '/api/admin/charity/project/status', { projectId: 1, status: 0 }, superToken);

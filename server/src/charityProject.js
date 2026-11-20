@@ -121,6 +121,27 @@ function listOf(d, options) {
     : { list: rows, total: rows.length };
 }
 
+/**
+ * 全量汇总（不受分页影响）。
+ *
+ * 为什么必须由后端算：运营端头部三个 KPI 原来是「拉 200 条在前端求和」，
+ * 项目数一旦超过 200 就静默偏小 —— 数字看起来正常，但已经是错的，比报错更难发现。
+ * supporters 是「人次」，各项目相加口径正确（不是去重人数）。
+ */
+function summaryOf(d) {
+  const rows = allOf(d);
+  let raisedFen = 0;
+  let supporters = 0;
+  let activeCount = 0;
+  rows.forEach(function (p) {
+    const st = statsOf(d, Number(p.projectId || 1));
+    raisedFen += Number(st.raisedFen) || 0;
+    supporters += Number(st.supporters) || 0;
+    if (Number(p.status === undefined ? 1 : p.status) === 1) activeCount += 1;
+  });
+  return { total: rows.length, activeCount: activeCount, raisedFen: raisedFen, supporters: supporters };
+}
+
 function detailOf(d, id) {
   const pid = Number(id || 0);
   const raw = allOf(d).filter(function (p) { return Number(p.projectId || 1) === pid; })[0];
@@ -167,6 +188,7 @@ module.exports = {
   allOf: allOf,
   viewOf: viewOf,
   listOf: listOf,
+  summaryOf: summaryOf,
   detailOf: detailOf,
   recommendedOf: recommendedOf,
   projectOf: projectOf,

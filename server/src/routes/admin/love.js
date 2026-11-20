@@ -57,7 +57,7 @@ module.exports = {
     handle: function (ctx) {
       const roleCodes = (ctx.admin && ctx.admin.roleCodes) || [];
       if (roleCodes.indexOf('SUPER_ADMIN') === -1) {
-        throw bizError(40310, '发放爱心值仅限超级管理员操作');
+        throw bizError(40308, '发放爱心值仅限超级管理员操作');
       }
       const userId = Number(ctx.q.userId || 0);
       const user = (ctx.d.users || []).filter(function (u) {
@@ -112,7 +112,7 @@ module.exports = {
     handle: function (ctx) {
       const roleCodes = (ctx.admin && ctx.admin.roleCodes) || [];
       if (roleCodes.indexOf('SUPER_ADMIN') === -1) {
-        throw bizError(40310, '查看收款账户仅限超级管理员操作');
+        throw bizError(40308, '查看收款账户仅限超级管理员操作');
       }
       const out = loveValue.exchangeDetail(ctx.d, ctx.q.exchangeNo);
       adminRules.writeOperationLog(ctx.d, ctx.admin, '爱心值台账', '查看收款账户',
@@ -135,7 +135,7 @@ module.exports = {
     handle: function (ctx) {
       const roleCodes = (ctx.admin && ctx.admin.roleCodes) || [];
       if (roleCodes.indexOf('SUPER_ADMIN') === -1) {
-        throw bizError(40310, '补录收款账户仅限超级管理员操作');
+        throw bizError(40308, '补录收款账户仅限超级管理员操作');
       }
       const out = loveValue.backfillPayee(ctx.d, ctx.q.exchangeNo, {
         payeeType: ctx.q.payeeType,
@@ -167,7 +167,7 @@ module.exports = {
        */
       const roleCodes = (ctx.admin && ctx.admin.roleCodes) || [];
       if (roleCodes.indexOf('SUPER_ADMIN') === -1) {
-        throw bizError(40310, '爱心值换零钱打款仅限超级管理员操作');
+        throw bizError(40308, '爱心值换零钱打款仅限超级管理员操作');
       }
       const out = await loveValue.handleExchange(ctx.d, ctx.admin, {
         exchangeNo: ctx.q.exchangeNo,

@@ -17,6 +17,7 @@ import FilterTabs from '@/components/FilterTabs.vue'
 import PanelCard from '@/components/PanelCard.vue'
 import Pager from '@/components/Pager.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import { createLoadGuard } from '@/utils/seq'
 
 const route = useRoute()
 const router = useRouter()
@@ -48,7 +49,10 @@ const revokeDialog = reactive<{ visible: boolean; row: CertItem | null; note: st
 const issuing = ref(false)
 const revoking = ref(false)
 
+const loadGuard = createLoadGuard()
+
 async function load(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   try {
     const res = await certApi.list({
@@ -57,10 +61,11 @@ async function load(): Promise<void> {
       pageNum: pageNum.value,
       pageSize: pageSize.value,
     })
+    if (!loadGuard.isLatest(my)) return
     list.value = res.list
     total.value = res.total
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 

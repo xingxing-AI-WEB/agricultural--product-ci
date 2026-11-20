@@ -30,6 +30,7 @@ import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import Pager from '@/components/Pager.vue'
+import { createLoadGuard } from '@/utils/seq'
 
 /* ---------------- 列表 ---------------- */
 const loading = ref(false)
@@ -62,7 +63,10 @@ function directionMeta(direction: number) {
   return LEDGER_DIRECTION[direction] ?? { text: '未知', tone: 'n' as const }
 }
 
+const loadGuard = createLoadGuard()
+
 async function loadList(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   try {
     const params: Record<string, unknown> = {
@@ -81,13 +85,14 @@ async function loadList(): Promise<void> {
       financeApi.list(params),
       fundAuditApi.summary().catch(() => null),
     ])
+    if (!loadGuard.isLatest(my)) return
     list.value = res.list
     total.value = res.total
     summary.value = res.summary
     balanceTrendData.value = res.balanceTrend || []
     audit.value = auditRes
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 
@@ -139,8 +144,9 @@ async function onExport(): Promise<void> {
     URL.revokeObjectURL(url)
     ElMessage.success(`已导出 ${res.count} 条记录`)
   } catch (e: unknown) {
+    // 服务端原文（如「缺少 11 月账单」）已由 request 层弹出；
+    // 这里再弹一句「导出失败，请重试」会把它盖掉，运营就永远看不到真实原因
     console.warn('export failed', e)
-    ElMessage.error('导出失败，请重试')
   } finally {
     exporting.value = false
   }
@@ -175,7 +181,6 @@ async function onExportStatement(): Promise<void> {
     ElMessage.success(`已导出 ${res.count} 笔支付流水对账单`)
   } catch (e: unknown) {
     console.warn('statement export failed', e)
-    ElMessage.error('对账单导出失败，请重试')
   } finally {
     statementExporting.value = false
   }
@@ -193,7 +198,6 @@ async function onRunAudit(): Promise<void> {
     await loadList()
   } catch (e: unknown) {
     console.warn('audit run failed', e)
-    ElMessage.error('对账复跑失败，请重试')
   } finally {
     auditRunning.value = false
   }

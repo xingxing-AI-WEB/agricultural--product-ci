@@ -521,7 +521,7 @@ module.exports = {
       merchantScope.assertOwnsGoods(m, g, bizError);
       const targetStatus = num(ctx.q.status);
       if (targetStatus === goodsModeration.STATUS.PLATFORM_OFF) {
-        if (m.kind !== 'platform') throw bizError(40310, '只有平台运营可以强制下架商家商品');
+        if (m.kind !== 'platform') throw bizError(40309, '只有平台运营可以强制下架商家商品');
         const reason = str(ctx.q.reason).trim();
         const suggestion = str(ctx.q.suggestion).trim();
         if (!reason) throw bizError(40011, '强制下架必须填写下架原因');
@@ -553,7 +553,7 @@ module.exports = {
           Number(g.status) === goodsModeration.STATUS.PLATFORM_OFF ||
           String(g.reviewStatus || '') === 'pending'
         )) {
-          throw bizError(40310, '平台下架或待复核商品只能由平台复核上架');
+          throw bizError(40309, '平台下架或待复核商品只能由平台复核上架');
         }
         if (!g.mainImage) throw bizError(40030, '商品还没有主图，不能上架');
         if (Number(g.price) <= 0) throw bizError(40030, '商品售价必须大于 0 才能上架');
@@ -606,7 +606,7 @@ module.exports = {
           return Number(g.status) === goodsModeration.STATUS.PLATFORM_OFF ||
             String(g.reviewStatus || '') === 'pending';
         })) {
-          throw bizError(40310, '平台下架或待复核商品只能由平台复核上架');
+          throw bizError(40309, '平台下架或待复核商品只能由平台复核上架');
         }
         const bad = rows.filter(function (g) {
           return !g.mainImage || Number(g.price) <= 0 || Number(g.stock) <= 0;

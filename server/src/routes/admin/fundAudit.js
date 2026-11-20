@@ -53,7 +53,7 @@ module.exports = {
     auth: 'admin',
     perm: 'finance:ledger:adjust',
     handle: async function (ctx) {
-      if (!isSuper(ctx)) throw bizError(40310, '资金对账跑批仅限超级管理员操作');
+      if (!isSuper(ctx)) throw bizError(40308, '资金对账跑批仅限超级管理员操作');
       const r = await fundAudit.runDaily(ctx.d, Date.now(), true);
       ctx.save();
       return {

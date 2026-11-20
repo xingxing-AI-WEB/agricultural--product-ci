@@ -34,6 +34,7 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import MerchantAccountNotice from '@/components/MerchantAccountNotice.vue'
 import RegionCascader from '@/components/RegionCascader.vue'
+import { createLoadGuard } from '@/utils/seq'
 
 /* ---------------- 列表 ---------------- */
 const loading = ref(false)
@@ -65,7 +66,10 @@ function statusMeta(status: number) {
   return SHOP_STATUS[status] ?? { text: '未知', tone: 'n' as const }
 }
 
+const loadGuard = createLoadGuard()
+
 async function loadList(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   try {
     const res = await shopApi.list({
@@ -77,11 +81,12 @@ async function loadList(): Promise<void> {
       pageNum: pageNum.value,
       pageSize: 50,
     })
+    if (!loadGuard.isLatest(my)) return
     list.value = res.list
     total.value = res.total
     summary.value = res.summary
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 
@@ -150,6 +155,8 @@ const detailRow = computed<ShopListItem | null>(() => detail.value)
 
 /* ---------------- 编辑 / 新建弹窗 ---------------- */
 const editorVisible = ref(false)
+/** 详情没拉到就打开表单 = 一保存就用空值覆盖原字段，必须在弹窗里明示 */
+const editorLoadFailed = ref(false)
 const editorSaving = ref(false)
 const editorMode = ref<'create' | 'edit'>('create')
 
@@ -211,6 +218,7 @@ const minOrderYuan = computed({
 
 function openCreateEditor(): void {
   editorMode.value = 'create'
+  editorLoadFailed.value = false
   Object.assign(editor, {
     shopId: 0,
     name: '',
@@ -245,6 +253,7 @@ function openCreateEditor(): void {
  * 省份改成湖南，并把运费模板清成 0。列表行没有这些字段，必须用 detail 回填。 */
 async function openEditEditor(row: ShopListItem): Promise<void> {
   editorMode.value = 'edit'
+  editorLoadFailed.value = false
   editorVisible.value = true
   try {
     const d = await shopApi.detail(row.shopId)
@@ -275,7 +284,9 @@ async function openEditEditor(row: ShopListItem): Promise<void> {
       settleCycle: d.settleCycle || 'T+1',
     })
   } catch {
-    ElMessage.error('店铺详情加载失败，请关闭后重试（直接保存会丢失未回显字段）')
+    // 失败原因（如「店铺不存在」「无权限」）已由 request 层弹出原文，
+    // 这里只把「别直接保存」这条后果留在弹窗里，不再弹第二条 toast 盖掉原文
+    editorLoadFailed.value = true
   }
 }
 
@@ -687,6 +698,15 @@ async function onRefreshGeo(): Promise<void> {
       width="640px"
       :close-on-click-modal="false"
     >
+      <el-alert
+        v-if="editorLoadFailed"
+        class="editor-alert"
+        type="error"
+        :closable="false"
+        show-icon
+        title="店铺详情没加载成功，表单里是空值/默认值。此时保存会用这些值覆盖原来的电话、简介、运费模板，请先关闭重试。"
+      />
+
       <el-form :model="editor" label-width="100px" label-position="right">
         <el-form-item label="店铺名称" required>
           <el-input v-model="editor.name" placeholder="示例：鲜果园·麓山店" maxlength="64" show-word-limit />
@@ -800,6 +820,10 @@ async function onRefreshGeo(): Promise<void> {
 </template>
 
 <style scoped lang="scss">
+.editor-alert {
+  margin-bottom: 12px;
+}
+
 .kpi-row {
   display: grid;
   grid-template-columns: repeat(5, 1fr);

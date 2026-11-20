@@ -21,6 +21,7 @@ import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import CopyText from '@/components/CopyText.vue'
+import { createLoadGuard } from '@/utils/seq'
 
 const userStore = useUserStore()
 
@@ -48,7 +49,10 @@ function statusTone(status: number): 'o' | 'g' | 'n' {
   return 'n'
 }
 
+const loadGuard = createLoadGuard()
+
 async function load(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   try {
     const res = await loveApi.exchanges({
@@ -57,9 +61,10 @@ async function load(): Promise<void> {
       pageNum: 1,
       pageSize: 20,
     })
+    if (!loadGuard.isLatest(my)) return
     list.value = res.list
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 

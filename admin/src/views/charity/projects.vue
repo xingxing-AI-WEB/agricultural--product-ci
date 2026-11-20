@@ -2,9 +2,10 @@
 /** 助残项目运营管理：只保留公益项目，不再承载 Banner 与专区内容后台。 */
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { charityApi, type CharityProjectItem } from '@/api/charity'
+import { charityApi, type CharityProjectItem, type CharityProjectSummary } from '@/api/charity'
 import { PERM } from '@/config/constants'
 import { formatAmountCompact } from '@/utils/money'
+import { createLoadGuard } from '@/utils/seq'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import ImageUploader from '@/components/ImageUploader.vue'
@@ -30,17 +31,33 @@ const form = reactive({
   endTime: '',
 })
 
-const activeCount = computed(() => projects.value.filter((item) => Number(item.status) === 1).length)
-const raisedFen = computed(() => projects.value.reduce((sum, item) => sum + Number(item.raisedFen || 0), 0))
-const supporterCount = computed(() => projects.value.reduce((sum, item) => sum + Number(item.supporters || 0), 0))
+/**
+ * 头部 KPI 走后端全量汇总（`/admin/charity/projects/summary`）。
+ * 早期实现是拉 200 条在前端求和，项目数超过 200 就静默偏小 —— 数字看着正常但已经错了。
+ * 列表本身仍是「一次取 200 条」，超过时页面提示「仅显示前 200 条」。
+ */
+const LIST_LIMIT = 200
+const summary = ref<CharityProjectSummary>({ total: 0, activeCount: 0, raisedFen: 0, supporters: 0 })
+const activeCount = computed(() => summary.value.activeCount)
+const raisedFen = computed(() => summary.value.raisedFen)
+const supporterCount = computed(() => summary.value.supporters)
+const listTruncated = computed(() => summary.value.total > projects.value.length)
+
+const loadGuard = createLoadGuard()
 
 async function load(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   try {
-    const res = await charityApi.projects({ pageNum: 1, pageSize: 200 })
+    const [res, sum] = await Promise.all([
+      charityApi.projects({ pageNum: 1, pageSize: LIST_LIMIT }),
+      charityApi.projectSummary(),
+    ])
+    if (!loadGuard.isLatest(my)) return
     projects.value = res.list
+    summary.value = sum
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 
@@ -161,6 +178,10 @@ onMounted(load)
           新建项目
         </el-button>
       </template>
+
+      <div v-if="listTruncated" class="list-hint">
+        共 {{ summary.total }} 个项目，当前仅显示前 {{ LIST_LIMIT }} 个；头部统计为全部项目合计。
+      </div>
 
       <el-table v-loading="loading" :data="projects" empty-text="暂无助残项目">
         <el-table-column label="项目" min-width="260">
@@ -294,6 +315,16 @@ onMounted(load)
 </template>
 
 <style scoped lang="scss">
+.list-hint {
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

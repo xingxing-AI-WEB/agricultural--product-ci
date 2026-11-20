@@ -2009,7 +2009,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       const deny = need('finance:ledger:adjust')
       if (deny) return deny as MockResult<T>
       if (!admin || !admin.roleCodes.includes('SUPER_ADMIN')) {
-        return fail(40310, '资金对账跑批仅限超级管理员操作') as MockResult<T>
+        return fail(40308, '资金对账跑批仅限超级管理员操作') as MockResult<T>
       }
       return ok({
         day: new Date().toISOString().slice(0, 10),
@@ -2142,7 +2142,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       if (!admin) return fail(40100, '登录已失效') as MockResult<T>
       // 角色二次校验：仅 SUPER_ADMIN
       if (!admin.roleCodes.includes('SUPER_ADMIN')) {
-        return fail(40310, '人工冲正仅限超级管理员操作') as MockResult<T>
+        return fail(40308, '人工冲正仅限超级管理员操作') as MockResult<T>
       }
       const originalId = num(data.originalId)
       if (!originalId) return fail(40002, 'originalId 必填') as MockResult<T>
@@ -2711,7 +2711,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       const deny = need('fund:love:grant')
       if (deny) return deny as MockResult<T>
       if (!admin || !admin.roleCodes.includes('SUPER_ADMIN')) {
-        return fail(40310, '发放爱心值仅限超级管理员操作') as MockResult<T>
+        return fail(40308, '发放爱心值仅限超级管理员操作') as MockResult<T>
       }
       const userId = num(data.userId)
       const amount = Math.round(num(data.amount))

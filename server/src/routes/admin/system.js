@@ -13,7 +13,7 @@ function isSuper(admin) {
 }
 
 function assertSuper(admin, message) {
-  if (!isSuper(admin)) throw bizError(40310, message || '该操作仅限超级管理员');
+  if (!isSuper(admin)) throw bizError(40308, message || '该操作仅限超级管理员');
 }
 
 /** 权限树里的合法 code（含 *，但只有超管能用 *） */
@@ -162,7 +162,7 @@ module.exports = {
         if (r.builtin) throw bizError(40301, '内置角色不可修改');
         // 非超管不能修改自己所属角色的权限，避免自我提权
         if (!isSuper(ctx.admin) && (ctx.admin.roleCodes || []).indexOf(r.roleCode) > -1) {
-          throw bizError(40310, '不能修改自己所属角色的权限，请联系超级管理员');
+          throw bizError(40308, '不能修改自己所属角色的权限，请联系超级管理员');
         }
         const before = { roleName: r.roleName, permissions: r.permissions };
         r.roleName = str(p.roleName, r.roleName);
@@ -212,10 +212,10 @@ module.exports = {
         return (a.roleCodes || []).indexOf('SUPER_ADMIN') > -1 && Number(a.status) === 1;
       }).length;
       if ((wasSuper || willSuper) && !isSuper(ctx.admin)) {
-        throw bizError(40310, '授予或回收超级管理员必须由超级管理员操作');
+        throw bizError(40308, '授予或回收超级管理员必须由超级管理员操作');
       }
       if (!isSuper(ctx.admin) && Number(target.adminId) === Number(ctx.admin.adminId)) {
-        throw bizError(40310, '不能修改自己的角色，请联系超级管理员');
+        throw bizError(40308, '不能修改自己的角色，请联系超级管理员');
       }
       if (willSuper && !wasSuper) {
         if (activeSuperCount >= adminRules.BIZ.SUPER_ADMIN_LIMIT) {
@@ -332,7 +332,7 @@ module.exports = {
           throw bizError(40302, '系统必须至少保留一个启用的超级管理员');
         }
         if (targetWasSuper && !isSuper(ctx.admin)) {
-          throw bizError(40310, '只有超级管理员可以修改超级管理员账号');
+          throw bizError(40308, '只有超级管理员可以修改超级管理员账号');
         }
         if (!targetWasSuper && wantSuper && superCount >= adminRules.BIZ.SUPER_ADMIN_LIMIT) {
           throw bizError(40302, '超级管理员账号数已达上限（≤ ' + adminRules.BIZ.SUPER_ADMIN_LIMIT + '）');

@@ -12,6 +12,7 @@ import FilterTabs from '@/components/FilterTabs.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import Pager from '@/components/Pager.vue'
 import CopyText from '@/components/CopyText.vue'
+import { createLoadGuard } from '@/utils/seq'
 
 const route = useRoute()
 const router = useRouter()
@@ -67,7 +68,10 @@ function isOverdue(row: OrderListItem): boolean {
   return Date.now() - new Date(row.payTime).getTime() > BIZ.ACCEPT_TIMEOUT_MS
 }
 
+const loadGuard = createLoadGuard()
+
 async function load(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   try {
     const selected = ORDER_TABS.find((tab) => tab.key === query.status)
@@ -75,10 +79,11 @@ async function load(): Promise<void> {
       ...query,
       status: selected?.status ?? '',
     })
+    if (!loadGuard.isLatest(my)) return
     list.value = res.list
     total.value = res.total
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 
