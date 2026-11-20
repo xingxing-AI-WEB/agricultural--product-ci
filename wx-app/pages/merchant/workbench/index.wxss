@@ -130,6 +130,44 @@
   color: #A79A84;
 }
 
+/* 店铺设置待确认：认证建店时运费还是平台默认值，先引导确认一次 */
+.mw-setup {
+  margin-top: 18rpx;
+  padding: 22rpx 24rpx;
+  border-radius: 22rpx;
+  background: #F8EBCB;
+  border: 1rpx solid #E6D2A6;
+}
+.mw-setup-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.mw-setup-tag {
+  font-size: 20rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  background: #A8842F;
+  color: #FFFDF6;
+}
+.mw-setup-arw {
+  font-size: 24rpx;
+  color: #A8842F;
+}
+.mw-setup-t {
+  margin-top: 12rpx;
+  font-size: 30rpx;
+  line-height: 1.35;
+  font-weight: 700;
+  color: #3B3226;
+}
+.mw-setup-d {
+  margin-top: 6rpx;
+  font-size: 23rpx;
+  line-height: 1.6;
+  color: #7A6C58;
+}
+
 .mw-tasks {
   display: flex;
   flex-wrap: wrap;

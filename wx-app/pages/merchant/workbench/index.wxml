@@ -42,6 +42,17 @@
         </view>
       </view>
 
+      <!-- 认证通过后系统已经先建了店，运费还是平台默认值：
+           不确认一次就上架，买家会被按默认运费收钱 -->
+      <view wx:if="{{ctx && !ctx.shopSetupDone}}" class="mw-setup" bindtap="onShopSetup">
+        <view class="mw-setup-hd">
+          <text class="mw-setup-tag">上架前一步</text>
+          <text class="mw-setup-arw">去设置 ›</text>
+        </view>
+        <view class="mw-setup-t serif">先确认店铺设置，再上架商品</view>
+        <view class="mw-setup-d">现在是{{ctx.shopSetupFeeText}}{{ctx.shopSetupMinOrderText ? '、起送 ' + ctx.shopSetupMinOrderText : ''}}。确认运费和起送价后再上架，买家看到的价格才准。</view>
+      </view>
+
       <view class="mw-sec-hd">
         <view>
           <view class="mw-sec-t serif">今天要处理</view>

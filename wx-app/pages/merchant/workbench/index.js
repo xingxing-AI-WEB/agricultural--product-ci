@@ -90,6 +90,7 @@ Page({
             : String(rawCtx.todayViewCount),
           unreadBadge: unread > 99 ? '99+' : (unread ? String(unread) : ''),
         });
+        self.promptSetupOnce(rawCtx);
       })
       .catch(function () {
         self.setData({ loading: false, failed: true });
@@ -105,8 +106,61 @@ Page({
     wx.navigateTo({ url: '/pages/message/index?scope=merchant' });
   },
 
+  /**
+   * 店铺设置没确认过时先拦一下再去填商品。
+   * 直接放进去的后果是：商家按默认 3 元运费把货上架了，自己都不知道。
+   * 这里不硬拦 —— 「先填商品」仍然能进编辑页存草稿，只是上架会被服务端挡回。
+   */
   onAddGoods: function () {
-    wx.navigateTo({ url: '/pages/merchant/goods-edit/index' });
+    const ctx = this.data.ctx || {};
+    if (ctx.shopSetupDone) {
+      wx.navigateTo({ url: '/pages/merchant/goods-edit/index' });
+      return;
+    }
+    const fee = ctx.shopSetupFeeText || '平台默认运费';
+    const minOrder = ctx.shopSetupMinOrderText ? '、起送 ' + ctx.shopSetupMinOrderText : '';
+    wx.showModal({
+      title: '先确认店铺设置',
+      content: '店铺还在用默认设置（' + fee + minOrder + '）。先把运费和起送价确认一次，再上架才不会按默认价收买家运费。',
+      confirmText: '去设置',
+      cancelText: '先填商品',
+      success: function (res) {
+        wx.navigateTo({
+          url: res.confirm ? '/pages/merchant/shop/index' : '/pages/merchant/goods-edit/index',
+        });
+      },
+    });
+  },
+
+  onShopSetup: function () {
+    wx.navigateTo({ url: '/pages/merchant/shop/index' });
+  },
+
+  /**
+   * 认证刚通过时主动提示一次（同一家店只弹一次；卡片会一直留到设置完成为止）。
+   * 不提示的话，商家多半直接上架，运费还是系统默认的那一档。
+   */
+  promptSetupOnce: function (ctx) {
+    if (!ctx || ctx.shopSetupDone) return;
+    const key = 'mw_setup_prompt_' + (ctx.shopId || 0);
+    try {
+      if (wx.getStorageSync(key)) return;
+      wx.setStorageSync(key, 1);
+    } catch (e) {
+      return;
+    }
+    const self = this;
+    const fee = ctx.shopSetupFeeText || '默认运费';
+    const minOrder = ctx.shopSetupMinOrderText ? '、起送 ' + ctx.shopSetupMinOrderText : '';
+    wx.showModal({
+      title: '认证已通过',
+      content: '先花一分钟确认店铺设置：现在是' + fee + minOrder + '。改好保存再上架商品，买家看到的价格才准。',
+      confirmText: '去设置',
+      cancelText: '稍后',
+      success: function (res) {
+        if (res.confirm) self.onShopSetup();
+      },
+    });
   },
 
   onAllGoods: function () {

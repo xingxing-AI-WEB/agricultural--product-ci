@@ -201,6 +201,28 @@ function certBody(name, phone, disabilityType, level) {
     assert.strictEqual(Number(goods.status), 0, '新增商品默认下架');
     ok('商家版上货：' + goods.name + '（默认下架）');
 
+    /*
+     * 认证通过只是把店建出来，运费还是平台默认的 3 元：
+     * 首次上架必须先确认一次店铺设置，否则买家被按默认运费收钱，商家自己也不知道。
+     */
+    const beforeSetup = await call('GET', '/api/mp/merchant/shop', null, a.token);
+    assert.strictEqual(beforeSetup.setupDone, false, '新店应判定为未确认设置');
+    const gate = await request('POST', '/api/mp/merchant/goods/status', {
+      goodsId: goods.goodsId, status: 1,
+    }, a.token);
+    assert.strictEqual(gate.code, 40310, '未确认设置时上架应被拦：' + gate.message);
+    ok('首次上架被拦 → ' + gate.message);
+
+    const confirmed = await call('POST', '/api/mp/merchant/shop/save', {
+      name: beforeSetup.name || '测试小店',
+      phone: beforeSetup.phone || '13800001111',
+      address: beforeSetup.address || '湖南省长沙市测试路 1 号',
+      businessHours: beforeSetup.businessHours || '08:00-19:00',
+      deliveryFeeFen: 500, freeDeliveryFen: 4900, minOrderFen: 0,
+    }, a.token);
+    assert.strictEqual(confirmed.setupDone, true, '保存后应确认设置');
+    ok('确认店铺设置：快递费 ' + (Number(confirmed.deliveryFeeFen) / 100).toFixed(2) + ' 元');
+
     const gDetail = await call('GET', '/api/mp/merchant/goods/detail?goodsId=' + goods.goodsId, null, a.token);
     const onShelf = await call('POST', '/api/mp/merchant/goods/status', {
       goodsId: goods.goodsId, status: 1,

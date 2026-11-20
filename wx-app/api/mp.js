@@ -255,8 +255,8 @@ module.exports = {
   removeMerchantGoodsVideo: function (mediaId) {
     return http.post('/api/mp/merchant/goods/media-remove', { mediaId: mediaId }, { silent: true });
   },
-  setMerchantGoodsStatus: function (goodsId, status) {
-    return http.post('/api/mp/merchant/goods/status', { goodsId: goodsId, status: status });
+  setMerchantGoodsStatus: function (goodsId, status, options) {
+    return http.post('/api/mp/merchant/goods/status', { goodsId: goodsId, status: status }, options || {});
   },
   getMerchantOrders: function (params) {
     return http.get('/api/mp/merchant/order/list', params);

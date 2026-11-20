@@ -8,6 +8,10 @@
     <empty icon="warn" iconColor="ink3" text="店铺信息加载失败" actionText="重新加载" bind:action="onRetry" />
   </view>
   <view wx:else class="mh-body">
+    <view wx:if="{{!setupDone}}" class="mh-confirm">
+      <view class="mh-confirm-t">运费还没确认过</view>
+      <view class="mh-confirm-d">下面是系统默认值。核对无误后点「保存设置」，再去上架商品，买家才不会一直按默认运费付钱。</view>
+    </view>
     <view class="mh-card">
       <view class="mh-row">
         <view class="mh-label">店铺名称</view>

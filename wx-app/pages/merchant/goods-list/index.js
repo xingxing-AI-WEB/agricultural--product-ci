@@ -116,12 +116,28 @@ Page({
     this.setData({ toggling: id });
     const self = this;
     api
-      .setMerchantGoodsStatus(id, status)
+      // silent：40310（店铺设置没确认）要弹「去设置」，不能先弹一句底部提示再弹弹窗
+      .setMerchantGoodsStatus(id, status, { silent: true })
       .then(function () {
         wx.showToast({ title: status === 1 ? '已上架' : '已下架', icon: 'none' });
         return self.load(true);
       })
-      .catch(function () {})
+      .catch(function (err) {
+        const e = err || {};
+        if (Number(e.code) === 40310) {
+          wx.showModal({
+            title: '先确认店铺设置',
+            content: e.message || '上架前请先确认运费和起送价',
+            confirmText: '去设置',
+            cancelText: '稍后',
+            success: function (res) {
+              if (res.confirm) wx.navigateTo({ url: '/pages/merchant/shop/index' });
+            },
+          });
+          return;
+        }
+        wx.showToast({ title: e.message || '操作失败', icon: 'none' });
+      })
       .then(function () {
         self.setData({ toggling: 0 });
       });

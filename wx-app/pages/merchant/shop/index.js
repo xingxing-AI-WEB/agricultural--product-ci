@@ -15,6 +15,8 @@ Page({
     loading: true,
     saving: false,
     failed: false,
+    /** 商家是否确认过店铺设置；false 时页面顶部会提示「运费还没确认过」 */
+    setupDone: false,
     /** 平台运费模板接管时，三项配送参数只读，提交时也不回传 */
     fromTemplate: false,
     templateName: '',
@@ -52,6 +54,7 @@ Page({
       .then(function (shop) {
         self.setData({
           loading: false,
+          setupDone: !!shop.setupDone,
           fromTemplate: !!shop.fromTemplate,
           templateName: shop.templateName || '',
           templateRegional: !!shop.templateRegional,
@@ -186,9 +189,11 @@ Page({
       payload.minOrderFen = minFen;
     }
     this.setData({ saving: true });
+    // 第一次保存 = 商家确认过运费/起送价，提示语要说清「可以去上架了」
+    const firstConfirm = !this.data.setupDone;
     api.saveMerchantShop(payload)
       .then(function () {
-        wx.showToast({ title: '已保存', icon: 'success' });
+        wx.showToast({ title: firstConfirm ? '设置已确认' : '已保存', icon: 'success' });
         return self.load();
       })
       .catch(function () {})

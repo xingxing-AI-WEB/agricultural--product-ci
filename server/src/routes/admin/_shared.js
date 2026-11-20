@@ -12,6 +12,12 @@ const rules = require('../../rules');
  *   - merchant：认证通过后进入商家工作台，在「商家消息」也能看到同一条结果。
  * 两个 scope 各自独立未读，不会互相清红点。
  */
+/**
+ * 审核通过后的下一步：认证建店用的是平台默认运费（3 元），
+ * 商家直接上架就会按这个数收买家的钱，所以站内信先把人引到店铺设置。
+ */
+const SHOP_SETUP_HINT = '上架商品前请先到「店铺设置」确认运费和起送价，否则会按平台默认运费出售。';
+
 function notifyCert(d, userId, farmerId, status, content) {
   const title = status === 1 ? '农户入驻审核已通过' : '农户入驻审核未通过';
   const key = Number(farmerId || 0) + ':' + Number(status || 0);
@@ -129,7 +135,8 @@ function applyCertResult(d, cert, result, reason, admin) {
         const log = adminRules.writeMaterialLog(d, admin, f.farmerId, f.name, m.type);
         log.time = now - i * 60 * 1000;
       });
-      notifyCert(d, f.userId, f.farmerId, 1, '「' + f.name + '」的农户入驻审核已通过，店铺与商家能力已开通。身份证/残疾证材料已按合规要求删除，资质/证明已存档。');
+      notifyCert(d, f.userId, f.farmerId, 1, '「' + f.name + '」的农户入驻审核已通过，店铺与商家能力已开通。' +
+        SHOP_SETUP_HINT + '身份证/残疾证材料已按合规要求删除，资质/证明已存档。');
     } else {
       notifyCert(d, f.userId, f.farmerId, 2, '「' + f.name + '」的农户入驻审核未通过：' + reason + '。请补充材料后重新提交。');
     }
@@ -159,7 +166,7 @@ function applyCertResult(d, cert, result, reason, admin) {
     notifyCert(
       d, row.userId, row.farmerId, result,
       result === 1
-        ? '「' + row.name + '」的农户入驻审核已通过，店铺与商家能力已开通。'
+        ? '「' + row.name + '」的农户入驻审核已通过，店铺与商家能力已开通。' + SHOP_SETUP_HINT
         : '「' + row.name + '」的农户入驻审核未通过：' + (reason || '材料不符合要求') + '。请补充材料后重新提交。'
     );
   }

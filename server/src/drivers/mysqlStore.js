@@ -891,6 +891,8 @@ const SPECS = [
         settle_cycle: s.settleCycle || 'T+1',
         status: s.status === undefined ? 1 : s.status,
         score: s.score || 5.00, sold_count: s.soldCount || 0,
+        // 商家确认店铺设置的时间戳（毫秒）；0 = 从未确认过运费/起送价
+        setup_time: Number(s.setupTime || 0),
         create_time: s.createTime || '',
       };
     },
@@ -912,6 +914,7 @@ const SPECS = [
         platformRate: Number(r.platform_rate),
         settleCycle: r.settle_cycle,
         status: r.status, score: Number(r.score), soldCount: r.sold_count,
+        setupTime: Number(r.setup_time || 0),
         createTime: r.create_time,
       };
     },
@@ -2602,6 +2605,9 @@ const COLUMN_MIGRATIONS = [
       { name: 'owner_admin_id', ddl: 'ADD COLUMN `owner_admin_id` INT NOT NULL DEFAULT 0' },
       { name: 'wechat_sub_mchid', ddl: "ADD COLUMN `wechat_sub_mchid` VARCHAR(32) NOT NULL DEFAULT ''" },
       { name: 'freight_template_id', ddl: 'ADD COLUMN `freight_template_id` INT NOT NULL DEFAULT 0' },
+      // 店铺设置确认时间：老库没有这列时，商家保存设置会被静默丢掉，
+      // 表现为「明明设过运费，还是被当成没设置」—— 必须登记自愈
+      { name: 'setup_time', ddl: 'ADD COLUMN `setup_time` BIGINT NOT NULL DEFAULT 0' },
     ],
   },
   {

@@ -235,6 +235,8 @@ function createShopForFarmer(d, farmer, now) {
     freeDeliveryFen: 4900,
     minOrderFen: 0,
     freightTemplateId: 0,
+    // 商家第一次保存店铺设置的时间戳；0 = 还是系统默认值，没被确认过
+    setupTime: 0,
     businessHours: '08:00-19:00',
     avgPrepareMin: 30,
     agentId: 0,

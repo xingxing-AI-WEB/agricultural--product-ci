@@ -148,6 +148,37 @@ function notApplied() {
   };
 }
 
+/**
+ * 店铺设置「确认过没有」。
+ *
+ * 农户认证通过时系统自动建店：电话/营业时间从认证资料复制，运费用平台默认值
+ * （3 元）。商家不点一次保存，数据上就分不清「默认值」和「我确认过的值」——
+ * 表现就是「没设过运费，一上架就默认收 3 块」。
+ * setupTime 记录商家第一次保存店铺设置的时间，作为放行首次上架的依据。
+ */
+function shopSetupState(d, m) {
+  const shop = (m && m.shop) || {};
+  const eff = freightTemplates.effectiveOfShop(d, shop);
+  const feeFen = Number(eff.deliveryFeeFen || 0);
+  const minFen = Number(eff.minOrderFen || 0);
+  const missing = [];
+  if (!String(shop.phone || '').trim()) missing.push('联系电话');
+  if (!String(shop.address || '').trim()) missing.push('发货地址');
+  if (!String(shop.businessHours || '').trim()) missing.push('营业时间');
+  /*
+   * soldCount > 0 也算「确认过」：老库没有 setupTime 这列，
+   * 已经在卖货的店不能被当成新手拦在门口，否则下架再上架就上不去了。
+   */
+  const legacy = Number(shop.soldCount || 0) > 0;
+  return {
+    done: Number(shop.setupTime || 0) > 0 || legacy,
+    setupTime: Number(shop.setupTime || 0),
+    feeText: eff.freeShipping ? '全场包邮' : (feeFen > 0 ? '快递费 ¥' + (feeFen / 100).toFixed(2) : '免运费'),
+    minOrderText: minFen > 0 ? '¥' + (minFen / 100).toFixed(2) : '',
+    missing: missing,
+  };
+}
+
 function merchantContext(d, userId) {
   const uid = Number(userId || 0);
   // uid 为 0 时不能走 farmerSelf 兜底：历史单例的 userId 也是 0，
@@ -205,6 +236,7 @@ function merchantContext(d, userId) {
     name: farmer.name || '',
     certStatus: certStatus,
     reason: '',
+    shopSetup: shopSetupState(d, { shop: shop }),
   };
 }
 
@@ -429,6 +461,7 @@ module.exports = {
           notify.scopeOf(message) === 'merchant' && !message.read;
       }).length;
       const ownReviews = goodsReviews.merchantReviewsOf(ctx.d, m.actor);
+      const setup = shopSetupState(ctx.d, m);
       return {
         canSwitch: true,
         state: 'approved',
@@ -440,6 +473,11 @@ module.exports = {
         certStatus: 1,
         shopStatus: m.shop ? Number(m.shop.status) : 0,
         shopStatusText: m.shop && Number(m.shop.status) === 1 ? '店铺正常营业' : '店铺暂停营业',
+        // 首次上架前的软门槛：设置没确认过，工作台先引导去做店铺设置
+        shopSetupDone: setup.done,
+        shopSetupFeeText: setup.feeText,
+        shopSetupMinOrderText: setup.minOrderText,
+        shopSetupMissing: setup.missing,
         goodsCount: ownGoods.length,
         onSaleCount: ownGoods.filter(function (g) { return Number(g.status) === 1; }).length,
         pendingShipCount: orders.filter(function (o) { return Number(o.status) === 1; }).length,
@@ -941,6 +979,24 @@ module.exports = {
         if (!farmerQualifications.hasEffectiveForGoods(ctx.d, g)) {
           throw bizError(40030, '加工食品缺少有效资质，审核通过后才能上架');
         }
+        /*
+         * 硬校验都过了才轮到「店铺设置确认」——库存、资质这类具体原因要先报，
+         * 否则商家会以为只是没设运费，改完还是上不了架。
+         * 只在「从未确认过设置 + 当前没有别的在售商品」时拦：
+         * 认证建店时运费是平台默认值，从没保存过就上架会按默认 3 元卖；
+         * 老店（soldCount>0 或 setupTime 有值）与已有在售商品的店不受影响。
+         */
+        const setup = shopSetupState(ctx.d, m);
+        const otherOnSale = (ctx.d.goods || []).some(function (x) {
+          return Number(x.shopId) === Number(m.shop.shopId) &&
+            Number(x.status) === 1 &&
+            Number(x.goodsId) !== Number(g.goodsId);
+        });
+        if (!setup.done && !otherOnSale) {
+          throw bizError(40310,
+            '上架前先确认店铺设置里的运费和起送价，现在是' + setup.feeText +
+            (setup.minOrderText ? '、起送 ' + setup.minOrderText : ''));
+        }
       }
       g.status = status;
       if (status === 0) g.reviewStatus = '';
@@ -1154,6 +1210,8 @@ module.exports = {
         templateRegional: eff.regional,
         templateDisabled: eff.disabled,
         freeShipping: !!eff.freeShipping,
+        setupDone: Number(m.shop.setupTime || 0) > 0,
+        setupTime: Number(m.shop.setupTime || 0),
         status: Number(m.shop.status || 0),
         statusText: Number(m.shop.status) === 1 ? '营业中' : '暂停营业',
       };
@@ -1238,6 +1296,8 @@ module.exports = {
       }
 
       shop.updateTime = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+      // 第一次保存即视为「商家自己确认过运费/起送价」，首次上架的门槛随之解除
+      if (!Number(shop.setupTime || 0)) shop.setupTime = Date.now();
       ctx.save();
       const eff = freightTemplates.effectiveOfShop(ctx.d, shop);
       return {
@@ -1259,6 +1319,8 @@ module.exports = {
         templateDisabled: eff.disabled,
         // 平台开了全场免运费时，商家端要能看出「这不是我配的 0，是平台免了」
         freeShipping: !!eff.freeShipping,
+        setupDone: true,
+        setupTime: Number(shop.setupTime || 0),
       };
     },
   },
