@@ -254,6 +254,10 @@ export interface ShopRow {
   licenseExpire?: string
   /** 核验时间（ms）；0/未定义 = 未核验 */
   licenseVerifiedAt?: number
+  /** 商家最近一次自助提交时间（ms）；0/未定义 = 运营代录 */
+  licenseSubmitAt?: number
+  /** 驳回原因（只有运营能写；核验通过后清空） */
+  licenseRejectReason?: string
 }
 /** v0.4 区域代理 */
 export interface AgentRow {
@@ -1084,8 +1088,11 @@ export function createSeed(): MockDb {
         licenseName: s.name.split('·')[0] + '（个体工商户）',
         licenseImg: MOCK_LICENSE_IMG,
         licenseExpire: '长期',
-        // 9 已核验、11 与 13 待核验（13 是待审核店，走一遍审核就能看到「核验时间被落下」）
+        // 9 已核验、11 已驳回（商家自助提交被打回）、13 待核验（待审核店，走一遍审核就能看到「核验时间被落下」）
         licenseVerifiedAt: s.shopId === 9 ? Date.now() - 5 * DAY : 0,
+        // 11 的提交/驳回时间：演示「运营驳回 → 商家在小程序改完重提」这条闭环
+        licenseSubmitAt: s.shopId === 11 ? Date.now() - 2 * DAY : 0,
+        licenseRejectReason: s.shopId === 11 ? '执照照片反光，主体名称看不清' : '',
       }
     }
     // 12：未登记，用来演示审核被拦

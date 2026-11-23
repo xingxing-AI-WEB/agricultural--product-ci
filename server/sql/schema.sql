@@ -908,6 +908,8 @@ CREATE TABLE IF NOT EXISTS `shops` (
   `license_img`       VARCHAR(512) NOT NULL DEFAULT '' COMMENT '营业执照照片（核验留档）',
   `license_expire`    VARCHAR(16) NOT NULL DEFAULT '' COMMENT "有效期至：'长期' 或 YYYY-MM-DD",
   `license_verified_at` BIGINT NOT NULL DEFAULT 0 COMMENT '运营核验通过时间（ms），0=未核验；改动证照即清零',
+  `license_submit_at` BIGINT NOT NULL DEFAULT 0 COMMENT '商家最近一次自助提交时间（ms），0=从未自助提交',
+  `license_reject_reason` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '运营驳回原因，核验通过后清空；只有运营可写',
   `create_time`       VARCHAR(32) NOT NULL DEFAULT '',
   PRIMARY KEY (`shop_id`),
   UNIQUE KEY `uk_farmer` (`farmer_id`) COMMENT '一家农户只能开一家店（NULL 不参与唯一）',

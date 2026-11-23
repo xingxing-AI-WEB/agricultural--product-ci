@@ -20,6 +20,11 @@
  *   ⑩ 格式非法（信用代码/有效期）→ 40002，不是静默存进去
  *   ⑪ 不传 entityType 的保存不动证照（改个电话不该把证照清了）
  *   ⑫ licenseState=gap 筛选只回未核验的店
+ *   ⑬ C 端公示只给「已核验 + 未过期」，且永不下发照片
+ *   ⑭ 30 天临期窗口与筛选
+ *   ⑮ 停业→复业的证照门禁（堵住绕过审核的旁路）
+ *   ⑯ 商家自助上传：不许自授豁免 / 缺项退回 / 过期不收 / 无变更 no-op /
+ *      提交不清核验时间不清零以外的任何东西 / 驳回带原因并可重提
  *
  * 用法：node tools/smoke_shop_license.js
  */
@@ -65,6 +70,7 @@ const server = require(path.join(__dirname, '..', 'src', 'app.js'));
 const store = require(path.join(__dirname, '..', 'src', 'store.js'));
 const auth = require(path.join(__dirname, '..', 'src', 'auth.js'));
 const shopLicense = require(path.join(__dirname, '..', 'src', 'shopLicense.js'));
+const farmerProfile = require(path.join(__dirname, '..', 'src', 'farmerProfile.js'));
 
 let passed = 0;
 const failures = [];
@@ -548,6 +554,144 @@ function dayText(offsetDays) {
       { shopId: reopen.shopId, status: 1 }, token, '换证后复业');
     assert.strictEqual(reopened.status, 1, '换证并核验后应能复业');
     ok('换证 + 核验后可以正常复业（门禁只拦不合规，不挡正常经营）');
+
+    /* ---------------- ⑯ 商家自助上传 ---------------- */
+    console.log('⑯ 商家自助上传：能填，但不能自己核、不能自授豁免');
+    const mpLogin = await call('POST', '/api/mp/auth/login', { code: 'shop-license-mp' }, null, '商家登录');
+    const mpToken = mpLogin.token;
+    const mpUid = Number((mpLogin.userInfo && mpLogin.userInfo.userId) || mpLogin.userId || 0);
+    assert.ok(mpUid > 0, '登录应返回 userId');
+
+    const mx = await store.runInScope(function (d) {
+      const farmer = (d.farmers || [])[0];
+      assert.ok(farmer, '种子里应有农户');
+      farmer.userId = mpUid;
+      farmer.certStatus = 1;
+      let shop = (d.shops || []).filter(function (s) {
+        return Number(s.farmerId) === Number(farmer.farmerId);
+      })[0];
+      if (!shop) shop = farmerProfile.createShopForFarmer(d, farmer);
+      shop.status = 1;
+      shop.ownerUserId = mpUid;
+      // 清空证照：模拟「运营还没代录，等商家自己交」——商家自助上传的主场景
+      shop.entityType = '';
+      shop.licenseNo = '';
+      shop.licenseName = '';
+      shop.licenseImg = '';
+      shop.licenseExpire = '';
+      shop.licenseVerifiedAt = 0;
+      shop.licenseSubmitAt = 0;
+      shop.licenseRejectReason = '';
+      return { farmerId: Number(farmer.farmerId), shopId: Number(shop.shopId) };
+    });
+    ok('准备数据：认证农户 + 门店（证照留空）');
+
+    const view0 = await call('GET', '/api/mp/merchant/shop', undefined, mpToken, '商家读店铺');
+    assert.strictEqual(view0.license.state, 'missing', '初始应为未登记，实际：' + view0.license.state);
+    ok('商家端视图：未登记（含主体类型下拉与提示文案）');
+
+    /*
+     * 这条是整个自助上传里最要紧的门禁：`individual` 能免执照。
+     * 如果商家能自己勾，「平台核验」就变成了「商家自己宣布免检」。
+     */
+    await expectFail('POST', '/api/mp/merchant/shop/license',
+      { entityType: 'individual' }, mpToken, 40311, '商家自选豁免');
+    ok('商家不能自己勾「个人自产自销」免登记 → 40311（豁免只能由平台裁定）');
+
+    const miss = await expectFail('POST', '/api/mp/merchant/shop/license',
+      { entityType: 'individual_business', licenseNo: '92430104MA4L7X7H7Y' },
+      mpToken, 40311, '缺项提交');
+    assert.ok(miss.message.indexOf('证照主体名称') > -1,
+      '应指出缺主体名称，实际：' + miss.message);
+    ok('缺项一次退回：' + miss.message.slice(0, 28) + '…');
+
+    await expectFail('POST', '/api/mp/merchant/shop/license', {
+      entityType: 'individual_business',
+      licenseNo: '92430104MA4L7X7H7Y',
+      licenseName: '长沙市岳麓区商家自传水果店',
+      licenseImg: '/uploads/seed/license-demo.png',
+      licenseExpire: '2020-01-01',
+    }, mpToken, 40311, '过期执照');
+    ok('过期执照不收（运营端可留档，商家端交了也是白交）');
+
+    const goodLicense = {
+      entityType: 'individual_business',
+      // 故意小写：服务端要转大写，库与接口不能各写一套口径
+      licenseNo: '92430104ma4l7x7h7y',
+      licenseName: '长沙市岳麓区商家自传水果店',
+      licenseImg: '/uploads/seed/license-demo.png',
+      licenseExpire: '长期',
+    };
+    const sub1 = await call('POST', '/api/mp/merchant/shop/license', goodLicense, mpToken, '商家提交');
+    assert.strictEqual(sub1.changed, true, '首次提交应 changed=true');
+    assert.strictEqual(sub1.license.state, 'pending', '提交后应为待核验');
+    assert.strictEqual(sub1.license.verifiedAt, 0, '商家提交不能自己变成已核验');
+    assert.ok(sub1.license.submitAt > 0, '应记录提交时间');
+    assert.strictEqual(sub1.license.licenseNo, '92430104MA4L7X7H7Y', '证号应转大写');
+    ok('提交成功 → 待核验、核验时间仍为 0、证号已转大写');
+
+    const adminList = await call('GET',
+      '/api/admin/shop/list?pageNum=1&pageSize=200', undefined, token, '运营列表');
+    const mpShopRow = (adminList.list || []).filter(function (s) {
+      return Number(s.shopId) === mx.shopId;
+    })[0];
+    assert.ok(mpShopRow, '运营列表应能查到该店');
+    assert.strictEqual(mpShopRow.license.state, 'pending', '运营端应看到待核验');
+    assert.ok(mpShopRow.license.submitAt > 0, '列表要带商家提交时间');
+    assert.ok(adminList.summary.license.merchantSubmitted >= 1,
+      'KPI 应统计到商家自助提交，实际：' + adminList.summary.license.merchantSubmitted);
+    ok('运营端列表：待核验 + 提交时间 + 「商家提交 ' +
+      adminList.summary.license.merchantSubmitted + ' 家」KPI');
+
+    await call('POST', '/api/admin/shop/verify-license', { shopId: mx.shopId }, token, '核验通过');
+
+    /*
+     * 最容易被忽略的一条：商家点一下「保存」但什么都没改，不能把已核验冲掉。
+     * 冲掉的直接后果是 C 端公示凭空消失 —— 平台自己在违反第十五条。
+     */
+    const noop = await call('POST', '/api/mp/merchant/shop/license',
+      Object.assign({}, goodLicense, { licenseNo: '92430104MA4L7X7H7Y' }), mpToken, '原样重提');
+    assert.strictEqual(noop.changed, false, '内容未变应 changed=false');
+    assert.strictEqual(noop.license.state, 'verified', '不能把已核验冲成待核验');
+    ok('一字未改就保存 → no-op，已核验不被冲掉（否则公示会消失）');
+
+    const sub2 = await call('POST', '/api/mp/merchant/shop/license',
+      Object.assign({}, goodLicense, { licenseNo: '92430104MA4L7X7H7Z' }), mpToken, '换证');
+    assert.strictEqual(sub2.changed, true, '改动应 changed=true');
+    assert.strictEqual(sub2.license.state, 'pending', '换证后应回到待核验');
+    assert.strictEqual(sub2.license.verifiedAt, 0, '换证必须清零核验');
+    ok('商家换证 → 立刻转待核验，公示随之暂停（宁可暂时不公示，也不公示没核过的）');
+
+    await expectFail('POST', '/api/admin/shop/verify-license',
+      { shopId: mx.shopId, action: 'reject' }, token, 40002, '空理由驳回');
+    ok('驳回不写理由 → 40002（否则商家不知道该改什么）');
+
+    const rej = await call('POST', '/api/admin/shop/verify-license',
+      { shopId: mx.shopId, action: 'reject', reason: '执照照片反光，主体名称看不清' },
+      token, '驳回');
+    assert.strictEqual(rej.state, 'rejected', '应为已驳回，实际：' + rej.state);
+    assert.strictEqual(rej.rejected, true, 'rejected 标记应置位');
+    assert.ok(String(rej.rejectReason || '').indexOf('反光') > -1, '列表摘要应带驳回原因');
+    ok('驳回成功 → 状态「已驳回」+ 原因落库（列表就能看到）');
+
+    const viewRej = await call('GET', '/api/mp/merchant/shop', undefined, mpToken, '商家读驳回');
+    assert.strictEqual(viewRej.license.state, 'rejected');
+    assert.ok(viewRej.license.tip.indexOf('反光') > -1,
+      '商家端提示要含原因，实际：' + viewRej.license.tip);
+    ok('商家端看到原因：「' + viewRej.license.tip.slice(0, 22) + '…」');
+
+    const requeue = await call('POST', '/api/mp/merchant/shop/license',
+      Object.assign({}, goodLicense, { licenseNo: '92430104MA4L7X7H7Z' }), mpToken, '重提');
+    assert.strictEqual(requeue.changed, true, '驳回后原样重提应重新排队');
+    assert.strictEqual(requeue.license.rejectReason, '', '重提要清掉旧的驳回原因');
+    assert.strictEqual(requeue.license.state, 'pending');
+    ok('驳回后原样重提 → 重新排队，旧原因清空（不然商家一直看到旧的未通过）');
+
+    await call('POST', '/api/admin/shop/verify-license', { shopId: mx.shopId }, token, '再核验');
+    const afterPass = await call('GET', '/api/mp/merchant/shop', undefined, mpToken, '读通过后');
+    assert.strictEqual(afterPass.license.state, 'verified');
+    assert.strictEqual(afterPass.license.rejectReason, '', '通过后驳回记录要清空');
+    ok('核验通过后驳回记录清空，商家端不再挂旧理由');
   } catch (e) {
     failed = e;
   } finally {

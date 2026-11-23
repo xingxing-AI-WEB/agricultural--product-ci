@@ -1222,6 +1222,60 @@ def _goods_card_fixture(g):
 
 _CAT_KEY = 'veg'
 _CAT_GOODS = [g for g in D['GOODS'] if g.get('categoryKey') == _CAT_KEY][:3]
+# 商家店铺设置 · 主体证照区块（商家自助上传入口）
+# 用「已驳回 + 编辑态」这一帧：一次覆盖状态徽章、驳回提示、顶部待办条、
+# 主体类型 picker、四项输入、长期开关与照片上传占位 —— 新增的 UI 都在这一帧里。
+_LICENSE_OPTIONS = [
+    {'key': 'enterprise', 'name': '企业', 'desc': '有限公司等企业法人，需营业执照',
+     'needLicense': True, 'disabled': False},
+    {'key': 'individual_business', 'name': '个体工商户', 'desc': '个体工商户营业执照',
+     'needLicense': True, 'disabled': False},
+    {'key': 'cooperative', 'name': '农民专业合作社', 'desc': '农民专业合作社法人营业执照',
+     'needLicense': True, 'disabled': False},
+    {'key': 'individual', 'name': '个人（自产农副产品直销）',
+     'desc': '依《电商法》第十条免于登记，需平台核实', 'needLicense': False, 'disabled': True},
+]
+_LICENSE_SELECTABLE = [o for o in _LICENSE_OPTIONS if not o['disabled']]
+
+PAGE_DATA['pages/merchant/shop/index'] = dict(
+    PAGE_DATA['pages/merchant/shop/index'],
+    licenseOptions=_LICENSE_OPTIONS,
+    licenseSelectable=_LICENSE_SELECTABLE,
+    licenseSelectableNames=[o['name'] for o in _LICENSE_SELECTABLE],
+    licenseTypeIndex=1,
+    licenseTypeName='个体工商户',
+    licenseNeedDoc=True,
+    licenseExpireLong=False,
+    licenseSaving=False,
+    licenseEditing=True,
+    licenseForm={
+        'entityType': 'individual_business',
+        'licenseNo': '92430104MA4L3K2X8P',
+        'licenseName': '长沙市岳麓区鲜果园水果店',
+        'licenseImg': '',
+        'licenseExpire': '2028-06-30',
+    },
+    license={
+        'entityType': 'individual_business',
+        'entityTypeLabel': '个体工商户',
+        'licenseNo': '92430104MA4L3K2X8P',
+        'licenseName': '长沙市岳麓区鲜果园水果店',
+        'licenseImg': '',
+        'licenseExpire': '2028-06-30',
+        'verifiedAt': 0,
+        'submitAt': 0,
+        'rejected': True,
+        'rejectReason': '执照照片反光，主体名称看不清',
+        'expired': False,
+        'expiring': False,
+        'exempt': False,
+        'state': 'rejected',
+        'stateText': '已驳回',
+        'options': _LICENSE_OPTIONS,
+        'tip': '平台未通过核验：执照照片反光，主体名称看不清。请修改后重新提交。',
+    },
+)
+
 PAGE_DATA['pages/category/index'] = {
     'categories': D['CATEGORIES'],
     'currentKey': _CAT_KEY, 'currentName': '时令蔬菜',

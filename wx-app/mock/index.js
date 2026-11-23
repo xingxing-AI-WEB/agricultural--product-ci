@@ -271,6 +271,89 @@ function fail(code, message) {
   return { code: code, message: message, data: null, traceId: 'mock-' + Date.now() };
 }
 
+/* ---------------- 商家主体证照（与 server/src/shopLicense.js 同口径的瘦身版） ---------------- */
+
+const MOCK_ENTITY_TYPES = [
+  { key: 'enterprise', name: '企业', needLicense: true, desc: '有限公司等企业法人，需营业执照' },
+  { key: 'individual_business', name: '个体工商户', needLicense: true, desc: '个体工商户营业执照' },
+  { key: 'cooperative', name: '农民专业合作社', needLicense: true, desc: '农民专业合作社法人营业执照' },
+  {
+    key: 'individual',
+    name: '个人（自产农副产品直销）',
+    needLicense: false,
+    desc: '依《电商法》第十条免于市场主体登记，需平台核实并关联已认证农户',
+  },
+];
+
+const MOCK_LICENSE_STATE_TEXT = {
+  missing: '未登记',
+  incomplete: '待补齐',
+  expired: '已过期',
+  pending: '待核验',
+  rejected: '已驳回',
+  verified: '已核验',
+};
+
+/**
+ * 商家视角的证照视图
+ *
+ * 与后端 merchantView 保持同一套字段与状态词 —— mock 只是为了预览不白屏，
+ * 真实门禁（过期拦截、缺项拦截、核验清零）一律以服务端为准。
+ */
+function licenseViewOf(shop) {
+  const s = shop || {};
+  const type = MOCK_ENTITY_TYPES.filter(function (t) { return t.key === s.entityType; })[0] || null;
+  const verifiedAt = Number(s.licenseVerifiedAt || 0);
+  const rejectReason = verifiedAt ? '' : String(s.licenseRejectReason || '');
+  const exempt = s.entityType === 'individual';
+  const complete = exempt
+    ? Number(s.farmerId || 0) > 0
+    : !!(s.licenseNo && s.licenseName && s.licenseImg && s.licenseExpire);
+
+  let state = 'missing';
+  if (type) {
+    if (complete) state = verifiedAt ? 'verified' : 'pending';
+    else state = 'incomplete';
+    if (exempt && !complete) state = 'incomplete';
+  }
+  if (rejectReason && !verifiedAt) state = 'rejected';
+
+  let tip = '';
+  if (state === 'verified') tip = '平台已核验通过。如需换证请重新提交 —— 复核期间本店主体信息将暂不对外公示。';
+  else if (state === 'rejected') tip = '平台未通过核验：' + rejectReason + '，请修改后重新提交。';
+  else if (state === 'incomplete') tip = '证照信息不完整，请补齐后提交。';
+  else if (state === 'pending') tip = '已提交，等待平台核验（通常 1 个工作日内）。';
+  else tip = '还没登记经营主体。上传营业执照后由平台核验，核验通过才能开业。';
+
+  return {
+    entityType: s.entityType || '',
+    entityTypeLabel: type ? type.name : '',
+    licenseNo: s.licenseNo || '',
+    licenseName: s.licenseName || '',
+    licenseImg: s.licenseImg || '',
+    licenseExpire: s.licenseExpire || '',
+    verifiedAt: verifiedAt,
+    submitAt: Number(s.licenseSubmitAt || 0),
+    rejected: !!rejectReason,
+    rejectReason: rejectReason,
+    expired: false,
+    expiring: false,
+    exempt: exempt,
+    state: state,
+    stateText: MOCK_LICENSE_STATE_TEXT[state],
+    options: MOCK_ENTITY_TYPES.map(function (t) {
+      return {
+        key: t.key,
+        name: t.name,
+        desc: t.desc,
+        needLicense: t.needLicense,
+        disabled: !t.needLicense && !exempt,
+      };
+    }),
+    tip: tip,
+  };
+}
+
 function findGoods(goodsId) {
   return load().goods.filter(function (g) { return String(g.goodsId) === String(goodsId); })[0];
 }
@@ -2632,6 +2715,7 @@ const routes = {
       templateDisabled: false,
       status: Number(shop.status === undefined ? 1 : shop.status),
       statusText: Number(shop.status === undefined ? 1 : shop.status) === 1 ? '营业中' : '暂停营业',
+      license: licenseViewOf(shop),
     });
   },
   'POST /api/mp/merchant/shop/save': function (q) {
@@ -2655,6 +2739,43 @@ const routes = {
     if (q.minOrderFen !== undefined) shop.minOrderFen = Math.max(0, Number(q.minOrderFen) || 0);
     save();
     return routes['GET /api/mp/merchant/shop']();
+  },
+  'POST /api/mp/merchant/shop/license': function (q) {
+    const d = load();
+    const f = d.farmerSelf;
+    let shop = (d.shops || []).filter(function (s) {
+      return Number(s.shopId) === Number(f.farmerId);
+    })[0];
+    if (!shop) {
+      shop = { shopId: Number(f.farmerId), farmerId: Number(f.farmerId), status: 1, deliveryEnabled: 1 };
+      d.shops.push(shop);
+    }
+    const entityType = String(q.entityType || '');
+    if (!entityType) return fail(40311, '请选择经营主体类型');
+    const t = MOCK_ENTITY_TYPES.filter(function (x) { return x.key === entityType; })[0];
+    if (!t) return fail(40311, '主体类型无效');
+    // 与后端一致：豁免项只能由平台设置，商家不能自选
+    if (!t.needLicense && shop.entityType !== 'individual') {
+      return fail(40311, '「个人（自产农副产品直销）」需由平台核实后设置，不能自行选择');
+    }
+    if (t.needLicense) {
+      const missing = [];
+      if (!String(q.licenseNo || '').trim()) missing.push('统一社会信用代码');
+      if (!String(q.licenseName || '').trim()) missing.push('证照主体名称');
+      if (!String(q.licenseImg || '').trim()) missing.push('营业执照照片');
+      if (!String(q.licenseExpire || '').trim()) missing.push('证照有效期');
+      if (missing.length) return fail(40311, '请补全：' + missing.join('、'));
+    }
+    shop.entityType = entityType;
+    shop.licenseNo = t.needLicense ? String(q.licenseNo || '').trim().toUpperCase() : '';
+    shop.licenseName = t.needLicense ? String(q.licenseName || '').trim() : '';
+    shop.licenseImg = t.needLicense ? String(q.licenseImg || '').trim() : '';
+    shop.licenseExpire = t.needLicense ? String(q.licenseExpire || '').trim() : '';
+    shop.licenseSubmitAt = Date.now();
+    shop.licenseRejectReason = '';
+    shop.licenseVerifiedAt = 0;
+    save();
+    return ok({ changed: true, license: licenseViewOf(shop) });
   },
   'GET /api/mp/farmer/following': function (q) {
     const d = load();

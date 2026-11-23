@@ -419,8 +419,12 @@ async function reachable() {
           'review_status', 'review_submit_time'], '商品平台下架与复核状态'],
         ['messages', ['goods_id'], '商品下架消息跳转商品'],
         ['categories', ['nature_code', 'parent_key', 'selectable'], '商品性质与分类联动'],
-        ['shops', ['farmer_id', 'freight_template_id'],
-          '农户即商家（缺 farmer_id 会导致视频绑定和履约报门店不存在）'],
+        ['shops', ['farmer_id', 'freight_template_id',
+          // 主体证照（《电商法》第二十七条）：缺列会让审核门禁永远拦，
+          // 而运营端只看到「证照未就绪」，查不出是库没迁移
+          'entity_type', 'license_no', 'license_name', 'license_img', 'license_expire',
+          'license_verified_at', 'license_submit_at', 'license_reject_reason'],
+          '农户即商家 + 主体证照（缺 farmer_id 会导致视频绑定和履约报门店不存在）'],
         ['orders', ['version', 'status_before_refund', 'discount_fen', 'deduct_fen', 'discount_detail', 'freight_detail'],
           '下单与退款状态机（缺任一列都会让真实 MySQL 创建订单 500）'],
         ['order_items', ['shop_id'], '订单明细门店归属（缺列会导致下单 500 / 商家串单）'],

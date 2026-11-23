@@ -157,6 +157,8 @@ function migrate(d) {
     if (s.licenseImg === undefined) s.licenseImg = '';
     if (s.licenseExpire === undefined) s.licenseExpire = '';
     if (s.licenseVerifiedAt === undefined) s.licenseVerifiedAt = 0;
+    if (s.licenseSubmitAt === undefined) s.licenseSubmitAt = 0;
+    if (s.licenseRejectReason === undefined) s.licenseRejectReason = '';
     // 旧库残留的自提/距离字段清掉，防止误用
     if (s.pickupEnabled !== undefined) delete s.pickupEnabled;
     if (s.deliveryRangeM !== undefined) delete s.deliveryRangeM;

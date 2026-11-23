@@ -12,6 +12,20 @@
       <view class="mh-confirm-t">运费还没确认过</view>
       <view class="mh-confirm-d">下面是系统默认值。核对无误后点「保存设置」，再去上架商品，买家才不会一直按默认运费付钱。</view>
     </view>
+    <!--
+      证照待办置顶：未登记 / 被驳回 / 已过期 / 待补齐 这四种状态下不填就没法开业，
+      埋在页面底部商家基本看不到（每天来改的是运费，不是执照）。
+    -->
+    <view
+      wx:if="{{license && (license.state === 'missing' || license.state === 'rejected' || license.state === 'expired' || license.state === 'incomplete')}}"
+      class="mh-confirm is-license"
+      bindtap="onLicenseJump"
+    >
+      <view class="mh-confirm-t">
+        {{license.state === 'missing' ? '还没登记经营主体' : (license.state === 'rejected' ? '证照被退回，需要修改' : (license.state === 'expired' ? '营业执照已过期' : '证照信息待补齐'))}}
+      </view>
+      <view class="mh-confirm-d">{{license.tip}}<text class="mh-hours-link">去填写 ›</text></view>
+    </view>
     <view class="mh-card">
       <view class="mh-row">
         <view class="mh-label">店铺名称</view>
@@ -110,6 +124,132 @@
       <view class="mh-hint">快递费填 0 表示包邮；包邮门槛、起送额填 0 表示不设限制。</view>
     </view>
     <view class="mh-save {{saving ? 'disabled' : ''}}" bindtap="onSave">{{saving ? '保存中…' : '保存设置'}}</view>
-    <view class="mh-note">店铺认证、结算费率等平台资质信息不能由商家自行修改。</view>
+
+    <!-- 主体证照：《电商法》第二十七条要求平台核验登记，商家提交、平台核验 -->
+    <view wx:if="{{license}}" id="license-card" class="mh-card mh-license">
+      <view class="mh-license-head">
+        <view class="mh-license-title">经营主体证照</view>
+        <view class="mh-license-state is-{{license.state}}">{{license.stateText}}</view>
+      </view>
+
+      <view wx:if="{{license.tip}}" class="mh-tip {{license.rejected || license.expired ? 'is-bad' : ''}}">{{license.tip}}</view>
+
+      <!-- 只读态 -->
+      <block wx:if="{{!licenseEditing}}">
+        <view class="mh-row">
+          <view class="mh-label">主体类型</view>
+          <view class="mh-value">{{license.entityTypeLabel || '未登记'}}</view>
+        </view>
+        <block wx:if="{{license.entityType && !license.exempt}}">
+          <view class="mh-row">
+            <view class="mh-label">执照名称</view>
+            <view class="mh-value">{{license.licenseName || '—'}}</view>
+          </view>
+          <view class="mh-row">
+            <view class="mh-label">信用代码</view>
+            <view class="mh-value">{{license.licenseNo || '—'}}</view>
+          </view>
+          <view class="mh-row">
+            <view class="mh-label">有效期至</view>
+            <view class="mh-value">{{license.licenseExpire || '—'}}</view>
+          </view>
+          <view class="mh-row">
+            <view class="mh-label">执照照片</view>
+            <image
+              wx:if="{{license.licenseImg}}"
+              class="mh-license-img"
+              src="{{license.licenseImg}}"
+              mode="aspectFill"
+              bindtap="onLicensePreview"
+            />
+            <view wx:else class="mh-value">未上传</view>
+          </view>
+        </block>
+        <view class="mh-license-act" bindtap="onLicenseEdit">
+          {{license.entityType ? '申请变更 / 换证' : '去登记'}}
+        </view>
+      </block>
+
+      <!-- 编辑态 -->
+      <block wx:else>
+        <view class="mh-row">
+          <view class="mh-label">主体类型</view>
+          <picker range="{{licenseSelectableNames}}" value="{{licenseTypeIndex}}" bindchange="onLicenseType">
+            <view class="mh-picker {{licenseTypeName ? '' : 'is-empty'}}">{{licenseTypeName || '请选择'}}</view>
+          </picker>
+        </view>
+
+        <block wx:if="{{licenseNeedDoc}}">
+          <view class="mh-row">
+            <view class="mh-label">信用代码</view>
+            <input
+              class="mh-input"
+              maxlength="32"
+              value="{{licenseForm.licenseNo}}"
+              data-field="licenseNo"
+              bindinput="onLicenseInput"
+              placeholder="执照上的 18 位统一社会信用代码"
+            />
+          </view>
+          <view class="mh-row">
+            <view class="mh-label">执照名称</view>
+            <input
+              class="mh-input"
+              maxlength="128"
+              value="{{licenseForm.licenseName}}"
+              data-field="licenseName"
+              bindinput="onLicenseInput"
+              placeholder="与执照上的名称完全一致"
+            />
+          </view>
+          <view class="mh-row">
+            <view class="mh-label">有效期至</view>
+            <view wx:if="{{licenseExpireLong}}" class="mh-value">长期</view>
+            <picker wx:else mode="date" value="{{licenseForm.licenseExpire}}" bindchange="onLicenseExpire">
+              <view class="mh-picker {{licenseForm.licenseExpire ? '' : 'is-empty'}}">{{licenseForm.licenseExpire || '请选择'}}</view>
+            </picker>
+          </view>
+          <view class="mh-row mh-row-mini">
+            <view class="mh-label"></view>
+            <view class="mh-hours-tip">
+              执照上写「长期」的直接打开开关，不用选日期。
+              <view class="mh-switch-line">
+                长期有效
+                <switch color="#2F5C46" checked="{{licenseExpireLong}}" bindchange="onLicenseLongTerm" />
+              </view>
+            </view>
+          </view>
+          <view class="mh-row mh-row-top">
+            <view class="mh-label">执照照片</view>
+            <view class="mh-license-upload" bindtap="onLicenseImg">
+              <image
+                wx:if="{{licenseForm.licenseImg}}"
+                class="mh-license-img"
+                src="{{licenseForm.licenseImg}}"
+                mode="aspectFill"
+              />
+              <view wx:else class="mh-license-add">＋ 拍照 / 选图</view>
+            </view>
+          </view>
+          <view class="mh-row mh-row-mini">
+            <view class="mh-label"></view>
+            <view class="mh-hours-tip">执照平铺、四角完整、文字清晰。照片仅用于平台核验，不对买家展示。</view>
+          </view>
+        </block>
+
+        <view wx:else class="mh-tip">
+          该主体依法无需办理市场主体登记，不用上传执照。平台会核实您与已认证农户的关联关系。
+        </view>
+
+        <view class="mh-license-btn-row">
+          <view class="mh-license-btn is-ghost" bindtap="onLicenseCancel">取消</view>
+          <view class="mh-license-btn is-primary {{licenseSaving ? 'disabled' : ''}}" bindtap="onLicenseSubmit">
+            {{licenseSaving ? '提交中…' : (license.state === 'rejected' ? '重新提交' : '提交核验')}}
+          </view>
+        </view>
+      </block>
+    </view>
+
+    <view class="mh-note">结算费率、店铺类型等由平台管理的字段不能自行修改；主体证照可自助提交，需平台核验后才生效。</view>
   </view>
 </view>

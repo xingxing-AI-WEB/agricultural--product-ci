@@ -6,7 +6,9 @@
  *   GET  /api/admin/shop/detail       店铺详情（含商品数 / 履约单量）
  *   POST /api/admin/shop/save         新建 / 编辑（含费率合计校验）
  *   POST /api/admin/shop/audit        入驻审核（通过 / 驳回，驳回必填原因）
- *   POST /api/admin/shop/verify-license 确认主体证照已核验（营业中店铺换证后复验）
+ *   POST /api/admin/shop/verify-license 证照核验：action=pass 通过 / reject 驳回（需理由）
+ *                                      驳回不校验四要素（材料不齐正是要驳回的情形）
+ *                                      驳回后给商家发站内信，商家改完可自助重提
  *   POST /api/admin/shop/status       启停店铺（1 营业中 ↔ 3 已停业）
  *   POST /api/admin/shop/refresh-geo   批量刷新坐标缺失店铺的 geo_hash
  *
@@ -336,16 +338,23 @@ module.exports = {
       const all = ctx.d.shops || [];
       /*
        * 证照口径单独统计：这是上线审计的 P0 项（《电商法》第二十七条核验登记）。
-       * 只给三个数就够运营排期 —— 未登记/待补齐、已过期、已登记未核验。
-       * 「已核验」不单独给：total - 前三者 - 豁免 即为已核验，多一个数反而要对账。
+       * 只给运营排期需要的几个数 —— 未登记/待补齐、已过期、已登记未核验、已驳回。
+       * 「已核验」不单独给：total - 其余 - 豁免 即为已核验，多一个数反而要对账。
        */
-      const licenseStats = { missing: 0, expired: 0, expiring: 0, pending: 0, exempt: 0, verified: 0 };
+      const licenseStats = {
+        missing: 0, expired: 0, expiring: 0, pending: 0, rejected: 0, exempt: 0, verified: 0,
+        /** 其中「商家自助提交」待核验的店数：这批是商家在等结果，优先处理 */
+        merchantSubmitted: 0,
+      };
       all.forEach(function (s) {
         const sum = shopLicense.summaryOf(s);
         if (sum.state === 'verified') licenseStats.verified += 1;
         else if (sum.state === 'expired') licenseStats.expired += 1;
-        else if (sum.state === 'pending') licenseStats.pending += 1;
-        else licenseStats.missing += 1; // missing + incomplete 合并成「待补录」
+        else if (sum.state === 'rejected') licenseStats.rejected += 1;
+        else if (sum.state === 'pending') {
+          licenseStats.pending += 1;
+          if (sum.submitAt > 0) licenseStats.merchantSubmitted += 1;
+        } else licenseStats.missing += 1; // missing + incomplete 合并成「待补录」
         if (sum.exempt) licenseStats.exempt += 1;
         // 临期单独算：这些店目前合法，但 30 天内会变成「已过期」，要提前排期换证
         if (sum.expiring) licenseStats.expiring += 1;
@@ -510,7 +519,16 @@ module.exports = {
           const changed = ['entityType', 'licenseNo', 'licenseName', 'licenseImg', 'licenseExpire']
             .some(function (k) { return String(target[k] || '') !== String(data.license[k] || ''); });
           Object.assign(target, data.license);
-          if (changed) target.licenseVerifiedAt = 0;
+          if (changed) {
+            target.licenseVerifiedAt = 0;
+            /*
+             * 运营重录证照 = 撤回上一次驳回结论。
+             * 不清的话，运营按商家说的把材料改对了，商家端仍显示
+             * 「未通过：照片反光看不清」—— 商家会以为自己的修改没生效，
+             * 反复重传，运营又要重复处理。
+             */
+            target.licenseRejectReason = '';
+          }
         }
         // 坐标变更后重算 geoHash；清空坐标则同时清空 hash
         if (data.lng !== 0 && data.lat !== 0) {
@@ -562,6 +580,7 @@ module.exports = {
       if (licenseData) Object.assign(target, licenseData);
       // 新建的店一律未核验：核验是运营看过原件之后的动作，不是「保存」这个动作
       target.licenseVerifiedAt = 0;
+      target.licenseRejectReason = '';
       if (!ctx.d.shops) ctx.d.shops = [];
       ctx.d.shops.push(target);
 
@@ -641,7 +660,10 @@ module.exports = {
       const before = { status: s.status };
       s.status = result === 1 ? E.shopStatus.OPEN : E.shopStatus.REJECTED;
       // 审核通过即视为运营已看过证照原件并完成核验，落核验时间供监管追溯
-      if (result === 1) s.licenseVerifiedAt = Date.now();
+      if (result === 1) {
+        s.licenseVerifiedAt = Date.now();
+        s.licenseRejectReason = '';
+      }
       s.auditTime = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
       s.auditReason = result === 2 ? reason : '';
 
@@ -706,11 +728,45 @@ module.exports = {
       })[0];
       if (!s) throw bizError(40020, '店铺不存在');
 
+      /*
+       * 两个动作：pass（核验通过）/ reject（驳回并告知原因）。
+       *
+       * 驳回**不**校验四要素 —— 材料不齐、照片糊、主体名与执照对不上，
+       * 正是要驳回的情形。这里再拦一道，运营就只能先把数据补全才能驳回，
+       * 等于逼着人「替商家填一遍」，商家的错误反而被平台抹平了。
+       */
+      const action = str(ctx.q.action || 'pass').trim();
+      if (action === 'reject') {
+        const reason = String(ctx.q.reason || '').trim();
+        if (!reason) throw bizError(40002, '请填写驳回原因，商家需要知道改哪里');
+        if (reason.length > 200) throw bizError(40002, '驳回原因不超过 200 字');
+
+        const beforeReject = {
+          licenseVerifiedAt: Number(s.licenseVerifiedAt || 0),
+          licenseRejectReason: s.licenseRejectReason || '',
+        };
+        s.licenseVerifiedAt = 0;
+        s.licenseRejectReason = reason;
+        adminRules.writeOperationLog(ctx.d, ctx.admin, '店铺管理', '驳见证照',
+          String(s.shopId), s.name, beforeReject, {
+            entityType: s.entityType || '',
+            licenseRejectReason: reason,
+          });
+        merchantNotify.pushToShop(ctx.d, s.shopId, 'cert', '证照核验未通过',
+          '「' + s.name + '」的主体证照未通过核验：' + reason + '。请修改后重新提交。',
+          'shop-license-reject:' + s.shopId + ':' + Date.now());
+        ctx.save();
+        return shopLicense.summaryOf(s);
+      }
+      if (action !== 'pass') throw bizError(40002, 'action 只能是 pass 或 reject');
+
       const elig = shopLicense.auditEligibility(s);
       if (!elig.ok) throw bizError(40030, '证照未就绪，不能确认核验：' + elig.reason);
 
       const before = { licenseVerifiedAt: Number(s.licenseVerifiedAt || 0) };
       s.licenseVerifiedAt = Date.now();
+      // 通过即清掉驳回记录，否则商家端还挂着上一次的「未通过」理由
+      s.licenseRejectReason = '';
       adminRules.writeOperationLog(ctx.d, ctx.admin, '店铺管理', '核验证照',
         String(s.shopId), s.name, before, {
           entityType: s.entityType || '',

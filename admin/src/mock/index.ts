@@ -1709,13 +1709,19 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       list.sort((a, b) => b.shopId - a.shopId)
       const page = paginate(list, num(params.pageNum, 1), num(params.pageSize, 50))
       const all = db.shops
-      const license = { missing: 0, expired: 0, expiring: 0, pending: 0, exempt: 0, verified: 0 }
+      const license = {
+        missing: 0, expired: 0, expiring: 0, pending: 0, rejected: 0,
+        merchantSubmitted: 0, exempt: 0, verified: 0,
+      }
       all.forEach((s) => {
         const sum = licenseSummaryOf(s)
         if (sum.state === 'verified') license.verified += 1
         else if (sum.state === 'expired') license.expired += 1
-        else if (sum.state === 'pending') license.pending += 1
-        else license.missing += 1
+        else if (sum.state === 'rejected') license.rejected += 1
+        else if (sum.state === 'pending') {
+          license.pending += 1
+          if (sum.submitAt > 0) license.merchantSubmitted += 1
+        } else license.missing += 1
         if (sum.exempt) license.exempt += 1
         if (sum.expiring) license.expiring += 1
       })
@@ -1823,7 +1829,11 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
           const keys = ['entityType', 'licenseNo', 'licenseName', 'licenseImg', 'licenseExpire'] as const
           const changed = keys.some((k) => String(s[k] ?? '') !== String(next[k] ?? ''))
           Object.assign(s, next)
-          if (changed) s.licenseVerifiedAt = 0
+          if (changed) {
+            s.licenseVerifiedAt = 0
+            // 运营重录 = 撤回上次驳回结论，否则商家端还挂着旧的「未通过」理由
+            s.licenseRejectReason = ''
+          }
         }
         writeOperationLog(admin, '店铺管理', '编辑店铺', String(shopId), s.name, before, {
           name: s.name,
@@ -1870,6 +1880,8 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         licenseImg: str(payload.licenseImg),
         licenseExpire: str(payload.licenseExpire),
         licenseVerifiedAt: 0,
+        licenseSubmitAt: 0,
+        licenseRejectReason: '',
       }
       db.shops.push(row)
       writeOperationLog(admin, '店铺管理', '新建店铺', String(newId), row.name, {}, {
@@ -1887,12 +1899,38 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       if (!admin) return fail(40100, '登录已失效') as MockResult<T>
       const s = db.shops.find((x) => x.shopId === num(data.shopId))
       if (!s) return fail(40020, '店铺不存在') as MockResult<T>
+
+      // 与 server 端一致：action=pass（默认）/ reject（必须给理由，不校验四要素）
+      const action = str(data.action, 'pass').trim()
+      if (action === 'reject') {
+        const reason = str(data.reason).trim()
+        if (!reason) return fail(40002, '请填写驳回原因，商家需要知道改哪里') as MockResult<T>
+        if (reason.length > 200) return fail(40002, '驳回原因不超过 200 字') as MockResult<T>
+        const beforeReject = {
+          licenseVerifiedAt: Number(s.licenseVerifiedAt ?? 0),
+          licenseRejectReason: s.licenseRejectReason || '',
+        }
+        s.licenseVerifiedAt = 0
+        s.licenseRejectReason = reason
+        writeOperationLog(admin, '店铺管理', '驳见证照', String(s.shopId), s.name, beforeReject, {
+          entityType: s.entityType || '',
+          licenseRejectReason: reason,
+        })
+        save()
+        return ok(licenseSummaryOf(s)) as MockResult<T>
+      }
+      if (action !== 'pass') {
+        return fail(40002, 'action 只能是 pass 或 reject') as MockResult<T>
+      }
+
       const elig = licenseSummaryOf(s)
       if (!elig.eligible) {
         return fail(40030, '证照未就绪，不能确认核验：' + elig.reason) as MockResult<T>
       }
       const before = { licenseVerifiedAt: Number(s.licenseVerifiedAt ?? 0) }
       s.licenseVerifiedAt = Date.now()
+      // 通过即清掉驳回记录，否则商家端还挂着上一次的「未通过」理由
+      s.licenseRejectReason = ''
       writeOperationLog(admin, '店铺管理', '核验证照', String(s.shopId), s.name, before, {
         entityType: s.entityType || '',
         licenseExpire: s.licenseExpire || '',
@@ -1927,7 +1965,10 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       }
       const before = { status: s.status }
       s.status = result === 1 ? 1 : 2
-      if (result === 1) s.licenseVerifiedAt = Date.now()
+      if (result === 1) {
+        s.licenseVerifiedAt = Date.now()
+        s.licenseRejectReason = ''
+      }
       s.auditTime = new Date().toISOString()
       s.auditReason = result === 2 ? reason : ''
       writeOperationLog(
@@ -3374,6 +3415,7 @@ const LICENSE_STATE_TEXT: Record<string, string> = {
   incomplete: '待补齐',
   expired: '已过期',
   pending: '待核验',
+  rejected: '已驳回',
   verified: '已核验',
 }
 
@@ -3414,10 +3456,13 @@ function licenseSummaryOf(s: ShopRow) {
   const expired = need && missing.length === 0 && mockLicenseExpired(s.licenseExpire || '')
   const eligible = missing.length === 0 && !expired
   const verifiedAt = Number(s.licenseVerifiedAt ?? 0)
+  const rejectReason = verifiedAt > 0 ? '' : String(s.licenseRejectReason || '')
   let state: keyof typeof LICENSE_STATE_TEXT = 'missing'
   if (eligible) state = verifiedAt > 0 ? 'verified' : 'pending'
   else if (expired) state = 'expired'
   else state = type ? 'incomplete' : 'missing'
+  // 与 serve 端一致：已驳回优先级最高（除非已核验）
+  if (!verifiedAt && rejectReason) state = 'rejected'
 
   let reason = ''
   if (!type) {
@@ -3436,8 +3481,12 @@ function licenseSummaryOf(s: ShopRow) {
     licenseNo: s.licenseNo || '',
     licenseExpire: s.licenseExpire || '',
     verifiedAt,
+    submitAt: Number(s.licenseSubmitAt ?? 0),
+    rejected: !verifiedAt && !!rejectReason,
+    rejectReason: rejectReason.slice(0, 80),
     eligible,
     exempt,
+    expired,
     state,
     stateText: LICENSE_STATE_TEXT[state],
     expiring: !expired && mockLicenseExpiring(s.licenseExpire || ''),

@@ -8,8 +8,12 @@ import type { MerchantAccountView, PageResult } from './types'
  * server/src/routes/admin/shop.js 的 shopListRow 严格对齐。
  */
 
-/** 主体证照状态：missing 未登记 / incomplete 待补齐 / expired 已过期 / pending 待核验 / verified 已核验 */
-export type ShopLicenseState = 'missing' | 'incomplete' | 'expired' | 'pending' | 'verified'
+/**
+ * 主体证照状态：
+ * missing 未登记 / incomplete 待补齐 / expired 已过期 / pending 待核验 /
+ * rejected 已驳回（运营看过材料并给了理由，等商家改）/ verified 已核验
+ */
+export type ShopLicenseState = 'missing' | 'incomplete' | 'expired' | 'pending' | 'rejected' | 'verified'
 
 /** 主体证照摘要（列表行下发；照片与主体名在详情里） */
 export interface ShopLicenseSummary {
@@ -19,10 +23,18 @@ export interface ShopLicenseSummary {
   licenseExpire: string
   /** 运营核验通过时间（ms）；0 = 未核验 */
   verifiedAt: number
+  /** 商家最近一次自助提交时间（ms）；0 = 从未自助提交，走的是运营录入 */
+  submitAt: number
+  /** 运营驳回且尚未核验通过 */
+  rejected: boolean
+  /** 驳回原因（列表里截到 80 字，详情是全量；核验通过后为空） */
+  rejectReason: string
   /** 四要素齐备，可过审核（豁免主体只要挂上农户即可） */
   eligible: boolean
   /** 个人销售自产农副产品，依《电商法》第十条免于市场主体登记 */
   exempt: boolean
+  /** 证照是否已过期。与 state 分开给：已驳回的店也可能是过期证 */
+  expired: boolean
   state: ShopLicenseState
   stateText: string
   /**
@@ -94,13 +106,16 @@ export interface ShopListSummary {
   pending: number
   suspended: number
   noCoord: number
-  /** 证照口径：missing=未登记/待补齐（合并）、expired 已过期、pending 待核验、verified 已核验 */
+  /** 证照口径：missing=未登记/待补齐（合并）、expired 已过期、pending 待核验、rejected 已驳回 */
   license: {
     missing: number
     expired: number
     /** 30 天内到期（仍算已核验，但需要排期换证） */
     expiring: number
     pending: number
+    /** 其中「商家自助提交」待核验的店数：这批是商家在等结果，优先处理 */
+    merchantSubmitted: number
+    rejected: number
     exempt: number
     verified: number
   }
@@ -207,6 +222,13 @@ export const shopApi = {
    */
   verifyLicense: (shopId: number) =>
     post<ShopLicenseSummary>('/admin/shop/verify-license', { shopId }),
+  /**
+   * 驳见证照：必须写原因，否则商家不知道改哪里。
+   * 驳回不要求四要素齐全 —— 材料不齐正是要驳回的情形。
+   * 驳回后商家会收到站内信，改完可在小程序里自助重新提交。
+   */
+  rejectLicense: (shopId: number, reason: string) =>
+    post<ShopLicenseSummary>('/admin/shop/verify-license', { shopId, action: 'reject', reason }),
   /** 启停店铺（status: 1 营业 / 3 停业） */
   status: (data: { shopId: number; status: 1 | 3 }) =>
     post<ShopListItem>('/admin/shop/status', data as unknown as Record<string, unknown>),

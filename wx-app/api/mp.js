@@ -290,6 +290,14 @@ module.exports = {
   saveMerchantShop: function (data) {
     return http.post('/api/mp/merchant/shop/save', data);
   },
+  /**
+   * 商家自助提交主体证照。
+   * 提交 ≠ 核验通过：服务端会把核验时间清零转「待核验」，复核期间 C 端不公示主体信息。
+   * 返回 { changed, license }：changed=false 表示内容一字未改（此时不会动核验状态）。
+   */
+  saveMerchantLicense: function (data) {
+    return http.post('/api/mp/merchant/shop/license', data);
+  },
 
   /* ---------------- 视频加热（提升该商家全部视频权重） ---------------- */
   /** 周期与价格 */

@@ -33,11 +33,13 @@ const REGISTERED = {
   40308: '仅限超级管理员',
   40309: '平台运营专属操作',
   40310: '上架前需确认店铺设置',
+  40311: '商家不得自行声明主体豁免 / 证照提交不合规',
 };
 
 /** 语义独占的码：只允许出现在这些文件里 */
 const EXCLUSIVE = {
   40310: ['routes/mp.merchant.js'],
+  40311: ['shopLicense.js'],
 };
 
 let failed = 0;

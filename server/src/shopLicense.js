@@ -41,7 +41,22 @@
  *
  * 纪律：改了任何一个证照字段 → licenseVerifiedAt 必须清零。
  * 否则「换张执照自动变成已核验」，核验门禁就是摆设。这条在 routes/admin/shop.js
- * 的 save 里落实，并由 smoke_shop_license.js 的「改动即清零」断言守住。
+ * 的 save 与 routes/mp.merchant.js 的商家提交里都落实，并由
+ * smoke_shop_license.js 的「改动即清零」断言守住。
+ *
+ * 商家自助上传（谁填、谁核）
+ * ------------------------------------------------------------------
+ * 平台没有给几十家小店配专职录入员，运营挨家催执照再手敲一遍证号，
+ * 既不现实也更容易错。所以证照由**商家自己提交**，平台只做**核验**。
+ *
+ * 但「商家能填」不等于「商家说了算」，两侧校验刻意不对称：
+ *   运营端 sanitize()        宽松：允许分步录入、允许存过期证照留档
+ *   商家端 merchantSubmit()  严格：非空即须齐、过期不收、不许自己宣布豁免
+ * 因为运营是可信录入者（填错自己复核时能看出），商家是利益相关方
+ * （自授豁免 = 自己给自己发免死金牌，必须由平台裁定）。
+ *
+ * 商家提交 ≠ 核验通过：写入后 licenseVerifiedAt 一律清零、转入 pending，
+ * 由运营核验后才恢复公示。rejectReason 只有运营能写，商家只能看。
  */
 
 const { bizError } = require('./http');
@@ -272,19 +287,36 @@ function summaryOf(shop, nowMs) {
   const s = shop || {};
   const el = auditEligibility(s, nowMs);
   const verifiedAt = Number(s.licenseVerifiedAt || 0);
-  let state = 'missing'; // missing 未登记 / incomplete 待补齐 / expired 已过期 / ok 已登记
+  const submitAt = Number(s.licenseSubmitAt || 0);
+  // 驳回原因只有「未核验」时才有意义：核验通过后残留的旧原因不该再展示
+  const rejectReason = verifiedAt > 0 ? '' : String(s.licenseRejectReason || '').trim();
+  let state = 'missing'; // missing 未登记 / incomplete 待补齐 / expired 已过期
   if (el.ok) state = verifiedAt > 0 ? 'verified' : 'pending';
   if (el.expired) state = 'expired';
   if (!el.ok && !el.expired) state = s.entityType ? 'incomplete' : 'missing';
+  /*
+   * 驳回优先级最高（除非已核验）。
+   * 「已驳回」比「已过期」「待补齐」更有指向性 —— 前者说明平台看过材料并给了
+   * 具体理由，运营和商家都该先处理这条；把过期盖在驳回之上，运营会以为
+   * 只是证件旧了，看不到自己上次驳回时写的是什么。
+   */
+  if (!verifiedAt && rejectReason) state = 'rejected';
   return {
     entityType: s.entityType || '',
     entityTypeLabel: labelOf(s.entityType),
     licenseNo: s.licenseNo || '',
     licenseExpire: s.licenseExpire || '',
     verifiedAt: verifiedAt,
+    /** 商家最近一次自助提交时间（0 = 从未自助提交过，走的是运营录入） */
+    submitAt: submitAt,
+    rejected: !!(!verifiedAt && rejectReason),
+    /** 直接给列表用，运营不必点进详情才知道为什么被退回 */
+    rejectReason: rejectReason.slice(0, 80),
     /** 已登记且四要素齐（不管核验时间），可审核通过 */
     eligible: el.ok,
     exempt: el.exempt,
+    /** 客观过期事实，与 state 分开给：驳回中的店也可能是过期证 */
+    expired: el.expired,
     /**
      * 30 天内到期。单独给字段而不是塞进 state：
      * state 已被前端做成配色映射（4 色 5 值），再插一个值要连带改配色和筛选，
@@ -302,18 +334,185 @@ const STATE_TEXT = {
   incomplete: '待补齐',
   expired: '已过期',
   pending: '待核验',
+  rejected: '已驳回',
   verified: '已核验',
 };
 
 /** 详情页用的完整视图（含照片地址） */
 function detailOf(shop, nowMs) {
   const s = shop || {};
+  const verifiedAt = Number(s.licenseVerifiedAt || 0);
   return Object.assign(summaryOf(s, nowMs), {
     licenseName: s.licenseName || '',
     licenseImg: s.licenseImg || '',
-    /** 证照四要素是否被运营改动过（提交保存前由前端算，后端只回传当前值） */
+    /** 列表里的 reason 截到 80 字，详情要给运营看全，否则改到一半就断了 */
+    rejectReason: verifiedAt > 0 ? '' : String(s.licenseRejectReason || '').trim(),
     options: options(),
   });
+}
+
+/**
+ * 商家可自助提交的字段白名单
+ *
+ * 只这几个。licenseVerifiedAt / licenseRejectReason / licenseSubmitAt 是平台侧
+ * 状态字段，商家即使传上来也必须被丢弃 —— 否则商家能自己把店标成「已核验」。
+ */
+const MERCHANT_FIELDS = ['entityType', 'licenseNo', 'licenseName', 'licenseImg', 'licenseExpire'];
+
+/**
+ * 商家自助提交证照
+ *
+ * 与运营端 sanitize() 的三处刻意差异：
+ *
+ * 1. **不许自授豁免**。`individual`（个人自产农副产品直销）能免执照，是因为
+ *    第十条 + 平台核实了「确实卖自家种的东西、且已实名认证」。让商家自己勾这项，
+ *    等于把免死金牌发给利益相关方。所以：只有当平台已把这家店定为 individual
+ *    时商家才能维持；否则一律拒绝。
+ *    （反向允许：豁免户补上执照升级成个体工商户/企业，平台求之不得。）
+ *
+ * 2. **过期不收**。运营端允许存过期证照是为了留档追溯；商家端提交一份已经
+ *    过期的执照毫无意义，只会让运营白核一次。
+ *
+ * 3. **一次填齐**。运营端允许分步录入（先要材料再补），商家端是表单弹窗，
+ *    缺项直接退回，避免运营看到半截数据还要打电话问。
+ *
+ * 无变更时返回 null（no-op）：商家点一下保存不该把「已核验」冲掉 ——
+ * 那会让 C 端公示凭空消失，而实际什么都没改。
+ *
+ * @returns {object|null} 待写入 shops 的扁平字段；null 表示没有任何变更
+ */
+function merchantSubmit(shop, input, nowMs) {
+  const cur = shop || {};
+  const now = nowMs === undefined ? Date.now() : nowMs;
+  const clean = sanitize(input);
+
+  if (!clean.entityType) throw bizError(40311, '请选择经营主体类型');
+
+  const t = typeOf(clean.entityType);
+  const isExemptNow = String(cur.entityType || '') === 'individual';
+  if (!t.needLicense && !isExemptNow) {
+    throw bizError(40311,
+      '「个人（自产农副产品直销）」可免于办理市场主体登记，但需由平台核实后设置，不能自行选择。' +
+      '如您确实销售自产农副产品，请联系平台客服提交材料。');
+  }
+
+  if (t.needLicense) {
+    const missing = [];
+    if (!clean.licenseNo) missing.push('licenseNo');
+    if (!clean.licenseName) missing.push('licenseName');
+    if (!clean.licenseImg) missing.push('licenseImg');
+    if (!clean.licenseExpire) missing.push('licenseExpire');
+    if (missing.length) {
+      throw bizError(40311, '请补全：' +
+        missing.map(function (k) { return FIELD_LABEL[k]; }).join('、'));
+    }
+    if (isExpired(clean.licenseExpire, now)) {
+      throw bizError(40311, '证照已于 ' + clean.licenseExpire +
+        ' 到期，请提交在有效期内的营业执照');
+    }
+  } else {
+    // 豁免户：清掉证照四要素，避免留下「既是豁免又挂着别人家执照」的脏数据
+    clean.licenseNo = '';
+    clean.licenseName = '';
+    clean.licenseImg = '';
+    clean.licenseExpire = '';
+  }
+
+  const patch = {
+    entityType: clean.entityType,
+    licenseNo: clean.licenseNo,
+    licenseName: clean.licenseName,
+    licenseImg: clean.licenseImg,
+    licenseExpire: clean.licenseExpire,
+  };
+
+  const contentChanged = MERCHANT_FIELDS.some(function (k) {
+    return String(cur[k] || '') !== String(patch[k] || '');
+  });
+  /*
+   * 内容没变但有驳回原因 → 仍允许提交（重新排队）。
+   * 商家被驳回后可能只是重新拍了照片又改回原文案，或者干脆没改就点提交；
+   * 前者 contentChanged 已为 true，后者走到这里 —— 让他重新排队看一次，
+   * 比让他对着「已驳回」干瞪眼强。
+   */
+  const wasRejected = !Number(cur.licenseVerifiedAt || 0) &&
+    !!String(cur.licenseRejectReason || '').trim();
+  if (!contentChanged && !wasRejected) return null;
+
+  patch.licenseSubmitAt = now;
+  patch.licenseRejectReason = '';
+  // 商家提交一律重新核验：新照片/新证号没被平台看过，不能继承旧核验
+  patch.licenseVerifiedAt = 0;
+  return patch;
+}
+
+/**
+ * 商家端证照视图
+ *
+ * 商家看到的和运营看到的**不是同一份**：运营看核验状态、驳回原因、照片（判断真假）；
+ * 商家看「我还差什么 / 为什么被退回 / 什么时候恢复公示」。所以不复用 detailOf，
+ * 文案与可选项都按商家视角裁剪。
+ */
+function merchantView(shop, nowMs) {
+  const s = shop || {};
+  const sum = summaryOf(s, nowMs);
+  const isExemptNow = String(s.entityType || '') === 'individual';
+  const rejectReason = sum.rejected ? String(s.licenseRejectReason || '').trim() : '';
+
+  let tip = '';
+  if (sum.state === 'verified') {
+    if (sum.expiring) {
+      tip = '执照将于 ' + s.licenseExpire + ' 到期，请尽快换证并提交，'
+        + '逾期未更新平台将暂停本店营业。';
+    } else if (sum.exempt) {
+      tip = '平台已核验：本店依法无需办理市场主体登记，不需要上传执照。';
+    } else {
+      tip = '平台已核验通过。如需换证请重新提交 —— 复核期间本店主体信息将暂不对外公示。';
+    }
+  } else if (sum.state === 'rejected') {
+    // 原因可能自带句号，补一个分隔再接下句，避免「看不清请修改」糊成一句
+    const reasonText = /[。！？.!?]$/.test(rejectReason)
+      ? rejectReason + ' '
+      : rejectReason + '。';
+    tip = '平台未通过核验：' + reasonText + '请修改后重新提交。';
+  } else if (sum.state === 'expired') {
+    tip = '执照已于 ' + s.licenseExpire + ' 到期，请上传在有效期内的新执照。';
+  } else if (sum.state === 'missing') {
+    tip = '还没登记经营主体。上传营业执照后由平台核验，核验通过才能开业。';
+  } else if (sum.state === 'incomplete') {
+    tip = sum.reason || '证照信息不完整，请补齐后提交。';
+  } else {
+    tip = '已提交，等待平台核验（通常 1 个工作日内）。核验通过后主体信息将对买家公示。';
+  }
+
+  return {
+    entityType: sum.entityType,
+    entityTypeLabel: sum.entityTypeLabel,
+    licenseNo: s.licenseNo || '',
+    licenseName: s.licenseName || '',
+    licenseImg: s.licenseImg || '',
+    licenseExpire: s.licenseExpire || '',
+    verifiedAt: sum.verifiedAt,
+    submitAt: sum.submitAt,
+    rejected: sum.rejected,
+    rejectReason: rejectReason,
+    expired: sum.expired,
+    expiring: sum.expiring,
+    exempt: sum.exempt,
+    state: sum.state,
+    stateText: sum.stateText,
+    /* 豁免项对非豁免户置灰：能看见规则（知道自己可能符合），但不能自己勾 */
+    options: options().map(function (o) {
+      return {
+        key: o.key,
+        name: o.name,
+        desc: o.desc,
+        needLicense: o.needLicense,
+        disabled: !o.needLicense && !isExemptNow,
+      };
+    }),
+    tip: tip,
+  };
 }
 
 /**
@@ -406,5 +605,8 @@ module.exports = {
   auditEligibility: auditEligibility,
   summaryOf: summaryOf,
   detailOf: detailOf,
+  MERCHANT_FIELDS: MERCHANT_FIELDS,
+  merchantSubmit: merchantSubmit,
+  merchantView: merchantView,
   publicView: publicView,
 };

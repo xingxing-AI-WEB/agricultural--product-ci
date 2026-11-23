@@ -46,15 +46,26 @@ const pageNum = ref(1)
 const total = ref(0)
 
 /**
- * 证照待办数 = 未登记/待补齐 + 已过期 + 待核验。
+ * 证照待办数 = 未登记/待补齐 + 已过期 + 待核验 + 已驳回。
  * 「已核验」之外都算待办 —— 过期不换证，监管抽查时就是问题店，
  * 不能因为「当年登记过」就从待办里消失。
+ *
+ * 已驳回也计进来：口径必须和 `licenseState=gap`（state !== 'verified'）对得上，
+ * 否则点了卡片看到的条数比卡片上的数字多，运营会以为筛选错了。
  */
 const licenseGapCount = computed(() => {
   const l = summary.value?.license
   if (!l) return 0
-  return l.missing + l.expired + l.pending
+  return l.missing + l.expired + l.pending + l.rejected
 })
+
+/** 已驳回数：这批店在等商家改，运营不需要动作，但要盯住别一直挂着 */
+const licenseRejectedCount = computed(() => summary.value?.license?.rejected ?? 0)
+
+/** 其中「商家自助提交、还没核验」的店数（含首交和被驳回后重提） */
+const licenseMerchantSubmittedCount = computed(
+  () => summary.value?.license?.merchantSubmitted ?? 0,
+)
 
 /**
  * 证照 30 天内到期数。
@@ -158,6 +169,18 @@ function quickFilterLicense(): void {
 /** 顶部「证照临期」KPI 点击：30 天内到期的店排成换证队列 */
 function quickFilterLicenseExpiring(): void {
   licenseFilter.value = 'expiring'
+  noCoordOnly.value = false
+  statusFilter.value = 'all'
+  pageNum.value = 1
+  loadList()
+}
+
+/**
+ * 顶部「证照被驳回」KPI 点击：看哪些店还在等商家整改。
+ * 这个队列运营不能主动推进（要商家改），但挂太久就得打电话催。
+ */
+function quickFilterLicenseRejected(): void {
+  licenseFilter.value = 'rejected'
   noCoordOnly.value = false
   statusFilter.value = 'all'
   pageNum.value = 1
@@ -458,11 +481,11 @@ async function onResubmit(row: ShopListItem): Promise<void> {
   }
 }
 
-/** 证照状态配色：已核验绿、待核验黄、过期红、未登记灰 */
+/** 证照状态配色：已核验绿、待核验黄、已驳回/过期红、未登记灰 */
 function licenseTone(state?: ShopLicenseState): 'success' | 'warning' | 'danger' | 'info' {
   if (state === 'verified') return 'success'
   if (state === 'pending') return 'warning'
-  if (state === 'expired') return 'danger'
+  if (state === 'expired' || state === 'rejected') return 'danger'
   return 'info'
 }
 
@@ -541,6 +564,43 @@ async function onVerifyLicense(row: ShopListItem): Promise<void> {
   }
 }
 
+/**
+ * 驳见证照
+ *
+ * 为什么必须有这个动作：商家现在是自助上传，交上来的材料经常不合格
+ * （照片反光、主体名与执照不一致、传成食品经营许可证）。没有驳回通道时，
+ * 运营只能线下打电话说，而商家端会一直停在「待核验」——
+ * 他不知道自己该改什么，也不知道平台已经看过了。
+ *
+ * 驳回要求写原因；原因会随站内信推给商家，并显示在商家店铺设置页顶部。
+ */
+async function onRejectLicense(row: ShopListItem): Promise<void> {
+  try {
+    const { value } = await ElMessageBox.prompt(
+      `驳回后商家会收到站内信，需要按原因修改后重新提交。\n请写清「哪里不对、该怎么改」，例如：执照照片反光、主体名称与执照不一致。`,
+      `驳见证照 · ${row.name}`,
+      {
+        confirmButtonText: '确认驳回',
+        cancelButtonText: '取消',
+        inputPlaceholder: '驳回原因（必填，200 字以内）',
+        inputType: 'textarea',
+        inputValidator: (v: string) => {
+          const text = String(v || '').trim()
+          if (!text) return '请填写驳回原因'
+          if (text.length > 200) return '驳回原因不超过 200 字'
+          return true
+        },
+      },
+    )
+    await shopApi.rejectLicense(row.shopId, String(value || '').trim())
+    ElMessage.success('已驳回，并已通知商家')
+    loadList()
+    if (detail.value?.shopId === row.shopId) openDetail(row)
+  } catch (e) {
+    if (e !== 'cancel' && e !== 'close') console.warn('reject license failed', e)
+  }
+}
+
 /* ---------------- 启停店铺 ---------------- */
 async function onToggleStatus(row: ShopListItem): Promise<void> {
   const target: 1 | 3 = row.status === 1 ? 3 : 1
@@ -607,6 +667,13 @@ async function onRefreshGeo(): Promise<void> {
       <div class="kpi kpi-warn" @click="quickFilterLicense">
         <div class="kpi-v">{{ licenseGapCount }}</div>
         <div class="kpi-k">证照待核验（点击筛选）</div>
+        <div v-if="licenseMerchantSubmittedCount" class="kpi-sub">
+          其中商家提交 {{ licenseMerchantSubmittedCount }}
+        </div>
+      </div>
+      <div class="kpi kpi-red" @click="quickFilterLicenseRejected">
+        <div class="kpi-v">{{ licenseRejectedCount }}</div>
+        <div class="kpi-k">证照被驳回</div>
       </div>
       <div class="kpi kpi-gold" @click="quickFilterLicenseExpiring">
         <div class="kpi-v">{{ licenseExpiringCount }}</div>
@@ -689,7 +756,7 @@ async function onRefreshGeo(): Promise<void> {
             <span v-else class="form-tip">未开通</span>
           </template>
         </el-table-column>
-        <el-table-column label="主体证照" min-width="150">
+        <el-table-column label="主体证照" min-width="170">
           <template #default="{ row }">
             <el-tooltip :disabled="!row.license?.reason" :content="row.license?.reason || ''" placement="top">
               <span>
@@ -701,6 +768,17 @@ async function onRefreshGeo(): Promise<void> {
                 <span v-if="row.license?.expiring" class="expiring-note">{{ row.license?.licenseExpire }} 到期</span>
               </span>
             </el-tooltip>
+            <!--
+              商家提交：挂着「待核验」的店里，有一部分是商家刚传上来在等结果。
+              运营看到这个标记就知道「该我先动」，而不是等平台录入。
+            -->
+            <div v-if="row.license?.submitAt" class="license-submit-note">
+              商家已提交
+            </div>
+            <!-- 驳回原因直接铺在行里：运营不用点进详情才知道自己上次为什么退回 -->
+            <div v-if="row.license?.rejected && row.license?.rejectReason" class="license-reject-note">
+              {{ row.license.rejectReason }}
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="状态" min-width="100">
@@ -819,13 +897,22 @@ async function onRefreshGeo(): Promise<void> {
                 {{ detail.license.stateText }}
               </el-tag>
               <el-button
-                v-if="detail.license.state === 'pending'"
+                v-if="detail.license.state === 'pending' || (detail.license.state === 'rejected' && detail.license.eligible)"
                 v-perm="PERM.SHOP_AUDIT"
                 link
                 type="warning"
                 @click="onVerifyLicense(detailRow!)"
               >
                 确认已核验
+              </el-button>
+              <el-button
+                v-if="detail.license.state !== 'verified' && detail.license.state !== 'missing'"
+                v-perm="PERM.SHOP_AUDIT"
+                link
+                type="danger"
+                @click="onRejectLicense(detailRow!)"
+              >
+                驳见证照
               </el-button>
             </div>
             <div class="grid">
@@ -843,6 +930,15 @@ async function onRefreshGeo(): Promise<void> {
                 <div class="k">核验时间</div>
                 <div class="v">{{ detail.license.verifiedAt ? formatDateTime(detail.license.verifiedAt) : '未核验' }}</div>
               </div>
+              <div class="cell">
+                <!-- 商家自助上传是 2026-11-23 才上线的，此前都是运营代录，所以这里可能一直是「—」 -->
+                <div class="k">商家提交时间</div>
+                <div class="v">{{ detail.license.submitAt ? formatDateTime(detail.license.submitAt) : '运营代录' }}</div>
+              </div>
+            </div>
+            <div v-if="detail.license.rejected && detail.license.rejectReason" class="license-reject-box">
+              <strong>已驳回：</strong>{{ detail.license.rejectReason }}
+              <div class="license-reject-tip">商家已收到站内信，按此修改后可在小程序「店铺设置 → 经营主体证照」自助重提。</div>
             </div>
             <div v-if="detail.license.reason" class="license-reason">{{ detail.license.reason }}</div>
             <div v-if="detail.license.licenseImg" class="license-img">
@@ -1111,9 +1207,9 @@ async function onRefreshGeo(): Promise<void> {
 
 .kpi-row {
   display: grid;
-  /* 7 张卡：总数 / 营业 / 待审 / 停业 / 缺坐标 / 待核验 / 临期。
-     运营端主用 1440+，每列 170px 左右刚好放两行标签 */
-  grid-template-columns: repeat(7, 1fr);
+  /* 8 张卡：总数 / 营业 / 待审 / 停业 / 缺坐标 / 证照待核验 / 证照被驳回 / 证照临期。
+     运营端主用 1440+，每列 150px 左右刚够放两行标签 */
+  grid-template-columns: repeat(8, 1fr);
   gap: 12px;
   margin-bottom: 12px;
 }
@@ -1141,6 +1237,13 @@ async function onRefreshGeo(): Promise<void> {
     font-size: 12px;
     color: var(--ink-3);
   }
+
+  /* 副标题：只给「证照待核验」用 —— 总量里有多少是商家自己在等结果 */
+  .kpi-sub {
+    margin-top: 2px;
+    font-size: 11px;
+    color: var(--ink-4, #9a9a9a);
+  }
 }
 
 .kpi-total .kpi-v { color: var(--green-800, #17452e); }
@@ -1154,6 +1257,23 @@ async function onRefreshGeo(): Promise<void> {
   font-size: 12px;
   color: var(--amber, #c96a20);
   white-space: nowrap;
+}
+/* 列表里的「商家已提交」标记：灰字，不与状态标签抢注意力 */
+.license-submit-note {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--ink-4, #9a9a9a);
+}
+/* 驳回原因铺在行里：超长截断，完整内容在详情与 tooltip 里 */
+.license-reject-note {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--red, #c0392b);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .kpi-gray .kpi-v { color: var(--ink-3); }
 .kpi-red .kpi-v { color: var(--red, #d64541); }
@@ -1286,6 +1406,24 @@ async function onRefreshGeo(): Promise<void> {
   font-size: 13px;
   line-height: 1.6;
   color: var(--ink-2);
+}
+
+/* 驳回原因：红底，和「未就绪」的黄底区分开 —— 一个是待补，一个是已判定不合格 */
+.license-reject-box {
+  margin-top: 8px;
+  padding: 8px 12px;
+  background: var(--red-bg, #fdf0ee);
+  border-left: 3px solid var(--red, #c0392b);
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+.license-reject-tip {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--ink-3);
 }
 
 .license-img {

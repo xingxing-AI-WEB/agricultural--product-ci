@@ -905,6 +905,8 @@ const SPECS = [
         license_img: s.licenseImg || '',
         license_expire: s.licenseExpire || '',
         license_verified_at: Number(s.licenseVerifiedAt || 0),
+        license_submit_at: Number(s.licenseSubmitAt || 0),
+        license_reject_reason: s.licenseRejectReason || '',
         create_time: s.createTime || '',
       };
     },
@@ -934,6 +936,8 @@ const SPECS = [
         licenseImg: r.license_img || '',
         licenseExpire: r.license_expire || '',
         licenseVerifiedAt: Number(r.license_verified_at || 0),
+        licenseSubmitAt: Number(r.license_submit_at || 0),
+        licenseRejectReason: r.license_reject_reason || '',
         createTime: r.create_time,
       };
     },
@@ -2654,6 +2658,13 @@ const COLUMN_MIGRATIONS = [
       { name: 'license_img', ddl: "ADD COLUMN `license_img` VARCHAR(512) NOT NULL DEFAULT ''" },
       { name: 'license_expire', ddl: "ADD COLUMN `license_expire` VARCHAR(16) NOT NULL DEFAULT ''" },
       { name: 'license_verified_at', ddl: 'ADD COLUMN `license_verified_at` BIGINT NOT NULL DEFAULT 0' },
+      /*
+       * 商家自助上传证照（2026-11-23）：商家提交 → 运营核验/驳回。
+       * submit_at 用来把「商家刚交的新材料」排到运营队列前面；
+       * reject_reason 是驳回原因，没有它商家只能看到「待核验」永远挂着。
+       */
+      { name: 'license_submit_at', ddl: 'ADD COLUMN `license_submit_at` BIGINT NOT NULL DEFAULT 0' },
+      { name: 'license_reject_reason', ddl: "ADD COLUMN `license_reject_reason` VARCHAR(255) NOT NULL DEFAULT ''" },
     ],
   },
   {

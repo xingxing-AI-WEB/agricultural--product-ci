@@ -30,6 +30,7 @@ const goodsVideoProcessor = require('../goodsVideoProcessor');
 const upload = require('../upload');
 const rules = require('../rules');
 const util = require('../util');
+const shopLicense = require('../shopLicense');
 const goodsReviews = require('../goodsReviews');
 const { bizError } = require('../http');
 const inputValidation = require('../inputValidation');
@@ -1216,7 +1217,68 @@ module.exports = {
         setupTime: Number(m.shop.setupTime || 0),
         status: Number(m.shop.status || 0),
         statusText: Number(m.shop.status) === 1 ? '营业中' : '暂停营业',
+        /*
+         * 主体证照：商家需要知道「我还差什么 / 为什么被退回 / 什么时候恢复公示」。
+         * 与运营端 detailOf 分开（那边带核验操作所需的全量信息），
+         * 这里只给商家视角必需的部分，且永不含任何「核验状态可写」的入口。
+         */
+        license: shopLicense.merchantView(m.shop),
       };
+    },
+  },
+
+  /**
+   * 商家自助提交主体证照
+   *
+   * 为什么由商家传：平台没有专职录入员，几十家小店的执照靠运营挨家催、
+   * 手敲证号，既慢又容易错。商家自己拍照上传，平台只做核验——
+   * 第二十七条的「核验、登记」义务仍在平台，不能因为商家自己填了
+   * 就视为已核验，所以这里写完一律清零 licenseVerifiedAt。
+   *
+   * 复核期间 C 端不再公示主体信息。这个取舍是刻意的：宁可不公示，
+   * 也不公示一份平台还没核过的材料。运营需要在 1 个工作日内处理完
+   * （合规文档第七节登记了这个 SLA）。
+   */
+  'POST /api/mp/merchant/shop/license': {
+    auth: 'mp',
+    handle: function (ctx) {
+      const m = currentMerchant(ctx.d, ctx.user.userId);
+      const shop = m.shop;
+      /*
+       * 停业的店也允许提交：店铺停业后唯一能自救的动作就是补证照，
+       * 这里再拦一道，商家就只能等运营上门（复业门禁本身在
+       * routes/admin/shop.js 的 status 动作里，不在这里）。
+       */
+      const patch = shopLicense.merchantSubmit(shop, {
+        entityType: ctx.q.entityType,
+        licenseNo: ctx.q.licenseNo,
+        licenseName: ctx.q.licenseName,
+        licenseImg: ctx.q.licenseImg,
+        licenseExpire: ctx.q.licenseExpire,
+      });
+
+      if (!patch) {
+        // 一字未改：不动核验状态。否则商家误点一下「保存」就把公示冲掉了
+        return { changed: false, license: shopLicense.merchantView(shop) };
+      }
+
+      Object.assign(shop, patch);
+      shop.updateTime = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+
+      // 运营侧提醒：一天内同一家店只提醒一次，商家反复改不会刷屏
+      adminRules.pushAdminMessage(
+        ctx.d,
+        'cert',
+        '商家提交了主体证照',
+        '「' + (shop.name || '') + '」已提交主体证照，请核验' +
+          (shopLicense.typeOf(shop.entityType) ? shopLicense.labelOf(shop.entityType) : '') +
+          '信息与照片是否一致。',
+        '/shop',
+        'shop-license:' + shop.shopId + ':' + util.formatTime(Date.now(), 'YYYY-MM-DD')
+      );
+
+      ctx.save();
+      return { changed: true, license: shopLicense.merchantView(shop) };
     },
   },
 
