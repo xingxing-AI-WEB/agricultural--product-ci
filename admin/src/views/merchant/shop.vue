@@ -15,6 +15,7 @@ import PanelCard from '@/components/PanelCard.vue'
 const loading = ref(false)
 const saving = ref(false)
 const info = ref<MerchantShop | null>(null)
+const loadError = ref('')
 
 const form = reactive({
   businessHours: '',
@@ -51,8 +52,13 @@ function fill(d: MerchantShop): void {
 
 async function load(): Promise<void> {
   loading.value = true
+  loadError.value = ''
   try {
-    fill(await merchantApi.shop())
+    fill(await merchantApi.shop(true))
+  } catch (e) {
+    // 平台账号误入 / 店铺未绑定或被停用时，接口会抛 40305。
+    // 这里必须兜住：否则异常会冒到 mounted 变成「未捕获异常」，页面只剩半截表单。
+    loadError.value = (e as Error)?.message || '店铺信息加载失败'
   } finally {
     loading.value = false
   }
@@ -114,7 +120,16 @@ onMounted(load)
 
 <template>
   <div v-loading="loading" class="page">
-    <PanelCard title="店铺资料" subtitle="以下信息由平台审核维护，如需变更请联系运营">
+    <el-alert
+      v-if="loadError"
+      type="warning"
+      :closable="false"
+      show-icon
+      title="店铺信息暂时取不到"
+      :description="loadError"
+      style="margin-bottom: 16px"
+    />
+    <PanelCard v-if="!loadError" title="店铺资料" subtitle="以下信息由平台审核维护，如需变更请联系运营">
       <el-descriptions v-if="info" :column="2" border>
         <el-descriptions-item label="店铺名称">{{ info.name }}</el-descriptions-item>
         <el-descriptions-item :label="isFarmer ? '经营身份' : '店铺类型'">
@@ -138,7 +153,7 @@ onMounted(load)
       </el-descriptions>
     </PanelCard>
 
-    <PanelCard title="经营设置" class="mt">
+    <PanelCard v-if="!loadError" title="经营设置" class="mt">
       <el-form label-width="110px" label-position="right" class="setting-form">
         <!-- 营业时间在 save() 里做了必填校验，这里必须有 required 标识，否则商家只能靠点保存试错 -->
         <el-form-item label="营业时间" required>

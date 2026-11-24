@@ -273,6 +273,10 @@
             <view class="ic ic-store-green mw-more-ic"></view>
             <text>店铺设置</text>
           </view>
+          <view class="mw-more" bindtap="onDelegate">
+            <view class="ic ic-shield-check-green mw-more-ic"></view>
+            <text>家人代管</text>
+          </view>
           <view class="mw-more" bindtap="onBackUser">
             <view class="ic ic-user-green mw-more-ic"></view>
             <text>回到买家页面</text>

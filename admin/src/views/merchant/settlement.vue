@@ -14,6 +14,7 @@ import PanelCard from '@/components/PanelCard.vue'
 import Pager from '@/components/Pager.vue'
 
 const loading = ref(false)
+const loadError = ref('')
 const data = ref<MerchantSettlementPage | null>(null)
 const pageNum = ref(1)
 const total = ref(0)
@@ -23,9 +24,14 @@ const compact = (fen: number): string => formatAmountCompact(fen)
 
 async function load(): Promise<void> {
   loading.value = true
+  loadError.value = ''
   try {
-    data.value = await merchantApi.settlements({ pageNum: pageNum.value, pageSize: BIZ.PAGE_SIZE })
+    data.value = await merchantApi.settlements({ pageNum: pageNum.value, pageSize: BIZ.PAGE_SIZE }, true)
     total.value = data.value.total
+  } catch (e) {
+    // 同 shop.vue：40305（平台账号误入）/ 店铺停用 等要给出原因，
+    // 不能让异常直接冒到 mounted 变成未捕获错误。
+    loadError.value = (e as Error)?.message || '结算数据加载失败'
   } finally {
     loading.value = false
   }
@@ -36,7 +42,16 @@ onMounted(load)
 
 <template>
   <div class="page" v-loading="loading">
-    <div class="kpi-row">
+    <el-alert
+      v-if="loadError"
+      type="warning"
+      :closable="false"
+      show-icon
+      title="结算数据暂时取不到"
+      :description="loadError"
+      style="margin-bottom: 16px"
+    />
+    <div v-if="!loadError" class="kpi-row">
       <div class="kpi warn">
         <div class="kpi-v">{{ compact(data?.summary.pendingFen ?? 0) }}</div>
         <div class="kpi-k">待收货款（{{ data?.summary.pendingCount ?? 0 }} 笔）</div>
@@ -47,7 +62,7 @@ onMounted(load)
       </div>
     </div>
 
-    <PanelCard body-class="no-pad">
+    <PanelCard v-if="!loadError" body-class="no-pad">
       <el-table :data="data?.list ?? []" empty-text="还没有结算记录，卖出商品并过结算周期后这里会出账" style="width: 100%">
         <el-table-column label="结算编号" min-width="150" prop="settlementNo" />
         <el-table-column label="结算时间" min-width="130" prop="periodText" />

@@ -24,9 +24,12 @@ const path = require('path');
 
 const PORT = 8793;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-merchant-scope-' + Date.now());
+
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
 process.env.PORT = String(PORT);
-process.env.XZ_DATA_DIR = DATA_DIR;
-process.env.DB_DRIVER = 'json';
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.XZ_JWT_SECRET = 'merchant-scope-secret';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
@@ -102,6 +105,7 @@ async function main() {
     if (Date.now() > deadline) throw new Error('服务启动超时');
     await new Promise(function (r) { setTimeout(r, 200); });
   }
+  await harness.prepare(); // MySQL 下重灌种子，避免上一个脚本留下的数据污染断言
   await store.runInScope(function (data) {
     if (!data.adminUsers.some(function (a) { return a.account === 'nonghu'; })) {
       const maxId = data.adminUsers.reduce(function (m, a) {
@@ -389,9 +393,11 @@ async function main() {
 main().catch(function (e) {
   console.error('[FAIL] ' + (e && e.stack));
   process.exitCode = 1;
-}).finally(function () {
+}).finally(async function () {
   server.close();
+  await harness.close(); // 关连接池，否则 MySQL 模式下断言全绿却卡在 exit=124
   setTimeout(function () {
     try { fs.rmSync(DATA_DIR, { recursive: true, force: true }); } catch (e) {}
+    process.exit(process.exitCode || 0);
   }, 300);
 });

@@ -14,7 +14,7 @@
  * - 保存 = 新版本，只增不删；回滚 = 把旧版本写成新版本。
  * - 金额一律服务端算：试算走 POST trial，前端不做本地金额换算。
  */
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { settlementConfigApi, type SettleConfigRecord, type TrialSide } from '@/api/settlementConfig'
 import { CATEGORIES, NO_REFERRER_OWNERS, PERM, TECH_FEE_MODES } from '@/config/constants'
@@ -22,6 +22,7 @@ import { bp2pct, compact, pct2bp } from '@/utils/rate'
 import { fen2yuan } from '@/utils/money'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import { runLoad } from '@/utils/pageLoad'
 
 const loading = ref(false)
 const saving = ref(false)
@@ -382,6 +383,10 @@ function scheduleTrial(): void {
   if (trialTimer) clearTimeout(trialTimer)
   trialTimer = setTimeout(runTrial, 400)
 }
+// 卸载时清理：避免组件销毁后定时器仍触发一次 runTrial 请求
+onBeforeUnmount(() => {
+  if (trialTimer) { clearTimeout(trialTimer); trialTimer = null }
+})
 
 async function runTrial(): Promise<void> {
   // ref 在 <script setup> 的普通 JS 中不会自动解包；取对象会导致 Number() = NaN。
@@ -463,10 +468,10 @@ watch([scopeLevel, scopeCategoryKey, scopeSkuId], () => {
 })
 
 onMounted(() => {
-  load()
+  runLoad(load)
   // 不等配置列表加载完：默认金额 100 元先把试算面板拉起来，列表失败也能看到错误/空值原因
   scheduleTrial()
-  searchSku()
+  runLoad(searchSku)
 })
 </script>
 

@@ -21,9 +21,11 @@ const PORT = 8799;
 const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-fund-audit-' + Date.now());
 
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
 process.env.PORT = String(PORT);
-process.env.XZ_DATA_DIR = DATA_DIR;
-process.env.DB_DRIVER = 'json';
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.XZ_JWT_SECRET = 'fund-audit-smoke';
 process.env.XZ_PAY_MODE = 'mock';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
@@ -103,6 +105,7 @@ function orderOf(d, orderNo) {
   let failed = null;
   try {
     await waitHealthy(15000);
+    await harness.prepare(); // MySQL 下重灌种子，避免上一个脚本留下的数据污染断言
     console.log('资金三层对账冒烟测试（服务已在 :' + PORT + ' 启动）');
     console.log('========================================================');
 
@@ -220,19 +223,36 @@ function orderOf(d, orderNo) {
     const runResult = await call('POST', '/api/admin/fund-audit/run', {}, superToken);
     assert.ok(runResult.logged > 0, '每日对账应写入审计日志');
     assert.ok(runResult.issueCount > 0, '当前种子数据应能发现异常');
-    const daily = await store.runInScope(function (d) {
-      return {
-        summaryLogs: (d.auditLogs || []).filter(function (x) {
-          return x.module === '资金对账' && x.action === '每日对账';
-        }),
-        issueLogs: (d.auditLogs || []).filter(function (x) {
-          return x.module === '资金对账' && x.action === '对账异常';
-        }),
-        superMessages: (d.adminMessages || []).filter(function (m) {
-          return m.targetRole === 'SUPER_ADMIN';
-        }),
+    // MySQL 下 auditLogs / materialLogs / trackEvents 不进快照（mysqlStore.js 明确注释：
+    // 「审计类表不进快照，数据量会持续增长，读接口直接查库分页」），读快照永远是空数组，
+    // 写入成功也断言不到。必须走 listOperationLogs 分页查询。JSON 下仍读快照。
+    let daily;
+    if (USE_MYSQL) {
+      const logPage = await store.listOperationLogs({ module: '资金对账', pageNum: 1, pageSize: 500 });
+      const logs = (logPage && logPage.list) || [];
+      const superMessages = await store.runInScope(function (d) {
+        return (d.adminMessages || []).filter(function (m) { return m.targetRole === 'SUPER_ADMIN'; });
+      });
+      daily = {
+        summaryLogs: logs.filter(function (x) { return x.action === '每日对账'; }),
+        issueLogs: logs.filter(function (x) { return x.action === '对账异常'; }),
+        superMessages: superMessages,
       };
-    });
+    } else {
+      daily = await store.runInScope(function (d) {
+        return {
+          summaryLogs: (d.auditLogs || []).filter(function (x) {
+            return x.module === '资金对账' && x.action === '每日对账';
+          }),
+          issueLogs: (d.auditLogs || []).filter(function (x) {
+            return x.module === '资金对账' && x.action === '对账异常';
+          }),
+          superMessages: (d.adminMessages || []).filter(function (m) {
+            return m.targetRole === 'SUPER_ADMIN';
+          }),
+        };
+      });
+    }
     assert.ok(daily.summaryLogs.length >= 1, '每日对账应写一条汇总日志');
     assert.ok(daily.issueLogs.length >= 1, '对账异常应逐笔落审计（alert 供筛选）');
     assert.ok(daily.superMessages.length >= 1, '对账告警应推超管站内信');
@@ -292,6 +312,9 @@ function orderOf(d, orderNo) {
       d.refundTransactions.push({
         id: d.seq.refund,
         refundNo: 'SMOKE-FUND-REFUND-' + Date.now(),
+        // MySQL 的退款表对 out_refund_no 有非空约束（JSON 下没有）。
+        // 按业务真实口径补上：payment.js 用 'RC' + orderNo 生成退款项下商户退款单号。
+        outRefundNo: ('RC' + guardNo).slice(0, 32),
         orderNo: guardNo,
         amountFen: Number(order.payAmount),
         status: 0,
@@ -377,21 +400,26 @@ function orderOf(d, orderNo) {
      * 9. 退款回冲语义：已回冲（status=4）不算已打款；爱心值按 refNo 关联
      * ------------------------------------------------------------------ */
     const revNo = await store.runInScope(function (d) {
-      const no = 'SMOKE-REV-' + Date.now();
+      // ref_no 是 varchar(32)，而回收流水按业务规则要用 no + ':commission'（+11 字符），
+      // 所以订单号必须控制在 21 字符内，否则 MySQL 报 Data too long（JSON 下无限长）。
+      const no = 'SMOKE-REV-' + String(Date.now()).slice(-8);
       const ts = new Date().toISOString();
+      const tsMs = Date.now(); // orders.create_time 在 MySQL 是 bigint，传 ISO 字符串会 Data truncated
       d.orders.push({
         orderNo: no, status: 6, paymentStatus: 'refunded',
         payAmount: 1000, freightAmount: 0, totalAmount: 1000, shopId: 9,
-        createTime: ts,
+        // orders 表 user_id 为非空列（JSON 下没有这个约束），用种子买家 userId=1
+        userId: 1,
+        createTime: tsMs,
       });
       d.settlementSnapshots.push({
         orderNo: no, amountFen: 1000, supplierFen: 900, platformFen: 100, promoterFen: 0,
-        freightFen: 0, status: 3, amountMismatchFen: 0, createTime: ts,
+        freightFen: 0, status: 3, amountMismatchFen: 0, shopId: 9, createTime: ts,
       });
       // 原单从未打款，退款后直接作废：负向回冲行状态 4，不能被当成「已打款」追偿
       d.merchantSettlements.push({
         settlementNo: 'MSR-SMOKE-' + Date.now(), orderNo: no, sourceType: 'refund_reverse',
-        supplierFen: -900, freightFen: 0, deductDebtFen: 0, actualFen: -900, status: 4,
+        supplierFen: -900, freightFen: 0, deductDebtFen: 0, actualFen: -900, status: 4, shopId: 9,
         createTime: ts,
       });
       // 爱心值流水只有 refNo，没有 orderNo；退款回收前必须能被对账发现

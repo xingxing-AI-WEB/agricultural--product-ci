@@ -12,6 +12,7 @@ import FilterTabs from '@/components/FilterTabs.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import Pager from '@/components/Pager.vue'
 import { createLoadGuard } from '@/utils/seq'
+import { runLoad } from '@/utils/pageLoad'
 
 const route = useRoute()
 const router = useRouter()
@@ -193,8 +194,9 @@ function goEdit(row?: GoodsListItem): void {
 }
 
 onMounted(() => {
-  loadFarmerOptions()
-  load()
+  // 农户下拉自带 catch，不阻塞列表；列表失败走统一兜底
+  runLoad(loadFarmerOptions)
+  runLoad(load)
 })
 </script>
 

@@ -173,10 +173,11 @@ export interface MerchantCare {
 
 export const merchantApi = {
   overview: () => get<MerchantOverview>('/admin/merchant/overview'),
-  shop: () => get<MerchantShop>('/admin/merchant/shop'),
+  /** silent=true：页面自己 catch 并展示局部错误提示，避免再弹一条全局 toast */
+  shop: (silent = false) => get<MerchantShop>('/admin/merchant/shop', undefined, silent),
   saveShop: (data: Record<string, unknown>) => post<{ ok: boolean }>('/admin/merchant/shop/save', data),
-  settlements: (params?: Record<string, unknown>) =>
-    get<MerchantSettlementPage>('/admin/merchant/settlements', params),
+  settlements: (params?: Record<string, unknown>, silent = false) =>
+    get<MerchantSettlementPage>('/admin/merchant/settlements', params, silent),
   stats: (range: number) => get<MerchantStats>('/admin/merchant/stats', { range }),
   care: () => get<MerchantCare>('/admin/merchant/care'),
 }

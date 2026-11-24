@@ -104,8 +104,11 @@ function request(options) {
       if (res.code === 0) {
         return res.data;
       }
-      // 登录态失效：静默重登 + 重放一次
-      if (String(res.code).indexOf('401') === 0) {
+      // 登录态失效：静默重登 + 重放一次。
+      // 精确匹配服务端「登录态失效」码（app.js 中 mp=40101 / mp-optional=40102），
+      // 不能用 indexOf('401') 前缀匹配——那会把 40100/40103 等业务码也当成失效，
+      // 触发错误的登出与 POST 重放。
+      if (res.code === 40101 || res.code === 40102) {
         const isLoginRequest = String(opt.url || '').indexOf('/api/mp/auth/login') === 0;
         if (!isLoginRequest && !opt._retried && reloginHandler) {
           return reloginHandler().then(function () {
@@ -205,4 +208,3 @@ module.exports.post = post;
 module.exports.uploadFile = uploadFile;
 module.exports.getToken = getToken;
 module.exports.setReloginHandler = setReloginHandler;
-module.exports.getToken = getToken;

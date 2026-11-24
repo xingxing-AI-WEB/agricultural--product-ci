@@ -16,6 +16,7 @@ import PanelCard from '@/components/PanelCard.vue'
 import ImageUploader from '@/components/ImageUploader.vue'
 import GoodsMediaEditor from '@/components/GoodsMediaEditor.vue'
 import SkuEditor, { type SkuRow } from '@/components/SkuEditor.vue'
+import { runLoad } from '@/utils/pageLoad'
 
 const route = useRoute()
 const router = useRouter()
@@ -433,7 +434,7 @@ async function removeGoods(): Promise<void> {
 }
 
 onMounted(async () => {
-  await Promise.all([loadOptions(), loadFarmers(), loadDetail(), loadBannedWords()])
+  await runLoad(() => Promise.all([loadOptions(), loadFarmers(), loadDetail(), loadBannedWords()]))
 })
 </script>
 

@@ -13,6 +13,7 @@ import ChartBox from '@/components/ChartBox.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import KpiCard from '@/components/KpiCard.vue'
 import { createLoadGuard } from '@/utils/seq'
+import { runLoad } from '@/utils/pageLoad'
 
 const router = useRouter()
 const user = useUserStore()
@@ -229,7 +230,7 @@ function onFarmerClick(params: { name?: string }): void {
   if (params.name) drill('village', params.name)
 }
 
-onMounted(load)
+onMounted(() => runLoad(load))
 </script>
 
 <template>

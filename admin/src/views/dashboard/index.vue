@@ -19,6 +19,7 @@ import KpiCard from '@/components/KpiCard.vue'
 import PanelCard from '@/components/PanelCard.vue'
 import ChartBox from '@/components/ChartBox.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import { runLoad } from '@/utils/pageLoad'
 
 const router = useRouter()
 const user = useUserStore()
@@ -138,20 +139,18 @@ const pieOption = computed<EChartsOption>(() => ({
 async function loadAll(): Promise<void> {
   loading.value = true
   try {
-    const [k, t, p, td, lo, fa] = await Promise.all([
-      dashboardApi.kpi(),
-      dashboardApi.trend(14),
-      dashboardApi.categoryPie(),
-      dashboardApi.todo(),
-      dashboardApi.latestOrders(5),
-      fundAuditApi.dashboardAlerts().catch(() => null),
+    // 每个区块独立赋值：一个接口抖动不应让其它已经拿到的数据也一起消失。
+    // 全部结束后只要有一项失败，就抛给 runLoad 统一展示横幅。
+    const results = await Promise.allSettled([
+      dashboardApi.kpi().then((v) => { kpi.value = v }),
+      dashboardApi.trend(14).then((v) => { trend.value = v }),
+      dashboardApi.categoryPie().then((v) => { pie.value = v }),
+      dashboardApi.todo().then((v) => { todos.value = v }),
+      dashboardApi.latestOrders(5).then((v) => { latest.value = v }),
+      fundAuditApi.dashboardAlerts().then((v) => { fundAlerts.value = v }).catch(() => null),
     ])
-    kpi.value = k
-    trend.value = t
-    pie.value = p
-    todos.value = td
-    latest.value = lo
-    fundAlerts.value = fa
+    const failed = results.find((r) => r.status === 'rejected')
+    if (failed && failed.status === 'rejected') throw failed.reason
   } finally {
     loading.value = false
   }
@@ -165,7 +164,7 @@ function statusMeta(status: number) {
   return ORDER_STATUS[status] ?? { text: '未知', tone: 'n' as const }
 }
 
-onMounted(loadAll)
+onMounted(() => runLoad(loadAll))
 </script>
 
 <template>

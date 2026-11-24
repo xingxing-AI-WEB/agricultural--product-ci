@@ -12,6 +12,7 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import ExportButton from '@/components/ExportButton.vue'
 import MerchantAccountNotice from '@/components/MerchantAccountNotice.vue'
 import { createLoadGuard } from '@/utils/seq'
+import { runLoad } from '@/utils/pageLoad'
 
 const route = useRoute()
 const router = useRouter()
@@ -241,7 +242,7 @@ async function submitReject(): Promise<void> {
   }
 }
 
-onMounted(load)
+onMounted(() => runLoad(load))
 </script>
 
 <template>

@@ -11,6 +11,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { securityHeaders } = require('./http');
 
 const ROOT = process.env.XZ_STATIC_DIR || path.join(__dirname, '..', '..', 'admin', 'dist');
 
@@ -75,12 +76,12 @@ function safeResolve(root, urlPath) {
 function sendFile(req, res, target, maxAge) {
   const ext = path.extname(target).toLowerCase();
   const body = fs.readFileSync(target);
-  res.writeHead(200, {
+  res.writeHead(200, Object.assign({
     'Content-Type': MIME[ext] || 'application/octet-stream',
     'Content-Length': body.length,
     'Accept-Ranges': 'bytes',
     'Cache-Control': 'public, max-age=' + maxAge,
-  });
+  }, securityHeaders()));
   res.end(req.method === 'HEAD' ? undefined : body);
   return true;
 }
@@ -110,13 +111,13 @@ function serveUpload(req, res, urlPath) {
       res.end();
       return true;
     }
-    res.writeHead(206, {
+    res.writeHead(206, Object.assign({
       'Content-Type': MIME[path.extname(target).toLowerCase()] || 'application/octet-stream',
       'Content-Range': 'bytes ' + start + '-' + end + '/' + stat.size,
       'Accept-Ranges': 'bytes',
       'Content-Length': end - start + 1,
       'Cache-Control': 'public, max-age=86400',
-    });
+    }, securityHeaders()));
     if (req.method === 'HEAD') {
       res.end();
       return true;
@@ -125,12 +126,12 @@ function serveUpload(req, res, urlPath) {
     return true;
   }
 
-  res.writeHead(200, {
+  res.writeHead(200, Object.assign({
     'Content-Type': MIME[path.extname(target).toLowerCase()] || 'application/octet-stream',
     'Content-Length': stat.size,
     'Accept-Ranges': 'bytes',
     'Cache-Control': 'public, max-age=86400',
-  });
+  }, securityHeaders()));
   if (req.method === 'HEAD') {
     res.end();
     return true;
@@ -176,7 +177,7 @@ function serve(req, res, urlPath) {
     // 带 hash 的产物长缓存，index.html 不缓存
     'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=31536000, immutable',
   };
-  res.writeHead(200, headers);
+  res.writeHead(200, Object.assign(headers, securityHeaders()));
   res.end(req.method === 'HEAD' ? undefined : body);
   return true;
 }

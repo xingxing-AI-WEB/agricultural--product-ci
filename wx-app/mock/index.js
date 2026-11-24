@@ -28,6 +28,17 @@ const AUTO_REFUND_APPROVE_AFTER_MS = 8 * 1000;
 /** 农户认证：提交满 20s 模拟运营端「一级审核通过」（真实环境由 admin-web 审核） */
 const AUTO_CERT_APPROVE_AFTER_MS = 20 * 1000;
 
+/**
+ * 代管授权边界：**必须**与 server/src/routes/mp.delegate.js 的 scopeText() 逐条一致。
+ * 两边文案不一致的后果不是「显示错了」，而是店主按 A 理解授权、实际按 B 生效，
+ * 一旦出纠纷，平台拿不出双方共识。
+ */
+const MOCK_DELEGATE_SCOPE = {
+  canDo: ['查看待发货订单', '查看订单详情（收件人 / 商品 / 地址）', '填写快递公司和运单号完成发货'],
+  cannot: ['改价格', '改库存', '上下架商品', '审核退款', '查看结算金额', '修改店铺设置', '以店主名义回复评价'],
+  note: '此码 24 小时内有效，仅能使用一次。',
+};
+
 /** 公益项目内容（编辑内容区，金额一律用分；与 server/src/charityProject.js 同源） */
 const PROJECT = {
   projectId: 1,
@@ -2286,6 +2297,27 @@ const routes = {
   'GET /api/mp/merchant/context': function () {
     const d = load();
     const f = d.farmerSelf;
+    /*
+     * 代管视图（plans/009）：结构必须与服务端「代管人分支」一致 ——
+     * 只给发货要用的字段，**不给结算金额**（settleableAmountFen 等）。
+     * 预览里如果也照发金额，前端就会把「代管人不能看结算」这条以为不存在。
+     */
+    if (d.mockDelegate && f) {
+      const pend = (d.orders || []).filter(function (o) {
+        return Number(o.status) === 1 && (o.items || []).some(function (it) {
+          return Number(it.farmerId) === Number(f.farmerId);
+        });
+      });
+      return ok({
+        canSwitch: true, state: 'approved', reason: '',
+        delegated: true, role: 'deliver', memberId: 1,
+        ownerName: d.mockDelegate.ownerName || '', farmerId: f.farmerId, shopId: f.farmerId,
+        shopName: d.mockDelegate.shopName || f.name || '', shopStatus: 1,
+        workbenchMode: 'deliver_only',
+        pendingShipCount: pend.length,
+        orderCount: pend.length,
+      });
+    }
     if (!f) {
       return ok({ canSwitch: false, state: 'not_applied', certStatus: -1, reason: '尚未提交助残农户认证' });
     }
@@ -2340,6 +2372,137 @@ const routes = {
         return !String(r.replyContent || '').trim();
       }).length,
     });
+  },
+  /* ---------------- 商家代管（plans/009）：D1 只能发货 ---------------- *
+   * 只在预览环境生效：真机上代管关系必须由服务端 merchant_members 裁决，
+   * 本段只为「邀请码 → 兑换 → 列表出现 → 移除」这条界面链路可点。
+   * 授权范围文案与服务端 mp.delegate.js 的 scopeText() 一致，别单独改。
+   */
+  /*
+   * 店主视角的代管成员列表。
+   * 之前缺这个路由，代管管理页 load() 直接进 catch → 整页 failed，
+   * 看起来像「代管功能挂了」，其实是 mock 少了一个接口。
+   * 字段与 server/src/routes/mp.delegate.js 的 GET /delegate/list 保持一致：
+   * 店主返回 memberCount/maxMembers/canInvite/members，代管人返回 asDelegate + 店铺信息（不带成员）。
+   */
+  'GET /api/mp/merchant/delegate/list': function () {
+    const d = load();
+    const f = d.farmerSelf || {};
+    const MAX_MEMBERS = 5;
+    // mock 只有一个「我」：兑换过邀请码就当作当前人是代管人
+    if (d.mockDelegate) {
+      return ok({
+        asDelegate: true,
+        shopId: Number(f.farmerId || 0),
+        shopName: d.mockDelegate.shopName || f.name || '',
+        ownerName: d.mockDelegate.ownerName || f.name || '',
+        role: 'deliver',
+        bindTimeText: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
+        scope: MOCK_DELEGATE_SCOPE,
+        members: [],
+      });
+    }
+    const members = (d.delegateMembers || []).map(function (m) {
+      // 与服务端 maskName() 同口径：首字 + 星号，真名不出现在列表里
+      const raw = String(m.nickname || '').trim();
+      return {
+        memberId: Number(m.memberId),
+        nickname: !raw ? '微信用户' : (raw.length === 1 ? raw : raw.slice(0, 1) + new Array(Math.min(raw.length, 3)).join('*')),
+        role: m.role || 'deliver',
+        roleText: '仅发货',
+        bindTime: Number(m.bindTime || 0),
+        bindTimeText: util.formatTime(Number(m.bindTime || 0), 'YYYY-MM-DD HH:mm:ss'),
+      };
+    }).sort(function (a, b) { return b.bindTime - a.bindTime; });
+    return ok({
+      asDelegate: false,
+      shopId: Number(f.farmerId || 0),
+      memberCount: members.length,
+      maxMembers: MAX_MEMBERS,
+      canInvite: members.length < MAX_MEMBERS,
+      scope: MOCK_DELEGATE_SCOPE,
+      members: members,
+    });
+  },
+  'POST /api/mp/merchant/delegate/invite': function () {
+    const d = load();
+    if (!d.delegateInvites) d.delegateInvites = [];
+    if (!d.delegateMembers) d.delegateMembers = [];
+    // 预览用短码拼装（真服务端是 crypto.randomBytes(16) 的 32 位十六进制）
+    let code = '';
+    for (let i = 0; i < 32; i += 1) code += '0123456789abcdef'[Math.floor(Math.random() * 16)];
+    const expireAt = Date.now() + 24 * 3600 * 1000;
+    d.delegateInvites.push({ code: code, expireAt: expireAt, usedAt: 0 });
+    save();
+    return ok({
+      code: code,
+      expireAt: expireAt,
+      expireText: util.formatTime(expireAt, 'YYYY-MM-DD HH:mm:ss'),
+      ttlHours: 24,
+      memberCount: d.delegateMembers.length,
+      maxMembers: 5,
+      scope: MOCK_DELEGATE_SCOPE,
+    });
+  },
+  'POST /api/mp/merchant/delegate/accept': function (q) {
+    const d = load();
+    if (!d.delegateInvites) d.delegateInvites = [];
+    if (!d.delegateMembers) d.delegateMembers = [];
+    const code = String(q.code || '').trim().toLowerCase();
+    const inv = d.delegateInvites.filter(function (i) {
+      return String(i.code) === code && !i.usedAt;
+    })[0];
+    if (!inv) return fail(40090, '邀请码无效或已被使用');
+    if (Number(inv.expireAt) <= Date.now()) return fail(40091, '邀请码已过期，请让店主重新生成');
+    inv.usedAt = Date.now();
+    d.delegateMembers.push({
+      memberId: (d.delegateMembers.length || 0) + 1,
+      nickname: '家人' + d.delegateMembers.length,
+      role: 'deliver',
+      status: 1,
+      bindTime: Date.now(),
+    });
+    /*
+     * 预览用：mock 里只有一个「我」，无法区分店主/家人两种身份。
+     * 兑换成功后把这个标记打开，context 就会返回 delegated ——
+     * 于是「代管中」的卡片、发货台、退出代管都能真实点一遍。
+     * 真服务端的判定看 merchant_members，与这个标记无关。
+     */
+    const f0 = d.farmerSelf || {};
+    d.mockDelegate = { ownerName: f0.name || '', shopName: f0.name || '' };
+    save();
+    const f = d.farmerSelf || {};
+    return ok({
+      shopId: f.farmerId || 0,
+      shopName: f.name || '',
+      ownerName: f.name || '',
+      role: 'deliver',
+      delegated: true,
+      bindTimeText: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
+    });
+  },
+  'POST /api/mp/merchant/delegate/revoke': function (q) {
+    const d = load();
+    if (!d.delegateMembers) d.delegateMembers = [];
+    if (q && q.memberId) {
+      const before = d.delegateMembers.length;
+      d.delegateMembers = d.delegateMembers.filter(function (m) {
+        return Number(m.memberId) !== Number(q.memberId);
+      });
+      save();
+      if (before === d.delegateMembers.length) return fail(40095, '代管人不存在或已移除');
+      return ok({ revoked: 1, self: false, memberId: Number(q.memberId) });
+    }
+    delete d.mockDelegate;
+    /*
+     * 单人预览：mock 里「店主」和「家人」是同一个人，兑换时往 delegateMembers
+     * 里 push 的那条其实就是自己。退出时如果不把它一起清掉，每跑一次就多一条，
+     * 跑到第 5 次 canInvite 变 false，生成邀请码直接 40094 —— 看起来像功能坏了。
+     * 真服务端是两个人两条记录，退出只删自己那条，语义一致。
+     */
+    if ((d.delegateMembers || []).length) d.delegateMembers.pop();
+    save();
+    return ok({ revoked: 1, self: true });
   },
   'GET /api/mp/merchant/reviews': function (q) {
     const d = load();

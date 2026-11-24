@@ -9,6 +9,7 @@ import { fen2yuan } from '@/utils/money'
 import { formatDateTime } from '@/utils/date'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import { runLoad } from '@/utils/pageLoad'
 
 const route = useRoute()
 const router = useRouter()
@@ -76,7 +77,7 @@ async function load(): Promise<void> {
   }
 }
 
-onMounted(load)
+onMounted(() => runLoad(load))
 </script>
 
 <template>

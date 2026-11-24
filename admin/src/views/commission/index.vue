@@ -23,6 +23,7 @@ import FilterTabs from '@/components/FilterTabs.vue'
 import Pager from '@/components/Pager.vue'
 import CopyText from '@/components/CopyText.vue'
 import { createLoadGuard } from '@/utils/seq'
+import { runLoad } from '@/utils/pageLoad'
 
 const loading = ref(false)
 const list = ref<CommissionItem[]>([])
@@ -86,9 +87,9 @@ async function loadSummary(): Promise<void> {
   summary.value = await commissionApi.summary()
 }
 
-function load(): void {
-  loadList()
-  loadSummary()
+function load(): Promise<void> {
+  // 聚合器必须返回 Promise，否则两个子加载的异常会变成未捕获的 rejection
+  return Promise.all([loadList(), loadSummary()]).then(() => undefined)
 }
 
 function resetFilters(): void {
@@ -98,7 +99,7 @@ function resetFilters(): void {
   load()
 }
 
-onMounted(load)
+onMounted(() => runLoad(load))
 </script>
 
 <template>

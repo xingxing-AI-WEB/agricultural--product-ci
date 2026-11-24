@@ -1,0 +1,12 @@
+{
+  "name": "xz-wx-ui-e2e",
+  "private": true,
+  "version": "1.0.0",
+  "description": "小程序 UI 自动化（miniprogram-automator 驱动微信开发者工具）。刻意放在 tools/ 子目录，不污染小程序包体。",
+  "scripts": {
+    "ui-e2e": "node ui_e2e.js"
+  },
+  "dependencies": {
+    "miniprogram-automator": "^0.12.1"
+  }
+}

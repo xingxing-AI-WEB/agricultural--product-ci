@@ -3,6 +3,7 @@
 import axios, { type AxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus'
 import { storage, TOKEN_KEY, USER_KEY } from './storage'
+import { isLoadContext, notifyRequestSuccess } from './uiFlags'
 
 export interface ApiResponse<T = unknown> {
   code: number
@@ -91,20 +92,32 @@ export async function request<T = unknown>(options: RequestOptions): Promise<T> 
       res = raw.data
     }
 
-    if (res.code === 0) return res.data
+    if (res.code === 0) {
+      // 服务已恢复：清掉「未归属具体加载项」的旧横幅（如查询按钮直接 load 的失败）
+      notifyRequestSuccess()
+      return res.data
+    }
 
     if (res.code >= 40100 && res.code < 40200) {
       handleUnauthorized()
-      if (!silent) ElMessage.error(res.message || '登录已失效，请重新登录')
+      // 页面级加载由顶部横幅统一提示，避免同一次失败既弹 toast 又出横幅
+      if (!silent && !isLoadContext()) ElMessage.error(res.message || '登录已失效，请重新登录')
       throw new BizError(res.code, res.message || 'unauthorized')
     }
 
-    if (!silent) ElMessage.error(res.message || '操作失败')
+    if (!silent && !isLoadContext()) ElMessage.error(res.message || '操作失败')
     throw new BizError(res.code, res.message || 'business error')
   } catch (err) {
-    const e = err as Error & { code?: string }
-    if (e?.code === 'ERR_NETWORK') {
-      if (!silent) ElMessage.error('网络异常，请检查服务端是否可用')
+    // HTTP 层 401/403：axios 对非 2xx 直接 reject，走不到上面的业务码判断。
+    // 若后端以标准 HTTP 状态表达会话失效，这里必须同样触发登出，否则会话卡死。
+    const ax = err as { response?: { status?: number }; code?: string }
+    if (ax?.response?.status === 401) {
+      handleUnauthorized()
+      if (!silent && !isLoadContext()) ElMessage.error('登录已失效，请重新登录')
+      throw new BizError(40101, 'unauthorized')
+    }
+    if (ax?.code === 'ERR_NETWORK') {
+      if (!silent && !isLoadContext()) ElMessage.error('网络异常，请检查服务端是否可用')
     }
     throw err
   }
@@ -150,7 +163,10 @@ export async function postRaw<T = unknown>(
       timeout: 600000,
     })
     const res = raw.data
-    if (res.code === 0) return res.data
+    if (res.code === 0) {
+      notifyRequestSuccess()
+      return res.data
+    }
     if (res.code >= 40100 && res.code < 40200) {
       handleUnauthorized()
       if (!silent) ElMessage.error(res.message || '登录已失效，请重新登录')

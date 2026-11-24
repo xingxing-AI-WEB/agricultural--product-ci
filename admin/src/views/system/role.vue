@@ -6,6 +6,7 @@ import { PERMISSION_TREE, PERM } from '@/config/constants'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import PermissionTree from '@/components/PermissionTree.vue'
+import { runLoad } from '@/utils/pageLoad'
 
 const roles = ref<RoleItem[]>([])
 const admins = ref<AdminItem[]>([])
@@ -101,7 +102,7 @@ async function saveAssign(): Promise<void> {
   }
 }
 
-onMounted(load)
+onMounted(() => runLoad(load))
 </script>
 
 <template>

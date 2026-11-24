@@ -29,6 +29,7 @@ import {
 import { fen2yuan, yuan2fen } from '@/utils/money'
 import { formatDateTime } from '@/utils/date'
 import { isValidBusinessHours, isValidPhone } from '@/utils/validation'
+import { errBrief } from '@/utils/safe'
 import type { MerchantAccountView } from '@/api/types'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
@@ -37,6 +38,7 @@ import MerchantAccountNotice from '@/components/MerchantAccountNotice.vue'
 import RegionCascader from '@/components/RegionCascader.vue'
 import ImageUploader from '@/components/ImageUploader.vue'
 import { createLoadGuard } from '@/utils/seq'
+import { runLoad } from '@/utils/pageLoad'
 
 /* ---------------- 列表 ---------------- */
 const loading = ref(false)
@@ -199,10 +201,10 @@ async function loadFreightTemplates(): Promise<void> {
 }
 
 onMounted(() => {
-  loadList()
-  loadFreightTemplates()
+  runLoad(loadList)
+  runLoad(loadFreightTemplates)
   // 关联农户下拉只在编辑抽屉里用，但提前拉好，打开抽屉不再等一次请求
-  loadFarmerOptions()
+  runLoad(loadFarmerOptions)
 })
 
 /* ---------------- 详情抽屉 ---------------- */
@@ -448,7 +450,7 @@ async function onEditorSave(): Promise<void> {
     loadList()
   } catch (e: unknown) {
     // request 拦截器已统一弹错，这里兜底日志
-    console.warn('shop save failed', e)
+    console.warn('shop save failed:', errBrief(e))
   } finally {
     editorSaving.value = false
   }
@@ -521,7 +523,7 @@ async function onAudit(row: ShopListItem, result: 1 | 2): Promise<void> {
       if (detail.value?.shopId === row.shopId) openDetail(row)
     } catch (e) {
       // 用户取消或请求失败
-      if (e !== 'cancel' && e !== 'close') console.warn('audit pass failed', e)
+      if (e !== 'cancel' && e !== 'close') console.warn('audit pass failed:', errBrief(e))
     }
     return
   }
@@ -539,7 +541,7 @@ async function onAudit(row: ShopListItem, result: 1 | 2): Promise<void> {
     loadList()
     if (detail.value?.shopId === row.shopId) openDetail(row)
   } catch (e) {
-    if (e !== 'cancel' && e !== 'close') console.warn('audit reject failed', e)
+    if (e !== 'cancel' && e !== 'close') console.warn('audit reject failed:', errBrief(e))
   }
 }
 
@@ -560,7 +562,7 @@ async function onVerifyLicense(row: ShopListItem): Promise<void> {
     loadList()
     if (detail.value?.shopId === row.shopId) openDetail(row)
   } catch (e) {
-    if (e !== 'cancel' && e !== 'close') console.warn('verify license failed', e)
+    if (e !== 'cancel' && e !== 'close') console.warn('verify license failed:', errBrief(e))
   }
 }
 
@@ -597,7 +599,7 @@ async function onRejectLicense(row: ShopListItem): Promise<void> {
     loadList()
     if (detail.value?.shopId === row.shopId) openDetail(row)
   } catch (e) {
-    if (e !== 'cancel' && e !== 'close') console.warn('reject license failed', e)
+    if (e !== 'cancel' && e !== 'close') console.warn('reject license failed:', errBrief(e))
   }
 }
 
@@ -618,7 +620,7 @@ async function onToggleStatus(row: ShopListItem): Promise<void> {
     loadList()
     if (detail.value?.shopId === row.shopId) openDetail(row)
   } catch (e) {
-    if (e !== 'cancel' && e !== 'close') console.warn('status toggle failed', e)
+    if (e !== 'cancel' && e !== 'close') console.warn('status toggle failed:', errBrief(e))
   }
 }
 

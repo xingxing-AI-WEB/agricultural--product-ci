@@ -45,6 +45,18 @@ const ALLOW_DEMO_LOGIN = process.env.XZ_ALLOW_DEMO_LOGIN === undefined
   ? !isProd
   : (process.env.XZ_ALLOW_DEMO_LOGIN === 'true' || process.env.XZ_ALLOW_DEMO_LOGIN === '1');
 
+/**
+ * 是否允许「openid 认领未绑定预置用户」。
+ *
+ * 预置用户（种子/后台录入，通常是 userId 1）可能带爱心值、订单等资产。
+ * 若允许「首个登录者继承」，生产误配下任何人登录即可冒领，构成越权。
+ * 因此该行为仅在显式开启时生效，且**生产环境默认禁止**；体验登录派生的
+ * 身份一律不参与认领（见 mpLogin）。
+ */
+const ALLOW_OPENID_CLAIM = process.env.XZ_ALLOW_OPENID_CLAIM === undefined
+  ? !isProd
+  : (process.env.XZ_ALLOW_OPENID_CLAIM === 'true' || process.env.XZ_ALLOW_OPENID_CLAIM === '1');
+
 /** 登录失败锁定：连续 5 次失败锁定 15 分钟（可用环境变量调整） */
 const LOGIN_MAX_FAILS = parseInt(process.env.XZ_LOGIN_MAX_FAILS, 10) || 5;
 const LOGIN_LOCK_MS = (parseInt(process.env.XZ_LOGIN_LOCK_MINUTES, 10) || 15) * 60 * 1000;
@@ -118,8 +130,7 @@ function code2session(code, experienceDeviceId) {
     'https://api.weixin.qq.com/sns/jscode2session?appid=' + WX_APPID +
     '&secret=' + WX_SECRET + '&js_code=' + encodeURIComponent(code) + '&grant_type=authorization_code';
   return new Promise(function (resolve, reject) {
-    https
-      .get(url, function (res) {
+    const req = https.get(url, function (res) {
         let raw = '';
         res.on('data', function (c) { raw += c; });
         res.on('end', function () {
@@ -136,8 +147,13 @@ function code2session(code, experienceDeviceId) {
             reject(new Error('微信登录响应解析失败'));
           }
         });
-      })
-      .on('error', reject);
+      });
+    // 出站调用必须有超时：微信接口挂起时若不主动断开，会长期占用登录请求、
+    // 快照与 DB 连接，并发堆积可拖垮整个登录链路。
+    req.setTimeout(5000, function () {
+      req.destroy(new Error('微信登录接口超时'));
+    });
+    req.on('error', reject);
   }).catch(function (err) {
     if (process.env.XZ_EXPERIENCE_LOGIN !== 'true' || !experienceDeviceId) throw err;
     const digest = crypto.createHash('sha256').update(String(experienceDeviceId)).digest('hex').slice(0, 28);
@@ -151,10 +167,12 @@ function mpLogin(code, experienceDeviceId) {
   return code2session(code, experienceDeviceId).then(function (session) {
     // 多用户改造（A3，2026-10-28）：openid ↔ 用户一一对应
     let user = (d.users || []).filter(function (u) { return u.openid === session.openid; })[0];
-    if (!user && String(session.openid).indexOf('demo_multi:') !== 0) {
+    if (!user && ALLOW_OPENID_CLAIM && !session.experienceFallback &&
+        String(session.openid).indexOf('demo_multi:') !== 0) {
       // 认领：库里有未绑定 openid 的预置用户（种子 / 后台录入），首个登录者继承它，
       // 保住「预置用户 = userId 1」的现状（演示数据、e2e 断言都挂在 userId 1 上）。
-      // multi: 前缀（多用户测试后门）跳过认领，保证测试与预置数据互不污染
+      // multi: 前缀（多用户测试后门）跳过认领，保证测试与预置数据互不污染；
+      // 体验登录（experienceFallback）身份不可信，同样禁止认领，防止冒领资产。
       user = (d.users || []).filter(function (u) { return !u.openid; })[0];
     }
     if (!user) {

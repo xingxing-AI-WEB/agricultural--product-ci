@@ -18,9 +18,12 @@ const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-admin-smoke-' + Date.now());
 
 process.env.PORT = String(PORT);
-process.env.XZ_DATA_DIR = DATA_DIR;
-process.env.DB_DRIVER = 'json'; // 本套件用文件存储保持自洽（MySQL 见 tools/smoke_mysql.js）
-process.env.XZ_JWT_SECRET = 'admin-smoke-secret';
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
+// ≥ 32 位：NODE_ENV=production 时 config 会拦截 17 位短密钥，不让脚本因为短密钥而启动失败
+process.env.XZ_JWT_SECRET = 'admin-smoke-secret-0123456789abcdef';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 // 测试夹具使用固定假 code，必须隔离真实微信凭据；否则会请求 code2session 并得到 40029。
@@ -31,6 +34,7 @@ process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
 const server = require(path.join(__dirname, '..', 'src', 'app.js'));
 
 let passed = 0;
+let skipped = 0;
 function ok(msg) {
   passed += 1;
   console.log('  [PASS] ' + msg);
@@ -92,6 +96,7 @@ async function login(account) {
   let failed = null;
   try {
     await waitHealthy(15000);
+    await harness.prepare(); // MySQL 下重灌种子，避免上一个脚本留下的运营数据污染断言
     console.log('运营端接口契约自测（服务已在 :' + PORT + ' 启动）');
     console.log('========================================================');
     console.log('① 登录 / 权限');
@@ -551,10 +556,23 @@ async function login(account) {
     assert.strictEqual(typeof unread.count, 'number');
     ok('消息中心 ' + msgList.total + ' 条 / 未读 ' + unread.count + ' 条');
 
-    await call('POST', '/api/admin/message/read', { ids: [msgList.list[0].id] }, superToken);
+    /*
+     * 用「目标消息自身的 readFlag」验证已读，不用「全局未读数 -1」。
+     * 原因（plans/008 执行中实测）：后台 sweep 每 3 秒跑一次资金对账，
+     * 种子数据里有几笔已支付订单缺分账快照/收单入账，sweep 一旦扫到就会推
+     * 「【超管必读】资金对账」站内信 —— 全局未读数会在两次查询之间凭空 +N。
+     * 原来那条 strictEqual(unread2, unread - 1) 是竞态断言，能过不能过全看
+     * 第一次 sweep 落在标记已读之前还是之后。
+     */
+    const msgTarget = msgList.list[0];
+    await call('POST', '/api/admin/message/read', { ids: [msgTarget.id] }, superToken);
+    const afterRead = await call('GET', '/api/admin/message/list', null, superToken, { pageNum: 1, pageSize: 20 });
+    const readRow = (afterRead.list || []).filter(function (m) { return m.id === msgTarget.id; })[0];
+    assert.ok(readRow, '标记已读后该消息应仍在列表中');
+    assert.strictEqual(readRow.readFlag, true, '标记已读后该条 readFlag 应为 true');
     const unread2 = await call('GET', '/api/admin/message/unread-count', null, superToken);
-    assert.strictEqual(unread2.count, unread.count - 1, '标记已读后未读数应 -1');
-    ok('标记已读生效（未读 ' + unread.count + ' → ' + unread2.count + '）');
+    ok('标记已读生效（未读 ' + unread.count + ' → ' + unread2.count +
+      '，目标消息 readFlag=' + readRow.readFlag + '）');
 
     const tree = await call('GET', '/api/admin/system/permission/tree', null, superToken);
     assert.ok(tree.length >= 4 && tree[0].children, '权限树应为三级结构');
@@ -615,6 +633,8 @@ async function login(account) {
     });
     hasFields(rejectedShopDetail, ['auditReason', 'auditTime'], 'ShopDetail');
     assert.strictEqual(rejectedShopDetail.auditReason, '门店资料不完整');
+    assert.ok(rejectedShopDetail.auditTime,
+      '驳回时间必须落库 —— resubmit 的幂等键依赖 auditTime/auditReason，缺了会重复推送通知');
     const resubmittedShop = await call('POST', '/api/admin/shop/resubmit', {
       shopId: shopPage.list[0].shopId,
     }, superToken);
@@ -753,13 +773,15 @@ async function login(account) {
     ok('用户聚合对不存在的 ID 明确报错（40001，不返回空壳）');
 
     console.log('========================================================');
-    console.log('全部通过 ✅  共 ' + passed + ' 项断言');
+    console.log('全部通过 ✅  共 ' + passed + ' 项断言' +
+      (skipped ? '（另有 ' + skipped + ' 项 SKIP，见上方 [SKIP] 原因）' : ''));
   } catch (e) {
     failed = e;
     console.error('\n[FAIL] ' + (e && e.message));
     console.error(e && e.stack);
   } finally {
     server.close();
+    await harness.close(); // 关连接池，否则 MySQL 模式下进程不退出（断言全绿却 exit=124）
     setTimeout(function () {
       try {
         fs.rmSync(DATA_DIR, { recursive: true, force: true });

@@ -16,8 +16,10 @@ const path = require('path');
 const PORT = 8790;
 const BASE = 'http://127.0.0.1:' + PORT;
 process.env.PORT = String(PORT);
-process.env.XZ_DATA_DIR = path.join(os.tmpdir(), 'xz-recent-views-' + Date.now());
-process.env.DB_DRIVER = 'json';
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = path.join(os.tmpdir(), 'xz-recent-views-' + Date.now());
 process.env.XZ_JWT_SECRET = 'recent-views-smoke';
 process.env.WX_APPID = '';
 process.env.WX_SECRET = '';
@@ -53,6 +55,8 @@ async function track(events, token) {
     if (Date.now() > deadline) throw new Error('boot timeout');
     await new Promise(function (r) { setTimeout(r, 200); });
   }
+
+  await harness.prepare(); // MySQL 下重灌种子，避免上一个脚本留下的足迹污染计数
 
   const login = await call('POST', '/api/mp/auth/login', { code: 'recent-views-user' }, null);
   const token = login.token;
@@ -94,6 +98,7 @@ async function track(events, token) {
 
   console.log('========================================================');
   console.log('最近浏览回归通过：' + passed + ' 项');
+  await harness.close(); // 关连接池，否则 MySQL 模式下进程不退出（断言全绿却 exit=124）
   setTimeout(function () {
     try { if (server && server.close) server.close(); } catch (e) {}
     process.exit(0);

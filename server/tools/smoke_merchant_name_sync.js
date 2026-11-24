@@ -24,8 +24,10 @@ const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-merchant-name-sync-' + Date.now());
 
 process.env.PORT = String(PORT);
-process.env.DB_DRIVER = 'json';
-process.env.XZ_DATA_DIR = DATA_DIR;
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.XZ_JWT_SECRET = 'merchant-name-sync-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
@@ -93,6 +95,7 @@ async function accountNameOf(adminId) {
     await store.init();
     require('../src/app');
     await waitHealthy();
+    await harness.prepare(); // MySQL 下重灌种子，避免上一个脚本留下的数据污染断言
 
     const login = await call('POST', '/api/mp/auth/login', { code: 'merchant-name-sync' });
     const token = login.token;
@@ -194,11 +197,13 @@ async function accountNameOf(adminId) {
 
     console.log('--------------------------------------------------------');
     console.log('OK：' + passed + ' 项断言通过');
+    await harness.close(); // 关连接池，否则 MySQL 模式下进程不退出（断言全绿却 exit=124）
     process.exit(0);
   } catch (e) {
     console.error('');
     console.error('[FAIL] ' + (e && e.message ? e.message : e));
     if (e && e.stack) console.error(e.stack.split('\n').slice(0, 4).join('\n'));
+    await harness.close();
     process.exit(1);
   }
 })();

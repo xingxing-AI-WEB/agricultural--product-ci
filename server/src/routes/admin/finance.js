@@ -267,6 +267,12 @@ module.exports = {
 
       // CSV 表头
       var header = ['ID', '业务类型', '订单号', '店铺', '方向', '金额(元)', '累计余额(元)', '冲正原分录', '备注', '时间'];
+      // 统一单元格转义：双引号包裹 + 防 CSV 公式注入（= + - @ / 制表 / 回车 开头）
+      var csvCell = function (value) {
+        var text = String(value === undefined || value === null ? '' : value);
+        if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
+        return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+      };
       var rows = list.map(function (r) {
         var v = ledgerView(ctx.d, r);
         return [
@@ -278,9 +284,9 @@ module.exports = {
           (v.amountFen / 100).toFixed(2),
           (v.balanceFen / 100).toFixed(2),
           v.reverseOf || '',
-          v.remark.replace(/[\r\n,]/g, ' '),
+          v.remark,
           v.createTime,
-        ].join(',');
+        ].map(csvCell).join(',');
       });
       var csv = '\uFEFF' + header.join(',') + '\n' + rows.join('\n');
       var dateStr = util.formatTime(Date.now(), 'YYYYMMDD_HHmm');

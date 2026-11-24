@@ -20,7 +20,9 @@ function isSuper(ctx) {
 }
 
 function csvCell(value) {
-  const text = String(value === undefined || value === null ? '' : value);
+  let text = String(value === undefined || value === null ? '' : value);
+  // 防 CSV 公式注入：以 = + - @ 或制表/回车开头的值会被 Excel/WPS 当公式执行
+  if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
   return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
 }
 

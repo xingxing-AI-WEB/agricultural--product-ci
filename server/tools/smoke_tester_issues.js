@@ -10,8 +10,10 @@ const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-tester-issues-' + Date.now());
 
 process.env.PORT = String(PORT);
-process.env.XZ_DATA_DIR = DATA_DIR;
-process.env.DB_DRIVER = 'json';
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.XZ_JWT_SECRET = 'tester-issues-smoke';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
@@ -74,6 +76,7 @@ function waitHealthy() {
 (async function run() {
   let failed = null;
   try {
+    await harness.prepare();
     await waitHealthy();
     const token = await loginSuper();
     const fixture = await store.runInScope(function (d) {
@@ -199,6 +202,7 @@ function waitHealthy() {
     console.error(error.stack);
   } finally {
     server.close();
+    await harness.close();
     setTimeout(function () {
       process.exit(failed ? 1 : 0);
     }, 250);

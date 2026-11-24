@@ -21,9 +21,12 @@ const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 
 process.env.PORT = String(PORT);
 process.env.NODE_ENV = 'test';
-process.env.XZ_DATA_DIR = DATA_DIR;
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
+// 上传目录与驱动无关：证件文件始终落磁盘，MySQL 下也要能断言「文件真的被删了」
 process.env.XZ_UPLOAD_DIR = UPLOAD_DIR;
-process.env.DB_DRIVER = 'json';
 process.env.XZ_PAY_MODE = 'mock';
 process.env.XZ_JWT_SECRET = 'cert-purge-secret-0123456789abcdef';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
@@ -80,6 +83,7 @@ function fileOf(url) {
 }
 
 (async function run() {
+  await harness.prepare();
   const app = require(path.join(__dirname, '..', 'src', 'app.js'));
   await waitHealthy(15000);
 
@@ -177,8 +181,13 @@ function fileOf(url) {
     });
     return null;
   });
-  await store.runInScope(function (d) {
-    sweep.sweepOnce(d, Date.now());
+  await store.runInScope(async function (d) {
+    /*
+     * 必须调 sweep.sweep(d, now) 并 await：sweepOnce() 是「自带作用域」的定时任务入口，
+     * 参数会被忽略、且它是 async —— 旧写法等价于「什么都没等」，JSON 下靠 sweepOnce
+     * 自己又读了一遍盘侥幸变绿，MySQL 下作用域已提交、连接池已关，断言必红。
+     */
+    await sweep.sweep(d, Date.now());
     return null;
   });
   ok('24 小时保留期到期后，孤立证件文件也被删除', !fs.existsSync(fileOf(urlStale)), fileOf(urlStale));
@@ -186,9 +195,11 @@ function fileOf(url) {
   console.log('');
   console.log((process.exitCode ? 'FAILED' : 'OK') + '：' + passed + ' 项断言通过');
   try { app.close(); } catch (e) {}
+  await harness.close();
   setTimeout(function () { process.exit(process.exitCode || 0); }, 250);
-})().catch(function (e) {
+})().catch(async function (e) {
   console.error('[FAIL] ' + (e && e.message ? e.message : e));
   if (e && e.stack) console.error(e.stack.split('\n').slice(0, 5).join('\n'));
+  try { await harness.close(); } catch (e2) {}
   process.exit(1);
 });

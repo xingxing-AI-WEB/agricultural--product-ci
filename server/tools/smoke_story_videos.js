@@ -17,8 +17,10 @@ const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 const MEDIA_DIR = path.join(DATA_DIR, 'fixtures');
 
 process.env.PORT = String(PORT);
-process.env.DB_DRIVER = 'json';
-process.env.XZ_DATA_DIR = DATA_DIR;
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.XZ_UPLOAD_DIR = UPLOAD_DIR;
 process.env.XZ_JWT_SECRET = 'story-video-smoke-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
@@ -107,6 +109,7 @@ async function waitStory(id, token) {
     await store.init();
     server = require('../src/app');
     await waitHealthy();
+    await harness.prepare(); // MySQL 下重灌种子，避免上一个脚本留下的数据污染断言
 
     const first = await call('POST', '/api/admin/auth/login', {
       account: 'superadmin', password: '123456',
@@ -322,6 +325,7 @@ async function waitStory(id, token) {
     console.log('全部通过 ✅  共 ' + passed + ' 项断言');
     videoProcessor.stop();
     server.close();
+    await harness.close(); // 关连接池，否则 MySQL 模式下进程不退出（断言全绿却 exit=124）
     await store.close();
     process.exit(0);
   } catch (error) {

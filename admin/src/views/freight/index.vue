@@ -8,6 +8,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { freightApi, type FreightDefaults, type FreightTemplate } from '@/api/freight'
 import { PERM } from '@/config/constants'
 import PanelCard from '@/components/PanelCard.vue'
+import { runLoad } from '@/utils/pageLoad'
 
 interface RegionRuleForm {
   id: string
@@ -55,7 +56,7 @@ async function load(): Promise<void> {
   }
 }
 
-onMounted(load)
+onMounted(() => runLoad(load))
 
 function yuan(fen: number): number {
   return Number((fen / 100).toFixed(2))

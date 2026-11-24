@@ -20,6 +20,7 @@ import { formatShortTime } from '@/utils/date'
 import PanelCard from '@/components/PanelCard.vue'
 import CopyText from '@/components/CopyText.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import { runLoad } from '@/utils/pageLoad'
 
 const route = useRoute()
 const router = useRouter()
@@ -59,7 +60,7 @@ function backToList(): void {
   router.push('/users')
 }
 
-onMounted(load)
+onMounted(() => runLoad(load))
 </script>
 
 <template>

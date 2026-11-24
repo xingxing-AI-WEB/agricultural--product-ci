@@ -174,14 +174,22 @@ module.exports = {
       if (!/^1[3-9]\d{9}$/.test(String(q.phone))) throw bizError(40008, '请填写正确的手机号');
       const mine = ctx.d.addresses.filter(function (a) { return a.userId === ctx.user.userId; });
       let addressId = q.addressId;
+      // 只允许白名单字段：禁止把 userId/addressId 等归属与主键字段整体合并进来
+      // （Mass Assignment 可篡改归属、污染主键、绕过默认地址逻辑）。
+      const patch = {
+        name: String(q.name).slice(0, 32),
+        phone: String(q.phone).slice(0, 20),
+        detail: String(q.detail).slice(0, 255),
+        region: String(q.region || '').slice(0, 128),
+      };
       if (addressId) {
         const hit = mine.filter(function (a) { return String(a.addressId) === String(addressId); })[0];
         if (!hit) throw bizError(40405, '地址不存在');
-        Object.assign(hit, q);
+        Object.assign(hit, patch);
       } else {
         ctx.d.seq.address += 1;
         addressId = ctx.d.seq.address;
-        ctx.d.addresses.push(Object.assign({ userId: ctx.user.userId, isDefault: mine.length ? 0 : 1 }, q, { addressId: addressId }));
+        ctx.d.addresses.push(Object.assign({ userId: ctx.user.userId, isDefault: mine.length ? 0 : 1 }, patch, { addressId: addressId }));
       }
       if (q.isDefault) {
         ctx.d.addresses.forEach(function (a) {

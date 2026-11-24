@@ -19,6 +19,7 @@ import Pager from '@/components/Pager.vue'
 import UserPicker from '@/components/UserPicker.vue'
 import CopyText from '@/components/CopyText.vue'
 import { createLoadGuard } from '@/utils/seq'
+import { runLoad } from '@/utils/pageLoad'
 
 const tab = ref('accounts')
 const tabs = [
@@ -91,10 +92,12 @@ async function loadTxs(): Promise<void> {
   }
 }
 
-function load(): void {
-  loadCheck()
-  if (tab.value === 'accounts') loadAccounts()
-  else loadTxs()
+function load(): Promise<void> {
+  // 聚合器必须返回 Promise，否则子加载的异常会变成未捕获的 rejection
+  const tasks: Promise<void>[] = [loadCheck()]
+  if (tab.value === 'accounts') tasks.push(loadAccounts())
+  else tasks.push(loadTxs())
+  return Promise.all(tasks).then(() => undefined)
 }
 
 function txTone(direction: 1 | -1): 'g' | 'r' {
@@ -187,7 +190,7 @@ async function submitGrant(): Promise<void> {
   }
 }
 
-onMounted(load)
+onMounted(() => runLoad(load))
 </script>
 
 <template>

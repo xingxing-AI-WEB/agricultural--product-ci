@@ -8,6 +8,7 @@ import { messageApi, type MessageItem } from '@/api/message'
 import { formatShortTime } from '@/utils/date'
 import { searchApi, type SearchGroup, type SearchItem } from '@/api/search'
 import { fen2yuan } from '@/utils/money'
+import { runLoad } from '@/utils/pageLoad'
 
 const route = useRoute()
 const router = useRouter()
@@ -142,7 +143,7 @@ function resultAmount(item: SearchItem): string {
   return typeof item.amountFen === 'number' ? '¥' + fen2yuan(item.amountFen) : ''
 }
 
-onMounted(loadUnread)
+onMounted(() => runLoad(loadUnread))
 watch(() => route.path, loadUnread)
 onBeforeUnmount(() => {
   if (searchTimer) clearTimeout(searchTimer)

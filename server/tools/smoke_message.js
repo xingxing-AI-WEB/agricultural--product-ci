@@ -13,8 +13,10 @@ const path = require('path');
 const PORT = 8791;
 const BASE = 'http://127.0.0.1:' + PORT;
 process.env.PORT = String(PORT);
-process.env.XZ_DATA_DIR = path.join(os.tmpdir(), 'xz-message-' + Date.now());
-process.env.DB_DRIVER = 'json';
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = path.join(os.tmpdir(), 'xz-message-' + Date.now());
 process.env.XZ_JWT_SECRET = 'message-smoke';
 process.env.WX_APPID = '';
 process.env.WX_SECRET = '';
@@ -43,6 +45,7 @@ async function call(method, url, body, token) {
 }
 
 (async function run() {
+  await harness.prepare();
   const deadline = Date.now() + 15000;
   while (true) {
     try { const r = await fetch(BASE + '/api/health'); if (r.ok) break; } catch (e) {}
@@ -102,13 +105,13 @@ async function call(method, url, body, token) {
   console.log('消息中心分页/删除回归通过：' + passed + ' 项');
   setTimeout(function () {
     try { if (server && server.close) server.close(); } catch (e) {}
-    process.exit(0);
+    harness.close().then(function () { process.exit(0); });
   }, 200);
 })().catch(function (e) {
   console.error(e.stack || e.message);
   setTimeout(function () {
     try { if (server && server.close) server.close(); } catch (err) {}
-    process.exit(1);
+    harness.close().then(function () { process.exit(1); });
   }, 200);
 });
 

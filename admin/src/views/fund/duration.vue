@@ -24,6 +24,7 @@ import Pager from '@/components/Pager.vue'
 import UserPicker from '@/components/UserPicker.vue'
 import CopyText from '@/components/CopyText.vue'
 import { createLoadGuard } from '@/utils/seq'
+import { runLoad } from '@/utils/pageLoad'
 
 const userStore = useUserStore()
 const canGrant = computed(() => userStore.hasPerm(PERM.FUND_DURATION_GRANT))
@@ -193,7 +194,7 @@ async function submitGrant(): Promise<void> {
   }
 }
 
-onMounted(load)
+onMounted(() => runLoad(load))
 </script>
 
 <template>

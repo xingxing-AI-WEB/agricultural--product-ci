@@ -299,6 +299,27 @@ module.exports = {
     return http.post('/api/mp/merchant/shop/license', data);
   },
 
+  /* ---------------- 商家代管（plans/009）：D1 只能发货 ---------------- */
+  /**
+   * 生成邀请码（仅店主）：{ code, expireAt, expireText, memberCount, maxMembers, scope }
+   * 一次调用生成一个新码，24 小时有效、一次性。
+   */
+  createDelegateInvite: function () {
+    return http.post('/api/mp/merchant/delegate/invite', {});
+  },
+  /** 兑换邀请码（代管人自己）：{ shopId, shopName, ownerName, role, delegated } */
+  acceptDelegateInvite: function (code) {
+    return http.post('/api/mp/merchant/delegate/accept', { code: code });
+  },
+  /** 解绑：不传 memberId = 代管人退出自己；传 memberId = 店主移除某人 */
+  revokeDelegate: function (memberId) {
+    return http.post('/api/mp/merchant/delegate/revoke', memberId ? { memberId: memberId } : {});
+  },
+  /** 代管列表：店主看本店代管人；代管人看「我在代管哪家店」 */
+  getDelegateList: function () {
+    return http.get('/api/mp/merchant/delegate/list', {}, { silent: true });
+  },
+
   /* ---------------- 视频加热（提升该商家全部视频权重） ---------------- */
   /** 周期与价格 */
   getExposurePlans: function () {

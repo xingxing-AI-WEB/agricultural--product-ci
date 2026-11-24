@@ -10,6 +10,7 @@ import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import ImageUploader from '@/components/ImageUploader.vue'
 import Pager from '@/components/Pager.vue'
+import { runLoad } from '@/utils/pageLoad'
 
 const loading = ref(false)
 const projects = ref<CharityProjectItem[]>([])
@@ -159,7 +160,7 @@ async function toggleProjectStatus(row: CharityProjectItem): Promise<void> {
   await load()
 }
 
-onMounted(load)
+onMounted(() => runLoad(load))
 </script>
 
 <template>

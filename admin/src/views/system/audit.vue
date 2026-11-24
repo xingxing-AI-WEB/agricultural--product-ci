@@ -7,6 +7,7 @@ import { useUserStore } from '@/store/user'
 import PanelCard from '@/components/PanelCard.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import { createLoadGuard } from '@/utils/seq'
+import { runLoad, setLoadError } from '@/utils/pageLoad'
 
 const user = useUserStore()
 
@@ -47,10 +48,12 @@ async function loadOperation(): Promise<void> {
     if (!loadGuard.isLatest(my)) return
     opList.value = res.list
     opTotal.value = res.total
-  } catch {
+  } catch (e) {
     if (!loadGuard.isLatest(my)) return
     opList.value = []
     opTotal.value = 0
+    // 列表清空了必须告诉用户是接口挂了，否则会被当成“本来就没日志”
+    setLoadError(e, 'load')
   } finally {
     if (loadGuard.isLatest(my)) loading.value = false
   }
@@ -64,18 +67,19 @@ async function loadMaterial(): Promise<void> {
     if (!loadGuard.isLatest(my)) return
     matList.value = res.list
     matTotal.value = res.total
-  } catch {
+  } catch (e) {
     if (!loadGuard.isLatest(my)) return
     matList.value = []
     matTotal.value = 0
+    setLoadError(e, 'load')
   } finally {
     if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 
-function load(): void {
-  if (tab.value === 'operation') loadOperation()
-  else loadMaterial()
+function load(): Promise<void> {
+  // 聚合器必须返回 Promise，否则子加载的异常会变成未捕获的 rejection
+  return tab.value === 'operation' ? loadOperation() : loadMaterial()
 }
 
 /* ---------------- 展示层：把日志里的英文键 / 代码翻译成运营能看懂的文字 ---------------- */
@@ -214,7 +218,7 @@ function locationText(row: { location?: string }): string {
   return String(row.location || '').trim() || '未知'
 }
 
-onMounted(load)
+onMounted(() => runLoad(load))
 </script>
 
 <template>

@@ -193,22 +193,25 @@ SHOPS.forEach(function (s) {
  *   - adjust       人工冲正（仅 SUPER_ADMIN，强审计）
  */
 var PLATFORM_LEDGER = [
-  // 订单 1：¥100 收单 → 平台费 ¥5 → 分销佣金 ¥5 → 代理返点 ¥1
-  { id: 1, bizType: 'order_in', orderNo: '20260927151220', shopId: 9, userId: 0, direction: 1, amountFen: 10000, balanceFen: 10000, reverseOf: 0, remark: '收单入账：高山有机番茄 5斤装', createTime: '2026-09-27 15:12:20' },
-  { id: 2, bizType: 'platform_fee', orderNo: '20260927151220', shopId: 9, userId: 0, direction: -1, amountFen: 500, balanceFen: 9500, reverseOf: 0, remark: '平台技术服务费 5%', createTime: '2026-09-27 15:12:21' },
-  { id: 3, bizType: 'dist_commission', orderNo: '20260927151220', shopId: 9, userId: 0, direction: -1, amountFen: 500, balanceFen: 9000, reverseOf: 0, remark: '一级分销佣金 5%（冻结 7 天）', createTime: '2026-09-27 15:12:22' },
-  { id: 4, bizType: 'agent_bonus', orderNo: '20260927151220', shopId: 9, userId: 0, direction: -1, amountFen: 100, balanceFen: 8900, reverseOf: 0, remark: '区域代理返点 1%（岳麓区·王代理）', createTime: '2026-09-27 15:12:23' },
+  // 订单 20260927151220：¥96 收单（5斤装×4 + 3斤装×1）→ 平台费 ¥4.80 → 分销佣金 ¥4.80 → 代理返点 ¥0.96
+  // 注：原为 ¥100 整数，但商品价凑不出（5斤装 20.80 / 3斤装 12.80），
+  // 于是台账里存在一笔「金额对不上任何订单」的孤儿分录。2026-11-24 改成能成交的真实金额，
+  // 并重算后续每条 balanceFen —— 余额是逐条累加的，改中间某一笔必须全链重算，否则触发「借贷链不平」。
+  { id: 1, bizType: 'order_in', orderNo: '20260927151220', shopId: 9, userId: 0, direction: 1, amountFen: 9600, balanceFen: 9600, reverseOf: 0, remark: '收单入账：高山有机番茄 5斤装×4 + 3斤装×1', createTime: '2026-09-27 15:12:20' },
+  { id: 2, bizType: 'platform_fee', orderNo: '20260927151220', shopId: 9, userId: 0, direction: -1, amountFen: 480, balanceFen: 9120, reverseOf: 0, remark: '平台技术服务费 5%', createTime: '2026-09-27 15:12:21' },
+  { id: 3, bizType: 'dist_commission', orderNo: '20260927151220', shopId: 9, userId: 0, direction: -1, amountFen: 480, balanceFen: 8640, reverseOf: 0, remark: '一级分销佣金 5%（冻结 7 天）', createTime: '2026-09-27 15:12:22' },
+  { id: 4, bizType: 'agent_bonus', orderNo: '20260927151220', shopId: 9, userId: 0, direction: -1, amountFen: 96, balanceFen: 8544, reverseOf: 0, remark: '区域代理返点 1%（岳麓区·王代理）', createTime: '2026-09-27 15:12:23' },
 
-  // 订单 2：¥25.60 收单 → 平台费 ¥1.28 → 分销佣金 ¥1.28
-  { id: 5, bizType: 'order_in', orderNo: '20260928150231', shopId: 9, userId: 0, direction: 1, amountFen: 2560, balanceFen: 11460, reverseOf: 0, remark: '收单入账：高山有机番茄 3斤装 × 2', createTime: '2026-09-28 15:02:31' },
-  { id: 6, bizType: 'platform_fee', orderNo: '20260928150231', shopId: 9, userId: 0, direction: -1, amountFen: 128, balanceFen: 11332, reverseOf: 0, remark: '平台技术服务费 5%', createTime: '2026-09-28 15:02:32' },
-  { id: 7, bizType: 'dist_commission', orderNo: '20260928150231', shopId: 9, userId: 0, direction: -1, amountFen: 128, balanceFen: 11204, reverseOf: 0, remark: '一级分销佣金 5%（冻结 7 天）', createTime: '2026-09-28 15:02:33' },
+  // 订单 20260928150231：¥25.60 收单（3斤装×2）→ 平台费 ¥1.28 → 分销佣金 ¥1.28
+  { id: 5, bizType: 'order_in', orderNo: '20260928150231', shopId: 9, userId: 0, direction: 1, amountFen: 2560, balanceFen: 11104, reverseOf: 0, remark: '收单入账：高山有机番茄 3斤装 × 2', createTime: '2026-09-28 15:02:31' },
+  { id: 6, bizType: 'platform_fee', orderNo: '20260928150231', shopId: 9, userId: 0, direction: -1, amountFen: 128, balanceFen: 10976, reverseOf: 0, remark: '平台技术服务费 5%', createTime: '2026-09-28 15:02:32' },
+  { id: 7, bizType: 'dist_commission', orderNo: '20260928150231', shopId: 9, userId: 0, direction: -1, amountFen: 128, balanceFen: 10848, reverseOf: 0, remark: '一级分销佣金 5%（冻结 7 天）', createTime: '2026-09-28 15:02:33' },
 
   // 退款演示：订单 2 用户退款 → 原路退回 ¥25.60
-  { id: 8, bizType: 'refund_out', orderNo: '20260928150231', shopId: 9, userId: 0, direction: -1, amountFen: 2560, balanceFen: 8644, reverseOf: 5, remark: '退款出账（原路退回），冲正 id=5', createTime: '2026-09-29 10:30:00' },
+  { id: 8, bizType: 'refund_out', orderNo: '20260928150231', shopId: 9, userId: 0, direction: -1, amountFen: 2560, balanceFen: 8288, reverseOf: 5, remark: '退款出账（原路退回），冲正 id=5', createTime: '2026-09-29 10:30:00' },
 
   // 人工冲正演示：客服核查发现 id=3 分销佣金多计提 ¥1，冲正补回
-  { id: 9, bizType: 'adjust', orderNo: '20260927151220', shopId: 9, userId: 0, direction: 1, amountFen: 100, balanceFen: 8744, reverseOf: 3, remark: '人工冲正：id=3 分销佣金多计提 ¥1.00，由 superadmin 核查后冲回', createTime: '2026-09-30 14:00:00' },
+  { id: 9, bizType: 'adjust', orderNo: '20260927151220', shopId: 9, userId: 0, direction: 1, amountFen: 100, balanceFen: 8388, reverseOf: 3, remark: '人工冲正：id=3 分销佣金多计提 ¥1.00，由 superadmin 核查后冲回', createTime: '2026-09-30 14:00:00' },
 ];
 
 /**
@@ -754,7 +757,7 @@ function buildOrders() {
     o.deliveryFee = opts.deliveryFee || 0;   // 快递费（分，满额包邮为 0）
     o.freightAmount = o.deliveryFee;         // 社区订单运费 = 快递费
     o.payAmount = o.totalAmount + o.deliveryFee;
-    if (status >= 2) {
+    if (status >= 2 && !opts.noExpress) {
       o.deliverTime = o.createTime + 90 * 60 * 1000;
       // 快递轨迹（与 admin/fulfill.js accept 同口径：真实快递公司 + 运单号）
       const fmt = function (ts) {
@@ -773,7 +776,7 @@ function buildOrders() {
     }
     return o;
   };
-  return [
+  const list = [
     // 全部为社区履约订单（挂麓山店 shopId=9），统一全国快递
     // 1 待付款的快递订单
     mkCommunity('20260929001', 0, [[2, '2斤装', 2]], 12, { shopId: 9 }),
@@ -789,7 +792,177 @@ function buildOrders() {
     mkCommunity('20261012006', 2, [[101, '当季赣南脐橙', 2]], 22 * 60, { shopId: 9, deliveryFee: 300 }),
     // 7 已完成的快递订单
     mkCommunity('20261010007', 3, [[104, '现摘小青菜 500g', 3]], 3 * 24 * 60, { shopId: 9, deliveryFee: 300 }),
+
+    /*
+     * 下面两笔是给 PLATFORM_LEDGER 里手写的资金演示分录「认主」的。
+     * 台账 #1–#9 一直在演示完整资金链路（收单 → 平台费 → 分销 → 代理 → 退款 → 人工冲正），
+     * 但订单集合里从来没有这两个订单号 —— 资金对账报 5 条「台账分录找不到订单」
+     * 和 1 条「退款出账找不到退款单」。金额按台账实际数字反推商品组合：
+     *   20260927151220 = 5斤装×4 + 3斤装×1 = 2080×4 + 1280 = ¥96.00（对应台账 order_in 9600）
+     *   20260928150231 = 3斤装×2 = 1280×2 = ¥25.60（对应台账 order_in 2560）
+     */
+    mkCommunity('20260927151220', 3, [[1, '5斤装', 4], [1, '3斤装', 1]], 58 * 24 * 60, { shopId: 9 }),
+    // 已取消（取消后原路退款），所以不给运单号
+    mkCommunity('20260928150231', 4, [[1, '3斤装', 2]], 57 * 24 * 60, { shopId: 9, noExpress: true }),
   ];
+  /*
+   * 这笔订单是「取消后原路退款」的演示样本，要和两处数据三方对齐：
+   *   - refundTransactions 里的 TK20260928150231（amountFen 2560, status 'refunded'）
+   *   - PLATFORM_LEDGER 里的 #8 refund_out（¥25.60）
+   * 订单自身必须带 refund 对象，否则 payment.reconcileLocal 会报两条严重告警：
+   *   · refund_amount_mismatch —— 退款流水金额与订单退款金额不一致（order.refund.amount 缺失）
+   *   · refund_done_order_open —— 渠道退款已完成，但订单未进入已退款/已取消
+   * 豁免条件是「已取消 + refund.auto=true」，所以这两项必须给全；
+   * refund.status 必须是 3（已退款）而不是 1（审核通过），否则又会报
+   * 「订单已取消，退款仍停留在审核通过」。
+   */
+  list.forEach(function (o) {
+    if (String(o.orderNo) !== '20260928150231') return;
+    o.refund = { amount: 2560, status: 3, auto: true, reason: '用户取消订单' };
+  });
+  return list;
+}
+
+/**
+ * 演示用分账快照：给「已支付」状态的历史订单补一条口径完整的快照（status=1 已配置）。
+ *
+ * 为什么必须有
+ * ------------
+ * 资金三层对账（`fundAudit` 第二层）的硬要求：每笔已支付订单都要有一笔口径完整的快照。
+ * 少了它就报两条告警——「已支付订单缺少分账快照」（高风险）和「缺少收单入账」（严重），
+ * 运营端一打开资金页就是一片红。上线验收时这会直接被当成「资金功能坏了」。
+ *
+ * 为什么不能直接调 settlementSnapshot.record()
+ * ------------------------------------------
+ * 它读 `settlementConfigs`，而种子里是空的（刻意为空：多个用例断言「初始无配置」）。
+ * 配置为空时 record() 算出的快照是 status=0「未配置挂起」，照样报
+ * 「已支付订单分账配置缺失」，等于没修。给种子配全局分账配置又会让那批断言全红
+ * （历史上踩过：前一个脚本留下的结算配置让后一个脚本的「初始无配置」必红）。
+ *
+ * 所以这里按演示口径**直接定格**。快照本身是自包含的——对账只校验它自己平不平，
+ * 不会回头查全局配置是否真的配过。
+ *
+ * 比例口径
+ * --------
+ * 与 PLATFORM_LEDGER 里手写的分录保持一致：平台 5% + 分销 5% + 代理 1% = 11%，
+ * 供货方拿 89%。每行先算平台与推广（四舍五入），**余数全部归供货方**，
+ * 于是 `supplierFen + platformFen + promoterFen` 恒等于该行货款，
+ * 整单的 `split_sum_mismatch` / `snapshot_amount_mismatch` / 金额恒等式同时成立。
+ */
+const DEMO_SPLIT_BP = { platform: 500, promoter: 600 };   // 万分比：5% / 6%
+const DEMO_PAID_STATUS = [1, 2, 3, 5, 6];                 // 与 fundAudit.PAID_ORDER_STATUS 同口径
+
+function demoSettlementSnapshots(orders) {
+  const out = [];
+  (orders || []).forEach(function (o) {
+    if (DEMO_PAID_STATUS.indexOf(Number(o.status)) === -1) return;
+    const goodsFen = Math.max(0, Number(o.payAmount || 0) - Number(o.freightAmount || 0));
+    if (!goodsFen) return;
+
+    const lines = [];
+    let sumSupplier = 0;
+    let sumPlatform = 0;
+    let sumPromoter = 0;
+    (o.items || []).forEach(function (it) {
+      const listFen = Math.round(Number(it.price || 0) * Number(it.qty || 0));
+      if (listFen <= 0) return;
+      const platformFen = Math.round(listFen * DEMO_SPLIT_BP.platform / 10000);
+      const promoterFen = Math.round(listFen * DEMO_SPLIT_BP.promoter / 10000);
+      const supplierFen = listFen - platformFen - promoterFen;
+      sumSupplier += supplierFen;
+      sumPlatform += platformFen;
+      sumPromoter += promoterFen;
+      lines.push({
+        goodsId: it.goodsId, skuId: it.skuId, goodsName: it.goodsName || '',
+        categoryKey: '', listFen: listFen, deductFen: 0, loveDeductFen: 0,
+        amountFen: listFen, sourceLevel: 'L1', chain: [],
+        supplierFen: supplierFen, platformFen: platformFen, promoterFen: promoterFen,
+        poolFen: 0, roundingFen: 0, roundingOwner: -1,
+        selfShareRateBp: null, referrerRateBp: null, loveRate: null,
+      });
+    });
+    if (!lines.length) return;
+
+    // 行级已经平了，整单直接用行合计，避免再算一次引入尾差
+    const splitSum = sumSupplier + sumPlatform + sumPromoter;
+    const stamp = o.createTime || '2026-09-01 00:00:00';
+    out.push({
+      orderNo: String(o.orderNo),
+      userId: Number(o.userId || 0),
+      shopId: Number(o.shopId || 0),
+      amountFen: splitSum,
+      freightFen: Number(o.freightAmount || 0),
+      // 行合计与实付货款的差额；演示订单无整单优惠，恒为 0
+      amountMismatchFen: splitSum - goodsFen,
+      supplierFen: sumSupplier,
+      platformFen: sumPlatform,
+      promoterFen: sumPromoter,
+      poolFen: 0,
+      noReferrerOwner: '',
+      roundingFen: 0,
+      subsidyFen: 0,
+      loveSubsidyFen: 0,
+      selfBuy: false,
+      loveRate: null,
+      settleDays: 7,
+      status: 1,
+      version: 0,
+      chain: [],
+      lines: lines,
+      createTime: stamp,
+      updateTime: stamp,
+    });
+  });
+  return out;
+}
+
+/**
+ * 给已支付订单补 order_in 收单入账分录。
+ *
+ * 为什么要补：资金对账第三层的规则是「每笔已支付订单必须有且仅有一笔 order_in 收单入账」，
+ * 一笔都没有报「缺少收单入账」（严重级），多于一笔报「重复收单」（余额被重复放大）。
+ *
+ * 为什么必须追加在末尾、并从末条余额接着累加
+ * ----------------------------------------
+ * platformLedger 每条都带 `balanceFen`（截至本条的平台余额），对账会校验
+ * 「Σ(方向×金额) 是否等于末条余额」。中间插入会打断累加链 → 触发「借贷链不平」（严重级）。
+ * 追加在末尾并顺着末条余额累加，两个值同步增长，链条恒平。
+ */
+function withOrderInLedger(base, orders) {
+  const list = (base || []).map(function (r) { return Object.assign({}, r); });
+  // 台账里是手写的演示分录，其中两笔订单（20260927151220 / 20260928150231）已经自带 order_in。
+  // 不跳过它们就会变成「同一订单两笔收单」→ 对账报「余额被重复放大」（严重级）。
+  const hasOrderIn = {};
+  list.forEach(function (r) {
+    if (r.bizType === 'order_in' && Number(r.direction) === 1) {
+      hasOrderIn[String(r.orderNo || '')] = true;
+    }
+  });
+  let balance = list.length ? Number(list[list.length - 1].balanceFen || 0) : 0;
+  let seqId = list.reduce(function (m, r) { return Math.max(m, Number(r.id || 0)); }, 0);
+  (orders || []).forEach(function (o) {
+    if (DEMO_PAID_STATUS.indexOf(Number(o.status)) === -1) return;
+    if (hasOrderIn[String(o.orderNo)]) return;
+    const amountFen = Number(o.payAmount || 0);
+    if (amountFen <= 0) return;
+    balance += amountFen;
+    seqId += 1;
+    const first = (o.items || [])[0] || {};
+    list.push({
+      id: seqId,
+      bizType: 'order_in',
+      orderNo: String(o.orderNo),
+      shopId: Number(o.shopId || 0),
+      userId: 0,
+      direction: 1,
+      amountFen: amountFen,
+      balanceFen: balance,
+      reverseOf: 0,
+      remark: '收单入账：' + (first.goodsName || '订单商品'),
+      createTime: o.createTime || '2026-09-01 00:00:00',
+    });
+  });
+  return list;
 }
 
 function buildSeed() {
@@ -997,7 +1170,25 @@ function buildSeed() {
     trackEvents: [],
     paymentTransactions: [],
     paymentNotifyEvents: [],
-    refundTransactions: [],
+    // 退款流水：20260928150231 取消订单后原路退款，与平台台账 #8（refund_out ¥25.60）一一对应。
+    // 缺这一条，资金对账会报「台账退款出账找不到退款单」——台账出了钱，却找不到这笔退款申请。
+    refundTransactions: [{
+      id: 1,
+      refundNo: 'TK20260928150231',
+      outRefundNo: 'TK20260928150231',
+      orderNo: '20260928150231',
+      outTradeNo: '',
+      transactionId: '',
+      amountFen: 2560,
+      status: 'refunded',
+      reason: '用户取消订单',
+      channelRefundId: '',
+      notifyEventId: '',
+      stateHistory: [],
+      successTime: Date.now() - 56 * DAY,
+      createTime: Date.now() - 57 * DAY,
+      updateTime: Date.now() - 56 * DAY,
+    }],
     storyVideos: [],
     storyVideoGoods: [],
     farmerQualifications: [],
@@ -1017,11 +1208,15 @@ function buildSeed() {
     ],
     commissionRecords: COMMISSION_RECORDS,
     merchantSettlements: [],
-    platformLedger: PLATFORM_LEDGER,
+    platformLedger: withOrderInLedger(PLATFORM_LEDGER, orders),
+    // 商家代管人（plans/009）：新库为空，未绑定任何代管人
+    merchantMembers: [],
+    merchantInvites: [],
     // 分账配置版本记录（只增不删；初始为空 = 未配置，分账走挂起）
     settlementConfigs: [],
     // 结算快照（一单一快照，下单时定格）
-    settlementSnapshots: [],
+    // 6 笔已支付的历史订单必须有口径完整的快照，否则资金对账会常驻 12 条告警（见 demoSettlementSnapshots）
+    settlementSnapshots: demoSettlementSnapshots(orders),
     // 爱心值账户与全量流水（存量爱心数据只读展示，不迁移）
     loveAccounts: [],
     careLogs: [],
@@ -1056,6 +1251,10 @@ function buildSeed() {
       settlementConfig: 100, loveTx: 0,
       farmer: 100, farmerIncome: 100, payment: 0, refund: 0,
       storyVideo: 0, review: 0, bannedWord: 0,
+      // 商家代管（plans/009）：主键在应用侧分配（同 goods / address 的做法）。
+      // 表上虽然带 AUTO_INCREMENT，但 MySQL 驱动只写「有主键的脏实体」，
+      // 靠数据库自增的表在 push 那一刻还拿不到 id，脏标记会落空 → 静默不落库。
+      merchantMember: 0, merchantInvite: 0,
     },
   };
 }

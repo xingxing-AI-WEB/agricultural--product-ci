@@ -22,8 +22,10 @@ const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-shop-setup-gate-' + Date.now());
 
 process.env.PORT = String(PORT);
-process.env.DB_DRIVER = 'json';
-process.env.XZ_DATA_DIR = DATA_DIR;
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.XZ_JWT_SECRET = 'shop-setup-gate-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
@@ -93,6 +95,7 @@ function resetSetup(d, shopId, patch) {
 
     const server = require('../src/app');
     await waitHealthy();
+    await harness.prepare(); // MySQL 下重灌种子，避免上一个脚本留下的数据污染断言
 
     const login = await call('POST', '/api/mp/auth/login', { code: 'shop-setup-gate' });
     const token = login.token;
@@ -233,10 +236,12 @@ function resetSetup(d, shopId, patch) {
     console.log('========================================================');
     console.log('全部通过：' + passed + ' 项');
     if (server && typeof server.close === 'function') server.close();
+    await harness.close(); // 关连接池，否则 MySQL 模式下进程不退出（断言全绿却 exit=124）
     process.exit(0);
   } catch (err) {
     console.error('FAILED:', err && err.message);
     console.error(err && err.stack);
+    await harness.close();
     process.exit(1);
   }
 })();

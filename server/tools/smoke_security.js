@@ -6,11 +6,12 @@ const assert = require('assert');
 const path = require('path');
 const os = require('os');
 
-const USE_MYSQL = process.argv.indexOf('--mysql') > -1;
-if (!USE_MYSQL) {
-  process.env.DB_DRIVER = 'json';
-  process.env.XZ_DATA_DIR = path.join(os.tmpdir(), 'xz-sec-' + Date.now());
-}
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+// 兼容旧的 `--mysql` 参数：等价于 SMOKE_DRIVER=mysql
+if (process.argv.indexOf('--mysql') > -1) process.env.SMOKE_DRIVER = 'mysql';
+const harness = require('./_smoke_harness');
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = path.join(os.tmpdir(), 'xz-sec-' + Date.now());
 process.env.PORT = '8791';
 process.env.XZ_JWT_SECRET = 'security-smoke';
 process.env.WX_APPID = '';
@@ -48,9 +49,11 @@ async function login(account, password) {
   const passwordLib = require('../src/password');
   const store = require('../src/store');
   const seed = require('../src/seed');
-  const app = require('../src/app');
 
   try {
+    // MySQL 下先重灌种子：锁定计数/建号状态必须从确定状态开始
+    await harness.prepare();
+    const app = require('../src/app');
     await sleep(800);
     console.log('账号安全自测（驱动：' + (USE_MYSQL ? 'mysql' : 'json') + '）');
     console.log('========================================================');
@@ -164,13 +167,13 @@ async function login(account, password) {
 
     console.log('========================================================');
     console.log('全部通过 ✅  共 ' + passed + ' 项断言');
-    await store.close();
     if (app && app.close) app.close();
+    await harness.close();
     process.exit(0);
   } catch (e) {
     console.error('\n[FAIL] ' + (e && e.message));
     console.error(e && e.stack);
-    try { await require('../src/store').close(); } catch (e2) {}
+    try { await harness.close(); } catch (e2) {}
     process.exit(1);
   }
 })();

@@ -19,6 +19,7 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import Pager from '@/components/Pager.vue'
 import { createLoadGuard } from '@/utils/seq'
+import { runLoad } from '@/utils/pageLoad'
 
 const user = useUserStore()
 const route = useRoute()
@@ -98,9 +99,9 @@ async function loadSummary(): Promise<void> {
   summary.value = await fulfillApi.summary()
 }
 
-function load(): void {
-  loadOrders()
-  loadSummary()
+function load(): Promise<void> {
+  // 聚合器必须返回 Promise，否则两个子加载的异常会变成未捕获的 rejection
+  return Promise.all([loadOrders(), loadSummary()]).then(() => undefined)
 }
 
 /* ---------------- 接单即发货（expressCompany / expressNo 双必填） ---------------- */
@@ -242,7 +243,7 @@ onMounted(() => {
   // 工作台「售后待处理」等入口会带 ?status=5 深链进来，直接落到对应 Tab
   const st = String(route.query.status ?? '')
   if (st && statusTabs.some((t) => t.key === st)) statusFilter.value = st
-  load()
+  runLoad(load)
 })
 </script>
 

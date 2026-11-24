@@ -16,8 +16,10 @@ const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-content-smoke-' + Date.now());
 
 process.env.PORT = String(PORT);
-process.env.XZ_DATA_DIR = DATA_DIR;
-process.env.DB_DRIVER = 'json';
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.XZ_JWT_SECRET = 'content-smoke-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
@@ -29,6 +31,7 @@ const server = require(path.join(__dirname, '..', 'src', 'app.js'));
 const store = require(path.join(__dirname, '..', 'src', 'store.js'));
 
 let passed = 0;
+let skipped = 0;
 function ok(msg) {
   passed += 1;
   console.log('  [PASS] ' + msg);
@@ -68,6 +71,7 @@ function waitHealthy(timeoutMs) {
   let failed = null;
   try {
     await waitHealthy(15000);
+    await harness.prepare(); // MySQL 下重灌种子，避免上一个脚本留下的数据污染断言
     console.log('内容与荣誉自测（曝光位 + 招商线索）');
     console.log('========================================================');
     console.log('① 登录');
@@ -324,12 +328,15 @@ function waitHealthy(timeoutMs) {
     ok('作废：状态翻转 / 编号不复用 / 重复作废 40089 / 持证人收到通知');
 
     console.log('========================================================');
-    console.log('全部通过 ✅  共 ' + passed + ' 项断言');
+    console.log('全部通过 ✅  共 ' + passed + ' 项断言' +
+      (skipped ? '（另有 ' + skipped + ' 项 SKIP，见上方 [SKIP] 原因）' : ''));
+    await harness.close(); // 关连接池，否则 MySQL 模式下进程不退出（断言全绿却 exit=124）
     process.exit(0);
   } catch (e) {
     failed = e;
     console.error('\n[FAIL] ' + (e && e.message));
     console.error(e && e.stack);
+    await harness.close();
     process.exit(1);
   }
 })();

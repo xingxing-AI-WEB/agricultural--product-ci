@@ -26,8 +26,10 @@ const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-donate-smoke-' + Date.now());
 
 process.env.PORT = String(PORT);
-process.env.XZ_DATA_DIR = DATA_DIR;
-process.env.DB_DRIVER = 'json';
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.XZ_JWT_SECRET = 'donate-smoke-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
@@ -219,6 +221,7 @@ function txOf(d, refNo) {
 
     server = require(path.join(__dirname, '..', 'src', 'app.js'));
     await waitHealthy(15000);
+    await harness.prepare(); // MySQL 下重灌种子，避免上一个脚本留下的数据污染断言
     const superToken = (await loginAdmin('superadmin')).token;
     const mp = await call('POST', '/api/mp/auth/login', { code: 't7-donate-user' });
     const mpToken = mp.token;
@@ -315,6 +318,8 @@ function txOf(d, refNo) {
     console.log('========================================================');
     console.log(failed ? '爱心捐赠自测失败' : ('爱心捐赠自测通过：' + passed + ' 项'));
     try { if (server && server.close) server.close(); } catch (e) {}
+    await harness.close(); // 关连接池，否则 MySQL 模式下进程不退出（断言全绿却 exit=124）
+
     setTimeout(function () { process.exit(failed ? 1 : 0); }, 250);
   }
 })();

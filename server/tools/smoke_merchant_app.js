@@ -12,8 +12,10 @@ const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-merchant-app-smoke-' + Date.now());
 
 process.env.PORT = String(PORT);
-process.env.DB_DRIVER = 'json';
-process.env.XZ_DATA_DIR = DATA_DIR;
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.XZ_JWT_SECRET = 'merchant-app-smoke-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
@@ -109,6 +111,7 @@ function makeTestVideo() {
     console.log('小程序商家版闭环专项');
     console.log('========================================================');
     await store.init();
+    await harness.prepare(); // MySQL 下重灌种子，否则承建时会把上一个脚本的订单当成本店数据
     const fixture = await store.runInScope(function (d) {
       const farmer = d.farmers[0];
       farmer.userId = 1;
@@ -616,7 +619,7 @@ function makeTestVideo() {
     console.log('========================================================');
     console.log('全部通过 ✅  共 ' + passed + ' 项断言');
     server.close();
-    await store.close();
+    await harness.close(); // 关连接池，否则 MySQL 模式下进程不退出（断言全绿却 exit=124）
     process.exit(0);
   } catch (error) {
     if (server) server.close();

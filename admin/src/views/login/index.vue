@@ -109,15 +109,27 @@ async function onActivate(): Promise<void> {
 }
 
 
+/** 演示账号一键填充：密码来自构建期环境变量（VITE_DEMO_PASSWORD）。
+ * 生产构建不加载 .env.development，该值为空——避免把真实密码
+ * 硬编码进前端产物（审计 2026-11-23：产物可被下载后 grep 到）。 */
+const DEMO_PASSWORD = String(import.meta.env.VITE_DEMO_PASSWORD || '')
+/** 密码没配到时，演示入口既不能显示、也不能静默填入空值 */
+const canUseDemo = DEMO_PASSWORD.length > 0
+
 function useDemo(account: string): void {
+  if (!canUseDemo) {
+    ElMessage.warning('演示密码未配置，请查看交付说明')
+    return
+  }
   form.account = account
-  form.password = '123456'
+  form.password = DEMO_PASSWORD
 }
 
 /** P0 修复（2026-11-05）：演示账号/动态码提示只在本机出现。
  * isMockMode（VITE_USE_MOCK）或开发服务器（npm run dev）时可见；
- * 生产构建（vite build + 真实后端）彻底隐藏，不再公开「密码均为 123456」。 */
-const isDemoHintVisible = isMockMode || import.meta.env.DEV
+ * 生产构建（vite build + 真实后端）彻底隐藏，不再公开「密码均为 123456」。
+ * 2026-11-23：再叠加「密码可用」条件，避免 mock 生产构建显示入口却填入空密码。 */
+const isDemoHintVisible = (isMockMode || import.meta.env.DEV) && canUseDemo
 
 /* 品牌叙事区数据：公开接口取库内真实数量，取不到时回落到演示值 */
 const brandStats = ref([
@@ -231,7 +243,7 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
           </div>
 
           <div v-if="isDemoHintVisible" class="demo">
-            <div class="demo-title">演示账号 <span>{{ isMockMode ? '本地 Mock 数据' : '真实后端' }} · 密码均为 123456</span></div>
+            <div class="demo-title">演示账号 <span>{{ isMockMode ? '本地 Mock 数据' : '真实后端' }} · 密码均为 {{ DEMO_PASSWORD || '见交付说明' }}</span></div>
             <div class="demo-list">
               <el-tag class="tag" @click="useDemo('superadmin')">superadmin · 超管</el-tag>
               <!-- 商家端：登录后进「经营工作台」，数据域只剩这家店 -->

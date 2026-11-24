@@ -1,0 +1,61 @@
+<view class="page">
+  <nav-bar mode="title" title="代管发货" back="{{true}}" bg="#FBF6E8" />
+
+  <view class="dl-banner">
+    <view class="dl-banner-ic">
+      <view class="ic ic-shield-check-green dl-banner-icn"></view>
+    </view>
+    <view class="dl-banner-tx">
+      <view class="dl-banner-t">你正在代管 {{ctx.ownerName || '店主'}} 的店铺</view>
+      <view class="dl-banner-d">只能处理发货：查看待发货订单、填快递单号。改价、退款、结算、店铺设置都不在授权范围内。</view>
+    </view>
+  </view>
+
+  <view wx:if="{{failed}}" class="dl-body">
+    <empty icon="warn" iconColor="ink3" text="订单加载失败" desc="请检查网络后重试"
+      actionText="重新加载" bind:action="onRetry" />
+  </view>
+
+  <view wx:else class="dl-body">
+    <view class="dl-sec">
+      <text class="dl-sec-t">待发货</text>
+      <text class="dl-sec-n">{{total}} 单</text>
+    </view>
+
+    <view wx:if="{{!list.length && !loading}}" class="dl-empty">
+      <view class="ic ic-check-circle-green dl-empty-ic"></view>
+      <view class="dl-empty-t">都发完了</view>
+      <view class="dl-empty-d">有新的待发货订单时会出现在这里，下拉可刷新</view>
+    </view>
+
+    <view wx:for="{{list}}" wx:key="orderNo" class="dl-card">
+      <view class="dl-hd">
+        <text class="dl-no">{{item.orderNo}}</text>
+        <text class="dl-time">{{item.createTimeText}}</text>
+      </view>
+      <view class="dl-summary ellipsis">{{item.summary}}</view>
+      <view class="dl-addr">
+        <view class="ic ic-location-ink3 dl-addr-ic"></view>
+        <view class="dl-addr-tx">
+          <view class="dl-addr-1">{{item.receiverName}} · {{item.receiverPhone}}</view>
+          <view class="dl-addr-2">{{item.receiverAddress}}</view>
+        </view>
+      </view>
+      <view class="dl-ft">
+        <view
+          wx:if="{{item.canShip}}"
+          class="dl-btn {{shipping === item.orderNo ? 'is-busy' : ''}}"
+          data-no="{{item.orderNo}}"
+          bindtap="onShip"
+        >{{shipping === item.orderNo ? '发货中…' : '填写单号发货'}}</view>
+        <text wx:else class="dl-tip">该单已发货或含其他店铺商品</text>
+      </view>
+    </view>
+
+    <view class="dl-note">发货后系统会把快递公司和运单号推送给买家；请在 24 小时内完成发货。</view>
+
+    <view wx:if="{{loading}}" class="dl-more">加载中…</view>
+
+    <view class="dl-exit" bindtap="onExit">退出代管</view>
+  </view>
+</view>

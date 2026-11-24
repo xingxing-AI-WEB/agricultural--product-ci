@@ -2,7 +2,12 @@
 
 export function downloadCsv(filename: string, header: string[], rows: (string | number)[][]): void {
   const escape = (v: string | number) => {
-    const s = String(v ?? '')
+    let s = String(v ?? '')
+    // 防 CSV 公式注入：以 = + - @ 或制表/回车开头的值会被 Excel/WPS 当公式执行，
+    // 前置单引号使其降级为文本（数字型保持原样，避免破坏金额/数量列）。
+    if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s)) {
+      s = `'${s}`
+    }
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
   }
   const lines = [header.map(escape).join(','), ...rows.map((r) => r.map(escape).join(','))]

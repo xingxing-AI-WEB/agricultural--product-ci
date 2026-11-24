@@ -85,6 +85,8 @@ Page({
     }
     track.track('page_view', { pageName: 'love_donate', targetFarmerId: targetFarmerId || 0 }, 'love');
     const self = this;
+    // 公益项目公示独立请求、独立失败，不阻塞捐赠主流程
+    this.loadProject();
     this.loadFarmers(targetFarmerId)
       .then(function () { return self.loadSummary(); })
       .then(function () { self.loadList(true); });

@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import { settlementApi, type SettlementDetail } from '@/api/settlement'
 import { fen2yuan } from '@/utils/money'
+import { safeUrl } from '@/utils/safe'
 
 const props = defineProps<{
   modelValue: boolean
@@ -58,7 +59,7 @@ watch(
         <el-descriptions-item label="打款时间">{{ detail.paidTime || '—' }}</el-descriptions-item>
         <el-descriptions-item label="结清时间">{{ detail.settleTime || '—' }}</el-descriptions-item>
         <el-descriptions-item label="打款凭证">
-          <el-link v-if="detail.voucherUrl" :href="detail.voucherUrl" target="_blank" type="primary">查看凭证</el-link>
+          <el-link v-if="safeUrl(detail.voucherUrl)" :href="safeUrl(detail.voucherUrl)" target="_blank" rel="noopener noreferrer" type="primary">查看凭证</el-link>
           <span v-else>—</span>
         </el-descriptions-item>
         <el-descriptions-item label="备注" :span="2">{{ detail.remark || '—' }}</el-descriptions-item>

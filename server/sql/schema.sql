@@ -741,6 +741,15 @@ CREATE TABLE IF NOT EXISTS `admin_users` (
    */
   `activate_code`      VARCHAR(64) NOT NULL DEFAULT '' COMMENT '一次性激活码，空=已激活',
   `activate_expire_at` BIGINT NOT NULL DEFAULT 0 COMMENT '激活码到期时间（毫秒时间戳），超时由运营重发',
+  /*
+   * 绑定的小程序用户（2026-11-23，plans/008 缺口 3）：
+   * 客服/运营子账号用自己微信下单时，merchantOwnership.js 靠这列判断
+   * 「这个后台账号对应哪个微信用户」，命中则复用主店铺数据域 → 禁止购买本店商品。
+   * 缺列时该链路对子账号完全失效（可绕开自购风控刷单）。
+   * 0 = 未绑定。不加唯一索引：存量全为 0，唯一索引遇重复默认值会直接建失败，
+   * 改由绑定接口做应用层占用校验。
+   */
+  `mp_user_id`         BIGINT NOT NULL DEFAULT 0 COMMENT '已被 merchant_members 取代（plans/009），勿新增写入方；仅为兼容保留，恒 0',
   PRIMARY KEY (`admin_id`),
   UNIQUE KEY `uk_account` (`account`)
 ) ENGINE=InnoDB COMMENT='运营端账号';
@@ -751,6 +760,59 @@ CREATE TABLE IF NOT EXISTS `admin_roles` (
   PRIMARY KEY (`admin_id`, `role_code`),
   CONSTRAINT `fk_admin_role` FOREIGN KEY (`admin_id`) REFERENCES `admin_users` (`admin_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB COMMENT='账号-角色';
+
+-- ---------------------------------------------------------------- 商家代管人（plans/009）
+/*
+ * 助残农户常由家人代为管店：本人操作不便，实际发货的是配偶/子女/亲属。
+ * 一家店因此需要「多个操作人」，而 farmers.user_id 只能记一个人。
+ *
+ * 刻意**不复用** admin_users.mp_user_id 存绑定：
+ *   ① 单列只能存最后一个微信，换人后前一个人的身份丢失，又能买自家商品；
+ *   ② admin_users 是「后台账号」，把「哪些微信能代表这家店」塞进账号表 = 一对多硬塞进一列；
+ *   ③ 工作台是「拿 userId 找商家」，单列无索引要全表扫。
+ * 故单独建表，mp_user_id 那列保留但标注为历史预留。
+ *
+ * 不加 UNIQUE(mp_user_id)：解绑后要保留历史行（status=0），唯一索引会挡住第二次绑定。
+ * 「同一时刻只能有一个有效绑定」由应用层校验。
+ */
+CREATE TABLE IF NOT EXISTS `merchant_members` (
+  `member_id`    BIGINT      NOT NULL AUTO_INCREMENT,
+  `mp_user_id`   BIGINT      NOT NULL DEFAULT 0 COMMENT '代管人的小程序用户 mp_users.user_id',
+  `admin_id`     INT         NOT NULL DEFAULT 0 COMMENT '发起邀请的 admin_users.admin_id，0=自助绑定',
+  `shop_id`      INT         NOT NULL DEFAULT 0 COMMENT '冗余主店铺，供工作台反查',
+  `farmer_id`    INT         NOT NULL DEFAULT 0 COMMENT '店主 farmer_id（代管人自身不是 farmer）',
+  `role`         VARCHAR(16) NOT NULL DEFAULT 'deliver' COMMENT 'deliver=只能发货（D1 已确认，当前唯一档位）',
+  `status`       TINYINT     NOT NULL DEFAULT 1 COMMENT '1=有效 0=已解绑',
+  `bind_time`    BIGINT      NOT NULL DEFAULT 0 COMMENT '绑定时间（毫秒时间戳）',
+  `unbind_time`  BIGINT      NOT NULL DEFAULT 0 COMMENT '解绑时间（毫秒时间戳），0=未解绑',
+  `bind_by`      INT         NOT NULL DEFAULT 0 COMMENT '操作人 admin_id，0=自助绑定',
+  PRIMARY KEY (`member_id`),
+  KEY `idx_mp_user` (`mp_user_id`, `status`),
+  KEY `idx_shop` (`shop_id`, `status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商家代管人（家人/亲属）';
+
+/*
+ * 邀请码独立成表，不复用 admin_users.activate_code：
+ * 那个码的用途是「给这个后台账号首设密码」，兑换后立刻清空。
+ * 两个一次性动作共用一个码必然打架 —— 家人兑了码，店主密码就设不成；
+ * 店主设了密码，家人就兑不了码。
+ *
+ * 强度要求：32 位十六进制（crypto.randomBytes(16).toString('hex')），24h 有效，一次性。
+ * 这是能被爆破的授权凭证，猜中等于把整店操作权交出去，不能用 Math.random()。
+ */
+CREATE TABLE IF NOT EXISTS `merchant_invites` (
+  `invite_id`    BIGINT      NOT NULL AUTO_INCREMENT,
+  `code`         VARCHAR(64) NOT NULL DEFAULT '' COMMENT '一次性邀请码，32 位十六进制',
+  `shop_id`      INT         NOT NULL DEFAULT 0,
+  `farmer_id`    INT         NOT NULL DEFAULT 0,
+  `admin_id`     INT         NOT NULL DEFAULT 0 COMMENT '发起邀请的商家后台账号，0=小程序店主自己发起',
+  `expire_at`    BIGINT      NOT NULL DEFAULT 0 COMMENT '到期时间（毫秒时间戳）',
+  `used_at`      BIGINT      NOT NULL DEFAULT 0 COMMENT '使用时间（毫秒时间戳），0=未使用',
+  `used_by`      BIGINT      NOT NULL DEFAULT 0 COMMENT '兑换人的 mp_user_id',
+  PRIMARY KEY (`invite_id`),
+  UNIQUE KEY `uniq_code` (`code`),
+  KEY `idx_shop` (`shop_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商家代管邀请码';
 
 CREATE TABLE IF NOT EXISTS `operation_logs` (
   `id`          INT NOT NULL,
@@ -910,6 +972,15 @@ CREATE TABLE IF NOT EXISTS `shops` (
   `license_verified_at` BIGINT NOT NULL DEFAULT 0 COMMENT '运营核验通过时间（ms），0=未核验；改动证照即清零',
   `license_submit_at` BIGINT NOT NULL DEFAULT 0 COMMENT '商家最近一次自助提交时间（ms），0=从未自助提交',
   `license_reject_reason` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '运营驳回原因，核验通过后清空；只有运营可写',
+  /*
+   * 入驻审核结果（2026-11-23，plans/008 缺口 4）：驳回原因必须落库，
+   * 否则运营端门店详情恒为空，客服无法向商家解释「为什么被拒」；
+   * shop/resubmit 的幂等键 'shop-resubmit:'+shopId+':'+(auditTime||auditReason)
+   * 也会退化成 Date.now() —— 重复点「重新提交」会重复推送运营消息。
+   * 注意：与上面的 license_reject_reason（证照核验驳回）是两回事，不可互相复用。
+   */
+  `audit_reason`      VARCHAR(255) NOT NULL DEFAULT '' COMMENT '入驻审核驳回原因；审核通过时清空',
+  `audit_time`        VARCHAR(32) NOT NULL DEFAULT '' COMMENT '最近一次入驻审核时间（YYYY-MM-DD HH:mm:ss）',
   `create_time`       VARCHAR(32) NOT NULL DEFAULT '',
   PRIMARY KEY (`shop_id`),
   UNIQUE KEY `uk_farmer` (`farmer_id`) COMMENT '一家农户只能开一家店（NULL 不参与唯一）',
@@ -1049,6 +1120,7 @@ CREATE TABLE IF NOT EXISTS `settlement_snapshots` (
   `pool_fen`      BIGINT NULL COMMENT '佣金池',
   `no_referrer_owner` VARCHAR(16) NOT NULL DEFAULT 'legacy' COMMENT '无有效推广员时佣金池归属快照：platform/supplier/charity；空=挂起；legacy=旧快照按当前配置兼容',
   `subsidy_fen`   BIGINT NOT NULL DEFAULT 0 COMMENT '自购抵扣额',
+  `rounding_fen`  INT NOT NULL DEFAULT 0 COMMENT '三科目取整尾差合计（负数=从三方合计里减掉的尾差）；审计留痕，不参与结算计算',
   `self_buy`      TINYINT NOT NULL DEFAULT 0 COMMENT '是否自购（推广员复购，享佣金池全额抵扣）',
   `settle_days`   INT NULL COMMENT 'T+N 快照（未配置挂起时为 NULL，补算时回填）',
   `love_rate`     BIGINT NULL COMMENT '爱心值汇率快照（1 元 = N 爱心值）',
@@ -1183,6 +1255,13 @@ CREATE TABLE IF NOT EXISTS `leads` (
   `follow_time`       VARCHAR(32) NOT NULL DEFAULT '',
   `follow_admin_name` VARCHAR(64) NOT NULL DEFAULT '',
   `from_user_id`      BIGINT NOT NULL DEFAULT 0 COMMENT '提交时的小程序登录用户（0=未登录）',
+  /*
+   * 毫秒时间戳（2026-11-23，plans/008 缺口 5）：限频与排序都要数值比较，
+   * 而 create_time 是 'YYYY-MM-DD HH:mm' 的展示字符串，没法比大小。
+   * 缺这列时 mp.account.js 的 24h 去重读回恒为 0 → 限频完全失效（同手机号可无限刷线索），
+   * admin/content.js 的倒序也退化成按 id 顺序。0 = 老数据未回填。
+   */
+  `create_time_ms`    BIGINT NOT NULL DEFAULT 0 COMMENT '提交时间（毫秒），0=老数据未回填',
   `create_time`       VARCHAR(32) NOT NULL DEFAULT '',
   `update_time`       VARCHAR(32) NOT NULL DEFAULT '',
   PRIMARY KEY (`id`),

@@ -24,8 +24,10 @@ const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-medal-smoke-' + Date.now());
 
 process.env.PORT = String(PORT);
-process.env.XZ_DATA_DIR = DATA_DIR;
-process.env.DB_DRIVER = 'json';
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.XZ_JWT_SECRET = 'medal-smoke-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
@@ -289,6 +291,7 @@ async function http() {
   console.log('② HTTP：C 端链路');
   server = require(path.join(__dirname, '..', 'src', 'app.js'));
   await waitHealthy(15000);
+  await harness.prepare(); // MySQL 下重灌种子，避免上一个脚本留下的数据污染断言
 
   // multi: 前缀 = 多用户测试后门（跳过种子用户认领），保证拿到的全新用户无历史订单，
   // 首单奖励 / 初遇暖阳的「首笔」判定才成立
@@ -332,7 +335,16 @@ async function http() {
   await store.runInScope(function (d) {
     d.orders.push({
       orderNo: 'O-MEDAL-SMOKE-1', userId: userId, status: 3,
-      finishTime: Date.now(), receiveTime: Date.now(), farmerId: 1, items: [],
+      // orders.create_time 是 bigint 且非空（D3/D4），缺了在 MySQL 下直接插入失败
+      createTime: Date.now(),
+      finishTime: Date.now(), receiveTime: Date.now(), farmerId: 1, shopId: 1,
+      /* orders 表没有 farmer_id 列：订单级 farmerId 在 MySQL 下不落库，
+       * 「开门迎客」按 order_items.farmer_id 判定（orderGift.js:88-91）。
+       * 明细行必须带 farmerId，否则 MySQL 下拿不到农户归属，勋章点不亮。 */
+      items: [{
+        goodsId: 1, skuId: 101, goodsName: '测试商品', spec: '默认', image: '',
+        price: 1000, qty: 1, farmerId: 1, farmerName: '李大哥家庭农场', farmerIncome: 900,
+      }],
     });
   });
   await sweep.sweepOnce();
@@ -372,6 +384,8 @@ async function http() {
     await http();
   } finally {
     if (server && server.close) server.close();
+    await harness.close(); // 关连接池，否则 MySQL 模式下进程不退出（断言全绿却 exit=124）
+
   }
   console.log('========================================================');
   console.log('全部通过 ✅  共 ' + passed + ' 项断言');

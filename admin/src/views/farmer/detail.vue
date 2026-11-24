@@ -6,10 +6,12 @@ import { farmerApi, type FarmerDetail } from '@/api/farmer'
 import { storyVideoApi, type StoryVideoItem } from '@/api/storyVideo'
 import { CERT_STATUS, FARMER_MATERIAL_TYPES, PERM, type Tone } from '@/config/constants'
 import { fen2yuan, formatAmountCompact } from '@/utils/money'
+import { safeUrl } from '@/utils/safe'
 import { formatDateTime } from '@/utils/date'
 import { useUserStore } from '@/store/user'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import { runLoad } from '@/utils/pageLoad'
 
 const route = useRoute()
 const router = useRouter()
@@ -189,7 +191,7 @@ function durationText(seconds: number): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
 }
 
-onMounted(load)
+onMounted(() => runLoad(load))
 </script>
 
 <template>
@@ -403,7 +405,8 @@ onMounted(load)
       >
         <el-table-column label="预览" width="80">
           <template #default="{ row }">
-            <el-link :href="row.videoUrl" target="_blank" type="primary">播放</el-link>
+            <el-link v-if="safeUrl(row.videoUrl)" :href="safeUrl(row.videoUrl)" target="_blank" rel="noopener noreferrer" type="primary">播放</el-link>
+            <span v-else class="text-dim">—</span>
           </template>
         </el-table-column>
         <el-table-column label="署名 / 标题" min-width="180">

@@ -452,6 +452,14 @@ async function sweepOnce() {
 }
 
 function start() {
+  // 定时器可以被关掉，对账函数本身不受影响（sweep() / sweepOnce() 仍可显式调用）。
+  // 为什么要这个开关：
+  //   1. 测试环境里每 3 秒推一次告警会制造竞态——smoke_admin 曾因「标记已读后未读数 -1」
+  //      断言失败，实测根因就是 sweep 每 3 秒推 4 条资金告警（6-1+4=9），和被测逻辑毫无关系。
+  //   2. 真机/联调验收时运营端会常驻一批「资金对账异常」红色告警，看着像功能坏了，
+  //      实际是种子订单缺分账快照。要不要让它们出现，应该由人决定，不该由定时器决定。
+  // 门禁在 run_regression.sh 顶部显式设 XZ_SWEEP_DISABLED=true。
+  if (/^(1|true|yes)$/i.test(process.env.XZ_SWEEP_DISABLED || '')) return null;
   const timer = setInterval(function () {
     sweepOnce().catch(function (e) {
       console.error('[sweep] 执行失败：', e.message);

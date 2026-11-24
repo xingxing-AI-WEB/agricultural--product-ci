@@ -21,7 +21,16 @@ const recentViews = require('../../utils/recentViews');
 
 const TAB_PAGES = ['/pages/home/index', '/pages/love/index', '/pages/mine/index'];
 
-function merchantCopy(state, reason) {
+function merchantCopy(state, reason, ctx) {
+  const c = ctx || {};
+  /*
+   * 代管人（plans/009）优先判断：他既不是店主、也可能压根没有农户档案，
+   * 走下面的 state 分支会得到「尚未入驻」这种完全错误的引导。
+   */
+  if (c.delegated) {
+    const owner = c.ownerName || c.shopName || '家人';
+    return { title: '代管中：' + owner + ' 的店铺', desc: '只能处理发货 · 点击进入发货台' };
+  }
   if (state === 'approved') {
     return { title: '切换商家版', desc: '上架商品 · 订单发货 · 看经营数据' };
   }
@@ -84,6 +93,12 @@ Page({
       // 我的勋章（批次 G）：首单 / 分享 / 残友首单点亮破冰勋章，勋章墙三组展示
       { key: 'medal', name: '我的勋章', icon: 'award', bg: '#FBF3E2', color: 'gold', url: '/pages/medal-wall/index' },
       { key: 'help', name: '帮助与客服', icon: 'headset', bg: '#EFE7D3', color: 'green', url: '/pages/help/index' },
+      /*
+       * 加入商家（代管，plans/009）：家人帮忙发货的入口。
+       * 不能塞进「商家入驻」那张卡 —— 家人往往自己不是农户、没有认证，
+       * 走那条路会被引导去「提交农户认证」，然后卡在那里。
+       */
+      { key: 'delegate_join', name: '加入商家（代管）', icon: 'shield-check', bg: '#DDE9DA', color: 'green', url: '/pages/mine/delegate-join/index' },
       { key: 'about', name: '关于我们', icon: 'info', bg: '#EFE9DC', color: 'green', url: '' },
     ],
     // 消息中心未读数（与首页铃铛同源：store 缓存 + app.refreshUnread）
@@ -227,7 +242,7 @@ Page({
     return api
       .getMerchantContext()
       .then(function (c) {
-        const copy = merchantCopy((c && c.state) || 'not_applied', (c && c.reason) || '');
+        const copy = merchantCopy((c && c.state) || 'not_applied', (c && c.reason) || '', c);
         self.setData({
           merchantAvailable: !!(c && c.canSwitch),
           merchantState: (c && c.state) || 'not_applied',
@@ -258,7 +273,7 @@ Page({
       return api.getMerchantContext();
     }).then(function (c) {
       const state = (c && c.state) || 'not_applied';
-      const copy = merchantCopy(state, (c && c.reason) || '');
+      const copy = merchantCopy(state, (c && c.reason) || '', c);
       self.setData({
         merchantAvailable: !!(c && c.canSwitch),
         merchantState: state,
@@ -267,6 +282,11 @@ Page({
         merchantTitle: copy.title,
         merchantDesc: copy.desc,
       });
+      // 代管人只有发货台，不进完整工作台（那边首批接口就会被授权层拒掉）
+      if (c && c.canSwitch && c.delegated) {
+        wx.navigateTo({ url: '/pages/merchant/deliver/index' });
+        return;
+      }
       if (state === 'approved' && c.canSwitch) {
         wx.navigateTo({ url: '/pages/merchant/workbench/index' });
         return;

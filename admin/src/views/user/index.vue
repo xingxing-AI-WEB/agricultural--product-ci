@@ -19,6 +19,7 @@ import PanelCard from '@/components/PanelCard.vue'
 import Pager from '@/components/Pager.vue'
 import CopyText from '@/components/CopyText.vue'
 import { createLoadGuard } from '@/utils/seq'
+import { runLoad } from '@/utils/pageLoad'
 
 const router = useRouter()
 
@@ -51,7 +52,7 @@ function openDetail(row: UserListItem): void {
   router.push(`/user/${row.userId}`)
 }
 
-onMounted(load)
+onMounted(() => runLoad(load))
 </script>
 
 <template>

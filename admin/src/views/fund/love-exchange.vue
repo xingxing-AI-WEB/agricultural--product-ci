@@ -16,12 +16,14 @@ import { loveApi, type LoveExchangeItem } from '@/api/love'
 import { PERM } from '@/config/constants'
 import { useUserStore } from '@/store/user'
 import { fen2yuan, formatAmountCompact } from '@/utils/money'
+import { safeUrl } from '@/utils/safe'
 import ImageUploader from '@/components/ImageUploader.vue'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import CopyText from '@/components/CopyText.vue'
 import { createLoadGuard } from '@/utils/seq'
+import { runLoad } from '@/utils/pageLoad'
 
 const userStore = useUserStore()
 
@@ -246,7 +248,7 @@ function rateCheck(row: LoveExchangeItem): boolean {
   return Math.abs(Number(row.loveAmount) - expect) < 0.005
 }
 
-onMounted(load)
+onMounted(() => runLoad(load))
 </script>
 
 <template>
@@ -335,7 +337,7 @@ onMounted(load)
         </el-table-column>
         <el-table-column label="打款凭证" min-width="90">
           <template #default="{ row }">
-            <el-link v-if="row.voucherUrl" :href="row.voucherUrl" target="_blank" type="primary">查看</el-link>
+            <el-link v-if="safeUrl(row.voucherUrl)" :href="safeUrl(row.voucherUrl)" target="_blank" rel="noopener noreferrer" type="primary">查看</el-link>
             <span v-else class="text-dim">—</span>
           </template>
         </el-table-column>

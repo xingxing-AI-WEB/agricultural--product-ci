@@ -18,6 +18,7 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import Pager from '@/components/Pager.vue'
 import { createLoadGuard } from '@/utils/seq'
+import { runLoad } from '@/utils/pageLoad'
 
 const loading = ref(false)
 const list = ref<ShootTaskItem[]>([])
@@ -63,7 +64,7 @@ async function load(): Promise<void> {
 }
 
 onMounted(() => {
-  load()
+  runLoad(load)
   farmerApi.list({ certStatus: 1, pageNum: 1, pageSize: 100 })
     .then((res) => { farmers.value = res.list })
     .catch(() => { /* 农户下拉拉不到不阻塞列表 */ })

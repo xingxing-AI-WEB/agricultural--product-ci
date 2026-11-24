@@ -25,9 +25,11 @@ const PORT = 8802;
 const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-settle-realtime-' + Date.now());
 
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
 process.env.PORT = String(PORT);
-process.env.XZ_DATA_DIR = DATA_DIR;
-process.env.DB_DRIVER = 'json';
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.XZ_JWT_SECRET = 'settle-realtime-smoke';
 process.env.XZ_PAY_MODE = 'mock';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
@@ -159,6 +161,7 @@ async function snapshotOf(orderNo) {
 (async function run() {
   try {
     await waitHealthy(15000);
+    await harness.prepare(); // MySQL 下重灌种子，否则「初始无配置」类断言会被上一个脚本的配置污染
     const mp = await call('POST', '/api/mp/auth/login', { code: 'settle-realtime-smoke' });
     const adminToken = (await loginAdmin('superadmin')).token;
     const merchantToken = (await call('POST', '/api/admin/auth/login', {
@@ -337,6 +340,7 @@ async function snapshotOf(orderNo) {
     process.exitCode = 1;
   } finally {
     server.close();
+    await harness.close(); // 关连接池，否则 MySQL 模式下进程不退出（断言全绿却 exit=124）
     setTimeout(function () {
       try { require('fs').rmSync(DATA_DIR, { recursive: true, force: true }); } catch (e) {}
       process.exit(process.exitCode || 0);

@@ -30,8 +30,17 @@ function changedJson(raw) {
 }
 
 async function runMysql() {
+  /*
+   * 取「生效值」：有覆盖层用覆盖层，否则用原始日志。
+   * 2026-11-23 修复：此前只 SELECT 了 rr.*（覆盖层），没有覆盖层时三列全是 NULL，
+   * changedText('') 恒等于 ''，于是本工具在 MySQL 下永远报「已脱敏 0 条」——
+   * 运维以为存量 PII 已清，实际明文还在 operation_logs 里。
+   */
   const rows = await store.query(
-    'SELECT o.`id`, rr.`target_desc`, rr.`before_json`, rr.`after_json`' +
+    'SELECT o.`id`,' +
+    ' COALESCE(rr.`target_desc`, o.`target_desc`) AS `target_desc`,' +
+    ' COALESCE(rr.`before_json`, o.`before_json`) AS `before_json`,' +
+    ' COALESCE(rr.`after_json`, o.`after_json`) AS `after_json`' +
     ' FROM `operation_logs` o LEFT JOIN `operation_log_redactions` rr ON rr.`id` = (' +
     'SELECT MAX(r.`id`) FROM `operation_log_redactions` r WHERE r.`log_id` = o.`id`)'
   );

@@ -17,6 +17,7 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import Pager from '@/components/Pager.vue'
 import { createLoadGuard } from '@/utils/seq'
+import { runLoad } from '@/utils/pageLoad'
 
 const loading = ref(false)
 const list = ref<LeadItem[]>([])
@@ -62,7 +63,7 @@ async function load(): Promise<void> {
   }
 }
 
-onMounted(load)
+onMounted(() => runLoad(load))
 
 /* ---------------- 跟进 ---------------- */
 

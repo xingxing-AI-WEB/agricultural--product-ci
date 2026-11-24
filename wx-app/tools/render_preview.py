@@ -2362,6 +2362,52 @@ PAGE_DATA['pages/merchant/reviews/index'] = {
     ],
 }
 
+# ---- plans/009 家人代管：代管发货台（D1「只能发货」） ----
+# 这两屏是「授权边界」的界面证据：横幅必须写清只能发货，卡片不给金额。
+PAGE_DATA['pages/merchant/deliver/index'] = {
+    'loading': False, 'failed': False, 'shipping': '', 'total': 2,
+    'ctx': {'delegated': True, 'role': 'deliver', 'ownerName': '王秀兰',
+            'shopName': '秀兰农家小院', 'pendingShipCount': 2},
+    'list': [
+        {'orderNo': 'XZ202611240012', 'createTimeText': '2026-11-24 08:12',
+         'summary': GOODS_BRIEF[0]['name'] + ' ×1',
+         'receiverName': '陈*', 'receiverPhone': '138****6621',
+         'receiverAddress': '浙江省杭州市余杭区瓶窑镇塘埠村 12 号', 'canShip': True},
+        {'orderNo': 'XZ202611240009', 'createTimeText': '2026-11-24 07:40',
+         'summary': GOODS_BRIEF[1]['name'] + ' ×2 等 2 种商品',
+         'receiverName': '刘*', 'receiverPhone': '150****3382',
+         'receiverAddress': '江苏省南京市江宁区东山街道上坊社区', 'canShip': False},
+    ],
+}
+
+# ---- plans/009 家人代管：店主管理页（邀请码已生成、已有 1 位代管人） ----
+PAGE_DATA['pages/merchant/delegate/index'] = {
+    'loading': False, 'failed': False, 'asDelegate': False, 'canInvite': True,
+    'creating': False, 'busyMemberId': 0, 'memberCount': 1, 'maxMembers': 5,
+    'inviteLeft': '剩 23 小时 12 分',
+    'invite': {'code': '9f3c1a7d2b45e80694c1d3f70a2b5e8c', 'ttlHours': 24},
+    'scope': {
+        'canDo': ['查看待发货订单', '查看订单详情（收件人 / 商品 / 地址）', '填写快递公司和运单号完成发货'],
+        'cannot': ['改价格', '改库存', '上下架商品', '审核退款', '查看结算金额', '修改店铺设置', '以店主名义回复评价'],
+        'note': '此码 24 小时内有效，仅能使用一次。',
+    },
+    'members': [
+        {'memberId': 1, 'nickname': '张*', 'avatarChar': '张', 'role': 'deliver', 'roleText': '仅发货',
+         'bindTimeText': '2026-11-24 08:30:12'},
+    ],
+}
+
+# ---- plans/009 家人代管：代管人加入页（未代管 = 输入邀请码） ----
+PAGE_DATA['pages/mine/delegate-join/index'] = {
+    'loadingCurrent': False, 'submitting': False, 'current': None, 'code': '',
+}
+
+PAGE_DATA['pages/delegate-join-joined/index'] = {
+    'loadingCurrent': False, 'submitting': False, 'code': '',
+    'current': {'ownerName': '王秀兰', 'shopName': '秀兰农家小院',
+                'role': 'deliver', 'pendingShipCount': 2},
+}
+
 PAGE_DATA['pages/refund-apply/index'] = {
     'loading': False, 'submitting': False, 'reasonIndex': 0,
     'reasons': ['拍错了 / 不想要了', '商品变质或损坏', '与描述不符', '其他原因'],
@@ -2529,6 +2575,9 @@ PAGES = [(p, PAGE_LABELS.get(p, p.split('/')[1])) for p in _registered_pages()]
 EXTRA_STATES = [
     ('pages/merchant-workbench-empty/index', '我的卖货台·空店铺',
      'pages/merchant/workbench/index'),
+    # plans/009：代管人已经加入后的加入页（没有输入框，只有当前代管关系）
+    ('pages/delegate-join-joined/index', '加入商家·已在代管',
+     'pages/mine/delegate-join/index'),
     ('pages/merchant-goods-platform-off/index', '商家商品·平台下架',
      'pages/merchant/goods-list/index'),
     ('pages/order-detail-express/index', '订单详情·待收货',
@@ -2646,6 +2695,14 @@ SHORT_PAGE_OK = {
                                         ['待收货款', '钱款记录', '128.60', '等待平台确认']),
     'pages/goods-detail-own/index': ('自己店铺商品：购买入口收起',
                                      ['这是您自己的商品', '无法购买']),
+    # plans/009：代管人加入页是表单页，只有说明 + 输入框 + 权限边界，
+    # 「不能做什么」这段是授权的核心信息，必须逐条核到
+    'pages/mine/delegate-join/index': ('代管加入表单：说明 + 输入 + 权限边界',
+                                       ['加入并开始代管', '填写快递公司和运单号完成发货',
+                                        '审核退款', '查看结算金额', '随时可以在']),
+    # 同页「已在代管」态：没有输入框，只剩状态卡 + 退出按钮
+    'pages/delegate-join-joined/index': ('代管加入页·已在代管',
+                                         ['你在代管', '仅发货权限', '进入代管发货', '退出代管']),
 }
 
 

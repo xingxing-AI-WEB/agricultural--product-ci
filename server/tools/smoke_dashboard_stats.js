@@ -10,8 +10,10 @@ const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-dashboard-stats-' + Date.now());
 
 process.env.PORT = String(PORT);
-process.env.XZ_DATA_DIR = DATA_DIR;
-process.env.DB_DRIVER = 'json';
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.XZ_JWT_SECRET = 'dashboard-stats-smoke';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
@@ -75,24 +77,43 @@ function waitHealthy() {
   let failed = null;
   try {
     await waitHealthy();
+    await harness.prepare(); // MySQL 下重灌种子，避免上一个脚本留下的订单污染成交额统计
     const token = await loginSuper();
     const now = Date.now();
-    await store.runInScope(function (d) {
-      d.orders.push({
-        orderNo: 'STATS-UNPAID',
-        status: 0,
-        createTime: now,
-        payAmount: 999999,
-        items: [],
+    if (USE_MYSQL) {
+      /* runInScope 里 push 在 MySQL 下不落库（D2），而这正是本用例的验证对象：
+       * 造的数据必须让 API 真的读到，否则断言会变成空跑。直接走 SQL。
+       * orders 的 user_id / create_time 为非空且无默认（D3/D4）。 */
+      await store.query(
+        'INSERT INTO `orders` (`order_no`,`user_id`,`create_time`,`status`,`total_amount`,`pay_amount`,' +
+        '`payment_mode`,`payment_status`,`out_trade_no`,`transaction_id`,`prepay_id`,`remark`,' +
+        '`receiver_name`,`receiver_phone`,`receiver_address`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        ['STATS-UNPAID', 1, now, 0, 999999, 999999, 'mock', 'unpaid', '', '', '', '', '', '', '']
+      );
+      await store.query(
+        'INSERT INTO `orders` (`order_no`,`user_id`,`create_time`,`status`,`total_amount`,`pay_amount`,' +
+        '`payment_mode`,`payment_status`,`out_trade_no`,`transaction_id`,`prepay_id`,`remark`,' +
+        '`receiver_name`,`receiver_phone`,`receiver_address`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        ['STATS-REFUNDED', 1, now, 6, 888888, 888888, 'mock', 'refunded', '', '', '', '', '', '', '']
+      );
+    } else {
+      await store.runInScope(function (d) {
+        d.orders.push({
+          orderNo: 'STATS-UNPAID',
+          status: 0,
+          createTime: now,
+          payAmount: 999999,
+          items: [],
+        });
+        d.orders.push({
+          orderNo: 'STATS-REFUNDED',
+          status: 6,
+          createTime: now,
+          payAmount: 888888,
+          items: [],
+        });
       });
-      d.orders.push({
-        orderNo: 'STATS-REFUNDED',
-        status: 6,
-        createTime: now,
-        payAmount: 888888,
-        items: [],
-      });
-    });
+    }
 
     const snapshot = (await store.readScope()).data;
     const todayStart = new Date();
@@ -119,6 +140,7 @@ function waitHealthy() {
     console.error(error.stack);
   } finally {
     server.close();
+    await harness.close(); // 关连接池，否则 MySQL 模式下进程不退出（断言全绿却 exit=124）
     setTimeout(function () {
       process.exit(failed ? 1 : 0);
     }, 250);

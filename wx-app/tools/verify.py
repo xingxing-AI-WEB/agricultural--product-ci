@@ -54,6 +54,9 @@ for p in js_files:
 
 # ---------- 2. JSON ----------
 json_files = collect('**/*.json')
+# tools/ 下装了 miniprogram-automator（UI 自动化用），它自带的 json 里有些顶层是数组，
+# 不加这一行会直接 AttributeError 崩掉。JS 那段早就排除了，JSON 这段之前漏了。
+json_files = [p for p in json_files if 'node_modules' not in p]
 for p in json_files:
     try:
         json.loads(read(p))
@@ -74,6 +77,9 @@ for jf in collect('**/*.json'):
     try:
         data = json.loads(read(jf))
     except Exception:
+        continue
+    # 顶层不是对象的 json（数组 / 标量）不参与组件扫描，直接跳过
+    if not isinstance(data, dict):
         continue
     uc = data.get('usingComponents') or {}
     for name, path in uc.items():

@@ -200,6 +200,12 @@ module.exports = {
         return Number(row.pickupPointId) === id;
       })[0] : null;
       if (id && !point) throw bizError(40400, '履约点不存在');
+      // 归属校验：pickupPointId 可枚举，仅校验「存在」会让商家 A 用自己的
+      // 合法 storeId + 别家的 pickupPointId 改写他人履约点（水平越权）。
+      // 越权一律按「不存在」返回，避免探测。
+      if (point && Number(point.storeId) !== storeId) {
+        throw bizError(40400, '履约点不存在');
+      }
       const name = str(ctx.q.name).trim();
       const rawAddress = str(ctx.q.address).trim();
       if (!name || !rawAddress) throw bizError(40030, '履约点名称和详细地址必填');

@@ -164,7 +164,22 @@ function parseKuaidi100Callback(rawBody, headers) {
     sign = json.sign || '';
   }
   const key = String(process.env.KD100_KEY || '').trim();
-  if (key && (!sign || sign.toUpperCase() !== md5(paramText + key).toUpperCase())) {
+  /*
+   * 安全修复（2026-11-23）：原实现是 `if (key && (...)) throw`，即 KD100_KEY
+   * 未配置时整段验签被短路跳过（fail-open）——任何人都能 POST 一条不带签名的
+   * 回调，给任意运单追加「已签收」等轨迹，售后争议的关键证据可被伪造。
+   *
+   * 改为 fail-closed：未配置密钥时直接拒绝回调。本地联调若确需无签名回调，
+   * 必须显式设置 XZ_LOGISTICS_CALLBACK_ALLOW_UNSIGNED=true（默认关闭，
+   * 生产环境不要打开）。
+   */
+  if (!key) {
+    const allowUnsigned = String(process.env.XZ_LOGISTICS_CALLBACK_ALLOW_UNSIGNED || '')
+      .trim().toLowerCase() === 'true';
+    if (!allowUnsigned) {
+      throw bizError(40110, '物流回调未启用（缺少 KD100_KEY），已拒绝该回调');
+    }
+  } else if (!sign || sign.toUpperCase() !== md5(paramText + key).toUpperCase()) {
     throw bizError(40110, '物流回调签名错误');
   }
   let payload;

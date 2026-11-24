@@ -25,11 +25,17 @@ const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-t7-smoke-' + Date.now());
 
 process.env.PORT = String(PORT);
-process.env.XZ_DATA_DIR = DATA_DIR;
-process.env.DB_DRIVER = 'json';
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.XZ_JWT_SECRET = 't7-smoke-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
+// 不关掉真实微信登录，demo code 会真的去打 code2session → 40100（脚本待修项）
+process.env.WX_APPID = '';
+process.env.WX_SECRET = '';
+process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
 
 const config = require(path.join(__dirname, '..', 'src', 'config.js'));
 const rules = require(path.join(__dirname, '..', 'src', 'rules.js'));
@@ -91,7 +97,9 @@ function waitHealthy(timeoutMs) {
   });
 }
 
-function readDb() {
+async function readDb() {
+  // MySQL 下没有 db.json：必须走驱动读快照（D5）
+  if (USE_MYSQL) return (await require(path.join(__dirname, '..', 'src', 'store')).readScope()).data;
   return JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'db.json'), 'utf8'));
 }
 
@@ -102,6 +110,7 @@ async function main() {
     console.log('单品比例覆盖 / 售罄停分发 / 硬编码清理自测（T7）');
     console.log('========================================================');
 
+    await harness.prepare();
     server = require(path.join(__dirname, '..', 'src', 'app.js'));
     await waitHealthy(15000);
     console.log('  · 服务已在 :' + PORT + ' 启动');
@@ -110,7 +119,7 @@ async function main() {
     const mp = await call('POST', '/api/mp/auth/login', { code: 't7-goods-user' });
     const mpToken = mp.token;
 
-    const dump = readDb();
+    const dump = await readDb();
     const shopById = {};
     dump.shops.forEach(function (s) { shopById[s.shopId] = s; });
 
@@ -181,7 +190,7 @@ async function main() {
         { goodsId: goods.goodsId, skuId: skuB.skuId, qty: 1 },
       ],
     }, mpToken);
-    const snapA = readDb().settlementSnapshots.filter(function (s) {
+    const snapA = (await readDb()).settlementSnapshots.filter(function (s) {
       return s.orderNo === created.orderNo;
     })[0];
     assert.ok(snapA, '下单应生成结算快照');
@@ -211,7 +220,7 @@ async function main() {
     console.log('========================================================');
     console.log('③ 农户到手额与供货方科目同源（INCOME_RATE 已删）');
 
-    const order = readDb().orders.filter(function (o) { return o.orderNo === created.orderNo; })[0];
+    const order = (await readDb()).orders.filter(function (o) { return o.orderNo === created.orderNo; })[0];
     const itA = order.items.filter(function (i) { return String(i.skuId) === String(skuA.skuId); })[0];
     assert.strictEqual(itA.farmerIncome, Math.round(itA.price * itA.qty * 6000 / 10000),
       '农户到手应按该行命中的供货方科目 60% 计算');
@@ -228,7 +237,7 @@ async function main() {
     ok('有库存：promotion.enabled=true，推广比例 20%（配置层下发）');
 
     // 把该商品全部 SKU 清零 → 售罄
-    const store = require(path.join(__dirname, '..', 'src', 'drivers', 'jsonStore.js'));
+    const store = require(path.join(__dirname, '..', 'src', 'store'));
     await store.runInScope(async function (d) {
       d.skus.forEach(function (s) {
         if (String(s.goodsId) === String(goods.goodsId)) s.stock = 0;
@@ -311,6 +320,7 @@ async function main() {
     console.error(e && e.stack);
   } finally {
     if (server) server.close();
+    await harness.close();
     setTimeout(function () {
       try { fs.rmSync(DATA_DIR, { recursive: true, force: true }); } catch (err) {}
       process.exit(failed ? 1 : 0);

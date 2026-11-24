@@ -33,13 +33,16 @@ const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-onboard-smoke-' + Date.now());
 
 process.env.PORT = String(PORT);
-process.env.XZ_DATA_DIR = DATA_DIR;
-process.env.DB_DRIVER = 'json';
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.XZ_JWT_SECRET = 'onboard-smoke-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 
 const server = require(path.join(__dirname, '..', 'src', 'app.js'));
+const store = require(path.join(__dirname, '..', 'src', 'store'));
 const merchantAccount = require(path.join(__dirname, '..', 'src', 'merchantAccount'));
 const merchantScope = require(path.join(__dirname, '..', 'src', 'merchantScope'));
 
@@ -76,8 +79,15 @@ async function call(method, url, body, token, params) {
   return r.data;
 }
 
-/** 脚本是独立进程视角，但服务跑在同进程内：直接读落盘文件才能看到提交结果 */
-function snapshot() {
+/**
+ * 脚本是独立进程视角，但服务跑在同进程内：直接读落盘文件才能看到提交结果。
+ * MySQL 下没有 db.json（XZ_DATA_DIR 也不设），改走驱动级快照。
+ */
+async function readSnapshot() {
+  if (USE_MYSQL) {
+    const s = await store.readScope();
+    return s.data;
+  }
   return JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'db.json'), 'utf8'));
 }
 
@@ -113,9 +123,10 @@ function waitHealthy(timeoutMs) {
   let failed = null;
   try {
     await waitHealthy(15000);
+    await harness.prepare(); // MySQL 下重灌种子，避免上一个脚本留下的数据污染断言
     const superLogin = await login('superadmin');
     const superToken = superLogin.token;
-    console.log('商家入驻开通链路冒烟（服务已在 :' + PORT + ' 启动，JSON 驱动 + 临时库）');
+    console.log('商家入驻开通链路冒烟（服务已在 :' + PORT + ' 启动，' + (USE_MYSQL ? 'MySQL' : 'JSON') + ' 驱动）');
     console.log('========================================================');
 
     /* ---------------- ① 门店审核通过即开通工号 ---------------- */
@@ -127,7 +138,7 @@ function waitHealthy(timeoutMs) {
     assert.strictEqual(target.merchantAccount, null, '审核前不该已经有工号');
     ok('待审核门店「' + target.name + '」(shopId=' + target.shopId + ') 尚无商家工号');
 
-    const adminsBefore = snapshot().adminUsers.length;
+    const adminsBefore = (await readSnapshot()).adminUsers.length;
     const audited = await call('POST', '/api/admin/shop/audit', { shopId: target.shopId, result: 1 }, superToken);
     const acct = audited.merchantAccount;
     assert.ok(acct && acct.account, '审核响应应带回 merchantAccount');
@@ -138,7 +149,7 @@ function waitHealthy(timeoutMs) {
     ok('审核响应带回工号「' + acct.account + '」+ 一次性激活码（' +
       Math.round((acct.activateExpireAt - Date.now()) / 86400000) + ' 天内有效）');
 
-    const d1 = snapshot();
+    const d1 = await readSnapshot();
     assert.strictEqual(d1.adminUsers.length, adminsBefore + 1, '应当只新增 1 个账号');
     const row = adminOf(d1, acct.account);
     assert.strictEqual(row.password, '', '开通时不得落密码（否则又是线下发口令那一套）');
@@ -167,7 +178,7 @@ function waitHealthy(timeoutMs) {
       assert.strictEqual(r.code, 40106, '未激活应返回 40106，实际：' + r.code);
       assert.ok(String(r.message).indexOf('激活') > -1, '文案要告诉商家去激活：' + r.message);
     }
-    const d2 = snapshot();
+    const d2 = await readSnapshot();
     const row2 = adminOf(d2, acct.account);
     assert.strictEqual(Number(row2.failCount || 0), 0, '「没激活」不是「密码错」，不该累计失败次数');
     assert.ok(!row2.lockedUntil, '账号不应被锁（否则新商家一登录就把自己锁死）');
@@ -183,7 +194,7 @@ function waitHealthy(timeoutMs) {
     const wrong = await api('POST', '/api/admin/auth/activate',
       { account: acct.account, code: 'deadbeefdeadbeefdeadbeef', password: NEW_PWD });
     assert.strictEqual(wrong.code, 40107, '错码应被拒，实际：' + wrong.code);
-    assert.ok(snapshot().adminUsers.filter(function (a) { return a.account === acct.account; })[0].activateCode,
+    assert.ok((await readSnapshot()).adminUsers.filter(function (a) { return a.account === acct.account; })[0].activateCode,
       '失败的激活不应消耗掉激活码');
     ok('弱口令 40015 / 错码 40107，且失败不消耗激活码');
 
@@ -191,7 +202,7 @@ function waitHealthy(timeoutMs) {
       { account: acct.account, code: acct.activateCode, password: NEW_PWD });
     assert.strictEqual(act.account, acct.account);
     assert.strictEqual(act.merchantBound, true, '商家工号必须已绑定主体');
-    const d3 = snapshot();
+    const d3 = await readSnapshot();
     const row3 = adminOf(d3, acct.account);
     assert.ok(String(row3.password).indexOf('scrypt$') === 0, '密码应落 scrypt 哈希，实际前缀：' + String(row3.password).slice(0, 12));
     assert.strictEqual(row3.activateCode, '', '激活后码即作废（一次性的意思）');
@@ -222,11 +233,11 @@ function waitHealthy(timeoutMs) {
     }, superToken);
     assert.strictEqual(dup.code, 40031, '手建撞已开通的门店应被拒，实际：' + dup.code);
     assert.ok(String(dup.message).indexOf(acct.account) > -1, '报错要指出已被哪个工号占了：' + dup.message);
-    assert.strictEqual(snapshot().adminUsers.length, adminsBefore + 1, '被拒的重复开通不得新建账号');
+    assert.strictEqual((await readSnapshot()).adminUsers.length, adminsBefore + 1, '被拒的重复开通不得新建账号');
     ok('再建同一家店的工号 → 40031「' + dup.message + '」，账号数没变');
 
     // 审核链路的重入靠 openForSubject 兜底（重复审核、审核后再编辑门店），HTTP 侧被状态机挡住，这里直接验函数
-    const twin = JSON.parse(JSON.stringify(snapshot()));
+    const twin = JSON.parse(JSON.stringify(await readSnapshot()));
     const first = merchantAccount.openForSubject(twin, { shopId: Number(target.shopId) });
     const second = merchantAccount.openForSubject(twin, { shopId: Number(target.shopId) });
     assert.strictEqual(second.adminId, first.adminId, '重复审核应复用同一个工号');
@@ -235,7 +246,7 @@ function waitHealthy(timeoutMs) {
     ok('openForSubject 连开两次同一家店 → 同一个工号「' + second.account + '」，没产生第二个');
 
     // 跨侧对账：只报农户，命中的是这家店已有的工号，并把 farmerId 补上
-    const d4 = snapshot();
+    const d4 = await readSnapshot();
     const legacy = d4.adminUsers.filter(function (a) {
       return Number(a.shopId || 0) > 0 && !Number(a.farmerId || 0) && Number(a.adminId) !== Number(row.adminId);
     })[0];
@@ -324,11 +335,11 @@ function waitHealthy(timeoutMs) {
     assert.ok(String(noPwd.message).indexOf('激活码') > -1 || String(noPwd.message).indexOf('初始密码') > -1, noPwd.message);
     ok('平台账号不给密码 → 40015（不再兜底 123456）');
 
-    const operator = snapshot().adminUsers.filter(function (a) { return a.account === 'operator'; })[0];
+    const operator = (await readSnapshot()).adminUsers.filter(function (a) { return a.account === 'operator'; })[0];
     const badAssign = await api('POST', '/api/admin/system/role/assign',
       { adminId: operator.adminId, roleCodes: [merchantAccount.MERCHANT_ROLE] }, superToken);
     assert.strictEqual(badAssign.code, 40033, '发商家角色却没归属应被拒');
-    const stillOperator = adminOf(snapshot(), 'operator');
+    const stillOperator = adminOf(await readSnapshot(), 'operator');
     assert.ok(stillOperator.roleCodes.indexOf('OPERATOR') > -1 &&
       stillOperator.roleCodes.indexOf(merchantAccount.MERCHANT_ROLE) === -1,
       '失败请求不得污染原角色（快照不提交）：' + stillOperator.roleCodes.join('/'));
@@ -345,7 +356,7 @@ function waitHealthy(timeoutMs) {
     ok('归属还在的商家被改成运营角色 → AU 自动保留（否则登录即 403）');
 
     const taken = await api('POST', '/api/admin/system/admin/save', {
-      id: 0, name: '抢归属', roleCodes: [merchantAccount.MERCHANT_ROLE], shopId: Number(merchantShopIdOf(snapshot())),
+      id: 0, name: '抢归属', roleCodes: [merchantAccount.MERCHANT_ROLE], shopId: Number(merchantShopIdOf(await readSnapshot())),
     }, superToken);
     assert.strictEqual(taken.code, 40031, '已被占用的主体不能再绑第二个工号');
     assert.ok(String(taken.message).indexOf('已归属') > -1, '报错要说清被谁占了：' + taken.message);
@@ -397,7 +408,7 @@ function waitHealthy(timeoutMs) {
     console.log('========================================================');
     console.log('⑨ 新工号登录后的数据域');
 
-    const allGoods = snapshot().goods;
+    const allGoods = (await readSnapshot()).goods;
     const mine = allGoods.filter(function (g) { return Number(g.shopId) === Number(target.shopId); });
     const mList = await call('GET', '/api/admin/goods/list', null, mToken, { pageNum: 1, pageSize: 100 });
     assert.strictEqual(mList.total, mine.length, '商家只看到本店 ' + mine.length + ' 件，实际：' + mList.total);
@@ -434,6 +445,7 @@ function waitHealthy(timeoutMs) {
     console.error(e && e.stack);
   } finally {
     server.close();
+    await harness.close(); // 关连接池，否则 MySQL 模式下进程不退出（断言全绿却 exit=124）
     setTimeout(function () {
       try {
         fs.rmSync(DATA_DIR, { recursive: true, force: true });

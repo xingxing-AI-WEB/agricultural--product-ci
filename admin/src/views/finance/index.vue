@@ -26,11 +26,13 @@ import {
 } from '@/config/constants'
 import { useUserStore } from '@/store/user'
 import { fen2yuan, formatAmountCompact } from '@/utils/money'
+import { errBrief } from '@/utils/safe'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import Pager from '@/components/Pager.vue'
 import { createLoadGuard } from '@/utils/seq'
+import { runLoad } from '@/utils/pageLoad'
 
 /* ---------------- 列表 ---------------- */
 const loading = ref(false)
@@ -113,7 +115,7 @@ function quickFilterBizType(bizType: string): void {
   loadList()
 }
 
-onMounted(loadList)
+onMounted(() => runLoad(loadList))
 
 /* ---------------- CSV 导出 ---------------- */
 const exporting = ref(false)
@@ -146,7 +148,7 @@ async function onExport(): Promise<void> {
   } catch (e: unknown) {
     // 服务端原文（如「缺少 11 月账单」）已由 request 层弹出；
     // 这里再弹一句「导出失败，请重试」会把它盖掉，运营就永远看不到真实原因
-    console.warn('export failed', e)
+    console.warn('export failed:', errBrief(e))
   } finally {
     exporting.value = false
   }
@@ -180,7 +182,7 @@ async function onExportStatement(): Promise<void> {
     URL.revokeObjectURL(url)
     ElMessage.success(`已导出 ${res.count} 笔支付流水对账单`)
   } catch (e: unknown) {
-    console.warn('statement export failed', e)
+    console.warn('statement export failed:', errBrief(e))
   } finally {
     statementExporting.value = false
   }
@@ -197,7 +199,7 @@ async function onRunAudit(): Promise<void> {
     )
     await loadList()
   } catch (e: unknown) {
-    console.warn('audit run failed', e)
+    console.warn('audit run failed:', errBrief(e))
   } finally {
     auditRunning.value = false
   }
@@ -233,7 +235,7 @@ async function onAdjust(row: LedgerItem): Promise<void> {
       adjusting.value = false
     }
   } catch (e) {
-    if (e !== 'cancel' && e !== 'close') console.warn('adjust failed', e)
+    if (e !== 'cancel' && e !== 'close') console.warn('adjust failed:', errBrief(e))
   }
 }
 

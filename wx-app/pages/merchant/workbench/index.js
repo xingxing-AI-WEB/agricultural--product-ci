@@ -58,6 +58,16 @@ Page({
           self.setData({ loading: false, failed: false, ctx: ctx || null });
           return null;
         }
+        /*
+         * 代管人（D1「只能发货」）不能走完整工作台：下面的 getMerchantGoods 会被
+         * 服务端授权层直接拒掉（40305），整个 load() 抛错、页面白屏。
+         * 这里不是「藏入口」，而是确实没有可给代管人看的内容，直接换成发货专用页。
+         */
+        if (ctx.delegated) {
+          wx.redirectTo({ url: '/pages/merchant/deliver/index' });
+          self.setData({ loading: false, failed: false, ctx: ctx });
+          return null;
+        }
         return api.getMerchantGoods({ pageNum: 1, pageSize: 5 }).then(function (page) {
           return { ctx: ctx, goods: page };
         });
@@ -213,6 +223,11 @@ Page({
 
   onShop: function () {
     wx.navigateTo({ url: '/pages/merchant/shop/index' });
+  },
+
+  /** 家人代管（plans/009）：生成邀请码、看/移除代管人 */
+  onDelegate: function () {
+    wx.navigateTo({ url: '/pages/merchant/delegate/index' });
   },
 
   onEditGoods: function (e) {

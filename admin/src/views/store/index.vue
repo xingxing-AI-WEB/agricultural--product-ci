@@ -7,6 +7,7 @@ import { isValidPhone } from '@/utils/validation'
 import PanelCard from '@/components/PanelCard.vue'
 import Pager from '@/components/Pager.vue'
 import { createLoadGuard } from '@/utils/seq'
+import { runLoad } from '@/utils/pageLoad'
 
 const loading = ref(false)
 const keyword = ref('')
@@ -84,7 +85,7 @@ async function save(): Promise<void> {
   load()
 }
 
-onMounted(load)
+onMounted(() => runLoad(load))
 </script>
 
 <template>

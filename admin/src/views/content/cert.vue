@@ -18,6 +18,7 @@ import PanelCard from '@/components/PanelCard.vue'
 import Pager from '@/components/Pager.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { createLoadGuard } from '@/utils/seq'
+import { runLoad } from '@/utils/pageLoad'
 
 const route = useRoute()
 const router = useRouter()
@@ -160,7 +161,7 @@ async function onRevokeSubmit(): Promise<void> {
 }
 
 onMounted(function () {
-  load()
+  runLoad(load)
   applyQueryPrefill()
 })
 </script>

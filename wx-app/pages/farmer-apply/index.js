@@ -84,7 +84,7 @@ Page({
           disabilityType: c.disabilityType || '',
           disabilityLevel: Number(c.disabilityLevel || 0),
           disabilityIndex: (c.disabilityTypes || []).indexOf(c.disabilityType),
-          disabilityLevelIndex: Number(c.disabilityLevel || 0) - 1,
+          disabilityLevelIndex: Math.max(0, Number(c.disabilityLevel || 1) - 1),
           disabilityTypes: c.disabilityTypes || [],
           disabilityLevels: c.disabilityLevels || [],
           materialTypes: c.materialTypes || [],

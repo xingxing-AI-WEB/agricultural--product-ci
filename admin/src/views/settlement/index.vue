@@ -25,6 +25,7 @@ import Pager from '@/components/Pager.vue'
 import SettlementList from '@/components/settlement/SettlementList.vue'
 import SettlementDetailDialog from '@/components/settlement/SettlementDetailDialog.vue'
 import SettlementActionDialog from '@/components/settlement/SettlementActionDialog.vue'
+import { clearLoadError, runLoad, setLoadError } from '@/utils/pageLoad'
 
 type LegacyDetail = LegacySettlementItem & {
   items: { orderNo: string; date: string; incomeFen: number }[]
@@ -38,6 +39,8 @@ const list = ref<SettlementItem[]>([])
 const summary = ref<SettlementSummary | null>(null)
 const legacyList = ref<LegacySettlementItem[]>([])
 const debts = ref<DebtItem[]>([])
+/** 欠款列表单独标记失败原因：避免接口挂了却显示「暂无欠款挂账」 */
+const debtError = ref('')
 
 const settlePageNum = ref(1)
 const settleTotal = ref(0)
@@ -74,61 +77,62 @@ function debtMeta(status: number) {
   return DEBT_STATUS[status] ?? { text: '未知', tone: 'n' as const }
 }
 
-function loadMain(): void {
+async function loadMain(): Promise<void> {
   loading.value = true
-  settlementApi
-    .list({
+  try {
+    const res = await settlementApi.list({
       status: statusFilter.value,
       pageNum: settlePageNum.value,
       pageSize: BIZ.PAGE_SIZE,
     })
-    .then((res) => {
-      list.value = res.list
-      settleTotal.value = res.total
-      summary.value = res.summary
-    })
-    .finally(() => {
-      loading.value = false
-    })
+    list.value = res.list
+    settleTotal.value = res.total
+    summary.value = res.summary
+  } finally {
+    loading.value = false
+  }
 }
 
-function loadDebts(): void {
+async function loadDebts(): Promise<void> {
   loading.value = true
-  settlementApi
-    .debtList({ pageNum: debtPageNum.value, pageSize: BIZ.PAGE_SIZE })
-    .then((res) => {
-      debts.value = res.list
-      debtTotal.value = res.total
-    })
-    .catch(() => {
-      debts.value = []
-    })
-    .finally(() => {
-      loading.value = false
-    })
+  debtError.value = ''
+  try {
+    const res = await settlementApi.debtList({ pageNum: debtPageNum.value, pageSize: BIZ.PAGE_SIZE })
+    debts.value = res.list
+    debtTotal.value = res.total
+  } catch (e) {
+    // 失败时保留「失败」语义：清空列表同时在表格空态和页面横幅上说明原因，
+    // 不能让它看起来像“本来就没有欠款”。
+    debts.value = []
+    debtTotal.value = 0
+    debtError.value = (e as Error)?.message || '欠款数据加载失败'
+    setLoadError(e, 'loadCurrent')
+  } finally {
+    loading.value = false
+  }
 }
 
-function loadLegacy(): void {
+async function loadLegacy(): Promise<void> {
   loading.value = true
-  settlementApi
-    .legacyList({
+  try {
+    const res = await settlementApi.legacyList({
       status: statusFilter.value,
       pageNum: legacyPageNum.value,
       pageSize: BIZ.PAGE_SIZE,
     })
-    .then((res) => {
-      legacyList.value = res.list
-      legacyTotal.value = res.total
-    })
-    .finally(() => {
-      loading.value = false
-    })
+    legacyList.value = res.list
+    legacyTotal.value = res.total
+  } finally {
+    loading.value = false
+  }
 }
 
-function loadCurrent(): void {
-  if (tab.value === 'debt') loadDebts()
-  else if (tab.value === 'legacy') loadLegacy()
-  else loadMain()
+function loadCurrent(): Promise<void> {
+  // 切 tab / 翻页会直接调用 loadCurrent，先清掉上一次的错误，重试成功后才不会残留横幅
+  clearLoadError('loadCurrent')
+  if (tab.value === 'debt') return loadDebts()
+  if (tab.value === 'legacy') return loadLegacy()
+  return loadMain()
 }
 
 function exportCurrent() {
@@ -183,7 +187,7 @@ function onStatusChange(): void {
   loadCurrent()
 }
 
-onMounted(loadCurrent)
+onMounted(() => runLoad(loadCurrent))
 </script>
 
 <template>
@@ -254,7 +258,12 @@ onMounted(loadCurrent)
       </template>
 
       <template v-else>
-        <el-table v-loading="loading" :data="debts" empty-text="暂无欠款挂账" style="width: 100%">
+        <el-table
+          v-loading="loading"
+          :data="debts"
+          :empty-text="debtError ? `欠款数据加载失败：${debtError}` : '暂无欠款挂账'"
+          style="width: 100%"
+        >
           <el-table-column label="农户" min-width="150" prop="farmerName" show-overflow-tooltip />
           <el-table-column label="来源订单" min-width="165" prop="orderNo" />
           <el-table-column label="退款单号" min-width="165" prop="refundNo" />

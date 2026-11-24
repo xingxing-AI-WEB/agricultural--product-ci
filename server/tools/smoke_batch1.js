@@ -17,8 +17,10 @@ const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-batch1-' + Date.now());
 
 process.env.PORT = String(PORT);
-process.env.XZ_DATA_DIR = DATA_DIR;
-process.env.DB_DRIVER = 'json';
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.XZ_JWT_SECRET = 'batch1-smoke-secret';
 process.env.XZ_MFA_DEMO_CODE = '123456';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
@@ -316,6 +318,8 @@ async function seedFixtures() {
 
 (async function run() {
   try {
+    // MySQL 下先重灌种子：本套件依赖种子账号与商品，脏库会让断言基线漂移
+    await harness.prepare();
     await waitHealthy(15000);
     await seedFixtures();
 
@@ -679,6 +683,7 @@ async function seedFixtures() {
     if (!failures.length) console.error('[FAIL] ' + (e && e.stack || e));
   } finally {
     server.close();
+    await harness.close();
     setTimeout(function () {
       try { fs.rmSync(DATA_DIR, { recursive: true, force: true }); } catch (e) {}
       process.exit(failures.length ? 1 : 0);

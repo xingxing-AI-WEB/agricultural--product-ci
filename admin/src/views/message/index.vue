@@ -9,6 +9,7 @@ import PanelCard from '@/components/PanelCard.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import Pager from '@/components/Pager.vue'
 import { createLoadGuard } from '@/utils/seq'
+import { runLoad } from '@/utils/pageLoad'
 
 const router = useRouter()
 
@@ -67,7 +68,7 @@ async function markAll(): Promise<void> {
   load()
 }
 
-onMounted(load)
+onMounted(() => runLoad(load))
 </script>
 
 <template>

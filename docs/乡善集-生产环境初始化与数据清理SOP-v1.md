@@ -449,6 +449,8 @@ unset XSJ_ADMIN_PASSWORD
 
 - [ ] `XZ_LOGISTICS_PROVIDER=kuaidi100` 但 `KD100_CUSTOMER` / `KD100_KEY` 为空
       → 当前 `XZ_LOGISTICS_PROVIDER_REQUIRED=false`，发货不会因查不到单号被阻断，可上线；但物流轨迹功能不可用
+- [ ] 回调验签为 fail-closed：`KD100_KEY` 为空时快递100 回调会被 `40110` 拒绝（防止伪造签收轨迹）。
+      本地联调确需无签名回调时临时设 `XZ_LOGISTICS_CALLBACK_ALLOW_UNSIGNED=true`，**生产禁止开启**
 
 **运维**
 

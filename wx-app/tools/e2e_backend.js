@@ -14,8 +14,26 @@ const os = require('os');
 const DATA_DIR = path.join(os.tmpdir(), 'xz-e2e-' + Date.now());
 const E2E_PORT = process.env.XZ_E2E_PORT || String(20000 + Math.floor(Math.random() * 20000));
 process.env.PORT = E2E_PORT;
-process.env.XZ_DATA_DIR = DATA_DIR;
-process.env.DB_DRIVER = 'json'; // 契约测试用文件存储（MySQL 见 server/tools/smoke_mysql.js）
+/*
+ * 驱动开关：默认 JSON（行为与历史一致），SMOKE_DRIVER=mysql 时打 MySQL。
+ *
+ * 为什么必须两种都跑：本脚本用小程序端**真实代码**（utils/request + api/mp）打真实后端，
+ * 能抓到「后端字段改名了但小程序还在读老字段」。而 MySQL 的 dateStrings / BIGINT /
+ * NULL vs undefined 会让小程序端的字段判断走完全不同的分支 —— JSON 下绿不代表线上绿。
+ */
+const USE_MYSQL = /^mysql$/i.test(process.env.SMOKE_DRIVER || '');
+if (USE_MYSQL) {
+  process.env.DB_DRIVER = 'mysql';
+  if (!process.env.DB_NAME) process.env.DB_NAME = 'xiangzhu_wx_e2e_smoke';
+  // MySQL 下复用 DATA_DIR 只会造成「以为隔离了其实没隔离」的错觉
+  delete process.env.XZ_DATA_DIR;
+} else {
+  process.env.DB_DRIVER = 'json';
+  process.env.XZ_DATA_DIR = DATA_DIR;
+}
+// 脚本自锁支付模式：server/.env 一旦配成 wechat，演示下单会被真实支付拦下，
+// 单独跑必 FAIL 且原因极难看出（计划 Stage 4.5 实测踩到）。
+process.env.XZ_PAY_MODE = 'mock';
 process.env.XZ_JWT_SECRET = 'e2e-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false'; // 认证改由运营端真实审核
 process.env.XZ_DEMO_AUTO_SHIP = 'false'; // 自动接单关闭，改由运营端真实操作
@@ -136,7 +154,12 @@ async function adminLogin(account) {
   let failed = null;
   try {
     // 每次随机独占本机端口，避免被开发服务占用后静默跳过。
-    process.env.XZ_DATA_DIR = DATA_DIR;
+    if (USE_MYSQL) {
+      // 契约用例依赖固定种子（userId=1 的预置买家等），脏库会让断言基线漂移。
+      // 表不存在时 reset 会报 SQL 错 —— 门禁段负责先跑 server/tools/setup_mysql.js 建库。
+      await store.init();
+      await store.reset();
+    }
     server = require(path.join(__dirname, '..', '..', 'server', 'src', 'app.js'));
     await waitHealthy(15000);
     assert.strictEqual(config.mock.enable, false, 'config.ENV 应为 dev（关闭 Mock）');
@@ -525,6 +548,9 @@ async function adminLogin(account) {
     console.error(e && e.stack);
   } finally {
     if (server) server.close();
+    if (USE_MYSQL) {
+      try { await store.close(); } catch (e) {} // 不关连接池会让进程挂住，看起来像超时
+    }
     setTimeout(function () {
       try {
         require('fs').rmSync(DATA_DIR, { recursive: true, force: true });

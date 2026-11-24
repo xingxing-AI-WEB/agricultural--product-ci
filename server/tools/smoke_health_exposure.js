@@ -19,8 +19,10 @@ const HEALTH_TOKEN = 'health-token-for-smoke-test';
 
 process.env.PORT = String(PORT);
 process.env.NODE_ENV = 'test';
-process.env.XZ_DATA_DIR = path.join(os.tmpdir(), 'xz-health-' + Date.now());
-process.env.DB_DRIVER = 'json';
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = path.join(os.tmpdir(), 'xz-health-' + Date.now());
 process.env.XZ_PAY_MODE = 'mock';
 process.env.XZ_JWT_SECRET = 'health-smoke-secret-0123456789abcdef';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
@@ -57,6 +59,7 @@ function waitHealthy(timeoutMs) {
 }
 
 (async function run() {
+  await harness.prepare();
   const app = require(path.join(__dirname, '..', 'src', 'app.js'));
   await waitHealthy(15000);
 
@@ -112,8 +115,10 @@ function waitHealthy(timeoutMs) {
   console.log('');
   console.log((process.exitCode ? 'FAILED' : 'OK') + '：' + passed + ' 项断言通过');
   try { app.close(); } catch (e) {}
+  await harness.close();
   setTimeout(function () { process.exit(process.exitCode || 0); }, 250);
-})().catch(function (e) {
+})().catch(async function (e) {
   console.error('[FAIL] ' + (e && e.message ? e.message : e));
+  try { await harness.close(); } catch (e2) {}
   process.exit(1);
 });

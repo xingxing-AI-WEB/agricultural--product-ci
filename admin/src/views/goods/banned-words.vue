@@ -6,6 +6,7 @@ import { PERM } from '@/config/constants'
 import PanelCard from '@/components/PanelCard.vue'
 import Pager from '@/components/Pager.vue'
 import { createLoadGuard } from '@/utils/seq'
+import { runLoad } from '@/utils/pageLoad'
 
 const CATEGORIES = ['极限词', '医疗功效', '站外导流', '其他违规']
 const LEVELS = [
@@ -134,7 +135,7 @@ async function remove(row: BannedWordItem): Promise<void> {
   load()
 }
 
-onMounted(load)
+onMounted(() => runLoad(load))
 </script>
 
 <template>

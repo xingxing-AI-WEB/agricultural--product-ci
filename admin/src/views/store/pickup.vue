@@ -7,6 +7,7 @@ import { isValidBusinessHours, isValidPhone } from '@/utils/validation'
 import PanelCard from '@/components/PanelCard.vue'
 import Pager from '@/components/Pager.vue'
 import RegionCascader from '@/components/RegionCascader.vue'
+import { runLoad } from '@/utils/pageLoad'
 
 const loading = ref(false)
 const list = ref<PickupPointItem[]>([])
@@ -170,7 +171,7 @@ async function save(): Promise<void> {
 }
 
 onMounted(async () => {
-  await Promise.all([load(), loadStores()])
+  await runLoad(() => Promise.all([load(), loadStores()]))
 })
 </script>
 

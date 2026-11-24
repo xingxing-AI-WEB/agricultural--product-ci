@@ -35,6 +35,11 @@ async function claim(opts) {
   const keys = Object.keys(opts.set || {});
   if (!keys.length) throw new Error('claim: set 不能为空');
 
+  // 表名/主键拼接进 SQL，必须白名单校验，防止未来调用点把用户输入带进来形成注入。
+  const IDENT = /^[a-z_][a-z0-9_]*$/;
+  const badIdent = [opts.table, opts.pk].concat(keys).some(function (n) { return !IDENT.test(String(n || '')); });
+  if (badIdent) throw new Error('claim: 非法的表名/字段名');
+
   const setSql = keys.map(function (k) { return '`' + k + '` = ?'; }).join(', ');
   const sql = 'UPDATE `' + opts.table + '` SET ' + setSql +
     ' WHERE `' + opts.pk + '` = ?' + (opts.expect ? ' AND (' + opts.expect + ')' : '');

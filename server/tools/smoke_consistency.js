@@ -53,12 +53,25 @@ process.env.NODE_ENV = 'test';
 require(path.join(__dirname, '..', 'src', 'app.js'));
 
 let passed = 0;
-const failures = [];
+/**
+ * 被跳过的断言数。
+ *
+ * JSON 驱动没有 SQL 连接，「库里到底落没落」这一层根本验证不了。以前这些块直接
+ * `if (conn) { ... }` 静默跳过，脚本只报「4 项断言全部通过」——4 项是假数字。
+ * 现在一律走 skip()：跳过的必须看得见，门禁的 MySQL 段也会拒绝任何 [SKIP]。
+ */
+let skipped = 0;
+function skip(name, n) {
+  const count = n || 1;
+  skipped += count;
+  console.log('  [SKIP] ' + name + '（' + count + ' 条断言，需 SMOKE_DRIVER=mysql）');
+}
 
 function ok(msg) {
   passed += 1;
   console.log('  [PASS] ' + msg);
 }
+const failures = [];
 
 async function api(method, url, body, token) {
   const headers = { 'Content-Type': 'application/json' };
@@ -182,7 +195,7 @@ async function db() {
       assert.strictEqual(cross.code, 40008, '跨门店合并下单应被拦截，实际：' + cross.message);
       ok('跨门店合并下单被拦截（' + cross.message + '）');
     } else {
-      ok('（跨门店用例跳过：库中只有一个门店有在售商品）');
+      skip('跨门店合并下单拦截（库中只有一个门店有在售商品，本用例不成立）');
     }
 
     const created = await call('POST', '/api/mp/order/create', {
@@ -216,6 +229,8 @@ async function db() {
       const itemShop = await conn.q('SELECT COUNT(*) c FROM order_items WHERE order_no = ? AND shop_id <> ?', [orderNo, o.shop_id]);
       assert.strictEqual(Number(itemShop[0].c), 0, '明细行门店必须与主单一致');
       ok('明细行落门店快照，与主单一致（shop_id=' + o.shop_id + '）');
+    } else {
+      skip('金额构成守恒 / 乐观锁初始化 / 下单流水 / 明细门店快照', 4);
     }
 
     console.log('========================================================');
@@ -248,6 +263,8 @@ async function db() {
       assert.strictEqual(Number(dupLogs[0].n), 2, '重复支付不能新增状态流水');
       assert.strictEqual(Number(dupLedger[0].n), 1, '重复支付不能重复入账');
       ok('重复支付幂等成功，不新增流水或入账');
+    } else {
+      skip('支付流水 / 支付入账 / 重复支付幂等', 3);
     }
 
     console.log('========================================================');
@@ -276,6 +293,8 @@ async function db() {
       const badConfirm = await api('POST', '/api/mp/order/confirm', { orderNo: orderNo }, token);
       assert.notStrictEqual(badConfirm.code, 0, '已完成订单再次确认收货应被白名单拦下');
       ok('非法流转被拦截（3 → 3 / 3 → 已终态不可再推进：' + badConfirm.message + '）');
+    } else {
+      skip('发货收货触发端 / 状态流水链连续 / 非法流转拦截', 3);
     }
 
     console.log('========================================================');
@@ -286,6 +305,8 @@ async function db() {
       assert.strictEqual(Number(o[0].status), 5, '申请售后后应为 5');
       assert.strictEqual(Number(o[0].status_before_refund), 3, '进入售后必须定格退款前状态 3');
       ok('进入售后定格退款前状态（status=5，status_before_refund=3）');
+    } else {
+      skip('售后定格退款前状态 status_before_refund=3');
     }
 
     // 驳回：必须回到 3（进入售后前的状态），不是硬编码的「已完成」
@@ -301,6 +322,8 @@ async function db() {
       assert.ok(j.auditAt, '驳回必须落审核时间');
       assert.ok(j.rejectReason, '驳回必须落驳回原因');
       ok('驳回回退到退款前状态 3，且落审核人 / 时间 / 原因');
+    } else {
+      skip('驳回回退到退款前状态 + 审核人/时间/原因落库');
     }
 
     // 再次申请售后并同意退款
@@ -332,6 +355,8 @@ async function db() {
       }, adminToken);
       assert.notStrictEqual(dupAudit.code, 0, '终态订单重复审核应被拦下');
       ok('终态订单重复审核被拦截（' + dupAudit.message + '）');
+    } else {
+      skip('退款留痕 / 退款出账 / 台账净额归零 / 重复审核拦截', 4);
     }
 
     console.log('========================================================');
@@ -341,7 +366,7 @@ async function db() {
       fulfillType: 2, shopId: base.shopId, idempotentKey: 'consistency-key-2',
     }, token);
     if (!conn) {
-      ok('（无 MySQL 连接，⑤ 库存回滚落库断言跳过 —— 请用 SMOKE_DRIVER=mysql 运行）');
+      skip('取消回滚库存 / 库存回滚流水 / 重复取消不二次回滚', 3);
     } else {
       const stockBefore = Number((await conn.q('SELECT stock FROM skus WHERE sku_id = ?', [base.skuId]))[0].stock);
       await call('POST', '/api/mp/order/cancel', { orderNo: c2.orderNo }, token);
@@ -381,7 +406,7 @@ async function db() {
     const denied = racing.filter(function (r) { return r.code !== 0 && Number(r.code) !== 40905; });
     assert.ok(wins.length >= 1, '并发确认收货至少应有 1 个成功');
     if (!conn) {
-      ok('（无 MySQL 连接，⑥ 流水/版本落库断言跳过 —— 请用 SMOKE_DRIVER=mysql 运行）');
+      skip('并发确认收货：最终状态与流水条数一致');
     } else {
       const st = await conn.q('SELECT status, version FROM orders WHERE order_no = ?', [c3.orderNo]);
       assert.strictEqual(Number(st[0].status), 3, '并发后最终状态应为 3');
@@ -394,7 +419,11 @@ async function db() {
     }
 
     console.log('========================================================');
-    console.log('全部通过 ✅  共 ' + passed + ' 项断言');
+    if (skipped) {
+      console.log('通过 ' + passed + ' 项 / [SKIP] n=' + skipped + '（JSON 驱动验不了落库层；MySQL 段必须为 0）');
+    } else {
+      console.log('全部通过 ✅  共 ' + passed + ' 项断言（无跳过）');
+    }
   } catch (e) {
     failures.push(e);
     console.error('\n[FAIL] ' + e.message);

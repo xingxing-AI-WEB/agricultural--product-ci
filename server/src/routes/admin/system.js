@@ -156,6 +156,16 @@ module.exports = {
       const invalid = permissions.filter(function (c) { return c !== '*' && !validCodes[c]; });
       if (invalid.length) throw bizError(40011, '权限码不在权限树内：' + invalid.slice(0, 5).join('、'));
       if (permissions.indexOf('*') > -1) assertSuper(ctx.admin, '只有超级管理员可以授予全部权限（*）');
+      // 权限最小化：非超管只能授予自己已持有的权限，否则持「角色管理」者
+      // 可新建含资金/系统权限的角色并分配给自己，实现提权。
+      if (!isSuper(ctx.admin)) {
+        const unowned = permissions.filter(function (c) {
+          return !adminRules.hasPermission(ctx.d, ctx.admin, c);
+        });
+        if (unowned.length) {
+          throw bizError(40308, '不能授予自己不具备的权限：' + unowned.slice(0, 5).join('、'));
+        }
+      }
       if (id) {
         const r = ctx.d.roles.filter(function (x) { return x.id === id; })[0];
         if (!r) throw bizError(40013, '角色不存在');

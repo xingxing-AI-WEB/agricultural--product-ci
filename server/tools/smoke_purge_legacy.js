@@ -19,11 +19,17 @@ const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-smoke-purge-' + Date.now());
 
 process.env.PORT = String(PORT);
-process.env.XZ_DATA_DIR = DATA_DIR;
-process.env.DB_DRIVER = 'json';
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.XZ_JWT_SECRET = 'smoke-purge-secret';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
+// 不关掉真实微信登录，demo code 会真的去打 code2session → 40100（脚本待修项）
+process.env.WX_APPID = '';
+process.env.WX_SECRET = '';
+process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
 
 const { buildSeed } = require('../src/seed');
 
@@ -102,8 +108,15 @@ async function main() {
   console.log('① 造「已下线履约」数据（老路径 + 自提订单 + 自提话术站内信）');
 
   const legacy = buildLegacyData();
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(path.join(DATA_DIR, 'db.json'), JSON.stringify(legacy, null, 2));
+  // MySQL 下没有 db.json 可写：走 importSnapshot 全量灌入同一份「已下线履约」快照
+  if (USE_MYSQL) {
+    const mysqlStore = require('../src/drivers/mysqlStore');
+    await mysqlStore.init();
+    await mysqlStore.importSnapshot(legacy);
+  } else {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(path.join(DATA_DIR, 'db.json'), JSON.stringify(legacy, null, 2));
+  }
   assert.ok(legacy.orders.some(function (o) { return Number(o.fulfillType) === 0; }), '样本应含老路径订单');
   assert.ok(legacy.orders.some(function (o) { return Number(o.fulfillType) === 1; }), '样本应含自提订单');
   ok('样本数据：订单 ' + legacy.orders.length + ' 笔（ft=0 老路径 + ft=1 自提）+ 自提话术站内信');
@@ -169,9 +182,11 @@ async function main() {
 }
 
 main().then(function () {
+  return harness.close();
+}).then(function () {
   process.exit(0);
 }).catch(function (e) {
   console.error('[FAIL] ' + (e && e.message));
   if (e && e.stack) console.error(String(e.stack).split('\n').slice(1, 4).join('\n'));
-  process.exit(1);
+  harness.close().then(function () { process.exit(1); });
 });

@@ -1,0 +1,52 @@
+<view class="page">
+  <nav-bar mode="title" title="加入商家" back="{{true}}" bg="#FBF6E8" />
+
+  <view class="dj-body">
+    <!-- 已在代管：先展示当前状态，不再让人重复输码 -->
+    <block wx:if="{{current}}">
+      <view class="dj-cur">
+        <view class="dj-cur-t">你在代管 {{current.ownerName || current.shopName || '家人'}} 的店铺</view>
+        <view class="dj-cur-d">仅发货权限{{current.pendingShipCount ? ' · 现在有 ' + current.pendingShipCount + ' 单待发货' : ''}}</view>
+        <view class="dj-cur-btn" bindtap="onEnterWorkbench">进入代管发货</view>
+      </view>
+      <view class="dj-cur-exit" bindtap="onExit">退出代管</view>
+      <view class="dj-foot">如果你要加入另一家店，需要先退出当前这家：一个微信同一时间只能代管一家店铺。</view>
+    </block>
+
+    <block wx:else>
+      <view class="dj-intro">
+        <view class="dj-intro-t">输入店主给你的邀请码</view>
+        <view class="dj-intro-d">邀请码由店主在「商家版 → 家人代管」里生成，24 小时内有效，只能使用一次。</view>
+      </view>
+
+      <view class="dj-field">
+        <input
+          class="dj-input"
+          type="text"
+          value="{{code}}"
+          maxlength="64"
+          placeholder="粘贴或输入邀请码"
+          placeholder-class="dj-input-ph"
+          bindinput="onInput"
+        />
+        <view class="dj-paste" bindtap="onPaste">粘贴</view>
+      </view>
+
+      <view class="dj-btn {{code && !submitting ? '' : 'is-disabled'}}" bindtap="onSubmit">
+        {{submitting ? '加入中…' : '加入并开始代管'}}
+      </view>
+
+      <!-- 加入前把权限边界说清楚：让代管人知道自己不该去改价、退款 -->
+      <view class="dj-scope">
+        <view class="dj-scope-t">加入后你能做的事</view>
+        <view class="dj-scope-li">查看待发货订单、查看收件信息</view>
+        <view class="dj-scope-li">填写快递公司和运单号完成发货</view>
+        <view class="dj-scope-t no">你不能做的事</view>
+        <view class="dj-scope-li">改价格、改库存、上下架商品</view>
+        <view class="dj-scope-li">审核退款、查看结算金额、修改店铺设置</view>
+      </view>
+
+      <view class="dj-foot">随时可以在「我的 → 加入商家」里退出代管；店主也可以随时移除你。</view>
+    </block>
+  </view>
+</view>

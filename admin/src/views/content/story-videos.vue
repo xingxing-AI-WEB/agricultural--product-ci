@@ -13,6 +13,7 @@ import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import Pager from '@/components/Pager.vue'
 import { createLoadGuard } from '@/utils/seq'
+import { runLoad, setLoadError } from '@/utils/pageLoad'
 
 const route = useRoute()
 const router = useRouter()
@@ -96,7 +97,7 @@ function resetTargetName(): void {
 
 const loadGuard = createLoadGuard()
 
-async function load(): Promise<void> {
+async function load(silent = false): Promise<void> {
   const my = loadGuard.start()
   loading.value = true
   try {
@@ -106,7 +107,7 @@ async function load(): Promise<void> {
       farmerId: farmerFilterId.value || undefined,
       pageNum: pageNum.value,
       pageSize: pageSize.value,
-    })
+    }, silent)
     if (!loadGuard.isLatest(my)) return
     list.value = res.list
     total.value = res.total
@@ -347,6 +348,10 @@ async function batchAction(action: 'retry' | 'publish' | 'disable'): Promise<voi
 }
 
 let pollTimer: ReturnType<typeof setInterval> | null = null
+/** 轮询连续失败次数：静默重试 3 次仍失败就停掉，避免每 3 秒刷一次错误 */
+let pollFailures = 0
+/** 组件已卸载：阻止迟到的轮询结果把错误写到下一个页面 */
+let disposed = false
 watch(
   () => route.query.farmerId,
   (value) => {
@@ -356,13 +361,28 @@ watch(
   },
 )
 onMounted(async () => {
-  await loadOptions()
-  await load()
-  pollTimer = setInterval(() => {
-    if (hasProcessing.value && !loading.value) load()
+  await runLoad(loadOptions)
+  await runLoad(load)
+  pollTimer = setInterval(async () => {
+    if (disposed || !hasProcessing.value || loading.value) return
+    try {
+      // 轮询用 silent：失败由页面横幅统一提示，不再每 3 秒弹一次 toast
+      await load(true)
+      pollFailures = 0
+    } catch (e) {
+      if (disposed) return
+      pollFailures += 1
+      setLoadError(e, 'poll')
+      if (pollFailures >= 3) {
+        if (pollTimer) clearInterval(pollTimer)
+        pollTimer = null
+        setLoadError('自动刷新已暂停：连续 3 次获取视频状态失败，请手动刷新', 'poll')
+      }
+    }
   }, 3000)
 })
 onBeforeUnmount(() => {
+  disposed = true
   if (pollTimer) clearInterval(pollTimer)
 })
 </script>
@@ -445,8 +465,8 @@ onBeforeUnmount(() => {
           {{ t.name }}
         </span>
         <div class="spacer" />
-        <el-input v-model="keyword" clearable placeholder="搜商家、商品、标题" @keyup.enter="load" />
-        <el-button @click="load">查询</el-button>
+        <el-input v-model="keyword" clearable placeholder="搜商家、商品、标题" @keyup.enter="load()" />
+        <el-button @click="load()">查询</el-button>
       </div>
 
       <div class="batch">
@@ -505,7 +525,7 @@ onBeforeUnmount(() => {
           </template>
         </el-table-column>
       </el-table>
-      <Pager v-model:page-num="pageNum" :total="total" :page-size="pageSize" unit="条视频" @update:page-num="load" />
+      <Pager v-model:page-num="pageNum" :total="total" :page-size="pageSize" unit="条视频" @update:page-num="load()" />
     </PanelCard>
 
     <el-dialog v-model="editVisible" title="绑定商家与商品" width="560px">

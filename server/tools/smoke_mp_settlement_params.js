@@ -16,8 +16,10 @@ const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-mp-params-smoke-' + Date.now());
 
 process.env.PORT = String(PORT);
-process.env.XZ_DATA_DIR = DATA_DIR;
-process.env.DB_DRIVER = 'json';
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.XZ_JWT_SECRET = 'mp-params-smoke-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
@@ -97,6 +99,7 @@ const L1 = {
   let failed = null;
   try {
     await waitHealthy(15000);
+    await harness.prepare(); // MySQL 下重灌种子，避免上一个脚本留下的结算参数污染断言
     console.log('C 端生效参数接口自测（服务已在 :' + PORT + ' 启动）');
     console.log('========================================================');
     console.log('① 未配置状态与免登录访问');
@@ -186,7 +189,7 @@ const L1 = {
     if (e && e.stack) console.error(String(e.stack).split('\n').slice(0, 6).join('\n'));
   } finally {
     try { server.close(); } catch (e) {}
-    try { require(path.join(__dirname, '..', 'src', 'store')).close(); } catch (e) {}
+    await harness.close(); // 关连接池，否则 MySQL 模式下进程不退出（断言全绿却 exit=124）
     setTimeout(function () { process.exit(failed ? 1 : 0); }, 120);
   }
 })();

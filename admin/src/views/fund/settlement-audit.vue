@@ -17,6 +17,7 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import Pager from '@/components/Pager.vue'
 import { createLoadGuard } from '@/utils/seq'
+import { runLoad } from '@/utils/pageLoad'
 
 const tab = ref('snapshots')
 const tabs = [
@@ -116,9 +117,9 @@ async function loadMerchant(): Promise<void> {
   }
 }
 
-function load(): void {
-  if (tab.value === 'snapshots') loadSnapshots()
-  else loadMerchant()
+function load(): Promise<void> {
+  // 聚合器必须返回 Promise，否则子加载的异常会变成未捕获的 rejection
+  return tab.value === 'snapshots' ? loadSnapshots() : loadMerchant()
 }
 
 /* ---------------- 快照详情（排障主入口） ---------------- */
@@ -167,7 +168,7 @@ function noReferrerOwnerText(value: string | null): string {
     || '未配置（挂起）'
 }
 
-onMounted(load)
+onMounted(() => runLoad(load))
 </script>
 
 <template>

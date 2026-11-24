@@ -32,8 +32,10 @@ const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-duration-smoke-' + Date.now());
 
 process.env.PORT = String(PORT);
-process.env.XZ_DATA_DIR = DATA_DIR;
-process.env.DB_DRIVER = 'json';
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.XZ_JWT_SECRET = 'duration-smoke-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
@@ -261,6 +263,24 @@ function orderFixture(no, userId, payAmount, freightAmount, status) {
       '历史兑换入口应 40085 并说明改为购物自动发放');
     assert.strictEqual(loveValue.findAccount(d1, 21).balance, 2000, '被拒后余额不动');
 
+    if (USE_MYSQL) {
+      /* ⑤ 用的是内存假库 makeDb()，但 reviewDuration 内部的 claim() 是驱动级 CAS
+       * （UPDATE duration_orders SET status=? WHERE id=? AND status=0）。
+       * 生产路径里这一行本来就在库里，所以这里把两张存量单补进真实库，等价于线上状态；
+       * 否则 claim 抢不到行 → 40088「已被其他管理员处理」，是夹具问题不是业务缺陷。 */
+      const storeMod = require(path.join(__dirname, '..', 'src', 'store'));
+      const seedDur = async function (id, amount, hours, createTime) {
+        await storeMod.query(
+          'INSERT INTO `duration_orders` (`id`,`user_id`,`amount`,`hours`,`status`,`code`,' +
+          '`review_note`,`review_time`,`review_admin_id`,`review_admin_name`,`create_time`,' +
+          '`source`,`direction`,`ref_no`,`remark`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)' +
+          ' ON DUPLICATE KEY UPDATE `status` = 0',
+          [id, 21, amount, hours, 0, '', '', '', 0, '', createTime, 'love_exchange', 1, '', '']
+        );
+      };
+      await seedDur(9001, 500, 10, '2026-10-27 10:00:00');
+      await seedDur(9002, 100, 2, '2026-10-27 11:00:00');
+    }
     // 存量待审核单（历史数据没有 source/refNo，靠默认值回落 love_exchange）
     d1.durationOrders.push({
       id: 9001, userId: 21, amount: 500, hours: 10, status: 0,
@@ -363,6 +383,7 @@ function orderFixture(no, userId, payAmount, freightAmount, status) {
 
     server = require(path.join(__dirname, '..', 'src', 'app.js'));
     await waitHealthy(15000);
+    await harness.prepare(); // MySQL 下重灌种子，避免上一个脚本留下的数据污染断言
     const superToken = (await loginAdmin('superadmin')).token;
     const mp = await call('POST', '/api/mp/auth/login', { code: 't9-duration-user' });
     const mpToken = mp.token;
@@ -444,17 +465,18 @@ function orderFixture(no, userId, payAmount, freightAmount, status) {
     }), '工作台应出现历史公益时长待审待办');
     ok('工作台待办：历史兑换单进入 durationOrders 待审提醒');
 
-    await store.runInScope(function (d) {
-      const log = (d.auditLogs || [])[0];
-      assert.ok(log, '应写操作日志');
-      assert.strictEqual(log.module, '公益时长');
-      assert.strictEqual(log.action, '发放公益时长');
-      assert.strictEqual(log.targetId, String(uid));
-      assert.ok(/\+3 小时/.test(log.targetDesc), '描述含发放小时数：' + log.targetDesc);
-      assert.ok(/"balance":0/.test(log.beforeJson), 'before 记录发放前余额');
-      assert.ok(/"balance":3/.test(log.afterJson), 'after 记录发放后余额');
-      assert.ok(/"reason":"新用户公益礼包"/.test(log.afterJson), 'after 记录原因');
-    });
+    // D1：MySQL 下 d.auditLogs 读出来恒为空（审计表按量增长，读接口直接查库），必须走驱动级查询
+    const opLog = USE_MYSQL
+      ? ((await store.listOperationLogs({ pageNum: 1, pageSize: 20 })).list || [])[0]
+      : await store.runInScope(function (d) { return (d.auditLogs || [])[0]; });
+    assert.ok(opLog, '应写操作日志');
+    assert.strictEqual(opLog.module, '公益时长');
+    assert.strictEqual(opLog.action, '发放公益时长');
+    assert.strictEqual(opLog.targetId, String(uid));
+    assert.ok(/\+3 小时/.test(opLog.targetDesc), '描述含发放小时数：' + opLog.targetDesc);
+    assert.ok(/"balance":0/.test(opLog.beforeJson), 'before 记录发放前余额');
+    assert.ok(/"balance":3/.test(opLog.afterJson), 'after 记录发放后余额');
+    assert.ok(/"reason":"新用户公益礼包"/.test(opLog.afterJson), 'after 记录原因');
     ok('操作日志：模块/动作/目标/前后余额/原因齐全');
 
     // 资质原图属于敏感材料：只有 farmer:material:view 能拿到 fileUrl
@@ -483,6 +505,8 @@ function orderFixture(no, userId, payAmount, freightAmount, status) {
     console.log('========================================================');
     console.log(failed ? '公益时长自测失败' : ('公益时长自测通过：' + passed + ' 项'));
     try { if (server && server.close) server.close(); } catch (e) {}
+    await harness.close(); // 关连接池，否则 MySQL 模式下进程不退出（断言全绿却 exit=124）
+
     setTimeout(function () { process.exit(failed ? 1 : 0); }, 250);
   }
 })();

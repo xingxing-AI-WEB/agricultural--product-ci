@@ -4,7 +4,29 @@ function traceId() {
   return 'req-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
 }
 
-function corsHeaders() {
+/**
+ * CORS 响应头。
+ *
+ * 默认（未配置 XZ_CORS_ORIGINS）沿用 `*`，保证既有部署与小程序/联调不被打断；
+ * 一旦配置了逗号分隔的来源白名单，则仅对白名单来源回显其 Origin 并加 Vary，
+ * 其余来源不下发 Allow-Origin（浏览器据此拦截），把「任意站点可读响应」收口。
+ * 认证走 Bearer Token（非 Cookie）且不下发 Allow-Credentials，故非典型 CSRF；
+ * 白名单主要用来缩小 XSS/令牌泄露时的危害面。
+ */
+function corsHeaders(res) {
+  const allow = String(process.env.XZ_CORS_ORIGINS || '').trim();
+  if (allow) {
+    const origin = res && res.__reqOrigin ? String(res.__reqOrigin) : '';
+    const list = allow.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+    const headers = {
+      'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type,Authorization,X-Requested-With',
+      'Access-Control-Max-Age': '86400',
+      'Vary': 'Origin',
+    };
+    if (origin && list.indexOf(origin) > -1) headers['Access-Control-Allow-Origin'] = origin;
+    return headers;
+  }
   return {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
@@ -13,11 +35,29 @@ function corsHeaders() {
   };
 }
 
+/**
+ * 通用安全响应头（2026-11-23 安全加固）：
+ * - nosniff：禁止浏览器按内容嗅探 MIME，挡住「上传伪装文件被当脚本执行」；
+ * - X-Frame-Options: SAMEORIGIN：防点击劫持（第三方页面 iframe 嵌套后台）；
+ * - Referrer-Policy：跨源时不下发完整 URL（令牌/查询参数不随 Referer 外泄）；
+ * - HSTS：仅在 HTTPS 响应时被浏览器采纳，HTTP 下自动忽略，故无副作用。
+ * 这里刻意不加严格 CSP：运营端依赖 Element Plus 的内联样式，强 CSP 会导致白屏。
+ */
+function securityHeaders() {
+  return {
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+  };
+}
+
 function send(res, statusCode, body) {
   const payload = JSON.stringify(body);
   res.writeHead(statusCode, Object.assign(
     { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(payload) },
-    corsHeaders()
+    corsHeaders(res),
+    securityHeaders()
   ));
   res.end(payload);
 }
@@ -120,6 +160,19 @@ function readRawBody(req, limitBytes) {
   });
 }
 
+/**
+ * 安全解码（2026-11-23）：decodeURIComponent 遇到非法百分号编码（如 %zz、%E0%A4%A）
+ * 会抛 URIError。原来直接调用会让带畸形查询串的请求 500；这里回退原文，
+ * 让参数按字面值参与后续校验，而不是把请求打成服务器错误。
+ */
+function safeDecode(s) {
+  try {
+    return decodeURIComponent(s);
+  } catch (e) {
+    return String(s);
+  }
+}
+
 /** 查询串解析：同名多值取最后一个，空串保留 */
 function parseQuery(search) {
   const out = {};
@@ -127,8 +180,8 @@ function parseQuery(search) {
   String(search).replace(/^\?/, '').split('&').forEach(function (pair) {
     if (!pair) return;
     const idx = pair.indexOf('=');
-    const k = decodeURIComponent(idx === -1 ? pair : pair.slice(0, idx));
-    const v = idx === -1 ? '' : decodeURIComponent(pair.slice(idx + 1).replace(/\+/g, ' '));
+    const k = safeDecode(idx === -1 ? pair : pair.slice(0, idx));
+    const v = idx === -1 ? '' : safeDecode(pair.slice(idx + 1).replace(/\+/g, ' '));
     out[k] = v;
   });
   return out;
@@ -142,4 +195,4 @@ function bizError(code, message, data) {
   return e;
 }
 
-module.exports = { send, ok, fail, readBody, readRawBody, parseQuery, bizError, corsHeaders };
+module.exports = { send, ok, fail, readBody, readRawBody, parseQuery, bizError, corsHeaders, securityHeaders };

@@ -61,8 +61,9 @@ export const storyVideoApi = {
     maxVideoMB: number
     maxVideoBytes: number
   }>('/admin/story-videos/options'),
-  list: (params: Record<string, unknown>) =>
-    get<PageResult<StoryVideoItem>>('/admin/story-videos/list', params),
+  /** silent=true 用于后台轮询：失败由页面统一提示，不再每条弹 toast */
+  list: (params: Record<string, unknown>, silent = false) =>
+    get<PageResult<StoryVideoItem>>('/admin/story-videos/list', params, silent),
   detail: (storyVideoId: number) =>
     get<StoryVideoItem>('/admin/story-videos/detail', { storyVideoId }),
   upload: (name: string, file: Blob) =>

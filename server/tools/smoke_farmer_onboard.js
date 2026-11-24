@@ -21,8 +21,10 @@ const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-onboard-' + Date.now());
 
 process.env.PORT = String(PORT);
-process.env.XZ_DATA_DIR = DATA_DIR;
-process.env.DB_DRIVER = 'json';
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.XZ_JWT_SECRET = 'onboard-secret';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
@@ -75,6 +77,7 @@ function certBody(name, phone, disabilityType, level) {
 (async function run() {
   try {
     await new Promise(function (r) { setTimeout(r, 800); });
+    await harness.prepare(); // MySQL 下重灌种子，避免上一个脚本留下的数据污染断言
 
     // 演示模式默认固定 openid；multi: 前缀才会按 code 生成不同用户
     const a = await call('POST', '/api/mp/auth/login', { code: 'multi:onboard-user-a' });
@@ -312,10 +315,12 @@ function certBody(name, phone, disabilityType, level) {
 
     console.log('========================================================');
     console.log('全部通过 ✅  共 ' + passed + ' 项断言');
+    await harness.close(); // 关连接池，否则 MySQL 模式下进程不退出（断言全绿却 exit=124）
     process.exit(0);
   } catch (e) {
     console.error('\n[FAIL] ' + e.message);
     console.error(e.stack);
+    await harness.close();
     process.exit(1);
   }
 })();

@@ -11,6 +11,7 @@ import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import MerchantAccountNotice from '@/components/MerchantAccountNotice.vue'
 import { useUserStore } from '@/store/user'
+import { runLoad } from '@/utils/pageLoad'
 
 const user = useUserStore()
 const admins = ref<AdminItem[]>([])
@@ -224,8 +225,8 @@ function roleName(code: string): string {
 }
 
 onMounted(() => {
-  load()
-  loadSubjects()
+  runLoad(load)
+  runLoad(loadSubjects)
 })
 </script>
 

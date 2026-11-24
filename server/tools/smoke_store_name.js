@@ -21,9 +21,13 @@ const os = require('os');
 const path = require('path');
 
 const DATA_DIR = path.join(os.tmpdir(), 'xz-storename-' + Date.now());
-fs.mkdirSync(DATA_DIR, { recursive: true });
-process.env.XZ_DATA_DIR = DATA_DIR;
-process.env.DB_DRIVER = 'json';
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  process.env.XZ_DATA_DIR = DATA_DIR;
+}
 
 const store = require('../src/store');
 const farmerProfile = require('../src/farmerProfile');
@@ -42,7 +46,7 @@ function farmer(id, name, contactName) {
 }
 
 (async function run() {
-  await store.init();
+  await harness.prepare();
 
   /* ① 新店名 = 店铺名称 */
   await store.runInScope(function (d) {
@@ -119,12 +123,13 @@ function farmer(id, name, contactName) {
     return true;
   });
 
-  await store.close();
+  await harness.close();
   console.log('');
   console.log('全部通过：' + passed + ' 项');
   process.exit(0);
-})().catch(function (e) {
+})().catch(async function (e) {
   console.error('');
   console.error('[FAIL] ' + (e && e.message || e));
+  try { await harness.close(); } catch (e2) {}
   process.exit(1);
 });
