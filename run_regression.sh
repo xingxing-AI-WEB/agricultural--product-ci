@@ -233,6 +233,7 @@ run_test "recent views" server tools/smoke_recent_views.js
 run_test "order commit compensation" server tools/smoke_order_commit_compensation.js
 run_test "health exposure" server tools/smoke_health_exposure.js
 run_test "txn hooks" server tools/smoke_txn_hooks.js
+run_test "notify dedup" server tools/smoke_notify_dedup.js
 run_test "cert material purge" server tools/smoke_cert_material_purge.js
 
 echo "" | tee -a "$LOG"
@@ -287,6 +288,21 @@ if [ "$MYSQL_RC" -eq 0 ]; then
   echo "[PASS] MySQL smoke" | tee -a "$LOG"
 else
   echo "[FAIL] MySQL smoke (exit=$MYSQL_RC)" | tee -a "$LOG"
+  FAILED=1
+fi
+
+# 快照分级 + 并发幂等：只有真 InnoDB 才能撞出并发同 eventId
+echo ">>> [START] MySQL snapshot tier (DB_NAME=${DB_NAME:-xiangzhu_youxuan_smoke3})" | tee -a "$LOG"
+(
+  cd "$ROOT/server"
+  DB_NAME="${DB_NAME:-xiangzhu_youxuan_smoke3}" SMOKE_DRIVER=mysql \
+    timeout 240 node tools/smoke_snapshot_tier_mysql.js 2>&1
+) | tee -a "$LOG"
+TIER_RC=${PIPESTATUS[0]}
+if [ "$TIER_RC" -eq 0 ]; then
+  echo "[PASS] MySQL snapshot tier" | tee -a "$LOG"
+else
+  echo "[FAIL] MySQL snapshot tier (exit=$TIER_RC)" | tee -a "$LOG"
   FAILED=1
 fi
 

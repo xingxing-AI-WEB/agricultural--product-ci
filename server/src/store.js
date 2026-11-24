@@ -61,6 +61,8 @@ module.exports = {
   /** 审计类大表的驱动级查询（MySQL 走 SQL，JSON 走内存） */
   listOperationLogs: driver.listOperationLogs,
   listMaterialLogs: driver.listMaterialLogs,
+  /** 支付/退款回调事件（tier=none，已不在快照里，只能走这里读） */
+  listNotifyEvents: driver.listNotifyEvents,
   countMerchantViewsToday: driver.countMerchantViewsToday,
   listUserTrackEvents: driver.listUserTrackEvents,
   counts: driver.counts,

@@ -333,6 +333,18 @@ function handleRequest(req, res) {
 
           const respondError = function (err) {
             const e = err || {};
+            /*
+             * 50011 = 访问了 tier=none 的集合（快照里没有这个集合）。
+             * 这是内部实现错误，不是用户能处理的业务错误：
+             * 原始 message 带集合名与分级机制，绝不能回显给小程序/后台/渠道方，
+             * 但必须进日志，否则运维只看到一句"服务繁忙"根本查不出是哪个集合。
+             */
+            if (e.code === 50011) {
+              logger.error('快照集合访问越界 ' + req.method + ' ' + url.pathname, {
+                code: e.code, message: String(e.message || '').slice(0, 300),
+              });
+              return fail(res, 50011, '服务繁忙，请稍后重试');
+            }
             if (e.biz) return fail(res, e.code, e.message);
             if (e.code && typeof e.code === 'number') return fail(res, e.code, e.message);
             const traceId = newTraceId();
@@ -424,6 +436,15 @@ function handleRequest(req, res) {
                   ok(res, data);
                 })
                 .catch(function (err) {
+                  /*
+                   * 重复回调（幂等钩子判重）：事务已整体回滚，什么都没写入。
+                   * 对微信/渠道方来说「已经处理过」就是成功，必须回 200，
+                   * 否则它会一直重推，把重复回调变成持续的 5xx 噪音。
+                   */
+                  if (err && err.duplicate === true) {
+                    ok(res, { duplicate: true });
+                    return;
+                  }
                   /*
                    * 提交失败补偿（2026-11-20）：有些处理器在 commit 之前做了独立的库层写入
                    * （最典型是下单先 claimStock 扣库存）。提交回滚会让订单消失，那次写入

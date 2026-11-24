@@ -39,6 +39,13 @@ const COLLECTION_PK = {
   debts: 'id',
   roles: 'id',
   adminUsers: 'adminId',
+  /*
+   * 商家代管人（plans/009）。这里漏登记 = 绑定关系静默不落库：
+   * trackCollection 拿不到 pk，push 进集合不会标插入，commitScope 只写脏实体，
+   * 于是「邀请码兑换成功」但库里一行都没有，工作台永远进不去，且没有任何报错。
+   */
+  merchantMembers: 'memberId',
+  merchantInvites: 'inviteId',
   // ---- v0.4 社区电商转型 ----
   shops: 'shopId',
   freightTemplates: 'id',
@@ -376,7 +383,19 @@ function trackSnapshot(data) {
  * @param {object} tracker 追踪器
  * @returns {object} 根代理（当 data 用）
  */
-function wrapSnapshot(data, tracker) {
+function wrapSnapshot(data, tracker, absent) {
+  /*
+   * tier=none 的集合（不含在快照里）一旦被读取就直接抛错。
+   *
+   * 为什么必须抛错而不是返回空数组：业务代码（payment.js rowsOf）用
+   * `if (!d[key]) d[key] = []` 兜底，返回空数组会让「判重」永远判不出重复 ——
+   * 不报错、只重复入账。这是 spec v1.3 事实 14 的正面处置。
+   *
+   * 为什么写在代理上而不是启动时扫源码：d[spec.collection] 这类泛化访问
+   * 必然误报（writeEntity / importSnapshot / 各类报表都这么写），
+   * 运行时陷阱只对真实访问路径生效，约 10 行替代一整套反误报清单。
+   */
+  const absentSet = absent instanceof Set ? absent : new Set(absent || []);
   const pkFields = {};
   const keysOf = function (list, pkField) {
     const set = {};
@@ -388,6 +407,15 @@ function wrapSnapshot(data, tracker) {
   };
 
   return new Proxy(data, {
+    get: function (target, prop, recv) {
+      if (typeof prop === 'string' && absentSet.has(prop)) {
+        const err = new Error('内部数据访问错误：集合 ' + prop + ' 未载入快照（tier=none）');
+        err.code = 50011;
+        err.biz = true;
+        throw err;
+      }
+      return Reflect.get(target, prop, recv);
+    },
     set: function (target, prop, value) {
       const key = typeof prop === 'string' ? prop : '';
       const pkField = COLLECTION_PK[key];

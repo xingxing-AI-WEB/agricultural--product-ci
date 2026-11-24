@@ -9,6 +9,7 @@
 
 const config = require('../config');
 const scope = require('../scope');
+const snapshotTiers = require('../snapshotTiers');
 const { trackSnapshot, wrapSnapshot, COLLECTION_PK } = require('../track');
 const { buildSeed } = require('../seed');
 const BIZ = config.BIZ;
@@ -1941,6 +1942,20 @@ async function buildSnapshotTemplateOnce() {
   try {
     for (let i = 0; i < SPECS.length; i++) {
       const spec = SPECS[i];
+      /*
+       * tier=none：不进快照。
+       * 必须 delete 而不是留一个 [] 占位：
+       *   1) 读路径的显式抛错由 track.js 的 get 陷阱按属性名负责，留不留 [] 都会抛；
+       *      但 structuredClone / Object.assign({}, snapshot) / importSnapshot
+       *      会真的去枚举并读取这个键，留 [] 会让它们读到一个"看起来空"的集合，
+       *      与「这个集合没有载入」的语义不符；
+       *   2) readScope 用「模板里是否存在该键」来补 absent 集合，
+       *      留 [] 会让这个判定失效。
+       */
+      if (snapshotTiers.tierOf(spec.collection) === 'none') {
+        delete d[spec.collection];
+        continue;
+      }
       const [rows] = await conn.query('SELECT * FROM `' + spec.table + '`');
       d[spec.collection] = rows.map(spec.from);
     }
@@ -2062,7 +2077,19 @@ async function readScope(options) {
   d.materialLogs = [];
   d.trackEvents = [];
   const tracker = trackSnapshot(d);
-  const root = wrapSnapshot(d, tracker);
+  /*
+   * 不进快照的集合 = 环境变量判定为 none 的 ∪ 模板里实际不存在的。
+   *
+   * 为什么要并上"模板里不存在"：模板按构建时的 tier 生成，而 absent 是每次请求现算。
+   * 若有人运行期把 XZ_SNAPSHOT_TIER_* 从 none 改回 live（不重启），模板里仍然没有这个键，
+   * 但 absent 已经放行 —— 读到 undefined、被 rowsOf 兜成 []，判重静默失效。
+   * 取并集让这个窗口期朝"抛错"的方向失败，而不是朝"静默放过重复"的方向失败。
+   */
+  const absent = snapshotTiers.absentOf(SPECS.map(function (s) { return s.collection; }));
+  SPECS.forEach(function (s) {
+    if (!(s.collection in template)) absent.add(s.collection);
+  });
+  const root = wrapSnapshot(d, tracker, absent);
   /*
    * 事务内钩子（2026-11-24，spec-arch-optimization v1.3 §6.1）
    *
@@ -2428,6 +2455,44 @@ async function queryPage(sql, countSql, params, pageNum, pageSize) {
   const [countRows] = await getPool().query(countSql, params || []);
   const total = countRows.length ? Number(countRows[0].n) : 0;
   return { list: rows, total: total, pageNum: pn, pageSize: ps, hasMore: pn * ps < total };
+}
+
+/**
+ * 支付/退款回调事件查询（2026-11-24）
+ *
+ * 该集合已降为 tier=none，不在请求级快照里，读取必须走这里。
+ * 与 listOperationLogs 同一定位：审计/回归断言用，不参与业务主链路。
+ */
+async function listNotifyEvents(q) {
+  const opt = q || {};
+  const where = [];
+  const params = [];
+  if (opt.orderNo) {
+    where.push('`order_no` = ?');
+    params.push(String(opt.orderNo));
+  }
+  const limit = Math.min(500, Math.max(1, Number(opt.limit) || 100));
+  const [rows] = await getPool().query(
+    'SELECT * FROM `payment_notify_events`' +
+      (where.length ? ' WHERE ' + where.join(' AND ') : '') +
+      ' ORDER BY `create_time` DESC LIMIT ?',
+    params.concat([limit])
+  );
+  return rows.map(function (r) {
+    return {
+      eventId: r.event_id,
+      provider: r.provider,
+      eventType: r.event_type,
+      orderNo: r.order_no,
+      transactionId: r.transaction_id,
+      amountFen: Number(r.amount_fen || 0),
+      payload: r.payload,
+      status: r.status,
+      message: r.message,
+      createTime: Number(r.create_time || 0),
+      processTime: Number(r.process_time || 0),
+    };
+  });
 }
 
 /** 操作日志分页查询（审计表数据量大，直接用 SQL 分页，不进请求快照） */
@@ -3633,7 +3698,7 @@ async function releaseStock(items, meta) {
 
 module.exports = {
   init, load, readScope, runInScope, reset, describe, close, cacheStats,
-  query, queryPage, listOperationLogs, listMaterialLogs, countMerchantViewsToday,
+  query, queryPage, listOperationLogs, listMaterialLogs, listNotifyEvents, countMerchantViewsToday,
   listUserTrackEvents,
   getPool, SPECS, SINGLE_SPECS,
   counts, importSnapshot, claimStock, releaseStock,

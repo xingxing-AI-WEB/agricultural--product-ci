@@ -12,6 +12,7 @@ const config = require('./config');
 const orderState = require('./orderState');
 const orderDeduction = require('./orderDeduction');
 const util = require('./util');
+const scopeRef = require('./scope');
 const { bizError } = require('./http');
 
 const PAYMENT_STATUS = {
@@ -116,17 +117,21 @@ function findRefundByOutRefundNo(d, outRefundNo) {
   })[0] || null;
 }
 
-function eventOf(d, eventId) {
-  const id = String(eventId || '');
-  if (!id) return null;
-  return rowsOf(d, 'paymentNotifyEvents').filter(function (e) { return e.eventId === id; })[0] || null;
-}
-
-function recordEvent(d, input) {
+/**
+ * 登记一条支付/退款回调事件。
+ *
+ * 2026-11-24（spec-arch-optimization v1.3 §6.1）：不再写内存数组，
+ * 改为在请求提交事务内登记 INSERT IGNORE（idempotency.claimEvent）。
+ *
+ * 刻意保持**同步签名**：它只是「登记钩子」，真正的 SQL 在提交时执行。
+ * 因此 payment.js 的调用点、failRefund 的签名、以及
+ * routes/admin/payment.js 与 routes/mp.trade.js 里对 failRefund 的同步调用都不用改。
+ *
+ * @param {object} ctx 请求上下文（需要 ctx.d；钩子句柄优先取 ctx.scope，其次取作用域 ALS）
+ */
+function recordEvent(ctx, input) {
   const eventId = String(input.eventId || '').trim();
   if (!eventId) throw bizError(40002, '支付通知缺少 eventId');
-  const exist = eventOf(d, eventId);
-  if (exist) return { duplicate: true, event: exist };
   const event = {
     eventId: eventId,
     provider: input.provider || 'mock',
@@ -140,7 +145,26 @@ function recordEvent(d, input) {
     createTime: now(),
     processTime: now(),
   };
-  rowsOf(d, 'paymentNotifyEvents').push(event);
+  const handle = (ctx && ctx.scope) || scopeRef.currentHandle();
+  if (handle && typeof handle.inTransaction === 'function') {
+    /*
+     * 判定与业务写同事务：重复 → 钩子抛 duplicate → commitOnce 整事务回滚，
+     * app.js 把 err.duplicate 映射成 200 + {duplicate:true}。
+     */
+    handle.inTransaction(function (tx) {
+      return require('./idempotency').claimEvent(tx, event);
+    });
+    return { duplicate: false, event: event };
+  }
+  /*
+   * 无钩子句柄（仅 JSON 驱动的极少数直连调用）：退回内存判重。
+   * MySQL 下 tier=none 会让 d.paymentNotifyEvents 读取直接抛 50011，
+   * 不会静默放过重复 —— 这是刻意的：宁可报错，不要重复入账。
+   */
+  const rows = rowsOf(ctx.d, 'paymentNotifyEvents');
+  const exist = rows.filter(function (e) { return e.eventId === eventId; })[0];
+  if (exist) return { duplicate: true, event: exist };
+  rows.push(event);
   return { duplicate: false, event: event };
 }
 
@@ -401,10 +425,14 @@ async function completePayment(ctx, input) {
     throw bizError(40921, '支付金额与订单不一致');
   }
   if (tx.status === PAYMENT_STATUS.PAID) {
-    return { orderNo: order.orderNo, payment: paymentView(tx), orderStatus: order.status, idempotent: true };
-  }
-  const duplicateEvent = eventOf(d, input.eventId);
-  if (duplicateEvent && duplicateEvent.status === 'processed') {
+    /*
+     * 重复回调：流水已 paid，直接幂等返回。
+     * 这里刻意**不查库**判断「这条 eventId 是否已处理过」：
+     *   - 入账不变量已由事务内 INSERT IGNORE 保证（同 eventId 第二次会整事务回滚），
+     *     本分支只是把「已付过」如实告诉调用方；
+     *   - paymentWatch 每次轮询到已支付流水都会走这里，多一次查询是纯开销；
+     *   - 查库失败会让原本成功的幂等返回变成错误，把兜底路径变成新的失败点。
+     */
     return { orderNo: order.orderNo, payment: paymentView(tx), orderStatus: order.status, idempotent: true };
   }
 
@@ -461,7 +489,7 @@ async function completePayment(ctx, input) {
       'pay-merchant:' + order.orderNo
     );
   }
-  recordEvent(d, {
+  recordEvent(ctx, {
     eventId: input.eventId,
     provider: tx.provider,
     eventType: 'payment.success',
@@ -613,10 +641,6 @@ async function completeRefund(ctx, order, input) {
     throw bizError(40904, '订单不在售后状态，不能完成退款');
   }
   const row = findRefund(ctx.d, order.refund.refundNo) || ensureRefundTransaction(ctx.d, order, order.refund.reason);
-  const duplicateEvent = eventOf(ctx.d, input.eventId);
-  if (duplicateEvent && duplicateEvent.status === 'processed') {
-    return { refund: refundView(order.refund), idempotent: true };
-  }
   const settledRows = require('./farmerIncome').settledRowsForOrder(ctx.d, order.orderNo);
   const auditorId = Number(input.operatorId || order.refund.auditorId || 0);
   const auditAt = order.refund.auditAt || textNow();
@@ -718,7 +742,7 @@ async function completeRefund(ctx, order, input) {
   row.successTime = now();
   row.notifyEventId = String(input.eventId || '');
   pushRefundState(row, REFUND_STATUS.REFUNDED, '渠道退款成功');
-  recordEvent(ctx.d, {
+  recordEvent(ctx, {
     eventId: input.eventId,
     provider: input.provider || 'mock',
     eventType: 'refund.success',
@@ -772,12 +796,25 @@ function failRefund(ctx, order, input) {
   if (!order || !order.refund) return null;
   const row = findRefund(ctx.d, order.refund.refundNo);
   if (!row) return null;
+  const reason = String((input && input.reason) || '渠道退款失败').slice(0, 128);
+  /*
+   * 终态短路（2026-11-24）：已经是 FAILED 且原因相同 → 这次是重复查询/重复回调。
+   *
+   * 必须在这里返回，不能靠事件幂等兜底：否则 claimEvent 判重会抛 duplicate，
+   * 整事务回滚后 app.js 把响应换成 {duplicate:true}，
+   * 于是 admin「退款查单」接口的 refundStatus / localStatus 等字段全丢、还不报错。
+   * 原因不同（ABNORMAL → CLOSED）时继续往下走：eventId 里带渠道状态，不会撞主键。
+   */
+  if (Number(order.refund.status) === REFUND_STATUS.FAILED &&
+      String(order.refund.failReason || '') === reason) {
+    return refundView(order.refund);
+  }
   order.refund.status = REFUND_STATUS.FAILED;
   order.paymentStatus = PAYMENT_STATUS.PAID;
-  order.refund.failReason = String((input && input.reason) || '渠道退款失败').slice(0, 128);
+  order.refund.failReason = reason;
   pushRefundState(row, REFUND_STATUS.FAILED, order.refund.failReason);
   row.notifyEventId = String((input && input.eventId) || '');
-  recordEvent(ctx.d, {
+  recordEvent(ctx, {
     eventId: input && input.eventId,
     provider: (input && input.provider) || 'wechat',
     eventType: 'refund.failed',
@@ -988,7 +1025,6 @@ module.exports = {
   findPaidPayment,
   findRefund,
   findRefundByOutRefundNo,
-  eventOf,
   paymentView,
   refundView,
   reconcileLocal,

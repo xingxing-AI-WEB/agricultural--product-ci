@@ -334,10 +334,12 @@ function waitHealthy(timeoutMs) {
       '支付成功后商品月销应增加本单件数 ' + paidQty);
     assert.strictEqual(soldAfterPay.soldText, '月销' + soldAfterPay.soldCount, '月销文案应与数字一致');
     ok('商品月销随支付增加：' + soldBefore + ' → ' + soldAfterPay.soldCount);
+    // 回调事件已降为 tier=none（不进快照），只能走驱动级查询
+    const events = await store.listNotifyEvents({ orderNo: order.orderNo });
     const payState = await store.runInScope(function (d) {
       return {
         tx: (d.paymentTransactions || []).filter(function (p) { return p.orderNo === order.orderNo; }),
-        events: (d.paymentNotifyEvents || []).filter(function (e) { return e.orderNo === order.orderNo; }),
+        events: events,
       };
     });
     assert.strictEqual(payState.tx.length, 1, '支付成功应写支付尝试');

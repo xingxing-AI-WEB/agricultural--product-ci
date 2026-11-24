@@ -267,6 +267,10 @@ async function readScope() {
    * JSON 驱动没有数据库事务，等价语义是「钩子全部成功才落盘」：
    * 任一钩子抛错 → 整份快照不写入，等价于 MySQL 的整事务回滚。
    *
+   * 注意：集合分级（snapshotTiers 的 live/window/none）**只在 MySQL 驱动生效**。
+   * JSON 快照始终全量载入，因为本地联调与自动化测试需要能直接读这些集合；
+   * 对应地，这里也不会给 wrapSnapshot 传 absent 集合，读取不会抛 50011。
+   *
    * 钩子两条硬约束，与 mysqlStore 一致：
    *   1) 必须幂等（失败重试会重跑钩子）
    *   2) 不得在钩子内再登记钩子（本驱动用定长 reduce，新登记的会被忽略并清掉）
@@ -392,6 +396,19 @@ function page(list, pageNum, pageSize) {
   };
 }
 
+/** 支付/退款回调事件查询（与 mysqlStore 同签名，见该处注释） */
+async function listNotifyEvents(q) {
+  const opt = q || {};
+  const source = scope.current() || loadFile();
+  let list = (source.paymentNotifyEvents || []).slice();
+  if (opt.orderNo) {
+    list = list.filter(function (e) { return String(e.orderNo) === String(opt.orderNo); });
+  }
+  list.sort(function (a, b) { return Number(b.createTime || 0) - Number(a.createTime || 0); });
+  const limit = Math.min(500, Math.max(1, Number(opt.limit) || 100));
+  return list.slice(0, limit);
+}
+
 async function listOperationLogs(q) {
   const source = scope.current() || loadFile();
   const latest = {};
@@ -473,7 +490,7 @@ module.exports = {
   init, load, readScope, runInScope, reset, describe, close, query,
   acquireRequestLock,
   cacheStats: function () { return { enabled: false, ttlMs: 0 }; },
-  listOperationLogs, listMaterialLogs, countMerchantViewsToday, listUserTrackEvents,
+  listOperationLogs, listMaterialLogs, listNotifyEvents, countMerchantViewsToday, listUserTrackEvents,
   DB_FILE, DATA_DIR,
   counts: async function () {
     const d = scope.current() || loadFile();

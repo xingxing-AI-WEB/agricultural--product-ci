@@ -1,7 +1,9 @@
 process.env.XZ_MFA_DEMO_CODE = '123456';
 /**
  * 第二批：支付流水、通知幂等、超时支付补偿、退款状态机和农户收益回冲。
- * 用法：node tools/smoke_payment_refund.js
+ * 用法：
+ *   node tools/smoke_payment_refund.js                      # 默认 JSON 驱动
+ *   SMOKE_DRIVER=mysql node tools/smoke_payment_refund.js   # 同一批断言跑真 MySQL
  */
 
 const assert = require('assert');
@@ -14,9 +16,11 @@ const PORT = 8798;
 const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = path.join(os.tmpdir(), 'xz-payment-refund-' + Date.now());
 
+// 驱动切换 + MySQL 库污染/连接池兜底，见 _smoke_harness.js
+const harness = require('./_smoke_harness');
 process.env.PORT = String(PORT);
-process.env.XZ_DATA_DIR = DATA_DIR;
-process.env.DB_DRIVER = 'json';
+const USE_MYSQL = harness.applyDriver();
+if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.XZ_JWT_SECRET = 'payment-refund-smoke';
 process.env.XZ_PAY_MODE = 'mock';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
@@ -141,6 +145,7 @@ function signedCallback(resource, privateKey) {
 (async function run() {
   try {
     await waitHealthy(15000);
+    await harness.prepare(); // MySQL 下重灌种子，避免上一个脚本留下的数据污染断言
     const mp = await call('POST', '/api/mp/auth/login', { code: 'payment-refund-smoke' });
     const adminLogin = await loginAdmin();
     const merchantLogin = await call('POST', '/api/admin/auth/login', {
@@ -204,12 +209,13 @@ function signedCallback(resource, privateKey) {
 
     console.log('\n【1】支付流水与通知幂等');
     const first = await createPaidOrder(mpToken, 'idempotent', true);
+    const firstEvents = await store.listNotifyEvents({ orderNo: first.orderNo });
     const firstState = await store.runInScope(function (d) {
       const order = d.orders.filter(function (o) { return o.orderNo === first.orderNo; })[0];
       return {
         order: order,
         tx: d.paymentTransactions.filter(function (p) { return p.orderNo === first.orderNo; }),
-        events: d.paymentNotifyEvents.filter(function (e) { return e.orderNo === first.orderNo; }),
+        events: firstEvents,
         ledger: d.platformLedger.filter(function (l) {
           return l.orderNo === first.orderNo && l.bizType === 'order_in';
         }),
@@ -240,10 +246,11 @@ function signedCallback(resource, privateKey) {
       amountFen: firstState.order.payAmount,
       eventId: firstState.events[0].eventId,
     }, mpToken);
+    const retryEvents = await store.listNotifyEvents({ orderNo: first.orderNo });
     const afterRetry = await store.runInScope(function (d) {
       return {
         tx: d.paymentTransactions.filter(function (p) { return p.orderNo === first.orderNo; }).length,
-        events: d.paymentNotifyEvents.filter(function (e) { return e.orderNo === first.orderNo; }).length,
+        events: retryEvents.length,
         ledger: d.platformLedger.filter(function (l) {
           return l.orderNo === first.orderNo && l.bizType === 'order_in';
         }).length,
@@ -527,6 +534,7 @@ function signedCallback(resource, privateKey) {
     process.exitCode = 1;
   } finally {
     server.close();
+    await harness.close(); // 关连接池，否则 MySQL 模式下进程不退出（断言全绿却 exit=124）
     setTimeout(function () {
       try { fs.rmSync(DATA_DIR, { recursive: true, force: true }); } catch (e) {}
       process.exit(process.exitCode || 0);
