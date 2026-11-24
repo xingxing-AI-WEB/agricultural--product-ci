@@ -792,11 +792,49 @@ function rejectRefund(ctx, admin, order, reason, options) {
   return order;
 }
 
+/**
+ * 该退款单已经「失败」过几次。
+ * 口径必须与 retryFailedRefund 的 attempts 一致：stateHistory 里 status=failed 的条数。
+ */
+function failedTimesOf(row) {
+  return ((row && row.stateHistory) || []).filter(function (s) {
+    return s && s.status === REFUND_STATE[REFUND_STATUS.FAILED];
+  }).length;
+}
+
+const EVENT_ID_MAX = 64; // 与 schema.sql 的 VARCHAR(64) 保持一致
+
+/**
+ * 「退款失败」事件的幂等键加尝试序号（2026-11-24 终审 P1-1）。
+ *
+ * 为什么必须带序号：同一退款单会被反复「重试 → 再失败」，
+ * 而运营查单给的 eventId 只由 (outRefundNo, 渠道状态) 决定，与第几次尝试无关。
+ * 不带序号时第二次失败必然撞主键：
+ *   claimEvent 抛 duplicate → commitOnce 整事务回滚 → app.js 返回 200 + {duplicate:true}，
+ *   本地退款单却停在 approved / refunding ——
+ *   既不是 failed（没资格重试）、也不是 refunded（钱也没退），退款单就此死锁，
+ *   而且接口还回 200，运营看不出问题。
+ *
+ * 加上序号后语义清晰为「渠道事实 + 该退款单第几次失败」：
+ *   - 同一尝试被重复查询/重复通知 → 先被 failRefund 的终态短路拦掉（不会走到这里）；
+ *   - 重试后的新失败 → 序号自增，各自有独立主键。
+ */
+function attemptEventId(base, attemptNo) {
+  const id = String(base || '').trim();
+  if (!id) return id;
+  const suffix = '-R' + attemptNo;
+  if (id.length + suffix.length <= EVENT_ID_MAX) return id + suffix;
+  // 超长时截断主体、保留序号：宁可牺牲前缀辨识度，也不能让主键变成非唯一
+  return id.slice(0, EVENT_ID_MAX - suffix.length) + suffix;
+}
+
 function failRefund(ctx, order, input) {
   if (!order || !order.refund) return null;
   const row = findRefund(ctx.d, order.refund.refundNo);
   if (!row) return null;
   const reason = String((input && input.reason) || '渠道退款失败').slice(0, 128);
+  // 必须在 pushRefundState 之前算：那一步会把本次失败也记进 stateHistory
+  const eventId = attemptEventId(input && input.eventId, failedTimesOf(row) + 1);
   /*
    * 终态短路（2026-11-24）：已经是 FAILED 且原因相同 → 这次是重复查询/重复回调。
    *
@@ -813,9 +851,9 @@ function failRefund(ctx, order, input) {
   order.paymentStatus = PAYMENT_STATUS.PAID;
   order.refund.failReason = reason;
   pushRefundState(row, REFUND_STATUS.FAILED, order.refund.failReason);
-  row.notifyEventId = String((input && input.eventId) || '');
+  row.notifyEventId = eventId; // 指向本条失败对应的幂等事件行（带尝试序号）
   recordEvent(ctx, {
-    eventId: input && input.eventId,
+    eventId: eventId,
     provider: (input && input.provider) || 'wechat',
     eventType: 'refund.failed',
     orderNo: order.orderNo,
@@ -868,9 +906,7 @@ async function retryFailedRefund(ctx, admin, order, options) {
   if (!autoCancelled && Number(order.status) !== orderState.STATUS.AFTER_SALE) {
     throw bizError(40904, '订单状态已变更，请刷新');
   }
-  const attempts = (row.stateHistory || []).filter(function (s) {
-    return s && s.status === REFUND_STATE[REFUND_STATUS.FAILED];
-  }).length;
+  const attempts = failedTimesOf(row);
   order.refund.status = REFUND_STATUS.APPROVED;
   order.refund.failReason = '';
   order.refund.auditorId = Number(admin.adminId || admin.id || 0);

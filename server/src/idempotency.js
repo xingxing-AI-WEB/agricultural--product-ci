@@ -3,10 +3,10 @@
  *
  * 铁律：**绝不自己取连接**。
  * claimEvent 收到的 tx 由 store 的事务内钩子传入（{ kind:'mysql', conn }），
- * 因此这条 INSERT IGNORE 与订单状态、资金台账在**同一个事务**里。
+ * 因此这条 INSERT 与订单状态、资金台账在**同一个事务**里。
  *
  * 为什么不能用独立连接（直觉做法，会出事）：
- *   入口先 INSERT IGNORE 成功 → 业务校验失败（如金额不符 40921）或进程崩溃
+ *   入口先 INSERT 成功 → 业务校验失败（如金额不符 40921）或进程崩溃
  *   → 事件行已提交（status=processed）、订单却没入账；
  *   微信重试同 eventId → 被判 duplicate 直接 200 → 钱到了、单永远不付。
  *
@@ -25,10 +25,25 @@ function duplicateError(eventId) {
 }
 
 const INSERT_EVENT_SQL =
-  'INSERT IGNORE INTO `payment_notify_events` ' +
+  'INSERT INTO `payment_notify_events` ' +
   '(`event_id`,`provider`,`event_type`,`order_no`,`transaction_id`,`amount_fen`,' +
   '`payload`,`status`,`message`,`create_time`,`process_time`) ' +
   'VALUES (?,?,?,?,?,?,?,?,?,?,?)';
+
+/**
+ * 只有主键冲突（errno 1062）才算「重复」。
+ *
+ * 为什么不再用 INSERT IGNORE + affectedRows：
+ *   IGNORE 会把「event_id 超长被截断」「NOT NULL 违约」「枚举值非法」等
+ *   一律降级成 warning，affectedRows 变 0 —— 于是被误判成 duplicate，
+ *   整事务回滚、接口回 200 {duplicate:true}，真正的数据错误被彻底吞掉。
+ *   显式 INSERT 让这些错误照常抛出（500 + 日志），判重只认 1062。
+ */
+function isDuplicateKeyError(e) {
+  if (!e) return false;
+  if (e.errno === 1062) return true;
+  return e.code === 'ER_DUP_ENTRY' || e.code === 'SQLITE_CONSTRAINT_PRIMARYKEY';
+}
 
 /**
  * 登记一条回调事件。已存在则抛 duplicateError（调用方不要吞掉，必须让它冒泡到事务边界）。
@@ -38,21 +53,26 @@ const INSERT_EVENT_SQL =
  */
 async function claimEvent(tx, ev) {
   if (tx && tx.kind === 'mysql') {
-    const [res] = await tx.conn.query(INSERT_EVENT_SQL, [
-      ev.eventId,
-      ev.provider || 'mock',
-      ev.eventType || 'payment.success',
-      String(ev.orderNo || ''),
-      String(ev.transactionId || ''),
-      Number(ev.amountFen || 0),
-      ev.payload ? JSON.stringify(ev.payload) : null,
-      ev.status || 'processed',
-      String(ev.message || '').slice(0, 255),
-      Number(ev.createTime || Date.now()),
-      Number(ev.processTime || Date.now()),
-    ]);
-    // affectedRows === 0 是权威判重依据：主键冲突被 IGNORE 掉
-    if (!res || res.affectedRows === 0) throw duplicateError(ev.eventId);
+    let res;
+    try {
+      [res] = await tx.conn.query(INSERT_EVENT_SQL, [
+        ev.eventId,
+        ev.provider || 'mock',
+        ev.eventType || 'payment.success',
+        String(ev.orderNo || ''),
+        String(ev.transactionId || ''),
+        Number(ev.amountFen || 0),
+        ev.payload ? JSON.stringify(ev.payload) : null,
+        ev.status || 'processed',
+        String(ev.message || '').slice(0, 255),
+        Number(ev.createTime || Date.now()),
+        Number(ev.processTime || Date.now()),
+      ]);
+    } catch (e) {
+      if (isDuplicateKeyError(e)) throw duplicateError(ev.eventId);
+      throw e; // 超长/约束/连接错误必须原样上抛，不能伪装成重复
+    }
+    if (!res) throw new Error('登记回调事件失败：无返回结果');
     return { duplicate: false };
   }
 

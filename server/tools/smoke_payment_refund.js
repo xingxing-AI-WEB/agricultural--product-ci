@@ -526,6 +526,113 @@ function signedCallback(resource, privateKey) {
     assert.notStrictEqual(again.code, 0, '已退款订单不能再次重试');
     ok('退款失败可经运营端重试闭环（stateHistory 留重试轨迹），二次重试被拦截');
 
+    console.log('\n【9】退款失败 → 重试 → 再失败（P1 回归：判重键必须按尝试次数区分）');
+    const ninth = await createPaidOrder(mpToken, 'refund-retry-fail', true);
+    await completeOrder(mpToken, merchantToken, ninth.orderNo);
+    const ninthReq = await call('POST', '/api/mp/order/refund', {
+      orderNo: ninth.orderNo, reason: '商品与描述不符', desc: '重试后再失败回归',
+    }, mpToken);
+
+    /*
+     * 「渠道受理成功（channel_pending）→ 运营主动查单拿到 ABNORMAL」只有真实微信环境才有；
+     * 演示模式会一步闭环成 refunded，复现不出「重试后再失败」。
+     * 这里把支付模式临时切到 wechat 并替换渠道调用，本地代码路径与生产完全一致。
+     */
+    const config = require(path.join(__dirname, '..', 'src', 'config.js'));
+    const prevPayMode = config.payment.mode;
+    const originPay = {
+      createRefund: wechatPay.createRefund,
+      queryRefund: wechatPay.queryRefund,
+      credentialsReady: wechatPay.credentialsReady,
+    };
+    let channelStatus = 'ABNORMAL';
+    const readRefundState = function (refundNo) {
+      return store.runInScope(function (d) {
+        const order = d.orders.filter(function (o) { return o.orderNo === ninth.orderNo; })[0];
+        return {
+          order: order,
+          refund: d.refundTransactions.filter(function (r) { return r.refundNo === refundNo; })[0],
+        };
+      });
+    };
+    try {
+      config.payment.mode = 'wechat';
+      wechatPay.credentialsReady = function () { return true; };
+      wechatPay.createRefund = async function (order, refundRow) {
+        return { refund_id: 'WXREF' + refundRow.id, status: 'PROCESSING' };
+      };
+      wechatPay.queryRefund = async function (refundRow) {
+        return { refund_id: 'WXREF' + refundRow.id, refund_status: channelStatus };
+      };
+
+      await call('POST', '/api/admin/order/aftersale/handle', {
+        orderNo: ninth.orderNo, result: 'agree', remark: '回归：同意退款',
+      }, adminToken);
+      const submitting = await readRefundState(ninthReq.refundNo);
+      assert.strictEqual(submitting.refund.status, 'channel_pending');
+      assert.strictEqual(submitting.order.paymentStatus, 'refunding');
+
+      const q1 = await call('POST', '/api/admin/payment/refund/query', {
+        refundNo: ninthReq.refundNo,
+      }, adminToken);
+      assert.strictEqual(q1.refundStatus, 'ABNORMAL');
+      assert.strictEqual(q1.localRefundStatus, 5);
+      const failed1 = await readRefundState(ninthReq.refundNo);
+      assert.strictEqual(failed1.refund.status, 'failed');
+      assert.strictEqual(failed1.order.refund.status, 5);
+      ok('渠道返回 ABNORMAL 时退款单落 FAILED，查单响应字段完整');
+
+      await call('POST', '/api/admin/order/refund/retry', { orderNo: ninth.orderNo }, adminToken);
+      const retriedAgain = await readRefundState(ninthReq.refundNo);
+      assert.strictEqual(retriedAgain.refund.status, 'channel_pending');
+      assert.strictEqual(retriedAgain.order.refund.status, 4);
+      ok('运营重试把退款单重置为审核通过并重新提交渠道');
+
+      /*
+       * 关键断言：第二次 ABNORMAL 的 eventId 与第一次只差「尝试序号」。
+       * 修复前两者完全相同 → claimEvent 判重 → 整事务回滚 → app.js 回 200 {duplicate:true}
+       * → 退款单停在 channel_pending：既不能重试、钱也没退。这行就是防这个死锁。
+       */
+      const q2 = await call('POST', '/api/admin/payment/refund/query', {
+        refundNo: ninthReq.refundNo,
+      }, adminToken);
+      assert.strictEqual(q2.refundStatus, 'ABNORMAL');
+      assert.strictEqual(q2.localRefundStatus, 5, '第二次失败必须落到 FAILED，不能被判重吞掉');
+      assert.ok(q2.localStatus !== undefined, '查单响应不能退化成 {duplicate:true}');
+      const failed2 = await readRefundState(ninthReq.refundNo);
+      assert.strictEqual(failed2.refund.status, 'failed');
+      assert.strictEqual(failed2.order.refund.status, 5);
+      assert.strictEqual(failed2.order.refund.failReason, 'ABNORMAL');
+
+      const failEvents = (await store.listNotifyEvents({ orderNo: ninth.orderNo }))
+        .filter(function (e) { return e.eventType === 'refund.failed'; });
+      assert.strictEqual(failEvents.length, 2,
+        '每次失败各留一条事件：' + JSON.stringify(failEvents.map(function (e) { return e.eventId; })));
+      const failIds = failEvents.map(function (e) { return String(e.eventId); }).sort();
+      assert.ok(/-R1$/.test(failIds[0]) && /-R2$/.test(failIds[1]),
+        '判重键必须带尝试序号：' + JSON.stringify(failIds));
+      ok('失败 → 重试 → 再失败各自落独立事件行，退款单未死锁');
+
+      // 再失败之后仍能重试，并最终闭环 —— 证明状态机没被卡死
+      await call('POST', '/api/admin/order/refund/retry', { orderNo: ninth.orderNo }, adminToken);
+      channelStatus = 'SUCCESS';
+      const q3 = await call('POST', '/api/admin/payment/refund/query', {
+        refundNo: ninthReq.refundNo,
+      }, adminToken);
+      assert.strictEqual(q3.refundStatus, 'SUCCESS');
+      const done = await readRefundState(ninthReq.refundNo);
+      assert.strictEqual(done.refund.status, 'refunded');
+      assert.strictEqual(done.order.refund.status, 3);
+      assert.strictEqual(done.order.paymentStatus, 'refunded');
+      assert.strictEqual(done.order.status, 6);
+      ok('第三次重试后渠道返回 SUCCESS，退款单正常闭环');
+    } finally {
+      config.payment.mode = prevPayMode;
+      wechatPay.createRefund = originPay.createRefund;
+      wechatPay.queryRefund = originPay.queryRefund;
+      wechatPay.credentialsReady = originPay.credentialsReady;
+    }
+
     console.log('========================================================');
     console.log('全部通过 ✅ 共 ' + passed + ' 项断言');
   } catch (e) {

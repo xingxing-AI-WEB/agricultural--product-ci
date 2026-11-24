@@ -237,6 +237,35 @@ async function call(method, url, body, token) {
     assert.strictEqual(eventsAfterDup.length, 1, '重复回调不得多写事件行');
     ok('事务内钩子判重：重复 eventId 返回 {duplicate:true} 且整事务回滚');
 
+    /*
+     * R1 回归：只有主键冲突（1062）才算重复。
+     * INSERT IGNORE 会把「event_id 超长被截断」「NOT NULL 违约」等一并降级成 warning，
+     * affectedRows 变 0 → 被误判成 duplicate → 整事务回滚 + 200 {duplicate:true}，
+     * 真实的数据错误被彻底吞掉。这里用假连接把两类错误各喂一次，断言分得清。
+     */
+    const idempotency = require(path.join(__dirname, '..', 'src', 'idempotency.js'));
+    const fakeEvent = { eventId: 'ERRCLASSIFY-1', provider: 'mock', eventType: 'payment.success' };
+    const fakeTx = function (err) {
+      return {
+        kind: 'mysql',
+        conn: { query: function () { return Promise.reject(err); } },
+      };
+    };
+    let dupErr = null;
+    try {
+      await idempotency.claimEvent(fakeTx({ errno: 1062, code: 'ER_DUP_ENTRY' }), fakeEvent);
+    } catch (e) { dupErr = e; }
+    assert.ok(dupErr && dupErr.duplicate === true, '1062 必须判为重复');
+    assert.strictEqual(dupErr.code, 20000);
+    const tooLong = { errno: 1406, code: 'ER_DATA_TOO_LONG', message: 'Data too long for column event_id' };
+    let otherErr = null;
+    try {
+      await idempotency.claimEvent(fakeTx(tooLong), fakeEvent);
+    } catch (e) { otherErr = e; }
+    assert.strictEqual(otherErr, tooLong, '非 1062 的错误必须原样上抛，不能被改写成 duplicate');
+    assert.ok(!otherErr.duplicate, '字段超长/约束错误不得被当成重复');
+    ok('判重只认主键冲突 1062，字段超长等真实错误原样上抛（R1 回归）');
+
     console.log('========================================================');
     console.log('✅ 全部通过（' + passed + ' 项）');
     await harness.close();
