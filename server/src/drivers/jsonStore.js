@@ -409,6 +409,25 @@ async function listNotifyEvents(q) {
   return list.slice(0, limit);
 }
 
+/**
+ * 订单状态流水查询（2026-11-24，M3 窗口化配套）
+ *
+ * JSON 驱动不做分级，集合始终全量在内存里，所以这里就是内存过滤。
+ * 保留这个 API 是为了让业务层不感知驱动差异：
+ * 生产（mysql）走 SQL，本地/测试（json）走内存，调用方写法一致。
+ */
+async function listOrderStatusLogs(q) {
+  const opt = q || {};
+  const orderNo = String(opt.orderNo || '');
+  if (!orderNo) return [];
+  const source = scope.current() || loadFile();
+  const limit = Math.min(500, Math.max(1, Number(opt.limit) || 200));
+  return (source.orderStatusLogs || [])
+    .filter(function (l) { return String(l.orderNo) === orderNo; })
+    .sort(function (a, b) { return Number(a.id) - Number(b.id); })
+    .slice(-limit);
+}
+
 async function listOperationLogs(q) {
   const source = scope.current() || loadFile();
   const latest = {};
@@ -490,7 +509,7 @@ module.exports = {
   init, load, readScope, runInScope, reset, describe, close, query,
   acquireRequestLock,
   cacheStats: function () { return { enabled: false, ttlMs: 0 }; },
-  listOperationLogs, listMaterialLogs, listNotifyEvents, countMerchantViewsToday, listUserTrackEvents,
+  listOperationLogs, listMaterialLogs, listNotifyEvents, listOrderStatusLogs, countMerchantViewsToday, listUserTrackEvents,
   DB_FILE, DATA_DIR,
   counts: async function () {
     const d = scope.current() || loadFile();

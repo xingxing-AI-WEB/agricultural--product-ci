@@ -23,6 +23,7 @@ const merchantSettlement = require('../merchantSettlement');
 const merchantAccount = require('../merchantAccount');
 const payment = require('../payment');
 const store = require('../store');
+const orderStatusQuery = require('../orderStatusQuery');
 const storyVideos = require('../storyVideos');
 const goodsModeration = require('../goodsModeration');
 const goodsValidation = require('../goodsValidation');
@@ -285,7 +286,7 @@ function findOrderForMerchant(d, m, orderNo) {
   return order;
 }
 
-function orderViewForMerchant(d, m, order) {
+async function orderViewForMerchant(ctx, m, order) {
   const items = merchantScope.orderItemsFor(m.actor, order);
   const goodsAmountFen = items.reduce(function (sum, item) {
     return sum + Number(item.price || 0) * Number(item.qty || 0);
@@ -329,16 +330,7 @@ function orderViewForMerchant(d, m, order) {
     canShip: Number(order.status) === 1 && whole && Number(order.fulfillType) === 2,
     canAuditRefund: Number(order.status) === 5 && whole,
     needsSplit: !whole,
-    statusLogs: (d.orderStatusLogs || [])
-      .filter(function (log) { return String(log.orderNo) === String(order.orderNo); })
-      .map(function (log) {
-        return {
-          fromStatus: Number(log.fromStatus),
-          toStatus: Number(log.toStatus),
-          time: log.createdAt,
-          remark: log.remark || '',
-        };
-      }),
+    statusLogs: await orderStatusQuery.statusLogsOf(ctx, order.orderNo),
   };
 }
 
@@ -1081,7 +1073,7 @@ module.exports = {
     handle: function (ctx) {
       const m = currentMerchant(ctx.d, ctx.user.userId);
       const order = findOrderForMerchant(ctx.d, m, ctx.q.orderNo);
-      return orderViewForMerchant(ctx.d, m, order);
+      return orderViewForMerchant(ctx, m, order);
     },
   },
 
@@ -1131,7 +1123,7 @@ module.exports = {
         auditNote: '商家审核通过，发起原路退款',
       });
       ctx.save();
-      return orderViewForMerchant(ctx.d, m, order);
+      return orderViewForMerchant(ctx, m, order);
     },
   },
 
@@ -1156,7 +1148,7 @@ module.exports = {
         remark: '商家驳回售后申请：' + reason.slice(0, 80),
       });
       ctx.save();
-      return orderViewForMerchant(ctx.d, m, order);
+      return orderViewForMerchant(ctx, m, order);
     },
   },
 

@@ -308,6 +308,21 @@ else
   FAILED=1
 fi
 
+# 状态流水窗口化（M3）：窗口只在 mysqlStore 生效，JSON 下测窗口是恒真假绿
+echo ">>> [START] MySQL snapshot window (DB_NAME=${DB_NAME:-xiangzhu_youxuan_smoke3})" | tee -a "$LOG"
+(
+  cd "$ROOT/server"
+  DB_NAME="${DB_NAME:-xiangzhu_youxuan_smoke3}" SMOKE_DRIVER=mysql \
+    timeout 240 node tools/smoke_snapshot_window_mysql.js 2>&1
+) | tee -a "$LOG"
+WINDOW_RC=${PIPESTATUS[0]}
+if [ "$WINDOW_RC" -eq 0 ]; then
+  echo "[PASS] MySQL snapshot window" | tee -a "$LOG"
+else
+  echo "[FAIL] MySQL snapshot window (exit=$WINDOW_RC)" | tee -a "$LOG"
+  FAILED=1
+fi
+
 # 库存补偿必须在 MySQL 下验证才算数：JSON 驱动靠进程内串行锁，天然不会暴露
 # 「事务回滚了但库存没还」这类问题。本用例会 reset 库，放在 smoke_mysql 之后跑。
 echo ">>> [START] MySQL stock compensation (DB_NAME=${DB_NAME:-xiangzhu_youxuan_smoke3})" | tee -a "$LOG"

@@ -22,6 +22,18 @@ const TIER_DEFAULT = {
   // 判重已下推主键（idempotency.claimEvent），业务层不再读这个集合；
   // 留在快照里纯属浪费（它是三张只增不减速增长表之一）。
   paymentNotifyEvents: 'none',
+
+  /*
+   * order_status_log：只增不减速增长表里最大的一张（严重阈值 167MB/300MB）。
+   *
+   * 窗口化前提（M3 强制配套，缺一不可）：
+   *   唯一业务读取点 routes/mp.merchant.js 的订单详情，已改为「快照 ∪ 查库」
+   *   （store.listOrderStatusLogs）。窗口外的老订单流水只能靠查库取回，
+   *   若回退这个读取点而不改回 live，老订单详情会少流水 —— 用户可见。
+   *
+   * 写路径不受影响：仍走快照脏写 + commitOnce，与窗口化无关。
+   */
+  orderStatusLogs: 'window',
 };
 
 const VALID = ['live', 'window', 'none'];

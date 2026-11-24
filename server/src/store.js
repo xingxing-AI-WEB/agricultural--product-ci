@@ -63,6 +63,8 @@ module.exports = {
   listMaterialLogs: driver.listMaterialLogs,
   /** 支付/退款回调事件（tier=none，已不在快照里，只能走这里读） */
   listNotifyEvents: driver.listNotifyEvents,
+  /** 订单状态流水（tier=window，窗口外的历史只能走这里读） */
+  listOrderStatusLogs: driver.listOrderStatusLogs,
   countMerchantViewsToday: driver.countMerchantViewsToday,
   listUserTrackEvents: driver.listUserTrackEvents,
   counts: driver.counts,

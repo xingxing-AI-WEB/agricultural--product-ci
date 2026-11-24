@@ -1956,6 +1956,29 @@ async function buildSnapshotTemplateOnce() {
         delete d[spec.collection];
         continue;
       }
+      /*
+       * tier=window：只载入最近 N 行（按主键倒序）。
+       *
+       * 为什么用 ORDER BY pk DESC LIMIT ? 而不是 id > MAX(id) - ?：
+       *   AUTO_INCREMENT 有回滚空洞时后者会返回少于 N 行，
+       *   让"载入行数 = 窗口行数"这类断言不稳定。
+       *
+       * 为什么只允许 pk=id：windowRows 语义是"最近 N 行"，非自增主键
+       * 无法定义"最近"。这类集合若被配置成 window 属于误配，
+       * 直接抛错比静默按错误语义载入安全。
+       */
+      if (snapshotTiers.tierOf(spec.collection) === 'window') {
+        if (spec.pk !== 'id') {
+          throw new Error('快照分级误配：集合 ' + spec.collection + ' 的主键不是 id，不支持 window 分级');
+        }
+        const n = snapshotTiers.windowRows();
+        const [winRows] = await conn.query(
+          'SELECT * FROM `' + spec.table + '` ORDER BY `' + spec.pk + '` DESC LIMIT ?',
+          [n]
+        );
+        d[spec.collection] = winRows.map(spec.from);
+        continue;
+      }
       const [rows] = await conn.query('SELECT * FROM `' + spec.table + '`');
       d[spec.collection] = rows.map(spec.from);
     }
@@ -2493,6 +2516,36 @@ async function listNotifyEvents(q) {
       processTime: Number(r.process_time || 0),
     };
   });
+}
+
+/**
+ * 订单状态流水查询（2026-11-24，M3 窗口化配套）
+ *
+ * order_status_log 已降为 tier=window，快照只留最近 XZ_SNAPSHOT_WINDOW_ROWS 行。
+ * 窗口外老订单的流水只能从这里取。
+ *
+ * ⚠️ 调用方必须做「快照 ∪ 查库」的并集，不能只查库：
+ *   1) 快照里含本请求已改但**尚未提交**的流水
+ *      （如商家审核退款 → ctx.save() → 立刻返回订单详情，此时查库看不到这条）；
+ *   2) 查库拿到窗口外的历史。
+ *   只查库漏 1)，只查快照漏 2)。
+ *
+ * 取最新 N 条后按 id 正序返回：单订单流水通常 <20 条，上限只是防御，
+ * 真触顶时保留最近记录比保留最早记录更有用。
+ */
+async function listOrderStatusLogs(q) {
+  const opt = q || {};
+  const orderNo = String(opt.orderNo || '');
+  if (!orderNo) return [];
+  const spec = BY_COLLECTION.orderStatusLogs;
+  if (!spec) throw new Error('内部错误：SPECS 中缺少 orderStatusLogs 定义');
+  const limit = Math.min(500, Math.max(1, Number(opt.limit) || 200));
+  const [rows] = await getPool().query(
+    'SELECT * FROM (SELECT * FROM `order_status_log` WHERE `order_no` = ? ' +
+      'ORDER BY `id` DESC LIMIT ?) t ORDER BY `id` ASC',
+    [orderNo, limit]
+  );
+  return rows.map(spec.from);
 }
 
 /** 操作日志分页查询（审计表数据量大，直接用 SQL 分页，不进请求快照） */
@@ -3698,7 +3751,7 @@ async function releaseStock(items, meta) {
 
 module.exports = {
   init, load, readScope, runInScope, reset, describe, close, cacheStats,
-  query, queryPage, listOperationLogs, listMaterialLogs, listNotifyEvents, countMerchantViewsToday,
+  query, queryPage, listOperationLogs, listMaterialLogs, listNotifyEvents, listOrderStatusLogs, countMerchantViewsToday,
   listUserTrackEvents,
   getPool, SPECS, SINGLE_SPECS,
   counts, importSnapshot, claimStock, releaseStock,
