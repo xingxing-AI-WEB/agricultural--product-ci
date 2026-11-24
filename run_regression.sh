@@ -233,6 +233,8 @@ run_test "recent views" server tools/smoke_recent_views.js
 run_test "order commit compensation" server tools/smoke_order_commit_compensation.js
 run_test "health exposure" server tools/smoke_health_exposure.js
 run_test "txn hooks" server tools/smoke_txn_hooks.js
+# 静态自检：相对 require 写错层级只能在跑到那一行时炸，冷分支里等于埋雷。
+run_test "require paths" server tools/smoke_require_paths.js
 run_test "notify dedup" server tools/smoke_notify_dedup.js
 run_test "cert material purge" server tools/smoke_cert_material_purge.js
 

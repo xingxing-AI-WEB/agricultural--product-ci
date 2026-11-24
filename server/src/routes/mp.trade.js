@@ -906,7 +906,7 @@ module.exports = {
       if (!order) throw bizError(40403, '订单不存在');
       if (Number(r.amount && r.amount.refund) !== Number(refund.amountFen)) {
         // 同 payment.completePayment：biz 错误不进日志，这条又不写事件表，必须显式留痕
-        require('../../logger').warn('退款通知金额不符，已拒绝完成退款', {
+        require('../logger').warn('退款通知金额不符，已拒绝完成退款', {
           orderNo: refund.orderNo,
           refundNo: refund.refundNo,
           outRefundNo: String(r.out_refund_no || ''),
