@@ -814,6 +814,12 @@ module.exports = {
       if (payment.paymentMode() !== 'mock') throw bizError(40400, '接口不存在');
       const o = rules.findOrder(ctx.q.orderNo);
       if (!o || o.userId !== ctx.user.userId) throw bizError(40403, '订单不存在');
+      // 校验流水归属：outTradeNo 由前端传入，若不校验可能拿他人流水触发本单支付，
+      // 造成订单与流水错配、对账混乱（仅 mock 模式可达）。
+      const mtx = payment.findPayment(ctx.d, ctx.q.outTradeNo);
+      if (!mtx || String(mtx.orderNo) !== String(o.orderNo)) {
+        throw bizError(40403, '支付流水与订单不匹配');
+      }
       const out = await payment.completePayment(ctx, {
         orderNo: o.orderNo,
         outTradeNo: ctx.q.outTradeNo,
@@ -899,6 +905,15 @@ module.exports = {
       const order = rules.findOrder(refund.orderNo);
       if (!order) throw bizError(40403, '订单不存在');
       if (Number(r.amount && r.amount.refund) !== Number(refund.amountFen)) {
+        // 同 payment.completePayment：biz 错误不进日志，这条又不写事件表，必须显式留痕
+        require('../../logger').warn('退款通知金额不符，已拒绝完成退款', {
+          orderNo: refund.orderNo,
+          refundNo: refund.refundNo,
+          outRefundNo: String(r.out_refund_no || ''),
+          eventId: String(note.eventId || ''),
+          channelRefundFen: Number(r.amount && r.amount.refund),
+          expectRefundFen: Number(refund.amountFen),
+        });
         throw bizError(40921, '退款通知金额与退款流水不一致');
       }
       if (r.transaction_id && refund.transactionId &&
@@ -1104,6 +1119,8 @@ ROUTES['POST /api/mp/order/batch-create'] = {
   handle: async function (ctx) {
     const groups = Array.isArray(ctx.q.groups) ? ctx.q.groups : [];
     if (!groups.length) throw require('../http').bizError(40002, '请选择要结算的商品');
+    // 上限保护：每个分组都走完整下单链路（库存/试算/写库），无上限会被超大数组打爆。
+    if (groups.length > 20) throw require('../http').bizError(40002, '一次最多结算 20 组商品');
     const orders = [];
     for (let i = 0; i < groups.length; i++) {
       const g = Object.assign({}, groups[i], {
@@ -1124,6 +1141,8 @@ ROUTES['POST /api/mp/order/batch-pay'] = {
   handle: async function (ctx) {
     const nos = Array.isArray(ctx.q.orderNos) ? ctx.q.orderNos : [];
     if (!nos.length) throw require('../http').bizError(40002, '请选择要支付的订单');
+    // 每笔都走完整支付链路（含微信下单），限制批量规模避免放大成本。
+    if (nos.length > 20) throw require('../http').bizError(40002, '一次最多支付 20 笔订单');
     const orders = [];
     for (let i = 0; i < nos.length; i++) {
       orders.push(await ROUTES['POST /api/mp/order/pay'].handle(batchCtx(ctx, { orderNo: nos[i] })));

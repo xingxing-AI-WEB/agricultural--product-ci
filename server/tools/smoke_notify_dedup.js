@@ -266,6 +266,40 @@ async function call(method, url, body, token) {
     assert.ok(!otherErr.duplicate, '字段超长/约束错误不得被当成重复');
     ok('判重只认主键冲突 1062，字段超长等真实错误原样上抛（R1 回归）');
 
+    /*
+     * 静态防回归闸：paymentNotifyEvents 已退出快照（tier=none），
+     * 业务层再直接读 ctx.d.paymentNotifyEvents 会抛 50011。
+     *
+     * 这个坑的可怕之处是「JSON 测试全绿、生产才炸」：JSON 驱动不做分级，
+     * 集合一直在快照里，本地怎么写都能过。所以只能靠源码扫描拦。
+     */
+    const SRC = path.join(__dirname, '..', 'src');
+    const ALLOW_PAYMENT_NOTIFY_READ = [
+      'drivers/mysqlStore.js', // 负责按分级载入/写回
+      'drivers/jsonStore.js',  // 同上（JSON 不做分级）
+      'snapshotTiers.js',      // 分级定义本身
+      'payment.js',            // recordEvent 的无钩子兜底分支，由 get 陷阱 fail-closed
+      'idempotency.js',        // JSON 分支的内存判重，读的是钩子句柄的 data（全量快照）
+      'track.js',              // 集合主键映射表（eventId），diff 用
+      'seed.js',               // 种子数据里的空集合占位
+    ];
+    const offenders = [];
+    (function walk(dir) {
+      fs.readdirSync(dir, { withFileTypes: true }).forEach(function (ent) {
+        const full = path.join(dir, ent.name);
+        if (ent.isDirectory()) return walk(full);
+        if (!ent.name.endsWith('.js')) return;
+        const rel = path.relative(SRC, full).replace(/\\/g, '/');
+        if (ALLOW_PAYMENT_NOTIFY_READ.indexOf(rel) > -1) return;
+        if (/paymentNotifyEvents/.test(fs.readFileSync(full, 'utf8'))) offenders.push(rel);
+      });
+    })(SRC);
+    assert.deepStrictEqual(offenders, [],
+      '以下文件在业务层直接引用了 paymentNotifyEvents（该集合已 tier=none，' +
+      '生产读取会抛 50011）：' + offenders.join('、') +
+      '。请改用 store.listNotifyEvents()');
+    ok('静态闸：业务层没有直接读已退出快照的 paymentNotifyEvents');
+
     console.log('========================================================');
     console.log('✅ 全部通过（' + passed + ' 项）');
     await harness.close();

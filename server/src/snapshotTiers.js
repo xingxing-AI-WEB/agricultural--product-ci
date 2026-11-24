@@ -5,9 +5,17 @@
  *   window  按 id 窗口载入最近 N 行（M3 才启用，本模块先支持解析）
  *   none    不进快照；读取由 track.js 的 get 陷阱抛 50011
  *
- * 为什么分级要可配置：回滚。tier=none 是资金路径的切换开关，
- * 线上出问题时必须能不重新发版就切回 live：
+ * 为什么分级要可配置：回滚。tier=none 是内存占用的切换开关，
+ * 线上出问题时必须能不重新发版就把全量载入改回来：
  *   XZ_SNAPSHOT_TIER_PAYMENT_NOTIFY_EVENTS=live
+ *
+ * ⚠️ 这个开关**只管读路径**（集合是否载入快照），不管是写路径：
+ *   判重已下推为事务内 INSERT（idempotency.claimEvent），不随此开关变化。
+ *   也就是说切到 live 不会把系统恢复成改造前形态，只是把表重新全量载进内存。
+ *   真要完整回退，回退提交 122ca6e / c6cb44a / 96bd54a 三个 commit。
+ *   为什么不做成「一起回滚」：钩子拿到的 MySQL 事务句柄里没有 data，
+ *   想在钩子里走内存判重就得让 commitOnce 把整个快照塞进钩子，
+ *   为了一个降级开关把资金路径改复杂，得不偿失。
  */
 
 const TIER_DEFAULT = {

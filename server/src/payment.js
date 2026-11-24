@@ -422,6 +422,20 @@ async function completePayment(ctx, input) {
   const order = require('./rules').findOrder(orderNo || tx.orderNo);
   if (!order) throw bizError(40403, '订单不存在');
   if (Number(input.amountFen || tx.amountFen) !== Number(tx.amountFen)) {
+    /*
+     * 证据链（2026-11-24）：biz 错误不会被 app.js 记日志（`if (e.biz) return fail(...)`），
+     * 而这条分支又不写 payment_notify_events（写了会污染幂等键，导致纠正后重推永远被判重），
+     * 于是「钱到了但金额对不上」在库里和日志里都是零痕迹，只能等客户投诉。
+     * 这里补一条结构化 WARN：只落日志，不进事务、不动判重键。
+     */
+    require('./logger').warn('支付回调金额不符，已拒绝入账', {
+      orderNo: order.orderNo,
+      outTradeNo: outTradeNo,
+      eventId: String(input.eventId || ''),
+      channelAmountFen: Number(input.amountFen === undefined ? tx.amountFen : input.amountFen),
+      expectAmountFen: Number(tx.amountFen),
+      transactionId: String(input.transactionId || ''),
+    });
     throw bizError(40921, '支付金额与订单不一致');
   }
   if (tx.status === PAYMENT_STATUS.PAID) {

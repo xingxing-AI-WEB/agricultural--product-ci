@@ -404,6 +404,9 @@ if [ "$MYSQL_FULL" -eq 1 ] && [ "$MYSQL_READY" -eq 1 ]; then
 
   # 钱路径：事务回滚、行锁、唯一约束的差异只在这里暴露
   run_test_mysql "payment refund" server tools/smoke_payment_refund.js
+  # 判重必须在真事务下验证：JSON 驱动是「钩子全成功才落盘」的内存等价实现，
+  # 主键唯一约束、行锁、InnoDB 回滚都只是模拟。漏了这一段 = 只在新库路径上验证过。
+  run_test_mysql "notify dedup" server tools/smoke_notify_dedup.js
   run_test_mysql "fund audit" server tools/smoke_fund_audit.js
   run_test_mysql "settlement realtime" server tools/smoke_settlement_realtime.js
   run_test_mysql "own purchase guard" server tools/smoke_own_purchase_guard.js
