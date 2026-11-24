@@ -22,6 +22,8 @@ const auth = require('./auth');
 const sweep = require('./sweep');
 const util = require('./util');
 const adminRules = require('./adminRules');
+// 代管人授权层（plans/009）：默认拒绝，只放行发货链路
+const delegateGuard = require('./delegateGuard');
 const staticServer = require('./static');
 const scope = require('./scope');
 const logger = require('./logger');
@@ -98,6 +100,8 @@ const routes = Object.assign(
   require('./routes/mp.cert'),
   require('./routes/mp.medal'),
   require('./routes/mp.merchant'),
+  // 商家代管（plans/009）：单独成文件，避免 mp.merchant.js 继续膨胀
+  require('./routes/mp.delegate'),
   require('./routes/mp.logistics'),
   require('./routes/admin')
 );
@@ -166,9 +170,12 @@ function handleRequest(req, res) {
     return fail(res, 40000, '非法请求地址', 400);
   }
 
+  // 记录请求来源，供 corsHeaders 做白名单回显（未配置白名单时忽略）
+  res.__reqOrigin = req.headers.origin || '';
+
   // CORS 预检
   if (req.method === 'OPTIONS') {
-    res.writeHead(204, corsHeaders());
+    res.writeHead(204, corsHeaders(res));
     return res.end();
   }
 
@@ -316,8 +323,10 @@ function handleRequest(req, res) {
         return store.acquireRequestLock().then(function (releaseRequestLock) {
         // 请求级数据快照（直连查库）；处理完成后只把脏数据写回
         return store.readScope({ cache: req.method === 'GET' }).then(function (sc) {
-        return scope.run(sc.data, function () {
+        return scope.runWith(sc.data, sc, function () {
           const ctx = buildContext(req, url, body, sc.data);
+          // 作用域句柄：业务层可登记「事务内钩子」（幂等判定等），见 spec §6.1
+          ctx.scope = sc;
           // Release the request-body closure reference after building ctx. Raw
           // video routes then drop ctx.body as soon as the file is staged.
           body = null;
@@ -343,6 +352,23 @@ function handleRequest(req, res) {
                 if (!ctx.user) {
                   fail(res, 40101, '登录态失效，请重新登录');
                   return null;
+                }
+                /*
+                 * 代管人授权层（plans/009，D1「只能发货」）：默认拒绝，白名单放行。
+                 * 放在 ctx.user 解析之后、handler 之前；判定与白名单见 src/delegateGuard.js。
+                 *
+                 * 必须走 HTTP 200 + 业务码 40305（fail 的默认行为），不能用 403：
+                 * 小程序 request.js 只认 2xx，非 2xx 会被压成「网络异常，请稍后重试」，
+                 * 用户就永远看不到「请联系店主」这句真正的指引。
+                 */
+                const denied = delegateGuard.check(ctx.d, ctx.user.userId, key);
+                if (denied) {
+                  adminRules.writeOperationLog(ctx.d, { adminId: 0, name: '小程序用户' + Number(ctx.user.userId) },
+                    '商家管理', '越权访问被拦截', key, '代管人尝试调用非发货接口', {}, {});
+                  return sc.commit().then(function () {
+                    fail(res, delegateGuard.DENY_CODE, delegateGuard.DENY_TEXT);
+                    return null;
+                  });
                 }
               } else if (route.auth === 'mp-optional') {
                 // 可选登录：带 token 就解析用户（feed 每日暖心 / track 分享勋章），匿名也放行

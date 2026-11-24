@@ -31,6 +31,25 @@ let snapshotGeneration = 0;
 
 const SNAPSHOT_CACHE_MS = Math.max(0, Number(process.env.XZ_SNAPSHOT_CACHE_MS || 1000));
 
+/*
+ * 快照体量护栏（架构守卫，见 docs/架构评审报告）。
+ *
+ * 背景：每次请求会把 SPECS 里 55 个集合全量载入并 structuredClone 一份。
+ * 实测单份快照在 capacityGuard 严重阈值下约 300MB，而请求并发闸门
+ * (requestGate MAX_ACTIVE) 默认 24 —— 峰值量级达 GB，属于 OOM 而非"慢"。
+ *
+ * 这里只做两件不改变行为的事：
+ *   ① 记录每份快照的行数与构建/克隆耗时，经 /api/health/detail 暴露，
+ *      让"接口变慢"能立刻归因到快照膨胀；
+ *   ② 提供可选的硬上限 XZ_SNAPSHOT_MAX_ROWS（默认 0=关闭）。
+ *      设了才在超限时提前返回 50301，把 OOM 换成明确的可重试错误。
+ *      默认关闭是为了不让本地联调和老库被无意挡死。
+ */
+const SNAPSHOT_MAX_ROWS = Math.max(0, Number(process.env.XZ_SNAPSHOT_MAX_ROWS || 0));
+let snapshotMetrics = {
+  rows: 0, tables: 0, buildMs: 0, cloneMs: 0, builds: 0, clones: 0, at: 0, peakRows: 0,
+};
+
 function invalidateSnapshotCache() {
   snapshotGeneration += 1;
   snapshotCache = null;
@@ -824,6 +843,10 @@ const SPECS = [
         locked_until: a.lockedUntil || 0, password_updated_at: a.passwordUpdatedAt || '',
         // 商家账号首设密码用的一次性激活码（见 merchantAccount.js）
         activate_code: a.activateCode || '', activate_expire_at: a.activateExpireAt || 0,
+        // 绑定的小程序用户：**已被 merchant_members 取代**（plans/009）。
+        // 恒 0、无业务读写方；merchantOwnership 里那条分支只为兼容存量数据保留。
+        // 新代码不要往这里写 —— 单列存不了「换人后保留历史」，也进不了商家工作台。
+        mp_user_id: Number(a.mpUserId || 0),
       };
     },
     from: function (r) {
@@ -836,6 +859,7 @@ const SPECS = [
         mfaSecret: r.mfa_secret || '', failCount: r.fail_count || 0,
         lockedUntil: Number(r.locked_until || 0), passwordUpdatedAt: r.password_updated_at || '',
         activateCode: r.activate_code || '', activateExpireAt: Number(r.activate_expire_at || 0),
+        mpUserId: Number(r.mp_user_id || 0),
       };
     },
     children: [
@@ -846,6 +870,76 @@ const SPECS = [
         rows: function (a) { return (a.roleCodes || []).map(function (c) { return [a.adminId, c]; }); },
       },
     ],
+  },
+  // ============================================================ 商家代管人（plans/009）
+  /*
+   * 一个店铺多个操作人：助残农户常由家人代为发货。
+   *
+   * ⚠️ 只加表映射不够 —— 这两个集合还必须登记进 track.js 的 COLLECTION_PK，
+   * 否则 change tracker 收不到 push/字段赋值，commitScope 的「只写脏实体」
+   * 会把绑定关系**静默丢掉**（表现为「兑换成功但工作台还是进不去」）。
+   *
+   * ⚠️ from 里所有数值列必须 Number()：MySQL 返回的是字符串，
+   * 前端拿到 "0" 做 `=== 0` 会走错分支（plans/008 踩过 status 被 `||` 抹成 1）。
+   */
+  {
+    collection: 'merchantMembers', table: 'merchant_members', pk: 'member_id',
+    to: function (m) {
+      return {
+        member_id: m.memberId,
+        mp_user_id: Number(m.mpUserId || 0),
+        admin_id: Number(m.adminId || 0),
+        shop_id: Number(m.shopId || 0),
+        farmer_id: Number(m.farmerId || 0),
+        // 未知角色原样落库，不要兜成 deliver —— 兜底等于把未知档位悄悄提权
+        role: m.role || 'deliver',
+        status: m.status === undefined ? 1 : Number(m.status),
+        bind_time: Number(m.bindTime || 0),
+        unbind_time: Number(m.unbindTime || 0),
+        bind_by: Number(m.bindBy || 0),
+      };
+    },
+    from: function (r) {
+      return {
+        memberId: Number(r.member_id),
+        mpUserId: Number(r.mp_user_id || 0),
+        adminId: Number(r.admin_id || 0),
+        shopId: Number(r.shop_id || 0),
+        farmerId: Number(r.farmer_id || 0),
+        role: r.role || 'deliver',
+        status: Number(r.status === undefined || r.status === null ? 1 : r.status),
+        bindTime: Number(r.bind_time || 0),
+        unbindTime: Number(r.unbind_time || 0),
+        bindBy: Number(r.bind_by || 0),
+      };
+    },
+  },
+  {
+    collection: 'merchantInvites', table: 'merchant_invites', pk: 'invite_id',
+    to: function (i) {
+      return {
+        invite_id: i.inviteId,
+        code: i.code || '',
+        shop_id: Number(i.shopId || 0),
+        farmer_id: Number(i.farmerId || 0),
+        admin_id: Number(i.adminId || 0),
+        expire_at: Number(i.expireAt || 0),
+        used_at: Number(i.usedAt || 0),
+        used_by: Number(i.usedBy || 0),
+      };
+    },
+    from: function (r) {
+      return {
+        inviteId: Number(r.invite_id),
+        code: r.code || '',
+        shopId: Number(r.shop_id || 0),
+        farmerId: Number(r.farmer_id || 0),
+        adminId: Number(r.admin_id || 0),
+        expireAt: Number(r.expire_at || 0),
+        usedAt: Number(r.used_at || 0),
+        usedBy: Number(r.used_by || 0),
+      };
+    },
   },
   // ============================================================ v0.4 社区电商转型
   {
@@ -907,6 +1001,7 @@ const SPECS = [
         license_verified_at: Number(s.licenseVerifiedAt || 0),
         license_submit_at: Number(s.licenseSubmitAt || 0),
         license_reject_reason: s.licenseRejectReason || '',
+        audit_reason: s.auditReason || '', audit_time: s.auditTime || '',
         create_time: s.createTime || '',
       };
     },
@@ -938,6 +1033,7 @@ const SPECS = [
         licenseVerifiedAt: Number(r.license_verified_at || 0),
         licenseSubmitAt: Number(r.license_submit_at || 0),
         licenseRejectReason: r.license_reject_reason || '',
+        auditReason: r.audit_reason || '', auditTime: r.audit_time || '',
         createTime: r.create_time,
       };
     },
@@ -1157,6 +1253,7 @@ const SPECS = [
         no_referrer_owner: s.noReferrerOwner === null || s.noReferrerOwner === undefined
           ? 'legacy' : (s.noReferrerOwner || ''),
         subsidy_fen: s.subsidyFen || 0,
+        rounding_fen: Number(s.roundingFen || 0),
         self_buy: s.selfBuy ? 1 : 0,
         settle_days: nullOr(s.settleDays),
         love_rate: nullOr(s.loveRate),
@@ -1184,6 +1281,7 @@ const SPECS = [
         noReferrerOwner: r.no_referrer_owner === 'legacy'
           ? null : (r.no_referrer_owner || ''),
         subsidyFen: Number(r.subsidy_fen),
+        roundingFen: Number(r.rounding_fen || 0),
         loveSubsidyFen: lines.reduce(function (sum, line) {
           return sum + Number(line.loveDeductFen || 0);
         }, 0),
@@ -1393,6 +1491,7 @@ const SPECS = [
           follow_note: x.followNote || '', follow_time: x.followTime || '',
           follow_admin_name: x.followAdminName || '',
           from_user_id: x.fromUserId || 0,
+          create_time_ms: Number(x.createTimeMs || 0),
           create_time: x.createTime || '', update_time: x.updateTime || '',
         };
       },
@@ -1404,6 +1503,7 @@ const SPECS = [
           followNote: r.follow_note, followTime: r.follow_time,
           followAdminName: r.follow_admin_name,
           fromUserId: Number(r.from_user_id),
+          createTimeMs: Number(r.create_time_ms || 0),
           createTime: r.create_time, updateTime: r.update_time,
         };
       },
@@ -1502,7 +1602,14 @@ const SPECS = [
         return {
           id: x.id, cert_no: x.certNo || '', user_id: x.userId || 0,
           holder_name: x.holderName || '', type: x.type || 0, ref_no: x.refNo || '',
-          title: x.title || '', issue_time: x.issueTime || '', status: x.status || 1,
+          title: x.title || '', issue_time: x.issueTime || '',
+          /*
+           * 2026-11-23 修复：原来是 `x.status || 1`，而 CERT_STATUS.REVOKED = 0，
+           * 于是「作废」写库瞬间被还原成 1（有效）——MySQL 下证书作废静默失效：
+           * 运营端刷新又变回有效、C 端继续展示有效证书、重复作废也拿不到 40089。
+           * 0 是合法枚举值，必须用「未定义」判断（同类问题见 shops.delivery_fee_fen 的注释）。
+           */
+          status: x.status === undefined || x.status === null ? 1 : Number(x.status),
           revoke_note: x.revokeNote || '', revoke_admin_name: x.revokeAdminName || '',
           create_time: x.createTime || x.issueTime || '',
         };
@@ -1802,7 +1909,28 @@ const SINGLE_SPECS = {
 // ------------------------------------------------------------------ 读作用域
 
 async function buildSnapshotTemplate() {
-  return withRetry(buildSnapshotTemplateOnce, 3);
+  const startedAt = Date.now();
+  const template = await withRetry(buildSnapshotTemplateOnce, 3);
+  recordSnapshotMetrics(template, Date.now() - startedAt);
+  return template;
+}
+
+/** 汇总一份快照的实际体量（行数是 OOM 风险最直接的代理指标，且无需额外序列化开销） */
+function recordSnapshotMetrics(template, buildMs) {
+  let rows = 0;
+  let tables = 0;
+  Object.keys(template || {}).forEach(function (key) {
+    const value = template[key];
+    if (!Array.isArray(value)) return;
+    tables += 1;
+    rows += value.length;
+  });
+  snapshotMetrics.rows = rows;
+  snapshotMetrics.tables = tables;
+  snapshotMetrics.buildMs = buildMs;
+  snapshotMetrics.builds += 1;
+  snapshotMetrics.at = Date.now();
+  if (rows > snapshotMetrics.peakRows) snapshotMetrics.peakRows = rows;
 }
 
 async function buildSnapshotTemplateOnce() {
@@ -1857,6 +1985,17 @@ async function buildSnapshotTemplateOnce() {
     const [seqRows] = await conn.query('SELECT * FROM `sequences`');
     d.seq = Object.assign({}, seed.seq);
     seqRows.forEach(function (r) { d.seq[r.name] = r.value; });
+    /*
+     * 流水 ID 兜底（2026-11-24）：序列值若小于表内实际 MAX(id)（迁移遗漏、
+     * 手工导数据、或 M3 窗口化后序列被回退），下一笔插入就会撞主键。
+     * 每次构建快照都取一次真实 MAX，只用于抬高内存基准，不写回 sequences ——
+     * 不产生额外写事务，也不与并发提交争 sequences 行锁。
+     */
+    const [logMaxRows] = await conn.query('SELECT COALESCE(MAX(`id`), 0) AS `maxId` FROM `order_status_log`');
+    const logMaxId = Number((logMaxRows[0] && logMaxRows[0].maxId) || 0);
+    if (logMaxId > Number(d.seq.orderStatusLog || 0)) {
+      d.seq.orderStatusLog = logMaxId;
+    }
     const [idemRows] = await conn.query('SELECT * FROM `idempotents`');
     d.idempotents = {};
     idemRows.forEach(function (r) { d.idempotents[r.idempotent_key] = r.order_no; });
@@ -1903,16 +2042,76 @@ async function getSnapshotTemplate(useCache) {
 async function readScope(options) {
   const useCache = SNAPSHOT_CACHE_MS > 0 && (!options || options.cache !== false);
   const template = await getSnapshotTemplate(useCache);
+
+  // 硬闸（默认关闭）：超限时明确返回可重试错误，而不是让进程吃到 OOM 被杀。
+  if (SNAPSHOT_MAX_ROWS > 0 && snapshotMetrics.rows > SNAPSHOT_MAX_ROWS) {
+    const error = new Error('服务繁忙，请稍后重试');
+    error.code = 50301;
+    error.biz = true;
+    throw error;
+  }
+
   // 模板只读；每个请求克隆后再挂变更代理，避免并发请求共享可变对象。
+  const cloneStartedAt = Date.now();
   const d = typeof structuredClone === 'function'
     ? structuredClone(template)
     : JSON.parse(JSON.stringify(template));
+  snapshotMetrics.cloneMs = Date.now() - cloneStartedAt;
+  snapshotMetrics.clones += 1;
   d.auditLogs = [];
   d.materialLogs = [];
   d.trackEvents = [];
   const tracker = trackSnapshot(d);
   const root = wrapSnapshot(d, tracker);
-  return { data: root, tracker: tracker, commit: function () { return commitScope(d, tracker); } };
+  /*
+   * 事务内钩子（2026-11-24，spec-arch-optimization v1.3 §6.1）
+   *
+   * 用途：把「幂等判定」和「业务写」放进同一个事务。
+   * 放在 readScope 而非各路由：判重必须在 commitOnce 自己的事务里，
+   * 另开连接做 INSERT IGNORE 会拆掉原子性 —— 业务校验失败时留下
+   * processed 事件却没有入账，微信重试被判重复返回 200，钱到单未付。
+   *
+   * hooks 由 commitOnce 在 beginTransaction 之后、任何业务写之前执行；
+   * 任一钩子抛错 → 整事务回滚，且钩子里的写入一并撤销。
+   *
+   * 钩子的两条硬约束（写在这里，因为看钩子代码的人不会去看 commitScope）：
+   *   1) **必须幂等**。commitScope 外面套了 withRetry，遇到死锁/锁等待会整事务重跑，
+   *      钩子因此可能被执行最多 3 次。数据库写入会随第一次回滚消失，
+   *      但钩子里的进程内副作用（计数器、发通知、外部调用）不会被撤销。
+   *   2) **不得在钩子内再登记钩子**。mysql 侧按 pending.length 边跑边读，
+   *      JSON 侧用定长 reduce —— 两驱动对「钩子里新登记的钩子」行为不同，别依赖它。
+   */
+  const hooks = [];
+  let committed = false;
+  let committing = null;
+  return {
+    data: root,
+    tracker: tracker,
+    /** 登记一个在本次提交事务内执行的回调；抛错则整事务回滚（同步登记） */
+    inTransaction: function (fn) {
+      if (typeof fn !== 'function') throw new Error('inTransaction 需要函数');
+      hooks.push(fn);
+    },
+    commit: function () {
+      // 幂等：同一个请求可能先因越权/权限不足提交一次，再走正常结束路径
+      if (committed) return Promise.resolve();
+      /*
+       * 并发重入必须共用同一个提交：否则会开两个事务，第二路钩子拿到
+       * affectedRows=0 被判「重复回调」，反过来把已经成功的请求变成错误响应；
+       * 更隐蔽的是 A 的 tracker.reset() 可能插在 B 遍历脏集合的中途，
+       * 造成部分数据未写回。
+       */
+      if (committing) return committing;
+      committing = commitScope(d, tracker, hooks).then(function () {
+        committed = true;
+      }).catch(function (e) {
+        // 失败可重试：commitOnce 内部已 rollback，pending 未被清空，重跑钩子是安全的
+        committing = null;
+        throw e;
+      });
+      return committing;
+    },
+  };
 }
 
 // ------------------------------------------------------------------ 写回
@@ -1979,8 +2178,11 @@ function pkValue(entity, spec) {
   return entity[toCamel(col)];
 }
 
-async function commitScope(d, tracker) {
-  // 只读请求直接返回：不开启事务，避免与定时任务/其它实例无谓争锁
+async function commitScope(d, tracker, hooks) {
+  const pending = hooks || [];
+  // 只读请求直接返回：不开启事务，避免与定时任务/其它实例无谓争锁。
+  // 注意必须把 pending 算进来：只登记了钩子、业务数据没变的请求
+  // （如回调只写幂等事件）也必须开事务提交。
   const hasChanges = Object.keys(COLLECTION_PK).some(function (c) {
     return tracker.dirty(c).length || tracker.deleted(c).length;
   }) || tracker.dirty('user').length || tracker.dirty('farmerSelf').length ||
@@ -1988,17 +2190,29 @@ async function commitScope(d, tracker) {
     (d.auditLogs && d.auditLogs.length) || (d.materialLogs && d.materialLogs.length) ||
     // 埋点走独立的 track_events 批量 INSERT，不在 COLLECTION_PK 里；
     // 不把它算进“有变更”，track/batch 的 ctx.save() 会直接返回，足迹永远不落库。
-    (d.trackEvents && d.trackEvents.length);
+    (d.trackEvents && d.trackEvents.length) ||
+    pending.length > 0;
   if (!hasChanges) return;
 
-  return withRetry(function () { return commitOnce(d, tracker); });
+  return withRetry(function () { return commitOnce(d, tracker, pending); });
 }
 
-async function commitOnce(d, tracker) {
+async function commitOnce(d, tracker, hooks) {
+  const pending = hooks || [];
   const conn = await getPool().getConnection();
   let healthy = false;
   try {
     await conn.beginTransaction();
+
+    /*
+     * 0) 事务内钩子：必须排在所有业务写之前。
+     *    典型用途是支付/退款回调的幂等判定（INSERT IGNORE，affectedRows=0 即重复）。
+     *    放在业务写之后再判定，重复请求会先把订单/台账改一遍再回滚，白白放大锁争用；
+     *    放在事务外判定则会拆掉原子性。
+     */
+    for (let i = 0; i < pending.length; i++) {
+      await pending[i]({ kind: 'mysql', conn: conn });
+    }
 
     // 1) 删除（先子表后父表）
     for (let i = 0; i < SPECS.length; i++) {
@@ -2120,6 +2334,9 @@ async function commitOnce(d, tracker) {
     }
 
     await conn.commit();
+    // 钩子只对本事务生效。不清空的话，上层重复触发 commit() 会拿同一批钩子
+    // 再插一次 → affectedRows=0 → 被误判为「重复回调」而回滚正常请求。
+    pending.length = 0;
     healthy = true;
     tracker.reset();
     invalidateSnapshotCache();
@@ -2127,6 +2344,12 @@ async function commitOnce(d, tracker) {
     try {
       await conn.rollback();
     } catch (e2) {}
+    /*
+     * 幂等判定为重复时必须原样上抛：它带 duplicate=true，
+     * app.js 会把它映射成「HTTP 200 + {duplicate:true}」（对渠道方即"已处理"）。
+     * 若被下面的 1062 分支改写成 40901，微信会当成失败一直重推。
+     */
+    if (e && e.duplicate === true) throw e;
     /*
      * 唯一键冲突转成可读的业务错误：
      *   idempotents → 同一幂等键并发下单，整单已回滚，提示用户不要重复提交
@@ -2482,6 +2705,13 @@ const COLUMN_MIGRATIONS = [
         name: 'no_referrer_owner',
         ddl: "ADD COLUMN `no_referrer_owner` VARCHAR(16) NOT NULL DEFAULT 'legacy'",
       },
+      {
+        // 2026-11-24：三科目取整尾差的审计留痕。record() 一直在写这个字段，
+        // 但表里没列、映射也没带 —— 种子里快照为空时暴露不出来，一旦有数据
+        // audit_roundtrip 立刻报「业务写了、映射没带」。属金额留痕，不能丢。
+        name: 'rounding_fen',
+        ddl: 'ADD COLUMN `rounding_fen` INT NOT NULL DEFAULT 0',
+      },
     ],
   },
   {
@@ -2665,6 +2895,14 @@ const COLUMN_MIGRATIONS = [
        */
       { name: 'license_submit_at', ddl: 'ADD COLUMN `license_submit_at` BIGINT NOT NULL DEFAULT 0' },
       { name: 'license_reject_reason', ddl: "ADD COLUMN `license_reject_reason` VARCHAR(255) NOT NULL DEFAULT ''" },
+      /*
+       * 缺口 4（plans/008）：入驻审核结果。缺列时 shop.js 里 s.auditReason / s.auditTime
+       * 写进去被静默丢弃，读回来恒为 '' —— 运营端店详情看不到驳回原因，
+       * resubmit 幂等键退化成 Date.now()，重复提交会重复通知。
+       * 注意与 license_reject_reason（证照核验驳回）是两回事。
+       */
+      { name: 'audit_reason', ddl: "ADD COLUMN `audit_reason` VARCHAR(255) NOT NULL DEFAULT ''" },
+      { name: 'audit_time', ddl: "ADD COLUMN `audit_time` VARCHAR(32) NOT NULL DEFAULT ''" },
     ],
   },
   {
@@ -2860,6 +3098,29 @@ const COLUMN_MIGRATIONS = [
       { name: 'version', ddl: 'ADD COLUMN `version` INT NOT NULL DEFAULT 0' },
     ],
   },
+  {
+    /*
+     * 缺口 5（plans/008）：招商线索的秒级去重与倒序都要数值比较，
+     * leads 表却只有 create_time 这个展示字符串。缺列时 mp.account.js 的
+     * 24h 限频读回恒 0（同手机号可无限刷线索），admin/content.js 的倒序失效。
+     */
+    table: 'leads',
+    columns: [
+      { name: 'create_time_ms', ddl: 'ADD COLUMN `create_time_ms` BIGINT NOT NULL DEFAULT 0' },
+    ],
+  },
+  {
+    /*
+     * 缺口 3（plans/008）：后台账号与小程序用户的绑定。
+     * merchantOwnership.js 读 admin.mpUserId 判断「这个后台账号对应哪个微信用户」，
+     * 命中则复用主店铺数据域 → 禁止购买本店商品。缺列时写入被静默丢弃，
+     * 自购拦截对客服/子账号完全失效（可绕开风控刷单）。0 = 未绑定。
+     */
+    table: 'admin_users',
+    columns: [
+      { name: 'mp_user_id', ddl: 'ADD COLUMN `mp_user_id` BIGINT NOT NULL DEFAULT 0' },
+    ],
+  },
 ];
 
 const COLUMN_TYPE_MIGRATIONS = [
@@ -3003,6 +3264,27 @@ async function ensureDomainTables() {
       "`target_desc` VARCHAR(255) NOT NULL DEFAULT '',`before_json` TEXT NULL,`after_json` TEXT NULL," +
       "`reason` VARCHAR(255) NOT NULL DEFAULT '',`created_by` VARCHAR(64) NOT NULL DEFAULT 'system-cleanup'," +
       "`create_time` VARCHAR(32) NOT NULL DEFAULT '',PRIMARY KEY (`id`),KEY `idx_log_latest` (`log_id`,`id`)) ENGINE=InnoDB",
+    /*
+     * 商家代管人（plans/009）。必须进这张启动自愈表，不能只写 schema.sql：
+     *   schema.sql 全是 CREATE TABLE IF NOT EXISTS，对**已存在的库**不生效，
+     *   而 importSnapshot()（reset / 迁移脚本）会 DELETE FROM 这两个表 ——
+     *   老库没建表时一句「表不存在」就会让全部冒烟脚本的 prepare() 直接失败。
+     */
+    "CREATE TABLE IF NOT EXISTS `merchant_members` (" +
+      "`member_id` BIGINT NOT NULL AUTO_INCREMENT,`mp_user_id` BIGINT NOT NULL DEFAULT 0," +
+      "`admin_id` INT NOT NULL DEFAULT 0,`shop_id` INT NOT NULL DEFAULT 0," +
+      "`farmer_id` INT NOT NULL DEFAULT 0,`role` VARCHAR(16) NOT NULL DEFAULT 'deliver'," +
+      "`status` TINYINT NOT NULL DEFAULT 1,`bind_time` BIGINT NOT NULL DEFAULT 0," +
+      "`unbind_time` BIGINT NOT NULL DEFAULT 0,`bind_by` INT NOT NULL DEFAULT 0," +
+      "PRIMARY KEY (`member_id`),KEY `idx_mp_user` (`mp_user_id`,`status`)," +
+      "KEY `idx_shop` (`shop_id`,`status`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    "CREATE TABLE IF NOT EXISTS `merchant_invites` (" +
+      "`invite_id` BIGINT NOT NULL AUTO_INCREMENT,`code` VARCHAR(64) NOT NULL DEFAULT ''," +
+      "`shop_id` INT NOT NULL DEFAULT 0,`farmer_id` INT NOT NULL DEFAULT 0," +
+      "`admin_id` INT NOT NULL DEFAULT 0,`expire_at` BIGINT NOT NULL DEFAULT 0," +
+      "`used_at` BIGINT NOT NULL DEFAULT 0,`used_by` BIGINT NOT NULL DEFAULT 0," +
+      "PRIMARY KEY (`invite_id`),UNIQUE KEY `uniq_code` (`code`)," +
+      "KEY `idx_shop` (`shop_id`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
   ];
   for (let i = 0; i < statements.length; i++) await query(statements[i]);
   try {
@@ -3115,7 +3397,10 @@ function load() {
 async function runInScope(fn) {
   const sc = await readScope({ cache: false });
   try {
-    const result = await scope.run(sc.data, function () { return fn(sc.data); });
+    // 带句柄进入作用域：paymentWatch / 运维脚本在 runInScope 内也会调用
+    // payment.completePayment，它们构造的 ctx 没有 scope 字段，
+    // 只能靠 scope.currentHandle() 拿到 inTransaction。
+    const result = await scope.runWith(sc.data, sc, function () { return fn(sc.data); });
     await sc.commit();
     return result;
   } catch (e) {
@@ -3208,6 +3493,19 @@ function cacheStats() {
     ttlMs: SNAPSHOT_CACHE_MS,
     ageMs: snapshotCacheAt ? Date.now() - snapshotCacheAt : null,
     loading: !!snapshotLoading,
+    // 快照体量：rows/tables 是当前快照实际载入量，buildMs/cloneMs 是最近一次的耗时。
+    // 三者一起看才能区分「查库慢」和「深拷贝慢」——后者加索引是无效的。
+    snapshot: {
+      rows: snapshotMetrics.rows,
+      tables: snapshotMetrics.tables,
+      peakRows: snapshotMetrics.peakRows,
+      buildMs: snapshotMetrics.buildMs,
+      cloneMs: snapshotMetrics.cloneMs,
+      builds: snapshotMetrics.builds,
+      clones: snapshotMetrics.clones,
+      at: snapshotMetrics.at || null,
+      maxRows: SNAPSHOT_MAX_ROWS || null,
+    },
   };
 }
 

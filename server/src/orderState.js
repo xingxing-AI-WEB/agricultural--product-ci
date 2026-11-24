@@ -80,10 +80,17 @@ function logsOf(d) {
 }
 
 function nextLogId(d) {
+  d.seq = d.seq || {};
+  /*
+   * 真源是 d.seq.orderStatusLog（sequences 表持久化），不是内存历史 max。
+   * 2026-11-24：快照分级后 order_status_log 会按 id 窗口只载入最近 N 行，
+   * 内存 max 会回退到窗口起点，从而生成已被占用的主键（ER_DUP_ENTRY 或覆盖旧流水）。
+   * 内存 max 仍保留作兜底：万一 sequences 被迁移脚本重置，也不会撞已有行。
+   */
+  const seq = Number(d.seq.orderStatusLog || 0);
   let max = 0;
   logsOf(d).forEach(function (r) { max = Math.max(max, Number(r.id) || 0); });
-  d.seq = d.seq || {};
-  d.seq.orderStatusLog = Math.max(Number(d.seq.orderStatusLog || 0), max) + 1;
+  d.seq.orderStatusLog = Math.max(seq, max) + 1;
   return d.seq.orderStatusLog;
 }
 

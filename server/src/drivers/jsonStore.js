@@ -77,6 +77,9 @@ function migrate(d) {
   if (!d.storyVideoGoods) d.storyVideoGoods = [];
   if (!d.farmerQualifications) d.farmerQualifications = [];
   if (!d.goodsQualificationBindings) d.goodsQualificationBindings = [];
+  // 商家代管人（plans/009）：老库补空集合，merchantContext / identityOf 才能安全遍历
+  if (!d.merchantMembers) d.merchantMembers = [];
+  if (!d.merchantInvites) d.merchantInvites = [];
   // 商品多媒体（《商品详情处理方案》第二阶段）：图片/视频统一轮播
   if (!d.goodsMedia) d.goodsMedia = [];
   if (!d.farmerStores) d.farmerStores = [];
@@ -259,21 +262,68 @@ async function readScope() {
   const tracker = trackSnapshot(snapshot);
   // 与 MySQL 驱动同语义：根对象包一层，`d.carts = d.carts.filter(...)` 也能被追踪
   const root = wrapSnapshot(snapshot, tracker);
+  /*
+   * 事务内钩子（与 mysqlStore 同语义，2026-11-24 spec §6.1）。
+   * JSON 驱动没有数据库事务，等价语义是「钩子全部成功才落盘」：
+   * 任一钩子抛错 → 整份快照不写入，等价于 MySQL 的整事务回滚。
+   *
+   * 钩子两条硬约束，与 mysqlStore 一致：
+   *   1) 必须幂等（失败重试会重跑钩子）
+   *   2) 不得在钩子内再登记钩子（本驱动用定长 reduce，新登记的会被忽略并清掉）
+   */
+  let hooks = [];
+  let committed = false;
+  let committing = null;
   return {
     data: root,
     tracker: tracker,
+    inTransaction: function (fn) {
+      if (typeof fn !== 'function') throw new Error('inTransaction 需要函数');
+      hooks.push(fn);
+    },
     commit: function () {
-      // 已提交过一次就跳过（幂等）
-      if (snapshot.__committed) return Promise.resolve();
-      snapshot.__committed = true;
-      delete snapshot.__committed;
-      db = snapshot;
-      writeQueue = writeQueue.then(function () {
-        writeFile();
+      if (committed) return Promise.resolve();
+      // 并发重入共用同一次提交，避免钩子被跑两遍
+      if (committing) return committing;
+      const pending = hooks;
+      /*
+       * committed 只能在**钩子全部成功、快照已赋值**之后置位。
+       * 提前置位会让「钩子抛错 → 调用方重试」变成静默空操作：
+       * 重试返回成功、数据一行没落盘（实测可复现）。
+       * 失败时 committed 保持 false、hooks 不清空，重试会重新跑钩子 ——
+       * 与 mysqlStore.commit 的语义保持一致。
+       */
+      committing = pending.reduce(function (p, fn) {
+        return p.then(function () { return fn({ kind: 'json', data: snapshot }); });
+      }, Promise.resolve()).then(function () {
+        hooks = [];
+        db = snapshot;
+        committed = true;
+        /*
+         * 落盘失败必须让调用方看见：JSON 驱动被几十个回归脚本当"真库"用，
+         * 静默成功就是假绿（磁盘满 / Windows 上 rename 被杀软占用都会触发）。
+         * writeQueue 是全局串行链，不能让它 reject（会污染后续所有写），
+         * 所以在这里捕获错误、由本次提交的返回值把它抛出去，并把状态置回未提交。
+         */
+        let writeError = null;
+        writeQueue = writeQueue.then(function () {
+          try {
+            writeFile();
+          } catch (e) {
+            writeError = e;
+          }
+        });
+        return writeQueue.then(function () {
+          if (writeError) {
+            committed = false;
+            throw writeError;
+          }
+        });
       }).catch(function (e) {
-        console.error('[store:json] 落盘失败：', e.message);
+        committing = null;
+        throw e;
       });
-      return writeQueue;
+      return committing;
     },
   };
 }
@@ -306,7 +356,7 @@ function acquireRequestLock() {
 
 async function runInScope(fn) {
   const sc = await readScope();
-  const result = await scope.run(sc.data, function () { return fn(sc.data); });
+  const result = await scope.runWith(sc.data, sc, function () { return fn(sc.data); });
   await sc.commit();
   return result;
 }

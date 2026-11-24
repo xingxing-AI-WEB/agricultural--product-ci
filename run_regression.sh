@@ -8,6 +8,12 @@ export NODE_ENV=test
 # 于是 mock 用例真去打微信退款接口（404 订单不存在）、演示下单被真实支付拦截，
 # 门禁红得莫名其妙。这里强制 mock，真实支付链路由 production_preflight 与线上验证负责。
 export XZ_PAY_MODE=mock
+# 同理锁死存储驱动：JSON 段必须真的跑 JSON。
+# 不锁的话，run_test() 的子进程会读 server/.env 的 DB_DRIVER —— 谁把 .env 改成 mysql，
+# 整段 JSON 就会静默去打本地 MySQL（连不上就一片 ECONNREFUSED，连得上就用真库跑假断言），
+# 而矩阵照样每行 PASS。这是假绿的复入口，2026-11-24 已实测复现。
+# MySQL 全量段不受影响：run_test_mysql() 用命令前缀 DB_DRIVER=mysql 覆盖，前缀优先于 export。
+export DB_DRIVER=json
 # 兜底隔离数据目录：任何忘了自己设 XZ_DATA_DIR 的冒烟脚本都不会读写到 server/data
 # （12:47 那次事故就是某脚本在默认库上提交了空快照，把本地数据清空了）。
 # 自己设了 XZ_DATA_DIR 的脚本不受影响（它们会覆盖这个值）。
@@ -16,10 +22,52 @@ mkdir -p "$XZ_DATA_DIR"
 # Legacy checkout fixtures share the seeded merchant account with the buyer.
 # The dedicated own-purchase test explicitly removes this test-only bypass.
 export XZ_TEST_BYPASS_OWN_SHOP_GUARD=true
+# 注意：**不要**在这里设 XZ_SWEEP_DISABLED=true。
+# 曾试过全局关掉 sweep 定时器（想消除资金告警噪声），结果 smoke_api 的
+# 「待付款超时自动取消」直接红——超时取消就是 sweep 定时器干的（0 !== 4）。
+# 这个开关只留给「起验收服务时不希望运营端出现历史告警」的场景，由人按需设：
+#   XZ_SWEEP_DISABLED=true PORT=8080 node src/app.js
 
 mkdir -p server/logs
 LOG="server/logs/regression_$(date +%Y%m%d_%H%M%S).log"
 FAILED=0
+
+# ---------------------------------------------------------------- 运行模式
+# 默认（不带参数）：JSON 驱动全量 + 现有 MySQL 专项段，行为与历史一致。
+# bash run_regression.sh --mysql：在上面基础上追加「MySQL 全量段」——
+#   29 个已适配脚本在 MySQL 驱动下逐个重跑。线上跑的是 MySQL，
+#   只在 JSON 下绿过的门禁等于没验证生产路径。
+MYSQL_FULL=0
+for arg in "$@"; do
+  case "$arg" in
+    --mysql) MYSQL_FULL=1 ;;
+  esac
+done
+
+# 库分配（会被 reset，名字必须含 _smoke，smoke_database_guard 会强制校验）
+#   xiangzhu_youxuan_smoke3        主业务段：钱 / 订单 / 履约 / 结算 / 内容 / 安全
+#   xiangzhu_youxuan_review_smoke  评价准入专项
+#   xiangzhu_license_smoke         店铺证照专项
+MYSQL_DB="${DB_NAME:-xiangzhu_youxuan_smoke3}"
+MYSQL_SKIP_ALLOW="$ROOT/server/tools/mysql_skip_allowlist.txt"
+MYSQL_MATRIX="server/logs/mysql_matrix_$(date +%Y%m%d_%H%M%S).md"
+
+# 「脚本 × 驱动」矩阵：跑完可以直接贴进上线评审，不用再翻日志数断言
+matrix_row() {
+  local name="$1" driver="$2" verdict="$3" asserts="$4" skips="$5" dur="$6"
+  printf '| %s | %s | %s | %s | %s | %ss |\n' "$name" "$driver" "$verdict" "$asserts" "$skips" "$dur" >> "$MYSQL_MATRIX"
+}
+
+# 从输出里抠出断言数：各脚本文案不统一（共 N 项 / N 项断言通过 / 通过：N 项）
+parse_asserts() {
+  printf '%s\n' "$1" | grep -oE '共 [0-9]+ 项|通过 [0-9]+ 项|[0-9]+ 项断言|通过：[0-9]+ 项|[0-9]+ 项$' \
+    | grep -oE '[0-9]+' | tail -1
+}
+
+mysql_skip_budget() {
+  [ -f "$MYSQL_SKIP_ALLOW" ] || { echo 0; return; }
+  awk -v s="$1" '$1 == s { print $2; found = 1 } END { if (!found) print 0 }' "$MYSQL_SKIP_ALLOW"
+}
 
 run_test() {
   local name="$1"
@@ -27,20 +75,89 @@ run_test() {
   local script="$3"
   echo "" | tee -a "$LOG"
   echo ">>> [START] $name :: $(date +%H:%M:%S)" | tee -a "$LOG"
-  (
+  local out started dur
+  started=$(date +%s)
+  out=$(
     cd "$ROOT/$dir"
-    timeout 240 node "$script" 2>&1
-  ) | tee -a "$LOG"
-  local rc=${PIPESTATUS[0]}
+    # 双重保险：顶部 export 管住本脚本派生的进程，这里的前缀管住「本函数被别处 source 复用」的情况。
+    # SMOKE_DRIVER=json 让 _smoke_harness.applyDriver() 也走 JSON 分支，两层都钉死。
+    DB_DRIVER=json SMOKE_DRIVER=json timeout 240 node "$script" 2>&1
+  )
+  local rc=$?
+  dur=$(( $(date +%s) - started ))
+  echo "$out" | tee -a "$LOG"
   if [ "$rc" -eq 0 ]; then
     echo "[PASS] $name" | tee -a "$LOG"
+    matrix_row "$name" json PASS "$(parse_asserts "$out")" "$(printf '%s\n' "$out" | grep -c '^  \[SKIP\]')" "$dur"
   else
     echo "[FAIL] $name (exit=$rc)" | tee -a "$LOG"
+    matrix_row "$name" json "FAIL(exit=$rc)" "-" "-" "$dur"
     FAILED=1
   fi
 }
 
+# MySQL 驱动跑一个脚本。与 run_test 的差别只有三点：
+#   1) 强制 DB_DRIVER=mysql（脚本自己的 SMOKE_DRIVER 开关再切一次，双保险）
+#   2) 段内串行 —— 每个脚本都会 reset 库，并行会互相清数据
+#   3) SKIP 哨兵：`  [SKIP]` 行数超过 mysql_skip_allowlist.txt 登记条数即判失败
+run_test_mysql() {
+  local name="$1"
+  local dir="$2"
+  local script="$3"
+  local port="${4:-}"
+  local base out rc skip budget started dur verdict asserts
+  base=$(basename "$script")
+  echo "" | tee -a "$LOG"
+  echo ">>> [START] $name (mysql) :: $(date +%H:%M:%S)" | tee -a "$LOG"
+  started=$(date +%s)
+  if [ -n "$port" ]; then
+    out=$(
+      cd "$ROOT/$dir"
+      DB_DRIVER=mysql SMOKE_DRIVER=mysql DB_NAME="$MYSQL_DB" SMOKE_PORT="$port" \
+        timeout 300 node "$script" 2>&1
+    )
+  else
+    out=$(
+      cd "$ROOT/$dir"
+      DB_DRIVER=mysql SMOKE_DRIVER=mysql DB_NAME="$MYSQL_DB" \
+        timeout 300 node "$script" 2>&1
+    )
+  fi
+  rc=$?
+  dur=$(( $(date +%s) - started ))
+  echo "$out" | tee -a "$LOG"
+  skip=$(printf '%s\n' "$out" | grep -c '^  \[SKIP\]')
+  budget=$(mysql_skip_budget "$base")
+  asserts=$(parse_asserts "$out")
+  if [ "$rc" -ne 0 ]; then
+    verdict="FAIL(exit=$rc)"
+  elif [ "$skip" -gt "$budget" ]; then
+    # 跳过的断言不许悄悄变多：新增 [SKIP] 必须回 mysql_skip_allowlist.txt 登记理由
+    verdict="FAIL(skip $skip > allow $budget)"
+  else
+    verdict=PASS
+  fi
+  if [ "$verdict" = PASS ]; then
+    echo "[PASS] $name (mysql, skip=$skip/$budget)" | tee -a "$LOG"
+  else
+    echo "[FAIL] $name (mysql, $verdict)" | tee -a "$LOG"
+    FAILED=1
+  fi
+  matrix_row "$name" mysql "$verdict" "${asserts:--}" "$skip" "$dur"
+}
+
 echo "=== REGRESSION START $(date) ===" | tee "$LOG"
+mkdir -p "$(dirname "$MYSQL_MATRIX")"
+{
+  echo "# 回归矩阵（脚本 × 驱动）"
+  echo ""
+  echo "- 时间：$(date '+%Y-%m-%d %H:%M:%S')"
+  echo "- 模式：$([ "$MYSQL_FULL" -eq 1 ] && echo 'JSON 全量 + MySQL 全量' || echo 'JSON 全量 + MySQL 专项')"
+  echo "- MySQL 库：$MYSQL_DB"
+  echo ""
+  echo '| 用例 | 驱动 | 结果 | 断言数 | SKIP | 耗时 |'
+  echo '|---|---|---|---|---|---|'
+} > "$MYSQL_MATRIX"
 
 run_test "wx mock" wx-app tools/smoke_mock.js
 run_test "wx money format" wx-app tools/smoke_money.js
@@ -68,6 +185,8 @@ run_test "shop license gate" server tools/smoke_shop_license.js
 run_test "batch1 regressions" server tools/smoke_batch1.js
 run_test "tester issue regressions" server tools/smoke_tester_issues.js
 run_test "merchant app" server tools/smoke_merchant_app.js
+# 商家代管（plans/009）：D1「只能发货」的验收核心，17 条越权/放行用例
+run_test "merchant delegate" server tools/smoke_merchant_delegate.js
 run_test "dashboard stats" server tools/smoke_dashboard_stats.js
 run_test "own purchase guard" server tools/smoke_own_purchase_guard.js
 run_test "fulfillment" server tools/smoke_fulfill.js
@@ -113,9 +232,38 @@ run_test "mp settlement params" server tools/smoke_mp_settlement_params.js
 run_test "recent views" server tools/smoke_recent_views.js
 run_test "order commit compensation" server tools/smoke_order_commit_compensation.js
 run_test "health exposure" server tools/smoke_health_exposure.js
+run_test "txn hooks" server tools/smoke_txn_hooks.js
 run_test "cert material purge" server tools/smoke_cert_material_purge.js
 
 echo "" | tee -a "$LOG"
+
+# ---------------------------------------------------------------- MySQL 前置探活
+# 连不上就在开头说清一次，不要让 20 多个脚本各报一遍 ECONNREFUSED（实测会刷 46 行 FAIL，
+# 真正的根因只有一行「连的是 3306，实例其实在 3307」）。
+# 连接参数优先级：调用方 env > server/.env。本地独立实例这样跑：
+#   DB_PORT=3307 DB_USER=root bash run_regression.sh --mysql   # 密码仍由环境变量提供，3307 实例为空串
+MYSQL_READY=1
+probe_out=$(cd "$ROOT/server" && node -e "
+  const cfg = require('./src/config').mysql;
+  require('mysql2/promise').createConnection({
+    host: cfg.host, port: cfg.port, user: cfg.user, password: cfg.password,
+  }).then(function (c) { return c.end(); })
+    .then(function () { process.exit(0); })
+    .catch(function (e) {
+      console.error('[MYSQL] 连不上 ' + cfg.host + ':' + cfg.port + '（' + (e.code || e.message) + '）');
+      process.exit(1);
+    });
+" 2>&1)
+probe_rc=$?
+if [ "$probe_rc" -ne 0 ]; then
+  echo "$probe_out" | tee -a "$LOG"
+  echo "[FAIL] MySQL 前置检查：数据库连不上，MySQL 段整体跳过（不是每个用例都坏了）" | tee -a "$LOG"
+  echo "        显式传参数可复现：DB_PORT=3307 DB_USER=root bash run_regression.sh --mysql" | tee -a "$LOG"
+  FAILED=1
+  MYSQL_READY=0
+fi
+
+if [ "$MYSQL_READY" -eq 1 ]; then
 echo ">>> [START] MySQL schema (DB_NAME=${DB_NAME:-xiangzhu_youxuan_smoke3})" | tee -a "$LOG"
 (
   cd "$ROOT/server"
@@ -228,6 +376,94 @@ else
   echo "[FAIL] MySQL shop license (exit=$LICENSE_MYSQL_RC)" | tee -a "$LOG"
   FAILED=1
 fi
+fi  # MYSQL_READY：连不上库时，以上 MySQL 专项段整体跳过
+
+# ---------------------------------------------------------------- MySQL 全量段
+# 为什么值得单开一段：以上都是「专项」，总共只覆盖 5 个脚本；而 run_test 里
+# 55 条全跑在 JSON 驱动上，线上跑的却是 MySQL（config.js 默认 mysql）。
+# 这一段把已适配的 29 个脚本在 MySQL 下重跑一遍，实测总耗时约 90 秒。
+if [ "$MYSQL_FULL" -eq 1 ] && [ "$MYSQL_READY" -eq 1 ]; then
+  echo "" | tee -a "$LOG"
+  echo ">>> [START] MySQL full sweep (DB_NAME=$MYSQL_DB)" | tee -a "$LOG"
+
+  # 钱路径：事务回滚、行锁、唯一约束的差异只在这里暴露
+  run_test_mysql "payment refund" server tools/smoke_payment_refund.js
+  run_test_mysql "fund audit" server tools/smoke_fund_audit.js
+  run_test_mysql "settlement realtime" server tools/smoke_settlement_realtime.js
+  run_test_mysql "own purchase guard" server tools/smoke_own_purchase_guard.js
+  run_test_mysql "merchant scope" server tools/smoke_merchant_scope.js
+  run_test_mysql "oversell" server tools/smoke_oversell.js
+  # 入驻与店铺设置
+  run_test_mysql "farmer onboard" server tools/smoke_farmer_onboard.js
+  run_test_mysql "merchant onboard" server tools/smoke_merchant_onboard.js
+  run_test_mysql "merchant name sync" server tools/smoke_merchant_name_sync.js
+  run_test_mysql "shop setup gate" server tools/smoke_shop_setup_gate.js
+  run_test_mysql "mp settlement params" server tools/smoke_mp_settlement_params.js
+  # 运营端：聚合查询在 MySQL 下口径可能不同
+  run_test_mysql "admin" server tools/smoke_admin.js
+  run_test_mysql "merchant app" server tools/smoke_merchant_app.js
+  # 代管关系落在独立表：JSON 下走文件、MySQL 下走 merchant_members，两边都必须绿
+  run_test_mysql "merchant delegate" server tools/smoke_merchant_delegate.js
+  run_test_mysql "dashboard stats" server tools/smoke_dashboard_stats.js
+  run_test_mysql "recent views" server tools/smoke_recent_views.js
+  run_test_mysql "audit redaction" server tools/smoke_audit_redaction.js
+  # 内容与爱心值：JSON 数组字段 → 关系表，最易错
+  run_test_mysql "content" server tools/smoke_content.js
+  run_test_mysql "medal" server tools/smoke_medal.js
+  run_test_mysql "donate" server tools/smoke_donate.js
+  run_test_mysql "duration" server tools/smoke_duration.js
+  run_test_mysql "story videos" server tools/smoke_story_videos.js
+  # 安全与其余
+  run_test_mysql "security" server tools/smoke_security.js
+  run_test_mysql "health exposure" server tools/smoke_health_exposure.js
+  run_test_mysql "cert material purge" server tools/smoke_cert_material_purge.js
+  run_test_mysql "batch1 regressions" server tools/smoke_batch1.js
+  run_test_mysql "tester issue regressions" server tools/smoke_tester_issues.js
+  run_test_mysql "message" server tools/smoke_message.js
+  run_test_mysql "store name" server tools/smoke_store_name.js
+  run_test_mysql "goods l3 cleanup" server tools/smoke_goods_l3_cleanup.js
+  run_test_mysql "purge legacy" server tools/smoke_purge_legacy.js
+
+  # -------------------------------------------------- 小程序契约（Stage 4.4）
+  # e2e_backend 用小程序端真实代码（config + utils/request + api/mp）打真实后端，
+  # 是唯一能发现「后端字段改名了、小程序还在读老字段」的测试。
+  # MySQL 的 dateStrings / BIGINT / NULL vs undefined 会让小程序端走不同分支，
+  # 所以 JSON 下 40 项全绿不代表线上绿 —— 这里用独立库再跑一遍。
+  WX_E2E_DB="${WX_E2E_DB:-xiangzhu_wx_e2e_smoke}"
+  echo "" | tee -a "$LOG"
+  echo ">>> [START] MySQL wx e2e schema (DB_NAME=$WX_E2E_DB)" | tee -a "$LOG"
+  (
+    cd "$ROOT/server"
+    DB_DRIVER=mysql DB_NAME="$WX_E2E_DB" timeout 300 node tools/setup_mysql.js 2>&1
+  ) | tee -a "$LOG"
+  WX_E2E_SCHEMA_RC=${PIPESTATUS[0]}
+  if [ "$WX_E2E_SCHEMA_RC" -eq 0 ]; then
+    wx_started=$(date +%s)
+    wx_out=$(
+      cd "$ROOT/wx-app"
+      DB_DRIVER=mysql SMOKE_DRIVER=mysql DB_NAME="$WX_E2E_DB" timeout 300 node tools/e2e_backend.js 2>&1
+    )
+    WX_E2E_RC=$?
+    wx_dur=$(( $(date +%s) - wx_started ))
+    echo "$wx_out" | tee -a "$LOG"
+    if [ "$WX_E2E_RC" -eq 0 ]; then
+      echo "[PASS] wx contract e2e (mysql)" | tee -a "$LOG"
+      matrix_row "wx contract e2e" mysql PASS "$(parse_asserts "$wx_out")" \
+        "$(printf '%s\n' "$wx_out" | grep -c '^  \[SKIP\]')" "$wx_dur"
+    else
+      echo "[FAIL] wx contract e2e (mysql, exit=$WX_E2E_RC)" | tee -a "$LOG"
+      matrix_row "wx contract e2e" mysql "FAIL(exit=$WX_E2E_RC)" "-" "-" "$wx_dur"
+      FAILED=1
+    fi
+  else
+    echo "[FAIL] MySQL wx e2e schema (exit=$WX_E2E_SCHEMA_RC)" | tee -a "$LOG"
+    matrix_row "wx contract e2e" mysql "FAIL(schema exit=$WX_E2E_SCHEMA_RC)" "-" "-" "-"
+    FAILED=1
+  fi
+
+  echo "" | tee -a "$LOG"
+  echo "MySQL 全量段完成，矩阵：$MYSQL_MATRIX" | tee -a "$LOG"
+fi
 
 echo "" | tee -a "$LOG"
 echo ">>> wx static verify" | tee -a "$LOG"
@@ -280,5 +516,9 @@ GATE_RC=${PIPESTATUS[0]}
 [ "$GATE_RC" -eq 0 ] || FAILED=1
 
 echo "" | tee -a "$LOG"
+if [ -f "$MYSQL_MATRIX" ]; then
+  echo ">>> 脚本 × 驱动矩阵：$MYSQL_MATRIX" | tee -a "$LOG"
+  echo "    PASS $(grep -c '| PASS |' "$MYSQL_MATRIX") / FAIL $(grep -c 'FAIL' "$MYSQL_MATRIX")" | tee -a "$LOG"
+fi
 echo "=== REGRESSION DONE $(date) failed=$FAILED ===" | tee -a "$LOG"
 exit "$FAILED"
