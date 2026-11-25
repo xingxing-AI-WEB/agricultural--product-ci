@@ -173,15 +173,37 @@ module.exports = {
       if (!q.name || !q.phone || !q.detail) throw bizError(40008, '请完整填写收货信息');
       if (!/^1[3-9]\d{9}$/.test(String(q.phone))) throw bizError(40008, '请填写正确的手机号');
       const mine = ctx.d.addresses.filter(function (a) { return a.userId === ctx.user.userId; });
+      /*
+       * 只接受「地址本身」的字段，绝不整包 Object.assign(hit, q)。
+       *
+       * 原来的写法让 q 里的任意键都能落进实体：调用方带一个 userId 就能把
+       * 自己的地址改挂到别人名下（或反过来把别人的地址抢过来）。addressId 同理
+       * —— 在 q 里再传一次 addressId 会在 Object.assign 时把主键一起改掉，
+       * 造成同一行地址在两个用户之间「跳」。
+       * 归属（userId）与主键（addressId）只能由服务端决定。
+       */
+      const FIELDS = ['name', 'phone', 'region', 'detail', 'postalCode', 'tag'];
+      const pick = function () {
+        const out = {};
+        FIELDS.forEach(function (k) {
+          if (q[k] !== undefined) out[k] = String(q[k] === null ? '' : q[k]);
+        });
+        return out;
+      };
+      const payload = pick();
       let addressId = q.addressId;
       if (addressId) {
         const hit = mine.filter(function (a) { return String(a.addressId) === String(addressId); })[0];
         if (!hit) throw bizError(40405, '地址不存在');
-        Object.assign(hit, q);
+        Object.assign(hit, payload);
       } else {
         ctx.d.seq.address += 1;
         addressId = ctx.d.seq.address;
-        ctx.d.addresses.push(Object.assign({ userId: ctx.user.userId, isDefault: mine.length ? 0 : 1 }, q, { addressId: addressId }));
+        ctx.d.addresses.push(Object.assign(
+          { userId: ctx.user.userId, isDefault: mine.length ? 0 : 1 },
+          payload,
+          { addressId: addressId }
+        ));
       }
       if (q.isDefault) {
         ctx.d.addresses.forEach(function (a) {

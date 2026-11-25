@@ -155,6 +155,49 @@ const PERMISSION_TREE = [
           { label: '数字下钻', code: 'stats:stats:drill' },
         ],
       },
+      /*
+       * 下面三组是 E/F 批次（曝光位 / 线索池 / 拍摄任务 / 荣誉证书）与
+       * 「代编辑农户故事」「捐赠台账」的权限点。
+       *
+       * 它们早就被路由的 perm 引用、也被种子角色硬编码授予，但一直没进这棵树：
+       * 结果是非超管角色在「角色管理」里根本勾不到这些项，新建一个运营角色时
+       * 这些功能一律 40302；种子里的 OPERATOR 能点开纯属写死了权限数组。
+       * 权限树是运营端唯一可授予权限的来源，路由用到的码必须全在这里出现。
+       */
+      {
+        label: '内容与荣誉',
+        children: [
+          {
+            label: '曝光位管理',
+            children: [
+              { label: '查看', code: 'content:exposure:view' },
+              { label: '编辑/启停', code: 'content:exposure:edit' },
+            ],
+          },
+          {
+            label: '招商线索池',
+            children: [
+              { label: '查看', code: 'lead:view' },
+              { label: '跟进', code: 'lead:follow' },
+            ],
+          },
+          {
+            label: '拍摄任务',
+            children: [
+              { label: '查看', code: 'content:shoot:view' },
+              { label: '派单/流转', code: 'content:shoot:edit' },
+            ],
+          },
+          {
+            label: '荣誉证书',
+            children: [
+              { label: '查看', code: 'content:cert:view' },
+              { label: '颁发/作废', code: 'content:cert:edit' },
+            ],
+          },
+          { label: '代编辑农户故事', code: 'farmer:story:edit' },
+        ],
+      },
     ],
   },
   {
@@ -185,6 +228,8 @@ const PERMISSION_TREE = [
           { label: '查看公益时长台账', code: 'fund:duration:view' },
           { label: '审核历史兑换单（发放/拒绝）', code: 'fund:duration:edit' },
           { label: '发放公益时长', code: 'fund:duration:grant' },
+          // 捐赠台账（F 批次）：路由用 fund:donation:view，之前树里没有 → 勾不到
+          { label: '查看捐赠台账', code: 'fund:donation:view' },
         ],
       },
     ],

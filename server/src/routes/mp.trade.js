@@ -55,10 +55,32 @@ function normalizeImages(input) {
   return out;
 }
 
+/**
+ * 取「属于该商品」的 SKU —— 唯一的取 SKU 口径。
+ *
+ * 为什么必须校验 sku.goodsId：
+ *   goodsId 与 skuId 是两个独立入参，原来各查各的、不比对归属。于是可以拿
+ *   「A 的商品 ID + B 的 SKU ID」下单：商品名、农户、门店来自 A，价格来自 B
+ *   （高价商品配低价规格）。更糟的是库存会分两处扣 —— skus.stock 按 skuId 扣 B，
+ *   goods.stock 按 goodsId 扣 A，一边超卖、一边虚扣，对账永远对不平。
+ *   加购、试算、下单、批量下单全部走这里，避免各写一份再走岔。
+ *
+ * @param {object} goods 商品实体
+ * @param {string|number} skuId 前端传来的 SKU
+ * @returns {object|null} 命中则返回 SKU，否则 null
+ */
+function skuOfGoods(goods, skuId) {
+  if (!goods) return null;
+  const sku = rules.findSku(skuId);
+  if (!sku) return null;
+  if (Number(sku.goodsId) !== Number(goods.goodsId)) return null;
+  return sku;
+}
+
 /** 购物车行：附带实时价格 / 库存 / 失效标记 */
 function cartRow(d, item) {
   const g = rules.findGoods(item.goodsId);
-  const sku = rules.findSku(item.skuId);
+  const sku = skuOfGoods(g, item.skuId);
   const offline = !g || g.status !== 1;
   const stock = sku ? sku.stock : 0;
   const invalid = offline || !sku || stock <= 0;
@@ -102,8 +124,8 @@ module.exports = {
     handle: function (ctx) {
       const q = ctx.q;
       const g = rules.findGoods(q.goodsId);
-      const sku = rules.findSku(q.skuId);
-      if (!g || !sku || g.status !== 1) throw bizError(40004, '商品已下架，请重新选择');
+      const sku = skuOfGoods(g, q.skuId);
+      if (!g || !sku || g.status !== 1) throw bizError(40004, '商品或规格不匹配，请重新选择');
       merchantOwnership.assertCanPurchase(ctx.d, ctx.user.userId, g);
       const qty = Math.max(1, Math.min(rules.CONST.MAX_CART_QTY, parseInt(q.qty, 10) || 1));
       let item = ctx.d.carts.filter(function (c) {
@@ -426,8 +448,8 @@ module.exports = {
       for (let i = 0; i < raw.length; i++) {
         const it = raw[i];
         const g = rules.findGoods(it.goodsId);
-        const sku = rules.findSku(it.skuId);
-        if (!g || !sku || g.status !== 1) throw bizError(40004, '商品已下架，请重新选择');
+        const sku = skuOfGoods(g, it.skuId);
+        if (!g || !sku || g.status !== 1) throw bizError(40004, '商品或规格不匹配，请重新选择');
         merchantOwnership.assertCanPurchase(ctx.d, ctx.user.userId, g);
         const qty = Math.max(1, Math.min(rules.CONST.MAX_CART_QTY, parseInt(it.qty, 10) || 1));
         if (sku.stock < qty) {
@@ -478,9 +500,20 @@ module.exports = {
       const q = ctx.q;
       if (!q.items || !q.items.length) throw bizError(40002, '请先勾选商品');
 
-      // 幂等：同一 idempotentKey 重复提交直接返回同一笔订单
-      if (q.idempotentKey && ctx.d.idempotents[q.idempotentKey]) {
-        const existNo = ctx.d.idempotents[q.idempotentKey];
+      /*
+       * 幂等键必须按用户隔离。
+       *
+       * d.idempotents 是全局映射表（键 → orderNo），原来直接用前端传的
+       * idempotentKey 当键：两个用户撞上同一个 key（前端只用 Date.now()+随机数，
+       * 批量下单更是所有人共用 'batch-N'），后提交的人会拿到前一个人的订单号，
+       * 返回「下单成功」而自己的订单列表是空的。
+       * 归属信息进键之后，不同用户永远落在不同槽位；同一个用户重放才命中。
+       */
+      const idemKey = q.idempotentKey
+        ? 'u' + ctx.user.userId + ':' + String(q.idempotentKey)
+        : '';
+      if (idemKey && ctx.d.idempotents[idemKey]) {
+        const existNo = ctx.d.idempotents[idemKey];
         const exist = rules.findOrder(existNo);
         if (exist) {
           return { orderNo: exist.orderNo, payAmount: exist.payAmount, freightAmount: exist.freightAmount, idempotent: true };
@@ -531,8 +564,8 @@ module.exports = {
       for (let i = 0; i < q.items.length; i++) {
         const it = q.items[i];
         const g = rules.findGoods(it.goodsId);
-        const sku = rules.findSku(it.skuId);
-        if (!g || !sku || g.status !== 1) throw bizError(40004, '商品已下架，请重新选择');
+        const sku = skuOfGoods(g, it.skuId);
+        if (!g || !sku || g.status !== 1) throw bizError(40004, '商品或规格不匹配，请重新选择');
         merchantOwnership.assertCanPurchase(ctx.d, ctx.user.userId, g);
         const qty = Math.max(1, Math.min(rules.CONST.MAX_CART_QTY, parseInt(it.qty, 10) || 1));
         if (sku.stock < qty) {
@@ -700,7 +733,7 @@ module.exports = {
       settlePlan.loveDeductLines = lovePlan.lines;
       settlementSnapshot.record(ctx.d, order, settlePlan);
       orderDeduction.spend(ctx.d, ctx.user.userId, order.orderNo, lovePlan);
-      if (q.idempotentKey) ctx.d.idempotents[q.idempotentKey] = order.orderNo;
+      if (idemKey) ctx.d.idempotents[idemKey] = order.orderNo;
 
       // 下单成功后移除购物车中对应的勾选条目
       const keys = items.map(function (i) { return i.goodsId + '-' + i.skuId; });
@@ -1104,10 +1137,22 @@ ROUTES['POST /api/mp/order/batch-create'] = {
   handle: async function (ctx) {
     const groups = Array.isArray(ctx.q.groups) ? ctx.q.groups : [];
     if (!groups.length) throw require('../http').bizError(40002, '请选择要结算的商品');
+    /*
+     * 缺省键不能写死成 'batch'。
+     *
+     * 原来 `String(ctx.q.idempotentKey || 'batch') + '-' + i` 让所有不带 key 的
+     * 请求共用 'batch-0'、'batch-1'…… 第一个人下单成功后，后续任何人都命中同一条
+     * 映射、拿到别人的订单号。这里按「本次请求」生成一个唯一前缀：仍然保留
+     * 「同一批只落一次」的幂等语义，但不同请求、不同用户永不重叠
+     * （create 内部还会再拼 userId，双保险）。
+     */
+    const batchKey = ctx.q.idempotentKey
+      ? String(ctx.q.idempotentKey)
+      : ('req' + Date.now() + Math.random().toString(36).slice(2, 8));
     const orders = [];
     for (let i = 0; i < groups.length; i++) {
       const g = Object.assign({}, groups[i], {
-        idempotentKey: String(ctx.q.idempotentKey || 'batch') + '-' + i,
+        idempotentKey: batchKey + '-' + i,
       });
       orders.push(await ROUTES['POST /api/mp/order/create'].handle(batchCtx(ctx, g)));
     }

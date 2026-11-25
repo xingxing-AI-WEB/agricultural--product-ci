@@ -168,7 +168,7 @@ function handleRequest(req, res) {
 
   // CORS 预检
   if (req.method === 'OPTIONS') {
-    res.writeHead(204, corsHeaders());
+    res.writeHead(204, corsHeaders(req.headers.origin));
     return res.end();
   }
 

@@ -60,7 +60,17 @@ function enabled() {
 
 /** 防目录穿越：解析后必须仍在 ROOT 内 */
 function safeResolve(root, urlPath) {
-  const clean = decodeURIComponent(String(urlPath).split('?')[0]);
+  /*
+   * 畸形百分号编码（`/assets/%zz`）会让 decodeURIComponent 抛 URIError。
+   * 这个函数在请求入口被调用，抛出去就是 500 + 一堆错误日志；
+   * 解不开的路径本来也不可能命中文件，直接判为「不是静态资源」最省事。
+   */
+  let clean;
+  try {
+    clean = decodeURIComponent(String(urlPath).split('?')[0]);
+  } catch (e) {
+    return null;
+  }
   const base = path.resolve(root);
   const relative = clean.replace(/^[/\\]+/, '') || '.';
   const target = path.resolve(base, relative);
