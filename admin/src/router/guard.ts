@@ -1,22 +1,33 @@
 import type { Router } from 'vue-router'
 import { useUserStore } from '@/store/user'
 import { PERM } from '@/config/constants'
-import { LOGIN_PATH } from './routes'
+import { ADMIN_PORTAL, MERCHANT_PORTAL } from './routes'
+
+/** 按账号身份选登录入口；已登录用户访问任一入口都直接回自己的工作台 */
+function homeOf(user: ReturnType<typeof useUserStore>): string {
+  return user.isMerchant ? '/merchant/dashboard' : '/dashboard'
+}
+
+function portalOf(user: ReturnType<typeof useUserStore>): string {
+  return user.isMerchant ? MERCHANT_PORTAL : ADMIN_PORTAL
+}
 
 export function setupGuard(router: Router): void {
   router.beforeEach(async (to) => {
     const user = useUserStore()
 
     if (to.meta.public) {
-      // 商家登录后不该落到平台工作台（它没有 dashboard:view，会撞 403）
-      if (to.path === LOGIN_PATH && user.isLogin) {
-        return { path: user.isMerchant ? '/merchant/dashboard' : '/dashboard' }
+      // 两个入口都是「登录页」：已登录就别再显示表单，回自己工作台
+      if ((to.path === ADMIN_PORTAL || to.path === MERCHANT_PORTAL) && user.isLogin) {
+        return { path: homeOf(user) }
       }
       return true
     }
 
     if (!user.isLogin) {
-      return { path: LOGIN_PATH, query: { redirect: to.fullPath } }
+      // 商家路由去 /merch，其余去 /adm；带上 redirect 保证登录后回到原页面
+      const portal = to.path.startsWith('/merchant') ? MERCHANT_PORTAL : ADMIN_PORTAL
+      return { path: portal, query: { redirect: to.fullPath } }
     }
 
     // 刷新后补拉账号信息与权限码
@@ -25,7 +36,7 @@ export function setupGuard(router: Router): void {
         await user.fetchProfile()
       } catch {
         user.clearSession()
-        return { path: LOGIN_PATH, query: { redirect: to.fullPath } }
+        return { path: portalOf(user), query: { redirect: to.fullPath } }
       }
     }
 
@@ -50,6 +61,7 @@ export function setupGuard(router: Router): void {
 
   router.afterEach((to) => {
     const title = (to.meta.title as string) || ''
-    document.title = title ? `${title} · 乡善集运营平台` : '乡善集 · 运营管理平台'
+    const suffix = to.meta.portal === 'merchant' ? '乡善集商家中心' : '乡善集运营平台'
+    document.title = title ? `${title} · ${suffix}` : `乡善集 · ${suffix}`
   })
 }

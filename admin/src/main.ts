@@ -31,8 +31,11 @@ Object.entries(ElementPlusIconsVue).forEach(([key, comp]) => {
 })
 
 setUnauthorizedHandler(() => {
-  if (router.currentRoute.value.path !== '/login') {
-    router.replace({ path: '/login' })
+  // 登录态失效回对应入口；在当前入口上就不重复跳，避免循环
+  const path = router.currentRoute.value.path
+  const inPortal = path === '/adm' || path === '/merch'
+  if (!inPortal) {
+    router.replace({ path: path.startsWith('/merchant') ? '/merch' : '/adm' })
   }
 })
 

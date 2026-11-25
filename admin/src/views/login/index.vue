@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { useUserStore } from '@/store/user'
@@ -9,6 +9,10 @@ import { BizError, get, isMockMode } from '@/utils/request'
 const router = useRouter()
 const route = useRoute()
 const user = useUserStore()
+
+/** 由路由 meta 决定当前是运营端（/adm）还是商家端（/merch） */
+const portal = computed(() => (route.meta.portal === 'merchant' ? 'merchant' : 'admin'))
+const isMerchantPortal = computed(() => portal.value === 'merchant')
 
 const step = ref<'login' | 'activate'>('login')
 const loading = ref(false)
@@ -36,6 +40,16 @@ function defaultHome(): string {
  */
 function goAfterLogin(): void {
   const redirect = route.query.redirect as string | undefined
+  // 从商家端入口登录的必须是商家账号，反之亦然；避免拿错入口登进对方工作台
+  const expectedPortal = portal.value
+  const actualPortal = user.isMerchant ? 'merchant' : 'admin'
+  if (expectedPortal !== actualPortal) {
+    ElMessage.warning(actualPortal === 'merchant'
+      ? '这是商家账号，请从商家入口登录'
+      : '这是运营账号，请从运营入口登录')
+    user.clearSession()
+    return
+  }
   router.replace(redirect || defaultHome())
 }
 
@@ -57,6 +71,12 @@ async function onLogin(): Promise<void> {
   } finally {
     loading.value = false
   }
+}
+
+/** 商家端「设置登录密码」入口：带上已填账号，省一次手输 */
+function startActivate(): void {
+  actForm.account = form.account.trim()
+  step.value = 'activate'
 }
 
 async function onActivate(): Promise<void> {
@@ -167,7 +187,7 @@ const brandPoints = ['产地直发，商家自主发货', '助残农户实名认
         </ul>
       </div>
 
-      <div class="hero-foot">© 2026 乡善集 · 运营管理平台</div>
+      <div class="hero-foot">© 2026 乡善集 · {{ isMerchantPortal ? '商家中心' : '运营管理平台' }}</div>
     </aside>
 
     <!-- 右：表单区 -->
@@ -175,8 +195,12 @@ const brandPoints = ['产地直发，商家自主发货', '助残农户实名认
       <div class="card">
         <template v-if="step === 'login'">
           <div class="welcome">
-            <div class="t">运营人员登录</div>
-            <div class="sub">登录运营管理平台，继续守护每一份助农订单</div>
+            <div class="t">{{ isMerchantPortal ? '商家登录' : '运营人员登录' }}</div>
+            <div class="sub">
+              {{ isMerchantPortal
+                ? '管理你的店铺、商品和订单，每一笔生意都清清楚楚'
+                : '登录运营管理平台，继续守护每一份助农订单' }}
+            </div>
           </div>
 
           <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @keyup.enter="onLogin">
@@ -200,6 +224,12 @@ const brandPoints = ['产地直发，商家自主发货', '助残农户实名认
               登 录
             </el-button>
           </el-form>
+
+          <!-- 商家首设密码：平台转交的一次性激活码在这里用 -->
+          <div v-if="isMerchantPortal" class="activate-entry">
+            首次使用？拿到平台给的激活码后，
+            <el-button link type="primary" @click="startActivate">设置登录密码</el-button>
+          </div>
 
           <div v-if="isDemoHintVisible" class="demo">
             <div class="demo-title">演示账号 <span>{{ isMockMode ? '本地 Mock 数据' : '真实后端' }} · 密码均为 123456</span></div>
@@ -473,6 +503,13 @@ const brandPoints = ['产地直发，商家自主发货', '助残农户实名认
 .back {
   width: 100%;
   margin-top: 8px;
+}
+
+.activate-entry {
+  margin-top: 14px;
+  font-size: 12px;
+  color: var(--ink-3);
+  text-align: center;
 }
 
 .activate-tip {

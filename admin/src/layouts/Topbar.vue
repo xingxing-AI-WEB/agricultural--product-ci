@@ -92,8 +92,10 @@ async function goMessage(m: MessageItem): Promise<void> {
 
 async function handleLogout(): Promise<void> {
   await ElMessageBox.confirm('确认退出当前账号？', '退出登录', { type: 'warning' })
+  // 记住当前身份，退出后回到对应入口：商家 → /merch，运营 → /adm
+  const portal = user.isMerchant ? '/merch' : '/adm'
   await user.logout()
-  router.replace('/login')
+  router.replace(portal)
 }
 
 function onSearchClick(): void {
