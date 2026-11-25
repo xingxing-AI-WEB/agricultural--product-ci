@@ -9,7 +9,7 @@
         class="sc-input"
         type="text"
         value="{{keyword}}"
-        placeholder="搜索农副产品名称"
+        placeholder="搜索商品名称"
         placeholder-class="sc-ph"
         confirm-type="search"
         focus="{{!searched}}"

@@ -108,7 +108,7 @@ function applyQueryPrefill(): void {
 
 async function onIssueSubmit(): Promise<void> {
   if (!issueDialog.refNo.trim()) {
-    ElMessage.warning('请填写业务单号（捐赠编号），它是防重复发证的幂等键')
+    ElMessage.warning('请填写业务单号（捐赠编号），同一编号只会发一张证书')
     return
   }
   if (!issueDialog.userId.trim() && !issueDialog.holderName.trim()) {
@@ -185,7 +185,7 @@ onMounted(function () {
 
       <el-alert
         class="hint" type="info" :closable="false" show-icon
-        title="只保留捐赠证书：用户捐出爱心值后自动发证，一笔捐赠一张（同业务单号幂等）；编号 CERT-YYYY-XXXX 作废不回收。证书在 C 端按抖音公益样式排版（照片 + 第 N 位爱心伙伴 + 乡善集落款）。"
+        title="这里只管理捐赠证书：用户捐出爱心值后自动发放，一笔捐赠对应一张，重复提交不会重复发证；编号按 CERT-年份-序号 编排，作废后不回收。证书在用户端按下发样式排版（照片 + 第 N 位爱心伙伴 + 乡善集落款）。"
       />
 
       <FilterTabs
@@ -260,7 +260,7 @@ onMounted(function () {
         />
         <div class="issue-row">
           <span class="k">业务单号</span>
-          <el-input v-model="issueDialog.refNo" placeholder="捐赠编号（防重复发证的幂等键）" />
+          <el-input v-model="issueDialog.refNo" placeholder="捐赠编号（同一编号只会发一张证书）" />
         </div>
         <div class="issue-row">
           <span class="k">用户 ID</span>

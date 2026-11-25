@@ -332,7 +332,7 @@ const balanceTrend = computed(() => {
       </div>
       <div class="kpi kpi-green">
         <div class="kpi-v"><span class="cur">{{ formatAmountCompact(summary?.orderInFen ?? 0) }}</span></div>
-        <div class="kpi-k">累计收款（order_in）</div>
+        <div class="kpi-k">累计收款</div>
       </div>
       <div class="kpi kpi-orange">
         <div class="kpi-v"><span class="cur">{{ formatAmountCompact(summary?.totalOutFen ?? 0) }}</span></div>

@@ -9,7 +9,7 @@
     <view class="de-ic de-ic-farmer"><view class="ic ic-leaf-white"></view></view>
     <view class="de-main">
       <view class="de-t">捐给农户</view>
-      <view class="de-d">直接支持一位已认证的残疾人农户，捐赠去向会展示在 TA 的店铺。</view>
+      <view class="de-d">直接支持一位已通过认证的助残农户，捐赠去向会展示在 TA 的店铺。</view>
     </view>
     <view class="ic ic-chevron-right-ink3 de-arrow"></view>
   </view>

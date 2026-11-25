@@ -20,7 +20,7 @@
       <view wx:elif="{{order.status === 4}}" class="od-head-d">订单已取消，商品已放回货架</view>
       <view wx:elif="{{order.status === 1}}" class="od-head-d">商家正在备货，等待发货</view>
       <view wx:elif="{{order.status === 2}}" class="od-head-d">商家正在配送，请注意查收</view>
-      <view wx:elif="{{order.status === 3}}" class="od-head-d">订单已完成，感谢您对残疾人农户的支持</view>
+      <view wx:elif="{{order.status === 3}}" class="od-head-d">订单已完成，感谢您对助残农户的支持</view>
       <view wx:elif="{{order.status === 5}}" class="od-head-d">售后处理中，审核通过后将原路退回</view>
       <view wx:elif="{{order.status === 6}}" class="od-head-d">退款已完成，款项已原路退回</view>
     </view>

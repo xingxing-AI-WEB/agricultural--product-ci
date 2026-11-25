@@ -131,14 +131,14 @@
       </view>
     </view>
 
-    <!-- ============ 4. 农货商品区 ============ -->
+    <!-- ============ 4. 农户商品区 ============ -->
     <view class="fs-sec-hd">
-      <text class="fs-sec-t serif">TA 家的农货</text>
+      <text class="fs-sec-t serif">TA 家的好物</text>
       <text wx:if="{{goods.length}}" class="fs-sec-more" bindtap="onEnterShop">全部 {{goods.length}} 件 ›</text>
     </view>
     <view wx:if="{{goodsLoading}}" class="fs-goods-tip">正在装车…</view>
     <view wx:elif="{{goodsFailed}}" class="fs-goods-tip fs-goods-retry" bindtap="onReloadGoods">
-      农货加载失败，点此重试
+      商品加载失败，点此重试
     </view>
     <view wx:elif="{{!goods.length}}" class="fs-goods-tip">农户正在努力上新中...</view>
     <view wx:else class="fs-grid">

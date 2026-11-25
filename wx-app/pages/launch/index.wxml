@@ -21,7 +21,7 @@
         <image class="logo" src="/assets/images/launch-logo.png" mode="aspectFit" />
       </view>
       <view class="brand-nm serif">乡善集</view>
-      <view class="brand-sub">助残增收 · 农货直供 · 乡村振兴</view>
+      <view class="brand-sub">助残增收 · 产地直供 · 乡村振兴</view>
     </view>
 
     <!-- 主张：一起做公益（1105 会议：五个字改竖排） -->
@@ -47,7 +47,7 @@
       </view>
       <view class="note note-2">
         <text class="note-k serif">买</text>
-        <text class="note-t">一份产地农货</text>
+        <text class="note-t">一份农户好物</text>
       </view>
       <view class="note note-3">
         <text class="note-k serif">享</text>

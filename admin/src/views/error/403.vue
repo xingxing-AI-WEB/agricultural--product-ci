@@ -17,7 +17,7 @@ function backHome(): void {
     <div class="tip">抱歉，当前账号没有访问该页面的权限</div>
     <el-button type="primary" @click="backHome">返回工作台</el-button>
     <p v-if="user.isMerchant" class="hint">
-      商家账号请使用「商家登录」入口；若商家功能全部不可用，请联系运营检查该账号的商家角色与权限。
+      当前账号是商家身份，已为你返回商家工作台。若商家功能无法使用，请联系平台管理员核实账号归属。
     </p>
   </div>
 </template>

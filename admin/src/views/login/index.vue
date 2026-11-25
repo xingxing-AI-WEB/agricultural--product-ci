@@ -11,8 +11,6 @@ const route = useRoute()
 const user = useUserStore()
 
 const step = ref<'login' | 'activate'>('login')
-type LoginMode = 'platform' | 'merchant'
-const loginMode = ref<LoginMode>('platform')
 const loading = ref(false)
 const formRef = ref<FormInstance>()
 
@@ -30,23 +28,13 @@ function defaultHome(): string {
 }
 
 /**
- * 账号密码接口由运营端和商家端复用。登录前先明确入口身份，
- * 登录后再按服务端下发的 merchant 上下文校验，避免商家误入运营工作台或运营误入商家端。
+ * 登录后按账号身份分流。
+ *
+ * 原先页面上有「运营人员登录 / 商家登录」两个 Tab：商家版已经在微信小程序里，
+ * 网页端再放一个商家入口，等于把内部工具暴露给外部用户，还要解释激活码、开放平台授权
+ * 这些他们不该关心的事。现在统一一个入口，是谁的账号就进哪里的工作台。
  */
-function assertLoginMode(): boolean {
-  const actualMerchant = !!user.userInfo?.merchant?.isMerchant
-  if ((loginMode.value === 'merchant') !== actualMerchant) {
-    user.clearSession()
-    ElMessage.error(actualMerchant
-      ? '这是商家账号，请选择「商家登录」'
-      : '这是运营账号，请选择「运营人员登录」')
-    return false
-  }
-  return true
-}
-
 function goAfterLogin(): void {
-  if (!assertLoginMode()) return
   const redirect = route.query.redirect as string | undefined
   router.replace(redirect || defaultHome())
 }
@@ -139,7 +127,8 @@ onMounted(async () => {
   }
 })
 
-const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层可配 · 订单快照固化', '农户资质与合规审计']
+/* 品牌承诺：说给运营看的话，不提技术实现 */
+const brandPoints = ['产地直发，商家自主发货', '助残农户实名认证与资质审核', '每笔订单收益可追溯到农户']
 </script>
 
 <template>
@@ -154,7 +143,8 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
       </svg>
 
       <div class="hero-brand">
-        <span class="logo">乡</span>
+        <!-- 与小程序启动页同一枚 logo（构建时复制到 dist 根目录） -->
+        <img class="logo" src="/logo.png" alt="乡善集" />
         <div>
           <div class="name">乡善集</div>
           <div class="en">XIANGSHANJI</div>
@@ -163,7 +153,7 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
 
       <div class="hero-body">
         <h1 class="slogan">让每一份山货<br />都被看见</h1>
-        <p class="slogan-sub">残疾人农户的农副产品，从田间直达餐桌——产地直发，每笔订单都在支持助残事业。</p>
+        <p class="slogan-sub">助残农户的时令生鲜与手作，从田间、工坊直达家门——产地直发，每笔订单都在支持一份自食其力的生活。</p>
 
         <div class="hero-stats">
           <div v-for="s in brandStats" :key="s.label" class="stat">
@@ -185,22 +175,8 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
       <div class="card">
         <template v-if="step === 'login'">
           <div class="welcome">
-            <div class="t">{{ loginMode === 'merchant' ? '商家登录' : '运营人员登录' }}</div>
-            <div class="sub">
-              {{ loginMode === 'merchant'
-                ? '查看自己的店铺、商品、订单与到账记录'
-                : '登录运营管理平台，继续守护每一份助农订单' }}
-            </div>
-          </div>
-
-          <el-radio-group v-model="loginMode" class="login-mode" size="large">
-            <el-radio-button value="platform">运营人员登录</el-radio-button>
-            <el-radio-button value="merchant">商家登录</el-radio-button>
-          </el-radio-group>
-
-          <div v-if="loginMode === 'merchant'" class="mode-tip">
-            商家账号由农户认证或店铺审核通过后自动开通。商家也可直接使用微信小程序商家版。
-            网页扫码登录需接入微信开放平台网页授权，本版仍使用账号加激活码。
+            <div class="t">运营人员登录</div>
+            <div class="sub">登录运营管理平台，继续守护每一份助农订单</div>
           </div>
 
           <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @keyup.enter="onLogin">
@@ -225,11 +201,6 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
             </el-button>
           </el-form>
 
-          <div v-if="loginMode === 'merchant'" class="activate-entry">
-            第一次使用？拿到运营转交的激活码后，
-            <el-button link type="primary" @click="step = 'activate'">在这里激活账号</el-button>
-          </div>
-
           <div v-if="isDemoHintVisible" class="demo">
             <div class="demo-title">演示账号 <span>{{ isMockMode ? '本地 Mock 数据' : '真实后端' }} · 密码均为 123456</span></div>
             <div class="demo-list">
@@ -242,23 +213,23 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
 
         <template v-else-if="step === 'activate'">
           <div class="welcome">
-            <div class="t">激活账号</div>
-            <div class="sub">审核通过后系统已为这家店开通工号，凭运营转交的激活码设置密码</div>
+            <div class="t">首次登录 · 设置密码</div>
+            <div class="sub">你的账号已开通，用收到的激活码设置一个自己的密码</div>
           </div>
 
           <div class="activate-tip">
             <el-icon><Key /></el-icon>
-            激活码只能用一次且有过期时间；设置成功后请用新密码登录，忘记口令请找运营重置
+            激活码只能用一次，且有过期时间。设置成功后请用新密码登录；忘记密码请联系平台管理员重置。
           </div>
 
           <el-form :model="actForm" label-position="top" @keyup.enter="onActivate">
             <el-form-item label="登录账号">
-              <el-input v-model="actForm.account" size="large" clearable placeholder="运营告知的工号">
+              <el-input v-model="actForm.account" size="large" clearable placeholder="请输入收到的账号">
                 <template #prefix><el-icon><User /></el-icon></template>
               </el-input>
             </el-form-item>
             <el-form-item label="激活码">
-              <el-input v-model="actForm.code" size="large" clearable placeholder="如：a1b2c3d4e5f6g7h8i9j0k1l2">
+              <el-input v-model="actForm.code" size="large" clearable placeholder="请输入收到的激活码">
                 <template #prefix><el-icon><Key /></el-icon></template>
               </el-input>
             </el-form-item>
@@ -352,18 +323,14 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
   gap: 14px;
 }
 
+/* 品牌 logo：直接复用小程序启动页那枚图（透明底），不再用「乡」字方块拼一个近似标识 */
 .logo {
   width: 46px;
   height: 46px;
   border-radius: 10px;
-  background: var(--green-700);
-  color: #fff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-serif);
-  font-size: 22px;
-  font-weight: 700;
+  object-fit: contain;
+  display: block;
+  flex: 0 0 auto;
   box-shadow: none;
 }
 
@@ -486,29 +453,6 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
   margin-bottom: 24px;
 }
 
-.login-mode {
-  width: 100%;
-  margin-bottom: 18px;
-
-  :deep(.el-radio-button) {
-    flex: 1;
-  }
-
-  :deep(.el-radio-button__inner) {
-    width: 100%;
-  }
-}
-
-.mode-tip {
-  margin: -6px 0 18px;
-  padding: 10px 12px;
-  border-radius: var(--radius-md);
-  background: var(--green-100);
-  color: var(--green-700);
-  font-size: 12px;
-  line-height: 1.7;
-}
-
 .welcome .t {
   font-size: 20px;
   font-weight: 600;
@@ -542,13 +486,6 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
   color: var(--green-700);
   font-size: 12px;
   line-height: 1.7;
-}
-
-.activate-entry {
-  margin-top: 14px;
-  font-size: 12px;
-  color: var(--ink-3);
-  text-align: center;
 }
 
 .demo {
