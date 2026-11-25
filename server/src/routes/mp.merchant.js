@@ -175,6 +175,29 @@ function shopSetupState(d, m) {
   };
 }
 
+/**
+ * 代管人标记（plans/009）。
+ *
+ * **店主本人的返回体必须完全不变**，所以这些字段只在 delegatedFrom 非空时出现 ——
+ * 否则等于凭空给所有商家加了个「代管中」横幅。
+ *
+ * role 只用于前端裁剪菜单（隐藏商品/结算入口），**不是安全边界**：
+ * 安全边界在 app.js 的 delegateGuard（服务端默认拒绝）。
+ *
+ * 2026-11-25（P3-4 遗留）：之前只在「认证通过」分支加这些字段，于是代管人撞上
+ * 「审核中 / 已驳回 / 店铺未开通」三态时，前端拿到的是**店主的认证状态**、
+ * 没有 delegated 标记，页面显示成「你的认证正在审核中」—— 代管人以为自己在办入驻。
+ * 现在四条出口统一走这个函数。
+ */
+function withDelegated(who, payload) {
+  if (!who || !who.delegatedFrom) return payload;
+  payload.delegated = true;
+  payload.role = who.delegatedFrom.role || 'deliver';
+  payload.ownerName = (who.farmer && who.farmer.name) || '';
+  payload.memberId = Number(who.delegatedFrom.memberId || 0);
+  return payload;
+}
+
 function merchantContext(d, userId) {
   const who = merchantIdentity.resolve(d, userId);
   const farmer = who.farmer;
@@ -187,37 +210,37 @@ function merchantContext(d, userId) {
   const certStatus = Number(farmer.certStatus);
 
   if (who.state === merchantIdentity.STATE.CERT_PENDING) {
-    return {
+    return withDelegated(who, {
       canSwitch: false,
       state: 'pending',
       farmerId: Number(farmer.farmerId),
       name: farmer.name || '',
       certStatus: certStatus,
       reason: '认证资料正在审核中，通过后即可切换商家版',
-    };
+    });
   }
   if (who.state === merchantIdentity.STATE.CERT_REJECTED) {
-    return {
+    return withDelegated(who, {
       canSwitch: false,
       state: 'rejected',
       farmerId: Number(farmer.farmerId),
       name: farmer.name || '',
       certStatus: certStatus,
       reason: farmer.rejectReason || '认证未通过，请补充资料后重新提交',
-    };
+    });
   }
   if (who.state === merchantIdentity.STATE.SHOP_MISSING) {
-    return {
+    return withDelegated(who, {
       canSwitch: false,
       state: 'shop_missing',
       farmerId: Number(farmer.farmerId),
       name: farmer.name || '',
       certStatus: certStatus,
       reason: '入驻资料已提交，店铺尚未开通，请联系平台',
-    };
+    });
   }
   const shop = who.shop;
-  const base = {
+  return withDelegated(who, {
     canSwitch: true,
     state: 'approved',
     farmerId: Number(farmer.farmerId),
@@ -226,21 +249,7 @@ function merchantContext(d, userId) {
     certStatus: certStatus,
     reason: '',
     shopSetup: shopSetupState(d, { shop: shop }),
-  };
-  /*
-   * 代管人（plans/009）：**店主本人的返回体必须完全不变**，所以这些字段只在
-   * delegatedFrom 非空时出现 —— 否则等于凭空给所有商家加了个「代管中」横幅。
-   *
-   * role 只用于前端裁剪菜单（隐藏商品/结算入口），**不是安全边界**：
-   * 安全边界在 app.js 的 delegateGuard（服务端默认拒绝）。
-   */
-  if (who.delegatedFrom) {
-    base.delegated = true;
-    base.role = who.delegatedFrom.role || 'deliver';
-    base.ownerName = farmer.name || '';
-    base.memberId = Number(who.delegatedFrom.memberId || 0);
-  }
-  return base;
+  });
 }
 
 function nextGoodsId(d) {

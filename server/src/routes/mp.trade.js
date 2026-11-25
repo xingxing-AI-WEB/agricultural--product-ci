@@ -23,10 +23,17 @@ const { claim } = require('../claim');
 const notify = require('../notify');
 const merchantNotify = require('../merchantNotify');
 const adminRules = require('../adminRules');
+const logger = require('../logger');
 
 function enabledFlag(value) {
   return value === true || Number(value) === 1 || String(value || '').toLowerCase() === 'true';
 }
+
+/**
+ * 退款结果通知的事件类型白名单。
+ * 三个枚举缺一不可：漏掉 ABNORMAL/CLOSED 就等于「渠道退款失败，本地不知情」。
+ */
+const REFUND_EVENTS = ['REFUND.SUCCESS', 'REFUND.ABNORMAL', 'REFUND.CLOSED'];
 
 /**
  * 凭证图片归一化 + 临时路径拦截（纵深防御）
@@ -876,27 +883,54 @@ module.exports = {
     },
   },
 
-  /** 微信支付 APIv3 退款通知。 */
+  /**
+   * 微信支付 APIv3 退款通知。
+   *
+   * event_type 有三个枚举值（官方文档 4012647469 / 4012085802），**不能只放行 SUCCESS**：
+   *   REFUND.SUCCESS / REFUND.ABNORMAL / REFUND.CLOSED
+   * ABNORMAL / CLOSED 两类通知的 resource.refund_status 必然不是 SUCCESS，早期写成
+   * `if (note.eventType !== 'REFUND.SUCCESS') return {}` 会把它们全部丢弃 ——
+   * 渠道退款失败（用户银行卡作废，最常见的真实失败）本地毫不知情，退款单永远停在
+   * refunding/approved，用户拿不到钱、运营看不到待处理，接口还回 200。
+   * 所以按「事件类型白名单 + refund_status 分派」两级判断，状态不认识时留 WARN。
+   */
   'POST /api/mp/payment/wechat/refund-notify': {
     rawOk: true,
     handle: async function (ctx) {
       if (payment.paymentMode() !== 'wechat') throw bizError(40400, '接口不存在');
       const note = wechatNotify.verifyFromConfig(ctx.headers, ctx.body);
-      if (note.eventType !== 'REFUND.SUCCESS') return {};
+      if (REFUND_EVENTS.indexOf(String(note.eventType || '')) === -1) return {};
       const r = note.resource || {};
-      if (r.refund_status !== 'SUCCESS') {
-        if (r.refund_status === 'ABNORMAL' || r.refund_status === 'CLOSED') {
+      const refundStatus = String(r.refund_status || '');
+      if (refundStatus !== 'SUCCESS') {
+        if (refundStatus === 'ABNORMAL' || refundStatus === 'CLOSED') {
           const refund = payment.findRefundByOutRefundNo(ctx.d, r.out_refund_no);
           const order = refund ? rules.findOrder(refund.orderNo) : null;
           if (order) {
             payment.failRefund(ctx, order, {
-              reason: r.refund_status,
+              reason: refundStatus,
               eventId: note.eventId,
               provider: 'wechat',
               payload: note.payload,
             });
             ctx.save();
+          } else {
+            // 找不到退款单/订单 = 钱在渠道侧失败而本地无对应单据，必须留痕（不能静默 200）
+            logger.warn('退款异常通知未匹配到本地退款单', {
+              eventId: String(note.eventId || ''),
+              eventType: String(note.eventType || ''),
+              refundStatus: refundStatus,
+              outRefundNo: String(r.out_refund_no || ''),
+            });
           }
+        } else {
+          // PROCESSING 等中间态属正常噪声，但状态值一旦变化（渠道新增枚举）要能看见
+          logger.warn('退款通知状态未识别', {
+            eventId: String(note.eventId || ''),
+            eventType: String(note.eventType || ''),
+            refundStatus: refundStatus || '(empty)',
+            outRefundNo: String(r.out_refund_no || ''),
+          });
         }
         return {};
       }
@@ -906,7 +940,7 @@ module.exports = {
       if (!order) throw bizError(40403, '订单不存在');
       if (Number(r.amount && r.amount.refund) !== Number(refund.amountFen)) {
         // 同 payment.completePayment：biz 错误不进日志，这条又不写事件表，必须显式留痕
-        require('../logger').warn('退款通知金额不符，已拒绝完成退款', {
+        logger.warn('退款通知金额不符，已拒绝完成退款', {
           orderNo: refund.orderNo,
           refundNo: refund.refundNo,
           outRefundNo: String(r.out_refund_no || ''),

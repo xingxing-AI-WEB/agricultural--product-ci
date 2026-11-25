@@ -61,21 +61,26 @@ function activeMembership(d, uid) {
 /**
  * 代管关系指向的店主 farmer。
  *
- * 三重兜底，因为 member 上的 farmerId 是**写入时**的快照：
- *   ① member.farmerId 直接命中；
- *   ② member.shopId → d.shops[].farmerId → findById（店家换过 farmer 归属时仍能找到）；
- *   ③ 都找不到 → null（调用方按「无身份」处理，不要在这里抛错）。
+ * 三级判定（P2-8，2026-11-25 收紧，改动前请读完）：
+ *   ① member.farmerId 有值且能查到 → 用它（**代管授权关系绑定的就是这个人**）；
+ *   ② member.farmerId 有值但查不到 → **返回 null**（fail closed）。
+ *      绝不能退到 shop.farmerId：店铺可以换绑 farmer（tools/link_shop_farmers.js
+ *      就是干这个的），换绑后 shop.farmerId 指向**新店主**，退过去等于让老代管人
+ *      拿到新店主的数据域 —— 授权关系被静默改写。
+ *   ③ member.farmerId 为空（历史行，该字段是后加的）→ 按 member.shopId 查店铺
+ *      farmerId。这是唯一的兜底路径，只服务老数据。
+ *   都找不到 → null，调用方按「无身份」处理，不要在这里抛错。
  */
 function farmerOfMembership(d, member) {
   if (!member) return null;
-  let farmer = member.farmerId ? farmerProfile.findById(d, member.farmerId) : null;
-  if (!farmer && member.shopId) {
-    const shop = (d.shops || []).filter(function (s) {
-      return Number(s.shopId) === Number(member.shopId);
-    })[0];
-    if (shop && shop.farmerId) farmer = farmerProfile.findById(d, shop.farmerId);
-  }
-  return farmer || null;
+  const boundId = Number(member.farmerId || 0);
+  if (boundId) return farmerProfile.findById(d, boundId) || null;
+  if (!member.shopId) return null;
+  const shop = (d.shops || []).filter(function (s) {
+    return Number(s.shopId) === Number(member.shopId);
+  })[0];
+  if (!shop || !shop.farmerId) return null;
+  return farmerProfile.findById(d, shop.farmerId) || null;
 }
 
 /**

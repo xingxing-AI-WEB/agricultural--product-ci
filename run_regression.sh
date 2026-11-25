@@ -22,6 +22,12 @@ mkdir -p "$XZ_DATA_DIR"
 # Legacy checkout fixtures share the seeded merchant account with the buyer.
 # The dedicated own-purchase test explicitly removes this test-only bypass.
 export XZ_TEST_BYPASS_OWN_SHOP_GUARD=true
+# openid 认领（P1-4，2026-11-25）：出厂默认关闭，只认显式 true。
+# 但几十个历史脚本都假设「首次登录拿到种子 userId=1」（订单/地址/爱心值都挂在它上面），
+# 不打开就是整片「订单不存在 / 请先添加收货地址」。门禁显式打开即可 ——
+# 生产语义不受影响：app.js 启动自检对 production 下该开关是 fatal，
+# 且认领目标必须是 seed 里显式标记 claimable 的那个用户。
+export XZ_ALLOW_OPENID_CLAIM=true
 # 注意：**不要**在这里设 XZ_SWEEP_DISABLED=true。
 # 曾试过全局关掉 sweep 定时器（想消除资金告警噪声），结果 smoke_api 的
 # 「待付款超时自动取消」直接红——超时取消就是 sweep 定时器干的（0 !== 4）。
@@ -177,6 +183,7 @@ run_test "server admin" server tools/smoke_admin.js
 run_test "notification idempotency" server tools/smoke_notify.js
 run_test "account security" server tools/smoke_account_security.js
 run_test "security" server tools/smoke_security.js
+run_test "openid claim" server tools/smoke_openid_claim.js
 run_test "farmer onboarding" server tools/smoke_farmer_onboard.js
 run_test "merchant onboarding" server tools/smoke_merchant_onboard.js
 run_test "merchant scope" server tools/smoke_merchant_scope.js

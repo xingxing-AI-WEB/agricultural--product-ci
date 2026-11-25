@@ -35,6 +35,14 @@ if (!USE_MYSQL) {
   process.exit(1);
 }
 
+/*
+ * P3-3（2026-11-25）：库名守卫。
+ * 本脚本会 `DELETE ... WHERE order_no LIKE 'SCALE-%'` 并批量插数，
+ * 误连生产库时后果不可逆（哪怕是极小概率）。复用冒烟脚本同一套断言：
+ * DB_NAME 必须含 `_smoke`，否则直接拒绝启动。
+ */
+require('./smoke_database_guard').requireSafeMysqlDatabase(require('../src/config'));
+
 process.env.NODE_ENV = 'test';
 
 function argOf(name, fallback) {

@@ -16,6 +16,7 @@ const crypto = require('crypto');
 const merchantIdentity = require('../merchantIdentity');
 const adminRules = require('../adminRules');
 const util = require('../util');
+const scopeRef = require('../scope');
 const { bizError } = require('../http');
 
 /** D3：一个店最多 5 个有效代管人 */
@@ -24,6 +25,77 @@ const MAX_MEMBERS = 5;
 const INVITE_TTL_MS = 24 * 3600 * 1000;
 /** 一个微信同一时刻只能代管一家店（多店会让 identityOf 的 shopIds 语义说不清） */
 const ONE_SHOP_PER_USER = true;
+
+/**
+ * 在**请求事务内**执行一段 SQL（仅 MySQL 驱动有事务；JSON 驱动直接跳过）。
+ *
+ * 为什么必须走事务内钩子而不是 store.query：
+ *   store.query 用的是独立连接/自动提交，改完就落库了。授权凭证这类写操作
+ *   一旦「凭证标记已用、代管关系却没建成功」，用户就永久丢掉了这个码（钱退了但单没建）。
+ *   钩子跑在 beginTransaction 之后、业务写之前，抛错 = 整事务回滚，两边一起消失。
+ */
+function inTx(ctx, fn) {
+  const handle = (ctx && ctx.scope) || scopeRef.currentHandle();
+  if (!handle || typeof handle.inTransaction !== 'function') return;
+  handle.inTransaction(function (tx) {
+    if (!tx || tx.kind !== 'mysql') return Promise.resolve();
+    return fn(tx);
+  });
+}
+
+/**
+ * 事务内原子分配业务 id（P2-7，2026-11-25）。
+ *
+ * 为什么不能继续用「快照 max + 1」：
+ *   MySQL 下 acquireRequestLock 是空实现，两个并发请求各自算出同一个 id，
+ *   而 writeEntity 用的是 `INSERT ... ON DUPLICATE KEY UPDATE`——
+ *   撞主键**不报错**，而是把别人的行静默覆盖掉（代管人张冠李戴，属于授权错乱）。
+ *
+ * 做法：借 sequences 表的行锁做自增，第二个请求会阻塞到第一个提交。
+ *
+ * **首次分配必须用表内 MAX 播种**：sequences 里没有这一行时直接 `VALUES(?,1)`
+ * 会把 id 从 1 开始发，而表里可能早有 id=1 的历史行（手工插入、老数据迁移）——
+ * 又是静默覆盖。所以用 `INSERT ... SELECT MAX(pk)+1 FROM 目标表`。
+ *
+ * 最后把值写回 d.seq[seqKey]：同一事务里「seq 落库」写的是新值，
+ * 不会被快照里的旧值盖回去。
+ */
+async function nextIdInTx(tx, d, seqKey, table, pkColumn) {
+  await tx.conn.query(
+    'INSERT INTO `sequences` (`name`,`value`) ' +
+      'SELECT ?, COALESCE(MAX(`' + pkColumn + '`), 0) + 1 FROM `' + table + '` ' +
+      'ON DUPLICATE KEY UPDATE `value` = `value` + 1',
+    [seqKey]
+  );
+  const [rows] = await tx.conn.query('SELECT `value` FROM `sequences` WHERE `name` = ?', [seqKey]);
+  const id = Number(rows && rows[0] && rows[0].value) || 0;
+  if (!id) throw new Error('分配业务 id 失败：' + seqKey);
+  if (!d.seq) d.seq = {};
+  d.seq[seqKey] = id;
+  return id;
+}
+
+/**
+ * 改完主键后补一次脏标记（P2-7 修复的第二半，2026-11-25 —— 缺了它就是白改）。
+ *
+ * track.js 在 `push` 的那一刻就按**当时**的主键值记下了 `markInserted(collection, pk)`，
+ * 提交阶段 commitOnce 用 `byPk[dirty[k]]` 找实体：主键在事务钩子里被换成库内分配的 id 后，
+ * 按旧主键查不到 → `continue` → **整行静默跳过**。
+ * 实测症状：邀请码接口 200 返回了 code，库里根本没有这一行，
+ * 于是兑换时「邀请码无效」，而 `sequences` 已经跳到 7（号用掉了、行没落）。
+ *
+ * 所以换完 id 必须显式 mark + markInserted 新主键；
+ * 旧主键那两条脏标记留着无害（按旧主键同样查不到，且它们不在 deleted 里，不会触发删除）。
+ */
+function remarkInserted(ctx, collection, pkField, entity) {
+  const handle = (ctx && ctx.scope) || scopeRef.currentHandle();
+  const tracker = handle && handle.tracker;
+  if (!tracker || typeof tracker.markInserted !== 'function') return;
+  const pk = entity[pkField];
+  if (pk === undefined || pk === null) return;
+  tracker.mark(collection, pk);
+  tracker.markInserted(collection, pk);
+}
 
 function nowMs() { return Date.now(); }
 
@@ -119,6 +191,21 @@ module.exports = {
       const expireAt = now + INVITE_TTL_MS;
       const code = crypto.randomBytes(16).toString('hex');
       if (!ctx.d.merchantInvites) ctx.d.merchantInvites = [];
+      /*
+       * P3-3 遗留（2026-11-25）：发新码时把本店**未使用的旧码作废**。
+       * 不然店主点了几次「生成」，手里就有好几张同时有效的码 ——
+       * 随手转发一张出去都不知道是哪张、也没法「收回」，
+       * 而全员上限只有 5 人，多张有效码反而让店主失去控制感。
+       * 用 expireAt=now 表示作废（兑换处会按「已过期」拒绝，文案指向重新生成）。
+       */
+      let revokedOld = 0;
+      (ctx.d.merchantInvites || []).forEach(function (i) {
+        if (Number(i.shopId) !== shopId) return;
+        if (Number(i.usedAt || 0) > 0) return;
+        if (Number(i.expireAt || 0) <= now) return;
+        i.expireAt = now;
+        revokedOld += 1;
+      });
       const row = {
         inviteId: nextInviteId(ctx.d),
         code: code,
@@ -131,9 +218,16 @@ module.exports = {
         usedBy: 0,
       };
       ctx.d.merchantInvites.push(row);
-
-      adminRules.writeOperationLog(ctx.d, mpActor(uid), '商家管理', '生成代管邀请',
+      // MySQL：把 inviteId 改成事务内原子分配（并发下快照 max+1 会重复）
+      const logRow = adminRules.writeOperationLog(ctx.d, mpActor(uid), '商家管理', '生成代管邀请',
         'invite:' + row.inviteId, '店铺 ' + shopId + ' 生成代管邀请码', {}, { expireAt: expireAt });
+      inTx(ctx, async function (tx) {
+        row.inviteId = await nextIdInTx(tx, ctx.d, 'merchantInvite', 'merchant_invites', 'invite_id');
+        remarkInserted(ctx, 'merchantInvites', 'inviteId', row);
+        // 审计日志在钩子之前就写好了（用的是快照 id），这里回填真实 id，
+        // 否则后台按 targetId 反查邀请码永远查不到。
+        if (logRow) logRow.targetId = 'invite:' + row.inviteId;
+      });
 
       return {
         code: code,
@@ -142,6 +236,8 @@ module.exports = {
         ttlHours: 24,
         memberCount: current.length,
         maxMembers: MAX_MEMBERS,
+        // 让前端能提示「旧的邀请码已作废」，避免店主以为旧码还能用
+        revokedOldCount: revokedOld,
         scope: scopeText(),
       };
     },
@@ -187,6 +283,15 @@ module.exports = {
         ? require('../farmerProfile').findById(ctx.d, invite.farmerId) : null;
       if (!shop || !farmer) throw bizError(40090, '邀请码无效或已被使用');
 
+      /*
+       * P2-6（2026-11-25）：人数上限在**兑换时**也要复查。
+       * 只在发码时校验的话，「生成 6 张码 → 依次兑换」就能突破 5 人上限：
+       * 发码那一刻每张码看到的都是「还没满」。
+       */
+      if (activeMembersOfShop(ctx.d, invite.shopId).length >= MAX_MEMBERS) {
+        throw bizError(40094, '代管人数已达上限（' + MAX_MEMBERS + ' 人），请让店主先移除不需要的代管人');
+      }
+
       if (!ctx.d.merchantMembers) ctx.d.merchantMembers = [];
       const member = {
         memberId: nextMemberId(ctx.d),
@@ -211,9 +316,43 @@ module.exports = {
       invite.usedAt = now;
       invite.usedBy = uid;
 
-      adminRules.writeOperationLog(ctx.d, mpActor(uid), '商家管理', '兑换代管邀请',
+      /*
+       * P2-7（2026-11-25）：兑换必须是 CAS，不能是「读快照 → 判 usedAt → 写 usedAt」。
+       *
+       * 快照是在请求开始时读的，两个并发兑换各自看到 usedAt=0，最后都会成功 ——
+       * 同一个码被两个人兑走，等于把整店操作权复制了一份。
+       * （MySQL 下 acquireRequestLock 是空实现，靠请求锁串行是行不通的。）
+       *
+       * 条件更新 `AND used_at = 0` 在事务内执行：第二个请求会阻塞到第一个提交，
+       * 然后 affectedRows=0 → 抛 40090 → 整事务回滚（代管关系一并撤销）。
+       * 顺带在同一事务里做三件事：库内人数复查、member_id 原子分配、邀请码幂等核对。
+       */
+      const logRow = adminRules.writeOperationLog(ctx.d, mpActor(uid), '商家管理', '兑换代管邀请',
         'member:' + member.memberId, '用户 ' + uid + ' 成为店铺 ' + member.shopId + ' 的代管人',
         {}, { shopId: member.shopId, role: member.role });
+
+      inTx(ctx, async function (tx) {
+        const [cas] = await tx.conn.query(
+          'UPDATE `merchant_invites` SET `used_at` = ?, `used_by` = ? ' +
+            'WHERE `code` = ? AND `used_at` = 0',
+          [now, uid, String(invite.code)]
+        );
+        if (!cas || cas.affectedRows !== 1) {
+          throw bizError(40090, '邀请码无效或已被使用');
+        }
+        // 库内实况复查人数上限（快照看不到别的请求刚提交的代管关系）
+        const [cntRows] = await tx.conn.query(
+          'SELECT COUNT(*) AS `c` FROM `merchant_members` WHERE `shop_id` = ? AND `status` = 1',
+          [Number(member.shopId)]
+        );
+        const liveCount = Number(cntRows && cntRows[0] && cntRows[0].c) || 0;
+        if (liveCount >= MAX_MEMBERS) {
+          throw bizError(40094, '代管人数已达上限（' + MAX_MEMBERS + ' 人），请让店主先移除不需要的代管人');
+        }
+        member.memberId = await nextIdInTx(tx, ctx.d, 'merchantMember', 'merchant_members', 'member_id');
+        remarkInserted(ctx, 'merchantMembers', 'memberId', member);
+        if (logRow) logRow.targetId = 'member:' + member.memberId;
+      });
 
       return {
         shopId: Number(member.shopId),

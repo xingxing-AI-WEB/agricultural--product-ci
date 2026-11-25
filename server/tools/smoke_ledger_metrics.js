@@ -186,6 +186,55 @@ const SETTLEMENT_ROWS = [
       }
     }
 
+    /*
+     * P2-1（2026-11-25）：maxId 上界。
+     *
+     * 财务页同一个响应里既有「可提现余额」（实时查库）又有「累计收款/明细」
+     * （内存快照，GET 最多缓存 1s）。为了让两者同一口径，调用方会把快照的
+     * 最大 id 传进来截断。台账只增不删，所以「id <= maxId」应当与
+     * 「内存版只取到该 id 为止」逐字段相等。
+     */
+    {
+      const conn4 = await pool.getConnection();
+      try {
+        // 追加一行「快照之后才写入」的流水：带 maxId 时应被排除
+        await conn4.query(
+          'INSERT INTO `platform_ledger` (`id`,`biz_type`,`order_no`,`direction`,' +
+            '`amount_fen`,`balance_fen`,`create_time`) VALUES (?,?,?,?,?,?,?)',
+          [100, 'order_in', '', 1, 25000, 29000, '2026-11-25 10:00:00']
+        );
+      } finally {
+        conn4.release();
+      }
+      const capId = 12; // LEDGER_ROWS 的最大 id
+      const capped = await mysqlStore.ledgerMetrics(capId);
+      const sc3 = await mysqlStore.readScope({ cache: false });
+      const memCapped = ledgerMetrics.fromRows(
+        (sc3.data.platformLedger || []).filter(function (r) { return Number(r.id) <= capId; }),
+        sc3.data.merchantSettlements || []
+      );
+      const capFields = Object.keys(memCapped).filter(function (k) { return k !== 'live'; });
+      const capDiffs = capFields.filter(function (k) { return memCapped[k] !== capped[k]; });
+      if (capDiffs.length) {
+        capDiffs.forEach(function (k) {
+          console.error('    - ' + k + ': 内存=' + memCapped[k] + ' / SQL=' + capped[k]);
+        });
+        throw new Error('maxId 上界下两版分叉（' + capDiffs.join(',') + '）');
+      }
+      const uncapped = await mysqlStore.ledgerMetrics();
+      assert.strictEqual(capped.orderInFen, 15700, '带 maxId 时必须排除 id>maxId 的流水');
+      assert.strictEqual(uncapped.orderInFen, 40700, '不带 maxId 时统计全量（向后兼容）');
+      assert.strictEqual(capped.ledgerBalanceFen, 4000, '末条余额也要受 maxId 约束，否则 = 29000');
+      ok('maxId 上界：SQL 与内存同口径，且缺省行为不变');
+
+      const conn5 = await pool.getConnection();
+      try {
+        await conn5.query('DELETE FROM `platform_ledger` WHERE `id` = 100');
+      } finally {
+        conn5.release();
+      }
+    }
+
     console.log('========================================================');
     console.log('✅ 全部通过（' + passed + ' 项）');
     await harness.close();

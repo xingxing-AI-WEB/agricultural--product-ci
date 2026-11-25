@@ -26,6 +26,17 @@ function csvCell(value) {
   return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
 }
 
+/**
+ * 金额列专用（P2-10，2026-11-25）：**不走**公式注入防护。
+ *
+ * 金额由 Number(...)/100 再 toFixed(2) 生成，格式恒为 `-?\d+\.\d{2}`，
+ * 不可能承载公式。若套用 csvCell，负数金额会被加上 `'` 前缀变成文本列，
+ * Excel 里整列求和直接失效（运营拿到的是「看起来对、算不出来」的表）。
+ */
+function csvAmount(fen) {
+  return (Number(fen || 0) / 100).toFixed(2);
+}
+
 module.exports = {
   /** 实时对账汇总：每次请求都重新计算，不读缓存（可提现余额必须实时） */
   'GET /api/admin/fund-audit/summary': {
@@ -91,15 +102,15 @@ module.exports = {
       ];
       const rows = data.list.map(function (r) {
         return [
-          r.orderNo,
-          r.transactionId || '（未取得）',
-          (r.amountFen / 100).toFixed(2),
-          r.payStatusText,
-          r.outTradeNo,
-          r.provider,
-          r.createTime,
-          r.successTime || '',
-        ].map(csvCell).join(',');
+          csvCell(r.orderNo),
+          csvCell(r.transactionId || '（未取得）'),
+          csvAmount(r.amountFen),
+          csvCell(r.payStatusText),
+          csvCell(r.outTradeNo),
+          csvCell(r.provider),
+          csvCell(r.createTime),
+          csvCell(r.successTime || ''),
+        ].join(',');
       });
       const csv = String.fromCharCode(0xFEFF) + header.join(',') + String.fromCharCode(10) +
         rows.join(String.fromCharCode(10));

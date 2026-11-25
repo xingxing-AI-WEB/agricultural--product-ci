@@ -291,12 +291,21 @@ async function readScope() {
       if (committing) return committing;
       const pending = hooks;
       /*
-       * committed 只能在**钩子全部成功、快照已赋值**之后置位。
-       * 提前置位会让「钩子抛错 → 调用方重试」变成静默空操作：
-       * 重试返回成功、数据一行没落盘（实测可复现）。
-       * 失败时 committed 保持 false、hooks 不清空，重试会重新跑钩子 ——
-       * 与 mysqlStore.commit 的语义保持一致。
+       * 钩子阶段失败必须回滚**内存副作用**（P2-2，2026-11-25）。
+       *
+       * 失败时 committed 保持 false、hooks 不清空，语义是「重试会重新跑钩子」。
+       * 但钩子的副作用直接写在同一个 snapshot 上，没有数据库事务来撤销：
+       *   钩子1 成功（往 paymentNotifyEvents push 了一行）→ 钩子2 抛错 → 整次提交失败
+       *   → 重试 → 钩子1 再跑一次，看见自己上次写的那行 → 判重 → 永久失败。
+       * 当前只有 claimEvent 一种钩子，不会触发；再多一种就是线上事故。
+       * 所以钩子开跑前留一份深拷贝，失败时原地还原（hookNumber 只防「多跑一次」）。
+       *
+       * 注意两种失败的处理不同：
+       *   - 钩子失败：快照还原、hooks 保留（重试要重跑）；
+       *   - 落盘失败：快照本身是好的、hooks 已执行完并清空（重试只重写文件），
+       *     这里**不还原**，否则会把已经成功的业务改动一起丢掉。
        */
+      const hooksBackup = pending.length ? clone(snapshot) : null;
       committing = pending.reduce(function (p, fn) {
         return p.then(function () { return fn({ kind: 'json', data: snapshot }); });
       }, Promise.resolve()).then(function () {
@@ -325,6 +334,11 @@ async function readScope() {
         });
       }).catch(function (e) {
         committing = null;
+        // 只有「钩子阶段就失败」才需要还原快照；落盘失败时钩子已执行完，不能回滚业务改动
+        if (hooksBackup && hooks.length) {
+          Object.keys(snapshot).forEach(function (k) { delete snapshot[k]; });
+          Object.keys(hooksBackup).forEach(function (k) { snapshot[k] = hooksBackup[k]; });
+        }
         throw e;
       });
       return committing;
@@ -437,10 +451,13 @@ async function listOrderStatusLogs(q) {
  * 取 `scope.current()` 而不是 loadFile()：本方法可能在请求内被调用，
  * 应与该请求看到的其他数据同源。
  */
-async function ledgerMetrics() {
+async function ledgerMetrics(maxId) {
   const source = scope.current() || loadFile();
+  const rows = source.platformLedger || [];
+  // 与 mysqlStore 同语义：给上界就只算「截至该 id」的行（财务页与快照对齐用）
+  const cap = Number(maxId || 0);
   return require('../ledgerMetrics').fromRows(
-    source.platformLedger || [],
+    cap > 0 ? rows.filter(function (r) { return Number(r.id) <= cap; }) : rows,
     source.merchantSettlements || []
   );
 }

@@ -67,7 +67,18 @@ module.exports = {
     },
   },
 
-  /** 退款主动查询补偿：只有 SUCCESS 才结束订单，异常状态进入退款失败待处理。 */
+  /**
+   * 退款主动查询补偿：只有 SUCCESS 才结束订单，异常状态进入退款失败待处理。
+   *
+   * **运维专用接口**（P3-5）：admin 前端与 wx-app 都没有调用点，设计上是
+   * 「回调丢失时由运营在后台手工点一次 / 脚本调一次」，不是页面自动轮询的入口。
+   * 权限沿用 settlement:settlement:confirm（确认结算的岗位）。它需要真实微信商户凭据，
+   * 演示模式下一律 40920，不会静默空转。
+   *
+   * 字段名注意：`GET /v3/refund/domestic/refunds/{out_refund_no}` 的应答是 **status**，
+   * 而 `refund_status` 是「退款结果通知」解密后的字段名。两套 API 字段不同，早期读错
+   * `refund_status` 导致两个分支都进不去 —— 接口回 200、什么都没做、refundStatus 是 undefined。
+   */
   'POST /api/admin/payment/refund/query': {
     auth: 'admin',
     perm: 'settlement:settlement:confirm',
@@ -78,26 +89,39 @@ module.exports = {
       const order = rules.findOrder(refund.orderNo);
       if (!order) throw bizError(40403, '订单不存在');
       const result = await wechatPay.queryRefund(refund);
-      if (result.refund_status === 'SUCCESS') {
+      const status = String((result && result.status) || '');
+      /*
+       * 幂等键一律用本地必填的 outRefundNo，不要用渠道返回的 refund_id：
+       * 渠道字段缺失时 'QUERY-REFUND-' + undefined + '-xxx' 会让所有退款单撞同一个主键，
+       * 于是第二笔起永远被判 duplicate、整事务回滚。
+       */
+      if (status === 'SUCCESS') {
         await payment.completeRefund(ctx, order, {
           channelRefundNo: result.refund_id,
-          eventId: 'QUERY-REFUND-' + result.refund_id + '-SUCCESS',
+          eventId: 'QUERY-REFUND-' + refund.outRefundNo + '-SUCCESS',
           provider: 'wechat',
           payload: result,
         });
         ctx.save();
-      } else if (result.refund_status === 'ABNORMAL' || result.refund_status === 'CLOSED') {
+      } else if (status === 'ABNORMAL' || status === 'CLOSED') {
         payment.failRefund(ctx, order, {
-          reason: result.refund_status,
-          eventId: 'QUERY-REFUND-' + refund.outRefundNo + '-' + result.refund_status,
+          reason: status,
+          eventId: 'QUERY-REFUND-' + refund.outRefundNo + '-' + status,
           provider: 'wechat',
           payload: result,
         });
         ctx.save();
+      } else if (status !== 'PROCESSING') {
+        // 空/未知状态：渠道应答异常或新增枚举，查单不能白跑一次
+        require('../../logger').warn('退款查单返回未识别状态', {
+          refundNo: refund.refundNo,
+          outRefundNo: refund.outRefundNo,
+          status: status || '(empty)',
+        });
       }
       return {
         refundNo: refund.refundNo,
-        refundStatus: result.refund_status,
+        refundStatus: status,
         localStatus: order.status,
         localRefundStatus: order.refund && order.refund.status,
       };

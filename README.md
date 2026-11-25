@@ -95,6 +95,10 @@ npm run dev
 - 商家账号：`merchant9 / 123456`
 - 另有 `operator`、`auditor` 用于权限回归
 
+> ⚠️ 以上是**种子演示账号**。生产部署必须先改密：服务启动自检发现账号仍是这些默认密码会
+> **直接拒绝启动**（逃生阀 `XZ_ALLOW_WEAK_ADMIN_PASSWORD=true` 只给升级中的老环境用）。
+> 改密：`node tools/reset_admin_password.js --list` 查看，`--account <账号> --password-stdin --apply` 修改。
+
 生产环境必须关闭演示支付、自动审核、自动发货，并配置微信登录、微信支付和 HTTPS 域名。
 
 ## 配置说明

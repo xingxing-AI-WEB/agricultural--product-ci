@@ -25,6 +25,13 @@
  */
 
 /**
+ * 单订单流水单次取库上限。
+ * 200 对任何真实订单都够（一次完整正向+逆向流程不过十几条）；
+ * 命中上限会打 WARN，见 statusLogsOf。
+ */
+const DB_LOG_LIMIT = 200;
+
+/**
  * 流水的业务自然键（跨快照与 DB 一致，不依赖 id）。
  * 同一次状态迁移的这些字段必然相同；业务上不该出现两条完全相同的流水
  * （真出现就是重复写入的 bug，合并掉反而正确）。
@@ -68,12 +75,27 @@ async function statusLogsOf(ctx, orderNo) {
   snapshotRows.forEach(function (log) { merged[statusLogKey(log)] = log; });
 
   try {
-    const dbRows = await store.listOrderStatusLogs({ orderNo: no, limit: 200 });
-    dbRows.forEach(function (log) {
+    /*
+     * P2-5（2026-11-25）：命中上限必须留痕。
+     * 改造前读快照是**全量**返回，现在单订单最多 200 条，超出部分静默丢弃 ——
+     * 正常订单远达不到，但逆向流程多、反复售后的订单可能累积很多条，
+     * 静默截断会表现为「订单详情少了几条流水」，排查时根本想不到是 LIMIT。
+     * 多取 1 条用于判断是否还有更多，只在命中上限时打一条 WARN（不刷日志）。
+     */
+    const dbRows = await store.listOrderStatusLogs({ orderNo: no, limit: DB_LOG_LIMIT + 1 });
+    const truncated = dbRows.length > DB_LOG_LIMIT;
+    dbRows.slice(0, DB_LOG_LIMIT).forEach(function (log) {
       const key = statusLogKey(log);
       // 快照优先：它含本请求未提交的写入，内容比库里新
       if (!merged[key]) merged[key] = log;
     });
+    if (truncated) {
+      logger.warn('订单状态流水超过单次查询上限，已截断', {
+        orderNo: no,
+        limit: DB_LOG_LIMIT,
+        snapshotCount: snapshotRows.length,
+      });
+    }
   } catch (e) {
     /*
      * 查库失败不能让订单详情整页 500：快照里已有的部分照常返回。

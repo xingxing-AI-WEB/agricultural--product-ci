@@ -324,13 +324,12 @@ function handleRequest(req, res) {
         // 请求级数据快照（直连查库）；处理完成后只把脏数据写回
         return store.readScope({ cache: req.method === 'GET' }).then(function (sc) {
         return scope.runWith(sc.data, sc, function () {
-          const ctx = buildContext(req, url, body, sc.data);
-          // 作用域句柄：业务层可登记「事务内钩子」（幂等判定等），见 spec §6.1
-          ctx.scope = sc;
-          // Release the request-body closure reference after building ctx. Raw
-          // video routes then drop ctx.body as soon as the file is staged.
-          body = null;
-
+          /*
+           * 上下文构造可能因为「查询串百分号编码非法」直接抛 40002
+           * （见 http.safeDecode）。这类请求必须在**进入业务之前**就被拒掉，
+           * 不能被当成 500，也不能把未解码的原文塞给 handler。
+           * respondError 不依赖 ctx，所以先定义、再包住 buildContext。
+           */
           const respondError = function (err) {
             const e = err || {};
             /*
@@ -352,6 +351,18 @@ function handleRequest(req, res) {
             console.error('[500]', traceId, req.method, url.pathname, e && e.stack ? e.stack : e);
             fail(res, 50000, internalErrorText(traceId, e.message));
           };
+
+          let ctx;
+          try {
+            ctx = buildContext(req, url, body, sc.data);
+          } catch (e) {
+            return respondError(e);
+          }
+          // 作用域句柄：业务层可登记「事务内钩子」（幂等判定等），见 spec §6.1
+          ctx.scope = sc;
+          // Release the request-body closure reference after building ctx. Raw
+          // video routes then drop ctx.body as soon as the file is staged.
+          body = null;
 
           return Promise.resolve()
             .then(function () {
@@ -650,6 +661,33 @@ function securitySelfCheck() {
     const text = key + '=true → 演示自动化开关被显式打开';
     if (isProd) fatals.push(text); else warnings.push(text);
   });
+  /*
+   * P1-4（2026-11-25）：openid 认领在生产是硬红线。
+   *
+   * 认领 = 「第一个来登录的微信接管库里某个预置账号及其全部资产（订单、地址、爱心值）」。
+   * 这个开关原来靠 `NODE_ENV === 'production'` 严格相等兜底，容器漏写/写成 prod、
+   * 预发用真实数据时就默认开着，且不在任何自检清单里 —— 误开不告警。
+   * 现在：默认关闭（见 auth.js ①）+ 生产显式打开即拒绝启动。
+   */
+  if (isProd && auth.openidClaimEnabled) {
+    fatals.push('XZ_ALLOW_OPENID_CLAIM=true → 首个微信登录者可认领预置账号并继承其全部资产，生产环境禁止');
+  }
+  /*
+   * P2-9（2026-11-25）：其余三个「配错了只会静默降级」的开关。
+   */
+  if (String(process.env.XZ_LOGISTICS_CALLBACK_ALLOW_UNSIGNED || '').toLowerCase() === 'true') {
+    const text = 'XZ_LOGISTICS_CALLBACK_ALLOW_UNSIGNED=true → 物流回调不验签，任何人都能伪造「已签收」轨迹';
+    if (isProd) fatals.push(text); else warnings.push(text);
+  }
+  if (String(process.env.XZ_LOGISTICS_PROVIDER || '').trim() === 'kuaidi100' &&
+      !String(process.env.KD100_KEY || '').trim()) {
+    // fail-closed 的副作用：没配 KD100_KEY 时回调全部 40110，物流轨迹永远不更新
+    warnings.push('KD100_KEY 未配置 → 快递100 回调按 fail-closed 一律拒绝，运单轨迹不会更新' +
+      '（若未接入快递100请把 XZ_LOGISTICS_PROVIDER 改回空/format）');
+  }
+  if (isProd && !String(process.env.XZ_CORS_ORIGINS || '').trim()) {
+    warnings.push('XZ_CORS_ORIGINS 未配置 → CORS 回退 Access-Control-Allow-Origin: *，任意站点可读接口响应');
+  }
   const payCfg = require('./config').payment;
   if (payCfg.mode !== 'wechat') {
     const text = '支付模式不是 wechat（当前 ' + payCfg.mode + '）→ 生产环境无法收真实款项';

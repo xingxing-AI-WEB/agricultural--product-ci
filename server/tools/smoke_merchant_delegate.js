@@ -352,6 +352,122 @@ function membersOf(mpUserId) {
     const full = await expectCode(40094, 'POST', '/api/mp/merchant/delegate/invite', {}, ownerToken);
     ok('用例 10：已有 5 个代管人时再生成邀请 → 40094（' + full.message + '）');
 
+    /*
+     * ---- 用例 21（P3-3 遗留）：发新码必须作废旧码 ----
+     * 否则店主点几次「生成」就同时有多张有效码，转发出哪张自己都说不清。
+     */
+    await store.runInScope(function (d) {
+      (d.merchantMembers || []).forEach(function (m) {
+        if (Number(m.shopId) === Number(fixture.shopId)) m.status = 0;
+      });
+    });
+    const codeOld = await call('POST', '/api/mp/merchant/delegate/invite', {}, ownerToken);
+    const codeNew = await call('POST', '/api/mp/merchant/delegate/invite', {}, ownerToken);
+    assert.strictEqual(Number(codeNew.revokedOldCount), 1, '生成新码时应作废 1 张旧码');
+    const stale = await call('POST', '/api/mp/auth/login', { code: 'multi:delegate-stale-code' });
+    const staleUse = await expectCode(40091, 'POST', '/api/mp/merchant/delegate/accept',
+      { code: codeOld.code }, stale.token);
+    ok('用例 21：发新码后旧码立即失效 → 40091（' + staleUse.message + '）');
+
+    /*
+     * ---- 用例 22（P2-6）：兑换时复查人数上限 ----
+     * 只在发码时校验的话，「先生成多张码 → 再依次兑换」可以突破 5 人上限。
+     * 这里直接造 5 个有效代管人 + 一张有效邀请码，断言兑换被拦。
+     */
+    await store.runInScope(function (d) {
+      for (let i = 0; i < 5; i += 1) {
+        d.merchantMembers.push({
+          memberId: 7000 + i, mpUserId: 71000 + i, adminId: 0,
+          shopId: fixture.shopId, farmerId: fixture.farmerId,
+          role: 'deliver', status: 1, bindTime: Date.now(), unbindTime: 0, bindBy: 0,
+        });
+      }
+      d.merchantInvites.push({
+        inviteId: 7000, code: 'feedfacecafebeef0011223344556677',
+        shopId: fixture.shopId, farmerId: fixture.farmerId, adminId: 0,
+        expireAt: Date.now() + 3600 * 1000, usedAt: 0, usedBy: 0,
+      });
+    });
+    const overCap = await call('POST', '/api/mp/auth/login', { code: 'multi:delegate-over-cap' });
+    const capDenied = await expectCode(40094, 'POST', '/api/mp/merchant/delegate/accept',
+      { code: 'feedfacecafebeef0011223344556677' }, overCap.token);
+    const capRows = await membersOf(Number(overCap.userInfo.userId));
+    assert.strictEqual(capRows.length, 0, '被上限拦截时不能落代管关系');
+    ok('用例 22：兑换时复查人数上限 → 40094（' + capDenied.message + '）');
+
+    /*
+     * ---- 用例 23（P2-7）：同一个码并发兑换只能成功一次 ----
+     * MySQL 下 acquireRequestLock 是空实现，靠的是事务内 CAS
+     * （UPDATE ... WHERE used_at = 0）。两个人同时兑同一个码，
+     * 必须恰好 1 个成功、另 1 个 40090 —— 否则整店操作权被复制一份。
+     */
+    await store.runInScope(function (d) {
+      (d.merchantMembers || []).forEach(function (m) {
+        if (Number(m.shopId) === Number(fixture.shopId)) m.status = 0;
+      });
+    });
+    const raceCode = await call('POST', '/api/mp/merchant/delegate/invite', {}, ownerToken);
+    const racers = await Promise.all([
+      call('POST', '/api/mp/auth/login', { code: 'multi:delegate-race-a' }),
+      call('POST', '/api/mp/auth/login', { code: 'multi:delegate-race-b' }),
+    ]);
+    const raceResults = await Promise.all([
+      api('POST', '/api/mp/merchant/delegate/accept', { code: raceCode.code }, racers[0].token),
+      api('POST', '/api/mp/merchant/delegate/accept', { code: raceCode.code }, racers[1].token),
+    ]);
+    const okCount = raceResults.filter(function (r) { return r.code === 0; }).length;
+    assert.strictEqual(okCount, 1,
+      '同一邀请码并发兑换必须恰好成功 1 次，实际 ' + okCount + ' 次：' +
+        JSON.stringify(raceResults.map(function (r) { return r.code + ':' + r.message; })));
+    const raceRows = await store.runInScope(function (d) {
+      return (d.merchantMembers || []).filter(function (m) {
+        return Number(m.shopId) === Number(fixture.shopId) && Number(m.status) === 1;
+      }).length;
+    });
+    assert.strictEqual(raceRows, 1, '并发兑换后有效代管人应恰好 1 个，实际 ' + raceRows);
+    ok('用例 23：同一码并发兑换 → 恰好 1 次成功，只落 1 条代管关系');
+
+    /*
+     * ---- 用例 20（P1-3，2026-11-25）：店主同时是别店代管人，自己店不能被锁 ----
+     *
+     * 复现路径：A 是店铺 1 的店主，又兑换了店铺 2 的邀请码（兑换处只拦「自己店的码」），
+     * 于是 merchant_members 里有一行 mpUserId=A / status=1。
+     * 旧 delegateGuard.check 只看 activeMembership()，把 A 当 role=deliver 的代管人 →
+     * A 在**自己店**里 goods/save、settlement/summary 全 40305（工作台能进、点啥都报错）。
+     * 修法：check 改用 merchantIdentity.resolve()（店主优先），只有 delegatedFrom 非空才拦。
+     */
+    await store.runInScope(function (d) {
+      d.merchantMembers.push({
+        memberId: 990, mpUserId: 1, adminId: 0,
+        // 故意指向另一个 shopId：模拟「我既是本店店主、又被别店拉去代管」
+        shopId: Number(fixture.shopId) + 1000, farmerId: Number(fixture.farmerId) + 1000,
+        role: 'deliver', status: 1, bindTime: Date.now(), unbindTime: 0, bindBy: 0,
+      });
+    });
+    const ownerAsDelegate = [
+      ['goods/save', 'POST', '/api/mp/merchant/goods/save', { goodsId: fixture.goodsId, status: 1 }],
+      ['settlement/summary', 'GET', '/api/mp/merchant/settlement/summary'],
+    ];
+    for (let i = 0; i < ownerAsDelegate.length; i += 1) {
+      const c = ownerAsDelegate[i];
+      const out = await api(c[1], c[2], c[3], ownerToken);
+      assert.notStrictEqual(out.code, 40305,
+        '店主兼任别店代管人时，自己店的 ' + c[0] + ' 不能被代管守卫拦（实际 ' + out.code + ' ' + out.message + '）');
+      ok('用例 20：店主兼任别店代管人 → 自己店 ' + c[0] + ' 未被 40305（code=' + out.code + '）');
+    }
+    // 反向确认守卫仍在生效：真正的代管人（只当代管）改价必须还是 40305
+    const d3 = await call('POST', '/api/mp/auth/login', { code: 'multi:delegate-guard-probe' });
+    await store.runInScope(function (d) {
+      d.merchantMembers.push({
+        memberId: 991, mpUserId: Number(d3.userInfo.userId), adminId: 0,
+        shopId: Number(fixture.shopId), farmerId: Number(fixture.farmerId),
+        role: 'deliver', status: 1, bindTime: Date.now(), unbindTime: 0, bindBy: 0,
+      });
+    });
+    const stillGuarded = await expectCode(40305, 'POST', '/api/mp/merchant/goods/save',
+      { goodsId: fixture.goodsId, status: 1 }, d3.token);
+    ok('用例 20 反向：纯代管人改价 → 仍是 40305（' + stillGuarded.message + '）');
+
     console.log('========================================================');
     console.log('全部通过 ✅  共 ' + passed + ' 项断言（driver=' + (USE_MYSQL ? 'mysql' : 'json') + '）');
     server.close();

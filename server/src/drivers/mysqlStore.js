@@ -1315,6 +1315,8 @@ const SPECS = [
         love_order_count_base: u.loveOrderCountBase || 0, love_point_base: u.lovePointBase || 0,
         invite_code: u.inviteCode || '', inviter_user_id: u.inviterUserId || 0,
         inviter_bind_time: u.inviterBindTime || 0,
+        // P1-4：漏映射 = 认领标记静默丢失，dev 首个登录者不再续上 userId 1
+        claimable: u.claimable === true ? 1 : 0,
       };
     },
     from: function (r) {
@@ -1324,6 +1326,7 @@ const SPECS = [
         loveOrderCountBase: Number(r.love_order_count_base), lovePointBase: Number(r.love_point_base),
         inviteCode: r.invite_code || '', inviterUserId: Number(r.inviter_user_id) || 0,
         inviterBindTime: Number(r.inviter_bind_time) || 0,
+        claimable: Number(r.claimable) === 1,
       };
     },
   },
@@ -2299,9 +2302,24 @@ async function commitOnce(d, tracker, hooks) {
       const list = d[spec.collection] || [];
       const byPk = {};
       list.forEach(function (entity) { byPk[String(pkValue(entity, spec))] = entity; });
+      const gone = tracker.deleted(spec.collection);
       for (let k = 0; k < dirty.length; k++) {
         const entity = byPk[dirty[k]];
-        if (!entity) continue; // 已删除的实体不再写入
+        if (!entity) {
+          /*
+           * 标脏时的主键在当前集合里找不到：正常情况是「实体被删掉了」。
+           * 另一种情况是**主键被改过**（例如事务钩子里把快照 id 换成库内原子分配的 id）——
+           * 那样这一行会被静默丢弃，接口返回成功、库里没有数据。
+           * 2026-11-25 代管邀请码就踩了这个坑（返回了 code，库里一行没有）。
+           * 这里留一行告警，别再让同类问题靠猜。
+           */
+          if (gone.indexOf(dirty[k]) === -1) {
+            require('../logger').warn('脏实体按主键找不到，已跳过写入（疑似提交前改了主键）', {
+              collection: spec.collection, pk: dirty[k], table: spec.table,
+            });
+          }
+          continue;
+        }
         await writeEntity(conn, spec, entity);
       }
     }
@@ -2582,8 +2600,21 @@ async function listOrderStatusLogs(q) {
  *    资金审计 scan() 必须用内存版 balanceMetrics(d)，因为它的 27 处交叉校验
  *    要和快照里的订单/退款同源，换源会让校验结果与快照不一致。
  */
-async function ledgerMetrics() {
+/**
+ * 台账聚合（可提现余额口径）。
+ *
+ * @param {number} [maxId] 只统计 `id <= maxId` 的行。
+ *   P2-1（2026-11-25）：财务页同一个响应里同时展示「可提现余额」（本方法，实时查库）
+ *   和「累计收款/明细合计/借贷是否平衡」（内存快照，GET 走 1s 缓存）。
+ *   台账只增不删，所以按 id 上界截断就能拿到**与快照完全相同的行集** ——
+ *   否则一次写入后的 1 秒内，运营刷新会看到「余额已含这笔、明细不含」的差额，
+ *   而且「平衡结论」用快照口径、展示数字用 DB 口径，自相矛盾。
+ *   缺省不加上界，保持旧调用点（资金审计等只看实时值的地方）行为不变。
+ */
+async function ledgerMetrics(maxId) {
   const ledgerMetricsCalc = require('../ledgerMetrics');
+  const cap = Number(maxId || 0);
+  const where = cap > 0 ? ' WHERE `id` <= ' + cap : '';
   const [aggRows] = await getPool().query(
     /*
      * direction 收敛口径必须与内存版逐字一致：内存版是
@@ -2605,13 +2636,13 @@ async function ledgerMetrics() {
         'THEN `amount_fen` ELSE 0 END), 0) AS `other_out`, ' +
       'COALESCE(SUM(CASE WHEN `biz_type` = \'adjust\' AND `direction` = -1 THEN `amount_fen` ELSE 0 END), 0) AS `adjust_out`, ' +
       'COALESCE(SUM(CASE WHEN `biz_type` = \'adjust\' AND `direction` <> -1 THEN `amount_fen` ELSE 0 END), 0) AS `other_in` ' +
-      'FROM `platform_ledger`'
+      'FROM `platform_ledger`' + where
   );
   const a = aggRows[0] || {};
 
-  /* 余额链末条：不能依赖顺序，按最大 id 取（与内存版同口径） */
+  /* 余额链末条：不能依赖顺序，按最大 id 取（与内存版同口径）；同样受 maxId 上界约束 */
   const [lastRows] = await getPool().query(
-    'SELECT `balance_fen` FROM `platform_ledger` ORDER BY `id` DESC LIMIT 1'
+    'SELECT `balance_fen` FROM `platform_ledger`' + where + ' ORDER BY `id` DESC LIMIT 1'
   );
   const lastBalanceFen = lastRows.length ? Number(lastRows[0].balance_fen || 0) : 0;
 
@@ -3047,6 +3078,9 @@ const COLUMN_MIGRATIONS = [
     table: 'mp_users',
     columns: [
       { name: 'inviter_bind_time', ddl: 'ADD COLUMN `inviter_bind_time` BIGINT NOT NULL DEFAULT 0' },
+      // P1-4（2026-11-25）：认领标记。缺列 → to()/from() 读写 claimable 直接报 Unknown column，
+      // 登录链路整体 500，所以必须登记自愈。
+      { name: 'claimable', ddl: 'ADD COLUMN `claimable` TINYINT NOT NULL DEFAULT 0' },
     ],
   },
   {

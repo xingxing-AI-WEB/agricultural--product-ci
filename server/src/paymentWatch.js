@@ -76,6 +76,14 @@ function ctxFor(d) {
   return { d: d, save: function () {} };
 }
 
+/**
+ * 查询并补偿单笔。
+ *
+ * 只做「这一笔发生了什么」的判定，**不直接累加 out.paid**：
+ * 入账要等提交成功才算数（提交阶段的判重/约束错误会把这一笔整笔回滚）。
+ * 返回值由调用方在 runInScope 成功返回后再计入统计。
+ * @returns {Promise<{paid:boolean, late?:boolean}>}
+ */
 async function queryOne(d, item, out) {
   const tx = item.tx;
   const order = item.order;
@@ -85,13 +93,13 @@ async function queryOne(d, item, out) {
     result = await wechatPay.queryPayment(tx, { shop: shopOf(d, order) });
   } catch (e) {
     out.errors.push({ outTradeNo: tx.outTradeNo, message: String((e && e.message) || e).slice(0, 200) });
-    return;
+    return { paid: false };
   }
   const state = String(result && result.trade_state || '');
   out.checked += 1;
   if (state !== 'SUCCESS') {
     out.states[state || 'UNKNOWN'] = (out.states[state || 'UNKNOWN'] || 0) + 1;
-    return;
+    return { paid: false };
   }
   const amountFen = Number(result.amount && result.amount.total);
   if (Number.isFinite(amountFen) && amountFen !== Number(tx.amountFen)) {
@@ -99,7 +107,7 @@ async function queryOne(d, item, out) {
       outTradeNo: tx.outTradeNo,
       message: '微信查单金额 ' + amountFen + ' 分与本地流水 ' + tx.amountFen + ' 分不一致，未自动入账',
     });
-    return;
+    return { paid: false };
   }
   try {
     const r = await payment.completePayment(ctxFor(d), {
@@ -113,14 +121,14 @@ async function queryOne(d, item, out) {
       provider: 'wechat',
       payload: result,
     });
-    if (r && r.idempotent) return;
-    out.paid += 1;
-    if (r && r.latePayment) out.latePaid += 1;
+    if (r && r.idempotent) return { paid: false };
+    return { paid: true, late: !!(r && r.latePayment) };
   } catch (e) {
     out.errors.push({
       outTradeNo: tx.outTradeNo,
       message: '查单成功但本地补偿失败：' + String((e && e.message) || e).slice(0, 180),
     });
+    return { paid: false };
   }
 }
 
@@ -136,11 +144,40 @@ async function queryPendingOnce(now) {
     states: {},
     candidates: 0,
   };
-  const d = store.load();
-  const list = candidates(d, ts);
+  // 候选扫描只需只读快照：readScope 不开事务，也不必 commit
+  const scan = await store.readScope({ cache: true });
+  const list = candidates(scan.data, ts);
   out.candidates = list.length;
+  /*
+   * 【2026-11-25 P1-2】每个候选**独立作用域、独立提交**，不再整批一个事务。
+   *
+   * 为什么必须改：判重已下沉到提交阶段的事务内钩子（idempotency.claimEvent），
+   * 提交发生在 fn 返回**之后**，queryOne 里包着 completePayment 的 try/catch 抓不到。
+   * 整批一个事务时，任意一笔钩子抛错（同 transaction_id 两条流水、字段超长等）
+   * 会把本轮其它**已支付订单一起回滚**，下一轮同样的错误再次发生 —— 轮询永久卡死。
+   * 单笔隔离后，这类错误只落进 out.errors，其它订单照常入账，可观测也可自愈。
+   *
+   * 代价：每轮最多 MAX_BATCH(20) 次快照加载。5 分钟一轮，相比「漏单且永不恢复」可接受。
+   */
   for (let i = 0; i < list.length; i++) {
-    await queryOne(d, list[i], out);
+    const item = list[i];
+    try {
+      const res = await store.runInScope(function (data) {
+        return queryOne(data, item, out);
+      });
+      // 只有提交成功才计入统计：提交阶段回滚的那一笔不能算「已补偿」
+      if (res && res.paid) {
+        out.paid += 1;
+        if (res.late) out.latePaid += 1;
+      }
+    } catch (e) {
+      const duplicate = !!(e && e.duplicate === true);
+      out.errors.push({
+        outTradeNo: item.tx.outTradeNo,
+        message: (duplicate ? '单笔提交被判重复事件（已回滚该笔）：' : '单笔提交失败（已回滚该笔）：') +
+          String((e && e.message) || e).slice(0, 180),
+      });
+    }
   }
   // 清理 24 小时前的查询标记，避免长期运行内存增长
   Object.keys(lastQueried).forEach(function (key) {
@@ -151,6 +188,10 @@ async function queryPendingOnce(now) {
 
 /**
  * 单轮执行：与资金写请求共用 fundLock，避免查单补偿和用户退款/定时分账交错。
+ *
+ * 事务边界在 queryPendingOnce 内部（每个候选一个），这里**不再包 runInScope**：
+ * 外层再包一层会让内层提交落在外层快照之外，回滚语义互相干扰。
+ *
  * @returns {Promise<object>} 本轮统计；未启用真实微信支付时返回 {skipped:true}
  */
 async function runOnce() {
@@ -162,9 +203,7 @@ async function runOnce() {
   }
   const releaseFund = await fundLock.acquire(fundLock.LOCK_NAME, 10);
   try {
-    return await store.runInScope(function () {
-      return queryPendingOnce(Date.now());
-    });
+    return await queryPendingOnce(Date.now());
   } finally {
     await releaseFund();
   }

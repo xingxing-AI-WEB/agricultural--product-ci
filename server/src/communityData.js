@@ -245,7 +245,13 @@ function runRepair(store, write) {
   const st = store || require('./store');
   const scope = require('./scope');
   return st.readScope().then(function (sc) {
-    const outcome = scope.run(sc.data, function () {
+    /*
+     * 必须 runWith（带句柄）：scope.run 会显式清空 handle，作用域内任何
+     * payment.completePayment / 钩子登记都拿不到 inTransaction，
+     * 会以 50011「不在数据作用域内」失败（P3-1，2026-11-25）。
+     * 现在只做体检/修补所以还没炸，但这条路以后接资金操作就会炸在线上。
+     */
+    const outcome = scope.runWith(sc.data, sc, function () {
       const p = plan(sc.data);
       if (!p.needed) return { plan: p, result: null, changed: false };
       if (!write) return { plan: p, result: null, changed: false };

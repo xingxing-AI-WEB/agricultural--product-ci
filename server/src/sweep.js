@@ -341,6 +341,32 @@ function sweepSettlement(d, now) {
   return !!(r.recalc || r.settled || r.held);
 }
 
+/**
+ * 清理过期的代管邀请码（P3-3 遗留，2026-11-25）。
+ *
+ * 邀请码是 24 小时一次性的，店主每次点「生成」都会留下一行。
+ * 不清理的话 merchant_invites 会无上界增长，而它是全量进快照的集合 ——
+ * 一年下来就是几万行白占内存。
+ *
+ * 只删**过期超过 7 天且从未使用**的行：刚过期的留着，店主还能在前端看到「已过期」；
+ * 用过的行属于授权凭证历史，保留（追责时是唯一凭据）。
+ */
+const INVITE_KEEP_MS = 7 * 24 * 3600 * 1000;
+function sweepExpiredInvites(d, now) {
+  const list = d.merchantInvites || [];
+  if (!list.length) return false;
+  const keep = list.filter(function (i) {
+    if (Number(i.usedAt || 0) > 0) return true;              // 用过的留作凭证
+    const exp = Number(i.expireAt || 0);
+    // 没过期、或刚过期（7 天内）都留着
+    if (!exp || exp === 0 || now - exp < INVITE_KEEP_MS) return true;
+    return false;
+  });
+  if (keep.length === list.length) return false;
+  d.merchantInvites = keep;
+  return true;
+}
+
 function sweepLogistics(d, now) {
   let changed = false;
   (d.orders || []).forEach(function (o) {
@@ -399,11 +425,12 @@ async function sweep() {
   const sChanged = sweepSettlement(d, now);
   const tChanged = sweepLogistics(d, now);
   const qChanged = sweepGoodsQualification(d, now);
+  const iChanged = sweepExpiredInvites(d, now);
   // 资金三层对账：每分钟扫描 + 凌晨 2 点落审计日志/推超管站内信
   const aChanged = await require('./fundAudit').sweep(d, now);
   return {
     data: d,
-    changed: changed || cChanged || lChanged || sChanged || tChanged || qChanged || aChanged,
+    changed: changed || cChanged || lChanged || sChanged || tChanged || qChanged || iChanged || aChanged,
     release: pendingRelease,
   };
 }

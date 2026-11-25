@@ -18,13 +18,13 @@
  * 用法
  * ----
  *   # 预演（默认，只报数不动数据）
- *   SMOKE_DRIVER=mysql node tools/archive_logs.js
+ *   DB_DRIVER=mysql DB_NAME=xiangzhu_youxuan node tools/archive_logs.js
  *
  *   # 真搬
- *   SMOKE_DRIVER=mysql node tools/archive_logs.js --execute
+ *   ... --execute
  *
  *   # 回滚：把归档表数据灌回在线表（不删归档，可重复执行）
- *   SMOKE_DRIVER=mysql node tools/archive_logs.js --restore
+ *   ... --restore
  *
  *   # 调整保留期 / 批大小
  *   ... --order-months=24 --notify-months=3 --batch=500
@@ -35,14 +35,19 @@
  * - 每批在一个事务里「搬 + 删」，要么都成要么都不成，不会出现「归档有、在线没删」的半截状态
  * - 归档表用 CREATE TABLE IF NOT EXISTS ... LIKE 在线表：列与索引永远同步，不会因手写 DDL 漂移
  * - 时间字段为空/0 的行**不搬**（时间未知，保守留在在线表）
+ * - **不复用 `_smoke_harness`**（P2-4，2026-11-25）：那是测试专用模块，且会在
+ *   DB_NAME 未设置时默认成 `xiangzhu_youxuan_smoke`。运维在生产机上直接跑，
+ *   有可能对着测试库归档并打印「✅ 完成」。这里自己读 DB_DRIVER / DB_NAME 并强制校验。
  */
 
-const harness = require('./_smoke_harness');
-const USE_MYSQL = harness.applyDriver();
-
-if (!USE_MYSQL) {
-  console.error('[REFUSE] 归档只能对 MySQL 执行（JSON 驱动没有大表归档需求）：');
-  console.error('  SMOKE_DRIVER=mysql node tools/archive_logs.js [--execute]');
+if (String(process.env.DB_DRIVER || '').toLowerCase() !== 'mysql') {
+  console.error('[REFUSE] 归档只能对 MySQL 执行：请显式设置 DB_DRIVER=mysql');
+  console.error('  DB_DRIVER=mysql DB_NAME=<库名> node tools/archive_logs.js [--execute]');
+  process.exit(1);
+}
+if (!String(process.env.DB_NAME || '').trim()) {
+  console.error('[REFUSE] 必须显式指定 DB_NAME，拒绝使用任何默认库');
+  console.error('  例：DB_DRIVER=mysql DB_NAME=xiangzhu_youxuan node tools/archive_logs.js');
   process.exit(1);
 }
 
@@ -65,6 +70,18 @@ const ARCHIVE_DDL = [
   'CREATE TABLE IF NOT EXISTS `order_status_log_archive` LIKE `order_status_log`',
   'CREATE TABLE IF NOT EXISTS `payment_notify_events_archive` LIKE `payment_notify_events`',
 ];
+
+/**
+ * 关闭连接池。不关的话 MySQL 模式下断言跑完、日志打印完，进程仍hang住，
+ * 被 timeout 杀掉后看起来像「超时失败」（与 _smoke_harness.close 同一个坑）。
+ */
+async function closePool() {
+  try {
+    await require('../src/store').close();
+  } catch (e) {
+    /* 从未 init 过、或已关闭：收尾失败不该改变退出码 */
+  }
+}
 
 function pad(n) { return String(n).padStart(2, '0'); }
 
@@ -142,21 +159,35 @@ async function migrateInBatches(conn, cfg) {
   return { moved: moved, batches: batches };
 }
 
+/**
+ * 归档表 → 在线表回灌（不删归档，可重复执行）。
+ *
+ * P3-4（2026-11-25）：改成**主键游标分页**。
+ * 原来一次性 `SELECT key FROM archive` 把全部主键读进内存 —— 千万级归档
+ * 仅主键就约 80MB 堆，运维机上很容易 OOM，且失败在大表上才暴露。
+ * 现在每轮只取 BATCH 个主键，内存恒定为一批的量。
+ * 游标用 `key > lastKey` + `ORDER BY key`：与 IN 查询是同一批键，不会漏也不会重。
+ */
 async function restoreTable(conn, online, archive, keyColumn) {
-  const [rows] = await conn.query(
-    'SELECT `' + keyColumn + '` FROM `' + archive + '`'
-  );
-  if (!rows.length) return 0;
-  const keys = rows.map(function (r) { return r[keyColumn]; });
+  let lastKey = null;
   let restored = 0;
-  for (let i = 0; i < keys.length; i += BATCH) {
-    const chunk = keys.slice(i, i + BATCH);
+  for (;;) {
+    const where = lastKey === null ? '' : ' WHERE `' + keyColumn + '` > ?';
+    const [rows] = await conn.query(
+      'SELECT `' + keyColumn + '` FROM `' + archive + '`' + where +
+        ' ORDER BY `' + keyColumn + '` LIMIT ' + BATCH,
+      lastKey === null ? [] : [lastKey]
+    );
+    if (!rows.length) break;
+    const chunk = rows.map(function (r) { return r[keyColumn]; });
+    lastKey = chunk[chunk.length - 1];
     const [res] = await conn.query(
       'INSERT IGNORE INTO `' + online + '` SELECT * FROM `' + archive + '` WHERE `' +
         keyColumn + '` IN (?)',
       [chunk]
     );
     restored += (res && res.affectedRows) || 0;
+    if (chunk.length < BATCH) break;
   }
   return restored;
 }
@@ -187,7 +218,7 @@ async function restoreTable(conn, online, archive, keyColumn) {
       console.log('========================================================');
       console.log('✅ 回灌完成（归档表保留原数据，可核对后再决定是否清空）');
       conn.release();
-      await harness.close();
+      await closePool();
       process.exit(0);
     }
 
@@ -216,7 +247,7 @@ async function restoreTable(conn, online, archive, keyColumn) {
       console.log('\n可归档：order_status_log ' + oc[0].n + ' 行 / payment_notify_events ' + nc[0].n + ' 行');
       console.log('在线现状：order_status_log=' + beforeOrder + ' / payment_notify_events=' + beforeNotify);
       conn.release();
-      await harness.close();
+      await closePool();
       process.exit(0);
     }
 
@@ -258,7 +289,7 @@ async function restoreTable(conn, online, archive, keyColumn) {
       ' / payment_notify_events ' + (notifyBalanced ? '✅ 通过' : '❌ 不守恒'));
 
     conn.release();
-    await harness.close();
+    await closePool();
     if (!orderBalanced || !notifyBalanced) {
       console.error('\n[FAIL] 归档前后总量不守恒，请核对（可能是归档表已有同主键行）');
       process.exit(1);
@@ -270,7 +301,7 @@ async function restoreTable(conn, online, archive, keyColumn) {
     console.error('\n[FAIL] ' + ((e && e.message) || e));
     if (e && e.stack) console.error(e.stack.split('\n').slice(1, 5).join('\n'));
     if (conn) { try { conn.release(); } catch (_) { /* ignore */ } }
-    try { await harness.close(); } catch (_) { /* ignore */ }
+    try { await closePool(); } catch (_) { /* ignore */ }
     process.exit(1);
   }
 })();

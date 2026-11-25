@@ -105,10 +105,12 @@ function request(options) {
         return res.data;
       }
       // 登录态失效：静默重登 + 重放一次。
-      // 精确匹配服务端「登录态失效」码（app.js 中 mp=40101 / mp-optional=40102），
-      // 不能用 indexOf('401') 前缀匹配——那会把 40100/40103 等业务码也当成失效，
-      // 触发错误的登出与 POST 重放。
-      if (res.code === 40101 || res.code === 40102) {
+      // **只认 40101**（服务端 mp 路由的失效码）。
+      // 40102 是运营端 admin 会话失效码，wx-app 里还被 utils/auth.js 用作
+      // 「头像读取失败/过大」的本地业务码 —— 把它当登录失效会触发无意义的重登 + 请求重放，
+      // 用户看到的还是「换头像失败」却顺带把登录态刷新了一遍（P3-5 遗留，2026-11-25）。
+      // 也不能用 indexOf('401') 前缀匹配：那会把 40100/40103 等业务码一并误判。
+      if (res.code === 40101) {
         const isLoginRequest = String(opt.url || '').indexOf('/api/mp/auth/login') === 0;
         if (!isLoginRequest && !opt._retried && reloginHandler) {
           return reloginHandler().then(function () {

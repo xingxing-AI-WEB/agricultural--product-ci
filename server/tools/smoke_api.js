@@ -40,6 +40,13 @@ if (USE_MYSQL) {
   process.env.DB_DRIVER = 'json';
 }
 process.env.XZ_JWT_SECRET = 'smoke-secret';
+/*
+ * openid 认领（P1-4，2026-11-25）出厂默认关闭，只认显式 'true'。
+ * 本套件大量断言挂在内置用户 userId=1 上（订单/地址/爱心值都是种子数据），
+ * 所以这里显式打开 —— 认领目标必须是 seed 里标记 claimable 的那一个用户，
+ * 生产环境该开关仍被启动自检列为 fatal。
+ */
+process.env.XZ_ALLOW_OPENID_CLAIM = 'true';
 /* health 明细已收口到 /api/health/detail，本套件需要读支付总开关等字段 */
 process.env.XZ_HEALTH_TOKEN = 'smoke-health-token';
 // 关掉演示自动化，改用运营端真实动作推进状态

@@ -243,10 +243,19 @@ module.exports = {
        * 可提现余额聚合走驱动层：MySQL 用 SQL SUM（台账只增不减速增长，
        * 全量遍历内存数组的成本会随行数线性上升）；JSON 驱动走内存等价实现。
        * 失败时降级回内存版 —— 财务页宁可慢一点，也不能整页 500。
+       *
+       * P2-1（2026-11-25）：必须按**快照的 id 上界**截断。
+       * 同一响应里 totalInFen / lastBalanceFen / balanced 都来自快照（GET 最多缓存 1s），
+       * 而这里查的是实时库。台账只增不删，所以 `id <= 快照最大 id` 得到的就是同一行集；
+       * 不截断的话，写入后的 1 秒内会出现「余额含了这笔、明细不含」的差额，
+       * 而且平衡结论用快照口径、展示数字用 DB 口径，运营看到的是一页自相矛盾的数。
        */
       var metrics = null;
+      var snapshotMaxId = (ctx.d.platformLedger || []).reduce(function (m, r) {
+        return Math.max(m, Number(r.id) || 0);
+      }, 0);
       try {
-        metrics = await store.ledgerMetrics();
+        metrics = await store.ledgerMetrics(snapshotMaxId);
       } catch (e) {
         logger.warn('台账聚合改查库失败，降级为内存计算', {
           error: (e && e.message) || String(e),
@@ -294,20 +303,28 @@ module.exports = {
         if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
         return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
       };
+      /*
+       * 金额列专用（P2-10，2026-11-25）：不走公式注入防护。
+       * 值由 Number(...)/100 再 toFixed(2) 生成，格式恒为 `-?\d+\.\d{2}`，不可能承载公式；
+       * 套用 csvCell 会把负数金额加上 `'` 前缀变成文本，Excel 求和直接失效。
+       */
+      var csvAmount = function (fen) {
+        return (Number(fen || 0) / 100).toFixed(2);
+      };
       var rows = list.map(function (r) {
         var v = ledgerView(ctx.d, r);
         return [
-          v.id,
-          v.bizTypeText,
-          v.orderNo,
-          v.shopName || v.shopId,
-          v.directionText,
-          (v.amountFen / 100).toFixed(2),
-          (v.balanceFen / 100).toFixed(2),
-          v.reverseOf || '',
-          v.remark,
-          v.createTime,
-        ].map(csvCell).join(',');
+          csvCell(v.id),
+          csvCell(v.bizTypeText),
+          csvCell(v.orderNo),
+          csvCell(v.shopName || v.shopId),
+          csvCell(v.directionText),
+          csvAmount(v.amountFen),
+          csvAmount(v.balanceFen),
+          csvCell(v.reverseOf || ''),
+          csvCell(v.remark),
+          csvCell(v.createTime),
+        ].join(',');
       });
       var csv = '\uFEFF' + header.join(',') + '\n' + rows.join('\n');
       var dateStr = util.formatTime(Date.now(), 'YYYYMMDD_HHmm');

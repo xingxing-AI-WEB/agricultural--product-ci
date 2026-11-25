@@ -280,6 +280,10 @@ CREATE TABLE IF NOT EXISTS `mp_users` (
   `invite_code`      VARCHAR(16) NOT NULL DEFAULT '' COMMENT '用户专属邀请码',
   `inviter_user_id`  INT NOT NULL DEFAULT 0,
   `inviter_bind_time` BIGINT NOT NULL DEFAULT 0 COMMENT '绑定上级时间戳（毫秒）',
+  -- 2026-11-25（P1-4）：显式标记「占位/演示账号，允许首个微信登录者认领」。
+  -- 认领只为把「预置用户=userId 1」的演示与 e2e 断言续上；默认 0 = 不可认领。
+  -- 生产环境另有启动自检硬拦（XZ_ALLOW_OPENID_CLAIM 为 fatal）。
+  `claimable`        TINYINT NOT NULL DEFAULT 0 COMMENT '1=允许被首个微信登录认领',
   PRIMARY KEY (`user_id`),
   KEY `idx_openid` (`openid`),
   KEY `idx_invite_code` (`invite_code`)

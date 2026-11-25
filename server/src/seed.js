@@ -673,6 +673,12 @@ const ADMIN_USERS = [
 const USER = {
   userId: 1,
   openid: '',
+  /*
+   * P1-4（2026-11-25）：唯一一个允许被认领的账号。
+   * 认领 = 首个微信登录者继承这个用户（保住演示数据与 e2e 断言都挂在 userId 1 上）。
+   * 生产环境不允许开认领（启动自检 fatal），这里只是为了让本地联调不必手动造用户。
+   */
+  claimable: true,
   nickname: '爱心用户 1234',
   avatar: '',
   roleTag: '助残同行者',

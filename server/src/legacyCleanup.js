@@ -96,7 +96,8 @@ function inspect(store) {
   const st = store || require('./store');
   const scope = require('./scope');
   return st.readScope().then(function (sc) {
-    const p = scope.run(sc.data, function () { return plan(sc.data); });
+    // runWith 而非 run：保留作用域句柄（P3-1，2026-11-25，理由见 communityData.runRepair）
+    const p = scope.runWith(sc.data, sc, function () { return plan(sc.data); });
     if (!p.needed) return { needed: false, message: '' };
     return {
       needed: true,

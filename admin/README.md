@@ -37,6 +37,9 @@ npm run preview    # 预览构建产物
 | `auditor` | `123456` | 农户审核员 | 平台内部岗位，仅农户审核相关权限 |
 
 > 演示账号只保留「超管 + 商家」两个入口（登录页演示标签同此口径）；`operator` / `auditor` 是回归脚本的越权对照组，登录页不展示。
+>
+> ⚠️ **生产部署必须先改掉这些默认密码**：服务端启动自检发现仍是默认密码会拒绝启动。
+> `node tools/reset_admin_password.js --list` 列出账号，`--account <账号> --password-stdin --apply` 改密。
 
 ## 演示路径
 

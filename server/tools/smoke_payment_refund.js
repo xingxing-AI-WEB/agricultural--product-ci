@@ -106,7 +106,7 @@ async function completeOrder(mpToken, merchantToken, orderNo) {
   await call('POST', '/api/mp/order/confirm', { orderNo: orderNo }, mpToken);
 }
 
-function signedCallback(resource, privateKey) {
+function signedCallback(resource, privateKey, eventType) {
   const apiV3Key = '0123456789abcdef0123456789abcdef';
   const nonce = 'abcdefghijkl';
   const associated = 'transaction';
@@ -115,8 +115,8 @@ function signedCallback(resource, privateKey) {
   cipher.setAAD(Buffer.from(associated));
   const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final(), cipher.getAuthTag()]);
   const payload = {
-    id: 'EVT-' + Date.now(),
-    event_type: 'TRANSACTION.SUCCESS',
+    id: 'EVT-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+    event_type: eventType || 'TRANSACTION.SUCCESS',
     resource_type: 'encrypt-resource',
     resource: {
       algorithm: 'AEAD_AES_256_GCM',
@@ -562,7 +562,13 @@ function signedCallback(resource, privateKey) {
         return { refund_id: 'WXREF' + refundRow.id, status: 'PROCESSING' };
       };
       wechatPay.queryRefund = async function (refundRow) {
-        return { refund_id: 'WXREF' + refundRow.id, refund_status: channelStatus };
+        /*
+         * 字段名必须是 `status`：这是「查询单笔退款」API 的应答字段。
+         * `refund_status` 是「退款结果通知」解密后的字段名 —— 旧实现读错字段，
+         * 导致两个分支都进不去、接口回 200 什么都没做（P1-1）。
+         * 这里若改回 refund_status，本脚本会红：这正是防止「测试跟着 bug 一起写错」。
+         */
+        return { refund_id: 'WXREF' + refundRow.id, status: channelStatus };
       };
 
       await call('POST', '/api/admin/order/aftersale/handle', {
@@ -631,6 +637,250 @@ function signedCallback(resource, privateKey) {
       wechatPay.createRefund = originPay.createRefund;
       wechatPay.queryRefund = originPay.queryRefund;
       wechatPay.credentialsReady = originPay.credentialsReady;
+    }
+
+    /*
+     * 【10】退款结果通知的三个事件类型（P0-1，2026-11-25）
+     *
+     * 微信退款通知的 event_type 有三个枚举：REFUND.SUCCESS / REFUND.ABNORMAL / REFUND.CLOSED，
+     * 而 ABNORMAL/CLOSED 的 resource.refund_status 必然不是 SUCCESS。
+     * 旧实现第一行就是 `if (note.eventType !== 'REFUND.SUCCESS') return {}` ——
+     * 把「退款失败」这条最常见的真实失败路径整条丢掉：退款单永远停在 refunding、
+     * 用户拿不到钱也收不到站内信、运营端无待处理、接口还回 200。
+     *
+     * 本用例走**真实验签 + 真实解密 + 真实路由分发**（只把证书换成测试密钥对），
+     * 不用任何 stub —— 之前的 P0 之所以能过全量回归，就是因为退款通知根本没有用例。
+     */
+    console.log('\n【10】退款结果通知：ABNORMAL / CLOSED 必须落 FAILED（P0-1 回归）');
+    const tenth = await createPaidOrder(mpToken, 'refund-notify', true);
+    await completeOrder(mpToken, merchantToken, tenth.orderNo);
+    const tenthReq = await call('POST', '/api/mp/order/refund', {
+      orderNo: tenth.orderNo, reason: '商品与描述不符', desc: '退款通知回归',
+    }, mpToken);
+
+    const notifyPair = crypto.generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    });
+    const wechatCfg = config.payment.wechat;
+    const prevNotifyCfg = {
+      publicKey: wechatCfg.publicKey,
+      publicKeyId: wechatCfg.publicKeyId,
+      apiV3Key: wechatCfg.apiV3Key,
+    };
+    const prevNotifyMode = config.payment.mode;
+    const originCreateRefund = wechatPay.createRefund;
+    const originCredentialsReady = wechatPay.credentialsReady;
+
+    /** 以真实签名 POST 一条退款通知（rawOk 路由按原始 body 验签） */
+    async function postRefundNotify(resource, eventType) {
+      const note = signedCallback(resource, notifyPair.privateKey, eventType);
+      const res = await fetch(BASE + '/api/mp/payment/wechat/refund-notify', {
+        method: 'POST',
+        headers: Object.assign({ 'Content-Type': 'application/json' }, note.headers),
+        body: note.raw,
+      });
+      const text = await res.text();
+      let body;
+      try {
+        body = JSON.parse(text);
+      } catch (e) {
+        body = { raw: text };
+      }
+      return { status: res.status, body: body };
+    }
+    const refundSnapshot = function (refundNo) {
+      return store.runInScope(function (d) {
+        const order = d.orders.filter(function (o) { return o.orderNo === tenth.orderNo; })[0];
+        return {
+          order: order,
+          refund: d.refundTransactions.filter(function (r) { return r.refundNo === refundNo; })[0],
+          userMsgs: (d.messages || []).filter(function (m) {
+            return Number(m.userId) === Number(order.userId) && String(m.title).indexOf('退款') > -1;
+          }),
+          adminMsgs: (d.adminMessages || []).filter(function (m) {
+            return String(m.title).indexOf('退款失败') > -1;
+          }),
+        };
+      });
+    };
+
+    try {
+      config.payment.mode = 'wechat';
+      wechatCfg.publicKey = notifyPair.publicKey;
+      wechatCfg.publicKeyId = 'PUB_KEY_TEST';
+      wechatCfg.apiV3Key = '0123456789abcdef0123456789abcdef';
+      wechatPay.credentialsReady = function () { return true; };
+      wechatPay.createRefund = async function (order, refundRow) {
+        return { refund_id: 'WXREF' + refundRow.id, status: 'PROCESSING' };
+      };
+
+      await call('POST', '/api/admin/order/aftersale/handle', {
+        orderNo: tenth.orderNo, result: 'agree', remark: '回归：同意退款',
+      }, adminToken);
+      const pending = await refundSnapshot(tenthReq.refundNo);
+      assert.strictEqual(pending.refund.status, 'channel_pending');
+      const outRefundNo = pending.refund.outRefundNo;
+      assert.ok(outRefundNo, '退款流水必须有 outRefundNo，否则通知无法定位');
+
+      // --- REFUND.ABNORMAL：渠道退款失败（用户银行卡作废/冻结，最常见的真实失败）---
+      const abnormal = await postRefundNotify({
+        out_refund_no: outRefundNo,
+        refund_id: 'WXREF-ABNORMAL',
+        refund_status: 'ABNORMAL',
+        transaction_id: pending.order.transactionId,
+        amount: { total: pending.order.payAmount, refund: pending.refund.amountFen },
+      }, 'REFUND.ABNORMAL');
+      // rawOk 路由按微信要求回 200 + 空 body（正文不承载业务结果）
+      assert.strictEqual(abnormal.status, 200, '退款异常通知必须回 200，否则微信会持续重推');
+      const afterAbnormal = await refundSnapshot(tenthReq.refundNo);
+      assert.strictEqual(afterAbnormal.refund.status, 'failed',
+        'ABNORMAL 通知必须把本地退款单推进到 FAILED（旧实现整条通知被丢弃）');
+      assert.strictEqual(afterAbnormal.order.refund.status, 5);
+      assert.strictEqual(afterAbnormal.order.refund.failReason, 'ABNORMAL');
+      assert.ok(afterAbnormal.userMsgs.some(function (m) { return m.title === '退款失败'; }),
+        '用户必须收到「退款失败」站内信，否则钱没退也没人知道');
+      assert.ok(afterAbnormal.adminMsgs.length >= 1, '运营端必须有退款失败待处理消息');
+      ok('REFUND.ABNORMAL → 退款单落 FAILED + 用户站内信 + 运营待处理');
+
+      // --- REFUND.CLOSED：退款关闭，同样必须本地可见 ---
+      const closed = await postRefundNotify({
+        out_refund_no: outRefundNo,
+        refund_id: 'WXREF-CLOSED',
+        refund_status: 'CLOSED',
+        transaction_id: pending.order.transactionId,
+        amount: { total: pending.order.payAmount, refund: pending.refund.amountFen },
+      }, 'REFUND.CLOSED');
+      assert.strictEqual(closed.status, 200);
+      const afterClosed = await refundSnapshot(tenthReq.refundNo);
+      assert.strictEqual(afterClosed.order.refund.failReason, 'CLOSED', 'CLOSED 通知必须更新失败原因');
+      assert.strictEqual(afterClosed.refund.status, 'failed');
+
+      const failEvents = (await store.listNotifyEvents({ orderNo: tenth.orderNo }))
+        .filter(function (e) { return e.eventType === 'refund.failed'; });
+      assert.strictEqual(failEvents.length, 2,
+        'ABNORMAL 与 CLOSED 各留一条事件（判重键带尝试序号，不能互撞）：' +
+        JSON.stringify(failEvents.map(function (e) { return e.eventId; })));
+      ok('REFUND.CLOSED → 同样落 FAILED，两次失败各留独立事件行');
+
+      // --- 非退款事件（如支付通知）打到这里必须被忽略，不能误改退款单 ---
+      const unrelated = await postRefundNotify({
+        out_refund_no: outRefundNo, refund_status: 'SUCCESS',
+      }, 'TRANSACTION.SUCCESS');
+      assert.strictEqual(unrelated.status, 200);
+      const afterUnrelated = await refundSnapshot(tenthReq.refundNo);
+      assert.strictEqual(afterUnrelated.refund.status, 'failed', '白名单外的事件不得改动退款单');
+      ok('白名单外的 event_type 被忽略，不误改退款状态');
+    } finally {
+      config.payment.mode = prevNotifyMode;
+      wechatCfg.publicKey = prevNotifyCfg.publicKey;
+      wechatCfg.publicKeyId = prevNotifyCfg.publicKeyId;
+      wechatCfg.apiV3Key = prevNotifyCfg.apiV3Key;
+      wechatPay.credentialsReady = originCredentialsReady;
+      wechatPay.createRefund = originCreateRefund;
+    }
+
+    /*
+     * 【11】查单补偿的批次隔离（P1-2，2026-11-25）
+     *
+     * 场景：同一 transaction_id 出现在两条 payment_transactions（历史重试留下的重复流水）。
+     * 两条都会查到 SUCCESS，且构造同一个幂等键 QUERY-<tid>-SUCCESS →
+     * 第二条在提交阶段被 claimEvent 判重抛错。
+     *
+     * 旧实现整批一个 runInScope：这个错发生在 fn 返回之后的 commit 里，
+     * queryOne 的 try/catch 抓不到 → 整批回滚 → **第一条已支付订单也一起丢了**，
+     * 而且下一轮同样报错，轮询永久卡死。
+     * 现在每个候选独立提交：第一笔照常入账，第二笔单独回滚并记账到 out.errors。
+     */
+    console.log('\n【11】查单补偿：重复流水只回滚自己，不拖垮整批（P1-2 回归）');
+    const paymentWatch = require(path.join(__dirname, '..', 'src', 'paymentWatch.js'));
+    const detail11 = await call('GET', '/api/mp/goods/detail?goodsId=1', null, null);
+    const mkUnpaid = async function (suffix) {
+      const o = await call('POST', '/api/mp/order/create', {
+        fulfillType: 2,
+        shopId: detail11.shopId,
+        items: [{ goodsId: 1, skuId: detail11.skus[0].skuId, qty: 1 }],
+        idempotentKey: 'payment-watch-' + suffix + '-' + Date.now(),
+      }, mpToken);
+      return o.orderNo;
+    };
+    const watchA = await mkUnpaid('a');
+    const watchB = await mkUnpaid('b');
+    const dupTid = '4200000WATCH' + String(Date.now()).slice(-8);
+    const seeded = await store.runInScope(function (d) {
+      const now = Date.now();
+      const rows = [watchA, watchB].map(function (orderNo, i) {
+        const order = d.orders.filter(function (o) { return o.orderNo === orderNo; })[0];
+        const tx = {
+          id: 880000 + i,
+          orderNo: orderNo,
+          outTradeNo: 'WATCHOUT' + String(now).slice(-8) + i,
+          provider: 'wechat',
+          providerMode: 'direct',
+          subMchid: '',
+          prepayId: 'prepay-watch-' + i,
+          amountFen: Number(order.payAmount),
+          status: payment.PAYMENT_STATUS.PENDING,
+          transactionId: '',
+          createTime: now - 11 * 60 * 1000, // 必须超过 MIN_AGE_MS(10min) 才会进候选
+          updateTime: now - 11 * 60 * 1000,
+          successTime: 0,
+          callbackEventId: '',
+        };
+        d.paymentTransactions.push(tx);
+        return { orderNo: orderNo, outTradeNo: tx.outTradeNo, amountFen: tx.amountFen };
+      });
+      return rows;
+    });
+
+    const prevWatchMode = config.payment.mode;
+    const prevQueryPayment = wechatPay.queryPayment;
+    const prevWatchCreds = wechatPay.credentialsReady;
+    try {
+      config.payment.mode = 'wechat';
+      wechatPay.credentialsReady = function () { return true; };
+      wechatPay.queryPayment = async function (tx) {
+        return {
+          trade_state: 'SUCCESS',
+          transaction_id: dupTid, // 两条流水拿到同一个微信交易号 → 同一个幂等键
+          amount: { total: Number(tx.amountFen) },
+          success_time: new Date().toISOString(),
+        };
+      };
+      const round = await paymentWatch.queryPendingOnce(Date.now());
+      assert.strictEqual(round.candidates, 2, '两条流水都应进入候选：' + round.candidates);
+      assert.strictEqual(round.paid, 1, '应只有一条成功入账（另一条被判重复）');
+      assert.strictEqual(round.errors.length, 1,
+        '重复那一笔必须被记进 errors（可观测），而不是静默消失：' + JSON.stringify(round.errors));
+      assert.ok(round.errors[0].message.indexOf('重复') > -1,
+        '错误原因应指明是重复事件：' + round.errors[0].message);
+
+      const afterWatch = await store.runInScope(function (d) {
+        return seeded.map(function (s) {
+          const order = d.orders.filter(function (o) { return o.orderNo === s.orderNo; })[0];
+          const tx = d.paymentTransactions.filter(function (p) { return p.outTradeNo === s.outTradeNo; })[0];
+          return { orderNo: s.orderNo, orderStatus: Number(order.status), txStatus: tx.status };
+        });
+      });
+      const paidOrders = afterWatch.filter(function (r) { return r.orderStatus === 1; });
+      assert.strictEqual(paidOrders.length, 1,
+        '第一笔必须真的落库（旧实现整批回滚，此时会是 0 笔）：' + JSON.stringify(afterWatch));
+      assert.strictEqual(paidOrders[0].txStatus, 'paid');
+      const stillPending = afterWatch.filter(function (r) { return r.orderStatus === 0; });
+      assert.strictEqual(stillPending.length, 1, '被判重复的那笔应回滚到待付款');
+      assert.strictEqual(stillPending[0].txStatus, 'pending');
+
+      const watchEvents = await store.listNotifyEvents({});
+      const dupEvents = watchEvents.filter(function (e) {
+        return String(e.eventId) === 'QUERY-' + dupTid + '-SUCCESS';
+      });
+      assert.strictEqual(dupEvents.length, 1, '同一个幂等键只能落一行事件');
+      ok('同 transaction_id 的两条流水：一笔入账、一笔单笔回滚并被记入 errors');
+    } finally {
+      config.payment.mode = prevWatchMode;
+      wechatPay.queryPayment = prevQueryPayment;
+      wechatPay.credentialsReady = prevWatchCreds;
     }
 
     console.log('========================================================');

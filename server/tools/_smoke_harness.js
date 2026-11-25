@@ -53,6 +53,13 @@ function applyDriver() {
   } else {
     process.env.DB_DRIVER = 'json';
   }
+  /*
+   * openid 认领（P1-4，2026-11-25）出厂改为**默认关闭**，只认显式 true。
+   * 而冒烟脚本大量依赖「首个 demo 登录拿到种子 userId=1」（订单/地址/农户都挂在它上面），
+   * 所以在这里统一打开 —— 与生产语义不冲突：app.js 自检对 production 仍是 fatal，
+   * 认领目标也必须是 seed 里显式标记 claimable 的那一个用户。
+   */
+  if (process.env.XZ_ALLOW_OPENID_CLAIM === undefined) process.env.XZ_ALLOW_OPENID_CLAIM = 'true';
   return USE_MYSQL;
 }
 

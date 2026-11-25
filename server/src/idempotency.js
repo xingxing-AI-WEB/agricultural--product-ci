@@ -76,8 +76,20 @@ async function claimEvent(tx, ev) {
     return { duplicate: false };
   }
 
-  // JSON 驱动（本地联调/自动化测试）：快照含全量集合，等价判重
-  const rows = (tx && tx.data && (tx.data.paymentNotifyEvents = tx.data.paymentNotifyEvents || [])) || [];
+  /*
+   * JSON 驱动（本地联调/自动化测试）：快照含全量集合，等价判重。
+   *
+   * 原来写成 `(tx && tx.data && (...)) || []`：tx.data 缺失时 rows 是个**临时数组**，
+   * push 完即丢 —— 事件静默不登记、判重永久失效，且一声不响（P2-3，2026-11-25）。
+   * 这类「一旦前提不成立就静默失效」的写法不能留：宁可在这里抛错，
+   * 也不要让「重复回调被当成新事件」在无人察觉的情况下发生。
+   */
+  if (!tx || !tx.data) {
+    throw new Error('claimEvent(json) 缺少事务数据快照：判重依赖快照内的 paymentNotifyEvents');
+  }
+  const data = tx.data;
+  if (!Array.isArray(data.paymentNotifyEvents)) data.paymentNotifyEvents = [];
+  const rows = data.paymentNotifyEvents;
   if (rows.some(function (e) { return String(e.eventId) === String(ev.eventId); })) {
     throw duplicateError(ev.eventId);
   }

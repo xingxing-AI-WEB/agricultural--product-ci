@@ -161,15 +161,21 @@ function readRawBody(req, limitBytes) {
 }
 
 /**
- * 安全解码（2026-11-23）：decodeURIComponent 遇到非法百分号编码（如 %zz、%E0%A4%A）
- * 会抛 URIError。原来直接调用会让带畸形查询串的请求 500；这里回退原文，
- * 让参数按字面值参与后续校验，而不是把请求打成服务器错误。
+ * 安全解码（2026-11-23 引入，2026-11-25 收紧）。
+ *
+ * decodeURIComponent 遇到非法百分号编码（如 %zz、%E0%A4%A）会抛 URIError。
+ * 原来直接调用会让带畸形查询串的请求 500；第一版修法是「回退原文放行」——
+ * 那等于**把解码失败的值原样交给业务**，而反向代理/WAF 通常按另一套规则归一化，
+ * 两边看到的值不一致，就是经典的过滤器绕过面（P3-6 遗留）。
+ *
+ * 现在：解码失败即抛 40002，由 parseQuery 的调用方映射成 400。
+ * 「拒绝」永远比「猜一个近似值」安全 —— 正常客户端不会发出非法百分号编码。
  */
 function safeDecode(s) {
   try {
     return decodeURIComponent(s);
   } catch (e) {
-    return String(s);
+    throw bizError(40002, '请求参数编码非法');
   }
 }
 

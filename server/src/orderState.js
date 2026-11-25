@@ -82,10 +82,19 @@ function logsOf(d) {
 function nextLogId(d) {
   d.seq = d.seq || {};
   /*
-   * 真源是 d.seq.orderStatusLog（sequences 表持久化），不是内存历史 max。
-   * 2026-11-24：快照分级后 order_status_log 会按 id 窗口只载入最近 N 行，
-   * 内存 max 会回退到窗口起点，从而生成已被占用的主键（ER_DUP_ENTRY 或覆盖旧流水）。
-   * 内存 max 仍保留作兜底：万一 sequences 被迁移脚本重置，也不会撞已有行。
+   * 这个 id 是**应用侧的内存 id**，不是数据库主键。
+   *
+   * 事实澄清（2026-11-25，P3-2）：`orderStatusLogs.to()` 刻意不写 `id` 列，
+   * 落库时由 `AUTO_INCREMENT` 生成真实主键。所以「内存 id 撞主键」这个说法
+   * 在改造前后都不成立（当初的注释写成那样是误判，已公开撤销）。
+   *
+   * 那它还有什么用：
+   *   1. 同一请求内多次 appendLog 需要一个单调序号做稳定排序 / 去重提示
+   *      （orderStatusQuery 用业务自然键去重，但排序在同秒createdAt 时回落到 id）；
+   *   2. 给「将来改成应用侧生成主键」留的接口点，届时必须在 to() 里带上 id。
+   *
+   * 真源仍是 d.seq.orderStatusLog（sequences 表持久化），内存 max 作兜底：
+   * 快照窗口化后内存里只有最近 N 行，只靠 max 会随着窗口滑动回退。
    */
   const seq = Number(d.seq.orderStatusLog || 0);
   let max = 0;

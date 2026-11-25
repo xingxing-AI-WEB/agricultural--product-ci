@@ -60,6 +60,11 @@ requireValue('XZ_JWT_SECRET', process.env.XZ_JWT_SECRET, 32);
 requireValue('WX_APPID', process.env.WX_APPID);
 requireValue('WX_SECRET', process.env.WX_SECRET);
 if (auth.demoLoginEnabled) failures.push('XZ_ALLOW_DEMO_LOGIN must be false in production');
+/* P1-4（2026-11-25）：认领 = 首个登录者接管预置账号及资产，生产不允许 */
+if (auth.openidClaimEnabled) failures.push('XZ_ALLOW_OPENID_CLAIM must be false in production');
+if (String(process.env.XZ_LOGISTICS_CALLBACK_ALLOW_UNSIGNED || '').toLowerCase() === 'true') {
+  failures.push('XZ_LOGISTICS_CALLBACK_ALLOW_UNSIGNED must be false in production');
+}
 if (String(process.env.XZ_EXPERIENCE_PAY || '').toLowerCase() === 'true') {
   failures.push('XZ_EXPERIENCE_PAY must be false in production');
 }

@@ -48,14 +48,56 @@ const ALLOW_DEMO_LOGIN = process.env.XZ_ALLOW_DEMO_LOGIN === undefined
 /**
  * 是否允许「openid 认领未绑定预置用户」。
  *
- * 预置用户（种子/后台录入，通常是 userId 1）可能带爱心值、订单等资产。
- * 若允许「首个登录者继承」，生产误配下任何人登录即可冒领，构成越权。
- * 因此该行为仅在显式开启时生效，且**生产环境默认禁止**；体验登录派生的
- * 身份一律不参与认领（见 mpLogin）。
+ * 2026-11-25（P1-4）三处收紧，缺一不可：
+ *
+ *   ① **默认关闭，且不随 NODE_ENV 变化**。旧实现是 `undefined → !isProd`，
+ *      而 isProd 是**严格等于** 'production'：容器漏写 NODE_ENV、写成 prod/staging、
+ *      预发用真实数据，默认全是**开** —— 任何人首次微信登录即可认领库里第一个
+ *      「openid 为空」的用户（通常是种子 userId 1）并继承其全部资产。
+ *      现在只认显式 'true'/'1'，配置写错的方向变成「关闭」（失败安全）。
+ *
+ *   ② **生产环境一律禁止**：app.js 的启动自检把它列为 fatal，显式打开也起不来。
+ *      默认值只能防「忘了配」，防不了「配错了一行」。
+ *
+ *   ③ **认领目标必须显式标记**（`user.claimable === true`，见 seed.js USER）。
+ *      不再按「库里第一个 openid 为空的用户」盲选：后台录入的、手工插的、
+ *      迁移残留的空白 openid 账号都不该被继承。见 claimTarget()。
  */
-const ALLOW_OPENID_CLAIM = process.env.XZ_ALLOW_OPENID_CLAIM === undefined
-  ? !isProd
-  : (process.env.XZ_ALLOW_OPENID_CLAIM === 'true' || process.env.XZ_ALLOW_OPENID_CLAIM === '1');
+const ALLOW_OPENID_CLAIM = process.env.XZ_ALLOW_OPENID_CLAIM === 'true' ||
+  process.env.XZ_ALLOW_OPENID_CLAIM === '1';
+
+/**
+ * 挑一个可被认领的预置用户（P1-4 ③）。
+ *
+ * 准入条件全部满足才算：
+ *   - openid 为空（已被别的微信绑定就不能抢）；
+ *   - `claimable === true`（**显式**标记为占位/演示账号，种子自带）；
+ *   - 没有已认证的农户档案（背后是真实商户身份）；
+ *   - 不是某店的激活代管人（背后是别人的店铺数据域）。
+ *
+ * 后两条是「标记错了也别酿成事故」的兜底：占位标记是人工写的，会写错。
+ * @returns {object|null}
+ */
+function claimTarget(d) {
+  const users = d.users || [];
+  for (let i = 0; i < users.length; i++) {
+    const u = users[i];
+    if (u.openid) continue;
+    if (u.claimable !== true) continue;
+    const uid = Number(u.userId) || 0;
+    if (!uid) continue;
+    const certifiedFarmer = (d.farmerProfiles || []).some(function (f) {
+      return Number(f.userId || 0) === uid && Number(f.certStatus) === 1;
+    });
+    if (certifiedFarmer) continue;
+    const activeDelegate = (d.merchantMembers || []).some(function (m) {
+      return Number(m.mpUserId || 0) === uid && Number(m.status) === 1;
+    });
+    if (activeDelegate) continue;
+    return u;
+  }
+  return null;
+}
 
 /** 登录失败锁定：连续 5 次失败锁定 15 分钟（可用环境变量调整） */
 const LOGIN_MAX_FAILS = parseInt(process.env.XZ_LOGIN_MAX_FAILS, 10) || 5;
@@ -169,11 +211,19 @@ function mpLogin(code, experienceDeviceId) {
     let user = (d.users || []).filter(function (u) { return u.openid === session.openid; })[0];
     if (!user && ALLOW_OPENID_CLAIM && !session.experienceFallback &&
         String(session.openid).indexOf('demo_multi:') !== 0) {
-      // 认领：库里有未绑定 openid 的预置用户（种子 / 后台录入），首个登录者继承它，
-      // 保住「预置用户 = userId 1」的现状（演示数据、e2e 断言都挂在 userId 1 上）。
+      // 认领：把「预置用户 = userId 1」的现状续上（演示数据、e2e 断言都挂在这个 id 上）。
+      // 目标由 claimTarget() 挑：只认显式标记的占位账号，且排除已认证农户/在任代管人。
       // multi: 前缀（多用户测试后门）跳过认领，保证测试与预置数据互不污染；
       // 体验登录（experienceFallback）身份不可信，同样禁止认领，防止冒领资产。
-      user = (d.users || []).filter(function (u) { return !u.openid; })[0];
+      user = claimTarget(d);
+      if (user) {
+        // 认领是「把已有资产交给一个新微信」的动作，必须留痕：出事时这是唯一的追溯线索
+        require('./logger').info('openid 认领预置用户', {
+          userId: Number(user.userId),
+          openidTail: String(session.openid || '').slice(-6),
+          nickname: String(user.nickname || ''),
+        });
+      }
     }
     if (!user) {
       const maxId = (d.users || []).reduce(function (m, u) { return Math.max(m, Number(u.userId) || 0); }, 0);
@@ -326,4 +376,6 @@ module.exports = {
   wxConfigured: !!(WX_APPID && WX_SECRET),
   /** 供启动自检用：演示登录是否开启 */
   demoLoginEnabled: ALLOW_DEMO_LOGIN,
+  /** 供启动自检用：openid 认领是否开启（生产必须为 false，见 app.js 自检） */
+  openidClaimEnabled: ALLOW_OPENID_CLAIM,
 };

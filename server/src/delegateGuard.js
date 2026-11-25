@@ -37,9 +37,12 @@ const DELIVER_ALLOW = new Set([
   'GET /api/mp/merchant/order/list',     // 不看列表不知道有哪些待发货
   'GET /api/mp/merchant/order/detail',   // 不看详情不知道发什么、发给谁
   'POST /api/mp/merchant/order/accept',  // 核心：发货（内部调 shipping.ship()）
-  // 发货要选快递公司。它不在 merchant 前缀下，本就不受守卫约束；显式登记是为了
-  // 「以后有人给守卫加前缀时」不会顺手把它挡掉。
-  'GET /api/mp/fulfill/options',
+  /*
+   * 2026-11-25（P3-1 遗留）：之前漏了这一条，于是「代管人查我代管哪家店」永远 40305，
+   * 服务端的 asDelegate 分支和前端「误入就跳发货台」全成了死代码。
+   * 只读、只返回自己的代管关系（店铺名/店主名/权限说明），不含金额与 openid。
+   */
+  'GET /api/mp/merchant/delegate/list',
   // D4：代管人自己退出。handler 侧约束为「只解绑自己，忽略传入的 memberId」。
   'POST /api/mp/merchant/delegate/revoke',
 ]);
@@ -57,8 +60,19 @@ function inScope(routeKey) {
 function check(d, userId, routeKey) {
   const uid = Number(userId || 0);
   if (!uid) return null;
-  const member = merchantIdentity.activeMembership(d, uid);
-  // 不是代管人 → 不拦。店主本人走自己的权限体系，绝不能被这层误伤：
+  /*
+   * 【2026-11-25 P1-3】必须用 resolve() 判身份，不能只看 activeMembership()。
+   *
+   * 两者口径不同：resolve 是「店主优先」（farmers.user_id 命中就是店主），
+   * activeMembership 只看 merchant_members.status=1。一个用户如果既是店铺 A 的店主、
+   * 又兑换了店铺 B 的邀请码（兑换处只拦「自己店的码」），就会同时命中两边；
+   * 只看成员行会把他当 role=deliver 的代管人，于是他在**自己店**里点什么都 40305 ——
+   * 「能进工作台、一操作就提示只能发货」，正好违反下面注释里写的不变量。
+   * 触发不需要恶意：家人互帮就会发生。
+   */
+  const who = merchantIdentity.resolve(d, uid);
+  const member = who.delegatedFrom;
+  // 店主本人 / 无商家身份 → 不拦。店主走自己的权限体系，绝不能被这层误伤：
   // 把「是代管人」和「有权限」混为一谈，会变成上线当天「店主改不了价」的刺眼 bug。
   if (!member) return null;
   if (!inScope(routeKey)) return null;
