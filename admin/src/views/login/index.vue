@@ -122,6 +122,21 @@ function useDemo(account: string): void {
   form.password = '123456'
 }
 
+/**
+ * 已登录但入口与身份不符（运营账号点开了 /merch、商家账号点开了 /adm）：
+ * 说明用户想换账号。这里给一个明确的「退出后重登」入口，而不是让表单默默失败。
+ */
+const portalMismatch = computed(() => {
+  if (!user.isLogin) return false
+  const actual = user.isMerchant ? 'merchant' : 'admin'
+  return portal.value !== actual
+})
+
+async function switchAccount(): Promise<void> {
+  await user.logout()
+  ElMessage.info('已退出，请用另一个账号登录')
+}
+
 /** P0 修复（2026-11-05）：演示账号/动态码提示只在本机出现。
  * isMockMode（VITE_USE_MOCK）或开发服务器（npm run dev）时可见；
  * 生产构建（vite build + 真实后端）彻底隐藏，不再公开「密码均为 123456」。 */
@@ -193,6 +208,21 @@ const brandPoints = ['产地直发，商家自主发货', '助残农户实名认
     <!-- 右：表单区 -->
     <main class="side">
       <div class="card">
+        <!-- 已登录但入口与身份不符：给「切换账号」的明确出口，而不是默默失败 -->
+        <el-alert
+          v-if="portalMismatch"
+          class="portal-mismatch"
+          type="warning"
+          :closable="false"
+          show-icon
+        >
+          <template #title>
+            当前已登录「{{ user.displayName }}」（{{ user.isMerchant ? '商家账号' : '运营账号' }}），
+            当前是{{ isMerchantPortal ? '商家' : '运营' }}入口。
+            <el-button link type="primary" :loading="loading" @click="switchAccount">退出后切换账号</el-button>
+          </template>
+        </el-alert>
+
         <template v-if="step === 'login'">
           <div class="welcome">
             <div class="t">{{ isMerchantPortal ? '商家登录' : '运营人员登录' }}</div>
@@ -234,9 +264,9 @@ const brandPoints = ['产地直发，商家自主发货', '助残农户实名认
           <div v-if="isDemoHintVisible" class="demo">
             <div class="demo-title">演示账号 <span>{{ isMockMode ? '本地 Mock 数据' : '真实后端' }} · 密码均为 123456</span></div>
             <div class="demo-list">
-              <el-tag class="tag" @click="useDemo('superadmin')">superadmin · 超管</el-tag>
-              <!-- 商家端：登录后进「经营工作台」，数据域只剩这家店 -->
-              <el-tag class="tag" type="success" @click="useDemo('merchant1')">merchant1 · 商家（李大哥家庭农场·社区直供点）</el-tag>
+              <!-- 运营入口只展示运营账号，商家入口只展示商家账号，避免点错入口再被拦 -->
+              <el-tag v-if="!isMerchantPortal" class="tag" @click="useDemo('superadmin')">superadmin · 超管</el-tag>
+              <el-tag v-if="isMerchantPortal" class="tag" type="success" @click="useDemo('merchant1')">merchant1 · 商家（李大哥家庭农场·社区直供点）</el-tag>
             </div>
           </div>
         </template>
@@ -477,6 +507,11 @@ const brandPoints = ['产地直发，商家自主发货', '助残农户实名认
   border: 1px solid hsl(var(--border));
   border-radius: var(--radius-lg);
   box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.04);
+}
+
+/* 已登录但入口与身份不符时的提示条 */
+.portal-mismatch {
+  margin-bottom: 16px;
 }
 
 .welcome {

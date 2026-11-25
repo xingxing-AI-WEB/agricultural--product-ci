@@ -20,10 +20,10 @@ export const routes: RouteRecordRaw[] = [
     meta: { public: true, title: '商家登录', portal: 'merchant' },
   },
   {
-    // 兼容旧链接：统一落到运营端入口
+    // 兼容旧链接：统一落到运营端入口，保留 query（尤其 redirect=...）
     path: LOGIN_PATH,
     name: 'login',
-    redirect: { path: ADMIN_PORTAL },
+    redirect: (to) => ({ path: ADMIN_PORTAL, query: to.query }),
     meta: { public: true, title: '登录' },
   },
   {

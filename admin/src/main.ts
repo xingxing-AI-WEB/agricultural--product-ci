@@ -14,6 +14,7 @@ import '@fontsource/noto-serif-sc/700.css'
 
 import App from './App.vue'
 import router from './router'
+import { useUserStore } from '@/store/user'
 import { permDirective } from './directives/permission'
 import { setUnauthorizedHandler } from './utils/request'
 import './assets/styles/index.scss'
@@ -31,7 +32,9 @@ Object.entries(ElementPlusIconsVue).forEach(([key, comp]) => {
 })
 
 setUnauthorizedHandler(() => {
-  // 登录态失效回对应入口；在当前入口上就不重复跳，避免循环
+  // 登录态失效：先清干净（storage + Pinia），否则 guard 会拿着残留 token 反复跳回工作台 → 死循环
+  const user = useUserStore()
+  user.clearSession()
   const path = router.currentRoute.value.path
   const inPortal = path === '/adm' || path === '/merch'
   if (!inPortal) {

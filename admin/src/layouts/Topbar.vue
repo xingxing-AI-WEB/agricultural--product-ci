@@ -8,6 +8,7 @@ import { messageApi, type MessageItem } from '@/api/message'
 import { formatShortTime } from '@/utils/date'
 import { searchApi, type SearchGroup, type SearchItem } from '@/api/search'
 import { fen2yuan } from '@/utils/money'
+import { portalOf } from '@/auth/portal'
 
 const route = useRoute()
 const router = useRouter()
@@ -93,7 +94,7 @@ async function goMessage(m: MessageItem): Promise<void> {
 async function handleLogout(): Promise<void> {
   await ElMessageBox.confirm('确认退出当前账号？', '退出登录', { type: 'warning' })
   // 记住当前身份，退出后回到对应入口：商家 → /merch，运营 → /adm
-  const portal = user.isMerchant ? '/merch' : '/adm'
+  const portal = portalOf(user)
   await user.logout()
   router.replace(portal)
 }
