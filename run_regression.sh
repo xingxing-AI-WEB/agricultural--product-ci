@@ -323,6 +323,36 @@ else
   FAILED=1
 fi
 
+# 台账聚合对拍（M4）：SQL 版与内存版必须逐字段相等，这是资金口径的唯一防线
+echo ">>> [START] MySQL ledger metrics parity (DB_NAME=${DB_NAME:-xiangzhu_youxuan_smoke3})" | tee -a "$LOG"
+(
+  cd "$ROOT/server"
+  DB_NAME="${DB_NAME:-xiangzhu_youxuan_smoke3}" SMOKE_DRIVER=mysql \
+    timeout 240 node tools/smoke_ledger_metrics.js 2>&1
+) | tee -a "$LOG"
+LEDGER_RC=${PIPESTATUS[0]}
+if [ "$LEDGER_RC" -eq 0 ]; then
+  echo "[PASS] MySQL ledger metrics" | tee -a "$LOG"
+else
+  echo "[FAIL] MySQL ledger metrics (exit=$LEDGER_RC)" | tee -a "$LOG"
+  FAILED=1
+fi
+
+# 归档能力（M5）：含 DDL 与搬数，是唯一「回滚需要回灌数据」的阶段
+echo ">>> [START] MySQL archive (DB_NAME=${DB_NAME:-xiangzhu_youxuan_smoke3})" | tee -a "$LOG"
+(
+  cd "$ROOT/server"
+  DB_NAME="${DB_NAME:-xiangzhu_youxuan_smoke3}" SMOKE_DRIVER=mysql \
+    timeout 300 node tools/smoke_archive_mysql.js 2>&1
+) | tee -a "$LOG"
+ARCHIVE_RC=${PIPESTATUS[0]}
+if [ "$ARCHIVE_RC" -eq 0 ]; then
+  echo "[PASS] MySQL archive" | tee -a "$LOG"
+else
+  echo "[FAIL] MySQL archive (exit=$ARCHIVE_RC)" | tee -a "$LOG"
+  FAILED=1
+fi
+
 # 库存补偿必须在 MySQL 下验证才算数：JSON 驱动靠进程内串行锁，天然不会暴露
 # 「事务回滚了但库存没还」这类问题。本用例会 reset 库，放在 smoke_mysql 之后跑。
 echo ">>> [START] MySQL stock compensation (DB_NAME=${DB_NAME:-xiangzhu_youxuan_smoke3})" | tee -a "$LOG"

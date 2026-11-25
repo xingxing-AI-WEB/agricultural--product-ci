@@ -18,6 +18,8 @@
 
 const adminRules = require('../../adminRules');
 const fundAudit = require('../../fundAudit');
+const store = require('../../store');
+const logger = require('../../logger');
 const rules = require('../../rules');
 const util = require('../../util');
 const config = require('../../config');
@@ -99,7 +101,13 @@ function filterByPeriod(list, startDate, endDate) {
 }
 
 /** 台账汇总：按 biz_type 聚合，校验借贷平衡 */
-function buildSummary(d, list) {
+/**
+ * @param {object} d       请求快照
+ * @param {Array}  list    当前筛选区间的台账明细（来自快照）
+ * @param {object} [metrics] 可提现余额聚合结果；缺省时用内存版 balanceMetrics(d)。
+ *   MySQL 驱动下由 handler 传入 DB 聚合结果（台账全量在快照里，遍历成本随台账增长）。
+ */
+function buildSummary(d, list, metricsIn) {
   var full = d.platformLedger || [];
   // 新视图只统计未下线的业务类型；余额链仍按全量算，否则会报借贷不平
   var all = full.filter(isVisibleLedgerRow);
@@ -149,7 +157,7 @@ function buildSummary(d, list) {
    * 不读缓存、不看台账末条余额；台账末条只用于校验借贷链是否闭合。
    * 平台服务费是平台留存收入，**不扣减**（2026-11-13 客户反馈）。
    */
-  const metrics = fundAudit.balanceMetrics(d);
+  const metrics = metricsIn || fundAudit.balanceMetrics(d);
 
   return {
     totalCount: all.length,
@@ -197,7 +205,7 @@ module.exports = {
   'GET /api/admin/finance/ledger': {
     auth: 'admin',
     perm: 'finance:ledger:view',
-    handle: function (ctx) {
+    handle: async function (ctx) {
       var q = ctx.q;
       var list = (ctx.d.platformLedger || []).filter(isVisibleLedgerRow);
 
@@ -231,7 +239,20 @@ module.exports = {
         });
       var page = rules.paginate(list, q.pageNum, num(q.pageSize, adminRules.BIZ.PAGE_SIZE));
       page.list = page.list.map(function (r) { return ledgerView(ctx.d, r); });
-      page.summary = buildSummary(ctx.d, list);
+      /*
+       * 可提现余额聚合走驱动层：MySQL 用 SQL SUM（台账只增不减速增长，
+       * 全量遍历内存数组的成本会随行数线性上升）；JSON 驱动走内存等价实现。
+       * 失败时降级回内存版 —— 财务页宁可慢一点，也不能整页 500。
+       */
+      var metrics = null;
+      try {
+        metrics = await store.ledgerMetrics();
+      } catch (e) {
+        logger.warn('台账聚合改查库失败，降级为内存计算', {
+          error: (e && e.message) || String(e),
+        });
+      }
+      page.summary = buildSummary(ctx.d, list, metrics);
       page.balanceTrend = balanceTrend;
       return page;
     },

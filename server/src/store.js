@@ -65,6 +65,11 @@ module.exports = {
   listNotifyEvents: driver.listNotifyEvents,
   /** 订单状态流水（tier=window，窗口外的历史只能走这里读） */
   listOrderStatusLogs: driver.listOrderStatusLogs,
+  /**
+   * 平台可提现余额聚合（MySQL 走 SQL，JSON 走内存）。
+   * 只用于展示/报表；资金审计必须用 fundAudit.balanceMetrics(d)（与快照同源）。
+   */
+  ledgerMetrics: driver.ledgerMetrics,
   countMerchantViewsToday: driver.countMerchantViewsToday,
   listUserTrackEvents: driver.listUserTrackEvents,
   counts: driver.counts,

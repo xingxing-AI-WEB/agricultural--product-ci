@@ -2495,11 +2495,24 @@ async function listNotifyEvents(q) {
     params.push(String(opt.orderNo));
   }
   const limit = Math.min(500, Math.max(1, Number(opt.limit) || 100));
+  /*
+   * UNION 归档表（M5）：超过 6 个月的事件已搬到 payment_notify_events_archive。
+   * 审计追查「这笔回调当年为什么没入账」往往就在半年之后，所以归档表必须可查。
+   */
+  const whereSql = where.length ? ' WHERE ' + where.join(' AND ') : '';
+  /*
+   * LIMIT 必须下推到两个分支：写成「先 UNION ALL 再排序 LIMIT」时，
+   * MySQL 要把两张表的全部命中行合并排序，事件表百万级时会拖慢回调排查。
+   */
   const [rows] = await getPool().query(
-    'SELECT * FROM `payment_notify_events`' +
-      (where.length ? ' WHERE ' + where.join(' AND ') : '') +
-      ' ORDER BY `create_time` DESC LIMIT ?',
-    params.concat([limit])
+    'SELECT * FROM (' +
+      '(SELECT * FROM `payment_notify_events`' + whereSql +
+        ' ORDER BY `create_time` DESC LIMIT ?) ' +
+      'UNION ALL ' +
+      '(SELECT * FROM `payment_notify_events_archive`' + whereSql +
+        ' ORDER BY `create_time` DESC LIMIT ?)' +
+      ') u ORDER BY `create_time` DESC LIMIT ?',
+    params.concat([limit]).concat(params).concat([limit, limit])
   );
   return rows.map(function (r) {
     return {
@@ -2540,12 +2553,94 @@ async function listOrderStatusLogs(q) {
   const spec = BY_COLLECTION.orderStatusLogs;
   if (!spec) throw new Error('内部错误：SPECS 中缺少 orderStatusLogs 定义');
   const limit = Math.min(500, Math.max(1, Number(opt.limit) || 200));
+  /*
+   * UNION 归档表（M5）：超过保留期的流水已被 archive_logs.js 搬到
+   * order_status_log_archive。不 UNION 的话，老订单详情会丢掉一年前的流水 ——
+   * 「归档 ≠ 删除」这条契约必须在读路径上兑现。
+   * 归档表由 init 阶段 CREATE TABLE IF NOT EXISTS 保证存在（空表也无害）。
+   */
   const [rows] = await getPool().query(
-    'SELECT * FROM (SELECT * FROM `order_status_log` WHERE `order_no` = ? ' +
-      'ORDER BY `id` DESC LIMIT ?) t ORDER BY `id` ASC',
-    [orderNo, limit]
+    'SELECT * FROM (' +
+      '(SELECT * FROM `order_status_log` WHERE `order_no` = ? ORDER BY `id` DESC LIMIT ?) ' +
+      'UNION ALL ' +
+      '(SELECT * FROM `order_status_log_archive` WHERE `order_no` = ? ORDER BY `id` DESC LIMIT ?)' +
+      ') u ORDER BY `id` DESC LIMIT ?',
+    [orderNo, limit, orderNo, limit, limit]
   );
-  return rows.map(spec.from);
+  /* 外层是 DESC 取最近 N 条，返回给业务侧按时间正序（既有契约） */
+  return rows.slice().reverse().map(spec.from);
+}
+
+/**
+ * 平台可提现余额（DB 聚合版，2026-11-24 M4）
+ *
+ * 与 `ledgerMetrics.fromRows()`（内存遍历）口径完全一致，靠 smoke_ledger_metrics.js
+ * 的对拍用例锁死 —— 两边任何一处改动都必须让对拍保持通过。
+ *
+ * ⚠️ 用途限制：本方法走独立连接，**看不到同请求事务内尚未提交的台账写入**。
+ *    只用于「展示/报表」这类只读场景（财务页汇总）。
+ *    资金审计 scan() 必须用内存版 balanceMetrics(d)，因为它的 27 处交叉校验
+ *    要和快照里的订单/退款同源，换源会让校验结果与快照不一致。
+ */
+async function ledgerMetrics() {
+  const ledgerMetricsCalc = require('../ledgerMetrics');
+  const [aggRows] = await getPool().query(
+    /*
+     * direction 收敛口径必须与内存版逐字一致：内存版是
+     *   const direction = Number(r.direction) === -1 ? -1 : 1;
+     * 即「非 -1 一律当 1」。表上没有 CHECK 约束，一旦有人手工写入 0 或 2，
+     * 用 `SUM(direction * amount_fen)` 会和内存版算出不同的链和，
+     * 于是「余额链是否平衡」这个审计结论会随驱动不同而不同。
+     */
+    'SELECT ' +
+      'COALESCE(SUM(CASE WHEN `direction` = -1 THEN 0 ELSE `amount_fen` END), 0) AS `total_in`, ' +
+      'COALESCE(SUM(CASE WHEN `direction` = -1 THEN `amount_fen` ELSE 0 END), 0) AS `total_out`, ' +
+      'COALESCE(SUM(CASE WHEN `direction` = -1 THEN -`amount_fen` ELSE `amount_fen` END), 0) AS `chain_sum`, ' +
+      'COALESCE(SUM(CASE WHEN `biz_type` = \'order_in\' AND `direction` <> -1 THEN `amount_fen` ELSE 0 END), 0) AS `order_in`, ' +
+      'COALESCE(SUM(CASE WHEN `biz_type` = \'refund_out\' AND `direction` = -1 THEN `amount_fen` ELSE 0 END), 0) AS `refund_out`, ' +
+      'COALESCE(SUM(CASE WHEN `biz_type` = \'platform_fee\' AND `direction` = -1 THEN `amount_fen` ELSE 0 END), 0) AS `fee_out`, ' +
+      'COALESCE(SUM(CASE WHEN `biz_type` = \'platform_fee\' AND `direction` <> -1 THEN `amount_fen` ELSE 0 END), 0) AS `fee_rev`, ' +
+      'COALESCE(SUM(CASE WHEN `direction` = -1 AND `amount_fen` > 0 ' +
+        'AND `biz_type` IN (\'love_exchange_out\',\'withdraw\',\'dist_commission\') ' +
+        'THEN `amount_fen` ELSE 0 END), 0) AS `other_out`, ' +
+      'COALESCE(SUM(CASE WHEN `biz_type` = \'adjust\' AND `direction` = -1 THEN `amount_fen` ELSE 0 END), 0) AS `adjust_out`, ' +
+      'COALESCE(SUM(CASE WHEN `biz_type` = \'adjust\' AND `direction` <> -1 THEN `amount_fen` ELSE 0 END), 0) AS `other_in` ' +
+      'FROM `platform_ledger`'
+  );
+  const a = aggRows[0] || {};
+
+  /* 余额链末条：不能依赖顺序，按最大 id 取（与内存版同口径） */
+  const [lastRows] = await getPool().query(
+    'SELECT `balance_fen` FROM `platform_ledger` ORDER BY `id` DESC LIMIT 1'
+  );
+  const lastBalanceFen = lastRows.length ? Number(lastRows[0].balance_fen || 0) : 0;
+
+  /*
+   * 已打款结算：sourceType 缺省视为 income。
+   * 必须用 NULLIF 去掉空串 —— 内存版写的是 (row.sourceType || 'income')，
+   * 空串是 falsy 会回退到 'income'；直接 COALESCE(source_type,'income') 只处理 NULL，
+   * 空串会被当成"非 income"漏掉（对拍用例 smoke_ledger_metrics 专门钉了这一条）。
+   */
+  const [paidRows] = await getPool().query(
+    'SELECT COALESCE(SUM(`actual_fen`), 0) AS `paid` FROM `merchant_settlements` ' +
+      'WHERE COALESCE(NULLIF(`source_type`, \'\'), \'income\') = \'income\' AND `status` IN (2, 3)'
+  );
+  const merchantPaidFen = paidRows.length ? Number(paidRows[0].paid || 0) : 0;
+
+  return ledgerMetricsCalc.compose({
+    chainSumFen: Number(a.chain_sum || 0),
+    lastBalanceFen: lastBalanceFen,
+    totalInFen: Number(a.total_in || 0),
+    totalOutFen: Number(a.total_out || 0),
+    orderInFen: Number(a.order_in || 0),
+    refundOutFen: Number(a.refund_out || 0),
+    platformFeeOutFen: Number(a.fee_out || 0),
+    platformFeeReverseFen: Number(a.fee_rev || 0),
+    /* 内存版把 adjust 出账和 love_exchange/withdraw/dist 一起累加进 otherCashOutFen */
+    otherCashOutFen: Number(a.other_out || 0) + Number(a.adjust_out || 0),
+    otherCashInFen: Number(a.other_in || 0),
+    merchantPaidFen: merchantPaidFen,
+  });
 }
 
 /** 操作日志分页查询（审计表数据量大，直接用 SQL 分页，不进请求快照） */
@@ -3403,6 +3498,13 @@ async function ensureDomainTables() {
       "`used_at` BIGINT NOT NULL DEFAULT 0,`used_by` BIGINT NOT NULL DEFAULT 0," +
       "PRIMARY KEY (`invite_id`),UNIQUE KEY `uniq_code` (`code`)," +
       "KEY `idx_shop` (`shop_id`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    /*
+     * M5 归档表（2026-11-24）：用 LIKE 从在线表复制结构，列与索引永远不会漂移。
+     * 必须在启动时无条件建好 —— 读路径（listOrderStatusLogs / listNotifyEvents）
+     * 会 UNION 这两张表，表不存在时会直接报错；空表对 UNION 无影响。
+     */
+    "CREATE TABLE IF NOT EXISTS `order_status_log_archive` LIKE `order_status_log`",
+    "CREATE TABLE IF NOT EXISTS `payment_notify_events_archive` LIKE `payment_notify_events`",
   ];
   for (let i = 0; i < statements.length; i++) await query(statements[i]);
   try {
@@ -3751,7 +3853,7 @@ async function releaseStock(items, meta) {
 
 module.exports = {
   init, load, readScope, runInScope, reset, describe, close, cacheStats,
-  query, queryPage, listOperationLogs, listMaterialLogs, listNotifyEvents, listOrderStatusLogs, countMerchantViewsToday,
+  query, queryPage, listOperationLogs, listMaterialLogs, listNotifyEvents, listOrderStatusLogs, ledgerMetrics, countMerchantViewsToday,
   listUserTrackEvents,
   getPool, SPECS, SINGLE_SPECS,
   counts, importSnapshot, claimStock, releaseStock,

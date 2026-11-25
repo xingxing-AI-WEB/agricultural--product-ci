@@ -15,6 +15,7 @@
 const util = require('./util');
 const payment = require('./payment');
 const adminRules = require('./adminRules');
+const ledgerMetrics = require('./ledgerMetrics');
 
 /** 告警严重级别：critical 必须当天处理，high 当日复核 */
 const SEVERITY = { CRITICAL: 'critical', HIGH: 'high' };
@@ -427,90 +428,12 @@ function refundIssues(d, orderByNo, base, index) {
  * 不是真实现金流出；从可提现余额里再减一次等于把平台自己的收入也算成支出。
  */
 function balanceMetrics(d) {
-  const ledger = d.platformLedger || [];
-  let totalInFen = 0;
-  let totalOutFen = 0;
-  let orderInFen = 0;
-  let refundOutFen = 0;
-  let platformFeeOutFen = 0;
-  let platformFeeReverseFen = 0;
-  let otherCashOutFen = 0;
-  let otherCashInFen = 0;
-  let lastBalanceFen = 0;
-  let lastId = -1;
-  let chainSumFen = 0;
-
-  ledger.forEach(function (r) {
-    const direction = Number(r.direction) === -1 ? -1 : 1;
-    const amount = num(r.amountFen);
-    chainSumFen += direction * amount;
-    if (direction === 1) totalInFen += amount;
-    else totalOutFen += amount;
-    if (amount > 0 && direction === -1 && Number(r.bizType) !== 0) {
-      if (r.bizType === 'love_exchange_out' || r.bizType === 'withdraw' || r.bizType === 'dist_commission') {
-        otherCashOutFen += amount;
-      }
-    }
-    if (r.bizType === 'order_in' && direction === 1) orderInFen += amount;
-    if (r.bizType === 'refund_out' && direction === -1) refundOutFen += amount;
-    if (r.bizType === 'platform_fee') {
-      if (direction === -1) platformFeeOutFen += amount;
-      else platformFeeReverseFen += amount;
-    }
-    if (r.bizType === 'adjust') {
-      if (direction === -1) otherCashOutFen += amount;
-      else otherCashInFen += amount;
-    }
-    // 余额链末条：不能依赖数组顺序，按最大 id 取
-    if (Number(r.id) >= lastId) {
-      lastId = Number(r.id);
-      lastBalanceFen = num(r.balanceFen);
-    }
-  });
-
-  let merchantPaidFen = 0;
-  (d.merchantSettlements || []).forEach(function (row) {
-    if ((row.sourceType || 'income') !== 'income') return;
-    if ([2, 3].indexOf(num(row.status)) === -1) return;
-    merchantPaidFen += num(row.actualFen);
-  });
-
-  const platformFeeNetFen = platformFeeOutFen - platformFeeReverseFen;
   /*
-   * 平台服务费是平台留存收入，不是现金流出：
-   * 收款时钱已经进了平台账户，只不过「归属平台」而不是「待结算给商家」。
-   * 因此可提现余额 = 收款 − 退款 − 已打款 − 其他现金出账 + 更正入账，
-   * 不能再减 platformFeeNetFen（2026-11-13 客户反馈：平台服务费本来就属于平台）。
+   * 纯计算已抽到 ledgerMetrics（M4）：同一份内存实现同时服务审计 scan()、
+   * JSON 驱动与单元测试，避免为「改 DB 聚合」再写一份遍历逻辑造成口径漂移。
+   * 本函数签名与返回字段保持不变 —— scan() 与 4 处测试同步调用它。
    */
-  const formulaBalanceFen = orderInFen - refundOutFen - merchantPaidFen - otherCashOutFen + otherCashInFen;
-  const cashBalanceFen = formulaBalanceFen;
-
-  return {
-    ledgerBalanceFen: lastBalanceFen,
-    chainSumFen: chainSumFen,
-    chainBalanced: chainSumFen === lastBalanceFen,
-    totalInFen: totalInFen,
-    totalOutFen: totalOutFen,
-    netInFen: totalInFen - totalOutFen,
-    outflowExceedsInflow: totalOutFen > totalInFen,
-    orderInFen: orderInFen,
-    refundOutFen: refundOutFen,
-    merchantPaidFen: merchantPaidFen,
-    platformFeeNetFen: platformFeeNetFen,
-    otherCashOutFen: otherCashOutFen,
-    otherCashInFen: otherCashInFen,
-    formulaBalanceFen: formulaBalanceFen,
-    cashBalanceFen: cashBalanceFen,
-    formulaText:
-      '累计收款 ¥' + fenText(orderInFen) +
-      ' − 累计退款 ¥' + fenText(refundOutFen) +
-      ' − 累计结算打款 ¥' + fenText(merchantPaidFen) +
-      ' − 爱心值换零钱/提现等其他出账 ¥' + fenText(otherCashOutFen) +
-      ' + 账目更正 ¥' + fenText(otherCashInFen) +
-      ' = ¥' + fenText(formulaBalanceFen) +
-      '（平台服务费 ¥' + fenText(platformFeeNetFen) + ' 为平台留存收入，不扣减）',
-    live: true,
-  };
+  return ledgerMetrics.fromRows(d.platformLedger || [], d.merchantSettlements || []);
 }
 
 function ledgerIssues(d, orderByNo, index) {

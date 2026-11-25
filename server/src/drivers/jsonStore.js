@@ -428,6 +428,23 @@ async function listOrderStatusLogs(q) {
     .slice(-limit);
 }
 
+/**
+ * 平台可提现余额（内存版，2026-11-24 M4）
+ *
+ * JSON 驱动没有 SQL，直接复用 ledgerMetrics.fromRows —— 与 mysql 的 SQL 版
+ * 是**两份独立实现**，靠 smoke_ledger_metrics.js 的对拍用例保证一致。
+ *
+ * 取 `scope.current()` 而不是 loadFile()：本方法可能在请求内被调用，
+ * 应与该请求看到的其他数据同源。
+ */
+async function ledgerMetrics() {
+  const source = scope.current() || loadFile();
+  return require('../ledgerMetrics').fromRows(
+    source.platformLedger || [],
+    source.merchantSettlements || []
+  );
+}
+
 async function listOperationLogs(q) {
   const source = scope.current() || loadFile();
   const latest = {};
@@ -509,7 +526,7 @@ module.exports = {
   init, load, readScope, runInScope, reset, describe, close, query,
   acquireRequestLock,
   cacheStats: function () { return { enabled: false, ttlMs: 0 }; },
-  listOperationLogs, listMaterialLogs, listNotifyEvents, listOrderStatusLogs, countMerchantViewsToday, listUserTrackEvents,
+  listOperationLogs, listMaterialLogs, listNotifyEvents, listOrderStatusLogs, ledgerMetrics, countMerchantViewsToday, listUserTrackEvents,
   DB_FILE, DATA_DIR,
   counts: async function () {
     const d = scope.current() || loadFile();

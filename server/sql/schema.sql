@@ -1437,3 +1437,23 @@ CREATE TABLE IF NOT EXISTS `stock_rollback_log` (
   UNIQUE KEY `uk_order_goods` (`order_no`, `goods_id`, `sku_id`, `reason`),
   KEY `idx_order` (`order_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='库存回滚流水：唯一键保证同一单同一原因只回滚一次';
+
+-- ==================================================================
+-- M5 归档表（2026-11-24）
+--
+-- 归档 ≠ 删除：只增表超过保留期后，数据由 tools/archive_logs.js 从在线表
+-- 搬到归档表，在线行数下降而总量守恒。读路径（listOrderStatusLogs /
+-- listNotifyEvents）用 UNION 把归档表接回来，所以「老订单流水」「半年前的
+-- 回调事件」仍然查得到。
+--
+-- 用 LIKE 复制结构而不是手写列：在线表加列/改索引时归档表自动跟上，
+-- 不会出现「归档表少一列、INSERT SELECT 直接报错」这类漂移。
+--
+-- 保留期（可用环境变量覆盖）：
+--   order_status_log       12 个月  XZ_ARCHIVE_ORDER_LOG_MONTHS
+--   payment_notify_events   6 个月  XZ_ARCHIVE_NOTIFY_MONTHS
+--   refund_transactions / platform_ledger 不归档（资金凭证须全量可查）
+-- ==================================================================
+
+CREATE TABLE IF NOT EXISTS `order_status_log_archive` LIKE `order_status_log`;
+CREATE TABLE IF NOT EXISTS `payment_notify_events_archive` LIKE `payment_notify_events`;
