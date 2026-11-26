@@ -18,6 +18,7 @@ import { permDirective } from './directives/permission'
 import { setUnauthorizedHandler, BizError } from './utils/request'
 import { setLoadError } from './utils/pageLoad'
 import { useUserStore } from './store/user'
+import { portalOf } from './auth/portal'
 import './assets/styles/index.scss'
 
 const app = createApp(App)
@@ -33,13 +34,17 @@ Object.entries(ElementPlusIconsVue).forEach(([key, comp]) => {
 })
 
 setUnauthorizedHandler(() => {
-  // 关键：必须同步清理 Pinia store（token/roleCodes/permissions），
-  // 否则 handleUnauthorized 只删了 localStorage，内存里 isLogin 仍为 true，
-  // 路由守卫会把 /login 弹回工作台，形成 401 → 重定向 → 再 401 的死循环。
-  useUserStore().clearSession()
-  if (router.currentRoute.value.path !== '/login') {
-    const redirect = router.currentRoute.value.fullPath
-    router.replace({ path: '/login', query: redirect !== '/' ? { redirect } : {} })
+  // 两件事必须都做：
+  // ① 清干净会话（storage + Pinia），否则 handleUnauthorized 只删了 localStorage，
+  //    内存里 isLogin 仍为 true，路由守卫会把登录页弹回工作台，形成 401 → 重定向 → 再 401 死循环；
+  // ② 跳到「当前身份对应的入口」。拆成 /adm 与 /merch 两个入口后，不能再一律跳 /login。
+  // 合并结论：保留 portal 感知的跳转（新入口体系），同时保留原页面的 redirect 回跳。
+  const user = useUserStore()
+  const redirect = router.currentRoute.value.fullPath
+  const portal = portalOf(user)
+  user.clearSession()
+  if (router.currentRoute.value.path !== portal) {
+    router.replace({ path: portal, query: redirect !== '/' ? { redirect } : {} })
   }
 })
 

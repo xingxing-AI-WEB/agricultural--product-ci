@@ -112,7 +112,7 @@
       <view class="lu-note-p">· 折算规则：商品实付每满 ¥{{durationYuanText}} 得 1 小时，不足 {{durationYuanText}} 元的部分不计；运费、优惠券抵扣后的实付为准，且按整单一次性结算。</view>
       <view class="lu-note-p">· 到账时机：订单确认收货后自动发放；未确认收货、已取消的订单不产生时长。</view>
       <view class="lu-note-p">· 退款说明：订单退款成功后，平台收回该单赠送的时长；已使用的时长会记入欠账，后续获得时优先抵扣。</view>
-      <view class="lu-note-p">· 公益时长不再由爱心值兑换；此前提交的历史兑换单仍可在运营端完成审核。</view>
+      <view class="lu-note-p">· 历史兑换单：此前用爱心值申请的兑换仍按原规则处理，不影响你已获得的时长。</view>
       <view class="lu-note-p">· 公益时长可用于后续开放的公益服务兑换，具体服务以上线公告为准。</view>
     </view>
 

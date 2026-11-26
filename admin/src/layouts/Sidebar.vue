@@ -38,7 +38,8 @@ function isActive(path: string): boolean {
 <template>
   <aside class="sidebar" :class="{ collapsed }">
     <div class="brand">
-      <span class="logo">乡</span>
+      <!-- 与小程序启动页、登录页同一枚 logo（构建时复制到 dist 根目录） -->
+      <img class="logo" src="/logo.png" alt="乡善集" />
       <div v-show="!collapsed" class="brand-text">
         <div class="name">乡善集</div>
         <div class="sub">{{ brandSub }}</div>
@@ -106,14 +107,8 @@ function isActive(path: string): boolean {
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  background: hsl(var(--primary));
-  color: #fff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-serif);
-  font-size: 15px;
-  font-weight: 700;
+  object-fit: contain;
+  display: block;
 }
 
 .brand-text {

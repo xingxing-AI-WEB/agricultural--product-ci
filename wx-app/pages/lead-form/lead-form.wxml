@@ -6,9 +6,9 @@
 
   <!-- 顶部说明：说清「提交后会发生什么」，降低填写门槛 -->
   <view class="lf-head">
-    <view class="lf-head-t serif">您也想把山货卖出去吗？</view>
+    <view class="lf-head-t serif">您也想把好东西卖出去吗？</view>
     <view class="lf-head-d">留下联系方式，平台会安排专人联系您，
-帮您开通店铺、拍摄故事、上架山货。</view>
+帮您开通店铺、拍摄故事、上架商品。农产品、手作品都可以。</view>
   </view>
 
   <view class="lf-card">

@@ -173,9 +173,9 @@ function handleRequest(req, res) {
   // 记录请求来源，供 corsHeaders 做白名单回显（未配置白名单时忽略）
   res.__reqOrigin = req.headers.origin || '';
 
-  // CORS 预检
+  // CORS 预检：corsHeaders 已统一为 (origin) 签名，这里直接传当前请求 Origin
   if (req.method === 'OPTIONS') {
-    res.writeHead(204, corsHeaders(res));
+    res.writeHead(204, corsHeaders(req.headers.origin));
     return res.end();
   }
 

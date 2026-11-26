@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { useUserStore } from '@/store/user'
@@ -10,9 +10,11 @@ const router = useRouter()
 const route = useRoute()
 const user = useUserStore()
 
+/** 由路由 meta 决定当前是运营端（/adm）还是商家端（/merch） */
+const portal = computed(() => (route.meta.portal === 'merchant' ? 'merchant' : 'admin'))
+const isMerchantPortal = computed(() => portal.value === 'merchant')
+
 const step = ref<'login' | 'activate'>('login')
-type LoginMode = 'platform' | 'merchant'
-const loginMode = ref<LoginMode>('platform')
 const loading = ref(false)
 const formRef = ref<FormInstance>()
 
@@ -30,24 +32,24 @@ function defaultHome(): string {
 }
 
 /**
- * 账号密码接口由运营端和商家端复用。登录前先明确入口身份，
- * 登录后再按服务端下发的 merchant 上下文校验，避免商家误入运营工作台或运营误入商家端。
+ * 登录后按账号身份分流。
+ *
+ * 原先页面上有「运营人员登录 / 商家登录」两个 Tab：商家版已经在微信小程序里，
+ * 网页端再放一个商家入口，等于把内部工具暴露给外部用户，还要解释激活码、开放平台授权
+ * 这些他们不该关心的事。现在统一一个入口，是谁的账号就进哪里的工作台。
  */
-function assertLoginMode(): boolean {
-  const actualMerchant = !!user.userInfo?.merchant?.isMerchant
-  if ((loginMode.value === 'merchant') !== actualMerchant) {
-    user.clearSession()
-    ElMessage.error(actualMerchant
-      ? '这是商家账号，请选择「商家登录」'
-      : '这是运营账号，请选择「运营人员登录」')
-    return false
-  }
-  return true
-}
-
 function goAfterLogin(): void {
-  if (!assertLoginMode()) return
   const redirect = route.query.redirect as string | undefined
+  // 从商家端入口登录的必须是商家账号，反之亦然；避免拿错入口登进对方工作台
+  const expectedPortal = portal.value
+  const actualPortal = user.isMerchant ? 'merchant' : 'admin'
+  if (expectedPortal !== actualPortal) {
+    ElMessage.warning(actualPortal === 'merchant'
+      ? '这是商家账号，请从商家入口登录'
+      : '这是运营账号，请从运营入口登录')
+    user.clearSession()
+    return
+  }
   router.replace(redirect || defaultHome())
 }
 
@@ -69,6 +71,12 @@ async function onLogin(): Promise<void> {
   } finally {
     loading.value = false
   }
+}
+
+/** 商家端「设置登录密码」入口：带上已填账号，省一次手输 */
+function startActivate(): void {
+  actForm.account = form.account.trim()
+  step.value = 'activate'
 }
 
 async function onActivate(): Promise<void> {
@@ -125,6 +133,21 @@ function useDemo(account: string): void {
   form.password = DEMO_PASSWORD
 }
 
+/**
+ * 已登录但入口与身份不符（运营账号点开了 /merch、商家账号点开了 /adm）：
+ * 说明用户想换账号。这里给一个明确的「退出后重登」入口，而不是让表单默默失败。
+ */
+const portalMismatch = computed(() => {
+  if (!user.isLogin) return false
+  const actual = user.isMerchant ? 'merchant' : 'admin'
+  return portal.value !== actual
+})
+
+async function switchAccount(): Promise<void> {
+  await user.logout()
+  ElMessage.info('已退出，请用另一个账号登录')
+}
+
 /** P0 修复（2026-11-05）：演示账号/动态码提示只在本机出现。
  * isMockMode（VITE_USE_MOCK）或开发服务器（npm run dev）时可见；
  * 生产构建（vite build + 真实后端）彻底隐藏，不再公开「密码均为 123456」。
@@ -151,7 +174,8 @@ onMounted(async () => {
   }
 })
 
-const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层可配 · 订单快照固化', '农户资质与合规审计']
+/* 品牌承诺：说给运营看的话，不提技术实现 */
+const brandPoints = ['产地直发，商家自主发货', '助残农户实名认证与资质审核', '每笔订单收益可追溯到农户']
 </script>
 
 <template>
@@ -166,7 +190,8 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
       </svg>
 
       <div class="hero-brand">
-        <span class="logo">乡</span>
+        <!-- 与小程序启动页同一枚 logo（构建时复制到 dist 根目录） -->
+        <img class="logo" src="/logo.png" alt="乡善集" />
         <div>
           <div class="name">乡善集</div>
           <div class="en">XIANGSHANJI</div>
@@ -175,7 +200,7 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
 
       <div class="hero-body">
         <h1 class="slogan">让每一份山货<br />都被看见</h1>
-        <p class="slogan-sub">残疾人农户的农副产品，从田间直达餐桌——产地直发，每笔订单都在支持助残事业。</p>
+        <p class="slogan-sub">助残农户的时令生鲜与手作，从田间、工坊直达家门——产地直发，每笔订单都在支持一份自食其力的生活。</p>
 
         <div class="hero-stats">
           <div v-for="s in brandStats" :key="s.label" class="stat">
@@ -189,30 +214,35 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
         </ul>
       </div>
 
-      <div class="hero-foot">© 2026 乡善集 · 运营管理平台</div>
+      <div class="hero-foot">© 2026 乡善集 · {{ isMerchantPortal ? '商家中心' : '运营管理平台' }}</div>
     </aside>
 
     <!-- 右：表单区 -->
     <main class="side">
       <div class="card">
+        <!-- 已登录但入口与身份不符：给「切换账号」的明确出口，而不是默默失败 -->
+        <el-alert
+          v-if="portalMismatch"
+          class="portal-mismatch"
+          type="warning"
+          :closable="false"
+          show-icon
+        >
+          <template #title>
+            当前已登录「{{ user.displayName }}」（{{ user.isMerchant ? '商家账号' : '运营账号' }}），
+            当前是{{ isMerchantPortal ? '商家' : '运营' }}入口。
+            <el-button link type="primary" :loading="loading" @click="switchAccount">退出后切换账号</el-button>
+          </template>
+        </el-alert>
+
         <template v-if="step === 'login'">
           <div class="welcome">
-            <div class="t">{{ loginMode === 'merchant' ? '商家登录' : '运营人员登录' }}</div>
+            <div class="t">{{ isMerchantPortal ? '商家登录' : '运营人员登录' }}</div>
             <div class="sub">
-              {{ loginMode === 'merchant'
-                ? '查看自己的店铺、商品、订单与到账记录'
+              {{ isMerchantPortal
+                ? '管理你的店铺、商品和订单，每一笔生意都清清楚楚'
                 : '登录运营管理平台，继续守护每一份助农订单' }}
             </div>
-          </div>
-
-          <el-radio-group v-model="loginMode" class="login-mode" size="large">
-            <el-radio-button value="platform">运营人员登录</el-radio-button>
-            <el-radio-button value="merchant">商家登录</el-radio-button>
-          </el-radio-group>
-
-          <div v-if="loginMode === 'merchant'" class="mode-tip">
-            商家账号由农户认证或店铺审核通过后自动开通。商家也可直接使用微信小程序商家版。
-            网页扫码登录需接入微信开放平台网页授权，本版仍使用账号加激活码。
           </div>
 
           <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @keyup.enter="onLogin">
@@ -237,40 +267,41 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
             </el-button>
           </el-form>
 
-          <div v-if="loginMode === 'merchant'" class="activate-entry">
-            第一次使用？拿到运营转交的激活码后，
-            <el-button link type="primary" @click="step = 'activate'">在这里激活账号</el-button>
+          <!-- 商家首设密码：平台转交的一次性激活码在这里用 -->
+          <div v-if="isMerchantPortal" class="activate-entry">
+            首次使用？拿到平台给的激活码后，
+            <el-button link type="primary" @click="startActivate">设置登录密码</el-button>
           </div>
 
           <div v-if="isDemoHintVisible" class="demo">
             <div class="demo-title">演示账号 <span>{{ isMockMode ? '本地 Mock 数据' : '真实后端' }} · 密码均为 {{ DEMO_PASSWORD || '见交付说明' }}</span></div>
             <div class="demo-list">
-              <el-tag class="tag" @click="useDemo('superadmin')">superadmin · 超管</el-tag>
-              <!-- 商家端：登录后进「经营工作台」，数据域只剩这家店 -->
-              <el-tag class="tag" type="success" @click="useDemo('merchant1')">merchant1 · 商家（李大哥家庭农场·社区直供点）</el-tag>
+              <!-- 运营入口只展示运营账号，商家入口只展示商家账号，避免点错入口再被拦 -->
+              <el-tag v-if="!isMerchantPortal" class="tag" @click="useDemo('superadmin')">superadmin · 超管</el-tag>
+              <el-tag v-if="isMerchantPortal" class="tag" type="success" @click="useDemo('merchant1')">merchant1 · 商家（李大哥家庭农场·社区直供点）</el-tag>
             </div>
           </div>
         </template>
 
         <template v-else-if="step === 'activate'">
           <div class="welcome">
-            <div class="t">激活账号</div>
-            <div class="sub">审核通过后系统已为这家店开通工号，凭运营转交的激活码设置密码</div>
+            <div class="t">首次登录 · 设置密码</div>
+            <div class="sub">你的账号已开通，用收到的激活码设置一个自己的密码</div>
           </div>
 
           <div class="activate-tip">
             <el-icon><Key /></el-icon>
-            激活码只能用一次且有过期时间；设置成功后请用新密码登录，忘记口令请找运营重置
+            激活码只能用一次，且有过期时间。设置成功后请用新密码登录；忘记密码请联系平台管理员重置。
           </div>
 
           <el-form :model="actForm" label-position="top" @keyup.enter="onActivate">
             <el-form-item label="登录账号">
-              <el-input v-model="actForm.account" size="large" clearable placeholder="运营告知的工号">
+              <el-input v-model="actForm.account" size="large" clearable placeholder="请输入收到的账号">
                 <template #prefix><el-icon><User /></el-icon></template>
               </el-input>
             </el-form-item>
             <el-form-item label="激活码">
-              <el-input v-model="actForm.code" size="large" clearable placeholder="如：a1b2c3d4e5f6g7h8i9j0k1l2">
+              <el-input v-model="actForm.code" size="large" clearable placeholder="请输入收到的激活码">
                 <template #prefix><el-icon><Key /></el-icon></template>
               </el-input>
             </el-form-item>
@@ -364,18 +395,14 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
   gap: 14px;
 }
 
+/* 品牌 logo：直接复用小程序启动页那枚图（透明底），不再用「乡」字方块拼一个近似标识 */
 .logo {
   width: 46px;
   height: 46px;
   border-radius: 10px;
-  background: var(--green-700);
-  color: #fff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-serif);
-  font-size: 22px;
-  font-weight: 700;
+  object-fit: contain;
+  display: block;
+  flex: 0 0 auto;
   box-shadow: none;
 }
 
@@ -494,31 +521,13 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
   box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.04);
 }
 
+/* 已登录但入口与身份不符时的提示条 */
+.portal-mismatch {
+  margin-bottom: 16px;
+}
+
 .welcome {
   margin-bottom: 24px;
-}
-
-.login-mode {
-  width: 100%;
-  margin-bottom: 18px;
-
-  :deep(.el-radio-button) {
-    flex: 1;
-  }
-
-  :deep(.el-radio-button__inner) {
-    width: 100%;
-  }
-}
-
-.mode-tip {
-  margin: -6px 0 18px;
-  padding: 10px 12px;
-  border-radius: var(--radius-md);
-  background: var(--green-100);
-  color: var(--green-700);
-  font-size: 12px;
-  line-height: 1.7;
 }
 
 .welcome .t {
@@ -543,6 +552,13 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
   margin-top: 8px;
 }
 
+.activate-entry {
+  margin-top: 14px;
+  font-size: 12px;
+  color: var(--ink-3);
+  text-align: center;
+}
+
 .activate-tip {
   display: flex;
   align-items: flex-start;
@@ -554,13 +570,6 @@ const brandPoints = ['快递配送 · 商家自主发货', '分账参数三层�
   color: var(--green-700);
   font-size: 12px;
   line-height: 1.7;
-}
-
-.activate-entry {
-  margin-top: 14px;
-  font-size: 12px;
-  color: var(--ink-3);
-  text-align: center;
 }
 
 .demo {

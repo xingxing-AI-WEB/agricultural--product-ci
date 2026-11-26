@@ -261,7 +261,7 @@ const LICENSE_ENTITY_OPTIONS = [
   { key: 'cooperative', name: '农民专业合作社', needLicense: true, desc: '农民专业合作社法人营业执照' },
   {
     key: 'individual',
-    name: '个人（自产农副产品直销）',
+    name: '个人（自产农产品 / 手作品直销）',
     needLicense: false,
     desc: '依《电子商务法》第十条免于市场主体登记，但必须关联已认证农户',
   },
@@ -1085,8 +1085,8 @@ async function onRefreshGeo(): Promise<void> {
           <el-checkbox v-model="editor.deliveryEnabled" :true-value="1" :false-value="0">开启快递配送</el-checkbox>
         </el-form-item>
         <el-form-item label="运费模板">
-          <el-select v-model="editor.freightTemplateId" placeholder="不使用模板（按下方店铺字段）" clearable style="width: 320px">
-            <el-option :value="0" label="不使用模板（按店铺字段）" />
+          <el-select v-model="editor.freightTemplateId" placeholder="不使用模板（按下方店铺运费规则）" clearable style="width: 320px">
+            <el-option :value="0" label="不使用模板（按店铺运费规则）" />
             <el-option v-for="t in freightTemplates" :key="t.id" :value="t.id" :label="t.name" />
           </el-select>
           <div class="form-tip">选择模板后，下方「配送配置」的运费/包邮门槛不再生效</div>
@@ -1133,7 +1133,7 @@ async function onRefreshGeo(): Promise<void> {
         </el-form-item>
         <el-form-item label="微信二级商户号">
           <el-input v-model="editor.wechatSubMchid" maxlength="32" placeholder="平台收付通进件成功后填写，空 = 尚未接入" style="width: 320px" />
-          <div class="form-tip">真实支付按店铺使用该二级商户号；未填写时只允许 mock 支付，不能上线真实收款。</div>
+          <div class="form-tip">按店铺使用该二级商户号；未填写时暂不能收取真实款项（仅演示环境可下单）。</div>
         </el-form-item>
         <el-form-item label="店铺简介">
           <el-input v-model="editor.intro" type="textarea" :rows="2" maxlength="512" show-word-limit placeholder="用于 C 端店铺详情页" />
@@ -1176,7 +1176,7 @@ async function onRefreshGeo(): Promise<void> {
           type="info"
           :closable="false"
           show-icon
-          title="个人销售自产农副产品依《电子商务法》第十条免于市场主体登记。此时必须在上方关联已认证农户，否则不能通过审核。"
+          title="个人销售自产的农产品、手作品，依《电子商务法》第十条免于市场主体登记。此时必须在上方关联已认证农户，否则不能通过审核。"
         />
         <el-alert
           v-else

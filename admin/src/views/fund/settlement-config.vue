@@ -552,7 +552,7 @@ onMounted(() => {
 
         <!-- ③ 佣金池 -->
         <PanelCard title="③ 佣金池占比">
-          <p class="hint">佣金池从「爱心推广员科目」里切出，不是另外加钱。<b>必须 ≤ 爱心推广员科目比例</b>（佣金池是推广员科目的子集，后端 40069）。</p>
+          <p class="hint">佣金池从「爱心推广员科目」里切出，不是另外加钱。<b>必须 ≤ 爱心推广员科目比例</b>（佣金池是推广员科目的一部分，超了会被拦截）。</p>
           <div class="row">
             <div class="lbl">佣金池占比<small>上限 40%</small></div>
             <el-input-number v-model="form.poolPct" :min="0" :max="40" :precision="2" :controls="false" placeholder="?" style="width: 120px" @input="scheduleTrial" />
@@ -565,7 +565,7 @@ onMounted(() => {
 
         <!-- ④ 佣金池内部分配 -->
         <PanelCard title="④ 佣金池内部分配">
-          <p class="hint">仅决定佣金池在两个人之间怎么拆。输入完成后另一个自动补齐，合计必须 100%（后端 40068）。只做一层：直接邀请人拿推荐奖励，剩下归出单人（直接推广员）。</p>
+          <p class="hint">仅决定佣金池在两个人之间怎么拆。输入完成后另一个自动补齐，合计必须 100%。只做一层：直接邀请人拿推荐奖励，剩下归出单人（直接推广员）。</p>
           <div class="row">
             <div class="lbl">出单人（直接推广员 / 分享人）</div>
             <el-input-number v-model="form.selfSharePct" :min="0" :max="100" :precision="2" :controls="false" placeholder="?" style="width: 120px" @change="onSelfShareChange" @input="scheduleTrial()" />
@@ -593,7 +593,7 @@ onMounted(() => {
 
         <!-- ⑤ 技术服务费与税金 -->
         <PanelCard title="⑤ 技术服务费与税金">
-          <p class="hint">两项不参与 100% 切分。技术服务费只定口径（三科目填满时必选，后端 40064）；税金留空 = 继承上层，填 0 = 本层不收税。</p>
+          <p class="hint">两项不参与 100% 的比例切分。技术服务费只需选一种收取方式（三科目填满时必选）；税金留空 = 继承上层，填 0 = 本层不收税。</p>
           <div class="row">
             <div class="lbl">技术服务费口径</div>
             <el-radio-group v-model="form.techFeeMode">
@@ -796,9 +796,9 @@ onMounted(() => {
               {{ threeState === 'bad' ? `✗ 三科目合计 ${threeSum?.toFixed(2)}% ≠ 100%` :
                  shareState === 'bad' ? '✗ 佣金池内部两项合计需等于 100%' :
                  poolState === 'bad' ? (Number(form.poolPct) > 40 ? '✗ 佣金池不得超过 40%' : '✗ 佣金池超过爱心推广员科目') :
-                 '✓ 校验通过，可保存（金额由服务端按命中链计算）' }}
+                 '✓ 校验通过，可保存（金额由平台按生效规则计算）' }}
             </div>
-            <p class="note">试算仅用于确认影响面；实际记账以成交时点的订单快照固化为准。</p>
+            <p class="note">试算仅用于确认影响面；实际记账以订单成交当时生效的规则为准，后续改配置不影响已成交订单。</p>
           </template>
           <el-empty
             v-else

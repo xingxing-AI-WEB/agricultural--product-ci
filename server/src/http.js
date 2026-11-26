@@ -5,38 +5,40 @@ function traceId() {
 }
 
 /**
- * CORS 响应头。
+ * CORS 白名单（合并结论：采用更严格的生产默认值）
  *
- * 默认（未配置 XZ_CORS_ORIGINS）沿用 `*`，保证既有部署与小程序/联调不被打断；
- * 一旦配置了逗号分隔的来源白名单，则仅对白名单来源回显其 Origin 并加 Vary，
- * 其余来源不下发 Allow-Origin（浏览器据此拦截），把「任意站点可读响应」收口。
- * 认证走 Bearer Token（非 Cookie）且不下发 Allow-Credentials，故非典型 CSRF；
- * 白名单主要用来缩小 XSS/令牌泄露时的危害面。
+ * 原来是 `Access-Control-Allow-Origin: *` 且放行 Authorization：
+ * 任何站点都能带着用户的 token 调后端，一旦 token 从别处泄露（日志、截图、
+ * 第三方脚本），攻击者不需要再绕过浏览器同源策略。
+ *
+ * 运营端与 API 同源部署（XZ_STATIC_DIR 托管 admin/dist），小程序端走 wx.request
+ * 不受 CORS 约束 —— 正式环境不需要通配来源。跨域联调环境用 XZ_CORS_ORIGINS
+ * 显式列出（逗号分隔）；默认仅在非 production 放行 `*`，生产缺省为「不回显」。
  */
-function corsHeaders(res) {
-  const allow = String(process.env.XZ_CORS_ORIGINS || '').trim();
-  if (allow) {
-    const origin = res && res.__reqOrigin ? String(res.__reqOrigin) : '';
-    const list = allow.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
-    const headers = {
-      'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type,Authorization,X-Requested-With',
-      'Access-Control-Max-Age': '86400',
-      'Vary': 'Origin',
-    };
-    if (origin && list.indexOf(origin) > -1) headers['Access-Control-Allow-Origin'] = origin;
-    return headers;
-  }
-  return {
-    'Access-Control-Allow-Origin': '*',
+const CORS_ORIGINS = String(process.env.XZ_CORS_ORIGINS || '')
+  .split(',')
+  .map(function (s) { return s.trim(); })
+  .filter(Boolean);
+const CORS_ALLOW_ALL = CORS_ORIGINS.length === 0 && process.env.NODE_ENV !== 'production';
+
+function corsHeaders(origin) {
+  const headers = {
     'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type,Authorization,X-Requested-With',
     'Access-Control-Max-Age': '86400',
+    Vary: 'Origin',
   };
+  if (CORS_ALLOW_ALL) {
+    headers['Access-Control-Allow-Origin'] = '*';
+  } else if (origin && CORS_ORIGINS.indexOf(origin) > -1) {
+    // 命中白名单才回显：不带 * 就不允许携带凭证的跨站请求
+    headers['Access-Control-Allow-Origin'] = origin;
+  }
+  return headers;
 }
 
 /**
- * 通用安全响应头（2026-11-23 安全加固）：
+ * 通用安全响应头（2026-11-23 安全加固，合并时保留：static.js 依赖本函数）：
  * - nosniff：禁止浏览器按内容嗅探 MIME，挡住「上传伪装文件被当脚本执行」；
  * - X-Frame-Options: SAMEORIGIN：防点击劫持（第三方页面 iframe 嵌套后台）；
  * - Referrer-Policy：跨源时不下发完整 URL（令牌/查询参数不随 Referer 外泄）；
@@ -52,11 +54,12 @@ function securityHeaders() {
   };
 }
 
-function send(res, statusCode, body) {
+function send(res, statusCode, body, req) {
   const payload = JSON.stringify(body);
+  const origin = req && req.headers ? req.headers.origin : '';
   res.writeHead(statusCode, Object.assign(
     { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(payload) },
-    corsHeaders(res),
+    corsHeaders(origin),
     securityHeaders()
   ));
   res.end(payload);
@@ -69,9 +72,12 @@ function ok(res, data) {
 /**
  * 业务错误统一返回 HTTP 200 + 业务 code：
  * 小程序端 request.js 只认 2xx 拿数据，再按 code 分流（401xx 会触发静默重登）。
+ *
+ * req 可选：传了就按请求的 Origin 出 CORS 头（白名单命中才回显），
+ * 不传则退化为不带 Allow-Origin（浏览器端同源访问不需要它）。
  */
-function fail(res, code, message, statusCode) {
-  send(res, statusCode || 200, { code: code, message: message, data: null, traceId: traceId() });
+function fail(res, code, message, statusCode, req) {
+  send(res, statusCode || 200, { code: code, message: message, data: null, traceId: traceId() }, req);
 }
 
 function readBody(req, limitBytes) {
@@ -161,17 +167,20 @@ function readRawBody(req, limitBytes) {
 }
 
 /**
- * 安全解码（2026-11-23 引入，2026-11-25 收紧）。
+ * 安全解码（2026-11-23 引入，2026-11-25 收紧；合并时采用收紧版）
  *
  * decodeURIComponent 遇到非法百分号编码（如 %zz、%E0%A4%A）会抛 URIError。
- * 原来直接调用会让带畸形查询串的请求 500；第一版修法是「回退原文放行」——
+ * 原来直接调用会让带畸形查询串的请求 500；早期修法是「回退原文放行」——
  * 那等于**把解码失败的值原样交给业务**，而反向代理/WAF 通常按另一套规则归一化，
  * 两边看到的值不一致，就是经典的过滤器绕过面（P3-6 遗留）。
  *
- * 现在：解码失败即抛 40002，由 parseQuery 的调用方映射成 400。
+ * 现在：解码失败即抛 40002，由 app.js 的 buildContext 捕获并映射成 400。
  * 「拒绝」永远比「猜一个近似值」安全 —— 正常客户端不会发出非法百分号编码。
+ * 合并说明：保留了对非字符串入参的 String 归一（畸形输入也能给出明确 40002，
+ * 而不是在 decodeURIComponent 里抛 TypeError）。
  */
-function safeDecode(s) {
+function safeDecode(text) {
+  const s = String(text === undefined || text === null ? '' : text);
   try {
     return decodeURIComponent(s);
   } catch (e) {

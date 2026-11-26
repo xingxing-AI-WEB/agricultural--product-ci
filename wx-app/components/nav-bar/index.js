@@ -10,7 +10,7 @@ Component({
     mode: { type: String, value: 'title' },
     title: { type: String, value: '' },
     back: { type: Boolean, value: false },
-    searchText: { type: String, value: '搜索农副产品 / 助残农户' },
+    searchText: { type: String, value: '搜索商品 / 助残农户' },
     bg: { type: String, value: '#FBF6E8' },
     fixed: { type: Boolean, value: true },
   },

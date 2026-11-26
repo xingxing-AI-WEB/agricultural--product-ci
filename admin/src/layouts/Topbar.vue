@@ -8,7 +8,10 @@ import { messageApi, type MessageItem } from '@/api/message'
 import { formatShortTime } from '@/utils/date'
 import { searchApi, type SearchGroup, type SearchItem } from '@/api/search'
 import { fen2yuan } from '@/utils/money'
+// 合并结论：两个 import 都被文件实际使用，必须同时保留
+// （runLoad → onMounted 加载未读数；portalOf → 计算当前身份所属入口）
 import { runLoad } from '@/utils/pageLoad'
+import { portalOf } from '@/auth/portal'
 
 const route = useRoute()
 const router = useRouter()
@@ -93,8 +96,10 @@ async function goMessage(m: MessageItem): Promise<void> {
 
 async function handleLogout(): Promise<void> {
   await ElMessageBox.confirm('确认退出当前账号？', '退出登录', { type: 'warning' })
+  // 记住当前身份，退出后回到对应入口：商家 → /merch，运营 → /adm
+  const portal = portalOf(user)
   await user.logout()
-  router.replace('/login')
+  router.replace(portal)
 }
 
 function onSearchClick(): void {

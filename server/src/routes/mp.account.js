@@ -173,23 +173,40 @@ module.exports = {
       if (!q.name || !q.phone || !q.detail) throw bizError(40008, '请完整填写收货信息');
       if (!/^1[3-9]\d{9}$/.test(String(q.phone))) throw bizError(40008, '请填写正确的手机号');
       const mine = ctx.d.addresses.filter(function (a) { return a.userId === ctx.user.userId; });
+      /*
+       * 只接受「地址本身」的字段，绝不整包 Object.assign(hit, q)。
+       *
+       * 原来的写法让 q 里的任意键都能落进实体：调用方带一个 userId 就能把
+       * 自己的地址改挂到别人名下（或反过来把别人的地址抢过来）。addressId 同理
+       * —— 在 q 里再传一次 addressId 会在 Object.assign 时把主键一起改掉，
+       * 造成同一行地址在两个用户之间「跳」。
+       * 归属（userId）与主键（addressId）只能由服务端决定。
+       *
+       * 合并结论：白名单取并集（name/phone/region/detail/postalCode/tag），
+       * 并在写入前统一做长度截断（取各分支中最严的一档），兼顾字段完整性与
+       * 超长输入防护。userId / addressId / isDefault 永不出现在 payload 中。
+       */
+      const FIELDS = ['name', 'phone', 'region', 'detail', 'postalCode', 'tag'];
+      const LIMITS = { name: 32, phone: 20, region: 128, detail: 255, postalCode: 12, tag: 16 };
+      const payload = {};
+      FIELDS.forEach(function (k) {
+        if (q[k] === undefined) return;
+        const limit = LIMITS[k] || 255;
+        payload[k] = String(q[k] === null ? '' : q[k]).slice(0, limit);
+      });
       let addressId = q.addressId;
-      // 只允许白名单字段：禁止把 userId/addressId 等归属与主键字段整体合并进来
-      // （Mass Assignment 可篡改归属、污染主键、绕过默认地址逻辑）。
-      const patch = {
-        name: String(q.name).slice(0, 32),
-        phone: String(q.phone).slice(0, 20),
-        detail: String(q.detail).slice(0, 255),
-        region: String(q.region || '').slice(0, 128),
-      };
       if (addressId) {
         const hit = mine.filter(function (a) { return String(a.addressId) === String(addressId); })[0];
         if (!hit) throw bizError(40405, '地址不存在');
-        Object.assign(hit, patch);
+        Object.assign(hit, payload);
       } else {
         ctx.d.seq.address += 1;
         addressId = ctx.d.seq.address;
-        ctx.d.addresses.push(Object.assign({ userId: ctx.user.userId, isDefault: mine.length ? 0 : 1 }, patch, { addressId: addressId }));
+        ctx.d.addresses.push(Object.assign(
+          { userId: ctx.user.userId, isDefault: mine.length ? 0 : 1 },
+          payload,
+          { addressId: addressId }
+        ));
       }
       if (q.isDefault) {
         ctx.d.addresses.forEach(function (a) {

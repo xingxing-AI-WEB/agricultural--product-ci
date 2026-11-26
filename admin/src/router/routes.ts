@@ -2,12 +2,28 @@ import type { RouteRecordRaw } from 'vue-router'
 import { PERM } from '@/config/constants'
 
 export const LOGIN_PATH = '/login'
+/** 运营端 / 商家端独立入口（hash 路由：`/#/adm`、`/#/merch`） */
+export const ADMIN_PORTAL = '/adm'
+export const MERCHANT_PORTAL = '/merch'
 
 export const routes: RouteRecordRaw[] = [
   {
+    path: ADMIN_PORTAL,
+    name: 'portal-admin',
+    component: () => import('@/views/login/index.vue'),
+    meta: { public: true, title: '运营人员登录', portal: 'admin' },
+  },
+  {
+    path: MERCHANT_PORTAL,
+    name: 'portal-merchant',
+    component: () => import('@/views/login/index.vue'),
+    meta: { public: true, title: '商家登录', portal: 'merchant' },
+  },
+  {
+    // 兼容旧链接：统一落到运营端入口，保留 query（尤其 redirect=...）
     path: LOGIN_PATH,
     name: 'login',
-    component: () => import('@/views/login/index.vue'),
+    redirect: (to) => ({ path: ADMIN_PORTAL, query: to.query }),
     meta: { public: true, title: '登录' },
   },
   {

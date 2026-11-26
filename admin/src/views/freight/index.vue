@@ -281,7 +281,7 @@ async function onToggle(row: FreightTemplate): Promise<void> {
         type="info"
         :closable="false"
         show-icon
-        title="模板在店铺编辑页选用；未选模板的店铺回退到店铺自己的运费字段。"
+        title="模板在店铺编辑页选用；未选用模板的店铺，按店铺自己填写的运费规则计算。"
         style="margin-bottom: 12px"
       />
 
@@ -340,7 +340,7 @@ async function onToggle(row: FreightTemplate): Promise<void> {
             <el-switch v-model="dialog.form.freeShipping" active-text="免运费" inactive-text="正常计费" />
             <span class="unit">
               打开后所有订单不收运费（含偏远附加），<b>起送价仍然生效</b>；
-              用于 0.01 元真实支付联调或活动期包邮
+              适用于活动期包邮等场景
             </span>
           </div>
         </el-form-item>
