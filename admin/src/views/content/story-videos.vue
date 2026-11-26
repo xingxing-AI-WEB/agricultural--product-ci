@@ -53,11 +53,20 @@ const editForm = reactive({
   sort: 0,
 })
 
+/*
+ * 状态筛选（2026-11-26，P3）。
+ *
+ * 关键修正：原来只有 `ready → 可发布`，而「发布」动作把 status 设回 ready、
+ * 只改 enabled=true —— 所以「可发布」Tab 里必然混着已发布的视频。
+ * 现在后端把 PUBLISHED 提升为独立状态，这里补上「已发布」Tab，
+ * 两者互斥，点「可发布」看到的就一定都是还没上线的。
+ */
 const tabs = [
   { key: 'all', name: '全部' },
   { key: 'queued', name: '等待处理' },
   { key: 'processing', name: '转码中' },
   { key: 'ready', name: '可发布' },
+  { key: 'published', name: '已发布' },
   { key: 'failed', name: '失败' },
   { key: 'disabled', name: '已停用' },
 ]
@@ -72,8 +81,14 @@ const targetGoods = computed(() =>
 )
 const hasProcessing = computed(() => list.value.some((x) => x.status === 'queued' || x.status === 'processing'))
 
+/*
+ * 徽标色调（2026-11-26，P3）：优先用后端下发的 statusTone，
+ * 后端没给时才本地兜底，避免前后端两套判断再次分叉。
+ * published 与 ready 都要有独立语义：前者已上线、后者待上线。
+ */
 function statusTone(row: StoryVideoItem): 'g' | 'o' | 'r' | 'b' | 'n' {
-  if (row.status === 'ready') return 'g'
+  if (row.statusTone) return row.statusTone
+  if (row.status === 'ready' || row.status === 'published') return 'g'
   if (row.status === 'processing' || row.status === 'queued') return 'o'
   if (row.status === 'failed') return 'r'
   if (row.status === 'uploaded') return 'b'
@@ -291,19 +306,32 @@ async function saveEdit(): Promise<void> {
   load()
 }
 
-async function doAction(row: StoryVideoItem, action: 'retry' | 'publish' | 'disable'): Promise<void> {
-  if (action === 'disable') {
+type StoryVideoAction = 'retry' | 'publish' | 'unpublish' | 'disable'
+
+async function doAction(row: StoryVideoItem, action: StoryVideoAction): Promise<void> {
+  // 撤回是「下线但保留成品」，与停用语义不同，文案要区分开，避免运营误解
+  if (action === 'disable' || action === 'unpublish') {
+    const isUnpublish = action === 'unpublish'
     try {
-      await ElMessageBox.confirm(`停用「${row.displayName}」后，它会立即退出首页视频流。`, '停用视频', {
-        type: 'warning',
-        confirmButtonText: '停用',
-      })
+      await ElMessageBox.confirm(
+        isUnpublish
+          ? `撤回「${row.displayName}」后，它会立即退出首页视频流，并回到「可发布」列表，可随时重新发布。`
+          : `停用「${row.displayName}」后，它会立即退出首页视频流。`,
+        isUnpublish ? '撤回视频' : '停用视频',
+        { type: 'warning', confirmButtonText: isUnpublish ? '撤回' : '停用' },
+      )
     } catch {
       return
     }
   }
   await storyVideoApi.action(row.storyVideoId, action)
-  ElMessage.success(action === 'publish' ? '已发布' : action === 'retry' ? '已重新排队' : '已停用')
+  const text: Record<StoryVideoAction, string> = {
+    publish: '已发布',
+    unpublish: '已撤回为「可发布」',
+    retry: '已重新排队',
+    disable: '已停用',
+  }
+  ElMessage.success(text[action])
   load()
 }
 
@@ -317,19 +345,27 @@ function relatedGoodsText(row: StoryVideoItem): string {
     : '仅农户介绍'
 }
 
-async function batchAction(action: 'retry' | 'publish' | 'disable'): Promise<void> {
+async function batchAction(action: 'retry' | 'publish' | 'unpublish' | 'disable'): Promise<void> {
+  // 2026-11-26（P3）：批量筛选也改用 canXxx（源自单一 status），不再看 enabled
   const rows = selectedRows.value.filter((row) => {
     if (action === 'retry') return row.canRetry
-    if (action === 'publish') return row.canPublish && !row.enabled
-    return row.enabled
+    if (action === 'publish') return row.canPublish
+    if (action === 'unpublish') return !!row.canUnpublish
+    return row.canDisable
   })
   if (!rows.length) {
     ElMessage.warning('所选视频中没有可执行该操作的条目')
     return
   }
-  if (action === 'disable') {
+  if (action === 'disable' || action === 'unpublish') {
     try {
-      await ElMessageBox.confirm(`确认停用所选的 ${rows.length} 条视频？`, '批量停用', { type: 'warning' })
+      await ElMessageBox.confirm(
+        action === 'unpublish'
+          ? `确认撤回所选的 ${rows.length} 条视频？撤回后回到「可发布」。`
+          : `确认停用所选的 ${rows.length} 条视频？`,
+        action === 'unpublish' ? '批量撤回' : '批量停用',
+        { type: 'warning' },
+      )
     } catch {
       return
     }
@@ -473,6 +509,7 @@ onBeforeUnmount(() => {
         <span class="batch-count">已选 {{ selectedRows.length }} 条</span>
         <el-button size="small" :disabled="!selectedRows.length" @click="batchAction('retry')">失败重试</el-button>
         <el-button size="small" type="success" :disabled="!selectedRows.length" @click="batchAction('publish')">批量发布</el-button>
+        <el-button size="small" type="info" :disabled="!selectedRows.length" @click="batchAction('unpublish')">批量撤回</el-button>
         <el-button size="small" type="danger" :disabled="!selectedRows.length" @click="batchAction('disable')">批量停用</el-button>
       </div>
 
@@ -506,7 +543,13 @@ onBeforeUnmount(() => {
         </el-table-column>
         <el-table-column label="状态" min-width="150">
           <template #default="{ row }">
-            <StatusBadge :tone="statusTone(row)" :text="row.enabled ? '已发布' : row.statusText" />
+            <!--
+              2026-11-26（P3）：文案只看 status，不再用 enabled 覆盖。
+              原来这里是 `row.enabled ? '已发布' : row.statusText`，把「已发布」
+              压在「可发布」上，导致同一行一会儿显示可发布一会儿显示已发布，
+              且与左侧 Tab 的过滤口径不一致（Tab 只按 status 过滤）。
+            -->
+            <StatusBadge :tone="statusTone(row)" :text="row.statusText" />
             <div v-if="row.errorMessage" class="error">{{ row.errorMessage }}</div>
           </template>
         </el-table-column>
@@ -516,12 +559,14 @@ onBeforeUnmount(() => {
             <div class="sub">{{ row.createTime }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="190" fixed="right">
+        <el-table-column label="操作" width="240" fixed="right">
           <template #default="{ row }">
+            <!-- 2026-11-26（P3）：按钮可见性全部按后端下发的 canXxx（源自单一 status） -->
             <el-button v-if="row.status !== 'processing' && row.status !== 'queued'" link type="primary" @click="openEdit(row)">绑定</el-button>
             <el-button v-if="row.canRetry" link type="warning" @click="doAction(row, 'retry')">重试</el-button>
-            <el-button v-if="row.canPublish && !row.enabled" link type="success" @click="doAction(row, 'publish')">发布</el-button>
-            <el-button v-if="row.enabled" link type="danger" @click="doAction(row, 'disable')">停用</el-button>
+            <el-button v-if="row.canPublish" link type="success" @click="doAction(row, 'publish')">发布</el-button>
+            <el-button v-if="row.canUnpublish" link type="info" @click="doAction(row, 'unpublish')">撤回</el-button>
+            <el-button v-if="row.canDisable" link type="danger" @click="doAction(row, 'disable')">停用</el-button>
           </template>
         </el-table-column>
       </el-table>

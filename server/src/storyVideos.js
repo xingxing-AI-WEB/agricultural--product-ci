@@ -1,18 +1,41 @@
 /**
  * 故事视频领域逻辑。
  *
- * 首页一条内容 = 一个 ready 且已发布的视频，明确绑定农户、门店与商品。
+ * 首页一条内容 = 一个 PUBLISHED 的视频，明确绑定农户、门店与商品。
  * 旧的 farmers.video_url / goods.video_url 只保留兼容，不参与新故事流。
  */
 
 const util = require('./util');
 const exposureStatus = require('./exposureStatus');
 
+/**
+ * 状态机（2026-11-26，P3 修正）。
+ *
+ * 历史问题：`ready` 既是「转码完成」又被当作「可发布」，而「是否已上线」
+ * 由另一个正交字段 `enabled` 表达。前端把两个正交概念压进同一个 Tab 和
+ * 同一个 badge（`row.enabled ? '已发布' : row.statusText`），于是：
+ *   · 「可发布」Tab 只按 status=ready 过滤，而发布动作把 status 又设回 ready、
+ *     只改 enabled=true —— 所以「可发布」里必然混着已发布的视频；
+ *   · 运营无法从状态本身判断一条视频到底是「待发布」还是「已上线」。
+ *
+ * 现在把 PUBLISHED 提升为显式状态：
+ *   uploaded → queued → processing → ready（可发布，未上线）
+ *                                        ↓ publish
+ *                                   published（已发布，C 端可见）
+ *                                        ↓ disable
+ *                                    disabled（已停用，可再 publish）
+ *   failed 为独立失败态，带 errorMessage。
+ *
+ * `enabled` 保留为「C 端可见性」的投影字段（feed 仍读它），但**不再参与
+ * 状态判定与界面文案**：界面一律按 status 渲染，两者由 publish/disable
+ * 两个动作在同一处同步写入，不会再分叉。
+ */
 const STATUS = {
   UPLOADED: 'uploaded',
   QUEUED: 'queued',
   PROCESSING: 'processing',
   READY: 'ready',
+  PUBLISHED: 'published',
   FAILED: 'failed',
   DISABLED: 'disabled',
 };
@@ -22,8 +45,23 @@ const STATUS_TEXT = {
   queued: '等待处理',
   processing: '转码中',
   ready: '可发布',
+  published: '已发布',
   failed: '处理失败',
   disabled: '已停用',
+};
+
+/**
+ * 状态 → 展示色调，供前端 StatusBadge 直接使用。
+ * 与 admin/src/components/StatusBadge.vue 的 tone 取值一致（g/o/r/b/n）。
+ */
+const STATUS_TONE = {
+  uploaded: 'b',
+  queued: 'o',
+  processing: 'o',
+  ready: 'g',
+  published: 'g',
+  failed: 'r',
+  disabled: 'n',
 };
 
 function rowsOf(d) {
@@ -150,6 +188,8 @@ function view(d, row) {
     height: Number(row.height || 0),
     status: row.status || STATUS.UPLOADED,
     statusText: STATUS_TEXT[row.status] || row.status || '',
+    /** 前端 StatusBadge 直接用，避免各页面各写一套 tone 判断 */
+    statusTone: STATUS_TONE[row.status] || 'n',
     enabled: !!row.enabled,
     errorMessage: row.errorMessage || '',
     attemptCount: Number(row.attemptCount || 0),
@@ -161,13 +201,23 @@ function view(d, row) {
 }
 
 /**
- * 可进入首页的视频：视频 ready 且发布、农户认证、门店营业、商品在售且有库存。
+ * 可进入首页的视频：状态必须是 PUBLISHED（2026-11-26 起），
+ * 且农户认证、门店营业、商品在售且有库存。
  * 任何一环失效都不拿图片兜底，而是直接从视频池移除。
+ *
+ * 兼容说明：历史数据里「已发布」是用 ready + enabled=true 表达的，
+ * 这里同时接受这两种写法，避免升级瞬间首页真空。新写入一律用 PUBLISHED。
  */
+function isPublished(row) {
+  if (!row) return false;
+  if (row.status === STATUS.PUBLISHED) return true;
+  return row.status === STATUS.READY && !!row.enabled;
+}
+
 function eligible(d, now) {
   const t = now === undefined || now === null ? Date.now() : Number(now);
   return rowsOf(d).filter(function (row) {
-    if (row.status !== STATUS.READY || !row.enabled || !row.videoUrl) return false;
+    if (!isPublished(row) || !row.videoUrl) return false;
     const farmer = farmerOf(d, row.farmerId);
     const shop = shopOf(d, row.shopId);
     if (!farmer || Number(farmer.certStatus) !== 1) return false;
@@ -434,9 +484,40 @@ function publishedById(d, storyVideoId, now) {
   return videoOf(row);
 }
 
+/**
+ * 一次性数据迁移（2026-11-26，P3）：把「ready + enabled=true」的历史表达
+ * 归一成显式 status='published'。
+ *
+ * 为什么需要：老数据里「已发布」是靠 ready + enabled 两个字段拼出来的。
+ * 若只改代码不迁数据，升级后：
+ *   · 「可发布」Tab（status=ready）里仍然混着已发布的视频 —— 运营看到的问题没解决；
+ *   · 「已发布」Tab（status=published）则是空的。
+ * 迁移后两者彻底分开，且 eligible() 仍兼容旧写法（双保险）。
+ *
+ * 幂等：只处理 status===ready && enabled 的行，跑多次结果一致。
+ * @returns {number} 迁移条数
+ */
+function migratePublishedStatus(d) {
+  let n = 0;
+  rowsOf(d).forEach(function (row) {
+    if (row.status === STATUS.READY && row.enabled) {
+      row.status = STATUS.PUBLISHED;
+      n += 1;
+    }
+    // 反向兜底：published 但 enabled 被置 false 的脏数据，恢复可见性投影
+    if (row.status === STATUS.PUBLISHED && !row.enabled) {
+      row.enabled = true;
+    }
+  });
+  return n;
+}
+
 module.exports = {
   STATUS,
   STATUS_TEXT,
+  STATUS_TONE,
+  isPublished,
+  migratePublishedStatus,
   rowsOf,
   nextId,
   find,

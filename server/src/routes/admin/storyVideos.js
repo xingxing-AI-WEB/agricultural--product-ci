@@ -48,14 +48,18 @@ function validateTarget(d, farmerId, goodsIds, primaryGoodsId) {
 function exportRow(d, row) {
   return Object.assign(storyVideos.view(d, row), {
     /*
-     * 已停用的视频必须能重新发布（2026-11-13 客户反馈「停用后绑定仍停用」）：
-     * publish 接口本来就允许 READY / DISABLED 两种状态，但这里只放行 READY，
-     * 前端「发布」按钮就被藏掉了，停用视频永远没有回到首页的入口。
+     * 2026-11-26（P3）：按钮可见性全部按单一 status 判定，不再看 enabled。
+     *
+     * - canPublish：ready（可发布，未上线）或 disabled（曾上线/被停用）都能发布；
+     * - canUnpublish：仅 published 可撤回为「可发布」；
+     * - canDisable：published 才能停用（ready 本来就没上线，没有"停用"语义）；
+     * - canRetry：failed 才可重试。
      */
-    canPublish: (row.status === storyVideos.STATUS.READY || row.status === storyVideos.STATUS.DISABLED) &&
-      !!row.videoUrl,
+    canPublish: (row.status === storyVideos.STATUS.READY ||
+      row.status === storyVideos.STATUS.DISABLED) && !!row.videoUrl,
+    canUnpublish: row.status === storyVideos.STATUS.PUBLISHED,
     canRetry: row.status === storyVideos.STATUS.FAILED,
-    canDisable: !!row.enabled,
+    canDisable: row.status === storyVideos.STATUS.PUBLISHED,
   });
 }
 
@@ -293,6 +297,12 @@ module.exports = {
         ctx.save();
         videoProcessor.kick();
       } else if (action === 'publish') {
+        /*
+         * 2026-11-26（P3）：发布是「ready/disabled → published」的显式状态迁移。
+         * 原来只把 status 设回 READY 并置 enabled=true，导致 status 无法区分
+         * 「待发布」与「已发布」——这正是运营反馈「可发布里都是已发布视频」的根因。
+         * 现在 status 直接变成 PUBLISHED，enabled 只作为 C 端可见性的同步投影。
+         */
         if ([storyVideos.STATUS.READY, storyVideos.STATUS.DISABLED].indexOf(row.status) === -1 ||
             !row.videoUrl) {
           throw bizError(40931, '视频尚未处理完成，不能发布');
@@ -303,8 +313,8 @@ module.exports = {
           storyVideos.linksOf(ctx.d, row.storyVideoId).map(function (x) { return x.goodsId; }),
           row.primaryGoodsId || row.goodsId
         );
-        row.status = storyVideos.STATUS.READY;
-        row.enabled = true;
+        row.status = storyVideos.STATUS.PUBLISHED;
+        row.enabled = true; // 与 status 在同一处写入，永不分叉
         row.publishTime = Date.now();
         row.updateTime = nowText();
         target.goodsRows.forEach(function (goods) {
@@ -313,6 +323,14 @@ module.exports = {
             if (!Array.isArray(goods.images) || !goods.images.length) goods.images = [row.posterUrl];
           }
         });
+      } else if (action === 'unpublish') {
+        /* 从已发布退回「可发布」（保留成品，仅下线），与 disable 的区别是不算停用 */
+        if (row.status !== storyVideos.STATUS.PUBLISHED) {
+          throw bizError(40931, '只有已发布的视频可以撤回');
+        }
+        row.status = storyVideos.STATUS.READY;
+        row.enabled = false;
+        row.updateTime = nowText();
       } else if (action === 'disable') {
         row.enabled = false;
         row.status = storyVideos.STATUS.DISABLED;
@@ -325,22 +343,27 @@ module.exports = {
       } else {
         throw bizError(40002, '不支持的操作');
       }
-      if (action === 'publish' || action === 'disable' || action === 'remove') {
+      if (action === 'publish' || action === 'disable' || action === 'remove' || action === 'unpublish') {
         const farmer = storyVideos.farmerOf(ctx.d, row.farmerId);
         const uid = Number(farmer && farmer.userId || 0);
         if (uid) {
+          const isPublish = action === 'publish';
+          const isOffline = action === 'disable' || action === 'remove' || action === 'unpublish';
           notify.push(
             ctx.d, uid, notify.TYPE.GOODS,
-            action === 'publish' ? '故事视频已发布' : '故事视频已停用',
+            isPublish ? '故事视频已发布' : (action === 'unpublish' ? '故事视频已撤回' : '故事视频已停用'),
             '视频「' + (row.displayName || row.storyVideoId) + '」' +
-              (action === 'publish'
+              (isPublish
                 ? '已发布，会出现在首页故事流。'
-                : (action === 'remove' ? '已被运营移除。' : '已被停用，首页不再展示。')),
+                : (action === 'remove'
+                    ? '已被运营移除。'
+                    : (action === 'unpublish' ? '已撤回为「可发布」，首页不再展示，可再次发布。' : '已被停用，首页不再展示。'))),
             {
               noticeKey: 'video-action:' + row.storyVideoId + ':' + action + ':' + row.updateTime,
               scope: 'merchant',
             }
           );
+          void isOffline;
         }
       }
       adminRules.writeOperationLog(

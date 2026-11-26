@@ -578,6 +578,17 @@ store.init().then(function () {
   require('./videoProcessor').start();
   // 商品视频转码队列（720×720 + 自动封面），与故事视频队列相互独立
   require('./goodsVideoProcessor').start();
+  /*
+   * 故事视频状态迁移（2026-11-26，P3）：把历史「ready + enabled=true」
+   * 归一为显式 status='published'。幂等，迁移条数写日志但不阻断启动。
+   */
+  Promise.resolve(store.runInScope(function (d) {
+    const n = require('./storyVideos').migratePublishedStatus(d);
+    if (n > 0) console.log('  故事视频状态迁移 : ' + n + ' 条 ready+enabled → published');
+    return null;
+  })).catch(function (e) {
+    console.error('故事视频状态迁移失败（不影响启动，可稍后手动执行）：' + String((e && e.message) || e));
+  });
   server.listen(PORT, function () {
     /*
      * 把运营配的「自动确认 / 售后窗口」同步进 config.BIZ.order（审计 003）。
