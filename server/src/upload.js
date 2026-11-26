@@ -10,6 +10,7 @@
  */
 
 const fs = require('fs');
+const fsp = require('fs/promises');
 const path = require('path');
 
 const { bizError } = require('./http');
@@ -30,9 +31,9 @@ function ensureDir() {
  * @param {string} name 文件名主体（不含扩展名），调用方负责保证只含安全字符
  * @param {string} base64 图片内容
  * @param {string} ext 扩展名（jpg/jpeg/png/webp/gif）
- * @returns {string} 相对访问路径，如 /uploads/avatar-1.jpg
+ * @returns {Promise<string>} 相对访问路径，如 /uploads/avatar-1.jpg
  */
-function saveImage(name, base64, ext, maxBytes) {
+async function saveImage(name, base64, ext, maxBytes) {
   const safeExt = EXT_WHITELIST[String(ext || '').toLowerCase().replace(/^\./, '')];
   if (!safeExt) throw bizError(40008, '不支持的图片格式（仅支持 jpg/png/webp/gif）');
 
@@ -57,21 +58,25 @@ function saveImage(name, base64, ext, maxBytes) {
     return oss.putBuffer(key, buf, safeExt === 'jpg' ? 'image/jpeg' : 'image/' + safeExt);
   }
   ensureDir();
-  fs.writeFileSync(path.join(ROOT, file), buf);
+  // 异步写：图片虽小，但同步写仍会占用事件循环；统一改 fsp 便于全文一致
+  await fsp.writeFile(path.join(ROOT, file), buf);
   return '/uploads/' + file;
 }
 
 /**
  * 视频落盘（运营端故事视频，raw 二进制直传）
- * - 只接受 mp4（微信 video 组件最稳的容器），上限 120MB（v1 素材 49MB，留足余量）
+ * - 只接受 mp4/mov（微信 video 组件最稳的容器），上限见 uploadLimits
  * - 文件名加时间戳与随机段，避免同名覆盖（旧文件由调用方按需 removeByUrl 清理）
+ * - 2026-11-26：writeFileSync → fsp.writeFile。96MB 同步写会阻塞事件循环数秒，
+ *   是「上传一个就卡死」的直接原因之一。
+ * @returns {Promise<string>} 相对访问路径
  */
 const VIDEO_WHITELIST = { mp4: 'mp4', mov: 'mov' };
 const MAX_VIDEO_BYTES = uploadLimits.MAX_VIDEO_BYTES;
 const MAX_STORY_VIDEO_BYTES = uploadLimits.MAX_VIDEO_BYTES;
 const STORY_ROOT = path.join(ROOT, 'story-videos');
 
-function saveVideo(name, buf) {
+async function saveVideo(name, buf) {
   if (!Buffer.isBuffer(buf) || !buf.length) throw bizError(40008, '缺少视频内容');
   if (buf.length > MAX_VIDEO_BYTES) {
     throw bizError(40008, '视频不能超过 ' + uploadLimits.MAX_VIDEO_MB + 'MB');
@@ -82,7 +87,7 @@ function saveVideo(name, buf) {
   const base = String(name).replace(/\.[^.]*$/, '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || 'video';
   const file = base + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + '.' + ext;
   ensureDir();
-  fs.writeFileSync(path.join(ROOT, file), buf);
+  await fsp.writeFile(path.join(ROOT, file), buf);
   return '/uploads/' + file;
 }
 
@@ -97,14 +102,19 @@ async function publishFile(file, key, contentType) {
 async function publishAndCleanup(file, key, contentType) {
   const url = await publishFile(file, key, contentType);
   if (oss.enabled()) {
-    try { fs.unlinkSync(file); } catch (e) {}
+    try { await fsp.unlink(file); } catch (e) {}
   }
   return url;
 }
 
 /** Restore an OSS source to the local temp path when a worker restarts. */
 async function ensureSource(url, target) {
-  if (target && fs.existsSync(target)) return target;
+  if (target) {
+    try {
+      const st = await fsp.stat(target);
+      if (st.isFile()) return target;
+    } catch (e) { /* 不存在则继续走 OSS 回灌 */ }
+  }
   if (oss.enabled() && oss.keyOfUrl(url)) return oss.downloadToFile(url, target);
   throw new Error('原始视频文件不存在');
 }
@@ -119,7 +129,11 @@ function storySourcePath(id, name) {
   return path.join(storyDir(id), 'source.' + safeExt);
 }
 
-function saveStorySource(id, name, buf) {
+/**
+ * 故事视频原始素材落盘（2026-11-26 改异步）。
+ * @returns {Promise<string>} 本地绝对路径
+ */
+async function saveStorySource(id, name, buf) {
   if (!Buffer.isBuffer(buf) || !buf.length) throw bizError(40008, '缺少视频内容');
   if (buf.length > MAX_STORY_VIDEO_BYTES) {
     throw bizError(40008, '视频不能超过 ' + uploadLimits.MAX_VIDEO_MB + 'MB');
@@ -129,17 +143,18 @@ function saveStorySource(id, name, buf) {
     throw bizError(40008, '仅支持 MP4 / MOV 视频');
   }
   ensureDir();
-  fs.mkdirSync(storyDir(id), { recursive: true });
+  await fsp.mkdir(storyDir(id), { recursive: true });
   const target = storySourcePath(id, name);
-  fs.writeFileSync(target, buf);
+  await fsp.writeFile(target, buf);
   return target;
 }
 
-function removeStoryDir(id) {
+/** 删除整个故事视频目录（2026-11-26 改异步，返回 Promise） */
+async function removeStoryDir(id) {
   const target = path.resolve(storyDir(id));
   const root = path.resolve(STORY_ROOT);
   if (target.indexOf(root + path.sep) !== 0) return;
-  fs.rmSync(target, { recursive: true, force: true });
+  try { await fsp.rm(target, { recursive: true, force: true }); } catch (e) {}
   if (oss.enabled()) {
     ['source.mp4', 'source.mov', 'video.mp4', 'poster.jpg'].forEach(function (name) {
       oss.remove('story-videos/' + Number(id) + '/' + name).catch(function () {});
@@ -161,8 +176,11 @@ function goodsVideoSourcePath(id, name) {
   return path.join(goodsVideoDir(id), 'source.' + safeExt);
 }
 
-/** 商品视频原始素材落盘（转码成功后会删除，失败保留以便重新转码） */
-function saveGoodsVideoSource(id, name, buf) {
+/**
+ * 商品视频原始素材落盘（转码成功后会删除，失败保留以便重新转码）
+ * @returns {Promise<string>} 本地绝对路径
+ */
+async function saveGoodsVideoSource(id, name, buf) {
   if (!Buffer.isBuffer(buf) || !buf.length) throw bizError(40008, '缺少视频内容');
   if (buf.length > MAX_VIDEO_BYTES) {
     throw bizError(40008, '商品视频不能超过 ' + uploadLimits.MAX_VIDEO_MB + 'MB');
@@ -172,17 +190,18 @@ function saveGoodsVideoSource(id, name, buf) {
     throw bizError(40008, '商品视频仅支持 MP4 / MOV');
   }
   ensureDir();
-  fs.mkdirSync(goodsVideoDir(id), { recursive: true });
+  await fsp.mkdir(goodsVideoDir(id), { recursive: true });
   const target = goodsVideoSourcePath(id, name);
-  fs.writeFileSync(target, buf);
+  await fsp.writeFile(target, buf);
   return target;
 }
 
-function removeGoodsVideoDir(id) {
+/** 删除整个商品视频目录（2026-11-26 改异步，返回 Promise） */
+async function removeGoodsVideoDir(id) {
   const target = path.resolve(goodsVideoDir(id));
   const root = path.resolve(GOODS_VIDEO_ROOT);
   if (target.indexOf(root + path.sep) !== 0) return;
-  fs.rmSync(target, { recursive: true, force: true });
+  try { await fsp.rm(target, { recursive: true, force: true }); } catch (e) {}
   if (oss.enabled()) {
     ['source.mp4', 'source.mov', 'video.mp4', 'poster.jpg'].forEach(function (name) {
       oss.remove('goods-videos/' + Number(id) + '/' + name).catch(function () {});
@@ -197,21 +216,28 @@ function toUploadUrl(file) {
 }
 
 /**
- * 删除此前落盘的上传物（换头像时清理旧文件，避免 data/uploads 无限增长）
- * 只处理本目录内的文件，外部地址（OSS / 空值）直接忽略
+ * 删除此前落盘的上传物（换头像/换视频时清理旧文件，避免 data/uploads 无限增长）
+ * 只处理本目录内的文件，外部地址（OSS / 空值）直接忽略。
+ *
+ * 2026-11-26：改异步（原来是 unlinkSync）。调用方多为「清理」语义，
+ * 不 await 也不会阻塞事件循环；需要确定性时再 await 返回值。
+ * @returns {Promise<boolean>} 是否删除了本地文件
  */
-function removeByUrl(url) {
+async function removeByUrl(url) {
   const s = String(url || '');
   if (oss.enabled()) {
     const remoteKey = oss.keyOfUrl(s);
     if (remoteKey) oss.remove(remoteKey).catch(function () {});
   }
-  if (s.indexOf('/uploads/') !== 0) return;
+  if (s.indexOf('/uploads/') !== 0) return false;
   const name = s.slice('/uploads/'.length);
-  if (!name || name.indexOf('/') > -1 || name.indexOf('..') > -1) return;
+  if (!name || name.indexOf('/') > -1 || name.indexOf('..') > -1) return false;
   try {
-    fs.unlinkSync(path.join(ROOT, name));
-  } catch (e) {}
+    await fsp.unlink(path.join(ROOT, name));
+    return true;
+  } catch (e) {
+    return false;
+  }
 }
 
 module.exports = {

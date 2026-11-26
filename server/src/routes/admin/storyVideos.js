@@ -150,12 +150,12 @@ module.exports = {
       ctx.body = null;
       const id = storyVideos.nextId(ctx.d);
       const sourceName = str(ctx.q.name, 'video.mp4').slice(0, 255);
-      const sourcePath = upload.saveStorySource(id, sourceName, body);
+      const sourcePath = await upload.saveStorySource(id, sourceName, body);
       body = null;
       try {
         await videoProcessor.probe(sourcePath);
       } catch (error) {
-        upload.removeStoryDir(id);
+        await upload.removeStoryDir(id);
         throw bizError(40008, '视频校验失败：' + String(error.message || '').slice(0, 160));
       }
       const sourceExt = String(sourceName || '').toLowerCase().endsWith('.mov') ? 'mov' : 'mp4';

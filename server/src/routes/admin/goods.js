@@ -717,7 +717,7 @@ module.exports = {
         goodsId: 0,
         uploaderAdminId: Number(ctx.admin && (ctx.admin.adminId || ctx.admin.id) || 0),
       });
-      const file = upload.saveGoodsVideoSource(draft.id, str(ctx.q.name, 'goods.mp4'), body);
+      const file = await upload.saveGoodsVideoSource(draft.id, str(ctx.q.name, 'goods.mp4'), body);
       body = null;
       const sourceExt = String(str(ctx.q.name, 'goods.mp4')).toLowerCase().endsWith('.mov') ? 'mov' : 'mp4';
       draft.sourceUrl = await upload.publishFile(

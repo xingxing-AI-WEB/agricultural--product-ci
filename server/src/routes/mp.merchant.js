@@ -662,7 +662,7 @@ module.exports = {
       });
       let saved = null;
       try {
-        saved = upload.saveGoodsVideoSource(draft.id, name, file.data);
+        saved = await upload.saveGoodsVideoSource(draft.id, name, file.data);
         file.data = null;
       } catch (error) {
         goodsMedia.removeRow(ctx.d, draft);

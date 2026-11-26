@@ -13,7 +13,6 @@
 
 const fs = require('fs');
 const path = require('path');
-const { execFile } = require('child_process');
 const store = require('./store');
 const upload = require('./upload');
 const uploadGate = require('./uploadGate');
@@ -21,30 +20,25 @@ const goodsMedia = require('./goodsMedia');
 const { claim } = require('./claim');
 
 const TICK_MS = 2000;
-const LEASE_MS = 15 * 60 * 1000;
+// 2026-11-26：租约改由 uploadLimits 统一管理（原 15min 小于最坏链路耗时，
+// 会在任务未完成时过期被 recover() 重复排队）。
+const LEASE_MS = require('./uploadLimits').LEASE_MS;
 const PROFILE = { width: 720, height: 720, maxRate: '1400k', bufSize: '2800k' };
 const MAX_SECONDS = goodsMedia.MAX_DURATION_SEC;
-const FFMPEG = process.env.XZ_FFMPEG || 'ffmpeg';
-const FFPROBE = process.env.XZ_FFPROBE || 'ffprobe';
+
+const ffmpeg = require('./processRunner');
+const FFMPEG = ffmpeg.FFMPEG;
+const FFPROBE = ffmpeg.FFPROBE;
 
 let timer = null;
-let busy = false;
 
+/**
+ * 执行 ffmpeg/ffprobe（统一走 processRunner）：
+ * - 超时杀整棵进程树（原 execFile 只杀直接子进程，会留孤儿）；
+ * - 保留 err.code / exitCode / stderr，降级判断与排障不再依赖被覆盖的 message。
+ */
 function run(file, args, timeoutMs) {
-  return new Promise(function (resolve, reject) {
-    execFile(file, args, {
-      encoding: 'utf8',
-      timeout: timeoutMs || 10 * 60 * 1000,
-      maxBuffer: 8 * 1024 * 1024,
-      windowsHide: true,
-    }, function (err, stdout, stderr) {
-      if (err) {
-        err.message = String(stderr || err.message || '').slice(-800);
-        return reject(err);
-      }
-      resolve({ stdout: stdout || '', stderr: stderr || '' });
-    });
-  });
+  return ffmpeg.run(file, args, timeoutMs);
 }
 
 async function probe(file) {
@@ -227,22 +221,46 @@ async function processRowUnlocked(row) {
   }
 }
 
+/**
+ * 单条任务：领取 → 处理。
+ *
+ * 2026-11-26：去掉进程内 `busy` 布尔闸门。它原来保证「一次只跑一条」，
+ * 但并发已经由 transcodePool 的槽位精确控制；留着这个布尔会让 drain()
+ * 并发出去的 N 个 runOnce 只有 1 个真正干活，其余立即返回 false，
+ * 等于拆池白做。多实例互斥仍由 claim() 的条件 UPDATE + 租约保证。
+ */
 async function runOnceUnlocked() {
-  if (busy) return false;
-  busy = true;
-  try {
-    const row = await claimNext();
-    if (!row) return false;
-    await processRowUnlocked(row);
-    return true;
-  } finally {
-    busy = false;
-  }
+  const row = await claimNext();
+  if (!row) return false;
+  await processRowUnlocked(row);
+  return true;
 }
 
+/**
+ * 处理一轮：占一个「转码池」槽位，处理一条 queued 任务。
+ *
+ * 2026-11-26 拆池：原来和上传共用 uploadGate 单槽（默认 1），
+ * 一个慢上传或慢转码会让另一类任务全部排队 → 宏观“卡死”。现在互不阻塞。
+ */
 async function runOnce() {
-  // Share one global video-work slot with uploads and the story transcoder.
-  return uploadGate.run(runOnceUnlocked);
+  return uploadGate.runTranscode(runOnceUnlocked);
+}
+
+/**
+ * 尽量填满转码池：一次调度最多并发跑 TRANSCODE_MAX_ACTIVE 条。
+ * 原来每 2s tick 只推动一条，批量上传 10 个视频要串行 10 轮。
+ */
+async function drain() {
+  const width = uploadGate.TRANSCODE_MAX_ACTIVE || 1;
+  const results = await Promise.all(
+    Array.from({ length: width }, function () {
+      return runOnce().catch(function (e) {
+        console.error('[goods-video] 处理任务失败', e && e.message);
+        return false;
+      });
+    })
+  );
+  return results.some(Boolean);
 }
 
 /** 重启恢复：processing 且租约已过期/不存在的行重新排队 */
@@ -266,7 +284,7 @@ async function recover() {
 
 function kick() {
   setImmediate(function () {
-    runOnce().catch(function (e) {
+    drain().catch(function (e) {
       console.error('[goods-video] 处理任务失败', e.message);
     });
   });
@@ -278,7 +296,7 @@ function start() {
     console.error('[goods-video] 恢复队列失败', e.message);
   });
   timer = setInterval(function () {
-    runOnce().catch(function (e) {
+    drain().catch(function (e) {
       console.error('[goods-video] 队列轮询失败', e.message);
     });
   }, TICK_MS);
@@ -296,6 +314,8 @@ module.exports = {
   MAX_SECONDS,
   probe,
   runOnce,
+  runOnceUnlocked,
+  drain,
   recover,
   kick,
   start,

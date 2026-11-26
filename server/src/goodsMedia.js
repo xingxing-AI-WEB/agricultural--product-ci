@@ -210,8 +210,13 @@ function removeRow(d, row) {
   const idx = arr.indexOf(row);
   if (idx > -1) arr.splice(idx, 1);
   // 视频文件无论是否已挂商品都要清：商品删除 / 从商品移除都会走这里
+  // （2026-11-26：removeGoodsVideoDir 已改异步；这里是同步上下文，
+  //   fire-and-forget 并接住 rejection，避免 unhandledRejection 打日志）
   if (row.mediaType === 'video') {
-    try { require('./upload').removeGoodsVideoDir(row.id); } catch (e) {}
+    try {
+      const p = require('./upload').removeGoodsVideoDir(row.id);
+      if (p && typeof p.catch === 'function') p.catch(function () {});
+    } catch (e) {}
   }
 }
 
