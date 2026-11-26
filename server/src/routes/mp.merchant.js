@@ -647,23 +647,39 @@ module.exports = {
     auth: 'mp',
     handle: async function (ctx) {
       currentMerchant(ctx.d, ctx.user.userId);
-      const file = multipartFile(ctx);
-      const sourceBytes = file.data.length;
+      /*
+       * 2026-11-26（待办 ①）：改为流式 multipart。
+       *
+       * 原来 multipartFile(ctx) 需要在完整 Buffer 上 indexOf 找边界，
+       * 所以这条路由一直是「整包进内存」：96MB 视频 → 96MB Buffer +
+       * body.slice() 再复制一份，峰值约 2x。这是 P1 唯一漏掉的上传路径。
+       *
+       * 现在由 app.js 的 STREAM_BODY_ROUTES 用 streamMultipart 边收边落盘，
+       * ctx.body 是 { path, bytes, sha256, cleanup }；内存恒定在一个 chunk。
+       * 保留旧 Buffer 分支，兼容尚未升级的客户端与内部脚本。
+       */
+      const staged = ctx.body && ctx.body.path && typeof ctx.body.cleanup === 'function' ? ctx.body : null;
+      const legacy = staged ? null : multipartFile(ctx);
+      const sourceBytes = staged ? staged.bytes : legacy.data.length;
       if (sourceBytes > upload.MAX_VIDEO_BYTES) {
         const mb = Math.floor(upload.MAX_VIDEO_BYTES / 1024 / 1024);
         throw bizError(40008, '商品视频不能超过 ' + mb + 'MB');
       }
       ctx.body = null;
-      const name = String(ctx.q.name || file.filename || 'goods.mp4').slice(0, 120);
+      const name = String(ctx.q.name || (staged ? staged.name : legacy.filename) || 'goods.mp4').slice(0, 120);
       const draft = goodsMedia.createVideoDraft(ctx.d, {
         goodsId: 0,
         // 负数 = 小程序商家用户；运营端上传记录正数 adminId，互不串号
         uploaderAdminId: -Number(ctx.user.userId || 0),
+        // 流式路径顺带算了 sha256，存下来供秒传去重
+        checksum: staged && staged.sha256 ? staged.sha256 : '',
       });
       let saved = null;
       try {
-        saved = await upload.saveGoodsVideoSource(draft.id, name, file.data);
-        file.data = null;
+        saved = staged
+          ? await upload.adoptGoodsVideoSource(draft.id, name, staged.path, staged.bytes)
+          : await upload.saveGoodsVideoSource(draft.id, name, legacy.data);
+        if (legacy) legacy.data = null;
       } catch (error) {
         goodsMedia.removeRow(ctx.d, draft);
         throw error;

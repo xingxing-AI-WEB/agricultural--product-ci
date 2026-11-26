@@ -29,6 +29,7 @@ const scope = require('./scope');
 const logger = require('./logger');
 const { ok, fail, readBody, readRawBody, parseQuery, corsHeaders } = require('./http');
 const { receiveToFile } = require('./streamUpload');
+const { receiveMultipart } = require('./streamMultipart');
 const upload = require('./upload');
 const requestGate = require('./requestGate');
 const uploadGate = require('./uploadGate');
@@ -55,24 +56,24 @@ const RAW_BODY_ROUTES = {
 };
 
 /**
- * 走「流式落盘」的 raw 路由（2026-11-26，P1）。
+ * 走「流式落盘」的 raw 路由（2026-11-26，P1 + 待办 ①）。
  *
  * 这些路由的请求体只可能是大视频：改成边收边写临时文件，内存恒定在一个 chunk。
  *
- * 刻意**不包含** `POST /api/mp/upload/goods-video`：商家端小程序走
- * multipart/form-data，multipartFile() 需要在完整 Buffer 上 indexOf 找边界，
- * 属于随机访问，无法流式解析。要彻底解决需要引入流式 multipart 解析器
- * （或让小程序改用 raw 直传），列为后续项，不在本次改动范围内。
+ * 商家端 `POST /api/mp/upload/goods-video` 走 multipart/form-data，
+ * 由 streamMultipart 做流式边界解析（不再需要完整 Buffer 做 indexOf）——
+ * 这是原 P1 唯一没覆盖的上传路径，本轮补齐。
  *
- * 支付/物流回调同样不在此列 —— 它们是小 JSON，readRawBody 的 Buffer 语义更简单。
+ * 支付/物流回调不在此列 —— 它们是小 JSON，readRawBody 的 Buffer 语义更简单。
  *
- * 业务处理器通过 ctx.body 拿到 { path, bytes, sha256, cleanup }，
+ * 业务处理器通过 ctx.body 拿到 { path, bytes, sha256, name, cleanup }，
  * 由 app.js 在请求结束时统一 cleanup（无论成功失败）。
  */
 const STREAM_BODY_ROUTES = {
-  'POST /api/admin/upload/video': true,
-  'POST /api/admin/upload/goods-video': true,
-  'POST /api/admin/story-videos/upload': true,
+  'POST /api/admin/upload/video': 'raw',
+  'POST /api/admin/upload/goods-video': 'raw',
+  'POST /api/admin/story-videos/upload': 'raw',
+  'POST /api/mp/upload/goods-video': 'multipart',
 };
 
 /**
@@ -328,18 +329,35 @@ function handleRequest(req, res) {
   // 视频上传走 raw 二进制：2026-11-26 起改为「边收边写临时文件」，
   // 内存恒定在一个 chunk，不再把整个视频读进 Buffer。
   const rawLimit = RAW_BODY_ROUTES[key];
-  const streamToDisk = rawLimit && STREAM_BODY_ROUTES[key];
+  const streamMode = rawLimit && STREAM_BODY_ROUTES[key];
   const readAndHandle = function () {
   // 流式分支：把一个 { path, bytes, sha256, cleanup } 交给业务层
-  const bodyPromise = rawLimit
-    ? (streamToDisk
-        ? receiveToFile(req, {
-            uploadRoot: upload.ROOT,
-            limitBytes: rawLimit,
-            ext: String(url.searchParams.get('name') || 'mp4').toLowerCase().split('.').pop() || 'mp4',
-          })
-        : readRawBody(req, rawLimit))
-    : readBody(req, url.pathname === '/api/mp/user/avatar' ? 4 * 1024 * 1024 : undefined);
+  // 'multipart' → 流式 multipart 解析（商家端小程序 wx.uploadFile）
+  // 'raw'       → 请求体即文件字节（运营端直传）
+  let bodyPromise;
+  if (!rawLimit) {
+    bodyPromise = readBody(req, url.pathname === '/api/mp/user/avatar' ? 4 * 1024 * 1024 : undefined);
+  } else if (streamMode === 'multipart') {
+    bodyPromise = receiveMultipart(req, {
+      uploadRoot: upload.ROOT,
+      limitBytes: rawLimit,
+      defaultName: 'goods.mp4',
+    }).then(function (parsed) {
+      // 业务层只需要文件段；文本字段合并进 ctx.q 由 buildContext 处理
+      const file = parsed.file;
+      if (!file) throw bizError(40008, '缺少视频内容');
+      file.fields = parsed.fields;
+      return file;
+    });
+  } else if (streamMode === 'raw') {
+    bodyPromise = receiveToFile(req, {
+      uploadRoot: upload.ROOT,
+      limitBytes: rawLimit,
+      ext: String(url.searchParams.get('name') || 'mp4').toLowerCase().split('.').pop() || 'mp4',
+    });
+  } else {
+    bodyPromise = readRawBody(req, rawLimit);
+  }
   return Promise.resolve(bodyPromise)
     .then(function (body) {
       // 流式产物必须在本次请求内一定清理（成功由业务转存后删除，失败由 finally 兜底）

@@ -432,11 +432,26 @@ module.exports = {
     },
   },
 
-  /** 把上传好的视频挂到农户：feed 的 videoUrl/videoPoster/videoDurationSec 通道 */
+  /**
+   * 兼容接口：把上传好的视频挂到农户（旧链路）。
+   *
+   * 2026-11-26（待办 ②）：收敛到 story_videos。
+   *
+   * 老实现直接写 farmers.video_url 三列，绕开了 story_videos 的转码队列与状态机，
+   * 是剩余「状态不一致」的来源之一（同一段视频在两套数据里各有一套状态）。
+   *
+   * 现在：仍然写 farmers 投影（C 端 feed 与小程序历史版本仍读这三列，不能断），
+   * 但同时**创建一条 story_videos 记录并直接置为 published**，让短视频内容页
+   * 能看到它、能下线、能统计。这样两套数据不再是两个事实来源，
+   * story_videos 成为唯一事实，farmers 三列只是投影。
+   *
+   * 保留该接口本身是刻意的：旧脚本与未升级的客户端仍在调它，贸然删除会断链。
+   * 但它已不再产生「只有 farmers 有、story_videos 没有」的孤儿视频。
+   */
   'POST /api/admin/farmer/video': {
     auth: 'admin',
     perm: 'farmer:story:edit',
-    handle: function (ctx) {
+    handle: async function (ctx) {
       const farmerId = num(ctx.q.farmerId);
       const f = (ctx.d.farmers || []).filter(function (x) { return x.farmerId === farmerId; })[0];
       if (!f) throw bizError(40400, '农户不存在');
@@ -445,15 +460,83 @@ module.exports = {
       const videoPoster = str(ctx.q.videoPoster).trim();
       const videoDurationSec = num(ctx.q.videoDurationSec, 0);
       const before = { videoUrl: f.videoUrl || '', videoPoster: f.videoPoster || '' };
-      // 换视频时清理旧文件（外部地址 / 本目录外路径 removeByUrl 自动忽略）
+
+      // 投影：C 端 feed 仍读这三列（不动）
       if (before.videoUrl && before.videoUrl !== videoUrl) upload.removeByUrl(before.videoUrl);
       f.videoUrl = videoUrl;
       f.videoPoster = videoPoster;
       f.videoDurationSec = videoDurationSec;
+
+      /*
+       * 同步进 story_videos，避免出现「两套数据两套状态」。
+       * 若该农户已有一条指向同一 videoUrl 的 story_videos 记录，就复用而不是重复建，
+       * 保证幂等；否则新建并直接 published（老链路语义就是「配好即上线」）。
+       *
+       * 说明：老链路不转码，因此新记录的 videoUrl 直接取原片地址，errorMessage
+       * 标注来源，便于运营在短视频内容页看出「这条是旧接口进来的、没有转码」。
+       */
+      const storyVideos = require('../../storyVideos');
+      const shop = (ctx.d.shops || []).filter(function (s) {
+        return Number(s.farmerId) === farmerId;
+      })[0];
+      const now = require('../../util').formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+      const existing = storyVideos.rowsOf(ctx.d).filter(function (row) {
+        return Number(row.farmerId) === farmerId && row.videoUrl === videoUrl;
+      })[0];
+
+      let storyVideoId = 0;
+      if (existing) {
+        existing.status = storyVideos.STATUS.PUBLISHED;
+        existing.enabled = true;
+        existing.publishTime = existing.publishTime || Date.now();
+        if (videoDurationSec) existing.durationSec = videoDurationSec;
+        if (videoPoster) existing.posterUrl = videoPoster;
+        existing.updateTime = now;
+        storyVideoId = existing.storyVideoId;
+      } else {
+        storyVideoId = storyVideos.nextId(ctx.d);
+        storyVideos.rowsOf(ctx.d).unshift({
+          storyVideoId: storyVideoId,
+          farmerId: farmerId,
+          shopId: shop ? Number(shop.shopId) || 0 : 0,
+          goodsId: 0,
+          primaryGoodsId: 0,
+          scopeType: 'farmer_story',
+          displayName: (f.name || '') + '的小店',
+          title: f.name || '',
+          description: '',
+          sourceName: '',
+          sourceUrl: videoUrl,
+          videoUrl: videoUrl,
+          posterUrl: videoPoster,
+          durationSec: videoDurationSec,
+          width: 0,
+          height: 0,
+          bytes: 0,
+          status: storyVideos.STATUS.PUBLISHED,
+          enabled: true,
+          sort: 0,
+          errorMessage: '由旧接口「挂载故事视频」写入：未转码，直接使用原片',
+          attemptCount: 0,
+          leaseUntil: 0,
+          uploadAdminId: Number(ctx.admin.adminId || ctx.admin.id || 0),
+          uploadAdminName: ctx.admin.name || '',
+          publishTime: Date.now(),
+          createTime: now,
+          updateTime: now,
+        });
+      }
+
       adminRules.writeOperationLog(ctx.d, ctx.admin, '农户管理', '配置故事视频', String(farmerId), f.name,
-        before, { videoUrl: videoUrl, videoPoster: videoPoster, videoDurationSec: videoDurationSec });
+        before, { videoUrl: videoUrl, videoPoster: videoPoster, videoDurationSec: videoDurationSec, storyVideoId: storyVideoId });
       ctx.save();
-      return { farmerId: farmerId, videoUrl: f.videoUrl, videoPoster: f.videoPoster, videoDurationSec: f.videoDurationSec };
+      return {
+        farmerId: farmerId,
+        videoUrl: f.videoUrl,
+        videoPoster: f.videoPoster,
+        videoDurationSec: f.videoDurationSec,
+        storyVideoId: storyVideoId,
+      };
     },
   },
 

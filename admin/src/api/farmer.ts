@@ -1,4 +1,4 @@
-import { get, post, postRaw } from '@/utils/request'
+import { get, post } from '@/utils/request'
 import type { MerchantAccountView, PageResult } from './types'
 
 export interface FarmerListItem {
@@ -108,22 +108,18 @@ export const farmerApi = {
     post<{ farmerId: number; enrollCode: string; unbound: boolean }>('/admin/farmer/enroll-reset', data),
 }
 
-/* ---------------- 故事视频（C 端故事流 videoUrl 通道） ---------------- */
+/* ---------------- 故事视频 ---------------- */
 
-export interface FarmerVideoConfig {
-  farmerId: number
-  /** /uploads/xxx.mp4，相对路径，各端自行拼域名 */
-  videoUrl: string
-  /** 可空：留空回落到首个在售商品主图 */
-  videoPoster: string
-  videoDurationSec: number
-}
-
-export const farmerVideoApi = {
-  /** raw 直传 mp4（服务端仅收 mp4、上限 120MB），返回 /uploads/xxx.mp4 */
-  upload: (name: string, file: File) =>
-    postRaw<{ url: string; bytes: number }>('/admin/upload/video', { name }, file),
-  /** 把上传好的视频挂到农户，小程序首页故事流即时生效 */
-  save: (data: FarmerVideoConfig) =>
-    post<FarmerVideoConfig>('/admin/farmer/video', data as unknown as Record<string, unknown>),
-}
+/*
+ * 2026-11-26（待办 ②）：已移除 farmerVideoApi（upload + save）。
+ *
+ * 原因：它指向旧链路 `POST /admin/upload/video` + `POST /admin/farmer/video`，
+ * 直接把地址写进 farmers.video_url，绕开转码队列与状态机——是「状态不一致」的
+ * 剩余来源。且经全量检索，该 API 定义后**无任何调用方**（故事视频早已统一走
+ * `api/storyVideo.ts`），属于死代码。
+ *
+ * 后端两个旧接口仍保留（旧脚本/未升级客户端还在调），但内部已收敛到
+ * story_videos：写 farmers 投影的同时会创建/复用一条 story_videos 记录，
+ * 不再产生「只有 farmers 有、story_videos 没有」的孤儿视频。
+ * 前端不应再新增对旧接口的调用；新代码一律走 storyVideoApi。
+ */

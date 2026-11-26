@@ -156,14 +156,19 @@ const publishedVideos = ref<StoryVideoItem[]>([])
 async function loadPublishedVideos(): Promise<void> {
   publishedVideoLoading.value = true
   try {
+    /*
+     * 2026-11-26（P3 收尾）：直接按 status='published' 查。
+     * 原来用 status='ready' 再在前端 filter(enabled) —— 那是旧的
+     * 「ready + enabled」混合口径；P3 把 PUBLISHED 提升为独立状态后，
+     * 继续这么写会把已发布的视频漏掉（它们的 status 已不是 ready）。
+     */
     const res = await storyVideoApi.list({
       farmerId: farmerId.value,
-      status: 'ready',
+      status: 'published',
       pageNum: 1,
       pageSize: 100,
     })
     publishedVideos.value = res.list
-      .filter((row) => row.enabled)
       .sort((a, b) => Number(b.publishTime || 0) - Number(a.publishTime || 0))
   } finally {
     publishedVideoLoading.value = false
