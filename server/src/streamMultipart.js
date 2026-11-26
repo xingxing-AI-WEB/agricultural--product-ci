@@ -121,9 +121,16 @@ function receiveMultipart(req, opts) {
       if (settled) return;
       settled = true;
       state = S_DONE;
-      try { req.destroy(); } catch (e) {}
+      /*
+       * 2026-11-26（code-review 修复）：先 reject 让 app.js 写出 413/400 响应，
+       * 不 destroy socket（否则客户端只见「连接重置」，拿不到业务错误码）。
+       * 剩余字节由各 data 处理器在 settled 时静默丢弃。
+       */
       if (out) { try { out.destroy(); } catch (e) {} }
-      cleanup().then(function () { reject(err); }, function () { reject(err); });
+      reject(err);
+      const done = function () { cleanup().catch(function () {}); };
+      if (out && !out.closed) out.once('close', done);
+      else done();
     };
 
     const succeed = function () {
@@ -190,10 +197,20 @@ function receiveMultipart(req, opts) {
         }
         return;
       }
-      // 非文件 part：累积到当前字段
+      /*
+       * 非文件 part：累积到当前字段。
+       * 2026-11-26（code-review 修复）：单个文本字段加 64KB 上限。
+       * 原来只受总请求体限制，恶意请求可用一个超大文本字段把内存吃回 O(96MB)，
+       * 背离流式解析"内存恒定"的初衷。本项目文本字段只有 name 等短字段。
+       */
       if (currentField) {
         const prev = fields[currentField] || '';
-        fields[currentField] = prev + buf.toString('utf8');
+        const next = prev + buf.toString('utf8');
+        if (Buffer.byteLength(next, 'utf8') > 64 * 1024) {
+          fail(bizError(40008, '表单字段「' + currentField + '」内容过长'));
+          return;
+        }
+        fields[currentField] = next;
       }
     };
 

@@ -153,8 +153,17 @@ async function completeMultipart(key, uploadId, parts) {
     .slice()
     .sort(function (a, b) { return a.partNumber - b.partNumber; })
     .map(function (p) {
+      /*
+       * 2026-11-26（code-review 修复）：OSS CompleteMultipartUpload 的 XML
+       * 规范要求 ETag **保留引号**（uploadPart 返回的 ETag 自带引号）。
+       * 原来去掉引号会导致 InvalidPart / 分片合并失败。
+       */
+      const etag = String(p.etag || '').trim();
+      const etagXml = (etag.charAt(0) === '"' && etag.charAt(etag.length - 1) === '"')
+        ? etag
+        : '"' + etag + '"';
       return '<Part><PartNumber>' + p.partNumber + '</PartNumber><ETag>' +
-        String(p.etag).replace(/^"|"$/g, '') + '</ETag></Part>';
+        etagXml + '</ETag></Part>';
     })
     .join('') + '</CompleteMultipartUpload>';
   const sub = { uploadId: uploadId };
@@ -328,7 +337,13 @@ function signPutUrl(key, contentType, expireSeconds) {
  */
 async function headObject(key) {
   if (!oss.enabled()) return { exists: false, size: 0, etag: '' };
-  const url = oss.signedGetUrl(key, 60);
+  /*
+   * 2026-11-26（code-review 修复）：V1 签名绑定 HTTP VERB。
+   * 原来用 GET 预签名 URL 发 HEAD → 签名不匹配 → 恒 403 →
+   * 秒传与直传回执把"已存在"误判为"不存在"，整条链路失效。
+   * 现在用 HEAD 专用签名。
+   */
+  const url = oss.signedHeadUrl(key, 60);
   const response = await fetch(url, {
     method: 'HEAD',
     signal: AbortSignal.timeout(30 * 1000),

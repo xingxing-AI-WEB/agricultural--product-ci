@@ -549,9 +549,10 @@ module.exports = {
       const now = Date.now();
       const list = storyVideos.rowsOf(ctx.d)
         .filter(function (row) {
+          // 2026-11-26（code-review 修复）：改用 isPublished，兼容 published 新状态
+          // 与旧 ready+enabled 数据，避免升级后商家端视频列表变空。
           return Number(row.farmerId) === Number(m.farmer.farmerId) &&
-            row.status === storyVideos.STATUS.READY &&
-            !!row.enabled &&
+            storyVideos.isPublished(row) &&
             !!row.videoUrl &&
             (!row.publishTime || Number(row.publishTime) <= now);
         })

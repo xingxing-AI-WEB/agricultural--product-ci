@@ -208,9 +208,16 @@ async function runOnce() {
  * 原来每 2s tick 只推动一条，批量上传 10 个视频要串行 10 轮。
  */
 async function drain() {
-  const width = uploadGate.TRANSCODE_MAX_ACTIVE || 1;
+  /*
+   * 2026-11-26（code-review 修复）：只补空闲槽，避免无界排队。
+   * 与 videoProcessor.drain 对齐（原实现每 tick + kick 无条件投满池容量，
+   * 上一轮没跑完时新任务排队超时报 50302）。
+   */
+  const pool = uploadGate.transcodePool.stats();
+  const free = Math.max(0, (uploadGate.TRANSCODE_MAX_ACTIVE || 1) - pool.active - pool.queued);
+  if (!free) return false;
   const results = await Promise.all(
-    Array.from({ length: width }, function () {
+    Array.from({ length: free }, function () {
       return runOnce().catch(function (e) {
         console.error('[goods-video] 处理任务失败', e && e.message);
         return false;

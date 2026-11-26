@@ -104,9 +104,13 @@ function viewOf(row, now) {
 }
 
 function assertHasPublishedVideo(d, farmerId) {
+  /*
+   * 2026-11-26（code-review 修复）：P3 把「已发布」提升为显式 status=published，
+   * 老写法 `status===READY && enabled` 在迁移后永远为 false ——
+   * 视频加热下单被 40071 全部拦住。改用领域层统一判定（含旧数据兼容）。
+   */
   const has = storyVideos.rowsOf(d).some(function (v) {
-    return Number(v.farmerId) === Number(farmerId) &&
-      v.status === storyVideos.STATUS.READY && !!v.enabled;
+    return Number(v.farmerId) === Number(farmerId) && storyVideos.isPublished(v);
   });
   if (!has) throw bizError(40071, '请先发布至少一条该商家的视频');
 }

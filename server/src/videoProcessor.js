@@ -218,9 +218,18 @@ async function runOnce() {
  * 轮询 tick 与 kick() 都走这里，避免「一次 tick 只推动一条」的串行瓶颈。
  */
 async function drain() {
-  const width = uploadGate.TRANSCODE_MAX_ACTIVE || 1;
+  /*
+   * 2026-11-26（code-review 修复）：只在转码池有空闲时补任务。
+   * 原来每 2s tick + 每次 kick() 都无条件投 TRANSCODE_MAX_ACTIVE 个 runOnce，
+   * 上一轮没跑完时新任务继续入池排队（池满等待 5min 后报 50302），
+   * 造成"空跑 claim 占住槽位、真正任务排更久"。
+   * 现在按当前 active+queued 计算缺口，只补满空闲槽。
+   */
+  const pool = uploadGate.transcodePool.stats();
+  const free = Math.max(0, (uploadGate.TRANSCODE_MAX_ACTIVE || 1) - pool.active - pool.queued);
+  if (!free) return false;
   const results = await Promise.all(
-    Array.from({ length: width }, function () {
+    Array.from({ length: free }, function () {
       return runOnce().catch(function (e) {
         console.error('[story-video] 处理任务失败', e && e.message);
         return false;
@@ -233,8 +242,16 @@ async function drain() {
 async function recover() {
   return store.runInScope(function (d) {
     let n = 0;
+    const now = Date.now();
     storyVideos.rowsOf(d).forEach(function (row) {
       if (row.status !== storyVideos.STATUS.PROCESSING) return;
+      /*
+       * 2026-11-26（code-review 修复）：租约未过期的不抢回。
+       * 原来把所有 processing 无条件 requeue；改成并发 drain 后，
+       * 多实例/滚动发布时新实例启动会把别人正在转码的任务抢回来，
+       * 同一视频被处理两次、成品互相覆盖。与商品视频 recover 对齐。
+       */
+      if (Number(row.leaseUntil || 0) > now) return;
       row.status = storyVideos.STATUS.QUEUED;
       row.leaseUntil = 0;
       row.errorMessage = '';

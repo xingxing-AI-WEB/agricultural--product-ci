@@ -27,7 +27,7 @@ const delegateGuard = require('./delegateGuard');
 const staticServer = require('./static');
 const scope = require('./scope');
 const logger = require('./logger');
-const { ok, fail, readBody, readRawBody, parseQuery, corsHeaders } = require('./http');
+const { ok, fail, readBody, readRawBody, parseQuery, corsHeaders, bizError } = require('./http');
 const { receiveToFile } = require('./streamUpload');
 const { receiveMultipart } = require('./streamMultipart');
 const upload = require('./upload');
@@ -182,9 +182,19 @@ function buildContext(req, url, body, d) {
   // raw 二进制（视频上传）不进 q：Buffer 的索引属性会被展开成几千万个键。
   // 流式落盘产物（{ path, bytes, sha256, cleanup }）同理不能合并进 q。
   const isStaged = !!(ctx.body && ctx.body.path && typeof ctx.body.cleanup === 'function');
-  ctx.q = (Buffer.isBuffer(ctx.body) || isStaged)
-    ? Object.assign({}, ctx.query)
-    : Object.assign({}, ctx.query, ctx.body);
+  if (isStaged) {
+    /*
+     * 2026-11-26（code-review 修复）：流式 multipart 解析出的文本字段
+     * （如 name）确实要合并进 q —— 原来只保留 ctx.query，file.fields 被丢弃，
+     * 注释与实现不符，客户端把 name 放在表单字段里会静默失效。
+     * 只合并解析出的 fields（白名单式的小对象），不合并文件段的其它内部属性。
+     */
+    ctx.q = Object.assign({}, ctx.query, ctx.body.fields || {});
+  } else if (Buffer.isBuffer(ctx.body)) {
+    ctx.q = Object.assign({}, ctx.query);
+  } else {
+    ctx.q = Object.assign({}, ctx.query, ctx.body);
+  }
   return ctx;
 }
 

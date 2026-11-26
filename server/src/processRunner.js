@@ -33,12 +33,20 @@ function killTree(child) {
   if (!pid) return;
   try {
     if (IS_WINDOWS) {
-      // Windows 没有 POSIX 进程组：用 taskkill /T 杀整棵树。
-      // 同步调用是为了在进程退出路径上也能可靠执行；此处开销可接受。
-      spawn('taskkill', ['/pid', String(pid), '/T', '/F'], {
-        stdio: 'ignore',
-        windowsHide: true,
-      }).on('error', function () {});
+      /*
+       * 2026-11-26（code-review 修复）：Windows 没有 POSIX 进程组，
+       * 用 taskkill /T 杀整棵树。这里必须用**同步**调用 ——
+       * killAll 会在 process 的 'exit' 处理器里执行，而 exit 阶段只能可靠地
+       * 跑同步代码；原来用异步 spawn，进程一退出回调根本来不及执行，
+       * ffmpeg 子进程残留占 CPU、重启后重复转码。
+       */
+      try {
+        require('child_process').execFileSync('taskkill', ['/pid', String(pid), '/T', '/F'], {
+          timeout: 5000,
+          stdio: 'ignore',
+          windowsHide: true,
+        });
+      } catch (e2) { /* 进程已退出或 taskkill 不可用，忽略 */ }
     } else {
       // POSIX：detached 让子进程成为进程组组长，向 -pid 发信号即整组。
       process.kill(-pid, 'SIGKILL');

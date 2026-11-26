@@ -173,16 +173,32 @@ async function remove(keyOrUrl) {
   return response.ok;
 }
 
-function signedGetUrl(key, ttlSeconds) {
+/**
+ * 生成 Query 预签名 URL。
+ *
+ * 2026-11-26（code-review 修复）：V1 签名把 HTTP VERB 编进 StringToSign，
+ * 所以「用 GET 签名的 URL 发 HEAD」必然 403 SignatureDoesNotMatch。
+ * 这里把 method 作为参数，headObject 必须用 signedUrl(key, ttl, 'HEAD')。
+ */
+function signedUrl(key, ttlSeconds, method) {
   if (!enabled()) throw new Error('OSS 未配置');
+  const verb = String(method || 'GET').toUpperCase();
   const expires = Math.floor(Date.now() / 1000) + Math.max(60, Number(ttlSeconds || 6 * 3600));
-  const stringToSign = 'GET\n\n\n' + expires + '\n' + canonicalResource(key);
+  const stringToSign = verb + '\n\n\n' + expires + '\n' + canonicalResource(key);
   const sig = crypto.createHmac('sha1', ACCESS_KEY_SECRET)
     .update(stringToSign, 'utf8').digest('base64');
   return objectUrl(key) +
     '?OSSAccessKeyId=' + encodeURIComponent(ACCESS_KEY_ID) +
     '&Expires=' + expires +
     '&Signature=' + encodeURIComponent(sig);
+}
+
+function signedGetUrl(key, ttlSeconds) {
+  return signedUrl(key, ttlSeconds, 'GET');
+}
+
+function signedHeadUrl(key, ttlSeconds) {
+  return signedUrl(key, ttlSeconds, 'HEAD');
 }
 
 module.exports = {
@@ -197,6 +213,7 @@ module.exports = {
   urlFor,
   keyOfUrl,
   signedGetUrl,
+  signedHeadUrl,
   putBuffer,
   putFile,
   downloadToFile,

@@ -812,19 +812,33 @@ module.exports = {
       const ext = String(fileName).toLowerCase().endsWith('.mov') ? 'mov' : 'mp4';
       const contentType = ext === 'mov' ? 'video/quicktime' : 'video/mp4';
 
-      // 秒传：同一 checksum 的可用视频已存在，直接复制引用，不重复上传/转码
+      /*
+       * 秒传：同一 checksum 的视频已存在，直接复用**成品**，不重复上传/转码。
+       *
+       * 2026-11-26（code-review 修复）三处收紧：
+       *   ① 只命中 READY 且 url 非空的行 —— QUEUED 行的源还没转完，
+       *      复用它会让两行共享 sourceUrl，转码完成后 removeByUrl 删掉共享源，
+       *      另一行就再也拿不到原片（数据损坏）；
+       *   ② 只复用成品 url/posterUrl，**不复制 sourceUrl** —— 新行不需要原片，
+       *      也不该参与"换视频删旧源"的逻辑；
+       *   ③ 限制同一上传者（uploaderAdminId），避免跨租户拿到他人视频地址。
+       *      同一个人重复上传同一段视频才秒传，语义也更符合预期。
+       */
+      const uploaderId = Number(ctx.admin && (ctx.admin.adminId || ctx.admin.id) || 0);
       if (checksum) {
         const hit = goodsMedia.rowsOf(ctx.d).filter(function (r) {
           return r.mediaType === 'video' &&
             String(r.checksum || '').toLowerCase() === checksum &&
-            (r.status === goodsMedia.STATUS.READY || r.status === goodsMedia.STATUS.QUEUED);
+            r.status === goodsMedia.STATUS.READY &&
+            !!r.url &&
+            Number(r.uploaderAdminId || 0) === uploaderId;
         })[0];
         if (hit) {
           const draft = goodsMedia.createVideoDraft(ctx.d, {
             goodsId: 0,
-            uploaderAdminId: Number(ctx.admin && (ctx.admin.adminId || ctx.admin.id) || 0),
+            uploaderAdminId: uploaderId,
           });
-          draft.sourceUrl = hit.sourceUrl || '';
+          // 只复用成品地址；sourceUrl 留空，绝不共享原片
           draft.url = hit.url || '';
           draft.posterUrl = hit.posterUrl || '';
           draft.durationMs = hit.durationMs || 0;
@@ -833,7 +847,7 @@ module.exports = {
           draft.sizeBytes = hit.sizeBytes || 0;
           draft.mimeType = hit.mimeType || 'video/mp4';
           draft.checksum = checksum;
-          draft.status = hit.status;
+          draft.status = goodsMedia.STATUS.READY;
           draft.updateTime = goodsMedia.nowText();
           adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', '秒传商品视频', String(draft.id),
             fileName, {}, { reusedFrom: hit.id, checksum: checksum });

@@ -71,13 +71,24 @@ async function receiveToFile(req, opts) {
     const fail = function (err) {
       if (settled) return;
       settled = true;
-      req.unpipe(out);
-      req.destroy();
-      out.destroy();
-      cleanup().then(function () { reject(err); }, function () { reject(err); });
+      try { req.unpipe(out); } catch (e) {}
+      if (out) { try { out.destroy(); } catch (e) {} }
+      /*
+       * 2026-11-26（code-review 修复）：先 reject 让 app.js 写出 413/400 响应。
+       * 原来先 req.destroy() 再 reject，socket 被销毁后业务错误码写不出去，
+       * 客户端只看到「连接重置/网络异常」，拿不到 41300/40008。
+       * 不 destroy socket；剩余请求体由 data 处理器静默丢弃（settled 已置位）。
+       * 临时文件等 out 的 'close' 后再删（Windows 上句柄未关会删不掉）。
+       */
+      reject(err);
+      const done = function () { cleanup().catch(function () {}); };
+      if (out && !out.closed) out.once('close', done);
+      else done();
     };
 
     req.on('data', function (chunk) {
+      // 失败后不再处理后续数据（socket 不销毁，剩余字节会继续到达）
+      if (settled) return;
       bytes += chunk.length;
       if (bytes > limit) {
         fail(bizError(41300, '请求体过大（上限 ' + Math.floor(limit / 1024 / 1024) + 'MB）'));
