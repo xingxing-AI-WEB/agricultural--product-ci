@@ -698,9 +698,18 @@ module.exports = {
     auth: 'admin',
     perm: 'goods:goods:save',
     handle: async function (ctx) {
-      if (!Buffer.isBuffer(ctx.body)) throw bizError(40008, '视频上传需 raw 二进制请求体');
-      let body = ctx.body;
-      const sourceBytes = body.length;
+      /*
+       * 2026-11-26：接受两种请求体形态
+       *   ① 流式产物 { path, bytes, sha256, cleanup }（app.js 走 STREAM_BODY_ROUTES）
+       *   ② 旧 raw Buffer（兼容未升级的客户端 / 内部脚本）
+       * 流式分支直接用 rename 接管，全程不把视频读进内存。
+       */
+      const staged = ctx.body && ctx.body.path && typeof ctx.body.cleanup === 'function' ? ctx.body : null;
+      if (!staged && !Buffer.isBuffer(ctx.body)) {
+        throw bizError(40008, '视频上传需 raw 二进制请求体');
+      }
+      const sourceBytes = staged ? staged.bytes : ctx.body.length;
+      const rawBody = staged ? null : ctx.body;
       ctx.body = null;
       const m = merchantScope.merchantOf(ctx.d, ctx.admin);
       const goodsId = num(ctx.q.goodsId, 0);
@@ -717,9 +726,17 @@ module.exports = {
         goodsId: 0,
         uploaderAdminId: Number(ctx.admin && (ctx.admin.adminId || ctx.admin.id) || 0),
       });
-      const file = await upload.saveGoodsVideoSource(draft.id, str(ctx.q.name, 'goods.mp4'), body);
-      body = null;
-      const sourceExt = String(str(ctx.q.name, 'goods.mp4')).toLowerCase().endsWith('.mov') ? 'mov' : 'mp4';
+      const fileName = str(ctx.q.name, 'goods.mp4');
+      let file;
+      try {
+        file = staged
+          ? await upload.adoptGoodsVideoSource(draft.id, fileName, staged.path, staged.bytes)
+          : await upload.saveGoodsVideoSource(draft.id, fileName, rawBody);
+      } catch (error) {
+        goodsMedia.removeRow(ctx.d, draft);
+        throw error;
+      }
+      const sourceExt = String(fileName).toLowerCase().endsWith('.mov') ? 'mov' : 'mp4';
       draft.sourceUrl = await upload.publishFile(
         file,
         'goods-videos/' + draft.id + '/source.' + sourceExt,

@@ -28,6 +28,8 @@ const staticServer = require('./static');
 const scope = require('./scope');
 const logger = require('./logger');
 const { ok, fail, readBody, readRawBody, parseQuery, corsHeaders } = require('./http');
+const { receiveToFile } = require('./streamUpload');
+const upload = require('./upload');
 const requestGate = require('./requestGate');
 const uploadGate = require('./uploadGate');
 const uploadLimits = require('./uploadLimits');
@@ -50,6 +52,27 @@ const RAW_BODY_ROUTES = {
   'POST /api/mp/payment/wechat/notify': 256 * 1024,
   'POST /api/mp/payment/wechat/refund-notify': 256 * 1024,
   'POST /api/mp/logistics/kuaidi100/callback': 256 * 1024,
+};
+
+/**
+ * 走「流式落盘」的 raw 路由（2026-11-26，P1）。
+ *
+ * 这些路由的请求体只可能是大视频：改成边收边写临时文件，内存恒定在一个 chunk。
+ *
+ * 刻意**不包含** `POST /api/mp/upload/goods-video`：商家端小程序走
+ * multipart/form-data，multipartFile() 需要在完整 Buffer 上 indexOf 找边界，
+ * 属于随机访问，无法流式解析。要彻底解决需要引入流式 multipart 解析器
+ * （或让小程序改用 raw 直传），列为后续项，不在本次改动范围内。
+ *
+ * 支付/物流回调同样不在此列 —— 它们是小 JSON，readRawBody 的 Buffer 语义更简单。
+ *
+ * 业务处理器通过 ctx.body 拿到 { path, bytes, sha256, cleanup }，
+ * 由 app.js 在请求结束时统一 cleanup（无论成功失败）。
+ */
+const STREAM_BODY_ROUTES = {
+  'POST /api/admin/upload/video': true,
+  'POST /api/admin/upload/goods-video': true,
+  'POST /api/admin/story-videos/upload': true,
 };
 
 /**
@@ -155,8 +178,10 @@ function buildContext(req, url, body, d) {
     save: function () {}, // 写回由请求结束时的作用域提交负责
   };
   // GET 用 query；POST/PUT 用 body；两者合并后再补 query（便于 POST 带查询参数）
-  // raw 二进制（视频上传）不进 q：Buffer 的索引属性会被展开成几千万个键
-  ctx.q = Buffer.isBuffer(ctx.body)
+  // raw 二进制（视频上传）不进 q：Buffer 的索引属性会被展开成几千万个键。
+  // 流式落盘产物（{ path, bytes, sha256, cleanup }）同理不能合并进 q。
+  const isStaged = !!(ctx.body && ctx.body.path && typeof ctx.body.cleanup === 'function');
+  ctx.q = (Buffer.isBuffer(ctx.body) || isStaged)
     ? Object.assign({}, ctx.query)
     : Object.assign({}, ctx.query, ctx.body);
   return ctx;
@@ -299,14 +324,37 @@ function handleRequest(req, res) {
     return fail(res, 40400, '接口不存在：' + key, 404);
   }
 
-  // 头像上传是唯一允许大请求体的接口（base64 图片，其余接口保持 1MB 上限）；
-  // 视频上传走 raw 二进制（Buffer 直接进 ctx.body，业务侧自行校验）
+  // 头像上传是允许大请求体的 JSON 接口（base64 图片，其余 JSON 接口保持 1MB 上限）。
+  // 视频上传走 raw 二进制：2026-11-26 起改为「边收边写临时文件」，
+  // 内存恒定在一个 chunk，不再把整个视频读进 Buffer。
   const rawLimit = RAW_BODY_ROUTES[key];
+  const streamToDisk = rawLimit && STREAM_BODY_ROUTES[key];
   const readAndHandle = function () {
-  return Promise.resolve(rawLimit
-    ? readRawBody(req, rawLimit)
-    : readBody(req, url.pathname === '/api/mp/user/avatar' ? 4 * 1024 * 1024 : undefined))
+  // 流式分支：把一个 { path, bytes, sha256, cleanup } 交给业务层
+  const bodyPromise = rawLimit
+    ? (streamToDisk
+        ? receiveToFile(req, {
+            uploadRoot: upload.ROOT,
+            limitBytes: rawLimit,
+            ext: String(url.searchParams.get('name') || 'mp4').toLowerCase().split('.').pop() || 'mp4',
+          })
+        : readRawBody(req, rawLimit))
+    : readBody(req, url.pathname === '/api/mp/user/avatar' ? 4 * 1024 * 1024 : undefined);
+  return Promise.resolve(bodyPromise)
     .then(function (body) {
+      // 流式产物必须在本次请求内一定清理（成功由业务转存后删除，失败由 finally 兜底）
+      const stagedFile = body && body.path && body.cleanup ? body : null;
+      const finishWithCleanup = function (fn) {
+        return Promise.resolve()
+          .then(fn)
+          .finally(function () {
+            if (stagedFile) {
+              return stagedFile.cleanup().catch(function () {});
+            }
+            return null;
+          });
+      };
+      return finishWithCleanup(function () {
       return requestGate.run(function () {
         /*
          * 两个 GET 会顺带写资金/佣金状态，必须一起上锁：
@@ -482,6 +530,7 @@ function handleRequest(req, res) {
         });
         });
         });
+      });
       });
     });
   };

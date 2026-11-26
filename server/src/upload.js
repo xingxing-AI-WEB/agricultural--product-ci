@@ -240,6 +240,90 @@ async function removeByUrl(url) {
   }
 }
 
+/**
+ * 从「已落盘的临时文件」接管为商品视频原始素材（2026-11-26 流式上传）。
+ *
+ * 流式上传把请求体直接写到了 .incoming 下的临时文件；这里优先用 rename
+ * （同一分区，零拷贝），跨分区时退化为 copy+unlink。全程不把视频读进内存。
+ *
+ * @returns {Promise<string>} 目标绝对路径
+ */
+async function adoptGoodsVideoSource(id, name, srcPath, sizeBytes) {
+  if (!srcPath) throw bizError(40008, '缺少视频内容');
+  const limit = MAX_VIDEO_BYTES;
+  const bytes = Number(sizeBytes) || 0;
+  if (bytes > limit) {
+    throw bizError(40008, '商品视频不能超过 ' + uploadLimits.MAX_VIDEO_MB + 'MB');
+  }
+  const ext = String(name || '').toLowerCase().split('.').pop().replace(/^\./, '');
+  if (['mp4', 'mov'].indexOf(ext) === -1) {
+    throw bizError(40008, '商品视频仅支持 MP4 / MOV');
+  }
+  ensureDir();
+  await fsp.mkdir(goodsVideoDir(id), { recursive: true });
+  const target = goodsVideoSourcePath(id, name);
+  try {
+    await fsp.rename(srcPath, target);
+  } catch (e) {
+    // EXDEV：临时目录与上传目录不在同一分区
+    await fsp.copyFile(srcPath, target);
+    try { await fsp.unlink(srcPath); } catch (e2) {}
+  }
+  return target;
+}
+
+/**
+ * 从已落盘临时文件接管为故事视频原始素材（2026-11-26 流式上传）。
+ * @returns {Promise<string>} 目标绝对路径
+ */
+async function adoptStorySource(id, name, srcPath, sizeBytes) {
+  if (!srcPath) throw bizError(40008, '缺少视频内容');
+  const bytes = Number(sizeBytes) || 0;
+  if (bytes > MAX_STORY_VIDEO_BYTES) {
+    throw bizError(40008, '视频不能超过 ' + uploadLimits.MAX_VIDEO_MB + 'MB');
+  }
+  const ext = String(name || '').toLowerCase().split('.').pop().replace(/^\./, '');
+  if (['mp4', 'mov'].indexOf(ext) === -1) {
+    throw bizError(40008, '仅支持 MP4 / MOV 视频');
+  }
+  ensureDir();
+  await fsp.mkdir(storyDir(id), { recursive: true });
+  const target = storySourcePath(id, name);
+  try {
+    await fsp.rename(srcPath, target);
+  } catch (e) {
+    await fsp.copyFile(srcPath, target);
+    try { await fsp.unlink(srcPath); } catch (e2) {}
+  }
+  return target;
+}
+
+/**
+ * 老链路（/api/admin/upload/video）从临时文件接管，返回相对 URL。
+ * 文件名规则与 saveVideo 保持一致，便于存量代码与日志兼容。
+ * @returns {Promise<string>} /uploads/xxx.mp4
+ */
+async function adoptFarmerVideo(name, srcPath, sizeBytes) {
+  if (!srcPath) throw bizError(40008, '缺少视频内容');
+  const bytes = Number(sizeBytes) || 0;
+  if (bytes > MAX_VIDEO_BYTES) {
+    throw bizError(40008, '视频不能超过 ' + uploadLimits.MAX_VIDEO_MB + 'MB');
+  }
+  const ext = VIDEO_WHITELIST[String(name || '').toLowerCase().split('.').pop().replace(/^\./, '')];
+  if (!ext) throw bizError(40008, '不支持的视频格式（仅支持 MP4/MOV）');
+  const base = String(name).replace(/\.[^.]*$/, '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || 'video';
+  const file = base + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + '.' + ext;
+  ensureDir();
+  const target = path.join(ROOT, file);
+  try {
+    await fsp.rename(srcPath, target);
+  } catch (e) {
+    await fsp.copyFile(srcPath, target);
+    try { await fsp.unlink(srcPath); } catch (e2) {}
+  }
+  return '/uploads/' + file;
+}
+
 module.exports = {
   saveImage,
   saveVideo,
@@ -248,6 +332,9 @@ module.exports = {
   storyDir,
   storySourcePath,
   saveGoodsVideoSource,
+  adoptGoodsVideoSource,
+  adoptStorySource,
+  adoptFarmerVideo,
   removeGoodsVideoDir,
   goodsVideoDir,
   goodsVideoSourcePath,

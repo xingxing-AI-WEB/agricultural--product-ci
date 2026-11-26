@@ -144,13 +144,22 @@ module.exports = {
     auth: 'admin',
     perm: 'farmer:story:edit',
     handle: async function (ctx) {
-      if (!Buffer.isBuffer(ctx.body)) throw bizError(40008, '视频上传需 raw 二进制请求体');
-      let body = ctx.body;
-      const sourceBytes = body.length;
+      /*
+       * 2026-11-26：接受流式产物 { path, bytes, sha256, cleanup }（首选）
+       * 或旧 raw Buffer（兼容脚本）。流式分支用 rename 接管，不进内存。
+       */
+      const staged = ctx.body && ctx.body.path && typeof ctx.body.cleanup === 'function' ? ctx.body : null;
+      if (!staged && !Buffer.isBuffer(ctx.body)) {
+        throw bizError(40008, '视频上传需 raw 二进制请求体');
+      }
+      const sourceBytes = staged ? staged.bytes : ctx.body.length;
+      const rawBody = staged ? null : ctx.body;
       ctx.body = null;
       const id = storyVideos.nextId(ctx.d);
       const sourceName = str(ctx.q.name, 'video.mp4').slice(0, 255);
-      const sourcePath = await upload.saveStorySource(id, sourceName, body);
+      const sourcePath = staged
+        ? await upload.adoptStorySource(id, sourceName, staged.path, staged.bytes)
+        : await upload.saveStorySource(id, sourceName, rawBody);
       body = null;
       try {
         await videoProcessor.probe(sourcePath);

@@ -404,15 +404,27 @@ module.exports = {
     auth: 'admin',
     perm: 'farmer:story:edit',
     handle: async function (ctx) {
-      if (!Buffer.isBuffer(ctx.body)) throw bizError(40008, '视频上传需 raw 二进制请求体');
-      let body = ctx.body;
-      const sourceBytes = body.length;
+      /*
+       * 2026-11-26：接受流式产物或旧 raw Buffer。
+       * 流式分支用 rename 接管临时文件，全程不把视频读进内存。
+       */
+      const staged = ctx.body && ctx.body.path && typeof ctx.body.cleanup === 'function' ? ctx.body : null;
+      if (!staged && !Buffer.isBuffer(ctx.body)) {
+        throw bizError(40008, '视频上传需 raw 二进制请求体');
+      }
+      const sourceBytes = staged ? staged.bytes : ctx.body.length;
+      const rawBody = staged ? null : ctx.body;
       ctx.body = null;
       const name = str(ctx.q.name, 'video.mp4');
-      const file = await upload.saveVideo(name, body);
-      body = null;
-      const key = 'farmer-videos/' + path.basename(file);
-      const url = await upload.publishAndCleanup(file, key, 'video/mp4');
+
+      // 两种路径都收敛成「本地绝对路径」，再统一走 publishAndCleanup 推到 OSS / 转成相对 URL
+      const localFile = staged
+        ? require('path').join(upload.ROOT, (await upload.adoptFarmerVideo(name, staged.path, staged.bytes))
+            .replace(/^\/uploads\//, ''))
+        : await upload.saveVideo(name, rawBody);
+
+      const key = 'farmer-videos/' + path.basename(localFile);
+      const url = await upload.publishAndCleanup(localFile, key, 'video/mp4');
       adminRules.writeOperationLog(ctx.d, ctx.admin, '农户管理', '上传故事视频', '', str(ctx.q.name),
         {}, { url: url, bytes: sourceBytes });
       ctx.save();
