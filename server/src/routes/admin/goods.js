@@ -3,6 +3,9 @@
 const adminRules = require('../../adminRules');
 const merchantScope = require('../../merchantScope');
 const upload = require('../../upload');
+const oss = require('../../oss');
+const ossMultipart = require('../../ossMultipart');
+const uploadLimits = require('../../uploadLimits');
 const goodsSku = require('../../goodsSku');
 const productCatalog = require('../../productCatalog');
 const farmerQualifications = require('../../farmerQualifications');
@@ -725,6 +728,9 @@ module.exports = {
       const draft = goodsMedia.createVideoDraft(ctx.d, {
         goodsId: 0,
         uploaderAdminId: Number(ctx.admin && (ctx.admin.adminId || ctx.admin.id) || 0),
+        // 2026-11-26（P2）：流式落盘时顺手算了 sha256，存下来供秒传去重。
+        // 走旧 Buffer 路径时没有该值，留空即可（秒传只对算过指纹的视频生效）。
+        checksum: staged && staged.sha256 ? staged.sha256 : '',
       });
       const fileName = str(ctx.q.name, 'goods.mp4');
       let file;
@@ -776,6 +782,145 @@ module.exports = {
         status: draft.status,
         statusText: goodsMedia.STATUS_TEXT[draft.status],
         bytes: sourceBytes,
+      };
+    },
+  },
+
+  /**
+   * 直传凭证 + 秒传判定（2026-11-26，P2）。
+   *
+   * 客户端流程：
+   *   1) 本地算文件 checksum（分片 MD5 即可），先调本接口
+   *   2) 若同一 (bizType,bizId,checksum) 已有 ready 记录 → 直接秒传，返回 reused=true
+   *   3) 否则返回 upload 凭证（policy / signedPutUrl），客户端把字节直接 PUT 到 OSS，
+   *      **完全不经过 Node**（这是 P2 的核心收益：不再吃服务端带宽与内存）
+   *   4) 客户端调 /api/admin/upload/goods-video/complete 让服务端 HEAD 校验并建草稿行
+   *
+   * 为什么不在本接口直接建草稿行：草稿行要在「对象确实存在」之后建，
+   * 否则用户拿到凭证但从未上传，库里会留一堆空记录。
+   */
+  'POST /api/admin/goods-video/upload-ticket': {
+    auth: 'admin',
+    perm: 'goods:goods:save',
+    handle: function (ctx) {
+      const checksum = String(ctx.q.checksum || '').trim().toLowerCase();
+      const fileName = str(ctx.q.name, 'goods.mp4').slice(0, 120);
+      const size = num(ctx.q.size, 0);
+      if (size > uploadLimits.MAX_VIDEO_BYTES) {
+        throw bizError(40008, '商品视频不能超过 ' + uploadLimits.MAX_VIDEO_MB + 'MB');
+      }
+      const ext = String(fileName).toLowerCase().endsWith('.mov') ? 'mov' : 'mp4';
+      const contentType = ext === 'mov' ? 'video/quicktime' : 'video/mp4';
+
+      // 秒传：同一 checksum 的可用视频已存在，直接复制引用，不重复上传/转码
+      if (checksum) {
+        const hit = goodsMedia.rowsOf(ctx.d).filter(function (r) {
+          return r.mediaType === 'video' &&
+            String(r.checksum || '').toLowerCase() === checksum &&
+            (r.status === goodsMedia.STATUS.READY || r.status === goodsMedia.STATUS.QUEUED);
+        })[0];
+        if (hit) {
+          const draft = goodsMedia.createVideoDraft(ctx.d, {
+            goodsId: 0,
+            uploaderAdminId: Number(ctx.admin && (ctx.admin.adminId || ctx.admin.id) || 0),
+          });
+          draft.sourceUrl = hit.sourceUrl || '';
+          draft.url = hit.url || '';
+          draft.posterUrl = hit.posterUrl || '';
+          draft.durationMs = hit.durationMs || 0;
+          draft.width = hit.width || 0;
+          draft.height = hit.height || 0;
+          draft.sizeBytes = hit.sizeBytes || 0;
+          draft.mimeType = hit.mimeType || 'video/mp4';
+          draft.checksum = checksum;
+          draft.status = hit.status;
+          draft.updateTime = goodsMedia.nowText();
+          adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', '秒传商品视频', String(draft.id),
+            fileName, {}, { reusedFrom: hit.id, checksum: checksum });
+          ctx.save();
+          return {
+            reused: true,
+            mediaId: draft.id,
+            status: draft.status,
+            statusText: goodsMedia.STATUS_TEXT[draft.status],
+            url: draft.url || '',
+          };
+        }
+      }
+
+      // 新上传：占用一个草稿 id 作为 OSS key 前缀，凭证只能写这个前缀
+      const draft = goodsMedia.createVideoDraft(ctx.d, {
+        goodsId: 0,
+        uploaderAdminId: Number(ctx.admin && (ctx.admin.adminId || ctx.admin.id) || 0),
+      });
+      const key = 'goods-videos/' + draft.id + '/source.' + ext;
+      if (checksum) draft.checksum = checksum;
+      draft.updateTime = goodsMedia.nowText();
+
+      const ticket = oss.enabled()
+        ? ossMultipart.createUploadPolicy(key, {
+            maxBytes: uploadLimits.MAX_VIDEO_BYTES,
+            contentType: contentType,
+            expireSeconds: 900,
+          })
+        : null;
+
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', '申请商品视频直传凭证', String(draft.id),
+        fileName, {}, { key: key, size: size });
+      ctx.save();
+
+      return {
+        reused: false,
+        mediaId: draft.id,
+        // OSS 未配置时回退为服务端中转（本地模式），hasDirectUpload=false
+        hasDirectUpload: !!ticket,
+        key: key,
+        contentType: contentType,
+        maxBytes: uploadLimits.MAX_VIDEO_BYTES,
+        ticket: ticket,
+      };
+    },
+  },
+
+  /**
+   * 直传完成回执：服务端 HEAD 校验对象确实存在且大小合理，再置为 queued 进入转码。
+   */
+  'POST /api/admin/goods-video/upload-complete': {
+    auth: 'admin',
+    perm: 'goods:goods:save',
+    handle: async function (ctx) {
+      const mediaId = num(ctx.q.mediaId);
+      const row = goodsMedia.find(ctx.d, mediaId);
+      if (!row || row.mediaType !== 'video') throw bizError(40004, '视频不存在');
+      if (!goodsMedia.canUseDraft(row, ctx.admin)) throw bizError(40004, '视频不存在');
+
+      const key = String(ctx.q.key || '').trim();
+      if (!key) throw bizError(40001, '缺少对象 key');
+      // key 必须落在本行自己的目录下，防止越权覆盖别人的对象
+      const expectedPrefix = 'goods-videos/' + row.id + '/source.';
+      if (key.indexOf(expectedPrefix) !== 0) throw bizError(40001, '对象 key 与视频不匹配');
+
+      const head = await ossMultipart.headObject(key);
+      if (!head.exists) throw bizError(40030, '未在存储中找到已上传的文件，请重新上传');
+      if (head.size > uploadLimits.MAX_VIDEO_BYTES) {
+        throw bizError(40008, '商品视频不能超过 ' + uploadLimits.MAX_VIDEO_MB + 'MB');
+      }
+
+      row.sourceUrl = oss.urlFor(key);
+      row.sizeBytes = head.size;
+      row.mimeType = 'video/mp4';
+      row.status = goodsMedia.STATUS.QUEUED;
+      row.errorMessage = '';
+      row.updateTime = goodsMedia.nowText();
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', '直传商品视频完成', String(row.id),
+        '', {}, { key: key, bytes: head.size });
+      ctx.save();
+      goodsVideoProcessor.kick();
+      return {
+        mediaId: row.id,
+        status: row.status,
+        statusText: goodsMedia.STATUS_TEXT[row.status],
+        bytes: head.size,
       };
     },
   },

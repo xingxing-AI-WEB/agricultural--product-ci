@@ -196,6 +196,9 @@ function createRow(d, patch) {
     /** 上传者（运营/商家账号 id）：草稿行只能由上传者本人挂载、删除或重转码 */
     uploaderAdminId: Number(patch.uploaderAdminId || 0),
     sourceUrl: patch.sourceUrl || '',
+    // 2026-11-26（P2）：内容指纹。createRow 是字段白名单，不在这里点名就会被丢掉，
+    // 而 createVideoDraft 只是转调本函数——漏了它秒传永远命中不了。
+    checksum: String(patch.checksum || '').toLowerCase().slice(0, 64),
     attemptCount: Number(patch.attemptCount || 0),
     leaseUntil: Number(patch.leaseUntil || 0),
     createTime: now,
@@ -377,6 +380,9 @@ function createVideoDraft(d, patch) {
     sourceUrl: String(patch.sourceUrl || '').slice(0, 512),
     status: STATUS.UPLOADED,
     mimeType: patch.mimeType || 'video/mp4',
+    // 2026-11-26（P2）：内容指纹，用于秒传去重。小写十六进制，空串表示未计算。
+    checksum: String(patch.checksum || '').toLowerCase().slice(0, 64),
+    sizeBytes: Number(patch.sizeBytes || 0),
     uploaderAdminId: Number(patch.uploaderAdminId || 0),
   });
 }

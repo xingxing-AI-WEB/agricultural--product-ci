@@ -15,6 +15,7 @@ const path = require('path');
 
 const { bizError } = require('./http');
 const oss = require('./oss');
+const ossMultipart = require('./ossMultipart');
 const uploadLimits = require('./uploadLimits');
 
 const ROOT = process.env.XZ_UPLOAD_DIR || path.join(__dirname, '..', 'data', 'uploads');
@@ -91,16 +92,30 @@ async function saveVideo(name, buf) {
   return '/uploads/' + file;
 }
 
-/** Upload a locally generated/staged file and return its durable URL. */
-async function publishFile(file, key, contentType) {
+/**
+ * 把本地文件发布到「持久存储」，返回可对外访问的 URL。
+ *
+ * 2026-11-26（P2）：
+ *   - OSS 下改用**分片上传**（ossMultipart.putFileMultipart），单片 5MB、独立重试。
+ *     原来 putFile 是单请求整文件 PUT，弱网下一旦超时就整包白传，且长期占上传池槽位。
+ *   - 本地模式下仍是 /uploads 相对路径，行为不变。
+ *
+ * @param {string} file 本地文件绝对路径
+ * @param {string} key OSS 对象 key
+ * @param {string} [contentType]
+ * @param {object} [opts] { onProgress(percent) }
+ */
+async function publishFile(file, key, contentType, opts) {
   if (!file || !fs.existsSync(file)) throw new Error('待发布文件不存在');
-  if (oss.enabled()) return oss.putFile(key, file, contentType || 'application/octet-stream');
+  if (oss.enabled()) {
+    return ossMultipart.putFileMultipart(key, file, contentType || 'application/octet-stream', opts);
+  }
   return toUploadUrl(file);
 }
 
 /** Upload a file that is no longer needed locally after successful publication. */
-async function publishAndCleanup(file, key, contentType) {
-  const url = await publishFile(file, key, contentType);
+async function publishAndCleanup(file, key, contentType, opts) {
+  const url = await publishFile(file, key, contentType, opts);
   if (oss.enabled()) {
     try { await fsp.unlink(file); } catch (e) {}
   }

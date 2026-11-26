@@ -188,7 +188,11 @@ function signedGetUrl(key, ttlSeconds) {
 module.exports = {
   BUCKET,
   ENDPOINT,
+  // 2026-11-26：分片上传/直传签名模块（ossMultipart.js）需要直接读取凭证与 base
+  ACCESS_KEY_ID,
+  ACCESS_KEY_SECRET,
   enabled,
+  publicBase,
   objectUrl,
   urlFor,
   keyOfUrl,

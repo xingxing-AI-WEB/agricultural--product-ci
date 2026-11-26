@@ -1820,6 +1820,9 @@ const SPECS = [
         status: m.status || 'ready',
         error_message: m.errorMessage || '',
         source_url: m.sourceUrl || '',
+        // 2026-11-26（P2）：内容指纹，秒传去重用；必须在 to/from 两侧都落地，
+        // 否则 MySQL 下 checksum 会被静默丢弃，秒传永远命中不了。
+        checksum: String(m.checksum || '').toLowerCase().slice(0, 64),
         uploader_admin_id: Number(m.uploaderAdminId || 0),
         attempt_count: Number(m.attemptCount || 0),
         lease_until: Number(m.leaseUntil || 0),
@@ -1845,6 +1848,7 @@ const SPECS = [
         status: r.status || 'ready',
         errorMessage: r.error_message || '',
         sourceUrl: r.source_url || '',
+        checksum: String(r.checksum || '').toLowerCase(),
         uploaderAdminId: Number(r.uploader_admin_id || 0),
         attemptCount: Number(r.attempt_count || 0),
         leaseUntil: Number(r.lease_until || 0),
@@ -3311,6 +3315,8 @@ const COLUMN_MIGRATIONS = [
     table: 'goods_media',
     columns: [
       { name: 'uploader_admin_id', ddl: 'ADD COLUMN `uploader_admin_id` INT NOT NULL DEFAULT 0' },
+      // 2026-11-26（P2）：秒传去重的内容指纹。老库必须补列，否则写入即报 unknown column。
+      { name: 'checksum', ddl: "ADD COLUMN `checksum` VARCHAR(64) NOT NULL DEFAULT ''" },
     ],
   },
   {
@@ -3481,10 +3487,13 @@ async function ensureDomainTables() {
       "`size_bytes` BIGINT NOT NULL DEFAULT 0,`mime_type` VARCHAR(64) NOT NULL DEFAULT ''," +
       "`sort` INT NOT NULL DEFAULT 0,`status` VARCHAR(24) NOT NULL DEFAULT 'ready'," +
       "`error_message` VARCHAR(255) NOT NULL DEFAULT '',`source_url` VARCHAR(512) NOT NULL DEFAULT ''," +
+      // 2026-11-26（P2）：内容指纹，秒传去重；索引用于按 checksum 查已有视频
+      "`checksum` VARCHAR(64) NOT NULL DEFAULT ''," +
       "`uploader_admin_id` INT NOT NULL DEFAULT 0," +
       "`attempt_count` INT NOT NULL DEFAULT 0,`lease_until` BIGINT NOT NULL DEFAULT 0," +
       "`create_time` DATETIME NOT NULL,`update_time` DATETIME NOT NULL," +
       "PRIMARY KEY (`id`),KEY `idx_goods_sort` (`goods_id`,`sort`)," +
+      "KEY `idx_checksum` (`checksum`)," +
       "KEY `idx_status` (`status`,`media_type`)) ENGINE=InnoDB",
     "CREATE TABLE IF NOT EXISTS `reviews` (" +
       "`id` INT NOT NULL,`order_no` VARCHAR(32) NOT NULL DEFAULT ''," +

@@ -200,6 +200,7 @@ CREATE TABLE IF NOT EXISTS `goods_media` (
   `status`        VARCHAR(24) NOT NULL DEFAULT 'ready' COMMENT 'uploaded/queued/processing/ready/failed',
   `error_message` VARCHAR(255) NOT NULL DEFAULT '',
   `source_url`    VARCHAR(512) NOT NULL DEFAULT '' COMMENT '视频原始素材（转码用）',
+  `checksum`      VARCHAR(64) NOT NULL DEFAULT '' COMMENT '内容指纹，秒传去重（2026-11-26）',
   `uploader_admin_id` INT NOT NULL DEFAULT 0 COMMENT '上传者账号 id；草稿行只能由本人操作',
   `attempt_count` INT NOT NULL DEFAULT 0,
   `lease_until`   BIGINT NOT NULL DEFAULT 0 COMMENT '转码租约（多实例防重）',
