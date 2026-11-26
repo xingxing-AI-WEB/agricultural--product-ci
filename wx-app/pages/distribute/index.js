@@ -309,7 +309,13 @@ Page({
   // ---------- 分享 ----------
   /**
    * 分享给好友（转发卡片）：链接带推荐码，好友点进来就能建立推荐关系。
-   * 商品来源改为货架当前列表 —— 精选位只有 4 件，货架里分享任何一件都要带得出去。
+   *
+   * 2026-11-26（修复①）：商品来源优先取「分享按钮的 data-id」。
+   * 原来只从 e.target.dataset 取 goodsId，但卡片上没有分享按钮（只有「生成海报」），
+   * 用户只能走右上角菜单 —— 那时 dataset 为空 → goodsId=0 → 回落首页，
+   * 于是「去分享」永远看不到商品。
+   * 现在卡片上有 open-type="share" 按钮，e.target.dataset.id 会带上具体商品；
+   * 右上角菜单分享仍回落到首页（无具体商品时不应生成 goodsId=0 的死链）。
    */
   onShareAppMessage: function (e) {
     const ds = (e && e.target && e.target.dataset) || {};

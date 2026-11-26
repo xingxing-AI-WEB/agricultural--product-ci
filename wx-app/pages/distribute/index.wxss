@@ -478,6 +478,53 @@
   border: 0;
 }
 
+/*
+ * 2026-11-26（修复①）：分享按钮。
+ * 网格视图：卡片底部整宽按钮，比「生成海报」更醒目 —— 分享是这一页的核心动作。
+ * 列表视图：与「生成海报」并排一行（st-g-acts），不抢纵向空间。
+ */
+.st-g-share {
+  margin: 12rpx 0 0;
+  padding: 0;
+  height: 60rpx;
+  line-height: 60rpx;
+  font-size: 23rpx;
+  font-weight: 600;
+  color: #fff;
+  background: #4A7A60;
+  border-radius: 999rpx;
+  border: 0;
+}
+.st-g-share::after {
+  border: 0;
+}
+.st-g-acts {
+  display: flex;
+  gap: 12rpx;
+  margin-top: 12rpx;
+}
+.st-g-share2 {
+  margin: 0;
+  padding: 0;
+  flex: 1;
+  height: 56rpx;
+  line-height: 56rpx;
+  font-size: 23rpx;
+  font-weight: 600;
+  color: #fff;
+  background: #4A7A60;
+  border-radius: 999rpx;
+  border: 0;
+}
+.st-g-share2::after {
+  border: 0;
+}
+.st-g.is-row .st-g-poster2 {
+  margin: 0;
+  flex: 1;
+  width: auto;
+}
+
 .st-more {
   padding: 24rpx 0 10rpx;
   text-align: center;

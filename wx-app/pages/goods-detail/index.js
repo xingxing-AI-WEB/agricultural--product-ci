@@ -89,6 +89,10 @@ Page({
     this.setData({
       goodsId: (query && query.goodsId) || '',
       from: (query && query.from) || 'home_rec',
+      // 2026-11-26（修复①）：记住入口链接带的推荐码，分享出去时透传。
+      // 之前分享链是「小摊→详情→分享」，推荐码在第二跳就丢了，
+      // 从详情页分享出去的商品无法建立推荐关系。
+      _inviteCode: (query && query.inviteCode) || '',
       statusBarHeight: g.statusBarHeight || 20,
       // 导航行高度按胶囊实测，不写死 44：胶囊更高的机型上写死会让浮层压住内容
       navTotalHeight: g.navTotalHeight || 64,
@@ -578,9 +582,13 @@ Page({
 
   /** 仅微信原生分享（Q6） */
   onShareAppMessage: function () {
+    // 2026-11-26（修复①）：透传入口链接携带的推荐码，让「小摊→详情→再分享」
+    // 整条链路都能建立推荐关系。之前第二跳就丢了邀请码。
+    const code = this.data._inviteCode;
+    const base = '/pages/goods-detail/index?goodsId=' + this.data.goodsId;
     return {
       title: this.data.name || '乡善集 · 乡里的好农货',
-      path: '/pages/goods-detail/index?goodsId=' + this.data.goodsId,
+      path: code ? base + '&inviteCode=' + code : base,
       imageUrl: this.data.images[0] || '',
     };
   },

@@ -93,6 +93,24 @@
   color: #C44B3B;
   margin-left: 6rpx;
 }
+
+/* 2026-11-26（修复③）：经营意向开关 */
+.fa-switch-row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin-top: 12rpx;
+}
+.fa-switch-text {
+  font-size: 23rpx;
+  color: #7A6C58;
+}
+.fa-hint {
+  margin-top: 10rpx;
+  font-size: 21rpx;
+  color: #A79A84;
+  line-height: 1.5;
+}
 .fa-input {
   margin-top: 12rpx;
   height: 84rpx;

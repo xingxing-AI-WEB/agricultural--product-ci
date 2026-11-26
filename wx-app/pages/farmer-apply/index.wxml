@@ -95,6 +95,19 @@
         </view>
       </view>
 
+      <!-- 经营意向：是否销售加工食品（2026-11-26 修复③） -->
+      <view wx:if="{{editable}}" class="fa-card">
+        <view class="fa-card-t">经营意向</view>
+        <view class="fa-field">
+          <view class="fa-label">是否销售加工食品</view>
+          <view class="fa-switch-row">
+            <switch checked="{{sellsProcessedFood}}" bindchange="onToggleProcessedFood" color="#4A7A60" />
+            <text class="fa-switch-text">{{sellsProcessedFood ? '是（需上传食品经营资质）' : '否（只卖生鲜/初级农产品或手工作品）'}}</text>
+          </view>
+          <view class="fa-hint">选「是」后，下方「食品加工资质」变为必传；审核通过后资质会在店铺页展示。</view>
+        </view>
+      </view>
+
       <!-- 认证材料 -->
       <view class="fa-card">
         <view class="fa-card-t">认证材料</view>

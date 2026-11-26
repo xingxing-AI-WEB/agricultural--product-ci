@@ -277,10 +277,40 @@ module.exports = {
       if (!shop) throw bizError(40405, '店铺不存在');
       if (!visible(shop)) throw bizError(40405, '店铺暂停营业');
 
+      /*
+       * 2026-11-26（修复②）：附带食品加工资质。
+       * 之前只返回 shopLicense.publicView（营业执照），入驻时上传的食品资质
+       * 审核通过后存在 farmerQualifications 里，但 C 端店铺页看不到 ——
+       * 用户说「审核通过后展示在店铺下面」，现在补上。
+       *
+       * 只公示「已通过审核且未过期」的资质（与营业执照同一口径）。
+       */
+      const farmerQualifications = require('../farmerQualifications');
+      const productCatalog = require('../productCatalog');
+      const foodQualifications = [];
+      const farmerId = Number(shop.farmerId || 0);
+      if (farmerId) {
+        const allTypes = productCatalog.PROCESSED_FOOD_QUALIFICATIONS
+          .filter(function (r) { return r.accepted; })
+          .map(function (r) { return r.key; });
+        farmerQualifications.listValid(ctx.d, farmerId, allTypes).forEach(function (row) {
+          foodQualifications.push({
+            typeCode: row.typeCode || '',
+            typeLabel: (productCatalog.PROCESSED_FOOD_QUALIFICATIONS.filter(function (x) {
+              return x.key === row.typeCode;
+            })[0] || {}).name || row.typeCode || '',
+            issuer: row.issuer || '',
+            validTo: row.validTo || '',
+            statusText: '有效',
+          });
+        });
+      }
+
       return {
         shopId: shop.shopId,
         name: shop.name,
         license: shopLicense.publicView(shop),
+        foodQualifications: foodQualifications,
       };
     },
   },

@@ -229,6 +229,15 @@ module.exports = {
         return t.required && uploadedKeys.indexOf(t.key) < 0;
       });
       if (missing.length) throw bizError(40030, '请上传' + missing[0].name);
+      /*
+       * 2026-11-26（修复③）：选了「销售加工食品」就必须传食品资质。
+       * 之前 food_license 永远是选填，入驻后没有信号告诉系统这家店要卖加工食品，
+       * 审核时不知道该不该要求资质，商品上架时又突然要求 —— 两头对不上。
+       */
+      const sellsProcessedFood = Number(q.sellsProcessedFood || 0) === 1;
+      if (sellsProcessedFood && uploadedKeys.indexOf('food_license') < 0) {
+        throw bizError(40030, '您选择了销售加工食品，请上传食品经营资质');
+      }
 
       const result = farmerProfile.applyCertification(ctx.d, ctx.user.userId, {
         name: q.name,

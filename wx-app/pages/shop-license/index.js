@@ -21,6 +21,8 @@ Page({
     name: '',
     /** 服务端公示视图；null = 还在加载 */
     license: null,
+    /** 2026-11-26（修复②）：食品加工资质（已审核通过且未过期的） */
+    foodQualifications: [],
     loading: true,
     /** 加载失败文案（40405 = 店铺已停业/不存在，属于正常下线） */
     error: '',
@@ -46,6 +48,7 @@ Page({
           loading: false,
           name: (d && d.name) || '',
           license: (d && d.license) || { disclosed: false },
+          foodQualifications: (d && d.foodQualifications) || [],
         });
       })
       .catch(function (e) {

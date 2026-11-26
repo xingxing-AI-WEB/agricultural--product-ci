@@ -48,6 +48,8 @@ Page({
     agreed: false,
     authOpen: false,
     submitting: false,
+    /** 2026-11-26（修复③）：是否销售加工食品——选「是」则 food_license 变必传 */
+    sellsProcessedFood: false,
   },
 
   onLoad: function () {
@@ -236,6 +238,14 @@ Page({
     });
   },
 
+  /* ---------------- 经营意向 ---------------- */
+
+  /** 2026-11-26（修复③）：切换「是否销售加工食品」 */
+  onToggleProcessedFood: function (e) {
+    const on = !!(e && e.detail && e.detail.value);
+    this.setData({ sellsProcessedFood: on });
+  },
+
   /* ---------------- 提交 ---------------- */
 
   onSubmit: function () {
@@ -256,6 +266,14 @@ Page({
       return t.required && uploaded.indexOf(t.key) < 0;
     });
     if (missing.length) return toast('请上传' + missing[0].name);
+    /*
+     * 2026-11-26（修复③）：选了「销售加工食品」就必须传食品资质。
+     * 之前 food_license 是选填项，入驻后没有信号告诉系统「这家店要卖加工食品」，
+     * 审核时也不知道该不该要求资质。
+     */
+    if (d.sellsProcessedFood && uploaded.indexOf('food_license') < 0) {
+      return toast('您选择了销售加工食品，请上传食品经营资质');
+    }
     if (!d.agreed) return toast('请先阅读并同意授权说明');
 
     this.setData({ submitting: true });
@@ -272,6 +290,8 @@ Page({
           return { type: m.type, name: m.name, url: m.url || '' };
         }),
         agreed: true,
+        // 2026-11-26（修复③）：告诉服务端这家店是否卖加工食品，审核时据此判定资质要求
+        sellsProcessedFood: d.sellsProcessedFood ? 1 : 0,
       })
       .then(function () {
         self.setData({ submitting: false });

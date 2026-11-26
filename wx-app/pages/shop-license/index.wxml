@@ -63,6 +63,34 @@
       </view>
 
       <!--
+        2026-11-26（修复②）：食品加工资质。
+        入驻时上传的食品资质审核通过后展示在这里，让买家知道这家店的加工食品
+        是有合法资质的。与营业执照同一口径：只展示已审核通过且未过期的。
+      -->
+      <view wx:if="{{foodQualifications.length}}" class="sl-card">
+        <view class="sl-card-hd">食品经营资质</view>
+        <block wx:for="{{foodQualifications}}" wx:key="typeCode">
+          <view class="sl-row">
+            <text class="sl-k">{{item.typeLabel}}</text>
+            <text class="sl-v">{{item.statusText}}</text>
+          </view>
+          <view wx:if="{{item.issuer}}" class="sl-row">
+            <text class="sl-k">发证机关</text>
+            <text class="sl-v">{{item.issuer}}</text>
+          </view>
+          <view wx:if="{{item.validTo}}" class="sl-row">
+            <text class="sl-k">有效期至</text>
+            <text class="sl-v">{{item.validTo}}</text>
+          </view>
+          <view wx:if="{{index < foodQualifications.length - 1}}" class="sl-row" style="border-bottom: 1rpx solid #F0EBE3;"></view>
+        </block>
+        <view class="sl-row sl-row-last">
+          <text class="sl-k">核验说明</text>
+          <text class="sl-v">以上资质由平台核验存档</text>
+        </view>
+      </view>
+
+      <!--
         照片说明只对「持证主体」说：豁免户压根没有营业执照，
         给他挂一句「执照原件留存」等于凭空捏造了一份材料。
       -->

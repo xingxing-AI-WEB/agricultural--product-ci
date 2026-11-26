@@ -135,6 +135,13 @@
         {{hasFilter || shelf.keyword ? '没有找到匹配的商品，换个条件试试' : '暂时没有可分享的商品'}}
       </view>
 
+      <!--
+        商品区：双列卡片 / 单列列表，两种布局同一份数据。
+        2026-11-26（修复①）：卡片上补「分享」按钮（open-type="share"）。
+        原来只有「生成海报」，分享只能走右上角菜单 —— 那时 dataset 为空、
+        goodsId=0，onShareAppMessage 回落到首页，用户看到的就是「去分享没商品」。
+        带 data-id 的分享按钮让转发卡片绑定具体商品 + 推荐码。
+      -->
       <view wx:if="{{shelf.view === 'grid'}}" class="st-ggrid">
         <view wx:for="{{shelf.list}}" wx:key="goodsId" class="st-g" data-id="{{item.goodsId}}" bindtap="onGoodsTap">
           <view class="st-g-imgwrap">
@@ -147,6 +154,7 @@
             <text class="st-g-price">¥{{item.priceText}}</text>
             <text class="st-g-love {{item.love === null ? 'is-pending' : ''}}">{{item.loveLabel}}</text>
           </view>
+          <button class="st-g-share" open-type="share" data-id="{{item.goodsId}}">分享给好友</button>
         </view>
       </view>
 
@@ -160,7 +168,10 @@
               <text class="st-g-price">¥{{item.priceText}}</text>
               <text class="st-g-love {{item.love === null ? 'is-pending' : ''}}">{{item.loveLabel}}</text>
             </view>
-            <button class="st-g-poster2" data-id="{{item.goodsId}}" catchtap="onPoster">生成海报</button>
+            <view class="st-g-acts">
+              <button class="st-g-poster2" data-id="{{item.goodsId}}" catchtap="onPoster">生成海报</button>
+              <button class="st-g-share2" open-type="share" data-id="{{item.goodsId}}">分享给好友</button>
+            </view>
           </view>
         </view>
       </view>
