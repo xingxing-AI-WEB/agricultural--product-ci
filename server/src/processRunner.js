@@ -144,7 +144,12 @@ function killAll() {
 }
 
 process.on('exit', killAll);
-process.on('SIGINT', function () { killAll(); process.exit(130); });
-process.on('SIGTERM', function () { killAll(); process.exit(143); });
+/*
+ * SIGINT/SIGTERM：只清理子进程，不强退 —— 交给 Node 默认的退出流程，
+ * 或由其他模块（paymentWatch/sweep）的信号处理器完成优雅关闭。
+ * 原来直接 process.exit(130/143) 会抢占/打断它们的清理逻辑。
+ */
+process.on('SIGINT', function () { killAll(); });
+process.on('SIGTERM', function () { killAll(); });
 
 module.exports = { run: run, killAll: killAll, FFMPEG: FFMPEG, FFPROBE: FFPROBE };

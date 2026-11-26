@@ -606,6 +606,8 @@ store.init().then(function () {
   require('./videoProcessor').start();
   // 商品视频转码队列（720×720 + 自动封面），与故事视频队列相互独立
   require('./goodsVideoProcessor').start();
+  // 上传临时文件定期清理（.incoming 目录孤儿文件）
+  require('./uploadCleanup').startPeriodic(upload.ROOT);
   /*
    * 故事视频状态迁移（2026-11-26，P3）：把历史「ready + enabled=true」
    * 归一为显式 status='published'。幂等，迁移条数写日志但不阻断启动。
