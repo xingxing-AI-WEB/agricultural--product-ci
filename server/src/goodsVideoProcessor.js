@@ -23,44 +23,29 @@ const TICK_MS = 2000;
 // 2026-11-26：租约改由 uploadLimits 统一管理（原 15min 小于最坏链路耗时，
 // 会在任务未完成时过期被 recover() 重复排队）。
 const LEASE_MS = require('./uploadLimits').LEASE_MS;
-const PROFILE = { width: 720, height: 720, maxRate: '1400k', bufSize: '2800k' };
-const MAX_SECONDS = goodsMedia.MAX_DURATION_SEC;
 
-const ffmpeg = require('./processRunner');
-const FFMPEG = ffmpeg.FFMPEG;
-const FFPROBE = ffmpeg.FFPROBE;
+/*
+ * 2026-11-26（待办 ③）：转码与探测统一走 videoTranscoder，
+ * 与故事视频共用同一份实现。原来两个 processor 各有一份逐行相同的
+ * run/probe/transcode，P0 那轮修复必须在两处各改一遍——
+ * 重复代码的代价是「漏改一个就出现一类视频正常、另一类仍卡死」。
+ */
+const transcoder = require('./videoTranscoder');
+const PROFILE = transcoder.PROFILES.goods;
+const FFMPEG = transcoder.FFMPEG;
+const FFPROBE = transcoder.FFPROBE;
+const MAX_SECONDS = goodsMedia.MAX_DURATION_SEC;
 
 let timer = null;
 
-/**
- * 执行 ffmpeg/ffprobe（统一走 processRunner）：
- * - 超时杀整棵进程树（原 execFile 只杀直接子进程，会留孤儿）；
- * - 保留 err.code / exitCode / stderr，降级判断与排障不再依赖被覆盖的 message。
- */
+/** 执行 ffmpeg/ffprobe（保留本地别名，调用点不必改） */
 function run(file, args, timeoutMs) {
-  return ffmpeg.run(file, args, timeoutMs);
+  return transcoder.run(file, args, timeoutMs);
 }
 
-async function probe(file) {
-  const result = await run(FFPROBE, [
-    '-v', 'error',
-    '-show_entries', 'format=duration,size',
-    '-show_entries', 'stream=index,codec_name,codec_type,width,height',
-    '-of', 'json',
-    file,
-  ], 30000);
-  const info = JSON.parse(result.stdout || '{}');
-  const streams = info.streams || [];
-  const video = streams.filter(function (s) { return s.codec_type === 'video'; })[0];
-  if (!video) throw new Error('文件中没有视频画面');
-  const duration = Math.round(Number((info.format && info.format.duration) || 0));
-  if (!(duration > 0)) throw new Error('无法读取视频时长');
-  return {
-    duration: duration,
-    width: Number(video.width || 0),
-    height: Number(video.height || 0),
-    hasAudio: streams.some(function (s) { return s.codec_type === 'audio'; }),
-  };
+/** 读取视频元信息（统一实现见 videoTranscoder） */
+function probe(file) {
+  return transcoder.probe(file);
 }
 
 /** /uploads/... → 磁盘绝对路径（只处理本地上传目录，外部地址返回空） */
@@ -83,44 +68,16 @@ function pathsOf(row) {
   };
 }
 
-async function transcode(source, output, poster, offsetSec, hasAudio) {
-  fs.mkdirSync(path.dirname(output), { recursive: true });
-  // 1:1 方形：等比缩放后补齐黑边，保证详情页混播尺寸一致（方案 §一.3）
-  const filter = 'scale=' + PROFILE.width + ':' + PROFILE.height + ':force_original_aspect_ratio=decrease,' +
-    'pad=' + PROFILE.width + ':' + PROFILE.height + ':(ow-iw)/2:(oh-ih)/2:black,setsar=1';
-  const args = ['-y', '-i', source];
-  if (!hasAudio) {
-    args.push('-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100');
-  }
-  args.push(
-    '-vf', filter,
-    '-map', '0:v:0',
-    '-map', hasAudio ? '0:a:0?' : '1:a:0',
-    '-c:v', 'libx264',
-    '-profile:v', 'main',
-    '-pix_fmt', 'yuv420p',
-    '-preset', 'veryfast',
-    '-crf', '23',
-    '-maxrate', PROFILE.maxRate,
-    '-bufsize', PROFILE.bufSize,
-    '-r', '30',
-    '-c:a', 'aac',
-    '-b:a', '128k',
-    '-ac', '2',
-    '-movflags', '+faststart',
-  );
-  if (!hasAudio) args.push('-shortest');
-  args.push(output);
-  await run(FFMPEG, args);
-  // 封面：时长 10% 处（最少 0.2s），避免黑帧首屏
-  await run(FFMPEG, [
-    '-y', '-ss', String(Math.max(0.2, offsetSec || 0)),
-    '-i', output,
-    '-frames:v', '1',
-    '-vf', 'scale=' + PROFILE.width + ':' + PROFILE.height,
-    '-q:v', '2',
-    poster,
-  ], 60000);
+/** 转码 + 抽封面（统一实现见 videoTranscoder，本函数只锁定 goods 画幅预设） */
+function transcode(source, output, poster, offsetSec, hasAudio) {
+  return transcoder.transcode({
+    kind: 'goods',
+    source: source,
+    output: output,
+    poster: poster,
+    offsetSec: offsetSec,
+    hasAudio: hasAudio,
+  });
 }
 
 async function updateRow(id, patch) {

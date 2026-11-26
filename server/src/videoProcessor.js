@@ -21,9 +21,13 @@ const TICK_MS = 2000;
 const LEASE_MS = require('./uploadLimits').LEASE_MS;
 const MAX_SECONDS = 300;
 
-const ffmpeg = require('./processRunner');
-const FFMPEG = ffmpeg.FFMPEG;
-const FFPROBE = ffmpeg.FFPROBE;
+/*
+ * 2026-11-26（待办 ③）：转码与探测统一走 videoTranscoder，
+ * 与商品视频共用同一份实现（原来两份逐行相同，改一处漏一处就会分叉）。
+ */
+const transcoder = require('./videoTranscoder');
+const FFMPEG = transcoder.FFMPEG;
+const FFPROBE = transcoder.FFPROBE;
 
 let timer = null;
 
@@ -31,37 +35,23 @@ function nowText() {
   return util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
 }
 
-/**
- * 执行 ffmpeg/ffprobe（统一走 processRunner）：
- * 超时杀整棵进程树；保留 err.code / exitCode / stderr 供降级与排障。
- */
+/** 执行 ffmpeg/ffprobe（保留本地别名，调用点不必改） */
 function run(file, args, timeoutMs) {
-  return ffmpeg.run(file, args, timeoutMs);
+  return transcoder.run(file, args, timeoutMs);
 }
 
-async function probe(file) {
-  const result = await run(FFPROBE, [
-    '-v', 'error',
-    '-show_entries', 'format=duration,size',
-    '-show_entries', 'stream=index,codec_name,codec_type,width,height',
-    '-of', 'json',
-    file,
-  ], 30000);
-  const info = JSON.parse(result.stdout || '{}');
-  const streams = info.streams || [];
-  const video = streams.filter(function (s) { return s.codec_type === 'video'; })[0];
-  if (!video) throw new Error('文件中没有视频画面');
-  const duration = Math.round(Number((info.format && info.format.duration) || 0));
-  if (!(duration > 0)) throw new Error('无法读取视频时长');
-  if (duration > MAX_SECONDS) {
+/** 读取视频元信息（统一实现见 videoTranscoder） */
+function probe(file) {
+  return transcoder.probe(file);
+}
+
+/** 故事视频额外的业务校验：时长上限（与商品视频规则不同，保留在本层） */
+async function probeWithLimit(file) {
+  const meta = await probe(file);
+  if (meta.duration > MAX_SECONDS) {
     throw new Error('视频超过 5 分钟，请先裁剪后再上传');
   }
-  return {
-    duration: duration,
-    width: Number(video.width || 0),
-    height: Number(video.height || 0),
-    hasAudio: streams.some(function (s) { return s.codec_type === 'audio'; }),
-  };
+  return meta;
 }
 
 function pathsOf(row) {
@@ -75,42 +65,16 @@ function pathsOf(row) {
   };
 }
 
-async function transcode(source, output, poster, offsetSec, hasAudio) {
-  fs.mkdirSync(path.dirname(output), { recursive: true });
-  const filter = 'scale=720:1280:force_original_aspect_ratio=decrease,' +
-    'pad=720:1280:(ow-iw)/2:(oh-ih)/2:black,setsar=1';
-  const args = ['-y', '-i', source];
-  if (!hasAudio) {
-    args.push('-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100');
-  }
-  args.push(
-    '-vf', filter,
-    '-map', '0:v:0',
-    '-map', hasAudio ? '0:a:0?' : '1:a:0',
-    '-c:v', 'libx264',
-    '-profile:v', 'main',
-    '-pix_fmt', 'yuv420p',
-    '-preset', 'veryfast',
-    '-crf', '23',
-    '-maxrate', '1600k',
-    '-bufsize', '3200k',
-    '-r', '30',
-    '-c:a', 'aac',
-    '-b:a', '128k',
-    '-ac', '2',
-    '-movflags', '+faststart',
-  );
-  if (!hasAudio) args.push('-shortest');
-  args.push(output);
-  await run(FFMPEG, args);
-  await run(FFMPEG, [
-    '-y', '-ss', String(Math.max(0.2, offsetSec || 0)),
-    '-i', output,
-    '-frames:v', '1',
-    '-vf', 'scale=720:1280',
-    '-q:v', '2',
-    poster,
-  ], 60000);
+/** 转码 + 抽封面（统一实现见 videoTranscoder，本函数只锁定 story 画幅预设） */
+function transcode(source, output, poster, offsetSec, hasAudio) {
+  return transcoder.transcode({
+    kind: 'story',
+    source: source,
+    output: output,
+    poster: poster,
+    offsetSec: offsetSec,
+    hasAudio: hasAudio,
+  });
 }
 
 async function updateRow(id, patch) {
@@ -175,7 +139,8 @@ async function processRowUnlocked(row) {
   const paths = pathsOf(row);
   try {
     await upload.ensureSource(row.sourceUrl, paths.source);
-    const meta = await probe(paths.source);
+    // 源片走 probeWithLimit（故事视频 5 分钟上限）；成品只取元信息，无需再判上限
+    const meta = await probeWithLimit(paths.source);
     await transcode(
       paths.source,
       paths.video,
