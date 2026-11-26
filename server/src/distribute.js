@@ -709,38 +709,53 @@ function shareGoodsPage(d, self, q) {
     return Number(g.status) === 1 && !rules.isSoldOut(d, g.goodsId);
   });
 
-  // 分面用底池算，不受当前筛选影响 —— 否则选了农户 A 之后农户条只剩 A，
+  /*
+   * 2026-11-26（修复①结构性不一致）：
+   * 原来「分面件数」按 raw onSale 算，而「列表」经 safeShareGoodsView 跳过坏商品后
+   * 可能变少 —— 于是农户 chip 显示「1件」，点进去却是空列表且无提示。
+   * 现在把「能生成有效卡片的商品」作为唯一口径：先对底池逐件生成视图
+   * （坏商品在这里被剔除），分面与筛选后的列表都基于这份 safePool，
+   * 保证「显示 N 件」与「点进去有 N 件」永远一致。
+   *
+   * 单件商品异常只跳过该件，不把整页货架打成 500（见 safeShareGoodsView）。
+   */
+  const soldMap = rules.monthSoldMap(d);
+  const safePool = onSale.map(function (g) {
+    const view = safeShareGoodsView(d, self, g, soldMap);
+    return view ? { goods: g, view: view } : null;
+  }).filter(Boolean);
+
+  // 分面用「有效商品池」算，不受当前筛选影响 —— 否则选了农户 A 之后农户条只剩 A，
   // 用户没法换人，这是选品货架最典型的死路
   const farmerCount = {};
   const catCount = {};
-  onSale.forEach(function (g) {
+  safePool.forEach(function (entry) {
+    const g = entry.goods;
     const fid = Number(g.farmerId || 0);
     farmerCount[fid] = (farmerCount[fid] || 0) + 1;
     const ck = g.categoryKey || '';
     catCount[ck] = (catCount[ck] || 0) + 1;
   });
 
-  let list = onSale;
-  if (farmerId) list = list.filter(function (g) { return Number(g.farmerId) === farmerId; });
-  if (categoryKey) list = list.filter(function (g) { return String(g.categoryKey || '') === categoryKey; });
+  let list = safePool;
+  if (farmerId) list = list.filter(function (e) { return Number(e.goods.farmerId) === farmerId; });
+  if (categoryKey) list = list.filter(function (e) { return String(e.goods.categoryKey || '') === categoryKey; });
   if (kw) {
-    list = list.filter(function (g) {
-      const hay = (String(g.name || '') + ' ' + String(g.farmerName || '')).toLowerCase();
+    list = list.filter(function (e) {
+      const hay = (String(e.goods.name || '') + ' ' + String(e.goods.farmerName || '')).toLowerCase();
       return hay.indexOf(kw) > -1;
     });
   }
   if (priceMin || priceMax) {
-    list = list.filter(function (g) {
-      const p = sharePriceFenOf(g);
+    list = list.filter(function (e) {
+      const p = e.view.priceFen;
       if (priceMin && p < priceMin) return false;
       if (priceMax && p > priceMax) return false;
       return true;
     });
   }
 
-  // 单件商品异常只跳过该件，不把整页货架打成 500（见 safeShareGoodsView）
-  const soldMap = rules.monthSoldMap(d);
-  const items = list.map(function (g) { return safeShareGoodsView(d, self, g, soldMap); }).filter(Boolean);
+  const items = list.map(function (e) { return e.view; });
 
   if (sort === 'sales') items.sort(function (a, b) { return Number(b.soldCount || 0) - Number(a.soldCount || 0); });
   else if (sort === 'price_asc') items.sort(function (a, b) { return a.priceFen - b.priceFen; });

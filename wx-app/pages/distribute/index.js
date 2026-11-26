@@ -378,23 +378,41 @@ Page({
    */
   loadShelf: function (reset) {
     const self = this;
-    const shelf = this.data.shelf;
-    const pageNum = reset ? 1 : shelf.pageNum + 1;
     /*
-     * 请求序号：用户快速切换农户/全部时，先发的筛选请求可能后到。
-     * 没有序号时慢请求会把「全部」的新结果覆盖成空列表 —— 点了别人店铺为 0、
-     * 再点全部也空了（2026-11-16 反馈）。只认最后一次请求的结果。
+     * 2026-11-26（修复①竞态）：
+     * 原来这里 `const shelf = this.data.shelf` 捕获的是**发请求那一刻的快照**，
+     * 触底追加载（非 reset）在慢请求返回时用 `shelf.list.concat(items)`，
+     * 会把用户已经切换筛选前的旧列表拼回来 —— 表现为「点农户看到上一个列表」「串台」。
+     * 现在改成在请求返回时重新读 this.data.shelf，只追加当前列表。
+     *
+     * 另一个坑：被 seq 丢弃的请求之前已经 setData loading=true，
+     * 而清 loading 只在胜出请求里做 —— 慢请求被丢弃后页面永久停在「加载中」。
+     * 现在请求序号同时记录该请求是不是「当前有效请求」，任何一次新请求发起时，
+     * 先把上一轮遗留的 loading 标志清理掉（由 startRequest 统一处理）。
      */
     const seq = (this._shelfSeq || 0) + 1;
     this._shelfSeq = seq;
 
+    const pageNum = reset ? 1 : (this.data.shelf.pageNum || 0) + 1;
     this.setData(reset
       ? { 'shelf.loading': true, 'shelf.pageNum': 1 }
       : { 'shelf.loadingMore': true });
 
     return api.getShareGoods(this.shelfQuery(pageNum))
       .then(function (r) {
-        if (seq !== self._shelfSeq) return null;
+        if (seq !== self._shelfSeq) {
+          /*
+           * 2026-11-26（修复①竞态补漏）：成功分支被丢弃时也必须清掉
+           * **自己这一轮置位的 loading**（发请求前 :397-399 已 setData）。
+           * 之前这里直接 return null，慢请求被丢弃后 loading 永久残留，
+           * 页面卡在「加载中…」，用户看到的就是「没商品」。
+           * 只清自己置位的那个布尔，绝不写列表/分面（那是胜出请求的职责）。
+           */
+          self.setData(reset ? { 'shelf.loading': false } : { 'shelf.loadingMore': false });
+          return null;
+        }
+        // 关键：用「当前」data 而不是捕获的旧快照，避免把切换筛选前的列表拼回来
+        const current = self.data.shelf;
         let items = (r.list || []).map(function (g) {
           return Object.assign({}, g, {
             loveLabel: g.love === null || g.love === undefined
@@ -408,6 +426,15 @@ Page({
          * 让人误以为货架只有 4 件；接口真失败时也一样。空就是空，
          * 失败就显示失败态 + 重试，不能拿另一份数据糊过去（2026-11-13 客户反馈）。
          */
+        /*
+         * 2026-11-26（修复①）：分面（farmers/categories）始终用服务端最新值。
+         * 原来 `r.farmers.length ? r.farmers : shelf.farmers` 会在服务端返回空分面时
+         * 回落到旧快照 —— 用户点某个农户后筛选结果变了，chips 却还显示上一次
+         * 「1件」的陈旧角标，于是「显示有货点进去空」。分面为 0 就是 0，不回落。
+         *
+         * 但翻页（非 reset）时服务端只在第 1 页下发分面，此时要保留已有的分面，
+         * 否则翻一页 chips 全没了。用 current + reset 区分这两种情况。
+         */
         const next = {
           'shelf.inited': true,
           'shelf.loading': false,
@@ -417,17 +444,51 @@ Page({
           'shelf.pageNum': r.pageNum || pageNum,
           'shelf.total': total,
           'shelf.hasMore': total > items.length ? !!r.hasMore : false,
-          'shelf.list': reset ? items : shelf.list.concat(items),
-          'shelf.farmers': r.farmers && r.farmers.length ? r.farmers : shelf.farmers,
-          'shelf.categories': r.categories && r.categories.length ? r.categories : shelf.categories,
+          // 用当前列表追加，不是旧快照
+          'shelf.list': reset ? items : current.list.concat(items),
+          // reset 时服务端必下发分面；空分面也要如实清空（不再回落旧快照）
+          'shelf.farmers': reset ? (r.farmers || []) : (r.farmers && r.farmers.length ? r.farmers : current.farmers),
+          'shelf.categories': reset ? (r.categories || []) : (r.categories && r.categories.length ? r.categories : current.categories),
         };
         self.setData(next);
         return r;
       })
       .catch(function () {
-        if (seq !== self._shelfSeq) return null;
+        /*
+         * 2026-11-26（修复①竞态收尾）：
+         * 被 seq 丢弃的请求在发请求前已经 setData 了 loading=true（:391-393），
+         * 而原来只有胜出请求才在成功/失败分支清 loading —— 被丢弃的请求
+         * 既进不了这里（seq 不等直接 return），也清不掉自己设的 loading，
+         * 于是页面可能永久停在「加载中…」。
+         * 现在：即使 seq 不等，也要把「自己这一轮设置的 loading 标志」清掉，
+         * 但**不能覆盖胜出请求正在写的列表/状态** —— 只清 loading 两个布尔。
+         */
+        if (seq !== self._shelfSeq) {
+          // 与成功分支对称：只清自己置位的那个布尔，不碰胜出请求的状态
+          self.setData(reset ? { 'shelf.loading': false } : { 'shelf.loadingMore': false });
+          return null;
+        }
         const current = self.data.shelf;
         const hasList = current.list.length > 0;
+        /*
+         * 2026-11-26（修复①）：reset（筛选切换）失败时**不能**保留旧列表 ——
+         * 那会让用户点了农户 A 却看到「全部」的旧商品，且没有任何失败提示
+         * （串台）。筛选失败的语义是「这一筛没拉取成功」，必须显示失败态+重试。
+         * 只有「触底追加」失败才保留已有列表（翻页失败不该清掉首屏内容）。
+         */
+        if (reset) {
+          self.setData({
+            'shelf.inited': true,
+            'shelf.loading': false,
+            'shelf.loadingMore': false,
+            'shelf.failed': true,
+            'shelf.fallback': false,
+            'shelf.list': [],
+            'shelf.total': 0,
+            'shelf.hasMore': false,
+          });
+          return null;
+        }
         // 追加失败不打断已有内容；首屏失败显示可重试的失败态。
         // 首屏失败时不要把 inited 置 true，否则 onShow / 下次进入都不会自动重试。
         if (!hasList && !self.shelfHasFilter(self.data.shelf) && (self.data.shareGoods || []).length) {
@@ -576,6 +637,29 @@ Page({
       inputPriceMax: '',
       filterCategoryKey: '',
     });
+  },
+
+  /**
+   * 2026-11-26（修复①）：空态「清空筛选看全部商品」。
+   * 「全部」按钮只清农户维度，keyword/分类/价格可能还残留，
+   * 于是用户点了「全部」依然为空且不知道为什么。这里一次性清掉所有筛选。
+   */
+  onClearAllFilters: function () {
+    this.setData({
+      'shelf.keyword': '',
+      'shelf.keywordInput': '',
+      'shelf.categoryKey': '',
+      'shelf.priceMin': 0,
+      'shelf.priceMax': 0,
+      'shelf.farmerId': 0,
+      filterPriceIdx: -1,
+      inputPriceMin: '',
+      inputPriceMax: '',
+      filterCategoryKey: '',
+    });
+    this.syncHasFilter();
+    track.track('stall_clear_filters', {}, 'distribute');
+    this.loadShelf(true);
   },
 
   onApplyFilter: function () {

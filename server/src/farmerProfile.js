@@ -275,6 +275,23 @@ function createShopForFarmer(d, farmer, now) {
     agentId: 0,
     platformRate: 0.06,
     settleCycle: 'T+1',
+    /*
+     * 2026-11-26（合规修复）：认证通过的助残农户卖自产农副产品，
+     * 依《电子商务法》第十条免于市场主体登记 —— 主体类型直接定为
+     * individual（个人自产自销），并绑定该农户（已认证）。
+     *
+     * 原来这里不写 entityType，导致店铺 entityType 为空：
+     *   - shopLicense.auditEligibility 判「未登记主体类型」，无法通过核验
+     *   - publicView 返回 disclosed=false，C 端店铺页公示区消失
+     * 现在补齐 entityType + licenseVerifiedAt，让豁免户合法公示
+     * 「依法无需办理市场主体登记」（shopLicense.publicView :550-565）。
+     *
+     * 注意：如果这位农户后来改卖加工食品/办了营业执照，运营在后台
+     * 改主体类型即可（admin/shop.js 的 sanitize + verify-license），
+     * 届时 licenseVerifiedAt 会被清零重新核验。
+     */
+    entityType: 'individual',
+    licenseVerifiedAt: Number(f.certTime || now || Date.now()),
     // 认证已通过，门店不再二次审核；坐标缺失只影响“附近”，不影响全国快递
     status: 1,
     score: 5,

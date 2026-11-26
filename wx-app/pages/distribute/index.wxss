@@ -163,6 +163,16 @@
   font-size: 23rpx;
   color: #A79A84;
 }
+/* 2026-11-26（修复①）：空态一键清空筛选 */
+.st-empty-clear {
+  display: inline-block;
+  margin-top: 16rpx;
+  padding: 12rpx 28rpx;
+  font-size: 23rpx;
+  color: #fff;
+  background: #4A7A60;
+  border-radius: 999rpx;
+}
 .st-fallback {
   color: #A0661E;
   background: #FBF3E2;

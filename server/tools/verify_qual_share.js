@@ -103,9 +103,11 @@ async function main() {
   console.log('③ 入驻资质：选「销售加工食品」时必须传 food_license');
 
   // 小程序端登录
+  // 每次用唯一 openid，避免重复运行时账号已进入审核态导致误判
+  const uniqueId = 'qual-test-' + Date.now();
   const mpLogin = await req('POST', '/api/mp/auth/login',
     { 'Content-Type': 'application/json' },
-    Buffer.from(JSON.stringify({ code: 'qual_test_2', experienceDeviceId: 'qual-test-2' })));
+    Buffer.from(JSON.stringify({ code: 'qual_test_' + Date.now(), experienceDeviceId: uniqueId })));
   const mpAuth = mpLogin.data && mpLogin.data.token
     ? { 'Authorization': 'Bearer ' + mpLogin.data.token, 'Content-Type': 'application/json' }
     : { 'Content-Type': 'application/json' };
