@@ -42,6 +42,11 @@ const BIZ_TYPE_TEXT = {
   love_exchange_out: '爱心值换零钱',
   withdraw: '历史提现',
   adjust: '账目更正',
+  /*
+   * 已下线类型：仍保留文案，因为历史分录要能被导出/审计看懂
+   * （见下方 LEGACY_BIZ_TYPES，视图层硬过滤，不进入新台账列表）。
+   */
+  agent_bonus: '代理返点',
 };
 
 /**

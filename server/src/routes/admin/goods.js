@@ -13,6 +13,8 @@ const goodsVideoProcessor = require('../../goodsVideoProcessor');
 const goodsMedia = require('../../goodsMedia');
 const goodsModeration = require('../../goodsModeration');
 const goodsValidation = require('../../goodsValidation');
+// 地区文本去重（直辖市省名市名同名 → 压成「天津市武清区」），并入自 d-wip
+const regionUtil = require('../../regionText');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
 
@@ -247,7 +249,36 @@ module.exports = {
       }
       const isMerchant = m.kind === 'shop' || m.kind === 'farmer';
 
-      // 商家角色但没绑定店铺：属于运营漏配，不是「降级成平台视角」。
+      /*
+       * 显式 SKU（多规格逐行，并入自 d-wip）：每行必须 有 spec + 价格>0 + 库存≥0，
+       * 且 spec 必须在 p.specs 里。
+       *
+       * C 的 goodsValidation.assertSkuRows 已经做了「价格整数分、>0、≤上限」「库存非负整数」
+       * 的硬校验（不 clamp），这里只补 D 的两条 D 独有约束：
+       *   ① 行必须带 spec（否则 goodsSku.rebuild 按规格名匹配不到，等于白传）；
+       *   ② spec 必须属于已选规格模板（否则顶层 min 价/汇总库存会与落库 skus 分叉）。
+       * 价格/库存的数值合法性交给 assertSkuRows，避免两套规则打架。
+       */
+      const explicitSkus = Array.isArray(p.skus) && p.skus.length ? p.skus : null;
+      if (explicitSkus) {
+        const noSpec = explicitSkus.filter(function (s) {
+          return !s || !String(s.spec || s.specName || '').trim();
+        })[0];
+        if (noSpec) throw bizError(40002, '请填写每个规格的价格与库存（每个规格都必须有规格名）');
+        const specSet = {};
+        specs.forEach(function (sp) { specSet[String(sp)] = 1; });
+        const unknown = explicitSkus.filter(function (s) {
+          return !specSet[String(s.spec || s.specName || '')];
+        })[0];
+        if (unknown) {
+          throw bizError(40002, '规格「' + String(unknown.spec || unknown.specName) + '」不在规格模板里，请先添加规格再填写');
+        }
+      } else if (!(submittedPriceFen > 0)) {
+        // 单规格：价格由 goodsValidation.assertPriceFen 保证 > 0，这里只是防御性兜底
+        throw bizError(40002, '请填写商品售价');
+      }
+
+      // 商家角色但没绑定门店：属于运营漏配，不是「降级成平台视角」。
       // 放过去就等于让一个没有归属的账号能操作全平台商品。
       if (m.kind === 'unbound') {
         throw bizError(40304, '账号还没绑定店铺，请联系平台开通后再上货');
@@ -386,18 +417,31 @@ module.exports = {
           if (m.kind === 'farmer') {
             g.farmerId = m.farmerId;
             g.farmerName = m.name;
-            g.farmerRegion = (m.farmer && m.farmer.regionFull) || g.farmerRegion;
+            g.farmerRegion = regionUtil.dedupeRegionText((m.farmer && m.farmer.regionFull) || g.farmerRegion || '');
           }
         } else if (farmer) {
           g.shopId = ownerShopId;
           g.farmerId = farmer.farmerId;
           g.farmerName = farmer.name;
-          g.farmerRegion = farmer.regionFull;
+          g.farmerRegion = regionUtil.dedupeRegionText(farmer.regionFull || '');
           g.farmerDisability = farmer.disabilityType;
           g.farmerBusiness = farmer.businessType;
         }
-        g.price = submittedPriceFen;
-        g.stock = goodsValidation.assertStock(p.stock !== undefined ? p.stock : g.stock);
+        /*
+         * 多规格（显式 skus）以规格表为准：售价取最低档、库存求和 ——
+         * 与 goodsSku.rebuild 落库后的 sku 汇总保持一致，否则列表页的「售价/库存」
+         * 会和规格表分叉（运营改完 SKU 价格，商品级价格还是旧的）。
+         * 单规格仍走 C 的严格校验：整数分、>0、非负整数、≤上限，不再静默 clamp/取整。
+         */
+        if (explicitSkus) {
+          g.price = Math.min.apply(null, explicitSkus.map(function (s) { return num(s.priceFen, 0); }));
+          g.stock = explicitSkus.reduce(function (sum, s) {
+            return sum + Math.max(0, Math.round(num(s.stock, 0)));
+          }, 0);
+        } else {
+          g.price = submittedPriceFen;
+          g.stock = goodsValidation.assertStock(p.stock !== undefined ? p.stock : g.stock);
+        }
         g.weightG = Math.max(0, num(p.weightG, g.weightG || 0));
         g.isHandmade = goodsType === 3 ? 1 : 0;
         g.isCharity = charityEligible ? 1 : 0;
@@ -424,6 +468,9 @@ module.exports = {
         if (Array.isArray(p.media)) goodsMedia.replaceForGoods(ctx.d, g, p.media, ctx.admin);
         else goodsMedia.syncFromLegacy(ctx.d, g);
         if (qualificationBindingId) bindQualification(ctx.d, g.goodsId, qualificationBindingId, 'farmer');
+        // 唯一 SKU 入口（C）：skuId 按规格名/旧 id 继承，逐行价/库存来自 p.skus，新增规格才分配新 id。
+        // D 的本地 rebuildSkus 只按下标派生 skuId，会把「调换规格顺序」变成「复用别人的 skuId」，
+        // 让购物车/订单里的 skuId 指向错误规格 —— 已被 goodsSku 取代，不再保留。
         goodsSku.rebuild(g, specs, g.price, g.stock, p.skus, ctx.d.skus || []);
         goodsSku.sync(ctx.d, g);
         adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', onBehalf ? '代改' : '编辑', String(id), g.name, before, {
@@ -469,11 +516,23 @@ module.exports = {
         categoryId: categoryKey,
         categoryKey: categoryKey,
         // 商家自营商品归属自己；平台建的商品按所选农户（不再默认挂到农户 1 名下）
+        /*
+         * 归属以 C 为准（这里 C 比 D 更严格，防止越权指定）：
+         *   - shopId 用 ownerShopId（上面已按「商家自己的店 / 农户唯一店」解析过），
+         *     D 的 `isMerchant ? m.shopId : num(p.shopId)` 会沿用未校验的入参；
+         *   - 商家 farmerId 用 ownerFarmerId（含 merchantScope.farmerOf 回查），
+         *     D 的 m.farmerId 在「店铺绑定农户、账号未直接带 farmerId」时是 0；
+         *   - farmerRegion 补 D 的 regionText 去重（直辖市「天津市天津市武清区」→「天津市武清区」）。
+         */
         shopId: ownerShopId,
         farmerId: isMerchant ? ownerFarmerId : (farmer ? farmer.farmerId : 0),
         farmerName: isMerchant ? (ownerFarmer ? ownerFarmer.name : '') : (farmer ? farmer.name : ''),
-        farmerRegion: isMerchant ? ((m.farmer && m.farmer.regionFull) || '') : (farmer ? farmer.regionFull : ''),
-        price: submittedPriceFen,
+        farmerRegion: regionUtil.dedupeRegionText(
+          isMerchant ? ((m.farmer && m.farmer.regionFull) || '') : (farmer ? farmer.regionFull : '')
+        ),
+        price: explicitSkus
+          ? Math.min.apply(null, explicitSkus.map(function (s) { return num(s.priceFen, 0); }))
+          : submittedPriceFen,
         originPrice: num(p.originPriceFen, 0) || submittedPriceFen,
         mainImage: image,
         images: images,
@@ -490,7 +549,10 @@ module.exports = {
         isHandmade: handmade ? 1 : 0,
         soldCount: 0,
         soldText: '月销0',
-        stock: goodsValidation.assertStock(p.stock),
+        // 同上：多规格取规格表汇总，单规格走 C 的严格校验（整数件、非负、≤上限）
+        stock: explicitSkus
+          ? explicitSkus.reduce(function (sum, s) { return sum + Math.max(0, Math.round(num(s.stock, 0))); }, 0)
+          : goodsValidation.assertStock(p.stock),
         weightG: Math.max(0, num(p.weightG, 0)),
         status: 0,
         sort: 100 - newId,
@@ -500,6 +562,7 @@ module.exports = {
         specs: [],
         skus: [],
       };
+      // 唯一 SKU 入口（C）：逐行价/库存来自 p.skus，skuId 按规格名继承，绝不按下标复用。
       goodsSku.rebuild(g, specs, g.price, g.stock, p.skus, ctx.d.skus || []);
       goodsSku.sync(ctx.d, g);
       ctx.d.goods.unshift(g);

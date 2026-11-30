@@ -29,6 +29,8 @@ const harness = require('./_smoke_harness');
 const USE_MYSQL = harness.applyDriver();
 if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.XZ_JWT_SECRET = 'medal-smoke-secret';
+// 自测一律走稳定 demo openid：开发机 .env 常配真实微信密钥，会让假 code 在登录就被 40029 拒掉
+process.env.XZ_FORCE_MP_DEMO_LOGIN = '1';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 process.env.WX_APPID = '';
@@ -170,6 +172,7 @@ function unit() {
   assert.strictEqual(certificate.partnerSeqOf(d5, 'DN-X'), null, '查不到捐赠时不给序号');
 
   const c1 = certificate.issueCertificate(d5, { userId: 21, type: 1, refNo: 'DN-B', title: '爱心捐赠 5.00 元' });
+  // 用常量比对而不是写字面量：证书类型名以后改了，这条断言不该跟着红
   assert.strictEqual(c1.typeText, certificate.CERT_TYPE[1]);
   assert.strictEqual(c1.partnerSeq, 2, '按捐赠时间正序计位');
   assert.strictEqual(c1.amountText, '5.00', '金额取捐赠单');

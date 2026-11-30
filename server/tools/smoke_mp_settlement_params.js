@@ -21,6 +21,8 @@ const harness = require('./_smoke_harness');
 const USE_MYSQL = harness.applyDriver();
 if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.XZ_JWT_SECRET = 'mp-params-smoke-secret';
+// 自测一律走稳定 demo openid：开发机 .env 常配真实微信密钥，会让假 code 在登录就被 40029 拒掉
+process.env.XZ_FORCE_MP_DEMO_LOGIN = '1';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 

@@ -13,11 +13,60 @@ const merchantSettlement = require('../../merchantSettlement');
 const { bizError } = require('../../http');
 const { num } = require('./_shared');
 
+/*
+ * 关于并发保护（D 的 claimSettlement）：不再需要。
+ * C 已把「确认/打款/结清」全部收敛到 merchantSettlement.transition：
+ *   - 结算单本身用 version CAS（mysqlStore merchantSettlements.cas）；
+ *   - 推进前再对关联订单 claim 一次 version，防止「检查通过 → 提交」之间插入退款。
+ * 旧 settlements 台账已只读（legacyList / legacyDetail），没有可推进的状态，
+ * 所以在路由层再对 settlements 表 claim 一次既无收益，也会掩盖真正的 CAS 语义。
+ */
+
+/**
+ * 问题6（并入自 d-wip）：老系统迁移数据隔离。
+ *
+ * 迁移过来的历史行带 `dataVersion: 0`（或 `migrationFlag: 1`），新数据一律是 1。
+ * 默认**不返回**历史行，避免老账混进当前结算口径；运营要看再显式带 `includeLegacy=1`，
+ * 返回时打 `legacy: true`，前端据此标「历史迁移」。
+ *
+ * 兼容：老记录既没有 dataVersion 也没有 migrationFlag → 视为正常数据（宁可多展示也不误伤）。
+ *
+ * 注意适用范围：只作用于**旧台账**（d.settlements / d.debts 的历史行）。
+ * 新主账 d.merchantSettlements 由 merchantSettlement 负责，不套这一层。
+ */
+function isLegacyRow(r) {
+  if (!r) return false;
+  if (r.migrationFlag !== undefined && r.migrationFlag !== null) return Number(r.migrationFlag) === 1;
+  if (r.dataVersion !== undefined && r.dataVersion !== null) return Number(r.dataVersion) !== 1;
+  return false;
+}
+
+/** 只留当前口径的数据；要历史数据时传 includeLegacy=1 */
+function filterLegacy(list, q) {
+  const include = q && (q.includeLegacy === '1' || q.includeLegacy === 1 || q.includeLegacy === true);
+  return include ? list : list.filter(function (r) { return !isLegacyRow(r); });
+}
+
+/** 给行打 legacy 标记（前端打「历史迁移」标签用） */
+function markLegacy(list) {
+  return list.map(function (r) {
+    if (!isLegacyRow(r)) return r;
+    return Object.assign({}, r, { legacy: true });
+  });
+}
+
 module.exports = {
   'GET /api/admin/settlement/list': {
     auth: 'admin',
     perm: 'settlement:settlement:view',
     handle: function (ctx) {
+      /*
+       * 主账（merchantSettlements）由 merchantSettlement.list 负责分页/汇总/状态口径，
+       * 这是 C 的架构主线，必须保留。
+       * D 的 filterLegacy/markLegacy 针对的是**旧 settlements 台账**的迁移行，
+       * 那批数据已由 /settlement/legacy/list 承接（见下方只读接口），
+       * 在这里对主账再套一层 dataVersion 过滤会误伤新数据，故不合并到本路由。
+       */
       return merchantSettlement.list(ctx.d, ctx.q);
     },
   },
@@ -26,6 +75,7 @@ module.exports = {
     auth: 'admin',
     perm: 'settlement:settlement:view',
     handle: function (ctx) {
+      // 同上：主账明细走 merchantSettlement.detail（含订单、欠款、回冲关联）。
       return merchantSettlement.detail(ctx.d, ctx.q.settlementNo);
     },
   },
@@ -64,12 +114,15 @@ module.exports = {
     auth: 'admin',
     perm: 'settlement:debt:view',
     handle: function (ctx) {
-      let list = (ctx.d.debts || []).slice();
+      // 欠款也来自旧台账，同样默认隔离迁移行；includeLegacy=1 才连历史一起看
+      let list = filterLegacy((ctx.d.debts || []).slice(), ctx.q);
       const status = ctx.q.status;
       if (status !== undefined && status !== '' && status !== null && status !== 'all') {
         list = list.filter(function (x) { return Number(x.status) === num(status); });
       }
-      return rules.paginate(list, ctx.q.pageNum, num(ctx.q.pageSize, adminRules.BIZ.PAGE_SIZE));
+      const page = rules.paginate(list, ctx.q.pageNum, num(ctx.q.pageSize, adminRules.BIZ.PAGE_SIZE));
+      page.list = markLegacy(page.list);
+      return page;
     },
   },
 
@@ -118,6 +171,7 @@ module.exports = {
     auth: 'admin',
     perm: 'settlement:settlement:export',
     handle: function (ctx) {
+      // 主账导出（C）：含平台费/推广员科目/公益池/凭证等完整列，统计口径与列表一致
       const payload = merchantSettlement.exportPayload(ctx.d, ctx.q);
       adminRules.writeOperationLog(
         ctx.d, ctx.admin, '结算管理', '导出商家结算单', '',
@@ -132,6 +186,12 @@ module.exports = {
     auth: 'admin',
     perm: 'settlement:settlement:export',
     handle: function (ctx) {
+      /*
+       * 历史台账导出（C 已有独立端点 legacy/export，内部走 merchantSettlement.legacyExportPayload，
+       * 已按 periodStart/periodEnd 与状态文案对齐）。
+       * D 在这里手写的 CSV 与 legacy/export 完全重复，且 STATUS_TEXT 的口径和主账不同步 ——
+       * 取 C 的单一出口，避免两份「历史结算导出」导出不同内容。
+       */
       const payload = merchantSettlement.legacyExportPayload(ctx.d, ctx.q);
       adminRules.writeOperationLog(
         ctx.d, ctx.admin, '结算管理', '导出历史农户结算', '',

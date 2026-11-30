@@ -15,6 +15,9 @@ const merchantAccount = require('../merchantAccount');
 const store = require('../store');
 const careValue = require('../careValue');
 const storyVideos = require('../storyVideos');
+// 地区文本去重（并入自 d-wip）：直辖市「天津市天津市武清区」→「天津市武清区」，
+// 与运营端农户列表/详情同一套展示口径。
+const regionUtil = require('../regionText');
 const { bizError } = require('../http');
 
 const enrollAttempts = new Map();
@@ -57,7 +60,7 @@ module.exports = {
         const want = disabilityKey(ctx.q.disabilityType);
         list = list.filter(function (f) { return disabilityKey(f.disabilityType) === want; });
       }
-      const mapped = list.map(rules.farmerBrief);
+      const mapped = list.map(function (f) { return rules.farmerBrief(ctx.d, f); });
       return rules.paginate(mapped, ctx.q.pageNum, ctx.q.pageSize || 20);
     },
   },
@@ -68,7 +71,7 @@ module.exports = {
     handle: function (ctx) {
       const f = ctx.d.farmers.filter(function (x) { return String(x.farmerId) === String(ctx.q.farmerId); })[0];
       if (!f) throw bizError(40402, '农户不存在');
-      const out = rules.farmerDetail(f);
+      const out = rules.farmerDetail(ctx.d, f);
       // 「谁支持了我」（二期 · 定向捐赠公示，脱敏）：店铺主页展示最近 10 位
       out.supporters = rules.farmerSupportersOf(ctx.d, f.farmerId, 10);
       /*
@@ -239,12 +242,20 @@ module.exports = {
         throw bizError(40030, '您选择了销售加工食品，请上传食品经营资质');
       }
 
+      /*
+       * 认证材料统一由 farmerProfile.applyCertification 落库（C 的架构主线）：
+       * 它会同时维护 farmerSelf（农户档案：regionJson/village/regionFull）
+       * 与 farmerMaterials（运营端审核行），两端不会再分叉。
+       *
+       * 并入 D 的地区去重：regionText 先按直辖市规则压缩再入库，
+       * 否则「天津市 天津市 武清区」会被原样存进 farmers.region_full 和审核页。
+       */
       const result = farmerProfile.applyCertification(ctx.d, ctx.user.userId, {
         name: q.name,
         contactName: q.contactName,
         phone: q.phone,
         region: q.region,
-        regionText: q.regionText,
+        regionText: regionUtil.dedupeRegionText(q.regionText),
         disabilityType: q.disabilityType,
         disabilityLevel: q.disabilityLevel,
         materials: uploaded.map(function (m) {

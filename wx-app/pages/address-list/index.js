@@ -7,6 +7,8 @@
 const api = require('../../api/mp');
 const util = require('../../utils/util');
 const track = require('../../utils/track');
+// 地区文本去重（直辖市省名市名同名 → 压成「天津市武清区」）
+const regionUtil = require('../../utils/region');
 
 Page({
   data: {
@@ -36,6 +38,8 @@ Page({
       .getAddressList()
       .then(function (list) {
         const mapped = (list || []).map(function (a) {
+          // 老地址里可能存着「天津市 天津市 武清区」这类重复省市，展示前统一去重
+          a.region = regionUtil.dedupeRegionText(a.region);
           return Object.assign({}, a, { phoneMask: util.maskPhone(a.phone) });
         });
         self.setData({ list: mapped, loading: false, failed: false });

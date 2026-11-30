@@ -12,6 +12,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { merchantApi, type MerchantCare } from '@/api/merchant'
 import { fen2yuan, formatAmountCompact } from '@/utils/money'
+// 地区文本去重（直辖市省名市名同名 → 压成「天津市武清区」）
+import { dedupeRegionText } from '@/utils/region'
 import KpiCard from '@/components/KpiCard.vue'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
@@ -82,7 +84,7 @@ function badgeChar(name: string): string {
           <StatusBadge :tone="certTone" :text="farmer.certStatusText" />
         </div>
         <div class="hero-meta">
-          <span v-if="farmer.regionText">{{ farmer.regionText }}</span>
+          <span v-if="farmer.regionText">{{ dedupeRegionText(farmer.regionText) }}</span>
           <span v-if="farmer.disabilityType">· {{ farmer.disabilityType }}</span>
           <span v-if="farmer.businessType">· {{ farmer.businessType }}</span>
         </div>

@@ -24,6 +24,8 @@ const USE_MYSQL = harness.applyDriver();
 if (!USE_MYSQL) process.env.XZ_DATA_DIR = DATA_DIR;
 // ≥ 32 位：NODE_ENV=production 时 config 会拦截 17 位短密钥，不让脚本因为短密钥而启动失败
 process.env.XZ_JWT_SECRET = 'admin-smoke-secret-0123456789abcdef';
+// 自测一律走稳定 demo openid：开发机 .env 常配真实微信密钥，会让假 code 在登录就被 40029 拒掉
+process.env.XZ_FORCE_MP_DEMO_LOGIN = '1';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 // 测试夹具使用固定假 code，必须隔离真实微信凭据；否则会请求 code2session 并得到 40029。

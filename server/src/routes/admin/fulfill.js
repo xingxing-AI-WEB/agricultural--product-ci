@@ -99,7 +99,7 @@ module.exports = {
       const o = communityOrder(ctx, 1, '发货');
       if (Number(o.fulfillType) !== TYPE.DELIVERY) {
         // 老路径（0）与已下线的自提（1）都不允许发货
-        throw bizError(40006, '该订单不是快递发货订单（请联系平台清理历史数据）');
+        throw bizError(40006, '该订单不是快递发货订单（自提已停用；老路径数据请联系技术清理历史数据）');
       }
       const before = { status: o.status };
       await shipping.ship(ctx, o, {

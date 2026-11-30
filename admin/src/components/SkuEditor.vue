@@ -86,6 +86,7 @@ function priceError(row: SkuRow): string {
       <el-button size="small" @click="fillBySpec">按规格模板生成</el-button>
       <el-button size="small" @click="addRow">新增规格</el-button>
       <span class="text-dim tip">每个规格可独立定价；保存后商品售价取最低规格价，库存取合计</span>
+      <span class="text-dim tip">多规格请逐行填写价格 / 库存，可用下方「批量填充」快速赋值</span>
     </div>
 
     <el-table :data="rows" size="small" border>

@@ -73,9 +73,21 @@ const statusTabs = [
   { key: '4', name: '已回冲' },
 ]
 
+/**
+ * 欠款状态文案（问题6，取自 d-wip）：
+ *
+ * 查不到映射的历史状态不再显示「未知 / 下线」这类会误导运营的词 ——
+ * 「下线」是商品/内容维度的词，出现在结算/欠款维度会让人以为这笔账被取消了。
+ * 统一回落「历史迁移」，并在状态上给悬停说明。
+ */
 function debtMeta(status: number) {
-  return DEBT_STATUS[status] ?? { text: '未知', tone: 'n' as const }
+  const hit = DEBT_STATUS[status]
+  if (hit) return hit
+  return { text: '历史迁移', tone: 'n' as const }
 }
+
+/** 历史迁移数据的悬停说明 */
+const LEGACY_TIP = '老系统迁移数据，仅供参考，不参与当前结算口径'
 
 async function loadMain(): Promise<void> {
   loading.value = true
@@ -272,7 +284,10 @@ onMounted(() => runLoad(loadCurrent))
           </el-table-column>
           <el-table-column label="状态" width="105">
             <template #default="{ row }">
-              <StatusBadge :tone="debtMeta(row.status).tone" :text="debtMeta(row.status).text" />
+              <!-- 问题6（d-wip）：查不到映射的状态统一按「历史迁移」显示，并给悬停说明 -->
+              <el-tooltip :disabled="!!DEBT_STATUS[row.status]" :content="LEGACY_TIP" placement="top">
+                <StatusBadge :tone="debtMeta(row.status).tone" :text="debtMeta(row.status).text" />
+              </el-tooltip>
             </template>
           </el-table-column>
           <el-table-column label="抵扣结算单" min-width="180">

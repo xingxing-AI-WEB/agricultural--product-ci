@@ -242,6 +242,13 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '拍摄任务', permission: PERM.CONTENT_SHOOT_VIEW },
       },
       {
+        // 短视频内容管理（问题10/11：状态筛选栏换行 + 失败态阻断绑定/发布）
+        path: 'content/video',
+        name: 'content-video',
+        component: () => import('@/views/content/video.vue'),
+        meta: { title: '短视频管理', permission: PERM.CONTENT_VIDEO_VIEW },
+      },
+      {
         // 捐赠证书（F 批次：2026-11-02 收口为捐赠场景，只保留捐赠证书）
         path: 'content/cert',
         name: 'content-cert',

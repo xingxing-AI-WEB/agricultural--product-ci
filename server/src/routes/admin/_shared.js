@@ -5,6 +5,11 @@ const notify = require('../../notify');
 const rules = require('../../rules');
 /* 证件材料审核通过后要真删文件，不只是删记录（审计 005） */
 const upload = require('../../upload');
+const farmerProfile = require('../../farmerProfile');
+const regionUtil = require('../../regionText');
+// 问题5：农户资金口径统一（累计带动增收走 farmer_income 台账，不再是档案静态字段）
+const farmerFund = require('../../farmerFund');
+
 
 /**
  * 入驻/认证结果通知：同一农户同一结果只推一条（重复审核/重试不叠加）。
@@ -28,7 +33,6 @@ function notifyCert(d, userId, farmerId, status, content) {
   notify.push(d, userId, notify.TYPE.CERT, title, content,
     { noticeKey: 'cert-merchant:' + key, scope: 'merchant' });
 }
-const farmerProfile = require('../../farmerProfile');
 const { bizError } = require('../../http');
 
 /** 取第 n 个参数（保留 mock 的 num/str 语义） */
@@ -51,7 +55,7 @@ function effectiveCert(d, farmerId) {
       })[0], {
         name: self.name || '',
         phone: self.phone || '',
-        regionFull: self.regionText || '',
+        regionFull: regionUtil.dedupeRegionText(self.regionText || ''),
       }),
       isSelf: true,
       certStatus: self.certStatus,
@@ -84,14 +88,16 @@ function farmerRow(d, f) {
   return {
     id: f.farmerId,
     name: cert.isSelf && cert.row.name ? cert.row.name : f.name,
-    region: f.regionFull,
+    region: regionUtil.dedupeRegionText(f.regionFull || ''),
     disabilityType: f.disabilityType,
     disabilityLevel: Number(f.disabilityLevel || 0),
     disabilityText: rules.disabilityText(f.disabilityType, f.disabilityLevel),
     // 经营类型已删除；保留空串给老前端，避免 undefined
     manageType: '',
     goodsCount: d.goods.filter(function (g) { return g.farmerId === f.farmerId; }).length,
-    incomeFen: require('../../farmerIncome').totalOf(d, f.farmerId),
+    // 问题5：累计带动增收走 farmer_income 台账（farmerFund），与结算模块同源；
+    // 不再读 farmers.incomeTotal 那个种子里写死的静态字段，否则后台查不到这笔钱
+    incomeFen: farmerFund.overview(d, f.farmerId).incomeTotalFen,
     certStatus: cert.certStatus,
     submitTime: cert.submitTime ? require('../../util').formatTime(cert.submitTime, 'YYYY-MM-DD HH:mm:ss') : '',
     auditTime: cert.auditTime ? require('../../util').formatTime(cert.auditTime, 'YYYY-MM-DD HH:mm:ss') : '',

@@ -129,6 +129,22 @@ export const get = <T = unknown>(url: string, params?: Record<string, unknown>, 
 export const post = <T = unknown>(url: string, data?: Record<string, unknown>, silent = false) =>
   request<T>({ url, method: 'POST', data, silent })
 
+/** postRaw 第 4 参：上传进度 / 超时 / 取消（向后兼容旧签名的 silent 布尔写法） */
+export interface PostRawOptions {
+  /** 静默：不弹全局错误提示，由调用方处理 */
+  silent?: boolean
+  /**
+   * 上传进度回调：pct 为 0~100；
+   * progressEvent.total 可能为 0（未知长度）→ pct = -1 不确定态，
+   * 调用方按 loaded/total 字节数兜底展示「已传 X MB / 共 Y MB」。
+   */
+  onProgress?: (pct: number, loaded: number, total: number) => void
+  /** 覆盖默认上传超时（毫秒）：120MB 大文件默认 120s 在慢网不够用 */
+  timeoutMs?: number
+  /** 取消上传：透传 AbortSignal，中断不算失败、不弹全局错误 */
+  signal?: AbortSignal
+}
+
 /**
  * raw 二进制直传（故事视频上传专用）：
  * mp4 走 base64 会膨胀 1/3，服务端对 /api/admin/upload/video 特判按二进制收。
@@ -138,9 +154,17 @@ export async function postRaw<T = unknown>(
   url: string,
   params: Record<string, unknown>,
   body: Blob | ArrayBuffer,
-  silent = false,
+  opts?: PostRawOptions | boolean,
 ): Promise<T> {
+  // 向后兼容：旧调用点第 4 参是 silent 布尔
+  const o: PostRawOptions = typeof opts === 'boolean' ? { silent: opts } : (opts ?? {})
+  const silent = o.silent ?? false
   if (USE_MOCK) {
+    // mock 没有真实传输：补一次 100% 进度，别让进度条停在 0% 假装卡死
+    if (o.onProgress) {
+      const size = (body as Blob)?.size ?? (body as ArrayBuffer)?.byteLength ?? 0
+      o.onProgress(100, size, size)
+    }
     const { handleMockRequest } = await import('@/mock')
     const mocked = (await handleMockRequest<T>({
       url: `${API_BASE}${url}`,
@@ -160,7 +184,16 @@ export async function postRaw<T = unknown>(
       method: 'POST',
       data: body as AxiosRequestConfig['data'],
       headers: { 'Content-Type': 'application/octet-stream' },
-      timeout: 600000,
+      // 默认 10 分钟：120MB 大文件在慢网 120s 必然误杀；调用方可按需用 timeoutMs 覆盖
+      timeout: o.timeoutMs ?? 600000,
+      signal: o.signal,
+      onUploadProgress: (evt) => {
+        if (!o.onProgress) return
+        const loaded = evt.loaded ?? 0
+        const total = evt.total ?? 0
+        // total 为 0/undefined（未知长度）时给 -1，UI 走不确定态
+        o.onProgress(total > 0 ? Math.min(100, Math.round((loaded / total) * 100)) : -1, loaded, total)
+      },
     })
     const res = raw.data
     if (res.code === 0) {
@@ -176,6 +209,8 @@ export async function postRaw<T = unknown>(
     throw new Error(res.message || 'business error')
   } catch (err) {
     const e = err as Error & { code?: string }
+    // 用户主动取消（AbortController）：不是失败，不弹错，由调用方按「中断不算失败」收口
+    if (e?.code === 'ERR_CANCELED' || e?.name === 'CanceledError') throw err
     if (e?.code === 'ERR_NETWORK' && !silent) ElMessage.error('网络异常，请检查服务端是否可用')
     throw err
   }

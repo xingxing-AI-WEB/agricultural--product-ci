@@ -2,6 +2,7 @@
 
 const auth = require('../auth');
 const rules = require('../rules');
+const regionUtil = require('../regionText');
 const { bizError } = require('../http');
 const upload = require('../upload');
 
@@ -49,7 +50,7 @@ module.exports = {
         id: maxId + 1,
         name: name,
         phone: phone,
-        region: String(q.region || '').trim(),
+        region: regionUtil.dedupeRegionText(String(q.region || '').trim()),
         category: String(q.category || '').trim(),
         scale: String(q.scale || '').trim(),
         note: note,

@@ -12,6 +12,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { leadApi, type LeadItem } from '@/api/content'
 import { LEAD_STATUS, PERM } from '@/config/constants'
+import { dedupeRegionText } from '@/utils/region'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
@@ -141,7 +142,7 @@ function adoptedTip(row: LeadItem): string {
         <el-table-column label="供货人" min-width="100" prop="name" />
         <el-table-column label="手机号" min-width="120" prop="phone" />
         <el-table-column label="所在村 / 地域" min-width="140" prop="region">
-          <template #default="{ row }">{{ row.region || '—' }}</template>
+          <template #default="{ row }">{{ dedupeRegionText(row.region) || '—' }}</template>
         </el-table-column>
         <el-table-column label="品类 / 规模" min-width="130">
           <template #default="{ row }">

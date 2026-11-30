@@ -253,8 +253,10 @@ Page({
 
           recent: (rec.list || []).map(function (t) {
             return Object.assign({}, t, {
-              amountText: money.groupLove(t.amount),
-              out: t.direction === -1,
+              // 正负号/方向只由 direction 决定（问题8）：用 Number() 兜底，
+              // 老数据 direction 可能是字符串 '-1'，=== -1 恒为 false 会把支出算成收入
+              amountText: t.amountText || (Number(t.direction) === 1 ? '+' : '-') + money.groupLove(t.amount),
+              out: Number(t.direction) === -1,
             });
           }),
 

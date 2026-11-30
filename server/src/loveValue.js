@@ -195,7 +195,8 @@ function bucketsFrom(list) {
   sorted.forEach(function (t) {
     const amount = roundLove(t.amount);
     if (!(amount > 0)) return;
-    if (t.direction === DIRECTION.IN) {
+    // Number() 兜底：老数据 direction 可能是字符串 '1'，严格比较会把收入算成支出
+    if (Number(t.direction) === DIRECTION.IN) {
       if (t.bucket === 'gift') gift += amount;
       else if (t.bucket === 'welfare') welfare += amount;
       else if (t.bucket === 'cash') cash += amount;
@@ -2028,7 +2029,7 @@ function revokeByOrder(d, orderNo) {
 
   const origins = txsOf(d).filter(function (t) {
     return String(t.refNo) === no &&
-      t.direction === DIRECTION.IN &&
+      Number(t.direction) === DIRECTION.IN &&
       REVOKABLE_TYPES.indexOf(t.type) > -1;
   });
 
@@ -2095,7 +2096,7 @@ function summaryOf(d, userId) {
   const monthKey = util.formatTime(Date.now(), 'YYYY-MM');
   const mine = txsOf(d).filter(function (t) { return Number(t.userId) === Number(userId); });
   const monthIn = roundLove(mine.filter(function (t) {
-    return t.direction === DIRECTION.IN && String(t.createTime).slice(0, 7) === monthKey;
+    return Number(t.direction) === DIRECTION.IN && String(t.createTime).slice(0, 7) === monthKey;
   }).reduce(function (s, t) { return s + roundLove(t.amount); }, 0));
 
   const p = exchangePolicy(d);
@@ -2148,6 +2149,18 @@ function summaryOf(d, userId) {
 }
 
 function txView(t) {
+  /*
+   * 正负号口径（问题8：后台记 +2 收入、用户端却显示 -2）：
+   *
+   * 符号**只由 direction 决定**，绝不允许前端/展示层用「类型名」之类的启发式去猜 ——
+   * 「每日暖心」是固定值入账（credit → direction=1），按类型猜符号就会把它算成支出。
+   * 顺手下发 sign / amountText，让所有端不再自己拼符号。
+   *
+   * 这里用 Number() 而不是 === 1：老数据的 direction 可能存成字符串 '1'，
+   * 严格等于恒为 false，收入就会被显示成减号。
+   */
+  const isIn = Number(t.direction) === 1;
+  const sign = isIn ? '+' : '-';
   return {
     id: t.id,
     type: t.type,
@@ -2155,7 +2168,9 @@ function txView(t) {
     direction: t.direction,
     directionText: t.directionText || DIRECTION_TEXT[t.direction] || '',
     bucket: t.bucket || '',
+    sign: sign,
     amount: roundLove(t.amount),
+    amountText: sign + roundLove(t.amount),
     balanceAfter: roundLove(t.balanceAfter),
     baseFen: t.baseFen,
     baseText: (Number(t.baseFen || 0) / 100).toFixed(2),
@@ -2391,9 +2406,9 @@ function verify(d) {
   accountsOf(d).forEach(function (a) {
     const uid = Number(a.userId);
     const mine = txsOf(d).filter(function (t) { return Number(t.userId) === uid; });
-    const flowIn = mine.filter(function (t) { return t.direction === DIRECTION.IN; })
+    const flowIn = mine.filter(function (t) { return Number(t.direction) === DIRECTION.IN; })
       .reduce(function (s, t) { return s + roundLove(t.amount); }, 0);
-    const flowOut = mine.filter(function (t) { return t.direction === DIRECTION.OUT; })
+    const flowOut = mine.filter(function (t) { return Number(t.direction) === DIRECTION.OUT; })
       .reduce(function (s, t) { return s + roundLove(t.amount); }, 0);
     totalBalance = roundLove(totalBalance + Number(a.balance));
     totalIn = roundLove(totalIn + Number(a.totalIn));

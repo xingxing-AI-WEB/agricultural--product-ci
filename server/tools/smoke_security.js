@@ -17,6 +17,9 @@ process.env.XZ_JWT_SECRET = 'security-smoke';
 process.env.WX_APPID = '';
 process.env.WX_SECRET = '';
 process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
+// 自测一律走稳定 demo openid：开发机 .env 常配真实微信密钥，会让假 code 在登录就被 40029 拒掉。
+// 与上面的空 appid 是两道保险（撞上 .env 被动加载时 forceDemo 仍然生效）。
+process.env.XZ_FORCE_MP_DEMO_LOGIN = '1';
 
 const BASE = 'http://127.0.0.1:8791';
 let passed = 0;

@@ -596,9 +596,14 @@ const ROLES = [
       'shop:shop:view', 'shop:shop:save', 'shop:shop:status',
       'content:exposure:view', 'content:exposure:edit', 'lead:view', 'lead:follow',
       'content:shoot:view', 'content:shoot:edit',
-      'farmer:story:edit', 'fund:donation:view',
-      'fund:duration:view', 'fund:duration:edit', 'fund:duration:grant',
-      'content:cert:view', 'content:cert:edit',
+      /*
+       * 短视频/证书/故事/捐赠/时长：原先整组缺失，导致运营专员实测 40302、只有超管能用。
+       * 取两边并集（C 的 fund:duration:grant 是「发放公益时长」，D 缺；D 的 content:video:*
+       * 是短视频管理页要用的权限码，C 缺 —— 少任何一个对应的页面按钮点了都会 40302）。
+       */
+      'content:video:view', 'content:video:edit',
+      'content:cert:view', 'content:cert:edit', 'farmer:story:edit',
+      'fund:donation:view', 'fund:duration:view', 'fund:duration:edit', 'fund:duration:grant',
     ],
   },
   {

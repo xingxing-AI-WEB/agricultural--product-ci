@@ -18,6 +18,8 @@ const wechatNotify = require('../wechatNotify');
 const wechatPay = require('../wechatPay');
 const merchantOwnership = require('../merchantOwnership');
 const goodsReviews = require('../goodsReviews');
+// 地区文本去重（并入自 d-wip）：下单快照里的农户地区与运营端展示口径一致
+const regionUtil = require('../regionText');
 const { bizError } = require('../http');
 const { claim } = require('../claim');
 const notify = require('../notify');
@@ -364,7 +366,7 @@ module.exports = {
         const f = (ctx.d.farmers || []).filter(function (x) {
           return Number(x.farmerId) === Number(g.farmerId);
         })[0];
-        if (f) farmer = { farmerId: f.farmerId, name: f.name, region: f.regionFull || f.region || '' };
+        if (f) farmer = { farmerId: f.farmerId, name: f.name, region: regionUtil.dedupeRegionText(f.regionFull || f.region || '') };
       });
 
       const loveRate = snap && snap.loveRate !== null && snap.loveRate !== undefined
@@ -531,7 +533,7 @@ module.exports = {
       const fulfillType = parseInt(q.fulfillType, 10);
       if (fulfillType !== config.BIZ.enums.fulfillType.DELIVERY) {
         throw bizError(40008, fulfillType === config.BIZ.enums.fulfillType.PICKUP
-          ? '自提已下线，请选择快递配送'
+          ? '自提已停用，请选择快递配送'
           : '请选择快递配送');
       }
 

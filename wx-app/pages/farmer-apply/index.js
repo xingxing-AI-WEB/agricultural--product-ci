@@ -7,6 +7,8 @@
 
 const api = require('../../api/mp');
 const track = require('../../utils/track');
+// 地区文本去重（直辖市省名市名同名 → 压成「天津市武清区」）
+const regionUtil = require('../../utils/region');
 
 /** 单张材料上限：超过的手机原图很常见，先挡在提交前 */
 const MAX_MATERIAL_SIZE = 5 * 1024 * 1024;
@@ -118,7 +120,7 @@ Page({
   },
   onRegionChange: function (e) {
     const v = e.detail.value || [];
-    this.setData({ region: v, regionText: v.join(' ') });
+    this.setData({ region: v, regionText: regionUtil.regionFromArray(v) });
   },
   onDisabilityChange: function (e) {
     const i = Number(e.detail.value) || 0;

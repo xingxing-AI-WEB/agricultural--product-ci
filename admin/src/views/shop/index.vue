@@ -30,6 +30,8 @@ import { fen2yuan, yuan2fen } from '@/utils/money'
 import { formatDateTime } from '@/utils/date'
 import { isValidBusinessHours, isValidPhone } from '@/utils/validation'
 import { errBrief } from '@/utils/safe'
+// 地区文本去重（直辖市省名市名同名 → 压成「天津市武清区」）
+import { dedupeRegionText } from '@/utils/region'
 import type { MerchantAccountView } from '@/api/types'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
@@ -1121,7 +1123,7 @@ async function onRefreshGeo(): Promise<void> {
               v-for="f in farmerOptions"
               :key="f.id"
               :value="f.id"
-              :label="`${f.name}${f.region ? '（' + f.region + '）' : ''} #${f.id}`"
+              :label="`${f.name}${f.region ? '（' + dedupeRegionText(f.region) + '）' : ''} #${f.id}`"
             />
           </el-select>
           <div class="form-tip">

@@ -33,6 +33,8 @@ if (USE_MYSQL) {
   process.env.DB_DRIVER = 'json';
 }
 process.env.XZ_JWT_SECRET = 'smoke-fulfill-secret';
+// 自测一律走稳定 demo openid：开发机 .env 常配真实微信密钥，会让假 code 在登录就被 40029 拒掉
+process.env.XZ_FORCE_MP_DEMO_LOGIN = '1';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.WX_APPID = '';
@@ -219,8 +221,8 @@ function pickGoods(dump, shopId) {
       shopId: shopA.shopId,
       addressId: addr.addressId,
       items: [{ goodsId: targetA.goods.goodsId, skuId: targetA.sku.skuId, qty: 1 }],
-    }, token, 40008, '自提已下线');
-    assert.ok(/自提已下线/.test(oldPickup.message), '错误信息应说明自提已下线，实际：' + oldPickup.message);
+    }, token, 40008, '自提已停用');
+    assert.ok(/自提已停用/.test(oldPickup.message), '错误信息应说明自提已停用，实际：' + oldPickup.message);
     ok('fulfillType=1 被拒（40008）：' + oldPickup.message);
 
     // 1.6 非法履约方式

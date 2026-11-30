@@ -264,7 +264,7 @@ async function adminLogin(account) {
       items: [{ goodsId: detail.goodsId, skuId: buySku.skuId, qty: 1 }],
       fulfillType: 1, shopId: detail.shopId, addressId: addrList[0].addressId,
     }).catch(function (e) { return e; });
-    assert.ok(ftPickup && ftPickup.code === 40008 && /自提已下线/.test(ftPickup.message),
+    assert.ok(ftPickup && ftPickup.code === 40008 && /自提已停用/.test(ftPickup.message),
       '自提应已下线（40008），实际 ' + JSON.stringify(ftPickup));
     ok('fulfillType=1（自提）下单被拒：' + ftPickup.message);
 

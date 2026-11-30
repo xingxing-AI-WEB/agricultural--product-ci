@@ -7,6 +7,8 @@ const goodsMedia = require('../goodsMedia');
 const goodsReviews = require('../goodsReviews');
 const addressText = require('../addressText');
 const shopLicense = require('../shopLicense');
+// 地区文本去重（并入自 d-wip）：与运营端农户列表/商品详情同一套展示口径
+const regionUtil = require('../regionText');
 const { bizError } = require('../http');
 
 /**
@@ -222,7 +224,7 @@ module.exports = {
         farmer: {
           farmerId: farmer.farmerId,
           name: farmer.name,
-          region: farmer.regionFull,
+          region: regionUtil.dedupeRegionText(farmer.regionFull || ''),
           disabilityType: farmer.disabilityType,
           businessType: farmer.businessType,
           desc: '认证农户经营 · 商家发货 · 平台售后协调',

@@ -778,6 +778,8 @@ const SPECS = [
         income_fen: s.incomeFen, deduct_debt_fen: s.deductDebtFen, actual_fen: s.actualFen,
         status: s.status, voucher_url: s.voucherUrl || '', remark: s.remark || '',
         operator_id: s.operatorId, settle_time: s.settleTime || '', create_time: s.createTime || '',
+        // 问题6：老数据隔离标记（1=新数据 / 0=老系统迁移），查询层 filterLegacy 按它过滤
+        data_version: s.dataVersion === undefined || s.dataVersion === null ? 1 : Number(s.dataVersion),
       };
     },
     from: function (r) {
@@ -787,6 +789,8 @@ const SPECS = [
         incomeFen: Number(r.income_fen), deductDebtFen: Number(r.deduct_debt_fen),
         actualFen: Number(r.actual_fen), status: r.status, voucherUrl: r.voucher_url,
         remark: r.remark, operatorId: r.operator_id, settleTime: r.settle_time, createTime: r.create_time,
+        // 问题6：老数据隔离标记，routes/admin/settlement.js 的 filterLegacy/markLegacy 靠它生效
+        dataVersion: Number(r.data_version === undefined || r.data_version === null ? 1 : r.data_version),
       };
     },
   },
@@ -797,6 +801,8 @@ const SPECS = [
         id: x.id, farmer_id: x.farmerId, farmer_name: x.farmerName, order_no: x.orderNo,
         refund_no: x.refundNo, amount_fen: x.amountFen, status: x.status,
         deduct_settlement_no: x.deductSettlementNo || '', create_time: x.createTime || '',
+        // 问题6：老数据隔离标记（1=新数据 / 0=老系统迁移）
+        data_version: x.dataVersion === undefined || x.dataVersion === null ? 1 : Number(x.dataVersion),
       };
     },
     from: function (r) {
@@ -804,6 +810,8 @@ const SPECS = [
         id: r.id, farmerId: r.farmer_id, farmerName: r.farmer_name, orderNo: r.order_no,
         refundNo: r.refund_no, amountFen: Number(r.amount_fen), status: r.status,
         deductSettlementNo: r.deduct_settlement_no, createTime: r.create_time,
+        // 问题6：老数据隔离标记
+        dataVersion: Number(r.data_version === undefined || r.data_version === null ? 1 : r.data_version),
       };
     },
   },
@@ -3372,6 +3380,30 @@ const COLUMN_MIGRATIONS = [
     table: 'admin_users',
     columns: [
       { name: 'mp_user_id', ddl: 'ADD COLUMN `mp_user_id` BIGINT NOT NULL DEFAULT 0' },
+    ],
+  },
+  /*
+   * 问题6：老数据隔离。`data_version` = 1 新数据（默认）/ 0 老系统迁移数据。
+   * 查询层（routes/admin/settlement.js 的 filterLegacy）默认只取 1，
+   * 显式带 includeLegacy=1 才返回历史行并打 legacy 标记。
+   * 默认值 1 保证已有业务行不会被当成迁移数据误伤。
+   */
+  {
+    table: 'settlements',
+    columns: [
+      { name: 'data_version', ddl: 'ADD COLUMN `data_version` INT NOT NULL DEFAULT 1' },
+    ],
+  },
+  {
+    table: 'debts',
+    columns: [
+      { name: 'data_version', ddl: 'ADD COLUMN `data_version` INT NOT NULL DEFAULT 1' },
+    ],
+  },
+  {
+    table: 'merchant_settlements',
+    columns: [
+      { name: 'data_version', ddl: 'ADD COLUMN `data_version` INT NOT NULL DEFAULT 1' },
     ],
   },
 ];

@@ -50,6 +50,13 @@ const RAW_BODY_ROUTES = {
   'POST /api/admin/upload/goods-video': uploadLimits.MAX_VIDEO_BYTES,
   'POST /api/admin/story-videos/upload': uploadLimits.MAX_VIDEO_BYTES,
   'POST /api/mp/upload/goods-video': uploadLimits.MAX_VIDEO_BYTES,
+  /*
+   * 分片上传（视频管线 v2）：每片只有 CHUNK_SIZE=4MB，这里放 8MB 留余量。
+   * 注意它**不走流式落盘**（见 STREAM_BODY_ROUTES 未列此项）：
+   * uploadChunk.js 要求 ctx.body 是完整 Buffer 才能写片，分片本身就是内存上界，
+   * 走 receiveToFile 反而要再读回 Buffer，没有收益。
+   */
+  'POST /api/admin/upload/video/part': 8 * 1024 * 1024,
   'POST /api/mp/payment/wechat/notify': 256 * 1024,
   'POST /api/mp/payment/wechat/refund-notify': 256 * 1024,
   'POST /api/mp/logistics/kuaidi100/callback': 256 * 1024,
@@ -105,6 +112,7 @@ function stampRequestLogs(d, req, auditFrom, materialFrom) {
     if (Number(row.id) > materialFrom) stamp(row);
   });
 }
+
 
 const routes = Object.assign(
   {},
@@ -296,6 +304,22 @@ function handleRequest(req, res) {
         snapshotCache: snapshotCache,
         requestGate: gate,
         uploadGate: uploadGate.stats(),
+        /*
+         * 分片上传目录占用（问题：续传窗口 24h 后 .chunks 会累积半截文件）。
+         * 挂进 /api/health 是为了让 ops_monitor 不用另开接口就能巡检到磁盘水位，
+         * 超阈值时经 XZ_ALERT_WEBHOOK 推钉钉/企业微信告警。
+         */
+        uploadChunks: (function () {
+          try {
+            return require('./uploadChunked').usage();
+          } catch (e) {
+            // 失败也要带 maxBytes，否则 ops_monitor 的容量告警会静默失效
+            return {
+              sessions: 0, totalBytes: 0, expiredSessions: 0, activeSessions: 0,
+              maxBytes: require('./uploadChunked').MAX_CHUNKS_BYTES || 0,
+            };
+          }
+        })(),
         time: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
       });
     }).catch(function (e) {
@@ -651,6 +675,19 @@ store.init().then(function () {
       ' / ' + (sweepFlags.DEMO_AUTO_CERT ? '过审开启' : '过审已关闭'));
     if (repair && repair.community) console.log('  社区数据自检 : ' + repair.community.message);
     if (repair && repair.legacy && repair.legacy.needed) console.log('  老路径残留   : ' + repair.legacy.message);
+    /*
+     * 分片上传目录（.chunks）启动清扫：续传窗口 24h，中途弃单的 .tmp 会占磁盘。
+     * 启动时先扫一遍过期会话 + 超额占用，把残留清干净再开始接流量；
+     * 运行期由每次 /upload/video/init 顺手再扫（见 uploadChunked.sweep）。
+     */
+    try {
+      const cs = require('./uploadChunked').sweep();
+      console.log('  分片上传目录 : ' + (cs.sessions || 0) + ' 个会话 / ' +
+        (cs.totalBytes / 1024 / 1024).toFixed(1) + 'MB' +
+        (cs.removedByTtl || cs.removedByCap
+          ? '（启动清理 ' + cs.removedByTtl + ' 个过期 + ' + cs.removedByCap + ' 个超额）'
+          : ''));
+    } catch (e) {}
     // 记录 PID（按端口命名，避免测试用的临时实例覆盖主服务的 PID 文件）
     try {
       const fs = require('fs');

@@ -40,6 +40,8 @@ if (USE_MYSQL) {
   process.env.DB_DRIVER = 'json';
 }
 process.env.XZ_JWT_SECRET = 'consistency-secret';
+// 自测一律走稳定 demo openid：开发机 .env 常配真实微信密钥，会让假 code 在登录就被 40029 拒掉
+process.env.XZ_FORCE_MP_DEMO_LOGIN = '1';
 // 关掉演示自动化：状态必须由本脚本的真实端动作推进，否则断言的触发端对不上
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 process.env.XZ_DEMO_AUTO_CERT = 'false';

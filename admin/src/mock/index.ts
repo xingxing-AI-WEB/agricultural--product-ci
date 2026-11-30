@@ -72,6 +72,98 @@ function fail(code: number, message: string): MockResult<null> {
   return { code, message, data: null, traceId: traceId() }
 }
 
+/**
+ * 短视频资产（问题10 / 需求11 的离线演示数据）
+ *
+ * 覆盖全部状态各一条，让筛选栏每个胶囊都有数、状态机每个分支都能演示。
+ * **失败态故意放两条**（上传失败 / 转码失败各一），好把需求11 的「阻断绑定」演给客户看。
+ * 会话内可变：bind / publish / retry 改的是这份内存数据，刷新页面才重置。
+ */
+interface MockVideoAsset {
+  videoId: number
+  bizType: 'goods' | 'farmer'
+  bizId: number
+  bizName: string
+  title: string
+  videoUrl: string
+  coverUrl: string
+  durationSec: number
+  status: 'uploaded' | 'queued' | 'processing' | 'ready' | 'published' | 'failed' | 'disabled'
+  statusText: string
+  failKind: '' | 'upload' | 'transcode'
+  failReason: string
+  progress: number
+  createTime: string
+  updateTime: string
+}
+
+let mockVideoAssetsCache: MockVideoAsset[] | null = null
+
+function mockVideoAssets(): MockVideoAsset[] {
+  if (mockVideoAssetsCache) return mockVideoAssetsCache
+  mockVideoAssetsCache = [
+    {
+      videoId: 1, bizType: 'goods', bizId: 101, bizName: '高山有机番茄 3 斤装',
+      title: '番茄采摘短视频', videoUrl: '/assets/uploads/video-tomato.mp4', coverUrl: '/assets/images/goods-tomato.jpg',
+      durationSec: 18, status: 'published', statusText: '已发布', failKind: '', failReason: '', progress: 100,
+      createTime: '2026-11-20 10:00:00', updateTime: '2026-11-21 09:12:00',
+    },
+    {
+      videoId: 2, bizType: 'farmer', bizId: 1, bizName: '李大哥家庭农场',
+      title: '李大哥的故事视频', videoUrl: '/assets/uploads/story-1.mp4', coverUrl: '/assets/images/charity-1.jpg',
+      durationSec: 32, status: 'published', statusText: '已发布', failKind: '', failReason: '', progress: 100,
+      createTime: '2026-11-18 15:30:00', updateTime: '2026-11-18 16:02:00',
+    },
+    {
+      videoId: 3, bizType: 'goods', bizId: 201, bizName: '散养土鸡蛋 30 枚',
+      title: '林下养鸡短视频', videoUrl: '/assets/uploads/video-egg.mp4', coverUrl: '',
+      durationSec: 0, status: 'uploaded', statusText: '待绑定', failKind: '', failReason: '', progress: 0,
+      createTime: '2026-11-26 14:20:00', updateTime: '2026-11-26 14:20:00',
+    },
+    {
+      videoId: 4, bizType: 'goods', bizId: 301, bizName: '竹编手提篮',
+      title: '竹编工艺短视频', videoUrl: '/assets/uploads/video-bamboo.mp4', coverUrl: '',
+      durationSec: 25, status: 'queued', statusText: '等待处理', failKind: '', failReason: '', progress: 0,
+      createTime: '2026-11-26 15:00:00', updateTime: '2026-11-26 15:01:00',
+    },
+    {
+      videoId: 5, bizType: 'goods', bizId: 401, bizName: '土家腊味焖饭',
+      title: '腊味制作短视频', videoUrl: '/assets/uploads/video-bacon.mp4', coverUrl: '',
+      durationSec: 40, status: 'processing', statusText: '转码中', failKind: '', failReason: '', progress: 62,
+      createTime: '2026-11-26 15:10:00', updateTime: '2026-11-26 15:12:00',
+    },
+    {
+      videoId: 6, bizType: 'goods', bizId: 501, bizName: '五常稻花香米',
+      title: '稻田实拍短视频', videoUrl: '/assets/uploads/video-rice.mp4', coverUrl: '',
+      durationSec: 22, status: 'ready', statusText: '可发布', failKind: '', failReason: '', progress: 100,
+      createTime: '2026-11-26 15:20:00', updateTime: '2026-11-26 15:25:00',
+    },
+    {
+      // 需求11：上传失败 —— 必须显示「上传失败」，且绑定按钮禁用
+      videoId: 7, bizType: 'goods', bizId: 601, bizName: '神农架土蜂蜜',
+      title: '蜂蜜灌装短视频', videoUrl: '', coverUrl: '',
+      durationSec: 0, status: 'failed', statusText: '上传失败', failKind: 'upload',
+      failReason: '网络中断，文件只传了 38%（错误码 50302）', progress: 0,
+      createTime: '2026-11-26 16:00:00', updateTime: '2026-11-26 16:00:40',
+    },
+    {
+      // 需求11：转码失败 —— 显示「转码失败」而不是「待绑定」
+      videoId: 8, bizType: 'goods', bizId: 701, bizName: '沙地红薯',
+      title: '红薯收获短视频', videoUrl: '/assets/uploads/video-sweet.mp4', coverUrl: '',
+      durationSec: 0, status: 'failed', statusText: '转码失败', failKind: 'transcode',
+      failReason: 'ffmpeg 退出码 1：视频流损坏（moov atom 未找到）', progress: 0,
+      createTime: '2026-11-26 16:20:00', updateTime: '2026-11-26 16:23:10',
+    },
+    {
+      videoId: 9, bizType: 'farmer', bizId: 3, bizName: '赵大叔果园',
+      title: '赵大叔果园实拍', videoUrl: '/assets/uploads/video-apple.mp4', coverUrl: '',
+      durationSec: 15, status: 'disabled', statusText: '已停用', failKind: '', failReason: '', progress: 100,
+      createTime: '2026-11-15 11:00:00', updateTime: '2026-11-22 10:00:00',
+    },
+  ]
+  return mockVideoAssetsCache
+}
+
 function traceId(): string {
   return Math.random().toString(16).slice(2, 14)
 }
@@ -770,6 +862,43 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
     case 'POST /upload/video': {
       return ok({ url: '/assets/images/goods-tomato.jpg', bytes: 0 }) as MockResult<T>
     }
+    /*
+     * 视频分片上传（视频 v2，来自 d-wip）：服务端真实链路是
+     * init → part（多片）→ complete，mock 不做真实落盘，直接回一个「一片传完」的会话，
+     * 让运营端的分片上传 / 断点续传 UI 在离线演示环境里也能走通。
+     */
+    case 'POST /upload/video/init': {
+      const name = str(data.name, 'video.mp4')
+      return ok({
+        uploadId: 'mock-chunk-' + String(Date.now()),
+        chunkSize: 4 * 1024 * 1024,
+        chunkCount: 1,
+        received: [],
+        resumed: false,
+        name,
+      }) as MockResult<T>
+    }
+    case 'POST /upload/video/part': {
+      return ok({ received: [num(data.index)], done: true }) as MockResult<T>
+    }
+    case 'POST /upload/video/complete': {
+      return ok({ url: '/assets/images/goods-tomato.jpg', bytes: 0 }) as MockResult<T>
+    }
+    /*
+     * 故事视频挂载（视频 v2）：`farmerVideoApi.save` 把上传好的地址写进农户，
+     * mock 里没有 story_videos 投影，回显入参即可，让上传 → 保存闭环不断。
+     */
+    case 'POST /farmer/video': {
+      const payload = data as Record<string, unknown>
+      const f = db.farmers.find((x) => x.id === Number(payload.farmerId))
+      if (!f) return fail(40400, '农户不存在') as MockResult<T>
+      return ok({
+        farmerId: f.id,
+        videoUrl: str(payload.videoUrl ?? ''),
+        videoPoster: str(payload.videoPoster ?? ''),
+        videoDurationSec: num(payload.videoDurationSec, 0),
+      }) as MockResult<T>
+    }
 
     /* -------------------------- 订单 -------------------------- */
     case 'GET /order/list': {
@@ -1244,7 +1373,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       const before = { status: c.status }
       c.status = target
       c.publishTime = target === 1 ? new Date().toISOString() : c.publishTime
-      writeOperationLog(admin, '助残专区', target === 1 ? '发布内容' : '下线内容', String(c.id), c.title, before, {
+      writeOperationLog(admin, '助残专区', target === 1 ? '发布内容' : '撤回内容', String(c.id), c.title, before, {
         status: c.status,
       })
       save()
@@ -2381,7 +2510,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       if (!o) return fail(40005, '订单不存在') as MockResult<T>
       if (o.status !== 1) return fail(40901, '订单状态已变更，请刷新') as MockResult<T>
       if (Number(o.fulfillType) !== 2) {
-        return fail(40006, '该订单不是快递履约订单（自提已下线，老路径请联系技术清理历史数据）') as MockResult<T>
+        return fail(40006, '该订单不是快递履约订单（自提已停用，老路径请联系技术清理历史数据）') as MockResult<T>
       }
       if (!company) return fail(40002, '请填写快递公司') as MockResult<T>
       if (!no) return fail(40002, '请填写快递运单号') as MockResult<T>
@@ -3385,6 +3514,86 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       return ok(certViewMock(row)) as MockResult<T>
     }
 
+    /* ---------------- 短视频内容管理（问题10 / 需求11） ----------------
+     *
+     * 需求11 的核心在 mock 里同样要成立：失败态显示「上传失败 / 转码失败」而不是「待绑定」，
+     * 且失败态**阻断**绑定与发布。离线演示模式不能把需求11 演示成「能绑定」。
+     */
+    case 'GET /video/list': {
+      const rows = mockVideoAssets()
+      const status = str(params.status, 'all')
+      const bizType = str(params.bizType, 'all')
+      const kw = str(params.keyword).trim()
+      let list = rows
+      if (status !== 'all' && status) list = list.filter((r) => r.status === status)
+      if (bizType !== 'all' && bizType) list = list.filter((r) => r.bizType === bizType)
+      if (kw) list = list.filter((r) => r.title.includes(kw) || r.bizName.includes(kw))
+      // 失败的排最前面：运营第一件事是处理失败积压
+      list = [...list].sort((a, b) => (a.status === 'failed' ? 0 : 1) - (b.status === 'failed' ? 0 : 1))
+      const counts = {
+        all: rows.length,
+        uploaded: rows.filter((r) => r.status === 'uploaded').length,
+        queued: rows.filter((r) => r.status === 'queued').length,
+        processing: rows.filter((r) => r.status === 'processing').length,
+        ready: rows.filter((r) => r.status === 'ready').length,
+        published: rows.filter((r) => r.status === 'published').length,
+        failed: rows.filter((r) => r.status === 'failed').length,
+        disabled: rows.filter((r) => r.status === 'disabled').length,
+      }
+      return ok({ list, total: list.length, counts }) as MockResult<T>
+    }
+    case 'POST /video/bind': {
+      const payload = data as Record<string, unknown>
+      const id = num(payload.videoId)
+      const row = mockVideoAssets().find((r) => r.videoId === id)
+      if (!row) return fail(40400, '视频不存在') as MockResult<T>
+      // 需求11：失败态必须阻断，不能让脏数据进库
+      if (row.status === 'failed') {
+        return fail(40002, `${row.failKind === 'transcode' ? '转码失败' : '上传失败'}，请先「重新转码」再绑定，避免产生脏数据`) as MockResult<T>
+      }
+      if (row.status !== 'uploaded' && row.status !== 'ready') {
+        return fail(40002, `当前状态「${row.statusText}」不支持绑定商品`) as MockResult<T>
+      }
+      row.bizType = str(payload.bizType, row.bizType) as 'goods' | 'farmer'
+      row.bizId = num(payload.bizId, row.bizId)
+      row.bizName = str(payload.bizName, row.bizName)
+      row.status = 'ready'
+      row.statusText = '可发布'
+      row.failKind = ''
+      row.failReason = ''
+      return ok(row) as MockResult<T>
+    }
+    case 'POST /video/publish': {
+      const id = num((data as Record<string, unknown>).videoId)
+      const row = mockVideoAssets().find((r) => r.videoId === id)
+      if (!row) return fail(40400, '视频不存在') as MockResult<T>
+      if (row.status !== 'ready') return fail(40002, `只有「可发布」状态才能发布（当前：${row.statusText}）`) as MockResult<T>
+      row.status = 'published'
+      row.statusText = '已发布'
+      return ok(row) as MockResult<T>
+    }
+    case 'POST /video/retry': {
+      const id = num((data as Record<string, unknown>).videoId)
+      const row = mockVideoAssets().find((r) => r.videoId === id)
+      if (!row) return fail(40400, '视频不存在') as MockResult<T>
+      // 同服务端：只有 failed 才能重转（不能只靠迁移表）
+      if (row.status !== 'failed') return fail(40002, `只有处理失败的视频才需要重新转码（当前：${row.statusText}）`) as MockResult<T>
+      row.status = 'queued'
+      row.statusText = '等待处理'
+      row.progress = 0
+      return ok(row) as MockResult<T>
+    }
+    case 'POST /video/status': {
+      const payload = data as Record<string, unknown>
+      const id = num(payload.videoId)
+      const row = mockVideoAssets().find((r) => r.videoId === id)
+      if (!row) return fail(40400, '视频不存在') as MockResult<T>
+      const to = str(payload.status, 'ready') === 'disabled' ? 'disabled' : 'ready'
+      row.status = to
+      row.statusText = to === 'disabled' ? '已停用' : '可发布'
+      return ok(row) as MockResult<T>
+    }
+
     default:
       return fail(40400, `Mock 未实现的接口：${m} ${path}`) as MockResult<T>
   }
@@ -3689,7 +3898,7 @@ const SHARE_ROLE_TEXT: Record<string, string> = { self: '推广份额', upline: 
 const LOVE_TX_TYPE_TEXT: Record<string, string> = {
   commission: '卖货佣金', referral: '推荐奖励', self_deduct: '自购抵扣',
   first_order: '首单奖励', daily_stay: '每日暖心',
-  buy_bonus: '买货赠送（已下线）', exchange: '兑换消耗', exchange_refund: '兑换退回',
+  buy_bonus: '买货赠送（已停发）', exchange: '兑换消耗', exchange_refund: '兑换退回',
   refund_reverse: '退款回收', donate: '爱心捐赠', duration: '公益时长',
   admin_grant: '运营发放',
 }

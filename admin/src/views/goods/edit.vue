@@ -4,7 +4,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { goodsApi, type SkuItem, type GoodsMediaItem, type BannedWordItem } from '@/api/goods'
 import { farmerApi, type FarmerListItem } from '@/api/farmer'
-import { CATEGORIES_BY_NATURE, PERM } from '@/config/constants'
+import { aiApi } from '@/api/ai'
+import { CATEGORIES, CATEGORIES_BY_NATURE, PERM } from '@/config/constants'
+// 地区文本去重（直辖市省名市名同名 → 压成「天津市武清区」，需求2）
+import { dedupeRegionText } from '@/utils/region'
 import { useUserStore } from '@/store/user'
 import {
   checkName,
@@ -416,6 +419,61 @@ async function save(): Promise<void> {
   }
 }
 
+/**
+ * AI 生成 / 润色商品助残故事（需求4）
+ *
+ * 农户填不动「产地、工艺、助残故事说明」这类宣传语，点一下就能拿到一段初稿，
+ * 再自己改两句就成。回填前必须二次确认 —— 用户已经写好的内容不能被悄悄覆盖。
+ */
+const aiGenerating = ref(false)
+
+async function onAiStory(): Promise<void> {
+  if (aiGenerating.value) return
+  const farmer = farmers.value.find((f) => f.name === form.farmerName)
+  const category = CATEGORIES.find((c) => c.categoryKey === form.categoryKey)
+
+  if (form.description.trim()) {
+    try {
+      await ElMessageBox.confirm(
+        '文本框里已有内容，生成后会覆盖它。确定要用 AI 重新生成吗？',
+        'AI 生成商品故事',
+        { type: 'warning', confirmButtonText: '覆盖生成', cancelButtonText: '取消' },
+      )
+    } catch {
+      return
+    }
+  }
+
+  aiGenerating.value = true
+  try {
+    const res = await aiApi.goodsStory({
+      goodsName: form.name.trim(),
+      categoryKey: form.categoryKey,
+      categoryName: category?.name,
+      farmerName: form.farmerName || farmer?.name,
+      farmerRegion: dedupeRegionText(farmer?.region),
+      disabilityType: (farmer as { disabilityType?: string } | undefined)?.disabilityType,
+      businessType: (farmer as { businessType?: string } | undefined)?.businessType,
+      highlights: form.description.trim(),
+    })
+    if (!res?.text) {
+      ElMessage.error('AI 未能生成内容，请稍后重试')
+      return
+    }
+    // 回填到文本域，保留二次编辑（不做只读、不自动提交）
+    form.description = res.text
+    if (res.degraded) {
+      ElMessage.info(res.reason || 'AI 未配置，已使用模板文案')
+    } else {
+      ElMessage.success('已生成，可继续修改')
+    }
+  } catch {
+    ElMessage.error('AI 生成失败，请稍后重试')
+  } finally {
+    aiGenerating.value = false
+  }
+}
+
 /** 删除：误建 / 过期下架的商品，商家能自己清掉，不用找运营 */
 async function removeGoods(): Promise<void> {
   if (!form.id) return
@@ -503,7 +561,7 @@ onMounted(async () => {
 
         <el-form-item v-if="!isMerchant" label="关联农户" prop="farmerId" required>
           <el-select v-model="form.farmerId" filterable placeholder="仅可选已认证农户" style="width: 280px">
-            <el-option v-for="f in farmers" :key="f.id" :label="`${f.name}（${f.region}） #${f.id}`" :value="f.id" />
+            <el-option v-for="f in farmers" :key="f.id" :label="`${f.name}（${dedupeRegionText(f.region)}） #${f.id}`" :value="f.id" />
           </el-select>
           <span class="tip">农户须先认证通过</span>
         </el-form-item>
@@ -598,14 +656,29 @@ onMounted(async () => {
         </el-form-item>
 
         <el-form-item label="商品简介">
-          <el-input
-            v-model="form.description"
-            type="textarea"
-            :rows="3"
-            maxlength="300"
-            show-word-limit
-            placeholder="产地、工艺、助残故事说明等"
-          />
+          <div class="desc-box">
+            <el-input
+              v-model="form.description"
+              type="textarea"
+              :rows="3"
+              maxlength="300"
+              show-word-limit
+              placeholder="产地、工艺、助残故事说明等"
+            />
+            <!-- 需求4：农户填不动宣传语，点一下拿初稿再自己改 -->
+            <div class="desc-actions">
+              <el-button
+                size="small"
+                type="primary"
+                plain
+                :loading="aiGenerating"
+                @click="onAiStory"
+              >
+                ✨ AI智能生成 / 润色
+              </el-button>
+              <span class="tip">基于农户地区、残疾类型与经营品类生成初稿，可继续修改</span>
+            </div>
+          </div>
         </el-form-item>
       </el-form>
     </PanelCard>
@@ -660,4 +733,20 @@ onMounted(async () => {
   align-items: center;
 }
 
+/* 商品简介 + AI 生成按钮 */
+.desc-box {
+  width: 100%;
+}
+
+.desc-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.multi-hint {
+  margin-left: 12px;
+  color: var(--amber, #c96a20);
+}
 </style>

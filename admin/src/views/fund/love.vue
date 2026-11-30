@@ -46,7 +46,7 @@ const typeTabs = [
   { key: 'daily_stay', name: '每日暖心（仅可捐赠）' },
   { key: 'donate', name: '爱心捐赠' },
   { key: 'duration', name: '公益时长' },
-  { key: 'buy_bonus', name: '买货赠送（已下线）' },
+  { key: 'buy_bonus', name: '买货赠送（已停发）' },
   { key: 'exchange', name: '兑换消耗' },
   { key: 'exchange_refund', name: '兑换退回' },
   { key: 'self_deduct', name: '自购抵扣（历史）' },
@@ -100,8 +100,9 @@ function load(): Promise<void> {
   return Promise.all(tasks).then(() => undefined)
 }
 
-function txTone(direction: 1 | -1): 'g' | 'r' {
-  return direction === 1 ? 'g' : 'r'
+function txTone(direction: number): 'g' | 'r' {
+  // 问题8：收入一定是绿色 +X，支出橙红 -X；用 Number() 兜底老数据的字符串方向
+  return Number(direction) === 1 ? 'g' : 'r'
 }
 
 /* ---------------- 手动发放（仅超管，测试造数 / 客服补偿） ---------------- */
@@ -314,13 +315,20 @@ onMounted(() => runLoad(load))
         </el-table-column>
         <el-table-column label="方向" min-width="70">
           <template #default="{ row }">
-            <StatusBadge :tone="txTone(row.direction)" :text="row.directionText" />
+            <StatusBadge :tone="txTone(Number(row.direction) === 1 ? 1 : -1)" :text="row.directionText" />
           </template>
         </el-table-column>
         <el-table-column label="爱心值" min-width="100">
           <template #default="{ row }">
-            <span class="love-num" :class="row.direction === 1 ? 'in' : 'out'">
-              {{ row.direction === 1 ? '+' : '−' }}{{ row.amount }}
+            <!--
+              正负号只由 direction 决定（问题8）：
+              「每日暖心」是收入（direction=1），必须显示 +X。
+              优先用服务端下发的 sign / amountText，字段缺失时按 Number(direction) 兜底 ——
+              老数据 direction 可能是字符串 '1'，用 === 1 会恒为 false 把收入显示成减号。
+            -->
+            <span class="love-num" :class="txTone(Number(row.direction) === 1 ? 1 : -1) === 'g' ? 'in' : 'out'">
+              <!-- 符号与服务端 txView 保持同一字符（'+' / '-'），别用 U+2212 减号，否则和流水导出对不上 -->
+              {{ row.sign ?? (Number(row.direction) === 1 ? '+' : '-') }}{{ row.amount }}
             </span>
           </template>
         </el-table-column>

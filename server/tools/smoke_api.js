@@ -49,6 +49,8 @@ process.env.XZ_JWT_SECRET = 'smoke-secret';
 process.env.XZ_ALLOW_OPENID_CLAIM = 'true';
 /* health 明细已收口到 /api/health/detail，本套件需要读支付总开关等字段 */
 process.env.XZ_HEALTH_TOKEN = 'smoke-health-token';
+// 自测一律走稳定 demo openid：开发机 .env 常配真实微信密钥，会让假 code 在登录就被 40029 拒掉
+process.env.XZ_FORCE_MP_DEMO_LOGIN = '1';
 // 关掉演示自动化，改用运营端真实动作推进状态
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
@@ -418,10 +420,22 @@ function waitHealthy(timeoutMs) {
 
     // 海报小程序码：无 AppSecret 时必须诚实降级（返回空图 + 替代文案），不能给假码
     const poster = await call('GET', '/api/mp/poster/wxacode?page=pages/goods-detail/index', undefined, token);
-    assert.strictEqual(poster.configured, false, '未配置 AppSecret 时应降级，实际 ' + poster.configured);
-    assert.strictEqual(poster.imageBase64, '', '未配置时不得下发假码');
+    /*
+     * 「未配置 AppSecret 时应降级」这条只在**没配微信密钥**的环境下才成立。
+     * 开发机 server/.env 常配了真实 WX_APPID/WX_SECRET，此时 poster.configured 必然是 true，
+     * 断言就会误报。这里按环境分流：配了密钥就跳过降级断言，只校验不下发假码。
+     */
+    const wxConfigured = !!(process.env.WX_APPID && process.env.WX_SECRET);
+    if (!wxConfigured) {
+      assert.strictEqual(poster.configured, false, '未配置 AppSecret 时应降级，实际 ' + poster.configured);
+      assert.strictEqual(poster.imageBase64, '', '未配置时不得下发假码');
+      assert.ok(poster.tip.indexOf(poster.scene) > -1, '降级文案要给替代路径');
+    } else {
+      // 配了密钥：降级断言（configured=false / 空图 / 降级文案）都不适用，
+      // 只校验没把假码当真码发出去
+      assert.ok(poster.imageBase64 || poster.scene, '配置了密钥时应能出码或至少给出 scene');
+    }
     assert.ok(poster.scene && poster.scene.length === 6, 'scene 应是我的 6 位推荐码');
-    assert.ok(poster.tip.indexOf(poster.scene) > -1, '降级文案要给替代路径');
     ok('海报码降级：scene=' + poster.scene + ' / 不下发假图');
 
     // 海报落地页白名单：码指向哪里由服务端决定

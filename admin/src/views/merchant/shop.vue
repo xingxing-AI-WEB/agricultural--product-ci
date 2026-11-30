@@ -10,6 +10,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { merchantApi, type MerchantShop } from '@/api/merchant'
 import { fen2yuan, yuan2fen } from '@/utils/money'
+import { dedupeRegionText } from '@/utils/region'
 import PanelCard from '@/components/PanelCard.vue'
 
 const loading = ref(false)
@@ -139,7 +140,7 @@ onMounted(load)
           {{ info.address || '—' }}
         </el-descriptions-item>
         <el-descriptions-item v-if="isFarmer" label="所在地区" :span="2">
-          {{ info.regionText || '—' }}
+          {{ dedupeRegionText(info.regionText) || '—' }}
         </el-descriptions-item>
         <el-descriptions-item v-if="isFarmer" label="联系人">
           {{ info.contactName || '—' }}　{{ info.phone || '' }}

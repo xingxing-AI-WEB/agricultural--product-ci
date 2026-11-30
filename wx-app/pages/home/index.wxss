@@ -251,7 +251,7 @@
 .clear-hint {
   position: absolute;
   right: 28rpx;
-  bottom: calc(env(safe-area-inset-bottom) + 170rpx);
+  bottom: calc(env(safe-area-inset-bottom) + 210rpx);
   z-index: 4;
   display: flex;
   align-items: center;
@@ -390,8 +390,9 @@
   right: 0;
   bottom: 0;
   /* 只需让开浮动的自定义 TabBar；进度条已在流内，不再额外留带。
-     图片态与视频态用同一个底边距 —— 切视频时内容不再「上浮」。 */
-  padding: 0 40rpx calc(env(safe-area-inset-bottom) + 150rpx);
+     图片态与视频态用同一个底边距 —— 切视频时内容不再「上浮」。
+     底部留白 = TabBar 可视高（124rpx 内容 + 20rpx 边距）+ 36rpx 呼吸空间。 */
+  padding: 0 40rpx calc(env(safe-area-inset-bottom) + 180rpx);
   z-index: 3;
 }
 
@@ -524,8 +525,9 @@
 .slip-go {
   display: flex;
   align-items: center;
-  gap: 2rpx;
-  font-size: 20rpx;
+  gap: 4rpx;
+  font-size: 22rpx;
+  font-weight: 600;
   color: #2F5C46;
   background: #DDE9DA;
   border: 1rpx dashed rgba(47, 92, 70, 0.3);
@@ -534,8 +536,8 @@
 }
 
 .slip-go-ic {
-  width: 18rpx;
-  height: 18rpx;
+  width: 20rpx;
+  height: 20rpx;
 }
 
 /* 1105 会议：首页「一起做公益」引导语 */
@@ -566,8 +568,28 @@
   background: rgba(255, 255, 255, 0.12);
   border: 1rpx solid rgba(255, 255, 255, 0.22);
   border-radius: 12rpx;
-  padding: 8rpx 16rpx;
+  padding: 14rpx 20rpx;
   white-space: nowrap;
+  /* 热区纵向外扩：可视高度 ~57rpx + ::after 上下各 16rpx ≈ 89rpx ≥ 44px（费茨） */
+  position: relative;
+}
+.story-more::after,
+.story-sell::after,
+.story-market::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -16rpx;
+  bottom: -16rpx;
+}
+
+/* 「看 TA 的故事」是一级页主出口：更重一点，引导先看人再决定帮不帮 */
+.story-more {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: rgba(255, 253, 246, 0.98);
+  background: rgba(255, 255, 255, 0.22);
 }
 
 .story-sell {
@@ -706,12 +728,22 @@
   display: flex;
   align-items: center;
   gap: 8rpx;
-  padding: 10rpx 22rpx;
-  border-radius: 12rpx;
+  padding: 12rpx 24rpx;
+  border-radius: 14rpx;
   background: rgba(47, 92, 70, 0.9);
   border: 1rpx dashed rgba(255, 253, 246, 0.4);
   position: relative;
   flex: 0 0 auto;
+}
+/* 热区外扩到 ≥44px：视觉上是小胶囊，手感是按大按钮
+   （P1 触控重构：padding 12/24rpx + ::after 上下 12rpx ≈ 命中高 74rpx） */
+.care::after {
+  content: '';
+  position: absolute;
+  left: -8rpx;
+  right: -8rpx;
+  top: -12rpx;
+  bottom: -12rpx;
 }
 .care-ic {
   width: 26rpx;
@@ -876,9 +908,9 @@
   max-height: 66vh;
   background: #FBF6E8;
   border-radius: 28rpx 28rpx 0 0;
-  /* 底部要让出自定义 TabBar（100rpx 高，永远浮在页面内容之上）：
-     原来只留 30rpx，关爱者列表最后一行被页签压住，滑到底也看不见。 */
-  padding: 34rpx 34rpx calc(env(safe-area-inset-bottom) + 130rpx);
+  /* 底部要让出自定义 TabBar（124rpx 内容 + 20rpx 边距 ≈ 144rpx，永远浮在页面内容之上）：
+     原来只留 130rpx，关爱者列表最后一行被页签压住，滑到底也看不见。 */
+  padding: 34rpx 34rpx calc(env(safe-area-inset-bottom) + 164rpx);
   display: flex;
   flex-direction: column;
 }

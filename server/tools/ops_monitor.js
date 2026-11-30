@@ -1,8 +1,9 @@
 /**
  * 运维监控 · 探活 + 指标 + 告警（P0-7）
  *
- * 数据源：GET /api/health/detail（本项目已暴露 status / capacity / memoryMB / wxLogin / uptimeSec）
- * 告警渠道：企业微信群机器人 / 钉钉 / 任意兼容 webhook（XZ_ALERT_WEBHOOK）
+ * 数据源：GET /api/health/detail（本项目已暴露 status / capacity / memoryMB / wxLogin / uptimeSec；
+ *         HEAD 起该端点必须带 x-health-token，见 server/.env.example 的 XZ_HEALTH_TOKEN）
+ * 告警渠道：企业微信群机器人 / 钉钉自定义机器人 / 任意兼容 webhook（XZ_ALERT_WEBHOOK）
  * 去重：同一标题在 XZ_ALERT_COOLDOWN_MS（默认 5 分钟）内只发一次，避免刷屏
  *
  * 用法：
@@ -16,7 +17,7 @@
  *   XZ_MEM_WARN_MB          默认 512（RSS 超过即告警）
  *   XZ_ALERT_WEBHOOK        不设则只打印不发送（本地联调安全）
  *   XZ_ALERT_COOLDOWN_MS    默认 300000
- *   XZ_ALERT_FORMAT         wecom（默认）| generic
+ *   XZ_ALERT_FORMAT         wecom（默认）| dingtalk | generic
  *   XZ_MONITOR_LOG          指标文件，默认 server/logs/monitor.jsonl
  */
 const http = require('http');
@@ -30,9 +31,26 @@ const MEM_WARN_MB = Number(process.env.XZ_MEM_WARN_MB || 512);
 const WEBHOOK = process.env.XZ_ALERT_WEBHOOK || '';
 const COOLDOWN = Number(process.env.XZ_ALERT_COOLDOWN_MS || 300000);
 const FORMAT = process.env.XZ_ALERT_FORMAT || 'wecom';
+/*
+ * .chunks（分片上传目录）容量告警阈值：
+ * 用百分比而不是绝对值 —— 服务器磁盘大小差很多，百分比能跨环境复用。
+ * 超过 80% 推预警，超过 95% 推严重；实际还有 uploadChunked.sweep 的容量淘汰兜底，
+ * 告警的意义是「让你在被迫淘汰用户正在传的文件之前先知道」。
+ */
+const CHUNKS_WARN_PCT = Number(process.env.XZ_CHUNKS_WARN_PCT || 80);
+const CHUNKS_CRIT_PCT = Number(process.env.XZ_CHUNKS_CRIT_PCT || 95);
 const LOG_FILE = process.env.XZ_MONITOR_LOG || path.join(__dirname, '..', 'logs', 'monitor.jsonl');
 
 const lastAlertAt = {};
+
+/**
+ * 级别 → 中文标签（给人看的告警文案用中文，机器可读的 `level` 字段仍是原值）。
+ * 钉钉/企微里「CRITICAL」不如「严重」一眼可辨。
+ */
+const LEVEL_ZH = { critical: '严重', warning: '预警', info: '提示' };
+function levelLabel(level) {
+  return LEVEL_ZH[String(level || '').toLowerCase()] || String(level || '').toUpperCase();
+}
 let lastUptime = null;
 
 function logLine(obj) {
@@ -66,7 +84,7 @@ function post(url, payload) {
 function sendAlert(title, message, level) {
   level = level || 'warning';
   const now = Date.now();
-  const line = '[' + level.toUpperCase() + '] ' + title + '：' + message;
+  const line = '[' + levelLabel(level) + '] ' + title + '：' + message;
   console.log(line);
   if (!WEBHOOK) return Promise.resolve(false);
   if (lastAlertAt[title] && now - lastAlertAt[title] < COOLDOWN) {
@@ -74,11 +92,28 @@ function sendAlert(title, message, level) {
     return Promise.resolve(false);
   }
   lastAlertAt[title] = now;
-  const text = '【乡助优选·' + level.toUpperCase() + '】' + title + '\n' + message +
+  const text = '【乡助优选·' + levelLabel(level) + '】' + title + '\n' + message +
     '\n时间：' + new Date().toLocaleString('zh-CN');
+  /*
+   * 三种格式：
+   *   wecom    企业微信群机器人（默认）—— msgtype:text
+   *   dingtalk 钉钉自定义机器人 —— msgtype:markdown（钉钉渲染更好看，标题进卡片标题）
+   *   generic  自建系统 / 其它 webhook —— 三个字段平铺
+   * 钉钉其实也吃 wecom 那种 text 结构（两者 text 载荷同形），
+   * 单独给 markdown 是为了让告警在钉钉里有标题加粗、换行不丢。
+   */
   const payload = FORMAT === 'generic'
     ? { title: title, text: text, level: level }
-    : { msgtype: 'text', text: { content: text } };
+    : FORMAT === 'dingtalk'
+      ? {
+          msgtype: 'markdown',
+          markdown: {
+            title: title,
+            text: '### 【乡助优选·' + levelLabel(level) + '】' + title + '\n\n' +
+              message + '\n\n> 时间：' + new Date().toLocaleString('zh-CN'),
+          },
+        }
+      : { msgtype: 'text', text: { content: text } };
   return post(WEBHOOK, payload).then(function (okFlag) {
     console.log('  告警' + (okFlag ? '已发送' : '发送失败（检查 webhook）'));
     return okFlag;
@@ -139,6 +174,29 @@ async function checkOnce() {
     if (rss > MEM_WARN_MB) {
       raise('warning', '进程内存偏高', 'RSS ' + rss + 'MB > 阈值 ' + MEM_WARN_MB + 'MB');
     }
+    /*
+     * .chunks（视频分片上传目录）容量水位。
+     *
+     * 为什么值得单独告警：续传窗口 24h，中途弃单的 .tmp 会占磁盘；
+     * 虽然 uploadChunked.sweep 有容量淘汰兜底，但那会**删掉用户正在传的文件**。
+     * 告警的意义是让你在被迫淘汰之前先知道，主动清或调大 XZ_CHUNKS_MAX_BYTES。
+     */
+    const ch = data.uploadChunks || {};
+    const maxBytes = Number(ch.maxBytes || 0);
+    const usedBytes = Number(ch.totalBytes || 0);
+    if (maxBytes > 0 && usedBytes > 0) {
+      const pct = Math.round((usedBytes / maxBytes) * 100);
+      const detail = '分片上传目录已用 ' + (usedBytes / 1048576).toFixed(1) + 'MB / ' +
+        (maxBytes / 1048576).toFixed(0) + 'MB（' + pct + '%），' +
+        (ch.sessions || 0) + ' 个会话（活跃 ' + (ch.activeSessions || 0) +
+        ' / 待清理 ' + (ch.expiredSessions || 0) + '）';
+      if (pct >= CHUNKS_CRIT_PCT) {
+        raise('critical', '分片上传目录快满', detail +
+          '。再涨会被容量淘汰删掉正在传的文件，请立刻清理或调大 XZ_CHUNKS_MAX_BYTES');
+      } else if (pct >= CHUNKS_WARN_PCT) {
+        raise('warning', '分片上传目录偏满', detail + '。建议清理过期会话或调大 XZ_CHUNKS_MAX_BYTES');
+      }
+    }
     if (process.env.NODE_ENV === 'production' && data.wxLogin === 'demo-openid') {
       raise('critical', '生产仍在用演示登录', '微信 appid/secret 未配置，用户身份可伪造');
     }
@@ -152,6 +210,7 @@ async function checkOnce() {
   const record = {
     at: new Date().toISOString(), level: level, latencyMs: r.latencyMs,
     rssMB: data.memoryMB, heapMB: data.heapUsedMB,
+    uploadChunks: data.uploadChunks,
     capacityLevel: (data.capacity || {}).level,
     snapshotRows: (data.capacity || {}).snapshotRowsPerRequest,
     uptimeSec: data.uptimeSec, issues: issues.map(function (i) { return i.title; }),

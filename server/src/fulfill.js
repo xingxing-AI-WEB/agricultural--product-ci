@@ -204,7 +204,7 @@ function checkFulfill(ctx, opts) {
 
   if (ft !== TYPE.DELIVERY) {
     // 自提已下线（2026-10-27）：传 1 是旧客户端/旧链接，明确告知而不是含糊报「方式非法」
-    throw bizError(40008, ft === TYPE.PICKUP ? '自提已下线，请选择快递配送' : '请选择快递配送');
+    throw bizError(40008, ft === TYPE.PICKUP ? '自提已停用，请选择快递配送' : '请选择快递配送');
   }
 
   // 1) 店铺必须存在且营业中

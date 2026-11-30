@@ -96,6 +96,15 @@ module.exports = {
     // 可选登录：匿名可看故事流；登录用户首刷触发每日暖心（批次 G）
     auth: 'mp-optional',
     handle: function (ctx) {
+      /*
+       * 故事流已收敛到 storyVideos.feedPage（C 的架构主线）：
+       * 统一的视频状态机、加热权重（weightedCycle）、游标分页与曝光计数都在那里，
+       * D 这一段是「按农户拼卡片 + 内存洗牌」的老实现，其中
+       *   - 排序：每次请求都按用户+日期重算，翻页会重复/漏卡片（没有 cursor）；
+       *   - 穿插：农户购买的推荐位与运营手工卡完全没有生效；
+       *   - 视频：只取 f.videoUrl 投影，看不到 story_videos 的转码态与加热订单。
+       * 故 D 的这段列表构造不再保留；地区文案去重已下沉到 storyVideos.feedCard。
+       */
       const now = Date.now();
       const page = storyVideos.feedPage(ctx.d, {
         userId: ctx.user ? ctx.user.userId : 0,

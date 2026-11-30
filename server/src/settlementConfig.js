@@ -24,7 +24,17 @@ const MAX_LOVE_RATE = 1000;
 /** 兑换金额上限天花板（分）：20 万元，纯粹防手抖输入，正常业务永远碰不到 */
 const MAX_EXCHANGE_FEN = 20000000;
 const TECH_FEE_MODES = ['inside', 'separate'];  // 含在平台服务费内 / 单独收取
-const NO_REFERRER_OWNERS = ['', 'platform', 'supplier', 'charity'];
+/*
+ * 无推荐人时佣金池归属。
+ *
+ * 问题7（2026-11-27）：`charity`（归公益池）口径已下线 —— 它与爱心值台账的捐赠账
+ * （loveValue.donateApply 拆 platformFen/merchantFen 20%/80%）不是同一本账，
+ * 混在一起会同时产生「佣金池归属」与「慈善支出」两笔事实，是脏数据来源。
+ * 因此：**新写入一律拒绝**；历史配置里的 `charity` 仍可读出（只读展示，不改写历史）。
+ */
+const NO_REFERRER_OWNERS = ['', 'platform', 'supplier'];
+/** 历史值（只读兼容，不接受新写入） */
+const NO_REFERRER_OWNERS_LEGACY = ['charity'];
 
 /** 参与「字段级回退」的配置字段（undefined/'' 视为未填） */
 const CONFIG_FIELDS = [
@@ -249,7 +259,11 @@ function validate(input) {
 
   const owner = src.noReferrerOwner === undefined || src.noReferrerOwner === null ? '' : String(src.noReferrerOwner);
   if (NO_REFERRER_OWNERS.indexOf(owner) === -1) {
-    throw bizError(40065, '无推荐人佣金归属只能是 platform / supplier / charity，或留空挂起');
+    // 问题7：`charity` 单独给一句人话，别让运营对着「取值非法」猜
+    if (NO_REFERRER_OWNERS_LEGACY.indexOf(owner) > -1) {
+      throw bizError(40065, '「归公益池」归属已停用，请选择归平台 / 归供货方，或留空挂起');
+    }
+    throw bizError(40065, '无推荐人佣金归属只能是 platform / supplier，或留空挂起');
   }
 
   const exchangeRaw = src.exchangeEnabled;

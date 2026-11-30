@@ -60,7 +60,7 @@
 
     <!-- 输入 -->
     <view wx:if="{{!result}}" class="lx-card">
-      <view class="lx-title">兑现金额</view>
+      <view class="lx-title">兑换金额</view>
 
       <view wx:if="{{!canExchange}}" class="lx-lock">
         <view class="ic ic-info-ink3 lx-lock-ic"></view>

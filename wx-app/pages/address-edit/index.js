@@ -5,6 +5,8 @@
 
 const api = require('../../api/mp');
 const track = require('../../utils/track');
+// 地区文本去重（直辖市省名市名同名 → 压成「天津市武清区」）
+const regionUtil = require('../../utils/region');
 
 Page({
   data: {
@@ -82,7 +84,7 @@ Page({
   },
   onRegionChange: function (e) {
     const v = e.detail.value;
-    this.setData({ region: v, regionText: v.join(' ') });
+    this.setData({ region: v, regionText: regionUtil.regionFromArray(v) });
     this.updateDirtyGuard();
   },
   onDefaultChange: function (e) {

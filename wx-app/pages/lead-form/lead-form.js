@@ -11,6 +11,8 @@
 const api = require('../../api/mp');
 const auth = require('../../utils/auth');
 const track = require('../../utils/track');
+// 地区文本去重（直辖市省名市名同名 → 压成「天津市武清区」）
+const regionUtil = require('../../utils/region');
 
 /** 与服务端同口径：1 开头共 11 位（不再收紧 13-9 段，避免新号段被误拦） */
 const PHONE_RE = /^1\d{10}$/;
@@ -60,7 +62,7 @@ Page({
   },
   onRegionChange: function (e) {
     const v = e.detail.value;
-    this.setData({ region: v, regionText: v.join(' ') });
+    this.setData({ region: v, regionText: regionUtil.regionFromArray(v) });
   },
   onCategoryInput: function (e) {
     this.setData({ category: e.detail.value });
