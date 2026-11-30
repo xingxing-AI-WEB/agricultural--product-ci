@@ -103,7 +103,7 @@ const VALID = {
     items: [{ goodsId: 1, skuId: sku.skuId, qty: 1 }],
   });
   assert.strictEqual(ftPickup.code, 40008, '自提应已下线，实际 ' + ftPickup.code);
-  assert.ok(/自提已下线/.test(ftPickup.message), '应说明自提已下线：' + ftPickup.message);
+  assert.ok(/自提已停用/.test(ftPickup.message), '应说明自提已停用：' + ftPickup.message);
   ok('fulfillType=1（自提）下单被拒：' + ftPickup.message);
 
   // 快递下单不传 addressId 时回落地址簿第一条（与服务端 mp.trade 同口径）

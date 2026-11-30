@@ -116,11 +116,19 @@ export const BANNER_LINK_TYPES = [
 /** 专区内容类型 */
 export const CONTENT_TYPES = ['助残手作故事', '农户故事', '专题报告']
 
-/** 内容状态：0 草稿 / 1 已发布 / 2 已下线；审核：0 待审核 / 1 通过 / 2 驳回 */
+/**
+ * 内容状态：0 草稿 / 1 已发布 / 2 已撤回；审核：0 待审核 / 1 通过 / 2 驳回
+ *
+ * 问题6 根因（2026-11-27 查实）：这里原写作「已下线」，而项目有明文合规扫描
+ * （admin/运营端改动文档-v2.0.md:129「运营端所有用户可见文案里不能有
+ * 提现 / 兑现金 / **下线** / 团队 / 志愿北京」，docs/ui-design-system-v1.html:226 同款禁语表）。
+ * 运营在结算/欠款页看到的「下线」就是这个状态文案泄漏过去被误认的。
+ * 合规词改为「已撤回」，与商品的「上架/下架」区分开。
+ */
 export const CONTENT_STATUS: Record<number, { text: string; tone: Tone }> = {
   0: { text: '草稿', tone: 'n' },
   1: { text: '已发布', tone: 'g' },
-  2: { text: '已下线', tone: 'n' },
+  2: { text: '已撤回', tone: 'n' },
 }
 
 export const AUDIT_STATUS: Record<number, { text: string; tone: Tone }> = {
@@ -392,6 +400,9 @@ export const PERM = {
   /* ---------------- F 批次 内容与荣誉：拍摄任务流 ---------------- */
   CONTENT_SHOOT_VIEW: 'content:shoot:view',
   CONTENT_SHOOT_EDIT: 'content:shoot:edit',
+  /** 短视频内容管理（问题10/11）：查看列表 / 绑定、发布、重转、停用 */
+  CONTENT_VIDEO_VIEW: 'content:video:view',
+  CONTENT_VIDEO_EDIT: 'content:video:edit',
   /* ---------------- F 批次 代发布：故事文案代编辑 ---------------- */
   FARMER_STORY_EDIT: 'farmer:story:edit',
   /* ---------------- F 批次：捐赠证书 ---------------- */
@@ -494,7 +505,7 @@ export const PERMISSION_TREE: PermNode[] = [
           { label: 'Banner 上下架', code: PERM.CHARITY_BANNER_STATUS },
           { label: '内容查看', code: PERM.CHARITY_CONTENT_VIEW },
           { label: '内容编辑', code: PERM.CHARITY_CONTENT_SAVE },
-          { label: '内容发布/下线', code: PERM.CHARITY_CONTENT_PUBLISH },
+          { label: '内容发布/撤回', code: PERM.CHARITY_CONTENT_PUBLISH },
         ],
       },
       {
@@ -564,6 +575,8 @@ export const PERMISSION_TREE: PermNode[] = [
         children: [
           { label: '查看', code: PERM.CONTENT_SHOOT_VIEW },
           { label: '派单/回传/采用/作废', code: PERM.CONTENT_SHOOT_EDIT },
+          { label: '短视频查看', code: PERM.CONTENT_VIDEO_VIEW },
+          { label: '短视频绑定/发布/重转/停用', code: PERM.CONTENT_VIDEO_EDIT },
         ],
       },
       {
@@ -649,6 +662,8 @@ export const OPERATOR_PERMISSIONS: string[] = [
   PERM.LEAD_FOLLOW,
   PERM.CONTENT_SHOOT_VIEW,
   PERM.CONTENT_SHOOT_EDIT,
+  PERM.CONTENT_VIDEO_VIEW,
+  PERM.CONTENT_VIDEO_EDIT,
   PERM.FARMER_STORY_EDIT,
   PERM.FUND_DONATION_VIEW,
   PERM.FUND_DURATION_VIEW,
@@ -674,7 +689,7 @@ export const LOVE_TX_TYPE: Record<string, string> = {
   first_order: '首单奖励',
   daily_stay: '每日暖心',
   self_deduct: '自购抵扣',
-  buy_bonus: '买货赠送（已下线）',
+  buy_bonus: '买货赠送（已停发）',
   exchange: '兑换消耗',
   exchange_refund: '兑换退回',
   refund_reverse: '退款回收',
@@ -696,5 +711,13 @@ export const NO_REFERRER_OWNERS = [
   { key: '', name: '暂不决定（挂起）' },
   { key: 'platform', name: '归平台' },
   { key: 'supplier', name: '归供货方' },
-  { key: 'charity', name: '归公益池' },
+  // 问题7：`charity`（归公益池）口径已下线（2026-11-27）——它与爱心值台账的捐赠账
+  // （loveValue.donateApply 的 platformFen/merchantFen 20%/80%）不是同一本账，
+  // 混在一起会产生「既算佣金池归属、又算慈善支出」的脏数据。这里从可选项里移除。
+  // 历史配置里若已存 `charity`，读取时按 NO_REFERRER_OWNER_LEGACY 映射回显，不许静默丢值。
 ]
+
+/** 历史 `charity` 归属值的回显映射（问题7）：只用于展示，不再接受新写入 */
+export const NO_REFERRER_OWNER_LEGACY: Record<string, string> = {
+  charity: '归平台（公益池已停用）',
+}

@@ -61,6 +61,7 @@ export const MENU_GROUPS: MenuGroup[] = [
       { title: '曝光位管理', path: '/content/exposure', permission: PERM.CONTENT_EXPOSURE_VIEW, icon: 'Picture' },
       { title: '曝光位订单', path: '/content/exposure-orders', permission: PERM.CONTENT_EXPOSURE_VIEW, icon: 'Tickets' },
       { title: '拍摄任务', path: '/content/shoot', permission: PERM.CONTENT_SHOOT_VIEW, icon: 'Camera' },
+      { title: '短视频管理', path: '/content/video', permission: PERM.CONTENT_VIDEO_VIEW, icon: 'VideoCamera' },
       { title: '捐赠证书', path: '/content/cert', permission: PERM.CONTENT_CERT_VIEW, icon: 'Postcard' },
     ],
   },

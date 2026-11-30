@@ -327,11 +327,46 @@ const FARMER_INCOME_SEED = [
   { orderNo: '20260918153921', date: '2026-09-18', goodsName: '高山有机番茄 3斤装', spec: '5斤装', qty: 8, amountFen: 16640, settleStatus: 1, settleDate: '2026-09-19' },
   { orderNo: '20260830112840', date: '2026-08-30', goodsName: '现摘菜心 2斤装', spec: '2斤装', qty: 9, amountFen: 8010, settleStatus: 1, settleDate: '2026-08-31' },
   { orderNo: '20260828094512', date: '2026-08-28', goodsName: '高山有机番茄 3斤装', spec: '3斤装', qty: 11, amountFen: 14080, settleStatus: 1, settleDate: '2026-08-29' },
+  /*
+   * 问题5（2026-11-27 客户拍板「切」）：补齐农户 3~8 的收益台账。
+   *
+   * 农户列表的「累计增收」现在按台账算，若只有农户 1/2 有流水，
+   * 其余 6 户会显示 ¥0，离线演示像坏了一样。这里按各自商品补几笔真实感的单，
+   * 让「各农户之和 === 平台总数」这条恒等式在演示数据里也成立。
+   * 每户各带 1 笔待结算（settleStatus=0），好让「待结算/已结算」两栏都有数。
+   */
+  // 赵大叔果园（farmerId=3）
+  { orderNo: '20260927110233', date: '2026-09-27', goodsName: '红富士苹果 5斤装', spec: '5斤装', qty: 3, amountFen: 5970, settleStatus: 0, settleDate: '' },
+  { orderNo: '20260925143812', date: '2026-09-25', goodsName: '山地蜜桔 5斤装', spec: '5斤装', qty: 2, amountFen: 3360, settleStatus: 1, settleDate: '2026-09-26' },
+  { orderNo: '20260918094411', date: '2026-09-18', goodsName: '高山脆桃 3斤装', spec: '3斤装', qty: 4, amountFen: 9520, settleStatus: 1, settleDate: '2026-09-19' },
+  // 陈大哥合作社（farmerId=4）
+  { orderNo: '20260926173320', date: '2026-09-26', goodsName: '生态五常大米 5kg', spec: '5kg', qty: 1, amountFen: 3990, settleStatus: 0, settleDate: '' },
+  { orderNo: '20260920112233', date: '2026-09-20', goodsName: '农家自磨面粉 2.5kg', spec: '2.5kg', qty: 3, amountFen: 5640, settleStatus: 1, settleDate: '2026-09-21' },
+  // 刘姐生态养殖场（farmerId=5）
+  { orderNo: '20260925193344', date: '2026-09-25', goodsName: '散养土鸡蛋 30枚', spec: '30枚装', qty: 2, amountFen: 5160, settleStatus: 0, settleDate: '' },
+  { orderNo: '20260919120455', date: '2026-09-19', goodsName: '流油咸鸭蛋 20枚', spec: '20枚装', qty: 1, amountFen: 2980, settleStatus: 1, settleDate: '2026-09-20' },
+  // 孙叔山货坊（farmerId=6）
+  { orderNo: '20260924150506', date: '2026-09-24', goodsName: '野生黑木耳 250g', spec: '250g', qty: 2, amountFen: 4500, settleStatus: 0, settleDate: '' },
+  { orderNo: '20260917163322', date: '2026-09-17', goodsName: '深山干香菇 200g', spec: '200g', qty: 1, amountFen: 2680, settleStatus: 1, settleDate: '2026-09-18' },
+  // 周叔养蜂场（farmerId=7）
+  { orderNo: '20260923174411', date: '2026-09-23', goodsName: '深山土蜂蜜 500g', spec: '500g', qty: 1, amountFen: 5800, settleStatus: 0, settleDate: '' },
+  { orderNo: '20260916101122', date: '2026-09-16', goodsName: '蜂巢蜜 350g', spec: '350g', qty: 1, amountFen: 8800, settleStatus: 1, settleDate: '2026-09-17' },
+  // 张大姐竹编工坊（farmerId=8）
+  { orderNo: '20260922183311', date: '2026-09-22', goodsName: '手工竹编收纳篮', spec: '标准款', qty: 1, amountFen: 4500, settleStatus: 0, settleDate: '' },
+  { orderNo: '20260915140022', date: '2026-09-15', goodsName: '手工竹编果盘', spec: '加大款', qty: 1, amountFen: 8600, settleStatus: 1, settleDate: '2026-09-16' },
 ];
 
 const FARMER_INCOME = FARMER_INCOME_SEED.map(function (r, i) {
+  /*
+   * 问题5（2026-11-27 客户拍板「切」）：给每条收益补 farmerId，
+   * 让农户列表/详情的「累计增收」也能按台账算 —— 与服务端 farmerFund 同口径，
+   * 离线演示不能比真实后端多出一笔「对不上账」的静态数字。
+   * 按 goodsName 反查 GOODS 得到归属农户，查不到就归到 farmerSelf（farmerId=1）。
+   */
+  const g = GOODS.filter(function (x) { return x.name === r.goodsName; })[0];
   return {
     incomeId: i + 1,
+    farmerId: g ? g.farmerId : 1,
     orderNo: r.orderNo,
     date: r.date,
     goodsName: r.goodsName,

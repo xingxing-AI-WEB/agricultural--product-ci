@@ -15,7 +15,8 @@
     "checkInvalidKey": true,
     "ignoreDevUnusedFiles": true,
     "bigPackageSizeSupport": false,
-    "useIsolateContext": true
+    "useIsolateContext": true,
+    "useGlassEaselForWxml": false
   },
   "condition": {},
   "libVersion": "3.17.3",

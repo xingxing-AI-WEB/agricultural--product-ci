@@ -96,7 +96,9 @@
         <view class="lv-item-main">
           <view class="lv-item-hd">
             <text class="lv-item-t">{{item.typeText}}</text>
-            <text class="lv-item-amt {{item.direction === 1 ? 'in' : 'out'}}">{{item.sign}}{{item.amountText}}</text>
+            <!-- amountText 已含符号（服务端 sign + amount），这里只用它，不能再叠 sign 否则显示 ++2 -->
+            <!-- 颜色也走 sign 判断：direction 可能是字符串，=== 1 会恒为 false 让收入显示成支出色 -->
+            <text class="lv-item-amt {{item.sign === '+' ? 'in' : 'out'}}">{{item.amountText}}</text>
           </view>
           <view wx:if="{{item.hasBase}}" class="lv-item-meta">
             ¥{{item.baseText}} × {{item.rateText}}
@@ -124,6 +126,6 @@
     </view>
   </block>
 
-  <!-- 本页是 tabBar 页，底部让位给自定义 TabBar（100rpx + 安全区），用 pb-tab 而不是 pb-bar -->
+  <!-- 本页是 tabBar 页，底部让位给自定义 TabBar（124rpx + 安全区），用 pb-tab 而不是 pb-bar -->
   <view class="pb-tab"></view>
 </view>

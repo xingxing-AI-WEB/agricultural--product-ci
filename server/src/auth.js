@@ -93,7 +93,17 @@ function tokenFromHeaders(headers) {
  *   否则开发者工具每次 wx.login 换一个 openid，登录态和用户身份就跟着漂
  */
 function code2session(code) {
-  if (!WX_APPID || !WX_SECRET) {
+  /*
+   * 测试强制演示模式（XZ_FORCE_MP_DEMO_LOGIN=1）：
+   * 开发机常在 .env 里配了真实 WX_SECRET，smoke 测试用假 code 走真实 code2session
+   * 会被微信以 40029「登录凭证已失效」拒掉，导致整条自测在登录那步就断掉。
+   * 置这个开关则无条件走下面的稳定 demo openid 分支，让自测在任何机器上都能跑通。
+   * 它是**显式 opt-in**，不设就完全不影响生产行为。
+   */
+  const forceDemo = !!process.env.XZ_FORCE_MP_DEMO_LOGIN &&
+    process.env.XZ_FORCE_MP_DEMO_LOGIN !== '0' &&
+    process.env.XZ_FORCE_MP_DEMO_LOGIN !== 'false';
+  if (forceDemo || !WX_APPID || !WX_SECRET) {
     // 生产环境必须配真签名，否则身份不可信（任何人都能换到同一个 openid）
     if (!ALLOW_DEMO_LOGIN) {
       const err = new Error('微信登录未配置（缺少 WX_APPID / WX_SECRET），请联系管理员');

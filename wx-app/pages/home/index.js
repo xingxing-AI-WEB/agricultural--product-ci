@@ -28,6 +28,16 @@ const STORY_VIDEO = config.STORY_VIDEO || { enabled: false, muted: true, autoNex
 
 /** 控件（进度条）自动淡出：播放中 3s 无操作就收起，别让一条白线常驻挡画面 */
 const CHROME_IDLE_MS = 3000;
+/**
+ * 下一条故事预取的防抖窗口：连滑时用户一口气刷好几条，
+ * 300ms 内的排单合并成一次，只预取「最终落点的下一条」，不做滑过即弃的无用功。
+ */
+const PREFETCH_DELAY_MS = 300;
+/**
+ * 预取去重表容量上限（LRU）：故事流无限翻页时表长恒定，
+ * 40 条 ≈ 40×(封面+视频) 的 URL，足够覆盖「最近翻过的十几条」不重复预取。
+ */
+const PREFETCH_CACHE_MAX = 40;
 /** 爱心动画时长，必须与 wxss 里 .care-fly 的 animation 一致（改一处要改两处） */
 const HEART_MS = 1200;
 /**
@@ -160,6 +170,7 @@ Page({
   onUnload: function () {
     if (this._whoTimer) clearTimeout(this._whoTimer);
     if (this._careTimer) clearTimeout(this._careTimer);
+    if (this._pfTimer) clearTimeout(this._pfTimer);
     this.stopCarePoll();
     this.stopChromeTimer();
     this.stopVideo();
@@ -230,6 +241,8 @@ Page({
             // 必须等 setData 落地（video 组件真正挂载）再取 context，否则 play() 静默无效
             if (videoOn) { self.playVideo(); self.startVideoLoadGuard(); }
             self.scheduleChromeHide();
+            // 首条落定就给第二条排预取（图片分支没有 onPlay，也得覆盖到）
+            self.schedulePrefetch();
           }
         );
         if (first) self.fadeWho();
@@ -265,13 +278,24 @@ Page({
   /**
    * video 是原生组件，只能通过 VideoContext 控制，拿不到 DOM。
    *
-   * 每次现取、不缓存：`videoOn` 在「视频出错降级 / 切到没有视频的那条」时会翻成 false，
-   * 组件随即被销毁；缓存下来的旧 context 指向一个已经不存在的组件，
-   * 后面再切回有视频的故事时 play() 就是静默无效 —— 表现为「只有第一次能播」。
+   * 懒缓存实例（2026-11-27 性能优化）：`wx.createVideoContext` 并不便宜，
+   * play/pause/stop/seek 每次现建纯属浪费。注意缓存的是 **context 对象**、
+   * 不是 `videoOn` 状态 —— 真正要防的是「组件销毁后旧 context 失效」：
+   * `videoOn` 翻 false（视频出错降级 / 切到没视频的那条）时组件即销毁，
+   * 所以在 resetPlayer()（换条/降级的统一入口）里清掉缓存，下次调用再懒建，
+   * 旧行为里「只有第一次能播」的坑就不存在了。
    * 调用方必须保证此时组件已挂载（放在 setData 回调里），否则同样拿不到东西。
    */
   videoContext: function () {
-    return wx.createVideoContext('storyVideo', this);
+    if (!this._videoCtx) {
+      this._videoCtx = wx.createVideoContext('storyVideo', this);
+    }
+    return this._videoCtx;
+  },
+
+  /** 视频组件即将销毁（换条 / 降级 videoOn→false）时丢掉 context 缓存，别指向不存在的组件 */
+  clearVideoContext: function () {
+    this._videoCtx = null;
   },
 
   playVideo: function () {
@@ -357,6 +381,8 @@ Page({
     if (this.data.videoLoading) this.setData({ videoLoading: false });
     if (this.data.paused) this.setData({ paused: false });
     this.scheduleChromeHide();
+    // 当前条已起播：给「下一条」排上预取（滚动预取，见 prefetchNext）
+    this.schedulePrefetch();
   },
 
   onVideoPause: function () {
@@ -383,9 +409,14 @@ Page({
   onVideoError: function (e) {
     console.warn('[story] 视频加载失败，回退商品主图', e && e.detail);
     this.clearVideoLoadGuard();
+    // 埋点带上真实请求地址与错误码：模拟器的 Format error 只有 errMsg 时无法判断
+    // 是「地址被拼错 / 服务端 404」还是「解码不支持」，url 一贴出来就能定位。
+    const cur = this.data.current || {};
     track.track('story_video_fail', {
-      farmerId: (this.data.current || {}).farmerId,
+      farmerId: cur.farmerId,
       errMsg: (e && e.detail && e.detail.errMsg) || '',
+      errCode: (e && e.detail && (e.detail.errCode || e.detail.code)) || '',
+      url: cur.videoUrl || '',
     }, 'home');
     // 降级回图片分支时控件要一起收掉，否则进度条挂在一个不存在的播放器上
     this.setData(Object.assign(this.resetPlayer(), { videoOn: false, videoLoading: false, videoRatio: 100 }));
@@ -393,6 +424,84 @@ Page({
 
   onToggleMute: function () {
     this.setData({ videoMuted: !this.data.videoMuted });
+  },
+
+  /* ---------------- 下一条预取（滚动预取） ---------------- */
+
+  /**
+   * 预取去抖：翻页瞬间不跟手排队，300ms 内的连滑合并成一次 ——
+   * 只预取用户最终落点的「下一条」，不做滑过即弃的无用功。
+   */
+  schedulePrefetch: function () {
+    const self = this;
+    if (this._pfTimer) clearTimeout(this._pfTimer);
+    this._pfTimer = setTimeout(function () {
+      self._pfTimer = null;
+      self.prefetchNext();
+    }, PREFETCH_DELAY_MS);
+  },
+
+  /** 服务端媒体是相对路径（/uploads/…），预取前补全域名；包内本地资源（/assets/…）原样返回 */
+  prefetchSrc: function (u) {
+    if (!u) return '';
+    if (/^https?:\/\//.test(u)) return u;
+    if (u.indexOf('/assets/') === 0) return u;
+    return config.baseUrl + u;
+  },
+
+  /**
+   * 把「下一条」的封面图拉进图片缓存、把视频喂给系统预热（2026-11-27 性能优化）。
+   * 翻页才开始加载下一条是故事流感知延迟的最大来源 —— 弱网下用户先看几秒转圈；
+   * 当前条起播后就预取，翻页时基本零等待。全程不阻塞主流程、失败一律静默：
+   * 预取只是加分项，绝不能反过来打断播放。
+   */
+  /**
+   * 预取去重表（LRU，容量上限 PREFETCH_CACHE_MAX）。
+   *
+   * 只增不减的 Set/Object 在长会话里会慢慢攒内存：用户一直翻故事流，
+   * 每条都往表里塞 2~3 个 URL。改成「命中即提到队尾、超限挤掉队头」，
+   * 表长恒定，且刚预取过的链接不会被误清（清了就会重复预取）。
+   */
+  markPrefetched: function (url) {
+    if (!url) return false;
+    if (!this._pfOrder) this._pfOrder = [];
+    const at = this._pfOrder.indexOf(url);
+    if (at > -1) {
+      // 命中：提到队尾，保持「最近用过的最后被淘汰」
+      this._pfOrder.splice(at, 1);
+      this._pfOrder.push(url);
+      return false;
+    }
+    this._pfOrder.push(url);
+    while (this._pfOrder.length > PREFETCH_CACHE_MAX) {
+      this._pfOrder.shift();
+    }
+    return true;
+  },
+
+  prefetchNext: function () {
+    const total = this.data.total;
+    if (!total) return;
+    const next = this.data.stories[(this.data.index + 1) % total] || null;
+    if (!next) return;
+    const self = this;
+    // 封面图（视频封面 videoPoster / 图片分支 coverImage），哪个有算哪个
+    [next.videoPoster, next.coverImage].forEach(function (raw) {
+      const url = self.prefetchSrc(raw);
+      if (!self.markPrefetched(url)) return;
+      // getImageInfo 会把网络图下载进本地缓存；失败静默，翻页时再现拉就是
+      new Promise(function (resolve, reject) {
+        wx.getImageInfo({ src: url, success: resolve, fail: reject });
+      }).catch(function () {});
+    });
+    // 下一条有视频就预热视频本体：wx.preloadVideoAssets 是基础库 2.25.0+ 新 API，
+    // 低版本不存在就静默跳过（回退为翻页时现加载），不能因此报错或降级
+    const vurl = this.prefetchSrc(next.videoUrl);
+    if (vurl && /^https?:\/\//.test(vurl) && this.markPrefetched(vurl) && typeof wx.preloadVideoAssets === 'function') {
+      try {
+        wx.preloadVideoAssets({ sources: [vurl], success: function () {}, fail: function () {} });
+      } catch (e) {}
+    }
   },
 
   /* ---------------- 每日暖心横幅 ---------------- */
@@ -409,6 +518,8 @@ Page({
     this.stopChromeTimer();
     // 切条 / 降级时旧条目的慢加载计时器必须一起清掉，否则它会在新条目上误判
     this.clearVideoLoadGuard();
+    // 换条/降级后 video 组件可能已销毁：VideoContext 缓存一并作废，下次调用再懒建
+    this.clearVideoContext();
     // 换条后 400ms 内忽略 pause 事件（stopVideo 的余波）
     this._pauseGuardUntil = Date.now() + 400;
     this._dragging = false;
@@ -608,6 +719,8 @@ Page({
     );
     this.fadeWho();
     this.refreshCare(true);
+    // 切条后马上给「再下一条」排一次预取，形成滚动预取
+    this.schedulePrefetch();
     // 曝光卡没有 farmerId，埋点分开记，运营端才能区分「看了故事」和「看了广告位」
     if (cur.cardType === 'exposure') {
       track.track('story_skip', { exposureId: cur.exposureId, index: next }, 'home');
@@ -641,6 +754,8 @@ Page({
     );
     this.fadeWho();
     this.refreshCare(true);
+    // 与 onNext 对称：翻页后给「下一条」再排一次预取
+    this.schedulePrefetch();
   },
 
   /* ---------------- 手势 ---------------- */

@@ -100,7 +100,7 @@ function inspect(store) {
     if (!p.needed) return { needed: false, message: '' };
     return {
       needed: true,
-      message: '检测到已下线履约（老路径/自提）残留：订单 ' + p.orders.length + ' 笔 / 站内信 '
+      message: '检测到已停用履约（老路径/自提）残留：订单 ' + p.orders.length + ' 笔 / 站内信 '
         + (p.messages.length + p.adminMessages.length) + ' 条 → 执行 node tools/purge_legacy_path.js --apply 清理',
     };
   }).catch(function (e) {

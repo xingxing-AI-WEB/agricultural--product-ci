@@ -40,17 +40,22 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-left: 6rpx;
+  /* 需求9：左侧信息栏标签原来挤在卡片边缘，给足呼吸感 */
+  padding-left: 16rpx;
+  padding-right: 4rpx;
 }
 .lv-card-lb {
   font-size: 22rpx;
   color: #7A6C58;
   letter-spacing: 2rpx;
+  /* 需求9：标签与下方数字之间原来只有 10rpx，贴得太紧 */
+  line-height: 1.5;
+  margin-bottom: 2rpx;
 }
 .lv-card-btns {
   display: flex;
   align-items: center;
-  gap: 10rpx;
+  gap: 14rpx;
 }
 .lv-card-btn {
   font-size: 20rpx;
@@ -72,8 +77,9 @@
   display: flex;
   align-items: baseline;
   gap: 12rpx;
-  margin-top: 10rpx;
-  padding-left: 6rpx;
+  margin-top: 14rpx;
+  /* 需求9：与左侧标签对齐，整块信息栏统一留白 */
+  padding-left: 16rpx;
 }
 .lv-card-v {
   font-size: 76rpx;
@@ -88,16 +94,18 @@
   align-self: center;
 }
 .lv-card-sub {
-  margin-top: 6rpx;
-  padding-left: 6rpx;
+  margin-top: 10rpx;
+  padding-left: 16rpx;
   font-size: 21rpx;
   color: #7A6C58;
+  /* 需求9：两行说明之间留出行距，避免文字糊成一片 */
+  line-height: 1.7;
 }
 .lv-card-grid {
   display: flex;
-  margin-top: 22rpx;
-  padding-top: 20rpx;
-  padding-left: 6rpx;
+  margin-top: 26rpx;
+  padding-top: 22rpx;
+  padding-left: 16rpx;
   border-top: 2rpx dashed #DCCBAB;
 }
 .lv-card-it {
@@ -113,9 +121,11 @@
   color: #2F5C46;
 }
 .lv-card-gk {
-  margin-top: 4rpx;
+  /* 需求9：「本月获得 / 累计获得 / 流水笔数」标签原来贴着数字，加大间距与行高 */
+  margin-top: 8rpx;
   font-size: 19rpx;
   color: #A79A84;
+  line-height: 1.5;
 }
 
 /* ---------- 汇率说明：夹在存折里的一张便签 ---------- */
@@ -308,8 +318,5 @@
   font-weight: 600;
 }
 
-/* 自定义 TabBar 是 fixed 浮层（100rpx + 安全区）：
-   底部垫块把最后一条流水与规则说明抬出页签区，否则滚到底也会被压住 */
-.pb-bar {
-  height: calc(env(safe-area-inset-bottom) + 140rpx);
-}
+/* 底部占位用全局 .pb-tab（app.wxss，124rpx 内容 + 20rpx 边距 ≈ 144rpx + 安全区），
+   本页不再写本地 .pb-bar 覆盖（原来是死代码：wxml 只挂了 .pb-tab）。 */

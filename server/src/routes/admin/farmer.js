@@ -5,6 +5,11 @@ const rules = require('../../rules');
 const util = require('../../util');
 const upload = require('../../upload');
 const merchantAccount = require('../../merchantAccount');
+// 地区文本去重（直辖市省名市名同名 → 压成「天津市武清区」）。
+// 注意本文件 create 分支里有个局部变量也叫 regionText，所以这里取名 regionUtil 避免遮蔽。
+const regionUtil = require('../../regionText');
+// 问题5：农户资金口径统一（累计带动增收 / 待结算走 farmer_income 台账，不再是档案静态字段）
+const farmerFund = require('../../farmerFund');
 const { bizError } = require('../../http');
 const { num, str, effectiveCert, farmerRow, applyCertResult } = require('./_shared');
 const { claim } = require('../../claim');
@@ -41,14 +46,23 @@ module.exports = {
       const certified = d.farmers.filter(function (f) { return effectiveCert(d, f.farmerId).certStatus === 1; }).length;
       const villages = {};
       d.farmers.forEach(function (f) { villages[f.regionFull] = 1; });
-      const incomeTotal = d.farmers.reduce(function (s, f) { return s + f.incomeTotal; }, 0);
+      /*
+       * 问题5（核心财务 Bug）：「累计带动增收」原来看的是 farmers.incomeTotal
+       * —— 农户档案上的静态字段（种子里写死 3865000 分这种），跟订单/结算完全不挂钩，
+       * 所以后台资金、结算、商家钱款明细都查不到这笔钱，只有小程序农户中心能查到。
+       * 现在统一走 farmerFund（farmer_income 台账这一份资金事实），三端同源。
+       */
+      const fund = farmerFund.platformSummary(d);
       return {
         total: total,
         villageCount: Object.keys(villages).length,
         certified: certified,
         certRate: total ? adminRules.round2((certified / total) * 100) : 0,
-        incomeTotalFen: incomeTotal,
-        avgIncomeFen: total ? Math.round(incomeTotal / total) : 0,
+        incomeTotalFen: fund.incomeTotalFen,
+        avgIncomeFen: total ? Math.round(fund.incomeTotalFen / total) : 0,
+        // 问题5：待结算/待到账口径，与结算模块、小程序农户中心同源
+        settledFen: fund.settledFen,
+        pendingFen: fund.pendingFen,
         pending: d.farmers.filter(function (f) { return effectiveCert(d, f.farmerId).certStatus === 0; }).length,
       };
     },
@@ -85,11 +99,11 @@ module.exports = {
       return {
         id: f.farmerId,
         name: cert.isSelf && f.name ? f.name : f.name,
-        region: f.regionFull || f.regionText || '',
+        region: regionUtil.dedupeRegionText(f.regionFull || f.regionText || ''),
         disabilityType: f.disabilityType,
         manageType: f.businessType || f.manageType || '',
         goodsCount: d.goods.filter(function (g) { return g.farmerId === f.farmerId; }).length,
-        incomeFen: f.incomeTotal || 0,
+        incomeFen: farmerFund.overview(d, f.farmerId).incomeTotalFen,
         certStatus: cert.certStatus,
         submitTime: cert.submitTime ? util.formatTime(cert.submitTime, 'YYYY-MM-DD HH:mm:ss') : '',
         auditTime: cert.auditTime ? util.formatTime(cert.auditTime, 'YYYY-MM-DD HH:mm:ss') : '',
@@ -222,7 +236,29 @@ module.exports = {
     perm: 'farmer:story:edit',
     handle: function (ctx) {
       if (!Buffer.isBuffer(ctx.body)) throw bizError(40008, '视频上传需 raw 二进制请求体');
-      const url = upload.saveVideo(str(ctx.q.name, 'video.mp4'), ctx.body);
+      /*
+       * 需求11：上传失败必须**持久记录**成 failed 资产。
+       * 否则前端那条会永远停在「待绑定」——用户以为传上去了，其实没有。
+       * 失败落库后，运营端「短视频管理」里能看到「上传失败 + 原因」并阻断绑定。
+       */
+      let url;
+      try {
+        url = upload.saveVideo(str(ctx.q.name, 'video.mp4'), ctx.body);
+      } catch (e) {
+        try {
+          require('../../videoAssets').registerUpload(ctx.d, {
+            ok: false,
+            failKind: 'upload',
+            failReason: String((e && e.message) || '视频上传失败'),
+            bizType: 'farmer',
+            title: str(ctx.q.name, '故事视频'),
+          });
+          ctx.save();
+        } catch (ignore) {
+          // 落库失败不阻断错误上抛
+        }
+        throw bizError(40008, '视频上传失败：' + ((e && e.message) || '请稍后重试'));
+      }
       adminRules.writeOperationLog(ctx.d, ctx.admin, '农户管理', '上传故事视频', '', str(ctx.q.name),
         {}, { url: url, bytes: ctx.body.length });
       ctx.save();
@@ -248,10 +284,57 @@ module.exports = {
       f.videoUrl = videoUrl;
       f.videoPoster = videoPoster;
       f.videoDurationSec = videoDurationSec;
+      /*
+       * 需求11：把这条视频登记进短视频资产表（videoAssets），
+       * 否则运营端「短视频管理」看不到它，上传失败也只能永远停在「待绑定」。
+       * 这里成功挂载 = 已绑定到农户，状态直接给 ready（可发布）。
+       */
+      try {
+        const videoAssets = require('../../videoAssets');
+        videoAssets.registerUpload(ctx.d, {
+          ok: true,
+          bizType: 'farmer',
+          bizId: farmerId,
+          bizName: f.name || '',
+          title: (f.name || '农户') + ' 的故事视频',
+          videoUrl: videoUrl,
+          coverUrl: videoPoster,
+          durationSec: videoDurationSec,
+        });
+      } catch (e) {
+        // 登记失败不阻断主流程（故事视频本身已保存），但记一条日志方便排查
+        console.warn('[videoAssets] 登记故事视频失败：' + (e && e.message));
+      }
       adminRules.writeOperationLog(ctx.d, ctx.admin, '农户管理', '配置故事视频', String(farmerId), f.name,
         before, { videoUrl: videoUrl, videoPoster: videoPoster, videoDurationSec: videoDurationSec });
       ctx.save();
       return { farmerId: farmerId, videoUrl: f.videoUrl, videoPoster: f.videoPoster, videoDurationSec: f.videoDurationSec };
+    },
+  },
+
+  /**
+   * 问题5：农户资金明细（累计带动增收 / 已结算 / 待结算）。
+   *
+   * 这条接口存在的意义就是**消除数据孤岛**：以前「累计带动增收」那笔钱只有小程序
+   * 农户中心能查到，后台资金、结算、商家钱款明细都对不上。现在运营端点「查看」
+   * 就能看到这笔待结算到底挂在哪些订单上，与结算模块用的是同一份 farmer_income 台账。
+   */
+  'GET /api/admin/farmer/fund': {
+    auth: 'admin',
+    perm: 'farmer:farmer:view',
+    handle: function (ctx) {
+      const farmerId = num(ctx.q.farmerId, 0);
+      const overview = farmerFund.overview(ctx.d, farmerId);
+      return {
+        farmerId: overview.farmerId,
+        incomeTotalFen: overview.incomeTotalFen,
+        settledFen: overview.settledFen,
+        pendingFen: overview.pendingFen,
+        monthFen: overview.monthFen,
+        orderCount: overview.orderCount,
+        // 待结算明细：与结算模块 / 商家钱款明细同源，用于对账
+        pendingItems: farmerFund.pendingItems(ctx.d, farmerId),
+      };
     },
   },
 
@@ -298,7 +381,7 @@ module.exports = {
       if (!name) throw bizError(40030, '请填写商家名称');
       if (!contactName) throw bizError(40030, '请填写联系人姓名');
       if (!/^1[3-9]\d{9}$/.test(phone)) throw bizError(40030, '请填写正确的联系手机号');
-      const regionText = str(q.regionText).trim();
+      const regionText = regionUtil.dedupeRegionText(str(q.regionText).trim());
       if (d.farmers.some(function (f) { return f.name === name; })) {
         throw bizError(40031, '商家「' + name + '」已存在');
       }

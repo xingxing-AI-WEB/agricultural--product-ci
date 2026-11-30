@@ -498,9 +498,11 @@ const ROLES = [
       'shop:shop:view', 'shop:shop:save', 'shop:shop:status',
       'content:exposure:view', 'content:exposure:edit', 'lead:view', 'lead:follow',
       'content:shoot:view', 'content:shoot:edit',
-      'farmer:story:edit', 'fund:donation:view',
-      'fund:duration:view', 'fund:duration:edit',
-      'content:cert:view', 'content:cert:edit',
+      // 短视频/证书/故事/捐赠/时长：原先整组缺失，导致运营专员实测 40302、只有超管能用
+      // （审计 2026-11-27 补齐；注意 farmer:story:edit 是「代编辑农户故事」，属运营内容权限）
+      'content:video:view', 'content:video:edit',
+      'content:cert:view', 'content:cert:edit', 'farmer:story:edit',
+      'fund:donation:view', 'fund:duration:view', 'fund:duration:edit',
     ],
   },
   {

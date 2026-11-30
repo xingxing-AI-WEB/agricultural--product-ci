@@ -12,6 +12,7 @@ const distribute = require('../distribute');
 const settlementSnapshot = require('../settlementSnapshot');
 const settlementConfig = require('../settlementConfig');
 const orderState = require('../orderState');
+const regionUtil = require('../regionText');
 const { bizError } = require('../http');
 
 /**
@@ -211,7 +212,7 @@ module.exports = {
         const f = (ctx.d.farmers || []).filter(function (x) {
           return Number(x.farmerId) === Number(g.farmerId);
         })[0];
-        if (f) farmer = { farmerId: f.farmerId, name: f.name, region: f.regionFull || f.region || '' };
+        if (f) farmer = { farmerId: f.farmerId, name: f.name, region: regionUtil.dedupeRegionText(f.regionFull || f.region || '') };
       });
 
       const loveRate = snap && snap.loveRate !== null && snap.loveRate !== undefined
@@ -327,7 +328,7 @@ module.exports = {
       const fulfillType = parseInt(q.fulfillType, 10);
       if (fulfillType !== config.BIZ.enums.fulfillType.DELIVERY) {
         throw bizError(40008, fulfillType === config.BIZ.enums.fulfillType.PICKUP
-          ? '自提已下线，请选择快递配送'
+          ? '自提已停用，请选择快递配送'
           : '请选择快递配送');
       }
 

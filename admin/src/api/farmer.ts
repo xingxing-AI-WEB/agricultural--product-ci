@@ -1,4 +1,5 @@
 import { get, post, postRaw } from '@/utils/request'
+import { uploadVideoChunked } from '@/utils/uploadChunk'
 import type { MerchantAccountView, PageResult } from './types'
 
 export interface FarmerListItem {
@@ -78,10 +79,35 @@ export interface FarmerVideoConfig {
 }
 
 export const farmerVideoApi = {
-  /** raw 直传 mp4（服务端仅收 mp4、上限 120MB），返回 /uploads/xxx.mp4 */
-  upload: (name: string, file: File) =>
-    postRaw<{ url: string; bytes: number }>('/admin/upload/video', { name }, file),
+  /**
+   * raw 直传 mp4（服务端仅收 mp4、上限 120MB），返回 /uploads/xxx.mp4。
+   * opts：onProgress 上传进度透传 / signal 取消上传（中断不算失败）。
+   */
+  upload: (
+    name: string,
+    file: File,
+    opts?: { onProgress?: (pct: number, loaded: number, total: number) => void; signal?: AbortSignal },
+  ) =>
+    postRaw<{ url: string; bytes: number }>('/admin/upload/video', { name }, file, {
+      onProgress: opts?.onProgress,
+      signal: opts?.signal,
+      // 120MB 在慢网 120s 必然误杀：给到 5 分钟，配合进度条 + 可取消 + 失败自动重试
+      timeoutMs: 300000,
+    }),
   /** 把上传好的视频挂到农户，小程序首页故事流即时生效 */
+  /**
+   * 分片上传（断点续传）：120MB 大文件走这条，失败只重传缺的片。
+   * 对应服务端 `server/src/uploadChunked.js`，见 `utils/uploadChunk.ts`。
+   * 小文件/老链路仍可用上面的 `upload` 整块直传，两条路径最终 URL 口径一致。
+   */
+  uploadChunked: (opts: {
+    name: string
+    file: Blob
+    onProgress?: (pct: number, loaded: number, total: number) => void
+    signal?: AbortSignal
+    uploadId?: string
+  }) => uploadVideoChunked(opts),
+
   save: (data: FarmerVideoConfig) =>
     post<FarmerVideoConfig>('/admin/farmer/video', data as unknown as Record<string, unknown>),
 }

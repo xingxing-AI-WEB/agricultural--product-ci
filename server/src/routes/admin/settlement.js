@@ -10,6 +10,36 @@ const { claim } = require('../../claim');
 const STATUS_TEXT = ['待确认', '已确认', '已打款', '已结算'];
 
 /**
+ * 问题6：老系统迁移数据隔离。
+ *
+ * 迁移过来的历史行带 `dataVersion: 0`（或 `migrationFlag: 1`），新数据一律是 1。
+ * 默认**不返回**历史行，避免老账混进当前结算口径；运营要看再显式带 `includeLegacy=1`，
+ * 返回时打 `legacy: true`，前端据此标「历史迁移」。
+ *
+ * 兼容：老记录既没有 dataVersion 也没有 migrationFlag → 视为正常数据（宁可多展示也不误伤）。
+ */
+function isLegacyRow(r) {
+  if (!r) return false;
+  if (r.migrationFlag !== undefined && r.migrationFlag !== null) return Number(r.migrationFlag) === 1;
+  if (r.dataVersion !== undefined && r.dataVersion !== null) return Number(r.dataVersion) !== 1;
+  return false;
+}
+
+/** 只留当前口径的数据；要历史数据时传 includeLegacy=1 */
+function filterLegacy(list, q) {
+  const include = q && (q.includeLegacy === '1' || q.includeLegacy === 1 || q.includeLegacy === true);
+  return include ? list : list.filter(function (r) { return !isLegacyRow(r); });
+}
+
+/** 给行打 legacy 标记（前端打「历史迁移」标签用） */
+function markLegacy(list) {
+  return list.map(function (r) {
+    if (!isLegacyRow(r)) return r;
+    return Object.assign({}, r, { legacy: true });
+  });
+}
+
+/**
  * 结算确认的并发保护（同 farmer/audit 的 claimCert 思路）。
  *
  * 快照模型下两个请求会各自读到「待确认」从而双双确认成功 —— 结算单一旦被确认
@@ -34,7 +64,7 @@ module.exports = {
     auth: 'admin',
     perm: 'settlement:settlement:view',
     handle: function (ctx) {
-      let list = ctx.d.settlements.slice();
+      let list = filterLegacy(ctx.d.settlements.slice(), ctx.q);
       const status = ctx.q.status;
       if (status !== undefined && status !== '' && status !== null && status !== 'all') {
         list = list.filter(function (s) { return s.status === num(status); });
@@ -43,7 +73,9 @@ module.exports = {
       if (farmerId !== undefined && farmerId !== '' && farmerId !== null) {
         list = list.filter(function (s) { return String(s.farmerId) === String(num(farmerId)); });
       }
-      return rules.paginate(list, ctx.q.pageNum, num(ctx.q.pageSize, adminRules.BIZ.PAGE_SIZE));
+      const page = rules.paginate(list, ctx.q.pageNum, num(ctx.q.pageSize, adminRules.BIZ.PAGE_SIZE));
+      page.list = markLegacy(page.list);
+      return page;
     },
   },
 
@@ -53,7 +85,8 @@ module.exports = {
     handle: function (ctx) {
       const s = ctx.d.settlements.filter(function (x) { return x.settlementNo === str(ctx.q.settlementNo); })[0];
       if (!s) throw bizError(40012, '结算单不存在');
-      return Object.assign({}, s, {
+      // 问题6：老系统迁移数据在明细里也要打标，前端一致显示「历史迁移」
+      return Object.assign({}, markLegacy([s])[0], {
         items: ctx.d.orders
           .filter(function (o) {
             return o.status === 3 && o.items.some(function (it) { return it.farmerId === s.farmerId; });
@@ -67,7 +100,8 @@ module.exports = {
                 .reduce(function (sum, it) { return sum + (it.farmerIncome || 0); }, 0),
             };
           }),
-        debts: ctx.d.debts.filter(function (d) { return d.deductSettlementNo === s.settlementNo; }),
+        // 问题6：明细里的欠款同样打 legacy 标记，前端一致显示「历史迁移」
+        debts: markLegacy(ctx.d.debts.filter(function (d) { return d.deductSettlementNo === s.settlementNo; })),
       });
     },
   },
@@ -119,12 +153,14 @@ module.exports = {
     auth: 'admin',
     perm: 'settlement:debt:view',
     handle: function (ctx) {
-      let list = ctx.d.debts.slice();
+      let list = filterLegacy(ctx.d.debts.slice(), ctx.q);
       const status = ctx.q.status;
       if (status !== undefined && status !== '' && status !== null && status !== 'all') {
         list = list.filter(function (x) { return x.status === num(status); });
       }
-      return rules.paginate(list, ctx.q.pageNum, num(ctx.q.pageSize, adminRules.BIZ.PAGE_SIZE));
+      const page = rules.paginate(list, ctx.q.pageNum, num(ctx.q.pageSize, adminRules.BIZ.PAGE_SIZE));
+      page.list = markLegacy(page.list);
+      return page;
     },
   },
 
@@ -132,12 +168,14 @@ module.exports = {
     auth: 'admin',
     perm: 'settlement:settlement:export',
     handle: function (ctx) {
-      adminRules.writeOperationLog(ctx.d, ctx.admin, '结算管理', '导出结算单', '', '导出 ' + ctx.d.settlements.length + ' 条', {}, {});
+      // 问题6：导出同样要隔离老数据，否则导出的 CSV 会把迁移数据混进当前口径
+      const exportList = filterLegacy(ctx.d.settlements.slice(), ctx.q);
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '结算管理', '导出结算单', '', '导出 ' + exportList.length + ' 条', {}, {});
       ctx.save();
       return {
         filename: '结算单',
         header: ['结算单号', '农户', '结算周期', '订单数', '应结(元)', '抵扣欠款(元)', '实结(元)', '状态'],
-        rows: ctx.d.settlements.map(function (s) {
+        rows: exportList.map(function (s) {
           return [
             s.settlementNo,
             s.farmerName,

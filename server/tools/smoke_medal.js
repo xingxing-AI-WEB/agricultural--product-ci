@@ -27,6 +27,8 @@ process.env.PORT = String(PORT);
 process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.DB_DRIVER = 'json';
 process.env.XZ_JWT_SECRET = 'medal-smoke-secret';
+// 自测一律走稳定 demo openid：开发机 .env 常配真实微信密钥，会让假 code 在登录就被 40029 拒掉
+process.env.XZ_FORCE_MP_DEMO_LOGIN = '1';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 
@@ -154,7 +156,7 @@ function unit() {
   assert.strictEqual(certificate.partnerSeqOf(d5, 'DN-X'), null, '查不到捐赠时不给序号');
 
   const c1 = certificate.issueCertificate(d5, { userId: 21, type: 1, refNo: 'DN-B', title: '爱心捐赠 5.00 元' });
-  assert.strictEqual(c1.typeText, '捐赠证书');
+  assert.strictEqual(c1.typeText, '捐赠感谢卡');
   assert.strictEqual(c1.partnerSeq, 2, '按捐赠时间正序计位');
   assert.strictEqual(c1.amountText, '5.00', '金额取捐赠单');
   assert.strictEqual(c1.targetName, '王阿姨', '受捐农户名进证书');

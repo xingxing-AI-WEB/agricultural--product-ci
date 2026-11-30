@@ -135,7 +135,27 @@ const PERMISSION_TREE = [
           { label: 'Banner 上下架', code: 'charity:banner:status' },
           { label: '内容查看', code: 'charity:content:view' },
           { label: '内容编辑', code: 'charity:content:save' },
-          { label: '内容发布/下线', code: 'charity:content:publish' },
+          { label: '内容发布/撤回', code: 'charity:content:publish' },
+          /*
+           * 以下内容与荣誉 / 线索 / 证书 / 视频组的权限码，原先**整组缺失**：
+           * 前端 constants.ts 已登记、页面用 v-perm 控制，但服务端权限树没有对应节点
+           * → 角色编辑器勾不上，运营只能靠超管，且非超管调接口一律 40302。
+           * 这里补齐，使前后端两棵权限树同源（审计 2026-11-27 发现）。
+           */
+          { label: '曝光位查看', code: 'content:exposure:view' },
+          { label: '曝光位编辑', code: 'content:exposure:edit' },
+          { label: '线索池查看', code: 'lead:view' },
+          { label: '线索跟进', code: 'lead:follow' },
+          { label: '拍摄任务查看', code: 'content:shoot:view' },
+          { label: '拍摄任务派单/采用/作废', code: 'content:shoot:edit' },
+          { label: '短视频查看', code: 'content:video:view' },
+          { label: '短视频绑定/发布/重转/停用', code: 'content:video:edit' },
+          { label: '捐赠证书查看', code: 'content:cert:view' },
+          { label: '捐赠证书发放/作废', code: 'content:cert:edit' },
+          { label: '代编辑故事文案（代发布）', code: 'farmer:story:edit' },
+          { label: '爱心捐赠台账查看', code: 'fund:donation:view' },
+          { label: '公益时长审核查看', code: 'fund:duration:view' },
+          { label: '公益时长审核处理', code: 'fund:duration:edit' },
         ],
       },
       {
@@ -537,13 +557,20 @@ function categoryPie(d) {
 }
 
 function farmerTop(d, limit) {
-  return d.farmers
-    .filter(function (f) { return f.certStatus === 1; })
-    .slice()
-    .sort(function (a, b) { return b.incomeTotal - a.incomeTotal; })
+  const farmerFund = require('./farmerFund');
+  const incomeByFarmer = {};
+  (d.farmers || []).forEach(function (f) {
+    incomeByFarmer[f.farmerId] = farmerFund.overview(d, f.farmerId).incomeTotalFen;
+  });
+  return (d.farmers || [])
+    .filter(function (f) { return Number(f.certStatus) === 1; })
+    .sort(function (a, b) {
+      return incomeByFarmer[b.farmerId] - incomeByFarmer[a.farmerId] ||
+        (String(a.name) < String(b.name) ? -1 : String(a.name) > String(b.name) ? 1 : 0);
+    })
     .slice(0, limit)
     .map(function (f) {
-      return { name: f.name, value: round2(f.incomeTotal / 100 / 10000) };
+      return { name: f.name, value: round2(incomeByFarmer[f.farmerId] / 100 / 10000) };
     })
     .reverse();
 }

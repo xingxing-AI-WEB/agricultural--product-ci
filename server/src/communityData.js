@@ -81,7 +81,6 @@ function plan(d) {
     const sid = Number(g.shopId || 0);
     if (sid > 0 && !haveShop[sid]) neededShopId[sid] = true;
   });
-  const shopsMissing = seedShops.filter(function (s) { return neededShopId[Number(s.shopId)]; });
 
   const haveGoods = {};
   (d.goods || []).forEach(function (g) { haveGoods[Number(g.goodsId)] = true; });
@@ -98,6 +97,23 @@ function plan(d) {
     })[0];
     if (shop) goodsToLink.push({ goods: g, shop: shop });
     else unlinkableGoods.push(g);
+  });
+
+  /*
+   * 门店缺口必须把「即将被挂上」的目标门店也算进来（2026-11-30 修）。
+   *
+   * 原实现只统计「已被 shopId>0 的商品引用、但库里没有」的门店，于是老库形态
+   * （0 门店 + 商品全 shopId=0）下 shopsMissing=0，可 apply() 会照常给
+   * goodsToLink / communityGoodsMissing 设 shopId —— 结果造出一批
+   * **指向不存在门店的孤儿商品**（实测：0 家门店、10 件商品 shopId=9/10）。
+   *
+   * 修复工具自己产出脏数据是不能接受的：先补门店、再挂商品，顺序才有意义。
+   */
+  const shopsMissing = seedShops.filter(function (s) {
+    const sid = Number(s.shopId);
+    return !!neededShopId[sid] ||
+      goodsToLink.some(function (row) { return Number(row.shop.shopId) === sid; }) ||
+      communityGoodsMissing.some(function (g) { return Number(g.shopId) === sid; });
   });
 
   // 老路径话术的「服务承诺」（例如「48小时内发货」）也要改成门店履约口径

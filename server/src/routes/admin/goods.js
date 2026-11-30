@@ -2,6 +2,8 @@
 
 const adminRules = require('../../adminRules');
 const merchantScope = require('../../merchantScope');
+// 地区文本去重（直辖市省名市名同名 → 压成「天津市武清区」）
+const regionUtil = require('../../regionText');
 const { bizError } = require('../../http');
 const { num, str } = require('./_shared');
 
@@ -21,10 +23,42 @@ const SPEC_TEMPLATES = [
   { name: '手作尺寸', values: ['小号', '中号', '大号'] },
 ];
 
-/** 按规格重建 SKU（同规格同价，Q3）；C 端按 skuId 加购，因此 id 规则保持一致 */
-function rebuildSkus(g, specs, priceFen, stock) {
+/**
+ * 按规格重建 SKU（同规格同价，Q3）；C 端按 skuId 加购，因此 id 规则保持一致。
+ *
+ * 显式传入 skus（[{ spec, priceFen, stock }]）时**逐行落库，不再均摊** ——
+ * 均摊是「多规格两处填写、数据冗余」的服务端根源：运营在规格表里填的价/库存
+ * 会被顶层 stock/specs.length 覆盖掉。
+ *
+ * 没传 skus 时保持老行为（按顶层价/库存均摊），兼容既有脚本与旧前端。
+ */
+function rebuildSkus(g, specs, priceFen, stock, explicitSkus) {
   const per = specs.length ? Math.max(0, Math.round(stock / specs.length)) : stock;
   g.specs = specs;
+
+  if (Array.isArray(explicitSkus) && explicitSkus.length) {
+    const bySpec = {};
+    explicitSkus.forEach(function (s) {
+      if (!s || !s.spec) return;
+      bySpec[String(s.spec)] = {
+        price: Math.max(0, num(s.priceFen, 0)),
+        stock: Math.max(0, Math.round(num(s.stock, 0))),
+      };
+    });
+    g.skus = specs.map(function (spec, i) {
+      const hit = bySpec[spec] || {};
+      return {
+        skuId: g.goodsId * 100 + i + 1,
+        goodsId: g.goodsId,
+        specName: spec,
+        price: Number.isFinite(hit.price) ? hit.price : priceFen,
+        stock: Number.isFinite(hit.stock) ? hit.stock : per,
+        soldCount: g.skus[i] ? g.skus[i].soldCount : 0,
+      };
+    });
+    return;
+  }
+
   g.skus = specs.map(function (spec, i) {
     return {
       skuId: g.goodsId * 100 + i + 1,
@@ -112,6 +146,40 @@ module.exports = {
       const m = merchantScope.merchantOf(ctx.d, ctx.admin);
       const isMerchant = m.kind === 'shop' || m.kind === 'farmer';
 
+      /*
+       * 入参校验（需求1）：提示语一律中文。
+       * 原来这里什么都不校验，categoryKey 缺失会静默落成 'veg'、priceFen 缺失落 0，
+       * 运营端只看到「保存成功」却拿到一件没价没分类的商品。
+       */
+      const categoryKey = str(p.categoryKey).trim();
+      if (!categoryKey) throw bizError(40002, '请选择商品分类');
+      if (!CATEGORIES.some(function (c) { return c.categoryKey === categoryKey; })) {
+        throw bizError(40002, '请选择商品分类');
+      }
+      if (!str(p.name).trim()) throw bizError(40002, '请填写商品名称');
+
+      // 显式 SKU（多规格逐行）：校验每行，不许出现 0 价 / 负库存
+      const explicitSkus = Array.isArray(p.skus) && p.skus.length ? p.skus : null;
+      if (explicitSkus) {
+        const bad = explicitSkus.filter(function (s) {
+          return !s || !s.spec || !(num(s.priceFen, 0) > 0) || num(s.stock, 0) < 0;
+        })[0];
+        if (bad) throw bizError(40002, '请填写每个规格的价格与库存（价格须大于 0，库存不能为负）');
+        /*
+         * spec 集合必须与 p.specs 对齐：否则 rebuildSkus 按 specs 建行时会漏掉
+         * 「specs 里没有的 spec」，导致顶层汇总（min 价 / sum 库存）与实际落库的 skus 分叉。
+         */
+        const specSet = {};
+        specs.forEach(function (sp) { specSet[String(sp)] = 1; });
+        const unknown = explicitSkus.filter(function (s) { return !specSet[String(s.spec)]; })[0];
+        if (unknown) {
+          throw bizError(40002, '规格「' + String(unknown.spec) + '」不在规格模板里，请先添加规格再填写');
+        }
+      } else if (!(num(p.priceFen, 0) > 0)) {
+        throw bizError(40002, '请填写商品售价');
+      }
+      if (num(p.stock, 0) < 0) throw bizError(40002, '库存不能为负数');
+
       // 商家角色但没绑定门店：属于运营漏配，不是「降级成平台视角」。
       // 放过去就等于让一个没有归属的账号能操作全平台商品。
       if (m.kind === 'unbound') {
@@ -157,17 +225,21 @@ module.exports = {
           if (m.kind === 'farmer') {
             g.farmerId = m.farmerId;
             g.farmerName = m.name;
-            g.farmerRegion = (m.farmer && m.farmer.regionFull) || g.farmerRegion;
+            g.farmerRegion = regionUtil.dedupeRegionText((m.farmer && m.farmer.regionFull) || g.farmerRegion || '');
           }
         } else if (farmer) {
           g.farmerId = farmer.farmerId;
           g.farmerName = farmer.name;
-          g.farmerRegion = farmer.regionFull;
+          g.farmerRegion = regionUtil.dedupeRegionText(farmer.regionFull || '');
           g.farmerDisability = farmer.disabilityType;
           g.farmerBusiness = farmer.businessType;
         }
-        g.price = num(p.priceFen, g.price);
-        g.stock = num(p.stock, g.stock);
+        g.price = explicitSkus
+          ? Math.min.apply(null, explicitSkus.map(function (s) { return num(s.priceFen, 0); }))
+          : num(p.priceFen, g.price);
+        g.stock = explicitSkus
+          ? explicitSkus.reduce(function (sum, s) { return sum + Math.max(0, Math.round(num(s.stock, 0))); }, 0)
+          : num(p.stock, g.stock);
         g.weightG = Math.max(0, num(p.weightG, g.weightG || 0));
         if (canCharityTag) {
           g.isHandmade = p.isHandmade ? 1 : 0;
@@ -184,7 +256,7 @@ module.exports = {
           g.mainImage = str(p.image);
           g.images = [str(p.image)];
         }
-        rebuildSkus(g, specs, g.price, g.stock);
+        rebuildSkus(g, specs, g.price, g.stock, explicitSkus);
         adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', onBehalf ? '代改' : '编辑', String(id), g.name, before, {
           name: g.name, price: g.price, stock: g.stock, status: g.status,
           onBehalf: onBehalf, reason: reason,
@@ -225,8 +297,10 @@ module.exports = {
         shopId: isMerchant ? (m.shopId || 0) : num(p.shopId, 0),
         farmerId: isMerchant ? (m.farmerId || 0) : (farmer ? farmer.farmerId : 0),
         farmerName: isMerchant ? (m.kind === 'farmer' ? m.name : '') : (farmer ? farmer.name : ''),
-        farmerRegion: isMerchant ? ((m.farmer && m.farmer.regionFull) || '') : (farmer ? farmer.regionFull : ''),
-        price: num(p.priceFen, 0),
+        farmerRegion: regionUtil.dedupeRegionText(isMerchant ? ((m.farmer && m.farmer.regionFull) || '') : (farmer ? farmer.regionFull : '')),
+        price: explicitSkus
+          ? Math.min.apply(null, explicitSkus.map(function (s) { return num(s.priceFen, 0); }))
+          : num(p.priceFen, 0),
         originPrice: num(p.originPriceFen, 0) || num(p.priceFen, 0),
         mainImage: image,
         images: [image],
@@ -237,7 +311,9 @@ module.exports = {
         isHandmade: canCharityTag && p.isHandmade ? 1 : 0,
         soldCount: 0,
         soldText: '月销0',
-        stock: num(p.stock, 0),
+        stock: explicitSkus
+          ? explicitSkus.reduce(function (sum, s) { return sum + Math.max(0, Math.round(num(s.stock, 0))); }, 0)
+          : num(p.stock, 0),
         weightG: Math.max(0, num(p.weightG, 0)),
         status: 0,
         sort: 100 - newId,
@@ -249,7 +325,7 @@ module.exports = {
         specs: [],
         skus: [],
       };
-      rebuildSkus(g, specs, g.price, g.stock);
+      rebuildSkus(g, specs, g.price, g.stock, explicitSkus);
       ctx.d.goods.unshift(g);
       adminRules.writeOperationLog(ctx.d, ctx.admin, '商品管理', '新增', String(newId), g.name, {}, {
         name: g.name, shopId: g.shopId, merchant: m.kind,

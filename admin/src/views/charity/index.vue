@@ -173,14 +173,14 @@ async function submitAudit(): Promise<void> {
 async function publish(row: ContentItem, status: number): Promise<void> {
   if (status === 0) {
     try {
-      await ElMessageBox.confirm(`确认下线「${row.title}」？`, '下线内容', { type: 'warning' })
+      await ElMessageBox.confirm(`确认撤回「${row.title}」？撤回后小程序端不再展示。`, '撤回内容', { type: 'warning' })
     } catch {
       return
     }
   }
   try {
     await charityApi.contentPublish(row.id, status)
-    ElMessage.success(status === 1 ? '已发布' : '已下线')
+    ElMessage.success(status === 1 ? '已发布' : '已撤回')
     load()
   } catch {
     /* ignore */
@@ -307,7 +307,7 @@ onMounted(load)
               type="danger"
               @click="publish(row, 2)"
             >
-              下线
+              撤回
             </el-button>
           </template>
         </el-table-column>

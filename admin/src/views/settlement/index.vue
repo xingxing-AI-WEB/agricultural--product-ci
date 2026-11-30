@@ -69,13 +69,27 @@ const statusTabs = [
   { key: '3', name: '已结算' },
 ]
 
-function statusMeta(status: number) {
-  return SETTLEMENT_STATUS[status] ?? { text: '未知', tone: 'n' as const }
+/**
+ * 状态文案（问题6）：
+ *
+ * 查不到映射的历史状态**不再显示「未知 / 下线」这类让人误解的词** ——
+ * 「下线」是商品/内容维度的词，出现在结算/欠款维度只会误导运营以为这笔账被取消了。
+ * 统一显示「历史迁移」+ 悬停说明；服务端下发 `legacy: true` 时优先用它标记。
+ */
+function statusMeta(status: number, legacy?: boolean) {
+  const hit = SETTLEMENT_STATUS[status]
+  if (hit && !legacy) return hit
+  return { text: '历史迁移', tone: 'n' as const }
 }
 
-function debtMeta(status: number) {
-  return DEBT_STATUS[status] ?? { text: '未知', tone: 'n' as const }
+function debtMeta(status: number, legacy?: boolean) {
+  const hit = DEBT_STATUS[status]
+  if (hit && !legacy) return hit
+  return { text: '历史迁移', tone: 'n' as const }
 }
+
+/** 历史迁移数据的悬停说明 */
+const LEGACY_TIP = '老系统迁移数据，仅供参考，不参与当前结算口径'
 
 async function loadSettlements(): Promise<void> {
   loading.value = true
@@ -168,7 +182,7 @@ onMounted(load)
 
       <!-- 结算单 -->
       <template v-if="tab === 'settlement'">
-        <el-table v-loading="loading" :data="list" empty-text="暂无结算单" style="width: 100%">
+        <el-table v-loading="loading" :data="list" empty-text="暂无结算数据" style="width: 100%">
           <el-table-column label="结算单号" min-width="170" prop="settlementNo" />
           <el-table-column label="农户" min-width="160" prop="farmerName" show-overflow-tooltip />
           <el-table-column label="结算周期" min-width="200">
@@ -190,7 +204,10 @@ onMounted(load)
           </el-table-column>
           <el-table-column label="状态" min-width="100">
             <template #default="{ row }">
-              <StatusBadge :tone="statusMeta(row.status).tone" :text="statusMeta(row.status).text" />
+              <el-tooltip v-if="row.legacy || !SETTLEMENT_STATUS[row.status]" :content="LEGACY_TIP" placement="top">
+                <StatusBadge :tone="statusMeta(row.status, row.legacy).tone" :text="statusMeta(row.status, row.legacy).text" />
+              </el-tooltip>
+              <StatusBadge v-else :tone="statusMeta(row.status).tone" :text="statusMeta(row.status).text" />
             </template>
           </el-table-column>
           <el-table-column label="操作" min-width="160" fixed="right">
@@ -229,7 +246,10 @@ onMounted(load)
           </el-table-column>
           <el-table-column label="状态" min-width="110">
             <template #default="{ row }">
-              <StatusBadge :tone="debtMeta(row.status).tone" :text="debtMeta(row.status).text" />
+              <el-tooltip v-if="row.legacy || !DEBT_STATUS[row.status]" :content="LEGACY_TIP" placement="top">
+                <StatusBadge :tone="debtMeta(row.status, row.legacy).tone" :text="debtMeta(row.status, row.legacy).text" />
+              </el-tooltip>
+              <StatusBadge v-else :tone="debtMeta(row.status).tone" :text="debtMeta(row.status).text" />
             </template>
           </el-table-column>
           <el-table-column label="抵扣结算单" min-width="170">

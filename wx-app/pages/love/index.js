@@ -135,13 +135,20 @@ Page({
       .then(function (res) {
         const sum = (res && res.summary) || {};
         const rows = ((res && res.list) || []).map(function (t) {
+          /*
+           * 正负号只由 direction 决定（问题8）：
+           * 「每日暖心」是收入（direction=1），必须显示 +2，不能算成消耗。
+           * 优先用服务端下发的 sign（txView 已带），缺失时按 Number(direction) 兜底 ——
+           * 老数据 direction 可能是字符串 '1'，用 === 1 会恒为 false 把收入显示成减号。
+           */
+          var isIn = Number(t.direction) === 1;
           return Object.assign({}, t, {
             icon: TYPE_ICON[t.type] || 'star-gold',
-            sign: t.direction === 1 ? '+' : '-',
-            amountText: fmt(t.amount),
+            sign: t.sign || (isIn ? '+' : '-'),
+            amountText: t.amountText || (isIn ? '+' : '-') + fmt(t.amount),
             balanceAfterText: fmt(t.balanceAfter),
             // 流水里只有收入带换算基数；消耗（兑换）不展示基数
-            hasBase: t.direction === 1 && Number(t.baseFen) > 0,
+            hasBase: isIn && Number(t.baseFen) > 0,
             rateText: '1 元 = ' + (t.loveRate || 10) + ' 爱心值',
             orderNoText: String(t.refNo || '').indexOf(':') > -1
               ? String(t.refNo).split(':')[0]

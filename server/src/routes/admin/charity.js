@@ -195,7 +195,7 @@ module.exports = {
       const before = { status: c.status };
       c.status = target;
       if (target === 1) c.publishTime = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
-      adminRules.writeOperationLog(ctx.d, ctx.admin, '助残专区', target === 1 ? '发布内容' : '下线内容',
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '助残专区', target === 1 ? '发布内容' : '撤回内容',
         String(c.id), c.title, before, { status: c.status });
       ctx.save();
       return c;

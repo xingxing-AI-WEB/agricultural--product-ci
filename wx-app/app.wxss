@@ -317,7 +317,7 @@ button::after {
   height: calc(140rpx + env(safe-area-inset-bottom));
 }
 .pb-tab {
-  height: 160rpx;
-  height: calc(160rpx + constant(safe-area-inset-bottom));
-  height: calc(160rpx + env(safe-area-inset-bottom));
+  height: 184rpx;
+  height: calc(184rpx + constant(safe-area-inset-bottom));
+  height: calc(184rpx + env(safe-area-inset-bottom));
 }

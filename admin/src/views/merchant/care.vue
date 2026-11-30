@@ -12,6 +12,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { merchantApi, type MerchantCare } from '@/api/merchant'
 import { fen2yuan, formatWan } from '@/utils/money'
+import { dedupeRegionText } from '@/utils/region'
 import KpiCard from '@/components/KpiCard.vue'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
@@ -82,7 +83,7 @@ function badgeChar(name: string): string {
           <StatusBadge :tone="certTone" :text="farmer.certStatusText" />
         </div>
         <div class="hero-meta">
-          <span v-if="farmer.regionText">{{ farmer.regionText }}</span>
+          <span v-if="farmer.regionText">{{ dedupeRegionText(farmer.regionText) }}</span>
           <span v-if="farmer.disabilityType">· {{ farmer.disabilityType }}</span>
           <span v-if="farmer.businessType">· {{ farmer.businessType }}</span>
         </div>

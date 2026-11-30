@@ -34,7 +34,7 @@ const BIZ_TYPE_TEXT = {
   dist_commission: '分销佣金',
   agent_bonus: '代理返点',
   shop_settle: '商家结算',
-  withdraw: '提现',
+  withdraw: '出款（历史）',
   adjust: '人工冲正',
 };
 

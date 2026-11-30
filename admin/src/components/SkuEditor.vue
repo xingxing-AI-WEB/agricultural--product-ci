@@ -63,6 +63,7 @@ function setPrice(index: number, yuan: number): void {
     <div class="bar">
       <el-button size="small" @click="fillBySpec">按规格模板生成</el-button>
       <el-button size="small" @click="addRow">新增 SKU</el-button>
+      <span class="text-dim tip">多规格请逐行填写价格 / 库存，可用下方「批量填充」快速赋值</span>
       <span class="text-dim tip">同规格同价（Q3）；如需不同价请拆成两个独立商品</span>
     </div>
 

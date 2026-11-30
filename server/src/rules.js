@@ -8,6 +8,10 @@
 const store = require('./store');
 const util = require('./util');
 const fulfill = require('./fulfill');
+// 地区文本去重（直辖市省名市名同名 → 「天津市 天津市 武清区」压成「天津市武清区」）
+const regionText = require('./regionText');
+// 问题5：农户资金口径统一（累计带动增收 / 待结算走 farmer_income 台账）
+const farmerFund = require('./farmerFund');
 
 const CONST = {
   /** 待付款超时（默认 15 分钟；可用 XZ_ORDER_TIMEOUT_MS 覆盖，便于自动化测试） */
@@ -289,16 +293,19 @@ function profilePayload(d, user) {
 
 /** 平台数据：助残增收累计 = 历史基线 + 已完成订单农户收益；帮扶户数 / 覆盖乡村由库内计算 */
 function platformStat(d) {
-  const completedIncome = d.orders
-    .filter(function (o) { return o.status === 3; })
-    .reduce(function (sum, o) {
-      return sum + o.items.reduce(function (s, i) { return s + (i.farmerIncome || 0); }, 0);
-    }, 0);
   const certified = d.farmers.filter(function (f) { return f.certStatus === 1; });
   const villages = {};
   certified.forEach(function (f) { villages[f.regionFull] = 1; });
   return {
-    incomeTotal: PLATFORM_BASE.incomeFen + completedIncome,
+  /*
+   * 问题5（2026-11-27 客户拍板「切」）：平台「累计带动增收」与农户卡片同口径，
+   * 统一走 farmer_income 台账（farmerFund），不再用 PLATFORM_BASE 历史基数 + 订单实算。
+   *
+   * 原因：农户卡片已经切成台账口径，平台总数若还带历史基数，
+   * 就会出现「所有农户加起来 ≠ 平台总数」，买家一对就穿帮。
+   * farmerCount / villageCount 是**人数/村数**，不是钱，保留历史基数口径不变。
+   */
+    incomeTotal: farmerFund.platformSummary(d).incomeTotalFen,
     farmerCount: PLATFORM_BASE.farmerCount + certified.length,
     villageCount: PLATFORM_BASE.villageCount + Object.keys(villages).length,
   };
@@ -316,7 +323,8 @@ function certMeta(status) {
 }
 
 function farmerIncomeRow(r) {
-  const settled = r.settleStatus === 1;
+  // Number() 兜底：老数据 settleStatus 可能是字符串 '1'，严格比较会把已结算算成待结算
+  const settled = Number(r.settleStatus) === 1;
   return Object.assign({}, r, { settleText: settled ? '已结算' : '待结算', settleTone: settled ? 'green' : 'amber' });
 }
 
@@ -344,10 +352,24 @@ function farmerIncomeSummary(d, farmerId) {
   list.forEach(function (r) {
     total += r.incomeFen;
     if (String(r.date).slice(0, 7) === month) monthTotal += r.incomeFen;
-    if (r.settleStatus === 0) pending += r.incomeFen;
+    // Number() 兜底：老数据 settleStatus 可能是字符串 '0'，严格比较会让待结算漏算（与 farmerFund 拆分）
+    if (Number(r.settleStatus) === 0) pending += r.incomeFen;
     else settled += r.incomeFen;
   });
   return {
+    incomeTotalFen: total,
+    /*
+     * 问题5（核心财务 Bug）：这三个数都来自 `farmer_income` 台账**同一份资金事实**，
+     * 恒等式 incomeTotalFen ≡ settledFen + pendingSettleFen 必须成立。
+     *
+     * 以前运营端农户页看的是 `farmers.incomeTotal` 静态字段（种子里写死的数），
+     * 后台资金/结算/商家钱款明细都查不到那笔钱，只有小程序农户中心能查到 —— 数据孤岛。
+     * 现在 admin/farmer.js 也走 farmerFund（同一份台账），三端不再分叉。
+     *
+     * 注意这里**不要**改成 farmerFund.overview(d, fid)：fid=0（未认领的单例农户）
+     * 口径是「farmerSelf 已认证才统计」，而 overview(0) 会把全平台台账都算进来，
+     * 会让未认证用户看到全平台合计、却 orderCount=0 的自相矛盾数据。
+     */
     incomeTotalFen: total,
     monthIncomeFen: monthTotal,
     pendingSettleFen: pending,
@@ -440,14 +462,19 @@ function farmerCertPayload(d, userId) {
 }
 
 /** 农户列表（助残专区）：仅脱敏字段（残疾类型 + 省·市·村） */
-function farmerBrief(f) {
+function farmerBrief(d, f) {
   return {
     farmerId: f.farmerId,
     name: f.name,
-    region: f.regionFull,
+    region: regionText.dedupeRegionText(f.regionFull || f.regionText || ''),
     disabilityType: f.disabilityType,
     businessType: f.businessType,
-    incomeTotal: f.incomeTotal,
+    /*
+     * 问题5（2026-11-27 客户拍板「切」）：C 端「累计增收」也统一走 farmer_income 台账，
+     * 不再读 farmers.incomeTotal 那个种子里写死的静态字段。
+     * 三端（运营端 / 商家 / 小程序）从此看的是同一笔钱，运营能对得上账。
+     */
+    incomeTotal: farmerFund.overview(d, f.farmerId).incomeTotalFen,
     certStatus: f.certStatus,
     storyBrief: f.story ? f.story.slice(0, 48) + '…' : '',
   };
@@ -485,14 +512,15 @@ function farmerSupportersOf(d, farmerId, limit) {
 }
 
 /** 农户故事详情（合规：仅脱敏字段 + 授权说明） */
-function farmerDetail(f) {
+function farmerDetail(d, f) {
   return {
     farmerId: f.farmerId,
     name: f.name,
-    region: f.regionFull,
+    region: regionText.dedupeRegionText(f.regionFull || f.regionText || ''),
     disabilityType: f.disabilityType,
     businessType: f.businessType,
-    incomeTotal: f.incomeTotal,
+    // 问题5：C 端「累计增收」与列表同口径走台账（farmerFund），不再读静态 incomeTotal
+    incomeTotal: farmerFund.overview(d, f.farmerId).incomeTotalFen,
     // P1-8（2026-11-04）：详情必须与 list 同口径带 certStatus，否则用户从列表点进
     // 主页反而看不到「已认证」标识 —— 信任感恰好在关键节点断掉
     certStatus: f.certStatus,

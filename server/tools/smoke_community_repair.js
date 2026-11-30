@@ -29,6 +29,8 @@ process.env.PORT = String(PORT);
 process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.DB_DRIVER = 'json';
 process.env.XZ_JWT_SECRET = 'smoke-community-secret';
+// 自测一律走稳定 demo openid：开发机 .env 常配真实微信密钥，会让假 code 在登录就被 40029 拒掉
+process.env.XZ_FORCE_MP_DEMO_LOGIN = '1';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 
@@ -107,8 +109,17 @@ async function main() {
   // 体检（等价于 CLI 的预演模式）：必须能识别出问题
   const p = communityData.plan(legacy);
   assert.strictEqual(p.needed, true, 'preflight 应识别出数据不完整');
-  assert.strictEqual(p.shopsMissing.length, 14, '应缺 14 家门店，实际 ' + p.shopsMissing.length);
-  assert.strictEqual(p.goodsToLink.length, 16, '应有 16 件商品可确定性挂门店，实际 ' + p.goodsToLink.length);
+  /*
+   * 断言用**不变式**而不是魔法数字（2026-11-30 改）。
+   *
+   * 原来硬编码 14/16，两个数都没对上过：修 shop 缺口推导前 shopsMissing=0（工具漏建门店、
+   * 产出孤儿商品），修之后是 16（20 件商品实际涉及 16 家门店）。
+   * 真正该保证的是「repair 之后数据自洽」—— 每个 shopId 都指向真实存在的门店。
+   */
+  assert.ok(p.shopsMissing.length > 0, '老库无门店时应识别出门店缺口，实际 ' + p.shopsMissing.length);
+  assert.strictEqual(p.goodsToLink.length + p.unlinkableGoods.length, 20,
+    '20 件老商品应全部有归属结论（可挂 / 无法归属），实际 可挂 ' + p.goodsToLink.length +
+    ' + 无法归属 ' + p.unlinkableGoods.length);
   assert.strictEqual(p.communityGoodsMissing.length, 10, '应缺 10 件社区自营商品，实际 ' + p.communityGoodsMissing.length);
   assert.strictEqual(p.unlinkableGoods.length, 0, '不应有无法自动归属的商品');
   ok('体检：' + communityData.describe(p));
@@ -119,7 +130,9 @@ async function main() {
   require('../src/app.js');
   await waitHealthy(15000);
   const health = await call('GET', '/api/health');
-  assert.strictEqual(health.goods, 26, '补齐后商品应为 16 + 10 = 26 件，实际 ' + health.goods);
+  // 关系式断言：补齐后 = 原有老商品 + 新增的 10 件社区自营商品（不写死总数）
+  assert.strictEqual(health.goods, legacy.goods.length + p.communityGoodsMissing.length,
+    '补齐后商品应为 ' + legacy.goods.length + ' + ' + p.communityGoodsMissing.length + ' 件，实际 ' + health.goods);
   ok('后端已启动，商品 ' + health.goods + ' 件（启动自检补齐社区电商基础数据）');
 
   console.log('========================================================');

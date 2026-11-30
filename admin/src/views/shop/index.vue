@@ -27,6 +27,7 @@ import {
   SHOP_TYPE_OPTIONS,
 } from '@/config/constants'
 import { fen2yuan, yuan2fen } from '@/utils/money'
+import { dedupeRegionText } from '@/utils/region'
 import type { MerchantAccountView } from '@/api/types'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
@@ -730,7 +731,7 @@ async function onRefreshGeo(): Promise<void> {
               v-for="f in farmerOptions"
               :key="f.id"
               :value="f.id"
-              :label="`${f.name}${f.region ? '（' + f.region + '）' : ''} #${f.id}`"
+              :label="`${f.name}${f.region ? '（' + dedupeRegionText(f.region) + '）' : ''} #${f.id}`"
             />
           </el-select>
           <div class="form-tip">

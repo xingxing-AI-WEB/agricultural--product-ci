@@ -181,7 +181,7 @@ onMounted(load)
         <el-table-column label="用户" min-width="80">
           <template #default="{ row }"><span class="text-dim">#</span>{{ row.userId }}</template>
         </el-table-column>
-        <el-table-column label="兑现金额" min-width="110">
+        <el-table-column label="兑换金额" min-width="110">
           <template #default="{ row }"><span class="price strong"><i>¥</i>{{ row.amountText }}</span></template>
         </el-table-column>
         <el-table-column label="扣减爱心值" min-width="110">
@@ -226,7 +226,7 @@ onMounted(load)
     <el-dialog v-model="payDialog.visible" title="登记打款" width="420px" :close-on-click-modal="false">
       <div class="pay-brief">
         <div class="pay-line"><span>用户</span><b>#{{ payDialog.row?.userId }}</b></div>
-        <div class="pay-line"><span>兑现金额</span><b class="price">¥{{ payDialog.row?.amountText }}</b></div>
+        <div class="pay-line"><span>兑换金额</span><b class="price">¥{{ payDialog.row?.amountText }}</b></div>
         <div class="pay-line"><span>兑换单号</span><b class="code">{{ payDialog.row?.exchangeNo }}</b></div>
       </div>
       <el-input v-model="payDialog.channelNo" placeholder="转账流水号（选填，便于日后对账）" maxlength="64" clearable />

@@ -297,7 +297,8 @@
           <view class="st-tx-t">{{item.typeText}}</view>
           <view class="st-tx-d">{{item.remark || item.createTime}}</view>
         </view>
-        <view class="st-tx-amt {{item.out ? 'is-out' : ''}}">{{item.out ? '-' : '+'}}{{item.amountText}}</view>
+        <!-- amountText 已含符号（服务端 sign + amount），前面不能再叠 {{item.out?'-':'+'}}，否则显示 ++2 -->
+        <view class="st-tx-amt {{item.out ? 'is-out' : ''}}">{{item.amountText}}</view>
       </view>
     </view>
 

@@ -16,6 +16,8 @@ const cart = require('../../store/cart');
 const config = require('../../config/index');
 const money = require('../../utils/money');
 const track = require('../../utils/track');
+// 地区文本去重（直辖市省名市名同名 → 压成「天津市武清区」）
+const regionUtil = require('../../utils/region');
 
 Page({
   data: {
@@ -76,7 +78,7 @@ Page({
   onShow: function () {
     const app = getApp();
     if (app.globalData && app.globalData.selectedAddress) {
-      this.setData({ address: app.globalData.selectedAddress });
+      this.setData({ address: this.normalizeAddress(app.globalData.selectedAddress) });
       app.globalData.selectedAddress = null;
       // 配送才需要地址，切换地址后重算配送费（跨店要逐店重算）
       if (this.data.multiShop) this.loadMultiShopFulfill();
@@ -222,13 +224,24 @@ Page({
     });
   },
 
+  /**
+   * 收货地址展示前统一去重地区文本：
+   * 老地址里可能存着「天津市 天津市 武清区」这类重复省市（直辖市省名市名同名），
+   * 不去重就会在订单确认页原样显示出来。
+   */
+  normalizeAddress: function (addr) {
+    if (!addr) return addr;
+    addr.region = regionUtil.dedupeRegionText(addr.region);
+    return addr;
+  },
+
   loadAddress: function () {
     const self = this;
     return api
       .getAddressList()
       .then(function (list) {
         const def = (list || []).filter(function (a) { return a.isDefault; })[0] || (list || [])[0] || null;
-        self.setData({ address: self.data.address || def }, function () {
+        self.setData({ address: self.normalizeAddress(self.data.address || def) }, function () {
           if (self.data.multiShop) self.loadMultiShopFulfill();
           else if (self.data.isCommunity) self.loadFulfillOptions();
         });

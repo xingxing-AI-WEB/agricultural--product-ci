@@ -293,8 +293,9 @@ const balanceTrend = computed(() => {
         </el-table-column>
         <el-table-column label="金额" min-width="110">
           <template #default="{ row }">
-            <span class="price" :class="row.direction === 1 ? 'in' : 'out'">
-              {{ row.direction === 1 ? '+' : '-' }}<i>¥</i>{{ fen2yuan(row.amountFen) }}
+            <!-- 问题8 同类坑：direction 可能是字符串，=== 1 恒 false 会把入账显示成出账 -->
+            <span class="price" :class="Number(row.direction) === 1 ? 'in' : 'out'">
+              {{ Number(row.direction) === 1 ? '+' : '-' }}<i>¥</i>{{ fen2yuan(row.amountFen) }}
             </span>
           </template>
         </el-table-column>

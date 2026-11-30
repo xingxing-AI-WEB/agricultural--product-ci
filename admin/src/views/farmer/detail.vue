@@ -3,8 +3,11 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { farmerApi, farmerVideoApi, type FarmerDetail } from '@/api/farmer'
+import { abortChunkUpload, fileFingerprint, UploadAborted } from '@/utils/uploadChunk'
 import { CERT_STATUS, PERM } from '@/config/constants'
 import { fen2yuan, formatWan } from '@/utils/money'
+// 地区文本去重（直辖市省名市名同名 → 压成「天津市武清区」）
+import { dedupeRegionText } from '@/utils/region'
 import { formatDateTime } from '@/utils/date'
 import { useUserStore } from '@/store/user'
 import PanelCard from '@/components/PanelCard.vue'
@@ -87,11 +90,49 @@ const videoDialog = reactive({
   saving: false,
   file: null as File | null,
   duration: 0,
+  /**
+   * 问题11：上传/保存失败必须**区分**并持久显示，不能静默关窗。
+   * failKind = 'upload'（文件没传上去）/ 'save'（传上去了但没挂到农户）/ ''（无失败）
+   */
+  failKind: '' as '' | 'upload' | 'save',
+  failReason: '',
+  /**
+   * 上传进度（2026-11-27 性能优化）：0~100；-1 = 不确定态（progressEvent.total 未知），
+   * 不确定态 UI 按字节数显示「已传 X MB / 共 Y MB」。
+   */
+  progress: -1,
+  loadedBytes: 0,
+  totalBytes: 0,
 })
+
+/** 本地视频 object URL：读完 duration / 换文件 / 读取失败都要 revoke，否则 120MB 文件句柄挂着不放 */
+let videoObjUrl = ''
+/** 上传取消信号：上传中点「取消上传」中断请求（中断不算失败，不落 failed 资产） */
+let uploadAbort: AbortController | null = null
+
+/** 释放 object URL；带 url 参数时只释放那一个（旧文件的迟到回调不能误伤新文件的 URL） */
+function releaseVideoObjUrl(url?: string): void {
+  const target = url ?? videoObjUrl
+  if (!target) return
+  URL.revokeObjectURL(target)
+  if (videoObjUrl === target) videoObjUrl = ''
+}
+
+/** 字节 → MB 文案（上传进度兜底展示） */
+function fmtMB(bytes: number): string {
+  return `${(bytes / 1024 / 1024).toFixed(1)}MB`
+}
 
 function onOpenVideo(): void {
   videoDialog.file = null
   videoDialog.duration = 0
+  videoDialog.failKind = ''
+  videoDialog.failReason = ''
+  videoDialog.progress = -1
+  videoDialog.loadedBytes = 0
+  videoDialog.totalBytes = 0
+  // 上次可能只选了文件没传：object URL 顺手释放
+  releaseVideoObjUrl()
   videoDialog.visible = true
 }
 
@@ -100,6 +141,8 @@ function onPickVideo(e: Event): void {
   const f = input.files?.[0]
   videoDialog.file = null
   videoDialog.duration = 0
+  // 选新文件前先释放上一次的 object URL（含上次读 metadata 失败/还没回来的残留）
+  releaseVideoObjUrl()
   if (!f) return
   if (!/\.mp4$/i.test(f.name)) {
     ElMessage.warning('仅支持 mp4 格式（微信 video 组件最稳的容器）')
@@ -113,13 +156,28 @@ function onPickVideo(e: Event): void {
   }
   videoDialog.file = f
   // 从本地元数据读时长，免得运营再手动填
+  const url = URL.createObjectURL(f)
+  videoObjUrl = url
   const el = document.createElement('video')
   el.preload = 'metadata'
   el.onloadedmetadata = () => {
+    // 迟到的旧文件回调不能覆盖新文件的时长（换文件竞态）；旧 URL 在换文件时已释放
+    if (videoObjUrl !== url) return
     videoDialog.duration = Math.round(el.duration || 0)
-    URL.revokeObjectURL(el.src)
+    // 读完 duration 立即释放：120MB 的文件引用不能挂在页面生命周期上
+    releaseVideoObjUrl(url)
   }
-  el.src = URL.createObjectURL(f)
+  // 坏文件/不支持的编码读不到元数据：同样要释放，否则 object URL 一直挂着
+  el.onerror = () => {
+    if (videoObjUrl !== url) return
+    releaseVideoObjUrl(url)
+  }
+  el.src = url
+}
+
+/** 上传中取消：中断请求（连同自动重试）。中断不算失败，不落 failed 资产 */
+function onCancelUpload(): void {
+  uploadAbort?.abort()
 }
 
 async function onVideoSubmit(): Promise<void> {
@@ -128,9 +186,87 @@ async function onVideoSubmit(): Promise<void> {
     return
   }
   videoDialog.uploading = true
+  // 每次提交前清掉上次的失败态，避免旧原因误导
+  videoDialog.failKind = ''
+  videoDialog.failReason = ''
+  videoDialog.progress = -1
+  videoDialog.loadedBytes = 0
+  const file = videoDialog.file
+  videoDialog.totalBytes = file.size
+  /** 取消收口：回到无失败态 —— 中断不算失败，不落 failed 资产 */
+  const cancelled = (): void => {
+    uploadAbort = null
+    videoDialog.uploading = false
+    videoDialog.progress = -1
+    ElMessage.info('已取消上传')
+  }
+  let up: { url: string; bytes: number } | null = null
+  /*
+   * 120MB 走**分片上传**（服务端 server/src/uploadChunked.js，见 utils/uploadChunk.ts）：
+   * 每片 4MB，失败只重传缺的片；`uploadId` 跨次尝试保留 → 重试是**断点续传**而不是从 0 开始。
+   * 这比整块 postRaw 的「全量重传」省掉最多 (n-1)/n 的重复流量。
+   *
+   * 跨刷新续传由 uploadVideoChunked 按文件指纹存 localStorage 处理：
+   * 刷新页面后重选同一个文件，仍从上次的分片继续。
+   */
+  const fp = fileFingerprint(file.name, file)
+  let resumeId = ''
+  const maxAttempts = 2
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const ac = new AbortController()
+    uploadAbort = ac
+    try {
+      const r = await farmerVideoApi.uploadChunked({
+        name: file.name,
+        file,
+        uploadId: resumeId,
+        signal: ac.signal,
+        onProgress: (pct, loaded, total) => {
+          videoDialog.progress = pct
+          videoDialog.loadedBytes = loaded
+          // total=0（未知长度）时用本地文件大小兜底展示
+          videoDialog.totalBytes = total > 0 ? total : file.size
+        },
+      })
+      up = { url: r.url, bytes: r.bytes }
+      resumeId = r.uploadId
+      break
+    } catch (e) {
+      // 用户点「取消上传」：中断不算失败，不落 failed 资产，也不留会话垃圾
+      if (ac.signal.aborted || e instanceof UploadAborted) {
+        void abortChunkUpload(resumeId, fp)
+        cancelled()
+        return
+      }
+      /*
+       * 分片会话号记下来：下一次尝试从断点续传，
+       * 已传成功的片不会重发（服务端 init 会返回 received 列表）。
+       */
+      const sid = (e as { uploadId?: string })?.uploadId
+      if (sid) resumeId = sid
+      if (attempt < maxAttempts) {
+        await new Promise((resolve) => setTimeout(resolve, 1500 * 2 ** (attempt - 1)))
+        // 退避等待期间被取消 → 同样按「取消」收口，不能再发起一次上传
+        if (!ac.signal.aborted) continue
+        void abortChunkUpload(resumeId, fp)
+        cancelled()
+        return
+      }
+      /*
+       * 问题11：上传失败要停在这里，**不能**继续走保存 ——
+       * 保存会把空 videoUrl 挂到农户上，C 端故事流就变成「有视频但播不出来」。
+       */
+      videoDialog.uploading = false
+      videoDialog.failKind = 'upload'
+      videoDialog.failReason = (e as Error)?.message || '视频上传失败，请检查网络后重试'
+      return
+    }
+  }
+  uploadAbort = null
+  videoDialog.uploading = false
+  if (!up) return
+  videoDialog.saving = true
   try {
-    const up = await farmerVideoApi.upload(videoDialog.file.name, videoDialog.file)
-    videoDialog.saving = true
     await farmerVideoApi.save({
       farmerId: farmerId.value,
       videoUrl: up.url,
@@ -139,8 +275,13 @@ async function onVideoSubmit(): Promise<void> {
     })
     ElMessage.success('故事视频已保存，小程序首页故事流即时生效')
     videoDialog.visible = false
-  } catch {
-    /* 错误由 request 层提示 */
+  } catch (e) {
+    /*
+     * 问题11：上传成功但挂载失败同样是失败态，必须让运营看见，不能静默关窗 ——
+     * 原来这里只靠 request 层弹个 toast，弹完就关窗，运营不知道视频到底挂上没有。
+     */
+    videoDialog.failKind = 'save'
+    videoDialog.failReason = (e as Error)?.message || '视频已上传，但保存到农户失败，请重试'
   } finally {
     videoDialog.uploading = false
     videoDialog.saving = false
@@ -166,7 +307,7 @@ onMounted(load)
               {{ detail.name }}
               <StatusBadge :tone="certMeta(detail.certStatus).tone" :text="certMeta(detail.certStatus).text" />
             </div>
-            <div class="sub">{{ detail.region }} · {{ detail.disabilityType }} · {{ detail.manageType }}</div>
+            <div class="sub">{{ dedupeRegionText(detail.region) }} · {{ detail.disabilityType }} · {{ detail.manageType }}</div>
           </div>
         </div>
         <div class="right">
@@ -272,7 +413,13 @@ onMounted(load)
         <el-button type="primary" :loading="storyDialog.saving" @click="onStorySubmit">保存</el-button>
       </template>
     </el-dialog>
-    <el-dialog v-model="videoDialog.visible" title="故事视频" width="520px">
+    <!-- 上传中禁用右上角 × / 点遮罩 / Esc 关闭：半截文件没人想看到；要走就点「取消上传」 -->
+    <el-dialog
+      v-model="videoDialog.visible" title="故事视频" width="520px"
+      :show-close="!videoDialog.uploading"
+      :close-on-click-modal="!videoDialog.uploading"
+      :close-on-press-escape="!videoDialog.uploading"
+    >
       <el-alert
         type="info"
         :closable="false"
@@ -286,14 +433,39 @@ onMounted(load)
         {{ videoDialog.file.name }}（{{ (videoDialog.file.size / 1024 / 1024).toFixed(1) }}MB
         <template v-if="videoDialog.duration">· {{ videoDialog.duration }} 秒</template>）
       </div>
+      <!--
+        上传进度（2026-11-27 性能优化）：替代纯转圈。
+        pct=-1 不确定态（progressEvent.total 未知）按字节数兜底：「已传 X MB / 共 Y MB」。
+      -->
+      <div v-if="videoDialog.uploading" class="upload-progress">
+        <el-progress v-if="videoDialog.progress >= 0" :percentage="videoDialog.progress" :stroke-width="10" />
+        <div v-else class="upload-progress-text">
+          已传 {{ fmtMB(videoDialog.loadedBytes) }} / 共 {{ fmtMB(videoDialog.totalBytes) }}
+        </div>
+      </div>
+      <!--
+        问题11：失败态必须明确区分「上传失败」/「保存失败」并持久显示，
+        不能只弹个 toast 就关窗，让运营误以为已经挂上了。
+      -->
+      <el-alert
+        v-if="videoDialog.failKind"
+        type="error"
+        :closable="false"
+        show-icon
+        style="margin: 12px 0"
+        :title="videoDialog.failKind === 'upload' ? '上传失败' : '保存失败'"
+        :description="videoDialog.failReason"
+      />
       <template #footer>
-        <el-button @click="videoDialog.visible = false">取消</el-button>
+        <!-- 上传中按钮换成「取消上传」（AbortController 中断）；中断不算失败，不落 failed 资产 -->
+        <el-button v-if="videoDialog.uploading" @click="onCancelUpload">取消上传</el-button>
+        <el-button v-else @click="videoDialog.visible = false">取消</el-button>
         <el-button
           type="primary"
           :loading="videoDialog.uploading || videoDialog.saving"
           @click="onVideoSubmit"
         >
-          {{ videoDialog.uploading ? '上传中…' : '保存' }}
+          {{ videoDialog.uploading ? '上传中…' : videoDialog.failKind === 'upload' ? '重新上传' : videoDialog.failKind === 'save' ? '重试保存' : '保存' }}
         </el-button>
       </template>
     </el-dialog>
@@ -403,6 +575,15 @@ onMounted(load)
 
 .video-file {
   margin-top: 10px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.upload-progress {
+  margin: 12px 0;
+}
+
+.upload-progress-text {
   font-size: 12px;
   color: var(--ink-2);
 }

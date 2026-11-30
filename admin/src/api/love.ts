@@ -30,8 +30,18 @@ export interface LoveTransaction {
   type: string
   typeText: string
   /** 1 收入 / -1 支出 */
-  direction: 1 | -1
+  direction: number
   directionText: string
+  /**
+   * 正负号（问题8）：收入 '+' / 支出 '-'，由服务端按 direction 算好下发。
+   * 老接口可能缺这个字段，前端按 Number(direction) 兜底，别自己用类型名猜符号。
+   */
+  sign?: '+' | '-'
+  /**
+   * 带符号的展示串，如 '+2' / '-2'。
+   * 同样是服务端算好下发，前端优先用它，缺了再自己拼 sign + amount。
+   */
+  amountText?: string
   /** 爱心值个数 */
   amount: number
   /** 逐笔余额（对账关键列） */

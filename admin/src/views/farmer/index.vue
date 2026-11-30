@@ -5,6 +5,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { farmerApi, type FarmerListItem, type FarmerSummary } from '@/api/farmer'
 import { BIZ, CERT_STATUS, PERM } from '@/config/constants'
 import { formatWan } from '@/utils/money'
+// 地区文本去重（直辖市省名市名同名 → 压成「天津市武清区」）
+import { dedupeRegionText } from '@/utils/region'
 import type { MerchantAccountView } from '@/api/types'
 import PanelCard from '@/components/PanelCard.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
@@ -262,7 +264,9 @@ onMounted(load)
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="所在地区" min-width="180" prop="region" />
+        <el-table-column label="所在地区" min-width="180">
+          <template #default="{ row }">{{ dedupeRegionText(row.region) }}</template>
+        </el-table-column>
         <el-table-column label="帮扶类型" min-width="170">
           <template #default="{ row }">{{ row.disabilityType }} · {{ row.manageType }}</template>
         </el-table-column>

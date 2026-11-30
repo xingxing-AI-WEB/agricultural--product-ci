@@ -20,6 +20,8 @@ process.env.PORT = String(PORT);
 process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.DB_DRIVER = 'json'; // 本套件用文件存储保持自洽（MySQL 见 tools/smoke_mysql.js）
 process.env.XZ_JWT_SECRET = 'admin-smoke-secret';
+// 自测一律走稳定 demo openid：开发机 .env 常配真实微信密钥，会让假 code 在登录就被 40029 拒掉
+process.env.XZ_FORCE_MP_DEMO_LOGIN = '1';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 

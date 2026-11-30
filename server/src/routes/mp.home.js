@@ -1,6 +1,7 @@
 /** 首页（7.1） */
 
 const rules = require('../rules');
+const regionUtil = require('../regionText');
 
 module.exports = {
   'GET /api/mp/home/banner': {
@@ -90,7 +91,7 @@ module.exports = {
             cardType: 'story',
             farmerId: f.farmerId,
             name: f.name,
-            region: f.regionFull || f.region || '',
+            region: regionUtil.dedupeRegionText(f.regionFull || f.region || ''),
             disabilityType: f.disabilityType || '',
             businessType: f.businessType || '',
             story: f.story || '',

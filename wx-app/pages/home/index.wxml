@@ -44,7 +44,9 @@
       画面层四分支：曝光卡图 → 视频通道 → 故事主图 → 空态渐变。
       曝光卡永远没有视频，所以曝光分支放在 videoOn 之前。
     -->
-    <image wx:if="{{current.cardType === 'exposure' && current.image}}" class="story-img" src="{{current.image}}" mode="aspectFill" />
+    <!-- webp：全屏 aspectFill 原图解码是大头，按 webp 解码可省 25%~35% 体积（两处封面图同策略）；
+         show-menu-by-longpress=false：封面是背景板，长按弹存图菜单只会误触发 -->
+    <image wx:if="{{current.cardType === 'exposure' && current.image}}" class="story-img" src="{{current.image}}" mode="aspectFill" webp="{{true}}" show-menu-by-longpress="{{false}}" />
     <view wx:elif="{{current.cardType === 'exposure'}}" class="story-img story-img-empty"></view>
     <!--
       视频通道（原型 v2 分镜的最终形态）：
@@ -86,7 +88,8 @@
       <text class="video-loading-t">{{current.name ? current.name + ' 的故事加载中' : '故事加载中'}}</text>
     </view>
     <!-- 图片兜底：只在「非曝光卡 + 不走视频」时出现，条件独立写，避免干扰上面的 elif 链 -->
-    <image wx:if="{{current.cardType !== 'exposure' && !videoOn && current.coverImage}}" class="story-img" src="{{current.coverImage}}" mode="aspectFill" />
+    <!-- webp / show-menu-by-longpress 同曝光卡封面：省解码体积 + 屏蔽长按菜单 -->
+    <image wx:if="{{current.cardType !== 'exposure' && !videoOn && current.coverImage}}" class="story-img" src="{{current.coverImage}}" mode="aspectFill" webp="{{true}}" show-menu-by-longpress="{{false}}" />
     <view wx:if="{{current.cardType !== 'exposure' && !videoOn && !current.coverImage}}" class="story-img story-img-empty"></view>
 
     <view class="story-veil"></view>
@@ -96,7 +99,7 @@
       video 是原生组件，点击它不一定会冒泡到页面，所以用一个透明层兜住
       「点画面 = 暂停/继续」；文字层 z 更高，不会抢它的点击。
     -->
-    <view class="tap-catch" catchtap="onStageTap"></view>
+    <view class="tap-catch" catchtap="onStageTap" style="position: absolute; left: 224rpx; top: -514rpx"></view>
 
     <view class="story-top" style="padding-top: {{storyTopPad}}px" catchtap="onStageTap">
       <!-- wx:for 的默认索引变量就叫 index，会盖住页面 data.index（当前条序号），

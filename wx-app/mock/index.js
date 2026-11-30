@@ -667,7 +667,7 @@ const routes = {
         region: f.regionFull,
         disabilityType: f.disabilityType,
         businessType: f.businessType,
-        incomeTotal: f.incomeTotal,
+        incomeTotal: farmerIncomeFenOf(d, f.farmerId),
         storyBrief: f.story.slice(0, 48) + '…',
       };
     });
@@ -684,7 +684,7 @@ const routes = {
       region: f.regionFull,
       disabilityType: f.disabilityType,
       businessType: f.businessType,
-      incomeTotal: f.incomeTotal,
+      incomeTotal: farmerIncomeFenOf(d, f.farmerId),
       story: f.story,
       authNote: '本故事已取得农户本人书面授权后发布',
     };
@@ -883,7 +883,7 @@ const routes = {
 
     // 批次 4：履约只剩全国快递（fulfillType=2）；自提已下线
     const fulfillType = parseInt(q.fulfillType, 10) || 0;
-    if (fulfillType !== 2) return fail(40008, fulfillType === 1 ? '自提已下线，请选择快递配送' : '请选择快递配送');
+    if (fulfillType !== 2) return fail(40008, fulfillType === 1 ? '自提已停用，请选择快递配送' : '请选择快递配送');
 
     // 快递必须要收货地址（与 server/src/routes/mp.trade.js 同口径：不传 addressId 回落地址簿第一条）
     const addr = d.addresses.filter(function (a) { return String(a.addressId) === String(q.addressId); })[0]
@@ -1865,7 +1865,7 @@ function checkFulfill(d, q, totalAmount, items) {
   const shop = findShop(d, q.shopId);
   if (!shop) return fail(40011, '店铺不存在，请重新选择');
   if (Number(shop.status) !== 1) return fail(40011, '该店铺暂停营业，请选择其他店铺');
-  if (ft !== 2) return fail(40008, ft === 1 ? '自提已下线，请选择快递配送' : '请选择快递配送');
+  if (ft !== 2) return fail(40008, ft === 1 ? '自提已停用，请选择快递配送' : '请选择快递配送');
   if (Number(shop.deliveryEnabled) !== 1) return fail(40011, '该店铺暂不支持快递配送');
 
   for (let i = 0; i < items.length; i++) {
@@ -1984,6 +1984,19 @@ function farmerIncomeRow(r) {
 }
 
 /** 收益汇总：累计 / 本月 / 待结算 / 已结算 */
+/**
+ * 单个农户的台账口径「累计增收」（问题5：与服务端 farmerFund 同口径）。
+ *
+ * 不再读 farmers[].incomeTotal 那个种子里写死的静态字段 ——
+ * 否则离线演示会比真实后端多出一笔对不上账的数字。
+ */
+function farmerIncomeFenOf(d, farmerId) {
+  const fid = Number(farmerId || 0);
+  return (d.farmerIncome || [])
+    .filter(function (r) { return Number(r.farmerId) === fid; })
+    .reduce(function (s, r) { return s + Number(r.incomeFen || 0); }, 0);
+}
+
 function farmerIncomeSummary(d) {
   const list = d.farmerSelf.certStatus === 1 ? d.farmerIncome : [];
   const month = util.formatTime(Date.now(), 'YYYY-MM');

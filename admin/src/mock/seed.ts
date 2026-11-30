@@ -1186,7 +1186,7 @@ export function createSeed(): MockDb {
     exposures: [
       { id: 1, title: '您也想把山货卖出去吗？', image: '/assets/uploads/exposure-recruit.jpg', linkType: 'form', linkValue: '/pages/lead-form/lead-form', sort: 1, enabled: true, startAt: 0, endAt: 0, viewCount: 86, clickCount: 9, createTime: '2026-10-28 09:00:00', updateTime: '2026-10-28 09:00:00' },
       { id: 2, title: '秋收特惠专场', image: '/assets/uploads/exposure-autumn.jpg', linkType: 'goods', linkValue: '3', sort: 2, enabled: true, startAt: 0, endAt: 0, viewCount: 52, clickCount: 15, createTime: '2026-10-28 09:05:00', updateTime: '2026-10-28 09:05:00' },
-      { id: 3, title: '年货节预热（已下线）', image: '/assets/uploads/exposure-ny.jpg', linkType: 'none', linkValue: '', sort: 3, enabled: false, startAt: 0, endAt: 0, viewCount: 120, clickCount: 30, createTime: '2026-10-20 09:00:00', updateTime: '2026-10-25 09:00:00' },
+      { id: 3, title: '年货节预热（已撤回）', image: '/assets/uploads/exposure-ny.jpg', linkType: 'none', linkValue: '', sort: 3, enabled: false, startAt: 0, endAt: 0, viewCount: 120, clickCount: 30, createTime: '2026-10-20 09:00:00', updateTime: '2026-10-25 09:00:00' },
     ],
     leads: [
       { id: 2, name: '李果商', phone: '13800008888', region: '浏阳市大瑶镇', category: '柑橘', scale: '20 亩', note: '自家果园想上平台', status: 0, followNote: '', followTime: '', followAdminName: '', fromUserId: 1003, createTimeMs: 1793148000000, createTime: '2026-10-28 10:20:00', updateTime: '2026-10-28 10:20:00' },

@@ -2,6 +2,7 @@
 
 const rules = require('../rules');
 const distribute = require('../distribute');
+const regionUtil = require('../regionText');
 const { bizError } = require('../http');
 
 /**
@@ -134,7 +135,7 @@ module.exports = {
         farmer: {
           farmerId: farmer.farmerId,
           name: farmer.name,
-          region: farmer.regionFull,
+          region: regionUtil.dedupeRegionText(farmer.regionFull || ''),
           disabilityType: farmer.disabilityType,
           businessType: farmer.businessType,
           desc: '助残农户直供 · 收益直达农户',

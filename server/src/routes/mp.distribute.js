@@ -60,7 +60,8 @@ module.exports = {
       const since = util.formatTime(now - 30 * 86400000, 'YYYY-MM-DD HH:mm:ss');
       const recent = (d.loveTransactions || []).filter(function (t) {
         return Number(t.userId) === Number(me) &&
-          t.direction === loveValue.DIRECTION.IN &&
+          // Number() 兜底：老流水 direction 可能是字符串，严格比较会把收入算成支出（问题8 同类坑）
+          Number(t.direction) === loveValue.DIRECTION.IN &&
           String(t.createTime) >= since;
       });
       const bucket = function (type) {

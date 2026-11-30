@@ -28,7 +28,16 @@ const logger = require('./logger');
 const { ok, fail, readBody, readRawBody, parseQuery, corsHeaders } = require('./http');
 
 /** raw 二进制请求体的路由（路径 → 体积上限）：视频上传不走 JSON，base64 太浪费 */
-const RAW_BODY_ROUTES = { 'POST /api/admin/upload/video': 128 * 1024 * 1024 };
+/*
+ * 视频上传走 raw 二进制（Buffer 直接进 ctx.body，业务侧自行校验）。
+ * - 整块直传：小文件快路径，保留给老客户端与 tools/upload_story_videos.js；
+ * - 分片：每片 CHUNK_SIZE=4MB，这里放 8MB 留余量。**内存占用从「整块 128MB」降到「每片 8MB」**，
+ *   这是分片上传最直接的收益之一（见 src/uploadChunked.js 顶部说明）。
+ */
+const RAW_BODY_ROUTES = {
+  'POST /api/admin/upload/video': 128 * 1024 * 1024,
+  'POST /api/admin/upload/video/part': 8 * 1024 * 1024,
+};
 
 const routes = Object.assign(
   {},
@@ -118,6 +127,22 @@ function handleRequest(req, res) {
           tables: cap.tables,
           warnings: cap.warnings,
         },
+        /*
+         * 分片上传目录占用（问题：续传窗口 24h 后 .chunks 会累积半截文件）。
+         * 挂进 /api/health 是为了让 ops_monitor 不用另开接口就能巡检到磁盘水位，
+         * 超阈值时经 XZ_ALERT_WEBHOOK 推钉钉/企业微信告警。
+         */
+        uploadChunks: (function () {
+          try {
+            return require('./uploadChunked').usage();
+          } catch (e) {
+            // 失败也要带 maxBytes，否则 ops_monitor 的容量告警会静默失效
+            return {
+              sessions: 0, totalBytes: 0, expiredSessions: 0, activeSessions: 0,
+              maxBytes: require('./uploadChunked').MAX_CHUNKS_BYTES || 0,
+            };
+          }
+        })(),
         time: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
       });
     }).catch(function (e) {
@@ -251,6 +276,19 @@ store.init().then(function () {
       ' / ' + (process.env.XZ_DEMO_AUTO_CERT === 'false' ? '过审已关闭' : '过审开启'));
     if (repair && repair.community) console.log('  社区数据自检 : ' + repair.community.message);
     if (repair && repair.legacy && repair.legacy.needed) console.log('  老路径残留   : ' + repair.legacy.message);
+    /*
+     * 分片上传目录（.chunks）启动清扫：续传窗口 24h，中途弃单的 .tmp 会占磁盘。
+     * 启动时先扫一遍过期会话 + 超额占用，把残留清干净再开始接流量；
+     * 运行期由每次 /upload/video/init 顺手再扫（见 uploadChunked.sweep）。
+     */
+    try {
+      const cs = require('./uploadChunked').sweep();
+      console.log('  分片上传目录 : ' + (cs.sessions || 0) + ' 个会话 / ' +
+        (cs.totalBytes / 1024 / 1024).toFixed(1) + 'MB' +
+        (cs.removedByTtl || cs.removedByCap
+          ? '（启动清理 ' + cs.removedByTtl + ' 个过期 + ' + cs.removedByCap + ' 个超额）'
+          : ''));
+    } catch (e) {}
     // 记录 PID（按端口命名，避免测试用的临时实例覆盖主服务的 PID 文件）
     try {
       const fs = require('fs');

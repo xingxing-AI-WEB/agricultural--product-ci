@@ -5,6 +5,8 @@
       wx:key="pagePath"
       class="tabbar-it {{selected === index ? 'on' : ''}}"
       data-index="{{index}}"
+      hover-class="tabbar-it-hover"
+      hover-stay-time="80"
       bindtap="onTap"
     >
       <view class="tab-ic-wrap">

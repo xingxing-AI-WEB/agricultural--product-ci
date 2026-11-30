@@ -13,6 +13,11 @@ export interface SettlementItem {
   deductDebtFen: number
   actualFen: number
   status: number
+  /**
+   * 问题6：老系统迁移数据标记。true = 来自迁移，前端打「历史迁移」标签，
+   * 不参与当前结算口径。字段缺失时按非历史数据处理。
+   */
+  legacy?: boolean
   voucherUrl: string
   remark: string
   settleTime: string

@@ -18,6 +18,8 @@ process.env.PORT = String(PORT);
 process.env.XZ_DATA_DIR = DATA_DIR;
 process.env.DB_DRIVER = 'json';
 process.env.XZ_JWT_SECRET = 'content-smoke-secret';
+// 自测一律走稳定 demo openid：开发机 .env 常配真实微信密钥，会让假 code 在登录就被 40029 拒掉
+process.env.XZ_FORCE_MP_DEMO_LOGIN = '1';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
 
@@ -263,7 +265,7 @@ function waitHealthy(timeoutMs) {
     }, adminToken);
     assert.ok(/^CERT-\d{4}-\d{4}$/.test(cert1.certNo), '编号应形如 CERT-YYYY-XXXX，实际：' + cert1.certNo);
     assert.strictEqual(cert1.holderName, '爱心用户 1234', 'userId 反查昵称作持有人');
-    assert.strictEqual(cert1.typeText, '捐赠证书');
+    assert.strictEqual(cert1.typeText, '捐赠感谢卡');
     assert.strictEqual(cert1.brand.name, '乡善集');
     assert.ok(/launch-logo\.png$/.test(cert1.brand.logo || ''), '证书 logo 用本产品 logo');
     assert.ok(cert1.copy.indexOf('乡善集') > -1, '证书文案带品牌');
@@ -284,12 +286,12 @@ function waitHealthy(timeoutMs) {
     const certList = await call('GET', '/api/admin/cert/list', null, adminToken);
     assert.strictEqual(certList.total, 2, '台账应有 2 张');
     assert.strictEqual(certList.list[0].statusText, '有效');
-    assert.ok(certList.list.every(function (x) { return x.typeText === '捐赠证书'; }), '台账只含捐赠证书');
+    assert.ok(certList.list.every(function (x) { return x.typeText === '捐赠感谢卡'; }), '台账只含捐赠证书');
     ok('运营台账：2 张，均为捐赠证书');
 
     const myCerts = await call('GET', '/api/mp/cert/list', null, mpToken);
     assert.strictEqual(myCerts.total, 1, 'userId=1 名下应有 1 张');
-    assert.strictEqual(myCerts.list[0].typeText, '捐赠证书');
+    assert.strictEqual(myCerts.list[0].typeText, '捐赠感谢卡');
     assert.ok(myCerts.list[0].photo, 'C 端应下发作证书配图');
     assert.ok(myCerts.list[0].copy, 'C 端应下发证书文案');
     assert.ok(myCerts.list[0].brand && myCerts.list[0].brand.name === '乡善集', 'C 端应下发品牌落款');

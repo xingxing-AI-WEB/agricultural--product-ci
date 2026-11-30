@@ -2,6 +2,9 @@
 
 const adminRules = require('../../adminRules');
 const rules = require('../../rules');
+const regionUtil = require('../../regionText');
+// 问题5：农户资金口径统一（累计带动增收走 farmer_income 台账，不再是档案静态字段）
+const farmerFund = require('../../farmerFund');
 const { bizError } = require('../../http');
 
 /** 取第 n 个参数（保留 mock 的 num/str 语义） */
@@ -24,7 +27,7 @@ function effectiveCert(d, farmerId) {
       })[0], {
         name: self.name || '',
         phone: self.phone || '',
-        regionFull: self.regionText || '',
+        regionFull: regionUtil.dedupeRegionText(self.regionText || ''),
       }),
       isSelf: true,
       certStatus: self.certStatus,
@@ -57,11 +60,13 @@ function farmerRow(d, f) {
   return {
     id: f.farmerId,
     name: cert.isSelf && cert.row.name ? cert.row.name : f.name,
-    region: f.regionFull,
+    region: regionUtil.dedupeRegionText(f.regionFull || ''),
     disabilityType: f.disabilityType,
     manageType: f.businessType,
     goodsCount: d.goods.filter(function (g) { return g.farmerId === f.farmerId; }).length,
-    incomeFen: f.incomeTotal,
+    // 问题5：累计带动增收走 farmer_income 台账（farmerFund），与结算模块同源；
+    // 不再读 farmers.incomeTotal 那个种子里写死的静态字段，否则后台查不到这笔钱
+    incomeFen: farmerFund.overview(d, f.farmerId).incomeTotalFen,
     certStatus: cert.certStatus,
     submitTime: cert.submitTime ? require('../../util').formatTime(cert.submitTime, 'YYYY-MM-DD HH:mm:ss') : '',
     auditTime: cert.auditTime ? require('../../util').formatTime(cert.auditTime, 'YYYY-MM-DD HH:mm:ss') : '',

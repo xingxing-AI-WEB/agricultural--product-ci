@@ -10,6 +10,7 @@
 const rules = require('../rules');
 const sweepTask = require('../sweep');
 const util = require('../util');
+const regionUtil = require('../regionText');
 const { bizError } = require('../http');
 
 module.exports = {
@@ -20,7 +21,7 @@ module.exports = {
       if (ctx.q.disabilityType) {
         list = list.filter(function (f) { return f.disabilityType === ctx.q.disabilityType; });
       }
-      const mapped = list.map(rules.farmerBrief);
+      const mapped = list.map(function (f) { return rules.farmerBrief(ctx.d, f); });
       return rules.paginate(mapped, ctx.q.pageNum, ctx.q.pageSize || 20);
     },
   },
@@ -29,7 +30,7 @@ module.exports = {
     handle: function (ctx) {
       const f = ctx.d.farmers.filter(function (x) { return String(x.farmerId) === String(ctx.q.farmerId); })[0];
       if (!f) throw bizError(40402, '农户不存在');
-      const out = rules.farmerDetail(f);
+      const out = rules.farmerDetail(ctx.d, f);
       // 「谁支持了我」（二期 · 定向捐赠公示，脱敏）：店铺主页展示最近 10 位
       out.supporters = rules.farmerSupportersOf(ctx.d, f.farmerId, 10);
       return out;
@@ -127,7 +128,7 @@ module.exports = {
       f.contactName = String(q.contactName).trim();
       f.phone = String(q.phone).trim();
       f.region = q.region || [];
-      f.regionText = q.regionText;
+      f.regionText = regionUtil.dedupeRegionText(q.regionText);
       f.disabilityType = q.disabilityType;
       f.manageType = q.manageType;
       f.certStatus = 0;

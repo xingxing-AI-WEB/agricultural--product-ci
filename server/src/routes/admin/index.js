@@ -29,6 +29,9 @@ module.exports = Object.assign(
   require('./settlementConfig'),
   require('./settlementSnapshot'),
   require('./love'),
+  require('./ai'),
+  require('./video'),
+  require('./uploadChunk'),
   require('./content'),
   require('./message'),
   require('./system')

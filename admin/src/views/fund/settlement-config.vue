@@ -17,7 +17,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { settlementConfigApi, type SettleConfigRecord, type TrialSide } from '@/api/settlementConfig'
-import { CATEGORIES, NO_REFERRER_OWNERS, PERM, TECH_FEE_MODES } from '@/config/constants'
+import { CATEGORIES, NO_REFERRER_OWNER_LEGACY, NO_REFERRER_OWNERS, PERM, TECH_FEE_MODES } from '@/config/constants'
 import { bp2pct, compact, pct2bp } from '@/utils/rate'
 import { fen2yuan } from '@/utils/money'
 import PanelCard from '@/components/PanelCard.vue'
@@ -177,6 +177,11 @@ async function onSave(): Promise<void> {
       }),
     }
     // noReferrerOwner 例外：'' 有意义（挂起），单独补回
+    // 问题7：`charity`（归公益池）口径已下线，不允许再写入，避免产生脏数据
+    if (form.noReferrerOwner === 'charity') {
+      ElMessage.warning('「归公益池」口径已停用，请重新选择归属（归平台 / 归供货方 / 暂不决定）')
+      return
+    }
     payload.noReferrerOwner = form.noReferrerOwner
     await settlementConfigApi.save(payload)
     ElMessage.success('保存成功，新配置对之后的订单生效；已成交订单按成交时点口径执行，不受影响')
@@ -203,7 +208,7 @@ const CONFIG_FIELD_LABEL: Record<string, string> = {
   settleDays: '结算周期',
   loveRate: '爱心值汇率',
   exchangeEnabled: '兑换开关',
-  buyLoveRateBp: '买货赠送（已下线）',
+  buyLoveRateBp: '买货赠送（已停发）',
   noReferrerOwner: '无推荐人归属',
 }
 
@@ -223,7 +228,12 @@ function fmtVal(k: string, v: unknown): string {
   if (v === null || v === undefined || v === '') return '未设置'
   if (k.endsWith('Bp') && k !== 'techFeeMode') return `${bp2pct(Number(v))}%`
   if (k === 'techFeeMode') return v === 'inside' ? '含在平台内' : '单独收取'
-  if (k === 'noReferrerOwner') return NO_REFERRER_OWNERS.find((o) => o.key === v)?.name ?? String(v)
+  if (k === 'noReferrerOwner') {
+    // 问题7：历史 `charity`（归公益池）口径已下线，回显时映射成人话，不能掉到 String(v) 显示 "charity"
+    const key = String(v ?? '')
+    if (NO_REFERRER_OWNER_LEGACY[key]) return NO_REFERRER_OWNER_LEGACY[key]
+    return NO_REFERRER_OWNERS.find((o) => o.key === key)?.name ?? key
+  }
   if (k === 'exchangeEnabled') return Number(v) === 1 ? '开' : '关'
   return String(v)
 }
@@ -485,11 +495,22 @@ onMounted(() => {
             <div class="lbl">无推荐人时佣金归属</div>
             <el-select v-model="form.noReferrerOwner" style="width: 220px">
               <el-option v-for="o in NO_REFERRER_OWNERS" :key="o.key" :label="o.name" :value="o.key" />
+              <!--
+                问题7：历史配置存过 `charity`（归公益池，口径已停用）。
+                不给它一个禁用选项的话，el-select 会显示空白值，用户一保存就被静默改成别的归属。
+                这里把它显示成禁用项 + 说明，让用户知道要主动改成归平台/归供货方。
+              -->
+              <el-option
+                v-if="form.noReferrerOwner === 'charity'"
+                label="归平台（公益池已停用，请重新选择）"
+                value="charity"
+                disabled
+              />
             </el-select>
           </div>
           <el-alert
             type="info" :closable="false" show-icon style="margin-top: 12px"
-            title="买货赠送已下线（2026-11-02）：不再按实付货款返爱心值，避免「买→返→换零钱」套利。"
+            title="买货赠送已于 2026-11-02 停发：不再按实付货款返爱心值，避免「买→返→换零钱」套利。"
           />
         </PanelCard>
 

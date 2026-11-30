@@ -36,6 +36,8 @@ if (USE_MYSQL) {
 process.env.XZ_JWT_SECRET = 'love-smoke-secret';
 process.env.XZ_DEMO_AUTO_CERT = 'false';
 process.env.XZ_DEMO_AUTO_SHIP = 'false';
+// 自测一律走稳定 demo openid：开发机 .env 常配真实微信密钥，会让假 code 在登录就被 40029 拒掉
+process.env.XZ_FORCE_MP_DEMO_LOGIN = '1';
 
 const loveValue = require(path.join(__dirname, '..', 'src', 'loveValue.js'));
 const E = require(path.join(__dirname, '..', 'src', 'config.js')).BIZ.enums;

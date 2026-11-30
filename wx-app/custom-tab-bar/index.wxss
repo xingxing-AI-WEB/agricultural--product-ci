@@ -1,62 +1,82 @@
-/* 手账便签式 TabBar：悬浮纸片 + 当前页印章圈 */
+/* 手账便签式 TabBar：悬浮纸片 + 当前页印章圈
+ *
+ * 2026-11 触控重构（费茨定律落地）：
+ *   - 内容区 100rpx → 124rpx（≈62px），远超 Apple HIG 49pt / Material 56dp 的下限
+ *   - 图标 40rpx → 46rpx（≈23px），接近 HIG 60px(30pt) 的大图标上限
+ *   - 单格点击热区 = 整格（375/3 ≈ 125pt 宽 × 62pt 高），远超 44pt 最小目标
+ *   - 选中态用「印章圈放大 + 文字加粗变绿」双通道表达，不再只靠颜色
+ *   - 底部安全区从 14rpx 提升到 20rpx，避免手势条/Home 条压字
+ */
 .tabbar {
   position: fixed;
   left: 20rpx;
   right: 20rpx;
   bottom: 0;
   z-index: 100;
-  /* 内容区固定 100rpx，安全区内边距加在它之外 */
+  /* 内容区固定 124rpx，安全区内边距加在它之外 */
   box-sizing: content-box;
-  padding-bottom: calc(14rpx + constant(safe-area-inset-bottom));
-  padding-bottom: calc(14rpx + env(safe-area-inset-bottom));
+  padding-bottom: calc(20rpx + constant(safe-area-inset-bottom));
+  padding-bottom: calc(20rpx + env(safe-area-inset-bottom));
 }
 
 .tabbar-paper {
-  height: 100rpx;
+  height: 124rpx;
   display: flex;
   align-items: stretch;
   background: rgba(255, 253, 246, 0.98);
   border: 2rpx solid #E6D7BC;
-  border-radius: 24rpx;
+  border-radius: 26rpx;
   box-shadow: 0 6rpx 0 rgba(230, 215, 188, 0.55), 0 12rpx 26rpx rgba(90, 70, 40, 0.1);
   overflow: hidden;
 }
 
 .tabbar-it {
+  /* 热区：整格。触控目标 = 单格宽 × 124rpx，不再只是「图标+文字」那一点 */
   flex: 1;
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2rpx;
+  gap: 4rpx;
+  border-radius: 26rpx;
+}
+
+/* 按压反馈：轻按整格下沉一层，松开即回弹（费茨定律 + 可感知反馈） */
+.tabbar-it-hover {
+  transform: scale(0.96);
+  background: rgba(230, 215, 188, 0.22);
 }
 
 .tab-ic-wrap {
-  width: 56rpx;
-  height: 56rpx;
+  width: 64rpx;
+  height: 64rpx;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.2s ease;
+  transition: background 0.2s ease, transform 0.2s ease;
 }
 
 .tabbar-it.on .tab-ic-wrap {
+  /* 选中态印章圈：底色 + 虚线圈，图标在圈内再放大一档 */
   background: #DDE9DA;
   border: 2rpx dashed rgba(47, 92, 70, 0.32);
+  transform: scale(1.1);
 }
 
 .tab-ic {
-  width: 40rpx;
-  height: 40rpx;
+  /* 46rpx ≈ 23px，接近 HIG 的大图标上限；未选 46、选中经父级放大到 ≈25px */
+  width: 46rpx;
+  height: 46rpx;
 }
 
 .tab-lb {
   font-family: "Noto Serif SC", "Songti SC", serif;
-  font-size: 20rpx;
+  font-size: 22rpx;
   color: #A79A84;
   line-height: 1;
+  transition: color 0.2s ease;
 }
 
 .tabbar-it.on .tab-lb {
@@ -64,4 +84,3 @@
   font-weight: 700;
   letter-spacing: 1rpx;
 }
-

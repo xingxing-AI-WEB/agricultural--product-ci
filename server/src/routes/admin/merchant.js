@@ -369,6 +369,14 @@ module.exports = {
           pendingFen: rows.filter(function (r) { return !r.paid; }).reduce(function (s, r) { return s + r.amountFen; }, 0),
           paidCount: rows.filter(function (r) { return r.paid; }).length,
           paidFen: rows.filter(function (r) { return r.paid; }).reduce(function (s, r) { return s + r.amountFen; }, 0),
+          /*
+           * 问题5（核心财务 Bug）：「待结算」三端同源。
+           * 以前商家版只看 merchant_settlements，运营端农户页看 farmers.incomeTotal 静态字段，
+           * 小程序农户中心看 farmer_income 台账 —— 三本账对不上，商家查不到农户页那笔钱。
+           * 这里补上 farmerFund（farmer_income 台账）口径，让商家看到的待结算
+           * 与平台、农户本人是同一笔钱。
+           */
+          farmerFund: require('../../farmerFund').overview(ctx.d, Number(m.farmerId) || 0),
         },
         // 结算台账增长很慢（一单一行），商家只看自己一家，不翻页足够；封顶防呆
         list: rows.slice(0, 200),
