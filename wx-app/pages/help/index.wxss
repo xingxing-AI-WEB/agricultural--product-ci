@@ -146,7 +146,7 @@
 }
 
 
-/* ---------------- M09 对齐（设计稿�?---------------- */
+/* ---------------- M09 对齐（设计稿） ---------------- */
 
 /* 顶部：浅底居中问号圆 + 大标题（原为深绿块） */
 .hp-hero {
@@ -166,7 +166,7 @@
   transform: rotate(-12deg);
   border-radius: 2rpx;
 }
-/* 问号圆标：浅绿底 + 深绿描边�?*/
+/* 问号圆标：浅绿底 + 深绿描边字 */
 .hp-hero-ic {
   width: 108rpx;
   height: 108rpx;
@@ -190,7 +190,7 @@
   line-height: 1.35;
   letter-spacing: 1rpx;
 }
-/* 标题下的短横�?*/
+/* 标题下的短横线 */
 .hp-hero-rule {
   width: 176rpx;
   height: 4rpx;
@@ -216,7 +216,7 @@
   transform: rotate(14deg);
 }
 
-/* 展开/折叠符号：大�?+ / �?*/
+/* 展开/折叠符号：大字 + / − */
 .hp-sign {
   font-size: 40rpx;
   font-weight: 400;
@@ -225,7 +225,7 @@
   flex: 0 0 auto;
 }
 
-/* 联系卡：改浅绿底（设计稿 M09�?*/
+/* 联系卡：改浅绿底（设计稿 M09） */
 .hp-contact {
   position: relative;
   background: #E3EDE4;

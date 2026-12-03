@@ -31,7 +31,7 @@
   padding: 0 7rpx;
   box-sizing: border-box;
   border-radius: 999rpx;
-  background: #C0392B;
+  background: #C44B3B;
   color: #FFFFFF;
   font-size: 18rpx;
   line-height: 30rpx;
@@ -130,7 +130,7 @@
   color: #A79A84;
 }
 
-/* 店铺设置待确认：认证建店时运费还是平台默认值，先引导确认一�?*/
+/* 店铺设置待确认：认证建店时运费还是平台默认值，先引导确认一次 */
 .mw-setup {
   margin-top: 18rpx;
   padding: 22rpx 24rpx;
@@ -328,7 +328,7 @@
   padding: 0 6rpx;
   box-sizing: border-box;
   border-radius: 999rpx;
-  background: #C0392B;
+  background: #C44B3B;
   color: #FFFFFF;
   font-size: 17rpx;
   line-height: 28rpx;
@@ -431,7 +431,7 @@
   margin-top: 8rpx;
   font-size: 19rpx;
   line-height: 1.4;
-  color: #C0392B;
+  color: #C44B3B;
 }
 
 .mw-story-tools {
@@ -533,7 +533,7 @@
   font-weight: 600;
 }
 .mw-good-stock.soldout {
-  color: #C0392B;
+  color: #C44B3B;
   font-weight: 600;
 }
 .mw-good-tags {
@@ -558,9 +558,9 @@
 }
 .mw-good-tag.soldout {
   background: #F7E1DC;
-  color: #C0392B;
+  color: #C44B3B;
 }
-.mw-good-tag.platform { background: #F7E1DC; color: #C0392B; }
+.mw-good-tag.platform { background: #F7E1DC; color: #C44B3B; }
 .mw-good-tag.pending { background: #F8EBCB; color: #A9762B; }
 .mw-good-op {
   flex: 0 0 auto;
@@ -675,9 +675,9 @@
 }
 
 
-/* ===== M42 设计稿对�?===== */
+/* ===== M42 设计稿对齐 ===== */
 
-/* Hero 深绿卡（�?M41 农户中心同款深绿渐变�?*/
+/* Hero 深绿卡（与 M41 农户中心同款深绿渐变） */
 .mw-hero {
   position: relative;
   overflow: hidden;
@@ -689,7 +689,7 @@
   border: 0;
   box-shadow: 0 8rpx 28rpx rgba(47, 92, 70, 0.18);
 }
-/* 右上「对山货 也能帮到更多人�? 小木屋装�?*/
+/* 右上「对山货 也能帮到更多人」+ 小木屋装饰 */
 .mw-hero::after {
   content: "";
   position: absolute;
@@ -716,7 +716,7 @@
   pointer-events: none;
 }
 .mw-hero-slogan::before {
-  content: "对山货\A 也能帮到更多�?;
+  content: "对山货\A 也能帮到更多人";
   white-space: pre-line;
 }
 .mw-hero-hd {
@@ -772,7 +772,7 @@
   background: rgba(255, 253, 246, 0.18);
 }
 
-/* Setup 提示条（更紧凑，左橙�?+ 右「去设置」） */
+/* Setup 提示条（更紧凑，左橙点 + 右「去设置」） */
 .mw-setup {
   margin: 22rpx 27rpx 0;
   padding: 22rpx 26rpx;
@@ -842,7 +842,7 @@
   margin-bottom: 18rpx;
 }
 
-/* 今天要处�?*/
+/* 今天要处理 */
 .mw-tasks {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -913,7 +913,7 @@
 }
 .mw-search-arw { width: 28rpx; height: 28rpx; flex-shrink: 0; }
 
-/* 常用功能 4 �?*/
+/* 常用功能 4 格 */
 .mw-actions {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

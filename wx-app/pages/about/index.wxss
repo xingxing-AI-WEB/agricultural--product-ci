@@ -1,6 +1,8 @@
 
 /* ============================================================
- * 关于我们（设计稿 M10�? * 结构：头部田园小�?+ 红印章品�?+ 右侧纸胶带祝�? *       �?圆点列表 �?图标特性列�?�?编号责任边界 �?联系�?�?页脚印章
+ * 关于我们（设计稿 M10）
+ * 结构：头部田园小画 + 红印章品牌 + 右侧纸胶带祝语
+ *       → 圆点列表 → 图标特性列表 → 编号责任边界 → 联系卡 → 页脚印章
  * ============================================================ */
 
 .page {
@@ -14,7 +16,7 @@
   overflow: hidden;
 }
 
-/* 左侧田园小画（纯 CSS：两层山�?+ 小屋�?*/
+/* 左侧田园小画（纯 CSS：两层山丘 + 小屋） */
 .ab-hero-scene {
   position: absolute;
   left: 0;
@@ -62,7 +64,7 @@
   border-radius: 8rpx 8rpx 0 0;
 }
 
-/* 中间品牌�?*/
+/* 中间品牌区 */
 .ab-hero-main {
   position: relative;
   z-index: 1;
@@ -72,7 +74,7 @@
   padding: 10rpx 0 0;
 }
 
-/* 红印章：三字竖排方框（设计稿 M10 顶部�?*/
+/* 红印章：三字竖排方框（设计稿 M10 顶部） */
 .ab-seal {
   display: flex;
   flex-direction: column;
@@ -115,7 +117,7 @@
   border-radius: 3rpx;
 }
 
-/* 右侧纸胶带祝�?*/
+/* 右侧纸胶带祝语 */
 .ab-hero-note {
   position: absolute;
   right: 24rpx;
@@ -133,7 +135,7 @@
   letter-spacing: 1rpx;
 }
 
-/* 右下角叶�?*/
+/* 右下角叶枝 */
 .ab-hero-leaf {
   position: absolute;
   right: 10rpx;
@@ -224,13 +226,13 @@
   line-height: 1.55;
 }
 
-/* 责任边界：编�?+ 主副 */
+/* 责任边界：编号 + 主副 */
 .ab-boundary {
   background: #FDF6EC;
   border-color: rgba(233, 205, 168, 0.85);
 }
 .ab-boundary .ab-title {
-  color: #C9642F;
+  color: #B55627;
 }
 .ab-num {
   display: flex;
@@ -269,7 +271,7 @@
   line-height: 1.6;
 }
 
-/* 联系卡：左标�?+ 右胶囊按�?*/
+/* 联系卡：左标题 + 右胶囊按钮 */
 .ab-contact-card {
   display: flex;
   align-items: center;
@@ -324,7 +326,7 @@
   font-size: 20rpx;
   color: #C5BFAF;
 }
-/* 页脚红印�?*/
+/* 页脚红印章 */
 .ab-foot-seal {
   margin-top: 14rpx;
   display: flex;

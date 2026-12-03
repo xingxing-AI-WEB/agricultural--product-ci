@@ -1,5 +1,6 @@
-/* 乡善�?· 启动�?v4（按设计�?M29 重做�?   版式：左上角纸胶带标�?/ 顶部品牌落款（圆�?+ 红印章）
-        中部竖排主张（左�?+ 竖排副句（右�?/ 三张带胶带便�?/ 描边入口按钮
+/* 乡善集 · 启动页 v4（按设计稿 M29 重做）
+   版式：左上角纸胶带标语 / 顶部品牌落款（圆徽 + 红印章）
+        中部竖排主张（左） + 竖排副句（右） / 三张带胶带便签 / 描边入口按钮
         底部乡村山峦插画 + 页脚提示 */
 
 .launch {
@@ -28,7 +29,7 @@
   opacity: 0.5;
 }
 
-/* 底部乡村山峦村落：纯 CSS 绘制，贴底作为「地平线�?*/
+/* 底部乡村山峦村落：纯 CSS 绘制，贴底作为「地平线」 */
 .village {
   position: absolute;
   left: 0;
@@ -64,7 +65,7 @@
   bottom: 96rpx;
   height: 160rpx;
 }
-/* 近景田垄：底部淡绿横�?*/
+/* 近景田垄：底部淡绿横带 */
 .v-field {
   position: absolute;
   left: 0;
@@ -74,7 +75,7 @@
   background: linear-gradient(180deg, rgba(200, 214, 199, 0.55) 0%, rgba(214, 224, 208, 0.75) 100%);
   border-top: 2rpx dashed rgba(143, 163, 150, 0.35);
 }
-/* 小房子：白墙 + 坡屋�?*/
+/* 小房子：白墙 + 坡屋顶 */
 .v-house {
   position: absolute;
   width: 46rpx;
@@ -109,7 +110,7 @@
 .v-tree-1 { left: 48%; bottom: 108rpx; }
 .v-tree-2 { right: 38%; bottom: 100rpx; width: 18rpx; height: 18rpx; }
 
-/* ---------- 左上角纸胶带标语（设计稿 M29�?---------- */
+/* ---------- 左上角纸胶带标语（设计稿 M29） ---------- */
 
 .tape-note {
   position: absolute;
@@ -120,7 +121,7 @@
   border-left: 3rpx solid rgba(217, 168, 63, 0.45);
   transform: rotate(-3.5deg);
   box-shadow: 0 2rpx 0 rgba(230, 215, 188, 0.5);
-  /* 顶部一条胶�?*/
+  /* 顶部一条胶带 */
   border-top: 14rpx solid rgba(217, 168, 63, 0.28);
 }
 
@@ -186,14 +187,14 @@
   line-height: 1.2;
 }
 
-/* 红印章：竖排小字 + 方框，模仿设计稿右上角的篆刻�?*/
+/* 红印章：竖排小字 + 方框，模仿设计稿右上角的篆刻印 */
 .brand-seal {
   writing-mode: vertical-rl;
   font-size: 15rpx;
   line-height: 1.15;
   letter-spacing: 1rpx;
-  color: #C0392B;
-  border: 2rpx solid #C0392B;
+  color: #C44B3B;
+  border: 2rpx solid #C44B3B;
   border-radius: 3rpx;
   padding: 4rpx 3rpx;
   opacity: 0.88;
@@ -207,7 +208,7 @@
   color: #A79A84;
 }
 
-/* ---------- 主张：左竖排 + 右竖排副�?---------- */
+/* ---------- 主张：左竖排 + 右竖排副句 ---------- */
 
 .hero {
   margin-top: 40rpx;
@@ -243,7 +244,7 @@
   color: #234535;
 }
 
-/* 右侧竖排副句：小字、低对比，不抢主�?*/
+/* 右侧竖排副句：小字、低对比，不抢主张 */
 .hero-right {
   flex: 0 0 auto;
   padding-top: 10rpx;
@@ -268,7 +269,7 @@
   align-items: flex-start;
   width: 100%;
   gap: 8rpx;
-  /* 旋转会让视觉边界外扩，留出左右安全边�?*/
+  /* 旋转会让视觉边界外扩，留出左右安全边距 */
   padding: 0 10rpx;
   box-sizing: border-box;
 }
@@ -276,7 +277,7 @@
 .note {
   position: relative;
   flex: 0 0 auto;
-  /* 三张合计不能超出可用宽度�?50 - 80 padding = 670rpx）：
+  /* 三张合计不能超出可用宽度（750 - 80 padding = 670rpx）：
      3×190 + 2×10 gap = 590rpx，留足余量避免旋转后溢出 */
   width: 190rpx;
   padding: 34rpx 10rpx 24rpx;
@@ -328,7 +329,7 @@
 .note-2 .note-k { color: #C9642F; }
 .note-3 .note-k { color: #A8842F; }
 
-/* 字下短横线：设计稿每个便签的「—�?*/
+/* 字下短横线：设计稿每个便签的「—」 */
 .note-rule {
   width: 34rpx;
   height: 3rpx;
@@ -344,7 +345,7 @@
   letter-spacing: 1rpx;
 }
 
-/* ---------- 入口按钮：描边款（设计稿 M29�?---------- */
+/* ---------- 入口按钮：描边款（设计稿 M29） ---------- */
 
 .go {
   margin-bottom: 108rpx;
@@ -391,7 +392,7 @@
 .anim-3,
 .anim-4,
 .anim-5 {
-  /* 动画只是增强；渲染器不执�?CSS 动画时，内容也必须默认可�?*/
+  /* 动画只是增强；渲染器不执行 CSS 动画时，内容也必须默认可见 */
   opacity: 1;
   animation: fade-up 0.52s ease-out forwards;
   animation-fill-mode: both;

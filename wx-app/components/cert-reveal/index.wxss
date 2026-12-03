@@ -1,7 +1,7 @@
-/* 证书发放动效�?105 反馈 item 6�?
-   版式�?pages/cert-list 的证书卡同一套（照片 900 + 落款 260），
-   差别只在：这里分上下两半，各自绕中缝转平，看起来就是「对折的纸缓缓展开」�?
-   定向捐赠�?cert.photo 就是该农户的视频封面（mock/love.js photoOf 已按此取图）�?*/
+/* 证书发放动效（1105 反馈 item 6）
+   版式与 pages/cert-list 的证书卡同一套（照片 900 + 落款 260），
+   差别只在：这里分上下两半，各自绕中缝转平，看起来就是「对折的纸缓缓展开」。
+   定向捐赠时 cert.photo 就是该农户的视频封面（mock/love.js photoOf 已按此取图）。 */
 
 .cr {
   position: fixed;
@@ -43,7 +43,7 @@
   animation: cr-rise 0.5s ease-out 0.15s both;
 }
 
-/* 缩小一档：1160rpx 的证书在发放动效里要让位给按�?*/
+/* 缩小一档：1160rpx 的证书在发放动效里要让位给按钮 */
 .cr-holder {
   transform: scale(0.7);
   transform-origin: center center;
@@ -59,7 +59,7 @@
   box-shadow: 0 30rpx 80rpx rgba(0, 0, 0, 0.45);
 }
 
-/* 对折的两半：各自绕中缝转�?*/
+/* 对折的两半：各自绕中缝转平 */
 .cr-fold {
   position: absolute;
   left: 0;
@@ -82,7 +82,7 @@
   animation: cr-open-bottom 1.6s cubic-bezier(0.34, 0.05, 0.22, 1) 0.35s both;
 }
 
-/* 每半里放一整张证书，靠偏移露出对应的那一�?*/
+/* 每半里放一整张证书，靠偏移露出对应的那一半 */
 .cr-face {
   position: absolute;
   left: 0;
@@ -95,7 +95,7 @@
   top: -580rpx;
 }
 
-/* 中缝高光：展开过程中亮一条线，展开完淡�?*/
+/* 中缝高光：展开过程中亮一条线，展开完淡出 */
 .cr-seam {
   position: absolute;
   left: 0;
@@ -107,7 +107,7 @@
   animation: cr-seam-out 1.6s ease-out 0.35s both;
 }
 
-/* ---------- 证书卡内容（�?cert-list 同版式） ---------- */
+/* ---------- 证书卡内容（与 cert-list 同版式） ---------- */
 
 .cr-photo {
   display: block;
@@ -257,7 +257,7 @@
   animation: cr-glow-pop 1.9s ease-out 0.2s both;
 }
 
-/* 8 道光芒：整体缓转，展开时淡�?*/
+/* 8 道光芒：整体缓转，展开时淡入 */
 .cr-rays {
   position: absolute;
   left: 50%;
@@ -342,7 +342,7 @@
   box-shadow: 0 8rpx 22rpx rgba(226, 180, 78, 0.35);
 }
 
-/* ---------- 关键�?---------- */
+/* ---------- 关键帧 ---------- */
 
 @keyframes cr-bg-in {
   from { opacity: 0; }

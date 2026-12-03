@@ -22,7 +22,7 @@
 .gl-tip-fail { color: #B4543E; }
 
 
-/* ---------------- 农户名片（设计稿 M02�?---------------- */
+/* ---------------- 农户名片（设计稿 M02） ---------------- */
 .gl-farmer {
   position: relative;
   display: flex;
@@ -36,7 +36,7 @@
   box-shadow: 0 5rpx 0 rgba(230, 215, 188, 0.5);
 }
 
-/* 头像：深绿圆�?+ 姓氏首字 */
+/* 头像：深绿圆形 + 姓氏首字 */
 .gl-farmer-av {
   width: 96rpx;
   height: 96rpx;
@@ -81,7 +81,7 @@
   font-size: 20rpx;
   line-height: 1.15;
   letter-spacing: 2rpx;
-  color: #C0392B;
+  color: #C44B3B;
   border: 2rpx solid rgba(196, 75, 59, 0.75);
   border-radius: 50%;
   width: 76rpx;

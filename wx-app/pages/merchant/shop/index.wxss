@@ -14,7 +14,7 @@
 .mh-input.is-disabled { color: #A79A84; }
 .mh-textarea { flex: 1; min-height: 120rpx; font-size: 25rpx; line-height: 1.55; color: #5A4D3C; }
 .mh-unit { flex: 0 0 auto; font-size: 23rpx; color: #8C7C63; }
-/* 营业时间：原生时间滚轮（开�?/ 结束�?*/
+/* 营业时间：原生时间滚轮（开始 / 结束） */
 .mh-row picker { flex: 1; min-width: 0; }
 .mh-picker {
   width: 100%;
@@ -43,7 +43,7 @@
 .mh-license { margin-top: 28rpx; }
 .mh-license-head { display: flex; align-items: center; justify-content: space-between; padding: 26rpx 0 6rpx; }
 .mh-license-title { font-size: 27rpx; font-weight: 700; color: #3B3226; }
-/* 状态色只表达「要不要处理」，五态两色足够：�?已核验，�?待处理，�?未登�?*/
+/* 状态色只表达「要不要处理」，五态两色足够：绿=已核验，橙=待处理，灰=未登记 */
 .mh-license-state { padding: 4rpx 16rpx; border-radius: 999rpx; font-size: 21rpx; }
 .mh-license-state.is-verified { color: #2F5C46; background: #E4EFE7; }
 .mh-license-state.is-pending { color: #8A6B2B; background: #F8EBCB; }
@@ -76,14 +76,14 @@
 .mh-license-btn.disabled { opacity: .55; }
 
 
-/* ===== M19 设计稿对�?===== */
+/* ===== M19 设计稿对齐 ===== */
 
 /* 页面底色：牛皮纸 */
 .page {
   background: #F4EEDC;
 }
 
-/* 顶部提示条：单行 + 右侧「去填写 ›�?*/
+/* 顶部提示条：单行 + 右侧「去填写 ›」 */
 .mh-confirm {
   display: flex;
   align-items: center;
@@ -109,7 +109,7 @@
   flex: 0 0 auto;
   font-size: 24rpx;
   font-weight: 600;
-  color: #C9642F;
+  color: #B55627;
 }
 
 /* 分节卡片 */
@@ -117,7 +117,7 @@
   padding: 0 26rpx;
   margin-bottom: 22rpx;
 }
-/* 卡片标题�?*/
+/* 卡片标题行 */
 .mh-sec-t {
   display: flex;
   align-items: center;
@@ -185,7 +185,7 @@
   height: 36rpx;
 }
 
-/* 底部固定保存�?*/
+/* 底部固定保存条 */
 .mh-save-bar {
   position: fixed;
   left: 0;

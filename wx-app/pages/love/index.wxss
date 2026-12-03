@@ -1,6 +1,6 @@
 
 
-/* 滚动容器：整页交�?scroll-view，页面本身不滚动，下拉刷新才不会�?fixed �?tabBar 拖走 */
+/* 滚动容器：整页交给 scroll-view，页面本身不滚动，下拉刷新才不会把 fixed 的 tabBar 拖走 */
 .pg-scroll {
   height: 100vh;
 }
@@ -17,7 +17,7 @@
   height: 180rpx;
 }
 
-/* ---------- 余额卡：一本摊开的爱心存�?---------- */
+/* ---------- 余额卡：一本摊开的爱心存折 ---------- */
 
 .lv-card {
   position: relative;
@@ -32,8 +32,8 @@
   color: #3B3226;
   overflow: hidden;
 }
-/* ---------- 三账户横排（设计�?M31）：深绿实底 + 大数�?---------- */
-/* 深绿卡：实色背景、白字，与浅纸页面形成主次分�?*/
+/* ---------- 三账户横排（设计稿 M31）：深绿实底 + 大数字 ---------- */
+/* 深绿卡：实色背景、白字，与浅纸页面形成主次分层 */
 .lv-card--rich {
   background: #2F5C46;
   background-image: none;
@@ -44,10 +44,10 @@
   overflow: hidden;
 }
 .lv-card--rich::before {
-  /* 深绿卡不再需要左绿边，改为右上角的柔�?*/
+  /* 深绿卡不再需要左绿边，改为右上角的柔光 */
   display: none;
 }
-/* 右上角手绘装饰文�?*/
+/* 右上角手绘装饰文案 */
 .lv-card-deco {
   position: absolute;
   right: 30rpx;
@@ -65,7 +65,7 @@
   color: rgba(246, 242, 233, 0.72);
   padding-left: 0;
 }
-/* 主数字：三桶之和，大号衬线白�?*/
+/* 主数字：三桶之和，大号衬线白字 */
 .lv-hero {
   display: flex;
   align-items: baseline;
@@ -118,7 +118,7 @@
   line-height: 1.45;
   color: rgba(246, 242, 233, 0.62);
 }
-/* 底栏：合�?+ 两个操作按钮 */
+/* 底栏：合计 + 两个操作按钮 */
 .lv-foot {
   display: flex;
   align-items: center;
@@ -155,7 +155,7 @@
   color: #2F5C46;
   background: #FFFDF6;
 }
-/* 老服务端降级态的按钮�?*/
+/* 老服务端降级态的按钮行 */
 .lv-card-btns--fallback {
   margin-top: 20rpx;
   padding-left: 16rpx;
@@ -174,7 +174,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  /* 需�?：左侧信息栏标签原来挤在卡片边缘，给足呼吸感 */
+  /* 需求9：左侧信息栏标签原来挤在卡片边缘，给足呼吸感 */
   padding-left: 16rpx;
   padding-right: 4rpx;
 }
@@ -182,7 +182,7 @@
   font-size: 22rpx;
   color: #7A6C58;
   letter-spacing: 2rpx;
-  /* 需�?：标签与下方数字之间原来只有 10rpx，贴得太�?*/
+  /* 需求9：标签与下方数字之间原来只有 10rpx，贴得太紧 */
   line-height: 1.5;
   margin-bottom: 2rpx;
 }
@@ -198,12 +198,12 @@
   background: #DDE9DA;
   border: 1rpx solid rgba(47, 92, 70, 0.28);
   border-radius: 6rpx;
-  /* P1 热区修复�?026-11-05）：padding �?7rpx 提到 14rpx，命中高度翻倍（�?60rpx），
-     这是爱心值的主要操作入口，原 34rpx 对中老年用户点不�?*/
+  /* P1 热区修复（2026-11-05）：padding 从 7rpx 提到 14rpx，命中高度翻倍（约 60rpx），
+     这是爱心值的主要操作入口，原 34rpx 对中老年用户点不中 */
   padding: 14rpx 22rpx;
 }
 .lv-card-btn:first-child {
-  color: #C9642F;
+  color: #B55627;
   background: #FAE6D2;
   border-color: rgba(181, 86, 39, 0.28);
 }
@@ -212,7 +212,7 @@
   align-items: baseline;
   gap: 12rpx;
   margin-top: 14rpx;
-  /* 需�?：与左侧标签对齐，整块信息栏统一留白 */
+  /* 需求9：与左侧标签对齐，整块信息栏统一留白 */
   padding-left: 16rpx;
 }
 .lv-card-v {
@@ -232,7 +232,7 @@
   padding-left: 16rpx;
   font-size: 21rpx;
   color: #7A6C58;
-  /* 需�?：两行说明之间留出行距，避免文字糊成一�?*/
+  /* 需求9：两行说明之间留出行距，避免文字糊成一片 */
   line-height: 1.7;
 }
 .lv-card-grid {
@@ -243,8 +243,8 @@
   border-top: 2rpx dashed #DCCBAB;
 }
 
-/* ---------- 三账户行�?026-11-30 P1）：公益余额 / 公益积分 / 暖心�?---------- */
-/* 沿用存折的行式账目语言：左图标 + 名称与用途副标，右侧对齐数字；行与行之间用虚线分�?*/
+/* ---------- 三账户行（2026-11-30 P1）：公益余额 / 公益积分 / 暖心值 ---------- */
+/* 沿用存折的行式账目语言：左图标 + 名称与用途副标，右侧对齐数字；行与行之间用虚线分隔 */
 .lv-acc {
   display: flex;
   align-items: flex-start;
@@ -308,14 +308,14 @@
   color: #2F5C46;
 }
 .lv-card-gk {
-  /* 需�?：「本月获�?/ 累计获得 / 流水笔数」标签原来贴着数字，加大间距与行高 */
+  /* 需求9：「本月获得 / 累计获得 / 流水笔数」标签原来贴着数字，加大间距与行高 */
   margin-top: 8rpx;
   font-size: 19rpx;
   color: #A79A84;
   line-height: 1.5;
 }
 
-/* ---------- 汇率说明：夹在存折里的一张便�?---------- */
+/* ---------- 汇率说明：夹在存折里的一张便签 ---------- */
 .lv-rate {
   display: flex;
   align-items: center;
@@ -342,11 +342,11 @@
   color: #6B5620;
 }
 
-/* ---------- 筛选：牛皮纸标签（scroll-view 横滚 + 右侧渐隐提示，P2�?---------- */
+/* ---------- 筛选：牛皮纸标签（scroll-view 横滚 + 右侧渐隐提示，P2） ---------- */
 .lv-tabs-wrap {
   position: relative;
 }
-/* 渐隐遮罩：只用页面同�?#FBF6E8，提示可滑但不挡点击 */
+/* 渐隐遮罩：只用页面同色 #FBF6E8，提示可滑但不挡点击 */
 .lv-tabs-wrap::after {
   content: "";
   position: absolute;
@@ -383,7 +383,7 @@
   box-shadow: 0 4rpx 0 #1C382B;
 }
 
-/* ---------- 流水：一页账�?---------- */
+/* ---------- 流水：一页账本 ---------- */
 .lv-ledger-hd {
   display: flex;
   align-items: baseline;
@@ -505,7 +505,7 @@
   font-weight: 600;
 }
 
-/* ---------- 公益时长卡（2026-11-12）：购物自动发放，点整卡看明�?---------- */
+/* ---------- 公益时长卡（2026-11-12）：购物自动发放，点整卡看明细 ---------- */
 .lv-duration {
   background: #F2F6F1;
   border-color: rgba(47, 92, 70, 0.28);
@@ -554,11 +554,11 @@
   line-height: 1.6;
 }
 
-/* 底部占位用全局 .pb-tab（app.wxss�?24rpx 内容 + 20rpx 边距 �?144rpx + 安全区）�?
-   本页不再写本�?.pb-bar 覆盖（原来是死代码：wxml 只挂�?.pb-tab）�?*/
+/* 底部占位用全局 .pb-tab（app.wxss，124rpx 内容 + 20rpx 边距 ≈ 144rpx + 安全区），
+   本页不再写本地 .pb-bar 覆盖（原来是死代码：wxml 只挂了 .pb-tab）。 */
 
 
-/* 右上角标语下方的手绘爱心发芽（设计稿 M31�?*/
+/* 右上角标语下方的手绘爱心发芽（设计稿 M31） */
 .lv-card-deco-art {
   margin-top: 8rpx;
   display: flex;
@@ -567,9 +567,9 @@
 }
 
 
-/* ===== M31 设计稿对�?===== */
+/* ===== M31 设计稿对齐 ===== */
 
-/* 三桶标签：胶囊底（设计稿 M31�?*/
+/* 三桶标签：胶囊底（设计稿 M31） */
 .lv-bk-tag {
   display: inline-block;
   padding: 6rpx 20rpx;
@@ -580,7 +580,7 @@
   color: rgba(255, 253, 246, 0.92);
 }
 
-/* 公益时长：独立白卡（设计�?M31�?*/
+/* 公益时长：独立白卡（设计稿 M31） */
 .lv-dur-card {
   display: flex;
   align-items: center;
@@ -631,7 +631,7 @@
   flex-shrink: 0;
 }
 
-/* 汇率说明：居中一行小字（设计�?M31�?*/
+/* 汇率说明：居中一行小字（设计稿 M31） */
 .lv-rate {
   display: flex;
   justify-content: center;
@@ -659,7 +659,7 @@
   font-size: 24rpx;
 }
 
-/* 流水行：分隔�?+ 右侧金额在上、余额在�?*/
+/* 流水行：分隔线 + 右侧金额在上、余额在下 */
 .lv-list {
   margin-top: 18rpx;
 }
@@ -696,7 +696,7 @@
   font-weight: 600;
 }
 
-/* 规则说明：白�?+ 标题�?+ 编号列表 */
+/* 规则说明：白卡 + 标题行 + 编号列表 */
 .lv-note {
   margin-top: 26rpx;
   padding: 26rpx 28rpx;

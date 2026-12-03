@@ -67,7 +67,7 @@
   background: #D9A83F;
 }
 
-/* 证照要素�?*/
+/* 证照要素卡 */
 .sl-card {
   margin: 24rpx 27rpx 0;
   padding: 8rpx 30rpx 0;
@@ -112,7 +112,7 @@
   word-break: break-all;
 }
 
-/* 信用代码是会被抄写核对的内容：等宽字�?+ 字距，减少看�?0/O�?/I */
+/* 信用代码是会被抄写核对的内容：等宽字体 + 字距，减少看错 0/O、1/I */
 .sl-v-code {
   font-family: Menlo, Consolas, monospace;
   letter-spacing: 1rpx;
@@ -135,7 +135,7 @@
   color: #2F5C46;
 }
 
-/* 说明�?*/
+/* 说明区 */
 .sl-note {
   margin: 24rpx 27rpx 0;
   padding: 28rpx 30rpx;
@@ -157,7 +157,7 @@
   color: #7A6C58;
 }
 
-/* 未公�?*/
+/* 未公示 */
 .sl-empty {
   margin: 24rpx 27rpx 0;
   padding: 34rpx 30rpx;
@@ -188,7 +188,7 @@
 }
 
 
-/* ---------------- M08 对齐（设计稿�?---------------- */
+/* ---------------- M08 对齐（设计稿） ---------------- */
 
 /* 1) 抬头：浅纸卡 + 右侧叶枝红章（原为深绿大块） */
 .sl-hero {
@@ -220,7 +220,7 @@
   color: #3B3226;
   line-height: 1.3;
 }
-/* 核验徽标：浅绿底绿字（设计稿�?*/
+/* 核验徽标：浅绿底绿字（设计稿） */
 .sl-hero-badge {
   display: inline-flex;
   align-items: center;
@@ -244,7 +244,7 @@
   line-height: 1.5;
 }
 
-/* 右侧装饰：叶�?+ 红色「乡善集」印�?*/
+/* 右侧装饰：叶枝 + 红色「乡善集」印章 */
 .sl-hero-art {
   position: relative;
   flex: 0 0 120rpx;
@@ -276,7 +276,7 @@
   opacity: 0.92;
 }
 
-/* 2) 说明卡：加纸胶带�?*/
+/* 2) 说明卡：加纸胶带角 */
 .sl-note {
   position: relative;
 }

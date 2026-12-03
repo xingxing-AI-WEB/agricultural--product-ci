@@ -25,7 +25,7 @@
 }
 .msg-clear {
   font-size: 25rpx;
-  color: #C0392B;
+  color: #C44B3B;
   padding: 8rpx 0 8rpx 20rpx;
 }
 .msg-more {
@@ -121,7 +121,7 @@
   width: 14rpx;
   height: 14rpx;
   border-radius: 50%;
-  background: #C0392B;
+  background: #C44B3B;
   flex-shrink: 0;
 }
 .msg-content {
@@ -141,7 +141,7 @@
 }
 
 
-/* ===== M48 设计稿对�?===== */
+/* ===== M48 设计稿对齐 ===== */
 /* tab 选中深绿 6rpx 高下划线 */
 .msg-tab.on {
   color: #2F5C46;
@@ -187,7 +187,7 @@
   border: 1rpx solid #EFE7D8;
   overflow: hidden;
 }
-/* 顶部统计�?*/
+/* 顶部统计条 */
 .msg-topbar {
   padding: 20rpx 27rpx;
   display: flex;
@@ -198,7 +198,7 @@
 }
 .msg-topbar .link { color: #2F5C46; font-weight: 500; }
 .msg-topbar .link.danger { color: #C0392B; }
-/* 空状态底部叶子胶�?*/
+/* 空状态底部叶子胶带 */
 .msg-empty-tip {
   margin-top: 40rpx;
   text-align: center;

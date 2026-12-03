@@ -1,6 +1,9 @@
 
 /* ============================================================
- * 公益项目列表（设计稿 M13�? * 结构：大图封�?+ 推荐角标 �?标题/副标 �?橙色进度�?百分�? *       �?三列金额（已�?/ 目标 / 支持人数�? * ============================================================ */
+ * 公益项目列表（设计稿 M13）
+ * 结构：大图封面 + 推荐角标 → 标题/副标 → 橙色进度条+百分比
+ *       → 三列金额（已筹 / 目标 / 支持人数）
+ * ============================================================ */
 
 .lp-state { padding: 160rpx 32rpx; text-align: center; color: #7A6C58; }
 .lp-list { padding: 24rpx 28rpx 0; }
@@ -39,7 +42,7 @@
   padding: 8rpx 22rpx 10rpx 20rpx;
   background: #FDEBDA;
   border-top-left-radius: 20rpx;
-  color: #C9642F;
+  color: #B55627;
   font-size: 22rpx;
   font-weight: 600;
   letter-spacing: 1rpx;
@@ -49,7 +52,7 @@
   height: 24rpx;
 }
 
-/* 内容�?*/
+/* 内容区 */
 .lp-main {
   padding: 24rpx 26rpx 26rpx;
 }
@@ -66,7 +69,7 @@
   color: #7A6C58;
 }
 
-/* 进度�?+ 百分�?*/
+/* 进度条 + 百分比 */
 .lp-progress-row {
   display: flex;
   align-items: center;
@@ -126,7 +129,7 @@
 .lp-stat:first-child .lp-stat-v {
   color: #E8802F;
 }
-/* 支持人数：右对齐、灰色、竖排居�?*/
+/* 支持人数：右对齐、灰色、竖排居中 */
 .lp-stat:nth-child(3) {
   border-right: none;
   padding-left: 26rpx;
@@ -138,7 +141,7 @@
   text-align: right;
 }
 
-/* 到底�?*/
+/* 到底了 */
 .lp-end {
   text-align: center;
   font-size: 22rpx;

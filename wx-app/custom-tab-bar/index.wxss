@@ -1,11 +1,11 @@
-/* 手账便签�?TabBar：悬浮纸�?+ 当前页印章圈
+/* 手账便签式 TabBar：悬浮纸片 + 当前页印章圈
  *
- * 2026-11 触控重构（费茨定律落地）�?
- *   - 内容�?100rpx �?124rpx（≈62px），远超 Apple HIG 49pt / Material 56dp 的下�?
- *   - 图标 40rpx �?46rpx（≈23px），接近 HIG 60px(30pt) 的大图标上限
- *   - 单格点击热区 = 整格�?75/3 �?125pt �?× 62pt 高），远�?44pt 最小目�?
- *   - 选中态用「印章圈放大 + 文字加粗变绿」双通道表达，不再只靠颜�?
- *   - 底部安全区从 14rpx 提升�?20rpx，避免手势条/Home 条压�?
+ * 2026-11 触控重构（费茨定律落地）：
+ *   - 内容区 100rpx → 124rpx（≈62px），远超 Apple HIG 49pt / Material 56dp 的下限
+ *   - 图标 40rpx → 46rpx（≈23px），接近 HIG 60px(30pt) 的大图标上限
+ *   - 单格点击热区 = 整格（375/3 ≈ 125pt 宽 × 62pt 高），远超 44pt 最小目标
+ *   - 选中态用「印章圈放大 + 文字加粗变绿」双通道表达，不再只靠颜色
+ *   - 底部安全区从 14rpx 提升到 20rpx，避免手势条/Home 条压字
  */
 .tabbar {
   position: fixed;
@@ -13,16 +13,16 @@
   right: 20rpx;
   bottom: 0;
   z-index: 1000;
-  /* 内容区固�?124rpx，安全区内边距加在它之外 */
+  /* 内容区固定 124rpx，安全区内边距加在它之外 */
   box-sizing: content-box;
   padding-bottom: calc(20rpx + constant(safe-area-inset-bottom));
   padding-bottom: calc(20rpx + env(safe-area-inset-bottom));
   /*
-   * 这里刻意不加 transform / will-change / backface-visibility�?
-   * 它们只会�?TabBar 提升成独立合成层，�?Android 的下拉刷新是客户端把整个 WebView 表面往下拖
-   * （原生手势），提升后的层照样被一起拖走；部分 X5/Chromium 内核上还会因此建出新的包含块�?
-   * �?fixed 表现得像 absolute —�?就是「祖先有 transform 导致 fixed 失效」的同一类问题�?
-   * TabBar 能钉住靠的是「tab 页不再使用页面级下拉刷新」，见各 tab 页的 onRefresh�?
+   * 这里刻意不加 transform / will-change / backface-visibility。
+   * 它们只会把 TabBar 提升成独立合成层，而 Android 的下拉刷新是客户端把整个 WebView 表面往下拖
+   * （原生手势），提升后的层照样被一起拖走；部分 X5/Chromium 内核上还会因此建出新的包含块，
+   * 让 fixed 表现得像 absolute —— 就是「祖先有 transform 导致 fixed 失效」的同一类问题。
+   * TabBar 能钉住靠的是「tab 页不再使用页面级下拉刷新」，见各 tab 页的 onRefresh。
    */
 }
 
@@ -38,7 +38,7 @@
 }
 
 .tabbar-it {
-  /* 热区：整格。触控目�?= 单格�?× 124rpx，不再只是「图�?文字」那一�?*/
+  /* 热区：整格。触控目标 = 单格宽 × 124rpx，不再只是「图标+文字」那一点 */
   flex: 1;
   position: relative;
   display: flex;
@@ -66,14 +66,14 @@
 }
 
 .tabbar-it.on .tab-ic-wrap {
-  /* 选中态印章圈：底�?+ 虚线圈，图标在圈内再放大一�?*/
+  /* 选中态印章圈：底色 + 虚线圈，图标在圈内再放大一档 */
   background: #DDE9DA;
   border: 2rpx dashed rgba(47, 92, 70, 0.32);
   transform: scale(1.1);
 }
 
 .tab-ic {
-  /* 46rpx �?23px，接�?HIG 的大图标上限；未�?46、选中经父级放大到 �?5px */
+  /* 46rpx ≈ 23px，接近 HIG 的大图标上限；未选 46、选中经父级放大到 ≈25px */
   width: 46rpx;
   height: 46rpx;
 }

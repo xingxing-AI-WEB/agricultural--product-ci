@@ -11,7 +11,7 @@
   overflow: hidden;
 }
 
-/* ---------------- 左侧分类：手账索引标�?---------------- */
+/* ---------------- 左侧分类：手账索引标签 ---------------- */
 .cat-side {
   width: 177rpx;
   flex-shrink: 0;
@@ -32,7 +32,7 @@
   position: relative;
 }
 .cat-side-it.on {
-  /* 设计�?M01：浅绿底 + 深绿�?+ 左侧绿色竖条，不用白底阴�?*/
+  /* 设计稿 M01：浅绿底 + 深绿字 + 左侧绿色竖条，不用白底阴影 */
   background: #E3EDE4;
   color: #2F5C46;
   font-weight: 600;
@@ -98,7 +98,7 @@
   top: 16rpx;
   padding: 4rpx 12rpx;
   font-size: 18rpx;
-  color: #C0392B;
+  color: #C44B3B;
   background: rgba(255, 253, 246, 0.9);
   border: 2rpx solid rgba(196, 75, 59, 0.6);
   border-radius: 6rpx;
@@ -117,13 +117,13 @@
   font-weight: 700;
   letter-spacing: 2rpx;
 }
-/* 深色遮罩：底部渐深，白字压在图上才清晰（设计�?M01�?*/
+/* 深色遮罩：底部渐深，白字压在图上才清晰（设计稿 M01） */
 .cat-hero-mask {
   position: absolute;
   inset: 0;
   background: linear-gradient(180deg, rgba(35, 69, 53, 0.04) 0%, rgba(35, 69, 53, 0.16) 46%, rgba(30, 55, 42, 0.66) 100%);
 }
-/* 标题与副标压在图左下�?*/
+/* 标题与副标压在图左下角 */
 .cat-hero-cap {
   position: absolute;
   left: 22rpx;

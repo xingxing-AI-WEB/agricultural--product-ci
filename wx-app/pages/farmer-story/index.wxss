@@ -99,9 +99,9 @@
   z-index: 2;
 }
 
-/* ---------------- 顶部视频自绘控制�?----------------
- * 层级顺序（自下而上）：video < shade(1) < seal(2) < gesture(3) < 控件(4) < 错误�?5)
- * 手势层铺满整�?hero，点任意位置切换播放/暂停，不依赖客户端原生控制条位置�?
+/* ---------------- 顶部视频自绘控制层 ----------------
+ * 层级顺序（自下而上）：video < shade(1) < seal(2) < gesture(3) < 控件(4) < 错误态(5)
+ * 手势层铺满整块 hero，点任意位置切换播放/暂停，不依赖客户端原生控制条位置。
  */
 .fs-hero-gesture {
   position: absolute;
@@ -126,7 +126,7 @@
   align-items: center;
   justify-content: center;
   z-index: 4;
-  pointer-events: none; /* 点击由手势层统一接管，避免两�?bindtap 重复触发 */
+  pointer-events: none; /* 点击由手势层统一接管，避免两处 bindtap 重复触发 */
 }
 .fs-hero-play-tri {
   width: 0;
@@ -185,7 +185,7 @@
   font-size: 22rpx;
 }
 
-/* ---------------- 基本信息�?---------------- */
+/* ---------------- 基本信息卡 ---------------- */
 .fs-profile {
   position: relative;
   z-index: 2;
@@ -302,7 +302,7 @@
   font-size: 24rpx;
 }
 
-/* ---------------- 创收�?---------------- */
+/* ---------------- 创收卡 ---------------- */
 .fs-income-card {
   display: flex;
   flex-wrap: wrap;
@@ -342,7 +342,7 @@
   border: 1rpx solid #E6D7BC;
   box-shadow: 0 5rpx 0 rgba(230, 215, 188, 0.45);
 }
-/* 左侧装订线：手账本的两孔装订�?*/
+/* 左侧装订线：手账本的两孔装订感 */
 .fs-card::before {
   content: "";
   position: absolute;
@@ -392,7 +392,7 @@
   line-height: 1.7;
 }
 
-/* ---------------- 农货�?---------------- */
+/* ---------------- 农货区 ---------------- */
 .fs-sec-hd {
   display: flex;
   align-items: baseline;
@@ -431,7 +431,7 @@
   font-weight: 600;
 }
 
-/* ---------------- 爱心支持�?---------------- */
+/* ---------------- 爱心支持墙 ---------------- */
 .fs-wall {
   margin-top: 30rpx;
 }
@@ -549,7 +549,7 @@
   box-shadow: 0 8rpx 20rpx rgba(35, 69, 53, 0.26);
 }
 
-/* ---------------- 谁关爱了他（头像叠放�?---------------- */
+/* ---------------- 谁关爱了他（头像叠放） ---------------- */
 .fs-carers {
   margin-top: 20rpx;
   display: flex;
@@ -564,7 +564,7 @@
   width: 52rpx;
   height: 52rpx;
   border-radius: 50%;
-  /* 勋章角标要露出圆外；圆由图片自己�?*/
+  /* 勋章角标要露出圆外；圆由图片自己裁 */
   overflow: visible;
   display: flex;
   align-items: center;
@@ -575,7 +575,7 @@
 }
 /* 头像勋章角标：金色小星（与首页关爱列表同款） */
 .fs-carer.has-medal::after {
-  content: '�?;
+  content: '★';
   position: absolute;
   right: -3rpx;
   bottom: -3rpx;
@@ -739,7 +739,7 @@
   padding: 12rpx 16rpx;
   border-radius: 10rpx;
   background: #FAE6D2;
-  color: #C9642F;
+  color: #B55627;
   font-size: 21rpx;
   line-height: 1.6;
 }
@@ -828,7 +828,7 @@
   color: #A79A84;
 }
 
-/* ---------------- 吸底操作�?---------------- */
+/* ---------------- 吸底操作栏 ---------------- */
 .fs-filler {
   height: 168rpx; /* 给固定底栏让位，避免商品网格最后一排被压住 */
 }
@@ -845,7 +845,7 @@
   background: rgba(251, 246, 232, 0.97);
   border-top: 2rpx dashed #DCCBAB;
 }
-/* 分享：图�?+ 文字竖向排（保持上一版观感，不做成纯图标�?*/
+/* 分享：图标 + 文字竖向排（保持上一版观感，不做成纯图标） */
 .fs-bar-share {
   flex: 0 0 auto;
   width: 104rpx;
@@ -897,7 +897,7 @@
   background: #F3EAD6;
 }
 
-/* 主操作：品牌绿实心大面积，视觉权重最�?*/
+/* 主操作：品牌绿实心大面积，视觉权重最高 */
 .fs-bar-support {
   flex: 1.25;
   height: 92rpx;
@@ -923,9 +923,9 @@
 }
 
 
-/* ===== M40 设计稿对�?===== */
+/* ===== M40 设计稿对齐 ===== */
 
-/* 顶部印章：红色圆形「助残农户」（设计�?M40�?*/
+/* 顶部印章：红色圆形「助残农户」（设计稿 M40） */
 .fs-hero-seal {
   width: 128rpx;
   height: 128rpx;
@@ -944,7 +944,7 @@
   writing-mode: horizontal-tb;
 }
 
-/* 信息卡：深绿圆头�?+ 描边关注 */
+/* 信息卡：深绿圆头像 + 描边关注 */
 .fs-profile {
   background: #FFFDF6;
   border-radius: 24rpx;
@@ -970,7 +970,7 @@
   background: #E7EFE6;
   color: #2F5C46;
 }
-/* 关注按钮：描�?*/
+/* 关注按钮：描边 */
 .fs-follow {
   background: #FFFDF6;
   border: 2rpx solid #2F5C46;
@@ -1005,7 +1005,7 @@
   color: #5C5344;
 }
 
-/* 创收条：浅绿 + 幼苗 + 橙色大数（设计稿 M40�?*/
+/* 创收条：浅绿 + 幼苗 + 橙色大数（设计稿 M40） */
 .fs-income-card {
   display: flex;
   align-items: center;
@@ -1041,7 +1041,7 @@
   display: none;
 }
 
-/* 故事�?*/
+/* 故事卡 */
 .fs-card {
   background: #FFFDF6;
   border-radius: 24rpx;
@@ -1060,7 +1060,7 @@
   line-height: 1.75;
   color: #4A4238;
 }
-/* 授权：底部分隔线 + 一行小�?*/
+/* 授权：底部分隔线 + 一行小字 */
 .fs-auth {
   margin-top: 18rpx;
   padding-top: 16rpx;
@@ -1072,7 +1072,7 @@
   display: none;
 }
 
-/* 商品区：两列网格（设计稿 M40�?*/
+/* 商品区：两列网格（设计稿 M40） */
 .fs-sec-hd {
   display: flex;
   align-items: center;
@@ -1129,7 +1129,7 @@
   color: #A79A84;
 }
 
-/* 谁在支持 TA（设计稿 M40�?*/
+/* 谁在支持 TA（设计稿 M40） */
 .fs-wall-hd {
   display: flex;
   align-items: center;
@@ -1186,7 +1186,7 @@
   width: 130rpx;
   text-align: right;
 }
-/* 旧的爱心图标行不再使�?*/
+/* 旧的爱心图标行不再使用 */
 .fs-sup-ic {
   display: none;
 }
@@ -1201,7 +1201,7 @@
   display: none;
 }
 
-/* 合规提示：居中一行小字（设计�?M40�?*/
+/* 合规提示：居中一行小字（设计稿 M40） */
 .fs-notice {
   display: block;
   text-align: center;
@@ -1216,7 +1216,7 @@
   display: none;
 }
 
-/* 底部按钮：分�?/ TA 的小�?/ 支持 TA（设计稿 M40�?*/
+/* 底部按钮：分享 / TA 的小店 / 支持 TA（设计稿 M40） */
 .fs-bar-share {
   border: 2rpx solid #2F5C46;
   background: #FFFDF6;
@@ -1245,7 +1245,7 @@
 
 /* ===== M40 修正 2 ===== */
 
-/* 故事卡：去掉手账装订线（设计�?M40 无此元素�?*/
+/* 故事卡：去掉手账装订线（设计稿 M40 无此元素） */
 .fs-card::before {
   display: none;
 }
@@ -1268,7 +1268,7 @@
   white-space: normal;
 }
 
-/* 顶部印章：强化覆盖（设计�?M40 红色圆章「助残农户」） */
+/* 顶部印章：强化覆盖（设计稿 M40 红色圆章「助残农户」） */
 .fs-hero .fs-hero-seal {
   width: 128rpx !important;
   height: 128rpx !important;
