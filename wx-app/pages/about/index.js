@@ -9,6 +9,7 @@
 
 const config = require('../../config/index');
 const api = require('../../api/mp');
+const util = require('../../utils/util');
 const track = require('../../utils/track');
 
 Page({
@@ -38,7 +39,9 @@ Page({
         icpNo: String(c.icpNo || '').trim(),
         servicePhone: String(c.servicePhone || '').trim(),
         serviceWechat: String(c.serviceWechat || '').trim(),
-        serviceQrUrl: String(c.serviceQrUrl || '').trim(),
+        // 上传接口返回的是 /uploads/xxx 相对路径，<image> 会当包内路径解析而 404，
+        // 必须拼上 baseUrl 才能真机显示、previewImage 才能放大
+        serviceQrUrl: util.absoluteUrl(String(c.serviceQrUrl || '').trim()),
       });
     }).catch(function () { /* 用空串兜底 */ });
   },

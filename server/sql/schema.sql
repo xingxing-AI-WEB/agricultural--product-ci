@@ -1520,6 +1520,26 @@ CREATE TABLE IF NOT EXISTS `platform_settings` (
   `material_auto_delete`   TINYINT NOT NULL DEFAULT 0 COMMENT '认证材料 24h 自动删除（法定必开）',
   `sensitive_mask`         TINYINT NOT NULL DEFAULT 1 COMMENT '敏感信息脱敏展示',
   `update_time`            VARCHAR(32) NOT NULL DEFAULT '',
+  -- 内容运营（A45 / M29 启动页 / M47 证书 / M52 开屏活动位）
+  `launch_slogan_top`      VARCHAR(120) NOT NULL DEFAULT '' COMMENT '启动页左上纸胶带标语，可含换行',
+  `launch_hero_title`      VARCHAR(40)  NOT NULL DEFAULT '' COMMENT '启动页竖排主张',
+  `launch_hero_side`       VARCHAR(120) NOT NULL DEFAULT '' COMMENT '启动页竖排副句',
+  `launch_note1`           VARCHAR(40)  NOT NULL DEFAULT '' COMMENT '启动页便签1「字|说明」',
+  `launch_note2`           VARCHAR(40)  NOT NULL DEFAULT '' COMMENT '启动页便签2',
+  `launch_note3`           VARCHAR(40)  NOT NULL DEFAULT '' COMMENT '启动页便签3',
+  `launch_go_text`         VARCHAR(32)  NOT NULL DEFAULT '' COMMENT '启动页入口按钮文案',
+  `launch_foot_tip`        VARCHAR(80)  NOT NULL DEFAULT '' COMMENT '启动页底部提示',
+  `app_subtitle`           VARCHAR(80)  NOT NULL DEFAULT '' COMMENT '平台副标（品牌落款下方）',
+  `cert_slogan`            VARCHAR(80)  NOT NULL DEFAULT '' COMMENT '证书朱红圆章落款标语',
+  `cert_hero_slogan`       VARCHAR(48)  NOT NULL DEFAULT '' COMMENT '证书封面手写大字',
+  `cert_copy_tpl`          VARCHAR(240) NOT NULL DEFAULT '' COMMENT '证书寄语模板，占位符 {name}/{action}/{seq}',
+  `stay_tip_suffix`        VARCHAR(80)  NOT NULL DEFAULT '' COMMENT '首页每日暖心横幅后缀',
+  `splash_campaign_url`    VARCHAR(512) NOT NULL DEFAULT '' COMMENT '开屏活动位跳转路径',
+  `splash_campaign_enabled` TINYINT NOT NULL DEFAULT 0 COMMENT '开屏活动位开关',
+  -- 客服与主体公示
+  `service_phone`          VARCHAR(48)  NOT NULL DEFAULT '' COMMENT '客服电话',
+  `service_wechat`         VARCHAR(128) NOT NULL DEFAULT '' COMMENT '客服微信号',
+  `service_qr_url`         VARCHAR(512) NOT NULL DEFAULT '' COMMENT '客服二维码图片地址',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB COMMENT='平台设置（单行）';
 

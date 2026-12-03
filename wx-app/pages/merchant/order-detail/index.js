@@ -50,9 +50,12 @@ Page({
           statusLogs: (order.statusLogs || []).map(function (g, i) {
             return Object.assign({}, g, { logKey: 'l' + i + '_' + String(g.time || '') });
           }),
-          items: (order.items || []).map(function (item) {
+          items: (order.items || []).map(function (item, idx) {
             return Object.assign({}, item, {
               priceText: money.fen2yuan(item.priceFen || 0),
+              // 与 wx:key 同口径的复合行标识（goodsId:skuId，与 adminRules 一致）；
+              // 末尾带下标兜底，避免两字段都缺时所有行撞同一个 key
+              lineKey: String(item.goodsId) + ':' + String(item.skuId) + '#' + idx,
             });
           }),
         });

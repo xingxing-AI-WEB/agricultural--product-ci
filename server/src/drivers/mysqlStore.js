@@ -430,6 +430,26 @@ const SPECS = [
         material_auto_delete: Number(r.materialAutoDelete) === 1 ? 1 : 0,
         sensitive_mask: Number(r.sensitiveMask) === 0 ? 0 : 1,
         update_time: r.updateTime || '',
+        /* 内容运营（A45 / M29 启动页 / M47 证书 / M52 开屏活动位） */
+        launch_slogan_top: r.launchSloganTop || '',
+        launch_hero_title: r.launchHeroTitle || '',
+        launch_hero_side: r.launchHeroSide || '',
+        launch_note1: r.launchNote1 || '',
+        launch_note2: r.launchNote2 || '',
+        launch_note3: r.launchNote3 || '',
+        launch_go_text: r.launchGoText || '',
+        launch_foot_tip: r.launchFootTip || '',
+        app_subtitle: r.appSubtitle || '',
+        cert_slogan: r.certSlogan || '',
+        cert_hero_slogan: r.certHeroSlogan || '',
+        cert_copy_tpl: r.certCopyTpl || '',
+        stay_tip_suffix: r.stayTipSuffix || '',
+        splash_campaign_url: r.splashCampaignUrl || '',
+        splash_campaign_enabled: Number(r.splashCampaignEnabled) === 1 ? 1 : 0,
+        /* 客服与主体公示 */
+        service_phone: r.servicePhone || '',
+        service_wechat: r.serviceWechat || '',
+        service_qr_url: r.serviceQrUrl || '',
       };
     },
     from: function (r) {
@@ -454,6 +474,26 @@ const SPECS = [
         materialAutoDelete: Number(r.material_auto_delete) === 1 ? 1 : 0,
         sensitiveMask: Number(r.sensitive_mask) === 0 ? 0 : 1,
         updateTime: r.update_time || '',
+        /* 内容运营（A45 / M29 启动页 / M47 证书 / M52 开屏活动位） */
+        launchSloganTop: r.launch_slogan_top || '',
+        launchHeroTitle: r.launch_hero_title || '',
+        launchHeroSide: r.launch_hero_side || '',
+        launchNote1: r.launch_note1 || '',
+        launchNote2: r.launch_note2 || '',
+        launchNote3: r.launch_note3 || '',
+        launchGoText: r.launch_go_text || '',
+        launchFootTip: r.launch_foot_tip || '',
+        appSubtitle: r.app_subtitle || '',
+        certSlogan: r.cert_slogan || '',
+        certHeroSlogan: r.cert_hero_slogan || '',
+        certCopyTpl: r.cert_copy_tpl || '',
+        stayTipSuffix: r.stay_tip_suffix || '',
+        splashCampaignUrl: r.splash_campaign_url || '',
+        splashCampaignEnabled: Number(r.splash_campaign_enabled) === 1 ? 1 : 0,
+        /* 客服与主体公示 */
+        servicePhone: r.service_phone || '',
+        serviceWechat: r.service_wechat || '',
+        serviceQrUrl: r.service_qr_url || '',
       };
     },
   },
@@ -3088,6 +3128,34 @@ const COLUMN_MIGRATIONS = [
         name: 'rounding_fen',
         ddl: 'ADD COLUMN `rounding_fen` INT NOT NULL DEFAULT 0',
       },
+    ],
+  },
+  {
+    /*
+     * 2026-12-03：平台设置新增「内容运营 + 客服公示」18 列。
+     * 这些列缺失时，运营在 A45 改的文案/客服信息会在写回时被映射静默丢弃
+     * （to() 只取它认识的列），线上表现是「保存成功但 C 端不生效」。
+     */
+    table: 'platform_settings',
+    columns: [
+      { name: 'launch_slogan_top', ddl: "ADD COLUMN `launch_slogan_top` VARCHAR(120) NOT NULL DEFAULT ''" },
+      { name: 'launch_hero_title', ddl: "ADD COLUMN `launch_hero_title` VARCHAR(40) NOT NULL DEFAULT ''" },
+      { name: 'launch_hero_side', ddl: "ADD COLUMN `launch_hero_side` VARCHAR(120) NOT NULL DEFAULT ''" },
+      { name: 'launch_note1', ddl: "ADD COLUMN `launch_note1` VARCHAR(40) NOT NULL DEFAULT ''" },
+      { name: 'launch_note2', ddl: "ADD COLUMN `launch_note2` VARCHAR(40) NOT NULL DEFAULT ''" },
+      { name: 'launch_note3', ddl: "ADD COLUMN `launch_note3` VARCHAR(40) NOT NULL DEFAULT ''" },
+      { name: 'launch_go_text', ddl: "ADD COLUMN `launch_go_text` VARCHAR(32) NOT NULL DEFAULT ''" },
+      { name: 'launch_foot_tip', ddl: "ADD COLUMN `launch_foot_tip` VARCHAR(80) NOT NULL DEFAULT ''" },
+      { name: 'app_subtitle', ddl: "ADD COLUMN `app_subtitle` VARCHAR(80) NOT NULL DEFAULT ''" },
+      { name: 'cert_slogan', ddl: "ADD COLUMN `cert_slogan` VARCHAR(80) NOT NULL DEFAULT ''" },
+      { name: 'cert_hero_slogan', ddl: "ADD COLUMN `cert_hero_slogan` VARCHAR(48) NOT NULL DEFAULT ''" },
+      { name: 'cert_copy_tpl', ddl: "ADD COLUMN `cert_copy_tpl` VARCHAR(240) NOT NULL DEFAULT ''" },
+      { name: 'stay_tip_suffix', ddl: "ADD COLUMN `stay_tip_suffix` VARCHAR(80) NOT NULL DEFAULT ''" },
+      { name: 'splash_campaign_url', ddl: "ADD COLUMN `splash_campaign_url` VARCHAR(512) NOT NULL DEFAULT ''" },
+      { name: 'splash_campaign_enabled', ddl: 'ADD COLUMN `splash_campaign_enabled` TINYINT NOT NULL DEFAULT 0' },
+      { name: 'service_phone', ddl: "ADD COLUMN `service_phone` VARCHAR(48) NOT NULL DEFAULT ''" },
+      { name: 'service_wechat', ddl: "ADD COLUMN `service_wechat` VARCHAR(128) NOT NULL DEFAULT ''" },
+      { name: 'service_qr_url', ddl: "ADD COLUMN `service_qr_url` VARCHAR(512) NOT NULL DEFAULT ''" },
     ],
   },
   {

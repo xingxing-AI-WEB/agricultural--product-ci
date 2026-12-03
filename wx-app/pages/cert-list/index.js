@@ -358,7 +358,9 @@ Page({
       ctx.fillText((cert.brand && cert.brand.name) || '乡善集', textX, logoY + 2);
       ctx.fillStyle = 'rgba(74, 59, 34, 0.78)';
       ctx.font = '20px sans-serif';
-      ctx.fillText((cert.brand && cert.brand.slogan) || '助残增收 · 乡村振兴', textX, logoY + 42);
+      // 兜底文案必须与服务端 certificate.js 的 CERT_BRAND.slogan 一致：
+      // 否则接口没下发 brand 时，导出图片与页面显示会出现两种落款（增收 / 公益）。
+      ctx.fillText((cert.brand && cert.brand.slogan) || '助残公益 · 乡村振兴', textX, logoY + 42);
 
       ctx.textAlign = 'right';
       ctx.fillStyle = 'rgba(74, 59, 34, 0.9)';

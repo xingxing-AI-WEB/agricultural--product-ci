@@ -25,7 +25,9 @@
     <!-- 商品信息（设计稿 M22） -->
     <view class="md-card">
       <view class="md-card-t">商品信息</view>
-      <view wx:for="{{order.items}}" wx:key="goodsId" class="md-item">
+      <!-- 一单可能有多件同商品不同 SKU，wx:key="goodsId" 会重复；
+           服务端 adminRules 也是按 goodsId:skuId 组合作行标识的，这里同口径 -->
+      <view wx:for="{{order.items}}" wx:key="lineKey" class="md-item">
         <image wx:if="{{item.image}}" class="md-img" src="{{item.image}}" mode="aspectFill" />
         <view wx:else class="md-img md-ph"></view>
         <view class="md-item-main">

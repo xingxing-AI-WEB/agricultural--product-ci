@@ -141,6 +141,22 @@
   text-align: center;
 }
 
+/* 客服联系方式：运营配了才出现 */
+.hp-contact-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+  margin-top: 14rpx;
+  padding: 14rpx 20rpx;
+  border-radius: 12rpx;
+  background: #FFFDF6;
+  font-size: 24rpx;
+}
+
+.hp-contact-k { color: #7A6C58; }
+.hp-contact-v { color: #3B3226; font-weight: 600; }
+
 .pb-bar {
   height: calc(env(safe-area-inset-bottom) + 40rpx);
 }

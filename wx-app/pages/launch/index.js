@@ -52,28 +52,36 @@ Page({
     const api = require('../../api/mp');
     api.getContentConfig().then((c) => {
       if (!c) return;
-      // 「字|说明」拆成两段；没有竖线就把整段当说明，大字留空
+      // 「字|说明」拆成两段；没有竖线就把整段当说明，大字留空。
+      // 用 i >= 0：运营误删左侧那个大字时 raw 变成「|说明」，
+      // 若判 i > 0 就不拆分，结果是说明区显示前导竖线、大字区空白。
       const splitNote = function (raw, fallback) {
         const s = String(raw || '').trim() || fallback;
         const i = s.indexOf('|');
-        return i > 0
-          ? { k: s.slice(0, i).trim().slice(0, 1), t: s.slice(i + 1).trim() }
-          : { k: '', t: s };
+        if (i < 0) return { k: '', t: s };
+        return { k: s.slice(0, i).trim().slice(0, 1), t: s.slice(i + 1).trim() };
       };
       const sloganTop = String(c.launchSloganTop || '').trim();
       const heroTitle = String(c.launchHeroTitle || '').trim();
+      // \r?\n：运营从 Windows 粘过来的换行是 \r\n，只按 \n 拆会留下尾随 \r，
+      // 在 wxss 里不可见但参与宽度计算，还会污染 wx:key
+      const sloganLines = sloganTop
+        ? sloganTop.split(/\r?\n+/).map(function (t) { return t.trim(); }).filter(Boolean)
+        : [];
       // 逐字拆开的文本用「下标_字」做 wx:key：
-      // 只用心写字时，「人人公益」这种重复字会撞 key
+      // 只用心写字时，「人人公益」这种重复字会撞 key。
+      // Array.from 而不是 split('')：后者按 UTF-16 码元拆，
+      // emoji（如 🌾）会被拆成两个半个代理项渲染成方块。
       const toKeyed = function (arr, prefix) {
         return arr.map(function (t, i) { return { k: prefix + i + '_' + t, t: t }; });
       };
       this.setData({
         content: {
-          sloganLines: sloganTop
-            ? toKeyed(sloganTop.split(/\n+/), 's')
+          sloganLines: sloganLines.length
+            ? toKeyed(sloganLines, 's')
             : this.data.content.sloganLines,
           heroChars: heroTitle
-            ? toKeyed(heroTitle.split(''), 'c')
+            ? toKeyed(Array.from(heroTitle), 'c')
             : this.data.content.heroChars,
           heroTitle: heroTitle || this.data.content.heroTitle,
           heroSide: String(c.launchHeroSide || '').trim() || this.data.content.heroSide,

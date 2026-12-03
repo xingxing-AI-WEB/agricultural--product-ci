@@ -433,6 +433,14 @@ async function reachable() {
         ['freight_templates', ['packaging_weight_g', 'region_rules'], '区域重量运费模板'],
         ['charity_projects', ['status', 'recommended', 'sort', 'start_time', 'end_time'], '多公益项目'],
         ['donations', ['target_project_id'], '项目捐赠归属'],
+        ['platform_settings', [
+          'launch_slogan_top', 'launch_hero_title', 'launch_hero_side',
+          'launch_note1', 'launch_note2', 'launch_note3',
+          'launch_go_text', 'launch_foot_tip', 'app_subtitle',
+          'cert_slogan', 'cert_hero_slogan', 'cert_copy_tpl', 'stay_tip_suffix',
+          'splash_campaign_url', 'splash_campaign_enabled',
+          'service_phone', 'service_wechat', 'service_qr_url',
+        ], '内容运营与客服公示（缺列时保存成功但 C 端不生效，最难排查）'],
       ];
       let checkedCols = 0;
       for (let i = 0; i < CRITICAL_COLUMNS.length; i++) {

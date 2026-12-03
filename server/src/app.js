@@ -372,7 +372,11 @@ function handleRequest(req, res) {
   // 'raw'       → 请求体即文件字节（运营端直传）
   let bodyPromise;
   if (!rawLimit) {
-    bodyPromise = readBody(req, url.pathname === '/api/mp/user/avatar' ? 4 * 1024 * 1024 : undefined);
+    // 头像与运营端图片上传都是 base64 JSON：原图 2MB 经 base64 膨胀约 2.7MB，
+    // 沿用 1MB 会让「前端限 2MB、后端 1MB」自相矛盾，稍大的图必然 413。
+    const jsonLimit = (url.pathname === '/api/mp/user/avatar' ||
+      url.pathname === '/api/admin/upload/image') ? 4 * 1024 * 1024 : undefined;
+    bodyPromise = readBody(req, jsonLimit);
   } else if (streamMode === 'multipart') {
     bodyPromise = receiveMultipart(req, {
       uploadRoot: upload.ROOT,

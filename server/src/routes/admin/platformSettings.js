@@ -176,19 +176,42 @@ module.exports = {
         throw bizError(40011, '超时提醒应在 1–720 小时之间');
       }
 
+      /**
+       * 基础字段长度上限，与 schema.sql 的 VARCHAR 宽度对齐。
+       * 不校验的后果：MySQL 驱动写入时抛 ER_DATA_TOO_LONG → 前端只看到 500
+       * 「服务繁忙」，查不出是字段超长；JSON 驱动则会把超长值存下来，
+       * 再经 PUBLIC_KEYS 下发到「关于我们」页脚把版式撑破。
+       */
+      const BASE_LIMITS = {
+        platformName: 64, appId: 64, operatorSubject: 128, icpNo: 64,
+        expressWhitelist: 255, remoteProvinces: 255,
+      };
+      const BASE_LABELS = {
+        platformName: '平台名称', appId: '小程序 AppID', operatorSubject: '运营主体',
+        icpNo: 'ICP 备案号', expressWhitelist: '快递白名单', remoteProvinces: '偏远省份',
+      };
+      const baseValues = {};
+      Object.keys(BASE_LIMITS).forEach(function (key) {
+        const val = strOf(q[key], before[key]);
+        if (val.length > BASE_LIMITS[key]) {
+          throw bizError(40011, BASE_LABELS[key] + '不能超过 ' + BASE_LIMITS[key] + ' 个字符');
+        }
+        baseValues[key] = val;
+      });
+
       const next = Object.assign({}, before, {
-        platformName: strOf(q.platformName, before.platformName),
-        appId: strOf(q.appId, before.appId),
-        operatorSubject: strOf(q.operatorSubject, before.operatorSubject),
-        icpNo: strOf(q.icpNo, before.icpNo),
+        platformName: baseValues.platformName,
+        appId: baseValues.appId,
+        operatorSubject: baseValues.operatorSubject,
+        icpNo: baseValues.icpNo,
         serviceFeeBp: serviceFeeBp,
         techFeeMode: techFeeMode,
         taxRateBp: taxRateBp,
         ...dayValues,
         deliverHours: deliverHours,
         overtimeRemindHours: overtimeRemindHours,
-        expressWhitelist: strOf(q.expressWhitelist, before.expressWhitelist),
-        remoteProvinces: strOf(q.remoteProvinces, before.remoteProvinces),
+        expressWhitelist: baseValues.expressWhitelist,
+        remoteProvinces: baseValues.remoteProvinces,
         licensePublic: intOf(q.licensePublic, before.licensePublic) ? 1 : 0,
         foodQualRequired: intOf(q.foodQualRequired, before.foodQualRequired) ? 1 : 0,
         // 认证材料自动删除是法定要求（材料 24 小时内删除/匿名化），

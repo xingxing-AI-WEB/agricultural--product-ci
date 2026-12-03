@@ -161,6 +161,15 @@ const brandStats = ref([
   { num: '26', unit: '件', label: '在售山货' },
 ])
 
+/**
+ * 页脚主体与备案：走平台设置下发（该接口无鉴权，登录前即可读）。
+ * 原先这里写死「会泽县瓦窑农产品有限公司 · 滇 ICP 备 ××××××× 号」——
+ * 运营换主体后登录页还是旧公司名，而 `×` 号是典型开发占位，
+ * 且这是未登录用户能看到的唯一品牌信息。
+ * 取不到就不渲染整行，不显示占位符。
+ */
+const heroFoot = ref('')
+
 onMounted(async () => {
   try {
     const s = await get<{ farmers: number; shops: number; goods: number }>('/mp/home/brand-stats')
@@ -171,6 +180,12 @@ onMounted(async () => {
     ]
   } catch {
     /* 公开接口失败不影响登录，保留演示值 */
+  }
+  try {
+    const c = await get<{ operatorSubject?: string; icpNo?: string }>('/mp/content/config')
+    heroFoot.value = [c.operatorSubject, c.icpNo].filter(Boolean).join(' · ')
+  } catch {
+    /* 取不到就不显示页脚主体，不留占位文案 */
   }
 })
 
@@ -225,7 +240,7 @@ const brandPoints = [
         </ul>
       </div>
 
-      <div class="hero-foot">会泽县瓦窑农产品有限公司 · 滇 ICP 备 ××××××× 号</div>
+      <div v-if="heroFoot" class="hero-foot">{{ heroFoot }}</div>
     </aside>
 
     <!-- 右：表单区 -->

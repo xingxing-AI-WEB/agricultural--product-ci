@@ -157,6 +157,23 @@ function avatarOf(d, userId) {
   return (u && u.avatar) || '';
 }
 
+/**
+ * 占位符统一替换。
+ *
+ * 两个必须注意的点：
+ *   1. {seq} 在没有序号时必须替换成空串，否则运营在模板里写了 {seq}
+ *      但该笔捐赠算不出序号时，证书上会直接印出「{seq}」这五个字符。
+ *   2. 替换串必须走函数形式。用字符串替换时，JS 会把替换串里的
+ *      $& / $` / $' / $1 当模式展开 —— 农户名或项目名含「$&」时
+ *      证书上会印出「{name}」这样的字面量。证书是盖章对外的凭据，错字即事故。
+ */
+function renderTpl(tpl, name, action, partnerSeq) {
+  return String(tpl)
+    .replace(/\{name\}/g, function () { return name; })
+    .replace(/\{action\}/g, function () { return action; })
+    .replace(/\{seq\}/g, function () { return partnerSeq ? String(partnerSeq) : ''; });
+}
+
 /** 证书文案（C 端 WXML 与 canvas 共用同一句，避免两处措辞漂移） */
 function copyOf(partnerSeq, targetName, amountText, d) {
   const name = targetName || '助残公益项目';
@@ -170,16 +187,11 @@ function copyOf(partnerSeq, targetName, amountText, d) {
     // 读配置失败用内置模板
   }
   if (partnerSeq) {
-    // 有「第 N 位爱心伙伴」的序号时，前置一句；模板里若自带 {seq} 则以模板为准
-    if (tpl.indexOf('{seq}') >= 0) {
-      return tpl.replace(/\{seq\}/g, String(partnerSeq))
-        .replace(/\{name\}/g, name)
-        .replace(/\{action\}/g, action);
-    }
-    return '你是第 ' + partnerSeq + ' 位爱心伙伴，' +
-      tpl.replace(/\{name\}/g, name).replace(/\{action\}/g, action);
+    // 模板自带 {seq} 时序号按模板位置落；没写就前置一句「你是第 N 位爱心伙伴」
+    if (tpl.indexOf('{seq}') >= 0) return renderTpl(tpl, name, action, partnerSeq);
+    return '你是第 ' + partnerSeq + ' 位爱心伙伴，' + renderTpl(tpl, name, action, null);
   }
-  return tpl.replace(/\{name\}/g, name).replace(/\{action\}/g, action);
+  return renderTpl(tpl, name, action, null);
 }
 
 /**

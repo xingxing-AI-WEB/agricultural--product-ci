@@ -23,6 +23,13 @@ export default defineConfig({
         target: 'http://localhost:8080',
         changeOrigin: true,
       },
+      // 运营端上传的图片（客服二维码等）落在 /uploads 下。
+      // 缺这条代理时，本地开发环境的预览图一律断链，
+      // 只有生产同源部署才正常，很容易被误判成上传失败。
+      '/uploads': {
+        target: 'http://localhost:8080',
+        changeOrigin: true,
+      },
     },
   },
   build: {

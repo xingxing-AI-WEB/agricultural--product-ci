@@ -34,7 +34,17 @@
       <view class="ic ic-headset-white hp-contact-ic"></view>
       <text>联系微信客服</text>
     </button>
-    <view class="hp-contact-note">若未进入客服，请联系平台管理员在微信公众平台配置客服人员。</view>
+    <!-- 客服电话 / 微信号：运营在后台配了才展示。
+         原先这里写的是「请联系平台管理员在微信公众平台配置客服人员」——
+         那是给运营看的运维说明，不该出现在用户界面上。 -->
+    <view wx:if="{{servicePhone}}" class="hp-contact-row">
+      <text class="hp-contact-k">客服电话</text>
+      <text class="hp-contact-v">{{servicePhone}}</text>
+    </view>
+    <view wx:if="{{serviceWechat}}" class="hp-contact-row">
+      <text class="hp-contact-k">客服微信</text>
+      <text class="hp-contact-v">{{serviceWechat}}</text>
+    </view>
   </view>
 
   <view class="pb-bar"></view>

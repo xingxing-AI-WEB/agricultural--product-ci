@@ -720,6 +720,13 @@ const routes = {
       stayTipSuffix: '（仅可捐赠，不可换零钱）',
       splashCampaignUrl: '',
       splashCampaignEnabled: 0,
+      // 客服与主体公示（关于我们页展示）
+      servicePhone: '400-800-1234',
+      serviceWechat: 'xiangshanji-service',
+      serviceQrUrl: '',
+      platformName: '乡善集',
+      operatorSubject: '会泽县瓦窑农产品有限公司',
+      icpNo: '滇ICP备2024056789号-1',
     }, saved));
   },
   /* ---------------- 首页 ---------------- */

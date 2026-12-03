@@ -1,10 +1,14 @@
 const track = require('../../utils/track');
 const userStore = require('../../store/user');
+const api = require('../../api/mp');
 
 Page({
   data: {
     /** 用户 ID：客服定位账号的第一标识，登录后才有 */
     uid: 0,
+    /** 客服联系方式（运营端「平台设置」下发，未配置则不展示） */
+    servicePhone: '',
+    serviceWechat: '',
     faqs: [
       {
         id: 'order',
@@ -38,6 +42,19 @@ Page({
     // 资料可能是缓存里的旧数据，但 userId 是稳定标识，缓存值可直接用
     const profile = userStore.getProfile();
     if (profile && profile.userId) this.setData({ uid: profile.userId });
+    this.loadServiceInfo();
+  },
+
+  /** 客服联系方式：静默失败，未配置时整行不渲染 */
+  loadServiceInfo: function () {
+    const self = this;
+    api.getContentConfig().then(function (c) {
+      if (!c) return;
+      self.setData({
+        servicePhone: String(c.servicePhone || '').trim(),
+        serviceWechat: String(c.serviceWechat || '').trim(),
+      });
+    }).catch(function () { /* 用空串兜底 */ });
   },
 
   /** 复制用户 ID：让用户把「我是谁」一秒钟交给客服，而不是描述昵称 */

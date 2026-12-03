@@ -4186,6 +4186,10 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         stayTipSuffix: '（仅可捐赠，不可换零钱）',
         splashCampaignUrl: '',
         splashCampaignEnabled: 0,
+        /* 客服与主体公示 */
+        servicePhone: '400-800-1234',
+        serviceWechat: 'xiangshanji-service',
+        serviceQrUrl: '',
         ...cur,
       }) as MockResult<T>
     }
@@ -4195,6 +4199,12 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         ...(data as Record<string, unknown>),
         updateTime: new Date().toISOString().replace('T', ' ').slice(0, 19),
       }
+      /*
+       * 必须写回 db.platformSettings，否则 GET 分支读 db.platformSettings[0]
+       * 永远是 undefined —— 表现为「保存成功、刷新后回到默认值」，
+       * 而操作日志里显示保存成功，最容易被误判成后端问题。
+       */
+      ;(db as unknown as Record<string, unknown>).platformSettings = [next]
       writeOperationLog(admin, '系统设置', '保存平台设置', '1', '平台设置', {}, next)
       save()
       return ok(next) as MockResult<T>

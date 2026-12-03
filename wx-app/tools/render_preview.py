@@ -2312,6 +2312,9 @@ PAGE_DATA['pages/about/index'] = {
     'serviceQrUrl': '/assets/images/launch-logo.png',
 }
 PAGE_DATA['pages/help/index'] = {
+    # 客服联系方式由运营端下发；预览给一份已配置的样例
+    'servicePhone': '400-800-1234',
+    'serviceWechat': 'xiangshanji-service',
     'faqs': [
         {'id': 'order', 'title': '订单、支付与取消', 'open': True,
          'text': '待付款订单可在订单详情取消；支付后由商家发货。'},

@@ -20,7 +20,12 @@
         <text wx:elif="{{order.status === 4}}">订单已取消，商品已放回货架</text>
         <text wx:elif="{{order.status === 5}}">售后处理中，审核通过后将原路退回</text>
         <text wx:elif="{{order.status === 6}}">退款已完成，款项已原路退回</text>
-        <text wx:if="{{order.expireAt && countdown !== '00:00'}}" class="od-head-cd">{{countdown}}</text>
+        <!-- 待付款倒计时：必须带语义，否则用户看到「14:32」不知道是倒计时还是时间，
+             也不知道超时会自动取消 -->
+        <text
+          wx:if="{{order.expireAt && countdown !== '00:00'}}"
+          class="od-head-cd"
+        >请在 {{countdown}} 内完成支付，超时将自动取消</text>
       </view>
     </view>
 
@@ -97,7 +102,7 @@
     <!-- 商品 -->
     <view class="od-card">
       <view class="od-title">商品清单</view>
-      <view wx:for="{{order.items}}" wx:key="skuId" class="od-item">
+      <view wx:for="{{order.items}}" wx:key="lineKey" class="od-item">
         <image class="od-img" src="{{item.image}}" mode="aspectFill" lazy-load="{{true}}" />
         <view class="od-info">
           <view class="od-nm clamp2">{{item.goodsName}}</view>

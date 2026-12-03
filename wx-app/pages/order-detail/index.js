@@ -117,8 +117,14 @@ Page({
       .then(function (o) {
         const st = config.ORDER_STATUS[o.status] || {};
         self._reloaded = false;
-        const items = (o.items || []).map(function (i) {
-          return Object.assign({}, i, { priceText: money.fen2yuan(i.price) });
+        const items = (o.items || []).map(function (i, idx) {
+          return Object.assign({}, i, {
+            priceText: money.fen2yuan(i.price),
+            // 一单可能多件同商品不同 SKU，单用 skuId 在 skuId 为空时会重复；
+            // 用 goodsId:skuId 复合键，与 adminRules 的行标识同口径。
+            // 末尾带下标兜底：极端情况下两个字段都缺，也不能让所有行撞同一个 key。
+            lineKey: String(i.goodsId) + ':' + String(i.skuId) + '#' + idx,
+          });
         });
         const refund = o.refund
           ? Object.assign({}, o.refund, { amountText: money.fen2yuan(o.refund.amount) })
