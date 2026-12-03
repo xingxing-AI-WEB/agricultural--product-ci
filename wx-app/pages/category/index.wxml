@@ -20,9 +20,14 @@
         <view class="cat-hero">
           <image wx:if="{{heroImage}}" class="cat-hero-pic" src="{{heroImage}}" mode="aspectFill" binderror="onHeroError" />
           <view wx:else class="cat-hero-holder"></view>
+          <!-- 深色遮罩：底部渐深，白字压在图上看清（设计稿 M01） -->
+          <view class="cat-hero-mask"></view>
           <view class="cat-hero-tape"></view>
           <view class="cat-hero-stamp">农货</view>
-          <view class="cat-hero-name serif">{{currentName}}</view>
+          <view class="cat-hero-cap">
+            <view class="cat-hero-name serif">{{currentName}}</view>
+            <view wx:if="{{currentSub}}" class="cat-hero-sub">{{currentSub}}</view>
+          </view>
         </view>
 
         <!-- 商品横向列表 -->
@@ -37,9 +42,7 @@
               wx:key="goodsId"
               goods="{{item}}"
               from="category"
-              bind:cardtap="onGoodsTap"
-              bind:add="onGoodsAdd"
-            />
+              bind:cardtap="onGoodsTap"            />
           </view>
           <view class="cat-tip">共 {{goods.length}} 件商品</view>
         </block>

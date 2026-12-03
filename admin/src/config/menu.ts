@@ -49,9 +49,11 @@ export const MENU_GROUPS: MenuGroup[] = [
       { title: '资金台账', path: '/finance', permission: PERM.LEDGER_VIEW, icon: 'Wallet' },
       { title: '结算对账', path: '/fund/settlement-audit', permission: PERM.FUND_SETTLEMENT_VIEW, icon: 'DocumentChecked' },
       { title: '爱心值台账', path: '/fund/love', permission: PERM.FUND_LOVE_VIEW, icon: 'Star' },
+      { title: '爱心值规则', path: '/fund/love-rules', permission: PERM.FUND_SETTLEMENT_VIEW, icon: 'Setting' },
       { title: '爱心值兑换单', path: '/fund/love-exchange', permission: PERM.FUND_LOVE_VIEW, icon: 'Handbag' },
       { title: '爱心捐赠台账', path: '/fund/donation', permission: PERM.FUND_DONATION_VIEW, icon: 'Present' },
       { title: '公益时长台账', path: '/fund/duration', permission: PERM.FUND_DURATION_VIEW, icon: 'AlarmClock' },
+      { title: '自捐拦截复核', path: '/fund/risk-events', permission: PERM.FUND_RISK_VIEW, icon: 'Warning' },
     ],
   },
   {
@@ -63,6 +65,7 @@ export const MENU_GROUPS: MenuGroup[] = [
       { title: '拍摄任务', path: '/content/shoot', permission: PERM.CONTENT_SHOOT_VIEW, icon: 'Camera' },
       { title: '短视频管理', path: '/content/video', permission: PERM.CONTENT_VIDEO_VIEW, icon: 'VideoCamera' },
       { title: '捐赠证书', path: '/content/cert', permission: PERM.CONTENT_CERT_VIEW, icon: 'Postcard' },
+      { title: '内容审核', path: '/content/audit', permission: PERM.GOODS_VIEW, icon: 'Warning' },
     ],
   },
   {
@@ -74,6 +77,7 @@ export const MENU_GROUPS: MenuGroup[] = [
       { title: '角色管理', path: '/system/role', permission: PERM.ROLE_VIEW, icon: 'Key' },
       { title: '账号管理', path: '/system/admin', permission: PERM.ADMIN_VIEW, icon: 'Avatar' },
       { title: '操作日志', path: '/system/audit', permission: PERM.AUDIT_VIEW, icon: 'Document' },
+      { title: '平台设置', path: '/system/platform-settings', permission: PERM.ADMIN_VIEW, icon: 'Setting' },
     ],
   },
 ]

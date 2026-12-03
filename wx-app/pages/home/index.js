@@ -71,6 +71,19 @@ function prepareStoryCards(list, offset) {
     }
     card.minPriceText = card.minPriceFen ? money.fen2yuan(card.minPriceFen) : '';
     card.whoInitial = (card.displayName || card.name || '').charAt(0);
+    /*
+     * 名字下方的副标（设计稿 M30）：「地区 · 经营类型 · 发货时效」。
+     * 只拼有的字段 —— 缺哪项就跳过，不留「· ·」这种空占位。
+     */
+    const subParts = [];
+    if (card.region) subParts.push(String(card.region));
+    if (card.goodsName) {
+      // 用商品名兜底表示经营类型（如「手作蜂蜜」），避免主副标题完全重复
+      const kind = String(card.goodsName).replace(/\d+\s*(g|kg|斤|装|枚|袋|瓶|罐|盒|件)/gi, '').trim();
+      if (kind) subParts.push(kind);
+    }
+    if (card.deliverText) subParts.push(String(card.deliverText));
+    card.whoSub = subParts.filter(Boolean).join(' · ');
     return card;
   });
 }

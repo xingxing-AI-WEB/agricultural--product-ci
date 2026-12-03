@@ -32,3 +32,106 @@
 .fv-time { margin-top: 7rpx; font-size: 18rpx; color: #A79A84; }
 .fv-arr { width: 25rpx; height: 25rpx; }
 .fv-more { padding: 26rpx 0; text-align: center; font-size: 20rpx; color: #A79A84; }
+
+
+/* ---------------- 汇总条（设计稿 M05）：浅绿手绘底 ---------------- */
+.fv-summary {
+  position: relative;
+  margin: 0 27rpx 22rpx;
+  padding: 30rpx 30rpx 26rpx;
+  border-radius: 20rpx;
+  background: #E3EDE4;
+  border: 1rpx solid rgba(47, 92, 70, 0.14);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+}
+.fv-summary-left {
+  flex: 1;
+  min-width: 0;
+}
+.fv-summary-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10rpx;
+}
+.fv-summary-n {
+  font-size: 76rpx;
+  font-weight: 700;
+  line-height: 1;
+  color: #2F5C46;
+  letter-spacing: -1rpx;
+}
+.fv-summary-t {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #2F5C46;
+}
+.fv-summary-d {
+  margin-top: 8rpx;
+  font-size: 21rpx;
+  color: #5C6F61;
+  line-height: 1.5;
+}
+
+/* 右侧田垄小画：两层弧顶 + 小屋，纯 CSS */
+.fv-summary-art {
+  position: relative;
+  flex: 0 0 186rpx;
+  height: 96rpx;
+}
+.fv-art-hill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+}
+.fv-art-hill-1 {
+  bottom: 0;
+  height: 54rpx;
+  background: rgba(143, 179, 160, 0.55);
+}
+.fv-art-hill-2 {
+  bottom: 0;
+  height: 34rpx;
+  background: rgba(107, 145, 124, 0.42);
+  left: -20rpx;
+  right: -20rpx;
+}
+.fv-art-house {
+  position: absolute;
+  right: 54rpx;
+  bottom: 34rpx;
+  width: 34rpx;
+  height: 22rpx;
+  background: #FFFDF6;
+  border: 1rpx solid rgba(47, 92, 70, 0.55);
+  border-radius: 2rpx;
+}
+.fv-art-house::before {
+  /* 屋顶用一个小方块 + 圆角模拟（clip-path 在小程序端兼容性不稳） */
+  content: '';
+  position: absolute;
+  left: -6rpx;
+  right: -6rpx;
+  top: -12rpx;
+  height: 12rpx;
+  background: rgba(143, 179, 160, 0.9);
+  border-radius: 8rpx 8rpx 0 0;
+}
+
+/* 田垄纹理：两条淡色横带 */
+.fv-art-field {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 6rpx;
+  height: 3rpx;
+  background: rgba(47, 92, 70, 0.18);
+  border-radius: 3rpx;
+}
+.fv-art-field-2 {
+  bottom: 16rpx;
+  opacity: 0.7;
+}

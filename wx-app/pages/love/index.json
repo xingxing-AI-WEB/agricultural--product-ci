@@ -5,6 +5,7 @@
   "backgroundTextStyle": "dark",
   "usingComponents": {
     "nav-bar": "/components/nav-bar/index",
-    "empty": "/components/empty/index"
+    "empty": "/components/empty/index",
+    "love-sprout": "/components/love-sprout/index"
   }
 }

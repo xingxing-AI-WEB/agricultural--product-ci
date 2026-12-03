@@ -72,6 +72,11 @@ const COLLECTION_PK = {
   // ---- 内容与荣誉（F 批次，2026-10-28）：拍摄任务流 ----
   shootTasks: 'id',
   donations: 'id',
+  /*
+   * 风控事件（P0 2026-11-30）：商家自捐拦截台账。这里漏登记 = 拦截消息发出去了、
+   * 库里却没有那行事件 —— 运营端复核页永远空表且不报错（与 merchantMembers 同款静默故障）。
+   */
+  riskEvents: 'id',
   durationOrders: 'id',
   certificates: 'id',
   // ---- 勋章（批次 G，2026-10-30）----

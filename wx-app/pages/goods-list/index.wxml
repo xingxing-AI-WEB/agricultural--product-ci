@@ -3,6 +3,15 @@
 
   <!-- 列表：没有分类筛选、没有搜索、没有排序，就一串商品 -->
   <view class="gl-body">
+    <!-- 农户名片（设计稿 M02）：头像 + 姓名 + 残疾/地区/认证 + 红色助残印章 -->
+    <view wx:if="{{farmerName}}" class="gl-farmer">
+      <view class="gl-farmer-av serif">{{farmerInitial}}</view>
+      <view class="gl-farmer-tx">
+        <view class="gl-farmer-nm">{{farmerName}}</view>
+        <view class="gl-farmer-sub">{{farmerDesc}}</view>
+      </view>
+      <view wx:if="{{isCertified}}" class="gl-seal serif">助残</view>
+    </view>
     <view wx:if="{{firstLoading}}" class="gl-list">
       <view wx:for="{{[1,2,3,4]}}" wx:key="*this" class="gl-sk sk"></view>
     </view>

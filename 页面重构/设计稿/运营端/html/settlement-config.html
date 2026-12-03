@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>分账参数配置 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：分账配置表单分区与试算面板 */
+  .sec-title { display: flex; align-items: center; gap: 8px; font-size: var(--fs-14); font-weight: 600; margin: 20px 0 6px; }
+  .sec-title:first-of-type { margin-top: 0; }
+  .sec-num { width: 22px; height: 22px; border-radius: 50%; background: var(--brand-600); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-family: var(--font-serif); flex-shrink: 0; }
+  .sec-note { font-size: var(--fs-12); color: var(--text-weak); margin: -2px 0 8px; }
+  .radio-group { display: flex; flex-wrap: wrap; gap: 8px; }
+  .radio-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 1px solid var(--border); border-radius: var(--r-6); font-size: var(--fs-13); color: var(--text-body); background: var(--bg-card); }
+  .radio-pill .dot-r { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--text-weak); display: inline-block; }
+  .radio-pill.active { border-color: var(--brand-600); color: var(--brand-700); background: var(--brand-100); }
+  .radio-pill.active .dot-r { background: var(--brand-600); border-color: var(--brand-600); }
+  .radio-pill.disabled { color: var(--text-weak); background: var(--bg-subtle); }
+  .inline-fields { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; }
+  .inline-fields .if-item { display: flex; align-items: center; gap: 8px; font-size: var(--fs-13); color: var(--text-body); }
+  .inline-fields .input { min-width: 96px; width: 96px; }
+  .switch-line { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-13); color: var(--text-body); }
+  .switch-box { width: 34px; height: 18px; border-radius: 999px; background: var(--brand-600); position: relative; display: inline-block; flex-shrink: 0; }
+  .switch-box::after { content: ""; position: absolute; top: 2px; right: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+  .switch-box.off { background: #D4D4D8; }
+  .switch-box.off::after { right: auto; left: 2px; }
+  .val-input { height: 32px; border: 1px solid var(--border); border-radius: var(--r-6); padding: 0 12px; font-size: var(--fs-13); width: 120px; font-family: var(--font-serif); color: var(--amount-700); }
+  .form-foot-bar { display: flex; align-items: center; gap: 12px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+  .form-foot-bar .grow { flex: 1; font-size: var(--fs-12); color: var(--text-weak); }
+  .try-panel { position: sticky; top: 76px; }
+  .try-table th, .try-table td { text-align: right; }
+  .try-table th:first-child, .try-table td:first-child { text-align: left; }
+  .try-diff { font-family: var(--font-serif); font-weight: 600; }
+  .upload-mock { border: 1px dashed var(--border); border-radius: var(--r-6); padding: 16px; text-align: center; color: var(--text-weak); font-size: var(--fs-13); background: var(--bg-subtle); }
+</style>
+</head>
+<body>
+
+<div class="app-frame">
+  <aside class="sidebar">
+    <div class="logo-row"><div class="logo-mark">乡</div><div class="brand-name">乡善集</div></div>
+    <div class="brand-sub">运营管理平台</div>
+
+    <div class="menu-group-title">支撑</div>
+    <div class="menu-item"><span class="mi-ico">●</span>工作台</div>
+    <div class="menu-item"><span class="mi-ico">●</span>数据统计</div>
+
+    <div class="menu-group-title">人和货</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>农户管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>订单管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>发货与收货</div>
+
+    <div class="menu-group-title">钱 · 资金与结算</div>
+    <div class="menu-item active"><span class="mi-ico">¥</span>分账参数配置</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>结算管理</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>分销佣金</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>资金台账</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>结算对账</div>
+    <div class="menu-item"><span class="mi-ico">♥</span>爱心值台账</div>
+    <div class="menu-item"><span class="mi-ico">♥</span>爱心值兑换单</div>
+    <div class="menu-item"><span class="mi-ico">♥</span>爱心捐赠</div>
+
+    <div class="sidebar-footer">
+      <div class="avatar">营</div>
+      <div>运营·林青<br><span style="color:var(--brand-400);font-size:12px;">平台运营组</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">乡善集 › <b>钱 · 资金与结算 › 分账参数配置</b></div>
+      <div class="search-box">⌕ 搜索订单、商品或农户 <span style="margin-left:auto;">Ctrl K</span></div>
+      <div class="topbar-right">
+        <div class="bell">🔔<span class="dot">5</span></div>
+        <div>运营·林青 ▾</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="page-head">
+        <div>
+          <div class="ph-title">分账参数配置</div>
+          <div class="ph-sub">全局默认 / 品类 / 单品三级分账配置 · 支持试算与版本回滚</div>
+        </div>
+        <div class="ph-extra">
+          <span class="badge info">当前版本 v12 · 生效中</span>
+        </div>
+      </div>
+
+      <!-- 顶部警示条 -->
+      <div class="alert warning">
+        <span>⚠</span>
+        <div>比例未配置的订单将<b>挂起不结算</b>；三方分成中<b>留空 = 继承上层</b>（空不提交，不等于 0）；三方分成合计须等于 <b>100%</b> 才能保存，修改仅生成新版本、版本只增不删。</div>
+      </div>
+
+      <!-- 左栏表单 + 右栏试算面板 -->
+      <div class="two-col wide-left">
+        <!-- 左：分账参数表单 -->
+        <div class="panel-card">
+          <div class="pc-head">
+            <div>
+              <div class="pc-title">分账参数</div>
+              <div class="pc-sub">①~⑦ 分区填写 · 层级为「品类 / 单品」时，仅 L1 字段隐藏</div>
+            </div>
+          </div>
+          <div class="pc-body">
+
+            <!-- ① 生效范围 -->
+            <div class="sec-title"><span class="sec-num">1</span>生效范围</div>
+            <div class="sec-note">配置层级决定下方字段的可见范围与继承规则。</div>
+            <div class="form-row">
+              <div class="fr-label"><span class="req">*</span>配置层级</div>
+              <div class="fr-control">
+                <div class="radio-group">
+                  <span class="radio-pill active"><span class="dot-r"></span>全局默认</span>
+                  <span class="radio-pill"><span class="dot-r"></span>品类</span>
+                  <span class="radio-pill"><span class="dot-r"></span>单品</span>
+                </div>
+                <div class="sec-note" style="margin-top:6px;">仅 L1（全局）可编辑全部字段；L2 / L3 隐藏的字段自动继承上层。</div>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="fr-label">选择对象</div>
+              <div class="fr-control">
+                <select class="select" disabled style="opacity:.6;"><option>全部品类（继承全局）</option><option>生鲜初级</option><option>加工食品</option></select>
+                <div class="sec-note" style="margin-top:6px;">层级为「品类 / 单品」时选择生效对象；当前为全局默认，无需选择。</div>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="fr-label">当前版本信息</div>
+              <div class="fr-control">
+                <span class="badge success">v12 生效中</span>
+                <span class="cell-weak" style="margin-left:8px;">更新人 林青 · 更新时间 2026-11-28 14:20 · 生效订单 1,284 笔</span>
+              </div>
+            </div>
+
+            <!-- ② 三方分成 -->
+            <div class="sec-title"><span class="sec-num">2</span>三方分成</div>
+            <div class="sec-note">实时合计校验，合计须等于 100% 才可保存；留空项继承上层。</div>
+            <div class="form-row">
+              <div class="fr-label"><span class="req">*</span>供货方分成</div>
+              <div class="fr-control"><input class="val-input" type="text" value="92"><span class="cell-weak">%（助残农户 / 供货主体所得）</span></div>
+            </div>
+            <div class="form-row">
+              <div class="fr-label"><span class="req">*</span>平台服务费</div>
+              <div class="fr-control"><input class="val-input" type="text" value="5"><span class="cell-weak">%（平台运营与履约服务）</span></div>
+            </div>
+            <div class="form-row">
+              <div class="fr-label"><span class="req">*</span>推广员科目</div>
+              <div class="fr-control"><input class="val-input" type="text" value="3"><span class="cell-weak">%（分销佣金计提来源）</span></div>
+            </div>
+            <div class="form-row">
+              <div class="fr-label">合计校验</div>
+              <div class="fr-control">
+                <span class="badge success">✓ 合计 100% · 校验通过</span>
+                <span class="cell-weak" style="margin-left:8px;">92% + 5% + 3% = 100%</span>
+              </div>
+            </div>
+
+            <!-- ③ 佣金池占比 -->
+            <div class="sec-title"><span class="sec-num">3</span>佣金池占比</div>
+            <div class="form-row">
+              <div class="fr-label"><span class="req">*</span>佣金池占比</div>
+              <div class="fr-control">
+                <input class="val-input" type="text" value="1.8"><span class="cell-weak">%（自推广员科目中划入佣金池）</span>
+                <div style="margin-top:6px;"><span class="badge success">✓ 校验通过</span><span class="cell-weak" style="margin-left:8px;">≤ 40% 上限，且 ≤ 推广员科目 3.0%</span></div>
+              </div>
+            </div>
+
+            <!-- ④ 佣金池内分配 -->
+            <div class="sec-title"><span class="sec-num">4</span>佣金池内分配</div>
+            <div class="sec-note">出单人 + 推荐人自动补齐 100%；最多 1 层推荐关系。</div>
+            <div class="form-row">
+              <div class="fr-label"><span class="req">*</span>出单人占比</div>
+              <div class="fr-control"><input class="val-input" type="text" value="70"><span class="cell-weak">%</span></div>
+            </div>
+            <div class="form-row">
+              <div class="fr-label"><span class="req">*</span>推荐人占比</div>
+              <div class="fr-control">
+                <input class="val-input" type="text" value="30"><span class="cell-weak">%</span>
+                <div style="margin-top:6px;"><span class="badge success">✓ 已自动补齐 100%</span></div>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="fr-label">归属说明</div>
+              <div class="fr-control">
+                <span class="badge warning">提示</span>
+                <span class="cell-weak" style="margin-left:8px;">推荐人为 0 时佣金全部归出单人并提示；推荐层级最多 1 层，多级关系只记直接推荐人。</span>
+              </div>
+            </div>
+
+            <!-- ⑤ 技术服务费与税金 -->
+            <div class="sec-title"><span class="sec-num">5</span>技术服务费与税金</div>
+            <div class="form-row">
+              <div class="fr-label"><span class="req">*</span>计费口径</div>
+              <div class="fr-control">
+                <div class="radio-group">
+                  <span class="radio-pill active"><span class="dot-r"></span>按订单实付</span>
+                  <span class="radio-pill"><span class="dot-r"></span>按供货方分成</span>
+                </div>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="fr-label"><span class="req">*</span>税率</div>
+              <div class="fr-control"><input class="val-input" type="text" value="6"><span class="cell-weak">%（技术服务费增值税）</span></div>
+            </div>
+
+            <!-- ⑥ 结算与爱心值 -->
+            <div class="sec-title"><span class="sec-num">6</span>结算与爱心值</div>
+            <div class="sec-note">以下参数<b>仅全局层可编辑</b>，品类 / 单品层自动继承。</div>
+            <div class="form-row">
+              <div class="fr-label"><span class="req">*</span>结算周期</div>
+              <div class="fr-control"><input class="val-input" type="text" value="T+7" style="width:96px;"><span class="cell-weak">天 · 结算单生成后 N 天确认应付</span></div>
+            </div>
+            <div class="form-row">
+              <div class="fr-label">爱心值汇率</div>
+              <div class="fr-control"><input class="val-input" type="text" value="1" style="width:96px;"><span class="cell-weak">个 / 元 · 爱心值按整数个计，不转元提现</span></div>
+            </div>
+            <div class="form-row">
+              <div class="fr-label">兑换与提现</div>
+              <div class="fr-control">
+                <div class="inline-fields">
+                  <span class="switch-line"><span class="switch-box"></span>兑换开关 开启</span>
+                  <span class="if-item">提现门槛 <input class="input" type="text" value="500" style="width:80px;"> 个</span>
+                  <span class="if-item">单笔上限 <input class="input" type="text" value="2000" style="width:80px;"> 个</span>
+                </div>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="fr-label">每日暖心与连签</div>
+              <div class="fr-control">
+                <div class="inline-fields">
+                  <span class="if-item">每日每户 <input class="input" type="text" value="1" style="width:80px;"> 个</span>
+                  <span class="if-item">连签 7 天 +<input class="input" type="text" value="3" style="width:80px;"> 个</span>
+                </div>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="fr-label">捐赠设置</div>
+              <div class="fr-control">
+                <div class="inline-fields">
+                  <span class="switch-line"><span class="switch-box"></span>捐赠开关 开启</span>
+                  <span class="if-item">捐赠下限 <input class="input" type="text" value="10" style="width:80px;"> 个</span>
+                  <span class="if-item">平台分成 <input class="input" type="text" value="20" style="width:80px;"> %</span>
+                </div>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="fr-label">确认与售后</div>
+              <div class="fr-control">
+                <div class="inline-fields">
+                  <span class="if-item">自动确认 <input class="input" type="text" value="7" style="width:80px;"> 天</span>
+                  <span class="if-item">售后窗口 <input class="input" type="text" value="7" style="width:80px;"> 天</span>
+                  <span class="if-item">抵扣上限 <input class="input" type="text" value="30" style="width:80px;"> %</span>
+                </div>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="fr-label">增值开关</div>
+              <div class="fr-control">
+                <div class="inline-fields">
+                  <span class="switch-line"><span class="switch-box"></span>加工食品 开启</span>
+                  <span class="if-item">视频加热 1 天 <span class="cell-amount">¥50</span> / 7 天 <span class="cell-amount">¥300</span> / 30 天 <span class="cell-amount">¥1,200</span></span>
+                </div>
+              </div>
+            </div>
+
+            <!-- ⑦ 无推荐人归属 -->
+            <div class="sec-title"><span class="sec-num">7</span>无推荐人归属</div>
+            <div class="sec-note">仅全局层可配置；历史配置项已禁用，仅作留痕。</div>
+            <div class="form-row">
+              <div class="fr-label"><span class="req">*</span>无推荐人归属</div>
+              <div class="fr-control">
+                <select class="select"><option>归出单人</option><option>归公益池（历史项）</option></select>
+                <div class="sec-note" style="margin-top:6px;"><span class="radio-pill disabled">归公益池 · 历史项已禁用</span></div>
+              </div>
+            </div>
+
+            <!-- 底栏：保存为新版本 -->
+            <div class="form-foot-bar">
+              <button class="btn primary" type="button">保存为新版本</button>
+              <button class="btn" type="button">取消修改</button>
+              <span class="grow">保存即生成新版本（版本只增不删）；留空项继承上层，不提交为 0。</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右：试算面板（sticky） -->
+        <div class="panel-card try-panel">
+          <div class="pc-head">
+            <div>
+              <div class="pc-title">试算面板</div>
+              <div class="pc-sub">输入订单金额，由服务端实时试算各科目分配</div>
+            </div>
+          </div>
+          <div class="pc-body">
+            <div class="form-row">
+              <div class="fr-label"><span class="req">*</span>订单实付金额</div>
+              <div class="fr-control">
+                <input class="val-input" type="text" value="128.00" style="width:140px;">
+                <button class="btn primary sm" type="button" style="margin-left:10px;">试算</button>
+              </div>
+            </div>
+
+            <div style="font-size:var(--fs-13);font-weight:600;margin:14px 0 8px;">改前 / 改后对比</div>
+            <div class="table-wrap">
+              <table class="data-table try-table">
+                <thead>
+                  <tr><th>科目</th><th>改前</th><th>改后</th><th>差异</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>供货方分成（92%）</td><td class="cell-amount">¥117.76</td><td class="cell-amount">¥117.76</td><td class="try-diff cell-weak">—</td></tr>
+                  <tr><td>平台服务费（5%）</td><td class="cell-amount">¥6.40</td><td class="cell-amount">¥6.40</td><td class="try-diff cell-weak">—</td></tr>
+                  <tr><td>推广员科目（3%）</td><td class="cell-amount">¥3.84</td><td class="cell-amount">¥3.84</td><td class="try-diff cell-weak">—</td></tr>
+                  <tr><td>佣金池（1.8%→2.0%）</td><td class="cell-amount">¥2.30</td><td class="cell-amount">¥2.56</td><td class="try-diff" style="color:var(--amount-700);">+¥0.26</td></tr>
+                  <tr><td>技术服务费（6%）</td><td class="cell-amount">¥7.68</td><td class="cell-amount">¥7.68</td><td class="try-diff cell-weak">—</td></tr>
+                  <tr><td>税金（6%）</td><td class="cell-amount">¥0.46</td><td class="cell-amount">¥0.46</td><td class="try-diff cell-weak">—</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- 校验条 -->
+            <div class="alert success" style="margin:14px 0 0;">
+              <span>✓</span>
+              <div>校验通过：三方分成合计 <b>100.0%</b>，佣金池 2.0% ≤ 推广员科目 3.0%，可保存为新版本。</div>
+            </div>
+            <div class="sec-note" style="margin-top:8px;">试算结果由服务端计算，页面仅展示；尾差按平台科目归集，不向农户分摊。</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 变更记录表 -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div>
+            <div class="pc-title">变更记录</div>
+            <div class="pc-sub">版本只增不删 · 可回滚到历史版本（回滚同样生成新版本）</div>
+          </div>
+          <div class="pc-extra"><span class="badge neutral">共 24 个版本</span></div>
+        </div>
+        <div class="pc-body no-pad">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width:80px;">版本</th>
+                  <th style="width:90px;">操作人</th>
+                  <th style="width:150px;">时间</th>
+                  <th>变更内容（diff）</th>
+                  <th style="width:120px;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="badge success">v12</span></td>
+                  <td>林青</td>
+                  <td class="cell-weak">2026-11-28 14:20</td>
+                  <td>品类「生鲜初级」：供货方分成 90%→<b>92%</b>，佣金池占比 1.5%→<b>1.8%</b></td>
+                  <td><div class="row-actions"><a class="act" href="settlement-config.html">回滚到此版</a></div></td>
+                </tr>
+                <tr>
+                  <td><span class="badge neutral">v11</span></td>
+                  <td>周敏</td>
+                  <td class="cell-weak">2026-11-20 09:45</td>
+                  <td>全局默认：结算周期 T+5→<b>T+7</b>；新增视频加热定价（1/7/30 天）</td>
+                  <td><div class="row-actions"><a class="act" href="settlement-config.html">回滚到此版</a></div></td>
+                </tr>
+                <tr>
+                  <td><span class="badge neutral">v10</span></td>
+                  <td>林青</td>
+                  <td class="cell-weak">2026-11-12 16:30</td>
+                  <td>全局默认：捐赠平台分成 15%→<b>20%</b>，抵扣上限 20%→<b>30%</b></td>
+                  <td><div class="row-actions"><a class="act" href="settlement-config.html">回滚到此版</a></div></td>
+                </tr>
+                <tr>
+                  <td><span class="badge neutral">v9</span></td>
+                  <td>陈立</td>
+                  <td class="cell-weak">2026-11-05 11:08</td>
+                  <td>品类「加工食品」：开通资质校验开关，税率确认为 <b>6%</b></td>
+                  <td><div class="row-actions"><a class="act" href="settlement-config.html">回滚到此版</a></div></td>
+                </tr>
+                <tr>
+                  <td><span class="badge neutral">v8</span></td>
+                  <td>周敏</td>
+                  <td class="cell-weak">2026-10-28 15:22</td>
+                  <td>全局默认：推广员科目 2%→<b>3%</b>，连签奖励 2 个→<b>3 个</b></td>
+                  <td><div class="row-actions"><a class="act" href="settlement-config.html">回滚到此版</a></div></td>
+                </tr>
+                <tr>
+                  <td><span class="badge neutral">v7</span></td>
+                  <td>林青</td>
+                  <td class="cell-weak">2026-10-15 10:02</td>
+                  <td>初始化分账参数：三方分成 92% / 5% / 3%，佣金池 1.5%</td>
+                  <td><div class="row-actions"><a class="act" href="settlement-config.html">回滚到此版</a></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="pager">
+          <span>共 24 条</span>
+          <div class="pages">
+            <span class="pg">‹</span>
+            <span class="pg active">1</span>
+            <span class="pg">2</span>
+            <span class="pg">3</span>
+            <span class="pg">›</span>
+            <span class="cell-weak">10 条/页</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§4.1 · 页面标识：settlement-config</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

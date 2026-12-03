@@ -95,8 +95,8 @@
       </view>
 
       <view class="me-field">
-        <view class="me-label">商品视频（选填）</view>
-        <view wx:if="{{videoUrl || videoMediaId || videoUploading}}" class="me-video-box">
+        <view class="me-label">商品视频（1 个）</view>
+        <view wx:if="{{videoUrl || videoMediaId || videoUploading || videoStatus}}" class="me-video-box">
           <video
             wx:if="{{videoUrl}}"
             class="me-video"
@@ -107,7 +107,20 @@
             show-center-play-btn="{{true}}"
           ></video>
           <view wx:else class="me-video-ph">
-            <text>{{videoUploading ? '上传中…' : (videoStatusText || '转码中…')}}</text>
+            <image wx:if="{{videoPoster}}" class="me-video-ph-img" src="{{videoPoster}}" mode="aspectFill" />
+            <view class="me-video-play-btn">
+              <view class="ic ic-play-white"></view>
+            </view>
+            <view wx:if="{{videoStatus === 'transcoding' || videoStatusText}}" class="me-video-transcode">
+              <view class="me-video-progress">
+                <view class="me-video-progress-fill" style="width:{{videoProgress}}%"></view>
+              </view>
+              <text class="me-video-transcode-tx">{{videoStatusText || '处理中'}}</text>
+            </view>
+          </view>
+          <view class="me-video-info">
+            <text>MP4 / MOV · ≤96MB · 720×720</text>
+            <text class="me-video-info-tip">转码完成后买家才可见</text>
           </view>
           <view class="me-video-ops">
             <text class="me-video-op" bindtap="onPreviewVideo">预览</text>
@@ -118,10 +131,6 @@
           <view class="ic ic-camera-ink3 me-upload-ic"></view>
           <text>选择视频</text>
         </view>
-        <view wx:if="{{videoStatus && videoStatus !== 'ready'}}" class="me-tip">
-          {{videoStatusText || '处理中'}}{{videoError ? '：' + videoError : ''}}
-        </view>
-        <view class="me-tip">最多 1 个，支持 MP4 / MOV；压缩后不超过 96MB，上传后自动转码为 720×720 并生成封面，完成前买家看不到。</view>
       </view>
 
       <block wx:if="{{goodsTypes[goodsTypeIndex].key === 2}}">
@@ -158,6 +167,7 @@
       <view class="me-field">
         <view class="me-label">商品简介</view>
         <textarea class="me-textarea" value="{{description}}" maxlength="300" placeholder="产地、工艺、助残故事等" placeholder-class="me-ph" bindinput="onDesc" />
+        <view class="me-desc-count">{{description.length || 0}}/300</view>
       </view>
     </view>
 

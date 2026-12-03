@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>运费模板 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：宽弹窗、区域规则表、开关 */
+  .dialog-mock.wide { width: 860px; max-width: 100%; }
+  .rule-table td, .rule-table th { padding: 8px 10px; font-size: var(--fs-12); }
+  .rule-table .rd {
+    width: 13px; height: 13px; border-radius: 50%; border: 1px solid var(--border);
+    background: var(--bg-card); display: inline-block; vertical-align: middle;
+  }
+  .rule-table .rd.on { border-color: var(--brand-600); background: var(--brand-600); }
+  .rule-table .tag-off { color: var(--text-weak); }
+  .switch {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: var(--fs-13); color: var(--text-body);
+  }
+  .switch i {
+    width: 34px; height: 18px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--bg-subtle); position: relative; display: inline-block;
+  }
+  .switch i::after {
+    content: ""; position: absolute; top: 1px; left: 1px; width: 14px; height: 14px;
+    border-radius: 50%; background: var(--text-weak);
+  }
+  .switch.on i { background: var(--brand-600); border-color: var(--brand-600); }
+  .switch.on i::after { left: 17px; background: #fff; }
+  .fr-sub { display: block; font-size: var(--fs-12); color: var(--text-weak); margin-top: 2px; }
+</style>
+</head>
+<body>
+
+<div class="app-frame">
+  <aside class="sidebar">
+    <div class="logo-row"><div class="logo-mark">乡</div><div class="brand-name">乡善集</div></div>
+    <div class="brand-sub">运营管理平台</div>
+
+    <div class="menu-group-title">支撑</div>
+    <div class="menu-item"><span class="mi-ico">●</span>工作台</div>
+    <div class="menu-item"><span class="mi-ico">●</span>数据统计</div>
+
+    <div class="menu-group-title">人和货</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>违禁词库</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>农户管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>用户查询</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>店铺管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>履约点</div>
+    <div class="menu-item active"><span class="mi-ico">≡</span>运费模板</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>订单管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>发货与收货</div>
+
+    <div class="sidebar-footer">
+      <div class="avatar">营</div>
+      <div>运营·林青<br><span style="color:var(--brand-400);font-size:12px;">平台运营组</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">乡善集 › <b>人和货 › 运费模板</b></div>
+      <div class="search-box">⌕ 搜索订单、商品或农户 <span style="margin-left:auto;">Ctrl K</span></div>
+      <div class="topbar-right">
+        <div class="bell">🔔<span class="dot">5</span></div>
+        <div>运营·林青 ▾</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="page-head">
+        <div>
+          <div class="ph-title">运费模板</div>
+          <div class="ph-sub">基础运费 + 满额包邮 + 偏远附加 + 区域规则 · 模板在店铺编辑页选用</div>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="pc-head">
+          <div>
+            <div class="pc-title">运费模板列表</div>
+            <div class="pc-sub">每个店铺选用一套模板；必须且只能一个默认区域，省份不可重复</div>
+          </div>
+          <div class="pc-extra">
+            <button class="btn primary" type="button">+ 新建模板</button>
+          </div>
+        </div>
+
+        <!-- 工具栏：关键词 + 启停筛选 + 导出 -->
+        <div class="toolbar">
+          <input class="input placeholder" type="text" placeholder="搜索模板名">
+          <select class="select"><option>全部状态</option><option>启用</option><option>停用</option></select>
+          <span class="grow"></span>
+          <button class="btn" type="button">导出模板</button>
+        </div>
+
+        <!-- 运费模板表格 -->
+        <div class="pc-body no-pad">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>模板名</th>
+                  <th>基础运费</th>
+                  <th>包邮门槛</th>
+                  <th>运费</th>
+                  <th>起送价</th>
+                  <th>偏远地区</th>
+                  <th style="width:160px;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><div class="cell-strong">山货全域标准模板</div><div class="fr-sub">12 家店铺在用 · 区域 6 条</div></td>
+                  <td class="cell-amount">¥5.00</td>
+                  <td>满 ¥60</td>
+                  <td><span class="badge success">正常</span></td>
+                  <td class="cell-amount">¥20.00</td>
+                  <td>新疆 +¥15 · 西藏 +¥15</td>
+                  <td><div class="row-actions"><a class="act" href="#">编辑</a><a class="act" href="#">停用</a></div></td>
+                </tr>
+                <tr>
+                  <td><div class="cell-strong">老石家山货铺专属</div><div class="fr-sub">1 家店铺在用 · 区域 4 条</div></td>
+                  <td class="cell-amount">¥4.00</td>
+                  <td>满 ¥49</td>
+                  <td><span class="badge success">正常</span></td>
+                  <td class="cell-amount">¥15.00</td>
+                  <td>新疆 +¥12 · 西藏 +¥12</td>
+                  <td><div class="row-actions"><a class="act" href="#">编辑</a><a class="act" href="#">停用</a></div></td>
+                </tr>
+                <tr>
+                  <td><div class="cell-strong">韦守田山货铺运费</div><div class="fr-sub">1 家店铺在用 · 区域 3 条</div></td>
+                  <td class="cell-amount">¥3.00</td>
+                  <td>满 ¥39</td>
+                  <td><span class="badge success">正常</span></td>
+                  <td class="cell-amount">¥12.00</td>
+                  <td>无附加</td>
+                  <td><div class="row-actions"><a class="act" href="#">编辑</a><a class="act" href="#">停用</a></div></td>
+                </tr>
+                <tr>
+                  <td><div class="cell-strong">梁秀兰手作铺满包邮</div><div class="fr-sub">1 家店铺在用 · 区域 2 条</div></td>
+                  <td class="cell-amount">¥6.00</td>
+                  <td>满 ¥88</td>
+                  <td><span class="badge success">正常</span></td>
+                  <td class="cell-amount">¥30.00</td>
+                  <td>新疆 +¥20 · 西藏 +¥20 · 内蒙古 +¥10</td>
+                  <td><div class="row-actions"><a class="act" href="#">编辑</a><a class="act" href="#">停用</a></div></td>
+                </tr>
+                <tr>
+                  <td><div class="cell-strong">陈石保竹艺大件模板</div><div class="fr-sub">1 家店铺在用 · 区域 3 条</div></td>
+                  <td class="cell-amount">¥10.00</td>
+                  <td>满 ¥150</td>
+                  <td><span class="badge success">正常</span></td>
+                  <td class="cell-amount">¥45.00</td>
+                  <td>新疆 +¥30 · 西藏 +¥30</td>
+                  <td><div class="row-actions"><a class="act" href="#">编辑</a><a class="act" href="#">停用</a></div></td>
+                </tr>
+                <tr>
+                  <td><div class="cell-strong">蓝阿婆山货铺运费</div><div class="fr-sub">1 家店铺在用 · 区域 4 条</div></td>
+                  <td class="cell-amount">¥5.00</td>
+                  <td>满 ¥59</td>
+                  <td><span class="badge neutral">全场免</span></td>
+                  <td class="cell-amount">¥18.00</td>
+                  <td>新疆 +¥12 · 西藏 +¥12</td>
+                  <td><div class="row-actions"><a class="act" href="#">编辑</a><a class="act" href="#">停用</a></div></td>
+                </tr>
+                <tr>
+                  <td><div class="cell-strong" style="color:var(--text-weak);">吴阿香助残山货模板</div><div class="fr-sub">0 家店铺在用 · 区域 2 条</div></td>
+                  <td class="cell-amount" style="color:var(--text-weak);">¥4.00</td>
+                  <td style="color:var(--text-weak);">满 ¥39</td>
+                  <td><span class="badge neutral">全场免</span></td>
+                  <td class="cell-amount" style="color:var(--text-weak);">¥12.00</td>
+                  <td style="color:var(--text-weak);">无附加</td>
+                  <td><div class="row-actions"><a class="act" href="#">编辑</a><a class="act weak" href="#">启用</a></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pager">
+          <span>共 18 条</span>
+          <div class="pages">
+            <span class="pg">‹</span>
+            <span class="pg active">1</span>
+            <span class="pg">2</span>
+            <span class="pg">›</span>
+            <span class="cell-weak">10 条/页</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 弹窗态：新建 / 编辑运费模板（宽布局） -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div><div class="pc-title">弹窗态 · 新建 / 编辑运费模板</div><div class="pc-sub">宽弹窗：区域规则可编辑表 + 新增区域 · 重量计费开关控制首重 / 续重加收</div></div>
+        </div>
+        <div class="pc-body">
+          <div class="dialog-mock wide">
+            <div class="dm-mask-note"></div>
+            <div class="dm-head">编辑运费模板 · 山货全域标准模板<span class="dm-close">×</span></div>
+            <div class="dm-body">
+              <div class="form-row">
+                <div class="fr-label"><span class="req">*</span>模板名称</div>
+                <div class="fr-control"><input class="input" style="width:100%;min-width:0;" type="text" value="山货全域标准模板"></div>
+              </div>
+              <div class="form-row">
+                <div class="fr-label">全场免运费</div>
+                <div class="fr-control"><span class="switch"><i></i>关闭（按区域规则计费）</span></div>
+              </div>
+              <div class="form-row">
+                <div class="fr-label"><span class="req">*</span>基础运费 / 包邮门槛</div>
+                <div class="fr-control" style="display:flex;gap:10px;">
+                  <input class="input" style="width:140px;min-width:0;" type="text" value="5.00">
+                  <span class="cell-weak">元，满</span>
+                  <input class="input" style="width:120px;min-width:0;" type="text" value="60">
+                  <span class="cell-weak">元包邮</span>
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="fr-label"><span class="req">*</span>起送价 / 包装重量</div>
+                <div class="fr-control" style="display:flex;gap:10px;">
+                  <input class="input" style="width:140px;min-width:0;" type="text" value="20.00">
+                  <span class="cell-weak">元，单件包装</span>
+                  <input class="input" style="width:100px;min-width:0;" type="text" value="1.0">
+                  <span class="cell-weak">kg</span>
+                </div>
+              </div>
+              <div class="form-row" style="align-items:center;">
+                <div class="fr-label">重量计费</div>
+                <div class="fr-control"><span class="switch on"><i></i>按首重 / 续重加收（区域规则中生效）</span></div>
+              </div>
+
+              <div style="display:flex;align-items:center;gap:10px;margin:14px 0 8px;">
+                <div style="font-size:var(--fs-14);font-weight:600;">区域规则</div>
+                <span class="cell-weak">必须且只能一个默认区域 · 省份不可重复</span>
+                <span class="grow" style="flex:1;"></span>
+                <button class="btn sm ghost" type="button">+ 新增区域</button>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table rule-table">
+                  <thead>
+                    <tr>
+                      <th>区域名</th>
+                      <th>省份</th>
+                      <th>默认</th>
+                      <th>首重首费</th>
+                      <th>续重续费</th>
+                      <th>包邮门槛</th>
+                      <th>停发</th>
+                      <th>操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>全国（默认）</td>
+                      <td>全国</td>
+                      <td><span class="rd on"></span></td>
+                      <td>1kg · ¥5.00</td>
+                      <td>+1kg · ¥1.50</td>
+                      <td>满 ¥60</td>
+                      <td><span class="tag-off">否</span></td>
+                      <td><a class="act danger" href="#">删除</a></td>
+                    </tr>
+                    <tr>
+                      <td>西北偏远</td>
+                      <td>新疆、西藏</td>
+                      <td><span class="rd"></span></td>
+                      <td>1kg · ¥15.00</td>
+                      <td>+1kg · ¥4.00</td>
+                      <td>满 ¥99</td>
+                      <td><span class="tag-off">否</span></td>
+                      <td><a class="act danger" href="#">删除</a></td>
+                    </tr>
+                    <tr>
+                      <td>塞外边远</td>
+                      <td>内蒙古</td>
+                      <td><span class="rd"></span></td>
+                      <td>1kg · ¥10.00</td>
+                      <td>+1kg · ¥3.00</td>
+                      <td>满 ¥80</td>
+                      <td><span class="badge warning">停发</span></td>
+                      <td><a class="act danger" href="#">删除</a></td>
+                    </tr>
+                    <tr>
+                      <td>海岛及偏远</td>
+                      <td>海南</td>
+                      <td><span class="rd"></span></td>
+                      <td>1kg · ¥8.00</td>
+                      <td>+1kg · ¥2.50</td>
+                      <td>满 ¥79</td>
+                      <td><span class="tag-off">否</span></td>
+                      <td><a class="act danger" href="#">删除</a></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="dm-foot">
+              <button class="btn" type="button">取消</button>
+              <button class="btn danger" type="button">删除模板</button>
+              <button class="btn primary" type="button">保存</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§3.11 · 页面标识：freight</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

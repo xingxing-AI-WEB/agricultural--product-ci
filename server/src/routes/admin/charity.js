@@ -43,6 +43,25 @@ function projectInput(p, existingId) {
   };
 }
 
+/**
+ * 审核语义（P1 T3.4）：新建或改动关键内容字段（title/cover/goalFen/startTime/endTime）
+ * 后项目必须重新过审（auditStatus=0 待审、清空旧审核意见），C 端在过审前不可见。
+ *
+ * 为什么只盯这五个字段：计划 T3.4 点名的「关键内容」就是它们（标题/封面/目标金额/
+ * 起止期直接改变用户看到并决定捐赠的东西）。sort/status/recommended、帮扶成果与项目
+ * 动态这类纯运营运营位字段改动不触发重审，避免运营每次微调排序都把项目从 C 端
+ * 摘下来（摘下来 = 捐赠入口消失）。
+ */
+const AUDIT_KEY_FIELDS = ['title', 'cover', 'goalFen', 'startTime', 'endTime'];
+
+function auditTouched(existing, next) {
+  if (!existing) return true; // 新建一律进待审（新建行必须显式 0，不吃 viewOf 的 undefined 兜底）
+  return AUDIT_KEY_FIELDS.some(function (k) {
+    return String(existing[k] === undefined || existing[k] === null ? '' : existing[k]) !==
+      String(next[k] === undefined || next[k] === null ? '' : next[k]);
+  });
+}
+
 function saveProject(d, admin, p) {
   // 先把默认项目实体化：否则第一个新建项目会拿到 projectId=1，和虚拟默认项目撞号
   const projects = charityProject.ensureProjects(d);
@@ -50,6 +69,7 @@ function saveProject(d, admin, p) {
   let row = requested
     ? projects.filter(function (x) { return Number(x.projectId) === requested; })[0]
     : null;
+  const before = row ? Object.assign({}, row) : null;
   const next = projectInput(p, row && row.projectId);
   if (!row) {
     const max = projects.reduce(function (m, x) {
@@ -66,9 +86,25 @@ function saveProject(d, admin, p) {
       if (Number(x.projectId) !== Number(row.projectId)) x.recommended = false;
     });
   }
+  /*
+   * 保存人持 charity:project:audit 时保存即通过：运营专员这个角色本身就持有审核权
+   * （授权表见 adminRules/seed），再让他「保存→等审→再点通过」只是多一次无效点击；
+   * 超管随时可在审核列改判。无 audit 权的保存人只能得到待审项目。
+   */
+  if (auditTouched(before, next)) {
+    const canAudit = adminRules.hasPermission(d, admin, 'charity:project:audit');
+    row.auditStatus = canAudit ? 1 : 0;
+    row.auditNote = ''; // 清空旧审核意见：上一轮的驳回原因对这一轮内容已失效
+    row.auditTime = canAudit ? util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss') : '';
+    row.auditAdminName = canAudit ? (admin ? admin.name : '') : '';
+  }
   adminRules.writeOperationLog(d, admin, '助残专区', requested ? '编辑公益项目' : '新增公益项目',
-    String(row.projectId), row.title, {}, {
+    String(row.projectId), row.title, {
+      title: before ? before.title : '',
+      auditStatus: before ? before.auditStatus : undefined,
+    }, {
       title: row.title, goalFen: row.goalFen, status: row.status, recommended: row.recommended,
+      auditStatus: row.auditStatus,
     });
   return row;
 }
@@ -106,8 +142,13 @@ module.exports = {
     auth: 'admin',
     perm: 'charity:content:view',
     handle: function (ctx) {
+      /*
+       * 运营端全量视图（P1 T3.4）：includeUnaudited 让待审/驳回行也出现在列表里，
+       * 否则审核列与审核操作无从谈起。C 端 listOf 默认过滤 auditStatus===1，不受影响。
+       */
       const page = charityProject.listOf(ctx.d, {
         activeOnly: false,
+        includeUnaudited: true,
         pageNum: ctx.q.pageNum,
         pageSize: ctx.q.pageSize,
       });
@@ -183,6 +224,149 @@ module.exports = {
       }));
       ctx.save();
       return charityProject.viewOf(ctx.d, row);
+    },
+  },
+
+  /**
+   * 公益项目审核（P1 T3.4）：approve=通过（C 端可见）/ reject=驳回（C 端不可见）。
+   *
+   * 与内容审核（charity/content/audit）的差异：那里提交人不得自审（Q9），这里允许
+   * 再审/改判 —— 项目审核是资金出口的看门人，纠错改判（驳回→通过、通过→驳回）比
+   * 「锁死结论」更重要，且每次审核都会覆盖审核人/时间/意见留下完整轨迹。
+   */
+  'POST /api/admin/charity/project/audit': {
+    auth: 'admin',
+    perm: 'charity:project:audit',
+    handle: function (ctx) {
+      const row = charityProject.ensureProjects(ctx.d).filter(function (p) {
+        return Number(p.projectId) === num(ctx.q.projectId);
+      })[0];
+      if (!row) throw bizError(40407, '公益项目不存在');
+      const action = str(ctx.q.action).trim();
+      if (action !== 'approve' && action !== 'reject') {
+        throw bizError(40011, '审核动作只能是 approve（通过）/ reject（驳回）');
+      }
+      const note = str(ctx.q.note).trim().slice(0, 200);
+      if (action === 'reject' && !note) throw bizError(40011, '驳回必须填写原因');
+      const before = { auditStatus: row.auditStatus };
+      row.auditStatus = action === 'approve' ? 1 : 2;
+      row.auditNote = note;
+      row.auditTime = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+      row.auditAdminName = ctx.admin ? ctx.admin.name : '';
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '助残专区',
+        action === 'approve' ? '公益项目审核通过' : '公益项目审核驳回',
+        String(row.projectId), row.title, before,
+        { auditStatus: row.auditStatus, note: note });
+      ctx.save();
+      return charityProject.viewOf(ctx.d, row);
+    },
+  },
+
+  /**
+   * 额度三方勾稽（P1 T3.3）：捐赠台账 ↔ 拆分恒等式 ↔ 公益池资金台账。
+   *
+   * 三本账各管一段：
+   *   ① donations 每行自带 amountFen = platformFen + merchantFen 恒等式（R3 拆分矩阵）；
+   *   ② welfare/gift/cash 三个爱心值分项合计应等于折算总金额对应的爱心值个数；
+   *   ③ platform_ledger 的 charity_pool 分录是「无推广员时佣金池归公益池」的资金流水，
+   *      与捐赠台账是两本账，这里只做并列对照（同一页看到两个口径），不强行轧平。
+   */
+  'GET /api/admin/charity/projects/reconciliation': {
+    auth: 'admin',
+    perm: 'charity:content:view',
+    handle: function (ctx) {
+      const d = ctx.d;
+      const zero = function () {
+        return { count: 0, amountFen: 0, platformFen: 0, merchantFen: 0, welfareLove: 0, giftLove: 0, cashLove: 0 };
+      };
+      const sums = {};
+      (d.donations || []).forEach(function (x) {
+        const pid = Number(x.targetProjectId || 0);
+        // 与 charityProject.donationBelongsTo 同一归属口径：无项目且无农户 = 公共池捐赠归项目 1
+        const belongs = pid
+          ? pid
+          : (Number(x.targetFarmerId || 0) ? 0 : 1);
+        if (!belongs) return; // 定向农户捐赠不进项目勾稽（它没有项目拆分科目）
+        const s = sums[belongs] || (sums[belongs] = zero());
+        s.count += 1;
+        s.amountFen += Number(x.amountFen) || 0;
+        s.platformFen += Number(x.platformFen) || 0;
+        s.merchantFen += Number(x.merchantFen) || 0;
+        // welfareLove 是 P1 新列（C1 落库），存量行/未合入的驱动下 undefined → 按 0 计
+        s.welfareLove += Number(x.welfareLove || 0);
+        s.giftLove += Number(x.giftLove || 0);
+        s.cashLove += Number(x.cashLove || 0);
+      });
+
+      const rows = charityProject.allOf(d).map(function (p) {
+        const view = charityProject.viewOf(d, p);
+        const s = sums[Number(view.projectId)] || zero();
+        const diffFen = s.amountFen - s.platformFen - s.merchantFen;
+        return {
+          projectId: view.projectId,
+          title: view.title,
+          auditStatus: view.auditStatus,
+          status: view.status,
+          donationCount: s.count,
+          amountFen: s.amountFen,
+          platformFen: s.platformFen,
+          merchantFen: s.merchantFen,
+          welfareLove: s.welfareLove,
+          giftLove: s.giftLove,
+          cashLove: s.cashLove,
+          loveTotal: s.welfareLove + s.giftLove + s.cashLove,
+          diffFen: diffFen,
+          balanced: diffFen === 0,
+        };
+      });
+
+      const total = Object.keys(sums).reduce(function (acc, k) {
+        const s = sums[k];
+        acc.count += s.count;
+        acc.amountFen += s.amountFen;
+        acc.platformFen += s.platformFen;
+        acc.merchantFen += s.merchantFen;
+        acc.welfareLove += s.welfareLove;
+        acc.giftLove += s.giftLove;
+        acc.cashLove += s.cashLove;
+        return acc;
+      }, zero());
+      const totalDiffFen = total.amountFen - total.platformFen - total.merchantFen;
+
+      /*
+       * 公益池资金台账对照（只读）：聚合方式与 routes/admin/finance.js 的台账汇总同款
+       * —— 不依赖数组物理顺序，direction=1 的 charity_pool 分录才是「钱进公益池」。
+       */
+      const pool = (d.platformLedger || []).filter(function (r) {
+        return String(r.bizType || '') === 'charity_pool';
+      });
+      let lastTime = '';
+      pool.forEach(function (r) {
+        if (String(r.createTime || '') > lastTime) lastTime = String(r.createTime || '');
+      });
+      const poolLedger = {
+        count: pool.length,
+        inFen: pool.filter(function (r) { return Number(r.direction) === 1; })
+          .reduce(function (s, r) { return s + Number(r.amountFen || 0); }, 0),
+        outFen: pool.filter(function (r) { return Number(r.direction) === -1; })
+          .reduce(function (s, r) { return s + Number(r.amountFen || 0); }, 0),
+        lastTime: lastTime,
+      };
+
+      return {
+        list: rows,
+        total: rows.length,
+        summary: {
+          donationCount: total.count,
+          amountFen: total.amountFen,
+          platformFen: total.platformFen,
+          merchantFen: total.merchantFen,
+          loveTotal: total.welfareLove + total.giftLove + total.cashLove,
+          diffFen: totalDiffFen,
+          balanced: totalDiffFen === 0,
+        },
+        poolLedger: poolLedger,
+      };
     },
   },
 

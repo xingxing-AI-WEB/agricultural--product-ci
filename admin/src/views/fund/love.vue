@@ -8,7 +8,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { loveApi, type LoveAccount, type LoveCheck, type LoveTransaction, type LoveUserBrief } from '@/api/love'
+import { loveApi, type LoveAccount, type LoveCheck, type LoveTransaction, type LoveUserBrief, type RefundReverseItem, type OverdraftAccount } from '@/api/love'
 import { useUserStore } from '@/store/user'
 import { LOVE_TX_TYPE, PERM } from '@/config/constants'
 import { fen2yuan } from '@/utils/money'
@@ -25,6 +25,10 @@ const tab = ref('accounts')
 const tabs = [
   { key: 'accounts', name: '账户' },
   { key: 'txs', name: '流水' },
+  /* 退款回滚（P1 T3.5）：退款回收流水 + 透支户追偿登记，单独成 Tab ——
+     它和「账户/流水」是两本视角（谁被扣穿、欠了多少、怎么追），
+     混在流水页里运营要在成百上千条流水里翻退款回收，等于没有这个能力。 */
+  { key: 'refund', name: '退款回滚' },
 ]
 
 const loading = ref(false)
@@ -37,6 +41,15 @@ const accPageNum = ref(1)
 const accTotal = ref(0)
 const txPageNum = ref(1)
 const txTotal = ref(0)
+
+/* ---------------- 退款回滚（P1 T3.5） ---------------- */
+
+const refundLoading = ref(false)
+const refunds = ref<RefundReverseItem[]>([])
+const overdrafts = ref<OverdraftAccount[]>([])
+const refundSummary = ref({ refundCount: 0, refundLove: 0, overdraftCount: 0 })
+const refundPageNum = ref(1)
+const refundTotal = ref(0)
 
 const typeTabs = [
   { key: 'all', name: '全部类型' },
@@ -55,6 +68,18 @@ const typeTabs = [
 
 async function loadCheck(): Promise<void> {
   check.value = await loveApi.check()
+}
+
+/** 重跑校验：服务端 verify 每次读取都实时计算，重新拉取即为一次重跑（无写接口、不伪造数据） */
+const checking = ref(false)
+async function rerunCheck(): Promise<void> {
+  checking.value = true
+  try {
+    await loadCheck()
+    ElMessage.success(check.value?.balanced ? '校验完成：账实相符' : '校验完成：仍有不平账户，请核查明细')
+  } finally {
+    checking.value = false
+  }
 }
 
 /* 账户 / 流水两个 tab 共用一个守卫：load() 同一时刻只发一条，
@@ -96,8 +121,23 @@ function load(): Promise<void> {
   // 聚合器必须返回 Promise，否则子加载的异常会变成未捕获的 rejection
   const tasks: Promise<void>[] = [loadCheck()]
   if (tab.value === 'accounts') tasks.push(loadAccounts())
-  else tasks.push(loadTxs())
+  else if (tab.value === 'txs') tasks.push(loadTxs())
+  else tasks.push(loadRefund())
   return Promise.all(tasks).then(() => undefined)
+}
+
+/* 退款回滚：回收流水 + 透支户清单（fund:risk:view） */
+async function loadRefund(): Promise<void> {
+  refundLoading.value = true
+  try {
+    const res = await loveApi.refundAudit({ pageNum: refundPageNum.value, pageSize: 20 })
+    refunds.value = res.refunds.list
+    refundTotal.value = res.refunds.total
+    overdrafts.value = res.overdrafts
+    refundSummary.value = res.summary
+  } finally {
+    refundLoading.value = false
+  }
 }
 
 function txTone(direction: number): 'g' | 'r' {
@@ -116,6 +156,8 @@ const grantForm = reactive({
   userId: 0,
   amount: 1000,
   reason: '',
+  /** 设计稿二次确认：已核对用户与数量，本次发放不可撤销（弹窗内勾选后才可提交） */
+  confirmed: false,
   /** 本次发放的幂等键：打开弹窗时生成，网络重试复用，避免重复发钱 */
   requestNo: '',
 })
@@ -137,6 +179,7 @@ function openGrant(): void {
   grantUser.value = null
   grantForm.amount = 1000
   grantForm.reason = ''
+  grantForm.confirmed = false
   grantForm.requestNo = newRequestNo()
   grantVisible.value = true
 }
@@ -154,6 +197,10 @@ async function submitGrant(): Promise<void> {
   }
   if (!grantForm.reason.trim()) {
     ElMessage.warning('请填写发放原因')
+    return
+  }
+  if (!grantForm.confirmed) {
+    ElMessage.warning('请先勾选「已核对用户与数量，本次发放不可撤销」')
     return
   }
   /*
@@ -191,72 +238,155 @@ async function submitGrant(): Promise<void> {
   }
 }
 
+/* ---------------- 透支追偿登记（P1 T3.5，仅超管 fund:risk:dispose） ---------------- */
+
+const canRecover = computed(() => userStore.hasPerm(PERM.FUND_RISK_DISPOSE))
+const recoveryVisible = ref(false)
+const recoverySaving = ref(false)
+const recoveryForm = reactive({
+  userId: 0,
+  nickname: '',
+  balance: 0,
+  note: '',
+  /** 幂等键：打开弹窗时生成，网络重试复用，避免重复登记 */
+  requestId: '',
+})
+
+function openRecovery(row: OverdraftAccount): void {
+  recoveryForm.userId = row.userId
+  recoveryForm.nickname = row.nickname || '未设昵称'
+  recoveryForm.balance = row.balance
+  recoveryForm.note = ''
+  recoveryForm.requestId = newRequestNo()
+  recoveryVisible.value = true
+}
+
+async function submitRecovery(): Promise<void> {
+  if (!recoveryForm.note.trim()) {
+    ElMessage.warning('请填写追偿说明（联系方式 / 约定还款时间）')
+    return
+  }
+  recoverySaving.value = true
+  try {
+    const res = await loveApi.overdraftRecovery({
+      userId: recoveryForm.userId,
+      note: recoveryForm.note.trim(),
+      requestId: recoveryForm.requestId,
+    })
+    ElMessage.success(res.duplicated ? '该笔追偿已登记过，本次为幂等重试' : '追偿登记完成，已推送运营消息')
+    recoveryVisible.value = false
+    await loadRefund()
+  } finally {
+    recoverySaving.value = false
+  }
+}
+
 onMounted(() => runLoad(load))
 </script>
 
 <template>
   <div class="page">
-    <!-- 每日对账入口：校验卡 -->
-    <div class="check-card" :class="check?.balanced === false ? 'bad' : 'ok'">
-      <template v-if="check">
-        <div class="check-item">
-          <div class="v">{{ check.accounts }}</div>
-          <div class="k">账户数</div>
-        </div>
-        <div class="check-item">
-          <div class="v">{{ check.transactions }}</div>
-          <div class="k">流水笔数</div>
-        </div>
-        <div class="check-item">
-          <div class="v">{{ check.totalBalance }}</div>
-          <div class="k">合计余额（爱心值）</div>
-        </div>
-        <div class="check-item">
-          <div class="v">{{ check.totalIn }} / {{ check.totalOut }}</div>
-          <div class="k">累计发放 / 消耗</div>
-        </div>
-        <div class="check-result">
-          <template v-if="check.balanced">✓ 账实相符</template>
-          <template v-else>✗ 发现 {{ check.mismatch.length }} 个账户不平</template>
-        </div>
-      </template>
+    <!-- 标题行（A13）：独立页头 + 单位口径说明 -->
+    <div class="page-head">
+      <div class="ph-main">
+        <div class="ph-title">爱心值台账</div>
+        <div class="ph-sub">爱心值账户 / 流水总台账 · 账实校验 · 运营发放（超管）与透支追偿</div>
+      </div>
+      <div class="ph-actions">
+        <span class="unit-tag">单位：爱心值个数，不经元换算</span>
+      </div>
     </div>
 
-    <el-alert
-      v-if="check && !check.balanced"
-      type="error"
-      :closable="false"
-      show-icon
-      class="mb"
-      title="存在余额与流水不平的账户，明细如下"
-    >
-      <el-table :data="check.mismatch" size="small" border>
-        <el-table-column label="用户" min-width="90" prop="userId" />
-        <el-table-column label="账户余额" min-width="90" prop="balance" />
-        <el-table-column label="累计发放" min-width="90" prop="totalIn" />
-        <el-table-column label="累计消耗" min-width="90" prop="totalOut" />
-        <el-table-column label="流水合计入 / 出" min-width="120">
-          <template #default="{ row }">{{ row.flowIn }} / {{ row.flowOut }}</template>
+    <!-- 1. 顶部账实校验：5 列 KPI（账户数/流水笔数/合计余额/累计发放消耗/校验结果） -->
+    <div class="verify-grid">
+      <div class="verify-item">
+        <div class="vk">① 账户数</div>
+        <div class="vv">{{ check?.accounts ?? 0 }}<small>户</small></div>
+        <div class="vh">已开通爱心值账户</div>
+      </div>
+      <div class="verify-item">
+        <div class="vk">② 流水笔数</div>
+        <div class="vv">{{ check?.transactions ?? 0 }}<small>笔</small></div>
+        <div class="vh">含发放 / 消耗 / 回滚全量</div>
+      </div>
+      <div class="verify-item">
+        <div class="vk">③ 合计余额</div>
+        <div class="vv">{{ check?.totalBalance ?? 0 }}<small>个</small></div>
+        <div class="vh">全部账户余额合计</div>
+      </div>
+      <div class="verify-item">
+        <div class="vk">④ 累计发放消耗</div>
+        <div class="vv">{{ (check?.totalIn ?? 0) + (check?.totalOut ?? 0) }}<small>个</small></div>
+        <div class="vh">发放 + 消耗 双向累计</div>
+      </div>
+      <div class="verify-item">
+        <div class="vk">⑤ 校验结果</div>
+        <div class="vv">
+          <template v-if="check">
+            <span :class="check.balanced ? 'ok' : 'bad'">
+              {{ check.balanced ? '相符' : `${check.mismatch.length} 不平户` }}
+            </span>
+          </template>
+          <template v-else>—</template>
+        </div>
+        <div class="vh">
+          <StatusBadge :tone="check?.balanced === false ? 'r' : 'g'" :text="check?.balanced === false ? '账实不平' : '账实相符'" />
+        </div>
+      </div>
+    </div>
+
+    <!-- 账实不平：内嵌不平账户明细表（服务端 mismatch，含差额 = 余额 − 流水净额） -->
+    <PanelCard v-if="check && !check.balanced" title="不平账户明细" subtitle="校验不平 · 可逐户核查流水后重跑校验">
+      <template #extra>
+        <el-button size="small" :loading="checking" @click="rerunCheck">重跑校验</el-button>
+      </template>
+      <el-table :data="check.mismatch" size="small" class="plain-table">
+        <el-table-column label="用户" min-width="120">
+          <template #default="{ row }">
+            <div class="user-cell"><span class="user-name">ID {{ row.userId }}</span></div>
+          </template>
         </el-table-column>
-        <el-table-column label="原因" min-width="200" prop="reason" />
+        <el-table-column label="账户余额" min-width="100">
+          <template #default="{ row }"><b class="love-num">{{ row.balance }}</b> 个</template>
+        </el-table-column>
+        <el-table-column label="流水合计" min-width="120">
+          <template #default="{ row }">
+            <span class="love-num">{{ Number(row.flowIn) - Number(row.flowOut) }}</span> 个
+          </template>
+        </el-table-column>
+        <el-table-column label="差额" min-width="100">
+          <template #default="{ row }">
+            <span class="diff-num" :class="Number(row.balance) - (Number(row.flowIn) - Number(row.flowOut)) >= 0 ? 'pos' : 'neg'">
+              {{ Number(row.balance) - (Number(row.flowIn) - Number(row.flowOut)) >= 0 ? '+' : '' }}{{ Number(row.balance) - (Number(row.flowIn) - Number(row.flowOut)) }}
+            </span> 个
+          </template>
+        </el-table-column>
+        <el-table-column label="说明" min-width="220" prop="reason" show-overflow-tooltip />
+        <el-table-column label="操作" width="110" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="userFilter = String(row.userId); tab = 'txs'; loadTxs()">查看流水</el-button>
+          </template>
+        </el-table-column>
       </el-table>
-    </el-alert>
+    </PanelCard>
 
     <PanelCard body-class="no-pad">
       <div class="toolbar">
         <FilterTabs v-model="tab" :options="tabs" @update:model-value="load" />
-        <div class="spacer" />
+        <FilterTabs v-if="tab === 'txs'" v-model="typeFilter" :options="typeTabs" @update:model-value="loadTxs" />
         <el-input
           v-model="userFilter"
-          placeholder="用户 ID / 昵称"
+          placeholder="搜索用户昵称 / 用户 ID"
           clearable
-          style="width: 180px"
+          class="w-search"
           @keyup.enter="load"
           @clear="load"
-        />
-        <FilterTabs v-if="tab === 'txs'" v-model="typeFilter" :options="typeTabs" @update:model-value="loadTxs" />
+        >
+          <template #prefix><el-icon><Search /></el-icon></template>
+        </el-input>
+        <div class="spacer" />
         <el-button type="primary" @click="load">查询</el-button>
-        <el-button v-if="canGrant" plain type="warning" @click="openGrant">发放爱心值</el-button>
+        <el-button v-if="canGrant" type="primary" @click="openGrant">+ 发放爱心值</el-button>
       </div>
 
       <!-- 账户 -->
@@ -269,22 +399,22 @@ onMounted(() => runLoad(load))
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="余额（爱心值）" min-width="130">
+        <el-table-column label="余额（个）" min-width="110">
           <template #default="{ row }"><b class="love-num">{{ row.balance }}</b></template>
         </el-table-column>
-        <el-table-column label="可换零钱" min-width="100">
-          <template #default="{ row }">{{ row.exchangeableBalance }}</template>
-        </el-table-column>
-        <el-table-column label="仅可捐赠" min-width="100">
+        <el-table-column label="可换零钱" min-width="110">
           <template #default="{ row }">
-            <span :class="row.giftBalance ? 'gift-only' : 'text-dim'">{{ row.giftBalance }}</span>
+            <!-- 服务端只下发个数，不下发该账户汇率；此处按个数展示，不伪造折算金额 -->
+            <span v-if="row.exchangeableBalance <= 0" class="gift-only">仅可捐赠</span>
+            <span v-else><b class="love-num">{{ row.exchangeableBalance }}</b> <span class="text-dim">个</span></span>
           </template>
         </el-table-column>
-        <el-table-column label="累计发放" min-width="100" prop="totalIn" />
-        <el-table-column label="累计消耗" min-width="100" prop="totalOut" />
-        <el-table-column label="账户恒等式" min-width="110">
+        <el-table-column label="累计发放消耗" min-width="110">
+          <template #default="{ row }">{{ Number(row.totalIn) + Number(row.totalOut) }} 个</template>
+        </el-table-column>
+        <el-table-column label="恒等式" min-width="140">
           <template #default="{ row }">
-            <StatusBadge :tone="row.balanced ? 'g' : 'r'" :text="row.balanced ? '相符' : '不平'" />
+            <StatusBadge :tone="row.balanced ? 'g' : 'r'" :text="row.balanced ? '余额 = 可换 + 可捐' : '不平'" />
           </template>
         </el-table-column>
         <el-table-column label="开通时间" min-width="150" prop="createTime" />
@@ -348,6 +478,103 @@ onMounted(() => runLoad(load))
         unit="笔流水"
         @update:page-num="loadTxs"
       />
+
+      <!-- 退款回滚（P1 T3.5）：回收流水 + 透支户，两个视角上下分块 -->
+      <template v-else-if="tab === 'refund'">
+        <div class="refund-kpi">
+          <div class="rkpi">
+            <div class="v">{{ refundSummary.refundCount }}</div>
+            <div class="k">退款回收笔数</div>
+          </div>
+          <div class="rkpi">
+            <div class="v">{{ refundSummary.refundLove }}</div>
+            <div class="k">已回收爱心值（个）</div>
+          </div>
+          <div class="rkpi">
+            <div class="v" :class="refundSummary.overdraftCount > 0 ? 'bad' : ''">{{ refundSummary.overdraftCount }}</div>
+            <div class="k">透支户（待追偿）</div>
+          </div>
+        </div>
+
+        <div class="refund-block">
+          <div class="block-hd">退款回收流水
+            <span class="block-sub">退款后按单逐笔回收的爱心值，关联原订单号</span>
+          </div>
+          <el-table v-loading="refundLoading" :data="refunds" empty-text="暂无退款回收流水" style="width: 100%">
+            <el-table-column label="流水号" min-width="80" prop="id" />
+            <el-table-column label="用户" min-width="160">
+              <template #default="{ row }">
+                <div class="user-cell">
+                  <span class="user-name">{{ row.nickname || '未设昵称' }}</span>
+                  <CopyText :value="row.userId" label="用户 ID" class="text-dim user-id">ID {{ row.userId }}</CopyText>
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column label="类型" min-width="100" prop="typeText" />
+            <el-table-column label="回收爱心值" min-width="110">
+              <template #default="{ row }">
+                <!-- 回收是支出：direction 由服务端定，符号同流水页口径（'+'/'-'） -->
+                <span class="love-num out">−{{ row.amount }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="回收后余额" min-width="110">
+              <template #default="{ row }">
+                <!-- 负数即透支，标红提醒：这笔回收把账户扣穿了 -->
+                <span :class="Number(row.balanceAfter) < 0 ? 'overdraft' : ''">{{ row.balanceAfter }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="原订单号" min-width="150" prop="orderNo" />
+            <el-table-column label="时间" min-width="150" prop="createTime" />
+          </el-table>
+          <Pager
+            v-model:page-num="refundPageNum"
+            :total="refundTotal"
+            :page-size="20"
+            unit="笔回收流水"
+            @update:page-num="loadRefund"
+          />
+        </div>
+
+        <div class="refund-block">
+          <div class="block-hd">透支户清单
+            <span class="block-sub">余额被退款回收扣成负数的账户，消费/捐赠已被冻结，需登记追偿</span>
+          </div>
+          <el-table v-loading="refundLoading" :data="overdrafts" empty-text="当前无透支户" style="width: 100%">
+            <el-table-column label="用户" min-width="160">
+              <template #default="{ row }">
+                <div class="user-cell">
+                  <span class="user-name">{{ row.nickname || '未设昵称' }}</span>
+                  <CopyText :value="row.userId" label="用户 ID" class="text-dim user-id">ID {{ row.userId }}</CopyText>
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column label="透支金额" min-width="110">
+              <template #default="{ row }"><b class="overdraft">{{ row.balance }}</b></template>
+            </el-table-column>
+            <el-table-column label="累计入 / 出" min-width="110">
+              <template #default="{ row }">{{ row.totalIn }} / {{ row.totalOut }}</template>
+            </el-table-column>
+            <el-table-column label="冻结旗标" min-width="90">
+              <template #default="{ row }">
+                <StatusBadge :tone="row.overdraft ? 'r' : 'n'" :text="row.overdraft ? '冻结中' : '未冻结'" />
+              </template>
+            </el-table-column>
+            <el-table-column label="最近一笔回收" min-width="150">
+              <template #default="{ row }">
+                <span v-if="row.lastReverseTime">{{ row.lastOrderNo }} · {{ row.lastReverseTime }}</span>
+                <span v-else class="text-dim">-</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="120" fixed="right">
+              <template #default="{ row }">
+                <el-button v-perm="PERM.FUND_RISK_DISPOSE" link type="primary" @click="openRecovery(row)">
+                  登记追偿
+                </el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
+      </template>
     </PanelCard>
 
     <el-dialog v-model="grantVisible" title="发放爱心值（测试 / 客服补偿）" width="460px">
@@ -371,67 +598,134 @@ onMounted(() => runLoad(load))
           <el-input-number v-model="grantForm.amount" :min="1" :max="100000" :step="100" style="width: 100%" />
         </el-form-item>
         <el-form-item label="发放原因" required>
-          <el-input v-model="grantForm.reason" maxlength="100" show-word-limit placeholder="例如：演示测试造数 / 客服补偿" />
+          <el-input v-model="grantForm.reason" maxlength="100" show-word-limit placeholder="例如：助残日活动暖心补贴（将记入操作日志）" />
+        </el-form-item>
+        <el-form-item label="二次确认">
+          <el-checkbox v-model="grantForm.confirmed">已核对用户与数量，本次发放不可撤销</el-checkbox>
         </el-form-item>
       </el-form>
+      <div class="form-tip">幂等控制：同一请求重复提交不会重复入账。</div>
       <template #footer>
         <el-button @click="grantVisible = false">取消</el-button>
         <el-button type="primary" :loading="grantSaving" @click="submitGrant">确认发放</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="recoveryVisible" title="登记透支追偿" width="460px">
+      <el-alert
+        type="warning"
+        :closable="false"
+        show-icon
+        title="仅超级管理员可登记；同一 requestId 只登记一次（幂等）"
+        description="追偿是登记动作：平台不代扣用户资产，登记后运营按说明线下联系用户还款，还款到账后由客服在台账销账。"
+        style="margin-bottom: 14px"
+      />
+      <el-form label-width="88px">
+        <el-form-item label="用户">
+          <div>{{ recoveryForm.nickname }}（ID {{ recoveryForm.userId }}）</div>
+          <div class="form-tip">当前透支 {{ recoveryForm.balance }} 爱心值，消费与捐赠已被冻结</div>
+        </el-form-item>
+        <el-form-item label="追偿说明" required>
+          <el-input
+            v-model="recoveryForm.note"
+            type="textarea"
+            :rows="3"
+            maxlength="200"
+            show-word-limit
+            placeholder="例如：已电话联系，约定 3 个工作日内补还"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="recoveryVisible = false">取消</el-button>
+        <el-button type="primary" :loading="recoverySaving" @click="submitRecovery">确认登记</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <style scoped lang="scss">
-.mb {
-  margin-bottom: 12px;
+/* 标题行单位口径 tag */
+.unit-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  background: var(--blue-100);
+  color: var(--blue);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
 }
 
-.check-card {
-  display: flex;
-  align-items: center;
-  gap: 28px;
-  margin-bottom: 12px;
-  padding: 16px 22px;
-  background: var(--surface, #fff);
-  border: 1px solid var(--line);
-  border-radius: var(--radius, 10px);
+/* A13 顶部 5 列校验卡 */
+.verify-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 16px;
 
-  &.ok .check-result {
-    background: #eaf3de;
-    color: #3b6d11;
+  .verify-item {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    padding: 14px 16px;
+    min-width: 0;
   }
 
-  &.bad {
-    border-color: #e4b8b8;
-
-    .check-result {
-      background: #fbeaea;
-      color: #a32d2d;
-    }
+  .vk {
+    font-size: var(--fs-xs);
+    color: var(--ink-2);
+    display: flex;
+    align-items: center;
+    gap: 6px;
   }
 
-  .check-item {
-    .v {
-      font-size: 22px;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-    }
+  .vv {
+    margin-top: 8px;
+    font-family: var(--font-serif);
+    font-size: var(--fs-num);
+    font-weight: var(--fw-bold);
+    font-variant-numeric: tabular-nums lining-nums;
+    color: var(--ink);
+    line-height: 1.15;
 
-    .k {
-      margin-top: 2px;
-      font-size: 12px;
+    small {
+      font-family: var(--font-sans);
+      font-size: var(--fs-xs);
+      font-weight: var(--fw-regular);
       color: var(--ink-3);
+      margin-left: 4px;
     }
+
+    .ok { color: var(--green-700); font-size: var(--fs-xl); }
+    .bad { color: var(--red); font-size: var(--fs-xl); }
   }
 
-  .check-result {
-    margin-left: auto;
-    padding: 8px 16px;
-    border-radius: 8px;
-    font-size: 14px;
-    font-weight: 600;
+  .vh {
+    margin-top: 6px;
+    font-size: var(--fs-xs);
+    color: var(--ink-3);
+    display: flex;
+    align-items: center;
+    gap: 4px;
   }
+}
+
+.diff-num {
+  font-family: var(--font-serif);
+  font-weight: var(--fw-bold);
+  font-variant-numeric: tabular-nums;
+
+  &.pos { color: var(--red); }
+  &.neg { color: var(--amber-600); }
+}
+
+.plain-table {
+  :deep(th.el-table__cell) { background: var(--bg) !important; }
+}
+
+.w-search {
+  width: 220px;
 }
 
 .toolbar {
@@ -447,23 +741,27 @@ onMounted(() => runLoad(load))
 }
 
 .love-num {
-  font-family: 'DIN Alternate', 'SF Mono', monospace;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+  font-family: var(--font-serif);
+  font-weight: var(--fw-bold);
+  font-variant-numeric: tabular-nums lining-nums;
 
   &.in {
-    color: #3b6d11;
+    color: var(--green-700);
   }
 
   &.out {
-    color: var(--amber, #c96a20);
+    color: var(--amber-600);
   }
 }
 
-/* 签到积分：不可换零钱，单独标色提醒运营 */
+/* 仅可捐赠橙标：签到积分不可换零钱 */
 .gift-only {
-  color: #c96a20;
-  font-weight: 600;
+  color: var(--amber-600);
+  font-weight: var(--fw-bold);
+  background: var(--amber-100);
+  border-radius: var(--radius-sm);
+  padding: 2px 8px;
+  font-size: var(--fs-xs);
 }
 
 .price {
@@ -498,5 +796,55 @@ onMounted(() => runLoad(load))
   font-size: 12px;
   color: var(--ink-3);
   line-height: 1.5;
+}
+
+/* ---------------- 退款回滚 Tab ---------------- */
+
+.refund-kpi {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  padding: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rkpi {
+  .v {
+    font-family: var(--font-serif);
+    font-size: var(--fs-num);
+    font-weight: var(--fw-bold);
+    font-variant-numeric: tabular-nums lining-nums;
+    color: var(--ink);
+  }
+
+  .k {
+    margin-top: 4px;
+    font-size: var(--fs-xs);
+    color: var(--ink-3);
+  }
+
+  .bad {
+    color: var(--red);
+  }
+}
+
+.refund-block {
+  padding: 14px 16px 8px;
+
+  .block-hd {
+    font-weight: 600;
+    margin-bottom: 10px;
+  }
+
+  .block-sub {
+    margin-left: 10px;
+    font-weight: 400;
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+}
+
+.overdraft {
+  color: var(--red);
 }
 </style>

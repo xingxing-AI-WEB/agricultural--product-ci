@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>商品编辑 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：编辑页表单容器与媒体格 */
+  .edit-panel { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--r-8); padding: 0 20px 8px; }
+  .edit-panel .ep-title { font-size: var(--fs-16); font-weight: 600; padding: 14px 0 4px; }
+  .edit-panel .ep-sub { font-size: var(--fs-12); color: var(--text-weak); padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+  .media-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+  .media-cell { width: 84px; height: 84px; border: 1px dashed var(--border); border-radius: var(--r-6); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: var(--fs-12); color: var(--text-weak); background: var(--bg-subtle); }
+  .media-cell.has { border-style: solid; color: var(--brand-600); background: var(--brand-100); }
+  .media-cell .mc-tag { font-size: 11px; margin-top: 4px; }
+  .sku-table { width: 100%; border-collapse: collapse; font-size: var(--fs-13); }
+  .sku-table th, .sku-table td { border: 1px solid var(--border); padding: 8px 10px; }
+  .sku-table th { background: var(--bg-subtle); color: var(--text-body); font-weight: 500; }
+  .banned-hit { margin-top: 6px; font-size: var(--fs-12); }
+  .banned-hit.block { color: var(--danger); }
+  .banned-hit.warn { color: var(--amount-900); }
+  .warn-note { background: var(--amount-100); color: var(--amount-900); border: 1px solid #FDE68A; border-radius: var(--r-6); padding: 8px 12px; font-size: var(--fs-13); margin-bottom: 14px; }
+</style>
+</head>
+<body>
+
+<div class="app-frame">
+  <aside class="sidebar">
+    <div class="logo-row"><div class="logo-mark">乡</div><div class="brand-name">乡善集</div></div>
+    <div class="brand-sub">运营管理平台</div>
+
+    <div class="menu-group-title">支撑</div>
+    <div class="menu-item"><span class="mi-ico">●</span>工作台</div>
+    <div class="menu-item"><span class="mi-ico">●</span>数据统计</div>
+
+    <div class="menu-group-title">人和货</div>
+    <div class="menu-item active"><span class="mi-ico">≡</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>违禁词库</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>农户管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>用户查询</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>店铺管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>履约点</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>运费模板</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>订单管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>发货与收货</div>
+
+    <div class="sidebar-footer">
+      <div class="avatar">营</div>
+      <div>运营·林青<br><span style="color:var(--brand-400);font-size:12px;">平台运营组</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">乡善集 › <b>人和货 › 商品管理 › 商品编辑</b></div>
+      <div class="search-box">⌕ 搜索订单、商品或农户 <span style="margin-left:auto;">Ctrl K</span></div>
+      <div class="topbar-right">
+        <div class="bell">🔔<span class="dot">5</span></div>
+        <div>运营·林青 ▾</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <!-- 头部：标题 / 返回 / 删除 / 保存 -->
+      <div class="page-head">
+        <div>
+          <div class="ph-title">编辑商品 · 山泉土蜂蜜 500g</div>
+          <div class="ph-sub">平台代农户编辑 · 保存将写入操作日志</div>
+        </div>
+        <div class="ph-extra">
+          <a class="btn" href="goods.html">返回</a>
+          <button class="btn danger sm" type="button">删除</button>
+          <button class="btn primary" type="button">保存</button>
+        </div>
+      </div>
+
+      <!-- 代改警告 -->
+      <div class="warn-note">ℹ 当前为平台代农户（石守业）修改商品：请先填写代改原因（必填，≥4 字），代改操作将写入操作日志并通知农户。</div>
+
+      <div class="edit-panel">
+        <div class="ep-title">商品信息</div>
+        <div class="ep-sub">字段级校验：保存时滚动到首个错误项</div>
+
+        <div style="padding:0 0 8px;">
+          <!-- 代改原因（仅代改） -->
+          <div class="form-row">
+            <div class="fr-label"><span class="req">*</span>代改原因</div>
+            <div class="fr-control">
+              <input class="input" type="text" placeholder="请填写代改原因（≥4 字），将写入操作日志" style="width:100%;min-width:0;">
+              <div class="cell-weak">字数：0 / 200 · 写操作日志，代改记录对农户可见</div>
+            </div>
+          </div>
+
+          <!-- 商品名称 -->
+          <div class="form-row">
+            <div class="fr-label"><span class="req">*</span>商品名称</div>
+            <div class="fr-control">
+              <input class="input" type="text" value="山泉土蜂蜜 500g（自留种·当季新蜜）" style="width:100%;min-width:0;">
+              <div class="cell-weak">字数：18 / 30 · 实时校验违禁词</div>
+              <div class="banned-hit warn">提示：命中提示词「当季」1 处，保存时仅提醒不拦截</div>
+            </div>
+          </div>
+
+          <!-- 商品性质 / 分类 / 关联农户 -->
+          <div class="form-row">
+            <div class="fr-label"><span class="req">*</span>商品性质</div>
+            <div class="fr-control">
+              <select class="select" style="width:100%;min-width:0;"><option>生鲜初级</option><option disabled>加工食品（未开放，已禁用）</option><option>工艺品手作</option></select>
+              <div class="cell-weak">加工食品需资质审核通过后方可选择</div>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="fr-label"><span class="req">*</span>商品分类</div>
+            <div class="fr-control"><select class="select" style="width:100%;min-width:0;"><option>生鲜初级 › 蜂蜜</option><option>生鲜初级 › 干货</option></select><div class="cell-weak">按商品性质联动</div></div>
+          </div>
+
+          <div class="form-row">
+            <div class="fr-label"><span class="req">*</span>关联农户</div>
+            <div class="fr-control">
+              <select class="select" style="width:100%;min-width:0;"><option>石守业（老石家）· 已认证</option><option>韦守田 · 已认证</option><option>梁秀兰 · 待审核（不可选）</option></select>
+              <div class="cell-weak">仅显示已认证农户；商家自营不显示此字段</div>
+            </div>
+          </div>
+
+          <!-- 加工食品资质区（仅加工食品显示，此处示意三态） -->
+          <div class="form-row">
+            <div class="fr-label">加工食品资质</div>
+            <div class="fr-control">
+              <div class="cell-weak" style="margin-bottom:8px;">可复用石守业已备案资质：食品经营许可（JY1330123000123）</div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                <select class="select"><option>资质类型：食品生产许可（SC）</option></select>
+                <input class="input placeholder" type="text" placeholder="证书编号">
+                <input class="input placeholder" type="date" style="min-width:150px;">
+              </div>
+              <div class="cell-weak" style="margin-top:6px;">资质图片 ≤2MB · 有效期 · 出具主体；资质区三态：未传 / 待核验 / 已通过</div>
+            </div>
+          </div>
+
+          <!-- 售价 / 库存 / 重量 -->
+          <div class="form-row">
+            <div class="fr-label"><span class="req">*</span>售价与库存</div>
+            <div class="fr-control">
+              <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                <input class="input" type="text" value="49.90" style="width:140px;" placeholder="售价 ¥">
+                <input class="input" type="text" value="128" style="width:120px;" placeholder="库存">
+                <input class="input placeholder" type="text" placeholder="单件重量（kg）" style="width:180px;">
+              </div>
+              <div class="cell-weak">价格分转元展示 · 库存为整数</div>
+            </div>
+          </div>
+
+          <!-- 媒体编辑 -->
+          <div class="form-row">
+            <div class="fr-label">商品媒体</div>
+            <div class="fr-control">
+              <div class="media-grid">
+                <div class="media-cell has">蜜<span class="mc-tag">封面</span></div>
+                <div class="media-cell has">桶</div>
+                <div class="media-cell has">舀</div>
+                <div class="media-cell">＋ 上传图片</div>
+                <div class="media-cell">＋ 上传视频</div>
+              </div>
+              <div class="cell-weak">图片 ≤6 张（可排序设封面）· 视频须转码完成（ready）才可保存</div>
+            </div>
+          </div>
+
+          <!-- 规格模板 + SKU -->
+          <div class="form-row">
+            <div class="fr-label">规格与 SKU</div>
+            <div class="fr-control">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+                <span class="filter-tab active">500g 常规装</span>
+                <span class="filter-tab">1kg 家庭装</span>
+                <a class="btn sm" href="goods-edit.html">＋ 新增规格</a>
+              </div>
+              <table class="sku-table">
+                <thead><tr><th style="width:260px;">规格名</th><th>价格（¥）</th><th>库存</th><th style="width:70px;">操作</th></tr></thead>
+                <tbody>
+                  <tr><td>500g 常规装</td><td><input class="input" style="min-width:90px;height:28px;" value="49.90"></td><td><input class="input" style="min-width:80px;height:28px;" value="128"></td><td><a class="act danger" href="goods-edit.html">删除</a></td></tr>
+                  <tr><td>1kg 家庭装</td><td><input class="input" style="min-width:90px;height:28px;" value="89.90"></td><td><input class="input" style="min-width:80px;height:28px;" value="36"></td><td><a class="act danger" href="goods-edit.html">删除</a></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 商品简介 + AI 生成 -->
+          <div class="form-row">
+            <div class="fr-label">商品简介</div>
+            <div class="fr-control">
+              <textarea class="input" style="width:100%;min-width:0;height:90px;padding:8px 12px;" placeholder="讲一讲这瓶蜜的来历（≤200 字）">石守业在自家后山放蜂，当季新蜜，自留种酿造，无添加。一瓶蜜，是山里人家一年的盼头。</textarea>
+              <div style="display:flex;align-items:center;gap:12px;margin-top:8px;">
+                <button class="btn sm" type="button">✨ AI 智能生成</button>
+                <button class="btn sm" type="button">✨ 润色</button>
+                <span class="cell-weak">AI 覆盖将二次确认</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§3.2 · 页面标识：goods-edit</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

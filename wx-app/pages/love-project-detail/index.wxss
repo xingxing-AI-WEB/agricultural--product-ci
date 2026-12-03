@@ -20,12 +20,32 @@
 .pd-dot { width: 14rpx; height: 14rpx; margin-top: 10rpx; border-radius: 50%; background: #C9642F; flex: 0 0 auto; }
 .pd-empty { color: #A79A84; font-size: 23rpx; }
 .pd-balance { font-size: 23rpx; color: #7A6C58; }
+/* 分桶明细小字（P1）：总数下方的一行口径说明 */
+.pd-balance-sub { margin-top: 6rpx; font-size: 21rpx; color: #A79A84; }
 .pd-tip { margin-top: 16rpx; padding: 18rpx; background: #FBF3E2; color: #8A6A3B; border-radius: 12rpx; font-size: 23rpx; }
+/* 差额提示（R4）：pd-tip 的警示变体 */
+.pd-tip.warn { background: #FBEAE6; color: #C44B3B; }
 .pd-input-row { margin-top: 20rpx; display: flex; align-items: center; gap: 16rpx; }
 .pd-input { flex: 1; height: 84rpx; padding: 0 20rpx; background: #FBF6E8; border: 1rpx solid #E6D7BC; border-radius: 14rpx; }
-.pd-all { color: #2F5C46; font-size: 24rpx; }
+/* 快捷档（R5）：1/5/20/50/全部，页面胶囊语言 */
+.pd-tiers { margin-top: 18rpx; display: flex; flex-wrap: wrap; gap: 14rpx; }
+.pd-tier { font-size: 22rpx; color: #2F5C46; border: 1rpx solid #BED9C9; border-radius: 999rpx; padding: 8rpx 24rpx; background: #FFFDF6; }
+/* 差额引导（R4）：「去赚暖心值」实心为推荐出路，「捐出全部可用」描边防误触全捐 */
+.pd-guide { margin-top: 16rpx; display: flex; gap: 14rpx; }
+.pd-guide-btn { flex: 1; height: 68rpx; display: flex; align-items: center; justify-content: center; font-size: 23rpx; border-radius: 999rpx; border: 1rpx solid rgba(47, 92, 70, 0.35); color: #2F5C46; background: #FFFDF6; }
+.pd-guide-btn.pri { background: #2F5C46; border-color: #2F5C46; color: #FFFDF6; font-weight: 600; }
 .pd-calc { margin-top: 12rpx; color: #C9642F; font-size: 23rpx; }
 .pd-all-projects { margin-top: 22rpx; text-align: center; color: #2F5C46; font-size: 24rpx; }
 .pd-my-love { margin-top: 16rpx; text-align: center; color: #8A6A3B; font-size: 23rpx; }
 .pd-submit { height: 96rpx; line-height: 96rpx; text-align: center; color: #FFFDF6; background: #2F5C46; font-size: 28rpx; font-weight: 700; }
 .pd-submit.disabled { color: #9C9486; background: #E9E4D8; font-weight: 500; }
+
+
+/* 成果区角落的手绘爱心发芽（设计稿 M50） */
+.lpd-art {
+  position: absolute;
+  right: 18rpx;
+  top: 16rpx;
+  opacity: 0.6;
+  pointer-events: none;
+}

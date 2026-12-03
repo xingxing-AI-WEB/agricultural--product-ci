@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>订单管理 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：订单号超时红标、弹窗并排、退款明细表 */
+  .order-no { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: var(--fs-12); color: var(--text-strong); }
+  .order-no .overdue {
+    display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: var(--r-4);
+    background: var(--danger-bg); color: var(--danger); font-size: 11px; font-family: var(--font-sans);
+    vertical-align: 1px;
+  }
+  .dm-pair { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+  .dm-pair .dialog-mock { flex: 1; min-width: 400px; }
+  .refund-table td, .refund-table th { padding: 9px 12px; font-size: var(--fs-12); }
+  .radio-line { display: flex; gap: 18px; flex-wrap: wrap; font-size: var(--fs-13); color: var(--text-strong); }
+  .radio-item { display: inline-flex; align-items: center; gap: 6px; }
+  .radio-item .rd {
+    width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--border);
+    background: var(--bg-card); display: inline-block;
+  }
+  .radio-item.on .rd { border-color: var(--brand-600); background: var(--brand-600); }
+  .radio-item.on { color: var(--brand-700); font-weight: 500; }
+</style>
+</head>
+<body>
+
+<div class="app-frame">
+  <aside class="sidebar">
+    <div class="logo-row"><div class="logo-mark">乡</div><div class="brand-name">乡善集</div></div>
+    <div class="brand-sub">运营管理平台</div>
+
+    <div class="menu-group-title">支撑</div>
+    <div class="menu-item"><span class="mi-ico">●</span>工作台</div>
+    <div class="menu-item"><span class="mi-ico">●</span>数据统计</div>
+
+    <div class="menu-group-title">人和货</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>违禁词库</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>农户管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>用户查询</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>店铺管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>履约点</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>运费模板</div>
+    <div class="menu-item active"><span class="mi-ico">≡</span>订单管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>发货与收货</div>
+
+    <div class="sidebar-footer">
+      <div class="avatar">营</div>
+      <div>运营·林青<br><span style="color:var(--brand-400);font-size:12px;">平台运营组</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">乡善集 › <b>人和货 › 订单管理</b></div>
+      <div class="search-box">⌕ 搜索订单、商品或农户 <span style="margin-left:auto;">Ctrl K</span></div>
+      <div class="topbar-right">
+        <div class="bell">🔔<span class="dot">5</span></div>
+        <div>运营·林青 ▾</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="page-head">
+        <div>
+          <div class="ph-title">订单管理</div>
+          <div class="ph-sub">订单台账 · 查单、催付、售后审核、跳履约 / 详情（支持 URL 深链）</div>
+        </div>
+        <div class="ph-extra">
+          <a class="btn" href="fulfill.html">发货与收货</a>
+          <a class="btn" href="order-detail.html">订单详情示例</a>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <!-- 工具栏：状态 FilterTabs + 关键词 + 时间范围 -->
+        <div class="toolbar">
+          <div class="filter-tabs">
+            <div class="filter-tab active">全部<span class="badge">186</span></div>
+            <div class="filter-tab">待付款<span class="badge">12</span></div>
+            <div class="filter-tab">待发货<span class="badge">28</span></div>
+            <div class="filter-tab">待收货<span class="badge">31</span></div>
+            <div class="filter-tab">已完成<span class="badge">108</span></div>
+            <div class="filter-tab danger">售后<span class="badge">7</span></div>
+          </div>
+          <input class="input placeholder" type="text" placeholder="订单号 / 买家昵称 / 手机后四位 / 用户 ID">
+          <select class="select"><option>全部时间</option><option>近 24 小时</option><option>近 7 天</option><option>近 30 天</option><option>自定义范围</option></select>
+          <button class="btn primary" type="button">搜索</button>
+          <button class="btn" type="button">重置</button>
+        </div>
+
+        <!-- 订单表格 -->
+        <div class="pc-body no-pad">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>订单号</th>
+                  <th>买家</th>
+                  <th>商品</th>
+                  <th>金额</th>
+                  <th>状态</th>
+                  <th>下单时间</th>
+                  <th style="width:180px;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="order-no">XS2026113000761</span></td>
+                  <td><div class="cell-strong">山风过客</div><div class="cell-weak">用户 ID 100821</div></td>
+                  <td>山泉土蜂蜜 500g ×1</td>
+                  <td class="cell-amount">¥49.90</td>
+                  <td><span class="badge warning">待付款</span></td>
+                  <td class="cell-weak">2026-11-30 09:12</td>
+                  <td><div class="row-actions"><a class="act" href="#">催付（2/3）</a><a class="act" href="#">查看</a></div></td>
+                </tr>
+                <tr>
+                  <td><span class="order-no">XS2026113000842</span><span class="overdue">超 24h</span></td>
+                  <td><div class="cell-strong">半坡人家</div><div class="cell-weak">用户 ID 100933</div></td>
+                  <td>高山腊肉礼盒装 ×1</td>
+                  <td class="cell-amount">¥89.00</td>
+                  <td><span class="badge info">待发货</span></td>
+                  <td class="cell-weak">2026-11-30 08:46</td>
+                  <td><div class="row-actions"><a class="act" href="#">去发货</a><a class="act" href="#">查看履约</a></div></td>
+                </tr>
+                <tr>
+                  <td><span class="order-no">XS2026113000918</span><span class="overdue">超 24h</span></td>
+                  <td><div class="cell-strong">溪畔阿清</div><div class="cell-weak">用户 ID 100748</div></td>
+                  <td>古树红茶 100g ×2、古法红薯粉 ×1</td>
+                  <td class="cell-amount">¥162.50</td>
+                  <td><span class="badge info">待发货</span></td>
+                  <td class="cell-weak">2026-11-30 07:53</td>
+                  <td><div class="row-actions"><a class="act" href="#">去发货</a><a class="act" href="#">查看履约</a></div></td>
+                </tr>
+                <tr>
+                  <td><span class="order-no">XS2026112900531</span></td>
+                  <td><div class="cell-strong">拾野人</div><div class="cell-weak">用户 ID 101012</div></td>
+                  <td>深山野生菌干货 250g ×1</td>
+                  <td class="cell-amount">¥39.90</td>
+                  <td><span class="badge neutral">待收货</span></td>
+                  <td class="cell-weak">2026-11-29 19:20</td>
+                  <td><div class="row-actions"><a class="act" href="#">查看</a></div></td>
+                </tr>
+                <tr>
+                  <td><span class="order-no">XS2026112900684</span></td>
+                  <td><div class="cell-strong">麦穗与光</div><div class="cell-weak">用户 ID 100655</div></td>
+                  <td>山泉土蜂蜜 500g ×2</td>
+                  <td class="cell-amount">¥99.80</td>
+                  <td><span class="badge success">已完成</span></td>
+                  <td class="cell-weak">2026-11-29 16:04</td>
+                  <td><div class="row-actions"><a class="act" href="#">查看</a></div></td>
+                </tr>
+                <tr>
+                  <td><span class="order-no">XS2026112800417</span></td>
+                  <td><div class="cell-strong">云上山家</div><div class="cell-weak">用户 ID 100590</div></td>
+                  <td>手工竹编收纳筐 ×1</td>
+                  <td class="cell-amount">¥35.00</td>
+                  <td><span class="badge success">已完成</span></td>
+                  <td class="cell-weak">2026-11-28 14:38</td>
+                  <td><div class="row-actions"><a class="act" href="#">查看</a></div></td>
+                </tr>
+                <tr>
+                  <td><span class="order-no">XS2026112700293</span></td>
+                  <td><div class="cell-strong">檐下听雨</div><div class="cell-weak">用户 ID 100477</div></td>
+                  <td>老姜黄手工姜片 ×3</td>
+                  <td class="cell-amount">¥59.70</td>
+                  <td><span class="badge danger">售后</span></td>
+                  <td class="cell-weak">2026-11-27 11:25</td>
+                  <td><div class="row-actions"><a class="act danger" href="#">处理</a><a class="act" href="#">查看</a></div></td>
+                </tr>
+                <tr>
+                  <td><span class="order-no">XS2026112700358</span></td>
+                  <td><div class="cell-strong">松间月</div><div class="cell-weak">用户 ID 100381</div></td>
+                  <td>高山腊肉礼盒装 ×1、古树红茶 ×1</td>
+                  <td class="cell-amount">¥157.00</td>
+                  <td><span class="badge danger">售后</span></td>
+                  <td class="cell-weak">2026-11-27 10:09</td>
+                  <td><div class="row-actions"><a class="act danger" href="#">处理</a><a class="act" href="#">查看</a></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pager">
+          <span>共 186 条</span>
+          <div class="pages">
+            <span class="pg">‹</span>
+            <span class="pg active">1</span>
+            <span class="pg">2</span>
+            <span class="pg">3</span>
+            <span class="pg">4</span>
+            <span class="pg">›</span>
+            <span class="cell-weak">10 条/页</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 弹窗态：售后审核弹窗 -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div><div class="pc-title">弹窗态 · 售后审核</div><div class="pc-sub">退款详情 + 处理结果单选 + 备注（驳回必填） · 结果登记后不可撤销</div></div>
+        </div>
+        <div class="pc-body">
+          <div class="dm-pair">
+            <!-- 售后审核弹窗 -->
+            <div class="dialog-mock">
+              <div class="dm-mask-note"></div>
+              <div class="dm-head">售后审核 · XS2026112700293<span class="dm-close">×</span></div>
+              <div class="dm-body">
+                <div class="alert warning" style="margin-bottom:12px;">⚠ 退款登记后不可撤销，通过后将按原路退回并通知买家。</div>
+                <div style="font-size:var(--fs-13);font-weight:500;margin-bottom:8px;">退款详情</div>
+                <table class="data-table refund-table">
+                  <tbody>
+                    <tr><td style="width:88px;color:var(--text-body);">订单号</td><td><span class="cell-mono">XS2026112700293</span></td></tr>
+                    <tr><td style="width:88px;color:var(--text-body);">买家 / 商品</td><td>檐下听雨 · 老姜黄手工姜片 ×3</td></tr>
+                    <tr><td style="width:88px;color:var(--text-body);">退款金额</td><td class="cell-amount">¥59.70</td></tr>
+                    <tr><td style="width:88px;color:var(--text-body);">退款原因</td><td>商品与描述不符（买家上传 2 张实物照片）</td></tr>
+                    <tr><td style="width:88px;color:var(--text-body);">申请时间</td><td class="cell-weak">2026-11-28 08:40</td></tr>
+                  </tbody>
+                </table>
+                <div class="form-row" style="margin-top:4px;">
+                  <div class="fr-label"><span class="req">*</span>处理结果</div>
+                  <div class="fr-control">
+                    <div class="radio-line">
+                      <span class="radio-item on"><i class="rd"></i>通过，登记退款</span>
+                      <span class="radio-item"><i class="rd"></i>驳回</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="form-row" style="border-bottom:1px solid var(--border);">
+                  <div class="fr-label">备注</div>
+                  <div class="fr-control">
+                    <textarea class="input" style="width:100%;min-width:0;height:72px;padding:8px 12px;" placeholder="驳回时必填，将同步给买家"></textarea>
+                    <div class="cell-weak">驳回原因将同步给买家，请写清处理依据</div>
+                  </div>
+                </div>
+              </div>
+              <div class="dm-foot">
+                <button class="btn" type="button">取消</button>
+                <button class="btn danger" type="button">驳回</button>
+                <button class="btn primary" type="button">通过并登记退款</button>
+              </div>
+            </div>
+
+            <!-- 售后审核弹窗：驳回态示例 -->
+            <div class="dialog-mock">
+              <div class="dm-mask-note"></div>
+              <div class="dm-head">售后审核 · XS2026112700358<span class="dm-close">×</span></div>
+              <div class="dm-body">
+                <div class="alert warning" style="margin-bottom:12px;">⚠ 退款登记后不可撤销，通过后将按原路退回并通知买家。</div>
+                <div style="font-size:var(--fs-13);font-weight:500;margin-bottom:8px;">退款详情</div>
+                <table class="data-table refund-table">
+                  <tbody>
+                    <tr><td style="width:88px;color:var(--text-body);">订单号</td><td><span class="cell-mono">XS2026112700358</span></td></tr>
+                    <tr><td style="width:88px;color:var(--text-body);">买家 / 商品</td><td>松间月 · 高山腊肉礼盒装 ×1、古树红茶 ×1</td></tr>
+                    <tr><td style="width:88px;color:var(--text-body);">退款金额</td><td class="cell-amount">¥157.00</td></tr>
+                    <tr><td style="width:88px;color:var(--text-body);">退款原因</td><td>不想要了（未拆封，买家已拍照确认）</td></tr>
+                    <tr><td style="width:88px;color:var(--text-body);">申请时间</td><td class="cell-weak">2026-11-28 09:15</td></tr>
+                  </tbody>
+                </table>
+                <div class="form-row" style="margin-top:4px;">
+                  <div class="fr-label"><span class="req">*</span>处理结果</div>
+                  <div class="fr-control">
+                    <div class="radio-line">
+                      <span class="radio-item"><i class="rd"></i>通过，登记退款</span>
+                      <span class="radio-item on"><i class="rd"></i>驳回</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="form-row" style="border-bottom:1px solid var(--border);">
+                  <div class="fr-label"><span class="req">*</span>备注</div>
+                  <div class="fr-control">
+                    <textarea class="input" style="width:100%;min-width:0;height:72px;padding:8px 12px;" placeholder="驳回时必填，将同步给买家">商品为节令生鲜，下单时已确认产地与发货时效，不支持无理由退款；已与买家沟通换货方案，买家未回复。</textarea>
+                    <div class="cell-weak">字数：62 / 200</div>
+                  </div>
+                </div>
+              </div>
+              <div class="dm-foot">
+                <button class="btn" type="button">取消</button>
+                <button class="btn danger" type="button">确认驳回</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§3.12 · 页面标识：order</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

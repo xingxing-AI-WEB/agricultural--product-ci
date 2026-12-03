@@ -13,8 +13,14 @@
     bindrefresherrefresh="onRefresh"
     lower-threshold="120"
   >
-  <!-- 绿→深绿渐变头部 -->
+  <!-- 绿→浅绿渐变头部（设计稿 M32） -->
   <view class="mine-head" style="padding-top:{{statusBarHeight + 12}}px">
+    <!-- 右上角手写旁注 + 叶枝 -->
+    <view class="mine-head-note">
+      <view class="mine-note-t">看见一位农户</view>
+      <view class="mine-note-t">认识一件好物</view>
+      <view class="mine-note-leaf"></view>
+    </view>
     <view class="mine-user" bindtap="onLoginTap">
       <view class="mine-av">
         <image wx:if="{{avatarUrl}}" class="mine-av-img" src="{{avatarUrl}}" mode="aspectFill" binderror="onAvatarError" />
@@ -33,6 +39,8 @@
           <view class="ic {{medalIcon}} mine-av-medal-ic"></view>
           <view wx:if="{{medalCount > 1}}" class="mine-av-medal-n">{{medalCount}}</view>
         </view>
+        <!-- 助残身份角标（设计稿 M32：头像右上角橙色「助」章） -->
+        <view wx:if="{{profileDone}}" class="mine-av-role">助</view>
       </view>
       <view class="mine-user-info">
         <view class="mine-nm">{{profileDone ? profile.nickname : '完善资料'}}</view>
@@ -81,9 +89,11 @@
           <view wx:else class="follow-card-img follow-card-ph">
             <view class="ic ic-store-green follow-card-ph-ic"></view>
           </view>
-          <view class="follow-card-nm ellipsis">{{item.name}}</view>
-          <view class="follow-card-meta">{{item.disabilityText}} · {{item.goodsCount}} 件</view>
-          <view wx:if="{{item.priceText}}" class="follow-card-price">¥{{item.priceText}} 起</view>
+          <view class="follow-card-info">
+            <view class="follow-card-nm ellipsis">{{item.name}}</view>
+            <view class="follow-card-meta">{{item.disabilityText}}</view>
+            <view wx:if="{{item.priceText}}" class="follow-card-price">¥{{item.priceText}} 起</view>
+          </view>
         </view>
       </view>
     </scroll-view>
@@ -99,8 +109,8 @@
   <!-- 订单入口（前 4 项带角标） -->
   <view class="order-card">
     <view class="order-hd">
-      <text class="order-t serif hand-underline">订单存根</text>
-      <text class="order-sub">每一单都记着谁帮过 TA</text>
+      <text class="order-t serif hand-underline">我的订单</text>
+      <view class="order-all" bindtap="onOrderEntry" data-key="all">全部 ›</view>
     </view>
     <view class="order-entries">
       <view
@@ -122,25 +132,13 @@
   <!-- 我的评价：待评价 / 已评价统一入口，避免只能从订单详情找评价 -->
   <view class="mine-review" bindtap="onMyReviews">
     <view class="mine-review-hd">
-      <text class="mine-review-t serif hand-underline">我的评价</text>
-      <text class="mine-review-sub">
-        待评价 {{reviewPendingItemCount}} 件 · 已评价 {{reviewedTotal}} 条
-      </text>
-    </view>
-    <view class="mine-review-bd">
       <view class="mine-review-ic">
         <view class="ic ic-comment-green mine-review-icn"></view>
       </view>
-      <view class="mine-review-info">
-        <view class="mine-review-lb">
-          {{reviewPendingCount ? '有 ' + reviewPendingCount + ' 个订单待评价' : '评价都写完了'}}
-        </view>
-        <view class="mine-review-desc">
-          {{reviewPendingCount ? '收货后分享体验，帮助更多人选到好农货' : '看看你写过的评价和商家回复'}}
-        </view>
+      <text class="mine-review-t">我的评价</text>
+      <view class="mine-review-sub">
+        待评价 <text class="mine-review-n">{{reviewPendingItemCount}}</text> · 已评价 {{reviewedTotal}} ›
       </view>
-      <view wx:if="{{reviewPendingCount}}" class="mine-review-badge">{{reviewPendingCount > 99 ? '99+' : reviewPendingCount}}</view>
-      <view class="ic ic-chevron-right-ink3 mine-review-arr"></view>
     </view>
   </view>
 
@@ -193,14 +191,13 @@
     </block>
   </view>
 
-  <!-- 页脚：手账落款 + 印章 -->
+  <!-- 页脚：手账落款 + 圆形印章（设计稿 M32） -->
   <view class="mine-foot">
-    <view class="mine-seal stamp-seal">
+    <view class="mine-seal-round stamp-seal">
       <text>乡善</text>
       <text>集</text>
     </view>
-    <view class="mine-foot-brand serif">乡善集</view>
-    <view>看见一位农户，认识一件好物</view>
+    <view class="mine-foot-brand serif">看见一位农户，认识一件好物</view>
   </view>
 
   <view class="pb-tab"></view>

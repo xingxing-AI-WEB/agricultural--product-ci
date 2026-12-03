@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { systemApi, type MaterialLogItem, type OperationLogItem } from '@/api/system'
-import { BIZ, PERM, PERMISSION_TREE, TIME_RANGES, type PermNode } from '@/config/constants'
+import { BIZ, PERM, PERMISSION_TREE, type PermNode } from '@/config/constants'
 import { formatDateTime } from '@/utils/date'
 import { useUserStore } from '@/store/user'
 import PanelCard from '@/components/PanelCard.vue'
@@ -17,9 +17,26 @@ const tabs = [
   { key: 'material', name: '材料访问记录' },
 ]
 
-const modules = ['all', '商品管理', '订单管理', '农户管理', '捐赠证书', '结算管理', '系统管理', '登录']
+/** value 必须与后端 operation_logs.module 落库值一致（设计稿标签做了视觉 shortening） */
+const modules = [
+  { value: 'all', label: '全部模块' },
+  { value: '商品管理', label: '商品' },
+  { value: '订单管理', label: '订单' },
+  { value: '农户管理', label: '农户' },
+  { value: '捐赠证书', label: '捐赠证书' },
+  { value: '结算管理', label: '结算' },
+  { value: '系统管理', label: '系统管理' },
+  { value: '登录', label: '登录' },
+]
+/** 后端 store.listOperationLogs 支持 today / 7d / 30d / month；all 表示不加时间条件 */
+const timeOptions = [
+  { value: 'all', label: '时间范围：全部' },
+  { value: 'today', label: '今天' },
+  { value: '7d', label: '近 7 天' },
+  { value: '30d', label: '近 30 天' },
+]
 
-const opQuery = reactive({ module: 'all', keyword: '', timeRange: '30d', pageNum: 1, pageSize: BIZ.PAGE_SIZE })
+const opQuery = reactive({ module: 'all', keyword: '', timeRange: 'all', pageNum: 1, pageSize: BIZ.PAGE_SIZE })
 const matQuery = reactive({ keyword: '', pageNum: 1, pageSize: BIZ.PAGE_SIZE })
 
 const opList = ref<OperationLogItem[]>([])
@@ -36,6 +53,16 @@ const keyword = computed({
     else matQuery.keyword = v
   },
 })
+
+function resetQuery(): void {
+  opQuery.module = 'all'
+  opQuery.keyword = ''
+  opQuery.timeRange = 'all'
+  opQuery.pageNum = 1
+  matQuery.keyword = ''
+  matQuery.pageNum = 1
+  load()
+}
 
 /* 操作日志 / 材料访问两个 tab 共用一个守卫（load() 同时只发一条） */
 const loadGuard = createLoadGuard()
@@ -223,29 +250,39 @@ onMounted(() => runLoad(load))
 
 <template>
   <div class="page">
+    <!-- 设计稿 A24：独立标题行 -->
+    <div class="page-head">
+      <div class="ph-main">
+        <div class="ph-title">操作日志</div>
+        <div class="ph-sub">查询操作日志与材料访问记录（双 Tab）· 英文键 / JSON 可读化展示，只读页</div>
+      </div>
+    </div>
+
     <PanelCard body-class="no-pad">
-      <div class="toolbar">
+      <!-- 工具条：Tab + 模块下拉 + 时间范围 + 关键字 -->
+      <div class="toolbar" style="padding: 12px 16px">
         <FilterTabs v-model="tab" :options="tabs" @update:model-value="load" />
         <div class="spacer" />
         <template v-if="tab === 'operation'">
-          <el-select v-model="opQuery.module" style="width: 130px" @change="loadOperation">
-            <el-option v-for="m in modules" :key="m" :label="m === 'all' ? '全部模块' : m" :value="m" />
+          <el-select v-model="opQuery.module" class="w-module" @change="loadOperation">
+            <el-option v-for="m in modules" :key="m.value" :label="m.label" :value="m.value" />
           </el-select>
-          <el-select v-model="opQuery.timeRange" style="width: 120px" @change="loadOperation">
-            <el-option v-for="r in TIME_RANGES.filter((x) => x.key !== 'custom')" :key="r.key" :label="r.name" :value="r.key" />
+          <el-select v-model="opQuery.timeRange" class="w-time" @change="loadOperation">
+            <el-option v-for="r in timeOptions" :key="r.value" :label="r.label" :value="r.value" />
           </el-select>
         </template>
         <el-input
           v-model="keyword"
-          :placeholder="tab === 'operation' ? '操作人 / 对象 / 动作' : '农户名 / 操作人'"
+          :placeholder="tab === 'operation' ? '关键字：操作人 / 对象' : '关键字：农户 / 操作人'"
           clearable
-          style="width: 190px"
+          class="w-keyword"
           @keyup.enter="load"
           @clear="load"
         >
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
-        <el-button @click="load">查询</el-button>
+        <el-button type="primary" @click="load">查询</el-button>
+        <el-button @click="resetQuery">重置</el-button>
       </div>
 
       <!-- 操作日志 -->
@@ -257,28 +294,43 @@ onMounted(() => runLoad(load))
           <el-table-column type="expand" width="40">
             <template #default="{ row }">
               <div class="diff">
-                <div><b>变更前：</b><span class="diff-text">{{ formatDiff(row.beforeJson) }}</span></div>
-                <div><b>变更后：</b><span class="diff-text">{{ formatDiff(row.afterJson) }}</span></div>
+                <div class="le-col">
+                  <div class="le-label">变更前（before）</div>
+                  <div class="diff-text before">{{ formatDiff(row.beforeJson) }}</div>
+                </div>
+                <div class="le-col">
+                  <div class="le-label">变更后（after）</div>
+                  <div class="diff-text after">{{ formatDiff(row.afterJson) }}</div>
+                </div>
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="时间" min-width="170">
-            <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
-          </el-table-column>
           <el-table-column label="操作人" min-width="120" prop="adminName" />
-          <el-table-column label="模块" min-width="110" prop="module" />
+          <el-table-column label="模块" min-width="110">
+            <template #default="{ row }">
+              <el-tag size="small" effect="plain">{{ row.module }}</el-tag>
+            </template>
+          </el-table-column>
           <el-table-column label="动作" min-width="120">
             <template #default="{ row }">{{ actionText(row.action) }}</template>
           </el-table-column>
           <el-table-column label="对象" min-width="200" prop="targetDesc" show-overflow-tooltip />
+          <el-table-column label="结果" min-width="80">
+            <template #default="{ row }">
+              <span class="text-muted">{{ row.result || '—' }}</span>
+            </template>
+          </el-table-column>
           <el-table-column label="IP / 地点" min-width="160">
             <template #default="{ row }">
               <span class="text-muted">{{ ipText(row) }} · {{ locationText(row) }}</span>
             </template>
           </el-table-column>
+          <el-table-column label="时间" min-width="170">
+            <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
+          </el-table-column>
         </el-table>
         <div class="foot">
-          <span class="text-muted">共 {{ opTotal }} 条 · 日志仅 INSERT，不可修改或删除</span>
+          <span class="text-muted">共 {{ opTotal }} 条 · 日志仅 INSERT，不可修改或删除（审计留痕）</span>
           <el-pagination
             v-model:current-page="opQuery.pageNum"
             background
@@ -338,33 +390,49 @@ onMounted(() => runLoad(load))
 <style scoped lang="scss">
 .log-hint {
   margin: 10px 16px 0;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: #f7f4ea;
+  padding: 10px 12px;
+  border: 1px solid var(--blue-100);
+  border-radius: var(--radius-md);
+  background: var(--blue-100);
   color: var(--ink-2);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.6;
 }
 
+.w-module { width: 130px; }
+.w-time { width: 140px; }
+.w-keyword { width: 190px; }
+
 .diff {
-  padding: 8px 16px;
-  font-size: 12px;
-  color: var(--ink-2);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+  padding: 12px 16px;
+  background: var(--bg);
+}
+
+.le-col {
+  min-width: 0;
+}
+
+.le-label {
+  margin-bottom: 4px;
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
 }
 
 .diff-text {
-  display: block;
-  margin-top: 2px;
-  padding: 6px 8px;
-  background: var(--bg);
-  border-radius: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  font-size: var(--fs-xs);
+  line-height: 1.7;
   white-space: pre-wrap;
   word-break: break-all;
-  font-family: inherit;
-  line-height: 1.7;
+
+  &.before { color: var(--red); }
+  &.after { color: var(--green-700); }
 }
 
 .foot {
@@ -375,6 +443,6 @@ onMounted(() => runLoad(load))
   padding: 12px 16px;
   border-top: 1px solid var(--line);
   flex-wrap: wrap;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 </style>

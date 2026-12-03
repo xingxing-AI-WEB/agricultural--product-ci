@@ -51,6 +51,8 @@ const grantDialog = reactive<{
   userId: number
   hours: number
   reason: string
+  /** 设计稿二次确认：已核对用户与时长，本次发放不可撤销 */
+  confirmed: boolean
   /** 本次发放的幂等键：打开弹窗时生成，重试期间保持不变，成功后随弹窗一起作废 */
   requestNo: string
 }>({
@@ -58,6 +60,7 @@ const grantDialog = reactive<{
   userId: 0,
   hours: 1,
   reason: '',
+  confirmed: false,
   requestNo: '',
 })
 /** 已选用户（提交前二次确认「是不是这个人」） */
@@ -145,6 +148,7 @@ function openGrant(): void {
   grantUser.value = null
   grantDialog.hours = 1
   grantDialog.reason = ''
+  grantDialog.confirmed = false
   grantDialog.requestNo = newRequestNo()
   grantDialog.visible = true
 }
@@ -161,6 +165,10 @@ async function submitGrant(): Promise<void> {
   }
   if (!grantDialog.reason.trim()) {
     ElMessage.warning('请填写发放原因')
+    return
+  }
+  if (!grantDialog.confirmed) {
+    ElMessage.warning('请先勾选「已核对用户与时长，本次发放不可撤销」')
     return
   }
   // 发放只增不减：提交前必须让运营再看一眼「发给谁」，只显示 ID 等于没确认
@@ -199,48 +207,55 @@ onMounted(() => runLoad(load))
 
 <template>
   <div class="page">
-    <PanelCard title="公益时长台账">
-      <template #extra>
-        <span class="stat text-dim">共 {{ total }} 条</span>
+    <!-- 标题行（A16）：共 N 条 + 搜索 + 发放按钮 -->
+    <div class="page-head">
+      <div class="ph-main">
+        <div class="ph-title">公益时长台账 <span class="title-count">共 {{ total }} 条</span></div>
+        <div class="ph-sub">公益时长记录台账 · 购物自动发放 / 退款收回 / 运营发放，保留历史兑换单审核</div>
+      </div>
+      <div class="ph-actions">
         <el-input
-          v-model="keyword" placeholder="发放编号 / 订单号 / 用户 ID / 昵称" clearable style="width: 260px"
+          v-model="keyword" placeholder="搜索用户 / 发放编号 / 关联单号" clearable class="w-search"
           @keyup.enter="load" @clear="load"
         >
-          <template #append>
-            <el-button @click="load">搜索</el-button>
-          </template>
+          <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
-        <el-button v-if="canGrant" plain type="warning" @click="openGrant">发放公益时长</el-button>
-      </template>
+        <el-button v-if="canGrant" type="primary" @click="openGrant">+ 发放公益时长</el-button>
+      </div>
+    </div>
 
-      <el-alert
-        class="hint" type="info" :closable="false" show-icon
-        title="购物确认收货后自动发放：商品实付每满 ¥10 得 1 小时（运费不计）；退款自动收回。运营也可在此直接发放，需填写原因。"
-      />
+    <!-- 口径 guide-bar -->
+    <div class="guide-bar">
+      <span>ℹ 口径：每满 ¥10 得 1 小时，退款自动收回；运营发放仅限超管，操作将记入审计日志。</span>
+    </div>
 
-      <FilterTabs
-        v-model="source"
-        class="tabs"
-        :options="[
-          { key: 'all', name: '全部来源' },
-          { key: 'order', name: '购物获得' },
-          { key: 'admin_grant', name: '平台发放' },
-          { key: 'order_refund', name: '退款收回' },
-          { key: 'love_exchange', name: '历史兑换' },
-        ]"
-        @update:model-value="onFilterChange"
-      />
-      <FilterTabs
-        v-model="status"
-        class="tabs"
-        :options="[
-          { key: 'all', name: '全部状态' },
-          { key: 0, name: '待审核（历史）' },
-          { key: 1, name: '已发放' },
-          { key: 2, name: '已拒绝' },
-        ]"
-        @update:model-value="onFilterChange"
-      />
+    <PanelCard body-class="no-pad">
+      <div class="toolbar">
+        <FilterTabs
+          v-model="source"
+          :options="[
+            { key: 'all', name: '全部来源' },
+            { key: 'order', name: '购物获得' },
+            { key: 'admin_grant', name: '平台发放' },
+            { key: 'order_refund', name: '退款收回' },
+            { key: 'love_exchange', name: '历史兑换' },
+          ]"
+          @update:model-value="onFilterChange"
+        />
+        <FilterTabs
+          v-model="status"
+          :options="[
+            { key: 'all', name: '全部状态' },
+            { key: 0, name: '待审核历史' },
+            { key: 1, name: '已发放' },
+            { key: 2, name: '已拒绝' },
+          ]"
+          @update:model-value="onFilterChange"
+        />
+        <div class="spacer" />
+        <el-button type="primary" @click="load">查询</el-button>
+        <el-button @click="keyword = ''; source = 'all'; status = 'all'; onFilterChange()">重置</el-button>
+      </div>
 
       <el-table v-loading="loading" :data="list" class="table">
         <template #empty>
@@ -267,9 +282,12 @@ onMounted(() => runLoad(load))
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="90">
+        <el-table-column label="状态" width="120">
           <template #default="{ row }">
-            <StatusBadge :tone="DURATION_STATUS[row.status]?.tone || 'n'" :text="row.statusText" />
+            <StatusBadge
+              :tone="DURATION_STATUS[row.status]?.tone || 'n'"
+              :text="Number(row.status) === 0 ? '待审核历史' : row.statusText"
+            />
           </template>
         </el-table-column>
         <el-table-column label="发放编号" min-width="170">
@@ -337,10 +355,14 @@ onMounted(() => runLoad(load))
         <el-form-item label="发放原因" required>
           <el-input
             v-model="grantDialog.reason" maxlength="200" show-word-limit
-            placeholder="例如：公益活动回馈 / 客服补偿 / 活动奖励"
+            placeholder="例如：助残日暖心活动（将记入操作日志）"
           />
         </el-form-item>
+        <el-form-item label="二次确认">
+          <el-checkbox v-model="grantDialog.confirmed">已核对用户与时长，本次发放不可撤销</el-checkbox>
+        </el-form-item>
       </el-form>
+      <div class="form-tip">幂等控制：同一请求重复提交不会重复入账。</div>
       <template #footer>
         <el-button @click="grantDialog.visible = false">取消</el-button>
         <el-button type="primary" :loading="granting" @click="submitGrant">确认发放</el-button>
@@ -373,10 +395,7 @@ onMounted(() => runLoad(load))
           v-model="reviewDialog.note" type="textarea" :rows="2" maxlength="128" show-word-limit
           :placeholder="reviewDialog.action === 'reject' ? '拒绝原因（必填，用户端可见）' : '备注（选填）'"
         />
-        <el-alert
-          class="review-hint" type="warning" :closable="false" show-icon
-          title="仅历史爱心值兑换单需要审核；新口径下购物时长自动到账、运营发放即时生效。"
-        />
+        <div class="form-tip">拒绝后时长原路退回爱心值，记录不可修改；新口径下购物时长自动到账、运营发放即时生效。</div>
       </div>
       <template #footer>
         <el-button @click="reviewDialog.visible = false">取消</el-button>
@@ -386,19 +405,56 @@ onMounted(() => runLoad(load))
   </div>
 </template>
 
-<style scoped>
-.stat { margin-right: 12px; font-size: 13px; }
-.table { margin-top: 12px; }
-.tabs { margin-top: 12px; }
-.mono { font-family: Menlo, Consolas, monospace; }
-.hours.in { color: var(--el-color-success); font-weight: 600; }
-.hours.out { color: var(--el-color-danger); font-weight: 600; }
+<style scoped lang="scss">
+.title-count {
+  margin-left: 8px;
+  font-family: var(--font-serif);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
+  color: var(--ink-3);
+}
+
+.w-search { width: 260px; }
+
+.guide-bar {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 8px 14px;
+  border: 1px solid var(--blue-100);
+  border-radius: var(--radius-md);
+  background: var(--blue-100);
+  color: var(--blue);
+  font-size: var(--fs-sm);
+}
+
+.table :deep(th.el-table__cell) { background: var(--bg) !important; }
+
+.mono { font-family: var(--font-serif); }
+
+.hours {
+  font-family: var(--font-serif);
+  font-weight: var(--fw-bold);
+  font-variant-numeric: tabular-nums lining-nums;
+
+  &.in { color: var(--green-700); }
+  &.out { color: var(--red); }
+}
+
+.form-tip {
+  margin-top: 8px;
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  line-height: 1.5;
+}
+
 .review-body { display: flex; flex-direction: column; gap: 14px; }
-.review-row { display: flex; gap: 14px; font-size: 14px; }
-.review-row .k { color: var(--el-text-color-secondary); width: 70px; flex-shrink: 0; }
+.review-row { display: flex; gap: 14px; font-size: var(--fs-md); }
+.review-row .k { color: var(--ink-3); width: 80px; flex-shrink: 0; }
 .review-actions { flex-direction: column; align-items: flex-start; gap: 10px; }
-.review-hint { margin-top: 2px; }
-.user-cell { display: flex; flex-direction: column; line-height: 1.25; }
-.user-name { color: var(--el-text-color-primary); }
-.user-id { color: var(--el-text-color-secondary); font-size: 12px; }
+
+.user-cell { display: flex; flex-direction: column; line-height: 1.35; }
+.user-name { color: var(--ink); font-weight: var(--fw-medium); }
+.user-id { color: var(--ink-3); font-size: var(--fs-xs); }
+.text-dim { color: var(--ink-3); }
 </style>

@@ -73,12 +73,16 @@ Page({
           return;
         }
         const plans = (res[0] && res[0].list) || [];
+        // 设计稿 M17：30 天档标「推荐」（最长周期优先推荐）
+        const marked = plans.map(function (p) {
+          return Object.assign({}, p, { recommended: p.cycle === 'month' || Number(p.cycleDays) >= 30 });
+        });
         self.setData({
           loading: false,
-          plans: plans,
+          plans: marked,
           orders: (res[1] && res[1].list) || [],
           weight: Number((res[0] && res[0].weight) || 3),
-          loveCost: self.costOf(plans, self.data.cycle),
+          loveCost: self.costOf(marked, self.data.cycle),
         });
       })
       .catch(function () {

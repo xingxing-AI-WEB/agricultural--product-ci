@@ -9,8 +9,9 @@
   </view>
   <view wx:else class="mh-body">
     <view wx:if="{{!setupDone}}" class="mh-confirm">
-      <view class="mh-confirm-t">运费还没确认过</view>
-      <view class="mh-confirm-d">下面是系统默认值。核对无误后点「保存设置」，再去上架商品，买家才不会一直按默认运费付钱。</view>
+      <view class="ic ic-warn-amber mh-confirm-ic"></view>
+      <text class="mh-confirm-t">运费还没确认过，上架前先设置好</text>
+      <text class="mh-confirm-link">去填写 ›</text>
     </view>
     <!--
       证照待办置顶：未登记 / 被驳回 / 已过期 / 待补齐 这四种状态下不填就没法开业，
@@ -24,9 +25,13 @@
       <view class="mh-confirm-t">
         {{license.state === 'missing' ? '还没登记经营主体' : (license.state === 'rejected' ? '证照被退回，需要修改' : (license.state === 'expired' ? '营业执照已过期' : '证照信息待补齐'))}}
       </view>
-      <view class="mh-confirm-d">{{license.tip}}<text class="mh-hours-link">去填写 ›</text></view>
-    </view>
-    <view class="mh-card">
+      <view class="mh-confirm-d">{{license.tip}}<text class="mh-hours-link">去填写 ›</text></view>    </view>
+    <!-- 基础信息（设计稿 M19） -->
+    <view class="mh-card mh-card-sec">
+      <view class="mh-sec-t">
+        <text class="mh-sec-title">基础信息</text>
+        <view class="mh-sec-leaf"></view>
+      </view>
       <view class="mh-row">
         <view class="mh-label">店铺名称</view>
         <input class="mh-input" maxlength="60" value="{{form.name}}" data-field="name" bindinput="onInput" placeholder="请输入店铺名称" />
@@ -72,9 +77,21 @@
         <view class="mh-label">店铺简介</view>
         <textarea class="mh-textarea" maxlength="200" value="{{form.intro}}" data-field="intro" bindinput="onInput" placeholder="介绍产地、经营内容等" />
       </view>
+    </view>
+
+    <!-- 快递发货（设计稿 M19）：独立卡 -->
+    <view class="mh-card mh-card-sec mh-card-delivery">
       <view class="mh-row">
-        <view class="mh-label">支持快递发货</view>
+        <view class="mh-label mh-label-bold">支持快递发货</view>
         <switch color="#2F5C46" checked="{{form.deliveryEnabled}}" bindchange="onDeliveryChange" />
+      </view>
+    </view>
+
+    <!-- 配送费用（设计稿 M19）：独立卡 + 小卡车图标 -->
+    <view class="mh-card mh-card-sec">
+      <view class="mh-sec-t">
+        <text class="mh-sec-title">配送费用</text>
+        <view class="ic ic-truck-green mh-sec-ic"></view>
       </view>
       <view wx:if="{{fromTemplate}}" class="mh-tip">
         <view>本店配送费由平台运费模板「{{templateName}}」统一控制。</view>
@@ -123,12 +140,15 @@
       </view>
       <view class="mh-hint">快递费填 0 表示包邮；包邮门槛、起送额填 0 表示不设限制。</view>
     </view>
-    <view class="mh-save {{saving ? 'disabled' : ''}}" bindtap="onSave">{{saving ? '保存中…' : '保存设置'}}</view>
+
 
     <!-- 主体证照：《电商法》第二十七条要求平台核验登记，商家提交、平台核验 -->
     <view wx:if="{{license}}" id="license-card" class="mh-card mh-license">
       <view class="mh-license-head">
-        <view class="mh-license-title">经营主体证照</view>
+        <view class="mh-license-title-wrap">
+          <view class="ic ic-file-text-green mh-license-ic"></view>
+          <text class="mh-license-title">经营主体证照</text>
+        </view>
         <view class="mh-license-state is-{{license.state}}">{{license.stateText}}</view>
       </view>
 
@@ -251,5 +271,10 @@
     </view>
 
     <view class="mh-note">结算费率、店铺类型由平台统一设置，不能自行修改；主体证照可以自助提交，平台核验通过后生效。</view>
+  </view>
+
+  <!-- 底部固定保存条（设计稿 M19） -->
+  <view class="mh-save-bar">
+    <view class="mh-save {{saving ? 'disabled' : ''}}" bindtap="onSave">{{saving ? '保存中…' : '保存设置'}}</view>
   </view>
 </view>

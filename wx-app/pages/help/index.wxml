@@ -1,16 +1,23 @@
 <view class="page">
   <nav-bar mode="title" title="帮助与客服" back="{{true}}" />
 
+  <!-- 顶部问候区（设计稿 M09）：居中问号圆标 + 大标题 + 副标 + 两侧手绘装饰 -->
   <view class="hp-hero">
-    <view class="hp-hero-k serif">遇到问题，先从下面找答案</view>
-    <view class="hp-hero-d">常见问题没有解决时，可在页面底部直接联系微信客服。</view>
+    <view class="hp-hero-tape"></view>
+    <view class="hp-hero-ic">
+      <view class="hp-hero-q serif">?</view>
+    </view>
+    <view class="hp-hero-k serif">有什么可以帮你？</view>
+    <view class="hp-hero-rule"></view>
+    <view class="hp-hero-d">先看看下面的常见问题</view>
+    <view class="hp-hero-leaf"></view>
   </view>
 
   <view class="hp-list">
     <view wx:for="{{faqs}}" wx:key="id" class="hp-item {{item.open ? 'open' : ''}}">
       <view class="hp-head" data-id="{{item.id}}" bindtap="onToggle">
         <text class="hp-title">{{item.title}}</text>
-        <view class="ic ic-chevron-right-ink3 hp-arr"></view>
+        <text class="hp-sign serif">{{item.open ? '−' : '+'}}</text>
       </view>
       <view wx:if="{{item.open}}" class="hp-answer">{{item.text}}</view>
     </view>

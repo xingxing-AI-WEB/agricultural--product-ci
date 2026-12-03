@@ -25,6 +25,13 @@ Page({
     failed: false,
     scenarioTitle: '仅退款',
     scenarioTip: '提交后将由商家审核，审核通过后原路退款。',
+    /** 收到情况：0=未收到货，1=已收到货（设计稿 M38 顶部单选） */
+    received: 0,
+  },
+
+  /** 切换「未收到货 / 已收到货」 */
+  onSceneTap: function (e) {
+    this.setData({ received: Number(e.currentTarget.dataset.v) });
   },
 
   onLoad: function (query) {
@@ -50,6 +57,8 @@ Page({
           order: Object.assign({}, o, { items: items }),
           amountText: money.fen2yuan(o.payAmount),
           payText: money.fen2yuan(o.payAmount),
+          // 收到情况默认跟随订单状态：待收货(2)=未收到货，其余=已收到货
+          received: o.status === 2 ? 0 : 1,
           scenarioTitle: o.status === 2 ? '未收到货 · 仅退款' : '已收到货 · 仅退款',
           scenarioTip: o.status === 2
             ? '商品尚未确认收货，请选择退款原因并补充物流/沟通凭证；商家审核通过后原路退款。'

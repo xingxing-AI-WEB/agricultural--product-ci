@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>捐赠证书 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：弹窗并排、证书持有人 */
+  .dm-pair { display: flex; gap: 24px; flex-wrap: wrap; }
+  .dm-pair .dialog-mock { flex: 1; min-width: 380px; }
+  .cert-holder { font-weight: 500; }
+  .cert-no { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: var(--fs-12); color: var(--text-strong); }
+</style>
+</head>
+<body>
+
+<div class="app-frame">
+  <!-- 左侧导航 -->
+  <aside class="sidebar">
+    <div class="logo-row"><div class="logo-mark">乡</div><div class="brand-name">乡善集</div></div>
+    <div class="brand-sub">运营管理平台</div>
+
+    <div class="menu-group-title">支撑</div>
+    <div class="menu-item"><span class="mi-ico">●</span>工作台</div>
+    <div class="menu-item"><span class="mi-ico">●</span>数据统计</div>
+
+    <div class="menu-group-title">内容与荣誉</div>
+    <div class="menu-item"><span class="mi-ico">✦</span>短视频内容</div>
+    <div class="menu-item"><span class="mi-ico">✦</span>助残项目</div>
+    <div class="menu-item"><span class="mi-ico">✦</span>视频加热订单</div>
+    <div class="menu-item"><span class="mi-ico">✦</span>拍摄任务</div>
+    <div class="menu-item"><span class="mi-ico">✦</span>短视频管理</div>
+    <div class="menu-item active"><span class="mi-ico">✦</span>捐赠证书</div>
+
+    <div class="sidebar-footer">
+      <div class="avatar">营</div>
+      <div>运营·林青<br><span style="color:var(--brand-400);font-size:12px;">平台运营组</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <!-- 顶部栏 -->
+    <header class="topbar">
+      <div class="crumb">乡善集 › <b>内容与荣誉 › 捐赠证书</b></div>
+      <div class="search-box">⌕ 搜索订单、商品或农户 <span style="margin-left:auto;">Ctrl K</span></div>
+      <div class="topbar-right">
+        <div class="bell">🔔<span class="dot">5</span></div>
+        <div>运营·林青 ▾</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="page-head">
+        <div>
+          <div class="ph-title">捐赠证书</div>
+          <div class="ph-sub">捐赠证书台账 · 只保留捐赠证书，一笔捐赠一张，refNo 幂等不重复颁发，支持查看 / 补发 / 作废</div>
+        </div>
+      </div>
+
+      <!-- 证书台账：面板 + 口径 alert + 状态胶囊 + 表格 + 分页 -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div><div class="pc-title">捐赠证书台账</div><div class="pc-sub">共 <b>128</b> 张 · 编号规则 CERT-年份-序号</div></div>
+          <div class="pc-extra">
+            <button class="btn primary" type="button">+ 补发证书</button>
+          </div>
+        </div>
+
+        <!-- 口径 alert -->
+        <div class="alert info">
+          <span>ℹ</span>
+          <div>编号按「CERT-年份-序号」规则按年递增、不回收复用；证书作废仅置状态，<b>不删除记录、不回收编号</b>；用户端证书样式与本页预览一致。</div>
+        </div>
+
+        <!-- 工具栏：状态 FilterTabs + 搜索 -->
+        <div class="toolbar">
+          <div class="filter-tabs">
+            <div class="filter-tab active">全部<span class="badge">128</span></div>
+            <div class="filter-tab">有效<span class="badge">124</span></div>
+            <div class="filter-tab">已作废<span class="badge">4</span></div>
+          </div>
+          <span class="grow"></span>
+          <input class="input placeholder" type="text" placeholder="搜索证书编号 / 持有人 / 用户 ID">
+        </div>
+
+        <!-- 证书表格 -->
+        <div class="pc-body no-pad">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>证书编号</th>
+                  <th>持有人</th>
+                  <th>事由</th>
+                  <th>捐赠金额</th>
+                  <th>爱心伙伴</th>
+                  <th>业务单号</th>
+                  <th>状态</th>
+                  <th>颁发时间</th>
+                  <th style="width:90px;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="cell-mono">CERT-2026-018</td>
+                  <td><span class="cert-holder">石守业</span><div class="cell-weak">UID 100238</div></td>
+                  <td>购买「山泉土蜂蜜」捐赠</td>
+                  <td class="cell-amount">¥49.90</td>
+                  <td>第 3,206 位</td>
+                  <td class="cell-mono">DON-20261130-0421</td>
+                  <td><span class="badge success">有效</span></td>
+                  <td>2026-11-30 09:14</td>
+                  <td><div class="row-actions"><a class="act danger" href="cert.html">作废</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">CERT-2026-017</td>
+                  <td><span class="cert-holder">蓝阿婆</span><div class="cell-weak">UID 100412</div></td>
+                  <td>爱心捐赠</td>
+                  <td class="cell-amount">¥200.00</td>
+                  <td>第 3,205 位</td>
+                  <td class="cell-mono">DON-20261130-0388</td>
+                  <td><span class="badge success">有效</span></td>
+                  <td>2026-11-30 08:47</td>
+                  <td><div class="row-actions"><a class="act danger" href="cert.html">作废</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">CERT-2026-016</td>
+                  <td><span class="cert-holder">梁秀兰</span><div class="cell-weak">UID 100366</div></td>
+                  <td>爱心捐赠</td>
+                  <td class="cell-amount">¥66.00</td>
+                  <td>第 3,201 位</td>
+                  <td class="cell-mono">DON-20261129-0912</td>
+                  <td><span class="badge success">有效</span></td>
+                  <td>2026-11-29 20:33</td>
+                  <td><div class="row-actions"><a class="act danger" href="cert.html">作废</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">CERT-2026-015</td>
+                  <td><span class="cert-holder">陈石保</span><div class="cell-weak">UID 100291</div></td>
+                  <td>购买「手工竹编收纳筐」捐赠</td>
+                  <td class="cell-amount">¥35.00</td>
+                  <td>第 3,198 位</td>
+                  <td class="cell-mono">DON-20261129-0877</td>
+                  <td><span class="badge danger">已作废</span><div class="cell-weak" style="margin-top:2px;">信息有误，重新颁发</div></td>
+                  <td>2026-11-29 18:02</td>
+                  <td><div class="row-actions"><a class="act weak" href="cert.html">作废（已作废）</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">CERT-2026-014</td>
+                  <td><span class="cert-holder">韦守田</span><div class="cell-weak">UID 100245</div></td>
+                  <td>爱心捐赠</td>
+                  <td class="cell-amount">¥128.00</td>
+                  <td>第 3,194 位</td>
+                  <td class="cell-mono">DON-20261129-0801</td>
+                  <td><span class="badge success">有效</span></td>
+                  <td>2026-11-29 16:40</td>
+                  <td><div class="row-actions"><a class="act danger" href="cert.html">作废</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">CERT-2026-013</td>
+                  <td><span class="cert-holder">周木生</span><div class="cell-weak">UID 100520</div></td>
+                  <td>爱心捐赠</td>
+                  <td class="cell-amount">¥50.00</td>
+                  <td>第 3,190 位</td>
+                  <td class="cell-mono">DON-20261128-0733</td>
+                  <td><span class="badge success">有效</span></td>
+                  <td>2026-11-28 21:15</td>
+                  <td><div class="row-actions"><a class="act danger" href="cert.html">作废</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">CERT-2026-012</td>
+                  <td><span class="cert-holder">青禾公益社</span><div class="cell-weak">UID 200117</div></td>
+                  <td>助残项目定向捐赠</td>
+                  <td class="cell-amount">¥2,000.00</td>
+                  <td>第 3,185 位</td>
+                  <td class="cell-mono">DON-20261128-0690</td>
+                  <td><span class="badge success">有效</span></td>
+                  <td>2026-11-28 19:06</td>
+                  <td><div class="row-actions"><a class="act danger" href="cert.html">作废</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">CERT-2026-011</td>
+                  <td><span class="cert-holder">石守业</span><div class="cell-weak">UID 100238</div></td>
+                  <td>购买「高山腊肉礼盒」捐赠</td>
+                  <td class="cell-amount">¥89.00</td>
+                  <td>第 3,181 位</td>
+                  <td class="cell-mono">DON-20261128-0612</td>
+                  <td><span class="badge danger">已作废</span><div class="cell-weak" style="margin-top:2px;">持有人信息填写有误</div></td>
+                  <td>2026-11-28 14:29</td>
+                  <td><div class="row-actions"><a class="act weak" href="cert.html">作废（已作废）</a></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pager">
+          <span>共 128 张</span>
+          <div class="pages">
+            <span class="pg">‹</span>
+            <span class="pg active">1</span>
+            <span class="pg">2</span>
+            <span class="pg">3</span>
+            <span class="pg">4</span>
+            <span class="pg">›</span>
+            <span class="cell-weak">10 张/页</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 弹窗态：补发证书弹窗 + 作废证书弹窗 并排 -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div><div class="pc-title">弹窗态 · 补发证书 / 作废证书</div><div class="pc-sub">补发支持从捐赠台账带参预填；作废为审核类操作，写审计日志</div></div>
+        </div>
+        <div class="pc-body">
+          <div class="dm-pair">
+            <!-- 补发证书弹窗 -->
+            <div class="dialog-mock">
+              <div class="dm-mask-note"></div>
+              <div class="dm-head">补发证书<span class="dm-close">×</span></div>
+              <div class="dm-body">
+                <div class="form-row" style="border-bottom:1px solid var(--border);">
+                  <div class="fr-label"><span class="req">*</span>业务单号</div>
+                  <div class="fr-control">
+                    <input class="input" type="text" value="DON-20261130-0421">
+                    <div class="cell-weak">捐赠台账跳转时自动带参预填</div>
+                  </div>
+                </div>
+                <div class="form-row" style="border-bottom:1px solid var(--border);">
+                  <div class="fr-label">用户 ID（选填）</div>
+                  <div class="fr-control"><input class="input" type="text" value="100238"></div>
+                </div>
+                <div class="form-row" style="border-bottom:1px solid var(--border);">
+                  <div class="fr-label">持有人</div>
+                  <div class="fr-control"><input class="input" type="text" value="石守业"></div>
+                </div>
+                <div class="form-row">
+                  <div class="fr-label">事由</div>
+                  <div class="fr-control"><input class="input" type="text" value="购买「山泉土蜂蜜」捐赠"></div>
+                </div>
+                <div class="alert info" style="margin:12px 0 0;">ℹ 相同业务单号重复补发时，系统提示「未重复颁发」，不会生成重复证书。</div>
+              </div>
+              <div class="dm-foot">
+                <button class="btn" type="button">取消</button>
+                <button class="btn primary" type="button">确认补发</button>
+              </div>
+            </div>
+
+            <!-- 作废证书弹窗 -->
+            <div class="dialog-mock">
+              <div class="dm-mask-note"></div>
+              <div class="dm-head">作废证书<span class="dm-close">×</span></div>
+              <div class="dm-body">
+                <div style="font-size:var(--fs-13);margin-bottom:12px;">当前证书：<b>CERT-2026-015</b> · 持有人 陈石保（UID 100291）· 状态 有效</div>
+                <div class="form-row" style="border-bottom:1px solid var(--border);">
+                  <div class="fr-label">作废原因（选填）</div>
+                  <div class="fr-control">
+                    <input class="input" type="text" value="信息有误，重新颁发">
+                    <div class="cell-weak">默认「信息有误，重新颁发」，可自行修改</div>
+                  </div>
+                </div>
+                <div class="alert warning" style="margin:12px 0 0;">⚠ 作废后<b>不删除记录、不回收编号</b>；用户端该证书将标记「已作废」，可为持有人重新补发新编号证书。</div>
+              </div>
+              <div class="dm-foot">
+                <button class="btn" type="button">取消</button>
+                <button class="btn danger" type="button">确认作废</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§5.6 · 页面标识：cert</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

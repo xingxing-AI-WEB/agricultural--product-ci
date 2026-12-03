@@ -306,22 +306,46 @@ Page({
         return self.loadImage(canvas, d.hasCode ? d.codeSrc : '');
       })
       .then(function (codeImg) {
-        // 一句话
+        // 一句话（右侧留出印章位置，与屏幕卡片 padding-right: 92rpx 对齐）
         let y = imgY + imgH + 66;
         ctx.fillStyle = C.ink;
         ctx.font = 'bold 40px serif';
         ctx.textBaseline = 'top';
-        y = self.wrapText(ctx, d.quote, PAD, y, W - PAD * 2, 58, 3);
+        y = self.wrapText(ctx, d.quote, PAD, y, W - PAD * 2 - 92, 58, 3);
 
-        // 署名 + 地区
+        // 红色印章（设计稿 M03）：压在引言右上角，竖排两行字
+        (function drawSeal() {
+          const sealW = 62;
+          const sealH = 108;
+          const sealX = W - PAD - sealW;
+          const sealY = imgY + imgH + 58;
+          ctx.save();
+          ctx.strokeStyle = 'rgba(196, 75, 59, 0.65)';
+          ctx.lineWidth = 2;
+          self.roundRect(ctx, sealX, sealY, sealW, sealH, 6);
+          ctx.stroke();
+          ctx.fillStyle = '#C44B3B';
+          ctx.font = '20px serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          '乡善集'.split('').forEach(function (ch, idx) {
+            ctx.fillText(ch, sealX + sealW / 2, sealY + 12 + idx * 22);
+          });
+          ctx.restore();
+        })();
+
+        // 署名靠右（设计稿 M03 的「—— 李大姐 · 云南曲靖」）
         y += 18;
         ctx.fillStyle = C.ink2;
         ctx.font = '26px sans-serif';
-        ctx.fillText(d.sign, PAD, y);
+        ctx.textAlign = 'right';
+        ctx.fillText('—— ' + d.sign, W - PAD, y);
+        ctx.textAlign = 'left';
         if (d.region) {
+          y += 38;
           ctx.fillStyle = C.ink3;
           ctx.font = '22px sans-serif';
-          ctx.fillText(d.region, PAD, y + 38);
+          ctx.fillText(d.region, PAD, y);
         }
 
         // 码位：有码画码，没码画推荐码

@@ -1,17 +1,22 @@
 <script setup lang="ts">
 /**
- * 店铺设置（商家自助）
+ * 店铺设置（商家自助 · A26）
  *
  * 只开放「经营参数」：营业时间、备货时长、配送费、起送价、公告。
  * 店名 / 地址 / 平台费率不在这里 —— 它们是平台审核过的信息，
  * 商家自己改会让 C 端 LBS 排序和结算口径同时失真。
+ *
+ * 视觉对齐：店铺资料 desc-list + 经营设置表单 + 底部农户身份 info，
+ * 全部走面板卡（1px 描边 / 圆角 8px / 无投影）。
  */
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { merchantApi, type MerchantShop } from '@/api/merchant'
 import { fen2yuan, yuan2fen } from '@/utils/money'
 import { dedupeRegionText } from '@/utils/region'
+import { runLoad } from '@/utils/pageLoad'
 import PanelCard from '@/components/PanelCard.vue'
+import StatusBadge from '@/components/StatusBadge.vue'
 
 const loading = ref(false)
 const saving = ref(false)
@@ -38,7 +43,6 @@ const fromTemplate = computed(() => !!info.value?.deliveryFromTemplate)
 const fromTemplateFee = computed(() => Number(info.value?.effectiveDeliveryFeeFen ?? 0))
 const fromTemplateMin = computed(() => Number(info.value?.effectiveMinOrderFen ?? 0))
 const fromTemplateFree = computed(() => Number(info.value?.effectiveFreeDeliveryFen ?? 0))
-const yuan = (fen: number): string => `¥${fen2yuan(fen)}`
 
 function fill(d: MerchantShop): void {
   info.value = d
@@ -110,17 +114,24 @@ async function save(): Promise<void> {
     }
     await merchantApi.saveShop(payload)
     ElMessage.success('已保存，C 端店铺信息会同步更新')
-    await load()
+    await runLoad(load, 'load')
   } finally {
     saving.value = false
   }
 }
 
-onMounted(load)
+onMounted(() => runLoad(load, 'load'))
 </script>
 
 <template>
   <div v-loading="loading" class="page">
+    <div class="page-head">
+      <div class="ph-main">
+        <div class="ph-title">店铺设置</div>
+        <div class="ph-sub">店名 / 地址 / 费率由平台审核维护，这里只改经营参数</div>
+      </div>
+    </div>
+
     <el-alert
       v-if="loadError"
       type="warning"
@@ -128,45 +139,56 @@ onMounted(load)
       show-icon
       title="店铺信息暂时取不到"
       :description="loadError"
-      style="margin-bottom: 16px"
     />
-    <PanelCard v-if="!loadError" title="店铺资料" subtitle="以下信息由平台审核维护，如需变更请联系运营">
-      <el-descriptions v-if="info" :column="2" border>
-        <el-descriptions-item label="店铺名称">{{ info.name }}</el-descriptions-item>
-        <el-descriptions-item :label="isFarmer ? '经营身份' : '店铺类型'">
-          {{ isFarmer ? '助残农户' : info.shopTypeText || '—' }}
-        </el-descriptions-item>
-        <el-descriptions-item v-if="!isFarmer" label="发货地址" :span="2">
-          {{ info.address || '—' }}
-        </el-descriptions-item>
-        <el-descriptions-item v-if="isFarmer" label="所在地区" :span="2">
-          {{ dedupeRegionText(info.regionText) || '—' }}
-        </el-descriptions-item>
-        <el-descriptions-item v-if="isFarmer" label="联系人">
-          {{ info.contactName || '—' }}　{{ info.phone || '' }}
-        </el-descriptions-item>
-        <el-descriptions-item v-if="!isFarmer" label="平台服务费">
-          {{ ((info.platformRate ?? 0) * 100).toFixed(1) }}%
-        </el-descriptions-item>
-        <el-descriptions-item label="经营状态">
-          {{ info.statusText || (isFarmer ? (info.certStatus === 1 ? '认证通过' : '认证审核中') : '—') }}
-        </el-descriptions-item>
-      </el-descriptions>
+
+    <PanelCard v-if="!loadError" title="店铺资料" subtitle="店名 / 地址 / 费率由平台审核维护">
+      <dl v-if="info" class="desc-list">
+        <div class="desc-item">
+          <dt>店铺名称</dt>
+          <dd>{{ info.name }}</dd>
+        </div>
+        <div class="desc-item">
+          <dt>{{ isFarmer ? '经营身份 / 类型' : '店铺类型' }}</dt>
+          <dd>{{ isFarmer ? '助残农户 · 山货直供' : (info.shopTypeText || '—') }}</dd>
+        </div>
+        <div v-if="!isFarmer" class="desc-item">
+          <dt>发货地址</dt>
+          <dd>{{ info.address || '—' }}</dd>
+        </div>
+        <div v-if="isFarmer" class="desc-item">
+          <dt>所在地区</dt>
+          <dd>{{ dedupeRegionText(info.regionText) || '—' }}</dd>
+        </div>
+        <div class="desc-item">
+          <dt>联系人 / 平台服务费</dt>
+          <dd>
+            {{ isFarmer ? (info.contactName || '—') : '平台维护' }}
+            <span v-if="isFarmer && info.phone" class="text-muted"> · {{ info.phone }}</span>
+            <span v-if="!isFarmer" class="text-muted"> · {{ ((info.platformRate ?? 0) * 100).toFixed(1) }}%</span>
+          </dd>
+        </div>
+        <div class="desc-item">
+          <dt>经营状态</dt>
+          <dd>
+            <StatusBadge :tone="info.status === 1 ? 'g' : 'o'" :text="info.statusText || (isFarmer ? (info.certStatus === 1 ? '已认证' : '认证审核中') : '—')" />
+          </dd>
+        </div>
+      </dl>
     </PanelCard>
 
-    <PanelCard v-if="!loadError" title="经营设置" class="mt">
-      <el-form label-width="110px" label-position="right" class="setting-form">
+    <PanelCard v-if="!loadError" title="经营设置" subtitle="营业时间 · 备货时长 · 配送计费 · 公告">
+      <el-form label-width="110px" label-position="right" class="setting-form" @submit.prevent>
         <!-- 营业时间在 save() 里做了必填校验，这里必须有 required 标识，否则商家只能靠点保存试错 -->
         <el-form-item label="营业时间" required>
-          <el-time-select v-model="openAt" start="05:00" step="00:30" end="23:30" placeholder="开门" style="width: 130px" />
+          <el-time-select v-model="openAt" start="05:00" step="00:30" end="23:30" placeholder="开门" style="width: 140px" />
           <span class="sep">至</span>
-          <el-time-select v-model="closeAt" start="05:00" step="00:30" end="23:59" placeholder="打烊" style="width: 130px" />
+          <el-time-select v-model="closeAt" start="05:00" step="00:30" end="23:59" placeholder="打烊" style="width: 140px" />
           <span class="tip">买家看到的下单时段</span>
         </el-form-item>
 
         <el-form-item label="备货时长">
           <el-input-number v-model="form.avgPrepareMin" :min="1" :max="180" :step="5" controls-position="right" />
-          <span class="tip">分钟，从接单到交快递的平均时间</span>
+          <span class="tip">分钟，范围 1 – 180，从接单到交快递的平均时间</span>
         </el-form-item>
 
         <template v-if="!isFarmer">
@@ -178,10 +200,9 @@ onMounted(load)
           <!-- 平台运费模板接管时，下面三项填了也不生效，直接置灰并说明生效值 -->
           <el-form-item v-if="fromTemplate" label="配送计费">
             <el-alert type="info" :closable="false" class="tp-alert">
-              本店配送费由平台运费模板统一控制：运费 <b>{{ yuan(fromTemplateFee) }}</b>、起送
-              <b>{{ yuan(fromTemplateMin) }}</b>、{{
-                fromTemplateFree > 0 ? `满 ${yuan(fromTemplateFree)} 包邮` : '不设包邮'
-              }}。如需调整请联系运营。
+              本店配送费由平台运费模板统一控制：运费 <span class="price"><i class="cny">¥</i>{{ fen2yuan(fromTemplateFee) }}</span>、起送
+              <span class="price"><i class="cny">¥</i>{{ fen2yuan(fromTemplateMin) }}</span><template v-if="fromTemplateFree > 0">、满
+              <span class="price"><i class="cny">¥</i>{{ fen2yuan(fromTemplateFree) }}</span> 包邮</template><template v-else>、不设包邮</template>。如需调整请联系运营。
             </el-alert>
           </el-form-item>
 
@@ -205,16 +226,16 @@ onMounted(load)
           <el-input
             v-model="form.notice"
             type="textarea"
-            :rows="2"
+            :rows="3"
             maxlength="60"
             show-word-limit
             placeholder="如：今日脐橙新到，欢迎到店挑选"
           />
         </el-form-item>
 
-        <el-form-item>
-          <el-button type="primary" :loading="saving" @click="save">保存设置</el-button>
+        <el-form-item class="form-foot">
           <el-button @click="load">还原</el-button>
+          <el-button type="primary" :loading="saving" @click="save">保存设置</el-button>
         </el-form-item>
       </el-form>
 
@@ -225,21 +246,13 @@ onMounted(load)
         show-icon
         title="个体农户默认使用快递发货"
         description="专属店铺不要求线下店铺，因此这里不提供同城配送参数；如需新增自提点，请联系平台运营在履约点管理中配置。"
-        class="mt-sm"
+        class="farmer-tip"
       />
     </PanelCard>
   </div>
 </template>
 
 <style scoped lang="scss">
-.mt {
-  margin-top: 16px;
-}
-
-.mt-sm {
-  margin-top: 8px;
-}
-
 .setting-form {
   max-width: 720px;
 }
@@ -247,13 +260,17 @@ onMounted(load)
 .sep {
   margin: 0 8px;
   color: var(--ink-3);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .tip {
   margin-left: 10px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--ink-3);
+}
+
+.unit {
+  margin-left: 6px;
 }
 
 /* 运费模板说明：占满表单右侧，不要被挤成一条窄条 */
@@ -262,7 +279,43 @@ onMounted(load)
   line-height: 1.7;
 }
 
-.unit {
-  margin-left: 6px;
+.form-foot {
+  margin-top: 8px;
+}
+
+.farmer-tip {
+  margin-top: 16px;
+}
+
+/* 店铺资料 desc-list：设计稿的「左标签 + 右值」行结构 */
+.desc-list {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 24px;
+}
+
+.desc-item {
+  display: flex;
+  gap: 12px;
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+
+  dt {
+    flex: 0 0 110px;
+    color: var(--ink-3);
+  }
+
+  dd {
+    margin: 0;
+    min-width: 0;
+    color: var(--ink);
+  }
+}
+
+@media (max-width: 900px) {
+  .desc-list {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

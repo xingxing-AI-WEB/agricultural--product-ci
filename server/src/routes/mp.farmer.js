@@ -15,6 +15,9 @@ const merchantAccount = require('../merchantAccount');
 const store = require('../store');
 const careValue = require('../careValue');
 const storyVideos = require('../storyVideos');
+// 自捐防护下发标记（P0 2026-11-30）：列表/详情的 selfRelated / viewerIsMerchant 都从
+// loveValue.relatedFarmerIdsOf 取，归属口径与 donateApply 的拦截判定保持同一份
+const loveValue = require('../loveValue');
 // 地区文本去重（并入自 d-wip）：直辖市「天津市天津市武清区」→「天津市武清区」，
 // 与运营端农户列表/详情同一套展示口径。
 const regionUtil = require('../regionText');
@@ -54,14 +57,27 @@ function recordEnrollFailure(userId) {
 module.exports = {
   /* ---------------- 助残专区（买家可见） ---------------- */
   'GET /api/mp/farmer/list': {
+    // 可选登录（P0 2026-11-30）：匿名保持原行为可浏览；登录态追加 selfRelated / viewerIsMerchant，
+    // C 端据此把自家店从可捐选项里剔除（原生 picker 无法单行置灰，只能在下发侧做标记）。
+    auth: 'mp-optional',
     handle: function (ctx) {
       let list = ctx.d.farmers.filter(function (f) { return f.certStatus === 1; });
       if (ctx.q.disabilityType) {
         const want = disabilityKey(ctx.q.disabilityType);
         list = list.filter(function (f) { return disabilityKey(f.disabilityType) === want; });
       }
-      const mapped = list.map(function (f) { return rules.farmerBrief(ctx.d, f); });
-      return rules.paginate(mapped, ctx.q.pageNum, ctx.q.pageSize || 20);
+      const uid = Number(ctx.user && ctx.user.userId) || 0;
+      // 未登录恒为空集：匿名浏览不该触发任何身份判定，也绝不因此创建账户行
+      const related = uid ? loveValue.relatedFarmerIdsOf(ctx.d, uid) : new Set();
+      const mapped = list.map(function (f) {
+        const brief = rules.farmerBrief(ctx.d, f);
+        brief.selfRelated = related.has(Number(f.farmerId));
+        return brief;
+      });
+      const page = rules.paginate(mapped, ctx.q.pageNum, ctx.q.pageSize || 20);
+      // 顶层标记：登录用户有任何经营归属（含代管）即视为商家身份，C 端展示提示横幅用
+      page.viewerIsMerchant = related.size > 0;
+      return page;
     },
   },
 
@@ -103,6 +119,13 @@ module.exports = {
       out.followed = !!uid && (ctx.d.follows || []).some(function (x) {
         return Number(x.userId) === uid && Number(x.farmerId) === Number(f.farmerId);
       });
+      /*
+       * viewerSelfRelated（P0 2026-11-30）：登录用户是否就是这家店的归属人
+       * （店主直绑/历史单例/代管统一覆盖）。C 端据此隐藏自家店的「支持/捐赠」入口（S6）；
+       * 匿名恒为 false，只增不改现有字段。
+       */
+      out.viewerSelfRelated = !!uid && loveValue.relatedFarmerIdsOf(ctx.d, uid)
+        .has(Number(f.farmerId));
       return out;
     },
   },

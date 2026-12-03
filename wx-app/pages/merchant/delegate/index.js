@@ -20,9 +20,24 @@ Page({
     canInvite: true,
     scope: null,
     invite: null,
+    inviteShort: '',
     inviteLeft: '',
     creating: false,
     busyMemberId: 0,
+  },
+
+  /**
+   * 邀请码展示形式（设计稿 M24：大号 6 位数字「825 374」）。
+   * 完整 32 位十六进制码仍然用于复制粘贴，只是屏幕上显示成好记的数字分组。
+   */
+  toShortCode: function (code) {
+    const digits = String(code || '').replace(/[^0-9]/g, '');
+    if (digits.length >= 6) {
+      const six = digits.slice(0, 6);
+      return six.slice(0, 3) + ' ' + six.slice(3, 6);
+    }
+    // 十六进制码里数字不足 6 位时退回显示原码，别展示成空
+    return String(code || '');
   },
 
   onLoad: function () {
@@ -88,6 +103,7 @@ Page({
         self.setData({
           creating: false,
           invite: invite,
+          inviteShort: self.toShortCode(invite.code),
           scope: invite.scope || self.data.scope,
           memberCount: Number(invite.memberCount || self.data.memberCount),
           maxMembers: Number(invite.maxMembers || self.data.maxMembers),
@@ -126,10 +142,15 @@ Page({
       }
       const h = Math.floor(left / 3600000);
       const m = Math.floor((left % 3600000) / 60000);
-      self.setData({ inviteLeft: h > 0 ? '剩 ' + h + ' 小时 ' + m + ' 分' : '剩 ' + (m || 1) + ' 分' });
+      const s = Math.floor((left % 60000) / 1000);
+      self.setData({
+        inviteLeft: h > 0
+          ? '剩 ' + h + ' 小时 ' + m + ' 分'
+          : (m > 0 ? '剩 ' + m + ' 分 ' + s + ' 秒后失效' : '剩 ' + s + ' 秒后失效'),
+      });
     };
     tick();
-    this._tick = setInterval(tick, 60000);
+    this._tick = setInterval(tick, 1000);
   },
 
   stopTick: function () {
@@ -167,7 +188,7 @@ Page({
 
   onCloseInvite: function () {
     this.stopTick();
-    this.setData({ invite: null, inviteLeft: '' });
+    this.setData({ invite: null, inviteShort: '', inviteLeft: '' });
   },
 
   onRetry: function () {

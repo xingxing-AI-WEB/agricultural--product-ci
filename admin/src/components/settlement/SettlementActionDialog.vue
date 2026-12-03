@@ -74,6 +74,12 @@ async function submit(): Promise<void> {
   >
     <el-form label-width="100px">
       <el-form-item label="结算单号">{{ form.settlementNo }}</el-form-item>
+      <el-form-item label="店铺">{{ row?.shopName || '—' }}</el-form-item>
+      <el-form-item label="应付/回冲">
+        <span class="price" :class="{ neg: Number(row?.actualFen || 0) < 0 }">
+          <i class="cny">{{ Number(row?.actualFen || 0) < 0 ? '-¥' : '¥' }}</i>{{ fen2yuan(Math.abs(Number(row?.actualFen || 0))) }}
+        </span>
+      </el-form-item>
       <el-form-item v-if="form.status === 2" label="打款凭证">
         <ImageUploader
           v-model="form.voucherUrl"
@@ -102,3 +108,8 @@ async function submit(): Promise<void> {
     </template>
   </el-dialog>
 </template>
+
+<style scoped>
+/* 负向金额（回冲）：serif 保留，仅文字转红 */
+.price.neg { color: var(--red); }
+</style>

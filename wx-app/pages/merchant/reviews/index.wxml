@@ -7,6 +7,21 @@
   </view>
 
   <view wx:else class="mr-body">
+    <!-- 顶部手写旁注 + 纸胶带祝语（设计稿 M25） -->
+    <view class="mr-hero">
+      <view class="mr-hero-note">
+        <view class="mr-note-t">每一份评价</view>
+        <view class="mr-note-t">都是善意的回声</view>
+        <view class="mr-note-rule"></view>
+      </view>
+      <view class="mr-hero-tape">
+        <view class="mr-tape-t">谢谢你，</view>
+        <view class="mr-tape-t">让美好发生</view>
+      </view>
+      <view class="mr-hero-leaf"></view>
+      <view class="mr-hero-count">共 {{total}} 条</view>
+    </view>
+
     <view wx:if="{{!list.length && !loading}}" class="mr-empty">
       <view class="ic ic-comment-ink3 mr-empty-ic"></view>
       <view class="mr-empty-t">还没有买家评价</view>
@@ -15,22 +30,26 @@
 
     <view wx:for="{{list}}" wx:for-item="rv" wx:key="reviewId" class="mr-card">
       <view class="mr-hd">
-        <text class="mr-nick">{{rv.nickname}}</text>
-        <view class="mr-stars">
-          <text
-            wx:for="{{stars}}"
-            wx:for-item="s"
-            wx:key="*this"
-            class="mr-star {{rv.rating >= s ? 'on' : ''}}"
-          >★</text>
+        <view class="mr-av serif">{{rv.nicknameInitial}}</view>
+        <view class="mr-hd-main">
+          <view class="mr-nick">{{rv.nickname}}</view>
+          <view class="mr-stars">
+            <text
+              wx:for="{{stars}}"
+              wx:for-item="s"
+              wx:key="*this"
+              class="mr-star {{rv.rating >= s ? 'on' : ''}}"
+            >★</text>
+          </view>
         </view>
         <text class="mr-time">{{rv.createTimeText}}</text>
       </view>
 
+      <!-- 商品（设计稿 M25）：图 + 名称 + 规格×数量 -->
       <view class="mr-goods">
         <image class="mr-img" src="{{rv.goodsImage || '/assets/images/cat-veg.jpg'}}" mode="aspectFill" lazy-load="{{true}}" />
         <view class="mr-goods-info">
-          <view class="mr-goods-nm ellipsis">{{rv.goodsName || '商品已下架'}}</view>
+          <view class="mr-goods-nm">{{rv.goodsName || '商品已下架'}}</view>
           <view class="mr-goods-sp">{{rv.specText}}</view>
         </view>
       </view>
@@ -38,23 +57,31 @@
       <view wx:if="{{rv.content}}" class="mr-content">{{rv.content}}</view>
       <view wx:else class="mr-content mr-content-empty">买家只打了分，没有写文字</view>
 
+      <!-- 我的回复（设计稿 M25）：浅绿卡，标签与日期同行 -->
       <view wx:if="{{rv.replyContent}}" class="mr-reply">
         <view class="mr-reply-hd">
-          <text class="mr-reply-lb">我的回复</text>
-          <text class="mr-reply-tm">{{rv.replyTimeText}}</text>
+          <text class="mr-reply-lb">我的回复 · {{rv.replyTimeText}}</text>
         </view>
         <view class="mr-reply-tx">{{rv.replyContent}}</view>
       </view>
 
       <view class="mr-ft">
-        <view class="mr-btn" data-id="{{rv.reviewId}}" bindtap="onOpenReply">
-          {{rv.replyContent ? '修改回复' : '回复评价'}}
-        </view>
+        <view
+          class="mr-btn {{rv.replyContent ? 'is-ghost' : ''}}"
+          data-id="{{rv.reviewId}}"
+          bindtap="onOpenReply"
+        >{{rv.replyContent ? '修改回复' : '回复评价'}}</view>
       </view>
     </view>
 
     <view wx:if="{{loading}}" class="mr-more">加载中…</view>
-    <view wx:elif="{{!hasMore && list.length}}" class="mr-more">已经到底了</view>
+    <view wx:elif="{{!hasMore && list.length}}" class="mr-more">— 已经到底啦 —</view>
+  </view>
+
+  <!-- 底部叶枝装饰（设计稿 M25） -->
+  <view class="mr-foot-art">
+    <view class="mr-foot-leaf"></view>
+    <view class="mr-foot-tape"></view>
   </view>
 
   <!-- 回复弹层 -->

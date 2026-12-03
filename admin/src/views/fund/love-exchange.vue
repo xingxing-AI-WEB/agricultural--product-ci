@@ -15,7 +15,8 @@ import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'elem
 import { loveApi, type LoveExchangeItem } from '@/api/love'
 import { PERM } from '@/config/constants'
 import { useUserStore } from '@/store/user'
-import { fen2yuan, formatAmountCompact } from '@/utils/money'
+import { formatAmountCompact } from '@/utils/money'
+import { downloadCsv, timestampSuffix } from '@/utils/download'
 import { safeUrl } from '@/utils/safe'
 import ImageUploader from '@/components/ImageUploader.vue'
 import PanelCard from '@/components/PanelCard.vue'
@@ -32,18 +33,60 @@ const list = ref<LoveExchangeItem[]>([])
 const statusFilter = ref('0')
 const keyword = ref('')
 
-const statusTabs = [
-  { key: '0', name: '待打款' },
-  { key: '1', name: '已打款' },
-  { key: '2', name: '已拒绝' },
-  { key: 'all', name: '全部' },
-]
+const statusTabs = computed(() => [
+  { key: '0', name: '待打款', count: statusCounts.value['0'] },
+  { key: '1', name: '已打款', count: statusCounts.value['1'] },
+  { key: '2', name: '已拒绝', count: statusCounts.value['2'] },
+  { key: 'all', name: '全部', count: statusCounts.value.all },
+])
 
 const loading2 = computed(() => loading.value)
 
-/** 顶部统计：待打款单数 / 金额（当前页累计，够运营估工作量用） */
-const pendingCount = computed(() => list.value.filter((x) => x.status === 0).length)
-const pendingFen = computed(() => list.value.filter((x) => x.status === 0).reduce((s, x) => s + x.amountFen, 0))
+/*
+ * 顶部统计（A14）：待打款单数/金额取服务端全量待打款页（status=0, pageSize=200），
+ * 不拿当前筛选页冒充全量；本月已打款后端无汇总接口，显示「—」并在报告中列出缺接口，不伪造。
+ */
+const pendingAll = ref({ count: 0, fen: 0, total: 0 })
+const statusCounts = ref<Record<string, number>>({ '0': 0, '1': 0, '2': 0, all: 0 })
+const summaryLoading = ref(false)
+
+async function loadSummary(): Promise<void> {
+  summaryLoading.value = true
+  try {
+    const [pending, c0, c1, c2, all] = await Promise.all([
+      loveApi.exchanges({ status: '0', pageNum: 1, pageSize: 200 }),
+      loveApi.exchanges({ status: '0', pageNum: 1, pageSize: 1 }),
+      loveApi.exchanges({ status: '1', pageNum: 1, pageSize: 1 }),
+      loveApi.exchanges({ status: '2', pageNum: 1, pageSize: 1 }),
+      loveApi.exchanges({ status: 'all', pageNum: 1, pageSize: 1 }),
+    ])
+    pendingAll.value = {
+      count: pending.total,
+      fen: pending.list.reduce((s, x) => s + Number(x.amountFen || 0), 0),
+      total: pending.total,
+    }
+    statusCounts.value = { '0': c0.total, '1': c1.total, '2': c2.total, all: all.total }
+  } finally {
+    summaryLoading.value = false
+  }
+}
+
+/** 导出当前页兑换单（纯前端 CSV，不经过后端） */
+function exportRows(): void {
+  if (!list.value.length) {
+    ElMessage.warning('当前列表没有可导出的兑换单')
+    return
+  }
+  downloadCsv(
+    `爱心值兑换单_${timestampSuffix()}.csv`,
+    ['兑换单号', '用户 ID', '收款账户', '兑换金额（元）', '扣减爱心值（个）', '汇率', '状态', '提交时间', '处理人'],
+    list.value.map((x) => [
+      x.exchangeNo, x.userId, x.payeeMissing ? '未补录' : `${x.payeeName || ''} ${x.payeeAccount || ''}`,
+      x.amountText, x.loveAmount, x.loveRate, x.statusText, x.createTime, x.auditAdminName || '',
+    ]),
+  )
+  ElMessage.success(`已导出 ${list.value.length} 条兑换单`)
+}
 
 function statusTone(status: number): 'o' | 'g' | 'n' {
   if (status === 0) return 'o'
@@ -138,6 +181,7 @@ async function onPaySubmit(): Promise<void> {
     ElMessage.success(`兑换单 ${row.exchangeNo} 已登记打款`)
     payDialog.visible = false
     load()
+    loadSummary()
   } finally {
     payDialog.saving = false
   }
@@ -192,6 +236,7 @@ async function onBackfillSubmit(): Promise<void> {
     ElMessage.success('收款账户已补录，可以继续打款')
     payeeDialog.visible = false
     load()
+    loadSummary()
   } finally {
     payeeDialog.saving = false
   }
@@ -230,6 +275,7 @@ async function onRejectSubmit(): Promise<void> {
     ElMessage.success('已拒绝，爱心值将按该单汇率快照原额退回用户账户')
     rejectDialog.visible = false
     load()
+    loadSummary()
   } finally {
     rejectDialog.saving = false
   }
@@ -248,39 +294,63 @@ function rateCheck(row: LoveExchangeItem): boolean {
   return Math.abs(Number(row.loveAmount) - expect) < 0.005
 }
 
-onMounted(() => runLoad(load))
+onMounted(() => {
+  runLoad(load)
+  runLoad(loadSummary)
+})
 </script>
 
 <template>
   <div class="page">
-    <!-- 顶部统计 -->
-    <div class="kpi-row">
-      <div class="kpi kpi-warn">
-        <div class="kpi-v">{{ pendingCount }}</div>
-        <div class="kpi-k">待打款单数（当前页）</div>
+    <!-- 标题行（A14） -->
+    <div class="page-head">
+      <div class="ph-main">
+        <div class="ph-title">爱心值兑换单</div>
+        <div class="ph-sub">爱心值换零钱单打款处理 · 平台真实现金流出，仅超管可打款 / 拒绝</div>
       </div>
-      <div class="kpi kpi-warn">
-        <div class="kpi-v">{{ formatAmountCompact(pendingFen) }}</div>
-        <div class="kpi-k">待打款金额（当前页）</div>
+    </div>
+
+    <!-- 打款警示条 -->
+    <el-alert
+      type="warning" :closable="false" show-icon
+      title="打款 = 平台真实现金流出，仅超级管理员可执行；处理过的单据不可重放，操作前请先完成汇率复核与收款账户核对。"
+    />
+
+    <!-- 3 KPI：待打款单数 / 待打款金额 / 本月已打款 -->
+    <div class="kpi-grid cols-3 exchange-kpi">
+      <div class="kpi-item">
+        <div class="kk">① 待打款单数</div>
+        <div class="kv">{{ summaryLoading ? '—' : pendingAll.count }}<small>单</small></div>
+        <div class="kh">含 {{ statusCounts['0'] ? '待处理单据，缺账户需先补录' : '暂无待打款单' }}</div>
       </div>
-      <div class="kpi-note">
-        打款 = 平台真实现金流出，只有超级管理员能操作；处理过的单不可重放（后端 40077 拦截）。
+      <div class="kpi-item money">
+        <div class="kk">② 待打款金额</div>
+        <div class="kv">{{ summaryLoading ? '—' : formatAmountCompact(pendingAll.fen) }}</div>
+        <div class="kh">按「扣减爱心值 × 复核汇率」核算</div>
+      </div>
+      <div class="kpi-item money">
+        <div class="kk">③ 本月已打款</div>
+        <div class="kv">—</div>
+        <div class="kh">需后端月度汇总接口（当前未开放，不伪造数据）</div>
       </div>
     </div>
 
     <PanelCard body-class="no-pad">
       <div class="toolbar">
         <FilterTabs v-model="statusFilter" :options="statusTabs" @update:model-value="load" />
-        <div class="spacer" />
         <el-input
           v-model="keyword"
-          placeholder="兑换单号 / 用户 ID / 收款户名"
+          placeholder="搜索兑换单号 / 用户 ID / 昵称"
           clearable
-          style="width: 220px"
+          class="w-search"
           @keyup.enter="load"
           @clear="load"
-        />
+        >
+          <template #prefix><el-icon><Search /></el-icon></template>
+        </el-input>
+        <div class="spacer" />
         <el-button type="primary" @click="load">查询</el-button>
+        <el-button @click="exportRows">导出</el-button>
       </div>
 
       <el-table v-loading="loading2" :data="list" empty-text="暂无兑换单" style="width: 100%">
@@ -318,12 +388,10 @@ onMounted(() => runLoad(load))
         <el-table-column label="扣减爱心值" min-width="110">
           <template #default="{ row }"><span class="love-num">{{ row.loveAmount }}</span></template>
         </el-table-column>
-        <el-table-column label="汇率复核" min-width="80">
+        <el-table-column label="汇率复核" min-width="120">
           <template #default="{ row }">
-            <span v-if="rateCheck(row)" class="text-dim">{{ row.loveRate }}</span>
-            <el-tooltip v-else content="爱心值 ≠ 金额 × 汇率，请人工核查" placement="top">
-              <span class="warn-text">{{ row.loveRate }} ?</span>
-            </el-tooltip>
+            <StatusBadge :tone="rateCheck(row) ? 'g' : 'r'" :text="rateCheck(row) ? '一致' : '不一致'" />
+            <div class="rate-note">{{ row.loveRate }}</div>
           </template>
         </el-table-column>
         <el-table-column label="状态" min-width="90">
@@ -376,9 +444,10 @@ onMounted(() => runLoad(load))
     <!-- 打款弹窗 -->
     <el-dialog v-model="payDialog.visible" title="确认打款" width="480px" :close-on-click-modal="false">
       <div class="pay-brief">
+        <div class="pay-line"><span>兑换单号</span><b class="code">{{ payDialog.row?.exchangeNo }}</b></div>
         <div class="pay-line"><span>用户</span><b>#{{ payDialog.row?.userId }}</b></div>
         <div class="pay-line"><span>兑换金额</span><b class="price">¥{{ payDialog.row?.amountText }}</b></div>
-        <div class="pay-line"><span>兑换单号</span><b class="code">{{ payDialog.row?.exchangeNo }}</b></div>
+        <div class="pay-line"><span>扣减爱心值</span><b>{{ payDialog.row?.loveAmount }} 个</b></div>
       </div>
 
       <!-- 收款账户：打款动作的核心前提，必须完整展示并强制核对 -->
@@ -491,53 +560,38 @@ onMounted(() => runLoad(load))
 </template>
 
 <style scoped lang="scss">
-.kpi-row {
-  display: flex;
-  align-items: stretch;
-  gap: 12px;
-  margin-bottom: 12px;
-}
+/* A14 三列 KPI（kpi-grid 全局给 4 列，这里覆盖为 3 列并补卡片内部） */
+.exchange-kpi {
+  grid-template-columns: repeat(3, 1fr);
 
-.kpi {
-  min-width: 160px;
-  padding: 14px 18px;
-  background: var(--surface, #fff);
-  border: 1px solid var(--line);
-  border-radius: var(--radius, 10px);
-
-  .kpi-v {
-    font-size: 22px;
-    font-weight: 600;
-
-    i {
-      font-size: 13px;
-      font-style: normal;
-      margin-right: 2px;
-    }
+  .kpi-item {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    padding: 14px 16px;
+    min-width: 0;
   }
 
-  .kpi-k {
-    margin-top: 2px;
-    font-size: 12px;
-    color: var(--ink-3);
+  .kk { font-size: var(--fs-xs); color: var(--ink-2); }
+  .kv {
+    margin-top: 8px;
+    font-family: var(--font-serif);
+    font-size: var(--fs-num);
+    font-weight: var(--fw-bold);
+    font-variant-numeric: tabular-nums lining-nums;
+    color: var(--ink);
+    line-height: 1.15;
+    white-space: nowrap;
+
+    small { font-family: var(--font-sans); font-size: var(--fs-xs); color: var(--ink-3); margin-left: 4px; font-weight: var(--fw-regular); }
   }
+  .kpi-item.money .kv { color: var(--amber-600); }
+  .kh { margin-top: 6px; font-size: var(--fs-xs); color: var(--ink-3); }
 }
 
-.kpi-warn .kpi-v {
-  color: var(--amber, #c96a20);
-}
+.w-search { width: 240px; }
 
-.kpi-note {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  padding: 10px 16px;
-  background: #f2f5f3;
-  border: 1px dashed #9dbcae;
-  border-radius: 10px;
-  font-size: 12px;
-  color: var(--green-700, #2e6b4a);
-}
+.rate-note { margin-top: 2px; font-size: var(--fs-xs); color: var(--ink-3); }
 
 .toolbar {
   display: flex;
@@ -552,14 +606,14 @@ onMounted(() => runLoad(load))
 }
 
 .code {
-  font-family: 'DIN Alternate', 'SF Mono', monospace;
-  font-weight: 600;
+  font-family: var(--font-serif);
+  font-weight: var(--fw-bold);
 }
 
 .love-num {
-  font-family: 'DIN Alternate', 'SF Mono', monospace;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+  font-family: var(--font-serif);
+  font-weight: var(--fw-bold);
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .strong {
@@ -567,8 +621,8 @@ onMounted(() => runLoad(load))
 }
 
 .warn-text {
-  color: var(--amber, #c96a20);
-  font-weight: 600;
+  color: var(--red);
+  font-weight: var(--fw-bold);
 }
 
 .text-dim {
@@ -578,9 +632,9 @@ onMounted(() => runLoad(load))
 .pay-brief {
   margin-bottom: 14px;
   padding: 12px 14px;
-  background: #fdf6ec;
-  border: 1px solid #f0d9be;
-  border-radius: 8px;
+  background: var(--amber-100);
+  border: 1px solid var(--amber-500);
+  border-radius: var(--radius-lg);
 
   .pay-line {
     display: flex;
@@ -603,9 +657,9 @@ onMounted(() => runLoad(load))
   margin-bottom: 14px;
   padding: 12px 14px;
   min-height: 64px;
-  background: var(--surface, #fff);
-  border: 1px solid var(--line, #e5e7eb);
-  border-radius: 8px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
 
   .payee-box-hd {
     margin-bottom: 6px;
@@ -666,7 +720,7 @@ onMounted(() => runLoad(load))
   color: var(--ink-2);
 
   i {
-    color: var(--red, #d64541);
+    color: var(--red);
     font-style: normal;
   }
 }

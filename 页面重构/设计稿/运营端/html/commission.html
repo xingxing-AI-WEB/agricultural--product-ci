@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>分销佣金 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：分销佣金台账 */
+  .kpi-grid.cols-7 { grid-template-columns: repeat(7, 1fr); }
+  .kpi-grid.cols-7 .kpi-card { padding: 14px 14px; }
+  .kpi-grid.cols-7 .kpi-value { font-size: var(--fs-20); }
+  .rank-no {
+    width: 22px; height: 22px; border-radius: var(--r-4); flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-family: var(--font-serif); font-size: 12px; font-weight: 600;
+    background: #F4F4F5; color: var(--text-body);
+  }
+  .rank-no.top1 { background: var(--amount-700); color: #fff; }
+  .rank-no.top2 { background: var(--amount-600); color: #fff; }
+  .rank-no.top3 { background: var(--amount-100); color: var(--amount-900); }
+  .rank-cell { display: flex; align-items: center; gap: 8px; }
+  .love-val { font-family: var(--font-serif); color: var(--brand-700); font-weight: 600; }
+  .auto-tip {
+    display: flex; align-items: center; gap: 8px; font-size: var(--fs-12); color: var(--success);
+    background: var(--brand-100); border: 1px solid var(--brand-400); border-radius: var(--r-6);
+    padding: 6px 12px;
+  }
+</style>
+</head>
+<body>
+
+<div class="app-frame">
+  <aside class="sidebar">
+    <div class="logo-row"><div class="logo-mark">乡</div><div class="brand-name">乡善集</div></div>
+    <div class="brand-sub">运营管理平台</div>
+
+    <div class="menu-group-title">支撑</div>
+    <div class="menu-item"><span class="mi-ico">●</span>工作台</div>
+    <div class="menu-item"><span class="mi-ico">●</span>数据统计</div>
+
+    <div class="menu-group-title">人和货</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>农户管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>订单管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>发货与收货</div>
+
+    <div class="menu-group-title">钱 · 资金与结算</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>分账参数配置</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>结算管理</div>
+    <div class="menu-item active"><span class="mi-ico">¥</span>分销佣金</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>资金台账</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>结算对账</div>
+    <div class="menu-item"><span class="mi-ico">♥</span>爱心值台账</div>
+    <div class="menu-item"><span class="mi-ico">♥</span>爱心值兑换单</div>
+    <div class="menu-item"><span class="mi-ico">♥</span>爱心捐赠</div>
+
+    <div class="sidebar-footer">
+      <div class="avatar">营</div>
+      <div>运营·林青<br><span style="color:var(--brand-400);font-size:12px;">平台运营组</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">乡善集 › <b>钱 · 资金与结算 › 分销佣金</b></div>
+      <div class="search-box">⌕ 搜索订单、商品或农户 <span style="margin-left:auto;">Ctrl K</span></div>
+      <div class="topbar-right">
+        <div class="bell">🔔<span class="dot">5</span></div>
+        <div>运营·林青 ▾</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="page-head">
+        <div>
+          <div class="ph-title">分销佣金</div>
+          <div class="ph-sub">一级分销佣金台账 · 只记账不发现金，解冻折爱心值（本页只读 🔒）</div>
+        </div>
+      </div>
+
+      <!-- 顶部 warning：只记账不发现金 -->
+      <div class="alert warning">
+        <span>⚠</span>
+        <div><b>分销佣金只记账、不发现金。</b>佣金按订单计提入账，解冻后折算为<b>爱心值（整数个）</b>发放至受益人账户，本页<b>不设任何出款 / 打款入口</b>。</div>
+      </div>
+
+      <!-- 7 张 KPI -->
+      <div class="kpi-grid cols-7">
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">①</span>佣金合计</div>
+          <div class="kpi-value">¥8,642<span class="unit">.50</span></div>
+          <div class="kpi-foot"><span class="kpi-hint">全部计入佣金池</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">②</span>冻结中</div>
+          <div class="kpi-value">¥3,210<span class="unit">.80</span></div>
+          <div class="kpi-foot"><span class="kpi-hint">待订单完结解冻</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">③</span>已解冻折爱心值</div>
+          <div class="kpi-value">4,860<span class="unit">个</span></div>
+          <div class="kpi-foot"><span class="kpi-hint">按 1 个 / 元 折算</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">④</span>已失效</div>
+          <div class="kpi-value">¥432<span class="unit">.70</span></div>
+          <div class="kpi-foot"><span class="kpi-hint">退款订单自动作废</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">⑤</span>佣金笔数</div>
+          <div class="kpi-value">1,026<span class="unit">笔</span></div>
+          <div class="kpi-foot"><span class="kpi-hint">含冻结 / 已解冻 / 失效</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">⑥</span>受益人数</div>
+          <div class="kpi-value">86<span class="unit">人</span></div>
+          <div class="kpi-foot"><span class="kpi-hint">含出单人与推荐人</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">⑦</span>推广员科目比例</div>
+          <div class="kpi-value">3.0<span class="unit">%</span></div>
+          <div class="kpi-foot"><span class="kpi-hint">取自分账参数 v12</span></div>
+        </div>
+      </div>
+
+      <!-- 佣金台账：PanelCard（工具栏 + 表格 + 分页） -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div>
+            <div class="pc-title">佣金台账</div>
+            <div class="pc-sub">一级分销 · 仅筛选 / 查询 / 复制 ID，无打款动作</div>
+          </div>
+          <div class="pc-extra"><span class="auto-tip">✓ 自动解冻成功：11-30 解冻 12 笔，折爱心值 146 个</span></div>
+        </div>
+
+        <!-- 工具栏 -->
+        <div class="toolbar">
+          <div class="filter-tabs">
+            <div class="filter-tab active">全部<span class="badge">1,026</span></div>
+            <div class="filter-tab">冻结中<span class="badge">438</span></div>
+            <div class="filter-tab">已解冻<span class="badge">548</span></div>
+            <div class="filter-tab danger">已失效<span class="badge">40</span></div>
+          </div>
+          <input class="input placeholder" type="text" placeholder="订单号 / 昵称 / 用户 ID">
+          <button class="btn primary sm" type="button">查询</button>
+          <button class="btn sm" type="button">重置</button>
+        </div>
+
+        <!-- 表格 -->
+        <div class="pc-body no-pad">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>订单号</th>
+                  <th>类型</th>
+                  <th>份额角色</th>
+                  <th>下单用户</th>
+                  <th>受益用户</th>
+                  <th>计佣基数</th>
+                  <th>比例</th>
+                  <th>佣金</th>
+                  <th>状态</th>
+                  <th>解冻时间</th>
+                  <th>计提时间</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="cell-mono">XS2026112800733</td>
+                  <td>卖货回馈</td>
+                  <td>推荐人</td>
+                  <td>买家·青柠</td>
+                  <td>韦守田</td>
+                  <td class="cell-amount">¥89.00</td>
+                  <td>3.0%</td>
+                  <td class="cell-amount">¥2.67</td>
+                  <td><span class="badge warning">冻结中</span></td>
+                  <td class="cell-weak">—</td>
+                  <td class="cell-weak">2026-11-28 10:21</td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">XS2026112600455</td>
+                  <td>卖货回馈</td>
+                  <td>出单人</td>
+                  <td>买家·山风</td>
+                  <td>蓝阿婆</td>
+                  <td class="cell-amount">¥49.90</td>
+                  <td>1.8%</td>
+                  <td class="cell-amount">¥0.90</td>
+                  <td><span class="badge success">已解冻</span></td>
+                  <td class="cell-weak">2026-11-30 08:00</td>
+                  <td class="cell-weak">2026-11-26 14:02</td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">XS2026112500391</td>
+                  <td>卖货回馈</td>
+                  <td>推荐人</td>
+                  <td>买家·麦冬</td>
+                  <td>石守业</td>
+                  <td class="cell-amount">¥26.50</td>
+                  <td>3.0%</td>
+                  <td class="cell-amount">¥0.80</td>
+                  <td><span class="badge success">已解冻</span></td>
+                  <td class="cell-weak">2026-11-30 08:00</td>
+                  <td class="cell-weak">2026-11-25 19:44</td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">XS2026112400198</td>
+                  <td>首单奖励</td>
+                  <td>推荐人</td>
+                  <td>买家·新客 8602</td>
+                  <td>梁秀兰</td>
+                  <td class="cell-amount">¥35.00</td>
+                  <td>1.0%</td>
+                  <td class="cell-amount">¥0.35</td>
+                  <td><span class="badge warning">冻结中</span></td>
+                  <td class="cell-weak">—</td>
+                  <td class="cell-weak">2026-11-24 11:16</td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">XS2026112200664</td>
+                  <td>卖货回馈</td>
+                  <td>推荐人</td>
+                  <td>买家·南岑</td>
+                  <td>陈石保</td>
+                  <td class="cell-amount">¥128.00</td>
+                  <td>3.0%</td>
+                  <td class="cell-amount">¥3.84</td>
+                  <td><span class="badge danger">已失效</span></td>
+                  <td class="cell-weak">—</td>
+                  <td class="cell-weak">2026-11-22 09:33</td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">XS2026112100566</td>
+                  <td>卖货回馈</td>
+                  <td>出单人</td>
+                  <td>买家·小满</td>
+                  <td>韦守田</td>
+                  <td class="cell-amount">¥68.00</td>
+                  <td>1.8%</td>
+                  <td class="cell-amount">¥1.22</td>
+                  <td><span class="badge success">已解冻</span></td>
+                  <td class="cell-weak">2026-11-29 08:00</td>
+                  <td class="cell-weak">2026-11-21 16:50</td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">XS2026112000287</td>
+                  <td>卖货回馈</td>
+                  <td>推荐人</td>
+                  <td>买家·云川</td>
+                  <td>石守业</td>
+                  <td class="cell-amount">¥89.00</td>
+                  <td>3.0%</td>
+                  <td class="cell-amount">¥2.67</td>
+                  <td><span class="badge warning">冻结中</span></td>
+                  <td class="cell-weak">—</td>
+                  <td class="cell-weak">2026-11-20 13:08</td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">XS2026111800455</td>
+                  <td>卖货回馈</td>
+                  <td>出单人</td>
+                  <td>买家·木槿</td>
+                  <td>蓝阿婆</td>
+                  <td class="cell-amount">¥39.90</td>
+                  <td>1.8%</td>
+                  <td class="cell-amount">¥0.72</td>
+                  <td><span class="badge success">已解冻</span></td>
+                  <td class="cell-weak">2026-11-28 08:00</td>
+                  <td class="cell-weak">2026-11-18 15:27</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pager">
+          <span>共 1,026 条</span>
+          <div class="pages">
+            <span class="pg">‹</span>
+            <span class="pg active">1</span>
+            <span class="pg">2</span>
+            <span class="pg">3</span>
+            <span class="pg">…</span>
+            <span class="pg">103</span>
+            <span class="pg">›</span>
+            <span class="cell-weak">10 条/页</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 受益人排行 TOP10 + 说明 -->
+      <div class="two-col wide-left">
+        <div class="panel-card">
+          <div class="pc-head">
+            <div>
+              <div class="pc-title">受益人排行 TOP10</div>
+              <div class="pc-sub">按累计已解冻佣金折爱心值排序 · 单位为爱心值个数</div>
+            </div>
+            <div class="pc-extra"><span class="badge info">近 30 天</span></div>
+          </div>
+          <div class="pc-body no-pad">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th style="width:64px;">排名</th>
+                    <th>受益人</th>
+                    <th>身份</th>
+                    <th>解冻笔数</th>
+                    <th>折爱心值</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><span class="rank-no top1">1</span></td>
+                    <td class="cell-strong">石守业</td>
+                    <td><span class="badge success">助残农户</span></td>
+                    <td>96</td>
+                    <td class="love-val">786 个</td>
+                  </tr>
+                  <tr>
+                    <td><span class="rank-no top2">2</span></td>
+                    <td class="cell-strong">韦守田</td>
+                    <td><span class="badge success">助残农户</span></td>
+                    <td>82</td>
+                    <td class="love-val">652 个</td>
+                  </tr>
+                  <tr>
+                    <td><span class="rank-no top3">3</span></td>
+                    <td class="cell-strong">梁秀兰</td>
+                    <td><span class="badge success">助残农户</span></td>
+                    <td>74</td>
+                    <td class="love-val">540 个</td>
+                  </tr>
+                  <tr>
+                    <td><span class="rank-no">4</span></td>
+                    <td class="cell-strong">蓝阿婆</td>
+                    <td><span class="badge success">助残农户</span></td>
+                    <td>61</td>
+                    <td class="love-val">468 个</td>
+                  </tr>
+                  <tr>
+                    <td><span class="rank-no">5</span></td>
+                    <td class="cell-strong">陈石保</td>
+                    <td><span class="badge success">助残农户</span></td>
+                    <td>53</td>
+                    <td class="love-val">402 个</td>
+                  </tr>
+                  <tr>
+                    <td><span class="rank-no">6</span></td>
+                    <td class="cell-strong">买家·山风</td>
+                    <td><span class="badge info">普通用户</span></td>
+                    <td>48</td>
+                    <td class="love-val">341 个</td>
+                  </tr>
+                  <tr>
+                    <td><span class="rank-no">7</span></td>
+                    <td class="cell-strong">买家·青柠</td>
+                    <td><span class="badge info">普通用户</span></td>
+                    <td>44</td>
+                    <td class="love-val">308 个</td>
+                  </tr>
+                  <tr>
+                    <td><span class="rank-no">8</span></td>
+                    <td class="cell-strong">买家·麦冬</td>
+                    <td><span class="badge info">普通用户</span></td>
+                    <td>39</td>
+                    <td class="love-val">276 个</td>
+                  </tr>
+                  <tr>
+                    <td><span class="rank-no">9</span></td>
+                    <td class="cell-strong">买家·小满</td>
+                    <td><span class="badge info">普通用户</span></td>
+                    <td>33</td>
+                    <td class="love-val">238 个</td>
+                  </tr>
+                  <tr>
+                    <td><span class="rank-no">10</span></td>
+                    <td class="cell-strong">买家·云川</td>
+                    <td><span class="badge info">普通用户</span></td>
+                    <td>29</td>
+                    <td class="love-val">205 个</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="pc-head">
+            <div>
+              <div class="pc-title">口径说明</div>
+              <div class="pc-sub">为什么没有打款按钮</div>
+            </div>
+          </div>
+          <div class="pc-body">
+            <div class="alert warning" style="margin-bottom:12px;">
+              <span>⚠</span>
+              <div>分销佣金<b>不进入现金结算</b>，本页不存在打款 / 提现入口。</div>
+            </div>
+            <div class="desc-list">
+              <div class="desc-item"><div class="dl">计提</div><div class="dd">订单支付成功后按推广员科目比例计入佣金池，仅记账。</div></div>
+              <div class="desc-item"><div class="dl">冻结</div><div class="dd">订单未完结前佣金冻结，退款订单自动作废（已失效）。</div></div>
+              <div class="desc-item"><div class="dl">解冻</div><div class="dd">订单完结自动解冻，按汇率折算为<b>爱心值整数个</b>入账。</div></div>
+              <div class="desc-item"><div class="dl">去向</div><div class="dd">爱心值可用于兑换零钱（另见「爱心值兑换单」）、捐赠或抵扣。</div></div>
+            </div>
+            <div class="alert info" style="margin:14px 0 0;">
+              <span>ℹ</span>
+              <div>如需现金类出款，请前往「结算管理」处理商家结算；本页只做台账查询。</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§4.3 · 页面标识：commission</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

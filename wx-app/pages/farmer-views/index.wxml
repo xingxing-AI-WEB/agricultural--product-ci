@@ -2,10 +2,20 @@
   <nav-bar mode="title" title="最近浏览" back="{{true}}" bg="#FBF6E8" />
 
   <view class="fv-body">
+    <!-- 汇总条（设计稿 M05）：浅绿手绘底 + 大数字 + 右侧田垄小画 -->
     <view class="fv-summary">
-      <view class="fv-summary-n serif">{{total}}</view>
-      <view class="fv-summary-t">家最近看过的小店</view>
-      <view class="fv-summary-d">进入农户故事、店铺商品页或点击“TA 的店”，都会记入浏览足迹。</view>
+      <view class="fv-summary-left">
+        <view class="fv-summary-row">
+          <text class="fv-summary-n serif">{{total}}</text>
+          <text class="fv-summary-t">家小店</text>
+        </view>
+        <view class="fv-summary-d">最近 30 天你看过的农户小店</view>
+      </view>
+      <view class="fv-summary-art">
+        <view class="fv-art-hill fv-art-hill-1"></view>
+        <view class="fv-art-hill fv-art-hill-2"></view>
+        <view class="fv-art-house"></view>
+      </view>
     </view>
 
     <view wx:if="{{firstLoading}}" class="fv-state">正在加载浏览足迹…</view>

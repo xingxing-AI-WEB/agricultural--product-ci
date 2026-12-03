@@ -156,43 +156,46 @@ const isDemoHintVisible = (isMockMode || import.meta.env.DEV) && canUseDemo
 
 /* 品牌叙事区数据：公开接口取库内真实数量，取不到时回落到演示值 */
 const brandStats = ref([
-  { num: '8', label: '助残农户' },
-  { num: '14', label: '社区店铺' },
-  { num: '26', label: '在售山货' },
+  { num: '8', unit: '位', label: '助残农户' },
+  { num: '14', unit: '家', label: '社区店铺' },
+  { num: '26', unit: '件', label: '在售山货' },
 ])
 
 onMounted(async () => {
   try {
     const s = await get<{ farmers: number; shops: number; goods: number }>('/mp/home/brand-stats')
     brandStats.value = [
-      { num: String(s.farmers), label: '助残农户' },
-      { num: String(s.shops), label: '社区店铺' },
-      { num: String(s.goods), label: '在售山货' },
+      { num: String(s.farmers), unit: '位', label: '助残农户' },
+      { num: String(s.shops), unit: '家', label: '社区店铺' },
+      { num: String(s.goods), unit: '件', label: '在售山货' },
     ]
   } catch {
     /* 公开接口失败不影响登录，保留演示值 */
   }
 })
 
-/* 品牌承诺：说给运营看的话，不提技术实现 */
-const brandPoints = ['产地直发，商家自主发货', '助残农户实名认证与资质审核', '每笔订单收益可追溯到农户']
+/* 品牌承诺：说给运营看的话，不提技术实现（文案对齐 A30 设计稿） */
+const brandPoints = [
+  '认证材料审核通过后 24 小时内删除或匿名化',
+  '每一次查看都留痕，农户可自查',
+  '平台服务费 5%，不从中额外扣费',
+]
 </script>
 
 <template>
   <div class="login">
-    <!-- 左：品牌叙事区 -->
+    <!-- 左：品牌叙事区（A30：整块深绿 #17422f，纯色不叠加装饰） -->
     <aside class="hero">
-      <div class="hero-deco hero-deco-1" />
-      <div class="hero-deco hero-deco-2" />
-      <svg class="hero-hills" viewBox="0 0 720 240" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M0 200 C 160 120 300 190 430 150 C 560 110 650 170 720 130 L720 240 L0 240 Z" fill="rgba(20,58,40,0.55)" />
-        <path d="M0 225 C 180 160 340 220 480 185 C 600 155 670 200 720 180 L720 240 L0 240 Z" fill="rgba(15,42,29,0.6)" />
-      </svg>
-
       <div class="hero-brand">
-        <!-- 与小程序启动页同一枚 logo（构建时复制到 dist 根目录） -->
-        <img class="logo" src="/logo.png" alt="乡善集" />
-        <div>
+        <!-- 品牌标记：白底圆形 + 深绿秧苗，与设计稿同一形态 -->
+        <span class="mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32">
+            <path d="M16 27.5V16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+            <path d="M15.4 17.4C10.2 17.8 6.6 14.3 6.4 8.6c5.4-.6 8.8 2.9 9 8.8Z" fill="currentColor" />
+            <path d="M16.8 14.6C16.9 9.6 20.3 6.3 26 6.3c.4 5.2-2.9 8.4-9.2 8.3Z" fill="currentColor" />
+          </svg>
+        </span>
+        <div class="brand-text">
           <div class="name">乡善集</div>
           <div class="en">XIANGSHANJI</div>
         </div>
@@ -200,21 +203,29 @@ const brandPoints = ['产地直发，商家自主发货', '助残农户实名认
 
       <div class="hero-body">
         <h1 class="slogan">让每一份山货<br />都被看见</h1>
-        <p class="slogan-sub">助残农户的时令生鲜与手作，从田间、工坊直达家门——产地直发，每笔订单都在支持一份自食其力的生活。</p>
+        <p class="slogan-sub">平台帮你拍故事、代运营视频，<br />农户只管做好东西、按时发货。</p>
 
         <div class="hero-stats">
           <div v-for="s in brandStats" :key="s.label" class="stat">
-            <div class="num num-font">{{ s.num }}</div>
             <div class="lb">{{ s.label }}</div>
+            <div class="num num-font">{{ s.num }}<small>{{ s.unit }}</small></div>
           </div>
         </div>
 
         <ul class="hero-points">
-          <li v-for="p in brandPoints" :key="p"><span class="dot" />{{ p }}</li>
+          <li v-for="p in brandPoints" :key="p">
+            <span class="tick" aria-hidden="true">
+              <svg viewBox="0 0 16 16">
+                <circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.2" />
+                <path d="M4.8 8.3 7 10.4l4.2-4.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </span>
+            {{ p }}
+          </li>
         </ul>
       </div>
 
-      <div class="hero-foot">© 2026 乡善集 · {{ isMerchantPortal ? '商家中心' : '运营管理平台' }}</div>
+      <div class="hero-foot">会泽县瓦窑农产品有限公司 · 滇 ICP 备 ××××××× 号</div>
     </aside>
 
     <!-- 右：表单区 -->
@@ -237,15 +248,18 @@ const brandPoints = ['产地直发，商家自主发货', '助残农户实名认
 
         <template v-if="step === 'login'">
           <div class="welcome">
-            <div class="t">{{ isMerchantPortal ? '商家登录' : '运营人员登录' }}</div>
-            <div class="sub">
-              {{ isMerchantPortal
-                ? '管理你的店铺、商品和订单，每一笔生意都清清楚楚'
-                : '登录运营管理平台，继续守护每一份助农订单' }}
-            </div>
+            <div class="t">{{ isMerchantPortal ? '商家登录' : '运营登录' }}</div>
+            <div class="sub">请使用工号登录，商家请走商家入口</div>
           </div>
 
-          <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @keyup.enter="onLogin">
+          <el-form
+            ref="formRef"
+            :model="form"
+            :rules="rules"
+            label-position="top"
+            hide-required-asterisk
+            @keyup.enter="onLogin"
+          >
             <el-form-item label="账号" prop="account">
               <el-input v-model="form.account" placeholder="请输入登录账号" size="large" clearable>
                 <template #prefix><el-icon><User /></el-icon></template>
@@ -267,6 +281,8 @@ const brandPoints = ['产地直发，商家自主发货', '助残农户实名认
             </el-button>
           </el-form>
 
+          <div class="forgot">忘记密码？联系超级管理员重置</div>
+
           <!-- 商家首设密码：平台转交的一次性激活码在这里用 -->
           <div v-if="isMerchantPortal" class="activate-entry">
             首次使用？拿到平台给的激活码后，
@@ -274,12 +290,27 @@ const brandPoints = ['产地直发，商家自主发货', '助残农户实名认
           </div>
 
           <div v-if="isDemoHintVisible" class="demo">
-            <div class="demo-title">演示账号 <span>{{ isMockMode ? '本地 Mock 数据' : '真实后端' }} · 密码均为 {{ DEMO_PASSWORD || '见交付说明' }}</span></div>
+            <div class="demo-title">演示账号（仅本机可见）</div>
             <div class="demo-list">
-              <!-- 运营入口只展示运营账号，商家入口只展示商家账号，避免点错入口再被拦 -->
-              <el-tag v-if="!isMerchantPortal" class="tag" @click="useDemo('superadmin')">superadmin · 超管</el-tag>
-              <el-tag v-if="isMerchantPortal" class="tag" type="success" @click="useDemo('merchant1')">merchant1 · 商家（李大哥家庭农场·社区直供点）</el-tag>
+              <!-- 设计稿是两行都列出来：运营账号填运营入口、商家账号填商家入口，
+                   点错入口登录会被登录流程拦下并提示该走哪个入口，不会静默失败 -->
+              <div v-if="!isMerchantPortal" class="demo-row">
+                <span class="acc">superadmin</span>
+                <span class="sep">/</span>
+                <span class="who">超级管理员</span>
+                <el-button link type="primary" class="fill" @click="useDemo('superadmin')">一键填充</el-button>
+              </div>
+              <div class="demo-row">
+                <span class="acc">merchant1</span>
+                <span class="sep">/</span>
+                <span class="who">{{ isMerchantPortal ? '商家账号' : '商家账号 · 请从 /merch 登录' }}</span>
+                <el-button link type="primary" class="fill" @click="useDemo('merchant1')">一键填充</el-button>
+              </div>
             </div>
+          </div>
+
+          <div class="portals-note">
+            商家入口：/merch · 同一表单，欢迎语与落地页不同
           </div>
         </template>
 
@@ -294,7 +325,7 @@ const brandPoints = ['产地直发，商家自主发货', '助残农户实名认
             激活码只能用一次，且有过期时间。设置成功后请用新密码登录；忘记密码请联系平台管理员重置。
           </div>
 
-          <el-form :model="actForm" label-position="top" @keyup.enter="onActivate">
+          <el-form :model="actForm" label-position="top" hide-required-asterisk @keyup.enter="onActivate">
             <el-form-item label="登录账号">
               <el-input v-model="actForm.account" size="large" clearable placeholder="请输入收到的账号">
                 <template #prefix><el-icon><User /></el-icon></template>
@@ -339,186 +370,181 @@ const brandPoints = ['产地直发，商家自主发货', '助残农户实名认
   display: flex;
 }
 
-/* ------------------------------ 左：品牌叙事 ------------------------------ */
+/* ------------------------------ 左：品牌叙事（A30 深绿整块） ------------------------------ */
 .hero {
   position: relative;
-  flex: 1.15;
+  /* 设计稿为左右各半：左品牌区 720 / 右表单区 720 */
+  flex: 0 0 50%;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: 48px 56px 28px;
+  padding: 50px 76px 36px;
   color: #fff;
-  background:
-    radial-gradient(900px 520px at 96% 104%, rgba(46, 107, 74, 0.5), transparent 62%),
-    linear-gradient(160deg, #09090b 0%, #18181b 58%, #1c1c20 100%);
-  overflow: hidden;
-}
-
-.hero-deco {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(2px);
-  pointer-events: none;
-}
-
-.hero-deco-1 {
-  width: 520px;
-  height: 520px;
-  right: -160px;
-  top: -180px;
-  background: rgba(46, 107, 74, 0.3);
-}
-
-.hero-deco-2 {
-  width: 300px;
-  height: 300px;
-  left: -110px;
-  bottom: 60px;
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.hero-hills {
-  opacity: 0.28;
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  width: 100%;
-  height: 240px;
-  pointer-events: none;
+  background: var(--green-800);
 }
 
 .hero-brand {
-  position: relative;
   display: flex;
   align-items: center;
   gap: 14px;
 }
 
-/* 品牌 logo：直接复用小程序启动页那枚图（透明底），不再用「乡」字方块拼一个近似标识 */
-.logo {
-  width: 46px;
-  height: 46px;
-  border-radius: 10px;
-  object-fit: contain;
-  display: block;
-  flex: 0 0 auto;
-  box-shadow: none;
+/* 品牌标记：白色圆底 + 深绿秧苗（设计稿为单色标，不用彩色启动图） */
+.mark {
+  flex: 0 0 52px;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--green-800);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  svg {
+    width: 30px;
+    height: 30px;
+    display: block;
+  }
 }
 
-.hero-brand .name {
-  font-size: 17px;
+.brand-text .name {
+  font-size: 26px;
   font-weight: 600;
-  letter-spacing: 0.01em;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
 }
 
-.hero-brand .en {
+.brand-text .en {
   font-size: 10px;
+  line-height: 1.4;
   letter-spacing: 0.28em;
-  color: rgba(255, 255, 255, 0.55);
-  margin-top: 2px;
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .hero-body {
-  position: relative;
-  margin-top: clamp(48px, 12vh, 120px);
-  max-width: 520px;
+  margin-top: auto;
+  margin-bottom: auto;
+  padding: 0;
+  max-width: 540px;
 }
 
 .slogan {
   margin: 0;
-  font-size: clamp(28px, 3.2vw, 40px);
-  font-weight: 600;
-  line-height: 1.22;
-  letter-spacing: 0;
+  font-family: var(--font-serif);
+  font-size: 48px;
+  font-weight: 700;
+  line-height: 1.26;
+  letter-spacing: 0.01em;
 }
 
 .slogan-sub {
-  margin: 18px 0 0;
-  font-size: 13px;
-  line-height: 1.8;
-  color: rgba(255, 255, 255, 0.62);
-  max-width: 440px;
+  margin: 30px 0 0;
+  font-size: 15px;
+  line-height: 1.9;
+  color: rgba(255, 255, 255, 0.78);
 }
 
+/* 三个经营数据：竖线分隔，无卡片底 */
 .hero-stats {
   display: flex;
-  gap: 44px;
-  margin-top: 40px;
-  padding: 16px 20px;
-  border-radius: var(--radius-lg);
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(4px);
+  margin-top: 38px;
 }
 
-.hero-stats .num {
-  font-family: var(--font-serif);
-  font-size: 30px;
-  font-weight: 700;
-  line-height: 1.1;
+.hero-stats .stat {
+  flex: 1;
+  min-width: 0;
+  padding-left: 24px;
+  border-left: 1px solid rgba(255, 255, 255, 0.16);
+
+  &:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
 }
 
 .hero-stats .lb {
-  margin-top: 4px;
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  color: rgba(255, 255, 255, 0.62);
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.74);
 }
 
+.hero-stats .num {
+  margin-top: 8px;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums lining-nums;
+
+  small {
+    margin-left: 4px;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 400;
+    color: rgba(255, 255, 255, 0.74);
+  }
+}
+
+/* 三条承诺：圆圈勾选 */
 .hero-points {
-  margin: 28px 0 0;
+  margin: 40px 0 0;
   padding: 0;
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 18px;
 }
 
 .hero-points li {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   font-size: 13px;
-  color: rgba(255, 255, 255, 0.75);
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.82);
 }
 
-.hero-points .dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--amber-500);
-  flex: none;
+.hero-points .tick {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  color: rgba(255, 255, 255, 0.9);
+
+  svg {
+    width: 18px;
+    height: 18px;
+    display: block;
+  }
 }
 
 .hero-foot {
-  position: relative;
-  margin-top: auto;
-  padding-top: 24px;
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  color: rgba(255, 255, 255, 0.4);
+  font-size: 12px;
+  line-height: 1.6;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 /* ------------------------------ 右：表单区 ------------------------------ */
 .side {
-  flex: 1;
+  flex: 0 0 50%;
   min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: hsl(var(--background));
+  background: var(--bg);
   padding: 40px 32px;
 }
 
 .card {
-  width: 400px;
+  /* 设计稿卡宽约 502（内宽 438 + 左右 padding 32），表单是单列，取 460 档位 */
+  width: 460px;
   max-width: 100%;
-  padding: 28px;
-  background: hsl(var(--card));
-  border: 1px solid hsl(var(--border));
-  border-radius: var(--radius-lg);
-  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.04);
+  padding: 32px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: none;
 }
 
 /* 已登录但入口与身份不符时的提示条 */
@@ -527,7 +553,7 @@ const brandPoints = ['产地直发，商家自主发货', '助残农户实名认
 }
 
 .welcome {
-  margin-bottom: 24px;
+  margin-bottom: 22px;
 }
 
 .welcome .t {
@@ -539,17 +565,48 @@ const brandPoints = ['产地直发，商家自主发货', '助残农户实名认
 .welcome .sub {
   margin-top: 6px;
   font-size: 13px;
-  color: var(--ink-3);
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+/* 表单行距按设计稿收紧：label 13，输入框 40 高 */
+:deep(.el-form-item) {
+  margin-bottom: 16px;
+}
+
+:deep(.el-form-item__label) {
+  padding-bottom: 6px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+:deep(.el-input__wrapper) {
+  height: 40px;
+  border-radius: var(--radius-md);
+}
+
+:deep(.el-input__inner) {
+  height: 38px;
 }
 
 .submit {
   width: 100%;
-  margin-top: 4px;
+  height: 40px;
+  margin-top: 6px;
+  font-size: 15px;
+  letter-spacing: 0.08em;
 }
 
 .back {
   width: 100%;
   margin-top: 8px;
+}
+
+.forgot {
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--ink-2);
 }
 
 .activate-entry {
@@ -572,33 +629,60 @@ const brandPoints = ['产地直发，商家自主发货', '助残农户实名认
   line-height: 1.7;
 }
 
+/* 演示账号：浅灰圆角块 + 两行 + 右侧一键填充 */
 .demo {
-  margin-top: 22px;
-  padding-top: 16px;
-  border-top: 1px solid hsl(var(--border));
+  margin-top: 20px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: #f4f4f5;
 }
 
 .demo-title {
   font-size: 12px;
-  font-weight: var(--fw-medium);
   color: var(--ink-2);
-  margin-bottom: 10px;
-}
-
-.demo-title span {
-  font-weight: var(--fw-regular);
-  color: var(--ink-3);
-  margin-left: 6px;
 }
 
 .demo-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  margin-top: 4px;
 }
 
-.tag {
-  cursor: pointer;
+.demo-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 0;
+  font-size: 13px;
+  color: var(--ink);
+  border-top: 1px solid var(--line);
+
+  &:first-child {
+    border-top: 0;
+  }
+
+  .sep {
+    color: var(--ink-3);
+  }
+
+  .who {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--ink-2);
+  }
+
+  .fill {
+    margin-left: auto;
+    flex: none;
+    font-size: 13px;
+  }
+}
+
+.portals-note {
+  margin-top: 18px;
+  font-size: 12px;
+  text-align: center;
+  color: var(--ink-3);
 }
 
 /* ------------------------------ 响应式 ------------------------------ */

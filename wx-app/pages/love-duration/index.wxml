@@ -20,7 +20,15 @@
   <block wx:else>
     <!-- 余额：只读，购物自动发放 + 运营发放，不再支持爱心值兑换 -->
     <view class="lu-card lu-bal">
-      <view class="lu-bal-lb">可用公益时长</view>
+      <!-- 右上角叶枝 + 右侧纸胶带祝语（设计稿 M12） -->
+      <view class="lu-bal-leaf"></view>
+      <view class="lu-bal-note">
+        <view class="lu-note-t">每一份支持</view>
+        <view class="lu-note-t">都在让善意发生</view>
+        <view class="lu-note-seal serif">善</view>
+      </view>
+
+      <view class="lu-bal-lb">公益时长余额</view>
       <view class="lu-bal-n">
         <text class="lu-bal-v serif">{{balanceText}}</text>
         <text class="lu-bal-u">小时</text>
@@ -28,31 +36,36 @@
       <view class="lu-bal-sub">购物确认收货自动到账，平台也会不定期发放</view>
     </view>
 
-    <!-- 获取方式 -->
-    <view class="lu-card">
-      <view class="lu-title">公益时长怎么来</view>
+    <!-- 获取方式（设计稿 M12）：彩色圆形图标 + 主副两行 + 分隔线 -->
+    <view class="lu-card lu-how-card">
+      <view class="lu-title lu-title-mark">
+        <view class="lu-title-flag"></view>
+        <text>怎么获得</text>
+      </view>
 
       <view class="lu-how">
-        <view class="ic ic-cart-amber lu-how-ic"></view>
+        <view class="lu-how-ic lu-how-ic-cart"><view class="ic ic-cart-green"></view></view>
         <view class="lu-how-main">
           <view class="lu-how-t">购物获得</view>
-          <view class="lu-how-d">商品实付每满 ¥{{durationYuanText}} 得 1 小时，确认收货后自动到账；运费不计入。</view>
+          <view class="lu-how-d">实付每满 ¥{{durationYuanText}} 得 1 小时</view>
         </view>
       </view>
+      <view class="lu-how-div"></view>
 
       <view class="lu-how">
-        <view class="ic ic-star-gold lu-how-ic"></view>
+        <view class="lu-how-ic lu-how-ic-gift"><view class="ic ic-gift-amber"></view></view>
         <view class="lu-how-main">
           <view class="lu-how-t">平台发放</view>
-          <view class="lu-how-d">运营根据活动、公益回馈等直接发放，到账后会收到站内信通知。</view>
+          <view class="lu-how-d">不定期公益激励</view>
         </view>
       </view>
+      <view class="lu-how-div"></view>
 
       <view class="lu-how">
-        <view class="ic ic-refresh-ink3 lu-how-ic"></view>
+        <view class="lu-how-ic lu-how-ic-back"><view class="ic ic-refresh-green"></view></view>
         <view class="lu-how-main">
           <view class="lu-how-t">退款收回</view>
-          <view class="lu-how-d">订单发生退款时，该单赠送的公益时长会按原路收回，并记一笔「退款收回」。</view>
+          <view class="lu-how-d">订单退款时对应时长收回</view>
         </view>
       </view>
     </view>
@@ -60,7 +73,10 @@
     <!-- 时长明细 -->
     <view class="lu-sec">
       <view class="lu-sec-hd">
-        <text class="lu-sec-t">时长明细</text>
+        <view class="lu-sec-title">
+          <view class="lu-sec-mark"></view>
+          <text class="lu-sec-t">时长明细</text>
+        </view>
         <text wx:if="{{total}}" class="lu-sec-more">共 {{total}} 笔</text>
       </view>
 
@@ -85,6 +101,7 @@
       </view>
 
       <view wx:for="{{list}}" wx:key="id" class="lu-item">
+        <view class="lu-item-ic lu-item-ic-{{item.tone}}"><view class="ic ic-cart-green"></view></view>
         <view class="lu-item-main">
           <view class="lu-item-hd">
             <text class="lu-item-src">{{item.sourceText}}</text>
@@ -107,13 +124,32 @@
       <view wx:elif="{{!hasMore && list.length}}" class="lu-more">已经到底了</view>
     </view>
 
-    <!-- 规则 -->
-    <view class="lu-note">
-      <view class="lu-note-p">· 折算规则：商品实付每满 ¥{{durationYuanText}} 得 1 小时，不足 {{durationYuanText}} 元的部分不计；运费、优惠券抵扣后的实付为准，且按整单一次性结算。</view>
-      <view class="lu-note-p">· 到账时机：订单确认收货后自动发放；未确认收货、已取消的订单不产生时长。</view>
-      <view class="lu-note-p">· 退款说明：订单退款成功后，平台收回该单赠送的时长；已使用的时长会记入欠账，后续获得时优先抵扣。</view>
-      <view class="lu-note-p">· 历史兑换单：此前用爱心值申请的兑换仍按原规则处理，不影响你已获得的时长。</view>
-      <view class="lu-note-p">· 公益时长可用于后续开放的公益服务兑换，具体服务以上线公告为准。</view>
+    <!-- 规则说明（设计稿 M12）：编号列表 + 右下角纸胶带 -->
+    <view class="lu-note lu-rule-card">
+      <view class="lu-title lu-title-mark">
+        <view class="lu-title-flag lu-title-flag-green"></view>
+        <text>规则说明</text>
+      </view>
+      <view class="lu-rule">
+        <view class="lu-rule-num serif">1</view>
+        <view class="lu-rule-t">购物确认收货后，公益时长将自动到账。</view>
+      </view>
+      <view class="lu-rule">
+        <view class="lu-rule-num serif">2</view>
+        <view class="lu-rule-t">平台会不定期发放公益时长作为激励。</view>
+      </view>
+      <view class="lu-rule">
+        <view class="lu-rule-num serif">3</view>
+        <view class="lu-rule-t">如发生订单退款，将收回对应的公益时长。</view>
+      </view>
+      <view class="lu-rule">
+        <view class="lu-rule-num serif">4</view>
+        <view class="lu-rule-t">公益时长仅用于记录您的公益参与，不可兑换现金。</view>
+      </view>
+      <view class="lu-rule-tape">
+        <view class="lu-rule-tape-t">小小的时长</view>
+        <view class="lu-rule-tape-t">汇聚大大的改变</view>
+      </view>
     </view>
 
     <view class="pb-bar"></view>

@@ -29,50 +29,52 @@
       </view>
 
       <view wx:for="{{list}}" wx:key="certNo" class="dc-item">
-        <!-- 证书卡：照片 + Hi 昵称 + 第 N 位 + 乡善集落款（与 canvas 导出同一套版式） -->
+        <!-- 证书卡：设计稿 M47 —— 手写 slogan 背景 + 纸质证书内容 + 朱红圆章 + 底部双按钮 -->
         <view class="dc-card {{item.revoked ? 'dc-off' : ''}}" data-cert="{{item}}" bindtap="onCardTap">
-          <!-- 三张图挂掉时换浅灰占位（P2），失败状态按 下标+字段 记录 -->
-          <image wx:if="{{!imgFail[index].photo}}" class="dc-photo" src="{{item.photo}}" mode="aspectFill" lazy-load="{{true}}" binderror="onImgError" data-idx="{{index}}" data-field="photo" />
-          <view wx:else class="dc-photo dc-img-hold"></view>
-          <view class="dc-mask"></view>
-          <view wx:if="{{item.revoked}}" class="dc-badge">已作废</view>
-
-          <view class="dc-overlay">
-            <view class="dc-hi">
-              <image wx:if="{{item.avatar && !imgFail[index].ava}}" class="dc-ava" src="{{item.avatar}}" mode="aspectFill" lazy-load="{{true}}" binderror="onImgError" data-idx="{{index}}" data-field="ava" />
-              <view wx:elif="{{item.avatar}}" class="dc-ava dc-img-hold"></view>
-              <view wx:else class="dc-ava dc-ava-t">{{item.initial}}</view>
-              <text class="dc-hi-t">Hi {{item.holderName}}</text>
-            </view>
-            <view class="dc-copy">{{item.copy}}</view>
+          <!-- 1. 手写 slogan 背景层（设计稿用真实手写，这里用渐变+虚线衬） -->
+          <view class="dc-slogan-bg" style="background-image: url('{{item.photo}}');">
+            <view class="dc-slogan-mask"></view>
+            <view class="dc-slogan-handwrite serif">{{item.slogan}}</view>
+            <!-- 胶带装饰（设计稿左上角有米黄胶带） -->
+            <view class="dc-tape dc-tape-tl"></view>
           </view>
 
-          <view class="dc-foot">
-            <view class="dc-brand">
-              <image wx:if="{{!imgFail[index].logo}}" class="dc-logo" src="{{item.brand.logo}}" mode="aspectFit" lazy-load="{{true}}" binderror="onImgError" data-idx="{{index}}" data-field="logo" />
-              <view wx:else class="dc-logo dc-img-hold"></view>
-              <view class="dc-brand-t">
-                <view class="dc-brand-n">{{item.brand.name}}</view>
-                <view class="dc-brand-s">{{item.brand.slogan}}</view>
-              </view>
+          <!-- 2. 纸质证书体 -->
+          <view class="dc-paper">
+            <view class="dc-paper-badge" wx:if="{{item.revoked}}">已作废</view>
+            <!-- 乡善集 · 捐赠证书 标题 -->
+            <view class="dc-paper-brand-line">
+              <view class="ic ic-heart-green dc-paper-brand-ic"></view>
+              <text class="dc-paper-brand-name">{{item.brand.name}}</text>
             </view>
-            <view class="dc-meta">
-              <view class="dc-meta-no">{{item.certNo}}</view>
-              <view class="dc-meta-date">颁发日期 {{item.issueDate}}</view>
+            <view class="dc-paper-title">— 捐赠证书 —</view>
+            <!-- 落款文本 -->
+            <view class="dc-paper-copy">
+              <view class="dc-paper-hi">Hi, {{item.holderName}}</view>
+              <view class="dc-paper-tx">{{item.copy}}</view>
+            </view>
+            <!-- 朱红圆章（设计稿核心视觉） -->
+            <view class="dc-seal {{item.revoked ? 'dc-seal-off' : ''}}">
+              <view class="dc-seal-t1">{{item.brand.name}}</view>
+              <view class="dc-seal-t2">{{item.brand.slogan}}</view>
+              <view class="dc-seal-t3">{{item.issueDate}} 颁发</view>
+            </view>
+            <!-- 编号 + 颁发日期 底部行 -->
+            <view class="dc-paper-foot">
+              <text class="dc-paper-no">编号 {{item.certNo}}</text>
+              <text class="dc-paper-date">{{item.issueDate}} 颁发</text>
             </view>
           </view>
-        </view>
 
-        <view class="dc-acts">
-          <view
-            class="dc-act {{savingId === item.id ? 'dc-act-busy' : ''}}"
-            data-id="{{item.id}}"
-            bindtap="onSave"
-          >
-            <text class="dc-act-ar">↓</text>
-            <text>{{savingId === item.id ? '生成中…' : '保存图片到相册'}}</text>
+          <!-- 3. 底部按钮行（双按钮：看动效 / 保存图片） -->
+          <view class="dc-acts">
+            <view class="dc-act dc-act-outline" bindtap="onCardTap" data-cert="{{item}}">看动效</view>
+            <view
+              class="dc-act dc-act-solid {{savingId === item.id ? 'dc-act-busy' : ''}}"
+              data-id="{{item.id}}"
+              bindtap="onSave"
+            >{{savingId === item.id ? '生成中…' : '保存图片'}}</view>
           </view>
-          <view class="dc-hint">打开微信，搜索「乡善集」小程序</view>
         </view>
       </view>
     </view>

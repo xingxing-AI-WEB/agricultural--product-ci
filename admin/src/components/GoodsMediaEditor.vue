@@ -52,11 +52,11 @@ function commit(list: GoodsMediaItem[]): void {
   )
 }
 
-function statusType(status?: string): 'success' | 'warning' | 'danger' | 'info' {
-  if (status === 'ready') return 'success'
-  if (status === 'failed') return 'danger'
-  if (status === 'queued' || status === 'processing' || status === 'uploaded') return 'warning'
-  return 'info'
+/** 视频缩略图左上角的状态标签文字：转码完成显示「已转码」，失败红标，其余显示后端状态文案 */
+function videoStatusText(item: GoodsMediaItem): string {
+  if (item.status === 'ready') return '已转码'
+  if (item.status === 'failed') return '转码失败'
+  return item.statusText || '转码中'
 }
 
 /* ---------------- 拖拽排序 ---------------- */
@@ -84,6 +84,16 @@ function onDrop(index: number): void {
 function onDragEnd(): void {
   draggingIndex.value = -1
   overIndex.value = -1
+}
+
+/** 前后移一位：拖拽之外的可访问排序入口（键盘/触屏同样可用） */
+function moveItem(index: number, delta: number): void {
+  const to = index + delta
+  const list = [...items.value]
+  if (to < 0 || to >= list.length) return
+  const [moved] = list.splice(index, 1)
+  list.splice(to, 0, moved)
+  commit(list)
 }
 
 /* ---------------- 图片上传 ---------------- */
@@ -398,33 +408,6 @@ onBeforeUnmount(stopPolling)
 
 <template>
   <div class="media-editor">
-    <div class="toolbar">
-      <div class="hint">
-        拖动卡片调整展示顺序，<b>第一项</b>就是买家详情页首屏；图片 {{ imageCount }}/{{ maxImages }}，视频
-        {{ videoCount }}/1
-      </div>
-      <div class="ops">
-        <el-button size="small" :loading="uploadingImage" :disabled="imageCount >= maxImages" @click="pickImage(-1)">
-          上传图片
-        </el-button>
-        <el-button size="small" text type="primary" :disabled="imageCount >= maxImages" @click="useSampleImage">
-          用示例图
-        </el-button>
-        <el-button
-          size="small"
-          :loading="uploadingVideo"
-          :disabled="videoCount >= 1"
-          @click="pickVideo"
-        >
-          上传视频
-        </el-button>
-      </div>
-    </div>
-
-    <div v-if="!items.length" class="empty">
-      还没有图片。至少传一张商品封面图，买家在列表里才认得出这件货。
-    </div>
-
     <div class="grid">
       <div
         v-for="(item, index) in items"
@@ -437,11 +420,9 @@ onBeforeUnmount(stopPolling)
         @drop="onDrop(index)"
         @dragend="onDragEnd"
       >
-        <div class="badge-order">{{ index === 0 ? '首屏' : index + 1 }}</div>
-
         <template v-if="item.type === 'image'">
           <img class="thumb" :src="item.thumbnailUrl || item.url" alt="商品图" />
-          <div v-if="item.role === 'cover'" class="badge-cover">封面</div>
+          <span v-if="item.role === 'cover'" class="tag-cover">封面</span>
         </template>
 
         <template v-else>
@@ -452,37 +433,79 @@ onBeforeUnmount(stopPolling)
             </div>
             <span v-if="durationText(item.durationMs)" class="duration">{{ durationText(item.durationMs) }}</span>
           </div>
-          <div class="status-row">
-            <el-tag size="small" :type="statusType(item.status)">{{ item.statusText || item.status }}</el-tag>
-            <span v-if="item.errorMessage" class="err" :title="item.errorMessage">{{ item.errorMessage }}</span>
-          </div>
+          <span
+            class="tag-video"
+            :class="item.status === 'ready' ? 'ok' : (item.status === 'failed' ? 'err' : 'wait')"
+            :title="item.errorMessage || ''"
+          >
+            {{ videoStatusText(item) }}
+          </span>
         </template>
 
+        <!-- 顶部悬浮操作：设为封面 / 前移 / 后移 / 删除（拖动同样可排序） -->
         <div class="card-ops">
-          <template v-if="item.type === 'image'">
-            <el-button size="small" text :type="item.role === 'cover' ? 'success' : 'primary'" @click="setCover(index)">
-              {{ item.role === 'cover' ? '已是封面' : '设为封面' }}
-            </el-button>
-            <el-button size="small" text @click="pickImage(index)">替换</el-button>
-          </template>
-          <template v-else>
-            <el-button size="small" text :disabled="!item.url" @click="openPreview(item)">预览</el-button>
-            <el-button
-              v-if="item.status === 'failed'"
-              size="small"
-              text
-              type="warning"
-              @click="retranscode(item)"
-            >
-              重新转码
-            </el-button>
-          </template>
-          <el-button size="small" text type="danger" @click="removeItem(index)">删除</el-button>
+          <button
+            v-if="item.type === 'image'"
+            class="ico"
+            :class="{ on: item.role === 'cover' }"
+            type="button"
+            title="设为封面"
+            @click.stop="setCover(index)"
+          >
+            <el-icon><StarFilled /></el-icon>
+          </button>
+          <button class="ico" type="button" title="前移" :disabled="index === 0" @click.stop="moveItem(index, -1)">
+            <el-icon><ArrowLeft /></el-icon>
+          </button>
+          <button
+            class="ico"
+            type="button"
+            title="后移"
+            :disabled="index === items.length - 1"
+            @click.stop="moveItem(index, 1)"
+          >
+            <el-icon><ArrowRight /></el-icon>
+          </button>
+          <button class="ico" type="button" title="删除" @click.stop="removeItem(index)">
+            <el-icon><Delete /></el-icon>
+          </button>
+        </div>
+
+        <!-- 视频转码失败：单独一行给出重新转码入口 -->
+        <div v-if="item.type === 'video' && item.status === 'failed'" class="card-foot">
+          <el-button size="small" text type="warning" @click="retranscode(item)">重新转码</el-button>
+        </div>
+        <div v-else-if="item.type === 'image'" class="card-foot">
+          <el-button size="small" text type="primary" @click="pickImage(index)">替换</el-button>
+        </div>
+        <div v-else class="card-foot">
+          <el-button size="small" text :disabled="!item.url" @click="openPreview(item)">预览</el-button>
         </div>
       </div>
+
+      <!-- 添加位：虚线框 + 号 -->
+      <button class="add-tile" type="button" @click="pickImage(-1)">
+        <el-icon class="add-ic"><Plus /></el-icon>
+        <span>添加</span>
+      </button>
     </div>
 
     <div class="foot-tip">
+      最多 6 张图 + 1 个视频，视频转码完成后买家才可见。拖动卡片可调整展示顺序，第一项就是买家详情页首屏。
+    </div>
+
+    <div class="helper-row">
+      <el-button size="small" :loading="uploadingImage" :disabled="imageCount >= maxImages" @click="pickImage(-1)">
+        上传图片
+      </el-button>
+      <el-button size="small" :disabled="imageCount >= maxImages" @click="useSampleImage">用示例图</el-button>
+      <el-button size="small" :loading="uploadingVideo" :disabled="videoCount >= 1" @click="pickVideo">
+        上传视频
+      </el-button>
+      <span class="text-dim counter">图片 {{ imageCount }}/{{ maxImages }} · 视频 {{ videoCount }}/1</span>
+    </div>
+
+    <div class="foot-note">
       图片建议 1:1（1080×1080，≤500KB）；视频 MP4/MOV、≤{{ MAX_VIDEO_UPLOAD_MB }}MB、≤3 分钟，上传后自动转码为 720×720
       并生成封面。转码完成后才会在买家端展示。
     </div>
@@ -502,67 +525,39 @@ onBeforeUnmount(stopPolling)
   width: 100%;
 }
 
-.toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
-  flex-wrap: wrap;
-}
-
-.hint {
-  font-size: 12px;
-  color: var(--ink-3);
-}
-
-.ops {
-  display: flex;
-  gap: 6px;
-}
-
-.empty {
-  padding: 18px;
-  border: 1px dashed var(--line);
-  border-radius: 10px;
-  color: var(--ink-3);
-  font-size: 13px;
-  background: var(--bg);
-}
-
 .grid {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
 }
 
+/* 单张卡片：148×148 方形缩略图，圆角 6，顶部悬浮操作条（设计稿 A01） */
 .card {
   position: relative;
-  width: 148px;
+  width: 152px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 6px;
-  background: #fff;
-  cursor: grab;
-  transition: box-shadow 0.15s, border-color 0.15s;
+  border-radius: var(--radius-md);
+  padding: 4px;
+  background: hsl(var(--card));
+  transition: border-color 0.15s, box-shadow 0.15s;
 
   &.dragging {
     opacity: 0.5;
   }
 
   &.over {
-    border-color: var(--brand);
-    box-shadow: 0 0 0 2px rgba(62, 142, 95, 0.18);
+    border-color: hsl(var(--primary));
+    box-shadow: 0 0 0 2px hsl(var(--primary) / 0.16);
   }
 }
 
 .thumb {
   width: 100%;
-  height: 148px;
+  height: 144px;
   object-fit: cover;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   display: block;
-  background: #f1f1f1;
+  background: hsl(var(--muted));
 
   &.video {
     position: relative;
@@ -599,63 +594,151 @@ onBeforeUnmount(stopPolling)
   right: 6px;
   bottom: 6px;
   padding: 1px 6px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: rgba(0, 0, 0, 0.6);
   color: #fff;
   font-size: 11px;
 }
 
-.badge-order {
+/* 封面标记 / 转码状态：缩略图左下角的小标签 */
+.tag-cover,
+.tag-video {
   position: absolute;
-  left: 10px;
-  top: 10px;
+  left: 8px;
+  top: 8px;
   z-index: 2;
-  padding: 1px 8px;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.55);
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.tag-cover {
+  background: var(--green-700);
   color: #fff;
-  font-size: 11px;
 }
 
-.badge-cover {
-  position: absolute;
-  right: 10px;
-  top: 10px;
-  z-index: 2;
-  padding: 1px 8px;
-  border-radius: 8px;
-  background: #3e8e5f;
-  color: #fff;
-  font-size: 11px;
+.tag-video {
+  &.ok {
+    background: hsl(148 40% 30% / 0.9);
+    color: #fff;
+  }
+
+  &.wait {
+    background: var(--amber-100);
+    color: var(--amber-700);
+  }
+
+  &.err {
+    background: var(--red-100);
+    color: var(--red);
+  }
 }
 
-.status-row {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  margin-top: 6px;
-  min-height: 22px;
-}
-
-.err {
-  font-size: 11px;
-  color: #c45656;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  max-width: 84px;
-}
-
+/* 顶部悬浮图标操作条：设为封面 / 前移 / 后移 / 删除（设计稿 A01 为常显） */
 .card-ops {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  z-index: 3;
   display: flex;
-  flex-wrap: wrap;
   gap: 2px;
-  margin-top: 4px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.92);
+  transition: opacity 0.15s ease;
+}
+
+.ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+
+  &:hover:not(:disabled) {
+    background: hsl(var(--muted));
+    color: var(--ink);
+  }
+
+  &.on {
+    color: var(--amber-500);
+  }
+
+  &:disabled {
+    color: var(--ink-3);
+    cursor: not-allowed;
+  }
+}
+
+.card-foot {
+  display: flex;
+  justify-content: center;
+  padding: 2px 0 0;
+  min-height: 24px;
+}
+
+/* 添加位：虚线方框 */
+.add-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 152px;
+  height: 176px;
+  padding: 0;
+  border: 1px dashed hsl(var(--border));
+  border-radius: var(--radius-md);
+  background: hsl(var(--card));
+  color: var(--ink-3);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+
+  &:hover {
+    border-color: hsl(var(--primary));
+    color: hsl(var(--primary));
+  }
+}
+
+.add-ic {
+  font-size: 18px;
 }
 
 .foot-tip {
   margin-top: 10px;
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
+.helper-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.counter {
+  font-size: 12px;
+}
+
+.foot-note {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.6;
   color: var(--ink-3);
 }
 

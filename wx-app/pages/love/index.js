@@ -9,6 +9,8 @@
  *   - 退款回收：已发放的爱心值在订单退款时按原路收回（客户 2026-10-26 拍板，取代旧「已发放不回冲」）；
  *     回收记一条 direction=−1 的 refund_reverse 支出流水，不改写原入账记录；未解冻的佣金永不产生爱心值，无可回收
  *   - 余额 = 累计获得 − 累计消耗，逐笔流水 balanceAfter 与之衔接
+ *   - 三账户（2026-11-30 P1）：暖心值 giftBalance（每日签到获得）/ 公益积分 welfareBalance（只用于公益）/
+ *     公益余额 cashBalance（可换零钱 · 可抵扣 · 可捐赠）；summary 缺三桶字段（老服务端）时退回旧的单一余额展示
  *
  * 文案约定：不出现「提现」，现金出口只说「换零钱」。
  */
@@ -45,13 +47,31 @@ function loveSummaryPatch(summary) {
   const loveRate = Number(sum.loveRate) || 10;
   const giftBalance = Number(sum.giftBalance) || 0;
   const welfareBalance = Number(sum.welfareBalance) || 0;
+  const cashBalance = Number(sum.cashBalance) || 0;
   const fenPerHour = Number(sum.durationFenPerHour) || 1000;
+  /*
+   * 三桶字段是否齐备（P1 三账户卡片的开关）：
+   * 必须用 undefined 判存在性而不是 || 0 —— 0 是合法余额，不能当成「缺字段」；
+   * 老服务端只下发 balance 时 hasThreeAccounts=false，页面退回旧的单一余额展示，不白屏。
+   */
+  const hasThreeAccounts = sum.cashBalance !== undefined &&
+    sum.giftBalance !== undefined && sum.welfareBalance !== undefined;
+  /*
+   * 待入账个数：P1 服务端（summaryOf）新追加的可选字段，
+   * undefined/null 时不渲染「待入账」行 —— 这是与老服务端的兼容契约，前端不能写死。
+   */
+  const hasPendingLove = sum.pendingLove !== undefined && sum.pendingLove !== null;
   return {
     balanceText: fmt(sum.balance),
+    hasThreeAccounts: hasThreeAccounts,
     giftBalance: giftBalance,
     giftText: fmt(giftBalance),
     welfareBalance: welfareBalance,
     welfareText: fmt(welfareBalance),
+    cashBalance: cashBalance,
+    cashText: fmt(cashBalance),
+    hasPendingLove: hasPendingLove,
+    pendingLoveText: hasPendingLove ? fmt(Number(sum.pendingLove) || 0) : '',
     totalInText: fmt(sum.totalIn),
     totalOutText: fmt(sum.totalOut),
     monthInText: fmt(sum.monthIn),
@@ -96,12 +116,20 @@ Page({
 
     // 账户汇总
     balanceText: '0',
-    /** 仅可捐赠的每日暖心积分（2026-11-02 起不可换零钱） */
+    /** 暖心值 = 每日签到获得的爱心值，只能捐赠，不可换零钱（P1 三账户之一） */
     giftBalance: 0,
     giftText: '0',
-    /** 农户收到的签到积分捐赠（公益积分，只能买曝光/公益） */
+    /** 公益积分 = 农户收到的暖心值捐赠，只用于公益（买曝光/公益），不可换零钱（P1 三账户之一） */
     welfareBalance: 0,
     welfareText: '0',
+    /** 公益余额 = 可换零钱 · 可抵扣 · 可捐赠的部分（P1 三账户之一） */
+    cashBalance: 0,
+    cashText: '0',
+    /** 老服务端缺三桶字段时为 false：退回旧的单一余额展示（不白屏） */
+    hasThreeAccounts: false,
+    /** 待入账（服务端可选下发 pendingLove）：缺省时不渲染该行 */
+    hasPendingLove: false,
+    pendingLoveText: '',
     totalInText: '0',
     totalOutText: '0',
     monthInText: '0',
@@ -237,6 +265,8 @@ Page({
             orderNoText: String(t.refNo || '').indexOf(':') > -1
               ? String(t.refNo).split(':')[0]
               : '',
+            // 暖心值专属：只能捐赠，不可换零钱（设计稿 M31 标「仅可捐赠」）
+            giftOnly: t.type === 'daily_stay',
           });
         });
 

@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>操作日志 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：日志展开行 */
+  .log-expand {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px;
+    background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--r-6);
+    padding: 12px 14px;
+  }
+  .log-expand .le-col { min-width: 0; }
+  .log-expand .le-label { font-size: var(--fs-12); color: var(--text-weak); margin-bottom: 4px; }
+  .log-expand .le-text { font-size: var(--fs-12); line-height: 1.7; color: var(--text-body); word-break: break-all; }
+  .log-expand .le-text .diff-key { font-family: ui-monospace, Consolas, monospace; color: var(--text-strong); }
+  .log-expand .le-text .add { color: var(--brand-700); }
+  .log-expand .le-text .del { color: var(--danger); text-decoration: line-through; }
+  .expand-toggle { color: var(--brand-600); cursor: default; font-size: var(--fs-12); }
+  tr.log-detail td { background: #FAFAFA; padding-top: 0; }
+  .audit-note { font-size: var(--fs-12); color: var(--text-weak); }
+</style>
+</head>
+<body>
+
+<div class="app-frame">
+  <!-- 左侧导航 -->
+  <aside class="sidebar">
+    <div class="logo-row"><div class="logo-mark">乡</div><div class="brand-name">乡善集</div></div>
+    <div class="brand-sub">运营管理平台</div>
+
+    <div class="menu-group-title">支撑</div>
+    <div class="menu-item"><span class="mi-ico">●</span>工作台</div>
+    <div class="menu-item"><span class="mi-ico">●</span>数据统计</div>
+
+    <div class="menu-group-title">人和货</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>农户管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>订单管理</div>
+
+    <div class="menu-group-title">内容与荣誉</div>
+    <div class="menu-item"><span class="mi-ico">✦</span>捐赠证书</div>
+
+    <div class="menu-group-title">系统管理</div>
+    <div class="menu-item"><span class="mi-ico">⚙</span>消息中心</div>
+    <div class="menu-item"><span class="mi-ico">⚙</span>角色管理</div>
+    <div class="menu-item"><span class="mi-ico">⚙</span>账号管理</div>
+    <div class="menu-item active"><span class="mi-ico">⚙</span>操作日志</div>
+
+    <div class="sidebar-footer">
+      <div class="avatar">营</div>
+      <div>运营·林青<br><span style="color:var(--brand-400);font-size:12px;">平台运营组</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <!-- 顶部栏 -->
+    <header class="topbar">
+      <div class="crumb">乡善集 › <b>系统管理 › 操作日志</b></div>
+      <div class="search-box">⌕ 搜索订单、商品或农户 <span style="margin-left:auto;">Ctrl K</span></div>
+      <div class="topbar-right">
+        <div class="bell">🔔<span class="dot">5</span></div>
+        <div>运营·林青 ▾</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="page-head">
+        <div>
+          <div class="ph-title">操作日志</div>
+          <div class="ph-sub">查询操作日志与材料访问记录（双 Tab）· 英文键 / JSON 可读化展示，只读页</div>
+        </div>
+      </div>
+
+      <!-- 操作日志：Tab + 工具栏 + 日志表格 + 分页 + 页脚说明 -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div><div class="pc-title">操作日志</div><div class="pc-sub">共 <b>286</b> 条记录 · 点击行首箭头展开查看变更前 / 变更后</div></div>
+        </div>
+
+        <!-- 工具条：Tab + 模块下拉 + 时间范围 + 关键字 -->
+        <div class="toolbar">
+          <div class="filter-tabs">
+            <div class="filter-tab active">操作日志<span class="badge">286</span></div>
+            <div class="filter-tab">材料访问记录<span class="badge">41</span></div>
+          </div>
+          <span class="grow"></span>
+          <select class="select"><option>全部模块</option><option>商品</option><option>订单</option><option>农户</option><option>捐赠证书</option><option>结算</option><option>系统管理</option><option>登录</option></select>
+          <select class="select"><option>时间范围：全部</option><option>今天</option><option>近 7 天</option><option>近 30 天</option><option>自定义</option></select>
+          <input class="input placeholder" type="text" placeholder="关键字：操作人 / 对象">
+          <button class="btn primary" type="button">查询</button>
+          <button class="btn" type="button">重置</button>
+        </div>
+
+        <!-- 日志表格（含展开行示意） -->
+        <div class="pc-body no-pad">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width:34px;"></th>
+                  <th>时间</th>
+                  <th>操作人</th>
+                  <th>模块</th>
+                  <th>动作</th>
+                  <th>对象</th>
+                  <th>IP / 地点</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="expand-toggle">▾</span></td>
+                  <td>2026-11-30 18:42:11</td>
+                  <td>林青</td>
+                  <td><span class="badge neutral">订单</span></td>
+                  <td>催付</td>
+                  <td class="cell-mono">XS20261130088</td>
+                  <td class="cell-weak">10.8.21.4 · 杭州</td>
+                </tr>
+                <tr class="log-detail">
+                  <td></td>
+                  <td colspan="6">
+                    <div class="log-expand">
+                      <div class="le-col">
+                        <div class="le-label">变更前（before）</div>
+                        <div class="le-text">{"orderNo": "XS20261130088", "urgeCount": <span class="del">0</span>, "status": "<span class="del">待付款</span>"}</div>
+                      </div>
+                      <div class="le-col">
+                        <div class="le-label">变更后（after）</div>
+                        <div class="le-text">{"orderNo": "XS20261130088", "urgeCount": <span class="add">1</span>, "status": "<span class="add">待付款</span>", "urgeTime": "2026-11-30 18:42:11"}</div>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td><span class="expand-toggle">▸</span></td>
+                  <td>2026-11-30 16:08:32</td>
+                  <td>赵敏</td>
+                  <td><span class="badge neutral">结算</span></td>
+                  <td>确认应付</td>
+                  <td class="cell-mono">MSR202611290014</td>
+                  <td class="cell-weak">10.8.21.17 · 杭州</td>
+                </tr>
+                <tr>
+                  <td><span class="expand-toggle">▾</span></td>
+                  <td>2026-11-30 10:35:07</td>
+                  <td>孙磊</td>
+                  <td><span class="badge neutral">农户</span></td>
+                  <td>初审通过</td>
+                  <td>韦守田（认证材料）</td>
+                  <td class="cell-weak">10.8.21.22 · 杭州</td>
+                </tr>
+                <tr class="log-detail">
+                  <td></td>
+                  <td colspan="6">
+                    <div class="log-expand">
+                      <div class="le-col">
+                        <div class="le-label">变更前（before）</div>
+                        <div class="le-text">{"farmerId": 100245, "auditStatus": <span class="del">0 待审核</span>, "materialRemind": "<span class="del">材料缺失：经营场所照片</span>"}</div>
+                      </div>
+                      <div class="le-col">
+                        <div class="le-label">变更后（after）</div>
+                        <div class="le-text">{"farmerId": 100245, "auditStatus": <span class="add">1 已通过</span>, "materialRemind": <span class="add">""</span>, "passTime": "2026-11-30 10:35:07"}</div>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td><span class="expand-toggle">▸</span></td>
+                  <td>2026-11-30 09:14:20</td>
+                  <td>王志</td>
+                  <td><span class="badge neutral">捐赠证书</span></td>
+                  <td>补发证书</td>
+                  <td class="cell-mono">CERT-2026-018</td>
+                  <td class="cell-weak">10.8.21.9 · 杭州</td>
+                </tr>
+                <tr>
+                  <td><span class="expand-toggle">▸</span></td>
+                  <td>2026-11-30 08:41:55</td>
+                  <td>林青</td>
+                  <td><span class="badge neutral">登录</span></td>
+                  <td>登录成功</td>
+                  <td>superadmin</td>
+                  <td class="cell-weak">10.8.21.4 · 杭州</td>
+                </tr>
+                <tr>
+                  <td><span class="expand-toggle">▸</span></td>
+                  <td>2026-11-29 22:40:13</td>
+                  <td>李娟</td>
+                  <td><span class="badge neutral">订单</span></td>
+                  <td>售后驳回</td>
+                  <td class="cell-mono">XS20261129075</td>
+                  <td class="cell-weak">10.8.21.31 · 杭州</td>
+                </tr>
+                <tr>
+                  <td><span class="expand-toggle">▸</span></td>
+                  <td>2026-11-29 19:50:41</td>
+                  <td>林青</td>
+                  <td><span class="badge neutral">系统管理</span></td>
+                  <td>重发激活码</td>
+                  <td class="cell-mono">zhoums-01</td>
+                  <td class="cell-weak">10.8.21.4 · 杭州</td>
+                </tr>
+                <tr>
+                  <td><span class="expand-toggle">▸</span></td>
+                  <td>2026-11-29 17:30:26</td>
+                  <td>李娟</td>
+                  <td><span class="badge neutral">商品</span></td>
+                  <td>下架商品</td>
+                  <td>古树红茶 100g</td>
+                  <td class="cell-weak">10.8.21.31 · 杭州</td>
+                </tr>
+                <tr>
+                  <td><span class="expand-toggle">▸</span></td>
+                  <td>2026-11-29 15:26:08</td>
+                  <td>孙磊</td>
+                  <td><span class="badge neutral">农户</span></td>
+                  <td>查看材料</td>
+                  <td>蓝阿婆（认证材料）</td>
+                  <td class="cell-weak">10.8.21.22 · 杭州</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pager">
+          <span>共 286 条</span>
+          <div class="pages">
+            <span class="pg">‹</span>
+            <span class="pg active">1</span>
+            <span class="pg">2</span>
+            <span class="pg">3</span>
+            <span class="pg">29</span>
+            <span class="pg">›</span>
+            <span class="cell-weak">10 条/页</span>
+          </div>
+        </div>
+
+        <!-- 页脚说明 -->
+        <div class="audit-note" style="padding:12px 20px;border-top:1px solid var(--border);">
+          日志仅 INSERT，不可修改或删除（审计留痕）；「材料访问记录」Tab 为农户侧「透明告知」的数据源，切换该 Tab 可见；无权限查看时该区域显示警告提示。
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§6.4 · 页面标识：audit</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

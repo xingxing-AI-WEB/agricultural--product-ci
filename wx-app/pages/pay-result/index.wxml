@@ -18,19 +18,28 @@
   />
 
   <block wx:else>
+    <!-- 助农凭证（设计稿 M35）：牛皮纸卡 + 纸胶带叶枝 + 红色「善」印 -->
     <view class="pr-hero">
+      <view class="pr-hero-tape"></view>
+      <view class="pr-hero-sprig"></view>
+      <view class="pr-seal serif">善</view>
+      <view class="pr-hero-leaves"></view>
+
       <view class="pr-ok"><view class="pr-ok-ic ic ic-check-white"></view></view>
-      <!-- 分两行：「帮到了」是情绪，落点必须是人；主体名放副行 -->
       <view class="pr-t">这一单帮到了</view>
-      <view class="pr-name">{{farmerPerson}}</view>
-      <view class="pr-d">{{farmerName}} · {{farmerRegion}}</view>
+      <view class="pr-name">{{farmerPerson}} · {{farmerRegion}}</view>
       <view class="pr-amount">
-        <text class="pr-amount-k">订单实付</text>
         <text class="pr-amount-v">¥{{payText}}</text>
+      </view>
+      <view class="pr-hero-note">
+        <view class="pr-note-line">一份日常的选择，</view>
+        <view class="pr-note-line">让善意走得更远。</view>
       </view>
     </view>
 
+    <!-- 钱怎么到她手里（设计稿 M35） -->
     <view class="pr-card">
+      <view class="pr-card-t">钱怎么到她手里</view>
       <view class="pr-line">
         <text class="pr-k">农户实得</text>
         <text wx:if="{{configured}}" class="pr-v strong">¥{{farmerIncomeText}}</text>
@@ -48,18 +57,37 @@
 
       <view wx:if="{{hasPromoter && promoterLove}}" class="pr-line">
         <text class="pr-k">推广人爱心值</text>
-        <text class="pr-v strong">+{{promoterLove}}</text>
+        <text class="pr-v strong">+{{promoterLove}} 个</text>
+      </view>
+      <view class="pr-card-note">平台服务费 5% 由平台承担，不从中扣除。</view>
+    </view>
+
+    <!-- 三条说明（设计稿 M35：图标 + 标题 + 副标） -->
+    <view class="pr-card pr-explain">
+      <view class="pr-ex">
+        <view class="pr-ex-ic"><view class="ic ic-truck-green"></view></view>
+        <view class="pr-ex-tx">
+          <view class="pr-ex-t">结算</view>
+          <view class="pr-ex-d">订单确认收货后 T+{{settleDays}} 打款</view>
+        </view>
+      </view>
+      <view class="pr-ex">
+        <view class="pr-ex-ic"><view class="ic ic-leaf-green"></view></view>
+        <view class="pr-ex-tx">
+          <view class="pr-ex-t">公益说明</view>
+          <view class="pr-ex-d">这是真实商品交易，不是募捐。</view>
+        </view>
+      </view>
+      <view class="pr-ex">
+        <view class="pr-ex-ic"><view class="ic ic-heart-amber"></view></view>
+        <view class="pr-ex-tx">
+          <view class="pr-ex-t">爱心值</view>
+          <view class="pr-ex-d">实付每满 ¥10 得 1 小时公益时长。</view>
+        </view>
       </view>
     </view>
 
-    <view class="pr-note">
-      <view wx:if="{{configured}}" class="pr-note-p">· 收益在确认收货 {{settleDays}} 天后结算，直达农户本人账户，平台不经手现金。</view>
-      <view wx:else class="pr-note-p">· 商家负责商品质量与发货，平台提供订单留痕、退款和售后协调。</view>
-      <view wx:if="{{loveRate}}" class="pr-note-p">· 回馈不发现金：解冻时按 1 元 = {{loveRate}} 爱心值折算，可用于捐赠给助残项目或兑换平台内权益。</view>
-      <view wx:if="{{hasPromoter && promoterLove}}" class="pr-note-p">· 爱心值在订单完成解冻后到账；这一单退款时，已发放的爱心值会同步回收。</view>
-    </view>
-
-    <!-- 不留死胡同：想去看物流进度的人从这里走 -->
+    <!-- 查看订单详情（设计稿 M35：独立白卡） -->
     <view class="pr-more" bindtap="onOrderDetail">
       <text>查看订单详情</text>
       <view class="pr-more-arw ic ic-chevron-right-ink3"></view>

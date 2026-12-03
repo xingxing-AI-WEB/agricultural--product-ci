@@ -6,6 +6,7 @@ import { goodsApi, type GoodsListItem } from '@/api/goods'
 import { farmerApi } from '@/api/farmer'
 import { CATEGORIES, BIZ, PERM } from '@/config/constants'
 import { fen2yuan } from '@/utils/money'
+import { downloadCsv, timestampSuffix } from '@/utils/download'
 import { useUserStore } from '@/store/user'
 import PanelCard from '@/components/PanelCard.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
@@ -72,6 +73,15 @@ function search(): void {
 
 function onCatChange(v: string | number): void {
   query.categoryKey = String(v)
+  search()
+}
+
+/** 重置：清掉全部筛选条件（含品类胶囊、状态下拉、农户下拉、关键词）后回到第一页 */
+function resetQuery(): void {
+  query.categoryKey = 'all'
+  query.status = 'all'
+  query.keyword = ''
+  query.farmerId = 'all'
   search()
 }
 
@@ -153,6 +163,12 @@ function statusTone(row: GoodsListItem): 'g' | 'n' | 'r' | 'o' {
   return row.status === 1 ? 'g' : 'n'
 }
 
+/** 商品副标：分类 · 商品类型 */
+function goodsSub(row: GoodsListItem): string {
+  const type = row.goodsType === 3 ? '手工制作' : row.goodsType === 2 ? '加工食品' : '初级农产品'
+  return `${row.categoryName} · ${type}`
+}
+
 /* ---------------- 批量上下架 ---------------- */
 const tableRef = ref<{ clearSelection: () => void }>()
 const selected = ref<GoodsListItem[]>([])
@@ -189,6 +205,28 @@ async function batchStatus(status: number): Promise<void> {
   }
 }
 
+/** 导出勾选商品（当前页数据，纯前端 CSV） */
+function exportSelected(): void {
+  if (!selected.value.length) {
+    ElMessage.warning('请先勾选商品')
+    return
+  }
+  const rows = selected.value.map((r) => [
+    r.name,
+    r.categoryName,
+    r.farmerName || '未关联供货人',
+    fen2yuan(r.priceFen),
+    r.stock,
+    statusText(r),
+  ])
+  downloadCsv(
+    `商品列表_${timestampSuffix()}.csv`,
+    ['商品名称', '分类', '归属农户', '价格（元）', '库存', '状态'],
+    rows,
+  )
+  ElMessage.success(`已导出 ${rows.length} 件商品`)
+}
+
 function goEdit(row?: GoodsListItem): void {
   router.push(row ? `/goods/edit/${row.id}` : '/goods/edit')
 }
@@ -202,21 +240,33 @@ onMounted(() => {
 
 <template>
   <div class="page">
-    <PanelCard body-class="no-pad">
-      <div class="toolbar">
+    <!-- 页面标题独立成行（不放进面板头部） -->
+    <div class="page-hd">
+      <h1 class="page-title">商品管理</h1>
+      <div class="spacer" />
+      <el-button v-if="!isMerchant" v-perm="PERM.GOODS_VIEW" @click="router.push('/goods/banned-words')">违禁词库</el-button>
+      <el-button v-perm="PERM.GOODS_SAVE" type="primary" @click="goEdit()">
+        <el-icon class="btn-ic"><Plus /></el-icon>新增商品
+      </el-button>
+    </div>
+
+    <!-- 筛选栏 -->
+    <PanelCard class="filter-panel">
+      <div class="tabs-row">
         <FilterTabs :model-value="query.categoryKey" :options="catTabs" @update:model-value="onCatChange" />
-        <div class="spacer" />
+      </div>
+      <div class="toolbar ctrl-row">
         <el-input
           v-model="query.keyword"
           :placeholder="isMerchant ? '商品名' : '商品名 / 农户名'"
           clearable
-          style="width: 180px"
+          class="w-search"
           @keyup.enter="search"
           @clear="search"
         >
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
-        <el-select v-model="query.status" style="width: 120px" @change="search">
+        <el-select v-model="query.status" class="w-status" @change="search">
           <el-option label="全部状态" value="all" />
           <el-option label="上架" value="1" />
           <el-option label="下架" value="0" />
@@ -228,46 +278,51 @@ onMounted(() => {
           placeholder="全部农户"
           filterable
           clearable
-          style="width: 180px"
+          class="w-farmer"
           @change="search"
         >
           <el-option label="全部农户" value="all" />
           <el-option label="商家自营（无挂农户）" :value="0" />
           <el-option v-for="f in farmerOptions" :key="f.id" :label="f.name" :value="f.id" />
         </el-select>
-        <template v-if="selected.length">
-          <span class="sel-tip">已选 {{ selected.length }} 件</span>
-          <el-button v-perm="PERM.GOODS_STATUS" size="small" @click="batchStatus(1)">批量上架</el-button>
-          <el-button v-if="isMerchant" v-perm="PERM.GOODS_STATUS" size="small" @click="batchStatus(0)">批量下架</el-button>
-        </template>
-        <el-button v-if="!isMerchant" v-perm="PERM.GOODS_VIEW" @click="router.push('/goods/banned-words')">违禁词库</el-button>
-        <el-button v-perm="PERM.GOODS_SAVE" type="primary" @click="goEdit()">
-          <el-icon style="margin-right: 4px"><Plus /></el-icon>新增商品
-        </el-button>
+        <el-button type="primary" @click="search">查询</el-button>
+        <el-button @click="resetQuery">重置</el-button>
       </div>
+    </PanelCard>
 
+    <!-- 勾选后的批量操作条（浅蓝底圆角框，独立一条） -->
+    <div v-if="selected.length" class="batch-bar">
+      <span class="batch-count">已选 <b>{{ selected.length }}</b> 件</span>
+      <el-button v-perm="PERM.GOODS_STATUS" size="small" @click="batchStatus(1)">批量上架</el-button>
+      <el-button v-perm="PERM.GOODS_STATUS" size="small" @click="batchStatus(0)">批量下架</el-button>
+      <el-button size="small" @click="exportSelected">导出</el-button>
+    </div>
+
+    <!-- 商品表格 -->
+    <PanelCard body-class="no-pad">
       <el-table
         ref="tableRef"
         v-loading="loading"
+        class="goods-table"
         :data="list"
         empty-text="暂无商品"
         style="width: 100%"
         @selection-change="onSelectionChange"
       >
         <el-table-column type="selection" width="46" />
-        <el-table-column label="商品" min-width="260">
+        <el-table-column label="商品" min-width="300">
           <template #default="{ row }">
             <div class="goods-cell">
               <img class="thumb" :src="row.image" :alt="row.name" />
-              <div>
+              <div class="goods-text">
                 <div class="gname">{{ row.name }}</div>
-                <div class="gsub">{{ row.categoryName }} · {{ row.goodsType === 3 ? '手工制作' : row.goodsType === 2 ? '加工食品' : '初级农产品' }}</div>
+                <div class="gsub">{{ goodsSub(row) }}</div>
               </div>
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="分类" min-width="120" prop="categoryName" />
-        <el-table-column v-if="!isMerchant" label="归属" min-width="200" show-overflow-tooltip>
+        <el-table-column label="分类" min-width="110" prop="categoryName" />
+        <el-table-column v-if="!isMerchant" label="归属农户" min-width="160" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="owner-name">{{ row.farmerName || '未关联供货人' }}</span>
           </template>
@@ -277,28 +332,32 @@ onMounted(() => {
             <span class="price"><i>¥</i>{{ fen2yuan(row.priceFen) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="库存" min-width="100" prop="stock" />
-        <el-table-column label="状态" min-width="100">
+        <el-table-column label="库存" min-width="90" prop="stock" />
+        <el-table-column label="状态" min-width="150">
           <template #default="{ row }">
             <StatusBadge :tone="statusTone(row)" :text="statusText(row)" />
-            <div v-if="row.status === 2 && row.offlineReason" class="offline-reason">
+            <div v-if="row.status === 2 && row.offlineReason" class="status-note red">
               {{ row.offlineReason }}
+            </div>
+            <div v-else-if="row.status === 0 && row.reviewStatus === 'pending'" class="status-note amber">
+              已修改，等待平台复核
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="操作" min-width="170" fixed="right">
+        <el-table-column label="操作" min-width="150" fixed="right">
           <template #default="{ row }">
             <el-button v-perm="PERM.GOODS_SAVE" link type="primary" @click="goEdit(row)">编辑</el-button>
             <el-button
               v-perm="PERM.GOODS_STATUS"
               link
-              :type="row.status === 1 ? 'danger' : 'success'"
+              type="primary"
+              :title="!isMerchant && row.status === 1 ? '强制下架需填写原因与整改建议（两步）' : ''"
               :disabled="isMerchant && (row.status === 2 || row.reviewStatus === 'pending')"
               @click="toggleStatus(row)"
             >
               {{ isMerchant && (row.status === 2 || row.reviewStatus === 'pending')
                 ? '等待平台复核'
-                : (row.status === 1 ? (isMerchant ? '下架' : '强制下架') : '复核上架') }}
+                : (row.status === 1 ? '下架' : (row.reviewStatus === 'pending' ? '复核' : '上架')) }}
             </el-button>
           </template>
         </el-table-column>
@@ -308,7 +367,7 @@ onMounted(() => {
         v-model:page-num="query.pageNum"
         :total="total"
         :page-size="query.pageSize"
-        unit="件商品"
+        unit="条"
         @update:page-num="load"
       />
     </PanelCard>
@@ -316,47 +375,145 @@ onMounted(() => {
 </template>
 
 <style scoped lang="scss">
+/* ---------------- 页头 ---------------- */
+.page-hd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+}
+
+.page-title {
+  margin: 0;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-bold);
+  line-height: 1.2;
+  color: var(--ink);
+  letter-spacing: 0.01em;
+}
+
+.page-hd .spacer {
+  flex: 1;
+}
+
+.btn-ic {
+  margin-right: 4px;
+}
+
+/* ---------------- 筛选栏 ---------------- */
+.filter-panel {
+  :deep(.panel-bd) {
+    padding: 12px 16px;
+  }
+}
+
+/* 品类胶囊独占一行（本目录品类多，设计稿的单行排不下），控件行右对齐 */
+.tabs-row {
+  margin-bottom: 10px;
+}
+
+.ctrl-row {
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.w-search {
+  width: 240px;
+}
+
+.w-status {
+  width: 150px;
+}
+
+.w-farmer {
+  width: 180px;
+}
+
+/* ---------------- 批量操作条 ---------------- */
+.batch-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border: 1px solid hsl(213 94% 90%);
+  border-radius: var(--radius-lg);
+  background: var(--blue-100);
+}
+
+.batch-count {
+  margin-right: 4px;
+  font-size: 13px;
+  color: var(--blue);
+
+  b {
+    font-weight: 600;
+  }
+}
+
+/* ---------------- 表格 ---------------- */
+.goods-table {
+  :deep(th.el-table__cell) {
+    background: var(--bg) !important;
+  }
+}
+
 .goods-cell {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 }
 
 .thumb {
-  width: 38px;
-  height: 38px;
-  border-radius: 9px;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-sm);
   object-fit: cover;
-  flex: 0 0 38px;
+  flex: 0 0 48px;
+  background: hsl(var(--muted));
+}
+
+.goods-text {
+  min-width: 0;
 }
 
 .gname {
-  font-weight: 500;
-}
-
-.gsub {
-  font-size: 11px;
-  color: var(--ink-3);
-}
-
-.sel-tip {
-  font-size: 12px;
-  color: var(--ink-2);
-}
-
-.owner-name {
-  margin-left: 6px;
   font-size: 13px;
-}
-
-.offline-reason {
-  margin-top: 4px;
-  max-width: 180px;
-  font-size: 11px;
-  line-height: 1.4;
-  color: #d64541;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.gsub {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ink-3);
+}
+
+.owner-name {
+  font-size: 13px;
+}
+
+/* 状态徽标下方说明：平台下架红、待复核橙 */
+.status-note {
+  margin-top: 4px;
+  max-width: 180px;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &.red {
+    color: var(--red);
+  }
+
+  &.amber {
+    color: var(--amber-500);
+  }
 }
 </style>

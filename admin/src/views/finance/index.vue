@@ -17,6 +17,7 @@
  */
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import type { EChartsOption } from 'echarts'
 import { financeApi, type LedgerItem, type LedgerSummary, type LedgerTrendPoint } from '@/api/finance'
 import { fundAuditApi, type FundAuditSummary } from '@/api/fundAudit'
 import {
@@ -27,9 +28,12 @@ import {
 import { useUserStore } from '@/store/user'
 import { fen2yuan, formatAmountCompact } from '@/utils/money'
 import { errBrief } from '@/utils/safe'
+import { CHART_INK, CHART_PALETTE } from '@/utils/chartTheme'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
+import KpiCard from '@/components/KpiCard.vue'
+import ChartBox from '@/components/ChartBox.vue'
 import Pager from '@/components/Pager.vue'
 import { createLoadGuard } from '@/utils/seq'
 import { runLoad } from '@/utils/pageLoad'
@@ -249,10 +253,63 @@ const balanceTrend = computed(() => {
       time: r.createTime.slice(5, 16),
     }))
 })
+
+/** 余额走势柱状卡（设计稿 A37 右栏）：最近 20 条分录的「变更后余额」 */
+const trendOption = computed<EChartsOption>(() => ({
+  tooltip: {
+    trigger: 'axis',
+    renderMode: 'richText',
+    confine: true,
+    formatter: (params: unknown) => {
+      const p = (Array.isArray(params) ? params[0] : params) as { dataIndex?: number } | null
+      const point = balanceTrend.value[Number(p?.dataIndex ?? -1)]
+      if (!point) return ''
+      return `${point.time} · ${point.bizType}　余额 ¥${fen2yuan(point.balance)}`
+    },
+  },
+  grid: { left: 8, right: 8, top: 16, bottom: 4, containLabel: true },
+  xAxis: {
+    type: 'category',
+    data: balanceTrend.value.map((p) => p.time),
+    axisTick: { show: false },
+    axisLine: { lineStyle: { color: CHART_INK.axis } },
+    axisLabel: {
+      fontSize: 11,
+      color: CHART_INK.label,
+      interval: balanceTrend.value.length > 10 ? 3 : 0,
+    },
+  },
+  yAxis: {
+    type: 'value',
+    splitLine: { lineStyle: { color: CHART_INK.split } },
+    axisLabel: {
+      fontSize: 11,
+      color: CHART_INK.label,
+      formatter: (v: number) => formatAmountCompact(Math.round(v * 100)),
+    },
+  },
+  series: [
+    {
+      name: '余额',
+      type: 'bar',
+      barWidth: 12,
+      data: balanceTrend.value.map((p) => p.balance / 100),
+      itemStyle: { color: CHART_PALETTE[0], borderRadius: [3, 3, 0, 0] },
+    },
+  ],
+}))
 </script>
 
 <template>
   <div class="page">
+    <!-- 页面标题独立成行（设计稿 A37） -->
+    <div class="page-head">
+      <div class="ph-main">
+        <div class="ph-title">资金台账</div>
+        <div class="ph-sub">platform_ledger 只增表（只 INSERT）；人工冲正写入反向分录，不修改原分录，冲正仅限超级管理员</div>
+      </div>
+    </div>
+
     <!-- 资金对账异常横幅：严重=红，高风险=黄；数据每次实时计算 -->
     <div
       v-if="audit && !audit.ok"
@@ -324,39 +381,53 @@ const balanceTrend = computed(() => {
       class="audit-alert"
     />
 
-    <!-- KPI -->
+    <!-- KPI（设计稿 A37：数值 28px serif，金额 amber、支出红） -->
     <div class="kpi-row">
-      <div class="kpi kpi-total">
-        <div class="kpi-v"><span class="cur">{{ formatAmountCompact(summary?.withdrawableFen ?? 0) }}</span></div>
-        <div class="kpi-k" title="累计收款 − 累计退款 − 累计结算打款 − 爱心值换零钱/提现等其他出账 + 账目更正；平台服务费为平台留存收入，不扣减">
-          平台可提现余额（实时）
-        </div>
-      </div>
-      <div class="kpi kpi-green">
-        <div class="kpi-v"><span class="cur">{{ formatAmountCompact(summary?.orderInFen ?? 0) }}</span></div>
-        <div class="kpi-k">累计收款</div>
-      </div>
-      <div class="kpi kpi-orange">
-        <div class="kpi-v"><span class="cur">{{ formatAmountCompact(summary?.totalOutFen ?? 0) }}</span></div>
-        <div class="kpi-k" title="台账里所有方向为「钱减少」的分录合计，含退款、商家结算、平台服务费计提等；平台服务费是平台留存收入，不减少可提现余额">
-          累计支出（台账出账）
-        </div>
-      </div>
-      <div class="kpi kpi-gray">
-        <div class="kpi-v">{{ summary?.totalCount ?? 0 }}</div>
-        <div class="kpi-k">流水笔数</div>
-      </div>
-      <div class="kpi" :class="summary?.balanced ? 'kpi-green' : 'kpi-red'">
-        <div class="kpi-v">
-          <StatusBadge :tone="summary?.balanced ? 'g' : 'r'" :text="summary?.balanced ? '平衡' : '不平'" />
-        </div>
-        <div class="kpi-k">账目核对</div>
-      </div>
+      <KpiCard
+        label="平台可提现余额"
+        :value="formatAmountCompact(summary?.withdrawableFen ?? 0)"
+        icon="Wallet"
+        icon-bg="#b45309"
+        hint="累计收款 − 累计退款 − 累计结算打款 − 爱心值换零钱/提现等其他出账 + 账目更正；平台服务费为平台留存收入，不扣减"
+        class="kpi-money"
+      />
+      <KpiCard
+        label="累计收款"
+        :value="formatAmountCompact(summary?.orderInFen ?? 0)"
+        icon="Coin"
+        icon-bg="#2e6b4a"
+        class="kpi-money"
+      />
+      <KpiCard
+        label="累计支出（台账出账）"
+        :value="formatAmountCompact(summary?.totalOutFen ?? 0)"
+        icon="Sort"
+        icon-bg="#dc2626"
+        hint="台账里所有方向为「钱减少」的分录合计，含退款、商家结算、平台服务费计提等；平台服务费是平台留存收入，不减少可提现余额"
+        class="kpi-out"
+      />
+      <KpiCard
+        label="流水笔数"
+        :value="summary?.totalCount ?? 0"
+        unit="笔"
+        icon="Tickets"
+        icon-bg="#2563eb"
+      />
+      <KpiCard
+        label="账目核对"
+        :value="summary ? (summary.balanced ? '平衡' : '不平') : '—'"
+        icon="CircleCheck"
+        :icon-bg="summary?.balanced ? '#2e6b4a' : '#dc2626'"
+        :delta-text="summary?.balanced ? '借贷恒等式校验通过' : '借贷恒等式校验未通过，请复跑对账'"
+        :delta-danger="!!summary && !summary.balanced"
+        :class="summary?.balanced ? 'kpi-ok' : 'kpi-bad'"
+      />
     </div>
 
-    <!-- 借贷平衡提示 -->
-    <div v-if="summary" class="balance-check" :class="{ ok: summary.balanced, warn: !summary.balanced }">
-      {{ summary.balanceCheckText }}
+    <!-- 借贷平衡提示条（设计稿 A37：浅蓝底 info 条）+ 可提现余额公式说明 -->
+    <div v-if="summary" class="balance-bar" :class="summary.balanced ? 'is-info' : 'is-warn'">
+      <el-icon><InfoFilled /></el-icon>
+      <span>{{ summary.balanceCheckText }}</span>
     </div>
     <div v-if="summary" class="balance-formula" :class="{ warn: summary.withdrawableFen < 0 }">
       平台可提现余额实时口径：{{ summary.formulaText }}
@@ -366,9 +437,11 @@ const balanceTrend = computed(() => {
       </span>
     </div>
 
-    <PanelCard body-class="no-pad">
-      <div class="toolbar">
-        <FilterTabs v-model="bizTypeFilter" :options="bizTypeTabs" @update:model-value="loadList" />
+    <!-- 主体：左 = 筛选 + 台账流水；右 = 业务类型汇总 + 余额走势（设计稿 A37 右栏） -->
+    <div class="finance-grid">
+      <PanelCard body-class="no-pad">
+        <div class="toolbar">
+          <FilterTabs v-model="bizTypeFilter" :options="bizTypeTabs" @update:model-value="loadList" />
         <FilterTabs v-model="directionFilter" :options="directionTabs" @update:model-value="loadList" />
         <div class="spacer" />
         <el-date-picker
@@ -452,17 +525,17 @@ const balanceTrend = computed(() => {
             <StatusBadge :tone="directionMeta(row.direction).tone" :text="row.directionText" />
           </template>
         </el-table-column>
-        <el-table-column label="金额" min-width="110">
+        <el-table-column label="金额" min-width="110" align="right">
           <template #default="{ row }">
             <!-- 问题8 同类坑：direction 可能是字符串，=== 1 恒 false 会把入账显示成出账 -->
-            <span class="price" :class="Number(row.direction) === 1 ? 'in' : 'out'">
-              {{ Number(row.direction) === 1 ? '+' : '-' }}<i>¥</i>{{ fen2yuan(row.amountFen) }}
+            <span class="price">
+              {{ Number(row.direction) === 1 ? '+' : '-' }}<i class="cny">¥</i>{{ fen2yuan(row.amountFen) }}
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="变更后余额" min-width="120">
+        <el-table-column label="变更后余额" min-width="120" align="right">
           <template #default="{ row }">
-            <span class="balance"><i>¥</i>{{ fen2yuan(row.balanceFen) }}</span>
+            <span class="price"><i class="cny">¥</i>{{ fen2yuan(row.balanceFen) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="更正的原记录" min-width="110">
@@ -513,139 +586,116 @@ const balanceTrend = computed(() => {
           （入 {{ formatAmountCompact(summary?.filteredInFen ?? 0) }} / 出 {{ formatAmountCompact(summary?.filteredOutFen ?? 0) }}）
         </span>
       </div>
-    </PanelCard>
+      </PanelCard>
 
-    <!-- 业务类型汇总 -->
-    <PanelCard title="业务类型汇总" body-class="no-pad" style="margin-top: 12px">
-      <el-table :data="summary?.bizBreakdown ?? []" empty-text="暂无汇总数据" style="width: 100%">
-        <el-table-column label="业务类型" min-width="160">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="quickFilterBizType(row.bizType)">{{ row.bizTypeText }}</el-button>
-          </template>
-        </el-table-column>
-        <el-table-column label="分录数" min-width="100" prop="count" />
-        <el-table-column label="入账金额" min-width="140">
-          <template #default="{ row }">
-            <span v-if="row.inFen > 0" class="price in">{{ formatAmountCompact(row.inFen) }}</span>
-            <span v-else class="text-dim">—</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="出账金额" min-width="140">
-          <template #default="{ row }">
-            <span v-if="row.outFen > 0" class="price out">{{ formatAmountCompact(row.outFen) }}</span>
-            <span v-else class="text-dim">—</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="净额" min-width="140">
-          <template #default="{ row }">
-            <span class="price" :class="row.inFen - row.outFen >= 0 ? 'in' : 'out'">
-              {{ row.inFen - row.outFen >= 0 ? '+' : '' }}{{ formatAmountCompact(row.inFen - row.outFen) }}
-            </span>
-          </template>
-        </el-table-column>
-      </el-table>
-    </PanelCard>
+      <!-- 右栏：业务类型汇总 + 余额走势（设计稿 A37） -->
+      <div class="side-col">
+        <PanelCard title="业务类型汇总" body-class="no-pad">
+          <el-table :data="summary?.bizBreakdown ?? []" empty-text="暂无汇总数据" size="small" style="width: 100%">
+            <el-table-column label="业务类型" min-width="120">
+              <template #default="{ row }">
+                <el-button link type="primary" class="bd-link" @click="quickFilterBizType(row.bizType)">{{ row.bizTypeText }}</el-button>
+                <div class="bd-count">{{ row.count }} 笔</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="入账" min-width="80" align="right">
+              <template #default="{ row }">
+                <span v-if="row.inFen > 0" class="price">{{ formatAmountCompact(row.inFen) }}</span>
+                <span v-else class="text-dim">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="出账" min-width="80" align="right">
+              <template #default="{ row }">
+                <span v-if="row.outFen > 0" class="price">{{ formatAmountCompact(row.outFen) }}</span>
+                <span v-else class="text-dim">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="净额" min-width="80" align="right">
+              <template #default="{ row }">
+                <span class="price">
+                  {{ row.inFen - row.outFen >= 0 ? '+' : '-' }}{{ formatAmountCompact(Math.abs(row.inFen - row.outFen)) }}
+                </span>
+              </template>
+            </el-table-column>
+          </el-table>
+          <div class="bd-foot">点业务类型可快速筛选左侧流水</div>
+        </PanelCard>
 
-    <!-- 余额走势 -->
-    <PanelCard v-if="balanceTrend.length" title="余额走势（最近 20 条分录）" style="margin-top: 12px">
-      <div class="trend">
-        <div class="trend-row">
-          <div class="trend-label">余额</div>
-          <div class="trend-bars">
-            <div v-for="point in balanceTrend" :key="point.id" class="bar-wrap">
-              <div class="bar-value">{{ formatAmountCompact(point.balance) }}</div>
-              <div class="bar" :style="{ height: Math.max(4, (point.balance / Math.max(...balanceTrend.map((p) => p.balance), 1)) * 80) + 'px' }" />
-              <div class="bar-label">{{ point.time }}</div>
-            </div>
-          </div>
-        </div>
+        <PanelCard title="余额走势">
+          <template #extra><span class="text-dim">最近 20 条分录的变更后余额</span></template>
+          <ChartBox :option="trendOption" height="220px" :empty="!balanceTrend.length" />
+        </PanelCard>
       </div>
-    </PanelCard>
+    </div>
   </div>
 </template>
 
 <style scoped lang="scss">
+/* 5 张 KPI 一行（设计稿 A37）；KpiCard 自带 28px serif 数值 */
 .kpi-row {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: 16px;
 }
 
-.kpi {
-  padding: 16px 18px;
-  background: var(--surface, #fff);
-  border: 1px solid var(--line);
-  border-radius: var(--radius, 10px);
-
-  .kpi-v {
-    font-size: 20px;
-    font-weight: 600;
-    line-height: 1.2;
-  }
-
-  .kpi-k {
-    margin-top: 4px;
-    font-size: 12px;
-    color: var(--ink-3);
-  }
+/* 金额卡：serif + amber（与 .price 同一体系）；支出红 */
+:deep(.kpi-money .num) {
+  color: var(--amber-600);
 }
 
-.kpi-total .kpi-v { color: var(--green-800, #17452e); }
-.kpi-green .kpi-v { color: var(--green-600, #3d8f5f); }
-.kpi-orange .kpi-v { color: var(--amber, #c96a20); }
-.kpi-gray .kpi-v { color: var(--ink-2); }
-.kpi-red .kpi-v { color: var(--red, #d64541); }
-
-.cur i {
-  font-size: 14px;
-  font-style: normal;
-  margin-right: 1px;
-  opacity: 0.7;
+:deep(.kpi-out .num) {
+  color: var(--red);
 }
 
-.balance-check {
-  margin-bottom: 12px;
-  padding: 10px 16px;
-  border-radius: var(--radius, 10px);
+/* 账目核对：平衡绿 / 不平红 */
+:deep(.kpi-ok .num) {
+  color: var(--green-700);
+}
+
+:deep(.kpi-bad .num) {
+  color: var(--red);
+}
+
+/* 借贷平衡提示条（设计稿 A37：浅蓝底 info 条） */
+.balance-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
   font-size: 13px;
-  font-weight: 500;
 
-  &.ok {
-    background: rgba(61, 143, 95, 0.08);
-    color: var(--green-700, #2e6b4a);
-    border: 1px solid rgba(61, 143, 95, 0.2);
+  &.is-info {
+    background: var(--blue-100);
+    color: var(--blue);
   }
 
-  &.warn {
-    background: rgba(214, 69, 65, 0.08);
-    color: var(--red, #d64541);
-    border: 1px solid rgba(214, 69, 65, 0.2);
+  &.is-warn {
+    background: var(--red-100);
+    color: var(--red);
+    font-weight: 500;
   }
 }
 
 .balance-formula {
-  margin: -4px 0 12px;
-  padding: 0 16px;
+  padding: 0 2px;
   font-size: 12px;
   color: var(--ink-3);
 
   &.warn {
-    color: var(--red, #d64541);
+    color: var(--red);
     font-weight: 600;
   }
 }
 
 .audit-banner {
-  margin-bottom: 12px;
   padding: 14px 16px;
-  border-radius: var(--radius, 10px);
-  border: 1px solid rgba(214, 69, 65, 0.35);
-  background: rgba(214, 69, 65, 0.07);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  background: var(--red-100);
 
   &.is-warning {
-    border-color: rgba(217, 142, 43, 0.4);
-    background: rgba(217, 142, 43, 0.08);
+    background: var(--amber-100);
   }
 
   .audit-head {
@@ -662,11 +712,11 @@ const balanceTrend = computed(() => {
     gap: 6px;
     font-size: 15px;
     font-weight: 700;
-    color: var(--red, #d64541);
+    color: var(--red);
   }
 
   &.is-warning .audit-title {
-    color: #b26a12;
+    color: var(--amber-700);
   }
 
   .audit-sub {
@@ -691,12 +741,12 @@ const balanceTrend = computed(() => {
     padding: 2px 8px;
     border-radius: 999px;
     font-size: 12px;
-    background: rgba(61, 143, 95, 0.1);
+    background: var(--green-100);
     color: var(--ink-2);
 
     &.bad {
-      background: rgba(214, 69, 65, 0.12);
-      color: var(--red, #d64541);
+      background: var(--red-100);
+      color: var(--red);
       font-weight: 600;
     }
   }
@@ -706,12 +756,12 @@ const balanceTrend = computed(() => {
     padding-left: 18px;
     font-size: 12px;
     line-height: 1.8;
-    color: var(--ink-1);
+    color: var(--ink);
 
     .audit-sev {
       display: inline-block;
       margin-right: 6px;
-      color: var(--red, #d64541);
+      color: var(--red);
       font-weight: 700;
     }
 
@@ -785,40 +835,14 @@ const balanceTrend = computed(() => {
   letter-spacing: 0.3px;
 }
 
-.price {
-  color: var(--green-700, #2e6b4a);
-  font-weight: 600;
-
-  i {
-    font-size: 12px;
-    font-style: normal;
-    margin-right: 1px;
-    opacity: 0.7;
-  }
-
-  &.in {
-    color: var(--green-600, #3d8f5f);
-  }
-
-  &.out {
-    color: var(--amber, #c96a20);
-  }
-}
-
-.balance {
-  color: var(--ink-1, #1f2a24);
-  font-weight: 600;
-
-  i {
-    font-size: 12px;
-    font-style: normal;
-    margin-right: 1px;
-    opacity: 0.7;
-  }
+/* 金额：serif + amber 走全局 .price（右对齐由列 align="right" 控制）；
+   这里只补充负向金额的红色变体，不再覆盖全局金额色 */
+.price i.cny {
+  font-style: normal;
 }
 
 .link-warn {
-  color: var(--amber, #c96a20);
+  color: var(--amber-600);
   font-weight: 600;
   cursor: pointer;
 }
@@ -828,45 +852,41 @@ const balanceTrend = computed(() => {
   color: var(--ink-2);
 }
 
-/* 余额走势 */
-.trend {
-  padding: 8px 0;
+/* ---------------- 主体两栏（设计稿 A37：左流水 / 右汇总 + 走势） ---------------- */
+.finance-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 16px;
+  align-items: start;
 }
 
-.trend-bars {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  overflow-x: auto;
-  padding: 8px 0 16px;
-}
-
-.bar-wrap {
+.side-col {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  min-width: 60px;
+  gap: 16px;
+  min-width: 0;
 }
 
-.bar {
-  width: 24px;
-  min-height: 4px;
-  background: linear-gradient(180deg, var(--green-600, #3d8f5f), var(--green-800, #17452e));
-  border-radius: 4px 4px 0 0;
-  transition: height 0.3s ease;
+.bd-link {
+  padding: 0;
 }
 
-.bar-value {
-  font-size: 11px;
-  color: var(--ink-2);
-  margin-bottom: 4px;
-  white-space: nowrap;
-}
-
-.bar-label {
-  font-size: 11px;
+.bd-count {
+  margin-top: 2px;
+  font-size: 12px;
   color: var(--ink-3);
-  margin-top: 4px;
-  white-space: nowrap;
+}
+
+.bd-foot {
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+@media (max-width: 1280px) {
+  .finance-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

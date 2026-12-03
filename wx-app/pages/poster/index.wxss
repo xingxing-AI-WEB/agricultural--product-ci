@@ -34,17 +34,49 @@
   background: #DCD3BE;
 }
 
+/* 左上角纸胶带（设计稿 M03）：半透明暖色条，略倾斜 */
+.ps-tape {
+  position: absolute;
+  left: 22rpx;
+  top: 34rpx;
+  width: 150rpx;
+  height: 44rpx;
+  background: rgba(217, 200, 165, 0.82);
+  transform: rotate(-8deg);
+  border-radius: 2rpx;
+  box-shadow: 0 2rpx 6rpx rgba(120, 100, 70, 0.14);
+  z-index: 2;
+}
+
+/* 红色印章（设计稿 M03）：压在引言右上，竖排小字 */
+.ps-seal {
+  position: absolute;
+  right: 0;
+  top: -8rpx;
+  writing-mode: vertical-rl;
+  font-size: 20rpx;
+  line-height: 1.15;
+  letter-spacing: 1rpx;
+  color: #C44B3B;
+  background: rgba(196, 75, 59, 0.08);
+  border: 2rpx solid rgba(196, 75, 59, 0.65);
+  border-radius: 6rpx;
+  padding: 8rpx 6rpx;
+  opacity: 0.9;
+}
+
 .ps-body {
   position: absolute;
   left: 60rpx;
   right: 60rpx;
   top: 596rpx;
-}
-.ps-quote {
+}.ps-quote {
   font-size: 40rpx;
   font-weight: 600;
   line-height: 58rpx;
   color: #3B352B;
+  /* 右侧留出印章的位置，引言不会压到印章下面 */
+  padding-right: 92rpx;
   /* 与 canvas 折 3 行对齐：超出就省略，避免同一句话在两处断得不一样 */
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -55,6 +87,8 @@
   margin-top: 18rpx;
   font-size: 26rpx;
   color: #5C5449;
+  /* 设计稿 M03：署名靠右，前面带破折号 */
+  text-align: right;
 }
 .ps-region {
   margin-top: 12rpx;

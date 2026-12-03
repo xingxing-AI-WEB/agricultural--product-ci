@@ -2,12 +2,10 @@
   <nav-bar mode="title" title="我的故事视频" back="{{true}}" bg="#FBF6E8" />
 
   <view class="mv-body">
+    <!-- 顶部浅绿提示条（设计稿 M28） -->
     <view class="mv-note">
-      <view class="mv-note-ic"><view class="ic ic-camera-green"></view></view>
-      <view class="mv-note-main">
-        <view class="mv-note-t">故事视频由运营帮你发布</view>
-        <view class="mv-note-d">这里只展示已经发布成功的视频。你不需要自己上传，也不能在这里删除或修改。</view>
-      </view>
+      <view class="ic ic-leaf-green mv-note-ic"></view>
+      <text class="mv-note-t">故事视频由运营帮你拍摄发布，你不能在这里删除或修改</text>
     </view>
 
     <view wx:if="{{loading}}" class="mv-state">正在加载视频…</view>
@@ -20,16 +18,17 @@
     <view wx:else class="mv-list">
       <view wx:for="{{list}}" wx:key="storyVideoId" class="mv-card"
         data-id="{{item.storyVideoId}}" bindtap="onPlay">
+        <!-- 封面（设计稿 M28）：大图 + 播放键 + 时长 -->
         <view class="mv-cover">
           <image wx:if="{{item.posterSrc}}" class="mv-poster" src="{{item.posterSrc}}"
             mode="aspectFill" lazy-load="{{true}}" />
           <view wx:else class="mv-poster mv-poster-empty"></view>
-          <view class="mv-play"><view class="mv-play-tri"></view></view>
+          <view class="mv-play"><view class="ic ic-play-green mv-play-ic"></view></view>
           <text wx:if="{{item.durationText}}" class="mv-duration">{{item.durationText}}</text>
         </view>
+        <!-- 标题 + 商品标签 + 发布信息 -->
         <view class="mv-info">
-          <view class="mv-title serif">{{item.title || item.displayName}}</view>
-          <view class="mv-sub">{{item.displayName}}</view>
+          <view class="mv-title">{{item.title || item.displayName}}</view>
           <view wx:if="{{item.goodsNames.length}}" class="mv-goods">
             <text wx:for="{{item.goodsNames}}" wx:for-item="goodsName" wx:key="*this"
               class="mv-goods-tag">{{goodsName}}</text>
@@ -41,6 +40,14 @@
         </view>
       </view>
     </view>
+
+    <view wx:if="{{list.length}}" class="mv-end">— 已经到底啦 —</view>
+  </view>
+
+  <!-- 右上角手绘枝条装饰（设计稿 M28） -->
+  <view class="mv-top-art">
+    <view class="mv-top-sprig"></view>
+    <view class="mv-top-tape"></view>
   </view>
 
   <view wx:if="{{activeVideo}}" class="mv-player-mask" catchtouchmove="true">

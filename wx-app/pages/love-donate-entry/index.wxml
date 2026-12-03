@@ -1,27 +1,51 @@
 <view class="page">
   <nav-bar mode="title" title="爱心捐赠" back="{{true}}" />
+
+  <!-- 居中大标题 + 手绘下划线（设计稿 M11） -->
   <view class="de-intro">
     <view class="de-title serif">这份善意，想送到哪里？</view>
-    <view class="de-sub">可以支持一位具体的农户，也可以支持一项公益项目。</view>
+    <view class="de-rule"></view>
   </view>
 
+  <!-- 捐给农户 -->
   <view class="de-card" bindtap="onFarmer">
-    <view class="de-ic de-ic-farmer"><view class="ic ic-leaf-white"></view></view>
+    <view class="de-ic de-ic-farmer"><view class="ic ic-user-green"></view></view>
     <view class="de-main">
       <view class="de-t">捐给农户</view>
-      <view class="de-d">直接支持一位已通过认证的助残农户，捐赠去向会展示在 TA 的店铺。</view>
+      <view class="de-d">支持一位具体的手艺人或农户，去向会展示在 TA 的店铺</view>
     </view>
-    <view class="ic ic-chevron-right-ink3 de-arrow"></view>
+    <view class="ic ic-chevron-right-green de-arrow"></view>
   </view>
 
-  <view class="de-card" bindtap="onProject">
-    <view class="de-ic de-ic-project"><view class="ic ic-heart-white"></view></view>
+  <!-- 捐给项目（带推荐角标） -->
+  <view class="de-card de-card-project" bindtap="onProject">
+    <view class="de-rec">推荐</view>
+    <view class="de-ic de-ic-project"><view class="ic ic-heart-amber"></view></view>
     <view class="de-main">
       <view class="de-t">捐给项目</view>
-      <view class="de-d">{{recommended ? recommended.title : '查看正在进行的助残公益项目'}}</view>
+      <view class="de-d">支持平台发起的助残公益项目，可查看每一笔落实成果</view>
     </view>
-    <view class="ic ic-chevron-right-ink3 de-arrow"></view>
+    <view class="ic ic-chevron-right-green de-arrow"></view>
   </view>
 
-  <view class="de-all" bindtap="onAllProjects">查看全部公益项目</view>
+  <!-- 查看全部公益项目（下划线 + 箭头） -->
+  <view class="de-all" bindtap="onAllProjects">
+    <text>查看全部公益项目</text>
+    <view class="ic ic-chevron-right-green de-all-arr"></view>
+  </view>
+
+  <!-- 底部落款：红印章 + 标语 + 山水装饰（设计稿 M11） -->
+  <view class="lde-footer">
+    <view class="lde-stamp serif">乡善集</view>
+    <view class="lde-footer-t">每一份善意都会被记录</view>
+  </view>
+
+  <!-- 底部山水装饰：两层纸山 + 小屋 + 叶枝 -->
+  <view class="de-scene">
+    <view class="de-hill de-hill-2"></view>
+    <view class="de-hill de-hill-1"></view>
+    <view class="de-house"></view>
+    <view class="de-sprig de-sprig-l"></view>
+    <view class="de-sprig de-sprig-r"></view>
+  </view>
 </view>

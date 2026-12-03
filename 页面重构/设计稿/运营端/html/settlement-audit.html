@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>结算对账 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：主 Tab 与风险行整行标色 */
+  .main-tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin-bottom: 0; }
+  .main-tabs .mt-item {
+    padding: 10px 18px; font-size: var(--fs-14); color: var(--text-body);
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  .main-tabs .mt-item.active { color: var(--brand-700); font-weight: 600; border-bottom-color: var(--brand-600); }
+  .main-tabs .mt-item .badge { margin-left: 6px; }
+  /* 快照状态：风险整行标红、挂起整行标黄（示意） */
+  table.data-table tr.risk-row td { background: var(--danger-bg); color: var(--danger); }
+  table.data-table tr.risk-row td.cell-amount { color: var(--danger); }
+  table.data-table tr.risk-row:hover td { background: #FDECEC; }
+  table.data-table tr.pending-row td { background: #FFFBEB; color: var(--amount-900); }
+  table.data-table tr.pending-row td.cell-amount { color: var(--amount-900); }
+  table.data-table tr.pending-row:hover td { background: #FDF3DC; }
+  .diff-pos { color: var(--danger); font-weight: 500; }
+  .dlg-note { font-size: var(--fs-12); color: var(--text-weak); margin-bottom: 8px; }
+  .dm-section-title { font-size: var(--fs-13); font-weight: 600; margin: 14px 0 8px; }
+  .dm-section-title:first-child { margin-top: 0; }
+  .total-row td { background: var(--bg-subtle); font-weight: 600; }
+  .tl-title { font-weight: 600; color: var(--text-strong); }
+  .tl-amount { font-family: var(--font-serif); color: var(--amount-700); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<div class="app-frame">
+  <aside class="sidebar">
+    <div class="logo-row"><div class="logo-mark">乡</div><div class="brand-name">乡善集</div></div>
+    <div class="brand-sub">运营管理平台</div>
+
+    <div class="menu-group-title">支撑</div>
+    <div class="menu-item"><span class="mi-ico">●</span>工作台</div>
+    <div class="menu-item"><span class="mi-ico">●</span>数据统计</div>
+
+    <div class="menu-group-title">人和货</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>农户管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>用户查询</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>店铺管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>订单管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>发货与收货</div>
+
+    <div class="menu-group-title">钱 · 资金与结算</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>分账参数配置</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>结算管理</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>分销佣金</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>资金台账</div>
+    <div class="menu-item active"><span class="mi-ico">¥</span>结算对账</div>
+    <div class="menu-item"><span class="mi-ico">♥</span>爱心值台账</div>
+    <div class="menu-item"><span class="mi-ico">♥</span>爱心值兑换单</div>
+    <div class="menu-item"><span class="mi-ico">♥</span>爱心捐赠台账</div>
+    <div class="menu-item"><span class="mi-ico">♥</span>公益时长台账</div>
+    <div class="menu-item"><span class="mi-ico">♥</span>自捐拦截复核</div>
+
+    <div class="sidebar-footer">
+      <div class="avatar">营</div>
+      <div>运营·林青<br><span style="color:var(--brand-400);font-size:12px;">平台运营组</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">乡善集 › <b>钱 · 资金与结算 › 结算对账</b></div>
+      <div class="search-box">⌕ 搜索订单、商品或农户 <span style="margin-left:auto;">Ctrl K</span></div>
+      <div class="topbar-right">
+        <div class="bell">🔔<span class="dot">5</span></div>
+        <div>运营·林青 ▾</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="page-head">
+        <div>
+          <div class="ph-title">结算对账</div>
+          <div class="ph-sub">分账快照排障主入口（命中链 L1→L2→L3 可视化）+ 商家结算台账核查 · 整体只读，无打款动作</div>
+        </div>
+        <div class="ph-extra">
+          <span class="badge info">快照状态 0~3：0 正常 / 1 挂起 / 2 风险 / 3 已复核</span>
+        </div>
+      </div>
+
+      <!-- 风险告警 alert：N 笔结算风险快照，整行标红示意 -->
+      <div class="alert error">
+        <span>⚠</span>
+        <div><b>3 笔结算风险快照</b>：命中链 L3 归属异常或差额不平，下方表格对应行已整行标红，请优先核查归属后「重算」，挂起行已整行标黄。</div>
+      </div>
+
+      <!-- 主 Tab：分账快照 / 商家结算台账 -->
+      <div class="panel-card" style="margin-bottom:16px;">
+        <div class="main-tabs" style="padding:0 20px;">
+          <div class="mt-item active">分账快照<span class="badge danger">3</span></div>
+          <div class="mt-item">商家结算台账<span class="badge">32</span></div>
+        </div>
+      </div>
+
+      <!-- 分账快照 Tab：工具栏 + 快照表格 + 分页 -->
+      <div class="panel-card">
+        <!-- 工具栏：状态筛选胶囊 + 口径提示 + 导出 -->
+        <div class="toolbar">
+          <div class="filter-tabs">
+            <div class="filter-tab active">全部<span class="badge">8</span></div>
+            <div class="filter-tab">正常<span class="badge">2</span></div>
+            <div class="filter-tab">挂起<span class="badge">2</span></div>
+            <div class="filter-tab danger">风险<span class="badge">3</span></div>
+            <div class="filter-tab">已复核<span class="badge">1</span></div>
+          </div>
+          <span class="cell-weak">口径：历史订单无快照（40067）仅提示，不可重算</span>
+          <span class="grow"></span>
+          <button class="btn" type="button">⤓ 导出快照</button>
+        </div>
+
+        <!-- 快照表格：风险行整行标红、挂起行整行标黄（示意） -->
+        <div class="pc-body no-pad">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>订单号</th>
+                  <th>实付</th>
+                  <th>供货方</th>
+                  <th>平台</th>
+                  <th>推广员净额</th>
+                  <th>佣金池</th>
+                  <th>抵扣</th>
+                  <th>差额</th>
+                  <th>尾差</th>
+                  <th>状态</th>
+                  <th style="width:140px;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="risk-row">
+                  <td class="cell-mono">XS2026112800512</td>
+                  <td class="cell-amount">¥1,280.00</td>
+                  <td class="cell-amount">¥1,024.00</td>
+                  <td class="cell-amount">¥128.00</td>
+                  <td class="cell-amount">¥96.00</td>
+                  <td class="cell-amount">¥12.80</td>
+                  <td class="cell-weak">—</td>
+                  <td class="cell-amount diff-pos">+¥19.20</td>
+                  <td class="cell-weak">¥0.00</td>
+                  <td><span class="badge danger">风险</span></td>
+                  <td><div class="row-actions"><a class="act" href="#">查看</a><a class="act danger" href="#">重算</a></div></td>
+                </tr>
+                <tr class="pending-row">
+                  <td class="cell-mono">XS2026112700386</td>
+                  <td class="cell-amount">¥860.50</td>
+                  <td class="cell-amount">¥688.40</td>
+                  <td class="cell-amount">¥57.60</td>
+                  <td class="cell-amount">¥43.03</td>
+                  <td class="cell-amount">¥8.61</td>
+                  <td class="cell-amount">¥30.00</td>
+                  <td class="cell-amount">-¥16.60</td>
+                  <td class="cell-weak">¥0.00</td>
+                  <td><span class="badge warning">挂起</span></td>
+                  <td><div class="row-actions"><a class="act" href="#">查看</a><a class="act danger" href="#">重算</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">XS2026112600274</td>
+                  <td class="cell-amount">¥640.00</td>
+                  <td class="cell-amount">¥512.00</td>
+                  <td class="cell-amount">¥57.60</td>
+                  <td class="cell-amount">¥64.00</td>
+                  <td class="cell-amount">¥6.40</td>
+                  <td class="cell-weak">—</td>
+                  <td class="cell-amount">¥0.00</td>
+                  <td class="cell-weak">¥0.00</td>
+                  <td><span class="badge success">正常</span></td>
+                  <td><div class="row-actions"><a class="act" href="#">查看</a><a class="act weak" href="#">明细</a></div></td>
+                </tr>
+                <tr class="risk-row">
+                  <td class="cell-mono">XS2026112500168</td>
+                  <td class="cell-amount">¥2,360.00</td>
+                  <td class="cell-amount">¥1,888.00</td>
+                  <td class="cell-amount">¥236.00</td>
+                  <td class="cell-amount">¥188.80</td>
+                  <td class="cell-amount">¥23.60</td>
+                  <td class="cell-weak">—</td>
+                  <td class="cell-amount diff-pos">+¥23.60</td>
+                  <td class="cell-weak">¥0.00</td>
+                  <td><span class="badge danger">风险</span></td>
+                  <td><div class="row-actions"><a class="act" href="#">查看</a><a class="act danger" href="#">重算</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">XS2026112400402</td>
+                  <td class="cell-amount">¥420.00</td>
+                  <td class="cell-amount">¥352.80</td>
+                  <td class="cell-amount">¥37.80</td>
+                  <td class="cell-amount">¥21.00</td>
+                  <td class="cell-amount">¥4.20</td>
+                  <td class="cell-weak">—</td>
+                  <td class="cell-amount">¥0.00</td>
+                  <td class="cell-weak">¥0.00</td>
+                  <td><span class="badge success">正常</span></td>
+                  <td><div class="row-actions"><a class="act" href="#">查看</a><a class="act weak" href="#">明细</a></div></td>
+                </tr>
+                <tr class="risk-row">
+                  <td class="cell-mono">XS2026112500907</td>
+                  <td class="cell-amount">¥980.00</td>
+                  <td class="cell-amount">¥784.00</td>
+                  <td class="cell-amount">¥98.00</td>
+                  <td class="cell-amount">¥68.60</td>
+                  <td class="cell-amount">¥9.80</td>
+                  <td class="cell-weak">—</td>
+                  <td class="cell-amount diff-pos">+¥19.60</td>
+                  <td class="cell-weak">¥0.00</td>
+                  <td><span class="badge danger">风险</span></td>
+                  <td><div class="row-actions"><a class="act" href="#">查看</a><a class="act danger" href="#">重算</a></div></td>
+                </tr>
+                <tr class="pending-row">
+                  <td class="cell-mono">XS2026112400763</td>
+                  <td class="cell-amount">¥1,560.00</td>
+                  <td class="cell-amount">¥1,260.00</td>
+                  <td class="cell-amount">¥156.00</td>
+                  <td class="cell-amount">¥109.20</td>
+                  <td class="cell-amount">¥15.60</td>
+                  <td class="cell-weak">—</td>
+                  <td class="cell-amount">+¥19.20</td>
+                  <td class="cell-weak">¥0.00</td>
+                  <td><span class="badge warning">挂起</span></td>
+                  <td><div class="row-actions"><a class="act" href="#">查看</a><a class="act danger" href="#">重算</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">XS2026112300551</td>
+                  <td class="cell-amount">¥720.00</td>
+                  <td class="cell-amount">¥582.40</td>
+                  <td class="cell-amount">¥72.00</td>
+                  <td class="cell-amount">¥50.40</td>
+                  <td class="cell-amount">¥7.20</td>
+                  <td class="cell-weak">—</td>
+                  <td class="cell-amount">¥0.00</td>
+                  <td class="cell-weak">¥0.00</td>
+                  <td><span class="badge info">已复核</span></td>
+                  <td><div class="row-actions"><a class="act weak" href="#">查看（完成）</a></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pager">
+          <span>共 8 条快照</span>
+          <div class="pages">
+            <span class="pg">‹</span>
+            <span class="pg active">1</span>
+            <span class="pg">2</span>
+            <span class="pg">3</span>
+            <span class="pg">›</span>
+            <span class="cell-weak">10 条/页</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 快照详情弹窗 mock（标注弹窗态）：命中链 L1→L2→L3 + 各节点金额 + 行级明细表 -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div>
+            <div class="pc-title">弹窗态示意</div>
+            <div class="pc-sub">快照详情弹窗（SettlementSnapshotDetailDialog）：命中链 L1→L2→L3 可视化 + 归属异常告警 + 行级明细</div>
+          </div>
+        </div>
+        <div class="pc-body">
+          <div class="dlg-note">「查看」打开快照详情 · 风险快照命中链归属异常，差额不平需人工重算</div>
+          <div class="dialog-mock">
+            <div class="dm-mask-note"></div>
+            <div class="dm-head">快照详情 · XS2026112800512<span class="dm-close">×</span></div>
+            <div class="dm-body">
+
+              <!-- 归属异常告警 -->
+              <div class="alert error" style="margin:0 0 14px;">
+                <span>⚠</span>
+                <div>归属异常：L3 节点供货方归集户（AX-8821）与快照归属不一致，差额 <b>+¥19.20</b> 无法自动归集，已挂起等待人工重算。</div>
+              </div>
+
+              <!-- 命中链 L1→L2→L3 纵向步骤示意 -->
+              <div class="dm-section-title">命中链 · L1→L2→L3</div>
+              <div class="timeline">
+                <div class="tl-item">
+                  <div class="tl-dot"></div>
+                  <div class="tl-body">
+                    <div class="tl-title">L1 · 分账规则命中</div>
+                    <div>模板 <span class="cell-mono">TPL-8201</span>「供货方 80% / 平台 10% / 推广员 10%」</div>
+                    <div class="tl-time">实付 ¥1,280.00 → 供货方 ¥1,024.00 · 平台 ¥128.00 · 推广员 ¥96.00</div>
+                  </div>
+                </div>
+                <div class="tl-item">
+                  <div class="tl-dot"></div>
+                  <div class="tl-body">
+                    <div class="tl-title">L2 · 归属账户归集</div>
+                    <div>供货方归集户 <span class="cell-mono">AX-8821</span> · 平台科目 <span class="cell-mono">P-ACC-03</span> · 推广员池 <span class="cell-mono">PM-2026-11</span></div>
+                    <div class="tl-time">佣金池扣留 <span class="tl-amount">¥12.80</span>，爱心值抵扣 ¥0</div>
+                  </div>
+                </div>
+                <div class="tl-item">
+                  <div class="tl-dot" style="background:var(--danger);"></div>
+                  <div class="tl-body">
+                    <div class="tl-title">L3 · 结算池入账</div>
+                    <div>结算池 <span class="cell-mono">JS-2026-11</span> 入账异常，供货方归集户归属与快照不一致</div>
+                    <div class="tl-time">差额 <span class="tl-amount" style="color:var(--danger);">+¥19.20</span> 挂账待重算 · 尾差 ¥0.00</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 各节点金额 desc-list -->
+              <div class="dm-section-title">各节点金额</div>
+              <div class="desc-list">
+                <div class="desc-item"><div class="dl">实付金额</div><div class="dd cell-amount">¥1,280.00</div></div>
+                <div class="desc-item"><div class="dl">快照状态</div><div class="dd"><span class="badge danger">风险（2）</span></div></div>
+                <div class="desc-item"><div class="dl">L1 供货方分账</div><div class="dd cell-amount">¥1,024.00</div></div>
+                <div class="desc-item"><div class="dl">L1 平台分账</div><div class="dd cell-amount">¥128.00</div></div>
+                <div class="desc-item"><div class="dl">L1 推广员分账</div><div class="dd cell-amount">¥96.00</div></div>
+                <div class="desc-item"><div class="dl">L2 佣金池</div><div class="dd cell-amount">¥12.80</div></div>
+                <div class="desc-item"><div class="dl">L2 爱心值抵扣</div><div class="dd cell-weak">—（本单未抵扣）</div></div>
+                <div class="desc-item"><div class="dl">L3 差额</div><div class="dd cell-amount" style="color:var(--danger);">+¥19.20</div></div>
+                <div class="desc-item"><div class="dl">尾差</div><div class="dd cell-weak">¥0.00</div></div>
+                <div class="desc-item"><div class="dl">命中快照时间</div><div class="dd cell-weak">2026-11-28 06:05 · 自动生成</div></div>
+              </div>
+
+              <!-- 行级明细表 -->
+              <div class="dm-section-title">行级明细</div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr><th>商品</th><th>规格</th><th>数量</th><th>单价</th><th>金额</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>高山腊肉礼盒装</td><td>500g</td><td>10</td><td class="cell-amount">¥88.00</td><td class="cell-amount">¥880.00</td></tr>
+                    <tr><td>古树红茶</td><td>100g</td><td>6</td><td class="cell-amount">¥40.00</td><td class="cell-amount">¥240.00</td></tr>
+                    <tr><td>山泉土蜂蜜</td><td>500g</td><td>2</td><td class="cell-amount">¥80.00</td><td class="cell-amount">¥160.00</td></tr>
+                    <tr class="total-row"><td colspan="4" style="background:var(--bg-subtle);font-weight:600;">合计</td><td class="cell-amount" style="background:var(--bg-subtle);">¥1,280.00</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="dm-foot">
+              <button class="btn" type="button">关闭</button>
+              <button class="btn primary" type="button">去重算</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§4.5 · 页面标识：settlement-audit</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

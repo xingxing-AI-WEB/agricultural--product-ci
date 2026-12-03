@@ -19,8 +19,16 @@ function backHome(): void {
 <template>
   <div class="err">
     <div class="code">403</div>
-    <div class="tip">抱歉，当前账号没有访问该页面的权限</div>
-    <el-button v-if="!(user.isMerchant && !user.hasPerm(PERM.MERCHANT_VIEW))" type="primary" @click="backHome">返回工作台</el-button>
+    <h1 class="tip">当前账号没有访问该页面的权限</h1>
+    <p class="sub">如需访问，请联系平台管理员检查账号归属与角色权限</p>
+    <el-button
+      v-if="!(user.isMerchant && !user.hasPerm(PERM.MERCHANT_VIEW))"
+      type="primary"
+      class="back"
+      @click="backHome"
+    >
+      返回工作台
+    </el-button>
     <p class="hint">
       <template v-if="user.isMerchant && !user.hasPerm(PERM.MERCHANT_VIEW)">
         当前账号是商家身份，但还没有配置商家工作台权限。请退出后联系平台管理员，检查账号归属与角色权限。
@@ -36,32 +44,57 @@ function backHome(): void {
 </template>
 
 <style scoped lang="scss">
+/* A29：内容区垂直居中，超大浅色数字 + 深色标题 + 说明 + 主按钮 */
 .err {
   min-height: 70vh;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  padding: 40px 24px;
+  text-align: center;
 }
 
 .code {
-  font-family: 'Noto Serif SC', serif;
-  font-size: 56px;
+  font-family: var(--font-serif);
+  /* 设计稿实测：数字是超大浅灰水印（字号约 144px、色值即 --line），
+     不是正文级字号，也不抢标题的主视觉 */
+  font-size: 144px;
   font-weight: 700;
-  color: var(--green-700);
+  line-height: 1;
+  letter-spacing: 0.01em;
+  font-variant-numeric: lining-nums;
+  color: var(--line);
+  user-select: none;
 }
 
 .tip {
+  margin: 18px 0 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.sub {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
   color: var(--ink-2);
-  margin-bottom: 8px;
+}
+
+.back {
+  margin-top: 26px;
+  min-width: 132px;
+  height: 40px;
+  font-size: 14px;
 }
 
 .hint {
-  max-width: 420px;
-  text-align: center;
+  max-width: 460px;
+  margin: 18px 0 0;
   font-size: 13px;
   line-height: 1.7;
-  color: var(--ink-3, #8a8f8c);
+  color: var(--ink-3);
 }
 </style>

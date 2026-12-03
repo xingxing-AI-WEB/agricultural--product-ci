@@ -258,3 +258,207 @@
   width: 750px;
   height: 1240px;
 }
+
+
+/* ===== M47 设计稿对齐 ===== */
+
+/* 证书卡主容器：两大部分——手写 slogan 背景 + 纸质证书体 */
+.dc-card {
+  position: relative;
+  margin: 24rpx 27rpx 0;
+  border-radius: 24rpx;
+  overflow: hidden;
+  background: #FFFDF6;
+  border: 1rpx solid #EFE7D8;
+  box-shadow: 0 4rpx 16rpx rgba(59, 50, 38, 0.04);
+}
+
+/* 已作废态：整卡灰化 + 已作废角标 */
+.dc-card.dc-off {
+  filter: grayscale(0.6);
+  opacity: 0.78;
+}
+
+/* 1. 手写 slogan 背景层 */
+.dc-slogan-bg {
+  position: relative;
+  height: 300rpx;
+  background-size: cover;
+  background-position: center;
+}
+.dc-slogan-mask {
+  position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(32, 55, 40, 0.45) 0%, rgba(47, 92, 70, 0.25) 100%);
+}
+.dc-slogan-handwrite {
+  position: absolute;
+  left: 34rpx;
+  top: 50rpx;
+  color: #FBF6E8;
+  font-size: 36rpx;
+  line-height: 1.4;
+  font-weight: 700;
+  letter-spacing: 2rpx;
+  white-space: pre-line;
+  text-shadow: 0 2rpx 8rpx rgba(0,0,0,0.3);
+}
+/* 胶带装饰：左上一条米色胶带 */
+.dc-tape {
+  position: absolute;
+  width: 120rpx;
+  height: 36rpx;
+  background: rgba(240, 228, 180, 0.75);
+  border-radius: 2rpx;
+  transform: rotate(-8deg);
+  box-shadow: 0 2rpx 6rpx rgba(0,0,0,0.08);
+}
+.dc-tape-tl { top: -8rpx; left: -10rpx; }
+
+/* 2. 纸质证书体 */
+.dc-paper {
+  position: relative;
+  padding: 28rpx 30rpx 22rpx;
+  background: #FFFDF6;
+}
+/* 已作废角标（证书体内再叠一层，视觉居中） */
+.dc-paper-badge {
+  position: absolute;
+  right: 20rpx; top: 18rpx;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  font-size: 20rpx;
+  font-weight: 600;
+  color: #B5A88E;
+  background: #F4EEE0;
+}
+/* 顶部乡善集 brand 行 */
+.dc-paper-brand-line {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  margin-bottom: 6rpx;
+}
+.dc-paper-brand-ic {
+  width: 28rpx; height: 28rpx;
+}
+.dc-paper-brand-name {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #2F5C46;
+}
+/* 居中证书标题 */
+.dc-paper-title {
+  text-align: center;
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #3B3226;
+  letter-spacing: 4rpx;
+  margin: 10rpx 0 14rpx;
+}
+/* 落款文本 */
+.dc-paper-copy {
+  position: relative;
+  z-index: 1;
+}
+.dc-paper-hi {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #3B3226;
+  margin-bottom: 6rpx;
+}
+.dc-paper-tx {
+  font-size: 24rpx;
+  line-height: 1.6;
+  color: #7A6C58;
+  white-space: pre-line;
+}
+
+/* 朱红圆章（设计稿核心视觉） */
+.dc-seal {
+  position: absolute;
+  right: 26rpx;
+  top: 120rpx;
+  width: 140rpx;
+  height: 140rpx;
+  border-radius: 50%;
+  border: 6rpx solid #C0392B;
+  background: rgba(192, 57, 43, 0.06);
+  color: #C0392B;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2rpx;
+  text-align: center;
+}
+.dc-seal.dc-seal-off {
+  border-color: #B5A88E;
+  color: #B5A88E;
+  background: rgba(181, 168, 142, 0.1);
+}
+.dc-seal-t1 { font-size: 22rpx; font-weight: 700; letter-spacing: 2rpx; }
+.dc-seal-t2 { font-size: 18rpx; letter-spacing: 1rpx; }
+.dc-seal-t3 { font-size: 16rpx; margin-top: 4rpx; opacity: 0.7; }
+
+/* 编号 + 颁发日期 底部行 */
+.dc-paper-foot {
+  margin-top: 18rpx;
+  padding-top: 14rpx;
+  border-top: 1rpx dashed #E6D7BC;
+  display: flex;
+  justify-content: space-between;
+  font-size: 20rpx;
+  color: #A79A84;
+}
+
+/* 3. 底部按钮行 */
+.dc-acts {
+  display: flex;
+  gap: 16rpx;
+  padding: 18rpx 30rpx 24rpx;
+  background: #FFFDF6;
+}
+.dc-act {
+  flex: 1;
+  height: 76rpx;
+  border-radius: 999rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24rpx;
+  font-weight: 600;
+}
+.dc-act-outline {
+  background: #FFFDF6;
+  border: 2rpx solid #2F5C46;
+  color: #2F5C46;
+}
+.dc-act-solid {
+  background: #2F5C46;
+  border: 2rpx solid #2F5C46;
+  color: #FBF6E8;
+}
+.dc-act-busy { opacity: 0.7; }
+
+/* 页脚规则说明 */
+.dc-note {
+  margin: 30rpx 27rpx 40rpx;
+  padding: 20rpx 26rpx;
+  border-radius: 16rpx;
+  background: #FBF6E8;
+}
+.dc-note-p {
+  font-size: 22rpx;
+  line-height: 1.7;
+  color: #7A6C58;
+  padding-left: 16rpx;
+  position: relative;
+}
+.dc-note-p::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 14rpx;
+  width: 6rpx; height: 6rpx;
+  border-radius: 50%;
+  background: #A8842F;
+}

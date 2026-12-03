@@ -83,7 +83,14 @@ const DEFAULTS = {
   dailyStayLove: 2,
   stayStreak7Love: 10,
   donateEnabled: 1,
-  donateMinLove: 10,
+  /*
+   * P0 批次（2026-11-30）：最小捐赠个数 10 → 1。
+   * 依据：1 爱心值 = 0.1 元（loveRate=10），持有少量签到积分的用户也能参与捐赠，
+   * 消解原「满 10 个（1 元）才能捐」的硬门槛（总方案图 5 卡点）。
+   * 注意：这是**代码默认值**，只对「配置未显式写 donateMinLove」的环境生效；
+   * 已部署库的 L1 配置行若显式存了 10，需运营端配置页或 tools/apply_settlement_config.js 更新为 1。
+   */
+  donateMinLove: 1,
   donatePlatformBp: 2000,
   autoConfirmDays: 15,
   afterSaleDays: 7,

@@ -11,14 +11,11 @@
   <view class="story-links">
     <view class="story-more" catchtap="onFarmerGoodsTap">
       <text>我来帮</text>
-      <view class="story-more-arw ic ic-chevron-right-white"></view>
     </view>
     <view class="story-sell" catchtap="onSellTap">
-      <view class="story-sell-ic ic ic-store-white"></view>
       <text>农户中心</text>
     </view>
     <view class="story-market" catchtap="onMarketTap">
-      <view class="story-market-ic ic ic-grid-white"></view>
       <text>逛集市</text>
     </view>
   </view>
@@ -40,8 +37,12 @@
        storyTopPad 本身是 JS 算出的设备 px（胶囊底边），所以只有它能写 px。
        再早的问题：写 env(safe-area-inset-top) + 100rpx，Android 上 env 恒为 0，压住这三个按钮。
   -->
-  <view wx:if="{{stayTip}}" class="stay-tip" style="top: calc({{storyTopPad}}px + 220rpx)">
-    <text class="stay-tip-t">{{stayTip}}</text>
+  <view wx:if="{{stayTip}}" class="stay-tip" style="top: calc({{storyTopPad}}px + 240rpx)">
+    <view class="stay-tip-ic ic ic-heart-amber"></view>
+    <view class="stay-tip-tx">
+      <view class="stay-tip-t">每日暖心 +12 爱心值</view>
+      <view class="stay-tip-d">仅可捐赠，不可换零钱 · 连签还有加倍</view>
+    </view>
     <view class="stay-tip-x" catchtap="onCloseStayTip">×</view>
   </view>
 
@@ -123,10 +124,15 @@
     <view class="tap-catch" catchtap="onStageTap"></view>
 
     <view class="story-top" style="padding-top: {{storyTopPad}}px" catchtap="onStageTap">
+      <!-- 左上：两个圆形图标按钮（画中画 / 静音） -->
       <view class="top-row">
-        <view class="mute" hover-class="mute-hover" catchtap="onToggleMute">
-          <view class="mute-ic ic {{videoMuted ? 'ic-volume-off-white' : 'ic-volume-white'}}"></view>
-          <text class="mute-t">{{videoMuted ? '开启声音' : '静音'}}</text>
+        <view class="top-icons">
+          <view class="circle-btn" hover-class="circle-btn-hover" catchtap="onToggleClear">
+            <view class="ic ic-shrink-white circle-ic"></view>
+          </view>
+          <view class="circle-btn" hover-class="circle-btn-hover" catchtap="onToggleMute">
+            <view class="ic {{videoMuted ? 'ic-volume-off-white' : 'ic-volume-white'}} circle-ic"></view>
+          </view>
         </view>
         <!-- 1105 会议：无限流不再显示「第几条 / 共几条 · 可跳过」 -->
         <view class="feed-hint">上滑看下一条</view>
@@ -136,12 +142,6 @@
         它要是跟着控件一起淡出，用户得先点一下画面（那是暂停）才看得到它，
         就变成了「两步」—— 而这条需求要的正是单点直达。
       -->
-      <view class="clear-row">
-        <view class="clear-btn" hover-class="clear-btn-hover" catchtap="onToggleClear">
-          <view class="clear-ic ic ic-expand-white"></view>
-          <text>清屏</text>
-        </view>
-      </view>
       <!--
         分享爱（1105 反馈）：「我有货要卖」挪到底部入口条之后，这个安全区位置留给分享。
         必须用 button open-type="share" —— 小程序不能代码唤起分享面板。
@@ -150,7 +150,7 @@
       -->
       <view class="share-row">
         <button class="share-chip" hover-class="share-chip-hover" open-type="share">
-          <view class="share-ic ic ic-share-white"></view>
+          <view class="share-ic ic ic-share-green"></view>
           <text>分享爱</text>
         </button>
       </view>
@@ -160,9 +160,12 @@
     <view
       wx:if="{{current.goodsId}}"
       class="shop-slip"
-      style="top: {{storyTopPad + 150}}px"
+      style="top: {{storyTopPad + 330}}px"
       catchtap="onFarmerGoodsTap"
     >
+      <view class="slip-tape"></view>
+      <image wx:if="{{current.goodsImage}}" class="slip-img" src="{{current.goodsImage}}" mode="aspectFill" />
+      <view wx:else class="slip-img slip-img-ph"></view>
       <view class="slip-t serif">TA 的摊</view>
       <view class="slip-price">
         <text class="slip-cur">¥</text>
@@ -171,7 +174,7 @@
       </view>
       <view class="slip-go">
         <text>我来帮</text>
-        <view class="ic ic-chevron-right-ink slip-go-ic"></view>
+        <view class="ic ic-chevron-right-green slip-go-ic"></view>
       </view>
     </view>
     <view class="story-body" catchtap="onOpenStory">
@@ -185,13 +188,7 @@
         流内顶部多一行 = 整体向上长，下面的名字/关爱/便签/入口条一个像素都不挪。
       -->
       <view wx:if="{{videoOn}}" class="pbar" catchtap="noop">
-        <view class="pbar-time">
-          <text class="pbar-cur">{{timeCurText}}</text>
-          <text class="pbar-sep">/</text>
-          <text>{{timeDurText}}</text>
-        </view>
-        <view
-          class="pbar-hit"
+        <view class="pbar-hit"
           catchtouchstart="onProgressStart"
           catchtouchmove="onProgressMove"
           catchtouchend="onProgressEnd"
@@ -202,19 +199,27 @@
             <view class="pbar-dot" style="left: {{pbarFill}}%"></view>
           </view>
         </view>
+        <view class="pbar-times">
+          <text class="pbar-time">{{timeCurText}}</text>
+          <text class="pbar-time">{{timeDurText}}</text>
+        </view>
       </view>
 
       <view class="story-who {{showWho ? 'on' : ''}}">
         <view class="who-av"><text class="who-av-tx serif">{{current.whoInitial}}</text></view>
-        <text class="who-txt">{{current.displayName}}</text>
+        <view class="who-main">
+          <text class="who-txt">{{current.displayName}}</text>
+          <!-- 地区 · 经营类型 · 发货时效：设计稿 M30 风格，让观众一眼知道这是谁、从哪来、多久能到 -->
+          <view wx:if="{{current.whoSub}}" class="who-sub">{{current.whoSub}}</view>
+        </view>
         <!-- 关爱他一下：零门槛关怀入口（完整版），曝光卡没有农户不显示 -->
         <view wx:if="{{care.loaded && care.caredToday}}" class="care care-on care-done">
-          <view class="care-ic ic ic-heart-white"></view>
+          <view class="care-ic ic ic-heart-amber"></view>
           <text class="care-t">已关爱</text>
         </view>
         <view wx:elif="{{care.loaded}}" class="care" catchtap="onCare">
-          <view class="care-ic ic ic-heart-white"></view>
-          <text class="care-t">关爱Ta一下</text>
+          <view class="care-ic ic ic-heart-amber"></view>
+          <text class="care-t">关爱她</text>
         </view>
         <!--
           爱心飘升：从 TA 的头像附近升起（不是从按钮处）。

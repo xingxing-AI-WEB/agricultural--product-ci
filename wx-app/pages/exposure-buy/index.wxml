@@ -20,56 +20,95 @@
 
   <block wx:else>
     <view class="eb-body">
-      <view class="eb-intro">
-        <view class="eb-intro-t">让更多人看到你的视频和农货</view>
-        <view class="eb-intro-d">兑换后，你当前及活动期内新发布的全部视频会获得 {{weight}} 倍展示权重。权重不会叠加，也不会生成图片推荐卡。</view>
+      <!-- 顶部浅橙横幅（设计稿 M17） -->
+      <view class="eb-banner">
+        <view class="eb-banner-tape"></view>
+        <view class="eb-banner-tx">
+          <view class="eb-banner-t serif">活动期内全部视频 ×{{weight}} 权重</view>
+          <view class="eb-banner-d">只影响首页真实视频的展示顺序，不叠加、不生成图片广告卡。</view>
+        </view>
+        <view class="eb-banner-art">
+          <view class="eb-tv">
+            <view class="ic ic-play-green"></view>
+          </view>
+          <view class="eb-banner-heart"></view>
+        </view>
       </view>
 
+      <!-- 选择加热周期（设计稿 M17）：三列白底卡，选中深绿 + 推荐角标 -->
       <view class="eb-card">
-        <view class="eb-card-t">1. 选择加热周期</view>
-        <view class="eb-chips">
+        <view class="eb-card-t">选择加热周期</view>
+        <view class="eb-plans">
           <view
             wx:for="{{plans}}"
             wx:key="cycle"
-            class="eb-chip {{cycle === item.cycle ? 'on' : ''}}"
+            class="eb-plan {{cycle === item.cycle ? 'on' : ''}}"
             data-cycle="{{item.cycle}}"
             bindtap="onCycle"
-          >{{item.cycleText}} · {{item.loveCost}} 爱心值</view>
+          >
+            <view wx:if="{{item.recommended}}" class="eb-plan-rec">推荐</view>
+            <view class="eb-plan-d">{{item.cycleText}}</view>
+            <view class="eb-plan-c">{{item.loveCost}} 爱心值</view>
+          </view>
         </view>
 
-        <view class="eb-sub">2. 开始日期</view>
-        <picker mode="selector" range="{{dates}}" range-key="label" value="{{dateIndex}}" bindchange="onDate">
-          <view class="eb-pick">{{dates[dateIndex].label}}<text class="eb-pick-arr">›</text></view>
-        </picker>
+        <view class="eb-date-row">
+          <view class="eb-date-lb">开始日期</view>
+          <picker mode="selector" range="{{dates}}" range-key="label" value="{{dateIndex}}" bindchange="onDate">
+            <view class="eb-date-pick">{{dates[dateIndex].label}} <view class="ic ic-calendar-green"></view></view>
+          </picker>
+        </view>
       </view>
 
+      <!-- 规则说明（设计稿 M17）：编号列表 + 纸胶带叶枝 -->
       <view class="eb-note">
-        <view class="eb-note-p">· 视频加热只影响首页真实视频的出现顺序。</view>
-        <view class="eb-note-p">· 同一商家不能同时购买时间重叠的加热订单。</view>
-        <view class="eb-note-p">· 公益积分优先抵扣，不足部分使用可兑爱心值。</view>
-        <view class="eb-note-p">· 运营取消订单时，本次使用的爱心值原路退回。</view>
+        <view class="eb-note-t">规则说明</view>
+        <view class="eb-rule">
+          <view class="eb-rule-num serif">1</view>
+          <view class="eb-rule-t">活动期内，您发布的全部视频在首页获得 ×{{weight}} 推荐权重。</view>
+        </view>
+        <view class="eb-rule">
+          <view class="eb-rule-num serif">2</view>
+          <view class="eb-rule-t">只影响首页真实视频的展示顺序，不叠加、不生成图片广告卡。</view>
+        </view>
+        <view class="eb-rule">
+          <view class="eb-rule-num serif">3</view>
+          <view class="eb-rule-t">加热按自然天计算，生效后不支持中途退款。</view>
+        </view>
+        <view class="eb-rule">
+          <view class="eb-rule-num serif">4</view>
+          <view class="eb-rule-t">平台将持续监测内容质量，异常内容不享受加热权益。</view>
+        </view>
+        <view class="eb-note-art">
+          <view class="eb-note-sprig"></view>
+          <view class="eb-note-tape"></view>
+        </view>
       </view>
 
-      <view class="eb-my">
-        <view class="eb-my-t">我的视频加热</view>
+      <!-- 我的视频加热（设计稿 M17） -->
+      <view class="eb-card eb-my">
+        <view class="eb-my-hd">
+          <view class="eb-card-t">我的视频加热</view>
+          <text wx:if="{{orders.length}}" class="eb-my-count">共 {{orders.length}} 条</text>
+        </view>
         <view wx:if="{{!orders.length}}" class="eb-my-empty">还没有加热记录。</view>
         <view wx:for="{{orders}}" wx:key="orderNo" class="eb-order">
           <view class="eb-order-hd">
-            <view class="eb-order-slot">{{item.cycleText}} · {{item.weight}} 倍</view>
+            <view class="eb-order-slot">{{item.cycleText}} · ×{{item.weight}} 权重</view>
             <view class="eb-order-status eb-st-{{item.status}}">{{item.statusText}}</view>
           </view>
-          <view class="eb-order-meta">{{item.startText}} ~ {{item.endText}}</view>
+          <view class="eb-order-meta">{{item.startText}} 至 {{item.endText}}</view>
           <view class="eb-order-ft">
-            <view class="eb-order-amt">{{item.loveCost}} 爱心值</view>
-            <view
-              wx:if="{{item.status === 0}}"
-              class="eb-order-pay {{payingNo === item.orderNo ? 'is-paying' : ''}}"
-              data-no="{{item.orderNo}}"
-              bindtap="onPay"
-            >{{payingNo === item.orderNo ? '支付中…' : '去支付'}}</view>
-            <view wx:elif="{{item.cancelNote}}" class="eb-order-note">{{item.cancelNote}}</view>
-            <view wx:else class="eb-order-eff">{{item.viewCount}} 曝光 · {{item.clickCount}} 点击</view>
+            <view class="eb-order-amt">消耗 {{item.loveCost}} 爱心值</view>
+            <view class="eb-order-eff">曝光 {{item.viewCount}} · 点击 {{item.clickCount}}</view>
           </view>
+          <view
+            wx:if="{{item.status === 0}}"
+            class="eb-order-pay {{payingNo === item.orderNo ? 'is-paying' : ''}}"
+            data-no="{{item.orderNo}}"
+            bindtap="onPay"
+          >{{payingNo === item.orderNo ? '支付中…' : '去支付'}}</view>
+          <view wx:elif="{{item.cancelNote}}" class="eb-order-note">{{item.cancelNote}}</view>
         </view>
       </view>
     </view>
@@ -77,8 +116,8 @@
     <view class="pb-bar"></view>
     <view class="eb-bar safe-bottom-bar">
       <view class="eb-bar-l">
-        <view class="eb-bar-lb">本次需爱心值</view>
-        <view class="eb-bar-amt serif">{{loveCost}}</view>
+        <view class="eb-bar-lb">本次需</view>
+        <view class="eb-bar-amt serif">{{loveCost}} 爱心值</view>
       </view>
       <view class="btn btn-green eb-bar-btn {{creating ? 'btn-disabled' : ''}}" bindtap="onCreatePay">
         {{creating ? '兑换中…' : '用爱心值兑换'}}

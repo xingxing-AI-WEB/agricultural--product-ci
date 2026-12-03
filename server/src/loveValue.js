@@ -44,6 +44,11 @@ const rules = require('./rules');
 const util = require('./util');
 const notify = require('./notify');
 const settlementConfig = require('./settlementConfig');
+// 商家身份判定（P0 自捐拦截用）：唯一入口在 merchantIdentity，这里只消费不重复实现，
+// 否则「谁是店主」的口径一旦分叉，自捐拦截就会漏人（见 merchantIdentity.js 头注释）。
+const merchantIdentity = require('./merchantIdentity');
+// 风控事件落库：拦截必须留痕 + 通知运营，口径收口在 riskEvents 模块内
+const riskEvents = require('./riskEvents');
 const { claim } = require('./claim');
 const { bizError } = require('./http');
 
@@ -1052,7 +1057,11 @@ async function completeExchangeAction(d, admin, rec, action, src, target) {
 
 const DONATE_POLICY = {
   enabled: true,        // 接口已落地，默认开放（与 exchangeEnabled 默认 1 同理）
-  minLove: 10,          // 最小捐赠爱心值（= 1 元）
+  // P0 批次（2026-11-30）：最小捐赠 10 → 1。依据：1 爱心值 = 0.1 元，持有少量爱心值
+  // （如签到 2 个/天）的用户也能参与捐赠，消解原「满 10 个才能捐」的硬门槛（总方案图 5 卡点）。
+  // 这里是 donatePolicy 的兜底常量，必须与 settlementConfig.DEFAULTS.donateMinLove 保持一致：
+  // 两处不一致时，配置未生效的路径会退回旧门槛，C 端下发的 minLove 与实际拦截值对不上。
+  minLove: 1,
   platformBp: 2000,     // 平台 20%（万分比），商家 80% = 残差
 };
 
@@ -1106,6 +1115,123 @@ function donatePolicy(d) {
   };
 }
 
+/* ------------------------------------------------------------------
+ * 商家自捐拦截（P0 批次 2026-11-30）
+ *
+ * 为什么必须拦：商家账号（店主直绑 / 店铺挂靠 / 家人代管）给自己经营的店铺
+ * 定向捐赠，等于把平台补贴的爱心值在自己账户里「左手倒右手」—— 农户 80% 份额
+ * 会以可提现/可兑资产的形式回流到自家账户，这是总方案第四章点名的资损向量。
+ *
+ * 归属判定只复用 merchantIdentity.resolve（三条归属链的唯一入口），
+ * 本文件不重复实现任何身份推断；project 维度留空实现（见函数注释）。
+ * ------------------------------------------------------------------ */
+
+/**
+ * 与某用户存在经营归属关系的 farmerId 集合（安全网函数，不是业务校验）。
+ *
+ * 覆盖三条归属链（全部由 merchantIdentity.resolve 给出）：
+ *   ① farmers.user_id 店主直绑；② farmerSelf 历史单例（老演示账号）；
+ *   ③ merchantMembers 代管链（代管人共享店主的 farmerId）。
+ *
+ * 为什么「绝不抛错」：它被 donateApply 与农户列表下发两处调用。
+ * donateApply 里身份判定出意外时，宁可不拦（放行一次捐赠）也不能把整个
+ * 捐赠/列表接口打成 500 —— 拦截是增量防线，不能变成新的故障点；
+ * 真正的兜底是 state=none（没登录/不是任何店的归属人）时返回空集。
+ */
+function relatedFarmerIdsOf(d, userId) {
+  const out = new Set();
+  try {
+    const who = merchantIdentity.resolve(d, Number(userId || 0));
+    if (!who || who.state === merchantIdentity.STATE.NONE) return out;
+    // state 非 none 时 resolve 一定带回 farmer（cert 未过/店铺未开也不影响归属判定：
+    // 认证状态挡的是商家版操作，不是「这家店是不是他的」）
+    if (who.farmer && Number(who.farmer.farmerId || 0)) {
+      out.add(Number(who.farmer.farmerId));
+    }
+  } catch (e) {
+    // 归属判定失败按「无归属」放行：拦截失败只是少拦一次，抛错会把资金链路打成 500
+    return out;
+  }
+  return out;
+}
+
+/**
+ * 公益项目受益农户集合（L4 维度，P0 先留空）。
+ *
+ * 为什么返回 []：现 charityProjects 表没有「受益农户」字段，项目捐赠的 20/80 拆分
+ * 走的是平台/商家两科目，不存在「捐给自己项目」的可判定向量 —— 现在硬编一个
+ * 推断逻辑反而会误拦。P2 接入受益农户字段后，在这里返回 projectId 对应的
+ * farmerId 数组，assertNotSelfDonation 的求交逻辑无需再改。
+ */
+function projectBeneficiaryFarmerIds(d, projectId) {
+  void d; void projectId; // 参数先占位：签名按 P2 接入后的形态定死，调用方不用再改
+  return [];
+}
+
+/**
+ * 自捐拦截断言：命中归属集合即落风控事件并抛 40312。
+ *
+ * 规则命名口径（只在已有判定结果上挑名字，不为命名引入新推断）：
+ *   - resolve.delegatedFrom 非空 → SELF_DONATION_DELEGATE（家人代管链）；
+ *   - 否则 merchantIdentity.ownerFarmer 命中同一 farmerId → SELF_DONATION_DIRECT（店主直绑/历史单例）；
+ *   - 其余（区分不出来的店铺挂靠类路径）→ SELF_DONATION_SHOP_OWNER。
+ *
+ * @throws bizError(40312) 文案与运营端错误码表登记的触发场景逐字一致
+ */
+function assertNotSelfDonation(d, userId, targetFarmerId, targetProjectId) {
+  const id = Number(userId || 0);
+  const related = relatedFarmerIdsOf(d, id);
+  const targetId = Number(targetFarmerId || 0);
+  if (!targetId || !related.has(targetId)) {
+    // L4 项目维度：目标项目存在受益农户字段后，这里按集合求交；当前恒为空
+    const beneficiaries = projectBeneficiaryFarmerIds(d, Number(targetProjectId || 0));
+    for (let i = 0; i < beneficiaries.length; i++) {
+      if (related.has(Number(beneficiaries[i]))) {
+        riskEvents.record(d, {
+          type: 'self_donation',
+          rule: 'SELF_DONATION_DIRECT', // 项目受益人路径区分不出直绑/代管，统一 DIRECT
+          userId: id,
+          targetFarmerId: 0,
+          targetProjectId: Number(targetProjectId || 0),
+        });
+        throw bizError(40312, '捐赠未成功：平台禁止向本人经营的店铺或相关项目捐赠（如需反馈请联系在线客服）');
+      }
+    }
+    return;
+  }
+
+  // 命中农户维度：按 resolve 结果挑规则名（见函数头注释），不要在这里重新推断归属
+  let rule = 'SELF_DONATION_SHOP_OWNER';
+  let who = null;
+  try {
+    who = merchantIdentity.resolve(d, id);
+  } catch (e) {
+    who = null;
+  }
+  if (who && who.farmer && Number(who.farmer.farmerId || 0) === targetId) {
+    if (who.delegatedFrom) {
+      rule = 'SELF_DONATION_DELEGATE';
+    } else {
+      let owner = null;
+      try {
+        owner = merchantIdentity.ownerFarmer(d, id);
+      } catch (e2) {
+        owner = null;
+      }
+      rule = owner && Number(owner.farmerId || 0) === targetId
+        ? 'SELF_DONATION_DIRECT' : 'SELF_DONATION_SHOP_OWNER';
+    }
+  }
+  riskEvents.record(d, {
+    type: 'self_donation',
+    rule: rule,
+    userId: id,
+    targetFarmerId: targetId,
+    targetProjectId: 0,
+  });
+  throw bizError(40312, '捐赠未成功：平台禁止向本人经营的店铺或相关项目捐赠（如需反馈请联系在线客服）');
+}
+
 /**
  * 提交捐赠。校验顺序与兑换同思路：登录 → 开关 → 整数个 → 最小额 → 余额。
  * amount 是「爱心值个数」，不是钱 —— 用户资产以个计，先选个数再折算展示。
@@ -1138,10 +1264,25 @@ function donateApply(d, userId, input) {
   if (targetProjectId) {
     const charity = require('./charityProject');
     targetProject = charity.detailOf(d, targetProjectId);
-    if (!targetProject || !targetProject.active) {
+    /*
+     * P1 项目审核守卫（2026-11-30，与 B 端 charityProject.js 的字段契约）：
+     * auditStatus 0 待审 / 1 通过 / 2 驳回，仅 auditStatus===1 可捐。
+     * 必须容忍 undefined —— auditStatus 由并行工程师在 charityProject.js 下发，
+     * 该字段未落地（或老快照/老库没这一列）时恒为 undefined，此时不能误杀存量捐赠；
+     * 字段一旦下发（含 mysqlStore 映射出的存量行默认 1），这里立即生效。
+     */
+    if (!targetProject || !targetProject.active ||
+      (targetProject.auditStatus !== undefined && Number(targetProject.auditStatus) !== 1)) {
       throw bizError(40084, '公益项目不存在或已结束');
     }
   }
+  /*
+   * 自捐拦截（P0 2026-11-30）：插入点在目标合法性校验之后、金额校验之前 ——
+   * 前者保证命中时农户/项目都是真实存在且可捐的对象（风控事件才有复核价值）；
+   * 后者保证商家没有余额也照样被拦（风控优先于资金校验，且不会顺带泄露余额状态）。
+   * 拦截发生在幂等键写入之前，被拦的请求不落任何单据，重试走完整校验（plan T1.3）。
+   */
+  assertNotSelfDonation(d, id, targetFarmerId, targetProjectId);
   const raw = Number(src.amount);
   if (!Number.isFinite(raw) || raw <= 0) throw bizError(40084, '请输入捐赠的爱心值个数');
   if (!Number.isInteger(raw)) throw bizError(40084, '爱心值个数必须为整数');
@@ -1162,38 +1303,64 @@ function donateApply(d, userId, input) {
   if (acc && (acc.overdraft || balance < 0)) {
     throw bizError(40092, '存在退款欠款，暂不可捐赠');
   }
-  if (balance < amount) {
-    throw bizError(40072, '爱心值余额不足，当前 ' + balance + ' 爱心值，本次需 ' + amount + ' 爱心值');
-  }
 
   /*
-   * 1105 会议：捐赠按来源拆桶——
-   *   签到积分只能捐给已认证农户，农户侧进 welfare（公益积分，只能曝光/公益）；
-   *   可兑爱心值可捐公共池或指定农户，农户侧进 cash（可提现/抵扣）。
-   * 服务端按“签到优先”自动拆，用户不需要理解两个桶。
+   * 1105 会议 + P1（2026-11-30 R2）：捐赠按来源自动拆桶，用户只看到总个数。
+   * 三桶余额口径与 summaryOf 的展示口径完全一致（clamp ≥0 且 gift/welfare 不超过
+   * 总余额）—— 捐赠页「可用爱心资产 N 个」的下发值必须和这里能扣的上限相等，
+   * 否则用户看着够、提交却报不足（或反过来），三端口径就分叉了。
+   * 按总余额封顶而不是三桶各算各的：保证 X = 三桶合计 ≡ balance，文案与实际可扣额不脱节。
    */
-  const giftBal = Math.max(0, giftBalanceOf(d, id));
-  const welfareBal = Math.max(0, welfareBalanceOf(d, id));
-  const cashBal = Math.max(0, balance - giftBal - welfareBal);
-  const giftUse = targetProject ? 0 : Math.min(amount, giftBal);
-  const cashUse = amount - giftUse;
-  if (giftUse > 0 && !targetFarmer) {
-    throw bizError(40084, '签到积分只能捐赠给具体农户，请选择要支持的农户');
-  }
-  if (cashUse > cashBal) {
-    throw bizError(40072, '可兑爱心值不足：当前可兑 ' + cashBal + ' 爱心值，另有 ' +
-      giftBal + ' 签到积分（仅可捐给农户）、' + welfareBal + ' 公益积分（仅可买曝光）');
-  }
+  const giftBal = roundLove(Math.min(Math.max(0, giftBalanceOf(d, id)), balance));
+  const welfareBal = roundLove(Math.min(Math.max(0, welfareBalanceOf(d, id)), Math.max(0, balance - giftBal)));
+  const cashBal = roundLove(Math.max(0, balance - giftBal - welfareBal));
+  const totalBal = roundLove(giftBal + welfareBal + cashBal);
 
-  // 按来源折算金额；取整残差归现金部分，保证两边合计恒等于 amountFen
+  /*
+   * R2 扣桶顺序：定向农户 暖心值→公益积分→公益余额（延续「签到积分优先消耗」的既有口径）；
+   * 公益项目 公益积分→暖心值→公益余额（1105 会议：公共池捐赠优先消耗"只能公益"的桶）。
+   * 旧限制「签到积分只能捐给具体农户」删除：暖心值现在同样可捐公益项目（全额入公益池），
+   * 服务端按序贪心填 amount，前端不感知桶。
+   */
+  const bucketBal = { gift: giftBal, welfare: welfareBal, cash: cashBal };
+  const order = targetProject ? ['welfare', 'gift', 'cash'] : ['gift', 'welfare', 'cash'];
+  const bucketUse = { gift: 0, welfare: 0, cash: 0 };
+  let left = amount;
+  for (let i = 0; i < order.length; i++) {
+    const take = Math.min(left, bucketBal[order[i]]);
+    bucketUse[order[i]] = take;
+    left = roundLove(left - take);
+    if (left <= 0) { left = 0; break; }
+  }
+  if (left > 0) {
+    throw bizError(40072, '可用爱心资产不足：当前共 ' + totalBal + ' 个（暖心值 ' + giftBal +
+      ' / 公益积分 ' + welfareBal + ' / 公益余额 ' + cashBal + '），本次需 ' + amount +
+      ' 个，还差 ' + roundLove(amount - totalBal) + ' 个');
+  }
+  const giftUse = bucketUse.gift;
+  const welfareUse = bucketUse.welfare;
+  const cashUse = bucketUse.cash;
+
+  // 按来源折算金额；取整残差归 cash，保证 gift/welfare/cash 三段合计恒等于 amountFen
   const giftFen = Math.round(giftUse * 100 / loveRate);
-  const cashFen = Math.max(0, amountFen - giftFen);
-  const platformGiftFen = Math.round(giftFen * policy.platformBp / 10000);
+  const welfareFen = Math.round(welfareUse * 100 / loveRate);
+  const cashFen = Math.max(0, amountFen - giftFen - welfareFen);
+
+  /*
+   * R3 拆分矩阵（2026-11-30 P1）：商家份额按「目标 × 来源」决定 ——
+   *   定向农户：暖心值 20/80（现状）、公益余额 20/80（现状）；
+   *             公益积分是农户收到的同性质资产（1:1），全额划给农户（platform 0）；
+   *   公益项目：暖心值/公益积分全额入公益池（商家份额 0），公益余额维持 20/80。
+   * platformFen 用残差倒挤（amountFen − merchantFen），任何来源组合下恒等式都成立：
+   * amountFen = platformFen + merchantFen = 三段折算之和。
+   */
+  const merchantWelfareFen = targetFarmer ? welfareFen : 0;
+  const platformGiftFen = targetProject ? giftFen : Math.round(giftFen * policy.platformBp / 10000);
   const merchantGiftFen = giftFen - platformGiftFen;
   const platformCashFen = Math.round(cashFen * policy.platformBp / 10000);
   const merchantCashFen = cashFen - platformCashFen;
-  const platformFen = platformGiftFen + platformCashFen;
-  const merchantFen = merchantGiftFen + merchantCashFen;
+  const merchantFen = merchantGiftFen + merchantWelfareFen + merchantCashFen;
+  const platformFen = amountFen - merchantFen;
 
   const ts = nowText(Date.now());
   const rec = {
@@ -1202,11 +1369,13 @@ function donateApply(d, userId, input) {
     userId: id,
     loveAmount: amount,
     giftLove: giftUse,
+    welfareLove: welfareUse,
     cashLove: cashUse,
     amountFen: amountFen,
     platformFen: platformFen,
     merchantFen: merchantFen,
     merchantGiftFen: merchantGiftFen,
+    merchantWelfareFen: merchantWelfareFen,
     merchantCashFen: merchantCashFen,
     loveRate: loveRate,
     targetFarmerId: Number(src.targetFarmerId || 0) || 0,
@@ -1225,7 +1394,23 @@ function donateApply(d, userId, input) {
       baseFen: giftFen,
       loveRate: loveRate,
       refNo: rec.donationNo,
-      remark: '爱心捐赠（签到积分），折合 ' + fenText(giftFen) + ' 元',
+      // R3 文案：捐项目 = 全额公益池（商家份额 0）；定向农户维持 20/80 —— 随目标区分
+      remark: (targetProject ? '爱心捐赠（暖心值，全额公益池）' : '爱心捐赠（暖心值）') +
+        '，折合 ' + fenText(giftFen) + ' 元',
+    });
+  }
+  if (welfareUse > 0) {
+    // R2 新增公益积分扣桶：用户可见「公益积分」口径；定向农户时 1:1 全额划转
+    debit(d, {
+      userId: id,
+      type: TX_TYPE.DONATE,
+      bucket: 'welfare',
+      amount: welfareUse,
+      baseFen: welfareFen,
+      loveRate: loveRate,
+      refNo: rec.donationNo,
+      remark: (targetProject ? '爱心捐赠（公益积分，全额公益池）' : '爱心捐赠（公益积分）') +
+        '，折合 ' + fenText(welfareFen) + ' 元',
     });
   }
   if (cashUse > 0) {
@@ -1237,7 +1422,7 @@ function donateApply(d, userId, input) {
       baseFen: cashFen,
       loveRate: loveRate,
       refNo: rec.donationNo,
-      remark: '爱心捐赠（可兑爱心值），折合 ' + fenText(cashFen) + ' 元',
+      remark: '爱心捐赠（公益余额），折合 ' + fenText(cashFen) + ' 元',
     });
   }
 
@@ -1270,6 +1455,24 @@ function donateApply(d, userId, input) {
         baseFen: merchantGiftFen,
         loveRate: loveRate,
         refNo: rec.donationNo + ':gift',
+        remark: '收到爱心捐赠（公益积分）',
+        scope: 'merchant',
+      });
+    }
+    /*
+     * R3（2026-11-30 P1）：公益积分来源的定向捐赠 1:1 全额划给农户（merchantWelfareFen =
+     * welfareFen，platform 0）。受赠侧与「签到积分捐赠」同一出口（DONATION_INCOME_GIFT +
+     * welfare 桶），refNo 用 ':welfare' 与 ':gift' 区分同单内两段来源，幂等键互不覆盖。
+     */
+    if (merchantWelfareFen > 0) {
+      credit(d, {
+        userId: farmerUserId,
+        type: TX_TYPE.DONATION_INCOME_GIFT,
+        bucket: 'welfare',
+        amount: loveOfFen(merchantWelfareFen, loveRate),
+        baseFen: merchantWelfareFen,
+        loveRate: loveRate,
+        refNo: rec.donationNo + ':welfare',
         remark: '收到爱心捐赠（公益积分）',
         scope: 'merchant',
       });
@@ -1325,6 +1528,7 @@ function donationView(x, forMp) {
     userId: Number(x.userId),
     loveAmount: x.loveAmount,
     giftLove: Number(x.giftLove || 0),
+    welfareLove: Number(x.welfareLove || 0),
     cashLove: Number(x.cashLove || 0),
     amountFen: x.amountFen,
     amountText: fenText(x.amountFen),
@@ -1340,6 +1544,7 @@ function donationView(x, forMp) {
     v.platformFen = Number(x.platformFen || 0);
     v.merchantFen = Number(x.merchantFen || 0);
     v.merchantGiftFen = Number(x.merchantGiftFen || 0);
+    v.merchantWelfareFen = Number(x.merchantWelfareFen || 0);
     v.merchantCashFen = Number(x.merchantCashFen || 0);
     v.targetFarmerId = Number(x.targetFarmerId || 0);
   }
@@ -2145,6 +2350,10 @@ function summaryOf(d, userId) {
     }),
     withdrawEnabled: false,
     records: mine.length,
+    // P1（2026-11-30）：待入账爱心值随 summary 下发（C 端三账户卡片「待入账」小字）。
+    // 复用 pendingOf —— 它的判定与 runDue 严格同源，「该入的账没有对应流水」就是待入账；
+    // 这里只增不改既有字段，老客户端多拿到一个未知字段不受影响。
+    pendingLove: pendingOf(d, userId).total,
   };
 }
 
@@ -2501,6 +2710,9 @@ module.exports = {
   myDonations: myDonations,
   listDonations: listDonations,
   donationView: donationView,
+  // ---- 商家自捐拦截（P0 2026-11-30）：路由与测试复用 ----
+  relatedFarmerIdsOf: relatedFarmerIdsOf,
+  assertNotSelfDonation: assertNotSelfDonation,
   // ---- 公益时长（2026-11-12：购物自动获得 + 运营发放） ----
   DURATION_STATUS: DURATION_STATUS,
   DURATION_SOURCE: DURATION_SOURCE,

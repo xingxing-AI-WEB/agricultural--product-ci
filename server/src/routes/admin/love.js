@@ -2,7 +2,17 @@
 
 const loveValue = require('../../loveValue');
 const adminRules = require('../../adminRules');
+const rules = require('../../rules');
+const util = require('../../util');
 const { bizError } = require('../../http');
+
+/** 运营端台账的昵称列：取不到回空串，前端显示 ID（与 loveValue.userNameOf 同口径） */
+function nicknameOf(d, userId) {
+  const u = (d.users || []).filter(function (x) {
+    return Number(x.userId) === Number(userId);
+  })[0];
+  return u ? String(u.nickname || '') : '';
+}
 
 module.exports = {
   'GET /api/admin/love/accounts': {
@@ -268,6 +278,190 @@ module.exports = {
       );
       ctx.save();
       return out;
+    },
+  },
+
+  /**
+   * 退款回滚审计 + 透支户清单（P1 T3.5，只读）。
+   *
+   * 为什么单独开接口而不复用 /admin/love/transactions：
+   * 退款回收（refund_reverse）是「先给后收」的纠错动作，透支户是它的资损后果 ——
+   * 运营的追偿工作流是「看哪笔回收把谁扣穿了 → 登记追偿」，需要把两份
+   * 数据放同一个视图里；通用流水页承载不了「透户」这个维度。
+   */
+  'GET /api/admin/love/refund-audit': {
+    auth: 'admin',
+    perm: 'fund:risk:view',
+    handle: function (ctx) {
+      const d = ctx.d;
+      const REV = loveValue.TX_TYPE.REFUND_REVERSE;
+      // 全量流水里的退款回收行；unshift 写入 + 显式倒序，不依赖 MySQL SELECT 的物理顺序
+      const refunds = (d.loveTransactions || []).filter(function (t) {
+        return String(t.type || '') === REV;
+      }).sort(function (a, b) {
+        return Number(b.id || 0) - Number(a.id || 0);
+      });
+      const refundTotalLove = refunds.reduce(function (s, t) {
+        return s + loveValue.roundLove(t.amount);
+      }, 0);
+      const page = rules.paginate(refunds, ctx.q.pageNum, ctx.q.pageSize);
+      page.list = page.list.map(function (t) {
+        // 回收流水的 refNo = 单号:来源类型（loveValue.revokeByOrder），取冒号前段还原订单号
+        const refNo = String(t.refNo || '');
+        const orderNo = refNo.indexOf(':') > -1 ? refNo.slice(0, refNo.indexOf(':')) : refNo;
+        return {
+          id: Number(t.id || 0),
+          userId: Number(t.userId || 0),
+          nickname: nicknameOf(d, t.userId),
+          type: REV,
+          typeText: String(t.typeText || '退款回收'),
+          direction: Number(t.direction || -1),
+          amount: loveValue.roundLove(t.amount),
+          balanceAfter: loveValue.roundLove(t.balanceAfter),
+          orderNo: orderNo,
+          refNo: refNo,
+          remark: String(t.remark || ''),
+          createTime: String(t.createTime || ''),
+        };
+      });
+
+      /*
+       * 透支户：balance<0 或 overdraft 旗标置位。两个条件都要查：
+       * 旗标是「禁止消费」的开关（debit/exchange/donate 都拒），balance 是账面事实；
+       * 旗标残留而余额回正（理论上 credit() 已自动清旗）也要列出来，方便运营发现脏状态。
+       */
+      const overdrafts = (d.loveAccounts || []).filter(function (a) {
+        return a.overdraft === true || Number(a.balance) < 0;
+      }).map(function (a) {
+        // 该用户最近一笔回收流水：告诉运营「这笔钱是怎么被扣穿的」
+        const last = (d.loveTransactions || []).filter(function (t) {
+          return String(t.type || '') === REV && Number(t.userId) === Number(a.userId);
+        }).sort(function (x, y) { return Number(y.id || 0) - Number(x.id || 0); })[0];
+        const lastRef = String((last && last.refNo) || '');
+        return {
+          userId: Number(a.userId || 0),
+          nickname: nicknameOf(d, a.userId),
+          balance: loveValue.roundLove(a.balance),
+          totalIn: loveValue.roundLove(a.totalIn),
+          totalOut: loveValue.roundLove(a.totalOut),
+          overdraft: a.overdraft === true,
+          lastReverseTime: last ? String(last.createTime || '') : '',
+          lastOrderNo: lastRef.indexOf(':') > -1 ? lastRef.slice(0, lastRef.indexOf(':')) : lastRef,
+          updateTime: String(a.updateTime || ''),
+        };
+      }).sort(function (a, b) { return a.balance - b.balance; }); // 欠得最多的排最前
+
+      return {
+        refunds: {
+          list: page.list,
+          total: refunds.length,
+          pageNum: Number(page.pageNum || 1),
+          pageSize: Number(page.pageSize || page.list.length || 20),
+        },
+        overdrafts: overdrafts,
+        summary: {
+          refundCount: refunds.length,
+          refundLove: loveValue.roundLove(refundTotalLove),
+          overdraftCount: overdrafts.length,
+        },
+      };
+    },
+  },
+
+  /**
+   * 登记透支追偿（P1 T3.5）。
+   *
+   * 边界与幂等：
+   *   - 仅超管（40308 惯例，与发放爱心值/打款同级 —— 这是对用户资产的处置动作）；
+   *   - 只允许对透支户登记：非透支户登记会让「追偿台账」出现没有欠款的对象，
+   *     运营按它催收就是骚扰（40099）；
+   *   - requestId 幂等：追偿登记本身不动账，重复提交的唯一后果是站内信/日志翻倍，
+   *     所以去重键以操作日志为准（auditLogs 双端落库、JSON/MySQL 驱动都持久化）；
+   *   - **不在本路由解除 overdraft 旗标**：追偿登记是线下动作，钱并没有回来；
+   *     旗标必须等真实入账把 balance 拉回 ≥0 才能清 —— 这件事 loveValue.credit()
+   *     已在做（grant/佣金/奖励入账都会走 credit），本路由只在「余额已 ≥0 但
+   *     旗标残留」的脏状态做一次防御性清旗。不写进 loveValue.js 的原因：
+   *     该文件本轮归 C1 独占维护（文件所有权表），且「登记追偿 ≠ 资产回归」
+   *     的语义应该留在追偿入口自己身上，不污染通用入账逻辑。
+   */
+  'POST /api/admin/love/overdraft/recovery': {
+    auth: 'admin',
+    perm: 'fund:risk:dispose',
+    handle: function (ctx) {
+      const roleCodes = (ctx.admin && ctx.admin.roleCodes) || [];
+      if (roleCodes.indexOf('SUPER_ADMIN') === -1) {
+        throw bizError(40308, '透支追偿登记仅限超级管理员操作');
+      }
+      const userId = Number(ctx.q.userId || 0);
+      if (!userId) throw bizError(40002, '请填写要追偿的用户 ID');
+      const user = (ctx.d.users || []).filter(function (u) {
+        return Number(u.userId) === userId;
+      })[0];
+      if (!userId || !user) throw bizError(40007, '用户不存在');
+      const requestId = String(ctx.q.requestId || '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48);
+      if (!requestId) throw bizError(40002, '缺少 requestId（幂等键），请刷新页面重试');
+      const note = String(ctx.q.note || '').trim().slice(0, 200);
+      if (!note) throw bizError(40002, '请填写追偿说明（联系方式 / 约定还款时间）');
+
+      const acc = loveValue.findAccount(ctx.d, userId);
+      const overdraft = !!acc && (acc.overdraft === true || Number(acc.balance) < 0);
+      if (!overdraft) {
+        throw bizError(40099, '该用户当前不是透支户，无需登记追偿');
+      }
+
+      // 幂等查重：同一 requestId 只登记一次。日志行的 afterJson 落了 requestId 字段，
+      // 解析比对比子串匹配稳（备注里恰好出现相同串也不会误判成重复）。
+      const existed = (ctx.d.auditLogs || []).filter(function (log) {
+        if (log.module !== '爱心值台账' || log.action !== '登记透支追偿') return false;
+        try {
+          const after = JSON.parse(log.afterJson || '{}');
+          return String(after.requestId || '') === requestId && Number(after.userId || 0) === userId;
+        } catch (e) {
+          return false;
+        }
+      })[0];
+      if (existed) {
+        let registeredAt = String(existed.createTime || '');
+        try { registeredAt = String(JSON.parse(existed.afterJson || '{}').registeredAt || registeredAt); } catch (e) {}
+        return {
+          userId: userId,
+          nickname: nicknameOf(ctx.d, userId),
+          requestId: requestId,
+          duplicated: true,
+          registeredAt: registeredAt,
+        };
+      }
+
+      const balanceBefore = acc ? loveValue.roundLove(acc.balance) : 0;
+      adminRules.writeOperationLog(ctx.d, ctx.admin, '爱心值台账', '登记透支追偿',
+        String(userId), (nicknameOf(ctx.d, userId) || '用户 ' + userId) + ' 欠 ' + balanceBefore + ' 爱心值',
+        { balance: balanceBefore, overdraft: acc ? acc.overdraft === true : false },
+        { requestId: requestId, registeredAt: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'), note: note });
+      adminRules.pushAdminMessage(ctx.d, 'fund', '透支追偿已登记',
+        '用户 #' + userId + '（' + nicknameOf(ctx.d, userId) + '）因退款回收欠 ' + balanceBefore +
+          ' 爱心值，已登记追偿（' + requestId + '）：' + note + '。余额回正前该用户禁止兑换/捐赠/抵扣。',
+        '/fund/love',
+        'love-recovery:' + userId + ':' + requestId,
+        { targetRole: 'SUPER_ADMIN' });
+
+      // 防御性清旗：credit() 是正常路径（入账即清），这里兜「余额回正但旗标残留」的脏状态
+      if (acc && acc.overdraft === true && Number(acc.balance) >= 0) {
+        acc.overdraft = false;
+        acc.updateTime = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+        adminRules.writeOperationLog(ctx.d, ctx.admin, '爱心值台账', '解除透支旗标',
+          String(userId), '余额已回正，自动清除 overdraft 旗标', { overdraft: true }, { overdraft: false });
+      }
+
+      ctx.save();
+      return {
+        userId: userId,
+        nickname: nicknameOf(ctx.d, userId),
+        requestId: requestId,
+        balance: balanceBefore,
+        overdraft: acc ? acc.overdraft === true : false,
+        duplicated: false,
+        registeredAt: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
+      };
     },
   },
 };

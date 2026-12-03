@@ -487,11 +487,22 @@ onMounted(() => {
 
 <template>
   <div class="page" v-loading="loading">
-    <!-- 顶部警示条 -->
-    <div class="banner">
-      <b>比例未配置前，配置范围的所有订单将挂起（不计佣，爱心值抵扣上限也未生效）。</b>
-      三项留空即代表「未设置，继承上层」，填完且合计为 100% 才能保存生效。填错比不填更危险。
+    <!-- 页面标题独立成行（设计稿 A33，与 goods/index.vue 同一形态） -->
+    <div class="page-head">
+      <div class="ph-main">
+        <div class="ph-title">分账参数配置</div>
+        <div class="ph-sub">生效范围 L1 全局 / L2 品类 / L3 单品，就近生效；保存即生成新版本，历史只增不删，回滚 = 写新版本</div>
+      </div>
     </div>
+
+    <!-- 顶部警示条：比例未配置订单挂起 / 三项留空=继承上层 / 合计 100% 才能保存 -->
+    <el-alert
+      type="warning"
+      :closable="false"
+      show-icon
+      title="比例未配置前，配置范围的所有订单将挂起（不计佣，爱心值抵扣上限也未生效）"
+      description="三项留空即代表「未设置，继承上层」，填完且合计为 100% 才能保存生效。填错比不填更危险。"
+    />
 
     <div class="main-grid">
       <!-- 左列：表单卡流 -->
@@ -790,28 +801,28 @@ onMounted(() => {
             </div>
             <div class="line">
               <span class="name">供货方所得</span>
-              <span class="val">{{ money(trial.before.supplierFen) }}</span>
-              <span class="val after" :class="{ changed: trial.after.supplierFen !== trial.before.supplierFen }">{{ money(trial.after.supplierFen) }}</span>
+              <span class="val price" :class="{ none: trial.before.supplierFen === null }">{{ money(trial.before.supplierFen) }}</span>
+              <span class="val after price" :class="{ changed: trial.after.supplierFen !== trial.before.supplierFen, none: trial.after.supplierFen === null }">{{ money(trial.after.supplierFen) }}</span>
             </div>
             <div class="line">
               <span class="name">平台服务费</span>
-              <span class="val">{{ money(trial.before.platformFen) }}</span>
-              <span class="val after" :class="{ changed: trial.after.platformFen !== trial.before.platformFen }">{{ money(trial.after.platformFen) }}</span>
+              <span class="val price" :class="{ none: trial.before.platformFen === null }">{{ money(trial.before.platformFen) }}</span>
+              <span class="val after price" :class="{ changed: trial.after.platformFen !== trial.before.platformFen, none: trial.after.platformFen === null }">{{ money(trial.after.platformFen) }}</span>
             </div>
             <div class="line">
               <span class="name">爱心推广员科目<small class="sub">（佣金池来源）</small></span>
-              <span class="val">{{ money(trial.before.promoterFen) }}</span>
-              <span class="val after" :class="{ changed: trial.after.promoterFen !== trial.before.promoterFen }">{{ money(trial.after.promoterFen) }}</span>
+              <span class="val price" :class="{ none: trial.before.promoterFen === null }">{{ money(trial.before.promoterFen) }}</span>
+              <span class="val after price" :class="{ changed: trial.after.promoterFen !== trial.before.promoterFen, none: trial.after.promoterFen === null }">{{ money(trial.after.promoterFen) }}</span>
             </div>
             <div class="line">
               <span class="name">佣金池<small class="sub">（本人 / 推荐人）</small></span>
-              <span class="val">{{ money(trial.before.poolFen) }}</span>
-              <span class="val after" :class="{ changed: trial.after.poolFen !== trial.before.poolFen }">{{ money(trial.after.poolFen) }}</span>
+              <span class="val price" :class="{ none: trial.before.poolFen === null }">{{ money(trial.before.poolFen) }}</span>
+              <span class="val after price" :class="{ changed: trial.after.poolFen !== trial.before.poolFen, none: trial.after.poolFen === null }">{{ money(trial.after.poolFen) }}</span>
             </div>
             <div class="line line-sub">
               <span class="name">其中：本人 / 推荐人</span>
-              <span class="val">{{ poolSplit(trial.before) }}</span>
-              <span class="val after">{{ poolSplit(trial.after) }}</span>
+              <span class="val price" :class="{ none: poolSplit(trial.before) === '—' }">{{ poolSplit(trial.before) }}</span>
+              <span class="val after price" :class="{ none: poolSplit(trial.after) === '—' }">{{ poolSplit(trial.after) }}</span>
             </div>
             <div class="check" :class="threeState === 'bad' || shareState === 'bad' || poolState === 'bad' ? 'bad' : 'ok'">
               {{ threeState === 'bad' ? `✗ 三科目合计 ${threeSum?.toFixed(2)}% ≠ 100%` :
@@ -833,20 +844,6 @@ onMounted(() => {
 </template>
 
 <style scoped lang="scss">
-.banner {
-  margin-bottom: 16px;
-  padding: 12px 14px;
-  background: #fbf1e6;
-  border: 1px solid #f0d9be;
-  border-radius: 10px;
-  color: #7a4a16;
-  font-size: 13px;
-
-  b {
-    color: var(--amber, #c96a20);
-  }
-}
-
 .main-grid {
   display: flex;
   gap: 16px;
@@ -901,18 +898,18 @@ onMounted(() => {
   padding: 4px 10px;
   border-radius: 8px;
   font-size: 12px;
-  background: var(--green-50, #e8f1ec);
-  color: var(--green-700, #2e6b4a);
+  background: var(--green-100);
+  color: var(--green-700);
 
   &.ok {
-    background: #eaf3de;
-    color: #3b6d11;
+    background: var(--green-100);
+    color: var(--green-700);
   }
 
   &.bad,
   &.partial {
-    background: #fbeaea;
-    color: #a32d2d;
+    background: var(--red-100);
+    color: var(--red);
   }
 }
 
@@ -926,17 +923,17 @@ onMounted(() => {
   gap: 10px;
   margin-top: 10px;
   padding: 10px 12px;
-  background: #f2f5f3;
-  border: 1px dashed #9dbcae;
+  background: var(--green-100);
+  border: 1px dashed var(--green-300);
   border-radius: 8px;
-  color: var(--green-700, #2e6b4a);
+  color: var(--green-700);
   font-size: 12px;
 
   .dot {
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--green-700, #2e6b4a);
+    background: var(--green-700);
     flex: none;
   }
 }
@@ -1019,8 +1016,14 @@ onMounted(() => {
     font-variant-numeric: tabular-nums;
     font-weight: 600;
 
+    /* 金额：serif + amber（.price）；未配置时灰字占位 */
+    &.none {
+      color: var(--ink-3);
+      font-family: var(--font-sans);
+    }
+
     &.after.changed {
-      color: var(--amber, #c96a20);
+      color: var(--amber-700);
     }
   }
 }
@@ -1044,13 +1047,13 @@ onMounted(() => {
   text-align: center;
 
   &.ok {
-    background: #eaf3de;
-    color: #3b6d11;
+    background: var(--green-100);
+    color: var(--green-700);
   }
 
   &.bad {
-    background: #fbeaea;
-    color: #a32d2d;
+    background: var(--red-100);
+    color: var(--red);
   }
 }
 

@@ -1,64 +1,89 @@
 <!--
-  乡善集 · 启动页 v3（1105 反馈重做）
-  原来「乡善集」最大、副标题「一起做公益」最小 —— 主张被品牌名压住了。
-  现在反过来：一句话主张做主视觉，品牌名退成印章落款，
-  并明确告诉用户「公益怎么发生」（看故事 / 买农货 / 分享），点进去就知道干什么。
+  乡善集 · 启动页 v4（按设计稿 M29 重做）
+  版式：左上角纸胶带标语 / 顶部品牌落款（圆徽 + 红印章）
+        中部竖排主张（左） + 竖排副句（右） / 三张带胶带的便签 / 描边入口按钮
+        底部乡村山峦（CSS 绘制，不依赖外部图）+ 页脚提示
 -->
 <view class="launch" bindtap="skip">
 
-  <!-- 底纹：牛皮纸颗粒 + 远山线稿 + 两条和纸胶带 -->
+  <!-- 底纹：牛皮纸颗粒 + 底部乡村山峦（纯 CSS，避免 SVG 在小程序端的兼容差异） -->
   <view class="deco">
     <view class="grain"></view>
-    <image class="mountains" src="/assets/images/launch-mountains.png" mode="widthFix" />
-    <view class="tape tape-l" style="top:{{tapeTopPx}}px"></view>
-    <view class="tape tape-r" style="top:{{tapeTopPx}}px"></view>
+    <view class="village">
+      <view class="v-hill v-hill-1"></view>
+      <view class="v-hill v-hill-2"></view>
+      <view class="v-hill v-hill-3"></view>
+      <view class="v-field"></view>
+      <view class="v-house v-house-1"></view>
+      <view class="v-house v-house-2"></view>
+      <view class="v-house v-house-3"></view>
+      <view class="v-tree v-tree-1"></view>
+      <view class="v-tree v-tree-2"></view>
+    </view>
+  </view>
+
+  <!-- 左上角纸胶带标语 -->
+  <view class="tape-note anim-1" style="top:{{tapeTopPx}}px">
+    <view class="tape-note-t">小小善意</view>
+    <view class="tape-note-t">也能长出大大的希望</view>
   </view>
 
   <view class="stack" style="padding-top:{{stackTopPx}}px">
-    <!-- 品牌落款：小 logo + 印章名 -->
-    <view class="brand anim-1">
+    <!-- 品牌落款：圆形徽标 + 名字 + 红印章 -->
+    <view class="brand anim-2">
       <view class="logo-wrap">
         <image class="logo" src="/assets/images/launch-logo.png" mode="aspectFit" />
       </view>
-      <view class="brand-nm serif">乡善集</view>
+      <view class="brand-row">
+        <view class="brand-nm serif">乡善集</view>
+        <view class="brand-seal serif">乡善集</view>
+      </view>
       <view class="brand-sub">助残增收 · 产地直供 · 乡村振兴</view>
     </view>
 
-    <!-- 主张：一起做公益（1105 会议：五个字改竖排） -->
-    <view class="hero anim-2">
-      <!-- 视觉上逐字竖排；保留一句无障碍/静态检查可见的完整文案 -->
+    <!-- 主张：左侧竖排「一起做公益」+ 右侧竖排副句 -->
+    <view class="hero anim-3">
       <text class="hero-a11y">一起做公益</text>
-      <view class="hero-v">
-        <text class="hero-char serif">一</text>
-        <text class="hero-char serif">起</text>
-        <text class="hero-char serif">做</text>
-        <text class="hero-char serif">公</text>
-        <text class="hero-char serif">益</text>
+      <view class="hero-left">
+        <view class="hero-v">
+          <text class="hero-char serif">一</text>
+          <text class="hero-char serif">起</text>
+          <text class="hero-char serif">做</text>
+          <text class="hero-char serif">公</text>
+          <text class="hero-char serif">益</text>
+        </view>
       </view>
-      <view class="hero-rule"></view>
-      <view class="hero-d">一个人的善意很小，一群人的善意能改一块田</view>
+      <view class="hero-right">
+        <view class="hero-side">一个人的善意很小，一群人的善意能改一块田</view>
+      </view>
     </view>
 
-    <!-- 公益怎么发生：三张小便签，点进去之前先看懂 -->
-    <view class="notes anim-3">
+    <!-- 公益怎么发生：三张带纸胶带的便签 -->
+    <view class="notes anim-4">
       <view class="note note-1">
+        <view class="note-tape note-tape-1"></view>
         <text class="note-k serif">看</text>
+        <view class="note-rule"></view>
         <text class="note-t">一个真实故事</text>
       </view>
       <view class="note note-2">
+        <view class="note-tape note-tape-2"></view>
         <text class="note-k serif">买</text>
+        <view class="note-rule"></view>
         <text class="note-t">一份农户好物</text>
       </view>
       <view class="note note-3">
+        <view class="note-tape note-tape-3"></view>
         <text class="note-k serif">享</text>
+        <view class="note-rule"></view>
         <text class="note-t">一次顺手转发</text>
       </view>
     </view>
 
-    <!-- 主按钮：手账里「按下去会陷一点」的纸按钮 -->
-    <view class="go anim-4">
+    <!-- 入口：设计稿是描边款（浅底 + 深绿描边） -->
+    <view class="go anim-5">
       <text class="go-t">推开集市门</text>
-      <view class="go-ic ic ic-chevron-right-white"></view>
+      <view class="go-ic ic ic-chevron-right-green"></view>
     </view>
   </view>
 

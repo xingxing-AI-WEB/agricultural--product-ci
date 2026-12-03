@@ -10,14 +10,23 @@
 
   <block wx:else>
     <!-- 店铺抬头：公示要有明确的归属对象，只挂一张证照没有主体归属等于没说 -->
+    <!-- 店铺抬头（设计稿 M08）：浅纸卡 + 店名 + 核验徽标 + 右侧叶枝红章 -->
     <view class="sl-hero">
-      <view class="sl-hero-shop">{{name}}</view>
-      <view wx:if="{{license.disclosed}}" class="sl-hero-badge">
-        <view class="sl-dot"></view>
-        <text>平台已核验</text>
+      <view class="sl-hero-main">
+        <view class="sl-hero-top">
+          <text class="sl-hero-shop">{{name}}</text>
+          <view wx:if="{{license.disclosed}}" class="sl-hero-badge">
+            <text>平台已核验</text>
+          </view>
+          <view wx:else class="sl-hero-badge sl-hero-badge-dim">
+            <text>暂未公示</text>
+          </view>
+        </view>
+        <view class="sl-hero-d">按《电子商务法》第十五条公示</view>
       </view>
-      <view wx:else class="sl-hero-badge sl-hero-badge-dim">
-        <text>暂未公示</text>
+      <view class="sl-hero-art">
+        <view class="sl-hero-leaf"></view>
+        <view class="sl-hero-seal serif">乡善集</view>
       </view>
     </view>
 

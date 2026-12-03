@@ -598,6 +598,10 @@ CREATE TABLE IF NOT EXISTS `charity_projects` (
   `sort`         INT NOT NULL DEFAULT 0,
   `start_time`   VARCHAR(32) NOT NULL DEFAULT '',
   `end_time`     VARCHAR(32) NOT NULL DEFAULT '',
+  `audit_status` TINYINT NOT NULL DEFAULT 1 COMMENT '审核状态：0 待审 / 1 通过 / 2 驳回（存量行=通过；新建行由保存方显式写 0）',
+  `audit_note`   VARCHAR(255) NOT NULL DEFAULT '' COMMENT '审核意见（驳回必填）',
+  `audit_time`   VARCHAR(32) NOT NULL DEFAULT '' COMMENT '审核时间',
+  `audit_admin_name` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '审核操作人',
   `update_time`  VARCHAR(32) NOT NULL DEFAULT '',
   PRIMARY KEY (`project_id`)
 ) ENGINE=InnoDB COMMENT='爱心捐赠公益项目公示配置';
@@ -688,6 +692,7 @@ CREATE TABLE IF NOT EXISTS `settlements` (
   `operator_id`    INT NULL,
   `settle_time`    VARCHAR(32) NOT NULL DEFAULT '',
   `create_time`    VARCHAR(32) NOT NULL DEFAULT '',
+  `data_version`   INT NOT NULL DEFAULT 1 COMMENT '数据版本：1 新数据 / 0 老系统迁移数据（映射与 COLUMN_MIGRATIONS 已有，此处补齐建表列，audit_roundtrip 门禁）',
   PRIMARY KEY (`settlement_no`),
   KEY `idx_farmer` (`farmer_id`)
 ) ENGINE=InnoDB COMMENT='T+1 结算单（人工打款，系统只记账）';
@@ -702,6 +707,7 @@ CREATE TABLE IF NOT EXISTS `debts` (
   `status`              TINYINT NOT NULL DEFAULT 0 COMMENT '0 挂账中/1 已抵扣/2 追讨中/3 已核销',
   `deduct_settlement_no` VARCHAR(32) NOT NULL DEFAULT '',
   `create_time`         VARCHAR(32) NOT NULL DEFAULT '',
+  `data_version`        INT NOT NULL DEFAULT 1 COMMENT '数据版本：1 新数据 / 0 老系统迁移数据（映射与 COLUMN_MIGRATIONS 已有，此处补齐建表列，audit_roundtrip 门禁）',
   PRIMARY KEY (`id`),
   KEY `idx_status` (`status`)
 ) ENGINE=InnoDB COMMENT='农户欠款挂账（已结算后退款，下期抵扣）';
@@ -1307,13 +1313,15 @@ CREATE TABLE IF NOT EXISTS `donations` (
   `donation_no`      VARCHAR(32) NOT NULL COMMENT '捐赠编号 DN+日期+6位',
   `user_id`          BIGINT NOT NULL,
   `love_amount`      INT NOT NULL DEFAULT 0 COMMENT '捐赠爱心值（整数个）',
-  `gift_love`        INT NOT NULL DEFAULT 0 COMMENT '其中签到积分个数',
-  `cash_love`        INT NOT NULL DEFAULT 0 COMMENT '其中可兑爱心值个数',
+  `gift_love`        INT NOT NULL DEFAULT 0 COMMENT '其中暖心值（签到积分）个数',
+  `welfare_love`     INT NOT NULL DEFAULT 0 COMMENT '其中公益积分个数（P1 拆桶；余额可为小数，落库四舍五入，资金口径以 fen 列为准）',
+  `cash_love`        INT NOT NULL DEFAULT 0 COMMENT '其中公益余额（可兑爱心值）个数',
   `amount_fen`       INT NOT NULL DEFAULT 0 COMMENT '折算金额（分）',
   `platform_fen`     INT NOT NULL DEFAULT 0 COMMENT '平台 20% 科目（分）',
   `merchant_fen`     INT NOT NULL DEFAULT 0 COMMENT '商家 80% 科目（分）',
-  `merchant_gift_fen` BIGINT NOT NULL DEFAULT 0 COMMENT '签到来源的商户份额（进公益积分）',
-  `merchant_cash_fen` BIGINT NOT NULL DEFAULT 0 COMMENT '现金来源的商户份额（进可兑桶）',
+  `merchant_gift_fen` BIGINT NOT NULL DEFAULT 0 COMMENT '暖心值来源的商户份额（进公益积分）',
+  `merchant_welfare_fen` BIGINT NOT NULL DEFAULT 0 COMMENT '公益积分来源划给农户的份额（定向农户 100% / 项目 0，P1 R3）',
+  `merchant_cash_fen` BIGINT NOT NULL DEFAULT 0 COMMENT '公益余额来源的商户份额（进可兑桶）',
   `love_rate`        INT NOT NULL DEFAULT 10 COMMENT '汇率快照',
   `target_farmer_id` BIGINT NOT NULL DEFAULT 0 COMMENT '定向农户（0=平台统筹）',
   `target_project_id` INT NOT NULL DEFAULT 0,
@@ -1323,6 +1331,30 @@ CREATE TABLE IF NOT EXISTS `donations` (
   UNIQUE KEY `uk_donation_no` (`donation_no`),
   KEY `idx_user` (`user_id`)
 ) ENGINE=InnoDB COMMENT='爱心捐赠台账（平台/商家两科目独立核算）';
+
+-- ---------------------------------------------------------------------------
+-- 爱心值 P0（2026-11-30）：商家自捐拦截风控事件（只增不改的审计台账）
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS `risk_events` (
+  `event_id`          INT NOT NULL COMMENT '显式分配（d.seq.riskEvent），非自增：同 donations 的做法，缺主键会被 tracker 静默忽略',
+  `type`              VARCHAR(32) NOT NULL DEFAULT 'self_donation' COMMENT '事件类型（P0 仅自捐，P1 扩聚类规则时追加）',
+  `rule`              VARCHAR(32) NOT NULL DEFAULT '' COMMENT '命中规则：SELF_DONATION_DIRECT / SELF_DONATION_SHOP_OWNER / SELF_DONATION_DELEGATE',
+  `user_id`           BIGINT NOT NULL DEFAULT 0 COMMENT '发起捐赠的用户',
+  `target_farmer_id`  BIGINT NOT NULL DEFAULT 0 COMMENT '目标农户（0=未定向农户）',
+  `target_project_id` INT NOT NULL DEFAULT 0 COMMENT '目标公益项目（0=非项目）',
+  `amount`            DECIMAL(12,2) NOT NULL DEFAULT 0 COMMENT '尝试捐赠的爱心值个数（拦截点在金额校验前，原样留痕）',
+  `blocked`           TINYINT NOT NULL DEFAULT 1 COMMENT '1 已拦截（P0 事件恒为 1；留列兼容 P1「放行但记录」）',
+  `status`            TINYINT NOT NULL DEFAULT 0 COMMENT '复核状态：0 待复核 / 1 确认违规 / 2 误报放行（P1 B 端复核页写入）',
+  `review_note`       VARCHAR(255) NOT NULL DEFAULT '' COMMENT '复核意见',
+  `review_admin_id`   BIGINT NOT NULL DEFAULT 0 COMMENT '复核操作人 ID',
+  `review_admin_name` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '复核操作人姓名',
+  `review_time`       VARCHAR(32) NOT NULL DEFAULT '' COMMENT '复核时间',
+  `create_time`       VARCHAR(32) NOT NULL DEFAULT '',
+  PRIMARY KEY (`event_id`),
+  KEY `idx_user` (`user_id`),
+  KEY `idx_rule` (`rule`)
+) ENGINE=InnoDB COMMENT='爱心风控事件（商家自捐拦截，供运营复核页查询）';
 
 -- 公益时长账本（2026-11-12：购物自动发放 + 运营发放；历史爱心值兑换单保留只读/审核）
 CREATE TABLE IF NOT EXISTS `duration_orders` (
@@ -1462,3 +1494,32 @@ CREATE TABLE IF NOT EXISTS `stock_rollback_log` (
 
 CREATE TABLE IF NOT EXISTS `order_status_log_archive` LIKE `order_status_log`;
 CREATE TABLE IF NOT EXISTS `payment_notify_events_archive` LIKE `payment_notify_events`;
+
+-- ==================================================================
+-- 平台设置（设计稿 A45）：全站级配置（费率、时效、合规开关）
+-- 单行表：id 恒为 1，写入即覆盖；历史留痕走 audit_logs
+-- ==================================================================
+CREATE TABLE IF NOT EXISTS `platform_settings` (
+  `id`                     INT NOT NULL DEFAULT 1,
+  `platform_name`          VARCHAR(64)  NOT NULL DEFAULT '乡善集',
+  `app_id`                 VARCHAR(64)  NOT NULL DEFAULT '',
+  `operator_subject`       VARCHAR(128) NOT NULL DEFAULT '',
+  `icp_no`                 VARCHAR(64)  NOT NULL DEFAULT '',
+  `service_fee_bp`         INT NOT NULL DEFAULT 500 COMMENT '平台服务费万分比，500=5%',
+  `tech_fee_mode`          VARCHAR(16) NOT NULL DEFAULT 'order' COMMENT 'order=订单金额 / paid=实付金额',
+  `tax_rate_bp`            INT NOT NULL DEFAULT 150,
+  `damage_window_days`     INT NOT NULL DEFAULT 7,
+  `auto_confirm_days`      INT NOT NULL DEFAULT 7,
+  `after_sale_days`        INT NOT NULL DEFAULT 15,
+  `deliver_hours`          INT NOT NULL DEFAULT 48,
+  `overtime_remind_hours`  INT NOT NULL DEFAULT 24,
+  `express_whitelist`      VARCHAR(255) NOT NULL DEFAULT '中通,圆通,申通,韵达,极兔,邮政',
+  `remote_provinces`       VARCHAR(255) NOT NULL DEFAULT '新疆,西藏,青海,内蒙古',
+  `license_public`         TINYINT NOT NULL DEFAULT 1 COMMENT '经营主体证照公示',
+  `food_qual_required`     TINYINT NOT NULL DEFAULT 1 COMMENT '食品经营资质必传',
+  `material_auto_delete`   TINYINT NOT NULL DEFAULT 0 COMMENT '认证材料 24h 自动删除（法定必开）',
+  `sensitive_mask`         TINYINT NOT NULL DEFAULT 1 COMMENT '敏感信息脱敏展示',
+  `update_time`            VARCHAR(32) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB COMMENT='平台设置（单行）';
+

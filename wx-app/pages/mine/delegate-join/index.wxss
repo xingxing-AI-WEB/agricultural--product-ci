@@ -1,133 +1,290 @@
+
+/* ============================================================
+ * 加入商家（代管）· 设计稿 M18
+ * 盾牌圆标 + 大标题 + 橙色手绘下划线 → 6 格邀请码 + 粘贴
+ * → 深绿大按钮 → 双栏「可以 / 不能」清单 + 纸胶带叶枝
+ * ============================================================ */
+
+.page {
+  min-height: 100vh;
+  padding-bottom: 40rpx;
+}
+
 .dj-body {
-  padding: 18rpx 27rpx 60rpx;
+  padding: 0 27rpx;
 }
 
-.dj-intro {
-  padding: 24rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
-  border-radius: 20rpx;
+/* ---------------- 顶部英雄区 ---------------- */
+.dj-hero {
+  position: relative;
+  text-align: center;
+  padding: 24rpx 0 30rpx;
+  overflow: hidden;
 }
-.dj-intro-t {
-  font-size: 29rpx;
-  font-weight: 600;
-  color: #3B3226;
-}
-.dj-intro-d {
-  margin-top: 10rpx;
-  font-size: 22rpx;
-  line-height: 1.6;
-  color: #7A6C58;
-}
-
-.dj-field {
+.dj-hero-ic {
+  width: 130rpx;
+  height: 130rpx;
+  margin: 0 auto 18rpx;
+  border-radius: 50%;
+  background: #E7EFE6;
   display: flex;
   align-items: center;
-  gap: 14rpx;
-  margin-top: 22rpx;
-  padding: 0 20rpx;
+  justify-content: center;
+}
+.dj-hero-icn {
+  width: 66rpx;
+  height: 66rpx;
+}
+.dj-hero-t {
+  font-size: 44rpx;
+  font-weight: 700;
+  color: #2F5C46;
+  line-height: 1.35;
+  letter-spacing: 1rpx;
+}
+/* 标题下的橙色手绘下划线 */
+.dj-hero-rule {
+  width: 260rpx;
+  height: 5rpx;
+  margin: 12rpx auto 0;
+  background: rgba(201, 100, 47, 0.6);
+  border-radius: 4rpx;
+}
+.dj-hero-d {
+  margin-top: 16rpx;
+  font-size: 22rpx;
+  line-height: 1.7;
+  color: #7A6C58;
+}
+/* 左侧叶枝 */
+.dj-hero-leaf {
+  position: absolute;
+  left: 6rpx;
+  bottom: 60rpx;
+  width: 58rpx;
+  height: 96rpx;
+  background: radial-gradient(ellipse at 30% 30%, rgba(120, 160, 130, 0.7), rgba(120, 160, 130, 0.16) 72%);
+  border-radius: 50% 12% 50% 12%;
+  transform: rotate(-18deg);
+}
+
+/* ---------------- 邀请码卡 ---------------- */
+.dj-card {
+  position: relative;
+  padding: 28rpx 26rpx;
   background: #FFFDF6;
   border: 1rpx solid #E6D7BC;
-  border-radius: 18rpx;
+  border-radius: 24rpx;
+  box-shadow: 0 5rpx 0 rgba(230, 215, 188, 0.45);
 }
-.dj-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 96rpx;
-  font-size: 25rpx;
+.dj-card-t {
+  font-size: 28rpx;
+  font-weight: 700;
   color: #3B3226;
 }
+/* 右上纸胶带 */
+.dj-card::after {
+  content: '';
+  position: absolute;
+  right: 18rpx;
+  top: -12rpx;
+  width: 96rpx;
+  height: 32rpx;
+  background: rgba(217, 200, 165, 0.85);
+  transform: rotate(6deg);
+  border-radius: 2rpx;
+}
+.dj-code-row {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  margin-top: 20rpx;
+}
+/* 6 格邀请码：真实输入框透明覆盖在格子之上 */
+.dj-code-boxes {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.dj-code-input {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  height: 84rpx;
+  opacity: 0;
+  z-index: 2;
+}
+.dj-code-grid {
+  display: flex;
+  gap: 12rpx;
+}
+.dj-box {
+  flex: 1;
+  min-width: 0;
+  height: 84rpx;
+  border-radius: 14rpx;
+  border: 1rpx solid #E6D7BC;
+  background: #FFFDF6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 40rpx;
+  font-weight: 700;
+  color: #2F5C46;
+  line-height: 1;
+}
+.dj-box.filled {
+  border-color: rgba(47, 92, 70, 0.4);
+}
 .dj-input-ph {
-  color: #A79A84;
-  font-size: 24rpx;
+  color: transparent;
 }
 .dj-paste {
   flex: 0 0 auto;
-  padding: 10rpx 22rpx;
-  font-size: 23rpx;
+  padding: 0 8rpx;
+  font-size: 25rpx;
   color: #2F5C46;
-  background: #DDE9DA;
-  border-radius: 999rpx;
+  font-weight: 600;
+  border-left: 1rpx solid #EFE7D8;
+  padding-left: 22rpx;
 }
 
+/* ---------------- 主按钮 ---------------- */
 .dj-btn {
-  margin-top: 26rpx;
-  padding: 28rpx;
+  margin-top: 32rpx;
+  height: 96rpx;
+  line-height: 96rpx;
   text-align: center;
-  font-size: 28rpx;
-  font-weight: 600;
-  color: #FFFDF6;
-  background: #2F5C46;
   border-radius: 999rpx;
+  background: #2F5C46;
+  color: #FFFDF6;
+  font-size: 30rpx;
+  font-weight: 600;
+  letter-spacing: 1rpx;
+  box-shadow: 0 8rpx 20rpx rgba(35, 69, 53, 0.22);
 }
 .dj-btn.is-disabled {
-  background: #8FB3A0;
+  opacity: 0.45;
 }
 
+/* ---------------- 代管能做什么 ---------------- */
 .dj-scope {
-  margin-top: 30rpx;
-  padding: 22rpx 24rpx;
-  background: #FBF6E8;
-  border: 1rpx dashed #E6D7BC;
-  border-radius: 20rpx;
+  position: relative;
+  overflow: hidden;
+  margin-top: 34rpx;
+  padding: 30rpx 26rpx 28rpx;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  border-radius: 24rpx;
 }
 .dj-scope-t {
-  font-size: 23rpx;
-  font-weight: 600;
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #3B3226;
+  margin-bottom: 20rpx;
+}
+.dj-scope-cols {
+  display: flex;
+  gap: 26rpx;
+}
+.dj-col {
+  flex: 1;
+  min-width: 0;
+}
+.dj-col-hd {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  margin-bottom: 14rpx;
+}
+.dj-col-ic {
+  width: 32rpx;
+  height: 32rpx;
+}
+.dj-col-t {
+  font-size: 28rpx;
+  font-weight: 700;
   color: #2F5C46;
 }
-.dj-scope-t.no {
-  margin-top: 16rpx;
-  color: #C44B3B;
+.dj-col-no .dj-col-t {
+  color: #7A6C58;
 }
-.dj-scope-li {
-  margin-top: 10rpx;
+.dj-col-li {
   font-size: 22rpx;
-  line-height: 1.5;
-  color: #3B3226;
+  line-height: 1.85;
+  color: #7A6C58;
+}
+/* 左上纸胶带 */
+.dj-scope-tape {
+  position: absolute;
+  left: -14rpx;
+  top: -10rpx;
+  width: 80rpx;
+  height: 28rpx;
+  background: rgba(168, 196, 172, 0.8);
+  transform: rotate(-8deg);
+  border-radius: 2rpx;
+}
+/* 右下叶枝 */
+.dj-scope-leaf {
+  position: absolute;
+  right: 14rpx;
+  bottom: 10rpx;
+  width: 56rpx;
+  height: 92rpx;
+  background: radial-gradient(ellipse at 30% 30%, rgba(120, 160, 130, 0.7), rgba(120, 160, 130, 0.16) 72%);
+  border-radius: 50% 12% 50% 12%;
+  transform: rotate(14deg);
 }
 
+/* ---------------- 页脚 ---------------- */
 .dj-foot {
-  margin-top: 28rpx;
-  padding: 0 8rpx;
+  margin-top: 40rpx;
+  text-align: center;
   font-size: 21rpx;
-  line-height: 1.6;
   color: #A79A84;
+  letter-spacing: 1rpx;
 }
 
+/* ---------------- 已在代管态 ---------------- */
 .dj-cur {
-  padding: 28rpx 24rpx;
-  background: #DDE9DA;
-  border: 1rpx solid #8FB3A0;
-  border-radius: 20rpx;
+  padding: 30rpx 28rpx;
+  background: #E7EFE6;
+  border: 1rpx solid rgba(47, 92, 70, 0.14);
+  border-radius: 24rpx;
 }
 .dj-cur-t {
-  font-size: 28rpx;
-  font-weight: 600;
-  color: #234535;
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #2F5C46;
 }
 .dj-cur-d {
-  margin-top: 10rpx;
+  margin-top: 8rpx;
   font-size: 22rpx;
-  color: #2F5C46;
+  color: #5C5344;
 }
 .dj-cur-btn {
   margin-top: 22rpx;
-  padding: 24rpx;
+  height: 88rpx;
+  line-height: 88rpx;
   text-align: center;
-  font-size: 27rpx;
-  font-weight: 600;
-  color: #FFFDF6;
-  background: #2F5C46;
   border-radius: 999rpx;
+  background: #2F5C46;
+  color: #FFFDF6;
+  font-size: 28rpx;
+  font-weight: 600;
 }
 .dj-cur-exit {
-  margin-top: 20rpx;
-  padding: 22rpx;
+  margin-top: 22rpx;
+  height: 88rpx;
+  line-height: 88rpx;
   text-align: center;
-  font-size: 25rpx;
-  color: #C44B3B;
+  border-radius: 999rpx;
   background: #FFFDF6;
   border: 1rpx solid #E6D7BC;
-  border-radius: 20rpx;
+  color: #C0442F;
+  font-size: 27rpx;
+  font-weight: 600;
 }

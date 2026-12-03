@@ -4,6 +4,9 @@
   <view wx:elif="{{failed}}" class="pd-state" bindtap="onRetry">加载失败，点此重试</view>
   <block wx:else>
     <view class="pd-hero">
+
+    <!-- 手绘爱心发芽装饰（设计稿） -->
+    <love-sprout size="100" class="lpd-art" />
       <image class="pd-cover" src="{{project.cover}}" mode="aspectFill" />
       <view class="pd-hero-mask"></view>
       <view class="pd-hero-tx">
@@ -37,12 +40,26 @@
     </view>
     <view class="pd-card pd-donate">
       <view class="pd-sec-t">捐出爱心值</view>
-      <view class="pd-balance">可兑换爱心值 {{cashBalance}} 个 · 1 元 = {{loveRate}} 爱心值</view>
+      <!--
+        可用爱心资产（P1 混合口径）：项目捐赠由服务端按 公益积分→暖心值→公益余额 自动拆桶，
+        前端不感知桶，只展示总数 + 分桶明细（老服务端缺桶时只显示总数）。
+      -->
+      <view class="pd-balance">可用爱心资产 {{assetsText}} 个 · 1 元 = {{loveRate}} 爱心值</view>
+      <view wx:if="{{hasBuckets}}" class="pd-balance-sub">暖心值 {{giftText}} / 公益积分 {{welfareText}} / 公益余额 {{cashText}}</view>
       <view wx:if="{{!canDonate}}" class="pd-tip">{{tip}}</view>
       <block wx:else>
         <view class="pd-input-row">
           <input class="pd-input" type="number" value="{{amount}}" placeholder="至少 {{minLove}} 个" bindinput="onAmountInput" />
-          <text class="pd-all" bindtap="onAll">全部</text>
+        </view>
+        <!-- 快捷档（R5）：1/5/20/50/全部，「全部」= 可用合计 -->
+        <view class="pd-tiers">
+          <view wx:for="{{tiers}}" wx:key="label" class="pd-tier" data-love="{{item.love}}" bindtap="onTierTap">{{item.label}}</view>
+        </view>
+        <view wx:if="{{inputTip}}" class="pd-tip warn">{{inputTip}}</view>
+        <!-- 差额引导（R4）：「去赚暖心值」实心为推荐出路，「捐出全部可用」描边防误触 -->
+        <view wx:if="{{showGuide}}" class="pd-guide">
+          <view class="pd-guide-btn pri" bindtap="onGoEarn">去赚暖心值</view>
+          <view class="pd-guide-btn" bindtap="onDonateAll">捐出全部可用</view>
         </view>
         <view class="pd-calc">约 ¥{{amountText}}</view>
       </block>

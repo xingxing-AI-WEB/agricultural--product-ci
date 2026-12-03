@@ -2,11 +2,24 @@
  * 爱心捐赠（F 批次）
  *
  * 口径（与 server/src/loveValue.js donateApply 一致）：
- *   - 只捐整数个，最低 donateMinLove 个（服务端下发，默认 10 = 1 元）
+ *   - 只捐整数个，最低 donateMinLove 个 —— 默认 1（服务端下发），持有少量爱心值也能捐出
  *   - 折算金额平台 20% / 商家 80% 自动拆分 —— 那是平台与商家的核算口径，
  *     C 端只展示「捐了多少个、约多少钱」，不摊给用户
  *   - **不可撤回**：捐赠即时扣减出账，没有「拒绝退回」的状态机
  *     （与兑换单的本质区别：兑换是先扣钱后给钱、需要可拒；捐赠是即时入慈善账的消耗）
+ *
+ * 商家防呆（2026-11-30 P0，自捐拦截）：
+ *   - 服务端 40310 是最后防线（风控事件落库 + 文案透传）；前端负责「别让用户走到那一步」：
+ *     自家店不进可选列表（原生 picker 无法单行置灰，剔除是兜底）、
+ *     商家进页展示可关闭的横幅告知（S1）、定向进入自家店时不预选并给明确提示（S2）。
+ *   - selfRelated / viewerIsMerchant 由服务端登录态下发（farmer/list），
+ *     匿名或老版本服务端没有这些字段时按 false 处理，页面自动退回旧行为。
+ *
+ * 混合可用口径（2026-11-30 P1 R2/R4/R5/R6）：
+ *   - 可用爱心资产 = 暖心值 + 公益积分 + 公益余额（即 summary.balance），服务端按目标类型
+ *     自动拆桶（农户 gift→welfare→cash），前端不感知桶，只展示总数 + 分桶明细；
+ *   - R4 差额引导：输入超过可用时提示「还差 N 个即可捐出」并给出两条出路；
+ *   - R5 快捷档 1/5/20/50/全部（全部 = 可用合计）；R6 ≥500 个大额确认追加核对提醒。
  *
  * 分工：页面校验只负责「别让用户白点一次」，
  * 开关（40083）/ 个数（40084）/ 余额（40072）全在服务端，报错文案直接透传。
@@ -25,9 +38,22 @@ Page({
     loading: true,
     failed: false,
 
-    // 账户
-    balance: 0,
-    balanceText: '0',
+    // 账户（2026-11-30 P1 混合口径）：可用爱心资产 = 暖心值 + 公益积分 + 公益余额，
+    // 服务端按目标类型自动拆桶，前端只展示总数与分桶明细（老服务端缺桶时不渲染明细行）
+    assets: 0,
+    assetsText: '0',
+    giftBalance: 0,
+    giftText: '0',
+    welfareBalance: 0,
+    welfareText: '0',
+    cashBalance: 0,
+    cashText: '0',
+    /** 三桶字段是否齐备：false = 老服务端，只展示总数 */
+    hasBuckets: false,
+    /** 差额引导（R4）：输入超过可用合计时置 true，显示两条出路 */
+    showGuide: false,
+    /** 快捷档 1/5/20/50/全部（全部 = 可用合计），随余额刷新重建 */
+    tiers: [],
     loveRate: 10,
     rateText: '1 元 = 10 爱心值',
     donateEnabled: false,
@@ -57,9 +83,19 @@ Page({
     // 定向捐赠（二期）：0 = 助残公共池；>0 = 指定农户（店铺主页进入）
     targetFarmerId: 0,
     targetName: '',
+    /**
+     * 农户全量列表（含 selfRelated 行，P0 防呆）：
+     * 用来识别定向进入的是不是自家店；不直接绑定视图（可选项才是 picker 数据源）
+     */
+    allFarmerOptions: [],
+    /** 可选项 = 全量列表剔除自家店后的行；与 farmerNames/farmerIndex 严格同序 */
     farmerOptions: [],
     farmerNames: [],
     farmerIndex: -1,
+    /** 服务端登录态下发：当前登录人是否商家（匿名恒为 false）；驱动顶部横幅 */
+    viewerIsMerchant: false,
+    /** 商家横幅展示开关（S1）：viewerIsMerchant=true 时置 true，可关闭 */
+    merchantBanner: false,
 
     // 公益项目透明化（2026-11-03 客户反馈「不知道钱帮到了什么」）：
     // 项目卡 / 实时进度 / 帮扶成果 / 项目动态，抖音公益的公示口径
@@ -80,7 +116,12 @@ Page({
     if (targetFarmerId) {
       const self = this;
       api.getFarmerDetail({ farmerId: targetFarmerId }).then(function (f) {
-        if (f && f.name) self.setData({ targetName: f.name });
+        // loadFarmers 若判定这是自家店（selfRelated=true）会把 targetFarmerId 清回 0（防呆）；
+        // 此时不能再拿详情回填 targetName，否则选人胶囊会挂着自家店名、
+        // 实际定向却是 0（公共池），界面和数据打架
+        if (f && f.name && self.data.targetFarmerId === targetFarmerId) {
+          self.setData({ targetName: f.name });
+        }
       }).catch(function () {});
     }
     track.track('page_view', { pageName: 'love_donate', targetFarmerId: targetFarmerId || 0 }, 'love');
@@ -93,44 +134,111 @@ Page({
     // 项目公示与账户数据独立加载：拉不到项目信息不能把捐赠表单也拖死
   },
 
-  /** 捐赠必须落到具体农户店铺；从店铺主页进入时优先选中对应农户。 */
+  /**
+   * 捐赠必须落到具体农户店铺；从店铺主页进入时优先选中对应农户。
+   *
+   * P0 防呆（2026-11-30）：服务端登录态在列表行下发 selfRelated、顶层下发 viewerIsMerchant。
+   * 自家店不能出现在可选项里 —— 原生 picker 做不了单行置灰，直接剔除是防呆兜底；
+   * 全量列表仍记录在 allFarmerOptions，供定向进入时识别自家店。
+   */
   loadFarmers: function (preferredFarmerId) {
     const self = this;
     return api
       .getFarmerList({ pageNum: 1, pageSize: 50 })
       .then(function (res) {
-        const options = ((res && res.list) || []).map(function (f) {
-          return { farmerId: Number(f.farmerId), name: f.name || '未命名农户' };
+        const rows = (res && res.list) || [];
+        // 全量列表：selfRelated 缺失（匿名/老版本服务端）按 false 处理，不误伤普通用户
+        const all = rows.map(function (f) {
+          return {
+            farmerId: Number(f.farmerId),
+            name: f.name || '未命名农户',
+            selfRelated: !!f.selfRelated,
+          };
         });
+        // 可选项剔除自家店行：这是防呆兜底，真正的拦截在服务端（40310）
+        const options = all.filter(function (f) { return !f.selfRelated; });
+        const viewerIsMerchant = !!(res && res.viewerIsMerchant);
+
+        const wanted = Number(preferredFarmerId || self.data.targetFarmerId || 0);
+        const wantedIndex = wanted > 0
+          ? all.findIndex(function (f) { return f.farmerId === wanted; })
+          : -1;
+        const wantedIsSelf = wantedIndex >= 0 && all[wantedIndex].selfRelated;
+
+        // 公共 patch：每个分支补齐各自的选项字段后一次性 setData，
+        // 保证 allFarmerOptions/farmerOptions/farmerNames/farmerIndex 永远同步落库
+        const patch = {
+          allFarmerOptions: all,
+          viewerIsMerchant: viewerIsMerchant,
+        };
+        // 商家横幅（S1）：进页展示一次；用户手动关过就不再弹。
+        // _merchantBannerClosed 存实例态而非 data：它只影响「要不要再弹」，wxml 不需要绑定
+        if (viewerIsMerchant && !self._merchantBannerClosed) {
+          patch.merchantBanner = true;
+        }
+
         if (!options.length) {
-          self.setData({
-            farmerOptions: [],
-            farmerNames: [],
-            farmerIndex: -1,
-            targetFarmerId: 0,
-            targetName: '',
-            canDonate: false,
-            shortTip: '暂无已认证农户，暂时无法定向捐赠',
-          });
+          // 剔除后可选项为空：
+          //   - 商家（无论列表里有没有自家店行）→ 兜底文案同时说清「不能捐自家 + 没有别人可选」；
+          //   - 非商家 → 列表本身为空，沿用现有文案。
+          // _guardTip 让这条提示不被随后的 loadSummary 默认提示冲掉（见 loadSummary）
+          const tip = viewerIsMerchant
+            ? '不能向本店捐赠，且当前没有其他可支持的农户'
+            : '暂无已认证农户，暂时无法定向捐赠';
+          self._guardTip = tip;
+          patch.farmerOptions = [];
+          patch.farmerNames = [];
+          patch.farmerIndex = -1;
+          patch.targetFarmerId = 0;
+          patch.targetName = '';
+          patch.canDonate = false;
+          patch.shortTip = tip;
+          self.setData(patch);
           return [];
         }
-        const wanted = Number(preferredFarmerId || self.data.targetFarmerId || 0);
+
+        if (wantedIsSelf) {
+          // S2：定向参数指向自家店 —— 不预选、清空定向，用定稿文案明确告知。
+          // 不悄悄替换成第一位农户：那会让商家误以为捐赠对象还是自家店
+          const tip = '这是你自己的店铺，平台不允许自捐；选一位其他农户继续吧';
+          self._guardTip = tip;
+          patch.farmerOptions = options;
+          patch.farmerNames = options.map(function (f) { return f.name; });
+          patch.farmerIndex = -1;
+          patch.targetFarmerId = 0;
+          patch.targetName = '';
+          patch.shortTip = tip;
+          self.setData(patch);
+          return options;
+        }
+
+        // 常规路径：预选定向农户；定向行不在可选项里（被剔除/不存在/匿名）时回退第一位
         let index = options.findIndex(function (f) { return f.farmerId === wanted; });
         if (index < 0) index = 0;
         const picked = options[index];
-        self.setData({
-          farmerOptions: options,
-          farmerNames: options.map(function (f) { return f.name; }),
-          farmerIndex: index,
-          targetFarmerId: picked.farmerId,
-          targetName: picked.name,
-        });
+        // 正常预选后清掉防呆提示：用户情境已回到「已选中农户」，提示不应再粘到 loadSummary
+        self._guardTip = '';
+        patch.farmerOptions = options;
+        patch.farmerNames = options.map(function (f) { return f.name; });
+        patch.farmerIndex = index;
+        patch.targetFarmerId = picked.farmerId;
+        patch.targetName = picked.name;
+        self.setData(patch);
         return options;
       })
       .catch(function () {
         self.setData({ shortTip: '农户列表加载失败，请稍后重试', canDonate: false });
         return [];
       });
+  },
+
+  /**
+   * 关闭商家横幅（S1）：规则告知一次就够，用户明确关掉后本次进页不再打扰。
+   */
+  onBannerClose: function () {
+    // 关闭标记存实例态：wxml 不绑定它，只影响 loadFarmers 下次是否再弹
+    this._merchantBannerClosed = true;
+    this.setData({ merchantBanner: false });
   },
 
   onTargetFarmerChange: function (e) {
@@ -141,9 +249,10 @@ Page({
       farmerIndex: index,
       targetFarmerId: picked.farmerId,
       targetName: picked.name,
-      canDonate: this.data.donateEnabled && this.data.balance >= this.data.minLove,
-      shortTip: this.data.balance < this.data.minLove
-        ? '当前爱心值不足 ' + this.data.minLove + ' 个，攒够就能捐啦'
+      // 校验口径 = 可用爱心资产合计（暖心值 + 公益积分 + 公益余额），服务端自动拆桶
+      canDonate: this.data.donateEnabled && this.data.assets >= this.data.minLove,
+      shortTip: this.data.assets < this.data.minLove
+        ? '可用爱心资产不足 ' + this.data.minLove + ' 个，攒够就能捐啦'
         : '',
     });
     track.track('love_donate_target', { farmerId: picked.farmerId }, 'love');
@@ -179,6 +288,32 @@ Page({
   },
 
   /**
+   * 可用爱心资产口径（2026-11-30 P1）：
+   * 总数 = summary.balance（暖心值 + 公益积分 + 公益余额 之和，服务端逐笔记账保证）；
+   * 分桶明细读三桶字段，老服务端缺失（undefined 判存在性，0 是合法余额）时只展示总数。
+   * 顺带重建快捷档（全部 = 可用合计）、收起已失效的差额引导 —— 写进同一个 patch 一次 setData。
+   */
+  buildAssets: function (patch, s) {
+    const assets = Number(s.balance) || 0;
+    patch.assets = assets;
+    patch.assetsText = money.groupLove(assets);
+    patch.hasBuckets = s.giftBalance !== undefined &&
+      s.welfareBalance !== undefined && s.cashBalance !== undefined;
+    patch.giftBalance = Number(s.giftBalance) || 0;
+    patch.giftText = money.groupLove(patch.giftBalance);
+    patch.welfareBalance = Number(s.welfareBalance) || 0;
+    patch.welfareText = money.groupLove(patch.welfareBalance);
+    patch.cashBalance = Number(s.cashBalance) || 0;
+    patch.cashText = money.groupLove(patch.cashBalance);
+    patch.tiers = [1, 5, 20, 50].map(function (n) {
+      return { love: n, label: String(n) };
+    }).concat([{ love: assets, label: '全部' }]);
+    // 余额变了，之前算的「还差 N 个」不再成立：引导区先收起，输入提示由 applyAmount 重算
+    patch.showGuide = false;
+    return patch;
+  },
+
+  /**
    * 拉账户与捐赠参数。
    * 最低捐赠额读服务端下发（summary.donateMinLove），前端不写死：
    * 服务端将来调到 50，页面提示还写「至少 10」就是骗用户。
@@ -190,29 +325,39 @@ Page({
       .then(function (sum) {
         const s = sum || {};
         const loveRate = Number(s.loveRate) || 10;
-        const balance = Number(s.balance) || 0;
         const minLove = Number(s.donateMinLove) || 10;
         const donateEnabled = !!s.donateEnabled;
-        const canDonate = donateEnabled && balance >= minLove && Number(self.data.targetFarmerId) > 0;
 
-        self.setData({
-          loading: false,
-          failed: false,
-          balance: balance,
-          balanceText: money.groupLove(balance),
+        // donateMinLove 以服务端下发为准（P0 起默认 1）；|| 10 只是字段缺失时的兜底，
+        // 正常路径不会走到 —— 不在这里写死业务默认值，避免服务端调整后前端文案失真。
+
+        // 防呆提示的粘性（S2/空列表兜底）：loadFarmers 判定出的商家提示存在 _guardTip，
+        // 用户还没选农户（targetFarmerId=0）时优先展示它，
+        // 否则下面的默认分支会把 S2 文案冲成「请选择要支持的农户店铺」；
+        // 用户一旦选了其他农户（targetFarmerId>0），防呆情境已解除，回到常规提示。
+        const guardTip = Number(self.data.targetFarmerId) > 0 ? '' : (self._guardTip || '');
+
+        const patch = {
           loveRate: loveRate,
           rateText: '1 元 = ' + loveRate + ' 爱心值',
           donateEnabled: donateEnabled,
           minLove: minLove,
-          canDonate: canDonate,
-          shortTip: donateEnabled
-            ? (!self.data.targetFarmerId
-              ? '请选择要支持的农户店铺'
-              : balance < minLove
-              ? '当前爱心值不足 ' + minLove + ' 个，攒够就能捐啦'
-              : '')
-            : '爱心捐赠暂未开放',
-        });
+        };
+        // 先把可用合计写进 patch，再据此算 canDonate / shortTip（buildAssets 只补字段不动业务开关）
+        self.buildAssets(patch, s);
+        patch.canDonate = donateEnabled && patch.assets >= minLove && Number(self.data.targetFarmerId) > 0;
+        patch.shortTip = !donateEnabled
+          ? '爱心捐赠暂未开放'
+          : guardTip
+          ? guardTip
+          : !self.data.targetFarmerId
+          ? '请选择要支持的农户店铺'
+          : patch.assets < minLove
+          ? '可用爱心资产不足 ' + minLove + ' 个，攒够就能捐啦'
+          : '';
+        patch.loading = false;
+        patch.failed = false;
+        self.setData(patch);
         return s;
       })
       .catch(function () {
@@ -265,11 +410,12 @@ Page({
     this.applyAmount(v);
   },
 
-  /** 全部捐出 */
-  onAllTap: function () {
-    if (!this.data.canDonate) return;
-    track.track('love_donate_all', { love: this.data.balance }, 'love');
-    this.applyAmount(String(this.data.balance));
+  /** 快捷档（R5）：1/5/20/50/全部，「全部」= 可用合计（buildAssets 生成） */
+  onTierTap: function (e) {
+    const love = Number(e.currentTarget.dataset.love) || 0;
+    if (love <= 0) return;
+    track.track('love_donate_tier', { love: love }, 'love');
+    this.applyAmount(String(love));
   },
 
   /** 统一从「个数字符串」推出个数、折算金额与提示 */
@@ -281,10 +427,13 @@ Page({
       : 0;
 
     let tip = '';
+    let over = false;
     if (amount > 0 && amount < this.data.minLove) {
       tip = '每次至少捐赠 ' + this.data.minLove + ' 爱心值';
-    } else if (amount > this.data.balance) {
-      tip = '爱心值不够，当前 ' + this.data.balanceText;
+    } else if (amount > this.data.assets) {
+      // 差额引导（R4）：超过可用合计时不再只报「不够」，给出还差多少 + 引导区两条出路
+      tip = '还差 ' + (amount - this.data.assets) + ' 个即可捐出';
+      over = true;
     }
 
     this.setData({
@@ -293,7 +442,20 @@ Page({
       amountFen: amountFen,
       fenText: (amountFen / 100).toFixed(2),
       inputTip: tip,
+      showGuide: over,
     });
+  },
+
+  /** 差额引导（R4）：去赚暖心值 —— 我的爱心是 tabBar 页，只能 switchTab */
+  onGoEarn: function () {
+    track.track('love_donate_go_earn', {}, 'love');
+    wx.switchTab({ url: '/pages/love/index' });
+  },
+
+  /** 差额引导（R4）：改输「全部可用」，仍走正常确认流程，不静默直接捐 */
+  onDonateAll: function () {
+    if (this.data.assets <= 0) return;
+    this.applyAmount(String(this.data.assets));
   },
 
   /**
@@ -322,7 +484,9 @@ Page({
       title: '确认捐赠',
       content: '将捐出 ' + amount + ' 爱心值（约 ¥' + this.data.fenText +
         '）给「' + (this.data.targetName || '该农户') +
-        '」的店铺。捐赠即时生效、不可撤回。',
+        '」的店铺。捐赠即时生效、不可撤回。' +
+        // R6 大额强化确认：≥500 个时追加一行核对提醒
+        (amount >= 500 ? '本笔为大额捐赠，请再次核对目标与金额。' : ''),
       confirmText: '确认捐赠',
       cancelText: '再想想',
       success: function (r) {
@@ -362,18 +526,16 @@ Page({
           revealCert: cert,
         });
         if (!cert) wx.showToast({ title: '捐赠成功', icon: 'success' });
-        // 用提交结果里带回的 summary 立即更新余额，再拉一次记录
+        // 用提交结果里带回的 summary 立即更新可用爱心资产（总数+分桶+快捷档），再拉一次记录
         const sum = (res && res.summary) || null;
         if (sum) {
-          const balance = Number(sum.balance) || 0;
-          self.setData({
-            balance: balance,
-            balanceText: money.groupLove(balance),
-            canDonate: !!sum.donateEnabled && balance >= self.data.minLove,
-            shortTip: balance < self.data.minLove
-              ? '当前爱心值不足 ' + self.data.minLove + ' 个，攒够就能捐啦'
-              : '',
-          });
+          const patch = {};
+          self.buildAssets(patch, sum);
+          patch.canDonate = !!sum.donateEnabled && patch.assets >= self.data.minLove;
+          patch.shortTip = patch.assets < self.data.minLove
+            ? '可用爱心资产不足 ' + self.data.minLove + ' 个，攒够就能捐啦'
+            : '';
+          self.setData(patch);
         } else {
           self.loadSummary();
         }

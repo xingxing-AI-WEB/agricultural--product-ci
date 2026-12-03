@@ -443,6 +443,8 @@ export interface LoveAccountRow {
   exchangeableBalance: number
   totalIn: number
   totalOut: number
+  /** 退款回收导致透支时置位；余额回正后由 credit 路径清除（P1 追偿页消费） */
+  overdraft?: boolean
   createTime: string
   updateTime: string
 }
@@ -524,6 +526,9 @@ export interface MockDb {
   durationOrders: DurationRow[]
   certificates: CertRow[]
   bannedWords: BannedWordRow[]
+  /* P1 公益项目审核 + 风控事件复核（admin-bend 批次） */
+  charityProjects: CharityProjectRow[]
+  riskEvents: RiskEventRow[]
   seq: Record<string, number>
 }
 /* ------------------------------ 工具 ------------------------------ */
@@ -1285,6 +1290,12 @@ export function createSeed(): MockDb {
     { userId: 1001, balance: 800, giftBalance: 0, exchangeableBalance: 800, totalIn: 800, totalOut: 0, createTime: '2026-10-20 09:12:00', updateTime: '2026-10-26 10:00:00' },
     { userId: 1002, balance: 120, giftBalance: 0, exchangeableBalance: 120, totalIn: 120, totalOut: 0, createTime: '2026-10-21 14:00:00', updateTime: '2026-10-25 09:00:00' },
     { userId: 1003, balance: 180, giftBalance: 0, exchangeableBalance: 180, totalIn: 300, totalOut: 120, createTime: '2026-10-22 11:30:00', updateTime: '2026-10-27 10:08:00' },
+    /*
+     * P1 退款回滚/透支追偿演示户：订单 XZ2026112599 退款回收把已发放的 130 爱心值收走，
+     * 用户此前已换零钱消耗 → 余额 -100、overdraft 置位
+     * （恒等式 totalIn − totalOut = 130 − 230 = -100 仍成立，/love/check 不误报）。
+     */
+    { userId: 1004, balance: -100, giftBalance: 0, exchangeableBalance: -100, totalIn: 130, totalOut: 230, overdraft: true, createTime: '2026-11-10 09:00:00', updateTime: '2026-11-25 18:20:00' },
   ]
   const loveTxs: LoveTxRow[] = [
     { id: 31, userId: 1001, type: 'commission', direction: 1, amount: 585, balanceAfter: 585, baseFen: 5850, loveRate: 10, refNo: '20261026142233', remark: '订单完成，佣金份额解冻折算爱心值', createTime: '2026-10-26 10:05:11' },
@@ -1293,6 +1304,10 @@ export function createSeed(): MockDb {
     { id: 34, userId: 1003, type: 'commission', direction: 1, amount: 300, balanceAfter: 300, baseFen: 3000, loveRate: 10, refNo: '20261024090001', remark: '订单完成，佣金份额解冻折算爱心值', createTime: '2026-10-24 09:00:00' },
     { id: 35, userId: 1003, type: 'exchange', direction: -1, amount: 120, balanceAfter: 180, baseFen: 1200, loveRate: 10, refNo: 'EX20261027000045', remark: '兑换零钱 ¥12.00', createTime: '2026-10-27 10:08:00' },
     { id: 36, userId: 1003, type: 'self_deduct', direction: 1, amount: 0, balanceAfter: 300, baseFen: 0, loveRate: 10, refNo: '20261023120000', remark: '（历史流水）自购抵扣，2026-10-27 起不再产生', createTime: '2026-10-23 12:00:00' },
+    /* P1 退款回滚演示链：佣金入账 → 换零钱消耗 → 订单退款全额回收 → 余额扣穿（-100） */
+    { id: 37, userId: 1004, type: 'commission', direction: 1, amount: 130, balanceAfter: 130, baseFen: 1300, loveRate: 10, refNo: 'XZ2026112599', remark: '订单完成，佣金份额解冻折算爱心值', createTime: '2026-11-20 09:00:00' },
+    { id: 38, userId: 1004, type: 'exchange', direction: -1, amount: 100, balanceAfter: 30, baseFen: 1000, loveRate: 10, refNo: 'EX20261122000321', remark: '兑换零钱 ¥10.00', createTime: '2026-11-22 10:00:00' },
+    { id: 39, userId: 1004, type: 'refund_reverse', direction: -1, amount: 130, balanceAfter: -100, baseFen: 1300, loveRate: 10, refNo: 'XZ2026112599:commission', remark: '订单 XZ2026112599 退款，收回卖货佣金 130 爱心值', createTime: '2026-11-25 18:20:00' },
   ]
   // 待打款 2 / 已打款 1 / 已拒绝 1；loveAmount === amountFen / 100 × loveRate
   const loveExchanges: LoveExchangeRow[] = [
@@ -1337,7 +1352,16 @@ export function createSeed(): MockDb {
       { id: 1, farmerId: 1, goodsId: 0, type: 2, title: '李大哥果园故事视频', note: '竖版 30s，讲采摘', assignee: '小刘', dueDate: '2026-11-05', status: 1, resultNote: '素材已微信传回', resultTime: '2026-10-28 11:40:00', createTime: '2026-10-27 10:00:00', updateTime: '2026-10-28 11:40:00' },
       { id: 2, farmerId: 2, goodsId: 0, type: 1, title: '王阿姨菜地商品图', note: '日光下的成把蔬菜特写', assignee: '', dueDate: '', status: 0, resultNote: '', resultTime: '', createTime: '2026-10-28 09:30:00', updateTime: '2026-10-28 09:30:00' },
     ],
-    donations: [],
+    donations: [
+      /* 项目捐赠：拆分恒等式 amountFen = platformFen + merchantFen 逐行成立（勾稽演示数据） */
+      { id: 1, donationNo: 'DN20261125101001', userId: 1001, loveAmount: 100, amountFen: 1000, platformFen: 200, merchantFen: 800, loveRate: 10, targetFarmerId: 0, targetProjectId: 1, giftLove: 0, cashLove: 100, welfareLove: 0, merchantGiftFen: 0, merchantCashFen: 800, createTime: '2026-11-25 10:10:01' },
+      { id: 2, donationNo: 'DN20261126101002', userId: 1002, loveAmount: 200, amountFen: 2000, platformFen: 400, merchantFen: 1600, loveRate: 10, targetFarmerId: 0, targetProjectId: 1, giftLove: 0, cashLove: 200, welfareLove: 0, merchantGiftFen: 0, merchantCashFen: 1600, createTime: '2026-11-26 10:10:02' },
+      /* 定向农户捐赠（welfare 全归商家份额，R3 矩阵）：不进项目勾稽（无项目科目） */
+      { id: 3, donationNo: 'DN20261127101003', userId: 1003, loveAmount: 50, amountFen: 500, platformFen: 0, merchantFen: 500, loveRate: 10, targetFarmerId: 2, targetProjectId: 0, giftLove: 0, cashLove: 0, welfareLove: 50, merchantGiftFen: 0, merchantCashFen: 0, createTime: '2026-11-27 10:10:03' },
+    ],
+    /* P1：公益项目审核 + 风控事件复核种子（函数声明在 createSeed 之后，声明提升可用） */
+    charityProjects: seedCharityProjects(),
+    riskEvents: seedRiskEvents(),
     durationOrders: [
       { id: 5, userId: 1002, amount: 0, hours: 3, status: 1, source: 'order', direction: 1, refNo: 'XZ202611120001', remark: '购物实付 ¥32.00，得 3 小时', code: 'GD20261112000105', reviewNote: '', reviewTime: '', reviewAdminId: 0, reviewAdminName: '系统', createTime: '2026-11-12 10:06:00' },
       { id: 4, userId: 1003, amount: 0, hours: 5, status: 1, source: 'admin_grant', direction: 1, refNo: 'GD20261111000204', remark: '公益活动回馈', code: 'GD20261111000204', reviewNote: '', reviewTime: '2026-11-11 15:20:00', reviewAdminId: 1, reviewAdminName: '超级管理员', createTime: '2026-11-11 15:20:00' },
@@ -1364,8 +1388,59 @@ export function createSeed(): MockDb {
       createTime: iso(-20 * DAY),
       updateTime: iso(-20 * DAY),
     })),
-    seq: { goods: 100, banner: 100, content: 100, role: 100, admin: 100, settlement: 100, debt: 100, shop: 100, agent: 100, platformLedger: 100, commission: 100, settleConfig: 100, loveTx: 40, cert: 3, certNo: 5 },
+    seq: { goods: 100, banner: 100, content: 100, role: 100, admin: 100, settlement: 100, debt: 100, shop: 100, agent: 100, platformLedger: 100, commission: 100, settleConfig: 100, loveTx: 40, cert: 3, certNo: 5, project: 3, riskEvent: 2 },
   }
+}
+
+/* ---------------- P1 公益项目审核 + 风控事件复核：种子集合 ---------------- */
+
+/** 三种审核状态各一条，让审核列/审核操作/勾稽区块在离线演示里都有数可点 */
+function seedCharityProjects(): CharityProjectRow[] {
+  return [
+    {
+      projectId: 1, title: '助残帮扶计划', subTitle: '你捐的每一笔，都变成看得见的帮扶动作',
+      cover: '', intro: '残疾人农户最缺的不是订单，而是生产工具和安全防护。本计划把爱心捐赠折算成一项项具体帮扶，每落实一项都在这里公示。',
+      goalFen: 30000, outcomes: [], updates: [], status: 1, recommended: true, sort: 0,
+      startTime: '', endTime: '', updateTime: '2026-11-20 10:00:00',
+      // 存量项目：审核通过（auditStatus 缺失的服务端兜底也是 1）
+      auditStatus: 1, auditNote: '', auditTime: '2026-11-01 09:00:00', auditAdminName: '超级管理员',
+    },
+    {
+      projectId: 2, title: '竹编工坊设备更新', subTitle: '为 6 户竹编工坊更换防割设备与分拣台',
+      cover: '', intro: '工坊设备老化，亟需更换防割垫与分拣台，预算明细已附。',
+      goalFen: 18000, outcomes: [], updates: [], status: 1, recommended: false, sort: 1,
+      startTime: '', endTime: '', updateTime: '2026-11-28 15:20:00',
+      // 新建待审：C 端不可见，运营端列表可审核
+      auditStatus: 0, auditNote: '', auditTime: '', auditAdminName: '',
+    },
+    {
+      projectId: 3, title: '冬日暖心补贴', subTitle: '为特困残疾人家庭发放过冬物资',
+      cover: '', intro: '采暖补贴与御寒物资采购计划。',
+      goalFen: 9000, outcomes: [], updates: [], status: 1, recommended: false, sort: 2,
+      startTime: '', endTime: '', updateTime: '2026-11-27 11:00:00',
+      // 已驳回（审核历史演示）：附驳回原因，修改后重新提交会清空这份意见
+      auditStatus: 2, auditNote: '资金来源未说明，请补充预算明细后重新提交', auditTime: '2026-11-28 09:30:00', auditAdminName: '超级管理员',
+    },
+  ]
+}
+
+/** 两种复核状态各一条：待复核（新拦截）与已放行（含复核意见/人/时间） */
+function seedRiskEvents(): RiskEventRow[] {
+  return [
+    {
+      id: 2, type: 'self_donation', rule: 'SELF_DONATION_DELEGATE', userId: 1003,
+      targetFarmerId: 2, targetProjectId: 0, amount: 0, blocked: true,
+      createTime: '2026-11-27 15:02:11',
+      status: 2, reviewNote: '家人代管误操作，已电话确认非套利', reviewAdminId: 1,
+      reviewAdminName: '超级管理员', reviewTime: '2026-11-27 16:40:00',
+    },
+    {
+      id: 1, type: 'self_donation', rule: 'SELF_DONATION_DIRECT', userId: 1002,
+      targetFarmerId: 2, targetProjectId: 0, amount: 0, blocked: true,
+      createTime: '2026-11-29 09:12:00',
+      status: 0, reviewNote: '', reviewAdminId: 0, reviewAdminName: '', reviewTime: '',
+    },
+  ]
 }
 /* ---------------- 内容与荣誉（E 批次）：曝光位 / 招商线索 ---------------- */
 export interface ExposureRow {
@@ -1414,6 +1489,62 @@ export interface DonationRow {
   loveRate: number
   targetFarmerId: number
   createTime: string
+  /* P1 勾稽/拆分扩展字段（与 server loveValue 拆分矩阵同口径；mock 存量行为 undefined → 按 0 计） */
+  /** 目标公益项目（0 = 公共池/无项目） */
+  targetProjectId?: number
+  /** 签到积分部分（爱心值个数） */
+  giftLove?: number
+  /** 可兑爱心值部分（爱心值个数） */
+  cashLove?: number
+  /** 公益积分部分（爱心值个数，P1 新列） */
+  welfareLove?: number
+  merchantGiftFen?: number
+  merchantCashFen?: number
+}
+
+/* ---------------- P1 公益项目审核（charity_projects 审核列契约） ---------------- */
+
+export interface CharityProjectRow {
+  projectId: number
+  title: string
+  subTitle: string
+  cover: string
+  intro: string
+  goalFen: number
+  outcomes: { id: number; text: string; costFen: number; time: string }[]
+  updates: { date: string; title: string; text: string }[]
+  status: number
+  recommended: boolean
+  sort: number
+  startTime: string
+  endTime: string
+  updateTime: string
+  /** 0 待审 / 1 通过 / 2 驳回 */
+  auditStatus: number
+  auditNote: string
+  auditTime: string
+  auditAdminName: string
+}
+
+/* ---------------- P1 风控事件（risk_events + 复核列契约） ---------------- */
+
+export interface RiskEventRow {
+  id: number
+  type: string
+  rule: string
+  userId: number
+  targetFarmerId: number
+  targetProjectId: number
+  /** 尝试捐赠个数（拦截发生在金额校验前，多数为 0 = 未知） */
+  amount: number
+  blocked: boolean
+  createTime: string
+  /** 0 待复核 / 1 确认违规 / 2 误报放行（P0 存量行 mock 直接带 0） */
+  status: number
+  reviewNote: string
+  reviewAdminId: number
+  reviewAdminName: string
+  reviewTime: string
 }
 
 /* ---------------- 内容与荣誉（F 批次）：公益时长申请 ---------------- */
@@ -1522,4 +1653,4 @@ export interface StoryVideoRow {
  * 改 seed 结构就要 +1，否则本地已缓存的旧库不会重建 ——
  * v18：店铺新增主体证照字段（2026-11-20），旧库缺字段时列表全是「未登记」。
  */
-export const CURRENT_DB_VERSION = 18
+export const CURRENT_DB_VERSION = 19

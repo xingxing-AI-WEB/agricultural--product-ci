@@ -10,19 +10,18 @@
     <!-- 状态头 -->
     <view class="od-head tone-{{statusTone}}">
       <view class="od-head-t">{{order.statusText}}</view>
-      <view wx:if="{{order.expireAt && countdown !== '00:00'}}" class="od-head-d">
-        请在 <text class="od-head-cd">{{countdown}}</text> 内完成支付，超时将自动取消
+      <view class="od-head-d">
+        <text wx:if="{{order.orderNo}}">订单号 {{order.orderNo}}</text>
+        <text wx:if="{{order.orderNo}}" class="od-head-sep"> · </text>
+        <text wx:if="{{fulfillSubText}}">{{fulfillSubText}}</text>
+        <text wx:elif="{{order.status === 1}}">请在 24 小时内发货</text>
+        <text wx:elif="{{order.status === 2}}">商家正在配送，请注意查收</text>
+        <text wx:elif="{{order.status === 3}}">订单已完成，感谢您对助残农户的支持</text>
+        <text wx:elif="{{order.status === 4}}">订单已取消，商品已放回货架</text>
+        <text wx:elif="{{order.status === 5}}">售后处理中，审核通过后将原路退回</text>
+        <text wx:elif="{{order.status === 6}}">退款已完成，款项已原路退回</text>
+        <text wx:if="{{order.expireAt && countdown !== '00:00'}}" class="od-head-cd">{{countdown}}</text>
       </view>
-      <view wx:elif="{{fulfillSubText}}" class="od-head-d">{{fulfillSubText}}</view>
-      <view wx:elif="{{order.status === 4 && order.refund}}" class="od-head-d">
-        {{order.refund.status === 4 ? '订单已取消，原路退款处理中' : order.refund.status === 3 ? '订单已取消，款项已原路退回' : '订单已取消，退款待处理'}}
-      </view>
-      <view wx:elif="{{order.status === 4}}" class="od-head-d">订单已取消，商品已放回货架</view>
-      <view wx:elif="{{order.status === 1}}" class="od-head-d">商家正在备货，等待发货</view>
-      <view wx:elif="{{order.status === 2}}" class="od-head-d">商家正在配送，请注意查收</view>
-      <view wx:elif="{{order.status === 3}}" class="od-head-d">订单已完成，感谢您对助残农户的支持</view>
-      <view wx:elif="{{order.status === 5}}" class="od-head-d">售后处理中，审核通过后将原路退回</view>
-      <view wx:elif="{{order.status === 6}}" class="od-head-d">退款已完成，款项已原路退回</view>
     </view>
 
     <!-- v0.4 履约信息（批次 4：全国快递；ft=1 仅历史单兜底渲染） -->
@@ -52,7 +51,7 @@
 
     <!-- 配送进度（快递公司 + 运单号 + 轨迹，运单号可复制） -->
     <view wx:if="{{order.express}}" class="od-card">
-      <view class="od-title">配送进度</view>
+      <view class="od-title">物流</view>
       <view class="od-row">
         <text class="od-row-lb">快递公司</text>
         <text class="od-row-val">{{order.express.company}}</text>
@@ -115,6 +114,7 @@
 
     <!-- 金额 -->
     <view class="od-card">
+      <view class="od-title">费用明细</view>
       <view class="od-row">
         <text class="od-row-lb">商品总额</text>
         <text class="od-row-val">¥{{totalText}}</text>
@@ -142,10 +142,11 @@
     </view>
 
     <!-- P1-9 帮扶可感知：本单农户收益去向 +（推广员）待解冻回馈 -->
-    <view wx:if="{{order.impact && order.impact.impactNote}}" class="od-card">
-      <view class="od-title">帮扶去向</view>
+    <view wx:if="{{order.impact && order.impact.impactNote}}" class="od-card od-impact-card">
+      <view class="od-impact-title">这一单帮到了谁</view>
       <view class="od-impact">{{order.impact.impactNote}}</view>
       <view wx:if="{{order.impact.pendingNote}}" class="od-impact od-impact-love">{{order.impact.pendingNote}}</view>
+      <view class="od-impact-art"></view>
     </view>
 
     <!-- 售后信息 -->

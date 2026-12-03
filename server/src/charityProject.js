@@ -29,6 +29,15 @@ const DEFAULT_PROJECT = {
   startTime: '',
   endTime: '',
   updateTime: '',
+  /*
+   * 审核字段契约（P1 T3.4，列由 C1 落库：audit_status/audit_note/audit_time/audit_admin_name）：
+   * 默认项目是种子存量内容，显式 1 = 已通过（与「存量 undefined → 按 1 通过」同口径，
+   * 但直接写死可以让虚拟行不依赖 viewOf 的 undefined 兜底）。
+   */
+  auditStatus: 1,
+  auditNote: '',
+  auditTime: '',
+  auditAdminName: '',
 };
 
 function yuanText(fen) {
@@ -94,6 +103,15 @@ function viewOf(d, project, now) {
     status: Number(p.status === undefined ? 1 : p.status),
     recommended: !!p.recommended,
     sort: Number(p.sort || 0),
+    /*
+     * 审核状态契约（P1 T3.4）：0 待审 / 1 通过 / 2 驳回。
+     * 只对 undefined（存量行/老快照）默认 1 —— 存量项目都已在 C 端展示多时，
+     * 不能因为加了审核字段就集体消失；新建行由路由层显式写 0，绝不走这个兜底。
+     */
+    auditStatus: p.auditStatus === undefined ? 1 : Number(p.auditStatus),
+    auditNote: String(p.auditNote || ''),
+    auditTime: String(p.auditTime || ''),
+    auditAdminName: String(p.auditAdminName || ''),
     active: activeOf(p, now),
     raisedFen: stats.raisedFen,
     raisedText: yuanText(stats.raisedFen),
@@ -112,6 +130,13 @@ function listOf(d, options) {
   const now = q.now || Date.now();
   let rows = allOf(d).map(function (p) { return viewOf(d, p, now); });
   if (q.activeOnly !== false) rows = rows.filter(function (p) { return p.active; });
+  /*
+   * 审核过滤（P1 T3.4）：C 端口径只展示审核通过（auditStatus===1）的项目；
+   * 运营端路由传 includeUnaudited 拿全量视图（审核列/审核操作要看到待审与驳回行）。
+   * 过滤必须发生在排序与分页之前：先分页再过滤会出现「每页条数忽多忽少」、
+   * total 与列表内容互相矛盾；先排序再过滤则会打乱推荐位在前、sort 升序的既定顺序。
+   */
+  if (!q.includeUnaudited) rows = rows.filter(function (p) { return p.auditStatus === 1; });
   rows.sort(function (a, b) {
     if (a.recommended !== b.recommended) return a.recommended ? -1 : 1;
     return Number(a.sort) - Number(b.sort) || Number(a.projectId) - Number(b.projectId);
@@ -145,10 +170,19 @@ function summaryOf(d) {
 function detailOf(d, id) {
   const pid = Number(id || 0);
   const raw = allOf(d).filter(function (p) { return Number(p.projectId || 1) === pid; })[0];
-  return raw ? viewOf(d, raw) : null;
+  if (!raw) return null;
+  const view = viewOf(d, raw);
+  /*
+   * C 端详情只认审核通过的（P1 T3.4）：待审/驳回项目对 C 端「不存在」。
+   * donateApply 也走这里取目标项目，被驳回的项目自然拿不到 → 40084，
+   * 与 C1 在 loveValue 侧的 auditStatus 守卫互为双保险（那边容忍 undefined）。
+   */
+  if (view.auditStatus !== 1) return null;
+  return view;
 }
 
 function recommendedOf(d) {
+  // listOf 默认只回「审核通过 + 活动中」的项目（P1 T3.4），推荐位不可能漏出待审项目
   const page = listOf(d, { activeOnly: true });
   return page.list.filter(function (p) { return p.recommended; })[0] || page.list[0] || null;
 }
@@ -194,4 +228,6 @@ module.exports = {
   projectOf: projectOf,
   statsOf: statsOf,
   recentSupportersOf: recentSupportersOf,
+  // 勾稽接口（P1 T3.3）复用同一份「捐赠归属哪个项目」口径，不写第二份
+  donationBelongsTo: donationBelongsTo,
 };

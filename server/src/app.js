@@ -536,7 +536,17 @@ function handleRequest(req, res) {
               return data;
             })
             .then(function (data) {
-              if (data === null || res.writableEnded) return null;
+              /*
+               * 处理器返回 null = 成功语义的空结果（典型：详情被审核过滤后为空、
+               * 无推荐项目）。必须回 200 + {code:0, data:null}：旧逻辑只跳过提交、
+               * 没有写任何响应，请求挂起、连接被回收后客户端报「fetch failed /
+               * other side closed」，且没有任何报错（smoke_love_admin 抓出）。
+               * res.writableEnded 的分支（fail 已写出响应）保持原样。
+               */
+              if (res.writableEnded) return null;
+              if (data === null) {
+                return sc.commit().then(function () { ok(res, null); });
+              }
               return sc.commit()
                 .then(function () {
                   if (route.rawOk) {

@@ -1,104 +1,277 @@
-.page { min-height: 100vh; background: #FBF6E8; }
+
+/* ============================================================
+ * 商家商品管理（设计稿 M20）
+ * 下划线页签 → 库存紧张提示条 → 商品卡（大图 + 两行标题 + 描边操作按钮）
+ * → 平台下架原因（红叹号 + 整改建议）→ 底部固定上架按钮
+ * ============================================================ */
+
+.page {
+  min-height: 100vh;
+  background: #FBF6E8;
+}
+
+/* ---------------- 页签：下划线式 ---------------- */
 .mg-tabs {
   display: flex;
-  gap: 10rpx;
-  padding: 18rpx 27rpx 8rpx;
+  background: #FBF6E8;
+  border-bottom: 1rpx solid #EFE7D8;
+  padding: 0 27rpx;
 }
 .mg-tab {
-  padding: 10rpx 24rpx;
-  border-radius: 999rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
-  font-size: 24rpx;
-  color: #8C7E68;
-}
-.mg-tab.on { background: #2F5C46; color: #FFFDF6; border-color: #2F5C46; }
-.mg-filter {
-  margin: 10rpx 27rpx 0;
-  padding: 6rpx 0;
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  font-size: 21rpx;
-  color: #8C7E68;
+  justify-content: center;
+  gap: 6rpx;
+  padding: 18rpx 0 16rpx;
+  position: relative;
 }
-.mg-filter-clear {
-  padding: 10rpx 0 10rpx 16rpx;
-  color: #2F5C46;
+.mg-tab-t {
+  font-size: 26rpx;
+  color: #7A6C58;
 }
-
-.mg-body { padding: 12rpx 27rpx 140rpx; }
-.mg-empty { padding: 100rpx 0; text-align: center; }
-.mg-empty-t { font-size: 30rpx; color: #3B3226; }
-.mg-empty-d { margin-top: 10rpx; font-size: 22rpx; color: #A79A84; }
-.mg-empty-btn {
-  width: 300rpx;
-  margin: 24rpx auto 0;
-  padding: 18rpx 0;
-  border-radius: 999rpx;
-  background: #2F5C46;
-  color: #FFFDF6;
+.mg-tab-c {
   font-size: 24rpx;
-}
-
-.mg-item {
-  display: flex;
-  gap: 16rpx;
-  padding: 20rpx;
-  margin-top: 16rpx;
-  border-radius: 16rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
-}
-.mg-img { width: 140rpx; height: 120rpx; border-radius: 10rpx; background: #EFEBDD; flex: 0 0 auto; }
-.mg-ph { background: #EFEBDD; }
-.mg-info { flex: 1; min-width: 0; }
-.mg-nm { font-size: 26rpx; color: #3B3226; font-weight: 600; }
-.mg-meta { margin-top: 6rpx; font-size: 22rpx; color: #D97838; }
-.mg-badges { display: flex; gap: 8rpx; margin-top: 8rpx; }
-.mg-badge {
-  font-size: 18rpx;
-  padding: 2rpx 10rpx;
-  border-radius: 999rpx;
-  background: #EFEBDD;
-  color: #8C7E68;
-}
-.mg-badge.on { background: #DDE9DA; color: #2F5C46; }
-.mg-badge.amber { background: #F8EBCB; color: #A9762B; }
-.mg-badge.low { background: #F8EBCB; color: #A9762B; }
-.mg-badge.soldout { background: #F7E1DC; color: #C44B3B; }
-.mg-badge.platform { background: #F7E1DC; color: #C44B3B; }
-.mg-badge.pending { background: #F8EBCB; color: #A9762B; }
-.mg-offline,
-.mg-pending {
-  margin-top: 8rpx;
-  font-size: 19rpx;
-  line-height: 1.5;
-  color: #C44B3B;
-}
-.mg-pending { color: #A9762B; }
-.mg-ops { display: flex; flex-direction: column; gap: 8rpx; justify-content: center; }
-.mg-op {
-  padding: 8rpx 16rpx;
-  border-radius: 10rpx;
-  border: 1rpx solid #E6D7BC;
-  font-size: 20rpx;
-  color: #2F5C46;
-  text-align: center;
-}
-.mg-op.is-busy { opacity: 0.5; }
-.mg-note {
-  margin-top: 20rpx;
-  font-size: 20rpx;
-  line-height: 1.6;
   color: #A79A84;
 }
-.mg-more { padding: 24rpx 0; text-align: center; font-size: 20rpx; color: #A79A84; }
+.mg-tab.on .mg-tab-t {
+  color: #2F5C46;
+  font-weight: 700;
+}
+.mg-tab.on .mg-tab-c {
+  color: #2F5C46;
+  font-weight: 700;
+}
+/* 选中下划线 */
+.mg-tab.on::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: 56rpx;
+  height: 6rpx;
+  border-radius: 4rpx;
+  background: #2F5C46;
+}
 
+/* ---------------- 库存紧张提示条 ---------------- */
+.mg-filter {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  margin: 20rpx 27rpx 0;
+  padding: 22rpx 24rpx;
+  border-radius: 18rpx;
+  background: #FDF1E0;
+  border: 1rpx solid #F0DCC0;
+}
+.mg-filter-ic {
+  width: 30rpx;
+  height: 30rpx;
+  flex-shrink: 0;
+}
+.mg-filter-tx {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
+  font-size: 24rpx;
+  color: #7A5B1E;
+  font-weight: 600;
+}
+.mg-filter-n {
+  color: #C9642F;
+  font-weight: 700;
+}
+.mg-filter-clear {
+  flex: 0 0 auto;
+  font-size: 24rpx;
+  color: #7A5B1E;
+}
+
+/* ---------------- 商品卡 ---------------- */
+.mg-body {
+  padding: 20rpx 27rpx 0;
+}
+.mg-item {
+  display: flex;
+  gap: 22rpx;
+  margin-bottom: 22rpx;
+  padding: 24rpx;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  border-radius: 24rpx;
+}
+.mg-img {
+  width: 200rpx;
+  height: 200rpx;
+  flex: 0 0 auto;
+  border-radius: 16rpx;
+  background: #EFE9DC;
+}
+.mg-ph {
+  background: #EFE9DC;
+}
+.mg-info {
+  flex: 1;
+  min-width: 0;
+}
+.mg-nm {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #3B3226;
+  line-height: 1.35;
+}
+.mg-sub {
+  margin-top: 4rpx;
+  font-size: 24rpx;
+  color: #7A6C58;
+  line-height: 1.4;
+}
+.mg-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8rpx;
+  margin-top: 12rpx;
+}
+.mg-price {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #E8802F;
+}
+.mg-meta-d {
+  font-size: 22rpx;
+  color: #C9C0AC;
+}
+.mg-stock {
+  font-size: 22rpx;
+  color: #7A6C58;
+}
+.mg-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 14rpx;
+}
+.mg-badge {
+  font-size: 20rpx;
+  padding: 4rpx 14rpx;
+  border-radius: 8rpx;
+  background: #F1E6D1;
+  color: #7A6C58;
+}
+.mg-badge.on {
+  background: #DDE9DA;
+  color: #2F5C46;
+}
+.mg-badge.green {
+  background: #DDE9DA;
+  color: #2F5C46;
+}
+.mg-badge.platform {
+  background: #F8E0D9;
+  color: #9C3A2A;
+}
+.mg-badge.pending {
+  background: #F8EBCB;
+  color: #8A6B2B;
+}
+
+/* 平台下架原因 */
+.mg-offline {
+  margin-top: 14rpx;
+  padding: 16rpx 18rpx;
+  border-radius: 14rpx;
+  background: #FBEAE3;
+}
+.mg-offline-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10rpx;
+}
+.mg-offline-ic {
+  width: 26rpx;
+  height: 26rpx;
+  flex-shrink: 0;
+  margin-top: 2rpx;
+}
+.mg-offline-dot {
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 50%;
+  background: #C0442F;
+  flex-shrink: 0;
+  margin-top: 12rpx;
+}
+.mg-offline-t {
+  flex: 1;
+  min-width: 0;
+  font-size: 21rpx;
+  line-height: 1.6;
+  color: #9C3A2A;
+}
+.mg-pending {
+  margin-top: 14rpx;
+  font-size: 21rpx;
+  color: #8A6B2B;
+}
+
+/* ---------------- 右侧操作按钮（描边） ---------------- */
+.mg-ops {
+  flex: 0 0 auto;
+  width: 168rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+  justify-content: center;
+}
+.mg-op {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  min-height: 68rpx;
+  padding: 10rpx 14rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid #2F5C46;
+  background: #FFFDF6;
+  color: #2F5C46;
+  font-size: 22rpx;
+  font-weight: 600;
+  text-align: center;
+  line-height: 1.3;
+}
+.mg-op-ic {
+  width: 26rpx;
+  height: 26rpx;
+  flex-shrink: 0;
+}
+.mg-op.is-busy {
+  opacity: 0.55;
+}
+
+/* ---------------- 说明与底部 ---------------- */
+.mg-note {
+  text-align: center;
+  font-size: 22rpx;
+  color: #A79A84;
+  padding: 10rpx 0 20rpx;
+}
+.mg-more {
+  text-align: center;
+  font-size: 22rpx;
+  color: #A79A84;
+  padding: 20rpx 0;
+}
 .mg-bar {
   position: fixed;
-  left: 0; right: 0; bottom: 0;
-  padding: 14rpx 27rpx;
-  background: #FFFDF6;
-  border-top: 1rpx solid #E6D7BC;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 18rpx 27rpx calc(env(safe-area-inset-bottom) + 18rpx);
+  background: #FBF6E8;
+  border-top: 1rpx solid rgba(230, 215, 188, 0.7);
 }

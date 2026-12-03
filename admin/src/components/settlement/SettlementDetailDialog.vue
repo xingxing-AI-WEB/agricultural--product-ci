@@ -50,11 +50,13 @@ watch(
         <el-descriptions-item label="店铺">{{ detail.shopName }}</el-descriptions-item>
         <el-descriptions-item label="来源订单">{{ detail.orderNo }}</el-descriptions-item>
         <el-descriptions-item label="类型">{{ detail.sourceTypeText }}</el-descriptions-item>
-        <el-descriptions-item label="商品销售额（不含运费）">¥{{ fen2yuan(detail.gmvFen) }}</el-descriptions-item>
-        <el-descriptions-item label="运费">¥{{ fen2yuan(detail.freightFen) }}</el-descriptions-item>
-        <el-descriptions-item label="扣费">-¥{{ fen2yuan(detail.feeFen) }}</el-descriptions-item>
-        <el-descriptions-item label="应付/回冲">¥{{ fen2yuan(detail.actualFen) }}</el-descriptions-item>
-        <el-descriptions-item label="抵扣欠款">¥{{ fen2yuan(detail.deductDebtFen) }}</el-descriptions-item>
+        <el-descriptions-item label="商品销售额（不含运费）"><span class="price"><i class="cny">¥</i>{{ fen2yuan(detail.gmvFen) }}</span></el-descriptions-item>
+        <el-descriptions-item label="运费"><span class="price"><i class="cny">¥</i>{{ fen2yuan(detail.freightFen) }}</span></el-descriptions-item>
+        <el-descriptions-item label="扣费"><span class="price neg"><i class="cny">-¥</i>{{ fen2yuan(detail.feeFen) }}</span></el-descriptions-item>
+        <el-descriptions-item label="应付/回冲">
+          <span class="price" :class="{ neg: detail.actualFen < 0 }"><i class="cny">{{ detail.actualFen < 0 ? '-¥' : '¥' }}</i>{{ fen2yuan(Math.abs(detail.actualFen)) }}</span>
+        </el-descriptions-item>
+        <el-descriptions-item label="抵扣欠款"><span class="price"><i class="cny">¥</i>{{ fen2yuan(detail.deductDebtFen) }}</span></el-descriptions-item>
         <el-descriptions-item label="确认时间">{{ detail.confirmTime || '—' }}</el-descriptions-item>
         <el-descriptions-item label="打款时间">{{ detail.paidTime || '—' }}</el-descriptions-item>
         <el-descriptions-item label="结清时间">{{ detail.settleTime || '—' }}</el-descriptions-item>
@@ -71,7 +73,7 @@ watch(
         <el-table-column label="规格" min-width="100" prop="spec" />
         <el-table-column label="数量" width="70" prop="qty" />
         <el-table-column label="单价" width="100">
-          <template #default="{ row }">¥{{ fen2yuan(row.priceFen) }}</template>
+          <template #default="{ row }"><span class="price"><i class="cny">¥</i>{{ fen2yuan(row.priceFen) }}</span></template>
         </el-table-column>
         <el-table-column label="农户" min-width="120" prop="farmerName" />
       </el-table>
@@ -97,4 +99,6 @@ watch(
 <style scoped>
 .detail-state { min-height: 120px; }
 .sec-title { margin: 16px 0 10px; font-weight: 500; }
+/* 负向金额（扣费 / 回冲）：serif 保留，仅文字转红 */
+.price.neg { color: var(--red); }
 </style>

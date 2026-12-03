@@ -20,6 +20,7 @@ import { ratio2pctText } from '@/utils/rate'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
+import KpiCard from '@/components/KpiCard.vue'
 import Pager from '@/components/Pager.vue'
 import CopyText from '@/components/CopyText.vue'
 import { createLoadGuard } from '@/utils/seq'
@@ -104,9 +105,16 @@ onMounted(() => runLoad(load))
 
 <template>
   <div class="page">
+    <!-- 页面标题独立成行（设计稿 A11） -->
+    <div class="page-head">
+      <div class="ph-main">
+        <div class="ph-title">分销佣金</div>
+        <div class="ph-sub">一级分销，只记账不发现金；佣金冻结期满解冻后按汇率折算爱心值发放</div>
+      </div>
+    </div>
+
     <!-- 只记账提示 -->
     <el-alert
-      class="mb"
       type="warning"
       :closable="false"
       show-icon
@@ -114,36 +122,63 @@ onMounted(() => runLoad(load))
       :description="summary?.notice ?? '佣金冻结期满解冻后按汇率折算爱心值，不发现金；爱心值可在平台内兑换零钱。'"
     />
 
-    <!-- 汇总 -->
+    <!-- 汇总：7 张 KPI（设计稿 A11，KpiCard 28px serif；金额 amber） -->
     <div class="kpi-row">
-      <div class="kpi kpi-total">
-        <div class="kpi-v">{{ formatAmountCompact(summary?.totalFen ?? 0) }}</div>
-        <div class="kpi-k">佣金合计（记账口径）</div>
-      </div>
-      <div class="kpi kpi-warn">
-        <div class="kpi-v">{{ formatAmountCompact(summary?.pendingFen ?? 0) }}</div>
-        <div class="kpi-k">冻结中（当前 T+{{ summary?.freezeDays ?? 7 }}）</div>
-      </div>
-      <div class="kpi kpi-green">
-        <div class="kpi-v">{{ formatAmountCompact(summary?.payableFen ?? 0) }}</div>
-        <div class="kpi-k">已解冻（折爱心值）</div>
-      </div>
-      <div class="kpi kpi-gray">
-        <div class="kpi-v">{{ formatAmountCompact(summary?.invalidFen ?? 0) }}</div>
-        <div class="kpi-k">已失效（退款）</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-v">{{ summary?.recordCount ?? 0 }}</div>
-        <div class="kpi-k">佣金笔数</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-v">{{ summary?.distributorCount ?? 0 }}</div>
-        <div class="kpi-k">受益人数</div>
-      </div>
-      <div class="kpi kpi-rate">
-        <div class="kpi-v">{{ rateText }}</div>
-        <div class="kpi-k">爱心推广员科目比例</div>
-      </div>
+      <KpiCard
+        label="佣金合计"
+        :value="formatAmountCompact(summary?.totalFen ?? 0)"
+        icon="Money"
+        icon-bg="#b45309"
+        hint="记账口径：冻结中 + 已解冻 + 已失效的合计"
+        class="kpi-money"
+      />
+      <KpiCard
+        label="冻结中"
+        :value="formatAmountCompact(summary?.pendingFen ?? 0)"
+        icon="Lock"
+        icon-bg="#d97706"
+        :delta-text="`当前 T+${summary?.freezeDays ?? 7}`"
+        class="kpi-money"
+      />
+      <KpiCard
+        label="已解冻（折爱心值）"
+        :value="formatAmountCompact(summary?.payableFen ?? 0)"
+        icon="Coin"
+        icon-bg="#2e6b4a"
+        hint="解冻时按分账配置的爱心值汇率折算爱心值发放，现金侧不再另发"
+        class="kpi-money"
+      />
+      <KpiCard
+        label="已失效（退款）"
+        :value="formatAmountCompact(summary?.invalidFen ?? 0)"
+        icon="RefreshLeft"
+        icon-bg="#52525b"
+        hint="订单退款后该笔佣金自动失效"
+        class="kpi-money"
+      />
+      <KpiCard
+        label="佣金笔数"
+        :value="summary?.recordCount ?? 0"
+        unit="笔"
+        icon="Tickets"
+        icon-bg="#2e6b4a"
+      />
+      <KpiCard
+        label="受益人数"
+        :value="summary?.distributorCount ?? 0"
+        unit="人"
+        icon="User"
+        icon-bg="#2563eb"
+        hint="含出单人（推广份额）与直接推荐人（推荐奖励）"
+      />
+      <KpiCard
+        label="爱心推广员科目比例"
+        :value="rateText"
+        icon="PieChart"
+        icon-bg="#2e6b4a"
+        hint="比例来自分账参数配置（三层就近生效），未配置时显示「未配置」，不兜默认值"
+        class="kpi-rate"
+      />
     </div>
 
     <PanelCard body-class="no-pad">
@@ -195,13 +230,13 @@ onMounted(() => runLoad(load))
           </template>
         </el-table-column>
         <el-table-column label="计佣基数" min-width="110">
-          <template #default="{ row }"><span class="price"><i>¥</i>{{ fen2yuan(row.baseFen) }}</span></template>
+          <template #default="{ row }"><span class="price"><i class="cny">¥</i>{{ fen2yuan(row.baseFen) }}</span></template>
         </el-table-column>
         <el-table-column label="比例" min-width="80">
           <template #default="{ row }">{{ ratio2pctText(row.rate) }}</template>
         </el-table-column>
         <el-table-column label="佣金" min-width="110">
-          <template #default="{ row }"><span class="price strong"><i>¥</i>{{ fen2yuan(row.amountFen) }}</span></template>
+          <template #default="{ row }"><span class="price strong"><i class="cny">¥</i>{{ fen2yuan(row.amountFen) }}</span></template>
         </el-table-column>
         <el-table-column label="状态" min-width="100">
           <template #default="{ row }">
@@ -245,10 +280,10 @@ onMounted(() => runLoad(load))
         </el-table-column>
         <el-table-column label="佣金笔数" min-width="110" prop="count" />
         <el-table-column label="累计佣金" min-width="120">
-          <template #default="{ row }"><span class="price strong"><i>¥</i>{{ row.amountText }}</span></template>
+          <template #default="{ row }"><span class="price strong"><i class="cny">¥</i>{{ row.amountText }}</span></template>
         </el-table-column>
         <el-table-column label="其中冻结中" min-width="120">
-          <template #default="{ row }"><span class="warn-text">¥{{ row.frozenText }}</span></template>
+          <template #default="{ row }"><span class="price warn-text"><i class="cny">¥</i>{{ row.frozenText }}</span></template>
         </el-table-column>
       </el-table>
 
@@ -265,10 +300,6 @@ onMounted(() => runLoad(load))
 </template>
 
 <style scoped lang="scss">
-.mb {
-  margin-bottom: 12px;
-}
-
 .mt {
   margin-top: 12px;
 }
@@ -277,52 +308,21 @@ onMounted(() => runLoad(load))
   margin-top: 12px;
 }
 
+/* 7 张 KPI 一行（设计稿 A11）；KpiCard 自带 28px serif 数值 */
 .kpi-row {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   gap: 12px;
-  margin-bottom: 12px;
 }
 
-.kpi {
-  padding: 16px 18px;
-  background: var(--surface, #fff);
-  border: 1px solid var(--line);
-  border-radius: var(--radius, 10px);
-
-  .kpi-v {
-    font-size: 22px;
-    font-weight: 600;
-    line-height: 1.2;
-
-    i {
-      font-size: 13px;
-      font-style: normal;
-      margin-right: 2px;
-    }
-  }
-
-  .kpi-k {
-    margin-top: 4px;
-    font-size: 12px;
-    color: var(--ink-3);
-  }
+/* 金额卡：serif + amber（与 .price 同一体系），单位仍是灰字 */
+:deep(.kpi-money .num) {
+  color: var(--amber-600);
 }
 
-.kpi-total .kpi-v {
-  color: var(--green-700, #2e6b4a);
-}
-.kpi-warn .kpi-v {
-  color: var(--amber, #c96a20);
-}
-.kpi-green .kpi-v {
-  color: var(--green-600, #3d8f5f);
-}
-.kpi-gray .kpi-v {
-  color: var(--ink-3);
-}
-.kpi-rate .kpi-v {
-  color: var(--green-800, #17452e);
+/* 比例卡：品牌绿 */
+:deep(.kpi-rate .num) {
+  color: var(--green-700);
 }
 
 .freed-tip {
@@ -341,7 +341,7 @@ onMounted(() => runLoad(load))
 }
 
 .warn-text {
-  color: var(--amber, #c96a20);
+  color: var(--amber-600);
 }
 
 .text-dim {

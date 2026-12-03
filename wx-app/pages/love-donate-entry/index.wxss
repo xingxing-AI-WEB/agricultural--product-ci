@@ -1,15 +1,219 @@
-.de-intro { padding: 34rpx 34rpx 20rpx; }
-.de-title { font-size: 42rpx; font-weight: 700; color: #234535; }
-.de-sub { margin-top: 12rpx; color: #7A6C58; font-size: 25rpx; line-height: 1.7; }
-.de-card { margin: 18rpx 30rpx; padding: 28rpx; display: flex; align-items: center; gap: 22rpx;
-  background: #FFFDF6; border: 1rpx solid #E6D7BC; border-radius: 22rpx;
-  box-shadow: 0 5rpx 0 rgba(230,215,188,.45); }
-.de-ic { width: 82rpx; height: 82rpx; border-radius: 24rpx; display: flex; align-items: center; justify-content: center; }
-.de-ic .ic { width: 42rpx; height: 42rpx; }
-.de-ic-farmer { background: #2F5C46; }
-.de-ic-project { background: #C9642F; }
-.de-main { flex: 1; min-width: 0; }
-.de-t { font-size: 31rpx; font-weight: 700; color: #3B3226; }
-.de-d { margin-top: 8rpx; font-size: 23rpx; line-height: 1.6; color: #7A6C58; }
-.de-arrow { width: 24rpx; height: 24rpx; }
-.de-all { margin: 34rpx; text-align: center; color: #2F5C46; font-size: 25rpx; }
+
+/* ============================================================
+ * 爱心捐赠入口（设计稿 M11）
+ * 居中标题 + 手绘下划线 → 两个圆形图标入口卡（第二个带推荐角标）
+ * → 下划线式「查看全部」→ 红印章落款 → 底部纸山山水装饰
+ * ============================================================ */
+
+.page {
+  position: relative;
+  min-height: 100vh;
+  padding-bottom: 120rpx;
+  overflow: hidden;
+}
+
+/* ---------------- 居中标题 ---------------- */
+.de-intro {
+  padding: 60rpx 40rpx 40rpx;
+  text-align: center;
+}
+.de-title {
+  font-size: 46rpx;
+  font-weight: 700;
+  color: #3B3226;
+  line-height: 1.4;
+  letter-spacing: 1rpx;
+}
+/* 标题下的手绘绿色短横线 */
+.de-rule {
+  width: 168rpx;
+  height: 6rpx;
+  margin: 22rpx auto 0;
+  background: rgba(90, 130, 105, 0.55);
+  border-radius: 4rpx;
+}
+
+/* ---------------- 入口卡 ---------------- */
+.de-card {
+  position: relative;
+  margin: 22rpx 30rpx 0;
+  padding: 30rpx 28rpx;
+  display: flex;
+  align-items: center;
+  gap: 22rpx;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  border-radius: 24rpx;
+  box-shadow: 0 5rpx 0 rgba(230, 215, 188, 0.45);
+}
+/* 圆形图标底 */
+.de-ic {
+  width: 100rpx;
+  height: 100rpx;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+.de-ic .ic {
+  width: 52rpx;
+  height: 52rpx;
+}
+.de-ic-farmer {
+  background: #E3EDE4;
+}
+.de-ic-project {
+  background: #FDEBDA;
+}
+
+.de-main {
+  flex: 1;
+  min-width: 0;
+}
+.de-t {
+  font-size: 33rpx;
+  font-weight: 700;
+  color: #3B3226;
+  line-height: 1.35;
+}
+.de-d {
+  margin-top: 8rpx;
+  font-size: 23rpx;
+  line-height: 1.6;
+  color: #7A6C58;
+}
+.de-arrow {
+  width: 26rpx;
+  height: 26rpx;
+  flex-shrink: 0;
+}
+
+/* 推荐角标（右上角浅橙胶囊） */
+.de-rec {
+  position: absolute;
+  right: 0;
+  top: 0;
+  padding: 8rpx 26rpx 12rpx;
+  background: #FDEBDA;
+  border-bottom-left-radius: 22rpx;
+  color: #B55627;
+  font-size: 23rpx;
+  font-weight: 600;
+  letter-spacing: 1rpx;
+}
+
+/* ---------------- 查看全部 ---------------- */
+.de-all {
+  margin: 34rpx 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
+  align-self: center;
+  color: #2F5C46;
+  font-size: 26rpx;
+  font-weight: 600;
+  border-bottom: 2rpx solid #2F5C46;
+  padding-bottom: 4rpx;
+  margin-left: 50%;
+  transform: translateX(-50%);
+}
+.de-all-arr {
+  width: 22rpx;
+  height: 22rpx;
+}
+
+/* ---------------- 底部落款 ---------------- */
+.lde-footer {
+  margin-top: 120rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16rpx;
+}
+/* 品牌印章：竖排红框 */
+.lde-stamp {
+  writing-mode: vertical-rl;
+  font-size: 24rpx;
+  letter-spacing: 4rpx;
+  color: #C44B3B;
+  border: 2rpx solid #C44B3B;
+  border-radius: 4rpx;
+  padding: 12rpx 7rpx;
+  line-height: 1.2;
+  opacity: 0.85;
+}
+.lde-footer-t {
+  font-size: 22rpx;
+  color: #A79A84;
+  letter-spacing: 1rpx;
+}
+
+/* ---------------- 底部山水装饰 ---------------- */
+.de-scene {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 300rpx;
+  pointer-events: none;
+}
+/* 远山（米色） */
+.de-hill {
+  position: absolute;
+  border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+}
+.de-hill-2 {
+  left: -6%;
+  right: -6%;
+  bottom: 0;
+  height: 150rpx;
+  background: #EFE4CE;
+}
+.de-hill-1 {
+  left: 10%;
+  right: 4%;
+  bottom: 0;
+  height: 110rpx;
+  background: #D9E3D3;
+}
+/* 小屋 */
+.de-house {
+  position: absolute;
+  right: 14%;
+  bottom: 66rpx;
+  width: 84rpx;
+  height: 58rpx;
+  background: #FBF6E8;
+  border: 2rpx solid rgba(47, 92, 70, 0.45);
+  border-radius: 3rpx;
+}
+/* 屋顶：两坡瓦顶 */
+.de-house::before {
+  content: '';
+  position: absolute;
+  left: -14rpx;
+  right: -14rpx;
+  bottom: 100%;
+  height: 30rpx;
+  background: rgba(47, 92, 70, 0.3);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+/* 叶枝 */
+.de-sprig {
+  position: absolute;
+  width: 56rpx;
+  height: 92rpx;
+  background: radial-gradient(ellipse at 30% 30%, rgba(120, 160, 130, 0.8), rgba(120, 160, 130, 0.2) 72%);
+  border-radius: 50% 12% 50% 12%;
+}
+.de-sprig-l {
+  left: 4%;
+  bottom: 40rpx;
+  transform: rotate(-18deg);
+}
+.de-sprig-r {
+  right: 4%;
+  bottom: 16rpx;
+  transform: rotate(16deg) scale(0.8);
+}

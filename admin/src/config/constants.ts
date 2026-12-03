@@ -438,6 +438,13 @@ export const PERM = {
   CONTENT_CERT_EDIT: 'content:cert:edit',
   /* ---------------- F 批次：爱心捐赠台账 ---------------- */
   FUND_DONATION_VIEW: 'fund:donation:view',
+  /* ---------------- P1 风控复核（自捐拦截 / 退款回滚 / 透支追偿） ---------------- */
+  /** 查看风控事件与退款回滚（审计角色可给） */
+  FUND_RISK_VIEW: 'fund:risk:view',
+  /** 复核/处置风控事件（仅超管）：定性 + 追偿登记 */
+  FUND_RISK_DISPOSE: 'fund:risk:dispose',
+  /** 公益项目审核（超管+运营）：项目先审后上 C 端 */
+  CHARITY_PROJECT_AUDIT: 'charity:project:audit',
   /* ---------------- 公益时长台账（2026-11-12：购物自动发放 + 运营发放） ---------------- */
   FUND_DURATION_VIEW: 'fund:duration:view',
   /** 审核历史爱心值兑换单（存量待审核单专用） */
@@ -534,6 +541,16 @@ export const PERMISSION_TREE: PermNode[] = [
     label: '内容与数据',
     children: [
       {
+        // 与 server/src/adminRules.js 的「助残专区」组对齐：此前前端树整组缺失，
+        // 角色编辑器勾不到 charity:* —— 这里补上项目审核要用到的核心码
+        label: '助残专区',
+        children: [
+          { label: '内容查看', code: PERM.CHARITY_CONTENT_VIEW },
+          { label: '内容编辑', code: PERM.CHARITY_CONTENT_SAVE },
+          { label: '公益项目审核', code: PERM.CHARITY_PROJECT_AUDIT },
+        ],
+      },
+      {
         label: '数据统计',
         children: [
           { label: '查看', code: PERM.STATS_VIEW },
@@ -575,6 +592,8 @@ export const PERMISSION_TREE: PermNode[] = [
           { label: '审核历史兑换单（发放/拒绝）', code: PERM.FUND_DURATION_EDIT },
           { label: '发放公益时长', code: PERM.FUND_DURATION_GRANT },
           { label: '发放爱心值（仅超管）', code: PERM.FUND_LOVE_GRANT },
+          { label: '查看风控事件与退款回滚', code: PERM.FUND_RISK_VIEW },
+          { label: '复核/处置风控事件（仅超管）', code: PERM.FUND_RISK_DISPOSE },
         ],
       },
     ],
@@ -703,6 +722,8 @@ export const OPERATOR_PERMISSIONS: string[] = [
   PERM.FUND_DURATION_GRANT,
   PERM.CONTENT_CERT_VIEW,
   PERM.CONTENT_CERT_EDIT,
+  /* 公益项目审核（与 server seed OPERATOR 同步：保存即通过，见计划 T3.1 授权表） */
+  PERM.CHARITY_PROJECT_AUDIT,
   /* 用户聚合（只读，与 server seed OPERATOR 同步） */
   PERM.USER_VIEW,
 ]

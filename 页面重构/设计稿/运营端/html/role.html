@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>角色管理 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：弹窗并排、权限树 */
+  .dm-pair { display: flex; gap: 24px; flex-wrap: wrap; }
+  .dm-pair .dialog-mock { flex: 1; min-width: 380px; }
+  .perm-tree { border: 1px solid var(--border); border-radius: var(--r-6); overflow: hidden; }
+  .perm-tree .pt-group { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--bg-subtle); font-size: var(--fs-13); font-weight: 500; border-bottom: 1px solid var(--border); }
+  .perm-tree .pt-node { display: flex; align-items: center; gap: 8px; padding: 7px 12px 7px 28px; font-size: var(--fs-13); border-bottom: 1px solid var(--border); }
+  .perm-tree .pt-node:last-child { border-bottom: none; }
+  .perm-tree .pt-node .pt-desc { margin-left: auto; color: var(--text-weak); font-size: var(--fs-12); }
+  .perm-tree .pt-leaf { padding-left: 48px; }
+  .role-tag-list { display: flex; flex-wrap: wrap; gap: 6px; }
+</style>
+</head>
+<body>
+
+<div class="app-frame">
+  <!-- 左侧导航 -->
+  <aside class="sidebar">
+    <div class="logo-row"><div class="logo-mark">乡</div><div class="brand-name">乡善集</div></div>
+    <div class="brand-sub">运营管理平台</div>
+
+    <div class="menu-group-title">支撑</div>
+    <div class="menu-item"><span class="mi-ico">●</span>工作台</div>
+    <div class="menu-item"><span class="mi-ico">●</span>数据统计</div>
+
+    <div class="menu-group-title">人和货</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>农户管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>订单管理</div>
+
+    <div class="menu-group-title">内容与荣誉</div>
+    <div class="menu-item"><span class="mi-ico">✦</span>捐赠证书</div>
+
+    <div class="menu-group-title">系统管理</div>
+    <div class="menu-item"><span class="mi-ico">⚙</span>消息中心</div>
+    <div class="menu-item active"><span class="mi-ico">⚙</span>角色管理</div>
+    <div class="menu-item"><span class="mi-ico">⚙</span>账号管理</div>
+    <div class="menu-item"><span class="mi-ico">⚙</span>操作日志</div>
+
+    <div class="sidebar-footer">
+      <div class="avatar">营</div>
+      <div>运营·林青<br><span style="color:var(--brand-400);font-size:12px;">平台运营组</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <!-- 顶部栏 -->
+    <header class="topbar">
+      <div class="crumb">乡善集 › <b>系统管理 › 角色管理</b></div>
+      <div class="search-box">⌕ 搜索订单、商品或农户 <span style="margin-left:auto;">Ctrl K</span></div>
+      <div class="topbar-right">
+        <div class="bell">🔔<span class="dot">5</span></div>
+        <div>运营·林青 ▾</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="page-head">
+        <div>
+          <div class="ph-title">角色管理</div>
+          <div class="ph-sub">创建 / 编辑角色、配置三级权限树，并为管理员分配角色（多角色权限取并集）</div>
+        </div>
+      </div>
+
+      <!-- 角色表格：工具栏 + 表格 + 分页 -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div><div class="pc-title">角色列表</div><div class="pc-sub">共 <b>6</b> 个角色 · 内置角色不可编辑</div></div>
+          <div class="pc-extra">
+            <button class="btn" type="button">分配角色</button>
+            <button class="btn primary" type="button">+ 新建角色</button>
+          </div>
+        </div>
+
+        <!-- 工具栏 -->
+        <div class="toolbar">
+          <input class="input placeholder" type="text" placeholder="搜索角色名称 / 标识">
+          <select class="select"><option>全部类型</option><option>内置</option><option>自定义</option></select>
+          <select class="select"><option>全部状态</option><option>启用</option><option>停用</option></select>
+          <span class="grow"></span>
+          <button class="btn" type="button">查询</button>
+          <button class="btn" type="button">重置</button>
+        </div>
+
+        <!-- 角色表格 -->
+        <div class="pc-body no-pad">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>名称</th>
+                  <th>标识</th>
+                  <th>类型</th>
+                  <th>权限数</th>
+                  <th>状态</th>
+                  <th>备注</th>
+                  <th style="width:130px;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="cell-strong">超级管理员</td>
+                  <td class="cell-mono">super_admin</td>
+                  <td><span class="badge neutral">内置</span></td>
+                  <td>全部（*）</td>
+                  <td><span class="badge success">启用</span></td>
+                  <td class="cell-weak">平台最高权限，仅 1 个账号持有</td>
+                  <td><div class="row-actions"><a class="act weak" href="role.html">编辑（内置禁用）</a><a class="act" href="admin.html">分配</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-strong">内容运营</td>
+                  <td class="cell-mono">content_ops</td>
+                  <td><span class="badge info">自定义</span></td>
+                  <td>23</td>
+                  <td><span class="badge success">启用</span></td>
+                  <td class="cell-weak">商品 / 内容 / 证书维护</td>
+                  <td><div class="row-actions"><a class="act" href="role.html">编辑</a><a class="act" href="admin.html">分配</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-strong">订单履约</td>
+                  <td class="cell-mono">order_fulfill</td>
+                  <td><span class="badge info">自定义</span></td>
+                  <td>18</td>
+                  <td><span class="badge success">启用</span></td>
+                  <td class="cell-weak">订单 / 发货 / 售后处理</td>
+                  <td><div class="row-actions"><a class="act" href="role.html">编辑</a><a class="act" href="admin.html">分配</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-strong">资金财务</td>
+                  <td class="cell-mono">finance</td>
+                  <td><span class="badge info">自定义</span></td>
+                  <td>15</td>
+                  <td><span class="badge success">启用</span></td>
+                  <td class="cell-weak">结算 / 资金台账 / 兑换单打款</td>
+                  <td><div class="row-actions"><a class="act" href="role.html">编辑</a><a class="act" href="admin.html">分配</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-strong">农户审核</td>
+                  <td class="cell-mono">farmer_audit</td>
+                  <td><span class="badge info">自定义</span></td>
+                  <td>12</td>
+                  <td><span class="badge warning">停用</span></td>
+                  <td class="cell-weak">认证初审与材料查看留痕</td>
+                  <td><div class="row-actions"><a class="act" href="role.html">编辑</a><a class="act weak" href="admin.html">分配（停用）</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-strong">数据只读</td>
+                  <td class="cell-mono">stats_view</td>
+                  <td><span class="badge info">自定义</span></td>
+                  <td>6</td>
+                  <td><span class="badge success">启用</span></td>
+                  <td class="cell-weak">统计与台账只读，无写权限</td>
+                  <td><div class="row-actions"><a class="act" href="role.html">编辑</a><a class="act" href="admin.html">分配</a></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pager">
+          <span>共 6 个角色</span>
+          <div class="pages">
+            <span class="pg active">1</span>
+            <span class="pg">›</span>
+            <span class="cell-weak">10 条/页</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 账号角色总览表 -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div><div class="pc-title">账号角色总览</div><div class="pc-sub">运营管理员账号与角色标签一览（共 5 个账号）</div></div>
+        </div>
+        <div class="pc-body no-pad">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>账号</th>
+                  <th>姓名</th>
+                  <th>组织</th>
+                  <th>角色</th>
+                  <th>状态</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="cell-mono">superadmin</td>
+                  <td>林青</td>
+                  <td>平台运营组</td>
+                  <td><div class="role-tag-list"><span class="badge neutral">超级管理员</span></div></td>
+                  <td><span class="badge success">启用</span></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">wangzhi</td>
+                  <td>王志</td>
+                  <td>内容运营组</td>
+                  <td><div class="role-tag-list"><span class="badge info">内容运营</span><span class="badge neutral">数据只读</span></div></td>
+                  <td><span class="badge success">启用</span></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">lijuan</td>
+                  <td>李娟</td>
+                  <td>履约组</td>
+                  <td><div class="role-tag-list"><span class="badge info">订单履约</span></div></td>
+                  <td><span class="badge success">启用</span></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">zhaomin</td>
+                  <td>赵敏</td>
+                  <td>财务组</td>
+                  <td><div class="role-tag-list"><span class="badge info">资金财务</span></div></td>
+                  <td><span class="badge success">启用</span></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">sunlei</td>
+                  <td>孙磊</td>
+                  <td>平台运营组</td>
+                  <td><div class="role-tag-list"><span class="badge info">农户审核</span><span class="badge neutral">数据只读</span></div></td>
+                  <td><span class="badge warning">停用</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 弹窗态：角色编辑弹窗 + 分配角色弹窗 并排 -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div><div class="pc-title">弹窗态 · 角色编辑 / 分配角色</div><div class="pc-sub">编辑内置角色时权限树置空；多角色权限取并集；无管理员时分配按钮禁用</div></div>
+        </div>
+        <div class="pc-body">
+          <div class="dm-pair">
+            <!-- 角色编辑弹窗（含权限树复选框） -->
+            <div class="dialog-mock">
+              <div class="dm-mask-note"></div>
+              <div class="dm-head">编辑角色 · 内容运营<span class="dm-close">×</span></div>
+              <div class="dm-body">
+                <div class="form-row" style="border-bottom:1px solid var(--border);">
+                  <div class="fr-label"><span class="req">*</span>角色名称</div>
+                  <div class="fr-control"><input class="input" type="text" value="内容运营"></div>
+                </div>
+                <div class="form-row" style="border-bottom:1px solid var(--border);">
+                  <div class="fr-label"><span class="req">*</span>角色标识</div>
+                  <div class="fr-control">
+                    <input class="input" type="text" value="content_ops">
+                    <div class="cell-weak">编辑时标识不可修改</div>
+                  </div>
+                </div>
+                <div class="form-row" style="border-bottom:1px solid var(--border);">
+                  <div class="fr-label">状态</div>
+                  <div class="fr-control">
+                    <label style="display:flex;align-items:center;gap:8px;font-size:var(--fs-13);"><input type="radio" name="r-status" checked> 启用</label>
+                    <label style="display:flex;align-items:center;gap:8px;font-size:var(--fs-13);margin-left:14px;"><input type="radio" name="r-status"> 停用</label>
+                  </div>
+                </div>
+                <div class="form-row" style="border-bottom:1px solid var(--border);">
+                  <div class="fr-label">备注</div>
+                  <div class="fr-control"><input class="input" type="text" value="商品 / 内容 / 证书维护"></div>
+                </div>
+                <div class="form-row">
+                  <div class="fr-label"><span class="req">*</span>权限配置</div>
+                  <div class="fr-control">
+                    <!-- 三级权限树（静态复选框树） -->
+                    <div class="perm-tree">
+                      <div class="pt-group"><input type="checkbox" checked> 人和货</div>
+                      <div class="pt-node"><input type="checkbox" checked> 商品管理<span class="pt-desc">查看 / 编辑 / 上下架</span></div>
+                      <div class="pt-node pt-leaf"><input type="checkbox" checked> 违禁词库<span class="pt-desc">查看 / 维护</span></div>
+                      <div class="pt-node pt-leaf"><input type="checkbox"> 农户管理<span class="pt-desc">查看（不可审核）</span></div>
+                      <div class="pt-node pt-leaf"><input type="checkbox" checked> 订单管理<span class="pt-desc">查看（不可处理）</span></div>
+
+                      <div class="pt-group"><input type="checkbox" checked> 内容与荣誉</div>
+                      <div class="pt-node"><input type="checkbox" checked> 短视频内容<span class="pt-desc">查看 / 编辑 / 发布</span></div>
+                      <div class="pt-node pt-leaf"><input type="checkbox" checked> 捐赠证书<span class="pt-desc">补发 / 作废</span></div>
+                      <div class="pt-node pt-leaf"><input type="checkbox"> 助残项目<span class="pt-desc">查看（不可编辑）</span></div>
+
+                      <div class="pt-group"><input type="checkbox"> 资金与结算</div>
+                      <div class="pt-node pt-leaf"><input type="checkbox"> 结算管理<span class="pt-desc">查看（只读）</span></div>
+                      <div class="pt-node pt-leaf"><input type="checkbox"> 资金台账<span class="pt-desc">查看（只读）</span></div>
+
+                      <div class="pt-group"><input type="checkbox"> 系统管理</div>
+                      <div class="pt-node pt-leaf"><input type="checkbox"> 消息中心<span class="pt-desc">查看</span></div>
+                      <div class="pt-node pt-leaf"><input type="checkbox"> 角色管理<span class="pt-desc">查看（不可编辑）</span></div>
+                      <div class="pt-node pt-leaf"><input type="checkbox"> 操作日志<span class="pt-desc">查看</span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="dm-foot">
+                <button class="btn" type="button">取消</button>
+                <button class="btn primary" type="button">保存角色</button>
+              </div>
+            </div>
+
+            <!-- 分配角色弹窗 -->
+            <div class="dialog-mock">
+              <div class="dm-mask-note"></div>
+              <div class="dm-head">分配角色<span class="dm-close">×</span></div>
+              <div class="dm-body">
+                <div class="form-row" style="border-bottom:1px solid var(--border);">
+                  <div class="fr-label"><span class="req">*</span>选择账号</div>
+                  <div class="fr-control">
+                    <select class="select" style="width:100%;min-width:0;">
+                      <option>wangzhi · 王志（内容运营组）</option>
+                      <option>lijuan · 李娟（履约组）</option>
+                      <option>zhaomin · 赵敏（财务组）</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="form-row" style="border-bottom:1px solid var(--border);">
+                  <div class="fr-label"><span class="req">*</span>分配角色（多选）</div>
+                  <div class="fr-control">
+                    <label style="display:flex;align-items:center;gap:8px;font-size:var(--fs-13);padding:5px 0;"><input type="checkbox" checked> 内容运营</label>
+                    <label style="display:flex;align-items:center;gap:8px;font-size:var(--fs-13);padding:5px 0;"><input type="checkbox" checked> 数据只读</label>
+                    <label style="display:flex;align-items:center;gap:8px;font-size:var(--fs-13);padding:5px 0;"><input type="checkbox"> 订单履约</label>
+                    <label style="display:flex;align-items:center;gap:8px;font-size:var(--fs-13);padding:5px 0;"><input type="checkbox"> 资金财务</label>
+                  </div>
+                </div>
+                <div class="alert info" style="margin:12px 0 0;">ℹ 多角色的权限<b>取并集</b>；「超级管理员」为超管专属，不可在此分配。</div>
+              </div>
+              <div class="dm-foot">
+                <button class="btn" type="button">取消</button>
+                <button class="btn primary" type="button">确认分配</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§6.2 · 页面标识：role</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

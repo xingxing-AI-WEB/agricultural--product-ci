@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>公益时长台账 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：时长增减色与弹窗说明 */
+  .hours-pos { font-family: var(--font-serif); font-weight: 600; color: var(--brand-600); }
+  .hours-neg { font-family: var(--font-serif); font-weight: 600; color: var(--danger); }
+  .dialog-label { font-size: var(--fs-12); color: var(--text-weak); margin: 18px 0 8px; }
+  .dlg-row-tip { font-size: var(--fs-12); color: var(--text-weak); margin-top: 4px; }
+  .radio-line { display: flex; gap: 20px; font-size: var(--fs-13); color: var(--text-strong); }
+</style>
+</head>
+<body>
+
+<div class="app-frame">
+  <aside class="sidebar">
+    <div class="logo-row"><div class="logo-mark">乡</div><div class="brand-name">乡善集</div></div>
+    <div class="brand-sub">运营管理平台</div>
+
+    <div class="menu-group-title">支撑</div>
+    <div class="menu-item"><span class="mi-ico">●</span>工作台</div>
+    <div class="menu-item"><span class="mi-ico">●</span>数据统计</div>
+
+    <div class="menu-group-title">人和货</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>农户管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>用户查询</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>店铺管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>订单管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>发货与收货</div>
+
+    <div class="menu-group-title">钱 · 资金与结算</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>分账参数配置</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>结算管理</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>分销佣金</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>资金台账</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>结算对账</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>爱心值台账</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>爱心值兑换单</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>爱心捐赠台账</div>
+    <div class="menu-item active"><span class="mi-ico">¥</span>公益时长台账</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>自捐拦截复核</div>
+
+    <div class="sidebar-footer">
+      <div class="avatar">营</div>
+      <div>运营·林青<br><span style="color:var(--brand-400);font-size:12px;">平台运营组</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">乡善集 › <b>钱 · 资金与结算 › 公益时长台账</b></div>
+      <div class="search-box">⌕ 搜索订单、商品或农户 <span style="margin-left:auto;">Ctrl K</span></div>
+      <div class="topbar-right">
+        <div class="bell">🔔<span class="dot">5</span></div>
+        <div>运营·林青 ▾</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="page-head">
+        <div>
+          <div class="ph-title">公益时长台账</div>
+          <div class="ph-sub">公益时长记录台账 · 购物自动发放 / 退款收回 / 运营发放，保留历史兑换单审核</div>
+        </div>
+        <div class="ph-extra">
+          <input class="input placeholder" type="text" placeholder="搜索用户 / 发放编号 / 关联单号">
+          <button class="btn primary" type="button">+ 发放公益时长</button>
+        </div>
+      </div>
+
+      <!-- 1. info 口径说明条 -->
+      <div class="guide-bar">
+        <span>ℹ 口径：每满 ¥10 得 1 小时，退款自动收回；运营发放仅限超管，操作将记入审计日志。</span>
+      </div>
+
+      <!-- 2. 主面板：两组筛选胶囊 + 表格 + 分页 -->
+      <div class="panel-card">
+        <div class="toolbar">
+          <!-- 来源筛选 -->
+          <div class="filter-tabs">
+            <div class="filter-tab active">全部来源</div>
+            <div class="filter-tab">购物获得<span class="badge">842</span></div>
+            <div class="filter-tab">平台发放<span class="badge">96</span></div>
+            <div class="filter-tab">退款收回<span class="badge">38</span></div>
+            <div class="filter-tab">历史兑换<span class="badge">12</span></div>
+          </div>
+          <!-- 状态筛选 -->
+          <div class="filter-tabs">
+            <div class="filter-tab active">全部状态</div>
+            <div class="filter-tab">待审核历史<span class="badge">3</span></div>
+            <div class="filter-tab">已发放<span class="badge">925</span></div>
+            <div class="filter-tab">已拒绝<span class="badge">58</span></div>
+          </div>
+          <span class="grow"></span>
+          <button class="btn" type="button">查询</button>
+          <button class="btn" type="button">重置</button>
+        </div>
+
+        <!-- 时长表格 -->
+        <div class="pc-body no-pad">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>用户</th>
+                  <th>来源</th>
+                  <th>变动（小时）</th>
+                  <th>状态</th>
+                  <th>发放编号</th>
+                  <th>关联单号</th>
+                  <th>说明</th>
+                  <th>时间</th>
+                  <th style="width:140px;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>石守业<div class="cell-weak">U7108</div></td>
+                  <td>购物获得</td>
+                  <td><span class="hours-pos">+12</span> 小时</td>
+                  <td><span class="badge success">已发放</span></td>
+                  <td class="cell-mono">PF20261130021</td>
+                  <td class="cell-mono">XS2026112901127</td>
+                  <td class="cell-weak">山泉土蜂蜜 500g 订单，满 ¥120 按 10:1 计</td>
+                  <td class="cell-weak">11-30 10:06</td>
+                  <td><div class="row-actions"><a class="act" href="#">详情</a></div></td>
+                </tr>
+                <tr>
+                  <td>梁秀兰<div class="cell-weak">U7321</div></td>
+                  <td>购物获得</td>
+                  <td><span class="hours-pos">+8</span> 小时</td>
+                  <td><span class="badge success">已发放</span></td>
+                  <td class="cell-mono">PF20261129018</td>
+                  <td class="cell-mono">XS2026112900684</td>
+                  <td class="cell-weak">古法红薯粉 2 斤装订单，满 ¥80 按 10:1 计</td>
+                  <td class="cell-weak">11-30 09:40</td>
+                  <td><div class="row-actions"><a class="act" href="#">详情</a></div></td>
+                </tr>
+                <tr>
+                  <td>陈石保<div class="cell-weak">U7455</div></td>
+                  <td>平台发放</td>
+                  <td><span class="hours-pos">+6</span> 小时</td>
+                  <td><span class="badge success">已发放</span></td>
+                  <td class="cell-mono">PF20261128009</td>
+                  <td class="cell-weak">—</td>
+                  <td class="cell-weak">助残日暖心活动发放</td>
+                  <td class="cell-weak">11-28 15:22</td>
+                  <td><div class="row-actions"><a class="act" href="#">详情</a></div></td>
+                </tr>
+                <tr>
+                  <td>韦小满<div class="cell-weak">U8201</div></td>
+                  <td>退款收回</td>
+                  <td><span class="hours-neg">-4</span> 小时</td>
+                  <td><span class="badge success">已发放</span></td>
+                  <td class="cell-mono">PF20261127004</td>
+                  <td class="cell-mono">XS2026112704406</td>
+                  <td class="cell-weak">订单退款，自动收回对应时长</td>
+                  <td class="cell-weak">11-27 18:35</td>
+                  <td><div class="row-actions"><a class="act" href="#">详情</a></div></td>
+                </tr>
+                <tr>
+                  <td>蓝阿婆<div class="cell-weak">U7712</div></td>
+                  <td>历史兑换</td>
+                  <td><span class="hours-pos">+10</span> 小时</td>
+                  <td><span class="badge warning">待审核历史</span></td>
+                  <td class="cell-mono">PF20261126011</td>
+                  <td class="cell-mono">DH202611260082</td>
+                  <td class="cell-weak">历史兑换单兑换档位，待人工审核</td>
+                  <td class="cell-weak">11-26 11:09</td>
+                  <td><div class="row-actions"><a class="act" href="#">审核</a><a class="act" href="#">详情</a></div></td>
+                </tr>
+                <tr>
+                  <td>蓝守成<div class="cell-weak">U7690</div></td>
+                  <td>购物获得</td>
+                  <td><span class="hours-pos">+15</span> 小时</td>
+                  <td><span class="badge success">已发放</span></td>
+                  <td class="cell-mono">PF20261125007</td>
+                  <td class="cell-mono">XS2026112500372</td>
+                  <td class="cell-weak">高山腊肉礼盒装订单，满 ¥150 按 10:1 计</td>
+                  <td class="cell-weak">11-25 16:48</td>
+                  <td><div class="row-actions"><a class="act" href="#">详情</a></div></td>
+                </tr>
+                <tr>
+                  <td>石秀英<div class="cell-weak">U7553</div></td>
+                  <td>平台发放</td>
+                  <td><span class="hours-pos">+8</span> 小时</td>
+                  <td><span class="badge success">已发放</span></td>
+                  <td class="cell-mono">PF20261124003</td>
+                  <td class="cell-weak">—</td>
+                  <td class="cell-weak">社区助行服务补偿发放</td>
+                  <td class="cell-weak">11-24 09:57</td>
+                  <td><div class="row-actions"><a class="act" href="#">详情</a></div></td>
+                </tr>
+                <tr>
+                  <td>韦守田<div class="cell-weak">U7634</div></td>
+                  <td>历史兑换</td>
+                  <td><span class="hours-pos">+6</span> 小时</td>
+                  <td><span class="badge danger">已拒绝</span></td>
+                  <td class="cell-mono">PF20261123008</td>
+                  <td class="cell-mono">DH202611230065</td>
+                  <td class="cell-weak">兑换单重复提交，审核驳回</td>
+                  <td class="cell-weak">11-23 14:20</td>
+                  <td><div class="row-actions"><a class="act" href="#">已结束</a></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pager">
+          <span>共 986 条</span>
+          <div class="pages">
+            <span class="pg">‹</span>
+            <span class="pg active">1</span>
+            <span class="pg">2</span>
+            <span class="pg">3</span>
+            <span class="pg">4</span>
+            <span class="pg">99</span>
+            <span class="pg">›</span>
+            <span class="cell-weak">10 条/页</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. 运营发放弹窗 mock + 历史兑换审核弹窗 mock（并排） -->
+      <div class="two-col">
+        <div>
+          <div class="dialog-label">弹窗态 · 「发放公益时长」（超管）</div>
+          <div class="dialog-mock">
+            <div class="dm-mask-note"></div>
+            <div class="dm-head">
+              发放公益时长
+              <span class="dm-close">×</span>
+            </div>
+            <div class="dm-body">
+              <div class="alert warning">
+                <span>⚠</span>
+                <div>公益时长发放仅计入记录、不产生现金支出，请核对用户与时长后提交。</div>
+              </div>
+              <div class="form-row">
+                <div class="fr-label"><span class="req">*</span>发放对象</div>
+                <div class="fr-control"><input class="input" style="width:100%;" type="text" placeholder="搜索用户昵称 / 用户 ID，如「陈石保」"></div>
+              </div>
+              <div class="form-row">
+                <div class="fr-label"><span class="req">*</span>发放时长</div>
+                <div class="fr-control">
+                  <input class="input" style="width:140px;" type="text" value="6">
+                  <span class="cell-weak" style="margin-left:8px;">小时（整数，≥1）</span>
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="fr-label"><span class="req">*</span>发放原因</div>
+                <div class="fr-control"><input class="input" style="width:100%;" type="text" placeholder="如：助残日暖心活动（将记入操作日志）"></div>
+              </div>
+              <div class="form-row">
+                <div class="fr-label">二次确认</div>
+                <div class="fr-control">
+                  <label style="display:flex;align-items:center;gap:8px;font-size:13px;">
+                    <input type="checkbox" checked> 已核对用户与时长，本次发放不可撤销
+                  </label>
+                </div>
+              </div>
+              <div class="cell-weak">幂等控制：同一请求重复提交不会重复入账。</div>
+            </div>
+            <div class="dm-foot">
+              <button class="btn" type="button">取消</button>
+              <button class="btn primary" type="button">确认发放</button>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="dialog-label">弹窗态 · 「历史兑换单审核」</div>
+          <div class="dialog-mock">
+            <div class="dm-mask-note"></div>
+            <div class="dm-head">
+              历史兑换单审核
+              <span class="dm-close">×</span>
+            </div>
+            <div class="dm-body">
+              <div class="desc-list" style="margin-bottom:14px;">
+                <div class="desc-item"><div class="dl">兑换单号</div><div class="dd cell-mono">DH202611260082</div></div>
+                <div class="desc-item"><div class="dl">用户</div><div class="dd">蓝阿婆（U7712）</div></div>
+                <div class="desc-item"><div class="dl">兑换档位</div><div class="dd">10 小时档</div></div>
+                <div class="desc-item"><div class="dl">扣减爱心值</div><div class="dd">800 个</div></div>
+              </div>
+              <div class="form-row">
+                <div class="fr-label"><span class="req">*</span>审核结果</div>
+                <div class="fr-control">
+                  <div class="radio-line">
+                    <label style="display:flex;align-items:center;gap:4px;"><input type="radio" name="audit" checked> 通过发放</label>
+                    <label style="display:flex;align-items:center;gap:4px;"><input type="radio" name="audit"> 拒绝</label>
+                  </div>
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="fr-label"><span class="req">*</span>审核备注</div>
+                <div class="fr-control">
+                  <textarea class="input" style="width:100%;height:72px;padding:8px 12px;resize:none;" placeholder="拒绝时必填，用户可见；如：兑换单重复提交，不予发放"></textarea>
+                  <div class="dlg-row-tip">拒绝后时长原路退回爱心值，记录不可修改</div>
+                </div>
+              </div>
+            </div>
+            <div class="dm-foot">
+              <button class="btn" type="button">取消</button>
+              <button class="btn" type="button">拒绝</button>
+              <button class="btn primary" type="button">通过发放</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§4.9 · 页面标识：duration</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

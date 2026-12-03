@@ -1,200 +1,212 @@
+
+/* ============================================================
+ * 商家故事视频（设计稿 M28）
+ * 浅绿提示条 → 视频大卡（封面占满宽度 + 播放键 + 时长）
+ * → 标题 + 浅绿商品标签 + 发布信息
+ * ============================================================ */
+
 .page {
   min-height: 100vh;
   background: #FBF6E8;
 }
-
 .mv-body {
-  padding: 22rpx 27rpx 60rpx;
+  padding: 18rpx 27rpx 0;
 }
 
+/* ---------------- 顶部提示条 ---------------- */
 .mv-note {
   display: flex;
-  gap: 16rpx;
-  padding: 20rpx;
-  border-radius: 20rpx;
-  background: #EDF4EF;
-  border: 1rpx solid #CFE0D3;
+  align-items: center;
+  gap: 14rpx;
+  padding: 20rpx 22rpx;
+  border-radius: 18rpx;
+  background: #E7EFE6;
 }
 .mv-note-ic {
-  flex: 0 0 auto;
-  width: 58rpx;
-  height: 58rpx;
-  border-radius: 17rpx;
-  background: #DDE9DA;
+  width: 30rpx;
+  height: 30rpx;
+  flex-shrink: 0;
+}
+.mv-note-t {
+  flex: 1;
+  min-width: 0;
+  font-size: 23rpx;
+  line-height: 1.5;
+  color: #3B3226;
+}
+
+/* ---------------- 视频卡 ---------------- */
+.mv-list {
+  margin-top: 22rpx;
+}
+.mv-card {
+  margin-bottom: 22rpx;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  border-radius: 24rpx;
+  overflow: hidden;
+}
+/* 封面 */
+.mv-cover {
+  position: relative;
+  width: 100%;
+  height: 380rpx;
+  background: #EFE9DC;
+}
+.mv-poster {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.mv-poster-empty {
+  background: #EFE9DC;
+}
+/* 播放键：白色圆 + 深绿三角 */
+.mv-play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 104rpx;
+  height: 104rpx;
+  border-radius: 50%;
+  background: rgba(255, 253, 246, 0.92);
   display: flex;
   align-items: center;
   justify-content: center;
 }
-.mv-note-ic .ic {
-  width: 34rpx;
-  height: 34rpx;
+.mv-play-ic {
+  width: 44rpx;
+  height: 44rpx;
+  margin-left: 6rpx;
 }
-.mv-note-main {
-  flex: 1;
-  min-width: 0;
-}
-.mv-note-t {
-  font-size: 26rpx;
-  font-weight: 700;
-  color: #2F5C46;
-}
-.mv-note-d {
-  margin-top: 7rpx;
+/* 时长 */
+.mv-duration {
+  position: absolute;
+  right: 14rpx;
+  bottom: 14rpx;
+  padding: 5rpx 16rpx;
+  border-radius: 999rpx;
+  background: rgba(59, 50, 38, 0.6);
+  color: #FFFDF6;
   font-size: 21rpx;
-  line-height: 1.65;
-  color: #6F7C70;
+}
+
+/* 卡片文字 */
+.mv-info {
+  padding: 24rpx 26rpx 26rpx;
+}
+.mv-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #3B3226;
+  line-height: 1.4;
+}
+.mv-goods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 16rpx;
+}
+.mv-goods-tag {
+  padding: 8rpx 22rpx;
+  border-radius: 12rpx;
+  background: #E7EFE6;
+  color: #2F5C46;
+  font-size: 23rpx;
+  font-weight: 600;
+}
+.mv-meta {
+  margin-top: 16rpx;
+  font-size: 23rpx;
+  color: #A79A84;
 }
 
 .mv-state {
   padding: 100rpx 0;
   text-align: center;
-  font-size: 23rpx;
-  color: #8C7E68;
+  font-size: 25rpx;
+  color: #7A6C58;
+}
+.mv-end {
+  text-align: center;
+  font-size: 22rpx;
+  color: #A79A84;
+  padding: 16rpx 0 50rpx;
 }
 
-.mv-list {
-  margin-top: 20rpx;
-  display: flex;
-  flex-direction: column;
-  gap: 16rpx;
-}
-.mv-card {
-  display: flex;
-  gap: 18rpx;
-  padding: 18rpx;
-  border-radius: 20rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
-}
-.mv-cover {
-  position: relative;
-  flex: 0 0 auto;
-  width: 176rpx;
-  height: 220rpx;
-  border-radius: 15rpx;
-  overflow: hidden;
-  background: #EFEBDD;
-}
-.mv-poster {
-  width: 100%;
-  height: 100%;
-}
-.mv-poster-empty {
-  background: #EFEBDD;
-}
-.mv-play {
+/* ---------------- 右上角手绘枝条 ---------------- */
+.mv-top-art {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 58rpx;
-  height: 58rpx;
-  margin: -29rpx 0 0 -29rpx;
-  border-radius: 50%;
-  background: rgba(35, 69, 53, 0.78);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  right: 26rpx;
+  top: 8rpx;
+  width: 78rpx;
+  height: 92rpx;
+  pointer-events: none;
+  z-index: 2;
 }
-.mv-play-tri {
-  width: 0;
-  height: 0;
-  margin-left: 5rpx;
-  border-top: 13rpx solid transparent;
-  border-bottom: 13rpx solid transparent;
-  border-left: 20rpx solid #FFFDF6;
-}
-.mv-duration {
+.mv-top-sprig {
   position: absolute;
-  right: 8rpx;
+  left: 14rpx;
+  top: 0;
+  width: 52rpx;
+  height: 74rpx;
+  background: radial-gradient(ellipse at 30% 30%, rgba(120, 160, 130, 0.75), rgba(120, 160, 130, 0.16) 72%);
+  border-radius: 50% 12% 50% 12%;
+  transform: rotate(-8deg);
+}
+.mv-top-tape {
+  position: absolute;
+  left: 0;
   bottom: 8rpx;
-  padding: 3rpx 8rpx;
-  border-radius: 8rpx;
-  background: rgba(24, 28, 25, 0.68);
-  color: #FFFFFF;
-  font-size: 18rpx;
-}
-.mv-info {
-  flex: 1;
-  min-width: 0;
-  padding: 6rpx 0;
-}
-.mv-title {
-  font-size: 29rpx;
-  line-height: 1.45;
-  font-weight: 700;
-  color: #3B3226;
-}
-.mv-sub {
-  margin-top: 7rpx;
-  font-size: 21rpx;
-  color: #8C7E68;
-}
-.mv-goods {
-  margin-top: 12rpx;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7rpx;
-}
-.mv-goods-tag {
-  max-width: 100%;
-  padding: 4rpx 10rpx;
-  border-radius: 999rpx;
-  background: #F3EEE2;
-  color: #6F624F;
-  font-size: 18rpx;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.mv-meta {
-  margin-top: 13rpx;
-  font-size: 19rpx;
-  color: #2F5C46;
+  width: 76rpx;
+  height: 26rpx;
+  background: rgba(217, 200, 165, 0.85);
+  transform: rotate(-3deg);
+  border-radius: 2rpx;
 }
 
+/* ---------------- 播放弹层 ---------------- */
 .mv-player-mask {
   position: fixed;
   left: 0;
   right: 0;
   top: 0;
   bottom: 0;
-  z-index: 200;
-  padding: 120rpx 28rpx 60rpx;
-  background: rgba(20, 24, 21, 0.86);
+  background: rgba(40, 34, 24, 0.6);
   display: flex;
   align-items: center;
   justify-content: center;
+  z-index: 100;
+  padding: 30rpx;
 }
 .mv-player-card {
   width: 100%;
-  overflow: hidden;
+  background: #FBF6E8;
   border-radius: 24rpx;
-  background: #101411;
+  overflow: hidden;
 }
 .mv-player-hd {
-  min-height: 86rpx;
-  padding: 0 20rpx;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 16rpx;
-  color: #FFFDF6;
+  padding: 24rpx 26rpx;
 }
 .mv-player-t {
   flex: 1;
   min-width: 0;
-  font-size: 24rpx;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #3B3226;
 }
 .mv-player-close {
-  padding: 14rpx 0 14rpx 18rpx;
-  font-size: 22rpx;
-  color: #DDE9DA;
+  flex: 0 0 auto;
+  font-size: 24rpx;
+  color: #2F5C46;
 }
 .mv-player {
-  display: block;
   width: 100%;
-  height: 960rpx;
-  background: #000000;
+  height: 420rpx;
+  background: #000;
 }

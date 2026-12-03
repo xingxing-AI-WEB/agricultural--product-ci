@@ -54,6 +54,8 @@ function migrate(d) {
   if (!d.reviews) d.reviews = seed.reviews || [];
   // 违禁词库（2026-11-16）：老库补默认词库
   if (!d.bannedWords) d.bannedWords = seed.bannedWords || [];
+  // 平台设置（设计稿 A45）：单行集合，id 恒为 1；老库补空数组即「未配置」，读取时回落默认值
+  if (!d.platformSettings) d.platformSettings = [];
   if (!d.settlements) d.settlements = seed.settlements;
   if (!d.debts) d.debts = seed.debts;
   if (!d.adminMessages) d.adminMessages = seed.adminMessages;

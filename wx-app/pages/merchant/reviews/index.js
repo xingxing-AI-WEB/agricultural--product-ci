@@ -13,6 +13,7 @@ Page({
     loading: true,
     failed: false,
     list: [],
+    total: 0,
     pageNum: 1,
     hasMore: false,
     stars: [1, 2, 3, 4, 5],
@@ -48,12 +49,19 @@ Page({
     return api.getMerchantReviews({ pageNum: pageNum, pageSize: 10 })
       .then(function (res) {
         const rows = (res && res.list) || [];
+        // 头像首字（设计稿 M25：深绿圆 + 白字）
+        const withInitial = rows.map(function (r) {
+          return Object.assign({}, r, {
+            nicknameInitial: String(r.nickname || '客').charAt(0),
+          });
+        });
         self.setData({
           loading: false,
           failed: false,
-          list: reset ? rows : self.data.list.concat(rows),
+          list: reset ? withInitial : self.data.list.concat(withInitial),
           pageNum: pageNum,
           hasMore: !!(res && res.hasMore),
+          total: Number((res && res.total) || (reset ? withInitial.length : self.data.total) || 0),
         });
         return res;
       })

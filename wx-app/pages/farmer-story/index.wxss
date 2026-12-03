@@ -921,3 +921,364 @@
   font-size: 26rpx;
   line-height: 1;
 }
+
+
+/* ===== M40 设计稿对齐 ===== */
+
+/* 顶部印章：红色圆形「助残农户」（设计稿 M40） */
+.fs-hero-seal {
+  width: 128rpx;
+  height: 128rpx;
+  border-radius: 50%;
+  border: 4rpx solid rgba(196, 75, 59, 0.85);
+  background: transparent;
+  color: #C0442F;
+  font-size: 24rpx;
+  font-weight: 700;
+  line-height: 1.25;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(-12deg);
+  writing-mode: horizontal-tb;
+}
+
+/* 信息卡：深绿圆头像 + 描边关注 */
+.fs-profile {
+  background: #FFFDF6;
+  border-radius: 24rpx;
+  border-color: #E6D7BC;
+}
+.fs-avatar {
+  border: 3rpx solid rgba(47, 92, 70, 0.16);
+  background: #E7EFE6;
+}
+.fs-nm {
+  font-size: 36rpx;
+  font-weight: 700;
+  color: #3B3226;
+}
+.fs-tag {
+  background: #F1E6D1;
+  color: #7A6C58;
+  border-radius: 999rpx;
+  padding: 6rpx 18rpx;
+  font-size: 21rpx;
+}
+.fs-tag-green {
+  background: #E7EFE6;
+  color: #2F5C46;
+}
+/* 关注按钮：描边 */
+.fs-follow {
+  background: #FFFDF6;
+  border: 2rpx solid #2F5C46;
+  color: #2F5C46;
+  border-radius: 999rpx;
+  padding: 16rpx 34rpx;
+  font-size: 26rpx;
+  font-weight: 700;
+}
+.fs-follow.on {
+  background: #E7EFE6;
+  border-color: #E7EFE6;
+  color: #2F5C46;
+}
+/* 谁关爱了 TA */
+.fs-enter-row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+.fs-region {
+  font-size: 23rpx;
+  color: #8C7E68;
+}
+.fs-carers {
+  margin-top: 18rpx;
+  padding-top: 18rpx;
+  border-top: 1rpx solid #EFE7D8;
+}
+.fs-carers-note {
+  font-size: 25rpx;
+  color: #5C5344;
+}
+
+/* 创收条：浅绿 + 幼苗 + 橙色大数（设计稿 M40） */
+.fs-income-card {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin: 22rpx 27rpx 0;
+  padding: 26rpx 28rpx;
+  border-radius: 24rpx;
+  background: #E7EFE6;
+  border: 1rpx solid rgba(47, 92, 70, 0.1);
+}
+.fs-income-ic {
+  width: 44rpx;
+  height: 44rpx;
+  flex-shrink: 0;
+}
+.fs-income-lb {
+  flex: 1;
+  min-width: 0;
+  font-size: 29rpx;
+  font-weight: 700;
+  color: #2F5C46;
+}
+.fs-income-num {
+  flex: 0 0 auto;
+  font-size: 52rpx;
+  font-weight: 700;
+  color: #E8802F;
+  line-height: 1.1;
+}
+/* 旧的 emoji + 文字排布不再使用 */
+.fs-income-emoji,
+.fs-income-main {
+  display: none;
+}
+
+/* 故事卡 */
+.fs-card {
+  background: #FFFDF6;
+  border-radius: 24rpx;
+  border-color: #E6D7BC;
+  margin: 22rpx 27rpx 0;
+  padding: 26rpx;
+}
+.fs-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #3B3226;
+  margin-bottom: 14rpx;
+}
+.fs-story {
+  font-size: 25rpx;
+  line-height: 1.75;
+  color: #4A4238;
+}
+/* 授权：底部分隔线 + 一行小字 */
+.fs-auth {
+  margin-top: 18rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx solid #EFE7D8;
+  font-size: 22rpx;
+  color: #A79A84;
+}
+.fs-auth-ic {
+  display: none;
+}
+
+/* 商品区：两列网格（设计稿 M40） */
+.fs-sec-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin: 30rpx 27rpx 16rpx;
+}
+.fs-sec-t {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #3B3226;
+}
+.fs-sec-more {
+  font-size: 24rpx;
+  color: #8C7E68;
+}
+.fs-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18rpx;
+  padding: 0 27rpx;
+}
+.fs-goods {
+  width: calc(50% - 9rpx);
+  box-sizing: border-box;
+}
+.fs-goods-img {
+  width: 100%;
+  height: 260rpx;
+  border-radius: 18rpx;
+  background: #EFE9DC;
+}
+.fs-goods-nm {
+  margin-top: 14rpx;
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #3B3226;
+  line-height: 1.35;
+}
+.fs-goods-shop {
+  margin-top: 6rpx;
+  font-size: 21rpx;
+  color: #A79A84;
+}
+.fs-goods-price {
+  margin-top: 8rpx;
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #E8802F;
+}
+.fs-goods-sold {
+  margin-top: 4rpx;
+  font-size: 21rpx;
+  color: #A79A84;
+}
+
+/* 谁在支持 TA（设计稿 M40） */
+.fs-wall-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-bottom: 8rpx;
+}
+.fs-wall-sum {
+  font-size: 23rpx;
+  color: #8C7E68;
+}
+.fs-sup {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 20rpx 0;
+  border-bottom: 1rpx solid #EFE7D8;
+}
+.fs-sup:last-child {
+  border-bottom: 0;
+}
+.fs-sup-av {
+  width: 64rpx;
+  height: 64rpx;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #E7EFE6;
+}
+.fs-sup-av-ph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.fs-sup-av-tx {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #2F5C46;
+}
+.fs-sup-nm {
+  flex: 1;
+  min-width: 0;
+  font-size: 25rpx;
+  color: #3B3226;
+}
+.fs-sup-amt {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #E8802F;
+}
+.fs-sup-tm {
+  flex: 0 0 auto;
+  font-size: 21rpx;
+  color: #A79A84;
+  width: 130rpx;
+  text-align: right;
+}
+/* 旧的爱心图标行不再使用 */
+.fs-sup-ic {
+  display: none;
+}
+.fs-wall-more {
+  margin-top: 16rpx;
+  text-align: center;
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #2F5C46;
+}
+.fs-sup-note {
+  display: none;
+}
+
+/* 合规提示：居中一行小字（设计稿 M40） */
+.fs-notice {
+  display: block;
+  text-align: center;
+  margin: 26rpx 27rpx 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  font-size: 21rpx;
+  color: #A79A84;
+}
+.fs-notice-ic {
+  display: none;
+}
+
+/* 底部按钮：分享 / TA 的小店 / 支持 TA（设计稿 M40） */
+.fs-bar-share {
+  border: 2rpx solid #2F5C46;
+  background: #FFFDF6;
+  color: #2F5C46;
+  border-radius: 999rpx;
+  padding: 18rpx 26rpx;
+}
+.fs-bar-shop {
+  border: 2rpx solid #2F5C46;
+  background: #FFFDF6;
+  color: #2F5C46;
+  border-radius: 999rpx;
+  padding: 20rpx 0;
+  font-size: 27rpx;
+  font-weight: 700;
+}
+.fs-bar-support {
+  background: #2F5C46;
+  color: #FFFDF6;
+  border-radius: 999rpx;
+  padding: 20rpx 0;
+  font-size: 27rpx;
+  font-weight: 700;
+}
+
+
+/* ===== M40 修正 2 ===== */
+
+/* 故事卡：去掉手账装订线（设计稿 M40 无此元素） */
+.fs-card::before {
+  display: none;
+}
+.fs-card {
+  position: relative;
+  margin: 22rpx 27rpx 0;
+  padding: 26rpx;
+  border-radius: 24rpx;
+  border: 1rpx solid #E6D7BC;
+  background: #FFFDF6;
+  box-shadow: none;
+}
+/* 故事正文：不首行缩进 */
+.fs-story {
+  font-size: 25rpx;
+  line-height: 1.75;
+  color: #4A4238;
+  text-indent: 0;
+  letter-spacing: 0;
+  white-space: normal;
+}
+
+/* 顶部印章：强化覆盖（设计稿 M40 红色圆章「助残农户」） */
+.fs-hero .fs-hero-seal {
+  width: 128rpx !important;
+  height: 128rpx !important;
+  border-radius: 50% !important;
+  border: 4rpx solid rgba(196, 75, 59, 0.85) !important;
+  background: rgba(255, 253, 246, 0.55) !important;
+  color: #C0442F !important;
+  font-size: 24rpx !important;
+  font-weight: 700 !important;
+  letter-spacing: 1rpx !important;
+  transform: rotate(-12deg) !important;
+  flex-direction: column !important;
+}

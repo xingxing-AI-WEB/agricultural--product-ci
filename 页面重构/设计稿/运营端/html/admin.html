@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>账号管理 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：弹窗并排、账号单元格 */
+  .dm-pair { display: flex; gap: 24px; flex-wrap: wrap; }
+  .dm-pair .dialog-mock { flex: 1; min-width: 380px; }
+  .acct-cell { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: var(--fs-12); }
+  .acct-notice { display: flex; gap: 14px; flex-wrap: wrap; }
+  .acct-notice .dialog-mock { flex: 1; min-width: 360px; }
+  .code-box {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--bg-subtle); border: 1px dashed var(--amount-600); border-radius: var(--r-6);
+    padding: 10px 12px; font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+    font-size: var(--fs-14); letter-spacing: 1px; color: var(--amount-900);
+  }
+  .code-box .code-copy { margin-left: auto; font-size: var(--fs-12); color: var(--brand-600); font-family: var(--font-sans); }
+</style>
+</head>
+<body>
+
+<div class="app-frame">
+  <!-- 左侧导航 -->
+  <aside class="sidebar">
+    <div class="logo-row"><div class="logo-mark">乡</div><div class="brand-name">乡善集</div></div>
+    <div class="brand-sub">运营管理平台</div>
+
+    <div class="menu-group-title">支撑</div>
+    <div class="menu-item"><span class="mi-ico">●</span>工作台</div>
+    <div class="menu-item"><span class="mi-ico">●</span>数据统计</div>
+
+    <div class="menu-group-title">人和货</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>农户管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>订单管理</div>
+
+    <div class="menu-group-title">内容与荣誉</div>
+    <div class="menu-item"><span class="mi-ico">✦</span>捐赠证书</div>
+
+    <div class="menu-group-title">系统管理</div>
+    <div class="menu-item"><span class="mi-ico">⚙</span>消息中心</div>
+    <div class="menu-item"><span class="mi-ico">⚙</span>角色管理</div>
+    <div class="menu-item active"><span class="mi-ico">⚙</span>账号管理</div>
+    <div class="menu-item"><span class="mi-ico">⚙</span>操作日志</div>
+
+    <div class="sidebar-footer">
+      <div class="avatar">营</div>
+      <div>运营·林青<br><span style="color:var(--brand-400);font-size:12px;">平台运营组</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <!-- 顶部栏 -->
+    <header class="topbar">
+      <div class="crumb">乡善集 › <b>系统管理 › 账号管理</b></div>
+      <div class="search-box">⌕ 搜索订单、商品或农户 <span style="margin-left:auto;">Ctrl K</span></div>
+      <div class="topbar-right">
+        <div class="bell">🔔<span class="dot">5</span></div>
+        <div>运营·林青 ▾</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="page-head">
+        <div>
+          <div class="ph-title">账号管理</div>
+          <div class="ph-sub">新建 / 编辑运营与商家工号 · 绑定店铺 / 农户 · 激活码下发 · 解锁与重置密码</div>
+        </div>
+        <div class="ph-extra">
+          <button class="btn primary" type="button">+ 新建账号</button>
+        </div>
+      </div>
+
+      <!-- 账号表格：工具栏 + 表格 + 分页 -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div><div class="pc-title">账号列表</div><div class="pc-sub">共 <b>9</b> 个账号 · 商家工号 AU 必须绑定店铺或农户</div></div>
+        </div>
+
+        <!-- 工具栏 -->
+        <div class="toolbar">
+          <input class="input placeholder" type="text" placeholder="搜索账号 / 姓名">
+          <select class="select"><option>全部状态</option><option>启用</option><option>停用</option><option>锁定</option><option>未激活</option></select>
+          <select class="select"><option>全部类型</option><option>运营账号</option><option>商家工号</option></select>
+          <span class="grow"></span>
+          <button class="btn" type="button">查询</button>
+          <button class="btn" type="button">重置</button>
+        </div>
+
+        <!-- 账号表格 -->
+        <div class="pc-body no-pad">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>账号</th>
+                  <th>姓名</th>
+                  <th>归属主体</th>
+                  <th>组织</th>
+                  <th>角色</th>
+                  <th>状态</th>
+                  <th>最近登录</th>
+                  <th style="width:240px;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="acct-cell">superadmin</td>
+                  <td>林青</td>
+                  <td>平台主体</td>
+                  <td>平台运营组</td>
+                  <td><span class="badge neutral">超级管理员</span></td>
+                  <td><span class="badge success">启用</span></td>
+                  <td>2026-11-30 08:41</td>
+                  <td><div class="row-actions"><a class="act" href="admin.html">编辑</a><a class="act weak" href="admin.html">重置密码</a><a class="act weak" href="admin.html">重发激活码</a></div></td>
+                </tr>
+                <tr>
+                  <td class="acct-cell">wangzhi</td>
+                  <td>王志</td>
+                  <td>平台主体</td>
+                  <td>内容运营组</td>
+                  <td><span class="badge info">内容运营</span><span class="badge neutral">数据只读</span></td>
+                  <td><span class="badge success">启用</span></td>
+                  <td>2026-11-30 09:12</td>
+                  <td><div class="row-actions"><a class="act" href="admin.html">编辑</a><a class="act weak" href="admin.html">重置密码</a><a class="act weak" href="admin.html">重发激活码</a></div></td>
+                </tr>
+                <tr>
+                  <td class="acct-cell">lijuan</td>
+                  <td>李娟</td>
+                  <td>平台主体</td>
+                  <td>履约组</td>
+                  <td><span class="badge info">订单履约</span></td>
+                  <td><span class="badge success">启用</span></td>
+                  <td>2026-11-29 17:30</td>
+                  <td><div class="row-actions"><a class="act" href="admin.html">编辑</a><a class="act weak" href="admin.html">重置密码</a><a class="act weak" href="admin.html">重发激活码</a></div></td>
+                </tr>
+                <tr>
+                  <td class="acct-cell">shouye-01</td>
+                  <td>石守业</td>
+                  <td><span style="color:var(--danger);">老石家店铺</span></td>
+                  <td class="cell-weak">—</td>
+                  <td><span class="badge warning">商家（只读）</span></td>
+                  <td><span class="badge success">启用</span></td>
+                  <td>2026-11-30 07:55</td>
+                  <td><div class="row-actions"><a class="act" href="admin.html">编辑</a><a class="act" href="admin.html">解锁</a><a class="act" href="admin.html">重发激活码</a></div></td>
+                </tr>
+                <tr>
+                  <td class="acct-cell">liangxl-01</td>
+                  <td>梁秀兰</td>
+                  <td>梁记山货铺</td>
+                  <td class="cell-weak">—</td>
+                  <td><span class="badge warning">商家（只读）</span></td>
+                  <td><span class="badge success">启用</span></td>
+                  <td>2026-11-29 21:08</td>
+                  <td><div class="row-actions"><a class="act" href="admin.html">编辑</a><a class="act" href="admin.html">解锁</a><a class="act" href="admin.html">重发激活码</a></div></td>
+                </tr>
+                <tr>
+                  <td class="acct-cell">weisyt-01</td>
+                  <td>韦守田</td>
+                  <td>韦家山货铺</td>
+                  <td class="cell-weak">—</td>
+                  <td><span class="badge warning">商家（只读）</span></td>
+                  <td><span class="badge danger">锁定<span style="margin-left:4px;font-size:11px;">失败 5 次</span></span></td>
+                  <td>2026-11-30 06:20</td>
+                  <td><div class="row-actions"><a class="act" href="admin.html">编辑</a><a class="act danger" href="admin.html">解锁</a><a class="act" href="admin.html">重置密码</a><a class="act" href="admin.html">重发激活码</a></div></td>
+                </tr>
+                <tr>
+                  <td class="acct-cell">chensb-01</td>
+                  <td>陈石保</td>
+                  <td>未绑定<span style="color:var(--danger);margin-left:4px;">（AU 未绑定）</span></td>
+                  <td class="cell-weak">—</td>
+                  <td><span class="badge warning">商家（只读）</span></td>
+                  <td><span class="badge warning">停用</span></td>
+                  <td class="cell-weak">—</td>
+                  <td><div class="row-actions"><a class="act" href="admin.html">编辑</a><a class="act" href="admin.html">解锁</a><a class="act" href="admin.html">重发激活码</a></div></td>
+                </tr>
+                <tr>
+                  <td class="acct-cell">zhoums-01</td>
+                  <td>周木生</td>
+                  <td>周家老作坊</td>
+                  <td class="cell-weak">—</td>
+                  <td><span class="badge warning">商家（只读）</span></td>
+                  <td><span class="badge info">未激活</span></td>
+                  <td class="cell-weak">—</td>
+                  <td><div class="row-actions"><a class="act" href="admin.html">编辑</a><a class="act" href="admin.html">解锁</a><a class="act danger" href="admin.html">重发激活码</a></div></td>
+                </tr>
+                <tr>
+                  <td class="acct-cell">lana-01</td>
+                  <td>蓝阿婆</td>
+                  <td>蓝家山货</td>
+                  <td class="cell-weak">—</td>
+                  <td><span class="badge warning">商家（只读）</span></td>
+                  <td><span class="badge success">启用</span></td>
+                  <td>2026-11-28 19:44</td>
+                  <td><div class="row-actions"><a class="act" href="admin.html">编辑</a><a class="act" href="admin.html">解锁</a><a class="act" href="admin.html">重发激活码</a></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pager">
+          <span>共 9 个账号</span>
+          <div class="pages">
+            <span class="pg active">1</span>
+            <span class="pg">›</span>
+            <span class="cell-weak">10 条/页</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 弹窗态：新建/编辑账号弹窗 + 激活码提示弹窗 并排 -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div><div class="pc-title">弹窗态 · 新建 / 编辑账号 / 激活码提示</div><div class="pc-sub">重发激活码旧码立即失效；激活码仅显示一次，需即时告知商家</div></div>
+        </div>
+        <div class="pc-body">
+          <div class="acct-notice">
+            <!-- 新建 / 编辑账号弹窗 -->
+            <div class="dialog-mock">
+              <div class="dm-mask-note"></div>
+              <div class="dm-head">新建账号 · 商家工号<span class="dm-close">×</span></div>
+              <div class="dm-body">
+                <div class="form-row" style="border-bottom:1px solid var(--border);">
+                  <div class="fr-label"><span class="req">*</span>登录账号</div>
+                  <div class="fr-control">
+                    <input class="input" type="text" placeholder="商家留空则自动分配工号">
+                    <div class="cell-weak">商家工号留空时系统自动分配（如 shouye-01）</div>
+                  </div>
+                </div>
+                <div class="form-row" style="border-bottom:1px solid var(--border);">
+                  <div class="fr-label"><span class="req">*</span>姓名</div>
+                  <div class="fr-control"><input class="input" type="text" value="陈石保"></div>
+                </div>
+                <div class="form-row" style="border-bottom:1px solid var(--border);">
+                  <div class="fr-label">组织</div>
+                  <div class="fr-control"><input class="input" placeholder="仅运营账号填写，商家工号无需组织"></div>
+                </div>
+                <div class="form-row" style="border-bottom:1px solid var(--border);">
+                  <div class="fr-label">角色（多选）</div>
+                  <div class="fr-control">
+                    <label style="display:flex;align-items:center;gap:8px;font-size:var(--fs-13);padding:5px 0;"><input type="checkbox"> 内容运营</label>
+                    <label style="display:flex;align-items:center;gap:8px;font-size:var(--fs-13);padding:5px 0;"><input type="checkbox"> 订单履约</label>
+                    <label style="display:flex;align-items:center;gap:8px;font-size:var(--fs-13);padding:5px 0;"><input type="checkbox"> 数据只读</label>
+                  </div>
+                </div>
+                <div class="form-row" style="border-bottom:1px solid var(--border);">
+                  <div class="fr-label"><span class="req">*</span>归属店铺 / 农户</div>
+                  <div class="fr-control">
+                    <select class="select" style="width:100%;min-width:0;">
+                      <option>陈石保 · 竹编手作铺</option>
+                      <option>石守业 · 老石家店铺</option>
+                      <option>梁秀兰 · 梁记山货铺</option>
+                    </select>
+                    <div class="cell-weak">AU 必须绑定店铺或农户，二者至少填一项</div>
+                  </div>
+                </div>
+                <div class="form-row" style="border-bottom:1px solid var(--border);">
+                  <div class="fr-label"><span class="req">*</span>初始密码</div>
+                  <div class="fr-control">
+                    <input class="input" type="text" placeholder="≥8 位，须包含字母与数字">
+                    <div class="cell-weak">重置密码需校验强度并同步解锁账号</div>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="fr-label">状态</div>
+                  <div class="fr-control">
+                    <label style="display:flex;align-items:center;gap:8px;font-size:var(--fs-13);"><input type="radio" name="a-status" checked> 启用</label>
+                    <label style="display:flex;align-items:center;gap:8px;font-size:var(--fs-13);margin-left:14px;"><input type="radio" name="a-status"> 停用</label>
+                  </div>
+                </div>
+              </div>
+              <div class="dm-foot">
+                <button class="btn" type="button">取消</button>
+                <button class="btn primary" type="button">保存并下发激活码</button>
+              </div>
+            </div>
+
+            <!-- 激活码提示弹窗（MerchantAccountNotice） -->
+            <div class="dialog-mock">
+              <div class="dm-mask-note"></div>
+              <div class="dm-head">商家账号开通 · 激活码<span class="dm-close">×</span></div>
+              <div class="dm-body">
+                <div class="alert warning" style="margin-bottom:12px;">⚠ 激活码<b>仅显示一次</b>，请立即复制并告知商家本人激活；关闭后无法再次查看。</div>
+                <div class="form-row" style="border-bottom:1px solid var(--border);">
+                  <div class="fr-label">归属主体</div>
+                  <div class="fr-control"><input class="input" type="text" value="陈石保 · 竹编手作铺" readonly></div>
+                </div>
+                <div class="form-row" style="border-bottom:1px solid var(--border);">
+                  <div class="fr-label">登录账号</div>
+                  <div class="fr-control"><input class="input" type="text" value="chensb-01" readonly></div>
+                </div>
+                <div class="form-row" style="border-bottom:1px solid var(--border);">
+                  <div class="fr-label"><span class="req">*</span>激活码</div>
+                  <div class="fr-control">
+                    <div class="code-box">XSJ-2026-A7C9-41BD<span class="code-copy">复制</span></div>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="fr-label">有效期</div>
+                  <div class="fr-control">
+                    <input class="input" type="text" value="2026-12-01 10:00 至 2026-12-08 10:00（7 天）" readonly>
+                    <div class="cell-weak">逾期未激活需重发激活码（旧码随即失效）</div>
+                  </div>
+                </div>
+              </div>
+              <div class="dm-foot">
+                <button class="btn" type="button">我已记录，关闭</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§6.3 · 页面标识：admin</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

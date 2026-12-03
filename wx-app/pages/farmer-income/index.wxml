@@ -33,23 +33,27 @@
     </view>
 
     <block wx:else>
-      <!-- 汇总卡 -->
+      <!-- 汇总卡（设计稿 M15）：深绿底 + ¥ 大数 + 右上纸胶带祝语 + 三列 -->
       <view class="fi-sum">
-        <view class="fi-sum-lb">累计增收（元）</view>
-        <view class="fi-sum-n serif">{{incomeTotalText}}</view>
-        <view class="fi-sum-sub">共 {{orderCount}} 笔订单 · {{settleText}}</view>
+        <view class="fi-sum-leaf"></view>
+        <view class="fi-sum-note">
+          <view class="fi-note-t">每一份订单</view>
+          <view class="fi-note-t">都是善意的回响</view>
+        </view>
+        <view class="fi-sum-lb">累计增收</view>
+        <view class="fi-sum-n serif">¥{{incomeTotalText}}</view>
         <view class="fi-sum-grid">
           <view class="fi-sum-it">
+            <view class="fi-sum-k">本月</view>
             <view class="fi-sum-v serif">{{monthText}}</view>
-            <view class="fi-sum-k">本月增收</view>
           </view>
           <view class="fi-sum-it">
-            <view class="fi-sum-v serif">{{pendingText}}</view>
             <view class="fi-sum-k">即将到账</view>
+            <view class="fi-sum-v serif">{{pendingText}}</view>
           </view>
           <view class="fi-sum-it">
-            <view class="fi-sum-v serif">{{settledText}}</view>
             <view class="fi-sum-k">已结算</view>
+            <view class="fi-sum-v serif">{{settledText}}</view>
           </view>
         </view>
       </view>
@@ -78,8 +82,8 @@
               <view class="fi-order-date">{{item.dateText}} · {{item.count}} 件商品</view>
             </view>
             <view class="fi-order-r">
-              <view class="fi-order-amt serif">+{{item.incomeText}}</view>
               <view class="fi-item-tag fi-tag-{{item.settleTone}}">{{item.settleText}}</view>
+              <view class="fi-order-amt serif">¥{{item.incomeText}}</view>
             </view>
             <view class="ic ic-chevron-right-ink3 fi-order-arr {{item.expanded ? 'on' : ''}}"></view>
           </view>
@@ -88,11 +92,14 @@
             <view wx:for="{{item.items}}" wx:for-item="it" wx:key="incomeId" class="fi-sub">
               <view class="fi-sub-l">
                 <view class="fi-sub-name">{{it.goodsName}}</view>
-                <view class="fi-sub-meta">{{it.spec}} × {{it.qty}} · 订单实付 {{it.amountText}} 元</view>
+                <view class="fi-sub-meta">{{it.spec}} × {{it.qty}}</view>
               </view>
-              <view class="fi-sub-amt serif">+{{it.incomeText}}</view>
+              <view class="fi-sub-r">
+                <view class="fi-sub-pay">实付 ¥{{it.amountText}}</view>
+                <view class="fi-sub-amt serif">预计收益 ¥{{it.incomeText}}</view>
+              </view>
             </view>
-            <view class="fi-sub-note">订单实付合计 {{item.amountText}} 元 · 平台人工结算</view>
+            <view class="fi-sub-note">平台人工结算</view>
           </view>
         </view>
 
@@ -100,9 +107,12 @@
         <view wx:elif="{{!hasMore && list.length}}" class="fi-more">已经到底了</view>
       </view>
 
-      <view class="fi-note">
-        <view class="fi-note-p">· 账单只读：农户不能改价，也不会自动打款，由平台人工结算。</view>
-        <view class="fi-note-p">· 怎么算：农户到手 = 订单实付 × 分成比例，退款订单会从账单里扣回。</view>
+      <view class="fi-note fi-rule-card">
+        <view class="fi-rule-t">结算规则说明</view>
+        <view class="fi-rule-li">1. 订单确认收货后，由平台进行人工审核与结算。</view>
+        <view class="fi-rule-li">2. 一般情况下 1–3 个工作日内到账。</view>
+        <view class="fi-rule-li">3. 如有疑问，请联系农户中心或客服协助处理。</view>
+        <view class="fi-rule-leaf"></view>
       </view>
     </block>
   </block>

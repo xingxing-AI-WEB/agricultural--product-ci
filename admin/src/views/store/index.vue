@@ -6,6 +6,8 @@ import { PERM } from '@/config/constants'
 import { isValidPhone } from '@/utils/validation'
 import PanelCard from '@/components/PanelCard.vue'
 import Pager from '@/components/Pager.vue'
+import StatusBadge from '@/components/StatusBadge.vue'
+import RegionCascader from '@/components/RegionCascader.vue'
 import { createLoadGuard } from '@/utils/seq'
 import { runLoad } from '@/utils/pageLoad'
 
@@ -17,15 +19,43 @@ const pageNum = ref(1)
 const pageSize = ref(20)
 const editVisible = ref(false)
 const dispatchConfigured = ref(false)
+/** 编辑弹窗抬头（设计稿弹窗态：店铺：X · 归属农户：Y），打开时快照，不随表单输入变动 */
+const editHeader = reactive({ storeName: '', farmerName: '', phoneMask: '' })
+/** 原始发货地区文本：级联未选全时原样保留，避免「湖南湘西·十八洞村」这类旧格式被静默清掉 */
+const regionOriginal = ref('')
+/** 发货地区超出「省 市 区县」的第 4 段（村组等），保存时原样带回，不丢数据 */
+const regionExtra = ref('')
+const region = reactive({ province: '', city: '', district: '' })
+
 const form = reactive({
   storeId: 0,
   storeName: '',
   intro: '',
   dispatchContactName: '',
   dispatchPhone: '',
-  dispatchRegion: '',
   dispatchAddress: '',
 })
+
+/** 省市区级联 → 服务端 dispatchRegion 文本；级联没选全时保留原文 */
+function effectiveRegion(): string {
+  const filled = region.province.trim() && region.city.trim() && region.district.trim()
+  if (!filled) return regionOriginal.value
+  return [region.province.trim(), region.city.trim(), region.district.trim(), ...regionExtra.value.split(/\s+/)]
+    .filter(Boolean)
+    .join(' ')
+}
+
+/** dispatchRegion 兼容「省 市 区县」空格分隔与「省·市·区县」旧格式 */
+function parseRegion(raw: string): void {
+  const tokens = String(raw || '')
+    .split(/[\s·]+/)
+    .map((x) => x.trim())
+    .filter(Boolean)
+  region.province = tokens[0] || ''
+  region.city = tokens[1] || ''
+  region.district = tokens[2] || ''
+  regionExtra.value = tokens.slice(3).join(' ')
+}
 
 const loadGuard = createLoadGuard()
 
@@ -42,6 +72,17 @@ async function load(): Promise<void> {
   }
 }
 
+function search(): void {
+  pageNum.value = 1
+  load()
+}
+
+/** 重置：清空搜索条件后回第一页 */
+function resetQuery(): void {
+  keyword.value = ''
+  search()
+}
+
 function openEdit(row: FarmerStoreItem): void {
   Object.assign(form, {
     storeId: row.storeId,
@@ -49,19 +90,24 @@ function openEdit(row: FarmerStoreItem): void {
     intro: row.intro,
     dispatchContactName: row.dispatchContactName,
     dispatchPhone: '',
-    dispatchRegion: row.dispatchRegion,
     dispatchAddress: row.dispatchAddress,
   })
+  regionOriginal.value = row.dispatchRegion
+  parseRegion(row.dispatchRegion)
+  editHeader.storeName = row.storeName
+  editHeader.farmerName = row.farmerName
+  editHeader.phoneMask = row.dispatchPhoneMasked
   dispatchConfigured.value = row.dispatchConfigured
   editVisible.value = true
 }
 
 async function save(): Promise<void> {
+  const regionText = effectiveRegion()
   if (!form.storeName.trim()) {
     ElMessage.warning('店铺名称不能为空')
     return
   }
-  if (!form.dispatchContactName.trim() || !form.dispatchRegion.trim() || !form.dispatchAddress.trim()) {
+  if (!form.dispatchContactName.trim() || !regionText.trim() || !form.dispatchAddress.trim()) {
     ElMessage.warning('请完整填写发货联系人、发货地区和发货地址')
     return
   }
@@ -77,7 +123,8 @@ async function save(): Promise<void> {
     ElMessage.warning('发货电话格式不正确，请填写手机号或带区号的座机号')
     return
   }
-  const payload: Record<string, unknown> = { ...form }
+  const payload: Record<string, unknown> = { ...form, dispatchRegion: regionText }
+  // 电话留空 = 不修改原号码（服务端对 undefined 不落库）
   if (!form.dispatchPhone.trim()) delete payload.dispatchPhone
   await storeApi.save(payload)
   ElMessage.success('店铺已保存')
@@ -89,83 +136,227 @@ onMounted(() => runLoad(load))
 </script>
 
 <template>
-  <PanelCard title="店铺管理" subtitle="农户认证通过后自动创建专属线上店铺；店铺名称取农户入驻时填写的店铺名称">
-    <div class="toolbar">
-      <el-input v-model="keyword" clearable placeholder="店铺名 / 农户名" style="width: 220px" @keyup.enter="load" />
-      <el-button @click="load">查询</el-button>
+  <div class="page">
+    <!-- 页面标题独立成行（设计稿 A06：20px 标题 + 副标） -->
+    <div class="page-head">
+      <div class="ph-main">
+        <div class="ph-title">店铺管理</div>
+        <div class="ph-sub">认证通过自动建店，店名取入驻名称</div>
+      </div>
     </div>
-    <el-table v-loading="loading" :data="list" empty-text="暂无店铺">
-      <el-table-column label="店铺" min-width="220">
-        <template #default="{ row }">
-          <div class="store-name">{{ row.storeName }}</div>
-          <!-- 店名现在取入驻填的店铺名称，再复述一次农户名会变成两行一样的字 -->
-          <div v-if="row.contactName" class="sub">联系人 {{ row.contactName }}</div>
-        </template>
-      </el-table-column>
-      <el-table-column label="商品" width="150">
-        <template #default="{ row }">在售 {{ row.onSaleCount }} / 共 {{ row.goodsCount }}</template>
-      </el-table-column>
-      <el-table-column label="待发货" prop="pendingShipCount" width="100" />
-      <el-table-column label="发货联系人" min-width="150">
-        <template #default="{ row }">
-          <span v-if="row.dispatchConfigured">{{ row.dispatchContactName }} {{ row.dispatchPhoneMasked }}</span>
-          <span v-else class="text-warn">未配置</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="发货地址（包裹寄出地）" min-width="280" show-overflow-tooltip>
-        <template #default="{ row }">
-          {{ row.dispatchConfigured ? row.dispatchRegion + row.dispatchAddress : '未配置，商家无法打单发货' }}
-        </template>
-      </el-table-column>
-      <el-table-column label="农户联系电话" prop="phoneMasked" width="140" />
-      <el-table-column label="状态" width="100">
-        <template #default="{ row }">
-          <el-tag :type="row.status === 'active' ? 'success' : 'info'">
-            {{ row.status === 'active' ? '营业中' : '已停用' }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" width="100" fixed="right">
-        <template #default="{ row }">
-          <el-button v-perm="PERM.SHOP_SAVE" link type="primary" @click="openEdit(row)">编辑</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-    <Pager v-model:page-num="pageNum" :total="total" :page-size="pageSize" unit="家店铺" @update:page-num="load" />
-  </PanelCard>
 
-  <el-dialog v-model="editVisible" title="编辑店铺" width="560px">
-    <el-form label-width="100px">
-      <el-form-item label="店铺名称"><el-input v-model="form.storeName" maxlength="64" /></el-form-item>
-      <el-form-item label="店铺简介"><el-input v-model="form.intro" type="textarea" :rows="3" maxlength="500" /></el-form-item>
-      <el-alert
-        type="info"
-        :closable="false"
-        show-icon
-        title="发货地址是商家把包裹寄出的地址，不是买家的收货地址"
-        description="请填写真实联系人、电话和上门取件地址，商家发货与物流核验会使用这里的信息。"
-        style="margin-bottom: 14px"
-      />
-      <el-form-item label="发货联系人" required><el-input v-model="form.dispatchContactName" /></el-form-item>
-      <el-form-item label="发货电话" :required="!dispatchConfigured">
+    <!-- 工具栏：店铺名 / 农户名搜索 + 查询 + 重置 -->
+    <PanelCard class="filter-panel">
+      <div class="toolbar">
         <el-input
-          v-model="form.dispatchPhone"
-          :placeholder="dispatchConfigured ? '留空表示不修改原电话' : '手机号或带区号的座机号'"
+          v-model="keyword"
+          clearable
+          placeholder="搜索店铺名 / 农户名"
+          class="w-search"
+          @keyup.enter="search"
+          @clear="search"
+        >
+          <template #prefix><el-icon><Search /></el-icon></template>
+        </el-input>
+        <el-button type="primary" @click="search">查询</el-button>
+        <el-button @click="resetQuery">重置</el-button>
+        <span class="spacer" />
+        <span class="toolbar-note">认证通过的农户将自动建店，无需手动新建</span>
+      </div>
+    </PanelCard>
+
+    <!-- 店铺台账 -->
+    <PanelCard body-class="no-pad">
+      <el-table v-loading="loading" class="store-table" :data="list" empty-text="暂无店铺" style="width: 100%">
+        <el-table-column label="店铺（店铺名 / 联系人）" min-width="220">
+          <template #default="{ row }">
+            <div class="cell-strong">{{ row.storeName }}</div>
+            <!-- 店名现在取入驻填的店铺名称，再复述一次农户名会变成两行一样的字 -->
+            <div v-if="row.contactName" class="cell-sub">联系人：{{ row.contactName }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="在售 / 共" width="110">
+          <template #default="{ row }">
+            <b>{{ row.onSaleCount }}</b><span class="cell-weak"> / 共 {{ row.goodsCount }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="待发货" width="90" prop="pendingShipCount" />
+        <el-table-column label="发货联系人" min-width="170">
+          <template #default="{ row }">
+            <template v-if="row.dispatchConfigured">
+              <div class="cell-strong">{{ row.dispatchContactName }}</div>
+              <div class="cell-sub">{{ row.dispatchPhoneMasked }}</div>
+            </template>
+            <template v-else>
+              <div class="unset">未配置</div>
+              <div class="row-alert">首次配置必须填写发货联系人</div>
+            </template>
+          </template>
+        </el-table-column>
+        <el-table-column label="发货地址" min-width="280" show-overflow-tooltip>
+          <template #default="{ row }">
+            <template v-if="row.dispatchConfigured">{{ row.dispatchRegion }}{{ row.dispatchAddress }}</template>
+            <template v-else>
+              <div class="unset">未配置</div>
+              <div class="row-alert">未配置发货地址，无法打单</div>
+            </template>
+          </template>
+        </el-table-column>
+        <el-table-column label="农户电话" width="130" prop="phoneMasked" />
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <StatusBadge
+              :tone="row.status === 'active' ? 'g' : 'n'"
+              :text="row.status === 'active' ? '营业中' : '已停业'"
+            />
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="96" fixed="right">
+          <template #default="{ row }">
+            <el-button v-perm="PERM.SHOP_SAVE" link type="primary" @click="openEdit(row)">编辑</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <Pager v-model:page-num="pageNum" :total="total" :page-size="pageSize" @update:page-num="load" />
+    </PanelCard>
+
+    <!-- 编辑弹窗 -->
+    <el-dialog v-model="editVisible" title="编辑店铺" width="520px">
+      <el-form label-width="130px">
+        <div class="dialog-intro">
+          店铺：<b>{{ editHeader.storeName }}</b>
+          <template v-if="editHeader.farmerName"> · 归属农户：{{ editHeader.farmerName }}</template>
+        </div>
+        <el-form-item label="店铺名称" required>
+          <el-input v-model="form.storeName" maxlength="64" placeholder="请输入店铺名称" />
+        </el-form-item>
+        <el-form-item label="店铺简介">
+          <el-input v-model="form.intro" type="textarea" :rows="3" maxlength="500" placeholder="一句话介绍店铺（选填）" />
+        </el-form-item>
+        <el-alert
+          type="info"
+          :closable="false"
+          show-icon
+          title="发货地址是包裹寄出地"
+          description="用于生成打单面单与运费计算，请与实际发货地保持一致。"
+          style="margin-bottom: 14px"
         />
-      </el-form-item>
-      <el-form-item label="所在地区" required><el-input v-model="form.dispatchRegion" placeholder="省 市 区县" /></el-form-item>
-      <el-form-item label="详细地址" required><el-input v-model="form.dispatchAddress" type="textarea" :rows="2" placeholder="街道、门牌号、村组" /></el-form-item>
-    </el-form>
-    <template #footer>
-      <el-button @click="editVisible = false">取消</el-button>
-      <el-button type="primary" @click="save">保存</el-button>
-    </template>
-  </el-dialog>
+        <el-form-item label="发货联系人" required>
+          <el-input v-model="form.dispatchContactName" placeholder="请输入发货联系人" />
+        </el-form-item>
+        <el-form-item label="联系电话" :required="!dispatchConfigured">
+          <el-input
+            v-model="form.dispatchPhone"
+            :placeholder="dispatchConfigured ? `已配置（${editHeader.phoneMask}），留空则不修改` : '手机号或带区号的座机号'"
+          />
+          <div class="form-tip">首次配置必须填写联系电话；已配置的留空即保持原号码不变。</div>
+        </el-form-item>
+        <el-form-item label="所在地区" required>
+          <RegionCascader
+            :province="region.province"
+            :city="region.city"
+            :district="region.district"
+            @update:province="region.province = $event"
+            @update:city="region.city = $event"
+            @update:district="region.district = $event"
+          />
+        </el-form-item>
+        <el-form-item label="详细地址" required>
+          <el-input
+            v-model="form.dispatchAddress"
+            type="textarea"
+            :rows="2"
+            placeholder="请输入详细地址（不少于 5 个字）"
+          />
+          <div class="form-tip">详细地址不少于 5 个字，且不能包含测试字样。</div>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="editVisible = false">取消</el-button>
+        <el-button type="primary" @click="save">保存</el-button>
+      </template>
+    </el-dialog>
+  </div>
 </template>
 
-<style scoped>
-.toolbar { display: flex; gap: 8px; margin-bottom: 14px; }
-.store-name { font-weight: 600; }
-.sub { margin-top: 3px; font-size: 12px; color: var(--ink-3); }
-.text-warn { color: var(--el-color-danger); font-size: 12px; }
+<style scoped lang="scss">
+/* ---------------- 工具栏 ---------------- */
+.filter-panel {
+  :deep(.panel-bd) {
+    padding: 12px 16px;
+  }
+}
+
+.w-search {
+  width: 240px;
+}
+
+.toolbar-note {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* ---------------- 表格 ---------------- */
+.store-table {
+  :deep(th.el-table__cell) {
+    background: var(--bg) !important;
+  }
+}
+
+.cell-strong {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+
+.cell-weak {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* 未配置标红（发货联系人 / 发货地址） */
+.unset {
+  font-size: 13px;
+  color: var(--red);
+}
+
+.row-alert {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--red);
+}
+
+/* ---------------- 弹窗 ---------------- */
+.dialog-intro {
+  margin-bottom: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-2);
+
+  b {
+    font-weight: 600;
+    color: var(--ink);
+  }
+}
+
+.form-tip {
+  flex-basis: 100%;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
 </style>

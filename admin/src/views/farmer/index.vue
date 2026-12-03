@@ -5,12 +5,15 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { farmerApi, type FarmerListItem, type FarmerSummary } from '@/api/farmer'
 import { BIZ, CERT_STATUS, FARMER_MATERIAL_TYPES, PERM } from '@/config/constants'
 import { formatAmountCompact } from '@/utils/money'
+import { formatDateTime } from '@/utils/date'
 // 地区文本去重（直辖市省名市名同名 → 压成「天津市武清区」）
 import { dedupeRegionText } from '@/utils/region'
 import type { MerchantAccountView } from '@/api/types'
 import PanelCard from '@/components/PanelCard.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import KpiCard from '@/components/KpiCard.vue'
+import Pager from '@/components/Pager.vue'
 import ExportButton from '@/components/ExportButton.vue'
 import MerchantAccountNotice from '@/components/MerchantAccountNotice.vue'
 import { createLoadGuard } from '@/utils/seq'
@@ -249,26 +252,45 @@ onMounted(() => runLoad(load))
 
 <template>
   <div class="page">
-    <div class="kpi-grid three">
-      <div class="stat">
-        <div class="lb">入驻农户总数</div>
-        <div class="num num-font">{{ summary?.total ?? 0 }}<small> 户</small></div>
-        <div class="ds">覆盖 {{ summary?.villageCount ?? 0 }} 个乡村</div>
-      </div>
-      <div class="stat">
-        <div class="lb">已认证农户</div>
-        <div class="num num-font">{{ summary?.certified ?? 0 }}<small> 户</small></div>
-        <div class="ds">认证率 {{ summary?.certRate ?? 0 }}%</div>
-      </div>
-      <div class="stat">
-        <div class="lb">累计带动增收（含待结算）</div>
-        <div class="num num-font">{{ formatAmountCompact(summary?.incomeTotalFen ?? 0) }}</div>
-        <div class="ds">户均增收 <span class="up">{{ formatAmountCompact(summary?.avgIncomeFen ?? 0) }}</span></div>
+    <!-- 页面标题独立成行（对齐 A32 / 全局 .page-head） -->
+    <div class="page-head">
+      <div class="ph-main">
+        <div class="ph-title">农户管理</div>
+        <div class="ph-sub">入驻审核 · 认证材料核验 · 认领管理</div>
       </div>
     </div>
 
-    <PanelCard body-class="no-pad">
-      <div class="toolbar">
+    <!-- 3 张统计卡（A32）：入驻 / 认证 / 增收 -->
+    <div class="kpi-grid three">
+      <KpiCard
+        label="入驻农户总数"
+        :value="summary?.total ?? 0"
+        unit="户"
+        icon="UserFilled"
+        icon-bg="#2e6b4a"
+        :delta-text="`覆盖 ${summary?.villageCount ?? 0} 个乡村`"
+      />
+      <KpiCard
+        label="已认证农户"
+        :value="summary?.certified ?? 0"
+        unit="户"
+        icon="Medal"
+        icon-bg="#2e6b4a"
+        :delta-text="`认证率 ${summary?.certRate ?? 0}%`"
+      />
+      <KpiCard
+        class="kpi-money"
+        label="累计带动增收（含待结算）"
+        :value="formatAmountCompact(summary?.incomeTotalFen ?? 0)"
+        icon="Money"
+        icon-bg="#b45309"
+        :delta-text="`户均增收 ${formatAmountCompact(summary?.avgIncomeFen ?? 0)}`"
+      />
+    </div>
+
+    <!-- 工具栏（A32）：状态胶囊 + 关键词搜索 + 导出 -->
+    <PanelCard class="filter-panel">
+      <div class="toolbar ctrl-row">
         <FilterTabs
           :model-value="query.certStatus"
           :options="tabs"
@@ -279,7 +301,7 @@ onMounted(() => runLoad(load))
           v-model="query.keyword"
           placeholder="农户名 / 地区"
           clearable
-          style="width: 180px"
+          class="w-search"
           @keyup.enter="search"
           @clear="search"
         >
@@ -291,13 +313,19 @@ onMounted(() => runLoad(load))
           :handler="farmerApi.exportList"
         />
       </div>
+    </PanelCard>
 
+    <!-- 农户表格 -->
+    <PanelCard body-class="no-pad">
       <el-table v-loading="loading" :data="list" empty-text="暂无农户" style="width: 100%">
         <el-table-column label="农户" min-width="200">
           <template #default="{ row }">
             <div class="farmer-cell">
               <span class="avatar"><el-icon><User /></el-icon></span>
-              <span class="gname">{{ row.name }}</span>
+              <div class="farmer-text">
+                <div class="gname">{{ row.name }}</div>
+                <div class="fid">ID {{ row.id }}</div>
+              </div>
             </div>
           </template>
         </el-table-column>
@@ -334,7 +362,7 @@ onMounted(() => runLoad(load))
             >无门店</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" min-width="200" fixed="right">
+        <el-table-column label="操作" min-width="240" fixed="right">
           <template #default="{ row }">
             <template v-if="row.certStatus === 0">
               <el-button v-perm="PERM.FARMER_MATERIAL_VIEW" link type="primary" @click="openMaterials(row)">查看材料</el-button>
@@ -354,17 +382,13 @@ onMounted(() => runLoad(load))
         </el-table-column>
       </el-table>
 
-      <div class="pager-wrap">
-        <span class="text-muted">共 {{ total }} 位农户</span>
-        <el-pagination
-          v-model:current-page="query.pageNum"
-          background
-          layout="prev, pager, next"
-          :total="total"
-          :page-size="query.pageSize"
-          @current-change="load"
-        />
-      </div>
+      <Pager
+        v-model:page-num="query.pageNum"
+        :total="total"
+        :page-size="query.pageSize"
+        unit="位农户"
+        @update:page-num="load"
+      />
     </PanelCard>
 
     <el-dialog v-model="rejectVisible" title="驳回农户认证" width="440px">
@@ -413,8 +437,13 @@ onMounted(() => runLoad(load))
         <div v-for="m in materialsRows" :key="m.type" class="mat-row">
           <div class="mat-head">
             <span class="mat-name">{{ m.typeText }}</span>
-            <span v-if="!m.url" class="mat-tag">无法查看</span>
-            <span v-else class="mat-time">{{ m.timeText }}</span>
+            <span class="mat-meta">
+              <span class="mat-tag" :class="{ ok: !!m.url }">{{ m.url ? '可查看' : '无法查看' }}</span>
+              <!-- 逐件上传时间接口暂缺（material 接口无 uploadedAt，见交付报告）：行内时间回退到本次申请提交时间 -->
+              <span class="mat-time">
+                {{ m.timeText || (materialsTarget?.submitTime ? '申请提交 ' + formatDateTime(materialsTarget.submitTime) : '') }}
+              </span>
+            </span>
           </div>
           <el-image
             v-if="m.url"
@@ -468,40 +497,28 @@ onMounted(() => runLoad(load))
   grid-template-columns: repeat(3, 1fr);
 }
 
-.stat {
-  background: var(--paper);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 14px 16px;
-}
-
-.stat .lb {
-  font-size: 12px;
-  color: var(--ink-2);
-}
-
-.stat .num {
-  margin-top: 8px;
-  font-size: 26px;
-  font-weight: 700;
-
-  small {
-    font-size: 12px;
-    font-weight: 400;
-    color: var(--ink-3);
+/* 金额类 KPI 数值走 amber（KpiCard 数值默认墨色，这里按设计稿 2.4 金额用 amber） */
+.kpi-money {
+  :deep(.num) {
+    color: var(--amber-600);
   }
-}
-
-.stat .ds {
-  margin-top: 6px;
-  font-size: 12px;
-  color: var(--ink-3);
 }
 
 .farmer-cell {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.farmer-text {
+  min-width: 0;
+}
+
+/* 农户 ID：表内定位用，弱化为 12px 次级灰 */
+.fid {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ink-3);
 }
 
 .farmer-cell .avatar {
@@ -525,17 +542,22 @@ onMounted(() => runLoad(load))
   display: block;
   margin-top: 4px;
   font-size: 12px;
-  color: #e6a23c;
+  color: var(--amber-500);
 }
 
-.pager-wrap {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 16px;
-  border-top: 1px solid var(--line);
-  flex-wrap: wrap;
+/* ---------------- 工具栏（对齐 goods/index.vue 的 filter-panel 形态） ---------------- */
+.filter-panel {
+  :deep(.panel-bd) {
+    padding: 12px 16px;
+  }
+}
+
+.ctrl-row {
   gap: 10px;
+}
+
+.w-search {
+  width: 200px;
 }
 
 .reject-tip {
@@ -587,6 +609,7 @@ onMounted(() => runLoad(load))
 .mat-row { margin-bottom: 16px; }
 .mat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .mat-name { font-weight: 600; }
+.mat-meta { display: inline-flex; align-items: center; gap: 8px; }
 .mat-time { color: #909399; font-size: 12px; }
 .mat-tag {
   flex: 0 0 auto;
@@ -596,6 +619,7 @@ onMounted(() => runLoad(load))
   color: #b88230;
   font-size: 12px;
 }
+.mat-tag.ok { background: var(--green-100); color: var(--green-700); }
 /* 证件图 / 资质图统一限高 + 可点开放大：审核要看证件号，缩略图看不清 */
 .mat-img {
   display: block;

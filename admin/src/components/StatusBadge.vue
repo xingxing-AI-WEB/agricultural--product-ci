@@ -1,29 +1,36 @@
 <script setup lang="ts">
 import type { Tone } from '@/config/constants'
 
-defineProps<{
-  tone: Tone
-  text: string
-}>()
+/**
+ * 状态徽标 —— 对齐设计稿（A34 商品管理 / A35 订单管理）
+ *
+ * 设计稿形态：浅色底 + 同色系文字，**无圆点**，圆角 4px，12px。
+ * 旧版左侧带一个小圆点，与设计稿不符，已去掉。
+ */
+withDefaults(
+  defineProps<{
+    tone: Tone
+    text: string
+    /** 是否显示左侧圆点（默认不显示，个别场景如消息类型需要时传 true） */
+    dot?: boolean
+  }>(),
+  { dot: false },
+)
 </script>
 
 <template>
   <span class="badge" :class="tone">
-    <i class="dot" />{{ text }}
+    <i v-if="dot" class="dot" />{{ text }}
   </span>
 </template>
 
 <style scoped lang="scss">
-/*
- * shadcn Badge：浅色底 + 同色系 1px 描边 + 深色文字。
- * 旧版是无描边的纯色块，和新的「描边优先」体系不搭。
- */
 .badge {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   height: 22px;
-  padding: 0 7px;
+  padding: 0 8px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   font-size: 12px;
@@ -40,38 +47,33 @@ defineProps<{
   flex: none;
 }
 
-/* 正常 / 已完成 */
+/* 上架 / 已完成 / 通过 —— 浅绿底 #EBF3EE */
 .g {
-  background: #f0faf5;
-  border-color: #c7e8d9;
-  color: #146c47;
+  background: var(--green-100);
+  color: var(--green-700);
 }
 
-/* 待处理 / 预警 */
+/* 待发货 / 待复核 / 待处理 —— 浅黄底 #FEF3C7 */
 .o {
-  background: #fef8ee;
-  border-color: #f7ddb8;
-  color: #96550b;
+  background: var(--amber-100);
+  color: var(--amber-700);
 }
 
-/* 异常 / 已驳回 */
+/* 平台下架 / 超 24h / 失败 —— 浅红底 #FEF2F2 */
 .r {
-  background: #fef3f2;
-  border-color: #fad4d1;
-  color: #b42318;
+  background: var(--red-100);
+  color: var(--red);
 }
 
-/* 进行中 / 信息 */
+/* 已支付 / 已发货 —— 浅蓝底 #EFF6FF */
 .b {
-  background: #f0f6ff;
-  border-color: #d1e3fb;
-  color: #1d4ed8;
+  background: var(--blue-100);
+  color: var(--blue);
 }
 
-/* 已关闭 / 无状态 */
+/* 下架 / 已取消 —— 浅灰底 */
 .n {
-  background: hsl(var(--muted));
-  border-color: hsl(var(--border));
-  color: hsl(var(--muted-foreground));
+  background: #f4f4f5;
+  color: #52525b;
 }
 </style>

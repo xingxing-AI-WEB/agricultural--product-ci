@@ -223,9 +223,9 @@
         </view>
       </view>
 
-      <!-- 规格 + 数量 -->
+      <!-- 规格 + 数量（设计稿 M33：标题「规格与数量」） -->
       <view class="opt-card">
-        <view class="opt-t">规格</view>
+        <view class="opt-t">规格与数量</view>
         <view class="specs">
           <view
             wx:for="{{skus}}"
@@ -290,9 +290,15 @@
         </view>
       </view>
 
-      <!-- 商品说明 -->
+      <!-- 商品说明（设计稿 M33：标题旁「分享赚 +12 爱心值」胶囊） -->
       <view class="opt-card">
-        <view class="opt-t">商品说明</view>
+        <view class="d-desc-card-hd">
+          <text class="d-desc-hd-t">商品说明</text>
+          <view wx:if="{{promotion && promotion.enabled}}" class="d-desc-share">
+            <view class="ic ic-heart-amber"></view>
+            <text>分享赚 +12 爱心值</text>
+          </view>
+        </view>
         <view class="d-desc">{{desc}}</view>
       </view>
 

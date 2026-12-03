@@ -1,7 +1,7 @@
 <view class="page">
   <nav-bar mode="title" title="我的订单" back="{{true}}" bg="#FBF6E8" />
 
-  <!-- 状态 Tabs -->
+  <!-- 状态 Tabs（设计稿 M36）：下划线式 + 数量角标 -->
   <view class="otabs" style="top:{{navTotalHeight}}px">
     <view
       wx:for="{{tabs}}"
@@ -9,7 +9,10 @@
       class="otab {{status === item.key ? 'on' : ''}}"
       data-key="{{item.key}}"
       bindtap="onTabTap"
-    >{{item.name}}</view>
+    >
+      <text class="otab-t">{{item.name}}</text>
+      <text wx:if="{{item.count}}" class="otab-badge">{{item.count}}</text>
+    </view>
   </view>
 
   <view class="olist">
@@ -26,8 +29,13 @@
         bindtap="onOrderTap"
       >
         <view class="ocard-hd">
-          <text class="ocard-no">订单号 {{item.orderNo}}</text>
-          <text class="ocard-st">{{item.statusText}}</text>
+          <text class="ocard-no">订单号：{{item.orderNo}}</text>
+          <view class="ocard-stwrap">
+            <text class="ocard-st ocard-st-{{item.status}}">{{item.statusText}}</text>
+            <view wx:if="{{item.expireAt && !item.expired}}" class="ocard-timer">
+              <text>还剩 {{item.countdown}} 自动取消</text>
+            </view>
+          </view>
         </view>
 
         <!-- v0.4 履约标签（批次 4：全国快递） -->
@@ -36,18 +44,12 @@
           <text class="ocard-ff-tx">{{item.fulfillTagText}}</text>
         </view>
 
-        <view wx:if="{{item.expireAt && !item.expired}}" class="ocard-timer">
-          <view class="ic ic-clock-amber ocard-timer-ic"></view>
-          <text>剩余 {{item.countdown}} 自动取消</text>
-        </view>
-
         <view wx:for="{{item.items}}" wx:for-item="g" wx:key="skuId" class="ocard-bd">
           <image class="ocard-img" src="{{g.image}}" mode="aspectFill" lazy-load="{{true}}" />
           <view class="ocard-info">
             <view class="ocard-nm clamp2">{{g.goodsName}}</view>
-            <view class="ocard-sp">{{g.spec}}</view>
+            <view class="ocard-sp">{{g.spec}}×{{g.qty}}</view>
           </view>
-          <text class="ocard-qty">x{{g.qty}}</text>
         </view>
 
         <view class="ocard-ft">
@@ -88,5 +90,9 @@
       actionText="去逛逛"
       bind:action="onGoHome"
     />
+  <!-- 底部叶枝 + 纸胶带装饰（设计稿 M36） -->
+  <view class="olist-foot-art">
+    <view class="olist-foot-leaf"></view>
+    <view class="olist-foot-tape"></view>
   </view>
 </view>

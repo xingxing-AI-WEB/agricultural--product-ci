@@ -40,9 +40,17 @@ loveValue.credit(d, { userId: 1, type: 'daily_stay', amount: 20, bucket: 'gift',
 const donated = loveValue.donateApply(d, 1, { amount: 10, targetProjectId: 2 });
 assert.strictEqual(donated.targetProjectId, 2);
 assert.strictEqual(donationsLast(d).targetProjectId, 2);
-assert.strictEqual(donationsLast(d).giftLove, 0, '项目捐赠不得使用签到积分');
-assert.strictEqual(donationsLast(d).cashLove, 10);
-ok('项目捐赠只扣可兑换爱心值，并写入 targetProjectId');
+/*
+ * P1（2026-11-30 R2）更新：项目捐赠拆桶顺序改为 公益积分→暖心值→公益余额，
+ * 旧限制「项目捐赠不得使用签到积分（暖心值）」已按计划删除 —— 该用户无公益积分，
+ * 10 个整笔落在暖心值桶，全额入公益池（商家份额 0）。
+ */
+assert.strictEqual(donationsLast(d).giftLove, 10, '项目捐赠优先扣暖心值（R2 顺序）');
+assert.strictEqual(donationsLast(d).welfareLove, 0);
+assert.strictEqual(donationsLast(d).cashLove, 0);
+assert.strictEqual(donationsLast(d).platformFen, 100, '暖心值→项目 100% 公益池：10 个 = 100 分');
+assert.strictEqual(donationsLast(d).merchantFen, 0, '暖心值→项目 商家份额 0（R3）');
+ok('项目捐赠按 R2 顺序优先扣暖心值，并写入 targetProjectId（全额公益池）');
 
 let mixed = null;
 try {
@@ -55,12 +63,15 @@ ok('同一笔捐赠不能同时指定农户和项目');
 
 let insufficient = null;
 try {
-  loveValue.donateApply(d, 1, { amount: 100, targetProjectId: 2 });
+  loveValue.donateApply(d, 1, { amount: 120, targetProjectId: 2 });
 } catch (e) {
   insufficient = e;
 }
+// 前两笔后剩 暖心值 10 + 公益余额 100 = 110：捐 120 个不足 → 40072 新文案（R2 三桶合计口径）
 assert.strictEqual(insufficient && insufficient.code, 40072);
-ok('项目捐赠余额按可兑换桶校验，签到积分不能补足');
+assert.ok(String(insufficient && insufficient.message).indexOf('还差 10 个') > -1,
+  '40072 文案应含「还差 10 个」（暖心值 10 / 公益余额 100，合计 110，需 120）');
+ok('项目捐赠按三桶合计校验（暖心值可补足），不足 40072 并给差额引导');
 
 console.log('========================================================');
 console.log('全部通过 ✅  共 ' + passed + ' 项断言');

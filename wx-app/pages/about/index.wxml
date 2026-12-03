@@ -1,52 +1,122 @@
 <view class="page">
   <nav-bar mode="title" title="关于乡善集" back="{{true}}" />
 
+  <!-- 头部（设计稿 M10）：左侧田园小画 + 中间红印章/品牌名/slogan + 右侧纸胶带祝语 -->
   <view class="ab-hero">
-    <view class="ab-brand serif">乡善集</view>
-    <view class="ab-subtitle">看见一位农户，认识一件好物</view>
+    <view class="ab-hero-scene">
+      <view class="ab-scene-hill1"></view>
+      <view class="ab-scene-hill2"></view>
+      <view class="ab-scene-house"></view>
+    </view>
+    <view class="ab-hero-main">
+      <view class="ab-seal serif">
+        <text>乡</text><text>善</text><text>集</text>
+      </view>
+      <view class="ab-brand serif">乡善集</view>
+      <view class="ab-subtitle">看见一位农户，认识一件好物</view>
+      <view class="ab-brand-rule"></view>
+    </view>
+    <view class="ab-hero-note">
+      <view class="ab-note-t">让善意</view>
+      <view class="ab-note-t">走进田野</view>
+      <view class="ab-note-t">也走进生活</view>
+    </view>
+    <view class="ab-hero-leaf"></view>
   </view>
 
+  <!-- 我们如何连接：圆点列表（设计稿 M10） -->
   <view class="ab-card">
     <view class="ab-title serif">我们如何连接</view>
-    <view class="ab-p">乡善集通过短视频介绍已认证的助残农户和商品。视频中的商品由对应商家销售并安排快递发货，用户可以看完视频后进入商品详情，完成下单、支付、查询物流、确认收货或申请售后。</view>
+    <view class="ab-bullet">
+      <view class="ab-bullet-dot"></view>
+      <view class="ab-bullet-t">连接偏远乡村的农户与关心乡村的你</view>
+    </view>
+    <view class="ab-bullet">
+      <view class="ab-bullet-dot"></view>
+      <view class="ab-bullet-t">用真实的故事，呈现每一件农产品背后的劳动与生活</view>
+    </view>
+    <view class="ab-bullet">
+      <view class="ab-bullet-dot"></view>
+      <view class="ab-bullet-t">让每一次下单，都成为对乡村和残障群体的支持</view>
+    </view>
   </view>
 
+  <!-- 平台提供什么：图标 + 主副两行（设计稿 M10） -->
   <view class="ab-card">
     <view class="ab-title serif">平台提供什么</view>
-    <view class="ab-item">
-      <view class="ab-dot"></view>
-      <view><text class="ab-item-t">身份审核：</text>对农户认证资料进行审核，并保留必要的审核记录。</view>
+    <view class="ab-feat">
+      <view class="ab-feat-ic"><view class="ic ic-file-text-green ab-feat-icn"></view></view>
+      <view class="ab-feat-tx">
+        <view class="ab-feat-t">真实的农户故事</view>
+        <view class="ab-feat-d">走进产地，记录他们的生活与改变</view>
+      </view>
     </view>
-    <view class="ab-item">
-      <view class="ab-dot"></view>
-      <view><text class="ab-item-t">交易留痕：</text>订单、支付、退款与售后处理均按平台状态流程记录。</view>
+    <view class="ab-feat">
+      <view class="ab-feat-ic"><view class="ic ic-ticket-green ab-feat-icn"></view></view>
+      <view class="ab-feat-tx">
+        <view class="ab-feat-t">有温度的农产品</view>
+        <view class="ab-feat-d">来自乡村的当季好物，品质可溯源</view>
+      </view>
     </view>
-    <view class="ab-item">
-      <view class="ab-dot"></view>
-      <view><text class="ab-item-t">售后协调：</text>退款按原支付渠道处理，交易争议由平台协助核实和沟通。</view>
+    <view class="ab-feat">
+      <view class="ab-feat-ic"><view class="ic ic-heart-green ab-feat-icn"></view></view>
+      <view class="ab-feat-tx">
+        <view class="ab-feat-t">可积累的爱心值</view>
+        <view class="ab-feat-d">每一次支持，都是一份温暖的鼓励</view>
+      </view>
     </view>
-    <view class="ab-item">
-      <view class="ab-dot"></view>
-      <view><text class="ab-item-t">隐私保护：</text>认证和交易信息只在发货与收货、审核和争议处理所需范围内使用。</view>
+    <view class="ab-feat">
+      <view class="ab-feat-ic"><view class="ic ic-share-green ab-feat-icn"></view></view>
+      <view class="ab-feat-tx">
+        <view class="ab-feat-t">可分享的公益力量</view>
+        <view class="ab-feat-d">分享给更多人，让善意被看见</view>
+      </view>
     </view>
   </view>
 
+  <!-- 交易与责任边界：编号列表（设计稿 M10） -->
   <view class="ab-card ab-boundary">
     <view class="ab-title serif">交易与责任边界</view>
-    <view class="ab-p">每笔订单都是真实商品交易，不是募捐。爱心值按照平台规则获取和使用，不具有法定货币属性，不能兑换现金。</view>
-    <view class="ab-p">商家负责商品质量、库存真实性和按时发货；平台负责身份审核、交易规则、订单留痕和售后争议协调。</view>
+    <view class="ab-num">
+      <view class="ab-num-badge serif">1</view>
+      <view class="ab-num-tx">
+        <view class="ab-num-t">真实的商品交易，非募捐</view>
+        <view class="ab-num-d">本平台为农产品与助残好物的电商平台，所有订单均为真实的商品交易。</view>
+      </view>
+    </view>
+    <view class="ab-num">
+      <view class="ab-num-badge serif">2</view>
+      <view class="ab-num-tx">
+        <view class="ab-num-t">爱心值不可兑换现金</view>
+        <view class="ab-num-d">爱心值仅用于平台内的公益激励与身份标识，不可提现或兑换现金。</view>
+      </view>
+    </view>
+    <view class="ab-num">
+      <view class="ab-num-badge serif">3</view>
+      <view class="ab-num-tx">
+        <view class="ab-num-t">责任划分</view>
+        <view class="ab-num-d">平台负责商品展示、订单履约与售后协调；具体产品的生产、发货及质量由合作农户或商家负责。</view>
+      </view>
+    </view>
   </view>
 
-  <view class="ab-card">
-    <view class="ab-title serif">联系平台</view>
-    <view class="ab-p">订单、售后或商家认证问题，可以直接联系微信客服。</view>
-    <button class="ab-contact" open-type="contact" session-from="about-page">联系微信客服</button>
-    <view class="ab-tip">如未进入客服，请联系平台管理员在微信公众平台配置客服人员。</view>
+  <!-- 联系平台：一行式（设计稿 M10） -->
+  <view class="ab-card ab-contact-card">
+    <view class="ab-contact-lb serif">联系平台</view>
+    <button class="ab-contact" open-type="contact" session-from="about-page">
+      <view class="ic ic-headset-green ab-contact-ic"></view>
+      <text>微信客服</text>
+    </button>
   </view>
 
+  <!-- 页脚（设计稿 M10）：主体 / 备案 / 客服电话 / 版本 / 红印章 -->
   <view class="ab-foot">
-    <view class="ab-oper">运营主体：乡善集平台</view>
-    <view class="ab-oper">备案与客服信息：待平台配置后补充</view>
-    <view class="ab-version">乡善集 · {{version}}</view>
+    <view class="ab-foot-l">会泽县瓦窑农产品有限公司</view>
+    <view class="ab-foot-l">滇ICP备2024056789号-1</view>
+    <view class="ab-foot-l">客服电话：待配置后补充</view>
+    <view class="ab-foot-v">v{{version}}</view>
+    <view class="ab-foot-seal serif">
+      <text>乡</text><text>善</text><text>集</text>
+    </view>
   </view>
 </view>

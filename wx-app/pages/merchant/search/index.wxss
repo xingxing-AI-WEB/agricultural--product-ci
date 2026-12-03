@@ -1,78 +1,235 @@
+
+/* ============================================================
+ * 商家搜索（设计稿 M27）
+ * 大圆角搜索框 + 清除 + 搜索按钮 → 最近搜索 chips → 分组（买家/订单/商品）
+ * 深绿圆头像 + #订单号 + 状态胶囊 + 在售胶囊 → 底部叶枝
+ * ============================================================ */
+
 .page {
   min-height: 100vh;
   background: #FBF6E8;
 }
-
 .mse-body {
-  padding: 22rpx 27rpx 60rpx;
+  padding: 18rpx 27rpx 0;
 }
 
+/* ---------------- 搜索框 ---------------- */
 .mse-search {
-  min-height: 92rpx;
-  box-sizing: border-box;
-  padding: 0 22rpx;
   display: flex;
   align-items: center;
-  gap: 14rpx;
-  border-radius: 18rpx;
+  gap: 12rpx;
+  padding: 0 24rpx;
+  height: 84rpx;
+  border-radius: 999rpx;
   background: #FFFDF6;
-  border: 2rpx solid #DCCBAB;
+  border: 1rpx solid #E6D7BC;
 }
 .mse-search-ic {
-  width: 31rpx;
-  height: 31rpx;
+  width: 32rpx;
+  height: 32rpx;
+  flex-shrink: 0;
 }
 .mse-input {
   flex: 1;
   min-width: 0;
-  height: 88rpx;
-  font-size: 27rpx;
+  height: 84rpx;
+  font-size: 26rpx;
   color: #3B3226;
 }
+.mse-search-clear {
+  flex: 0 0 auto;
+  width: 40rpx;
+  height: 40rpx;
+  border-radius: 50%;
+  background: #E6DCC8;
+  color: #FFFDF6;
+  font-size: 26rpx;
+  line-height: 38rpx;
+  text-align: center;
+}
+.mse-search-btn {
+  flex: 0 0 auto;
+  padding-left: 6rpx;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #2F5C46;
+}
 
+/* ---------------- 分组 ---------------- */
 .mse-section {
-  margin-top: 28rpx;
+  position: relative;
+  margin-top: 26rpx;
 }
 .mse-hd {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  margin-bottom: 16rpx;
 }
 .mse-title {
-  font-size: 30rpx;
+  font-size: 28rpx;
   font-weight: 700;
   color: #3B3226;
 }
 .mse-clear {
-  padding: 10rpx 0 10rpx 16rpx;
-  font-size: 22rpx;
+  font-size: 23rpx;
   color: #8C7E68;
 }
+
+/* 最近搜索 chips */
 .mse-history {
-  margin-top: 14rpx;
   display: flex;
   flex-wrap: wrap;
-  gap: 12rpx;
+  gap: 14rpx;
 }
 .mse-chip {
-  padding: 12rpx 20rpx;
+  padding: 16rpx 30rpx;
   border-radius: 999rpx;
   background: #FFFDF6;
   border: 1rpx solid #E6D7BC;
-  color: #5E5447;
-  font-size: 22rpx;
+  font-size: 24rpx;
+  color: #3B3226;
+}
+/* 最近搜索区的叶枝 */
+.mse-hero-leaf {
+  position: absolute;
+  right: 10rpx;
+  bottom: -20rpx;
+  width: 54rpx;
+  height: 104rpx;
+  background: radial-gradient(ellipse at 30% 30%, rgba(120, 160, 130, 0.65), rgba(120, 160, 130, 0.14) 72%);
+  border-radius: 50% 12% 50% 12%;
+  transform: rotate(14deg);
 }
 
-.mse-guide {
-  padding: 130rpx 40rpx 0;
+/* ---------------- 卡片 ---------------- */
+.mse-card {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  margin-bottom: 18rpx;
+  padding: 24rpx 24rpx;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  border-radius: 22rpx;
+}
+.mse-main {
+  flex: 1;
+  min-width: 0;
+}
+.mse-name {
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #3B3226;
+  line-height: 1.4;
+}
+.mse-sub {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: #A79A84;
+}
+.mse-side {
+  flex: 0 0 auto;
+  font-size: 23rpx;
+  color: #8C7E68;
+  text-align: right;
+}
+
+/* 买家：深绿圆头像 */
+.mse-buyer-av {
+  width: 80rpx;
+  height: 80rpx;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #2F5C46;
+  color: #FFFDF6;
+  font-size: 34rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 订单 */
+.mse-order {
+  align-items: flex-start;
+}
+.mse-order-no {
+  font-size: 23rpx;
+  color: #8C7E68;
+}
+.mse-order-goods {
+  margin-top: 6rpx;
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #3B3226;
+  line-height: 1.4;
+}
+.mse-amount {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #E8802F;
+}
+/* 状态胶囊 */
+.mse-status {
+  display: inline-block;
+  margin-top: 8rpx;
+  padding: 5rpx 18rpx;
+  border-radius: 999rpx;
+  font-size: 21rpx;
+  font-weight: 600;
+  color: #C9642F;
+  background: #FDF1E0;
+}
+.mse-st-3,
+.mse-st-4 {
+  color: #2F5C46;
+  background: #E7EFE6;
+}
+.mse-st-5 {
+  color: #C0442F;
+  background: #FBEAE3;
+}
+
+/* 商品 */
+.mse-goods-img {
+  width: 108rpx;
+  height: 108rpx;
+  flex: 0 0 auto;
+  border-radius: 14rpx;
+  background: #EFE9DC;
+}
+.mse-pill {
+  padding: 8rpx 22rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #2F5C46;
+  background: #E7EFE6;
+}
+.mse-pill.is-off {
+  color: #8C7E68;
+  background: #F1E6D1;
+}
+
+/* ---------------- 状态与引导 ---------------- */
+.mse-state {
+  padding: 100rpx 0;
   text-align: center;
+  font-size: 25rpx;
+  color: #7A6C58;
+}
+.mse-guide {
+  padding: 90rpx 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 .mse-guide-ic {
-  width: 90rpx;
-  height: 90rpx;
-  margin: 0 auto 20rpx;
-  border-radius: 28rpx;
-  background: #E8F0E9;
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: 50%;
+  background: #E7EFE6;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -82,88 +239,39 @@
   height: 44rpx;
 }
 .mse-guide-t {
-  font-size: 29rpx;
+  margin-top: 18rpx;
+  font-size: 28rpx;
+  font-weight: 700;
   color: #3B3226;
-  font-weight: 600;
 }
 .mse-guide-d {
   margin-top: 10rpx;
   font-size: 22rpx;
-  line-height: 1.6;
-  color: #8C7E68;
+  color: #A79A84;
 }
 
-.mse-state {
-  padding: 80rpx 0;
-  text-align: center;
-  font-size: 23rpx;
-  color: #8C7E68;
+/* ---------------- 底部叶枝 ---------------- */
+.mse-foot-art {
+  position: relative;
+  height: 160rpx;
 }
-
-.mse-card {
-  margin-top: 12rpx;
-  padding: 20rpx;
-  display: flex;
-  align-items: center;
-  gap: 16rpx;
-  border-radius: 18rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+.mse-foot-leaf {
+  position: absolute;
+  right: 50rpx;
+  bottom: 0;
+  width: 62rpx;
+  height: 124rpx;
+  background: radial-gradient(ellipse at 30% 30%, rgba(120, 160, 130, 0.6), rgba(120, 160, 130, 0.14) 72%);
+  border-radius: 50% 12% 50% 12%;
+  transform: rotate(10deg);
 }
-.mse-main {
-  flex: 1;
-  min-width: 0;
-}
-.mse-name {
-  font-size: 25rpx;
-  font-weight: 600;
-  color: #3B3226;
-}
-.mse-sub {
-  margin-top: 6rpx;
-  font-size: 21rpx;
-  line-height: 1.45;
-  color: #8C7E68;
-}
-.mse-side {
-  flex: 0 0 auto;
-  max-width: 180rpx;
-  text-align: right;
-  font-size: 21rpx;
-  color: #2F5C46;
-}
-.mse-side.low {
-  color: #A9762B;
-}
-.mse-side.soldout {
-  color: #C44B3B;
-}
-.mse-amount {
-  font-size: 25rpx;
-  font-weight: 700;
-  color: #D97838;
-}
-.mse-status {
-  margin-top: 5rpx;
-  font-size: 20rpx;
-  color: #8C7E68;
-}
-.mse-buyer-av {
-  width: 66rpx;
-  height: 66rpx;
-  border-radius: 50%;
-  background: #DDE9DA;
-  color: #2F5C46;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 27rpx;
-  font-weight: 700;
-}
-.mse-goods-img {
-  flex: 0 0 auto;
-  width: 88rpx;
-  height: 88rpx;
-  border-radius: 12rpx;
-  background: #EFEBDD;
+.mse-foot-tape {
+  position: absolute;
+  right: 20rpx;
+  bottom: 0;
+  width: 92rpx;
+  height: 32rpx;
+  background: rgba(168, 196, 172, 0.7);
+  transform: rotate(-4deg);
+  border-radius: 2rpx;
 }

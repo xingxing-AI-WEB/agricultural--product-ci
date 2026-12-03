@@ -1076,6 +1076,8 @@ module.exports = {
             Number(o.status) === 1 && Number(o.fulfillType) === 2,
           canAuditRefund: items.length === (o.items || []).length && Number(o.status) === 5,
           needsSplit: items.length !== (o.items || []).length,
+          // 总件数（设计稿 M21：缩略图右侧「共 N 件」）
+          totalCount: items.reduce(function (s, it) { return s + (Number(it.qty) || 0); }, 0),
           createTime: o.createTime,
           createTimeText: util.formatTime(o.createTime, 'YYYY-MM-DD HH:mm'),
           receiverName: o.receiverName || '',
@@ -1218,6 +1220,10 @@ module.exports = {
         paidCount: Number(page.summary.paidCount || 0),
         paidAmountFen: Number(page.summary.paidFen || 0),
         reversalAmountFen: Number(page.summary.reversalFen || 0),
+        // 退款扣回笔数（设计稿 M26：三列统计里要显示「1 笔」）
+        reversalCount: Number(page.summary.reversalCount || 0),
+        // 结算周期（设计稿 M26：T+3）
+        cycleText: settlementConfig.effective(ctx.d, {}).config.settleCycle || 'T+3',
         list: (page.list || []).map(function (row) {
           return {
             settlementNo: row.settlementNo,

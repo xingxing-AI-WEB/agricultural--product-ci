@@ -1,6 +1,13 @@
 <view class="page">
   <nav-bar mode="title" title="评价订单" back="{{true}}" />
 
+  <!-- 顶部波浪线 + 纸胶带叶枝（设计稿 M39） -->
+  <view class="or-wave"></view>
+  <view class="or-top-art">
+    <view class="or-top-tape"></view>
+    <view class="or-top-sprig"></view>
+  </view>
+
   <view wx:if="{{loading}}" class="or-body">
     <view class="or-sk sk"></view>
     <view class="or-sk or-sk-sm sk"></view>
@@ -13,6 +20,9 @@
 
   <block wx:else>
     <view class="or-body">
+      <!-- 订单摘要行（设计稿 M39） -->
+      <view class="or-sum">订单 {{orderNo}} · 共 {{items.length}} 件商品待评价</view>
+
       <view wx:if="{{!hasPending}}" class="or-all-done">
         <view class="ic ic-check-circle-green or-all-ic"></view>
         <text>本订单已全部评价，感谢你的分享</text>
@@ -23,15 +33,15 @@
           <image class="or-img" src="{{item.image || '/assets/images/cat-veg.jpg'}}" mode="aspectFill" lazy-load="{{true}}" />
           <view class="or-goods-info">
             <view class="or-nm clamp2">{{item.goodsName}}</view>
-            <view class="or-spec">{{item.spec}} ×{{item.qty}}</view>
+            <view class="or-spec">{{item.spec}}×{{item.qty}}</view>
           </view>
+          <text wx:if="{{item.priceText}}" class="or-price">¥{{item.priceText}}</text>
         </view>
 
         <!-- 已评价：只读回显，避免用户重复提交 -->
         <block wx:if="{{item.reviewed}}">
-          <view class="or-done">
-            <text class="or-done-lb">我的评价</text>
-            <view class="or-stars-read">
+          <view class="or-rate-row">
+            <view class="or-stars">
               <text
                 wx:for="{{stars}}"
                 wx:for-item="s"
@@ -40,7 +50,7 @@
                 class="or-star {{item.rating >= s ? 'on' : ''}}"
               >★</text>
             </view>
-            <text class="or-done-tip">已评价</text>
+            <text class="or-rate-tip">{{ratingTexts[item.rating]}}</text>
           </view>
           <view wx:if="{{item.content}}" class="or-done-content">{{item.content}}</view>
           <view wx:if="{{item.replyContent}}" class="or-reply">
@@ -49,7 +59,7 @@
           </view>
         </block>
 
-        <!-- 未评价：星级 + 文字 -->
+        <!-- 未评价：星级 + 档位说明 + 文字 -->
         <block wx:else>
           <view class="or-rate-row">
             <view class="or-stars">
@@ -64,22 +74,37 @@
                 catchtap="onStar"
               >★</text>
             </view>
-            <text class="or-rate-tip">{{item.rating ? ratingTexts[item.rating] : '点击星星评分'}}</text>
+            <text class="or-rate-tip">{{item.rating ? ratingTexts[item.rating] : '请打分'}}</text>
           </view>
-          <textarea
-            class="or-ta"
-            value="{{item.content}}"
-            data-index="{{iIdx}}"
-            bindinput="onContent"
-            maxlength="200"
-            placeholder="说说这次收到的货怎么样（选填，最多 200 字）"
-            placeholder-class="or-ph"
-          ></textarea>
+          <!-- 档位说明（设计稿 M39） -->
+          <view class="or-scale">
+            <text wx:for="{{scaleLabels}}" wx:key="*this" class="or-scale-t">{{item}}</text>
+          </view>
+          <view class="or-desc-box">
+            <textarea
+              class="or-ta"
+              value="{{item.content}}"
+              data-index="{{iIdx}}"
+              bindinput="onContent"
+              maxlength="200"
+              placeholder="说说你的真实感受，帮助更多人做决定"
+              placeholder-class="or-ph"
+            ></textarea>
+            <text class="or-desc-count">{{item.content.length || 0}}/200</text>
+          </view>
         </block>
       </view>
 
-      <view class="or-note">评价发布后会展示在商品详情页，帮助更多人选到好农货。</view>
-      <view class="or-fill"></view>
+      <view class="or-note">评价发布后会展示在商品详情页</view>
+    </view>
+
+    <!-- 底部山峦 + 纸胶带叶枝装饰（设计稿 M39） -->
+    <view class="or-foot-art">
+      <view class="or-foot-hill or-foot-hill-1"></view>
+      <view class="or-foot-hill or-foot-hill-2"></view>
+      <view class="or-foot-sprig or-foot-sprig-l"></view>
+      <view class="or-foot-sprig or-foot-sprig-r"></view>
+      <view class="or-foot-tape"></view>
     </view>
 
     <view wx:if="{{hasPending}}" class="or-bar safe-bottom-bar">

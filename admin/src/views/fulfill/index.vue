@@ -1,28 +1,33 @@
 <script setup lang="ts">
 /**
- * 发货与收货（全国快递）
+ * 发货与收货（设计稿 A36，全国快递）
  *
  * 2026-10-27 拍板：自提整条链路删除，配送商品一律全国发快递。
  * 复用订单 0–6 状态机：1 待发货 →（填写快递公司 + 运单号）→ 2 待收货 → 3 已完成。
  * 不存在「先接单、后补单号」的两步流程 —— 接单和发货是同一个动作。
+ *
+ * 页面结构：页头 → 6 张 KPI（点击筛选）→ 工具栏 + 履约表 → 店铺发货能力（仅平台）；
+ * 发货弹窗与售后审核弹窗（A38 共享组件）。
  */
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRoute } from 'vue-router'
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { fulfillApi, type FulfillOrderItem } from '@/api/community'
-import { orderApi } from '@/api/order'
-import { PERM } from '@/config/constants'
+import { BIZ, PERM } from '@/config/constants'
 import { useUserStore } from '@/store/user'
-import { fen2yuan, formatAmountCompact } from '@/utils/money'
+import { fen2yuan, fen2yuanThousands } from '@/utils/money'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import Pager from '@/components/Pager.vue'
+import KpiCard from '@/components/KpiCard.vue'
+import AfterSaleDialog from '@/components/AfterSaleDialog.vue'
 import { createLoadGuard } from '@/utils/seq'
 import { runLoad } from '@/utils/pageLoad'
 
 const user = useUserStore()
 const route = useRoute()
+const router = useRouter()
 /** 商家只有一家店：店铺筛选、店铺履约能力表都没有意义 */
 const isMerchant = computed(() => user.isMerchant)
 /**
@@ -46,28 +51,66 @@ const total = ref(0)
 const typeFilter = ref(isMerchant.value ? '2' : 'all')
 const statusFilter = ref('all')
 const shopFilter = ref<number | ''>('')
+/** 关键词：服务端按订单号模糊匹配（买家昵称检索暂无接口，见交付说明） */
+const keyword = ref('')
 
 const typeTabs = [
-  { key: 'all', name: '全部方式' },
+  { key: 'all', name: '全部' },
   { key: '2', name: '快递配送' },
 ]
 
-const statusTabs = [
-  { key: 'all', name: '全部状态' },
-  { key: '1', name: '待发货' },
-  { key: '2', name: '待收货' },
-  { key: '3', name: '已完成' },
-  { key: '5', name: '售后中' },
-  { key: '6', name: '已退款' },
-]
+const STATUS_TAB_KEYS = ['all', '1', '2', '3', '5', '6'] as const
 
-/** 状态色（复用订单状态：1 待接单 / 2 待收货 / 3 已完成 / 5 售后中 / 6 已退款） */
+const statusTabs = computed(() =>
+  [
+    { key: 'all', name: '全部' },
+    { key: '1', name: '待发货' },
+    { key: '2', name: '待收货' },
+    { key: '3', name: '已完成' },
+    { key: '5', name: '售后中' },
+    { key: '6', name: '已退款' },
+  ].map((t) => ({ ...t, count: tabCounts[t.key as (typeof STATUS_TAB_KEYS)[number]] })),
+)
+
+/* ---------------- 状态胶囊计数（与当前店铺/履约方式/关键词口径一致） ---------------- */
+const tabCounts = reactive<Record<string, number>>({})
+let countsSeq = 0
+
+/** 服务端暂无计数接口：用 pageSize=1 轻量分页取 total（真实数据，不伪造） */
+async function loadCounts(): Promise<void> {
+  const my = ++countsSeq
+  await Promise.all(
+    STATUS_TAB_KEYS.map(async (key) => {
+      try {
+        const res = await fulfillApi.orders({
+          shopId: shopFilter.value === '' ? '' : shopFilter.value,
+          fulfillType: typeFilter.value === 'all' ? '' : typeFilter.value,
+          orderNo: keyword.value.trim(),
+          status: key === 'all' ? '' : key,
+          pageNum: 1,
+          pageSize: 1,
+        })
+        if (my === countsSeq) tabCounts[key] = res.total
+      } catch {
+        /* 计数失败不阻塞列表 */
+      }
+    }),
+  )
+}
+
+/** 状态色（复用订单状态：1 待发货 / 2 待收货 / 3 已完成 / 5 售后中 / 6 已退款） */
 function statusTone(status: number): 'o' | 'b' | 'g' | 'r' | 'n' {
   if (status === 1) return 'o'
   if (status === 2) return 'b'
   if (status === 3) return 'g'
   if (status === 5) return 'r'
   return 'n'
+}
+
+/** 待发货超 24h：支付后 24 小时仍未发货（与订单列表同一口径） */
+function isOverdue(row: FulfillOrderItem): boolean {
+  if (row.status !== 1 || !row.payTime) return false
+  return Date.now() - new Date(row.payTime).getTime() > BIZ.ACCEPT_TIMEOUT_MS
 }
 
 const shopOptions = computed(() =>
@@ -84,6 +127,7 @@ async function loadOrders(): Promise<void> {
       shopId: shopFilter.value === '' ? '' : shopFilter.value,
       fulfillType: typeFilter.value === 'all' ? '' : typeFilter.value,
       status: statusFilter.value === 'all' ? '' : statusFilter.value,
+      orderNo: keyword.value.trim(),
       pageNum: pageNum.value,
       pageSize: 20,
     })
@@ -106,8 +150,6 @@ function load(): Promise<void> {
 
 /* ---------------- 接单即发货（expressCompany / expressNo 双必填） ---------------- */
 
-const shipDialogTitle = '商家发货'
-
 /** 已支持物流真实查询的承运商；新增承运商时同步维护 providerCode。 */
 const EXPRESS_COMPANY_SUGGESTIONS = ['中通快递', '圆通速递', '韵达快递', '申通快递', '极兔速递', '顺丰速运', '京东物流', '邮政快递包裹']
 
@@ -120,6 +162,7 @@ const shipDialog = reactive({
   receiverPhone: '',
   receiverAddress: '',
   remark: '',
+  fulfillTypeName: '',
 })
 const shipFormRef = ref<FormInstance>()
 const shipForm = reactive({
@@ -141,6 +184,7 @@ function onAccept(row: FulfillOrderItem): void {
   shipDialog.receiverPhone = row.receiverPhone ?? ''
   shipDialog.receiverAddress = row.receiverAddress ?? ''
   shipDialog.remark = row.remark ?? ''
+  shipDialog.fulfillTypeName = row.fulfillTypeName || (row.fulfillType === 2 ? '快递配送' : '')
   shipDialog.visible = true
   shipForm.expressCompany = ''
   shipForm.expressNo = ''
@@ -161,161 +205,149 @@ async function onShipSubmit(): Promise<void> {
     ElMessage.success(`订单 ${shipDialog.orderNo} 已发货，买家已收到发货通知`)
     shipDialog.visible = false
     load()
+    loadCounts()
   } finally {
     shipDialog.saving = false
   }
 }
 
-/** 顶部概览卡片点击 → 直接切到对应筛选（筛选变化时回到第一页） */
+/** 筛选变化：回第一页并重拉列表与计数 */
 function onFilterChange(): void {
   pageNum.value = 1
   loadOrders()
+  loadCounts()
 }
 
-/** 顶部概览卡片点击 → 切状态筛选（保留当前履约方式筛选，回到第一页） */
+/** 顶部 KPI 点击 → 切状态筛选（保留当前履约方式与关键词筛选，回到第一页） */
 function quickFilter(status: string): void {
   statusFilter.value = status
-  pageNum.value = 1
-  load()
+  onFilterChange()
+}
+
+/** 重置：清空店铺 / 关键词 / 状态，履约方式回到角色默认 */
+function resetQuery(): void {
+  shopFilter.value = ''
+  keyword.value = ''
+  statusFilter.value = 'all'
+  typeFilter.value = isMerchant.value ? '2' : 'all'
+  onFilterChange()
 }
 
 /** 包邮门槛文案 */
 function freeDeliveryText(fen: number): string {
-  return fen > 0 ? `满 ${fen2yuan(fen)} 包邮` : '不包邮'
+  return fen > 0 ? `满 ¥${fen2yuan(fen)} 包邮` : '不包邮'
 }
 
-/* ---------------- 售后处理（仅退款：买家在小程序申请 → status 5） ---------------- */
+/* ---------------- 售后处理（共享弹窗，设计稿 A38） ---------------- */
+const afterRef = ref<InstanceType<typeof AfterSaleDialog>>()
 
-const afterDialog = reactive({
-  visible: false,
-  loading: false,
-  saving: false,
-  orderNo: '',
-  refundReason: '',
-  refundRemark: '',
-  payAmountFen: 0,
-})
-const afterForm = reactive({
-  result: 'agree' as 'agree' | 'reject',
-  remark: '',
-})
-
-async function openAfterSale(row: FulfillOrderItem): Promise<void> {
-  afterDialog.orderNo = row.orderNo
-  afterDialog.refundReason = ''
-  afterDialog.refundRemark = ''
-  afterDialog.payAmountFen = 0
-  afterDialog.visible = true
-  afterDialog.loading = true
-  afterForm.result = 'agree'
-  afterForm.remark = ''
-  try {
-    const d = await orderApi.detail(row.orderNo)
-    afterDialog.refundReason = d.refundReason
-    afterDialog.refundRemark = d.refundRemark
-    afterDialog.payAmountFen = d.payAmountFen
-  } finally {
-    afterDialog.loading = false
-  }
+function openAfterSale(row: FulfillOrderItem): void {
+  afterRef.value?.open(row.orderNo)
 }
 
-async function submitAfterSale(): Promise<void> {
-  if (afterForm.result === 'reject' && !afterForm.remark.trim()) {
-    ElMessage.warning('驳回时请填写驳回原因，买家能看到')
-    return
-  }
-  afterDialog.saving = true
-  try {
-    await orderApi.handleAfterSale({
-      orderNo: afterDialog.orderNo,
-      result: afterForm.result,
-      remark: afterForm.remark.trim(),
-    })
-    ElMessage.success(afterForm.result === 'agree' ? '已同意退款，款项将原路退回买家' : '已驳回售后申请，买家会收到通知')
-    afterDialog.visible = false
-    load()
-  } finally {
-    afterDialog.saving = false
-  }
+function onAfterSaleSuccess(): void {
+  load()
+  loadCounts()
 }
 
 onMounted(() => {
   // 工作台「售后待处理」等入口会带 ?status=5 深链进来，直接落到对应 Tab
   const st = String(route.query.status ?? '')
-  if (st && statusTabs.some((t) => t.key === st)) statusFilter.value = st
+  if (st && STATUS_TAB_KEYS.some((k) => k === st)) statusFilter.value = st
   runLoad(load)
+  runLoad(loadCounts)
 })
 </script>
 
 <template>
   <div class="page">
-    <!-- 履约概览 -->
-    <div class="kpi-row">
-      <div class="kpi kpi-warn" @click="quickFilter('1')">
-        <div class="kpi-v">{{ summary?.pendingAccept ?? 0 }}</div>
-        <div class="kpi-k">待发货</div>
-      </div>
-      <div class="kpi kpi-blue" @click="quickFilter('2')">
-        <div class="kpi-v">{{ summary?.deliveryPending ?? 0 }}</div>
-        <div class="kpi-k">待收货</div>
-      </div>
-      <div class="kpi kpi-green" @click="quickFilter('3')">
-        <div class="kpi-v">{{ summary?.deliveryDoneToday ?? 0 }}</div>
-        <div class="kpi-k">今日完成</div>
-      </div>
-      <div class="kpi kpi-red" @click="quickFilter('5')">
-        <div class="kpi-v">{{ summary?.afterSale ?? 0 }}</div>
-        <div class="kpi-k">售后待处理</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-v">{{ formatAmountCompact(summary?.todayAmountFen ?? 0) }}</div>
-        <div class="kpi-k">今日已完成金额</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-v">{{ summary?.todayCount ?? 0 }}</div>
-        <div class="kpi-k">今日新订单</div>
+    <!-- 页头（设计稿 A36 page-head） -->
+    <div class="page-head">
+      <div class="ph-main">
+        <div class="ph-title">发货与收货</div>
+        <div class="ph-sub">全国快递履约 · 接单即发货（快递公司 + 运单号） · 售后处理 · 店铺发货能力总览</div>
       </div>
     </div>
 
+    <!-- 6 张 KPI（设计稿 A36 kpi-grid cols-6，点击筛选） -->
+    <div class="kpi-grid kpi6">
+      <div class="kpi-click" @click="quickFilter('1')">
+        <KpiCard label="待发货" :value="summary?.pendingAccept ?? 0" unit="单" icon="Box" icon-bg="#B45309" />
+      </div>
+      <div class="kpi-click" @click="quickFilter('2')">
+        <KpiCard label="待收货" :value="summary?.deliveryPending ?? 0" unit="单" icon="Van" icon-bg="#2563EB" />
+      </div>
+      <div class="kpi-click" @click="quickFilter('3')">
+        <KpiCard label="今日完成" :value="summary?.deliveryDoneToday ?? 0" unit="单" icon="CircleCheck" icon-bg="#2E6B4A" />
+      </div>
+      <div class="kpi-click" @click="quickFilter('5')">
+        <KpiCard label="售后待处理" :value="summary?.afterSale ?? 0" unit="单" icon="RefreshLeft" icon-bg="#DC2626" />
+      </div>
+      <div class="kpi-click kpi-money" @click="quickFilter('3')">
+        <KpiCard label="今日已完成金额" :value="`¥${fen2yuanThousands(summary?.todayAmountFen ?? 0)}`" icon="Money" icon-bg="#B45309" />
+      </div>
+      <div class="kpi-click" @click="quickFilter('all')">
+        <KpiCard label="今日新订单" :value="summary?.todayCount ?? 0" unit="单" icon="Plus" icon-bg="#2E6B4A" />
+      </div>
+    </div>
+
+    <!-- 工具栏 + 订单表格 -->
     <PanelCard body-class="no-pad">
-      <div class="toolbar">
-        <div class="spacer" />
+      <div class="filter-bar toolbar-in-panel">
         <el-select
           v-if="!isMerchant"
           v-model="shopFilter"
           placeholder="全部店铺"
           clearable
-          style="width: 180px"
-          @change="load"
+          class="w-shop"
+          @change="onFilterChange"
         >
           <el-option v-for="s in shopOptions" :key="s.value" :label="s.label" :value="s.value" />
         </el-select>
+        <el-input
+          v-model="keyword"
+          placeholder="订单号"
+          clearable
+          class="w-search"
+          @keyup.enter="onFilterChange"
+          @clear="onFilterChange"
+        />
         <FilterTabs v-model="typeFilter" :options="typeTabs" @update:model-value="onFilterChange" />
         <FilterTabs v-model="statusFilter" :options="statusTabs" @update:model-value="onFilterChange" />
+        <div class="spacer" />
+        <el-button @click="resetQuery">重置</el-button>
       </div>
 
       <el-table v-loading="loading" :data="list" empty-text="暂无发货订单" style="width: 100%">
-        <el-table-column label="订单号" min-width="170" prop="orderNo" />
+        <el-table-column label="订单号" min-width="170">
+          <template #default="{ row }">
+            <span class="oid">{{ row.orderNo }}</span>
+          </template>
+        </el-table-column>
         <el-table-column v-if="!isMerchant" label="店铺" min-width="150" prop="shopName" show-overflow-tooltip />
         <el-table-column label="收货方式" min-width="110">
           <template #default="{ row }">
-            <el-tag :type="row.fulfillType === 2 ? 'warning' : 'info'" size="small" effect="light">
-              {{ row.fulfillType === 2 ? '快递配送' : row.fulfillType === 1 ? '到店自提（历史订单）' : row.fulfillTypeName }}
-            </el-tag>
+            <StatusBadge tone="b" :text="row.fulfillType === 2 ? '快递配送' : (row.fulfillTypeName || '到店自提（历史订单）')" />
           </template>
         </el-table-column>
         <el-table-column label="商品" min-width="180" prop="goodsText" show-overflow-tooltip />
         <el-table-column label="实付" min-width="110">
-          <template #default="{ row }"><span class="price"><i>¥</i>{{ fen2yuan(row.payAmountFen) }}</span></template>
+          <template #default="{ row }"><span class="price"><i class="cny">¥</i>{{ fen2yuan(row.payAmountFen) }}</span></template>
         </el-table-column>
-        <el-table-column label="状态" min-width="110">
+        <el-table-column label="状态" min-width="130">
           <template #default="{ row }">
-            <StatusBadge :tone="statusTone(row.status)" :text="row.statusText" />
+            <StatusBadge
+              v-if="isOverdue(row)"
+              tone="r"
+              text="超 24h 待发货"
+            />
+            <StatusBadge v-else :tone="statusTone(row.status)" :text="row.statusText" />
           </template>
         </el-table-column>
         <el-table-column label="下单时间" min-width="160" prop="createTime" />
-        <el-table-column label="操作" min-width="110" fixed="right">
+        <el-table-column label="操作" min-width="170" fixed="right">
           <template #default="{ row }">
+            <!-- 操作分流：商家「商家发货」/ 平台「待商家发货」/ 售后「处理售后」，均带查看 -->
             <el-button
               v-if="canShip && row.status === 1 && row.fulfillType === 2"
               v-perm="PERM.FULFILL_ACCEPT"
@@ -329,7 +361,7 @@ onMounted(() => {
               待商家发货
             </span>
             <el-button
-              v-else-if="row.status === 5"
+              v-if="row.status === 5"
               v-perm="PERM.ORDER_AFTERSALE"
               link
               type="danger"
@@ -337,7 +369,7 @@ onMounted(() => {
             >
               处理售后
             </el-button>
-            <span v-else class="text-dim">—</span>
+            <el-button link @click="router.push(`/order/detail/${row.orderNo}`)">查看</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -346,32 +378,36 @@ onMounted(() => {
         v-model:page-num="pageNum"
         :total="total"
         :page-size="20"
-        unit="笔订单"
+        unit="条"
         @update:page-num="loadOrders"
       />
     </PanelCard>
 
     <!-- 店铺发货能力：平台视角才有意义（商家只有一家店，上面的 KPI 已经说完了） -->
-    <PanelCard v-if="!isMerchant" title="店铺发货能力" class="mt">
+    <PanelCard
+      v-if="!isMerchant"
+      title="店铺发货能力"
+      subtitle="仅平台视角 · 平台不可代发（canShip = 商家且有 FULFILL_ACCEPT）"
+    >
       <el-table :data="summary?.shops ?? []" size="small" empty-text="暂无店铺" style="width: 100%">
         <el-table-column label="店铺" min-width="160" prop="shopName" />
-        <el-table-column label="快递配送" width="90">
+        <el-table-column label="快递开关" width="110">
           <template #default="{ row }">
-            <el-tag :type="row.deliveryEnabled ? 'warning' : 'info'" size="small" effect="light">
-              {{ row.deliveryEnabled ? '开启' : '关闭' }}
-            </el-tag>
+            <span class="cap-switch" :class="{ on: row.deliveryEnabled }">
+              <i class="sw" />{{ row.deliveryEnabled ? '已开通' : '未开通' }}
+            </span>
           </template>
         </el-table-column>
-        <el-table-column label="快递费" min-width="150">
+        <el-table-column label="运费模板" min-width="150">
           <template #default="{ row }">
-            <span :class="row.deliveryFeeText === '暂停配送' ? 'text-dim' : ''">{{ row.deliveryFeeText }}</span>
             <el-tooltip
               v-if="row.fromTemplate"
               :content="`由运费模板「${row.templateName}」控制，按收货地区/重量计算`"
               placement="top"
             >
-              <el-tag size="small" type="info" effect="plain" style="margin-left: 4px">模板</el-tag>
+              <el-tag size="small" type="info" effect="plain">{{ row.templateName }}</el-tag>
             </el-tooltip>
+            <span v-else :class="row.deliveryFeeText === '暂停配送' ? 'text-dim' : ''">{{ row.deliveryFeeText }}</span>
           </template>
         </el-table-column>
         <el-table-column label="包邮门槛" min-width="120">
@@ -381,41 +417,55 @@ onMounted(() => {
         </el-table-column>
         <el-table-column label="起送额" min-width="100">
           <template #default="{ row }">
-            <span v-if="row.minOrderFen > 0"><i>¥</i>{{ fen2yuan(row.minOrderFen) }}</span>
-            <span v-else class="text-dim">—</span>
+            <span class="price"><i class="cny">¥</i>{{ fen2yuan(row.minOrderFen) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="累计订单" min-width="100" prop="total" />
-        <el-table-column label="待发货" min-width="100">
+        <el-table-column label="订单统计" min-width="160">
           <template #default="{ row }">
-            <span :class="row.pendingAccept ? 'warn-text' : 'text-dim'">{{ row.pendingAccept || '—' }}</span>
+            待发 <span class="cap-num">{{ row.pendingAccept }}</span>
+            · 今日完成 <span class="cap-num">{{ row.doneToday }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="今日完成" min-width="100" prop="doneToday" />
         <el-table-column label="累计完成额" min-width="120">
-          <template #default="{ row }"><span class="price">{{ formatAmountCompact(row.amountFen) }}</span></template>
+          <template #default="{ row }"><span class="price"><i class="cny">¥</i>{{ fen2yuan(row.amountFen) }}</span></template>
         </el-table-column>
       </el-table>
     </PanelCard>
 
-    <!-- 商家发货弹窗：快递公司 + 运单号必填 -->
-    <el-dialog v-model="shipDialog.visible" :title="shipDialogTitle" width="440px" :close-on-click-modal="false">
-      <div class="ship-tip">
-        接单即发货并通知买家，<b>快递公司与运单号提交后不可修改</b>；请核对无误后再提交。
-      </div>
-      <el-form ref="shipFormRef" :model="shipForm" :rules="shipRules" label-width="88px">
-        <el-form-item label="订单号">
+    <!-- 商家发货弹窗（设计稿 A36 弹窗态）：快递公司 + 运单号必填 -->
+    <el-dialog
+      v-model="shipDialog.visible"
+      :title="`商家发货 · ${shipDialog.orderNo}`"
+      width="520px"
+      :close-on-click-modal="false"
+    >
+      <el-alert
+        type="warning"
+        :closable="false"
+        show-icon
+        title="接单即发货，提交后不可修改；请核对收件信息与运单号后再提交。"
+        class="mb14"
+      />
+
+      <div class="dlg-sec">订单信息</div>
+      <el-descriptions :column="1" border size="small">
+        <el-descriptions-item label="订单号">
           <span class="ship-order-no">{{ shipDialog.orderNo }}</span>
-        </el-form-item>
-        <el-form-item v-if="shipDialog.receiverName" label="收件人">
+        </el-descriptions-item>
+        <el-descriptions-item label="收货方式">{{ shipDialog.fulfillTypeName || '快递配送' }}</el-descriptions-item>
+        <el-descriptions-item v-if="shipDialog.receiverName" label="收件信息">
           <div class="ship-receiver">
             <div>{{ shipDialog.receiverName }}　{{ shipDialog.receiverPhone }}</div>
             <div class="ship-addr">{{ shipDialog.receiverAddress }}</div>
           </div>
-        </el-form-item>
-        <el-form-item v-if="shipDialog.remark" label="买家备注">
+        </el-descriptions-item>
+        <el-descriptions-item v-if="shipDialog.remark" label="买家备注">
           <span class="ship-remark">{{ shipDialog.remark }}</span>
-        </el-form-item>
+        </el-descriptions-item>
+      </el-descriptions>
+
+      <div class="dlg-sec">发货信息</div>
+      <el-form ref="shipFormRef" :model="shipForm" :rules="shipRules" label-width="88px">
         <el-form-item label="快递公司" prop="expressCompany">
           <el-select
             v-model="shipForm.expressCompany"
@@ -430,7 +480,7 @@ onMounted(() => {
         <el-form-item label="运单号" prop="expressNo">
           <el-input
             v-model.trim="shipForm.expressNo"
-            placeholder="快递运单号"
+            placeholder="必填，6–64 位，如 SF1326874059"
             maxlength="64"
             @keyup.enter="onShipSubmit"
           />
@@ -444,138 +494,143 @@ onMounted(() => {
       </template>
     </el-dialog>
 
-    <!-- 售后处理弹窗（仅退款，与运营端同一接口，归属校验在服务端） -->
-    <el-dialog v-model="afterDialog.visible" title="售后处理（仅退款）" width="520px">
-      <div v-loading="afterDialog.loading">
-        <el-alert
-          v-if="afterForm.result === 'agree'"
-          type="warning"
-          :closable="false"
-          show-icon
-          title="同意后整单原路退款，货款与佣金将自动回冲，不可撤销"
-          style="margin-bottom: 14px"
-        />
-        <el-descriptions :column="1" border>
-          <el-descriptions-item label="订单号">{{ afterDialog.orderNo }}</el-descriptions-item>
-          <el-descriptions-item label="实付金额">{{ fen2yuan(afterDialog.payAmountFen) }} 元</el-descriptions-item>
-          <el-descriptions-item label="售后原因">{{ afterDialog.refundReason || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="买家说明">{{ afterDialog.refundRemark || '-' }}</el-descriptions-item>
-        </el-descriptions>
-        <el-form label-width="90px" style="margin-top: 14px">
-          <el-form-item label="处理结果">
-            <el-radio-group v-model="afterForm.result">
-              <el-radio value="agree">同意退款</el-radio>
-              <el-radio value="reject">驳回申请</el-radio>
-            </el-radio-group>
-          </el-form-item>
-          <el-form-item v-if="afterForm.result === 'reject'" label="驳回原因" required>
-            <el-input v-model="afterForm.remark" type="textarea" :rows="2" placeholder="买家能在订单页看到驳回原因" maxlength="100" />
-          </el-form-item>
-        </el-form>
-      </div>
-      <template #footer>
-        <el-button @click="afterDialog.visible = false">取消</el-button>
-        <el-button :type="afterForm.result === 'agree' ? 'danger' : 'primary'" :loading="afterDialog.saving" @click="submitAfterSale">
-          {{ afterForm.result === 'agree' ? '确认退款' : '确认驳回' }}
-        </el-button>
-      </template>
-    </el-dialog>
+    <!-- 售后审核弹窗（设计稿 A38 共享组件） -->
+    <AfterSaleDialog ref="afterRef" @success="onAfterSaleSuccess" />
   </div>
 </template>
 
 <style scoped lang="scss">
-.kpi-row {
-  display: grid;
+/* ---------------- KPI 六列（全局 .kpi-grid 是四列，这里按设计稿 A36 六列） ---------------- */
+.kpi6 {
   grid-template-columns: repeat(6, 1fr);
-  gap: 12px;
-  margin-bottom: 12px;
 }
 
-.kpi {
-  padding: 16px 18px;
-  background: var(--surface, #fff);
-  border: 1px solid var(--line);
-  border-radius: var(--radius, 10px);
+.kpi-click {
   cursor: pointer;
-  transition: box-shadow 0.15s ease;
 
-  &:hover {
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+  &:hover :deep(.kpi) {
+    border-color: hsl(var(--border-color-dark, 240 5% 84%));
   }
 }
 
-.kpi-v {
-  font-size: 24px;
-  font-weight: 600;
-  line-height: 1.2;
+/* 金额 KPI 数值走金额色（serif 已由 KpiCard 保证） */
+.kpi-money :deep(.num) {
+  color: var(--amber-600);
+}
 
-  i {
-    font-size: 14px;
-    font-style: normal;
-    margin-right: 2px;
+@media (max-width: 1180px) {
+  .kpi6 {
+    grid-template-columns: repeat(3, 1fr);
   }
 }
 
-.kpi-k {
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--ink-3);
+@media (max-width: 640px) {
+  .kpi6 {
+    grid-template-columns: 1fr;
+  }
 }
 
-.kpi-warn .kpi-v {
-  color: var(--amber, #c96a20);
-}
-.kpi-blue .kpi-v {
-  color: var(--green-700, #2e6b4a);
-}
-.kpi-green .kpi-v {
-  color: var(--green-600, #3d8f5f);
-}
-.kpi-red .kpi-v {
-  color: var(--red-600, #d64541);
+/* ---------------- 工具栏 ---------------- */
+.toolbar-in-panel {
+  padding: 12px 16px;
+  border-bottom: 1px solid hsl(var(--border));
 }
 
-.mt {
-  margin-top: 12px;
+.w-shop {
+  width: 180px;
 }
 
-.warn-text {
-  color: var(--amber, #c96a20);
+.w-search {
+  width: 200px;
+}
+
+/* ---------------- 表格单元 ---------------- */
+.oid {
+  font-family: Menlo, Consolas, monospace;
+  font-size: var(--fs-xs);
+  color: hsl(var(--foreground));
+}
+
+/* ---------------- 店铺发货能力：快递开关 + 订单统计 ---------------- */
+.cap-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  color: hsl(var(--muted-foreground));
+
+  .sw {
+    width: 32px;
+    height: 18px;
+    border-radius: 999px;
+    background: hsl(var(--border));
+    position: relative;
+    flex-shrink: 0;
+
+    &::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: hsl(var(--card));
+    }
+  }
+
+  &.on {
+    color: hsl(var(--foreground));
+
+    .sw {
+      background: var(--green-500);
+
+      &::after {
+        left: 16px;
+      }
+    }
+  }
+}
+
+.cap-num {
+  font-family: var(--font-serif);
   font-weight: 600;
+  color: hsl(var(--foreground));
 }
 
-.text-dim {
-  color: var(--ink-3);
-}
-
-.ship-tip {
+/* ---------------- 发货弹窗 ---------------- */
+.mb14 {
   margin-bottom: 14px;
-  padding: 10px 12px;
-  background: #fdf6ec;
-  border: 1px solid #f0d9be;
-  border-radius: 8px;
-  color: #7a4a16;
-  font-size: 12px;
-  line-height: 1.6;
+}
+
+.dlg-sec {
+  margin: 14px 0 8px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: hsl(var(--foreground));
+
+  &:first-of-type {
+    margin-top: 0;
+  }
 }
 
 .ship-order-no {
-  font-family: 'DIN Alternate', 'SF Mono', monospace;
+  font-family: Menlo, Consolas, monospace;
   font-weight: 600;
 }
 
 /* 发货弹窗里的收件信息：商家要照着它打面单，所以要一眼可读 */
 .ship-receiver {
   line-height: 1.6;
-  color: var(--ink);
+  color: hsl(var(--foreground));
 }
 
 .ship-addr {
-  font-size: 12px;
-  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  color: hsl(var(--muted-foreground));
 }
 
 .ship-remark {
-  color: var(--amber-700, #c96a20);
+  color: var(--amber-700);
 }
 </style>

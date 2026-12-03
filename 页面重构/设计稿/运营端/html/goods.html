@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>商品管理 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：商品缩略图与表格头部对齐 */
+  .goods-thumb { width: 36px; height: 36px; border-radius: var(--r-6); background: var(--brand-100); color: var(--brand-600); display: inline-flex; align-items: center; justify-content: center; font-size: 15px; }
+  .status-reason { display: block; font-size: var(--fs-12); color: var(--amount-900); margin-top: 2px; }
+  .batch-bar { display: flex; align-items: center; gap: 10px; font-size: var(--fs-13); color: var(--text-body); }
+</style>
+</head>
+<body>
+
+<div class="app-frame">
+  <aside class="sidebar">
+    <div class="logo-row"><div class="logo-mark">乡</div><div class="brand-name">乡善集</div></div>
+    <div class="brand-sub">运营管理平台</div>
+
+    <div class="menu-group-title">支撑</div>
+    <div class="menu-item"><span class="mi-ico">●</span>工作台</div>
+    <div class="menu-item"><span class="mi-ico">●</span>数据统计</div>
+
+    <div class="menu-group-title">人和货</div>
+    <div class="menu-item active"><span class="mi-ico">≡</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>违禁词库</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>农户管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>用户查询</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>店铺管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>履约点</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>运费模板</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>订单管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>发货与收货</div>
+
+    <div class="sidebar-footer">
+      <div class="avatar">营</div>
+      <div>运营·林青<br><span style="color:var(--brand-400);font-size:12px;">平台运营组</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">乡善集 › <b>人和货 › 商品管理</b></div>
+      <div class="search-box">⌕ 搜索订单、商品或农户 <span style="margin-left:auto;">Ctrl K</span></div>
+      <div class="topbar-right">
+        <div class="bell">🔔<span class="dot">5</span></div>
+        <div>运营·林青 ▾</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="page-head">
+        <div>
+          <div class="ph-title">商品管理</div>
+          <div class="ph-sub">平台商品台账 · 上下架与合规复核（含农户代发商品）</div>
+        </div>
+        <div class="ph-extra">
+          <a class="btn" href="banned-words.html">违禁词库</a>
+          <a class="btn primary" href="goods-edit.html">+ 新增商品</a>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <!-- 工具栏：品类 FilterTabs + 搜索 + 状态 + 农户 + 批量操作 -->
+        <div class="toolbar">
+          <div class="filter-tabs">
+            <div class="filter-tab active">全部<span class="badge">26</span></div>
+            <div class="filter-tab">生鲜初级<span class="badge">11</span></div>
+            <div class="filter-tab">加工食品<span class="badge">7</span></div>
+            <div class="filter-tab">工艺品手作<span class="badge">5</span></div>
+            <div class="filter-tab">其他<span class="badge">3</span></div>
+          </div>
+          <input class="input placeholder" type="text" placeholder="搜索商品名 / 农户名">
+          <select class="select"><option>全部状态</option><option>上架</option><option>下架</option><option>平台下架</option><option>待复核</option></select>
+          <select class="select"><option>全部农户</option><option>石守业（老石家）</option><option>韦守田</option><option>梁秀兰</option><option>商家自营</option></select>
+          <span class="grow"></span>
+          <div class="batch-bar">
+            <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox"> 已选 <b>0</b> 件</label>
+            <button class="btn sm" type="button">批量上架</button>
+            <button class="btn sm" type="button">批量下架</button>
+          </div>
+        </div>
+
+        <!-- 商品表格 -->
+        <div class="pc-body no-pad">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width:34px;"><input type="checkbox"></th>
+                  <th>商品</th>
+                  <th>分类</th>
+                  <th>归属农户</th>
+                  <th>价格</th>
+                  <th>库存</th>
+                  <th>状态</th>
+                  <th style="width:180px;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><input type="checkbox"></td>
+                  <td><span class="goods-thumb">蜜</span> <span class="cell-strong">山泉土蜂蜜 500g</span><div class="cell-weak">生鲜初级 · 平台代发</div></td>
+                  <td>生鲜初级</td>
+                  <td>石守业（老石家）</td>
+                  <td class="cell-amount">¥49.90</td>
+                  <td>128</td>
+                  <td><span class="badge success">上架</span></td>
+                  <td><div class="row-actions"><a class="act" href="goods-edit.html">编辑</a><a class="act" href="fulfill.html">下架</a><a class="act" href="goods-edit.html">复核</a></div></td>
+                </tr>
+                <tr>
+                  <td><input type="checkbox"></td>
+                  <td><span class="goods-thumb">腊</span> <span class="cell-strong">高山腊肉礼盒装</span><div class="cell-weak">生鲜初级 · 农户自营</div></td>
+                  <td>生鲜初级</td>
+                  <td>韦守田</td>
+                  <td class="cell-amount">¥89.00</td>
+                  <td>46</td>
+                  <td><span class="badge success">上架</span></td>
+                  <td><div class="row-actions"><a class="act" href="goods-edit.html">编辑</a><a class="act" href="fulfill.html">下架</a><a class="act" href="goods-edit.html">复核</a></div></td>
+                </tr>
+                <tr>
+                  <td><input type="checkbox"></td>
+                  <td><span class="goods-thumb">粉</span> <span class="cell-strong">古法红薯粉 2 斤装</span><div class="cell-weak">加工食品 · 农户自营</div></td>
+                  <td>加工食品</td>
+                  <td>梁秀兰</td>
+                  <td class="cell-amount">¥26.50</td>
+                  <td>8</td>
+                  <td><span class="badge warning">待复核</span><span class="status-reason">资质证书到期，待重新核验</span></td>
+                  <td><div class="row-actions"><a class="act" href="goods-edit.html">编辑</a><a class="act" href="farmer-detail.html">复核</a></div></td>
+                </tr>
+                <tr>
+                  <td><input type="checkbox"></td>
+                  <td><span class="goods-thumb">茶</span> <span class="cell-strong">古树红茶 100g</span><div class="cell-weak">生鲜初级 · 商家自营</div></td>
+                  <td>生鲜初级</td>
+                  <td>商家自营</td>
+                  <td class="cell-amount">¥68.00</td>
+                  <td>0</td>
+                  <td><span class="badge danger">平台下架</span><span class="status-reason">名称命中违禁词「最」，需整改</span></td>
+                  <td><div class="row-actions"><a class="act" href="goods-edit.html">编辑</a><a class="act weak" href="goods.html">下架（禁用）</a></div></td>
+                </tr>
+                <tr>
+                  <td><input type="checkbox"></td>
+                  <td><span class="goods-thumb">编</span> <span class="cell-strong">手工竹编收纳筐</span><div class="cell-weak">工艺品手作 · 农户自营</div></td>
+                  <td>工艺品手作</td>
+                  <td>陈石保</td>
+                  <td class="cell-amount">¥35.00</td>
+                  <td>23</td>
+                  <td><span class="badge success">上架</span></td>
+                  <td><div class="row-actions"><a class="act" href="goods-edit.html">编辑</a><a class="act" href="fulfill.html">下架</a><a class="act" href="goods-edit.html">复核</a></div></td>
+                </tr>
+                <tr>
+                  <td><input type="checkbox"></td>
+                  <td><span class="goods-thumb">菌</span> <span class="cell-strong">深山野生菌干货 250g</span><div class="cell-weak">生鲜初级 · 平台代发</div></td>
+                  <td>生鲜初级</td>
+                  <td>蓝阿婆</td>
+                  <td class="cell-amount">¥39.90</td>
+                  <td>52</td>
+                  <td><span class="badge neutral">下架</span></td>
+                  <td><div class="row-actions"><a class="act" href="goods-edit.html">编辑</a><a class="act" href="fulfill.html">上架</a><a class="act" href="goods-edit.html">复核</a></div></td>
+                </tr>
+                <tr>
+                  <td><input type="checkbox"></td>
+                  <td><span class="goods-thumb">姜</span> <span class="cell-strong">老姜黄手工姜片</span><div class="cell-weak">加工食品 · 农户自营</div></td>
+                  <td>加工食品</td>
+                  <td>梁秀兰</td>
+                  <td class="cell-amount">¥19.90</td>
+                  <td>140</td>
+                  <td><span class="badge success">上架</span></td>
+                  <td><div class="row-actions"><a class="act" href="goods-edit.html">编辑</a><a class="act" href="fulfill.html">下架</a><a class="act" href="goods-edit.html">复核</a></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pager">
+          <span>共 26 条</span>
+          <div class="pages">
+            <span class="pg">‹</span>
+            <span class="pg active">1</span>
+            <span class="pg">2</span>
+            <span class="pg">3</span>
+            <span class="pg">4</span>
+            <span class="pg">›</span>
+            <span class="cell-weak">10 条/页</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§3.1 · 页面标识：goods</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

@@ -406,6 +406,58 @@ const SPECS = [
     },
   },
   {
+    // 平台设置（设计稿 A45）：单行表，id 恒为 1，保存即覆盖；历史留痕走 audit_logs
+    collection: 'platformSettings', table: 'platform_settings', pk: 'id',
+    to: function (r) {
+      return {
+        id: Number(r.id) || 1,
+        platform_name: r.platformName || '乡善集',
+        app_id: r.appId || '',
+        operator_subject: r.operatorSubject || '',
+        icp_no: r.icpNo || '',
+        service_fee_bp: Number(r.serviceFeeBp) || 0,
+        tech_fee_mode: r.techFeeMode || 'order',
+        tax_rate_bp: Number(r.taxRateBp) || 0,
+        damage_window_days: Number(r.damageWindowDays) || 0,
+        auto_confirm_days: Number(r.autoConfirmDays) || 0,
+        after_sale_days: Number(r.afterSaleDays) || 0,
+        deliver_hours: Number(r.deliverHours) || 0,
+        overtime_remind_hours: Number(r.overtimeRemindHours) || 0,
+        express_whitelist: r.expressWhitelist || '',
+        remote_provinces: r.remoteProvinces || '',
+        license_public: Number(r.licensePublic) === 0 ? 0 : 1,
+        food_qual_required: Number(r.foodQualRequired) === 0 ? 0 : 1,
+        material_auto_delete: Number(r.materialAutoDelete) === 1 ? 1 : 0,
+        sensitive_mask: Number(r.sensitiveMask) === 0 ? 0 : 1,
+        update_time: r.updateTime || '',
+      };
+    },
+    from: function (r) {
+      return {
+        id: Number(r.id) || 1,
+        platformName: r.platform_name || '乡善集',
+        appId: r.app_id || '',
+        operatorSubject: r.operator_subject || '',
+        icpNo: r.icp_no || '',
+        serviceFeeBp: Number(r.service_fee_bp) || 0,
+        techFeeMode: r.tech_fee_mode || 'order',
+        taxRateBp: Number(r.tax_rate_bp) || 0,
+        damageWindowDays: Number(r.damage_window_days) || 0,
+        autoConfirmDays: Number(r.auto_confirm_days) || 0,
+        afterSaleDays: Number(r.after_sale_days) || 0,
+        deliverHours: Number(r.deliver_hours) || 0,
+        overtimeRemindHours: Number(r.overtime_remind_hours) || 0,
+        expressWhitelist: r.express_whitelist || '',
+        remoteProvinces: r.remote_provinces || '',
+        licensePublic: Number(r.license_public) === 0 ? 0 : 1,
+        foodQualRequired: Number(r.food_qual_required) === 0 ? 0 : 1,
+        materialAutoDelete: Number(r.material_auto_delete) === 1 ? 1 : 0,
+        sensitiveMask: Number(r.sensitive_mask) === 0 ? 0 : 1,
+        updateTime: r.update_time || '',
+      };
+    },
+  },
+  {
     collection: 'addresses', table: 'addresses', pk: 'address_id',
     to: function (a) {
       return {
@@ -709,6 +761,16 @@ const SPECS = [
         sort: Number(p.sort || 0),
         start_time: p.startTime || '',
         end_time: p.endTime || '',
+        /*
+         * P1（2026-11-30 T3 字段契约，列由 C1 统一落库、charityProject.js 消费）：
+         * audit_status 0 待审 / 1 通过 / 2 驳回。to() 对 undefined（列上线前的存量快照行）
+         * 默认写 1（存量行=通过），新项目必须由调用方显式传 0 —— 映射层不替业务拍板。
+         */
+        audit_status: p.auditStatus === undefined || p.auditStatus === null
+          ? 1 : Number(p.auditStatus),
+        audit_note: p.auditNote || '',
+        audit_time: p.auditTime || '',
+        audit_admin_name: p.auditAdminName || '',
         update_time: p.updateTime || '',
       };
     },
@@ -727,6 +789,12 @@ const SPECS = [
         sort: Number(r.sort || 0),
         startTime: r.start_time || '',
         endTime: r.end_time || '',
+        // 与 to() 同口径：缺失/null（极端情况下列还没迁移）按存量行=通过兜底
+        auditStatus: r.audit_status === undefined || r.audit_status === null
+          ? 1 : Number(r.audit_status),
+        auditNote: r.audit_note || '',
+        auditTime: r.audit_time || '',
+        auditAdminName: r.audit_admin_name || '',
         updateTime: r.update_time || '',
       };
     },
@@ -1552,6 +1620,12 @@ const SPECS = [
           id: x.id, donation_no: x.donationNo || '', user_id: x.userId || 0,
           love_amount: x.loveAmount || 0,
           gift_love: x.giftLove || 0, cash_love: x.cashLove || 0,
+          // P1（2026-11-30 R2/R3）：公益积分部分个数 + 划给农户的公益积分份额（分）。
+          // 注意 welfare_love 是 INT 列而公益积分余额可为小数（0.8×捐赠个数），
+          // MySQL 落库会四舍五入；资金口径以 amount_fen / merchant_welfare_fen 等分列为准，
+          // 个数列只作展示口径，不参与勾稽。
+          welfare_love: x.welfareLove || 0,
+          merchant_welfare_fen: x.merchantWelfareFen || 0,
           amount_fen: x.amountFen || 0,
           platform_fen: x.platformFen || 0, merchant_fen: x.merchantFen || 0,
           merchant_gift_fen: x.merchantGiftFen || 0, merchant_cash_fen: x.merchantCashFen || 0,
@@ -1567,6 +1641,8 @@ const SPECS = [
           id: Number(r.id), donationNo: r.donation_no, userId: Number(r.user_id),
           loveAmount: Number(r.love_amount),
           giftLove: Number(r.gift_love || 0), cashLove: Number(r.cash_love || 0),
+          welfareLove: Number(r.welfare_love || 0),
+          merchantWelfareFen: Number(r.merchant_welfare_fen || 0),
           amountFen: Number(r.amount_fen),
           platformFen: Number(r.platform_fen), merchantFen: Number(r.merchant_fen),
           merchantGiftFen: Number(r.merchant_gift_fen || 0),
@@ -1574,6 +1650,50 @@ const SPECS = [
           loveRate: Number(r.love_rate), targetFarmerId: Number(r.target_farmer_id),
           targetProjectId: Number(r.target_project_id || 0),
           blessing: r.blessing || '',
+          createTime: r.create_time,
+        };
+      },
+    },
+    {
+      // ---- 爱心值 P0（2026-11-30）：商家自捐拦截风控事件 ----
+      // event_id 显式分配（d.seq.riskEvent），不是自增列 —— 与 donations 同一条纪律：
+      // MySQL 驱动只写「有主键的脏实体」，缺主键的行会被静默忽略，拦截台账就空了。
+      collection: 'riskEvents', table: 'risk_events', pk: 'event_id',
+      to: function (x) {
+        return {
+          event_id: x.id, type: x.type || 'self_donation', rule: x.rule || '',
+          user_id: x.userId || 0,
+          target_farmer_id: x.targetFarmerId || 0,
+          target_project_id: x.targetProjectId || 0,
+          // DECIMAL 列：拦截发生在金额校验之前，amount 可能带小数或为 0，原样留痕不取整
+          amount: x.amount || 0,
+          blocked: x.blocked === false ? 0 : 1,
+          /*
+           * P1 复核列（2026-11-30，B 端 routes/admin/risk.js 写入）：
+           * status 0 待复核 / 1 确认违规 / 2 误报放行。record() 只写默认 0，
+           * 复核写路径在 C3 路由层完成，映射层只负责双向搬运。
+           */
+          status: x.status === undefined || x.status === null ? 0 : Number(x.status),
+          review_note: x.reviewNote || '',
+          review_admin_id: x.reviewAdminId || 0,
+          review_admin_name: x.reviewAdminName || '',
+          review_time: x.reviewTime || '',
+          create_time: x.createTime || '',
+        };
+      },
+      from: function (r) {
+        return {
+          id: Number(r.event_id), type: r.type || 'self_donation', rule: r.rule || '',
+          userId: Number(r.user_id || 0),
+          targetFarmerId: Number(r.target_farmer_id || 0),
+          targetProjectId: Number(r.target_project_id || 0),
+          amount: Number(r.amount || 0),
+          blocked: Number(r.blocked) === 1,
+          status: r.status === undefined || r.status === null ? 0 : Number(r.status),
+          reviewNote: r.review_note || '',
+          reviewAdminId: Number(r.review_admin_id || 0),
+          reviewAdminName: r.review_admin_name || '',
+          reviewTime: r.review_time || '',
           createTime: r.create_time,
         };
       },
@@ -3260,6 +3380,9 @@ const COLUMN_MIGRATIONS = [
       { name: 'merchant_gift_fen', ddl: 'ADD COLUMN `merchant_gift_fen` BIGINT NOT NULL DEFAULT 0' },
       { name: 'merchant_cash_fen', ddl: 'ADD COLUMN `merchant_cash_fen` BIGINT NOT NULL DEFAULT 0' },
       { name: 'target_project_id', ddl: 'ADD COLUMN `target_project_id` INT NOT NULL DEFAULT 0' },
+      // P1（2026-11-30 R2/R3）：公益积分拆桶的台账列（映射见 donations spec）
+      { name: 'welfare_love', ddl: 'ADD COLUMN `welfare_love` INT NOT NULL DEFAULT 0' },
+      { name: 'merchant_welfare_fen', ddl: 'ADD COLUMN `merchant_welfare_fen` BIGINT NOT NULL DEFAULT 0' },
     ],
   },
   {
@@ -3270,6 +3393,23 @@ const COLUMN_MIGRATIONS = [
       { name: 'sort', ddl: 'ADD COLUMN `sort` INT NOT NULL DEFAULT 0' },
       { name: 'start_time', ddl: "ADD COLUMN `start_time` VARCHAR(32) NOT NULL DEFAULT ''" },
       { name: 'end_time', ddl: "ADD COLUMN `end_time` VARCHAR(32) NOT NULL DEFAULT ''" },
+      // P1（2026-11-30 T3 字段契约）：项目审核四列，存量行默认=通过（0 待审 / 1 通过 / 2 驳回）
+      { name: 'audit_status', ddl: 'ADD COLUMN `audit_status` TINYINT NOT NULL DEFAULT 1' },
+      { name: 'audit_note', ddl: "ADD COLUMN `audit_note` VARCHAR(255) NOT NULL DEFAULT ''" },
+      { name: 'audit_time', ddl: "ADD COLUMN `audit_time` VARCHAR(32) NOT NULL DEFAULT ''" },
+      { name: 'audit_admin_name', ddl: "ADD COLUMN `audit_admin_name` VARCHAR(64) NOT NULL DEFAULT ''" },
+    ],
+  },
+  {
+    // 爱心值 P1（2026-11-30）：风控事件复核列。P0 建表时还没有这五列，老库必须补列，
+    // 否则 B 端复核路由（routes/admin/risk.js）写 review_* 即报 unknown column。
+    table: 'risk_events',
+    columns: [
+      { name: 'status', ddl: 'ADD COLUMN `status` TINYINT NOT NULL DEFAULT 0' },
+      { name: 'review_note', ddl: "ADD COLUMN `review_note` VARCHAR(255) NOT NULL DEFAULT ''" },
+      { name: 'review_admin_id', ddl: 'ADD COLUMN `review_admin_id` BIGINT NOT NULL DEFAULT 0' },
+      { name: 'review_admin_name', ddl: "ADD COLUMN `review_admin_name` VARCHAR(64) NOT NULL DEFAULT ''" },
+      { name: 'review_time', ddl: "ADD COLUMN `review_time` VARCHAR(32) NOT NULL DEFAULT ''" },
     ],
   },
   {
@@ -3573,6 +3713,30 @@ async function ensureDomainTables() {
       "`used_at` BIGINT NOT NULL DEFAULT 0,`used_by` BIGINT NOT NULL DEFAULT 0," +
       "PRIMARY KEY (`invite_id`),UNIQUE KEY `uniq_code` (`code`)," +
       "KEY `idx_shop` (`shop_id`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    /*
+     * 风控事件表（P0 2026-11-30，商家自捐拦截）。与 merchant_members 同一个理由必须进
+     * 启动自愈：一旦注册进 SPECS，importSnapshot()（reset / 迁移脚本）就会 DELETE FROM
+     * risk_events，老库没建这张表时冒烟与迁移脚本会直接报「表不存在」。
+     * 列定义与 sql/schema.sql 保持一字不差（audit_roundtrip 按两边差集判红）。
+     */
+    "CREATE TABLE IF NOT EXISTS `risk_events` (" +
+      "`event_id` INT NOT NULL," +
+      "`type` VARCHAR(32) NOT NULL DEFAULT 'self_donation'," +
+      "`rule` VARCHAR(32) NOT NULL DEFAULT ''," +
+      "`user_id` BIGINT NOT NULL DEFAULT 0," +
+      "`target_farmer_id` BIGINT NOT NULL DEFAULT 0," +
+      "`target_project_id` INT NOT NULL DEFAULT 0," +
+      "`amount` DECIMAL(12,2) NOT NULL DEFAULT 0," +
+      "`blocked` TINYINT NOT NULL DEFAULT 1," +
+      // P1（2026-11-30）复核五列，与 sql/schema.sql 保持一字不差（audit_roundtrip 按两边差集判红）
+      "`status` TINYINT NOT NULL DEFAULT 0," +
+      "`review_note` VARCHAR(255) NOT NULL DEFAULT ''," +
+      "`review_admin_id` BIGINT NOT NULL DEFAULT 0," +
+      "`review_admin_name` VARCHAR(64) NOT NULL DEFAULT ''," +
+      "`review_time` VARCHAR(32) NOT NULL DEFAULT ''," +
+      "`create_time` VARCHAR(32) NOT NULL DEFAULT ''," +
+      "PRIMARY KEY (`event_id`),KEY `idx_user` (`user_id`)," +
+      "KEY `idx_rule` (`rule`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     /*
      * M5 归档表（2026-11-24）：用 LIKE 从在线表复制结构，列与索引永远不会漂移。
      * 必须在启动时无条件建好 —— 读路径（listOrderStatusLogs / listNotifyEvents）

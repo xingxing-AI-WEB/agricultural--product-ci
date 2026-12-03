@@ -98,3 +98,21 @@
   width: 25rpx;
   height: 25rpx;
 }
+
+
+/* 服务承诺行（设计稿 M01 商品卡）：产地直供 · 48 小时发货 */
+.crow-service {
+  margin-top: 8rpx;
+  font-size: 21rpx;
+  color: #A79A84;
+  line-height: 1.4;
+  letter-spacing: 0.5rpx;
+}
+
+/* 农户行的人形图标 */
+.crow-fm-ic {
+  width: 20rpx;
+  height: 20rpx;
+  flex: 0 0 auto;
+  margin-right: 2rpx;
+}

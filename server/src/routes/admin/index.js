@@ -27,6 +27,8 @@ module.exports = Object.assign(
   // 用户聚合（只读）：此前没有「人」的维度，客服补补偿要在 4 本台账间手工拼人
   require('./user'),
   require('./charity'),
+  // 风控事件复核（P1 T3.2）：自捐拦截事件的 B 端复核页；riskEvents.js（P0）只增不改
+  require('./risk'),
   require('./stats'),
   require('./settlement'),
   require('./settlementConfig'),
@@ -37,6 +39,10 @@ module.exports = Object.assign(
   require('./uploadChunk'),
   require('./content'),
   require('./storyVideos'),
+  // 内容审核（设计稿 A40）：跨商品/视频/评价的违禁词命中聚合与审核留痕
+  require('./contentAudit'),
   require('./message'),
+  // 平台设置（设计稿 A45）：单行表，读写全站级配置
+  require('./platformSettings'),
   require('./system')
 );

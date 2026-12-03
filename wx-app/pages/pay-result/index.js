@@ -77,7 +77,8 @@ Page({
           farmerId: f.farmerId || 0,
           farmerName: f.name || '这位农户',
           farmerPerson: personOf(f.name || '这位农户'),
-          farmerRegion: f.region || '',
+          // 设计稿 M35：只显示到市（「云南曲靖」），不带到村；整行是「李大姐 · 云南曲靖」
+          farmerRegion: String(f.region || '').split('·')[0].trim() || f.region || '',
           payText: money.fen2yuan(res.payAmountFen || 0),
           freightText: money.fen2yuan(freightFen),
           showFreight: freightFen > 0,

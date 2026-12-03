@@ -21,6 +21,8 @@
 
 /* ---------------- 余额 ---------------- */
 .lu-bal {
+  position: relative;
+  overflow: hidden;
   background: linear-gradient(160deg, #2F5C46 0%, #234535 100%);
   border: none;
   color: #fff;
@@ -211,4 +213,255 @@
   font-size: 20rpx;
   color: #A79A84;
   line-height: 1.75;
+}
+
+
+/* 规则区右下角的手绘爱心发芽（设计稿 M12） */
+.lu-art {
+  position: absolute;
+  right: 16rpx;
+  bottom: 8rpx;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+
+/* ---------------- M12 对齐（设计稿） ---------------- */
+
+/* 余额卡：右上角叶枝 */
+.lu-bal-leaf {
+  position: absolute;
+  right: 26rpx;
+  top: 10rpx;
+  width: 96rpx;
+  height: 118rpx;
+  background: radial-gradient(ellipse at 32% 30%, rgba(255, 253, 246, 0.55), rgba(255, 253, 246, 0.12) 70%);
+  border-radius: 50% 10% 50% 10%;
+  transform: rotate(-12deg);
+  opacity: 0.85;
+}
+
+/* 余额卡右下角纸胶带祝语 */
+.lu-bal-note {
+  position: absolute;
+  right: 22rpx;
+  top: 96rpx;
+  padding: 14rpx 18rpx;
+  background: rgba(250, 244, 232, 0.94);
+  border-top: 10rpx solid rgba(217, 200, 165, 0.95);
+  transform: rotate(2deg);
+  border-radius: 3rpx;
+  box-shadow: 0 3rpx 8rpx rgba(0, 0, 0, 0.12);
+}
+.lu-note-t {
+  font-size: 19rpx;
+  line-height: 1.6;
+  color: #3B3226;
+  letter-spacing: 1rpx;
+}
+/* 纸胶带右下角的橙色「善」圆章 */
+.lu-note-seal {
+  position: absolute;
+  right: -10rpx;
+  bottom: -10rpx;
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 50%;
+  background: #C9642F;
+  color: #FFFDF6;
+  font-size: 22rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2rpx solid rgba(255, 253, 246, 0.6);
+}
+
+/* 「怎么获得」三项：圆形浅绿底图标（设计稿 M12） */
+.lu-how-ic {
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 50%;
+  background: #E3EDE4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  position: relative;
+}
+/* 用背景图方式给圆形底，原图标尺寸缩小 */
+.lu-how-ic {
+  background-image: none;
+}
+
+/* 明细标题左侧书签装饰（设计稿 M12 的绿色小书签） */
+.lu-sec-mark {
+  display: inline-block;
+  width: 14rpx;
+  height: 26rpx;
+  margin-right: 10rpx;
+  background: #4A7A60;
+  border-radius: 2rpx;
+  vertical-align: middle;
+  transform: skewX(-8deg);
+}
+
+
+/* 明细标题：书签 + 文字同行（设计稿 M12） */
+.lu-sec-title {
+  display: flex;
+  align-items: center;
+  gap: 0;
+}
+.lu-sec-mark {
+  display: inline-block;
+  width: 14rpx;
+  height: 28rpx;
+  margin-right: 12rpx;
+  background: #4A7A60;
+  border-radius: 2rpx;
+  transform: skewX(-8deg);
+}
+
+/* 「怎么获得」圆形图标底：把原 icon 包成浅绿圆 */
+.lu-how-ic {
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 50%;
+  background: #E3EDE4;
+  background-size: 28rpx 28rpx;
+  background-position: center;
+  background-repeat: no-repeat;
+  flex: 0 0 auto;
+}
+
+
+/* ===== M12 设计稿对齐 ===== */
+
+/* 卡片标题左侧书签旗 */
+.lu-title-mark {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+.lu-title-flag {
+  width: 16rpx;
+  height: 30rpx;
+  background: #C9642F;
+  border-radius: 2rpx;
+  transform: skewX(-10deg);
+  flex: 0 0 auto;
+}
+.lu-title-flag-green {
+  background: #4A7A60;
+}
+
+/* 「怎么获得」三项：彩色圆形图标 */
+.lu-how-ic {
+  width: 80rpx;
+  height: 80rpx;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+.lu-how-ic .ic {
+  width: 38rpx;
+  height: 38rpx;
+}
+.lu-how-ic-cart {
+  background: #E3EDE4;
+}
+.lu-how-ic-gift {
+  background: #FDEBDA;
+}
+.lu-how-ic-back {
+  background: #E3EDE4;
+}
+
+/* 项间分隔线 */
+.lu-how-div {
+  height: 1rpx;
+  background: #EFE7D8;
+  margin: 4rpx 0 4rpx 92rpx;
+}
+
+/* 明细项：左侧圆形图标 */
+.lu-item {
+  display: flex;
+  gap: 18rpx;
+  align-items: flex-start;
+}
+.lu-item-ic {
+  width: 80rpx;
+  height: 80rpx;
+  border-radius: 50%;
+  background: #E3EDE4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+.lu-item-ic .ic {
+  width: 36rpx;
+  height: 36rpx;
+}
+.lu-item-ic-refund {
+  background: #FDEBDA;
+}
+
+/* 规则说明卡：浅暖底 */
+.lu-rule-card {
+  position: relative;
+  background: #FCF5E9;
+  border-color: rgba(233, 205, 168, 0.7);
+  overflow: hidden;
+}
+.lu-rule {
+  display: flex;
+  align-items: flex-start;
+  gap: 14rpx;
+  padding: 7rpx 0;
+}
+.lu-rule-num {
+  width: 32rpx;
+  height: 32rpx;
+  border-radius: 50%;
+  background: #C9C0AC;
+  color: #FFFDF6;
+  font-size: 19rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  flex: 0 0 auto;
+  margin-top: 2rpx;
+}
+.lu-rule-t {
+  flex: 1;
+  min-width: 0;
+  font-size: 22rpx;
+  line-height: 1.65;
+  color: #5C5344;
+}
+
+/* 右下角纸胶带祝语 */
+.lu-rule-tape {
+  position: absolute;
+  right: 16rpx;
+  bottom: 16rpx;
+  padding: 12rpx 16rpx;
+  background: rgba(250, 244, 232, 0.95);
+  border-top: 9rpx solid rgba(217, 200, 165, 0.95);
+  transform: rotate(3deg);
+  border-radius: 3rpx;
+  box-shadow: 0 3rpx 8rpx rgba(0, 0, 0, 0.08);
+}
+.lu-rule-tape-t {
+  font-size: 19rpx;
+  line-height: 1.55;
+  color: #5C5344;
+  letter-spacing: 1rpx;
 }

@@ -556,7 +556,7 @@ onMounted(() => runLoad(load))
         </el-table>
 
         <div class="income-title">增收明细（近 8 笔已完成订单；完成即计入待结算，打款后转已结算）</div>
-        <el-table :data="detail?.incomeList ?? []" size="small" empty-text="暂无增收记录">
+        <el-table :data="(detail?.incomeList ?? []).slice(0, 8)" size="small" empty-text="暂无增收记录">
           <el-table-column label="订单号" min-width="150" prop="orderNo" />
           <el-table-column label="日期" width="110" prop="date" />
           <el-table-column label="农户收益" width="120">

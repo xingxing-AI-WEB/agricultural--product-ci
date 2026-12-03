@@ -325,3 +325,289 @@
   transform-origin: right center;
   flex: 0 0 auto;
 }
+
+
+/* ===== M41 设计稿对齐 ===== */
+
+/* Hero 深绿卡 */
+.fc-hero-green {
+  position: relative;
+  overflow: hidden;
+  margin: 22rpx 27rpx 0;
+  padding: 32rpx 32rpx 26rpx;
+  border-radius: 24rpx;
+  background: linear-gradient(135deg, #2F5C46 0%, #244A38 100%);
+  border: 0;
+  box-shadow: 0 8rpx 28rpx rgba(47, 92, 70, 0.18);
+}
+/* 右上叶子装饰 */
+.fc-hero-deco {
+  position: absolute;
+  right: 18rpx;
+  top: 18rpx;
+  width: 150rpx;
+  height: 160rpx;
+  background: radial-gradient(ellipse at 30% 30%, rgba(170, 200, 175, 0.45), rgba(170, 200, 175, 0.08) 72%);
+  border-radius: 50% 12% 50% 12%;
+  transform: rotate(18deg);
+  opacity: 0.9;
+}
+.fc-hero-hd {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+.fc-hero-name {
+  font-size: 40rpx;
+  font-weight: 700;
+  color: #FBF6E8;
+  line-height: 1.25;
+}
+.fc-hero-pill {
+  padding: 6rpx 22rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 253, 246, 0.18);
+  color: #FBF6E8;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+.fc-hero-sub {
+  position: relative;
+  z-index: 1;
+  margin-top: 14rpx;
+  font-size: 23rpx;
+  color: rgba(251, 246, 232, 0.7);
+}
+.fc-hero-cta {
+  position: relative;
+  z-index: 1;
+  margin-top: 22rpx;
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 16rpx 40rpx;
+  border-radius: 999rpx;
+  background: #FBF6E8;
+  color: #2F5C46;
+  font-size: 26rpx;
+  font-weight: 700;
+}
+.fc-hero-cta-arr {
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+/* 卡片：通用 */
+.fc-card {
+  background: #FFFDF6;
+  border-radius: 24rpx;
+  border-color: #E6D7BC;
+  padding: 26rpx;
+  margin: 22rpx 27rpx 0;
+  border: 1rpx solid #E6D7BC;
+}
+.fc-sec-t {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #3B3226;
+  margin-bottom: 18rpx;
+}
+
+/* 横向时间轴（设计稿 M41） */
+.fc-tl {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-top: 20rpx;
+  padding: 0 20rpx;
+}
+.fc-tl-line {
+  position: absolute;
+  top: 14rpx;
+  left: 0;
+  right: 0;
+  height: 4rpx;
+  background: #EFE7D8;
+  z-index: 0;
+}
+.fc-tl-line.on {
+  background: #2F5C46;
+}
+.fc-tl-node {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+.fc-tl-dot {
+  display: inline-block;
+  width: 32rpx;
+  height: 32rpx;
+  border-radius: 50%;
+  background: #EFE7D8;
+  border: 4rpx solid #FFFDF6;
+  box-shadow: 0 0 0 2rpx #EFE7D8;
+}
+.fc-tl-done .fc-tl-dot {
+  background: #2F5C46;
+  box-shadow: 0 0 0 2rpx #2F5C46;
+}
+.fc-tl-done .fc-tl-dot {
+  position: relative;
+}
+.fc-tl-check {
+  width: 20rpx;
+  height: 20rpx;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.fc-tl-doing .fc-tl-dot {
+  background: #FBF6E8;
+  box-shadow: 0 0 0 2rpx #E8802F;
+}
+.fc-tl-lb {
+  margin-top: 14rpx;
+  font-size: 23rpx;
+  color: #3B3226;
+  font-weight: 600;
+}
+.fc-tl-done .fc-tl-lb {
+  color: #2F5C46;
+}
+.fc-tl-d {
+  margin-top: 4rpx;
+  font-size: 20rpx;
+  color: #A79A84;
+}
+
+/* 收益概览 2×2 网格（设计稿 M41） */
+.fc-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24rpx 40rpx;
+  padding: 10rpx 0;
+}
+.fc-cell {
+  min-width: 0;
+}
+.fc-cell-lb {
+  font-size: 23rpx;
+  color: #8C7E68;
+}
+.fc-cell-num {
+  margin-top: 8rpx;
+  font-size: 48rpx;
+  font-weight: 700;
+  color: #3B3226;
+  line-height: 1.15;
+}
+.fc-cell-unit {
+  font-size: 22rpx;
+  font-weight: 400;
+  color: #8C7E68;
+  margin-left: 4rpx;
+}
+
+/* 功能入口列表 */
+.fc-row {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  padding: 22rpx 0;
+  border-bottom: 1rpx solid #EFE7D8;
+}
+.fc-row:last-child { border-bottom: 0; }
+.fc-row-ic {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 16rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.fc-row-icn { width: 36rpx; height: 36rpx; }
+.fc-row-info {
+  flex: 1;
+  min-width: 0;
+}
+.fc-row-lb {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #3B3226;
+}
+.fc-row-desc {
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  color: #A79A84;
+}
+.fc-row-arr {
+  width: 28rpx;
+  height: 28rpx;
+  flex-shrink: 0;
+}
+.fc-row-sw {
+  padding-bottom: 0;
+}
+.fc-sw {
+  transform: scale(0.9);
+  transform-origin: right center;
+}
+
+/* 合规说明 */
+.fc-note-p {
+  font-size: 24rpx;
+  line-height: 1.7;
+  color: #5C5344;
+  margin-top: 8rpx;
+}
+.fc-note-sep {
+  margin-top: 18rpx;
+  padding-top: 18rpx;
+  border-top: 1rpx solid #EFE7D8;
+}
+.fc-note-tight {
+  color: #8C7E68;
+  font-size: 22rpx;
+}
+
+/* 底部印章 + slogan */
+.fc-foot {
+  margin-top: 40rpx;
+  margin-bottom: 40rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18rpx;
+}
+.fc-foot-seal {
+  width: 80rpx;
+  height: 100rpx;
+  border: 3rpx solid #C0442F;
+  border-radius: 8rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #C0442F;
+  font-size: 20rpx;
+  font-weight: 700;
+  line-height: 1.3;
+  transform: rotate(-6deg);
+}
+.fc-foot-slogan {
+  font-size: 22rpx;
+  color: #A79A84;
+}
+
+/* 旧样式屏蔽 */
+.fc-hero-desc, .fc-hero-merchant, .fc-stat, .fc-hero-reject,
+.fc-hero-meta, .fc-hero-arr, .fc-hero-mi, .fc-hero-sep {
+  display: none !important;
+}

@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>发货与收货 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：KPI 网格 6 列、弹窗并排、发货能力面板 */
+  .kpi-grid.cols-6 { grid-template-columns: repeat(6, 1fr); }
+  @media (max-width: 1180px) { .kpi-grid.cols-6 { grid-template-columns: repeat(3, 1fr); } }
+  .kpi-card { cursor: default; }
+  .dlg-wrap { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+  .dlg-note { font-size: var(--fs-12); color: var(--text-weak); margin-bottom: 8px; }
+  .dm-section-title { font-size: var(--fs-13); font-weight: 600; margin: 14px 0 8px; }
+  .cap-switch { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-13); }
+  .cap-switch .sw {
+    width: 32px; height: 18px; border-radius: 999px; background: var(--border); position: relative;
+    display: inline-block; flex-shrink: 0;
+  }
+  .cap-switch .sw::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+    border-radius: 50%; background: #fff;
+  }
+  .cap-switch.on .sw { background: var(--brand-500); }
+  .cap-switch.on .sw::after { left: 16px; }
+  .cap-num { font-family: var(--font-serif); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<div class="app-frame">
+  <aside class="sidebar">
+    <div class="logo-row"><div class="logo-mark">乡</div><div class="brand-name">乡善集</div></div>
+    <div class="brand-sub">运营管理平台</div>
+
+    <div class="menu-group-title">支撑</div>
+    <div class="menu-item"><span class="mi-ico">●</span>工作台</div>
+    <div class="menu-item"><span class="mi-ico">●</span>数据统计</div>
+
+    <div class="menu-group-title">人和货</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>违禁词库</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>农户管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>用户查询</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>店铺管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>履约点</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>运费模板</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>订单管理</div>
+    <div class="menu-item active"><span class="mi-ico">≡</span>发货与收货</div>
+
+    <div class="sidebar-footer">
+      <div class="avatar">营</div>
+      <div>运营·林青<br><span style="color:var(--brand-400);font-size:12px;">平台运营组</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">乡善集 › <b>人和货 › 发货与收货</b></div>
+      <div class="search-box">⌕ 搜索订单、商品或农户 <span style="margin-left:auto;">Ctrl K</span></div>
+      <div class="topbar-right">
+        <div class="bell">🔔<span class="dot">5</span></div>
+        <div>运营·林青 ▾</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="page-head">
+        <div>
+          <div class="ph-title">发货与收货</div>
+          <div class="ph-sub">全国快递履约 · 接单即发货（快递公司 + 运单号） · 售后处理 · 店铺发货能力总览</div>
+        </div>
+        <div class="ph-extra">
+          <a class="btn" href="order-detail.html">订单详情示例</a>
+        </div>
+      </div>
+
+      <!-- 6 KPI：点击筛选 -->
+      <div class="kpi-grid cols-6">
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">📦</span>待发货</div>
+          <div class="kpi-value">18<span class="unit">单</span></div>
+          <div class="kpi-foot"><span class="kpi-delta up">↑ 4</span> <span class="kpi-hint">较昨日</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">🚚</span>待收货</div>
+          <div class="kpi-value">26<span class="unit">单</span></div>
+          <div class="kpi-foot"><span class="kpi-delta up">↑ 6</span> <span class="kpi-hint">较昨日</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">✅</span>今日完成</div>
+          <div class="kpi-value">34<span class="unit">单</span></div>
+          <div class="kpi-foot"><span class="kpi-delta down">↓ 2</span> <span class="kpi-hint">较昨日</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">↩</span>售后待处理</div>
+          <div class="kpi-value">5<span class="unit">单</span></div>
+          <div class="kpi-foot"><span class="kpi-hint">含 1 单超 24h 未响应</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">¥</span>今日已完成金额</div>
+          <div class="kpi-value">¥8,260<span class="unit">.50</span></div>
+          <div class="kpi-foot"><span class="kpi-delta up">↑ 12.6%</span> <span class="kpi-hint">较昨日</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">＋</span>今日新订单</div>
+          <div class="kpi-value">21<span class="unit">单</span></div>
+          <div class="kpi-foot"><span class="kpi-delta up">↑ 5</span> <span class="kpi-hint">较昨日</span></div>
+        </div>
+      </div>
+
+      <!-- 工具栏 + 订单表格 -->
+      <div class="panel-card">
+        <div class="toolbar">
+          <select class="select"><option>全部店铺（仅平台）</option><option>老石家助残山货店</option><option>韦守田农家店</option><option>梁秀兰山货铺</option><option>深山菌子直供店</option></select>
+          <input class="input placeholder" type="text" placeholder="订单号 / 买家昵称">
+          <div class="filter-tabs">
+            <div class="filter-tab active">履约方式 · 全部</div>
+            <div class="filter-tab">快递配送</div>
+          </div>
+          <div class="filter-tabs">
+            <div class="filter-tab active">状态 · 全部<span class="badge">74</span></div>
+            <div class="filter-tab">待发货<span class="badge">18</span></div>
+            <div class="filter-tab">待收货<span class="badge">26</span></div>
+            <div class="filter-tab">已完成<span class="badge">25</span></div>
+            <div class="filter-tab">售后中<span class="badge">5</span></div>
+            <div class="filter-tab">已退款<span class="badge">1</span></div>
+          </div>
+          <span class="grow"></span>
+          <button class="btn" type="button">重置</button>
+        </div>
+
+        <div class="pc-body no-pad">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>订单号</th>
+                  <th>店铺</th>
+                  <th>收货方式</th>
+                  <th>商品</th>
+                  <th>实付</th>
+                  <th>状态</th>
+                  <th>下单时间</th>
+                  <th style="width:170px;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="cell-mono">XS2026113000862</td>
+                  <td>老石家助残山货店</td>
+                  <td><span class="badge info">快递配送</span></td>
+                  <td class="cell-strong">山泉土蜂蜜 500g ×2</td>
+                  <td class="cell-amount">¥322.80</td>
+                  <td><span class="badge danger">超 24h 待发货</span></td>
+                  <td class="cell-weak">2026-11-29 18:24</td>
+                  <td><div class="row-actions"><a class="act" href="order-detail.html">商家发货</a><a class="act" href="order-detail.html">查看</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">XS2026113000845</td>
+                  <td>韦守田农家店</td>
+                  <td><span class="badge info">快递配送</span></td>
+                  <td class="cell-strong">高山腊肉礼盒装 ×1</td>
+                  <td class="cell-amount">¥89.00</td>
+                  <td><span class="badge warning">待发货</span></td>
+                  <td class="cell-weak">2026-11-30 08:12</td>
+                  <td><div class="row-actions"><a class="act" href="order-detail.html">商家发货</a><a class="act" href="order-detail.html">查看</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">XS2026113000771</td>
+                  <td>梁秀兰山货铺</td>
+                  <td><span class="badge info">快递配送</span></td>
+                  <td class="cell-strong">古法红薯粉 2 斤装 ×3</td>
+                  <td class="cell-amount">¥79.50</td>
+                  <td><span class="badge info">待收货</span></td>
+                  <td class="cell-weak">2026-11-29 15:40</td>
+                  <td><div class="row-actions"><a class="act weak" href="order-detail.html">待商家发货</a><a class="act" href="order-detail.html">查看</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">XS2026112901127</td>
+                  <td>老石家助残山货店</td>
+                  <td><span class="badge info">快递配送</span></td>
+                  <td class="cell-strong">1kg 家庭装蜂蜜 ×1</td>
+                  <td class="cell-amount">¥89.90</td>
+                  <td><span class="badge success">已完成</span></td>
+                  <td class="cell-weak">2026-11-29 10:05</td>
+                  <td><div class="row-actions"><a class="act" href="order-detail.html">查看</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">XS2026112803381</td>
+                  <td>深山菌子直供店</td>
+                  <td><span class="badge info">快递配送</span></td>
+                  <td class="cell-strong">深山野生菌干货 250g ×2</td>
+                  <td class="cell-amount">¥79.80</td>
+                  <td><span class="badge warning">售后中</span></td>
+                  <td class="cell-weak">2026-11-28 09:12</td>
+                  <td><div class="row-actions"><a class="act danger" href="order-detail.html">处理售后</a><a class="act" href="order-detail.html">查看</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">XS2026112704406</td>
+                  <td>韦守田农家店</td>
+                  <td><span class="badge info">快递配送</span></td>
+                  <td class="cell-strong">古法蜂巢蜜 ×1</td>
+                  <td class="cell-amount">¥58.00</td>
+                  <td><span class="badge neutral">已退款</span></td>
+                  <td class="cell-weak">2026-11-27 20:05</td>
+                  <td><div class="row-actions"><a class="act" href="order-detail.html">查看</a></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- 分页 -->
+          <div class="pager">
+            <span>共 74 条</span>
+            <div class="pages">
+              <span class="pg">‹</span>
+              <span class="pg active">1</span>
+              <span class="pg">2</span>
+              <span class="pg">3</span>
+              <span class="pg">4</span>
+              <span class="pg">›</span>
+              <span class="cell-weak">10 条/页</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 店铺发货能力（仅平台） + 弹窗态示意 并排 -->
+      <div class="two-col wide-left">
+        <div class="panel-card">
+          <div class="pc-head">
+            <div class="pc-title">店铺发货能力</div>
+            <div class="pc-sub">仅平台视角 · 平台不可代发（canShip = 商家且有 FULFILL_ACCEPT）</div>
+          </div>
+          <div class="pc-body no-pad">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>店铺</th>
+                    <th>快递开关</th>
+                    <th>运费模板</th>
+                    <th>包邮门槛</th>
+                    <th>起送额</th>
+                    <th>订单统计</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="cell-strong">老石家助残山货店</td>
+                    <td><span class="cap-switch on"><span class="sw"></span>已开通</span></td>
+                    <td><span class="badge neutral">生鲜模板</span></td>
+                    <td>满 ¥99</td>
+                    <td>¥0</td>
+                    <td class="cap-num">待发 7 · 今日完成 9</td>
+                  </tr>
+                  <tr>
+                    <td class="cell-strong">韦守田农家店</td>
+                    <td><span class="cap-switch on"><span class="sw"></span>已开通</span></td>
+                    <td><span class="badge neutral">腊肉礼盒模板</span></td>
+                    <td>满 ¥128</td>
+                    <td>¥20</td>
+                    <td class="cap-num">待发 5 · 今日完成 6</td>
+                  </tr>
+                  <tr>
+                    <td class="cell-strong">梁秀兰山货铺</td>
+                    <td><span class="cap-switch"><span class="sw"></span>未开通</span></td>
+                    <td><span class="badge neutral">加工食品模板</span></td>
+                    <td>满 ¥60</td>
+                    <td>¥10</td>
+                    <td class="cap-num">待发 3 · 今日完成 4</td>
+                  </tr>
+                  <tr>
+                    <td class="cell-strong">深山菌子直供店</td>
+                    <td><span class="cap-switch on"><span class="sw"></span>已开通</span></td>
+                    <td><span class="badge neutral">菌菇干货模板</span></td>
+                    <td>满 ¥80</td>
+                    <td>¥0</td>
+                    <td class="cap-num">待发 3 · 今日完成 7</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="pc-head">
+            <div>
+              <div class="pc-title">弹窗态 · 商家发货</div>
+              <div class="pc-sub">发货弹窗静态展示，非交互态</div>
+            </div>
+          </div>
+          <div class="pc-body">
+            <div class="dlg-note">接单即发货，提交后不可修改</div>
+            <div class="dialog-mock">
+              <div class="dm-mask-note"></div>
+              <div class="dm-head">商家发货 · XS2026113000862<span class="dm-close">×</span></div>
+              <div class="dm-body">
+                <div class="alert warning" style="margin:0 0 14px;">
+                  <span>⚠</span>
+                  <div>接单即发货，提交后不可修改；请核对收件信息与运单号后再提交。</div>
+                </div>
+
+                <div class="dm-section-title">订单信息</div>
+                <div class="desc-list">
+                  <div class="desc-item"><div class="dl">订单号</div><div class="dd cell-mono">XS2026113000862</div></div>
+                  <div class="desc-item"><div class="dl">收货方式</div><div class="dd">快递配送</div></div>
+                  <div class="desc-item" style="grid-column:span 2;"><div class="dl">收件信息</div><div class="dd">李*华 · 138****6204<br>广东省广州市天河区珠江新城兴民路 222 号之三 1502 室</div></div>
+                  <div class="desc-item"><div class="dl">买家备注</div><div class="dd">工作日白天在家，请电话联系</div></div>
+                </div>
+
+                <div class="dm-section-title">发货信息</div>
+                <div class="form-row">
+                  <div class="fr-label"><span class="req">*</span>快递公司</div>
+                  <div class="fr-control">
+                    <select class="select" style="width:100%;"><option>顺丰速运</option><option>中通快递</option><option>圆通速递</option><option>邮政 EMS</option></select>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="fr-label"><span class="req">*</span>运单号</div>
+                  <div class="fr-control"><input class="input" type="text" placeholder="必填，6–64 位，如 SF1326874059"></div>
+                </div>
+              </div>
+              <div class="dm-foot">
+                <button class="btn" type="button">取消</button>
+                <button class="btn primary" type="button">确认发货</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§3.14 · 页面标识：fulfill</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

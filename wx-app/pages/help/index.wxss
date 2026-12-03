@@ -144,3 +144,128 @@
 .pb-bar {
   height: calc(env(safe-area-inset-bottom) + 40rpx);
 }
+
+
+/* ---------------- M09 对齐（设计稿） ---------------- */
+
+/* 顶部：浅底居中问号圆 + 大标题（原为深绿块） */
+.hp-hero {
+  position: relative;
+  padding: 28rpx 60rpx 34rpx;
+  text-align: center;
+  overflow: hidden;
+}
+/* 左上角纸胶带 */
+.hp-hero-tape {
+  position: absolute;
+  left: 10rpx;
+  top: 40rpx;
+  width: 108rpx;
+  height: 34rpx;
+  background: rgba(217, 200, 165, 0.7);
+  transform: rotate(-12deg);
+  border-radius: 2rpx;
+}
+/* 问号圆标：浅绿底 + 深绿描边字 */
+.hp-hero-ic {
+  width: 108rpx;
+  height: 108rpx;
+  margin: 0 auto 18rpx;
+  border-radius: 50%;
+  background: #DDE9DA;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.hp-hero-q {
+  font-size: 56rpx;
+  font-weight: 700;
+  color: #2F5C46;
+  line-height: 1;
+}
+.hp-hero-k {
+  font-size: 46rpx;
+  font-weight: 700;
+  color: #2F5C46;
+  line-height: 1.35;
+  letter-spacing: 1rpx;
+}
+/* 标题下的短横线 */
+.hp-hero-rule {
+  width: 176rpx;
+  height: 4rpx;
+  margin: 12rpx auto 0;
+  background: rgba(47, 92, 70, 0.42);
+  border-radius: 3rpx;
+}
+.hp-hero-d {
+  margin-top: 16rpx;
+  font-size: 22rpx;
+  color: #A79A84;
+  line-height: 1.5;
+}
+/* 右侧叶枝装饰 */
+.hp-hero-leaf {
+  position: absolute;
+  right: 16rpx;
+  top: 46rpx;
+  width: 70rpx;
+  height: 86rpx;
+  background: radial-gradient(ellipse at 30% 30%, rgba(143, 179, 160, 0.8), rgba(143, 179, 160, 0.3) 72%);
+  border-radius: 50% 10% 50% 10%;
+  transform: rotate(14deg);
+}
+
+/* 展开/折叠符号：大字 + / − */
+.hp-sign {
+  font-size: 40rpx;
+  font-weight: 400;
+  color: #3B3226;
+  line-height: 1;
+  flex: 0 0 auto;
+}
+
+/* 联系卡：改浅绿底（设计稿 M09） */
+.hp-contact {
+  position: relative;
+  background: #E3EDE4;
+  border: 1rpx solid rgba(47, 92, 70, 0.12);
+  overflow: hidden;
+}
+.hp-contact-t {
+  color: #2F5C46;
+}
+/* 联系卡右下角叶片 */
+.hp-contact::after {
+  content: '';
+  position: absolute;
+  right: 18rpx;
+  top: 18rpx;
+  width: 62rpx;
+  height: 76rpx;
+  background: radial-gradient(ellipse at 30% 30%, rgba(143, 179, 160, 0.75), rgba(143, 179, 160, 0.25) 72%);
+  border-radius: 50% 10% 50% 10%;
+  transform: rotate(-10deg);
+  pointer-events: none;
+}
+
+
+/* M09 fix: 去掉深绿底（旧样式还留着渐变与白字） */
+.hp-hero {
+  margin: 0;
+  padding: 28rpx 60rpx 34rpx;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+}
+.hp-hero-k {
+  font-size: 46rpx;
+  font-weight: 700;
+  color: #2F5C46;
+}
+.hp-hero-d {
+  margin-top: 16rpx;
+  font-size: 22rpx;
+  color: #A79A84;
+  line-height: 1.5;
+}

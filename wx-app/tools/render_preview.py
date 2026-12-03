@@ -84,6 +84,21 @@ def _shop_addr_of(shop_id):
             return s.get('address', '')
     return ''
 
+
+def _img_of(key):
+    """按 mock/data.js 的 IMG 表取图路径（tomato / honey / eggs / basket ...）。"""
+    img_map = {
+        'tomato': '/assets/images/goods-tomato.jpg',
+        'greens': '/assets/images/goods-greens.jpg',
+        'apple': '/assets/images/goods-apple.jpg',
+        'rice': '/assets/images/goods-rice.jpg',
+        'eggs': '/assets/images/goods-eggs.jpg',
+        'fungus': '/assets/images/goods-fungus.jpg',
+        'honey': '/assets/images/goods-honey.jpg',
+        'basket': '/assets/images/goods-basket.jpg',
+    }
+    return img_map.get(key, '')
+
 # ------------------------------------------------------------------ #
 # 2. 迷你 WXML 引擎
 # ------------------------------------------------------------------ #
@@ -813,7 +828,10 @@ for _video in D['STORY_VIDEOS']:
         'displayName': _video['displayName'], 'name': _farmer['name'], 'region': _farmer['regionFull'],
         'story': _farmer['story'], 'goodsName': _goods['name'],
         'minPriceFen': _goods['price'], 'minPriceText': '%.2f' % (_goods['price'] / 100),
+        # 首页便签用主图（设计稿 M30）
+        'goodsImage': _goods.get('mainImage', ''),
         'whoInitial': _video['displayName'][0],
+        'whoSub': _farmer['regionFull'] + ' · ' + _goods['name'] + ' · 48 小时发货',
         'videoUrl': _video['videoUrl'], 'videoPoster': _video['posterUrl'],
         'videoDurationSec': _video['durationSec'], 'weight': 1, 'boosted': False,
     })
@@ -925,14 +943,24 @@ PAGE_DATA = {
     # 但预览清单没有 fixture，「预览通过」并不代表这一屏被看过。
     'pages/my-reviews/index': {
         'tab': 'pending',
-        'pendingCount': 1, 'pendingItemCount': 1,
+        'pendingCount': 1, 'pendingItemCount': 2,
         'pending': [{
-            'orderNo': 'PD202611200001',
+            'orderNo': '202612010001',
             'goodsId': 20,
             'goodsName': GOODS_BRIEF[0]['name'],
             'goodsImage': GOODS_BRIEF[0]['mainImage'],
+            'createTimeText': '2023-12-01 14:26',
             'receiveTimeText': '2026-11-19 16:20',
-            'items': [{'name': GOODS_BRIEF[0]['name'], 'specText': '5 斤装', 'qty': 1}],
+            'statusText': '待评价',
+            # 商品行带价格（设计稿 M04）
+            'items': [
+                {'skuId': 1, 'goodsName': GOODS_BRIEF[0]['name'], 'spec': '500g', 'qty': 1,
+                 'image': GOODS_BRIEF[0]['mainImage'],
+                 'priceText': '58.00'},
+                {'skuId': 2, 'goodsName': '深山香菇 山野干货', 'spec': '500g', 'qty': 1,
+                 'image': GOODS_BRIEF[1]['mainImage'] if len(GOODS_BRIEF) > 1 else GOODS_BRIEF[0]['mainImage'],
+                 'priceText': '38.00'},
+            ],
         }],
         'reviewed': [], 'reviewedTotal': 0,
         'loading': False, 'failed': False,
@@ -1016,9 +1044,11 @@ PAGE_DATA = {
             {'key': 'about', 'name': '关于我们', 'icon': 'info', 'bg': '#F6EEDC', 'color': 'green'},
         ],
         'followedStores': [
-            {'farmerId': f['farmerId'], 'name': f['name'], 'cover': '',
+            {'farmerId': f['farmerId'], 'name': f['name'],
+             'cover': _img_of(['tomato', 'greens', 'apple', 'rice'][i % 4]),
              'disabilityText': f['disabilityType'] + '残疾', 'goodsCount': 2,
-             'priceText': '12.80'} for f in D['FARMERS'][:4]
+             'priceText': ['18', '28', '19', '22'][i % 4]}
+            for i, f in enumerate(D['FARMERS'][:4])
         ],
         'followedTotal': 8, 'followedLoaded': True, 'followedFailed': False,
         'recentViewCount': 7,
@@ -1058,8 +1088,12 @@ PAGE_DATA = {
         'filter': '', 'list': [
             {'farmerId': f['farmerId'], 'name': f['name'], 'region': f['regionFull'],
              'disabilityType': f['disabilityType'], 'businessType': f['businessType'],
-             'incomeTotal': f['incomeTotal'], 'incomeText': f"{f['incomeTotal'] / 100 / 10000:.1f}",
-             'storyBrief': f['story'][:22] + '…'} for f in D['FARMERS']
+             'incomeTotal': f['incomeTotal'], 'incomeText': "{:,}".format(int(round(f['incomeTotal'] / 100))),
+             'storyBrief': f['story'],
+             # 农户名片（设计稿 M14）：头像首字 + 助残印章（与 goods-list M02 同款）
+             'initial': f['name'][:1] if f.get('name') else '',
+             'certified': True,
+            } for f in D['FARMERS']
         ],
         'pageNum': 1, 'hasMore': False, 'loading': False, 'firstLoading': False, 'failed': False,
     },
@@ -1095,52 +1129,104 @@ PAGE_DATA = {
         'goods': [],
     },
     'pages/merchant/goods-list/index': {
-        'loading': False, 'failed': False, 'tab': 'all',
-        'tabs': [{'key': 'all', 'name': '全部'}, {'key': '1', 'name': '在售'},
-                 {'key': '0', 'name': '已下架'}, {'key': '2', 'name': '平台下架'}],
+        'loading': False, 'failed': False, 'tab': '1',
+        'tabs': [{'key': 'all', 'name': '全部', 'count': 8}, {'key': '1', 'name': '在售', 'count': 5},
+                 {'key': '0', 'name': '已下架', 'count': 2}, {'key': '2', 'name': '平台下架', 'count': 1}],
         'stockFilter': '',
-        'list': [{'goodsId': 1, 'name': '竹编果篮', 'priceFen': 3900, 'priceText': '39.00', 'stock': 3,
-                  'stockState': 'low', 'stockTag': '只剩 3 件', 'status': 1, 'goodsType': 3,
-                  'mainImage': D['GOODS'][0].get('mainImage', '')}],
+        'list': [
+            {'goodsId': 1, 'name': '秦岭山野土蜂蜜', 'subTitle': '天然成熟蜜 500g',
+             'priceFen': 5800, 'priceText': '58.00', 'stock': 12,
+             'stockState': '', 'stockTag': '', 'status': 1, 'statusText': '在售', 'goodsType': 1,
+             'mainImage': D['GOODS'][0].get('mainImage', '')},
+            {'goodsId': 2, 'name': '山野菌菇礼盒', 'subTitle': '来自大山的鲜美味道',
+             'priceFen': 5800, 'priceText': '58.00', 'stock': 12,
+             'stockState': '', 'stockTag': '', 'status': 0, 'statusText': '已下架', 'goodsType': 1,
+             'mainImage': D['GOODS'][1].get('mainImage', '')},
+            {'goodsId': 3, 'name': '手工竹编收纳篮', 'subTitle': '一寸一编 传承手艺',
+             'priceFen': 5800, 'priceText': '58.00', 'stock': 12,
+             'stockState': '', 'stockTag': '', 'status': 2, 'statusText': '平台下架',
+             'reviewStatus': 'platform_off', 'goodsType': 3,
+             'offlineReason': '商品描述含医疗功效宣称',
+             'offlineSuggestion': '删除「治疗」相关表述后重新提交',
+             'mainImage': D['GOODS'][2].get('mainImage', '')},
+        ],
         'pageNum': 1, 'hasMore': False, 'toggling': 0,
     },
     'pages/merchant-goods-platform-off/index': {
         'loading': False, 'failed': False, 'tab': '2', 'stockFilter': '',
-        'tabs': [{'key': 'all', 'name': '全部'}, {'key': '1', 'name': '在售'},
-                 {'key': '0', 'name': '已下架'}, {'key': '2', 'name': '平台下架'}],
+        'tabs': [{'key': 'all', 'name': '全部', 'count': 8}, {'key': '1', 'name': '在售', 'count': 5},
+                 {'key': '0', 'name': '已下架', 'count': 2}, {'key': '2', 'name': '平台下架', 'count': 1}],
         'list': [{
-            'goodsId': 1, 'name': '竹编果篮', 'priceFen': 3900, 'priceText': '39.00',
-            'stock': 3, 'stockState': 'low', 'stockTag': '只剩 3 件',
+            'goodsId': 3, 'name': '手工竹编收纳篮', 'subTitle': '一寸一编 传承手艺',
+            'priceFen': 5800, 'priceText': '58.00',
+            'stock': 12, 'stockState': '', 'stockTag': '',
             'status': 2, 'statusText': '平台下架', 'reviewStatus': 'platform_off',
-            'offlineReason': '主图与实物不一致',
-            'offlineSuggestion': '重新拍摄主图并补充规格说明后提交复核',
-            'goodsType': 3, 'mainImage': D['GOODS'][0].get('mainImage', ''),
+            'offlineReason': '商品描述含医疗功效宣称',
+            'offlineSuggestion': '删除「治疗」相关表述后重新提交',
+            'goodsType': 3, 'mainImage': D['GOODS'][2].get('mainImage', ''),
         }],
         'pageNum': 1, 'hasMore': False, 'toggling': 0,
     },
-    'pages/merchant/goods-edit/index': {
-        'id': 0, 'loading': False, 'saving': False,
-        'categories': [{'key': 'hand', 'name': '手作工艺'}],
-        'goodsTypes': [{'key': 1, 'name': '生鲜 / 初级农产品'},
-                       {'key': 2, 'name': '加工食品（需资质）'},
-                       {'key': 3, 'name': '工艺品 / 手工作品'}],
+        'pages/merchant/goods-edit/index': {
+        'id': 42, 'loading': False, 'saving': False, 'resubmit': True,
+        # 平台下架态 —— 让警告条出现
+        'status': 2, 'reviewStatus': 'platform_off',
+        'offlineReason': '商品描述含医疗功效宣称',
+        'offlineSuggestion': '删除「治疗」相关表述后重新提交',
+        'offlineByName': '平台审核组', 'offlineTime': '2024-11-28 14:32',
+        'categories': [{'key': 'honeycraft', 'name': '手作工艺 · 蜂产品'},
+                       {'key': 'hand', 'name': '手作工艺'}],
+        'goodsTypes': [{'key': 1, 'name': '生鲜初级'},
+                       {'key': 3, 'name': '工艺品手作'},
+                       {'key': 2, 'name': '加工食品', 'disabled': True}],
         'licenseTypes': [{'key': 'coop_certificate', 'name': '合作社证明'}],
-        'categoryIndex': 0, 'goodsTypeIndex': 2, 'licenseTypeIndex': 0,
-        'name': '竹编果篮',
-        'skus': [{'skuId': 1, 'spec': '默认', 'price': '39.00', 'stock': '12'}],
-        'nameBannedHits': [], 'bannedWordList': [],
-        'description': '手工竹编，每一只纹理都不同。', 'image': D['GOODS'][0].get('mainImage', ''),
-        'licenseUrl': '', 'licenseIssuer': '', 'specs': ['默认'], 'uploading': '',
+        'categoryIndex': 0, 'goodsTypeIndex': 1, 'licenseTypeIndex': 0,
+        'name': '高山土蜂蜜 今年最后一季',
+        'nameWarnHits': ['最'], 'bannedWordList': [], 'nameBannedHits': [],
+        'skus': [
+            {'skuId': 1, 'spec': '500g 装', 'price': '58.00', 'stock': '12'},
+            {'skuId': 2, 'spec': '500g 装', 'price': '58.00', 'stock': '12'},
+            {'skuId': 3, 'spec': '500g 装', 'price': '58.00', 'stock': '12'},
+        ],
+        # 多图 —— 让 6 宫格出现更多元素
+        'images': [
+            D['GOODS'][0].get('mainImage', ''),
+            D['GOODS'][1].get('mainImage', ''),
+            D['GOODS'][2].get('mainImage', ''),
+        ],
+        # 视频处于转码中 —— 显示进度条
+        'videoUploading': False, 'videoStatus': 'transcoding', 'videoStatusText': '转码中 62%',
+        'videoProgress': 62, 'videoMediaId': 'm42',
+        'videoPoster': D['GOODS'][0].get('mainImage', ''),
+        'videoUrl': '',
+        'description': '海拔 2100 米的野花蜜，一年只取一季。\n李大姐自己摇蜜、自己装瓶、不加糖不加水。',
+        'descLen': 86,  # 让 textarea 右下角 86/300 出现
+        'licenseUrl': '', 'licenseIssuer': '', 'specs': ['500g 装'], 'uploading': '',
+        'qualificationLoading': False, 'qualificationReusable': False,
     },
     'pages/merchant/order-list/index': {
         'loading': False, 'failed': False, 'tab': '1',
-        'tabs': [{'key': '1', 'name': '待发货'}, {'key': '2', 'name': '已发货'},
-                 {'key': '5', 'name': '售后中'}, {'key': 'all', 'name': '全部'}],
-        'list': [{'orderNo': '20261106123456', 'status': 1, 'statusText': '待发货', 'payText': '28.60',
-                  'items': [{'goodsName': '竹编果篮', 'spec': '默认', 'qty': 1,
-                             'image': D['GOODS'][0].get('mainImage', '')}],
-                  'receiverName': '杨小满', 'receiverPhone': '138****2345',
-                  'receiverAddress': '湖南 长沙 岳麓区 麓谷大道 88 号', 'express': None}],
+        'tabs': [{'key': '1', 'name': '待发货', 'count': 3}, {'key': '2', 'name': '已发货', 'count': 0},
+                 {'key': '5', 'name': '售后中', 'count': 1}, {'key': 'all', 'name': '全部', 'count': 4}],
+        'list': [
+            {'orderNo': '2026120100001', 'status': 1, 'statusText': '待发货', 'payText': '116.00',
+             'totalCount': 2,
+             'items': [{'goodsName': '山野土蜂蜜', 'spec': '500g', 'qty': 1,
+                        'image': _img_of('honey')},
+                       {'goodsName': '林下散养土鸡蛋', 'spec': '10 枚', 'qty': 1,
+                        'image': _img_of('eggs')}],
+             'receiverName': '李秀兰', 'receiverPhone': '138****8000',
+             'receiverAddress': '云南省曲靖市会泽县者海镇瓦窑村 3 组 27 号', 'express': None},
+            {'orderNo': '2026120100002', 'status': 2, 'statusText': '已发货', 'payText': '116.00',
+             'totalCount': 2,
+             'items': [{'goodsName': '手工棉麻方巾', 'spec': '原色', 'qty': 1,
+                        'image': _img_of('greens')},
+                       {'goodsName': '手绘青花马克杯', 'spec': '380ml', 'qty': 1,
+                        'image': _img_of('basket')}],
+             'receiverName': '李秀兰', 'receiverPhone': '138****8000',
+             'receiverAddress': '云南省曲靖市会泽县者海镇瓦窑村 3 组 27 号',
+             'express': {'company': '中通快递', 'no': 'ZT20261201001'}},
+        ],
         'pageNum': 1, 'hasMore': False, 'shipping': '',
     },
     'pages/merchant/order-detail/index': {
@@ -1164,11 +1250,20 @@ PAGE_DATA = {
     },
     'pages/merchant/settlement/index': {
         'loading': False, 'failed': False,
-        'summary': {'pendingCount': 1, 'pendingText': '128.60', 'paidCount': 2,
-                    'paidText': '280.00', 'reversalText': '28.60'},
-        'rows': [{'settlementNo': 'MS202611060001', 'sourceTypeText': '订单结算',
-                  'createTime': '2026-11-06 10:00', 'amountText': '128.60',
-                  'statusText': '等待平台确认'}],
+        'summary': {'pendingCount': 3, 'pendingText': '3,860', 'paidCount': 12,
+                    'paidText': '10,540', 'reversalText': '116', 'reversalCount': 1,
+                    'cycleText': 'T+3'},
+        'rows': [
+            {'settlementNo': 'JS2026120100001', 'sourceTypeText': '订单结算',
+             'createTime': '2026-12-01 09:24', 'amountText': '86.00', 'signText': '+',
+             'statusText': '待打款', 'tone': 'pending'},
+            {'settlementNo': 'JS2026120100002', 'sourceTypeText': '订单结算',
+             'createTime': '2026-12-01 10:15', 'amountText': '120.00', 'signText': '+',
+             'statusText': '已打款', 'tone': 'paid'},
+            {'settlementNo': 'JS2026120100003', 'sourceTypeText': '订单结算',
+             'createTime': '2026-12-01 11:03', 'amountText': '116.00', 'signText': '-',
+             'statusText': '退款扣回', 'tone': 'reversal'},
+        ],
     },
     'pages/merchant/shop/index': {
         'loading': False, 'saving': False, 'failed': False,
@@ -1177,32 +1272,57 @@ PAGE_DATA = {
                  'intro': '手工竹编，每一只纹理都不同。', 'logo': '', 'deliveryEnabled': True},
     },
     'pages/merchant/search/index': {
-        'keyword': '竹编', 'loading': False, 'failed': False, 'searched': True,
-        'history': ['番茄', '订单 20261106'],
-        'order': [], 'resultCount': 2, 'buyers': [
-            {'buyerKey': 'u:1', 'initial': '杨', 'nickname': '杨小满',
-             'phoneMasked': '138****1234', 'orderCount': 2,
-             'latestOrderNo': '20261106123456', 'latestStatusText': '待发货'},
+        'keyword': '蜂蜜', 'loading': False, 'failed': False, 'searched': True,
+        'history': ['蜂蜜', '李秀兰', '20261201', '山货礼盒', '土鸡蛋', '菌子'],
+        'order': [], 'resultCount': 6, 'buyers': [
+            {'buyerKey': 'u:1', 'initial': '李', 'nickname': '李*兰',
+             'phoneMasked': '138****8000', 'orderCount': 3,
+             'latestOrderNo': '2026120100001', 'latestStatusText': '待发货'},
         ],
-        'orders': [{'orderNo': '20261106123456', 'status': 1, 'statusText': '待发货',
-                    'goodsSummary': '竹编果篮、手工竹篮', 'amountText': '67.00',
-                    'receiverName': '杨小满', 'createTimeText': '2026-11-06 10:30'}],
-        'goods': [{'goodsId': 1, 'name': '竹编果篮', 'priceText': '39.00',
-                   'stockText': '剩 3 件', 'stockState': 'low', 'status': 1,
-                   'mainImage': D['GOODS'][0].get('mainImage', '')}],
+        'orders': [
+            {'orderNo': '2026120100001', 'status': 1, 'statusText': '待发货',
+             'goodsSummary': '高山土蜂蜜 500g ×1', 'amountText': '58.00',
+             'receiverName': '王小明', 'createTimeText': '2024-12-01 14:28'},
+            {'orderNo': '202611280045', 'status': 3, 'statusText': '已完成',
+             'goodsSummary': '高山土蜂蜜 500g ×1', 'amountText': '58.00',
+             'receiverName': '李秀兰', 'createTimeText': '2024-11-28 10:16'},
+            {'orderNo': '202611150032', 'status': 3, 'statusText': '已完成',
+             'goodsSummary': '高山土蜂蜜 500g ×1', 'amountText': '58.00',
+             'receiverName': '张建国', 'createTimeText': '2024-11-15 16:20'},
+        ],
+        'goods': [
+            {'goodsId': 1, 'name': '高山土蜂蜜 500g', 'priceText': '58.00',
+             'stockText': '库存 12', 'stockState': '', 'status': 1,
+             'mainImage': _img_of('honey')},
+            {'goodsId': 2, 'name': '野生百花蜜 500g', 'priceText': '58.00',
+             'stockText': '库存 12', 'stockState': '', 'status': 1,
+             'mainImage': _img_of('basket')},
+        ],
     },
     'pages/merchant/videos/index': {
         'loading': False, 'failed': False, 'activeVideo': None,
-        'list': [{
-            'storyVideoId': 1,
-            'title': '清晨果园里的第一筐番茄',
-            'displayName': '李大哥高山有机番茄',
-            'videoSrc': 'https://xsj.xingxingjob.com/uploads/demo-story.mp4',
-            'posterSrc': D['GOODS'][0].get('mainImage', ''),
-            'durationText': '0:18',
-            'publishDate': '2026-11-06',
-            'goodsNames': [D['GOODS'][0]['name']],
-        }],
+        'list': [
+            {
+                'storyVideoId': 1,
+                'title': '山里的蜂蜜是怎么来的',
+                'displayName': '李大姐高山土蜂蜜',
+                'videoSrc': 'https://xsj.xingxingjob.com/uploads/demo-story.mp4',
+                'posterSrc': _img_of('honey'),
+                'durationText': '01:24',
+                'publishDate': '2026-11-20',
+                'goodsNames': ['高山土蜂蜜'],
+            },
+            {
+                'storyVideoId': 2,
+                'title': '一筐菌子从山里到城里',
+                'displayName': '李大姐野山菌礼盒',
+                'videoSrc': 'https://xsj.xingxingjob.com/uploads/demo-story.mp4',
+                'posterSrc': _img_of('fungus'),
+                'durationText': '02:08',
+                'publishDate': '2026-11-26',
+                'goodsNames': ['野山菌礼盒'],
+            },
+        ],
     },
 }
 
@@ -1217,6 +1337,8 @@ def _goods_card_fixture(g):
     out['shopId'] = int(g.get('shopId') or 0)
     out['categoryKey'] = g.get('categoryKey', '')
     out['soldOut'] = int(g.get('stock') or 0) <= 0
+    # 服务承诺行（设计稿 M01 商品卡）：与 mock briefGoods 同口径
+    out['serviceText'] = '产地直供 · %d 小时发货' % int(g.get('deliverHours') or 48)
     return out
 
 
@@ -1287,9 +1409,34 @@ PAGE_DATA['pages/category/index'] = {
 # 搜索页初始态（历史 + 热搜）：这是用户刚进页面的真实样子；
 # 结果态由商品卡组件在别的页面覆盖，不额外占一帧。
 PAGE_DATA['pages/search/index'] = {
-    'keyword': '', 'history': ['土鸡蛋', '五常大米', '竹编'],
-    'hots': D.get('HOT_KEYWORDS', []),
-    'goods': [], 'pageNum': 1, 'hasMore': True, 'searched': False,
+    # 设计稿 M45：已搜索「蜂蜜」，有结果列表
+    'keyword': '蜂蜜',
+    'history': ['蜂蜜', '土鸡蛋', '野山菌', '李大姐', '红薯粉', '菌子礼盒'],
+    'hots': ['高山蜂蜜', '非遗竹编', '糙米', '听障农户'],
+    'searched': True,
+    'goods': [
+        {'goodsId': 101, 'name': '高山土蜂蜜 今年最后一季', 'price': 5800,
+         'priceText': '58.00', 'sold': 213,
+         'mainImage': D['GOODS'][0].get('mainImage', ''),
+         'subtitle': '深山百花 自然成熟', 'tags': [{'key': 'source', 'name': '产地直供'}],
+         'soldOut': False},
+        {'goodsId': 102, 'name': '高山土蜂蜜 今年最后一季', 'price': 5800,
+         'priceText': '58.00', 'sold': 213,
+         'mainImage': D['GOODS'][1].get('mainImage', ''),
+         'subtitle': '深山百花 自然成熟', 'tags': [{'key': 'source', 'name': '产地直供'}],
+         'soldOut': False},
+        {'goodsId': 103, 'name': '高山土蜂蜜 今年最后一季', 'price': 5800,
+         'priceText': '58.00', 'sold': 213,
+         'mainImage': D['GOODS'][2].get('mainImage', ''),
+         'subtitle': '深山百花 自然成熟', 'tags': [{'key': 'source', 'name': '产地直供'}],
+         'soldOut': False},
+        {'goodsId': 104, 'name': '高山土蜂蜜 今年最后一季', 'price': 5800,
+         'priceText': '58.00', 'sold': 213,
+         'mainImage': D['GOODS'][0].get('mainImage', ''),
+         'subtitle': '深山百花 自然成熟', 'tags': [{'key': 'source', 'name': '产地直供'}],
+         'soldOut': True},
+    ],
+    'totalText': '8', 'pageNum': 1, 'hasMore': True,
     'loading': False, 'failed': False,
 }
 
@@ -1327,9 +1474,9 @@ PAGE_DATA['pages/farmer-center/index'] = {
     'incomeTotalText': _fen(_income_total), 'incomeMonthText': _fen(_income_month),
     'incomePendingText': _fen(_income_pending), 'careReceivedText': '89',
     'timeline': [
-        {'key': 'submit', 'label': '提交材料', 'desc': '已提交 2026-10-20 09:12', 'state': 'done'},
-        {'key': 'review', 'label': '平台审核', 'desc': '审核通过 · 2026-10-21 10:05', 'state': 'done'},
-        {'key': 'result', 'label': '认证结果', 'desc': '已认证，商品可正常上架', 'state': 'done'},
+        {'key': 'submit', 'label': '提交材料', 'date': '2024-10-08', 'state': 'done'},
+        {'key': 'review', 'label': '平台审核', 'date': '2024-10-10', 'state': 'done'},
+        {'key': 'result', 'label': '认证通过', 'date': '2024-11-12', 'state': 'done'},
     ],
     'entries': [
         {'key': 'material', 'name': '材料访问记录', 'desc': '谁在何时查看了我的认证材料', 'icon': 'shield-check',
@@ -1342,11 +1489,11 @@ PAGE_DATA['pages/farmer-center/index'] = {
 PAGE_DATA['pages/exposure-buy/index'] = {
     'loading': False, 'failed': False, 'certified': True,
     'plans': [
-        {'cycle': 'day', 'cycleText': '1 天', 'fen': 1990, 'text': '19.90', 'loveCost': 199},
-        {'cycle': 'week', 'cycleText': '7 天', 'fen': 9900, 'text': '99.00', 'loveCost': 990},
-        {'cycle': 'month', 'cycleText': '30 天', 'fen': 29900, 'text': '299.00', 'loveCost': 2990},
+        {'cycle': 'day', 'cycleText': '1 天', 'fen': 1990, 'text': '19.90', 'loveCost': 5, 'recommended': False},
+        {'cycle': 'week', 'cycleText': '7 天', 'fen': 9900, 'text': '99.00', 'loveCost': 30, 'recommended': False},
+        {'cycle': 'month', 'cycleText': '30 天', 'fen': 29900, 'text': '299.00', 'loveCost': 100, 'recommended': True},
     ],
-    'cycle': 'day', 'weight': 3, 'loveCost': 199, 'orders': [], 'creating': False, 'payingNo': '',
+    'cycle': 'month', 'weight': 3, 'loveCost': 100, 'orders': [], 'creating': False, 'payingNo': '',
     'dates': [
         {'value': '2026-10-28', 'label': '今天 10-28'}, {'value': '2026-10-29', 'label': '明天 10-29'},
         {'value': '2026-10-30', 'label': '10-30 周五'}, {'value': '2026-10-31', 'label': '10-31 周六'},
@@ -1356,11 +1503,11 @@ PAGE_DATA['pages/exposure-buy/index'] = {
     'dateIndex': 0,
     'orders': [
         {'orderNo': 'BH1810613468', 'status': 2, 'statusText': '生效中', 'weight': 3,
-         'startText': '2026-11-06', 'endText': '2026-11-06', 'cycleText': '1 天',
-         'loveCost': 199, 'viewCount': 128, 'clickCount': 9, 'cancelNote': ''},
-        {'orderNo': 'BH1810547142', 'status': 1, 'statusText': '待生效', 'weight': 3,
-         'startText': '2026-11-07', 'endText': '2026-11-13', 'cycleText': '7 天',
-         'loveCost': 990, 'viewCount': 0, 'clickCount': 0, 'cancelNote': ''},
+         'startText': '2026-12-01', 'endText': '2026-12-31', 'cycleText': '30 天',
+         'loveCost': 100, 'viewCount': 1204, 'clickCount': 86, 'cancelNote': ''},
+        {'orderNo': 'BH1810547142', 'status': 1, 'statusText': '待支付', 'weight': 3,
+         'startText': '2026-12-01', 'endText': '2026-12-31', 'cycleText': '30 天',
+         'loveCost': 100, 'viewCount': 1204, 'clickCount': 86, 'cancelNote': ''},
     ],
 }
 
@@ -1667,28 +1814,34 @@ PAGE_DATA['pages/order-confirm/index'] = {
     'loading': False, 'submitting': False,
     # multiShop 必须显式给 False：预览引擎把「fixture 里没给的字段」求值成空串，
     # wx:if="{{!multiShop}}" 会被判成假，整张商品清单卡在截图里凭空消失
-    'multiShop': False, 'shopGroups': [],
+    # 产品口径：一单一店，跨店分支仅作兜底，正常下单路径不走
+    'multiShop': False, 'shopCount': 0, 'shopGroups': [],
     'isCommunity': True, 'crossShopTip': '',
     'shopName': _shop_name_of(D['GOODS'][0]['shopId']),
     'items': [{'goodsId': GOODS_BRIEF[0]['goodsId'], 'skuId': GOODS_BRIEF[0]['defaultSku']['skuId'],
                'name': GOODS_BRIEF[0]['name'], 'image': GOODS_BRIEF[0]['mainImage'],
                'spec': GOODS_BRIEF[0]['defaultSku']['spec'],
                'priceText': f"{GOODS_BRIEF[0]['price'] / 100:.2f}",
-               'qty': 5, 'amountText': f"{GOODS_BRIEF[0]['price'] * 5 / 100:.2f}"}],
-    'totalText': f"{GOODS_BRIEF[0]['price'] * 5 / 100:.2f}",
-    'freightFen': 0, 'freightText': '包邮',
-    'payText': f"{GOODS_BRIEF[0]['price'] * 5 / 100:.2f}",
-    'remark': '',
+               'qty': 1, 'amountText': f"{GOODS_BRIEF[0]['price'] / 100:.2f}"}],
+    'totalText': f"{GOODS_BRIEF[0]['price'] / 100:.2f}",
+    'freightFen': 800, 'freightText': '8.00', 'freightTotalText': '8.00',
+    'payText': f"{(GOODS_BRIEF[0]['price'] + 800) / 100:.2f}",
+    'remark': '麻烦包装结实点，谢谢',
     'fulfillType': 2,
-    'fulfillText': '全国快递',
+    'fulfillText': '快递配送',
     # feeNote 留空：口径已经写在上面所选配送方式的 ff-desc 里，费用与履约卡再抄一遍就是重复
     'feeNote': '',
     'fulfillTip': '商家接单后由产地发出，全国快递配送上门',
-    'address': None,
+    'address': {'addressId': 1, 'name': '李秀兰', 'phone': '138****8000',
+                'region': '云南省曲靖市会泽县者海镇', 'detail': '瓦窑村 3 组 27 号'},
     'deductFen': 0, 'deductText': '0.00', 'selfBuy': False,
+    'loveDeductEligible': True, 'useLoveDeduct': True,
+    'loveDeductMaxText': '20', 'loveDeductFen': 2000, 'loveDeductText': '20.00',
     'fulfillOptions': [
-        {'type': 2, 'name': '全国快递', 'available': True, 'feeText': '包邮',
-         'desc': '已满 ¥49 包邮'},
+        {'type': 2, 'name': '快递配送', 'available': True, 'feeText': '运费 ¥8.00',
+         'desc': '重量计费：首重 1kg 8 元，续重 2 元'},
+        {'type': 1, 'name': '到店自提', 'available': True, 'feeText': '免运费',
+         'desc': '会泽县者海镇履约点'},
     ],
 }
 
@@ -1719,53 +1872,6 @@ PAGE_DATA['pages/order-confirm-deduct/index'] = dict(
     deductFen=512, deductText='5.12', selfBuy=True, payText='23.48',
 )
 
-
-def _oc_item(g, qty):
-    b = brief(g)
-    return {
-        'goodsId': b['goodsId'], 'name': b['name'], 'image': b['mainImage'],
-        'spec': b['defaultSku']['spec'], 'price': b['price'],
-        'priceText': f"{b['price'] / 100:.2f}", 'qty': qty,
-        'shopId': int(g.get('shopId') or 0),
-        'shopName': _shop_name_of(g.get('shopId')),
-    }
-
-
-# 两店购物车拆单态：每店一卡、本店小计 + 本店运费，底部合计运费
-_OC_ITEMS = [_oc_item(D['GOODS'][0], 2), _oc_item(D['GOODS'][1], 1)]
-_OC_GROUPS = []
-for _it in _OC_ITEMS:
-    _grp = next((x for x in _OC_GROUPS if x['shopId'] == _it['shopId']), None)
-    if not _grp:
-        _grp = {
-            'shopId': _it['shopId'], 'shopName': _it['shopName'],
-            'items': [], 'totalFen': 0, 'weightG': 0,
-            'fulfillType': 2, 'fulfillText': '全国快递',
-            'freightFen': 300, 'freightText': '3.00', 'feeNote': '',
-        }
-        _OC_GROUPS.append(_grp)
-    _grp['items'].append(_it)
-    _grp['totalFen'] += _it['price'] * _it['qty']
-for _grp in _OC_GROUPS:
-    _grp['totalText'] = f"{_grp['totalFen'] / 100:.2f}"
-    # 真实服务端在这行给的是包邮门槛（mock fulfillOptions 的 msg），不是再报一遍本店运费金额
-    _grp['feeNote'] = '再买 ¥' + f"{max(0, 4900 - _grp['totalFen']) / 100:.2f}" + ' 包邮'
-_OC_TOTAL = sum(g['totalFen'] for g in _OC_GROUPS)
-_OC_FREIGHT = sum(g['freightFen'] for g in _OC_GROUPS)
-PAGE_DATA['pages/order-confirm-multishop/index'] = dict(
-    PAGE_DATA['pages/order-confirm/index'],
-    multiShop=True, shopCount=len(_OC_GROUPS), shopGroups=_OC_GROUPS,
-    shopId=0, shopName='',
-    items=_OC_ITEMS,
-    totalFen=_OC_TOTAL, totalText=f"{_OC_TOTAL / 100:.2f}",
-    freightFen=_OC_FREIGHT, freightText=f"{_OC_FREIGHT / 100:.2f}",
-    freightTotalFen=_OC_FREIGHT, freightTotalText=f"{_OC_FREIGHT / 100:.2f}",
-    payFen=_OC_TOTAL + _OC_FREIGHT, payText=f"{(_OC_TOTAL + _OC_FREIGHT) / 100:.2f}",
-    feeNote='',  # 拆单规则顶部横幅已经说过，费用与履约卡不再复述
-    fulfillText='全国快递（按店发货）',
-    address={'name': '李大哥', 'phone': '138****8899',
-             'region': '湖南省 长沙市 岳麓区', 'detail': '麓山南路 128 号 3 栋 501'},
-)
 
 # 支付成功 · 助农凭证（原型 v2）：农户实得取快照供货方科目，推广人爱心值取佣金池份额 × 汇率
 PAGE_DATA['pages/pay-result/index'] = {
@@ -1839,70 +1945,80 @@ PAGE_DATA['pages/distribute/index'] = {
 # tabs 必须与 pages/love/index.js 的 TABS 一致 —— 之前这里还挂着已下线的「首单奖励」。
 PAGE_DATA['pages/love/index'] = {
     'loading': False, 'failed': False,
-    'balanceText': '606', 'giftBalance': 10, 'giftText': '10',
-    'totalInText': '766', 'totalOutText': '160',
-    'monthInText': '10', 'recordCount': 5,
+    'balanceText': '1,280', 'giftBalance': 160, 'giftText': '160',
+    # 三桶账户（P1）：设计稿 M31 横排展示，缺一组就会退回单一余额降级态
+    'hasThreeAccounts': True,
+    'cashBalance': 800, 'cashText': '800',
+    'welfareBalance': 320, 'welfareText': '320',
+    'hasPendingLove': True, 'pendingLoveText': '86',
+    'totalInText': '1,440', 'totalOutText': '160',
+    'monthInText': '86', 'recordCount': 4,
     'loveRate': 10, 'rateText': '1 元 = 10 爱心值',
     'exchangeEnabled': True,
     'exchangeTip': '兑换功能即将开放，届时可换零钱或捐给助残项目',
+    # 公益时长卡（设计稿 M31）：独立白卡
+    'durationVisible': True, 'durationBalanceText': '12.5', 'durationYuanText': '10',
+    'dailyStayLove': 2, 'stayStreak7Love': 10,
     'tabs': [{'key': 'all', 'name': '全部'}, {'key': 'commission', 'name': '卖货回馈'},
              {'key': 'referral', 'name': '推荐奖励'}, {'key': 'daily_stay', 'name': '每日暖心'},
-             {'key': 'self_deduct', 'name': '自购抵扣'}, {'key': 'expense', 'name': '支出'}],
+             {'key': 'self_deduct', 'name': '历史自购抵扣'}, {'key': 'expense', 'name': '支出'}],
     'tab': 'all', 'pageNum': 1, 'hasMore': False, 'listLoading': False,
     'list': [
-        {'id': 5, 'type': 'daily_stay', 'typeText': '每日暖心', 'direction': 1,
-         'icon': 'star-gold', 'sign': '+', 'amountText': '10', 'balanceAfterText': '606',
+        {'id': 5, 'type': 'commission', 'typeText': '卖货回馈', 'direction': 1,
+         'icon': 'ticket-green', 'sign': '+', 'amountText': '86', 'balanceAfterText': '1,280',
          'hasBase': False, 'baseFen': 0, 'baseText': '',
-         'rateText': '1 元 = 10 爱心值', 'orderNoText': '',
-         'createTime': '2026-11-05 08:30:00'},
-        {'id': 4, 'type': 'refund_reverse', 'typeText': '退款收回', 'direction': -1,
-         'icon': 'refresh-ink3', 'sign': '-', 'amountText': '160', 'balanceAfterText': '596',
+         'rateText': '1 元 = 10 爱心值', 'orderNoText': '2026120100001', 'giftOnly': False,
+         'createTime': '12-01 09:24'},
+        {'id': 4, 'type': 'referral', 'typeText': '推荐奖励', 'direction': 1,
+         'icon': 'users-green', 'sign': '+', 'amountText': '12', 'balanceAfterText': '1,194',
          'hasBase': False, 'baseFen': 0, 'baseText': '',
-         'rateText': '1 元 = 10 爱心值', 'orderNoText': '20261020154403',
-         'createTime': '2026-10-22 10:08:00'},
-        {'id': 3, 'type': 'commission', 'typeText': '卖货回馈', 'direction': 1,
-         'icon': 'wallet-green', 'sign': '+', 'amountText': '585', 'balanceAfterText': '756',
-         'hasBase': True, 'baseFen': 5850, 'baseText': '58.50',
-         'rateText': '1 元 = 10 爱心值', 'orderNoText': '',
-         'createTime': '2026-10-21 09:12:00'},
-        {'id': 2, 'type': 'referral', 'typeText': '推荐奖励', 'direction': 1,
-         'icon': 'gift-green', 'sign': '+', 'amountText': '120', 'balanceAfterText': '171',
-         'hasBase': True, 'baseFen': 1200, 'baseText': '12.00',
-         'rateText': '1 元 = 10 爱心值', 'orderNoText': '',
-         'createTime': '2026-10-20 20:05:00'},
-        {'id': 1, 'type': 'buy_bonus', 'typeText': '购货赠送', 'direction': 1,
-         'icon': 'star-gold', 'sign': '+', 'amountText': '51', 'balanceAfterText': '51',
-         'hasBase': True, 'baseFen': 512, 'baseText': '5.12',
-         'rateText': '1 元 = 10 爱心值', 'orderNoText': '',
-         'createTime': '2026-10-19 11:30:00'},
+         'rateText': '1 元 = 10 爱心值', 'orderNoText': '202611300482', 'giftOnly': False,
+         'createTime': '11-30 16:20'},
+        {'id': 3, 'type': 'daily_stay', 'typeText': '每日暖心', 'direction': 1,
+         'icon': 'calendar-green', 'sign': '+', 'amountText': '5', 'balanceAfterText': '1,182',
+         'hasBase': False, 'baseFen': 0, 'baseText': '',
+         'rateText': '1 元 = 10 爱心值', 'orderNoText': '', 'giftOnly': True,
+         'createTime': '12-01 08:05'},
+        {'id': 2, 'type': 'exchange', 'typeText': '兑换消耗', 'direction': -1,
+         'icon': 'box-green', 'sign': '-', 'amountText': '100', 'balanceAfterText': '1,177',
+         'hasBase': False, 'baseFen': 0, 'baseText': '',
+         'rateText': '1 元 = 10 爱心值', 'orderNoText': '', 'giftOnly': False,
+         'createTime': '11-28 14:30'},
     ],
 }
 
 # 换零钱（批次 3）：默认态 = 已输入 5 元、余额 596（最多兑 59 元）。
 # 596 / 10 = 59 元整，除不尽的情况在结果态与提示文案里覆盖。
 PAGE_DATA['pages/love-exchange/index'] = {
+    # 设计稿 M51：换零钱
     'loading': False, 'failed': False,
-    # 每日暖心的部分不可换零钱，余额拆成「可兑 596 + 仅可捐赠 10」
-    'balance': 606, 'balanceText': '606',
-    'exchangeable': 596, 'exchangeableText': '596',
-    'giftBalance': 10, 'giftText': '10',
+    'balance': 800, 'balanceText': '800',
+    'cashBalance': 800, 'cashText': '800',
+    'exchangeable': 800, 'exchangeableText': '800',
+    'giftBalance': 160, 'giftText': '160',
+    'welfareBalance': 320, 'welfareText': '320',
     'loveRate': 10, 'rateText': '1 元 = 10 爱心值',
-    'minYuan': 1, 'minText': '1.00', 'maxFen': 0, 'maxYuanText': '',
-    'maxYuan': 59, 'canExchange': True, 'shortTip': '',
-    'amount': '5', 'amountText': '5', 'loveAmount': 50, 'loveAmountText': '50',
+    'minYuan': 10, 'minText': '10', 'maxYuan': 200, 'maxYuanText': '200',
+    'canExchange': True, 'shortTip': '',
+    'amount': '50', 'amountText': '50', 'loveAmount': 500, 'loveAmountText': '500',
     'inputTip': '',
     'submitting': False, 'result': None,
+    # 收款账户（预填）
+    'payeeType': 'wechat',
+    'payeeName': '李秀兰', 'payeeAccount': 'lixiulan_wx', 'payeePhone': '13800138000',
+    'payeeTip': '',
+    # 兑换记录
     'list': [
-        {'exchangeNo': 'EX20261026000001', 'amountText': '10.00', 'loveAmount': 100,
-         'loveAmountText': '100', 'loveRate': 10, 'status': 1, 'statusText': '已打款',
-         'tone': 'green', 'remark': '', 'rateText': '1 元 = 10 爱心值',
-         'createTime': '2026-10-26 09:12:00'},
-        {'exchangeNo': 'EX20261024000002', 'amountText': '5.00', 'loveAmount': 50,
-         'loveAmountText': '50', 'loveRate': 10, 'status': 2, 'statusText': '已拒绝',
-         'tone': 'ink', 'remark': '收款账户信息有误', 'rateText': '1 元 = 10 爱心值',
-         'createTime': '2026-10-24 15:30:00'},
+        {'exchangeNo': '', 'amountText': '30.00', 'loveAmount': 300,
+         'loveAmountText': '300', 'loveRate': 10, 'status': 0, 'statusText': '待打款',
+         'tone': 'amber', 'remark': '尾号 8000', 'rateText': '汇率 1:10',
+         'createTime': '2026-11-25'},
+        {'exchangeNo': 'EX20261118003', 'amountText': '20.00', 'loveAmount': 200,
+         'loveAmountText': '200', 'loveRate': 10, 'status': 1, 'statusText': '已打款',
+         'tone': 'green', 'remark': '', 'rateText': '',
+         'createTime': '2026-11-18'},
     ],
-    'total': 2, 'pageNum': 1, 'hasMore': False, 'listLoading': False,
+    'total': 6, 'pageNum': 1, 'hasMore': False, 'listLoading': False, 'listFailed': False,
 }
 
 # 结果态：提交成功后整块换成结果卡 + 记录列表，输入区消失 —— 不单独出一帧就永远看不到
@@ -1940,18 +2056,42 @@ PAGE_DATA['pages/love-exchange-short/index'] = dict(
 # 记录没有 status 标签流转，只有「已生效」
 PAGE_DATA['pages/love-donate/index'] = {
     'loading': False, 'failed': False,
-    'balance': 606, 'balanceText': '606',
-    'loveRate': 10, 'rateText': '1 元 = 10 爱心值',
-    'donateEnabled': True, 'minLove': 10, 'canDonate': True, 'shortTip': '',
+    # 设计稿 M46：捐赠对象（wxml 用 targetName + picker）
+    'targetName': '李大姐 · 云南曲靖',
+    'targetFarmerId': 1,
+    'farmerOptions': [{'farmerId': 1, 'name': '李大姐 · 云南曲靖', 'selfRelated': False}],
+    'farmerNames': ['李大姐 · 云南曲靖'],
+    'farmerIndex': 0,
+    # 可用爱心值（buildAssets 生成：assets / assetsText / hasBuckets + 三栏）
+    'assets': 1280, 'assetsText': '1,280',
+    'hasBuckets': True,
+    'giftBalance': 160, 'giftText': '160',      # 暖心值
+    'welfareBalance': 320, 'welfareText': '320',  # 公益积分
+    'cashBalance': 800, 'cashText': '800',         # 公益余额
+    'loveRate': 10, 'rateText': '1 爱心值约合 ¥0.10',
+    'donateEnabled': True, 'minLove': 1, 'canDonate': True, 'shortTip': '',
+    # 快选 pills（JS buildAssets 生成 tiers）
+    'tiers': [
+        {'love': 1, 'label': '1'}, {'love': 5, 'label': '5'},
+        {'love': 20, 'label': '20'}, {'love': 50, 'label': '50'},
+        {'love': 1280, 'label': '全部'},
+    ],
+    # 当前选中值
     'amount': '50', 'amountText': '50', 'amountFen': 500, 'fenText': '5.00',
     'inputTip': '',
     'submitting': False, 'result': None,
+    # 捐赠记录
     'list': [
-        {'donationNo': 'DN20261028000001', 'loveAmount': 20, 'loveAmountText': '20',
-         'amountFen': 200, 'amountText': '2.00', 'loveRate': 10,
-         'createTime': '2026-10-28 09:12:00'},
+        {'donationNo': 'DN202611200012', 'loveAmount': 50, 'loveAmountText': '50',
+         'amountFen': 500, 'amountText': '5.00', 'loveRate': 10,
+         'targetName': '李大姐', 'createTime': '2026-11-20 09:12:00'},
+        {'donationNo': 'DN202611200011', 'loveAmount': 50, 'loveAmountText': '50',
+         'amountFen': 500, 'amountText': '5.00', 'loveRate': 10,
+         'targetName': '李大姐', 'createTime': '2026-11-20 08:45:00'},
     ],
-    'total': 1, 'pageNum': 1, 'hasMore': False, 'listLoading': False,
+    'total': 12, 'pageNum': 1, 'hasMore': False, 'listLoading': False,
+    # hero 标语（已经在 wxml 里硬编码）
+    'merchantBanner': False,
 }
 
 # 捐赠结果态：结果卡强调「不可撤回 / 去向说明」，默认态（输入框）渲染不到
@@ -2093,29 +2233,43 @@ for _g in PAGE_DATA['pages/medal-wall/index']['groups']:
 # 我的证书（2026-11-02 改版）：抖音公益式证书卡（照片 + Hi 昵称 + 第 N 位 + 乡善集落款），有效/作废同框
 PAGE_DATA['pages/cert-list/index'] = {
     'loading': False, 'failed': False,
+    # 设计稿 M47：3 张证书（2 有效 1 作废）
     'list': [
         {
-            'id': 1, 'certNo': 'CERT-2026-0001', 'holderName': '爱心用户 1234', 'initial': '爱',
-            'type': 1, 'typeText': '捐赠证书', 'title': '爱心捐赠 20.00 元 · 捐赠证书',
-            'issueTime': '2026-10-21 12:00:00', 'issueDate': '2026-10-21',
+            'id': 101, 'certNo': 'CERT-2026-001286', 'holderName': '小兰', 'initial': '小',
+            'type': 1, 'typeText': '捐赠证书',
+            'issueTime': '2026-11-20 09:12:00', 'issueDate': '2026-11-20',
             'status': 1, 'statusText': '有效', 'revoked': False,
-            'photo': '/assets/images/goods-tomato.jpg', 'avatar': '',
-            'amountText': '20.00', 'partnerSeq': 2, 'targetName': '李大哥家庭农场',
-            'copy': '你是第 2 位爱心伙伴，感谢你与乡善集携手，为「李大哥家庭农场」捐赠 20.00 元',
-            'brand': {'name': '乡善集', 'logo': '/assets/images/launch-logo.png', 'slogan': '助残公益 · 乡村振兴'},
+            'photo': '/assets/images/charity-1.jpg', 'avatar': '',
+            'amountText': '50', 'partnerSeq': 86, 'targetName': '李大姐',
+            'slogan': '善意让\n生活更有力',
+            'copy': '你把 50 个爱心值交给了李大姐，\n山里的冬天会暖一点。',
+            'brand': {'name': '乡善集', 'logo': '/assets/images/launch-logo.png', 'slogan': '每一单都帮到一个具体的人'},
         },
         {
-            'id': 2, 'certNo': 'CERT-2026-0002', 'holderName': '爱心用户 1234', 'initial': '爱',
-            'type': 1, 'typeText': '捐赠证书', 'title': '爱心捐赠 10.00 元 · 捐赠证书',
+            'id': 102, 'certNo': 'CERT-2026-001102', 'holderName': '小兰', 'initial': '小',
+            'type': 1, 'typeText': '捐赠证书',
             'issueTime': '2026-10-15 09:31:00', 'issueDate': '2026-10-15',
+            'status': 1, 'statusText': '有效', 'revoked': False,
+            'photo': '/assets/images/goods-basket.jpg', 'avatar': '',
+            'amountText': '30', 'partnerSeq': 102, 'targetName': '助残公益',
+            'slogan': '一份支持\n让更多可能发生',
+            'copy': '你和 30 位伙伴一起，\n帮残友把山货卖了出去。',
+            'brand': {'name': '乡善集', 'logo': '/assets/images/launch-logo.png', 'slogan': '每一单都帮到一个具体的人'},
+        },
+        {
+            'id': 103, 'certNo': 'CERT-2026-000743', 'holderName': '小兰', 'initial': '小',
+            'type': 1, 'typeText': '捐赠证书',
+            'issueTime': '2026-08-03 09:31:00', 'issueDate': '2026-08-03',
             'status': 0, 'statusText': '已作废', 'revoked': True,
-            'photo': '/assets/images/charity-1.jpg', 'avatar': '',
-            'amountText': '10.00', 'partnerSeq': 1, 'targetName': '',
-            'copy': '你是第 1 位爱心伙伴，感谢你与乡善集携手，为「助残公益项目」捐赠 10.00 元',
-            'brand': {'name': '乡善集', 'logo': '/assets/images/launch-logo.png', 'slogan': '助残公益 · 乡村振兴'},
+            'photo': '/assets/images/goods-eggs.jpg', 'avatar': '',
+            'amountText': '20', 'partnerSeq': 1, 'targetName': '',
+            'slogan': '微小的善意\n也能汇成大大的温暖',
+            'copy': '感谢你曾经的支持，\n善意从不被遗忘。',
+            'brand': {'name': '乡善集', 'logo': '/assets/images/launch-logo.png', 'slogan': '每一单都帮到一个具体的人'},
         },
     ],
-    'total': 2, 'pageNum': 1, 'hasMore': False, 'listLoading': False, 'savingId': 0,
+    'total': 3, 'pageNum': 1, 'hasMore': False, 'listLoading': False, 'savingId': 0,
     'brand': {'name': '乡善集', 'logo': '/assets/images/launch-logo.png', 'slogan': '助残公益 · 乡村振兴'},
 }
 
@@ -2155,46 +2309,58 @@ PAGE_DATA['pages/love-project-list/index'] = {
         'subTitle': '支持残疾人农户稳定生产与销售',
         'recommended': True,
         'progress': 68,
-        'raisedText': '13,680.00',
-        'goalText': '20,000.00',
-        'supporters': 128,
+        'raisedText': '68,420',
+        'goalText': '100,000',
+        'supporters': 1286,
     }],
 }
 PAGE_DATA['pages/love-project-detail/index'] = {
-    'loading': False,
-    'failed': False,
-    'submitting': False,
+    # 设计稿 M50：公益项目详情
+    'loading': False, 'failed': False, 'submitting': False,
     'projectId': 1,
     'project': {
         'projectId': 1,
         'cover': '/assets/images/charity-1.jpg',
-        'title': '乡村助残公益项目',
-        'subTitle': '支持残疾人农户稳定生产与销售',
-        'intro': '为残疾人农户提供生产物资、包装和销售支持。',
+        'slogan': '山里的好物\n也有出路',
+        'title': '帮 30 位残友\n把山货卖出去',
+        'subTitle': '每卖出一单，多一份收入',
+        'intro': '我们与山区残友合作社合作，帮助残友把家乡的山货搬上更多人的餐桌。通过产品包装、渠道支持和技能培训，让他们靠双手获得稳定的收入，走向更有尊严的生活。',
         'progress': 68,
-        'raisedText': '13,680.00',
-        'goalText': '20,000.00',
-        'supporters': 128,
-        'outcomes': [{
-            'id': 1,
-            'text': '完成首批农户生产物资发放',
-            'time': '2026-10-20',
-            'costText': '2,000.00',
-        }],
-        'updates': [{
-            'date': '2026-10-25',
-            'title': '项目进展',
-            'text': '新增 12 位农户参与。',
-        }],
+        'raisedText': '68,420', 'raisedYuan': 68420,
+        'goalText': '100,000', 'goalYuan': 100000,
+        'supporters': 1286, 'supportersText': '1,286',
+        'outcomes': [
+            {'id': 1, 'text': '已完成 12 位残友的打包技能培训',
+             'subText': '提升了包装能力，增加就业机会',
+             'time': '11-20', 'costText': '¥18,000'},
+            {'id': 2, 'text': '建成 2 个共享打包工位',
+             'subText': '配备包装工具，供更多残友使用',
+             'time': '11-08', 'costText': '¥26,000'},
+            {'id': 3, 'text': '首批物流补贴已发放',
+             'subText': '减轻发货成本，帮助产品走出去',
+             'time': '10-26', 'costText': '¥12,000'},
+        ],
+        'updates': [
+            {'date': '2024-11-15', 'title': '残友合作社完成首月对账', 'text': '合作社运营逐步走上正轨'},
+            {'date': '2024-10-28', 'title': '新增 4 位残友入驻货架', 'text': '更多家乡好物开始被看见'},
+        ],
     },
-    'balance': 120,
-    'cashBalance': 120,
-    'loveRate': 10,
-    'minLove': 10,
-    'amount': '',
-    'amountText': '0.00',
-    'canDonate': True,
-    'tip': '',
+    # 可用爱心资产（三栏）
+    'assets': 1280, 'assetsText': '1,280',
+    'hasBuckets': True,
+    'giftBalance': 160, 'giftText': '160',
+    'welfareBalance': 320, 'welfareText': '320',
+    'cashBalance': 800, 'cashText': '800',
+    'loveRate': 10, 'rateText': '1 元 = 10 个',
+    'minLove': 1, 'canDonate': True,
+    # 快选 pills + 选中 20
+    'tiers': [
+        {'love': 1, 'label': '1'}, {'love': 5, 'label': '5'},
+        {'love': 20, 'label': '20'}, {'love': 50, 'label': '50'},
+    ],
+    'selectedTier': 2,
+    'amount': '20', 'amountText': '20', 'fenText': '2.00',
+    'tip': '约合 ¥2.00 · 最低 1 个',
 }
 
 # 供货入驻（E 批次）：招商表单，曝光位「招募卡」与「我的」页入口的落点
@@ -2203,12 +2369,18 @@ PAGE_DATA['pages/lead-form/lead-form'] = LEAD_FORM_DATA
 
 # 其余未覆盖页面：给最小可用数据，避免渲染出空壳后「预览通过」却等于没看
 _ADDR = [
-    {'addressId': 1, 'name': '李大哥', 'phone': '13877218899', 'phoneMask': '138****8899',
-     'region': ['湖南省', '长沙市', '岳麓区'], 'regionText': '湖南省 长沙市 岳麓区',
-     'detail': '麓山南路 128 号 3 栋 501', 'isDefault': True, 'addrTypeName': '公司'},
-    {'addressId': 2, 'name': '王女士', 'phone': '13900001111', 'phoneMask': '139****1111',
-     'region': ['湖南省', '长沙市', '岳麓区'], 'regionText': '湖南省 长沙市 岳麓区',
-     'detail': '桐梓坡西路 32 号 2 单元 1203', 'isDefault': False, 'addrTypeName': '收货地址'},
+    # 设计稿 M49 第一条：默认地址
+    {'addressId': 1, 'name': '李秀兰', 'phone': '13800008000', 'phoneMask': '138****8000',
+     'region': ['云南省', '曲靖市', '会泽县'], 'regionText': '云南省曲靖市会泽县',
+     'detail': '者海镇瓦窑村 3 组 27 号', 'isDefault': True},
+    # 第二条：非默认，底部有"设为默认"
+    {'addressId': 2, 'name': '岩温叫', 'phone': '15900002211', 'phoneMask': '159****2211',
+     'region': ['云南省', '西双版纳州', '勐海县'], 'regionText': '云南省西双版纳州勐海县',
+     'detail': '打洛镇边寨村 12 号', 'isDefault': False},
+    # 第三条：非默认，底部有"设为默认"
+    {'addressId': 3, 'name': '王小妹', 'phone': '13700005566', 'phoneMask': '137****5566',
+     'region': ['浙江省', '杭州市', '余杭区'], 'regionText': '浙江省杭州市余杭区',
+     'detail': '仓前街道良睦路 128 号 3 栋 502', 'isDefault': False},
 ]
 
 PAGE_DATA['pages/goods-detail-soldout/index'] = DETAIL_SOLDOUT_DATA
@@ -2221,6 +2393,10 @@ PAGE_DATA['pages/goods-list/index'] = {
     # 标题口径同 pages/goods-list/index.js onLoad：有农户名就用「XX的产品」，
     # 兜底是「TA 的产品」（原来写死「她的产品」，李大哥进来也显示「她」）。
     'title': (D['FARMERS'][0]['name'] if D['FARMERS'] else 'TA') + '的产品',
+    # 农户名片（设计稿 M02）：头像首字 / 副标 / 认证印章
+    'farmerInitial': (D['FARMERS'][0]['name'][:1] if D['FARMERS'] else ''),
+    'farmerDesc': '肢体残疾 · 云南曲靖 · 已认证农户',
+    'isCertified': True,
     # 列表按 farmerId 过滤（真机走 GET /api/mp/goods/list?farmerId=）。
     # 原来直接取 GOODS_BRIEF[0] 和 [1]，两行分属李大哥和王阿姨，
     # 于是标题是「李大哥家庭农场的产品」，第二行却写着王阿姨 —— 看着像数据串了。
@@ -2240,30 +2416,33 @@ PAGE_DATA['pages/address-edit/index'] = {
 }
 
 PAGE_DATA['pages/message/index'] = {
+    # 设计稿 M48：商家视角消息中心
     'loading': False, 'failed': False, 'unread': 2,
-    'tabs': [{'key': 'all', 'name': '全部'}, {'key': 'cert', 'name': '认证'},
-             {'key': 'order', 'name': '订单'}, {'key': 'fund', 'name': '资金'},
+    # tab 顺序：全部 → 订单 → 资金 → 认证 → 商品
+    'tabs': [{'key': 'all', 'name': '全部'}, {'key': 'order', 'name': '订单'},
+             {'key': 'fund', 'name': '资金'}, {'key': 'cert', 'name': '认证'},
              {'key': 'goods', 'name': '商品'}],
     'tab': 'all', 'type': 'all',
     'list': [
-        {'msgId': 1, 'key': 'order', 'type': 'order', 'title': '商家已发货',
-         'content': '订单 20261011103812 已由中通快递揽收，运单号 ZT7852012345678，请注意查收。',
-         'time': '10 分钟前', 'read': False,
-         'meta': {'icon': 'box', 'color': 'green', 'bg': '#DDE9DA'}},
-        {'msgId': 2, 'key': 'fund', 'type': 'fund', 'title': '分销佣金已置失效',
-         'content': '订单 20260928031122 退款，其 1 条分销佣金已置失效。',
-         'time': '1 小时前', 'read': False,
-         'meta': {'icon': 'wallet', 'color': 'amber', 'bg': '#FAE6D2'}},
-        {'msgId': 3, 'key': 'cert', 'type': 'cert', 'title': '认证已通过',
-         'content': '你的助残农户认证已通过审核，可在商家工作台管理商品和订单。',
-         'time': '3 天前', 'read': True,
+        {'msgId': 1, 'key': 'order', 'type': 'order', 'title': '订单待发货提醒', 'unread': True,
+         'content': '李大姐的山货铺 · 订单 202612010001\n已超 24 小时未发货',
+         'time': '09:24', 'read': False,
+         'meta': {'icon': 'box', 'color': 'amber', 'bg': '#F8EBCB'}},
+        {'msgId': 2, 'key': 'fund', 'type': 'fund', 'title': '爱心值已入账', 'unread': True,
+         'content': '卖货回馈 +86 个 · 订单 202612010001',
+         'time': '昨天', 'read': False,
+         'meta': {'icon': 'wallet', 'color': 'green', 'bg': '#DDE9DA'}},
+        {'msgId': 3, 'key': 'cert', 'type': 'cert', 'title': '农户认证已通过', 'unread': False,
+         'content': '恭喜，你可以进入商家版上架商品了',
+         'time': '11-20', 'read': True,
          'meta': {'icon': 'shield', 'color': 'green', 'bg': '#DDE9DA'}},
         {'msgId': 4, 'key': 'goods', 'type': 'goods', 'goodsId': 1,
-         'title': '商品被平台下架',
-         'content': '商品「高山有机番茄 3斤装」因「主图与实物不一致」被平台下架。整改建议：重新拍摄主图并补充说明。',
-         'time': '昨天', 'read': False,
+         'title': '商品已下架', 'unread': False,
+         'content': '高山土蜂蜜 因描述含医疗功效宣称被平台下架',
+         'time': '11-18', 'read': True,
          'meta': {'icon': 'file-text', 'color': 'amber', 'bg': '#F8EBCB'}},
     ],
+    'total': 8, 'totalText': '8', 'allRead': False, 'hasMore': False,
 }
 
 _F0 = D['FARMERS'][0] if D['FARMERS'] else {}
@@ -2325,75 +2504,82 @@ PAGE_DATA['pages/goods-detail-reviews/index'] = dict(
     ])
 
 PAGE_DATA['pages/order-review/index'] = {
-    'orderNo': '20260927003', 'loading': False, 'failed': False,
-    'order': {'orderNo': '20260927003', 'status': 3},
+    'orderNo': '202612010001', 'loading': False, 'failed': False,
+    'order': {'orderNo': '202612010001', 'status': 3},
     'stars': [1, 2, 3, 4, 5],
     'ratingTexts': {1: '差评', 2: '一般', 3: '还行', 4: '满意', 5: '非常满意'},
+    'scaleLabels': ['差评', '一般', '还行', '满意', '非常满意'],
     'hasPending': True, 'submitting': False,
     'items': [
-        {'goodsId': GOODS_BRIEF[0]['goodsId'], 'skuId': GOODS_BRIEF[0]['defaultSku']['skuId'],
-         'goodsName': GOODS_BRIEF[0]['name'], 'spec': GOODS_BRIEF[0]['defaultSku']['spec'],
-         'qty': 1, 'image': GOODS_BRIEF[0]['mainImage'],
-         'reviewed': True, 'rating': 5, 'content': '很新鲜，包装也扎实，家里老人很喜欢。',
-         'replyContent': '谢谢你的支持，我们会继续把好每一道关。'},
-        {'goodsId': GOODS_BRIEF[1]['goodsId'], 'skuId': GOODS_BRIEF[1]['defaultSku']['skuId'],
-         'goodsName': GOODS_BRIEF[1]['name'], 'spec': GOODS_BRIEF[1]['defaultSku']['spec'],
-         'qty': 2, 'image': GOODS_BRIEF[1]['mainImage'],
+        {'goodsId': 1, 'skuId': 101,
+         'goodsName': '高山土蜂蜜', 'spec': '500g',
+         'qty': 1, 'image': _img_of('honey'), 'priceText': '58.00',
+         'reviewed': True, 'rating': 3,
+         'content': '蜂蜜很纯，冲水后有野花香气，包装也仔细，一瓶都没漏。',
+         'replyContent': ''},
+        {'goodsId': 2, 'skuId': 102,
+         'goodsName': '野山菌礼盒', 'spec': '250g',
+         'qty': 1, 'image': _img_of('fungus'), 'priceText': '46.00',
          'reviewed': False, 'rating': 0, 'content': '', 'replyContent': ''},
     ],
 }
 
 PAGE_DATA['pages/merchant/reviews/index'] = {
-    'loading': False, 'failed': False, 'pageNum': 1, 'hasMore': False,
+    'loading': False, 'failed': False, 'pageNum': 1, 'hasMore': False, 'total': 24,
     'stars': [1, 2, 3, 4, 5],
     'replySheet': False, 'replyReview': None, 'replyContent': '', 'replySubmitting': False,
     'list': [
-        {'reviewId': 1, 'nickname': '刘**', 'rating': 5, 'createTimeText': '2026-11-12',
-         'goodsName': GOODS_BRIEF[0]['name'], 'goodsImage': GOODS_BRIEF[0]['mainImage'],
-         'specText': GOODS_BRIEF[0]['defaultSku']['spec'],
-         'content': '给爸妈买的，他们说和老家味道一样。',
+        {'reviewId': 1, 'nickname': '小*兰', 'nicknameInitial': '小', 'rating': 5,
+         'createTimeText': '2026-11-28',
+         'goodsName': '高山土蜂蜜', 'goodsImage': _img_of('honey'),
+         'specText': '500g×1',
+         'content': '蜂蜜很纯，老人孩子都喜欢，包装也仔细。',
+         'replyContent': '谢谢喜欢，下一季蜜下来给您留两瓶。', 'replyTimeText': '2026-11-29',
+         'replyByName': '李大姐'},
+        {'reviewId': 2, 'nickname': '岩*叫', 'nicknameInitial': '岩', 'rating': 5,
+         'createTimeText': '2026-11-28',
+         'goodsName': '野山菌礼盒', 'goodsImage': _img_of('fungus'),
+         'specText': '250g×1',
+         'content': '菌子很香，煮汤颜色正，就是物流慢了一天。',
          'replyContent': '', 'replyTimeText': '', 'replyByName': ''},
-        {'reviewId': 2, 'nickname': '李**', 'rating': 4, 'createTimeText': '2026-11-11',
-         'goodsName': GOODS_BRIEF[1]['name'], 'goodsImage': GOODS_BRIEF[1]['mainImage'],
-         'specText': GOODS_BRIEF[1]['defaultSku']['spec'],
-         'content': '物流比预期快，个头匀称，会再买。',
-         'replyContent': '谢谢支持，后续有需要随时留言。', 'replyTimeText': '2026-11-11',
-         'replyByName': '李大哥家庭农场'},
     ],
 }
 
 # ---- plans/009 家人代管：代管发货台（D1「只能发货」） ----
 # 这两屏是「授权边界」的界面证据：横幅必须写清只能发货，卡片不给金额。
 PAGE_DATA['pages/merchant/deliver/index'] = {
-    'loading': False, 'failed': False, 'shipping': '', 'total': 2,
-    'ctx': {'delegated': True, 'role': 'deliver', 'ownerName': '王秀兰',
-            'shopName': '秀兰农家小院', 'pendingShipCount': 2},
+    'loading': False, 'failed': False, 'shipping': '', 'total': 3,
+    'ctx': {'delegated': True, 'role': 'deliver', 'ownerName': '李大姐',
+            'shopName': '李大姐的店铺', 'pendingShipCount': 3},
     'list': [
-        {'orderNo': 'XZ202611240012', 'createTimeText': '2026-11-24 08:12',
-         'summary': GOODS_BRIEF[0]['name'] + ' ×1',
-         'receiverName': '陈*', 'receiverPhone': '138****6621',
-         'receiverAddress': '浙江省杭州市余杭区瓶窑镇塘埠村 12 号', 'canShip': True},
-        {'orderNo': 'XZ202611240009', 'createTimeText': '2026-11-24 07:40',
-         'summary': GOODS_BRIEF[1]['name'] + ' ×2 等 2 种商品',
-         'receiverName': '刘*', 'receiverPhone': '150****3382',
-         'receiverAddress': '江苏省南京市江宁区东山街道上坊社区', 'canShip': False},
+        {'orderNo': '2024051700012345', 'createTimeText': '2024-05-17 14:32',
+         'summary': '高山土蜂蜜 500g ×1',
+         'goodsBrief': ['高山土蜂蜜 500g ×1', '野山菌礼盒 ×1'],
+         'receiverName': '王小雨', 'receiverPhone': '138 0013 8000',
+         'receiverAddress': '云南省昆明市五华区学府路56号 立德花园3栋802室', 'canShip': True},
+        {'orderNo': '2024051700012346', 'createTimeText': '2024-05-17 13:20',
+         'summary': '高山土蜂蜜 500g ×1',
+         'goodsBrief': ['高山土蜂蜜 500g ×1', '野山菌礼盒 ×1'],
+         'receiverName': '李明', 'receiverPhone': '186 1234 5678',
+         'receiverAddress': '云南省大理州大理市下关街道人民路128号 洱海名筑5栋301室', 'canShip': False},
     ],
 }
 
 # ---- plans/009 家人代管：店主管理页（邀请码已生成、已有 1 位代管人） ----
 PAGE_DATA['pages/merchant/delegate/index'] = {
     'loading': False, 'failed': False, 'asDelegate': False, 'canInvite': True,
-    'creating': False, 'busyMemberId': 0, 'memberCount': 1, 'maxMembers': 5,
-    'inviteLeft': '剩 23 小时 12 分',
+    'creating': False, 'busyMemberId': 0, 'memberCount': 1, 'maxMembers': 3,
+    'inviteLeft': '剩余 47 秒后失效',
+    'inviteShort': '825 374',
     'invite': {'code': '9f3c1a7d2b45e80694c1d3f70a2b5e8c', 'ttlHours': 24},
     'scope': {
-        'canDo': ['查看待发货订单', '查看订单详情（收件人 / 商品 / 地址）', '填写快递公司和运单号完成发货'],
-        'cannot': ['改价格', '改库存', '上下架商品', '审核退款', '查看结算金额', '修改店铺设置', '以店主名义回复评价'],
+        'canDo': ['查看订单与收件信息', '填写快递单号发货', '查看待发货数量'],
+        'cannot': ['改价、改库存、上下架商品', '审核退款', '查看结算金额', '修改店铺设置'],
         'note': '此码 24 小时内有效，仅能使用一次。',
     },
     'members': [
-        {'memberId': 1, 'nickname': '张*', 'avatarChar': '张', 'role': 'deliver', 'roleText': '仅发货',
-         'bindTimeText': '2026-11-24 08:30:12'},
+        {'memberId': 1, 'nickname': '李小明', 'avatarChar': '李', 'role': 'deliver', 'roleText': 'deliver',
+         'bindTimeText': '2026-11-28'},
     ],
 }
 
@@ -2409,16 +2595,21 @@ PAGE_DATA['pages/delegate-join-joined/index'] = {
 }
 
 PAGE_DATA['pages/refund-apply/index'] = {
-    'loading': False, 'submitting': False, 'reasonIndex': 0,
-    'reasons': ['拍错了 / 不想要了', '商品变质或损坏', '与描述不符', '其他原因'],
+    'loading': False, 'submitting': False, 'reasonIndex': 0, 'received': 0,
+    'reasons': ['未收到货', '快递长时间未送达', '与商家协商一致', '商品信息描述不符', '其他'],
     # images 是「URL 字符串数组」（wxml 里 src="{{item}}"、wx:key="*this"），
     # 之前写成 [{url: …}] 对象，缩略图渲染成破图
-    'desc': '', 'images': [GOODS_BRIEF[0]['mainImage']],
-    'amountText': f"{GOODS_BRIEF[0]['price'] / 100:.2f}",
+    'desc': '已经 5 天没发货，物流也没有揽收记录',
+    'images': [_img_of('honey')],
+    'amountText': '116.00',
     'order': {
-        'orderNo': '20261011103812', 'amountText': f"{GOODS_BRIEF[0]['price'] / 100:.2f}",
-        'items': [{'goodsName': GOODS_BRIEF[0]['name'], 'image': GOODS_BRIEF[0]['mainImage'],
-                   'spec': GOODS_BRIEF[0]['defaultSku']['spec'], 'qty': 1}],
+        'orderNo': '20261011103812', 'amountText': '116.00',
+        'items': [
+            {'goodsName': '高山土蜂蜜', 'image': _img_of('honey'),
+             'spec': '500g', 'qty': 1, 'priceText': '58.00'},
+            {'goodsName': '高山土蜂蜜', 'image': _img_of('honey'),
+             'spec': '500g', 'qty': 1, 'priceText': '58.00'},
+        ],
     },
 }
 
@@ -2581,12 +2772,7 @@ EXTRA_STATES = [
     ('pages/merchant-goods-platform-off/index', '商家商品·平台下架',
      'pages/merchant/goods-list/index'),
     ('pages/order-detail-express/index', '订单详情·待收货',
-     'pages/order-detail/index'),
-    # 两店购物车拆单：默认结算页只有单店，跨店的分组/小计/合计运费必须单独出帧
-    ('pages/order-confirm-multishop/index', '确认订单·跨店拆单',
-     'pages/order-confirm/index'),
-    # 售罄态与自购抵扣都是「同页不同状态」，默认态压根看不到这几块 UI
-    ('pages/goods-detail-soldout/index', '商品详情·已售罄',
+     'pages/order-detail/index'),    ('pages/goods-detail-soldout/index', '商品详情·已售罄',
      'pages/goods-detail/index'),
     ('pages/goods-detail-own/index', '商品详情·自己店铺商品',
      'pages/goods-detail/index'),

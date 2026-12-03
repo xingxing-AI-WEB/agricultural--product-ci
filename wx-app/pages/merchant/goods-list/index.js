@@ -30,6 +30,33 @@ Page({
       stockFilter: query && query.stock === 'alert' ? 'alert' : '',
     });
     track.track('page_view', { pageName: 'merchant_goods' }, 'merchant');
+    this.loadCounts();
+  },
+
+  /**
+   * 页签上的数量（设计稿 M20：「全部 8 / 在售 5 / 已下架 2 / 平台下架 1」）。
+   * 单独打四个统计请求，失败就留空——数量只是辅助信息，不该拖垮列表。
+   */
+  loadCounts: function () {
+    const self = this;
+    const keys = ['all', '1', '0', '2'];
+    return Promise.all(keys.map(function (key) {
+      return api
+        .getMerchantGoods({ status: key, pageNum: 1, pageSize: 1 })
+        .then(function (res) {
+          return { key: key, count: (res && res.total !== undefined) ? res.total : (res && res.list ? res.list.length : 0) };
+        })
+        .catch(function () {
+          return { key: key, count: undefined };
+        });
+    })).then(function (rows) {
+      const map = {};
+      rows.forEach(function (r) { map[r.key] = r.count; });
+      const tabs = self.data.tabs.map(function (t) {
+        return Object.assign({}, t, { count: map[t.key] });
+      });
+      self.setData({ tabs: tabs });
+    }).catch(function () {});
   },
 
   onShow: function () {

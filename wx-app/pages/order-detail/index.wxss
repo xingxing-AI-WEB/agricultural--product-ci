@@ -318,3 +318,191 @@
   color: #2F5C46;
   font-weight: 600;
 }
+
+
+/* ===== M37 设计稿对齐 ===== */
+
+/* 状态头：深绿横幅 + 右上纸胶带发芽纸片（设计稿 M37） */
+.od-head {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24rpx;
+  background: linear-gradient(135deg, #3B6A50 0%, #2F5C46 60%, #234535 100%);
+  box-shadow: none;
+  padding: 32rpx 28rpx;
+}
+.od-head-t {
+  font-size: 44rpx;
+  font-weight: 700;
+  letter-spacing: 2rpx;
+}
+.od-head-d {
+  font-size: 23rpx;
+  margin-top: 10rpx;
+}
+/* 右上角纸片装饰 */
+.od-head::after {
+  content: '';
+  position: absolute;
+  right: -20rpx;
+  top: 16rpx;
+  width: 130rpx;
+  height: 110rpx;
+  background:
+    linear-gradient(160deg, rgba(240, 230, 205, 0.95) 0%, rgba(226, 212, 180, 0.9) 100%);
+  border-radius: 6rpx;
+  transform: rotate(8deg);
+  box-shadow: 0 6rpx 16rpx rgba(0, 0, 0, 0.18);
+  z-index: 0;
+}
+/* 纸片上的胶带 */
+.od-head::before {
+  content: '';
+  position: absolute;
+  right: 46rpx;
+  top: 4rpx;
+  width: 40rpx;
+  height: 34rpx;
+  background: rgba(196, 150, 80, 0.75);
+  transform: rotate(38deg);
+  z-index: 1;
+}
+
+/* 卡片：浅底圆角 */
+.od-card {
+  background: #FFFDF6;
+  border-radius: 24rpx;
+  border-color: #E6D7BC;
+  padding: 26rpx;
+}
+.od-title {
+  font-size: 29rpx;
+  font-weight: 700;
+  color: #3B3226;
+  margin-bottom: 16rpx;
+}
+
+/* 配送信息：左标签（浅灰）右值 */
+.od-row-lb {
+  font-size: 24rpx;
+  color: #A79A84;
+}
+.od-row-val {
+  font-size: 25rpx;
+  color: #3B3226;
+}
+
+/* 收货信息：无图标，两行纯文字（设计稿 M37） */
+.od-receiver-ic {
+  display: none;
+}
+.od-receiver {
+  gap: 0;
+}
+.od-receiver-line {
+  font-size: 27rpx;
+  color: #3B3226;
+}
+.od-receiver-addr {
+  font-size: 24rpx;
+  color: #8C7E68;
+  margin-top: 8rpx;
+}
+
+/* 商品：规格带数量 + 浅绿「助我农户」标签 */
+.od-sp {
+  font-size: 22rpx;
+  color: #A79A84;
+}
+.od-farmer {
+  display: inline-block;
+  margin-top: 10rpx;
+  padding: 4rpx 16rpx;
+  border-radius: 8rpx;
+  background: #E7EFE6;
+  color: #2F5C46;
+  font-size: 20rpx;
+  font-weight: 600;
+}
+.od-price {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #E8802F;
+}
+.od-qty {
+  display: none;
+}
+
+/* 费用明细：实付橙色大字 */
+.od-total-num {
+  color: #E8802F;
+  font-size: 40rpx;
+}
+.od-row-val.c-green {
+  color: #E8802F;
+}
+
+/* 这一单帮到了谁：浅绿卡（设计稿 M37） */
+.od-impact-card {
+  background: #E7EFE6;
+  border-color: rgba(47, 92, 70, 0.12);
+  position: relative;
+  overflow: hidden;
+}
+.od-impact-title {
+  font-size: 29rpx;
+  font-weight: 700;
+  color: #2F5C46;
+  margin-bottom: 12rpx;
+}
+/* 右侧爱心苗装饰 */
+.od-impact-art {
+  position: absolute;
+  right: 24rpx;
+  bottom: 14rpx;
+  width: 96rpx;
+  height: 120rpx;
+  background:
+    radial-gradient(ellipse at 50% 30%, #E8802F 0%, #E8802F 42%, transparent 43%) 26rpx 0 / 44rpx 44rpx no-repeat,
+    radial-gradient(ellipse at 30% 30%, rgba(120, 160, 130, 0.7), rgba(120, 160, 130, 0.14) 72%) 4rpx 40rpx / 56rpx 84rpx no-repeat,
+    radial-gradient(ellipse at 30% 30%, rgba(140, 175, 145, 0.6), rgba(140, 175, 145, 0.12) 72%) 42rpx 56rpx / 54rpx 76rpx no-repeat;
+  pointer-events: none;
+}
+.od-impact {
+  font-size: 25rpx;
+  color: #3B3226;
+  line-height: 1.7;
+}
+.od-impact-love {
+  color: #2F5C46;
+  font-weight: 600;
+}
+
+/* 物流轨迹：点更小、时间在下 */
+.trace-item.on .trace-dot {
+  background: #2F5C46;
+  border-color: #2F5C46;
+}
+.trace-item.on .trace-text {
+  color: #3B3226;
+}
+.trace-text {
+  font-size: 24rpx;
+  color: #7A6C58;
+}
+.trace-time {
+  font-size: 21rpx;
+  color: #A79A84;
+}
+
+/* 底部按钮：描边 + 实心（设计稿 M37） */
+.od-btn-ghost {
+  background: #FFFDF6;
+  border: 1rpx solid #2F5C46;
+  color: #2F5C46;
+}
+.od-btn-primary {
+  background: #2F5C46;
+  border: 1rpx solid #2F5C46;
+  color: #FFFDF6;
+}

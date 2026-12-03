@@ -389,6 +389,8 @@ function feedCard(d, row, boosts) {
       };
     }),
     minPriceFen: prices.length ? Math.min.apply(null, prices) : Number(goods.price || 0),
+    // 首页便签用的主图（设计稿 M30：右侧纸片上方的小图）
+    goodsImage: (saleableGoods[0] && saleableGoods[0].mainImage) || goods.mainImage || '',
     videoUrl: row.videoUrl || '',
     videoPoster: row.posterUrl || '',
     videoDurationSec: Number(row.durationSec || 0),

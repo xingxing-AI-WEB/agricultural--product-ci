@@ -32,6 +32,36 @@ Page({
       : '1';
     this.setData({ tab: tab, focusOrderNo: query && query.focus ? String(query.focus) : '' });
     track.track('page_view', { pageName: 'merchant_orders' }, 'merchant');
+    this.loadCounts();
+  },
+
+  /**
+   * 页签数量角标（设计稿 M21：待发货 3 / 售后中 1）。
+   * 单独打四个统计请求；失败就留空 —— 角标只是辅助信息，不该拖垮列表。
+   */
+  loadCounts: function () {
+    const self = this;
+    const keys = ['1', '2', '5', 'all'];
+    return Promise.all(keys.map(function (key) {
+      return api
+        .getMerchantOrders({ status: key, pageNum: 1, pageSize: 1 })
+        .then(function (res) {
+          const total = res && res.total !== undefined
+            ? res.total
+            : (res && res.list ? res.list.length : 0);
+          return { key: key, count: total };
+        })
+        .catch(function () {
+          return { key: key, count: 0 };
+        });
+    })).then(function (rows) {
+      const map = {};
+      rows.forEach(function (r) { map[r.key] = r.count; });
+      const tabs = self.data.tabs.map(function (t) {
+        return Object.assign({}, t, { count: map[t.key] });
+      });
+      self.setData({ tabs: tabs });
+    }).catch(function () {});
   },
 
   onShow: function () {

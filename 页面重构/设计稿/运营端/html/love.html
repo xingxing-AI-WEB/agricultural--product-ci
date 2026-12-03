@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>爱心值台账 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：顶部校验卡五列 + 不平明细差额 */
+  .verify-kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; margin-bottom: 16px; }
+  .diff-num { font-family: var(--font-serif); font-weight: 600; }
+  .diff-num.pos { color: var(--danger); }
+  .diff-num.neg { color: var(--amount-700); }
+  .dialog-label { font-size: var(--fs-12); color: var(--text-weak); margin: 18px 0 8px; }
+  .radio-line { display: flex; gap: 20px; font-size: var(--fs-13); color: var(--text-strong); }
+  .payee-missing { color: var(--danger); font-weight: 500; }
+</style>
+</head>
+<body>
+
+<div class="app-frame">
+  <aside class="sidebar">
+    <div class="logo-row"><div class="logo-mark">乡</div><div class="brand-name">乡善集</div></div>
+    <div class="brand-sub">运营管理平台</div>
+
+    <div class="menu-group-title">支撑</div>
+    <div class="menu-item"><span class="mi-ico">●</span>工作台</div>
+    <div class="menu-item"><span class="mi-ico">●</span>数据统计</div>
+
+    <div class="menu-group-title">人和货</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>农户管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>用户查询</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>店铺管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>订单管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>发货与收货</div>
+
+    <div class="menu-group-title">钱 · 资金与结算</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>分账参数配置</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>结算管理</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>分销佣金</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>资金台账</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>结算对账</div>
+    <div class="menu-item active"><span class="mi-ico">¥</span>爱心值台账</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>爱心值兑换单</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>爱心捐赠台账</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>公益时长台账</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>自捐拦截复核</div>
+
+    <div class="sidebar-footer">
+      <div class="avatar">营</div>
+      <div>运营·林青<br><span style="color:var(--brand-400);font-size:12px;">平台运营组</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">乡善集 › <b>钱 · 资金与结算 › 爱心值台账</b></div>
+      <div class="search-box">⌕ 搜索订单、商品或农户 <span style="margin-left:auto;">Ctrl K</span></div>
+      <div class="topbar-right">
+        <div class="bell">🔔<span class="dot">5</span></div>
+        <div>运营·林青 ▾</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="page-head">
+        <div>
+          <div class="ph-title">爱心值台账</div>
+          <div class="ph-sub">爱心值账户 / 流水总台账 · 账实校验 · 运营发放（超管）与透支追偿</div>
+        </div>
+        <div class="ph-extra">
+          <span class="badge info">单位：爱心值个数，不经元换算</span>
+        </div>
+      </div>
+
+      <!-- 1. 顶部账实校验卡 -->
+      <div class="verify-kpis">
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">①</span>账户数</div>
+          <div class="kpi-value">86<span class="unit">户</span></div>
+          <div class="kpi-foot"><span class="kpi-hint">已开通爱心值账户</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">②</span>流水笔数</div>
+          <div class="kpi-value">1,204<span class="unit">笔</span></div>
+          <div class="kpi-foot"><span class="kpi-hint">含发放 / 消耗 / 回滚全量</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">③</span>合计余额</div>
+          <div class="kpi-value">18,642<span class="unit">个</span></div>
+          <div class="kpi-foot"><span class="kpi-hint">全部账户余额合计</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">④</span>累计发放消耗</div>
+          <div class="kpi-value">62,380<span class="unit">个</span></div>
+          <div class="kpi-foot"><span class="kpi-hint">发放 + 消耗 双向累计</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">⑤</span>校验结果</div>
+          <div class="kpi-value">2<span class="unit">不平户</span></div>
+          <div class="kpi-foot"><span class="badge danger">账实不平</span> · 校验于 11-30 23:50</div>
+        </div>
+      </div>
+
+      <!-- 不平账户明细（账实校验不平时内嵌） -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div>
+            <div class="pc-title">不平账户明细</div>
+            <div class="pc-sub">校验不平 · 2 户 · 可逐户核查流水后重跑校验</div>
+          </div>
+          <div class="pc-extra"><button class="btn sm" type="button">重跑校验</button></div>
+        </div>
+        <div class="pc-body no-pad">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>用户</th>
+                  <th>账户余额</th>
+                  <th>流水合计</th>
+                  <th>差额</th>
+                  <th>说明</th>
+                  <th style="width:120px;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>韦守田<div class="cell-weak">ID 7634</div></td>
+                  <td>1,280 个</td>
+                  <td>1,274 个</td>
+                  <td><span class="diff-num pos">+6</span> 个</td>
+                  <td class="cell-weak">一笔退款回滚未同步，账户已挂起核查</td>
+                  <td><div class="row-actions"><a class="act" href="#">查看流水</a></div></td>
+                </tr>
+                <tr>
+                  <td>蓝阿婆<div class="cell-weak">ID 7712</div></td>
+                  <td>86 个</td>
+                  <td>92 个</td>
+                  <td><span class="diff-num neg">-6</span> 个</td>
+                  <td class="cell-weak">兑换退回记录延迟入账，已重跑流水对账</td>
+                  <td><div class="row-actions"><a class="act" href="#">查看流水</a></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. 台账主面板：Tab + 工具栏 + 账户表 + 分页 -->
+      <div class="panel-card">
+        <div class="toolbar">
+          <!-- 主 Tab：账户 / 流水 / 退款回滚 -->
+          <div class="filter-tabs">
+            <div class="filter-tab active">账户<span class="badge">86</span></div>
+            <div class="filter-tab">流水<span class="badge">1,204</span></div>
+            <div class="filter-tab">退款回滚</div>
+          </div>
+          <input class="input placeholder" type="text" placeholder="搜索用户昵称 / 用户 ID">
+          <!-- 类型 Tab -->
+          <div class="filter-tabs">
+            <div class="filter-tab active">全部类型</div>
+            <div class="filter-tab">卖货回馈</div>
+            <div class="filter-tab">推荐奖励</div>
+            <div class="filter-tab">首单奖励</div>
+            <div class="filter-tab">每日暖心</div>
+            <div class="filter-tab">爱心捐赠</div>
+            <div class="filter-tab">公益时长</div>
+            <div class="filter-tab">兑换消耗</div>
+            <div class="filter-tab">兑换退回</div>
+            <div class="filter-tab">自购抵扣</div>
+            <div class="filter-tab">运营发放</div>
+          </div>
+          <span class="grow"></span>
+          <button class="btn" type="button">查询</button>
+          <button class="btn primary" type="button">+ 发放爱心值</button>
+        </div>
+
+        <!-- 账户 Tab 表格 -->
+        <div class="pc-body no-pad">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>用户</th>
+                  <th>余额（个）</th>
+                  <th>可换零钱</th>
+                  <th>累计发放消耗</th>
+                  <th>恒等式</th>
+                  <th>开通时间</th>
+                  <th>最近变动</th>
+                  <th style="width:130px;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>韦守田<div class="cell-weak">ID 7634</div></td>
+                  <td class="cell-strong">1,280</td>
+                  <td class="cell-amount">¥160.00</td>
+                  <td>3,560 个</td>
+                  <td><span class="badge success">余额 = 可换 + 可捐</span></td>
+                  <td class="cell-weak">2025-03-12</td>
+                  <td class="cell-weak">11-30 · 卖货回馈 +24</td>
+                  <td><div class="row-actions"><a class="act" href="#">查看</a><a class="act" href="#">发放</a></div></td>
+                </tr>
+                <tr>
+                  <td>蓝阿婆<div class="cell-weak">ID 7712</div></td>
+                  <td class="cell-strong">86</td>
+                  <td><span class="badge warning">仅可捐赠</span></td>
+                  <td>2,104 个</td>
+                  <td><span class="badge success">余额 = 可换 + 可捐</span></td>
+                  <td class="cell-weak">2025-05-08</td>
+                  <td class="cell-weak">11-29 · 兑换退回 +6</td>
+                  <td><div class="row-actions"><a class="act" href="#">查看</a><a class="act" href="#">发放</a></div></td>
+                </tr>
+                <tr>
+                  <td>石守业<div class="cell-weak">ID 7108</div></td>
+                  <td class="cell-strong">2,040</td>
+                  <td class="cell-amount">¥255.00</td>
+                  <td>5,820 个</td>
+                  <td><span class="badge success">余额 = 可换 + 可捐</span></td>
+                  <td class="cell-weak">2025-02-20</td>
+                  <td class="cell-weak">11-30 · 推荐奖励 +80</td>
+                  <td><div class="row-actions"><a class="act" href="#">查看</a><a class="act" href="#">发放</a></div></td>
+                </tr>
+                <tr>
+                  <td>梁秀兰<div class="cell-weak">ID 7321</div></td>
+                  <td class="cell-strong">420</td>
+                  <td class="cell-amount">¥52.50</td>
+                  <td>1,260 个</td>
+                  <td><span class="badge success">余额 = 可换 + 可捐</span></td>
+                  <td class="cell-weak">2025-06-11</td>
+                  <td class="cell-weak">11-28 · 公益时长 +5</td>
+                  <td><div class="row-actions"><a class="act" href="#">查看</a><a class="act" href="#">发放</a></div></td>
+                </tr>
+                <tr>
+                  <td>陈石保<div class="cell-weak">ID 7455</div></td>
+                  <td class="cell-strong">1,908</td>
+                  <td class="cell-amount">¥238.50</td>
+                  <td>4,010 个</td>
+                  <td><span class="badge success">余额 = 可换 + 可捐</span></td>
+                  <td class="cell-weak">2025-04-02</td>
+                  <td class="cell-weak">11-30 · 每日暖心 +3</td>
+                  <td><div class="row-actions"><a class="act" href="#">查看</a><a class="act" href="#">发放</a></div></td>
+                </tr>
+                <tr>
+                  <td>韦小满<div class="cell-weak">ID 8201</div></td>
+                  <td class="cell-strong">64</td>
+                  <td class="cell-amount">¥8.00</td>
+                  <td>386 个</td>
+                  <td><span class="badge success">余额 = 可换 + 可捐</span></td>
+                  <td class="cell-weak">2025-09-01</td>
+                  <td class="cell-weak">11-27 · 爱心捐赠 -120</td>
+                  <td><div class="row-actions"><a class="act" href="#">查看</a><a class="act" href="#">发放</a></div></td>
+                </tr>
+                <tr>
+                  <td>蓝守成<div class="cell-weak">ID 7690</div></td>
+                  <td class="cell-strong">512</td>
+                  <td><span class="badge warning">仅可捐赠</span></td>
+                  <td>1,740 个</td>
+                  <td><span class="badge success">余额 = 可换 + 可捐</span></td>
+                  <td class="cell-weak">2025-07-19</td>
+                  <td class="cell-weak">11-26 · 卖货回馈 +16</td>
+                  <td><div class="row-actions"><a class="act" href="#">查看</a><a class="act" href="#">发放</a></div></td>
+                </tr>
+                <tr>
+                  <td>石秀英<div class="cell-weak">ID 7553</div></td>
+                  <td class="cell-strong">980</td>
+                  <td class="cell-amount">¥122.50</td>
+                  <td>2,680 个</td>
+                  <td><span class="badge success">余额 = 可换 + 可捐</span></td>
+                  <td class="cell-weak">2025-08-30</td>
+                  <td class="cell-weak">11-30 · 运营发放 +100</td>
+                  <td><div class="row-actions"><a class="act" href="#">查看</a><a class="act" href="#">发放</a></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pager">
+          <span>共 86 户</span>
+          <div class="pages">
+            <span class="pg">‹</span>
+            <span class="pg active">1</span>
+            <span class="pg">2</span>
+            <span class="pg">3</span>
+            <span class="pg">4</span>
+            <span class="pg">9</span>
+            <span class="pg">›</span>
+            <span class="cell-weak">10 户/页</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. 发放爱心值弹窗 mock -->
+      <div class="dialog-label">弹窗态 · 「发放爱心值」（超管权限，只增不减）</div>
+      <div class="dialog-mock">
+        <div class="dm-mask-note"></div>
+        <div class="dm-head">
+          发放爱心值
+          <span class="dm-close">×</span>
+        </div>
+        <div class="dm-body">
+          <div class="alert warning">
+            <span>⚠</span>
+            <div>爱心值只增不减：发放仅计入账户余额，不产生现金支出，请核对用户与数量后提交。</div>
+          </div>
+          <div class="form-row">
+            <div class="fr-label"><span class="req">*</span>发放对象</div>
+            <div class="fr-control"><input class="input" style="width:100%;" type="text" placeholder="搜索用户昵称 / 用户 ID，如「石守业」"></div>
+          </div>
+          <div class="form-row">
+            <div class="fr-label"><span class="req">*</span>发放数量</div>
+            <div class="fr-control">
+              <input class="input" style="width:160px;" type="text" value="100">
+              <span class="cell-weak" style="margin-left:8px;">个（整数，≥1）</span>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="fr-label"><span class="req">*</span>发放原因</div>
+            <div class="fr-control"><input class="input" style="width:100%;" type="text" placeholder="如：助残日活动暖心补贴（将记入操作日志）"></div>
+          </div>
+          <div class="form-row">
+            <div class="fr-label">二次确认</div>
+            <div class="fr-control">
+              <label style="display:flex;align-items:center;gap:8px;font-size:13px;">
+                <input type="checkbox" checked> 已核对用户与数量，本次发放不可撤销
+              </label>
+            </div>
+          </div>
+          <div class="cell-weak">幂等控制：同一请求重复提交不会重复入账。</div>
+        </div>
+        <div class="dm-foot">
+          <button class="btn" type="button">取消</button>
+          <button class="btn primary" type="button">确认发放</button>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§4.6 · 页面标识：love</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

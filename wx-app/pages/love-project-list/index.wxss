@@ -1,13 +1,150 @@
+
+/* ============================================================
+ * 公益项目列表（设计稿 M13）
+ * 结构：大图封面 + 推荐角标 → 标题/副标 → 橙色进度条+百分比
+ *       → 三列金额（已筹 / 目标 / 支持人数）
+ * ============================================================ */
+
 .lp-state { padding: 160rpx 32rpx; text-align: center; color: #7A6C58; }
-.lp-list { padding: 24rpx 28rpx 80rpx; }
-.lp-card { margin-bottom: 24rpx; display: flex; gap: 20rpx; padding: 20rpx; background: #FFFDF6;
-  border: 1rpx solid #E6D7BC; border-radius: 22rpx; box-shadow: 0 5rpx 0 rgba(230,215,188,.45); }
-.lp-cover { width: 190rpx; height: 150rpx; border-radius: 16rpx; background: #EFE9DC; flex: 0 0 auto; }
-.lp-main { flex: 1; min-width: 0; }
-.lp-hd { display: flex; align-items: center; gap: 10rpx; }
-.lp-title { font-size: 29rpx; font-weight: 700; color: #3B3226; }
-.lp-tag { padding: 2rpx 10rpx; border-radius: 8rpx; background: #DDE9DA; color: #2F5C46; font-size: 19rpx; }
-.lp-sub { margin-top: 6rpx; font-size: 22rpx; color: #7A6C58; }
-.lp-bar { margin-top: 18rpx; height: 10rpx; border-radius: 8rpx; background: #EFE9DC; overflow: hidden; }
-.lp-bar-in { height: 100%; background: #C9642F; }
-.lp-meta { margin-top: 8rpx; font-size: 20rpx; color: #A79A84; }
+.lp-list { padding: 24rpx 28rpx 0; }
+
+/* 卡片：上封面下内容，整卡白底圆角 */
+.lp-card {
+  margin-bottom: 26rpx;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  border-radius: 24rpx;
+  overflow: hidden;
+  box-shadow: 0 5rpx 0 rgba(230, 215, 188, 0.45);
+}
+
+/* 封面大图 */
+.lp-cover-wrap {
+  position: relative;
+  width: 100%;
+  height: 320rpx;
+}
+.lp-cover {
+  width: 100%;
+  height: 100%;
+  background: #EFE9DC;
+  display: block;
+}
+
+/* 推荐角标：右下角浅橙胶囊 + 爱心 */
+.lp-recommend {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 8rpx 22rpx 10rpx 20rpx;
+  background: #FDEBDA;
+  border-top-left-radius: 20rpx;
+  color: #B55627;
+  font-size: 22rpx;
+  font-weight: 600;
+  letter-spacing: 1rpx;
+}
+.lp-recommend .ic {
+  width: 24rpx;
+  height: 24rpx;
+}
+
+/* 内容区 */
+.lp-main {
+  padding: 24rpx 26rpx 26rpx;
+}
+
+.lp-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #3B3226;
+  line-height: 1.4;
+}
+.lp-sub {
+  margin-top: 6rpx;
+  font-size: 23rpx;
+  color: #7A6C58;
+}
+
+/* 进度条 + 百分比 */
+.lp-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin-top: 20rpx;
+}
+.lp-bar {
+  flex: 1;
+  min-width: 0;
+  height: 12rpx;
+  border-radius: 8rpx;
+  background: #EFE9DC;
+  overflow: hidden;
+}
+.lp-bar-in {
+  height: 100%;
+  background: #E8802F;
+  border-radius: 8rpx;
+}
+.lp-percent {
+  flex: 0 0 auto;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #7A6C58;
+}
+
+/* 三列金额 */
+.lp-stats {
+  display: flex;
+  align-items: flex-start;
+  margin-top: 22rpx;
+}
+.lp-stat {
+  flex: 1;
+  min-width: 0;
+  border-right: 1rpx solid #EFE7D8;
+  padding-left: 26rpx;
+}
+.lp-stat:first-child {
+  padding-left: 0;
+}
+.lp-stat:nth-child(2) {
+  border-right: none;
+}
+.lp-stat-k {
+  font-size: 21rpx;
+  color: #8C7E68;
+}
+.lp-stat-v {
+  margin-top: 4rpx;
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #3B3226;
+  line-height: 1.3;
+}
+/* 已筹金额用橙色（设计稿） */
+.lp-stat:first-child .lp-stat-v {
+  color: #E8802F;
+}
+/* 支持人数：右对齐、灰色、竖排居中 */
+.lp-stat:nth-child(3) {
+  border-right: none;
+  padding-left: 26rpx;
+}
+.lp-stat-k-sup {
+  color: #7A6C58;
+  padding-top: 4rpx;
+  white-space: nowrap;
+  text-align: right;
+}
+
+/* 到底了 */
+.lp-end {
+  text-align: center;
+  font-size: 22rpx;
+  color: #A79A84;
+  padding: 30rpx 0 50rpx;
+}

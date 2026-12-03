@@ -54,6 +54,8 @@ export interface OperationLogItem {
   ip: string
   location: string
   createTime: string
+  /** 操作结果（成功/失败）；后端暂未下发，列为设计稿预留，缺失时显示「—」 */
+  result?: string
 }
 
 export interface MaterialLogItem {

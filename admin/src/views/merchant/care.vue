@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 商家 · 爱心与荣誉
+ * 商家 · 爱心与荣誉（A28）
  *
  * 平台口径是「商家 = 助残农户」，所以这一页对所有商家开放，不按店铺/农户区分。
  * 农户档案由服务端解析：农户账号直接取，店铺商家按「本店供货农户」推断。
@@ -8,14 +8,22 @@
  *
  * 设计上刻意不放「爱心值可提现」这类暗示：爱心值是 C 端用户侧的资产，
  * 商家这里看到的是「有多少人愿意定向支持我」——这是荣誉，不是余额。
+ *
+ * 视觉对齐：关联成功 alert + 农户抬头面板 + 4 KPI + 勋章网格 +
+ * 两栏（支持过我的人 / 支持时段分布柱图）+ 定向捐赠明细表。
  */
 import { computed, onMounted, ref } from 'vue'
+import type { EChartsOption } from 'echarts'
+import { CHART_INK, CHART_PALETTE } from '@/utils/chartTheme'
 import { merchantApi, type MerchantCare } from '@/api/merchant'
 import { fen2yuan, formatAmountCompact } from '@/utils/money'
 // 地区文本去重（直辖市省名市名同名 → 压成「天津市武清区」）
 import { dedupeRegionText } from '@/utils/region'
+import { createLoadGuard } from '@/utils/seq'
+import { runLoad } from '@/utils/pageLoad'
 import KpiCard from '@/components/KpiCard.vue'
 import PanelCard from '@/components/PanelCard.vue'
+import ChartBox from '@/components/ChartBox.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 
 const loading = ref(false)
@@ -34,24 +42,92 @@ const certTone = computed<'g' | 'o' | 'r' | 'n'>(() => {
   return 'n'
 })
 
+const loadGuard = createLoadGuard()
+
 async function load(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   loadError.value = ''
   try {
-    data.value = await merchantApi.care()
+    const res = await merchantApi.care()
+    if (!loadGuard.isLatest(my)) return
+    data.value = res
   } catch (e) {
-    loadError.value = (e as Error)?.message || '爱心数据加载失败'
+    if (loadGuard.isLatest(my)) loadError.value = (e as Error)?.message || '爱心数据加载失败'
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 
-onMounted(load)
+onMounted(() => runLoad(load, 'load'))
 
 /** 勋章图标是语义名（leaf / award / trending-up），后台直接取名字首字做徽记 */
 function badgeChar(name: string): string {
   return (name || '荣').slice(0, 1)
 }
+
+/**
+ * 支持时段分布：优先用后端 hourDist；后端未下发时，用捐赠记录 createTime 里的小时兜底。
+ * 当前后端只返回 YYYY-MM-DD（无小时），所以会显示空图并给出「暂无时段数据」提示，
+ * 不伪造柱高。缺接口见交付报告。
+ */
+const hourDist = computed<number[]>(() => {
+  if (Array.isArray(data.value?.hourDist) && data.value?.hourDist?.length === 24) return data.value!.hourDist!
+  const buckets = Array.from({ length: 24 }, () => 0)
+  let hasHour = false
+  ;(data.value?.donations ?? []).forEach((d) => {
+    const m = /[ T](\d{1,2}):/.exec(d.createTime || '')
+    if (m) {
+      const h = Number(m[1])
+      if (h >= 0 && h < 24) {
+        buckets[h] += 1
+        hasHour = true
+      }
+    }
+  })
+  return hasHour ? buckets : Array.from({ length: 24 }, () => 0)
+})
+
+const hasHourData = computed(() => hourDist.value.some((v) => v > 0))
+
+const hourOption = computed<EChartsOption>(() => ({
+  tooltip: { trigger: 'axis', renderMode: 'richText', confine: true },
+  grid: { left: 8, right: 8, top: 20, bottom: 4, containLabel: true },
+  xAxis: {
+    type: 'category',
+    data: Array.from({ length: 24 }, (_, i) => `${i}`),
+    axisLine: { lineStyle: { color: CHART_INK.axis } },
+    axisTick: { show: false },
+    axisLabel: { fontSize: 10, color: CHART_INK.label, interval: 2 },
+  },
+  yAxis: {
+    type: 'value',
+    minInterval: 1,
+    splitLine: { lineStyle: { color: CHART_INK.split } },
+    axisLabel: { fontSize: 10, color: CHART_INK.label },
+  },
+  series: [
+    {
+      type: 'bar',
+      barMaxWidth: 14,
+      itemStyle: { color: CHART_PALETTE[0], borderRadius: [3, 3, 0, 0] },
+      data: hourDist.value,
+    },
+  ],
+}))
+
+const peakText = computed(() => {
+  if (!hasHourData.value) return '暂无时段数据，后端补齐支持时间后展示高峰'
+  const rows = hourDist.value
+  let best = 0
+  rows.forEach((v, i) => { if (v > rows[best]) best = i })
+  return `支持最集中在 ${String(best).padStart(2, '0')}:00 前后，晚市时段可多回复买家留言`
+})
+
+/** 支持过我的人按爱心值降序（后端按时间返回，设计稿按爱心值排序） */
+const sortedSupporters = computed(() =>
+  (data.value?.supporters ?? []).slice().sort((a, b) => b.loveAmount - a.loveAmount),
+)
 </script>
 
 <template>
@@ -63,7 +139,6 @@ function badgeChar(name: string): string {
       show-icon
       title="爱心数据暂时取不到"
       :description="loadError"
-      style="margin-bottom: 16px"
     />
 
     <el-alert
@@ -73,257 +148,242 @@ function badgeChar(name: string): string {
       show-icon
       title="本店还没关联助残农户档案"
       :description="data.tip"
-      style="margin-bottom: 16px"
+    />
+
+    <el-alert
+      v-else-if="data?.linked && farmer"
+      type="success"
+      :closable="false"
+      show-icon
+      :title="`已关联农户档案：${farmer.name}（${farmer.certStatusText}）`"
+      description="以下荣誉数据来自买家对本店的定向支持。"
     />
 
     <template v-if="data?.linked !== false">
-    <section v-if="farmer" class="hero">
-      <div class="hero-main">
-        <div class="hero-title">
-          {{ farmer.name }}
-          <StatusBadge :tone="certTone" :text="farmer.certStatusText" />
-        </div>
-        <div class="hero-meta">
-          <span v-if="farmer.regionText">{{ dedupeRegionText(farmer.regionText) }}</span>
-          <span v-if="farmer.disabilityType">· {{ farmer.disabilityType }}</span>
-          <span v-if="farmer.businessType">· {{ farmer.businessType }}</span>
-        </div>
-        <p class="hero-note">
-          这些爱心来自买家在小程序里的定向支持。昵称已脱敏，平台只公示善意、不公示身份。
-        </p>
-      </div>
-      <div class="hero-badge">
-        <span class="hero-badge-n">{{ kpi?.medalCount ?? 0 }}</span>
-        <span class="hero-badge-l">枚荣誉勋章</span>
-      </div>
-    </section>
-
-    <div class="kpi-grid">
-      <KpiCard
-        label="支持人次"
-        :value="kpi?.supporterCount ?? 0"
-        unit="次"
-        icon="Present"
-        icon-bg="#3E8E5F"
-        :delta-text="(kpi?.supporterCount ?? 0) > 0 ? '有人在为你加油' : '还没有定向支持'"
-      />
-      <KpiCard
-        label="累计收到爱心值"
-        :value="kpi?.totalLove ?? 0"
-        icon="Star"
-        icon-bg="#d97706"
-        delta-text="买家捐赠折算"
-      />
-      <KpiCard
-        label="捐赠总额"
-        :value="formatAmountCompact(kpi?.totalAmountFen ?? 0)"
-        icon="Money"
-        icon-bg="#2E6B4A"
-        :delta-text="`其中归属本店 ${formatAmountCompact(kpi?.farmerAmountFen ?? 0)}`"
-      />
-      <KpiCard
-        label="荣誉勋章"
-        :value="kpi?.medalCount ?? 0"
-        unit="枚"
-        icon="Trophy"
-        icon-bg="#2563eb"
-        :delta-text="(kpi?.medalCount ?? 0) > 0 ? '来自平台勋章体系' : '继续经营可解锁'"
-      />
-    </div>
-
-    <PanelCard title="荣誉勋章" subtitle="平台按经营与贡献自动点亮">
-      <div v-if="!(data?.medals.length ?? 0)" class="empty">
-        还没有点亮勋章。保持稳定出单、完善店铺故事，会自动解锁。
-      </div>
-      <ul v-else class="medal-list">
-        <li v-for="m in data?.medals" :key="m.code" class="medal">
-          <span class="medal-badge">{{ badgeChar(m.name) }}</span>
-          <div class="medal-main">
-            <div class="medal-nm">{{ m.name }}</div>
-            <div class="medal-desc">{{ m.desc }}</div>
-            <div v-if="m.grantedAt" class="medal-time">{{ String(m.grantedAt).slice(0, 10) }} 点亮</div>
+      <!-- 农户抬头 -->
+      <PanelCard body-class="farmer-hd-bd">
+        <div class="farmer-head">
+          <div class="avatar-lg">{{ farmer ? farmer.name.slice(0, 1) : '农' }}</div>
+          <div class="fm-main">
+            <div class="fm-name">
+              {{ farmer?.name }}
+              <StatusBadge :tone="certTone" :text="farmer?.certStatusText || '—'" />
+            </div>
+            <div class="fm-meta">
+              <span v-if="farmer?.regionText">地区：{{ dedupeRegionText(farmer.regionText) }}</span>
+              <span v-if="farmer?.disabilityType">残疾类型：{{ farmer.disabilityType }}</span>
+              <span v-if="farmer?.businessType">经营类型：{{ farmer.businessType }}</span>
+              <span class="text-muted">买家信息已脱敏展示</span>
+            </div>
           </div>
-        </li>
-      </ul>
-    </PanelCard>
+          <div class="fm-medals">
+            <b>{{ kpi?.medalCount ?? 0 }} 枚</b>
+            <span class="text-dim">荣誉勋章</span>
+          </div>
+        </div>
+      </PanelCard>
 
-    <div class="two-col">
-      <PanelCard title="支持过我的人" :subtitle="`共 ${kpi?.supporterCount ?? 0} 人次（昵称已脱敏）`">
-        <div v-if="!(data?.supporters.length ?? 0)" class="empty">还没有人定向支持，先把店铺故事补完整</div>
-        <ul v-else class="sup-list">
-          <li v-for="(x, i) in data?.supporters" :key="i" class="sup">
-            <span class="sup-nick">{{ x.nickname }}</span>
-            <span class="sup-love">+{{ x.loveAmount }} 爱心值</span>
-            <span class="sup-time">{{ x.time }}</span>
+      <div class="kpi-grid">
+        <KpiCard
+          label="支持人次"
+          :value="kpi?.supporterCount ?? 0"
+          unit="人次"
+          icon="Present"
+          icon-bg="#3E8E5F"
+          delta-text="累计定向支持本店"
+        />
+        <KpiCard
+          label="累计收到爱心值"
+          :value="kpi?.totalLove ?? 0"
+          unit="个"
+          icon="Star"
+          icon-bg="#B45309"
+          delta-text="爱心值按整数个计"
+        />
+        <KpiCard
+          label="捐赠总额"
+          :value="formatAmountCompact(kpi?.totalAmountFen ?? 0)"
+          icon="Money"
+          icon-bg="#2E6B4A"
+          :delta-text="`其中归属本店 ${formatAmountCompact(kpi?.farmerAmountFen ?? 0)}`"
+        />
+        <KpiCard
+          label="荣誉勋章"
+          :value="kpi?.medalCount ?? 0"
+          unit="枚"
+          icon="Trophy"
+          icon-bg="#2563EB"
+          :delta-text="(kpi?.medalCount ?? 0) > 0 ? '来自平台勋章体系' : '继续经营可解锁'"
+        />
+      </div>
+
+      <PanelCard title="荣誉勋章" subtitle="买家定向支持达成的荣誉">
+        <div v-if="!(data?.medals.length ?? 0)" class="empty">
+          还没有点亮勋章。保持稳定出单、完善店铺故事，会自动解锁。
+        </div>
+        <ul v-else class="medal-grid">
+          <li v-for="m in data?.medals" :key="m.code" class="medal-card">
+            <div class="mc-ico">{{ badgeChar(m.name) }}</div>
+            <div class="mc-title">{{ m.name }}</div>
+            <div class="mc-sub">{{ m.desc || (m.grantedAt ? `${String(m.grantedAt).slice(0, 10)} 点亮` : '平台颁发') }}</div>
           </li>
         </ul>
       </PanelCard>
 
-      <PanelCard title="支持时段分布" subtitle="按捐赠发生日期">
-        <div v-if="!(data?.donations.length ?? 0)" class="empty">暂无捐赠记录</div>
-        <ul v-else class="sup-list">
-          <li v-for="d in data?.donations.slice(0, 12)" :key="d.donationNo" class="sup">
-            <span class="sup-nick">{{ d.nickname }}</span>
-            <span class="sup-love">¥{{ fen2yuan(d.amountFen) }}</span>
-            <span class="sup-time">{{ d.createTime }}</span>
-          </li>
-        </ul>
-      </PanelCard>
-    </div>
+      <div class="two-col">
+        <PanelCard title="支持过我的人" subtitle="按支持爱心值排序（昵称已脱敏）">
+          <div v-if="!sortedSupporters.length" class="empty">还没有人定向支持，先把店铺故事补完整</div>
+          <ul v-else class="sup-list">
+            <li v-for="(x, i) in sortedSupporters" :key="i" class="supporter-row">
+              <span class="sa-ava">{{ x.nickname.slice(0, 1) }}</span>
+              <span class="sa-name">{{ x.nickname }}</span>
+              <span class="sa-val">{{ x.loveAmount }} 个</span>
+            </li>
+          </ul>
+        </PanelCard>
 
-    <PanelCard title="定向捐赠明细" subtitle="只含指定支持本店的捐赠" body-class="no-pad">
-      <el-table :data="data?.donations ?? []" empty-text="还没有定向捐赠" style="width: 100%">
-        <el-table-column label="捐赠单号" min-width="170" prop="donationNo" />
-        <el-table-column label="支持者" min-width="120" prop="nickname" />
-        <el-table-column label="爱心值" min-width="100" prop="loveAmount" />
-        <el-table-column label="捐赠金额" min-width="110">
-          <template #default="{ row }">
-            <span class="price"><i>¥</i>{{ fen2yuan(row.amountFen) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="本店所得" min-width="110">
-          <template #default="{ row }">
-            <span class="price"><i>¥</i>{{ fen2yuan(row.farmerFen) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="日期" min-width="120" prop="createTime" />
-      </el-table>
-    </PanelCard>
+        <PanelCard title="支持时段分布" :subtitle="peakText">
+          <div v-if="!hasHourData" class="empty">暂无时段数据（捐赠记录未带小时）</div>
+          <ChartBox v-else :option="hourOption" height="200px" :loading="loading" />
+          <div v-if="hasHourData" class="peak-note">24 小时 · 按定向支持笔数</div>
+        </PanelCard>
+      </div>
+
+      <PanelCard title="定向捐赠明细" subtitle="买家定向支持本店的捐赠记录" body-class="no-pad">
+        <el-table :data="data?.donations ?? []" empty-text="还没有定向捐赠" style="width: 100%">
+          <el-table-column label="捐赠编号" min-width="170" prop="donationNo" />
+          <el-table-column label="支持人" min-width="120" prop="nickname" />
+          <el-table-column label="爱心值" min-width="100">
+            <template #default="{ row }">{{ row.loveAmount }} 个</template>
+          </el-table-column>
+          <el-table-column label="折算金额" min-width="120">
+            <template #default="{ row }">
+              <span class="price"><i class="cny">¥</i>{{ fen2yuan(row.amountFen) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="事由" min-width="200">
+            <template #default="{ row }">{{ row.reason || '—' }}</template>
+          </el-table-column>
+          <el-table-column label="时间" min-width="120" prop="createTime" />
+        </el-table>
+      </PanelCard>
     </template>
   </div>
 </template>
 
 <style scoped lang="scss">
-.hero {
+.farmer-hd-bd {
+  padding: 16px 20px;
+}
+
+.farmer-head {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 18px 20px;
-  margin-bottom: 16px;
-  border-radius: var(--radius);
-  background: linear-gradient(120deg, #1d4f36 0%, #2e6b4a 60%, #3e8e5f 100%);
-  color: #fff;
+  flex-wrap: wrap;
 }
 
-.hero-main {
+.avatar-lg {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--green-700);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-xl);
+  flex: 0 0 52px;
+}
+
+.fm-main {
   flex: 1;
   min-width: 0;
 }
 
-.hero-title {
+.fm-name {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-family: var(--font-serif, serif);
-  font-size: 20px;
+  font-size: var(--fs-xl);
   font-weight: 600;
+  color: var(--ink);
 }
 
-.hero-meta {
-  margin-top: 8px;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.78);
+.fm-meta {
   display: flex;
+  gap: 16px;
   flex-wrap: wrap;
-  gap: 4px 6px;
+  margin-top: 8px;
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
 }
 
-.hero-note {
-  margin: 10px 0 0;
-  font-size: 12px;
-  line-height: 1.6;
-  color: rgba(255, 255, 255, 0.66);
+.fm-medals {
+  margin-left: auto;
+  text-align: right;
+
+  b {
+    display: block;
+    font-family: var(--font-serif);
+    font-size: var(--fs-num);
+    font-weight: 600;
+    color: var(--amber-700);
+    line-height: 1.1;
+  }
+
+  span {
+    font-size: var(--fs-xs);
+  }
 }
 
-.hero-badge {
-  flex: 0 0 auto;
-  text-align: center;
-  padding: 10px 18px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.14);
-}
-
-.hero-badge-n {
-  display: block;
-  font-family: var(--font-serif, serif);
-  font-size: 26px;
-  font-weight: 700;
-}
-
-.hero-badge-l {
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.7);
-}
-
-.kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.two-col {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 12px;
-  margin: 12px 0;
-}
-
-.medal-list {
+/* 勋章网格：4 列等宽卡片 */
+.medal-grid {
   margin: 0;
   padding: 0;
   list-style: none;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
 }
 
-.medal {
-  display: flex;
-  gap: 12px;
-  padding: 12px;
+.medal-card {
+  padding: 18px 16px;
+  text-align: center;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--paper);
+  border-radius: var(--radius-lg);
+  background: hsl(var(--card));
 }
 
-.medal-badge {
-  flex: 0 0 40px;
-  width: 40px;
-  height: 40px;
+.mc-ico {
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 12px;
   border-radius: 50%;
-  display: inline-flex;
+  background: var(--amber-100);
+  border: 1px solid var(--amber-500);
+  display: flex;
   align-items: center;
   justify-content: center;
-  font-family: var(--font-serif, serif);
-  font-size: 18px;
-  font-weight: 700;
-  color: #fff;
-  background: linear-gradient(140deg, #e8933f, #c96a20);
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--amber-700);
 }
 
-.medal-main {
-  min-width: 0;
+.mc-title {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--ink);
 }
 
-.medal-nm {
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.medal-desc {
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--ink-2);
-  line-height: 1.5;
-}
-
-.medal-time {
-  margin-top: 4px;
-  font-size: 11px;
+.mc-sub {
+  margin-top: 6px;
+  font-size: var(--fs-xs);
   color: var(--ink-3);
 }
 
+/* 支持过我的人 */
 .sup-list {
   margin: 0;
   padding: 0;
@@ -332,52 +392,65 @@ function badgeChar(name: string): string {
   overflow-y: auto;
 }
 
-.sup {
+.supporter-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 0;
+  gap: 12px;
+  padding: 10px 0;
   border-bottom: 1px solid var(--line);
-  font-size: 13px;
 
   &:last-child {
     border-bottom: 0;
   }
 }
 
-.sup-nick {
+.sa-ava {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--green-100);
+  color: var(--green-700);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-sm);
+  flex: 0 0 32px;
+}
+
+.sa-name {
   flex: 1;
   min-width: 0;
+  font-size: var(--fs-sm);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.sup-love {
-  color: #d97a2e;
-  font-weight: 500;
+.sa-val {
+  font-family: var(--font-serif);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--amber-700);
+  white-space: nowrap;
 }
 
-.sup-time {
-  flex: 0 0 auto;
-  font-size: 11px;
+.peak-note {
+  margin-top: 8px;
+  font-size: var(--fs-xs);
   color: var(--ink-3);
 }
 
 .empty {
   padding: 32px 0;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--ink-3);
 }
 
 @media (max-width: 1100px) {
-  .kpi-grid {
+  .kpi-grid,
+  .medal-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .two-col {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

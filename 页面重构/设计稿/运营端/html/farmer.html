@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>农户管理 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：弹窗并排、农户头像 */
+  .farmer-avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--brand-100); color: var(--brand-700); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0; }
+  .row-alert { display: block; font-size: var(--fs-12); color: var(--amount-900); margin-top: 2px; }
+  .row-alert.danger { color: var(--danger); }
+  .dm-pair { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+  .dm-pair .dialog-mock { flex: 1; min-width: 380px; }
+  .mat-table td, .mat-table th { padding: 9px 12px; }
+  .mat-pic { width: 44px; height: 44px; border-radius: var(--r-4); background: var(--brand-100); color: var(--brand-700); display: inline-flex; align-items: center; justify-content: center; font-size: 15px; cursor: default; }
+</style>
+</head>
+<body>
+
+<div class="app-frame">
+  <aside class="sidebar">
+    <div class="logo-row"><div class="logo-mark">乡</div><div class="brand-name">乡善集</div></div>
+    <div class="brand-sub">运营管理平台</div>
+
+    <div class="menu-group-title">支撑</div>
+    <div class="menu-item"><span class="mi-ico">●</span>工作台</div>
+    <div class="menu-item"><span class="mi-ico">●</span>数据统计</div>
+
+    <div class="menu-group-title">人和货</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>违禁词库</div>
+    <div class="menu-item active"><span class="mi-ico">≡</span>农户管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>用户查询</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>店铺管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>履约点</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>运费模板</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>订单管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>发货与收货</div>
+
+    <div class="sidebar-footer">
+      <div class="avatar">营</div>
+      <div>运营·林青<br><span style="color:var(--brand-400);font-size:12px;">平台运营组</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">乡善集 › <b>人和货 › 农户管理</b></div>
+      <div class="search-box">⌕ 搜索订单、商品或农户 <span style="margin-left:auto;">Ctrl K</span></div>
+      <div class="topbar-right">
+        <div class="bell">🔔<span class="dot">5</span></div>
+        <div>运营·林青 ▾</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <!-- 3 张统计卡 -->
+      <div class="kpi-grid cols-3">
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">村</span>入驻农户总数</div>
+          <div class="kpi-value">8<span class="unit">户</span></div>
+          <div class="kpi-foot">覆盖 6 个乡村 · 来自 12 份入驻申请</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">✓</span>已认证农户</div>
+          <div class="kpi-value">6<span class="unit">户</span></div>
+          <div class="kpi-foot">认证率 75.0% · 待审核 2 户</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">↑</span>累计带动增收</div>
+          <div class="kpi-value">¥128,600<span class="unit">.00</span></div>
+          <div class="kpi-foot">含待结算 ¥4,200 · 户均 ¥16,075</div>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="pc-head">
+          <div>
+            <div class="pc-title">农户入驻台账</div>
+            <div class="pc-sub">认证审核中心 · 通过后自动开通商家工号（激活码仅显示一次）</div>
+          </div>
+        </div>
+
+        <!-- 工具栏：状态 FilterTabs + 关键词 + 导出 -->
+        <div class="toolbar">
+          <div class="filter-tabs">
+            <div class="filter-tab active">全部<span class="badge">8</span></div>
+            <div class="filter-tab">已认证<span class="badge">6</span></div>
+            <div class="filter-tab">待审核<span class="badge">2</span></div>
+            <div class="filter-tab danger">已驳回<span class="badge">0</span></div>
+          </div>
+          <input class="input placeholder" type="text" placeholder="搜索农户名 / 手机号后四位">
+          <span class="grow"></span>
+          <button class="btn" type="button">导出名单</button>
+        </div>
+
+        <!-- 农户表格 -->
+        <div class="pc-body no-pad">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>农户</th>
+                  <th>地区</th>
+                  <th>残疾类型 / 等级</th>
+                  <th>在售数</th>
+                  <th>累计增收</th>
+                  <th>状态</th>
+                  <th style="width:220px;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="farmer-avatar">石</span> <span class="cell-strong">石守业（老石家）</span></td>
+                  <td>黔东南 · 雷公山乡</td>
+                  <td>肢体 · 三级</td>
+                  <td>5</td>
+                  <td class="cell-amount">¥28,600</td>
+                  <td><span class="badge success">已认证</span></td>
+                  <td><div class="row-actions"><a class="act" href="farmer-detail.html">查看</a><a class="act" href="farmer.html">解绑认领</a></div></td>
+                </tr>
+                <tr>
+                  <td><span class="farmer-avatar">韦</span> <span class="cell-strong">韦守田</span></td>
+                  <td>毕节 · 赫章县</td>
+                  <td>视力 · 二级</td>
+                  <td>4</td>
+                  <td class="cell-amount">¥24,200</td>
+                  <td><span class="badge success">已认证</span></td>
+                  <td><div class="row-actions"><a class="act" href="farmer-detail.html">查看</a><a class="act" href="farmer.html">解绑认领</a></div></td>
+                </tr>
+                <tr>
+                  <td><span class="farmer-avatar">梁</span> <span class="cell-strong">梁秀兰</span></td>
+                  <td>桂林 · 龙胜县</td>
+                  <td>听力 · 三级</td>
+                  <td>3</td>
+                  <td class="cell-amount">¥20,800</td>
+                  <td><span class="badge success">已认证</span><div class="row-alert">材料缺失：加工食品资质待补传</div></td>
+                  <td><div class="row-actions"><a class="act" href="farmer-detail.html">查看</a><a class="act" href="farmer.html">解绑认领</a></div></td>
+                </tr>
+                <tr>
+                  <td><span class="farmer-avatar">陈</span> <span class="cell-strong">陈石保</span></td>
+                  <td>恩施 · 巴东县</td>
+                  <td>言语 · 一级</td>
+                  <td>2</td>
+                  <td class="cell-amount">¥17,000</td>
+                  <td><span class="badge success">已认证</span></td>
+                  <td><div class="row-actions"><a class="act" href="farmer-detail.html">查看</a><a class="act" href="farmer.html">解绑认领</a></div></td>
+                </tr>
+                <tr>
+                  <td><span class="farmer-avatar">蓝</span> <span class="cell-strong">蓝阿婆</span></td>
+                  <td>丽水 · 景宁县</td>
+                  <td>肢体 · 四级</td>
+                  <td>2</td>
+                  <td class="cell-amount">¥13,400</td>
+                  <td><span class="badge warning">待审核</span></td>
+                  <td><div class="row-actions"><a class="act" href="farmer-detail.html">查看材料</a><a class="act" href="farmer.html">通过</a><a class="act danger" href="farmer.html">驳回</a></div></td>
+                </tr>
+                <tr>
+                  <td><span class="farmer-avatar">吴</span> <span class="cell-strong">吴阿香</span></td>
+                  <td>赣州 · 上犹县</td>
+                  <td>智力 · 三级</td>
+                  <td>1</td>
+                  <td class="cell-amount">¥4,600</td>
+                  <td><span class="badge warning">待审核</span></td>
+                  <td><div class="row-actions"><a class="act" href="farmer-detail.html">查看材料</a><a class="act" href="farmer.html">通过</a><a class="act danger" href="farmer.html">驳回</a></div></td>
+                </tr>
+                <tr>
+                  <td><span class="farmer-avatar">周</span> <span class="cell-strong">周木生</span></td>
+                  <td>邵阳 · 城步县</td>
+                  <td>视力 · 一级</td>
+                  <td>0</td>
+                  <td class="cell-amount">¥0</td>
+                  <td><span class="badge danger">已驳回</span><div class="row-alert danger">无门店：未提交经营场所证明</div></td>
+                  <td><div class="row-actions"><a class="act" href="farmer-detail.html">查看</a></div></td>
+                </tr>
+                <tr>
+                  <td><span class="farmer-avatar">何</span> <span class="cell-strong">何凤英</span></td>
+                  <td>遵义 · 道真县</td>
+                  <td>肢体 · 二级</td>
+                  <td>3</td>
+                  <td class="cell-amount">¥9,800</td>
+                  <td><span class="badge success">已认证</span></td>
+                  <td><div class="row-actions"><a class="act" href="farmer-detail.html">查看</a><a class="act" href="farmer.html">解绑认领</a></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pager">
+          <span>共 8 条</span>
+          <div class="pages">
+            <span class="pg active">1</span>
+            <span class="pg">›</span>
+            <span class="cell-weak">10 条/页</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 弹窗态：驳回弹窗 + 认证材料查看弹窗 并排 -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div><div class="pc-title">弹窗态 · 驳回原因 / 认证材料查看</div><div class="pc-sub">审核类操作：驳回原因必填 ≤200 字；材料查看写访问留痕</div></div>
+        </div>
+        <div class="pc-body">
+          <div class="dm-pair">
+            <!-- 驳回弹窗 -->
+            <div class="dialog-mock">
+              <div class="dm-mask-note"></div>
+              <div class="dm-head">驳回农户认证<span class="dm-close">×</span></div>
+              <div class="dm-body">
+                <div style="font-size:var(--fs-13);margin-bottom:12px;">农户：<b>周木生</b> · 当前状态：已驳回（材料缺失）</div>
+                <div class="form-row" style="border-bottom:1px solid var(--border);">
+                  <div class="fr-label"><span class="req">*</span>驳回原因</div>
+                  <div class="fr-control">
+                    <textarea class="input" style="width:100%;min-width:0;height:96px;padding:8px 12px;" placeholder="请填写驳回原因（必填，≤200 字），将同步给农户">提交材料中缺少经营场所证明，无法核实店铺经营真实性。请补充门店或经营场所照片后重新提交认证。</textarea>
+                    <div class="cell-weak">字数：64 / 200</div>
+                  </div>
+                </div>
+                <div class="alert warning" style="margin-bottom:0;">ℹ 驳回后农户将收到原因提示，可修改材料后重新提交。</div>
+              </div>
+              <div class="dm-foot">
+                <button class="btn" type="button">取消</button>
+                <button class="btn danger" type="button">确认驳回</button>
+              </div>
+            </div>
+
+            <!-- 认证材料查看弹窗 -->
+            <div class="dialog-mock">
+              <div class="dm-mask-note"></div>
+              <div class="dm-head">认证材料查看<span class="dm-close">×</span></div>
+              <div class="dm-body">
+                <div class="alert warning" style="margin-bottom:12px;">⚠ 敏感操作：本次查看将记录操作人、IP、地点、时间、对象与用途，写入材料访问记录（农户侧「透明告知」数据源）。</div>
+                <div class="cell-weak" style="margin-bottom:8px;">蓝阿婆 · 待审核 · 提交时间 2026-11-25 10:12</div>
+                <table class="data-table mat-table">
+                  <thead><tr><th>材料</th><th>状态 / 时间</th><th>操作</th></tr></thead>
+                  <tbody>
+                    <tr><td><span class="mat-pic">证</span> 身份证人像面</td><td><span class="badge success">已通过</span><div class="cell-weak">2026-11-25</div></td><td><a class="act" href="farmer.html">查看原图</a></td></tr>
+                    <tr><td><span class="mat-pic">手</span> 手持身份证照</td><td><span class="badge success">已通过</span><div class="cell-weak">2026-11-25</div></td><td><a class="act" href="farmer.html">查看原图</a></td></tr>
+                    <tr><td><span class="mat-pic">店</span> 经营场所照片</td><td><span class="badge warning">待初审</span><div class="cell-weak">2026-11-25</div></td><td><a class="act" href="farmer.html">查看原图</a></td></tr>
+                    <tr><td><span class="mat-pic">残</span> 残疾证</td><td><span class="badge success">已通过</span><div class="cell-weak">2026-11-25</div></td><td><a class="act" href="farmer.html">查看原图</a></td></tr>
+                  </tbody>
+                </table>
+                <div class="alert info" style="margin:12px 0 0;">ℹ 通过后认证材料将于 24 小时内删除 / 匿名化，并自动开通商家工号。</div>
+              </div>
+              <div class="dm-foot">
+                <button class="btn" type="button">驳回并请其重新提交</button>
+                <button class="btn primary" type="button">关闭</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§3.4 · 页面标识：farmer</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

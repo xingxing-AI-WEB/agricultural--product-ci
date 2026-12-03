@@ -351,6 +351,7 @@ function list(d, query) {
       .reduce(function (sum, r) { return sum + Number(r.actualFen || 0); }, 0),
     reversalFen: rows.filter(function (r) { return r.sourceType === 'refund_reverse'; })
       .reduce(function (sum, r) { return sum + Number(r.actualFen || 0); }, 0),
+    reversalCount: rows.filter(function (r) { return r.sourceType === 'refund_reverse'; }).length,
     reversedCount: income.filter(function (r) { return Number(r.status) === 4; }).length,
   };
   return page;

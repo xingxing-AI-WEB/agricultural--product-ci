@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>消息中心 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：消息列表条目 */
+  .msg-list { display: flex; flex-direction: column; }
+  .msg-item {
+    display: flex; gap: 12px; padding: 14px 4px; border-bottom: 1px solid var(--border);
+  }
+  .msg-item:last-child { border-bottom: none; }
+  .msg-item.unread { background: #FAFCFA; border-radius: var(--r-6); padding: 14px 10px; margin: 0 -10px; border-bottom-color: transparent; }
+  .msg-dot {
+    width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; flex-shrink: 0;
+  }
+  .msg-dot.t-cert { background: var(--brand-600); }
+  .msg-dot.t-order { background: var(--info); }
+  .msg-dot.t-fund { background: var(--amount-600); }
+  .msg-dot.t-farmer { background: var(--brand-500); }
+  .msg-dot.t-system { background: var(--text-weak); }
+  .msg-main { flex: 1; min-width: 0; }
+  .msg-top { display: flex; align-items: center; gap: 8px; }
+  .msg-title { font-size: var(--fs-14); font-weight: 500; }
+  .msg-item.unread .msg-title { color: var(--brand-800); }
+  .msg-time { margin-left: auto; font-size: var(--fs-12); color: var(--text-weak); white-space: nowrap; }
+  .msg-body { font-size: var(--fs-13); color: var(--text-body); margin-top: 4px; line-height: 1.6; }
+</style>
+</head>
+<body>
+
+<div class="app-frame">
+  <!-- 左侧导航 -->
+  <aside class="sidebar">
+    <div class="logo-row"><div class="logo-mark">乡</div><div class="brand-name">乡善集</div></div>
+    <div class="brand-sub">运营管理平台</div>
+
+    <div class="menu-group-title">支撑</div>
+    <div class="menu-item"><span class="mi-ico">●</span>工作台</div>
+    <div class="menu-item"><span class="mi-ico">●</span>数据统计</div>
+
+    <div class="menu-group-title">人和货</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>农户管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>订单管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>发货与收货</div>
+
+    <div class="menu-group-title">内容与荣誉</div>
+    <div class="menu-item"><span class="mi-ico">✦</span>捐赠证书</div>
+
+    <div class="menu-group-title">系统管理</div>
+    <div class="menu-item active"><span class="mi-ico">⚙</span>消息中心</div>
+    <div class="menu-item"><span class="mi-ico">⚙</span>角色管理</div>
+    <div class="menu-item"><span class="mi-ico">⚙</span>账号管理</div>
+    <div class="menu-item"><span class="mi-ico">⚙</span>操作日志</div>
+
+    <div class="sidebar-footer">
+      <div class="avatar">营</div>
+      <div>运营·林青<br><span style="color:var(--brand-400);font-size:12px;">平台运营组</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <!-- 顶部栏 -->
+    <header class="topbar">
+      <div class="crumb">乡善集 › <b>系统管理 › 消息中心</b></div>
+      <div class="search-box">⌕ 搜索订单、商品或农户 <span style="margin-left:auto;">Ctrl K</span></div>
+      <div class="topbar-right">
+        <div class="bell">🔔<span class="dot">5</span></div>
+        <div>运营·林青 ▾</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="page-head">
+        <div>
+          <div class="ph-title">消息中心</div>
+          <div class="ph-sub">按类型查看消息、标记已读，点击消息跳转关联业务页</div>
+        </div>
+      </div>
+
+      <!-- 消息中心面板：类型胶囊 + 全部已读 + 提示条 + 消息列表 + 分页 -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div><div class="pc-title">消息列表</div><div class="pc-sub">共 <b>32</b> 条 · 未读 <b style="color:var(--danger);">5</b> 条 · 认证 / 订单 / 资金 / 农户 / 系统</div></div>
+          <div class="pc-extra">
+            <button class="btn" type="button">全部已读</button>
+          </div>
+        </div>
+
+        <!-- 工具条：类型 FilterTabs + 全部已读 -->
+        <div class="toolbar">
+          <div class="filter-tabs">
+            <div class="filter-tab active">全部<span class="badge">32</span></div>
+            <div class="filter-tab">认证<span class="badge">4</span></div>
+            <div class="filter-tab">订单<span class="badge">12</span></div>
+            <div class="filter-tab">资金<span class="badge">6</span></div>
+            <div class="filter-tab">农户<span class="badge">7</span></div>
+            <div class="filter-tab">系统<span class="badge">3</span></div>
+          </div>
+          <span class="grow"></span>
+          <button class="btn" type="button">全部已读</button>
+        </div>
+
+        <!-- 提示条 -->
+        <div class="alert info" style="margin:14px 20px 0;">
+          <span>ℹ</span>
+          <div>「线索」类消息来自供货入驻表单（原线索池已下线）；「内容加热」为视频加热订单提醒，点击可跳转对应订单。</div>
+        </div>
+
+        <!-- 消息列表 -->
+        <div class="pc-body no-pad">
+          <div class="msg-list" style="padding:4px 20px;">
+            <div class="msg-item unread">
+              <span class="msg-dot t-order"></span>
+              <div class="msg-main">
+                <div class="msg-top">
+                  <span class="badge info">订单</span>
+                  <span class="msg-title">订单 XS20261130088 待发货超时提醒</span>
+                  <span class="badge danger">未读</span>
+                  <span class="msg-time">2026-11-30 18:42</span>
+                </div>
+                <div class="msg-body">「山泉土蜂蜜 500g」订单已超过 24 小时未发货（超时 6 小时），请提醒商家「老石家」尽快安排发货或转平台代发。</div>
+              </div>
+            </div>
+            <div class="msg-item unread">
+              <span class="msg-dot t-fund"></span>
+              <div class="msg-main">
+                <div class="msg-top">
+                  <span class="badge warning">资金</span>
+                  <span class="msg-title">结算单 MSR202611290014 待确认应付</span>
+                  <span class="badge danger">未读</span>
+                  <span class="msg-time">2026-11-30 16:08</span>
+                </div>
+                <div class="msg-body">「梁记山货铺」本周结算已生成，应付 ¥1,286.50（含抵扣欠款 ¥120.00），请在 48 小时内完成确认应付。</div>
+              </div>
+            </div>
+            <div class="msg-item unread">
+              <span class="msg-dot t-cert"></span>
+              <div class="msg-main">
+                <div class="msg-top">
+                  <span class="badge success">认证</span>
+                  <span class="msg-title">农户韦守田认证材料待初审</span>
+                  <span class="badge danger">未读</span>
+                  <span class="msg-time">2026-11-30 10:35</span>
+                </div>
+                <div class="msg-body">农户韦守田提交了新的认证材料（经营场所照片、残疾证），已进入初审队列，请在 3 个工作日内完成初审。</div>
+              </div>
+            </div>
+            <div class="msg-item unread">
+              <span class="msg-dot t-farmer"></span>
+              <div class="msg-main">
+                <div class="msg-top">
+                  <span class="badge neutral">农户</span>
+                  <span class="msg-title">蓝阿婆店铺发货地址未配置</span>
+                  <span class="badge danger">未读</span>
+                  <span class="msg-time">2026-11-30 09:12</span>
+                </div>
+                <div class="msg-body">店铺「蓝家山货」尚未配置发货地址，无法打单发货，请联系农户补充「包裹寄出地」信息。</div>
+              </div>
+            </div>
+            <div class="msg-item unread">
+              <span class="msg-dot t-system"></span>
+              <div class="msg-main">
+                <div class="msg-top">
+                  <span class="badge neutral">系统</span>
+                  <span class="msg-title">内容加热订单 EXPO-20261129 已生效</span>
+                  <span class="badge danger">未读</span>
+                  <span class="msg-time">2026-11-29 22:40</span>
+                </div>
+                <div class="msg-body">商家「梁记山货铺」的视频加热订单已支付并生效，活动期内该店全部视频权重 ×3，可前往「视频加热订单」查看效果数据。</div>
+              </div>
+            </div>
+            <div class="msg-item">
+              <span class="msg-dot t-order"></span>
+              <div class="msg-main">
+                <div class="msg-top">
+                  <span class="badge info">订单</span>
+                  <span class="msg-title">订单 XS20261129075 售后申请已提交</span>
+                  <span class="msg-time">2026-11-29 15:26</span>
+                </div>
+                <div class="msg-body">买家对「古法红薯粉」订单申请仅退款，退款金额 ¥26.50，请在订单管理中处理售后审核。</div>
+              </div>
+            </div>
+            <div class="msg-item">
+              <span class="msg-dot t-fund"></span>
+              <div class="msg-main">
+                <div class="msg-top">
+                  <span class="badge warning">资金</span>
+                  <span class="msg-title">爱心值兑换单 EX-20261128 待打款</span>
+                  <span class="msg-time">2026-11-28 19:50</span>
+                </div>
+                <div class="msg-body">兑换单 EX-202611280217 待打款 ¥150.00，收款账户已核对一致，请尽快确认打款（仅超管可操作）。</div>
+              </div>
+            </div>
+            <div class="msg-item">
+              <span class="msg-dot t-cert"></span>
+              <div class="msg-main">
+                <div class="msg-top">
+                  <span class="badge success">认证</span>
+                  <span class="msg-title">周木生店铺资质证书即将到期</span>
+                  <span class="msg-time">2026-11-28 11:03</span>
+                </div>
+                <div class="msg-body">店铺「周家老作坊」的食品经营资质证书将于 2026-12-15 到期，请提醒商家及时更新，避免商品被暂停售卖。</div>
+              </div>
+            </div>
+            <div class="msg-item">
+              <span class="msg-dot t-farmer"></span>
+              <div class="msg-main">
+                <div class="msg-top">
+                  <span class="badge neutral">农户</span>
+                  <span class="msg-title">陈石保提交拍摄任务回传素材</span>
+                  <span class="msg-time">2026-11-27 17:21</span>
+                </div>
+                <div class="msg-body">拍摄任务「竹编收纳筐商品图」素材已回传（3 张图），请前往拍摄任务页确认采用或退回。</div>
+              </div>
+            </div>
+            <div class="msg-item">
+              <span class="msg-dot t-system"></span>
+              <div class="msg-main">
+                <div class="msg-top">
+                  <span class="badge neutral">系统</span>
+                  <span class="msg-title">操作日志模块新增「登录」筛选项</span>
+                  <span class="msg-time">2026-11-27 09:00</span>
+                </div>
+                <div class="msg-body">系统更新：操作日志新增「登录」模块筛选，支持按登录类操作留痕查询。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pager">
+          <span>共 32 条</span>
+          <div class="pages">
+            <span class="pg">‹</span>
+            <span class="pg active">1</span>
+            <span class="pg">2</span>
+            <span class="pg">3</span>
+            <span class="pg">4</span>
+            <span class="pg">›</span>
+            <span class="cell-weak">10 条/页</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§6.1 · 页面标识：message</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

@@ -165,7 +165,11 @@ export interface MerchantCare {
     amountFen: number
     farmerFen: number
     createTime: string
+    /** 捐赠事由（设计稿明细表列）；后端尚未下发，缺失时显示「—」 */
+    reason?: string
   }[]
+  /** 24 个小时桶的定向支持笔数（设计稿时段分布图）；后端尚未下发，暂用捐赠时间兜底推断 */
+  hourDist?: number[]
   medals: { id: number; code: string; name: string; icon: string; group: string; desc: string; grantedAt: string }[]
   /** 未关联农户时的提示文案 */
   tip: string

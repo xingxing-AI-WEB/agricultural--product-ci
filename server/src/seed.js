@@ -597,6 +597,12 @@ const ROLES = [
       'content:exposure:view', 'content:exposure:edit', 'lead:view', 'lead:follow',
       'content:shoot:view', 'content:shoot:edit',
       /*
+       * 公益项目审核（P1 T3.1 授权表）：audit 给超管+运营。
+       * 运营新建/编辑项目后如果只能等超管补审，C 端会长时间看不到新项目；
+       * 授予 audit 后保存即通过（T3.4 语义），超管随时可在审核列纠错改判。
+       */
+      'charity:project:audit',
+      /*
        * 短视频/证书/故事/捐赠/时长：原先整组缺失，导致运营专员实测 40302、只有超管能用。
        * 取两边并集（C 的 fund:duration:grant 是「发放公益时长」，D 缺；D 的 content:video:*
        * 是短视频管理页要用的权限码，C 缺 —— 少任何一个对应的页面按钮点了都会 40302）。
@@ -612,6 +618,12 @@ const ROLES = [
     permissions: [
       'dashboard:view', 'farmer:farmer:view', 'farmer:farmer:audit', 'farmer:material:view',
       'shop:shop:view', 'shop:shop:audit',
+      /*
+       * 风控只读（P1 T3.1 授权表）：view 可给审计角色 —— 审计员复核自捐拦截事件
+       * 需要先看到事件与退款回滚流水；dispose（定性/追偿）仍仅超管，
+       * 该角色无法把「误报」改成「违规」或对用户资产做处置。
+       */
+      'fund:risk:view',
     ],
   },
   /**
@@ -1157,6 +1169,8 @@ function buildSeed() {
     shootTasks: [],
     // ---- 内容与荣誉（F 批次）：爱心捐赠台账 ----
     donations: [],
+    // 风控事件（P0 2026-11-30）：商家自捐拦截台账，新库为空（拦截发生在运行期）
+    riskEvents: [],
     durationOrders: [],
     certificates: [],
     // 勋章（批次 G）：点亮记录，medal.js 幂等授予

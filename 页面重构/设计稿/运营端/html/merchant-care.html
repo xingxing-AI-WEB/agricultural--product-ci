@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>爱心与荣誉 · 乡善集商家管理后台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：农户抬头 */
+  .farmer-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .farmer-head .avatar-lg {
+    width: 52px; height: 52px; border-radius: 50%; background: var(--brand-600); color: #fff;
+    display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0;
+  }
+  .farmer-head .fm-name { font-size: var(--fs-20); font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  .farmer-head .fm-meta { font-size: var(--fs-13); color: var(--text-body); display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px; }
+  .farmer-head .fm-medals { margin-left: auto; text-align: right; }
+  .farmer-head .fm-medals b { font-family: var(--font-serif); font-size: var(--fs-28); font-weight: 600; color: var(--amount-700); display: block; line-height: 1.1; }
+  /* 页级微调：勋章网格 */
+  .medal-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .medal-card {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--r-8);
+    padding: 18px 16px; text-align: center;
+  }
+  .medal-card .mc-ico {
+    width: 52px; height: 52px; margin: 0 auto 12px; border-radius: 50%;
+    background: var(--amount-100); border: 1px solid #FDE68A;
+    display: flex; align-items: center; justify-content: center; font-size: 24px;
+  }
+  .medal-card .mc-title { font-size: var(--fs-14); font-weight: 600; }
+  .medal-card .mc-sub { font-size: var(--fs-12); color: var(--text-weak); margin-top: 6px; }
+  /* 页级微调：支持人列表 */
+  .supporter-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .supporter-row:last-child { border-bottom: none; }
+  .supporter-row .sa-ava {
+    width: 32px; height: 32px; border-radius: 50%; background: var(--brand-100);
+    color: var(--brand-700); display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0;
+  }
+  .supporter-row .sa-name { flex: 1; font-size: var(--fs-13); }
+  .supporter-row .sa-val { font-family: var(--font-serif); font-weight: 600; font-size: var(--fs-14); color: var(--amount-700); }
+  /* 页级微调：时段分布柱 */
+  .care-bars { display: flex; align-items: flex-end; gap: 4px; height: 110px; }
+  .care-bars .cb { width: 14px; background: var(--brand-400); border-radius: 2px 2px 0 0; }
+  .care-bars .cb.peak { background: var(--brand-600); }
+  .care-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-weak); margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="app-frame">
+
+  <!-- 侧栏：商家端 -->
+  <aside class="sidebar">
+    <div class="logo-row">
+      <div class="logo-mark">乡</div>
+      <div class="brand-name">乡善集</div>
+    </div>
+    <div class="brand-sub">商家管理后台</div>
+    <div class="menu-group-title">我的店</div>
+    <div class="menu-item"><span class="mi-ico">⌂</span>经营工作台</div>
+    <div class="menu-item"><span class="mi-ico">▦</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">▤</span>订单管理</div>
+    <div class="menu-item"><span class="mi-ico">⤳</span>订单发货</div>
+    <div class="menu-item"><span class="mi-ico">◔</span>数据统计</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>到账记录</div>
+    <div class="menu-item"><span class="mi-ico">⚙</span>店铺设置</div>
+    <div class="menu-item active"><span class="mi-ico">★</span>爱心与荣誉</div>
+    <div class="sidebar-footer">
+      <div class="avatar">石</div>
+      <div>石守山<br><span style="color:var(--brand-400);font-size:12px">助残农户 · 店主</span></div>
+    </div>
+  </aside>
+
+  <!-- 主区 -->
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">乡善集 › 我的店 › <b>爱心与荣誉</b></div>
+      <div class="search-box">搜索订单、商品或农户 · Ctrl K</div>
+      <div class="topbar-right">
+        <span class="bell">🔔<span class="dot">3</span></span>
+        <span>石守山 · 山间集</span>
+      </div>
+    </header>
+
+    <div class="content">
+
+      <!-- alert：已关联农户档案（显示态） -->
+      <div class="alert success">✓ 已关联农户档案：石守山（认证通过），以下荣誉数据来自买家对本店的定向支持。</div>
+
+      <!-- 农户抬头 + N 枚荣誉勋章 -->
+      <div class="panel-card">
+        <div class="pc-body">
+          <div class="farmer-head">
+            <div class="avatar-lg">石</div>
+            <div>
+              <div class="fm-name">石守山 <span class="badge success">已认证</span></div>
+              <div class="fm-meta">
+                <span>地区：浙江省杭州市临安区</span>
+                <span>残疾类型：肢体残疾（三级）</span>
+                <span>经营类型：山货直供 · 助残农户</span>
+                <span class="cell-weak">买家信息已脱敏展示</span>
+              </div>
+            </div>
+            <div class="fm-medals">
+              <b>6 枚</b>
+              <span class="cell-weak">荣誉勋章</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4 KPI -->
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">👥</span>支持人次</div>
+          <div class="kpi-value">286<span class="unit">人次</span></div>
+          <div class="kpi-foot"><span class="kpi-hint">累计定向支持本店</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">❤</span>累计收到爱心值</div>
+          <div class="kpi-value">1,420<span class="unit">个</span></div>
+          <div class="kpi-foot"><span class="kpi-hint">爱心值按整数个计</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">¥</span>捐赠总额</div>
+          <div class="kpi-value">¥1,136.00</div>
+          <div class="kpi-foot"><span class="kpi-hint">其中归属本店 ¥908.80</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">★</span>荣誉勋章</div>
+          <div class="kpi-value">6<span class="unit">枚</span></div>
+          <div class="kpi-foot"><span class="kpi-hint">含 2 枚平台荣誉</span></div>
+        </div>
+      </div>
+
+      <!-- 勋章网格 -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div class="pc-title">荣誉勋章</div>
+          <div class="pc-sub">买家定向支持达成的荣誉</div>
+        </div>
+        <div class="pc-body">
+          <div class="medal-grid">
+            <div class="medal-card">
+              <div class="mc-ico">🏅</div>
+              <div class="mc-title">山货之星</div>
+              <div class="mc-sub">2026 年度 · 平台颁发</div>
+            </div>
+            <div class="medal-card">
+              <div class="mc-ico">🏅</div>
+              <div class="mc-title">助残直供示范户</div>
+              <div class="mc-sub">2026-09 · 平台颁发</div>
+            </div>
+            <div class="medal-card">
+              <div class="mc-ico">🌟</div>
+              <div class="mc-title">百单荣誉</div>
+              <div class="mc-sub">累计支持满 100 单</div>
+            </div>
+            <div class="medal-card">
+              <div class="mc-ico">🌟</div>
+              <div class="mc-title">暖心店铺</div>
+              <div class="mc-sub">单月支持满 50 人次</div>
+            </div>
+            <div class="medal-card">
+              <div class="mc-ico">🌱</div>
+              <div class="mc-title">四季耕耘</div>
+              <div class="mc-sub">连续 4 个季度在售</div>
+            </div>
+            <div class="medal-card">
+              <div class="mc-ico">🌱</div>
+              <div class="mc-title">新农人先锋</div>
+              <div class="mc-sub">山货上新满 20 款</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 两栏：支持过我的人 + 支持时段分布 -->
+      <div class="two-col">
+        <div class="panel-card" style="margin-bottom:0">
+          <div class="pc-head">
+            <div class="pc-title">支持过我的人</div>
+            <div class="pc-sub">按支持爱心值排序</div>
+          </div>
+          <div class="pc-body">
+            <div class="supporter-row">
+              <div class="sa-ava">山</div>
+              <div class="sa-name">山客小张<span class="cell-weak" style="margin-left:6px">· 老主顾</span></div>
+              <div class="sa-val">180 个</div>
+            </div>
+            <div class="supporter-row">
+              <div class="sa-ava">溪</div>
+              <div class="sa-name">溪畔阿莉</div>
+              <div class="sa-val">120 个</div>
+            </div>
+            <div class="supporter-row">
+              <div class="sa-ava">林</div>
+              <div class="sa-name">林间漫步</div>
+              <div class="sa-val">96 个</div>
+            </div>
+            <div class="supporter-row">
+              <div class="sa-ava">云</div>
+              <div class="sa-name">云上人家</div>
+              <div class="sa-val">80 个</div>
+            </div>
+            <div class="supporter-row">
+              <div class="sa-ava">竹</div>
+              <div class="sa-name">竹影清风<span class="cell-weak" style="margin-left:6px">· 新客</span></div>
+              <div class="sa-val">56 个</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="chart-box">
+          <div class="cb-title">支持时段分布</div>
+          <div class="cb-sub">24 小时 · 按支持笔数</div>
+          <div class="care-bars">
+            <div class="cb"  style="height:6%"></div>
+            <div class="cb"  style="height:4%"></div>
+            <div class="cb"  style="height:2%"></div>
+            <div class="cb"  style="height:1%"></div>
+            <div class="cb"  style="height:1%"></div>
+            <div class="cb"  style="height:3%"></div>
+            <div class="cb"  style="height:8%"></div>
+            <div class="cb"  style="height:12%"></div>
+            <div class="cb peak" style="height:18%"></div>
+            <div class="cb"  style="height:14%"></div>
+            <div class="cb"  style="height:10%"></div>
+            <div class="cb"  style="height:9%"></div>
+            <div class="cb"  style="height:7%"></div>
+            <div class="cb"  style="height:6%"></div>
+            <div class="cb"  style="height:8%"></div>
+            <div class="cb peak" style="height:20%"></div>
+            <div class="cb peak" style="height:17%"></div>
+            <div class="cb"  style="height:13%"></div>
+            <div class="cb"  style="height:10%"></div>
+            <div class="cb"  style="height:7%"></div>
+            <div class="cb"  style="height:5%"></div>
+            <div class="cb"  style="height:4%"></div>
+            <div class="cb"  style="height:3%"></div>
+            <div class="cb"  style="height:2%"></div>
+          </div>
+          <div class="care-axis"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
+          <div class="alert info" style="margin:12px 0 0">支持集中在 9–11 点与 19–21 点，晚市时段可多回复买家的留言。</div>
+        </div>
+      </div>
+
+      <!-- 定向捐赠明细表 -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div class="pc-title">定向捐赠明细</div>
+          <div class="pc-sub">买家定向支持本店的捐赠记录</div>
+          <div class="pc-extra"><button class="btn sm ghost">查看全部 ›</button></div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>捐赠编号</th><th>支持人</th><th>爱心值</th><th>折算金额</th><th>事由</th><th>时间</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="cell-mono">D20261128-041</td>
+                <td>山客小张</td>
+                <td class="cell-amount">60 个</td>
+                <td class="cell-amount">¥48.00</td>
+                <td>支持助残农户卖山货</td>
+                <td class="cell-weak">11-28 09:40</td>
+              </tr>
+              <tr>
+                <td class="cell-mono">D20261127-035</td>
+                <td>溪畔阿莉</td>
+                <td class="cell-amount">40 个</td>
+                <td class="cell-amount">¥32.00</td>
+                <td>山核桃很香，支持一下</td>
+                <td class="cell-weak">11-27 19:12</td>
+              </tr>
+              <tr>
+                <td class="cell-mono">D20261126-028</td>
+                <td>林间漫步</td>
+                <td class="cell-amount">30 个</td>
+                <td class="cell-amount">¥24.00</td>
+                <td>为助残农户加油</td>
+                <td class="cell-weak">11-26 20:05</td>
+              </tr>
+              <tr>
+                <td class="cell-mono">D20261125-021</td>
+                <td>云上人家</td>
+                <td class="cell-amount">25 个</td>
+                <td class="cell-amount">¥20.00</td>
+                <td>土蜂蜜品质好，支持</td>
+                <td class="cell-weak">11-25 12:30</td>
+              </tr>
+              <tr>
+                <td class="cell-mono">D20261124-015</td>
+                <td>竹影清风</td>
+                <td class="cell-amount">20 个</td>
+                <td class="cell-amount">¥16.00</td>
+                <td>首次支持本店</td>
+                <td class="cell-weak">11-24 09:18</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="pager">
+          <span>共 286 笔</span>
+          <span class="pages">
+            <span class="pg">‹</span>
+            <span class="pg active">1</span>
+            <span class="pg">2</span>
+            <span class="pg">3</span>
+            <span class="pg">›</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§7.4 · 页面标识：merchant-care（商家端）</div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

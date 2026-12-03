@@ -1,7 +1,8 @@
 <view class="page">
   <nav-bar mode="title" title="确认订单" back="{{true}}" />
 
-  <!-- 跨店拆单：先把「几店 / 几单 / 运费怎么算」说清楚，避免用户以为被重复收运费 -->
+  <!-- 跨店拆单：先把「几店 / 几单 / 运费怎么算」说清楚，避免用户以为被重复收运费
+       （产品口径：一单一店，跨店分支仅作兜底，不在正常下单路径出现） -->
   <view wx:if="{{multiShop}}" class="oc-card oc-multi">
     <view class="oc-multi-top">
       <text class="oc-multi-count">共 {{shopCount}} 家店铺</text>
@@ -51,7 +52,7 @@
   <view class="addr-card" bindtap="onAddressTap">
     <block wx:if="{{address}}">
       <view class="addr-ic-wrap">
-        <view class="ic ic-location-white addr-ic"></view>
+        <view class="ic ic-location-green addr-ic"></view>
       </view>
       <view class="addr-info">
         <view class="addr-line1">
@@ -64,7 +65,7 @@
     </block>
     <block wx:else>
       <view class="addr-ic-wrap">
-        <view class="ic ic-location-white addr-ic"></view>
+        <view class="ic ic-location-green addr-ic"></view>
       </view>
       <view class="addr-info">
         <view class="addr-empty">快递配送需要收货地址，请添加</view>
@@ -73,12 +74,12 @@
     </block>
   </view>
 
-  <!-- 跨店：一店一卡，各自小计 + 本店运费；底部再汇总合计运费 -->
+  <!-- 跨店（一单一店口径下不会走到）：一店一卡，各自小计 + 本店运费 -->
   <block wx:if="{{multiShop}}">
     <view wx:for="{{shopGroups}}" wx:key="shopId" class="oc-card oc-shop">
       <view class="oc-shop-hd">
         <view class="oc-shop-name">{{item.shopName}}</view>
-        <view class="oc-shop-idx">第 {{index + 1}} 单</view>
+        <view class="oc-shop-idx">第 {{index + 1 }} 单</view>
       </view>
       <view wx:for="{{item.items}}" wx:for-item="goods" wx:key="skuId" class="oc-item">
         <image class="oc-img" src="{{goods.image}}" mode="aspectFill" lazy-load="{{true}}" />
@@ -138,52 +139,54 @@
     </view>
   </view>
 
-  <!-- 备注 -->
+  <!-- 备注（设计稿 M34：独立行 + 右侧字数） -->
   <view class="oc-card">
-    <view class="oc-row oc-row-top">
-      <text class="oc-row-lb">订单备注</text>
+    <view class="oc-row oc-row-top oc-remark-row">
+      <text class="oc-row-lb oc-remark-lb">买家备注</text>
       <input
-        class="oc-input"
-        placeholder="选填，如口味、送达时间等"
+        class="oc-input oc-remark-input"
+        placeholder="麻烦包装结实点，谢谢"
         placeholder-class="oc-ph"
         value="{{remark}}"
         bindinput="onRemarkInput"
         maxlength="60"
       />
+      <text class="oc-remark-count">{{remark.length || 0}}/60</text>
     </view>
   </view>
 
   <!-- 金额明细 -->
   <view class="oc-card">
+    <view class="oc-title">金额明细</view>
     <view class="oc-row">
       <text class="oc-row-lb">商品总额</text>
       <text class="oc-row-val">¥{{totalText}}</text>
     </view>
     <view wx:if="{{multiShop}}" class="oc-row">
-      <text class="oc-row-lb">合计运费</text>
+      <text class="oc-row-lb">运费</text>
       <text class="oc-row-val {{freightFen === 0 ? 'c-green' : ''}}">{{freightFen === 0 ? '包邮' : '¥' + freightTotalText}}</text>
     </view>
     <view wx:else class="oc-row">
-      <text class="oc-row-lb">快递费</text>
+      <text class="oc-row-lb">运费</text>
       <text class="oc-row-val {{freightFen === 0 ? 'c-green' : ''}}">{{freightFen === 0 ? '包邮' : '¥' + freightText}}</text>
     </view>
     <view wx:if="{{loveDeductEligible}}" class="oc-row">
-      <view>
-        <text class="oc-row-lb">使用爱心值抵扣</text>
+      <text class="oc-row-lb">爱心值抵扣</text>
+      <view class="oc-deduct-right">
+        <switch checked="{{useLoveDeduct}}" color="#2F5C46" bindchange="onLoveDeductChange" />
         <text class="oc-row-hint">本单最多抵 ¥{{loveDeductMaxText}}</text>
       </view>
-      <switch checked="{{useLoveDeduct}}" color="#2F5C46" bindchange="onLoveDeductChange" />
     </view>
     <view wx:if="{{loveDeductFen > 0}}" class="oc-row">
-      <text class="oc-row-lb">爱心值抵扣</text>
-      <text class="oc-row-val c-green">-¥{{loveDeductText}}</text>
+      <text class="oc-row-lb">抵扣金额</text>
+      <text class="oc-row-val c-amber">-¥{{loveDeductText}}</text>
     </view>
     <view class="oc-total">
-      <text class="oc-total-lb">{{multiShop ? '合计实付' : '实付金额'}}</text>
+      <text class="oc-total-lb">实付</text>
       <text class="price oc-total-num"><text class="cur">¥</text>{{payText}}</text>
     </view>
     <view wx:if="{{loveDeductFen > 0}}" class="oc-deduct-note">
-      爱心值抵扣只抵货款、不抵运费；订单取消或退款后会退回可兑爱心值
+      爱心值只抵货款，不抵运费
     </view>
   </view>
 
@@ -192,7 +195,7 @@
   <!-- 底部提交栏 -->
   <view class="oc-bar safe-bottom-bar">
     <view class="oc-bar-amt">
-      <text class="oc-bar-lb">实付</text>
+      <text class="oc-bar-lb">合计</text>
       <text class="price oc-bar-num"><text class="cur">¥</text>{{payText}}</text>
     </view>
     <view class="btn oc-submit {{submitting ? 'btn-disabled' : ''}}" bindtap="onSubmit">

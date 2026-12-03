@@ -61,6 +61,12 @@ Page({
     /** 首页故事流带过来的入口视频（为空则服务端回退到该农户最新一条） */
     storyVideoId: '',
     farmer: null,
+    /**
+     * 服务端登录态下发：查看者与该店铺是否相关（自家店，P0 防呆）。
+     * true 时隐藏吸底「支持 TA」入口（S6）—— 商家看自家店不允许也不需要自捐；
+     * 匿名或老版本服务端没有该字段时按 false 处理，入口照常展示。
+     */
+    viewerSelfRelated: false,
     incomeText: '0',
     heroImage: '',
     /** 顶部视频（有可发布故事视频时优先于主图） */
@@ -161,10 +167,20 @@ Page({
         const heroImage = f.coverImage || f.avatar || '';
         self.setData({
           farmer: f,
+          // S6：自家店隐藏「支持 TA」入口（单按钮显隐，见 data.viewerSelfRelated 注释）
+          viewerSelfRelated: !!f.viewerSelfRelated,
           disabilityText: f.disabilityText || (f.disabilityType
             ? (f.disabilityType.indexOf('残疾') >= 0 ? f.disabilityType : f.disabilityType + '残疾')
             : ''),
           incomeText: incomeFen > 0 ? money.groupInt(money.fen2yuan(incomeFen, 0)) : '0',
+          // 「谁在支持 TA」（设计稿 M40）：人次 + 爱心值合计 + 明细列表
+          supporterTotal: Number((f.supporters && f.supporters.total) || 0),
+          supporterLove: money.groupInt(Number((f.supporters && f.supporters.totalLove) || 0)),
+          supporterList: ((f.supporters && f.supporters.list) || []).map(function (s) {
+            return Object.assign({}, s, {
+              initial: String(s.nickname || '友').charAt(0),
+            });
+          }),
           heroImage: heroImage,
           videoUrl: video ? absUrl(video.videoUrl) : '',
           videoPoster: video ? (absUrl(video.posterUrl) || heroImage) : '',

@@ -673,3 +673,410 @@
   width: 34rpx;
   height: 34rpx;
 }
+
+
+/* ===== M42 设计稿对齐 ===== */
+
+/* Hero 深绿卡（与 M41 农户中心同款深绿渐变） */
+.mw-hero {
+  position: relative;
+  overflow: hidden;
+  margin: 22rpx 27rpx 0;
+  padding: 32rpx 32rpx 28rpx;
+  border-radius: 24rpx;
+  background: linear-gradient(135deg, #2F5C46 0%, #244A38 100%);
+  color: #FBF6E8;
+  border: 0;
+  box-shadow: 0 8rpx 28rpx rgba(47, 92, 70, 0.18);
+}
+/* 右上「对山货 也能帮到更多人」+ 小木屋装饰 */
+.mw-hero::after {
+  content: "";
+  position: absolute;
+  right: 22rpx;
+  top: 22rpx;
+  width: 130rpx;
+  height: 140rpx;
+  background:
+    radial-gradient(ellipse at 30% 30%, rgba(170, 200, 175, 0.32), rgba(170, 200, 175, 0.05) 72%);
+  border-radius: 50% 12% 50% 12%;
+  transform: rotate(18deg);
+  pointer-events: none;
+  opacity: 0.75;
+}
+.mw-hero-slogan {
+  position: absolute;
+  right: 26rpx;
+  top: 30rpx;
+  font-size: 20rpx;
+  color: rgba(251, 246, 232, 0.78);
+  text-align: right;
+  line-height: 1.3;
+  z-index: 2;
+  pointer-events: none;
+}
+.mw-hero-slogan::before {
+  content: "对山货\A 也能帮到更多人";
+  white-space: pre-line;
+}
+.mw-hero-hd {
+  position: relative;
+  z-index: 1;
+}
+.mw-hero-nm {
+  font-size: 38rpx;
+  font-weight: 700;
+  color: #FBF6E8;
+}
+.mw-hero-tag {
+  padding: 6rpx 22rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 253, 246, 0.18);
+  color: #FBF6E8;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+.mw-hero-sub {
+  position: relative;
+  z-index: 1;
+  margin-top: 12rpx;
+  font-size: 22rpx;
+  color: rgba(251, 246, 232, 0.72);
+}
+.mw-today {
+  position: relative;
+  z-index: 1;
+  margin-top: 22rpx;
+  padding-top: 22rpx;
+  border-top: 1rpx solid rgba(255, 253, 246, 0.18);
+  display: flex;
+  align-items: center;
+  gap: 40rpx;
+}
+.mw-today-item {
+  flex: 1;
+  text-align: center;
+}
+.mw-today-n {
+  font-size: 48rpx;
+  font-weight: 700;
+  color: #FBF6E8;
+}
+.mw-today-l {
+  font-size: 22rpx;
+  color: rgba(251, 246, 232, 0.72);
+}
+.mw-today-line {
+  width: 1rpx;
+  height: 48rpx;
+  background: rgba(255, 253, 246, 0.18);
+}
+
+/* Setup 提示条（更紧凑，左橙点 + 右「去设置」） */
+.mw-setup {
+  margin: 22rpx 27rpx 0;
+  padding: 22rpx 26rpx;
+  border-radius: 20rpx;
+  background: #FBF1DD;
+  border: 1rpx solid rgba(201, 100, 47, 0.12);
+}
+.mw-setup-hd {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+.mw-setup-tag {
+  padding: 4rpx 18rpx;
+  border-radius: 999rpx;
+  background: #C9642F;
+  color: #FFFDF6;
+  font-size: 21rpx;
+  font-weight: 700;
+}
+.mw-setup-arw {
+  margin-left: auto;
+  font-size: 23rpx;
+  color: #C9642F;
+  font-weight: 700;
+}
+.mw-setup-t {
+  margin-top: 12rpx;
+  font-size: 27rpx;
+  font-weight: 600;
+  color: #3B3226;
+}
+.mw-setup-d {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  line-height: 1.5;
+  color: #8C7E68;
+}
+
+/* 卡片 */
+.mw-card {
+  background: #FFFDF6;
+  border-radius: 24rpx;
+  border: 1rpx solid #E6D7BC;
+  margin: 22rpx 27rpx 0;
+  padding: 26rpx;
+}
+.mw-sec-t, .mw-card-t {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #3B3226;
+}
+.mw-sec-d {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: #A79A84;
+}
+.mw-card-more {
+  font-size: 23rpx;
+  color: #2F5C46;
+  font-weight: 600;
+}
+.mw-card-hd {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 18rpx;
+}
+
+/* 今天要处理 */
+.mw-tasks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18rpx;
+  padding: 0 27rpx;
+  margin-top: 14rpx;
+}
+.mw-task {
+  background: #FFFDF6;
+  border-radius: 20rpx;
+  border: 1rpx solid #EFE7D8;
+  padding: 22rpx 22rpx 20rpx;
+}
+.mw-task-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.mw-task-icon {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 16rpx;
+  background: #E4F1E9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mw-task-n {
+  font-size: 56rpx;
+  font-weight: 700;
+  color: #3B3226;
+  line-height: 1;
+}
+.mw-task.urgent .mw-task-n {
+  color: #C0392B;
+}
+.mw-task.warn .mw-task-n {
+  color: #E8802F;
+}
+.mw-task-l {
+  margin-top: 16rpx;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #3B3226;
+}
+.mw-task-d {
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  color: #2F5C46;
+}
+
+/* 搜索 */
+.mw-search {
+  margin: 22rpx 27rpx 0;
+  padding: 22rpx 26rpx;
+  border-radius: 20rpx;
+  background: #FFFDF6;
+  border: 2rpx dashed #E6D7BC;
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+.mw-search-ic { width: 32rpx; height: 32rpx; flex-shrink: 0; }
+.mw-search-ph {
+  flex: 1;
+  font-size: 26rpx;
+  color: #A79A84;
+}
+.mw-search-arw { width: 28rpx; height: 28rpx; flex-shrink: 0; }
+
+/* 常用功能 4 格 */
+.mw-actions {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 18rpx;
+}
+.mw-act {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12rpx;
+  padding: 18rpx 0;
+}
+.mw-act-ic { width: 56rpx; height: 56rpx; }
+.mw-act-badge {
+  position: absolute;
+  top: 4rpx;
+  right: 50%;
+  margin-right: -28rpx;
+  min-width: 32rpx;
+  height: 32rpx;
+  padding: 0 8rpx;
+  border-radius: 16rpx;
+  background: #C0392B;
+  color: #FFFDF6;
+  font-size: 20rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mw-share-btn { background: transparent; border: 0; padding: 18rpx 0; }
+
+/* 钱款卡片 */
+.mw-money-row {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 0;
+  border: 1rpx solid #E6D7BC;
+  border-radius: 16rpx;
+  overflow: hidden;
+}
+.mw-money-main {
+  background: #E7EFE6;
+  padding: 24rpx;
+}
+.mw-money-side {
+  padding: 24rpx;
+  background: #FFFDF6;
+}
+.mw-money-l {
+  font-size: 23rpx;
+  color: #8C7E68;
+}
+.mw-money-n {
+  margin-top: 6rpx;
+  font-size: 42rpx;
+  font-weight: 700;
+  color: #2F5C46;
+}
+.mw-money-s {
+  margin-top: 6rpx;
+  font-size: 21rpx;
+  color: #2F5C46;
+}
+.mw-money-paid {
+  margin-top: 6rpx;
+  font-size: 42rpx;
+  font-weight: 700;
+  color: #3B3226;
+}
+.mw-money-refund {
+  margin-top: 6rpx;
+  font-size: 21rpx;
+  color: #C0392B;
+}
+
+/* 商品列表 */
+.mw-good {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  padding: 20rpx 0;
+  border-bottom: 1rpx solid #EFE7D8;
+}
+.mw-good:last-child { border-bottom: 0; }
+.mw-good-img {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 14rpx;
+  flex-shrink: 0;
+}
+.mw-good-info {
+  flex: 1;
+  min-width: 0;
+}
+.mw-good-nm {
+  font-size: 27rpx;
+  font-weight: 600;
+  color: #3B3226;
+}
+.mw-good-meta {
+  margin-top: 6rpx;
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+.mw-good-price {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #E8802F;
+}
+.mw-good-stock {
+  font-size: 21rpx;
+  color: #A79A84;
+}
+.mw-good-stock.low {
+  color: #E8802F;
+}
+.mw-good-tags {
+  margin-top: 10rpx;
+  display: flex;
+  gap: 10rpx;
+  flex-wrap: wrap;
+}
+.mw-good-tag {
+  padding: 3rpx 14rpx;
+  border-radius: 999rpx;
+  font-size: 20rpx;
+  background: #EFE7D8;
+  color: #8C7E68;
+}
+.mw-good-tag.on {
+  background: #E7EFE6;
+  color: #2F5C46;
+}
+.mw-good-tag.low, .mw-good-tag.warn {
+  background: #FBF1DD;
+  color: #C9642F;
+}
+.mw-good-op {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+  font-size: 22rpx;
+  color: #2F5C46;
+  font-weight: 600;
+}
+
+/* 更多工具 3×2 网格 */
+.mw-more-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20rpx;
+}
+.mw-more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12rpx;
+  padding: 18rpx 0;
+  font-size: 23rpx;
+  color: #3B3226;
+}
+.mw-more-ic { width: 48rpx; height: 48rpx; }

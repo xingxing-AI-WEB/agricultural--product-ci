@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>爱心捐赠台账 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：来源拆分两行展示 */
+  .src-split { line-height: 1.7; }
+  .src-split .ss-line { display: flex; align-items: center; gap: 6px; }
+  .src-split .ss-val { font-family: var(--font-serif); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<div class="app-frame">
+  <aside class="sidebar">
+    <div class="logo-row"><div class="logo-mark">乡</div><div class="brand-name">乡善集</div></div>
+    <div class="brand-sub">运营管理平台</div>
+
+    <div class="menu-group-title">支撑</div>
+    <div class="menu-item"><span class="mi-ico">●</span>工作台</div>
+    <div class="menu-item"><span class="mi-ico">●</span>数据统计</div>
+
+    <div class="menu-group-title">人和货</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>农户管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>用户查询</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>店铺管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>订单管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>发货与收货</div>
+
+    <div class="menu-group-title">钱 · 资金与结算</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>分账参数配置</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>结算管理</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>分销佣金</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>资金台账</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>结算对账</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>爱心值台账</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>爱心值兑换单</div>
+    <div class="menu-item active"><span class="mi-ico">¥</span>爱心捐赠台账</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>公益时长台账</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>自捐拦截复核</div>
+
+    <div class="sidebar-footer">
+      <div class="avatar">营</div>
+      <div>运营·林青<br><span style="color:var(--brand-400);font-size:12px;">平台运营组</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">乡善集 › <b>钱 · 资金与结算 › 爱心捐赠台账</b></div>
+      <div class="search-box">⌕ 搜索订单、商品或农户 <span style="margin-left:auto;">Ctrl K</span></div>
+      <div class="topbar-right">
+        <div class="bell">🔔<span class="dot">5</span></div>
+        <div>运营·林青 ▾</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="page-head">
+        <div>
+          <div class="ph-title">爱心捐赠台账</div>
+          <div class="ph-sub">捐赠只读台账 · 提交即扣减、即时入账、不可撤回</div>
+        </div>
+        <div class="ph-extra">
+          <span class="badge info">🔒 只读页面</span>
+        </div>
+      </div>
+
+      <!-- 1. 只读面板：共 N 笔 + 搜索 + info 口径说明 -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div>
+            <div class="pc-title">捐赠记录</div>
+            <div class="pc-sub">共 <b style="font-family:var(--font-serif);font-size:15px;">1,026</b> 笔</div>
+          </div>
+          <div class="pc-extra">
+            <input class="input placeholder" type="text" placeholder="搜索编号 / 用户 ID / 昵称">
+            <button class="btn primary" type="button">搜索</button>
+          </div>
+        </div>
+        <div class="pc-body">
+          <div class="alert info">
+            <span>ℹ</span>
+            <div>捐赠不可撤回：用户提交即扣减爱心值并即时入账；平台 20% / 商家 80% 独立核算，本页为只读台账，仅可跳转补发证书。</div>
+          </div>
+        </div>
+
+        <!-- 捐赠表格 -->
+        <div class="pc-body no-pad">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>编号</th>
+                  <th>用户</th>
+                  <th>爱心值</th>
+                  <th>来源拆分</th>
+                  <th>折算金额</th>
+                  <th>平台科目</th>
+                  <th>商家科目</th>
+                  <th>汇率</th>
+                  <th>时间</th>
+                  <th style="width:110px;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="cell-mono">JZ20261130031</td>
+                  <td>石守业<div class="cell-weak">U7108</div></td>
+                  <td class="cell-strong">1,280 个</td>
+                  <td class="src-split">
+                    <div class="ss-line"><span class="cell-weak">签到</span><span class="ss-val">+640</span></div>
+                    <div class="ss-line"><span class="cell-weak">可兑</span><span class="ss-val">+640</span></div>
+                  </td>
+                  <td class="cell-amount">¥160.00</td>
+                  <td class="cell-amount">¥32.00</td>
+                  <td class="cell-amount">¥128.00</td>
+                  <td class="cell-weak">1 : 0.125</td>
+                  <td class="cell-weak">11-30 10:22</td>
+                  <td><div class="row-actions"><a class="act" href="#">补发证书</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">JZ20261130028</td>
+                  <td>梁秀兰<div class="cell-weak">U7321</div></td>
+                  <td class="cell-strong">860 个</td>
+                  <td class="src-split">
+                    <div class="ss-line"><span class="cell-weak">签到</span><span class="ss-val">+430</span></div>
+                    <div class="ss-line"><span class="cell-weak">可兑</span><span class="ss-val">+430</span></div>
+                  </td>
+                  <td class="cell-amount">¥107.50</td>
+                  <td class="cell-amount">¥21.50</td>
+                  <td class="cell-amount">¥86.00</td>
+                  <td class="cell-weak">1 : 0.125</td>
+                  <td class="cell-weak">11-30 09:58</td>
+                  <td><div class="row-actions"><a class="act" href="#">补发证书</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">JZ20261130025</td>
+                  <td>陈石保<div class="cell-weak">U7455</div></td>
+                  <td class="cell-strong">640 个</td>
+                  <td class="src-split">
+                    <div class="ss-line"><span class="cell-weak">签到</span><span class="ss-val">+640</span></div>
+                    <div class="ss-line"><span class="cell-weak">可兑</span><span class="ss-val">—</span></div>
+                  </td>
+                  <td class="cell-amount">¥80.00</td>
+                  <td class="cell-amount">¥16.00</td>
+                  <td class="cell-amount">¥64.00</td>
+                  <td class="cell-weak">1 : 0.125</td>
+                  <td class="cell-weak">11-30 09:17</td>
+                  <td><div class="row-actions"><a class="act" href="#">补发证书</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">JZ20261129018</td>
+                  <td>韦小满<div class="cell-weak">U8201</div></td>
+                  <td class="cell-strong">2,560 个</td>
+                  <td class="src-split">
+                    <div class="ss-line"><span class="cell-weak">签到</span><span class="ss-val">+128</span></div>
+                    <div class="ss-line"><span class="cell-weak">可兑</span><span class="ss-val">+2,432</span></div>
+                  </td>
+                  <td class="cell-amount">¥320.00</td>
+                  <td class="cell-amount">¥64.00</td>
+                  <td class="cell-amount">¥256.00</td>
+                  <td class="cell-weak">1 : 0.125</td>
+                  <td class="cell-weak">11-29 21:40</td>
+                  <td><div class="row-actions"><a class="act" href="#">补发证书</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">JZ20261129014</td>
+                  <td>蓝阿婆<div class="cell-weak">U7712</div></td>
+                  <td class="cell-strong">320 个</td>
+                  <td class="src-split">
+                    <div class="ss-line"><span class="cell-weak">签到</span><span class="ss-val">+320</span></div>
+                    <div class="ss-line"><span class="cell-weak">可兑</span><span class="ss-val">—</span></div>
+                  </td>
+                  <td class="cell-amount">¥40.00</td>
+                  <td class="cell-amount">¥8.00</td>
+                  <td class="cell-amount">¥32.00</td>
+                  <td class="cell-weak">1 : 0.125</td>
+                  <td class="cell-weak">11-29 18:06</td>
+                  <td><div class="row-actions"><a class="act" href="#">补发证书</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">JZ20261129009</td>
+                  <td>蓝守成<div class="cell-weak">U7690</div></td>
+                  <td class="cell-strong">1,280 个</td>
+                  <td class="src-split">
+                    <div class="ss-line"><span class="cell-weak">签到</span><span class="ss-val">+256</span></div>
+                    <div class="ss-line"><span class="cell-weak">可兑</span><span class="ss-val">+1,024</span></div>
+                  </td>
+                  <td class="cell-amount">¥160.00</td>
+                  <td class="cell-amount">¥32.00</td>
+                  <td class="cell-amount">¥128.00</td>
+                  <td class="cell-weak">1 : 0.125</td>
+                  <td class="cell-weak">11-29 15:33</td>
+                  <td><div class="row-actions"><a class="act" href="#">补发证书</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">JZ20261128006</td>
+                  <td>石秀英<div class="cell-weak">U7553</div></td>
+                  <td class="cell-strong">960 个</td>
+                  <td class="src-split">
+                    <div class="ss-line"><span class="cell-weak">签到</span><span class="ss-val">+480</span></div>
+                    <div class="ss-line"><span class="cell-weak">可兑</span><span class="ss-val">+480</span></div>
+                  </td>
+                  <td class="cell-amount">¥120.00</td>
+                  <td class="cell-amount">¥24.00</td>
+                  <td class="cell-amount">¥96.00</td>
+                  <td class="cell-weak">1 : 0.125</td>
+                  <td class="cell-weak">11-28 20:15</td>
+                  <td><div class="row-actions"><a class="act" href="#">补发证书</a></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pager">
+          <span>共 1,026 条</span>
+          <div class="pages">
+            <span class="pg">‹</span>
+            <span class="pg active">1</span>
+            <span class="pg">2</span>
+            <span class="pg">3</span>
+            <span class="pg">4</span>
+            <span class="pg">103</span>
+            <span class="pg">›</span>
+            <span class="cell-weak">10 条/页</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§4.8 · 页面标识：donation</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

@@ -76,9 +76,16 @@ Page({
           const spec = first.spec && String(first.goodsName || '').indexOf(first.spec) === -1
             ? ' ' + first.spec : '';
           const more = items.length > 1 ? ' 等 ' + items.length + ' 种商品' : '';
+          // 设计稿 M23：商品逐行列出（「高山土蜂蜜 500g ×1」），不用「等 N 种商品」折叠
+          const goodsBrief = items.map(function (it) {
+            const s = it.spec && String(it.goodsName || '').indexOf(it.spec) === -1
+              ? ' ' + it.spec : '';
+            return (it.goodsName || '商品') + s + ' ×' + (it.qty || 0);
+          });
           return Object.assign({}, o, {
             // 卡片只给「发什么、发给谁」，不展示金额：钱不在这张单上，看了也没用
             summary: (first.goodsName || '商品') + spec + ' ×' + (first.qty || 0) + more,
+            goodsBrief: goodsBrief,
             canShip: o.canShip !== false,
           });
         });

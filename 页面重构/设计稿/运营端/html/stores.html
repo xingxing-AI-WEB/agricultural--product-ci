@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>店铺管理 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：店铺单元格、未配置提示、级联选择与弹窗居中 */
+  .cell-sub { display: block; font-size: var(--fs-12); color: var(--text-weak); margin-top: 2px; }
+  .unset { color: var(--danger); font-size: var(--fs-13); }
+  .row-alert-red { display: block; font-size: var(--fs-12); color: var(--danger); margin-top: 2px; }
+  .cascader { display: flex; gap: 8px; }
+  .cascader .cs-part {
+    flex: 1; min-width: 0; height: 32px; border: 1px solid var(--border); border-radius: var(--r-6);
+    padding: 0 12px; font-size: var(--fs-13); background: var(--bg-card);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .cascader .cs-part .arrow { color: var(--text-weak); flex-shrink: 0; }
+  .dm-wrap { display: flex; justify-content: center; padding: 6px 0 2px; }
+</style>
+</head>
+<body>
+
+<div class="app-frame">
+  <aside class="sidebar">
+    <div class="logo-row"><div class="logo-mark">乡</div><div class="brand-name">乡善集</div></div>
+    <div class="brand-sub">运营管理平台</div>
+
+    <div class="menu-group-title">支撑</div>
+    <div class="menu-item"><span class="mi-ico">●</span>工作台</div>
+    <div class="menu-item"><span class="mi-ico">●</span>数据统计</div>
+
+    <div class="menu-group-title">人和货</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>违禁词库</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>农户管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>用户查询</div>
+    <div class="menu-item active"><span class="mi-ico">≡</span>店铺管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>履约点</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>运费模板</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>订单管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>发货与收货</div>
+
+    <div class="sidebar-footer">
+      <div class="avatar">营</div>
+      <div>运营·林青<br><span style="color:var(--brand-400);font-size:12px;">平台运营组</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">乡善集 › <b>人和货 › 店铺管理</b></div>
+      <div class="search-box">⌕ 搜索订单、商品或农户 <span style="margin-left:auto;">Ctrl K</span></div>
+      <div class="topbar-right">
+        <div class="bell">🔔<span class="dot">5</span></div>
+        <div>运营·林青 ▾</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="page-head">
+        <div>
+          <div class="ph-title">店铺管理</div>
+          <div class="ph-sub">农户专属线上店铺台账 · 维护店铺简介与发货配置（包裹寄出地）</div>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="pc-head">
+          <div>
+            <div class="pc-title">店铺台账</div>
+            <div class="pc-sub">认证通过自动建店，店名取入驻名称</div>
+          </div>
+          <div class="pc-extra">
+            <button class="btn" type="button">编辑</button>
+          </div>
+        </div>
+
+        <!-- 工具栏：店铺名 / 农户名搜索 + 查询 + 重置 -->
+        <div class="toolbar">
+          <input class="input placeholder" type="text" placeholder="搜索店铺名 / 农户名">
+          <button class="btn primary" type="button">查询</button>
+          <button class="btn" type="button">重置</button>
+          <span class="grow"></span>
+          <span class="cell-weak">认证通过的农户将自动建店，无需手动新建</span>
+        </div>
+
+        <!-- 店铺表格 -->
+        <div class="pc-body no-pad">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>店铺（店铺名 / 联系人）</th>
+                  <th>在售 / 共</th>
+                  <th>待发货</th>
+                  <th>发货联系人</th>
+                  <th>发货地址</th>
+                  <th>农户电话</th>
+                  <th>状态</th>
+                  <th style="width:96px;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><div class="cell-strong">山货直供·李家村店</div><div class="cell-sub">联系人：石守业</div></td>
+                  <td><b>5</b><span class="cell-weak"> / 共 5</span></td>
+                  <td>3</td>
+                  <td><div class="cell-strong">石守业</div><div class="cell-sub">138****8001</div></td>
+                  <td>贵州省黔东南州雷山县李家村十二组</td>
+                  <td class="cell-mono">139****2310</td>
+                  <td><span class="badge success">营业中</span></td>
+                  <td><div class="row-actions"><a class="act" href="stores.html">编辑</a></div></td>
+                </tr>
+                <tr>
+                  <td><div class="cell-strong">山里鲜·赫章店</div><div class="cell-sub">联系人：韦守田</div></td>
+                  <td><b>4</b><span class="cell-weak"> / 共 4</span></td>
+                  <td>1</td>
+                  <td><div class="cell-strong">韦守田</div><div class="cell-sub">137****5521</div></td>
+                  <td>贵州省毕节市赫章县哲庄镇瓦房村</td>
+                  <td class="cell-mono">136****8092</td>
+                  <td><span class="badge success">营业中</span></td>
+                  <td><div class="row-actions"><a class="act" href="stores.html">编辑</a></div></td>
+                </tr>
+                <tr>
+                  <td><div class="cell-strong">兰姐手作·龙胜店</div><div class="cell-sub">联系人：梁秀兰</div></td>
+                  <td><b>3</b><span class="cell-weak"> / 共 4</span></td>
+                  <td>0</td>
+                  <td><div class="unset">未配置</div><div class="row-alert-red">首次配置必须填写发货联系人</div></td>
+                  <td><div class="unset">未配置</div><div class="row-alert-red">未配置发货地址，无法打单</div></td>
+                  <td class="cell-mono">135****4471</td>
+                  <td><span class="badge warning">营业中</span></td>
+                  <td><div class="row-actions"><a class="act" href="stores.html">编辑</a></div></td>
+                </tr>
+                <tr>
+                  <td><div class="cell-strong">竹韵山货·巴东店</div><div class="cell-sub">联系人：陈石保</div></td>
+                  <td><b>2</b><span class="cell-weak"> / 共 2</span></td>
+                  <td>2</td>
+                  <td><div class="cell-strong">陈石保</div><div class="cell-sub">188****3305</div></td>
+                  <td>湖北省恩施州巴东县沿渡河镇石家坡</td>
+                  <td class="cell-mono">187****6612</td>
+                  <td><span class="badge success">营业中</span></td>
+                  <td><div class="row-actions"><a class="act" href="stores.html">编辑</a></div></td>
+                </tr>
+                <tr>
+                  <td><div class="cell-strong">蓝阿婆山货·景宁店</div><div class="cell-sub">联系人：蓝阿婆</div></td>
+                  <td><b>2</b><span class="cell-weak"> / 共 3</span></td>
+                  <td>1</td>
+                  <td><div class="cell-strong">蓝阿婆</div><div class="cell-sub">159****7784</div></td>
+                  <td>浙江省丽水市景宁畲族自治县澄照乡</td>
+                  <td class="cell-mono">158****2290</td>
+                  <td><span class="badge success">营业中</span></td>
+                  <td><div class="row-actions"><a class="act" href="stores.html">编辑</a></div></td>
+                </tr>
+                <tr>
+                  <td><div class="cell-strong">吴阿香的店·上犹店</div><div class="cell-sub">联系人：吴阿香</div></td>
+                  <td><b>1</b><span class="cell-weak"> / 共 1</span></td>
+                  <td>0</td>
+                  <td><div class="cell-strong">吴阿香</div><div class="cell-sub">133****9921</div></td>
+                  <td>江西省赣州市上犹县五指峰乡黄慎坑</td>
+                  <td class="cell-mono">131****5543</td>
+                  <td><span class="badge success">营业中</span></td>
+                  <td><div class="row-actions"><a class="act" href="stores.html">编辑</a></div></td>
+                </tr>
+                <tr>
+                  <td><div class="cell-strong">何凤英山货·道真店</div><div class="cell-sub">联系人：何凤英</div></td>
+                  <td><b>3</b><span class="cell-weak"> / 共 3</span></td>
+                  <td>4</td>
+                  <td><div class="cell-strong">何凤英</div><div class="cell-sub">177****1168</div></td>
+                  <td>贵州省遵义市道真仡佬族苗族自治县三桥镇</td>
+                  <td class="cell-mono">176****3375</td>
+                  <td><span class="badge success">营业中</span></td>
+                  <td><div class="row-actions"><a class="act" href="stores.html">编辑</a></div></td>
+                </tr>
+                <tr>
+                  <td><div class="cell-strong">深山老林·城步店</div><div class="cell-sub">联系人：周木生</div></td>
+                  <td><b>0</b><span class="cell-weak"> / 共 0</span></td>
+                  <td>0</td>
+                  <td><div class="unset">未配置</div></td>
+                  <td><div class="unset">未配置</div><div class="row-alert-red">未配置发货地址，无法打单</div></td>
+                  <td class="cell-mono">189****0452</td>
+                  <td><span class="badge neutral">已停业</span></td>
+                  <td><div class="row-actions"><a class="act" href="stores.html">编辑</a></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pager">
+          <span>共 8 条</span>
+          <div class="pages">
+            <span class="pg active">1</span>
+            <span class="pg">›</span>
+            <span class="cell-weak">10 条/页</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 弹窗态：编辑店铺弹窗 -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div><div class="pc-title">弹窗态 · 编辑店铺</div><div class="pc-sub">店铺名称 / 简介 / 发货配置（店名、联系人、地区、地址必填）</div></div>
+        </div>
+        <div class="pc-body">
+          <div class="dm-wrap">
+            <div class="dialog-mock">
+              <div class="dm-mask-note"></div>
+              <div class="dm-head">编辑店铺<span class="dm-close">×</span></div>
+              <div class="dm-body">
+                <div style="font-size:var(--fs-13);margin-bottom:14px;">店铺：<b>山货直供·李家村店</b> · 归属农户：石守业（已认证）</div>
+
+                <div class="form-row">
+                  <div class="fr-label"><span class="req">*</span>店铺名称</div>
+                  <div class="fr-control">
+                    <input class="input" style="width:100%;min-width:0;" type="text" value="山货直供·李家村店" placeholder="请输入店铺名称">
+                  </div>
+                </div>
+
+                <div class="form-row">
+                  <div class="fr-label">店铺简介</div>
+                  <div class="fr-control">
+                    <textarea class="input" style="width:100%;min-width:0;height:72px;padding:8px 12px;" placeholder="一句话介绍店铺（选填）">李家村山货直供，蜂蜜、腊肉、菌菇全为农户自产自收，助残增收路上每一单都算数。</textarea>
+                  </div>
+                </div>
+
+                <div class="alert info" style="margin-bottom:12px;">ℹ 发货地址是包裹寄出地，用于生成打单面单与运费计算，请与实际发货地保持一致。</div>
+
+                <div class="form-row">
+                  <div class="fr-label"><span class="req">*</span>发货联系人</div>
+                  <div class="fr-control">
+                    <input class="input" style="width:100%;min-width:0;" type="text" value="石守业" placeholder="请输入发货联系人">
+                  </div>
+                </div>
+
+                <div class="form-row">
+                  <div class="fr-label">联系电话</div>
+                  <div class="fr-control">
+                    <input class="input" style="width:100%;min-width:0;" type="text" placeholder="已配置（138****8001），留空则不修改">
+                    <div class="cell-weak">首次配置必须填写联系电话；已配置的留空即保持原号码不变。</div>
+                  </div>
+                </div>
+
+                <div class="form-row">
+                  <div class="fr-label"><span class="req">*</span>所在地区</div>
+                  <div class="fr-control">
+                    <div class="cascader">
+                      <div class="cs-part"><span>贵州省</span><span class="arrow">▾</span></div>
+                      <div class="cs-part"><span>黔东南州</span><span class="arrow">▾</span></div>
+                      <div class="cs-part"><span>雷山县</span><span class="arrow">▾</span></div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="form-row">
+                  <div class="fr-label"><span class="req">*</span>详细地址</div>
+                  <div class="fr-control">
+                    <input class="input" style="width:100%;min-width:0;" type="text" value="李家村十二组 3 号（石家小院后仓）" placeholder="请输入详细地址（不少于 5 个字）">
+                    <div class="cell-weak">详细地址不少于 5 个字，且不能包含测试字样。</div>
+                  </div>
+                </div>
+              </div>
+              <div class="dm-foot">
+                <button class="btn" type="button">取消</button>
+                <button class="btn primary" type="button">保存</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§3.8 · 页面标识：stores</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

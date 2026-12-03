@@ -1,10 +1,13 @@
 <script setup lang="ts">
 /**
- * 商家经营工作台
+ * 商家经营工作台（A25）
  *
  * 定位：商家每天打开后台只看这一页就能决定「今天该干什么」——
  * 有没有新单、要不要发货、什么货快没了、这两天卖得怎么样。
  * 不做花哨图表，KPI 和待办优先，趋势图放第二屏。
+ *
+ * 视觉对齐：店铺抬头 / 待办方块 / 两栏面板 / 最近订单表全部按
+ * 设计稿「面板卡 + 1px 描边 + 圆角 8px + 无投影」语言落地。
  */
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -13,6 +16,8 @@ import { CHART_INK, CHART_PALETTE } from '@/utils/chartTheme'
 import { merchantApi, type MerchantOverview } from '@/api/merchant'
 import { fen2yuan, formatAmountCompact } from '@/utils/money'
 import { useUserStore } from '@/store/user'
+import { createLoadGuard } from '@/utils/seq'
+import { runLoad } from '@/utils/pageLoad'
 import KpiCard from '@/components/KpiCard.vue'
 import PanelCard from '@/components/PanelCard.vue'
 import ChartBox from '@/components/ChartBox.vue'
@@ -29,20 +34,25 @@ const kpi = computed(() => data.value?.kpi)
 const shop = computed(() => data.value?.shop)
 const unbound = computed(() => user.merchantUnbound)
 
+const loadGuard = createLoadGuard()
+
 async function load(): Promise<void> {
+  const my = loadGuard.start()
   loading.value = true
   loadError.value = ''
   try {
-    data.value = await merchantApi.overview()
+    const res = await merchantApi.overview()
+    if (!loadGuard.isLatest(my)) return
+    data.value = res
   } catch (e) {
-  // 未绑定店铺 / 店铺被停用时，页面要给出明确原因，而不是一片 0
-    loadError.value = (e as Error)?.message || '经营数据加载失败'
+    // 未绑定店铺 / 店铺被停用时，页面要给出明确原因，而不是一片 0
+    if (loadGuard.isLatest(my)) loadError.value = (e as Error)?.message || '经营数据加载失败'
   } finally {
-    loading.value = false
+    if (loadGuard.isLatest(my)) loading.value = false
   }
 }
 
-onMounted(load)
+onMounted(() => runLoad(load))
 
 /** 订单状态 → 徽标色：待付款红色、待接单橙色区分（StatusBadge 仅 g/o/r/b/n 五档，无深橙，用红档拉开） */
 function statusTone(status: number): 'o' | 'b' | 'g' | 'r' | 'n' {
@@ -52,6 +62,19 @@ function statusTone(status: number): 'o' | 'b' | 'g' | 'r' | 'n' {
   if (status === 3) return 'g'
   if (status === 5) return 'r'
   return 'n'
+}
+
+/** 最近订单行操作：按状态给出最该做的一步（一单一店，直接进履约页处理本店订单） */
+function orderAction(status: number): { text: string; danger?: boolean } {
+  if (status === 1) return { text: '去发货' }
+  if (status === 5) return { text: '处理', danger: true }
+  return { text: '查看' }
+}
+
+function goOrder(status: number): void {
+  if (status === 1) router.push('/fulfill?status=1')
+  else if (status === 5) router.push('/fulfill?status=5')
+  else router.push('/fulfill')
 }
 
 const trendOption = computed<EChartsOption>(() => ({
@@ -86,7 +109,7 @@ const trendOption = computed<EChartsOption>(() => ({
       name: '销售额',
       type: 'bar',
       barMaxWidth: 22,
-      itemStyle: { color: CHART_PALETTE[1], borderRadius: [4, 4, 0, 0] },
+      itemStyle: { color: CHART_PALETTE[0], borderRadius: [4, 4, 0, 0] },
       data: (data.value?.trend.amounts ?? []).map((v) => Number((v / 100).toFixed(2))),
     },
     {
@@ -104,10 +127,10 @@ const trendOption = computed<EChartsOption>(() => ({
 
 /* 待办：数字为 0 的项也保留，商家需要知道「今天是真没有」而不是漏看了 */
 const todos = computed(() => [
-  { key: 'ship', label: '待发货', value: kpi.value?.pendingShip ?? 0, tone: 'o', to: '/fulfill?status=1' },
-  { key: 'receive', label: '待收货', value: kpi.value?.pendingReceive ?? 0, tone: 'b', to: '/fulfill?status=2' },
-  { key: 'after', label: '售后待处理', value: kpi.value?.afterSale ?? 0, tone: 'r', to: '/fulfill?status=5' },
-  { key: 'stock', label: '库存预警', value: kpi.value?.lowStockCount ?? 0, tone: 'o', to: '/goods' },
+  { key: 'ship', label: '待发货', value: kpi.value?.pendingShip ?? 0, foot: '订单已付款，等待打包寄出', to: '/fulfill?status=1' },
+  { key: 'receive', label: '待收货', value: kpi.value?.pendingReceive ?? 0, foot: '等待买家确认收货', to: '/fulfill?status=2' },
+  { key: 'after', label: '售后待处理', value: kpi.value?.afterSale ?? 0, foot: '买家申请退款，待处理', to: '/fulfill?status=5', danger: true },
+  { key: 'stock', label: '库存预警', value: kpi.value?.lowStockCount ?? 0, foot: '在售商品库存 ≤ 5 件', to: '/goods' },
 ])
 </script>
 
@@ -120,7 +143,6 @@ const todos = computed(() => [
       show-icon
       title="账号还没绑定店铺"
       description="请联系平台运营完成店铺绑定，绑定后这里会显示本店经营数据。"
-      style="margin-bottom: 16px"
     />
     <el-alert
       v-else-if="loadError"
@@ -129,28 +151,28 @@ const todos = computed(() => [
       show-icon
       title="经营数据暂时取不到"
       :description="loadError"
-      style="margin-bottom: 16px"
     />
 
     <!-- 店铺抬头：商家第一眼要确认「我操作的是哪家店」 -->
-    <section v-if="shop" class="shop-hd">
-      <div class="hd-main">
-        <div class="hd-title">
-          {{ shop.name }}
-          <StatusBadge :tone="shop.status === 1 ? 'g' : 'n'" :text="shop.statusText" />
+    <PanelCard v-if="shop" body-class="shop-hd-bd">
+      <div class="shop-head">
+        <div class="sh-main">
+          <div class="sh-name">
+            {{ shop.name }}
+            <StatusBadge :tone="shop.status === 1 ? 'g' : 'n'" :text="shop.statusText" />
+          </div>
+          <div class="sh-meta">
+            <span>类型：{{ shop.kindText }}店铺</span>
+            <span v-if="shop.businessHours">营业时间：{{ shop.businessHours }}</span>
+            <span v-if="shop.address">地址：{{ shop.address }}</span>
+          </div>
         </div>
-        <div class="hd-meta">
-          <span>{{ shop.kindText }}</span>
-          <span v-if="shop.shopTypeText">· {{ shop.shopTypeText }}</span>
-          <span v-if="shop.businessHours">· 营业 {{ shop.businessHours }}</span>
-          <span v-if="shop.address">· {{ shop.address }}</span>
+        <div class="sh-extra">
+          <el-button @click="router.push('/merchant/shop')">店铺设置</el-button>
+          <el-button type="primary" @click="router.push('/goods/edit')">上新商品</el-button>
         </div>
       </div>
-      <div class="hd-act">
-        <el-button @click="router.push('/merchant/shop')">店铺设置</el-button>
-        <el-button type="primary" @click="router.push('/goods/edit')">上新商品</el-button>
-      </div>
-    </section>
+    </PanelCard>
 
     <!-- 四个核心 KPI -->
     <div class="kpi-grid">
@@ -174,8 +196,8 @@ const todos = computed(() => [
         :value="kpi?.pendingShip ?? 0"
         unit="单"
         icon="Van"
-        icon-bg="#b45309"
-        :delta-text="(kpi?.pendingShip ?? 0) > 0 ? '需当天处理' : '没有积压'"
+        icon-bg="#B45309"
+        :delta-text="(kpi?.pendingShip ?? 0) > 0 ? '需当天处理，超时将影响履约' : '没有积压'"
         :delta-danger="(kpi?.pendingShip ?? 0) > 0"
       />
       <KpiCard
@@ -183,46 +205,55 @@ const todos = computed(() => [
         :value="kpi?.onSaleCount ?? 0"
         unit="件"
         icon="Goods"
-        icon-bg="#2563eb"
-        :delta-text="`下架 ${kpi?.offSaleCount ?? 0} 件 · 共 ${kpi?.goodsTotal ?? 0} 件`"
+        icon-bg="#2563EB"
+        :delta-text="`下架 ${kpi?.offSaleCount ?? 0} / 共 ${kpi?.goodsTotal ?? 0} 件`"
       />
     </div>
 
-    <!-- 待办条 -->
-    <div class="todo-row">
-      <button v-for="t in todos" :key="t.key" class="todo" :class="[t.tone, { zero: !t.value }]" @click="router.push(t.to)">
-        <span class="todo-n">{{ t.value }}</span>
-        <span class="todo-l">{{ t.label }}</span>
+    <!-- 待办方块：数字为 0 的置灰不可点 -->
+    <div class="todo-grid">
+      <button
+        v-for="t in todos"
+        :key="t.key"
+        class="todo-card"
+        :class="{ zero: !t.value }"
+        :disabled="!t.value"
+        @click="router.push(t.to)"
+      >
+        <div class="tc-label">{{ t.label }}</div>
+        <div class="tc-value" :class="{ danger: t.danger && t.value }">{{ t.value }}<span class="unit">{{ t.key === 'stock' ? '项' : '单' }}</span></div>
+        <div class="tc-foot">{{ t.foot }}</div>
       </button>
     </div>
 
     <div class="two-col">
-      <PanelCard title="近 7 日经营" subtitle="销售额按已付款订单统计">
+      <PanelCard title="近 7 日经营" subtitle="柱 = 销售额（元）· 线 = 订单数">
         <ChartBox :option="trendOption" height="240px" :loading="loading" />
       </PanelCard>
 
-      <PanelCard title="库存预警" :subtitle="`库存 ≤ 5 件的在售商品（${kpi?.lowStockCount ?? 0} 件）`">
+      <PanelCard title="库存预警" subtitle="≤ 5 件 · ≤ 2 件标红">
         <div v-if="!(data?.lowStock.length ?? 0)" class="empty">库存都很充足，不用补货</div>
         <ul v-else class="stock-list">
-          <li v-for="g in data?.lowStock" :key="g.goodsId" class="stock-item">
+          <li v-for="g in data?.lowStock" :key="g.goodsId" class="stock-row">
             <img v-if="g.image" class="stock-img" :src="g.image" alt="" />
-            <span class="stock-nm">{{ g.name }}</span>
-            <span class="stock-n" :class="{ danger: g.stock <= 2 }">剩 {{ g.stock }}</span>
+            <span class="stock-name">{{ g.name }}</span>
+            <span class="stock-qty" :class="{ danger: g.stock <= 2 }">{{ g.stock }} 件</span>
+            <StatusBadge :tone="g.stock <= 2 ? 'r' : 'o'" :text="g.stock <= 2 ? '补货' : '关注'" />
           </li>
         </ul>
       </PanelCard>
     </div>
 
-    <PanelCard title="最近订单" body-class="no-pad">
+    <PanelCard title="最近订单" subtitle="最近 6 笔" body-class="no-pad">
       <template #extra>
-        <el-button link type="primary" @click="router.push('/fulfill')">去发货</el-button>
+        <el-button link type="primary" @click="router.push('/fulfill')">查看全部 ›</el-button>
       </template>
       <el-table :data="data?.recentOrders ?? []" empty-text="还没有订单" style="width: 100%">
         <el-table-column label="订单号" min-width="170" prop="orderNo" />
         <el-table-column label="商品" min-width="200" prop="goodsText" show-overflow-tooltip />
         <el-table-column label="实付" min-width="110">
           <template #default="{ row }">
-            <span class="price"><i>¥</i>{{ fen2yuan(row.payAmountFen) }}</span>
+            <span class="price"><i class="cny">¥</i>{{ fen2yuan(row.payAmountFen) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="状态" min-width="110">
@@ -231,111 +262,121 @@ const todos = computed(() => [
           </template>
         </el-table-column>
         <el-table-column label="下单时间" min-width="160" prop="createTime" />
+        <el-table-column label="操作" min-width="100" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" :class="{ 'act-danger': orderAction(row.status).danger }" @click="goOrder(row.status)">
+              {{ orderAction(row.status).text }}
+            </el-button>
+          </template>
+        </el-table-column>
       </el-table>
     </PanelCard>
   </div>
 </template>
 
 <style scoped lang="scss">
-.shop-hd {
+/* 店铺抬头：白底面板 + 1px 描边，与设计稿一致（不再用渐变横幅） */
+.shop-hd-bd {
+  padding: 16px 20px;
+}
+
+.shop-head {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 18px 20px;
-  margin-bottom: 16px;
-  border-radius: var(--radius);
-  background: linear-gradient(120deg, #1d4f36 0%, #2e6b4a 60%, #3e8e5f 100%);
-  color: #fff;
+  flex-wrap: wrap;
 }
 
-.hd-main {
+.sh-main {
   flex: 1;
   min-width: 0;
 }
 
-.hd-title {
+.sh-name {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-family: var(--font-serif, serif);
-  font-size: 20px;
+  font-size: var(--fs-xl);
   font-weight: 600;
+  color: var(--ink);
 }
 
-.hd-meta {
-  margin-top: 8px;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.78);
+.sh-meta {
   display: flex;
+  gap: 16px;
   flex-wrap: wrap;
-  gap: 4px 8px;
-}
-
-.hd-act {
-  display: flex;
-  gap: 8px;
-  flex: 0 0 auto;
-}
-
-.kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-
-/* 待办条：商家一天里点得最多的就是这四个方块 */
-.todo-row {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin: 12px 0;
-}
-
-.todo {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 12px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--paper);
-  cursor: pointer;
-  text-align: left;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-
-  &:hover {
-    transform: translateY(-1px);
-    box-shadow: var(--shadow);
-  }
-
-  &.zero {
-    cursor: default;
-    opacity: 0.55;
-  }
-}
-
-.todo-n {
-  font-family: var(--font-serif, serif);
-  font-size: 22px;
-  font-weight: 700;
-}
-
-.todo-l {
-  font-size: 12px;
+  margin-top: 8px;
+  font-size: var(--fs-sm);
   color: var(--ink-2);
 }
 
-.todo.o .todo-n { color: #d97a2e; }
-.todo.b .todo-n { color: #3b6ea5; }
-.todo.r .todo-n { color: #d64541; }
-
-.two-col {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  gap: 12px;
-  margin-bottom: 12px;
+.sh-extra {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
 }
 
+/* 待办方块 */
+.todo-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.todo-card {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: hsl(var(--card));
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+
+  &:hover:not(:disabled) {
+    border-color: var(--green-500);
+  }
+
+  &.zero {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
+.tc-label {
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+}
+
+.tc-value {
+  margin-top: 8px;
+  font-family: var(--font-serif);
+  font-size: var(--fs-num);
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--ink);
+
+  .unit {
+    margin-left: 4px;
+    font-family: var(--font-sans);
+    font-size: var(--fs-xs);
+    font-weight: 400;
+    color: var(--ink-3);
+  }
+
+  &.danger {
+    color: var(--red);
+  }
+}
+
+.tc-foot {
+  margin-top: 8px;
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+}
+
+/* 库存预警列表 */
 .stock-list {
   margin: 0;
   padding: 0;
@@ -344,11 +385,11 @@ const todos = computed(() => [
   overflow-y: auto;
 }
 
-.stock-item {
+.stock-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 0;
+  gap: 12px;
+  padding: 10px 0;
   border-bottom: 1px solid var(--line);
 
   &:last-child {
@@ -357,47 +398,50 @@ const todos = computed(() => [
 }
 
 .stock-img {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
   object-fit: cover;
-  flex: 0 0 auto;
+  flex: 0 0 36px;
+  background: hsl(var(--muted));
 }
 
-.stock-nm {
+.stock-name {
   flex: 1;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.stock-n {
-  font-size: 12px;
-  color: var(--ink-2);
+.stock-qty {
+  font-family: var(--font-serif);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--amber-700);
+  white-space: nowrap;
 
   &.danger {
-    color: #d64541;
-    font-weight: 600;
+    color: var(--red);
   }
+}
+
+.act-danger {
+  color: var(--red);
 }
 
 .empty {
   padding: 28px 0;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--ink-3);
 }
 
 @media (max-width: 1100px) {
   .kpi-grid,
-  .todo-row {
+  .todo-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .two-col {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

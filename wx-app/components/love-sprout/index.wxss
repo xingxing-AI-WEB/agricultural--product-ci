@@ -1,0 +1,58 @@
+.sprout {
+  display: inline-block;
+  flex: 0 0 auto;
+  line-height: 0;
+  /* 颜色通过 CSS 变量下发，SVG 内部用 fill: var(...) 取值，
+     避免小程序里 {{}} 绑到 SVG 属性上失效导致整块变黑 */
+  --sp-heart: #C9642F;
+  --sp-leaf: #4A7A60;
+  --sp-leaf-dark: #2F5C46;
+}
+
+.sprout-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* 心形主体：填充 + 同色描边（手绘笔触感） */
+.sp-heart {
+  fill: var(--sp-heart);
+  stroke: var(--sp-heart);
+  stroke-width: 2.4;
+  opacity: 0.94;
+}
+
+/* 茎 */
+.sp-stem {
+  stroke: var(--sp-leaf-dark);
+}
+
+/* 叶片 */
+.sp-leaf {
+  fill: var(--sp-leaf);
+  stroke: var(--sp-leaf-dark);
+  stroke-width: 1.6;
+  opacity: 0.92;
+}
+
+.sp-leaf-2 {
+  opacity: 0.86;
+}
+
+/* 土丘 */
+.sp-soil {
+  fill: var(--sp-leaf);
+  opacity: 0.22;
+}
+
+/* 轻微摇摆：仅静态展示位置使用，避免整页动效过多 */
+.sprout--sway {
+  transform-origin: 50% 90%;
+  animation: sprout-sway 3.6s ease-in-out infinite;
+}
+
+@keyframes sprout-sway {
+  0%, 100% { transform: rotate(-2deg); }
+  50% { transform: rotate(2deg); }
+}

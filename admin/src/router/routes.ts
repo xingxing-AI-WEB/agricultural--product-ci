@@ -217,6 +217,13 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '公益时长台账', permission: PERM.FUND_DURATION_VIEW },
       },
       {
+        // 自捐拦截复核（P1）：商家自捐拦截事件的 B 端复核页
+        path: 'fund/risk-events',
+        name: 'fund-risk-events',
+        component: () => import('@/views/fund/risk-events.vue'),
+        meta: { title: '自捐拦截复核', permission: PERM.FUND_RISK_VIEW },
+      },
+      {
         path: 'content/story-videos',
         name: 'content-story-videos',
         component: () => import('@/views/content/story-videos.vue'),
@@ -256,6 +263,13 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '捐赠证书', permission: PERM.CONTENT_CERT_VIEW },
       },
       {
+        /* 内容审核（设计稿 A40）：跨商品/视频/评价的违禁词命中聚合与审核留痕 */
+        path: 'content/audit',
+        name: 'content-audit',
+        component: () => import('@/views/content/audit.vue'),
+        meta: { title: '内容审核', permission: PERM.GOODS_VIEW },
+      },
+      {
         path: 'message',
         name: 'message',
         component: () => import('@/views/message/index.vue'),
@@ -279,18 +293,38 @@ export const routes: RouteRecordRaw[] = [
         component: () => import('@/views/system/audit.vue'),
         meta: { title: '操作日志', permission: PERM.AUDIT_VIEW },
       },
+      {
+        /* 平台设置（设计稿 A45）：全站级配置，单行表 */
+        path: 'system/platform-settings',
+        name: 'system-platform-settings',
+        component: () => import('@/views/system/platform-settings.vue'),
+        meta: { title: '平台设置', permission: PERM.ADMIN_VIEW },
+      },
+      {
+        /* 爱心值规则（设计稿 A44）：爱心值口径的独立入口，
+           数据复用 settlement-config 的 L1 记录，不另建表/接口 */
+        path: 'fund/love-rules',
+        name: 'fund-love-rules',
+        component: () => import('@/views/fund/love-rules.vue'),
+        meta: { title: '爱心值规则', permission: PERM.FUND_SETTLEMENT_VIEW },
+      },
+      /*
+       * 403 / 404：设计稿 A29 是「侧栏 + 顶栏 + 内容区」的完整外壳，
+       * 所以放进 BasicLayout 的 children，而不是顶层独立路由（那样会渲染成空白页）。
+       * meta.public 保留：未登录访问也直接展示错误页，不跳登录。
+       */
+      {
+        path: '403',
+        name: 'forbidden',
+        component: () => import('@/views/error/403.vue'),
+        meta: { public: true, title: '无权限' },
+      },
+      {
+        path: ':pathMatch(.*)*',
+        name: 'not-found',
+        component: () => import('@/views/error/404.vue'),
+        meta: { public: true, title: '页面不存在' },
+      },
     ],
-  },
-  {
-    path: '/403',
-    name: 'forbidden',
-    component: () => import('@/views/error/403.vue'),
-    meta: { public: true, title: '无权限' },
-  },
-  {
-    path: '/:pathMatch(.*)*',
-    name: 'not-found',
-    component: () => import('@/views/error/404.vue'),
-    meta: { public: true, title: '页面不存在' },
   },
 ]

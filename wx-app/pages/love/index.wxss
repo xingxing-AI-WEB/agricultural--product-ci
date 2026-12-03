@@ -18,6 +18,7 @@
 }
 
 /* ---------- 余额卡：一本摊开的爱心存折 ---------- */
+
 .lv-card {
   position: relative;
   margin: 23rpx 27rpx 0;
@@ -30,6 +31,134 @@
   box-shadow: 0 6rpx 0 rgba(230, 215, 188, 0.55);
   color: #3B3226;
   overflow: hidden;
+}
+/* ---------- 三账户横排（设计稿 M31）：深绿实底 + 大数字 ---------- */
+/* 深绿卡：实色背景、白字，与浅纸页面形成主次分层 */
+.lv-card--rich {
+  background: #2F5C46;
+  background-image: none;
+  border-color: #24493A;
+  box-shadow: 0 10rpx 0 rgba(36, 73, 58, 0.35);
+  color: #F6F2E9;
+  padding: 32rpx 32rpx 26rpx;
+  overflow: hidden;
+}
+.lv-card--rich::before {
+  /* 深绿卡不再需要左绿边，改为右上角的柔光 */
+  display: none;
+}
+/* 右上角手绘装饰文案 */
+.lv-card-deco {
+  position: absolute;
+  right: 30rpx;
+  top: 30rpx;
+  text-align: right;
+  opacity: 0.82;
+}
+.lv-card-deco-t {
+  font-size: 21rpx;
+  line-height: 1.5;
+  color: #DDE9DA;
+  letter-spacing: 1rpx;
+}
+.lv-card--rich .lv-card-lb {
+  color: rgba(246, 242, 233, 0.72);
+  padding-left: 0;
+}
+/* 主数字：三桶之和，大号衬线白字 */
+.lv-hero {
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
+  margin-top: 6rpx;
+}
+.lv-hero-n {
+  font-size: 88rpx;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -1rpx;
+  color: #FFFDF6;
+}
+.lv-hero-u {
+  font-size: 24rpx;
+  color: rgba(246, 242, 233, 0.8);
+}
+/* 三桶：横排等分，桶间竖线分隔 */
+.lv-buckets {
+  display: flex;
+  align-items: stretch;
+  margin-top: 20rpx;
+  padding-top: 22rpx;
+  border-top: 1rpx solid rgba(246, 242, 233, 0.22);
+}
+.lv-bk {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  padding-right: 12rpx;
+}
+.lv-bk + .lv-bk {
+  padding-left: 20rpx;
+  border-left: 1rpx solid rgba(246, 242, 233, 0.18);
+}
+.lv-bk-lb {
+  font-size: 22rpx;
+  color: rgba(246, 242, 233, 0.76);
+}
+.lv-bk-v {
+  font-size: 42rpx;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #FFFDF6;
+}
+.lv-bk-sub {
+  font-size: 19rpx;
+  line-height: 1.45;
+  color: rgba(246, 242, 233, 0.62);
+}
+/* 底栏：合计 + 两个操作按钮 */
+.lv-foot {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin-top: 24rpx;
+  padding-top: 22rpx;
+  border-top: 1rpx solid rgba(246, 242, 233, 0.22);
+}
+.lv-foot-sum {
+  flex: 1;
+  min-width: 0;
+  font-size: 21rpx;
+  color: rgba(246, 242, 233, 0.76);
+}
+.lv-foot-btns {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  flex: none;
+}
+.lv-foot-btn {
+  font-size: 22rpx;
+  font-weight: 600;
+  border-radius: 40rpx;
+  padding: 14rpx 28rpx;
+  line-height: 1;
+}
+.lv-foot-btn--ghost {
+  color: #FFFDF6;
+  border: 1rpx solid rgba(246, 242, 233, 0.6);
+  background: transparent;
+}
+.lv-foot-btn--solid {
+  color: #2F5C46;
+  background: #FFFDF6;
+}
+/* 老服务端降级态的按钮行 */
+.lv-card-btns--fallback {
+  margin-top: 20rpx;
+  padding-left: 16rpx;
 }
 /* 存折左侧的绿色装订边 */
 .lv-card::before {
@@ -112,6 +241,59 @@
   padding-top: 22rpx;
   padding-left: 16rpx;
   border-top: 2rpx dashed #DCCBAB;
+}
+
+/* ---------- 三账户行（2026-11-30 P1）：公益余额 / 公益积分 / 暖心值 ---------- */
+/* 沿用存折的行式账目语言：左图标 + 名称与用途副标，右侧对齐数字；行与行之间用虚线分隔 */
+.lv-acc {
+  display: flex;
+  align-items: flex-start;
+  gap: 14rpx;
+  padding: 22rpx 0 0 16rpx;
+}
+.lv-acc + .lv-acc {
+  margin-top: 20rpx;
+  border-top: 2rpx dashed #EADCC2;
+}
+.lv-acc-ic {
+  width: 34rpx;
+  height: 34rpx;
+  flex-shrink: 0;
+  margin-top: 6rpx;
+}
+.lv-acc-main {
+  flex: 1;
+  min-width: 0;
+}
+.lv-acc-hd {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+.lv-acc-name {
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #3B3226;
+}
+.lv-acc-v {
+  font-size: 40rpx;
+  font-weight: 700;
+  color: #2F5C46;
+}
+.lv-acc-sub {
+  margin-top: 4rpx;
+  font-size: 20rpx;
+  color: #7A6C58;
+  line-height: 1.6;
+}
+/* 合计 / 待入账：小字收尾，不上大数字（合计只是三桶之和） */
+.lv-acc-sum {
+  margin-top: 16rpx;
+  padding-left: 16rpx;
+  font-size: 21rpx;
+  color: #7A6C58;
+  line-height: 1.7;
 }
 .lv-card-it {
   flex: 1;
@@ -374,3 +556,173 @@
 
 /* 底部占位用全局 .pb-tab（app.wxss，124rpx 内容 + 20rpx 边距 ≈ 144rpx + 安全区），
    本页不再写本地 .pb-bar 覆盖（原来是死代码：wxml 只挂了 .pb-tab）。 */
+
+
+/* 右上角标语下方的手绘爱心发芽（设计稿 M31） */
+.lv-card-deco-art {
+  margin-top: 8rpx;
+  display: flex;
+  justify-content: flex-end;
+  opacity: 0.92;
+}
+
+
+/* ===== M31 设计稿对齐 ===== */
+
+/* 三桶标签：胶囊底（设计稿 M31） */
+.lv-bk-tag {
+  display: inline-block;
+  padding: 6rpx 20rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 253, 246, 0.16);
+  font-size: 23rpx;
+  font-weight: 600;
+  color: rgba(255, 253, 246, 0.92);
+}
+
+/* 公益时长：独立白卡（设计稿 M31） */
+.lv-dur-card {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  margin: 22rpx 27rpx 0;
+  padding: 26rpx 26rpx;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  border-radius: 24rpx;
+}
+.lv-dur-ic {
+  width: 76rpx;
+  height: 76rpx;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #E7EFE6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.lv-dur-icn {
+  width: 38rpx;
+  height: 38rpx;
+}
+.lv-dur-main {
+  flex: 1;
+  min-width: 0;
+}
+.lv-dur-t {
+  font-size: 29rpx;
+  font-weight: 700;
+  color: #3B3226;
+  line-height: 1.4;
+}
+.lv-dur-v {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #2F5C46;
+}
+.lv-dur-sub {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: #A79A84;
+}
+.lv-dur-arr {
+  width: 26rpx;
+  height: 26rpx;
+  flex-shrink: 0;
+}
+
+/* 汇率说明：居中一行小字（设计稿 M31） */
+.lv-rate {
+  display: flex;
+  justify-content: center;
+  padding: 22rpx 27rpx 0;
+  background: transparent;
+  border: 0;
+}
+.lv-rate-txt {
+  font-size: 22rpx;
+  color: #A79A84;
+  text-align: center;
+  line-height: 1.6;
+}
+
+/* 页签：设计稿是一行多标签，选中深绿 */
+.lv-tabs-wrap {
+  margin-top: 22rpx;
+}
+.lv-tabs-inner {
+  gap: 12rpx;
+  padding: 0 27rpx 6rpx;
+}
+.lv-tab {
+  padding: 14rpx 26rpx;
+  font-size: 24rpx;
+}
+
+/* 流水行：分隔线 + 右侧金额在上、余额在下 */
+.lv-list {
+  margin-top: 18rpx;
+}
+.lv-item {
+  border-bottom: 1rpx solid #EFE7D8;
+}
+.lv-item:last-of-type {
+  border-bottom: none;
+}
+.lv-item-amt {
+  font-size: 34rpx;
+  font-weight: 700;
+}
+.lv-item-meta {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: #A79A84;
+}
+.lv-item-ft {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14rpx;
+  margin-top: 6rpx;
+}
+.lv-item-bal {
+  font-size: 22rpx;
+  color: #A79A84;
+}
+/* 暖心值专属：仅可捐赠 */
+.lv-item-gift {
+  font-size: 21rpx;
+  color: #C9642F;
+  font-weight: 600;
+}
+
+/* 规则说明：白卡 + 标题行 + 编号列表 */
+.lv-note {
+  margin-top: 26rpx;
+  padding: 26rpx 28rpx;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  border-radius: 24rpx;
+}
+.lv-note-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-bottom: 14rpx;
+}
+.lv-note-t {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #3B3226;
+}
+.lv-note-link {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #2F5C46;
+}
+.lv-rule-li {
+  font-size: 22rpx;
+  line-height: 1.8;
+  color: #7A6C58;
+}

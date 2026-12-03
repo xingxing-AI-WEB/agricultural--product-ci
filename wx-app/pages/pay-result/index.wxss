@@ -183,3 +183,248 @@
   height: 22rpx;
   opacity: 0.7;
 }
+
+
+/* ===== M35 设计稿对齐 ===== */
+
+/* 顶部：牛皮纸凭证卡（设计稿 M35） */
+.pr-hero {
+  position: relative;
+  overflow: hidden;
+  margin: 22rpx 27rpx 0;
+  padding: 40rpx 32rpx 34rpx;
+  border-radius: 24rpx;
+  background: #F3EAD6;
+  border: 1rpx solid rgba(230, 215, 188, 0.8);
+  text-align: center;
+}
+/* 左上纸胶带 + 叶枝 */
+.pr-hero-tape {
+  position: absolute;
+  left: -16rpx;
+  top: 14rpx;
+  width: 150rpx;
+  height: 48rpx;
+  background: rgba(217, 200, 165, 0.75);
+  transform: rotate(-10deg);
+}
+.pr-hero-sprig {
+  position: absolute;
+  left: 40rpx;
+  top: 8rpx;
+  width: 74rpx;
+  height: 66rpx;
+  background: radial-gradient(ellipse at 30% 30%, rgba(90, 130, 105, 0.75), rgba(90, 130, 105, 0.18) 72%);
+  border-radius: 50% 12% 50% 12%;
+  transform: rotate(-16deg);
+}
+/* 右上红色「善」圆印 */
+.pr-seal {
+  position: absolute;
+  right: 26rpx;
+  top: 26rpx;
+  width: 116rpx;
+  height: 116rpx;
+  border-radius: 50%;
+  border: 5rpx solid rgba(196, 75, 59, 0.85);
+  color: rgba(196, 75, 59, 0.92);
+  font-size: 58rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(-8deg);
+  z-index: 1;
+}
+/* 右下叶丛 */
+.pr-hero-leaves {
+  position: absolute;
+  right: -10rpx;
+  bottom: -6rpx;
+  width: 180rpx;
+  height: 130rpx;
+  background:
+    radial-gradient(ellipse at 30% 30%, rgba(120, 160, 130, 0.55), rgba(120, 160, 130, 0.14) 72%) 0 0 / 60rpx 110rpx no-repeat,
+    radial-gradient(ellipse at 30% 30%, rgba(140, 175, 145, 0.45), rgba(140, 175, 145, 0.12) 72%) 50rpx 24rpx / 58rpx 106rpx no-repeat;
+  transform: rotate(-8deg);
+}
+
+/* 勾选圆 */
+.pr-ok {
+  width: 92rpx;
+  height: 92rpx;
+  margin: 0 auto 16rpx;
+  border-radius: 50%;
+  background: #2F5C46;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  z-index: 1;
+}
+.pr-ok-ic {
+  width: 46rpx;
+  height: 46rpx;
+}
+.pr-t {
+  position: relative;
+  z-index: 1;
+  font-size: 26rpx;
+  color: #7A6C58;
+}
+/* 「李大姐 · 云南曲靖」一行 */
+.pr-name {
+  position: relative;
+  z-index: 1;
+  margin-top: 8rpx;
+  font-family: "Noto Serif SC", "Songti SC", serif;
+  font-size: 42rpx;
+  font-weight: 700;
+  color: #3B3226;
+  line-height: 1.35;
+}
+.pr-d {
+  display: none;
+}
+/* 金额：橙色大数 */
+.pr-amount {
+  position: relative;
+  z-index: 1;
+  margin-top: 14rpx;
+}
+.pr-amount-k {
+  display: none;
+}
+.pr-amount-v {
+  font-family: "Noto Serif SC", "Songti SC", serif;
+  font-size: 76rpx;
+  font-weight: 700;
+  color: #E8802F;
+  line-height: 1.15;
+}
+/* 手写体旁注 */
+.pr-hero-note {
+  position: relative;
+  z-index: 1;
+  margin-top: 22rpx;
+  text-align: left;
+}
+.pr-note-line {
+  font-size: 23rpx;
+  line-height: 1.6;
+  color: #6B5C45;
+  letter-spacing: 1rpx;
+}
+
+/* 钱怎么到她手里：卡片标题 + 明细行 */
+.pr-card {
+  margin: 22rpx 27rpx 0;
+  padding: 26rpx 28rpx 22rpx;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  border-radius: 24rpx;
+}
+.pr-card-t {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #3B3226;
+  margin-bottom: 14rpx;
+}
+.pr-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid #EFE7D8;
+}
+.pr-line:last-of-type {
+  border-bottom: none;
+}
+.pr-k {
+  font-size: 26rpx;
+  color: #3B3226;
+}
+.pr-v {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #3B3226;
+}
+.pr-v.strong {
+  color: #E8802F;
+}
+.pr-card-note {
+  padding-top: 14rpx;
+  font-size: 21rpx;
+  color: #A79A84;
+}
+
+/* 三条说明 */
+.pr-explain {
+  padding-bottom: 8rpx;
+}
+.pr-ex {
+  display: flex;
+  align-items: flex-start;
+  gap: 18rpx;
+  padding: 18rpx 0;
+  border-bottom: 1rpx solid #EFE7D8;
+}
+.pr-ex:last-child {
+  border-bottom: none;
+}
+.pr-ex-ic {
+  width: 64rpx;
+  height: 64rpx;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #F1E6D1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pr-ex-ic .ic {
+  width: 34rpx;
+  height: 34rpx;
+}
+.pr-ex-tx {
+  flex: 1;
+  min-width: 0;
+}
+.pr-ex-t {
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #3B3226;
+  line-height: 1.4;
+}
+.pr-ex-d {
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  color: #A79A84;
+  line-height: 1.5;
+}
+
+/* 旧的项目符号说明块不再使用 */
+.pr-note {
+  display: none;
+}
+
+/* 查看订单详情：独立白卡 */
+.pr-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin: 22rpx 27rpx 0;
+  padding: 26rpx 28rpx;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  border-radius: 24rpx;
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #3B3226;
+}
+.pr-more-arw {
+  width: 26rpx;
+  height: 26rpx;
+}

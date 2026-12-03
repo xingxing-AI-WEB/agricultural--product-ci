@@ -5,6 +5,8 @@
   </view>
   <view class="crow-info">
     <view class="crow-nm clamp2">{{goods.name}}</view>
+    <!-- 服务承诺行（设计稿 M01 商品卡）：产地直供 · 48 小时发货 -->
+    <view wx:if="{{goods.serviceText}}" class="crow-service">{{goods.serviceText}}</view>
     <view class="crow-fm">
       <text class="crow-tag">{{goods.tag}}</text>
       <text class="crow-farmer ellipsis">{{goods.farmerName}}</text>

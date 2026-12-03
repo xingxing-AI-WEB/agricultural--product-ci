@@ -648,28 +648,32 @@
   color: #A79A84;
 }
 
+/* 功能列表：整卡单列（设计稿 M32：一整张卡内多行，行间分隔线） */
 .mine-card {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  margin: 22rpx 27rpx -16rpx;
+  display: block;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  margin: 22rpx 27rpx 0;
   padding: 0;
-  background: transparent;
-  border: none;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  border-radius: 24rpx;
   box-shadow: none;
+  overflow: hidden;
 }
 .mine-row {
-  width: calc(50% - 8rpx);
-  margin-bottom: 16rpx;
+  width: 100%;
+  margin-bottom: 0;
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 14rpx;
-  padding: 16rpx 18rpx;
+  gap: 20rpx;
+  padding: 26rpx 26rpx;
   background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
-  border-radius: 16rpx;
-  box-shadow: 0 4rpx 0 rgba(230, 215, 188, 0.45);
+  border: none;
+  border-bottom: 1rpx solid #EFE7D8;
+  border-radius: 0;
+  box-shadow: none;
   font-size: 24rpx;
   position: relative;
 }
@@ -703,6 +707,10 @@
 }
 .mine-row + .mine-row {
   border-top: none;
+}
+/* 最后一行不画分隔线 */
+.mine-row:last-child {
+  border-bottom: none;
 }
 .mine-row-ic {
   width: 56rpx;
@@ -822,4 +830,240 @@
   font-weight: 700;
   color: #2F5C46;
   margin-bottom: 2rpx;
+}
+
+
+/* ===== M32 设计稿对齐 ===== */
+
+/* 头部：浅绿渐变 + 右上手写旁注 */
+.mine-head {
+  background: linear-gradient(180deg, #E7EFE6 0%, #F6F2E9 100%);
+  padding-bottom: 24rpx;
+}
+.mine-head::before {
+  display: none;
+}
+.mine-head-note {
+  position: absolute;
+  right: 26rpx;
+  top: 60rpx;
+  z-index: 1;
+  text-align: left;
+}
+.mine-note-t {
+  font-size: 22rpx;
+  line-height: 1.5;
+  color: #6B5C45;
+  letter-spacing: 1rpx;
+}
+.mine-note-leaf {
+  position: absolute;
+  right: -16rpx;
+  bottom: -18rpx;
+  width: 46rpx;
+  height: 78rpx;
+  background: radial-gradient(ellipse at 30% 30%, rgba(120, 160, 130, 0.6), rgba(120, 160, 130, 0.14) 72%);
+  border-radius: 50% 12% 50% 12%;
+  transform: rotate(16deg);
+}
+
+/* 头像右上角「助」章 */
+.mine-av-role {
+  position: absolute;
+  right: -6rpx;
+  top: -6rpx;
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 50%;
+  background: #E8802F;
+  border: 2rpx solid #FFFDF6;
+  color: #FFFDF6;
+  font-size: 22rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+/* 收藏店铺卡：左图右文（设计稿 M32） */
+.follow-card {
+  flex: 0 0 300rpx;
+  width: 300rpx;
+  flex-direction: row;
+  align-items: center;
+  gap: 14rpx;
+  padding: 14rpx;
+  background: #F7F2E6;
+  border-radius: 18rpx;
+}
+.follow-card-img {
+  width: 104rpx;
+  height: 104rpx;
+  border-radius: 14rpx;
+  flex-shrink: 0;
+}
+.follow-card-info {
+  flex: 1;
+  min-width: 0;
+}
+.follow-card-nm {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #3B3226;
+}
+.follow-card-meta {
+  margin-top: 4rpx;
+  font-size: 20rpx;
+  color: #8C7E68;
+}
+.follow-card-price {
+  margin-top: 6rpx;
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #E8802F;
+}
+
+/* 订单卡标题行：左标题 + 右「全部 ›」 */
+.order-hd {
+  align-items: center;
+}
+.order-all {
+  font-size: 24rpx;
+  color: #8C7E68;
+}
+/* 6 个订单入口：图标更大 */
+.order-entries {
+  gap: 8rpx;
+}
+.order-entry-ic {
+  width: 48rpx;
+  height: 48rpx;
+}
+.order-entry-lb {
+  font-size: 22rpx;
+  margin-top: 10rpx;
+}
+
+/* 我的评价：一行式（设计稿 M32） */
+.mine-review {
+  padding: 26rpx 26rpx;
+  align-items: center;
+}
+.mine-review-hd {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+}
+.mine-review-ic {
+  width: 64rpx;
+  height: 64rpx;
+  flex-shrink: 0;
+  background: transparent;
+}
+.mine-review-icn {
+  width: 44rpx;
+  height: 44rpx;
+}
+.mine-review-t {
+  flex: 0 0 auto;
+  font-size: 29rpx;
+  font-weight: 700;
+  color: #3B3226;
+}
+.mine-review-sub {
+  margin-left: auto;
+  font-size: 23rpx;
+  color: #8C7E68;
+}
+.mine-review-n {
+  color: #C0442F;
+  font-weight: 700;
+}
+
+/* 农户中心：浅绿底（设计稿 M32） */
+.mine-farmer {
+  background: #E7EFE6;
+  border-color: rgba(47, 92, 70, 0.12);
+}
+.mine-farmer-ic {
+  background: transparent;
+}
+.mine-farmer-icn {
+  width: 48rpx;
+  height: 48rpx;
+}
+
+/* 商家版：白底卡（设计稿 M32） */
+.mine-merchant {
+  background: #FFFDF6;
+  border-color: #E6D7BC;
+}
+.mine-merchant-ic {
+  background: transparent;
+}
+.mine-merchant-icn {
+  width: 48rpx;
+  height: 48rpx;
+}
+
+/* 功能列表：整卡多行（设计稿 M32） */
+.mine-card {
+  background: #FFFDF6;
+  border-color: #E6D7BC;
+  border-radius: 24rpx;
+  overflow: hidden;
+}
+.mine-row {
+  padding: 26rpx 26rpx;
+}
+.mine-row-ic {
+  background: transparent;
+}
+.mine-row-icn {
+  width: 40rpx;
+  height: 40rpx;
+}
+.mine-row-lb {
+  font-size: 27rpx;
+  color: #3B3226;
+}
+/* 角标改为红色圆点数字（设计稿 M32） */
+.mine-row-num {
+  background: #C0442F;
+  color: #FFFDF6;
+  border-radius: 999rpx;
+  padding: 2rpx 14rpx;
+  font-size: 20rpx;
+  font-weight: 700;
+}
+
+/* 页脚：圆形红印章 + slogan（设计稿 M32） */
+.mine-foot {
+  flex-direction: column;
+  align-items: center;
+  gap: 16rpx;
+  padding: 50rpx 0 30rpx;
+}
+.mine-seal-round {
+  width: 130rpx;
+  height: 130rpx;
+  border-radius: 50%;
+  border: 3rpx solid rgba(196, 75, 59, 0.8);
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  color: rgba(196, 75, 59, 0.9);
+  font-size: 26rpx;
+  font-weight: 700;
+  line-height: 1.25;
+  transform: rotate(-6deg);
+}
+.mine-foot-brand {
+  font-size: 23rpx;
+  color: #A79A84;
+  letter-spacing: 1rpx;
 }

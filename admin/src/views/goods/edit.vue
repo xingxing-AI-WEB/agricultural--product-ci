@@ -66,6 +66,10 @@ const form = reactive({
   qualificationRequired: false,
   qualificationLoading: false,
   primaryVideoId: 0,
+  /** 平台下架原因 / 整改建议：仅用于页面顶部橙条展示（只读回显，不参与提交） */
+  offlineReason: '',
+  offlineSuggestion: '',
+  offlineTime: '',
   /** 统一媒体列表：图片 + 视频按同一顺序进详情页轮播（顺序 = 买家首屏顺序） */
   media: [] as GoodsMediaItem[],
   specs: ['默认'] as string[],
@@ -107,6 +111,45 @@ const nameBannedHits = computed(() => {
     .forEach((word) => hits.push({ word, level: 'warn' }))
   return hits
 })
+
+/** 名称命中里是否有拦截级词：决定提示语用红还是橙 */
+const nameHasBlockHit = computed(() => nameBannedHits.value.some((hit) => hit.level === 'block'))
+
+/** 当前商品性质的展示名（用于「加工食品资质」卡片的说明文案） */
+const currentNatureName = computed(() =>
+  goodsTypes.value.find((t) => t.key === form.goodsType)?.name ?? '—',
+)
+
+/** 加工食品资质当前态文案：非加工食品无需资质；加工食品走三态（查询中 / 已复用 / 需上传） */
+const qualificationText = computed(() => {
+  if (form.goodsType !== 2) return `该商品性质为${currentNatureName.value}，无需上传资质`
+  if (form.qualificationLoading) return '正在查询农户资质…'
+  if (form.qualificationReusable) {
+    const status = form.qualificationStatus === 'approved' ? '审核通过' : (form.qualificationStatus || '已提交')
+    return `已复用农户资质（${status}${form.qualificationValidTo ? '，有效期至 ' + form.qualificationValidTo : ''}）`
+  }
+  if (!selectedFarmerId.value) return '先选择关联农户，系统会自动匹配可复用资质'
+  return '该农户没有可复用资质，需在本页上传资质图片与有效期'
+})
+
+/**
+ * 发布检查清单：纯前端体检，只做提示不阻断保存。
+ * 状态：ok（绿勾）/ warn（橙叹号），与设计稿 A01 右栏一致。
+ */
+const publishChecks = computed<Array<{ state: 'ok' | 'warn'; text: string }>>(() => {
+  const items: Array<{ state: 'ok' | 'warn'; text: string }> = []
+  const nameOk = !!form.name.trim() && !nameHasBlockHit.value
+  items.push({ state: nameOk ? 'ok' : 'warn', text: nameOk ? '商品名称符合规范' : '商品名称未填写或含违规词' })
+  items.push({ state: form.categoryKey ? 'ok' : 'warn', text: form.categoryKey ? '商品分类已选择' : '商品分类未选择' })
+  const farmerOk = isMerchant.value || !!form.farmerId
+  items.push({ state: farmerOk ? 'ok' : 'warn', text: farmerOk ? '已关联农户' : '未关联农户' })
+  const descOk = form.description.trim().length >= 20
+  items.push({ state: descOk ? 'ok' : 'warn', text: descOk ? '商品简介已填写卖点' : '商品简介未填写卖点' })
+  const mediaOk = form.media.some((m) => m.type === 'image' && !!m.url)
+  items.push({ state: mediaOk ? 'ok' : 'warn', text: mediaOk ? '已上传商品图片' : '未上传商品图片' })
+  return items
+})
+const publishWarnCount = computed(() => publishChecks.value.filter((item) => item.state === 'warn').length)
 
 /**
  * 字段级校验：
@@ -173,6 +216,23 @@ const rules = computed<FormRules>(() => ({
   }],
 }))
 
+/** 单件重量以克存储，表单按设计稿用 kg 展示/输入（0.5 kg ↔ 500 g），仅影响展示层 */
+const weightKg = computed(() => {
+  const g = Number(form.weightG || 0)
+  return g ? String(Number((g / 1000).toFixed(3))) : ''
+})
+
+function onWeightInput(raw: string | number): void {
+  const text = String(raw == null ? '' : raw).trim()
+  if (!text) {
+    form.weightG = 0
+    return
+  }
+  const num = Number(text)
+  if (!Number.isFinite(num) || num < 0) return
+  form.weightG = Math.round(num * 1000)
+}
+
 const newSpec = ref('')
 
 function addSpec(): void {
@@ -191,6 +251,11 @@ function removeSpec(v: string): void {
   form.specs = form.specs.filter((s) => s !== v)
   form.skus = form.skus.filter((s) => s.spec !== v)
   if (!form.specs.length) form.specs = ['默认']
+}
+
+/** 「切换为加工食品 / 切换为工艺品」：只改性质，分类清空由下方 watch 统一处理 */
+function switchNature(target: number): void {
+  form.goodsType = target
 }
 
 async function loadOptions(): Promise<void> {
@@ -226,6 +291,10 @@ async function loadDetail(): Promise<void> {
     form.licenseUrl = d.licenseUrl || ''
     form.licenseIssuer = d.licenseIssuer || ''
     form.primaryVideoId = d.primaryVideoId || 0
+    // 下架信息只做顶部警示条回显（原因 + 整改建议），不参与保存
+    form.offlineReason = d.offlineReason || ''
+    form.offlineSuggestion = d.offlineSuggestion || ''
+    form.offlineTime = d.offlineTime || ''
     // 统一媒体：服务端已按旧字段推导（老商品）或返回 goods_media 行（新商品）
     form.media = (d.media || []).map((m) => ({ ...m }))
     form.specs = d.specs?.length ? [...d.specs] : ['默认']
@@ -498,135 +567,141 @@ onMounted(async () => {
 
 <template>
   <div v-loading="loading" class="page">
-    <PanelCard
-      :title="form.id ? '编辑商品' : '新增商品'"
-      :subtitle="isMerchant ? '填好价格和库存后记得在商品列表里上架，下架状态买家看不到' : '含规格模板、逐规格价格库存与图片上传'"
-    >
-      <template #extra>
-        <el-button @click="router.back()">返回</el-button>
-        <el-button v-if="isMerchant && form.id" type="danger" plain @click="removeGoods">删除</el-button>
-        <el-button type="primary" :loading="saving" :disabled="isFarmerGoods && !canOnBehalf" @click="save">保存</el-button>
-      </template>
+    <!-- 页头：标题独立成行，右侧「返回 / 删除 / 保存」 -->
+    <div class="page-hd">
+      <h1 class="page-title">{{ form.id ? '编辑商品' : '新增商品' }}</h1>
+      <div class="spacer" />
+      <el-button @click="router.back()">返回</el-button>
+      <el-button v-if="form.id" v-perm="PERM.GOODS_SAVE" class="btn-del" @click="removeGoods">删除</el-button>
+      <el-button type="primary" :loading="saving" :disabled="isFarmerGoods && !canOnBehalf" @click="save">保存</el-button>
+    </div>
 
-      <el-alert
-        v-if="isFarmerGoods"
-        :type="canOnBehalf ? 'warning' : 'error'"
-        :closable="false"
-        show-icon
-        :title="canOnBehalf ? '你正在代农户修改商品' : '没有代改权限，无法保存'"
-        :description="canOnBehalf
-          ? '改动会连同代改原因、操作人一起写入操作日志，农户侧可追溯。'
-          : '编辑已归属农户的商品需要 goods:goods:onbehalf，请联系管理员在角色权限里授权。'"
-        style="margin-bottom: 16px"
-      />
+    <!-- 平台下架警示条（原因 + 整改建议，只读回显） -->
+    <div v-if="form.offlineReason" class="warn-bar">
+      <el-icon class="wb-ic"><WarningFilled /></el-icon>
+      <div class="wb-text">
+        <b>平台已下架该商品</b>，原因：{{ form.offlineReason }}。整改建议：
+        {{ form.offlineSuggestion || '—' }}。
+      </div>
+    </div>
 
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="110px" label-position="right">
-        <el-form-item v-if="isFarmerGoods" label="代改原因" prop="onBehalfReason" required>
-          <el-input
-            v-model="form.onBehalfReason"
-            type="textarea"
-            :rows="2"
-            maxlength="100"
-            show-word-limit
-            placeholder="如：农户电话要求改价 / 运营核对规格后修正"
-          />
-        </el-form-item>
-        <el-form-item label="商品名称" prop="name" required>
-          <el-input v-model="form.name" placeholder="如：高山有机番茄 3斤装" maxlength="30" show-word-limit />
-          <div v-if="nameBannedHits.length" class="banned-hits">
-            命中违禁词：
-            <b v-for="w in nameBannedHits" :key="w.word" :class="{ warn: w.level === 'warn' }">{{ w.word }}</b>
-          </div>
-        </el-form-item>
+    <!-- 代改提示 / 无权代改 -->
+    <el-alert
+      v-if="isFarmerGoods"
+      :type="canOnBehalf ? 'info' : 'error'"
+      :closable="false"
+      show-icon
+      :title="canOnBehalf ? '你正在代农户修改商品' : '没有代改权限，无法保存'"
+      :description="canOnBehalf
+        ? '改动会连同代改原因、操作人一起写入操作日志，农户侧可追溯。'
+        : '编辑已归属农户的商品需要 goods:goods:onbehalf，请联系管理员在角色权限里授权。'"
+    />
 
-        <el-form-item label="商品性质" prop="goodsType" required>
-          <el-select v-model="form.goodsType" style="width: 240px">
-            <el-option
-              v-for="t in goodsTypes"
-              :key="t.key"
-              :label="t.name + (t.key === 2 && !allowProcessedFood ? '（暂未开放）' : '')"
-              :value="t.key"
-              :disabled="t.key === 2 && !allowProcessedFood"
-            />
-          </el-select>
-          <span class="tip">商品性质决定可选分类和资质规则</span>
-        </el-form-item>
+    <el-form ref="formRef" :model="form" :rules="rules" label-position="top" class="edit-form">
+      <div class="edit-grid">
+        <!-- ===================== 左栏 ===================== -->
+        <div class="col-main">
+          <!-- 基本信息 -->
+          <PanelCard title="基本信息">
+            <el-form-item v-if="isFarmerGoods" label="代改原因" prop="onBehalfReason" required>
+              <el-input
+                v-model="form.onBehalfReason"
+                type="textarea"
+                :rows="2"
+                maxlength="100"
+                show-word-limit
+                placeholder="如：农户电话要求改价 / 运营核对规格后修正"
+              />
+            </el-form-item>
 
-        <el-form-item label="商品分类" prop="categoryKey" required>
-          <el-select v-model="form.categoryKey" placeholder="请选择匹配分类" style="width: 240px">
-            <el-option v-for="c in availableCategories" :key="c.categoryKey" :label="c.name" :value="c.categoryKey" />
-          </el-select>
-          <span class="tip">切换商品性质后会自动清空不匹配的分类</span>
-        </el-form-item>
+            <el-form-item label="商品名称" prop="name" required>
+              <el-input v-model="form.name" placeholder="如：高山有机番茄 3斤装" maxlength="30" />
+              <div class="field-foot">
+                <div v-if="nameBannedHits.length" class="field-note" :class="nameHasBlockHit ? 'note-red' : 'note-amber'">
+                  检测到{{ nameHasBlockHit ? '拦截词' : '提示词' }}：
+                  <b v-for="w in nameBannedHits" :key="w.word">{{ w.word }}</b>
+                </div>
+                <span class="counter">{{ form.name.length }}/30</span>
+              </div>
+            </el-form-item>
 
-        <el-form-item v-if="!isMerchant" label="关联农户" prop="farmerId" required>
-          <el-select v-model="form.farmerId" filterable placeholder="仅可选已认证农户" style="width: 280px">
-            <el-option v-for="f in farmers" :key="f.id" :label="`${f.name}（${dedupeRegionText(f.region)}） #${f.id}`" :value="f.id" />
-          </el-select>
-          <span class="tip">农户须先认证通过</span>
-        </el-form-item>
+            <div class="grid-3">
+              <el-form-item label="商品性质" prop="goodsType" required>
+                <el-select v-model="form.goodsType" class="w-full">
+                  <el-option
+                    v-for="t in goodsTypes"
+                    :key="t.key"
+                    :label="t.name + (t.key === 2 && !allowProcessedFood ? '（暂未开放）' : '')"
+                    :value="t.key"
+                    :disabled="t.key === 2 && !allowProcessedFood"
+                  />
+                </el-select>
+              </el-form-item>
 
-        <template v-if="form.goodsType === 2">
-          <el-alert
-            v-if="form.qualificationLoading"
-            type="info"
-            title="正在查询农户资质…"
-            :closable="false"
-            show-icon
-          />
-          <el-alert
-            v-else-if="form.qualificationReusable"
-            type="success"
-            title="已复用农户资质，无需重复上传"
-            :description="`${form.qualificationStatus === 'approved' ? '审核通过' : form.qualificationStatus}${form.qualificationValidTo ? '，有效期至 ' + form.qualificationValidTo : ''}`"
-            :closable="false"
-            show-icon
-          />
-          <el-form-item v-if="!form.qualificationReusable" label="资质类型" required>
-            <el-select v-model="form.licenseType" style="width: 220px">
-              <el-option v-for="t in licenseTypes" :key="t.key" :label="t.name" :value="t.key" />
-            </el-select>
-          </el-form-item>
-          <el-form-item v-if="!form.qualificationReusable" label="资质图片" required>
-            <ImageUploader v-model="form.licenseUrl" :width="160" :height="120" scene="license" hint="食品生产、小作坊或食品经营资质，单张 ≤2MB" />
-          </el-form-item>
-          <el-form-item v-if="!form.qualificationReusable" label="资质有效期" required>
-            <el-input v-model="form.qualificationValidTo" placeholder="YYYY-MM-DD" style="width: 180px" />
-          </el-form-item>
-          <el-form-item v-if="!form.qualificationReusable" label="证书编号">
-            <el-input v-model="form.qualificationNo" maxlength="64" style="width: 240px" />
-          </el-form-item>
-          <el-form-item v-if="!form.qualificationReusable" label="出具主体">
-            <el-input v-model="form.licenseIssuer" maxlength="60" placeholder="如：XX 市场监督管理局" style="width: 320px" />
-          </el-form-item>
-        </template>
+              <el-form-item label="商品分类" prop="categoryKey" required>
+                <el-select v-model="form.categoryKey" placeholder="请选择匹配分类" class="w-full">
+                  <el-option v-for="c in availableCategories" :key="c.categoryKey" :label="c.name" :value="c.categoryKey" />
+                </el-select>
+              </el-form-item>
 
-        <el-form-item label="售价" prop="priceInput" required>
-          <el-input v-model="form.priceInput" placeholder="0.00" style="width: 160px">
-            <template #suffix>元</template>
-          </el-input>
-          <span class="tip">最多两位小数；超过上限会拒绝保存，不会自动改价</span>
-        </el-form-item>
+              <el-form-item v-if="!isMerchant" label="关联农户" prop="farmerId" required>
+                <el-select v-model="form.farmerId" filterable placeholder="仅可选已认证农户" class="w-full">
+                  <el-option v-for="f in farmers" :key="f.id" :label="`${f.name}（${dedupeRegionText(f.region)}） #${f.id}`" :value="f.id" />
+                </el-select>
+              </el-form-item>
+            </div>
 
-        <el-form-item label="库存" prop="stockInput" required>
-          <el-input v-model="form.stockInput" placeholder="0" style="width: 140px">
-            <template #suffix>件</template>
-          </el-input>
-          <span class="tip">必须是非负整数；0 = 售罄，买家端不可下单</span>
-        </el-form-item>
+            <div class="grid-3">
+              <el-form-item label="售价（元）" prop="priceInput" required>
+                <el-input v-model="form.priceInput" placeholder="0.00" />
+              </el-form-item>
 
-        <el-form-item label="单件重量">
-          <el-input-number v-model="form.weightG" :min="0" :step="100" controls-position="right" />
-          <span class="tip unit">克（0 = 不计重，运费按模板首重收）</span>
-        </el-form-item>
+              <el-form-item label="库存" prop="stockInput" required>
+                <el-input v-model="form.stockInput" placeholder="0" />
+              </el-form-item>
 
-        <el-form-item label="商品多媒体" prop="media" required>
-          <GoodsMediaEditor v-model="form.media" :goods-id="form.id" :max-images="6" />
-        </el-form-item>
+              <el-form-item label="单件重量（kg）">
+                <el-input
+                  :model-value="weightKg"
+                  placeholder="0.5"
+                  @update:model-value="onWeightInput"
+                />
+              </el-form-item>
+            </div>
 
-        <el-form-item label="规格模板">
-          <div class="spec-box">
-            <div class="spec-tags">
+            <el-form-item label="商品简介" class="desc-item">
+              <div class="desc-box">
+                <div class="desc-bar">
+                  <el-button size="small" :loading="aiGenerating" @click="onAiStory">
+                    ✨ AI 智能生成
+                  </el-button>
+                </div>
+                <el-input
+                  v-model="form.description"
+                  type="textarea"
+                  :rows="4"
+                  maxlength="300"
+                  placeholder="产地、工艺、助残故事说明等"
+                />
+                <div class="field-foot">
+                  <span class="text-dim desc-hint">AI 会基于农户地区、残疾类型与经营品类生成初稿，可继续修改</span>
+                  <span class="counter">{{ form.description.length }}/300</span>
+                </div>
+              </div>
+            </el-form-item>
+          </PanelCard>
+
+          <!-- 图片与视频 -->
+          <PanelCard title="图片与视频">
+            <el-form-item prop="media" class="media-item">
+              <GoodsMediaEditor v-model="form.media" :goods-id="form.id" :max-images="6" />
+            </el-form-item>
+          </PanelCard>
+
+          <!-- 规格与价格库存 -->
+          <PanelCard title="规格与价格库存">
+            <div class="spec-row">
+              <span class="spec-label">规格模板：</span>
               <el-tag
                 v-for="s in form.specs"
                 :key="s"
@@ -637,116 +712,399 @@ onMounted(async () => {
                 {{ s }}
               </el-tag>
               <span v-if="!form.specs.length" class="text-dim">暂无规格</span>
-            </div>
-            <div class="spec-add">
               <el-input
                 v-model="newSpec"
                 size="small"
-                placeholder="新增规格，如 5斤装 / 礼盒装"
-                style="width: 200px"
+                class="spec-input"
+                placeholder="新增规格，如 5斤装"
                 @keyup.enter="addSpec"
               />
-              <el-button size="small" @click="addSpec">添加</el-button>
+              <el-button size="small" @click="addSpec">＋ 添加规格</el-button>
             </div>
-          </div>
-        </el-form-item>
+            <SkuEditor v-model="form.skus" :spec-options="form.specs" />
+          </PanelCard>
+        </div>
 
-        <el-form-item label="规格价格与库存">
-          <SkuEditor v-model="form.skus" :spec-options="form.specs" />
-        </el-form-item>
+        <!-- ===================== 右栏 ===================== -->
+        <div class="col-side">
+          <!-- 加工食品资质 -->
+          <PanelCard title="加工食品资质">
+            <div class="qual-state">
+              <el-icon class="qual-ic"><Document /></el-icon>
+              <div class="qual-text">{{ qualificationText }}</div>
+            </div>
 
-        <el-form-item label="商品简介">
-          <div class="desc-box">
-            <el-input
-              v-model="form.description"
-              type="textarea"
-              :rows="3"
-              maxlength="300"
-              show-word-limit
-              placeholder="产地、工艺、助残故事说明等"
-            />
-            <!-- 需求4：农户填不动宣传语，点一下拿初稿再自己改 -->
-            <div class="desc-actions">
+            <template v-if="form.goodsType === 2">
+              <el-alert
+                v-if="form.qualificationLoading"
+                type="info"
+                title="正在查询农户资质…"
+                :closable="false"
+                show-icon
+              />
+              <el-alert
+                v-else-if="form.qualificationReusable"
+                type="success"
+                title="已复用农户资质，无需重复上传"
+                :description="`${form.qualificationStatus === 'approved' ? '审核通过' : form.qualificationStatus}${form.qualificationValidTo ? '，有效期至 ' + form.qualificationValidTo : ''}`"
+                :closable="false"
+                show-icon
+              />
+              <template v-else>
+                <el-form-item label="资质类型" required>
+                  <el-select v-model="form.licenseType" class="w-full">
+                    <el-option v-for="t in licenseTypes" :key="t.key" :label="t.name" :value="t.key" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="资质图片" required>
+                  <ImageUploader v-model="form.licenseUrl" :width="160" :height="120" scene="license" hint="食品生产、小作坊或食品经营资质，单张 ≤2MB" />
+                </el-form-item>
+                <el-form-item label="资质有效期" required>
+                  <el-input v-model="form.qualificationValidTo" placeholder="YYYY-MM-DD" />
+                </el-form-item>
+                <el-form-item label="证书编号">
+                  <el-input v-model="form.qualificationNo" maxlength="64" />
+                </el-form-item>
+                <el-form-item label="出具主体">
+                  <el-input v-model="form.licenseIssuer" maxlength="60" placeholder="如：XX 市场监督管理局" />
+                </el-form-item>
+              </template>
+            </template>
+
+            <div class="qual-actions">
               <el-button
-                size="small"
-                type="primary"
-                plain
-                :loading="aiGenerating"
-                @click="onAiStory"
+                v-if="form.goodsType !== 2"
+                :disabled="!allowProcessedFood"
+                @click="switchNature(2)"
               >
-                ✨ AI智能生成 / 润色
+                切换为加工食品
               </el-button>
-              <span class="tip">基于农户地区、残疾类型与经营品类生成初稿，可继续修改</span>
+              <el-button v-else @click="switchNature(3)">切换为工艺品手作</el-button>
             </div>
-          </div>
-        </el-form-item>
-      </el-form>
-    </PanelCard>
+          </PanelCard>
+
+          <!-- 发布检查 -->
+          <PanelCard title="发布检查">
+            <ul class="checks">
+              <li v-for="c in publishChecks" :key="c.text" class="check" :class="c.state">
+                <el-icon class="ck-ic">
+                  <CircleCheckFilled v-if="c.state === 'ok'" />
+                  <WarningFilled v-else />
+                </el-icon>
+                <span>{{ c.text }}</span>
+              </li>
+            </ul>
+            <div class="check-tip">
+              <el-icon class="tip-ic"><InfoFilled /></el-icon>
+              <span>
+                请完善上述问题后再发布，可提升商品曝光与转化<span v-if="publishWarnCount">（还有 {{ publishWarnCount }} 项待完善）</span>。
+              </span>
+            </div>
+          </PanelCard>
+        </div>
+      </div>
+    </el-form>
   </div>
 </template>
 
 <style scoped lang="scss">
-.tip {
-  margin-left: 10px;
-  font-size: 11px;
-  color: var(--ink-3);
+/* ---------------- 页头 ---------------- */
+.page-hd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
 }
 
-.banned-hits {
+.page-title {
+  margin: 0;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-bold);
+  line-height: 1.2;
+  color: var(--ink);
+  letter-spacing: 0.01em;
+}
+
+.page-hd .spacer {
+  flex: 1;
+}
+
+/* 删除：红描边次按钮（不是实心危险按钮） */
+.btn-del {
+  color: var(--red);
+  border-color: hsl(0 72% 51% / 0.45);
+
+  &:hover {
+    color: var(--red);
+    background: var(--red-100);
+    border-color: hsl(0 72% 51% / 0.6);
+  }
+}
+
+/* ---------------- 下架警示条（橙色） ---------------- */
+.warn-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid hsl(38 92% 84%);
+  border-radius: var(--radius-md);
+  background: var(--amber-100);
+  color: var(--amber-700);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.wb-ic {
+  flex: none;
+  margin-top: 2px;
+  font-size: 15px;
+  color: var(--amber-500);
+}
+
+.wb-text b {
+  font-weight: 600;
+}
+
+/* ---------------- 两栏网格（左 1fr / 右 320px） ---------------- */
+.edit-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
+  align-items: start;
+}
+
+.col-main,
+.col-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+@media (max-width: 1180px) {
+  .edit-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------------- 表单排版（标签在字段上方） ---------------- */
+.edit-form {
+  :deep(.el-form-item) {
+    margin-bottom: 14px;
+  }
+
+  :deep(.el-form-item__label) {
+    padding-bottom: 4px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--ink-2);
+  }
+
+  :deep(.el-form-item.is-error .el-form-item__label) {
+    color: var(--red);
+  }
+}
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 900px) {
+  .grid-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.w-full {
+  width: 100%;
+}
+
+/* 字段下方的命中/校验提示 + 字数 */
+.field-foot {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
   width: 100%;
   margin-top: 4px;
+}
+
+.field-note {
+  flex: 1;
+  min-width: 0;
   font-size: 12px;
-  line-height: 1.6;
-  color: var(--el-color-danger);
+  line-height: 1.5;
+
+  b {
+    margin-right: 4px;
+    font-weight: 600;
+  }
+
+  &.note-red {
+    color: var(--red);
+  }
+
+  &.note-amber {
+    color: var(--amber-500);
+  }
 }
 
-.banned-hits b {
-  display: inline-block;
-  margin-right: 6px;
-  padding: 0 4px;
-  border-radius: 3px;
-  background: var(--el-color-danger-light-9);
-}
-.banned-hits b.warn {
-  background: var(--el-color-warning-light-9);
-  color: var(--el-color-warning-dark-2);
+.counter {
+  flex: none;
+  margin-left: auto;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
 }
 
-.unit {
-  margin-left: 6px;
+.desc-hint {
+  font-size: 12px;
+  line-height: 1.5;
 }
 
-.spec-box {
-  width: 100%;
-}
-
-.spec-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-
-.spec-add {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-/* 商品简介 + AI 生成按钮 */
+/* ---------------- 商品简介 ---------------- */
 .desc-box {
   width: 100%;
 }
 
-.desc-actions {
+.desc-bar {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 8px;
+  justify-content: flex-end;
+  margin-bottom: 6px;
 }
 
-.multi-hint {
-  margin-left: 12px;
-  color: var(--amber, #c96a20);
+.desc-item {
+  margin-bottom: 0;
+}
+
+/* ---------------- 图片与视频 ---------------- */
+.media-item {
+  margin-bottom: 0;
+
+  :deep(.el-form-item__content) {
+    display: block;
+  }
+}
+
+.foot-tip {
+  width: 100%;
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
+/* ---------------- 规格模板 ---------------- */
+.spec-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.spec-label {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.spec-input {
+  width: 160px;
+}
+
+/* ---------------- 右栏：资质 ---------------- */
+.qual-state {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+
+.qual-ic {
+  flex: none;
+  margin-top: 2px;
+  font-size: 16px;
+  color: var(--ink-3);
+}
+
+.qual-text {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+.qual-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+/* ---------------- 右栏：发布检查 ---------------- */
+.checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+
+  &.ok {
+    color: var(--ink);
+
+    .ck-ic {
+      color: var(--green-500);
+    }
+  }
+
+  &.warn {
+    color: var(--ink-2);
+
+    .ck-ic {
+      color: var(--amber-500);
+    }
+  }
+}
+
+.ck-ic {
+  flex: none;
+  margin-top: 2px;
+  font-size: 15px;
+}
+
+.check-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid hsl(213 94% 90%);
+  border-radius: var(--radius-md);
+  background: var(--blue-100);
+  color: var(--blue);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.tip-ic {
+  flex: none;
+  margin-top: 2px;
+  font-size: 14px;
 }
 </style>

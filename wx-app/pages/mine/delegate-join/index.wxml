@@ -10,43 +10,77 @@
         <view class="dj-cur-btn" bindtap="onEnterWorkbench">进入代管发货</view>
       </view>
       <view class="dj-cur-exit" bindtap="onExit">退出代管</view>
-      <view class="dj-foot">如果你要加入另一家店，需要先退出当前这家：一个微信同一时间只能代管一家店铺。</view>
+      <view class="dj-foot">一个微信只能代管一家店铺</view>
     </block>
 
     <block wx:else>
-      <view class="dj-intro">
-        <view class="dj-intro-t">输入店主给你的邀请码</view>
-        <view class="dj-intro-d">邀请码由店主在「商家版 → 家人代管」里生成，24 小时内有效，只能使用一次。</view>
+      <!-- 顶部盾牌标 + 大标题（设计稿 M18） -->
+      <view class="dj-hero">
+        <view class="dj-hero-ic">
+          <view class="ic ic-shield-check-green dj-hero-icn"></view>
+        </view>
+        <view class="dj-hero-t serif">帮家人代管发货</view>
+        <view class="dj-hero-rule"></view>
+        <view class="dj-hero-d">邀请码由店主在「商家版 → 家人代管」生成，24 小时内有效 · 仅可使用一次</view>
+        <view class="dj-hero-leaf"></view>
       </view>
 
-      <view class="dj-field">
-        <input
-          class="dj-input"
-          type="text"
-          value="{{code}}"
-          maxlength="64"
-          placeholder="粘贴或输入邀请码"
-          placeholder-class="dj-input-ph"
-          bindinput="onInput"
-        />
-        <view class="dj-paste" bindtap="onPaste">粘贴</view>
+      <!-- 邀请码输入卡（设计稿 M18：6 格 + 粘贴） -->
+      <view class="dj-card">
+        <view class="dj-card-t">邀请码</view>
+        <view class="dj-code-row">
+          <view class="dj-code-boxes">
+            <input
+              class="dj-code-input"
+              type="text"
+              value="{{code}}"
+              maxlength="6"
+              placeholder=" "
+              placeholder-class="dj-input-ph"
+              bindinput="onInput"
+            />
+            <view class="dj-code-grid">
+              <view wx:for="{{[0,1,2,3,4,5]}}" wx:key="*this" class="dj-box {{code.length > index ? 'filled' : ''}}">{{code[index]}}</view>
+            </view>
+          </view>
+          <view class="dj-paste" bindtap="onPaste">粘贴</view>
+        </view>
       </view>
 
+      <!-- 主按钮（设计稿 M18：深绿大按钮） -->
       <view class="dj-btn {{code && !submitting ? '' : 'is-disabled'}}" bindtap="onSubmit">
         {{submitting ? '加入中…' : '加入并开始代管'}}
       </view>
 
-      <!-- 加入前把权限边界说清楚：让代管人知道自己不该去改价、退款 -->
+      <!-- 代管能做什么：双栏（设计稿 M18） -->
       <view class="dj-scope">
-        <view class="dj-scope-t">加入后你能做的事</view>
-        <view class="dj-scope-li">查看待发货订单、查看收件信息</view>
-        <view class="dj-scope-li">填写快递公司和运单号完成发货</view>
-        <view class="dj-scope-t no">你不能做的事</view>
-        <view class="dj-scope-li">改价格、改库存、上下架商品</view>
-        <view class="dj-scope-li">审核退款、查看结算金额、修改店铺设置</view>
+        <view class="dj-scope-t">代管能做什么</view>
+        <view class="dj-scope-cols">
+          <view class="dj-col dj-col-ok">
+            <view class="dj-col-hd">
+              <view class="ic ic-check-circle-green dj-col-ic"></view>
+              <text class="dj-col-t">可以</text>
+            </view>
+            <view class="dj-col-li">查看订单与收件信息</view>
+            <view class="dj-col-li">填写快递单号发货</view>
+            <view class="dj-col-li">查看待发货数量</view>
+          </view>
+          <view class="dj-col dj-col-no">
+            <view class="dj-col-hd">
+              <view class="ic ic-close-ink3 dj-col-ic"></view>
+              <text class="dj-col-t">不能</text>
+            </view>
+            <view class="dj-col-li">改价改库存上下架</view>
+            <view class="dj-col-li">审核退款</view>
+            <view class="dj-col-li">查看结算</view>
+            <view class="dj-col-li">修改店铺设置</view>
+          </view>
+        </view>
+        <view class="dj-scope-tape"></view>
+        <view class="dj-scope-leaf"></view>
       </view>
 
-      <view class="dj-foot">随时可以在「我的 → 加入商家」里退出代管；店主也可以随时移除你。</view>
+      <view class="dj-foot">一个微信只能代管一家店铺</view>
     </block>
   </view>
 </view>

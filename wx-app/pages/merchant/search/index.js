@@ -58,6 +58,20 @@ Page({
     this.search();
   },
 
+  /** 搜索框右侧的清除按钮（设计稿 M27） */
+  onClearKeyword: function () {
+    if (this._timer) clearTimeout(this._timer);
+    this.setData({
+      keyword: '',
+      searched: false,
+      loading: false,
+      orders: [],
+      goods: [],
+      buyers: [],
+      resultCount: 0,
+    });
+  },
+
   search: function () {
     const keyword = String(this.data.keyword || '').trim();
     if (!keyword) return Promise.resolve(null);
@@ -76,7 +90,8 @@ Page({
           const stock = Number(item.stock || 0);
           return Object.assign({}, item, {
             priceText: money.fen2yuan(item.priceFen || 0),
-            stockText: stock <= 0 ? '卖完了' : '剩 ' + stock + ' 件',
+            // 设计稿 M27：商品行显示「¥58.00 · 库存 12」
+            stockText: '库存 ' + stock,
             stockState: stock <= 0 ? 'soldout' : (stock <= 5 ? 'low' : ''),
           });
         });

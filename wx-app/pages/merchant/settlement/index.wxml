@@ -8,29 +8,39 @@
     <empty icon="warn" iconColor="ink3" text="结算信息加载失败" actionText="重新加载" bind:action="onRetry" />
   </view>
   <view wx:else class="ms-body">
+    <!-- 待收货款（设计稿 M26）：深绿卡 + 超大 ¥ 数 + 叶枝纸胶带 + 爱心 -->
     <view class="ms-hero">
+      <view class="ms-hero-tape"></view>
+      <view class="ms-hero-leaf"></view>
+      <view class="ms-hero-heart"></view>
       <view class="ms-label">待收货款</view>
-      <view class="ms-amount"><text>¥</text>{{summary.pendingText}}</view>
+      <view class="ms-amount serif">¥{{summary.pendingText}}</view>
       <view class="ms-sub">{{summary.pendingCount}} 笔货款正在等待平台确认或打款</view>
     </view>
 
+    <!-- 四列（设计稿 M26）：已打款笔数/金额、退款扣回、结算周期 -->
     <view class="ms-kpis">
       <view class="ms-kpi">
-        <view class="ms-kpi-n">{{summary.paidCount}}</view>
-        <view class="ms-kpi-l">已打款笔数</view>
+        <view class="ms-kpi-l">已打款</view>
+        <view class="ms-kpi-n">{{summary.paidCount}} 笔</view>
+        <view class="ms-kpi-v">¥{{summary.paidText}}</view>
       </view>
       <view class="ms-kpi">
-        <view class="ms-kpi-n">¥{{summary.paidText}}</view>
-        <view class="ms-kpi-l">已打款金额</view>
-      </view>
-      <view class="ms-kpi">
-        <view class="ms-kpi-n">¥{{summary.reversalText}}</view>
         <view class="ms-kpi-l">退款扣回</view>
+        <view class="ms-kpi-n">{{summary.reversalCount || 0}} 笔</view>
+        <view class="ms-kpi-v">¥{{summary.reversalText}}</view>
+      </view>
+      <view class="ms-kpi">
+        <view class="ms-kpi-l">结算周期</view>
+        <view class="ms-kpi-v ms-kpi-cycle">{{summary.cycleText || 'T+3'}}</view>
       </view>
     </view>
 
+    <!-- 钱款记录（设计稿 M26）：荧光笔标题 + 分隔线 + 状态胶囊 -->
     <view class="ms-card">
-      <view class="ms-card-t">钱款记录</view>
+      <view class="ms-card-t">
+        <text>钱款记录</text>
+      </view>
       <view wx:if="{{!rows.length}}" class="ms-empty">订单完成后，平台会在这里生成结算记录。</view>
       <view wx:for="{{rows}}" wx:key="settlementNo" class="ms-row">
         <view class="ms-row-main">
@@ -38,11 +48,16 @@
           <view class="ms-row-sub">{{item.sourceTypeText}} · {{item.createTime}}</view>
         </view>
         <view class="ms-row-side">
-          <view class="ms-row-amt">¥{{item.amountText}}</view>
-          <view class="ms-row-status">{{item.statusText}}</view>
+          <view class="ms-row-amt {{item.tone === 'reversal' ? 'is-minus' : ''}}">{{item.signText}}¥{{item.amountText}}</view>
+          <view class="ms-row-status ms-st-{{item.tone}}">{{item.statusText}}</view>
         </view>
       </view>
     </view>
-    <view class="ms-note">订单完成、退款处理完后，平台会在这里生成钱款记录。待收货款确认后会按结算周期打款。</view>
+
+    <view class="ms-foot">
+      <view class="ms-foot-p">订单完成后生成结算记录</view>
+      <view class="ms-foot-p">如有疑问请联系平台客服</view>
+    </view>
+    <view class="ms-foot-leaf"></view>
   </view>
 </view>

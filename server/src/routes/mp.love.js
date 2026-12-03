@@ -107,14 +107,29 @@ module.exports = {
           return dup;
         }
       }
-      const out = loveValue.donateApply(ctx.d, ctx.user.userId, {
-        // 原样传，不要在路由层取整：否则 10.5 先被收成 11，服务端的整数校验永远看不到小数
-        amount: ctx.q.amount,
-        targetFarmerId: intOf(ctx.q.targetFarmerId, 0),
-        targetProjectId: intOf(ctx.q.targetProjectId, 0),
-        // 祝福语选填：只随捐赠留档，不进公开支持墙
-        blessing: strOf(ctx.q.blessing),
-      });
+      /*
+       * 自捐拦截（P0 2026-11-30）必须留痕：donateApply 抛 40312 前已经把 riskEvents 行、
+       * 运营端消息和 seq 写进了快照，但请求失败路径 app.js 不做作用域提交（快照直接丢弃），
+       * 不在这里显式 commit，拦截台账永远是空的、运营端也收不到消息 ——
+       * 与 app.js 越权访问「先 commit 审计行再回 403」是同一套纪律。
+       * 40312 时快照里只有拦截留痕的脏数据（校验先于任何资金写），整份提交不会夹带半笔捐赠。
+       */
+      let out;
+      try {
+        out = loveValue.donateApply(ctx.d, ctx.user.userId, {
+          // 原样传，不要在路由层取整：否则 10.5 先被收成 11，服务端的整数校验永远看不到小数
+          amount: ctx.q.amount,
+          targetFarmerId: intOf(ctx.q.targetFarmerId, 0),
+          targetProjectId: intOf(ctx.q.targetProjectId, 0),
+          // 祝福语选填：只随捐赠留档，不进公开支持墙
+          blessing: strOf(ctx.q.blessing),
+        });
+      } catch (e) {
+        if (e && Number(e.code) === 40312 && ctx.scope && typeof ctx.scope.commit === 'function') {
+          return ctx.scope.commit().then(function () { throw e; });
+        }
+        throw e;
+      }
       if (idemKey) {
         if (!ctx.d.idempotents) ctx.d.idempotents = {};
         ctx.d.idempotents[idemKey] = out.donationNo;

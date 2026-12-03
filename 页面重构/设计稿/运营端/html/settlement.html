@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>结算管理 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：主 Tab 与弹窗并排 */
+  .main-tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin-bottom: 0; }
+  .main-tabs .mt-item {
+    padding: 10px 18px; font-size: var(--fs-14); color: var(--text-body);
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  .main-tabs .mt-item.active { color: var(--brand-700); font-weight: 600; border-bottom-color: var(--brand-600); }
+  .main-tabs .mt-item .badge { margin-left: 6px; }
+  .total-row td { background: var(--bg-subtle); font-weight: 600; }
+  .total-row td .cell-amount { font-size: var(--fs-14); }
+  .total-row td:first-child { font-weight: 600; }
+  .dlg-wrap { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+  .dlg-note { font-size: var(--fs-12); color: var(--text-weak); margin-bottom: 8px; }
+  .dm-section-title { font-size: var(--fs-13); font-weight: 600; margin: 14px 0 8px; }
+  .dm-section-title:first-child { margin-top: 0; }
+  .upload-mock { border: 1px dashed var(--border); border-radius: var(--r-6); padding: 14px; text-align: center; color: var(--text-weak); font-size: var(--fs-13); background: var(--bg-subtle); }
+  .pay-row { display: flex; align-items: center; gap: 10px; font-size: var(--fs-13); }
+</style>
+</head>
+<body>
+
+<div class="app-frame">
+  <aside class="sidebar">
+    <div class="logo-row"><div class="logo-mark">乡</div><div class="brand-name">乡善集</div></div>
+    <div class="brand-sub">运营管理平台</div>
+
+    <div class="menu-group-title">支撑</div>
+    <div class="menu-item"><span class="mi-ico">●</span>工作台</div>
+    <div class="menu-item"><span class="mi-ico">●</span>数据统计</div>
+
+    <div class="menu-group-title">人和货</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>农户管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>订单管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>发货与收货</div>
+
+    <div class="menu-group-title">钱 · 资金与结算</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>分账参数配置</div>
+    <div class="menu-item active"><span class="mi-ico">¥</span>结算管理</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>分销佣金</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>资金台账</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>结算对账</div>
+    <div class="menu-item"><span class="mi-ico">♥</span>爱心值台账</div>
+    <div class="menu-item"><span class="mi-ico">♥</span>爱心值兑换单</div>
+    <div class="menu-item"><span class="mi-ico">♥</span>爱心捐赠</div>
+
+    <div class="sidebar-footer">
+      <div class="avatar">营</div>
+      <div>运营·林青<br><span style="color:var(--brand-400);font-size:12px;">平台运营组</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">乡善集 › <b>钱 · 资金与结算 › 结算管理</b></div>
+      <div class="search-box">⌕ 搜索订单、商品或农户 <span style="margin-left:auto;">Ctrl K</span></div>
+      <div class="topbar-right">
+        <div class="bell">🔔<span class="dot">5</span></div>
+        <div>运营·林青 ▾</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="page-head">
+        <div>
+          <div class="ph-title">结算管理</div>
+          <div class="ph-sub">商家结算主账 · 确认应付 → 登记打款 → 结清；含欠款挂账与历史农户结算（只读）</div>
+        </div>
+      </div>
+
+      <!-- 主 Tab -->
+      <div class="panel-card" style="margin-bottom:16px;">
+        <div class="main-tabs" style="padding:0 20px;">
+          <div class="mt-item active">商家结算<span class="badge success">32</span></div>
+          <div class="mt-item">欠款挂账<span class="badge warning">5</span></div>
+          <div class="mt-item">历史农户结算<span class="badge neutral">18</span></div>
+        </div>
+      </div>
+
+      <!-- 商家结算：PanelCard（工具栏 + 汇总行 + 表格 + 分页） -->
+      <div class="panel-card">
+        <!-- 工具栏：状态筛选胶囊 + 支付对账 + 导出 -->
+        <div class="toolbar">
+          <div class="filter-tabs">
+            <div class="filter-tab active">全部<span class="badge">32</span></div>
+            <div class="filter-tab">待确认<span class="badge">8</span></div>
+            <div class="filter-tab">已确认<span class="badge">6</span></div>
+            <div class="filter-tab">已打款<span class="badge">12</span></div>
+            <div class="filter-tab">已结清<span class="badge">4</span></div>
+            <div class="filter-tab danger">已回冲<span class="badge">2</span></div>
+          </div>
+          <span class="grow"></span>
+          <button class="btn" type="button">⟳ 支付对账</button>
+          <button class="btn" type="button">⤓ 导出</button>
+        </div>
+
+        <!-- 表格（含结算汇总行） -->
+        <div class="pc-body no-pad">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>结算单号</th>
+                  <th>店铺</th>
+                  <th>来源订单</th>
+                  <th>类型</th>
+                  <th>销售额</th>
+                  <th>运费</th>
+                  <th>扣费</th>
+                  <th>抵扣欠款</th>
+                  <th>应付 / 回冲</th>
+                  <th>状态</th>
+                  <th style="width:140px;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <!-- 结算汇总行 -->
+                <tr class="total-row">
+                  <td>汇总（本页 8 笔）</td>
+                  <td></td>
+                  <td></td>
+                  <td></td>
+                  <td class="cell-amount">¥12,480.50</td>
+                  <td class="cell-amount">¥420.00</td>
+                  <td class="cell-amount">¥892.36</td>
+                  <td class="cell-amount">¥300.00</td>
+                  <td class="cell-amount">¥11,288.14</td>
+                  <td><span class="badge neutral">—</span></td>
+                  <td></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">MS20261128031</td>
+                  <td>老石家山货铺</td>
+                  <td class="cell-mono">XS2026112700418</td>
+                  <td>周期结算</td>
+                  <td class="cell-amount">¥3,260.00</td>
+                  <td>¥90.00</td>
+                  <td>¥268.10</td>
+                  <td>—</td>
+                  <td class="cell-amount">¥2,981.90</td>
+                  <td><span class="badge warning">待确认</span></td>
+                  <td><div class="row-actions"><a class="act" href="settlement.html">处理</a><a class="act" href="settlement.html">明细</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">MS20261127022</td>
+                  <td>梁秀兰的山货铺</td>
+                  <td class="cell-mono">XS2026112600391</td>
+                  <td>周期结算</td>
+                  <td class="cell-amount">¥1,860.50</td>
+                  <td>¥60.00</td>
+                  <td>¥152.40</td>
+                  <td>¥300.00</td>
+                  <td class="cell-amount">¥1,348.10</td>
+                  <td><span class="badge warning">待确认</span></td>
+                  <td><div class="row-actions"><a class="act" href="settlement.html">处理</a><a class="act" href="settlement.html">明细</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">MS20261126045</td>
+                  <td>韦守田农家店</td>
+                  <td class="cell-mono">XS2026112500733</td>
+                  <td>周期结算</td>
+                  <td class="cell-amount">¥2,420.00</td>
+                  <td>¥70.00</td>
+                  <td>¥199.70</td>
+                  <td>—</td>
+                  <td class="cell-amount">¥2,150.30</td>
+                  <td><span class="badge info">已确认</span></td>
+                  <td><div class="row-actions"><a class="act" href="settlement.html">处理</a><a class="act" href="settlement.html">明细</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">MS20261124087</td>
+                  <td>老石家山货铺</td>
+                  <td class="cell-mono">XS2026112300566</td>
+                  <td>周期结算</td>
+                  <td class="cell-amount">¥1,580.00</td>
+                  <td>¥40.00</td>
+                  <td>¥130.60</td>
+                  <td>—</td>
+                  <td class="cell-amount">¥1,409.40</td>
+                  <td><span class="badge success">已打款</span></td>
+                  <td><div class="row-actions"><a class="act weak" href="settlement.html">处理（完成）</a><a class="act" href="settlement.html">明细</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">MS20261122015</td>
+                  <td>蓝阿婆山货铺</td>
+                  <td class="cell-mono">XS2026112100198</td>
+                  <td>周期结算</td>
+                  <td class="cell-amount">¥980.00</td>
+                  <td>¥30.00</td>
+                  <td>¥81.30</td>
+                  <td>—</td>
+                  <td class="cell-amount">¥868.70</td>
+                  <td><span class="badge success">已打款</span></td>
+                  <td><div class="row-actions"><a class="act weak" href="settlement.html">处理（完成）</a><a class="act" href="settlement.html">明细</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">MS20261119008</td>
+                  <td>陈石保手作铺</td>
+                  <td class="cell-mono">XS2026111800455</td>
+                  <td>周期结算</td>
+                  <td class="cell-amount">¥1,340.00</td>
+                  <td>¥50.00</td>
+                  <td>¥111.20</td>
+                  <td>—</td>
+                  <td class="cell-amount">¥1,178.80</td>
+                  <td><span class="badge success">已结清</span></td>
+                  <td><div class="row-actions"><a class="act weak" href="settlement.html">处理（完成）</a><a class="act" href="settlement.html">明细</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">MS20261117033</td>
+                  <td>梁秀兰的山货铺</td>
+                  <td class="cell-mono">XS2026111600287</td>
+                  <td>售后退款回冲</td>
+                  <td class="cell-amount">¥89.00</td>
+                  <td>—</td>
+                  <td>—</td>
+                  <td>—</td>
+                  <td class="cell-amount">-¥75.70</td>
+                  <td><span class="badge danger">已回冲</span></td>
+                  <td><div class="row-actions"><a class="act weak" href="settlement.html">处理（完成）</a><a class="act" href="settlement.html">明细</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">MSR20261115002</td>
+                  <td>韦守田农家店</td>
+                  <td class="cell-mono">XS2026111400664</td>
+                  <td>售后退款回冲</td>
+                  <td class="cell-amount">¥49.90</td>
+                  <td>—</td>
+                  <td>—</td>
+                  <td>—</td>
+                  <td class="cell-amount">-¥42.42</td>
+                  <td><span class="badge danger">已回冲</span></td>
+                  <td><div class="row-actions"><a class="act weak" href="settlement.html">处理（完成）</a><a class="act" href="settlement.html">明细</a></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pager">
+          <span>共 32 条</span>
+          <div class="pages">
+            <span class="pg">‹</span>
+            <span class="pg active">1</span>
+            <span class="pg">2</span>
+            <span class="pg">3</span>
+            <span class="pg">4</span>
+            <span class="pg">›</span>
+            <span class="cell-weak">10 条/页</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 处理弹窗 + 明细弹窗（并排展示，标注弹窗态） -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div>
+            <div class="pc-title">弹窗态示意</div>
+            <div class="pc-sub">处理弹窗（SettlementActionDialog）与明细弹窗（SettlementDetailDialog）并排</div>
+          </div>
+        </div>
+        <div class="pc-body">
+          <div class="dlg-wrap">
+
+            <!-- 处理弹窗 mock -->
+            <div>
+              <div class="dlg-note">① 处理弹窗 · status=2 已确认且金额&gt;0：打款凭证必传</div>
+              <div class="dialog-mock">
+                <div class="dm-mask-note"></div>
+                <div class="dm-head">处理结算单 · MS20261126045<span class="dm-close">×</span></div>
+                <div class="dm-body">
+                  <div class="desc-list">
+                    <div class="desc-item"><div class="dl">结算单号</div><div class="dd cell-mono">MS20261126045</div></div>
+                    <div class="desc-item"><div class="dl">店铺</div><div class="dd">韦守田农家店</div></div>
+                    <div class="desc-item"><div class="dl">应付金额</div><div class="dd cell-amount">¥2,150.30</div></div>
+                    <div class="desc-item"><div class="dl">当前状态</div><div class="dd"><span class="badge info">已确认</span> 待登记打款</div></div>
+                  </div>
+
+                  <div class="alert warning" style="margin:14px 0 0;">
+                    <span>⚠</span>
+                    <div>打款为真实资金流出，提交后不可撤销；请核对收款账户与金额。</div>
+                  </div>
+
+                  <div class="form-row">
+                    <div class="fr-label"><span class="req">*</span>打款凭证</div>
+                    <div class="fr-control">
+                      <div class="upload-mock">⬆ 上传打款凭证（转账截图 / 回单，≤ 2MB）</div>
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    <div class="fr-label"><span class="req">*</span>转账流水号</div>
+                    <div class="fr-control"><input class="input" type="text" placeholder="银行流水号 / 微信转账单号"></div>
+                  </div>
+                  <div class="form-row">
+                    <div class="fr-label">备注</div>
+                    <div class="fr-control"><input class="input" type="text" placeholder="选填，如「11 月结算，已电话确认」"></div>
+                  </div>
+                </div>
+                <div class="dm-foot">
+                  <button class="btn" type="button">取消</button>
+                  <button class="btn primary" type="button">确认打款</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 明细弹窗 mock -->
+            <div>
+              <div class="dlg-note">② 明细弹窗 · 基本信息 + 订单商品表 + 状态证据表</div>
+              <div class="dialog-mock">
+                <div class="dm-mask-note"></div>
+                <div class="dm-head">结算明细 · MS20261126045<span class="dm-close">×</span></div>
+                <div class="dm-body">
+                  <div class="dm-section-title">基本信息</div>
+                  <div class="desc-list">
+                    <div class="desc-item"><div class="dl">结算单号</div><div class="dd cell-mono">MS20261126045</div></div>
+                    <div class="desc-item"><div class="dl">店铺</div><div class="dd">韦守田农家店</div></div>
+                    <div class="desc-item"><div class="dl">来源订单</div><div class="dd cell-mono">XS2026112500733</div></div>
+                    <div class="desc-item"><div class="dl">结算周期</div><div class="dd">2026-11-16 ~ 2026-11-25</div></div>
+                  </div>
+
+                  <div class="dm-section-title">订单商品</div>
+                  <div class="table-wrap">
+                    <table class="data-table">
+                      <thead>
+                        <tr><th>商品</th><th>数量</th><th>金额</th></tr>
+                      </thead>
+                      <tbody>
+                        <tr><td>高山腊肉礼盒装</td><td>12</td><td class="cell-amount">¥1,068.00</td></tr>
+                        <tr><td>古树红茶 100g</td><td>8</td><td class="cell-amount">¥544.00</td></tr>
+                        <tr><td>山泉土蜂蜜 500g</td><td>6</td><td class="cell-amount">¥299.40</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div class="dm-section-title">状态证据</div>
+                  <div class="table-wrap">
+                    <table class="data-table">
+                      <thead>
+                        <tr><th>环节</th><th>时间</th><th>证据 / 说明</th></tr>
+                      </thead>
+                      <tbody>
+                        <tr><td>应付确认</td><td class="cell-weak">11-26 09:12</td><td>运营·周敏 确认应付 ¥2,150.30</td></tr>
+                        <tr><td>打款登记</td><td class="cell-weak">—</td><td class="cell-weak">待登记（需上传打款凭证）</td></tr>
+                        <tr><td>结清</td><td class="cell-weak">—</td><td class="cell-weak">待打款完成后自动结清</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+                <div class="dm-foot">
+                  <button class="btn" type="button">关闭</button>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§4.2 · 页面标识：settlement</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

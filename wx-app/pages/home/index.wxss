@@ -414,6 +414,24 @@
   transform: none;
 }
 
+/* 名字 + 副标两行容器：副标是「地区 · 经营类型 · 发货时效」，比名字小一号 */
+.who-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2rpx;
+}
+
+.who-sub {
+  font-size: 22rpx;
+  color: rgba(255, 253, 246, 0.82);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 4rpx rgba(0, 0, 0, 0.35);
+}
+
 .who-av {
   width: 44rpx;
   height: 44rpx;
@@ -1070,4 +1088,241 @@
   width: 24rpx;
   height: 24rpx;
   flex: 0 0 auto;
+}
+
+
+/* ===== M30 设计稿对齐 ===== */
+
+/* 左上：两个圆形图标按钮（画中画 / 静音） */
+.top-icons {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+}
+.circle-btn {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 50%;
+  background: rgba(20, 18, 14, 0.42);
+  border: 1rpx solid rgba(255, 255, 255, 0.26);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.circle-btn-hover {
+  opacity: 0.78;
+}
+.circle-ic {
+  width: 30rpx;
+  height: 30rpx;
+}
+
+/* 分享爱：白底深绿字胶囊（设计稿 M30） */
+.share-row {
+  margin-top: 20rpx;
+}
+.share-chip {
+  gap: 10rpx;
+  padding: 14rpx 32rpx;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #2F5C46;
+  background: rgba(255, 253, 246, 0.96);
+  border: none;
+  border-radius: 999rpx;
+  text-shadow: none;
+  box-shadow: 0 4rpx 14rpx rgba(20, 18, 14, 0.18);
+}
+.share-ic {
+  width: 28rpx;
+  height: 28rpx;
+}
+
+/* 每日暖心横幅：白底 + 橙色爱心 + 两行（设计稿 M30）
+   横幅比便签宽、位置更靠上；便签从横幅下方开始，不叠在一起。 */
+.stay-tip {
+  left: 24rpx;
+  right: 24rpx;
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  padding: 22rpx 64rpx 22rpx 26rpx;
+  border-radius: 20rpx;
+  background: rgba(255, 253, 246, 0.97);
+  border: none;
+  box-shadow: 0 8rpx 26rpx rgba(20, 18, 14, 0.24);
+}
+.stay-tip-ic {
+  width: 44rpx;
+  height: 44rpx;
+  flex-shrink: 0;
+}
+.stay-tip-tx {
+  flex: 1;
+  min-width: 0;
+}
+.stay-tip-t {
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #3B3226;
+  line-height: 1.4;
+}
+.stay-tip-d {
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  color: #8C7E68;
+  line-height: 1.4;
+}
+.stay-tip-x {
+  color: #A79A84;
+}
+
+/* 店铺纸片：竖版（设计稿 M30：商品图 + TA 的摊 + 价格 + 我来帮） */
+.shop-slip {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8rpx;
+  max-width: 190rpx;
+  padding: 16rpx 16rpx 14rpx;
+  border-radius: 16rpx;
+}
+.slip-img {
+  width: 100%;
+  height: 150rpx;
+  border-radius: 12rpx;
+  background: #EFE9DC;
+  display: block;
+}
+.slip-img-ph {
+  background: #EFE9DC;
+}
+.slip-t {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #3B3226;
+  margin-top: 4rpx;
+}
+.slip-price {
+  color: #C9642F;
+}
+.slip-cur {
+  font-size: 24rpx;
+}
+.slip-num {
+  font-size: 38rpx;
+}
+.slip-up {
+  font-size: 20rpx;
+  margin-left: 2rpx;
+}
+.slip-go {
+  justify-content: center;
+  background: #E7EFE6;
+  border: none;
+  border-radius: 10rpx;
+  padding: 10rpx 0;
+  font-size: 23rpx;
+}
+.slip-go-ic {
+  width: 22rpx;
+  height: 22rpx;
+}
+/* 纸片顶部的胶带 */
+.slip-tape {
+  top: -10rpx;
+  left: 50%;
+  margin-left: -40rpx;
+  width: 80rpx;
+  height: 20rpx;
+  background: rgba(217, 200, 165, 0.85);
+  transform: rotate(-2deg);
+}
+
+/* 进度条：时间在两端（设计稿 M30） */
+.pbar {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10rpx;
+}
+.pbar-hit {
+  order: 2;
+}
+.pbar-times {
+  order: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.pbar-time {
+  font-size: 24rpx;
+  color: rgba(255, 255, 255, 0.9);
+  text-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.4);
+}
+.pbar-track {
+  background: rgba(255, 255, 255, 0.34);
+}
+.pbar-fill {
+  background: #8FB3A0;
+}
+.pbar-dot {
+  width: 20rpx;
+  height: 20rpx;
+  margin-left: -10rpx;
+  background: #FFFDF6;
+}
+
+/* 头像：白描边深绿圆（设计稿 M30） */
+.who-av {
+  border: 3rpx solid rgba(255, 253, 246, 0.9);
+  background: #2F5C46;
+  color: #FFFDF6;
+}
+
+/* 关爱按钮：白底 + 橙色实心爱心（设计稿 M30） */
+.care {
+  background: rgba(255, 253, 246, 0.96);
+  border: none;
+  color: #2F5C46;
+  border-radius: 999rpx;
+  padding: 14rpx 26rpx;
+}
+.care-ic {
+  background-color: transparent;
+  width: 30rpx;
+  height: 30rpx;
+}
+.care::after {
+  border-color: transparent;
+}
+.care-t {
+  color: #2F5C46;
+}
+.care.care-on {
+  background: #FDF1E0;
+  color: #C9642F;
+}
+.care.care-on .care-t {
+  color: #C9642F;
+}
+
+/* 三个出口：白底深绿字（设计稿 M30） */
+.story-links {
+  gap: 16rpx;
+}
+.story-more,
+.story-sell,
+.story-market {
+  flex: 1;
+  justify-content: center;
+  font-size: 27rpx;
+  font-weight: 600;
+  color: #2F5C46;
+  background: rgba(255, 253, 246, 0.96);
+  border: none;
+  border-radius: 999rpx;
+  padding: 20rpx 0;
+}
+.story-more {
+  background: #2F5C46;
+  color: #FFFDF6;
 }

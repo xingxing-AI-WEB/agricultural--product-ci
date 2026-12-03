@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>404 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 错误页：居中独立页，不套用 app-frame */
+  .err-wrap {
+    min-height: 100vh; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center; padding: 40px 24px;
+  }
+  .err-code { font-family: var(--font-serif); font-size: 96px; font-weight: 600; color: var(--brand-600); line-height: 1; }
+  .err-title { font-size: var(--fs-20); font-weight: 600; margin-top: 20px; }
+  .err-desc { font-size: var(--fs-13); color: var(--text-body); margin-top: 10px; max-width: 420px; line-height: 1.8; }
+  .err-btn { margin-top: 32px; }
+  .err-foot { margin-top: 48px; font-size: var(--fs-12); color: var(--text-weak); }
+</style>
+</head>
+<body>
+
+<div class="err-wrap">
+  <div class="err-code">404</div>
+  <div class="err-title">页面不存在或已被移除</div>
+  <div class="err-desc">你访问的页面不存在，或已被平台调整下线。请返回工作台继续操作。</div>
+  <div>
+    <a class="btn primary err-btn" href="dashboard.html" style="text-decoration:none;">返回工作台</a>
+  </div>
+  <div class="err-foot">乡善集 · 运营管理平台</div>
+</div>
+
+<div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§1.2 · 页面标识：404</div>
+
+</body>
+</html>

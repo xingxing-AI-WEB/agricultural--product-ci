@@ -18,7 +18,33 @@
   </view>
 
   <block wx:else>
-    <!-- 所有爱心值都必须选择具体农户店铺，签到积分不能进入无主公共池。 -->
+    <!-- 顶部标语区（设计稿 M46）：左侧 slogan，右侧手绘爱心发芽 + 纸胶带落款 -->
+    <view class="ld-hero">
+      <view class="ld-hero-tx">
+        <view class="ld-hero-t1 serif">一份小小的支持</view>
+        <view class="ld-hero-t2 serif">让善意生根发芽</view>
+        <view class="ld-hero-sub">看见努力生活的他们，也让温暖持续发生</view>
+      </view>
+      <view class="ld-hero-art">
+        <love-sprout size="168" />
+        <view class="ld-hero-tape">
+          <view class="ld-hero-tape-l1">筹一善款</view>
+          <view class="ld-hero-tape-l2">让生活更好一点</view>
+        </view>
+      </view>
+    </view>
+    <!-- 商家防呆横幅（S1）：登录态商家进页告知一次，可关闭。
+         普通文档流卡片、不遮表单；关闭标记在 onBannerClose，不重复弹出 -->
+    <view wx:if="{{merchantBanner}}" class="ld-card ld-banner">
+      <view class="ic ic-warn-amber ld-banner-ic"></view>
+      <text class="ld-banner-t">检测到商家身份：为公平起见，不能向本店捐赠。其他农户与公益项目均可正常支持。</text>
+      <view class="ld-banner-x" bindtap="onBannerClose">×</view>
+    </view>
+
+    <!--
+      捐赠去向：定向农户或助残公共池；暖心值/公益积分/公益余额由服务端自动拆桶（P1 R2），
+      前端只管选对象与个数。
+    -->
     <view class="ld-card ld-target-picker">
       <view class="ld-target-row">
         <view class="ic ic-heart-green ld-target-ic"></view>
@@ -34,7 +60,8 @@
           value="{{farmerIndex}}"
           bindchange="onTargetFarmerChange"
         >
-          <view class="ld-target-value">{{targetName}} <text>›</text></view>
+          <!-- 定向进入自家店时不预选（targetFarmerId=0），此时胶囊显示占位文案而不是空串 -->
+          <view class="ld-target-value">{{targetName || '请选择农户'}} <text>›</text></view>
         </picker>
       </view>
     </view>
@@ -43,13 +70,18 @@
       公益项目透明化（2026-11-03 客户反馈「不知道钱帮到了什么」，学习抖音公益公示口径）：
       已筹金额 / 支持人数来自捐赠台账实时汇总；成果与动态是运营公示的编辑内容。
     -->
+    <!--
+      可用爱心资产（2026-11-30 P1 混合口径）：总数 + 三桶明细一行；
+      老服务端缺三桶字段时 hasBuckets=false，只展示总数，不白屏。
+    -->
     <view class="ld-card ld-bal">
-      <view class="ld-bal-lb">可用爱心值（含每日暖心）</view>
+      <view class="ld-bal-lb">可用爱心资产</view>
       <view class="ld-bal-n">
-        <text class="ld-bal-v serif">{{balanceText}}</text>
+        <text class="ld-bal-v serif">{{assetsText}}</text>
         <view class="ic ic-star-gold ld-bal-ic"></view>
       </view>
-      <view class="ld-bal-sub">{{rateText}}{{canDonate ? '　·　最多可捐 ' + balance + ' 个' : ''}}</view>
+      <view class="ld-bal-sub">{{rateText}}{{canDonate ? '　·　最多可捐 ' + assets + ' 个' : ''}}</view>
+      <view wx:if="{{hasBuckets}}" class="ld-bal-sub">暖心值 {{giftText}} / 公益积分 {{welfareText}} / 公益余额 {{cashText}}</view>
     </view>
 
     <!-- 结果卡：提交成功后就地展示，不跳页 -->
@@ -106,12 +138,29 @@
             bindinput="onAmountInput"
             confirm-type="done"
           />
-          <view class="ld-all" bindtap="onAllTap">全部捐出</view>
+        </view>
+
+        <!-- 快捷档（R5）：1/5/20/50/全部，「全部」= 可用合计 -->
+        <view class="ld-tiers">
+          <view
+            wx:for="{{tiers}}"
+            wx:key="label"
+            class="ld-tier"
+            data-love="{{item.love}}"
+            bindtap="onTierTap"
+          >{{item.label}}</view>
         </view>
 
         <view class="ld-hint {{inputTip ? 'warn' : ''}}">
           <text wx:if="{{inputTip}}">{{inputTip}}</text>
           <text wx:else>每次至少捐 {{minLove}} 个　·　只能捐整数个</text>
+        </view>
+
+        <!-- 差额引导（R4）：输入超过可用合计时给出两条出路；
+             「去赚暖心值」是推荐出路（实心），「捐出全部可用」是重动作给描边 -->
+        <view wx:if="{{showGuide}}" class="ld-guide">
+          <view class="ld-guide-btn pri" bindtap="onGoEarn">去赚暖心值</view>
+          <view class="ld-guide-btn" bindtap="onDonateAll">捐出全部可用</view>
         </view>
 
         <view class="ld-calc">

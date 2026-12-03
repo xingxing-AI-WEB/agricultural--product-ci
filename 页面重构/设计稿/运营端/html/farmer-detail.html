@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>农户详情 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：农户档案头部 */
+  .profile-head { display: flex; align-items: center; gap: 16px; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--r-8); padding: 18px 20px; margin-bottom: 16px; }
+  .profile-head .ph-avatar { width: 64px; height: 64px; border-radius: 50%; background: var(--brand-100); color: var(--brand-700); display: flex; align-items: center; justify-content: center; font-family: var(--font-serif); font-size: 26px; font-weight: 600; flex-shrink: 0; }
+  .profile-head .ph-info { flex: 1; }
+  .profile-head .ph-name { font-size: var(--fs-20); font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  .profile-head .ph-meta { font-size: var(--fs-13); color: var(--text-body); margin-top: 6px; display: flex; gap: 16px; flex-wrap: wrap; }
+  .profile-head .ph-kpi { display: flex; gap: 32px; text-align: right; }
+  .profile-head .ph-kpi .v { font-family: var(--font-serif); font-size: var(--fs-20); font-weight: 600; color: var(--amount-700); }
+  .profile-head .ph-kpi .l { font-size: var(--fs-12); color: var(--text-weak); }
+  .auth-note { background: var(--amount-100); color: var(--amount-900); border: 1px solid #FDE68A; border-radius: var(--r-6); padding: 8px 12px; font-size: var(--fs-13); margin-top: 12px; }
+  .detail-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  .detail-col .col-stack { display: flex; flex-direction: column; gap: 16px; }
+  .detail-col .panel-card { margin-bottom: 0; }
+  .note-line { background: var(--bg-subtle); border: 1px dashed var(--border); border-radius: var(--r-6); padding: 8px 12px; font-size: var(--fs-12); color: var(--text-weak); margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<div class="app-frame">
+  <aside class="sidebar">
+    <div class="logo-row"><div class="logo-mark">乡</div><div class="brand-name">乡善集</div></div>
+    <div class="brand-sub">运营管理平台</div>
+
+    <div class="menu-group-title">支撑</div>
+    <div class="menu-item"><span class="mi-ico">●</span>工作台</div>
+    <div class="menu-item"><span class="mi-ico">●</span>数据统计</div>
+
+    <div class="menu-group-title">人和货</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>违禁词库</div>
+    <div class="menu-item active"><span class="mi-ico">≡</span>农户管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>用户查询</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>店铺管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>履约点</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>运费模板</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>订单管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>发货与收货</div>
+
+    <div class="sidebar-footer">
+      <div class="avatar">营</div>
+      <div>运营·林青<br><span style="color:var(--brand-400);font-size:12px;">平台运营组</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">乡善集 › <b>人和货 › 农户管理 › 农户详情</b></div>
+      <div class="search-box">⌕ 搜索订单、商品或农户 <span style="margin-left:auto;">Ctrl K</span></div>
+      <div class="topbar-right">
+        <div class="bell">🔔<span class="dot">5</span></div>
+        <div>运营·林青 ▾</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <!-- 头部：返回 / 代编辑故事 / 故事视频 / 查看已发布视频 -->
+      <div class="page-head">
+        <div>
+          <div class="ph-title">农户详情</div>
+          <div class="ph-sub">认证全档 · 资质审核 · 在售商品与增收（查看材料写访问留痕）</div>
+        </div>
+        <div class="ph-extra">
+          <a class="btn" href="farmer.html">返回</a>
+          <button class="btn" type="button">代编辑故事</button>
+          <button class="btn" type="button">故事视频</button>
+          <button class="btn" type="button">查看已发布视频</button>
+        </div>
+      </div>
+
+      <!-- 头像信息区 -->
+      <div class="profile-head">
+        <div class="ph-avatar">石</div>
+        <div class="ph-info">
+          <div class="ph-name">石守业（老石家）<span class="badge success">已认证</span><span class="badge neutral">已绑定店铺</span></div>
+          <div class="ph-meta"><span>黔东南 · 雷公山乡</span><span>肢体残疾 · 三级</span><span>入驻时间 2026-03-18</span><span>商家工号 FS20260318</span></div>
+          <div class="auth-note">ℹ 资质核验提醒：其加工食品资质证书将于 2026-12-20 到期，到期前需完成复验。</div>
+        </div>
+        <div class="ph-kpi">
+          <div><div class="v">¥28,600</div><div class="l">累计增收</div></div>
+          <div><div class="v">5</div><div class="l">在售商品</div></div>
+        </div>
+      </div>
+
+      <!-- 左栏：认证信息 + 认证原始材料 + 加工食品资质存档 -->
+      <div class="detail-col">
+        <div class="col-stack">
+          <div class="panel-card">
+            <div class="pc-head"><div class="pc-title">认证信息</div></div>
+            <div class="pc-body">
+              <div class="desc-list">
+                <div class="desc-item"><div class="dl">联系电话</div><div class="dd">138****6204（查看完整需留痕）</div></div>
+                <div class="desc-item"><div class="dl">提交时间</div><div class="dd">2026-03-12 09:31</div></div>
+                <div class="desc-item"><div class="dl">审核时间</div><div class="dd">2026-03-18 14:05</div></div>
+                <div class="desc-item"><div class="dl">审核人</div><div class="dd">运营·林青</div></div>
+                <div class="desc-item"><div class="dl">驳回原因</div><div class="dd">无（首次认证一次通过）</div></div>
+                <div class="desc-item"><div class="dl">认证结论</div><div class="dd"><span class="badge success">通过</span> 材料 24 小时内已删除 / 匿名化</div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="pc-head">
+              <div class="pc-title">认证原始材料（敏感）</div>
+              <div class="pc-sub">逐类「查看」写访问日志</div>
+            </div>
+            <div class="pc-body no-pad">
+              <table class="data-table">
+                <thead><tr><th>材料</th><th>状态 / 时间</th><th style="width:110px;">操作</th></tr></thead>
+                <tbody>
+                  <tr><td class="cell-strong">身份证人像面</td><td><span class="badge success">已匿名化</span><div class="cell-weak">2026-03-12</div></td><td><a class="act" href="farmer.html">查看</a></td></tr>
+                  <tr><td class="cell-strong">手持身份证照</td><td><span class="badge success">已匿名化</span><div class="cell-weak">2026-03-12</div></td><td><a class="act" href="farmer.html">查看</a></td></tr>
+                  <tr><td class="cell-strong">残疾证</td><td><span class="badge success">已匿名化</span><div class="cell-weak">2026-03-12</div></td><td><a class="act" href="farmer.html">查看</a></td></tr>
+                  <tr><td class="cell-strong">经营场所照片</td><td><span class="badge success">已匿名化</span><div class="cell-weak">2026-03-12</div></td><td><a class="act" href="farmer.html">查看</a></td></tr>
+                  <tr><td class="cell-strong">历史提交材料</td><td><span class="badge neutral">已合规处理</span><div class="cell-weak">2026-03-05</div></td><td><a class="act weak" href="farmer.html">已处理提示</a></td></tr>
+                </tbody>
+              </table>
+              <div class="note-line">合规提示：每次查看将记录操作人、IP、地点、时间、对象、类型与用途。</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右栏：在售商品 + 增收明细 -->
+        <div class="col-stack">
+          <div class="panel-card">
+            <div class="pc-head">
+              <div class="pc-title">在售商品</div>
+              <div class="pc-extra"><a class="go" style="color:var(--brand-600);font-size:13px;" href="goods.html">前往商品管理 ›</a></div>
+            </div>
+            <div class="pc-body no-pad">
+              <table class="data-table">
+                <thead><tr><th>商品</th><th>价格</th><th>库存</th><th>状态</th></tr></thead>
+                <tbody>
+                  <tr><td class="cell-strong">山泉土蜂蜜 500g</td><td class="cell-amount">¥49.90</td><td>128</td><td><span class="badge success">上架</span></td></tr>
+                  <tr><td class="cell-strong">高山腊肉礼盒装</td><td class="cell-amount">¥89.00</td><td>46</td><td><span class="badge success">上架</span></td></tr>
+                  <tr><td class="cell-strong">1kg 家庭装蜂蜜</td><td class="cell-amount">¥89.90</td><td>36</td><td><span class="badge success">上架</span></td></tr>
+                  <tr><td class="cell-strong">深山野生菌干货 250g</td><td class="cell-amount">¥39.90</td><td>52</td><td><span class="badge neutral">下架</span></td></tr>
+                  <tr><td class="cell-strong">古法蜂巢蜜</td><td class="cell-amount">¥58.00</td><td>20</td><td><span class="badge success">上架</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="pc-head">
+              <div class="pc-title">加工食品资质存档</div>
+              <div class="pc-sub">证书编号脱敏展示 · pending 行需审核</div>
+            </div>
+            <div class="pc-body no-pad">
+              <table class="data-table">
+                <thead><tr><th>类型</th><th>证书编号</th><th>有效期</th><th>来源</th><th>状态</th><th style="width:120px;">操作</th></tr></thead>
+                <tbody>
+                  <tr><td>食品生产许可（SC）</td><td class="cell-mono">SC****0012</td><td>2026-12-20</td><td>农户提交</td><td><span class="badge warning">待复验</span></td><td><a class="act" href="farmer.html">通过</a><a class="act danger" href="farmer.html">驳回</a></td></tr>
+                  <tr><td>食品经营许可</td><td class="cell-mono">JY****6204</td><td>2027-06-30</td><td>平台备案</td><td><span class="badge success">已通过</span></td><td><a class="act weak" href="farmer.html">已存档</a></td></tr>
+                  <tr><td>健康证明</td><td class="cell-mono">JK****3381</td><td>2026-09-01</td><td>农户提交</td><td><span class="badge danger">已过期</span></td><td><a class="act danger" href="farmer.html">驳回</a></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="pc-head">
+              <div class="pc-title">增收明细（近 8 笔）</div>
+              <div class="pc-sub">农户收益口径：订单分账中归属农户的部分</div>
+            </div>
+            <div class="pc-body no-pad">
+              <table class="data-table">
+                <thead><tr><th>订单号</th><th>商品</th><th>农户收益</th><th>状态</th><th>时间</th></tr></thead>
+                <tbody>
+                  <tr><td class="cell-mono">XS2026113000862</td><td>山泉土蜂蜜 500g</td><td class="cell-amount">¥32.40</td><td><span class="badge success">已结算</span></td><td class="cell-weak">2026-11-30 10:24</td></tr>
+                  <tr><td class="cell-mono">XS2026112901127</td><td>1kg 家庭装蜂蜜</td><td class="cell-amount">¥58.40</td><td><span class="badge success">已结算</span></td><td class="cell-weak">2026-11-29 16:40</td></tr>
+                  <tr><td class="cell-mono">XS2026112803381</td><td>高山腊肉礼盒装</td><td class="cell-amount">¥56.90</td><td><span class="badge success">已结算</span></td><td class="cell-weak">2026-11-28 09:12</td></tr>
+                  <tr><td class="cell-mono">XS2026112704406</td><td>古法蜂巢蜜</td><td class="cell-amount">¥37.20</td><td><span class="badge warning">待结算</span></td><td class="cell-weak">2026-11-27 20:05</td></tr>
+                  <tr><td class="cell-mono">XS2026112602214</td><td>山泉土蜂蜜 500g</td><td class="cell-amount">¥24.60</td><td><span class="badge success">已结算</span></td><td class="cell-weak">2026-11-26 14:33</td></tr>
+                  <tr><td class="cell-mono">XS2026112501789</td><td>高山腊肉礼盒装</td><td class="cell-amount">¥56.90</td><td><span class="badge success">已结算</span></td><td class="cell-weak">2026-11-25 11:20</td></tr>
+                  <tr><td class="cell-mono">XS2026112400965</td><td>深山野生菌干货 250g</td><td class="cell-amount">¥25.80</td><td><span class="badge success">已结算</span></td><td class="cell-weak">2026-11-24 18:47</td></tr>
+                  <tr><td class="cell-mono">XS2026112300312</td><td>1kg 家庭装蜂蜜</td><td class="cell-amount">¥58.40</td><td><span class="badge warning">待结算</span></td><td class="cell-weak">2026-11-23 09:58</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§3.5 · 页面标识：farmer-detail</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

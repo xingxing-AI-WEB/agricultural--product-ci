@@ -7,20 +7,30 @@
   </view>
 
   <view wx:else class="dg-body">
-    <view class="dg-intro">
-      <view class="dg-intro-t">让家人帮你发货</view>
-      <view class="dg-intro-d">助残农户不方便操作手机时，可以把发货交给家人。对方在「我的 → 加入商家」里输入邀请码即可加入。</view>
+    <!-- 顶部：双人圆标 + 大标题 + 旁注（设计稿 M24） -->
+    <view class="dg-hero">
+      <view class="dg-hero-note">
+        <view class="dg-note-t">家人的</view>
+        <view class="dg-note-t">支持，是更远的路</view>
+      </view>
+      <view class="dg-hero-ic">
+        <view class="ic ic-users-green dg-hero-icn"></view>
+      </view>
+      <view class="dg-hero-t serif">让家人帮你发货</view>
+      <view class="dg-hero-d">你不用天天盯着手机，家里人也能帮你处理订单</view>
+      <view class="dg-hero-leaf"></view>
     </view>
 
-    <!-- 授权边界：文案来自服务端 scope，不要在前端另写一套 -->
+    <!-- 授权边界（设计稿 M24）：绿勾 / 灰叉 -->
     <view wx:if="{{scope}}" class="dg-scope">
       <view class="dg-scope-grp">
         <view class="dg-scope-t ok">对方可以</view>
         <view wx:for="{{scope.canDo}}" wx:key="*this" class="dg-scope-li">
-          <view class="ic ic-check-green dg-scope-ic"></view>
+          <view class="ic ic-check-circle-green dg-scope-ic"></view>
           <text>{{item}}</text>
         </view>
       </view>
+      <view class="dg-scope-div"></view>
       <view class="dg-scope-grp">
         <view class="dg-scope-t no">对方不能</view>
         <view wx:for="{{scope.cannot}}" wx:key="*this" class="dg-scope-li">
@@ -28,33 +38,43 @@
           <text>{{item}}</text>
         </view>
       </view>
-      <view class="dg-scope-note">{{scope.note}}</view>
+      <view class="dg-scope-tape"></view>
+      <view class="dg-scope-leaf"></view>
     </view>
 
+    <!-- 当前邀请码（设计稿 M24）：浅绿卡 + 大号数字 + 复制 + 倒计时 -->
     <view wx:if="{{invite}}" class="dg-code">
       <view class="dg-code-hd">
-        <text class="dg-code-t">邀请码</text>
-        <text class="dg-code-left">{{inviteLeft}}</text>
+        <text class="dg-code-t">当前邀请码</text>
       </view>
-      <view class="dg-code-val">{{invite.code}}</view>
-      <view class="dg-code-ops">
+      <view class="dg-code-inner">
+        <view class="dg-code-val">{{inviteShort}}</view>
         <view class="dg-code-btn primary" bindtap="onCopy">复制邀请码</view>
-        <view class="dg-code-btn" bindtap="onCloseInvite">收起</view>
       </view>
-      <view class="dg-code-tip">把这段码发给家人，让对方在「我的 → 加入商家」里粘贴。每次生成都是新码，旧码到期前仍然有效，只发给你要授权的人。</view>
+      <view class="dg-code-ft">
+        <text class="dg-code-left">{{inviteLeft}}</text>
+        <view class="dg-code-close" bindtap="onCloseInvite">
+          <text>收起</text>
+          <view class="ic ic-chevron-down-ink3 dg-code-close-ic"></view>
+        </view>
+      </view>
     </view>
 
-    <view wx:else class="dg-invite">
+    <!-- 生成新邀请码（设计稿 M24） -->
+    <view class="dg-gen">
+      <view class="dg-gen-l">
+        <view class="dg-gen-t">生成新邀请码</view>
+        <view class="dg-gen-d">已有 {{memberCount}} / {{maxMembers}} 位代管人</view>
+      </view>
       <view
-        class="dg-invite-btn {{canInvite && !creating ? '' : 'is-disabled'}}"
+        class="dg-gen-btn {{canInvite && !creating ? '' : 'is-disabled'}}"
         bindtap="onInvite"
-      >{{creating ? '生成中…' : (canInvite ? '生成邀请码' : '代管人数已满，先移除再生成')}}</view>
-      <view class="dg-invite-note">已有 {{memberCount}} / {{maxMembers}} 位代管人</view>
+      >{{creating ? '生成中…' : '生成'}}</view>
     </view>
 
+    <!-- 代管人列表（设计稿 M24） -->
     <view class="dg-list-hd">
-      <text class="dg-list-t">正在代管的人</text>
-      <text class="dg-list-n">{{memberCount}} 位</text>
+      <text class="dg-list-t">代管人 {{memberCount}} 位</text>
     </view>
 
     <view wx:if="{{!members.length && !loading}}" class="dg-empty">
@@ -64,10 +84,10 @@
     </view>
 
     <view wx:for="{{members}}" wx:key="memberId" class="dg-row">
-      <view class="dg-row-av">{{item.avatarChar}}</view>
+      <view class="dg-row-av serif">{{item.avatarChar}}</view>
       <view class="dg-row-tx">
-        <view class="dg-row-n">{{item.nickname}}<text class="dg-row-role">{{item.roleText}}</text></view>
-        <view class="dg-row-d">绑定于 {{item.bindTimeText}}</view>
+        <view class="dg-row-n">{{item.nickname}}<text class="dg-row-role">{{item.roleText === 'deliver' ? '家人代管' : item.roleText}}</text></view>
+        <view class="dg-row-d">{{item.bindTimeText}} 绑定</view>
       </view>
       <view
         class="dg-row-del {{busyMemberId === item.memberId ? 'is-busy' : ''}}"
@@ -79,6 +99,6 @@
 
     <view wx:if="{{loading}}" class="dg-more">加载中…</view>
 
-    <view class="dg-foot">代管关系立即生效：移除后对方下一次请求就会被拒绝，不需要等对方退出。</view>
+    <view class="dg-foot">移除后对方下一次请求就会被拒绝</view>
   </view>
 </view>

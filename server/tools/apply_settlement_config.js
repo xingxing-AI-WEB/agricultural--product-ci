@@ -45,7 +45,8 @@ const CONFIG = {
   dailyStayLove: 2,
   stayStreak7Love: 10,
   donateEnabled: 1,
-  donateMinLove: 10,
+  // P0（2026-11-30）：最小捐赠 10 → 1（1 个 = 0.1 元，消解图 5 硬门槛）；与 settlementConfig.DEFAULTS 同步
+  donateMinLove: 1,
   donatePlatformBp: 2000,
   autoConfirmDays: 15,
   afterSaleDays: 7,

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>登录 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 登录页：左右双栏独立页，不套用 app-frame */
+  .login-wrap { display: flex; min-height: 100vh; }
+  .login-brand {
+    width: 55%; background: linear-gradient(160deg, #0F2D20 0%, #17422F 60%, #17452E 100%);
+    color: #fff; padding: 56px 64px; display: flex; flex-direction: column;
+  }
+  .lb-logo { display: flex; align-items: center; gap: 12px; }
+  .lb-logo .logo-mark {
+    width: 44px; height: 44px; border-radius: var(--r-6);
+    background: var(--brand-500); color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--font-serif); font-size: 22px; font-weight: 600;
+  }
+  .lb-brand { font-family: var(--font-serif); font-size: 24px; font-weight: 600; letter-spacing: 2px; }
+  .lb-brand-en { font-size: var(--fs-12); color: var(--brand-400); letter-spacing: 4px; margin-top: 2px; }
+  .lb-slogan { margin-top: 64px; font-family: var(--font-serif); font-size: 28px; line-height: 1.5; color: #fff; }
+  .lb-desc { margin-top: 14px; font-size: var(--fs-13); color: rgba(255,255,255,.75); line-height: 1.8; max-width: 420px; }
+  .lb-stats { display: flex; gap: 40px; margin-top: 44px; }
+  .lb-stat .num { font-family: var(--font-serif); font-size: 28px; font-weight: 600; color: var(--brand-400); }
+  .lb-stat .lbl { font-size: var(--fs-12); color: rgba(255,255,255,.7); margin-top: 4px; }
+  .lb-promises { margin-top: 48px; border-top: 1px solid rgba(255,255,255,.14); padding-top: 24px; }
+  .lb-promises .pt { font-size: var(--fs-12); color: var(--brand-400); letter-spacing: 2px; margin-bottom: 14px; }
+  .lb-promises .p-item { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 12px; font-size: var(--fs-13); color: rgba(255,255,255,.86); line-height: 1.7; }
+  .lb-promises .p-dot { color: var(--brand-400); flex-shrink: 0; margin-top: 2px; }
+  .lb-foot { margin-top: auto; padding-top: 32px; font-size: var(--fs-12); color: rgba(255,255,255,.45); border-top: 1px solid rgba(255,255,255,.1); }
+
+  .login-form-side {
+    width: 45%; background: var(--bg-card); display: flex; align-items: center; justify-content: center; padding: 40px;
+  }
+  .login-card { width: 380px; }
+  .login-card .lc-head { margin-bottom: 28px; }
+  .login-card .lc-title { font-size: var(--fs-20); font-weight: 600; }
+  .login-card .lc-sub { font-size: var(--fs-13); color: var(--text-weak); margin-top: 6px; }
+  .lc-field { margin-bottom: 18px; }
+  .lc-field .lf-label { font-size: var(--fs-13); color: var(--text-body); margin-bottom: 8px; display: block; }
+  .lc-field .input { width: 100%; min-width: 0; height: 40px; font-size: var(--fs-14); }
+  .lc-btn { width: 100%; height: 42px; font-size: var(--fs-14); margin-top: 6px; }
+  .lc-demo {
+    margin-top: 28px; border: 1px dashed var(--border); border-radius: var(--r-6);
+    padding: 12px 14px; font-size: var(--fs-12); color: var(--text-weak);
+  }
+  .lc-demo .dt { color: var(--text-body); margin-bottom: 8px; }
+  .lc-demo .da { display: flex; align-items: center; justify-content: space-between; padding: 3px 0; }
+  .lc-demo .da b { font-family: var(--font-serif); color: var(--text-strong); font-weight: 500; }
+  .lc-demo .da .fill { color: var(--brand-600); }
+</style>
+</head>
+<body>
+
+<div class="login-wrap">
+  <!-- 左侧品牌叙事区（>900px 显示） -->
+  <section class="login-brand">
+    <div class="lb-logo">
+      <div class="logo-mark">乡</div>
+      <div>
+        <div class="lb-brand">乡善集</div>
+        <div class="lb-brand-en">XIANGSHANJI</div>
+      </div>
+    </div>
+
+    <div class="lb-slogan">让每一份山货都被看见</div>
+    <div class="lb-desc">助残农户自产自销的山货电商平台。运营端是平台员工的审核、配置与对账中枢——每一笔订单背后，都是一户人家的生活。</div>
+
+    <div class="lb-stats">
+      <div class="lb-stat"><div class="num">8</div><div class="lbl">助残农户</div></div>
+      <div class="lb-stat"><div class="num">14</div><div class="lbl">社区店铺</div></div>
+      <div class="lb-stat"><div class="num">26</div><div class="lbl">在售山货</div></div>
+    </div>
+
+    <div class="lb-promises">
+      <div class="pt">三条承诺</div>
+      <div class="p-item"><span class="p-dot">◆</span>农户资质真实可查，认证材料留痕可审计</div>
+      <div class="p-item"><span class="p-dot">◆</span>商品溯源到户，爱心值流向全程透明</div>
+      <div class="p-item"><span class="p-dot">◆</span>收益及时结算，助残增收看得见、对得清</div>
+    </div>
+
+    <div class="lb-foot">© 2026 乡善集 · 助残助农山货电商</div>
+  </section>
+
+  <!-- 右侧表单卡（登录步） -->
+  <section class="login-form-side">
+    <div class="login-card">
+      <div class="lc-head">
+        <div class="lc-title">欢迎回来，运营伙伴</div>
+        <div class="lc-sub">登录乡善集运营管理平台，处理今日待办</div>
+      </div>
+
+      <div class="lc-field">
+        <label class="lf-label">账号</label>
+        <input class="input placeholder" type="text" placeholder="请输入员工账号" value="superadmin">
+      </div>
+      <div class="lc-field">
+        <label class="lf-label">密码</label>
+        <input class="input placeholder" type="password" placeholder="请输入登录密码（≥8位，含字母与数字）" value="••••••••">
+      </div>
+
+      <button class="btn primary lc-btn" type="button">登 录</button>
+
+      <div class="lc-demo">
+        <div class="dt">演示账号区（仅 Mock 环境可见，点击一键填充）</div>
+        <div class="da"><span>运营管理员 <b>superadmin</b></span><span class="fill">一键填充</span></div>
+        <div class="da"><span>商家账号 <b>merchant1</b></span><span class="fill">一键填充</span></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§1.1 · 页面标识：login</div>
+
+</body>
+</html>

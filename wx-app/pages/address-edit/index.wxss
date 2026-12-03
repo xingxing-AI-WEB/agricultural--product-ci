@@ -85,3 +85,57 @@
   width: 100%;
   box-shadow: 0 8rpx 20rpx rgba(35, 69, 53, 0.26);
 }
+
+
+/* ---------------- 详细地址：包装 + 字数计数（设计稿 M06） ---------------- */
+.ae-detail-wrap {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.ae-textarea {
+  width: 100%;
+  flex: none;
+  font-size: 26rpx;
+  line-height: 1.6;
+  min-height: 90rpx;
+}
+.ae-count {
+  text-align: right;
+  font-size: 20rpx;
+  color: #A79A84;
+  line-height: 1.4;
+  margin-top: 4rpx;
+}
+
+/* ---------------- 默认地址行：主标题 + 副标（设计稿 M06） ---------------- */
+.ae-inline-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+.ae-inline-main .ae-lb {
+  width: auto;
+}
+.ae-inline-sub {
+  font-size: 20rpx;
+  color: #A79A84;
+  line-height: 1.4;
+}
+
+/* ---------------- 保存按钮：胶囊圆角实心（设计稿 M06） ---------------- */
+.ae-save {
+  background: #2F5C46;
+  color: #fff;
+  width: 100%;
+  border-radius: 999rpx;
+  height: 92rpx;
+  line-height: 92rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+  letter-spacing: 6rpx;
+  text-align: center;
+  box-shadow: none;
+}

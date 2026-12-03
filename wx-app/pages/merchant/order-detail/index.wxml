@@ -11,64 +11,123 @@
   </view>
 
   <view wx:else class="md-body">
+    <!-- 状态卡（设计稿 M22）：深绿底 + 右上纸箱插画 + 发货时效 -->
     <view class="md-status">
       <view class="md-status-t">{{order.statusText}}</view>
-      <view class="md-status-sub">订单号 {{order.orderNo}}</view>
+      <view class="md-status-sub">订单号 {{order.orderNo}}<text wx:if="{{order.canShip}}" class="md-status-hint"> · 请在 24 小时内发货</text></view>
       <view wx:if="{{order.needsSplit}}" class="md-warn">该订单含其他商家的商品，请联系平台拆分后再操作。</view>
+      <view class="md-box-art">
+        <view class="md-box"></view>
+        <view class="md-box-leaf"></view>
+      </view>
     </view>
 
+    <!-- 商品信息（设计稿 M22） -->
     <view class="md-card">
-      <view class="md-card-t">商品</view>
+      <view class="md-card-t">商品信息</view>
       <view wx:for="{{order.items}}" wx:key="goodsId" class="md-item">
         <image wx:if="{{item.image}}" class="md-img" src="{{item.image}}" mode="aspectFill" />
         <view wx:else class="md-img md-ph"></view>
         <view class="md-item-main">
           <view class="md-item-name">{{item.goodsName}}</view>
-          <view class="md-item-spec">{{item.spec}} × {{item.qty}}</view>
-          <view class="md-item-price">¥{{item.priceText}}</view>
+          <view class="md-item-spec">{{item.spec}} / {{item.qty}}</view>
         </view>
+        <view class="md-item-price">¥{{item.priceText}}</view>
       </view>
       <view class="md-total">本店商品合计 <text>¥{{order.orderPayText}}</text></view>
     </view>
 
+    <!-- 收货信息（设计稿 M22）：图标 + 标签 + 值 -->
     <view class="md-card">
       <view class="md-card-t">收货信息</view>
-      <view class="md-row">{{order.receiverName}}　{{order.receiverPhone}}</view>
-      <view class="md-row md-address">{{order.receiverAddress}}</view>
-      <view wx:if="{{order.remark}}" class="md-row md-muted">买家备注：{{order.remark}}</view>
-    </view>
-
-    <view wx:if="{{order.express}}" class="md-card">
-      <view class="md-card-t">物流</view>
-      <view class="md-row">{{order.express.company}}　{{order.express.no}}</view>
-      <view wx:for="{{order.express.traces}}" wx:key="time" class="md-trace">
-        <text class="md-trace-time">{{item.time}}</text>
-        <text>{{item.text}}</text>
+      <view class="md-info-row">
+        <view class="ic ic-user-ink3 md-info-ic"></view>
+        <text class="md-info-k">收货人</text>
+        <text class="md-info-v">{{order.receiverName}}</text>
+      </view>
+      <view class="md-info-row">
+        <view class="ic ic-phone-green md-info-ic"></view>
+        <text class="md-info-k">联系电话</text>
+        <text class="md-info-v">{{order.receiverPhone}}</text>
+      </view>
+      <view class="md-info-row md-info-row-top">
+        <view class="ic ic-location-green md-info-ic"></view>
+        <text class="md-info-k">收货地址</text>
+        <text class="md-info-v md-info-v-flex">{{order.receiverAddress}}</text>
+      </view>
+      <view wx:if="{{order.remark}}" class="md-info-row md-info-row-top">
+        <view class="ic ic-file-text-ink3 md-info-ic"></view>
+        <text class="md-info-k">买家备注</text>
+        <text class="md-info-v md-info-v-flex">{{order.remark}}</text>
       </view>
     </view>
 
+    <!-- 物流（设计稿 M22）：卡车图标标题 + 时间轴 -->
+    <view wx:if="{{order.express}}" class="md-card">
+      <view class="md-card-hd">
+        <view class="ic ic-truck-green md-card-ic"></view>
+        <text class="md-card-t md-card-t-inline">物流</text>
+        <view class="ic ic-chevron-right-ink3 md-card-arr"></view>
+      </view>
+      <view class="md-row">{{order.express.company}}　·　{{order.express.no}}</view>
+      <view class="md-timeline">
+        <view wx:for="{{order.express.traces}}" wx:key="time" class="md-tl-item">
+          <view class="md-tl-dot {{index === 0 ? 'is-first' : ''}}"></view>
+          <view class="md-tl-tx">
+            <view class="md-tl-t">{{item.text}}</view>
+            <view class="md-tl-time">{{item.time}}</view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 售后申请（设计稿 M22）：红色叹号 + 三行 + 驳回/同意 -->
     <view wx:if="{{order.refund}}" class="md-card md-refund">
-      <view class="md-card-t">售后申请</view>
-      <view class="md-row">退款金额 <text class="md-refund-amt">¥{{order.refundAmountText}}</text></view>
-      <view class="md-row">申请原因：{{order.refund.reason || '仅退款'}}</view>
-      <view wx:if="{{order.refund.desc}}" class="md-row md-muted">{{order.refund.desc}}</view>
-      <view wx:if="{{order.refund.rejectReason}}" class="md-row md-warn">驳回原因：{{order.refund.rejectReason}}</view>
+      <view class="md-refund-hd">
+        <view class="ic ic-warn-red md-refund-ic"></view>
+        <text class="md-refund-t">买家申请退款</text>
+      </view>
+      <view class="md-info-row">
+        <text class="md-info-k md-info-k-plain">退款金额</text>
+        <text class="md-info-v">¥{{order.refundAmountText}}</text>
+      </view>
+      <view class="md-info-row">
+        <text class="md-info-k md-info-k-plain">退款原因</text>
+        <text class="md-info-v md-info-v-flex">{{order.refund.reason || '仅退款'}}</text>
+      </view>
+      <view wx:if="{{order.refund.desc}}" class="md-info-row">
+        <text class="md-info-k md-info-k-plain">退款说明</text>
+        <text class="md-info-v md-info-v-flex">{{order.refund.desc}}</text>
+      </view>
+      <view wx:if="{{order.refund.rejectReason}}" class="md-info-row">
+        <text class="md-info-k md-info-k-plain">驳回原因</text>
+        <text class="md-info-v md-info-v-flex">{{order.refund.rejectReason}}</text>
+      </view>
       <view wx:if="{{order.canAuditRefund}}" class="md-actions">
         <view class="md-btn reject {{auditing ? 'disabled' : ''}}" bindtap="onRejectRefund">驳回</view>
         <view class="md-btn approve {{auditing ? 'disabled' : ''}}" bindtap="onApproveRefund">同意退款</view>
       </view>
     </view>
 
-    <view wx:if="{{order.canShip}}" class="md-fixed">
-      <view class="md-ship {{shipping ? 'disabled' : ''}}" bindtap="onShip">{{shipping ? '发货中…' : '去发货'}}</view>
-    </view>
-
+    <!-- 订单进度（设计稿 M22）：时钟图标 + 时间轴 -->
     <view wx:if="{{order.statusLogs.length}}" class="md-card md-last">
-      <view class="md-card-t">订单进度</view>
-      <view wx:for="{{order.statusLogs}}" wx:key="time" class="md-trace">
-        <text class="md-trace-time">{{item.time}}</text>
-        <text>{{item.remark}}</text>
+      <view class="md-card-hd">
+        <view class="ic ic-clock-ink3 md-card-ic"></view>
+        <text class="md-card-t md-card-t-inline">订单进度</text>
+      </view>
+      <view class="md-timeline">
+        <view wx:for="{{order.statusLogs}}" wx:key="time" class="md-tl-item">
+          <view class="md-tl-dot {{index === 0 ? 'is-first' : ''}}"></view>
+          <view class="md-tl-tx">
+            <view class="md-tl-t">{{item.time}}　{{item.remark}}</view>
+          </view>
+        </view>
       </view>
     </view>
+  </view>
+
+  <!-- 底部固定发货按钮（设计稿 M22） -->
+  <view wx:if="{{order.canShip}}" class="md-fixed">
+    <view class="md-ship {{shipping ? 'disabled' : ''}}" bindtap="onShip">{{shipping ? '发货中…' : '去发货'}}</view>
   </view>
 </view>

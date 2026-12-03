@@ -2,6 +2,7 @@
   <nav-bar mode="title" title="搜索" back="{{true}}" bg="#FBF6E8" />
 
   <view class="mse-body">
+    <!-- 搜索框（设计稿 M27）：nav 下方大圆角搜索框 + 清除 + 搜索按钮 -->
     <view class="mse-search">
       <view class="ic ic-search-ink3 mse-search-ic"></view>
       <input
@@ -14,17 +15,21 @@
         bindinput="onInput"
         bindconfirm="onConfirm"
       />
+      <view wx:if="{{keyword}}" class="mse-search-clear" bindtap="onClearKeyword">×</view>
+      <view class="mse-search-btn" bindtap="onConfirm">搜索</view>
     </view>
 
+    <!-- 最近搜索（设计稿 M27）：chips + 清空 -->
     <view wx:if="{{!searched && history.length}}" class="mse-section">
       <view class="mse-hd">
-        <text class="mse-title serif">最近搜索</text>
+        <text class="mse-title">最近搜索</text>
         <text class="mse-clear" bindtap="onClearHistory">清空</text>
       </view>
       <view class="mse-history">
         <text wx:for="{{history}}" wx:key="*this" class="mse-chip"
           data-keyword="{{item}}" bindtap="onHistory">{{item}}</text>
       </view>
+      <view class="mse-hero-leaf"></view>
     </view>
 
     <view wx:if="{{!searched && !history.length}}" class="mse-guide">
@@ -40,37 +45,40 @@
     </view>
 
     <block wx:else>
+      <!-- 买家（设计稿 M27）：深绿圆头像 + 最近状态 -->
       <view wx:if="{{buyers.length}}" class="mse-section">
-        <view class="mse-title serif">买家</view>
+        <view class="mse-title">买家 {{buyers.length}}</view>
         <view wx:for="{{buyers}}" wx:key="buyerKey" class="mse-card mse-buyer"
           data-order="{{item.latestOrderNo}}" bindtap="onBuyer">
-          <view class="mse-buyer-av">{{item.initial}}</view>
+          <view class="mse-buyer-av serif">{{item.initial}}</view>
           <view class="mse-main">
             <view class="mse-name">{{item.nickname}}</view>
             <view class="mse-sub">{{item.phoneMasked}} · 共 {{item.orderCount}} 单</view>
           </view>
-          <view class="mse-side">{{item.latestStatusText}} ›</view>
+          <view class="mse-side">最近：{{item.latestStatusText}} ›</view>
         </view>
       </view>
 
+      <!-- 订单（设计稿 M27）：#订单号 + 商品 + 收货人 + 金额 + 状态胶囊 -->
       <view wx:if="{{orders.length}}" class="mse-section">
-        <view class="mse-title serif">订单</view>
-        <view wx:for="{{orders}}" wx:key="orderNo" class="mse-card"
+        <view class="mse-title">订单 {{orders.length}}</view>
+        <view wx:for="{{orders}}" wx:key="orderNo" class="mse-card mse-order"
           data-no="{{item.orderNo}}" bindtap="onOrder">
           <view class="mse-main">
-            <view class="mse-name">{{item.orderNo}}</view>
-            <view class="mse-sub ellipsis">{{item.goodsSummary}}</view>
-            <view class="mse-sub">{{item.receiverName}} · {{item.createTimeText}}</view>
+            <view class="mse-order-no">#{{item.orderNo}}</view>
+            <view class="mse-order-goods">{{item.goodsSummary}}</view>
+            <view class="mse-sub">收货人：{{item.receiverName}}　{{item.createTimeText}}</view>
           </view>
           <view class="mse-side">
             <view class="mse-amount">¥{{item.amountText}}</view>
-            <view class="mse-status">{{item.statusText}}</view>
+            <view class="mse-status mse-st-{{item.status}}">{{item.statusText}}</view>
           </view>
         </view>
       </view>
 
+      <!-- 商品（设计稿 M27）：图 + 名称 + 价格库存 + 在售胶囊 -->
       <view wx:if="{{goods.length}}" class="mse-section">
-        <view class="mse-title serif">商品</view>
+        <view class="mse-title">商品 {{goods.length}}</view>
         <view wx:for="{{goods}}" wx:key="goodsId" class="mse-card"
           data-id="{{item.goodsId}}" bindtap="onGoods">
           <image wx:if="{{item.mainImage}}" class="mse-goods-img" src="{{item.mainImage}}"
@@ -80,9 +88,17 @@
             <view class="mse-name">{{item.name}}</view>
             <view class="mse-sub">¥{{item.priceText}} · {{item.stockText}}</view>
           </view>
-          <view class="mse-side {{item.stockState}}">{{item.status === 1 ? '在售' : '已下架'}} ›</view>
+          <view class="mse-side mse-pill {{item.status === 1 ? '' : 'is-off'}}">
+            {{item.status === 1 ? '在售' : '已下架'}}
+          </view>
         </view>
       </view>
     </block>
+
+    <!-- 底部叶枝装饰（设计稿 M27） -->
+    <view class="mse-foot-art">
+      <view class="mse-foot-leaf"></view>
+      <view class="mse-foot-tape"></view>
+    </view>
   </view>
 </view>

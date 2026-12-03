@@ -40,24 +40,32 @@
 
     <view class="ae-row ae-row-top">
       <text class="ae-lb">详细地址</text>
-      <textarea
-        class="ae-textarea"
-        value="{{detail}}"
-        placeholder="街道、楼牌号等"
-        placeholder-class="ae-ph"
-        bindinput="onDetailInput"
-        maxlength="80"
-        auto-height="{{true}}"
-      />
+      <view class="ae-detail-wrap">
+        <textarea
+          class="ae-textarea"
+          value="{{detail}}"
+          placeholder="街道、楼牌号等"
+          placeholder-class="ae-ph"
+          bindinput="onDetailInput"
+          maxlength="60"
+          auto-height="{{true}}"
+        />
+        <!-- 字数计数（设计稿 M06）：18/60 -->
+        <view class="ae-count">{{detail.length || 0}}/60</view>
+      </view>
     </view>
   </view>
 
   <view class="ae-card ae-card-inline">
-    <text class="ae-lb">设为默认地址</text>
+    <view class="ae-inline-main">
+      <text class="ae-lb">设为默认地址</text>
+      <!-- 副标（设计稿 M06） -->
+      <view class="ae-inline-sub">下单时优先使用</view>
+    </view>
     <switch
       class="ae-switch"
       checked="{{isDefault}}"
-      color="#2E6B4A"
+      color="#2E5C46"
       bindchange="onDefaultChange"
     />
   </view>

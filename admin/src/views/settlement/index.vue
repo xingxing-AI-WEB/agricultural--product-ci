@@ -204,6 +204,14 @@ onMounted(() => runLoad(loadCurrent))
 
 <template>
   <div class="page">
+    <!-- 页面标题独立成行（设计稿 A10） -->
+    <div class="page-head">
+      <div class="ph-main">
+        <div class="ph-title">结算管理</div>
+        <div class="ph-sub">商家结算单「确认应付 → 登记打款 → 结清」逐步留痕；欠款在确认应付时抵扣，一笔欠款只抵扣一次</div>
+      </div>
+    </div>
+
     <PanelCard body-class="no-pad">
       <div class="toolbar">
         <FilterTabs v-model="tab" :options="tabs" @update:model-value="loadCurrent" />
@@ -246,10 +254,10 @@ onMounted(() => runLoad(loadCurrent))
           </el-table-column>
           <el-table-column label="订单数" width="85" prop="orderCount" />
           <el-table-column label="应结" min-width="105">
-            <template #default="{ row }">¥{{ fen2yuan(row.incomeFen) }}</template>
+            <template #default="{ row }"><span class="price"><i class="cny">¥</i>{{ fen2yuan(row.incomeFen) }}</span></template>
           </el-table-column>
           <el-table-column label="实结" min-width="105">
-            <template #default="{ row }">¥{{ fen2yuan(row.actualFen) }}</template>
+            <template #default="{ row }"><span class="price"><i class="cny">¥</i>{{ fen2yuan(row.actualFen) }}</span></template>
           </el-table-column>
           <el-table-column label="状态" width="100">
             <template #default="{ row }">{{ ['待确认', '已确认', '已打款', '已结算'][row.status] || '—' }}</template>
@@ -280,7 +288,7 @@ onMounted(() => runLoad(loadCurrent))
           <el-table-column label="来源订单" min-width="165" prop="orderNo" />
           <el-table-column label="退款单号" min-width="165" prop="refundNo" />
           <el-table-column label="欠款金额" min-width="115">
-            <template #default="{ row }"><span class="price"><i>¥</i>{{ fen2yuan(row.amountFen) }}</span></template>
+            <template #default="{ row }"><span class="price"><i class="cny">¥</i>{{ fen2yuan(row.amountFen) }}</span></template>
           </el-table-column>
           <el-table-column label="状态" width="105">
             <template #default="{ row }">
@@ -315,15 +323,15 @@ onMounted(() => runLoad(loadCurrent))
         <el-descriptions :column="2" border size="small">
           <el-descriptions-item label="结算单号">{{ legacyDetail.settlementNo }}</el-descriptions-item>
           <el-descriptions-item label="农户">{{ legacyDetail.farmerName }}</el-descriptions-item>
-          <el-descriptions-item label="应结">¥{{ fen2yuan(legacyDetail.incomeFen) }}</el-descriptions-item>
-          <el-descriptions-item label="实结">¥{{ fen2yuan(legacyDetail.actualFen) }}</el-descriptions-item>
+          <el-descriptions-item label="应结"><span class="price"><i class="cny">¥</i>{{ fen2yuan(legacyDetail.incomeFen) }}</span></el-descriptions-item>
+          <el-descriptions-item label="实结"><span class="price"><i class="cny">¥</i>{{ fen2yuan(legacyDetail.actualFen) }}</span></el-descriptions-item>
         </el-descriptions>
         <div class="sec-title">订单明细</div>
         <el-table :data="legacyDetail.items" size="small" border empty-text="暂无明细">
           <el-table-column label="订单号" min-width="160" prop="orderNo" />
           <el-table-column label="日期" width="110" prop="date" />
           <el-table-column label="农户收益" width="120">
-            <template #default="{ row }">¥{{ fen2yuan(row.incomeFen) }}</template>
+            <template #default="{ row }"><span class="price"><i class="cny">¥</i>{{ fen2yuan(row.incomeFen) }}</span></template>
           </el-table-column>
         </el-table>
       </template>

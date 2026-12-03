@@ -172,3 +172,104 @@
   line-height: 1.75;
   color: #7A6C58;
 }
+
+
+/* ===== M16 设计稿对齐 ===== */
+
+/* 说明卡：浅绿底 + 右上叶枝 */
+.fm-notice {
+  position: relative;
+  overflow: hidden;
+  background: #E7EFE6;
+  border-color: rgba(47, 92, 70, 0.12);
+}
+.fm-notice-leaf {
+  position: absolute;
+  right: 22rpx;
+  top: 20rpx;
+  width: 64rpx;
+  height: 104rpx;
+  background: radial-gradient(ellipse at 30% 30%, rgba(120, 160, 130, 0.6), rgba(120, 160, 130, 0.14) 72%);
+  border-radius: 50% 12% 50% 12%;
+  transform: rotate(-12deg);
+  pointer-events: none;
+}
+.fm-notice-t {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #2F5C46;
+}
+.fm-notice-p {
+  font-size: 22rpx;
+  color: #5C5344;
+  margin-top: 10rpx;
+}
+
+/* 说明卡 chip：白底 + 绿字（设计稿） */
+.fm-chip {
+  background: #FFFDF6;
+  color: #2F5C46;
+  border: 1rpx solid rgba(47, 92, 70, 0.16);
+  font-weight: 600;
+}
+.fm-chip-green {
+  background: #FFFDF6;
+  color: #2F5C46;
+}
+
+/* 时间轴：左侧竖线 + 圆点（首个实心，其余空心） */
+.fm-item {
+  padding-left: 46rpx;
+}
+.fm-item::before {
+  left: 13rpx;
+  top: 30rpx;
+  width: 2rpx;
+  background: #E0DACB;
+}
+.fm-dot {
+  left: 0;
+  top: 24rpx;
+  width: 26rpx;
+  height: 26rpx;
+  border-radius: 50%;
+  background: #FFFDF6;
+  border: 2rpx solid #C9C0AC;
+  box-sizing: border-box;
+}
+.fm-dot.is-first {
+  background: #4A7A60;
+  border-color: #4A7A60;
+}
+
+/* 记录卡：三行「材料/审核人/用途」 */
+.fm-card {
+  padding: 26rpx 28rpx;
+}
+.fm-card-t {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #3B3226;
+}
+.fm-card-time {
+  font-size: 21rpx;
+}
+.fm-card-line {
+  font-size: 22rpx;
+  line-height: 1.75;
+  color: #7A6C58;
+  margin-top: 8rpx;
+}
+
+/* 页脚：居中两行 */
+.fm-foot {
+  background: transparent;
+  border: 0;
+  text-align: center;
+  padding: 26rpx 0 0;
+}
+.fm-foot-p {
+  font-size: 21rpx;
+  color: #A79A84;
+  line-height: 1.7;
+}

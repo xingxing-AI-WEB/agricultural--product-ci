@@ -54,10 +54,24 @@
 
 /* ---------- 汇总卡 ---------- */
 .fi-sum {
+  position: relative;
+  overflow: hidden;
   border-radius: 31rpx;
   padding: 31rpx;
   background: linear-gradient(135deg, #2F5C46 0%, #234535 100%);
   color: #fff;
+}
+/* 右上角叶枝装饰（与 love 系列卡片页统一） */
+.fi-sum-leaf {
+  position: absolute;
+  right: 16rpx;
+  top: 0;
+  width: 96rpx;
+  height: 118rpx;
+  background: radial-gradient(ellipse at 32% 30%, rgba(255, 253, 246, 0.28), rgba(255, 253, 246, 0.05) 70%);
+  border-radius: 50% 10% 50% 10%;
+  transform: rotate(-12deg);
+  pointer-events: none;
 }
 .fi-sum-lb {
   font-size: 22rpx;
@@ -243,4 +257,131 @@
   padding-top: 14rpx;
   font-size: 20rpx;
   color: #A79A84;
+}
+
+
+/* ===== M15 设计稿对齐 ===== */
+
+/* 汇总卡右上纸胶带祝语 */
+.fi-sum-note {
+  position: absolute;
+  right: 20rpx;
+  top: 22rpx;
+  padding: 12rpx 16rpx;
+  background: rgba(250, 244, 232, 0.94);
+  border-top: 9rpx solid rgba(217, 200, 165, 0.95);
+  transform: rotate(2deg);
+  border-radius: 3rpx;
+  box-shadow: 0 3rpx 8rpx rgba(0, 0, 0, 0.14);
+  z-index: 1;
+}
+.fi-note-t {
+  font-size: 19rpx;
+  line-height: 1.6;
+  color: #3B3226;
+  letter-spacing: 1rpx;
+}
+
+/* 汇总卡大数：带 ¥，略小一点给纸胶带留位 */
+.fi-sum-n {
+  font-size: 58rpx;
+  margin-top: 8rpx;
+}
+
+/* 三列：标题在上、数在下（设计稿） */
+.fi-sum-it {
+  text-align: left;
+}
+.fi-sum-k {
+  margin-top: 0;
+  margin-bottom: 4rpx;
+  font-size: 22rpx;
+  color: rgba(255, 255, 255, 0.82);
+}
+.fi-sum-v {
+  font-size: 32rpx;
+  margin-top: 0;
+}
+
+/* 筛选 tab：选中为深绿实心（设计稿） */
+.fi-tab {
+  flex: 1;
+  text-align: center;
+  padding: 14rpx 0;
+  border-radius: 999rpx;
+  font-size: 25rpx;
+}
+.fi-tab.on {
+  background: #2F5C46;
+  border-color: #2F5C46;
+  color: #FFFDF6;
+}
+
+/* 明细卡：订单号 / 日期 / 件数 */
+.fi-order-no {
+  font-size: 26rpx;
+}
+.fi-order-date {
+  font-size: 21rpx;
+}
+
+/* 明细右侧：状态在上、金额在下 */
+.fi-order-r {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8rpx;
+}
+.fi-order-r .fi-item-tag {
+  margin-top: 0;
+}
+.fi-order-amt {
+  font-size: 36rpx;
+  color: #C9642F;
+}
+
+/* 子项右侧：实付 / 预计收益 */
+.fi-sub-r {
+  flex-shrink: 0;
+  text-align: right;
+}
+.fi-sub-pay {
+  font-size: 22rpx;
+  color: #7A6C58;
+}
+.fi-sub-amt {
+  font-size: 23rpx;
+  font-weight: 600;
+  color: #7A6C58;
+  margin-top: 2rpx;
+}
+
+/* 结算规则说明卡（浅绿底 + 叶枝） */
+.fi-rule-card {
+  position: relative;
+  background: #EAF0E6;
+  border-color: rgba(47, 92, 70, 0.14);
+  overflow: hidden;
+}
+.fi-rule-t {
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #2F5C46;
+  margin-bottom: 12rpx;
+}
+.fi-rule-li {
+  font-size: 21rpx;
+  line-height: 1.8;
+  color: #5C5344;
+}
+.fi-rule-leaf {
+  position: absolute;
+  right: 14rpx;
+  bottom: 14rpx;
+  width: 66rpx;
+  height: 96rpx;
+  background: radial-gradient(ellipse at 30% 30%, rgba(120, 160, 130, 0.55), rgba(120, 160, 130, 0.12) 72%);
+  border-radius: 50% 12% 50% 12%;
+  transform: rotate(-14deg);
+  pointer-events: none;
 }

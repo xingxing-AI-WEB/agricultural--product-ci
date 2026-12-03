@@ -3,6 +3,7 @@
   "usingComponents": {
     "nav-bar": "/components/nav-bar/index",
     "empty": "/components/empty/index",
-    "cert-reveal": "/components/cert-reveal/index"
+    "cert-reveal": "/components/cert-reveal/index",
+    "love-sprout": "/components/love-sprout/index"
   }
 }

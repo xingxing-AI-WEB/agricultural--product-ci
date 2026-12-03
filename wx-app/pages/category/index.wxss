@@ -32,23 +32,23 @@
   position: relative;
 }
 .cat-side-it.on {
-  background: #FFFDF6;
+  /* 设计稿 M01：浅绿底 + 深绿字 + 左侧绿色竖条，不用白底阴影 */
+  background: #E3EDE4;
   color: #2F5C46;
-  font-weight: 700;
-  border-color: #E6D7BC;
-  box-shadow: 0 3rpx 0 rgba(230, 215, 188, 0.6);
-  transform: rotate(-1deg);
+  font-weight: 600;
+  border-color: transparent;
+  box-shadow: none;
 }
 .cat-side-it.on::before {
   content: "";
   position: absolute;
-  left: -2rpx;
+  left: 0;
   top: 50%;
-  transform: translateY(-50%) rotate(5deg);
-  width: 7rpx;
-  height: 34rpx;
-  border-radius: 4rpx;
-  background: #C9642F;
+  transform: translateY(-50%);
+  width: 5rpx;
+  height: 38rpx;
+  border-radius: 0 3rpx 3rpx 0;
+  background: #2F5C46;
 }
 
 /* ---------------- 右侧内容 ---------------- */
@@ -62,7 +62,7 @@
 }
 
 .cat-hero {
-  height: 172rpx;
+  height: 236rpx;
   border-radius: 16rpx;
   overflow: hidden;
   margin-bottom: 25rpx;
@@ -116,6 +116,38 @@
   font-size: 28rpx;
   font-weight: 700;
   letter-spacing: 2rpx;
+}
+/* 深色遮罩：底部渐深，白字压在图上才清晰（设计稿 M01） */
+.cat-hero-mask {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(35, 69, 53, 0.04) 0%, rgba(35, 69, 53, 0.16) 46%, rgba(30, 55, 42, 0.66) 100%);
+}
+/* 标题与副标压在图左下角 */
+.cat-hero-cap {
+  position: absolute;
+  left: 22rpx;
+  right: 22rpx;
+  bottom: 18rpx;
+}
+.cat-hero-cap .cat-hero-name {
+  position: static;
+  padding: 0;
+  background: none;
+  border-left: none;
+  color: #FFFDF6;
+  font-size: 40rpx;
+  font-weight: 700;
+  letter-spacing: 3rpx;
+  line-height: 1.25;
+  text-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.35);
+}
+.cat-hero-sub {
+  margin-top: 6rpx;
+  font-size: 21rpx;
+  color: rgba(255, 253, 246, 0.88);
+  letter-spacing: 1rpx;
+  text-shadow: 0 1rpx 6rpx rgba(0, 0, 0, 0.4);
 }
 
 .cat-list {

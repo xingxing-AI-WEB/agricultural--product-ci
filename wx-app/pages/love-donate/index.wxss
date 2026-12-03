@@ -316,13 +316,48 @@
 .ld-ph {
   color: #CFC9BA;
 }
-.ld-all {
+
+/* ---------------- 快捷档与差额引导（2026-11-30 P1 R4/R5） ---------------- */
+/* 快捷档：小胶囊一排，沿用原「全部捐出」的描边语言；点击即填入输入框，不需要选中态 */
+.ld-tiers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14rpx;
+  margin-top: 16rpx;
+}
+.ld-tier {
   font-size: 22rpx;
   color: #2F5C46;
   border: 1rpx solid #BED9C9;
   border-radius: 999rpx;
-  padding: 7rpx 18rpx;
-  flex-shrink: 0;
+  padding: 8rpx 24rpx;
+  background: #FFFDF6;
+}
+/* 差额引导（R4）：两条出路并排；「去赚暖心值」实心为推荐出路，
+   「捐出全部可用」是重动作，描边即可，避免误触全捐 */
+.ld-guide {
+  display: flex;
+  gap: 14rpx;
+  margin-top: 18rpx;
+}
+.ld-guide-btn {
+  flex: 1;
+  height: 68rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 23rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid rgba(47, 92, 70, 0.35);
+  color: #2F5C46;
+  background: #FFFDF6;
+}
+.ld-guide-btn.pri {
+  background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 58%, #234535 100%);
+  border-color: #2F5C46;
+  color: #FFFDF6;
+  font-weight: 600;
+  box-shadow: 0 6rpx 14rpx rgba(35, 69, 53, 0.22);
 }
 
 .ld-hint {
@@ -499,4 +534,346 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ---------------- 商家防呆横幅（S1） ---------------- */
+/* 结构复用 ld-lock 的「图标 + 文案」语言；底色用页面金色点缀同族的暖米色，
+   与绿色选中卡（ld-target-picker）区分开：这是规则告知，不是操作入口 */
+.ld-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 14rpx;
+  background: #FFF7E6;
+  border: 1rpx solid #EADCC2;
+}
+.ld-banner-ic {
+  width: 30rpx;
+  height: 30rpx;
+  background-size: 30rpx 30rpx;
+  flex-shrink: 0;
+  margin-top: 3rpx;
+}
+.ld-banner-t {
+  flex: 1;
+  min-width: 0;
+  font-size: 22rpx;
+  line-height: 1.6;
+  color: #8A6425;
+}
+.ld-banner-x {
+  flex-shrink: 0;
+  width: 40rpx;
+  height: 40rpx;
+  margin: -4rpx -6rpx 0 0;
+  text-align: center;
+  line-height: 40rpx;
+  font-size: 34rpx;
+  color: #B08F45;
+}
+
+
+/* ---------------- 顶部标语区（设计稿 M46） ---------------- */
+.ld-hero {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 28rpx 30rpx 10rpx;
+}
+.ld-hero-tx {
+  flex: 1;
+  min-width: 0;
+}
+.ld-hero-t1,
+.ld-hero-t2 {
+  font-size: 42rpx;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #2F5C46;
+  letter-spacing: 1rpx;
+}
+.ld-hero-sub {
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  color: #7A6C58;
+  line-height: 1.6;
+}
+/* 右侧插画：爱心发芽 + 纸胶带落款（position relative 方便胶带压角） */
+.ld-hero-art {
+  position: relative;
+  flex: 0 0 auto;
+  padding-bottom: 18rpx;
+}
+.ld-hero-tape {
+  position: absolute;
+  right: -6rpx;
+  bottom: 0;
+  background: rgba(230, 215, 188, 0.55);
+  border: 1rpx dashed rgba(167, 154, 132, 0.5);
+  border-radius: 4rpx;
+  padding: 6rpx 10rpx;
+  transform: rotate(-4deg);
+  text-align: center;
+}
+.ld-hero-tape-l1,
+.ld-hero-tape-l2 {
+  font-size: 17rpx;
+  line-height: 1.4;
+  color: #7A6C58;
+  letter-spacing: 1rpx;
+}
+
+
+/* ===== M46 设计稿对齐 ===== */
+
+/* 顶部 hero：slogan + 手绘插画（love-sprout 组件已渲染，样式微调间距） */
+.ld-hero {
+  padding: 32rpx 32rpx 20rpx;
+}
+.ld-hero-tx { flex: 1; }
+.ld-hero-t1 { font-size: 36rpx; font-weight: 700; color: #3B3226; }
+.ld-hero-t2 { font-size: 36rpx; font-weight: 700; color: #2F5C46; line-height: 1.3; margin-top: 4rpx; }
+.ld-hero-sub { margin-top: 14rpx; font-size: 22rpx; color: #8C7E68; }
+
+/* 捐赠对象卡片：头像 + 名字 + 地区 + 右箭头（替换旧的 picker 样式） */
+.ld-target-picker {
+  padding: 0 !important;
+  border: 0 !important;
+}
+.ld-target-row {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  padding: 24rpx 26rpx;
+  border-radius: 20rpx;
+  background: #FFFDF6;
+  border: 1rpx solid #EFE7D8;
+}
+.ld-target-row-picker {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  padding: 24rpx 26rpx;
+  border-radius: 20rpx;
+  background: #FFFDF6;
+  border: 1rpx solid #EFE7D8;
+}
+.ld-target-ic { display: none; } /* 旧心形，设计稿用头像 */
+.ld-target-avatar {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 50%;
+  background: var(--avatar-bg, #2F5C46);
+  color: #FBF6E8;
+  font-size: 28rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.ld-target-tx { flex: 1; min-width: 0; }
+.ld-target-t { font-size: 28rpx; font-weight: 600; color: #3B3226; }
+.ld-target-d { font-size: 20rpx; color: #A79A84; margin-top: 4rpx; }
+.ld-target-value {
+  margin-left: auto;
+  font-size: 26rpx;
+  color: #3B3226;
+}
+.ld-target-value text { color: #A79A84; margin-left: 8rpx; }
+
+/* 可用爱心值卡片：浅绿底 + 大数字 + 三栏明细 */
+.ld-bal {
+  margin: 22rpx 27rpx 0 !important;
+  padding: 26rpx !important;
+  border-radius: 20rpx !important;
+  background: #E7EFE6 !important;
+  border: 0 !important;
+}
+.ld-bal-lb {
+  font-size: 23rpx;
+  color: #2F5C46;
+  font-weight: 600;
+}
+.ld-bal-n {
+  display: flex;
+  align-items: baseline;
+  gap: 8rpx;
+  margin-top: 8rpx;
+}
+.ld-bal-v {
+  font-size: 52rpx;
+  font-weight: 700;
+  color: #2F5C46;
+}
+.ld-bal-n .ld-bal-ic { display: none; } /* 旧星标，设计稿用"个"字 */
+.ld-bal-n::after {
+  content: '个';
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #2F5C46;
+}
+.ld-bal-sub {
+  font-size: 20rpx;
+  color: #4B6F5C;
+  margin-top: 10rpx;
+  line-height: 1.5;
+}
+.ld-bal-buckets {
+  margin-top: 14rpx;
+  padding-top: 14rpx;
+  border-top: 1rpx dashed rgba(47, 92, 70, 0.2);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8rpx;
+}
+.ld-bal-bucket { text-align: center; }
+.ld-bal-bucket-k { font-size: 20rpx; color: #4B6F5C; }
+.ld-bal-bucket-v { font-size: 30rpx; font-weight: 700; color: #2F5C46; margin-top: 2rpx; }
+.ld-bal-warn-tip {
+  margin-top: 8rpx;
+  font-size: 19rpx;
+  color: #7A6C58;
+}
+
+/* 捐赠个数大数字 + pills */
+.ld-num-display {
+  text-align: center;
+  padding: 20rpx 0 16rpx;
+}
+.ld-num {
+  font-size: 96rpx;
+  font-weight: 700;
+  color: #C9642F;
+  line-height: 1;
+}
+.ld-num-unit {
+  font-size: 28rpx;
+  color: #7A6C58;
+  margin-left: 8rpx;
+}
+.ld-tiers {
+  display: flex;
+  justify-content: center;
+  gap: 16rpx;
+  flex-wrap: wrap;
+  margin-top: 14rpx;
+}
+.ld-tier {
+  padding: 14rpx 30rpx;
+  border-radius: 999rpx;
+  background: #FFFDF6;
+  border: 2rpx solid #EFE7D8;
+  font-size: 26rpx;
+  color: #7A6C58;
+  font-weight: 500;
+}
+.ld-tier.on {
+  background: #2F5C46;
+  border-color: #2F5C46;
+  color: #FBF6E8;
+  font-weight: 700;
+}
+.ld-hint {
+  text-align: center;
+  font-size: 22rpx;
+  color: #A79A84;
+  margin-top: 14rpx;
+}
+.ld-input-row { display: none; } /* 隐藏旧输入行 */
+
+/* 祝福语 textarea + 字数 */
+.ld-bless-box {
+  margin-top: 6rpx;
+  padding: 20rpx 22rpx;
+  border-radius: 14rpx;
+  border: 1rpx solid #EFE7D8;
+  background: #FFFDF6;
+}
+.ld-bless-textarea {
+  width: 100%;
+  min-height: 120rpx;
+  font-size: 26rpx;
+  line-height: 1.6;
+  color: #3B3226;
+}
+.ld-bless-ph { color: #B5A88E; }
+.ld-bless-count {
+  text-align: right;
+  font-size: 20rpx;
+  color: #A79A84;
+  margin-top: 6rpx;
+}
+
+/* 捐赠记录条 */
+.ld-item {
+  border-bottom: 1rpx solid #EFE7D8;
+  padding: 20rpx 0;
+}
+.ld-item:last-of-type { border-bottom: 0; }
+.ld-item-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ld-item-amt { font-size: 28rpx; font-weight: 700; color: #3B3226; }
+.ld-item-meta {
+  font-size: 22rpx;
+  color: #8C7E68;
+  margin-top: 6rpx;
+}
+.ld-item-meta .fen {
+  color: #C0392B;
+  font-weight: 600;
+}
+.ld-item-ft {
+  display: flex;
+  justify-content: space-between;
+  font-size: 20rpx;
+  color: #B5A88E;
+  margin-top: 6rpx;
+}
+.ld-item-no { font-family: monospace; }
+
+/* 规则说明 */
+.ld-note {
+  margin: 22rpx 27rpx 0;
+  padding: 22rpx 26rpx;
+  border-radius: 16rpx;
+  background: #FBF6E8;
+  border: 1rpx solid #EFE7D8;
+}
+.ld-note-p {
+  font-size: 22rpx;
+  line-height: 1.7;
+  color: #7A6C58;
+  padding-left: 16rpx;
+  position: relative;
+}
+.ld-note-p::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 14rpx;
+  width: 6rpx; height: 6rpx;
+  border-radius: 50%;
+  background: #A8842F;
+}
+
+/* 底部固定条：左边「本次捐赠」+ 右边大按钮 */
+.ld-bar {
+  display: flex;
+  align-items: center;
+  gap: 22rpx;
+  padding: 20rpx 27rpx calc(20rpx + env(safe-area-inset-bottom));
+  background: #FFFDF6;
+  border-top: 1rpx solid #EFE7D8;
+}
+.ld-bar-left { flex: 1; min-width: 0; }
+.ld-bar-label { font-size: 22rpx; color: #8C7E68; }
+.ld-bar-amt { font-size: 42rpx; font-weight: 700; color: #C9642F; }
+.ld-submit {
+  flex: 1;
+  height: 88rpx;
+  border-radius: 999rpx;
+  font-size: 30rpx;
+  font-weight: 700;
 }

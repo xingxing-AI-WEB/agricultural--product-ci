@@ -6,6 +6,7 @@
  */
 
 const api = require('../../api/mp');
+const money = require('../../utils/money');
 const track = require('../../utils/track');
 
 const RATING_TEXTS = {
@@ -25,6 +26,8 @@ Page({
     items: [],
     stars: [1, 2, 3, 4, 5],
     ratingTexts: RATING_TEXTS,
+    /** 星级档位说明（设计稿 M39：差评 / 一般 / 还行 / 满意 / 非常满意） */
+    scaleLabels: ['差评', '一般', '还行', '满意', '非常满意'],
     hasPending: false,
     submitting: false,
   },
@@ -53,6 +56,8 @@ Page({
             rating: Number(it.reviewRating || 0),
             content: String(it.reviewContent || ''),
             replyContent: String(it.reviewReply || ''),
+            // 设计稿 M39：商品行右侧显示单价
+            priceText: it.priceText || money.fen2yuan(it.price || 0),
           });
         });
         self.setData({

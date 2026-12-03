@@ -256,3 +256,306 @@
 .eb-bar-btn {
   flex: 1;
 }
+
+
+/* ===== M17 设计稿对齐 ===== */
+
+/* 顶部浅橙横幅 */
+.eb-banner {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 30rpx 28rpx;
+  background: #FBF1DF;
+  border: 1rpx solid rgba(233, 205, 168, 0.7);
+  border-radius: 24rpx;
+}
+.eb-banner-tape {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 92rpx;
+  height: 34rpx;
+  background: rgba(217, 200, 165, 0.85);
+  transform: rotate(18deg) translate(24rpx, -14rpx);
+}
+.eb-banner-tx {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  z-index: 1;
+}
+.eb-banner-t {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #C9642F;
+  line-height: 1.35;
+}
+.eb-banner-d {
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  line-height: 1.65;
+  color: #7A6C58;
+}
+/* 电视图标 */
+.eb-banner-art {
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 1;
+}
+.eb-tv {
+  width: 110rpx;
+  height: 82rpx;
+  border-radius: 12rpx;
+  background: #CFE0CE;
+  border: 4rpx solid #4A7A60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(-4deg);
+}
+.eb-tv .ic {
+  width: 38rpx;
+  height: 38rpx;
+}
+.eb-banner-heart {
+  position: absolute;
+  right: -6rpx;
+  bottom: -12rpx;
+  width: 34rpx;
+  height: 34rpx;
+  border-radius: 50% 0 50% 50%;
+  background: #C9642F;
+  transform: rotate(-18deg);
+}
+
+/* 周期三列卡 */
+.eb-plans {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 20rpx;
+}
+.eb-plan {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 22rpx 8rpx 20rpx;
+  border-radius: 18rpx;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  text-align: center;
+}
+.eb-plan-d {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #3B3226;
+}
+.eb-plan-c {
+  margin-top: 6rpx;
+  font-size: 21rpx;
+  color: #7A6C58;
+}
+.eb-plan.on {
+  background: #2F5C46;
+  border-color: #2F5C46;
+}
+.eb-plan.on .eb-plan-d {
+  color: #FFFDF6;
+}
+.eb-plan.on .eb-plan-c {
+  color: rgba(255, 253, 246, 0.82);
+}
+/* 推荐角标 */
+.eb-plan-rec {
+  position: absolute;
+  right: -10rpx;
+  top: -14rpx;
+  padding: 4rpx 16rpx 6rpx;
+  border-radius: 999rpx;
+  background: #E8802F;
+  color: #FFFDF6;
+  font-size: 19rpx;
+  font-weight: 700;
+}
+
+/* 开始日期行 */
+.eb-date-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 24rpx;
+  padding-top: 22rpx;
+  border-top: 1rpx solid #EFE7D8;
+}
+.eb-date-lb {
+  font-size: 25rpx;
+  color: #3B3226;
+}
+.eb-date-pick {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #3B3226;
+}
+.eb-date-pick .ic {
+  width: 30rpx;
+  height: 30rpx;
+}
+
+/* 规则说明：编号列表 + 纸胶带叶枝 */
+.eb-note {
+  position: relative;
+  overflow: hidden;
+  margin-top: 24rpx;
+  padding: 28rpx;
+  background: #FFFDF6;
+  border: 1rpx solid #E6D7BC;
+  border-radius: 24rpx;
+}
+.eb-note-t {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #3B3226;
+  margin-bottom: 14rpx;
+}
+.eb-rule {
+  display: flex;
+  align-items: flex-start;
+  gap: 14rpx;
+  padding: 6rpx 0;
+}
+.eb-rule-num {
+  width: 32rpx;
+  height: 32rpx;
+  border-radius: 50%;
+  background: #E4DAC4;
+  color: #7A6C58;
+  font-size: 19rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  flex: 0 0 auto;
+  margin-top: 2rpx;
+}
+.eb-rule-t {
+  flex: 1;
+  min-width: 0;
+  font-size: 22rpx;
+  line-height: 1.65;
+  color: #5C5344;
+}
+/* 右下角纸胶带叶枝 */
+.eb-note-art {
+  position: absolute;
+  right: 16rpx;
+  bottom: 14rpx;
+  width: 78rpx;
+  height: 110rpx;
+}
+.eb-note-sprig {
+  position: absolute;
+  right: 8rpx;
+  bottom: 18rpx;
+  width: 58rpx;
+  height: 96rpx;
+  background: radial-gradient(ellipse at 30% 30%, rgba(120, 160, 130, 0.7), rgba(120, 160, 130, 0.18) 72%);
+  border-radius: 50% 12% 50% 12%;
+  transform: rotate(-14deg);
+}
+.eb-note-tape {
+  position: absolute;
+  left: -4rpx;
+  bottom: 0;
+  width: 66rpx;
+  height: 24rpx;
+  background: rgba(217, 200, 165, 0.9);
+  transform: rotate(-6deg);
+  border-radius: 2rpx;
+}
+
+/* 我的视频加热：内嵌浅底小卡 */
+.eb-my {
+  margin-top: 24rpx;
+}
+.eb-my-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.eb-my-count {
+  font-size: 22rpx;
+  color: #8C7E68;
+}
+.eb-order {
+  margin-top: 18rpx;
+  padding: 24rpx 24rpx 22rpx;
+  background: #FBF6E8;
+  border: 1rpx solid #E6D7BC;
+  border-radius: 20rpx;
+}
+.eb-order-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
+}
+.eb-order-slot {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #3B3226;
+}
+.eb-order-meta {
+  margin-top: 8rpx;
+  font-size: 21rpx;
+  color: #7A6C58;
+}
+.eb-order-ft {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
+  margin-top: 14rpx;
+}
+.eb-order-amt {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #E8802F;
+}
+.eb-order-eff {
+  font-size: 21rpx;
+  color: #8C7E68;
+}
+/* 去支付按钮：右下深绿胶囊 */
+.eb-order-pay {
+  margin: 16rpx 0 0 auto;
+  width: 220rpx;
+  text-align: center;
+  padding: 16rpx 0;
+  border-radius: 999rpx;
+  background: #2F5C46;
+  color: #FFFDF6;
+  font-size: 25rpx;
+  font-weight: 600;
+}
+.eb-order-note {
+  margin-top: 12rpx;
+  font-size: 21rpx;
+  color: #A79A84;
+}
+
+/* 底部操作条 */
+.eb-bar-lb {
+  font-size: 21rpx;
+  color: #8C7E68;
+}
+.eb-bar-amt {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #E8802F;
+}

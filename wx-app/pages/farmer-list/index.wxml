@@ -1,13 +1,12 @@
 <view class="page">
   <nav-bar mode="title" title="助残专区" back="{{true}}" />
 
-  <!-- 专区头卡 -->
+  <!-- 专区头卡（设计稿 M14）：牛皮纸浅底 + 大标题 + 红色助残印章 + 叶枝 -->
   <view class="fl-hero">
-    <view class="fl-hero-hd">
-      <text class="fl-hero-t serif">助残增收专区</text>
-      <text class="fl-hero-sub">认证农户真实经营</text>
-    </view>
-    <view class="fl-hero-desc">每一位农户都经过身份认证。商品由商家销售并发货，平台提供订单留痕与售后协调。</view>
+    <view class="fl-hero-leaf"></view>
+    <view class="fl-hero-seal serif">助残</view>
+    <view class="fl-hero-t serif">和她们一起，<br />把日子过好</view>
+    <view class="fl-hero-desc">这里是平台认证的助残农户，每一位都有一个真实故事。</view>
   </view>
 
   <!-- 残疾类型筛选 -->
@@ -39,20 +38,18 @@
           bindtap="onFarmerTap"
         >
           <view class="fl-av">
-            <view class="ic ic-user-green fl-av-ic"></view>
+            <image wx:if="{{item.avatar}}" class="fl-av-img" src="{{item.avatar}}" mode="aspectFill" />
+            <text wx:else class="fl-av-txt serif">{{item.initial}}</text>
           </view>
           <view class="fl-info">
             <view class="fl-nm">{{item.name}}</view>
             <view class="fl-meta">
-              <text class="fl-tag">{{item.disabilityText || item.disabilityType}}</text>
-              <text class="fl-region">{{item.region}}</text>
+              <text class="fl-region">{{item.disabilityText || item.disabilityType}} · {{item.region}}</text>
             </view>
-            <view class="fl-story ellipsis">{{item.storyBrief}}</view>
+            <view class="fl-story">{{item.storyBrief}}</view>
+            <view class="fl-income serif">累计增收 ¥{{item.incomeText}}</view>
           </view>
-          <view class="fl-right">
-            <view class="fl-income">¥{{item.incomeText}}<text class="fl-income-u">元</text></view>
-            <view class="fl-income-lb">累计增收</view>
-          </view>
+          <view class="ic ic-chevron-right-ink3 fl-arrow"></view>
         </view>
       </view>
       <view wx:if="{{loading}}" class="fl-tip">正在加载…</view>
@@ -72,7 +69,6 @@
 
   <!-- 合规说明 -->
   <view class="fl-notice">
-    <view class="ic ic-shield-check-green fl-notice-ic"></view>
-    <text>为保护农户隐私，平台只展示残疾类型和所在地区（到省市），不展示身份证号、残疾证号。</text>
+    <text>仅展示残疾类型与省市地区，不展示证件号等敏感信息。</text>
   </view>
 </view>

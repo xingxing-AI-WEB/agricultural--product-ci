@@ -1,12 +1,11 @@
 <script setup lang="ts">
 /**
- * 拍摄任务（F 批次，2026-10-28）：给农户/拍摄人派拍摄任务，素材回传采用。
+ * 拍摄任务（A20 · 对齐第二套设计稿）
  *
- * 关键口径：
- * - 素材文件线下微信传，系统只做台账 + 状态机 + 留痕（不存文件）；
- * - 状态机 0 待拍摄 → 1 已回传 → 2 已采用；0/1 可作废；2 已采用是终态（40082），
- *   也是素材台账——删除会被后端拒绝，只能作废保留记录；
- * - 状态流转只走 /shoot/status 一个入口，编辑弹窗不碰状态。
+ * 口径：素材通过线下微信回传，系统只记录任务与留痕（不存文件）。
+ * 状态机 0 待拍摄 → 1 已回传 → 2 已采用；0/1 可作废为 3；2 为终态不可删/改（40082）。
+ * 状态流转只走 /shoot/status 一个入口；createLoadGuard + runLoad 保留；
+ * 采用素材备注必填、删除已作废任务二次确认，均保留。
  */
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
@@ -36,11 +35,19 @@ const statusTabs = [
   { key: 'all', name: '全部' },
 ]
 
+/** 待拍摄数量：后端无全量计数接口时，按当前筛选页内的条数显示（缺接口已在报告列出） */
 const pendingCount = computed(() => list.value.filter((x) => x.status === 0).length)
 
 function farmerName(farmerId: number): string {
   const f = farmers.value.find((x) => Number(x.id) === Number(farmerId))
   return f ? f.name : `农户 #${farmerId}`
+}
+
+function typeTone(type: number): 'g' | 'b' | 'o' | 'n' {
+  if (type === 1) return 'g'
+  if (type === 2) return 'b'
+  if (type === 3) return 'o'
+  return 'n'
 }
 
 const loadGuard = createLoadGuard()
@@ -63,11 +70,26 @@ async function load(): Promise<void> {
   }
 }
 
+async function loadFarmers(): Promise<void> {
+  const res = await farmerApi.list({ certStatus: 1, pageNum: 1, pageSize: 100 })
+  farmers.value = res.list
+}
+
+function onTab(key: string | number): void {
+  statusFilter.value = String(key)
+  pageNum.value = 1
+  load()
+}
+
+function search(): void {
+  pageNum.value = 1
+  load()
+}
+
 onMounted(() => {
+  // 农户下拉自带失败兜底，不阻塞列表
+  runLoad(loadFarmers, 'farmers')
   runLoad(load)
-  farmerApi.list({ certStatus: 1, pageNum: 1, pageSize: 100 })
-    .then((res) => { farmers.value = res.list })
-    .catch(() => { /* 农户下拉拉不到不阻塞列表 */ })
 })
 
 /* ---------------- 新建 / 编辑 ---------------- */
@@ -141,8 +163,6 @@ const flowOptions = computed(() => {
   return []
 })
 
-const flowFormRef = ref<FormInstance>()
-
 function onFlow(row: ShootTaskItem): void {
   flowDialog.row = row
   flowDialog.status = row.status === 0 ? 1 : 2
@@ -159,7 +179,6 @@ async function onFlowSubmit(): Promise<void> {
   }
   flowDialog.saving = true
   try {
-    // 40082（终态/越级）由 request 层弹错误；无论成败都刷新
     await shootApi.status({ id: row.id, status: flowDialog.status, resultNote: flowDialog.resultNote.trim() })
     ElMessage.success('状态已更新')
     flowDialog.visible = false
@@ -193,28 +212,34 @@ function statusText(status: number): string {
 
 <template>
   <div class="page">
-    <PanelCard title="拍摄任务">
-      <template #extra>
-        <span class="stat text-dim">待拍摄 {{ pendingCount }} 条</span>
-        <el-input
-          v-model="keyword" placeholder="标题 / 拍摄人" clearable style="width: 180px"
-          @keyup.enter="load" @clear="load"
-        >
-          <template #append>
-            <el-button @click="load">搜索</el-button>
-          </template>
+    <div class="page-head">
+      <div class="ph-main">
+        <div class="ph-title">拍摄任务</div>
+        <div class="ph-sub">给农户/拍摄人派拍摄任务，管理待拍摄 → 已回传 → 已采用流转</div>
+      </div>
+      <div class="ph-actions">
+        <span class="pending-count">待拍摄 {{ pendingCount }} 条</span>
+        <el-input v-model="keyword" placeholder="标题 / 拍摄人" clearable class="w-search" @keyup.enter="search" @clear="search">
+          <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
-        <el-button v-perm="PERM.CONTENT_SHOOT_EDIT" type="primary" @click="onEdit()">新建派单</el-button>
-      </template>
+        <el-button v-perm="PERM.CONTENT_SHOOT_EDIT" type="primary" @click="onEdit()">
+          <el-icon class="btn-ic"><Plus /></el-icon>新建派单
+        </el-button>
+      </div>
+    </div>
 
+    <PanelCard body-class="no-pad">
+      <!-- 口径 alert：素材线下微信传，系统只记任务与留痕 -->
       <el-alert
         class="hint" type="info" :closable="false" show-icon
-        title="素材文件通过微信线下传给拍摄人；系统只记录任务与回传状态。已采用的任务是素材台账，不可删除。"
+        title="素材文件通过线下微信回传，系统只记录任务与留痕（不存文件）。已采用的任务是素材台账，不可删除或改动。"
       />
 
-      <FilterTabs v-model="statusFilter" :options="statusTabs" @update:model-value="load" />
+      <div class="filter-bar tool-row">
+        <FilterTabs v-model="statusFilter" :options="statusTabs" @update:model-value="onTab" />
+      </div>
 
-      <el-table v-loading="loading" :data="list" class="table">
+      <el-table v-loading="loading" :data="list" class="shoot-table" empty-text="还没有拍摄任务">
         <template #empty>
           <el-empty description="还没有拍摄任务，点「新建派单」指派第一单" :image-size="70">
             <el-button v-perm="PERM.CONTENT_SHOOT_EDIT" type="primary" @click="onEdit()">新建派单</el-button>
@@ -222,44 +247,47 @@ function statusText(status: number): string {
         </template>
         <el-table-column label="任务" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">
-            <b>{{ row.title }}</b>
-            <div v-if="row.note" class="sub text-dim">{{ row.note }}</div>
+            <div class="cell-strong">{{ row.title }}</div>
+            <div v-if="row.note" class="sub">{{ row.note }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="类型" width="90">
-          <template #default="{ row }">{{ SHOOT_TYPE[row.type] || row.type }}</template>
+        <el-table-column label="类型" width="110">
+          <template #default="{ row }">
+            <StatusBadge :tone="typeTone(row.type)" :text="SHOOT_TYPE[row.type] || String(row.type)" />
+          </template>
         </el-table-column>
         <el-table-column label="关联农户" min-width="120">
           <template #default="{ row }">{{ farmerName(row.farmerId) }}</template>
         </el-table-column>
-        <el-table-column label="拍摄人" width="90">
+        <el-table-column label="拍摄人" width="100">
           <template #default="{ row }">{{ row.assignee || '—' }}</template>
         </el-table-column>
-        <el-table-column label="截止" width="100">
+        <el-table-column label="截止" width="110">
           <template #default="{ row }">{{ row.dueDate || '—' }}</template>
         </el-table-column>
-        <el-table-column label="状态" width="90">
+        <el-table-column label="状态" width="100">
           <template #default="{ row }">
             <StatusBadge :tone="SHOOT_STATUS[row.status]?.tone ?? 'n'" :text="statusText(row.status)" />
           </template>
         </el-table-column>
-        <el-table-column label="回传 / 采用备注" min-width="160" show-overflow-tooltip>
+        <el-table-column label="备注" min-width="160" show-overflow-tooltip>
           <template #default="{ row }">
             <span v-if="row.resultNote">{{ row.resultNote }}</span>
-            <span v-else class="text-dim">—</span>
+            <span v-else class="text-muted">—</span>
           </template>
         </el-table-column>
         <el-table-column label="创建时间" min-width="140" prop="createTime" />
-        <el-table-column label="操作" width="130" fixed="right">
+        <el-table-column label="操作" width="150" fixed="right">
           <template #default="{ row }">
             <template v-if="row.status === 0 || row.status === 1">
               <el-button v-perm="PERM.CONTENT_SHOOT_EDIT" link type="primary" @click="onFlow(row)">
-                {{ row.status === 0 ? '回传' : '采用' }}
+                {{ row.status === 0 ? '回传登记' : '采用' }}
               </el-button>
               <el-button v-perm="PERM.CONTENT_SHOOT_EDIT" link @click="onEdit(row)">编辑</el-button>
+              <el-button v-perm="PERM.CONTENT_SHOOT_EDIT" link type="warning" @click="onFlow(row)">作废</el-button>
             </template>
             <el-tooltip v-else-if="row.status === 2" content="已采用：素材台账终态，不可再改" placement="top">
-              <span class="text-dim">已归档</span>
+              <span class="text-muted">已归档</span>
             </el-tooltip>
             <template v-else>
               <el-button v-perm="PERM.CONTENT_SHOOT_EDIT" link type="danger" @click="onRemove(row)">删除</el-button>
@@ -268,17 +296,12 @@ function statusText(status: number): string {
         </el-table-column>
       </el-table>
 
-      <Pager
-        v-model:page-num="pageNum"
-        :total="total"
-        :page-size="50"
-        unit="个任务"
-        @update:page-num="load"
-      />
+      <Pager v-model:page-num="pageNum" :total="total" :page-size="50" unit="个任务" @update:page-num="load" />
     </PanelCard>
 
-    <el-dialog v-model="editDialog.visible" :title="editDialog.id ? '编辑任务' : '新建派单'" width="520px">
-      <el-form ref="editFormRef" :model="editDialog" :rules="editRules" label-width="90px">
+    <!-- 新建派单 / 状态流转两个弹窗（按需打开；设计稿并排展示两种弹窗态） -->
+    <el-dialog v-model="editDialog.visible" :title="editDialog.id ? '编辑任务' : '新建派单'" width="560px">
+      <el-form ref="editFormRef" :model="editDialog" :rules="editRules" label-width="100px">
         <el-form-item label="任务标题" prop="title">
           <el-input v-model="editDialog.title" maxlength="40" placeholder="如：李大哥果园故事视频" />
         </el-form-item>
@@ -312,12 +335,12 @@ function statusText(status: number): string {
       </template>
     </el-dialog>
 
-    <el-dialog v-model="flowDialog.visible" title="状态流转" width="480px">
+    <el-dialog v-model="flowDialog.visible" title="状态流转" width="520px">
       <div v-if="flowDialog.row" class="flow-brief">
         <b>{{ flowDialog.row.title }}</b>
-        <span class="text-dim">{{ farmerName(flowDialog.row.farmerId) }}</span>
+        <span class="text-muted">{{ farmerName(flowDialog.row.farmerId) }}</span>
       </div>
-      <el-form label-width="90px">
+      <el-form label-width="100px">
         <el-form-item label="流转为">
           <el-radio-group v-model="flowDialog.status">
             <el-radio-button v-for="opt in flowOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</el-radio-button>
@@ -326,7 +349,7 @@ function statusText(status: number): string {
         <el-form-item label="备注">
           <el-input
             v-model="flowDialog.resultNote" type="textarea" :rows="3" maxlength="200" show-word-limit
-            :placeholder="flowDialog.status === 2 ? '如：选用第 2 条' : '如：素材已微信传回'"
+            :placeholder="flowDialog.status === 2 ? '如：选用第 2 条（必填）' : '如：素材已微信传回'"
           />
         </el-form-item>
       </el-form>
@@ -338,10 +361,19 @@ function statusText(status: number): string {
   </div>
 </template>
 
-<style scoped>
-.stat { margin-right: 12px; font-size: 13px; }
-.table { margin-top: 12px; }
-.hint { margin-bottom: 4px; }
-.sub { font-size: 12px; margin-top: 2px; }
-.flow-brief { margin-bottom: 14px; display: flex; gap: 8px; align-items: baseline; }
+<style scoped lang="scss">
+.pending-count { font-size: var(--fs-sm); color: var(--ink-2); white-space: nowrap; }
+.btn-ic { margin-right: 4px; }
+.w-search { width: 180px; }
+.hint { margin-bottom: 0; }
+.tool-row { border-bottom: 1px solid var(--line); }
+.shoot-table :deep(th.el-table__cell) { background: var(--bg) !important; }
+.sub { margin-top: 3px; font-size: var(--fs-xs); color: var(--ink-3); }
+.cell-strong { font-weight: var(--fw-bold); font-size: var(--fs-sm); }
+.flow-brief {
+  margin-bottom: 14px;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
 </style>

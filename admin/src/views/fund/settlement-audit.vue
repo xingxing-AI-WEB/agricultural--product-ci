@@ -163,6 +163,25 @@ function money(fen: number | null): string {
   return fen === null ? '未配置' : `¥${fen2yuan(fen)}`
 }
 
+/**
+ * 命中链节点金额：把行级明细按命中层聚合，渲染成各节点金额 desc-list。
+ * 数值全部来自快照行（detail.lines）求和，不新造数据。
+ */
+function nodeAmounts(level: number): {
+  count: number
+  supplierFen: number
+  platformFen: number
+  promoterFen: number
+} {
+  const lines = (detail.value?.lines ?? []).filter((l) => Number(l.sourceLevel) === Number(level))
+  return {
+    count: lines.length,
+    supplierFen: lines.reduce((s, l) => s + (Number(l.supplierFen) || 0), 0),
+    platformFen: lines.reduce((s, l) => s + (Number(l.platformFen) || 0), 0),
+    promoterFen: lines.reduce((s, l) => s + (Number(l.promoterFen) || 0), 0),
+  }
+}
+
 function noReferrerOwnerText(value: string | null): string {
   return (value ? ({ platform: '归平台', supplier: '归供货方', charity: '归公益池' } as Record<string, string>)[value] : '')
     || '未配置（挂起）'
@@ -173,6 +192,14 @@ onMounted(() => runLoad(load))
 
 <template>
   <div class="page">
+    <!-- 页面标题独立成行（设计稿 A12） -->
+    <div class="page-head">
+      <div class="ph-main">
+        <div class="ph-title">结算对账</div>
+        <div class="ph-sub">每笔订单的分账快照：实付 = 供货方 + 平台 + 爱心推广员净额；差额 / 归属异常整行标红，人工核查后处理</div>
+      </div>
+    </div>
+
     <PanelCard body-class="no-pad">
       <div class="toolbar">
         <FilterTabs v-model="tab" :options="tabs" @update:model-value="load" />
@@ -212,30 +239,38 @@ onMounted(() => runLoad(load))
         :row-class-name="holdRowClass"
       >
         <el-table-column label="订单号" min-width="160" prop="orderNo" />
-        <el-table-column label="实付（不含运费）" min-width="120">
-          <template #default="{ row }"><span class="price"><i>¥</i>{{ fen2yuan(row.amountFen) }}</span></template>
+        <el-table-column label="实付（不含运费）" min-width="120" align="right">
+          <template #default="{ row }"><span class="price"><i class="cny">¥</i>{{ fen2yuan(row.amountFen) }}</span></template>
         </el-table-column>
-        <el-table-column label="供货方" min-width="100">
-          <template #default="{ row }">{{ money(row.supplierFen) }}</template>
-        </el-table-column>
-        <el-table-column label="平台" min-width="90">
-          <template #default="{ row }">{{ money(row.platformFen) }}</template>
-        </el-table-column>
-        <el-table-column label="爱心推广员净额" min-width="150">
-          <template #default="{ row }">{{ money(row.promoterFen) }}</template>
-        </el-table-column>
-        <el-table-column label="佣金池" min-width="90">
-          <template #default="{ row }">{{ money(row.poolFen) }}</template>
-        </el-table-column>
-        <el-table-column label="历史自购抵扣" min-width="110">
+        <el-table-column label="供货方" min-width="100" align="right">
           <template #default="{ row }">
-            <span v-if="row.subsidyFen > 0" class="warn-text">¥{{ fen2yuan(row.subsidyFen) }}</span>
+            <span class="price" :class="{ none: row.supplierFen === null }">{{ money(row.supplierFen) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="平台" min-width="90" align="right">
+          <template #default="{ row }">
+            <span class="price" :class="{ none: row.platformFen === null }">{{ money(row.platformFen) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="爱心推广员净额" min-width="150" align="right">
+          <template #default="{ row }">
+            <span class="price" :class="{ none: row.promoterFen === null }">{{ money(row.promoterFen) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="佣金池" min-width="90" align="right">
+          <template #default="{ row }">
+            <span class="price" :class="{ none: row.poolFen === null }">{{ money(row.poolFen) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="历史自购抵扣" min-width="110" align="right">
+          <template #default="{ row }">
+            <span v-if="row.subsidyFen > 0" class="price warn-text"><i class="cny">¥</i>{{ fen2yuan(row.subsidyFen) }}</span>
             <span v-else class="text-dim">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="爱心值抵扣" min-width="100">
+        <el-table-column label="爱心值抵扣" min-width="100" align="right">
           <template #default="{ row }">
-            <span v-if="row.loveSubsidyFen > 0" class="warn-text">¥{{ fen2yuan(row.loveSubsidyFen) }}</span>
+            <span v-if="row.loveSubsidyFen > 0" class="price warn-text"><i class="cny">¥</i>{{ fen2yuan(row.loveSubsidyFen) }}</span>
             <span v-else class="text-dim">—</span>
           </template>
         </el-table-column>
@@ -299,21 +334,21 @@ onMounted(() => runLoad(load))
           </el-table-column>
           <el-table-column label="店铺" min-width="150" prop="shopName" show-overflow-tooltip />
           <el-table-column label="订单数" min-width="80" prop="orderCount" />
-          <el-table-column label="销售额" min-width="100">
-            <template #default="{ row }"><span class="price"><i>¥</i>{{ fen2yuan(row.gmvFen) }}</span></template>
+          <el-table-column label="销售额" min-width="100" align="right">
+            <template #default="{ row }"><span class="price"><i class="cny">¥</i>{{ fen2yuan(row.gmvFen) }}</span></template>
           </el-table-column>
-          <el-table-column label="平台费" min-width="90">
-            <template #default="{ row }">¥{{ fen2yuan(row.platformFeeFen) }}</template>
+          <el-table-column label="平台费" min-width="90" align="right">
+            <template #default="{ row }"><span class="price"><i class="cny">¥</i>{{ fen2yuan(row.platformFeeFen) }}</span></template>
           </el-table-column>
-          <el-table-column label="分销费" min-width="90">
-            <template #default="{ row }">¥{{ fen2yuan(row.distFeeFen) }}</template>
+          <el-table-column label="分销费" min-width="90" align="right">
+            <template #default="{ row }"><span class="price"><i class="cny">¥</i>{{ fen2yuan(row.distFeeFen) }}</span></template>
           </el-table-column>
-          <el-table-column label="公益池" min-width="90">
-            <template #default="{ row }">¥{{ fen2yuan(row.charityFeeFen) }}</template>
+          <el-table-column label="公益池" min-width="90" align="right">
+            <template #default="{ row }"><span class="price"><i class="cny">¥</i>{{ fen2yuan(row.charityFeeFen) }}</span></template>
           </el-table-column>
-          <el-table-column label="应收" min-width="110">
+          <el-table-column label="应收" min-width="110" align="right">
             <template #default="{ row }">
-              <span class="price" :class="{ 'warn-text': row.actualFen < 0 }"><i>¥</i>{{ row.actualText }}</span>
+              <span class="price" :class="{ neg: row.actualFen < 0 }"><i class="cny">{{ row.actualFen < 0 ? '-¥' : '¥' }}</i>{{ fen2yuan(Math.abs(row.actualFen)) }}</span>
             </template>
           </el-table-column>
           <el-table-column label="状态" min-width="90">
@@ -342,14 +377,30 @@ onMounted(() => runLoad(load))
           <span v-if="detail.recalcAt" class="text-dim">补算于 {{ detail.recalcAt }}</span>
         </div>
 
-        <div class="chain-flow">
-          <template v-for="(node, i) in detail.chain" :key="i">
-            <div class="chain-node">
-              <b>{{ chainText(node) }}</b>
-              <span class="chain-fields">{{ node.fields.length ? node.fields.join(' / ') : '（无字段贡献）' }}</span>
+        <!-- 命中链：L1 → L2 → L3 纵向步骤（设计稿 A12），每步附该层命中行的金额合计 -->
+        <div class="chain-steps">
+          <div v-for="(node, i) in detail.chain" :key="i" class="chain-step">
+            <div class="step-rail">
+              <span class="step-dot">{{ i + 1 }}</span>
+              <span v-if="i < detail.chain.length - 1" class="step-line" />
             </div>
-            <span v-if="i < detail.chain.length - 1" class="chain-arrow">→</span>
-          </template>
+            <div class="step-body">
+              <div class="step-title">
+                <b>{{ chainText(node) }}</b>
+                <span class="chain-fields">{{ node.fields.length ? node.fields.join(' / ') : '（无字段贡献）' }}</span>
+              </div>
+              <dl class="step-amt">
+                <dt>命中行</dt>
+                <dd>{{ nodeAmounts(node.level).count }} 行</dd>
+                <dt>供货方</dt>
+                <dd><span class="price"><i class="cny">¥</i>{{ fen2yuan(nodeAmounts(node.level).supplierFen) }}</span></dd>
+                <dt>平台</dt>
+                <dd><span class="price"><i class="cny">¥</i>{{ fen2yuan(nodeAmounts(node.level).platformFen) }}</span></dd>
+                <dt>爱心推广员</dt>
+                <dd><span class="price"><i class="cny">¥</i>{{ fen2yuan(nodeAmounts(node.level).promoterFen) }}</span></dd>
+              </dl>
+            </div>
+          </div>
           <div v-if="!detail.chain.length" class="text-dim">无命中链（未配置挂起）</div>
         </div>
 
@@ -364,8 +415,8 @@ onMounted(() => runLoad(load))
         />
 
         <el-descriptions :column="3" border size="small" class="mt">
-          <el-descriptions-item label="实付（不含运费）">{{ money(detail.amountFen) }}</el-descriptions-item>
-          <el-descriptions-item label="运费">¥{{ fen2yuan(detail.freightFen) }}</el-descriptions-item>
+          <el-descriptions-item label="实付（不含运费）"><span class="price"><i class="cny">¥</i>{{ fen2yuan(detail.amountFen) }}</span></el-descriptions-item>
+          <el-descriptions-item label="运费"><span class="price"><i class="cny">¥</i>{{ fen2yuan(detail.freightFen) }}</span></el-descriptions-item>
           <el-descriptions-item label="三科目差额">
             <span :class="detail.balanceDiffFen !== 0 ? 'danger-text' : ''">{{ detail.balanceDiffFen }} 分</span>
           </el-descriptions-item>
@@ -373,13 +424,27 @@ onMounted(() => runLoad(load))
             <span :class="detail.amountMismatchFen !== 0 ? 'warn-text' : ''">{{ detail.amountMismatchFen }} 分</span>
           </el-descriptions-item>
           <el-descriptions-item label="取整尾差">{{ detail.roundingFen }} 分</el-descriptions-item>
-          <el-descriptions-item label="供货方">{{ money(detail.supplierFen) }}</el-descriptions-item>
-          <el-descriptions-item label="平台">{{ money(detail.platformFen) }}</el-descriptions-item>
-          <el-descriptions-item label="爱心推广员净额">{{ money(detail.promoterFen) }}</el-descriptions-item>
-          <el-descriptions-item label="佣金池">{{ money(detail.poolFen) }}</el-descriptions-item>
+          <el-descriptions-item label="供货方">
+            <span class="price" :class="{ none: detail.supplierFen === null }">{{ money(detail.supplierFen) }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="平台">
+            <span class="price" :class="{ none: detail.platformFen === null }">{{ money(detail.platformFen) }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="爱心推广员净额">
+            <span class="price" :class="{ none: detail.promoterFen === null }">{{ money(detail.promoterFen) }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="佣金池">
+            <span class="price" :class="{ none: detail.poolFen === null }">{{ money(detail.poolFen) }}</span>
+          </el-descriptions-item>
           <el-descriptions-item label="无推荐人归属">{{ noReferrerOwnerText(detail.noReferrerOwner) }}</el-descriptions-item>
-          <el-descriptions-item label="历史自购抵扣">{{ detail.subsidyFen ? `¥${fen2yuan(detail.subsidyFen)}` : '—' }}</el-descriptions-item>
-          <el-descriptions-item label="爱心值抵扣">{{ detail.loveSubsidyFen ? `¥${fen2yuan(detail.loveSubsidyFen)}` : '—' }}</el-descriptions-item>
+          <el-descriptions-item label="历史自购抵扣">
+            <span v-if="detail.subsidyFen" class="price warn-text"><i class="cny">¥</i>{{ fen2yuan(detail.subsidyFen) }}</span>
+            <span v-else>—</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="爱心值抵扣">
+            <span v-if="detail.loveSubsidyFen" class="price warn-text"><i class="cny">¥</i>{{ fen2yuan(detail.loveSubsidyFen) }}</span>
+            <span v-else>—</span>
+          </el-descriptions-item>
           <el-descriptions-item label="定格汇率">{{ detail.loveRate ?? '—' }}</el-descriptions-item>
         </el-descriptions>
 
@@ -387,23 +452,38 @@ onMounted(() => runLoad(load))
         <el-table :data="detail.lines" size="small" border>
           <el-table-column label="商品" min-width="160" prop="goodsName" show-overflow-tooltip />
           <el-table-column label="规格" min-width="90" prop="skuId" />
-          <el-table-column label="行原价" min-width="90">
-            <template #default="{ row }">¥{{ fen2yuan(row.listFen) }}</template>
+          <el-table-column label="行原价" min-width="90" align="right">
+            <template #default="{ row }"><span class="price"><i class="cny">¥</i>{{ fen2yuan(row.listFen) }}</span></template>
           </el-table-column>
-          <el-table-column label="历史自购抵扣" min-width="110">
-            <template #default="{ row }">{{ row.deductFen ? `¥${fen2yuan(row.deductFen)}` : '—' }}</template>
+          <el-table-column label="历史自购抵扣" min-width="110" align="right">
+            <template #default="{ row }">
+              <span v-if="row.deductFen" class="price warn-text"><i class="cny">¥</i>{{ fen2yuan(row.deductFen) }}</span>
+              <span v-else class="text-dim">—</span>
+            </template>
           </el-table-column>
-          <el-table-column label="爱心值抵扣" min-width="100">
-            <template #default="{ row }">{{ row.loveDeductFen ? `¥${fen2yuan(row.loveDeductFen)}` : '—' }}</template>
+          <el-table-column label="爱心值抵扣" min-width="100" align="right">
+            <template #default="{ row }">
+              <span v-if="row.loveDeductFen" class="price warn-text"><i class="cny">¥</i>{{ fen2yuan(row.loveDeductFen) }}</span>
+              <span v-else class="text-dim">—</span>
+            </template>
           </el-table-column>
-          <el-table-column label="供货方" min-width="80">
-            <template #default="{ row }">{{ row.supplierFen === null ? '—' : `¥${fen2yuan(row.supplierFen)}` }}</template>
+          <el-table-column label="供货方" min-width="80" align="right">
+            <template #default="{ row }">
+              <span v-if="row.supplierFen !== null" class="price"><i class="cny">¥</i>{{ fen2yuan(row.supplierFen) }}</span>
+              <span v-else class="text-dim">—</span>
+            </template>
           </el-table-column>
-          <el-table-column label="平台" min-width="70">
-            <template #default="{ row }">{{ row.platformFen === null ? '—' : `¥${fen2yuan(row.platformFen)}` }}</template>
+          <el-table-column label="平台" min-width="70" align="right">
+            <template #default="{ row }">
+              <span v-if="row.platformFen !== null" class="price"><i class="cny">¥</i>{{ fen2yuan(row.platformFen) }}</span>
+              <span v-else class="text-dim">—</span>
+            </template>
           </el-table-column>
-          <el-table-column label="爱心推广员" min-width="120">
-            <template #default="{ row }">{{ row.promoterFen === null ? '—' : `¥${fen2yuan(row.promoterFen)}` }}</template>
+          <el-table-column label="爱心推广员" min-width="120" align="right">
+            <template #default="{ row }">
+              <span v-if="row.promoterFen !== null" class="price"><i class="cny">¥</i>{{ fen2yuan(row.promoterFen) }}</span>
+              <span v-else class="text-dim">—</span>
+            </template>
           </el-table-column>
           <el-table-column label="尾差承担" width="90">
             <template #default="{ row }">
@@ -436,7 +516,7 @@ onMounted(() => runLoad(load))
 }
 
 :deep(.hold-row) {
-  background: #fdf6ec;
+  background: var(--amber-100);
 }
 
 .ms-total {
@@ -469,38 +549,98 @@ onMounted(() => runLoad(load))
   margin-bottom: 12px;
 
   .hold-reason {
-    color: var(--amber, #c96a20);
+    color: var(--amber-600);
     font-size: 13px;
   }
 }
 
-.chain-flow {
+/* 命中链纵向步骤（设计稿 A12）：左轨圆点 + 竖线，右侧节点说明与金额 desc-list */
+.chain-steps {
+  padding: 12px 14px;
+  background: var(--green-100);
+  border-radius: 8px;
+}
+
+.chain-step {
   display: flex;
+  gap: 12px;
+
+  &:last-child .step-body {
+    padding-bottom: 0;
+  }
+}
+
+.step-rail {
+  display: flex;
+  flex-direction: column;
   align-items: center;
+  flex: none;
+}
+
+.step-dot {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--green-700);
+  color: var(--paper);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+}
+
+.step-line {
+  flex: 1;
+  width: 2px;
+  min-height: 18px;
+  margin: 4px 0;
+  background: var(--green-300);
+}
+
+.step-body {
+  min-width: 0;
+  flex: 1;
+  padding-bottom: 14px;
+}
+
+.step-title {
+  display: flex;
+  align-items: baseline;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 10px 12px;
-  background: var(--green-50, #e8f1ec);
-  border-radius: 8px;
+  font-size: 13px;
 
-  .chain-node {
-    display: flex;
-    flex-direction: column;
-    font-size: 12px;
-    padding: 6px 10px;
-    background: #fff;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-
-    .chain-fields {
-      color: var(--ink-3);
-      font-size: 11px;
-      max-width: 220px;
-    }
+  b {
+    font-weight: 600;
+    color: var(--green-800);
   }
 
-  .chain-arrow {
+  .chain-fields {
     color: var(--ink-3);
+    font-size: 11px;
+    max-width: 420px;
+  }
+}
+
+/* 各节点金额 desc-list */
+.step-amt {
+  display: grid;
+  grid-template-columns: auto 1fr auto 1fr auto 1fr auto 1fr;
+  gap: 4px 8px;
+  margin: 6px 0 0;
+  font-size: 12px;
+
+  dt {
+    color: var(--ink-3);
+    align-self: baseline;
+  }
+
+  dd {
+    margin: 0;
+    align-self: baseline;
   }
 }
 
@@ -511,12 +651,12 @@ onMounted(() => runLoad(load))
 }
 
 .warn-text {
-  color: var(--amber, #c96a20);
+  color: var(--amber-600);
   font-weight: 600;
 }
 
 .danger-text {
-  color: var(--red, #d64541);
+  color: var(--red);
   font-weight: 600;
 }
 
@@ -525,7 +665,18 @@ onMounted(() => runLoad(load))
 }
 
 :deep(.risk-row) {
-  background: #fdecec;
+  background: var(--red-100);
+}
+
+/* 金额：serif + amber 走全局 .price；未配置灰字、负向红字两个变体 */
+.price.none {
+  color: var(--ink-3);
+  font-family: var(--font-sans);
+  font-weight: 400;
+}
+
+.price.neg {
+  color: var(--red);
 }
 
 .text-dim {

@@ -28,6 +28,46 @@ const shops = ref<{ shopId: number; name: string }[]>([])
 const farmers = ref<{ id: number; name: string }[]>([])
 const scopeDenied = ref(false)
 
+/** 工具条筛选（设计稿 A43）：接口 adminList 无筛选参数，前端按返回数据过滤，不改接口契约 */
+const filters = reactive({ keyword: '', status: 'all', type: 'all' })
+const statusOptions = [
+  { value: 'all', label: '全部状态' },
+  { value: 'enabled', label: '启用' },
+  { value: 'disabled', label: '停用' },
+  { value: 'locked', label: '锁定' },
+  { value: 'unactivated', label: '未激活' },
+]
+const typeOptions = [
+  { value: 'all', label: '全部类型' },
+  { value: 'platform', label: '运营账号' },
+  { value: 'merchant', label: '商家工号' },
+]
+
+const filteredAdmins = computed(() => {
+  const kw = filters.keyword.trim().toLowerCase()
+  return admins.value.filter((a) => {
+    if (kw && !`${a.account} ${a.name}`.toLowerCase().includes(kw)) return false
+    const isMerchant = a.roleCodes.includes('AU')
+    if (filters.type === 'platform' && isMerchant) return false
+    if (filters.type === 'merchant' && !isMerchant) return false
+    if (filters.status === 'enabled' && (a.status !== 1 || a.locked || a.unactivated)) return false
+    if (filters.status === 'disabled' && a.status !== 0) return false
+    if (filters.status === 'locked' && !a.locked) return false
+    if (filters.status === 'unactivated' && !a.unactivated) return false
+    return true
+  })
+})
+
+function applyFilters(): void {
+  // 筛选是响应式的，列表即时过滤；此按钮保留设计稿形态并预算后续接后端分页参数
+}
+
+function resetFilters(): void {
+  filters.keyword = ''
+  filters.status = 'all'
+  filters.type = 'all'
+}
+
 const visible = ref(false)
 const form = reactive({
   id: 0,
@@ -224,6 +264,20 @@ function roleName(code: string): string {
   return roles.value.find((r) => r.roleCode === code)?.roleName ?? code
 }
 
+function statusTone(row: AdminItem): 'g' | 'n' | 'r' | 'o' {
+  if (row.status !== 1) return 'n'
+  if (row.unactivated) return 'o'
+  if (row.locked) return 'r'
+  return 'g'
+}
+
+function statusText(row: AdminItem): string {
+  if (row.status !== 1) return '停用'
+  if (row.unactivated) return '未激活'
+  if (row.locked) return '锁定'
+  return '启用'
+}
+
 onMounted(() => {
   runLoad(load)
   runLoad(loadSubjects)
@@ -232,17 +286,48 @@ onMounted(() => {
 
 <template>
   <div class="page">
-    <PanelCard title="账号管理" :subtitle="`超级管理员账号数上限 ${BIZ.SUPER_ADMIN_LIMIT} 个`">
-      <template #extra>
-        <el-button v-perm="PERM.ADMIN_SAVE" type="primary" size="small" @click="openEdit()">
-          <el-icon style="margin-right: 4px"><Plus /></el-icon>新建账号
+    <!-- 设计稿 A43：独立标题行 -->
+    <div class="page-head">
+      <div class="ph-main">
+        <div class="ph-title">账号管理</div>
+        <div class="ph-sub">新建 / 编辑运营与商家工号 · 绑定店铺 / 农户 · 激活码下发 · 解锁与重置密码</div>
+      </div>
+      <div class="ph-actions">
+        <el-button v-perm="PERM.ADMIN_SAVE" type="primary" @click="openEdit()">
+          <el-icon class="btn-ic"><Plus /></el-icon>新建账号
         </el-button>
-      </template>
+      </div>
+    </div>
 
-      <el-table v-loading="loading" :data="admins" empty-text="暂无账号" style="width: 100%">
+    <PanelCard
+      title="账号列表"
+      :subtitle="`共 ${filteredAdmins.length} 个账号 · 商家工号 AU 必须绑定店铺或农户（超管上限 ${BIZ.SUPER_ADMIN_LIMIT} 个）`"
+      body-class="no-pad"
+    >
+      <!-- 工具条：搜索 / 状态 / 类型 / 查询 / 重置 -->
+      <div class="toolbar" style="padding: 12px 16px; justify-content: flex-end">
+        <el-input
+          v-model="filters.keyword"
+          placeholder="搜索账号 / 姓名"
+          clearable
+          class="w-search"
+        >
+          <template #prefix><el-icon><Search /></el-icon></template>
+        </el-input>
+        <el-select v-model="filters.status" class="w-status">
+          <el-option v-for="s in statusOptions" :key="s.value" :label="s.label" :value="s.value" />
+        </el-select>
+        <el-select v-model="filters.type" class="w-type">
+          <el-option v-for="t in typeOptions" :key="t.value" :label="t.label" :value="t.value" />
+        </el-select>
+        <el-button @click="applyFilters">查询</el-button>
+        <el-button @click="resetFilters">重置</el-button>
+      </div>
+
+      <el-table v-loading="loading" :data="filteredAdmins" empty-text="暂无账号" style="width: 100%">
         <el-table-column label="账号" min-width="150">
           <template #default="{ row }">
-            <span>{{ row.account }}</span>
+            <span class="acct-cell">{{ row.account }}</span>
             <el-tag v-if="row.unactivated" size="small" type="warning" effect="plain" style="margin-left: 6px">
               待激活
             </el-tag>
@@ -252,11 +337,11 @@ onMounted(() => {
         <el-table-column label="归属主体" min-width="150">
           <template #default="{ row }">
             <span v-if="row.merchantName">{{ row.merchantName }}</span>
-            <span v-else-if="row.roleCodes.includes('AU')" style="color: var(--el-color-danger)">未绑定主体</span>
-            <span v-else class="text-muted">平台账号</span>
+            <span v-else-if="row.roleCodes.includes('AU')" style="color: var(--red)">未绑定主体</span>
+            <span v-else class="text-muted">平台主体</span>
           </template>
         </el-table-column>
-        <el-table-column label="所属组织" min-width="160" prop="orgName" />
+        <el-table-column label="组织" min-width="160" prop="orgName" />
         <el-table-column label="角色" min-width="200">
           <template #default="{ row }">
             <el-tag v-for="c in row.roleCodes" :key="c" size="small" effect="plain" style="margin-right: 4px">
@@ -264,13 +349,10 @@ onMounted(() => {
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="状态" min-width="100">
+        <el-table-column label="状态" min-width="120">
           <template #default="{ row }">
-            <StatusBadge
-              :tone="row.status !== 1 ? 'n' : row.locked ? 'r' : 'g'"
-              :text="row.status !== 1 ? '停用' : row.locked ? '登录锁定' : '启用'"
-            />
-            <div v-if="row.failCount > 0" class="form-tip">连续失败 {{ row.failCount }} 次</div>
+            <StatusBadge :tone="statusTone(row)" :text="statusText(row)" />
+            <div v-if="row.failCount > 0" class="form-tip">失败 {{ row.failCount }} 次</div>
           </template>
         </el-table-column>
         <el-table-column label="最近登录" min-width="160">
@@ -297,23 +379,24 @@ onMounted(() => {
       </el-table>
     </PanelCard>
 
-    <el-dialog v-model="visible" :title="form.id ? '编辑账号' : '新建账号'" width="480px">
-      <el-form label-width="90px">
+    <!-- 新建 / 编辑账号 -->
+    <el-dialog v-model="visible" :title="form.id ? '编辑账号' : '新建账号'" width="520px">
+      <el-form label-width="110px">
         <el-form-item label="登录账号" :required="!isMerchantAccount">
           <el-input
             v-model="form.account"
             :disabled="!!form.id"
             maxlength="40"
-            :placeholder="isMerchantAccount ? '留空即由系统自动分配工号' : '如：operator2'"
+            :placeholder="isMerchantAccount ? '商家留空则自动分配工号' : '如：operator2'"
           />
         </el-form-item>
         <el-form-item label="姓名" required>
           <el-input v-model="form.name" maxlength="40" />
         </el-form-item>
         <el-form-item label="所属组织">
-          <el-input v-model="form.orgName" maxlength="60" />
+          <el-input v-model="form.orgName" maxlength="60" placeholder="仅运营账号填写，商家工号无需组织" />
         </el-form-item>
-        <el-form-item label="角色" required>
+        <el-form-item label="角色（多选）" required>
           <el-select v-model="form.roleCodes" multiple style="width: 100%">
             <el-option v-for="r in roles" :key="r.roleCode" :label="r.roleName" :value="r.roleCode" />
           </el-select>
@@ -334,7 +417,7 @@ onMounted(() => {
               当前账号没有店铺/农户查看权限，无法在此选择归属；请让有权限的运营在店铺/农户页审核开通。
             </p>
             <p v-else class="form-tip">
-              店铺与农户至少填一个；一家主体只保留一个工号，重复绑定会被拒绝。
+              店铺与农户至少填一个（AU 必须绑定店铺或农户）；一家主体只保留一个工号。
             </p>
           </el-form-item>
         </template>
@@ -358,19 +441,35 @@ onMounted(() => {
       </el-form>
       <template #footer>
         <el-button @click="visible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+        <el-button type="primary" :loading="saving" @click="save">
+          {{ form.id ? '保存' : '保存并下发激活码' }}
+        </el-button>
       </template>
     </el-dialog>
 
+    <!-- 激活码提示弹窗：归属主体 / 登录账号 / 激活码 / 有效期，仅显示一次 -->
     <MerchantAccountNotice v-model="openedVisible" :account="openedAccount" :subject-name="openedSubject" />
   </div>
 </template>
 
 <style scoped>
+.btn-ic {
+  margin-right: 4px;
+}
+
+.w-search { width: 220px; }
+.w-status { width: 130px; }
+.w-type { width: 130px; }
+
+.acct-cell {
+  font-family: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
+  font-size: var(--fs-xs);
+}
+
 .form-tip {
   margin: 4px 0 0;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.6;
-  color: var(--el-text-color-secondary);
+  color: var(--ink-2);
 }
 </style>

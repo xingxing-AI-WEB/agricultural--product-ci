@@ -82,15 +82,8 @@ function priceError(row: SkuRow): string {
 
 <template>
   <div class="sku-editor">
-    <div class="bar">
-      <el-button size="small" @click="fillBySpec">按规格模板生成</el-button>
-      <el-button size="small" @click="addRow">新增规格</el-button>
-      <span class="text-dim tip">每个规格可独立定价；保存后商品售价取最低规格价，库存取合计</span>
-      <span class="text-dim tip">多规格请逐行填写价格 / 库存，可用下方「批量填充」快速赋值</span>
-    </div>
-
-    <el-table :data="rows" size="small" border>
-      <el-table-column label="规格" min-width="160">
+    <el-table :data="rows" class="sku-table" empty-text="还没有规格行，先添加一个规格">
+      <el-table-column label="规格名" min-width="180">
         <template #default="{ row, $index }">
           <el-select
             :model-value="row.spec"
@@ -102,7 +95,7 @@ function priceError(row: SkuRow): string {
           </el-select>
         </template>
       </el-table-column>
-      <el-table-column label="价格（元）" min-width="150">
+      <el-table-column label="价格（元）" min-width="180">
         <template #default="{ row, $index }">
           <el-input
             :model-value="row.priceInput == null ? priceYuan(row.priceFen).toFixed(2) : row.priceInput"
@@ -113,7 +106,7 @@ function priceError(row: SkuRow): string {
           <div v-if="priceError(row)" class="price-err">{{ priceError(row) }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="库存" min-width="120">
+      <el-table-column label="库存" min-width="150">
         <template #default="{ row, $index }">
           <el-input-number
             :model-value="row.stock"
@@ -127,68 +120,109 @@ function priceError(row: SkuRow): string {
           />
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="90" align="center">
+      <el-table-column label="操作" width="80" align="center">
         <template #default="{ $index }">
-          <el-button link type="danger" size="small" @click="removeRow($index)">删除</el-button>
+          <el-button link type="danger" class="del" @click="removeRow($index)">
+            <el-icon><Delete /></el-icon>
+          </el-button>
         </template>
       </el-table-column>
     </el-table>
 
-    <div class="batch">
-      <span class="text-muted">批量填充：</span>
+    <div class="bar">
+      <el-button size="small" @click="fillBySpec">按规格模板生成</el-button>
+      <el-button size="small" @click="addRow">＋ 新增规格行</el-button>
+      <span class="spacer" />
+      <span class="batch-label">批量填充</span>
       <el-input-number
         :model-value="priceYuan(rows[0]?.priceFen ?? 0)"
         size="small"
         :min="0"
         :precision="2"
-        style="width: 130px"
+        class="batch-input"
         @update:model-value="(v: number | undefined) => batchFill('priceFen', Math.round((v ?? 0) * 100))"
       />
-      <span class="text-muted">元</span>
+      <span class="batch-unit">元</span>
       <el-input-number
         :model-value="rows[0]?.stock ?? 0"
         size="small"
         :min="0"
-        style="width: 120px"
+        class="batch-input"
         @update:model-value="(v: number | undefined) => batchFill('stock', v ?? 0)"
       />
-      <span class="text-muted">件</span>
+      <span class="batch-unit">件</span>
+    </div>
+
+    <div class="foot-tip">
+      列表价取最低价，库存取合计；每个规格可独立定价。
     </div>
   </div>
 </template>
 
 <style scoped lang="scss">
 .sku-editor {
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 10px;
-  background: #fdfcf8;
+  width: 100%;
 }
 
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-  flex-wrap: wrap;
-}
+.sku-table {
+  width: 100%;
 
-.tip {
-  font-size: 11px;
+  :deep(th.el-table__cell) {
+    height: 34px;
+    background: var(--bg) !important;
+    font-size: 12px;
+  }
+
+  :deep(td.el-table__cell) {
+    padding: 7px 0;
+  }
+
+  :deep(.el-table__inner-wrapper::before) {
+    display: none;
+  }
 }
 
 .price-err {
   margin-top: 2px;
   font-size: 11px;
-  color: var(--el-color-danger);
+  line-height: 1.4;
+  color: var(--red);
 }
 
-.batch {
+.del {
+  color: var(--red);
+}
+
+.bar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 10px;
   flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.bar .spacer {
+  flex: 1;
+}
+
+.batch-label {
   font-size: 12px;
+  color: var(--ink-2);
+}
+
+.batch-input {
+  width: 120px;
+}
+
+.batch-unit {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.foot-tip {
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-3);
 }
 </style>

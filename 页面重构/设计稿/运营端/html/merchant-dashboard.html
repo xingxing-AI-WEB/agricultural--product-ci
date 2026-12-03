@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>经营工作台 · 乡善集商家管理后台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：店铺抬头 */
+  .shop-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .shop-head .sh-name { font-size: var(--fs-20); font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  .shop-head .sh-meta { font-size: var(--fs-13); color: var(--text-body); display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px; }
+  .shop-head .sh-extra { margin-left: auto; display: flex; gap: 8px; }
+  /* 页级微调：待办方块 */
+  .todo-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 16px; }
+  .todo-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--r-8); padding: 16px 18px; }
+  .todo-card .tc-label { font-size: var(--fs-13); color: var(--text-body); display: flex; align-items: center; gap: 6px; }
+  .todo-card .tc-value { font-family: var(--font-serif); font-size: var(--fs-28); font-weight: 600; margin-top: 8px; line-height: 1.1; }
+  .todo-card .tc-foot { margin-top: 8px; font-size: var(--fs-12); color: var(--text-weak); }
+  .todo-card.zero { opacity: .55; }
+  .todo-card.zero .tc-value { color: var(--text-weak); }
+  /* 页级微调：库存预警列表 */
+  .warn-list .wl-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .warn-list .wl-row:last-child { border-bottom: none; }
+  .warn-list .wl-name { flex: 1; font-size: var(--fs-13); }
+  .warn-list .wl-qty { font-family: var(--font-serif); font-weight: 600; font-size: var(--fs-14); }
+</style>
+</head>
+<body>
+<div class="app-frame">
+
+  <!-- 侧栏：商家端 -->
+  <aside class="sidebar">
+    <div class="logo-row">
+      <div class="logo-mark">乡</div>
+      <div class="brand-name">乡善集</div>
+    </div>
+    <div class="brand-sub">商家管理后台</div>
+    <div class="menu-group-title">我的店</div>
+    <div class="menu-item active"><span class="mi-ico">⌂</span>经营工作台</div>
+    <div class="menu-item"><span class="mi-ico">▦</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">▤</span>订单管理</div>
+    <div class="menu-item"><span class="mi-ico">⤳</span>订单发货</div>
+    <div class="menu-item"><span class="mi-ico">◔</span>数据统计</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>到账记录</div>
+    <div class="menu-item"><span class="mi-ico">⚙</span>店铺设置</div>
+    <div class="menu-item"><span class="mi-ico">★</span>爱心与荣誉</div>
+    <div class="sidebar-footer">
+      <div class="avatar">石</div>
+      <div>石守山<br><span style="color:var(--brand-400);font-size:12px">助残农户 · 店主</span></div>
+    </div>
+  </aside>
+
+  <!-- 主区 -->
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">乡善集 › 我的店 › <b>经营工作台</b></div>
+      <div class="search-box">搜索订单、商品或农户 · Ctrl K</div>
+      <div class="topbar-right">
+        <span class="bell">🔔<span class="dot">3</span></span>
+        <span>石守山 · 山间集</span>
+      </div>
+    </header>
+
+    <div class="content">
+
+      <!-- 顶部 alert -->
+      <div class="alert warning">⚠ 店铺数据加载失败，当前展示最近一次缓存数据，请稍后下拉刷新重试。</div>
+
+      <!-- 店铺抬头 -->
+      <div class="panel-card">
+        <div class="pc-body">
+          <div class="shop-head">
+            <div>
+              <div class="sh-name">山间集·助残直供 <span class="badge success">营业中</span></div>
+              <div class="sh-meta">
+                <span>类型：助残农户店铺</span>
+                <span>营业时间：08:00 – 18:00</span>
+                <span>地址：浙江省杭州市临安区清凉峰镇白果村 12 号</span>
+              </div>
+            </div>
+            <div class="sh-extra">
+              <button class="btn">店铺设置</button>
+              <button class="btn primary">上新商品</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4 KPI -->
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">▤</span>今日订单</div>
+          <div class="kpi-value">12<span class="unit">单</span></div>
+          <div class="kpi-foot"><span class="kpi-delta up">↑ 3 单</span><span class="kpi-hint">已付款 12 单</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">¥</span>今日销售额</div>
+          <div class="kpi-value">¥328.50</div>
+          <div class="kpi-foot"><span class="kpi-delta up">↑ 11.2%</span><span class="kpi-hint">近 30 天日均 ¥296.10</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">⤳</span>待发货</div>
+          <div class="kpi-value" style="color:var(--danger)">3<span class="unit">单</span></div>
+          <div class="kpi-foot"><span class="kpi-hint">需当天处理，超时将影响履约</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">▦</span>在售商品</div>
+          <div class="kpi-value">24<span class="unit">件</span></div>
+          <div class="kpi-foot"><span class="kpi-hint">下架 2 / 共 26 件</span></div>
+        </div>
+      </div>
+
+      <!-- 4 待办方块（为 0 置灰不可点） -->
+      <div class="todo-grid">
+        <div class="todo-card">
+          <div class="tc-label"><span class="kpi-ico">⤳</span>待发货</div>
+          <div class="tc-value">3<span class="unit">单</span></div>
+          <div class="tc-foot">订单已付款，等待打包寄出</div>
+        </div>
+        <div class="todo-card">
+          <div class="tc-label"><span class="kpi-ico">📦</span>待收货</div>
+          <div class="tc-value">5<span class="unit">单</span></div>
+          <div class="tc-foot">等待买家确认收货</div>
+        </div>
+        <div class="todo-card">
+          <div class="tc-label"><span class="kpi-ico">↩</span>售后待处理</div>
+          <div class="tc-value" style="color:var(--danger)">1<span class="unit">单</span></div>
+          <div class="tc-foot">买家申请退款，待处理</div>
+        </div>
+        <div class="todo-card zero">
+          <div class="tc-label"><span class="kpi-ico">⚠</span>库存预警</div>
+          <div class="tc-value">0<span class="unit">项</span></div>
+          <div class="tc-foot">暂无库存预警，无需处理</div>
+        </div>
+      </div>
+
+      <!-- 两栏：近 7 日经营图表 + 库存预警列表 -->
+      <div class="two-col wide-left">
+        <div class="chart-box">
+          <div class="cb-title">近 7 日经营</div>
+          <div class="cb-sub">柱 = 销售额（元） · 线 = 订单数</div>
+          <svg viewBox="0 0 520 220" width="100%" style="display:block">
+            <!-- 网格线 -->
+            <line x1="30" y1="40" x2="510" y2="40" stroke="#E4E4E7" stroke-width="1"/>
+            <line x1="30" y1="95" x2="510" y2="95" stroke="#E4E4E7" stroke-width="1" stroke-dasharray="3 3"/>
+            <line x1="30" y1="150" x2="510" y2="150" stroke="#E4E4E7" stroke-width="1" stroke-dasharray="3 3"/>
+            <!-- 柱：销售额 -->
+            <rect x="40"  y="123" width="36" height="67"  rx="3" fill="#7DBB99"/>
+            <rect x="105" y="96"  width="36" height="94"  rx="3" fill="#7DBB99"/>
+            <rect x="170" y="109" width="36" height="81"  rx="3" fill="#7DBB99"/>
+            <rect x="235" y="70"  width="36" height="120" rx="3" fill="#7DBB99"/>
+            <rect x="300" y="87"  width="36" height="103" rx="3" fill="#7DBB99"/>
+            <rect x="365" y="50"  width="36" height="140" rx="3" fill="#7DBB99"/>
+            <rect x="430" y="64"  width="36" height="126" rx="3" fill="#7DBB99"/>
+            <!-- 线：订单数 -->
+            <polyline points="58,134.6 123,106.9 188,120.8 253,88.5 318,101.7 383,70 448,83.8"
+                      fill="none" stroke="#B45309" stroke-width="2" stroke-linejoin="round"/>
+            <circle cx="58"  cy="134.6" r="3.5" fill="#B45309"/>
+            <circle cx="123" cy="106.9" r="3.5" fill="#B45309"/>
+            <circle cx="188" cy="120.8" r="3.5" fill="#B45309"/>
+            <circle cx="253" cy="88.5"  r="3.5" fill="#B45309"/>
+            <circle cx="318" cy="101.7" r="3.5" fill="#B45309"/>
+            <circle cx="383" cy="70"    r="3.5" fill="#B45309"/>
+            <circle cx="448" cy="83.8"  r="3.5" fill="#B45309"/>
+            <!-- 日期 -->
+            <text x="58"  y="205" text-anchor="middle" font-size="11" fill="#A1A1AA">周一</text>
+            <text x="123" y="205" text-anchor="middle" font-size="11" fill="#A1A1AA">周二</text>
+            <text x="188" y="205" text-anchor="middle" font-size="11" fill="#A1A1AA">周三</text>
+            <text x="253" y="205" text-anchor="middle" font-size="11" fill="#A1A1AA">周四</text>
+            <text x="318" y="205" text-anchor="middle" font-size="11" fill="#A1A1AA">周五</text>
+            <text x="383" y="205" text-anchor="middle" font-size="11" fill="#A1A1AA">周六</text>
+            <text x="448" y="205" text-anchor="middle" font-size="11" fill="#A1A1AA">周日</text>
+          </svg>
+          <div style="display:flex;gap:16px;font-size:12px;color:var(--text-weak);margin-top:6px">
+            <span><i style="display:inline-block;width:10px;height:10px;background:#7DBB99;border-radius:2px;vertical-align:-1px;margin-right:4px"></i>销售额</span>
+            <span><i style="display:inline-block;width:10px;height:2px;background:#B45309;vertical-align:3px;margin-right:4px"></i>订单数</span>
+          </div>
+        </div>
+
+        <div class="panel-card" style="margin-bottom:0">
+          <div class="pc-head">
+            <div class="pc-title">库存预警</div>
+            <div class="pc-sub">≤ 5 件 · ≤ 2 件标红</div>
+          </div>
+          <div class="pc-body warn-list">
+            <div class="wl-row">
+              <span class="wl-name">临安山核桃（罐装）</span>
+              <span class="wl-qty" style="color:var(--danger)">2 件</span>
+              <span class="badge danger">补货</span>
+            </div>
+            <div class="wl-row">
+              <span class="wl-name">农家土蜂蜜 500g</span>
+              <span class="wl-qty" style="color:var(--amount-700)">5 件</span>
+              <span class="badge warning">关注</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 最近订单表 -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div class="pc-title">最近订单</div>
+          <div class="pc-sub">最近 5 笔</div>
+          <div class="pc-extra"><button class="btn sm ghost">查看全部 ›</button></div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>订单号</th><th>商品</th><th>实付</th><th>状态</th><th>下单时间</th><th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="cell-mono">MX20261128-0731</td>
+                <td>临安山核桃（罐装）× 1</td>
+                <td class="cell-amount">¥49.90</td>
+                <td><span class="badge warning">待发货</span></td>
+                <td class="cell-weak">11-28 09:12</td>
+                <td><div class="row-actions"><span class="act">去发货</span></div></td>
+              </tr>
+              <tr>
+                <td class="cell-mono">MX20261128-0702</td>
+                <td>农家土蜂蜜 500g × 1</td>
+                <td class="cell-amount">¥38.00</td>
+                <td><span class="badge warning">待发货</span></td>
+                <td class="cell-weak">11-28 08:47</td>
+                <td><div class="row-actions"><span class="act">去发货</span></div></td>
+              </tr>
+              <tr>
+                <td class="cell-mono">MX20261127-0655</td>
+                <td>高山云雾绿茶 × 2</td>
+                <td class="cell-amount">¥96.00</td>
+                <td><span class="badge info">待收货</span></td>
+                <td class="cell-weak">11-27 19:30</td>
+                <td><div class="row-actions"><span class="act weak">查看</span></div></td>
+              </tr>
+              <tr>
+                <td class="cell-mono">MX20261127-0611</td>
+                <td>笋干烧肉料包 × 3</td>
+                <td class="cell-amount">¥57.30</td>
+                <td><span class="badge danger">售后中</span></td>
+                <td class="cell-weak">11-27 16:05</td>
+                <td><div class="row-actions"><span class="act danger">处理</span></div></td>
+              </tr>
+              <tr>
+                <td class="cell-mono">MX20261126-0580</td>
+                <td>山泉米 5kg × 1</td>
+                <td class="cell-amount">¥45.00</td>
+                <td><span class="badge success">已完成</span></td>
+                <td class="cell-weak">11-26 11:24</td>
+                <td><div class="row-actions"><span class="act weak">查看</span></div></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="pager">
+          <span>共 128 条</span>
+          <span class="pages">
+            <span class="pg">‹</span>
+            <span class="pg active">1</span>
+            <span class="pg">2</span>
+            <span class="pg">3</span>
+            <span class="pg">›</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§7.1 · 页面标识：merchant-dashboard（商家端）</div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

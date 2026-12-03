@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>自捐拦截复核 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：KPI 两卡 + 弹窗内单选/说明 */
+  .kpi-pair { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-bottom: 16px; }
+  .radio-line { display: flex; flex-wrap: wrap; gap: 10px; font-size: var(--fs-13); }
+  .radio-line label {
+    display: inline-flex; align-items: center; gap: 6px;
+    border: 1px solid var(--border); border-radius: var(--r-6);
+    padding: 7px 14px; color: var(--text-body); cursor: default;
+  }
+  .radio-line label.checked { border-color: var(--brand-600); background: var(--brand-100); color: var(--brand-700); font-weight: 500; }
+  .dlg-note { font-size: var(--fs-12); color: var(--text-weak); margin-bottom: 8px; }
+  .dm-section-title { font-size: var(--fs-13); font-weight: 600; margin: 14px 0 8px; }
+  .dm-section-title:first-child { margin-top: 0; }
+  .risk-hint { color: var(--danger); font-weight: 500; }
+</style>
+</head>
+<body>
+
+<div class="app-frame">
+  <aside class="sidebar">
+    <div class="logo-row"><div class="logo-mark">乡</div><div class="brand-name">乡善集</div></div>
+    <div class="brand-sub">运营管理平台</div>
+
+    <div class="menu-group-title">支撑</div>
+    <div class="menu-item"><span class="mi-ico">●</span>工作台</div>
+    <div class="menu-item"><span class="mi-ico">●</span>数据统计</div>
+
+    <div class="menu-group-title">人和货</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>农户管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>用户查询</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>店铺管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>订单管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>发货与收货</div>
+
+    <div class="menu-group-title">钱 · 资金与结算</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>分账参数配置</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>结算管理</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>分销佣金</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>资金台账</div>
+    <div class="menu-item"><span class="mi-ico">¥</span>结算对账</div>
+    <div class="menu-item"><span class="mi-ico">♥</span>爱心值台账</div>
+    <div class="menu-item"><span class="mi-ico">♥</span>爱心值兑换单</div>
+    <div class="menu-item"><span class="mi-ico">♥</span>爱心捐赠台账</div>
+    <div class="menu-item"><span class="mi-ico">♥</span>公益时长台账</div>
+    <div class="menu-item active"><span class="mi-ico">♥</span>自捐拦截复核</div>
+
+    <div class="sidebar-footer">
+      <div class="avatar">营</div>
+      <div>运营·林青<br><span style="color:var(--brand-400);font-size:12px;">平台运营组</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">乡善集 › <b>钱 · 资金与结算 › 自捐拦截复核</b></div>
+      <div class="search-box">⌕ 搜索订单、商品或农户 <span style="margin-left:auto;">Ctrl K</span></div>
+      <div class="topbar-right">
+        <div class="bell">🔔<span class="dot">5</span></div>
+        <div>运营·林青 ▾</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="page-head">
+        <div>
+          <div class="ph-title">自捐拦截复核</div>
+          <div class="ph-sub">商家自捐拦截事件复核台 · 确认违规 / 误报放行（定性是审计结论，改判受服务端校验约束）</div>
+        </div>
+        <div class="ph-extra">
+          <span class="badge info">拦截规则：店主直绑 / 家人代管 / 店铺挂靠</span>
+        </div>
+      </div>
+
+      <!-- 2 KPI：待复核数 / 事件总数 -->
+      <div class="kpi-pair">
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">①</span>待复核数</div>
+          <div class="kpi-value">6<span class="unit">起</span></div>
+          <div class="kpi-foot"><span class="badge danger">待复核</span> · 需在复核台逐起定性</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">②</span>事件总数</div>
+          <div class="kpi-value">187<span class="unit">起</span></div>
+          <div class="kpi-foot">本月自捐拦截全量事件 · 含已复核 181 起</div>
+        </div>
+      </div>
+
+      <!-- 复核台主面板：工具栏 + 事件表格 + 分页 -->
+      <div class="panel-card">
+        <!-- 工具栏：状态胶囊 + 规则下拉 + 用户 ID 精确输入 + 查询 -->
+        <div class="toolbar">
+          <div class="filter-tabs">
+            <div class="filter-tab active">全部<span class="badge">187</span></div>
+            <div class="filter-tab danger">待复核<span class="badge">6</span></div>
+            <div class="filter-tab">已确认违规</div>
+            <div class="filter-tab">已误报放行</div>
+          </div>
+          <select class="select">
+            <option>全部规则</option>
+            <option>店主直绑</option>
+            <option>家人代管</option>
+            <option>店铺挂靠</option>
+          </select>
+          <input class="input" type="text" placeholder="用户 ID（精确匹配）">
+          <button class="btn primary" type="button">查询</button>
+        </div>
+
+        <!-- 事件表格 -->
+        <div class="pc-body no-pad">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>事件 ID</th>
+                  <th>用户</th>
+                  <th>命中规则</th>
+                  <th>目标</th>
+                  <th>尝试个数</th>
+                  <th>拦截时间</th>
+                  <th>复核状态</th>
+                  <th>复核人 / 时间</th>
+                  <th style="width:110px;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="cell-mono">RE20261129007</td>
+                  <td>韦守田<div class="cell-weak">ID 7634</div></td>
+                  <td><span class="badge warning">店主直绑</span></td>
+                  <td>自捐目标用户本人</td>
+                  <td>3</td>
+                  <td class="cell-weak">2026-11-29 21:42</td>
+                  <td><span class="badge danger">待复核</span></td>
+                  <td class="cell-weak">—</td>
+                  <td><div class="row-actions"><a class="act" href="#">复核</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">RE20261129006</td>
+                  <td>蓝阿婆<div class="cell-weak">ID 7712</div></td>
+                  <td><span class="badge warning">家人代管</span></td>
+                  <td>代管账户自捐目标</td>
+                  <td>2</td>
+                  <td class="cell-weak">2026-11-29 20:15</td>
+                  <td><span class="badge danger">待复核</span></td>
+                  <td class="cell-weak">—</td>
+                  <td><div class="row-actions"><a class="act" href="#">复核</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">RE20261128014</td>
+                  <td>石守业<div class="cell-weak">ID 7108</div></td>
+                  <td><span class="badge warning">店铺挂靠</span></td>
+                  <td>挂靠店铺自捐目标</td>
+                  <td>4</td>
+                  <td class="cell-weak">2026-11-28 18:03</td>
+                  <td><span class="badge danger">待复核</span></td>
+                  <td class="cell-weak">—</td>
+                  <td><div class="row-actions"><a class="act" href="#">复核</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">RE20261128011</td>
+                  <td>梁秀兰<div class="cell-weak">ID 7321</div></td>
+                  <td><span class="badge warning">店主直绑</span></td>
+                  <td>自捐目标用户本人</td>
+                  <td>1</td>
+                  <td class="cell-weak">2026-11-28 16:26</td>
+                  <td><span class="badge success">已确认违规</span></td>
+                  <td>运营·林青<div class="cell-weak">2026-11-28 17:02</div></td>
+                  <td><div class="row-actions"><a class="act weak" href="#">已复核（完成）</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">RE20261127019</td>
+                  <td>陈石保<div class="cell-weak">ID 7455</div></td>
+                  <td><span class="badge warning">家人代管</span></td>
+                  <td>代管账户自捐目标</td>
+                  <td>2</td>
+                  <td class="cell-weak">2026-11-27 22:48</td>
+                  <td><span class="badge info">已误报放行</span></td>
+                  <td>运营·周敏<div class="cell-weak">2026-11-27 23:10</div></td>
+                  <td><div class="row-actions"><a class="act weak" href="#">已复核（完成）</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">RE20261127016</td>
+                  <td>韦小满<div class="cell-weak">ID 8201</div></td>
+                  <td><span class="badge warning">店铺挂靠</span></td>
+                  <td>挂靠店铺自捐目标</td>
+                  <td>5</td>
+                  <td class="cell-weak">2026-11-27 14:37</td>
+                  <td><span class="badge success">已确认违规</span></td>
+                  <td>运营·林青<div class="cell-weak">2026-11-27 15:20</div></td>
+                  <td><div class="row-actions"><a class="act weak" href="#">已复核（完成）</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">RE20261126008</td>
+                  <td>蓝守成<div class="cell-weak">ID 7690</div></td>
+                  <td><span class="badge warning">店主直绑</span></td>
+                  <td>自捐目标用户本人</td>
+                  <td>1</td>
+                  <td class="cell-weak">2026-11-26 11:52</td>
+                  <td><span class="badge danger">待复核</span></td>
+                  <td class="cell-weak">—</td>
+                  <td><div class="row-actions"><a class="act" href="#">复核</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">RE20261126005</td>
+                  <td>石秀英<div class="cell-weak">ID 7553</div></td>
+                  <td><span class="badge warning">家人代管</span></td>
+                  <td>代管账户自捐目标</td>
+                  <td>3</td>
+                  <td class="cell-weak">2026-11-26 09:18</td>
+                  <td><span class="badge info">已误报放行</span></td>
+                  <td>运营·周敏<div class="cell-weak">2026-11-26 09:45</div></td>
+                  <td><div class="row-actions"><a class="act weak" href="#">已复核（完成）</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">RE20261125022</td>
+                  <td>梁金兰<div class="cell-weak">ID 7844</div></td>
+                  <td><span class="badge warning">店铺挂靠</span></td>
+                  <td>挂靠店铺自捐目标</td>
+                  <td>2</td>
+                  <td class="cell-weak">2026-11-25 19:04</td>
+                  <td><span class="badge success">已确认违规</span></td>
+                  <td>运营·林青<div class="cell-weak">2026-11-25 19:50</div></td>
+                  <td><div class="row-actions"><a class="act weak" href="#">已复核（完成）</a></div></td>
+                </tr>
+                <tr>
+                  <td class="cell-mono">RE20261125018</td>
+                  <td>韦大勇<div class="cell-weak">ID 7926</div></td>
+                  <td><span class="badge warning">店主直绑</span></td>
+                  <td>自捐目标用户本人</td>
+                  <td>1</td>
+                  <td class="cell-weak">2026-11-25 10:33</td>
+                  <td><span class="badge danger">待复核</span></td>
+                  <td class="cell-weak">—</td>
+                  <td><div class="row-actions"><a class="act" href="#">复核</a></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pager">
+          <span>共 187 条事件</span>
+          <div class="pages">
+            <span class="pg">‹</span>
+            <span class="pg active">1</span>
+            <span class="pg">2</span>
+            <span class="pg">3</span>
+            <span class="pg">19</span>
+            <span class="pg">›</span>
+            <span class="cell-weak">10 条/页</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 复核弹窗 mock（标注弹窗态）：info 提示 + 用户/规则 + 复核结论单选 + 复核说明 -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div>
+            <div class="pc-title">弹窗态示意</div>
+            <div class="pc-sub">复核弹窗（RiskEventReviewDialog）：确认违规 / 误报放行，定性为审计结论，改判受服务端校验</div>
+          </div>
+        </div>
+        <div class="pc-body">
+          <div class="dlg-note">「复核」打开复核弹窗 · 以 RE20261129007（待复核）为例，误报放行时复核说明必填</div>
+          <div class="dialog-mock">
+            <div class="dm-mask-note"></div>
+            <div class="dm-head">复核拦截事件 · RE20261129007<span class="dm-close">×</span></div>
+            <div class="dm-body">
+
+              <!-- info：定性是审计结论，反方向改判服务端 40908 拒绝 -->
+              <div class="alert info" style="margin:0 0 14px;">
+                <span>ℹ</span>
+                <div>定性是审计结论：确认违规与误报放行一经提交不可反悔；<b>反方向改判将被服务端拒绝（40908）</b>，请一次核对后提交。</div>
+              </div>
+
+              <!-- 用户 / 规则 desc-list -->
+              <div class="dm-section-title">事件信息</div>
+              <div class="desc-list">
+                <div class="desc-item"><div class="dl">事件 ID</div><div class="dd cell-mono">RE20261129007</div></div>
+                <div class="desc-item"><div class="dl">用户</div><div class="dd">韦守田<div class="cell-weak">ID 7634</div></div></div>
+                <div class="desc-item"><div class="dl">命中规则</div><div class="dd"><span class="badge warning">店主直绑</span></div></div>
+                <div class="desc-item"><div class="dl">自捐目标</div><div class="dd">自捐目标用户本人</div></div>
+                <div class="desc-item"><div class="dl">尝试个数</div><div class="dd">3 次（均已被拦截）</div></div>
+                <div class="desc-item"><div class="dl">拦截时间</div><div class="dd cell-weak">2026-11-29 21:42</div></div>
+              </div>
+
+              <!-- 复核结论单选 -->
+              <div class="dm-section-title">复核结论<span class="req" style="color:var(--danger);margin-left:4px;">*</span></div>
+              <div class="radio-line">
+                <label class="checked"><input type="radio" name="review" checked> 确认违规</label>
+                <label><input type="radio" name="review"> 误报放行</label>
+              </div>
+
+              <!-- 复核说明输入（误报放行必填） -->
+              <div class="form-row">
+                <div class="fr-label"><span class="req">*</span>复核说明</div>
+                <div class="fr-control">
+                  <input class="input" style="width:100%;" type="text" placeholder="选填（确认违规）/ 必填（误报放行），如：经与商家电话核实，系家人共用设备误操作，非蓄意自捐">
+                  <div class="cell-weak risk-hint" style="margin-top:6px;">选择「误报放行」时说明必填，否则提交将被拦截。</div>
+                </div>
+              </div>
+            </div>
+            <div class="dm-foot">
+              <button class="btn" type="button">取消</button>
+              <button class="btn primary" type="button">提交复核</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§4.10 · 页面标识：risk-events</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

@@ -227,3 +227,39 @@
 .mr-pb {
   height: calc(40rpx + env(safe-area-inset-bottom));
 }
+
+
+/* ---------------- 待评价提示条（设计稿 M04） ---------------- */
+.mrtipbar {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 6rpx 4rpx 18rpx;
+}
+.mrtipbar-t {
+  flex: 1;
+  min-width: 0;
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #C9642F;
+  line-height: 1.4;
+}
+.mrtipbar-go {
+  flex: 0 0 auto;
+  font-size: 24rpx;
+  color: #2F5C46;
+  font-weight: 600;
+}
+
+/* 待评价商品行右侧的价格（设计稿 M04） */
+.mritem-price {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  margin-left: 12rpx;
+  font-size: 28rpx;
+  font-weight: 700;
+}
+.mritem-price .cur {
+  font-size: 0.72em;
+  margin-right: 1rpx;
+}

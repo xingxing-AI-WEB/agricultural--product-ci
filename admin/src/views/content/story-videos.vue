@@ -1,4 +1,15 @@
 <script setup lang="ts">
+/**
+ * 短视频内容（A18 · 对齐第二套设计稿）
+ *
+ * 定位：批量上传 → 绑定商家/商品 → 转码（轮询）→ 发布到首页。
+ * 业务红线（不可破坏）：
+ *  - 一条视频绑一个商家 + 多个商品（其中一个是主商品），首页署名必填；
+ *  - status queued→processing→ready→published + failed/disabled/uploaded，
+ *    发布必须转码 ready（后端校验 videoUrl + ready），canXxx 一律以后端下发为准；
+ *  - 每 3 秒轮询转码状态，失败 3 次自动停；createLoadGuard 序号守卫 + runLoad 兜底；
+ *  - 撤回/停用/批量停用二次确认；失败重试、草稿标注、规格提示保留。
+ */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -10,6 +21,7 @@ import {
 import { PERM } from '@/config/constants'
 import { MAX_VIDEO_UPLOAD_MB } from '@/config/upload'
 import PanelCard from '@/components/PanelCard.vue'
+import FilterTabs from '@/components/FilterTabs.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import Pager from '@/components/Pager.vue'
 import { createLoadGuard } from '@/utils/seq'
@@ -31,6 +43,7 @@ const uploading = ref(false)
 const fileInput = ref<HTMLInputElement>()
 const progressText = ref('')
 const selectedRows = ref<StoryVideoItem[]>([])
+const tableRef = ref<{ clearSelection: () => void }>()
 const farmerFilterId = ref(Number(route.query.farmerId) || 0)
 
 const target = reactive({
@@ -54,12 +67,8 @@ const editForm = reactive({
 })
 
 /*
- * 状态筛选（2026-11-26，P3）。
- *
- * 关键修正：原来只有 `ready → 可发布`，而「发布」动作把 status 设回 ready、
- * 只改 enabled=true —— 所以「可发布」Tab 里必然混着已发布的视频。
- * 现在后端把 PUBLISHED 提升为独立状态，这里补上「已发布」Tab，
- * 两者互斥，点「可发布」看到的就一定都是还没上线的。
+ * 状态筛选（P3）：ready 与 published 互斥，published 是独立状态；
+ * 原实现把发布压成 ready+enabled，可发布列表混着已发布视频，已由后端修正。
  */
 const tabs = [
   { key: 'all', name: '全部' },
@@ -67,7 +76,7 @@ const tabs = [
   { key: 'processing', name: '转码中' },
   { key: 'ready', name: '可发布' },
   { key: 'published', name: '已发布' },
-  { key: 'failed', name: '失败' },
+  { key: 'failed', name: '失败', danger: true },
   { key: 'disabled', name: '已停用' },
 ]
 
@@ -81,11 +90,7 @@ const targetGoods = computed(() =>
 )
 const hasProcessing = computed(() => list.value.some((x) => x.status === 'queued' || x.status === 'processing'))
 
-/*
- * 徽标色调（2026-11-26，P3）：优先用后端下发的 statusTone，
- * 后端没给时才本地兜底，避免前后端两套判断再次分叉。
- * published 与 ready 都要有独立语义：前者已上线、后者待上线。
- */
+/** 徽标色调：优先后端下发的 statusTone，前端兜底只作备用 */
 function statusTone(row: StoryVideoItem): 'g' | 'o' | 'r' | 'b' | 'n' {
   if (row.statusTone) return row.statusTone
   if (row.status === 'ready' || row.status === 'published') return 'g'
@@ -165,8 +170,8 @@ function onTargetGoods(): void {
   resetTargetName()
 }
 
-function onTab(key: string): void {
-  status.value = key
+function onTab(key: string | number): void {
+  status.value = String(key)
   pageNum.value = 1
   load()
 }
@@ -297,7 +302,6 @@ async function saveEdit(): Promise<void> {
   if (row.status === 'uploaded' || row.status === 'failed') {
     ElMessage.success('已保存并进入转码队列')
   } else if (row.status === 'disabled') {
-    // 绑定不会自动改变发布状态：明确告诉运营下一步，避免以为「保存了就该上线」
     ElMessage.success('已保存；该视频仍为停用，点击「发布」可重新上架')
   } else {
     ElMessage.success('已保存')
@@ -309,7 +313,6 @@ async function saveEdit(): Promise<void> {
 type StoryVideoAction = 'retry' | 'publish' | 'unpublish' | 'disable'
 
 async function doAction(row: StoryVideoItem, action: StoryVideoAction): Promise<void> {
-  // 撤回是「下线但保留成品」，与停用语义不同，文案要区分开，避免运营误解
   if (action === 'disable' || action === 'unpublish') {
     const isUnpublish = action === 'unpublish'
     try {
@@ -346,7 +349,6 @@ function relatedGoodsText(row: StoryVideoItem): string {
 }
 
 async function batchAction(action: 'retry' | 'publish' | 'unpublish' | 'disable'): Promise<void> {
-  // 2026-11-26（P3）：批量筛选也改用 canXxx（源自单一 status），不再看 enabled
   const rows = selectedRows.value.filter((row) => {
     if (action === 'retry') return row.canRetry
     if (action === 'publish') return row.canPublish
@@ -380,6 +382,8 @@ async function batchAction(action: 'retry' | 'publish' | 'unpublish' | 'disable'
     }
   }
   ElMessage.success(`已处理 ${done}/${rows.length} 条`)
+  tableRef.value?.clearSelection()
+  selectedRows.value = []
   await load()
 }
 
@@ -425,95 +429,116 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="page">
-    <PanelCard title="短视频内容" subtitle="一条视频绑定一个商家和一个商品，转码完成后才能发布到首页">
-      <template #extra>
+    <!-- 页头：标题独立成行（设计稿 A18），主按钮批量上传 -->
+    <div class="page-head">
+      <div class="ph-main">
+        <div class="ph-title">短视频内容</div>
+        <div class="ph-sub">一条视频绑定一个商家和一个商品，转码完成后才能发布到首页</div>
+      </div>
+      <div class="ph-actions">
         <el-button v-perm="PERM.FARMER_STORY_EDIT" type="primary" :loading="uploading" @click="pickFiles">
-          批量上传视频
+          <el-icon class="btn-ic"><UploadFilled /></el-icon>批量上传视频
         </el-button>
         <input ref="fileInput" type="file" accept=".mp4,.mov,video/mp4,video/quicktime" multiple hidden @change="uploadFiles" />
-      </template>
-
-      <el-alert
-        v-if="farmerFilterId"
-        class="farmer-filter-alert"
-        type="info"
-        :closable="false"
-        show-icon
-      >
-        当前仅查看「{{ farmerFilterName }}」的视频。
-        <el-button link type="primary" @click="clearFarmerFilter">查看全部农户</el-button>
-      </el-alert>
-
-      <div class="upload-target">
-        <el-select v-model="target.farmerIndex" filterable placeholder="选择商家" @change="onTargetFarmer">
-          <el-option v-for="(f, i) in options" :key="f.farmerId" :label="f.name" :value="i" />
-        </el-select>
-        <el-select
-          v-model="target.goodsIds"
-          multiple
-          filterable
-          collapse-tags
-          placeholder="可选关联多个商品"
-          @change="onTargetGoods"
-        >
-          <el-option
-            v-for="(g, i) in targetFarmer?.goods ?? []"
-            :key="g.goodsId"
-            :label="`${g.name}${g.status === 1 ? '' : '（草稿）'}`"
-            :value="g.goodsId"
-          />
-        </el-select>
-        <el-select
-          v-if="target.goodsIds.length > 1"
-          v-model="target.primaryGoodsId"
-          placeholder="主商品"
-          @change="onTargetGoods"
-        >
-          <el-option
-            v-for="g in targetFarmer?.goods.filter((x) => target.goodsIds.includes(x.goodsId)) ?? []"
-            :key="g.goodsId"
-            :label="`主商品：${g.name}`"
-            :value="g.goodsId"
-          />
-        </el-select>
-        <el-input v-model="target.displayName" maxlength="128" placeholder="首页署名（必填），如：张三蜂蜜" />
-        <el-input v-model="target.title" maxlength="128" placeholder="视频标题（可选）" />
       </div>
-      <el-input
-        v-model="target.description"
-        type="textarea"
-        :rows="2"
-        maxlength="500"
-        show-word-limit
-        placeholder="视频补充说明（可选）"
-        class="description"
-      />
-      <el-alert
-        type="info"
-        :closable="false"
-        show-icon
-        :title="`支持 MP4/MOV，单文件不超过 ${maxVideoMB}MB、时长不超过 ${Math.round(maxDurationSec / 60)} 分钟；上传后统一转为 720×1280、H.264/AAC、faststart。`"
-      />
-      <div v-if="progressText" class="progress">{{ progressText }}</div>
+    </div>
 
-      <div class="tabs">
-        <span v-for="t in tabs" :key="t.key" class="tab" :class="{ on: status === t.key }" @click="onTab(t.key)">
-          {{ t.name }}
-        </span>
+    <!-- 农户筛选上下文 alert（从农户详情进入时） -->
+    <el-alert
+      v-if="farmerFilterId"
+      class="ctx-alert"
+      type="info"
+      :closable="false"
+      show-icon
+    >
+      当前仅查看「{{ farmerFilterName }}」的视频。
+      <el-button link type="primary" @click="clearFarmerFilter">查看全部农户</el-button>
+    </el-alert>
+
+    <!-- 面板：上传目标配置区 + 筛选 + 批量条 + 表格 -->
+    <PanelCard body-class="no-pad">
+      <div class="panel-pad">
+        <div class="section-title">上传目标配置</div>
+        <div class="upload-target">
+          <div class="target-row">
+            <el-select v-model="target.farmerIndex" filterable placeholder="绑定商家" @change="onTargetFarmer">
+              <el-option v-for="(f, i) in options" :key="f.farmerId" :label="f.name" :value="i" />
+            </el-select>
+            <el-select
+              v-model="target.goodsIds"
+              multiple
+              filterable
+              collapse-tags
+              placeholder="关联商品（可多选）"
+              @change="onTargetGoods"
+            >
+              <el-option
+                v-for="g in targetFarmer?.goods ?? []"
+                :key="g.goodsId"
+                :label="`${g.name}${g.status === 1 ? '' : '（草稿）'}`"
+                :value="g.goodsId"
+              />
+            </el-select>
+            <el-select
+              v-if="target.goodsIds.length > 1"
+              v-model="target.primaryGoodsId"
+              placeholder="主商品"
+              @change="onTargetGoods"
+            >
+              <el-option
+                v-for="g in targetFarmer?.goods.filter((x) => target.goodsIds.includes(x.goodsId)) ?? []"
+                :key="g.goodsId"
+                :label="`主商品：${g.name}`"
+                :value="g.goodsId"
+              />
+            </el-select>
+          </div>
+          <div class="target-row second">
+            <el-input v-model="target.displayName" maxlength="128" placeholder="首页署名（必填）" />
+            <el-input v-model="target.title" maxlength="128" placeholder="标题（可选）" />
+            <el-input
+              v-model="target.description" type="textarea" :rows="2" maxlength="500" show-word-limit
+              placeholder="说明（可选）" class="description"
+            />
+          </div>
+        </div>
+        <el-alert
+          class="spec-alert"
+          type="info"
+          :closable="false"
+          show-icon
+          :title="`建议 720×720、≤${maxVideoMB}MB；支持 MP4/MOV，时长不超过 ${Math.round(maxDurationSec / 60)} 分钟，上传后自动转码为 720×1280、H.264/AAC、faststart。`"
+        />
+        <div v-if="progressText" class="progress">{{ progressText }}</div>
+      </div>
+
+      <!-- 工具栏：状态胶囊 + 搜索 -->
+      <div class="filter-bar tool-row">
+        <FilterTabs :model-value="status" :options="tabs" @update:model-value="onTab" />
         <div class="spacer" />
-        <el-input v-model="keyword" clearable placeholder="搜商家、商品、标题" @keyup.enter="load()" />
-        <el-button @click="load()">查询</el-button>
+        <el-input v-model="keyword" clearable placeholder="搜商家、商品、标题" class="w-search" @keyup.enter="load()" @clear="load()">
+          <template #prefix><el-icon><Search /></el-icon></template>
+        </el-input>
+        <el-button type="primary" @click="load()">查询</el-button>
       </div>
 
-      <div class="batch">
-        <span class="batch-count">已选 {{ selectedRows.length }} 条</span>
+      <!-- 批量操作栏：已选 N 条 + 失败重试/批量发布/撤回/停用 -->
+      <div v-if="selectedRows.length" class="bulk-bar">
+        <span class="bulk-count">已选 {{ selectedRows.length }} 条</span>
         <el-button size="small" :disabled="!selectedRows.length" @click="batchAction('retry')">失败重试</el-button>
-        <el-button size="small" type="success" :disabled="!selectedRows.length" @click="batchAction('publish')">批量发布</el-button>
-        <el-button size="small" type="info" :disabled="!selectedRows.length" @click="batchAction('unpublish')">批量撤回</el-button>
-        <el-button size="small" type="danger" :disabled="!selectedRows.length" @click="batchAction('disable')">批量停用</el-button>
+        <el-button size="small" type="primary" :disabled="!selectedRows.length" @click="batchAction('publish')">批量发布</el-button>
+        <el-button size="small" :disabled="!selectedRows.length" @click="batchAction('unpublish')">批量撤回</el-button>
+        <el-button size="small" :disabled="!selectedRows.length" @click="batchAction('disable')">批量停用</el-button>
       </div>
 
-      <el-table v-loading="loading" :data="list" empty-text="还没有视频，请按上面的目标批量上传" @selection-change="onSelectionChange">
+      <el-table
+        ref="tableRef"
+        v-loading="loading"
+        :data="list"
+        empty-text="还没有视频，请按上面的目标批量上传"
+        class="sv-table"
+        @selection-change="onSelectionChange"
+      >
         <el-table-column type="selection" width="46" />
         <el-table-column label="视频" width="150">
           <template #default="{ row }">
@@ -521,7 +546,7 @@ onBeforeUnmount(() => {
             <div v-else class="thumb thumb-empty">{{ row.statusText }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="首页署名 / 标题" min-width="210">
+        <el-table-column label="署名 / 标题" min-width="210">
           <template #default="{ row }">
             <div class="name">{{ row.displayName || '待绑定' }}</div>
             <div class="sub">{{ row.title || '—' }}</div>
@@ -530,27 +555,20 @@ onBeforeUnmount(() => {
         <el-table-column label="商家 / 商品" min-width="180">
           <template #default="{ row }">
             <div>{{ row.farmerName || '—' }}</div>
-            <div class="sub">
-              {{ relatedGoodsText(row) }}
-            </div>
+            <div class="sub">{{ relatedGoodsText(row) }}</div>
           </template>
         </el-table-column>
         <el-table-column label="规格" width="120">
           <template #default="{ row }">
-            <span v-if="row.durationSec">{{ row.width }}×{{ row.height }} · {{ row.durationSec }}s</span>
-            <span v-else>—</span>
+            <span v-if="row.durationSec" class="text-muted">{{ row.width }}×{{ row.height }} · {{ row.durationSec }}s</span>
+            <span v-else class="text-muted">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="状态" min-width="150">
+        <el-table-column label="状态" min-width="160">
           <template #default="{ row }">
-            <!--
-              2026-11-26（P3）：文案只看 status，不再用 enabled 覆盖。
-              原来这里是 `row.enabled ? '已发布' : row.statusText`，把「已发布」
-              压在「可发布」上，导致同一行一会儿显示可发布一会儿显示已发布，
-              且与左侧 Tab 的过滤口径不一致（Tab 只按 status 过滤）。
-            -->
+            <!-- 文案只看 status，不再用 enabled 覆盖；转码中显示进度 -->
             <StatusBadge :tone="statusTone(row)" :text="row.statusText" />
-            <div v-if="row.errorMessage" class="error">{{ row.errorMessage }}</div>
+            <div v-if="row.errorMessage" class="fail-reason">{{ row.errorMessage }}</div>
           </template>
         </el-table-column>
         <el-table-column label="上传人 / 时间" min-width="170">
@@ -561,7 +579,7 @@ onBeforeUnmount(() => {
         </el-table-column>
         <el-table-column label="操作" width="240" fixed="right">
           <template #default="{ row }">
-            <!-- 2026-11-26（P3）：按钮可见性全部按后端下发的 canXxx（源自单一 status） -->
+            <!-- 按钮可见性全部按后端下发的 canXxx（源于单一 status） -->
             <el-button v-if="row.status !== 'processing' && row.status !== 'queued'" link type="primary" @click="openEdit(row)">绑定</el-button>
             <el-button v-if="row.canRetry" link type="warning" @click="doAction(row, 'retry')">重试</el-button>
             <el-button v-if="row.canPublish" link type="success" @click="doAction(row, 'publish')">发布</el-button>
@@ -570,9 +588,11 @@ onBeforeUnmount(() => {
           </template>
         </el-table-column>
       </el-table>
+
       <Pager v-model:page-num="pageNum" :total="total" :page-size="pageSize" unit="条视频" @update:page-num="load()" />
     </PanelCard>
 
+    <!-- 绑定商家与商品弹窗 -->
     <el-dialog v-model="editVisible" title="绑定商家与商品" width="560px">
       <el-form label-width="90px">
         <el-form-item label="商家">
@@ -583,9 +603,9 @@ onBeforeUnmount(() => {
         <el-form-item label="商品">
           <el-select v-model="editForm.goodsIds" multiple filterable collapse-tags placeholder="可不关联商品">
             <el-option
-              v-for="(g, i) in options[editForm.farmerIndex]?.goods ?? []"
+              v-for="g in options[editForm.farmerIndex]?.goods ?? []"
               :key="g.goodsId"
-              :label="g.name"
+              :label="`${g.name}${g.status === 1 ? '' : '（草稿）'}`"
               :value="g.goodsId"
             />
           </el-select>
@@ -602,7 +622,6 @@ onBeforeUnmount(() => {
             />
           </el-select>
         </el-form-item>
-        <!-- 上传时强制必填，编辑这里也要一致：否则可以在编辑里把署名清空 -->
         <el-form-item label="首页署名" required><el-input v-model="editForm.displayName" maxlength="128" /></el-form-item>
         <el-form-item label="标题"><el-input v-model="editForm.title" maxlength="128" /></el-form-item>
         <el-form-item label="说明"><el-input v-model="editForm.description" type="textarea" :rows="3" maxlength="500" /></el-form-item>
@@ -616,55 +635,51 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped lang="scss">
-.farmer-filter-alert {
-  margin-bottom: 14px;
-}
+.ctx-alert { margin-bottom: 0; }
+.btn-ic { margin-right: 4px; }
 
-.upload-target {
-  display: grid;
-  grid-template-columns: 180px 200px 1fr 1fr;
+.panel-pad { padding: 16px; }
+.section-title {
+  margin-bottom: 10px;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-bold);
+  color: var(--ink);
+}
+.upload-target { margin-bottom: 10px; }
+.target-row {
+  display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-bottom: 10px;
+  > * { flex: 1 1 180px; max-width: 340px; }
+  &.second > * { flex: 1 1 220px; max-width: none; }
+  .description { flex: 2 1 320px; }
 }
-.description { margin-bottom: 10px; }
+.spec-alert { margin-bottom: 0; }
 .progress {
-  margin: 10px 0;
-  font-size: 12px;
+  margin-top: 10px;
+  font-size: var(--fs-xs);
   color: var(--ink-2);
 }
-.tabs {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 16px 0 12px;
-}
-.tab {
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: var(--paper-2);
-  color: var(--ink-2);
-  cursor: pointer;
-  font-size: 12px;
-}
-.tab.on { color: #fff; background: #2e6b4a; }
-.spacer { flex: 1; }
-.batch {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-.batch-count {
-  margin-right: 4px;
-  color: var(--ink-3);
-  font-size: 12px;
+.tool-row { border-top: 1px solid var(--line); }
+.w-search { width: 240px; }
+.sv-table :deep(th.el-table__cell) { background: var(--bg) !important; }
+.fail-reason {
+  margin-top: 4px;
+  max-width: 180px;
+  color: var(--red);
+  font-size: var(--fs-xs);
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .thumb {
   display: block;
-  width: 92px;
-  height: 116px;
-  border-radius: 8px;
-  background: #161b18;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-md);
+  background: var(--ink);
   object-fit: cover;
 }
 .thumb-empty {
@@ -672,9 +687,9 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   color: var(--ink-3);
-  font-size: 12px;
+  font-size: var(--fs-xs);
+  text-align: center;
 }
-.name { font-weight: 600; }
-.sub { margin-top: 3px; font-size: 12px; color: var(--ink-3); }
-.error { margin-top: 4px; color: #c44b3b; font-size: 11px; line-height: 1.35; }
+.name { font-weight: var(--fw-bold); font-size: var(--fs-sm); }
+.sub { margin-top: 3px; font-size: var(--fs-xs); color: var(--ink-3); }
 </style>

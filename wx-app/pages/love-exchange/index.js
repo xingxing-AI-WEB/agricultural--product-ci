@@ -6,6 +6,8 @@
  *   - 最低起兑 1 元（summary.exchangeMinFen），单笔上限默认不限（exchangeMaxFen = 0）
  *   - **只兑整数元**：爱心值是整数个，允许角分就会出现「1.23 元 = 12.3 个爱心值」，
  *     四舍五入等于平台暗补或暗扣，账永远对不平。余数留在账户里，下次再兑
+ *   - 换零钱只动「公益余额」（cashBalance）：暖心值与公益积分不参与换零钱
+ *     （2026-11-30 P1，前端口径对齐服务端 —— 服务端本来就只认公益余额）
  *
  * 分工：
  *   - 页面上的校验只负责「别让用户白点一次」；
@@ -25,20 +27,53 @@ const PAGE_SIZE = LOVE.PAGE_SIZE || 10;
 /** 兑换单状态：0 待打款 / 1 已打款 / 2 已拒绝（与后端 EXCHANGE_STATUS 同值） */
 const STATUS_TONE = { 0: 'amber', 1: 'green', 2: 'ink' };
 
+/**
+ * summary → 换零钱页字段（loadSummary 与提交成功后的余额刷新共用，避免两处各算一遍）。
+ * 头卡数值与「最多可兑」一律按公益余额 cashBalance 换算；
+ * 老服务端缺 cashBalance 时退回旧口径：exchangeableBalance，再退 balance − gift（不白屏）。
+ */
+function exchangePatch(s) {
+  const loveRate = Number(s.loveRate) || 10;
+  const minFen = Number(s.exchangeMinFen) >= 0 ? Number(s.exchangeMinFen) : LOVE.EXCHANGE_MIN_FEN;
+  const maxFen = Number(s.exchangeMaxFen) >= 0 ? Number(s.exchangeMaxFen) : LOVE.EXCHANGE_MAX_FEN;
+  const gift = Number(s.giftBalance) || 0;
+  const balance = Number(s.balance) || 0;
+  const cashBalance = s.cashBalance !== undefined && s.cashBalance !== null
+    ? Number(s.cashBalance) || 0
+    : (s.exchangeableBalance !== undefined && s.exchangeableBalance !== null
+      ? Number(s.exchangeableBalance) || 0
+      : Math.max(0, balance - gift));
+  // 只能兑整数元：公益余额除不尽的部分留在账户，不四舍五入
+  const maxYuan = loveRate > 0 ? Math.floor(cashBalance / loveRate) : 0;
+  const minYuan = Math.ceil(minFen / 100);
+  const canExchange = !!s.exchangeEnabled && maxYuan >= minYuan;
+  return {
+    loveRate: loveRate,
+    rateText: '1 元 = ' + loveRate + ' 爱心值',
+    minYuan: minYuan,
+    minText: money.fen2yuan(minFen),
+    maxFen: maxFen,
+    maxYuanText: maxFen > 0 ? money.fen2yuan(maxFen) : '',
+    cashBalance: cashBalance,
+    cashText: money.groupLove(cashBalance),
+    maxYuan: maxYuan,
+    canExchange: canExchange,
+    // 不足起兑额时只提示公益余额：暖心值与公益积分不参与换零钱（头卡说明行已交代口径）
+    shortTip: s.exchangeEnabled
+      ? (maxYuan < minYuan ? '当前公益余额不足 ' + minYuan * loveRate + ' 个，攒够就能换零钱啦' : '')
+      : '换零钱暂未开放',
+  };
+}
+
 Page({
   data: {
     loading: true,
     failed: false,
 
     // 账户
-    balance: 0,
-    balanceText: '0',
-    /** 可换零钱部分（不含签到积分） */
-    exchangeable: 0,
-    exchangeableText: '0',
-    /** 仅可捐赠的签到积分 */
-    giftBalance: 0,
-    giftText: '0',
+    /** 公益余额（可换零钱部分）：暖心值与公益积分不参与换零钱（P1 口径） */
+    cashBalance: 0,
+    cashText: '0',
     loveRate: 10,
     rateText: '1 元 = 10 爱心值',
     /** 起兑额（元，整数）：minFen 是 100 的倍数，除下来一定是整数 */
@@ -129,44 +164,9 @@ Page({
       .getLoveSummary()
       .then(function (sum) {
         const s = sum || {};
-        const loveRate = Number(s.loveRate) || 10;
-        const minFen = Number(s.exchangeMinFen) >= 0 ? Number(s.exchangeMinFen) : LOVE.EXCHANGE_MIN_FEN;
-        const maxFen = Number(s.exchangeMaxFen) >= 0 ? Number(s.exchangeMaxFen) : LOVE.EXCHANGE_MAX_FEN;
-        const balance = Number(s.balance) || 0;
-        // 2026-11-02：签到积分不可换零钱，可兑部分 = balance − giftBalance
-        const gift = Number(s.giftBalance) || 0;
-        const exchangeable = s.exchangeableBalance !== undefined && s.exchangeableBalance !== null
-          ? Number(s.exchangeableBalance) : Math.max(0, balance - gift);
-        // 只能兑整数元：可兑部分除不尽的部分留在账户，不四舍五入
-        const maxYuan = loveRate > 0 ? Math.floor(exchangeable / loveRate) : 0;
-        const minYuan = Math.ceil(minFen / 100);
-        const canExchange = !!s.exchangeEnabled && maxYuan >= minYuan;
-
-        self.setData({
-          loading: false,
-          failed: false,
-          balance: balance,
-          balanceText: money.groupLove(balance),
-          exchangeable: exchangeable,
-          exchangeableText: money.groupLove(exchangeable),
-          giftBalance: gift,
-          giftText: money.groupLove(gift),
-          loveRate: loveRate,
-          rateText: '1 元 = ' + loveRate + ' 爱心值',
-          minYuan: minYuan,
-          minText: money.fen2yuan(minFen),
-          maxFen: maxFen,
-          maxYuanText: maxFen > 0 ? money.fen2yuan(maxFen) : '',
-          maxYuan: maxYuan,
-          canExchange: canExchange,
-          shortTip: s.exchangeEnabled
-            ? (maxYuan < minYuan
-              ? (gift > 0
-                ? '可换零钱 ' + exchangeable + ' 个，' + gift + ' 个来自每日暖心，只能捐赠'
-                : '当前爱心值不足 ' + minYuan * loveRate + ' 个，攒够就能换零钱啦')
-              : '')
-            : '换零钱暂未开放',
-        });
+        // 头卡与校验共用 exchangePatch：数值与「最多可兑」都按公益余额（cashBalance）换算，
+        // 老服务端缺字段时在 patch 内退回旧口径
+        self.setData(Object.assign({ loading: false, failed: false }, exchangePatch(s)));
         return s;
       })
       .catch(function () {
@@ -321,10 +321,9 @@ Page({
     if (amountFen > 0 && amountFen < minFen) tip = '最少兑 ' + this.data.minText + ' 元';
     else if (this.data.maxFen > 0 && amountFen > this.data.maxFen) {
       tip = '单笔最多兑 ' + this.data.maxYuanText + ' 元';
-    } else if (loveAmount > this.data.exchangeable) {
-      tip = this.data.giftBalance > 0
-        ? '可换零钱只有 ' + this.data.exchangeableText + ' 个，每日暖心的部分只能捐赠'
-        : '爱心值不够，当前 ' + this.data.balanceText;
+    } else if (loveAmount > this.data.cashBalance) {
+      // 校验口径 = 公益余额（服务端本来也只认公益余额）：暖心值与公益积分不参与换零钱
+      tip = '公益余额不足，当前 ' + this.data.cashText + ' 个，暖心值与公益积分不参与换零钱';
     }
 
     this.setData({
@@ -400,30 +399,11 @@ Page({
           }),
         });
         wx.showToast({ title: '已提交，等待打款', icon: 'success' });
-        // 用提交结果里带回的 summary 立即更新余额，再拉一次记录
+        // 用提交结果里带回的 summary 立即更新公益余额，再拉一次记录
         const sum = (res && res.summary) || null;
         if (sum) {
-          const loveRate = Number(sum.loveRate) || self.data.loveRate;
-          const balance = Number(sum.balance) || 0;
-          const gift = Number(sum.giftBalance) || 0;
-          const exchangeable = sum.exchangeableBalance !== undefined && sum.exchangeableBalance !== null
-            ? Number(sum.exchangeableBalance) : Math.max(0, balance - gift);
-          const maxYuan = loveRate > 0 ? Math.floor(exchangeable / loveRate) : 0;
-          self.setData({
-            balance: balance,
-            balanceText: money.groupLove(balance),
-            exchangeable: exchangeable,
-            exchangeableText: money.groupLove(exchangeable),
-            giftBalance: gift,
-            giftText: money.groupLove(gift),
-            maxYuan: maxYuan,
-            canExchange: !!sum.exchangeEnabled && maxYuan >= self.data.minYuan,
-            shortTip: maxYuan < self.data.minYuan
-              ? (gift > 0
-                ? '可换零钱 ' + exchangeable + ' 个，' + gift + ' 个来自每日暖心，只能捐赠'
-                : '当前爱心值不足 ' + self.data.minYuan * loveRate + ' 个，攒够就能换零钱啦')
-              : '',
-          });
+          // 与 loadSummary 同一个 exchangePatch：口径（cashBalance / maxYuan / 提示）不会两处各算一遍
+          self.setData(exchangePatch(sum));
         } else {
           self.loadSummary();
         }

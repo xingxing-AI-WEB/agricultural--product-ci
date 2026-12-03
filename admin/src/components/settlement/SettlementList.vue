@@ -31,10 +31,11 @@ function statusMeta(row: SettlementItem) {
 
 <template>
   <div class="summary-row">
-    <span>待确认/待打款 <b>{{ formatAmountCompact(summary?.pendingFen ?? 0) }}</b>（{{ summary?.pendingCount ?? 0 }} 笔）</span>
-    <span>已打款/已结清 <b>{{ formatAmountCompact(summary?.paidFen ?? 0) }}</b>（{{ summary?.paidCount ?? 0 }} 笔）</span>
-    <span :class="{ down: (summary?.reversalFen ?? 0) < 0 }">
-      退款回冲 {{ formatAmountCompact(summary?.reversalFen ?? 0) }}
+    <span>待确认/待打款 <b class="price">{{ formatAmountCompact(summary?.pendingFen ?? 0) }}</b>（{{ summary?.pendingCount ?? 0 }} 笔）</span>
+    <span>已打款/已结清 <b class="price">{{ formatAmountCompact(summary?.paidFen ?? 0) }}</b>（{{ summary?.paidCount ?? 0 }} 笔）</span>
+    <span>
+      退款回冲
+      <b class="price" :class="{ neg: (summary?.reversalFen ?? 0) < 0 }">{{ formatAmountCompact(summary?.reversalFen ?? 0) }}</b>
     </span>
   </div>
 
@@ -46,20 +47,23 @@ function statusMeta(row: SettlementItem) {
       <template #default="{ row }">{{ row.sourceTypeText }}</template>
     </el-table-column>
     <el-table-column label="商品销售额（不含运费）" min-width="145">
-      <template #default="{ row }"><span class="price"><i>¥</i>{{ fen2yuan(row.gmvFen) }}</span></template>
+      <template #default="{ row }"><span class="price"><i class="cny">¥</i>{{ fen2yuan(row.gmvFen) }}</span></template>
     </el-table-column>
     <el-table-column label="运费" min-width="95">
-      <template #default="{ row }">¥{{ fen2yuan(row.freightFen) }}</template>
+      <template #default="{ row }"><span class="price"><i class="cny">¥</i>{{ fen2yuan(row.freightFen) }}</span></template>
     </el-table-column>
     <el-table-column label="扣费" min-width="100">
-      <template #default="{ row }"><span class="down">-¥{{ fen2yuan(row.feeFen) }}</span></template>
+      <template #default="{ row }"><span class="price neg"><i class="cny">-¥</i>{{ fen2yuan(row.feeFen) }}</span></template>
     </el-table-column>
     <el-table-column label="抵扣欠款" min-width="110">
-      <template #default="{ row }">{{ row.deductDebtFen ? `-¥${fen2yuan(row.deductDebtFen)}` : '—' }}</template>
+      <template #default="{ row }">
+        <span v-if="row.deductDebtFen" class="price neg"><i class="cny">-¥</i>{{ fen2yuan(row.deductDebtFen) }}</span>
+        <span v-else class="text-dim">—</span>
+      </template>
     </el-table-column>
     <el-table-column label="应付/回冲" min-width="115">
       <template #default="{ row }">
-        <span :class="{ down: row.actualFen < 0 }"><span class="price"><i>¥</i>{{ fen2yuan(row.actualFen) }}</span></span>
+        <span class="price" :class="{ neg: row.actualFen < 0 }"><i class="cny">{{ row.actualFen < 0 ? '-¥' : '¥' }}</i>{{ fen2yuan(Math.abs(row.actualFen)) }}</span>
       </template>
     </el-table-column>
     <el-table-column label="状态" width="100">
@@ -98,6 +102,8 @@ function statusMeta(row: SettlementItem) {
   color: var(--ink-2);
   border-bottom: 1px solid var(--line);
 }
-.summary-row b { color: var(--ink-1); }
-.down { color: #d64541; }
+.summary-row b { font-weight: 600; }
+/* 负向金额（扣费 / 抵扣 / 回冲）：serif 保留，仅文字转红 */
+.price.neg { color: var(--red); }
+.text-dim { color: var(--ink-3); }
 </style>

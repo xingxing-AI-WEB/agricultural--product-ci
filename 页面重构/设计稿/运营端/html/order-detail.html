@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>订单详情 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：订单头部、金额盒、弹窗并排 */
+  .order-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .order-head .oh-no { font-size: var(--fs-20); font-weight: 600; display: flex; align-items: center; gap: 10px; font-family: var(--font-serif); }
+  .order-head .oh-badges { display: flex; gap: 8px; margin-top: 6px; }
+  .order-head .oh-right { margin-left: auto; display: flex; gap: 10px; }
+  .amount-box { display: flex; border: 1px solid var(--border); border-radius: var(--r-8); overflow: hidden; margin-top: 16px; }
+  .amount-box .amount-cell { flex: 1; padding: 12px 18px; border-right: 1px solid var(--border); }
+  .amount-box .amount-cell:last-child { border-right: none; }
+  .amount-box .ac-label { font-size: var(--fs-12); color: var(--text-weak); }
+  .amount-box .ac-value { font-family: var(--font-serif); font-size: var(--fs-20); font-weight: 600; margin-top: 4px; }
+  .amount-box .amount-cell.total { background: var(--bg-subtle); }
+  .amount-box .amount-cell.total .ac-value { color: var(--amount-700); }
+  .detail-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  .detail-col .panel-card { margin-bottom: 0; }
+  .dlg-wrap { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+  .dlg-note { font-size: var(--fs-12); color: var(--text-weak); margin-bottom: 8px; }
+  .dm-section-title { font-size: var(--fs-13); font-weight: 600; margin: 14px 0 8px; }
+  .dm-section-title:first-child { margin-top: 0; }
+</style>
+</head>
+<body>
+
+<div class="app-frame">
+  <aside class="sidebar">
+    <div class="logo-row"><div class="logo-mark">乡</div><div class="brand-name">乡善集</div></div>
+    <div class="brand-sub">运营管理平台</div>
+
+    <div class="menu-group-title">支撑</div>
+    <div class="menu-item"><span class="mi-ico">●</span>工作台</div>
+    <div class="menu-item"><span class="mi-ico">●</span>数据统计</div>
+
+    <div class="menu-group-title">人和货</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>违禁词库</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>农户管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>用户查询</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>店铺管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>履约点</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>运费模板</div>
+    <div class="menu-item active"><span class="mi-ico">≡</span>订单管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>发货与收货</div>
+
+    <div class="sidebar-footer">
+      <div class="avatar">营</div>
+      <div>运营·林青<br><span style="color:var(--brand-400);font-size:12px;">平台运营组</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">乡善集 › <b>人和货 › 订单管理 › 订单详情</b></div>
+      <div class="search-box">⌕ 搜索订单、商品或农户 <span style="margin-left:auto;">Ctrl K</span></div>
+      <div class="topbar-right">
+        <div class="bell">🔔<span class="dot">5</span></div>
+        <div>运营·林青 ▾</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="page-head">
+        <div>
+          <div class="ph-title">订单详情</div>
+          <div class="ph-sub">订单全档 · 商品金额 · 收件发货（脱敏+受控查看） · 物流轨迹与售后记录</div>
+        </div>
+        <div class="ph-extra">
+          <button class="btn" type="button">返回</button>
+          <a class="btn" href="fulfill.html">查看履约</a>
+        </div>
+      </div>
+
+      <!-- 订单概览：订单号 + 状态 + 超 24h 红标 + 时间/支付/单号 -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div class="pc-title">订单概览</div>
+          <div class="pc-sub">订单号 XS2026113000862</div>
+        </div>
+        <div class="pc-body">
+          <div class="order-head">
+            <div>
+              <div class="oh-no"><span class="cell-mono">XS2026113000862</span></div>
+              <div class="oh-badges">
+                <span class="badge warning">待发货</span>
+                <span class="badge danger">超 24h 未发货</span>
+                <span class="badge neutral">快递配送</span>
+              </div>
+            </div>
+            <div class="oh-right">
+              <button class="btn" type="button">返回订单列表</button>
+            </div>
+          </div>
+
+          <div class="alert warning" style="margin:14px 0 0;">
+            <span>⚠</span>
+            <div>演示环境：本单支付为<strong>演示数据</strong>，未发生真实资金交易；商户单号与交易号均为模拟值。</div>
+          </div>
+
+          <div class="desc-list" style="margin-top:16px;">
+            <div class="desc-item"><div class="dl">下单时间</div><div class="dd">2026-11-29 18:24</div></div>
+            <div class="desc-item"><div class="dl">支付时间</div><div class="dd">2026-11-29 18:31</div></div>
+            <div class="desc-item"><div class="dl">支付状态</div><div class="dd"><span class="badge success">已支付</span></div></div>
+            <div class="desc-item"><div class="dl">支付方式</div><div class="dd">微信支付（演示）</div></div>
+            <div class="desc-item"><div class="dl">商户单号</div><div class="dd cell-mono">3000120261129000862</div></div>
+            <div class="desc-item"><div class="dl">交易号</div><div class="dd cell-mono">4200012345202611290158637213</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 商品清单 + 金额盒 + 分账未配置告警 -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div class="pc-title">商品清单</div>
+          <div class="pc-sub">农户收益口径：订单分账中归属农户的部分</div>
+        </div>
+        <div class="pc-body no-pad">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>商品</th>
+                  <th>规格</th>
+                  <th>农户</th>
+                  <th>单价</th>
+                  <th>数量</th>
+                  <th>农户收益</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="cell-strong">山泉土蜂蜜 500g</td>
+                  <td>500g · 瓶</td>
+                  <td>石守业（老石家）</td>
+                  <td class="cell-amount">¥49.90</td>
+                  <td>2</td>
+                  <td class="cell-amount">¥32.40</td>
+                </tr>
+                <tr>
+                  <td class="cell-strong">高山腊肉礼盒装</td>
+                  <td>500g · 盒</td>
+                  <td>韦守田</td>
+                  <td class="cell-amount">¥89.00</td>
+                  <td>1</td>
+                  <td class="cell-amount">¥56.90</td>
+                </tr>
+                <tr>
+                  <td class="cell-strong">古法蜂巢蜜</td>
+                  <td>250g · 罐</td>
+                  <td>石守业（老石家）</td>
+                  <td class="cell-amount">¥58.00</td>
+                  <td>1</td>
+                  <td class="cell-amount">¥37.20</td>
+                </tr>
+                <tr>
+                  <td class="cell-strong">古树红茶 100g</td>
+                  <td>100g · 袋</td>
+                  <td>梁秀兰</td>
+                  <td class="cell-amount">¥68.00</td>
+                  <td>1</td>
+                  <td><span class="badge warning">待配置</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="pc-body">
+            <div class="alert warning" style="margin:0 0 16px;">
+              <span>⚠</span>
+              <div>分账未配置告警：商品「古树红茶 100g」的分账比例尚未配置，该商品农户收益暂无法计算（显示<strong>待配置</strong>），请前往分账参数配置完善。</div>
+            </div>
+
+            <!-- 金额盒 -->
+            <div class="amount-box">
+              <div class="amount-cell"><div class="ac-label">商品总额</div><div class="ac-value cell-amount">¥314.80</div></div>
+              <div class="amount-cell"><div class="ac-label">配送费</div><div class="ac-value cell-amount">¥8.00</div></div>
+              <div class="amount-cell total"><div class="ac-label">实付金额</div><div class="ac-value cell-amount">¥322.80</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 左：发货与收货 ／ 右：物流轨迹 -->
+      <div class="detail-col">
+        <div class="panel-card">
+          <div class="pc-head">
+            <div class="pc-title">发货与收货</div>
+            <div class="pc-sub">收件信息脱敏展示 · 完整查看需 ORDER_CONTACT_VIEW 并写操作日志</div>
+          </div>
+          <div class="pc-body">
+            <div class="desc-list">
+              <div class="desc-item"><div class="dl">收货方式</div><div class="dd">快递配送</div></div>
+              <div class="desc-item"><div class="dl">销售店铺</div><div class="dd">老石家助残山货店（石守业）</div></div>
+              <div class="desc-item"><div class="dl">收货地址</div><div class="dd">广东省广州市天河区珠江新城兴民路 222 号之三 1502 室</div></div>
+              <div class="desc-item"><div class="dl">买家</div><div class="dd">李*华（用户 ID U88241）</div></div>
+              <div class="desc-item">
+                <div class="dl">联系电话</div>
+                <div class="dd">138****6204 <button class="btn sm" type="button">查看完整</button></div>
+              </div>
+              <div class="desc-item"><div class="dl">快递单号</div><div class="dd cell-mono">SF1326874059（顺丰速运）</div></div>
+              <div class="desc-item">
+                <div class="dl">微信物流同步</div>
+                <div class="dd">
+                  <span class="badge warning">同步失败</span>
+                  <div class="cell-weak" style="margin-top:4px;">失败原因：运单信息推送微信接口超时（返回 500）</div>
+                  <button class="btn sm" type="button" style="margin-top:6px;">重试</button>
+                </div>
+              </div>
+            </div>
+            <div class="note-line" style="background:var(--bg-subtle);border:1px dashed var(--border);border-radius:var(--r-6);padding:8px 12px;font-size:var(--fs-12);color:var(--text-weak);margin-top:12px;">留痕提示：每次「查看完整」将记录操作人、IP、地点、时间、对象与用途。</div>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="pc-head">
+            <div class="pc-title">物流轨迹</div>
+            <div class="pc-sub">顺丰速运 · SF1326874059</div>
+          </div>
+          <div class="pc-body">
+            <div class="timeline">
+              <div class="tl-item">
+                <div class="tl-dot"></div>
+                <div class="tl-body">快件已揽收 · 顺丰速运（广州天河营业点），揽收员：王师傅</div>
+                <div class="tl-time" style="margin-left:21px;">2026-11-30 14:02</div>
+              </div>
+              <div class="tl-item">
+                <div class="tl-dot"></div>
+                <div class="tl-body">快件已到达广州转运中心</div>
+                <div class="tl-time" style="margin-left:21px;">2026-11-30 19:45</div>
+              </div>
+              <div class="tl-item">
+                <div class="tl-dot"></div>
+                <div class="tl-body">快件已发往长沙分拨中心（在途运输中）</div>
+                <div class="tl-time" style="margin-left:21px;">2026-11-30 22:10</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 售后记录（有 refundNo 才展示） -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div class="pc-title">售后记录</div>
+          <div class="pc-sub">本单存在退款单 · 退款已原路退回</div>
+        </div>
+        <div class="pc-body">
+          <div class="desc-list">
+            <div class="desc-item"><div class="dl">退款单号</div><div class="dd cell-mono">TK2026113000233</div></div>
+            <div class="desc-item"><div class="dl">退款金额</div><div class="dd cell-amount">¥58.00</div></div>
+            <div class="desc-item"><div class="dl">退款类型</div><div class="dd">仅退款（不退货）</div></div>
+            <div class="desc-item"><div class="dl">处理结果</div><div class="dd"><span class="badge success">已通过</span> 同意退款，原路退回微信</div></div>
+            <div class="desc-item"><div class="dl">退款状态</div><div class="dd"><span class="badge success">已退款</span></div></div>
+            <div class="desc-item"><div class="dl">退款原因</div><div class="dd">商品与描述不符（买家已上传照片佐证）</div></div>
+            <div class="desc-item"><div class="dl">买家诉求</div><div class="dd">全额退款，无需退货</div></div>
+            <div class="desc-item"><div class="dl">申请 / 完成</div><div class="dd">2026-11-30 09:12 申请 · 2026-11-30 10:05 完成</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§3.13 · 页面标识：order-detail</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

@@ -166,6 +166,12 @@ const PERMISSION_TREE = [
           { label: '爱心捐赠台账查看', code: 'fund:donation:view' },
           { label: '公益时长审核查看', code: 'fund:duration:view' },
           { label: '公益时长审核处理', code: 'fund:duration:edit' },
+          /*
+           * 公益项目审核（P1 T3.4）：项目内容改动后先审后上 C 端。
+           * 与内容审核（charity:content:publish）分开授权——项目涉及资金出口
+           * （捐赠入口），审核权按计划授予超管+运营；view/save 原有权码不动。
+           */
+          { label: '公益项目审核', code: 'charity:project:audit' },
         ],
       },
       {
@@ -250,6 +256,14 @@ const PERMISSION_TREE = [
           { label: '发放公益时长', code: 'fund:duration:grant' },
           // 捐赠台账（F 批次）：路由用 fund:donation:view，之前树里没有 → 勾不到
           { label: '查看捐赠台账', code: 'fund:donation:view' },
+          /*
+           * 风控复核（P1 T3.2/T3.5）：view 看「自捐拦截事件 + 退款回滚流水 + 透支户」，
+           * dispose 才能动复核结论 / 登记追偿。为什么分开：
+           * 复核是给风控事件定性的写动作、追偿是对用户资产的处置动作，
+           * 与「看一眼台账」不是一个级别 —— 沿用本文件 view/exchange/grant 的分离惯例。
+           */
+          { label: '查看风控事件与退款回滚', code: 'fund:risk:view' },
+          { label: '复核/处置风控事件（仅超管）', code: 'fund:risk:dispose' },
         ],
       },
     ],

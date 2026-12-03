@@ -57,22 +57,33 @@ onMounted(() => runLoad(load))
 
 <template>
   <div class="page">
-    <PanelCard body-class="no-pad">
-      <div class="toolbar">
-        <span class="title">用户查询</span>
-        <span class="text-dim tip">按昵称或用户 ID 定位同一个人，点进去看全各台账</span>
+    <!-- 页面标题独立成行（对齐 A04 / 全局 .page-head） -->
+    <div class="page-head">
+      <div class="ph-main">
+        <div class="ph-title">用户查询</div>
+        <div class="ph-sub">按昵称或用户 ID 定位同一个人，点进去看全各台账</div>
+      </div>
+    </div>
+
+    <!-- 工具栏（A04）：关键词搜索 -->
+    <PanelCard class="filter-panel">
+      <div class="toolbar ctrl-row">
         <div class="spacer" />
         <el-input
           v-model="query.keyword"
           placeholder="昵称 / 用户 ID"
           clearable
-          style="width: 220px"
+          class="w-search"
           @keyup.enter="search"
           @clear="search"
-        />
-        <el-button type="primary" @click="search"><el-icon><Search /></el-icon></el-button>
+        >
+          <template #prefix><el-icon><Search /></el-icon></template>
+        </el-input>
+        <el-button type="primary" @click="search">查询</el-button>
       </div>
+    </PanelCard>
 
+    <PanelCard body-class="no-pad">
       <el-table v-loading="loading" :data="list" empty-text="没有匹配的用户" style="width: 100%">
         <el-table-column label="用户" min-width="200">
           <template #default="{ row }">
@@ -100,7 +111,7 @@ onMounted(() => runLoad(load))
         <el-table-column label="订单" width="120">
           <template #default="{ row }">
             <span>{{ row.orderCount }} 笔</span>
-            <div class="text-dim sub">¥{{ fen2yuan(row.payFen) }}</div>
+            <div class="sub"><span class="price"><i>¥</i>{{ fen2yuan(row.payFen) }}</span></div>
           </template>
         </el-table-column>
         <el-table-column label="最近下单" min-width="150">
@@ -127,23 +138,19 @@ onMounted(() => runLoad(load))
 </template>
 
 <style scoped lang="scss">
-/*
- * 页头标题 + 一行说明（2026-11-19 反馈「和旁边靠得太紧」）。
- * 原来标题只加了 font-weight 600，字号仍是 14px，和 12px 的说明在视觉上连成一句；
- * 这里用「字号 + 字重 + 间距」三层把层级拉开，光加 margin 不够。
- */
-.title {
-  font-size: var(--fs-lg);
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-  letter-spacing: 0.01em;
-  white-space: nowrap;
+/* ---------------- 工具栏（对齐 goods/index.vue 的 filter-panel 形态） ---------------- */
+.filter-panel {
+  :deep(.panel-bd) {
+    padding: 12px 16px;
+  }
 }
 
-.tip {
-  margin-left: 8px;
-  font-size: var(--fs-xs);
-  line-height: 1.5;
+.ctrl-row {
+  gap: 10px;
+}
+
+.w-search {
+  width: 240px;
 }
 
 .user-cell {

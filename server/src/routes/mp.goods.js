@@ -188,8 +188,10 @@ module.exports = {
         weightG: Number(g.weightG || 0),
         freightPreview: freightPreview,
         originPrice: g.originPrice,
-        soldText: '月销' + monthSold,
+        soldText: '已售 ' + (Number(g.sold || 0) + monthSold),
         soldCount: monthSold,
+        // 累计销量（设计稿 M33：右上角「已售 213」用的是累计口径）
+        totalSold: Number(g.sold || 0) + monthSold,
         images: g.images,
         // 卖点：与下方标签同源，保证「标题上的卖点」和标签不会互相打脸
         sellingPoint: sellingPoint,

@@ -37,58 +37,102 @@
   </view>
 
   <block wx:else>
-    <!-- 余额卡 -->
-    <view class="lv-card">
+    <!--
+      余额卡（设计稿 M31）：深绿实色背景，大数字 + 三桶横排 + 合计/待入账 + 两个操作按钮。
+      三桶用途写进各桶副标，老服务端缺三桶字段时 hasThreeAccounts=false，退回单一余额展示。
+    -->
+    <view class="lv-card {{hasThreeAccounts ? 'lv-card--rich' : ''}}">
+      <!-- 右上角手绘装饰：设计稿的「每一份支持 都让善意生长」 -->
+      <view wx:if="{{hasThreeAccounts}}" class="lv-card-deco">
+        <view class="lv-card-deco-t">每一份支持</view>
+        <view class="lv-card-deco-t">都让善意生长</view>
+        <view class="lv-card-deco-art"><love-sprout size="96" /></view>
+      </view>
+
       <view class="lv-card-hd">
-        <view class="lv-card-lb">可用爱心值</view>
-        <view class="lv-card-btns">
+        <view class="lv-card-lb" wx:if="{{!hasThreeAccounts}}">可用爱心值</view>
+      </view>
+
+      <!-- 三账户：设计与主数字并列，主数字为三桶之和 -->
+      <block wx:if="{{hasThreeAccounts}}">
+        <view class="lv-hero">
+          <view class="lv-hero-n serif">{{balanceText}}</view>
+          <view class="lv-hero-u">爱心值</view>
+        </view>
+
+        <view class="lv-buckets">
+          <view class="lv-bk">
+            <view class="lv-bk-lb lv-bk-tag">公益余额</view>
+            <view class="lv-bk-v serif">{{cashText}}</view>
+            <view class="lv-bk-sub">可换零钱 · 可抵扣 · 可捐赠</view>
+          </view>
+          <view class="lv-bk">
+            <view class="lv-bk-lb lv-bk-tag">公益积分</view>
+            <view class="lv-bk-v serif">{{welfareText}}</view>
+            <view class="lv-bk-sub">只用于公益</view>
+          </view>
+          <view class="lv-bk">
+            <view class="lv-bk-lb lv-bk-tag">暖心值</view>
+            <view class="lv-bk-v serif">{{giftText}}</view>
+            <view class="lv-bk-sub">每日签到获得 · 支持心仪农户</view>
+          </view>
+        </view>
+
+        <!-- 底部：合计 + 待入账 + 两个操作按钮（设计稿同一行） -->
+        <view class="lv-foot">
+          <view class="lv-foot-sum">
+            合计 {{balanceText}}<text wx:if="{{hasPendingLove}}"> · 待入账 {{pendingLoveText}}</text>
+          </view>
+          <view class="lv-foot-btns">
+            <view class="lv-foot-btn lv-foot-btn--ghost" bindtap="onGoDonate">捐出去</view>
+            <view class="lv-foot-btn lv-foot-btn--solid" bindtap="onExchange">兑换</view>
+          </view>
+        </view>
+      </block>
+
+      <!-- 老服务端没有三桶字段：退回旧的单一余额展示 -->
+      <block wx:else>
+        <view class="lv-card-n">
+          <text class="lv-card-v serif">{{balanceText}}</text>
+          <view class="lv-card-ic ic ic-star-gold"></view>
+        </view>
+        <view class="lv-card-sub">累计获得 {{totalInText}} · 累计消耗 {{totalOutText}}</view>
+        <view wx:if="{{welfareBalance}}" class="lv-card-sub">其中 {{welfareText}} 为公益积分（收到的暖心值捐赠），只能买曝光/公益，不可换零钱</view>
+        <view class="lv-card-btns lv-card-btns--fallback">
           <view class="lv-card-btn" bindtap="onGoDonate">捐出去</view>
           <view class="lv-card-btn" bindtap="onExchange">兑换</view>
         </view>
-      </view>
-      <view class="lv-card-n">
-        <text class="lv-card-v serif">{{balanceText}}</text>
-        <view class="lv-card-ic ic ic-star-gold"></view>
-      </view>
-      <view class="lv-card-sub">累计获得 {{totalInText}} · 累计消耗 {{totalOutText}}</view>
-      <view wx:if="{{giftBalance}}" class="lv-card-sub">其中 {{giftText}} 来自每日暖心，只能捐赠，不可换零钱</view>
-      <view wx:if="{{welfareBalance}}" class="lv-card-sub">其中 {{welfareText}} 为公益积分（收到的签到捐赠），只能买曝光/公益，不可提现</view>
-      <view class="lv-card-grid">
-        <view class="lv-card-it">
-          <view class="lv-card-gv serif">{{monthInText}}</view>
-          <view class="lv-card-gk">本月获得</view>
+
+        <view class="lv-card-grid">
+          <view class="lv-card-it">
+            <view class="lv-card-gv serif">{{monthInText}}</view>
+            <view class="lv-card-gk">本月获得</view>
+          </view>
+          <view class="lv-card-it">
+            <view class="lv-card-gv serif">{{totalInText}}</view>
+            <view class="lv-card-gk">累计获得</view>
+          </view>
+          <view class="lv-card-it">
+            <view class="lv-card-gv serif">{{recordCount}}</view>
+            <view class="lv-card-gk">流水笔数</view>
+          </view>
         </view>
-        <view class="lv-card-it">
-          <view class="lv-card-gv serif">{{totalInText}}</view>
-          <view class="lv-card-gk">累计获得</view>
-        </view>
-        <view class="lv-card-it">
-          <view class="lv-card-gv serif">{{recordCount}}</view>
-          <view class="lv-card-gk">流水笔数</view>
-        </view>
-      </view>
+      </block>
     </view>
 
-    <!-- 公益时长（2026-11-12）：购物自动发放 + 运营发放，点卡片看明细 -->
-    <view wx:if="{{durationVisible}}" class="lv-card lv-duration" bindtap="onGoDuration">
-      <view class="lv-duration-hd">
-        <view class="lv-duration-t">公益时长</view>
-        <view class="lv-duration-more">明细 ›</view>
+    <!-- 公益时长（设计稿 M31）：独立白卡，时钟图标 + 数值 + 右侧箭头 -->
+    <view wx:if="{{durationVisible}}" class="lv-dur-card" bindtap="onGoDuration">
+      <view class="lv-dur-ic"><view class="ic ic-clock-green lv-dur-icn"></view></view>
+      <view class="lv-dur-main">
+        <view class="lv-dur-t">公益时长 <text class="lv-dur-v serif">{{durationBalanceText}}</text> 小时</view>
+        <view class="lv-dur-sub">购物实付每满 ¥{{durationYuanText}} 得 1 小时</view>
       </view>
-      <view class="lv-duration-n">
-        <text class="lv-duration-v serif">{{durationBalanceText}}</text>
-        <text class="lv-duration-u">小时</text>
-      </view>
-      <view class="lv-duration-sub">购物实付每满 ¥{{durationYuanText}} 得 1 小时，确认收货后到账</view>
+      <view class="ic ic-chevron-right-ink3 lv-dur-arr"></view>
     </view>
 
-    <!-- 汇率与出口说明 -->
+    <!-- 汇率说明（设计稿 M31）：居中一行小字 -->
     <view class="lv-rate">
-      <view class="ic ic-star-gold lv-rate-ic"></view>
-      <view class="lv-rate-txt">
-        <text class="lv-rate-strong">{{rateText}}</text>
-        <text>　成交后解冻即自动折算入账{{exchangeEnabled ? '，可换零钱' : '，换零钱即将开放'}}</text>
-      </view>
+      <text class="lv-rate-txt">{{rateText}} · 订单成交后解冻折算 · 兑换功能即将开放</text>
     </view>
 
     <!-- 来源筛选：7 个标签横向滚动，右侧渐隐提示后面还有（P2） -->
@@ -106,11 +150,7 @@
       </scroll-view>
     </view>
 
-    <!-- 流水 -->
-    <view class="lv-ledger-hd">
-      <text class="lv-ledger-t serif hand-underline">爱心流水</text>
-      <text class="lv-ledger-sub">共 {{recordCount}} 笔 · 按时间倒序</text>
-    </view>
+    <!-- 流水（设计稿 M31）：不再单独起标题行 -->
     <view class="lv-list">
       <view wx:if="{{!list.length}}" class="lv-empty">
         <empty
@@ -129,15 +169,17 @@
             <text class="lv-item-t">{{item.typeText}}</text>
             <!-- amountText 已含符号（服务端 sign + amount），这里只用它，不能再叠 sign 否则显示 ++2 -->
             <!-- 颜色也走 sign 判断：direction 可能是字符串，=== 1 会恒为 false 让收入显示成支出色 -->
-            <text class="lv-item-amt {{item.sign === '+' ? 'in' : 'out'}}">{{item.amountText}}</text>
+            <text class="lv-item-amt {{item.sign === '+' ? 'in' : 'out'}}">{{item.sign}}{{item.amountText}}</text>
           </view>
-          <view wx:if="{{item.hasBase}}" class="lv-item-meta">
-            ¥{{item.baseText}} × {{item.rateText}}
+          <view class="lv-item-meta">
+            <text wx:if="{{item.hasBase}}">¥{{item.baseText}} × {{item.rateText}}</text>
+            <text wx:elif="{{item.orderNoText}}">{{item.orderNoText}}</text>
+            <text wx:if="{{item.orderNoText || item.hasBase}}"> · </text>
+            <text>{{item.createTime}}</text>
           </view>
-          <view wx:elif="{{item.orderNoText}}" class="lv-item-meta">订单 {{item.orderNoText}}</view>
           <view class="lv-item-ft">
-            <text class="lv-item-date">{{item.createTime}}</text>
-            <text class="lv-item-bal">余额 {{item.balanceAfterText}}</text>
+            <text wx:if="{{item.giftOnly}}" class="lv-item-gift">仅可捐赠</text>
+            <text class="lv-item-bal">余 {{item.balanceAfterText}}</text>
           </view>
         </view>
       </view>
@@ -146,12 +188,15 @@
       <view wx:elif="{{!hasMore && list.length}}" class="lv-more">已经到底了</view>
     </view>
 
-    <!-- 规则说明 -->
+    <!-- 规则说明（设计稿 M31）：编号列表 + 右侧「去我的小摊 ›」 -->
     <view class="lv-note">
-      <view class="lv-note-p">· 每日暖心 +{{dailyStayLove}}，连续每满 7 天额外 +{{stayStreak7Love}}（每 7 天最多一次）。</view>
-      <view class="lv-note-p">· 入账时机为「确认收货 + 平台结算期」，与成交回馈同步解冻；退款失效的订单不产生爱心值。</view>
-      <view class="lv-note-p">· 每笔流水记下了入账当时的汇率与金额，事后平台调整汇率不影响已入账的爱心值。</view>
-      <view class="lv-note-p">· 爱心值从哪里来？<text class="lv-note-link" bindtap="onGoDistribute">去我的小摊 ›</text></view>
+      <view class="lv-note-hd">
+        <text class="lv-note-t">规则说明</text>
+        <view class="lv-note-link" bindtap="onGoDistribute">去我的小摊 ›</view>
+      </view>
+      <view class="lv-rule-li">1. 每日暖心值通过每日签到获得，连续签到还有加倍。</view>
+      <view class="lv-rule-li">2. 订单完成后爱心值解冻并入账，若发生退款将相应扣回。</view>
+      <view class="lv-rule-li">3. 1 元 = {{rateText}}，汇率长期有效。</view>
     </view>
   </block>
 

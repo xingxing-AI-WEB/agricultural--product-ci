@@ -1,0 +1,40 @@
+<view class="sprout {{sway ? 'sprout--sway' : ''}}" style="width:{{size}}rpx;height:{{size}}rpx;{{colorStyle}}">
+  <!--
+    手绘爱心发芽：心形主体 + 茎 + 两片叶 + 底部小土丘。
+    颜色不用 SVG 属性绑定（小程序里 {{}} 在 SVG 属性上不可靠），
+    改成 CSS 变量下发 + SVG 内用 currentColor / var() 取值。
+  -->
+  <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" class="sprout-svg" preserveAspectRatio="xMidYMid meet">
+    <!-- 心形 -->
+    <path
+      class="sp-heart"
+      d="M50 44 C50 36 44 30 36 30 C27 30 22 37 22 44 C22 54 32 62 42 70 C46 73.5 49 77 50 79 C51 77 54 73.5 58 70 C68 62 78 54 78 44 C78 37 73 30 64 30 C56 30 50 36 50 44 Z"
+      stroke-linejoin="round"
+    />
+    <!-- 心形高光 -->
+    <path
+      d="M31 38 C33 34 37 32 41 32"
+      fill="none"
+      stroke="#FFFDF6"
+      stroke-width="2.6"
+      stroke-linecap="round"
+      opacity="0.55"
+    />
+    <!-- 茎 -->
+    <path class="sp-stem" d="M50 79 L50 88" fill="none" stroke-width="2.8" stroke-linecap="round" />
+    <!-- 左叶 -->
+    <path
+      class="sp-leaf"
+      d="M50 82 C44 80 36 78 33 71 C37 66 45 67 50 74 Z"
+      stroke-linejoin="round"
+    />
+    <!-- 右叶 -->
+    <path
+      class="sp-leaf sp-leaf-2"
+      d="M50 85 C56 83 64 81 67 74 C63 69 55 70 50 77 Z"
+      stroke-linejoin="round"
+    />
+    <!-- 底部土丘 -->
+    <path class="sp-soil" d="M26 94 C34 89 42 87 50 87 C58 87 66 89 74 94 Z" />
+  </svg>
+</view>

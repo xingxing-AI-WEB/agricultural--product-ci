@@ -20,6 +20,7 @@ import { formatShortTime } from '@/utils/date'
 import PanelCard from '@/components/PanelCard.vue'
 import CopyText from '@/components/CopyText.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import KpiCard from '@/components/KpiCard.vue'
 import { runLoad } from '@/utils/pageLoad'
 
 const route = useRoute()
@@ -122,50 +123,73 @@ onMounted(() => runLoad(load))
         />
       </PanelCard>
 
-      <!-- 资产概览 -->
-      <div class="kpi-row">
-        <div class="kpi">
-          <div class="kpi-v">{{ detail!.love.balance }}</div>
-          <div class="kpi-k">爱心值余额</div>
-          <div class="kpi-s">
-            签到 {{ detail!.love.giftBalance }} / 公益 {{ detail!.love.welfareBalance }} / 可兑 {{ detail!.love.cashBalance }}
-          </div>
-        </div>
-        <div class="kpi">
-          <div class="kpi-v">{{ detail!.love.durationHours }}</div>
-          <div class="kpi-k">公益时长（小时）</div>
-        </div>
-        <div class="kpi" :class="{ warn: detail!.love.pendingLove > 0 }">
-          <div class="kpi-v">{{ detail!.love.pendingLove }}</div>
-          <div class="kpi-k">待入账爱心值</div>
-          <div class="kpi-s">
-            {{ detail!.love.pendingCount }} 笔{{ detail!.love.nextFreezeAt ? '，最近解冻 ' + detail!.love.nextFreezeAt : '' }}
-          </div>
-        </div>
-        <div class="kpi">
-          <div class="kpi-v">{{ detail!.orders.count }}</div>
-          <div class="kpi-k">订单（笔）</div>
-          <div class="kpi-s">实付 ¥{{ fen2yuan(detail!.orders.payFen) }}</div>
-        </div>
-        <div class="kpi">
-          <div class="kpi-v">¥{{ fen2yuan(detail!.commission.amountFen) }}</div>
-          <div class="kpi-k">累计佣金（记账）</div>
-          <div class="kpi-s">冻结中 ¥{{ fen2yuan(detail!.commission.frozenFen) }} / {{ detail!.commission.count }} 笔</div>
-        </div>
-        <div class="kpi">
-          <div class="kpi-v">{{ detail!.donations.count }}</div>
-          <div class="kpi-k">捐赠（笔）</div>
-          <div class="kpi-s">{{ detail!.donations.loveAmount }} 个爱心值 / ¥{{ fen2yuan(detail!.donations.amountFen) }}</div>
-        </div>
-        <div class="kpi">
-          <div class="kpi-v">{{ detail!.certs.activeCount }}/{{ detail!.certs.count }}</div>
-          <div class="kpi-k">有效证书 / 总张数</div>
-        </div>
-        <div class="kpi" :class="{ warn: detail!.exchanges.pendingCount > 0 }">
-          <div class="kpi-v">{{ detail!.exchanges.pendingCount }}</div>
-          <div class="kpi-k">换零钱待打款</div>
-          <div class="kpi-s">合计 ¥{{ fen2yuan(detail!.exchanges.pendingFen) }}</div>
-        </div>
+      <!-- 资产概览（A05）：8 张资产 KPI，爱心值整数个不转元，待入账/待打款 >0 标橙 -->
+      <div class="kpi-grid">
+        <KpiCard
+          label="爱心值余额"
+          :value="detail!.love.balance"
+          unit="个"
+          icon="Star"
+          icon-bg="#2e6b4a"
+          :delta-text="`签到 ${detail!.love.giftBalance} / 公益 ${detail!.love.welfareBalance} / 可兑 ${detail!.love.cashBalance}`"
+        />
+        <KpiCard
+          label="公益时长"
+          :value="detail!.love.durationHours"
+          unit="小时"
+          icon="Timer"
+          icon-bg="#2e6b4a"
+        />
+        <KpiCard
+          label="待入账爱心值"
+          :value="detail!.love.pendingLove"
+          unit="个"
+          icon="Clock"
+          icon-bg="#b45309"
+          :delta-text="`${detail!.love.pendingCount} 笔${detail!.love.nextFreezeAt ? '，最近解冻 ' + detail!.love.nextFreezeAt : ''}`"
+          :class="{ 'is-warn': detail!.love.pendingLove > 0 }"
+        />
+        <KpiCard
+          label="订单数"
+          :value="detail!.orders.count"
+          unit="笔"
+          icon="Document"
+          icon-bg="#2e6b4a"
+          :delta-text="`实付 ¥${fen2yuan(detail!.orders.payFen)}`"
+        />
+        <KpiCard
+          class="kpi-money"
+          label="累计佣金（记账）"
+          :value="`¥${fen2yuan(detail!.commission.amountFen)}`"
+          icon="Money"
+          icon-bg="#b45309"
+          :delta-text="`冻结中 ¥${fen2yuan(detail!.commission.frozenFen)} / ${detail!.commission.count} 笔`"
+        />
+        <KpiCard
+          label="捐赠"
+          :value="detail!.donations.count"
+          unit="笔"
+          icon="Present"
+          icon-bg="#2e6b4a"
+          :delta-text="`${detail!.donations.loveAmount} 个爱心值 / ¥${fen2yuan(detail!.donations.amountFen)}`"
+        />
+        <KpiCard
+          label="有效证书"
+          :value="detail!.certs.activeCount"
+          unit="张"
+          icon="Tickets"
+          icon-bg="#2e6b4a"
+          :delta-text="`共 ${detail!.certs.count} 张`"
+        />
+        <KpiCard
+          label="换零钱待打款"
+          :value="detail!.exchanges.pendingCount"
+          unit="笔"
+          icon="Wallet"
+          icon-bg="#b45309"
+          :delta-text="`合计 ¥${fen2yuan(detail!.exchanges.pendingFen)}`"
+          :class="{ 'is-warn': detail!.exchanges.pendingCount > 0 }"
+        />
       </div>
 
       <div class="grid2">
@@ -321,40 +345,21 @@ onMounted(() => runLoad(load))
   margin-top: 12px;
 }
 
-.kpi-row {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
-  margin: 12px 0;
+/* 金额类 KPI 数值走 amber（设计稿 2.4：金额用 amber） */
+.kpi-money {
+  :deep(.num) {
+    color: var(--amber-600);
+  }
 }
 
-.kpi {
-  padding: 14px 16px;
-  background: var(--surface, #fff);
-  border: 1px solid var(--line);
-  border-radius: var(--radius, 10px);
+/* 待入账爱心值 / 换零钱待打款 >0 标橙 */
+:deep(.kpi.is-warn) {
+  border-color: var(--amber-500);
+}
 
-  &.warn {
-    border-color: var(--amber, #c96a20);
-  }
-
-  .kpi-v {
-    font-size: 20px;
-    font-weight: 600;
-    line-height: 1.2;
-  }
-
-  .kpi-k {
-    margin-top: 4px;
-    font-size: 12px;
-    color: var(--ink-3);
-  }
-
-  .kpi-s {
-    margin-top: 4px;
-    font-size: 12px;
-    color: var(--ink-3);
-  }
+:deep(.kpi.is-warn .num),
+:deep(.kpi.is-warn .delta) {
+  color: var(--amber-600);
 }
 
 .grid2 {
@@ -390,9 +395,6 @@ onMounted(() => runLoad(load))
 }
 
 @media (max-width: 1400px) {
-  .kpi-row {
-    grid-template-columns: repeat(2, 1fr);
-  }
   .grid2 {
     grid-template-columns: 1fr;
   }

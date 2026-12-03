@@ -402,3 +402,24 @@
   font-weight: 600;
   box-shadow: 0 8rpx 20rpx rgba(35, 69, 53, 0.26);
 }
+
+
+/* 余额卡右上角的手绘爱心发芽（设计稿 M51） */
+.lx-hero-art {
+  position: absolute;
+  right: 20rpx;
+  top: 16rpx;
+  opacity: 0.92;
+  pointer-events: none;
+}
+.lx-hero-tape {
+  position: absolute;
+  right: 96rpx;
+  top: 10rpx;
+  width: 76rpx;
+  height: 26rpx;
+  background: rgba(230, 215, 188, 0.85);
+  transform: rotate(-8deg);
+  border-radius: 3rpx;
+  opacity: 0.9;
+}

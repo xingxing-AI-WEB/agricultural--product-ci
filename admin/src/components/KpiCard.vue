@@ -77,7 +77,7 @@ const deltaLabel = computed(() => {
       {{ value }}<small v-if="unit">{{ unit }}</small>
     </div>
     <div class="delta">
-      <template v-if="deltaText && !deltaLabel">{{ deltaText }} —</template>
+      <template v-if="deltaText && !deltaLabel">{{ deltaText }}</template>
       <template v-else>
         <span v-if="deltaText" class="pre">{{ deltaText }}</span>
         <span :class="deltaClass">{{ deltaLabel }}</span>
@@ -135,11 +135,13 @@ const deltaLabel = computed(() => {
 
 .num {
   margin-top: 10px;
-  font-size: 26px;
+  /* 设计稿：数值 28px serif 衬线（与 .price 同一字体体系），更有质感 */
+  font-family: var(--font-serif);
+  font-size: 28px;
   font-weight: 600;
   line-height: 1.15;
   letter-spacing: -0.01em;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
   color: hsl(var(--foreground));
   display: flex;
   align-items: baseline;
@@ -149,6 +151,7 @@ const deltaLabel = computed(() => {
 
   small {
     flex: 0 0 auto;
+    font-family: var(--font-sans);
     font-size: 12px;
     font-weight: 400;
     line-height: 1;

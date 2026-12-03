@@ -109,29 +109,23 @@
       </view>
     </view>
 
-    <!-- ============ 2. 核心成就卡：温情文案，0 元不说 ¥0 ============ -->
+    <!-- ============ 2. 创收条（设计稿 M40）：浅绿条 + 幼苗 + 橙色大数 ============ -->
     <view class="fs-income-card">
-      <text class="fs-income-emoji">🌾</text>
-      <block wx:if="{{incomeText === '0'}}">
-        <text class="fs-income-main">刚刚加入，期待您的第一笔订单</text>
-      </block>
-      <block wx:else>
-        <text class="fs-income-main">已帮 TA 创收</text>
-        <text class="fs-income-num serif">¥{{incomeText}}</text>
-      </block>
+      <view class="fs-income-ic"><view class="ic ic-leaf-green"></view></view>
+      <view class="fs-income-lb">已帮 TA 创收</view>
+      <view class="fs-income-num serif">¥{{incomeText}}</view>
     </view>
 
-    <!-- ============ 3. 农户故事区 ============ -->
+    <!-- ============ 3. 农户故事区（设计稿 M40） ============ -->
     <view class="fs-card">
-      <view class="fs-title serif hand-underline">TA 的故事</view>
+      <view class="fs-title serif">TA 的故事</view>
       <view class="fs-story {{hasStory ? '' : 'fs-story-empty'}}">{{displayStory}}</view>
       <view class="fs-auth">
-        <view class="ic ic-shield-check-green fs-auth-ic"></view>
-        <text>本故事已取得农户本人书面授权后发布</text>
+        <text>已取得书面授权</text>
       </view>
     </view>
 
-    <!-- ============ 4. 农户商品区 ============ -->
+    <!-- ============ 4. 农户商品区（设计稿 M40）：两列网格 ============ -->
     <view class="fs-sec-hd">
       <text class="fs-sec-t serif">TA 家的好物</text>
       <text wx:if="{{goods.length}}" class="fs-sec-more" bindtap="onEnterShop">全部 {{goods.length}} 件 ›</text>
@@ -142,43 +136,39 @@
     </view>
     <view wx:elif="{{!goods.length}}" class="fs-goods-tip">农户正在努力上新中...</view>
     <view wx:else class="fs-grid">
-      <goods-card
-        wx:for="{{goods}}"
-        wx:key="goodsId"
-        goods="{{item}}"
-        from="farmer_story"
-        showReview="{{true}}"
-        bind:cardtap="onGoodsTap"
-      />
+      <view wx:for="{{goods}}" wx:key="goodsId" class="fs-goods" data-id="{{item.goodsId}}" bindtap="onGoodsTap">
+        <image wx:if="{{item.mainImage}}" class="fs-goods-img" src="{{item.mainImage}}" mode="aspectFill" lazy-load="{{true}}" />
+        <view wx:else class="fs-goods-img fs-goods-ph"></view>
+        <view class="fs-goods-nm clamp2">{{item.name}}</view>
+        <view class="fs-goods-shop">{{farmer.name}} · {{farmer.region}}</view>
+        <view class="fs-goods-price">¥{{item.priceText}}</view>
+        <view class="fs-goods-sold">已售 {{item.soldText || item.sold}}</view>
+      </view>
     </view>
 
-    <!-- ============ 5. 爱心支持墙 ============ -->
+
+    <!-- ============ 5. 谁在支持 TA（设计稿 M40） ============ -->
     <view class="fs-card fs-wall">
-      <view class="fs-title">爱心支持墙</view>
-      <view wx:if="{{farmer.supporters && farmer.supporters.total}}" class="fs-sup-sum">
-        <text>{{farmer.supporters.total}} 位爱心伙伴</text>
-        <text class="fs-sup-love serif">{{farmer.supporters.totalLove}} 爱心值</text>
+      <view class="fs-wall-hd">
+        <text class="fs-title">谁在支持 TA</text>
+        <text wx:if="{{supporterTotal}}" class="fs-wall-sum">{{supporterTotal}} 人次 · {{supporterLove}} 爱心值</text>
       </view>
-      <view wx:if="{{farmer.supporters && farmer.supporters.list.length}}" class="fs-sup-list">
-        <view class="fs-sup" wx:for="{{farmer.supporters.list}}" wx:key="index">
-          <view class="ic ic-heart-green fs-sup-ic"></view>
+      <view wx:if="{{supporterList.length}}" class="fs-sup-list">
+        <view class="fs-sup" wx:for="{{supporterList}}" wx:key="index">
+          <image wx:if="{{item.avatar}}" class="fs-sup-av" src="{{item.avatar}}" mode="aspectFill" lazy-load="{{true}" />
+          <view wx:else class="fs-sup-av fs-sup-av-ph"><text class="fs-sup-av-tx">{{item.initial}}</text></view>
           <text class="fs-sup-nm">{{item.nickname}}</text>
-          <text class="fs-sup-amt">{{item.loveAmount}} 爱心值</text>
+          <text class="fs-sup-amt">+{{item.loveAmount}} 爱心值</text>
           <text class="fs-sup-tm">{{item.time}}</text>
         </view>
       </view>
       <view wx:else class="fs-wall-empty">还没有人送上爱心，成为第一个吧</view>
-      <!--
-        中部「为 TA 送上爱心」按钮已下线（2026-11-17 走查）：
-        底部固定栏「支持 TA」是全局主操作区，支持记录区只做社交证明，不再重复 CTA。
-      -->
-      <view class="fs-sup-note">爱心值将直接支持这位残友的店铺经营，点底部「支持 TA」送出</view>
+      <view wx:if="{{supporterList.length}}" class="fs-wall-more" bindtap="onOpenSupporters">查看全部 ›</view>
     </view>
 
-    <!-- 合规提示 -->
+    <!-- 合规提示（设计稿 M40）：居中一行小字 -->
     <view class="fs-notice">
-      <view class="ic ic-shield-green fs-notice-ic"></view>
-      <text>为保护农户隐私，平台只展示残疾类型和所在地区（到省市），不展示身份证号、残疾证号。</text>
+      <text>仅展示残疾类型与省市地区，不展示证件号等敏感信息</text>
     </view>
   </block>
 
@@ -198,7 +188,9 @@
           <text class="fs-bar-share-t">分享</text>
         </button>
         <view class="fs-bar-shop" hover-class="fs-bar-shop-hover" bindtap="onEnterShop">TA 的小店</view>
-        <view class="fs-bar-support" hover-class="fs-bar-support-hover" bindtap="onOpenSupport">
+        <!-- S6（2026-11-30 P0 防呆）：viewerSelfRelated=true 是自家店，平台禁止自捐，
+             隐藏「支持 TA」入口；剩余两个按钮按 flex 自动铺满，无需额外布局 -->
+        <view wx:if="{{!viewerSelfRelated}}" class="fs-bar-support" hover-class="fs-bar-support-hover" bindtap="onOpenSupport">
           <text>支持 TA</text>
           <text class="fs-bar-support-heart">❤️</text>
         </view>

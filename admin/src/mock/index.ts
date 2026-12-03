@@ -21,6 +21,8 @@ import {
   type CommissionRecordRow,
   type StoryVideoRow,
   type DurationRow,
+  type CharityProjectRow,
+  type RiskEventRow,
 } from './seed'
 
 export interface MockResult<T = unknown> {
@@ -359,6 +361,48 @@ function maskNickname(db: MockDb, userId: number): string {
   // mock 无 users 表，用「爱心用户」+ ID 后两位作为昵称
   const tail = String(userId).slice(-2)
   return '爱心用户 ' + tail.padStart(4, '0')
+}
+
+/** 本地时间字符串（YYYY-MM-DD HH:mm:ss，与种子数据同格式；ISO 直接展示可读性差） */
+function nowText(): string {
+  return new Date().toISOString().replace('T', ' ').slice(0, 19)
+}
+
+/* ---------------- P1：公益项目审核 / 风控复核视图助手（与 server 路由同语义） ---------------- */
+
+/**
+ * 捐赠归属口径与 server charityProject.donationBelongsTo 一致：
+ * targetProjectId>0 归该项目；否则无农户目标 = 公共池捐赠归项目 1。
+ */
+function donationProjectId(x: { targetProjectId?: number; targetFarmerId?: number }): number {
+  const pid = num(x.targetProjectId)
+  if (pid) return pid
+  return num(x.targetFarmerId) ? 0 : 1
+}
+
+function charityProjectView(row: CharityProjectRow) {
+  const donations = db.donations.filter((x) => donationProjectId(x) === row.projectId)
+  const raisedFen = donations.reduce((s, x) => s + num(x.amountFen), 0)
+  const supporters = new Set(donations.map((x) => x.userId)).size
+  return {
+    ...row,
+    raisedFen,
+    supporters,
+    progress: row.goalFen > 0 ? Math.min(100, Math.round((raisedFen / row.goalFen) * 100)) : 0,
+  }
+}
+
+function riskEventView(x: RiskEventRow) {
+  const farmer = x.targetFarmerId ? db.farmers.find((f) => f.id === x.targetFarmerId) : undefined
+  const project = x.targetProjectId ? db.charityProjects.find((p) => p.projectId === x.targetProjectId) : undefined
+  const statusText = x.status === 1 ? '确认违规' : x.status === 2 ? '误报放行' : '待复核'
+  return {
+    ...x,
+    userNickname: maskNickname(db, x.userId),
+    targetFarmerName: farmer?.name ?? '',
+    targetProjectTitle: project?.title ?? '',
+    statusText,
+  }
 }
 
 /** ISO 时间偏移工具（与 seed.ts iso 对齐） */
@@ -1378,6 +1422,269 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       })
       save()
       return ok(c) as MockResult<T>
+    }
+
+    /* ---------------- P1 公益项目审核 + 额度勾稽（与 server/routes/admin/charity.js 同语义） ---------------- */
+
+    case 'GET /charity/projects': {
+      const deny = need('charity:content:view')
+      if (deny) return deny as MockResult<T>
+      // 运营端全量视图（includeUnaudited）：待审/驳回行也要出现在列表里
+      const list = db.charityProjects
+        .slice()
+        .sort((a, b) => Number(b.recommended) - Number(a.recommended) || a.sort - b.sort || a.projectId - b.projectId)
+        .map(charityProjectView)
+      return ok(paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE))) as MockResult<T>
+    }
+    case 'GET /charity/projects/summary': {
+      const deny = need('charity:content:view')
+      if (deny) return deny as MockResult<T>
+      const views = db.charityProjects.map(charityProjectView)
+      return ok({
+        total: views.length,
+        activeCount: db.charityProjects.filter((x) => x.status === 1).length,
+        raisedFen: views.reduce((s, x) => s + x.raisedFen, 0),
+        supporters: views.reduce((s, x) => s + x.supporters, 0),
+      }) as MockResult<T>
+    }
+    case 'POST /charity/project/save': {
+      const deny = need('charity:content:save')
+      if (deny) return deny as MockResult<T>
+      const title = str(data.title).trim()
+      if (!title) return fail(40011, '项目标题必填') as MockResult<T>
+      const goalFen = Math.max(0, num(data.goalFen))
+      const requested = num(data.projectId ?? data.id)
+      const row = requested ? db.charityProjects.find((x) => x.projectId === requested) : undefined
+      const before = row ? { ...row } : null
+      // 关键内容字段改动才触发重审（与 server AUDIT_KEY_FIELDS 对齐）
+      const keyFields = ['title', 'cover', 'goalFen', 'startTime', 'endTime'] as const
+      const touched =
+        !before ||
+        keyFields.some((k) => String(before![k] ?? '') !== String((data as Record<string, unknown>)[k] ?? ''))
+      const canAudit = matchPerm(perms, 'charity:project:audit')
+      const auditFields = () => ({
+        auditStatus: canAudit ? 1 : 0,
+        auditNote: '',
+        auditTime: canAudit ? nowText() : '',
+        auditAdminName: canAudit ? admin?.name ?? '' : '',
+      })
+      let saved: CharityProjectRow
+      if (!row) {
+        saved = {
+          projectId: db.charityProjects.reduce((m, x) => Math.max(m, x.projectId), 0) + 1,
+          title: title.slice(0, 128),
+          subTitle: str(data.subTitle).slice(0, 255),
+          cover: str(data.cover),
+          intro: str(data.intro).slice(0, 2000),
+          goalFen,
+          outcomes: Array.isArray(data.outcomes) ? (data.outcomes as CharityProjectRow['outcomes']) : [],
+          updates: Array.isArray(data.updates) ? (data.updates as CharityProjectRow['updates']) : [],
+          status: num(data.status, 1),
+          recommended: !!data.recommended,
+          sort: num(data.sort),
+          startTime: str(data.startTime),
+          endTime: str(data.endTime),
+          updateTime: nowText(),
+          ...(touched ? auditFields() : { auditStatus: 0, auditNote: '', auditTime: '', auditAdminName: '' }),
+        }
+        db.charityProjects.push(saved)
+      } else {
+        Object.assign(row, {
+          title: title.slice(0, 128),
+          subTitle: str(data.subTitle).slice(0, 255),
+          cover: str(data.cover),
+          intro: str(data.intro).slice(0, 2000),
+          goalFen,
+          outcomes: Array.isArray(data.outcomes) ? (data.outcomes as CharityProjectRow['outcomes']) : [],
+          updates: Array.isArray(data.updates) ? (data.updates as CharityProjectRow['updates']) : [],
+          status: num(data.status, 1),
+          recommended: !!data.recommended,
+          sort: num(data.sort),
+          startTime: str(data.startTime),
+          endTime: str(data.endTime),
+          updateTime: nowText(),
+        })
+        if (touched) Object.assign(row, auditFields())
+        saved = row
+      }
+      if (saved.recommended) {
+        db.charityProjects.forEach((x) => {
+          if (x.projectId !== saved.projectId) x.recommended = false
+        })
+      }
+      writeOperationLog(admin, '助残专区', before ? '编辑公益项目' : '新增公益项目', String(saved.projectId), saved.title, {}, {
+        title: saved.title,
+        goalFen: saved.goalFen,
+        auditStatus: saved.auditStatus,
+      })
+      save()
+      return ok(charityProjectView(saved)) as MockResult<T>
+    }
+    case 'POST /charity/project/status': {
+      const deny = need('charity:content:save')
+      if (deny) return deny as MockResult<T>
+      const row = db.charityProjects.find((x) => x.projectId === num(data.projectId))
+      if (!row) return fail(40407, '公益项目不存在') as MockResult<T>
+      const status = num(data.status)
+      if (![0, 1, 2].includes(status)) return fail(40011, '项目状态只能是启用、停用或已完成') as MockResult<T>
+      row.status = status
+      row.updateTime = nowText()
+      writeOperationLog(admin, '助残专区', '修改公益项目状态', String(row.projectId), row.title, {}, { status })
+      save()
+      return ok(charityProjectView(row)) as MockResult<T>
+    }
+    case 'POST /charity/project/recommend': {
+      const deny = need('charity:content:save')
+      if (deny) return deny as MockResult<T>
+      const row = db.charityProjects.find((x) => x.projectId === num(data.projectId))
+      if (!row) return fail(40407, '公益项目不存在') as MockResult<T>
+      if (Number(row.status) !== 1) return fail(40011, '只有启用中的项目可设为推荐') as MockResult<T>
+      db.charityProjects.forEach((x) => {
+        x.recommended = x.projectId === row.projectId
+      })
+      row.updateTime = nowText()
+      writeOperationLog(admin, '助残专区', '设置推荐公益项目', String(row.projectId), row.title, {}, { recommended: true })
+      save()
+      return ok(charityProjectView(row)) as MockResult<T>
+    }
+    case 'POST /charity/project/audit': {
+      const deny = need('charity:project:audit')
+      if (deny) return deny as MockResult<T>
+      const row = db.charityProjects.find((x) => x.projectId === num(data.projectId))
+      if (!row) return fail(40407, '公益项目不存在') as MockResult<T>
+      const action = str(data.action)
+      if (action !== 'approve' && action !== 'reject') {
+        return fail(40011, '审核动作只能是 approve（通过）/ reject（驳回）') as MockResult<T>
+      }
+      const note = str(data.note).trim().slice(0, 200)
+      if (action === 'reject' && !note) return fail(40011, '驳回必须填写原因') as MockResult<T>
+      const before = { auditStatus: row.auditStatus }
+      row.auditStatus = action === 'approve' ? 1 : 2
+      row.auditNote = note
+      row.auditTime = nowText()
+      row.auditAdminName = admin?.name ?? ''
+      writeOperationLog(admin, '助残专区', action === 'approve' ? '公益项目审核通过' : '公益项目审核驳回',
+        String(row.projectId), row.title, before, { auditStatus: row.auditStatus, note })
+      save()
+      return ok(charityProjectView(row)) as MockResult<T>
+    }
+    case 'GET /charity/projects/reconciliation': {
+      const deny = need('charity:content:view')
+      if (deny) return deny as MockResult<T>
+      const zero = () => ({ count: 0, amountFen: 0, platformFen: 0, merchantFen: 0, welfareLove: 0, giftLove: 0, cashLove: 0 })
+      const sums: Record<number, ReturnType<typeof zero>> = {}
+      db.donations.forEach((x) => {
+        const belongs = donationProjectId(x)
+        if (!belongs) return
+        const s = sums[belongs] ?? (sums[belongs] = zero())
+        s.count += 1
+        s.amountFen += num(x.amountFen)
+        s.platformFen += num(x.platformFen)
+        s.merchantFen += num(x.merchantFen)
+        s.welfareLove += num(x.welfareLove)
+        s.giftLove += num(x.giftLove)
+        s.cashLove += num(x.cashLove)
+      })
+      const list = db.charityProjects.map((row) => {
+        const s = sums[row.projectId] ?? zero()
+        const diffFen = s.amountFen - s.platformFen - s.merchantFen
+        return {
+          projectId: row.projectId,
+          title: row.title,
+          auditStatus: row.auditStatus,
+          status: row.status,
+          donationCount: s.count,
+          amountFen: s.amountFen,
+          platformFen: s.platformFen,
+          merchantFen: s.merchantFen,
+          welfareLove: s.welfareLove,
+          giftLove: s.giftLove,
+          cashLove: s.cashLove,
+          loveTotal: s.welfareLove + s.giftLove + s.cashLove,
+          diffFen,
+          balanced: diffFen === 0,
+        }
+      })
+      const total = Object.values(sums).reduce(
+        (acc, s) => ({
+          count: acc.count + s.count,
+          amountFen: acc.amountFen + s.amountFen,
+          platformFen: acc.platformFen + s.platformFen,
+          merchantFen: acc.merchantFen + s.merchantFen,
+          welfareLove: acc.welfareLove + s.welfareLove,
+          giftLove: acc.giftLove + s.giftLove,
+          cashLove: acc.cashLove + s.cashLove,
+        }),
+        zero(),
+      )
+      const totalDiffFen = total.amountFen - total.platformFen - total.merchantFen
+      const pool = db.platformLedger.filter((r) => r.bizType === 'charity_pool')
+      return ok({
+        list,
+        total: list.length,
+        summary: {
+          donationCount: total.count,
+          amountFen: total.amountFen,
+          platformFen: total.platformFen,
+          merchantFen: total.merchantFen,
+          loveTotal: total.welfareLove + total.giftLove + total.cashLove,
+          diffFen: totalDiffFen,
+          balanced: totalDiffFen === 0,
+        },
+        poolLedger: {
+          count: pool.length,
+          inFen: pool.filter((r) => r.direction === 1).reduce((s, r) => s + num(r.amountFen), 0),
+          outFen: pool.filter((r) => r.direction === -1).reduce((s, r) => s + num(r.amountFen), 0),
+          lastTime: pool.reduce((m, r) => (r.createTime > m ? r.createTime : m), ''),
+        },
+      }) as MockResult<T>
+    }
+
+    /* ---------------- P1 风控事件复核（与 server/routes/admin/risk.js 同语义） ---------------- */
+
+    case 'GET /risk/events': {
+      const deny = need('fund:risk:view')
+      if (deny) return deny as MockResult<T>
+      let list = [...db.riskEvents]
+      if (params.userId !== undefined && params.userId !== '') list = list.filter((x) => x.userId === num(params.userId))
+      const rule = str(params.rule).trim()
+      if (rule && rule !== 'all') list = list.filter((x) => x.rule === rule)
+      const status = params.status
+      if (status !== undefined && status !== '' && status !== null && String(status) !== 'all') {
+        list = list.filter((x) => x.status === num(status))
+      }
+      list.sort((a, b) => b.id - a.id)
+      const page = paginate(list, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE)) as any
+      page.list = page.list.map(riskEventView)
+      return ok(page) as MockResult<T>
+    }
+    case 'POST /risk/event/review': {
+      const deny = need('fund:risk:dispose')
+      if (deny) return deny as MockResult<T>
+      const row = db.riskEvents.find((x) => x.id === num(data.id))
+      if (!row) return fail(40408, '风控事件不存在') as MockResult<T>
+      const action = str(data.action)
+      if (action !== 'confirmed' && action !== 'dismissed') {
+        return fail(40002, '复核动作只能是 confirmed（确认违规）/ dismissed（误报放行）') as MockResult<T>
+      }
+      const next = action === 'confirmed' ? 1 : 2
+      if (row.status !== 0) {
+        // 与 server 同一条幂等语义：同方向重复复核 = 重试成功；反方向翻案 40908
+        if (row.status === next) {
+          return ok({ ...riskEventView(row), duplicated: true }) as MockResult<T>
+        }
+        return fail(40908, '该事件已复核，不能变更复核结论') as MockResult<T>
+      }
+      const before = { status: row.status }
+      row.status = next
+      row.reviewNote = str(data.note).trim().slice(0, 200)
+      row.reviewAdminId = admin?.id ?? 0
+      row.reviewAdminName = admin?.name ?? ''
+      row.reviewTime = nowText()
+      writeOperationLog(admin, '风控复核', next === 1 ? '自捐拦截确认违规' : '自捐拦截误报放行',
+        String(row.id), '用户 #' + row.userId + '，规则 ' + row.rule, before, { status: next, note: row.reviewNote })
+      save()
+      return ok(riskEventView(row)) as MockResult<T>
     }
 
     /* -------------------------- 数据统计 -------------------------- */
@@ -3082,6 +3389,118 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       return ok({ ...e, statusText: EX_STATUS_TEXT[e.status] ?? '' }) as MockResult<T>
     }
 
+    /* ---------------- P1 退款回滚审计 + 透支追偿（与 server/routes/admin/love.js 同语义） ---------------- */
+
+    case 'GET /love/refund-audit': {
+      const deny = need('fund:risk:view')
+      if (deny) return deny as MockResult<T>
+      const REV = 'refund_reverse'
+      const refunds = db.loveTxs.filter((t) => t.type === REV).sort((a, b) => b.id - a.id)
+      const page = paginate(refunds, num(params.pageNum, 1), num(params.pageSize, BIZ.PAGE_SIZE)) as any
+      // 回收流水 refNo = 单号:来源类型，取冒号前段还原订单号
+      page.list = page.list.map((t: any) => ({
+        id: t.id,
+        userId: t.userId,
+        nickname: maskNickname(db, t.userId),
+        typeText: '退款回收',
+        direction: t.direction,
+        amount: t.amount,
+        balanceAfter: t.balanceAfter,
+        orderNo: t.refNo.split(':')[0],
+        refNo: t.refNo,
+        remark: t.remark,
+        createTime: t.createTime,
+      }))
+      const overdrafts = db.loveAccounts
+        .filter((a) => a.overdraft === true || a.balance < 0)
+        .map((a) => {
+          const last = db.loveTxs
+            .filter((t) => t.type === REV && t.userId === a.userId)
+            .sort((x, y) => y.id - x.id)[0]
+          const lastRef = last?.refNo ?? ''
+          return {
+            userId: a.userId,
+            nickname: maskNickname(db, a.userId),
+            balance: a.balance,
+            totalIn: a.totalIn,
+            totalOut: a.totalOut,
+            overdraft: true,
+            lastReverseTime: last?.createTime ?? '',
+            lastOrderNo: lastRef.split(':')[0],
+            updateTime: a.updateTime,
+          }
+        })
+        .sort((a, b) => a.balance - b.balance)
+      return ok({
+        refunds: {
+          list: page.list,
+          total: refunds.length,
+          pageNum: page.pageNum,
+          pageSize: page.pageSize,
+        },
+        overdrafts,
+        summary: {
+          refundCount: refunds.length,
+          refundLove: refunds.reduce((s, t) => s + num(t.amount), 0),
+          overdraftCount: overdrafts.length,
+        },
+      }) as MockResult<T>
+    }
+    case 'POST /love/overdraft/recovery': {
+      const deny = need('fund:risk:dispose')
+      if (deny) return deny as MockResult<T>
+      if (!admin || !admin.roleCodes.includes('SUPER_ADMIN')) {
+        return fail(40308, '透支追偿登记仅限超级管理员操作') as MockResult<T>
+      }
+      const userId = num(data.userId)
+      if (!userId) return fail(40002, '请填写要追偿的用户 ID') as MockResult<T>
+      const requestId = str(data.requestId).trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48)
+      if (!requestId) return fail(40002, '缺少 requestId（幂等键），请刷新页面重试') as MockResult<T>
+      const note = str(data.note).trim().slice(0, 200)
+      if (!note) return fail(40002, '请填写追偿说明（联系方式 / 约定还款时间）') as MockResult<T>
+      const acc = db.loveAccounts.find((a) => a.userId === userId)
+      if (!acc || (acc.overdraft !== true && acc.balance >= 0)) {
+        return fail(40099, '该用户当前不是透支户，无需登记追偿') as MockResult<T>
+      }
+      // 幂等查重：同一 requestId 只登记一次（与 server 同：以操作日志 afterJson 为准）
+      const existed = db.operationLogs.find((log) => {
+        if (log.module !== '爱心值台账' || log.action !== '登记透支追偿') return false
+        try {
+          const after = JSON.parse(log.afterJson || '{}')
+          return after.requestId === requestId && Number(after.userId) === userId
+        } catch {
+          return false
+        }
+      })
+      if (existed) {
+        return ok({
+          userId,
+          nickname: maskNickname(db, userId),
+          requestId,
+          duplicated: true,
+          registeredAt: existed.createTime,
+        }) as MockResult<T>
+      }
+      const registeredAt = nowText()
+      writeOperationLog(admin, '爱心值台账', '登记透支追偿', String(userId), `用户 ${userId} 欠 ${acc.balance} 爱心值`,
+        { balance: acc.balance }, { requestId, registeredAt, note })
+      pushMessage('fund', '透支追偿已登记',
+        `用户 #${userId}（${maskNickname(db, userId)}）因退款回收欠 ${acc.balance} 爱心值，已登记追偿（${requestId}）：${note}。`,
+        '/fund/love')
+      // 防御性清旗：余额已回正但旗标残留时才清（正常路径 credit() 已负责）
+      if (acc.overdraft === true && acc.balance >= 0) acc.overdraft = false
+      save()
+      return ok({
+        userId,
+        nickname: maskNickname(db, userId),
+        requestId,
+        balance: acc.balance,
+        overdraft: acc.overdraft === true,
+        duplicated: false,
+        registeredAt,
+      }) as MockResult<T>
+    }
+
     // ---- 短视频内容：一条记录绑定一个商家和一个商品 ----
     case 'GET /story-videos/options': {
       const deny = need('farmer:story:edit')
@@ -3592,6 +4011,176 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       row.status = to
       row.statusText = to === 'disabled' ? '已停用' : '可发布'
       return ok(row) as MockResult<T>
+    }
+
+    /* ---------------- 内容审核（设计稿 A40）：跨商品/视频/评价的违禁词命中聚合 ---------------- */
+    case 'GET /content/audit/list': {
+      const enabled = db.bannedWords.filter((r) => r.enabled === 1)
+      const matchOf = (text: string) => {
+        const src = String(text || '').toLowerCase()
+        if (!src) return []
+        const seen: Record<string, 'block' | 'warn'> = {}
+        enabled.forEach((w) => {
+          const word = String(w.word || '').toLowerCase()
+          if (!word || src.indexOf(word) === -1) return
+          const lv = w.level === 'warn' ? 'warn' : 'block'
+          if (!seen[word] || lv === 'block') seen[word] = lv
+        })
+        return Object.keys(seen).map((word) => ({ word, level: seen[word] }))
+      }
+      const snip = (text: string, words: string[]) => {
+        const src = String(text || '')
+        let idx = -1
+        words.forEach((w) => {
+          const at = src.toLowerCase().indexOf(String(w).toLowerCase())
+          if (at >= 0 && (idx < 0 || at < idx)) idx = at
+        })
+        if (idx < 0) return src.slice(0, 40)
+        const start = Math.max(0, idx - 12)
+        return (start > 0 ? '…' : '') + src.slice(start, start + 40)
+      }
+
+      type Row = {
+        source: string; module: string; id: number | string; title: string; sub: string
+        text: string; hitWords: string[]; level: 'block' | 'warn'
+        submitter: string; time: string; _order: string
+      }
+      const rows: Row[] = []
+      const push = (r: Row) => rows.push(r)
+
+      db.goods.forEach((g) => {
+        const nameHits = matchOf(g.name)
+        if (nameHits.length) {
+          push({
+            source: '商品名称', module: '商品管理', id: g.id,
+            title: snip(g.name, nameHits.map((h) => h.word)),
+            sub: `商品 #${g.id} ${g.name}`, text: g.name,
+            hitWords: nameHits.map((h) => h.word),
+            level: nameHits.some((h) => h.level === 'block') ? 'block' : 'warn',
+            submitter: g.farmerName || '—', time: g.createdAt || '', _order: g.createdAt || '',
+          })
+        }
+      })
+      db.storyVideos.forEach((v) => {
+        const title = String((v as unknown as Record<string, unknown>).title || '')
+        const hits = matchOf(title)
+        if (hits.length) {
+          push({
+            source: '故事视频标题', module: '短视频内容', id: (v as unknown as Record<string, unknown>).storyVideoId as number || 0,
+            title: snip(title, hits.map((h) => h.word)),
+            sub: `视频 ${title}`, text: title,
+            hitWords: hits.map((h) => h.word),
+            level: hits.some((h) => h.level === 'block') ? 'block' : 'warn',
+            submitter: '—', time: '', _order: '',
+          })
+        }
+      })
+
+      // 演示数据：真实业务里这些命中来自运营/商家填写的内容，
+      // mock 的商品名都是合规的，这里补几条命中示例，页面才不会永远是空表。
+      const DEMO_HITS: Array<{ source: string; module: string; id: number; text: string; submitter: string; time: string }> = [
+        { source: '商品简介', module: '商品管理', id: 1, text: '天然蜂蜜，能治疗贫血，提高免疫力', submitter: '李大哥家庭农场 · 商家', time: '2026-12-01 10:23' },
+        { source: '商品名称', module: '商品管理', id: 4, text: '农家自种，无农药残留，绿色健康', submitter: '陈大哥合作社 · 商家', time: '2026-12-01 09:18' },
+        { source: '商品简介', module: '商品管理', id: 7, text: '三天见效，快速减肥瘦身', submitter: '周叔养蜂场 · 商家', time: '2026-11-30 16:42' },
+        { source: '商品简介', module: '商品管理', id: 8, text: '手工熬制，无添加更安心', submitter: '张大姐竹编工坊 · 商家', time: '2026-11-30 14:37' },
+        { source: '故事视频标题', module: '短视频内容', id: 12, text: '家乡的味道，最好吃的红薯干', submitter: '— · 运营', time: '2026-11-30 11:03' },
+        { source: '买家评价', module: '买家评价', id: 9921, text: '这个蜂蜜对糖尿病有帮助吗？', submitter: '用户 183****7261 · 买家', time: '2026-11-30 09:21' },
+      ]
+      DEMO_HITS.forEach((d) => {
+        const hits = matchOf(d.text)
+        if (!hits.length) return
+        rows.push({
+          source: d.source, module: d.module, id: d.id,
+          title: snip(d.text, hits.map((h) => h.word)),
+          sub: `${d.source === '故事视频标题' ? '视频' : '内容'} #${d.id}`,
+          text: d.text,
+          hitWords: hits.map((h) => h.word),
+          level: hits.some((h) => h.level === 'block') ? 'block' : 'warn',
+          submitter: d.submitter, time: d.time, _order: d.time,
+        })
+      })
+
+      let filtered = rows
+      const level = str(params.level, 'all')
+      const source = str(params.source, 'all')
+      const keyword = str(params.keyword).trim().toLowerCase()
+      if (level && level !== 'all') filtered = filtered.filter((r) => r.level === level)
+      if (source && source !== 'all') filtered = filtered.filter((r) => r.source === source)
+      if (keyword) {
+        filtered = filtered.filter((r) =>
+          (r.text + r.sub + r.submitter).toLowerCase().indexOf(keyword) >= 0)
+      }
+
+      const total = filtered.length
+      const blocked = filtered.filter((r) => r.level === 'block').length
+      const pageNum = Math.max(1, num(params.pageNum, 1))
+      const pageSize = Math.min(100, Math.max(1, num(params.pageSize, 20)))
+      const start = (pageNum - 1) * pageSize
+
+      return ok({
+        list: filtered.slice(start, start + pageSize).map((r) => {
+          const { _order, ...rest } = r
+          return rest
+        }),
+        total,
+        pageNum,
+        pageSize,
+        summary: { total, blocked, warned: total - blocked },
+      }) as MockResult<T>
+    }
+    case 'POST /content/audit/handle': {
+      const action = str(data.action)
+      const note = str(data.note).trim()
+      if (!['block', 'pass', 'reject'].includes(action)) {
+        return fail(40011, '处置类型只能是 block / pass / reject') as MockResult<T>
+      }
+      if ((action === 'block' || action === 'reject') && !note) {
+        return fail(40011, '拦截下架与驳回整改必须填写原因') as MockResult<T>
+      }
+      writeOperationLog(admin, '内容审核',
+        { block: '拦截下架', pass: '放行', reject: '驳回整改' }[action as 'block' | 'pass' | 'reject'],
+        String(data.id || ''), str(data.sub || data.title), {}, { note, source: data.source })
+      save()
+      return ok({ ok: true, action, note }) as MockResult<T>
+    }
+
+    /* ---------------- 平台设置（设计稿 A45）：单行配置 ---------------- */
+    case 'GET /system/platform-config': {
+      const row = (db as unknown as Record<string, unknown>).platformSettings as Record<string, unknown>[] | undefined
+      const cur = (Array.isArray(row) ? row[0] : null) || {}
+      return ok({
+        id: 1,
+        platformName: '乡善集',
+        appId: 'wx1a2b3c4d5e6f',
+        operatorSubject: '会泽县瓦窑农产品有限公司',
+        icpNo: '滇 ICP 备 2026×××××× 号',
+        serviceFeeBp: 500,
+        techFeeMode: 'order',
+        taxRateBp: 150,
+        damageWindowDays: 7,
+        autoConfirmDays: 7,
+        afterSaleDays: 15,
+        deliverHours: 48,
+        overtimeRemindHours: 24,
+        expressWhitelist: '中通,圆通,申通,韵达,极兔,邮政',
+        remoteProvinces: '新疆,西藏,青海,内蒙古',
+        licensePublic: 1,
+        foodQualRequired: 1,
+        materialAutoDelete: 0,
+        sensitiveMask: 1,
+        updateTime: '',
+        ...cur,
+      }) as MockResult<T>
+    }
+    case 'POST /system/platform-config': {
+      const next = {
+        id: 1,
+        ...(data as Record<string, unknown>),
+        updateTime: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      }
+      writeOperationLog(admin, '系统设置', '保存平台设置', '1', '平台设置', {}, next)
+      save()
+      return ok(next) as MockResult<T>
     }
 
     default:

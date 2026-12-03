@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>履约点管理 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：弹窗并排、营业时间时段选择、开关、单选 */
+  .dm-pair { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+  .dm-pair .dialog-mock { flex: 1; min-width: 420px; }
+  .time-pick { display: inline-flex; align-items: center; gap: 8px; }
+  .time-pick .input { width: 108px; min-width: 0; }
+  .time-pick .time-sep { color: var(--text-weak); font-size: var(--fs-13); }
+  .time-bad { color: var(--danger); font-weight: 500; }
+  .time-bad-note { color: var(--danger); }
+  .switch {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: var(--fs-13); color: var(--text-body);
+  }
+  .switch i {
+    width: 34px; height: 18px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--bg-subtle); position: relative; display: inline-block;
+  }
+  .switch i::after {
+    content: ""; position: absolute; top: 1px; left: 1px; width: 14px; height: 14px;
+    border-radius: 50%; background: var(--text-weak);
+  }
+  .switch.on i { background: var(--brand-600); border-color: var(--brand-600); }
+  .switch.on i::after { left: 17px; background: #fff; }
+  .radio-line { display: flex; gap: 18px; flex-wrap: wrap; padding-top: 6px; font-size: var(--fs-13); color: var(--text-strong); }
+  .radio-item { display: inline-flex; align-items: center; gap: 6px; }
+  .radio-item .rd {
+    width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--border);
+    background: var(--bg-card); display: inline-block;
+  }
+  .radio-item.on .rd { border-color: var(--brand-600); background: var(--brand-600); }
+  .radio-item.on .rd::after { content: ""; }
+  .radio-item.on { color: var(--brand-700); font-weight: 500; }
+</style>
+</head>
+<body>
+
+<div class="app-frame">
+  <aside class="sidebar">
+    <div class="logo-row"><div class="logo-mark">乡</div><div class="brand-name">乡善集</div></div>
+    <div class="brand-sub">运营管理平台</div>
+
+    <div class="menu-group-title">支撑</div>
+    <div class="menu-item"><span class="mi-ico">●</span>工作台</div>
+    <div class="menu-item"><span class="mi-ico">●</span>数据统计</div>
+
+    <div class="menu-group-title">人和货</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>违禁词库</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>农户管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>用户查询</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>店铺管理</div>
+    <div class="menu-item active"><span class="mi-ico">≡</span>履约点</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>运费模板</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>订单管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>发货与收货</div>
+
+    <div class="sidebar-footer">
+      <div class="avatar">营</div>
+      <div>运营·林青<br><span style="color:var(--brand-400);font-size:12px;">平台运营组</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">乡善集 › <b>人和货 › 履约点管理</b></div>
+      <div class="search-box">⌕ 搜索订单、商品或农户 <span style="margin-left:auto;">Ctrl K</span></div>
+      <div class="topbar-right">
+        <div class="bell">🔔<span class="dot">5</span></div>
+        <div>运营·林青 ▾</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="page-head">
+        <div>
+          <div class="ph-title">履约点管理</div>
+          <div class="ph-sub">自提点 / 发货点 / 两者兼有履约点台账 · 农户审核通过不会自动建立线下自提点</div>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="pc-head">
+          <div>
+            <div class="pc-title">履约点台账</div>
+            <div class="pc-sub">维护自提与发货的线下履约点，营业时间格式非法将标红提示</div>
+          </div>
+          <div class="pc-extra">
+            <button class="btn primary" type="button">+ 新建履约点</button>
+          </div>
+        </div>
+
+        <!-- 工具栏：关键词 + 类型 + 状态 + 导出 -->
+        <div class="toolbar">
+          <input class="input placeholder" type="text" placeholder="搜索履约点名 / 联系人 / 电话后四位">
+          <select class="select"><option>全部类型</option><option>自提点</option><option>发货点</option><option>自提 + 发货</option></select>
+          <select class="select"><option>全部状态</option><option>启用</option><option>停用</option></select>
+          <span class="grow"></span>
+          <button class="btn" type="button">导出名单</button>
+        </div>
+
+        <!-- 履约点表格 -->
+        <div class="pc-body no-pad">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>履约点 / 农户</th>
+                  <th>类型</th>
+                  <th>联系人</th>
+                  <th>电话</th>
+                  <th>地址</th>
+                  <th>营业时间</th>
+                  <th>状态</th>
+                  <th style="width:120px;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><div class="cell-strong">雷公山乡山货自提点</div><div class="cell-weak">所属农户：石守业（老石家）</div></td>
+                  <td><span class="badge info">自提 + 发货</span></td>
+                  <td>石守业</td>
+                  <td class="cell-mono">138****6021</td>
+                  <td>贵州省黔东南州雷山县 · 雷公山乡排桑村 12 组</td>
+                  <td>08:00–18:00</td>
+                  <td><span class="badge success">启用</span></td>
+                  <td><div class="row-actions"><a class="act" href="#">编辑</a></div></td>
+                </tr>
+                <tr>
+                  <td><div class="cell-strong">赫章山货发货点</div><div class="cell-weak">所属农户：韦守田</div></td>
+                  <td><span class="badge success">发货点</span></td>
+                  <td>韦守田</td>
+                  <td class="cell-mono">139****3385</td>
+                  <td>贵州省毕节市赫章县 · 哲庄镇瓦房村</td>
+                  <td>09:00–17:30</td>
+                  <td><span class="badge success">启用</span></td>
+                  <td><div class="row-actions"><a class="act" href="#">编辑</a></div></td>
+                </tr>
+                <tr>
+                  <td><div class="cell-strong">龙胜手作自提点</div><div class="cell-weak">所属农户：梁秀兰</div></td>
+                  <td><span class="badge info">自提点</span></td>
+                  <td>梁秀兰</td>
+                  <td class="cell-mono">135****7742</td>
+                  <td>广西桂林市龙胜县 · 龙脊镇平安村</td>
+                  <td>08:30–17:00</td>
+                  <td><span class="badge success">启用</span></td>
+                  <td><div class="row-actions"><a class="act" href="#">编辑</a></div></td>
+                </tr>
+                <tr>
+                  <td><div class="cell-strong">巴东竹编发货点</div><div class="cell-weak">所属农户：陈石保</div></td>
+                  <td><span class="badge success">发货点</span></td>
+                  <td>陈石保</td>
+                  <td class="cell-mono">136****1187</td>
+                  <td>湖北省恩施州巴东县 · 清太坪镇白崖坪村</td>
+                  <td>08:00–16:30</td>
+                  <td><span class="badge success">启用</span></td>
+                  <td><div class="row-actions"><a class="act" href="#">编辑</a></div></td>
+                </tr>
+                <tr>
+                  <td><div class="cell-strong">景宁山货自提点</div><div class="cell-weak">所属农户：蓝阿婆</div></td>
+                  <td><span class="badge info">自提 + 发货</span></td>
+                  <td>蓝阿婆</td>
+                  <td class="cell-mono">137****5560</td>
+                  <td>浙江省丽水市景宁县 · 鹤溪街道张村村</td>
+                  <td>09:00–18:00</td>
+                  <td><span class="badge success">启用</span></td>
+                  <td><div class="row-actions"><a class="act" href="#">编辑</a></div></td>
+                </tr>
+                <tr>
+                  <td><div class="cell-strong">上犹助残便民自提点</div><div class="cell-weak">所属农户：吴阿香</div></td>
+                  <td><span class="badge info">自提点</span></td>
+                  <td>吴阿香</td>
+                  <td class="cell-mono">133****9012</td>
+                  <td>江西省赣州市上犹县 · 五指峰乡黄竹头村</td>
+                  <td>08:00–12:00</td>
+                  <td><span class="badge success">启用</span></td>
+                  <td><div class="row-actions"><a class="act" href="#">编辑</a></div></td>
+                </tr>
+                <tr>
+                  <td><div class="cell-strong">道真山货发货点</div><div class="cell-weak">所属农户：何凤英</div></td>
+                  <td><span class="badge success">发货点</span></td>
+                  <td>何凤英</td>
+                  <td class="cell-mono">189****4423</td>
+                  <td>贵州省遵义市道真县 · 玉溪镇巴渔村</td>
+                  <td><span class="time-bad">8:00—晚 7:00</span><div class="cell-weak time-bad-note">格式非法，请修改为 HH:MM</div></td>
+                  <td><span class="badge neutral">停用</span></td>
+                  <td><div class="row-actions"><a class="act" href="#">编辑</a></div></td>
+                </tr>
+                <tr>
+                  <td><div class="cell-strong">城步便民自提点</div><div class="cell-weak">所属农户：周木生</div></td>
+                  <td><span class="badge info">自提点</span></td>
+                  <td>周木生</td>
+                  <td class="cell-mono">158****6698</td>
+                  <td>湖南省邵阳市城步县 · 儒林镇新田村</td>
+                  <td>07:30–18:30</td>
+                  <td><span class="badge success">启用</span></td>
+                  <td><div class="row-actions"><a class="act" href="#">编辑</a></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pager">
+          <span>共 24 条</span>
+          <div class="pages">
+            <span class="pg">‹</span>
+            <span class="pg active">1</span>
+            <span class="pg">2</span>
+            <span class="pg">3</span>
+            <span class="pg">›</span>
+            <span class="cell-weak">10 条/页</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 弹窗态：新建 / 编辑履约点 -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div><div class="pc-title">弹窗态 · 新建 / 编辑履约点</div><div class="pc-sub">营业时间支持单时段两个时间选择，多时段 / 跨午夜直接文本填写</div></div>
+        </div>
+        <div class="pc-body">
+          <div class="dm-pair">
+            <!-- 新建履约点弹窗 -->
+            <div class="dialog-mock">
+              <div class="dm-mask-note"></div>
+              <div class="dm-head">新建履约点<span class="dm-close">×</span></div>
+              <div class="dm-body">
+                <div class="form-row">
+                  <div class="fr-label"><span class="req">*</span>所属店铺</div>
+                  <div class="fr-control"><select class="select" style="width:100%;min-width:0;"><option>老石家 · 石守业的山货铺</option><option>韦守田山货铺</option><option>梁秀兰手作铺</option><option>请选择店铺</option></select></div>
+                </div>
+                <div class="form-row">
+                  <div class="fr-label"><span class="req">*</span>履约点名称</div>
+                  <div class="fr-control"><input class="input" style="width:100%;min-width:0;" type="text" value="雷公山乡山货自提点"></div>
+                </div>
+                <div class="form-row">
+                  <div class="fr-label"><span class="req">*</span>类型</div>
+                  <div class="fr-control">
+                    <div class="radio-line">
+                      <span class="radio-item on"><i class="rd"></i>自提点</span>
+                      <span class="radio-item"><i class="rd"></i>发货点</span>
+                      <span class="radio-item"><i class="rd"></i>两者兼有</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="fr-label"><span class="req">*</span>联系人</div>
+                  <div class="fr-control"><input class="input" style="width:100%;min-width:0;" type="text" value="石守业"></div>
+                </div>
+                <div class="form-row">
+                  <div class="fr-label"><span class="req">*</span>联系电话</div>
+                  <div class="fr-control"><input class="input" style="width:100%;min-width:0;" type="text" value="13800006021"></div>
+                </div>
+                <div class="form-row">
+                  <div class="fr-label"><span class="req">*</span>所在地区</div>
+                  <div class="fr-control"><input class="input placeholder" style="width:100%;min-width:0;" type="text" placeholder="请选择省 / 市 / 区县"></div>
+                </div>
+                <div class="form-row">
+                  <div class="fr-label"><span class="req">*</span>详细地址</div>
+                  <div class="fr-control"><input class="input" style="width:100%;min-width:0;" type="text" value="雷公山乡排桑村 12 组"></div>
+                </div>
+                <div class="form-row">
+                  <div class="fr-label"><span class="req">*</span>营业时间</div>
+                  <div class="fr-control">
+                    <div class="time-pick"><input class="input placeholder" type="text" placeholder="开始 08:00"><span class="time-sep">至</span><input class="input placeholder" type="text" placeholder="结束 18:00"></div>
+                    <div class="cell-weak" style="margin-top:8px;">多时段 / 跨午夜？直接填写，如：08:00-12:00、14:00-19:00</div>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="fr-label">启用状态</div>
+                  <div class="fr-control"><span class="switch on"><i></i>启用（对买家可见）</span></div>
+                </div>
+              </div>
+              <div class="dm-foot">
+                <button class="btn" type="button">取消</button>
+                <button class="btn primary" type="button">保存</button>
+              </div>
+            </div>
+
+            <!-- 编辑履约点弹窗（多时段示例） -->
+            <div class="dialog-mock">
+              <div class="dm-mask-note"></div>
+              <div class="dm-head">编辑履约点 · 景宁山货自提点<span class="dm-close">×</span></div>
+              <div class="dm-body">
+                <div class="form-row">
+                  <div class="fr-label">所属店铺</div>
+                  <div class="fr-control"><select class="select" style="width:100%;min-width:0;"><option>蓝阿婆山货铺</option><option>老石家 · 石守业的山货铺</option></select></div>
+                </div>
+                <div class="form-row">
+                  <div class="fr-label"><span class="req">*</span>履约点名称</div>
+                  <div class="fr-control"><input class="input" style="width:100%;min-width:0;" type="text" value="景宁山货自提点"></div>
+                </div>
+                <div class="form-row">
+                  <div class="fr-label"><span class="req">*</span>类型</div>
+                  <div class="fr-control">
+                    <div class="radio-line">
+                      <span class="radio-item"><i class="rd"></i>自提点</span>
+                      <span class="radio-item"><i class="rd"></i>发货点</span>
+                      <span class="radio-item on"><i class="rd"></i>两者兼有</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="fr-label"><span class="req">*</span>联系人 / 电话</div>
+                  <div class="fr-control"><input class="input" style="width:100%;min-width:0;" type="text" value="蓝阿婆 · 13700005560"></div>
+                </div>
+                <div class="form-row">
+                  <div class="fr-label"><span class="req">*</span>所在地区</div>
+                  <div class="fr-control"><input class="input" style="width:100%;min-width:0;" type="text" value="浙江省 · 丽水市 · 景宁县"></div>
+                </div>
+                <div class="form-row">
+                  <div class="fr-label"><span class="req">*</span>详细地址</div>
+                  <div class="fr-control"><input class="input" style="width:100%;min-width:0;" type="text" value="鹤溪街道张村村 3 号"></div>
+                </div>
+                <div class="form-row">
+                  <div class="fr-label"><span class="req">*</span>营业时间</div>
+                  <div class="fr-control">
+                    <div class="cell-weak" style="margin-bottom:6px;">多时段示例（跨午夜直接文本填写）</div>
+                    <div class="time-pick"><input class="input" style="width:100%;min-width:0;" type="text" value="09:00-12:00"></div>
+                    <div class="time-pick" style="margin-top:8px;"><input class="input" style="width:100%;min-width:0;" type="text" value="14:00-19:30"></div>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="fr-label">启用状态</div>
+                  <div class="fr-control"><span class="switch on"><i></i>启用（对买家可见）</span></div>
+                </div>
+              </div>
+              <div class="dm-foot">
+                <button class="btn" type="button">取消</button>
+                <button class="btn primary" type="button">保存</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§3.9 · 页面标识：pickup-points</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

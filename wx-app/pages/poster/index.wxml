@@ -20,12 +20,16 @@
     <!-- 屏幕上这张卡与 canvas 出图一一对应（单位同为 750 宽的坐标系，故直接用 rpx） -->
     <view class="ps-stage">
       <view class="ps-card">
+        <!-- 左上角纸胶带（设计稿 M03）：把这张照片「贴」在纸上 -->
+        <view class="ps-tape"></view>
         <image wx:if="{{mainImage}}" class="ps-img" src="{{mainImage}}" mode="aspectFill" />
         <view wx:else class="ps-img ps-img-empty"></view>
 
         <view class="ps-body">
           <view class="ps-quote serif">{{quote}}</view>
-          <view class="ps-sign">{{sign}}</view>
+          <!-- 红色印章：压在引言右上角（设计稿 M03） -->
+          <view class="ps-seal serif">乡善集</view>
+          <view class="ps-sign">—— {{sign}}</view>
           <view wx:if="{{region}}" class="ps-region">{{region}}</view>
         </view>
 

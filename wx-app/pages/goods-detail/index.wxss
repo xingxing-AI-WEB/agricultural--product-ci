@@ -1034,3 +1034,201 @@
   line-height: 1.7;
   color: #2F5C46;
 }
+
+
+/* ===== M33 设计稿对齐 ===== */
+
+/* 顶部大图：满宽无圆角（设计稿 M33） */
+.d-hero-wrap {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+}
+.d-hero-tape {
+  display: none;
+}
+.d-hero {
+  border-radius: 0;
+}
+.d-hero-pic {
+  border-radius: 0;
+}
+
+/* 标签：浅绿圆角胶囊（设计稿 M33） */
+.d-tags .tag-chip {
+  border: none;
+  background: #E7EFE6;
+  color: #2F5C46;
+  border-radius: 999rpx;
+  padding: 8rpx 22rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+.d-tags .tag-chip.am {
+  background: #E7EFE6;
+  color: #2F5C46;
+}
+
+/* 包邮进度：浅橙底单行（设计稿 M33） */
+.d-ship {
+  background: #FDF1E0;
+  border: none;
+  border-radius: 18rpx;
+  padding: 22rpx 24rpx;
+}
+.d-ship-hd {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+.d-ship-t {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #C9642F;
+}
+.d-ship-d {
+  font-size: 22rpx;
+  color: #A79A84;
+}
+.d-ship-bar {
+  margin-top: 14rpx;
+  height: 12rpx;
+  background: rgba(201, 100, 47, 0.2);
+  border-radius: 8rpx;
+}
+.d-ship-fill {
+  background: #E8802F;
+}
+.d-ship-w {
+  margin-top: 10rpx;
+  font-size: 21rpx;
+  color: #A79A84;
+}
+
+/* 农户卡：深绿圆头像 + 深绿标题 + 描边按钮（设计稿 M33） */
+.farmer-card {
+  background: #FFFDF6;
+  border-color: #E6D7BC;
+}
+.farmer-av {
+  background: #2F5C46;
+}
+.farmer-av-ic {
+  background-color: transparent;
+}
+.farmer-tt {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #2F5C46;
+}
+.farmer-story-btn {
+  background: #FFFDF6;
+  border: 1rpx solid #2F5C46;
+  color: #2F5C46;
+}
+.farmer-enter-btn {
+  background: #FFFDF6;
+  border: 1rpx solid #2F5C46;
+  color: #2F5C46;
+}
+
+/* 发货参数：三列并排（设计稿 M33） */
+.d-ship-info {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  padding: 24rpx 26rpx;
+  background: #FFFDF6;
+  border-color: #E6D7BC;
+}
+.d-ship-info-row {
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6rpx;
+  border-right: 1rpx solid #EFE7D8;
+  border-bottom: none;
+  padding-right: 16rpx;
+}
+.d-ship-info-row:last-child {
+  border-right: none;
+  padding-right: 0;
+}
+.d-ship-info-ic {
+  display: none;
+}
+.d-ship-info-k {
+  width: auto;
+  font-size: 21rpx;
+  color: #A79A84;
+}
+.d-ship-info-v {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #3B3226;
+}
+
+/* 规格卡标题：规格与数量 */
+.opt-t {
+  font-size: 29rpx;
+  font-weight: 700;
+  color: #3B3226;
+}
+/* 规格：缺货用浅灰底（设计稿 M33） */
+.sp {
+  border-radius: 999rpx;
+  border-color: #EFE7D8;
+  color: #3B3226;
+}
+.sp.on {
+  background: #2F5C46;
+  border-color: #2F5C46;
+  color: #FFFDF6;
+}
+.sp.off {
+  background: #F1E6D1;
+  border-color: #F1E6D1;
+  color: #C4BCA9;
+}
+
+/* 服务承诺：三个无底色线稿图标（设计稿 M33） */
+.svc-it {
+  background: transparent;
+}
+.svc-ic {
+  background-color: transparent;
+  width: 40rpx;
+  height: 40rpx;
+}
+
+/* 商品说明标题行 + 分享赚胶囊（设计稿 M33） */
+.d-desc-card-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-bottom: 14rpx;
+}
+.d-desc-hd-t {
+  font-size: 29rpx;
+  font-weight: 700;
+  color: #3B3226;
+}
+.d-desc-share {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  background: #FDF1E0;
+  color: #C9642F;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+.d-desc-share .ic {
+  width: 24rpx;
+  height: 24rpx;
+}

@@ -25,13 +25,15 @@
 
     <!-- 待评价 -->
     <block wx:elif="{{tab === 'pending'}}">
-      <view wx:if="{{pending.length}}" class="mrtip">
-        还有 {{pendingItemCount}} 件商品没评价，收货后说说真实感受吧
+      <!-- 顶部提示条（设计稿 M04）：橙字大标题 + 右侧「去评价 ›」 -->
+      <view wx:if="{{pending.length}}" class="mrtipbar">
+        <view class="mrtipbar-t">还有 {{pendingItemCount}} 件商品没评价</view>
+        <view class="mrtipbar-go" data-no="{{pending[0].orderNo}}" bindtap="onGoReview">去评价 ›</view>
       </view>
       <view wx:for="{{pending}}" wx:key="orderNo" class="mrcard">
         <view class="mrcard-hd" data-no="{{item.orderNo}}" bindtap="onOrderTap">
-          <text class="mrcard-no">订单 {{item.orderNo}}</text>
-          <text class="mrcard-time">{{item.receiveTimeText || item.createTimeText}}</text>
+          <text class="mrcard-no">订单号 {{item.orderNo}}</text>
+          <text class="mrcard-time">下单时间 {{item.createTimeText}}</text>
         </view>
         <view wx:for="{{item.items}}" wx:for-item="g" wx:key="skuId" class="mritem">
           <image class="mritem-img" src="{{g.image || '/assets/images/cat-veg.jpg'}}" mode="aspectFill" lazy-load="{{true}}" />
@@ -39,6 +41,8 @@
             <view class="mritem-nm clamp2">{{g.goodsName}}</view>
             <view class="mritem-sp">{{g.spec}} ×{{g.qty}}</view>
           </view>
+          <!-- 商品行右侧价格（设计稿 M04） -->
+          <view wx:if="{{g.priceText}}" class="mritem-price price"><text class="cur">¥</text>{{g.priceText}}</view>
         </view>
         <view class="mrcard-ft">
           <text class="mrcard-st">{{item.statusText}}</text>

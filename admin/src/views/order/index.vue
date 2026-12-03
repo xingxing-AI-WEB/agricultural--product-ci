@@ -1,17 +1,31 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+/**
+ * 订单管理（设计稿 A35）
+ *
+ * 页面结构：页头（标题 + 导出）→ 筛选（状态胶囊 + 关键词 + 时间范围 + 查询/重置）→ 订单表 → 分页；
+ * 售后审核走共享弹窗 AfterSaleDialog（设计稿 A38 弹窗态）。
+ *
+ * 业务红线（不可弱化）：
+ *   - 催付次数上限 BIZ.URGE_MAX_TIMES，服务端校验，前端只做防重复点击；
+ *   - 售后审核必须走 orderApi.handleAfterSale（状态机 + 审计日志在服务端）；
+ *   - 关键词统一检索口（订单号 / 买家昵称 / 手机后四位 / 用户 ID）保持不变；
+ *   - URL 深链 ?status=&keyword= 保持不变。
+ */
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { orderApi, type OrderListItem } from '@/api/order'
-import { BIZ, ORDER_STATUS, ORDER_TABS, PERM, TIME_RANGES } from '@/config/constants'
+import { BIZ, ORDER_STATUS, ORDER_TABS, PERM } from '@/config/constants'
 import { fen2yuan } from '@/utils/money'
-import { formatShortTime } from '@/utils/date'
+import { formatDateTime, formatShortTime } from '@/utils/date'
+import { downloadCsv, timestampSuffix } from '@/utils/download'
 import { useUserStore } from '@/store/user'
 import PanelCard from '@/components/PanelCard.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import Pager from '@/components/Pager.vue'
 import CopyText from '@/components/CopyText.vue'
+import AfterSaleDialog from '@/components/AfterSaleDialog.vue'
 import { createLoadGuard } from '@/utils/seq'
 import { runLoad } from '@/utils/pageLoad'
 
@@ -19,7 +33,14 @@ const route = useRoute()
 const router = useRouter()
 const user = useUserStore()
 
-const tabs = ORDER_TABS.map((t) => ({ key: t.key, name: t.name }))
+/** 时间范围：键值与服务端 adminRules.withinRange 一一对应（all/today/7d/30d/month） */
+const TIME_OPTIONS = [
+  { key: 'all', name: '全部时间' },
+  { key: 'today', name: '今日' },
+  { key: '7d', name: '近 7 天' },
+  { key: '30d', name: '近 30 天' },
+  { key: 'month', name: '本月' },
+]
 
 function initialStatusKey(): string {
   const raw = String(route.query.status ?? 'all')
@@ -29,7 +50,7 @@ function initialStatusKey(): string {
 
 const query = reactive({
   status: initialStatusKey(),
-  timeRange: '30d',
+  timeRange: 'all',
   /**
    * 统一检索关键词：订单号 / 买家昵称 / 手机号后四位 / 用户 ID
    *
@@ -46,18 +67,37 @@ const total = ref(0)
 const loading = ref(false)
 /** 催付防重复：同一单请求进行中禁点 */
 const urgingOrderNo = ref('')
-const afterSaving = ref(false)
 
-const afterVisible = ref(false)
-const afterLoading = ref(false)
-const afterDetail = ref<{
-  orderNo: string
-  refundReason: string
-  refundRemark: string
-  refundVoucher: string
-  payAmountFen: number
-} | null>(null)
-const afterForm = reactive<{ result: 'agree' | 'reject'; remark: string }>({ result: 'agree', remark: '' })
+/* ---------------- 状态胶囊计数（设计稿 A35 胶囊带数量徽标） ---------------- */
+const tabCounts = reactive<Record<string, number>>({})
+let countsSeq = 0
+
+/**
+ * 计数口径：与当前时间范围 / 关键词一致，只按状态切分。
+ * 服务端暂无状态计数接口，用 pageSize=1 的轻量分页取 total（真实数据，不伪造）。
+ */
+async function loadCounts(): Promise<void> {
+  const my = ++countsSeq
+  await Promise.all(
+    ORDER_TABS.map(async (tab) => {
+      try {
+        const res = await orderApi.list({ ...query, status: tab.status ?? '', pageNum: 1, pageSize: 1 })
+        if (my === countsSeq) tabCounts[tab.key] = res.total
+      } catch {
+        /* 计数失败不阻塞列表 */
+      }
+    }),
+  )
+}
+
+const tabs = computed(() =>
+  ORDER_TABS.map((t) => ({
+    key: t.key,
+    name: t.name,
+    count: tabCounts[t.key],
+    danger: t.key === 'aftersale',
+  })),
+)
 
 function statusMeta(status: number) {
   return ORDER_STATUS[status] ?? { text: '未知', tone: 'n' as const }
@@ -67,6 +107,11 @@ function statusMeta(status: number) {
 function isOverdue(row: OrderListItem): boolean {
   if (row.status !== 1 || !row.payTime) return false
   return Date.now() - new Date(row.payTime).getTime() > BIZ.ACCEPT_TIMEOUT_MS
+}
+
+/** 商品单元格缩略占位：列表接口暂无商品图，按商品名首字占位（不伪造图片） */
+function goodsThumbChar(row: OrderListItem): string {
+  return (row.goodsText || '').trim().charAt(0) || '货'
 }
 
 const loadGuard = createLoadGuard()
@@ -88,7 +133,7 @@ async function load(): Promise<void> {
   }
 }
 
-function onStatusChange(value: string | number | boolean | undefined): void {
+function onStatusChange(value: string | number): void {
   query.status = String(value || 'all')
   search()
 }
@@ -96,6 +141,15 @@ function onStatusChange(value: string | number | boolean | undefined): void {
 function search(): void {
   query.pageNum = 1
   load()
+  loadCounts()
+}
+
+/** 重置：清空关键词与时间范围，状态回到「全部」（设计稿工具栏重置按钮） */
+function resetQuery(): void {
+  query.keyword = ''
+  query.timeRange = 'all'
+  query.status = 'all'
+  search()
 }
 
 function goFulfill(): void {
@@ -109,6 +163,7 @@ async function urge(row: OrderListItem): Promise<void> {
     const res = await orderApi.urge(row.orderNo)
     ElMessage.success(`已催付（${res.urgeCount}/${res.max} 次，微信订阅消息 + 站内红点）`)
     load()
+    loadCounts()
   } catch {
     /* ignore */
   } finally {
@@ -116,55 +171,93 @@ async function urge(row: OrderListItem): Promise<void> {
   }
 }
 
-async function openAfterSale(row: OrderListItem): Promise<void> {
-  afterVisible.value = true
-  afterLoading.value = true
-  afterForm.result = 'agree'
-  afterForm.remark = ''
+/* ---------------- 售后审核（设计稿 A38 弹窗态，共享组件） ---------------- */
+const afterRef = ref<InstanceType<typeof AfterSaleDialog>>()
+
+function openAfterSale(row: OrderListItem): void {
+  afterRef.value?.open(row.orderNo)
+}
+
+function onAfterSaleSuccess(): void {
+  load()
+  loadCounts()
+}
+
+/* ---------------- 导出（服务端暂无导出接口：前端分页拉取生成 CSV） ---------------- */
+const exporting = ref(false)
+/** 前端导出上限：超出给出提示，避免一次拉爆接口 */
+const EXPORT_MAX_ROWS = 1000
+
+async function exportOrders(): Promise<void> {
+  if (exporting.value) return
+  exporting.value = true
   try {
-    const d = await orderApi.detail(row.orderNo)
-    afterDetail.value = {
-      orderNo: d.orderNo,
-      refundReason: d.refundReason,
-      refundRemark: d.refundRemark,
-      refundVoucher: d.refundVoucher,
-      payAmountFen: d.payAmountFen,
+    const selected = ORDER_TABS.find((tab) => tab.key === query.status)
+    const rows: (string | number)[][] = []
+    let expected = 0
+    for (let pageNum = 1; pageNum <= Math.ceil(EXPORT_MAX_ROWS / 100); pageNum++) {
+      const res = await orderApi.list({
+        ...query,
+        status: selected?.status ?? '',
+        pageNum,
+        pageSize: 100,
+      })
+      expected = res.total
+      res.list.forEach((r) =>
+        rows.push([
+          r.orderNo,
+          r.buyerName,
+          r.userId,
+          r.goodsText,
+          fen2yuan(r.payAmountFen),
+          statusMeta(r.status).text,
+          r.payTime ? formatDateTime(r.payTime) : '',
+          formatDateTime(r.createTime),
+          r.urgeCount,
+        ]),
+      )
+      if (rows.length >= Math.min(expected, EXPORT_MAX_ROWS)) break
     }
-  } finally {
-    afterLoading.value = false
-  }
-}
-
-async function submitAfterSale(): Promise<void> {
-  if (!afterDetail.value) return
-  if (afterForm.result === 'reject' && !afterForm.remark.trim()) {
-    ElMessage.warning('驳回时请填写备注')
-    return
-  }
-  afterSaving.value = true
-  try {
-    await orderApi.handleAfterSale({
-      orderNo: afterDetail.value.orderNo,
-      result: afterForm.result,
-      remark: afterForm.remark,
-    })
-    ElMessage.success(afterForm.result === 'agree' ? '售后审核已通过，退款状态已登记' : '已驳回售后')
-    afterVisible.value = false
-    load()
+    if (expected > rows.length) {
+      ElMessage.warning(`共 ${expected} 条，仅导出前 ${rows.length} 条，请增加筛选条件缩小范围`)
+    }
+    downloadCsv(
+      `订单列表_${timestampSuffix()}.csv`,
+      ['订单号', '买家', '用户 ID', '商品', '实付（元）', '状态', '支付时间', '下单时间', '催付次数'],
+      rows,
+    )
+    ElMessage.success(`已导出 ${rows.length} 条订单`)
   } catch {
-    /* ignore */
+    /* request 层已提示 */
   } finally {
-    afterSaving.value = false
+    exporting.value = false
   }
 }
 
-onMounted(() => runLoad(load))
+onMounted(() => {
+  runLoad(load)
+  runLoad(loadCounts)
+})
 </script>
 
 <template>
   <div class="page">
-    <PanelCard body-class="no-pad">
-      <div class="toolbar">
+    <!-- 页头：标题 + 导出（设计稿 A35 page-head） -->
+    <div class="page-head">
+      <div class="ph-main">
+        <div class="ph-title">订单管理</div>
+        <div class="ph-sub">订单台账 · 查单、催付、售后审核、跳履约 / 详情</div>
+      </div>
+      <div class="ph-actions">
+        <el-button :loading="exporting" @click="exportOrders">
+          <el-icon class="btn-ic"><Download /></el-icon>导出
+        </el-button>
+      </div>
+    </div>
+
+    <!-- 筛选：状态胶囊 + 关键词 + 时间范围 + 查询/重置 -->
+    <PanelCard class="filter-panel">
+      <div class="filter-bar">
         <FilterTabs
           :model-value="query.status"
           :options="tabs"
@@ -173,37 +266,48 @@ onMounted(() => runLoad(load))
         <div class="spacer" />
         <el-input
           v-model="query.keyword"
-          placeholder="订单号 / 买家昵称 / 手机号后四位 / 用户 ID"
+          placeholder="订单号 / 买家昵称 / 手机后四位 / 用户 ID"
           clearable
-          style="width: 280px"
+          class="w-search"
           @keyup.enter="search"
           @clear="search"
         />
-        <el-select v-model="query.timeRange" style="width: 130px" @change="search">
-          <el-option v-for="r in TIME_RANGES.filter((x) => x.key !== 'custom')" :key="r.key" :label="r.name" :value="r.key" />
+        <el-select v-model="query.timeRange" class="w-time" @change="search">
+          <el-option v-for="r in TIME_OPTIONS" :key="r.key" :label="r.name" :value="r.key" />
         </el-select>
-        <el-button @click="search"><el-icon><Search /></el-icon></el-button>
+        <el-button type="primary" @click="search">查询</el-button>
+        <el-button @click="resetQuery">重置</el-button>
       </div>
+    </PanelCard>
 
+    <!-- 订单表格 -->
+    <PanelCard body-class="no-pad">
       <el-table v-loading="loading" :data="list" empty-text="暂无订单" style="width: 100%">
-        <el-table-column label="订单号" min-width="150">
+        <el-table-column label="订单号" min-width="170">
           <template #default="{ row }">
             <span class="oid">{{ row.orderNo }}</span>
-            <el-tag v-if="isOverdue(row)" size="small" type="danger" effect="plain" class="ml">超24h</el-tag>
+            <StatusBadge v-if="isOverdue(row)" tone="r" text="超 24h" class="ml6" />
           </template>
         </el-table-column>
         <el-table-column label="买家" min-width="150">
           <template #default="{ row }">
-            <span>{{ row.buyerName }}</span>
-            <span v-if="row.userId" class="uid">
-              <CopyText :value="row.userId" label="用户 ID">ID {{ row.userId }}</CopyText>
-            </span>
+            <div class="cell-strong">{{ row.buyerName }}</div>
+            <div v-if="row.userId" class="cell-weak">
+              <CopyText :value="row.userId" label="用户 ID">用户 ID {{ row.userId }}</CopyText>
+            </div>
           </template>
         </el-table-column>
-        <el-table-column label="商品" min-width="240" prop="goodsText" show-overflow-tooltip />
+        <el-table-column label="商品" min-width="240">
+          <template #default="{ row }">
+            <div class="goods-cell">
+              <span class="thumb">{{ goodsThumbChar(row) }}</span>
+              <span class="goods-text ellipsis">{{ row.goodsText }}</span>
+            </div>
+          </template>
+        </el-table-column>
         <el-table-column label="金额" min-width="110">
           <template #default="{ row }">
-            <span class="price"><i>¥</i>{{ fen2yuan(row.payAmountFen) }}</span>
+            <span class="price"><i class="cny">¥</i>{{ fen2yuan(row.payAmountFen) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="状态" min-width="110">
@@ -218,11 +322,19 @@ onMounted(() => runLoad(load))
         </el-table-column>
         <el-table-column label="操作" min-width="200" fixed="right">
           <template #default="{ row }">
+            <!-- 操作按状态分流：待发货→去发货/查看履约，待付款→催付，售后→处理售后 -->
             <el-button v-if="row.status === 1" link type="primary" @click="goFulfill">
               {{ user.isMerchant ? '去发货' : '查看履约' }}
             </el-button>
-            <el-button v-if="row.status === 0" v-perm="PERM.ORDER_URGE" link type="warning" :loading="urgingOrderNo === row.orderNo" @click="urge(row)">
-              催付{{ row.urgeCount ? `(${row.urgeCount}/${BIZ.URGE_MAX_TIMES})` : '' }}
+            <el-button
+              v-if="row.status === 0"
+              v-perm="PERM.ORDER_URGE"
+              link
+              type="warning"
+              :loading="urgingOrderNo === row.orderNo"
+              @click="urge(row)"
+            >
+              催付{{ `（${row.urgeCount}/${BIZ.URGE_MAX_TIMES}）` }}
             </el-button>
             <el-button
               v-if="row.status === 5"
@@ -231,7 +343,7 @@ onMounted(() => runLoad(load))
               type="danger"
               @click="openAfterSale(row)"
             >
-              处理
+              处理售后
             </el-button>
             <el-button link @click="router.push(`/order/detail/${row.orderNo}`)">查看</el-button>
           </template>
@@ -242,75 +354,81 @@ onMounted(() => runLoad(load))
         v-model:page-num="query.pageNum"
         :total="total"
         :page-size="query.pageSize"
-        unit="笔订单"
+        unit="条"
         @update:page-num="load"
       />
     </PanelCard>
 
-    <!-- 售后处理弹窗 -->
-    <el-dialog v-model="afterVisible" title="售后审核（仅退款）" width="520px">
-      <div v-loading="afterLoading">
-        <el-alert
-          v-if="afterForm.result === 'agree'"
-          type="warning"
-          :closable="false"
-          show-icon
-          title="审核通过后登记退款，请先核对退款金额与凭证"
-          style="margin-bottom: 14px"
-        />
-        <el-descriptions v-if="afterDetail" :column="1" border size="small">
-          <el-descriptions-item label="订单号">{{ afterDetail.orderNo }}</el-descriptions-item>
-          <el-descriptions-item label="退款金额">
-            <span class="price"><i>¥</i>{{ fen2yuan(afterDetail.payAmountFen) }}</span>
-          </el-descriptions-item>
-          <el-descriptions-item label="售后原因">{{ afterDetail.refundReason || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="买家诉求">{{ afterDetail.refundRemark || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="凭证图">
-            <img v-if="afterDetail.refundVoucher" class="voucher" :src="afterDetail.refundVoucher" alt="凭证" />
-            <span v-else class="text-dim">无</span>
-          </el-descriptions-item>
-        </el-descriptions>
-        <el-form label-width="80px" style="margin-top: 14px">
-          <el-form-item label="处理结果">
-            <el-radio-group v-model="afterForm.result">
-              <el-radio value="agree">审核通过（登记退款）</el-radio>
-              <el-radio value="reject">驳回</el-radio>
-            </el-radio-group>
-          </el-form-item>
-          <el-form-item label="备注">
-            <el-input v-model="afterForm.remark" type="textarea" :rows="2" placeholder="驳回时必填" />
-          </el-form-item>
-        </el-form>
-      </div>
-      <template #footer>
-        <el-button @click="afterVisible = false">取消</el-button>
-        <el-button :type="afterForm.result === 'agree' ? 'danger' : 'primary'" :loading="afterSaving" @click="submitAfterSale">提交</el-button>
-      </template>
-    </el-dialog>
+    <!-- 售后审核弹窗（设计稿 A38） -->
+    <AfterSaleDialog ref="afterRef" @success="onAfterSaleSuccess" />
   </div>
 </template>
 
 <style scoped lang="scss">
-.oid {
-  color: var(--ink-2);
-  font-size: 12px;
+.btn-ic {
+  margin-right: 4px;
 }
 
-.ml {
+/* ---------------- 筛选栏 ---------------- */
+.filter-panel {
+  :deep(.panel-bd) {
+    padding: 12px 16px;
+  }
+}
+
+.w-search {
+  width: 280px;
+}
+
+.w-time {
+  width: 130px;
+}
+
+/* ---------------- 表格单元 ---------------- */
+.oid {
+  font-family: Menlo, Consolas, monospace;
+  font-size: var(--fs-xs);
+  color: hsl(var(--foreground));
+}
+
+.ml6 {
   margin-left: 6px;
 }
 
-.uid {
-  display: block;
-  margin-top: 2px;
-  font-size: 12px;
-  color: var(--ink-3);
+.cell-strong {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: hsl(var(--foreground));
 }
 
-.voucher {
-  width: 90px;
-  height: 90px;
-  object-fit: cover;
-  border-radius: 8px;
+.cell-weak {
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  color: hsl(var(--muted-foreground));
+}
+
+.goods-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.thumb {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border-radius: var(--radius-md);
+  background: hsl(var(--muted));
+  color: hsl(var(--muted-foreground));
+  font-size: var(--fs-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.goods-text {
+  min-width: 0;
+  font-size: var(--fs-sm);
 }
 </style>

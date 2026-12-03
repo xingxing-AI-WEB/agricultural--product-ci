@@ -68,7 +68,12 @@ Page({
         const list = page.list.map(function (f) {
           // 元 + 千分位（与 farmer-story 口径一致）。原 fen2wan 落到单个农户
           // 头上就是「¥0万」—— 低于 1 万的增收一分都显不出来，最伤信任。
-          return Object.assign({}, f, { incomeText: money.fen2compact(f.incomeTotal) });
+          // 设计稿 M14 口径：整数元 + 千分位（如 ¥12,680），不用「万」缩写。
+          const yuan = Math.round((Number(f.incomeTotal) || 0) / 100);
+          return Object.assign({}, f, {
+            incomeText: String(yuan).replace(/\B(?=(\d{3})+(?!\d))/g, ','),
+            initial: String(f.name || '').charAt(0),
+          });
         });
         self.setData({
           list: reset ? list : self.data.list.concat(list),

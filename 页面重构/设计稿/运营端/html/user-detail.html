@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>用户详情 · 乡善集运营管理平台</title>
+<link rel="stylesheet" href="../_shared.css">
+<style>
+  /* 页级微调：用户档案头部 */
+  .user-head { display: flex; align-items: center; gap: 16px; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--r-8); padding: 18px 20px; margin-bottom: 16px; }
+  .user-head .uh-avatar { width: 56px; height: 56px; border-radius: 50%; background: var(--brand-100); color: var(--brand-700); display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+  .user-head .uh-info { flex: 1; }
+  .user-head .uh-name { font-size: var(--fs-20); font-weight: 600; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .user-head .uh-meta { font-size: var(--fs-13); color: var(--text-body); margin-top: 6px; display: flex; gap: 18px; flex-wrap: wrap; }
+  .asset-kpi { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 16px; }
+  .record-panel .pc-body { padding: 0; }
+  .record-item { display: flex; align-items: center; gap: 10px; padding: 10px 20px; border-bottom: 1px solid var(--border); font-size: var(--fs-13); }
+  .record-item:last-child { border-bottom: none; }
+  .record-item .ri-body { flex: 1; min-width: 0; }
+  .record-item .ri-desc { color: var(--text-weak); font-size: var(--fs-12); margin-top: 2px; }
+  .record-item .ri-no { font-family: ui-monospace, Consolas, monospace; font-size: var(--fs-12); color: var(--text-body); }
+</style>
+</head>
+<body>
+
+<div class="app-frame">
+  <aside class="sidebar">
+    <div class="logo-row"><div class="logo-mark">乡</div><div class="brand-name">乡善集</div></div>
+    <div class="brand-sub">运营管理平台</div>
+
+    <div class="menu-group-title">支撑</div>
+    <div class="menu-item"><span class="mi-ico">●</span>工作台</div>
+    <div class="menu-item"><span class="mi-ico">●</span>数据统计</div>
+
+    <div class="menu-group-title">人和货</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>商品管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>违禁词库</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>农户管理</div>
+    <div class="menu-item active"><span class="mi-ico">≡</span>用户查询</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>店铺管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>履约点</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>运费模板</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>订单管理</div>
+    <div class="menu-item"><span class="mi-ico">≡</span>发货与收货</div>
+
+    <div class="sidebar-footer">
+      <div class="avatar">营</div>
+      <div>运营·林青<br><span style="color:var(--brand-400);font-size:12px;">平台运营组</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">乡善集 › <b>人和货 › 用户查询 › 用户详情</b></div>
+      <div class="search-box">⌕ 搜索订单、商品或农户 <span style="margin-left:auto;">Ctrl K</span></div>
+      <div class="topbar-right">
+        <div class="bell">🔔<span class="dot">5</span></div>
+        <div>运营·林青 ▾</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <!-- 头部：昵称 + ID + 角色 + 操作 -->
+      <div class="page-head">
+        <div>
+          <div class="ph-title">用户详情</div>
+          <div class="ph-sub">只读用户全档 · 一屏回答「是谁 / 有多少爱心值及来源 / 有无待入账钱 / 留下了什么」</div>
+        </div>
+        <div class="ph-extra">
+          <a class="btn" href="users.html">返回</a>
+          <button class="btn" type="button">去发放爱心值</button>
+          <button class="btn" type="button">去发放公益时长</button>
+          <a class="btn primary" href="order.html">看订单</a>
+        </div>
+      </div>
+
+      <!-- 头部信息区 -->
+      <div class="user-head">
+        <div class="uh-avatar">林</div>
+        <div class="uh-info">
+          <div class="uh-name">林小满 <span class="badge neutral">普通用户</span><span class="cell-mono" style="color:var(--text-body);">U100238</span></div>
+          <div class="uh-meta">
+            <span>推荐人：麦小朵（U100367）</span>
+            <span>注册时间：2026-06-02 14:20</span>
+            <span>最近活跃：2026-11-29 18:02</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="alert info">ℹ 只读声明：本页仅展示用户维度汇总数据，发放爱心值 / 公益时长为跳转操作，不在本页直接变更。</div>
+
+      <!-- 8 张资产 KPI -->
+      <div class="asset-kpi">
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">♡</span>爱心值余额</div>
+          <div class="kpi-value">128<span class="unit">个</span></div>
+          <div class="kpi-foot">可用 112 · 冻结 8 · 待解冻 8</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">时</span>公益时长余额</div>
+          <div class="kpi-value">16.5<span class="unit">小时</span></div>
+          <div class="kpi-foot">近 30 日新增 6.0 小时</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">待</span>待入账爱心值</div>
+          <div class="kpi-value">12<span class="unit">个</span></div>
+          <div class="kpi-foot"><span style="color:var(--amount-700);">订单待确认，确认后到账</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">单</span>订单数 / 实付</div>
+          <div class="kpi-value">8<span class="unit">笔</span></div>
+          <div class="kpi-foot">实付 <span class="cell-amount" style="font-family:var(--font-serif);font-weight:600;">¥648.20</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">佣</span>累计佣金</div>
+          <div class="kpi-value">¥42.80</div>
+          <div class="kpi-foot">一级分销 · 只记账不发现金</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">捐</span>捐赠笔数</div>
+          <div class="kpi-value">3<span class="unit">笔</span></div>
+          <div class="kpi-foot">合计爱心值 30 个</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">证</span>有效证书</div>
+          <div class="kpi-value">2<span class="unit">本</span></div>
+          <div class="kpi-foot">捐赠证书 · 最近发放 2026-11-12</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span class="kpi-ico">零</span>换零钱待打款</div>
+          <div class="kpi-value">¥15.00</div>
+          <div class="kpi-foot"><span style="color:var(--amount-700);">待打款，T+1 到账</span></div>
+        </div>
+      </div>
+
+      <!-- 四个最近记录面板 -->
+      <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:16px;">
+        <div class="panel-card record-panel">
+          <div class="pc-head">
+            <div><div class="pc-title">最近订单</div><div class="pc-sub">近 3 笔</div></div>
+            <div class="pc-extra"><a class="go" style="color:var(--brand-600);font-size:13px;" href="order.html">全部 ›</a></div>
+          </div>
+          <div class="pc-body no-pad">
+            <div class="record-item"><span class="ri-no">XS2026112901127</span><div class="ri-body"><div class="cell-strong">山泉土蜂蜜 500g</div><div class="ri-desc">11-29 18:02</div></div><span class="badge success">已完成</span><span class="cell-amount">¥49.90</span></div>
+            <div class="record-item"><span class="ri-no">XS2026112200541</span><div class="ri-body"><div class="cell-strong">古法蜂巢蜜</div><div class="ri-desc">11-22 10:31</div></div><span class="badge success">已完成</span><span class="cell-amount">¥58.00</span></div>
+            <div class="record-item"><span class="ri-no">XS2026111500318</span><div class="ri-body"><div class="cell-strong">手工竹编收纳筐</div><div class="ri-desc">11-15 21:08</div></div><span class="badge neutral">已退款</span><span class="cell-amount">¥35.00</span></div>
+          </div>
+        </div>
+
+        <div class="panel-card record-panel">
+          <div class="pc-head">
+            <div><div class="pc-title">爱心值变动</div><div class="pc-sub">近 3 笔 · 流水口径见对账卡</div></div>
+            <div class="pc-extra"><a class="go" style="color:var(--brand-600);font-size:13px;" href="users.html">全部 ›</a></div>
+          </div>
+          <div class="pc-body no-pad">
+            <div class="record-item"><div class="ri-body"><div class="cell-strong">下单消费</div><div class="ri-desc">XS2026112901127 · 抵扣 10 个</div></div><span class="badge warning">−10</span><span class="cell-weak">11-29 18:02</span></div>
+            <div class="record-item"><div class="ri-body"><div class="cell-strong">签到奖励</div><div class="ri-desc">连续签到第 7 天</div></div><span class="badge success">+5</span><span class="cell-weak">11-29 08:00</span></div>
+            <div class="record-item"><div class="ri-body"><div class="cell-strong">任务奖励</div><div class="ri-desc">完成「晒单」任务</div></div><span class="badge success">+8</span><span class="cell-weak">11-28 12:16</span></div>
+          </div>
+        </div>
+
+        <div class="panel-card record-panel">
+          <div class="pc-head">
+            <div><div class="pc-title">公益时长</div><div class="pc-sub">近 3 笔</div></div>
+            <div class="pc-extra"><a class="go" style="color:var(--brand-600);font-size:13px;" href="users.html">全部 ›</a></div>
+          </div>
+          <div class="pc-body no-pad">
+            <div class="record-item"><div class="ri-body"><div class="cell-strong">志愿服务</div><div class="ri-desc">助残日义卖摊位协助</div></div><span class="badge success">+4.0 时</span><span class="cell-weak">11-24 全天</span></div>
+            <div class="record-item"><div class="ri-body"><div class="cell-strong">捐赠时长</div><div class="ri-desc">由爱心值兑换转赠</div></div><span class="badge warning">−2.0 时</span><span class="cell-weak">11-20 09:30</span></div>
+            <div class="record-item"><div class="ri-body"><div class="cell-strong">志愿服务</div><div class="ri-desc">山货分拣打包</div></div><span class="badge success">+3.5 时</span><span class="cell-weak">11-10 全天</span></div>
+          </div>
+        </div>
+
+        <div class="panel-card record-panel">
+          <div class="pc-head">
+            <div><div class="pc-title">捐赠记录</div><div class="pc-sub">近 3 笔</div></div>
+            <div class="pc-extra"><a class="go" style="color:var(--brand-600);font-size:13px;" href="users.html">全部 ›</a></div>
+          </div>
+          <div class="pc-body no-pad">
+            <div class="record-item"><div class="ri-body"><div class="cell-strong">助残帮扶基金</div><div class="ri-desc">单笔捐赠 · 已发放证书</div></div><span class="badge success">10 个</span><span class="cell-weak">11-12 20:00</span></div>
+            <div class="record-item"><div class="ri-body"><div class="cell-strong">乡村图书角</div><div class="ri-desc">单笔捐赠</div></div><span class="badge success">10 个</span><span class="cell-weak">10-28 11:45</span></div>
+            <div class="record-item"><div class="ri-body"><div class="cell-strong">助残帮扶基金</div><div class="ri-desc">首笔捐赠</div></div><span class="badge success">10 个</span><span class="cell-weak">10-05 19:22</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 对账口径卡 -->
+      <div class="panel-card">
+        <div class="pc-head">
+          <div>
+            <div class="pc-title">对账口径卡</div>
+            <div class="pc-sub">与爱心值台账 / 公益时长台账口径一致</div>
+          </div>
+          <div class="pc-extra"><span class="badge success">冻结状态：正常</span></div>
+        </div>
+        <div class="pc-body">
+          <div class="desc-list">
+            <div class="desc-item"><div class="dl">累计发放爱心值</div><div class="dd">218 个</div></div>
+            <div class="desc-item"><div class="dl">累计消耗爱心值</div><div class="dd">90 个（下单抵扣 + 捐赠）</div></div>
+            <div class="desc-item"><div class="dl">本月获得</div><div class="dd">23 个（签到 / 任务 / 退款返还）</div></div>
+            <div class="desc-item"><div class="dl">流水笔数</div><div class="dd">42 笔（近 12 个月）</div></div>
+            <div class="desc-item"><div class="dl">邀请码</div><div class="dd"><span class="cell-mono">XSJ8239</span> <a class="act" style="color:var(--brand-600);font-size:13px;" href="users.html">复制</a></div></div>
+            <div class="desc-item"><div class="dl">冻结状态</div><div class="dd"><span class="badge success">正常</span> 无冻结 / 无风控标记</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="design-foot">设计稿 · 依据《运营端页面模块功能清单》§3.7 · 页面标识：user-detail</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

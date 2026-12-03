@@ -2,29 +2,44 @@
   <nav-bar mode="title" title="申请退款" back="{{true}}" />
 
   <block wx:if="{{order}}">
-    <view class="rf-card">
-      <view class="rf-title">{{scenarioTitle}}</view>
-      <view class="rf-note">
-        <view class="ic ic-info-ink3 rf-note-ic"></view>
-        <text>{{scenarioTip}}</text>
+    <!-- 你遇到的情况是（设计稿 M38）：浅绿卡 + 两个单选 -->
+    <view class="rf-scene">
+      <view class="rf-scene-t">你遇到的情况是</view>
+      <view class="rf-scene-opts">
+        <view class="rf-scene-opt {{received === 0 ? 'on' : ''}}" data-v="{{0}}" bindtap="onSceneTap">
+          <view class="rf-radio rf-radio-left {{received === 0 ? 'on' : ''}}"></view>
+          <view class="rf-scene-opt-tx">
+            <view class="rf-scene-opt-t">未收到货</view>
+            <view class="rf-scene-opt-d">商家结合物流凭证审核</view>
+          </view>
+        </view>
+        <view class="rf-scene-opt {{received === 1 ? 'on' : ''}}" data-v="{{1}}" bindtap="onSceneTap">
+          <view class="rf-radio rf-radio-left {{received === 1 ? 'on' : ''}}"></view>
+          <view class="rf-scene-opt-tx">
+            <view class="rf-scene-opt-t">已收到货</view>
+            <view class="rf-scene-opt-d">需上传问题凭证图</view>
+          </view>
+        </view>
       </view>
+      <view class="rf-scene-leaf"></view>
     </view>
 
-    <!-- 商品 -->
+    <!-- 商品清单（设计稿 M38）：标题 + 右侧橙色价格 -->
     <view class="rf-card">
+      <view class="rf-title">商品清单</view>
       <view wx:for="{{order.items}}" wx:key="skuId" class="rf-item">
         <image class="rf-img" src="{{item.image}}" mode="aspectFill" lazy-load="{{true}}" />
         <view class="rf-info">
           <view class="rf-nm clamp2">{{item.goodsName}}</view>
-          <view class="rf-sp">{{item.spec}}</view>
+          <view class="rf-sp">{{item.spec}} × {{item.qty}}</view>
         </view>
-        <text class="rf-qty">x{{item.qty}}</text>
+        <text class="rf-price">¥{{item.priceText}}</text>
       </view>
     </view>
 
-    <!-- 退款原因 -->
+    <!-- 退款原因（设计稿 M38）：标题带红色星号，左侧单选圈 -->
     <view class="rf-card">
-      <view class="rf-title">退款原因 <text class="rf-required">必选</text></view>
+      <view class="rf-title">退款原因（必选）<text class="rf-required">*</text></view>
       <view
         wx:for="{{reasons}}"
         wx:key="*this"
@@ -32,24 +47,26 @@
         data-index="{{index}}"
         bindtap="onReasonTap"
       >
+        <view class="rf-radio rf-radio-left {{reasonIndex === index ? 'on' : ''}}"></view>
         <text class="rf-reason-t">{{item}}</text>
-        <view class="rf-radio {{reasonIndex === index ? 'on' : ''}}">
-          <view class="ic ic-check-white rf-radio-ic"></view>
-        </view>
       </view>
     </view>
 
-    <!-- 问题描述 -->
+    <!-- 问题描述 + 上传凭证（设计稿 M38） -->
     <view class="rf-card">
       <view class="rf-title">问题描述</view>
-      <textarea
-        class="rf-textarea"
-        placeholder="补充说明有助于更快处理（选填）"
-        placeholder-class="rf-ph"
-        value="{{desc}}"
-        bindinput="onDescInput"
-        maxlength="200"
-      />
+      <view class="rf-desc-box">
+        <textarea
+          class="rf-textarea"
+          placeholder="补充说明有助于更快处理"
+          placeholder-class="rf-ph"
+          value="{{desc}}"
+          bindinput="onDescInput"
+          maxlength="200"
+        />
+        <text class="rf-desc-count">{{desc.length || 0}}/200</text>
+      </view>
+      <view class="rf-upload-t">上传凭证（物流截图等）</view>
       <view class="rf-upload">
         <view wx:for="{{images}}" wx:key="*this" class="rf-thumb">
           <image class="rf-thumb-img" src="{{item}}" mode="aspectFill" lazy-load="{{true}}" />
@@ -58,22 +75,25 @@
           </view>
         </view>
         <view wx:if="{{images.length < 3}}" class="rf-add" bindtap="onChooseImage">
-          <view class="ic ic-camera-ink3 rf-add-ic"></view>
-          <text>上传凭证</text>
+          <view class="rf-add-plus">＋</view>
         </view>
       </view>
+      <view class="rf-upload-tip">最多 3 张，单张不超过 5MB</view>
     </view>
 
-    <!-- 退款金额 -->
+    <!-- 退款金额（设计稿 M38）：标题 + 右侧橙色大数 + 两条提示 -->
     <view class="rf-card">
-      <view class="rf-title">退款金额</view>
-      <view class="rf-amount">
+      <view class="rf-amount-hd">
+        <text class="rf-title">退款金额</text>
         <text class="price rf-amount-num"><text class="cur">¥</text>{{amountText}}</text>
-        <text class="rf-amount-tip">本期仅支持全额退款</text>
       </view>
-      <view class="rf-note">
-        <view class="ic ic-info-ink3 rf-note-ic"></view>
-        <text>本期统一采用「只退款不退货」处理；待收货订单需由商家结合物流和凭证审核，审核通过后等待渠道退款确认。</text>
+      <view class="rf-tip">
+        <view class="ic ic-warn-amber rf-tip-ic"></view>
+        <text>本期仅支持全额退款</text>
+      </view>
+      <view class="rf-tip">
+        <view class="ic ic-warn-amber rf-tip-ic"></view>
+        <text>只退款不退货，待收货订单需商家结合物流凭证审核</text>
       </view>
     </view>
 

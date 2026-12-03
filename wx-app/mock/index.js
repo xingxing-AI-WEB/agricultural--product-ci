@@ -543,6 +543,8 @@ function briefGoods(g, d) {
     // 商品级售罄（SKU 全无货）：卡片据此显示「已售罄」并拦截快捷加购
     soldOut: isSoldOut(g),
     tag: g.isHandmade ? '助残手作' : '助残直供',
+    /* 服务承诺行（设计稿 M01 商品卡）：产地直供 + 发货时效 */
+    serviceText: '产地直供 · ' + (Number(g.deliverHours || 0) > 0 ? g.deliverHours : 48) + ' 小时发货',
     isHandmade: g.isHandmade,
     farmerName: g.farmerName,
     farmerRegion: g.farmerRegion,

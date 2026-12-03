@@ -57,3 +57,12 @@ server/certs/
 
 # 本地工作区元数据（会话记忆 / 任务概览），不进仓库
 .workbuddy/
+
+# 本轮 UI 重构的本地临时产物（截图 / 构建临时目录 / 截图专用环境文件 / 像素分析脚本）
+.shots/
+.tmp-build/
+admin/.env.shots
+admin/ui-shots/
+admin/tools/shot_goods3.cjs
+analyze*.py
+col_profile.csv
