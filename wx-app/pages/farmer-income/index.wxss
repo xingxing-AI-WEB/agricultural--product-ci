@@ -147,7 +147,7 @@
 }
 .fi-tag-amber {
   background: #FAE6D2;
-  color: #B55627;
+  color: #C9642F;
 }
 .fi-more {
   padding: 23rpx 0;

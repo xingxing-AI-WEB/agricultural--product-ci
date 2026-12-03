@@ -75,7 +75,7 @@
   gap: 8rpx;
   padding: 13rpx 23rpx;
   background: #FAE6D2;
-  color: #B55627;
+  color: #C9642F;
   font-size: 21rpx;
 }
 .ocard-timer-ic {

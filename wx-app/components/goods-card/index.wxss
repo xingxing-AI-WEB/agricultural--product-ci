@@ -33,7 +33,7 @@
   left: 12rpx;
   top: 12rpx;
   background: #FAE6D2;
-  color: #B55627;
+  color: #C9642F;
   font-size: 18rpx;
   padding: 5rpx 12rpx;
   border-radius: 6rpx;

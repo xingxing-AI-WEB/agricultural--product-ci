@@ -14,7 +14,7 @@
   box-shadow: 0 12rpx 30rpx rgba(35, 69, 53, 0.2);
 }
 .od-head.tone-amber {
-  background: linear-gradient(135deg, #D97838, #B55627);
+  background: linear-gradient(135deg, #D97838, #C9642F);
 }
 .od-head.tone-ink,
 .od-head.tone-ink3 {

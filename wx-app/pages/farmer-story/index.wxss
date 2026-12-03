@@ -739,7 +739,7 @@
   padding: 12rpx 16rpx;
   border-radius: 10rpx;
   background: #FAE6D2;
-  color: #B55627;
+  color: #C9642F;
   font-size: 21rpx;
   line-height: 1.6;
 }

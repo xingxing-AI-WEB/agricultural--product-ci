@@ -18,7 +18,7 @@
 }
 .rf-required {
   font-size: 19rpx;
-  color: #C44B3B;
+  color: #C0392B;
   font-weight: 400;
   margin-left: 8rpx;
 }

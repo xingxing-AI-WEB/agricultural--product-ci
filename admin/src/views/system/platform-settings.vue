@@ -29,6 +29,7 @@ const GROUPS = [
   { key: 'trade', name: '交易与费率' },
   { key: 'fulfill', name: '履约与时效' },
   { key: 'compliance', name: '合规与公示' },
+  { key: 'content', name: '内容运营' },
   { key: 'notify', name: '通知与集成' },
 ]
 
@@ -51,7 +52,31 @@ const form = reactive({
   foodQualRequired: 1,
   materialAutoDelete: 0,
   sensitiveMask: 1,
+  /* 内容运营 */
+  launchSloganTop: '',
+  launchHeroTitle: '',
+  launchHeroSide: '',
+  launchNote1: '',
+  launchNote2: '',
+  launchNote3: '',
+  launchGoText: '',
+  launchFootTip: '',
+  appSubtitle: '',
+  certSlogan: '',
+  certCopyTpl: '',
+  stayTipSuffix: '',
+  splashCampaignUrl: '',
+  splashCampaignEnabled: 0,
 })
+
+/** 内容运营字段（保存与脏检查共用一份，避免两处漏字段） */
+const CONTENT_FIELDS = [
+  'launchSloganTop', 'launchHeroTitle', 'launchHeroSide',
+  'launchNote1', 'launchNote2', 'launchNote3',
+  'launchGoText', 'launchFootTip', 'appSubtitle',
+  'certSlogan', 'certCopyTpl', 'stayTipSuffix',
+  'splashCampaignUrl', 'splashCampaignEnabled',
+] as const
 
 const EXPRESS_OPTIONS = ['中通', '圆通', '申通', '韵达', '极兔', '邮政', '顺丰', '京东']
 const REMOTE_OPTIONS = ['新疆', '西藏', '青海', '内蒙古', '宁夏', '甘肃', '海南']
@@ -75,6 +100,9 @@ function fill(c: PlatformConfig): void {
   form.foodQualRequired = c.foodQualRequired
   form.materialAutoDelete = c.materialAutoDelete
   form.sensitiveMask = c.sensitiveMask
+  CONTENT_FIELDS.forEach((k) => {
+    ;(form as Record<string, unknown>)[k] = c[k] ?? (k === 'splashCampaignEnabled' ? 0 : '')
+  })
   savedSnapshot.value = JSON.stringify(c)
 }
 
@@ -111,6 +139,10 @@ const dirty = computed(() => {
     foodQualRequired: form.foodQualRequired,
     materialAutoDelete: form.materialAutoDelete,
     sensitiveMask: form.sensitiveMask,
+    ...CONTENT_FIELDS.reduce((acc, k) => {
+      ;(acc as Record<string, unknown>)[k] = (form as Record<string, unknown>)[k]
+      return acc
+    }, {} as Record<string, unknown>),
   })
   if (!savedSnapshot.value) return false
   const saved = JSON.parse(savedSnapshot.value) as PlatformConfig
@@ -133,6 +165,10 @@ const dirty = computed(() => {
     foodQualRequired: saved.foodQualRequired,
     materialAutoDelete: saved.materialAutoDelete,
     sensitiveMask: saved.sensitiveMask,
+    ...CONTENT_FIELDS.reduce((acc, k) => {
+      ;(acc as Record<string, unknown>)[k] = saved[k] ?? (k === 'splashCampaignEnabled' ? 0 : '')
+      return acc
+    }, {} as Record<string, unknown>),
   })
 })
 
@@ -171,6 +207,10 @@ async function save(): Promise<void> {
       foodQualRequired: form.foodQualRequired,
       materialAutoDelete: form.materialAutoDelete,
       sensitiveMask: form.sensitiveMask,
+      ...CONTENT_FIELDS.reduce((acc, k) => {
+        ;(acc as Record<string, unknown>)[k] = (form as Record<string, unknown>)[k]
+        return acc
+      }, {} as Record<string, unknown>),
     })
     fill(c)
     ElMessage.success('已保存')
@@ -371,6 +411,94 @@ onMounted(load)
           </el-alert>
         </PanelCard>
 
+        <!-- 内容运营（设计稿 M29 启动页 / M47 证书 / M52 开屏活动位） -->
+        <PanelCard v-show="activeGroup === 'content'" title="内容运营">
+          <el-alert type="info" :closable="false" show-icon style="margin-bottom: 16px">
+            这里的文案直接下发到小程序。保存后用户下次冷启动即生效，无需发版。
+            改完请在小程序「启动页 / 捐赠证书」核对一次实际效果。
+          </el-alert>
+
+          <div class="content-sub">启动页（M29）</div>
+          <el-form label-width="130px" label-position="left">
+            <el-form-item label="左上纸胶带标语">
+              <el-input
+                v-model="form.launchSloganTop"
+                type="textarea"
+                :rows="2"
+                maxlength="60"
+                show-word-limit
+                placeholder="两行文字，用换行分隔"
+              />
+              <div class="fld-tip">支持换行，两行最多 60 字</div>
+            </el-form-item>
+            <el-form-item label="竖排主张">
+              <el-input v-model="form.launchHeroTitle" maxlength="20" show-word-limit placeholder="一起做公益" />
+              <div class="fld-tip">竖排逐字展示，建议 4–6 字，最多 20 字</div>
+            </el-form-item>
+            <el-form-item label="右侧副句">
+              <el-input v-model="form.launchHeroSide" maxlength="60" show-word-limit />
+              <div class="fld-tip">竖排小字，建议 15–25 字</div>
+            </el-form-item>
+            <el-form-item label="三张便签">
+              <div class="note-row">
+                <el-input v-model="form.launchNote1" maxlength="20" placeholder="看|一个真实故事" />
+                <el-input v-model="form.launchNote2" maxlength="20" placeholder="买|一份农户好物" />
+                <el-input v-model="form.launchNote3" maxlength="20" placeholder="享|一次顺手转发" />
+              </div>
+              <div class="fld-tip">格式为「字|说明」，竖线前是一个大字，竖线后是小字说明</div>
+            </el-form-item>
+            <el-form-item label="入口按钮文案">
+              <el-input v-model="form.launchGoText" maxlength="16" show-word-limit placeholder="推开集市门" />
+            </el-form-item>
+            <el-form-item label="底部提示">
+              <el-input v-model="form.launchFootTip" maxlength="40" show-word-limit />
+            </el-form-item>
+          </el-form>
+
+          <div class="content-sub">品牌与证书（M47）</div>
+          <el-form label-width="130px" label-position="left">
+            <el-form-item label="平台副标">
+              <el-input v-model="form.appSubtitle" maxlength="40" show-word-limit placeholder="助残增收 · 产地直供 · 乡村振兴" />
+              <div class="fld-tip">启动页品牌落款下方、关于我们页共用</div>
+            </el-form-item>
+            <el-form-item label="证书落款标语">
+              <el-input v-model="form.certSlogan" maxlength="40" show-word-limit placeholder="助残公益 · 乡村振兴" />
+              <div class="fld-tip">印在证书品牌名下方，已发出的证书也会随之更新</div>
+            </el-form-item>
+            <el-form-item label="证书寄语模板">
+              <el-input
+                v-model="form.certCopyTpl"
+                type="textarea"
+                :rows="3"
+                maxlength="120"
+                show-word-limit
+              />
+              <div class="fld-tip">
+                占位符：<code>{name}</code> 受助对象 / <code>{action}</code> 捐赠动作 / <code>{seq}</code> 爱心伙伴序号。
+                留 <code>{seq}</code> 时序号按模板位置插入，否则自动加在句首。
+              </div>
+            </el-form-item>
+            <el-form-item label="每日暖心提示后缀">
+              <el-input v-model="form.stayTipSuffix" maxlength="40" show-word-limit />
+              <div class="fld-tip">首页「每日暖心 +N」横幅后面固定跟的说明，如「（仅可捐赠，不可换零钱）」</div>
+            </el-form-item>
+          </el-form>
+
+          <div class="content-sub">开屏活动位（M52）</div>
+          <el-form label-width="130px" label-position="left">
+            <el-form-item label="启用活动位">
+              <el-switch v-model="form.splashCampaignEnabled" :active-value="1" :inactive-value="0" />
+              <div class="fld-tip">开启后启动页会展示活动海报层；关闭则直接进首页</div>
+            </el-form-item>
+            <el-form-item label="活动页路径">
+              <el-input v-model="form.splashCampaignUrl" maxlength="512" placeholder="/pages/love-project-detail/index?projectId=1" />
+              <div class="fld-tip">
+                小程序内页面路径（可带参数），点击海报跳转。留空则活动位只展示不跳转。
+              </div>
+            </el-form-item>
+          </el-form>
+        </PanelCard>
+
         <!-- 通知与集成 -->
         <PanelCard v-show="activeGroup === 'notify'" title="通知与集成">
           <div class="empty-state">
@@ -537,4 +665,37 @@ onMounted(load)
 }
 
 .foot-update { margin-left: 12px; }
+
+/* 内容运营分组 */
+.content-sub {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink-2);
+  margin: 8px 0 12px;
+  padding-left: 10px;
+  border-left: 3px solid var(--green-700, #2f5c46);
+  line-height: 1.2;
+}
+
+.fld-tip {
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  line-height: 1.6;
+  margin-top: 4px;
+}
+
+.fld-tip code {
+  background: rgba(47, 92, 70, 0.08);
+  color: var(--green-700, #2f5c46);
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 11px;
+}
+
+.note-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  width: 100%;
+}
 </style>

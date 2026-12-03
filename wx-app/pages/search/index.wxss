@@ -96,7 +96,7 @@
   min-width: 0;
 }
 .sc-chip.hot {
-  color: #B55627;
+  color: #C9642F;
   background: #FAE6D2;
   border-color: #F3DCC0;
 }

@@ -13,6 +13,15 @@ module.exports = {
     return http.get('/api/mp/story/feed', params);
   },
 
+  /**
+   * 内容运营配置（运营端 A45「平台设置 → 内容运营」下发）
+   * 启动页 slogan / 品牌副标 / 证书落款与寄语模板 / 开屏活动位。
+   * silent：拿不到配置不该弹错误提示，页面用本地兜底继续渲染。
+   */
+  getContentConfig: function () {
+    return http.get('/api/mp/content/config', {}, { silent: true });
+  },
+
   /* ---------------- 关爱他一下 ---------------- */
   /** 关爱汇总：careTotal 去重人数 / caredToday 今日已关爱 / followed 是否已关注 */
   getCareSummary: function (farmerId) {

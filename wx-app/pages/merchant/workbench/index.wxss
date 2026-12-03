@@ -31,7 +31,7 @@
   padding: 0 7rpx;
   box-sizing: border-box;
   border-radius: 999rpx;
-  background: #C44B3B;
+  background: #C0392B;
   color: #FFFFFF;
   font-size: 18rpx;
   line-height: 30rpx;
@@ -328,7 +328,7 @@
   padding: 0 6rpx;
   box-sizing: border-box;
   border-radius: 999rpx;
-  background: #C44B3B;
+  background: #C0392B;
   color: #FFFFFF;
   font-size: 17rpx;
   line-height: 28rpx;
@@ -431,7 +431,7 @@
   margin-top: 8rpx;
   font-size: 19rpx;
   line-height: 1.4;
-  color: #C44B3B;
+  color: #C0392B;
 }
 
 .mw-story-tools {
@@ -533,7 +533,7 @@
   font-weight: 600;
 }
 .mw-good-stock.soldout {
-  color: #C44B3B;
+  color: #C0392B;
   font-weight: 600;
 }
 .mw-good-tags {
@@ -558,9 +558,9 @@
 }
 .mw-good-tag.soldout {
   background: #F7E1DC;
-  color: #C44B3B;
+  color: #C0392B;
 }
-.mw-good-tag.platform { background: #F7E1DC; color: #C44B3B; }
+.mw-good-tag.platform { background: #F7E1DC; color: #C0392B; }
 .mw-good-tag.pending { background: #F8EBCB; color: #A9762B; }
 .mw-good-op {
   flex: 0 0 auto;

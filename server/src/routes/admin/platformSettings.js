@@ -36,7 +36,51 @@ const DEFAULTS = {
   materialAutoDelete: 0,
   sensitiveMask: 1,
   updateTime: '',
+
+  /* ---------- 内容运营（设计稿 M29 / M47 / M52）：运营可改，改完发版即生效 ---------- */
+  launchSloganTop: '小小善意\n也能长出大大的希望',
+  launchHeroTitle: '一起做公益',
+  launchHeroSide: '一个人的善意很小，一群人的善意能改一块田',
+  launchNote1: '看|一个真实故事',
+  launchNote2: '买|一份农户好物',
+  launchNote3: '享|一次顺手转发',
+  launchGoText: '推开集市门',
+  launchFootTip: '汇聚乡村善意 · 轻点屏幕即可进入',
+  appSubtitle: '助残增收 · 产地直供 · 乡村振兴',
+  certSlogan: '助残公益 · 乡村振兴',
+  certCopyTpl: '感谢你与乡善集携手，为「{name}」{action}',
+  stayTipSuffix: '（仅可捐赠，不可换零钱）',
+  splashCampaignUrl: '',
+  splashCampaignEnabled: 0,
 };
+
+/** 内容运营字段白名单：只读接口与保存共用，避免漏字段导致两端不一致 */
+const CONTENT_KEYS = [
+  'launchSloganTop',
+  'launchHeroTitle',
+  'launchHeroSide',
+  'launchNote1',
+  'launchNote2',
+  'launchNote3',
+  'launchGoText',
+  'launchFootTip',
+  'appSubtitle',
+  'certSlogan',
+  'certCopyTpl',
+  'stayTipSuffix',
+  'splashCampaignUrl',
+  'splashCampaignEnabled',
+];
+
+/** 只取内容运营片段（供 C 端只读接口与证书模块复用） */
+function contentOf(d) {
+  const all = module.exports.current(d);
+  const out = {};
+  for (let i = 0; i < CONTENT_KEYS.length; i++) {
+    out[CONTENT_KEYS[i]] = all[CONTENT_KEYS[i]];
+  }
+  return out;
+}
 
 function rowsOf(d) {
   if (!d.platformSettings) d.platformSettings = [];
@@ -60,6 +104,10 @@ function strOf(v, fallback) {
 }
 
 module.exports = {
+  current: current,
+  contentOf: contentOf,
+  CONTENT_KEYS: CONTENT_KEYS,
+
   'GET /api/admin/system/platform-config': {
     auth: 'admin',
     perm: 'system:admin:view',
@@ -131,6 +179,29 @@ module.exports = {
         sensitiveMask: intOf(q.sensitiveMask, before.sensitiveMask) ? 1 : 0,
         updateTime: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
       });
+
+      // 内容运营字段：白名单逐个取，缺省保留旧值。
+      // 文案类字段做长度上限，避免超长串把启动页版式撑破。
+      const LIMITS = {
+        launchSloganTop: 60, launchHeroTitle: 20, launchHeroSide: 60,
+        launchNote1: 20, launchNote2: 20, launchNote3: 20,
+        launchGoText: 16, launchFootTip: 40, appSubtitle: 40,
+        certSlogan: 40, certCopyTpl: 120, stayTipSuffix: 40,
+        splashCampaignUrl: 512,
+      };
+      for (let i = 0; i < CONTENT_KEYS.length; i++) {
+        const key = CONTENT_KEYS[i];
+        if (key === 'splashCampaignEnabled') {
+          next[key] = intOf(q[key], before[key]) ? 1 : 0;
+          continue;
+        }
+        const val = strOf(q[key], before[key]);
+        const limit = LIMITS[key] || 200;
+        if (val.length > limit) {
+          throw bizError(40011, '内容运营字段「' + key + '」超出 ' + limit + ' 字上限');
+        }
+        next[key] = val;
+      }
 
       const rows = rowsOf(ctx.d);
       const idx = rows.findIndex(function (r) { return Number(r.id) === ROW_ID; });

@@ -27,6 +27,26 @@ const CERT_BRAND = {
   slogan: '助残公益 · 乡村振兴',
 };
 
+/**
+ * 运营可配的品牌落款（设计稿 M47 / A45 内容运营）。
+ * platform_settings 里配过就用配的，没配过 / 读失败回落到 CERT_BRAND 常量。
+ * 这样运营在后台改 slogan 不用发版，同时删掉配置也不会让证书变空。
+ */
+function brandOf(d) {
+  const out = {
+    name: CERT_BRAND.name,
+    logo: CERT_BRAND.logo,
+    slogan: CERT_BRAND.slogan,
+  };
+  try {
+    const content = require('./routes/admin/platformSettings').contentOf(d);
+    if (content && content.certSlogan) out.slogan = String(content.certSlogan);
+  } catch (e) {
+    // 配置读取失败不阻断出证
+  }
+  return out;
+}
+
 /** 没有指向具体农户时（公共池捐赠）的配图：助残专区现成的公益图 */
 const CERT_PHOTO_FALLBACK = '/assets/images/charity-1.jpg';
 
@@ -120,15 +140,28 @@ function avatarOf(d, userId) {
 }
 
 /** 证书文案（C 端 WXML 与 canvas 共用同一句，避免两处措辞漂移） */
-function copyOf(partnerSeq, targetName, amountText) {
+function copyOf(partnerSeq, targetName, amountText, d) {
   const name = targetName || '助残公益项目';
-  if (partnerSeq && amountText) {
-    return '你是第 ' + partnerSeq + ' 位爱心伙伴，感谢你与乡善集携手，为「' + name + '」捐赠 ' + amountText + ' 元';
+  const action = amountText ? ('捐赠 ' + amountText + ' 元') : '捐出一份爱心';
+  // 运营可在 A45「内容运营」改模板，占位符 {name} / {action} / {seq}
+  let tpl = '感谢你与乡善集携手，为「{name}」{action}';
+  try {
+    const content = d ? require('./routes/admin/platformSettings').contentOf(d) : null;
+    if (content && content.certCopyTpl) tpl = String(content.certCopyTpl);
+  } catch (e) {
+    // 读配置失败用内置模板
   }
-  if (amountText) {
-    return '感谢你与乡善集携手，为「' + name + '」捐赠 ' + amountText + ' 元';
+  if (partnerSeq) {
+    // 有「第 N 位爱心伙伴」的序号时，前置一句；模板里若自带 {seq} 则以模板为准
+    if (tpl.indexOf('{seq}') >= 0) {
+      return tpl.replace(/\{seq\}/g, String(partnerSeq))
+        .replace(/\{name\}/g, name)
+        .replace(/\{action\}/g, action);
+    }
+    return '你是第 ' + partnerSeq + ' 位爱心伙伴，' +
+      tpl.replace(/\{name\}/g, name).replace(/\{action\}/g, action);
   }
-  return '感谢你与乡善集携手，为「' + name + '」捐出一份爱心';
+  return tpl.replace(/\{name\}/g, name).replace(/\{action\}/g, action);
 }
 
 /**
@@ -176,12 +209,8 @@ function certView(d, x, forMp) {
     targetName: targetName,
     photo: targetProject && targetProject.cover ? targetProject.cover : photoOf(d, targetFarmerId),
     avatar: avatarOf(d, x.userId),
-    copy: copyOf(partnerSeq, targetName, amountText),
-    brand: {
-      name: CERT_BRAND.name,
-      logo: CERT_BRAND.logo,
-      slogan: CERT_BRAND.slogan,
-    },
+    copy: copyOf(partnerSeq, targetName, amountText, d),
+    brand: brandOf(d),
     // 兼容字段：老页面按 template 取文案的地方不报错（底图已不再使用）
     template: {
       header: CERT_BRAND.name + ' · 捐赠感谢卡',

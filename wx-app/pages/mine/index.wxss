@@ -439,7 +439,7 @@
   height: 28rpx;
   padding: 0 6rpx;
   border-radius: 999rpx;
-  background: #C44B3B;
+  background: #C0392B;
   color: #fff;
   font-size: 17rpx;
   line-height: 28rpx;
@@ -526,7 +526,7 @@
   height: 34rpx;
   padding: 0 8rpx;
   border-radius: 999rpx;
-  background: #C44B3B;
+  background: #C0392B;
   color: #fff;
   font-size: 18rpx;
   line-height: 34rpx;
@@ -742,7 +742,7 @@
   height: 32rpx;
   padding: 0 9rpx;
   border-radius: 999rpx;
-  background: #C44B3B;
+  background: #C0392B;
   color: #fff;
   font-size: 19rpx;
   line-height: 32rpx;

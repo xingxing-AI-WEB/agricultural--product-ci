@@ -104,7 +104,7 @@
 }
 .lu-tag-amber {
   background: #FAE6D2;
-  color: #B55627;
+  color: #C9642F;
 }
 
 /* ---------------- 记录 ---------------- */
@@ -162,7 +162,7 @@
   color: #2F5C46;
 }
 .lu-item-amt-amber {
-  color: #B55627;
+  color: #C9642F;
 }
 .lu-item-tags {
   display: flex;

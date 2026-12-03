@@ -22,10 +22,9 @@
     </view>
   </view>
 
-  <!-- 左上角纸胶带标语 -->
+  <!-- 左上角纸胶带标语（文案走运营端「内容运营」下发，可按行换行） -->
   <view class="tape-note anim-1" style="top:{{tapeTopPx}}px">
-    <view class="tape-note-t">小小善意</view>
-    <view class="tape-note-t">也能长出大大的希望</view>
+    <view class="tape-note-t" wx:for="{{content.sloganLines}}" wx:key="index">{{item}}</view>
   </view>
 
   <view class="stack" style="padding-top:{{stackTopPx}}px">
@@ -38,23 +37,19 @@
         <view class="brand-nm serif">乡善集</view>
         <view class="brand-seal serif">乡善集</view>
       </view>
-      <view class="brand-sub">助残增收 · 产地直供 · 乡村振兴</view>
+      <view class="brand-sub">{{content.appSubtitle}}</view>
     </view>
 
-    <!-- 主张：左侧竖排「一起做公益」+ 右侧竖排副句 -->
+    <!-- 主张：左侧竖排 + 右侧竖排副句（文案与字数均来自运营配置） -->
     <view class="hero anim-3">
-      <text class="hero-a11y">一起做公益</text>
+      <text class="hero-a11y">{{content.heroTitle}}</text>
       <view class="hero-left">
         <view class="hero-v">
-          <text class="hero-char serif">一</text>
-          <text class="hero-char serif">起</text>
-          <text class="hero-char serif">做</text>
-          <text class="hero-char serif">公</text>
-          <text class="hero-char serif">益</text>
+          <text class="hero-char serif" wx:for="{{content.heroChars}}" wx:key="index">{{item}}</text>
         </view>
       </view>
       <view class="hero-right">
-        <view class="hero-side">一个人的善意很小，一群人的善意能改一块田</view>
+        <view class="hero-side">{{content.heroSide}}</view>
       </view>
     </view>
 
@@ -62,31 +57,31 @@
     <view class="notes anim-4">
       <view class="note note-1">
         <view class="note-tape note-tape-1"></view>
-        <text class="note-k serif">看</text>
+        <text class="note-k serif">{{content.notes[0].k}}</text>
         <view class="note-rule"></view>
-        <text class="note-t">一个真实故事</text>
+        <text class="note-t">{{content.notes[0].t}}</text>
       </view>
       <view class="note note-2">
         <view class="note-tape note-tape-2"></view>
-        <text class="note-k serif">买</text>
+        <text class="note-k serif">{{content.notes[1].k}}</text>
         <view class="note-rule"></view>
-        <text class="note-t">一份农户好物</text>
+        <text class="note-t">{{content.notes[1].t}}</text>
       </view>
       <view class="note note-3">
         <view class="note-tape note-tape-3"></view>
-        <text class="note-k serif">享</text>
+        <text class="note-k serif">{{content.notes[2].k}}</text>
         <view class="note-rule"></view>
-        <text class="note-t">一次顺手转发</text>
+        <text class="note-t">{{content.notes[2].t}}</text>
       </view>
     </view>
 
     <!-- 入口：设计稿是描边款（浅底 + 深绿描边） -->
     <view class="go anim-5">
-      <text class="go-t">推开集市门</text>
+      <text class="go-t">{{content.goText}}</text>
       <view class="go-ic ic ic-chevron-right-green"></view>
     </view>
   </view>
 
-  <view class="slogan anim-5">汇聚乡村善意 · 轻点屏幕即可进入</view>
+  <view class="slogan anim-5">{{content.footTip}}</view>
 
 </view>

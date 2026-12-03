@@ -81,7 +81,7 @@
   font-size: 20rpx;
   line-height: 1.15;
   letter-spacing: 2rpx;
-  color: #C44B3B;
+  color: #C0392B;
   border: 2rpx solid rgba(196, 75, 59, 0.75);
   border-radius: 50%;
   width: 76rpx;

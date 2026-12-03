@@ -293,7 +293,7 @@
 }
 .d-review-rate {
   font-size: 22rpx;
-  color: #B55627;
+  color: #C9642F;
   background: #FAE6D2;
   border-radius: 5rpx;
   padding: 2rpx 10rpx;
@@ -629,7 +629,7 @@
 }
 .promo-strong {
   font-weight: 700;
-  color: #B55627;
+  color: #C9642F;
 }
 .promo-ft {
   display: flex;
@@ -789,7 +789,7 @@
 .d-ship-t {
   font-size: 24rpx;
   font-weight: 600;
-  color: #B55627;
+  color: #C9642F;
 }
 .d-ship-d {
   font-size: 20rpx;
@@ -872,7 +872,7 @@
   margin: 0;
   padding: 16rpx 10rpx;
   border-radius: 18rpx 0 0 18rpx;
-  background: linear-gradient(155deg, #D97838 0%, #B55627 100%);
+  background: linear-gradient(155deg, #D97838 0%, #C9642F 100%);
   box-shadow: 0 6rpx 0 #8E3F1B, 0 10rpx 22rpx rgba(181, 86, 39, 0.3);
   display: flex;
   flex-direction: column;
@@ -945,7 +945,7 @@
 }
 .d-sheet-rate {
   font-size: 21rpx;
-  color: #B55627;
+  color: #C9642F;
 }
 .d-sheet-close {
   margin-left: auto;

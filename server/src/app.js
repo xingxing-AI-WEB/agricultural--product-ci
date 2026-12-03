@@ -132,6 +132,8 @@ const routes = Object.assign(
   require('./routes/mp.cert'),
   require('./routes/mp.medal'),
   require('./routes/mp.merchant'),
+  // 内容运营配置下发（M29 启动页 / M47 证书 / M52 开屏活动位）
+  require('./routes/mp.content'),
   // 商家代管（plans/009）：单独成文件，避免 mp.merchant.js 继续膨胀
   require('./routes/mp.delegate'),
   require('./routes/mp.logistics'),

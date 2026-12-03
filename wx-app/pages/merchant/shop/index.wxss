@@ -109,7 +109,7 @@
   flex: 0 0 auto;
   font-size: 24rpx;
   font-weight: 600;
-  color: #B55627;
+  color: #C9642F;
 }
 
 /* 分节卡片 */

@@ -232,7 +232,7 @@
   border-color: rgba(233, 205, 168, 0.85);
 }
 .ab-boundary .ab-title {
-  color: #B55627;
+  color: #C9642F;
 }
 .ab-num {
   display: flex;

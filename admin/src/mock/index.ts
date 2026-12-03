@@ -4169,6 +4169,22 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         materialAutoDelete: 0,
         sensitiveMask: 1,
         updateTime: '',
+
+        /* 内容运营（M29 启动页 / M47 证书 / M52 开屏活动位） */
+        launchSloganTop: '小小善意\n也能长出大大的希望',
+        launchHeroTitle: '一起做公益',
+        launchHeroSide: '一个人的善意很小，一群人的善意能改一块田',
+        launchNote1: '看|一个真实故事',
+        launchNote2: '买|一份农户好物',
+        launchNote3: '享|一次顺手转发',
+        launchGoText: '推开集市门',
+        launchFootTip: '汇聚乡村善意 · 轻点屏幕即可进入',
+        appSubtitle: '助残增收 · 产地直供 · 乡村振兴',
+        certSlogan: '助残公益 · 乡村振兴',
+        certCopyTpl: '感谢你与乡善集携手，为「{name}」{action}',
+        stayTipSuffix: '（仅可捐赠，不可换零钱）',
+        splashCampaignUrl: '',
+        splashCampaignEnabled: 0,
         ...cur,
       }) as MockResult<T>
     }

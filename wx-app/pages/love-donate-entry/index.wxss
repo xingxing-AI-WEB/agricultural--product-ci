@@ -97,7 +97,7 @@
   padding: 8rpx 26rpx 12rpx;
   background: #FDEBDA;
   border-bottom-left-radius: 22rpx;
-  color: #B55627;
+  color: #C9642F;
   font-size: 23rpx;
   font-weight: 600;
   letter-spacing: 1rpx;
@@ -136,8 +136,8 @@
   writing-mode: vertical-rl;
   font-size: 24rpx;
   letter-spacing: 4rpx;
-  color: #C44B3B;
-  border: 2rpx solid #C44B3B;
+  color: #C0392B;
+  border: 2rpx solid #C0392B;
   border-radius: 4rpx;
   padding: 12rpx 7rpx;
   line-height: 1.2;

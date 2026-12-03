@@ -367,7 +367,7 @@
   line-height: 1.5;
 }
 .ld-hint.warn {
-  color: #C44B3B;
+  color: #C0392B;
 }
 
 .ld-calc {
@@ -385,7 +385,7 @@
 .ld-calc-v {
   font-size: 27rpx;
   font-weight: 600;
-  color: #B55627;
+  color: #C9642F;
 }
 
 /* ---------------- 记录 ---------------- */

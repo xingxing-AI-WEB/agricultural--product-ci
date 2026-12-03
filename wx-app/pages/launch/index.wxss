@@ -193,8 +193,8 @@
   font-size: 15rpx;
   line-height: 1.15;
   letter-spacing: 1rpx;
-  color: #C44B3B;
-  border: 2rpx solid #C44B3B;
+  color: #C0392B;
+  border: 2rpx solid #C0392B;
   border-radius: 3rpx;
   padding: 4rpx 3rpx;
   opacity: 0.88;

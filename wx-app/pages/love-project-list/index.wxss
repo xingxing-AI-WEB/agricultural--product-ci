@@ -42,7 +42,7 @@
   padding: 8rpx 22rpx 10rpx 20rpx;
   background: #FDEBDA;
   border-top-left-radius: 20rpx;
-  color: #B55627;
+  color: #C9642F;
   font-size: 22rpx;
   font-weight: 600;
   letter-spacing: 1rpx;

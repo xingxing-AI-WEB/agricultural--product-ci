@@ -98,7 +98,7 @@
   top: 16rpx;
   padding: 4rpx 12rpx;
   font-size: 18rpx;
-  color: #C44B3B;
+  color: #C0392B;
   background: rgba(255, 253, 246, 0.9);
   border: 2rpx solid rgba(196, 75, 59, 0.6);
   border-radius: 6rpx;

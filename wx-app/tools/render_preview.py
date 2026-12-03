@@ -937,8 +937,25 @@ CARE_DEMO = {
 }
 
 PAGE_DATA = {
-    # 启动页：纯静态视觉（标题/logo/副标题依次淡入），无数据绑定
-    'pages/launch/index': {},
+    # 启动页：文案走运营端「内容运营」配置下发，预览用默认值（与 server DEFAULTS 同口径）
+    'pages/launch/index': {
+        'stackTopPx': 96,
+        'tapeTopPx': 90,
+        'content': {
+            'sloganLines': ['小小善意', '也能长出大大的希望'],
+            'heroChars': ['一', '起', '做', '公', '益'],
+            'heroTitle': '一起做公益',
+            'heroSide': '一个人的善意很小，一群人的善意能改一块田',
+            'notes': [
+                {'k': '看', 't': '一个真实故事'},
+                {'k': '买', 't': '一份农户好物'},
+                {'k': '享', 't': '一次顺手转发'},
+            ],
+            'goText': '推开集市门',
+            'footTip': '汇聚乡村善意 · 轻点屏幕即可进入',
+            'appSubtitle': '助残增收 · 产地直供 · 乡村振兴',
+        },
+    },
     # 我的评价（2026-11-20 补入）：此前 app.json 注册了页面、mine 页也能跳进来，
     # 但预览清单没有 fixture，「预览通过」并不代表这一屏被看过。
     'pages/my-reviews/index': {

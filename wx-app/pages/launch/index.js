@@ -12,16 +12,70 @@ Page({
     _leaving: false,
     stackTopPx: 76,
     tapeTopPx: 70,
+    // 内容运营配置（运营端 A45 下发）；先用本地兜底，onLoad 拉到再覆盖
+    content: {
+      sloganLines: ['小小善意', '也能长出大大的希望'],
+      heroChars: ['一', '起', '做', '公', '益'],
+      heroTitle: '一起做公益',
+      heroSide: '一个人的善意很小，一群人的善意能改一块田',
+      notes: [
+        { k: '看', t: '一个真实故事' },
+        { k: '买', t: '一份农户好物' },
+        { k: '享', t: '一次顺手转发' },
+      ],
+      goText: '推开集市门',
+      footTip: '汇聚乡村善意 · 轻点屏幕即可进入',
+      appSubtitle: '助残增收 · 产地直供 · 乡村振兴',
+    },
   },
 
   onLoad() {
     const g = (getApp() && getApp().globalData) || {};
     const top = Math.max(Number(g.navTotalHeight || 64), Number(g.capsuleBottom || 64)) + 12;
     this.setData({ stackTopPx: top, tapeTopPx: top - 6 });
+    this.loadContent();
     this.playChime();
     // 1105 会议：启动页停留 7 秒，7 秒内点击任意位置立即进入；7 秒到自动进首页
     // P2：定时器句柄挂 this，不进 data（避免触发无意义的 setData 序列化开销）
     this._timer = setTimeout(() => this.goHome(), 7000);
+  },
+
+  /**
+   * 拉运营配置并转成渲染结构。
+   * 失败 / 超时都用本地兜底，绝不让启动页因为配置接口挂掉而白屏——
+   * 启动页是冷启动第一屏，宁可显示默认文案也不能空着。
+   */
+  loadContent() {
+    const api = require('../../api/mp');
+    api.getContentConfig().then((c) => {
+      if (!c) return;
+      // 「字|说明」拆成两段；没有竖线就把整段当说明，大字留空
+      const splitNote = function (raw, fallback) {
+        const s = String(raw || '').trim() || fallback;
+        const i = s.indexOf('|');
+        return i > 0
+          ? { k: s.slice(0, i).trim().slice(0, 1), t: s.slice(i + 1).trim() }
+          : { k: '', t: s };
+      };
+      const sloganTop = String(c.launchSloganTop || '').trim();
+      const heroTitle = String(c.launchHeroTitle || '').trim();
+      this.setData({
+        content: {
+          sloganLines: sloganTop ? sloganTop.split(/\n+/) : this.data.content.sloganLines,
+          heroChars: heroTitle ? heroTitle.split('') : this.data.content.heroChars,
+          heroTitle: heroTitle || this.data.content.heroTitle,
+          heroSide: String(c.launchHeroSide || '').trim() || this.data.content.heroSide,
+          notes: [
+            splitNote(c.launchNote1, '看|一个真实故事'),
+            splitNote(c.launchNote2, '买|一份农户好物'),
+            splitNote(c.launchNote3, '享|一次顺手转发'),
+          ],
+          goText: String(c.launchGoText || '').trim() || this.data.content.goText,
+          footTip: String(c.launchFootTip || '').trim() || this.data.content.footTip,
+          appSubtitle: String(c.appSubtitle || '').trim() || this.data.content.appSubtitle,
+        },
+      });
+    }).catch(() => { /* 用本地兜底 */ });
   },
 
   onUnload() {

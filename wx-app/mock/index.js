@@ -696,6 +696,31 @@ function sweepFarmerCert(d, now) {
  * ------------------------------------------------------------------ */
 
 const routes = {
+  /* ---------------- 内容运营配置（M29 启动页 / M47 证书 / M52 开屏活动位） ----------------
+   * 真实链路是运营端 A45「平台设置 → 内容运营」写入 platform_settings，
+   * 小程序冷启动调 /api/mp/content/config 拉取。mock 这里回一份与 server DEFAULTS 同口径的文案，
+   * 保证「没配过」时启动页/证书也能完整显示。
+   */
+  'GET /api/mp/content/config': function () {
+    const d = load();
+    const saved = (d.platformSettings && d.platformSettings[0]) || {};
+    return ok(Object.assign({
+      launchSloganTop: '小小善意\n也能长出大大的希望',
+      launchHeroTitle: '一起做公益',
+      launchHeroSide: '一个人的善意很小，一群人的善意能改一块田',
+      launchNote1: '看|一个真实故事',
+      launchNote2: '买|一份农户好物',
+      launchNote3: '享|一次顺手转发',
+      launchGoText: '推开集市门',
+      launchFootTip: '汇聚乡村善意 · 轻点屏幕即可进入',
+      appSubtitle: '助残增收 · 产地直供 · 乡村振兴',
+      certSlogan: '助残公益 · 乡村振兴',
+      certCopyTpl: '感谢你与乡善集携手，为「{name}」{action}',
+      stayTipSuffix: '（仅可捐赠，不可换零钱）',
+      splashCampaignUrl: '',
+      splashCampaignEnabled: 0,
+    }, saved));
+  },
   /* ---------------- 首页 ---------------- */
   /** 首页纯视频流：只返回 ready + 已发布、商家认证、商品在售有库存的视频。 */
   'GET /api/mp/story/feed': function (q) {

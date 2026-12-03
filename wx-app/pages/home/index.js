@@ -98,6 +98,8 @@ Page({
     failed: false,
     /** 每日暖心到账横幅文案（空串即不展示） */
     stayTip: '',
+    /** 每日暖心提示后缀（运营端「内容运营」下发，加载失败用默认值） */
+    stayTipSuffix: '（仅可捐赠，不可换零钱）',
     stories: [],
     total: 0,
     feedLoading: false,
@@ -182,6 +184,7 @@ Page({
     this._pbar = { left: padPx, width: Math.max(1, winW - padPx * 2) };
 
     track.track('page_view', { pageName: 'home_story', videoEnabled: !!STORY_VIDEO.enabled }, 'home');
+    this.loadContentConfig();
     this.loadFeed();
   },
 
@@ -257,7 +260,8 @@ Page({
             ? '每日暖心 +' + daily + '，连签 7 天再 +' + stay.streakBonus
             : '每日暖心 +' + daily + ' 爱心值';
           // 保留 1 分钟供阅读，之后自动消失；用户也可以立即手动关闭。
-          self.setData({ stayTip: tip + '（仅可捐赠，不可换零钱）' });
+          // 后缀由运营端「内容运营」配置下发，拉不到就用内置默认值
+          self.setData({ stayTip: tip + (self.data.stayTipSuffix || '（仅可捐赠，不可换零钱）') });
           self.scheduleStayHide();
         }
         self.setData(
@@ -627,6 +631,20 @@ Page({
         wx.preloadVideoAssets({ sources: [vurl], success: function () {}, fail: function () {} });
       } catch (e) {}
     }
+  },
+
+  /* ---------------- 内容运营配置 ---------------- */
+  /**
+   * 拉运营配置（每日暖心后缀等）。
+   * 静默失败：首页是主场景，配置拉不到不能影响故事流加载。
+   */
+  loadContentConfig: function () {
+    const self = this;
+    api.getContentConfig().then(function (c) {
+      if (!c) return;
+      const suffix = String(c.stayTipSuffix || '').trim();
+      if (suffix) self.setData({ stayTipSuffix: suffix });
+    }).catch(function () { /* 用默认后缀 */ });
   },
 
   /* ---------------- 每日暖心横幅 ---------------- */

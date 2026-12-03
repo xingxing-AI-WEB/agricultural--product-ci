@@ -115,7 +115,7 @@
   align-items: center;
   justify-content: center;
   transform: rotate(-11deg);
-  color: #C44B3B;
+  color: #C0392B;
 }
 .mw-seal-n {
   font-size: 34rpx;

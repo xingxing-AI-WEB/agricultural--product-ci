@@ -135,7 +135,7 @@
 }
 .lx-tag-amber {
   background: #FAE6D2;
-  color: #B55627;
+  color: #C9642F;
 }
 .lx-tag-green {
   background: #DDE9DA;
@@ -210,7 +210,7 @@
   line-height: 1.5;
 }
 .lx-hint.warn {
-  color: #C44B3B;
+  color: #C0392B;
 }
 
 .lx-calc {
@@ -228,7 +228,7 @@
 .lx-calc-v {
   font-size: 27rpx;
   font-weight: 600;
-  color: #B55627;
+  color: #C9642F;
 }
 
 /* ---------------- 收款账户 ---------------- */
@@ -348,7 +348,7 @@
 }
 .lx-item-remark {
   font-size: 21rpx;
-  color: #C44B3B;
+  color: #C0392B;
   margin-top: 8rpx;
   line-height: 1.5;
 }

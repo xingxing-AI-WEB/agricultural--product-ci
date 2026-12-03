@@ -27,6 +27,22 @@ export interface PlatformConfig {
   materialAutoDelete: number
   sensitiveMask: number
   updateTime: string
+
+  /* ---------- 内容运营（M29 启动页 / M47 证书 / M52 开屏活动位） ---------- */
+  launchSloganTop: string
+  launchHeroTitle: string
+  launchHeroSide: string
+  launchNote1: string
+  launchNote2: string
+  launchNote3: string
+  launchGoText: string
+  launchFootTip: string
+  appSubtitle: string
+  certSlogan: string
+  certCopyTpl: string
+  stayTipSuffix: string
+  splashCampaignUrl: string
+  splashCampaignEnabled: number
 }
 
 export const platformConfigApi = {

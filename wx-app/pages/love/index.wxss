@@ -203,7 +203,7 @@
   padding: 14rpx 22rpx;
 }
 .lv-card-btn:first-child {
-  color: #B55627;
+  color: #C9642F;
   background: #FAE6D2;
   border-color: rgba(181, 86, 39, 0.28);
 }
