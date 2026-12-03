@@ -1,11 +1,11 @@
 
 
-/* 滚动容器：整页交给 scroll-view，页面本身不滚动，下拉刷新才不会把 fixed 的 tabBar 拖走 */
+/* 滚动容器：整页交�?scroll-view，页面本身不滚动，下拉刷新才不会�?fixed �?tabBar 拖走 */
 .pg-scroll {
   height: 100vh;
 }
 
-/* ---------------- 头部：手账封面 ---------------- */
+/* ---------------- 头部：手账封�?---------------- */
 .mine-head {
   position: relative;
   overflow: hidden;
@@ -21,7 +21,7 @@
   box-shadow: 0 10rpx 24rpx rgba(90, 70, 40, 0.06);
 }
 
-/* 顶部一条和纸胶带 */
+/* 顶部一条和纸胶�?*/
 .mine-head::before {
   content: "";
   position: absolute;
@@ -81,7 +81,7 @@
   height: 50rpx;
 }
 
-/* 头像勋章角标：金色小圆徽 + 数量；挂在右下角，点它进勋章墙 */
+/* 头像勋章角标：金色小圆徽 + 数量；挂在右下角，点它进勋章�?*/
 .mine-av-medal {
   position: absolute;
   right: -6rpx;
@@ -102,7 +102,7 @@
   height: 26rpx;
 }
 
-/* 无头像时「设置」徽标占右下角，勋章角标改挂右上角 */
+/* 无头像时「设置」徽标占右下角，勋章角标改挂右上�?*/
 .mine-av-medal-top {
   top: -6rpx;
   bottom: auto;
@@ -176,7 +176,7 @@
   height: 21rpx;
 }
 
-/* 未完善微信资料时的登录引导胶囊 */
+/* 未完善微信资料时的登录引导胶�?*/
 .mine-role-tip {
   gap: 4rpx;
   padding-right: 10rpx;
@@ -344,7 +344,7 @@
   height: 33rpx;
 }
 
-/* 数据票根：上下虚线撕口 + 竖虚线分隔 */
+/* 数据票根：上下虚线撕�?+ 竖虚线分�?*/
 .mine-stat {
   display: flex;
   margin-top: 30rpx;
@@ -439,7 +439,7 @@
   height: 28rpx;
   padding: 0 6rpx;
   border-radius: 999rpx;
-  background: #C44B3B;
+  background: #C0392B;
   color: #fff;
   font-size: 17rpx;
   line-height: 28rpx;
@@ -526,7 +526,7 @@
   height: 34rpx;
   padding: 0 8rpx;
   border-radius: 999rpx;
-  background: #C44B3B;
+  background: #C0392B;
   color: #fff;
   font-size: 18rpx;
   line-height: 34rpx;
@@ -540,14 +540,14 @@
   flex-shrink: 0;
 }
 
-/* ---------------- 功能贴纸格 ---------------- */
+/* ---------------- 功能贴纸�?---------------- */
 /*
- * 两列：不用 flex gap，改成「两列总宽 < 100%，靠 space-between 撑出间隙」。
- * 原来 gap:16rpx + width:calc(50% - 8rpx) 正好等于 100%，
- * rpx→px 取整后每行会多出零点几像素被挤成单列（窄屏/异形屏必现）。
- * 这里每行只占 100% - 16rpx，留出余量，任何宽度都不会塌。
+ * 两列：不�?flex gap，改成「两列总宽 < 100%，靠 space-between 撑出间隙」�?
+ * 原来 gap:16rpx + width:calc(50% - 8rpx) 正好等于 100%�?
+ * rpx→px 取整后每行会多出零点几像素被挤成单列（窄�?异形屏必现）�?
+ * 这里每行只占 100% - 16rpx，留出余量，任何宽度都不会塌�?
  */
-/* 商家版入口 */
+/* 商家版入�?*/
 .mine-merchant {
   display: flex;
   align-items: center;
@@ -571,7 +571,7 @@
 .mine-merchant-d { margin-top: 4rpx; font-size: 20rpx; color: #8C7E68; }
 .mine-merchant-arr { width: 24rpx; height: 24rpx; }
 
-/* 我收藏的店铺（关爱即自动收藏） */
+/* 我收藏的店铺（关爱即自动收藏�?*/
 .mine-follow {
   margin: 24rpx 27rpx 0;
   padding: 24rpx 0 22rpx;
@@ -648,7 +648,7 @@
   color: #A79A84;
 }
 
-/* 功能列表：整卡单列（设计稿 M32：一整张卡内多行，行间分隔线） */
+/* 功能列表：整卡单列（设计�?M32：一整张卡内多行，行间分隔线�?*/
 .mine-card {
   display: block;
   flex-wrap: nowrap;
@@ -701,7 +701,7 @@
   line-height: 1.55;
   color: #A79A84;
 }
-/* 奇数项时最后一张占满整行，避免右下角留一个半宽孤卡 */
+/* 奇数项时最后一张占满整行，避免右下角留一个半宽孤�?*/
 .mine-row:nth-child(odd):last-child {
   width: 100%;
 }
@@ -736,13 +736,13 @@
   flex-shrink: 0;
 }
 
-/* 消息中心未读数：与订单入口角标同色系，但用行内胶囊（不压在图标上） */
+/* 消息中心未读数：与订单入口角标同色系，但用行内胶囊（不压在图标上�?*/
 .mine-row-num {
   min-width: 32rpx;
   height: 32rpx;
   padding: 0 9rpx;
   border-radius: 999rpx;
-  background: #C44B3B;
+  background: #C0392B;
   color: #fff;
   font-size: 19rpx;
   line-height: 32rpx;
@@ -751,7 +751,7 @@
   flex-shrink: 0;
 }
 
-/* ---------------- 农户中心入口：一张寄来的明信片 ---------------- */
+/* ---------------- 农户中心入口：一张寄来的明信�?---------------- */
 .mine-farmer {
   display: flex;
   align-items: center;
@@ -833,9 +833,9 @@
 }
 
 
-/* ===== M32 设计稿对齐 ===== */
+/* ===== M32 设计稿对�?===== */
 
-/* 头部：浅绿渐变 + 右上手写旁注 */
+/* 头部：浅绿渐�?+ 右上手写旁注 */
 .mine-head {
   background: linear-gradient(180deg, #E7EFE6 0%, #F6F2E9 100%);
   padding-bottom: 24rpx;
@@ -886,7 +886,7 @@
   line-height: 1;
 }
 
-/* 收藏店铺卡：左图右文（设计稿 M32） */
+/* 收藏店铺卡：左图右文（设计稿 M32�?*/
 .follow-card {
   flex: 0 0 300rpx;
   width: 300rpx;
@@ -924,7 +924,7 @@
   color: #E8802F;
 }
 
-/* 订单卡标题行：左标题 + 右「全部 ›」 */
+/* 订单卡标题行：左标题 + 右「全�?›�?*/
 .order-hd {
   align-items: center;
 }
@@ -945,7 +945,7 @@
   margin-top: 10rpx;
 }
 
-/* 我的评价：一行式（设计稿 M32） */
+/* 我的评价：一行式（设计稿 M32�?*/
 .mine-review {
   padding: 26rpx 26rpx;
   align-items: center;
@@ -981,7 +981,7 @@
   font-weight: 700;
 }
 
-/* 农户中心：浅绿底（设计稿 M32） */
+/* 农户中心：浅绿底（设计稿 M32�?*/
 .mine-farmer {
   background: #E7EFE6;
   border-color: rgba(47, 92, 70, 0.12);
@@ -994,7 +994,7 @@
   height: 48rpx;
 }
 
-/* 商家版：白底卡（设计稿 M32） */
+/* 商家版：白底卡（设计�?M32�?*/
 .mine-merchant {
   background: #FFFDF6;
   border-color: #E6D7BC;
@@ -1007,7 +1007,7 @@
   height: 48rpx;
 }
 
-/* 功能列表：整卡多行（设计稿 M32） */
+/* 功能列表：整卡多行（设计�?M32�?*/
 .mine-card {
   background: #FFFDF6;
   border-color: #E6D7BC;
@@ -1028,7 +1028,7 @@
   font-size: 27rpx;
   color: #3B3226;
 }
-/* 角标改为红色圆点数字（设计稿 M32） */
+/* 角标改为红色圆点数字（设计稿 M32�?*/
 .mine-row-num {
   background: #C0442F;
   color: #FFFDF6;
@@ -1038,7 +1038,7 @@
   font-weight: 700;
 }
 
-/* 页脚：圆形红印章 + slogan（设计稿 M32） */
+/* 页脚：圆形红印章 + slogan（设计稿 M32�?*/
 .mine-foot {
   flex-direction: column;
   align-items: center;

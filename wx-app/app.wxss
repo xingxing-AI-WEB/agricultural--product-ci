@@ -1,8 +1,8 @@
 @import "utils/icons.wxss";
 
 /* ============================================================
- * 乡善集 · 全局样式与设计 Token
- * 设计稿基线宽度 390px，统一换算为 rpx（1px ≈ 1.923rpx）
+ * 乡善�?· 全局样式与设�?Token
+ * 设计稿基线宽�?390px，统一换算�?rpx�?px �?1.923rpx�?
  * ============================================================ */
 
 page {
@@ -12,23 +12,23 @@ page {
   --green-500: #4A7A60;
   --green-300: #8FB3A0;
   --green-100: #DDE9DA;
-  /* 点缀色 · 陶土橙（比旧版更红、更像印泥） */
-  --amber-700: #B55627;
+  /* 点缀�?· 陶土橙（比旧版更红、更像印泥） */
+  --amber-700: #C9642F;
   --amber-600: #C9642F;
   --amber-500: #D97838;
   --amber-100: #FAE6D2;
-  /* 点缀色 · 暖金（爱心值 / 高级感强调） */
+  /* 点缀�?· 暖金（爱心�?/ 高级感强调） */
   --gold-700: #A8842F;
   --gold-500: #D9A83F;
   --gold-100: #F8EBCB;
-  /* 中性色 · 纸与墨 */
+  /* 中性色 · 纸与�?*/
   --cream: #FBF6E8;
   --paper: #FFFDF6;
   --ink: #3B3226;
   --ink-2: #7A6C58;
   --ink-3: #A79A84;
   --line: #E6D7BC;
-  --red: #C44B3B;
+  --red: #C0392B;
 
   background-color: #FBF6E8;
   color: #3B3226;
@@ -38,14 +38,14 @@ page {
   -webkit-font-smoothing: antialiased;
   /*
    * 只对 WebKit 的回弹（iOS 橡胶带）有效，管不了微信客户端在 Android 上的原生下拉刷新
-   * —— 那个是客户端把整个 WebView 表面往下拖，CSS 拦不住。
-   * 所以 tab 页的下拉刷新已改成 scroll-view 的 refresher，见各 tab 页 onRefresh。
+   * —�?那个是客户端把整�?WebView 表面往下拖，CSS 拦不住�?
+   * 所�?tab 页的下拉刷新已改�?scroll-view �?refresher，见�?tab �?onRefresh�?
    */
   overscroll-behavior-y: contain;
 }
 
-/* 页面根容器：35 个页面的 .page 都是这两条声明，收上来一次写；
-   页面自己需要 padding-bottom / 换底色时再局部覆盖（后加载，优先级更高）。 */
+/* 页面根容器：35 个页面的 .page 都是这两条声明，收上来一次写�?
+   页面自己需�?padding-bottom / 换底色时再局部覆盖（后加载，优先级更高）�?*/
 .page {
   min-height: 100vh;
   background: #FBF6E8;
@@ -102,8 +102,8 @@ button::after {
 }
 .price .cur { font-size: 0.72em; font-style: normal; }
 
-/* ---------- 卡片：手账纸张 ---------- */
-/* 纸片感：暖白底 + 牛皮纸描边 + 极轻暖影，无冷灰 */
+/* ---------- 卡片：手账纸�?---------- */
+/* 纸片感：暖白�?+ 牛皮纸描�?+ 极轻暖影，无冷灰 */
 .card {
   background: #FFFDF6;
   border-radius: 22rpx;
@@ -127,7 +127,7 @@ button::after {
 .gap10 { gap: 19rpx; }
 .gap12 { gap: 23rpx; }
 
-/* ---------- 通用色 ---------- */
+/* ---------- 通用�?---------- */
 .c-ink { color: #3B3226; }
 .c-ink2 { color: #7A6C58; }
 .c-ink3 { color: #A79A84; }
@@ -135,14 +135,14 @@ button::after {
 .c-gold { color: #D9A83F; }
 .c-amber { color: #D97838; }
 .c-amber6 { color: #C9642F; }
-.c-red { color: #C44B3B; }
+.c-red { color: #C0392B; }
 
-/* ---------- 手账质感件 ---------- */
-/* 墨绿压印面：故事底栏 / 余额卡 / 强调卡共用 */
+/* ---------- 手账质感�?---------- */
+/* 墨绿压印面：故事底栏 / 余额�?/ 强调卡共�?*/
 .grad-green {
   background: linear-gradient(158deg, #48705B 0%, #2F5C46 48%, #234535 100%);
 }
-/* 主按钮：印泥绿 + 底部实色投影（像盖上去的） */
+/* 主按钮：印泥�?+ 底部实色投影（像盖上去的�?*/
 .btn-green {
   background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 62%, #234535 100%);
   color: #FFFDF6;
@@ -154,20 +154,20 @@ button::after {
   box-shadow: 0 6rpx 0 #B98A2C, 0 10rpx 18rpx rgba(168, 132, 47, 0.2);
 }
 
-/* 纸面上的便签块（内页） */
+/* 纸面上的便签块（内页�?*/
 .paper {
   background: #FFFDF6;
   border: 1rpx solid #E6D7BC;
   border-radius: 20rpx;
   box-shadow: 0 4rpx 0 rgba(230, 215, 188, 0.45);
 }
-/* 整页纸底（列表容器 / 弹层） */
+/* 整页纸底（列表容�?/ 弹层�?*/
 .paper-solid {
   background: #FFFDF6;
   background-image: radial-gradient(rgba(167, 154, 132, 0.14) 1rpx, transparent 1rpx);
   background-size: 22rpx 22rpx;
 }
-/* 胶带：贴在卡片顶角 */
+/* 胶带：贴在卡片顶�?*/
 .tape {
   position: absolute;
   width: 104rpx;
@@ -180,7 +180,7 @@ button::after {
 .tape-g { background: rgba(143, 179, 160, 0.4); }
 .tape-a { background: rgba(217, 120, 56, 0.28); }
 
-/* 贴纸：小圆角标签，轻微旋转 */
+/* 贴纸：小圆角标签，轻微旋�?*/
 .sticker {
   display: inline-flex;
   align-items: center;
@@ -189,7 +189,7 @@ button::after {
   font-size: 20rpx;
   line-height: 1.4;
   background: #FAE6D2;
-  color: #B55627;
+  color: #C9642F;
   border: 1rpx solid rgba(181, 86, 39, 0.28);
   transform: rotate(-1.5deg);
 }
@@ -204,7 +204,7 @@ button::after {
   border-color: rgba(168, 132, 47, 0.3);
 }
 
-/* 手绘虚线（分隔 / 票据撕口） */
+/* 手绘虚线（分�?/ 票据撕口�?*/
 .dottedline {
   height: 0;
   border-top: 2rpx dashed #DCCBAB;
@@ -225,7 +225,7 @@ button::after {
   background: rgba(217, 168, 63, 0.38);
   transform: rotate(-0.6deg);
 }
-/* 印章：红色圆圈压字 */
+/* 印章：红色圆圈压�?*/
 .stamp-seal {
   display: flex;
   align-items: center;
@@ -234,7 +234,7 @@ button::after {
   height: 96rpx;
   border-radius: 50%;
   border: 3rpx solid rgba(196, 75, 59, 0.7);
-  color: #C44B3B;
+  color: #C0392B;
   font-family: "Noto Serif SC", "Songti SC", serif;
   font-size: 20rpx;
   line-height: 1.2;
@@ -253,7 +253,7 @@ button::after {
   border: 1rpx solid transparent;
 }
 .pill-green { background: #DDE9DA; color: #2F5C46; border-color: rgba(47, 92, 70, 0.22); }
-.pill-amber { background: #FAE6D2; color: #B55627; border-color: rgba(181, 86, 39, 0.24); }
+.pill-amber { background: #FAE6D2; color: #C9642F; border-color: rgba(181, 86, 39, 0.24); }
 .pill-outline {
   border: 1rpx dashed rgba(255, 253, 246, 0.55);
   color: rgba(255, 253, 246, 0.9);
@@ -265,7 +265,7 @@ button::after {
   background: #DDE9DA;
   color: #2F5C46;
 }
-.tag-chip.am { background: #FAE6D2; color: #B55627; }
+.tag-chip.am { background: #FAE6D2; color: #C9642F; }
 
 /* ---------- 按钮 ---------- */
 .btn {
@@ -292,14 +292,14 @@ button::after {
 }
 .btn-disabled { opacity: 0.45; }
 
-/* ---------- 安全区 ---------- */
+/* ---------- 安全�?---------- */
 .safe-bottom { padding-bottom: constant(safe-area-inset-bottom); padding-bottom: env(safe-area-inset-bottom); }
 .safe-bottom-bar {
   padding-bottom: calc(20rpx + constant(safe-area-inset-bottom));
   padding-bottom: calc(20rpx + env(safe-area-inset-bottom));
 }
 
-/* ---------- 骨架屏 ---------- */
+/* ---------- 骨架�?---------- */
 .sk {
   background: linear-gradient(90deg, #F1E6D1 25%, #F9F1DE 37%, #F1E6D1 63%);
   background-size: 400% 100%;
@@ -311,12 +311,12 @@ button::after {
   100% { background-position: 0 50%; }
 }
 
-/* ---------- 分隔线 ---------- */
+/* ---------- 分隔�?---------- */
 .hairline { height: 1rpx; background: #EADCC2; }
 
-/* ---------- 底部占位（避免固定栏遮挡） ---------- */
-/* 固定栏自己就是「内容高 + safe-area」，占位也必须加上 safe-area，
-   否则刘海屏上最后一行正文会正好被底栏压住（iPhone 约 65rpx，够吃掉一整行）。 */
+/* ---------- 底部占位（避免固定栏遮挡�?---------- */
+/* 固定栏自己就是「内容高 + safe-area」，占位也必须加�?safe-area�?
+   否则刘海屏上最后一行正文会正好被底栏压住（iPhone �?65rpx，够吃掉一整行）�?*/
 .pb-bar {
   height: 140rpx;
   height: calc(140rpx + constant(safe-area-inset-bottom));

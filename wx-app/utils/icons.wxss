@@ -1,7 +1,7 @@
 /* ============================================================
- * icons.wxss —— 自动生成，请勿手动修改
+ * icons.wxss —�?自动生成，请勿手动修�?
  * 生成器：tools/gen_icons.py   校验：python tools/gen_icons.py --check
- * 用法：<view class="ic ic-home-green"></view>
+ * 用法�?view class="ic ic-home-green"></view>
  * ============================================================ */
 .ic{display:inline-block;width:40rpx;height:40rpx;background-repeat:no-repeat;background-position:center;background-size:100% 100%;flex-shrink:0}
 

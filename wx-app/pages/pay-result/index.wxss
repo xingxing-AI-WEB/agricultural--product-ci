@@ -1,4 +1,4 @@
-/* 支付成功 · 助农凭证：一屏讲完「帮到了谁 / 她实得多少 / 钱怎么到她手里」 */
+/* 支付成功 · 助农凭证：一屏讲完「帮到了�?/ 她实得多�?/ 钱怎么到她手里�?*/
 
 .page {
   padding-bottom: 200rpx;
@@ -70,7 +70,7 @@
   font-family: "Noto Serif SC", "Songti SC", serif;
 }
 
-/* ---------------- 明细卡 ---------------- */
+/* ---------------- 明细�?---------------- */
 .pr-card {
   margin: 28rpx 27rpx 0;
   padding: 10rpx 27rpx;
@@ -185,9 +185,9 @@
 }
 
 
-/* ===== M35 设计稿对齐 ===== */
+/* ===== M35 设计稿对�?===== */
 
-/* 顶部：牛皮纸凭证卡（设计稿 M35） */
+/* 顶部：牛皮纸凭证卡（设计�?M35�?*/
 .pr-hero {
   position: relative;
   overflow: hidden;
@@ -198,7 +198,7 @@
   border: 1rpx solid rgba(230, 215, 188, 0.8);
   text-align: center;
 }
-/* 左上纸胶带 + 叶枝 */
+/* 左上纸胶�?+ 叶枝 */
 .pr-hero-tape {
   position: absolute;
   left: -16rpx;
@@ -218,7 +218,7 @@
   border-radius: 50% 12% 50% 12%;
   transform: rotate(-16deg);
 }
-/* 右上红色「善」圆印 */
+/* 右上红色「善」圆�?*/
 .pr-seal {
   position: absolute;
   right: 26rpx;
@@ -272,7 +272,7 @@
   font-size: 26rpx;
   color: #7A6C58;
 }
-/* 「李大姐 · 云南曲靖」一行 */
+/* 「李大姐 · 云南曲靖」一�?*/
 .pr-name {
   position: relative;
   z-index: 1;
@@ -286,7 +286,7 @@
 .pr-d {
   display: none;
 }
-/* 金额：橙色大数 */
+/* 金额：橙色大�?*/
 .pr-amount {
   position: relative;
   z-index: 1;
@@ -302,7 +302,7 @@
   color: #E8802F;
   line-height: 1.15;
 }
-/* 手写体旁注 */
+/* 手写体旁�?*/
 .pr-hero-note {
   position: relative;
   z-index: 1;
@@ -316,7 +316,7 @@
   letter-spacing: 1rpx;
 }
 
-/* 钱怎么到她手里：卡片标题 + 明细行 */
+/* 钱怎么到她手里：卡片标�?+ 明细�?*/
 .pr-card {
   margin: 22rpx 27rpx 0;
   padding: 26rpx 28rpx 22rpx;
@@ -404,12 +404,12 @@
   line-height: 1.5;
 }
 
-/* 旧的项目符号说明块不再使用 */
+/* 旧的项目符号说明块不再使�?*/
 .pr-note {
   display: none;
 }
 
-/* 查看订单详情：独立白卡 */
+/* 查看订单详情：独立白�?*/
 .pr-more {
   display: flex;
   align-items: center;

@@ -63,7 +63,7 @@
   color: #B03A34;
 }
 
-/* ---------- 卡片与表单 ---------- */
+/* ---------- 卡片与表�?---------- */
 .fa-card {
   margin-top: 23rpx;
   padding: 27rpx;
@@ -90,11 +90,11 @@
   color: #7A6C58;
 }
 .fa-req {
-  color: #C44B3B;
+  color: #C0392B;
   margin-left: 6rpx;
 }
 
-/* 2026-11-26（修复③）：经营意向开关 */
+/* 2026-11-26（修复③）：经营意向开�?*/
 .fa-switch-row {
   display: flex;
   align-items: center;
@@ -313,7 +313,7 @@
   color: #A79A84;
 }
 
-/* ---------- 底部操作栏 ---------- */
+/* ---------- 底部操作�?---------- */
 .fa-bar {
   position: fixed;
   left: 0;

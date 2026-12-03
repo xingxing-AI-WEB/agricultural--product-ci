@@ -162,7 +162,7 @@
   flex: 1;
   min-width: 0;
 }
-/* 抵扣行的小标签：说明为什么能便宜（推广员复购） */
+/* 抵扣行的小标签：说明为什么能便宜（推广员复购�?*/
 .oc-row-hint {
   margin-left: 8rpx;
   font-size: 19rpx;
@@ -207,7 +207,7 @@
   font-size: 22rpx;
 }
 
-/* ---------------- 底部栏 ---------------- */
+/* ---------------- 底部�?---------------- */
 .oc-bar {
   position: fixed;
   left: 0;
@@ -437,9 +437,9 @@
 }
 
 
-/* ===== M34 设计稿对齐 ===== */
+/* ===== M34 设计稿对�?===== */
 
-/* 跨店提示条：单行 + 右上红印章（设计稿 M34） */
+/* 跨店提示条：单行 + 右上红印章（设计�?M34�?*/
 .oc-multi {
   position: relative;
   display: flex;
@@ -466,10 +466,10 @@
 .oc-multi-split {
   display: none;
 }
-/* 右上角红色印章 */
+/* 右上角红色印�?*/
 
 
-/* 地址卡：定位图标改线稿（设计稿 M34） */
+/* 地址卡：定位图标改线稿（设计�?M34�?*/
 .addr-ic-wrap {
   background: transparent;
 }
@@ -477,7 +477,7 @@
   background-color: transparent;
 }
 
-/* 店铺卡：纸胶带装饰 + 单行小计（设计稿 M34） */
+/* 店铺卡：纸胶带装�?+ 单行小计（设计稿 M34�?*/
 .oc-shop {
   position: relative;
   overflow: hidden;
@@ -494,7 +494,7 @@
 .oc-shop-idx {
   display: none;
 }
-/* 小计与运费同一行 */
+/* 小计与运费同一�?*/
 .oc-shop-sub {
   display: flex;
   justify-content: flex-end;
@@ -510,7 +510,7 @@
   display: none;
 }
 
-/* 商品行：规格带数量、右侧价格（设计稿 M34） */
+/* 商品行：规格带数量、右侧价格（设计�?M34�?*/
 .oc-item {
   border-bottom: 1rpx solid #EFE7D8;
   padding: 16rpx 0;
@@ -533,7 +533,7 @@
   color: #E8802F;
 }
 
-/* 买家备注行：标签 + 输入 + 字数（设计稿 M34） */
+/* 买家备注行：标签 + 输入 + 字数（设计稿 M34�?*/
 .oc-remark-row {
   align-items: center;
   gap: 16rpx;
@@ -555,11 +555,11 @@
   color: #A79A84;
 }
 
-/* 金额明细：抵扣金额橙色（设计稿 M34） */
+/* 金额明细：抵扣金额橙色（设计�?M34�?*/
 .oc-row-val.c-amber {
   color: #E8802F;
 }
-/* 爱心值抵扣行：开关 + 右侧说明 */
+/* 爱心值抵扣行：开�?+ 右侧说明 */
 .oc-deduct-right {
   display: flex;
   align-items: center;
@@ -576,7 +576,7 @@
   font-size: 40rpx;
 }
 
-/* 底部栏：合计（设计稿 M34） */
+/* 底部栏：合计（设计稿 M34�?*/
 .oc-bar-lb {
   font-size: 24rpx;
   color: #7A6C58;

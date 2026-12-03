@@ -9,7 +9,7 @@
   justify-content: center;
 }
 
-/* 海报本体：宽 750rpx = canvas 的 750 宽坐标系，尺寸直接照抄 paint() 里的常量 */
+/* 海报本体：宽 750rpx = canvas �?750 宽坐标系，尺寸直接照�?paint() 里的常量 */
 .ps-card {
   position: relative;
   width: 750rpx;
@@ -48,7 +48,7 @@
   z-index: 2;
 }
 
-/* 红色印章（设计稿 M03）：压在引言右上，竖排小字 */
+/* 红色印章（设计稿 M03）：压在引言右上，竖排小�?*/
 .ps-seal {
   position: absolute;
   right: 0;
@@ -57,7 +57,7 @@
   font-size: 20rpx;
   line-height: 1.15;
   letter-spacing: 1rpx;
-  color: #C44B3B;
+  color: #C0392B;
   background: rgba(196, 75, 59, 0.08);
   border: 2rpx solid rgba(196, 75, 59, 0.65);
   border-radius: 6rpx;
@@ -77,7 +77,7 @@
   color: #3B352B;
   /* 右侧留出印章的位置，引言不会压到印章下面 */
   padding-right: 92rpx;
-  /* 与 canvas 折 3 行对齐：超出就省略，避免同一句话在两处断得不一样 */
+  /* �?canvas �?3 行对齐：超出就省略，避免同一句话在两处断得不一�?*/
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
@@ -87,7 +87,7 @@
   margin-top: 18rpx;
   font-size: 26rpx;
   color: #5C5449;
-  /* 设计稿 M03：署名靠右，前面带破折号 */
+  /* 设计�?M03：署名靠右，前面带破折号 */
   text-align: right;
 }
 .ps-region {
@@ -153,7 +153,7 @@
   color: #7A6C58;
 }
 
-/* ---------- 操作区 ---------- */
+/* ---------- 操作�?---------- */
 .ps-acts {
   display: flex;
   gap: 20rpx;

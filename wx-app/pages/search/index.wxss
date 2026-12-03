@@ -36,7 +36,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  /* P1 热区修复（2026-11-05）：视觉 34rpx 不变，用负 margin 外扩命中区到 ~88rpx，
+  /* P1 热区修复�?026-11-05）：视觉 34rpx 不变，用�?margin 外扩命中区到 ~88rpx�?
      中老年/残疾用户点得中（视觉与热区分离） */
   position: relative;
 }
@@ -87,7 +87,7 @@
   border: 1rpx solid #EADCC2;
   border-radius: 999rpx;
   padding: 11rpx 26rpx;
-  /* 超长关键词截断成一行，不撑爆 chips 流 */
+  /* 超长关键词截断成一行，不撑�?chips �?*/
   max-width: 320rpx;
   overflow: hidden;
   white-space: nowrap;
@@ -96,7 +96,7 @@
   min-width: 0;
 }
 .sc-chip.hot {
-  color: #B55627;
+  color: #C9642F;
   background: #FAE6D2;
   border-color: #F3DCC0;
 }

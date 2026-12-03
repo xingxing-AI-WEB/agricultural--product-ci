@@ -104,7 +104,7 @@
 }
 .lu-tag-amber {
   background: #FAE6D2;
-  color: #B55627;
+  color: #C9642F;
 }
 
 /* ---------------- 记录 ---------------- */
@@ -162,7 +162,7 @@
   color: #2F5C46;
 }
 .lu-item-amt-amber {
-  color: #B55627;
+  color: #C9642F;
 }
 .lu-item-tags {
   display: flex;
@@ -216,7 +216,7 @@
 }
 
 
-/* 规则区右下角的手绘爱心发芽（设计稿 M12） */
+/* 规则区右下角的手绘爱心发芽（设计�?M12�?*/
 .lu-art {
   position: absolute;
   right: 16rpx;
@@ -226,9 +226,9 @@
 }
 
 
-/* ---------------- M12 对齐（设计稿） ---------------- */
+/* ---------------- M12 对齐（设计稿�?---------------- */
 
-/* 余额卡：右上角叶枝 */
+/* 余额卡：右上角叶�?*/
 .lu-bal-leaf {
   position: absolute;
   right: 26rpx;
@@ -241,7 +241,7 @@
   opacity: 0.85;
 }
 
-/* 余额卡右下角纸胶带祝语 */
+/* 余额卡右下角纸胶带祝�?*/
 .lu-bal-note {
   position: absolute;
   right: 22rpx;
@@ -259,7 +259,7 @@
   color: #3B3226;
   letter-spacing: 1rpx;
 }
-/* 纸胶带右下角的橙色「善」圆章 */
+/* 纸胶带右下角的橙色「善」圆�?*/
 .lu-note-seal {
   position: absolute;
   right: -10rpx;
@@ -277,7 +277,7 @@
   border: 2rpx solid rgba(255, 253, 246, 0.6);
 }
 
-/* 「怎么获得」三项：圆形浅绿底图标（设计稿 M12） */
+/* 「怎么获得」三项：圆形浅绿底图标（设计�?M12�?*/
 .lu-how-ic {
   width: 76rpx;
   height: 76rpx;
@@ -294,7 +294,7 @@
   background-image: none;
 }
 
-/* 明细标题左侧书签装饰（设计稿 M12 的绿色小书签） */
+/* 明细标题左侧书签装饰（设计稿 M12 的绿色小书签�?*/
 .lu-sec-mark {
   display: inline-block;
   width: 14rpx;
@@ -307,7 +307,7 @@
 }
 
 
-/* 明细标题：书签 + 文字同行（设计稿 M12） */
+/* 明细标题：书�?+ 文字同行（设计稿 M12�?*/
 .lu-sec-title {
   display: flex;
   align-items: center;
@@ -323,7 +323,7 @@
   transform: skewX(-8deg);
 }
 
-/* 「怎么获得」圆形图标底：把原 icon 包成浅绿圆 */
+/* 「怎么获得」圆形图标底：把�?icon 包成浅绿�?*/
 .lu-how-ic {
   width: 76rpx;
   height: 76rpx;
@@ -336,9 +336,9 @@
 }
 
 
-/* ===== M12 设计稿对齐 ===== */
+/* ===== M12 设计稿对�?===== */
 
-/* 卡片标题左侧书签旗 */
+/* 卡片标题左侧书签�?*/
 .lu-title-mark {
   display: flex;
   align-items: center;
@@ -380,7 +380,7 @@
   background: #E3EDE4;
 }
 
-/* 项间分隔线 */
+/* 项间分隔�?*/
 .lu-how-div {
   height: 1rpx;
   background: #EFE7D8;
@@ -411,7 +411,7 @@
   background: #FDEBDA;
 }
 
-/* 规则说明卡：浅暖底 */
+/* 规则说明卡：浅暖�?*/
 .lu-rule-card {
   position: relative;
   background: #FCF5E9;

@@ -1,8 +1,6 @@
 
 /* ============================================================
- * 爱心捐赠入口（设计稿 M11）
- * 居中标题 + 手绘下划线 → 两个圆形图标入口卡（第二个带推荐角标）
- * → 下划线式「查看全部」→ 红印章落款 → 底部纸山山水装饰
+ * 爱心捐赠入口（设计稿 M11�? * 居中标题 + 手绘下划�?�?两个圆形图标入口卡（第二个带推荐角标�? * �?下划线式「查看全部」→ 红印章落�?�?底部纸山山水装饰
  * ============================================================ */
 
 .page {
@@ -24,7 +22,7 @@
   line-height: 1.4;
   letter-spacing: 1rpx;
 }
-/* 标题下的手绘绿色短横线 */
+/* 标题下的手绘绿色短横�?*/
 .de-rule {
   width: 168rpx;
   height: 6rpx;
@@ -33,7 +31,7 @@
   border-radius: 4rpx;
 }
 
-/* ---------------- 入口卡 ---------------- */
+/* ---------------- 入口�?---------------- */
 .de-card {
   position: relative;
   margin: 22rpx 30rpx 0;
@@ -46,7 +44,7 @@
   border-radius: 24rpx;
   box-shadow: 0 5rpx 0 rgba(230, 215, 188, 0.45);
 }
-/* 圆形图标底 */
+/* 圆形图标�?*/
 .de-ic {
   width: 100rpx;
   height: 100rpx;
@@ -89,7 +87,7 @@
   flex-shrink: 0;
 }
 
-/* 推荐角标（右上角浅橙胶囊） */
+/* 推荐角标（右上角浅橙胶囊�?*/
 .de-rec {
   position: absolute;
   right: 0;
@@ -97,7 +95,7 @@
   padding: 8rpx 26rpx 12rpx;
   background: #FDEBDA;
   border-bottom-left-radius: 22rpx;
-  color: #B55627;
+  color: #C9642F;
   font-size: 23rpx;
   font-weight: 600;
   letter-spacing: 1rpx;
@@ -131,13 +129,13 @@
   align-items: center;
   gap: 16rpx;
 }
-/* 品牌印章：竖排红框 */
+/* 品牌印章：竖排红�?*/
 .lde-stamp {
   writing-mode: vertical-rl;
   font-size: 24rpx;
   letter-spacing: 4rpx;
-  color: #C44B3B;
-  border: 2rpx solid #C44B3B;
+  color: #C0392B;
+  border: 2rpx solid #C0392B;
   border-radius: 4rpx;
   padding: 12rpx 7rpx;
   line-height: 1.2;
@@ -188,7 +186,7 @@
   border: 2rpx solid rgba(47, 92, 70, 0.45);
   border-radius: 3rpx;
 }
-/* 屋顶：两坡瓦顶 */
+/* 屋顶：两坡瓦�?*/
 .de-house::before {
   content: '';
   position: absolute;

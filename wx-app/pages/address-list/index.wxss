@@ -65,14 +65,14 @@
   font-size: 22rpx;
   color: #7A6C58;
 }
-/* 视觉尺寸不变，::after 外扩热区（约 40rpx → 92rpx），与 search 的外扩写法一致 */
+/* 视觉尺寸不变�?:after 外扩热区（约 40rpx �?92rpx），�?search 的外扩写法一�?*/
 .al-act::after {
   content: '';
   position: absolute;
   inset: -26rpx;
 }
 .al-act.danger {
-  color: #C44B3B;
+  color: #C0392B;
 }
 .al-act-ic {
   width: 26rpx;

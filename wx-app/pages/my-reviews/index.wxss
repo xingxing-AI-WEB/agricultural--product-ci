@@ -45,7 +45,7 @@
   padding: 0 6rpx;
   margin-left: 6rpx;
   border-radius: 999rpx;
-  background: #C44B3B;
+  background: #C0392B;
   color: #fff;
   font-size: 17rpx;
   line-height: 28rpx;
@@ -229,7 +229,7 @@
 }
 
 
-/* ---------------- 待评价提示条（设计稿 M04） ---------------- */
+/* ---------------- 待评价提示条（设计稿 M04�?---------------- */
 .mrtipbar {
   display: flex;
   align-items: center;
@@ -251,7 +251,7 @@
   font-weight: 600;
 }
 
-/* 待评价商品行右侧的价格（设计稿 M04） */
+/* 待评价商品行右侧的价格（设计�?M04�?*/
 .mritem-price {
   flex: 0 0 auto;
   align-self: flex-start;

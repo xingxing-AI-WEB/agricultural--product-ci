@@ -12,7 +12,7 @@
   margin-top: 23rpx;
 }
 
-/* 列表：卡片 670rpx 居中，左右留 40rpx（与导出图版心一致） */
+/* 列表：卡�?670rpx 居中，左右留 40rpx（与导出图版心一致） */
 .dc-list {
   padding: 40rpx 0 0;
 }
@@ -27,7 +27,7 @@
   margin-top: 44rpx;
 }
 
-/* ---- 证书卡（尺寸 = canvas 导出坐标，改一处要同步 index.js 的 CARD/PHOTO_H/FOOT_H）---- */
+/* ---- 证书卡（尺寸 = canvas 导出坐标，改一处要同步 index.js �?CARD/PHOTO_H/FOOT_H�?--- */
 .dc-card {
   position: relative;
   width: 670rpx;
@@ -46,7 +46,7 @@
   background: #D9CFBC;
 }
 
-/* 照片下部蒙层：白字可读 */
+/* 照片下部蒙层：白字可�?*/
 .dc-mask {
   position: absolute;
   left: 0;
@@ -126,7 +126,7 @@
   overflow: hidden;
 }
 
-/* 落款带：金色渐变 + 乡善集 logo/口号 + 编号/日期 */
+/* 落款带：金色渐变 + 乡善�?logo/口号 + 编号/日期 */
 .dc-foot {
   position: absolute;
   left: 0;
@@ -150,7 +150,7 @@
   height: 56rpx;
   flex-shrink: 0;
 }
-/* P2：图片挂掉时的浅灰占位（照片/头像/logo 共用） */
+/* P2：图片挂掉时的浅灰占位（照片/头像/logo 共用�?*/
 .dc-img-hold {
   background: #EAE4D8;
 }
@@ -250,7 +250,7 @@
   line-height: 1.75;
 }
 
-/* 离屏画布：750×1240 逻辑尺寸，dpr 在 JS 里放大 */
+/* 离屏画布�?50×1240 逻辑尺寸，dpr �?JS 里放�?*/
 .dc-canvas {
   position: fixed;
   left: -9999px;
@@ -260,9 +260,9 @@
 }
 
 
-/* ===== M47 设计稿对齐 ===== */
+/* ===== M47 设计稿对�?===== */
 
-/* 证书卡主容器：两大部分——手写 slogan 背景 + 纸质证书体 */
+/* 证书卡主容器：两大部分——手�?slogan 背景 + 纸质证书�?*/
 .dc-card {
   position: relative;
   margin: 24rpx 27rpx 0;
@@ -273,13 +273,13 @@
   box-shadow: 0 4rpx 16rpx rgba(59, 50, 38, 0.04);
 }
 
-/* 已作废态：整卡灰化 + 已作废角标 */
+/* 已作废态：整卡灰化 + 已作废角�?*/
 .dc-card.dc-off {
   filter: grayscale(0.6);
   opacity: 0.78;
 }
 
-/* 1. 手写 slogan 背景层 */
+/* 1. 手写 slogan 背景�?*/
 .dc-slogan-bg {
   position: relative;
   height: 300rpx;
@@ -302,7 +302,7 @@
   white-space: pre-line;
   text-shadow: 0 2rpx 8rpx rgba(0,0,0,0.3);
 }
-/* 胶带装饰：左上一条米色胶带 */
+/* 胶带装饰：左上一条米色胶�?*/
 .dc-tape {
   position: absolute;
   width: 120rpx;
@@ -314,13 +314,13 @@
 }
 .dc-tape-tl { top: -8rpx; left: -10rpx; }
 
-/* 2. 纸质证书体 */
+/* 2. 纸质证书�?*/
 .dc-paper {
   position: relative;
   padding: 28rpx 30rpx 22rpx;
   background: #FFFDF6;
 }
-/* 已作废角标（证书体内再叠一层，视觉居中） */
+/* 已作废角标（证书体内再叠一层，视觉居中�?*/
 .dc-paper-badge {
   position: absolute;
   right: 20rpx; top: 18rpx;
@@ -331,7 +331,7 @@
   color: #B5A88E;
   background: #F4EEE0;
 }
-/* 顶部乡善集 brand 行 */
+/* 顶部乡善�?brand �?*/
 .dc-paper-brand-line {
   display: flex;
   align-items: center;
@@ -373,7 +373,7 @@
   white-space: pre-line;
 }
 
-/* 朱红圆章（设计稿核心视觉） */
+/* 朱红圆章（设计稿核心视觉�?*/
 .dc-seal {
   position: absolute;
   right: 26rpx;
@@ -400,7 +400,7 @@
 .dc-seal-t2 { font-size: 18rpx; letter-spacing: 1rpx; }
 .dc-seal-t3 { font-size: 16rpx; margin-top: 4rpx; opacity: 0.7; }
 
-/* 编号 + 颁发日期 底部行 */
+/* 编号 + 颁发日期 底部�?*/
 .dc-paper-foot {
   margin-top: 18rpx;
   padding-top: 14rpx;
@@ -411,7 +411,7 @@
   color: #A79A84;
 }
 
-/* 3. 底部按钮行 */
+/* 3. 底部按钮�?*/
 .dc-acts {
   display: flex;
   gap: 16rpx;

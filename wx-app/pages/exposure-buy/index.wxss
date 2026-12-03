@@ -175,11 +175,11 @@
 }
 .eb-st-0 {
   background: #FAE6D2;
-  color: #B55627;
+  color: #C9642F;
 }
 .eb-st-1 {
   background: #FAE6D2;
-  color: #B55627;
+  color: #C9642F;
 }
 .eb-st-2 {
   background: #DDE9DA;
@@ -216,7 +216,7 @@
   color: #fff;
   font-size: 22rpx;
 }
-/* 支付请求在途：连点会重复扣款，这里既降透明度提示，也在 JS 里锁住同一单 */
+/* 支付请求在途：连点会重复扣款，这里既降透明度提示，也在 JS 里锁住同一�?*/
 .eb-order-pay.is-paying {
   opacity: 0.5;
 }
@@ -258,7 +258,7 @@
 }
 
 
-/* ===== M17 设计稿对齐 ===== */
+/* ===== M17 设计稿对�?===== */
 
 /* 顶部浅橙横幅 */
 .eb-banner {
@@ -331,7 +331,7 @@
   transform: rotate(-18deg);
 }
 
-/* 周期三列卡 */
+/* 周期三列�?*/
 .eb-plans {
   display: flex;
   gap: 16rpx;
@@ -406,7 +406,7 @@
   height: 30rpx;
 }
 
-/* 规则说明：编号列表 + 纸胶带叶枝 */
+/* 规则说明：编号列�?+ 纸胶带叶�?*/
 .eb-note {
   position: relative;
   overflow: hidden;
@@ -479,7 +479,7 @@
   border-radius: 2rpx;
 }
 
-/* 我的视频加热：内嵌浅底小卡 */
+/* 我的视频加热：内嵌浅底小�?*/
 .eb-my {
   margin-top: 24rpx;
 }
@@ -549,7 +549,7 @@
   color: #A79A84;
 }
 
-/* 底部操作条 */
+/* 底部操作�?*/
 .eb-bar-lb {
   font-size: 21rpx;
   color: #8C7E68;

@@ -14,7 +14,7 @@
   box-shadow: 0 12rpx 30rpx rgba(35, 69, 53, 0.2);
 }
 .od-head.tone-amber {
-  background: linear-gradient(135deg, #D97838, #B55627);
+  background: linear-gradient(135deg, #D97838, #C9642F);
 }
 .od-head.tone-ink,
 .od-head.tone-ink3 {
@@ -214,7 +214,7 @@
   margin-top: 6rpx;
 }
 
-/* ---------------- 行 ---------------- */
+/* ---------------- �?---------------- */
 .od-row {
   display: flex;
   align-items: flex-start;
@@ -320,9 +320,9 @@
 }
 
 
-/* ===== M37 设计稿对齐 ===== */
+/* ===== M37 设计稿对�?===== */
 
-/* 状态头：深绿横幅 + 右上纸胶带发芽纸片（设计稿 M37） */
+/* 状态头：深绿横�?+ 右上纸胶带发芽纸片（设计�?M37�?*/
 .od-head {
   position: relative;
   overflow: hidden;
@@ -340,7 +340,7 @@
   font-size: 23rpx;
   margin-top: 10rpx;
 }
-/* 右上角纸片装饰 */
+/* 右上角纸片装�?*/
 .od-head::after {
   content: '';
   position: absolute;
@@ -368,7 +368,7 @@
   z-index: 1;
 }
 
-/* 卡片：浅底圆角 */
+/* 卡片：浅底圆�?*/
 .od-card {
   background: #FFFDF6;
   border-radius: 24rpx;
@@ -382,7 +382,7 @@
   margin-bottom: 16rpx;
 }
 
-/* 配送信息：左标签（浅灰）右值 */
+/* 配送信息：左标签（浅灰）右�?*/
 .od-row-lb {
   font-size: 24rpx;
   color: #A79A84;
@@ -392,7 +392,7 @@
   color: #3B3226;
 }
 
-/* 收货信息：无图标，两行纯文字（设计稿 M37） */
+/* 收货信息：无图标，两行纯文字（设计稿 M37�?*/
 .od-receiver-ic {
   display: none;
 }
@@ -409,7 +409,7 @@
   margin-top: 8rpx;
 }
 
-/* 商品：规格带数量 + 浅绿「助我农户」标签 */
+/* 商品：规格带数量 + 浅绿「助我农户」标�?*/
 .od-sp {
   font-size: 22rpx;
   color: #A79A84;
@@ -433,7 +433,7 @@
   display: none;
 }
 
-/* 费用明细：实付橙色大字 */
+/* 费用明细：实付橙色大�?*/
 .od-total-num {
   color: #E8802F;
   font-size: 40rpx;
@@ -442,7 +442,7 @@
   color: #E8802F;
 }
 
-/* 这一单帮到了谁：浅绿卡（设计稿 M37） */
+/* 这一单帮到了谁：浅绿卡（设计�?M37�?*/
 .od-impact-card {
   background: #E7EFE6;
   border-color: rgba(47, 92, 70, 0.12);
@@ -455,7 +455,7 @@
   color: #2F5C46;
   margin-bottom: 12rpx;
 }
-/* 右侧爱心苗装饰 */
+/* 右侧爱心苗装�?*/
 .od-impact-art {
   position: absolute;
   right: 24rpx;
@@ -478,7 +478,7 @@
   font-weight: 600;
 }
 
-/* 物流轨迹：点更小、时间在下 */
+/* 物流轨迹：点更小、时间在�?*/
 .trace-item.on .trace-dot {
   background: #2F5C46;
   border-color: #2F5C46;
@@ -495,7 +495,7 @@
   color: #A79A84;
 }
 
-/* 底部按钮：描边 + 实心（设计稿 M37） */
+/* 底部按钮：描�?+ 实心（设计稿 M37�?*/
 .od-btn-ghost {
   background: #FFFDF6;
   border: 1rpx solid #2F5C46;

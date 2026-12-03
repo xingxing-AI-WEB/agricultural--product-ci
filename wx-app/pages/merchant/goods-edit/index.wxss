@@ -33,7 +33,7 @@
   padding: 10rpx 14rpx;
   border-radius: 8rpx;
   background: #FAE6D2;
-  color: #B55627;
+  color: #C9642F;
   font-size: 21rpx;
   line-height: 1.6;
 }
@@ -195,7 +195,7 @@
 }
 
 
-/* ===== M43 设计稿对齐 ===== */
+/* ===== M43 设计稿对�?===== */
 
 /* 顶部警告条（平台下架/审核中） */
 .me-moderation {
@@ -278,7 +278,7 @@
 }
 .me-warn-word { color: #C9642F; }
 
-/* 商品性质：3 个 pill（选中深绿实心，未选中描边） */
+/* 商品性质�? �?pill（选中深绿实心，未选中描边�?*/
 .me-types {
   display: flex;
   gap: 14rpx;
@@ -301,7 +301,7 @@
   color: #B5A88E;
 }
 
-/* 规格行 */
+/* 规格�?*/
 .me-sku-row {
   display: flex;
   align-items: center;
@@ -393,7 +393,7 @@
 .me-img-add-ic { width: 40rpx; height: 40rpx; color: #B5A88E; }
 .me-img-add-t { font-size: 22rpx; color: #B5A88E; }
 
-/* 视频块 */
+/* 视频�?*/
 .me-video-box {
   display: flex;
   gap: 16rpx;
@@ -475,7 +475,7 @@
   margin-top: 6rpx;
 }
 
-/* 底部大按钮（深绿实心圆角胶囊） */
+/* 底部大按钮（深绿实心圆角胶囊�?*/
 .me-bar {
   padding: 22rpx 27rpx calc(22rpx + env(safe-area-inset-bottom));
   background: #FBF6E8;

@@ -2,7 +2,7 @@
   display: inline-block;
   flex: 0 0 auto;
   line-height: 0;
-  /* 颜色通过 CSS 变量下发，SVG 内部用 fill: var(...) 取值，
+  /* 颜色通过 CSS 变量下发，SVG 内部�?fill: var(...) 取值，
      避免小程序里 {{}} 绑到 SVG 属性上失效导致整块变黑 */
   --sp-heart: #C9642F;
   --sp-leaf: #4A7A60;
@@ -15,7 +15,7 @@
   display: block;
 }
 
-/* 心形主体：填充 + 同色描边（手绘笔触感） */
+/* 心形主体：填�?+ 同色描边（手绘笔触感�?*/
 .sp-heart {
   fill: var(--sp-heart);
   stroke: var(--sp-heart);
@@ -23,7 +23,7 @@
   opacity: 0.94;
 }
 
-/* 茎 */
+/* �?*/
 .sp-stem {
   stroke: var(--sp-leaf-dark);
 }

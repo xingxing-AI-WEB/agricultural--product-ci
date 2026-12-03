@@ -310,8 +310,8 @@
 }
 
 
-/* ---------------- 关爱隐私开关（v1 播放体验优化） ----------------
-   和上面的入口行共用 fc-row 的排版，只把右侧箭头换成 switch */
+/* ---------------- 关爱隐私开关（v1 播放体验优化�?----------------
+   和上面的入口行共�?fc-row 的排版，只把右侧箭头换成 switch */
 .fc-privacy {
   margin-top: 23rpx;
 }
@@ -327,9 +327,9 @@
 }
 
 
-/* ===== M41 设计稿对齐 ===== */
+/* ===== M41 设计稿对�?===== */
 
-/* Hero 深绿卡 */
+/* Hero 深绿�?*/
 .fc-hero-green {
   position: relative;
   overflow: hidden;
@@ -415,7 +415,7 @@
   margin-bottom: 18rpx;
 }
 
-/* 横向时间轴（设计稿 M41） */
+/* 横向时间轴（设计�?M41�?*/
 .fc-tl {
   position: relative;
   display: flex;
@@ -486,7 +486,7 @@
   color: #A79A84;
 }
 
-/* 收益概览 2×2 网格（设计稿 M41） */
+/* 收益概览 2×2 网格（设计稿 M41�?*/
 .fc-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -606,7 +606,7 @@
   color: #A79A84;
 }
 
-/* 旧样式屏蔽 */
+/* 旧样式屏�?*/
 .fc-hero-desc, .fc-hero-merchant, .fc-stat, .fc-hero-reject,
 .fc-hero-meta, .fc-hero-arr, .fc-hero-mi, .fc-hero-sep {
   display: none !important;

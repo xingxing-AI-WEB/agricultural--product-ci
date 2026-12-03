@@ -18,7 +18,7 @@
 }
 .rf-required {
   font-size: 19rpx;
-  color: #C44B3B;
+  color: #C0392B;
   font-weight: 400;
   margin-left: 8rpx;
 }
@@ -142,7 +142,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  /* P1 热区修复（2026-11-05）：视觉 40rpx 不变，命中区外扩到 ~88rpx（最易误触的控件） */
+  /* P1 热区修复�?026-11-05）：视觉 40rpx 不变，命中区外扩�?~88rpx（最易误触的控件�?*/
 }
 .rf-thumb-del::after {
   content: '';
@@ -229,9 +229,9 @@
 }
 
 
-/* ===== M38 设计稿对齐 ===== */
+/* ===== M38 设计稿对�?===== */
 
-/* 你遇到的情况是：浅绿卡（设计稿 M38） */
+/* 你遇到的情况是：浅绿卡（设计�?M38�?*/
 .rf-scene {
   position: relative;
   overflow: hidden;
@@ -308,7 +308,7 @@
   box-shadow: inset 0 0 0 7rpx #EAF1F0;
 }
 
-/* 卡片：浅底圆角 */
+/* 卡片：浅底圆�?*/
 .rf-card {
   background: #FFFDF6;
   border-radius: 24rpx;
@@ -322,14 +322,14 @@
   color: #3B3226;
   margin-bottom: 14rpx;
 }
-/* 必选红星 */
+/* 必选红�?*/
 .rf-required {
   color: #C0442F;
   font-weight: 700;
   margin-left: 8rpx;
 }
 
-/* 商品清单：右侧橙色价格 */
+/* 商品清单：右侧橙色价�?*/
 .rf-item {
   display: flex;
   align-items: center;
@@ -366,7 +366,7 @@
   display: none;
 }
 
-/* 退款原因：左侧单选 + 分隔线 */
+/* 退款原因：左侧单�?+ 分隔�?*/
 .rf-reason {
   display: flex;
   align-items: center;
@@ -391,7 +391,7 @@
   display: none;
 }
 
-/* 问题描述：字数在右下角 */
+/* 问题描述：字数在右下�?*/
 .rf-desc-box {
   position: relative;
   background: #F7F2E6;
@@ -414,7 +414,7 @@
   color: #A79A84;
 }
 
-/* 上传凭证：独立标题 + 虚线加号框 */
+/* 上传凭证：独立标�?+ 虚线加号�?*/
 .rf-upload-t {
   margin-top: 22rpx;
   font-size: 25rpx;
@@ -512,7 +512,7 @@
   height: 30rpx;
   flex-shrink: 0;
 }
-/* 旧的提示条（信息图标样式）不再使用 */
+/* 旧的提示条（信息图标样式）不再使�?*/
 .rf-note {
   display: none;
 }

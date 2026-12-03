@@ -20,11 +20,11 @@
 .pd-dot { width: 14rpx; height: 14rpx; margin-top: 10rpx; border-radius: 50%; background: #C9642F; flex: 0 0 auto; }
 .pd-empty { color: #A79A84; font-size: 23rpx; }
 .pd-balance { font-size: 23rpx; color: #7A6C58; }
-/* 分桶明细小字（P1）：总数下方的一行口径说明 */
+/* 分桶明细小字（P1）：总数下方的一行口径说�?*/
 .pd-balance-sub { margin-top: 6rpx; font-size: 21rpx; color: #A79A84; }
 .pd-tip { margin-top: 16rpx; padding: 18rpx; background: #FBF3E2; color: #8A6A3B; border-radius: 12rpx; font-size: 23rpx; }
-/* 差额提示（R4）：pd-tip 的警示变体 */
-.pd-tip.warn { background: #FBEAE6; color: #C44B3B; }
+/* 差额提示（R4）：pd-tip 的警示变�?*/
+.pd-tip.warn { background: #FBEAE6; color: #C0392B; }
 .pd-input-row { margin-top: 20rpx; display: flex; align-items: center; gap: 16rpx; }
 .pd-input { flex: 1; height: 84rpx; padding: 0 20rpx; background: #FBF6E8; border: 1rpx solid #E6D7BC; border-radius: 14rpx; }
 /* 快捷档（R5）：1/5/20/50/全部，页面胶囊语言 */
@@ -41,7 +41,7 @@
 .pd-submit.disabled { color: #9C9486; background: #E9E4D8; font-weight: 500; }
 
 
-/* 成果区角落的手绘爱心发芽（设计稿 M50） */
+/* 成果区角落的手绘爱心发芽（设计稿 M50�?*/
 .lpd-art {
   position: absolute;
   right: 18rpx;

@@ -27,13 +27,13 @@
   display: block;
 }
 
-/* 手写贴纸式角标 */
+/* 手写贴纸式角�?*/
 .gcard-tag {
   position: absolute;
   left: 12rpx;
   top: 12rpx;
   background: #FAE6D2;
-  color: #B55627;
+  color: #C9642F;
   font-size: 18rpx;
   padding: 5rpx 12rpx;
   border-radius: 6rpx;
@@ -101,7 +101,7 @@
   text-overflow: ellipsis;
 }
 
-/* 好评率：与详情页同一个服务端口径，农户故事商品卡用 */
+/* 好评率：与详情页同一个服务端口径，农户故事商品卡�?*/
 .gcard-rate {
   flex-shrink: 0;
   font-size: 18rpx;
@@ -109,7 +109,7 @@
   line-height: 1.4;
 }
 
-/* 故事页卡：月销与好评率上下两行靠右，避免半宽卡片里被截断 */
+/* 故事页卡：月销与好评率上下两行靠右，避免半宽卡片里被截�?*/
 .gcard-meta {
   flex: 1;
   min-width: 0;

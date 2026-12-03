@@ -57,7 +57,7 @@
   color: #2F5C46;
 }
 
-/* ---------- 记录时间轴 ---------- */
+/* ---------- 记录时间�?---------- */
 .fm-list {
   margin-top: 27rpx;
 }
@@ -148,7 +148,7 @@
   color: #C9C3B4;
 }
 
-/* ---------- 加载更多（P2 分页） ---------- */
+/* ---------- 加载更多（P2 分页�?---------- */
 .fm-more {
   padding: 23rpx 0 8rpx;
   text-align: center;
@@ -156,7 +156,7 @@
   color: #A79A84;
 }
 .fm-more-fail {
-  color: #B55627;
+  color: #C9642F;
 }
 
 /* ---------- 页脚 ---------- */
@@ -174,9 +174,9 @@
 }
 
 
-/* ===== M16 设计稿对齐 ===== */
+/* ===== M16 设计稿对�?===== */
 
-/* 说明卡：浅绿底 + 右上叶枝 */
+/* 说明卡：浅绿�?+ 右上叶枝 */
 .fm-notice {
   position: relative;
   overflow: hidden;
@@ -205,7 +205,7 @@
   margin-top: 10rpx;
 }
 
-/* 说明卡 chip：白底 + 绿字（设计稿） */
+/* 说明�?chip：白�?+ 绿字（设计稿�?*/
 .fm-chip {
   background: #FFFDF6;
   color: #2F5C46;
@@ -217,7 +217,7 @@
   color: #2F5C46;
 }
 
-/* 时间轴：左侧竖线 + 圆点（首个实心，其余空心） */
+/* 时间轴：左侧竖线 + 圆点（首个实心，其余空心�?*/
 .fm-item {
   padding-left: 46rpx;
 }
@@ -242,7 +242,7 @@
   border-color: #4A7A60;
 }
 
-/* 记录卡：三行「材料/审核人/用途」 */
+/* 记录卡：三行「材�?审核�?用途�?*/
 .fm-card {
   padding: 26rpx 28rpx;
 }
@@ -261,7 +261,7 @@
   margin-top: 8rpx;
 }
 
-/* 页脚：居中两行 */
+/* 页脚：居中两�?*/
 .fm-foot {
   background: transparent;
   border: 0;

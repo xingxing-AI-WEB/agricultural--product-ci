@@ -25,8 +25,8 @@
   gap: 15rpx;
 }
 .d-btn {
-  /* 分享入口是原生 <button>：只写 width 会被它自己的默认盒模型撑开，
-     渲染成一条 180px 的白色胶囊。显式锁死尺寸 + flex 不伸缩，才是正圆。 */
+  /* 分享入口是原�?<button>：只�?width 会被它自己的默认盒模型撑开�?
+     渲染成一�?180px 的白色胶囊。显式锁死尺�?+ flex 不伸缩，才是正圆�?*/
   flex: 0 0 auto;
   width: 62rpx;
   min-width: 62rpx;
@@ -94,7 +94,7 @@
   border-radius: 12rpx;
   background: #1B1A17;
 }
-/* 透明手势层：铺在视频上承接播放/暂停轻点，z-index 低于控制按钮 */
+/* 透明手势层：铺在视频上承接播�?暂停轻点，z-index 低于控制按钮 */
 .d-hero-gesture {
   position: absolute;
   inset: 0;
@@ -123,7 +123,7 @@
   border-bottom: 22rpx solid transparent;
   border-left: 34rpx solid #FFFDF6;
 }
-/* 右上角静音切换：胶囊文字按钮，选中态随静音状态变化 */
+/* 右上角静音切换：胶囊文字按钮，选中态随静音状态变�?*/
 .d-hero-mute {
   position: absolute;
   top: 16rpx;
@@ -135,7 +135,7 @@
   font-size: 22rpx;
   color: #FFFDF6;
 }
-/* 左下角「视频」标识 */
+/* 左下角「视频」标�?*/
 .d-hero-vtag {
   position: absolute;
   left: 16rpx;
@@ -147,7 +147,7 @@
   font-size: 22rpx;
   color: #FFFDF6;
 }
-/* 视频加载失败浮层：保留封面底，给出重试 */
+/* 视频加载失败浮层：保留封面底，给出重�?*/
 .d-hero-verr {
   position: absolute;
   inset: 0;
@@ -193,7 +193,7 @@
   height: 100%;
   display: block;
 }
-/* 主图加载失败占位：浅灰底 + 居中文案（口径同首页 story-img-empty） */
+/* 主图加载失败占位：浅灰底 + 居中文案（口径同首页 story-img-empty�?*/
 .d-hero-empty {
   position: absolute;
   inset: 0;
@@ -221,7 +221,7 @@
   z-index: 6;
 }
 
-/* ---------------- 内容区 ---------------- */
+/* ---------------- 内容�?---------------- */
 .d-main {
   background: #FBF6E8;
   margin-top: 18rpx;
@@ -293,7 +293,7 @@
 }
 .d-review-rate {
   font-size: 22rpx;
-  color: #B55627;
+  color: #C9642F;
   background: #FAE6D2;
   border-radius: 5rpx;
   padding: 2rpx 10rpx;
@@ -314,7 +314,7 @@
   flex-shrink: 0;
 }
 
-/* 标题前卖点 */
+/* 标题前卖�?*/
 .d-selling {
   display: inline-block;
   margin-top: 20rpx;
@@ -339,7 +339,7 @@
   border-style: dashed;
 }
 
-/* ---------------- 农户卡：明信片 ---------------- */
+/* ---------------- 农户卡：明信�?---------------- */
 .farmer-card {
   display: flex;
   align-items: center;
@@ -393,7 +393,7 @@
   height: 21rpx;
 }
 
-/* 信任区操作：故事高亮、进店描边 */
+/* 信任区操作：故事高亮、进店描�?*/
 .farmer-actions {
   display: flex;
   align-items: center;
@@ -459,7 +459,7 @@
   line-height: 1.6;
 }
 
-/* 经营主体公示入口：复用发货卡的卡片外观，只把右侧做成「链接」 */
+/* 经营主体公示入口：复用发货卡的卡片外观，只把右侧做成「链接�?*/
 .d-license {
   padding: 14rpx 22rpx;
 }
@@ -562,7 +562,7 @@
   margin-top: 17rpx;
 }
 
-/* ---------------- 服务承诺：印章小票 ---------------- */
+/* ---------------- 服务承诺：印章小�?---------------- */
 .svc {
   display: flex;
   gap: 15rpx;
@@ -591,7 +591,7 @@
   line-height: 1.9;
 }
 
-/* ---------------- 推广承诺：便签 ---------------- */
+/* ---------------- 推广承诺：便�?---------------- */
 .promo {
   margin-top: 23rpx;
   padding: 25rpx 27rpx;
@@ -629,7 +629,7 @@
 }
 .promo-strong {
   font-weight: 700;
-  color: #B55627;
+  color: #C9642F;
 }
 .promo-ft {
   display: flex;
@@ -660,7 +660,7 @@
   color: #A79A84;
 }
 
-/* ---------------- 底部操作栏 ---------------- */
+/* ---------------- 底部操作�?---------------- */
 .d-action {
   position: fixed;
   left: 0;
@@ -722,13 +722,13 @@
   box-shadow: 0 5rpx 0 #1C382B;
   border-radius: 14rpx;
 }
-/* 加购下线后「立即购买」独占剩余宽度，按钮更宽更好点 */
+/* 加购下线后「立即购买」独占剩余宽度，按钮更宽更好�?*/
 .d-btn-full {
   flex: 1;
   min-width: 0;
 }
 
-/* ---------------- 空态 / 下架 ---------------- */
+/* ---------------- 空�?/ 下架 ---------------- */
 .d-empty {
   display: flex;
   flex-direction: column;
@@ -764,7 +764,7 @@
   box-shadow: 0 5rpx 0 #1C382B;
 }
 
-/* 「重新加载」按钮内的刷新图标 */
+/* 「重新加载」按钮内的刷新图�?*/
 .d-empty-btn-ic {
   display: inline-block;
   width: 28rpx;
@@ -773,7 +773,7 @@
   vertical-align: -3rpx;
 }
 
-/* 包邮进度：手账小条 */
+/* 包邮进度：手账小�?*/
 .d-ship {
   margin-top: 18rpx;
   padding: 18rpx 22rpx;
@@ -789,7 +789,7 @@
 .d-ship-t {
   font-size: 24rpx;
   font-weight: 600;
-  color: #B55627;
+  color: #C9642F;
 }
 .d-ship-d {
   font-size: 20rpx;
@@ -872,7 +872,7 @@
   margin: 0;
   padding: 16rpx 10rpx;
   border-radius: 18rpx 0 0 18rpx;
-  background: linear-gradient(155deg, #D97838 0%, #B55627 100%);
+  background: linear-gradient(155deg, #D97838 0%, #C9642F 100%);
   box-shadow: 0 6rpx 0 #8E3F1B, 0 10rpx 22rpx rgba(181, 86, 39, 0.3);
   display: flex;
   flex-direction: column;
@@ -945,7 +945,7 @@
 }
 .d-sheet-rate {
   font-size: 21rpx;
-  color: #B55627;
+  color: #C9642F;
 }
 .d-sheet-close {
   margin-left: auto;
@@ -1036,9 +1036,9 @@
 }
 
 
-/* ===== M33 设计稿对齐 ===== */
+/* ===== M33 设计稿对�?===== */
 
-/* 顶部大图：满宽无圆角（设计稿 M33） */
+/* 顶部大图：满宽无圆角（设计稿 M33�?*/
 .d-hero-wrap {
   padding: 0;
   border-radius: 0;
@@ -1055,7 +1055,7 @@
   border-radius: 0;
 }
 
-/* 标签：浅绿圆角胶囊（设计稿 M33） */
+/* 标签：浅绿圆角胶囊（设计�?M33�?*/
 .d-tags .tag-chip {
   border: none;
   background: #E7EFE6;
@@ -1070,7 +1070,7 @@
   color: #2F5C46;
 }
 
-/* 包邮进度：浅橙底单行（设计稿 M33） */
+/* 包邮进度：浅橙底单行（设计稿 M33�?*/
 .d-ship {
   background: #FDF1E0;
   border: none;
@@ -1107,7 +1107,7 @@
   color: #A79A84;
 }
 
-/* 农户卡：深绿圆头像 + 深绿标题 + 描边按钮（设计稿 M33） */
+/* 农户卡：深绿圆头�?+ 深绿标题 + 描边按钮（设计稿 M33�?*/
 .farmer-card {
   background: #FFFDF6;
   border-color: #E6D7BC;
@@ -1134,7 +1134,7 @@
   color: #2F5C46;
 }
 
-/* 发货参数：三列并排（设计稿 M33） */
+/* 发货参数：三列并排（设计�?M33�?*/
 .d-ship-info {
   display: flex;
   align-items: stretch;
@@ -1171,13 +1171,13 @@
   color: #3B3226;
 }
 
-/* 规格卡标题：规格与数量 */
+/* 规格卡标题：规格与数�?*/
 .opt-t {
   font-size: 29rpx;
   font-weight: 700;
   color: #3B3226;
 }
-/* 规格：缺货用浅灰底（设计稿 M33） */
+/* 规格：缺货用浅灰底（设计�?M33�?*/
 .sp {
   border-radius: 999rpx;
   border-color: #EFE7D8;
@@ -1194,7 +1194,7 @@
   color: #C4BCA9;
 }
 
-/* 服务承诺：三个无底色线稿图标（设计稿 M33） */
+/* 服务承诺：三个无底色线稿图标（设计稿 M33�?*/
 .svc-it {
   background: transparent;
 }
@@ -1204,7 +1204,7 @@
   height: 40rpx;
 }
 
-/* 商品说明标题行 + 分享赚胶囊（设计稿 M33） */
+/* 商品说明标题�?+ 分享赚胶囊（设计�?M33�?*/
 .d-desc-card-hd {
   display: flex;
   align-items: center;

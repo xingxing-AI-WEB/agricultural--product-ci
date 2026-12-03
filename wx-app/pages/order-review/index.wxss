@@ -193,16 +193,16 @@
 }
 
 
-/* ===== M39 设计稿对齐 ===== */
+/* ===== M39 设计稿对�?===== */
 
-/* 顶部波浪线分隔（设计稿 M39） */
+/* 顶部波浪线分隔（设计�?M39�?*/
 .or-wave {
   height: 26rpx;
   background:
     radial-gradient(ellipse at 50% 100%, rgba(168, 196, 172, 0.5) 0%, rgba(168, 196, 172, 0) 70%) 0 0 / 60rpx 26rpx repeat-x;
   margin-top: -8rpx;
 }
-/* 右上纸胶带叶枝 */
+/* 右上纸胶带叶�?*/
 .or-top-art {
   position: absolute;
   right: 24rpx;
@@ -233,7 +233,7 @@
   transform: rotate(10deg);
 }
 
-/* 订单摘要行 */
+/* 订单摘要�?*/
 .or-sum {
   text-align: center;
   font-size: 24rpx;
@@ -241,7 +241,7 @@
   padding: 4rpx 27rpx 22rpx;
 }
 
-/* 卡片：浅底圆角 */
+/* 卡片：浅底圆�?*/
 .or-card {
   background: #FFFDF6;
   border-radius: 24rpx;
@@ -249,7 +249,7 @@
   padding: 26rpx;
   margin: 0 27rpx 22rpx;
 }
-/* 商品行 */
+/* 商品�?*/
 .or-goods {
   display: flex;
   align-items: center;
@@ -313,7 +313,7 @@
   color: #A79A84;
 }
 
-/* 文本框：浅米底 + 右下字数 */
+/* 文本框：浅米�?+ 右下字数 */
 .or-desc-box {
   position: relative;
   margin-top: 20rpx;
@@ -337,7 +337,7 @@
   color: #A79A84;
 }
 
-/* 已评价态 */
+/* 已评价�?*/
 .or-done {
   display: flex;
   align-items: center;
@@ -400,7 +400,7 @@
   display: none;
 }
 
-/* 底部山峦 + 纸胶带叶枝装饰（设计稿 M39） */
+/* 底部山峦 + 纸胶带叶枝装饰（设计�?M39�?*/
 .or-foot-art {
   position: relative;
   height: 220rpx;
