@@ -14,8 +14,11 @@ Page({
     tapeTopPx: 70,
     // 内容运营配置（运营端 A45 下发）；先用本地兜底，onLoad 拉到再覆盖
     content: {
-      sloganLines: ['小小善意', '也能长出大大的希望'],
-      heroChars: ['一', '起', '做', '公', '益'],
+      sloganLines: [{ k: 's0_小小善意', t: '小小善意' }, { k: 's1_也能长出大大的希望', t: '也能长出大大的希望' }],
+      heroChars: [
+        { k: 'c0_一', t: '一' }, { k: 'c1_起', t: '起' }, { k: 'c2_做', t: '做' },
+        { k: 'c3_公', t: '公' }, { k: 'c4_益', t: '益' },
+      ],
       heroTitle: '一起做公益',
       heroSide: '一个人的善意很小，一群人的善意能改一块田',
       notes: [
@@ -59,10 +62,19 @@ Page({
       };
       const sloganTop = String(c.launchSloganTop || '').trim();
       const heroTitle = String(c.launchHeroTitle || '').trim();
+      // 逐字拆开的文本用「下标_字」做 wx:key：
+      // 只用心写字时，「人人公益」这种重复字会撞 key
+      const toKeyed = function (arr, prefix) {
+        return arr.map(function (t, i) { return { k: prefix + i + '_' + t, t: t }; });
+      };
       this.setData({
         content: {
-          sloganLines: sloganTop ? sloganTop.split(/\n+/) : this.data.content.sloganLines,
-          heroChars: heroTitle ? heroTitle.split('') : this.data.content.heroChars,
+          sloganLines: sloganTop
+            ? toKeyed(sloganTop.split(/\n+/), 's')
+            : this.data.content.sloganLines,
+          heroChars: heroTitle
+            ? toKeyed(heroTitle.split(''), 'c')
+            : this.data.content.heroChars,
           heroTitle: heroTitle || this.data.content.heroTitle,
           heroSide: String(c.launchHeroSide || '').trim() || this.data.content.heroSide,
           notes: [

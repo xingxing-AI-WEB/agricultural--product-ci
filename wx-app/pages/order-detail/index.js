@@ -131,6 +131,11 @@ Page({
             provider_unavailable: '物流轨迹待同步',
             format_valid: '单号格式已校验',
           })[o.express.verifyStatus] || '',
+          // 轨迹用 wx:key="time" 会在同一分钟多条轨迹时冲突（时间戳精度只到分钟），
+          // 这里补一个下标参与的稳定键，列表刷新时才不会复用错行。
+          traces: ((o.express && o.express.traces) || []).map(function (t, i) {
+            return Object.assign({}, t, { traceKey: 't' + i + '_' + String(t.time || '') });
+          }),
         }) : null;
         const freightDetail = o.freightDetail ? Object.assign({}, o.freightDetail, {
           chargeableWeightText: o.freightDetail.chargeableWeightG

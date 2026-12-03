@@ -37,11 +37,19 @@ Page({
             provider_unavailable: '物流轨迹待同步',
             format_valid: '单号格式已校验',
           })[order.express.verifyStatus] || '',
+          // 同 order-detail：轨迹时间只到分钟，wx:key="time" 可能撞车
+          traces: ((order.express && order.express.traces) || []).map(function (t, i) {
+            return Object.assign({}, t, { traceKey: 't' + i + '_' + String(t.time || '') });
+          }),
         }) : null;
         const view = Object.assign({}, order, {
           orderPayText: money.fen2yuan(order.orderPayAmountFen || 0),
           refundAmountText: money.fen2yuan(order.refund && order.refund.amountFen || 0),
           express: express,
+          // 状态流水同理：同一分钟可能连续发生两次状态迁移
+          statusLogs: (order.statusLogs || []).map(function (g, i) {
+            return Object.assign({}, g, { logKey: 'l' + i + '_' + String(g.time || '') });
+          }),
           items: (order.items || []).map(function (item) {
             return Object.assign({}, item, {
               priceText: money.fen2yuan(item.priceFen || 0),

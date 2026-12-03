@@ -98,7 +98,9 @@ function loveSummaryPatch(summary) {
 const TYPE_ICON = {
   commission: 'wallet-green',
   referral: 'gift-green',
-  self_deduct: 'cart-amber',
+  // 自捐拦截本质是一笔资金扣减，用钱包图标；
+  // 原先写的 cart-amber 是购物车时期的残留命名，与业务语义无关
+  self_deduct: 'wallet-amber',
   buy_bonus: 'star-gold',
   first_order: 'gift-green',
   daily_stay: 'star-gold',

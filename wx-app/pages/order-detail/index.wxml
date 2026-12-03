@@ -72,7 +72,7 @@
         <text class="od-row-val">{{order.express.verifyText}}</text>
       </view>
       <view class="trace">
-        <view wx:for="{{order.express.traces}}" wx:key="time" class="trace-item {{index === 0 ? 'on' : ''}}">
+        <view wx:for="{{order.express.traces}}" wx:key="traceKey" class="trace-item {{index === 0 ? 'on' : ''}}">
           <view class="trace-dot"></view>
           <view class="trace-body">
             <view class="trace-text">{{item.text}}</view>

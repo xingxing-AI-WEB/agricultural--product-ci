@@ -24,7 +24,7 @@
 
   <!-- 左上角纸胶带标语（文案走运营端「内容运营」下发，可按行换行） -->
   <view class="tape-note anim-1" style="top:{{tapeTopPx}}px">
-    <view class="tape-note-t" wx:for="{{content.sloganLines}}" wx:key="index">{{item}}</view>
+    <view class="tape-note-t" wx:for="{{content.sloganLines}}" wx:key="k">{{item.t}}</view>
   </view>
 
   <view class="stack" style="padding-top:{{stackTopPx}}px">
@@ -45,7 +45,7 @@
       <text class="hero-a11y">{{content.heroTitle}}</text>
       <view class="hero-left">
         <view class="hero-v">
-          <text class="hero-char serif" wx:for="{{content.heroChars}}" wx:key="index">{{item}}</text>
+          <text class="hero-char serif" wx:for="{{content.heroChars}}" wx:key="k">{{item.t}}</text>
         </view>
       </view>
       <view class="hero-right">

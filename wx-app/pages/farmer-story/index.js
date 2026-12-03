@@ -176,9 +176,12 @@ Page({
           // 「谁在支持 TA」（设计稿 M40）：人次 + 爱心值合计 + 明细列表
           supporterTotal: Number((f.supporters && f.supporters.total) || 0),
           supporterLove: money.groupInt(Number((f.supporters && f.supporters.totalLove) || 0)),
-          supporterList: ((f.supporters && f.supporters.list) || []).map(function (s) {
+          supporterList: ((f.supporters && f.supporters.list) || []).map(function (s, i) {
             return Object.assign({}, s, {
               initial: String(s.nickname || '友').charAt(0),
+              // 昵称已脱敏、同一人可能多次捐赠，没有天然主键：
+              // 用「序号 + 昵称 + 时间」拼一个稳定键给 wx:key 用
+              supKey: 's' + i + '_' + String(s.nickname || '') + '_' + String(s.time || ''),
             });
           }),
           heroImage: heroImage,

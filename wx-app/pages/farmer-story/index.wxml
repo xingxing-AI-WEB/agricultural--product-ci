@@ -154,7 +154,7 @@
         <text wx:if="{{supporterTotal}}" class="fs-wall-sum">{{supporterTotal}} 人次 · {{supporterLove}} 爱心值</text>
       </view>
       <view wx:if="{{supporterList.length}}" class="fs-sup-list">
-        <view class="fs-sup" wx:for="{{supporterList}}" wx:key="index">
+        <view class="fs-sup" wx:for="{{supporterList}}" wx:key="supKey">
           <image wx:if="{{item.avatar}}" class="fs-sup-av" src="{{item.avatar}}" mode="aspectFill" lazy-load="{{true}" />
           <view wx:else class="fs-sup-av fs-sup-av-ph"><text class="fs-sup-av-tx">{{item.initial}}</text></view>
           <text class="fs-sup-nm">{{item.nickname}}</text>

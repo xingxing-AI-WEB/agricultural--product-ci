@@ -71,7 +71,7 @@
       </view>
       <view class="md-row">{{order.express.company}}　·　{{order.express.no}}</view>
       <view class="md-timeline">
-        <view wx:for="{{order.express.traces}}" wx:key="time" class="md-tl-item">
+        <view wx:for="{{order.express.traces}}" wx:key="traceKey" class="md-tl-item">
           <view class="md-tl-dot {{index === 0 ? 'is-first' : ''}}"></view>
           <view class="md-tl-tx">
             <view class="md-tl-t">{{item.text}}</view>
@@ -116,7 +116,7 @@
         <text class="md-card-t md-card-t-inline">订单进度</text>
       </view>
       <view class="md-timeline">
-        <view wx:for="{{order.statusLogs}}" wx:key="time" class="md-tl-item">
+        <view wx:for="{{order.statusLogs}}" wx:key="logKey" class="md-tl-item">
           <view class="md-tl-dot {{index === 0 ? 'is-first' : ''}}"></view>
           <view class="md-tl-tx">
             <view class="md-tl-t">{{item.time}}　{{item.remark}}</view>
