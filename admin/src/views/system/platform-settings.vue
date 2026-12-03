@@ -39,6 +39,11 @@ const form = reactive({
   appId: '',
   operatorSubject: '',
   icpNo: '',
+  /*
+   * 费率 / 税率 / 确认收货 / 售后窗口 / 食品资质这 5 项的真实口径在
+   * settlement_configs（结算参数配置，支持三层覆盖），本页只读展示。
+   * 仍保留在 form 里是因为要显示当前生效值快照，但不再随本页保存提交。
+   */
   serviceFeePct: 5 as number | null,
   techFeeMode: 'order' as 'order' | 'paid',
   taxRatePct: 1.5 as number | null,
@@ -50,7 +55,6 @@ const form = reactive({
   expressWhitelist: [] as string[],
   remoteProvinces: [] as string[],
   licensePublic: 1,
-  foodQualRequired: 1,
   materialAutoDelete: 0,
   sensitiveMask: 1,
   /* 内容运营 */
@@ -150,7 +154,6 @@ function fill(c: PlatformConfig): void {
   form.expressWhitelist = c.expressWhitelist ? c.expressWhitelist.split(',').filter(Boolean) : []
   form.remoteProvinces = c.remoteProvinces ? c.remoteProvinces.split(',').filter(Boolean) : []
   form.licensePublic = c.licensePublic
-  form.foodQualRequired = c.foodQualRequired
   form.materialAutoDelete = c.materialAutoDelete
   form.sensitiveMask = c.sensitiveMask
   CONTENT_FIELDS.forEach((k) => {
@@ -173,23 +176,20 @@ async function load(): Promise<void> {
 
 /** 是否有未保存改动 */
 const dirty = computed(() => {
+  // 只比较本页真正可保存的字段。
+  // 费率/税率/确认收货/售后窗口只读展示（真实口径在结算参数配置），
+  // 若把它们算进脏检查，会出现「什么都没改但保存按钮常亮」。
   const current = JSON.stringify({
     platformName: form.platformName,
     appId: form.appId,
     operatorSubject: form.operatorSubject,
     icpNo: form.icpNo,
-    serviceFeePct: form.serviceFeePct,
-    techFeeMode: form.techFeeMode,
-    taxRatePct: form.taxRatePct,
     damageWindowDays: form.damageWindowDays,
-    autoConfirmDays: form.autoConfirmDays,
-    afterSaleDays: form.afterSaleDays,
     deliverHours: form.deliverHours,
     overtimeRemindHours: form.overtimeRemindHours,
     expressWhitelist: form.expressWhitelist,
     remoteProvinces: form.remoteProvinces,
     licensePublic: form.licensePublic,
-    foodQualRequired: form.foodQualRequired,
     materialAutoDelete: form.materialAutoDelete,
     sensitiveMask: form.sensitiveMask,
     ...CONTENT_FIELDS.reduce((acc, k) => {
@@ -204,18 +204,12 @@ const dirty = computed(() => {
     appId: saved.appId,
     operatorSubject: saved.operatorSubject,
     icpNo: saved.icpNo,
-    serviceFeePct: bp2pct(saved.serviceFeeBp),
-    techFeeMode: saved.techFeeMode === 'paid' ? 'paid' : 'order',
-    taxRatePct: bp2pct(saved.taxRateBp),
     damageWindowDays: saved.damageWindowDays,
-    autoConfirmDays: saved.autoConfirmDays,
-    afterSaleDays: saved.afterSaleDays,
     deliverHours: saved.deliverHours,
     overtimeRemindHours: saved.overtimeRemindHours,
     expressWhitelist: saved.expressWhitelist ? saved.expressWhitelist.split(',').filter(Boolean) : [],
     remoteProvinces: saved.remoteProvinces ? saved.remoteProvinces.split(',').filter(Boolean) : [],
     licensePublic: saved.licensePublic,
-    foodQualRequired: saved.foodQualRequired,
     materialAutoDelete: saved.materialAutoDelete,
     sensitiveMask: saved.sensitiveMask,
     ...CONTENT_FIELDS.reduce((acc, k) => {
@@ -246,18 +240,14 @@ async function save(): Promise<void> {
       appId: form.appId,
       operatorSubject: form.operatorSubject,
       icpNo: form.icpNo,
-      serviceFeeBp: pct2bp(form.serviceFeePct) ?? 0,
-      techFeeMode: form.techFeeMode,
-      taxRateBp: pct2bp(form.taxRatePct) ?? 0,
+      // 费率 / 税率 / 确认收货 / 售后窗口不从这里提交：
+      // 真实口径在结算参数配置，这里提交也落不到判定点，只会造成假象。
       damageWindowDays: form.damageWindowDays ?? 0,
-      autoConfirmDays: form.autoConfirmDays ?? 0,
-      afterSaleDays: form.afterSaleDays ?? 0,
       deliverHours: form.deliverHours ?? 0,
       overtimeRemindHours: form.overtimeRemindHours ?? 0,
       expressWhitelist: form.expressWhitelist.join(','),
       remoteProvinces: form.remoteProvinces.join(','),
       licensePublic: form.licensePublic,
-      foodQualRequired: form.foodQualRequired,
       materialAutoDelete: form.materialAutoDelete,
       sensitiveMask: form.sensitiveMask,
       ...CONTENT_FIELDS.reduce((acc, k) => {
@@ -374,58 +364,71 @@ onMounted(load)
 
         <!-- 交易与费率 -->
         <PanelCard v-show="activeGroup === 'trade'" title="交易与费率">
+          <!--
+            费率、税率、确认收货 / 售后窗口这些字段的权威来源是「结算参数配置」
+            （settlement_configs 表，支持 L1 全局 / L2 商品 / L3 商家三层覆盖）。
+            本页原先也放了同名输入框，但保存后没有任何代码消费它们 ——
+            运营改了「落不到真实判定点」，比没有入口更坏。
+            这里改为只读展示 + 跳转，保留可观测性但不产生假入口。
+          -->
+          <el-alert type="info" :closable="false" show-icon>
+            费率、税率与订单时效由「结算参数配置」统一维护（支持全局 / 商品 / 商家三层覆盖），
+            <router-link class="alert-link" to="/fund/settlement-config">前往结算参数配置 →</router-link>
+          </el-alert>
+
+          <el-descriptions class="readonly-view" :column="2" border size="small">
+            <el-descriptions-item label="平台服务费">
+              {{ form.serviceFeePct ?? '—' }}%
+            </el-descriptions-item>
+            <el-descriptions-item label="税率">
+              {{ form.taxRatePct ?? '—' }}%
+            </el-descriptions-item>
+            <el-descriptions-item label="自动确认收货">
+              {{ form.autoConfirmDays ?? '—' }} 天
+            </el-descriptions-item>
+            <el-descriptions-item label="售后申请窗口">
+              {{ form.afterSaleDays ?? '—' }} 天
+            </el-descriptions-item>
+            <el-descriptions-item label="技术服务费口径" :span="2">
+              {{ form.techFeeMode === 'paid' ? '实付金额' : '订单金额' }}
+            </el-descriptions-item>
+          </el-descriptions>
+          <div class="form-note">
+            以上为当前生效值快照，只读。修改请到「结算参数配置」，否则改动不会落到真实判定点。
+          </div>
+        </PanelCard>
+
+        <!-- 履约与时效 -->
+        <PanelCard v-show="activeGroup === 'fulfill'" title="履约与时效">
+          <el-form label-width="130px" label-position="left">
+            <el-form-item label="快递公司白名单">
+              <el-checkbox-group v-model="form.expressWhitelist">
+                <el-checkbox v-for="e in EXPRESS_OPTIONS" :key="e" :value="e">{{ e }}</el-checkbox>
+              </el-checkbox-group>
+              <div class="fld-tip">商家发货时只能选择这里勾选的快递公司；留空表示不限</div>
+            </el-form-item>
+            <el-form-item label="偏远地区">
+              <el-checkbox-group v-model="form.remoteProvinces">
+                <el-checkbox v-for="p in REMOTE_OPTIONS" :key="p" :value="p">{{ p }}</el-checkbox>
+              </el-checkbox-group>
+              <div class="fld-tip">这些省份不参与满额包邮，另加偏远附加费（在运费模板里按店配置金额）</div>
+            </el-form-item>
+          </el-form>
+
+          <div class="content-sub">时效参数（预留，当前未接入业务逻辑）</div>
+          <el-alert type="warning" :closable="false" show-icon style="margin-bottom: 12px">
+            以下三项目前只做保存与展示，<strong>尚未接入任何判定逻辑</strong>：
+            既不会触发超时提醒，也不会改变坏果包赔窗口。
+            如果你需要它们真正生效，请提需求，会另行实现（涉及定时扫描与提醒投递）。
+          </el-alert>
           <el-form label-width="130px" label-position="left">
             <el-row :gutter="24">
-              <el-col :span="12">
-                <el-form-item label="平台服务费">
-                  <el-input-number v-model="form.serviceFeePct" :min="0" :max="100" :precision="1" :controls="false" />
-                  <span class="unit">%</span>
-                  <span class="unit-note">全平台统一，商家不可改</span>
-                </el-form-item>
-              </el-col>
               <el-col :span="12">
                 <el-form-item label="坏果包赔窗口">
                   <el-input-number v-model="form.damageWindowDays" :min="0" :max="365" :controls="false" />
                   <span class="unit">天</span>
                 </el-form-item>
               </el-col>
-              <el-col :span="12">
-                <el-form-item label="技术服务费口径">
-                  <el-radio-group v-model="form.techFeeMode">
-                    <el-radio value="order">订单金额</el-radio>
-                    <el-radio value="paid">实付金额</el-radio>
-                  </el-radio-group>
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="自动确认收货">
-                  <el-input-number v-model="form.autoConfirmDays" :min="0" :max="365" :controls="false" />
-                  <span class="unit">天</span>
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="税率">
-                  <el-input-number v-model="form.taxRatePct" :min="0" :max="100" :precision="2" :controls="false" />
-                  <span class="unit">%</span>
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="售后申请窗口">
-                  <el-input-number v-model="form.afterSaleDays" :min="0" :max="365" :controls="false" />
-                  <span class="unit">天</span>
-                </el-form-item>
-              </el-col>
-            </el-row>
-          </el-form>
-          <el-alert type="warning" :closable="false" show-icon>
-            费率改动需先在各层级分账参数中生效，此处仅展示口径。
-          </el-alert>
-        </PanelCard>
-
-        <!-- 履约与时效 -->
-        <PanelCard v-show="activeGroup === 'fulfill'" title="履约与时效">
-          <el-form label-width="130px" label-position="left">
-            <el-row :gutter="24">
               <el-col :span="12">
                 <el-form-item label="发货时效">
                   <el-input-number v-model="form.deliverHours" :min="1" :max="720" :controls="false" />
@@ -440,19 +443,6 @@ onMounted(load)
               </el-col>
             </el-row>
           </el-form>
-
-          <el-form label-width="130px" label-position="left">
-            <el-form-item label="快递公司白名单">
-              <el-checkbox-group v-model="form.expressWhitelist">
-                <el-checkbox v-for="e in EXPRESS_OPTIONS" :key="e" :value="e">{{ e }}</el-checkbox>
-              </el-checkbox-group>
-            </el-form-item>
-            <el-form-item label="偏远地区">
-              <el-checkbox-group v-model="form.remoteProvinces">
-                <el-checkbox v-for="p in REMOTE_OPTIONS" :key="p" :value="p">{{ p }}</el-checkbox>
-              </el-checkbox-group>
-            </el-form-item>
-          </el-form>
           <div class="form-note">农户身份默认快递发货，不提供同城配送参数。</div>
         </PanelCard>
 
@@ -462,16 +452,21 @@ onMounted(load)
             <div class="switch-row">
               <div class="sw-label">
                 <div class="sw-title">经营主体证照公示</div>
-                <div class="sw-desc">《电子商务法》第十五条：应持续公示营业执照信息</div>
+                <div class="sw-desc">
+                  《电子商务法》第十五条：应持续公示营业执照信息。
+                  关闭后用户端与商家端不再展示证照内容；证照数据本身保留，随时可重新开启。
+                </div>
               </div>
               <el-switch v-model="form.licensePublic" :active-value="1" :inactive-value="0" />
             </div>
             <div class="switch-row">
               <div class="sw-label">
-                <div class="sw-title">食品经营资质必传</div>
-                <div class="sw-desc">加工食品类商品上架前须上传食品经营许可证或小作坊登记证</div>
+                <div class="sw-title">加工食品上架开关</div>
+                <div class="sw-desc">
+                  关闭后禁止新建与上架加工食品类商品。真实口径在「结算参数配置」的 allowProcessedFood。
+                </div>
               </div>
-              <el-switch v-model="form.foodQualRequired" :active-value="1" :inactive-value="0" />
+              <router-link class="switch-link" to="/fund/settlement-config">去配置 →</router-link>
             </div>
             <div class="switch-row">
               <div class="sw-label">
@@ -484,7 +479,10 @@ onMounted(load)
             <div class="switch-row">
               <div class="sw-label">
                 <div class="sw-title">敏感信息脱敏展示</div>
-                <div class="sw-desc">手机号、身份证、信用代码等在列表与导出中脱敏</div>
+                <div class="sw-desc">
+                  开启后，运营端与本页各处的手机号、姓名、证照号一律脱敏。
+                  关闭则全部显示明文，仅建议在内部排查时临时关闭。
+                </div>
               </div>
               <el-switch v-model="form.sensitiveMask" :active-value="1" :inactive-value="0" />
             </div>
@@ -828,5 +826,25 @@ onMounted(load)
   grid-template-columns: repeat(3, 1fr);
   gap: 10px;
   width: 100%;
+}
+
+/* 只读展示区：费率/时效等由结算参数配置维护的字段 */
+.readonly-view {
+  margin-top: 16px;
+}
+
+.alert-link {
+  color: var(--green-700, #2f5c46);
+  font-weight: 600;
+  text-decoration: underline;
+  margin-left: 4px;
+}
+
+.switch-link {
+  color: var(--green-700, #2f5c46);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-decoration: underline;
+  white-space: nowrap;
 }
 </style>

@@ -45,11 +45,11 @@ function storeRows(d, merchant) {
       storeName: store.storeName || farmerStore.defaultStoreName(farmer, store.farmerId),
       farmerName: farmer.name || '',
       contactName: farmer.contactName || '',
-      phoneMasked: adminRules.maskPhone(farmer.phone || ''),
+      phoneMasked: adminRules.maskPhone(farmer.phone || '', d),
       intro: store.intro || '',
       logo: store.logo || '',
       dispatchContactName: store.dispatchContactName || '',
-      dispatchPhoneMasked: adminRules.maskPhone(store.dispatchPhone || ''),
+      dispatchPhoneMasked: adminRules.maskPhone(store.dispatchPhone || '', d),
       dispatchAddress: dispatchAddress,
       dispatchRegion: store.dispatchRegion || '',
       dispatchConfigured: !!(store.dispatchContactName && store.dispatchPhone &&
@@ -80,7 +80,7 @@ function pointRows(d, merchant) {
       farmerName: farmer.name || '',
       pointTypeText: point.pointType === 'ship_from' ? '发货点'
         : point.pointType === 'both' ? '发货/自提点' : '自提点',
-      phoneMasked: adminRules.maskPhone(point.contactPhone || farmer.phone || ''),
+      phoneMasked: adminRules.maskPhone(point.contactPhone || farmer.phone || '', d),
     });
   });
 }

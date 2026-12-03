@@ -539,10 +539,20 @@ function merchantView(shop, nowMs) {
  *
  * @returns {{disclosed:false} | object}
  */
-function publicView(shop, nowMs) {
+function publicView(shop, nowMs, d) {
   const s = shop || {};
   const verifiedAt = Number(s.licenseVerifiedAt || 0);
   const el = auditEligibility(s, nowMs);
+
+  /*
+   * 平台设置里的「经营主体证照公示」开关是关的 → 整块不公示。
+   * 证照数据本身保留在库里，开关重新打开即恢复。
+   * 注意：这里返回 disclosed:false，与「未核验」同一出口 —— 前端统一整块隐藏，
+   * 不会出现「因后台关掉了所以看不到」这种不该给顾客看的信息。
+   */
+  if (d && !require('./platformConfig').shouldPublishLicense(d)) {
+    return { disclosed: false };
+  }
 
   // 未核验 / 已过期 / 要素不齐 → 不公示
   if (!verifiedAt || !el.ok) return { disclosed: false };

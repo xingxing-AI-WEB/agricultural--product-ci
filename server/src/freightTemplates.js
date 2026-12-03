@@ -158,9 +158,25 @@ function list(d) {
  * 必须从服务端配置层返回。运营端如果自己复制一份省份、首费和包邮门槛，
  * 这些“默认值”会逐渐变成第二套业务配置。
  */
-function defaults() {
+/**
+ * 新建运费模板的默认值。
+ * @param {object} [d] 请求快照；传了才读平台设置的偏远省份，不传回落到代码常量
+ *
+ * 偏远省份原先写死 REMOTE_DEFAULT，运营在「平台设置」里改了不生效。
+ * 这里允许按配置覆盖；读不到配置时仍用常量，不会让新建模板变空。
+ */
+function defaults(d) {
   const baseFeeFen = Number(BIZ.fulfill.deliveryFeeFen || 0);
   const remoteSurchargeFen = Number(BIZ.fulfill.remoteSurchargeFen || 0);
+  let remoteList = REMOTE_DEFAULT.slice();
+  if (d) {
+    try {
+      const configured = require('./platformConfig').remoteProvinces(d);
+      if (configured.length) remoteList = configured;
+    } catch (e) {
+      // 配置读取失败用常量兜底
+    }
+  }
   return {
     baseFeeFen: baseFeeFen,
     freeThresholdFen: Number(BIZ.fulfill.freeDeliveryFen || 0),
@@ -169,7 +185,7 @@ function defaults() {
     weightBilling: false,
     firstWeightG: 1000,
     extraWeightFeeFen: 0,
-    remoteProvinces: REMOTE_DEFAULT.slice(),
+    remoteProvinces: remoteList.slice(),
     remoteSurchargeFen: remoteSurchargeFen,
     // 新建模板默认照常收运费；需要免运费时由运营显式打开
     freeShipping: false,

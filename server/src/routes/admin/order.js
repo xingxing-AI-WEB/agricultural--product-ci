@@ -119,7 +119,7 @@ module.exports = {
         receiverAddress: o.receiverAddress || '',
       };
       adminRules.writeOperationLog(ctx.d, ctx.admin, '订单管理', '查看完整收件信息',
-        o.orderNo, adminRules.maskName(out.receiverName) + ' / ' + adminRules.maskPhone(out.receiverPhone),
+        o.orderNo, adminRules.maskName(out.receiverName, ctx.d) + ' / ' + adminRules.maskPhone(out.receiverPhone, ctx.d),
         {}, { userId: Number(o.userId || 0) });
       ctx.save();
       return out;

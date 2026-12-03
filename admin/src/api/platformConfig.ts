@@ -12,19 +12,33 @@ export interface PlatformConfig {
   appId: string
   operatorSubject: string
   icpNo: string
+  /**
+   * 以下 5 项仍由服务端返回（兼容历史数据行），但**本页不再提交**：
+   * 真实口径在结算参数配置（settlement_configs），这里只用于只读展示。
+   */
   serviceFeeBp: number
   techFeeMode: 'order' | 'paid'
   taxRateBp: number
-  damageWindowDays: number
   autoConfirmDays: number
   afterSaleDays: number
-  deliverHours: number
-  overtimeRemindHours: number
-  expressWhitelist: string
-  remoteProvinces: string
-  licensePublic: number
   foodQualRequired: number
+
+  /* ---------- 本页真正可保存、且已接入业务判定的字段 ---------- */
+  /** 坏果包赔窗口（预留：仅保存展示，未接入判定） */
+  damageWindowDays: number
+  /** 发货时效（预留：仅保存展示，未接入判定） */
+  deliverHours: number
+  /** 超时提醒（预留：仅保存展示，未接入判定） */
+  overtimeRemindHours: number
+  /** 快递公司白名单，逗号分隔；空 = 不限。发货时校验 */
+  expressWhitelist: string
+  /** 偏远省份，逗号分隔；用于新建运费模板的默认值 */
+  remoteProvinces: string
+  /** 经营主体证照公示开关，控制店铺页/商品页是否展示证照 */
+  licensePublic: number
+  /** 认证材料自动删除（法定必开，强制为 0） */
   materialAutoDelete: number
+  /** 敏感信息脱敏开关，控制 maskPhone / maskName 是否脱敏 */
   sensitiveMask: number
   updateTime: string
 

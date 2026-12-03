@@ -153,7 +153,8 @@ module.exports = {
         auditTime: cert.auditTime ? util.formatTime(cert.auditTime, 'YYYY-MM-DD HH:mm:ss') : '',
         auditReason: cert.auditReason || '',
         // 材料查看权：具备 farmer:material:view 时可见完整手机号，否则脱敏
-        phone: canViewMaterial ? f.phone : adminRules.maskPhone(f.phone),
+        // 脱敏开关（平台设置 sensitiveMask）为关时 maskPhone 会直接返回明文
+        phone: canViewMaterial ? f.phone : adminRules.maskPhone(f.phone, d),
         materialDeleted: !!cert.materialDeleted,
         materialCount: (cert.materials || []).length,
         materialTypes: materialTypes,

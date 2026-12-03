@@ -6,6 +6,26 @@ const logistics = require('./logistics');
 const addressText = require('./addressText');
 const { bizError } = require('./http');
 
+/**
+ * 校验快递公司是否在运营配置的白名单内。
+ *
+ * 口径：
+ *   - 白名单为空 = 不限（新建环境 / 还没配过，不能因此拦住正常发货）；
+ *   - 非空时按「互相包含」匹配：白名单里存「中通」，商家填「中通快递」应通过，
+ *     反过来也成立。运营更容易用简称配置，商家更容易填全称，硬性全等会误拦。
+ */
+function assertCarrierAllowed(company, d) {
+  if (!d) return;
+  const whitelist = require('./platformConfig').expressWhitelist(d);
+  if (!whitelist.length) return;
+  const hit = whitelist.some(function (w) {
+    return w === company || w.indexOf(company) > -1 || company.indexOf(w) > -1;
+  });
+  if (!hit) {
+    throw bizError(40002, '快递公司「' + company + '」不在平台允许的范围内：' + whitelist.join('、'));
+  }
+}
+
 function normalizeInput(input) {
   const company = String(input && input.expressCompany || '').trim().slice(0, 32);
   const no = String(input && input.expressNo || '').trim();
@@ -24,6 +44,8 @@ async function ship(ctx, order, input) {
     throw bizError(40006, '该订单不是快递发货订单');
   }
   const raw = normalizeInput(input);
+  // 平台设置里的「快递公司白名单」：商家端与运营端发货都经这里，统一拦
+  assertCarrierAllowed(raw.company, ctx && ctx.d);
   const exp = await logistics.verifyShipment(raw.company, raw.no, {
     phone: order.receiverPhone,
   });

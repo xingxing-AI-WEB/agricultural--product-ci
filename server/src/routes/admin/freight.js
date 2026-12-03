@@ -6,8 +6,9 @@ module.exports = {
   'GET /api/admin/freight-template/options': {
     auth: 'admin',
     perm: 'shop:shop:view',
-    handle: function () {
-      return { defaults: ft.defaults() };
+    handle: function (ctx) {
+      // 传 ctx.d 才会读平台设置的偏远省份；缺省时回落代码常量
+      return { defaults: ft.defaults(ctx.d) };
     },
   },
 

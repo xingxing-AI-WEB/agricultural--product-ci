@@ -452,16 +452,24 @@ function sanitizeSensitive(value) {
   return value;
 }
 
-function maskName(name) {
+/*
+ * 用户选择「可关」：sensitiveMask=0 时这两个函数直接返回明文。
+ *
+ * 传 d（请求快照）才会按配置判断；不传时按「开」处理 ——
+ * 让漏传 d 的老调用点保持原有脱敏行为，不会因为改造反而泄露明文。
+ */
+function maskName(name, d) {
   const s = String(name || '');
   if (!s) return '-';
+  if (d && !require('./platformConfig').shouldMask(d)) return s;
   if (s.length === 1) return s;
   if (s.length === 2) return s[0] + '*';
   return s[0] + '*'.repeat(Math.min(s.length - 2, 2)) + s[s.length - 1];
 }
 
-function maskPhone(phone) {
+function maskPhone(phone, d) {
   const s = String(phone || '');
+  if (d && !require('./platformConfig').shouldMask(d)) return s;
   return s.length >= 11 ? s.replace(/(\d{3})\d{4}(\d{4})/, '$1****$2') : util.maskPhone(s);
 }
 

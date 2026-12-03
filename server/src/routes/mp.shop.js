@@ -48,10 +48,10 @@ function hasGeo(shop) {
 }
 
 /** 店铺对外视图（不泄漏 ownerUserId / 费率 / 保证金等内部字段） */
-function shopView(shop, loc, fullLicense) {
+function shopView(shop, loc, fullLicense, d) {
   const distance = loc ? geo.distanceM(loc.lng, loc.lat, Number(shop.lng), Number(shop.lat)) : null;
   const tier = distance === null ? 2 : geo.tierOf(distance);
-  const pv = shopLicense.publicView(shop);
+  const pv = shopLicense.publicView(shop, undefined, d);
   return {
     shopId: shop.shopId,
     name: shop.name,
@@ -172,7 +172,7 @@ module.exports = {
           mid: { label: geo.TIER_LABEL[1], desc: geo.TIER_DESC[1], count: sorted.tiers.mid },
         },
         total: sorted.matched,
-        list: sorted.list.map(function (s) { return shopView(s, loc); }),
+        list: sorted.list.map(function (s) { return shopView(s, loc, undefined, ctx.d); }),
       };
     },
   },
@@ -214,7 +214,7 @@ module.exports = {
         location: { lng: loc.lng, lat: loc.lat, fallback: loc.fallback },
         tiers: sorted.tiers,
         total: sorted.matched,
-        list: list.map(function (s) { return shopView(s, loc); }),
+        list: list.map(function (s) { return shopView(s, loc, undefined, ctx.d); }),
       };
     },
   },
@@ -235,7 +235,7 @@ module.exports = {
 
       const loc = locate(ctx);
       // 详情页下发完整公示内容（列表只要两个布尔量，见 shopView 的说明）
-      const view = shopView(shop, hasGeo(shop) ? loc : null, true);
+      const view = shopView(shop, hasGeo(shop) ? loc : null, true, ctx.d);
 
       const goods = (ctx.d.goods || []).filter(function (g) {
         return g.shopId === shopId && (g.status === undefined || g.status === 1);
@@ -309,7 +309,7 @@ module.exports = {
       return {
         shopId: shop.shopId,
         name: shop.name,
-        license: shopLicense.publicView(shop),
+        license: shopLicense.publicView(shop, undefined, ctx.d),
         foodQualifications: foodQualifications,
       };
     },

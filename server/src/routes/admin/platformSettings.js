@@ -21,6 +21,15 @@ const DEFAULTS = {
   appId: '',
   operatorSubject: '',
   icpNo: '',
+  /*
+   * 以下 5 项**已不再由本表驱动**，保留字段只是为了兼容已有数据行（不删列、不丢历史值）：
+   *   serviceFeeBp / taxRateBp / techFeeMode → 真实口径在 settlement_configs
+   *     （settlementConfig.js 的 platformRateBp / taxRateBp，支持 L1/L2/L3 三层覆盖）
+   *   autoConfirmDays / afterSaleDays        → 同上，经 syncBizDays 写入 config.BIZ.order
+   *   foodQualRequired                       → 真实口径是 settlement_configs.allowProcessedFood
+   *     （goods.js / mp.merchant.js 的加工食品闸门读的是它）
+   * 本表保存接口已不再接收这些字段，前端也改为只读展示 + 跳转结算参数配置。
+   */
   serviceFeeBp: 500,
   techFeeMode: 'order',
   taxRateBp: 150,
@@ -141,23 +150,16 @@ module.exports = {
       const q = ctx.q || {};
       const before = current(ctx.d);
 
-      // 费率与时效做边界校验：写进库里的数会被资金/时效判断直接使用，错了很难发现
-      const serviceFeeBp = intOf(q.serviceFeeBp, before.serviceFeeBp);
-      if (serviceFeeBp < 0 || serviceFeeBp > 10000) {
-        throw bizError(40011, '平台服务费应在 0–100% 之间');
-      }
-      const taxRateBp = intOf(q.taxRateBp, before.taxRateBp);
-      if (taxRateBp < 0 || taxRateBp > 10000) {
-        throw bizError(40011, '税率应在 0–100% 之间');
-      }
-      const techFeeMode = strOf(q.techFeeMode, before.techFeeMode);
-      if (['order', 'paid'].indexOf(techFeeMode) === -1) {
-        throw bizError(40011, '技术服务费口径只能是「订单金额」或「实付金额」');
-      }
+      /*
+       * 只校验本页真正可保存、且真会被业务消费的时效字段。
+       *
+       * 费率 / 税率 / 技术服务费口径 / 自动确认收货 / 售后窗口 已从本表下线：
+       * 它们的权威口径是 settlement_configs（支持 L1/L2/L3 三层覆盖），
+       * 放在这里保存不会落到任何判定点，只会让运营误以为改动生效。
+       * 前端也已改为只读展示 + 跳转，不再提交这几项。
+       */
       const days = [
         ['damageWindowDays', '坏果包赔窗口'],
-        ['autoConfirmDays', '自动确认收货'],
-        ['afterSaleDays', '售后申请窗口'],
       ];
       const dayValues = {};
       for (let i = 0; i < days.length; i++) {
@@ -204,16 +206,12 @@ module.exports = {
         appId: baseValues.appId,
         operatorSubject: baseValues.operatorSubject,
         icpNo: baseValues.icpNo,
-        serviceFeeBp: serviceFeeBp,
-        techFeeMode: techFeeMode,
-        taxRateBp: taxRateBp,
         ...dayValues,
         deliverHours: deliverHours,
         overtimeRemindHours: overtimeRemindHours,
         expressWhitelist: baseValues.expressWhitelist,
         remoteProvinces: baseValues.remoteProvinces,
         licensePublic: intOf(q.licensePublic, before.licensePublic) ? 1 : 0,
-        foodQualRequired: intOf(q.foodQualRequired, before.foodQualRequired) ? 1 : 0,
         // 认证材料自动删除是法定要求（材料 24 小时内删除/匿名化），
         // 页面开关置灰不可关；这里也强制为 0（0 = 走定时任务删除），防绕过。
         materialAutoDelete: 0,

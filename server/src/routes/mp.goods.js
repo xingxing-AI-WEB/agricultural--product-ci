@@ -45,7 +45,7 @@ function shopBriefOf(d, g) {
   if (!shopId) return null;
   const s = (d.shops || []).filter(function (x) { return x.shopId === shopId; })[0];
   if (!s) return null;
-  const pv = shopLicense.publicView(s);
+  const pv = shopLicense.publicView(s, undefined, d);
   return {
     shopId: s.shopId,
     name: s.name,
