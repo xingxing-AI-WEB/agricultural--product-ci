@@ -53,9 +53,13 @@ const DEFAULTS = {
   stayTipSuffix: '（仅可捐赠，不可换零钱）',
   splashCampaignUrl: '',
   splashCampaignEnabled: 0,
+  // 客服与主体公示：about 页 / 帮助页直接展示，原先写死在 WXML 里
+  servicePhone: '',
+  serviceWechat: '',
+  serviceQrUrl: '',
 };
 
-/** 内容运营字段白名单：只读接口与保存共用，避免漏字段导致两端不一致 */
+/** 内容运营字段白名单：保存时逐字段取值 + 长度校验 */
 const CONTENT_KEYS = [
   'launchSloganTop',
   'launchHeroTitle',
@@ -72,14 +76,26 @@ const CONTENT_KEYS = [
   'stayTipSuffix',
   'splashCampaignUrl',
   'splashCampaignEnabled',
+  // 客服联系方式：about 页 / 帮助页直接展示
+  'servicePhone',
+  'serviceWechat',
+  'serviceQrUrl',
 ];
 
-/** 只取内容运营片段（供 C 端只读接口与证书模块复用） */
+/**
+ * 下发给 C 端的公示字段 = 内容运营字段 + 主体资质。
+ * 后三个本来就走 platformName/operatorSubject/icpNo 的保存逻辑，
+ * 不能塞进 CONTENT_KEYS（否则保存时会被当成文案字段重复处理），
+ * 这里单独合并，解决「关于我们页把公司名和备案号写死」的问题。
+ */
+const PUBLIC_KEYS = CONTENT_KEYS.concat(['platformName', 'operatorSubject', 'icpNo']);
+
+/** 只取可下发给 C 端的片段（供只读接口与证书模块复用） */
 function contentOf(d) {
   const all = module.exports.current(d);
   const out = {};
-  for (let i = 0; i < CONTENT_KEYS.length; i++) {
-    out[CONTENT_KEYS[i]] = all[CONTENT_KEYS[i]];
+  for (let i = 0; i < PUBLIC_KEYS.length; i++) {
+    out[PUBLIC_KEYS[i]] = all[PUBLIC_KEYS[i]];
   }
   return out;
 }
@@ -190,6 +206,8 @@ module.exports = {
         launchGoText: 16, launchFootTip: 40, appSubtitle: 40,
         certSlogan: 40, certHeroSlogan: 24, certCopyTpl: 120, stayTipSuffix: 40,
         splashCampaignUrl: 512,
+        // 客服联系方式
+        servicePhone: 24, serviceWechat: 64, serviceQrUrl: 512,
       };
       for (let i = 0; i < CONTENT_KEYS.length; i++) {
         const key = CONTENT_KEYS[i];

@@ -44,6 +44,11 @@ export interface PlatformConfig {
   stayTipSuffix: string
   splashCampaignUrl: string
   splashCampaignEnabled: number
+
+  /* ---------- 客服与主体公示（about 页 / 帮助页） ---------- */
+  servicePhone: string
+  serviceWechat: string
+  serviceQrUrl: string
 }
 
 export const platformConfigApi = {

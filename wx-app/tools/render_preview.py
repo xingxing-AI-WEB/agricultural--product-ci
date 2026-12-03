@@ -2302,7 +2302,15 @@ PAGE_DATA['pages/cert-list/index'] = {
 # 不补这一行，截图里的版本号永远是空的（真机有值，肉眼比对时最容易误判成「数据没到」）
 with open(os.path.join(ROOT, 'config', 'index.js'), encoding='utf-8') as _f:
     _cfg_ver = re.search(r"\n *version: '([^']+)'", _f.read())
-PAGE_DATA['pages/about/index'] = {'version': _cfg_ver.group(1) if _cfg_ver else ''}
+PAGE_DATA['pages/about/index'] = {
+    'version': _cfg_ver.group(1) if _cfg_ver else '',
+    # 主体与客服信息由运营端「平台设置」下发，预览用一份已配置的样例
+    'operatorSubject': '会泽县瓦窑农产品有限公司',
+    'icpNo': '滇ICP备2024056789号-1',
+    'servicePhone': '400-800-1234',
+    'serviceWechat': 'xiangshanji-service',
+    'serviceQrUrl': '/assets/images/launch-logo.png',
+}
 PAGE_DATA['pages/help/index'] = {
     'faqs': [
         {'id': 'order', 'title': '订单、支付与取消', 'open': True,
@@ -2356,13 +2364,13 @@ PAGE_DATA['pages/love-project-detail/index'] = {
         'outcomes': [
             {'id': 1, 'text': '已完成 12 位残友的打包技能培训',
              'subText': '提升了包装能力，增加就业机会',
-             'time': '11-20', 'costText': '¥18,000'},
+             'time': '11-20', 'costText': '18,000'},
             {'id': 2, 'text': '建成 2 个共享打包工位',
              'subText': '配备包装工具，供更多残友使用',
-             'time': '11-08', 'costText': '¥26,000'},
+             'time': '11-08', 'costText': '26,000'},
             {'id': 3, 'text': '首批物流补贴已发放',
              'subText': '减轻发货成本，帮助产品走出去',
-             'time': '10-26', 'costText': '¥12,000'},
+             'time': '10-26', 'costText': '12,000'},
         ],
         'updates': [
             {'date': '2024-11-15', 'title': '残友合作社完成首月对账', 'text': '合作社运营逐步走上正轨'},

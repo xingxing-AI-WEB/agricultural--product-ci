@@ -170,7 +170,9 @@ Page({
           }),
           fulfillSubText: f ? communitySubText(f.type, o.status) : '',
           totalText: money.fen2yuan(o.totalAmount),
-          freightText: o.freightAmount === 0 ? '包邮' : money.fen2yuan(o.freightAmount),
+          // 统一由 JS 出「已含货币符号」的文案：
+          // 之前 JS 给纯数字、WXML 再拼 '¥'，包邮时拼成「¥包邮」、非 0 时被二次拼接
+          freightText: o.freightAmount === 0 ? '包邮' : ('¥' + money.fen2yuan(o.freightAmount)),
           loveDeductText: money.fen2yuan(o.loveDeductFen || 0),
           payText: money.fen2yuan(o.payAmount),
           itemTotalQty: (o.items || []).reduce(function (s, i) { return s + i.qty; }, 0),

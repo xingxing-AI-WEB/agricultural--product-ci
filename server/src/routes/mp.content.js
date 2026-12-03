@@ -34,6 +34,13 @@ const DEFAULT_CONTENT = {
   stayTipSuffix: '（仅可捐赠，不可换零钱）',
   splashCampaignUrl: '',
   splashCampaignEnabled: 0,
+  // 客服与主体公示（about 页 / 帮助页展示）
+  servicePhone: '',
+  serviceWechat: '',
+  serviceQrUrl: '',
+  platformName: '乡善集',
+  operatorSubject: '',
+  icpNo: '',
 };
 
 module.exports = {

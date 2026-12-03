@@ -274,10 +274,54 @@
 /* 联系卡：左标题 + 右胶囊按钮 */
 .ab-contact-card {
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16rpx;
+  padding: 22rpx 28rpx;
+}
+
+/* 标题 + 客服按钮：沿用原设计稿的一行式 */
+.ab-contact-hd {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16rpx;
-  padding: 22rpx 28rpx;
+}
+
+/* 客服电话 / 微信号：运营配了才出现，等宽两列对齐 */
+.ab-contact-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding-top: 14rpx;
+  border-top: 1rpx solid #E6D7BC;
+  font-size: 25rpx;
+}
+
+.ab-contact-k { color: #7A6C58; }
+.ab-contact-v { color: #3B3226; font-weight: 600; }
+
+/* 客服二维码：居中展示，点击放大后可长按识别 */
+.ab-contact-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx solid #E6D7BC;
+}
+
+.ab-contact-qr-img {
+  width: 220rpx;
+  height: 220rpx;
+  border-radius: 12rpx;
+  background: #FFFDF6;
+}
+
+.ab-contact-qr-tip {
+  font-size: 22rpx;
+  color: #A79A84;
 }
 .ab-contact-lb {
   font-size: 32rpx;

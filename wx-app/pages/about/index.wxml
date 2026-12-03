@@ -100,20 +100,36 @@
     </view>
   </view>
 
-  <!-- 联系平台：一行式（设计稿 M10） -->
+  <!-- 联系平台（设计稿 M10）：标题行 + 客服入口 + 可变联系信息 -->
   <view class="ab-card ab-contact-card">
-    <view class="ab-contact-lb serif">联系平台</view>
-    <button class="ab-contact" open-type="contact" session-from="about-page">
-      <view class="ic ic-headset-green ab-contact-ic"></view>
-      <text>微信客服</text>
-    </button>
+    <view class="ab-contact-hd">
+      <view class="ab-contact-lb serif">联系平台</view>
+      <button class="ab-contact" open-type="contact" session-from="about-page">
+        <view class="ic ic-headset-green ab-contact-ic"></view>
+        <text>微信客服</text>
+      </button>
+    </view>
+    <!-- 客服电话：运营配了才显示，没配就整行不出现 -->
+    <view wx:if="{{servicePhone}}" class="ab-contact-row">
+      <text class="ab-contact-k">客服电话</text>
+      <text class="ab-contact-v">{{servicePhone}}</text>
+    </view>
+    <view wx:if="{{serviceWechat}}" class="ab-contact-row">
+      <text class="ab-contact-k">客服微信</text>
+      <text class="ab-contact-v">{{serviceWechat}}</text>
+    </view>
+    <!-- 客服二维码：点击可放大长按识别 -->
+    <view wx:if="{{serviceQrUrl}}" class="ab-contact-qr" bindtap="onPreviewQr">
+      <image class="ab-contact-qr-img" src="{{serviceQrUrl}}" mode="aspectFit" />
+      <text class="ab-contact-qr-tip">长按识别二维码添加客服</text>
+    </view>
   </view>
 
   <!-- 页脚（设计稿 M10）：主体 / 备案 / 客服电话 / 版本 / 红印章 -->
   <view class="ab-foot">
-    <view class="ab-foot-l">会泽县瓦窑农产品有限公司</view>
-    <view class="ab-foot-l">滇ICP备2024056789号-1</view>
-    <view class="ab-foot-l">客服电话：待配置后补充</view>
+    <view wx:if="{{operatorSubject}}" class="ab-foot-l">{{operatorSubject}}</view>
+    <view wx:if="{{icpNo}}" class="ab-foot-l">{{icpNo}}</view>
+    <view wx:if="{{servicePhone}}" class="ab-foot-l">客服电话：{{servicePhone}}</view>
     <view class="ab-foot-v">v{{version}}</view>
     <view class="ab-foot-seal serif">
       <text>乡</text><text>善</text><text>集</text>

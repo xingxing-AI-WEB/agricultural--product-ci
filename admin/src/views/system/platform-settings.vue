@@ -8,6 +8,7 @@
 import { onMounted, reactive, ref, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { platformConfigApi, type PlatformConfig } from '@/api/platformConfig'
+import { goodsApi } from '@/api/goods'
 import { useUserStore } from '@/store/user'
 import { PERM } from '@/config/constants'
 import { bp2pct, pct2bp } from '@/utils/rate'
@@ -68,6 +69,10 @@ const form = reactive({
   stayTipSuffix: '',
   splashCampaignUrl: '',
   splashCampaignEnabled: 0,
+  /* 客服与主体公示 */
+  servicePhone: '',
+  serviceWechat: '',
+  serviceQrUrl: '',
 })
 
 /** 内容运营字段（保存与脏检查共用一份，避免两处漏字段） */
@@ -77,10 +82,57 @@ const CONTENT_FIELDS = [
   'launchGoText', 'launchFootTip', 'appSubtitle',
   'certSlogan', 'certHeroSlogan', 'certCopyTpl', 'stayTipSuffix',
   'splashCampaignUrl', 'splashCampaignEnabled',
+  'servicePhone', 'serviceWechat', 'serviceQrUrl',
 ] as const
 
 const EXPRESS_OPTIONS = ['中通', '圆通', '申通', '韵达', '极兔', '邮政', '顺丰', '京东']
 const REMOTE_OPTIONS = ['新疆', '西藏', '青海', '内蒙古', '宁夏', '甘肃', '海南']
+
+/* ---------------- 客服二维码上传 ---------------- */
+const qrUploading = ref(false)
+
+/** 上传前拦一道：只收 png/jpg 且 ≤2MB，避免把大图塞进 base64 撑爆请求体 */
+function beforeQrUpload(file: File): boolean {
+  const okType = ['image/png', 'image/jpeg'].includes(file.type)
+  if (!okType) {
+    ElMessage.error('只支持 PNG / JPG')
+    return false
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    ElMessage.error('图片不能超过 2MB')
+    return false
+  }
+  return true
+}
+
+/** 走统一图片上传接口（scene=qr 落独立目录），只把返回的 url 存进表单 */
+async function uploadQr(opts: { file: File }): Promise<void> {
+  qrUploading.value = true
+  try {
+    const base64 = await fileToBase64(opts.file)
+    const ext = opts.file.type === 'image/png' ? 'png' : 'jpg'
+    const res = await goodsApi.uploadImage({ data: base64, ext, scene: 'qr' })
+    form.serviceQrUrl = res.url
+    ElMessage.success('二维码已上传，记得保存设置')
+  } catch {
+    ElMessage.error('上传失败')
+  } finally {
+    qrUploading.value = false
+  }
+}
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '')
+    reader.onerror = reject
+    reader.readAsDataURL(file)
+  })
+}
+
+function clearQr(): void {
+  form.serviceQrUrl = ''
+}
 
 function fill(c: PlatformConfig): void {
   form.platformName = c.platformName
@@ -278,16 +330,46 @@ onMounted(load)
                 </el-form-item>
               </el-col>
               <el-col :span="12">
-                <el-form-item label="客服微信">
+                <el-form-item label="客服电话">
+                  <el-input v-model="form.servicePhone" maxlength="24" placeholder="400-000-0000" />
+                </el-form-item>
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="客服微信号">
+                  <el-input v-model="form.serviceWechat" maxlength="64" placeholder="xiangshanji-service" />
+                </el-form-item>
+              </el-col>
+              <el-col :span="24">
+                <el-form-item label="客服二维码">
                   <div class="qr-box">
-                    <div class="qr-placeholder">二维码</div>
-                    <div class="qr-hint">小程序码图形，非实物照片</div>
+                    <div v-if="form.serviceQrUrl" class="qr-preview">
+                      <img :src="form.serviceQrUrl" alt="客服二维码" />
+                      <button class="qr-del" type="button" @click="clearQr">移除</button>
+                    </div>
+                    <el-upload
+                      v-else
+                      class="qr-upload"
+                      :show-file-list="false"
+                      accept="image/png,image/jpeg"
+                      :before-upload="beforeQrUpload"
+                      :http-request="uploadQr"
+                    >
+                      <div class="qr-placeholder">
+                        <span v-if="qrUploading">上传中…</span>
+                        <span v-else>点击上传二维码</span>
+                      </div>
+                    </el-upload>
+                    <div class="qr-hint">
+                      PNG/JPG，≤2MB。上传后用户端「关于我们 → 联系平台」可直接长按识别。
+                    </div>
                   </div>
                 </el-form-item>
               </el-col>
             </el-row>
           </el-form>
-          <div class="form-note">客服微信未配置时，用户端「关于我们」显示「待配置后补充」。</div>
+          <div class="form-note">
+            运营主体与备案号会下发到小程序「关于我们」页脚；客服信息未填时该行不展示，不会出现「待配置后补充」这类占位文案。
+          </div>
         </PanelCard>
 
         <!-- 交易与费率 -->
@@ -589,6 +671,50 @@ onMounted(load)
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.qr-preview {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid hsl(var(--border));
+}
+
+.qr-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.qr-del {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 20px;
+  border: 0;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 11px;
+  cursor: pointer;
+  line-height: 20px;
+}
+
+.qr-del:hover { background: rgba(0, 0, 0, 0.72); }
+
+.qr-upload :deep(.el-upload) {
+  display: block;
+}
+
+.qr-upload .qr-placeholder {
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.qr-upload .qr-placeholder:hover {
+  border-color: var(--green-700, #2f5c46);
+  color: var(--green-700, #2f5c46);
 }
 
 .qr-placeholder {
