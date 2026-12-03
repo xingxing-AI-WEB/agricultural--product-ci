@@ -48,6 +48,7 @@ const DEFAULTS = {
   launchFootTip: '汇聚乡村善意 · 轻点屏幕即可进入',
   appSubtitle: '助残增收 · 产地直供 · 乡村振兴',
   certSlogan: '助残公益 · 乡村振兴',
+  certHeroSlogan: '善意让生活更有力',
   certCopyTpl: '感谢你与乡善集携手，为「{name}」{action}',
   stayTipSuffix: '（仅可捐赠，不可换零钱）',
   splashCampaignUrl: '',
@@ -66,6 +67,7 @@ const CONTENT_KEYS = [
   'launchFootTip',
   'appSubtitle',
   'certSlogan',
+  'certHeroSlogan',
   'certCopyTpl',
   'stayTipSuffix',
   'splashCampaignUrl',
@@ -186,7 +188,7 @@ module.exports = {
         launchSloganTop: 60, launchHeroTitle: 20, launchHeroSide: 60,
         launchNote1: 20, launchNote2: 20, launchNote3: 20,
         launchGoText: 16, launchFootTip: 40, appSubtitle: 40,
-        certSlogan: 40, certCopyTpl: 120, stayTipSuffix: 40,
+        certSlogan: 40, certHeroSlogan: 24, certCopyTpl: 120, stayTipSuffix: 40,
         splashCampaignUrl: 512,
       };
       for (let i = 0; i < CONTENT_KEYS.length; i++) {

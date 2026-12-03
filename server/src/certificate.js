@@ -47,6 +47,24 @@ function brandOf(d) {
   return out;
 }
 
+/**
+ * 证书封面照片上的手写大字（设计稿 M47 的「善意让生活更有力」）。
+ * 与 brand.slogan（落在朱红圆章里的小字）是两回事：
+ *   - heroSlogan 是封面视觉大字，字号大、占位少，运营可改；
+ *   - brand.slogan 是印章里的落款标语。
+ * 之前 WXML 绑的是 item.slogan，服务端从没返回过这个字段，
+ * 线上那一行其实是空的 —— 预览里看得见是因为 fixture 补了数据。
+ */
+function heroSloganOf(d) {
+  try {
+    const content = require('./routes/admin/platformSettings').contentOf(d);
+    if (content && content.certHeroSlogan) return String(content.certHeroSlogan);
+  } catch (e) {
+    // 读不到用默认
+  }
+  return '善意让生活更有力';
+}
+
 /** 没有指向具体农户时（公共池捐赠）的配图：助残专区现成的公益图 */
 const CERT_PHOTO_FALLBACK = '/assets/images/charity-1.jpg';
 
@@ -210,6 +228,8 @@ function certView(d, x, forMp) {
     photo: targetProject && targetProject.cover ? targetProject.cover : photoOf(d, targetFarmerId),
     avatar: avatarOf(d, x.userId),
     copy: copyOf(partnerSeq, targetName, amountText, d),
+    // 封面手写大字（WXML 绑 item.slogan）；与 brand.slogan（印章小字）分开
+    slogan: heroSloganOf(d),
     brand: brandOf(d),
     // 兼容字段：老页面按 template 取文案的地方不报错（底图已不再使用）
     template: {

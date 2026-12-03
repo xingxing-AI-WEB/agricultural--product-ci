@@ -39,6 +39,7 @@ export interface PlatformConfig {
   launchFootTip: string
   appSubtitle: string
   certSlogan: string
+  certHeroSlogan: string
   certCopyTpl: string
   stayTipSuffix: string
   splashCampaignUrl: string

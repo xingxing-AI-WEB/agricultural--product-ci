@@ -63,6 +63,7 @@ const form = reactive({
   launchFootTip: '',
   appSubtitle: '',
   certSlogan: '',
+  certHeroSlogan: '',
   certCopyTpl: '',
   stayTipSuffix: '',
   splashCampaignUrl: '',
@@ -74,7 +75,7 @@ const CONTENT_FIELDS = [
   'launchSloganTop', 'launchHeroTitle', 'launchHeroSide',
   'launchNote1', 'launchNote2', 'launchNote3',
   'launchGoText', 'launchFootTip', 'appSubtitle',
-  'certSlogan', 'certCopyTpl', 'stayTipSuffix',
+  'certSlogan', 'certHeroSlogan', 'certCopyTpl', 'stayTipSuffix',
   'splashCampaignUrl', 'splashCampaignEnabled',
 ] as const
 
@@ -463,7 +464,11 @@ onMounted(load)
             </el-form-item>
             <el-form-item label="证书落款标语">
               <el-input v-model="form.certSlogan" maxlength="40" show-word-limit placeholder="助残公益 · 乡村振兴" />
-              <div class="fld-tip">印在证书品牌名下方，已发出的证书也会随之更新</div>
+              <div class="fld-tip">印在朱红圆章里的小字落款，已发出的证书也会随之更新</div>
+            </el-form-item>
+            <el-form-item label="证书封面大字">
+              <el-input v-model="form.certHeroSlogan" maxlength="24" show-word-limit placeholder="善意让生活更有力" />
+              <div class="fld-tip">压在证书封面照片上的手写风格大字，建议 6–10 字，最多 24 字</div>
             </el-form-item>
             <el-form-item label="证书寄语模板">
               <el-input

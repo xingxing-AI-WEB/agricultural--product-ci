@@ -4181,6 +4181,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         launchFootTip: '汇聚乡村善意 · 轻点屏幕即可进入',
         appSubtitle: '助残增收 · 产地直供 · 乡村振兴',
         certSlogan: '助残公益 · 乡村振兴',
+        certHeroSlogan: '善意让生活更有力',
         certCopyTpl: '感谢你与乡善集携手，为「{name}」{action}',
         stayTipSuffix: '（仅可捐赠，不可换零钱）',
         splashCampaignUrl: '',
