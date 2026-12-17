@@ -113,8 +113,8 @@ async function load(): Promise<void> {
 async function loadSubjects(): Promise<void> {
   try {
     const [s, f] = await Promise.all([
-      shopApi.list({ pageNum: 1, pageSize: 500 }),
-      farmerApi.list({ certStatus: 'all', pageNum: 1, pageSize: 500 }),
+      shopApi.list({ pageNum: 1, pageSize: BIZ.MAX_PAGE_SIZE }),
+      farmerApi.list({ certStatus: 'all', pageNum: 1, pageSize: BIZ.MAX_PAGE_SIZE }),
     ])
     shops.value = s.list.map((x) => ({ shopId: x.shopId, name: x.name }))
     farmers.value = f.list.map((x) => ({ id: x.id, name: x.name }))

@@ -110,6 +110,13 @@ Page({
     storyTopPad: 30,
     // 署名比字幕晚一步出现，跟着「先看完一句话」的节奏
     showWho: false,
+    /*
+     * 上滑引导（2026-12-14）：只在首条展示 3 秒后淡出。
+     * showSwipeHint  控制是否渲染
+     * swipeHintLeaving 控制淡出动画类（先加 class 过渡，再从 DOM 移除）
+     */
+    showSwipeHint: false,
+    swipeHintLeaving: false,
     unread: 0,
     /* ---------- 关爱他一下（完整版） ---------- */
     care: {
@@ -201,14 +208,57 @@ Page({
     }
     this.startCarePoll();
     this.refreshCare(false);
+    /*
+     * 上滑引导：只在「首条已就绪」且本次会话还没展示过时启动一次。
+     * 放在 onShow 而不是 onLoad：onLoad 时 stories 还没拉到，
+     * 提示会浮在空屏/骨架上面，看起来像卡住了。
+     */
+    if (Number(this.data.index) === 0 && (this.data.stories || []).length > 0) {
+      this.scheduleSwipeHint();
+    }
   },
 
   onHide: function () {
     // 离开页面必须暂停：video 是原生组件，不暂停会一直在后台出声
     this._resumeVideo = !!this.data.videoOn;
     this.pauseVideo();
+    // 内容效果（S3）：离开页面 = 结束本条停留（避免把后台时间算进 dwellMs）
+    this.trackStoryLeave();
     this.stopCarePoll();
     this.stopChromeTimer();
+    // 上滑引导的定时器也要清：否则页面已隐藏还在 setData
+    this.stopSwipeHint();
+  },
+
+  /*
+   * 上滑引导：只在首条显示 3 秒后淡出。
+   *
+   * 取舍（2026-12-14 与产品确认）：
+   *   · 常驻提示会长期压住视频画面，且老用户不需要 —— 所以不能常驻；
+   *   · 完全去掉又让新用户不知道怎么翻页 —— 所以留一次。
+   * 折中：首条出现时展示 3 秒（淡出动画 0.4s 在 wxss 里），之后无论
+   * 用户是否翻过页都不再出现（this._swipeHintDone 记忆）。
+   */
+  scheduleSwipeHint: function () {
+    if (this._swipeHintDone) return;
+    this._swipeHintDone = true;
+    this.setData({ showSwipeHint: true, swipeHintLeaving: false });
+    const self = this;
+    // 3 秒后进入淡出态（wxss 里 opacity 过渡 0.4s），再 0.4s 后从 DOM 移除
+    this._swipeHintTimer = setTimeout(function () {
+      self.setData({ swipeHintLeaving: true });
+      self._swipeHintTimer = setTimeout(function () {
+        self.setData({ showSwipeHint: false, swipeHintLeaving: false });
+      }, 400);
+    }, 3000);
+  },
+
+  /** 清掉上滑引导的定时器（onHide / onUnload 调用） */
+  stopSwipeHint: function () {
+    if (this._swipeHintTimer) {
+      clearTimeout(this._swipeHintTimer);
+      this._swipeHintTimer = null;
+    }
   },
 
   onUnload: function () {
@@ -216,8 +266,10 @@ Page({
     if (this._careTimer) clearTimeout(this._careTimer);
     if (this._stayTimer) clearTimeout(this._stayTimer);
     if (this._pfTimer) clearTimeout(this._pfTimer);
+    this.stopSwipeHint();
     this.stopCarePoll();
     this.stopChromeTimer();
+    this.trackStoryLeave();
     this.stopVideo();
     this.clearVideoLoadGuard();
     track.flushOnUnload();
@@ -279,9 +331,17 @@ Page({
             videoRatio: videoOn ? 0 : 100,
           }),
           function () {
+            /*
+             * 上滑引导（2026-12-14）：首条数据就绪后再启动。
+             * 这里才是「真正能上滑」的时机 —— onShow 那次可能 stories 还是空数组。
+             * scheduleSwipeHint 内部有 _swipeHintDone 记忆，重复调用不会重放。
+             */
+            if (list.length > 0) self.scheduleSwipeHint();
             // 必须等 setData 落地（video 组件真正挂载）再取 context，否则 play() 静默无效
             if (videoOn) { self.playVideo(); self.startVideoLoadGuard(); }
             self.scheduleChromeHide();
+            // 内容效果（S3）：首条进入视口 = 曝光
+            if (first) self.trackStoryExposure(first);
             // 两层预取并存，各管一段：
             //   1) prefetchNextVideo：把下一条视频下载到本机临时文件，playUrl 直接用它（翻页零等待）
             //   2) schedulePrefetch：给封面图进图片缓存 + 系统层预热视频（覆盖无 onPlay 的场景）
@@ -413,6 +473,38 @@ Page({
     this._videoCtx = null;
   },
 
+  /* ---------------- 内容效果埋点（S3：曝光 / 起播 / 完播 / 停留） ----------------
+   * 这几个事件是运营端「内容数据看板」的唯一数据源，口径见 server/src/contentStats.js：
+   *   story_exposure  —— 这条进入视口（loadFeed 首条 / 翻页 / 切到）
+   *   story_play      —— video 真正起播（bindplay）
+   *   story_complete  —— 播完（bindended）
+   *   story_leave     —— 离开这条时上报停留时长 dwellMs
+   * 曝光必须带 storyVideoId + farmerId（看板按视频/农户/商品三维归因）。
+   * 无视频（图片分支）也照常算曝光与停留：它同样是内容流的一条。
+   */
+  trackStoryExposure: function (story) {
+    if (!story || !story.storyVideoId) return;
+    this._storyShownAt = Date.now();
+    this._storyShownId = Number(story.storyVideoId);
+    track.track('story_exposure', {
+      storyVideoId: Number(story.storyVideoId),
+      farmerId: Number(story.farmerId || 0),
+      goodsId: Number(story.goodsId || 0),
+    }, 'home');
+  },
+
+  /** 离开当前条时上报停留（不重复上报：同一段停留只算一次） */
+  trackStoryLeave: function () {
+    if (!this._storyShownId || !this._storyShownAt) return;
+    const dwellMs = Math.max(0, Date.now() - this._storyShownAt);
+    track.track('story_leave', {
+      storyVideoId: this._storyShownId,
+      dwellMs: dwellMs,
+    }, 'home');
+    this._storyShownAt = 0;
+    this._storyShownId = 0;
+  },
+
   playVideo: function () {
     if (!this.data.videoOn) return;
     try {
@@ -489,7 +581,7 @@ Page({
     if (Object.keys(patch).length) this.setData(patch);
   },
 
-  /** 播放/暂停事件回写状态：UI 先动、事件后到，两者必须能对上 */
+  /** 起播成功：收掉「加载中」占位（商品图不再当封面用），并停掉慢加载兜底计时 */
   onVideoPlay: function () {
     // 起播成功：收掉「加载中」占位（商品图不再当封面用），并停掉慢加载兜底计时
     this.clearVideoLoadGuard();
@@ -499,6 +591,15 @@ Page({
     // 起播即预取：本地落盘（prefetchNextVideo）+ 封面/系统预热（schedulePrefetch），两者互补
     this.prefetchNextVideo();
     this.schedulePrefetch();
+    // 内容效果（S3）：起播事件，按视频归因
+    const cur = this.data.current || {};
+    if (cur.storyVideoId) {
+      track.track('story_play', {
+        storyVideoId: Number(cur.storyVideoId),
+        farmerId: Number(cur.farmerId || 0),
+        goodsId: Number(cur.goodsId || 0),
+      }, 'home');
+    }
   },
 
   onVideoPause: function () {
@@ -513,6 +614,14 @@ Page({
 
   /** 播完 → 自动切下一条（短视频的节奏）；配置关掉 autoNext 就停在最后一句 */
   onVideoEnded: function () {
+    // 内容效果（S3）：完播事件（客户端判定 ≥90% 进度 / bindended 触发即算）
+    const cur = this.data.current || {};
+    if (cur.storyVideoId) {
+      track.track('story_complete', {
+        storyVideoId: Number(cur.storyVideoId),
+        farmerId: Number(cur.farmerId || 0),
+      }, 'home');
+    }
     if (!STORY_VIDEO.autoNext) return;
     this.onNext();
   },
@@ -878,6 +987,8 @@ Page({
     if (!cur) return;
     const videoOn = this.videoPlayable(cur);
     const self = this;
+    // 内容效果（S3）：离开上一条 → 上报停留；新条进入视口 → 曝光
+    this.trackStoryLeave();
     // 先停上一条：不清的话它会继续在后台播，两条声音叠在一起
     this.stopVideo();
     this.setData(
@@ -895,6 +1006,8 @@ Page({
       function () {
         if (videoOn) { self.playVideo(); self.startVideoLoadGuard(); }
         self.scheduleChromeHide();
+        // 内容效果（S3）：新条进入视口 = 曝光
+        self.trackStoryExposure(cur);
         if (next >= list.length - 3) self.loadMoreStories();
       }
     );
@@ -917,6 +1030,8 @@ Page({
     if (!cur) return;
     const videoOn = this.videoPlayable(cur);
     const self = this;
+    // 内容效果（S3）：离开上一条上报停留，新条进入视口 = 曝光
+    this.trackStoryLeave();
     this.stopVideo();
     this.setData(
       Object.assign(this.resetPlayer(), {
@@ -931,6 +1046,7 @@ Page({
       function () {
         if (videoOn) { self.playVideo(); self.startVideoLoadGuard(); }
         self.scheduleChromeHide();
+        self.trackStoryExposure(cur);
       }
     );
     this.fadeWho();
@@ -1028,9 +1144,19 @@ Page({
       storyVideoId: cur.storyVideoId,
       goodsId: cur.goodsId || 0,
     }, 'home');
+    // 内容效果（S3）：故事流 → 进店，用于「进店率」归因
+    track.track('story_to_store', {
+      storyVideoId: Number(cur.storyVideoId || 0),
+      farmerId: Number(cur.farmerId || 0),
+      goodsId: Number(cur.goodsId || 0),
+    }, 'home');
     api.reportStoryClick(cur.storyVideoId);
     if (Number(cur.goodsCount || 0) === 1 && cur.goodsId) {
-      wx.navigateTo({ url: '/pages/goods-detail/index?goodsId=' + cur.goodsId });
+      // 单商品店直接进详情：把来源视频带下去，下单时才能归因
+      wx.navigateTo({
+        url: '/pages/goods-detail/index?goodsId=' + cur.goodsId +
+          '&from=home_story&storyVideoId=' + (cur.storyVideoId || 0),
+      });
       return;
     }
     wx.navigateTo({ url: this.storyUrlOf(cur) });

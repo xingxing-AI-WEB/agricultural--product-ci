@@ -35,8 +35,8 @@
   min-height: 62rpx;
   box-sizing: border-box;
   border-radius: 50%;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -64,8 +64,8 @@
   position: relative;
   margin: 0 18rpx;
   padding: 12rpx 12rpx 26rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
   border-radius: 20rpx;
   box-shadow: 0 6rpx 0 rgba(230, 215, 188, 0.5), 0 12rpx 26rpx rgba(90, 70, 40, 0.07);
 }
@@ -121,7 +121,7 @@
   margin-left: 8rpx;
   border-top: 22rpx solid transparent;
   border-bottom: 22rpx solid transparent;
-  border-left: 34rpx solid #FFFDF6;
+  border-left: 34rpx solid var(--paper);
 }
 /* 右上角静音切换：胶囊文字按钮，选中态随静音状态变化 */
 .d-hero-mute {
@@ -133,7 +133,7 @@
   border-radius: 999rpx;
   background: rgba(20, 18, 14, 0.55);
   font-size: 22rpx;
-  color: #FFFDF6;
+  color: var(--paper);
 }
 /* 左下角「视频」标识 */
 .d-hero-vtag {
@@ -145,7 +145,7 @@
   border-radius: 999rpx;
   background: rgba(20, 18, 14, 0.55);
   font-size: 22rpx;
-  color: #FFFDF6;
+  color: var(--paper);
 }
 /* 视频加载失败浮层：保留封面底，给出重试 */
 .d-hero-verr {
@@ -159,14 +159,14 @@
   gap: 20rpx;
   background: rgba(20, 18, 14, 0.45);
   font-size: 26rpx;
-  color: #FFFDF6;
+  color: var(--paper);
 }
 .d-hero-verr-btn {
   padding: 10rpx 44rpx;
   border-radius: 999rpx;
-  background: #FFFDF6;
+  background: var(--paper);
   font-size: 26rpx;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 /* 弱网加载提示 */
 .d-hero-vload {
@@ -178,7 +178,7 @@
   border-radius: 999rpx;
   background: rgba(20, 18, 14, 0.55);
   font-size: 22rpx;
-  color: #FFFDF6;
+  color: var(--paper);
 }
 
 .d-hero {
@@ -202,7 +202,7 @@
   justify-content: center;
   background: #F1E6D1;
   font-size: 26rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .d-hero-sk {
   width: 100%;
@@ -223,7 +223,7 @@
 
 /* ---------------- 内容区 ---------------- */
 .d-main {
-  background: #FBF6E8;
+  background: var(--cream);
   margin-top: 18rpx;
   position: relative;
   z-index: 2;
@@ -243,20 +243,20 @@
   font-size: 62rpx;
   font-weight: 900;
   line-height: 1;
-  color: #C9642F;
+  color: var(--amber-600);
 }
 .d-price .cur {
   font-size: 30rpx;
 }
 .d-origin {
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   text-decoration: line-through;
 }
 .d-sold {
   margin-left: auto;
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 .d-name {
@@ -265,7 +265,7 @@
   font-weight: 700;
   line-height: 1.5;
   margin: 15rpx 0 19rpx;
-  color: #3B3226;
+  color: var(--ink);
   letter-spacing: 1rpx;
 }
 
@@ -276,8 +276,8 @@
   gap: 10rpx;
   margin-top: 18rpx;
   padding: 16rpx 20rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
   border-radius: 12rpx;
   box-shadow: 0 3rpx 0 rgba(230, 215, 188, 0.4);
 }
@@ -289,23 +289,23 @@
 .d-review-t {
   font-size: 24rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .d-review-rate {
   font-size: 22rpx;
-  color: #C9642F;
-  background: #FAE6D2;
+  color: var(--amber-600);
+  background: var(--amber-100);
   border-radius: 5rpx;
   padding: 2rpx 10rpx;
 }
 .d-review-muted {
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .d-review-avg {
   margin-left: auto;
   font-size: 21rpx;
-  color: #2F5C46;
+  color: var(--green-700);
   font-weight: 600;
 }
 .d-review-arw {
@@ -320,8 +320,8 @@
   margin-top: 20rpx;
   font-size: 22rpx;
   font-weight: 600;
-  color: #2F5C46;
-  background: #DDE9DA;
+  color: var(--green-700);
+  background: var(--green-100);
   border-radius: 6rpx;
   padding: 6rpx 14rpx;
   letter-spacing: 0.5rpx;
@@ -354,8 +354,8 @@
   width: 73rpx;
   height: 73rpx;
   border-radius: 50%;
-  background: #FFFDF6;
-  border: 1rpx dashed #8FB3A0;
+  background: var(--paper);
+  border: 1rpx dashed var(--green-300);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -373,11 +373,11 @@
   font-family: Georgia, "Songti SC", serif;
   font-size: 26rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .farmer-st {
   font-size: 20rpx;
-  color: #2F5C46;
+  color: var(--green-700);
   margin-top: 4rpx;
 }
 .farmer-more {
@@ -385,7 +385,7 @@
   align-items: center;
   gap: 4rpx;
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   flex-shrink: 0;
 }
 .farmer-more-ic {
@@ -403,8 +403,8 @@
 .farmer-story-btn {
   padding: 10rpx 18rpx;
   border-radius: 999rpx;
-  background: #2F5C46;
-  color: #FFFDF6;
+  background: var(--green-700);
+  color: var(--paper);
   font-size: 20rpx;
   font-weight: 600;
   box-shadow: 0 3rpx 0 #1C382B;
@@ -416,8 +416,8 @@
   padding: 9rpx 16rpx;
   border-radius: 999rpx;
   border: 1rpx solid #DCCBAB;
-  background: #FFFDF6;
-  color: #7A6C58;
+  background: var(--paper);
+  color: var(--ink-2);
   font-size: 20rpx;
 }
 .farmer-enter-ic {
@@ -429,8 +429,8 @@
 .d-ship-info {
   margin-top: 18rpx;
   padding: 18rpx 22rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
   border-radius: 12rpx;
   box-shadow: 0 3rpx 0 rgba(230, 215, 188, 0.4);
 }
@@ -450,12 +450,12 @@
 .d-ship-info-k {
   width: 104rpx;
   flex-shrink: 0;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .d-ship-info-v {
   flex: 1;
   min-width: 0;
-  color: #3B3226;
+  color: var(--ink);
   line-height: 1.6;
 }
 
@@ -476,7 +476,7 @@
   flex: 1;
   min-width: 0;
   font-size: 21rpx;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 
 .d-license-ic {
@@ -487,16 +487,16 @@
 }
 
 .d-license-hover {
-  background: #FBF6E8;
+  background: var(--cream);
 }
 
 /* ---------------- 规格 / 数量 ---------------- */
 .opt-card {
-  background: #FFFDF6;
+  background: var(--paper);
   border-radius: 16rpx;
   margin-top: 23rpx;
   padding: 27rpx;
-  border: 1rpx solid #E6D7BC;
+  border: 1rpx solid var(--line);
   box-shadow: 0 4rpx 0 rgba(230, 215, 188, 0.42);
 }
 .opt-t {
@@ -506,7 +506,7 @@
   font-weight: 700;
   margin-bottom: 19rpx;
   padding-left: 16rpx;
-  color: #3B3226;
+  color: var(--ink);
   letter-spacing: 1rpx;
 }
 .opt-t::before {
@@ -517,7 +517,7 @@
   width: 6rpx;
   height: 24rpx;
   border-radius: 4rpx;
-  background: #D97838;
+  background: var(--amber-500);
   transform: skewY(-10deg);
 }
 
@@ -531,18 +531,18 @@
   padding: 12rpx 26rpx;
   border-radius: 8rpx;
   border: 1rpx dashed #DCCBAB;
-  color: #7A6C58;
-  background: #FBF6E8;
+  color: var(--ink-2);
+  background: var(--cream);
 }
 .sp.on {
   border-style: solid;
-  border-color: #2F5C46;
-  color: #2F5C46;
-  background: #DDE9DA;
+  border-color: var(--green-700);
+  color: var(--green-700);
+  background: var(--green-100);
   font-weight: 600;
 }
 .sp.off {
-  color: #A79A84;
+  color: var(--ink-3);
   background: #F1E6D1;
   border-color: #EADCC2;
 }
@@ -558,7 +558,7 @@
 }
 .stock-tip {
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   margin-top: 17rpx;
 }
 
@@ -574,11 +574,11 @@
   align-items: center;
   gap: 8rpx;
   font-size: 20rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   padding: 10rpx 18rpx;
   border-radius: 6rpx;
   border: 1rpx dashed #DCCBAB;
-  background: #FFFDF6;
+  background: var(--paper);
 }
 .svc-ic {
   width: 26rpx;
@@ -587,7 +587,7 @@
 
 .d-desc {
   font-size: 24rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   line-height: 1.9;
 }
 
@@ -595,7 +595,7 @@
 .promo {
   margin-top: 23rpx;
   padding: 25rpx 27rpx;
-  background: #F8EBCB;
+  background: var(--gold-100);
   border: 1rpx dashed #E2C887;
   border-radius: 12rpx;
   position: relative;
@@ -619,17 +619,17 @@
   font-family: Georgia, "Songti SC", serif;
   font-size: 27rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .promo-d {
   margin-top: 10rpx;
   font-size: 22rpx;
   line-height: 1.8;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .promo-strong {
   font-weight: 700;
-  color: #C9642F;
+  color: var(--amber-600);
 }
 .promo-ft {
   display: flex;
@@ -646,7 +646,7 @@
   font-size: 22rpx;
   font-weight: 600;
   color: #fff;
-  background: #2F5C46;
+  background: var(--green-700);
   border-radius: 10rpx;
   box-shadow: 0 4rpx 0 #1C382B;
 }
@@ -657,7 +657,7 @@
   flex: 1;
   font-size: 19rpx;
   line-height: 1.5;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 /* ---------------- 底部操作栏 ---------------- */
@@ -667,7 +667,7 @@
   right: 0;
   bottom: 0;
   z-index: 96;
-  background: #FFFDF6;
+  background: var(--paper);
   display: flex;
   align-items: center;
   gap: 15rpx;
@@ -688,9 +688,9 @@
   align-items: center;
   justify-content: center;
   gap: 12rpx;
-  background: #FFFDF6;
-  border-top: 1rpx solid #E6D7BC;
-  color: #7A6C58;
+  background: var(--paper);
+  border-top: 1rpx solid var(--line);
+  color: var(--ink-2);
   font-size: 24rpx;
 }
 .d-own-ic {
@@ -704,7 +704,7 @@
   align-items: center;
   gap: 4rpx;
   font-size: 18rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   width: 76rpx;
   flex-shrink: 0;
 }
@@ -714,7 +714,7 @@
 }
 .d-btn-buy {
   flex: 1;
-  background: linear-gradient(180deg, #4A7A60 0%, #2F5C46 100%);
+  background: linear-gradient(180deg, var(--green-500) 0%, var(--green-700) 100%);
   color: #fff;
   font-family: Georgia, "Songti SC", serif;
   font-weight: 700;
@@ -735,7 +735,7 @@
   align-items: center;
   justify-content: center;
   padding: 260rpx 60rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .d-empty-ic {
   width: 130rpx;
@@ -745,17 +745,17 @@
 .d-empty-t {
   font-family: Georgia, "Songti SC", serif;
   font-size: 31rpx;
-  color: #3B3226;
+  color: var(--ink);
   font-weight: 700;
 }
 .d-empty-d {
   font-size: 24rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   margin-top: 14rpx;
 }
 .d-empty-btn {
   margin-top: 44rpx;
-  background: linear-gradient(180deg, #4A7A60 0%, #2F5C46 100%);
+  background: linear-gradient(180deg, var(--green-500) 0%, var(--green-700) 100%);
   color: #fff;
   border-radius: 14rpx;
   padding: 19rpx 60rpx;
@@ -778,7 +778,7 @@
   margin-top: 18rpx;
   padding: 18rpx 22rpx;
   border-radius: 10rpx;
-  background: #FAE6D2;
+  background: var(--amber-100);
   border: 1rpx dashed #E2B48C;
 }
 .d-ship-hd {
@@ -789,11 +789,11 @@
 .d-ship-t {
   font-size: 24rpx;
   font-weight: 600;
-  color: #C9642F;
+  color: var(--amber-600);
 }
 .d-ship-d {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .d-ship-bar {
   height: 10rpx;
@@ -805,12 +805,12 @@
 .d-ship-fill {
   height: 100%;
   border-radius: 4rpx;
-  background: #C9642F;
+  background: var(--amber-600);
 }
 .d-ship-w {
   margin-top: 8rpx;
   font-size: 19rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 /* ---------------- 售后标准 ---------------- */
@@ -821,7 +821,7 @@
   padding: 8rpx 0;
   font-size: 23rpx;
   line-height: 1.75;
-  color: #3B3226;
+  color: var(--ink);
 }
 .d-as-num {
   flex: 0 0 auto;
@@ -829,8 +829,8 @@
   height: 32rpx;
   margin-top: 4rpx;
   border-radius: 50%;
-  background: #DDE9DA;
-  color: #2F5C46;
+  background: var(--green-100);
+  color: var(--green-700);
   font-size: 19rpx;
   font-weight: 700;
   line-height: 32rpx;
@@ -857,28 +857,34 @@
   flex: 1;
   font-size: 20rpx;
   line-height: 1.7;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 
 /* ---------------- 推广悬浮气泡 ---------------- */
 .d-promo-float {
   position: fixed;
   right: 0;
-  bottom: calc(230rpx + env(safe-area-inset-bottom));
+  /*
+   * 2026-12-07：原来 bottom 是 230rpx+safe，浮泡高约 200rpx，
+   * 恰好压在「再买 ¥36.20 包邮 / 满 ¥49.00 包邮」那一行的右半边
+   * （截图核对：右侧「满 ¥49.00 包邮」被整块盖住）。
+   * 上移到 300rpx，让开包邮进度条区域；同时收窄到 96rpx 减少横向侵入。
+   */
+  bottom: calc(300rpx + env(safe-area-inset-bottom));
   z-index: 94;
-  width: 104rpx;
-  min-width: 104rpx;
-  max-width: 104rpx;
+  width: 96rpx;
+  min-width: 96rpx;
+  max-width: 96rpx;
   margin: 0;
-  padding: 16rpx 10rpx;
+  padding: 14rpx 8rpx;
   border-radius: 18rpx 0 0 18rpx;
-  background: linear-gradient(155deg, #D97838 0%, #C9642F 100%);
+  background: linear-gradient(155deg, var(--amber-500) 0%, var(--amber-600) 100%);
   box-shadow: 0 6rpx 0 #8E3F1B, 0 10rpx 22rpx rgba(181, 86, 39, 0.3);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2rpx;
-  color: #FFFDF6;
+  color: var(--paper);
   line-height: 1.3;
   transform: none;
 }
@@ -924,7 +930,7 @@
 .d-sheet {
   width: 100%;
   max-height: 70vh;
-  background: #FBF6E8;
+  background: var(--cream);
   border-radius: 28rpx 28rpx 0 0;
   padding: 30rpx 30rpx calc(env(safe-area-inset-bottom) + 24rpx);
   display: flex;
@@ -941,11 +947,11 @@
   font-family: Georgia, "Songti SC", serif;
   font-size: 31rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .d-sheet-rate {
   font-size: 21rpx;
-  color: #C9642F;
+  color: var(--amber-600);
 }
 .d-sheet-close {
   margin-left: auto;
@@ -954,9 +960,9 @@
   line-height: 48rpx;
   text-align: center;
   border-radius: 50%;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
-  color: #7A6C58;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
+  color: var(--ink-2);
   font-size: 36rpx;
 }
 .d-sheet-list {
@@ -967,7 +973,7 @@
   padding: 70rpx 0;
   text-align: center;
   font-size: 24rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .d-sheet-retry {
   margin: 0 auto 20rpx;
@@ -975,8 +981,8 @@
   text-align: center;
   padding: 12rpx 0;
   border-radius: 999rpx;
-  background: #2F5C46;
-  color: #FFFDF6;
+  background: var(--green-700);
+  color: var(--paper);
   font-size: 23rpx;
 }
 .d-review-row {
@@ -990,49 +996,49 @@
 }
 .d-review-nm {
   font-size: 23rpx;
-  color: #3B3226;
+  color: var(--ink);
   font-weight: 600;
 }
 .d-review-stars {
   font-size: 19rpx;
-  color: #A8842F;
-  background: #F8EBCB;
+  color: var(--gold-700);
+  background: var(--gold-100);
   border-radius: 5rpx;
   padding: 1rpx 8rpx;
 }
 .d-review-tm {
   margin-left: auto;
   font-size: 19rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .d-review-content {
   margin-top: 12rpx;
   font-size: 24rpx;
   line-height: 1.8;
-  color: #3B3226;
+  color: var(--ink);
 }
 .d-review-spec {
   margin-top: 8rpx;
   font-size: 19rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .d-review-reply {
   margin-top: 12rpx;
   padding: 12rpx 16rpx;
   border-radius: 10rpx;
-  background: #DDE9DA;
+  background: var(--green-100);
 }
 .d-review-reply-lb {
   display: block;
   font-size: 19rpx;
   font-weight: 600;
-  color: #2F5C46;
+  color: var(--green-700);
   margin-bottom: 4rpx;
 }
 .d-review-reply-tx {
   font-size: 21rpx;
   line-height: 1.7;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 
 
@@ -1059,7 +1065,7 @@
 .d-tags .tag-chip {
   border: none;
   background: #E7EFE6;
-  color: #2F5C46;
+  color: var(--green-700);
   border-radius: 999rpx;
   padding: 8rpx 22rpx;
   font-size: 22rpx;
@@ -1067,7 +1073,7 @@
 }
 .d-tags .tag-chip.am {
   background: #E7EFE6;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 
 /* 包邮进度：浅橙底单行（设计稿 M33） */
@@ -1086,11 +1092,11 @@
 .d-ship-t {
   font-size: 26rpx;
   font-weight: 700;
-  color: #C9642F;
+  color: var(--amber-600);
 }
 .d-ship-d {
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .d-ship-bar {
   margin-top: 14rpx;
@@ -1104,16 +1110,16 @@
 .d-ship-w {
   margin-top: 10rpx;
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 /* 农户卡：深绿圆头像 + 深绿标题 + 描边按钮（设计稿 M33） */
 .farmer-card {
-  background: #FFFDF6;
-  border-color: #E6D7BC;
+  background: var(--paper);
+  border-color: var(--line);
 }
 .farmer-av {
-  background: #2F5C46;
+  background: var(--green-700);
 }
 .farmer-av-ic {
   background-color: transparent;
@@ -1121,17 +1127,17 @@
 .farmer-tt {
   font-size: 30rpx;
   font-weight: 700;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .farmer-story-btn {
-  background: #FFFDF6;
-  border: 1rpx solid #2F5C46;
-  color: #2F5C46;
+  background: var(--paper);
+  border: 1rpx solid var(--green-700);
+  color: var(--green-700);
 }
 .farmer-enter-btn {
-  background: #FFFDF6;
-  border: 1rpx solid #2F5C46;
-  color: #2F5C46;
+  background: var(--paper);
+  border: 1rpx solid var(--green-700);
+  color: var(--green-700);
 }
 
 /* 发货参数：三列并排（设计稿 M33） */
@@ -1140,8 +1146,8 @@
   align-items: stretch;
   gap: 0;
   padding: 24rpx 26rpx;
-  background: #FFFDF6;
-  border-color: #E6D7BC;
+  background: var(--paper);
+  border-color: var(--line);
 }
 .d-ship-info-row {
   flex: 1;
@@ -1163,30 +1169,30 @@
 .d-ship-info-k {
   width: auto;
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .d-ship-info-v {
   font-size: 24rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 
 /* 规格卡标题：规格与数量 */
 .opt-t {
   font-size: 29rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 /* 规格：缺货用浅灰底（设计稿 M33） */
 .sp {
   border-radius: 999rpx;
   border-color: #EFE7D8;
-  color: #3B3226;
+  color: var(--ink);
 }
 .sp.on {
-  background: #2F5C46;
-  border-color: #2F5C46;
-  color: #FFFDF6;
+  background: var(--green-700);
+  border-color: var(--green-700);
+  color: var(--paper);
 }
 .sp.off {
   background: #F1E6D1;
@@ -1215,7 +1221,7 @@
 .d-desc-hd-t {
   font-size: 29rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .d-desc-share {
   display: flex;
@@ -1224,11 +1230,24 @@
   padding: 8rpx 20rpx;
   border-radius: 999rpx;
   background: #FDF1E0;
-  color: #C9642F;
+  color: var(--amber-600);
   font-size: 22rpx;
   font-weight: 600;
 }
 .d-desc-share .ic {
   width: 24rpx;
   height: 24rpx;
+}
+
+/* ---------------- 推广浮泡避让（2026-12-07） ----------------
+   浮泡是 position:fixed 贴右边缘的常驻元素，会盖住包邮卡右侧的
+   「满 ¥49.00 包邮」。纯靠上移躲不干净（不同机型、不同文案高度不同），
+   改为在包邮卡上直接留出浮泡宽度（96rpx + 12rpx 间隙）。
+   只在本页确实渲染浮泡时才加这个类，没有浮泡时不留白。 */
+.d-ship.is-promo {
+  padding-right: 120rpx;
+}
+.d-ship.is-promo .d-ship-hd {
+  /* 右侧文字换成两行显示，给窄下来的空间让位 */
+  flex-wrap: wrap;
 }

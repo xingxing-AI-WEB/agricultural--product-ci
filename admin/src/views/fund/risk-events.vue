@@ -51,6 +51,17 @@ const statusCounts = ref<Record<string, number>>({ all: 0, '0': 0, '1': 0, '2': 
 
 const loadGuard = createLoadGuard()
 
+/** 查询：用户 ID 必须是数字，否则 Number() 得 NaN，序列化后服务端全部不匹配、列表静默清空 */
+function search(): void {
+  const raw = userIdFilter.value.trim()
+  if (raw && !/^\d+$/.test(raw)) {
+    ElMessage.warning('用户 ID 必须是数字')
+    return
+  }
+  pageNum.value = 1
+  load()
+}
+
 async function load(): Promise<void> {
   const my = loadGuard.start()
   loading.value = true
@@ -80,9 +91,10 @@ async function load(): Promise<void> {
 const userStore = useUserStore()
 const canDispose = computed(() => userStore.hasPerm(PERM.FUND_RISK_DISPOSE))
 
-function statusTone(status: number): 'r' | 'g' | 'n' {
-  // 待复核=橙（需要处理）、确认违规=红、误报放行=灰（已结案）
-  return status === 1 ? 'r' : status === 2 ? 'n' : 'g'
+function statusTone(status: number): 'r' | 'o' | 'n' {
+  // QA 严重项：待复核(0)此前返回 'g'（绿），高优待办显示成正常态；应为橙 'o'
+  // 确认违规=红、误报放行=灰（已结案）
+  return status === 1 ? 'r' : status === 2 ? 'n' : 'o'
 }
 
 /** 命中规则徽标文案：与服务端 SELF_DONATION_* 同源，未知规则原样展示 */
@@ -133,6 +145,21 @@ async function submitReview(): Promise<void> {
   if (form.action === 'dismissed' && !form.note.trim()) {
     ElMessage.warning('误报放行必须填写复核说明')
     return
+  }
+  /*
+   * QA 严重项：「确认违规」是审计定性动作、一经提交不可反悔（服务端 40908 拒反方向），
+   * 此前点确认直接执行。误报放行不扣任何东西不加确认；确认违规先确认再提交。
+   */
+  if (form.action === 'confirmed') {
+    try {
+      await ElMessageBox.confirm(
+        `确认将「${form.userNickname || '用户 ' + form.userId}」的自捐拦截定性为违规？\n一经提交不可反悔。`,
+        '确认违规',
+        { confirmButtonText: '确认', cancelButtonText: '再核一下', type: 'warning' },
+      )
+    } catch {
+      return // 用户取消
+    }
   }
   reviewSaving.value = true
   try {
@@ -189,11 +216,11 @@ onMounted(() => runLoad(load))
           placeholder="用户 ID（精确匹配）"
           clearable
           class="w-user"
-          @keyup.enter="load"
-          @clear="load"
+          @keyup.enter="search"
+          @clear="search"
         />
         <div class="spacer" />
-        <el-button type="primary" @click="load">查询</el-button>
+        <el-button type="primary" @click="search">查询</el-button>
       </div>
 
       <el-table v-loading="loading" :data="events" empty-text="暂无拦截事件" class="plain-table">

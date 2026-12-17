@@ -9,6 +9,7 @@ const store = require('./store');
 const util = require('./util');
 const rules = require('./rules');
 const productCatalog = require('./productCatalog');
+const platformConfig = require('./platformConfig');
 
 /** 业务常量（与 admin/src/config/constants.ts BIZ 对齐） */
 const BIZ = {
@@ -172,6 +173,13 @@ const PERMISSION_TREE = [
            * （捐赠入口），审核权按计划授予超管+运营；view/save 原有权码不动。
            */
           { label: '公益项目审核', code: 'charity:project:audit' },
+          /*
+           * 内容审核（设计稿 A40，2026-12-04 新增专属码）。
+           * 原先复用 goods:goods:view，而 AU（商家）角色持有该码 →
+           * 商家能进平台内容审核页看到全平台违规明细。专属码只授予平台角色。
+           */
+          { label: '内容审核查看', code: 'content:audit:view' },
+          { label: '内容审核处置', code: 'content:audit:edit' },
         ],
       },
       {
@@ -292,6 +300,11 @@ const PERMISSION_TREE = [
         children: [
           { label: '操作日志', code: 'system:audit:view' },
           { label: '材料访问记录', code: 'system:material-log:view' },
+          /*
+           * 协议同意记录（2026-12-10）：合规自证材料 —— 监管问询/用户投诉时
+           * 要能回答「这个用户在哪一版协议上点过同意」。只读，不给写权限。
+           */
+          { label: '协议同意记录', code: 'agreement:view' },
         ],
       },
     ],
@@ -500,9 +513,18 @@ function withinRange(v, range) {
   return true;
 }
 
-function isAcceptOverdue(o) {
-  if (o.status !== 1 || !o.payTime) return false;
-  return Date.now() - o.payTime > BIZ.ACCEPT_TIMEOUT_MS;
+/**
+ * 待发货超时判定（F1/F6）：口径来自平台设置「发货时效」，不再是硬编码 24h。
+ *
+ * 改造前这里取 BIZ.ACCEPT_TIMEOUT_MS（24 小时常量），运营在平台设置里把
+ * 「发货时效」调成 48h 对判定毫无影响，页面也写着「尚未接入判定」。
+ * 现在统一走 platformConfig.shipSla：它与商品详情页承诺、商家工作台预警同源。
+ * 传了 d 才读配置；不传 d 时按默认 48h 兜底（与 FALLBACK 一致），
+ * 保证老的「不传 d」调用点不会因为读不到配置而把所有单判成超时。
+ */
+function isAcceptOverdue(o, d) {
+  const sla = platformConfig.shipSla(o, d || {}, Date.now());
+  return !!(sla && sla.overdue);
 }
 
 function orderFarmerIncome(o) {
@@ -619,6 +641,18 @@ function adminOrderDetail(o, d) {
     urgeCount: o.urgeCount || 0,
     urgeTimes: o.urgeTimes || [],
     refundReason: (o.refund && o.refund.reason) || '',
+    /*
+     * 售后原因分类（F2）：运营端据此分流处理（质量/破损优先、物流类看轨迹）。
+     * 历史单没有 reasonCode → resolve 用文案兜底推断，推不出则 category=other。
+     */
+    refundReasonCode: (o.refund && o.refund.reasonCode) || '',
+    refundCategory: (o.refund && o.refund.category) ||
+      ((require('./afterSale').resolve(o.refund || {}) || {}).category || ''),
+    refundCategoryText: (function () {
+      const info = require('./afterSale').resolve(o.refund || {});
+      return info ? info.categoryText : '';
+    })(),
+    refundImages: (o.refund && Array.isArray(o.refund.images)) ? o.refund.images.slice() : [],
     refundRemark: (o.refund && o.refund.desc) || '',
     refundScenario: (o.refund && o.refund.scenario) || '',
     refundScenarioText: o.refund
@@ -643,7 +677,23 @@ function adminOrderDetail(o, d) {
       : '',
     refundVoucher: (o.refund && o.refund.images && o.refund.images[0]) || '',
     afterSaleResult: o.afterSaleResult || '',
-    acceptOverdue: isAcceptOverdue(o),
+    acceptOverdue: isAcceptOverdue(o, d),
+    /*
+     * 发货时限明细（F6）：让运营端直接展示「还剩 X 小时」而不是只有一个布尔红点。
+     * 只对待发货订单有值，其它状态为 null，前端不必再自己算一遍。
+     */
+    shipSla: (function () {
+      const sla = platformConfig.shipSla(o, d || {}, Date.now());
+      if (!sla) return null;
+      return {
+        deliverHours: sla.deliverHours,
+        dueAt: sla.dueAt,
+        dueAtText: util.formatTime(sla.dueAt, 'YYYY-MM-DD HH:mm'),
+        remainHours: Math.floor(sla.remainMs / 3600000),
+        overdue: sla.overdue,
+        warn: sla.warn,
+      };
+    })(),
   };
 }
 

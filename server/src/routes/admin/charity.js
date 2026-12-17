@@ -39,6 +39,17 @@ function projectInput(p, existingId) {
     sort: num(p.sort, 0),
     startTime: str(p.startTime).slice(0, 32),
     endTime: str(p.endTime).slice(0, 32),
+    /*
+     * L4 受益农户（2026-12-15）：接受数组或逗号串，统一归一成逗号串落库。
+     * 这里只校验「是不是正整数 id」，不校验农户是否存在 ——
+     * 农户被删/停用是运营侧维护问题，不该让项目保存失败（保存失败=项目从 C 端消失）；
+     * 展示时取不到名字会退回「农户 12」，比静默丢掉这条更诚实。
+     */
+    beneficiaryFarmerIds: charityProject.beneficiaryIdsOf(
+      Array.isArray(p.beneficiaryFarmerIds)
+        ? p.beneficiaryFarmerIds
+        : String(p.beneficiaryFarmerIds || '').split(',')
+    ).join(','),
     updateTime: util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'),
   };
 }
@@ -52,7 +63,7 @@ function projectInput(p, existingId) {
  * 动态这类纯运营运营位字段改动不触发重审，避免运营每次微调排序都把项目从 C 端
  * 摘下来（摘下来 = 捐赠入口消失）。
  */
-const AUDIT_KEY_FIELDS = ['title', 'cover', 'goalFen', 'startTime', 'endTime'];
+const AUDIT_KEY_FIELDS = ['title', 'cover', 'goalFen', 'startTime', 'endTime', 'beneficiaryFarmerIds'];
 
 function auditTouched(existing, next) {
   if (!existing) return true; // 新建一律进待审（新建行必须显式 0，不吃 viewOf 的 undefined 兜底）

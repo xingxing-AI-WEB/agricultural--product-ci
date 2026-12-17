@@ -18,7 +18,7 @@
 }
 .rf-required {
   font-size: 19rpx;
-  color: #C0392B;
+  color: var(--red);
   font-weight: 400;
   margin-left: 8rpx;
 }
@@ -51,12 +51,12 @@
 }
 .rf-sp {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   margin-top: 6rpx;
 }
 .rf-qty {
   font-size: 22rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   flex-shrink: 0;
 }
 
@@ -73,13 +73,13 @@
 .rf-reason-t {
   flex: 1;
   font-size: 25rpx;
-  color: #3B3226;
+  color: var(--ink);
 }
 .rf-radio {
   width: 36rpx;
   height: 36rpx;
   border-radius: 50%;
-  border: 3rpx solid #A79A84;
+  border: 3rpx solid var(--ink-3);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -87,8 +87,8 @@
   flex-shrink: 0;
 }
 .rf-radio.on {
-  border-color: #2F5C46;
-  background: #2F5C46;
+  border-color: var(--green-700);
+  background: var(--green-700);
 }
 .rf-radio-ic {
   width: 20rpx;
@@ -103,14 +103,14 @@
 .rf-textarea {
   width: 100%;
   height: 170rpx;
-  background: #FFFDF6;
+  background: var(--paper);
   border-radius: 19rpx;
   padding: 19rpx;
   font-size: 25rpx;
   box-sizing: border-box;
 }
 .rf-ph {
-  color: #A79A84;
+  color: var(--ink-3);
   font-size: 24rpx;
 }
 
@@ -157,15 +157,15 @@
   width: 140rpx;
   height: 140rpx;
   border-radius: 19rpx;
-  border: 1rpx dashed #A79A84;
-  background: #FFFDF6;
+  border: 1rpx dashed var(--ink-3);
+  background: var(--paper);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 8rpx;
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .rf-add-ic {
   width: 40rpx;
@@ -180,20 +180,20 @@
 }
 .rf-amount-num {
   font-size: 44rpx;
-  color: #3B3226;
+  color: var(--ink);
 }
 .rf-amount-num .cur {
   font-size: 24rpx;
 }
 .rf-amount-tip {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .rf-note {
   display: flex;
   gap: 10rpx;
   margin-top: 19rpx;
-  background: #FFFDF6;
+  background: var(--paper);
   border-radius: 15rpx;
   padding: 17rpx;
 }
@@ -205,7 +205,7 @@
 }
 .rf-note text {
   font-size: 21rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   line-height: 1.7;
   flex: 1;
 }
@@ -222,7 +222,7 @@
   border-top: 1rpx solid rgba(230, 215, 188, 0.8);
 }
 .rf-submit {
-  background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 58%, #234535 100%);
+  background: linear-gradient(135deg, var(--green-500) 0%, var(--green-700) 58%, var(--green-900) 100%);
   color: #fff;
   width: 100%;
   box-shadow: 0 8rpx 20rpx rgba(35, 69, 53, 0.26);
@@ -246,7 +246,7 @@
   z-index: 1;
   font-size: 29rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
   margin-bottom: 18rpx;
 }
 .rf-scene-opts {
@@ -268,7 +268,7 @@
 }
 .rf-scene-opt-t {
   font-size: 27rpx;
-  color: #3B3226;
+  color: var(--ink);
   line-height: 1.4;
 }
 .rf-scene-opt.on .rf-scene-opt-t {
@@ -303,23 +303,23 @@
   margin-top: 2rpx;
 }
 .rf-radio-left.on {
-  border-color: #2F5C46;
-  background: #2F5C46;
+  border-color: var(--green-700);
+  background: var(--green-700);
   box-shadow: inset 0 0 0 7rpx #EAF1F0;
 }
 
 /* 卡片：浅底圆角 */
 .rf-card {
-  background: #FFFDF6;
+  background: var(--paper);
   border-radius: 24rpx;
-  border-color: #E6D7BC;
+  border-color: var(--line);
   padding: 26rpx;
   margin: 22rpx 27rpx 0;
 }
 .rf-title {
   font-size: 29rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
   margin-bottom: 14rpx;
 }
 /* 必选红星 */
@@ -349,12 +349,12 @@
 .rf-nm {
   font-size: 27rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .rf-sp {
   margin-top: 6rpx;
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .rf-price {
   flex-shrink: 0;
@@ -381,7 +381,35 @@
   flex: 1;
   min-width: 0;
   font-size: 26rpx;
-  color: #3B3226;
+  color: var(--ink);
+}
+.rf-reason-main {
+  flex: 1;
+  min-width: 0;
+}
+.rf-reason-d {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: var(--ink-3);
+  line-height: 1.5;
+}
+.rf-reason-tag {
+  flex: 0 0 auto;
+  margin-left: 12rpx;
+  padding: 2rpx 12rpx;
+  font-size: 20rpx;
+  color: #B4691F;
+  background: #FDF1DC;
+  border-radius: 8rpx;
+}
+.rf-evidence-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8rpx;
+  margin: 4rpx 0 14rpx;
+  font-size: 22rpx;
+  color: #B4691F;
+  line-height: 1.5;
 }
 .rf-reason.on .rf-reason-t {
   font-weight: 600;
@@ -403,7 +431,7 @@
   min-height: 170rpx;
   font-size: 25rpx;
   line-height: 1.6;
-  color: #3B3226;
+  color: var(--ink);
   background: transparent;
 }
 .rf-desc-count {
@@ -411,14 +439,14 @@
   right: 18rpx;
   bottom: 14rpx;
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 /* 上传凭证：独立标题 + 虚线加号框 */
 .rf-upload-t {
   margin-top: 22rpx;
   font-size: 25rpx;
-  color: #3B3226;
+  color: var(--ink);
 }
 .rf-upload {
   display: flex;
@@ -457,7 +485,7 @@
   height: 150rpx;
   border-radius: 14rpx;
   border: 2rpx dashed #D9C9A8;
-  background: #FBF6E8;
+  background: var(--cream);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -473,7 +501,7 @@
 .rf-upload-tip {
   margin-top: 12rpx;
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 /* 退款金额：标题 + 右侧橙色大数 */

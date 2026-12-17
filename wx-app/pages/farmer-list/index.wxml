@@ -5,7 +5,15 @@
   <view class="fl-hero">
     <view class="fl-hero-leaf"></view>
     <view class="fl-hero-seal serif">助残</view>
-    <view class="fl-hero-t serif">和她们一起，<br />把日子过好</view>
+    <!--
+      2026-12-07：原来用 `<br />` 强制换行 —— 但 WXML 没有 br 内置组件，
+      真机上它是未知标签（不换行、还可能被忽略）。改成两个 text 块，
+      靠 display:block 换行，效果确定。
+    -->
+    <view class="fl-hero-t serif">
+      <text class="fl-hero-t-line">和她们一起，</text>
+      <text class="fl-hero-t-line">把日子过好</text>
+    </view>
     <view class="fl-hero-desc">这里是平台认证的助残农户，每一位都有一个真实故事。</view>
   </view>
 

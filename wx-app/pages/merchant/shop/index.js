@@ -1,6 +1,8 @@
 const api = require('../../../api/mp');
 const util = require('../../../utils/util');
 const money = require('../../../utils/money');
+// 隐私合规：chooseMedia 前必须先确认隐私授权
+const privacy = require('../../../utils/privacy');
 
 /** 元字符串 → 分；非法输入返回 NaN，交给保存前校验 */
 function yuanToFen(text) {
@@ -283,7 +285,18 @@ Page({
         wx.showToast({ title: firstConfirm ? '设置已确认' : '已保存', icon: 'success' });
         return self.load();
       })
-      .catch(function () {})
+      .catch(function (err) {
+        /*
+         * QA 一般项：此前 `.catch(function(){})` 把保存失败吞掉 ——
+         * 商家点保存看到转圈结束却没有任何提示，以为已保存（运费/起送价其实没写进去）。
+         * 请求层不一定弹 toast（小程序侧无全局兜底），这里必须明确告知。
+         */
+        wx.showToast({
+          title: (err && err.message) || '保存失败，请检查网络后重试',
+          icon: 'none',
+          duration: 2200,
+        });
+      })
       .then(function () {
         self.setData({ saving: false });
       });
@@ -353,6 +366,15 @@ Page({
    * 运营端核验时打不开，商家重开小程序后也失效 —— 等于没交。
    */
   onLicenseImg: function () {
+    const self = this;
+    // QA 阻塞项：隐私授权未确认时 chooseMedia 会被静默拦截
+    privacy.ensure().then(function (ok) {
+      if (!ok) return;
+      self.doLicenseImg();
+    });
+  },
+
+  doLicenseImg: function () {
     const self = this;
     wx.chooseMedia({
       count: 1,

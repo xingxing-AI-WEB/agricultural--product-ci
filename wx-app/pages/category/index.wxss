@@ -25,7 +25,7 @@
   padding: 24rpx 8rpx;
   text-align: center;
   font-size: 23rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   line-height: 1.4;
   border-radius: 8rpx;
   border: 1rpx solid transparent;
@@ -34,7 +34,7 @@
 .cat-side-it.on {
   /* 设计稿 M01：浅绿底 + 深绿字 + 左侧绿色竖条，不用白底阴影 */
   background: #E3EDE4;
-  color: #2F5C46;
+  color: var(--green-700);
   font-weight: 600;
   border-color: transparent;
   box-shadow: none;
@@ -48,7 +48,7 @@
   width: 5rpx;
   height: 38rpx;
   border-radius: 0 3rpx 3rpx 0;
-  background: #2F5C46;
+  background: var(--green-700);
 }
 
 /* ---------------- 右侧内容 ---------------- */
@@ -68,7 +68,7 @@
   margin-bottom: 25rpx;
   position: relative;
   background: #F1E6D1;
-  border: 1rpx solid #E6D7BC;
+  border: 1rpx solid var(--line);
   box-shadow: 0 5rpx 0 rgba(230, 215, 188, 0.5);
 }
 .cat-hero-pic {
@@ -98,7 +98,7 @@
   top: 16rpx;
   padding: 4rpx 12rpx;
   font-size: 18rpx;
-  color: #C0392B;
+  color: var(--red);
   background: rgba(255, 253, 246, 0.9);
   border: 2rpx solid rgba(196, 75, 59, 0.6);
   border-radius: 6rpx;
@@ -111,8 +111,8 @@
   bottom: 16rpx;
   padding: 6rpx 18rpx;
   background: rgba(255, 253, 246, 0.94);
-  border-left: 6rpx solid #2F5C46;
-  color: #3B3226;
+  border-left: 6rpx solid var(--green-700);
+  color: var(--ink);
   font-size: 28rpx;
   font-weight: 700;
   letter-spacing: 2rpx;
@@ -135,7 +135,7 @@
   padding: 0;
   background: none;
   border-left: none;
-  color: #FFFDF6;
+  color: var(--paper);
   font-size: 40rpx;
   font-weight: 700;
   letter-spacing: 3rpx;
@@ -164,6 +164,6 @@
 .cat-tip {
   text-align: center;
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   padding: 26rpx 0 10rpx;
 }

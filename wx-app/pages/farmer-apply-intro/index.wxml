@@ -1,0 +1,83 @@
+<view class="page">
+  <nav-bar mode="title" title="农户入驻" back="{{true}}" bg="#FBF6E8" />
+
+  <view class="fai-body">
+    <!-- ① 头图卡：纸胶带标语 + 蜜蜂农人照 + 朱红「助残」印章 + 主标题 -->
+    <view class="fai-hero">
+      <view class="fai-hero-tape">
+        <view class="fai-tape-line">好东西</view>
+        <view class="fai-tape-line">也能被看见</view>
+      </view>
+      <!-- 头图素材：复用仓库已有的蜂农主题图（goods-honey），
+           不引新图，避免为一张背景图增加包体；换图只改 src 一处 -->
+      <image class="fai-hero-pic" src="/assets/images/goods-honey.jpg" mode="aspectFill" />
+      <view class="fai-hero-seal serif">助残</view>
+      <view class="fai-hero-title serif">把你的手艺，卖给城里的人</view>
+      <view class="fai-hero-sub">平台帮你拍故事、代运营视频，你只管做好东西、按时发货</view>
+    </view>
+
+    <!-- ② 我们能帮到什么 -->
+    <view class="fai-card">
+      <view class="fai-card-t serif">我们能帮到什么</view>
+      <view wx:for="{{benefits}}" wx:key="title" class="fai-benefit">
+        <view class="fai-benefit-ic"><view class="ic ic-{{item.icon}}-green fai-benefit-icn"></view></view>
+        <view class="fai-benefit-tx">
+          <view class="fai-benefit-t">{{item.title}}</view>
+          <view class="fai-benefit-d">{{item.desc}}</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- ③ 你需要做什么 -->
+    <view class="fai-card">
+      <view class="fai-card-t serif">你需要做什么</view>
+      <view wx:for="{{duties}}" wx:key="*this" class="fai-num-row">
+        <view class="fai-num">{{index + 1}}</view>
+        <view class="fai-num-t">{{item}}</view>
+      </view>
+    </view>
+
+    <!-- ④ 准备这三样材料（淡橙底） -->
+    <view class="fai-card fai-card-amber">
+      <view class="fai-card-t serif fai-card-t-amber">准备这三样材料</view>
+      <view wx:for="{{materials}}" wx:key="*this" class="fai-num-row">
+        <view class="fai-num fai-num-amber">{{index + 1}}</view>
+        <view class="fai-num-t">{{item}}</view>
+      </view>
+      <!-- QA：原文「重命名化」是笔误，合规口径应为「匿名化」（与协议页/服务端一致） -->
+      <view class="fai-card-note">材料只在审核期可见，通过后 24 小时内删除或匿名化。</view>
+    </view>
+
+    <!-- ⑤ 关于钱 -->
+    <view class="fai-card">
+      <view class="fai-card-t serif">关于钱</view>
+      <view wx:for="{{moneyFacts}}" wx:key="*this" class="fai-check-row">
+        <view class="fai-check"><view class="ic ic-check-white fai-check-ic"></view></view>
+        <view class="fai-check-t">{{item}}</view>
+      </view>
+    </view>
+
+    <!-- ⑥ 农户引言（淡绿底 + 引号） -->
+    <!--
+      QA 一般项：这里原本是一段带署名的「用户证言」——
+      「以前赶集一天卖三瓶，现在一个月能寄一百多瓶。 —— 李大姐 · 云南曲靖」。
+      全站没有任何真实用户授权把这句归到具体某个人头上，属于编造证言（虚假宣传风险，
+      广告法第二十八条）。改为不署名的平台口径说明：只讲机制，不假借他人之口。
+    -->
+    <view class="fai-quote">
+      <view class="fai-quote-mark serif">""</view>
+      <view class="fai-quote-body">
+        <view class="fai-quote-t">赶集受天气和路程限制，</view>
+        <view class="fai-quote-t">上架后有人随时能下单。</view>
+      </view>
+      <view class="fai-quote-from">—— 平台运营说明</view>
+    </view>
+  </view>
+
+  <!-- 吸底：提示 + 主按钮 -->
+  <view class="fai-bar safe-bottom-bar">
+    <view class="fai-bar-tip">认证约 5 分钟，审核 1-2 个工作日</view>
+    <view class="btn btn-green fai-bar-btn" bindtap="onStart">开始认证</view>
+  </view>
+  <view class="fai-bar-space"></view>
+</view>

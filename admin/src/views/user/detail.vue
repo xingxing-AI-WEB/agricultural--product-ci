@@ -61,6 +61,18 @@ function backToList(): void {
   router.push('/users')
 }
 
+/** 爱心值变动方向：服务端 sign 优先；老数据兜底按数字 direction（1 入 / -1 出） */
+function isLoveIn(row: { sign?: string; direction?: number | string }): boolean {
+  if (row.sign !== undefined && row.sign !== null) return row.sign === '+'
+  return Number(row.direction) === 1
+}
+
+/** 爱心值变动展示文本：服务端 amountText（已带符号）优先，否则本地拼符号 + 数值 */
+function loveDeltaText(row: { sign?: string; amountText?: string; amount?: number | string }): string {
+  if (row.amountText !== undefined && row.amountText !== null) return row.amountText
+  return (isLoveIn(row) ? '+' : '-') + String(row.amount ?? '')
+}
+
 onMounted(() => runLoad(load))
 </script>
 
@@ -223,8 +235,13 @@ onMounted(() => runLoad(load))
             <el-table-column label="类型" min-width="110" prop="typeText" />
             <el-table-column label="变动" width="90">
               <template #default="{ row }">
-                <span :class="row.direction === 'in' ? 'in' : 'out'">
-                  {{ row.direction === 'in' ? '+' : '-' }}{{ row.amount }}
+                <!--
+                  QA 严重项：此前 row.direction === 'in'（字符串）永远不等于服务端的数字
+                  direction（1/-1），方向列恒显示 '-'。服务端 txView 已下发 sign/amountText，
+                  优先用 sign，兜底按数字方向判断，amountText 有值时直接展示原文。
+                -->
+                <span :class="isLoveIn(row) ? 'in' : 'out'">
+                  {{ loveDeltaText(row) }}
                 </span>
               </template>
             </el-table-column>

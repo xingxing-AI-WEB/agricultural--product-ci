@@ -50,7 +50,13 @@
     <view class="mv-top-tape"></view>
   </view>
 
-  <view wx:if="{{activeVideo}}" class="mv-player-mask" catchtouchmove="true">
+  <!--
+    2026-12-07 修：catchtouchmove 的值必须是「方法名」，不是布尔。
+    原来写 catchtouchmove="true"，微信会去找名为 true 的方法，找不到 →
+    遮罩挡不住背景滚动（视频弹层下的列表会跟着一起滑）。
+    改成 noop（空方法，只用于拦截手势冒泡），与该组件族其他弹层写法一致。
+  -->
+  <view wx:if="{{activeVideo}}" class="mv-player-mask" catchtouchmove="onNoop">
     <view class="mv-player-card">
       <view class="mv-player-hd">
         <text class="mv-player-t">{{activeVideo.title || activeVideo.displayName}}</text>

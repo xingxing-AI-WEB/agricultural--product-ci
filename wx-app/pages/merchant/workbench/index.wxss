@@ -1,6 +1,6 @@
 .page {
   min-height: 100vh;
-  background: #FBF6E8;
+  background: var(--cream);
 }
 
 .mw-body {
@@ -12,8 +12,8 @@
   width: 64rpx;
   height: 64rpx;
   border-radius: 16rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -31,7 +31,7 @@
   padding: 0 7rpx;
   box-sizing: border-box;
   border-radius: 999rpx;
-  background: #C0392B;
+  background: var(--red);
   color: #FFFFFF;
   font-size: 18rpx;
   line-height: 30rpx;
@@ -50,8 +50,8 @@
 .mw-hero {
   padding: 32rpx 30rpx 28rpx;
   border-radius: 26rpx;
-  background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 62%, #234535 100%);
-  color: #FFFDF6;
+  background: linear-gradient(135deg, var(--green-500) 0%, var(--green-700) 62%, var(--green-900) 100%);
+  color: var(--paper);
   box-shadow: 0 10rpx 28rpx rgba(35, 69, 53, 0.2);
 }
 .mw-hero-hd {
@@ -121,13 +121,13 @@
   font-size: 34rpx;
   line-height: 1.35;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .mw-sec-d {
   margin-top: 4rpx;
   font-size: 21rpx;
   line-height: 1.5;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 /* 店铺设置待确认：认证建店时运费还是平台默认值，先引导确认一次 */
@@ -135,7 +135,7 @@
   margin-top: 18rpx;
   padding: 22rpx 24rpx;
   border-radius: 22rpx;
-  background: #F8EBCB;
+  background: var(--gold-100);
   border: 1rpx solid #E6D2A6;
 }
 .mw-setup-hd {
@@ -147,25 +147,25 @@
   font-size: 20rpx;
   padding: 4rpx 12rpx;
   border-radius: 999rpx;
-  background: #A8842F;
-  color: #FFFDF6;
+  background: var(--gold-700);
+  color: var(--paper);
 }
 .mw-setup-arw {
   font-size: 24rpx;
-  color: #A8842F;
+  color: var(--gold-700);
 }
 .mw-setup-t {
   margin-top: 12rpx;
   font-size: 30rpx;
   line-height: 1.35;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .mw-setup-d {
   margin-top: 6rpx;
   font-size: 23rpx;
   line-height: 1.6;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 
 .mw-tasks {
@@ -179,8 +179,8 @@
   min-height: 190rpx;
   padding: 20rpx;
   border-radius: 22rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
 }
 .mw-task.urgent {
   border-color: #E6B49B;
@@ -220,18 +220,18 @@
   font-size: 45rpx;
   line-height: 1;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .mw-task-l {
   margin-top: 14rpx;
   font-size: 27rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .mw-task-d {
   margin-top: 5rpx;
   font-size: 21rpx;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 
 .mw-search {
@@ -243,7 +243,7 @@
   align-items: center;
   gap: 14rpx;
   border-radius: 18rpx;
-  background: #FFFDF6;
+  background: var(--paper);
   border: 2rpx dashed #DCCBAB;
 }
 .mw-search-ic {
@@ -265,8 +265,8 @@
   margin-top: 18rpx;
   padding: 22rpx 24rpx;
   border-radius: 22rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
 }
 .mw-tools-card {
   padding-bottom: 20rpx;
@@ -282,65 +282,20 @@
   font-size: 31rpx;
   line-height: 1.35;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .mw-card-more {
   flex: 0 0 auto;
   padding: 10rpx 0 10rpx 16rpx;
   font-size: 23rpx;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 
-.mw-actions {
-  display: flex;
-  gap: 12rpx;
-}
-.mw-act {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  min-height: 138rpx;
-  box-sizing: border-box;
-  padding: 18rpx 6rpx 14rpx;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10rpx;
-  border-radius: 18rpx;
-  background: #FBF8EF;
-  border: 1rpx solid #EADDC8;
-  font-size: 22rpx;
-  line-height: 1.25;
-  color: #3B3226;
-  text-align: center;
-}
-.mw-act-ic {
-  width: 38rpx;
-  height: 38rpx;
-}
-.mw-act-badge {
-  position: absolute;
-  top: 8rpx;
-  right: 10rpx;
-  min-width: 28rpx;
-  height: 28rpx;
-  padding: 0 6rpx;
-  box-sizing: border-box;
-  border-radius: 999rpx;
-  background: #C0392B;
-  color: #FFFFFF;
-  font-size: 17rpx;
-  line-height: 28rpx;
-  text-align: center;
-}
-.mw-share-btn {
-  margin: 0;
-  font-weight: 400;
-}
-.mw-share-btn::after {
-  border: none;
-}
+/*
+ * 2026-12-14：这里原本还有一套 `.mw-actions { display:flex }` + `.mw-act` 的定义，
+ * 与文件下方（约 917 行）的 grid 版重复。两套规则叠加是本页「常用功能排版错乱」的根因之一，
+ * 已删除，只保留下方那套统一实现（grid 四等分 + 卡片外观）。
+ */
 
 .mw-review-entry {
   display: flex;
@@ -362,13 +317,13 @@
 }
 .mw-review-t {
   font-size: 23rpx;
-  color: #3B3226;
+  color: var(--ink);
   font-weight: 600;
 }
 .mw-review-d {
   margin-top: 4rpx;
   font-size: 19rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .mw-review-arw {
   width: 22rpx;
@@ -403,14 +358,14 @@
 }
 .mw-money-l {
   font-size: 22rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .mw-money-n {
   margin-top: 7rpx;
   font-size: 43rpx;
   line-height: 1.2;
   font-weight: 700;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .mw-money-n text {
   margin-right: 3rpx;
@@ -425,13 +380,13 @@
   margin-top: 10rpx;
   font-size: 28rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .mw-money-refund {
   margin-top: 8rpx;
   font-size: 19rpx;
   line-height: 1.4;
-  color: #C0392B;
+  color: var(--red);
 }
 
 .mw-story-tools {
@@ -453,13 +408,13 @@
   width: 56rpx;
   height: 56rpx;
   border-radius: 16rpx;
-  background: #DDE9DA;
+  background: var(--green-100);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 .mw-story-ic-gold {
-  background: #F8EBCB;
+  background: var(--gold-100);
 }
 .mw-story-icn {
   width: 32rpx;
@@ -472,7 +427,7 @@
 .mw-story-t {
   font-size: 25rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .mw-story-d {
   margin-top: 4rpx;
@@ -489,7 +444,7 @@
   align-items: center;
   gap: 16rpx;
   padding: 18rpx 0;
-  border-top: 1rpx dashed #E6D7BC;
+  border-top: 1rpx dashed var(--line);
 }
 .mw-good:first-of-type {
   border-top: none;
@@ -512,7 +467,7 @@
   font-size: 27rpx;
   line-height: 1.4;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .mw-good-meta {
   margin-top: 7rpx;
@@ -522,7 +477,7 @@
   font-size: 22rpx;
 }
 .mw-good-price {
-  color: #D97838;
+  color: var(--amber-500);
   font-weight: 700;
 }
 .mw-good-stock {
@@ -533,7 +488,7 @@
   font-weight: 600;
 }
 .mw-good-stock.soldout {
-  color: #C0392B;
+  color: var(--red);
   font-weight: 600;
 }
 .mw-good-tags {
@@ -549,26 +504,26 @@
   font-size: 18rpx;
 }
 .mw-good-tag.on {
-  background: #DDE9DA;
-  color: #2F5C46;
+  background: var(--green-100);
+  color: var(--green-700);
 }
 .mw-good-tag.low {
-  background: #F8EBCB;
+  background: var(--gold-100);
   color: #A9762B;
 }
 .mw-good-tag.soldout {
   background: #F7E1DC;
-  color: #C0392B;
+  color: var(--red);
 }
-.mw-good-tag.platform { background: #F7E1DC; color: #C0392B; }
-.mw-good-tag.pending { background: #F8EBCB; color: #A9762B; }
+.mw-good-tag.platform { background: #F7E1DC; color: var(--red); }
+.mw-good-tag.pending { background: var(--gold-100); color: #A9762B; }
 .mw-good-op {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 3rpx;
   font-size: 20rpx;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .mw-good-op-ic {
   width: 22rpx;
@@ -599,7 +554,7 @@
 .mw-empty-t {
   font-size: 30rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .mw-empty-d {
   margin-top: 8rpx;
@@ -626,7 +581,7 @@
   width: 38rpx;
   height: 38rpx;
   border-radius: 50%;
-  background: #2F5C46;
+  background: var(--green-700);
   color: #FFFFFF;
   line-height: 38rpx;
   text-align: center;
@@ -642,7 +597,7 @@
   justify-content: center;
   gap: 14rpx;
   font-size: 22rpx;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .mw-empty-sep {
   color: #DCCBAB;
@@ -684,8 +639,8 @@
   margin: 22rpx 27rpx 0;
   padding: 32rpx 32rpx 28rpx;
   border-radius: 24rpx;
-  background: linear-gradient(135deg, #2F5C46 0%, #244A38 100%);
-  color: #FBF6E8;
+  background: linear-gradient(135deg, var(--green-700) 0%, #244A38 100%);
+  color: var(--cream);
   border: 0;
   box-shadow: 0 8rpx 28rpx rgba(47, 92, 70, 0.18);
 }
@@ -726,13 +681,13 @@
 .mw-hero-nm {
   font-size: 38rpx;
   font-weight: 700;
-  color: #FBF6E8;
+  color: var(--cream);
 }
 .mw-hero-tag {
   padding: 6rpx 22rpx;
   border-radius: 999rpx;
   background: rgba(255, 253, 246, 0.18);
-  color: #FBF6E8;
+  color: var(--cream);
   font-size: 22rpx;
   font-weight: 600;
 }
@@ -760,7 +715,7 @@
 .mw-today-n {
   font-size: 48rpx;
   font-weight: 700;
-  color: #FBF6E8;
+  color: var(--cream);
 }
 .mw-today-l {
   font-size: 22rpx;
@@ -788,22 +743,22 @@
 .mw-setup-tag {
   padding: 4rpx 18rpx;
   border-radius: 999rpx;
-  background: #C9642F;
-  color: #FFFDF6;
+  background: var(--amber-600);
+  color: var(--paper);
   font-size: 21rpx;
   font-weight: 700;
 }
 .mw-setup-arw {
   margin-left: auto;
   font-size: 23rpx;
-  color: #C9642F;
+  color: var(--amber-600);
   font-weight: 700;
 }
 .mw-setup-t {
   margin-top: 12rpx;
   font-size: 27rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .mw-setup-d {
   margin-top: 6rpx;
@@ -814,25 +769,25 @@
 
 /* 卡片 */
 .mw-card {
-  background: #FFFDF6;
+  background: var(--paper);
   border-radius: 24rpx;
-  border: 1rpx solid #E6D7BC;
+  border: 1rpx solid var(--line);
   margin: 22rpx 27rpx 0;
   padding: 26rpx;
 }
 .mw-sec-t, .mw-card-t {
   font-size: 30rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .mw-sec-d {
   margin-top: 6rpx;
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .mw-card-more {
   font-size: 23rpx;
-  color: #2F5C46;
+  color: var(--green-700);
   font-weight: 600;
 }
 .mw-card-hd {
@@ -851,7 +806,7 @@
   margin-top: 14rpx;
 }
 .mw-task {
-  background: #FFFDF6;
+  background: var(--paper);
   border-radius: 20rpx;
   border: 1rpx solid #EFE7D8;
   padding: 22rpx 22rpx 20rpx;
@@ -873,11 +828,11 @@
 .mw-task-n {
   font-size: 56rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
   line-height: 1;
 }
 .mw-task.urgent .mw-task-n {
-  color: #C0392B;
+  color: var(--red);
 }
 .mw-task.warn .mw-task-n {
   color: #E8802F;
@@ -886,12 +841,12 @@
   margin-top: 16rpx;
   font-size: 26rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .mw-task-d {
   margin-top: 4rpx;
   font-size: 22rpx;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 
 /* 搜索 */
@@ -899,8 +854,8 @@
   margin: 22rpx 27rpx 0;
   padding: 22rpx 26rpx;
   border-radius: 20rpx;
-  background: #FFFDF6;
-  border: 2rpx dashed #E6D7BC;
+  background: var(--paper);
+  border: 2rpx dashed var(--line);
   display: flex;
   align-items: center;
   gap: 14rpx;
@@ -909,50 +864,97 @@
 .mw-search-ph {
   flex: 1;
   font-size: 26rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .mw-search-arw { width: 28rpx; height: 28rpx; flex-shrink: 0; }
 
-/* 常用功能 4 格 */
+/* 常用功能 4 格
+ *
+ * 2026-12-14 修复「排版错乱」（用户截图反馈）：
+ *   根因是这个文件里 .mw-actions / .mw-act 被定义了两次（约 294 行一套 flex、
+ *   这里又一套 grid），两套规则叠加后互相打架；而第 4 个格子是 <button>，
+ *   旧规则给它 `background: transparent; border: 0`，于是前三格有边框卡片、
+ *   第四格是裸露图标，视觉上「大小间距都乱了」。
+ *
+ * 现在统一：4 列等宽 grid + 每格同样的卡片底/边框/内边距/最小高度，
+ * 按钮也按卡片样式（去掉 button 默认样式而不是去掉卡片外观）。
+ */
 .mw-actions {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 18rpx;
+  gap: 16rpx;
 }
 .mw-act {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12rpx;
-  padding: 18rpx 0;
+  /* 图标与文字之间固定 10rpx，四格一致 */
+  justify-content: flex-start;
+  gap: 10rpx;
+  /* 四格同高：用 min-height 兜住，文字换行也不会有一格塌下去 */
+  min-height: 140rpx;
+  box-sizing: border-box;
+  padding: 20rpx 6rpx;
+  border-radius: 18rpx;
+  background: #FBF8EF;
+  border: 1rpx solid #EADDC8;
+  font-size: 22rpx;
+  line-height: 1.25;
+  color: var(--ink);
+  text-align: center;
 }
-.mw-act-ic { width: 56rpx; height: 56rpx; }
+/* 文字统一成块级并居中，避免长词（商家消息）与短词（上架商品）基线不齐 */
+.mw-act text {
+  display: block;
+  width: 100%;
+  text-align: center;
+  white-space: nowrap;
+}
+.mw-act-ic {
+  display: block;
+  width: 48rpx;
+  height: 48rpx;
+  flex-shrink: 0;
+}
 .mw-act-badge {
   position: absolute;
-  top: 4rpx;
-  right: 50%;
-  margin-right: -28rpx;
-  min-width: 32rpx;
-  height: 32rpx;
-  padding: 0 8rpx;
-  border-radius: 16rpx;
-  background: #C0392B;
-  color: #FFFDF6;
-  font-size: 20rpx;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  top: 8rpx;
+  right: 10rpx;
+  min-width: 28rpx;
+  height: 28rpx;
+  padding: 0 6rpx;
+  box-sizing: border-box;
+  border-radius: 999rpx;
+  background: var(--red);
+  color: #FFFFFF;
+  font-size: 17rpx;
+  line-height: 28rpx;
+  text-align: center;
 }
-.mw-share-btn { background: transparent; border: 0; padding: 18rpx 0; }
+/* <button> 的默认外观（灰底/圆角/边框/行高）会把这格撑得和别人不一样，
+   这里只清掉 button 的默认样式，卡片外观沿用 .mw-act 的同一套 */
+.mw-share-btn {
+  margin: 0;
+  padding: 20rpx 6rpx;
+  background: #FBF8EF;
+  border: 1rpx solid #EADDC8;
+  border-radius: 18rpx;
+  font-size: 22rpx;
+  font-weight: 400;
+  line-height: 1.25;
+  color: var(--ink);
+}
+.mw-share-btn::after {
+  border: none;
+}
 
 /* 钱款卡片 */
 .mw-money-row {
   display: grid;
   grid-template-columns: 1.2fr 1fr;
   gap: 0;
-  border: 1rpx solid #E6D7BC;
+  border: 1rpx solid var(--line);
   border-radius: 16rpx;
   overflow: hidden;
 }
@@ -962,7 +964,7 @@
 }
 .mw-money-side {
   padding: 24rpx;
-  background: #FFFDF6;
+  background: var(--paper);
 }
 .mw-money-l {
   font-size: 23rpx;
@@ -972,23 +974,23 @@
   margin-top: 6rpx;
   font-size: 42rpx;
   font-weight: 700;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .mw-money-s {
   margin-top: 6rpx;
   font-size: 21rpx;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .mw-money-paid {
   margin-top: 6rpx;
   font-size: 42rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .mw-money-refund {
   margin-top: 6rpx;
   font-size: 21rpx;
-  color: #C0392B;
+  color: var(--red);
 }
 
 /* 商品列表 */
@@ -1013,7 +1015,7 @@
 .mw-good-nm {
   font-size: 27rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .mw-good-meta {
   margin-top: 6rpx;
@@ -1028,7 +1030,7 @@
 }
 .mw-good-stock {
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .mw-good-stock.low {
   color: #E8802F;
@@ -1048,11 +1050,11 @@
 }
 .mw-good-tag.on {
   background: #E7EFE6;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .mw-good-tag.low, .mw-good-tag.warn {
   background: #FBF1DD;
-  color: #C9642F;
+  color: var(--amber-600);
 }
 .mw-good-op {
   flex-shrink: 0;
@@ -1060,7 +1062,7 @@
   align-items: center;
   gap: 6rpx;
   font-size: 22rpx;
-  color: #2F5C46;
+  color: var(--green-700);
   font-weight: 600;
 }
 
@@ -1077,6 +1079,6 @@
   gap: 12rpx;
   padding: 18rpx 0;
   font-size: 23rpx;
-  color: #3B3226;
+  color: var(--ink);
 }
 .mw-more-ic { width: 48rpx; height: 48rpx; }

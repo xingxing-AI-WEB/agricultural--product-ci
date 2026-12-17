@@ -20,7 +20,7 @@
   margin: 23rpx 27rpx 0;
   border-radius: 31rpx;
   padding: 31rpx 33rpx 27rpx;
-  background: linear-gradient(150deg, #4A7A60 0%, #2F5C46 46%, #234535 100%);
+  background: linear-gradient(150deg, var(--green-500) 0%, var(--green-700) 46%, var(--green-900) 100%);
   color: #fff;
   box-shadow: 0 14rpx 34rpx rgba(35, 69, 53, 0.22);
 }
@@ -95,13 +95,13 @@
 .st-num-v {
   font-size: 38rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 .st-num-k {
   margin-top: 6rpx;
   font-size: 21rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 
 .st-tip {
@@ -138,11 +138,11 @@
 .st-sec-t {
   font-size: 28rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .st-sec-sub {
   font-size: 21rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .st-rate-tip {
   margin-bottom: 16rpx;
@@ -155,13 +155,13 @@
 }
 .st-sec-more {
   font-size: 22rpx;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .st-lite {
   padding: 30rpx 0;
   text-align: center;
   font-size: 23rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 /* 2026-11-26（修复①）：空态一键清空筛选 */
 .st-empty-clear {
@@ -170,7 +170,7 @@
   padding: 12rpx 28rpx;
   font-size: 23rpx;
   color: #fff;
-  background: #4A7A60;
+  background: var(--green-500);
   border-radius: 999rpx;
 }
 .st-fallback {
@@ -205,7 +205,7 @@
   gap: 12rpx;
   height: 64rpx;
   padding: 0 20rpx;
-  background: #FBF6E8;
+  background: var(--cream);
   border-radius: 999rpx;
 }
 .st-search-ic {
@@ -217,10 +217,10 @@
   flex: 1;
   height: 64rpx;
   font-size: 25rpx;
-  color: #3B3226;
+  color: var(--ink);
 }
 .st-search-ph {
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .st-search-clear {
   display: flex;
@@ -253,14 +253,14 @@
   padding: 10rpx 24rpx;
   margin-right: 12rpx;
   font-size: 24rpx;
-  color: #7A6C58;
-  background: #FBF6E8;
+  color: var(--ink-2);
+  background: var(--cream);
   border-radius: 999rpx;
 }
 .st-chip.is-on {
-  color: #2F5C46;
+  color: var(--green-700);
   font-weight: 600;
-  background: #DDE9DA;
+  background: var(--green-100);
 }
 .st-bar-ops {
   display: flex;
@@ -279,14 +279,14 @@
   min-height: 56rpx;
   padding: 0 12rpx;
   font-size: 24rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .st-op-ic {
   width: 28rpx;
   height: 28rpx;
 }
 .st-op.is-on {
-  color: #2F5C46;
+  color: var(--green-700);
   font-weight: 600;
 }
 .st-op-dot {
@@ -315,7 +315,7 @@
   border-radius: 999rpx;
 }
 .st-farmer.is-on {
-  background: #DDE9DA;
+  background: var(--green-100);
   border-color: #CDDCD1;
 }
 .st-farmer-av {
@@ -326,29 +326,29 @@
   height: 44rpx;
   border-radius: 50%;
   background: #DCE5DE;
-  color: #2F5C46;
+  color: var(--green-700);
   font-size: 22rpx;
   font-weight: 600;
   flex: 0 0 auto;
 }
 .st-farmer-av.is-all {
-  background: #2F5C46;
+  background: var(--green-700);
   color: #fff;
 }
 .st-farmer.is-on .st-farmer-av {
-  background: #2F5C46;
+  background: var(--green-700);
   color: #fff;
 }
 .st-farmer-n {
   font-size: 23rpx;
-  color: #3B3226;
+  color: var(--ink);
   max-width: 180rpx;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .st-farmer-c {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 /* 双列卡片网格 */
@@ -401,7 +401,7 @@
   margin-top: 14rpx;
   font-size: 26rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
   line-height: 1.4;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -411,7 +411,7 @@
 .st-g-f {
   margin-top: 4rpx;
   font-size: 21rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -425,7 +425,7 @@
   font-size: 21rpx;
 }
 .st-g-price {
-  color: #3B3226;
+  color: var(--ink);
   font-size: 26rpx;
   font-weight: 700;
   flex: 0 0 auto;
@@ -440,7 +440,7 @@
   white-space: nowrap;
 }
 .st-g-love.is-pending {
-  color: #A79A84;
+  color: var(--ink-3);
   font-weight: 400;
 }
 
@@ -478,8 +478,8 @@
   line-height: 56rpx;
   font-size: 23rpx;
   font-weight: 600;
-  color: #2F5C46;
-  background: #DDE9DA;
+  color: var(--green-700);
+  background: var(--green-100);
   border-radius: 999rpx;
   border: 0;
   align-self: flex-end;
@@ -501,7 +501,7 @@
   font-size: 23rpx;
   font-weight: 600;
   color: #fff;
-  background: #4A7A60;
+  background: var(--green-500);
   border-radius: 999rpx;
   border: 0;
 }
@@ -522,7 +522,7 @@
   font-size: 23rpx;
   font-weight: 600;
   color: #fff;
-  background: #4A7A60;
+  background: var(--green-500);
   border-radius: 999rpx;
   border: 0;
 }
@@ -539,7 +539,7 @@
   padding: 24rpx 0 10rpx;
   text-align: center;
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 /* ---------- 筛选抽屉 ---------- */
@@ -567,7 +567,7 @@
 .st-drawer-t {
   font-size: 30rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .st-drawer-x {
   width: 32rpx;
@@ -576,7 +576,7 @@
 .st-drawer-lb {
   font-size: 24rpx;
   font-weight: 600;
-  color: #7A6C58;
+  color: var(--ink-2);
   margin-bottom: 14rpx;
 }
 .st-drawer-chips {
@@ -588,14 +588,14 @@
 .st-dchip {
   padding: 12rpx 26rpx;
   font-size: 24rpx;
-  color: #7A6C58;
-  background: #FBF6E8;
+  color: var(--ink-2);
+  background: var(--cream);
   border-radius: 999rpx;
 }
 .st-dchip.is-on {
-  color: #2F5C46;
+  color: var(--green-700);
   font-weight: 600;
-  background: #DDE9DA;
+  background: var(--green-100);
 }
 .st-drawer-range {
   display: flex;
@@ -608,17 +608,17 @@
   height: 68rpx;
   padding: 0 20rpx;
   font-size: 25rpx;
-  color: #3B3226;
-  background: #FBF6E8;
+  color: var(--ink);
+  background: var(--cream);
   border-radius: 14rpx;
 }
 .st-drawer-sep {
-  color: #A79A84;
+  color: var(--ink-3);
   font-size: 24rpx;
 }
 .st-drawer-unit {
   font-size: 23rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .st-drawer-btns {
   display: flex;
@@ -635,12 +635,12 @@
   border-radius: 999rpx;
 }
 .st-drawer-btn.is-ghost {
-  color: #7A6C58;
-  background: #FBF6E8;
+  color: var(--ink-2);
+  background: var(--cream);
 }
 .st-drawer-btn.is-primary {
   color: #fff;
-  background: #2F5C46;
+  background: var(--green-700);
 }
 
 /* ---------- 回馈构成 ---------- */
@@ -657,7 +657,7 @@
 }
 .st-calc-v {
   font-variant-numeric: tabular-nums;
-  color: #3B3226;
+  color: var(--ink);
   font-weight: 600;
 }
 .st-calc-sum {
@@ -667,13 +667,13 @@
   font-weight: 700;
 }
 .st-calc-sum .st-calc-k {
-  color: #3B3226;
+  color: var(--ink);
   font-weight: 700;
 }
 .st-note-sm {
   margin-top: 14rpx;
   padding: 16rpx 20rpx;
-  background: #FFFDF6;
+  background: var(--paper);
   border-radius: 16rpx;
   font-size: 21rpx;
   color: #6F6B62;
@@ -688,28 +688,28 @@
 }
 .st-code-lb {
   font-size: 22rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .st-code-v {
   margin-top: 6rpx;
   font-size: 42rpx;
   font-weight: 700;
   letter-spacing: 6rpx;
-  color: #3B3226;
+  color: var(--ink);
 }
 .st-code-btn {
   flex: 0 0 auto;
   font-size: 23rpx;
   font-weight: 600;
-  color: #2F5C46;
-  background: #DDE9DA;
+  color: var(--green-700);
+  background: var(--green-100);
   border-radius: 999rpx;
   padding: 12rpx 30rpx;
 }
 .st-code-tip {
   margin-top: 12rpx;
   font-size: 21rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   line-height: 1.6;
 }
 .st-bind {
@@ -720,12 +720,12 @@
 .st-bind-t {
   font-size: 24rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .st-bind-d {
   margin-top: 6rpx;
   font-size: 21rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   line-height: 1.6;
 }
 .st-bind-btn {
@@ -734,7 +734,7 @@
   font-size: 23rpx;
   font-weight: 600;
   color: #fff;
-  background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 58%, #234535 100%);
+  background: linear-gradient(135deg, var(--green-500) 0%, var(--green-700) 58%, var(--green-900) 100%);
   border-radius: 999rpx;
   padding: 12rpx 32rpx;
   box-shadow: 0 8rpx 20rpx rgba(35, 69, 53, 0.26);
@@ -758,12 +758,12 @@
 }
 .st-tx-t {
   font-size: 24rpx;
-  color: #3B3226;
+  color: var(--ink);
 }
 .st-tx-d {
   margin-top: 4rpx;
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -772,11 +772,11 @@
   flex: 0 0 auto;
   font-size: 26rpx;
   font-weight: 700;
-  color: #2F5C46;
+  color: var(--green-700);
   font-variant-numeric: tabular-nums;
 }
 .st-tx-amt.is-out {
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 /* ---------- 规则 ---------- */
@@ -786,13 +786,13 @@
 }
 .st-note-p {
   font-size: 21rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   line-height: 1.75;
 }
 .st-note-link {
   margin-top: 14rpx;
   font-size: 22rpx;
-  color: #2F5C46;
+  color: var(--green-700);
   font-weight: 600;
 }
 
@@ -819,23 +819,23 @@
 .st-modal-t {
   font-size: 30rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .st-modal-d {
   margin-top: 10rpx;
   font-size: 22rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   line-height: 1.6;
 }
 .st-modal-input {
   margin-top: 24rpx;
   height: 88rpx;
   padding: 0 24rpx;
-  background: #FFFDF6;
+  background: var(--paper);
   border-radius: 18rpx;
   font-size: 30rpx;
   letter-spacing: 4rpx;
-  color: #3B3226;
+  color: var(--ink);
 }
 .st-modal-ph {
   color: #C0BBAD;
@@ -862,7 +862,7 @@
 }
 .st-modal-btn-primary {
   color: #fff;
-  background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 58%, #234535 100%);
+  background: linear-gradient(135deg, var(--green-500) 0%, var(--green-700) 58%, var(--green-900) 100%);
   box-shadow: 0 8rpx 20rpx rgba(35, 69, 53, 0.26);
 }
 .st-modal-btn.is-disabled {
@@ -892,8 +892,8 @@
   width: 64rpx;
   height: 64rpx;
   border-radius: 50%;
-  background: #DDE9DA;
-  color: #2F5C46;
+  background: var(--green-100);
+  color: var(--green-700);
   font-size: 26rpx;
   font-weight: 700;
 }
@@ -904,12 +904,12 @@
 .st-inv-name {
   font-size: 25rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .st-inv-meta {
   margin-top: 5rpx;
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .st-inv-right {
   flex-shrink: 0;
@@ -918,12 +918,12 @@
 .st-inv-love {
   font-size: 26rpx;
   font-weight: 700;
-  color: #C9642F;
+  color: var(--amber-600);
 }
 .st-inv-lb {
   margin-top: 4rpx;
   font-size: 19rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .st-inv-empty {
   padding: 24rpx 0 10rpx;
@@ -931,11 +931,11 @@
 }
 .st-inv-empty-t {
   font-size: 24rpx;
-  color: #3B3226;
+  color: var(--ink);
 }
 .st-inv-empty-d {
   margin-top: 8rpx;
   font-size: 21rpx;
   line-height: 1.6;
-  color: #7A6C58;
+  color: var(--ink-2);
 }

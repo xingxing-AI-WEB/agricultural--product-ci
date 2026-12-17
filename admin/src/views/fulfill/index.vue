@@ -107,10 +107,21 @@ function statusTone(status: number): 'o' | 'b' | 'g' | 'r' | 'n' {
   return 'n'
 }
 
-/** 待发货超 24h：支付后 24 小时仍未发货（与订单列表同一口径） */
+/**
+ * 待发货超时（F6）：优先用服务端下发的 shipSla（按平台设置的「发货时效」计算），
+ * 只有服务端没给（老接口/异常）时才回落到本地常量，保证页面不因缺字段而漏掉红标。
+ */
 function isOverdue(row: FulfillOrderItem): boolean {
+  if (row.shipSla) return row.shipSla.overdue
+  if (row.acceptOverdue !== undefined) return row.acceptOverdue
   if (row.status !== 1 || !row.payTime) return false
   return Date.now() - new Date(row.payTime).getTime() > BIZ.ACCEPT_TIMEOUT_MS
+}
+
+/** 临近超时（F6）：进入运营配置的提醒窗口但还没超时 */
+function isNearDue(row: FulfillOrderItem): boolean {
+  if (!row.shipSla) return false
+  return row.shipSla.warn
 }
 
 const shopOptions = computed(() =>
@@ -339,7 +350,12 @@ onMounted(() => {
             <StatusBadge
               v-if="isOverdue(row)"
               tone="r"
-              text="超 24h 待发货"
+              :text="'超 ' + (row.shipSla?.deliverHours || 24) + 'h 待发货'"
+            />
+            <StatusBadge
+              v-else-if="isNearDue(row)"
+              tone="o"
+              :text="'剩 ' + (row.shipSla?.remainHours ?? 0) + 'h 发货'"
             />
             <StatusBadge v-else :tone="statusTone(row.status)" :text="row.statusText" />
           </template>

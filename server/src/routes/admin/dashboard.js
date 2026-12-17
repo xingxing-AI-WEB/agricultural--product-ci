@@ -43,7 +43,9 @@ module.exports = {
         out.todayAmountFen = sum(todaySales);
         out.todayAmountDelta = delta(sum(todaySales), sum(yesterdaySales));
         out.pendingAccept = pending.length;
-        out.pendingAcceptOverdue = pending.filter(adminRules.isAcceptOverdue).length;
+        out.pendingAcceptOverdue = pending.filter(function (o) {
+          return adminRules.isAcceptOverdue(o, d);
+        }).length;
       }
       if (canStats) {
         const stat = adminRules.platformStat(d);
@@ -84,7 +86,17 @@ module.exports = {
       const canGoods = can(ctx, 'goods:goods:view');
       const canDuration = can(ctx, 'fund:duration:view');
       const pending = d.orders.filter(function (o) { return o.status === 1; });
-      const overdue = pending.filter(adminRules.isAcceptOverdue);
+      const overdue = pending.filter(function (o) { return adminRules.isAcceptOverdue(o, d); });
+      /*
+       * 临近超时（F6）：已进入「超时提醒」窗口但还没超时的单。
+       * 这是运营配置 overtimeRemindHours 真正生效的地方 —— 改造前该字段只保存展示，
+       * 工作台只有一个「超时 N 笔」的滞后数字，等它变红时发货时限早就过了。
+       */
+      const platformConfig = require('../../platformConfig');
+      const warning = pending.filter(function (o) {
+        const sla = platformConfig.shipSla(o, d, Date.now());
+        return !!(sla && sla.warn);
+      });
       // 待审核农户 = 种子库里待审核 + 小程序端刚提交的
       const waitAudit = d.farmers.filter(function (f) { return f.certStatus === 0; });
       const selfPending = d.farmerSelf && d.farmerSelf.certStatus === 0;
@@ -94,7 +106,24 @@ module.exports = {
         items.push({
           type: 'order',
           title: pending.length + ' 笔订单待发货',
-          desc: '最早 ' + adminRules.dayKey(earliest) + ' 下单 · 超时 ' + overdue.length + ' 笔',
+          desc: '最早 ' + adminRules.dayKey(earliest) + ' 下单 · 超时 ' + overdue.length + ' 笔' +
+            (warning.length ? ' · 临近超时 ' + warning.length + ' 笔' : ''),
+          targetPage: '/fulfill',
+        });
+      }
+      /*
+       * 临近超时单独一条待办：与「待发货」分开展示，运营才能按紧急度处理。
+       * 只列进入提醒窗口的单，数量与时逐单明细由 /admin/fulfill 列表按同一口径渲染。
+       */
+      if (canOrder && warning.length) {
+        const tightest = warning.map(function (o) {
+          return platformConfig.shipSla(o, d, Date.now());
+        }).filter(Boolean).sort(function (a, b) { return a.remainMs - b.remainMs; })[0];
+        const remainH = tightest ? Math.max(0, Math.floor(tightest.remainMs / 3600000)) : 0;
+        items.push({
+          type: 'order_sla',
+          title: warning.length + ' 笔订单临近发货时限',
+          desc: '最紧急一单还剩 ' + remainH + ' 小时，超时将影响履约考核',
           targetPage: '/fulfill',
         });
       }

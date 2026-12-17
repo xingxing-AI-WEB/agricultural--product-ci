@@ -29,13 +29,13 @@
   margin-top: 23rpx;
   font-size: 30rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .fi-lock-d {
   margin-top: 12rpx;
   font-size: 23rpx;
   line-height: 1.7;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .fi-lock-btn {
   display: inline-flex;
@@ -45,7 +45,7 @@
   height: 76rpx;
   padding: 0 46rpx;
   border-radius: 999rpx;
-  background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 58%, #234535 100%);
+  background: linear-gradient(135deg, var(--green-500) 0%, var(--green-700) 58%, var(--green-900) 100%);
   color: #fff;
   font-size: 27rpx;
   font-weight: 600;
@@ -58,7 +58,7 @@
   overflow: hidden;
   border-radius: 31rpx;
   padding: 31rpx;
-  background: linear-gradient(135deg, #2F5C46 0%, #234535 100%);
+  background: linear-gradient(135deg, var(--green-700) 0%, var(--green-900) 100%);
   color: #fff;
 }
 /* 右上角叶枝装饰（与 love 系列卡片页统一） */
@@ -120,12 +120,12 @@
   background: #fff;
   border: 1rpx solid rgba(230, 215, 188, 0.7);
   font-size: 24rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .fi-tab.on {
-  background: #DDE9DA;
-  border-color: #8FB3A0;
-  color: #2F5C46;
+  background: var(--green-100);
+  border-color: var(--green-300);
+  color: var(--green-700);
   font-weight: 600;
 }
 
@@ -142,18 +142,25 @@
   border-radius: 999rpx;
 }
 .fi-tag-green {
-  background: #DDE9DA;
-  color: #2F5C46;
+  background: var(--green-100);
+  color: var(--green-700);
 }
 .fi-tag-amber {
-  background: #FAE6D2;
-  color: #C9642F;
+  background: var(--amber-100);
+  color: var(--amber-600);
+}
+/* QA 严重项：服务端 farmerIncomeRow 会给退款回冲行下发 settleTone='red'（文案「退款扣回」），
+   但这里此前没有 .fi-tag-red —— 负数行拿不到任何背景色，和正常到账混在一起看不出异常。
+   注意 app.wxss 里没有 --red-100/--red-600 变量，只有 --red，这里用实测色值。 */
+.fi-tag-red {
+  background: #FBEAE6;
+  color: var(--red);
 }
 .fi-more {
   padding: 23rpx 0;
   text-align: center;
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 /* ---------- 说明 ---------- */
@@ -167,7 +174,7 @@
 .fi-note-p {
   font-size: 21rpx;
   line-height: 1.75;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 
 /* ---------------- 按订单分组：默认收起，点开看商品明细 ---------------- */
@@ -191,12 +198,12 @@
 .fi-order-no {
   font-size: 24rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .fi-order-date {
   margin-top: 8rpx;
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .fi-order-r {
   flex-shrink: 0;
@@ -205,7 +212,7 @@
 .fi-order-amt {
   font-size: 32rpx;
   font-weight: 700;
-  color: #C9642F;
+  color: var(--amber-600);
 }
 .fi-order-r .fi-item-tag {
   display: inline-block;
@@ -240,23 +247,23 @@
 .fi-sub-name {
   font-size: 24rpx;
   line-height: 1.5;
-  color: #3B3226;
+  color: var(--ink);
 }
 .fi-sub-meta {
   margin-top: 4rpx;
   font-size: 20rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .fi-sub-amt {
   flex-shrink: 0;
   font-size: 25rpx;
   font-weight: 600;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .fi-sub-note {
   padding-top: 14rpx;
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 
@@ -278,7 +285,7 @@
 .fi-note-t {
   font-size: 19rpx;
   line-height: 1.6;
-  color: #3B3226;
+  color: var(--ink);
   letter-spacing: 1rpx;
 }
 
@@ -312,9 +319,9 @@
   font-size: 25rpx;
 }
 .fi-tab.on {
-  background: #2F5C46;
-  border-color: #2F5C46;
-  color: #FFFDF6;
+  background: var(--green-700);
+  border-color: var(--green-700);
+  color: var(--paper);
 }
 
 /* 明细卡：订单号 / 日期 / 件数 */
@@ -337,7 +344,7 @@
 }
 .fi-order-amt {
   font-size: 36rpx;
-  color: #C9642F;
+  color: var(--amber-600);
 }
 
 /* 子项右侧：实付 / 预计收益 */
@@ -347,12 +354,12 @@
 }
 .fi-sub-pay {
   font-size: 22rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .fi-sub-amt {
   font-size: 23rpx;
   font-weight: 600;
-  color: #7A6C58;
+  color: var(--ink-2);
   margin-top: 2rpx;
 }
 
@@ -366,7 +373,7 @@
 .fi-rule-t {
   font-size: 27rpx;
   font-weight: 700;
-  color: #2F5C46;
+  color: var(--green-700);
   margin-bottom: 12rpx;
 }
 .fi-rule-li {

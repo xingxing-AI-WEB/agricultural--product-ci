@@ -102,6 +102,31 @@ Page({
           patch.farmerName = first.farmerName;
           patch.title = first.farmerName + '的产品';
         }
+        /*
+         * 农户名片三字段（2026-12-07 修）。
+         *
+         * wxml 第 8/11/13 行分别渲染 {{farmerInitial}} / {{farmerDesc}} / {{isCertified}}，
+         * 但这三个字段在 JS 里从来没被赋值 —— 结果头像圆圈空白、副标题空白、
+         * 「助残」印章永不出现，设计稿 M02 的整条农户身份带形同虚设。
+         * 数据源用同一个列表接口已经带回的 farmerName / farmerRegion / certStatus，
+         * 不额外发请求。
+         */
+        const name = patch.farmerName || self.data.farmerName || first.farmerName || '';
+        if (name) patch.farmerInitial = String(name).charAt(0);
+        const region = String(first.farmerRegion || '').trim();
+        const disability = String(first.disabilityType || '').trim();
+        const bits = [];
+        if (disability) bits.push(disability + '残疾');
+        if (region) bits.push(region);
+        if (first.certStatus !== undefined
+          ? Number(first.certStatus) === 1
+          : true) {
+          bits.push('已认证农户');
+          patch.isCertified = true;
+        } else {
+          patch.isCertified = false;
+        }
+        if (bits.length) patch.farmerDesc = bits.join(' · ');
         self.setData(patch);
       })
       .catch(function () {

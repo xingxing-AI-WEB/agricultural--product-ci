@@ -19,7 +19,7 @@
   height: 128rpx;
   margin: 0 auto 24rpx;
   border-radius: 50%;
-  background: linear-gradient(135deg, #2F5C46, #234535);
+  background: linear-gradient(135deg, var(--green-700), var(--green-900));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -32,7 +32,7 @@
 
 .pr-t {
   font-size: 28rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 
 .pr-name {
@@ -93,7 +93,7 @@
 
 .pr-k {
   font-size: 26rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 
 .pr-v {
@@ -103,14 +103,14 @@
 }
 
 .pr-v.strong {
-  color: #2F5C46;
+  color: var(--green-700);
   font-size: 32rpx;
 }
 
 .pr-v.pending {
   font-size: 23rpx;
   font-weight: 400;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 /* ---------------- 说明 ---------------- */
@@ -124,7 +124,7 @@
 .pr-note-p {
   font-size: 21rpx;
   line-height: 1.8;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 
 /* ---------------- 底部两个按钮 ---------------- */
@@ -155,14 +155,14 @@
 }
 
 .pr-act.ghost {
-  color: #2F5C46;
+  color: var(--green-700);
   border: 2rpx solid #BFD3C7;
   background: transparent;
 }
 
 .pr-act.primary {
   color: #fff;
-  background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 58%, #234535 100%);
+  background: linear-gradient(135deg, var(--green-500) 0%, var(--green-700) 58%, var(--green-900) 100%);
   box-shadow: 0 8rpx 20rpx rgba(35, 69, 53, 0.26);
 }
 
@@ -175,7 +175,7 @@
   justify-content: center;
   gap: 8rpx;
   font-size: 24rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 
 .pr-more-arw {
@@ -255,7 +255,7 @@
   height: 92rpx;
   margin: 0 auto 16rpx;
   border-radius: 50%;
-  background: #2F5C46;
+  background: var(--green-700);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -270,7 +270,7 @@
   position: relative;
   z-index: 1;
   font-size: 26rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 /* 「李大姐 · 云南曲靖」一行 */
 .pr-name {
@@ -280,7 +280,7 @@
   font-family: "Noto Serif SC", "Songti SC", serif;
   font-size: 42rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
   line-height: 1.35;
 }
 .pr-d {
@@ -320,14 +320,14 @@
 .pr-card {
   margin: 22rpx 27rpx 0;
   padding: 26rpx 28rpx 22rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
   border-radius: 24rpx;
 }
 .pr-card-t {
   font-size: 30rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
   margin-bottom: 14rpx;
 }
 .pr-line {
@@ -343,12 +343,12 @@
 }
 .pr-k {
   font-size: 26rpx;
-  color: #3B3226;
+  color: var(--ink);
 }
 .pr-v {
   font-size: 28rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .pr-v.strong {
   color: #E8802F;
@@ -356,7 +356,7 @@
 .pr-card-note {
   padding-top: 14rpx;
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 /* 三条说明 */
@@ -394,13 +394,13 @@
 .pr-ex-t {
   font-size: 27rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
   line-height: 1.4;
 }
 .pr-ex-d {
   margin-top: 4rpx;
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   line-height: 1.5;
 }
 
@@ -417,14 +417,25 @@
   gap: 16rpx;
   margin: 22rpx 27rpx 0;
   padding: 26rpx 28rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
   border-radius: 24rpx;
   font-size: 27rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .pr-more-arw {
   width: 26rpx;
   height: 26rpx;
+}
+
+/* QA 修复：真实支付确认中提示（paying 态轮询期间展示） */
+.pr-confirming {
+  margin: 24rpx 27rpx 0;
+  padding: 14rpx 20rpx;
+  border-radius: 12rpx;
+  background: rgba(47, 92, 70, 0.08);
+  color: var(--green-700);
+  font-size: 24rpx;
+  text-align: center;
 }

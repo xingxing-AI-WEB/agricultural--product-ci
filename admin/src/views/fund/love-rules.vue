@@ -10,7 +10,7 @@
  * 不另建表、不另造接口 —— 同一份配置两处入口，避免出现「两个地方改不同值」。
  */
 import { onMounted, reactive, ref, computed } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { settlementConfigApi, type SettleConfigRecord } from '@/api/settlementConfig'
 import { useUserStore } from '@/store/user'
 import { PERM } from '@/config/constants'
@@ -38,7 +38,17 @@ const form = reactive({
   donateMinLove: null as number | null,      // 捐赠下限（个）
   donatePlatformBp: null as number | null,   // 捐赠平台占比（%）
   loveDeductMaxBp: null as number | null,    // 抵扣上限（订单实付 %）
+  /** L8 爱心值有效期（天，0=永久有效）与到期前提醒窗口（天） */
+  loveExpireDays: null as number | null,
+  loveExpireRemindDays: null as number | null,
 })
+
+/**
+ * L1 现有的「无推荐人归属」：本页不编辑它，但保存时必须原样回填，
+ * 否则服务端 validate() 会把缺省当「显式挂起」写回，覆盖 L1 原有归属（QA 阻塞级）。
+ * null = 尚无 L1 配置记录，保存时跳过该字段。
+ */
+const l1NoReferrerOwner = ref<string | null>(null)
 
 async function load(): Promise<void> {
   loading.value = true
@@ -58,6 +68,14 @@ async function load(): Promise<void> {
       form.donateMinLove = c?.donateMinLove ?? null
       form.donatePlatformBp = bp2pct(c?.donatePlatformBp)
       form.loveDeductMaxBp = bp2pct(c?.loveDeductMaxBp)
+      form.loveExpireDays = c?.loveExpireDays ?? null
+      form.loveExpireRemindDays = c?.loveExpireRemindDays ?? null
+      /*
+       * QA 阻塞级修复：本页此前不提交 noReferrerOwner，服务端 validate() 会把缺省
+       * 当成「显式挂起（''）」写回 —— 在本页改一次汇率，L1 原有的归属
+       * （platform/supplier）就被静默覆盖成挂起。必须在保存时原样回填。
+       */
+      l1NoReferrerOwner.value = c?.noReferrerOwner ?? null
     })
   } finally {
     loading.value = false
@@ -90,6 +108,10 @@ const paramsValid = computed(() => {
   const min = Number(form.exchangeMinFen ?? 0)
   const max = Number(form.exchangeMaxFen ?? 0)
   if (max > 0 && max < min) return false
+  const expireDays = Number(form.loveExpireDays ?? 0)
+  const remindDays = Number(form.loveExpireRemindDays ?? 0)
+  if (expireDays < 0 || expireDays > 3650) return false
+  if (expireDays > 0 && remindDays > expireDays) return false
   return true
 })
 
@@ -97,6 +119,19 @@ async function save(): Promise<void> {
   if (!paramsValid.value) {
     ElMessage.warning('请检查参数：汇率需大于 0，单笔上限不能小于起兑额')
     return
+  }
+  /*
+   * QA 严重项：改爱心值汇率是直接影响入账口径的写操作，此前点「保存」直接生效，
+   * 没有二次确认（同类资金页的打款/发放都有确认，这里漏了）。
+   */
+  try {
+    await ElMessageBox.confirm(
+      '将写入新的全平台爱心值规则版本，仅对之后的订单生效（历史流水按当时汇率锁定）。',
+      '保存爱心值规则',
+      { confirmButtonText: '保存', cancelButtonText: '取消', type: 'warning' },
+    )
+  } catch {
+    return // 用户取消
   }
   saving.value = true
   try {
@@ -122,6 +157,10 @@ async function save(): Promise<void> {
     put('donateMinLove', form.donateMinLove)
     put('donatePlatformBp', pct2bp(form.donatePlatformBp))
     put('loveDeductMaxBp', pct2bp(form.loveDeductMaxBp))
+    put('loveExpireDays', form.loveExpireDays)
+    put('loveExpireRemindDays', form.loveExpireRemindDays)
+    // QA 阻塞级修复：归属字段原样回填，避免被服务端当「挂起」覆盖
+    if (l1NoReferrerOwner.value !== null) payload.noReferrerOwner = l1NoReferrerOwner.value
 
     await settlementConfigApi.save(payload)
     ElMessage.success('已保存为新版本，仅对之后的订单生效')
@@ -196,11 +235,36 @@ onMounted(load)
             <div class="form-row">
               <div class="fr-label">抵扣上限</div>
               <div class="fr-control">
-                <el-input-number v-model="form.loveDeductMaxBp" :min="0" :max="100" :precision="0" :controls="false" />
+                <!-- QA 严重项：比例字段此前 precision=0，12.5% 会被截成 13%；服务端 bp 精度是 0.01% -->
+                <el-input-number v-model="form.loveDeductMaxBp" :min="0" :max="100" :precision="2" :controls="false" />
                 <span class="unit-hint">% 订单实付</span>
               </div>
             </div>
           </div>
+        </PanelCard>
+
+        <!-- L8：爱心值有效期 -->
+        <PanelCard title="爱心值有效期" subtitle="0 = 永久有效；只对之后新入账的可兑爱心值生效">
+          <div class="form-grid">
+            <div class="form-row">
+              <div class="fr-label">有效期</div>
+              <div class="fr-control">
+                <el-input-number v-model="form.loveExpireDays" :min="0" :max="3650" :precision="0" :controls="false" />
+                <span class="unit-hint">天（0 = 永久有效）</span>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="fr-label">到期前提醒</div>
+              <div class="fr-control">
+                <el-input-number v-model="form.loveExpireRemindDays" :min="0" :max="365" :precision="0" :controls="false" />
+                <span class="unit-hint">天（0 = 不提醒）</span>
+              </div>
+            </div>
+          </div>
+          <el-alert type="warning" :closable="false" show-icon style="margin-top: 12px">
+            到期按「先进先出」扣减剩余的可兑爱心值。改小或关闭有效期只影响之后新入账的流水；
+            已入账的按入账当时的有效期到期。
+          </el-alert>
         </PanelCard>
 
         <!-- 兑换与捐赠 -->
@@ -242,7 +306,8 @@ onMounted(load)
             <div class="form-row">
               <div class="fr-label">平台/商家分成</div>
               <div class="fr-control">
-                <el-input-number v-model="form.donatePlatformBp" :min="0" :max="100" :precision="0" :controls="false" />
+                <!-- QA 严重项：同上，比例精度改为 0.01% -->
+                <el-input-number v-model="form.donatePlatformBp" :min="0" :max="100" :precision="2" :controls="false" />
                 <span class="unit-hint">% / 商家占其余</span>
               </div>
             </div>

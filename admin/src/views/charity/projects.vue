@@ -18,6 +18,7 @@ import {
   type CharityReconciliation,
 } from '@/api/charity'
 import { PERM } from '@/config/constants'
+import { farmerApi } from '@/api/farmer'
 import { formatAmountCompact, fen2yuan } from '@/utils/money'
 import { createLoadGuard } from '@/utils/seq'
 import KpiCard from '@/components/KpiCard.vue'
@@ -48,7 +49,32 @@ const form = reactive({
   sort: 0,
   startTime: '',
   endTime: '',
+  /**
+   * L4 受益农户：这笔钱帮到哪些农户。
+   * 除了对捐赠人透明，它还是**自捐拦截**的判定输入 ——
+   * 店主若把自己登记进受益方，捐该项目就等于捐给自己店里，服务端会 40312 拦下。
+   */
+  beneficiaryFarmerIds: [] as number[],
 })
+
+/** 受益农户候选（已认证农户；懒加载一次，避免每次开弹窗都拉列表） */
+const farmerOptions = ref<{ farmerId: number; name: string }[]>([])
+const farmerOptionsLoaded = ref(false)
+
+async function ensureFarmerOptions(): Promise<void> {
+  if (farmerOptionsLoaded.value) return
+  try {
+    const res = await farmerApi.list({ pageNum: 1, pageSize: 100 })
+    // 运营端农户列表的字段名是 id（= farmerId），别照搬后端的 farmerId 命名
+    farmerOptions.value = (res.list || [])
+      .map((f) => ({ farmerId: Number(f.id), name: String(f.name || ('农户 ' + f.id)) }))
+      .filter((f) => f.farmerId > 0)
+    farmerOptionsLoaded.value = true
+  } catch {
+    // 拉不到候选不阻断保存：运营仍可保存其它字段，受益农户留空（页面显示「整理中」）
+    farmerOptions.value = []
+  }
+}
 
 /**
  * 头部 KPI 走后端全量汇总（/admin/charity/projects/summary），与分页无关。
@@ -82,6 +108,7 @@ async function load(): Promise<void> {
 }
 
 function openProject(row?: CharityProjectItem): void {
+  void ensureFarmerOptions()
   form.projectId = row?.projectId ?? 0
   form.title = row?.title ?? ''
   form.subTitle = row?.subTitle ?? ''
@@ -99,6 +126,11 @@ function openProject(row?: CharityProjectItem): void {
   form.sort = row?.sort ?? 0
   form.startTime = row?.startTime ?? ''
   form.endTime = row?.endTime ?? ''
+  // L4：受益农户回填（服务端下发 id 串 + beneficiaries 视图，这里只取 id）
+  form.beneficiaryFarmerIds = String(row?.beneficiaryFarmerIds || '')
+    .split(',')
+    .map((x) => Number(x))
+    .filter((x) => x > 0)
   visible.value = true
 }
 
@@ -148,6 +180,8 @@ async function saveProject(): Promise<void> {
       sort: form.sort,
       startTime: form.startTime,
       endTime: form.endTime,
+      // L4：受益农户数组，服务端归一成逗号串落库
+      beneficiaryFarmerIds: form.beneficiaryFarmerIds,
     })
     ElMessage.success(
       res.auditStatus === 1
@@ -382,6 +416,28 @@ onMounted(() => runLoad(load))
             placeholder="每行一条：日期 | 标题 | 说明&#10;2026-11-01 | 滴灌改造完成 | 已安装并投入使用"
           />
           <div class="form-tip">格式：日期 | 标题 | 说明</div>
+        </el-form-item>
+        <el-form-item label="受益农户">
+          <el-select
+            v-model="form.beneficiaryFarmerIds"
+            multiple
+            filterable
+            clearable
+            collapse-tags
+            collapse-tags-tooltip
+            placeholder="这笔钱帮到哪些农户（可多选）"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="f in farmerOptions"
+              :key="f.farmerId"
+              :label="f.name"
+              :value="f.farmerId"
+            />
+          </el-select>
+          <div class="form-tip">
+            在小程序项目页公示受益名单。改动受益农户会触发重新审核（C 端过审后才可见）。
+          </div>
         </el-form-item>
         <el-form-item label="项目状态">
           <el-select v-model="form.status" style="width: 180px">

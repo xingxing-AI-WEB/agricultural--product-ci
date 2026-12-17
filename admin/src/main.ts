@@ -1,6 +1,6 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import ElementPlus, { ElMessage } from 'element-plus'
+import ElementPlus from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import 'element-plus/dist/index.css'
@@ -61,10 +61,16 @@ window.addEventListener('unhandledrejection', (ev) => {
   const isRequestFailure =
     reason instanceof BizError || reason?.isAxiosError === true || reason?.code === 'ERR_NETWORK'
   if (isRequestFailure) {
-    // 只有接口失败才转成页面横幅；代码异常仍按原样抛到控制台，避免被伪装成"加载失败"。
-    // 查询按钮直接 load() 的失败不在 runLoad 上下文里，请求层已经弹过 toast；
-    // 这里收掉 toast，只保留可读、可持续的页面横幅，避免同一错误提示两遍。
-    ElMessage.closeAll()
+    /*
+     * 2026-12-10 QA 修复：这里原本调用 ElMessage.closeAll()，本意是「避免 toast 与横幅重复提示」。
+     * 但全仓约 80 处写的是 `try { … } finally { loading=false }`（没有 catch），
+     * 异常会一路抛到这里 —— closeAll() 把请求层刚弹出的错误 toast 直接关掉，
+     * 而横幅只在带 runLoad/loadError 的页面渲染，其余页面（弹窗里的保存、行内操作）
+     * 结果是**用户点完什么都没看到**，以为操作成功。
+     *
+     * 取舍：宁可 toast 与横幅重复，也不能让失败静默。toast 是即时反馈、横幅是持续状态，
+     * 两者功能互补，保留。
+     */
     setLoadError(reason, 'unhandled')
     ev.preventDefault()
     return

@@ -122,7 +122,8 @@ export const settlementApi = {
     post<SettlementItem>('/admin/settlement/confirm', data),
   debtList: (params: Record<string, unknown>) =>
     get<PageResult<DebtItem>>('/admin/settlement/debt/list', params),
-  exportList: () => get<ExportPayload>('/admin/settlement/export'),
+  exportList: (params?: Record<string, unknown>) =>
+    get<ExportPayload>('/admin/settlement/export', params),
   legacyList: (params: Record<string, unknown>) =>
     get<PageResult<LegacySettlementItem> & { readOnly: boolean; notice: string }>(
       '/admin/settlement/legacy/list',
@@ -133,6 +134,7 @@ export const settlementApi = {
       '/admin/settlement/legacy/detail',
       { settlementNo },
     ),
-  legacyExport: () => get<ExportPayload>('/admin/settlement/legacy/export'),
+  legacyExport: (params?: Record<string, unknown>) =>
+    get<ExportPayload>('/admin/settlement/legacy/export', params),
   reconcilePayments: () => get<PaymentReconcileResult>('/admin/payment/reconcile'),
 }

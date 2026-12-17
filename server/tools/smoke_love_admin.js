@@ -1,4 +1,4 @@
-process.env.XZ_PAY_MODE = 'mock';
+﻿process.env.XZ_PAY_MODE = 'mock';
 /**
  * B 端风控审计模块专项自测（P1 批次 2026-11-30，plan T3.6）
  *
@@ -146,7 +146,7 @@ function waitHealthy(timeoutMs) {
     }, saToken, '运营代建商家');
     const farmerId = Number(created.farmerId);
     await call('POST', '/api/mp/farmer/enroll', { code: created.enrollCode }, ownerToken, '店主认领');
-    const blocked = await api('POST', '/api/mp/love/donate', { amount: 3, targetFarmerId: farmerId }, ownerToken);
+    const blocked = await api('POST', '/api/mp/love/donate', { agreementAccepted: true,  amount: 3, targetFarmerId: farmerId }, ownerToken);
     assert.strictEqual(blocked.code, 40312, '自捐应 40312，实际 ' + blocked.code);
     ok('店主对自家 farmerId 捐赠被拦（40312）');
 
@@ -240,7 +240,7 @@ function waitHealthy(timeoutMs) {
     assert.ok(Number(granted.balance) >= 100, '发放后余额应 ≥100');
     ok('普通用户获得爱心值，余额=' + granted.balance);
 
-    const donateRejected = await api('POST', '/api/mp/love/donate', {
+    const donateRejected = await api('POST', '/api/mp/love/donate', { agreementAccepted: true, 
       amount: 5, targetProjectId: projectId,
     }, normalToken);
     assert.strictEqual(donateRejected.code, 40084, '捐赠被驳回项目应 40084，实际 ' + donateRejected.code);
@@ -258,7 +258,7 @@ function waitHealthy(timeoutMs) {
       '通过后项目应出现在 C 端列表');
     ok('C 端列表恢复可见');
 
-    const donation = await call('POST', '/api/mp/love/donate', {
+    const donation = await call('POST', '/api/mp/love/donate', { agreementAccepted: true, 
       amount: 5, targetProjectId: projectId, requestId: 'admin-donate-' + Date.now(),
     }, normalToken, '普通用户捐赠项目');
     assert.strictEqual(Number(donation.loveAmount), 5, '捐赠个数应为 5');

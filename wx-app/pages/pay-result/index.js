@@ -29,6 +29,10 @@ function personOf(name) {
 Page({
   data: {
     orderNo: '',
+    /** QA 严重项修复：真实支付链路里本页以 paying=1 进入（收银台已调起、等服务端通知），
+     *  此前没有这个分支 —— 直接 load receipt 必然失败（快照在支付通知到达后才存在），
+     *  用户看到「加载失败」。现在进入确认后轮询，通知到达即展示凭证。 */
+    paying: false,
     loading: true,
     failed: false,
     farmerId: 0,
@@ -42,21 +46,36 @@ Page({
     showLoveDeduct: false,
     configured: true,
     farmerIncomeText: '',
-    hasPromoter: false,
-    promoterLove: null,
     settleDays: 0,
     loveRate: 0,
   },
 
   onLoad: function (query) {
     const orderNo = (query && query.orderNo) || '';
-    this.setData({ orderNo: orderNo });
-    track.track('page_view', { pageName: 'pay_result', orderNo: orderNo }, 'pay-result');
+    const paying = query && query.paying === '1';
+    // 轮询计数显式初始化（此前依赖 undefined < 15 侥幸成立，改为明确值）
+    this._pollCount = 0;
+    this._pollTimer = null;
+    this.setData({ orderNo: orderNo, paying: paying });
+    track.track('page_view', { pageName: 'pay_result', orderNo: orderNo, paying: paying ? 1 : 0 }, 'pay-result');
     this.load();
   },
 
   onUnload: function () {
     track.flushOnUnload();
+    // 停止轮询，避免页面销毁后继续打接口
+    if (this._pollTimer) {
+      clearTimeout(this._pollTimer);
+      this._pollTimer = null;
+    }
+  },
+
+  /** 页面隐藏（如跳去订单详情）时也停轮询，避免后台持续打接口 */
+  onHide: function () {
+    if (this._pollTimer) {
+      clearTimeout(this._pollTimer);
+      this._pollTimer = null;
+    }
   },
 
   load: function () {
@@ -69,6 +88,10 @@ Page({
     return api
       .getOrderReceipt({ orderNo: this.data.orderNo })
       .then(function (res) {
+        if (!res) {
+          self.setData({ loading: false, failed: true });
+          return null;
+        }
         const f = (res && res.farmer) || {};
         const freightFen = Number(res.freightFen || 0);
         const loveDeductFen = Number(res.loveDeductFen || 0);
@@ -88,20 +111,43 @@ Page({
           farmerIncomeText: res.farmerIncomeFen === null || res.farmerIncomeFen === undefined
             ? ''
             : money.fen2yuan(res.farmerIncomeFen),
-          hasPromoter: !!res.hasPromoter,
-          promoterLove: res.promoterLove,
+          /*
+           * 2026-12-04：不再取 hasPromoter / promoterLove。
+           * 买家凭证不展示推广员得了多少 —— 那是分账内部口径，
+           * C 端出现「推广人」= 把分销结构公示给消费者（文案红线）。
+           * 服务端同批已移除这两个字段。
+           */
           settleDays: Number(res.settleDays || 0),
           loveRate: Number(res.loveRate || 0),
         });
         return res;
       })
       .catch(function () {
+        /*
+         * QA 严重项修复：paying 态下 receipt 拉不到是「通知还没到」，不是失败。
+         * 轮询最多 30 秒（15 次 × 2s），到点仍拉不到才展示失败态，
+         * 失败态给「去订单详情」入口而不是死胡同。
+         */
+        if (self.data.paying && self._pollCount < 15) {
+          self._pollCount += 1;
+          // 保持 loading 骨架（wx:else 分支此时无数据可渲染），只静默轮询
+          self._pollTimer = setTimeout(function () {
+            self._pollTimer = null;
+            self.load();
+          }, 2000);
+          return null;
+        }
         self.setData({ loading: false, failed: true });
         return null;
       });
   },
 
   onRetry: function () {
+    this._pollCount = 0;
+    if (this._pollTimer) {
+      clearTimeout(this._pollTimer);
+      this._pollTimer = null;
+    }
     this.load();
   },
 

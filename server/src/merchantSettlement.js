@@ -402,7 +402,13 @@ function legacyFiltered(d, query) {
 function legacyList(d, query) {
   const q = query || {};
   const list = legacyFiltered(d, q);
-  const page = rules.paginate(list, q.pageNum, num(q.pageSize, adminRules.BIZ.PAGE_SIZE));
+  // QA 严重项：状态文案此前在服务端（导出）与前端（列表）各写一套，同一批数据两页看到不同文字。
+  // 统一由服务端下发，列表与导出同源。
+  const LEGACY_STATUS_TEXT = ['即将到账', '平台已确认', '已到账', '账目已结清'];
+  const rows = list.map(function (s) {
+    return Object.assign({}, s, { statusText: LEGACY_STATUS_TEXT[Number(s.status)] || '—' });
+  });
+  const page = rules.paginate(rows, q.pageNum, num(q.pageSize, adminRules.BIZ.PAGE_SIZE));
   page.readOnly = true;
   page.notice = '历史农户结算台账，仅用于查询和导出，不再参与确认、打款或欠款抵扣。';
   return page;

@@ -1,4 +1,4 @@
-process.env.XZ_PAY_MODE = 'mock';
+﻿process.env.XZ_PAY_MODE = 'mock';
 /**
  * 商家自捐拦截专项自测（P0 批次 2026-11-30，plan T1.7）
  *
@@ -214,7 +214,7 @@ async function assertBlockedPersisted(userId, farmerId, expectRule) {
 
     // amount=3 且店主余额为 0：若拦截被排到资金校验之后，这里会返回 40072 而不是 40312，
     // 所以断言通过即同时证明了「风控先于金额/余额校验」的插入点正确（plan T1.3）
-    const ownerBlocked = await api('POST', '/api/mp/love/donate', {
+    const ownerBlocked = await api('POST', '/api/mp/love/donate', { agreementAccepted: true, 
       amount: 3, targetFarmerId: farmerId,
     }, ownerToken);
     assert.strictEqual(ownerBlocked.code, 40312,
@@ -234,7 +234,7 @@ async function assertBlockedPersisted(userId, farmerId, expectRule) {
     assert.strictEqual(Number(accepted.shopId), Number(created.shopId), '代管应绑到店主同一家店');
     ok('代管关系建立（merchantMembers 链路）');
 
-    const delegateBlocked = await api('POST', '/api/mp/love/donate', {
+    const delegateBlocked = await api('POST', '/api/mp/love/donate', { agreementAccepted: true, 
       amount: 1, targetFarmerId: farmerId,
     }, delegateToken);
     assert.strictEqual(delegateBlocked.code, 40312,
@@ -247,7 +247,7 @@ async function assertBlockedPersisted(userId, farmerId, expectRule) {
 
     // 种子 farmerSelf.userId=1：历史单例也是店主归属链（merchantIdentity.ownerFarmer 命中），
     // 该用户向 farmerId 1 捐赠同样要拦 —— 这条不拦，老演示账号就是漏网的自捐向量
-    const legacyBlocked = await api('POST', '/api/mp/love/donate', {
+    const legacyBlocked = await api('POST', '/api/mp/love/donate', { agreementAccepted: true, 
       amount: 1, targetFarmerId: 1,
     }, user1.token);
     assert.strictEqual(legacyBlocked.code, 40312,
@@ -268,7 +268,7 @@ async function assertBlockedPersisted(userId, farmerId, expectRule) {
       'summary 下发的 donateMinLove 应为默认 1（P0 门槛调整，场景⑥前置确认）');
     ok('普通用户发放 5 爱心值，summary.donateMinLove=1');
 
-    const donated = await call('POST', '/api/mp/love/donate', {
+    const donated = await call('POST', '/api/mp/love/donate', { agreementAccepted: true, 
       amount: 1, targetFarmerId: farmerId, requestId: 'guard-donate-1',
     }, normalToken, '普通用户定向捐赠');
     assert.ok(donated.donationNo, '成功捐赠应返回捐赠编号');
@@ -301,14 +301,14 @@ async function assertBlockedPersisted(userId, farmerId, expectRule) {
     console.log('========================================================');
     console.log('⑦ 场景4：0.5 个 → 40084；未登录捐 → 40101（既有语义不回退）');
 
-    const half = await api('POST', '/api/mp/love/donate', {
+    const half = await api('POST', '/api/mp/love/donate', { agreementAccepted: true, 
       amount: 0.5, targetFarmerId: farmerId,
     }, normalToken);
     assert.strictEqual(half.code, 40084, '小数个应 40084，实际 ' + half.code);
     assert.ok(String(half.message).indexOf('整数') > -1, '应提示爱心值个数必须为整数');
     ok('捐 0.5 个被拦（40084：' + half.message + '）');
 
-    const anon = await api('POST', '/api/mp/love/donate', { amount: 1, targetFarmerId: farmerId });
+    const anon = await api('POST', '/api/mp/love/donate', { agreementAccepted: true,  amount: 1, targetFarmerId: farmerId });
     // 路由层 auth:'mp' 对无 token 请求统一 40101（既有语义）；donateApply 内的 40001
     // 只兜「token 解析出 userId=0」的异常载荷，HTTP 层到不了
     assert.strictEqual(anon.code, 40101, '未登录捐赠应 40101（登录态失效），实际 ' + anon.code);
@@ -383,7 +383,7 @@ async function assertBlockedPersisted(userId, farmerId, expectRule) {
     ok('三账户口径：暖心值 2 / 公益积分 0 / 公益余额 0，pendingLove=0（T1 只增不改）');
 
     // 旧限制已删：仅暖心值直接捐公益项目必须成功（旧代码 40084「签到积分只能捐赠给具体农户」）
-    const p1Proj = await call('POST', '/api/mp/love/donate', {
+    const p1Proj = await call('POST', '/api/mp/love/donate', { agreementAccepted: true, 
       amount: 1, targetProjectId: 1, requestId: 'p1-proj-gift-1',
     }, p1donorToken, '仅暖心值捐公益项目');
     assert.ok(p1Proj.donationNo, '仅暖心值捐项目应成功（R2 已删除旧限制）');
@@ -409,7 +409,7 @@ async function assertBlockedPersisted(userId, farmerId, expectRule) {
     console.log('========================================================');
     console.log('⑪ P1 场景②前置：暖心值→农户 维持 20/80 现状 + 农户绑定账号得公益积分');
 
-    const p1ToFarmer = await call('POST', '/api/mp/love/donate', {
+    const p1ToFarmer = await call('POST', '/api/mp/love/donate', { agreementAccepted: true, 
       amount: 1, targetFarmerId: farmerId, requestId: 'p1-farmer-gift-1',
     }, p1donorToken, '暖心值定向捐农户');
     const p1ToFarmerRow = await donationRowOf(p1ToFarmer.donationNo);
@@ -432,7 +432,7 @@ async function assertBlockedPersisted(userId, farmerId, expectRule) {
     await call('GET', '/api/mp/story/feed', undefined, p1donor2Token, '捐赠人2故事流首刷');
     const p1donor2Sum = await call('GET', '/api/mp/love/summary', undefined, p1donor2Token);
     assert.strictEqual(Number(p1donor2Sum.giftBalance), 2, '捐赠人2 应有 2 个暖心值');
-    const p1ToFarmer2 = await call('POST', '/api/mp/love/donate', {
+    const p1ToFarmer2 = await call('POST', '/api/mp/love/donate', { agreementAccepted: true, 
       amount: 2, targetFarmerId: farmerId, requestId: 'p1-farmer-gift-2',
     }, p1donor2Token, '暖心值 2 个定向捐农户');
     const p1ToFarmer2Row = await donationRowOf(p1ToFarmer2.donationNo);
@@ -464,7 +464,7 @@ async function assertBlockedPersisted(userId, farmerId, expectRule) {
 
     // 店主 A（公益积分 2.4，无暖心值/公益余额）向另一家店的农户 B 定向捐赠 2 个：
     // R2 顺序 gift→welfare→cash 下 gift/cash 都是 0，整笔落在公益积分桶
-    const p1Welfare = await call('POST', '/api/mp/love/donate', {
+    const p1Welfare = await call('POST', '/api/mp/love/donate', { agreementAccepted: true, 
       amount: 2, targetFarmerId: farmerIdB, requestId: 'p1-welfare-farmer-1',
     }, ownerToken, '公益积分定向划转');
     const p1WelfareRow = await donationRowOf(p1Welfare.donationNo);
@@ -499,7 +499,7 @@ async function assertBlockedPersisted(userId, farmerId, expectRule) {
     assert.strictEqual(Number(farmer2Sum2.cashBalance), 2, '公益余额桶应为 2');
     assert.strictEqual(Number(farmer2Sum2.welfareBalance), 2, '公益积分桶应仍为 2');
     // R2 顺序（项目）：公益积分 2 个先扣 → 差额 1 个落公益余额桶
-    const p1Mixed = await call('POST', '/api/mp/love/donate', {
+    const p1Mixed = await call('POST', '/api/mp/love/donate', { agreementAccepted: true, 
       amount: 3, targetProjectId: 1, requestId: 'p1-mixed-proj-1',
     }, farmer2Token, '公益积分+公益余额混合捐项目');
     const p1MixedRow = await donationRowOf(p1Mixed.donationNo);
@@ -535,7 +535,7 @@ async function assertBlockedPersisted(userId, farmerId, expectRule) {
     const p1poorToken = p1poor.token;
     const p1poorUid = Number(p1poor.userInfo.userId);
     await call('GET', '/api/mp/story/feed', undefined, p1poorToken, '低余额用户故事流首刷');
-    const p1Insufficient = await api('POST', '/api/mp/love/donate', {
+    const p1Insufficient = await api('POST', '/api/mp/love/donate', { agreementAccepted: true, 
       amount: 5, targetProjectId: 1,
     }, p1poorToken);
     assert.strictEqual(p1Insufficient.code, 40072,
@@ -571,7 +571,7 @@ async function assertBlockedPersisted(userId, farmerId, expectRule) {
         auditStatus: 0,
       });
     });
-    const p1AuditBlocked = await api('POST', '/api/mp/love/donate', {
+    const p1AuditBlocked = await api('POST', '/api/mp/love/donate', { agreementAccepted: true, 
       amount: 1, targetProjectId: 901,
     }, p1donorToken);
     assert.strictEqual(p1AuditBlocked.code, 40084,

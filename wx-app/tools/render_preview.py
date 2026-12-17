@@ -1129,7 +1129,13 @@ PAGE_DATA = {
                 'reversalAmountText': '0.00', 'reversalAmountFen': 0,
                 'pendingSettlementCount': 1, 'stockAlertCount': 1,
                 'reviewCount': 6, 'pendingReplyCount': 2,
-                'todayOrderCount': 2, 'shopStatusText': '店铺正常营业'},
+                'todayOrderCount': 2, 'shopStatusText': '店铺正常营业',
+                # 2026-12-07：卡片文案是「现在是{{shopSetupFeeText}}…」，
+                # 预览数据缺这两个字段就会渲染成「现在是。确认运费…」读不通
+                'shopSetupDone': False,
+                'shopSetupFeeText': '快递费 ¥8.00',
+                'shopSetupMinOrderText': '¥29.00',
+                'shopSetupMissing': ['联系电话']},
         'todayViewText': '18', 'unreadBadge': '2',
         'goods': [
             {'goodsId': 1, 'name': '竹编果篮', 'priceFen': 3900, 'priceText': '39.00',
@@ -1230,10 +1236,11 @@ PAGE_DATA = {
     },
     'pages/merchant/order-list/index': {
         'loading': False, 'failed': False, 'tab': '1',
-        'tabs': [{'key': '1', 'name': '待发货', 'count': 3}, {'key': '2', 'name': '已发货', 'count': 0},
+        'tabs': [{'key': '1', 'name': '待发货', 'count': 3}, {'key': '2', 'name': '待收货', 'count': 0},
                  {'key': '5', 'name': '售后中', 'count': 1}, {'key': 'all', 'name': '全部', 'count': 4}],
         'list': [
             {'orderNo': '2026120100001', 'status': 1, 'statusText': '待发货', 'payText': '116.00',
+             'canShip': True, 'canAuditRefund': False,
              'totalCount': 2,
              'items': [{'goodsName': '山野土蜂蜜', 'spec': '500g', 'qty': 1,
                         'image': _img_of('honey')},
@@ -1241,7 +1248,8 @@ PAGE_DATA = {
                         'image': _img_of('eggs')}],
              'receiverName': '李秀兰', 'receiverPhone': '138****8000',
              'receiverAddress': '云南省曲靖市会泽县者海镇瓦窑村 3 组 27 号', 'express': None},
-            {'orderNo': '2026120100002', 'status': 2, 'statusText': '已发货', 'payText': '116.00',
+            {'orderNo': '2026120100002', 'status': 2, 'statusText': '待收货', 'payText': '116.00',
+             'canShip': False, 'canAuditRefund': False,
              'totalCount': 2,
              'items': [{'goodsName': '手工棉麻方巾', 'spec': '原色', 'qty': 1,
                         'image': _img_of('greens')},
@@ -1284,7 +1292,8 @@ PAGE_DATA = {
             {'settlementNo': 'JS2026120100002', 'sourceTypeText': '订单结算',
              'createTime': '2026-12-01 10:15', 'amountText': '120.00', 'signText': '+',
              'statusText': '已打款', 'tone': 'paid'},
-            {'settlementNo': 'JS2026120100003', 'sourceTypeText': '订单结算',
+            {'settlementNo': 'JS2026120100003', 'sourceType': 'refund_reverse',
+             'sourceTypeText': '退款回冲',
              'createTime': '2026-12-01 11:03', 'amountText': '116.00', 'signText': '-',
              'statusText': '退款扣回', 'tone': 'reversal'},
         ],
@@ -2311,6 +2320,73 @@ PAGE_DATA['pages/about/index'] = {
     'serviceWechat': 'xiangshanji-service',
     'serviceQrUrl': '/assets/images/launch-logo.png',
 }
+# 农户入驻介绍（设计稿 M56，2026-12-07 新增）：纯静态页，数据与 index.js 的 data 一致
+PAGE_DATA['pages/farmer-apply-intro/index'] = {
+    'benefits': [
+        {'icon': 'camera', 'title': '免费拍故事视频', 'desc': '运营上门拍摄并发布'},
+        {'icon': 'file-text', 'title': '帮你写商品说明', 'desc': '有违禁词会提前提醒你'},
+        {'icon': 'wallet', 'title': '钱直接到你账户', 'desc': '确认收货后 T+3 打款'},
+        {'icon': 'truck', 'title': '有人帮你发货', 'desc': '可让家人代管'},
+    ],
+    'duties': ['有真实的手艺或山货', '能按 48 小时发货', '提供残疾证与身份证明用于认证'],
+    'materials': ['身份证正反西（用于身份核验）', '残疾证（用于资质认证）', '手写授权书（我们提供模板）'],
+    'moneyFacts': [
+        '平台服务费 5%，由平台承担不从中扣',
+        '卖不出去不收费，也没有任何保证金',
+        '每一笔都能在「收益账单」里查到',
+    ],
+}
+# 协议与隐私（设计稿 M53，2026-12-07 新增）：预览默认展开第一份，便于核对面板样式
+_AG_DOCS = [
+    ('service', '用户服务协议', '下单、退款与责任边界', 'v1.2'),
+    ('privacy', '隐私政策', '头像、地址与认证材料', 'v1.3'),
+    ('love', '爱心值规则', '获得、抵扣、捐赠与兑换', 'v1.1'),
+    ('farmer', '农户认证与授权说明', '材料留存 24 小时与删除', 'v1.0'),
+    ('trade', '平台交易与售后标准', '坏果包赔与发货时效', 'v1.0'),
+]
+# QA 视觉核对：协议各份文档的 points 必须取自真实源码 agreement/index.js，
+# 否则预览里 5 份文档显示同一套文案，视觉核对看到的不是线上文案。
+_AG_POINTS = {
+    'service': [
+        '收集什么：下单所需的收货人、手机号、收货地址，以及支付流水号。',
+        '怎么用：仅用于履约发货、售后处理与订单查询，不用于营销推送。',
+        '怎么撤回：订单完成前可申请取消；完成后可申请售后，30 天后可要求删除订单记录。',
+    ],
+    'privacy': [
+        '收集什么：微信头像昵称（可拒绝）、收货地址、农户认证材料。',
+        '怎么用：头像用于评价与关爱墙展示（可关闭）；认证材料仅审核人员在审核期查看并留痕。',
+        '怎么撤回：可在「我的 → 隐私」关闭头像展示；认证材料审核通过后 24 小时内删除或匿名化。',
+    ],
+    'love': [
+        '收集什么：爱心值账户余额、获得与消耗流水，不采集额外个人信息。',
+        '怎么用：用于下单抵扣、定向捐赠与换零钱；三账户（公益余额 / 公益积分 / 暖心值）互不转账。',
+        '怎么撤回：爱心值不可兑现金，换零钱只动用公益余额；退款会按单原路回收对应爱心值。',
+    ],
+    'farmer': [
+        '收集什么：身份证正反面、残疾证、手写授权书。',
+        '怎么用：仅用于身份与资质核验，审核人员在受控范围内查看且每次访问留痕。',
+        '怎么撤回：审核通过后 24 小时内删除或匿名化；可随时申请撤回并注销认证。',
+    ],
+    'trade': [
+        '收集什么：订单商品、金额、物流单号与售后申请原因。',
+        '怎么用：用于判定履约与售后责任，金额全链路以「分」记录，可随时核对。',
+        '怎么撤回：售后申请可在审核前撤回；退款按原支付渠道退回。',
+    ],
+}
+PAGE_DATA['pages/agreement/index'] = {
+    'docs': [
+        {'key': k, 'title': t, 'desc': d, 'version': v,
+         'points': _AG_POINTS.get(k, [])}
+        for (k, t, d, v) in _AG_DOCS
+    ],
+    'openKey': 'service',
+    'updateDate': '2026-11-20',
+    'plainPoints': [
+        '我们只收集下单和认证必需的信息',
+        '你的认证材料审核通过后 24 小时内删除或匿名化',
+        '爱心值不能兑现金，换零钱只动用公益余额',
+    ],
+}
 PAGE_DATA['pages/help/index'] = {
     # 客服联系方式由运营端下发；预览给一份已配置的样例
     'servicePhone': '400-800-1234',
@@ -2524,6 +2600,103 @@ PAGE_DATA['pages/farmer-story-support/index'] = dict(
     supportBalance=120, supportMinLove=10, supportAmount=50,
     supportPresets=[10, 50, 100], supportBlessing='', supportSubmitting=False,
     supportShortTip='', supportRate=10)
+
+# 店铺主页（设计稿 M44，2026-12-07 新增）
+# 商品复用 mock 的卡片数据，KPI 用一份「有评价、有成交」的样例，便于核对三栏排版
+_SHOP_GOODS = [
+    {'goodsId': 1, 'name': '土蜂蜜 500g', 'mainImage': _img_of('honey'),
+     'priceText': '58.00', 'soldCount': 213, 'soldOut': False,
+     'serviceText': '深山百花 自然成熟'},
+    {'goodsId': 6, 'name': '野生松茸干片 100g', 'mainImage': _img_of('fungus'),
+     'priceText': '128.00', 'soldCount': 86, 'soldOut': False,
+     'serviceText': '高山采摘 香气浓郁'},
+    {'goodsId': 3, 'name': '山核桃 500g', 'mainImage': _img_of('apple'),
+     'priceText': '36.00', 'soldCount': 215, 'soldOut': False,
+     'serviceText': '自然晾晒 颗粒饱满'},
+    {'goodsId': 4, 'name': '高山玉米糁 1kg', 'mainImage': _img_of('rice'),
+     'priceText': '28.00', 'soldCount': 142, 'soldOut': False,
+     'serviceText': '农家种植 粗粮健康'},
+    {'goodsId': 5, 'name': '农家干辣椒 250g', 'mainImage': _img_of('greens'),
+     'priceText': '25.00', 'soldCount': 97, 'soldOut': False,
+     'serviceText': '自然晾晒 微辣提香'},
+    {'goodsId': 7, 'name': '野生黑木耳 100g', 'mainImage': _img_of('fungus'),
+     'priceText': '32.00', 'soldCount': 320, 'soldOut': True,
+     'serviceText': '山林采摘 肉厚爽脆'},
+]
+PAGE_DATA['pages/shop-home/index'] = {
+    'farmerId': '1',
+    'loading': False,
+    'failed': False,
+    'home': {
+        'farmerId': 1,
+        'shopId': 1,
+        'name': '李大姐',
+        # 头像只显示首字（设计稿 M44），JS 里算的逻辑预览不执行，这里直接给
+        'initial': '李',
+        'shopName': '李大姐的山货铺',
+        'intro': '山里的好东西，自己晒、自己装',
+        'region': '云南曲靖会泽县',
+        'disabilityType': '肢体残疾',
+        'disabilityText': '肢体残疾',
+        'businessHours': '08:00-20:00',
+        'notice': '冬季蜜源少，本月每日限 20 瓶，拍完等下一季',
+        'openNow': True,
+        'onSaleCount': 12,
+        'dealCount': 86,
+        'goodRate': 98,
+        'hasReview': True,
+        'categories': [
+            {'categoryKey': 'honey', 'name': '蜂蜜', 'count': 3},
+            {'categoryKey': 'dry', 'name': '山菌', 'count': 2},
+            {'categoryKey': 'grain', 'name': '粮油', 'count': 4},
+            {'categoryKey': 'hand', 'name': '手作物', 'count': 3},
+        ],
+        'followed': False,
+    },
+    'activeCat': '',
+    'goods': _SHOP_GOODS,
+    'goodsLoading': False,
+    'goodsFailed': False,
+    'hasMore': False,
+    'pageNum': 1,
+    'firstLoading': False,
+    'following': False,
+    'followBusy': False,
+}
+# 同页「无评价」态：好评率要显示「—」而不是 0%
+PAGE_DATA['pages/shop-home-noreview/index'] = dict(
+    PAGE_DATA['pages/shop-home/index'],
+    home=dict(PAGE_DATA['pages/shop-home/index']['home'],
+              hasReview=False, goodRate=0, dealCount=0, onSaleCount=1),
+    goods=_SHOP_GOODS[:1])
+
+# 认证结果 · 入驻通过（设计稿 M60，2026-12-07 新增）
+_CERT_OK = {
+    'farmerId': 1, 'name': '李大姐', 'certStatus': 1, 'certText': '已认证',
+    'regionText': '云南曲靖会泽县', 'disabilityText': '肢体残疾',
+    'certTimeText': '2026-11-12 15:40',
+}
+PAGE_DATA['pages/farmer-cert-result/index'] = {
+    'loading': False,
+    'failed': False,
+    'cert': _CERT_OK,
+    'merchant': {
+        'account': 'merch_100286',
+        'name': '李大姐',
+        'unactivated': True,
+        'activateCode': '7K3P9W',
+        'activateExpireAt': 0,
+        'activateExpireText': '2026-11-13 15:40',
+    },
+    'steps': [
+        {'n': 1, 'title': '设置店铺发货信息', 'desc': '运费与营业地址，不设置无法打单',
+         'url': '/pages/merchant/shop/index'},
+        {'n': 2, 'title': '上架第一件商品', 'desc': '拍照、写价格与库存，默认下架需手动上架',
+         'url': '/pages/merchant/goods-edit/index'},
+        {'n': 3, 'title': '让运营帮你拍故事', 'desc': '拍完自动发布到首页',
+         'url': '/pages/merchant/videos/index'},
+    ],
+}
 
 PAGE_DATA['pages/goods-detail-reviews/index'] = dict(
     DETAIL_DATA, reviewSheet=True, reviewsLoading=False, reviewsFailed=False,
@@ -2792,6 +2965,11 @@ PAGE_LABELS = {
     'pages/lead-form/lead-form': '供货入驻',
     'pages/about/index': '关于我们',
     'pages/help/index': '帮助与客服',
+    # 2026-12-07 新增两页（设计稿 M56 / M53）
+    'pages/farmer-apply-intro/index': '农户入驻介绍',
+    'pages/agreement/index': '协议与隐私',
+    'pages/shop-home/index': '店铺主页',
+    'pages/farmer-cert-result/index': '认证结果·通过',
 }
 PAGES = [(p, PAGE_LABELS.get(p, p.split('/')[1])) for p in _registered_pages()]
 
@@ -2924,6 +3102,17 @@ SHORT_PAGE_OK = {
     # 同页「已在代管」态：没有输入框，只剩状态卡 + 退出按钮
     'pages/delegate-join-joined/index': ('代管加入页·已在代管',
                                          ['你在代管', '仅发货权限', '进入代管发货', '退出代管']),
+    # ----- 2026-12-07 补登记：以下三页此前未登记，被「内容过短」误判成 WARN -----
+    # 它们本来就是单卡 / 单条内容页，字节数天然少；关键是核对内容真的渲染出来了。
+    # 逐条验证过以下几处文案都在产物里，不是空白页。
+    # 公益项目列表：单卡（封面 + 推荐标 + 标题 + 副标题 + 进度 + 三列金额）
+    'pages/love-project-list/index': ('公益项目列表：单卡',
+                                      ['公益项目', '乡村助残公益项目', '推荐', '已筹', '目标', '68%', '人支持']),
+    # 经营主体页的两个极简态：正文只有一句说明 + 返回，属设计稿要求的最简状态
+    'pages/shop-license-exempt/index': ('经营主体·免登记说明（极简态）',
+                                        ['经营主体', '免登记']),
+    'pages/shop-license-none/index': ('经营主体·暂未公示（极简态）',
+                                      ['经营主体', '暂未公示']),
 }
 
 

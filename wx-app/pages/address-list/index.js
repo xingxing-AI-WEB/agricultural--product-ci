@@ -67,9 +67,16 @@ Page({
   onSetDefault: function (e) {
     const self = this;
     const id = e.currentTarget.dataset.id;
+    // QA 修复：此前没有 catch —— 设为默认失败时用户点完毫无反馈，仍以为已生效
     api.setDefaultAddress({ addressId: id }).then(function () {
       wx.showToast({ title: '已设为默认', icon: 'none' });
       self.loadList();
+    }).catch(function (err) {
+      wx.showToast({
+        title: (err && err.message) || '设置失败，请重试',
+        icon: 'none',
+        duration: 2000,
+      });
     });
   },
 
@@ -82,9 +89,16 @@ Page({
       confirmColor: '#C44B3B',
       success: function (res) {
         if (!res.confirm) return;
+        // QA 修复：同上，删除失败也要有反馈，否则用户会重复点删除
         api.deleteAddress({ addressId: id }).then(function () {
           wx.showToast({ title: '已删除', icon: 'none' });
           self.loadList();
+        }).catch(function (err) {
+          wx.showToast({
+            title: (err && err.message) || '删除失败，请重试',
+            icon: 'none',
+            duration: 2000,
+          });
         });
       },
     });

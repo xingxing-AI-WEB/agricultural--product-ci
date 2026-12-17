@@ -447,9 +447,19 @@ function ledgerBalanced(d) {
     const goods = dump.goods.filter(function (g) {
       return g.shopId === shop.shopId && g.status === 1 && g.skus[0].stock > 3;
     })[0];
+    /*
+     * 2026-12-04 补收货地址：快递下单必须有地址，否则 40003。
+     * 本用例此前没建地址，只在「还没加地址校验」的旧版本能跑通，
+     * 加校验后一直红（脚本漏更新，不是产品缺陷）。
+     */
+    const addr = await call('POST', '/api/mp/address/save', {
+      name: '结算引擎冒烟收货人', phone: '13800001234',
+      region: '湖南省长沙市岳麓区', detail: '麓谷大道 88 号 12F', isDefault: 1,
+    }, mpToken);
     const created = await call('POST', '/api/mp/order/create', {
       fulfillType: 2, shopId: shop.shopId,
       items: [{ goodsId: goods.goodsId, skuId: goods.skus[0].skuId, qty: 1 }],
+      addressId: addr.addressId,
     }, mpToken);
     await call('POST', '/api/mp/order/pay', { orderNo: created.orderNo }, mpToken);
     ok('HTTP 造单并支付成功 ' + created.orderNo);

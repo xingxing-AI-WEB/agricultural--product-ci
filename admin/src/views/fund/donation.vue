@@ -65,6 +65,12 @@ async function load(): Promise<void> {
   }
 }
 
+/** QA 严重项：搜索/清空后此前不重置页码，停在第 3 页会显示空列表 */
+function search(): void {
+  pageNum.value = 1
+  load()
+}
+
 onMounted(() => runLoad(load))
 </script>
 
@@ -86,11 +92,11 @@ onMounted(() => runLoad(load))
         <span class="stat text-dim">共 <b>{{ total }}</b> 笔</span>
         <el-input
           v-model="keyword" placeholder="搜索编号 / 用户 ID / 昵称" clearable class="w-search"
-          @keyup.enter="load" @clear="load"
+          @keyup.enter="search" @clear="search"
         >
           <template #prefix><el-icon><Search /></el-icon></template>
           <template #append>
-            <el-button @click="load">搜索</el-button>
+            <el-button @click="search">搜索</el-button>
           </template>
         </el-input>
       </template>

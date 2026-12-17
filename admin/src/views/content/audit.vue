@@ -18,7 +18,7 @@ import { createLoadGuard } from '@/utils/seq'
 import { runLoad } from '@/utils/pageLoad'
 
 const user = useUserStore()
-const canHandle = ref(user.hasPerm(PERM.GOODS_SAVE))
+const canHandle = ref(user.hasPerm(PERM.CONTENT_AUDIT_EDIT))
 
 const query = reactive({
   level: 'all',

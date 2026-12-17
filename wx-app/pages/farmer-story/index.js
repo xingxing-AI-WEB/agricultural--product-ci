@@ -20,6 +20,13 @@ const config = require('../../config/index');
 
 const DEFAULT_STORY = 'TA 正在整理自己的故事，稍后再来看看。';
 
+/*
+ * QA 严重项：本页此前既不读 config.STORY_VIDEO.enabled（运营关闭故事流后仍可进），
+ * 也不读 muted（videoMuted 硬编码 true，与配置 false 分叉），还没有 onHide ——
+ * 切走页面后视频继续播放/出声。统一与首页同一份配置口径。
+ */
+const STORY_VIDEO = config.STORY_VIDEO || { enabled: true, muted: false };
+
 /** 服务端相对路径转完整 URL（视频/封面需要，商品图沿用包内路径） */
 function absUrl(u) {
   if (!u) return '';
@@ -75,7 +82,8 @@ Page({
     /* ---------- 顶部视频播放状态（自绘控制层，见 onVideoToggle） ---------- */
     autoplayVideo: true,
     videoPlaying: false,
-    videoMuted: true,
+    /** 与首页同一份配置口径（此前硬编码 true，与 config.muted=false 分叉） */
+    videoMuted: STORY_VIDEO.muted !== false,
     videoWaiting: false,
     videoError: false,
     displayStory: '',
@@ -101,7 +109,18 @@ Page({
     careNote: '',
     carersSheet: false,
     carersAll: [],
+    /*
+     * QA 一般项：supporterTotal/supporterLove/supporterList 此前只在 setData 里写、
+     * data 未声明，wxml 首帧读到 undefined（关爱数字先空一下再跳出）。
+     */
+    supporterTotal: 0,
+    supporterLove: 0,
+    supporterList: [],
     carersAllTotal: 0,
+    /* 支持者全量弹层（2026-12-07）：wxml「查看全部 ›」用 */
+    supportersSheet: false,
+    supportersAll: [],
+    supportersTotal: 0,
 
     /* ---------- 爱心支持弹层 ---------- */
     supportSheet: false,
@@ -144,6 +163,27 @@ Page({
 
   onUnload: function () {
     track.flushOnUnload();
+  },
+
+  /*
+   * QA 严重项：此前没有 onHide —— 切到别的页面/后台后视频继续播放（出声）。
+   * 切走暂停；回来时按「切走前是否在播」恢复（用户手动暂停过的 videoPlaying 本就为 false，不会误恢复）。
+   */
+  onHide: function () {
+    if (this.data.videoUrl && this.data.videoPlaying) {
+      this._wasPlayingBeforeHide = true;
+      this._videoCtx() && this._videoCtx().pause();
+      this.setData({ videoPlaying: false });
+    } else {
+      this._wasPlayingBeforeHide = false;
+    }
+  },
+
+  onShow: function () {
+    if (this._wasPlayingBeforeHide && this.data.videoUrl && !this.data.videoError) {
+      this._wasPlayingBeforeHide = false;
+      this._videoCtx() && this._videoCtx().play();
+    }
   },
 
   loadFarmer: function (retried) {
@@ -192,6 +232,8 @@ Page({
           videoPlaying: false,
           videoWaiting: false,
           videoError: false,
+          /** QA 修复：换视频源时静音态也回到配置默认值 */
+          videoMuted: STORY_VIDEO.muted !== false,
           displayStory: story || DEFAULT_STORY,
           hasStory: !!story,
           followed: !!f.followed,
@@ -220,12 +262,30 @@ Page({
     return api.getGoodsList({ farmerId: this.data.farmerId, pageNum: 1, pageSize: 50 })
       .then(function (page) {
         const list = (page && page.list) || [];
+        /*
+         * priceText / soldText 在前端补（2026-12-07 修）。
+         *
+         * wxml 第 144 行写的是 `¥{{item.priceText}}`，但服务端 briefGoods()
+         * 与 mock 都只下发 `price`（分）。这里以前直接 setData({goods: list})，
+         * priceText 恒为 undefined → 4 个商品全部只显示一个孤零零的 `¥`。
+         * 与 components/goods-card 同口径（那边是组件自己 money.fen2yuan）。
+         */
+        const rows = list.map(function (g) {
+          const fen = Number(g.price) || 0;
+          return Object.assign({}, g, {
+            priceText: g.priceText || money.fen2yuan(fen),
+            // 售罄遮罩用（设计稿 M40 第 4 格「已售完」）
+            soldOut: g.soldOut === undefined
+              ? (Number(g.stock) <= 0)
+              : !!g.soldOut,
+          });
+        });
         self.setData({
-          goods: list,
+          goods: rows,
           goodsLoading: false,
           // 头图用她家在售农货的第一张主图：农户详情接口出于合规不返回生活照
           heroImage: self.data.heroImage ||
-            (list[0] ? (list[0].mainImage || '/assets/images/cat-veg.jpg') : ''),
+            (rows[0] ? (rows[0].mainImage || '/assets/images/cat-veg.jpg') : ''),
         });
       })
       .catch(function () {
@@ -278,6 +338,32 @@ Page({
 
   onCloseCarers: function () {
     this.setData({ carersSheet: false });
+  },
+
+  /**
+   * 「查看全部 ›」支持者弹层（2026-12-07 补）。
+   *
+   * 原来 wxml 第 166 行 bindtap="onOpenSupporters"，但 JS 里**没有这个方法**
+   * （只有 onOpenCarers，打开的是「关爱过 TA 的人」，语义不同）——
+   * 用户点「查看全部」没有任何反应，属典型「画了但点了没作用」。
+   *
+   * 数据边界：服务端 farmers 详情里 supporters.list 固定只给 10 条
+   * （rules.js: farmerSupportersOf(d, id, 10)），且没有支持者分页接口。
+   * 所以这里如实展示「已拿到的全部 + 总人数」，不假装分页；
+   * 若 list 长度小于总数，弹层底部写明「仅展示最近 N 位」。
+   */
+  onOpenSupporters: function () {
+    const list = this.data.supporterList || [];
+    if (!list.length) return;
+    this.setData({
+      supportersSheet: true,
+      supportersAll: list,
+      supportersTotal: this.data.supporterTotal || list.length,
+    });
+  },
+
+  onCloseSupporters: function () {
+    this.setData({ supportersSheet: false });
   },
 
   onNoop: function () {},
@@ -394,19 +480,31 @@ Page({
   },
 
   /** 进店：列出该农户全部在售农货 */
+  /**
+   * 「TA 的小店」→ 店铺主页（设计稿 M44）。
+   *
+   * 2026-12-07 改：原来跳 goods-list（只有一串商品，没有营业状态/KPI/公告/客服）。
+   * 设计稿把「看人」和「买货」拆成两页 —— farmer-story 是看故事，
+   * shop-home 才是买货场景，所以这里改跳新页。
+   */
   onEnterShop: function () {
     const farmer = this.data.farmer || {};
     if (!farmer.farmerId) return;
+    // 内容归因（S3）：把入口锁定的 storyVideoId 带到店铺页，再带进详情与下单
     wx.navigateTo({
-      url: '/pages/goods-list/index?farmerId=' + farmer.farmerId +
-        '&farmerName=' + encodeURIComponent(farmer.name || ''),
+      url: '/pages/shop-home/index?farmerId=' + farmer.farmerId +
+        (this.data.storyVideoId ? '&storyVideoId=' + this.data.storyVideoId : ''),
     });
   },
 
   onGoodsTap: function (e) {
     const d = e.detail;
     if (!d || !d.goodsId) return;
-    wx.navigateTo({ url: '/pages/goods-detail/index?goodsId=' + d.goodsId + '&from=farmer_story' });
+    // 内容归因（S3）：带上本页入口锁定的那条 storyVideoId，进店下单才能归因
+    wx.navigateTo({
+      url: '/pages/goods-detail/index?goodsId=' + d.goodsId + '&from=farmer_story' +
+        (this.data.storyVideoId ? '&storyVideoId=' + this.data.storyVideoId : ''),
+    });
   },
 
   /* ---------------- 爱心支持（半屏弹层） ---------------- */

@@ -18,6 +18,19 @@
   padding-bottom: calc(20rpx + constant(safe-area-inset-bottom));
   padding-bottom: calc(20rpx + env(safe-area-inset-bottom));
   /*
+   * 2026-12-14（问题7-1）修复「滑动时 TabBar 与列表内容重合」：
+   *
+   * 原来只有内部的 .tabbar-paper 有背景，外层 .tabbar 自己（也就是
+   * padding-bottom 那 20rpx + 安全区那一段）是**完全透明**的 ——
+   * 列表滚到底部时最后几行会从这条缝里透出来，
+   * 截图上就是 TabBar 标签下方还压着「仅可捐赠 余 12」这类文字。
+   *
+   * 给外层补上同色实底 + 一条上边线：安全区不再漏内容，
+   * TabBar 成为一块完整的不透明底部容器。
+   */
+  background: var(--paper);
+  border-top: 1rpx solid var(--line);
+  /*
    * 这里刻意不加 transform / will-change / backface-visibility。
    * 它们只会把 TabBar 提升成独立合成层，而 Android 的下拉刷新是客户端把整个 WebView 表面往下拖
    * （原生手势），提升后的层照样被一起拖走；部分 X5/Chromium 内核上还会因此建出新的包含块，
@@ -30,8 +43,14 @@
   height: 124rpx;
   display: flex;
   align-items: stretch;
-  background: rgba(255, 253, 246, 0.98);
-  border: 2rpx solid #E6D7BC;
+  /*
+   * 2026-12-07：0.98 太透，长列表页滚动到「消息中心」那一行时，
+   * 底下的图标和文字会透出来与 TabBar 标签叠在一起（截图核对时肉眼可见
+   * 「故事」上面压着一个灰色「消息中心」）。TabBar 是恒定可见的容器，
+   * 不是玻璃拟态装饰，改成不透明背景。
+   */
+  background: var(--paper);
+  border: 2rpx solid var(--line);
   border-radius: 26rpx;
   box-shadow: 0 6rpx 0 rgba(230, 215, 188, 0.55), 0 12rpx 26rpx rgba(90, 70, 40, 0.1);
   overflow: hidden;
@@ -67,7 +86,7 @@
 
 .tabbar-it.on .tab-ic-wrap {
   /* 选中态印章圈：底色 + 虚线圈，图标在圈内再放大一档 */
-  background: #DDE9DA;
+  background: var(--green-100);
   border: 2rpx dashed rgba(47, 92, 70, 0.32);
   transform: scale(1.1);
 }
@@ -81,13 +100,13 @@
 .tab-lb {
   font-family: "Noto Serif SC", "Songti SC", serif;
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   line-height: 1;
   transition: color 0.2s ease;
 }
 
 .tabbar-it.on .tab-lb {
-  color: #2F5C46;
+  color: var(--green-700);
   font-weight: 700;
   letter-spacing: 1rpx;
 }

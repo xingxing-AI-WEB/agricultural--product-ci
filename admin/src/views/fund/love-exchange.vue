@@ -22,6 +22,7 @@ import ImageUploader from '@/components/ImageUploader.vue'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
+import Pager from '@/components/Pager.vue'
 import CopyText from '@/components/CopyText.vue'
 import { createLoadGuard } from '@/utils/seq'
 import { runLoad } from '@/utils/pageLoad'
@@ -32,6 +33,10 @@ const loading = ref(false)
 const list = ref<LoveExchangeItem[]>([])
 const statusFilter = ref('0')
 const keyword = ref('')
+/* 分页：此前固定 pageNum:1 / pageSize:20，第 21 单起永远看不到也打不了款（QA 阻塞项） */
+const pageNum = ref(1)
+const pageSize = ref(20)
+const totalCount = ref(0)
 
 const statusTabs = computed(() => [
   { key: '0', name: '待打款', count: statusCounts.value['0'] },
@@ -43,18 +48,22 @@ const statusTabs = computed(() => [
 const loading2 = computed(() => loading.value)
 
 /*
- * 顶部统计（A14）：待打款单数/金额取服务端全量待打款页（status=0, pageSize=200），
- * 不拿当前筛选页冒充全量；本月已打款后端无汇总接口，显示「—」并在报告中列出缺接口，不伪造。
+ * 顶部统计（A14）：待打款单数/金额取服务端全量待打款页。
+ * 服务端 rules.paginate 的 MAX_PAGE_SIZE=50 会把 pageSize:200 静默截成 50 ——
+ * 待打款金额在 >50 单时严重偏低（QA 阻塞项）。这里改为 50 一次拉满，
+ * 并在拉满后明确停止（不再假装有 200 条）；「本月已打款」后端无汇总接口，显示「—」不伪造。
  */
 const pendingAll = ref({ count: 0, fen: 0, total: 0 })
 const statusCounts = ref<Record<string, number>>({ '0': 0, '1': 0, '2': 0, all: 0 })
 const summaryLoading = ref(false)
+/** 待打款单数超过一页（50）时，金额只统计到最后一页，页面明示截断 */
+const pendingTruncated = ref(false)
 
 async function loadSummary(): Promise<void> {
   summaryLoading.value = true
   try {
     const [pending, c0, c1, c2, all] = await Promise.all([
-      loveApi.exchanges({ status: '0', pageNum: 1, pageSize: 200 }),
+      loveApi.exchanges({ status: '0', pageNum: 1, pageSize: 50 }),
       loveApi.exchanges({ status: '0', pageNum: 1, pageSize: 1 }),
       loveApi.exchanges({ status: '1', pageNum: 1, pageSize: 1 }),
       loveApi.exchanges({ status: '2', pageNum: 1, pageSize: 1 }),
@@ -65,6 +74,8 @@ async function loadSummary(): Promise<void> {
       fen: pending.list.reduce((s, x) => s + Number(x.amountFen || 0), 0),
       total: pending.total,
     }
+    // 拉满一页且还有下一页 → 金额只统计了前 50 单，必须明示而不是假装全量
+    pendingTruncated.value = pending.hasMore === true
     statusCounts.value = { '0': c0.total, '1': c1.total, '2': c2.total, all: all.total }
   } finally {
     summaryLoading.value = false
@@ -103,11 +114,12 @@ async function load(): Promise<void> {
     const res = await loveApi.exchanges({
       status: statusFilter.value,
       keyword: keyword.value.trim(),
-      pageNum: 1,
-      pageSize: 20,
+      pageNum: pageNum.value,
+      pageSize: pageSize.value,
     })
     if (!loadGuard.isLatest(my)) return
     list.value = res.list
+    totalCount.value = res.total
   } finally {
     if (loadGuard.isLatest(my)) loading.value = false
   }
@@ -120,6 +132,8 @@ const payDialog = reactive({
   row: null as LoveExchangeItem | null,
   /** 打款详情：完整收款账号只在这个接口里下发，列表里是脱敏的 */
   detail: null as LoveExchangeItem | null,
+  /** QA 修复：详情加载失败的原因（空 = 正常） */
+  detailError: '',
   loadingDetail: false,
   channelNo: '',
   voucherUrl: '',
@@ -131,6 +145,7 @@ const payDialog = reactive({
 async function onPay(row: LoveExchangeItem): Promise<void> {
   payDialog.row = row
   payDialog.detail = null
+  payDialog.detailError = ''
   payDialog.channelNo = ''
   payDialog.voucherUrl = ''
   payDialog.verified = false
@@ -138,9 +153,32 @@ async function onPay(row: LoveExchangeItem): Promise<void> {
   payDialog.loadingDetail = true
   try {
     payDialog.detail = await loveApi.exchangeDetail(row.exchangeNo)
+  } catch (e) {
+    // QA 严重项：此前无 catch，失败时弹窗永远停在「收款账户加载中…」（错误提示被
+    // 全局 unhandledrejection 吞掉）。现在给出失败态 + 重试入口。
+    payDialog.detailError = (e as Error)?.message || '收款账户加载失败'
   } finally {
     payDialog.loadingDetail = false
   }
+}
+
+/** 打款详情失败后的重试（弹窗保持打开，只补拉详情） */
+function retryPayDetail(): void {
+  const row = payDialog.row
+  if (!row) return
+  payDialog.detailError = ''
+  payDialog.loadingDetail = true
+  loveApi
+    .exchangeDetail(row.exchangeNo)
+    .then(function (d) {
+      payDialog.detail = d
+    })
+    .catch(function (e) {
+      payDialog.detailError = (e as Error)?.message || '收款账户加载失败'
+    })
+    .finally(function () {
+      payDialog.loadingDetail = false
+    })
 }
 
 async function onPaySubmit(): Promise<void> {
@@ -244,7 +282,9 @@ async function onBackfillSubmit(): Promise<void> {
 
 /* ---------------- 拒绝（原因必填，会原样给 C 端看） ---------------- */
 
-const REJECT_REASONS = ['收款账户信息有误', '疑似异常账号', '兑换金额超出当日限额']
+// QA 严重项：此前含「兑换金额超出当日限额」——服务端没有「当日限额」这个配置
+//（exchangePolicy 只有 minFen/maxFen），快捷原因会写出不存在的业务规则。改为真实口径。
+const REJECT_REASONS = ['收款账户信息有误', '疑似异常账号', '单笔兑换超出上限']
 
 const rejectDialog = reactive({ visible: false, row: null as LoveExchangeItem | null, remark: '', saving: false })
 const rejectFormRef = ref<FormInstance>()
@@ -294,6 +334,12 @@ function rateCheck(row: LoveExchangeItem): boolean {
   return Math.abs(Number(row.loveAmount) - expect) < 0.005
 }
 
+/** 切 tab / 换关键词都从第 1 页开始，否则停在上一个筛选的第 N 页会显示空列表 */
+function search(): void {
+  pageNum.value = 1
+  load()
+}
+
 onMounted(() => {
   runLoad(load)
   runLoad(loadSummary)
@@ -326,7 +372,10 @@ onMounted(() => {
       <div class="kpi-item money">
         <div class="kk">② 待打款金额</div>
         <div class="kv">{{ summaryLoading ? '—' : formatAmountCompact(pendingAll.fen) }}</div>
-        <div class="kh">按「扣减爱心值 × 复核汇率」核算</div>
+        <div class="kh">
+          按「扣减爱心值 × 复核汇率」核算
+          <span v-if="pendingTruncated" class="trunc-note">（待打款 &gt;50 单，金额为前 50 单合计，需后端汇总接口才能取全量）</span>
+        </div>
       </div>
       <div class="kpi-item money">
         <div class="kk">③ 本月已打款</div>
@@ -337,19 +386,19 @@ onMounted(() => {
 
     <PanelCard body-class="no-pad">
       <div class="toolbar">
-        <FilterTabs v-model="statusFilter" :options="statusTabs" @update:model-value="load" />
+        <FilterTabs v-model="statusFilter" :options="statusTabs" @update:model-value="search" />
         <el-input
           v-model="keyword"
           placeholder="搜索兑换单号 / 用户 ID / 昵称"
           clearable
           class="w-search"
-          @keyup.enter="load"
-          @clear="load"
+          @keyup.enter="search"
+          @clear="search"
         >
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
         <div class="spacer" />
-        <el-button type="primary" @click="load">查询</el-button>
+        <el-button type="primary" @click="search">查询</el-button>
         <el-button @click="exportRows">导出</el-button>
       </div>
 
@@ -439,6 +488,7 @@ onMounted(() => {
           </template>
         </el-table-column>
       </el-table>
+      <Pager v-model:page-num="pageNum" :total="totalCount" :page-size="pageSize" unit="张兑换单" @update:page-num="load" />
     </PanelCard>
 
     <!-- 打款弹窗 -->
@@ -473,6 +523,15 @@ onMounted(() => {
           title="该单没有收款账户，无法打款"
           description="这是本次改造之前提交的存量单。请先点「补录收款账户」填入用户提供的信息，或改为拒绝并退回爱心值。"
         />
+        <!-- QA 修复：详情失败时给失败态 + 重试，而不是永远「加载中…」 -->
+        <el-alert
+          v-else-if="payDialog.detailError"
+          type="error" :closable="false" show-icon
+          :title="payDialog.detailError"
+          description="请确认网络与该账号权限（查看收款账户仅限超级管理员）后重试。"
+        >
+          <el-button size="small" type="primary" @click="retryPayDetail">重试</el-button>
+        </el-alert>
         <div v-else class="text-dim">收款账户加载中…</div>
       </div>
 
@@ -738,5 +797,10 @@ onMounted(() => {
   margin-top: 10px;
   font-size: 12px;
   color: var(--ink-3);
+}
+
+/* 待打款金额截断提示（>50 单时金额为前 50 单合计） */
+.trunc-note {
+  color: var(--amber-600);
 }
 </style>

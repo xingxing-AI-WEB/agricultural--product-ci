@@ -81,9 +81,32 @@ Page({
       }).then(function () {
         wx.showToast({ title: '已发货', icon: 'success' });
         return self.load();
-      }).catch(function () {}).then(function () {
+      }).catch(function (err) {
+        // QA 一般项：发货是最关键写操作，失败必须明确告知（空 catch 时按钮只是转圈结束）
+        wx.showToast({
+          title: (err && err.message) || '发货失败，请检查网络后重试',
+          icon: 'none',
+          duration: 2200,
+        });
+      }).then(function () {
         self.setData({ shipping: false });
       });
+    });
+  },
+
+  /**
+   * 预览买家举证图片（P5）。
+   * 商家审核退款前必须能看清买家拍的实物，否则只能凭文字「同意/驳回」，
+   * 争议时无法举证已尽到核验义务。与运营端 AfterSaleDialog 同源。
+   */
+  onPreviewRefundImage: function (e) {
+    const order = this.data.order;
+    const images = (order && order.refund && order.refund.images) || [];
+    if (!images.length) return;
+    const index = Number((e.currentTarget.dataset || {}).index || 0);
+    wx.previewImage({
+      current: images[index] || images[0],
+      urls: images,
     });
   },
 
@@ -127,7 +150,14 @@ Page({
         api.rejectMerchantRefund(order.orderNo, reason).then(function () {
           wx.showToast({ title: '已驳回', icon: 'success' });
           return self.load();
-        }).catch(function () {}).then(function () {
+        }).catch(function (err) {
+          // QA 一般项：驳回退款失败若静默，商家会以为已驳回、实际退款仍挂在待审
+          wx.showToast({
+            title: (err && err.message) || '驳回失败，请稍后重试',
+            icon: 'none',
+            duration: 2200,
+          });
+        }).then(function () {
           self.setData({ auditing: false });
         });
       },

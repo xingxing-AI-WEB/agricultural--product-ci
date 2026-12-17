@@ -1,10 +1,10 @@
 .crow {
   display: flex;
   gap: 19rpx;
-  background: #FFFDF6;
+  background: var(--paper);
   border-radius: 18rpx;
   padding: 17rpx;
-  border: 1rpx solid #E6D7BC;
+  border: 1rpx solid var(--line);
   box-shadow: 0 4rpx 0 rgba(230, 215, 188, 0.45);
   align-items: center;
 }
@@ -27,7 +27,7 @@
   position: absolute;
   inset: 0;
   background: rgba(59, 50, 38, 0.46);
-  color: #FFFDF6;
+  color: var(--paper);
   font-size: 22rpx;
   display: flex;
   align-items: center;
@@ -42,7 +42,7 @@
 .crow-nm {
   font-size: 25rpx;
   line-height: 1.4;
-  color: #3B3226;
+  color: var(--ink);
 }
 
 .crow-fm {
@@ -53,16 +53,16 @@
 }
 .crow-tag {
   font-size: 18rpx;
-  color: #2F5C46;
-  border: 1rpx dashed #8FB3A0;
-  background: #DDE9DA;
+  color: var(--green-700);
+  border: 1rpx dashed var(--green-300);
+  background: var(--green-100);
   border-radius: 6rpx;
   padding: 0 8rpx;
   flex-shrink: 0;
 }
 .crow-farmer {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   flex: 1;
   min-width: 0;
 }
@@ -76,9 +76,13 @@
   font-size: 31rpx;
   line-height: 1;
 }
+/* 设计稿 M02：售罄行的价格置灰（2026-12-07） */
+.crow.is-soldout .crow-price {
+  color: var(--ink-3);
+}
 .crow-sold {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   margin-left: 12rpx;
   flex: 1;
   min-width: 0;
@@ -87,7 +91,7 @@
   width: 54rpx;
   height: 54rpx;
   border-radius: 12rpx;
-  background: #2F5C46;
+  background: var(--green-700);
   box-shadow: 0 4rpx 0 #1C382B;
   display: flex;
   align-items: center;
@@ -104,7 +108,7 @@
 .crow-service {
   margin-top: 8rpx;
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   line-height: 1.4;
   letter-spacing: 0.5rpx;
 }

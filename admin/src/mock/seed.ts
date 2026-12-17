@@ -529,6 +529,8 @@ export interface MockDb {
   /* P1 公益项目审核 + 风控事件复核（admin-bend 批次） */
   charityProjects: CharityProjectRow[]
   riskEvents: RiskEventRow[]
+  /** L4（2026-12-15）：爱心捐赠协议签署留档（只读） */
+  donationAgreementConsents: DonationAgreementConsentRow[]
   seq: Record<string, number>
 }
 /* ------------------------------ 工具 ------------------------------ */
@@ -1362,6 +1364,12 @@ export function createSeed(): MockDb {
     /* P1：公益项目审核 + 风控事件复核种子（函数声明在 createSeed 之后，声明提升可用） */
     charityProjects: seedCharityProjects(),
     riskEvents: seedRiskEvents(),
+    /* L4：捐赠协议签署留档演示数据（三条：有效 / 有效 / 已撤回） */
+    donationAgreementConsents: [
+      { id: 1, userId: 1001, version: 'v1.0', scene: 'donate', ip: '116.52.11.20', ua: 'MicroMessenger/8.0', revoked: 0, revokeTime: 0, createTime: Date.parse('2026-11-25T10:10:01+08:00') },
+      { id: 2, userId: 1002, version: 'v1.0', scene: 'donate', ip: '116.52.11.21', ua: 'MicroMessenger/8.0', revoked: 0, revokeTime: 0, createTime: Date.parse('2026-11-26T10:10:02+08:00') },
+      { id: 3, userId: 1003, version: 'v1.0', scene: 'donate', ip: '116.52.11.22', ua: 'MicroMessenger/8.0', revoked: 1, revokeTime: Date.parse('2026-11-28T09:00:00+08:00'), createTime: Date.parse('2026-11-27T10:10:03+08:00') },
+    ],
     durationOrders: [
       { id: 5, userId: 1002, amount: 0, hours: 3, status: 1, source: 'order', direction: 1, refNo: 'XZ202611120001', remark: '购物实付 ¥32.00，得 3 小时', code: 'GD20261112000105', reviewNote: '', reviewTime: '', reviewAdminId: 0, reviewAdminName: '系统', createTime: '2026-11-12 10:06:00' },
       { id: 4, userId: 1003, amount: 0, hours: 5, status: 1, source: 'admin_grant', direction: 1, refNo: 'GD20261111000204', remark: '公益活动回馈', code: 'GD20261111000204', reviewNote: '', reviewTime: '2026-11-11 15:20:00', reviewAdminId: 1, reviewAdminName: '超级管理员', createTime: '2026-11-11 15:20:00' },
@@ -1524,6 +1532,22 @@ export interface CharityProjectRow {
   auditNote: string
   auditTime: string
   auditAdminName: string
+  /** L4 受益农户：逗号分隔 id 串（空 = 未设置）；同时是自捐拦截的判定输入 */
+  beneficiaryFarmerIds?: string
+}
+
+/* ---------------- L4 爱心捐赠协议签署留档（与 server donationAgreement 同构） ---------------- */
+
+export interface DonationAgreementConsentRow {
+  id: number
+  userId: number
+  version: string
+  scene: string
+  ip: string
+  ua: string
+  revoked: number
+  revokeTime: number
+  createTime: number
 }
 
 /* ---------------- P1 风控事件（risk_events + 复核列契约） ---------------- */

@@ -136,9 +136,11 @@
     </view>
     <view wx:elif="{{!goods.length}}" class="fs-goods-tip">农户正在努力上新中...</view>
     <view wx:else class="fs-grid">
-      <view wx:for="{{goods}}" wx:key="goodsId" class="fs-goods" data-id="{{item.goodsId}}" bindtap="onGoodsTap">
+      <view wx:for="{{goods}}" wx:key="goodsId" class="fs-goods {{item.soldOut ? 'is-soldout' : ''}}" data-id="{{item.goodsId}}" bindtap="onGoodsTap">
         <image wx:if="{{item.mainImage}}" class="fs-goods-img" src="{{item.mainImage}}" mode="aspectFill" lazy-load="{{true}}" />
         <view wx:else class="fs-goods-img fs-goods-ph"></view>
+        <!-- 售罄遮罩（设计稿 M40 第 4 格「已售完」）：只在 stock<=0 时出现 -->
+        <view wx:if="{{item.soldOut}}" class="fs-goods-soldout">已售完</view>
         <view class="fs-goods-nm clamp2">{{item.name}}</view>
         <view class="fs-goods-shop">{{farmer.name}} · {{farmer.region}}</view>
         <view class="fs-goods-price">¥{{item.priceText}}</view>
@@ -155,7 +157,7 @@
       </view>
       <view wx:if="{{supporterList.length}}" class="fs-sup-list">
         <view class="fs-sup" wx:for="{{supporterList}}" wx:key="supKey">
-          <image wx:if="{{item.avatar}}" class="fs-sup-av" src="{{item.avatar}}" mode="aspectFill" lazy-load="{{true}" />
+          <image wx:if="{{item.avatar}}" class="fs-sup-av" src="{{item.avatar}}" mode="aspectFill" lazy-load="{{true}}" />
           <view wx:else class="fs-sup-av fs-sup-av-ph"><text class="fs-sup-av-tx">{{item.initial}}</text></view>
           <text class="fs-sup-nm">{{item.nickname}}</text>
           <text class="fs-sup-amt">+{{item.loveAmount}} 爱心值</text>
@@ -217,6 +219,34 @@
         <view wx:if="{{!carersAll.length}}" class="fs-sheet-empty">还没有人关爱过 TA</view>
       </scroll-view>
       <view class="fs-sheet-note">为保护隐私，昵称只显示第一个字</view>
+    </view>
+  </view>
+
+  <!--
+    谁在支持 TA（完整列表，2026-12-07 补）
+    此前「查看全部 ›」绑的 onOpenSupporters 在 JS 里不存在，点了没反应。
+    数据说明：服务端 supporters.list 固定只给最近 10 条，无分页接口；
+    这里如实标注「仅展示最近 N 位」，不假装能翻页。
+  -->
+  <view wx:if="{{supportersSheet}}" class="fs-sheet-mask" catchtap="onCloseSupporters">
+    <view class="fs-sheet" catchtap="onNoop">
+      <view class="fs-sheet-hd">
+        <text class="fs-sheet-t">谁在支持 TA</text>
+        <text class="fs-sheet-sub">共 {{supportersTotal}} 人次 · {{supporterLove}} 爱心值</text>
+      </view>
+      <scroll-view scroll-y class="fs-sheet-list">
+        <view wx:for="{{supportersAll}}" wx:key="supKey" class="fs-sheet-row">
+          <view class="fs-carer fs-carer-lg">
+            <image wx:if="{{item.avatar}}" class="fs-carer-img" src="{{item.avatar}}" mode="aspectFill" lazy-load="{{true}}" />
+            <text wx:else class="fs-carer-tx">{{item.initial}}</text>
+          </view>
+          <text class="fs-sheet-nm">{{item.nickname}}</text>
+          <text class="fs-sheet-amt">+{{item.loveAmount}}</text>
+          <text class="fs-sheet-tm">{{item.time}}</text>
+        </view>
+        <view wx:if="{{!supportersAll.length}}" class="fs-sheet-empty">还没有人送上爱心</view>
+      </scroll-view>
+      <view class="fs-sheet-note">仅展示最近 {{supportersAll.length}} 位 · 昵称只显示第一个字</view>
     </view>
   </view>
 

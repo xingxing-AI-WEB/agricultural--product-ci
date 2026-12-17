@@ -23,7 +23,7 @@
 .lu-bal {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(160deg, #2F5C46 0%, #234535 100%);
+  background: linear-gradient(160deg, var(--green-700) 0%, var(--green-900) 100%);
   border: none;
   color: #fff;
   padding: 31rpx 27rpx;
@@ -82,11 +82,11 @@
 .lu-how-t {
   font-size: 24rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .lu-how-d {
   font-size: 21rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   line-height: 1.6;
   margin-top: 4rpx;
 }
@@ -99,12 +99,12 @@
   flex-shrink: 0;
 }
 .lu-tag-green {
-  background: #DDE9DA;
-  color: #2F5C46;
+  background: var(--green-100);
+  color: var(--green-700);
 }
 .lu-tag-amber {
-  background: #FAE6D2;
-  color: #C9642F;
+  background: var(--amber-100);
+  color: var(--amber-600);
 }
 
 /* ---------------- 记录 ---------------- */
@@ -123,7 +123,7 @@
 }
 .lu-sec-more {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 .lu-empty {
@@ -151,7 +151,7 @@
 .lu-item-src {
   font-size: 24rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .lu-item-amt {
   font-size: 30rpx;
@@ -159,10 +159,10 @@
   flex-shrink: 0;
 }
 .lu-item-amt-green {
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .lu-item-amt-amber {
-  color: #C9642F;
+  color: var(--amber-600);
 }
 .lu-item-tags {
   display: flex;
@@ -173,7 +173,7 @@
 }
 .lu-item-meta {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   font-family: Menlo, Consolas, monospace;
   margin-top: 8rpx;
 }
@@ -182,7 +182,7 @@
 }
 .lu-item-remark {
   font-size: 21rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   margin-top: 8rpx;
   line-height: 1.5;
 }
@@ -191,7 +191,7 @@
   justify-content: space-between;
   gap: 14rpx;
   font-size: 19rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   margin-top: 12rpx;
   padding-top: 12rpx;
   border-top: 1rpx solid #EADCC2;
@@ -200,7 +200,7 @@
 .lu-more {
   text-align: center;
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   padding: 23rpx 0;
 }
 
@@ -211,7 +211,7 @@
 }
 .lu-note-p {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   line-height: 1.75;
 }
 
@@ -256,7 +256,7 @@
 .lu-note-t {
   font-size: 19rpx;
   line-height: 1.6;
-  color: #3B3226;
+  color: var(--ink);
   letter-spacing: 1rpx;
 }
 /* 纸胶带右下角的橙色「善」圆章 */
@@ -267,8 +267,8 @@
   width: 44rpx;
   height: 44rpx;
   border-radius: 50%;
-  background: #C9642F;
-  color: #FFFDF6;
+  background: var(--amber-600);
+  color: var(--paper);
   font-size: 22rpx;
   font-weight: 700;
   display: flex;
@@ -300,7 +300,7 @@
   width: 14rpx;
   height: 26rpx;
   margin-right: 10rpx;
-  background: #4A7A60;
+  background: var(--green-500);
   border-radius: 2rpx;
   vertical-align: middle;
   transform: skewX(-8deg);
@@ -318,7 +318,7 @@
   width: 14rpx;
   height: 28rpx;
   margin-right: 12rpx;
-  background: #4A7A60;
+  background: var(--green-500);
   border-radius: 2rpx;
   transform: skewX(-8deg);
 }
@@ -347,13 +347,13 @@
 .lu-title-flag {
   width: 16rpx;
   height: 30rpx;
-  background: #C9642F;
+  background: var(--amber-600);
   border-radius: 2rpx;
   transform: skewX(-10deg);
   flex: 0 0 auto;
 }
 .lu-title-flag-green {
-  background: #4A7A60;
+  background: var(--green-500);
 }
 
 /* 「怎么获得」三项：彩色圆形图标 */
@@ -429,7 +429,7 @@
   height: 32rpx;
   border-radius: 50%;
   background: #C9C0AC;
-  color: #FFFDF6;
+  color: var(--paper);
   font-size: 19rpx;
   font-weight: 700;
   display: flex;

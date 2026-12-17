@@ -242,6 +242,13 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '视频加热订单', permission: PERM.CONTENT_EXPOSURE_VIEW },
       },
       {
+        // 内容数据看板（S3/C3）：故事流完播/停留/进店/下单归因 + 视频加热 ROI
+        path: 'content/content-stats',
+        name: 'content-content-stats',
+        component: () => import('@/views/content/content-stats.vue'),
+        meta: { title: '内容数据看板', permission: PERM.STATS_VIEW },
+      },
+      {
         // 拍摄任务（F 批次，2026-10-28）
         path: 'content/shoot',
         name: 'content-shoot',
@@ -267,7 +274,7 @@ export const routes: RouteRecordRaw[] = [
         path: 'content/audit',
         name: 'content-audit',
         component: () => import('@/views/content/audit.vue'),
-        meta: { title: '内容审核', permission: PERM.GOODS_VIEW },
+        meta: { title: '内容审核', permission: PERM.CONTENT_AUDIT_VIEW },
       },
       {
         path: 'message',
@@ -292,6 +299,13 @@ export const routes: RouteRecordRaw[] = [
         name: 'system-audit',
         component: () => import('@/views/system/audit.vue'),
         meta: { title: '操作日志', permission: PERM.AUDIT_VIEW },
+      },
+      {
+        /* 协议同意记录（2026-12-10）：合规自证材料，只读 */
+        path: 'system/agreement',
+        name: 'system-agreement',
+        component: () => import('@/views/system/agreement.vue'),
+        meta: { title: '协议同意记录', permission: PERM.AGREEMENT_VIEW },
       },
       {
         /* 平台设置（设计稿 A45）：全站级配置，单行表 */

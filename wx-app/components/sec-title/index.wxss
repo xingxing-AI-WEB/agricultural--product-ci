@@ -10,7 +10,7 @@
   font-weight: 700;
   font-size: 35rpx;
   letter-spacing: 1rpx;
-  color: #3B3226;
+  color: var(--ink);
   position: relative;
   padding-left: 22rpx;
 }
@@ -23,7 +23,7 @@
   width: 7rpx;
   height: 29rpx;
   border-radius: 4rpx;
-  background: #C9642F;
+  background: var(--amber-600);
 }
 .sec-t-plain {
   padding-left: 0;
@@ -35,5 +35,5 @@
 .sec-m {
   margin-left: auto;
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }

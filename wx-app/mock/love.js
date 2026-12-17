@@ -1132,6 +1132,11 @@ function summaryOf(d, userId) {
       return { love: t.love, hours: t.hours };
     }),
     records: mine.length,
+    // L8 爱心值有效期：mock 默认不设有效期（0=永久），字段与后端 summaryOf 保持一致
+    expiringLove: 0,
+    nextExpireAt: 0,
+    loveExpireDays: 0,
+    loveExpireRemindDays: 0,
   };
 }
 
@@ -1151,6 +1156,8 @@ function txView(t) {
     refNo: t.refNo,
     remark: t.remark,
     createTime: t.createTime,
+    // L8：有效期（0/缺省 = 永久有效）
+    expireAt: Number(t.expireAt || 0),
   };
 }
 

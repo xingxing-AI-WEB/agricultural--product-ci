@@ -415,11 +415,11 @@ onMounted(load)
             </el-form-item>
           </el-form>
 
-          <div class="content-sub">时效参数（预留，当前未接入业务逻辑）</div>
-          <el-alert type="warning" :closable="false" show-icon style="margin-bottom: 12px">
-            以下三项目前只做保存与展示，<strong>尚未接入任何判定逻辑</strong>：
-            既不会触发超时提醒，也不会改变坏果包赔窗口。
-            如果你需要它们真正生效，请提需求，会另行实现（涉及定时扫描与提醒投递）。
+          <div class="content-sub">时效参数（已接入业务判定）</div>
+          <el-alert type="info" :closable="false" show-icon style="margin-bottom: 12px">
+            以下三项已接入真实判定：<strong>发货时效</strong>决定订单多久算超时、<strong>超时提醒</strong>
+            决定提前几小时在工作台预警（超时/临近超时以本页为准，不再是写死的 24 小时）；
+            <strong>坏果包赔窗口</strong>为售后申请的有效期口径。发货时效填 0 表示不设时限。
           </el-alert>
           <el-form label-width="130px" label-position="left">
             <el-row :gutter="24">

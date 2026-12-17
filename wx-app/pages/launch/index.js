@@ -30,6 +30,17 @@ Page({
       footTip: '汇聚乡村善意 · 轻点屏幕即可进入',
       appSubtitle: '助残增收 · 产地直供 · 乡村振兴',
     },
+    /**
+     * 开屏活动位（设计稿 M52 / 运营端 A45）。
+     *
+     * 2026-12-04 补：运营端早就能配 splashCampaignUrl / splashCampaignEnabled，
+     * 后端 /api/mp/content/config 也一直下发，但小程序**零处消费** ——
+     * 典型的「后台能配、前台不生效」假开关。这里补上真正的落点：
+     * enabled=1 且 url 非空时，启动页底部出现活动入口，点击跳到配置的页面。
+     *
+     * 默认 false：没配过就什么都不显示，不影响既有启动流程。
+     */
+    campaign: { show: false, url: '' },
   },
 
   onLoad() {
@@ -94,6 +105,12 @@ Page({
           footTip: String(c.launchFootTip || '').trim() || this.data.content.footTip,
           appSubtitle: String(c.appSubtitle || '').trim() || this.data.content.appSubtitle,
         },
+        /* 开屏活动位：仅在「开关打开 + URL 非空」时显示（见 data.campaign 注释） */
+        campaign: {
+          show: Number(c.splashCampaignEnabled || 0) === 1 &&
+            !!String(c.splashCampaignUrl || '').trim(),
+          url: String(c.splashCampaignUrl || '').trim(),
+        },
       });
     }).catch(() => { /* 用本地兜底 */ });
   },
@@ -121,6 +138,30 @@ Page({
     const track = require('../../utils/track');
     track.track('launch_to_story', {}, 'launch');
     this.goHome();
+  },
+
+  /**
+   * 点击开屏活动入口（运营端 A45 配置）。
+   *
+   * 用 catchtap 阻断冒泡：活动卡片在启动页上，如果走 bindtap 会先触发页面 skip()
+   * 直接进首页，用户根本点不到活动。这里必须阻止默认的「点哪都进首页」行为。
+   *
+   * 跳转能力边界：运营只能填**小程序内页面路径**（如 /pages/love-project-detail/index?projectId=1）。
+   * 非 tabBar 页用 navigateTo，tabBar 页必须用 switchTab，否则会静默失败。
+   */
+  openCampaign() {
+    const url = String(this.data.campaign.url || '').trim();
+    if (!url) return;
+    const track = require('../../utils/track');
+    track.track('launch_campaign_click', { url: url }, 'launch');
+    const TAB_BAR = ['/pages/home/index', '/pages/love/index', '/pages/mine/index'];
+    const path = url.split('?')[0];
+    const go = TAB_BAR.indexOf(path) > -1
+      ? wx.switchTab({ url: path })
+      : wx.navigateTo({ url: url, fail: () => { wx.switchTab({ url: '/pages/home/index' }); } });
+    // 无论跳转成功与否都要清理定时器，避免 7 秒后又被 switchTab 抢走
+    this.cleanup();
+    return go;
   },
 
   goHome() {

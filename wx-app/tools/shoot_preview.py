@@ -30,7 +30,27 @@ def page_names():
     """
     import json
     app = json.load(open(os.path.join(ROOT, 'app.json'), encoding='utf-8'))
-    names = [p.split('/')[1] for p in app.get('pages', [])]
+
+    def _slug(page_path):
+        """
+        截图文件名：把注册路径压成唯一短名。
+
+        原来用 `p.split('/')[1]`，对二级页面（pages/merchant/shop/index）
+        取到的是目录名 `merchant` —— 结果 12 个商家子页全叫 `43-merchant.png`…
+        `54-merchant.png`，看上去像同一页截了 12 次，实际是 12 个不同页面，
+        人工核对时根本对不上号（2026-12-07 发现）。
+        现在改成取「pages/ 之后、index 之前」的全部段并用 - 连接：
+          pages/merchant/shop/index  → merchant-shop
+          pages/shop-home/index      → shop-home
+        """
+        parts = [s for s in page_path.split('/') if s]
+        if parts and parts[0] == 'pages':
+            parts = parts[1:]
+        if parts and parts[-1] == 'index':
+            parts = parts[:-1]
+        return '-'.join(parts) or page_path
+
+    names = [_slug(p) for p in app.get('pages', [])]
 
     if HERE not in sys.path:
         sys.path.insert(0, HERE)
@@ -38,7 +58,7 @@ def page_names():
 
     # data_key 是「状态键」不是真页面（如 goods-detail-soldout），
     # 真正校验的是它复用的 src_page 必须是已注册页面
-    extra = [key.split('/')[1] for key, _label, _src in rp.EXTRA_STATES]
+    extra = [_slug(key) for key, _label, _src in rp.EXTRA_STATES]
     missing = [src for _k, _l, src in rp.EXTRA_STATES if src not in [p for p in app.get('pages', [])]]
     if missing:
         sys.exit('EXTRA_STATES 复用的页面不在 app.json：' + ', '.join(missing))

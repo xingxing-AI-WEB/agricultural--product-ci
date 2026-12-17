@@ -176,6 +176,20 @@
         <text class="od-row-lb">问题描述</text>
         <text class="od-row-val">{{order.refund.desc}}</text>
       </view>
+      <view wx:if="{{order.refund.images && order.refund.images.length}}" class="od-row od-row-top">
+        <text class="od-row-lb">举证图片</text>
+        <view class="od-refund-imgs">
+          <image
+            wx:for="{{order.refund.images}}"
+            wx:key="*this"
+            class="od-refund-img"
+            src="{{item}}"
+            mode="aspectFill"
+            data-index="{{index}}"
+            bindtap="onPreviewRefundImage"
+          />
+        </view>
+      </view>
       <view class="od-row">
         <text class="od-row-lb">退款金额</text>
         <text class="od-row-val c-amber6">¥{{order.refund.amountText}}</text>

@@ -26,6 +26,11 @@ export interface CharityProjectItem {
   auditNote: string
   auditTime: string
   auditAdminName: string
+  /* ---------------- L4 受益农户（2026-12-15） ---------------- */
+  /** 逗号分隔的受益农户 id 串（空 = 未设置）；也是自捐拦截的判定输入 */
+  beneficiaryFarmerIds: string
+  /** 受益农户视图（id + 名称 + 地区 + 残疾类别，不含联系方式） */
+  beneficiaries: { farmerId: number; name: string; regionText: string; disabilityType: string }[]
 }
 
 export interface CharityProjectSummary {

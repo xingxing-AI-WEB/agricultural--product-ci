@@ -328,6 +328,78 @@ const VALID = {
   assert.strictEqual(json.indexOf('disabilityCardNo'), -1, '不得下发残疾证号字段');
   ok('合规断言通过：证件材料已删除、无证件号字段下发');
 
+  /* 12.5 隐私合规静态断言（QA 2026-12-10）
+     全仓有 chooseMedia/chooseAvatar，微信「用户隐私保护指引」未确认时这些接口会被静默拦截、
+     且无隐私入口会被拒审。断言：① app.json 开启隐私检查；② 隐私工具存在且导出 ensure；
+     ③ 每个 chooseMedia 调用点都在同文件 require 了 privacy。 */
+  (function privacyGate() {
+    const fs = require('fs');
+    const path = require('path');
+    const root = path.join(__dirname, '..');
+    const appJson = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
+    assert.strictEqual(appJson.__usePrivacyCheck__, true, 'app.json 必须开启 __usePrivacyCheck__');
+
+    const privacyPath = path.join(root, 'utils/privacy.js');
+    assert.ok(fs.existsSync(privacyPath), '必须有 utils/privacy.js');
+    const privacySrc = fs.readFileSync(privacyPath, 'utf8');
+    assert.ok(/requirePrivacyAuthorize/.test(privacySrc), '隐私工具必须调用 wx.requirePrivacyAuthorize');
+    assert.ok(/openPrivacyContract/.test(privacySrc), '隐私工具必须提供打开官方指引的入口');
+
+    // 逐文件检查：出现 wx.chooseMedia 就必须 require 了 privacy
+    const offenders = [];
+    const walk = function (dir) {
+      fs.readdirSync(dir).forEach(function (name) {
+        const full = path.join(dir, name);
+        const st = fs.statSync(full);
+        if (st.isDirectory()) {
+          if (name === 'node_modules' || name === 'tools') return;
+          walk(full);
+        } else if (/\.js$/.test(name)) {
+          const raw = fs.readFileSync(full, 'utf8');
+          // 先去掉注释，避免把注释里提到的 chooseMedia 当成真实调用
+          const src = raw
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/(^|[^:])\/\/.*$/gm, '$1');
+          if (src.indexOf('wx.chooseMedia') > -1 && src.indexOf("utils/privacy") === -1) {
+            offenders.push(path.relative(root, full));
+          }
+        }
+      });
+    };
+    walk(root);
+    assert.deepStrictEqual(offenders, [], '这些文件的 chooseMedia 未接隐私授权：' + offenders.join(', '));
+    ok('隐私合规：__usePrivacyCheck__ 已开启，全部 chooseMedia 调用点已接隐私授权');
+  })();
+
+  /* 12.6 协议同意（mock 层必须与真实服务端同口径）
+     QA 2026-12-14：mock 此前完全没有这三个接口 —— app.js 的 checkAgreement()
+     拿不到状态就静默不跳，「首次进入要求同意」在开发环境里根本不可见（假通过）。
+     断言：状态可读 / accept 落库 / 重复 accept 幂等 / revoke 只标记。 */
+  {
+    let aSt = await call('GET', '/api/mp/agreement/status');
+    assert.strictEqual(aSt.data.consented, false, '新用户未同意');
+    assert.strictEqual(aSt.data.needsReconsent, true, '新用户必须需要同意');
+    assert.ok(Array.isArray(aSt.data.docs) && aSt.data.docs.length === 5, '应下发 5 份文档');
+
+    const a1 = await call('POST', '/api/mp/agreement/accept', { scene: 'first_launch' });
+    assert.strictEqual(a1.data.consented, true, '同意后应为已同意');
+    assert.strictEqual(a1.data.duplicated, false, '首次同意不是重复');
+
+    const a2 = await call('POST', '/api/mp/agreement/accept', { scene: 'first_launch' });
+    assert.strictEqual(a2.data.duplicated, true, '重复同意应幂等');
+
+    const rv = await call('POST', '/api/mp/agreement/revoke');
+    assert.strictEqual(rv.data.revokedCount, 1, '应撤回 1 条');
+    assert.strictEqual(rv.data.needsReconsent, true, '撤回后必须重新同意');
+
+    const rv2 = await call('POST', '/api/mp/agreement/revoke');
+    assert.strictEqual(rv2.data.revokedCount, 0, '重复撤回幂等不报错');
+
+    // 复原：后续用例不该受「已撤回」状态影响
+    await call('POST', '/api/mp/agreement/accept', { scene: 'settings' });
+    ok('协议同意 mock 闭环：状态/同意/幂等/撤回 均与真实服务端同口径');
+  }
+
   /* 13. 收益账单 */
   inc = await call('GET', '/api/mp/farmer/income', { pageNum: 1, pageSize: 5 });
   assert.strictEqual(inc.data.certified, true);
@@ -667,6 +739,32 @@ const VALID = {
   ok('小摊：待入账 ' + stall.data.stall.pendingLove + ' 爱心值 / 可分享 ' +
     stall.data.shareGoods.length + ' 款 / 本月成交 ' + stall.data.stall.monthOrderCount + ' 单');
 
+  /*
+   * 2026-12-14（问题5 回归）：分面件数必须与「点进去的列表件数」一致。
+   *
+   * 用户截图反馈：选中「星云卖瓜」chip 显示 1 件，下方却提示「当前筛选下没有匹配的商品」。
+   * 根因是分面件数按「未叠加其它筛选」的池子算 —— 一旦同时带分类/关键词/价格，
+   * chip 说 N 件、列表 0 件。修好后这里必须恒等，否则就是又退化了。
+   */
+  {
+    const shelfRes = await call('GET', '/api/mp/distribute/share-goods', { pageNum: 1, pageSize: 50 });
+    const shelf = shelfRes.data;
+    assert.ok(Array.isArray(shelf.farmers), '货架应下发农户分面');
+    let mismatch = 0;
+    for (let i = 0; i < shelf.farmers.length; i += 1) {
+      const f = shelf.farmers[i];
+      const r = await call('GET', '/api/mp/distribute/share-goods', {
+        pageNum: 1, pageSize: 50, farmerId: f.farmerId,
+      });
+      if (Number(r.data.total) !== Number(f.goodsCount)) {
+        mismatch += 1;
+      }
+    }
+    assert.strictEqual(mismatch, 0,
+      '农户 chip 件数必须等于点进去的列表件数，不一致 ' + mismatch + '/' + shelf.farmers.length);
+    ok('选品货架：' + shelf.farmers.length + ' 个农户 chip 件数与列表件数全部一致');
+  }
+
   // 文案红线（原型 v2）：卖货人端全站不得出现这些词 —— 直接扫整个响应体
   const stallRaw = JSON.stringify(stall.data);
   ['佣金', '返利', '代理', '上级', '下级', '团队', '层级', '下线', '提现'].forEach(function (w) {
@@ -881,15 +979,15 @@ const VALID = {
   // 5.7 爱心捐赠（F 批次）：与后端 loveValue.donateApply 同口径（校验链 40083/40084/40072）
   assert.strictEqual(loveSum.data.donateEnabled, true, '捐赠接口已落地，开关默认开');
   assert.strictEqual(loveSum.data.donateMinLove, 10, '最低捐赠 10 爱心值（= 1 元，与后端 DONATE_POLICY 一致）');
-  const dnPoor = await call('POST', '/api/mp/love/donate', { amount: sumAfterEx.data.balance + 10 });
+  const dnPoor = await call('POST', '/api/mp/love/donate', { agreementAccepted: true, amount: sumAfterEx.data.balance + 10 });
   assert.strictEqual(dnPoor.code, 40072, '余额不足应 40072，实际：' + dnPoor.code + ' ' + dnPoor.message);
-  const dnZero = await call('POST', '/api/mp/love/donate', { amount: 0 });
+  const dnZero = await call('POST', '/api/mp/love/donate', { agreementAccepted: true, amount: 0 });
   assert.strictEqual(dnZero.code, 40084, '个数 0 应 40084');
-  const dnSmall = await call('POST', '/api/mp/love/donate', { amount: 5 });
+  const dnSmall = await call('POST', '/api/mp/love/donate', { agreementAccepted: true, amount: 5 });
   assert.strictEqual(dnSmall.code, 40084, '低于最低额应 40084');
   ok('捐赠校验：余额不足 40072 / 个数 0 40084 / 低于最低额 40084（文案透传）');
 
-  const dnOk = await call('POST', '/api/mp/love/donate', { amount: 100 });
+  const dnOk = await call('POST', '/api/mp/love/donate', { agreementAccepted: true, amount: 100, agreementAccepted: true });
   assert.strictEqual(dnOk.code, 0, '捐 100 爱心值应成功，实际：' + dnOk.message);
   assert.strictEqual(dnOk.data.loveAmount, 100);
   assert.strictEqual(dnOk.data.amountFen, 1000, '100 个 × 10 汇率 = 10 元 = 1000 分');
@@ -927,6 +1025,37 @@ const VALID = {
   assert.strictEqual(dnTxPage.data.list[0].directionText, '支出');
   assert.strictEqual(dnTxPage.data.list[0].refNo, dnOk.data.donationNo, '流水应挂到捐赠编号上');
   ok('流水联动：出现「爱心捐赠」支出 100，refNo = 捐赠编号');
+
+  /*
+   * L4（2026-12-15）：捐赠协议 + 受益农户。
+   * mock 必须与真实服务端同口径 —— 未签署拦 40313、签署后留档、撤回后重新拦；
+   * 项目页下发受益农户（只给公示字段）。
+   */
+  const ag0 = await call('GET', '/api/mp/donation-agreement');
+  assert.strictEqual(ag0.code, 0, '协议接口应可读');
+  assert.ok(ag0.data.sections.length >= 5, '协议正文应下发（C 端要能渲染）');
+  assert.strictEqual(ag0.data.signed, true, '刚随单同意过，应已签署');
+  assert.strictEqual(ag0.data.version, ag0.data.signedVersion, '签署版本 = 当前版本');
+
+  const agRevoke = await call('POST', '/api/mp/donation-agreement/revoke');
+  assert.strictEqual(agRevoke.code, 0, '撤回应成功');
+  assert.strictEqual(agRevoke.data.signed, false, '撤回后视为未签署');
+  const dnBlocked = await call('POST', '/api/mp/love/donate', { amount: 10 });
+  assert.strictEqual(dnBlocked.code, 40313, '撤回后再捐应 40313，实际：' + dnBlocked.code);
+  const agSign = await call('POST', '/api/mp/donation-agreement/sign');
+  assert.strictEqual(agSign.data.signed, true, '重新签署应生效');
+  const agSign2 = await call('POST', '/api/mp/donation-agreement/sign');
+  assert.strictEqual(agSign2.data.duplicated, true, '重复签署应幂等');
+  ok('捐赠协议：mock 与后端同拦（未签 40313）· 签署/撤回/幂等可用');
+
+  const projDetail = await call('GET', '/api/mp/love/projects/detail', { projectId: 1 });
+  assert.strictEqual(projDetail.code, 0, '项目详情应可读');
+  assert.ok(Array.isArray(projDetail.data.beneficiaries) && projDetail.data.beneficiaries.length >= 1,
+    '项目详情应下发受益农户，实际：' + JSON.stringify(projDetail.data.beneficiaries));
+  assert.ok(projDetail.data.beneficiaries[0].name, '受益农户应带名称');
+  assert.strictEqual(projDetail.data.beneficiaries[0].phone, undefined, '不得下发联系方式');
+  ok('受益农户公示：' + projDetail.data.beneficiaries.length + ' 位（' +
+    projDetail.data.beneficiaries.map(function (b) { return b.name; }).join('、') + '）');
 
   // 5.8 公益时长（2026-11-12 新口径）：购物自动发放，不再由爱心值兑换
   assert.strictEqual(sumAfterDn.data.durationEnabled, false, 'durationEnabled 保留旧兑换入口语义，已关闭');
@@ -1010,7 +1139,7 @@ const VALID = {
   ok('我的证书：种子 2 张捐赠证书（1 有效 1 作废），品牌/金额/位次/配图齐全');
 
   const totalBefore = certsSeed.data.total;
-  const dn2 = await call('POST', '/api/mp/love/donate', { amount: 10 });
+  const dn2 = await call('POST', '/api/mp/love/donate', { agreementAccepted: true, amount: 10 });
   assert.strictEqual(dn2.code, 0, '再捐 10 个应成功（触发联动发证）');
   assert.ok(dn2.data.certNo, '捐赠结果应带回新证书编号，实际：' + JSON.stringify(dn2.data));
   const certsAfter = await call('GET', '/api/mp/cert/list', { pageNum: 1, pageSize: 10 });

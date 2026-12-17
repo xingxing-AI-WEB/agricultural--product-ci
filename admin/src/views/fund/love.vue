@@ -51,6 +51,14 @@ const refundSummary = ref({ refundCount: 0, refundLove: 0, overdraftCount: 0 })
 const refundPageNum = ref(1)
 const refundTotal = ref(0)
 
+/*
+ * QA 一般项修复：筛选项此前比服务端类型少 5 种 ——
+ * 视频加热（exposure）、视频加热退回（exposure_refund）、
+ * 购物抵扣（order_deduct）、购物抵扣退回（order_deduct_refund）、
+ * 捐赠收入（donation_income_cash / donation_income_gift）。
+ * 这些流水在「全部类型」里能看到，却筛不出来，运营对账时以为数据丢了。
+ * 选项与 server/src/loveValue.js 的 TX_TYPE / TX_TYPE_TEXT 对齐（13 → 18 项）。
+ */
 const typeTabs = [
   { key: 'all', name: '全部类型' },
   { key: 'commission', name: '卖货佣金' },
@@ -59,10 +67,17 @@ const typeTabs = [
   { key: 'daily_stay', name: '每日暖心（仅可捐赠）' },
   { key: 'donate', name: '爱心捐赠' },
   { key: 'duration', name: '公益时长' },
+  { key: 'exposure', name: '视频加热' },
+  { key: 'exposure_refund', name: '视频加热退回' },
+  { key: 'order_deduct', name: '购物抵扣' },
+  { key: 'order_deduct_refund', name: '购物抵扣退回' },
+  { key: 'donation_income_cash', name: '爱心捐赠收入' },
+  { key: 'donation_income_gift', name: '公益积分收入' },
   { key: 'buy_bonus', name: '买货赠送（已停发）' },
   { key: 'exchange', name: '兑换消耗' },
   { key: 'exchange_refund', name: '兑换退回' },
   { key: 'self_deduct', name: '自购抵扣（历史）' },
+  { key: 'refund_reverse', name: '退款回收' },
   { key: 'admin_grant', name: '运营发放' },
 ]
 
@@ -364,7 +379,8 @@ onMounted(() => runLoad(load))
         <el-table-column label="说明" min-width="220" prop="reason" show-overflow-tooltip />
         <el-table-column label="操作" width="110" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="userFilter = String(row.userId); tab = 'txs'; loadTxs()">查看流水</el-button>
+            <!-- QA 严重项：此前跳转不重置 txPageNum，从不平账户明细（第 3 页）点进来会停在第 3 页显示空列表 -->
+            <el-button link type="primary" @click="userFilter = String(row.userId); tab = 'txs'; txPageNum = 1; loadTxs()">查看流水</el-button>
           </template>
         </el-table-column>
       </el-table>

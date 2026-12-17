@@ -1,4 +1,4 @@
-process.env.XZ_MFA_DEMO_CODE = '123456';
+﻿process.env.XZ_MFA_DEMO_CODE = '123456';
 /**
  * 爱心捐赠（F 批次）自测
  *
@@ -129,6 +129,20 @@ function makeDb(balance) {
       remark: '夹具：前置余额', createTime: '2026-10-20 10:00:00',
     });
   }
+  /*
+   * 最小捐赠额显式写进 L1 配置（2026-12-04 修）。
+   *
+   * 2026-11-30 P0 已把 donateMinLove 的**代码默认值** 10 → 1，
+   * 但本用例仍断言「低于最小额 10 应 40084」—— 默认值变 1 后，
+   * amount=5 变成合法请求，assert.throws 自然抓不到异常，整段回归常年红。
+   * 这里显式固定 minLove=10，让「最小额校验」这条分支真的被覆盖到；
+   * 默认值 1 的行为由 smoke_love_guard 的 ⒠ 场景单独覆盖。
+   */
+  d.settlementConfigs.push({
+    id: 100, level: 1, scopeId: '0', version: 1,
+    config: { donateMinLove: 10 },
+    operatorId: 0, operatorName: '夹具', createTime: '2026-10-20 10:00:00',
+  });
   return d;
 }
 
@@ -145,7 +159,7 @@ function txOf(d, refNo) {
 
     console.log('① 拆分：20/80 恒等式');
     const d0 = makeDb(1000);
-    const r0 = loveValue.donateApply(d0, 21, { amount: 100 });
+    const r0 = loveValue.donateApply(d0, 21, { amount: 100, agreementAccepted: true });
     assert.strictEqual(r0.amountFen, 1000, '100 爱心值应折 10 元（1000 分）');
     // 拆分是台账口径：从 listDonations 读（donateApply 返回 C 端视图，不下发拆分）
     const led0 = loveValue.listDonations(d0, {}).list.filter(function (x) { return x.donationNo === r0.donationNo; })[0];
@@ -153,7 +167,7 @@ function txOf(d, refNo) {
     assert.strictEqual(led0.merchantFen, 800, '商家 80% = 800 分');
     assert.strictEqual(led0.platformFen + led0.merchantFen, led0.amountFen, 'platform + merchant ≡ amountFen');
     // 量级换算用字面量钉：30 个 = 3 元 = 平台 60 + 商家 240
-    const r0b = loveValue.donateApply(d0, 21, { amount: 30 });
+    const r0b = loveValue.donateApply(d0, 21, { amount: 30, agreementAccepted: true });
     assert.strictEqual(r0b.amountFen, 300);
     const led0b = loveValue.listDonations(d0, {}).list.filter(function (x) { return x.donationNo === r0b.donationNo; })[0];
     assert.strictEqual(led0b.platformFen, 60);
@@ -267,8 +281,15 @@ function txOf(d, refNo) {
     assert.strictEqual(unauth.code, 40101, '未登录应被拦');
     ok('未登录提交捐赠被拒（40101）');
 
-    await expectCode('POST', '/api/mp/love/donate', { amount: 5 }, mpToken, null, 40084, '低于最小额');
-    const dn = await call('POST', '/api/mp/love/donate', { amount: 100 }, mpToken);
+    /*
+     * 2026-12-04：P0 已把 donateMinLove 默认值 10 → 1（持有少量签到积分的用户也能捐）。
+     * 所以 amount=5 现在是**合法**请求（旧断言会误判成失败，整段回归常年红）。
+     * 这里改成断言新口径：默认最小额 = 1，amount=0 仍被 40084 拒绝。
+     * 「最小额 10 时拒 5」的分支由上面 makeDb 显式配置 minLove=10 的单测覆盖。
+     */
+    assert.strictEqual(sum0.donateMinLove, 1, '默认最小捐赠额应为 1（P0 口径）');
+    await expectCode('POST', '/api/mp/love/donate', { amount: 0 }, mpToken, null, 40084, '0 个应 40084');
+    const dn = await call('POST', '/api/mp/love/donate', { amount: 100, agreementAccepted: true }, mpToken);
     assert.strictEqual(dn.loveAmount, 100);
     assert.strictEqual(dn.amountText, '10.00');
     assert.strictEqual(dn.summary.balance, 300, '结果随单带回最新余额');

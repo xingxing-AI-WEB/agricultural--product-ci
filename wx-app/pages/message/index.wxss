@@ -2,7 +2,7 @@
 
 .msg-readall {
   font-size: 25rpx;
-  color: #2F5C46;
+  color: var(--green-700);
   padding: 8rpx 0 8rpx 20rpx;
 }
 .msg-tools {
@@ -21,17 +21,17 @@
 .msg-tools-sp { flex: 1; }
 .msg-hint {
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .msg-clear {
   font-size: 25rpx;
-  color: #C0392B;
+  color: var(--red);
   padding: 8rpx 0 8rpx 20rpx;
 }
 .msg-more {
   text-align: center;
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   padding: 24rpx 0;
 }
 
@@ -45,11 +45,11 @@
   text-align: center;
   padding: 21rpx 0;
   font-size: 25rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   position: relative;
 }
 .msg-tab.on {
-  color: #2F5C46;
+  color: var(--green-700);
   font-weight: 600;
 }
 .msg-tab.on::after {
@@ -61,7 +61,7 @@
   width: 40rpx;
   height: 5rpx;
   border-radius: 4rpx;
-  background: #2F5C46;
+  background: var(--green-700);
 }
 
 .msg-body {
@@ -87,7 +87,7 @@
   padding: 23rpx;
 }
 .msg-card.unread {
-  border-color: #8FB3A0;
+  border-color: var(--green-300);
   background: #FBFDFA;
 }
 .msg-ic {
@@ -115,18 +115,18 @@
 .msg-title {
   font-size: 27rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .msg-dot {
   width: 14rpx;
   height: 14rpx;
   border-radius: 50%;
-  background: #C0392B;
+  background: var(--red);
   flex-shrink: 0;
 }
 .msg-content {
   font-size: 23rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   line-height: 1.7;
   margin-top: 10rpx;
   display: -webkit-box;
@@ -136,7 +136,7 @@
 }
 .msg-time {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   margin-top: 10rpx;
 }
 
@@ -144,7 +144,7 @@
 /* ===== M48 设计稿对齐 ===== */
 /* tab 选中深绿 6rpx 高下划线 */
 .msg-tab.on {
-  color: #2F5C46;
+  color: var(--green-700);
   font-weight: 700;
   position: relative;
 }
@@ -155,7 +155,7 @@
   transform: translateX(-50%);
   width: 40rpx; height: 6rpx;
   border-radius: 3rpx;
-  background: #2F5C46;
+  background: var(--green-700);
 }
 /* tab 容器 gap */
 .msg-tabs { gap: 40rpx; padding: 0 32rpx; }
@@ -163,7 +163,7 @@
 .msg-dot {
   width: 14rpx; height: 14rpx;
   border-radius: 50%;
-  background: #C0392B;
+  background: var(--red);
   flex-shrink: 0;
 }
 /* 消息卡图标圆底：设计稿是方形圆角 */
@@ -183,7 +183,7 @@
 .msg-list {
   margin: 0 27rpx;
   border-radius: 20rpx;
-  background: #FFFDF6;
+  background: var(--paper);
   border: 1rpx solid #EFE7D8;
   overflow: hidden;
 }
@@ -194,10 +194,10 @@
   justify-content: space-between;
   align-items: center;
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
-.msg-topbar .link { color: #2F5C46; font-weight: 500; }
-.msg-topbar .link.danger { color: #C0392B; }
+.msg-topbar .link { color: var(--green-700); font-weight: 500; }
+.msg-topbar .link.danger { color: var(--red); }
 /* 空状态底部叶子胶带 */
 .msg-empty-tip {
   margin-top: 40rpx;

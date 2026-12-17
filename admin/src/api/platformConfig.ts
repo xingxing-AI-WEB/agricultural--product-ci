@@ -24,11 +24,11 @@ export interface PlatformConfig {
   foodQualRequired: number
 
   /* ---------- 本页真正可保存、且已接入业务判定的字段 ---------- */
-  /** 坏果包赔窗口（预留：仅保存展示，未接入判定） */
+  /** 坏果包赔窗口（天）：售后申请有效期口径；0 = 关闭 */
   damageWindowDays: number
-  /** 发货时效（预留：仅保存展示，未接入判定） */
+  /** 发货时效（小时）：支付后多久未发货算超时；0 = 不设时限。判定见 platformConfig.shipSla */
   deliverHours: number
-  /** 超时提醒（预留：仅保存展示，未接入判定） */
+  /** 超时提醒（小时）：发货时限前多少小时开始预警 */
   overtimeRemindHours: number
   /** 快递公司白名单，逗号分隔；空 = 不限。发货时校验 */
   expressWhitelist: string

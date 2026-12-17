@@ -99,7 +99,42 @@ App({
         self.refreshOrderBadges();
         self.refreshUnread();
         // 登录后才能调带鉴权的接口，推荐码只能在这之后绑定
-        return self.consumeInviteCode();
+        self.consumeInviteCode();
+        /*
+         * 协议同意检查（2026-12-10）：登录拿到身份后才能落留痕。
+         * 只在「确实需要重新同意」时才跳转，避免每次启动都打扰用户；
+         * 检查本身静默失败，绝不因为协议接口异常把用户堵在启动页。
+         */
+        self.checkAgreement();
+      });
+  },
+
+  /**
+   * 协议同意检查：需要重新同意时跳协议页。
+   *
+   * 为什么放在 app 里而不是每个页面各判一次：同意是全局状态，
+   * 各页面重复判断既会重复请求，也会出现「这页拦了那页没拦」的漏洞。
+   */
+  checkAgreement: function () {
+    const api = require('./api/mp');
+    return api
+      .getAgreementStatus()
+      .then(function (st) {
+        if (!st || !st.needsReconsent) return;
+        // 已经在协议页（用户可能正主动查看）就不再重复跳
+        const pages = getCurrentPages ? getCurrentPages() : [];
+        const top = pages.length ? pages[pages.length - 1] : null;
+        const route = (top && (top.route || top.__route__)) || '';
+        if (route.indexOf('pages/agreement/index') > -1) return;
+        wx.navigateTo({
+          url: '/pages/agreement/index?reason=reconsent',
+          fail: function () {
+            /* 跳转失败（页面栈满等）不该影响主流程 */
+          },
+        });
+      })
+      .catch(function () {
+        /* 静默：拿不到状态就不拦人，不能把用户堵在门外 */
       });
   },
 

@@ -22,6 +22,37 @@ module.exports = {
     return http.get('/api/mp/content/config', {}, { silent: true });
   },
 
+  /* ---------------- 协议同意（合规留痕） ---------------- */
+  /**
+   * 我的协议同意状态：consented / needsReconsent / bundleVersion / docs。
+   * silent：未登录或接口异常时不该弹错，页面按「未同意」保守处理。
+   */
+  getAgreementStatus: function () {
+    return http.get('/api/mp/agreement/status', {}, { silent: true });
+  },
+  /** 记录一次同意（版本由服务端决定，前端不传版本号） */
+  acceptAgreement: function (data) {
+    return http.post('/api/mp/agreement/accept', data || {});
+  },
+  /** 撤回同意（只标记，记录保留） */
+  revokeAgreement: function () {
+    return http.post('/api/mp/agreement/revoke', {});
+  },
+
+  /* ---------------- 爱心捐赠协议（L4） ---------------- */
+  /** 捐赠协议正文 + 我的签署状态（免登录可读；未登录 signed 恒 false） */
+  getDonationAgreement: function () {
+    return http.get('/api/mp/donation-agreement', {}, { silent: true });
+  },
+  /** 签署捐赠协议（版本由服务端定，前端不传版本号） */
+  signDonationAgreement: function (data) {
+    return http.post('/api/mp/donation-agreement/sign', data || {});
+  },
+  /** 撤回捐赠协议签署（撤回后下次捐赠需重新同意） */
+  revokeDonationAgreement: function () {
+    return http.post('/api/mp/donation-agreement/revoke', {});
+  },
+
   /* ---------------- 关爱他一下 ---------------- */
   /** 关爱汇总：careTotal 去重人数 / caredToday 今日已关爱 / followed 是否已关注 */
   getCareSummary: function (farmerId) {
@@ -70,6 +101,11 @@ module.exports = {
   },
   getFarmerDetail: function (params) {
     return http.get('/api/mp/farmer/detail', params);
+  },
+
+  /** 店铺主页聚合（设计稿 M44）：在售数 / 累计成交 / 好评率 / 分类 chips */
+  getShopHome: function (params) {
+    return http.get('/api/mp/farmer/shop-home', params);
   },
 
   /* ---------------- 用户 ---------------- */
@@ -152,6 +188,14 @@ module.exports = {
   },
   refundOrder: function (data) {
     return http.post('/api/mp/order/refund', data);
+  },
+  /**
+   * 售后原因目录 + 当前窗口（F2）。
+   * 原因编码/举证要求/坏果包赔窗口由服务端下发，前端不再硬编码一份，
+   * 避免后台改了窗口、前端文案还是旧的。
+   */
+  getRefundReasons: function () {
+    return http.get('/api/mp/order/refund/reasons', null, { silent: true });
   },
   /**
    * 通用图片上传（base64）：把 wx.chooseMedia 的临时文件换成服务端永久 URL。
@@ -282,8 +326,8 @@ module.exports = {
   rejectMerchantRefund: function (orderNo, reason) {
     return http.post('/api/mp/merchant/refund/reject', { orderNo: orderNo, reason: reason });
   },
-  getMerchantSettlementSummary: function () {
-    return http.get('/api/mp/merchant/settlement/summary');
+  getMerchantSettlementSummary: function (params) {
+    return http.get('/api/mp/merchant/settlement/summary', params);
   },
   /** 商家评价列表（含回复状态，按创建时间倒序） */
   getMerchantReviews: function (params) {

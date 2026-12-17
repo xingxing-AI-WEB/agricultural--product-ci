@@ -168,14 +168,33 @@ async function orderRow(orderNo) {
     let seq = 0;
     const stamp = Date.now();
 
-    /** 下单 + 支付，停在「待发货」(status 1) */
+    /**
+     * 下单 + 支付，停在「待发货」(status 1)
+     *
+     * 2026-12-04：快递下单必须带收货地址（否则 40003）。
+     * 本脚本此前没建地址，只在「还没有地址校验」的旧版本能跑；
+     * 地址只建一次、后续复用（newPaidOrder 会被调用多次）。
+     */
+    let _addressId = 0;
+    async function ensureAddress() {
+      if (_addressId) return _addressId;
+      const r = await call('POST', '/api/mp/address/save', {
+        name: '评价准入收货人', phone: '13800001234',
+        region: '湖南省长沙市岳麓区', detail: '麓谷大道 88 号 12F', isDefault: 1,
+      }, token);
+      _addressId = r.addressId;
+      return _addressId;
+    }
+
     async function newPaidOrder(tag) {
       seq += 1;
       const detail = await call('GET', '/api/mp/goods/detail?goodsId=1');
       const sku = detail.skus[0];
+      const addressId = await ensureAddress();
       const order = await call('POST', '/api/mp/order/create', {
         items: [{ goodsId: 1, skuId: sku.skuId, qty: 1 }],
         fulfillType: 2, shopId: 1,
+        addressId: addressId,
         remark: '评价准入验收 ' + tag,
         idempotentKey: 'ru-' + driverName + '-' + stamp + '-' + seq,
       }, token);
@@ -215,9 +234,11 @@ async function orderRow(orderNo) {
     console.log('① 评价准入状态机（待付款 / 待发货 / 待收货 / 已完成 / 售后中 / 已退款 / 已取消）');
 
     // --- 待付款 (status 0)：绝不可评价
+    const unpaidAddressId = await ensureAddress();
     const unpaid = await call('POST', '/api/mp/order/create', {
       items: [{ goodsId: 1, skuId: 101, qty: 1 }],
       fulfillType: 2, shopId: 1,
+      addressId: unpaidAddressId,
       remark: '待付款拦截验收',
       idempotentKey: 'ru-' + driverName + '-' + stamp + '-unpaid',
     }, token);

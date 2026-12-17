@@ -1,17 +1,17 @@
 .page { min-height: 100vh; background: #F4EEDC; }
 .mh-body { padding: 24rpx 28rpx calc(env(safe-area-inset-bottom) + 40rpx); }
 .mh-sk { height: 600rpx; border-radius: 20rpx; }
-.mh-card { padding: 0 24rpx; border-radius: 20rpx; background: #FFFDF6; border: 1rpx solid #E6D7BC; }
+.mh-card { padding: 0 24rpx; border-radius: 20rpx; background: var(--paper); border: 1rpx solid var(--line); }
 /* 首次确认前的提示条：默认值和「我确认过的值」必须能区分开 */
-.mh-confirm { margin-bottom: 18rpx; padding: 18rpx 20rpx; border-radius: 16rpx; background: #F8EBCB; border: 1rpx solid #E6D2A6; }
+.mh-confirm { margin-bottom: 18rpx; padding: 18rpx 20rpx; border-radius: 16rpx; background: var(--gold-100); border: 1rpx solid #E6D2A6; }
 .mh-confirm-t { font-size: 26rpx; font-weight: 700; color: #7A5B1E; }
 .mh-confirm-d { margin-top: 6rpx; font-size: 22rpx; line-height: 1.6; color: #8A6B2B; }
 .mh-row { display: flex; align-items: center; gap: 22rpx; min-height: 92rpx; border-bottom: 1rpx solid #F1E8D5; }
 .mh-row:last-child { border-bottom: 0; }
 .mh-row-top { align-items: flex-start; padding: 24rpx 0; }
-.mh-label { width: 170rpx; flex: 0 0 auto; font-size: 25rpx; color: #3B3226; }
+.mh-label { width: 170rpx; flex: 0 0 auto; font-size: 25rpx; color: var(--ink); }
 .mh-input { flex: 1; min-width: 0; height: 70rpx; font-size: 25rpx; color: #5A4D3C; }
-.mh-input.is-disabled { color: #A79A84; }
+.mh-input.is-disabled { color: var(--ink-3); }
 .mh-textarea { flex: 1; min-height: 120rpx; font-size: 25rpx; line-height: 1.55; color: #5A4D3C; }
 .mh-unit { flex: 0 0 auto; font-size: 23rpx; color: #8C7C63; }
 /* 营业时间：原生时间滚轮（开始 / 结束） */
@@ -22,19 +22,19 @@
   line-height: 70rpx;
   border-radius: 12rpx;
   background: #F7F2E6;
-  color: #3B3226;
+  color: var(--ink);
   font-size: 26rpx;
   text-align: center;
 }
 .mh-hours-sep { flex: 0 0 auto; font-size: 24rpx; color: #8C7C63; }
 .mh-row-mini { min-height: 0; padding: 10rpx 0 0; border-bottom: 0; align-items: flex-start; }
-.mh-hours-tip { flex: 1; font-size: 21rpx; line-height: 1.6; color: #A79A84; }
-.mh-hours-link { margin-left: 10rpx; color: #2F5C46; text-decoration: underline; }
-.mh-tip { margin: 18rpx 0 0; padding: 18rpx 20rpx; border-radius: 14rpx; background: #F4EEDC; border: 1rpx solid #E6D7BC; font-size: 22rpx; line-height: 1.6; color: #6B5C45; }
-.mh-hint { padding: 14rpx 0 6rpx; font-size: 21rpx; line-height: 1.6; color: #A79A84; }
-.mh-save { margin-top: 28rpx; padding: 24rpx 0; border-radius: 999rpx; text-align: center; font-size: 29rpx; font-weight: 600; color: #FFFDF6; background: #2F5C46; }
+.mh-hours-tip { flex: 1; font-size: 21rpx; line-height: 1.6; color: var(--ink-3); }
+.mh-hours-link { margin-left: 10rpx; color: var(--green-700); text-decoration: underline; }
+.mh-tip { margin: 18rpx 0 0; padding: 18rpx 20rpx; border-radius: 14rpx; background: #F4EEDC; border: 1rpx solid var(--line); font-size: 22rpx; line-height: 1.6; color: #6B5C45; }
+.mh-hint { padding: 14rpx 0 6rpx; font-size: 21rpx; line-height: 1.6; color: var(--ink-3); }
+.mh-save { margin-top: 28rpx; padding: 24rpx 0; border-radius: 999rpx; text-align: center; font-size: 29rpx; font-weight: 600; color: var(--paper); background: var(--green-700); }
 .mh-save.disabled { opacity: .55; }
-.mh-note { margin-top: 20rpx; text-align: center; font-size: 21rpx; line-height: 1.6; color: #A79A84; }
+.mh-note { margin-top: 20rpx; text-align: center; font-size: 21rpx; line-height: 1.6; color: var(--ink-3); }
 
 /* ---------------- 主体证照 ---------------- */
 .mh-confirm.is-license { background: #FBE7DC; border-color: #E8C4AE; }
@@ -42,18 +42,18 @@
 .mh-confirm.is-license .mh-confirm-d { color: #9A6440; }
 .mh-license { margin-top: 28rpx; }
 .mh-license-head { display: flex; align-items: center; justify-content: space-between; padding: 26rpx 0 6rpx; }
-.mh-license-title { font-size: 27rpx; font-weight: 700; color: #3B3226; }
+.mh-license-title { font-size: 27rpx; font-weight: 700; color: var(--ink); }
 /* 状态色只表达「要不要处理」，五态两色足够：绿=已核验，橙=待处理，灰=未登记 */
 .mh-license-state { padding: 4rpx 16rpx; border-radius: 999rpx; font-size: 21rpx; }
-.mh-license-state.is-verified { color: #2F5C46; background: #E4EFE7; }
-.mh-license-state.is-pending { color: #8A6B2B; background: #F8EBCB; }
+.mh-license-state.is-verified { color: var(--green-700); background: #E4EFE7; }
+.mh-license-state.is-pending { color: #8A6B2B; background: var(--gold-100); }
 .mh-license-state.is-rejected,
 .mh-license-state.is-expired { color: #9C3A2A; background: #F8E0D9; }
-.mh-license-state.is-incomplete { color: #8A6B2B; background: #F8EBCB; }
+.mh-license-state.is-incomplete { color: #8A6B2B; background: var(--gold-100); }
 .mh-license-state.is-missing { color: #8C7C63; background: #F0E8D6; }
 .mh-tip.is-bad { background: #FBEAE3; border-color: #E8C4AE; color: #8C4A24; }
 .mh-value { flex: 1; min-width: 0; font-size: 25rpx; line-height: 1.5; color: #5A4D3C; word-break: break-all; }
-.mh-picker.is-empty { color: #A79A84; }
+.mh-picker.is-empty { color: var(--ink-3); }
 .mh-switch-line { display: flex; align-items: center; justify-content: space-between; margin-top: 8rpx; font-size: 23rpx; color: #6B5C45; }
 .mh-license-upload { flex: 1; min-width: 0; }
 .mh-license-img { width: 200rpx; height: 140rpx; border-radius: 12rpx; background: #F0E8D6; }
@@ -63,15 +63,15 @@
   line-height: 140rpx;
   border-radius: 12rpx;
   border: 1rpx dashed #D9C9A8;
-  background: #FBF6E8;
+  background: var(--cream);
   text-align: center;
   font-size: 22rpx;
   color: #8C7C63;
 }
-.mh-license-act { padding: 24rpx 0 28rpx; text-align: center; font-size: 25rpx; color: #2F5C46; text-decoration: underline; }
+.mh-license-act { padding: 24rpx 0 28rpx; text-align: center; font-size: 25rpx; color: var(--green-700); text-decoration: underline; }
 .mh-license-btn-row { display: flex; gap: 20rpx; padding: 24rpx 0 28rpx; }
 .mh-license-btn { flex: 1; padding: 20rpx 0; border-radius: 999rpx; text-align: center; font-size: 27rpx; font-weight: 600; }
-.mh-license-btn.is-primary { color: #FFFDF6; background: #2F5C46; }
+.mh-license-btn.is-primary { color: var(--paper); background: var(--green-700); }
 .mh-license-btn.is-ghost { color: #6B5C45; background: #F0E8D6; }
 .mh-license-btn.disabled { opacity: .55; }
 
@@ -90,7 +90,7 @@
   gap: 14rpx;
   padding: 22rpx 24rpx;
   border-radius: 18rpx;
-  background: #F8EBCB;
+  background: var(--gold-100);
   border: 1rpx solid #E6D2A6;
 }
 .mh-confirm-ic {
@@ -109,7 +109,7 @@
   flex: 0 0 auto;
   font-size: 24rpx;
   font-weight: 600;
-  color: #C9642F;
+  color: var(--amber-600);
 }
 
 /* 分节卡片 */
@@ -127,7 +127,7 @@
 .mh-sec-title {
   font-size: 30rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .mh-sec-ic {
   width: 40rpx;
@@ -150,7 +150,7 @@
 .mh-label-bold {
   font-size: 29rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
   width: auto;
   flex: 1;
 }
@@ -202,6 +202,6 @@
   text-align: center;
   font-size: 30rpx;
   font-weight: 600;
-  color: #FFFDF6;
-  background: #2F5C46;
+  color: var(--paper);
+  background: var(--green-700);
 }

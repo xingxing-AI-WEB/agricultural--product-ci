@@ -7,7 +7,7 @@
   position: relative;
   width: 100%;
   min-height: 100vh;
-  background: linear-gradient(180deg, #FDFBF5 0%, #FBF6E8 46%, #F2E9D6 100%);
+  background: linear-gradient(180deg, #FDFBF5 0%, var(--cream) 46%, #F2E9D6 100%);
   background-color: #FDFBF5;
   overflow: hidden;
 }
@@ -129,7 +129,7 @@
   font-size: 21rpx;
   line-height: 1.6;
   letter-spacing: 1rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 
 /* ---------- 主体 ---------- */
@@ -157,7 +157,7 @@
   width: 168rpx;
   height: 168rpx;
   border-radius: 50%;
-  background: #FFFDF6;
+  background: var(--paper);
   border: 2rpx solid #DCCBAB;
   box-shadow: 0 6rpx 0 rgba(230, 215, 188, 0.55);
   display: flex;
@@ -183,7 +183,7 @@
   font-size: 46rpx;
   font-weight: 700;
   letter-spacing: 8rpx;
-  color: #3B3226;
+  color: var(--ink);
   line-height: 1.2;
 }
 
@@ -193,8 +193,8 @@
   font-size: 15rpx;
   line-height: 1.15;
   letter-spacing: 1rpx;
-  color: #C0392B;
-  border: 2rpx solid #C0392B;
+  color: var(--red);
+  border: 2rpx solid var(--red);
   border-radius: 3rpx;
   padding: 4rpx 3rpx;
   opacity: 0.88;
@@ -205,7 +205,7 @@
   margin-top: 12rpx;
   font-size: 21rpx;
   letter-spacing: 3rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 /* ---------- 主张：左竖排 + 右竖排副句 ---------- */
@@ -215,7 +215,12 @@
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  gap: 28rpx;
+  /*
+   * 2026-12-07：gap 从 28rpx 加到 52rpx。
+   * 截图核对时右侧竖排副句几乎贴着「一起做公益」的最后一字，
+   * 两列竖排挤在一起像同一段文字，读不出「主张 / 副句」的主次。
+   */
+  gap: 52rpx;
   width: 100%;
 }
 
@@ -241,7 +246,7 @@
   font-size: 78rpx;
   font-weight: 700;
   line-height: 1.16;
-  color: #234535;
+  color: var(--green-900);
 }
 
 /* 右侧竖排副句：小字、低对比，不抢主张 */
@@ -282,8 +287,8 @@
   width: 190rpx;
   padding: 34rpx 10rpx 24rpx;
   text-align: center;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
   border-radius: 12rpx;
   box-shadow: 0 5rpx 0 rgba(230, 215, 188, 0.5);
 }
@@ -325,9 +330,9 @@
   line-height: 1.1;
 }
 
-.note-1 .note-k { color: #2F5C46; }
-.note-2 .note-k { color: #C9642F; }
-.note-3 .note-k { color: #A8842F; }
+.note-1 .note-k { color: var(--green-700); }
+.note-2 .note-k { color: var(--amber-600); }
+.note-3 .note-k { color: var(--gold-700); }
 
 /* 字下短横线：设计稿每个便签的「—」 */
 .note-rule {
@@ -341,7 +346,7 @@
   display: block;
   margin-top: 12rpx;
   font-size: 21rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   letter-spacing: 1rpx;
 }
 
@@ -356,14 +361,14 @@
   padding: 20rpx 54rpx;
   border-radius: 999rpx;
   background: rgba(255, 253, 246, 0.9);
-  border: 2rpx solid #2F5C46;
+  border: 2rpx solid var(--green-700);
 }
 
 .go-t {
   font-size: 30rpx;
   font-weight: 600;
   letter-spacing: 4rpx;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 
 .go-ic {
@@ -382,7 +387,7 @@
   text-align: center;
   font-size: 21rpx;
   letter-spacing: 4rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 /* ---------- 依次淡入 ---------- */
@@ -418,4 +423,47 @@
     transform: none;
     animation: none;
   }
+}
+
+/* ---------------- 开屏活动位（设计稿 M52 / A45 配置下发，2026-12-04） ----------------
+   定位在页脚提示下方，纸胶带风格与启动页整体一致；
+   只在运营打开开关且填了落地页时才出现，未配置时完全不占位。 */
+.campaign {
+  position: absolute;
+  left: 40rpx;
+  right: 40rpx;
+  bottom: 132rpx;
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 20rpx 24rpx;
+  background: var(--paper);
+  border: 2rpx solid var(--line);
+  border-radius: 16rpx;
+  box-shadow: 0 8rpx 24rpx rgba(59, 50, 38, 0.10);
+  z-index: 20;
+}
+
+.campaign-tag {
+  flex: none;
+  padding: 2rpx 12rpx;
+  font-size: 22rpx;
+  color: var(--paper);
+  background: var(--amber-600);
+  border-radius: 6rpx;
+}
+
+.campaign-t {
+  flex: 1;
+  font-size: 26rpx;
+  color: var(--ink-2);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.campaign-ic {
+  flex: none;
+  width: 28rpx;
+  height: 28rpx;
 }

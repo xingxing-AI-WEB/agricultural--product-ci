@@ -1,5 +1,6 @@
 const api = require('../../api/mp');
 const money = require('../../utils/money');
+const util = require('../../utils/util');
 const track = require('../../utils/track');
 const recentViews = require('../../utils/recentViews');
 
@@ -43,7 +44,8 @@ Page({
       .then(function (res) {
         const rows = ((res && res.list) || []).map(function (item) {
           return Object.assign({}, item, {
-            cover: item.coverImage || '',
+            // QA 严重项：coverImage 是 /uploads/... 相对路径，不拼 baseUrl 会破图
+            cover: util.serverAssetUrl(item.coverImage || ''),
             priceText: item.minPriceFen ? money.fen2yuan(item.minPriceFen) : '',
           });
         });

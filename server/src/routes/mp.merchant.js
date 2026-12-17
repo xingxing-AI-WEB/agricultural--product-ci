@@ -331,6 +331,14 @@ async function orderViewForMerchant(ctx, m, order) {
       refundNo: order.refund.refundNo || '',
       reason: order.refund.reason || '',
       desc: order.refund.desc || '',
+      /*
+       * 买家举证图片必须下发给商家/农户（P5）。
+       * 改造前这里只给 reason/desc/amount，商家看不到买家拍的坏果照，
+       * 只能凭文字判断「同意还是拒绝」——争议时双方各执一词，
+       * 而运营端 adminRules.refundVoucher 早就拿到了 images。
+       * 图片是退款审核的核心证据，商家侧与运营侧必须同源。
+       */
+      images: Array.isArray(order.refund.images) ? order.refund.images.slice() : [],
       amountFen: Number(order.refund.amount || 0),
       status: Number(order.refund.status || 0),
       applyTime: order.refund.applyTime || '',
@@ -1209,10 +1217,14 @@ module.exports = {
     auth: 'mp',
     handle: function (ctx) {
       const m = currentMerchant(ctx.d, ctx.user.userId);
+      // QA 严重项：此前写死 pageSize:10，商家只能看到最近 10 条结算记录。
+      // 改为接受查询参数，客户端翻页。
+      const pageNum = Math.max(1, Number(ctx.q.pageNum) || 1);
+      const pageSize = Math.min(50, Math.max(1, Number(ctx.q.pageSize) || 10));
       const page = merchantSettlement.list(ctx.d, {
         shopId: Number(m.shop.shopId),
-        pageNum: 1,
-        pageSize: 10,
+        pageNum: pageNum,
+        pageSize: pageSize,
       });
       return {
         pendingCount: Number(page.summary.pendingCount || 0),
@@ -1224,6 +1236,9 @@ module.exports = {
         reversalCount: Number(page.summary.reversalCount || 0),
         // 结算周期（设计稿 M26：T+3）
         cycleText: settlementConfig.effective(ctx.d, {}).config.settleCycle || 'T+3',
+        // QA 修复：下发 total/hasMore 供客户端翻页
+        total: Number(page.total || 0),
+        hasMore: !!page.hasMore,
         list: (page.list || []).map(function (row) {
           return {
             settlementNo: row.settlementNo,

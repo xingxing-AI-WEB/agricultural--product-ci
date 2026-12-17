@@ -28,6 +28,15 @@
           <text class="fc-hero-pill">{{center.certText}}</text>
         </view>
         <view class="fc-hero-sub">{{center.regionText}} · {{center.disabilityText || center.disabilityType}}{{center.certPassDate ? ' · ' + center.certPassDate + ' 通过' : ''}}</view>
+        <!--
+          认证通过后展示「查看认证结果」入口（设计稿 M60，2026-12-07）。
+          商家工号 / 激活码那张卡只在这一页出现，农户外如果只看到「进入商家版」
+          是拿不到激活码的。
+        -->
+        <view wx:if="{{center.certStatus === 1}}" class="fc-hero-cta fc-hero-result" bindtap="onCertResultTap">
+          <text>查看认证结果</text>
+          <text class="fc-hero-cta-arr">›</text>
+        </view>
         <view class="fc-hero-cta" bindtap="onMerchantTap">
           <text>进入商家版</text>
           <text class="fc-hero-cta-arr">›</text>

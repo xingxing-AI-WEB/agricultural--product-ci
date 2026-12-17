@@ -198,6 +198,12 @@ function briefGoods(g, d, soldMap, reviewMap) {
   const stock = Number(g.stock || 0);
   // 传了数据快照就按订单实时算月销；列表路由可传入一次算好的 soldMap 避免逐件重算
   // 单测/无快照场景保留原字段
+  // 农户档案（只取展示用的两个字段，见返回值注释）
+  const farmerOfGoods = d
+    ? (d.farmers || []).filter(function (f) {
+      return Number(f.farmerId) === Number(g.farmerId);
+    })[0] || null
+    : null;
   const map = soldMap || (d ? monthSoldMap(d) : null);
   const soldCount = map ? Number(map[String(g.goodsId)] || 0) : Number(g.soldCount || 0);
   // 评价口径：列表路由传入一次算好的 summaryMap，逐件复用；无快照的单测不展示评价
@@ -238,6 +244,17 @@ function briefGoods(g, d, soldMap, reviewMap) {
     defaultSku: g.skus && g.skus.length
       ? { skuId: g.skus[0].skuId, spec: g.skus[0].specName, price: g.skus[0].price, stock: g.skus[0].stock }
       : null,
+    /*
+     * 农户名片补充字段（2026-12-07）。
+     *
+     * 设计稿 M02 的农户条要显示「肢体残疾 · 云南曲靖 · 已认证农户」，
+     * 但商品行上只有 farmerName/farmerRegion，没有残疾类型和认证状态 ——
+     * 前端因此画出一个空白圆头像 + 空副标 + 永不出现的助残印章。
+     * 这里在传了快照 d 时补两个字段（列表路由都传 d）。
+     * 合规：只给「残疾类型」和「是否已认证」，不给等级/证件号。
+     */
+    disabilityType: farmerOfGoods ? String(farmerOfGoods.disabilityType || '') : '',
+    certStatus: farmerOfGoods ? Number(farmerOfGoods.certStatus) : 0,
   };
 }
 
@@ -398,7 +415,7 @@ function orderDetail(o, d, reviewedByOrder) {
     // 老路径历史单里残留的快递公司 / 运单号一律不下发（老路径已删除）
     express: Number(o.fulfillType || 0) === 2 ? o.express : null,
     refund: o.refund
-      ? {
+      ? Object.assign({
           refundNo: o.refund.refundNo,
           reason: o.refund.reason,
           desc: o.refund.desc,
@@ -412,17 +429,30 @@ function orderDetail(o, d, reviewedByOrder) {
               : o.refund.scenario === 'cancelled'
                 ? '未发货取消，自动退款'
                 : '',
-        statusText: ({
-          0: '待审核',
-          1: '审核通过',
-          2: '已驳回',
-          3: '已退款',
-          4: '退款中',
-          5: '退款失败',
-        })[Number(o.refund.status)] || '处理中',
+          statusText: ({
+            0: '待审核',
+            1: '审核通过',
+            2: '已驳回',
+            3: '已退款',
+            4: '退款中',
+            5: '退款失败',
+          })[Number(o.refund.status)] || '处理中',
           applyTime: o.refund.applyTime,
           finishTime: o.refund.finishTime || '',
-        }
+          images: Array.isArray(o.refund.images) ? o.refund.images.slice() : [],
+        }, (function () {
+          /*
+           * 标准原因视图（F2）：历史退款单没有 reasonCode，用 reason 文案兜底
+           * 推断（resolve 对非标准文案返回 legacy，不报错、不强制举证）。
+           */
+          const info = require('./afterSale').resolve({ reasonCode: o.refund.reasonCode, reason: o.refund.reason });
+          return info ? {
+            reasonCode: info.code,
+            reasonCategory: info.category,
+            reasonCategoryText: info.categoryText,
+            reasonHint: info.hint,
+          } : {};
+        })())
       : null,
     items: items,
     reviewable: reviewable,

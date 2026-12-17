@@ -1,0 +1,286 @@
+/* 农户入驻介绍（设计稿 M56） */
+.page {
+  background: var(--cream);
+  min-height: 100vh;
+}
+
+.fai-body {
+  padding: 0 27rpx 40rpx;
+}
+
+/* ---------------- 头图卡 ---------------- */
+.fai-hero {
+  position: relative;
+  margin-top: 12rpx;
+  border-radius: 22rpx;
+  overflow: hidden;
+  background: var(--paper);
+  box-shadow: 0 10rpx 30rpx rgba(59, 50, 38, 0.10);
+}
+
+.fai-hero-pic {
+  display: block;
+  width: 100%;
+  height: 420rpx;
+}
+
+/* 左上纸胶带标语（两张错落的小纸片） */
+.fai-hero-tape {
+  position: absolute;
+  top: 26rpx;
+  left: 0;
+  padding: 12rpx 22rpx 12rpx 18rpx;
+  background: rgba(250, 240, 214, 0.94);
+  border-radius: 2rpx;
+  transform: rotate(-3deg);
+  box-shadow: 0 4rpx 12rpx rgba(59, 50, 38, 0.16);
+  z-index: 2;
+}
+
+.fai-tape-line {
+  font-size: 26rpx;
+  line-height: 1.5;
+  color: var(--ink);
+  letter-spacing: 2rpx;
+}
+
+/* 右下朱红「助残」印章 */
+.fai-hero-seal {
+  position: absolute;
+  right: 26rpx;
+  bottom: 232rpx;
+  width: 108rpx;
+  height: 108rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30rpx;
+  color: var(--red);
+  border: 4rpx solid var(--red);
+  border-radius: 50%;
+  transform: rotate(-9deg);
+  background: rgba(255, 253, 246, 0.72);
+  letter-spacing: 1rpx;
+  z-index: 2;
+}
+
+.fai-hero-title {
+  padding: 26rpx 30rpx 0;
+  font-size: 42rpx;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: 1rpx;
+}
+
+.fai-hero-sub {
+  padding: 12rpx 30rpx 30rpx;
+  font-size: 24rpx;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+/* ---------------- 通用卡片 ---------------- */
+.fai-card {
+  margin-top: 24rpx;
+  padding: 30rpx;
+  background: var(--paper);
+  border-radius: 22rpx;
+  border: 2rpx solid rgba(230, 215, 188, 0.7);
+}
+
+.fai-card-amber {
+  background: #FBEEDD;
+  border-color: rgba(217, 120, 56, 0.28);
+}
+
+.fai-card-t {
+  margin-bottom: 22rpx;
+  font-size: 32rpx;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.fai-card-t-amber {
+  color: var(--amber-600);
+}
+
+.fai-card-note {
+  margin-top: 20rpx;
+  padding-top: 18rpx;
+  border-top: 2rpx dashed rgba(217, 120, 56, 0.28);
+  font-size: 22rpx;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+
+/* ---------------- 我们能帮到什么（图标行） ---------------- */
+.fai-benefit {
+  display: flex;
+  align-items: flex-start;
+  padding: 18rpx 0;
+}
+
+.fai-benefit-ic {
+  flex: none;
+  width: 72rpx;
+  height: 72rpx;
+  margin-right: 22rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--green-100);
+  border-radius: 50%;
+}
+
+.fai-benefit-icn {
+  width: 38rpx;
+  height: 38rpx;
+}
+
+.fai-benefit-tx { flex: 1; }
+
+.fai-benefit-t {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.fai-benefit-d {
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  color: var(--ink-3);
+}
+
+/* ---------------- 序号行（你需要做什么 / 准备材料） ---------------- */
+.fai-num-row {
+  display: flex;
+  align-items: center;
+  padding: 14rpx 0;
+}
+
+.fai-num {
+  flex: none;
+  width: 40rpx;
+  height: 40rpx;
+  margin-right: 20rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22rpx;
+  color: var(--ink-2);
+  background: var(--green-100);
+  border-radius: 50%;
+}
+
+.fai-num-amber {
+  color: var(--amber-600);
+  background: rgba(217, 120, 56, 0.16);
+}
+
+.fai-num-t {
+  flex: 1;
+  font-size: 26rpx;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+/* ---------------- 关于钱（勾选行） ---------------- */
+.fai-check-row {
+  display: flex;
+  align-items: flex-start;
+  padding: 12rpx 0;
+}
+
+.fai-check {
+  flex: none;
+  width: 36rpx;
+  height: 36rpx;
+  margin-right: 18rpx;
+  margin-top: 4rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--green-700);
+  border-radius: 50%;
+}
+
+.fai-check-ic {
+  width: 22rpx;
+  height: 22rpx;
+}
+
+.fai-check-t {
+  flex: 1;
+  font-size: 26rpx;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+/* ---------------- 农户引言 ---------------- */
+.fai-quote {
+  position: relative;
+  margin-top: 24rpx;
+  padding: 34rpx 30rpx 26rpx;
+  background: #E4F1E9;
+  border-radius: 22rpx;
+}
+
+.fai-quote-mark {
+  position: absolute;
+  top: 10rpx;
+  left: 22rpx;
+  font-size: 64rpx;
+  line-height: 1;
+  color: rgba(47, 92, 70, 0.35);
+}
+
+.fai-quote-body {
+  padding-left: 34rpx;
+}
+
+.fai-quote-t {
+  font-size: 28rpx;
+  line-height: 1.7;
+  color: var(--ink);
+}
+
+.fai-quote-from {
+  margin-top: 16rpx;
+  padding-left: 34rpx;
+  font-size: 22rpx;
+  color: var(--ink-3);
+  text-align: right;
+}
+
+/* ---------------- 吸底 ---------------- */
+.fai-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 18rpx 27rpx 19rpx;
+  background: var(--paper);
+  border-top: 2rpx solid rgba(230, 215, 188, 0.8);
+  z-index: 20;
+}
+
+.fai-bar-tip {
+  margin-bottom: 14rpx;
+  font-size: 22rpx;
+  color: var(--ink-3);
+  text-align: center;
+}
+
+.fai-bar-btn {
+  width: 100%;
+  height: 88rpx;
+  line-height: 88rpx;
+  font-size: 30rpx;
+  border-radius: 44rpx;
+  text-align: center;
+}
+
+/* 吸底占位，避免最后一张卡被遮住 */
+.fai-bar-space {
+  height: 190rpx;
+}

@@ -72,7 +72,9 @@
     </view>
 
     <view wx:if="{{loading}}" class="sc-tip">正在搜索…</view>
-    <view wx:elif="{{failed}}" class="sc-tip sc-tip-fail" bindtap="onLoadMore">加载失败，点此重试</view>
+    <!-- QA 严重项：首次搜索失败时此前绑 onLoadMore（pageNum+1 → 请求第 2 页，第 1 页永远拿不到）。
+         首次失败统一走 onRetry（reset=true 重查第 1 页）；翻页失败才用 onLoadMore。 -->
+    <view wx:elif="{{failed && goods.length}}" class="sc-tip sc-tip-fail" bindtap="onLoadMore">加载失败，点此重试</view>
     <view wx:elif="{{goods.length && !hasMore}}" class="sc-tip">— 已经到底啦 —</view>
 
     <empty

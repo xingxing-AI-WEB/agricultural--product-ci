@@ -69,7 +69,12 @@ function record(d, payload) {
     targetProjectId: Number(src.targetProjectId || 0),
     // 调用点在金额数字校验之前，传进来的可能是未解析的原始输入，这里统一归一成数值
     amount: Number(src.amount || 0) || 0,
-    blocked: true, // P0 的记录全部是「已拦截」，留字段是为了 P1 迁就「放行但记一次」的规则
+    /*
+     * 是否「已拦截」：P0 的自捐拦截全部是已拦截（未扣值），
+     * 但 P2 的回捐闭环是**放行但记一次**（捐赠已入账，事后再复核），
+     * 所以由调用方显式传 blocked，默认仍为 true 保持既有语义不变。
+     */
+    blocked: src.blocked === undefined ? true : !!src.blocked,
     // P1（2026-11-30）复核状态默认 0 待复核：与 risk_events.status 列对齐，
     // 复核写路径（status 1/2 + review_*）在 B 端路由层完成，这里只保证新行有显式默认值
     status: 0,
@@ -88,11 +93,18 @@ function record(d, payload) {
   require('./adminRules').pushAdminMessage(
     d,
     'fund',
-    '商家自捐拦截',
-    '用户 #' + row.userId + ' 试图向 ' + targetText + ' 定向捐赠，命中规则 ' + (row.rule || '未知') +
-      '，已被平台拦截（未扣值，具体金额以复核页为准）。',
+    /*
+     * 标题按 blocked 区分（2026-12-04）：
+     * 回捐闭环是「放行但记一次」，标题写「拦截」会和事实相反 ——
+     * 运营看到「已拦截」会以为钱没出去，实际捐赠已入账。
+     */
+    row.blocked ? '商家自捐拦截' : '回捐闭环预警',
+    '用户 #' + row.userId + ' 向 ' + targetText + ' 定向捐赠，命中规则 ' + (row.rule || '未知') +
+      (row.blocked
+        ? '，已被平台拦截（未扣值，具体金额以复核页为准）。'
+        : '，平台已放行该笔捐赠，请复核是否存在对敲刷量。'),
     '/fund/donation',
-    'risk-self-donate:' + id
+    (row.blocked ? 'risk-self-donate:' : 'risk-donate-loop:') + id
   );
   return row;
 }

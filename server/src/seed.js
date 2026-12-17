@@ -583,7 +583,14 @@ const ROLES = [
     permissions: [
       'dashboard:view', 'goods:goods:view', 'goods:goods:status', 'goods:goods:save',
       'goods:goods:onbehalf', 'order:order:view',
-      'order:order:urge', 'order:fulfill:accept', 'order:fulfill:verify', 'fund:commission:view',
+      /*
+       * 2026-12-14 修复：这里原本还有 'order:fulfill:verify'（自提核销），
+       * 该权限码已随自提功能下线从两棵权限树里删除，但种子一直留着。
+       * 后果不是 403 而是更隐蔽的：运营打开「角色管理 → 编辑运营专员 → 保存」时，
+       * 服务端按 PERMISSION_TREE 校验会报 40011「权限码不在权限树内」——
+       * 这个内置角色变成**改不了也存不下**。已删除。
+       */
+      'order:order:urge', 'order:fulfill:accept', 'fund:commission:view',
       // 客服回电要用完整手机号：单独一个权限点，每次查看都落操作日志
       'order:contact:view',
       // 用户聚合（只读）：客服按昵称/ID 找到人，一次看全各台账（不含发放/打款）
@@ -610,6 +617,8 @@ const ROLES = [
       'content:video:view', 'content:video:edit',
       'content:cert:view', 'content:cert:edit', 'farmer:story:edit',
       'fund:donation:view', 'fund:duration:view', 'fund:duration:edit', 'fund:duration:grant',
+      // 内容审核（A40）：平台专属，2026-12-04 从 goods:goods:view 拆出
+      'content:audit:view', 'content:audit:edit',
     ],
   },
   {

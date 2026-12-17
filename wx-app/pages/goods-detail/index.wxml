@@ -154,7 +154,8 @@
       </view>
 
       <!-- 包邮进度：再买 ¥X 包邮 -->
-      <view wx:if="{{freightPreview}}" class="d-ship">
+      <!-- 有推广浮泡时加 is-promo：右侧留出浮泡宽度，避免「满 ¥49.00 包邮」被压住 -->
+      <view wx:if="{{freightPreview}}" class="d-ship {{promotion && promotion.enabled && !isOwnGoods ? 'is-promo' : ''}}">
         <view class="d-ship-hd">
           <text class="d-ship-t">{{freightPreview.reached ? '已包邮' : '再买 ¥' + freightPreview.needText + ' 包邮'}}</text>
           <text class="d-ship-d">满 ¥{{freightPreview.thresholdText}} 包邮</text>
@@ -269,24 +270,25 @@
         </view>
       </view>
 
-      <!-- 售后标准：生鲜「坏果包赔」的图文说明（降低农户售后纠纷） -->
+      <!-- 售后标准：生鲜「坏果包赔」的图文说明（降低农户售后纠纷）
+           时限来自服务端 afterSalePolicy（平台设置），不再写死 24 小时 -->
       <view class="opt-card d-aftersale">
         <view class="opt-t">坏果包赔 · 售后标准</view>
         <view class="d-as-step">
           <text class="d-as-num">1</text>
-          <text class="d-as-tx">签收后 24 小时内拍摄坏果与快递面单（同框），保留原包装。</text>
+          <text class="d-as-tx">签收后 {{afterSalePolicy ? afterSalePolicy.damageWindowDays : 7}} 天内拍摄坏果与快递面单（同框），保留原包装。</text>
         </view>
         <view class="d-as-step">
           <text class="d-as-num">2</text>
-          <text class="d-as-tx">在「我的订单 - 申请售后」提交，选择「坏果包赔」，上传凭证。</text>
+          <text class="d-as-tx">在「我的订单 - 申请售后」提交，选择「运输破损 / 腐烂变质 / 缺斤少两」，上传凭证。</text>
         </view>
         <view class="d-as-step">
           <text class="d-as-num">3</text>
-          <text class="d-as-tx">审核通过后按实际坏果比例退款或补发，运费不参与赔付。</text>
+          <text class="d-as-tx">审核通过后按实际损失退款；运费不参与赔付。需举证的原因未上传凭证将无法提交。</text>
         </view>
         <view class="d-as-note">
           <view class="ic ic-shield-check-green d-as-note-ic"></view>
-          <text>生鲜签收后 24 小时内反馈有效；平台售后协调，商家 48 小时内响应。</text>
+          <text>坏果类签收后 {{afterSalePolicy ? afterSalePolicy.damageWindowDays : 7}} 天内反馈有效；其他原因 {{afterSalePolicy ? afterSalePolicy.generalDays : 7}} 天内可申请；平台售后协调，商家 48 小时内响应。</text>
         </view>
       </view>
 

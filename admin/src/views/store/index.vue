@@ -18,6 +18,8 @@ const total = ref(0)
 const pageNum = ref(1)
 const pageSize = ref(20)
 const editVisible = ref(false)
+/** 保存中：防双击重复提交（QA 一般项） */
+const saving = ref(false)
 const dispatchConfigured = ref(false)
 /** 编辑弹窗抬头（设计稿弹窗态：店铺：X · 归属农户：Y），打开时快照，不随表单输入变动 */
 const editHeader = reactive({ storeName: '', farmerName: '', phoneMask: '' })
@@ -126,10 +128,17 @@ async function save(): Promise<void> {
   const payload: Record<string, unknown> = { ...form, dispatchRegion: regionText }
   // 电话留空 = 不修改原号码（服务端对 undefined 不落库）
   if (!form.dispatchPhone.trim()) delete payload.dispatchPhone
-  await storeApi.save(payload)
-  ElMessage.success('店铺已保存')
-  editVisible.value = false
-  load()
+  // QA 一般项：保存按钮此前无 loading —— 双击会重复提交同一份店铺配置
+  if (saving.value) return
+  saving.value = true
+  try {
+    await storeApi.save(payload)
+    ElMessage.success('店铺已保存')
+    editVisible.value = false
+    load()
+  } finally {
+    saving.value = false
+  }
 }
 
 onMounted(() => runLoad(load))
@@ -274,7 +283,7 @@ onMounted(() => runLoad(load))
       </el-form>
       <template #footer>
         <el-button @click="editVisible = false">取消</el-button>
-        <el-button type="primary" @click="save">保存</el-button>
+        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
       </template>
     </el-dialog>
   </div>

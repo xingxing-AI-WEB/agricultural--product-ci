@@ -23,7 +23,7 @@
 
 /* ---------------- 余额 ---------------- */
 .ld-bal {
-  background: linear-gradient(160deg, #2F5C46 0%, #234535 100%);
+  background: linear-gradient(160deg, var(--green-700) 0%, var(--green-900) 100%);
   border: none;
   color: #fff;
   padding: 31rpx 27rpx;
@@ -79,11 +79,11 @@
 .ld-result-v {
   font-size: 52rpx;
   font-weight: 600;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .ld-result-k {
   font-size: 21rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .ld-result-row {
   display: flex;
@@ -93,19 +93,19 @@
   font-size: 22rpx;
 }
 .ld-result-rk {
-  color: #A79A84;
+  color: var(--ink-3);
   width: 110rpx;
   flex-shrink: 0;
 }
 .ld-result-rv {
   flex: 1;
-  color: #3B3226;
+  color: var(--ink);
   line-height: 1.5;
 }
 /* 证书编号后的重播入口：小字下划线，不抢主按钮 */
 .ld-cert-again {
   margin-left: 16rpx;
-  color: #A8842F;
+  color: var(--gold-700);
   font-size: 21rpx;
   text-decoration: underline;
 }
@@ -123,11 +123,11 @@
   align-items: center;
   justify-content: center;
   font-size: 25rpx;
-  color: #3B3226;
+  color: var(--ink);
 }
 .ld-result-btn-pri {
-  background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 58%, #234535 100%);
-  border-color: #2F5C46;
+  background: linear-gradient(135deg, var(--green-500) 0%, var(--green-700) 58%, var(--green-900) 100%);
+  border-color: var(--green-700);
   color: #fff;
   font-weight: 600;
   box-shadow: 0 8rpx 20rpx rgba(35, 69, 53, 0.26);
@@ -141,8 +141,8 @@
   flex-shrink: 0;
 }
 .ld-tag-green {
-  background: #DDE9DA;
-  color: #2F5C46;
+  background: var(--green-100);
+  color: var(--green-700);
 }
 
 /* ---------------- 公益项目公示（透明化） ---------------- */
@@ -171,12 +171,12 @@
 }
 .ld-proj-st {
   font-size: 21rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .ld-proj-intro {
   display: block;
   font-size: 22rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   line-height: 1.65;
   margin-top: 16rpx;
 }
@@ -190,7 +190,7 @@
 .ld-proj-bar-in {
   height: 100%;
   border-radius: 999rpx;
-  background: linear-gradient(90deg, #8FB3A0 0%, #234535 100%);
+  background: linear-gradient(90deg, var(--green-300) 0%, var(--green-900) 100%);
   transition: width 0.4s ease;
 }
 .ld-proj-stat {
@@ -207,16 +207,16 @@
 .ld-proj-stat-v {
   font-size: 30rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .ld-proj-stat-k {
   font-size: 19rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .ld-proj-sec {
   font-size: 24rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
   margin: 25rpx 0 6rpx;
   padding-top: 19rpx;
   border-top: 1rpx dashed #EADCC2;
@@ -237,7 +237,7 @@
   width: 14rpx;
   height: 14rpx;
   border-radius: 50%;
-  background: #8FB3A0;
+  background: var(--green-300);
   flex-shrink: 0;
   margin: 10rpx 8rpx 0;
 }
@@ -249,19 +249,19 @@
 }
 .ld-proj-txt {
   font-size: 23rpx;
-  color: #3B3226;
+  color: var(--ink);
   line-height: 1.5;
 }
 .ld-proj-meta {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   line-height: 1.5;
 }
 .ld-proj-ft {
   margin-top: 19rpx;
   font-size: 19rpx;
-  color: #A79A84;
-  background: #FFFDF6;
+  color: var(--ink-3);
+  background: var(--paper);
   border-radius: 14rpx;
   padding: 14rpx 18rpx;
   line-height: 1.5;
@@ -278,9 +278,9 @@
   gap: 10rpx;
   align-items: flex-start;
   font-size: 22rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   line-height: 1.6;
-  background: #FFFDF6;
+  background: var(--paper);
   border-radius: 17rpx;
   padding: 19rpx;
 }
@@ -302,7 +302,7 @@
 .ld-cur {
   font-size: 25rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
   flex-shrink: 0;
 }
 .ld-input {
@@ -327,11 +327,11 @@
 }
 .ld-tier {
   font-size: 22rpx;
-  color: #2F5C46;
+  color: var(--green-700);
   border: 1rpx solid #BED9C9;
   border-radius: 999rpx;
   padding: 8rpx 24rpx;
-  background: #FFFDF6;
+  background: var(--paper);
 }
 /* 差额引导（R4）：两条出路并排；「去赚暖心值」实心为推荐出路，
    「捐出全部可用」是重动作，描边即可，避免误触全捐 */
@@ -349,25 +349,25 @@
   font-size: 23rpx;
   border-radius: 999rpx;
   border: 1rpx solid rgba(47, 92, 70, 0.35);
-  color: #2F5C46;
-  background: #FFFDF6;
+  color: var(--green-700);
+  background: var(--paper);
 }
 .ld-guide-btn.pri {
-  background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 58%, #234535 100%);
-  border-color: #2F5C46;
-  color: #FFFDF6;
+  background: linear-gradient(135deg, var(--green-500) 0%, var(--green-700) 58%, var(--green-900) 100%);
+  border-color: var(--green-700);
+  color: var(--paper);
   font-weight: 600;
   box-shadow: 0 6rpx 14rpx rgba(35, 69, 53, 0.22);
 }
 
 .ld-hint {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   margin-top: 14rpx;
   line-height: 1.5;
 }
 .ld-hint.warn {
-  color: #C0392B;
+  color: var(--red);
 }
 
 .ld-calc {
@@ -380,12 +380,113 @@
 }
 .ld-calc-k {
   font-size: 23rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .ld-calc-v {
   font-size: 27rpx;
   font-weight: 600;
-  color: #C9642F;
+  color: var(--amber-600);
+}
+
+/* ---------------- 捐赠协议（L4） ---------------- */
+.ld-agree {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-top: 17rpx;
+}
+.ld-agree-txt {
+  flex: 1;
+  font-size: 21rpx;
+  color: var(--ink-3);
+  line-height: 1.6;
+}
+.ld-agree-link {
+  color: var(--green-700);
+  text-decoration: underline;
+}
+.ld-agree-done {
+  flex: 0 0 auto;
+  font-size: 20rpx;
+  color: var(--green-700);
+}
+.ld-ag-mask {
+  position: fixed;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(30, 26, 20, 0.45);
+  z-index: 90;
+  display: flex;
+  align-items: flex-end;
+}
+.ld-ag-sheet {
+  width: 100%;
+  max-height: 78vh;
+  background: var(--paper);
+  border-radius: 28rpx 28rpx 0 0;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.ld-ag-hd {
+  display: flex;
+  align-items: baseline;
+  gap: 10rpx;
+  padding: 28rpx 28rpx 12rpx;
+}
+.ld-ag-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: var(--ink);
+}
+.ld-ag-ver {
+  font-size: 21rpx;
+  color: var(--ink-3);
+}
+.ld-ag-body {
+  flex: 1;
+  min-height: 360rpx;
+  max-height: 56vh;
+  padding: 0 28rpx;
+  box-sizing: border-box;
+}
+.ld-ag-sec {
+  margin-bottom: 22rpx;
+}
+.ld-ag-sec-t {
+  font-size: 25rpx;
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 6rpx;
+}
+.ld-ag-sec-b {
+  font-size: 23rpx;
+  color: var(--ink-2);
+  line-height: 1.7;
+}
+.ld-ag-ft {
+  display: flex;
+  gap: 16rpx;
+  padding: 20rpx 28rpx 24rpx;
+  border-top: 1rpx solid var(--line);
+}
+.ld-ag-btn {
+  flex: 1;
+  height: 84rpx;
+  border-radius: 42rpx;
+  border: 1rpx solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 27rpx;
+  color: var(--ink-2);
+}
+.ld-ag-btn-pri {
+  background: var(--green-700);
+  border-color: var(--green-700);
+  color: #FFFDF6;
 }
 
 /* ---------------- 记录 ---------------- */
@@ -404,7 +505,7 @@
 }
 .ld-sec-more {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 .ld-empty {
@@ -432,11 +533,11 @@
 .ld-item-amt {
   font-size: 32rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .ld-item-meta {
   font-size: 21rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   margin-top: 8rpx;
 }
 .ld-item-ft {
@@ -444,7 +545,7 @@
   justify-content: space-between;
   gap: 14rpx;
   font-size: 19rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   margin-top: 12rpx;
   padding-top: 12rpx;
   border-top: 1rpx solid #EADCC2;
@@ -456,7 +557,7 @@
 .ld-more {
   text-align: center;
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   padding: 23rpx 0;
 }
 
@@ -467,7 +568,7 @@
 }
 .ld-note-p {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   line-height: 1.75;
 }
 
@@ -483,7 +584,7 @@
 }
 .ld-submit {
   height: 84rpx;
-  background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 58%, #234535 100%);
+  background: linear-gradient(135deg, var(--green-500) 0%, var(--green-700) 58%, var(--green-900) 100%);
   color: #fff;
   font-size: 27rpx;
   font-weight: 600;
@@ -529,7 +630,7 @@
   border-radius: 999rpx;
   background: #fff;
   border: 1rpx solid rgba(47, 92, 70, 0.22);
-  color: #2F5C46;
+  color: var(--green-700);
   font-size: 23rpx;
   white-space: nowrap;
   overflow: hidden;
@@ -588,13 +689,13 @@
   font-size: 42rpx;
   font-weight: 700;
   line-height: 1.35;
-  color: #2F5C46;
+  color: var(--green-700);
   letter-spacing: 1rpx;
 }
 .ld-hero-sub {
   margin-top: 10rpx;
   font-size: 22rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   line-height: 1.6;
 }
 /* 右侧插画：爱心发芽 + 纸胶带落款（position relative 方便胶带压角） */
@@ -618,7 +719,7 @@
 .ld-hero-tape-l2 {
   font-size: 17rpx;
   line-height: 1.4;
-  color: #7A6C58;
+  color: var(--ink-2);
   letter-spacing: 1rpx;
 }
 
@@ -630,8 +731,8 @@
   padding: 32rpx 32rpx 20rpx;
 }
 .ld-hero-tx { flex: 1; }
-.ld-hero-t1 { font-size: 36rpx; font-weight: 700; color: #3B3226; }
-.ld-hero-t2 { font-size: 36rpx; font-weight: 700; color: #2F5C46; line-height: 1.3; margin-top: 4rpx; }
+.ld-hero-t1 { font-size: 36rpx; font-weight: 700; color: var(--ink); }
+.ld-hero-t2 { font-size: 36rpx; font-weight: 700; color: var(--green-700); line-height: 1.3; margin-top: 4rpx; }
 .ld-hero-sub { margin-top: 14rpx; font-size: 22rpx; color: #8C7E68; }
 
 /* 捐赠对象卡片：头像 + 名字 + 地区 + 右箭头（替换旧的 picker 样式） */
@@ -645,7 +746,7 @@
   gap: 18rpx;
   padding: 24rpx 26rpx;
   border-radius: 20rpx;
-  background: #FFFDF6;
+  background: var(--paper);
   border: 1rpx solid #EFE7D8;
 }
 .ld-target-row-picker {
@@ -654,7 +755,7 @@
   gap: 18rpx;
   padding: 24rpx 26rpx;
   border-radius: 20rpx;
-  background: #FFFDF6;
+  background: var(--paper);
   border: 1rpx solid #EFE7D8;
 }
 .ld-target-ic { display: none; } /* 旧心形，设计稿用头像 */
@@ -662,8 +763,8 @@
   width: 72rpx;
   height: 72rpx;
   border-radius: 50%;
-  background: var(--avatar-bg, #2F5C46);
-  color: #FBF6E8;
+  background: var(--avatar-bg, var(--green-700));
+  color: var(--cream);
   font-size: 28rpx;
   font-weight: 700;
   display: flex;
@@ -672,14 +773,14 @@
   flex-shrink: 0;
 }
 .ld-target-tx { flex: 1; min-width: 0; }
-.ld-target-t { font-size: 28rpx; font-weight: 600; color: #3B3226; }
-.ld-target-d { font-size: 20rpx; color: #A79A84; margin-top: 4rpx; }
+.ld-target-t { font-size: 28rpx; font-weight: 600; color: var(--ink); }
+.ld-target-d { font-size: 20rpx; color: var(--ink-3); margin-top: 4rpx; }
 .ld-target-value {
   margin-left: auto;
   font-size: 26rpx;
-  color: #3B3226;
+  color: var(--ink);
 }
-.ld-target-value text { color: #A79A84; margin-left: 8rpx; }
+.ld-target-value text { color: var(--ink-3); margin-left: 8rpx; }
 
 /* 可用爱心值卡片：浅绿底 + 大数字 + 三栏明细 */
 .ld-bal {
@@ -691,7 +792,7 @@
 }
 .ld-bal-lb {
   font-size: 23rpx;
-  color: #2F5C46;
+  color: var(--green-700);
   font-weight: 600;
 }
 .ld-bal-n {
@@ -703,14 +804,14 @@
 .ld-bal-v {
   font-size: 52rpx;
   font-weight: 700;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .ld-bal-n .ld-bal-ic { display: none; } /* 旧星标，设计稿用"个"字 */
 .ld-bal-n::after {
   content: '个';
   font-size: 26rpx;
   font-weight: 600;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .ld-bal-sub {
   font-size: 20rpx;
@@ -728,11 +829,11 @@
 }
 .ld-bal-bucket { text-align: center; }
 .ld-bal-bucket-k { font-size: 20rpx; color: #4B6F5C; }
-.ld-bal-bucket-v { font-size: 30rpx; font-weight: 700; color: #2F5C46; margin-top: 2rpx; }
+.ld-bal-bucket-v { font-size: 30rpx; font-weight: 700; color: var(--green-700); margin-top: 2rpx; }
 .ld-bal-warn-tip {
   margin-top: 8rpx;
   font-size: 19rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 
 /* 捐赠个数大数字 + pills */
@@ -743,12 +844,12 @@
 .ld-num {
   font-size: 96rpx;
   font-weight: 700;
-  color: #C9642F;
+  color: var(--amber-600);
   line-height: 1;
 }
 .ld-num-unit {
   font-size: 28rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   margin-left: 8rpx;
 }
 .ld-tiers {
@@ -761,22 +862,22 @@
 .ld-tier {
   padding: 14rpx 30rpx;
   border-radius: 999rpx;
-  background: #FFFDF6;
+  background: var(--paper);
   border: 2rpx solid #EFE7D8;
   font-size: 26rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   font-weight: 500;
 }
 .ld-tier.on {
-  background: #2F5C46;
-  border-color: #2F5C46;
-  color: #FBF6E8;
+  background: var(--green-700);
+  border-color: var(--green-700);
+  color: var(--cream);
   font-weight: 700;
 }
 .ld-hint {
   text-align: center;
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   margin-top: 14rpx;
 }
 .ld-input-row { display: none; } /* 隐藏旧输入行 */
@@ -787,20 +888,20 @@
   padding: 20rpx 22rpx;
   border-radius: 14rpx;
   border: 1rpx solid #EFE7D8;
-  background: #FFFDF6;
+  background: var(--paper);
 }
 .ld-bless-textarea {
   width: 100%;
   min-height: 120rpx;
   font-size: 26rpx;
   line-height: 1.6;
-  color: #3B3226;
+  color: var(--ink);
 }
 .ld-bless-ph { color: #B5A88E; }
 .ld-bless-count {
   text-align: right;
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   margin-top: 6rpx;
 }
 
@@ -815,14 +916,14 @@
   align-items: center;
   justify-content: space-between;
 }
-.ld-item-amt { font-size: 28rpx; font-weight: 700; color: #3B3226; }
+.ld-item-amt { font-size: 28rpx; font-weight: 700; color: var(--ink); }
 .ld-item-meta {
   font-size: 22rpx;
   color: #8C7E68;
   margin-top: 6rpx;
 }
 .ld-item-meta .fen {
-  color: #C0392B;
+  color: var(--red);
   font-weight: 600;
 }
 .ld-item-ft {
@@ -839,13 +940,13 @@
   margin: 22rpx 27rpx 0;
   padding: 22rpx 26rpx;
   border-radius: 16rpx;
-  background: #FBF6E8;
+  background: var(--cream);
   border: 1rpx solid #EFE7D8;
 }
 .ld-note-p {
   font-size: 22rpx;
   line-height: 1.7;
-  color: #7A6C58;
+  color: var(--ink-2);
   padding-left: 16rpx;
   position: relative;
 }
@@ -855,7 +956,7 @@
   left: 0; top: 14rpx;
   width: 6rpx; height: 6rpx;
   border-radius: 50%;
-  background: #A8842F;
+  background: var(--gold-700);
 }
 
 /* 底部固定条：左边「本次捐赠」+ 右边大按钮 */
@@ -864,12 +965,12 @@
   align-items: center;
   gap: 22rpx;
   padding: 20rpx 27rpx calc(20rpx + env(safe-area-inset-bottom));
-  background: #FFFDF6;
+  background: var(--paper);
   border-top: 1rpx solid #EFE7D8;
 }
 .ld-bar-left { flex: 1; min-width: 0; }
 .ld-bar-label { font-size: 22rpx; color: #8C7E68; }
-.ld-bar-amt { font-size: 42rpx; font-weight: 700; color: #C9642F; }
+.ld-bar-amt { font-size: 42rpx; font-weight: 700; color: var(--amber-600); }
 .ld-submit {
   flex: 1;
   height: 88rpx;

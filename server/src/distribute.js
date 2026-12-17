@@ -725,35 +725,54 @@ function shareGoodsPage(d, self, q) {
     return view ? { goods: g, view: view } : null;
   }).filter(Boolean);
 
-  // 分面用「有效商品池」算，不受当前筛选影响 —— 否则选了农户 A 之后农户条只剩 A，
-  // 用户没法换人，这是选品货架最典型的死路
+  /*
+   * 2026-12-14（问题5 修复）：分面件数必须与「列表在同样的筛选条件下」一致。
+   *
+   * 原来的实现：farmerCount / catCount 都按 **未叠加任何筛选** 的 safePool 算。
+   * 这样虽然保住了「农户条不会被自己选中的那个农户收窄」（这是对的），
+   * 但代价是：用户一旦同时带分类/关键词/价格条件，chip 显示「4 件」、
+   * 列表却是 0 件 —— 截图反馈的「选中星云卖瓜显示 1 件，下面却说没有匹配商品」。
+   *
+   * 正确口径（两全）：
+   *   · 农户分面：按「除 farmerId 以外的其他筛选」算 —— 保留所有农户可选，
+   *     但每人的件数反映「当前分类/关键词/价格下他还有几件」。
+   *   · 分类分面：按「除 categoryKey 以外的其他筛选」算 —— 同理。
+   * 这样点了 chip 之后，列表件数 == chip 件数。
+   */
+  function matchesFacet(e, opts) {
+    const g = e.goods;
+    if (opts.skipFarmer !== true && farmerId && Number(g.farmerId) !== farmerId) return false;
+    if (opts.skipCategory !== true && categoryKey && String(g.categoryKey || '') !== categoryKey) return false;
+    if (kw) {
+      const hay = (String(g.name || '') + ' ' + String(g.farmerName || '')).toLowerCase();
+      if (hay.indexOf(kw) === -1) return false;
+    }
+    if (priceMin || priceMax) {
+      const p = e.view.priceFen;
+      if (priceMin && p < priceMin) return false;
+      if (priceMax && p > priceMax) return false;
+    }
+    return true;
+  }
+
   const farmerCount = {};
   const catCount = {};
   safePool.forEach(function (entry) {
     const g = entry.goods;
     const fid = Number(g.farmerId || 0);
-    farmerCount[fid] = (farmerCount[fid] || 0) + 1;
-    const ck = g.categoryKey || '';
-    catCount[ck] = (catCount[ck] || 0) + 1;
+    // 农户分面：不要求 farmerId 命中（否则只剩当前选中的那一个），但其他筛选要生效
+    if (matchesFacet(entry, { skipFarmer: true })) {
+      farmerCount[fid] = (farmerCount[fid] || 0) + 1;
+    }
+    // 分类分面：不要求 categoryKey 命中，其他筛选生效
+    if (matchesFacet(entry, { skipCategory: true })) {
+      const ck = g.categoryKey || '';
+      catCount[ck] = (catCount[ck] || 0) + 1;
+    }
   });
 
-  let list = safePool;
-  if (farmerId) list = list.filter(function (e) { return Number(e.goods.farmerId) === farmerId; });
-  if (categoryKey) list = list.filter(function (e) { return String(e.goods.categoryKey || '') === categoryKey; });
-  if (kw) {
-    list = list.filter(function (e) {
-      const hay = (String(e.goods.name || '') + ' ' + String(e.goods.farmerName || '')).toLowerCase();
-      return hay.indexOf(kw) > -1;
-    });
-  }
-  if (priceMin || priceMax) {
-    list = list.filter(function (e) {
-      const p = e.view.priceFen;
-      if (priceMin && p < priceMin) return false;
-      if (priceMax && p > priceMax) return false;
-      return true;
-    });
-  }
+  // 列表：所有筛选全生效（与用户看到的 chip 件数同源）
+  const list = safePool.filter(function (e) { return matchesFacet(e, {}); });
 
   const items = list.map(function (e) { return e.view; });
 

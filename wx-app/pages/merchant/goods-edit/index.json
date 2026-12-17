@@ -2,6 +2,7 @@
   "navigationStyle": "custom",
   "backgroundColor": "#FBF6E8",
   "usingComponents": {
-    "nav-bar": "/components/nav-bar/index"
+    "nav-bar": "/components/nav-bar/index",
+    "empty": "/components/empty/index"
   }
 }

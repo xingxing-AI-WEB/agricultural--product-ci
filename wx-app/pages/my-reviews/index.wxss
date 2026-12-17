@@ -7,9 +7,9 @@
   position: sticky;
   z-index: 20;
   display: flex;
-  background: #FBF6E8;
+  background: var(--cream);
   padding: 0 27rpx;
-  border-bottom: 1rpx solid #E6D7BC;
+  border-bottom: 1rpx solid var(--line);
 }
 
 .mrtab {
@@ -22,7 +22,7 @@
 }
 
 .mrtab.on {
-  color: #3B3226;
+  color: var(--ink);
   font-weight: 700;
 }
 
@@ -45,7 +45,7 @@
   padding: 0 6rpx;
   margin-left: 6rpx;
   border-radius: 999rpx;
-  background: #C0392B;
+  background: var(--red);
   color: #fff;
   font-size: 17rpx;
   line-height: 28rpx;
@@ -68,8 +68,8 @@
 .mrcard {
   margin-bottom: 20rpx;
   padding: 22rpx 22rpx 20rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
   border-radius: 18rpx;
   box-shadow: 0 4rpx 0 rgba(230, 215, 188, 0.45);
 }
@@ -85,12 +85,12 @@
 
 .mrcard-no {
   font-size: 22rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 
 .mrcard-time {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 .mritem {
@@ -115,14 +115,14 @@
 
 .mritem-nm {
   font-size: 26rpx;
-  color: #3B3226;
+  color: var(--ink);
   line-height: 1.35;
 }
 
 .mritem-sp {
   margin-top: 8rpx;
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 .mrcard-ft {
@@ -172,14 +172,14 @@
 .mrrate-tip {
   margin-left: 8rpx;
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 .mrcontent {
   margin-top: 12rpx;
   padding: 14rpx 16rpx;
   border-radius: 12rpx;
-  background: #FBF6E8;
+  background: var(--cream);
   font-size: 24rpx;
   line-height: 1.6;
   color: #5E5141;
@@ -241,13 +241,13 @@
   min-width: 0;
   font-size: 28rpx;
   font-weight: 700;
-  color: #C9642F;
+  color: var(--amber-600);
   line-height: 1.4;
 }
 .mrtipbar-go {
   flex: 0 0 auto;
   font-size: 24rpx;
-  color: #2F5C46;
+  color: var(--green-700);
   font-weight: 600;
 }
 

@@ -1,7 +1,7 @@
 .gcard {
-  background: #FFFDF6;
+  background: var(--paper);
   border-radius: 18rpx;
-  border: 1rpx solid #E6D7BC;
+  border: 1rpx solid var(--line);
   box-shadow: 0 4rpx 0 rgba(230, 215, 188, 0.5);
   overflow: hidden;
   display: flex;
@@ -32,8 +32,8 @@
   position: absolute;
   left: 12rpx;
   top: 12rpx;
-  background: #FAE6D2;
-  color: #C9642F;
+  background: var(--amber-100);
+  color: var(--amber-600);
   font-size: 18rpx;
   padding: 5rpx 12rpx;
   border-radius: 6rpx;
@@ -42,8 +42,8 @@
   transform: rotate(-2deg);
 }
 .gcard-tag.hand {
-  background: #DDE9DA;
-  color: #2F5C46;
+  background: var(--green-100);
+  color: var(--green-700);
   border-color: rgba(47, 92, 70, 0.26);
 }
 
@@ -51,7 +51,7 @@
   position: absolute;
   inset: 0;
   background: rgba(59, 50, 38, 0.46);
-  color: #FFFDF6;
+  color: var(--paper);
   font-size: 24rpx;
   display: flex;
   align-items: center;
@@ -69,12 +69,12 @@
   font-size: 25rpx;
   line-height: 1.4;
   min-height: 70rpx;
-  color: #3B3226;
+  color: var(--ink);
 }
 
 .gcard-farmer {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   margin-top: 6rpx;
 }
 
@@ -92,7 +92,7 @@
 
 .gcard-sold {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   margin-left: 10rpx;
   flex: 1;
   min-width: 0;
@@ -105,7 +105,7 @@
 .gcard-rate {
   flex-shrink: 0;
   font-size: 18rpx;
-  color: #2F5C46;
+  color: var(--green-700);
   line-height: 1.4;
 }
 
@@ -129,7 +129,7 @@
   width: 54rpx;
   height: 54rpx;
   border-radius: 12rpx;
-  background: #2F5C46;
+  background: var(--green-700);
   box-shadow: 0 4rpx 0 #1C382B;
   display: flex;
   align-items: center;

@@ -40,8 +40,9 @@
   <view wx:if="{{stayTip}}" class="stay-tip" style="top: calc({{storyTopPad}}px + 240rpx)">
     <view class="stay-tip-ic ic ic-heart-amber"></view>
     <view class="stay-tip-tx">
-      <view class="stay-tip-t">每日暖心 +12 爱心值</view>
-      <view class="stay-tip-d">仅可捐赠，不可换零钱 · 连签还有加倍</view>
+      <!-- QA 严重项：此前标题/副文案写死「+12」，服务端实际是 +2/连签 +10。
+           stayTip 由 JS 按服务端 stay.amount 拼好（含「仅可捐赠」后缀），直接渲染。 -->
+      <view class="stay-tip-t">{{stayTip}}</view>
     </view>
     <view class="stay-tip-x" catchtap="onCloseStayTip">×</view>
   </view>
@@ -134,8 +135,16 @@
             <view class="ic {{videoMuted ? 'ic-volume-off-white' : 'ic-volume-white'}} circle-ic"></view>
           </view>
         </view>
-        <!-- 1105 会议：无限流不再显示「第几条 / 共几条 · 可跳过」 -->
-        <view class="feed-hint">上滑看下一条</view>
+        <!--
+          上滑引导（2026-12-14）：
+          只在**第一条**显示，3 秒后淡出，之后不再出现 —— 既给新用户一点提示，
+          又不会像常驻提示那样长期压住视频画面。
+          状态由 JS 的 showSwipeHint / swipeHintLeaving 控制（见 scheduleSwipeHint）。
+        -->
+        <view
+          wx:if="{{showSwipeHint}}"
+          class="feed-hint {{swipeHintLeaving ? 'is-leaving' : ''}}"
+        >上滑看下一条</view>
       </view>
       <!--
         清屏入口：常驻不淡出。
@@ -143,17 +152,10 @@
         就变成了「两步」—— 而这条需求要的正是单点直达。
       -->
       <!--
-        分享爱（1105 反馈）：「我有货要卖」挪到底部入口条之后，这个安全区位置留给分享。
-        必须用 button open-type="share" —— 小程序不能代码唤起分享面板。
-        放顶部而不是底部：底部已经被「关爱 / 便签 / 三个入口」占满，
-        再挤一个按钮会把故事主体压得太小。
+        2026-12-14：「分享爱」胶囊已按反馈移除。
+        分享入口保留在故事二级页（onShareAppMessage 仍在），
+        一级页不再常驻这个胶囊，避免压住视频主体。
       -->
-      <view class="share-row">
-        <button class="share-chip" hover-class="share-chip-hover" open-type="share">
-          <view class="share-ic ic ic-share-green"></view>
-          <text>分享爱</text>
-        </button>
-      </view>
     </view>
 
     <!-- 店铺入口固定在右上侧，避开视频底部烧录字幕。 -->
@@ -219,7 +221,7 @@
         </view>
         <view wx:elif="{{care.loaded}}" class="care" catchtap="onCare">
           <view class="care-ic ic ic-heart-amber"></view>
-          <text class="care-t">关爱她</text>
+          <text class="care-t">关爱ta</text>
         </view>
         <!--
           爱心飘升：从 TA 的头像附近升起（不是从按钮处）。

@@ -176,7 +176,7 @@ export const loveApi = {
    * requestNo 同爱心值发放，用于网络重试幂等。
    */
   grantDuration: (data: { userId: number; hours: number; reason: string; requestNo?: string }) =>
-    post<DurationItem & { balance: number; nickname: string }>('/admin/duration/grant', data),
+    post<DurationItem & { balance: number; nickname: string; duplicated?: boolean }>('/admin/duration/grant', data),
   /* ---------------- 风控复核 + 退款回滚（P1） ---------------- */
   /** 自捐拦截事件列表（fund:risk:view）；rule/userId/status 筛选，服务端分页 */
   riskEvents: (params: Record<string, unknown>) =>

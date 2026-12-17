@@ -81,6 +81,10 @@ function migrate(d) {
   if (!d.goodsQualificationBindings) d.goodsQualificationBindings = [];
   // 商家代管人（plans/009）：老库补空集合，merchantContext / identityOf 才能安全遍历
   if (!d.merchantMembers) d.merchantMembers = [];
+  // 协议同意记录（2026-12-10）：老库补空集合，statusOf/record 才能安全遍历
+  if (!d.agreementConsents) d.agreementConsents = [];
+  // 爱心捐赠协议签署留档（L4，2026-12-15）：与平台条款同意分开记
+  if (!d.donationAgreementConsents) d.donationAgreementConsents = [];
   if (!d.merchantInvites) d.merchantInvites = [];
   // 商品多媒体（《商品详情处理方案》第二阶段）：图片/视频统一轮播
   if (!d.goodsMedia) d.goodsMedia = [];

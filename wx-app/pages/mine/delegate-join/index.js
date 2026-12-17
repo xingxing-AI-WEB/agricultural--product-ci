@@ -11,6 +11,8 @@ const track = require('../../../utils/track');
 Page({
   data: {
     code: '',
+    /** 邀请码展示格：按实际长度流式铺（服务端契约 32 位 hex），短码兼容 */
+    codeGrid: [],
     submitting: false,
     current: null,
     loadingCurrent: true,
@@ -54,8 +56,18 @@ Page({
       });
   },
 
+  /** 邀请码 → 展示格（每 4 位一组的视觉分隔由 CSS gap 承担，这里只铺字符） */
+  syncCodeGrid: function () {
+    const code = String(this.data.code || '');
+    const grid = code.split('').map(function (ch, i) {
+      return { ch: ch, filled: true };
+    });
+    this.setData({ codeGrid: grid });
+  },
+
   onInput: function (e) {
     this.setData({ code: String((e.detail && e.detail.value) || '').trim() });
+    this.syncCodeGrid();
   },
 
   onPaste: function () {
@@ -68,6 +80,7 @@ Page({
           return;
         }
         self.setData({ code: text });
+        self.syncCodeGrid();
       },
       fail: function () {
         wx.showToast({ title: '读取剪贴板失败，请长按输入框粘贴', icon: 'none' });

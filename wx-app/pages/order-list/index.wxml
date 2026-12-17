@@ -90,6 +90,8 @@
       actionText="去逛逛"
       bind:action="onGoHome"
     />
+  </view>
+
   <!-- 底部叶枝 + 纸胶带装饰（设计稿 M36） -->
   <view class="olist-foot-art">
     <view class="olist-foot-leaf"></view>

@@ -14,7 +14,12 @@ export const BIZ = {
   MATERIAL_RETENTION_MS: 24 * 60 * 60 * 1000,
   /** 列表分页 */
   PAGE_SIZE: 20,
-  MAX_PAGE_SIZE: 100,
+  /**
+   * QA 严重项：与 server/src/rules.js 的 MAX_PAGE_SIZE(50) 对齐。
+   * 此前写 100，服务端 paginate 静默截到 50 —— 前端以为拿到 100 条、下拉以为能选 200 个，
+   * 实际都只有前 50。单一来源必须与服务端一致。
+   */
+  MAX_PAGE_SIZE: 50,
   /** 导出同步上限（超出走异步任务） */
   EXPORT_SYNC_LIMIT: 50000,
   /** Banner 规格（主文档 Q20 待设计确认，先按默认常量） */
@@ -403,6 +408,8 @@ export const PERM = {
   ADMIN_SAVE: 'system:admin:save',
   AUDIT_VIEW: 'system:audit:view',
   MATERIAL_LOG_VIEW: 'system:material-log:view',
+  /* 协议同意记录（2026-12-10）：只读合规自证材料 */
+  AGREEMENT_VIEW: 'agreement:view',
   /* ---------------- v0.4 社区电商：履约 + 一级分销 ---------------- */
   FULFILL_ACCEPT: 'order:fulfill:accept',
   // order:fulfill:verify 已随自提核销一起删除（批次 4）
@@ -431,6 +438,13 @@ export const PERM = {
   /** 短视频内容管理（问题10/11）：查看列表 / 绑定、发布、重转、停用 */
   CONTENT_VIDEO_VIEW: 'content:video:view',
   CONTENT_VIDEO_EDIT: 'content:video:edit',
+  /**
+   * 内容审核（A40，2026-12-04）：从 goods:goods:view 拆出的专属码。
+   * 复用 goods:goods:view 会让 AU（商家）角色天然有权限进平台内容审核页，
+   * 看到全平台商品/视频/评价的违规明细 —— 跨商户数据泄露。
+   */
+  CONTENT_AUDIT_VIEW: 'content:audit:view',
+  CONTENT_AUDIT_EDIT: 'content:audit:edit',
   /* ---------------- F 批次 代发布：故事文案代编辑 ---------------- */
   FARMER_STORY_EDIT: 'farmer:story:edit',
   /* ---------------- F 批次：捐赠证书 ---------------- */
@@ -500,6 +514,13 @@ export const PERMISSION_TREE: PermNode[] = [
           { label: '催付', code: PERM.ORDER_URGE },
           { label: '售后处理', code: PERM.ORDER_AFTERSALE },
           { label: '查看完整收件信息', code: PERM.ORDER_CONTACT_VIEW },
+          /*
+           * 2026-12-14 回归补齐：这两个码在服务端权限树里早就有，
+           * 前端 PERM 常量与页面的 v-perm 也都用着，但没进这棵树 ——
+           * 结果「快递发货」「佣金台账」对非超管角色永远授不到（门禁检查发现）。
+           */
+          { label: '快递发货', code: PERM.FULFILL_ACCEPT },
+          { label: '佣金台账', code: PERM.COMMISSION_VIEW },
         ],
       },
       {
@@ -545,9 +566,26 @@ export const PERMISSION_TREE: PermNode[] = [
         // 角色编辑器勾不到 charity:* —— 这里补上项目审核要用到的核心码
         label: '助残专区',
         children: [
+          /*
+           * 2026-12-14 回归补齐：服务端树里有这三条 Banner 权限与「内容发布/撤回」，
+           * 前端缺 → 慈善 Banner 上下架、内容发布对非超管完全不可用。
+           * 文案与顺序对齐 server/src/adminRules.js。
+           */
+          { label: 'Banner 查看', code: PERM.CHARITY_BANNER_VIEW },
+          { label: 'Banner 编辑', code: PERM.CHARITY_BANNER_SAVE },
+          { label: 'Banner 上下架', code: PERM.CHARITY_BANNER_STATUS },
           { label: '内容查看', code: PERM.CHARITY_CONTENT_VIEW },
           { label: '内容编辑', code: PERM.CHARITY_CONTENT_SAVE },
+          { label: '内容发布/撤回', code: PERM.CHARITY_CONTENT_PUBLISH },
           { label: '公益项目审核', code: PERM.CHARITY_PROJECT_AUDIT },
+          /*
+           * 内容审核（设计稿 A40）：2026-12-04 起的专属码。
+           * 原先复用 goods:goods:view，而商家（AU）角色持有该码 →
+           * 商家能进平台内容审核页看到全平台违规明细，所以必须独立成码；
+           * 但独立之后一直没进前端树，等于只有超管能用。
+           */
+          { label: '内容审核查看', code: PERM.CONTENT_AUDIT_VIEW },
+          { label: '内容审核处置', code: PERM.CONTENT_AUDIT_EDIT },
         ],
       },
       {
@@ -658,6 +696,7 @@ export const PERMISSION_TREE: PermNode[] = [
         children: [
           { label: '操作日志', code: PERM.AUDIT_VIEW },
           { label: '材料访问记录', code: PERM.MATERIAL_LOG_VIEW },
+          { label: '协议同意记录', code: PERM.AGREEMENT_VIEW },
         ],
       },
     ],
@@ -752,6 +791,14 @@ export const LOVE_TX_TYPE: Record<string, string> = {
   donate: '爱心捐赠',
   duration: '公益时长',
   admin_grant: '运营发放',
+  // QA 一般项：以下 6 种服务端会产出（loveValue.js TX_TYPE_TEXT），
+  // 前端字典此前缺失 —— 列表里只能退化成显示英文 key。
+  donation_income_cash: '爱心捐赠收入',
+  donation_income_gift: '公益积分收入',
+  exposure: '视频加热',
+  exposure_refund: '视频加热退回',
+  order_deduct: '购物抵扣',
+  order_deduct_refund: '购物抵扣退回',
 }
 
 /** 配置层级 */

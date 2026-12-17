@@ -330,8 +330,18 @@ function waitHealthy(timeoutMs) {
     console.log('========================================================');
     console.log('③ 交易闭环：支付 → 接单 → 到店核销 → 售后');
 
-    // 月销必须从订单实时算：支付前基线 → 支付后 +1（2026-11-13 客户反馈月售不涨）
-    const soldBefore = (await call('GET', '/api/mp/goods/detail?goodsId=1')).soldCount;
+    /*
+     * 销量必须从订单实时算：支付前基线 → 支付后 +N（2026-11-13 客户反馈月售不涨）。
+     *
+     * 2026-12-04 口径说明：商品详情同时下发两个量——
+     *   soldCount = 本月销量（实时从订单算，用于统计/排序）；
+     *   totalSold = 累计销量（种子 sold + 本月），设计稿 M33 的「已售 N」用它。
+     * 支付回写影响的是「本月」这一维度，所以基线取样必须取 soldCount 同一口径，
+     * 不能拿 soldCount 的基线去比 totalSold 的增量（种子 sold 不为 0 时会差出来）。
+     */
+    const beforeDetail = await call('GET', '/api/mp/goods/detail?goodsId=1');
+    const soldBefore = beforeDetail.soldCount;          // 本月销量基线
+    const totalBefore = beforeDetail.totalSold;         // 累计销量基线
     await call('POST', '/api/mp/order/pay', { orderNo: order.orderNo }, token);
     let od = await call('GET', '/api/mp/order/detail?orderNo=' + order.orderNo, undefined, token);
     assert.strictEqual(od.status, 1, '支付后应为待接单');
@@ -340,9 +350,13 @@ function waitHealthy(timeoutMs) {
       return Number(it.goodsId) === 1 ? sum + Number(it.qty || 0) : sum;
     }, 0);
     assert.strictEqual(soldAfterPay.soldCount, Number(soldBefore) + paidQty,
-      '支付成功后商品月销应增加本单件数 ' + paidQty);
-    assert.strictEqual(soldAfterPay.soldText, '月销' + soldAfterPay.soldCount, '月销文案应与数字一致');
-    ok('商品月销随支付增加：' + soldBefore + ' → ' + soldAfterPay.soldCount);
+      '支付成功后本月销量应增加本单件数 ' + paidQty);
+    assert.strictEqual(soldAfterPay.totalSold, Number(totalBefore) + paidQty,
+      '支付成功后累计销量应增加本单件数 ' + paidQty);
+    assert.strictEqual(soldAfterPay.soldText, '已售 ' + soldAfterPay.totalSold,
+      'soldText 应与累计销量一致（已售 N）');
+    ok('商品销量随支付增加：本月 ' + soldBefore + ' → ' + soldAfterPay.soldCount +
+      ' / 累计 ' + totalBefore + ' → ' + soldAfterPay.totalSold);
     // 回调事件已降为 tier=none（不进快照），只能走驱动级查询
     const events = await store.listNotifyEvents({ orderNo: order.orderNo });
     const payState = await store.runInScope(function (d) {
@@ -367,7 +381,14 @@ function waitHealthy(timeoutMs) {
     assert.strictEqual(rcPending.payAmountFen, od.payAmount, '凭证实付应与订单详情一致');
     assert.strictEqual(rcPending.configured, false, '种子库尚未配置三科目，凭证应标记未就绪');
     assert.strictEqual(rcPending.farmerIncomeFen, null, '未配置时农户实得必须为 null，不得估算');
-    assert.strictEqual(rcPending.promoterLove, null, '未配置时推广人爱心值必须为 null，不得估算');
+    /*
+     * 2026-12-04：promoterLove / uplineLove / hasPromoter 已从买家凭证移除
+     * （分账内部口径，C 端不公示），所以这里断言「字段不存在」而不是「值为 null」。
+     * 保留 farmerIncomeFen 是有意为之 —— 买家只该知道「有多少到了农户手里」。
+     */
+    assert.strictEqual(rcPending.promoterLove, undefined, '买家凭证不应下发推广人爱心值');
+    assert.strictEqual(rcPending.uplineLove, undefined, '买家凭证不应下发上级奖励');
+    assert.strictEqual(rcPending.hasPromoter, undefined, '买家凭证不应下发推广标记');
     ok('助农凭证（未配置态）：帮到「' + rcPending.farmer.name + '」，金额留空不估算');
 
     const acceptFail = await api('POST', '/api/admin/fulfill/accept', { orderNo: order.orderNo });
@@ -408,7 +429,11 @@ function waitHealthy(timeoutMs) {
       '农户实得 = 行原价 × 供货方科目 70%，实际 ' + rc.farmerIncomeFen + ' / 原价 ' + listFen);
     assert.strictEqual(rc.loveRate, 10, '汇率应沿用快照');
     assert.strictEqual(rc.settleDays, 7, 'T+N 应沿用快照');
-    assert.ok(rc.promoterLove === null || rc.promoterLove > 0, '推广人爱心值要么为空（无推荐人）要么为正');
+    /*
+     * 2026-12-04：买家凭证不再下发 promoterLove（分账内部口径）。
+     * 原断言在字段移除后恒为 undefined 而失败；改为断言「不下发」。
+     */
+    assert.strictEqual(rc.promoterLove, undefined, '买家凭证不应下发推广人爱心值');
     ok('助农凭证（已配置态）：实付 ' + (rc.payAmountFen / 100).toFixed(2) +
       ' 元（货款 ' + (listFen / 100).toFixed(2) + ' 元）→ 农户实得 ' +
       (rc.farmerIncomeFen / 100).toFixed(2) + ' 元（货款 70%，一分未少）');
@@ -515,12 +540,44 @@ function waitHealthy(timeoutMs) {
     assert.notStrictEqual(goneRecords.code, 0, '核销台账接口应已下线');
     ok('自提核销与核销台账接口均已下线');
 
+    /*
+     * 售后规则（F2）接口级验收：
+     *  - 原因目录由服务端下发（含 code / 是否需举证 / 坏果窗口）；
+     *  - 未知 reasonCode 必须被拒（40007），不能静默降级成「其他」；
+     *  - 需举证原因没传图必须被拒（40007）；
+     *  - 非法尝试不得改动订单状态（仍为 3 已完成）。
+     */
+    const reasonMeta = await call('GET', '/api/mp/order/refund/reasons', undefined, token);
+    assert.ok(Array.isArray(reasonMeta.reasons) && reasonMeta.reasons.length >= 8, '应下发售后原因目录');
+    assert.ok(reasonMeta.policy && reasonMeta.policy.damageWindowDays > 0, '应下发坏果包赔窗口');
+    ok('售后原因目录下发：' + reasonMeta.reasons.length + ' 条（坏果窗口 ' +
+      reasonMeta.policy.damageWindowDays + ' 天）');
+
+    const badCode = await api('POST', '/api/mp/order/refund', {
+      orderNo: order.orderNo, reasonCode: 'definitely_not_a_code',
+    }, token);
+    assert.strictEqual(badCode.code, 40007, '未知原因编码应被拒，实际 ' + badCode.code);
+    const noPhoto = await api('POST', '/api/mp/order/refund', {
+      orderNo: order.orderNo, reasonCode: 'damaged', images: [],
+    }, token);
+    assert.strictEqual(noPhoto.code, 40007, '需举证原因无凭证应被拒，实际 ' + noPhoto.code);
+    assert.ok(String(noPhoto.message).indexOf('凭证') > -1, '提示应指出需上传凭证：' + noPhoto.message);
+    const stillDone = await call('GET', '/api/mp/order/detail?orderNo=' + order.orderNo, undefined, token);
+    assert.strictEqual(stillDone.status, 3, '被拒的售后申请不得改动订单状态');
+    ok('售后原因校验：未知编码 / 需举证无图均被拒 40007，订单状态未变');
+
+    // 老客户端只传 reason 文案仍可直接提交（兼容）：用标准文案 + 凭证
     const refund = await call('POST', '/api/mp/order/refund', {
-      orderNo: order.orderNo, reason: '商品变质或损坏', desc: '收到时已破损',
+      orderNo: order.orderNo, reason: '运输破损', desc: '收到时已破损',
+      reasonCode: 'damaged', images: ['https://example.com/evidence-1.jpg'],
     }, token);
     od = await call('GET', '/api/mp/order/detail?orderNo=' + order.orderNo, undefined, token);
     assert.strictEqual(od.status, 5, '申请售后后应为售后中');
     assert.strictEqual(od.refund.amount, od.payAmount, '仅退款默认全额');
+    assert.strictEqual(od.refund.reasonCode, 'damaged', '退款单应保留标准原因编码');
+    assert.strictEqual(od.refund.reasonCategory, 'quality', '应带原因大类');
+    assert.strictEqual((od.refund.images || []).length, 1, '举证图片应下发到订单详情');
+    ok('退款单记录标准原因（damaged / quality）与举证图片');
     const refundState = await store.runInScope(function (d) {
       return (d.refundTransactions || []).filter(function (r) { return r.refundNo === refund.refundNo; })[0];
     });
@@ -595,6 +652,22 @@ function waitHealthy(timeoutMs) {
     }, token);
     assert.strictEqual(noFt.code, 40008, '缺履约方式应报 40008');
     ok('缺 fulfillType 下单被拦截（40008）：' + noFt.message);
+
+    /*
+     * 内容归因（S3）：下单时传 sourceStoryVideoId → 必须冻结到订单；
+     * 视频不存在/未发布时不得写入（防止前端乱传制造假归因）。
+     */
+    const noSourceOrder = await call('POST', '/api/mp/order/create', {
+      items: [{ goodsId: 1, skuId: sku.skuId, qty: 1 }],
+      addressId: 1, fulfillType: 2, shopId: 1,
+      sourceStoryVideoId: 999999,
+    }, token);
+    const noSourceRow = await store.runInScope(function (d) {
+      return (d.orders || []).filter(function (o) { return o.orderNo === noSourceOrder.orderNo; })[0];
+    });
+    assert.strictEqual(Number(noSourceRow.sourceStoryVideoId || 0), 0,
+      '不存在的来源视频不得写入订单归因');
+    ok('内容归因：不存在的来源视频被丢弃（不会造假归因）');
 
     // 履约校验 2（批次 4）：全国快递不再看距离 —— 默认地址在 4.8km 外也照样能下，
     // 这正是距离校验删除的意义（以前这个单会被 2km 范围拦下）
@@ -1169,6 +1242,41 @@ function waitHealthy(timeoutMs) {
       }, adminToken);
       assert.strictEqual(badPoint.code, 40030, '测试串地址应被拒绝');
       ok('履约点地址清洗：重复省市/占位文案已处理，测试串被拦截');
+    }
+
+    /*
+     * 农户认证材料上传的请求体上限（QA 阻塞项）：
+     * /api/mp/upload/image 走 base64 JSON，手机原图 base64 普遍 >1MB。
+     * 豁免名单漏了这条路由时，1MB 默认上限会让农户认证 100% 提交失败（41300）。
+     * 断言：1.5MB 的请求体必须越过 body 层（code !== 41300），
+     * 至于 base64 解不出图，那是业务层 40002/40003，不该由「请求体过大」背锅。
+     */
+    {
+      const bigBase64 = 'data:image/jpeg;base64,' + 'A'.repeat(1500 * 1024);
+      const up = await api('POST', '/api/mp/upload/image?scene=farmer-cert', { data: bigBase64 }, token);
+      assert.notStrictEqual(up.code, 41300, '农户材料上传 1.5MB 请求体不应被「请求体过大」拦截（豁免名单漏路由）');
+      ok('农户材料上传：1.5MB 请求体能进业务层（body 上限 ≥4MB）');
+    }
+
+    /*
+     * 凭证扩展名按 magic bytes 判型（QA 严重项）：
+     * 小程序临时路径无扩展名，客户端猜的 ext 恒回落 jpg，
+     * PNG 字节曾被存成 .jpg（image/jpeg）。现在服务端以文件头为准。
+     */
+    {
+      // 最小 PNG 头 + 假内容（合成一个合法 base64，避免两段拼接产生非法填充）
+      const pngB64 = Buffer.concat([
+        Buffer.from('89504e470d0a1a0a', 'hex'),
+        Buffer.from('0000000d49484452', 'hex'),
+      ]).toString('base64');
+      const up = await api('POST', '/api/mp/upload/image?scene=refund&ext=jpg', { data: pngB64 }, token);
+      assert.strictEqual(up.code, 0, 'PNG 凭证上传应成功，实际：' + up.message);
+      const url = String(up.data && up.data.url || '');
+      assert.ok(/\.png$/.test(url), 'PNG 字节应落盘为 .png（magic bytes 判型），实际：' + url);
+      // 静态服务按扩展名给 mime：核对返回的是 image/png 而不是 image/jpeg
+      const staticRes = await fetch(BASE + url);
+      assert.strictEqual(staticRes.headers.get('content-type'), 'image/png', '静态服务应返回 image/png');
+      ok('凭证扩展名按 magic bytes 判型：PNG 字节落盘 .png 且静态服务返回 image/png');
     }
 
     console.log('========================================================');

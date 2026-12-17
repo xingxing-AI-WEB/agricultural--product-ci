@@ -1,4 +1,4 @@
-process.env.XZ_PAY_MODE = 'mock';
+﻿process.env.XZ_PAY_MODE = 'mock';
 /**
  * P2 风控基建专项自测（2026-12-01，plan T1.2）
  *
@@ -159,7 +159,7 @@ async function createFarmer(adminToken, name, phone) {
     }, saToken, '给D发爱心值');
 
     // D 先捐给 C 的农户
-    const dToC = await call('POST', '/api/mp/love/donate', {
+    const dToC = await call('POST', '/api/mp/love/donate', { agreementAccepted: true, 
       amount: 10, targetFarmerId: fC.farmerId, requestId: 'p2-donate-dc-' + Date.now(),
     }, d.token, 'D捐给C农户');
     // 此刻检测 D→C 这笔：反向（C→D农户）尚未发生 → 应返回 null
@@ -171,7 +171,7 @@ async function createFarmer(adminToken, name, phone) {
     ok('单向捐赠（D→C农户）→ 未检出闭环（null）');
 
     // C 再捐给 D 的农户 → 构成双向对
-    const cToD = await call('POST', '/api/mp/love/donate', {
+    const cToD = await call('POST', '/api/mp/love/donate', { agreementAccepted: true, 
       amount: 10, targetFarmerId: fD.farmerId, requestId: 'p2-donate-cd-' + Date.now(),
     }, c.token, 'C捐给D农户');
     snap = await dbNow();
@@ -205,13 +205,43 @@ async function createFarmer(adminToken, name, phone) {
 
     const summary = riskBoard.boardSummary(snap);
     assert.ok(summary.merchantCount > 0, '汇总应有商户行');
-    assert.ok(summary.totalDonationFen >= 2000, '汇总捐赠总额应覆盖两笔 10 个（折合 ¥10×2）');
+    /*
+     * 2026-12-04 修断言单位（原断言写死 2000 分，实际只有 200 分，整段回归常年红）。
+     *
+     * 口径：本用例共两笔捐赠，各 10 个爱心值；loveRate=10（1 个 = 0.1 元），
+     * 每笔折合 100 分，两笔合计 200 分（¥2）。
+     * 原断言写 `>= 2000`（¥20），把「分」和「角/元」的换算错了一位
+     * —— 不是产品算错，是断言期望值错了 10 倍。
+     *
+     * 改成按实际流水反推期望值，避免以后调金额又漏改：
+     * 汇总口径 = Σ d.donations[i].amountFen，必须与台账逐笔之和完全相等。
+     */
+    const expectedDonationFen = (snap.donations || []).reduce(function (a, x) {
+      return a + Number(x.amountFen || 0);
+    }, 0);
+    assert.ok(expectedDonationFen > 0, '本用例应已产生捐赠流水');
+    assert.strictEqual(summary.totalDonationFen, expectedDonationFen,
+      '汇总捐赠总额应等于台账逐笔之和（' + expectedDonationFen + ' 分）');
     assert.ok(Array.isArray(summary.merchants), '汇总应带商户明细');
-    ok('boardSummary：merchantCount=' + summary.merchantCount + '、totalDonationFen=' + summary.totalDonationFen);
+    ok('boardSummary：merchantCount=' + summary.merchantCount +
+      '、totalDonationFen=' + summary.totalDonationFen + '（=台账合计，恒等）');
 
     /* ---------------- ① 收款账户聚类 ---------------- */
     console.log('========================================================');
     console.log('④ L5 收款账户聚类：A/B 同 payeeAccount 换零钱');
+
+    /*
+     * 2026-12-04 补：A/B 此前从未被发放爱心值，换零钱必然 40072。
+     * 原脚本在「断言汇总捐赠总额」处就挂了，从没跑到这里，所以这个缺漏
+     * 一直没暴露；修掉断言单位后立刻显形。换零钱前提是账户有可兑余额
+     * （grant 落 cash 桶），这里与 C/D 一样先各发 50 个。
+     */
+    await call('POST', '/api/admin/love/grant', {
+      userId: aUid, amount: 50, reason: 'P2聚类造数', requestNo: 'p2-grant-a-' + Date.now(),
+    }, saToken, '给A发爱心值');
+    await call('POST', '/api/admin/love/grant', {
+      userId: bUid, amount: 50, reason: 'P2聚类造数', requestNo: 'p2-grant-b-' + Date.now(),
+    }, saToken, '给B发爱心值');
 
     const sharedAccount = '6222021234567890';
     // A、B 各提交一笔换零钱，收款账户相同（bank 类型，账号 16 位）

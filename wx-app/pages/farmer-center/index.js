@@ -70,6 +70,13 @@ Page({
     timeline: [],
     certStatus: -1,
     merchantAvailable: false,
+    /*
+     * QA 一般项：以下三个字段此前只在 setData 里写、data 未声明，
+     * 而 wxml 首帧就读它们 —— 首屏会闪一下 undefined/空白。
+     */
+    certPassDate: '',
+    careReceivedText: '',
+    careListVisible: false,
   },
 
   onLoad: function () {
@@ -190,6 +197,12 @@ Page({
   onMerchantTap: function () {
     track.track('farmer_switch_merchant', { from: 'farmer_center' }, 'farmer-center');
     wx.navigateTo({ url: '/pages/merchant/workbench/index' });
+  },
+
+  /** 认证结果（设计稿 M60）：商家工号与激活码都在那一页 */
+  onCertResultTap: function () {
+    track.track('farmer_cert_result_view', { from: 'farmer_center' }, 'farmer-center');
+    wx.navigateTo({ url: '/pages/farmer-cert-result/index' });
   },
 
   onRetry: function () {

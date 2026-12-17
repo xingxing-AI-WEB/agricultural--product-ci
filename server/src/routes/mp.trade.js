@@ -8,10 +8,11 @@ const rules = require('../rules');
 const util = require('../util');
 const fulfill = require('../fulfill');
 const config = require('../config');
-const distribute = require('../distribute');
+// 2026-12-04：买家凭证不再下发分账科目，distribute 依赖一并移除（见 receipt 处理函数注释）
 const settlementSnapshot = require('../settlementSnapshot');
 const settlementConfig = require('../settlementConfig');
 const orderState = require('../orderState');
+const afterSale = require('../afterSale');
 const orderDeduction = require('../orderDeduction');
 const payment = require('../payment');
 const wechatNotify = require('../wechatNotify');
@@ -293,6 +294,7 @@ module.exports = {
         const items = (detail.items || []).filter(function (it) {
           return !it.reviewed;
         }).map(function (it) {
+          const priceFen = Number(it.price || 0);
           return {
             goodsId: Number(it.goodsId || 0),
             skuId: Number(it.skuId || 0),
@@ -300,6 +302,16 @@ module.exports = {
             spec: String(it.spec || ''),
             image: String(it.image || ''),
             qty: Number(it.qty || 0),
+            /*
+             * price / priceText（2026-12-07 补）。
+             * 设计稿 M04 的待评价商品行右侧要有橙色单价，前端 wxml 读的是
+             * `wx:if="{{g.priceText}}"` —— 原来这里只下发 qty/name/spec/image，
+             * priceText 恒 falsy，整行价格永远不显示。
+             * order_items.price 本身就是「成交单价快照（分）」，直接折算即可。
+             */
+            price: priceFen,
+            // 与 wx-app/utils/money.js 的 fen2yuan 同口径（分 → 两位小数字符串）
+            priceText: (priceFen / 100).toFixed(2),
           };
         });
         if (!items.length) return;
@@ -371,13 +383,22 @@ module.exports = {
 
       const loveRate = snap && snap.loveRate !== null && snap.loveRate !== undefined
         ? Number(snap.loveRate) : null;
-      // 与真实记账同一套拆分口径（distribute.splitOf），避免「凭证说 32、到账 30」
-      const sp = snap ? distribute.splitOf(ctx.d, o, snap) : { selfFen: 0, upFen: 0, hasUpline: false };
-      const loveOf = function (fen) {
-        if (!loveRate || !(fen > 0)) return null;
-        return Math.round(fen * loveRate / 100);
-      };
+      /*
+       * 2026-12-04：不再在这里算 splitOf —— promoterLove/uplineLove 已从买家凭证移除。
+       * 订单创建/结算仍需要 splitOf 做真实记账，但那是记账链路，与本只读凭证接口无关。
+       */
 
+      /*
+       * 买家侧凭证字段（2026-12-04 收敛）。
+       *
+       * 原先还下发 promoterLove / uplineLove / hasPromoter —— 那是「本单推广员得多少、
+       * 其上级再得多少」，属于分账体系的内部口径：
+       *   ① C 端文案红线（loveValue.js 同款）明确禁止出现佣金/返利/上级/团队一类词，
+       *      买家看到「推广人爱心值 +X」等于把分销结构公示给消费者；
+       *   ② upline 连商家端都不展示，更不该出现在买家凭证里；
+       *   ③ 买家真正关心的只有「这笔钱有多少到了农户手里」，保留 farmerIncomeFen 即可。
+       * 需要看推广收益的人在自己的「我的爱心」页看，不在别人的订单凭证里看。
+       */
       return {
         orderNo: o.orderNo,
         status: o.status,
@@ -391,10 +412,6 @@ module.exports = {
         // 结算口径是否已就绪：false 时下列金额全为 null，前端不得自行估算
         configured: configured,
         farmerIncomeFen: configured ? snap.supplierFen : null,
-        // 本单分享者（订单上级）可得爱心值：单轨下佣金解冻即折算爱心值
-        promoterLove: configured ? loveOf(sp.selfFen) : null,
-        uplineLove: configured ? loveOf(sp.upFen) : null,
-        hasPromoter: !!sp.selfFen,
         loveRate: loveRate,
         settleDays: snap ? snap.settleDays : null,
       };
@@ -697,6 +714,19 @@ module.exports = {
         receiveTime: null,
         finishTime: null,
         cancelTime: null,
+        /*
+         * 内容归因（S3）：下单时定格的来源视频 id。
+         * 只有经「故事流 → 进店 → 下单」链路才有值；直接进店/搜索来的下单为 0。
+         * 必须在**下单时**定格，否则前端改参数或视频下架都追溯不回去。
+         * 后端校验该视频确实存在且已发布，避免前端乱传制造假归因。
+         */
+        sourceStoryVideoId: (function () {
+          const sid = Number(q.sourceStoryVideoId || 0);
+          if (!sid) return 0;
+          const storyVideos = require('../storyVideos');
+          const row = storyVideos.find(ctx.d, sid);
+          return row && storyVideos.isPublished(row) ? sid : 0;
+        })(),
         totalAmount: totalAmount,
         freightAmount: freightAmount,
         freightDetail: fulfillCtx.detail || null,
@@ -1055,6 +1085,21 @@ module.exports = {
     },
   },
 
+  'GET /api/mp/order/refund/reasons': {
+    auth: 'mp-optional',
+    handle: function (ctx) {
+      /*
+       * 售后原因目录 + 当前窗口（F2）。
+       * 原因目录放在服务端下发，避免小程序端 config.REFUND_REASONS 与后端
+       * 校验口径各写一份再次漂移；窗口跟着平台设置实时变化，前端不用硬编码。
+       */
+      return {
+        reasons: afterSale.list(),
+        policy: afterSale.policyOf(ctx.d),
+      };
+    },
+  },
+
   'POST /api/mp/order/refund': {
     auth: 'mp',
     handle: async function (ctx) {
@@ -1064,17 +1109,16 @@ module.exports = {
       if (o.status !== orderState.STATUS.WAIT_RECEIVE && o.status !== orderState.STATUS.DONE) {
         throw bizError(40006, '仅待收货或已完成订单可申请仅退款');
       }
-      if (o.status === orderState.STATUS.DONE) {
-        // 已确认收货：售后窗口读运营配置（0 天 = 关闭售后，用 daysOf 保证不被吞掉）
-        const afterSaleDays = settlementConfig.daysOf(
-          settlementConfig.effective(ctx.d, {}).config.afterSaleDays, 7);
-        const receivedAt = Number(o.receiveTime || o.finishTime || 0);
-        if (receivedAt && Date.now() > receivedAt + afterSaleDays * 24 * 3600 * 1000) {
-          throw bizError(40006, '已超过 ' + afterSaleDays + ' 天售后期限');
-        }
-      }
-      if (!q.reason) throw bizError(40007, '请选择退款原因');
+      /*
+       * 售后规则（F2）：原因必须是标准原因（或兼容老文案），
+       * 坏果类走「坏果包赔窗口」、其它走「售后窗口」；需举证的原因必须传图。
+       * 口径集中在 afterSale.js（服务端唯一），老客户端只传 reason 仍可用。
+       */
+      const reasonInfo = afterSale.resolve(q);
+      if (!reasonInfo) throw bizError(40007, '请选择退款原因');
+      afterSale.assertWithinWindow(o, reasonInfo, ctx.d);
       const images = normalizeImages(q.images);
+      afterSale.assertEvidence(reasonInfo, images);
       const refundNo = 'RF' + util.genOrderNo();
       const beforeStatus = Number(o.status);
       /*
@@ -1094,7 +1138,11 @@ module.exports = {
       try {
         o.refund = {
           refundNo: refundNo,
-          reason: q.reason,
+          // 原因落「标准文案 + code + 大类」：运营端据此分流（质量/物流/主观），
+          // 历史单没有 reasonCode 时按 resolve() 兜底推断（见 adminRules.adminOrderDetail）。
+          reason: reasonInfo.label || q.reason,
+          reasonCode: reasonInfo.code || '',
+          category: reasonInfo.category || 'other',
           desc: q.desc || '',
           images: images,
           amount: o.payAmount, // 仅退款，本期全额（Q15）
@@ -1117,11 +1165,11 @@ module.exports = {
           triggerEnd: 'MP', operatorId: ctx.user.userId, bizSeq: refundNo,
           remark: (beforeStatus === orderState.STATUS.WAIT_RECEIVE
             ? '待收货申请仅退款：'
-            : '已收货申请仅退款：') + q.reason,
+            : '已收货申请仅退款：') + (reasonInfo.label || q.reason),
         });
         payment.requestRefund(ctx.d, o, {
           refundNo: refundNo,
-          reason: q.reason,
+          reason: reasonInfo.label || q.reason,
         });
         // 买家确认 + 商家/运营待处理：售后单不能只靠工作台轮询
         notify.push(
@@ -1131,12 +1179,12 @@ module.exports = {
         );
         merchantNotify.pushToOrder(
           ctx.d, o, 'order', '新售后申请',
-          '订单 ' + o.orderNo + ' 买家申请仅退款：' + q.reason + '，请及时处理。',
+          '订单 ' + o.orderNo + ' 买家申请仅退款：' + (reasonInfo.label || q.reason) + '，请及时处理。',
           'refund-request-merchant:' + refundNo
         );
         adminRules.pushAdminMessage(
           ctx.d, 'order', '新售后申请',
-          '订单 ' + o.orderNo + ' 买家申请仅退款：' + q.reason + '，退款单号 ' + refundNo,
+          '订单 ' + o.orderNo + ' 买家申请仅退款：' + (reasonInfo.label || q.reason) + '，退款单号 ' + refundNo,
           '/order?status=refund',
           'refund-request-admin:' + refundNo
         );

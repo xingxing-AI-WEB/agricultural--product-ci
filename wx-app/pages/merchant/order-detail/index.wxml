@@ -101,6 +101,20 @@
         <text class="md-info-k md-info-k-plain">退款说明</text>
         <text class="md-info-v md-info-v-flex">{{order.refund.desc}}</text>
       </view>
+      <view wx:if="{{order.refund.images.length}}" class="md-info-row md-info-row-top">
+        <text class="md-info-k md-info-k-plain">举证图片</text>
+        <view class="md-refund-imgs">
+          <image
+            wx:for="{{order.refund.images}}"
+            wx:key="*this"
+            class="md-refund-img"
+            src="{{item}}"
+            mode="aspectFill"
+            data-index="{{index}}"
+            bindtap="onPreviewRefundImage"
+          />
+        </view>
+      </view>
       <view wx:if="{{order.refund.rejectReason}}" class="md-info-row">
         <text class="md-info-k md-info-k-plain">驳回原因</text>
         <text class="md-info-v md-info-v-flex">{{order.refund.rejectReason}}</text>

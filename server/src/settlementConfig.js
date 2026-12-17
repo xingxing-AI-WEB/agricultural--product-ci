@@ -48,6 +48,8 @@ const CONFIG_FIELDS = [
   'autoConfirmDays', 'afterSaleDays', 'loveDeductMaxBp',
   'allowProcessedFood',
   'boostDayFen', 'boostWeekFen', 'boostMonthFen',
+  // L8：爱心值有效期（天，0 = 永久有效）与到期前提醒窗口（天）
+  'loveExpireDays', 'loveExpireRemindDays',
 ];
 
 const DEFAULTS = {
@@ -100,6 +102,14 @@ const DEFAULTS = {
   boostDayFen: 1990,
   boostWeekFen: 9900,
   boostMonthFen: 29900,
+  /*
+   * L8 爱心值有效期：0 = 永久有效（默认，保持现状）。
+   * 运营可按年设置（如 365 天），只对「设置之后」新入账的可兑爱心值生效；
+   * 到期后由 sweep 按 FIFO 批次扣减（见 loveValue.expireDue）。
+   */
+  loveExpireDays: 0,
+  /** 到期前多少天提醒（0 = 不提醒）；仅在 loveExpireDays > 0 时有意义 */
+  loveExpireRemindDays: 7,
 };
 
 function intOf(v, fallback) {
@@ -241,6 +251,24 @@ function validate(input) {
       throw bizError(40065, '视频加热价格应在 0–100 万元之间');
     }
   });
+  /*
+   * L8：爱心值有效期。上限 3650 天（10 年）——有效期是「负债治理」工具，
+   * 填 100 年等于没开；同时防手抖多打几个 0 把负债一刀切。提醒窗口必须 ≤ 有效期，
+   * 否则到期了才提醒（提醒永远发不出来）。
+   */
+  const loveExpireDays = intOf(src.loveExpireDays, null);
+  if (loveExpireDays !== null && (loveExpireDays < 0 || loveExpireDays > 3650)) {
+    throw bizError(40065, '爱心值有效期应在 0–3650 天之间（0 = 永久有效）');
+  }
+  const loveExpireRemindDays = intOf(src.loveExpireRemindDays, null);
+  if (loveExpireRemindDays !== null && (loveExpireRemindDays < 0 || loveExpireRemindDays > 365)) {
+    throw bizError(40065, '到期前提醒天数应在 0–365 天之间（0 = 不提醒）');
+  }
+  if (loveExpireDays !== null && loveExpireDays > 0 && loveExpireRemindDays !== null &&
+      loveExpireRemindDays > loveExpireDays) {
+    throw bizError(40065, '到期前提醒天数不能超过有效期本身（当前 ' + loveExpireRemindDays +
+      ' 天 > 有效期 ' + loveExpireDays + ' 天）');
+  }
 
   /*
    * 本人份额 ↔ 推荐奖励比：互补，合计必须 100%。
@@ -306,6 +334,8 @@ function validate(input) {
     boostDayFen: boostDayFen,
     boostWeekFen: boostWeekFen,
     boostMonthFen: boostMonthFen,
+    loveExpireDays: loveExpireDays,
+    loveExpireRemindDays: loveExpireRemindDays,
   };
   return { level: level, scopeId: scopeId, config: config };
 }
@@ -508,6 +538,12 @@ function history(d, level, scopeId) {  const list = recordsOf(d, level, scopeId)
 function rollback(d, admin, id) {
   const target = (d.settlementConfigs || []).filter(function (r) { return String(r.id) === String(id); })[0];
   if (!target) throw bizError(40066, '配置版本不存在');
+  /*
+   * QA 严重项：回滚此前直接 Object.assign 写新记录，不走 validate() ——
+   * 历史里若存在「三科目合计≠100%」的脏版本，回滚会把整层配置污染。
+   * 回滚前先校验目标版本自身合法。
+   */
+  validate(Object.assign({}, target.config, { level: target.level, scopeId: target.scopeId }));
   const prev = latestOf(d, target.level, target.scopeId);
   const rec = makeRecord(d, admin, target.level, target.scopeId, Object.assign({}, target.config));
   adminRules.writeOperationLog(

@@ -55,6 +55,8 @@ const target = reactive({
   description: '',
 })
 const editVisible = ref(false)
+/** 编辑保存中（防双击重复提交，QA 一般项） */
+const editSaving = ref(false)
 const editing = ref<StoryVideoItem | null>(null)
 const editForm = reactive({
   farmerIndex: 0,
@@ -289,25 +291,32 @@ async function saveEdit(): Promise<void> {
     ElMessage.warning('请填写首页署名')
     return
   }
-  await storyVideoApi.save({
-    storyVideoId: row.storyVideoId,
-    farmerId: farmer.farmerId,
-    goodsIds: editForm.goodsIds,
-    primaryGoodsId: editForm.primaryGoodsId,
-    displayName: editForm.displayName,
-    title: editForm.title,
-    description: editForm.description,
-    sort: editForm.sort,
-  })
-  if (row.status === 'uploaded' || row.status === 'failed') {
-    ElMessage.success('已保存并进入转码队列')
-  } else if (row.status === 'disabled') {
-    ElMessage.success('已保存；该视频仍为停用，点击「发布」可重新上架')
-  } else {
-    ElMessage.success('已保存')
+  // QA 一般项：保存按钮此前无 loading —— 双击会重复提交同一份编辑
+  if (editSaving.value) return
+  editSaving.value = true
+  try {
+    await storyVideoApi.save({
+      storyVideoId: row.storyVideoId,
+      farmerId: farmer.farmerId,
+      goodsIds: editForm.goodsIds,
+      primaryGoodsId: editForm.primaryGoodsId,
+      displayName: editForm.displayName,
+      title: editForm.title,
+      description: editForm.description,
+      sort: editForm.sort,
+    })
+    if (row.status === 'uploaded' || row.status === 'failed') {
+      ElMessage.success('已保存并进入转码队列')
+    } else if (row.status === 'disabled') {
+      ElMessage.success('已保存；该视频仍为停用，点击「发布」可重新上架')
+    } else {
+      ElMessage.success('已保存')
+    }
+    editVisible.value = false
+    load()
+  } finally {
+    editSaving.value = false
   }
-  editVisible.value = false
-  load()
 }
 
 type StoryVideoAction = 'retry' | 'publish' | 'unpublish' | 'disable'
@@ -628,7 +637,7 @@ onBeforeUnmount(() => {
       </el-form>
       <template #footer>
         <el-button @click="editVisible = false">取消</el-button>
-        <el-button type="primary" @click="saveEdit">保存</el-button>
+        <el-button type="primary" :loading="editSaving" @click="saveEdit">保存</el-button>
       </template>
     </el-dialog>
   </div>

@@ -80,6 +80,36 @@ function eventView(d, row) {
 }
 
 module.exports = {
+  /*
+   * 风控大盘（P2 T3.1，2026-12-04 接入）。
+   *
+   * riskBoard.js 早就写好了聚合逻辑，但一直没有路由挂载 ——
+   * 前端也没有页面，等于「文件在、功能为零」。这里补上只读接口：
+   * 全平台汇总 + 商户专项明细，供运营看自捐拦截 / 回捐闭环 / 集中度 / 出金率。
+   *
+   * 只读：不写库、不改状态；复核动作仍走 /risk/event/review（单条）与
+   * /fund/donation 台账页，大盘只负责「发现问题」。
+   */
+  'GET /api/admin/risk/board': {
+    auth: 'admin',
+    perm: 'fund:risk:view',
+    handle: function (ctx) {
+      const riskBoard = require('../../riskBoard');
+      const d = ctx.d;
+      const summary = riskBoard.boardSummary(d);
+
+      /*
+       * 单商户专项：传 merchantFarmerId 时只返回该商户一行 + 明细。
+       * 不传则返回全平台汇总（summary.merchants 已按「有风险信号」过滤）。
+       */
+      const merchantId = Number((ctx.q || {}).merchantFarmerId || 0);
+      if (merchantId > 0) {
+        return { summary: summary, merchant: riskBoard.merchantBoardOf(d, merchantId) };
+      }
+      return { summary: summary };
+    },
+  },
+
   /**
    * 风控事件列表（复核页主数据）
    * 筛选：userId（精确）/ rule（精确）/ status / 分页。

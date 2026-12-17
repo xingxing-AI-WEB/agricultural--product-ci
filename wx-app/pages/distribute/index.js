@@ -479,15 +479,50 @@ Page({
          * 只有「触底追加」失败才保留已有列表（翻页失败不该清掉首屏内容）。
          */
         if (reset) {
+          /*
+           * 2026-12-07：这里原来是「清空 + failed 后直接 return」，把下面的精选回落
+           * 分支变成了死代码 —— 首屏请求失败时用户看到的是空白失败页，
+           * 而 shareGoods（我的小摊顶部那 4 个精选）本来是可分享的兜底内容。
+           *
+           * 两个意图并不冲突：
+           *   · 2026-11-26 要防的是「保留**旧列表**」导致筛选串台；
+           *   · 2026-11-16 要的是「首屏失败给**精选**兜底并明确标注」。
+           * 精选不是旧列表，是另一份数据源，只要标清楚就不算糊弄。
+           *
+           * 所以：先按 2026-11-26 清空旧列表与分面；若当前**没有筛选条件**
+           * 且有精选，则用精选兜底（fallback=true，页面提示可重新加载）；
+           * 有筛选条件时仍走失败态 —— 那时用户明确点了某个农户/分类，
+           * 拿精选顶替会让他以为筛选生效了。
+           */
+          const noFilter = !self.shelfHasFilter(current);
+          const shareGoods = self.data.shareGoods || [];
           self.setData({
             'shelf.inited': true,
             'shelf.loading': false,
             'shelf.loadingMore': false,
+            'shelf.hasMore': false,
+          });
+          if (noFilter && shareGoods.length) {
+            const fallback = shareGoods.map(function (g) {
+              return Object.assign({}, g, {
+                loveLabel: g.love === null || g.love === undefined
+                  ? '配置后可见'
+                  : '预计可得 ' + money.groupLove(g.love) + ' 爱心值',
+              });
+            });
+            self.setData({
+              'shelf.failed': false,
+              'shelf.fallback': true,
+              'shelf.list': fallback,
+              'shelf.total': fallback.length,
+            });
+            return null;
+          }
+          self.setData({
             'shelf.failed': true,
             'shelf.fallback': false,
             'shelf.list': [],
             'shelf.total': 0,
-            'shelf.hasMore': false,
           });
           return null;
         }

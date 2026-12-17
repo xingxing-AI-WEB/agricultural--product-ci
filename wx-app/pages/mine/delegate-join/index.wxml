@@ -25,22 +25,24 @@
         <view class="dj-hero-leaf"></view>
       </view>
 
-      <!-- 邀请码输入卡（设计稿 M18：6 格 + 粘贴） -->
+      <!-- 邀请码输入卡：服务端契约是 32 位 hex（delegate.js /^[0-9a-f]{32}$/），
+           此前 maxlength=6 + 6 格展示导致「只能粘贴、手输不可能」（QA 严重项）。
+           改为 32 位可输 + 按实际长度流式铺格（flex 换行），短码也兼容。 -->
       <view class="dj-card">
-        <view class="dj-card-t">邀请码</view>
+        <view class="dj-card-t">邀请码（32 位）</view>
         <view class="dj-code-row">
           <view class="dj-code-boxes">
             <input
               class="dj-code-input"
               type="text"
               value="{{code}}"
-              maxlength="6"
+              maxlength="32"
               placeholder=" "
               placeholder-class="dj-input-ph"
               bindinput="onInput"
             />
             <view class="dj-code-grid">
-              <view wx:for="{{[0,1,2,3,4,5]}}" wx:key="*this" class="dj-box {{code.length > index ? 'filled' : ''}}">{{code[index]}}</view>
+              <view wx:for="{{codeGrid}}" wx:key="index" class="dj-box {{item.filled ? 'filled' : ''}}">{{item.ch}}</view>
             </view>
           </view>
           <view class="dj-paste" bindtap="onPaste">粘贴</view>

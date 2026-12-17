@@ -1,4 +1,4 @@
-.page { min-height: 100vh; background: #FBF6E8; }
+.page { min-height: 100vh; background: var(--cream); }
 .fv-body { padding: 22rpx 27rpx 60rpx; }
 .fv-summary {
   padding: 24rpx;
@@ -8,8 +8,8 @@
   text-align: center;
 }
 .fv-summary-n { font-size: 48rpx; font-weight: 700; color: #A9762B; }
-.fv-summary-t { font-size: 23rpx; color: #7A6C58; }
-.fv-summary-d { margin-top: 10rpx; font-size: 20rpx; line-height: 1.6; color: #A79A84; }
+.fv-summary-t { font-size: 23rpx; color: var(--ink-2); }
+.fv-summary-d { margin-top: 10rpx; font-size: 20rpx; line-height: 1.6; color: var(--ink-3); }
 .fv-state { padding: 90rpx 0; text-align: center; font-size: 23rpx; color: #8C7E68; }
 .fv-list { margin-top: 18rpx; display: flex; flex-direction: column; gap: 14rpx; }
 .fv-card {
@@ -18,20 +18,20 @@
   gap: 16rpx;
   padding: 18rpx;
   border-radius: 18rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
 }
 .fv-cover { flex: 0 0 auto; width: 110rpx; height: 110rpx; border-radius: 14rpx; background: #EFEBDD; }
 .fv-cover-empty { display: flex; align-items: center; justify-content: center; }
 .fv-cover-ic { width: 48rpx; height: 48rpx; }
 .fv-main { flex: 1; min-width: 0; }
-.fv-name { font-size: 28rpx; font-weight: 700; color: #3B3226; }
+.fv-name { font-size: 28rpx; font-weight: 700; color: var(--ink); }
 .fv-meta { margin-top: 6rpx; font-size: 20rpx; color: #8C7E68; }
 .fv-stats { margin-top: 8rpx; display: flex; flex-wrap: wrap; gap: 12rpx; font-size: 19rpx; color: #5E5447; }
-.fv-price { color: #D97838; }
-.fv-time { margin-top: 7rpx; font-size: 18rpx; color: #A79A84; }
+.fv-price { color: var(--amber-500); }
+.fv-time { margin-top: 7rpx; font-size: 18rpx; color: var(--ink-3); }
 .fv-arr { width: 25rpx; height: 25rpx; }
-.fv-more { padding: 26rpx 0; text-align: center; font-size: 20rpx; color: #A79A84; }
+.fv-more { padding: 26rpx 0; text-align: center; font-size: 20rpx; color: var(--ink-3); }
 
 
 /* ---------------- 汇总条（设计稿 M05）：浅绿手绘底 ---------------- */
@@ -60,13 +60,13 @@
   font-size: 76rpx;
   font-weight: 700;
   line-height: 1;
-  color: #2F5C46;
+  color: var(--green-700);
   letter-spacing: -1rpx;
 }
 .fv-summary-t {
   font-size: 30rpx;
   font-weight: 700;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .fv-summary-d {
   margin-top: 8rpx;
@@ -105,7 +105,7 @@
   bottom: 34rpx;
   width: 34rpx;
   height: 22rpx;
-  background: #FFFDF6;
+  background: var(--paper);
   border: 1rpx solid rgba(47, 92, 70, 0.55);
   border-radius: 2rpx;
 }

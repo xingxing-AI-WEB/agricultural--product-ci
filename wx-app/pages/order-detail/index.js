@@ -100,12 +100,21 @@ Page({
     const left = o.expireAt - Date.now();
     if (left <= 0) {
       this.setData({ countdown: '00:00' });
+      /*
+       * QA 一般项：这里只在首次过期时重拉一次详情，避免每秒一次请求。
+       * 关键点：_reloaded 不能在 loadDetail 成功回调里重置为 false ——
+       * 若服务端状态未变（订单仍待付款、expireAt 仍是过去时间），
+       * 重置后下一 tick 又会触发重拉，形成每秒一次的死循环。
+       * 只在「过期时间变成未来」时才允许再次触发。
+       */
       if (!this._reloaded) {
         this._reloaded = true;
         this.loadDetail();
       }
       return;
     }
+    // expireAt 回到未来（服务端延长了支付时限）：允许下次过期再重拉
+    this._reloaded = false;
     this.setData({ countdown: util.countdownText(left) });
   },
 
@@ -116,7 +125,7 @@ Page({
       .getOrderDetail({ orderNo: this.data.orderNo })
       .then(function (o) {
         const st = config.ORDER_STATUS[o.status] || {};
-        self._reloaded = false;
+        // 不在这里重置 _reloaded：是否可再次触发由 updateCountdown 依据 expireAt 判定
         const items = (o.items || []).map(function (i, idx) {
           return Object.assign({}, i, {
             priceText: money.fen2yuan(i.price),
@@ -208,6 +217,14 @@ Page({
     });
   },
 
+  /** 预览买家自己提交的举证图片（F2） */
+  onPreviewRefundImage: function (e) {
+    const images = (this.data.order && this.data.order.refund && this.data.order.refund.images) || [];
+    if (!images.length) return;
+    const index = Number((e.currentTarget.dataset || {}).index || 0);
+    wx.previewImage({ current: images[index] || images[0], urls: images });
+  },
+
   onAction: function (e) {
     const action = e.currentTarget.dataset.action;
     const orderNo = this.data.orderNo;
@@ -261,7 +278,17 @@ Page({
           self.loadDetail();
           if (getApp().refreshOrderBadges) getApp().refreshOrderBadges();
         })
-        .catch(function () {})
+        .catch(function (err) {
+          /*
+           * QA 一般项：支付失败此前是空 catch —— 用户点了「立即支付」，收银台没弹起来
+           * 或下单失败时，除了按钮解锁什么都不会发生，看不出到底成了没有。
+           */
+          wx.showToast({
+            title: (err && err.message) || '支付未完成，请重试',
+            icon: 'none',
+            duration: 2200,
+          });
+        })
         .then(function () {
           // 无论成功失败都解锁（catch 后的 then 兼当 finally）
           self._payLock = false;

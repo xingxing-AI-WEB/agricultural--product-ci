@@ -68,7 +68,7 @@
 
     <!--
       公益项目透明化（2026-11-03 客户反馈「不知道钱帮到了什么」，学习抖音公益公示口径）：
-      已筹金额 / 支持人数来自捐赠台账实时汇总；成果与动态是运营公示的编辑内容。
+      已筹金额 / 支持人数实时汇总自捐赠记录；成果与动态是运营公示的编辑内容。
     -->
     <!--
       可用爱心资产（2026-11-30 P1 混合口径）：总数 + 三桶明细一行；
@@ -101,7 +101,7 @@
       </view>
       <view class="ld-result-row">
         <text class="ld-result-rk">去向说明</text>
-        <text class="ld-result-rv">{{result.targetName ? '定向支持「' + result.targetName + '」；同时计入「助残帮扶计划」台账，用于已公示的帮扶清单' : '计入「助残帮扶计划」台账，用于已公示的帮扶清单（防护装备、生产工具等）'}}</text>
+        <text class="ld-result-rv">{{result.targetName ? '定向支持「' + result.targetName + '」；同时计入「助残帮扶计划」的已公示帮扶清单' : '计入「助残帮扶计划」，用于已公示的帮扶清单（防护装备、生产工具等）'}}</text>
       </view>
       <view class="ld-result-row">
         <text class="ld-result-rk">撤回说明</text>
@@ -166,6 +166,15 @@
         <view class="ld-calc">
           <text class="ld-calc-k">约折合</text>
           <text class="ld-calc-v">¥{{fenText}}</text>
+        </view>
+
+        <!-- 捐赠协议（L4）：未签署时点提交会先弹协议；已签署显示为普通说明 -->
+        <view class="ld-agree">
+          <view class="ld-agree-txt">
+            捐赠即时生效、不可撤回，我已阅读并同意
+            <text class="ld-agree-link" catchtap="onOpenAgreement">《{{agreementTitle}}》</text>
+          </view>
+          <text wx:if="{{agreementSigned}}" class="ld-agree-done">已同意</text>
         </view>
       </block>
     </view>
@@ -239,4 +248,26 @@
     cert="{{revealCert}}"
     bind:close="onRevealClose"
   />
+
+  <!-- 捐赠协议弹层（L4）：正文服务端下发，签署动作才写留档 -->
+  <view wx:if="{{agreementShow}}" class="ld-ag-mask" catchtap="onCloseAgreement">
+    <view class="ld-ag-sheet" catchtap="noop">
+      <view class="ld-ag-hd">
+        <text class="ld-ag-title">{{agreementTitle}}</text>
+        <text class="ld-ag-ver">{{agreementVersion}}</text>
+      </view>
+      <scroll-view class="ld-ag-body" scroll-y>
+        <view wx:for="{{agreementSections}}" wx:key="key" class="ld-ag-sec">
+          <view class="ld-ag-sec-t">{{item.title}}</view>
+          <view class="ld-ag-sec-b">{{item.body}}</view>
+        </view>
+      </scroll-view>
+      <view class="ld-ag-ft">
+        <view class="ld-ag-btn" catchtap="onCloseAgreement">再看看</view>
+        <view class="ld-ag-btn ld-ag-btn-pri" catchtap="onAgreeAndContinue">
+          {{agreementBusy ? '签署中…' : (agreementSigned ? '已同意，继续捐赠' : '同意并继续')}}
+        </view>
+      </view>
+    </view>
+  </view>
 </view>

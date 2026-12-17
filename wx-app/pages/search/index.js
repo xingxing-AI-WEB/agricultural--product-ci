@@ -21,6 +21,8 @@ Page({
     searched: false,
     loading: false,
     failed: false,
+    /** 结果条数文案（QA：此前只在 setData 里写入、data 未声明，首帧 wxml 读到 undefined） */
+    totalText: 0,
   },
 
   onLoad: function (query) {
@@ -119,7 +121,6 @@ Page({
     if (this.data.loading) return;
     const pageNum = reset ? 1 : this.data.pageNum + 1;
     this.setData({ loading: true, failed: false });
-    if (reset) this.saveHistory(kw);
 
     return api
       .getGoodsList({
@@ -138,6 +139,12 @@ Page({
           searched: true,
           failed: false,
         });
+        /*
+         * QA 一般项：搜索历史此前在发请求之前就写入（line 122），
+         * 网络失败或服务端报错时也把关键词记进历史 —— 用户下次点历史词仍是搜不到的东西。
+         * 改为拿到结果后再记。
+         */
+        if (reset) self.saveHistory(kw);
         track.track('search_result', { keyword: kw, count: page.total }, 'search');
       })
       .catch(function () {

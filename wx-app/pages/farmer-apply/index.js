@@ -9,6 +9,8 @@ const api = require('../../api/mp');
 const track = require('../../utils/track');
 // 地区文本去重（直辖市省名市名同名 → 压成「天津市武清区」）
 const regionUtil = require('../../utils/region');
+// 隐私合规：chooseMedia 前必须先确认隐私授权（微信「用户隐私保护指引」）
+const privacy = require('../../utils/privacy');
 
 /** 单张材料上限：超过的手机原图很常见，先挡在提交前 */
 const MAX_MATERIAL_SIZE = 5 * 1024 * 1024;
@@ -22,6 +24,8 @@ Page({
     title: '助残农户认证',
     readonly: false,
     editable: true,
+    /** -1 未入驻 / 0 待审核 / 1 已认证 / 2 已驳回；驱动底部按钮文案（2026-12-07） */
+    certStatus: -1,
     cert: null,
 
     // 表单
@@ -79,6 +83,8 @@ Page({
           cert: c,
           editable: editable,
           readonly: !editable,
+          // 驳回/未入驻的按钮文案与双按钮布局据此区分（2026-12-07）
+          certStatus: Number(c.certStatus),
           title: editable ? '助残农户认证' : '认证档案',
           name: c.name || '',
           contactName: c.contactName || '',
@@ -168,10 +174,15 @@ Page({
       wx.showToast({ title: msg, icon: 'none' });
     };
 
+    // QA 阻塞项：微信隐私授权未确认时 chooseMedia 会被静默拦截，先 ensure 再调
+    const doChoose = function () {
     wx.chooseMedia({
       count: 1,
       mediaType: ['image'],
       sourceType: ['album', 'camera'],
+      // 压缩后再上传：手机原图 base64 普遍 2~6MB，服务端上限 4MB（body）/
+      // 3MB（base64 内容），不压缩时大图必然被拒（QA 阻塞项）
+      sizeType: ['compressed'],
       success: function (res) {
         const file = (res.tempFiles || [])[0] || {};
         const size = Number(file.size || 0);
@@ -205,6 +216,20 @@ Page({
         }
         failed('选择失败，请重试');
       },
+    });
+    }; // doChoose
+
+    // QA 阻塞项：微信隐私授权未确认时 chooseMedia 会被静默拦截，先 ensure 再调
+    privacy.ensure().then(function (ok) {
+      if (!ok) {
+        finish({});
+        return;
+      }
+      doChoose();
+    }).catch(function () {
+      // 兜底：ensure 自身出错也要解除「正在选择」状态，否则整页上传按钮永久禁用
+      finish({});
+      failed('暂时无法获取授权，请稍后重试');
     });
   },
 

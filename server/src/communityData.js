@@ -69,6 +69,24 @@ function plan(d) {
   (d.shops || []).forEach(function (s) { haveShop[Number(s.shopId)] = true; });
 
   /*
+   * 2026-12-04：补数据必须尊重「库内真实存在的农户」，否则会造孤儿。
+   *
+   * 实测事故：老库（8 位农户 / 16 件商品 shop_id=0）启动时，plan() 把 seed 里
+   * 101–110 的社区演示商品也算成「缺失」，而这些商品引用的是 farmerId 19–22
+   * —— 库里根本没有这四位农户。于是 apply() 先按 goodsToLink /
+   * communityGoodsMissing 把 9–12 号门店补进去，再挂上 10 件商品，
+   * 结果就是「4 家指向不存在农户的孤儿门店 + 10 件孤儿商品」。
+   *
+   * 补数据的意义是「让已有业务能跑通」，不是「把演示数据灌回来」。
+   * 所以这里按库内农户集合做白名单：引用了不存在农户的 seed 门店/商品一律不补。
+   */
+  const liveFarmerId = {};
+  (d.farmers || []).forEach(function (f) { liveFarmerId[Number(f.farmerId)] = true; });
+  const seedShopsOfLiveFarmers = seedShops.filter(function (s) {
+    return liveFarmerId[Number(s.farmerId)];
+  });
+
+  /*
    * 只补「有商品挂靠」的门店，不补空壳。
    * 跨端一致性（2026-11-03）：原实现把 seed 里定义的门店全量补齐，
    * 于是运营在后台删掉一家空壳店（或按「农户即商家」把门店收敛到 8 家）后，
@@ -89,6 +107,7 @@ function plan(d) {
    *
    * 真实数据导入会保留平台配置，但清空旧演示商品。此时不能因为 101~110
    * 不存在就在每次启动时把整批社区演示数据重新写回业务库。
+   * 同时商品引用的农户必须在库内真实存在（见上方 liveFarmerId 注释）。
    */
   const hasImportedMerchants = (d.farmers || []).some(function (farmer) {
     return String(farmer.merchantKey || '').trim() !== '';
@@ -98,7 +117,9 @@ function plan(d) {
   });
   const communityGoodsMissing = hasSeedLegacyGoods
     ? (seed.goods || []).filter(function (g) {
-      return Number(g.goodsId) >= COMMUNITY_GOODS_ID_FROM && !haveGoods[Number(g.goodsId)];
+      return Number(g.goodsId) >= COMMUNITY_GOODS_ID_FROM &&
+        !haveGoods[Number(g.goodsId)] &&
+        liveFarmerId[Number(g.farmerId)];
     })
     : [];
 
@@ -106,7 +127,7 @@ function plan(d) {
   const unlinkableGoods = [];
   (d.goods || []).forEach(function (g) {
     if (Number(g.shopId || 0) > 0) return;
-    const shop = seedShops.filter(function (s) {
+    const shop = seedShopsOfLiveFarmers.filter(function (s) {
       return Number(s.shopId) === Number(g.farmerId);
     })[0];
     if (shop) goodsToLink.push({ goods: g, shop: shop });
@@ -122,9 +143,14 @@ function plan(d) {
    * **指向不存在门店的孤儿商品**（实测：0 家门店、10 件商品 shopId=9/10）。
    *
    * 修复工具自己产出脏数据是不能接受的：先补门店、再挂商品，顺序才有意义。
+   *
+   * 2026-12-04 补充：再加 `!haveShop[sid]` 这道闸。原实现没判断门店是否已存在，
+   * 只要 goodsToLink 命中就会把「已存在的门店」也放进 shopsMissing，
+   * apply() 再 push 一次 → 主键冲突 / 重复行。
    */
-  const shopsMissing = seedShops.filter(function (s) {
+  const shopsMissing = seedShopsOfLiveFarmers.filter(function (s) {
     const sid = Number(s.shopId);
+    if (haveShop[sid]) return false;
     return !!neededShopId[sid] ||
       goodsToLink.some(function (row) { return Number(row.shop.shopId) === sid; }) ||
       communityGoodsMissing.some(function (g) { return Number(g.shopId) === sid; });

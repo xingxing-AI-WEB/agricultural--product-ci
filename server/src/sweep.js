@@ -326,10 +326,14 @@ function sweepCommissionFreeze(d, now) {
 function sweepLoveValue(d, now) {
   const loveValue = require('./loveValue');
   const r = loveValue.runDue(d, now);
+  // L8：到期爱心值按 FIFO 批次扣除（幂等：同批次只扣一次）
+  const ex = loveValue.expireDue(d, now);
+  // L8：临期提醒（同一批次只提醒一次）
+  loveValue.remindExpiring(d, now);
   // 批次 G：首单奖励 + 残友首单勋章（订单终态扫描，同样幂等）
   const orderGift = require('./orderGift');
   const g = orderGift.runDue(d);
-  return !!(r.commission || r.referral || r.selfDeduct || r.buyBonus) || g;
+  return !!(r.commission || r.referral || r.selfDeduct || r.buyBonus) || g || ex.count > 0;
 }
 
 /**

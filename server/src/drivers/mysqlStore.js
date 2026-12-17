@@ -560,6 +560,8 @@ const SPECS = [
         delivery_fee: o.deliveryFee || 0,
         parent_order_no: o.parentOrderNo || '',
         inviter_user_id: o.inviterUserId || 0,
+        // 内容归因（S3）：下单时定格的来源视频 id，用于背景看板「进店→下单」归因
+        source_story_video_id: Number(o.sourceStoryVideoId || 0),
         // 跨端一致性（2026-11-03）：乐观锁 / 退款前状态快照 / 金额构成固化
         // 抵扣额不落库时，DB 里 pay_amount 与 total+运费 对不上，对账必然断裂。
         // 恒等式（R6）：pay_amount = total_amount + delivery_fee - discount_fen - deduct_fen
@@ -598,6 +600,8 @@ const SPECS = [
         deliveryFee: Number(r.delivery_fee),
         parentOrderNo: r.parent_order_no || '',
         inviterUserId: r.inviter_user_id || 0,
+        // 内容归因（S3）：下单时定格的来源视频 id
+        sourceStoryVideoId: Number(r.source_story_video_id || 0),
         // 跨端一致性（2026-11-03）
         version: Number(r.version || 0),
         statusBeforeRefund: r.status_before_refund === undefined || r.status_before_refund === null
@@ -812,6 +816,8 @@ const SPECS = [
         audit_time: p.auditTime || '',
         audit_admin_name: p.auditAdminName || '',
         update_time: p.updateTime || '',
+        // L4 受益农户（逗号分隔 id 串；空 = 未设置）
+        beneficiary_farmer_ids: p.beneficiaryFarmerIds || '',
       };
     },
     from: function (r) {
@@ -836,6 +842,7 @@ const SPECS = [
         auditTime: r.audit_time || '',
         auditAdminName: r.audit_admin_name || '',
         updateTime: r.update_time || '',
+        beneficiaryFarmerIds: r.beneficiary_farmer_ids || '',
       };
     },
   },
@@ -1079,6 +1086,8 @@ const SPECS = [
         owner_admin_id: s.ownerAdminId || 0,
         wechat_sub_mchid: s.wechatSubMchid || '',
         logo: s.logo || '', cover: JSON.stringify(s.cover || []), intro: s.intro || '', phone: s.phone || '',
+        // 店铺公告（2026-12-07，设计稿 M44）：缺这一行映射会让商家填的公告写库即丢
+        notice: s.notice || '',
         province: s.province || '', city: s.city || '', district: s.district || '', address: s.address || '',
         lng: s.lng || 0, lat: s.lat || 0, geo_hash: s.geoHash || '',
         delivery_enabled: s.deliveryEnabled === false || Number(s.deliveryEnabled) === 0 ? 0 : 1,
@@ -1130,6 +1139,8 @@ const SPECS = [
         ownerAdminId: Number(r.owner_admin_id || 0),
         wechatSubMchid: r.wechat_sub_mchid || '',
         logo: r.logo, cover: parseJson(r.cover, []), intro: r.intro, phone: r.phone,
+        // 店铺公告（2026-12-07，设计稿 M44）
+        notice: r.notice || '',
         province: r.province, city: r.city, district: r.district, address: r.address,
         lng: Number(r.lng), lat: Number(r.lat), geoHash: r.geo_hash,
         deliveryEnabled: !!r.delivery_enabled,
@@ -1260,6 +1271,11 @@ const SPECS = [
         source_type: m.sourceType || 'income', reverse_of: m.reverseOf || '',
         status: m.status === undefined ? 0 : m.status,
         version: Number(m.version || 0),
+        // 数据版本（2026-12-07 补）：1=新数据 / 0=老系统迁移数据，用于隔离历史行。
+        // 这一列此前只在 schema.sql 与 COLUMN_MIGRATIONS 里、to() 从不写，
+        // 新建的结算单一律落默认 1 恰好正确 —— 但一旦要显式标记迁移行就写不进去。
+        data_version: m.dataVersion === undefined || m.dataVersion === null
+          ? 1 : Number(m.dataVersion),
         confirm_operator_id: Number(m.confirmOperatorId || 0),
         confirm_time: m.confirmTime || '',
         pay_operator_id: Number(m.payOperatorId || 0),
@@ -1284,6 +1300,9 @@ const SPECS = [
         sourceType: r.source_type || 'income', reverseOf: r.reverse_of || '',
         status: r.status,
         version: Number(r.version || 0), _versionLoaded: Number(r.version || 0),
+        // 数据版本（2026-12-07 补 from）：NULL 视为 1（新数据），与 to() 默认一致
+        dataVersion: Number(r.data_version === undefined || r.data_version === null
+          ? 1 : r.data_version),
         confirmOperatorId: Number(r.confirm_operator_id || 0), confirmTime: r.confirm_time || '',
         payOperatorId: Number(r.pay_operator_id || 0), paidTime: r.paid_time || '',
         voucherUrl: r.voucher_url, remark: r.remark,
@@ -1474,6 +1493,12 @@ const SPECS = [
       return {
         user_id: a.userId, balance: a.balance || 0,
         total_in: a.totalIn || 0, total_out: a.totalOut || 0,
+        /*
+         * 透支标记（2026-12-04 补）：原先 to() 不写、from() 不读，
+         * MySQL 驱动下 acc.overdraft 恒为 undefined，掉回只认 balance<0。
+         * 加这一列后「追偿未清不清旗」才真的成立。
+         */
+        overdraft: a.overdraft ? 1 : 0,
         version: Number(a.version || 0),
         create_time: a.createTime || '', update_time: a.updateTime || '',
       };
@@ -1482,6 +1507,7 @@ const SPECS = [
       return {
         userId: Number(r.user_id), balance: Number(r.balance),
         totalIn: Number(r.total_in), totalOut: Number(r.total_out),
+        overdraft: Number(r.overdraft || 0) === 1,
         version: Number(r.version || 0), _versionLoaded: Number(r.version || 0),
         createTime: r.create_time, updateTime: r.update_time,
       };
@@ -1739,6 +1765,81 @@ const SPECS = [
       },
     },
     {
+      /*
+       * 协议同意记录（2026-12-10）。
+       * 只增不改：同一个人每次重新同意新增一行，绝不 UPDATE 覆盖 ——
+       * 合规要能回答「他 11 月同意的是哪一版」，覆盖就答不了。
+       * 版本字段由服务端 agreementDocs 定义后写入，不接前端上报。
+       */
+      collection: 'agreementConsents', table: 'agreement_consents', pk: 'consent_id',
+      to: function (x) {
+        return {
+          consent_id: x.consentId,
+          user_id: Number(x.userId || 0),
+          bundle_version: x.bundleVersion || '',
+          versions_json: x.versionsJson || null,
+          source: x.source || 'mp',
+          scene: x.scene || '',
+          ip: x.ip || '',
+          ua: x.ua || '',
+          revoked: Number(x.revoked || 0),
+          revoke_time: Number(x.revokeTime || 0),
+          create_time: Number(x.createTime || 0),
+        };
+      },
+      from: function (r) {
+        return {
+          consentId: Number(r.consent_id),
+          userId: Number(r.user_id || 0),
+          bundleVersion: r.bundle_version || '',
+          versionsJson: r.versions_json || '',
+          source: r.source || 'mp',
+          scene: r.scene || '',
+          ip: r.ip || '',
+          ua: r.ua || '',
+          revoked: Number(r.revoked || 0),
+          revokeTime: Number(r.revoke_time || 0),
+          createTime: Number(r.create_time || 0),
+        };
+      },
+    },
+    {
+      // ---- L4（2026-12-15）：爱心捐赠协议签署留档 ----
+      /*
+       * 与 agreementConsents 分开的原因：那是「平台条款整套 bundle」的同意，
+       * 这里是「捐赠资金出口前」的单独签署件 —— 监管问询时被问的是
+       * 「他捐这笔之前有没有同意捐赠协议」，两件事不能混在一张表里。
+       * 同样只增不改：版本号由服务端 donationAgreement 定义，不接前端上报。
+       */
+      collection: 'donationAgreementConsents', table: 'donation_agreement_consents', pk: 'id',
+      to: function (x) {
+        return {
+          id: x.id,
+          user_id: Number(x.userId || 0),
+          version: x.version || '',
+          scene: x.scene || 'donate',
+          ip: x.ip || '',
+          ua: x.ua || '',
+          revoked: Number(x.revoked || 0),
+          revoke_time: Number(x.revokeTime || 0),
+          create_time: Number(x.createTime || 0),
+        };
+      },
+      from: function (r) {
+        return {
+          id: Number(r.id),
+          userId: Number(r.user_id || 0),
+          version: r.version || '',
+          scene: r.scene || 'donate',
+          ip: r.ip || '',
+          ua: r.ua || '',
+          revoked: Number(r.revoked || 0),
+          revokeTime: Number(r.revoke_time || 0),
+          createTime: Number(r.create_time || 0),
+        };
+      },
+    },
+    {
       // ---- 内容与荣誉（F 批次，2026-10-28）：公益时长申请单 ----
       collection: 'durationOrders', table: 'duration_orders', pk: 'id',
       to: function (x) {
@@ -1873,6 +1974,7 @@ const SPECS = [
         amount: t.amount || 0, balance_after: t.balanceAfter || 0,
         base_fen: t.baseFen || 0, love_rate: t.loveRate || 0,
         ref_no: t.refNo || '', remark: t.remark || '',
+        expire_at: Number(t.expireAt || 0),
         create_time: t.createTime || '',
       };
     },
@@ -1885,6 +1987,7 @@ const SPECS = [
         amount: Number(r.amount), balanceAfter: Number(r.balance_after),
         baseFen: Number(r.base_fen), loveRate: Number(r.love_rate),
         refNo: r.ref_no, remark: r.remark, createTime: r.create_time,
+        expireAt: Number(r.expire_at || 0),
       };
     },
   },
@@ -3020,6 +3123,16 @@ async function ensureBuiltInPermissions() {
     // 不会重灌 seed，必须在这里补，否则新菜单和完整收件入口会持续 403。
     ['OPERATOR', 'order:contact:view'],
     ['OPERATOR', 'user:user:view'],
+    /*
+     * 2026-12-04：内容审核（A40）从 goods:goods:view 拆出专属权限码，
+     * 以及风控大盘（P2）的只读码。
+     * 老库只跑 --schema-only 时不会重灌 seed，不在这里补的话：
+     *   - 运营打开 A40 直接 40302（平台上原本靠 goods:goods:view 才进得去）；
+     *   - 风控大盘接口一律 403（fund:risk:view 从未落过库）。
+     */
+    ['OPERATOR', 'content:audit:view'],
+    ['OPERATOR', 'content:audit:edit'],
+    ['AUDITOR', 'fund:risk:view'],
   ];
   try {
     /**
@@ -3343,6 +3456,13 @@ const COLUMN_MIGRATIONS = [
       { name: 'license_submit_at', ddl: 'ADD COLUMN `license_submit_at` BIGINT NOT NULL DEFAULT 0' },
       { name: 'license_reject_reason', ddl: "ADD COLUMN `license_reject_reason` VARCHAR(255) NOT NULL DEFAULT ''" },
       /*
+       * 店铺公告（2026-12-07，设计稿 M44 底部橙条「冬季蜜源少，本月每日限 20 瓶」）：
+       * 原来 shops 表没有这个字段，商家连一句「本月限量」都发布不出去。
+       * 缺列时 mysqlStore 的整行写入会把 notice 静默丢弃（只写已登记的列），
+       * 表现为「商家填了公告、刷新就没了」—— 必须登记自愈。
+       */
+      { name: 'notice', ddl: "ADD COLUMN `notice` VARCHAR(255) NOT NULL DEFAULT ''" },
+      /*
        * 缺口 4（plans/008）：入驻审核结果。缺列时 shop.js 里 s.auditReason / s.auditTime
        * 写进去被静默丢弃，读回来恒为 '' —— 运营端店详情看不到驳回原因，
        * resubmit 幂等键退化成 Date.now()，重复提交会重复通知。
@@ -3438,6 +3558,8 @@ const COLUMN_MIGRATIONS = [
     table: 'love_transactions',
     columns: [
       { name: 'bucket', ddl: "ADD COLUMN `bucket` VARCHAR(8) NOT NULL DEFAULT ''" },
+      // L8 爱心值有效期：到期时间（毫秒时间戳），0=永久有效
+      { name: 'expire_at', ddl: 'ADD COLUMN `expire_at` BIGINT NOT NULL DEFAULT 0' },
     ],
   },
   {
@@ -3466,6 +3588,8 @@ const COLUMN_MIGRATIONS = [
       { name: 'audit_note', ddl: "ADD COLUMN `audit_note` VARCHAR(255) NOT NULL DEFAULT ''" },
       { name: 'audit_time', ddl: "ADD COLUMN `audit_time` VARCHAR(32) NOT NULL DEFAULT ''" },
       { name: 'audit_admin_name', ddl: "ADD COLUMN `audit_admin_name` VARCHAR(64) NOT NULL DEFAULT ''" },
+      // L4 受益农户：逗号分隔 id 串，存量行空 = 未设置（不追溯）
+      { name: 'beneficiary_farmer_ids', ddl: "ADD COLUMN `beneficiary_farmer_ids` VARCHAR(255) NOT NULL DEFAULT ''" },
     ],
   },
   {
@@ -3553,6 +3677,8 @@ const COLUMN_MIGRATIONS = [
     table: 'love_accounts',
     columns: [
       { name: 'version', ddl: 'ADD COLUMN `version` INT NOT NULL DEFAULT 0' },
+      // 透支标记（2026-12-04）：见 schema.sql 同名列注释
+      { name: 'overdraft', ddl: 'ADD COLUMN `overdraft` TINYINT NOT NULL DEFAULT 0' },
     ],
   },
   {
@@ -3612,6 +3738,55 @@ const COLUMN_MIGRATIONS = [
     table: 'merchant_settlements',
     columns: [
       { name: 'data_version', ddl: 'ADD COLUMN `data_version` INT NOT NULL DEFAULT 1' },
+    ],
+  },
+  /*
+   * 2026-12-04：v0.4 社区电商转型的列漏登记自愈（老库从 v0.3 升级时暴露）。
+   *
+   * 这几列在 schema.sql 里早就有了，但 COLUMN_MIGRATIONS 没登记，于是：
+   *   - 新库（setup_mysql 跑过 schema.sql）一切正常；
+   *   - 老库升级后 `store.init()` 的种子回写会报 `Unknown column 'shop_id'`，
+   *     表现为**服务直接起不来**（启动失败：Unknown column 'shop_id' in 'field list'）。
+   *
+   * 属于《本地回归环境准备》里点名的「三处都要改，少一处就会漏」典型事故，
+   * 补登记后老库启动即自愈，不需要重建库、不会动业务数据。
+   */
+  {
+    table: 'goods',
+    columns: [
+      { name: 'shop_id', ddl: 'ADD COLUMN `shop_id` INT NOT NULL DEFAULT 0' },
+      { name: 'lng', ddl: 'ADD COLUMN `lng` DECIMAL(10,7) NOT NULL DEFAULT 0' },
+      { name: 'lat', ddl: 'ADD COLUMN `lat` DECIMAL(10,7) NOT NULL DEFAULT 0' },
+      { name: 'geo_hash', ddl: "ADD COLUMN `geo_hash` VARCHAR(16) NOT NULL DEFAULT ''" },
+      { name: 'fulfill_types', ddl: 'ADD COLUMN `fulfill_types` JSON NULL' },
+    ],
+  },
+  {
+    table: 'mp_users',
+    columns: [
+      { name: 'invite_code', ddl: "ADD COLUMN `invite_code` VARCHAR(16) NOT NULL DEFAULT ''" },
+      { name: 'inviter_user_id', ddl: 'ADD COLUMN `inviter_user_id` INT NOT NULL DEFAULT 0' },
+    ],
+  },
+  {
+    table: 'addresses',
+    columns: [
+      { name: 'addr_type', ddl: 'ADD COLUMN `addr_type` TINYINT NOT NULL DEFAULT 1' },
+      { name: 'lng', ddl: 'ADD COLUMN `lng` DECIMAL(10,7) NOT NULL DEFAULT 0' },
+      { name: 'lat', ddl: 'ADD COLUMN `lat` DECIMAL(10,7) NOT NULL DEFAULT 0' },
+    ],
+  },
+  {
+    table: 'orders',
+    columns: [
+      { name: 'shop_id', ddl: 'ADD COLUMN `shop_id` INT NOT NULL DEFAULT 0' },
+      { name: 'fulfill_type', ddl: 'ADD COLUMN `fulfill_type` TINYINT NOT NULL DEFAULT 0' },
+      { name: 'deliver_time', ddl: 'ADD COLUMN `deliver_time` BIGINT NULL' },
+      { name: 'delivery_fee', ddl: 'ADD COLUMN `delivery_fee` BIGINT NOT NULL DEFAULT 0' },
+      { name: 'parent_order_no', ddl: "ADD COLUMN `parent_order_no` VARCHAR(32) NOT NULL DEFAULT ''" },
+      { name: 'inviter_user_id', ddl: 'ADD COLUMN `inviter_user_id` INT NOT NULL DEFAULT 0' },
+      // 内容归因（S3）：老库缺列时订单读不回来源视频，看板会一直 0（不会报错 → 更难发现）
+      { name: 'source_story_video_id', ddl: 'ADD COLUMN `source_story_video_id` INT NOT NULL DEFAULT 0' },
     ],
   },
 ];
@@ -3812,6 +3987,27 @@ async function ensureDomainTables() {
      */
     "CREATE TABLE IF NOT EXISTS `order_status_log_archive` LIKE `order_status_log`",
     "CREATE TABLE IF NOT EXISTS `payment_notify_events_archive` LIKE `payment_notify_events`",
+    /*
+     * 协议同意记录（2026-12-10）。与 risk_events 同一个理由必须进启动自愈：
+     * 注册进 SPECS 后 importSnapshot()（reset / 迁移脚本）会 DELETE FROM agreement_consents，
+     * 老库没这张表时冒烟与迁移脚本会直接报「表不存在」。
+     * 列定义与 sql/schema.sql 保持一字不差（audit_roundtrip 按两边差集判红）。
+     */
+    "CREATE TABLE IF NOT EXISTS `agreement_consents` (" +
+      "`consent_id` BIGINT NOT NULL AUTO_INCREMENT," +
+      "`user_id` BIGINT NOT NULL DEFAULT 0," +
+      "`bundle_version` VARCHAR(64) NOT NULL DEFAULT ''," +
+      "`versions_json` TEXT NULL," +
+      "`source` VARCHAR(24) NOT NULL DEFAULT 'mp'," +
+      "`scene` VARCHAR(32) NOT NULL DEFAULT ''," +
+      "`ip` VARCHAR(64) NOT NULL DEFAULT ''," +
+      "`ua` VARCHAR(255) NOT NULL DEFAULT ''," +
+      "`revoked` TINYINT NOT NULL DEFAULT 0," +
+      "`revoke_time` BIGINT NOT NULL DEFAULT 0," +
+      "`create_time` BIGINT NOT NULL DEFAULT 0," +
+      "PRIMARY KEY (`consent_id`)," +
+      "KEY `idx_user_time` (`user_id`,`create_time`)," +
+      "KEY `idx_bundle` (`bundle_version`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
   ];
   for (let i = 0; i < statements.length; i++) await query(statements[i]);
   try {

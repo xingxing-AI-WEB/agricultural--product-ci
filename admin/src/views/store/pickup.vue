@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { storeApi, type FarmerStoreItem, type PickupPointItem } from '@/api/store'
-import { PERM, type Tone } from '@/config/constants'
+import { BIZ, PERM, type Tone } from '@/config/constants'
 import { isValidBusinessHours, isValidPhone } from '@/utils/validation'
 import PanelCard from '@/components/PanelCard.vue'
 import Pager from '@/components/Pager.vue'
@@ -18,6 +18,8 @@ const total = ref(0)
 const pageNum = ref(1)
 const pageSize = ref(20)
 const visible = ref(false)
+/** 保存中：防双击重复创建履约点（QA 一般项） */
+const saving = ref(false)
 const hasSavedPhone = ref(false)
 /** 编辑时展示已配置的脱敏号码（设计稿：已配置（138****8001），留空则不修改） */
 const savedPhoneMask = ref('')
@@ -68,7 +70,7 @@ async function load(): Promise<void> {
 }
 
 async function loadStores(): Promise<void> {
-  const res = await storeApi.list({ pageNum: 1, pageSize: 100 })
+  const res = await storeApi.list({ pageNum: 1, pageSize: BIZ.MAX_PAGE_SIZE })
   stores.value = res.list
 }
 
@@ -204,10 +206,17 @@ async function save(): Promise<void> {
   const payload: Record<string, unknown> = { ...form, businessHours }
   // 电话留空 = 不修改原号码（服务端对 undefined 不落库）
   if (!form.contactPhone.trim()) delete payload.contactPhone
-  await storeApi.savePoint(payload)
-  ElMessage.success('履约点已保存')
-  visible.value = false
-  load()
+  // QA 一般项：保存按钮此前无 loading —— 双击会重复创建履约点
+  if (saving.value) return
+  saving.value = true
+  try {
+    await storeApi.savePoint(payload)
+    ElMessage.success('履约点已保存')
+    visible.value = false
+    load()
+  } finally {
+    saving.value = false
+  }
 }
 
 onMounted(async () => {
@@ -355,7 +364,7 @@ onMounted(async () => {
       </el-form>
       <template #footer>
         <el-button @click="visible = false">取消</el-button>
-        <el-button type="primary" @click="save">保存</el-button>
+        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
       </template>
     </el-dialog>
   </div>

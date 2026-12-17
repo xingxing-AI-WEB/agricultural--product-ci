@@ -25,7 +25,38 @@ except Exception:
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, '..'))
-NODE = r"C:\Users\EDY\.workbuddy\binaries\node\versions\22.22.2-6\node.exe"
+
+
+def _find_node():
+    """
+    定位 node 可执行文件。
+
+    2026-12-07：原来硬编码
+    `C:\\Users\\EDY\\.workbuddy\\binaries\\node\\versions\\22.22.2-6\\node.exe`
+    —— 那个版本目录被删掉后整脚本直接 FileNotFoundError 崩掉，
+    报错还是 subprocess 的 CreateProcess 栈，看不出是「node 找不到」。
+    改成按顺序探测：环境变量 → PATH → workbuddy 现有版本目录。
+    """
+    env = os.environ.get('XZ_NODE')
+    if env and os.path.exists(env):
+        return env
+    import shutil
+    on_path = shutil.which('node')
+    if on_path:
+        return on_path
+    base = os.path.expanduser(r'~\.workbuddy\binaries\node\versions')
+    if os.path.isdir(base):
+        cands = []
+        for d in os.listdir(base):
+            p = os.path.join(base, d, 'node.exe')
+            if os.path.exists(p):
+                cands.append(p)
+        if cands:
+            return sorted(cands, reverse=True)[0]
+    return 'node'
+
+
+NODE = _find_node()
 
 errors = []
 warns = []
@@ -117,6 +148,151 @@ for wxml in collect('**/*.wxml'):
                      'picker-view', 'rich-text', 'web-view'):
                 continue
             errors.append(f'[组件未声明] {rel(wxml)} 使用了 <{t}> 但未在 {rel(jf)} 的 usingComponents 中声明')
+
+# ---------- 5b. WXML 标签配对（2026-12-07 新增）----------
+# 背景：order-list/index.wxml 从 d3bb93b 起就少一个 </view>（.olist 未闭合），
+# 微信开发者工具直接报 "end tag missing"。本文件此前只查组件声明、不查标签配对，
+# 所以静态校验一直是绿的 —— 这类错误只能在真机/工具里编译时炸，排查成本很高。
+#
+# 规则（wxml 近似 HTML）：
+#   - <tag ... /> 自闭合，忽略
+#   - <tag ...> 入栈；</tag> 必须与栈顶同名
+#   - 注释 <!-- --> 整段剔除（否则里面的示例标签会干扰）
+def _check_wxml_tags(txt):
+    body = re.sub(r'<!--[\s\S]*?-->', lambda m: re.sub(r'[^\n]', ' ', m.group(0)), txt)
+    stack, errs = [], []
+    for m in re.finditer(r'</?([a-zA-Z][a-zA-Z0-9-]*)((?:[^>"\']|"[^"]*"|\'[^\']*\')*?)(/?)>', body):
+        tag, self_close, is_close = m.group(1), m.group(3) == '/', m.group(0).startswith('</')
+        line = body[:m.start()].count('\n') + 1
+        if self_close:
+            continue
+        if is_close:
+            if not stack:
+                errs.append(f'L{line} 多余的 </{tag}>')
+                continue
+            if stack[-1][0] != tag:
+                errs.append(f'L{line} </{tag}> 与 L{stack[-1][1]} <{stack[-1][0]}> 不匹配')
+                idx = next((i for i in range(len(stack) - 1, -1, -1) if stack[i][0] == tag), None)
+                if idx is not None:
+                    del stack[idx:]
+                continue
+            stack.pop()
+        else:
+            stack.append((tag, line))
+    for tag, line in stack:
+        errs.append(f'L{line} <{tag}> 未闭合')
+    return errs
+
+
+for wxml in collect('**/*.wxml'):
+    for _e in _check_wxml_tags(read(wxml))[:5]:
+        errors.append(f'[WXML标签] {rel(wxml)} {_e}')
+
+# ---------- 5c. WXML 属性里的 {{ }} 配对（2026-12-07 新增）----------
+# 背景：farmer-story/index.wxml 写过 lazy-load="{{true}"（少一个右花括号），
+# 微信开发者工具报 "Bad value with message: did you forget }}, or \""。
+# 这类错误在源码里肉眼极难发现（只差一个字符），但编译直接失败。
+# 上面的标签配对检查抓不到它（标签本身是配对的），所以单独查花括号。
+
+
+def _check_wxml_braces(txt):
+    body = re.sub(r'<!--[\s\S]*?-->', lambda m: re.sub(r'[^\n]', ' ', m.group(0)), txt)
+    errs = []
+    for m in re.finditer(r'<([a-zA-Z][a-zA-Z0-9-]*)((?:[^>"\']|"[^"]*"|\'[^\']*\')*?)/?>', body):
+        attrs = m.group(2) or ''
+        line = body[:m.start()].count('\n') + 1
+        o, c = attrs.count('{{'), attrs.count('}}')
+        if o != c:
+            errs.append(f'L{line} <{m.group(1)}> 属性里 {{{{ 有 {o} 个、}}}} 有 {c} 个')
+        elif re.search(r'"\{\{[^}]*\}"(?=\s|/|>)', attrs):
+            errs.append(f'L{line} <{m.group(1)}> 属性值 "{{{{…}}" 花括号不成对')
+    return errs
+
+
+for wxml in collect('**/*.wxml'):
+    for _e in _check_wxml_braces(read(wxml))[:5]:
+        errors.append(f'[WXML花括号] {rel(wxml)} {_e}')
+
+# ---------- 5d. 事件绑定必须有 handler / api 方法必须存在（2026-12-07 新增）----------
+# 背景：farmer-story 的「查看全部 ›」绑了 onOpenSupporters，但 JS 里从没定义过 ——
+# 用户点了完全没反应，控制台只有一行 "does not have a method"，静态校验却全绿。
+# 这两类断链只能靠交叉比对发现，所以固化进门禁。
+def _js_handlers(js_text):
+    names = set()
+    for pat in (
+        r'(?m)^\s{0,8}([a-zA-Z_$][\w$]*)\s*:\s*(?:async\s*)?function\s*\(',
+        r'(?m)^\s{0,8}([a-zA-Z_$][\w$]*)\s*\([^)]*\)\s*\{',
+        r'(?:const|let|var)\s+([a-zA-Z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function|\()',
+    ):
+        names.update(re.findall(pat, js_text))
+    return names
+
+
+_BIND_RE = re.compile(
+    r'(?:bind|catch|capture-bind|capture-catch)[:]?[a-zA-Z]+\s*=\s*"([^"{}]+)"')
+
+for wxml in collect('**/*.wxml'):
+    js_path = wxml[:-5] + '.js'
+    if not os.path.exists(js_path):
+        continue
+    txt = re.sub(r'<!--[\s\S]*?-->', '', read(wxml))
+    have = _js_handlers(read(js_path))
+    for _m in _BIND_RE.finditer(txt):
+        _name = _m.group(1).strip()
+        if not _name:
+            continue
+        if _name not in have:
+            _line = txt[:_m.start()].count('\n') + 1
+            errors.append(f'[事件未定义] {rel(wxml)}:{_line} 绑定了 {_name}() 但 JS 里没有这个方法')
+
+_api_src = read(os.path.join(ROOT, 'api', 'mp.js'))
+_api_names = set(re.findall(r'(?m)^\s{2}([a-zA-Z_$][\w$]*)\s*:\s*function', _api_src))
+_api_names.update(re.findall(r'(?m)^\s{2}([a-zA-Z_$][\w$]*)\s*\([^)]*\)\s*\{', _api_src))
+for _js in collect('pages/**/*.js') + collect('components/**/*.js'):
+    _txt = read(_js)
+    for _m in re.finditer(r'\bapi\.([a-zA-Z_$][\w$]*)\s*\(', _txt):
+        if _m.group(1) not in _api_names:
+            _line = _txt[:_m.start()].count('\n') + 1
+            errors.append(f'[接口不存在] {rel(_js)}:{_line} 调用了 api.{_m.group(1)}() 但 api/mp.js 未导出')
+
+# ---------- 5e. WXML 不许用非内置的 HTML 标签（2026-12-07 新增）----------
+# 背景：love-project-detail 用过 `<b>¥68,420</b>` —— 但 WXML 没有 b 内置组件，
+# 真机上它是未知标签，配套的 `.pd-stats b { font-size: 28rpx }` 样式不生效，
+# 三个数字退回默认字号，「已筹/目标/人支持」全部挤成一行。JS 语法没问题、
+# 组件声明检查也查不出来（它只查带连字符的自定义组件）。
+_WXML_BUILTIN = {
+    'view', 'text', 'image', 'button', 'input', 'textarea', 'switch', 'slider',
+    'picker', 'picker-view', 'picker-view-column', 'scroll-view', 'swiper',
+    'swiper-item', 'navigator', 'block', 'template', 'import', 'include', 'slot',
+    'video', 'audio', 'camera', 'canvas', 'map', 'web-view', 'rich-text',
+    'progress', 'icon', 'label', 'form', 'checkbox', 'checkbox-group', 'radio',
+    'radio-group', 'open-data', 'movable-area', 'movable-view', 'cover-view',
+    'cover-image', 'ad', 'ad-custom', 'official-account', 'functional-page-navigator',
+    'login', 'live-player', 'live-pusher', 'page-container', 'share-element',
+    'match-media', 'keyboard-accessory', 'page-meta', 'navigation-bar',
+    'root-portal', 'channel-live', 'channel-video', 'voip-room', 'editor', 'svg',
+    # SVG 子元素：<svg> 内部允许直接写 path/circle/g/rect 等，
+    # 它们不在 WXML 组件体系里，但作为 svg 的子节点是合法的（love-sprout 这么用）
+    'path', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'rect', 'g',
+    'defs', 'use', 'linearGradient', 'radialGradient', 'stop', 'textPath',
+    'clipPath', 'mask', 'pattern', 'filter', 'feGaussianBlur', 'image',
+}
+for _wxml in collect('**/*.wxml'):
+    _txt = re.sub(r'<!--[\s\S]*?-->', '', read(_wxml))
+    _jf = _wxml[:-5] + '.json'
+    _declared = set()
+    if os.path.exists(_jf):
+        try:
+            _declared = set((json.loads(read(_jf)).get('usingComponents') or {}).keys())
+        except Exception:
+            _declared = set()
+    for _m in re.finditer(r'<([a-zA-Z][a-zA-Z0-9-]*)[\s/>]', _txt):
+        _t = _m.group(1)
+        if _t in _WXML_BUILTIN or _t in _declared:
+            continue
+        _line = _txt[:_m.start()].count('\n') + 1
+        errors.append(
+            f'[非内置标签] {rel(_wxml)}:{_line} <{_t}> 不是 WXML 内置组件，也不是已声明的自定义组件')
 
 # ---------- 6. 图标类 ----------
 icons_css = read(os.path.join(ROOT, 'utils', 'icons.wxss'))

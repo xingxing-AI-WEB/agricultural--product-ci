@@ -384,12 +384,41 @@ function charityProjectView(row: CharityProjectRow) {
   const donations = db.donations.filter((x) => donationProjectId(x) === row.projectId)
   const raisedFen = donations.reduce((s, x) => s + num(x.amountFen), 0)
   const supporters = new Set(donations.map((x) => x.userId)).size
+  /* L4：受益农户视图（与 server charityProject.viewOf 同构；名称取 mock 农户表，取不到退回 id） */
+  const benefIds = String(row.beneficiaryFarmerIds || '')
+    .split(',')
+    .map((x) => Number(x))
+    .filter((x) => x > 0)
   return {
     ...row,
     raisedFen,
     supporters,
     progress: row.goalFen > 0 ? Math.min(100, Math.round((raisedFen / row.goalFen) * 100)) : 0,
+    beneficiaryFarmerIds: benefIds.join(','),
+    beneficiaries: benefIds.map((fid) => {
+      const f = db.farmers.find((x) => Number(x.id) === fid)
+      return {
+        farmerId: fid,
+        name: f?.name ?? `农户 ${fid}`,
+        regionText: f?.region ?? '',
+        disabilityType: f?.disabilityType ?? '',
+      }
+    }),
   }
+}
+
+/** L4：捐赠协议当前版本（与 server/src/donationAgreement.js 保持一致） */
+const DONATION_AGREEMENT_VERSION = 'v1.0'
+
+/** L4：受益农户入参归一（数组/逗号串 → 去重正整数逗号串），与 server beneficiaryIdsOf 同口径 */
+function benefIdsOf(raw: unknown): string {
+  const list = Array.isArray(raw) ? raw : String(raw ?? '').split(',')
+  const out: number[] = []
+  list.forEach((x) => {
+    const id = Number(String(x).trim())
+    if (id > 0 && !out.includes(id)) out.push(id)
+  })
+  return out.join(',')
 }
 
 function riskEventView(x: RiskEventRow) {
@@ -1456,8 +1485,8 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       const requested = num(data.projectId ?? data.id)
       const row = requested ? db.charityProjects.find((x) => x.projectId === requested) : undefined
       const before = row ? { ...row } : null
-      // 关键内容字段改动才触发重审（与 server AUDIT_KEY_FIELDS 对齐）
-      const keyFields = ['title', 'cover', 'goalFen', 'startTime', 'endTime'] as const
+      // 关键内容字段改动才触发重审（与 server AUDIT_KEY_FIELDS 对齐；L4 起含受益农户）
+      const keyFields = ['title', 'cover', 'goalFen', 'startTime', 'endTime', 'beneficiaryFarmerIds'] as const
       const touched =
         !before ||
         keyFields.some((k) => String(before![k] ?? '') !== String((data as Record<string, unknown>)[k] ?? ''))
@@ -1484,6 +1513,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
           sort: num(data.sort),
           startTime: str(data.startTime),
           endTime: str(data.endTime),
+          beneficiaryFarmerIds: benefIdsOf(data.beneficiaryFarmerIds),
           updateTime: nowText(),
           ...(touched ? auditFields() : { auditStatus: 0, auditNote: '', auditTime: '', auditAdminName: '' }),
         }
@@ -1502,6 +1532,7 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
           sort: num(data.sort),
           startTime: str(data.startTime),
           endTime: str(data.endTime),
+          beneficiaryFarmerIds: benefIdsOf(data.beneficiaryFarmerIds),
           updateTime: nowText(),
         })
         if (touched) Object.assign(row, auditFields())
@@ -1567,6 +1598,61 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
         String(row.projectId), row.title, before, { auditStatus: row.auditStatus, note })
       save()
       return ok(charityProjectView(row)) as MockResult<T>
+    }
+    /* ---- L4（2026-12-15）：爱心捐赠协议签署留档（只读） ---- */
+    case 'GET /agreement/donations': {
+      const deny = need('agreement:view')
+      if (deny) return deny as MockResult<T>
+      const q = (data ?? {}) as Record<string, unknown>
+      const rows = (db.donationAgreementConsents || [])
+        .filter((r) => {
+          const uid = str(q.userId)
+          if (uid && Number(r.userId) !== Number(uid)) return false
+          if (Number(q.onlyRevoked) === 1 && Number(r.revoked) !== 1) return false
+          return true
+        })
+        .slice()
+        .sort((a, b) => Number(b.createTime) - Number(a.createTime))
+      const list = rows.map((r) => ({
+        id: Number(r.id),
+        userId: Number(r.userId),
+        nickname: maskNickname(db, Number(r.userId)),
+        version: str(r.version),
+        scene: str(r.scene),
+        ip: str(r.ip),
+        ua: str(r.ua),
+        revoked: Number(r.revoked) === 1,
+        revokeTime: Number(r.revokeTime ?? 0),
+        createTime: Number(r.createTime ?? 0),
+        createTimeText: Number(r.createTime) ? nowText() : '',
+        revokeTimeText: Number(r.revokeTime) ? nowText() : '',
+        isCurrent: str(r.version) === DONATION_AGREEMENT_VERSION,
+      }))
+      return ok({
+        list,
+        total: list.length,
+        pageNum: num(q.pageNum, 1),
+        pageSize: num(q.pageSize, 20),
+        version: DONATION_AGREEMENT_VERSION,
+        title: '爱心捐赠协议',
+      }) as MockResult<T>
+    }
+    case 'GET /agreement/donations/summary': {
+      const deny = need('agreement:view')
+      if (deny) return deny as MockResult<T>
+      const rows = db.donationAgreementConsents || []
+      const users = new Set(rows.map((r) => Number(r.userId))).size
+      return ok({
+        summary: {
+          total: rows.length,
+          valid: rows.filter((r) => Number(r.revoked) !== 1).length,
+          revoked: rows.filter((r) => Number(r.revoked) === 1).length,
+          users,
+          currentVersion: rows.filter((r) => Number(r.revoked) !== 1 && str(r.version) === DONATION_AGREEMENT_VERSION).length,
+          version: DONATION_AGREEMENT_VERSION,
+        },
+        doc: { version: DONATION_AGREEMENT_VERSION, title: '爱心捐赠协议' },
+      }) as MockResult<T>
     }
     case 'GET /charity/projects/reconciliation': {
       const deny = need('charity:content:view')
@@ -3616,6 +3702,26 @@ export async function handleMockRequest<T = unknown>(options: MockRequestOptions
       const deny = need('content:exposure:view')
       if (deny) return deny as MockResult<T>
       return ok(paginate([], num(params.pageNum, 1), num(params.pageSize, 20))) as MockResult<T>
+    }
+    /* 内容数据看板（S3/C3）：mock 环境没有真实设备埋点，回空数据（页面显示空态） */
+    case 'GET /content-stats/overview': {
+      const deny = need('stats:stats:view')
+      if (deny) return deny as MockResult<T>
+      const empty = {
+        exposure: 0, play: 0, playRate: 0, complete: 0, completeRate: 0, avgDwellSec: 0,
+        toStore: 0, storeRate: 0, share: 0, skip: 0, orderCount: 0, orderAmountFen: 0, orderRate: 0,
+      }
+      return ok({
+        range: str(params.range, '30d'),
+        window: { start: 0, end: Date.now() },
+        summary: empty,
+        videos: [], farmers: [], goods: [],
+      }) as MockResult<T>
+    }
+    case 'GET /content-stats/boost-roi': {
+      const deny = need('content:exposure:view')
+      if (deny) return deny as MockResult<T>
+      return ok({ rows: [] }) as MockResult<T>
     }
     case 'POST /exposure-order/cancel': {
       const deny = need('content:exposure:edit')

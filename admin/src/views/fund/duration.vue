@@ -102,6 +102,22 @@ async function onReview(): Promise<void> {
     ElMessage.warning('拒绝时请填写原因（用户端可见）')
     return
   }
+  /*
+   * QA 阻塞项：「通过发放」会扣减用户爱心值（资金动作），此前点「确认」直接执行，
+   * 没有任何二次确认 —— 发放侧有确认、审核侧漏了。拒绝不扣值，不加确认。
+   */
+  if (reviewDialog.action === 'pass') {
+    try {
+      await ElMessageBox.confirm(
+        `确认通过「${row.userName || '用户 ' + row.userId}」的兑换申请？\n\n` +
+          `将扣减 ${row.amount} 爱心值并发放 ${row.hours} 小时公益时长，发放后不可撤回。`,
+        '审核通过（扣爱心值）',
+        { confirmButtonText: '确认通过', cancelButtonText: '再核一下', type: 'warning' },
+      )
+    } catch {
+      return // 用户取消
+    }
+  }
   reviewing.value = true
   try {
     const res = await loveApi.reviewDuration({
@@ -143,13 +159,21 @@ function newRequestNo(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
 }
 
+/*
+ * QA 严重项：幂等键此前随弹窗生命周期 —— 断网后重开弹窗会拿到新 requestNo，
+ * 服务端判为新发放 → 重复发放。改为「一次业务操作一个键」：
+ * 提交失败保留原键供重试，成功后才允许下一次发放换新键。
+ */
+let pendingRequestNo = ''
+
 function openGrant(): void {
   grantDialog.userId = 0
   grantUser.value = null
   grantDialog.hours = 1
   grantDialog.reason = ''
   grantDialog.confirmed = false
-  grantDialog.requestNo = newRequestNo()
+  if (!pendingRequestNo) pendingRequestNo = newRequestNo()
+  grantDialog.requestNo = pendingRequestNo
   grantDialog.visible = true
 }
 
@@ -193,8 +217,12 @@ async function submitGrant(): Promise<void> {
       requestNo: grantDialog.requestNo,
     })
     grantDialog.visible = false
+    // 成功后才换新键：本次业务操作完成，下一次发放才是新操作
+    pendingRequestNo = ''
     ElMessage.success(
-      `已向 ${res.nickname || who} 发放 ${res.hours} 小时，该用户当前共 ${res.balance} 小时`,
+      res.duplicated
+        ? `该笔发放已记录（幂等重试，未重复发放）`
+        : `已向 ${res.nickname || who} 发放 ${res.hours} 小时，该用户当前共 ${res.balance} 小时`,
     )
     load()
   } finally {

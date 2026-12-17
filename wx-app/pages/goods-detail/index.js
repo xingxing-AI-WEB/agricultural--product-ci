@@ -11,12 +11,15 @@
 const api = require('../../api/mp');
 const money = require('../../utils/money');
 const track = require('../../utils/track');
+const util = require('../../utils/util');
 const config = require('../../config/index');
 
 Page({
   data: {
     goodsId: '',
     from: '',
+    /** 内容归因（S3）：来源故事视频 id；为空表示非故事流入口 */
+    sourceStoryVideoId: '',
     statusBarHeight: 20,
     navTotalHeight: 64,
     capsuleWidth: 96,
@@ -35,6 +38,14 @@ Page({
      */
     media: [],
     mediaIndex: 0,
+    /*
+     * QA 一般项：以下三个只在 setData 里写、data 未声明 ——
+     * merchant 被 wxml 的 `wx:if="{{merchant && merchant.licenseDisclosed}}"` 直接读，
+     * 首帧 undefined 虽不报错但会让证照区块先空一下。显式声明便于维护与调试。
+     */
+    shopId: 0,
+    fulfillTypes: [],
+    merchant: null,
     /** 视频默认静音自动播放（微信环境带声自动播放体验差且易触发平台限制）；用户切换后本页保持选择 */
     videoMuted: true,
     videoPlaying: false,
@@ -57,6 +68,8 @@ Page({
     reviewsFailed: false,
     /** 发货地 / 发货时效 / 快递公司 */
     shippingInfo: null,
+    /** 售后政策（F2）：{ generalDays, damageWindowDays, damageEnabled }，服务端按平台设置下发 */
+    afterSalePolicy: null,
     tags: [],
     services: [],
     desc: '',
@@ -89,6 +102,8 @@ Page({
     this.setData({
       goodsId: (query && query.goodsId) || '',
       from: (query && query.from) || 'home_rec',
+      // 内容归因（S3）：从故事流进来的来源视频 id（下单时定格到订单）
+      sourceStoryVideoId: (query && query.storyVideoId) || '',
       // 2026-11-26（修复①）：记住入口链接带的推荐码，分享出去时透传。
       // 之前分享链是「小摊→详情→分享」，推荐码在第二跳就丢了，
       // 从详情页分享出去的商品无法建立推荐关系。
@@ -162,8 +177,9 @@ Page({
             return {
               key: m.type === 'video' ? 'video' : 'img' + i,
               type: m.type,
-              // 图片沿用现有口径原样透传（种子图为包内路径）；视频/封面需补 baseUrl 才能真机加载
-              url: m.type === 'video' ? absVideo(m.url) : m.url,
+              // QA 严重项：图片此前原样透传，服务端 /uploads/... 被当包内路径解析而破图；
+              // /uploads 需拼 baseUrl，/assets（种子图）保持包内路径
+              url: m.type === 'video' ? absVideo(m.url) : util.serverAssetUrl(m.url),
               posterUrl: m.type === 'video' ? absVideo(m.posterUrl) : '',
             };
           });
@@ -190,6 +206,7 @@ Page({
           sellingPoint: d.sellingPoint || '',
           reviewSummary: d.reviewSummary || { count: 0, goodRate: 0, avgText: '暂无评价' },
           shippingInfo: d.shippingInfo || null,
+          afterSalePolicy: d.afterSalePolicy || null,
           tags: d.tags || [],
           services: d.services || [],
           desc: d.desc || '',
@@ -501,7 +518,9 @@ Page({
         '&skuId=' +
         sku.skuId +
         '&qty=' +
-        this.data.qty,
+        this.data.qty +
+        // 内容归因（S3）：把来源视频带进下单页，下单时定格到订单
+        (this.data.sourceStoryVideoId ? '&storyVideoId=' + this.data.sourceStoryVideoId : ''),
     });
   },
 
@@ -512,7 +531,7 @@ Page({
     wx.navigateTo({ url: '/pages/farmer-story/index?farmerId=' + this.data.farmer.farmerId });
   },
 
-  /** 进店：按 farmerId 列该农户全部在售商品（没故事也能进店，不把入口做成死链） */
+  /** 进店：跳店铺主页（设计稿 M44，2026-12-07）——「进店」应看到店铺而非一串商品 */
   onEnterFarmerShop: function () {
     const farmer = this.data.farmer || {};
     if (!farmer.farmerId) {
@@ -521,8 +540,7 @@ Page({
     }
     track.track('store_view', { farmerId: farmer.farmerId, from: 'goods_detail' }, 'goods-detail');
     wx.navigateTo({
-      url: '/pages/goods-list/index?farmerId=' + farmer.farmerId +
-        '&farmerName=' + encodeURIComponent(farmer.name || ''),
+      url: '/pages/shop-home/index?farmerId=' + farmer.farmerId,
     });
   },
 
@@ -589,7 +607,7 @@ Page({
     return {
       title: this.data.name || '乡善集 · 乡里的好农货',
       path: code ? base + '&inviteCode=' + code : base,
-      imageUrl: this.data.images[0] || '',
+      imageUrl: util.serverAssetUrl(this.data.images[0]),
     };
   },
 });

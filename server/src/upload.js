@@ -23,6 +23,23 @@ const MAX_BYTES = 2 * 1024 * 1024;
 
 const EXT_WHITELIST = { jpg: 'jpg', jpeg: 'jpg', png: 'png', webp: 'webp', gif: 'gif' };
 
+/**
+ * 按文件头（magic bytes）判型 —— QA 严重项：
+ * 小程序临时文件路径没有扩展名，客户端猜的 ext 恒回落 jpg，
+ * PNG 字节会被存成 .jpg 并以 image/jpeg 提供（浏览器还能显示，运营核对时 mime 与扩展名打架）。
+ * 能识别的文件头一律以真实类型落盘；识别不出再回退调用方给的 ext（保持旧行为）。
+ */
+function sniffImageExt(buf) {
+  if (!buf || buf.length < 12) return null;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'png';
+  if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) return 'gif';
+  // WEBP：RIFF....WEBP
+  if (buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 &&
+    buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50) return 'webp';
+  return null;
+}
+
 function ensureDir() {
   fs.mkdirSync(ROOT, { recursive: true });
 }
@@ -35,9 +52,6 @@ function ensureDir() {
  * @returns {Promise<string>} 相对访问路径，如 /uploads/avatar-1.jpg
  */
 async function saveImage(name, base64, ext, maxBytes) {
-  const safeExt = EXT_WHITELIST[String(ext || '').toLowerCase().replace(/^\./, '')];
-  if (!safeExt) throw bizError(40008, '不支持的图片格式（仅支持 jpg/png/webp/gif）');
-
   const raw = String(base64 || '').replace(/^data:image\/[a-z+]+;base64,/i, '');
   if (!raw) throw bizError(40008, '缺少图片内容');
 
@@ -48,6 +62,12 @@ async function saveImage(name, base64, ext, maxBytes) {
     throw bizError(40008, '图片内容不是合法的 base64');
   }
   if (!buf.length) throw bizError(40008, '图片内容为空');
+
+  // 真实类型优先（magic bytes），识别不出才信调用方给的 ext
+  const sniffed = sniffImageExt(buf);
+  const safeExt = EXT_WHITELIST[sniffed || String(ext || '').toLowerCase().replace(/^\./, '')];
+  if (!safeExt) throw bizError(40008, '不支持的图片格式（仅支持 jpg/png/webp/gif）');
+
   const limit = Number(maxBytes) > 0 ? Number(maxBytes) : MAX_BYTES;
   if (buf.length > limit) {
     throw bizError(40008, '图片不能超过 ' + Math.round(limit / 1024) + 'KB');

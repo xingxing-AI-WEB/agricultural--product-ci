@@ -63,6 +63,8 @@ const PROJECT = {
     { date: '2026-11-01', title: '蔬菜基地滴灌改造完成', text: '王阿姨基地 120 米老化滴灌软管更换完毕，浇水时间省了一半。' },
     { date: '2026-10-28', title: '首批防护装备发放', text: '赵大叔果园的防滑手套与果剪袋已全部发放，本季采摘零打滑。' },
   ],
+  /** L4 受益农户（与真实服务端 charityProjects.beneficiaryFarmerIds 同口径，逗号串/数组均可） */
+  beneficiaryFarmerIds: [1, 2],
 };
 
 /** 金额分 → 元文本（保留 1 位小数，整数不带 .0） */
@@ -281,6 +283,42 @@ function ok(data) {
 function fail(code, message) {
   return { code: code, message: message, data: null, traceId: 'mock-' + Date.now() };
 }
+
+/* ---------------- 协议文档版本（与 server/src/agreementDocs.js 同口径） ----------------
+ * 两处漂移的后果：mock 里用户看到 v1.2、真实服务端记录成 v1.3，
+ * 开发环境测出来的「已同意」到线上又要求重签。
+ * 改这里必须同步 server/src/agreementDocs.js（smoke_agreement_consent 会断言前后端一致）。
+ */
+function agreementDocsOf() {
+  return [
+    { key: 'service', title: '用户服务协议', version: 'v1.2' },
+    { key: 'privacy', title: '隐私政策', version: 'v1.3' },
+    { key: 'love', title: '爱心值规则', version: 'v1.1' },
+    { key: 'farmer', title: '农户认证与授权说明', version: 'v1.0' },
+    { key: 'trade', title: '平台交易与售后标准', version: 'v1.0' },
+  ];
+}
+
+function agreementBundle(docs) {
+  return (docs || agreementDocsOf()).map(function (x) { return x.key + '@' + x.version; }).join('|');
+}
+
+/**
+ * 爱心捐赠协议（L4）：与 server/src/donationAgreement.js 同版本、同正文。
+ * 改一处必须同步另一处（smoke_love_donation_agreement 会断言前后端口径一致）。
+ */
+const DONATION_AGREEMENT = {
+  version: 'v1.0',
+  title: '爱心捐赠协议',
+  sections: [
+    { key: 'nature', title: '一、捐赠性质', body: '你在此确认：本次捐出的爱心值是你在平台内通过卖货回馈、推荐奖励等途径合法获得的虚拟权益，捐赠系无偿、自愿行为，不构成任何形式的购买、投资或对价交换。捐赠完成后爱心值即从你的账户扣除，并转入平台公益池或定向农户账户。' },
+    { key: 'irrevocable', title: '二、不可撤回', body: '捐赠一经提交即时生效、不可撤回、不可撤销。这与「换零钱」（先扣减、经运营审核打款、可拒绝退回）有本质区别：捐赠是即时进入公益用途的支出，不存在审核缓冲期。请在提交前确认捐赠对象与数量。' },
+    { key: 'usage', title: '三、资金用途与公示', body: '捐赠折算金额按平台规则拆分为平台公益池与农户/商家两部分，用于助残帮扶（如农具、防护用品、生产设施等具体支出）。平台在公益项目页公示已筹金额、支持人数、帮扶成果与项目动态；帮扶成果由运营核实后录入，可能因实际情况调整形式但不会改变公益用途。' },
+    { key: 'tax', title: '四、票据与税收', body: '本捐赠为平台内的虚拟权益捐赠，不开具公益事业捐赠票据，也不作为个人所得税税前扣除凭证。如需可留存的纪念凭证，平台会为你生成电子感谢卡（证书），可在「我的证书」查看。' },
+    { key: 'privacy', title: '五、信息展示', body: '你的昵称会在项目支持墙以脱敏形式展示（如「爱**户」），捐赠金额以折算后的元展示；祝福语仅随捐赠留档，不公开展示。我们不会公开你的手机号、地址或认证材料。' },
+    { key: 'minor', title: '六、行为能力', body: '你确认已年满 18 周岁且具备完全民事行为能力。若你不具备，请在监护人陪同下阅读并由监护人代为同意。' },
+  ],
+};
 
 /* ---------------- 商家主体证照（与 server/src/shopLicense.js 同口径的瘦身版） ---------------- */
 
@@ -525,6 +563,12 @@ function buildInitialReviews(goods) {
 
 function briefGoods(g, d) {
   const summary = reviewSummaryOf(d, g);
+  // 农户档案（只取展示用的两个字段，见返回值注释）
+  const mockFarmerOf = d
+    ? (d.farmers || []).filter(function (f) {
+      return Number(f.farmerId) === Number(g.farmerId);
+    })[0] || null
+    : null;
   return {
     goodsId: g.goodsId,
     // 卡片要能跳回「她的店」：用 farmerId，别用 farmerName 反查（同名会串）
@@ -557,6 +601,13 @@ function briefGoods(g, d) {
     defaultSku: g.skus && g.skus.length
       ? { skuId: g.skus[0].skuId, spec: g.skus[0].specName, price: g.skus[0].price, stock: g.skus[0].stock }
       : null,
+    /*
+     * 农户名片补充字段（2026-12-07，与真实后端 rules.briefGoods 同步）：
+     * 设计稿 M02 农户条要「肢体残疾 · 云南曲靖 · 已认证农户」，
+     * 商品行只带 farmerName/farmerRegion，缺残疾类型和认证状态。
+     */
+    disabilityType: mockFarmerOf ? String(mockFarmerOf.disabilityType || '') : '',
+    certStatus: mockFarmerOf ? Number(mockFarmerOf.certStatus) : 0,
   };
 }
 
@@ -728,6 +779,153 @@ const routes = {
       operatorSubject: '会泽县瓦窑农产品有限公司',
       icpNo: '滇ICP备2024056789号-1',
     }, saved));
+  },
+
+  /* ---------------- 协议同意（2026-12-12 补 mock） ----------------
+   * 缺这三个接口时，mock 模式下 app.js 的 checkAgreement() 永远拿不到状态，
+   * 「首次进入要求同意」的合规流程在开发环境里完全不可见，属于假通过。
+   * 版本口径与 server/src/agreementDocs.js 保持一致（改一处要同步另一处）。
+   */
+  'GET /api/mp/agreement/status': function () {
+    const d = load();
+    const docs = agreementDocsOf();
+    const rows = (d.agreementConsents || []).filter(function (r) {
+      return Number(r.userId) === Number(d.user.userId);
+    }).sort(function (a, b) { return Number(b.createTime) - Number(a.createTime); });
+    const latest = rows[0] || null;
+    const cur = agreementBundle(docs);
+    const revoked = !!(latest && Number(latest.revoked) === 1);
+    const consented = !!(latest && !revoked && latest.bundleVersion === cur);
+    return ok({
+      consented: consented,
+      bundleVersion: cur,
+      consentedVersion: latest ? latest.bundleVersion : '',
+      needsReconsent: !consented,
+      consentTime: latest ? Number(latest.createTime) : 0,
+      revoked: revoked,
+      docs: docs,
+    });
+  },
+  'POST /api/mp/agreement/accept': function (q) {
+    const d = load();
+    const docs = agreementDocsOf();
+    const cur = agreementBundle(docs);
+    const uid = Number(d.user.userId);
+    const rows = (d.agreementConsents || []).filter(function (r) { return Number(r.userId) === uid; });
+    const latest = rows.sort(function (a, b) { return Number(b.createTime) - Number(a.createTime); })[0];
+    if (latest && Number(latest.revoked) !== 1 && latest.bundleVersion === cur) {
+      return ok({ duplicated: true, consented: true, bundleVersion: cur,
+        consentedVersion: cur, needsReconsent: false,
+        consentTime: Number(latest.createTime), revoked: false, docs: docs });
+    }
+    if (!d.agreementConsents) d.agreementConsents = [];
+    const row = {
+      consentId: (d.agreementConsents.reduce(function (m, r) { return Math.max(m, Number(r.consentId || 0)); }, 0)) + 1,
+      userId: uid,
+      bundleVersion: cur,
+      versionsJson: JSON.stringify(docs),
+      source: 'mp',
+      scene: (q && q.scene) || 'first_launch',
+      ip: '',
+      ua: '',
+      revoked: 0,
+      revokeTime: 0,
+      createTime: Date.now(),
+    };
+    d.agreementConsents.push(row);
+    save();
+    return ok({ duplicated: false, consented: true, bundleVersion: cur,
+      consentedVersion: cur, needsReconsent: false,
+      consentTime: row.createTime, revoked: false, docs: docs });
+  },
+  'POST /api/mp/agreement/revoke': function () {
+    const d = load();
+    const uid = Number(d.user.userId);
+    const rows = (d.agreementConsents || []).filter(function (r) {
+      return Number(r.userId) === uid && Number(r.revoked) !== 1;
+    }).sort(function (a, b) { return Number(b.createTime) - Number(a.createTime); });
+    let count = 0;
+    if (rows.length) {
+      rows[0].revoked = 1;
+      rows[0].revokeTime = Date.now();
+      count = 1;
+      save();
+    }
+    const docs = agreementDocsOf();
+    return ok({
+      revokedCount: count,
+      consented: false,
+      bundleVersion: agreementBundle(docs),
+      consentedVersion: rows.length ? rows[0].bundleVersion : '',
+      needsReconsent: true,
+      consentTime: rows.length ? Number(rows[0].createTime) : 0,
+      revoked: count === 1,
+      docs: docs,
+    });
+  },
+  /* ---------------- 爱心捐赠协议（L4，2026-12-15） ----------------
+   * 与 server/src/donationAgreement.js 同构：版本号 + 正文 + 签署留档。
+   * 缺这三个接口时 mock 模式下捐赠页永远「未签署」，提交会被服务端式拦截，
+   * 开发环境里看不到正常捐赠流程 —— 属于假失败，所以必须补。
+   */
+  'GET /api/mp/donation-agreement': function () {
+    const d = load();
+    const uid = Number(d.user.userId);
+    const rows = (d.donationAgreementConsents || []).filter(function (r) {
+      return Number(r.userId) === uid;
+    }).sort(function (a, b) { return Number(b.createTime) - Number(a.createTime); });
+    const latest = rows[0] || null;
+    const signed = !!(latest && Number(latest.revoked) !== 1);
+    return ok(Object.assign({}, DONATION_AGREEMENT, {
+      signed: signed,
+      signedVersion: latest ? String(latest.version || '') : '',
+      signTime: signed ? Number(latest.createTime) : 0,
+      versionChanged: signed && latest.version !== DONATION_AGREEMENT.version,
+      revoked: !!latest && Number(latest.revoked) === 1,
+    }));
+  },
+  'POST /api/mp/donation-agreement/sign': function () {
+    const d = load();
+    const uid = Number(d.user.userId);
+    if (!d.donationAgreementConsents) d.donationAgreementConsents = [];
+    const existed = d.donationAgreementConsents.filter(function (r) {
+      return Number(r.userId) === uid && Number(r.revoked) !== 1;
+    })[0];
+    if (existed) {
+      return ok(Object.assign({}, DONATION_AGREEMENT, { duplicated: true, signed: true,
+        signedVersion: existed.version, signTime: Number(existed.createTime), revoked: false }));
+    }
+    const row = {
+      id: d.donationAgreementConsents.reduce(function (m, r) { return Math.max(m, Number(r.id || 0)); }, 0) + 1,
+      userId: uid,
+      version: DONATION_AGREEMENT.version,
+      scene: 'donate',
+      ip: '',
+      ua: '',
+      revoked: 0,
+      revokeTime: 0,
+      createTime: Date.now(),
+    };
+    d.donationAgreementConsents.push(row);
+    save();
+    return ok(Object.assign({}, DONATION_AGREEMENT, { duplicated: false, signed: true,
+      signedVersion: row.version, signTime: row.createTime, revoked: false }));
+  },
+  'POST /api/mp/donation-agreement/revoke': function () {
+    const d = load();
+    const uid = Number(d.user.userId);
+    const rows = (d.donationAgreementConsents || []).filter(function (r) {
+      return Number(r.userId) === uid && Number(r.revoked) !== 1;
+    }).sort(function (a, b) { return Number(b.createTime) - Number(a.createTime); });
+    let count = 0;
+    if (rows.length) {
+      rows[0].revoked = 1;
+      rows[0].revokeTime = Date.now();
+      count = 1;
+      save();
+    }
+    return ok(Object.assign({}, DONATION_AGREEMENT, { revokedCount: count, signed: false,
+      signedVersion: rows.length ? rows[0].version : '', signTime: 0, revoked: count === 1 }));
   },
   /* ---------------- 首页 ---------------- */
   /** 首页纯视频流：只返回 ready + 已发布、商家认证、商品在售有库存的视频。 */
@@ -912,6 +1110,15 @@ const routes = {
       })(),
       tags: g.tags,
       services: g.services,
+      /* 售后政策（F2）：服务端按平台设置下发，mock 侧取同一份配置 */
+      afterSalePolicy: (function () {
+        const dd = load();
+        const cfg = (dd.settlementConfigs && dd.settlementConfigs[0]) || {};
+        const ps = (dd.platformSettings && dd.platformSettings[0]) || {};
+        const general = cfg.afterSaleDays === undefined ? 7 : Number(cfg.afterSaleDays);
+        const damage = ps.damageWindowDays === undefined ? 7 : Number(ps.damageWindowDays);
+        return { generalDays: general, damageWindowDays: damage, damageEnabled: damage > 0 };
+      })(),
       stock: g.stock,
       status: g.status,
       desc: g.desc,
@@ -1080,6 +1287,80 @@ const routes = {
       return Number(x.userId) === uid && Number(x.farmerId) === Number(f.farmerId);
     });
     return ok(out);
+  },
+
+  /**
+   * 店铺主页聚合（设计稿 M44）：与 server/src/routes/mp.farmer.js 同口径
+   * onSaleCount / dealCount / goodRate 都是从本地数据真实算出来的，不写死。
+   */
+  'GET /api/mp/farmer/shop-home': function (q) {
+    const d = load();
+    const fid = Number(q.farmerId || 0);
+    const f = (d.farmers || []).filter(function (x) { return Number(x.farmerId) === fid; })[0];
+    if (!f) return fail(40402, '农户不存在');
+    if (Number(f.certStatus) !== 1) return fail(40405, '该农户尚未通过认证');
+
+    const allGoods = (d.goods || []).filter(function (g) {
+      return Number(g.farmerId) === fid && Number(g.status) === 1;
+    });
+    const paidStatus = [1, 2, 3, 5];
+    const dealCount = new Set((d.orders || []).filter(function (o) {
+      return Number(o.farmerId) === fid && paidStatus.indexOf(Number(o.status)) > -1;
+    }).map(function (o) { return String(o.orderNo); })).size;
+
+    let reviewTotal = 0;
+    let reviewGood = 0;
+    allGoods.forEach(function (g) {
+      const s = reviewSummaryOf(d, g);
+      reviewTotal += Number(s.count || 0);
+      reviewGood += Number(s.goodCount || 0);
+    });
+    const hasReview = reviewTotal > 0;
+
+    const catName = {};
+    const catSort = {};
+    (d.categories || []).forEach(function (c) {
+      catName[String(c.categoryKey)] = c.name;
+      catSort[String(c.categoryKey)] = Number(c.sort) || 0;
+    });
+    const catCount = {};
+    allGoods.forEach(function (g) {
+      const k = String(g.categoryKey || '');
+      if (!k) return;
+      catCount[k] = (catCount[k] || 0) + 1;
+    });
+    const categories = Object.keys(catCount)
+      .sort(function (a, b) { return (catSort[a] || 0) - (catSort[b] || 0); })
+      .map(function (k) {
+        return { categoryKey: k, name: catName[k] || k, count: catCount[k] };
+      });
+
+    const shop = (d.shops || []).filter(function (s) {
+      return Number(s.farmerId) === fid;
+    })[0] || null;
+    const uid = Number((d.user || {}).userId || 0);
+
+    return ok({
+      farmerId: fid,
+      shopId: Number((shop && shop.shopId) || 0),
+      name: f.name || '',
+      shopName: (shop && shop.name) || ((f.name || '') + '的山货铺'),
+      intro: (shop && shop.intro) || '',
+      region: f.regionFull || '',
+      disabilityType: f.disabilityType || '',
+      disabilityText: disabilityText(f.disabilityType, f.disabilityLevel),
+      businessHours: (shop && shop.businessHours) || '',
+      notice: (shop && shop.notice) || '',
+      openNow: Number((shop && shop.status) || 0) === 1,
+      onSaleCount: allGoods.length,
+      dealCount: dealCount,
+      goodRate: hasReview ? Math.round(reviewGood * 100 / reviewTotal) : 0,
+      hasReview: hasReview,
+      categories: categories,
+      followed: !!uid && (d.follows || []).some(function (x) {
+        return Number(x.userId) === uid && Number(x.farmerId) === fid;
+      }),
+    });
   },
 
   /* ---------------- 用户 ---------------- */
@@ -1472,6 +1753,8 @@ const routes = {
       deliveryFee: freightAmount,
       parentOrderNo: '',
       inviterUserId: d.user && d.user.inviterUserId ? d.user.inviterUserId : 0,
+      // 内容归因（S3）：下单时定格的来源故事视频 id（未归因=0）
+      sourceStoryVideoId: Number(q.sourceStoryVideoId || 0),
     };
     d.orders.unshift(order);
     if (loveDeductLove > 0) {
@@ -1639,6 +1922,7 @@ const routes = {
       const items = (detail.items || []).filter(function (it) {
         return !it.reviewed;
       }).map(function (it) {
+        const priceFen = Number(it.price || 0);
         return {
           goodsId: Number(it.goodsId || 0),
           skuId: Number(it.skuId || 0),
@@ -1646,6 +1930,9 @@ const routes = {
           spec: String(it.spec || ''),
           image: String(it.image || ''),
           qty: Number(it.qty || 0),
+          // 与真实后端同步（2026-12-07）：待评价行要显示单价，前端读 g.priceText
+          price: priceFen,
+          priceText: (priceFen / 100).toFixed(2),
         };
       });
       if (!items.length) return;
@@ -1756,6 +2043,7 @@ const routes = {
     o.refund = {
       refundNo: 'RF' + util.genOrderNo(),
       reason: q.reason,
+      reasonCode: q.reasonCode || '',
       desc: q.desc || '',
       images: q.images || [],
       amount: o.payAmount, // 仅退款，本期全额（Q15）
@@ -1767,6 +2055,27 @@ const routes = {
     o.status = 5;
     save();
     return ok({ orderNo: o.orderNo, status: o.status, refundNo: o.refund.refundNo });
+  },
+  /* 售后原因目录 + 窗口（F2）：与 server/src/afterSale.js 同口径（fixture 级） */
+  'GET /api/mp/order/refund/reasons': function () {
+    const d = load();
+    const cfg = d.settlementConfigs && d.settlementConfigs[0] || {};
+    const generalDays = cfg.afterSaleDays === undefined ? 7 : Number(cfg.afterSaleDays);
+    const ps = (d.platformSettings && d.platformSettings[0]) || {};
+    const damageDays = ps.damageWindowDays === undefined ? 7 : Number(ps.damageWindowDays);
+    return ok({
+      reasons: [
+        { code: 'not_received', label: '未收到货', category: 'logistics', categoryText: '物流', requiresPhoto: false, damageWindow: false, hint: '物流显示未送达，或长时间无更新' },
+        { code: 'damaged', label: '运输破损', category: 'quality', categoryText: '质量/破损', requiresPhoto: true, damageWindow: true, hint: '外箱破损、挤压变形，请拍破损处与快递面单同框' },
+        { code: 'spoiled', label: '腐烂变质', category: 'quality', categoryText: '质量/破损', requiresPhoto: true, damageWindow: true, hint: '生鲜腐坏、变味，请拍坏果与快递面单同框' },
+        { code: 'underweight', label: '缺斤少两', category: 'quality', categoryText: '质量/破损', requiresPhoto: true, damageWindow: true, hint: '净重不足，请拍称重照片与面单同框' },
+        { code: 'wrong_item', label: '错发漏发', category: 'quantity', categoryText: '数量/错漏发', requiresPhoto: true, damageWindow: false, hint: '收到商品与订单不一致，请拍实物与面单' },
+        { code: 'not_as_described', label: '与描述不符', category: 'quality', categoryText: '质量/破损', requiresPhoto: true, damageWindow: false, hint: '规格/产地/品级与详情页不符，请拍对比图' },
+        { code: 'no_longer_wanted', label: '拍错了 / 不想要了', category: 'preference', categoryText: '主观原因', requiresPhoto: false, damageWindow: false, hint: '商品完好可二次销售' },
+        { code: 'other', label: '其他', category: 'other', categoryText: '其他', requiresPhoto: false, damageWindow: false, hint: '请补充说明，便于商家更快处理' },
+      ],
+      policy: { generalDays: generalDays, damageWindowDays: damageDays, damageEnabled: damageDays > 0 },
+    });
   },
 
   /* ---------------- v0.4 M4 一级分销（只记账） ---------------- */
@@ -2047,6 +2356,20 @@ const routes = {
         return Object.assign({}, x, { costText: charityYuanText(x.costFen) });
       }),
       recentSupporters: supporters,
+      /*
+       * L4 受益农户：与真实服务端 charityProject.viewOf 同构。
+       * mock 的项目是静态 PROJECT，受益名单也从它读（没有就空数组，页面显示「整理中」占位）。
+       */
+      beneficiaryFarmerIds: (PROJECT.beneficiaryFarmerIds || []).join(','),
+      beneficiaries: (PROJECT.beneficiaryFarmerIds || []).map(function (fid) {
+        const f = (d.farmers || []).filter(function (x) { return Number(x.farmerId) === Number(fid); })[0] || {};
+        return {
+          farmerId: Number(fid),
+          name: String(f.name || ('农户 ' + fid)),
+          regionText: String(f.regionText || f.region || ''),
+          disabilityType: String(f.disabilityType || ''),
+        };
+      }),
     }));
   },
 
@@ -2103,9 +2426,39 @@ const routes = {
     const d = load();
     const userId = (d.user || {}).userId || 1;
     LOVE.seed(d, userId);
-    const r = LOVE.donateApply(d, userId, q || {});
-    save();
+    const qq = q || {};
+    /*
+     * 先跑一遍校验（金额/余额/自捐），保证错误码顺序与真实服务端一致 ——
+     * 服务端把协议前置放在余额校验之后，mock 若先拦协议，
+     * 「余额不足 40072」会变成「未签协议 40313」，两边口径就漂了。
+     */
+    const r = LOVE.donateApply(d, userId, qq);
     if (!r.ok) return fail(r.code, r.message);
+
+    /* 捐赠协议（L4）：校验通过后才谈同意；未签署且没带标记 → 40313，且不落库 */
+    if (!d.donationAgreementConsents) d.donationAgreementConsents = [];
+    const signed = d.donationAgreementConsents.some(function (x) {
+      return Number(x.userId) === Number(userId) && Number(x.revoked) !== 1;
+    });
+    const accepted = qq.agreementAccepted === true || String(qq.agreementAccepted || '') === '1' ||
+      String(qq.agreementAccepted || '') === 'true';
+    if (!signed) {
+      if (!accepted) {
+        return fail(40313, '请先阅读并同意《爱心捐赠协议》：捐赠即时生效、不可撤回');
+      }
+      d.donationAgreementConsents.push({
+        id: d.donationAgreementConsents.reduce(function (m, x) { return Math.max(m, Number(x.id || 0)); }, 0) + 1,
+        userId: userId,
+        version: DONATION_AGREEMENT.version,
+        scene: 'donate',
+        ip: '',
+        ua: '',
+        revoked: 0,
+        revokeTime: 0,
+        createTime: Date.now(),
+      });
+    }
+    save();
     const data = r.data;
     // 捐赠后余额变了：随结果带回最新账户，页面不必再刷一次
     data.summary = LOVE.summaryOf(d, userId);
@@ -2889,10 +3242,11 @@ const routes = {
     save();
     return routes['GET /api/mp/merchant/order/detail'](q);
   },
-  'GET /api/mp/merchant/settlement/summary': function () {
+  'GET /api/mp/merchant/settlement/summary': function (q) {
+    // QA 修复：与真实接口对齐，下发 total/hasMore 供客户端翻页
     return ok({
       pendingCount: 0, pendingAmountFen: 0, paidCount: 0, paidAmountFen: 0,
-      reversalAmountFen: 0, list: [],
+      reversalAmountFen: 0, list: [], total: 0, hasMore: false,
     });
   },
   'GET /api/mp/merchant/shop': function () {
@@ -3029,7 +3383,25 @@ const routes = {
   'GET /api/mp/farmer/cert': function () {
     sweep();
     const d = load();
-    return ok(farmerCertPayload(d));
+    const out = farmerCertPayload(d);
+    /*
+     * 认证通过后下发商家账号（设计稿 M60，2026-12-07）。
+     * 与真实后端同口径：只在 certStatus===1 下发；只给未激活账号发码；
+     * 不返回 password 等内部字段。
+     */
+    if (Number(out.certStatus) === 1) {
+      out.merchant = {
+        account: 'merchant_' + (d.farmerSelf && d.farmerSelf.farmerId || 1),
+        name: out.name || '',
+        unactivated: true,
+        activateCode: '7K3P9W',
+        activateExpireAt: Date.now() + 24 * 3600 * 1000,
+        activateExpireText: util.formatTime
+          ? util.formatTime(Date.now() + 24 * 3600 * 1000, 'YYYY-MM-DD HH:mm')
+          : '',
+      };
+    }
+    return ok(out);
   },
   'POST /api/mp/farmer/cert/submit': function (q) {
     const d = load();

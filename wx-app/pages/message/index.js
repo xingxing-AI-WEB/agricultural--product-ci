@@ -271,7 +271,10 @@ Page({
           if (app.refreshUnread) {
             app.refreshUnread().then(function (n) { userStore.setUnread(n || 0); });
           }
-        }).catch(function () {});
+        }).catch(function (err) {
+          // QA 一般项：删除失败若静默，用户会以为这条已经删掉了
+          wx.showToast({ title: (err && err.message) || '删除失败，请重试', icon: 'none' });
+        });
       },
     });
   },
@@ -302,7 +305,10 @@ Page({
           if (app.refreshUnread) {
             app.refreshUnread().then(function (n) { userStore.setUnread(n || 0); });
           }
-        }).catch(function () {});
+        }).catch(function (err) {
+          // QA 一般项：批量清空失败若静默，用户会以为消息已清空
+          wx.showToast({ title: (err && err.message) || '清空失败，请重试', icon: 'none' });
+        });
       },
     });
   },

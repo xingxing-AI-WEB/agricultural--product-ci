@@ -11,7 +11,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { shootApi, type ShootTaskItem } from '@/api/content'
 import { farmerApi, type FarmerListItem } from '@/api/farmer'
-import { PERM, SHOOT_STATUS, SHOOT_TYPE } from '@/config/constants'
+import { BIZ, PERM, SHOOT_STATUS, SHOOT_TYPE } from '@/config/constants'
 import PanelCard from '@/components/PanelCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
@@ -71,7 +71,7 @@ async function load(): Promise<void> {
 }
 
 async function loadFarmers(): Promise<void> {
-  const res = await farmerApi.list({ certStatus: 1, pageNum: 1, pageSize: 100 })
+  const res = await farmerApi.list({ certStatus: 1, pageNum: 1, pageSize: BIZ.MAX_PAGE_SIZE })
   farmers.value = res.list
 }
 

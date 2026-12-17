@@ -16,38 +16,38 @@
 .eb-lock-t {
   font-size: 30rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .eb-lock-d {
   margin-top: 14rpx;
   font-size: 24rpx;
   line-height: 1.7;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .eb-lock-btn {
   display: inline-block;
   margin-top: 28rpx;
   padding: 16rpx 40rpx;
   border-radius: 999rpx;
-  background: #2F5C46;
+  background: var(--green-700);
   color: #fff;
   font-size: 26rpx;
 }
 .eb-intro {
   padding: 26rpx 28rpx;
   border-radius: 24rpx;
-  background: #DDE9DA;
+  background: var(--green-100);
 }
 .eb-intro-t {
   font-size: 29rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .eb-intro-d {
   margin-top: 8rpx;
   font-size: 22rpx;
   line-height: 1.65;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .eb-card {
   margin-top: 20rpx;
@@ -59,7 +59,7 @@
 .eb-my-t {
   font-size: 28rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .eb-slots {
   display: flex;
@@ -74,24 +74,24 @@
   text-align: center;
 }
 .eb-slot.on {
-  border-color: #2F5C46;
+  border-color: var(--green-700);
   background: #F2F7F3;
 }
 .eb-slot-name {
   font-size: 22rpx;
   line-height: 1.5;
-  color: #3B3226;
+  color: var(--ink);
 }
 .eb-slot-price {
   margin-top: 6rpx;
   font-size: 20rpx;
-  color: #C9642F;
+  color: var(--amber-600);
 }
 .eb-sub {
   margin-top: 26rpx;
   font-size: 25rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .eb-chips {
   display: flex;
@@ -103,10 +103,10 @@
   border-radius: 999rpx;
   background: #F4F0E6;
   font-size: 23rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .eb-chip.on {
-  background: #2F5C46;
+  background: var(--green-700);
   color: #fff;
 }
 .eb-pick {
@@ -116,12 +116,12 @@
   margin-top: 12rpx;
   padding: 18rpx 22rpx;
   border-radius: 16rpx;
-  background: #FBF6E8;
+  background: var(--cream);
   font-size: 24rpx;
-  color: #3B3226;
+  color: var(--ink);
 }
 .eb-pick-arr {
-  color: #A79A84;
+  color: var(--ink-3);
   font-size: 30rpx;
 }
 .eb-tip {
@@ -138,7 +138,7 @@
 .eb-note-p {
   font-size: 21rpx;
   line-height: 1.75;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .eb-my {
   margin-top: 24rpx;
@@ -149,7 +149,7 @@
 .eb-my-empty {
   padding: 26rpx 0 10rpx;
   font-size: 22rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .eb-order {
   padding: 22rpx 0;
@@ -166,7 +166,7 @@
 .eb-order-slot {
   font-size: 25rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .eb-order-status {
   padding: 4rpx 14rpx;
@@ -174,16 +174,16 @@
   font-size: 19rpx;
 }
 .eb-st-0 {
-  background: #FAE6D2;
-  color: #C9642F;
+  background: var(--amber-100);
+  color: var(--amber-600);
 }
 .eb-st-1 {
-  background: #FAE6D2;
-  color: #C9642F;
+  background: var(--amber-100);
+  color: var(--amber-600);
 }
 .eb-st-2 {
-  background: #DDE9DA;
-  color: #2F5C46;
+  background: var(--green-100);
+  color: var(--green-700);
 }
 .eb-st-3 {
   background: #F7E3DE;
@@ -191,12 +191,12 @@
 }
 .eb-st-4 {
   background: #F1E6D1;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .eb-order-meta {
   margin-top: 6rpx;
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .eb-order-ft {
   display: flex;
@@ -207,12 +207,12 @@
 .eb-order-amt {
   font-size: 26rpx;
   font-weight: 700;
-  color: #C9642F;
+  color: var(--amber-600);
 }
 .eb-order-pay {
   padding: 8rpx 26rpx;
   border-radius: 999rpx;
-  background: #2F5C46;
+  background: var(--green-700);
   color: #fff;
   font-size: 22rpx;
 }
@@ -227,7 +227,7 @@
 }
 .eb-order-eff {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .eb-bar {
   position: fixed;
@@ -243,18 +243,30 @@
 }
 .eb-bar-l {
   flex-shrink: 0;
+  /* 2026-12-07：左侧两行（「本次需」19rpx + 「100 爱心值」34rpx）
+     叠起来约 90rpx，比右侧 80rpx 的按钮高，导致整条 bar 被左侧撑高、
+     按钮上下露出 bar 边缘。给个最小高度并让两行整体垂直居中。 */
+  min-height: 80rpx;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 .eb-bar-lb {
   font-size: 19rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
+  line-height: 1.2;
 }
 .eb-bar-amt {
   font-size: 34rpx;
   font-weight: 700;
-  color: #C9642F;
+  color: var(--amber-600);
+  line-height: 1.2;
 }
 .eb-bar-btn {
   flex: 1;
+  /* 与左侧内容区等高，不再被左侧撑高后露出 bar 边 */
+  height: 80rpx;
+  align-self: center;
 }
 
 
@@ -290,14 +302,14 @@
 .eb-banner-t {
   font-size: 34rpx;
   font-weight: 700;
-  color: #C9642F;
+  color: var(--amber-600);
   line-height: 1.35;
 }
 .eb-banner-d {
   margin-top: 10rpx;
   font-size: 22rpx;
   line-height: 1.65;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 /* 电视图标 */
 .eb-banner-art {
@@ -310,7 +322,7 @@
   height: 82rpx;
   border-radius: 12rpx;
   background: #CFE0CE;
-  border: 4rpx solid #4A7A60;
+  border: 4rpx solid var(--green-500);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -327,7 +339,7 @@
   width: 34rpx;
   height: 34rpx;
   border-radius: 50% 0 50% 50%;
-  background: #C9642F;
+  background: var(--amber-600);
   transform: rotate(-18deg);
 }
 
@@ -343,26 +355,26 @@
   min-width: 0;
   padding: 22rpx 8rpx 20rpx;
   border-radius: 18rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
   text-align: center;
 }
 .eb-plan-d {
   font-size: 32rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .eb-plan-c {
   margin-top: 6rpx;
   font-size: 21rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .eb-plan.on {
-  background: #2F5C46;
-  border-color: #2F5C46;
+  background: var(--green-700);
+  border-color: var(--green-700);
 }
 .eb-plan.on .eb-plan-d {
-  color: #FFFDF6;
+  color: var(--paper);
 }
 .eb-plan.on .eb-plan-c {
   color: rgba(255, 253, 246, 0.82);
@@ -375,7 +387,7 @@
   padding: 4rpx 16rpx 6rpx;
   border-radius: 999rpx;
   background: #E8802F;
-  color: #FFFDF6;
+  color: var(--paper);
   font-size: 19rpx;
   font-weight: 700;
 }
@@ -391,7 +403,7 @@
 }
 .eb-date-lb {
   font-size: 25rpx;
-  color: #3B3226;
+  color: var(--ink);
 }
 .eb-date-pick {
   display: flex;
@@ -399,7 +411,7 @@
   gap: 12rpx;
   font-size: 26rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .eb-date-pick .ic {
   width: 30rpx;
@@ -412,14 +424,14 @@
   overflow: hidden;
   margin-top: 24rpx;
   padding: 28rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
   border-radius: 24rpx;
 }
 .eb-note-t {
   font-size: 30rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
   margin-bottom: 14rpx;
 }
 .eb-rule {
@@ -433,7 +445,7 @@
   height: 32rpx;
   border-radius: 50%;
   background: #E4DAC4;
-  color: #7A6C58;
+  color: var(--ink-2);
   font-size: 19rpx;
   font-weight: 700;
   display: flex;
@@ -495,8 +507,8 @@
 .eb-order {
   margin-top: 18rpx;
   padding: 24rpx 24rpx 22rpx;
-  background: #FBF6E8;
-  border: 1rpx solid #E6D7BC;
+  background: var(--cream);
+  border: 1rpx solid var(--line);
   border-radius: 20rpx;
 }
 .eb-order-hd {
@@ -508,12 +520,12 @@
 .eb-order-slot {
   font-size: 28rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .eb-order-meta {
   margin-top: 8rpx;
   font-size: 21rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .eb-order-ft {
   display: flex;
@@ -538,15 +550,15 @@
   text-align: center;
   padding: 16rpx 0;
   border-radius: 999rpx;
-  background: #2F5C46;
-  color: #FFFDF6;
+  background: var(--green-700);
+  color: var(--paper);
   font-size: 25rpx;
   font-weight: 600;
 }
 .eb-order-note {
   margin-top: 12rpx;
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 /* 底部操作条 */

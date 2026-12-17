@@ -50,17 +50,25 @@ async function load(): Promise<void> {
   loading.value = true
   loadError.value = ''
   try {
-    // 逐页拉齐台账：后端 pageSize 上限 100，按 hasMore 翻页；
-    // 任一页失败都保留旧数据并给出原因，不让商家看到「筛选后空空如也」。
+    /*
+     * 逐页拉齐台账：本接口自带 pageSize 上限 100（admin/merchant.js:389 min(100,…)），
+     * 与全局 rules.paginate 的 50 不同，所以这里显式用 100 而不是 BIZ.MAX_PAGE_SIZE。
+     * 任一页失败都保留旧数据并给出原因，不让商家看到「筛选后空空如也」。
+     */
+    const MERCHANT_SETTLE_PAGE_SIZE = 100
     const rows: MerchantSettlement[] = []
     let current = 1
     let first: MerchantSettlementPage | null = null
     for (;;) {
-      const res = await merchantApi.settlements({ pageNum: current, pageSize: 100 }, true)
+      const res = await merchantApi.settlements(
+        { pageNum: current, pageSize: MERCHANT_SETTLE_PAGE_SIZE },
+        true,
+      )
       if (!loadGuard.isLatest(my)) return
       if (!first) first = res
       rows.push(...res.list)
-      if (!res.hasMore || current >= 100) break
+      // 防御：服务端返回空页时立刻停，避免 hasMore 异常导致死循环
+      if (!res.list.length || !res.hasMore || current >= 100) break
       current += 1
     }
     data.value = first

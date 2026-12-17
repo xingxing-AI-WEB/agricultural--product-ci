@@ -17,13 +17,16 @@
     <view class="ic ic-chevron-right-green de-arrow"></view>
   </view>
 
-  <!-- 捐给项目（带推荐角标） -->
+  <!-- 捐给项目（带推荐角标）
+       QA 一般项：本页会拉推荐项目（getRecommendedLoveProject），失败/加载中都吞掉了，
+       推荐角标任何时候都亮着「推荐」，即使后台没有推荐项目 —— 改为按真实状态显示。 -->
   <view class="de-card de-card-project" bindtap="onProject">
-    <view class="de-rec">推荐</view>
+    <view wx:if="{{projectLoading}}" class="de-rec de-rec-loading">…</view>
+    <view wx:elif="{{recommended}}" class="de-rec">推荐</view>
     <view class="de-ic de-ic-project"><view class="ic ic-heart-amber"></view></view>
     <view class="de-main">
       <view class="de-t">捐给项目</view>
-      <view class="de-d">支持平台发起的助残公益项目，可查看每一笔落实成果</view>
+      <view class="de-d">{{recommended ? (recommended.title || '支持平台发起的助残公益项目，可查看每一笔落实成果') : '支持平台发起的助残公益项目，可查看每一笔落实成果'}}</view>
     </view>
     <view class="ic ic-chevron-right-green de-arrow"></view>
   </view>

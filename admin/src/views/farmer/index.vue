@@ -41,6 +41,8 @@ const openedAccount = ref<MerchantAccountView | null>(null)
 const openedSubject = ref('')
 
 const rejectVisible = ref(false)
+/** 驳回提交中：防双击重复审核（QA 一般项） */
+const rejectSaving = ref(false)
 const rejectReason = ref('')
 const rejectTarget = ref<FarmerListItem | null>(null)
 
@@ -237,13 +239,18 @@ async function submitReject(): Promise<void> {
     return
   }
   if (!rejectTarget.value) return
+  // QA 一般项：驳回按钮此前无 loading —— 双击会重复提交审核（服务端第二次会因状态已变而失败）
+  if (rejectSaving.value) return
+  rejectSaving.value = true
   try {
     await farmerApi.audit({ farmerId: rejectTarget.value.id, result: 2, reason: rejectReason.value.trim() })
     ElMessage.success('已驳回并短信通知农户')
     rejectVisible.value = false
     load()
   } catch {
-    /* ignore */
+    /* 请求层已 toast；这里不重复提示 */
+  } finally {
+    rejectSaving.value = false
   }
 }
 
@@ -405,7 +412,7 @@ onMounted(() => runLoad(load))
       />
       <template #footer>
         <el-button @click="rejectVisible = false">取消</el-button>
-        <el-button type="danger" @click="submitReject">确认驳回</el-button>
+        <el-button type="danger" :loading="rejectSaving" @click="submitReject">确认驳回</el-button>
       </template>
     </el-dialog>
 

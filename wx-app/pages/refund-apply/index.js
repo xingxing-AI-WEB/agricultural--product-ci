@@ -9,13 +9,23 @@ const api = require('../../api/mp');
 const config = require('../../config/index');
 const money = require('../../utils/money');
 const track = require('../../utils/track');
+// 隐私合规：chooseMedia 前必须先确认隐私授权
+const privacy = require('../../utils/privacy');
 
 Page({
   data: {
     orderNo: '',
     order: null,
-    reasons: config.REFUND_REASONS,
+    /*
+     * 售后原因（F2）：服务端下发目录（含 code / 是否需举证 / 是否坏果窗口），
+     * 不再直接用 config.REFUND_REASONS 的纯文案。拉取失败时回落到本地枚举
+     * （仅文案、不强制举证），保证页面永远可提交。
+     */
+    reasons: config.REFUND_REASONS.map(function (label) {
+      return { code: '', label: label, requiresPhoto: false, damageWindow: false, hint: '' };
+    }),
     reasonIndex: -1,
+    policy: { generalDays: 7, damageWindowDays: 7, damageEnabled: true },
     desc: '',
     images: [],
     amountText: '0.00',
@@ -27,6 +37,22 @@ Page({
     scenarioTip: '提交后将由商家审核，审核通过后原路退款。',
     /** 收到情况：0=未收到货，1=已收到货（设计稿 M38 顶部单选） */
     received: 0,
+    /** 当前选中的原因（含举证要求，用于 UI 提示） */
+    selectedReason: null,
+  },
+
+  /** 拉取服务端售后原因目录与窗口；失败保留本地兜底枚举 */
+  loadReasons: function () {
+    const self = this;
+    return api.getRefundReasons().then(function (res) {
+      if (res && Array.isArray(res.reasons) && res.reasons.length) {
+        self.setData({
+          reasons: res.reasons,
+          policy: res.policy || self.data.policy,
+        });
+      }
+      return res;
+    }).catch(function () { return null; });
   },
 
   /** 切换「未收到货 / 已收到货」 */
@@ -37,6 +63,7 @@ Page({
   onLoad: function (query) {
     this.setData({ orderNo: (query && query.orderNo) || '' });
     this.loadOrder();
+    this.loadReasons();
     track.track('page_view', { pageName: 'refund_apply' }, 'refund-apply');
   },
 
@@ -76,7 +103,11 @@ Page({
   },
 
   onReasonTap: function (e) {
-    this.setData({ reasonIndex: Number(e.currentTarget.dataset.index) });
+    const index = Number(e.currentTarget.dataset.index);
+    this.setData({
+      reasonIndex: index,
+      selectedReason: this.data.reasons[index] || null,
+    });
   },
 
   onDescInput: function (e) {
@@ -97,6 +128,15 @@ Page({
       wx.showToast({ title: '最多 3 张', icon: 'none' });
       return;
     }
+    // QA 阻塞项：隐私授权未确认时 chooseMedia 会被静默拦截
+    privacy.ensure().then(function (ok) {
+      if (!ok) return;
+      self.doChooseImage(room);
+    });
+  },
+
+  doChooseImage: function (room) {
+    const self = this;
     wx.chooseMedia({
       count: room,
       mediaType: ['image'],
@@ -163,11 +203,18 @@ Page({
       wx.showToast({ title: '请选择退款原因', icon: 'none' });
       return;
     }
+    const reason = this.data.reasons[this.data.reasonIndex] || {};
+    // 需举证的原因至少要一张照片（服务端同口径兜底，前端先提示避免白跑一趟）
+    if (reason.requiresPhoto && !this.data.images.length) {
+      wx.showToast({ title: '该原因需上传至少 1 张凭证照片', icon: 'none' });
+      return;
+    }
     this.setData({ submitting: true });
     api
       .refundOrder({
         orderNo: this.data.orderNo,
-        reason: this.data.reasons[this.data.reasonIndex],
+        reason: reason.label,
+        reasonCode: reason.code || '',
         desc: this.data.desc,
         images: this.data.images,
       })

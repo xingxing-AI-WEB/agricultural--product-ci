@@ -20,11 +20,14 @@
     "pages/search/index",
     "pages/farmer-list/index",
     "pages/farmer-story/index",
+    "pages/shop-home/index",
     "pages/address-list/index",
     "pages/address-edit/index",
     "pages/message/index",
     "pages/farmer-center/index",
+    "pages/farmer-apply-intro/index",
     "pages/farmer-apply/index",
+    "pages/farmer-cert-result/index",
     "pages/farmer-income/index",
     "pages/farmer-material-log/index",
     "pages/exposure-buy/index",
@@ -52,7 +55,8 @@
     "pages/merchant/search/index",
     "pages/merchant/videos/index",
     "pages/help/index",
-    "pages/about/index"
+    "pages/about/index",
+    "pages/agreement/index"
   ],
   "window": {
     "backgroundTextStyle": "dark",
@@ -85,5 +89,6 @@
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json",
-  "lazyCodeLoading": "requiredComponents"
+  "lazyCodeLoading": "requiredComponents",
+  "__usePrivacyCheck__": true
 }

@@ -4,7 +4,7 @@
   align-items: center;
   justify-content: center;
   padding: 120rpx 40rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 .empty-ic {
@@ -22,12 +22,12 @@
 
 .empty-t {
   font-size: 27rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 .empty-d {
   font-size: 23rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   margin-top: 12rpx;
   text-align: center;
   line-height: 1.6;
@@ -35,8 +35,8 @@
 
 .empty-btn {
   margin-top: 30rpx;
-  background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 62%, #234535 100%);
-  color: #FFFDF6;
+  background: linear-gradient(135deg, var(--green-500) 0%, var(--green-700) 62%, var(--green-900) 100%);
+  color: var(--paper);
   border-radius: 14rpx;
   padding: 17rpx 50rpx;
   font-size: 25rpx;

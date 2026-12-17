@@ -195,12 +195,13 @@ async function exportOrders(): Promise<void> {
     const selected = ORDER_TABS.find((tab) => tab.key === query.status)
     const rows: (string | number)[][] = []
     let expected = 0
-    for (let pageNum = 1; pageNum <= Math.ceil(EXPORT_MAX_ROWS / 100); pageNum++) {
+    for (let pageNum = 1; pageNum <= Math.ceil(EXPORT_MAX_ROWS / BIZ.MAX_PAGE_SIZE); pageNum++) {
       const res = await orderApi.list({
         ...query,
         status: selected?.status ?? '',
         pageNum,
-        pageSize: 100,
+        // QA 严重项：服务端 paginate 上限 50，此前按 100 翻页会静默少导一半
+        pageSize: BIZ.MAX_PAGE_SIZE,
       })
       expected = res.total
       res.list.forEach((r) =>

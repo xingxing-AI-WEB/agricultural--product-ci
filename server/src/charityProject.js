@@ -38,11 +38,50 @@ const DEFAULT_PROJECT = {
   auditNote: '',
   auditTime: '',
   auditAdminName: '',
+  /*
+   * 受益农户（L4，2026-12-15）：这笔钱帮到哪些农户。
+   * 存逗号分隔的 farmerId 串（JSON 驱动与 MySQL 列同一形态，避免两种驱动字段类型不一致）。
+   * 除了对捐赠人透明，它还是**自捐拦截**的判定输入（见 loveValue.projectBeneficiaryFarmerIds）：
+   * 店主若把自己登记进受益方，捐项目就等于捐给自己店里，必须拦。
+   */
+  beneficiaryFarmerIds: '',
 };
 
 function yuanText(fen) {
   const n = Number(fen) || 0;
   return (n / 100).toFixed(1).replace(/\.0$/, '');
+}
+
+/**
+ * 受益农户 id 串 → 去重正整数数组。
+ * 允许数组（JSON 快照被别处写成数组时）与逗号串（MySQL 列）两种形态，
+ * 保证上行下行的都是同一个口径。
+ */
+function beneficiaryIdsOf(raw) {
+  const list = Array.isArray(raw) ? raw : String(raw || '').split(',');
+  const out = [];
+  list.forEach(function (x) {
+    const id = Number(String(x).trim());
+    if (id > 0 && out.indexOf(id) === -1) out.push(id);
+  });
+  return out;
+}
+
+/** 受益农户视图：id + 名称（名称取农户档案，取不到就退回 id，不隐藏这一行） */
+function beneficiaryViewOf(d, raw) {
+  const ids = beneficiaryIdsOf(raw);
+  const byId = {};
+  (d.farmers || []).forEach(function (f) { byId[Number(f.farmerId)] = f; });
+  return ids.map(function (id) {
+    const f = byId[id] || {};
+    return {
+      farmerId: id,
+      name: String(f.name || ('农户 ' + id)),
+      // 只下发展示字段：地区是公示内容，联系方式/证件一律不出
+      regionText: String(f.regionText || ''),
+      disabilityType: String(f.disabilityType || ''),
+    };
+  });
 }
 
 /**
@@ -122,6 +161,9 @@ function viewOf(d, project, now) {
       return Object.assign({}, x, { costText: yuanText(x.costFen) });
     }),
     updates: p.updates || [],
+    // L4 受益农户：C 端公示「这笔钱帮到谁」，同时是自捐拦截的判定输入（见 loveValue）
+    beneficiaryFarmerIds: beneficiaryIdsOf(p.beneficiaryFarmerIds).join(','),
+    beneficiaries: beneficiaryViewOf(d, p.beneficiaryFarmerIds),
   });
 }
 
@@ -217,6 +259,8 @@ module.exports = {
   PROJECT: DEFAULT_PROJECT,
   DEFAULT_PROJECT: DEFAULT_PROJECT,
   yuanText: yuanText,
+  beneficiaryIdsOf: beneficiaryIdsOf,
+  beneficiaryViewOf: beneficiaryViewOf,
   activeOf: activeOf,
   ensureProjects: ensureProjects,
   allOf: allOf,

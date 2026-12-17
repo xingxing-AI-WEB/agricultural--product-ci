@@ -1,5 +1,5 @@
 /* 供货入驻 · 招商表单（E 批次）
-   色值铁律：暖白底 #FBF6E8；主色 #2F5C46 / 深 #234535；
+   色值铁律：暖白底 var(--cream)；主色 var(--green-700) / 深 var(--green-900)；
    卡片半透描边 rgba(234,228,215,.7)。沿用 address-edit 的表单骨架。 */
 
 
@@ -10,14 +10,14 @@
 .lf-head-t {
   font-size: 40rpx;
   font-weight: 600;
-  color: #234535;
+  color: var(--green-900);
   line-height: 1.4;
 }
 
 .lf-head-d {
   margin-top: 12rpx;
   font-size: 24rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   line-height: 1.7;
 }
 
@@ -48,11 +48,11 @@
   width: 170rpx;
   flex-shrink: 0;
   font-size: 25rpx;
-  color: #3B3226;
+  color: var(--ink);
 }
 
 .lf-req {
-  color: #C9642F;
+  color: var(--amber-600);
   margin-right: 6rpx;
 }
 
@@ -62,13 +62,13 @@
   font-size: 26rpx;
 }
 .lf-picker {
-  color: #3B3226;
+  color: var(--ink);
 }
 .lf-picker.is-ph {
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .lf-ph {
-  color: #A79A84;
+  color: var(--ink-3);
   font-size: 25rpx;
 }
 .lf-textarea {
@@ -88,7 +88,7 @@
 .lf-tip {
   margin: 24rpx 40rpx 0;
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   line-height: 1.7;
 }
 
@@ -103,7 +103,7 @@
 }
 
 .lf-save {
-  background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 58%, #234535 100%);
+  background: linear-gradient(135deg, var(--green-500) 0%, var(--green-700) 58%, var(--green-900) 100%);
   color: #fff;
   text-align: center;
   font-size: 28rpx;

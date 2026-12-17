@@ -1,6 +1,29 @@
 <view class="page">
   <nav-bar mode="title" title="{{resubmit ? '修改并重新提审' : (id ? '编辑商品' : '上架商品')}}" back="{{true}}" bg="#FBF6E8" />
 
+  <!--
+    编辑态加载失败（2026-12-07 补）。
+    此前失败只关掉 loading，商家看到的是一张全空表单；
+    而 onSave 此时走「编辑」路径，填完保存会覆盖真实商品。
+  -->
+  <view wx:if="{{loadFailed}}" class="me-state-wrap">
+    <empty
+      icon="warn"
+      iconColor="ink3"
+      text="商品信息加载失败"
+      desc="为避免误覆盖，已暂停编辑"
+      actionText="重新加载"
+      bind:action="onRetry"
+    />
+  </view>
+
+  <view wx:elif="{{loading}}" class="me-state-wrap">
+    <view class="me-sk sk"></view>
+    <view class="me-sk sk"></view>
+    <view class="me-sk sk"></view>
+  </view>
+
+  <block wx:else>
   <view class="me-body">
     <view wx:if="{{status === 2 || reviewStatus === 'pending'}}" class="me-moderation">
       <view class="me-moderation-t">{{status === 2 ? '这件商品已被平台下架' : '修改已提交，等待平台复核'}}</view>
@@ -177,4 +200,5 @@
   <view class="me-bar safe-bottom-bar">
     <view class="btn btn-green {{saving ? 'btn-disabled' : ''}}" bindtap="onSave">{{saving ? '保存中…' : '保存'}}</view>
   </view>
+  </block>
 </view>

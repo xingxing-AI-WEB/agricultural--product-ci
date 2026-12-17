@@ -3,10 +3,22 @@
   <view wx:if="{{loading}}" class="pd-state">加载中…</view>
   <view wx:elif="{{failed}}" class="pd-state" bindtap="onRetry">加载失败，点此重试</view>
   <block wx:else>
+    <!-- overflow:hidden：封面 + 遮罩 + 装饰都在这张卡内，任何超出的部分一律裁掉，
+         避免再次出现「装饰把下面卡片盖住」（2026-12-07） -->
     <view class="pd-hero">
 
-    <!-- 手绘爱心发芽装饰（设计稿） -->
-    <love-sprout size="100" class="lpd-art" />
+    <!--
+      手绘爱心发芽装饰（设计稿 M50）。
+      2026-12-07 修：原来把 class="lpd-art" 直接写在 <love-sprout> 上，
+      但组件没有声明 externalClasses —— 小程序里外部 class 不会作用到组件根节点，
+      position:absolute 于是失效，组件按普通流占 100rpx；
+      而 .pd-cover 是 height:100%（380rpx），两者相加 480rpx 溢出容器，
+      把下面卡片的第一行「更多人的餐桌…」压掉。
+      改为外面包一层定位 view：装饰真正浮在角落、不参与布局。
+    -->
+    <view class="lpd-art">
+      <love-sprout size="100" />
+    </view>
       <image class="pd-cover" src="{{project.cover}}" mode="aspectFill" />
       <view class="pd-hero-mask"></view>
       <view class="pd-hero-tx">
@@ -18,10 +30,40 @@
       <view class="pd-intro">{{project.intro}}</view>
       <view class="pd-bar"><view class="pd-bar-in" style="width:{{project.progress}}%"></view></view>
       <view class="pd-stats">
-        <view><b>¥{{project.raisedText}}</b><text>已筹</text></view>
-        <view><b>¥{{project.goalText}}</b><text>目标</text></view>
-        <view><b>{{project.supporters}}</b><text>人支持</text></view>
+        <!--
+          2026-12-07：这里原来用 HTML 的 <b> 标签，但 WXML 没有 b 内置组件 ——
+          真机上它是个未知标签，.pd-stats b 的样式不生效，三个数字会退回默认字号，
+          「¥68,420 已筹 ¥100,000 目标 1286 人支持」挤成一行糊在一起。
+          改用 text + class，样式与语义都在。
+        -->
+        <view class="pd-stat">
+          <text class="pd-stat-n">¥{{project.raisedText}}</text>
+          <text class="pd-stat-k">已筹</text>
+        </view>
+        <view class="pd-stat">
+          <text class="pd-stat-n">¥{{project.goalText}}</text>
+          <text class="pd-stat-k">目标</text>
+        </view>
+        <view class="pd-stat">
+          <text class="pd-stat-n">{{project.supporters}}</text>
+          <text class="pd-stat-k">人支持</text>
+        </view>
       </view>
+    </view>
+    <view class="pd-card">
+      <view class="pd-sec-t">这笔钱帮到了谁</view>
+      <!--
+        L4（2026-12-15）：受益农户由运营在项目里登记，服务端下发 id + 名称 + 地区 + 残疾类别。
+        只展示这三项：联系方式与证件属于敏感信息，公示口径里不出现。
+      -->
+      <view wx:for="{{project.beneficiaries}}" wx:key="farmerId" class="pd-benef">
+        <view class="pd-benef-av">{{item.name[0]}}</view>
+        <view class="pd-benef-main">
+          <view class="pd-benef-n">{{item.name}}</view>
+          <view class="pd-benef-m">{{item.regionText || '地区未公示'}}{{item.disabilityType ? ' · ' + item.disabilityType : ''}}</view>
+        </view>
+      </view>
+      <view wx:if="{{!project.beneficiaries.length}}" class="pd-empty">受益农户名单整理中，将随帮扶落实进度公示</view>
     </view>
     <view class="pd-card">
       <view class="pd-sec-t">这笔钱帮到了什么</view>

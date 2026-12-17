@@ -64,6 +64,12 @@ async function load(): Promise<void> {
   }
 }
 
+/** 切状态 / 换关键词都从第 1 页开始（QA 一般项） */
+function search(): void {
+  pageNum.value = 1
+  load()
+}
+
 onMounted(() => runLoad(load))
 
 /* ---------------- 跟进 ---------------- */
@@ -122,15 +128,16 @@ function adoptedTip(row: LeadItem): string {
         <span class="stat text-dim">待跟进 {{ pendingCount }} 条</span>
         <el-input
           v-model="keyword" placeholder="姓名 / 手机号" clearable style="width: 180px"
-          @keyup.enter="load" @clear="load"
+          @keyup.enter="search" @clear="search"
         >
           <template #append>
-            <el-button @click="load">搜索</el-button>
+            <el-button @click="search">搜索</el-button>
           </template>
         </el-input>
       </template>
 
-      <FilterTabs v-model="statusFilter" :options="statusTabs" @update:model-value="load" />
+      <!-- QA 一般项：切状态/换关键词此前直接 load()，停在第 3 页会显示空列表 -->
+      <FilterTabs v-model="statusFilter" :options="statusTabs" @update:model-value="search" />
 
       <el-table v-loading="loading" :data="list" class="table">
         <template #empty>

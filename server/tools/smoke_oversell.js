@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 并发「立即购买」库存超卖拦截（双驱动）
  *
  * 用法：
@@ -76,6 +76,15 @@ function waitHealthy(timeoutMs) {
     const login = await api('POST', '/api/mp/auth/login', { code: 'oversell_code' });
     assert.strictEqual(login.code, 0, '登录应成功');
     const token = login.data.token;
+    /*
+     * 2026-12-04 修：记下真实登录用户 id。
+     *
+     * 种子用户（userId=1）的 openid 是空串，登录会**新建**一个用户，
+     * 而下面「爱心值并发扣减」那段硬编码 credit 给 userId 1 ——
+     * 于是余额充到用户 1 身上、请求却带着新用户的 token → summary 余额恒 0。
+     * 这是夹具用错了人（同 smoke_fulfill 的 40403 同源），不是并发逻辑的问题。
+     */
+    const meUserId = Number(login.data.userInfo.userId);
 
     const detail = (await api('GET', '/api/mp/goods/detail?goodsId=20')).data;
     assert.ok(detail && detail.skus && detail.skus.length, '商品详情应含 SKU');
@@ -90,12 +99,24 @@ function waitHealthy(timeoutMs) {
       ' 库存=' + stockBefore + ' 每笔=' + qty + ' 并发=' + concurrency);
     assert.ok(rounds >= 1, '库存需至少够一笔测试');
 
+    /*
+     * 2026-12-04 补收货地址：快递下单必须有地址，否则每笔都 40003，
+     * 测不到「超卖」这件事本身（原脚本只在没有地址校验的旧版本能跑）。
+     */
+    const addrRes = await api('POST', '/api/mp/address/save', {
+      name: '超卖冒烟收货人', phone: '13800001234',
+      region: '湖南省长沙市岳麓区', detail: '麓谷大道 88 号 12F', isDefault: 1,
+    }, token);
+    assert.strictEqual(addrRes.code, 0, '收货地址应创建成功：' + addrRes.message);
+    const addressId = addrRes.data.addressId;
+
     const requests = [];
     for (let i = 0; i < concurrency; i++) {
       requests.push(api('POST', '/api/mp/order/create', {
         items: [{ goodsId: detail.goodsId, skuId: sku.skuId, qty: qty }],
         fulfillType: 2,
         shopId: shopId,
+        addressId: addressId,
       }, token));
     }
     const results = await Promise.all(requests);
@@ -130,7 +151,7 @@ function waitHealthy(timeoutMs) {
     const loveValue = require(path.join(__dirname, '..', 'src', 'loveValue'));
     await store.runInScope(function (d) {
       loveValue.credit(d, {
-        userId: 1, type: 'admin_grant', amount: 50, loveRate: 10,
+        userId: meUserId, type: 'admin_grant', amount: 50, loveRate: 10,
         refNo: 'sup-' + Date.now(), remark: '并发支持测试充值',
       });
     });
@@ -138,7 +159,7 @@ function waitHealthy(timeoutMs) {
     assert.strictEqual(Number(beforeSum.balance), 50, '测试余额应为 50');
 
     const donate = function () {
-      return api('POST', '/api/mp/love/donate', {
+      return api('POST', '/api/mp/love/donate', { agreementAccepted: true, 
         amount: 30, targetFarmerId: 1, blessing: '加油，日子会越来越好',
       }, token);
     };

@@ -110,9 +110,19 @@ Page({
       if (!o.expireAt) return;
       const left = o.expireAt - now;
       if (left <= 0) {
-        needReload = true;
-        patch['orders[' + i + '].countdown'] = '00:00';
-        patch['orders[' + i + '].expired'] = true;
+        /*
+         * QA 一般项：此前只要有一单过期就每秒置 needReload=true，
+         * 而 updateCountdown 由 1s interval 驱动 —— 过期订单还留在列表里时
+         * （比如服务端状态没变）会变成每秒一次 loadList(true) 全量重拉，请求风暴。
+         * 现在只在「刚刚过期」那一次触发，并且已经刷过的记在 _expiredKeys 里不再重复。
+         */
+        if (!o.expired) {
+          needReload = true;
+          patch['orders[' + i + '].countdown'] = '00:00';
+          patch['orders[' + i + '].expired'] = true;
+        } else {
+          patch['orders[' + i + '].countdown'] = '00:00';
+        }
         return;
       }
       const text = util.countdownText(left);
@@ -122,8 +132,15 @@ Page({
       }
     });
     if (Object.keys(patch).length) this.setData(patch);
-    if (needReload) {
-      this.loadList(true);
+    if (needReload && !this._reloading) {
+      // 防重入：上一次重拉未回来时不再叠加请求
+      this._reloading = true;
+      const self = this;
+      this.loadList(true).then(function () {
+        self._reloading = false;
+      }, function () {
+        self._reloading = false;
+      });
     }
   },
 

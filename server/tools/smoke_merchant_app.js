@@ -66,6 +66,14 @@ async function waitHealthy() {
   throw new Error('服务启动超时');
 }
 
+/**
+ * 探测可执行文件是否可用。
+ *
+ * 注意：本函数只代表「本机装了 ffmpeg」。服务端跑 ffprobe 用的是
+ * processRunner（stdio: ['ignore','pipe','pipe']），受限沙箱会直接抛 spawn EPERM —
+ * 那时代码本身没错，是环境不允许管道 stdio。所以额外提供
+ * pipeSpawnBlocked() 让用例整体跳过而不是误报失败。
+ */
 function toolAvailable(bin) {
   try {
     const out = spawnSync(bin, ['-version'], { stdio: 'ignore', windowsHide: true, timeout: 10000 });
@@ -73,6 +81,23 @@ function toolAvailable(bin) {
   } catch (e) {
     return false;
   }
+}
+
+/** 沙箱是否禁止管道 stdio（会导致服务端探测视频时 spawn EPERM） */
+let _pipeBlocked = null;
+function pipeSpawnBlocked() {
+  if (_pipeBlocked !== null) return _pipeBlocked;
+  try {
+    const out = spawnSync(process.execPath, ['-e', '0'], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+      timeout: 10000,
+    });
+    _pipeBlocked = false || (out.error && out.error.code === 'EPERM');
+  } catch (e) {
+    _pipeBlocked = true;
+  }
+  return _pipeBlocked;
 }
 
 /**
@@ -369,6 +394,9 @@ function makeTestVideo() {
     const testVideo = makeTestVideo();
     if (!testVideo.bytes) {
       console.log('  [SKIP] 本机 ffmpeg/ffprobe 可用但无法生成测试视频，跳过视频上传与多媒体用例');
+    } else if (testVideo.real && pipeSpawnBlocked()) {
+      // 沙箱禁止管道 stdio：服务端探测视频必然 spawn EPERM，属环境限制而非功能缺陷
+      console.log('  [SKIP] 当前环境禁止管道 stdio（服务端探测视频会 EPERM），跳过视频上传与多媒体用例');
     } else {
       const form = new FormData();
       form.append('file', new Blob([testVideo.bytes], { type: 'video/mp4' }), 'merchant-test.mp4');
@@ -561,7 +589,18 @@ function makeTestVideo() {
     const settlement = await call('GET', '/api/mp/merchant/settlement/summary', undefined, token);
     assert.strictEqual(settlement.pendingAmountFen, 1900);
     assert.ok(settlement.list.length >= 1);
-    ok('商家只读结算摘要可查看待结算金额');
+    /*
+     * QA 严重项回归：本接口此前写死 pageSize:10，商家只能看到最近 10 条结算记录，
+     * 且不返回 total/hasMore，客户端无法翻页。现在必须接受分页参数并下发分页元信息。
+     */
+    assert.strictEqual(typeof settlement.total, 'number', '必须下发 total 供客户端翻页');
+    assert.strictEqual(typeof settlement.hasMore, 'boolean', '必须下发 hasMore 供客户端翻页');
+    const page1 = await call('GET', '/api/mp/merchant/settlement/summary?pageNum=1&pageSize=1', undefined, token);
+    assert.strictEqual(page1.list.length, 1, 'pageSize=1 时只应返回 1 条（证明参数生效）');
+    assert.strictEqual(page1.total, settlement.total, '翻页不改变总条数');
+    const pageBig = await call('GET', '/api/mp/merchant/settlement/summary?pageSize=9999', undefined, token);
+    assert.ok(pageBig.list.length <= 50, 'pageSize 超上限应被截到 50（防拖库）');
+    ok('商家只读结算摘要可查看待结算金额，且分页参数生效（total/hasMore/上限 50）');
 
     const savedShop = await call('POST', '/api/mp/merchant/shop/save', {
       name: '测试农户直供店',

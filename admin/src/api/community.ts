@@ -26,6 +26,19 @@ export interface FulfillOrderItem {
   receiverPhone?: string
   receiverAddress?: string
   remark?: string
+  /**
+   * 发货时限（F6）：由服务端按平台设置的「发货时效 / 超时提醒」计算。
+   * 前端不再用 BIZ.ACCEPT_TIMEOUT_MS 自行判断 24h —— 那个常量与后台配置脱节。
+   */
+  acceptOverdue?: boolean
+  shipSla?: {
+    deliverHours: number
+    dueAt: number
+    dueAtText: string
+    remainHours: number
+    overdue: boolean
+    warn: boolean
+  } | null
 }
 
 /** 接单（发货）返回的订单详情（与后端 adminOrderDetail 一致） */

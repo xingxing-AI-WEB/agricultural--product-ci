@@ -29,6 +29,8 @@ Page({
     amount: '',
     amountText: '0.00',
     submitting: false,
+    /** 本次捐赠的幂等键（2026-12-04）：同一次提交复用，成功后清空 */
+    requestId: '',
     canDonate: false,
     tip: '',
     /** 输入超过可用合计时的差额提示（R4）；空串 = 无 */
@@ -209,8 +211,18 @@ Page({
 
   doDonate: function (amount) {
     const self = this;
-    this.setData({ submitting: true });
-    api.donateLove({ amount: amount, targetProjectId: this.data.projectId })
+    /*
+     * 幂等键（2026-12-04 补）。
+     *
+     * love-donate 页早就有 requestId，项目详情页一直没传 —— 服务端只在收到
+     * requestId 时才建幂等键，于是「网络超时后用户再点一次」会真实产生第二笔捐赠。
+     * 捐赠不可撤回，属于实质资损，必须补上。
+     * 复用同一次提交流程里的 requestId：改金额（重新输入）才换新的键。
+     */
+    const requestId = this.data.requestId ||
+      ('wxpj-' + Date.now() + '-' + Math.floor(Math.random() * 1000000));
+    this.setData({ submitting: true, requestId: requestId });
+    api.donateLove({ amount: amount, targetProjectId: this.data.projectId, requestId: requestId })
       .then(function (res) {
         track.track('love_project_donate', { projectId: self.data.projectId, amount: amount }, 'love');
         const cert = (res && res.cert) || null;
@@ -228,7 +240,14 @@ Page({
         if (e && e.message) wx.showToast({ title: e.message, icon: 'none' });
       })
       .then(function () {
-        self.setData({ submitting: false, amount: '', amountText: '0.00', inputTip: '', showGuide: false });
+        /*
+         * 结束后清空 requestId（2026-12-04）：成功则本次幂等键用完即弃，
+         * 失败则下次重试重新取键 —— 复用旧键会把「真的想再捐一笔」判成重复提交。
+         */
+        self.setData({
+          submitting: false, amount: '', amountText: '0.00', inputTip: '', showGuide: false,
+          requestId: '',
+        });
       });
   },
 });

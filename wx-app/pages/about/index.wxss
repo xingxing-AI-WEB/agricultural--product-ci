@@ -49,7 +49,7 @@
   bottom: 52rpx;
   width: 40rpx;
   height: 26rpx;
-  background: #FFFDF6;
+  background: var(--paper);
   border: 1rpx solid rgba(47, 92, 70, 0.5);
   border-radius: 2rpx;
 }
@@ -81,9 +81,9 @@
   align-items: center;
   gap: 2rpx;
   padding: 10rpx 12rpx;
-  border: 3rpx solid #C0392B;
+  border: 3rpx solid var(--red);
   border-radius: 8rpx;
-  color: #C0392B;
+  color: var(--red);
   font-size: 26rpx;
   font-weight: 700;
   line-height: 1.15;
@@ -97,14 +97,14 @@
   font-size: 62rpx;
   font-weight: 700;
   letter-spacing: 10rpx;
-  color: #2F5C46;
+  color: var(--green-700);
   line-height: 1.2;
 }
 
 .ab-subtitle {
   margin-top: 10rpx;
   font-size: 24rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   letter-spacing: 1rpx;
 }
 
@@ -131,7 +131,7 @@
 .ab-note-t {
   font-size: 21rpx;
   line-height: 1.7;
-  color: #7A6C58;
+  color: var(--ink-2);
   letter-spacing: 1rpx;
 }
 
@@ -150,7 +150,7 @@
 
 /* ---------------- 卡片 ---------------- */
 .ab-card {
-  background: #FFFDF6;
+  background: var(--paper);
   border: 1rpx solid rgba(230, 215, 188, 0.75);
   border-radius: 22rpx;
   margin: 0 27rpx 22rpx;
@@ -160,7 +160,7 @@
 .ab-title {
   font-size: 34rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
   margin-bottom: 18rpx;
 }
 
@@ -216,7 +216,7 @@
 .ab-feat-t {
   font-size: 26rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
   line-height: 1.4;
 }
 .ab-feat-d {
@@ -232,7 +232,7 @@
   border-color: rgba(233, 205, 168, 0.85);
 }
 .ab-boundary .ab-title {
-  color: #C9642F;
+  color: var(--amber-600);
 }
 .ab-num {
   display: flex;
@@ -246,7 +246,7 @@
   flex: 0 0 auto;
   border-radius: 50%;
   background: rgba(201, 100, 47, 0.16);
-  color: #C9642F;
+  color: var(--amber-600);
   font-size: 24rpx;
   font-weight: 700;
   display: flex;
@@ -261,13 +261,13 @@
 .ab-num-t {
   font-size: 26rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
   line-height: 1.4;
 }
 .ab-num-d {
   margin-top: 5rpx;
   font-size: 22rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   line-height: 1.6;
 }
 
@@ -295,12 +295,12 @@
   justify-content: space-between;
   gap: 16rpx;
   padding-top: 14rpx;
-  border-top: 1rpx solid #E6D7BC;
+  border-top: 1rpx solid var(--line);
   font-size: 25rpx;
 }
 
-.ab-contact-k { color: #7A6C58; }
-.ab-contact-v { color: #3B3226; font-weight: 600; }
+.ab-contact-k { color: var(--ink-2); }
+.ab-contact-v { color: var(--ink); font-weight: 600; }
 
 /* 客服二维码：居中展示，点击放大后可长按识别 */
 .ab-contact-qr {
@@ -309,24 +309,24 @@
   align-items: center;
   gap: 10rpx;
   padding-top: 16rpx;
-  border-top: 1rpx solid #E6D7BC;
+  border-top: 1rpx solid var(--line);
 }
 
 .ab-contact-qr-img {
   width: 220rpx;
   height: 220rpx;
   border-radius: 12rpx;
-  background: #FFFDF6;
+  background: var(--paper);
 }
 
 .ab-contact-qr-tip {
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .ab-contact-lb {
   font-size: 32rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .ab-contact {
   display: inline-flex;
@@ -337,9 +337,9 @@
   height: 68rpx;
   line-height: 68rpx;
   border-radius: 999rpx;
-  background: #FFFDF6;
-  border: 2rpx solid #2F5C46;
-  color: #2F5C46;
+  background: var(--paper);
+  border: 2rpx solid var(--green-700);
+  color: var(--green-700);
   font-size: 24rpx;
   font-weight: 600;
 }
@@ -362,7 +362,7 @@
 }
 .ab-foot-l {
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   line-height: 1.7;
 }
 .ab-foot-v {

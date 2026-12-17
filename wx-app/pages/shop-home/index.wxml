@@ -1,0 +1,156 @@
+<view class="page">
+  <nav-bar mode="blank" back="{{true}}" bg="#FBF6E8" />
+
+  <!-- 顶部：店铺名（纸胶带标题）+ 已核验印章
+       2026-12-14 修复：印章此前写死，没核验也叫「已核验」。
+       现在只读服务端下发的 home.license.disclosed，未核验时整枚印章不渲染。 -->
+  <view class="sh-hd">
+    <view class="sh-hd-tape"></view>
+    <view wx:if="{{home.shopName}}" class="sh-hd-name serif">{{home.shopName}}</view>
+    <view wx:if="{{home.intro}}" class="sh-hd-intro">{{home.intro}}</view>
+    <view wx:if="{{home.license && home.license.disclosed}}" class="sh-hd-seal serif">已核验</view>
+  </view>
+
+  <!-- 失败 / 加载 -->
+  <view wx:if="{{failed}}" class="sh-state">
+    <empty
+      icon="warn"
+      iconColor="ink3"
+      text="店铺信息加载失败"
+      actionText="重新加载"
+      bind:action="onRetry"
+    />
+  </view>
+
+  <view wx:elif="{{loading}}" class="sh-state">
+    <view class="sh-sk sk"></view>
+    <view class="sh-sk sk"></view>
+  </view>
+
+  <block wx:else>
+    <!-- ① 营业状态 + 三栏 KPI + 收藏 -->
+    <view class="sh-card sh-kpi">
+      <view class="sh-kpi-hd">
+        <view class="sh-status {{home.openNow ? 'on' : 'off'}}">{{home.openNow ? '营业中' : '休息中'}}</view>
+        <text wx:if="{{home.businessHours}}" class="sh-hours">{{home.businessHours}}</text>
+        <text wx:if="{{home.region}}" class="sh-hours">· {{home.region}}</text>
+      </view>
+
+      <view class="sh-kpi-row">
+        <view class="sh-kpi-i">
+          <view class="sh-kpi-v serif">{{home.onSaleCount}}</view>
+          <view class="sh-kpi-k">在售</view>
+        </view>
+        <view class="sh-kpi-i">
+          <view class="sh-kpi-v serif">{{home.dealCount}}<text class="sh-kpi-u">单</text></view>
+          <view class="sh-kpi-k">累计成交</view>
+        </view>
+        <view class="sh-kpi-i">
+          <view class="sh-kpi-v serif">
+            <block wx:if="{{home.hasReview}}">{{home.goodRate}}%</block>
+            <block wx:else>—</block>
+          </view>
+          <view class="sh-kpi-k">好评率</view>
+        </view>
+      </view>
+
+      <view
+        class="sh-fav {{following ? 'on' : ''}}"
+        bindtap="onToggleFollow"
+      >
+        <!-- 两个图标各写一条：动态拼接类名静态校验识别不了，也容易漏生成 -->
+        <view wx:if="{{following}}" class="ic ic-heart-white sh-fav-ic"></view>
+        <view wx:else class="ic ic-heart-green sh-fav-ic"></view>
+        <text>{{following ? '已收藏' : '收藏店铺'}}</text>
+      </view>
+    </view>
+
+    <!-- ② 农户名片行 -->
+    <view class="sh-card sh-owner">
+      <view class="sh-owner-av serif">{{home.initial}}</view>
+      <view class="sh-owner-tx">
+        <view class="sh-owner-nm">{{home.name}}</view>
+        <view class="sh-owner-sub">{{home.disabilityText}} · 已认证农户</view>
+      </view>
+      <view class="sh-owner-more" bindtap="onOpenStory">看 TA 的故事 ›</view>
+    </view>
+
+    <!-- ③ 分类 chips -->
+    <scroll-view class="sh-cats" scroll-x="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}">
+      <view
+        class="sh-cat {{activeCat === '' ? 'on' : ''}}"
+        data-key=""
+        bindtap="onCatTap"
+      >全部</view>
+      <view
+        wx:for="{{home.categories}}"
+        wx:key="categoryKey"
+        class="sh-cat {{activeCat === item.categoryKey ? 'on' : ''}}"
+        data-key="{{item.categoryKey}}"
+        bindtap="onCatTap"
+      >{{item.name}}</view>
+    </scroll-view>
+
+    <!-- ④ 商品网格 -->
+    <view class="sh-grid">
+      <view wx:if="{{firstLoading}}" class="sh-grid-sk">
+        <view wx:for="{{[1,2,3,4]}}" wx:key="*this" class="sh-gsk sk"></view>
+      </view>
+
+      <block wx:elif="{{goods.length}}">
+        <view
+          wx:for="{{goods}}"
+          wx:key="goodsId"
+          class="sh-goods {{item.soldOut ? 'is-soldout' : ''}}"
+          data-id="{{item.goodsId}}"
+          bindtap="onGoodsTap"
+        >
+          <view class="sh-goods-pic-wrap">
+            <image class="sh-goods-pic" src="{{item.mainImage}}" mode="aspectFill" lazy-load="{{true}}" />
+            <!-- 售罄遮罩：设计稿 M44 第 6 格「已售完」 -->
+            <view wx:if="{{item.soldOut}}" class="sh-goods-mask">已售完</view>
+          </view>
+          <view class="sh-goods-nm clamp2">{{item.name}}</view>
+          <view wx:if="{{item.serviceText}}" class="sh-goods-des">{{item.serviceText}}</view>
+          <view class="sh-goods-btm">
+            <text class="price sh-goods-price"><text class="cur">¥</text>{{item.priceText}}</text>
+            <text class="sh-goods-sold">已售 {{item.soldCount}}</text>
+          </view>
+        </view>
+      </block>
+
+      <view wx:elif="{{goodsFailed}}" class="sh-tip sh-tip-fail" bindtap="onRetryGoods">
+        商品加载失败，点此重试
+      </view>
+      <view wx:else class="sh-tip">这家店还没有上架商品</view>
+    </view>
+
+    <view wx:if="{{goods.length && goodsLoading}}" class="sh-tip">正在加载…</view>
+    <view wx:elif="{{goods.length && !hasMore}}" class="sh-tip">— 已经到底啦 —</view>
+
+    <!-- ⑤ 店铺公告（设计稿 M44 底部橙条） -->
+    <view wx:if="{{home.notice}}" class="sh-notice">
+      <view class="ic ic-bell-amber sh-notice-ic"></view>
+      <text class="sh-notice-t">{{home.notice}}</text>
+    </view>
+
+    <!-- ⑥ 经营主体信息公示
+         2026-12-14 修复：右侧文案此前写死「已公示」，与 shop-license 页的
+         「暂未公示」矛盾。现在按服务端 home.license.disclosed 显示三种状态：
+         已公示（核验通过）/ 审核中（未核验）/ 免登记（依法无需办理）。 -->
+    <view class="sh-license" bindtap="onOpenLicense">
+      <text class="sh-license-t">经营主体信息</text>
+      <text class="sh-license-v">{{home.license && home.license.disclosed ? '已公示' : (home.license && home.license.exempt ? '依法免登记' : '审核中')}} ›</text>
+    </view>
+  </block>
+
+  <!-- 吸底：客服 + 逛 TA 的货架 -->
+  <view class="sh-bar safe-bottom-bar">
+    <button class="sh-bar-kf" open-type="contact" session-from="shop-home">
+      <view class="ic ic-headset-green sh-bar-kf-ic"></view>
+      <text>客服</text>
+    </button>
+    <view class="sh-bar-main" bindtap="onBrowseShelf">逛 TA 的货架</view>
+  </view>
+  <view class="sh-bar-space"></view>
+</view>

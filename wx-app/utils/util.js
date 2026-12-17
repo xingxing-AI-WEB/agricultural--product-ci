@@ -87,6 +87,21 @@ function absoluteUrl(url) {
   return (config.baseUrl || '') + (s.charAt(0) === '/' ? s : '/' + s);
 }
 
+/**
+ * 服务端上传资源（/uploads/...）专用：这类路径在小程序里会被当包内路径解析而 404，
+ * 必须拼 baseUrl。而 /assets/... 是包内静态资源（种子图），拼了反而坏 ——
+ * QA 严重项：goods-detail 等页把两者混在一起原样透传，运营一换真图就破图。
+ * 规则：以 /uploads/ 开头才拼；其余（http/包内/data）原样返回。
+ */
+function serverAssetUrl(url) {
+  const s = String(url || '');
+  if (!s) return '';
+  if (/^(https?:|wxfile:|data:|blob:)/.test(s)) return s;
+  if (s.indexOf('/uploads/') !== 0) return s;
+  const config = require('../config/index');
+  return (config.baseUrl || '') + s;
+}
+
 module.exports = {
   pad,
   formatTime,
@@ -99,4 +114,5 @@ module.exports = {
   isValidPhone,
   isValidBusinessHours,
   absoluteUrl,
+  serverAssetUrl,
 };

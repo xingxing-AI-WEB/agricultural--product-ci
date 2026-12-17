@@ -4,13 +4,20 @@
 //   node tools/backup_db.js                  # 备份到 server/backups/，保留最近 14 份
 //   node tools/backup_db.js --keep 30        # 保留 30 份
 //   node tools/backup_db.js --out D:\bak     # 指定目录
+//   node tools/backup_db.js --redact         # 脱敏备份（S0-3）：身份证/手机/姓名/地址/收款账号等掩码
 //   XZ_MYSQLDUMP=D:\mysql\bin\mysqldump.exe  # 指定 mysqldump 路径
+//
+// 两种备份的边界（重要）：
+//   - 默认 = 完整备份，可整库恢复；含明文 PII，不得外发/长期异地明文留存。
+//   - --redact = 脱敏备份，**不能作为整库恢复的唯一来源**（掩码字段不可用），
+//     用于审计 / 外包 / 异地留存。脱敏按「表+列」精确掩码，不做全文正则。
 
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const mysql = require('mysql2/promise');
 const config = require('../src/config');
+const backupRedact = require('../src/backupRedact');
 
 function arg(name, def) {
   const i = process.argv.indexOf(name);
@@ -19,6 +26,8 @@ function arg(name, def) {
 
 const OUT_DIR = arg('--out', path.join(__dirname, '..', 'backups'));
 const KEEP = parseInt(arg('--keep', '14'), 10);
+/** --redact：脱敏备份（S0-3）。写在文件名里，防止运维把脱敏件当完整恢复源用。 */
+const REDACT = process.argv.indexOf('--redact') > -1;
 
 function stamp() {
   const d = new Date();
@@ -110,6 +119,7 @@ async function exportByJs(conn, file) {
   out.push('-- 库：' + config.mysql.database);
   out.push('-- 时间：' + new Date().toISOString());
   out.push('-- 说明：本文件自包含「结构 + 数据」，可直接导入空库；逐表 DELETE 后重灌，可重入。');
+  if (REDACT) out.push(backupRedact.banner());
   out.push('SET NAMES utf8mb4;');
   out.push('SET FOREIGN_KEY_CHECKS=0;');
   out.push('');
@@ -133,13 +143,17 @@ async function exportByJs(conn, file) {
 
   // 第二趟：数据
   let rowCount = 0;
+  let redactedRows = 0;
   for (let i = 0; i < tables.length; i++) {
     const t = tables[i].t;
     const [rows] = await conn.query('SELECT * FROM `' + t + '`');
     rowCount += rows.length;
-    out.push('-- ---------- ' + t + ' 数据 (' + rows.length + ' 行) ----------');
+    // 脱敏备份（S0-3）：按表+列掩码，不破坏其它字段（JSON 列里的姓名/地址也不漏）
+    const outRows = REDACT ? backupRedact.redactRows(t, rows) : rows;
+    if (REDACT) redactedRows += outRows.length;
+    out.push('-- ---------- ' + t + ' 数据 (' + outRows.length + ' 行) ----------');
     out.push('DELETE FROM `' + t + '`;');
-    rows.forEach(function (r) {
+    outRows.forEach(function (r) {
       const cols = Object.keys(r);
       out.push('INSERT INTO `' + t + '` (`' + cols.join('`,`') + '`) VALUES (' +
         cols.map(function (c) { return esc(r[c]); }).join(',') + ');');
@@ -148,7 +162,7 @@ async function exportByJs(conn, file) {
   }
   out.push('SET FOREIGN_KEY_CHECKS=1;');
   fs.writeFileSync(file, out.join('\n'), 'utf8');
-  return { tables: tables.length, ddl: ddlCount, rows: rowCount };
+  return { tables: tables.length, ddl: ddlCount, rows: rowCount, redactedRows: REDACT ? redactedRows : 0 };
 }
 
 function prune() {
@@ -158,7 +172,7 @@ function prune() {
      * 不写死 xiangzhu_youxuan —— 否则换库名之后旧备份永远不会被轮转清理。
      */
     const files = fs.readdirSync(OUT_DIR)
-      .filter(function (f) { return /^.+\-\d{8}-\d{6}\.sql$/.test(f); })
+      .filter(function (f) { return /^.+\-\d{8}-\d{6}(-redacted)?\.sql$/.test(f); })
       .map(function (f) { return { f: f, t: fs.statSync(path.join(OUT_DIR, f)).mtimeMs }; })
       .sort(function (a, b) { return b.t - a.t; });
     files.slice(KEEP).forEach(function (x) {
@@ -175,11 +189,17 @@ async function main() {
    * 写死会导致：生产库叫别的名字时，运维看着 xiangzhu_youxuan-xxx.sql 去恢复，
    * 分不清这份到底是哪个库的，多环境（预发/生产/演练）下极易灌错。
    */
-  const file = path.join(OUT_DIR, config.mysql.database + '-' + stamp() + '.sql');
-  console.log('数据库备份');
+  const file = path.join(OUT_DIR, config.mysql.database + '-' + stamp() +
+    (REDACT ? '-redacted' : '') + '.sql');
+  console.log('数据库备份' + (REDACT ? '（脱敏模式 S0-3）' : ''));
   console.log('  库：' + config.mysql.user + '@' + config.mysql.host + ':' + config.mysql.port + '/' + config.mysql.database);
 
-  const dump = findMysqldump();
+  /*
+   * 脱敏模式强制走 JS 导出：掩码必须按「表+列」做，mysqldump 的 INSERT 文本
+   * 无法安全地按列改写（整文件正则会把订单号里的 11 位数字也截断）。
+   * 这也是脱敏备份只用于审计/省外留存的原因之一。
+   */
+  const dump = REDACT ? '' : findMysqldump();
   let mode = 'mysqldump';
   if (dump) {
     try {
@@ -201,7 +221,7 @@ async function main() {
       mode = 'js';
     }
   } else {
-    console.log('  未找到 mysqldump，使用 JS 导出');
+    console.log(REDACT ? '  脱敏模式：强制 JS 导出（按列掩码）' : '  未找到 mysqldump，使用 JS 导出');
     mode = 'js';
   }
 
@@ -211,6 +231,11 @@ async function main() {
     try {
       stat = await exportByJs(conn, file);
       console.log('  已导出 ' + stat.tables + ' 张表（结构 ' + stat.ddl + ' / 数据 ' + stat.rows + ' 行）');
+      if (REDACT) {
+        console.log('  已脱敏 ' + stat.redactedRows + ' 行（' +
+          backupRedact.planSummary().tables + ' 张表 / ' +
+          backupRedact.planSummary().columns + ' 列）');
+      }
     } finally {
       await conn.end();
     }
@@ -233,6 +258,7 @@ async function main() {
 
   const size = (fs.statSync(file).size / 1024).toFixed(1);
   console.log('  方式：' + (mode === 'mysqldump' ? 'mysqldump（含建表语句，可直接恢复）' : 'JS 导出（结构 + 数据，可直接恢复）'));
+  if (REDACT) console.log('  ⚠️ 脱敏备份：不可作为整库恢复的唯一来源（掩码字段不可用）');
   console.log('  文件：' + file + '（' + size + ' KB）');
   prune();
   console.log('  保留最近 ' + KEEP + ' 份');
@@ -251,4 +277,4 @@ if (require.main === module) {
  * 这不是为了「测私有实现」，而是因为这里的三个分支（JSON / Date / Buffer）各自
  * 对应一次真实的数据丢失事故，必须有东西把它钉住 —— 光跑备份成功是看不出来的。
  */
-module.exports = { esc: esc };
+module.exports = { esc: esc, exportByJs: exportByJs, redactRows: backupRedact.redactRows, REDACT: REDACT };

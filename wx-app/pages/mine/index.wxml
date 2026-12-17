@@ -15,8 +15,9 @@
   >
   <!-- 绿→浅绿渐变头部（设计稿 M32） -->
   <view class="mine-head" style="padding-top:{{statusBarHeight + 12}}px">
-    <!-- 右上角手写旁注 + 叶枝 -->
-    <view class="mine-head-note">
+    <!-- 右上角手写旁注 + 叶枝
+         2026-12-14：定位改用 noteTopPx（状态栏+导航栏之下），避开微信原生胶囊按钮 -->
+    <view class="mine-head-note" style="top:{{noteTopPx}}px">
       <view class="mine-note-t">看见一位农户</view>
       <view class="mine-note-t">认识一件好物</view>
       <view class="mine-note-leaf"></view>

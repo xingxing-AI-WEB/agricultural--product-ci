@@ -44,7 +44,7 @@ async function loadFarmerOptions(): Promise<void> {
   if (isMerchant.value) return
   try {
     // 拉取已认证 + 待审核农户（停用不展示），供下拉筛选
-    const res = await farmerApi.list({ pageSize: 200 })
+    const res = await farmerApi.list({ pageSize: BIZ.MAX_PAGE_SIZE })
     farmerOptions.value = res.list.map((f) => ({ id: f.id, name: f.name }))
   } catch {
     farmerOptions.value = []

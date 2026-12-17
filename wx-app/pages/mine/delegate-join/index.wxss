@@ -38,7 +38,7 @@
 .dj-hero-t {
   font-size: 44rpx;
   font-weight: 700;
-  color: #2F5C46;
+  color: var(--green-700);
   line-height: 1.35;
   letter-spacing: 1rpx;
 }
@@ -54,7 +54,7 @@
   margin-top: 16rpx;
   font-size: 22rpx;
   line-height: 1.7;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 /* 左侧叶枝 */
 .dj-hero-leaf {
@@ -72,15 +72,15 @@
 .dj-card {
   position: relative;
   padding: 28rpx 26rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
   border-radius: 24rpx;
   box-shadow: 0 5rpx 0 rgba(230, 215, 188, 0.45);
 }
 .dj-card-t {
   font-size: 28rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 /* 右上纸胶带 */
 .dj-card::after {
@@ -117,22 +117,25 @@
   z-index: 2;
 }
 .dj-code-grid {
+  /* QA 修复：邀请码是 32 位 hex，6 格固定列会把 32 位挤成一条不可读的细条；
+     改为固定宽格子 + 自动换行，每 4 位一组的视觉分组交给格子间距 */
   display: flex;
-  gap: 12rpx;
+  flex-wrap: wrap;
+  gap: 10rpx;
 }
 .dj-box {
-  flex: 1;
-  min-width: 0;
+  flex: 0 0 56rpx;
+  width: 56rpx;
   height: 84rpx;
   border-radius: 14rpx;
-  border: 1rpx solid #E6D7BC;
-  background: #FFFDF6;
+  border: 1rpx solid var(--line);
+  background: var(--paper);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 40rpx;
   font-weight: 700;
-  color: #2F5C46;
+  color: var(--green-700);
   line-height: 1;
 }
 .dj-box.filled {
@@ -145,7 +148,7 @@
   flex: 0 0 auto;
   padding: 0 8rpx;
   font-size: 25rpx;
-  color: #2F5C46;
+  color: var(--green-700);
   font-weight: 600;
   border-left: 1rpx solid #EFE7D8;
   padding-left: 22rpx;
@@ -158,8 +161,8 @@
   line-height: 96rpx;
   text-align: center;
   border-radius: 999rpx;
-  background: #2F5C46;
-  color: #FFFDF6;
+  background: var(--green-700);
+  color: var(--paper);
   font-size: 30rpx;
   font-weight: 600;
   letter-spacing: 1rpx;
@@ -175,14 +178,14 @@
   overflow: hidden;
   margin-top: 34rpx;
   padding: 30rpx 26rpx 28rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
   border-radius: 24rpx;
 }
 .dj-scope-t {
   font-size: 30rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
   margin-bottom: 20rpx;
 }
 .dj-scope-cols {
@@ -206,15 +209,15 @@
 .dj-col-t {
   font-size: 28rpx;
   font-weight: 700;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .dj-col-no .dj-col-t {
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .dj-col-li {
   font-size: 22rpx;
   line-height: 1.85;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 /* 左上纸胶带 */
 .dj-scope-tape {
@@ -244,7 +247,7 @@
   margin-top: 40rpx;
   text-align: center;
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   letter-spacing: 1rpx;
 }
 
@@ -258,7 +261,7 @@
 .dj-cur-t {
   font-size: 30rpx;
   font-weight: 700;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .dj-cur-d {
   margin-top: 8rpx;
@@ -271,8 +274,8 @@
   line-height: 88rpx;
   text-align: center;
   border-radius: 999rpx;
-  background: #2F5C46;
-  color: #FFFDF6;
+  background: var(--green-700);
+  color: var(--paper);
   font-size: 28rpx;
   font-weight: 600;
 }
@@ -282,8 +285,8 @@
   line-height: 88rpx;
   text-align: center;
   border-radius: 999rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
   color: #C0442F;
   font-size: 27rpx;
   font-weight: 600;

@@ -57,7 +57,7 @@
   font-size: 20rpx;
   line-height: 1.15;
   letter-spacing: 1rpx;
-  color: #C0392B;
+  color: var(--red);
   background: rgba(196, 75, 59, 0.08);
   border: 2rpx solid rgba(196, 75, 59, 0.65);
   border-radius: 6rpx;
@@ -93,7 +93,7 @@
 .ps-region {
   margin-top: 12rpx;
   font-size: 22rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 
 .ps-codebox {
@@ -118,12 +118,12 @@
   font-size: 44rpx;
   font-weight: 700;
   letter-spacing: 4rpx;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .ps-code-k {
   margin-top: 10rpx;
   font-size: 20rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 
 .ps-hint {
@@ -150,7 +150,7 @@
   left: 60rpx;
   bottom: 48rpx;
   font-size: 22rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 
 /* ---------- 操作区 ---------- */
@@ -173,13 +173,13 @@
   border: 0;
 }
 .ps-btn-ghost {
-  color: #2F5C46;
+  color: var(--green-700);
   background: #fff;
   border: 1rpx solid #DCE5DE;
 }
 .ps-btn-primary {
   color: #fff;
-  background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 58%, #234535 100%);
+  background: linear-gradient(135deg, var(--green-500) 0%, var(--green-700) 58%, var(--green-900) 100%);
   box-shadow: 0 8rpx 20rpx rgba(35, 69, 53, 0.26);
 }
 .ps-btn.is-disabled {
@@ -190,7 +190,7 @@
   padding: 22rpx 60rpx 0;
   font-size: 21rpx;
   line-height: 1.7;
-  color: #A79A84;
+  color: var(--ink-3);
   text-align: center;
 }
 

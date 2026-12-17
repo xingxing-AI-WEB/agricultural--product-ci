@@ -1,0 +1,100 @@
+<view class="page">
+  <nav-bar mode="title" title="协议与隐私" back="{{true}}" bg="#FBF6E8" />
+
+  <view class="ag-body">
+    <!-- ① 标题区：一句话承诺 + 副标三段结构 -->
+    <view class="ag-hd">
+      <view class="ag-hd-t serif">我们把条款写短一点</view>
+      <view class="ag-hd-sub">点开任何一份，都能看到与你有关的三件事：</view>
+      <view class="ag-hd-sub">收集什么、怎么用、怎么撤回</view>
+    </view>
+
+    <!-- ② 五份文档（手风琴，内联展开，不跳新页） -->
+    <view class="ag-list">
+      <view wx:for="{{docs}}" wx:key="key" class="ag-item">
+        <view
+          class="ag-row"
+          data-key="{{item.key}}"
+          bindtap="onToggle"
+          hover-class="ag-row-hover"
+        >
+          <view class="ag-row-ic"><view class="ic ic-file-text-green ag-row-icn"></view></view>
+          <view class="ag-row-tx">
+            <view class="ag-row-t">{{item.title}}</view>
+            <view class="ag-row-d">{{item.desc}}</view>
+          </view>
+          <text class="ag-row-v">{{item.version}}</text>
+          <view class="ic ic-chevron-right-ink3 ag-row-arw {{openKey === item.key ? 'on' : ''}}"></view>
+        </view>
+
+        <view wx:if="{{openKey === item.key}}" class="ag-panel">
+          <view wx:for="{{item.points}}" wx:for-item="p" wx:key="*this" class="ag-point">
+            <view class="ag-point-dot"></view>
+            <view class="ag-point-t">{{p}}</view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- ③ 最近更新条 -->
+    <view class="ag-update" bindtap="onUpdateNote">
+      <view class="ag-update-ic"><view class="ic ic-shield-green ag-update-icn"></view></view>
+      <text class="ag-update-t">最近一次更新：{{updateDate}}</text>
+      <text class="ag-update-link">看更新说明 ›</text>
+    </view>
+
+    <!-- ④ 三段话读懂 -->
+    <view class="ag-card">
+      <view class="ag-card-t serif">三段话读懂</view>
+      <view wx:for="{{plainPoints}}" wx:key="*this" class="ag-plain">
+        <view class="ag-plain-dot"></view>
+        <view class="ag-plain-t">{{item}}</view>
+      </view>
+    </view>
+
+    <!--
+      ④-b 同意区（2026-12-10 合规留痕）：
+      微信要求「有同意动作 + 可查看 + 可撤回」三件事闭环。
+      已同意 → 显示同意时间与版本 + 撤回入口；未同意/需重签 → 显示主按钮。
+    -->
+    <view class="ag-consent">
+      <block wx:if="{{statusLoading}}">
+        <view class="ag-consent-tip">正在读取你的同意状态…</view>
+      </block>
+      <block wx:elif="{{consented}}">
+        <view class="ag-consent-ok">
+          <view class="ag-consent-check"><view class="ic ic-check-white ag-consent-check-ic"></view></view>
+          <view class="ag-consent-tx">
+            <view class="ag-consent-t">你已同意以上全部条款</view>
+            <view class="ag-consent-d" wx:if="{{consentTimeText}}">同意时间：{{consentTimeText}}</view>
+            <view class="ag-consent-d" wx:if="{{consentedVersion}}">同意版本：{{consentedVersion}}</view>
+          </view>
+        </view>
+        <view class="ag-consent-revoke" bindtap="onRevoke">撤回同意</view>
+      </block>
+      <block wx:else>
+        <view class="ag-consent-tip">
+          {{revoked ? '你已撤回同意。' : ''}}点「同意并继续」即表示你已阅读并同意上述全部条款。
+        </view>
+        <view class="ag-consent-btn {{agreeing ? 'is-busy' : ''}}" bindtap="onAgree">
+          {{agreeing ? '记录中…' : '同意并继续'}}
+        </view>
+      </block>
+    </view>
+
+    <!-- ⑤ 页脚：主体 / 联系方式 / 不同意提示 -->
+    <view class="ag-foot">
+      <!--
+        QA 严重项：运营主体此前在这里硬编码「会泽县瓦窑农产品有限公司」，
+        而「关于我们」读运营端平台设置下发的 operatorSubject —— 换主体时两页显示不同公司，
+        协议页作为合规文书这是硬伤。改为与服务端同源，未配置时中性表述。
+      -->
+      <view class="ag-foot-l" wx:if="{{operatorSubject}}">运营主体：{{operatorSubject}}</view>
+      <view class="ag-foot-l" wx:else>运营主体与备案信息见「关于我们」</view>
+      <view class="ag-foot-l" bindtap="onAbout">联系方式与备案信息见「关于我们」</view>
+      <!-- QA 阻塞项：微信要求隐私指引可查看可撤回，此前没有官方入口 -->
+      <view class="ag-foot-l ag-foot-link" bindtap="onOpenPrivacyContract">查看《用户隐私保护指引》</view>
+      <view class="ag-foot-l">如不同意任一条款，请停止使用并卸载</view>
+    </view>
+  </view>
+</view>

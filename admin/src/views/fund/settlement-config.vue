@@ -93,6 +93,9 @@ const form = reactive({
   boostDayYuan: null as number | null,
   boostWeekYuan: null as number | null,
   boostMonthYuan: null as number | null,
+  // L8 爱心值有效期（天，0=永久有效）与到期前提醒窗口（天）
+  loveExpireDays: null as number | null,
+  loveExpireRemindDays: null as number | null,
 })
 
 function fillForm(rec: SettleConfigRecord | null): void {
@@ -123,6 +126,8 @@ function fillForm(rec: SettleConfigRecord | null): void {
   form.boostDayYuan = c?.boostDayFen == null ? null : Number(c.boostDayFen) / 100
   form.boostWeekYuan = c?.boostWeekFen == null ? null : Number(c.boostWeekFen) / 100
   form.boostMonthYuan = c?.boostMonthFen == null ? null : Number(c.boostMonthFen) / 100
+  form.loveExpireDays = c?.loveExpireDays ?? null
+  form.loveExpireRemindDays = c?.loveExpireRemindDays ?? null
 }
 
 /* ---------------- 实时校验提示 ---------------- */
@@ -216,6 +221,19 @@ async function onSave(): Promise<void> {
     ElMessage.warning('请先选择要配置的单品规格')
     return
   }
+  /*
+   * QA 严重项：改分账比例是直接影响真金白银的写操作，此前点保存直接生效无确认
+   *（同页的回滚反而有确认）。先确认再提交。
+   */
+  try {
+    await ElMessageBox.confirm(
+      `将写入新的${currentScope.value.level === 1 ? '全平台' : '当前层'}分账配置版本，对之后结算的订单生效；已成交订单按成交时点口径执行。`,
+      '保存分账配置',
+      { confirmButtonText: '保存', cancelButtonText: '取消', type: 'warning' },
+    )
+  } catch {
+    return // 用户取消
+  }
   saving.value = true
   try {
     const isGlobal = currentScope.value.level === 1;
@@ -253,6 +271,8 @@ async function onSave(): Promise<void> {
           boostDayFen: form.boostDayYuan === null ? null : Math.round(Number(form.boostDayYuan) * 100),
           boostWeekFen: form.boostWeekYuan === null ? null : Math.round(Number(form.boostWeekYuan) * 100),
           boostMonthFen: form.boostMonthYuan === null ? null : Math.round(Number(form.boostMonthYuan) * 100),
+          loveExpireDays: form.loveExpireDays,
+          loveExpireRemindDays: form.loveExpireRemindDays,
         }) : {}),
       }),
     }
@@ -302,6 +322,8 @@ const CONFIG_FIELD_LABEL: Record<string, string> = {
   boostDayFen: '视频加热 1 天价',
   boostWeekFen: '视频加热 7 天价',
   boostMonthFen: '视频加热 30 天价',
+  loveExpireDays: '爱心值有效期',
+  loveExpireRemindDays: '到期前提醒',
   buyLoveRateBp: '买货赠送（已停发）',
   noReferrerOwner: '无推荐人归属',
 }
@@ -715,6 +737,16 @@ onMounted(() => {
               <div class="lbl">视频加热 30 天价<small>同一商家订单不可重叠</small></div>
               <el-input-number v-model="form.boostMonthYuan" :min="0" :precision="2" :controls="false" placeholder="299.00" style="width: 120px" />
               <span class="unit">元</span>
+            </div>
+            <div class="row">
+              <div class="lbl">爱心值有效期<small>0 = 永久有效；只对之后新入账的可兑爱心值生效</small></div>
+              <el-input-number v-model="form.loveExpireDays" :min="0" :max="3650" :precision="0" :controls="false" placeholder="0" style="width: 120px" />
+              <span class="unit">天</span>
+            </div>
+            <div class="row">
+              <div class="lbl">到期前提醒<small>0 = 不提醒；不能超过有效期</small></div>
+              <el-input-number v-model="form.loveExpireRemindDays" :min="0" :max="365" :precision="0" :controls="false" placeholder="7" style="width: 120px" />
+              <span class="unit">天</span>
             </div>
           </template>
         </PanelCard>

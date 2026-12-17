@@ -30,6 +30,8 @@ module.exports = Object.assign(
   // 风控事件复核（P1 T3.2）：自捐拦截事件的 B 端复核页；riskEvents.js（P0）只增不改
   require('./risk'),
   require('./stats'),
+  // 内容数据看板（S3/C3）：完播/停留/进店/下单归因 + 视频加热档位 ROI
+  require('./contentStats'),
   require('./settlement'),
   require('./settlementConfig'),
   require('./settlementSnapshot'),
@@ -44,5 +46,7 @@ module.exports = Object.assign(
   require('./message'),
   // 平台设置（设计稿 A45）：单行表，读写全站级配置
   require('./platformSettings'),
+  // 协议同意记录（2026-12-10）：只读查询，用于应对投诉与监管问询
+  require('./agreement'),
   require('./system')
 );

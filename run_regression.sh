@@ -203,9 +203,30 @@ run_test "settlement config" server tools/smoke_settlement_config.js
 run_test "settlement snapshot" server tools/smoke_settlement_snapshot.js
 run_test "commission split" server tools/smoke_commission_split.js
 run_test "love value" server tools/smoke_love_value.js
+# 爱心值有效期（L8）：配置定格 / FIFO 批次 / 到期扣减幂等 / 临期提醒
+run_test "love expire" server tools/smoke_love_expire.js
+# 公益透明化（L4）：受益农户公示 + 自捐拦截接通；捐赠协议签署留档与权限
+run_test "love donation agreement" server tools/smoke_love_donation_agreement.js
 run_test "love exchange" server tools/smoke_love_exchange.js
 run_test "content" server tools/smoke_content.js
+# 2026-12-04 补：P0/P1/P2 三批爱心值改造的核心回归，此前既没进门禁也没登记豁免，
+# gate_coverage.js 长期报 MISSING。它们覆盖自捐拦截 40312、三桶混合扣减、
+# 关联身份 L5 聚类、回捐闭环、风控大盘接口 —— 全是资金安全面，必须进门禁。
+run_test "love guard" server tools/smoke_love_guard.js
+run_test "love admin" server tools/smoke_love_admin.js
+run_test "love p2" server tools/smoke_love_p2.js
 run_test "logistics" server tools/smoke_logistics.js
+# 发货时效 / 超时提醒判定（F1/F6）：锁住「平台设置 → shipSla → 所有消费方」单一口径，
+# 防止有人把超时判定改回 24h 硬编码。
+run_test "ship sla" server tools/smoke_ship_sla.js
+# 运行时日志脱敏（S0-3）：手机号/身份证/银行卡/姓名不得以明文落 logs/。
+run_test "logger redaction" server tools/smoke_logger_redaction.js
+# 售后规则（F2）：原因编码目录 / 举证要求 / 坏果包赔窗口，纯函数口径。
+run_test "after sale" server tools/smoke_after_sale.js
+# 备份脱敏（S0-3）：按表+列掩码，身份证/手机/姓名/地址/openid/口令不得明文进备份。
+run_test "backup redact" server tools/smoke_backup_redact.js
+# 内容数据看板（S3/C3）：完播/停留/进店/下单归因 + 视频加热 ROI 口径。
+run_test "content stats" server tools/smoke_content_stats.js
 run_test "regional freight" server tools/smoke_freight_regions.js
 run_test "love projects" server tools/smoke_love_projects.js
 run_test "love deduction" server tools/smoke_love_deduction.js
@@ -244,6 +265,8 @@ run_test "txn hooks" server tools/smoke_txn_hooks.js
 run_test "require paths" server tools/smoke_require_paths.js
 run_test "notify dedup" server tools/smoke_notify_dedup.js
 run_test "cert material purge" server tools/smoke_cert_material_purge.js
+# 协议同意记录（2026-12-10）：合规留痕 —— 同意/撤回/版本升级重签/前后端版本一致性
+run_test "agreement consent" server tools/smoke_agreement_consent.js
 
 echo "" | tee -a "$LOG"
 
@@ -539,15 +562,91 @@ if [ "$MYSQL_FULL" -eq 1 ] && [ "$MYSQL_READY" -eq 1 ]; then
 fi
 
 echo "" | tee -a "$LOG"
+# ---------------------------------------------------------------- 页面级静态复核
+# QA 第四轮「按页面复核」：三个纯静态检查，秒级完成，专抓「能编译能运行但错了」的缺陷。
+#   ① 四件套齐全 / json 合法 / wxml 绑定的方法是否真的定义 / 组件是否声明 / 下拉刷新开关
+#   ② setData 写入的字段是否在 data 声明（首帧 undefined 闪白）
+#   ③ 前端调用的接口路径是否在服务端注册（调不存在的接口 = 运行时 404）
+echo ">>> wx page structure" | tee -a "$LOG"
+(cd "$ROOT/wx-app" && node tools/check_pages.js) | tee -a "$LOG"
+PAGES_RC=${PIPESTATUS[0]}
+[ "$PAGES_RC" -eq 0 ] || FAILED=1
+
+echo ">>> wx page data fields" | tee -a "$LOG"
+(cd "$ROOT/wx-app" && node tools/check_page_data.js) | tee -a "$LOG"
+PAGEDATA_RC=${PIPESTATUS[0]}
+[ "$PAGEDATA_RC" -eq 0 ] || FAILED=1
+
+echo ">>> wx page states" | tee -a "$LOG"
+(cd "$ROOT/wx-app" && node tools/check_page_states.js) | tee -a "$LOG"
+PAGESTATE_RC=${PIPESTATUS[0]}
+[ "$PAGESTATE_RC" -eq 0 ] || FAILED=1
+
+# 上滑引导约定（首条 3 秒淡出）：时长对齐 / 生命周期清理 / 只启动一次 / 动画不阻断淡出
+echo ">>> wx swipe hint" | tee -a "$LOG"
+(cd "$ROOT/wx-app" && node tools/check_swipe_hint.js) | tee -a "$LOG"
+SWIPEHINT_RC=${PIPESTATUS[0]}
+[ "$SWIPEHINT_RC" -eq 0 ] || FAILED=1
+
+echo ">>> admin views" | tee -a "$LOG"
+(cd "$ROOT/admin" && node tools/check_views.cjs) | tee -a "$LOG"
+VIEWS_RC=${PIPESTATUS[0]}
+[ "$VIEWS_RC" -eq 0 ] || FAILED=1
+
+echo ">>> api contract" | tee -a "$LOG"
+node "$ROOT/tools/check_api.js" | tee -a "$LOG"
+API_RC=${PIPESTATUS[0]}
+[ "$API_RC" -eq 0 ] || FAILED=1
+
+# 导入解析：本机跑不了 vite build（esbuild spawn EPERM），用「所有 import/require/
+# usingComponents 都能解析到真实文件」作为构建可行性的代理检查。
+# 小程序侧没有打包期校验，这条尤其重要。
+echo ">>> import resolution" | tee -a "$LOG"
+node "$ROOT/tools/check_imports.js" | tee -a "$LOG"
+IMPORTS_RC=${PIPESTATUS[0]}
+[ "$IMPORTS_RC" -eq 0 ] || FAILED=1
+
+# 表结构双源一致性：schema.sql（新库）vs mysqlStore（老库启动自愈）。
+# 不连库，纯文本比对列定义；两份漂移 = 老库缺列导致功能静默失效。
+echo ">>> schema parity" | tee -a "$LOG"
+(cd "$ROOT/server" && node tools/check_schema_parity.js) | tee -a "$LOG"
+SCHEMA_RC=${PIPESTATUS[0]}
+[ "$SCHEMA_RC" -eq 0 ] || FAILED=1
+
+# Python 解释器选择：`python` 在部分 Windows 环境是 App Execution Alias 或已损坏
+# （本机实测裸 python 直接 0xC0000409 崩溃，用自带解释器才正常）。
+# 允许用 XZ_PYTHON 显式指定，否则按 python → python3 → py -3 依次探测第一个能用的。
+if [ -z "${XZ_PYTHON:-}" ]; then
+  for cand in python python3 "py -3"; do
+    if $cand -c "print(1)" >/dev/null 2>&1; then
+      XZ_PYTHON="$cand"
+      break
+    fi
+  done
+fi
+if [ -z "${XZ_PYTHON:-}" ]; then
+  echo ">>> [WARN] 未找到可用 Python，wx static verify / render preview 段将跳过" | tee -a "$LOG"
+fi
+export XZ_PYTHON
+
 echo ">>> wx static verify" | tee -a "$LOG"
-(cd "$ROOT/wx-app" && python tools/verify.py) | tee -a "$LOG"
-VERIFY_RC=${PIPESTATUS[0]}
-[ "$VERIFY_RC" -eq 0 ] || FAILED=1
+if [ -n "${XZ_PYTHON:-}" ]; then
+  (cd "$ROOT/wx-app" && $XZ_PYTHON tools/verify.py) | tee -a "$LOG"
+  VERIFY_RC=${PIPESTATUS[0]}
+  [ "$VERIFY_RC" -eq 0 ] || FAILED=1
+else
+  # 没有可用 Python 视为门禁失败：verify.py 会校验 wxml/wxss 静态合规，跳过等于放行未验证代码
+  FAILED=1
+fi
 
 echo ">>> wx render preview" | tee -a "$LOG"
-(cd "$ROOT/wx-app" && python tools/render_preview.py) | tee -a "$LOG"
-PREVIEW_RC=${PIPESTATUS[0]}
-[ "$PREVIEW_RC" -eq 0 ] || FAILED=1
+if [ -n "${XZ_PYTHON:-}" ]; then
+  (cd "$ROOT/wx-app" && $XZ_PYTHON tools/render_preview.py) | tee -a "$LOG"
+  PREVIEW_RC=${PIPESTATUS[0]}
+  [ "$PREVIEW_RC" -eq 0 ] || FAILED=1
+else
+  FAILED=1
+fi
 
 echo "" | tee -a "$LOG"
 echo ">>> admin money format" | tee -a "$LOG"

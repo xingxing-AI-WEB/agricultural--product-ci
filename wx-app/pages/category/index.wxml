@@ -13,8 +13,12 @@
       >{{item.name}}</view>
     </scroll-view>
 
-    <!-- 右侧内容 -->
-    <scroll-view class="cat-main" scroll-y="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}" scroll-top="0">
+    <!--
+      QA 一般项：scroll-top 此前写死字符串 "0"，切分类时滚动位置不变 ——
+      用户在长列表底部点另一个分类，会落在新分类的中段。
+      绑定 scrollTop 数据，切分类时改成 1 再回 0 才能触发（同值不重绘）。
+    -->
+    <scroll-view class="cat-main" scroll-y="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}" scroll-top="{{scrollTop}}">
       <view class="cat-main-inner">
         <!-- 分类头图：一张贴在集市页上的明信片 -->
         <view class="cat-hero">

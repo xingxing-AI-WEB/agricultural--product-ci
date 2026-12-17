@@ -55,6 +55,9 @@ const CONFIG = {
   boostDayFen: 1990,
   boostWeekFen: 9900,
   boostMonthFen: 29900,
+  // L8：默认不设有效期（0 = 永久有效），要治理沉淀负债时在运营端改
+  loveExpireDays: 0,
+  loveExpireRemindDays: 7,
 };
 
 async function main() {

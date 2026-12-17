@@ -7,7 +7,7 @@
 
 .page {
   min-height: 100vh;
-  background: #FBF6E8;
+  background: var(--cream);
 }
 .mse-body {
   padding: 18rpx 27rpx 0;
@@ -21,8 +21,8 @@
   padding: 0 24rpx;
   height: 84rpx;
   border-radius: 999rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
 }
 .mse-search-ic {
   width: 32rpx;
@@ -34,7 +34,7 @@
   min-width: 0;
   height: 84rpx;
   font-size: 26rpx;
-  color: #3B3226;
+  color: var(--ink);
 }
 .mse-search-clear {
   flex: 0 0 auto;
@@ -42,7 +42,7 @@
   height: 40rpx;
   border-radius: 50%;
   background: #E6DCC8;
-  color: #FFFDF6;
+  color: var(--paper);
   font-size: 26rpx;
   line-height: 38rpx;
   text-align: center;
@@ -52,7 +52,7 @@
   padding-left: 6rpx;
   font-size: 26rpx;
   font-weight: 600;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 
 /* ---------------- 分组 ---------------- */
@@ -69,7 +69,7 @@
 .mse-title {
   font-size: 28rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .mse-clear {
   font-size: 23rpx;
@@ -85,10 +85,10 @@
 .mse-chip {
   padding: 16rpx 30rpx;
   border-radius: 999rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
   font-size: 24rpx;
-  color: #3B3226;
+  color: var(--ink);
 }
 /* 最近搜索区的叶枝 */
 .mse-hero-leaf {
@@ -109,8 +109,8 @@
   gap: 18rpx;
   margin-bottom: 18rpx;
   padding: 24rpx 24rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
   border-radius: 22rpx;
 }
 .mse-main {
@@ -120,13 +120,13 @@
 .mse-name {
   font-size: 27rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
   line-height: 1.4;
 }
 .mse-sub {
   margin-top: 8rpx;
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .mse-side {
   flex: 0 0 auto;
@@ -141,8 +141,8 @@
   height: 80rpx;
   flex: 0 0 auto;
   border-radius: 50%;
-  background: #2F5C46;
-  color: #FFFDF6;
+  background: var(--green-700);
+  color: var(--paper);
   font-size: 34rpx;
   font-weight: 700;
   display: flex;
@@ -162,7 +162,7 @@
   margin-top: 6rpx;
   font-size: 27rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
   line-height: 1.4;
 }
 .mse-amount {
@@ -178,12 +178,12 @@
   border-radius: 999rpx;
   font-size: 21rpx;
   font-weight: 600;
-  color: #C9642F;
+  color: var(--amber-600);
   background: #FDF1E0;
 }
 .mse-st-3,
 .mse-st-4 {
-  color: #2F5C46;
+  color: var(--green-700);
   background: #E7EFE6;
 }
 .mse-st-5 {
@@ -204,7 +204,7 @@
   border-radius: 999rpx;
   font-size: 22rpx;
   font-weight: 600;
-  color: #2F5C46;
+  color: var(--green-700);
   background: #E7EFE6;
 }
 .mse-pill.is-off {
@@ -217,7 +217,7 @@
   padding: 100rpx 0;
   text-align: center;
   font-size: 25rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .mse-guide {
   padding: 90rpx 0;
@@ -242,12 +242,12 @@
   margin-top: 18rpx;
   font-size: 28rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .mse-guide-d {
   margin-top: 10rpx;
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 /* ---------------- 底部叶枝 ---------------- */

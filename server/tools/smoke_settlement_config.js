@@ -294,6 +294,43 @@ const L1 = {
     assert.strictEqual(rolled.config.supplierRateBp, 7000, '回滚后配置应为历史版本的值');
     ok('回滚=写入新版本记录（只增不删，版本 2）');
 
+    /*
+     * QA 严重项回归：回滚此前不走 validate()，历史里若有「三科目合计≠100%」的脏版本，
+     * 回滚会把整层配置污染。现在回滚前校验目标版本自身合法。
+     *
+     * 本用例走 HTTP，无法直接往内存库塞脏版本；改为单元级验证：
+     * 直接 require settlementConfig，用进程内数据构造脏版本并断言 rollback 抛 40061。
+     */
+    {
+      const sc = require('../src/settlementConfig');
+      const fakeDb = {
+        settlementConfigs: [
+          {
+            id: 'qa-dirty',
+            level: 1,
+            scopeId: '0',
+            version: 1,
+            config: { supplierRateBp: 6000, platformRateBp: 2000, promoterRateBp: 1000 },
+            createTime: Date.now(),
+          },
+        ],
+        operationLogs: [],
+        admins: [],
+      };
+      let threw = null;
+      try {
+        sc.rollback(fakeDb, { id: 1, name: 'qa' }, 'qa-dirty');
+      } catch (e) {
+        threw = e;
+      }
+      assert.ok(threw, '三科目合计 90% 的脏历史版本回滚必须抛错');
+      assert.strictEqual(threw.code, 40061,
+        '应为 40061（三科目合计非 100%），实际 ' + threw.code);
+      // 脏版本不能产生新的生效版本
+      assert.strictEqual(fakeDb.settlementConfigs.length, 1, '被拒的回滚不得写入新版本');
+      ok('回滚前校验目标版本：三科目不足 100% 的脏历史被拒（40061）且不落库');
+    }
+
     const afterList = await call('GET', '/api/admin/settlement-config/list', null, superToken);
     assert.ok(afterList.global, 'L1 应存在生效记录');
     assert.strictEqual(afterList.global.version, 2, '生效版本应为最新版 2');

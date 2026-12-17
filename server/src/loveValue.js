@@ -74,6 +74,7 @@ const TX_TYPE = {
   ORDER_DEDUCT: 'order_deduct',  // 下单使用可兑爱心值抵扣货款（去向）
   ORDER_DEDUCT_REFUND: 'order_deduct_refund', // 订单取消/退款退回抵扣爱心值（收入）
   ADMIN_GRANT: 'admin_grant',    // 运营手动发放（仅超管；测试/客服补偿，计入可兑桶）
+  EXPIRE: 'expire',              // 到期失效（L8：按「批次先进先出」扣减已到期爱心值）
 };
 
 const TX_TYPE_TEXT = {
@@ -95,6 +96,7 @@ const TX_TYPE_TEXT = {
   order_deduct: '购物抵扣',
   order_deduct_refund: '购物抵扣退回',
   admin_grant: '运营发放',
+  expire: '到期失效',
 };
 
 /*
@@ -123,6 +125,7 @@ const TX_TYPE_TEXT_MP = {
   order_deduct: '购物抵扣',
   order_deduct_refund: '购物抵扣退回',
   admin_grant: '平台赠送',
+  expire: '到期失效',
 };
 
 /** 可被退款回收的来源类型（兑换消耗 / 兑换退回不在其列，它们由兑换单自己管） */
@@ -161,6 +164,237 @@ const GIFT_FIRST_SPEND_TYPES = [TX_TYPE.DONATE];
 /** 新口径生效时间：此前的时长兑换流水按旧规（gift-first）重放，保证老账户重放可平 */
 const DURATION_CASH_ONLY_SINCE = '2026-11-05';
 
+/* ---------------- 爱心值有效期（L8） ---------------- */
+
+/**
+ * 哪些入账会「过期」。
+ *
+ * 只对**奖励型可兑收入**设有效期：卖货佣金 / 推荐奖励 / 首单奖励 / 平台赠送。
+ * 不设有效期的：
+ *   - 签到积分、公益积分（gift/welfare 桶）—— 本来就是只能捐赠的情感资产，
+ *     给它们设过期会让用户的捐赠账莫名缩水；
+ *   - 捐赠收入（donation_income_cash）—— 别人捐给农户的钱，不能到期没收；
+ *   - 各种「退回」（换零钱驳回、加热取消、抵扣退回）—— 那是把用户自己的钱还回去，
+ *     还回去的钱再设个新有效期等于二次伤害。
+ */
+const EXPIRING_TYPES = [
+  TX_TYPE.COMMISSION, TX_TYPE.REFERRAL, TX_TYPE.FIRST_ORDER, TX_TYPE.ADMIN_GRANT,
+];
+
+/** 该流水是否属于「可兑桶」（bucket 为空的老流水按旧规则：非签到即现金） */
+function isCashBucket(t) {
+  if (!t) return false;
+  if (t.bucket === 'cash') return true;
+  if (t.bucket === 'gift' || t.bucket === 'welfare') return false;
+  return t.type !== TX_TYPE.DAILY_STAY;
+}
+
+/**
+ * 入账时定格到期时间（毫秒）；返回 0 = 永久有效。
+ * 运营把「有效期天数」改为 0 之后，**新入账**立刻不再过期；已入账的仍按当时查到的
+ * expireAt 走完自己的生命周期 —— 与汇率快照同一个原则：入账时口径说了算。
+ */
+function expireAtOf(type, bucket, d, now, explicit) {
+  if (Number(explicit) > 0) return Number(explicit);
+  if (EXPIRING_TYPES.indexOf(type) === -1) return 0;
+  if (bucket && bucket !== 'cash') return 0;
+  const cfg = settlementConfig.effective(d, {}).config;
+  const days = settlementConfig.daysOf(cfg.loveExpireDays, 0);
+  if (!(days > 0)) return 0;
+  return Number(now || Date.now()) + days * 24 * 3600 * 1000;
+}
+
+/**
+ * 某用户的「现金桶批次表」：按时间正序重放，返回每个入账批次的剩余可兑数量。
+ *
+ * 为什么要批：
+ *   有效期是**按笔**的，不是按总余额。用户先花掉哪一笔决定哪一笔还会过期。
+ *   统一口径 = 先进先出：支出（换零钱/捐赠/抵扣/退款回收/到期扣除）先冲最老的批次。
+ *   这样「余额 = 未过期批次之和」，用户看到的总余额与到期扣减不会自相矛盾。
+ *
+ * @returns {Array<{txId:number, amount:number, remaining:number, expireAt:number, createTime:string}>}
+ */
+function cashBatchesOf(list) {
+  const sorted = (list || []).slice().sort(function (a, b) {
+    const ta = txTimeKey(a);
+    const tb = txTimeKey(b);
+    if (ta !== tb) return ta < tb ? -1 : 1;
+    return Number(a.id || 0) - Number(b.id || 0);
+  });
+  const batches = [];
+  sorted.forEach(function (t) {
+    const amount = roundLove(t.amount);
+    if (!(amount > 0)) return;
+    if (Number(t.direction) === DIRECTION.IN) {
+      if (!isCashBucket(t)) return;
+      batches.push({
+        txId: Number(t.id || 0),
+        amount: amount,
+        remaining: amount,
+        expireAt: Number(t.expireAt || 0),
+        createTime: String(t.createTime || ''),
+      });
+      return;
+    }
+    // 到期扣除是「定向」扣某一批：运营改了有效期天数后，新批次可能比老批次先到期，
+    // 这时按 FIFO 冲老批次会把「没过期的老批次」当成被扣掉 —— 所以到期流水的 refNo
+    // 固定为 EXP-<批次txId>，重放时直接销对应那一批的剩余量（其它支出口仍按 FIFO）。
+    if (t.type === TX_TYPE.EXPIRE) {
+      const m = /^EXP-(\d+)$/.exec(String(t.refNo || ''));
+      const target = m ? batches.filter(function (b) { return b.txId === Number(m[1]); })[0] : null;
+      if (target) target.remaining = roundLove(Math.max(0, target.remaining - amount));
+      return;
+    }
+    // 支出：先冲最老的批次（FIFO）。到期扣除也走这条路径：
+    // 它自己就是一条支出，天然把对应批次的剩余量冲掉。
+    // 但只对「动现金桶」的支出做 FIFO：gift / welfare 桶的支出（捐赠、公益时长、
+    // 曝光）不碰现金桶余额，把它们的金额也拿来冲批次会把可兑余额算少。
+    if (t.bucket === 'gift' || t.bucket === 'welfare') return;
+    let left = amount;
+    for (let i = 0; i < batches.length && left > 0; i += 1) {
+      if (batches[i].remaining <= 0) continue;
+      const used = Math.min(batches[i].remaining, left);
+      batches[i].remaining = roundLove(batches[i].remaining - used);
+      left = roundLove(left - used);
+    }
+  });
+  return batches;
+}
+
+/**
+ * 到期扣除（L8）：把已到期批次的剩余量写成 `expire` 支出流水。
+ *
+ * 幂等：同一批次只扣一次，判重键 = refNo `EXP-<批次txId>`（用 hasTx 查 type=expire）。
+ * 重复扫描时该批次在前面的重放里已被扣成剩余 0，且 hasTx 也拦住。
+ *
+ * @returns {{count:number, amount:number}} 本次新扣的笔数与总爱心值
+ */
+function expireDue(d, now) {
+  const t = Number(now || Date.now());
+  const result = { count: 0, amount: 0 };
+  const byUser = {};
+  txsOf(d).forEach(function (tx) {
+    const uid = Number(tx.userId || 0);
+    if (!uid) return;
+    (byUser[uid] = byUser[uid] || []).push(tx);
+  });
+  Object.keys(byUser).forEach(function (key) {
+    const userId = Number(key);
+    const batches = cashBatchesOf(byUser[key]);
+    batches.forEach(function (b) {
+      if (!(b.expireAt > 0) || b.expireAt > t) return;      // 未到期
+      if (!(b.remaining > 0)) return;                        // 已用完/已扣过
+      const refNo = 'EXP-' + b.txId;
+      if (hasTx(d, userId, TX_TYPE.EXPIRE, refNo)) return;   // 幂等
+      const acc = accountOf(d, userId);
+      const amount = b.remaining;
+      // 只扣「还剩的」：已经花掉的部分不再追扣。按 FIFO 重放保证批次剩余量之和
+      // ≤ 可兑余额，正常不会扣成负数；万一脏数据越界，账不平由 verify() 报出来，
+      // 这里不静默钳 0（否则 余额 = 累计发放 − 累计消耗 的恒等式会断）。
+      acc.balance = roundLove(Number(acc.balance || 0) - amount);
+      acc.totalOut = roundLove(Number(acc.totalOut || 0) + amount);
+      acc.version = Number(acc.version || 0) + 1;
+      acc.updateTime = nowText(t);
+      d.seq.loveTx = (d.seq.loveTx || 0) + 1;
+      const outTx = {
+        id: d.seq.loveTx,
+        userId: userId,
+        type: TX_TYPE.EXPIRE,
+        typeText: TX_TYPE_TEXT[TX_TYPE.EXPIRE],
+        direction: DIRECTION.OUT,
+        directionText: DIRECTION_TEXT[-1],
+        amount: amount,
+        bucket: 'cash',
+        balanceAfter: acc.balance,
+        baseFen: 0,
+        loveRate: 0,
+        refNo: refNo,
+        remark: '爱心值到期（批次 #' + b.txId + '，' + String(b.createTime || '').slice(0, 10) + ' 入账）',
+        createTime: nowText(t),
+      };
+      txsOf(d).unshift(outTx);
+      result.count += 1;
+      result.amount = roundLove(result.amount + amount);
+      notify.push(
+        d, userId, notify.TYPE.FUND,
+        '爱心值到期  -' + amount,
+        '你有 ' + amount + ' 爱心值到期未使用，已自动失效。' +
+          '爱心值有效期为下单/奖励入账起算，记得及时在「我的爱心」里兑换或捐赠。',
+        { noticeKey: 'love-expire:' + b.txId }
+      );
+    });
+  });
+  return result;
+}
+
+/**
+ * 临期查询：给 C 端「即将到期」提示与 sweep 的到期前提醒用。
+ *
+ * @returns {{expiring:number, nextExpireAt:number, remindDays:number, expireDays:number}}
+ */
+function expiringOf(d, userId, now) {
+  const t = Number(now || Date.now());
+  const cfg = settlementConfig.effective(d, {}).config;
+  const expireDays = settlementConfig.daysOf(cfg.loveExpireDays, 0);
+  const remindDays = settlementConfig.daysOf(cfg.loveExpireRemindDays, 0);
+  const out = { expiring: 0, nextExpireAt: 0, remindDays: remindDays, expireDays: expireDays };
+  if (!(remindDays > 0)) return out;
+  const mine = txsOf(d).filter(function (x) { return Number(x.userId) === Number(userId); });
+  const until = t + remindDays * 24 * 3600 * 1000;
+  cashBatchesOf(mine).forEach(function (b) {
+    if (!(b.expireAt > 0)) return;
+    if (b.remaining <= 0) return;
+    if (b.expireAt <= t) return;            // 已到期，等 sweep 扣
+    if (b.expireAt > until) return;
+    out.expiring = roundLove(out.expiring + b.remaining);
+    if (!out.nextExpireAt || b.expireAt < out.nextExpireAt) out.nextExpireAt = b.expireAt;
+  });
+  return out;
+}
+
+/**
+ * 临期提醒（L8）：给「N 天内将到期」的每一笔批次推一条站内信。
+ *
+ * 幂等：notify.push 的 noticeKey = love-expire-soon:<批次txId>，同一批次只推一次；
+ * 提醒过的批次如果后来被花掉一部分，提示里的数字是当时快照，不追改（不重复打扰）。
+ *
+ * @returns {{count:number, users:number}}
+ */
+function remindExpiring(d, now) {
+  const t = Number(now || Date.now());
+  const cfg = settlementConfig.effective(d, {}).config;
+  const remindDays = settlementConfig.daysOf(cfg.loveExpireRemindDays, 0);
+  const out = { count: 0, users: 0 };
+  if (!(remindDays > 0)) return out;
+  const until = t + remindDays * 24 * 3600 * 1000;
+  const byUser = {};
+  txsOf(d).forEach(function (tx) {
+    const uid = Number(tx.userId || 0);
+    if (!uid) return;
+    (byUser[uid] = byUser[uid] || []).push(tx);
+  });
+  Object.keys(byUser).forEach(function (key) {
+    const userId = Number(key);
+    let sent = 0;
+    cashBatchesOf(byUser[key]).forEach(function (b) {
+      if (!(b.expireAt > 0) || b.expireAt <= t || b.expireAt > until) return;
+      if (!(b.remaining > 0)) return;
+      const day = String(b.expireAt).slice(0, 10);
+      const msg = notify.push(
+        d, userId, notify.TYPE.FUND,
+        '爱心值即将到期  ' + b.remaining,
+        '你有 ' + b.remaining + ' 爱心值将在 ' + util.formatTime(b.expireAt, 'YYYY-MM-DD') +
+          ' 到期，记得在「我的爱心」里及时兑换或捐赠。',
+        { noticeKey: 'love-expire-soon:' + b.txId }
+      );
+      if (msg) { out.count += 1; sent += 1; }
+      void day;
+    });
+    if (sent) out.users += 1;
+  });
+  return out;
+}
+
 /** 爱心值保留两位小数，避免佣金拆分后不足 1 个的部分被整数取整吞掉。 */
 function roundLove(value) {
   const n = Number(value || 0);
@@ -169,6 +403,58 @@ function roundLove(value) {
 
 function loveEquals(a, b) {
   return Math.abs(roundLove(a) - roundLove(b)) < 0.005;
+}
+
+/**
+ * 按权重把 totalFen 精确拆成若干份整数分（最大余数法）。
+ *
+ * 为什么不能用「各段各自 Math.round、cash 取残差」：
+ *   每段独立四舍五入会各自进位，进位之和可以超过 totalFen，
+ *   残差段被 Math.max(0, ...) 钳成 0 后，其余段仍是进位后的值 ——
+ *   分段之和 > totalFen，下游用它倒挤 platformFen 就会算出负数。
+ *   实测（loveRate=52、捐 7 个 = 暖心值 1 + 公益积分 6）：
+ *   amountFen=13，giftFen=2 + welfareFen=12 = 14 → platformFen=-1，平台倒贴。
+ *
+ * 最大余数法保证：Σ返回 == totalFen，且每份 ≥ 0、按权重比例分配。
+ *
+ * @param {number} totalFen 待分配的总分（必须是非负整数）
+ * @param {number[]} weights 各项权重（爱心值个数，和为 amount；全 0 时按均分）
+ * @returns {number[]} 与 weights 等长的整数分数组
+ */
+function splitFenByWeights(totalFen, weights) {
+  const total = Math.max(0, Math.round(Number(totalFen) || 0));
+  const n = weights.length;
+  if (!n) return [];
+  const w = weights.map(function (x) {
+    const v = Number(x) || 0;
+    return v > 0 ? v : 0;
+  });
+  let sumW = w.reduce(function (a, b) { return a + b; }, 0);
+  // 权重全为 0：总额无法按比例分，直接落到最后一段（通常是 cash）
+  if (!(sumW > 0)) {
+    const out = w.map(function () { return 0; });
+    out[n - 1] = total;
+    return out;
+  }
+  const raw = w.map(function (x) { return total * x / sumW; });
+  const floors = raw.map(function (x) { return Math.floor(x); });
+  let used = floors.reduce(function (a, b) { return a + b; }, 0);
+  let remain = total - used;
+  // 余数按小数部分从大到小补，保证 Σ == total
+  const order = raw.map(function (x, i) {
+    return { i: i, frac: x - Math.floor(x) };
+  }).sort(function (a, b) {
+    if (b.frac !== a.frac) return b.frac - a.frac;
+    return a.i - b.i;
+  });
+  let k = 0;
+  while (remain > 0 && k < order.length * 2) {
+    floors[order[k % order.length].i] += 1;
+    remain -= 1;
+    k += 1;
+  }
+  void sumW;
+  return floors;
 }
 
 function txTimeKey(t) {
@@ -413,6 +699,13 @@ function credit(d, input) {
     refNo: input.refNo || '',
     remark: input.remark || '',
     createTime: ts,
+    /*
+     * 有效期（L8）：入账时按「当时的」全局有效期配置定格到期时间。
+     * 配置为 0（默认）= 永久有效，不写 expireAt（保持老流水形状）。
+     * 只对可兑桶（cash）生效：签到/公益积分是「只能捐赠」的情感资产，
+     * 给它们设过期会让用户的捐赠账莫名缩水，规则应当只约束可变现的那一桶。
+     */
+    expireAt: expireAtOf(type, input.bucket || '', d, Date.now(), input.expireAt),
   };
   txsOf(d).unshift(tx);
 
@@ -1140,14 +1433,50 @@ function donatePolicy(d) {
  */
 function relatedFarmerIdsOf(d, userId) {
   const out = new Set();
+  const id = Number(userId || 0);
   try {
-    const who = merchantIdentity.resolve(d, Number(userId || 0));
-    if (!who || who.state === merchantIdentity.STATE.NONE) return out;
-    // state 非 none 时 resolve 一定带回 farmer（cert 未过/店铺未开也不影响归属判定：
-    // 认证状态挡的是商家版操作，不是「这家店是不是他的」）
-    if (who.farmer && Number(who.farmer.farmerId || 0)) {
+    /*
+     * 2026-12-04 修：只用 merchantIdentity.resolve 会漏掉「店铺挂靠」这条归属链。
+     *
+     * merchantIdentity.resolve 只认 farmers.user_id / farmerSelf / merchantMembers
+     * 三条链，**不读 shops.owner_user_id**；而 shops.owner_user_id 恰好是
+     * 「平台已开店、农户还没在小程序认领」的入驻过渡期最常见的归属方式。
+     * 实测：用户 778 通过 shops.owner_user_id 挂靠农户 9002，
+     *   merchantOwnership.identityOf(778).farmerIds = [9002]  ← 认得出
+     *   merchantIdentity.resolve(778).state          = none    ← 认不出
+     * 结果他给自家店捐赠不被 40312 拦截 —— 正是 P0 要堵的「商家自捐」核心场景。
+     *
+     * 所以这里取两个模块的并集：merchantOwnership 覆盖完整归属面（含
+     * shops.owner_user_id / adminUsers.shopId / 代管人），merchantIdentity 保留
+     * 原有判定（含 cert 未过的中间态）。宁可多拦一次由运营复核，
+     * 也不能漏拦一次让自捐洗转得逞。
+     */
+    const ownership = require('./merchantOwnership');
+    const own = ownership.identityOf(d, id);
+    (own.farmerIds || []).forEach(function (fid) {
+      if (Number(fid)) out.add(Number(fid));
+    });
+
+    const who = merchantIdentity.resolve(d, id);
+    if (who && who.state !== merchantIdentity.STATE.NONE &&
+      who.farmer && Number(who.farmer.farmerId || 0)) {
+      // state 非 none 时 resolve 一定带回 farmer（cert 未过/店铺未开也不影响归属判定：
+      // 认证状态挡的是商家版操作，不是「这家店是不是他的」）
       out.add(Number(who.farmer.farmerId));
     }
+
+    /*
+     * P2 L5 关联身份聚合（2026-12-04 接入）。
+     *
+     * 同一收款账户 / 同一手机号的账号会被归为关联用户组，
+     * 组内任一方的经营归属农户都并入拦截面 ——
+     * 覆盖「用两个账号、两张不同收款卡但同一手机号，互相给对方的店捐」这种变体。
+     * 只并入、不做放行判定（见 riskBoard.linkedFarmerIdsOf 注释）。
+     */
+    const riskBoard = require('./riskBoard');
+    riskBoard.linkedFarmerIdsOf(d, id).forEach(function (fid) {
+      if (Number(fid)) out.add(Number(fid));
+    });
   } catch (e) {
     // 归属判定失败按「无归属」放行：拦截失败只是少拦一次，抛错会把资金链路打成 500
     return out;
@@ -1156,16 +1485,30 @@ function relatedFarmerIdsOf(d, userId) {
 }
 
 /**
- * 公益项目受益农户集合（L4 维度，P0 先留空）。
+ * 公益项目受益农户集合（L4，2026-12-15 接通）。
  *
- * 为什么返回 []：现 charityProjects 表没有「受益农户」字段，项目捐赠的 20/80 拆分
- * 走的是平台/商家两科目，不存在「捐给自己项目」的可判定向量 —— 现在硬编一个
- * 推断逻辑反而会误拦。P2 接入受益农户字段后，在这里返回 projectId 对应的
- * farmerId 数组，assertNotSelfDonation 的求交逻辑无需再改。
+ * 项目可以登记「这笔钱帮到哪些农户」（charityProjects.beneficiaryFarmerIds）。
+ * 自捐拦截必须把这些农户并进「不能捐给自己」的判定：
+ * 否则店主开一个项目、把自家店登记成受益方，就能把自己发的爱心值转回自己店里 ——
+ * 那正是 P0 要堵的洗转路径，只是换了个入口。
+ *
+ * 容错：字段缺失 / 未设置 / 非法值时返回 []（不因为一条脏数据把捐赠打成 500）。
  */
 function projectBeneficiaryFarmerIds(d, projectId) {
-  void d; void projectId; // 参数先占位：签名按 P2 接入后的形态定死，调用方不用再改
-  return [];
+  const pid = Number(projectId || 0);
+  if (!pid) return [];
+  const project = (d.charityProjects || []).filter(function (p) {
+    return Number(p.projectId || 1) === pid;
+  })[0];
+  if (!project) return [];
+  const raw = project.beneficiaryFarmerIds;
+  const list = Array.isArray(raw) ? raw : String(raw || '').split(',');
+  const out = [];
+  list.forEach(function (x) {
+    const id = Number(String(x).trim());
+    if (id > 0 && out.indexOf(id) === -1) out.push(id);
+  });
+  return out;
 }
 
 /**
@@ -1341,17 +1684,25 @@ function donateApply(d, userId, input) {
   const welfareUse = bucketUse.welfare;
   const cashUse = bucketUse.cash;
 
-  // 按来源折算金额；取整残差归 cash，保证 gift/welfare/cash 三段合计恒等于 amountFen
-  const giftFen = Math.round(giftUse * 100 / loveRate);
-  const welfareFen = Math.round(welfareUse * 100 / loveRate);
-  const cashFen = Math.max(0, amountFen - giftFen - welfareFen);
+  /*
+   * 按来源把 amountFen 精确拆成三段（2026-12-04 修金额守恒漏洞）。
+   *
+   * 旧写法各段独立 Math.round、cash 取 max(0, 残差)，各段进位之和可超过
+   * amountFen（实测 loveRate=52 时 gift 1 + welfare 6 → 2+12=14 > amountFen 13），
+   * 于是倒挤出的 platformFen 变负，平台倒贴。现改最大余数法：
+   * 保证 giftFen + welfareFen + cashFen === amountFen 且各段 ≥ 0。
+   */
+  const fenParts = splitFenByWeights(amountFen, [giftUse, welfareUse, cashUse]);
+  const giftFen = fenParts[0];
+  const welfareFen = fenParts[1];
+  const cashFen = fenParts[2];
 
   /*
    * R3 拆分矩阵（2026-11-30 P1）：商家份额按「目标 × 来源」决定 ——
    *   定向农户：暖心值 20/80（现状）、公益余额 20/80（现状）；
    *             公益积分是农户收到的同性质资产（1:1），全额划给农户（platform 0）；
    *   公益项目：暖心值/公益积分全额入公益池（商家份额 0），公益余额维持 20/80。
-   * platformFen 用残差倒挤（amountFen − merchantFen），任何来源组合下恒等式都成立：
+   * platformFen 用残差倒挤（amountFen − merchantFen），恒等式：
    * amountFen = platformFen + merchantFen = 三段折算之和。
    */
   const merchantWelfareFen = targetFarmer ? welfareFen : 0;
@@ -1361,6 +1712,40 @@ function donateApply(d, userId, input) {
   const merchantCashFen = cashFen - platformCashFen;
   const merchantFen = merchantGiftFen + merchantWelfareFen + merchantCashFen;
   const platformFen = amountFen - merchantFen;
+
+  /*
+   * 兜底断言（2026-12-04）：恒等式与「平台份额不得为负」是资金红线。
+   * 拆分改成最大余数法后理论上不会触发；留断言是为了让未来任何改动
+   * 在写成脏数据之前就失败，而不是让平台静默倒贴几分钱。
+   */
+  if (platformFen < 0 || merchantFen < 0 ||
+      platformFen + merchantFen !== amountFen ||
+      giftFen + welfareFen + cashFen !== amountFen) {
+    throw bizError(50000, '捐赠金额拆分异常：平台 ' + platformFen + ' / 商家 ' + merchantFen +
+      ' / 实付 ' + amountFen + '（爱心值 ' + amount + ' 个，汇率 ' + loveRate + '）');
+  }
+
+  /*
+   * 捐赠协议签署（L4，2026-12-15）：资金出口前的最后一道前置条件。
+   *
+   * 为什么放在这里（金额/余额/自捐/拆分全部校验之后）：
+   *   - 前面的校验都是「这笔捐赠本身不合法」，应当先报，用户改完再谈同意；
+   *   - 放在真正落库之前，保证「未签署 → 一笔都没捐出去」，也不会留下半条台账。
+   *
+   * 两种通过方式：
+   *   ① 此前已签署（isSigned）—— 一次同意长期有效，不重复打扰；
+   *   ② 本次请求带 agreementAccepted=true —— C 端勾选后随单提交，当场留档。
+   * 都没满足则 40313（区别于 40312 自捐：那是风控拦截，这是流程前置）。
+   */
+  const agreement = require('./donationAgreement');
+  const acceptedFlag = src.agreementAccepted === true || src.agreementAccepted === 1 ||
+    String(src.agreementAccepted || '') === '1' || String(src.agreementAccepted || '') === 'true';
+  if (!agreement.isSigned(d, id)) {
+    if (!acceptedFlag) {
+      throw bizError(40313, '请先阅读并同意《爱心捐赠协议》：捐赠即时生效、不可撤回');
+    }
+    agreement.sign(d, { userId: id, scene: 'donate', ip: src.ip, ua: src.ua });
+  }
 
   const ts = nowText(Date.now());
   const rec = {
@@ -1517,6 +1902,37 @@ function donateApply(d, userId, input) {
       return Number(f.farmerId) === Number(rec.targetFarmerId);
     })[0];
     out.targetName = (tf && tf.name) || '';
+  }
+
+  /*
+   * P2 回捐闭环检测（2026-12-04 接入）。
+   *
+   * A→B农户、且同时存在 B→A农户 的双向捐赠，是对敲刷单的典型形态
+   * （双方给彼此的店充量、互相把公示数据做高）。
+   * 监控语义：命中只落 riskEvents + 推运营消息，**不阻断**本次捐赠 ——
+   * 捐赠已扣款入账，事后撤销要走退款流程，故不在资金链路里硬拦。
+   *
+   * 包在 try 里：风控是增量能力，任何异常都不能把已成功的捐赠打成 500。
+   */
+  if (rec.targetFarmerId) {
+    try {
+      const riskBoard = require('./riskBoard');
+      const hit = riskBoard.detectDonationLoop(d, rec);
+      if (hit) {
+        riskEvents.record(d, {
+          type: 'donation_loop',
+          rule: 'DONATE_LOOP',
+          userId: Number(hit.userA || 0),
+          targetFarmerId: Number(hit.farmerId || 0),
+          targetProjectId: 0,
+          amount: Number(rec.loveAmount || 0),
+          // 回捐闭环只预警、不拦截：捐赠已入账，撤销要走退款流程
+          blocked: false,
+        });
+      }
+    } catch (e) {
+      // 风控失败不影响捐赠结果
+    }
   }
   return out;
 }
@@ -2312,6 +2728,7 @@ function summaryOf(d, userId) {
   const gift = roundLove(Math.min(giftBalanceOf(d, userId), balance));
   const welfare = roundLove(Math.min(welfareBalanceOf(d, userId), Math.max(0, balance - gift)));
   const cashBalance = roundLove(Math.max(0, balance - gift - welfare));
+  const exp = expiringOf(d, userId);
   return {
     userId: Number(userId),
     balance: balance,
@@ -2320,6 +2737,12 @@ function summaryOf(d, userId) {
     welfareBalance: welfare,
     cashBalance: cashBalance,
     exchangeableBalance: cashBalance,
+    // L8：快到期提醒。expiringLove=近 N 天将到期数量（0=没有）；nextExpireAt 为最近一笔到期时间。
+    // 老服务端不下发这两字段时前端不渲染提示（向后兼容）。
+    expiringLove: exp.expiring,
+    nextExpireAt: exp.nextExpireAt,
+    loveExpireDays: exp.expireDays,
+    loveExpireRemindDays: exp.remindDays,
     totalIn: acc ? roundLove(acc.totalIn) : 0,
     totalOut: acc ? roundLove(acc.totalOut) : 0,
     monthIn: monthIn,
@@ -2387,6 +2810,8 @@ function txView(t) {
     refNo: t.refNo,
     remark: t.remark,
     createTime: t.createTime,
+    // L8：有效期随流水下发（0/缺省 = 永久有效）。C 端流水页据此显示「有效期至 …」
+    expireAt: Number(t.expireAt || 0),
   };
 }
 
@@ -2704,6 +3129,13 @@ module.exports = {
   handleExchange: handleExchange,
   findExchange: findExchange,
   exchangeView: exchangeView,
+  // ---- 爱心值有效期（L8） ----
+  EXPIRE_TYPES: EXPIRING_TYPES,
+  expireAtOf: expireAtOf,
+  cashBatchesOf: cashBatchesOf,
+  expireDue: expireDue,
+  expiringOf: expiringOf,
+  remindExpiring: remindExpiring,
   // ---- 爱心捐赠（F 批次） ----
   donatePolicy: donatePolicy,
   donateApply: donateApply,
@@ -2713,6 +3145,7 @@ module.exports = {
   // ---- 商家自捐拦截（P0 2026-11-30）：路由与测试复用 ----
   relatedFarmerIdsOf: relatedFarmerIdsOf,
   assertNotSelfDonation: assertNotSelfDonation,
+  projectBeneficiaryFarmerIds: projectBeneficiaryFarmerIds,
   // ---- 公益时长（2026-11-12：购物自动获得 + 运营发放） ----
   DURATION_STATUS: DURATION_STATUS,
   DURATION_SOURCE: DURATION_SOURCE,

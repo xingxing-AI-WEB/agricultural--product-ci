@@ -14,8 +14,10 @@ Page({
     failed: false,
     tab: '1',
     tabs: [
+      // QA 严重项：status=2 的真实语义是「待收货」（已发货、等买家确认），
+      // 此前 tab 写「已发货」，商家按字面理解会以为这是「我发完货的单」清单
       { key: '1', name: '待发货' },
-      { key: '2', name: '已发货' },
+      { key: '2', name: '待收货' },
       { key: '5', name: '售后中' },
       { key: 'all', name: '全部' },
     ],

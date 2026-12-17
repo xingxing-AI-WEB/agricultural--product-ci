@@ -107,6 +107,24 @@ Page({
     pageNum: 1,
     hasMore: false,
     listLoading: false,
+    /** 爱心榜/流水列表加载失败（QA：此前只在 setData 写、data 未声明） */
+    listFailed: false,
+
+    /* ---------------- 捐赠协议（L4，2026-12-15） ---------------- */
+    /**
+     * 协议签署状态。未签署时点「确认捐赠」会先弹协议，签署成功后才继续提交 ——
+     * 服务端 40313 是最后防线（未签署一笔都不会扣），前端负责让用户不撞到那句报错。
+     */
+    agreementSigned: false,
+    agreementVersion: '',
+    agreementTitle: '爱心捐赠协议',
+    agreementSections: [],
+    /** 协议弹层 */
+    agreementShow: false,
+    /** 签署中（防双击重复提交） */
+    agreementBusy: false,
+    /** 签署成功后待继续提交的个数：非 0 时签完自动接着捐 */
+    pendingAmount: 0,
   },
 
   onLoad: function (options) {
@@ -128,6 +146,8 @@ Page({
     const self = this;
     // 公益项目公示独立请求、独立失败，不阻塞捐赠主流程
     this.loadProject();
+    // 捐赠协议：独立请求、独立失败（拉不到状态时按「未签署」保守处理，提交时服务端兜底）
+    this.loadAgreement();
     this.loadFarmers(targetFarmerId)
       .then(function () { return self.loadSummary(); })
       .then(function () { self.loadList(true); });
@@ -267,6 +287,72 @@ Page({
     api.getLoveProject().then(function (p) {
       if (p && p.projectId) self.setData({ project: p });
     }).catch(function () {});
+  },
+
+  /**
+   * 拉捐赠协议正文与我的签署状态（L4）。
+   *
+   * 独立失败不阻塞捐赠页：拉不到就当「未签署」，用户点提交时再弹协议并重新拉一次。
+   * 这样网络抖动不会让整个捐赠页白屏，而合规前置仍然成立（服务端 40313 兜底）。
+   */
+  loadAgreement: function () {
+    const self = this;
+    return api.getDonationAgreement().then(function (a) {
+      if (!a) return null;
+      self.setData({
+        agreementSigned: !!a.signed,
+        agreementVersion: a.version || '',
+        agreementTitle: a.title || '爱心捐赠协议',
+        agreementSections: a.sections || [],
+      });
+      return a;
+    }).catch(function () { return null; });
+  },
+
+  /** 打开协议正文（勾选框/「查看协议」都走这里） */
+  onOpenAgreement: function () {
+    track.track('love_donation_agreement_open', { signed: this.data.agreementSigned }, 'love');
+    this.setData({ agreementShow: true });
+  },
+
+  onCloseAgreement: function () {
+    // 关闭不清 pendingAmount：用户可能是想看清楚再决定，重新点提交时还能接着走
+    this.setData({ agreementShow: false });
+  },
+
+  /**
+   * 同意并签署（或「已同意，继续捐赠」）。
+   *
+   * 签署成功后如果有 pendingAmount（用户是先点提交被拦下来的），自动接着提交 ——
+   * 让用户签完还要再点一次「确认捐赠」是多余的一步，且容易以为没生效。
+   */
+  onAgreeAndContinue: function () {
+    const self = this;
+    if (this.data.agreementBusy) return;
+    const pending = Number(this.data.pendingAmount) || 0;
+    if (this.data.agreementSigned) {
+      // 已签署过：这一步只是关弹层，直接继续
+      this.setData({ agreementShow: false, pendingAmount: 0 });
+      if (pending > 0) this.doDonate(pending);
+      return;
+    }
+    this.setData({ agreementBusy: true });
+    api.signDonationAgreement({ scene: 'donate' })
+      .then(function (a) {
+        self.setData({
+          agreementBusy: false,
+          agreementShow: false,
+          pendingAmount: 0,
+          agreementSigned: !!(a && a.signed),
+          agreementVersion: (a && a.version) || self.data.agreementVersion,
+        });
+        track.track('love_donation_agreement_sign', {}, 'love');
+        if (pending > 0) self.doDonate(pending);
+      })
+      .catch(function () {
+        // 失败保持弹层打开：用户能重试；错误文案由 utils/request 统一弹
+        self.setData({ agreementBusy: false });
+      });
   },
 
   onUnload: function () {
@@ -479,6 +565,14 @@ Page({
       wx.showToast({ title: this.data.inputTip, icon: 'none' });
       return;
     }
+    /*
+     * 捐赠协议（L4）：未签署先弹协议，签完自动接着提交（见 onAgreeAndContinue）。
+     * 把 amount 暂存 pendingAmount —— 关掉协议再点提交还能接上，不用重输。
+     */
+    if (!this.data.agreementSigned) {
+      this.setData({ agreementShow: true, pendingAmount: amount });
+      return;
+    }
 
     wx.showModal({
       title: '确认捐赠',
@@ -503,6 +597,11 @@ Page({
     track.track('love_donate_submit', { amount: amount }, 'love');
 
     const payload = { amount: amount, requestId: requestId };
+    /*
+     * 协议标记随单一起提交（L4）：服务端据此决定「要不要现场留档」。
+     * 已签署过的用户也会带上，无害 —— 服务端只对「未签署」的请求做这个判断。
+     */
+    payload.agreementAccepted = true;
     // 定向捐赠：带农户参数（onLoad 存的 targetFarmerId），公共池为 0 后端按无定向处理
     if (this.data.targetFarmerId) payload.targetFarmerId = this.data.targetFarmerId;
     api
@@ -546,6 +645,9 @@ Page({
         self.setData({ submitting: false });
       });
   },
+
+  /** 协议弹层内的空处理器：阻止 catchtap 冒泡到遮罩导致误关闭 */
+  noop: function () {},
 
   /** 结果卡关闭：「再捐一笔」回到输入态 */
   onResultClose: function () {

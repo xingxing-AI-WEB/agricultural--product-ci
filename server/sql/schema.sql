@@ -356,6 +356,7 @@ CREATE TABLE IF NOT EXISTS `orders` (
   `delivery_fee`   BIGINT NOT NULL DEFAULT 0 COMMENT '快递费（分），满额包邮为 0',
   `parent_order_no` VARCHAR(32) NOT NULL DEFAULT '' COMMENT '拆单父单号（预留）',
   `inviter_user_id` INT NOT NULL DEFAULT 0 COMMENT '邀请人快照（佣金冻结/解冻用）',
+  `source_story_video_id` INT NOT NULL DEFAULT 0 COMMENT '内容归因：下单来源故事视频 id（未归因=0）',
   -- 跨端一致性（2026-11-03）
   `version`              INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次状态变更 +1',
   `status_before_refund` TINYINT NOT NULL DEFAULT -1 COMMENT '进入售后(5)时定格的退款前状态；驳回/退款失败只能回退到它',
@@ -602,6 +603,7 @@ CREATE TABLE IF NOT EXISTS `charity_projects` (
   `audit_note`   VARCHAR(255) NOT NULL DEFAULT '' COMMENT '审核意见（驳回必填）',
   `audit_time`   VARCHAR(32) NOT NULL DEFAULT '' COMMENT '审核时间',
   `audit_admin_name` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '审核操作人',
+  `beneficiary_farmer_ids` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '受益农户 id 列表（逗号分隔，L4 透明化；空=未设置）',
   `update_time`  VARCHAR(32) NOT NULL DEFAULT '',
   PRIMARY KEY (`project_id`)
 ) ENGINE=InnoDB COMMENT='爱心捐赠公益项目公示配置';
@@ -723,6 +725,43 @@ CREATE TABLE IF NOT EXISTS `roles` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_role_code` (`role_code`)
 ) ENGINE=InnoDB COMMENT='角色';
+
+CREATE TABLE IF NOT EXISTS `agreement_consents` (
+  `consent_id`      BIGINT       NOT NULL AUTO_INCREMENT,
+  `user_id`         BIGINT       NOT NULL DEFAULT 0 COMMENT '同意人 mp_users.user_id（0=未登录时的匿名同意，仅记录不追溯）',
+  `bundle_version`  VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '同意时的协议版本组合指纹（如 service@v1.2|privacy@v1.3）',
+  `versions_json`   TEXT         NULL COMMENT '各文档版本快照 JSON：[{key,title,version}]',
+  `source`          VARCHAR(24)  NOT NULL DEFAULT 'mp' COMMENT '来源：mp=小程序 / admin=运营端代录 / api=接口调用',
+  `scene`           VARCHAR(32)  NOT NULL DEFAULT '' COMMENT '场景：first_launch=首次进入 / reconsent=条款更新后重签 / settings=设置页补签',
+  `ip`              VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '同意时的客户端 IP（合规留痕用，已截断）',
+  `ua`              VARCHAR(255) NOT NULL DEFAULT '' COMMENT '客户端 UA（截断 255）',
+  `revoked`         TINYINT      NOT NULL DEFAULT 0 COMMENT '1=用户已撤回同意（撤回不等于删除记录，合规要求保留）',
+  `revoke_time`     BIGINT       NOT NULL DEFAULT 0 COMMENT '撤回时间（毫秒时间戳），0=未撤回',
+  `create_time`     BIGINT       NOT NULL DEFAULT 0 COMMENT '同意时间（毫秒时间戳）',
+  PRIMARY KEY (`consent_id`),
+  KEY `idx_user_time` (`user_id`, `create_time`),
+  KEY `idx_bundle` (`bundle_version`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='协议同意记录（只增不改，最新一条为当前生效）';
+
+-- ---------------------------------------------------------------- 捐赠协议签署留档（L4）
+/*
+ * 与 agreement_consents 的区别：那是「平台条款整套 bundle」的同意记录；
+ * 捐赠协议是捐赠资金出口前的单独签署件 —— 用户第一次捐赠前必须显式同意《爱心捐赠协议》，
+ * 同意记录只增不改（合规留档：能回答「这个用户在哪一版、什么时间、从哪个 IP 同意的」）。
+ */
+CREATE TABLE IF NOT EXISTS `donation_agreement_consents` (
+  `id`         BIGINT       NOT NULL AUTO_INCREMENT,
+  `user_id`    BIGINT       NOT NULL DEFAULT 0 COMMENT '签署人 mp_users.user_id',
+  `version`    VARCHAR(16)  NOT NULL DEFAULT '' COMMENT '同意时的协议版本（服务端定义，不信任前端上报）',
+  `scene`      VARCHAR(32)  NOT NULL DEFAULT 'donate' COMMENT '场景：donate=捐赠前签署 / admin=运营代录',
+  `ip`         VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '签署时的客户端 IP（合规留痕）',
+  `ua`         VARCHAR(255) NOT NULL DEFAULT '' COMMENT '客户端 UA（截断 255）',
+  `revoked`    TINYINT      NOT NULL DEFAULT 0 COMMENT '1=已撤回（撤回不等于删除，合规保留）',
+  `revoke_time` BIGINT      NOT NULL DEFAULT 0 COMMENT '撤回时间（毫秒时间戳）',
+  `create_time` BIGINT      NOT NULL DEFAULT 0 COMMENT '签署时间（毫秒时间戳）',
+  PRIMARY KEY (`id`),
+  KEY `idx_user_time` (`user_id`, `create_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='爱心捐赠协议签署留档（只增不改）';
 
 CREATE TABLE IF NOT EXISTS `role_permissions` (
   `role_code`  VARCHAR(64) NOT NULL,
@@ -932,6 +971,8 @@ CREATE TABLE IF NOT EXISTS `shops` (
   `logo`              VARCHAR(512) NOT NULL DEFAULT '',
   `cover`             JSON NULL,
   `intro`             VARCHAR(512) NOT NULL DEFAULT '',
+  /* 店铺公告（2026-12-07，设计稿 M44 底部橙条）：商家自己发一句「本月限量」之类的话 */
+  `notice`            VARCHAR(255) NOT NULL DEFAULT '' COMMENT '店铺公告（C 端店铺主页展示）',
   `phone`             VARCHAR(20) NOT NULL DEFAULT '',
   `province`          VARCHAR(32) NOT NULL DEFAULT '',
   `city`              VARCHAR(32) NOT NULL DEFAULT '',
@@ -1068,6 +1109,13 @@ CREATE TABLE IF NOT EXISTS `merchant_settlements` (
   `operator_id`     INT NULL,
   `settle_time`     VARCHAR(32) NOT NULL DEFAULT '',
   `create_time`     VARCHAR(32) NOT NULL DEFAULT '',
+  /*
+   * 老数据隔离（问题6）：data_version = 1 新数据 / 0 老系统迁移数据。
+   * 查询层默认只取 1。2026-12-04 补进建表语句：
+   * 该列原先只登记在 COLUMN_MIGRATIONS，靠启动自愈补，
+   * 全新环境若只导 schema.sql（不经应用启动）就会缺列。
+   */
+  `data_version`    INT NOT NULL DEFAULT 1,
   PRIMARY KEY (`settlement_no`),
   KEY `idx_shop` (`shop_id`),
   KEY `idx_order` (`order_no`)
@@ -1154,6 +1202,13 @@ CREATE TABLE IF NOT EXISTS `love_accounts` (
   `balance`     DECIMAL(18,2) NOT NULL DEFAULT 0 COMMENT '余额 = 累计发放 − 累计消耗，保留两位小数',
   `total_in`    DECIMAL(18,2) NOT NULL DEFAULT 0 COMMENT '累计发放，保留两位小数',
   `total_out`   DECIMAL(18,2) NOT NULL DEFAULT 0 COMMENT '累计消耗，保留两位小数',
+  /*
+   * 透支标记（2026-12-04 补列）：退款回收可能把余额扣成负数，
+   * loveValue 读 acc.overdraft 冻结捐赠/换零钱/抵扣。缺这一列时
+   * 标记只活在请求快照里、从不落库 —— MySQL 驱动下恒为 undefined，
+   * 「冻结消费 + 追偿未清不清旗」的规则实际退化成只认 balance<0。
+   */
+  `overdraft`   TINYINT NOT NULL DEFAULT 0 COMMENT '1=存在退款欠款，冻结消费直至补平',
   `version`     INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本；并发资金变动时防止覆盖',
   `create_time` VARCHAR(32) NOT NULL DEFAULT '',
   `update_time` VARCHAR(32) NOT NULL DEFAULT '',
@@ -1175,6 +1230,7 @@ CREATE TABLE IF NOT EXISTS `love_transactions` (
   `love_rate`      BIGINT NOT NULL DEFAULT 0 COMMENT '换算快照：1 元 = N 爱心值',
   `ref_no`         VARCHAR(32) NOT NULL DEFAULT '' COMMENT '关联单号',
   `remark`         VARCHAR(128) NOT NULL DEFAULT '',
+  `expire_at`      BIGINT NOT NULL DEFAULT 0 COMMENT '到期时间（毫秒时间戳）；0=永久有效（L8 爱心值有效期）',
   `create_time`    VARCHAR(32) NOT NULL DEFAULT '',
   PRIMARY KEY (`id`),
   KEY `idx_user_type` (`user_id`, `type`),

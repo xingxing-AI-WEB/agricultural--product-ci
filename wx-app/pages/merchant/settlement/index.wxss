@@ -7,7 +7,7 @@
 
 .page {
   min-height: 100vh;
-  background: #FBF6E8;
+  background: var(--cream);
 }
 .ms-body {
   padding: 22rpx 27rpx 0;
@@ -23,8 +23,8 @@
   overflow: hidden;
   padding: 32rpx 28rpx 34rpx;
   border-radius: 24rpx;
-  background: linear-gradient(135deg, #2F5C46 0%, #234535 100%);
-  color: #FFFDF6;
+  background: linear-gradient(135deg, var(--green-700) 0%, var(--green-900) 100%);
+  color: var(--paper);
   text-align: center;
 }
 /* 左侧纸胶带 + 叶枝 */
@@ -89,8 +89,8 @@
   display: flex;
   margin-top: 22rpx;
   padding: 26rpx 0;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
   border-radius: 24rpx;
 }
 .ms-kpi {
@@ -105,18 +105,18 @@
 }
 .ms-kpi-l {
   font-size: 24rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .ms-kpi-n {
   margin-top: 6rpx;
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .ms-kpi-v {
   margin-top: 8rpx;
   font-size: 30rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .ms-kpi-cycle {
   margin-top: 14rpx;
@@ -127,8 +127,8 @@
 .ms-card {
   margin-top: 22rpx;
   padding: 26rpx 26rpx 20rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
   border-radius: 24rpx;
 }
 /* 荧光笔标题 */
@@ -137,7 +137,7 @@
   display: inline-block;
   font-size: 30rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
   padding: 4rpx 10rpx 8rpx;
   margin-bottom: 12rpx;
 }
@@ -156,7 +156,7 @@
   padding: 60rpx 0;
   text-align: center;
   font-size: 23rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .ms-row {
   display: flex;
@@ -175,12 +175,12 @@
 .ms-row-no {
   font-size: 27rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .ms-row-sub {
   margin-top: 8rpx;
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .ms-row-side {
   flex: 0 0 auto;
@@ -205,11 +205,11 @@
 }
 .ms-st-pending {
   background: #FDF1E0;
-  color: #C9642F;
+  color: var(--amber-600);
 }
 .ms-st-paid {
   background: #E7EFE6;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .ms-st-reversal {
   background: #FBEAE3;
@@ -224,7 +224,7 @@
 .ms-foot-p {
   font-size: 21rpx;
   line-height: 1.7;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .ms-foot-leaf {
   position: relative;

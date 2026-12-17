@@ -174,9 +174,18 @@
     </view>
 
     <view class="fa-bar safe-bottom-bar">
-      <view wx:if="{{editable}}" class="btn btn-green {{submitting ? 'btn-disabled' : ''}}" bindtap="onSubmit">
-        {{submitting ? '提交中…' : '提交认证'}}
-      </view>
+      <!--
+        驳回/未入驻态的双按钮（2026-12-07 补）。
+        设计稿 M59 要求「返回农户中心」+「修改并重新提交」两个出口；
+        原来 editable 分支只有「提交认证」一个按钮，用户改到一半想退出只能靠系统返回手势。
+        EDITABLE 含 certStatus=-1（未入驻）与 2（已驳回），文案按状态区分。
+      -->
+      <block wx:if="{{editable}}">
+        <view class="btn btn-ghost fa-bar-back" bindtap="onBackCenter">返回农户中心</view>
+        <view class="btn btn-green {{submitting ? 'btn-disabled' : ''}}" bindtap="onSubmit">
+          {{submitting ? '提交中…' : (certStatus === 2 ? '修改并重新提交' : '提交认证')}}
+        </view>
+      </block>
       <view wx:else class="btn btn-ghost" bindtap="onBackCenter">返回农户中心</view>
     </view>
     <view class="pb-bar"></view>

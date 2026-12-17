@@ -1,4 +1,4 @@
-const assert = require('assert');
+﻿const assert = require('assert');
 const charity = require('../src/charityProject');
 const loveValue = require('../src/loveValue');
 
@@ -37,7 +37,7 @@ ok('推荐项目、多项目列表和历史公共池兼容正确');
 
 loveValue.credit(d, { userId: 1, type: 'commission', amount: 100, bucket: 'cash', refNo: 'SMOKE-CASH' });
 loveValue.credit(d, { userId: 1, type: 'daily_stay', amount: 20, bucket: 'gift', refNo: 'SMOKE-GIFT' });
-const donated = loveValue.donateApply(d, 1, { amount: 10, targetProjectId: 2 });
+const donated = loveValue.donateApply(d, 1, { amount: 10, targetProjectId: 2, agreementAccepted: true });
 assert.strictEqual(donated.targetProjectId, 2);
 assert.strictEqual(donationsLast(d).targetProjectId, 2);
 /*
@@ -54,7 +54,7 @@ ok('项目捐赠按 R2 顺序优先扣暖心值，并写入 targetProjectId（�
 
 let mixed = null;
 try {
-  loveValue.donateApply(d, 1, { amount: 10, targetProjectId: 2, targetFarmerId: 10 });
+  loveValue.donateApply(d, 1, { amount: 10, targetProjectId: 2, targetFarmerId: 10, agreementAccepted: true });
 } catch (e) {
   mixed = e;
 }
@@ -63,7 +63,7 @@ ok('同一笔捐赠不能同时指定农户和项目');
 
 let insufficient = null;
 try {
-  loveValue.donateApply(d, 1, { amount: 120, targetProjectId: 2 });
+  loveValue.donateApply(d, 1, { amount: 120, targetProjectId: 2, agreementAccepted: true });
 } catch (e) {
   insufficient = e;
 }

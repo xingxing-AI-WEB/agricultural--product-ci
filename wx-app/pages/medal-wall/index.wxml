@@ -25,7 +25,8 @@
       <view class="mw-tape mw-tape-2"></view>
       <view class="mw-seal">
         <view class="mw-seal-n serif">{{litPercent}}%</view>
-        <view class="mw-seal-t">已集齐</view>
+        <!-- 设计稿 M07：章内两行「已点亮」「37%」，与设计稿一致（原为「已集齐」） -->
+        <view class="mw-seal-t">已点亮</view>
       </view>
       <view class="mw-cover-k serif">我的集章册</view>
       <view class="mw-cover-n serif">{{grantedCount}}<text class="mw-cover-unit"> / {{totalCount}} 枚已点亮</text></view>

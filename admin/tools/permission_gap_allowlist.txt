@@ -1,0 +1,29 @@
+# 前后端权限树已知缺口白名单
+#
+# 用途：check_views.cjs 的「权限树一致性」检查会比对
+#   前端 admin/src/config/constants.ts 的 PERMISSION_TREE
+#   服务端 server/src/adminRules.js 的 PERMISSION_TREE
+# 两边不一致就报严重项。
+#
+# 本文件登记「已知但尚未处理」的缺口，让门禁能绿、同时新漂移仍然会被拦住。
+#
+# 格式：每行一个权限码，或「码  原因」。以 # 开头是注释。
+#
+# ============================================================================
+# 当前状态：空（2026-12-14 已清零）
+#
+# 曾有 8 个缺口，已全部补进前端 PERMISSION_TREE：
+#   order:fulfill:accept        订单管理 → 快递发货
+#   fund:commission:view        订单管理 → 佣金台账
+#   charity:banner:view         助残专区 → Banner 查看
+#   charity:banner:save         助残专区 → Banner 编辑
+#   charity:banner:status       助残专区 → Banner 上下架
+#   charity:content:publish     助残专区 → 内容发布/撤回
+#   content:audit:view          助残专区 → 内容审核查看
+#   content:audit:edit          助残专区 → 内容审核处置
+#
+# 影响：补齐前，这些功能对**非超管角色完全不可用**（角色编辑器里根本没有勾选框）。
+#
+# ⚠️ 以后如再发现缺口，请先把权限码补进 PERMISSION_TREE；
+#     确实暂时不能补的，才登记到这里并写清原因与计划处理时间。
+# ============================================================================

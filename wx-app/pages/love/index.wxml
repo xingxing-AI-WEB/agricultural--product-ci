@@ -120,6 +120,15 @@
       </block>
     </view>
 
+    <!-- L8：快到期提示（服务端 summary 下发；无有效期配置时不渲染） -->
+    <view wx:if="{{hasExpiring}}" class="lv-expire-tip">
+      <view class="ic ic-clock-amber lv-expire-ic"></view>
+      <view class="lv-expire-txt">
+        <text class="lv-expire-strong">{{expiringLoveText}} 爱心值将于 {{expireDateText}} 到期</text>
+        <text class="lv-expire-sub">到期未使用的可兑爱心值会自动失效，请及时兑换或捐赠</text>
+      </view>
+    </view>
+
     <!-- 公益时长（设计稿 M31）：独立白卡，时钟图标 + 数值 + 右侧箭头 -->
     <view wx:if="{{durationVisible}}" class="lv-dur-card" bindtap="onGoDuration">
       <view class="lv-dur-ic"><view class="ic ic-clock-green lv-dur-icn"></view></view>
@@ -167,17 +176,28 @@
         <view class="lv-item-main">
           <view class="lv-item-hd">
             <text class="lv-item-t">{{item.typeText}}</text>
-            <!-- amountText 已含符号（服务端 sign + amount），这里只用它，不能再叠 sign 否则显示 ++2 -->
-            <!-- 颜色也走 sign 判断：direction 可能是字符串，=== 1 会恒为 false 让收入显示成支出色 -->
-            <text class="lv-item-amt {{item.sign === '+' ? 'in' : 'out'}}">{{item.sign}}{{item.amountText}}</text>
+            <!--
+              2026-12-14（问题7-2）：这里原来是 `{{item.sign}}{{item.amountText}}`，
+              而服务端 amountText 本身已经是「sign + 数值」（loveValue.js:2521），
+              于是页面显示成「++2」（截图反馈）。
+              只输出 amountText，符号不重复拼。
+              颜色仍走 sign 判断（direction 可能是字符串，不要用 === 1）。
+            -->
+            <text class="lv-item-amt {{item.sign === '+' ? 'in' : 'out'}}">{{item.amountText}}</text>
           </view>
           <view class="lv-item-meta">
-            <text wx:if="{{item.hasBase}}">¥{{item.baseText}} × {{item.rateText}}</text>
+            <!--
+              2026-12-14（问题7-2）：原文案「¥0.98 × 1元 = 10爱心值」自相矛盾 ——
+              0.98 元按 1元=10 折算应是 9.8，却写成「= 10」。改成说清折算关系、不写等号结果。
+              实际入账数字就在右侧 amountText，用户自己就能对上。
+            -->
+            <text wx:if="{{item.hasBase}}">消费金额 ¥{{item.baseText}}，按 1 元 = {{item.rateValue}} 爱心值折算</text>
             <text wx:elif="{{item.orderNoText}}">{{item.orderNoText}}</text>
             <text wx:if="{{item.orderNoText || item.hasBase}}"> · </text>
             <text>{{item.createTime}}</text>
           </view>
           <view class="lv-item-ft">
+            <text wx:if="{{item.expireText}}" class="lv-item-expire">{{item.expireExpired ? '已过期' : '有效期至 ' + item.expireText}}</text>
             <text wx:if="{{item.giftOnly}}" class="lv-item-gift">仅可捐赠</text>
             <text class="lv-item-bal">余 {{item.balanceAfterText}}</text>
           </view>

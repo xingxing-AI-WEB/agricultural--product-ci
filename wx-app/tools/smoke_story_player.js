@@ -86,6 +86,19 @@ const fakeApi = {
     return Promise.resolve({ ok: true, careTotal: careTotal, myTotal: 1, first: true });
   },
   reportExposureClick: function () { return Promise.resolve({}); },
+  /*
+   * 2026-12-07 补：home 页 onLoad 会调 api.getContentConfig()（开屏活动位等配置），
+   * fakeApi 之前没提供 → TypeError: api.getContentConfig is not a function，
+   * 整个 smoke 直接崩在 onLoad。这里给一份最小可用配置。
+   */
+  getContentConfig: function () {
+    return Promise.resolve({
+      charityEnabled: true,
+      splashCampaignEnabled: false,
+      splashCampaignUrl: '',
+      careEnabled: true,
+    });
+  },
 };
 require.cache[API] = { id: API, filename: API, loaded: true, exports: fakeApi, children: [], paths: [] };
 

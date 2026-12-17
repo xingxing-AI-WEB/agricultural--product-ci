@@ -1,6 +1,31 @@
 <view class="page">
   <nav-bar mode="title" title="确认订单" back="{{true}}" />
 
+  <!--
+    首屏三态（2026-12-07 补）。
+    此前本页没有任何 loading / failed 分支：商品或地址拉取失败时，
+    用户看到的是「合计 ¥0.00 + 提交订单」的空结算页，点提交才被拦下。
+  -->
+  <view wx:if="{{loadFailed}}" class="oc-state-wrap">
+    <empty
+      icon="warn"
+      iconColor="ink3"
+      text="结算信息加载失败"
+      desc="请检查网络后重试"
+      actionText="重新加载"
+      bind:action="onRetry"
+    />
+  </view>
+
+  <block wx:elif="{{loading}}">
+    <view class="oc-state-wrap">
+      <view class="oc-sk sk"></view>
+      <view class="oc-sk sk"></view>
+      <view class="oc-sk sk"></view>
+    </view>
+  </block>
+
+  <block wx:else>
   <!-- 跨店拆单：先把「几店 / 几单 / 运费怎么算」说清楚，避免用户以为被重复收运费
        （产品口径：一单一店，跨店分支仅作兜底，不在正常下单路径出现） -->
   <view wx:if="{{multiShop}}" class="oc-card oc-multi">
@@ -202,4 +227,5 @@
       {{submitting ? '提交中…' : '提交订单'}}
     </view>
   </view>
+  </block>
 </view>

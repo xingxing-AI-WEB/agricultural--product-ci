@@ -7,7 +7,7 @@
 
 .page {
   min-height: 100vh;
-  background: #FBF6E8;
+  background: var(--cream);
 }
 .dg-body {
   padding: 0 27rpx;
@@ -42,7 +42,7 @@
   z-index: 1;
   font-size: 44rpx;
   font-weight: 700;
-  color: #2F5C46;
+  color: var(--green-700);
   letter-spacing: 2rpx;
 }
 .dg-hero-d {
@@ -50,7 +50,7 @@
   z-index: 1;
   margin-top: 12rpx;
   font-size: 23rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 /* 左上手写旁注 */
 .dg-hero-note {
@@ -82,8 +82,8 @@
   position: relative;
   overflow: hidden;
   padding: 28rpx 26rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
   border-radius: 24rpx;
 }
 .dg-scope-grp {
@@ -93,7 +93,7 @@
 .dg-scope-t {
   font-size: 28rpx;
   font-weight: 700;
-  color: #2F5C46;
+  color: var(--green-700);
   margin-bottom: 16rpx;
 }
 .dg-scope-t.no {
@@ -105,7 +105,7 @@
   gap: 14rpx;
   padding: 8rpx 0;
   font-size: 24rpx;
-  color: #3B3226;
+  color: var(--ink);
   line-height: 1.5;
 }
 .dg-scope-ic {
@@ -156,7 +156,7 @@
 .dg-code-t {
   font-size: 28rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .dg-code-inner {
   display: flex;
@@ -169,7 +169,7 @@
   font-family: "Noto Serif SC", "Songti SC", serif;
   font-size: 62rpx;
   font-weight: 700;
-  color: #2F5C46;
+  color: var(--green-700);
   letter-spacing: 8rpx;
   line-height: 1.2;
 }
@@ -177,15 +177,15 @@
   flex: 0 0 auto;
   padding: 18rpx 32rpx;
   border-radius: 999rpx;
-  border: 1rpx solid #2F5C46;
-  background: #FFFDF6;
+  border: 1rpx solid var(--green-700);
+  background: var(--paper);
   text-align: center;
   font-size: 25rpx;
   font-weight: 600;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .dg-code-btn.primary {
-  background: #FFFDF6;
+  background: var(--paper);
 }
 .dg-code-ft {
   display: flex;
@@ -195,7 +195,7 @@
 }
 .dg-code-left {
   font-size: 23rpx;
-  color: #C9642F;
+  color: var(--amber-600);
   font-weight: 600;
 }
 .dg-code-close {
@@ -218,8 +218,8 @@
   gap: 20rpx;
   margin-top: 22rpx;
   padding: 26rpx 26rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
   border-radius: 24rpx;
 }
 .dg-gen-l {
@@ -229,20 +229,20 @@
 .dg-gen-t {
   font-size: 29rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .dg-gen-d {
   margin-top: 6rpx;
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .dg-gen-btn {
   flex: 0 0 auto;
   min-width: 200rpx;
   padding: 22rpx 40rpx;
   border-radius: 999rpx;
-  background: #2F5C46;
-  color: #FFFDF6;
+  background: var(--green-700);
+  color: var(--paper);
   text-align: center;
   font-size: 27rpx;
   font-weight: 600;
@@ -258,7 +258,7 @@
 .dg-list-t {
   font-size: 30rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .dg-row {
   display: flex;
@@ -266,8 +266,8 @@
   gap: 18rpx;
   padding: 24rpx 26rpx;
   margin-bottom: 16rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
   border-radius: 24rpx;
 }
 .dg-row-av {
@@ -276,7 +276,7 @@
   flex: 0 0 auto;
   border-radius: 50%;
   background: #E7EFE6;
-  color: #2F5C46;
+  color: var(--green-700);
   font-size: 34rpx;
   font-weight: 700;
   display: flex;
@@ -290,7 +290,7 @@
 .dg-row-n {
   font-size: 28rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
   display: flex;
   align-items: center;
   gap: 12rpx;
@@ -299,14 +299,14 @@
   padding: 4rpx 14rpx;
   border-radius: 8rpx;
   background: #E7EFE6;
-  color: #2F5C46;
+  color: var(--green-700);
   font-size: 20rpx;
   font-weight: 600;
 }
 .dg-row-d {
   margin-top: 8rpx;
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .dg-row-del {
   flex: 0 0 auto;
@@ -332,22 +332,22 @@
   margin-top: 14rpx;
   font-size: 27rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .dg-empty-d {
   margin-top: 8rpx;
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .dg-more {
   text-align: center;
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   padding: 18rpx 0;
 }
 .dg-foot {
   text-align: center;
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   padding: 20rpx 0 50rpx;
 }

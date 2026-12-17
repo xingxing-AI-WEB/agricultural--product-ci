@@ -42,13 +42,17 @@
       <view class="rf-title">退款原因（必选）<text class="rf-required">*</text></view>
       <view
         wx:for="{{reasons}}"
-        wx:key="*this"
+        wx:key="label"
         class="rf-reason {{reasonIndex === index ? 'on' : ''}}"
         data-index="{{index}}"
         bindtap="onReasonTap"
       >
         <view class="rf-radio rf-radio-left {{reasonIndex === index ? 'on' : ''}}"></view>
-        <text class="rf-reason-t">{{item}}</text>
+        <view class="rf-reason-main">
+          <view class="rf-reason-t">{{item.label}}</view>
+          <view wx:if="{{item.hint}}" class="rf-reason-d">{{item.hint}}</view>
+        </view>
+        <text wx:if="{{item.requiresPhoto}}" class="rf-reason-tag">需举证</text>
       </view>
     </view>
 
@@ -67,6 +71,10 @@
         <text class="rf-desc-count">{{desc.length || 0}}/200</text>
       </view>
       <view class="rf-upload-t">上传凭证（物流截图等）</view>
+      <view wx:if="{{selectedReason.requiresPhoto}}" class="rf-evidence-tip">
+        <view class="ic ic-warn-amber rf-tip-ic"></view>
+        <text>{{selectedReason.hint}}</text>
+      </view>
       <view class="rf-upload">
         <view wx:for="{{images}}" wx:key="*this" class="rf-thumb">
           <image class="rf-thumb-img" src="{{item}}" mode="aspectFill" lazy-load="{{true}}" />

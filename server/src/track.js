@@ -77,6 +77,13 @@ const COLLECTION_PK = {
    * 库里却没有那行事件 —— 运营端复核页永远空表且不报错（与 merchantMembers 同款静默故障）。
    */
   riskEvents: 'id',
+  /*
+   * 协议同意记录（2026-12-10）。漏登记 = 同意动作静默不落库，
+   * 表现为「用户点了同意，但运营端查不到、下次进小程序又被要求同意」。
+   */
+  agreementConsents: 'consentId',
+  // 爱心捐赠协议签署留档（L4）：漏登记 = 签署动作静默不落库（同意页永远「未签署」）
+  donationAgreementConsents: 'id',
   durationOrders: 'id',
   certificates: 'id',
   // ---- 勋章（批次 G，2026-10-30）----

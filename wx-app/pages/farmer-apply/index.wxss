@@ -19,11 +19,11 @@
   border: 1rpx solid transparent;
 }
 .fa-status-green {
-  background: #DDE9DA;
-  border-color: #8FB3A0;
+  background: var(--green-100);
+  border-color: var(--green-300);
 }
 .fa-status-amber {
-  background: #FAE6D2;
+  background: var(--amber-100);
   border-color: #E8B67C;
 }
 .fa-status-red {
@@ -43,18 +43,18 @@
 .fa-status-text {
   font-size: 29rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .fa-status-time {
   margin-top: 10rpx;
   font-size: 20rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .fa-status-desc {
   margin-top: 10rpx;
   font-size: 23rpx;
   line-height: 1.6;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .fa-status-reject {
   margin-top: 12rpx;
@@ -74,12 +74,12 @@
 .fa-card-t {
   font-size: 29rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .fa-card-sub {
   margin-top: 8rpx;
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 .fa-field {
@@ -87,10 +87,10 @@
 }
 .fa-label {
   font-size: 24rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .fa-req {
-  color: #C0392B;
+  color: var(--red);
   margin-left: 6rpx;
 }
 
@@ -103,32 +103,32 @@
 }
 .fa-switch-text {
   font-size: 23rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .fa-hint {
   margin-top: 10rpx;
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   line-height: 1.5;
 }
 .fa-input {
   margin-top: 12rpx;
   height: 84rpx;
   padding: 0 23rpx;
-  background: #FFFDF6;
+  background: var(--paper);
   border-radius: 19rpx;
   font-size: 27rpx;
-  color: #3B3226;
+  color: var(--ink);
 }
 .fa-ph {
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .fa-picker {
   display: flex;
   align-items: center;
 }
 .fa-picker-ph {
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 .fa-row {
@@ -147,7 +147,7 @@
   flex: 1;
   text-align: right;
   font-size: 26rpx;
-  color: #3B3226;
+  color: var(--ink);
 }
 
 /* ---------- 材料 ---------- */
@@ -157,7 +157,7 @@
   gap: 19rpx;
   margin-top: 23rpx;
   padding: 21rpx;
-  background: #FFFDF6;
+  background: var(--paper);
   border-radius: 23rpx;
 }
 .fa-mat-thumb {
@@ -185,7 +185,7 @@
   gap: 10rpx;
   font-size: 26rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .fa-mat-req {
   font-size: 18rpx;
@@ -199,18 +199,18 @@
   padding: 2rpx 10rpx;
   border-radius: 6rpx;
   background: #F1E6D1;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .fa-mat-desc {
   margin-top: 6rpx;
   font-size: 20rpx;
   line-height: 1.5;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .fa-mat-file {
   margin-top: 6rpx;
   font-size: 20rpx;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .fa-mat-act {
   display: flex;
@@ -221,14 +221,14 @@
 }
 .fa-mat-btn {
   font-size: 22rpx;
-  color: #2F5C46;
+  color: var(--green-700);
   padding: 8rpx 20rpx;
   border-radius: 999rpx;
-  border: 1rpx solid #8FB3A0;
+  border: 1rpx solid var(--green-300);
 }
 .fa-mat-del {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .fa-mat-fail {
   border-color: #E7B5AB;
@@ -248,7 +248,7 @@
   50% { opacity: 0.9; }
 }
 .fa-mat-btn-busy {
-  color: #A79A84;
+  color: var(--ink-3);
   border-color: #D9D3C5;
   pointer-events: none;
 }
@@ -256,7 +256,7 @@
   margin-top: 14rpx;
   font-size: 20rpx;
   line-height: 1.6;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 .fa-mat-deleted {
@@ -265,11 +265,11 @@
   gap: 10rpx;
   margin-top: 23rpx;
   padding: 19rpx;
-  background: #DDE9DA;
+  background: var(--green-100);
   border-radius: 19rpx;
   font-size: 21rpx;
   line-height: 1.6;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .fa-mat-deleted-ic {
   width: 28rpx;
@@ -287,30 +287,30 @@
 }
 .fa-agree-t {
   font-size: 23rpx;
-  color: #3B3226;
+  color: var(--ink);
 }
 .fa-auth-toggle {
   margin-top: 19rpx;
   font-size: 23rpx;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .fa-auth-body {
   margin-top: 15rpx;
   padding: 19rpx;
-  background: #FFFDF6;
+  background: var(--paper);
   border-radius: 19rpx;
 }
 .fa-auth-p {
   font-size: 21rpx;
   line-height: 1.75;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 
 .fa-note {
   margin-top: 23rpx;
   font-size: 21rpx;
   line-height: 1.7;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 /* ---------- 底部操作栏 ---------- */
@@ -323,4 +323,16 @@
   background: #fff;
   border-top: 1rpx solid rgba(230, 215, 188, 0.8);
   z-index: 20;
+  /* 2026-12-07：可编辑态要放两个按钮（返回 + 提交），需要横向排布 */
+  display: flex;
+  align-items: center;
+}
+.fa-bar .btn {
+  flex: 1;
+}
+
+/* 可编辑态双按钮（2026-12-07）：左侧返回 + 右侧主操作 */
+.fa-bar-back {
+  flex: 1;
+  margin-right: 16rpx;
 }

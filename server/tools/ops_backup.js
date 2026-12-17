@@ -20,6 +20,8 @@
  *   XZ_BACKUP_REMOTE_CMD    异地同步命令模板，{file} 会被替换为备份文件绝对路径。
  *                          例：rclone copy {file} remote:xiangzhu/backups/
  *                          例：scp {file} backup@host:/bak/
+ *   XZ_BACKUP_REDACT        true = 导「脱敏备份」（--redact，S0-3）；仅用于异地/外包/审计留存，
+ *                          不可作为整库恢复的唯一来源。默认 false（完整备份，可恢复）。
  *   XZ_ALERT_WEBHOOK        失败告警（复用 ops_monitor，未配置则只打印）
  *
  * 恢复演练见 docs/运维手册.md；生产环境**至少每季度演练一次**。
@@ -36,6 +38,7 @@ const CRON = process.env.XZ_BACKUP_CRON || '0 3 * * *';
 const INTERVAL_HOURS = Number(process.env.XZ_BACKUP_INTERVAL_HOURS || 0);
 const REMOTE_CMD = process.env.XZ_BACKUP_REMOTE_CMD || '';
 const MIN_SIZE = Number(process.env.XZ_BACKUP_MIN_SIZE || 1024);
+const REDACT = String(process.env.XZ_BACKUP_REDACT || '').toLowerCase() === 'true';
 const MANIFEST = path.join(DIR, 'manifest.jsonl');
 
 function log(msg) { console.log('[' + new Date().toLocaleString('zh-CN') + '] ' + msg); }
@@ -46,6 +49,11 @@ function backupFiles() {
       .filter(function (f) { return /^xiangzhu_youxuan-.*\.sql$/i.test(f); })
       .sort();
   } catch (e) { return []; }
+}
+
+/** 清单日志里标注脱敏与否，防止把脱敏件当完整恢复源 */
+function kindOf(file) {
+  return /-redacted\.sql$/i.test(String(file || '')) ? '脱敏·不可整库恢复' : '完整';
 }
 
 function sha256(file) {
@@ -67,7 +75,7 @@ function runBackup() {
   const script = path.join(__dirname, 'backup_db.js');
   log('开始备份 → ' + DIR);
   const r = spawnSync(process.execPath,
-    [script, '--out', DIR, '--keep', String(KEEP)],
+    [script, '--out', DIR, '--keep', String(KEEP)].concat(REDACT ? ['--redact'] : []),
     { cwd: path.join(__dirname, '..'), encoding: 'utf8', timeout: 15 * 60 * 1000 });
 
   if (r.error) throw new Error('备份进程启动失败：' + r.error.message);
@@ -88,6 +96,7 @@ function runBackup() {
   const row = {
     file: name, absPath: file, size: size, sha256: hash,
     at: new Date().toISOString(), remote: false,
+    redacted: REDACT,
   };
 
   if (REMOTE_CMD) {
@@ -157,7 +166,7 @@ function list() {
   rows.slice(-20).forEach(function (r) {
     console.log('  ' + r.at + '  ' + r.file + '  ' +
       (r.size / 1024).toFixed(1) + ' KB  sha=' + String(r.sha256).slice(0, 12) +
-      '  remote=' + r.remote);
+      '  remote=' + r.remote + '  ' + kindOf(r.file));
   });
 }
 

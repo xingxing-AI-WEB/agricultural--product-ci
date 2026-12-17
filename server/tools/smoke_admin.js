@@ -302,6 +302,8 @@ async function login(account) {
       'freightFen', 'payAmountFen', 'farmerIncomeFen', 'createTime', 'payTime', 'shipTime', 'expressCompany',
       'expressNo', 'urgeCount', 'refundReason', 'refundRemark', 'refundVoucher', 'afterSaleResult', 'acceptOverdue'], 'OrderDetail');
     assert.ok(od.buyerPhone.indexOf('****') > -1, '买家手机号应脱敏');
+    // 售后原因分类与全部凭证图（F2）：运营端售后弹窗据此分流/看图
+    hasFields(od, ['refundReasonCode', 'refundCategory', 'refundCategoryText', 'refundImages'], 'OrderDetail.F2');
     ok('订单详情 21 个字段齐备（手机号脱敏，农户收益 ' + (od.farmerIncomeFen / 100).toFixed(2) + ' 元）');
 
     // v0.4：独立的「订单发货 / 快递公司 / 物流轨迹」接口已下线 ——
@@ -509,6 +511,15 @@ async function login(account) {
     hasFields(drill, ['path', 'query'], 'drill');
     assert.strictEqual(drill.query.categoryKey, 'veg');
     ok('数字下钻（品类「时令蔬菜」→ /goods?categoryKey=veg）');
+
+    /* 内容数据看板（S3/C3）：字段契约 + 权限点 */
+    const csOverview = await call('GET', '/api/admin/content-stats/overview', null, superToken, { range: '7d' });
+    hasFields(csOverview, ['range', 'window', 'summary', 'videos', 'farmers', 'goods'], 'ContentStatsOverview');
+    hasFields(csOverview.summary, ['exposure', 'play', 'playRate', 'complete', 'completeRate',
+      'avgDwellSec', 'toStore', 'storeRate', 'orderCount', 'orderAmountFen', 'orderRate'], 'ContentStatsSummary');
+    const csRoi = await call('GET', '/api/admin/content-stats/boost-roi', null, superToken, { range: '30d' });
+    hasFields(csRoi, ['rows'], 'ContentStatsBoostRoi');
+    ok('内容数据看板接口契约（总览 6 字段 + 汇总 11 指标 + 加热 ROI）');
 
     console.log('========================================================');
     console.log('⑧ 结算管理');

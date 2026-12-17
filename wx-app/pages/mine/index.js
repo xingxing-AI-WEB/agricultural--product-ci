@@ -100,6 +100,12 @@ Page({
        */
       { key: 'delegate_join', name: '加入商家（代管）', icon: 'shield-check', bg: '#DDE9DA', color: 'green', url: '/pages/mine/delegate-join/index' },
       { key: 'about', name: '关于我们', icon: 'info', bg: '#EFE9DC', color: 'green', url: '' },
+      /*
+       * 协议与隐私（设计稿 M53，2026-12-07 补）。
+       * 此前全仓库没有这一页、也没有入口；而代码在用 wx.chooseMedia /
+       * chooseAvatar 这些微信隐私强校验接口，缺协议页会被拒审。
+       */
+      { key: 'agreement', name: '协议与隐私', icon: 'file-text', bg: '#EFE7D3', color: 'green', url: '/pages/agreement/index' },
     ],
     // 消息中心未读数（与首页铃铛同源：store 缓存 + app.refreshUnread）
     msgUnread: 0,
@@ -125,9 +131,26 @@ Page({
 
   onLoad: function () {
     const g = getApp().globalData || {};
+    /*
+     * 2026-12-14（问题6-1）：右上角「看见一位农户 / 认识一件好物」被微信胶囊按钮遮挡。
+     *
+     * 那个半透明黑色浮层是**微信原生胶囊**（··· 与 ⊙），属于平台控件，
+     * 小程序无法移除、也不能改它的位置。唯一正确做法是让自绘文字避开它。
+     *
+     * 原布局：.mine-head-note 用 top: 60rpx（=30px）绝对定位，
+     * 而胶囊占据的纵向区间大约是 [statusBar+4, statusBar+36]px ——
+     * 30px 正好落在胶囊里，所以文字被压住。
+     *
+     * 修法：把文字下移到「状态栏 + 导航栏」之下（即胶囊完全让开），
+     * 用页面已算好的 statusBarHeight / navBarHeight 换算，不写死像素。
+     */
+    const statusBar = Number(g.statusBarHeight || 20);
+    const navBar = Number(g.navBarHeight || 44);
     this.setData({
-      statusBarHeight: g.statusBarHeight || 20,
-      navBarHeight: g.navBarHeight || 44,
+      statusBarHeight: statusBar,
+      navBarHeight: navBar,
+      // 文字顶部 = 状态栏 + 导航栏高度 + 8px 呼吸位（单位 px，样式里直接用）
+      noteTopPx: statusBar + navBar + 8,
       // 先用缓存值上屏，避免未读数从 0 闪成 N
       msgUnread: userStore.getUnread(),
     });
@@ -147,6 +170,12 @@ Page({
     this.loadRecentViews();
     this.loadMerchant();
     this.loadReviewSummary();
+    /*
+     * QA 一般项：loadFarmer 此前只在认证流程回调里调（line 612），
+     * 从「农户中心」返回本页时认证状态变了但入口摘要仍是旧的。
+     * 每次 onShow 拉一次，静默失败不影响其他模块。
+     */
+    this.loadFarmer();
   },
 
   onUnload: function () {
@@ -165,6 +194,7 @@ Page({
       this.loadRecentViews(),
       this.loadMerchant(),
       this.loadReviewSummary(),
+      this.loadFarmer(),
     ]).then(function () {
       self.setData({ refreshing: false });
     });
@@ -200,7 +230,8 @@ Page({
       .then(function (res) {
         const list = ((res && res.list) || []).map(function (s) {
           return Object.assign({}, s, {
-            cover: s.coverImage || '',
+            // QA 严重项：coverImage 是 /uploads/... 相对路径，不拼 baseUrl 会破图
+            cover: util.serverAssetUrl(s.coverImage || ''),
             priceText: s.minPriceFen ? money.fen2yuan(s.minPriceFen) : '',
           });
         });
@@ -295,9 +326,14 @@ Page({
         wx.showModal({
           title: '尚未入驻商家',
           content: '需要先完成助残农户认证，审核通过后即可切换商家版。',
-          confirmText: '去认证',
+          confirmText: '去了解',
           success: function (r) {
-            if (r.confirm) wx.navigateTo({ url: '/pages/farmer-apply/index' });
+            /*
+             * 2026-12-07：未入驻先跳「入驻介绍页」（M56），讲清平台帮什么、要准备什么材料、
+             * 费用怎么算，再由介绍页底部「开始认证」进表单。
+             * 原来直接弹表单，用户没有任何心理准备就面对一屏证件上传。
+             */
+            if (r.confirm) wx.navigateTo({ url: '/pages/farmer-apply-intro/index' });
           },
         });
         return;

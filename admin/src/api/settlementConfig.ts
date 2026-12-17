@@ -48,6 +48,9 @@ export interface SettleConfigFields {
   boostDayFen?: number | null
   boostWeekFen?: number | null
   boostMonthFen?: number | null
+  /** L8 爱心值有效期（天，0=永久有效）与到期前提醒窗口（天） */
+  loveExpireDays?: number | null
+  loveExpireRemindDays?: number | null
   /** @deprecated 买货赠送已下线（2026-11-02），仅历史配置记录里可能带这个字段 */
   buyLoveRateBp?: number | null
   noReferrerOwner: string

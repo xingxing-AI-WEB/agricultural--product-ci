@@ -8,6 +8,8 @@
 const api = require('../../../api/mp');
 const track = require('../../../utils/track');
 const goodsValidation = require('../../../utils/goodsValidation');
+// 隐私合规：chooseMedia 前必须先确认隐私授权（图片 3 处 + 视频 1 处）
+const privacy = require('../../../utils/privacy');
 
 const MAX_IMAGES = 6;
 const MAX_VIDEO_MB = 96;
@@ -59,6 +61,8 @@ Page({
     offlineTime: '',
     reviewStatus: '',
     loading: false,
+    /** 编辑既有商品时拉取详情失败（2026-12-07）：此时表单是空的，绝不能保存 */
+    loadFailed: false,
     saving: false,
     categories: CATEGORY_TREE.primary,
     goodsTypes: GOODS_TYPES,
@@ -125,6 +129,13 @@ Page({
   onUnload: function () {
     this._videoUploadToken = (this._videoUploadToken || 0) + 1;
     this.stopVideoPolling();
+  },
+
+  /** 加载失败后重试（2026-12-07） */
+  onRetry: function () {
+    if (!this.data.id) return;
+    this.setData({ loadFailed: false });
+    this.load(this.data.id);
   },
 
   /** 根据平台开关与当前商品性质生成可选列表（加工食品关闭时置灰） */
@@ -241,7 +252,12 @@ Page({
         });
       })
       .catch(function () {
-        self.setData({ loading: false });
+        /*
+         * 2026-12-07：原来失败只把 loading 关掉，商家看到的是**一张全空的新增表单**；
+         * 但此时 d.id 通常已有值，onSave 走的是「编辑」路径 ——
+         * 填完保存会覆盖真实商品。所以必须置 loadFailed 并禁用保存。
+         */
+        self.setData({ loading: false, loadFailed: true });
       });
   },
 
@@ -358,6 +374,15 @@ Page({
   onPickImage: function (e) {
     const field = e.currentTarget.dataset.field || 'licenseUrl';
     const self = this;
+    // QA 阻塞项：隐私授权未确认时 chooseMedia 会被静默拦截
+    privacy.ensure().then(function (ok) {
+      if (!ok) return;
+      self.doPickImage(field);
+    });
+  },
+
+  doPickImage: function (field) {
+    const self = this;
     wx.chooseMedia({
       count: 1,
       mediaType: ['image'],
@@ -387,6 +412,14 @@ Page({
       wx.showToast({ title: '最多上传 ' + MAX_IMAGES + ' 张图片', icon: 'none' });
       return;
     }
+    privacy.ensure().then(function (ok) {
+      if (!ok) return;
+      self.doAddImages(remain);
+    });
+  },
+
+  doAddImages: function (remain) {
+    const self = this;
     wx.chooseMedia({
       count: remain,
       mediaType: ['image'],
@@ -467,6 +500,14 @@ Page({
       wx.showToast({ title: '一个商品只能有 1 个视频，请先删除现有视频', icon: 'none' });
       return;
     }
+    privacy.ensure().then(function (ok) {
+      if (!ok) return;
+      self.doPickVideo();
+    });
+  },
+
+  doPickVideo: function () {
+    const self = this;
     wx.chooseMedia({
       count: 1,
       mediaType: ['video'],
@@ -640,6 +681,13 @@ Page({
   onSave: function () {
     const d = this.data;
     if (d.saving) return;
+    /*
+     * 2026-12-07：编辑态拉取失败时表单是空的，此时保存会用空值覆盖真实商品。
+     * 直接拦住，让商家先重试加载。
+     */
+    if (d.loadFailed) {
+      return wx.showToast({ title: '商品信息未加载成功，请先重新加载', icon: 'none' });
+    }
     const nameError = goodsValidation.checkName(d.name, d.bannedWordList, !d.bannedWordsLoaded);
     if (nameError) return wx.showToast({ title: nameError, icon: 'none' });
     if (!d.images.length) return wx.showToast({ title: '请至少上传一张商品图片', icon: 'none' });
@@ -721,7 +769,18 @@ Page({
             wx.navigateBack({ delta: 1 });
           }, 700);
         })
-        .catch(function () {})
+        .catch(function (err) {
+          /*
+           * QA 一般项：此前是空 catch —— 保存商品失败后按钮转圈结束、页面不动，
+           * 商家以为存上了（实际什么都没提交）。这是商家最核心的写操作，必须明确反馈。
+           */
+          self.stopVideoPolling();
+          wx.showToast({
+            title: (err && err.message) || '保存失败，请检查网络后重试',
+            icon: 'none',
+            duration: 2500,
+          });
+        })
         .then(function () {
           self.setData({ saving: false });
         });

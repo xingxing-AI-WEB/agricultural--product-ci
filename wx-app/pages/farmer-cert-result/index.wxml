@@ -1,0 +1,137 @@
+<view class="page">
+  <nav-bar mode="title" title="认证结果" back="{{true}}" bg="#FBF6E8" />
+
+  <view wx:if="{{failed}}" class="fr-state">
+    <empty
+      icon="warn"
+      iconColor="ink3"
+      text="认证信息加载失败"
+      actionText="重新加载"
+      bind:action="onRetry"
+    />
+  </view>
+
+  <view wx:elif="{{loading}}" class="fr-state">
+    <view class="fr-sk sk"></view>
+    <view class="fr-sk sk"></view>
+  </view>
+
+  <!--
+    QA 一般项：本页此前无条件渲染「认证通过」大卡 —— 用户从消息/历史入口进来时
+    若 certStatus 不是 1（待审核/驳回/未提交），也会看到「你已经通过认证了」，
+    并把审核员还没做的事说成已办（店铺已创建、商家版已开通）。
+    非通过态改用服务端下发的 certText/certTone/certDesc 渲染中性结果卡。
+  -->
+  <block wx:elif="{{cert && cert.certStatus !== 1}}">
+    <view class="fr-body">
+      <view class="fr-hero">
+        <view class="fr-hero-tape"></view>
+        <view class="fr-hero-tx">
+          <view class="fr-hero-nm serif">{{cert.name}}，</view>
+          <view class="fr-hero-nm serif">{{cert.certText}}</view>
+        </view>
+        <view class="fr-hero-sub">{{cert.certDesc || '认证状态已更新'}}</view>
+        <view wx:if="{{cert.rejectReason}}" class="fr-hero-sub">驳回原因：{{cert.rejectReason}}</view>
+        <view class="fr-hero-meta">{{cert.submitTimeText || ''}}</view>
+      </view>
+      <view class="fr-card">
+        <view class="fr-card-t serif">接下来</view>
+        <view class="fr-step" bindtap="onOpenCenter">
+          <view class="fr-step-n">1</view>
+          <view class="fr-step-tx">
+            <view class="fr-step-t">查看认证进度</view>
+            <view class="fr-step-d">材料审核中可在农户中心看到每一步时间</view>
+          </view>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <block wx:else>
+    <view class="fr-body">
+      <!-- ① 通过大卡：对勾 + 姓名 + 朱红印章 + 时间/审核员 -->
+      <view class="fr-hero">
+        <view class="fr-hero-tape"></view>
+        <view class="fr-hero-seal serif">
+          <text>认证</text>
+          <text>通过</text>
+        </view>
+        <view class="fr-hero-check">
+          <view class="ic ic-check-white fr-hero-check-ic"></view>
+        </view>
+        <view class="fr-hero-tx">
+          <view class="fr-hero-nm serif">{{cert.name}}，</view>
+          <view class="fr-hero-nm serif">你已经通过认证了</view>
+        </view>
+        <view class="fr-hero-sub">店铺「{{cert.name}}的山货铺」已自动创建，商家版也已开通</view>
+        <view class="fr-hero-meta">{{cert.certTimeText || ''}}</view>
+      </view>
+
+      <!-- ② 你的商家账号 -->
+      <view wx:if="{{merchant}}" class="fr-card">
+        <view class="fr-card-t serif">你的商家账号</view>
+
+        <view class="fr-row">
+          <text class="fr-row-k">工号</text>
+          <text class="fr-row-v fr-mono">{{merchant.account}}</text>
+        </view>
+
+        <view class="fr-row">
+          <text class="fr-row-k">激活码</text>
+          <text class="fr-row-v fr-mono fr-code">{{merchant.activateCode || '已激活'}}</text>
+          <view wx:if="{{merchant.activateCode}}" class="fr-copy" bindtap="onCopyCode">复制</view>
+        </view>
+
+        <view wx:if="{{merchant.activateCode}}" class="fr-warn">
+          <view class="ic ic-warn-amber fr-warn-ic"></view>
+          <view class="fr-warn-tx">
+            <view>激活码只显示一次，{{merchant.activateExpireText}} 前有效</view>
+            <view>请在网页后台首次登录时设置密码</view>
+          </view>
+        </view>
+      </view>
+
+      <!-- ③ 接下来三步 -->
+      <view class="fr-card">
+        <view class="fr-card-t serif">接下来三步</view>
+        <view
+          wx:for="{{steps}}"
+          wx:key="n"
+          class="fr-step"
+          data-url="{{item.url}}"
+          bindtap="onStepTap"
+        >
+          <view class="fr-step-n">{{item.n}}</view>
+          <view class="fr-step-tx">
+            <view class="fr-step-t">{{item.title}}</view>
+            <view class="fr-step-d">{{item.desc}}</view>
+          </view>
+          <view wx:if="{{index < 2}}" class="fr-step-line"></view>
+        </view>
+      </view>
+
+      <!-- ④ 材料隐私说明 -->
+      <view class="fr-privacy" bindtap="onOpenMaterialLog">
+        <view class="ic ic-shield-check-green fr-privacy-ic"></view>
+        <view class="fr-privacy-tx">
+          <view>你的认证材料将在 24 小时内删除或匿名化</view>
+          <view>之后的每一次查看都会记录在「材料访问记录」里</view>
+        </view>
+      </view>
+
+      <!-- ⑤ T+3 打款提示 -->
+      <view class="fr-pay" bindtap="onOpenIncome">
+        <view class="ic ic-wallet-amber fr-pay-ic"></view>
+        <text class="fr-pay-t">确认收货后 T+3 打款</text>
+        <text class="fr-pay-link">看收益账单 ›</text>
+      </view>
+    </view>
+
+    <!-- 吸底：看店铺主页 + 进入商家版 -->
+    <view class="fr-bar safe-bottom-bar">
+      <view class="fr-bar-ghost" bindtap="onOpenShop">看店铺主页</view>
+      <view class="fr-bar-main" bindtap="onEnterMerchant">进入商家版</view>
+    </view>
+    <view class="fr-bar-space"></view>
+  </block>
+</view>

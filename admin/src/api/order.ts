@@ -60,6 +60,12 @@ export interface OrderDetail {
   urgeCount: number
   refundReason: string
   refundRemark: string
+  /** 售后原因分类（F2）：code / 大类 / 中文名，来自服务端 afterSale 口径 */
+  refundReasonCode?: string
+  refundCategory?: string
+  refundCategoryText?: string
+  /** 买家举证图片（F2：全部凭证，不只是第一张） */
+  refundImages?: string[]
   refundScenario?: string
   refundScenarioText?: string
   refundVoucher: string
@@ -72,6 +78,18 @@ export interface OrderDetail {
   refundStatusText?: string
   afterSaleResult: string
   acceptOverdue: boolean
+  /**
+   * 发货时限明细（仅待发货订单有值）：交由服务端按平台设置的
+   * 「发货时效 / 超时提醒」计算，前端不再自行用 24h 常量判断。
+   */
+  shipSla?: {
+    deliverHours: number
+    dueAt: number
+    dueAtText: string
+    remainHours: number
+    overdue: boolean
+    warn: boolean
+  } | null
 }
 
 export const orderApi = {

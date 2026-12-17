@@ -21,12 +21,12 @@
   height: 4rpx;
   background: repeating-linear-gradient(
     90deg,
-    #D97838 0,
-    #D97838 18rpx,
+    var(--amber-500) 0,
+    var(--amber-500) 18rpx,
     transparent 18rpx,
     transparent 30rpx,
-    #2F5C46 30rpx,
-    #2F5C46 48rpx,
+    var(--green-700) 30rpx,
+    var(--green-700) 48rpx,
     transparent 48rpx,
     transparent 60rpx
   );
@@ -37,7 +37,7 @@
   width: 56rpx;
   height: 56rpx;
   border-radius: 50%;
-  background: #2F5C46;
+  background: var(--green-700);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -62,17 +62,17 @@
 }
 .addr-phone {
   font-size: 23rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .addr-detail {
   font-size: 23rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   margin-top: 8rpx;
   line-height: 1.5;
 }
 .addr-empty {
   font-size: 27rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .addr-arr {
   width: 27rpx;
@@ -122,7 +122,7 @@
 }
 .oc-sp {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   margin-top: 8rpx;
 }
 .oc-right {
@@ -135,7 +135,7 @@
 }
 .oc-qty {
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   display: block;
   margin-top: 6rpx;
 }
@@ -152,12 +152,12 @@
 }
 .oc-row-lb {
   font-size: 25rpx;
-  color: #3B3226;
+  color: var(--ink);
   flex-shrink: 0;
 }
 .oc-row-val {
   font-size: 25rpx;
-  color: #3B3226;
+  color: var(--ink);
   text-align: right;
   flex: 1;
   min-width: 0;
@@ -166,8 +166,8 @@
 .oc-row-hint {
   margin-left: 8rpx;
   font-size: 19rpx;
-  color: #2F5C46;
-  background: #DDE9DA;
+  color: var(--green-700);
+  background: var(--green-100);
   border-radius: 999rpx;
   padding: 3rpx 12rpx;
 }
@@ -175,7 +175,7 @@
   margin-top: 12rpx;
   font-size: 19rpx;
   line-height: 1.6;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .oc-input {
   flex: 1;
@@ -184,7 +184,7 @@
   font-size: 25rpx;
 }
 .oc-ph {
-  color: #A79A84;
+  color: var(--ink-3);
   font-size: 24rpx;
 }
 
@@ -229,7 +229,7 @@
 }
 .oc-bar-lb {
   font-size: 23rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .oc-bar-num {
   font-size: 38rpx;
@@ -238,7 +238,7 @@
   font-size: 22rpx;
 }
 .oc-submit {
-  background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 58%, #234535 100%);
+  background: linear-gradient(135deg, var(--green-500) 0%, var(--green-700) 58%, var(--green-900) 100%);
   color: #fff;
   padding: 0 60rpx;
   flex-shrink: 0;
@@ -268,7 +268,7 @@
 }
 .ff-shop-ic {
   font-size: 34rpx;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .ff-shop-info {
   flex: 1;
@@ -277,7 +277,7 @@
 .ff-shop-nm {
   font-size: 27rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .ff-item {
   display: flex;
@@ -290,7 +290,7 @@
   background: #FCFBF7;
 }
 .ff-item-on {
-  border-color: #2F5C46;
+  border-color: var(--green-700);
   background: #F1F5F1;
 }
 .ff-item-off {
@@ -306,8 +306,8 @@
   position: relative;
 }
 .ff-radio-on {
-  border-color: #2F5C46;
-  background: #2F5C46;
+  border-color: var(--green-700);
+  background: var(--green-700);
 }
 .ff-radio-on::after {
   content: '';
@@ -331,12 +331,12 @@
 .ff-name {
   font-size: 28rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .ff-fee {
   font-size: 23rpx;
   font-weight: 400;
-  color: #2F5C46;
+  color: var(--green-700);
   margin-left: 12rpx;
 }
 .ff-desc {
@@ -348,7 +348,7 @@
 
 /* ---------------- 跨店拆单 ---------------- */
 .oc-multi {
-  background: linear-gradient(135deg, #F3F8F2 0%, #FFFDF6 72%);
+  background: linear-gradient(135deg, #F3F8F2 0%, var(--paper) 72%);
   border-color: #D8E5DA;
 }
 .oc-multi-top {
@@ -365,8 +365,8 @@
 .oc-multi-split {
   flex-shrink: 0;
   font-size: 21rpx;
-  color: #2F5C46;
-  background: #DDE9DA;
+  color: var(--green-700);
+  background: var(--green-100);
   border-radius: 999rpx;
   padding: 5rpx 16rpx;
 }
@@ -374,7 +374,7 @@
   margin-top: 10rpx;
   font-size: 22rpx;
   line-height: 1.5;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .oc-shop-hd {
   display: flex;
@@ -390,13 +390,13 @@
   min-width: 0;
   font-size: 27rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .oc-shop-idx {
   flex-shrink: 0;
   font-size: 20rpx;
-  color: #2F5C46;
-  background: #DDE9DA;
+  color: var(--green-700);
+  background: var(--green-100);
   border-radius: 999rpx;
   padding: 4rpx 14rpx;
 }
@@ -406,11 +406,11 @@
   justify-content: space-between;
   margin-top: 18rpx;
   padding-top: 16rpx;
-  border-top: 1rpx dashed #E6D7BC;
+  border-top: 1rpx dashed var(--line);
 }
 .oc-shop-sub-lb {
   font-size: 23rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .oc-shop-sub-num {
   font-size: 30rpx;
@@ -424,16 +424,16 @@
   justify-content: space-between;
   margin-top: 8rpx;
   font-size: 22rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .oc-shop-freight-val {
-  color: #3B3226;
+  color: var(--ink);
 }
 .oc-shop-note {
   margin-top: 10rpx;
   font-size: 20rpx;
   line-height: 1.5;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 
@@ -457,7 +457,7 @@
 .oc-multi-count {
   font-size: 26rpx;
   font-weight: 700;
-  color: #C9642F;
+  color: var(--amber-600);
 }
 .oc-multi-note {
   font-size: 22rpx;
@@ -489,7 +489,7 @@
 .oc-shop-name {
   font-size: 30rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .oc-shop-idx {
   display: none;
@@ -504,7 +504,7 @@
 }
 .oc-shop-sub-lb {
   font-size: 23rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .oc-shop .oc-shop-freight {
   display: none;
@@ -522,7 +522,7 @@
 }
 .oc-sp {
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .oc-shop .oc-qty {
   display: none;
@@ -552,7 +552,7 @@
 .oc-remark-count {
   flex: 0 0 auto;
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 /* 金额明细：抵扣金额橙色（设计稿 M34） */
@@ -568,7 +568,7 @@
 }
 .oc-row-hint {
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 /* 实付金额橙色大字 */
 .oc-total-num {
@@ -579,10 +579,24 @@
 /* 底部栏：合计（设计稿 M34） */
 .oc-bar-lb {
   font-size: 24rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .oc-bar-num {
   color: #E8802F;
   font-size: 36rpx;
   font-weight: 700;
+}
+
+/* ---------------- 首屏三态（2026-12-07 补） ----------------
+   原页面没有 loading / failed 分支，请求失败时会渲染成
+   「合计 ¥0.00 + 提交订单」的空结算页。 */
+.oc-state-wrap {
+  padding: 60rpx 27rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+.oc-sk {
+  height: 160rpx;
+  border-radius: 27rpx;
 }

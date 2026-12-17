@@ -211,7 +211,7 @@
   border-radius: 999rpx;
   background: #fff;
   border: 1rpx solid #E4DECD;
-  color: #2F5C46;
+  color: var(--green-700);
   font-size: 24rpx;
 }
 .dc-act-busy {
@@ -223,20 +223,20 @@
   margin-right: 10rpx;
   border-radius: 50%;
   background: #E9F0E9;
-  color: #2F5C46;
+  color: var(--green-700);
   font-size: 22rpx;
   line-height: 32rpx;
   text-align: center;
 }
 .dc-hint {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 .dc-more {
   text-align: center;
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   padding: 30rpx 0;
 }
 
@@ -246,7 +246,7 @@
 }
 .dc-note-p {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   line-height: 1.75;
 }
 
@@ -268,7 +268,7 @@
   margin: 24rpx 27rpx 0;
   border-radius: 24rpx;
   overflow: hidden;
-  background: #FFFDF6;
+  background: var(--paper);
   border: 1rpx solid #EFE7D8;
   box-shadow: 0 4rpx 16rpx rgba(59, 50, 38, 0.04);
 }
@@ -294,7 +294,7 @@
   position: absolute;
   left: 34rpx;
   top: 50rpx;
-  color: #FBF6E8;
+  color: var(--cream);
   font-size: 36rpx;
   line-height: 1.4;
   font-weight: 700;
@@ -318,7 +318,7 @@
 .dc-paper {
   position: relative;
   padding: 28rpx 30rpx 22rpx;
-  background: #FFFDF6;
+  background: var(--paper);
 }
 /* 已作废角标（证书体内再叠一层，视觉居中） */
 .dc-paper-badge {
@@ -344,14 +344,14 @@
 .dc-paper-brand-name {
   font-size: 24rpx;
   font-weight: 700;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 /* 居中证书标题 */
 .dc-paper-title {
   text-align: center;
   font-size: 34rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
   letter-spacing: 4rpx;
   margin: 10rpx 0 14rpx;
 }
@@ -363,13 +363,13 @@
 .dc-paper-hi {
   font-size: 26rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
   margin-bottom: 6rpx;
 }
 .dc-paper-tx {
   font-size: 24rpx;
   line-height: 1.6;
-  color: #7A6C58;
+  color: var(--ink-2);
   white-space: pre-line;
 }
 
@@ -378,18 +378,47 @@
   position: absolute;
   right: 26rpx;
   top: 120rpx;
-  width: 140rpx;
-  height: 140rpx;
+  /*
+   * 2026-12-07：原 140×140 装不下三行（品牌名 + 标语 + 颁发日期），
+   * 截图里「每一单都帮到一个具体的人」两个方向都溢出圆外，
+   * 底部「2026-11-20 颁发」也被圆边切掉。
+   * 放大到 168rpx、缩小字号并允许换行，让三行真正落在圆内。
+   */
+  width: 168rpx;
+  height: 168rpx;
+  padding: 0 14rpx;
+  box-sizing: border-box;
   border-radius: 50%;
-  border: 6rpx solid #C0392B;
+  border: 6rpx solid var(--red);
   background: rgba(192, 57, 43, 0.06);
-  color: #C0392B;
+  color: var(--red);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2rpx;
   text-align: center;
+  overflow: hidden;
+}
+/* 印章三行：品牌 / 标语 / 日期，字号递减 */
+.dc-seal-t1 {
+  font-size: 22rpx;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.dc-seal-t2 {
+  font-size: 15rpx;
+  line-height: 1.25;
+  /* 长标语最多两行，超出省略，不再溢出圆外 */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.dc-seal-t3 {
+  font-size: 14rpx;
+  line-height: 1.2;
+  opacity: 0.85;
 }
 .dc-seal.dc-seal-off {
   border-color: #B5A88E;
@@ -404,11 +433,11 @@
 .dc-paper-foot {
   margin-top: 18rpx;
   padding-top: 14rpx;
-  border-top: 1rpx dashed #E6D7BC;
+  border-top: 1rpx dashed var(--line);
   display: flex;
   justify-content: space-between;
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 /* 3. 底部按钮行 */
@@ -416,7 +445,7 @@
   display: flex;
   gap: 16rpx;
   padding: 18rpx 30rpx 24rpx;
-  background: #FFFDF6;
+  background: var(--paper);
 }
 .dc-act {
   flex: 1;
@@ -429,14 +458,14 @@
   font-weight: 600;
 }
 .dc-act-outline {
-  background: #FFFDF6;
-  border: 2rpx solid #2F5C46;
-  color: #2F5C46;
+  background: var(--paper);
+  border: 2rpx solid var(--green-700);
+  color: var(--green-700);
 }
 .dc-act-solid {
-  background: #2F5C46;
-  border: 2rpx solid #2F5C46;
-  color: #FBF6E8;
+  background: var(--green-700);
+  border: 2rpx solid var(--green-700);
+  color: var(--cream);
 }
 .dc-act-busy { opacity: 0.7; }
 
@@ -445,12 +474,12 @@
   margin: 30rpx 27rpx 40rpx;
   padding: 20rpx 26rpx;
   border-radius: 16rpx;
-  background: #FBF6E8;
+  background: var(--cream);
 }
 .dc-note-p {
   font-size: 22rpx;
   line-height: 1.7;
-  color: #7A6C58;
+  color: var(--ink-2);
   padding-left: 16rpx;
   position: relative;
 }
@@ -460,5 +489,5 @@
   left: 0; top: 14rpx;
   width: 6rpx; height: 6rpx;
   border-radius: 50%;
-  background: #A8842F;
+  background: var(--gold-700);
 }

@@ -9,16 +9,16 @@
   margin: 4rpx 27rpx 0;
   padding: 35rpx 31rpx;
   border-radius: 31rpx;
-  background: linear-gradient(150deg, #4A7A60 0%, #2F5C46 46%, #234535 100%);
+  background: linear-gradient(150deg, var(--green-500) 0%, var(--green-700) 46%, var(--green-900) 100%);
   color: #fff;
   box-shadow: 0 12rpx 30rpx rgba(35, 69, 53, 0.2);
 }
 .od-head.tone-amber {
-  background: linear-gradient(135deg, #D97838, #C9642F);
+  background: linear-gradient(135deg, var(--amber-500), var(--amber-600));
 }
 .od-head.tone-ink,
 .od-head.tone-ink3 {
-  background: linear-gradient(135deg, #7A6C58, #43403A);
+  background: linear-gradient(135deg, var(--ink-2), #43403A);
 }
 .od-head-t {
   font-size: 38rpx;
@@ -55,13 +55,13 @@
   margin-left: auto;
   font-size: 21rpx;
   font-weight: 400;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .od-refund-st {
   margin-left: auto;
   font-size: 21rpx;
   font-weight: 400;
-  color: #C9642F;
+  color: var(--amber-600);
 }
 
 /* ---------------- 物流轨迹 ---------------- */
@@ -81,14 +81,14 @@
   width: 16rpx;
   height: 16rpx;
   border-radius: 50%;
-  background: #A79A84;
+  background: var(--ink-3);
   margin-top: 10rpx;
   flex-shrink: 0;
   position: relative;
   z-index: 2;
 }
 .trace-item.on .trace-dot {
-  background: #2F5C46;
+  background: var(--green-700);
   box-shadow: 0 0 0 6rpx rgba(79, 107, 88, 0.14);
 }
 .trace-item::before {
@@ -109,16 +109,16 @@
 }
 .trace-text {
   font-size: 24rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   line-height: 1.6;
 }
 .trace-item.on .trace-text {
-  color: #3B3226;
+  color: var(--ink);
   font-weight: 600;
 }
 .trace-time {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   margin-top: 6rpx;
 }
 
@@ -144,12 +144,12 @@
 .od-receiver-phone {
   font-size: 23rpx;
   font-weight: 400;
-  color: #7A6C58;
+  color: var(--ink-2);
   margin-left: 14rpx;
 }
 .od-receiver-addr {
   font-size: 23rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   margin-top: 8rpx;
   line-height: 1.6;
 }
@@ -182,12 +182,12 @@
 }
 .od-sp {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   margin-top: 6rpx;
 }
 .od-farmer {
   font-size: 20rpx;
-  color: #2F5C46;
+  color: var(--green-700);
   margin-top: 6rpx;
 }
 .od-reviewed {
@@ -195,8 +195,8 @@
   margin-top: 8rpx;
   padding: 2rpx 10rpx;
   border-radius: 5rpx;
-  background: #F8EBCB;
-  color: #A8842F;
+  background: var(--gold-100);
+  color: var(--gold-700);
   font-size: 18rpx;
 }
 .od-right {
@@ -209,7 +209,7 @@
 }
 .od-qty {
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   display: block;
   margin-top: 6rpx;
 }
@@ -224,12 +224,12 @@
 }
 .od-row-lb {
   font-size: 24rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   flex-shrink: 0;
 }
 .od-row-val {
   font-size: 24rpx;
-  color: #3B3226;
+  color: var(--ink);
   text-align: right;
   flex: 1;
   min-width: 0;
@@ -288,12 +288,12 @@
 .od-btn-ghost {
   border: 1rpx solid rgba(230, 215, 188, 0.7);
   background: #fff;
-  color: #3B3226;
+  color: var(--ink);
   border-radius: 999rpx;
   font-weight: 400;
 }
 .od-btn-primary {
-  background: linear-gradient(135deg, #4A7A60 0%, #2F5C46 58%, #234535 100%);
+  background: linear-gradient(135deg, var(--green-500) 0%, var(--green-700) 58%, var(--green-900) 100%);
   color: #fff;
   border-radius: 999rpx;
   font-weight: 600;
@@ -315,7 +315,7 @@
   margin-top: 10rpx;
 }
 .od-impact-love {
-  color: #2F5C46;
+  color: var(--green-700);
   font-weight: 600;
 }
 
@@ -327,7 +327,7 @@
   position: relative;
   overflow: hidden;
   border-radius: 24rpx;
-  background: linear-gradient(135deg, #3B6A50 0%, #2F5C46 60%, #234535 100%);
+  background: linear-gradient(135deg, #3B6A50 0%, var(--green-700) 60%, var(--green-900) 100%);
   box-shadow: none;
   padding: 32rpx 28rpx;
 }
@@ -370,26 +370,26 @@
 
 /* 卡片：浅底圆角 */
 .od-card {
-  background: #FFFDF6;
+  background: var(--paper);
   border-radius: 24rpx;
-  border-color: #E6D7BC;
+  border-color: var(--line);
   padding: 26rpx;
 }
 .od-title {
   font-size: 29rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
   margin-bottom: 16rpx;
 }
 
 /* 配送信息：左标签（浅灰）右值 */
 .od-row-lb {
   font-size: 24rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .od-row-val {
   font-size: 25rpx;
-  color: #3B3226;
+  color: var(--ink);
 }
 
 /* 收货信息：无图标，两行纯文字（设计稿 M37） */
@@ -401,7 +401,7 @@
 }
 .od-receiver-line {
   font-size: 27rpx;
-  color: #3B3226;
+  color: var(--ink);
 }
 .od-receiver-addr {
   font-size: 24rpx;
@@ -412,7 +412,7 @@
 /* 商品：规格带数量 + 浅绿「助我农户」标签 */
 .od-sp {
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .od-farmer {
   display: inline-block;
@@ -420,7 +420,7 @@
   padding: 4rpx 16rpx;
   border-radius: 8rpx;
   background: #E7EFE6;
-  color: #2F5C46;
+  color: var(--green-700);
   font-size: 20rpx;
   font-weight: 600;
 }
@@ -452,7 +452,7 @@
 .od-impact-title {
   font-size: 29rpx;
   font-weight: 700;
-  color: #2F5C46;
+  color: var(--green-700);
   margin-bottom: 12rpx;
 }
 /* 右侧爱心苗装饰 */
@@ -470,39 +470,56 @@
 }
 .od-impact {
   font-size: 25rpx;
-  color: #3B3226;
+  color: var(--ink);
   line-height: 1.7;
 }
 .od-impact-love {
-  color: #2F5C46;
+  color: var(--green-700);
   font-weight: 600;
 }
 
 /* 物流轨迹：点更小、时间在下 */
 .trace-item.on .trace-dot {
-  background: #2F5C46;
-  border-color: #2F5C46;
+  background: var(--green-700);
+  border-color: var(--green-700);
 }
 .trace-item.on .trace-text {
-  color: #3B3226;
+  color: var(--ink);
 }
 .trace-text {
   font-size: 24rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .trace-time {
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 /* 底部按钮：描边 + 实心（设计稿 M37） */
 .od-btn-ghost {
-  background: #FFFDF6;
-  border: 1rpx solid #2F5C46;
-  color: #2F5C46;
+  background: var(--paper);
+  border: 1rpx solid var(--green-700);
+  color: var(--green-700);
 }
 .od-btn-primary {
-  background: #2F5C46;
-  border: 1rpx solid #2F5C46;
-  color: #FFFDF6;
+  background: var(--green-700);
+  border: 1rpx solid var(--green-700);
+  color: var(--paper);
+}
+
+/* 买家举证图片（F2）：三列缩略图，点击放大 */
+.od-refund-imgs {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10rpx;
+}
+.od-refund-img {
+  width: 140rpx;
+  height: 140rpx;
+  border-radius: 10rpx;
+  background: #F2ECE0;
+  flex-shrink: 0;
 }

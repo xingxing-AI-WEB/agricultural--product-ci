@@ -226,7 +226,50 @@ function applyTrackingPayload(d, payload) {
   }
   if (result.state === '3') order.express.providerState = 'signed';
   else if (result.state !== undefined) order.express.providerState = String(result.state);
-  return { updated: changed, orderNo: order.orderNo, traceCount: order.express.traces.length };
+  /*
+   * 签收即完成（F4）：此前这里只写 providerState='signed'，订单仍停在「待收货」，
+   * 要么等买家手动确认，要么等 sweep 15 天后兜底自动确认——轨迹已经证明签收，
+   * 却让结算 T+N 的起点白等半个月。
+   *
+   * 但状态迁移必须走 orderState.transition（乐观锁 + 状态流水 + 佣金/公益时长联动），
+   * 而本模块是纯函数、只拿到 d，没有 ctx；直接改 status 会绕过状态机。
+   * 因此这里只做判定并把结果回传，由调用方（mp.logistics 路由）带 ctx 执行迁移。
+   * 判定条件刻意保守：只有明确 state==='3' 且订单当前确实处于待收货才提示可完成，
+   * 已售后/已退款/已完成的单绝不因为一条轨迹被改写。
+   */
+  const signed = result.state === '3' &&
+    Number(order.status) === 2 && !order.refund;
+  return {
+    updated: changed,
+    orderNo: order.orderNo,
+    traceCount: order.express.traces.length,
+    signed: signed,
+  };
+}
+
+/**
+ * 对一条已判定「已签收」的轨迹执行订单完成迁移。
+ * 单独导出，便于路由层在 ctx.save() 前调用；失败不影响轨迹入库。
+ */
+function confirmSigned(d, orderNo) {
+  const o = (d.orders || []).filter(function (x) { return String(x.orderNo) === String(orderNo); })[0];
+  if (!o) return { done: false, reason: 'order_not_found' };
+  if (Number(o.status) !== 2) return { done: false, reason: 'not_wait_receive' };
+  const orderState = require('./orderState');
+  try {
+    o.receiveTime = Date.now();
+    o.finishTime = Date.now();
+    o.deliverTime = o.deliverTime || o.receiveTime;
+    orderState.transition({ d: d }, o, orderState.STATUS.DONE, {
+      triggerEnd: 'SYSTEM', operatorId: 0, bizSeq: o.express && o.express.no || '',
+      remark: '物流签收，系统自动确认收货',
+    });
+    require('./distribute').createCommissionOnDone({ d: d }, o);
+  } catch (e) {
+    // 状态机拒绝（并发下已被人工确认等）不视为错误：轨迹已入库，订单状态保持现状
+    return { done: false, reason: e && e.message || 'transition_rejected' };
+  }
+  return { done: true, orderNo: o.orderNo };
 }
 
 /**
@@ -285,4 +328,5 @@ module.exports = {
   subscribeKuaidi100,
   parseKuaidi100Callback,
   applyTrackingPayload,
+  confirmSigned,
 };

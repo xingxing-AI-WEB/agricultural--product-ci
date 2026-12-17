@@ -1,4 +1,5 @@
 const money = require('../../utils/money');
+const util = require('../../utils/util');
 
 /** 分类页 / 列表页横向商品行（crow） */
 Component({
@@ -17,6 +18,8 @@ Component({
   data: {
     priceText: '0.00',
     soldOut: false,
+    /** QA 严重项：mainImage 是 /uploads/... 相对路径时拼 baseUrl，/assets 包内图保持原样 */
+    picUrl: '',
   },
 
   observers: {
@@ -26,6 +29,7 @@ Component({
         priceText: money.fen2yuan(g.price || 0),
         // 商品级售罄以服务端为准（按 SKU 全无货判定）；老数据没有 soldOut 字段时回退 stock
         soldOut: typeof g.soldOut === 'boolean' ? g.soldOut : (typeof g.stock === 'number' && g.stock <= 0),
+        picUrl: util.serverAssetUrl(g.mainImage || ''),
       });
     },
   },

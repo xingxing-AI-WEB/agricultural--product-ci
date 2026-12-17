@@ -37,6 +37,15 @@ const TABS = [
 /** 爱心值最多两位小数，展示加千分位（不走 money.fen2yuan，那个是「分 → 元」） */
 const fmt = money.groupLove;
 
+/** 毫秒时间戳 → YYYY-MM-DD（L8 到期日展示，不引入额外工具） */
+function formatDate(ms) {
+  const t = Number(ms) || 0;
+  if (!t) return '';
+  const dt = new Date(t);
+  const p = function (n) { return (n < 10 ? '0' : '') + n; };
+  return dt.getFullYear() + '-' + p(dt.getMonth() + 1) + '-' + p(dt.getDate());
+}
+
 /**
  * summary 字段统一映射。
  * 爱心页是常驻 tab：从公益时长明细等子页返回时也要刷新，
@@ -61,6 +70,13 @@ function loveSummaryPatch(summary) {
    * undefined/null 时不渲染「待入账」行 —— 这是与老服务端的兼容契约，前端不能写死。
    */
   const hasPendingLove = sum.pendingLove !== undefined && sum.pendingLove !== null;
+  /*
+   * L8：快到期提示。由服务端 summary 下发 expiringLove（数量）与 nextExpireAt（最近到期毫秒）。
+   * 老服务端没有这两字段时 hasExpiring=false，页面不渲染提示条（向后兼容）。
+   */
+  const expiringLove = Number(sum.expiringLove) || 0;
+  const nextExpireAt = Number(sum.nextExpireAt) || 0;
+  const hasExpiring = expiringLove > 0 && nextExpireAt > 0;
   return {
     balanceText: fmt(sum.balance),
     hasThreeAccounts: hasThreeAccounts,
@@ -72,6 +88,11 @@ function loveSummaryPatch(summary) {
     cashText: fmt(cashBalance),
     hasPendingLove: hasPendingLove,
     pendingLoveText: hasPendingLove ? fmt(Number(sum.pendingLove) || 0) : '',
+    // L8：快到期提示（缺省不渲染）
+    hasExpiring: hasExpiring,
+    expiringLoveText: hasExpiring ? fmt(expiringLove) : '',
+    expireDateText: hasExpiring ? formatDate(nextExpireAt) : '',
+    loveExpireDays: Number(sum.loveExpireDays) || 0,
     totalInText: fmt(sum.totalIn),
     totalOutText: fmt(sum.totalOut),
     monthInText: fmt(sum.monthIn),
@@ -132,6 +153,11 @@ Page({
     /** 待入账（服务端可选下发 pendingLove）：缺省时不渲染该行 */
     hasPendingLove: false,
     pendingLoveText: '',
+    /** L8：即将到期提示（服务端 expiringLove / nextExpireAt 下发，缺省不渲染） */
+    hasExpiring: false,
+    expiringLoveText: '',
+    expireDateText: '',
+    loveExpireDays: 0,
     totalInText: '0',
     totalOutText: '0',
     monthInText: '0',
@@ -264,11 +290,25 @@ Page({
             // 流水里只有收入带换算基数；消耗（兑换）不展示基数
             hasBase: isIn && Number(t.baseFen) > 0,
             rateText: '1 元 = ' + (t.loveRate || 10) + ' 爱心值',
+            /*
+             * 2026-12-14（问题7-2）：wxml 里的折算说明要写
+             * 「消费金额 ¥0.98，按 1 元 = 10 爱心值折算」——
+             * 需要单独一个纯数字的汇率，不能直接用 rateText（那是整句文案）。
+             * 原来 wxml 写 `¥{{baseText}} × {{rateText}}` 会拼成
+             * 「¥0.98 × 1 元 = 10 爱心值」这种自相矛盾的句子。
+             */
+            rateValue: Number(t.loveRate || 10),
             orderNoText: String(t.refNo || '').indexOf(':') > -1
               ? String(t.refNo).split(':')[0]
               : '',
             // 暖心值专属：只能捐赠，不可换零钱（设计稿 M31 标「仅可捐赠」）
             giftOnly: t.type === 'daily_stay',
+            /*
+             * L8：有效期。服务端流水带 expireAt（0/缺省 = 永久有效）。
+             * 只给「还没过期且确实带有效期」的收入行显示「有效期至」。
+             */
+            expireText: Number(t.expireAt) > 0 ? formatDate(t.expireAt) : '',
+            expireExpired: Number(t.expireAt) > 0 && Number(t.expireAt) <= Date.now(),
           });
         });
 

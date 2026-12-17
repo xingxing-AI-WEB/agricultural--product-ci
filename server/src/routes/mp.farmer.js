@@ -15,6 +15,8 @@ const merchantAccount = require('../merchantAccount');
 const store = require('../store');
 const careValue = require('../careValue');
 const storyVideos = require('../storyVideos');
+// 经营主体公示口径（店铺主页「已核验 / 已公示」必须与 shop-license 页同源）
+const shopLicense = require('../shopLicense');
 // 自捐防护下发标记（P0 2026-11-30）：列表/详情的 selfRelated / viewerIsMerchant 都从
 // loveValue.relatedFarmerIdsOf 取，归属口径与 donateApply 的拦截判定保持同一份
 const loveValue = require('../loveValue');
@@ -130,6 +132,138 @@ module.exports = {
     },
   },
 
+  /**
+   * GET /api/mp/farmer/shop-home
+   * 店铺主页（设计稿 M44）的聚合数据。
+   *
+   * 为什么单开一个接口而不是塞进 farmer/detail：
+   *   1. 详情页是「故事优先」，首屏只需要农户 + 故事 + 视频；
+   *      店铺主页要多算三个聚合量（累计成交单数、好评率、在售数），
+   *      每个都要扫订单/评价集合，塞进 detail 会让每次看故事都付这份成本。
+   *   2. 店铺主页有自己的筛选（分类 chips）和商品网格，分页口径与故事页不同。
+   *
+   * 口径说明（三个数都可追溯到真实台账，不编造）：
+   *   · onSaleCount   —— goods 里 status=1 且 farmerId 匹配
+   *   · dealCount     —— orders 里该农户、且已付款未取消（status ∈ 1/2/3/5）的**去重单数**，
+   *                      与 farmerIncomeSummary 的 orderCount 同源，避免两处数字打架
+   *   · goodRate      —— 该农户全部在售商品的评价汇总（goodsReviews.summaryOf 逐件后合并），
+   *                      无评价时返回 0 并附 hasReview=false，前端显示「暂无评价」而不是「0%」
+   */
+  'GET /api/mp/farmer/shop-home': {
+    auth: 'mp-optional',
+    handle: function (ctx) {
+      const fid = Number(ctx.q.farmerId || 0);
+      const f = (ctx.d.farmers || []).filter(function (x) {
+        return Number(x.farmerId) === fid;
+      })[0];
+      if (!f) throw bizError(40402, '农户不存在');
+      if (Number(f.certStatus) !== 1) throw bizError(40405, '该农户尚未通过认证');
+
+      const allGoods = (ctx.d.goods || []).filter(function (g) {
+        return Number(g.farmerId) === fid && Number(g.status) === 1;
+      });
+
+      // 累计成交：已付款未取消的单（与「收益账单」orderCount 同口径）
+      const paidStatus = [1, 2, 3, 5];
+      const dealOrders = (ctx.d.orders || []).filter(function (o) {
+        return Number(o.farmerId) === fid
+          && paidStatus.indexOf(Number(o.status)) > -1;
+      });
+      const dealCount = new Set(dealOrders.map(function (o) {
+        return String(o.orderNo);
+      })).size;
+
+      // 好评率：该农户全部在售商品的评价合并后按同一套舍入算（4 星及以上算好评）
+      let reviewTotal = 0;
+      let reviewGood = 0;
+      allGoods.forEach(function (g) {
+        const s = require('../goodsReviews').summaryOf(ctx.d, g.goodsId);
+        reviewTotal += Number(s.count || 0);
+        reviewGood += Number(s.goodCount || 0);
+      });
+      const hasReview = reviewTotal > 0;
+      const goodRate = hasReview ? Math.round(reviewGood * 100 / reviewTotal) : 0;
+
+      // 店铺主体信息（营业时间/地址）：农户即商家，1:1 取该农户名下的店
+      const shop = (ctx.d.shops || []).filter(function (s) {
+        return Number(s.farmerId) === fid;
+      })[0] || null;
+
+      // 分类 chips：按该农户在售商品的 categoryKey 聚合，只留有货的分类
+      // 分类名以 d.categories 为准（运营可改），CATEGORY_META 只有图标/配色，没有 name
+      const catName = {};
+      (ctx.d.categories || []).forEach(function (c) {
+        catName[String(c.categoryKey)] = c.name;
+      });
+      const catSort = {};
+      (ctx.d.categories || []).forEach(function (c) {
+        catSort[String(c.categoryKey)] = Number(c.sort) || 0;
+      });
+      const catCount = {};
+      allGoods.forEach(function (g) {
+        const k = String(g.categoryKey || '');
+        if (!k) return;
+        catCount[k] = (catCount[k] || 0) + 1;
+      });
+      const categories = Object.keys(catCount)
+        .sort(function (a, b) { return (catSort[a] || 0) - (catSort[b] || 0); })
+        .map(function (k) {
+          return {
+            categoryKey: k,
+            name: catName[k] || k,
+            count: catCount[k],
+          };
+        });
+
+      /*
+       * 经营主体公示状态（2026-12-14 修复）。
+       *
+       * 之前这个接口**完全没有下发 license 字段**，而店铺主页 wxml 里
+       * 「已核验」印章和「经营主体信息 已公示」都是硬编码的 ——
+       * 结果：用户没上传材料、后台也没核验，店铺页照样写着「已核验 / 已公示」，
+       * 点进去却是「暂未公示」，自相矛盾（用户截图反馈）。
+       *
+       * 口径统一走 shopLicense.publicView()：只有「后台核验通过 + 材料齐全 + 未过期
+       * + 平台公示开关打开」才 disclosed:true。前端据此决定显示「已公示」还是「未公示」。
+       */
+      const license = shopLicense.publicView(shop, Date.now(), ctx.d);
+
+      return {
+        farmerId: fid,
+        // 经营主体公示入口要用 shopId；没有店（纯农户）时为 0，前端隐藏入口
+        shopId: Number((shop && shop.shopId) || 0),
+        // 公示状态：disclosed=true 才允许页面出现「已核验 / 已公示」
+        license: { disclosed: !!license.disclosed, exempt: !!license.exempt },
+        name: f.name || '',
+        shopName: (shop && shop.name) || ((f.name || '') + '的山货铺'),
+        intro: (shop && shop.intro) || '',
+        region: regionUtil.dedupeRegionText(f.regionFull || f.regionText || ''),
+        disabilityType: f.disabilityType || '',
+        disabilityText: rules.disabilityText(f.disabilityType, f.disabilityLevel),
+        // 营业状态：店铺 status=1 且当前时间落在营业时段内
+        businessHours: (shop && shop.businessHours) || '',
+        // 店铺公告（设计稿 M44 底部橙条）；没配就不渲染整条
+        notice: (shop && shop.notice) || '',
+        openNow: Number((shop && shop.status) || 0) === 1,
+        // 三个聚合量
+        onSaleCount: allGoods.length,
+        dealCount: dealCount,
+        goodRate: goodRate,
+        hasReview: hasReview,
+        // 筛选用的分类（含 all）
+        categories: categories,
+        // 收藏态：follows 由「关爱他一下」静默写入
+        followed: (function () {
+          const uid = Number(ctx.user && ctx.user.userId);
+          if (!uid) return false;
+          return (ctx.d.follows || []).some(function (x) {
+            return Number(x.userId) === uid && Number(x.farmerId) === fid;
+          });
+        })(),
+      };
+    },
+  },
+
   /* ---------------- 农户侧（本人视角） ---------------- */
   /**
    * 认领店铺（二期多商家账号）：运营在后台代建商家并发放 6 位入驻码，
@@ -221,7 +355,40 @@ module.exports = {
   'GET /api/mp/farmer/cert': {
     auth: 'mp',
     handle: function (ctx) {
-      return rules.farmerCertPayload(ctx.d, ctx.user.userId);
+      const out = rules.farmerCertPayload(ctx.d, ctx.user.userId);
+      /*
+       * 认证通过后下发「商家账号」信息（设计稿 M60）。
+       *
+       * 运营端审核通过时已经建好商家账号并生成了激活码
+       * （admin/farmer.js 里 merchantAccount.openForSubject），但**从没下发给 C 端** ——
+       * 农户在认证结果页看不到自己的工号和激活码，只能等运营私聊告诉他。
+       *
+       * 安全边界（重要）：
+       *   · 只在 certStatus===1（已通过）时下发；
+       *   · 只给「没有设过密码」的账号下发激活码 —— 已激活账号再给码，
+       *     等于凭一个码就能重置别人的口令，那是后门不是功能（与 reissue 同口径）；
+       *   · 不返回 password / mfaSecret / failCount 等内部字段，只走 viewOf。
+       */
+      if (Number(out.certStatus) === 1) {
+        const account = merchantAccount.accountOfSubject(ctx.d, { farmerId: out.farmerId });
+        if (account) {
+          const view = merchantAccount.viewOf(account);
+          const expireAt = Number(account.activateExpireAt || 0);
+          const codeValid = view.unactivated && !!account.activateCode
+            && expireAt > Date.now();
+          out.merchant = {
+            account: view.account,
+            name: view.name,
+            unactivated: view.unactivated,
+            // 只有在有效期内、且账号尚未激活时才给码
+            activateCode: codeValid ? String(account.activateCode) : '',
+            activateExpireAt: codeValid ? expireAt : 0,
+            activateExpireText: codeValid
+              ? util.formatTime(expireAt, 'YYYY-MM-DD HH:mm') : '',
+          };
+        }
+      }
+      return out;
     },
   },
 

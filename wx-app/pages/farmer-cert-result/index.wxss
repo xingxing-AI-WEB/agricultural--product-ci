@@ -1,0 +1,336 @@
+/* 认证结果（设计稿 M60） */
+.page {
+  background: var(--cream);
+  min-height: 100vh;
+}
+
+.fr-body {
+  padding: 16rpx 27rpx 0;
+}
+
+/* ---------------- ① 通过大卡 ---------------- */
+.fr-hero {
+  position: relative;
+  padding: 40rpx 30rpx 30rpx;
+  background: #EFE7D6;
+  border-radius: 22rpx;
+  overflow: hidden;
+}
+
+/* 左上纸胶带 */
+.fr-hero-tape {
+  position: absolute;
+  top: 0;
+  left: 34rpx;
+  width: 128rpx;
+  height: 40rpx;
+  background: rgba(160, 190, 160, 0.55);
+  transform: rotate(-4deg);
+  border-radius: 0 0 2rpx 2rpx;
+}
+
+/* 右上朱红双线圆印章「认证通过」 */
+.fr-hero-seal {
+  position: absolute;
+  top: 28rpx;
+  right: 30rpx;
+  width: 150rpx;
+  height: 150rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 32rpx;
+  line-height: 1.25;
+  color: var(--red);
+  border: 4rpx solid var(--red);
+  border-radius: 50%;
+  transform: rotate(-11deg);
+  letter-spacing: 2rpx;
+}
+
+/* 左侧深绿对勾圆 */
+.fr-hero-check {
+  width: 76rpx;
+  height: 76rpx;
+  margin-bottom: 20rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--green-700);
+  border-radius: 50%;
+}
+
+.fr-hero-check-ic {
+  width: 44rpx;
+  height: 44rpx;
+}
+
+.fr-hero-tx {
+  padding-right: 150rpx;
+}
+
+.fr-hero-nm {
+  font-size: 44rpx;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ink);
+  letter-spacing: 1rpx;
+}
+
+.fr-hero-sub {
+  margin-top: 18rpx;
+  padding-right: 140rpx;
+  font-size: 24rpx;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+.fr-hero-meta {
+  margin-top: 12rpx;
+  font-size: 22rpx;
+  color: var(--ink-3);
+}
+
+/* ---------------- 通用卡片 ---------------- */
+.fr-card {
+  margin-top: 22rpx;
+  padding: 28rpx 30rpx;
+  background: var(--paper);
+  border-radius: 22rpx;
+  border: 2rpx solid rgba(230, 215, 188, 0.65);
+}
+
+.fr-card-t {
+  margin-bottom: 18rpx;
+  font-size: 32rpx;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* 工号 / 激活码 行 */
+.fr-row {
+  display: flex;
+  align-items: center;
+  padding: 12rpx 0;
+}
+
+.fr-row-k {
+  flex: none;
+  width: 120rpx;
+  font-size: 24rpx;
+  color: var(--ink-3);
+}
+
+.fr-row-v {
+  flex: 1;
+  font-size: 27rpx;
+  color: var(--ink);
+}
+
+.fr-mono {
+  font-family: "SF Mono", Menlo, Consolas, monospace;
+  letter-spacing: 1rpx;
+}
+
+.fr-code {
+  font-size: 36rpx;
+  font-weight: 700;
+  color: var(--green-700);
+  letter-spacing: 3rpx;
+}
+
+.fr-copy {
+  flex: none;
+  padding: 8rpx 24rpx;
+  font-size: 22rpx;
+  color: var(--green-700);
+  border: 2rpx solid rgba(47, 92, 70, 0.4);
+  border-radius: 999rpx;
+}
+
+/* 橙底提示：激活码只显示一次 */
+.fr-warn {
+  display: flex;
+  align-items: flex-start;
+  margin-top: 16rpx;
+  padding: 20rpx 22rpx;
+  background: #FBEEDD;
+  border-radius: 14rpx;
+}
+
+.fr-warn-ic {
+  flex: none;
+  width: 30rpx;
+  height: 30rpx;
+  margin: 2rpx 14rpx 0 0;
+}
+
+.fr-warn-tx {
+  flex: 1;
+  font-size: 22rpx;
+  line-height: 1.65;
+  color: var(--amber-600);
+}
+
+/* ---------------- ③ 接下来三步 ---------------- */
+.fr-step {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  padding: 16rpx 0;
+}
+
+.fr-step-n {
+  flex: none;
+  width: 56rpx;
+  height: 56rpx;
+  margin-right: 20rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26rpx;
+  font-weight: 700;
+  color: var(--paper);
+  background: var(--green-700);
+  border-radius: 50%;
+  z-index: 2;
+}
+
+.fr-step-tx {
+  flex: 1;
+  padding-top: 2rpx;
+}
+
+.fr-step-t {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.fr-step-d {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  line-height: 1.55;
+  color: var(--ink-3);
+}
+
+/* 竖向虚线连接（只在非末项出现） */
+.fr-step-line {
+  position: absolute;
+  left: 27rpx;
+  top: 66rpx;
+  width: 2rpx;
+  height: 34rpx;
+  border-left: 2rpx dashed rgba(47, 92, 70, 0.32);
+}
+
+/* ---------------- ④ 材料隐私说明 ---------------- */
+.fr-privacy {
+  display: flex;
+  align-items: flex-start;
+  margin-top: 22rpx;
+  padding: 24rpx 26rpx;
+  background: #E4F1E9;
+  border-radius: 18rpx;
+}
+
+.fr-privacy-ic {
+  flex: none;
+  width: 36rpx;
+  height: 36rpx;
+  margin: 2rpx 16rpx 0 0;
+}
+
+.fr-privacy-tx {
+  flex: 1;
+  font-size: 22rpx;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+
+/* ---------------- ⑤ T+3 打款 ---------------- */
+.fr-pay {
+  display: flex;
+  align-items: center;
+  margin-top: 22rpx;
+  padding: 26rpx 28rpx;
+  background: var(--paper);
+  border-radius: 18rpx;
+  border: 2rpx solid rgba(230, 215, 188, 0.65);
+}
+
+.fr-pay-ic {
+  flex: none;
+  width: 34rpx;
+  height: 34rpx;
+  margin-right: 16rpx;
+}
+
+.fr-pay-t {
+  flex: 1;
+  font-size: 26rpx;
+  color: var(--ink);
+}
+
+.fr-pay-link {
+  flex: none;
+  font-size: 24rpx;
+  color: var(--green-700);
+}
+
+/* ---------------- 状态 ---------------- */
+.fr-state {
+  padding: 60rpx 27rpx;
+}
+
+.fr-sk {
+  height: 220rpx;
+  margin-bottom: 20rpx;
+  border-radius: 22rpx;
+}
+
+/* ---------------- 吸底 ---------------- */
+.fr-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  padding: 16rpx 27rpx 18rpx;
+  background: var(--paper);
+  border-top: 2rpx solid rgba(230, 215, 188, 0.8);
+  z-index: 20;
+}
+
+.fr-bar-ghost {
+  flex: none;
+  width: 260rpx;
+  height: 84rpx;
+  margin-right: 18rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28rpx;
+  color: var(--green-700);
+  border: 2rpx solid rgba(47, 92, 70, 0.45);
+  border-radius: 42rpx;
+}
+
+.fr-bar-main {
+  flex: 1;
+  height: 84rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30rpx;
+  font-weight: 600;
+  color: var(--paper);
+  background: var(--green-700);
+  border-radius: 42rpx;
+}
+
+.fr-bar-space {
+  height: 150rpx;
+}

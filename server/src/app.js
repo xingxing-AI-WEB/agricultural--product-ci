@@ -134,6 +134,8 @@ const routes = Object.assign(
   require('./routes/mp.merchant'),
   // 内容运营配置下发（M29 启动页 / M47 证书 / M52 开屏活动位）
   require('./routes/mp.content'),
+  // 协议同意（2026-12-10）：微信隐私强校验接口的「同意 / 查状态 / 撤回」闭环
+  require('./routes/mp.agreement'),
   // 商家代管（plans/009）：单独成文件，避免 mp.merchant.js 继续膨胀
   require('./routes/mp.delegate'),
   require('./routes/mp.logistics'),
@@ -374,8 +376,11 @@ function handleRequest(req, res) {
   if (!rawLimit) {
     // 头像与运营端图片上传都是 base64 JSON：原图 2MB 经 base64 膨胀约 2.7MB，
     // 沿用 1MB 会让「前端限 2MB、后端 1MB」自相矛盾，稍大的图必然 413。
+    // 农户认证材料（farmer-cert）与退款凭证走同一条 /api/mp/upload/image：
+    // 手机原图 base64 普遍 2~6MB，漏加这条路由会让农户认证 100% 提交失败（QA 阻塞项）。
     const jsonLimit = (url.pathname === '/api/mp/user/avatar' ||
-      url.pathname === '/api/admin/upload/image') ? 4 * 1024 * 1024 : undefined;
+      url.pathname === '/api/admin/upload/image' ||
+      url.pathname === '/api/mp/upload/image') ? 4 * 1024 * 1024 : undefined;
     bodyPromise = readBody(req, jsonLimit);
   } else if (streamMode === 'multipart') {
     bodyPromise = receiveMultipart(req, {

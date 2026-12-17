@@ -51,14 +51,38 @@ function snippet(text, words) {
   return (start > 0 ? '…' : '') + src.slice(start, start + 40);
 }
 
-function scanAll(d) {
+/**
+ * 扫描命中违禁词的内容。
+ *
+ * 商户数据域（2026-12-04 修）：商家账号只能看到**自己店里**的命中行。
+ * 原实现无差别遍历 d.goods / d.storyVideos / d.reviews，而路由权限码复用了
+ * `goods:goods:view`（AU 角色也持有），商家手输 /content/audit 就能看到
+ * 全平台商品名、视频标题、买家评价 —— 跨商户数据泄露。
+ * 这里与 admin/goods.js 保持同一套 merchantScope 口径：
+ *   - 商品按 filterGoods（shop 按 shopId、farmer 按 farmerId）；
+ *   - 故事视频按 shopId / farmerId 归属；
+ *   - 评价按 shopId / farmerId 归属。
+ */
+function scanAll(d, admin) {
+  const merchantScope = require('../../merchantScope');
+  const m = admin ? merchantScope.merchantOf(d, admin) : { kind: 'platform' };
+  const isMerchant = m && m.kind !== 'platform';
+  const ownsShop = (shopId, farmerId) => {
+    if (!isMerchant) return true;
+    if (m.kind === 'shop') return Number(shopId) === Number(m.shopId);
+    if (m.kind === 'farmer') return Number(farmerId) === Number(m.farmerId);
+    return false;
+  };
+
   const out = [];
   const push = (row) => { if (row) out.push(row); };
   /** 兼容两种主键命名：mysqlStore 用 goodsId/storyVideoId，json/mock 用 id */
   const idOf = (r) => r.goodsId || r.storyVideoId || r.id || r.reviewId;
 
   /* ---------------- 商品：名称 + 简介 ---------------- */
-  (d.goods || []).forEach(function (g) {
+  let goodsList = d.goods || [];
+  if (isMerchant) goodsList = merchantScope.filterGoods(m, goodsList.slice());
+  goodsList.forEach(function (g) {
     const gid = idOf(g);
     const name = String(g.name || '');
     const desc = String(g.description || g.desc || g.intro || '');
@@ -78,6 +102,7 @@ function scanAll(d) {
 
   /* ---------------- 故事视频：标题 ---------------- */
   (d.storyVideos || []).forEach(function (v) {
+    if (isMerchant && !ownsShop(v.shopId, v.farmerId)) return;
     const vid = idOf(v);
     const title = String(v.title || v.shareTitle || '');
     const hits = bannedWords.match(d, title);
@@ -90,6 +115,7 @@ function scanAll(d) {
 
   /* ---------------- 买家评价：内容 ---------------- */
   (d.reviews || []).forEach(function (r) {
+    if (isMerchant && !ownsShop(r.shopId, r.farmerId)) return;
     const rid = idOf(r);
     const content = String(r.content || r.text || r.remark || '');
     const hits = bannedWords.match(d, content);
@@ -109,12 +135,20 @@ function scanAll(d) {
 }
 
 module.exports = {
+  /*
+   * 内容审核（设计稿 A40）。
+   *
+   * 2026-12-04：权限码从复用 `goods:goods:view` 改为专属 `content:audit:view`。
+   * 复用旧码的后果是 AU（商家）角色天然持有该码 → 商家能进平台内容审核页，
+   * 叠加 scanAll 原先未收窄数据域，等于把全平台内容违规明细暴露给单个商户。
+   * 现在：权限码专属 + 数据域按 merchantScope 收窄，双保险。
+   */
   'GET /api/admin/content/audit/list': {
     auth: 'admin',
-    perm: 'goods:goods:view',
+    perm: 'content:audit:view',
     handle: function (ctx) {
       const q = ctx.q || {};
-      let rows = scanAll(ctx.d);
+      let rows = scanAll(ctx.d, ctx.admin);
 
       // 级别筛选
       if (q.level && q.level !== 'all') {
@@ -162,7 +196,7 @@ module.exports = {
    */
   'POST /api/admin/content/audit/handle': {
     auth: 'admin',
-    perm: 'goods:goods:save',
+    perm: 'content:audit:edit',
     handle: function (ctx) {
       const q = ctx.q || {};
       const action = String(q.action || '');

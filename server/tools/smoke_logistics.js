@@ -129,6 +129,51 @@ function rejects(company, no) {
   assert.strictEqual(duplicate.updated, false, '重复轨迹回调应幂等');
   ok('订阅回调：签名校验、轨迹倒序、重复推送幂等');
 
+  /*
+   * 签收即完成（F4）：state=3 且订单处于待收货 → 回传 signed，由 confirmSigned
+   * 走状态机推进到已完成。非 state=3、已售后、已完成的单都不得被轨迹改写。
+   */
+  const signedStore = {
+    orders: [{
+      orderNo: 'SIGNED-1', status: 2, version: 0,
+      express: { no: 'ZT7531289900569', providerCode: 'zhongtong', traces: [] },
+      items: [], payAmount: 0,
+    }],
+    orderStatusLogs: [],
+  };
+  const signedPayload = {
+    lastResult: {
+      nu: 'ZT7531289900569', com: 'zhongtong', state: '3',
+      data: [{ ftime: '2026-11-12 09:00:00', context: '已签收，签收人：本人' }],
+    },
+  };
+  const signedApplied = logistics.applyTrackingPayload(signedStore, signedPayload);
+  assert.strictEqual(signedApplied.signed, true, 'state=3 且待收货应标记可完成');
+  const conf = logistics.confirmSigned(signedStore, 'SIGNED-1');
+  assert.strictEqual(conf.done, true, '签收应推进订单到已完成');
+  assert.strictEqual(signedStore.orders[0].status, 3, '订单状态应为已完成');
+  assert.ok(signedStore.orders[0].receiveTime > 0, '应回填收货时间');
+  assert.strictEqual(signedStore.orderStatusLogs.length, 1, '应写一条状态流水');
+
+  // 已处于售后中的订单，签收轨迹不得改写状态
+  const afterSaleStore = {
+    orders: [{
+      orderNo: 'SIGNED-2', status: 5, version: 0,
+      express: { no: 'ZT7531289900570', providerCode: 'zhongtong', traces: [] },
+      items: [], payAmount: 0,
+    }],
+    orderStatusLogs: [],
+  };
+  const afterSaleApplied = logistics.applyTrackingPayload(afterSaleStore, {
+    lastResult: {
+      nu: 'ZT7531289900570', com: 'zhongtong', state: '3',
+      data: [{ ftime: '2026-11-12 10:00:00', context: '已签收' }],
+    },
+  });
+  assert.strictEqual(afterSaleApplied.signed, false, '售后中订单不得被签收自动完成');
+  assert.strictEqual(afterSaleStore.orders[0].status, 5, '售后中状态应保持');
+  ok('签收即完成：待收货推进到已完成，售后中/重复签收不误改');
+
   console.log('========================================================');
   console.log('全部通过 ✅  共 ' + passed + ' 项断言');
 })().catch(function (e) {

@@ -3,6 +3,8 @@ export interface PageResult<T> {
   total: number
   pageNum: number
   pageSize: number
+  /** 服务端 rules.paginate 下发；部分旧接口未带，用可选字段避免波及全部调用点 */
+  hasMore?: boolean
 }
 
 /**

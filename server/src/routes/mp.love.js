@@ -123,6 +123,20 @@ module.exports = {
           targetProjectId: intOf(ctx.q.targetProjectId, 0),
           // 祝福语选填：只随捐赠留档，不进公开支持墙
           blessing: strOf(ctx.q.blessing),
+          /*
+           * 捐赠协议（L4）：C 端勾选后随单提交，服务端当场留档。
+           * 已签署过的老用户不必再传；未签署且没传 → 40313，一笔都不会扣。
+           */
+          agreementAccepted: ctx.q.agreementAccepted === true ||
+            String(ctx.q.agreementAccepted || '') === '1' ||
+            String(ctx.q.agreementAccepted || '') === 'true',
+          // 留痕用：与 agreement 接口同一套取值，取不到就是空串（不编造）
+          ip: (function () {
+            const h = ctx.headers || {};
+            const raw = h['x-forwarded-for'] || h['x-real-ip'] || ctx.ip || '';
+            return String(raw).split(',')[0].trim().slice(0, 64);
+          })(),
+          ua: String((ctx.headers || {})['user-agent'] || '').slice(0, 255),
         });
       } catch (e) {
         if (e && Number(e.code) === 40312 && ctx.scope && typeof ctx.scope.commit === 'function') {

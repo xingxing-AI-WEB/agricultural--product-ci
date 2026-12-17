@@ -7,13 +7,13 @@
 
 .page {
   min-height: 100vh;
-  background: #FBF6E8;
+  background: var(--cream);
 }
 
 /* ---------------- 页签：下划线式 ---------------- */
 .mg-tabs {
   display: flex;
-  background: #FBF6E8;
+  background: var(--cream);
   border-bottom: 1rpx solid #EFE7D8;
   padding: 0 27rpx;
 }
@@ -29,18 +29,18 @@
 }
 .mg-tab-t {
   font-size: 26rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .mg-tab-c {
   font-size: 24rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .mg-tab.on .mg-tab-t {
-  color: #2F5C46;
+  color: var(--green-700);
   font-weight: 700;
 }
 .mg-tab.on .mg-tab-c {
-  color: #2F5C46;
+  color: var(--green-700);
   font-weight: 700;
 }
 /* 选中下划线 */
@@ -53,7 +53,7 @@
   width: 56rpx;
   height: 6rpx;
   border-radius: 4rpx;
-  background: #2F5C46;
+  background: var(--green-700);
 }
 
 /* ---------------- 库存紧张提示条 ---------------- */
@@ -83,7 +83,7 @@
   font-weight: 600;
 }
 .mg-filter-n {
-  color: #C9642F;
+  color: var(--amber-600);
   font-weight: 700;
 }
 .mg-filter-clear {
@@ -101,8 +101,8 @@
   gap: 22rpx;
   margin-bottom: 22rpx;
   padding: 24rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
   border-radius: 24rpx;
 }
 .mg-img {
@@ -122,13 +122,13 @@
 .mg-nm {
   font-size: 30rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
   line-height: 1.35;
 }
 .mg-sub {
   margin-top: 4rpx;
   font-size: 24rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   line-height: 1.4;
 }
 .mg-meta {
@@ -148,7 +148,7 @@
 }
 .mg-stock {
   font-size: 22rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .mg-badges {
   display: flex;
@@ -161,22 +161,22 @@
   padding: 4rpx 14rpx;
   border-radius: 8rpx;
   background: #F1E6D1;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .mg-badge.on {
-  background: #DDE9DA;
-  color: #2F5C46;
+  background: var(--green-100);
+  color: var(--green-700);
 }
 .mg-badge.green {
-  background: #DDE9DA;
-  color: #2F5C46;
+  background: var(--green-100);
+  color: var(--green-700);
 }
 .mg-badge.platform {
   background: #F8E0D9;
   color: #9C3A2A;
 }
 .mg-badge.pending {
-  background: #F8EBCB;
+  background: var(--gold-100);
   color: #8A6B2B;
 }
 
@@ -222,6 +222,16 @@
 /* ---------------- 右侧操作按钮（描边） ---------------- */
 .mg-ops {
   flex: 0 0 auto;
+  /*
+   * 2026-12-07：宽度回到 168rpx。
+   *
+   * 先试过加宽到 200rpx 让「修改并重新提审」不折行 —— 结果压窄了中间内容区：
+   * 商品名「秦岭山野土蜂蜜」被迫折成两行、「¥58.00 · 库存 12」也被拆开、
+   * 下架原因区被挤成竖条。拆东墙补西墙。
+   *
+   * 正确做法是按钮自己适配：宽度不变，字号降到 20rpx 并允许折两行
+   * （「修改并重新」/「提审」，5 字 ×20rpx=100rpx < 可用的 152rpx）。
+   */
   width: 168rpx;
   display: flex;
   flex-direction: column;
@@ -229,25 +239,41 @@
   justify-content: center;
 }
 .mg-op {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8rpx;
+  /*
+   * 2026-12-07：这里原本是 display:flex + justify-content:center。
+   * flex 布局下里面的 <text> 是 flex item，默认 min-width:auto 不允许收缩，
+   * 于是「修改并重新提审」8 个字硬顶出胶囊边框（截图可见文字压线）。
+   * 改成块级 + 行高居中：文字可以正常换行，也不会溢出。
+   */
+  display: block;
   min-height: 68rpx;
-  padding: 10rpx 14rpx;
+  padding: 12rpx 8rpx;
   border-radius: 999rpx;
-  border: 1rpx solid #2F5C46;
-  background: #FFFDF6;
-  color: #2F5C46;
-  font-size: 22rpx;
+  border: 1rpx solid var(--green-700);
+  background: var(--paper);
+  color: var(--green-700);
+  font-size: 20rpx;
   font-weight: 600;
   text-align: center;
-  line-height: 1.3;
+  line-height: 1.35;
+  word-break: break-all;
+  overflow: hidden;
 }
+/*
+ * 图标与文字并排时仍然居中：图标用 vertical-align 对齐，而不是 flex。
+ *
+ * 2026-12-14 调整（用户反馈「左侧图标太小」）：
+ *   26rpx ≈ 13px 在 20rpx 字号旁边确实偏小，读不出图形。
+ *   放大到 30rpx（≈15px，接近正文行高），右间距 6rpx → 10rpx，
+ *   并把基线微调从 -4rpx 收到 -3rpx（图标变大后原来的下沉量会显得偏低）。
+ */
 .mg-op-ic {
-  width: 26rpx;
-  height: 26rpx;
-  flex-shrink: 0;
+  width: 30rpx;
+  height: 30rpx;
+  /* 块级按钮里的图标：inline-block + 微调基线，替代原来的 flex-shrink */
+  display: inline-block;
+  vertical-align: -3rpx;
+  margin-right: 10rpx;
 }
 .mg-op.is-busy {
   opacity: 0.55;
@@ -257,13 +283,13 @@
 .mg-note {
   text-align: center;
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   padding: 10rpx 0 20rpx;
 }
 .mg-more {
   text-align: center;
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   padding: 20rpx 0;
 }
 .mg-bar {
@@ -272,6 +298,6 @@
   right: 0;
   bottom: 0;
   padding: 18rpx 27rpx calc(env(safe-area-inset-bottom) + 18rpx);
-  background: #FBF6E8;
+  background: var(--cream);
   border-top: 1rpx solid rgba(230, 215, 188, 0.7);
 }

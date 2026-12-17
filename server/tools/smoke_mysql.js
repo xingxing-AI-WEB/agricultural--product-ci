@@ -187,8 +187,21 @@ async function reachable() {
     const idempotentKey = 'mysql-smoke-' + Date.now();
     // 批次 4：履约只剩全国快递（自提已下线，传 1 会被 40008 拒）
     assert.strictEqual(detail.shopId, 1, '商品应挂 1 号门店（结算页据此给履约方式）');
+    /*
+     * 2026-12-04 补收货地址：快递下单必须有地址，否则 40003「请先添加收货地址」。
+     * 本脚本此前没建地址 —— 只在「还没有地址校验」的旧版本能跑通，
+     * 加上校验后这条一直红（属脚本漏更新，不是产品缺陷）。
+     * 地址按真实接口建，不做数据直插，保证走完整校验链。
+     */
+    const addr = await call('POST', '/api/mp/address/save', {
+      name: 'MySQL冒烟收货人', phone: '13800001234',
+      region: '湖南省长沙市岳麓区', detail: '麓谷大道 88 号 创客大厦 12F',
+      isDefault: 1,
+    }, mpToken);
+    assert.ok(addr.addressId, '收货地址应创建成功');
     const order = await call('POST', '/api/mp/order/create', {
       items: [{ goodsId: 1, skuId: sku.skuId, qty: 2 }], fulfillType: 2, shopId: detail.shopId,
+      addressId: addr.addressId,
       idempotentKey: idempotentKey,
     }, mpToken);
     assert.ok(order.orderNo);
@@ -253,9 +266,24 @@ async function reachable() {
 
     const pending = await call('GET', '/api/admin/farmer/list', null, adminToken, { certStatus: 0, pageNum: 1, pageSize: 20 });
     assert.ok(pending.total >= 1, '待审核农户应来自 MySQL');
-    const audit = await call('POST', '/api/admin/farmer/audit', { farmerId: pending.list[0].id, result: 1 }, adminToken);
+    /*
+     * 2026-12-04 修：必须审核「当前登录用户绑定的那位农户」。
+     *
+     * 原实现直接取 pending.list[0]（按 farmer_id 排序的第一条），
+     * 而紧随其后的断言查的是 GET /api/mp/farmer/cert（当前 mpToken 的档案）。
+     * 种子库里待审核的有两位（101 属于 user 1、23 是纯展示用无主档案），
+     * 一旦排序把 23 排前面，审核通过的是 23，用户 1 仍然是 0 —— 断言必红。
+     * 这是测试选错对象，不是审核逻辑有问题（审核本身写回正常）。
+     */
+    const myCert = await call('GET', '/api/mp/farmer/cert', null, mpToken);
+    const myFarmerId = Number(myCert.farmerId || 0);
+    const target = (myFarmerId
+      ? pending.list.filter(function (f) { return Number(f.id) === myFarmerId; })[0]
+      : null) || pending.list[0];
+    assert.ok(target, '应能定位到待审核农户');
+    const audit = await call('POST', '/api/admin/farmer/audit', { farmerId: target.id, result: 1 }, adminToken);
     assert.strictEqual(audit.certStatus, 1);
-    ok('一级审核通过（cert_status / 材料删除写回）');
+    ok('一级审核通过（cert_status / 材料删除写回）：farmer#' + target.id);
 
     const cert = await call('GET', '/api/mp/farmer/cert', null, mpToken);
     assert.strictEqual(cert.certStatus, 1);

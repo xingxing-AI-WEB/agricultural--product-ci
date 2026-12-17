@@ -148,7 +148,13 @@ function loadCurrent(): Promise<void> {
 }
 
 function exportCurrent() {
-  return tab.value === 'legacy' ? settlementApi.legacyExport() : settlementApi.exportList()
+  // QA 阻塞项：此前导出不带任何筛选，运营按「已打款」筛选后导出的仍是全量。
+  // 后端 exportPayload 已支持 status/shopId/keyword，这里把当前筛选带上
+  //（页面只有状态筛选；keyword/shopId 前端暂未提供，传 undefined 由 axios 丢弃）
+  const params: Record<string, unknown> = {
+    status: statusFilter.value === 'all' ? undefined : statusFilter.value,
+  }
+  return tab.value === 'legacy' ? settlementApi.legacyExport(params) : settlementApi.exportList(params)
 }
 
 async function reconcilePayments(): Promise<void> {
@@ -260,7 +266,8 @@ onMounted(() => runLoad(loadCurrent))
             <template #default="{ row }"><span class="price"><i class="cny">¥</i>{{ fen2yuan(row.actualFen) }}</span></template>
           </el-table-column>
           <el-table-column label="状态" width="100">
-            <template #default="{ row }">{{ ['待确认', '已确认', '已打款', '已结算'][row.status] || '—' }}</template>
+            <!-- QA 修复：状态文案改读服务端 statusText（与导出 CSV 同源），不再前端硬编码第四套 -->
+            <template #default="{ row }">{{ row.statusText || '—' }}</template>
           </el-table-column>
           <el-table-column label="操作" width="90" fixed="right">
             <template #default="{ row }">

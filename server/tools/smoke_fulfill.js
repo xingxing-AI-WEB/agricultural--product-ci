@@ -138,7 +138,16 @@ function pickGoods(dump, shopId) {
 
     const login = await call('POST', '/api/mp/auth/login', { code: 'fulfill_code' });
     const token = login.token;
-    ok('小程序登录成功');
+    /*
+     * 2026-12-04 修：把登录用户 id 记下来，后面造历史订单必须用它。
+     *
+     * 原实现注入老路径订单时写 `userId: dump.users[0].userId`，
+     * 但种子用户（userId=1）的 openid 是空串，登录会**新建** userId=2 的用户，
+     * 于是订单挂在 1 上、请求带着 2 的 token → GET /order/detail 判「不是我的单」→ 40403。
+     * 这不是权限逻辑的问题（越权拦截是对的），是夹具用错了人。
+     */
+    const meUserId = Number(login.userInfo.userId);
+    ok('小程序登录成功（userId=' + meUserId + '）');
 
     const adminToken = await adminLogin();
     ok('运营端登录成功');
@@ -428,7 +437,8 @@ function pickGoods(dump, shopId) {
     // 老路径历史订单（fulfillType=0）：只能作为**历史数据**存在，直接写进快照来验证隔离性
     const legacyOrder = {
       orderNo: '20250801001',
-      userId: dump.users[0].userId,
+      // 必须用当前登录用户，不能拿 dump.users[0]（种子用户登录后会被新建用户顶掉）
+      userId: meUserId,
       status: 1,
       createTime: Date.now() - 3 * 3600 * 1000,
       payTime: Date.now() - 3 * 3600 * 1000 + 60000,

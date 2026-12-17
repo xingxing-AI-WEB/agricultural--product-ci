@@ -203,6 +203,12 @@ module.exports = {
         reviewSummary: goodsReviews.summaryOf(ctx.d, g.goodsId),
         // 发货地 / 时效 / 快递公司（信任区结构化参数）
         shippingInfo: shippingInfo,
+        /*
+         * 售后政策（F2）：坏果包赔窗口与普通售后窗口都以平台设置为准。
+         * 改造前商品页写死「签收后 24 小时内」，后台窗口是 7 天 —— 页面承诺
+         * 和系统判定打架，买家按页面记 24h、实际 7 天，反而多出纠纷。
+         */
+        afterSalePolicy: require('../afterSale').policyOf(ctx.d),
         isOwnGoods: merchantOwnership.ownsGoods(ctx.d, ctx.user && ctx.user.userId, g),
         promotion: promotionOf(ctx.d, g, soldOut),
         status: g.status,

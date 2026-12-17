@@ -124,6 +124,8 @@ Page({
     pageNum: 1,
     hasMore: false,
     listLoading: false,
+    /** 兑换记录加载失败（QA：data 未声明，重试态分支读不到初值） */
+    listFailed: false,
   },
 
   onLoad: function () {

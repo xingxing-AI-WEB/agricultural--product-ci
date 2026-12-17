@@ -31,13 +31,13 @@
 .fm-notice-t {
   font-size: 28rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .fm-notice-p {
   margin-top: 12rpx;
   font-size: 22rpx;
   line-height: 1.75;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .fm-notice-row {
   display: flex;
@@ -50,11 +50,11 @@
   padding: 6rpx 18rpx;
   border-radius: 999rpx;
   background: #F1E6D1;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .fm-chip-green {
-  background: #DDE9DA;
-  color: #2F5C46;
+  background: var(--green-100);
+  color: var(--green-700);
 }
 
 /* ---------- 记录时间轴 ---------- */
@@ -88,8 +88,8 @@
   width: 23rpx;
   height: 23rpx;
   border-radius: 50%;
-  background: #8FB3A0;
-  border: 5rpx solid #DDE9DA;
+  background: var(--green-300);
+  border: 5rpx solid var(--green-100);
   box-sizing: content-box;
 }
 .fm-card {
@@ -107,11 +107,11 @@
 .fm-card-t {
   font-size: 27rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .fm-card-time {
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   flex-shrink: 0;
 }
 .fm-card-mat {
@@ -120,14 +120,14 @@
   gap: 12rpx;
   margin-top: 10rpx;
   font-size: 23rpx;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .fm-card-type {
   font-size: 19rpx;
   padding: 3rpx 14rpx;
   border-radius: 999rpx;
-  background: #DDE9DA;
-  color: #2F5C46;
+  background: var(--green-100);
+  color: var(--green-700);
 }
 .fm-card-ft {
   display: flex;
@@ -138,7 +138,7 @@
   padding-top: 15rpx;
   border-top: 1rpx solid #F1E6D1;
   font-size: 21rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .fm-card-ic {
   width: 26rpx;
@@ -153,10 +153,10 @@
   padding: 23rpx 0 8rpx;
   text-align: center;
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .fm-more-fail {
-  color: #C9642F;
+  color: var(--amber-600);
 }
 
 /* ---------- 页脚 ---------- */
@@ -170,7 +170,7 @@
 .fm-foot-p {
   font-size: 21rpx;
   line-height: 1.75;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 
 
@@ -197,7 +197,7 @@
 .fm-notice-t {
   font-size: 30rpx;
   font-weight: 700;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .fm-notice-p {
   font-size: 22rpx;
@@ -207,14 +207,14 @@
 
 /* 说明卡 chip：白底 + 绿字（设计稿） */
 .fm-chip {
-  background: #FFFDF6;
-  color: #2F5C46;
+  background: var(--paper);
+  color: var(--green-700);
   border: 1rpx solid rgba(47, 92, 70, 0.16);
   font-weight: 600;
 }
 .fm-chip-green {
-  background: #FFFDF6;
-  color: #2F5C46;
+  background: var(--paper);
+  color: var(--green-700);
 }
 
 /* 时间轴：左侧竖线 + 圆点（首个实心，其余空心） */
@@ -233,13 +233,13 @@
   width: 26rpx;
   height: 26rpx;
   border-radius: 50%;
-  background: #FFFDF6;
+  background: var(--paper);
   border: 2rpx solid #C9C0AC;
   box-sizing: border-box;
 }
 .fm-dot.is-first {
-  background: #4A7A60;
-  border-color: #4A7A60;
+  background: var(--green-500);
+  border-color: var(--green-500);
 }
 
 /* 记录卡：三行「材料/审核人/用途」 */
@@ -249,7 +249,7 @@
 .fm-card-t {
   font-size: 28rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .fm-card-time {
   font-size: 21rpx;
@@ -257,7 +257,7 @@
 .fm-card-line {
   font-size: 22rpx;
   line-height: 1.75;
-  color: #7A6C58;
+  color: var(--ink-2);
   margin-top: 8rpx;
 }
 
@@ -270,6 +270,6 @@
 }
 .fm-foot-p {
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   line-height: 1.7;
 }

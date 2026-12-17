@@ -126,9 +126,21 @@ defineExpose({ open })
         </el-descriptions-item>
         <el-descriptions-item label="退款类型">{{ detail.refundScenarioText || '仅退款（不退货）' }}</el-descriptions-item>
         <el-descriptions-item label="退款原因">{{ detail.refundReason || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="原因分类">{{ detail.refundCategoryText || '-' }}</el-descriptions-item>
         <el-descriptions-item label="买家诉求">{{ detail.refundRemark || '-' }}</el-descriptions-item>
         <el-descriptions-item label="凭证图">
-          <img v-if="detail.refundVoucher" class="voucher" :src="detail.refundVoucher" alt="售后凭证" />
+          <div v-if="detail.refundImages && detail.refundImages.length" class="voucher-list">
+            <el-image
+              v-for="(img, i) in detail.refundImages"
+              :key="i"
+              class="voucher"
+              :src="img"
+              :preview-src-list="detail.refundImages"
+              :initial-index="i"
+              preview-teleported
+              fit="cover"
+            />
+          </div>
           <span v-else class="text-dim">无</span>
         </el-descriptions-item>
         <el-descriptions-item label="申请时间">
@@ -195,6 +207,12 @@ defineExpose({ open })
   object-fit: cover;
   border-radius: var(--radius-md);
   border: 1px solid hsl(var(--border));
+}
+
+.voucher-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .remark-wrap {

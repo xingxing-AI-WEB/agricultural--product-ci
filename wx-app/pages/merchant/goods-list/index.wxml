@@ -82,7 +82,15 @@
           data-status="{{item.status}}"
           bindtap="onToggle"
         >
-          <view wx:if="{{item.status !== 2 && item.reviewStatus !== 'pending'}}" class="ic ic-shrink-green mg-op-ic"></view>
+          <!--
+            2026-12-14 修复图标语义：
+            · 在上架（要下架）：减号圆 ic-offline-green（通用「停用」语义，
+              原来用 ic-shrink-green 四角收缩箭头，用户反馈「不符合常规认知」）
+            · 在下架（要上架）：向上箭头 ic-arrow-up-green
+            · 待复核/已修改：不给图标，只留文字，避免语义混淆
+          -->
+          <view wx:if="{{item.status === 1}}" class="ic ic-offline-green mg-op-ic"></view>
+          <view wx:elif="{{item.status !== 2 && item.reviewStatus !== 'pending'}}" class="ic ic-arrow-up-green mg-op-ic"></view>
           <text>{{toggling === item.goodsId ? '处理中' : ((item.status === 2 || item.reviewStatus === 'pending') ? '修改并重新提审' : (item.status === 1 ? '下架' : '上架'))}}</text>
         </view>
       </view>

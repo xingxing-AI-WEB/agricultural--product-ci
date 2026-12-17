@@ -18,8 +18,8 @@
   padding: 18rpx 22rpx;
   margin-bottom: 20rpx;
   border-radius: 12rpx;
-  background: #DDE9DA;
-  color: #2F5C46;
+  background: var(--green-100);
+  color: var(--green-700);
   font-size: 22rpx;
 }
 .or-all-ic {
@@ -28,8 +28,8 @@
 }
 
 .or-card {
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
   border-radius: 20rpx;
   box-shadow: 0 4rpx 0 rgba(230, 215, 188, 0.42);
   padding: 24rpx;
@@ -55,12 +55,12 @@
 .or-nm {
   font-size: 26rpx;
   line-height: 1.45;
-  color: #3B3226;
+  color: var(--ink);
 }
 .or-spec {
   margin-top: 8rpx;
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 .or-rate-row {
@@ -84,11 +84,11 @@
   padding: 2rpx;
 }
 .or-star.on {
-  color: #D9A83F;
+  color: var(--gold-500);
 }
 .or-rate-tip {
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .or-ta {
   width: 100%;
@@ -96,12 +96,12 @@
   margin-top: 16rpx;
   padding: 16rpx 18rpx;
   box-sizing: border-box;
-  background: #FBF6E8;
-  border: 1rpx solid #E6D7BC;
+  background: var(--cream);
+  border: 1rpx solid var(--line);
   border-radius: 12rpx;
   font-size: 24rpx;
   line-height: 1.7;
-  color: #3B3226;
+  color: var(--ink);
 }
 .or-ph {
   color: #C9BFAC;
@@ -118,7 +118,7 @@
 }
 .or-done-lb {
   font-size: 22rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .or-done .or-star {
   font-size: 32rpx;
@@ -126,8 +126,8 @@
 .or-done-tip {
   margin-left: auto;
   font-size: 20rpx;
-  color: #A8842F;
-  background: #F8EBCB;
+  color: var(--gold-700);
+  background: var(--gold-100);
   border-radius: 5rpx;
   padding: 2rpx 10rpx;
 }
@@ -135,7 +135,7 @@
   margin-top: 12rpx;
   font-size: 23rpx;
   line-height: 1.8;
-  color: #3B3226;
+  color: var(--ink);
 }
 .or-reply {
   margin-top: 14rpx;
@@ -146,21 +146,21 @@
 .or-reply-lb {
   display: block;
   font-size: 20rpx;
-  color: #2F5C46;
+  color: var(--green-700);
   font-weight: 600;
   margin-bottom: 4rpx;
 }
 .or-reply-tx {
   font-size: 22rpx;
   line-height: 1.7;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 
 .or-note {
   padding: 10rpx 4rpx 24rpx;
   font-size: 20rpx;
   line-height: 1.7;
-  color: #A79A84;
+  color: var(--ink-3);
   text-align: center;
 }
 .or-fill {
@@ -181,8 +181,8 @@
   padding: 20rpx 0;
   text-align: center;
   border-radius: 14rpx;
-  background: linear-gradient(180deg, #4A7A60 0%, #2F5C46 70%, #234535 100%);
-  color: #FFFDF6;
+  background: linear-gradient(180deg, var(--green-500) 0%, var(--green-700) 70%, var(--green-900) 100%);
+  color: var(--paper);
   font-size: 28rpx;
   font-weight: 700;
   letter-spacing: 2rpx;
@@ -243,9 +243,9 @@
 
 /* 卡片：浅底圆角 */
 .or-card {
-  background: #FFFDF6;
+  background: var(--paper);
   border-radius: 24rpx;
-  border-color: #E6D7BC;
+  border-color: var(--line);
   padding: 26rpx;
   margin: 0 27rpx 22rpx;
 }
@@ -264,12 +264,12 @@
 .or-nm {
   font-size: 30rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
 }
 .or-spec {
   margin-top: 8rpx;
   font-size: 23rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .or-price {
   flex-shrink: 0;
@@ -310,7 +310,7 @@
 }
 .or-scale-t {
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 /* 文本框：浅米底 + 右下字数 */
@@ -326,7 +326,7 @@
   min-height: 170rpx;
   font-size: 25rpx;
   line-height: 1.6;
-  color: #3B3226;
+  color: var(--ink);
   background: transparent;
 }
 .or-desc-count {
@@ -334,7 +334,7 @@
   right: 20rpx;
   bottom: 16rpx;
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 /* 已评价态 */
@@ -348,7 +348,7 @@
 }
 .or-done-lb {
   font-size: 25rpx;
-  color: #3B3226;
+  color: var(--ink);
 }
 .or-stars-read {
   display: flex;
@@ -359,14 +359,14 @@
   padding: 4rpx 16rpx;
   border-radius: 999rpx;
   background: #F1E6D1;
-  color: #7A6C58;
+  color: var(--ink-2);
   font-size: 21rpx;
 }
 .or-done-content {
   margin-top: 14rpx;
   font-size: 24rpx;
   line-height: 1.7;
-  color: #3B3226;
+  color: var(--ink);
 }
 .or-reply {
   margin-top: 14rpx;
@@ -378,7 +378,7 @@
   display: block;
   font-size: 21rpx;
   font-weight: 700;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .or-reply-tx {
   display: block;
@@ -392,7 +392,7 @@
 .or-note {
   text-align: center;
   font-size: 23rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   padding: 10rpx 0 20rpx;
 }
 /* 旧的底部留白不再需要（改为装饰区） */

@@ -84,4 +84,16 @@
 
   <view class="slogan anim-5">{{content.footTip}}</view>
 
+  <!--
+    开屏活动位（设计稿 M52 / 运营端 A45 配置）。
+    2026-12-04 补：运营端能配、后端下发，但此前小程序零处消费，属假开关。
+    只在 splashCampaignEnabled=1 且 url 非空时渲染。
+    catchtap 必须用 catch（不是 bind）：页面根节点 bindtap="skip"，用 bind 会被冒泡抢走。
+  -->
+  <view wx:if="{{campaign.show}}" class="campaign" catchtap="openCampaign">
+    <view class="campaign-tag serif">活动</view>
+    <text class="campaign-t">点击查看正在进行中的公益行动</text>
+    <view class="campaign-ic ic ic-chevron-right-green"></view>
+  </view>
+
 </view>

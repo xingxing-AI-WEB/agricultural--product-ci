@@ -12,6 +12,9 @@ const auth = require('../../utils/auth');
 const config = require('../../config/index');
 const money = require('../../utils/money');
 const track = require('../../utils/track');
+// 统一支付入口：mode 由服务端 /payment/prepare 下发（QA 严重项修复，
+// 此前本页自己分支客户端 config.mock.pay）
+const payment = require('../../utils/payment');
 // 地区文本去重（直辖市省名市名同名 → 压成「天津市武清区」）
 const regionUtil = require('../../utils/region');
 
@@ -39,6 +42,8 @@ Page({
     remark: '',
     submitting: false,
     loading: true,
+    /** 首屏商品/地址拉取失败（2026-12-07）：true 时整页显示重试态 */
+    loadFailed: false,
     totalFen: 0,
     freightFen: 0,
     payFen: 0,
@@ -58,6 +63,8 @@ Page({
   onLoad: function (query) {
     const q = query || {};
     this._from = q.from || 'buynow';
+    // 内容归因（S3）：来源故事视频 id，下单时随订单定格
+    this._sourceStoryVideoId = q.storyVideoId || '';
     this._buyNow = {
       goodsId: q.goodsId || '',
       skuId: q.skuId || '',
@@ -82,6 +89,16 @@ Page({
 
   onUnload: function () {
     track.flushOnUnload();
+  },
+
+  /**
+   * 重试（2026-12-07）：首屏失败后由 wxml 的重试按钮调用。
+   * 只重跑数据加载，不改已选地址/备注。
+   */
+  onRetry: function () {
+    this.setData({ loadFailed: false, loading: true });
+    this.loadItems();
+    this.loadAddress();
   },
 
   /* ---------------- 数据 ---------------- */
@@ -124,12 +141,17 @@ Page({
           self.setItems(items);
         })
         .catch(function () {
-          self.setData({ loading: false });
+          /*
+           * 2026-12-07：原来只 setData({loading:false})，用户看到的是
+           * 一个「合计 ¥0.00 + 提交订单」的空结算页，点提交才被拦。
+           * 现在置 loadFailed，wxml 渲染整页重试态。
+           */
+          self.setData({ loading: false, loadFailed: true });
         });
     }
 
     // 既不是购物车也不是直购：一律当作缺参，别渲染一个空结算页
-    this.setData({ loading: false });
+    this.setData({ loading: false, loadFailed: true });
     wx.showToast({ title: '商品信息不全，请重新选择', icon: 'none' });
     return Promise.resolve();
   },
@@ -450,6 +472,10 @@ Page({
           shopId: self.data.shopId,
           useLoveDeduct: !!self.data.useLoveDeduct,
         };
+        // 内容归因（S3）：来源视频（有则带，服务端会校验是否已发布）
+        if (self._sourceStoryVideoId) {
+          payload.sourceStoryVideoId = Number(self._sourceStoryVideoId);
+        }
         if (self.data.fulfillType === 2 && self.data.address) {
           payload.addressId = self.data.address.addressId;
         }
@@ -472,11 +498,14 @@ Page({
         // 支付完成先进「助农凭证」：这一屏是整套体验的收口（原型 v2）。
         // P0 修复（2026-11-05）：支付取消/失败不再进成功凭证页（用户没付钱
         // 却看到「支付成功·这一单帮到了…」是误导），改跳订单详情继续支付。
-        if (r.paid) {
-          wx.redirectTo({ url: '/pages/pay-result/index?orderNo=' + orderNo });
+        // QA 严重项修复：paying（收银台调起成功、等服务端通知）此前直接跳订单详情，
+        // 「助农凭证」页在真实支付链路里永远到不了 —— 现在统一进 pay-result，
+        // 由该页轮询 receipt（服务端支付通知到达后快照才存在）。
+        if (r.paid || r.paying) {
+          wx.redirectTo({ url: '/pages/pay-result/index?orderNo=' + orderNo + '&paying=' + (r.paying ? '1' : '0') });
         } else {
           wx.showToast({
-            title: r.paying ? '支付结果确认中，请稍后刷新' : '支付未完成，可在订单中继续支付',
+            title: r.cancelled ? '已取消支付' : '支付未完成，可在订单中继续支付',
             icon: 'none',
             duration: 2200,
           });
@@ -491,53 +520,18 @@ Page({
       });
   },
 
-  /** 统一返回 { orderNo, paid }：paid=false 时由调用方跳订单详情而非成功凭证页 */
+  /**
+   * 统一支付入口（QA 严重项修复）：
+   * 此前本页自己分支 `config.mock.pay`（客户端开关）而不是服务端 pay.mode ——
+   * 生产环境一旦客户端配置残留 mock 分支，真实支付单会被当 mock 单处理。
+   * 现在统一走 utils/payment.js 的 requestPayment：mode 由服务端
+   * /payment/prepare 下发（mock → 服务端模拟通知；wechat → wx.requestPayment）。
+   */
   mockPayOrRealPay: function (res) {
     const orderNo = res.orderNo;
-    if (config.mock.pay) {
-      return new Promise(function (resolve) {
-        wx.showLoading({ title: '支付中', mask: true });
-        setTimeout(function () {
-          api
-            .payOrder({ orderNo: orderNo })
-            .then(function () {
-              wx.hideLoading();
-              track.track('pay_result', { orderNo: orderNo, result: 'success' }, 'order-confirm');
-              wx.showToast({ title: '支付成功', icon: 'success' });
-              resolve({ orderNo: orderNo, paid: true });
-            })
-            .catch(function () {
-              wx.hideLoading();
-              track.track('pay_result', { orderNo: orderNo, result: 'fail' }, 'order-confirm');
-              resolve({ orderNo: orderNo, paid: false });
-            });
-        }, 700);
-      });
-    }
-
-    // 真实微信支付：先由服务端下单并签名，客户端不自行拼接支付参数。
-    return new Promise(function (resolve) {
-      api.preparePayment({ orderNo: orderNo })
-        .then(function (pay) {
-          wx.requestPayment({
-            timeStamp: pay.timeStamp,
-            nonceStr: pay.nonceStr,
-            package: pay.package,
-            signType: pay.signType || 'RSA',
-            paySign: pay.paySign,
-            success: function () {
-              // 支付成功只表示调起成功，订单状态以服务端支付通知为准。
-              resolve({ orderNo: orderNo, paid: false, paying: true });
-            },
-            fail: function () {
-              track.track('pay_result', { orderNo: orderNo, result: 'fail' }, 'order-confirm');
-              resolve({ orderNo: orderNo, paid: false });
-            },
-          });
-        })
-        .catch(function () {
-          resolve({ orderNo: orderNo, paid: false });
-        });
+    return payment.requestPayment(orderNo).then(function (r) {
+      if (r.paid) track.track('pay_result', { orderNo: orderNo, result: 'success' }, 'order-confirm');
+      return r;
     });
   },
 });

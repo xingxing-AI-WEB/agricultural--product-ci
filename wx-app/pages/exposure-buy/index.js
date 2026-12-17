@@ -149,7 +149,17 @@ Page({
         wx.showToast({ title: '支付成功', icon: 'success' });
         return self.load();
       })
-      .catch(function () {})
+      .catch(function (err) {
+        /*
+         * QA 一般项：曝光位支付失败此前是空 catch —— 用户点了「去支付」，
+         * 按钮解锁但没有任何提示，不知道这一单到底付上了没有。
+         */
+        wx.showToast({
+          title: (err && err.message) || '支付未完成，请重试',
+          icon: 'none',
+          duration: 2200,
+        });
+      })
       .then(function () { self.setData({ payingNo: '' }); });
   },
 

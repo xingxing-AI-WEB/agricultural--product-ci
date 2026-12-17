@@ -7,13 +7,13 @@
 
 .page {
   min-height: 100vh;
-  background: #FBF6E8;
+  background: var(--cream);
 }
 
 /* ---------------- 页签栏 ---------------- */
 .mo-tabbar {
   position: relative;
-  background: #FBF6E8;
+  background: var(--cream);
   border-bottom: 1rpx solid #EFE7D8;
 }
 .mo-tabs {
@@ -32,10 +32,10 @@
 }
 .mo-tab-t {
   font-size: 26rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .mo-tab.on .mo-tab-t {
-  color: #2F5C46;
+  color: var(--green-700);
   font-weight: 700;
 }
 .mo-tab.on::after {
@@ -47,7 +47,7 @@
   width: 56rpx;
   height: 6rpx;
   border-radius: 4rpx;
-  background: #2F5C46;
+  background: var(--green-700);
 }
 /* 数量角标 */
 .mo-tab-badge {
@@ -55,8 +55,8 @@
   height: 30rpx;
   padding: 0 8rpx;
   border-radius: 999rpx;
-  background: #C9642F;
-  color: #FFFDF6;
+  background: var(--amber-600);
+  color: var(--paper);
   font-size: 19rpx;
   font-weight: 700;
   line-height: 30rpx;
@@ -99,8 +99,8 @@
 .mo-card {
   margin-bottom: 22rpx;
   padding: 26rpx 26rpx 22rpx;
-  background: #FFFDF6;
-  border: 1rpx solid #E6D7BC;
+  background: var(--paper);
+  border: 1rpx solid var(--line);
   border-radius: 24rpx;
 }
 .mo-hd {
@@ -123,11 +123,11 @@
 }
 .mo-st-1 {
   background: #FDF1E0;
-  color: #C9642F;
+  color: var(--amber-600);
 }
 .mo-st-2 {
   background: #E4EFE7;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .mo-st-5 {
   background: #FBEAE3;
@@ -136,7 +136,7 @@
 .mo-st-3,
 .mo-st-4 {
   background: #F1E6D1;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 
 /* 商品缩略图横排 */
@@ -168,7 +168,7 @@
 .mo-count {
   flex: 0 0 auto;
   font-size: 24rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 
 /* 收件信息卡 */
@@ -195,7 +195,7 @@
 }
 .mo-amt-lb {
   font-size: 24rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
   margin-left: auto;
 }
 .mo-amt {
@@ -207,8 +207,8 @@
   margin-left: 24rpx;
   padding: 16rpx 34rpx;
   border-radius: 999rpx;
-  background: #2F5C46;
-  color: #FFFDF6;
+  background: var(--green-700);
+  color: var(--paper);
   font-size: 25rpx;
   font-weight: 600;
 }
@@ -216,9 +216,9 @@
   opacity: 0.6;
 }
 .mo-btn-ghost {
-  background: #FFFDF6;
-  border: 1rpx solid #2F5C46;
-  color: #2F5C46;
+  background: var(--paper);
+  border: 1rpx solid var(--green-700);
+  color: var(--green-700);
 }
 .mo-btn-refund {
   background: #C0442F;
@@ -238,19 +238,19 @@
 }
 .mo-remind-t {
   font-size: 26rpx;
-  color: #C9642F;
+  color: var(--amber-600);
   font-weight: 600;
 }
 .mo-more {
   text-align: center;
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
   padding: 24rpx 0;
 }
 .mo-empty {
   padding: 120rpx 0;
   text-align: center;
-  color: #7A6C58;
+  color: var(--ink-2);
   font-size: 25rpx;
 }
 
@@ -282,6 +282,6 @@
   width: 28rpx;
   height: 28rpx;
   border-radius: 50% 0 50% 50%;
-  background: #C9642F;
+  background: var(--amber-600);
   transform: rotate(-16deg);
 }

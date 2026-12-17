@@ -5,7 +5,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { farmerApi, farmerVideoApi, type FarmerDetail } from '@/api/farmer'
 import { storyVideoApi, type StoryVideoItem } from '@/api/storyVideo'
 import { abortChunkUpload, fileFingerprint, UploadAborted } from '@/utils/uploadChunk'
-import { CERT_STATUS, FARMER_MATERIAL_TYPES, PERM, type Tone } from '@/config/constants'
+import { BIZ, CERT_STATUS, FARMER_MATERIAL_TYPES, PERM, type Tone } from '@/config/constants'
 import { fen2yuan, formatAmountCompact } from '@/utils/money'
 import { safeUrl } from '@/utils/safe'
 // 地区文本去重（直辖市省名市名同名 → 压成「天津市武清区」）
@@ -375,7 +375,7 @@ async function loadPublishedVideos(): Promise<void> {
       farmerId: farmerId.value,
       status: 'published',
       pageNum: 1,
-      pageSize: 100,
+      pageSize: BIZ.MAX_PAGE_SIZE,
     })
     publishedVideos.value = res.list
       .sort((a, b) => Number(b.publishTime || 0) - Number(a.publishTime || 0))

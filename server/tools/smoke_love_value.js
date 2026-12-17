@@ -1,4 +1,4 @@
-process.env.XZ_MFA_DEMO_CODE = '123456';
+﻿process.env.XZ_MFA_DEMO_CODE = '123456';
 /**
  * 爱心值账户与流水自测（T5）
  *
@@ -316,7 +316,7 @@ function mkOrder(no, userId, receiveDaysAgo) {
     assert.strictEqual(code9, 40090, '签到积分不可换零钱，应 40090');
     ok('兑换拦截：总余额 110，但签到积分 100 不可兑 → 40090');
 
-    loveValue.donateApply(dGift, 1, { amount: 50, targetFarmerId: 1 });
+    loveValue.donateApply(dGift, 1, { amount: 50, targetFarmerId: 1, agreementAccepted: true });
     sum9 = loveValue.summaryOf(dGift, 1);
     assert.strictEqual(sum9.balance, 60);
     assert.strictEqual(sum9.giftBalance, 50, '捐赠优先消耗签到积分');
@@ -546,6 +546,9 @@ function mkOrder(no, userId, receiveDaysAgo) {
     assert.strictEqual(sum.monthIn, 400, '本月累计应为 400');
     assert.strictEqual(sum.loveRate, 10, '应下发汇率');
     assert.strictEqual(sum.withdrawEnabled, false, '不开放提现（唯一出口是换零钱）');
+    // L8（2026-12-15）：summary 必带有效期的展示字段（老字段不回归）
+    assert.strictEqual(sum.loveExpireDays, 0, '默认不设有效期（0=永久）');
+    assert.strictEqual(sum.expiringLove, 0, '未配置有效期时无临期提示');
     ok('GET /love/summary：余额 400 / 本月累计 400 / 汇率 10（提现关闭）');
 
     // 到账提醒必须真的能送到 C 端：解冻是扫描触发的，用户不会主动刷新爱心值页

@@ -111,4 +111,39 @@ $font-serif: 'Noto Serif SC', 'Source Han Serif SC', Georgia, 'Times New Roman',
   --fw-regular: 400;
   --fw-medium: 500;
   --fw-bold: 600;
+
+  /*
+   * ------------------------------ 历史别名补登记（2026-12-04） ------------------------------
+   *
+   * 下面这批变量被页面引用，但**从未在 var.scss 里定义过**，
+   * 一直靠 `var(--xxx, #硬编码)` 的 fallback 渲染。
+   * 问题不是「会报错」（CSS 变量缺失是静默降级），而是：
+   *   ① fallback 值与 shadcn 色阶不一致 —— 例如 --amber 的 fallback #c96a20
+   *      与 $amber-600 #b45309 是两个颜色，同一个「预警橙」在页面上出现两种色；
+   *   ② 这些变量无法被主题覆盖，改 var.scss 对它们无效；
+   *   ③ 设计系统文档要求「不得引入新色值，全部走 var.scss」，靠 fallback 等于绕过约束。
+   *
+   * 处理方式：按语义映射到已有色阶，**不改任何页面的 fallback**（改不到的地方仍能降级），
+   * 只是让变量真的存在、且取值与设计系统一致。
+   */
+  /* 预警橙：映射到 $amber-600（价格/警示统一色） */
+  --amber: #{$amber-600};
+  --warning: #{$amber-600};
+  --warn-bg: #{$amber-100};
+  /* 品牌绿中间阶：$green-500 即原来的「600」视觉 */
+  --green-600: #{$green-500};
+  /* 金色（KPI 演示卡）：取自设计稿 A25/A27 的金色强调，暂挂 amber-600 */
+  --gold-700: #{$amber-600};
+  /* 文字阶补齐（zinc 连续阶）：ink-1 比 ink 略浅、ink-4 比 ink-3 更弱 */
+  --ink-1: #{$ink-2};
+  --ink-4: #{$ink-3};
+  /* 表面 / 底色二级 */
+  --surface: #{$paper};
+  --bg-2: #{$bg};
+  /* 错误底色：复用 $red-100 */
+  --red-bg: #{$red-100};
+  /* 描边深一档（用于内阴影强调）：zinc-300 通道值 */
+  --border-color-dark: 240 5% 84%;
+  /* 输入占位：zinc-400 通道值 */
+  --text-color-placeholder: 240 5% 65%;
 }

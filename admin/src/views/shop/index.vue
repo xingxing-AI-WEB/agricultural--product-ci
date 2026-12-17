@@ -22,6 +22,7 @@ import { shopApi, type ShopListItem, type ShopDetail, type ShopSavePayload, type
 import { freightApi, type FreightTemplate } from '@/api/freight'
 import { farmerApi } from '@/api/farmer'
 import {
+  BIZ,
   PERM,
   SHOP_STATUS,
   SHOP_TYPE_OPTIONS,
@@ -244,7 +245,7 @@ const editorMode = ref<'create' | 'edit'>('create')
 const farmerOptions = ref<{ id: number; name: string; region: string }[]>([])
 async function loadFarmerOptions(): Promise<void> {
   try {
-    const res = await farmerApi.list({ pageSize: 200 })
+    const res = await farmerApi.list({ pageSize: BIZ.MAX_PAGE_SIZE })
     farmerOptions.value = res.list.map((f) => ({ id: f.id, name: f.name, region: f.region || '' }))
   } catch {
     farmerOptions.value = []

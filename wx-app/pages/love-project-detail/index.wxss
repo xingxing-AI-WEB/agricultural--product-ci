@@ -1,43 +1,61 @@
-.pd-state { padding: 180rpx 30rpx; text-align: center; color: #7A6C58; }
-.pd-hero { position: relative; height: 380rpx; background: #EFE9DC; }
+.pd-state { padding: 180rpx 30rpx; text-align: center; color: var(--ink-2); }
+/* overflow:hidden 兜底：装饰/遮罩一旦超框就直接裁掉，不会盖住下面的卡片 */
+.pd-hero { position: relative; height: 380rpx; background: #EFE9DC; overflow: hidden; }
 .pd-cover { width: 100%; height: 100%; }
 .pd-hero-mask { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 30%, rgba(26,45,35,.78)); }
-.pd-hero-tx { position: absolute; left: 32rpx; right: 32rpx; bottom: 32rpx; color: #FFFDF6; }
+.pd-hero-tx { position: absolute; left: 32rpx; right: 32rpx; bottom: 32rpx; color: var(--paper); }
 .pd-title { font-size: 42rpx; font-weight: 700; }
 .pd-sub { margin-top: 8rpx; font-size: 24rpx; opacity: .88; }
-.pd-card { margin: 22rpx 28rpx; padding: 26rpx; background: #FFFDF6; border: 1rpx solid #E6D7BC; border-radius: 22rpx; }
+.pd-card { margin: 22rpx 28rpx; padding: 26rpx; background: var(--paper); border: 1rpx solid var(--line); border-radius: 22rpx; }
 .pd-intro { font-size: 25rpx; line-height: 1.8; color: #5D5142; }
 .pd-bar { margin-top: 22rpx; height: 12rpx; border-radius: 8rpx; background: #EFE9DC; overflow: hidden; }
-.pd-bar-in { height: 100%; background: #C9642F; }
+.pd-bar-in { height: 100%; background: var(--amber-600); }
 .pd-stats { display: flex; margin-top: 22rpx; }
-.pd-stats view { flex: 1; display: flex; flex-direction: column; align-items: center; }
-.pd-stats b { font-size: 28rpx; color: #234535; }
-.pd-stats text { margin-top: 4rpx; font-size: 20rpx; color: #A79A84; }
-.pd-sec-t { font-size: 29rpx; font-weight: 700; color: #3B3226; margin-bottom: 18rpx; }
+/*
+ * 2026-12-07：原来用 `.pd-stats view` / `.pd-stats b` 这类标签选择器，
+ * 但 <b> 不是 WXML 内置组件（真机上是未知标签，`.pd-stats b` 不生效）——
+ * 三个数字退回默认字号，「¥68,420 已筹 ¥100,000 目标 1286 人支持」挤成一行。
+ * 改成 class 选择器，三列排版才真正落地。
+ */
+.pd-stat { flex: 1; display: flex; flex-direction: column; align-items: center; }
+.pd-stat-n { font-size: 28rpx; font-weight: 700; color: var(--green-900); }
+.pd-stat-k { margin-top: 4rpx; font-size: 20rpx; color: var(--ink-3); }
+.pd-sec-t { font-size: 29rpx; font-weight: 700; color: var(--ink); margin-bottom: 18rpx; }
 .pd-outcome,.pd-update { display: flex; gap: 14rpx; margin-bottom: 20rpx; }
 .pd-outcome .ic { width: 28rpx; height: 28rpx; flex: 0 0 auto; margin-top: 4rpx; }
-.pd-outcome text,.pd-update text { display: block; margin-top: 5rpx; font-size: 21rpx; color: #A79A84; }
-.pd-dot { width: 14rpx; height: 14rpx; margin-top: 10rpx; border-radius: 50%; background: #C9642F; flex: 0 0 auto; }
-.pd-empty { color: #A79A84; font-size: 23rpx; }
-.pd-balance { font-size: 23rpx; color: #7A6C58; }
+.pd-outcome text,.pd-update text { display: block; margin-top: 5rpx; font-size: 21rpx; color: var(--ink-3); }
+.pd-dot { width: 14rpx; height: 14rpx; margin-top: 10rpx; border-radius: 50%; background: var(--amber-600); flex: 0 0 auto; }
+.pd-empty { color: var(--ink-3); font-size: 23rpx; }
+/* L4 受益农户：头像首字 + 名称 + 地区/类别（只展示公示字段，不含联系方式） */
+.pd-benef { display: flex; align-items: center; gap: 16rpx; margin-bottom: 20rpx; }
+.pd-benef-av {
+  width: 64rpx; height: 64rpx; flex: 0 0 auto;
+  border-radius: 50%; background: #E7EFE6; color: var(--green-700);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 27rpx; font-weight: 600;
+}
+.pd-benef-main { flex: 1; min-width: 0; }
+.pd-benef-n { font-size: 25rpx; color: var(--ink); }
+.pd-benef-m { margin-top: 4rpx; font-size: 21rpx; color: var(--ink-3); }
+.pd-balance { font-size: 23rpx; color: var(--ink-2); }
 /* 分桶明细小字（P1）：总数下方的一行口径说明 */
-.pd-balance-sub { margin-top: 6rpx; font-size: 21rpx; color: #A79A84; }
+.pd-balance-sub { margin-top: 6rpx; font-size: 21rpx; color: var(--ink-3); }
 .pd-tip { margin-top: 16rpx; padding: 18rpx; background: #FBF3E2; color: #8A6A3B; border-radius: 12rpx; font-size: 23rpx; }
 /* 差额提示（R4）：pd-tip 的警示变体 */
-.pd-tip.warn { background: #FBEAE6; color: #C0392B; }
+.pd-tip.warn { background: #FBEAE6; color: var(--red); }
 .pd-input-row { margin-top: 20rpx; display: flex; align-items: center; gap: 16rpx; }
-.pd-input { flex: 1; height: 84rpx; padding: 0 20rpx; background: #FBF6E8; border: 1rpx solid #E6D7BC; border-radius: 14rpx; }
+.pd-input { flex: 1; height: 84rpx; padding: 0 20rpx; background: var(--cream); border: 1rpx solid var(--line); border-radius: 14rpx; }
 /* 快捷档（R5）：1/5/20/50/全部，页面胶囊语言 */
 .pd-tiers { margin-top: 18rpx; display: flex; flex-wrap: wrap; gap: 14rpx; }
-.pd-tier { font-size: 22rpx; color: #2F5C46; border: 1rpx solid #BED9C9; border-radius: 999rpx; padding: 8rpx 24rpx; background: #FFFDF6; }
+.pd-tier { font-size: 22rpx; color: var(--green-700); border: 1rpx solid #BED9C9; border-radius: 999rpx; padding: 8rpx 24rpx; background: var(--paper); }
 /* 差额引导（R4）：「去赚暖心值」实心为推荐出路，「捐出全部可用」描边防误触全捐 */
 .pd-guide { margin-top: 16rpx; display: flex; gap: 14rpx; }
-.pd-guide-btn { flex: 1; height: 68rpx; display: flex; align-items: center; justify-content: center; font-size: 23rpx; border-radius: 999rpx; border: 1rpx solid rgba(47, 92, 70, 0.35); color: #2F5C46; background: #FFFDF6; }
-.pd-guide-btn.pri { background: #2F5C46; border-color: #2F5C46; color: #FFFDF6; font-weight: 600; }
-.pd-calc { margin-top: 12rpx; color: #C9642F; font-size: 23rpx; }
-.pd-all-projects { margin-top: 22rpx; text-align: center; color: #2F5C46; font-size: 24rpx; }
+.pd-guide-btn { flex: 1; height: 68rpx; display: flex; align-items: center; justify-content: center; font-size: 23rpx; border-radius: 999rpx; border: 1rpx solid rgba(47, 92, 70, 0.35); color: var(--green-700); background: var(--paper); }
+.pd-guide-btn.pri { background: var(--green-700); border-color: var(--green-700); color: var(--paper); font-weight: 600; }
+.pd-calc { margin-top: 12rpx; color: var(--amber-600); font-size: 23rpx; }
+.pd-all-projects { margin-top: 22rpx; text-align: center; color: var(--green-700); font-size: 24rpx; }
 .pd-my-love { margin-top: 16rpx; text-align: center; color: #8A6A3B; font-size: 23rpx; }
-.pd-submit { height: 96rpx; line-height: 96rpx; text-align: center; color: #FFFDF6; background: #2F5C46; font-size: 28rpx; font-weight: 700; }
+.pd-submit { height: 96rpx; line-height: 96rpx; text-align: center; color: var(--paper); background: var(--green-700); font-size: 28rpx; font-weight: 700; }
 .pd-submit.disabled { color: #9C9486; background: #E9E4D8; font-weight: 500; }
 
 

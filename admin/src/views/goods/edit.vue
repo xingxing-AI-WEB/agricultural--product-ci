@@ -5,7 +5,7 @@ import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'elem
 import { goodsApi, type SkuItem, type GoodsMediaItem, type BannedWordItem } from '@/api/goods'
 import { farmerApi, type FarmerListItem } from '@/api/farmer'
 import { aiApi } from '@/api/ai'
-import { CATEGORIES, CATEGORIES_BY_NATURE, PERM } from '@/config/constants'
+import { BIZ, CATEGORIES, CATEGORIES_BY_NATURE, PERM } from '@/config/constants'
 // 地区文本去重（直辖市省名市名同名 → 压成「天津市武清区」，需求2）
 import { dedupeRegionText } from '@/utils/region'
 import { useUserStore } from '@/store/user'
@@ -222,6 +222,14 @@ const weightKg = computed(() => {
   return g ? String(Number((g / 1000).toFixed(3))) : ''
 })
 
+/**
+ * QA 严重项：多规格商品的真实库存 = 各 SKU 库存之和（服务端 goodsSku.js:86 就这么覆盖的）。
+ * 表单顶部的「库存」框对这类商品是无效输入，这里显式展示汇总值。
+ */
+const skuStockTotal = computed(() =>
+  form.skus.reduce((sum, s) => sum + (Number(s.stock) || 0), 0),
+)
+
 function onWeightInput(raw: string | number): void {
   const text = String(raw == null ? '' : raw).trim()
   if (!text) {
@@ -311,7 +319,7 @@ async function loadDetail(): Promise<void> {
 
 async function loadBannedWords(): Promise<void> {
   try {
-    const res = await goodsApi.bannedWords({ enabled: 1, pageNum: 1, pageSize: 500 })
+    const res = await goodsApi.bannedWords({ enabled: 1, pageNum: 1, pageSize: BIZ.MAX_PAGE_SIZE })
     bannedWordItems.value = res.list || []
     bannedWordsLoaded.value = true
   } catch {
@@ -322,7 +330,7 @@ async function loadBannedWords(): Promise<void> {
 
 async function loadFarmers(): Promise<void> {
   if (isMerchant.value) return
-  const res = await farmerApi.list({ certStatus: 1, pageNum: 1, pageSize: 100 })
+  const res = await farmerApi.list({ certStatus: 1, pageNum: 1, pageSize: BIZ.MAX_PAGE_SIZE })
   farmers.value = res.list
 }
 
@@ -377,9 +385,14 @@ async function save(): Promise<void> {
   }
   const priceParsed = parsePriceInput(form.priceInput)
   const stockParsed = parseStockInput(form.stockInput)
-  if (!priceParsed.ok || !stockParsed.ok) return
+  /*
+   * QA 严重项：多规格商品的库存以 SKU 汇总为准（服务端 goodsSku.js:86 会覆盖 goods.stock），
+   * 顶部「库存」框此时已禁用，不该因为它是空/旧值就拦住保存。
+   */
+  const hasSkus = form.skus.length > 0
+  if (!priceParsed.ok || (!hasSkus && !stockParsed.ok)) return
   form.priceFen = priceParsed.fen
-  form.stock = stockParsed.value
+  if (!hasSkus) form.stock = stockParsed.value
   // 逐 SKU 独立定价：行内价格非法（0/三位小数）时先拦在前端
   const badSku = form.skus.find((s) => !(Number(s.priceFen) > 0))
   if (badSku) {
@@ -656,8 +669,21 @@ onMounted(async () => {
                 <el-input v-model="form.priceInput" placeholder="0.00" />
               </el-form-item>
 
-              <el-form-item label="库存" prop="stockInput" required>
-                <el-input v-model="form.stockInput" placeholder="0" />
+              <!--
+                QA 严重项：服务端 goodsSku.rebuild 在有 SKU 时用「SKU 库存之和」覆盖 goods.stock
+                （goodsSku.js:86），所以这里填的库存对多规格商品是无效输入 ——
+                运营改完以为改了总库存，实际被 SKU 汇总盖掉。
+                多规格时禁用并显示 SKU 汇总，把口径指到下面的规格表。
+              -->
+              <el-form-item label="库存" prop="stockInput" :required="!form.skus.length">
+                <el-input
+                  v-model="form.stockInput"
+                  :disabled="form.skus.length > 0"
+                  :placeholder="form.skus.length ? '由规格库存自动汇总' : '0'"
+                />
+                <div v-if="form.skus.length" class="text-dim sku-stock-hint">
+                  共 {{ skuStockTotal }} 件（等于下方各规格库存之和，改这里不生效）
+                </div>
               </el-form-item>
 
               <el-form-item label="单件重量（kg）">

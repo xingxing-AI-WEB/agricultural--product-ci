@@ -55,14 +55,16 @@
       <view class="mo-ft">
         <text class="mo-amt-lb">实付</text>
         <text class="mo-amt">¥{{item.payText}}</text>
+        <!-- QA 严重项：操作列此前按 item.status 自造状态机（status===1 才显发货），
+             服务端下发 canShip/canAuditRefund 才是权威口径（含 split/fulfillType 判定） -->
         <view
-          wx:if="{{item.status === 1}}"
+          wx:if="{{item.canShip}}"
           class="mo-btn {{shipping === item.orderNo ? 'is-busy' : ''}}"
           data-no="{{item.orderNo}}"
           catchtap="onShip"
         >{{shipping === item.orderNo ? '发货中…' : '去发货'}}</view>
         <view
-          wx:elif="{{item.status === 5}}"
+          wx:elif="{{item.canAuditRefund}}"
           class="mo-btn mo-btn-refund"
           data-no="{{item.orderNo}}"
           catchtap="onOpenRefund"

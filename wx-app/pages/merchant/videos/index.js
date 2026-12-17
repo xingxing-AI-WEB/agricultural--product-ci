@@ -36,6 +36,13 @@ Page({
     this.load().then(function () { wx.stopPullDownRefresh(); });
   },
 
+  /**
+   * 空处理器（2026-12-07 补）。
+   * 只用于 catchtouchmove 拦截手势冒泡：遮罩层要拦住背景滚动，
+   * 但本身不需要做任何事。与 components/cert-reveal 的 noop 同义。
+   */
+  onNoop: function () {},
+
   load: function () {
     const self = this;
     this.setData({ loading: true, failed: false });

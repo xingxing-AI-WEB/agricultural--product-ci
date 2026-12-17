@@ -3,6 +3,8 @@
   <nav-bar mode="title" title="支付成功" back="{{true}}" />
 
   <block wx:if="{{loading}}">
+    <!-- QA 修复：真实支付链路以 paying 态进入时，明确告知「确认中」而不是干转骨架 -->
+    <view wx:if="{{paying}}" class="pr-confirming">支付结果确认中，请稍候…</view>
     <view class="pr-sk sk" style="height:160rpx;margin:23rpx 27rpx"></view>
     <view class="pr-sk sk" style="height:320rpx;margin:23rpx 27rpx"></view>
   </block>
@@ -41,7 +43,13 @@
     <view class="pr-card">
       <view class="pr-card-t">钱怎么到她手里</view>
       <view class="pr-line">
-        <text class="pr-k">农户实得</text>
+        <!--
+          「农户到手」而不是「农户实得」（2026-12-04）：
+          「实得」是分账台账里的核算词（对应 supplierFen 科目），买家读着像在看内部报表。
+          这里表达的是「你这份钱有多少落到了农户手上」，是买家真正关心的意思，
+          所以用更口语的「到手」。金额本身保留 —— 设计稿 M35 的核心就是这份透明度。
+        -->
+        <text class="pr-k">农户到手</text>
         <text wx:if="{{configured}}" class="pr-v strong">¥{{farmerIncomeText}}</text>
         <text wx:else class="pr-v pending">金额确认后更新，善款直达农户</text>
       </view>
@@ -55,11 +63,14 @@
         <text class="pr-v">¥{{freightText}}</text>
       </view>
 
-      <view wx:if="{{hasPromoter && promoterLove}}" class="pr-line">
-        <text class="pr-k">推广人爱心值</text>
-        <text class="pr-v strong">+{{promoterLove}} 个</text>
-      </view>
-      <view class="pr-card-note">平台服务费 5% 由平台承担，不从中扣除。</view>
+      <!--
+        2026-12-04：删除「推广人爱心值 +N 个」一行。
+        买家凭证不公示推广员收益（分销内部口径），需要看的人去「我的爱心」页。
+        同时把写死的「平台服务费 5%」改成不带比例的中性表述 ——
+        该文案原先与库里 shops.platform_rate（6%）不符，且抽成比例属经营参数，
+        不该出现在买家凭证上。
+      -->
+      <view class="pr-card-note">平台服务费由平台承担，不从中扣除。</view>
     </view>
 
     <!-- 三条说明（设计稿 M35：图标 + 标题 + 副标） -->
@@ -67,8 +78,14 @@
       <view class="pr-ex">
         <view class="pr-ex-ic"><view class="ic ic-truck-green"></view></view>
         <view class="pr-ex-tx">
-          <view class="pr-ex-t">结算</view>
-          <view class="pr-ex-d">订单确认收货后 T+{{settleDays}} 打款</view>
+          <!--
+            「打款到账」而不是「结算 · T+N 打款」（2026-12-04）：
+            「T+N」「打款」是商家结算单上的措辞，买家看到会以为要等自己去催。
+            改成「到账」，只说买家关心的事：钱什么时候到农户手上。
+          -->
+          <!-- QA 修复：settleDays 未配置（null/0）时此前渲染「0 天内到账」，改为中性说明 -->
+          <view class="pr-ex-t">到账时间</view>
+          <view class="pr-ex-d">{{settleDays > 0 ? '确认收货后 ' + settleDays + ' 天内到账' : '结算周期以订单详情为准'}}</view>
         </view>
       </view>
       <view class="pr-ex">

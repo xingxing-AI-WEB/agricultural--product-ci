@@ -20,16 +20,16 @@
   color: #fff;
 }
 .fc-hero-green {
-  background: linear-gradient(135deg, #2F5C46 0%, #234535 100%);
+  background: linear-gradient(135deg, var(--green-700) 0%, var(--green-900) 100%);
 }
 .fc-hero-amber {
-  background: linear-gradient(135deg, #C9642F 0%, #A9520F 100%);
+  background: linear-gradient(135deg, var(--amber-600) 0%, #A9520F 100%);
 }
 .fc-hero-red {
   background: linear-gradient(135deg, #C4453F 0%, #8E2C28 100%);
 }
 .fc-hero-ink3 {
-  background: linear-gradient(135deg, #7A6C58 0%, #45413A 100%);
+  background: linear-gradient(135deg, var(--ink-2) 0%, #45413A 100%);
 }
 
 .fc-hero-hd {
@@ -108,8 +108,8 @@
   margin-top: 14rpx;
   height: 82rpx;
   border-radius: 999rpx;
-  background: #FFFDF6;
-  color: #234535;
+  background: var(--paper);
+  color: var(--green-900);
   font-size: 27rpx;
   font-weight: 700;
   box-shadow: 0 8rpx 20rpx rgba(20, 18, 14, 0.18);
@@ -139,12 +139,12 @@
 .fc-stat-n {
   font-size: 36rpx;
   font-weight: 700;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .fc-stat-l {
   margin-top: 8rpx;
   font-size: 20rpx;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 .fc-stat-line {
   width: 1rpx;
@@ -190,12 +190,12 @@
 .fc-row-lb {
   font-size: 28rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .fc-row-desc {
   margin-top: 6rpx;
   font-size: 21rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .fc-row-arr {
   width: 30rpx;
@@ -216,7 +216,7 @@
   gap: 10rpx;
   font-size: 25rpx;
   font-weight: 600;
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .fc-note-ic {
   width: 30rpx;
@@ -226,7 +226,7 @@
   margin-top: 12rpx;
   font-size: 22rpx;
   line-height: 1.7;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 
 /* ---------------- 认证进度 ---------------- */
@@ -234,7 +234,7 @@
   margin-top: 20rpx;
   padding: 26rpx 30rpx 8rpx;
   border-radius: 24rpx;
-  background: #FFFDF6;
+  background: var(--paper);
   box-shadow: 0 8rpx 28rpx rgba(43, 43, 38, 0.06);
 }
 .fc-progress-hd {
@@ -261,7 +261,7 @@
   background: #D9D3C5;
 }
 .fc-pr-done .fc-pr-dot {
-  background: #2F5C46;
+  background: var(--green-700);
 }
 .fc-pr-doing .fc-pr-dot {
   background: #C98A22;
@@ -297,7 +297,7 @@
   margin-top: 4rpx;
   font-size: 21rpx;
   line-height: 1.55;
-  color: #7A6C58;
+  color: var(--ink-2);
 }
 
 
@@ -336,7 +336,7 @@
   margin: 22rpx 27rpx 0;
   padding: 32rpx 32rpx 26rpx;
   border-radius: 24rpx;
-  background: linear-gradient(135deg, #2F5C46 0%, #244A38 100%);
+  background: linear-gradient(135deg, var(--green-700) 0%, #244A38 100%);
   border: 0;
   box-shadow: 0 8rpx 28rpx rgba(47, 92, 70, 0.18);
 }
@@ -362,14 +362,14 @@
 .fc-hero-name {
   font-size: 40rpx;
   font-weight: 700;
-  color: #FBF6E8;
+  color: var(--cream);
   line-height: 1.25;
 }
 .fc-hero-pill {
   padding: 6rpx 22rpx;
   border-radius: 999rpx;
   background: rgba(255, 253, 246, 0.18);
-  color: #FBF6E8;
+  color: var(--cream);
   font-size: 22rpx;
   font-weight: 600;
 }
@@ -389,8 +389,8 @@
   gap: 6rpx;
   padding: 16rpx 40rpx;
   border-radius: 999rpx;
-  background: #FBF6E8;
-  color: #2F5C46;
+  background: var(--cream);
+  color: var(--green-700);
   font-size: 26rpx;
   font-weight: 700;
 }
@@ -401,17 +401,17 @@
 
 /* 卡片：通用 */
 .fc-card {
-  background: #FFFDF6;
+  background: var(--paper);
   border-radius: 24rpx;
-  border-color: #E6D7BC;
+  border-color: var(--line);
   padding: 26rpx;
   margin: 22rpx 27rpx 0;
-  border: 1rpx solid #E6D7BC;
+  border: 1rpx solid var(--line);
 }
 .fc-sec-t {
   font-size: 30rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
   margin-bottom: 18rpx;
 }
 
@@ -434,7 +434,7 @@
   z-index: 0;
 }
 .fc-tl-line.on {
-  background: #2F5C46;
+  background: var(--green-700);
 }
 .fc-tl-node {
   position: relative;
@@ -449,12 +449,12 @@
   height: 32rpx;
   border-radius: 50%;
   background: #EFE7D8;
-  border: 4rpx solid #FFFDF6;
+  border: 4rpx solid var(--paper);
   box-shadow: 0 0 0 2rpx #EFE7D8;
 }
 .fc-tl-done .fc-tl-dot {
-  background: #2F5C46;
-  box-shadow: 0 0 0 2rpx #2F5C46;
+  background: var(--green-700);
+  box-shadow: 0 0 0 2rpx var(--green-700);
 }
 .fc-tl-done .fc-tl-dot {
   position: relative;
@@ -468,22 +468,22 @@
   transform: translate(-50%, -50%);
 }
 .fc-tl-doing .fc-tl-dot {
-  background: #FBF6E8;
+  background: var(--cream);
   box-shadow: 0 0 0 2rpx #E8802F;
 }
 .fc-tl-lb {
   margin-top: 14rpx;
   font-size: 23rpx;
-  color: #3B3226;
+  color: var(--ink);
   font-weight: 600;
 }
 .fc-tl-done .fc-tl-lb {
-  color: #2F5C46;
+  color: var(--green-700);
 }
 .fc-tl-d {
   margin-top: 4rpx;
   font-size: 20rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 /* 收益概览 2×2 网格（设计稿 M41） */
@@ -504,7 +504,7 @@
   margin-top: 8rpx;
   font-size: 48rpx;
   font-weight: 700;
-  color: #3B3226;
+  color: var(--ink);
   line-height: 1.15;
 }
 .fc-cell-unit {
@@ -540,12 +540,12 @@
 .fc-row-lb {
   font-size: 26rpx;
   font-weight: 600;
-  color: #3B3226;
+  color: var(--ink);
 }
 .fc-row-desc {
   margin-top: 4rpx;
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 .fc-row-arr {
   width: 28rpx;
@@ -603,11 +603,17 @@
 }
 .fc-foot-slogan {
   font-size: 22rpx;
-  color: #A79A84;
+  color: var(--ink-3);
 }
 
 /* 旧样式屏蔽 */
 .fc-hero-desc, .fc-hero-merchant, .fc-stat, .fc-hero-reject,
 .fc-hero-meta, .fc-hero-arr, .fc-hero-mi, .fc-hero-sep {
   display: none !important;
+}
+
+/* 「查看认证结果」次按钮（2026-12-07，设计稿 M60 入口） */
+.fc-hero-result {
+  margin-top: 12rpx;
+  background: rgba(255, 253, 246, 0.22);
 }
