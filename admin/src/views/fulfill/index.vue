@@ -13,6 +13,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { fulfillApi, type FulfillOrderItem } from '@/api/community'
+import { orderApi } from '@/api/order'
 import { BIZ, PERM } from '@/config/constants'
 import { useUserStore } from '@/store/user'
 import { fen2yuan, fen2yuanThousands } from '@/utils/money'
@@ -189,7 +190,7 @@ const shipRules: FormRules = {
   ],
 }
 
-function onAccept(row: FulfillOrderItem): void {
+async function onAccept(row: FulfillOrderItem): Promise<void> {
   shipDialog.orderNo = row.orderNo
   shipDialog.receiverName = row.receiverName ?? ''
   shipDialog.receiverPhone = row.receiverPhone ?? ''
@@ -200,6 +201,17 @@ function onAccept(row: FulfillOrderItem): void {
   shipForm.expressCompany = ''
   shipForm.expressNo = ''
   shipFormRef.value?.clearValidate()
+  // 列表默认脱敏；发货弹窗按需取完整收件信息，服务端 order:contact:view + 操作日志
+  if (!shipDialog.receiverPhone || String(shipDialog.receiverPhone).includes('*')) {
+    try {
+      const contact = await orderApi.contact(row.orderNo)
+      shipDialog.receiverName = contact.receiverName ?? ''
+      shipDialog.receiverPhone = contact.receiverPhone ?? ''
+      shipDialog.receiverAddress = contact.receiverAddress ?? ''
+    } catch {
+      // 无权或失败时保留脱敏值，由请求层提示；不允许静默伪装成完整信息
+    }
+  }
 }
 
 async function onShipSubmit(): Promise<void> {

@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const https = require('https');
 const store = require('./store');
 const passwordLib = require('./password');
+const requestMeta = require('./requestMeta');
 
 const rawJwtSecret = String(process.env.XZ_JWT_SECRET || '').trim();
 /*
@@ -102,6 +103,35 @@ function claimTarget(d) {
 /** 登录失败锁定：连续 5 次失败锁定 15 分钟（可用环境变量调整） */
 const LOGIN_MAX_FAILS = parseInt(process.env.XZ_LOGIN_MAX_FAILS, 10) || 5;
 const LOGIN_LOCK_MS = (parseInt(process.env.XZ_LOGIN_LOCK_MINUTES, 10) || 15) * 60 * 1000;
+/** IP 维度限速：只对集中失败做额外拦截，不替代账号锁定；进程内状态用于单实例快速止血 */
+const LOGIN_IP_WINDOW_MS = (parseInt(process.env.XZ_LOGIN_IP_WINDOW_MINUTES, 10) || 15) * 60 * 1000;
+const LOGIN_IP_MAX_FAILS = parseInt(process.env.XZ_LOGIN_IP_MAX_FAILS, 10) || 30;
+const loginIpFails = new Map();
+function loginIpKey(req) {
+  return req ? requestMeta.clientIp(req) : 'unknown';
+}
+function checkLoginIpLimit(req) {
+  const key = loginIpKey(req);
+  const row = loginIpFails.get(key);
+  if (!row) return;
+  if (row.resetAt <= Date.now()) { loginIpFails.delete(key); return; }
+  if (row.count >= LOGIN_IP_MAX_FAILS) {
+    const mins = Math.ceil((row.resetAt - Date.now()) / 60000);
+    const err = new Error('登录尝试过于频繁，请 ' + mins + ' 分钟后再试');
+    err.code = 40105;
+    throw err;
+  }
+}
+function recordLoginIpFailure(req) {
+  const key = loginIpKey(req);
+  const now = Date.now();
+  const row = loginIpFails.get(key);
+  if (!row || row.resetAt <= now) loginIpFails.set(key, { count: 1, resetAt: now + LOGIN_IP_WINDOW_MS });
+  else row.count += 1;
+}
+function clearLoginIpFailure(req) {
+  loginIpFails.delete(loginIpKey(req));
+}
 function b64url(input) {
   return Buffer.from(input).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
@@ -273,10 +303,12 @@ function currentUser(headers) {
 
 /* ---------------- B 端 ---------------- */
 
-async function adminLogin(account, password) {
+async function adminLogin(account, password, req) {
+  checkLoginIpLimit(req);
   const d = store.load();
   const admin = d.adminUsers.filter(function (a) { return a.account === account; })[0];
   if (!admin) {
+    recordLoginIpFailure(req);
     const err = new Error('账号或密码错误');
     err.code = 40001;
     throw err;
@@ -303,6 +335,7 @@ async function adminLogin(account, password) {
     const err = new Error('账号或密码错误');
     err.code = 40001;
     throw Object.assign(err, { defer: function () {
+      recordLoginIpFailure(req);
       return store.recordLoginFailure(account, LOGIN_MAX_FAILS, LOGIN_LOCK_MS);
     } });
   }
@@ -322,6 +355,7 @@ async function adminLogin(account, password) {
     admin.passwordUpdatedAt = require('./util').formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
   }
   // MFA 已下线：密码校验通过即签发正式 token（2026-11-17）
+  clearLoginIpFailure(req);
   return adminTokenPayload(admin);
 }
 
@@ -347,7 +381,10 @@ function adminTokenPayload(admin) {
       + '请检查 roles / role_permissions 中 AU 角色是否存在、是否启用');
   }
   return {
-    token: signToken({ scope: 'admin', adminId: admin.adminId, roleKey: admin.roleKey }, ADMIN_TTL_MS),
+    token: signToken({
+      scope: 'admin', adminId: admin.adminId, roleKey: admin.roleKey,
+      ver: Number(admin.tokenVersion || 0),
+    }, ADMIN_TTL_MS),
     userInfo: {
       id: admin.adminId,
       account: admin.account,
@@ -367,6 +404,8 @@ function currentAdmin(headers) {
   const d = store.load();
   const admin = d.adminUsers.filter(function (a) { return a.adminId === payload.adminId; })[0];
   if (!admin || admin.status !== 1) return null;
+  // 旧 token 没有 ver 字段时按 0 兼容；退出/改密递增 tokenVersion 后旧 token 失效
+  if (Number(payload.ver || 0) !== Number(admin.tokenVersion || 0)) return null;
   return admin;
 }
 

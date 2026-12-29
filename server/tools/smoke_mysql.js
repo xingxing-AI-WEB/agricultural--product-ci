@@ -88,7 +88,7 @@ async function reachable() {
 
 (async function run() {
   if (!(await reachable())) {
-    console.log('提示：先在 server/.env 配置 DB_USER / DB_PASSWORD，并执行 node tools/setup_mysql.js');
+    console.log('提示：先在 server/.env 配置 DB_USER / DB_PASSWORD，并执行 node tools/setup_mysql.js --init');
     process.exit(0);
   }
 

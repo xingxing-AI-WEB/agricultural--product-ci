@@ -30,7 +30,8 @@ let snapshotLoading = null;
  */
 let snapshotGeneration = 0;
 
-const SNAPSHOT_CACHE_MS = Math.max(0, Number(process.env.XZ_SNAPSHOT_CACHE_MS || 1000));
+// 默认关闭快照缓存：多实例下写后读可能命中其它进程的旧快照；如确认单实例可显式开启
+const SNAPSHOT_CACHE_MS = Math.max(0, Number(process.env.XZ_SNAPSHOT_CACHE_MS || 0));
 
 /*
  * 快照体量护栏（架构守卫，见 docs/架构评审报告）。
@@ -965,6 +966,7 @@ const SPECS = [
         mfa_enabled: a.mfaEnabled ? 1 : 0, last_login_time: a.lastLoginTime || '',
         mfa_secret: a.mfaSecret || '', fail_count: a.failCount || 0,
         locked_until: a.lockedUntil || 0, password_updated_at: a.passwordUpdatedAt || '',
+        token_version: Number(a.tokenVersion || 0),
         // 商家账号首设密码用的一次性激活码（见 merchantAccount.js）
         activate_code: a.activateCode || '', activate_expire_at: a.activateExpireAt || 0,
         // 绑定的小程序用户：**已被 merchant_members 取代**（plans/009）。
@@ -982,6 +984,7 @@ const SPECS = [
         lastLoginTime: r.last_login_time, roleCodes: [],
         mfaSecret: r.mfa_secret || '', failCount: r.fail_count || 0,
         lockedUntil: Number(r.locked_until || 0), passwordUpdatedAt: r.password_updated_at || '',
+        tokenVersion: Number(r.token_version || 0),
         activateCode: r.activate_code || '', activateExpireAt: Number(r.activate_expire_at || 0),
         mpUserId: Number(r.mp_user_id || 0),
       };
@@ -3171,6 +3174,7 @@ async function ensureBuiltInPermissions() {
       'merchant:merchant:view', 'merchant:shop:save',
       'goods:goods:view', 'goods:goods:save', 'goods:goods:status',
       'order:order:view', 'order:order:urge', 'order:order:aftersale', 'order:fulfill:accept',
+      'order:contact:view',
     ];
     let addedAu = 0;
     for (let i = 0; i < AU_PERMISSIONS.length; i++) {
@@ -3403,6 +3407,7 @@ const COLUMN_MIGRATIONS = [
       { name: 'fail_count', ddl: 'ADD COLUMN `fail_count` INT NOT NULL DEFAULT 0' },
       { name: 'locked_until', ddl: 'ADD COLUMN `locked_until` BIGINT NOT NULL DEFAULT 0' },
       { name: 'password_updated_at', ddl: "ADD COLUMN `password_updated_at` VARCHAR(32) NOT NULL DEFAULT ''" },
+      { name: 'token_version', ddl: 'ADD COLUMN `token_version` INT NOT NULL DEFAULT 0' },
       // 商家端数据域（2026-11-03）：merchantScope 靠这两列判断「这是谁家的店」。
       // 老库缺列时 admin.shopId 恒为 0 → 商家账号被判 kind='unbound' → 40304，
       // 商品/订单/发货全不可用，表现为「商家端登录得上但什么都干不了」，必须登记自愈。
@@ -4261,7 +4266,7 @@ async function clearLoginFailure(adminId) {
 }
 
 async function setAdminPassword(adminId, passwordHash) {
-  await query('UPDATE `admin_users` SET `password` = ?, `password_updated_at` = ? WHERE `admin_id` = ?',
+  await query('UPDATE `admin_users` SET `password` = ?, `password_updated_at` = ?, `token_version` = `token_version` + 1 WHERE `admin_id` = ?',
     [passwordHash, require('../util').formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss'), adminId]);
   invalidateSnapshotCache();
 }

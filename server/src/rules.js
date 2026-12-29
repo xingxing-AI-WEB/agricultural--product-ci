@@ -24,7 +24,7 @@ const CONST = {
   // 留着它早晚有人拿去做乘法（2026-10-27 存量不追溯时一并清掉）
   MATERIAL_RETENTION_MS: 24 * 60 * 60 * 1000,
   PAGE_SIZE: 10,
-  MAX_PAGE_SIZE: 50,
+  MAX_PAGE_SIZE: 100,
 };
 
 const ORDER_STATUS = {

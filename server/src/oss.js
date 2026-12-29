@@ -170,7 +170,8 @@ async function remove(keyOrUrl) {
     signal: AbortSignal.timeout(30 * 1000),
   });
   if (!response.ok && response.status !== 404) throw await responseError(response, 'DELETE', key);
-  return response.ok;
+  // 对象已不存在等价于删除成功，避免清理任务反复重试 404
+  return response.ok || response.status === 404;
 }
 
 /**

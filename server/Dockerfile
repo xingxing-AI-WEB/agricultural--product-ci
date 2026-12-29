@@ -10,7 +10,7 @@
 
 FROM node:22-alpine AS deps
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY server/package.json server/package-lock.json ./
 RUN npm ci --omit=dev
 
 FROM node:22-alpine
@@ -18,18 +18,20 @@ WORKDIR /app
 ENV NODE_ENV=production \
     PORT=8080 \
     DB_DRIVER=mysql \
-    TZ=Asia/Shanghai
+    TZ=Asia/Shanghai \
+    XZ_ASSET_DIR=/app/wx-app/assets
 
 # mysql-client：tools/backup_db.js 优先用 mysqldump；tzdata 保证日志时间正确
 RUN apk add --no-cache mysql-client tzdata
 
 COPY --from=deps /app/node_modules ./node_modules
-COPY package.json ./
-COPY src ./src
-COPY tools ./tools
-COPY sql ./sql
-COPY scripts ./scripts
-COPY .env.example ./.env.example
+COPY server/package.json ./
+COPY server/src ./src
+COPY server/tools ./tools
+COPY server/sql ./sql
+COPY server/scripts ./scripts
+COPY server/.env.example ./.env.example
+COPY wx-app/assets ./wx-app/assets
 
 RUN mkdir -p backups data logs admin/dist && chown -R node:node /app
 USER node

@@ -35,14 +35,51 @@ const requestGate = require('./requestGate');
 const uploadGate = require('./uploadGate');
 const uploadLimits = require('./uploadLimits');
 const fundLock = require('./fundLock');
+const writeLock = require('./writeLock');
+const staticGate = require('./staticGate');
 const requestMeta = require('./requestMeta');
 const oss = require('./oss');
+const mediaSign = require('./mediaSign');
+
+if (process.env.NODE_ENV === 'production' && store.driverName === 'json' &&
+    String(process.env.XZ_ALLOW_JSON_PROD || '').toLowerCase() !== 'true') {
+  console.error('[fatal] 生产环境禁止 DB_DRIVER=json（不支持事务/唯一约束/并发原子性）。请使用 MySQL。');
+  process.exit(1);
+}
 
 /**
  * 资金写操作路径：这些 POST 在 readScope 之前拿全局资金锁。
  * 读接口不加锁；GET 永远不写资金。
  */
 const FUND_LOCK_RE = /^\/api\/(?:mp\/(?:order|payment|love|distribute|fulfill|exposure|merchant\/refund)|admin\/(?:finance|settlement|settlement-config|love|payment|order|duration|exposure-order))\//;
+
+/** 先写锁后资金锁；两种锁使用独立队列，禁止反向获取 */
+async function acquireRequestLocks(needWrite, needFund) {
+  let releaseWrite = null;
+  let releaseFund = null;
+  try {
+    if (needWrite) releaseWrite = await writeLock.acquire(writeLock.LOCK_NAME, 30);
+    if (needFund) releaseFund = await fundLock.acquire(fundLock.LOCK_NAME, 15);
+    return async function releaseRequestLocks() {
+      if (releaseFund) await releaseFund();
+      if (releaseWrite) await releaseWrite();
+    };
+  } catch (e) {
+    if (releaseFund) await releaseFund();
+    if (releaseWrite) await releaseWrite();
+    throw e;
+  }
+}
+
+/** 后台/启动写作用域：与 API 写请求共用全局写锁 */
+async function runWriteScope(fn) {
+  const release = await writeLock.acquire(writeLock.LOCK_NAME, 30);
+  try {
+    return await store.runInScope(fn);
+  } finally {
+    await release();
+  }
+}
 
 /** raw 二进制请求体的路由（路径 → 体积上限）：视频上传不走 JSON，base64 太浪费 */
 const RAW_BODY_ROUTES = {
@@ -220,6 +257,14 @@ function handleRequest(req, res) {
 
   // 记录请求来源，供 corsHeaders 做白名单回显（未配置白名单时忽略）
   res.__reqOrigin = req.headers.origin || '';
+  // 客户端可能把响应里的签名 URL 原样回传；入库前统一剥离 exp/sig
+  url.searchParams.forEach(function (v, k) {
+    const stripped = mediaSign.stripSignature(v);
+    if (stripped !== v) url.searchParams.set(k, stripped);
+  });
+  // 所有响应统一带 CORS 头（含健康检查/静态/错误）；send() 里的 writeHead 不会覆盖已设置的 Allow-Origin。
+  const cors = corsHeaders(req.headers.origin);
+  Object.keys(cors).forEach(function (h) { res.setHeader(h, cors[h]); });
 
   // CORS 预检：corsHeaders 已统一为 (origin) 签名，这里直接传当前请求 Origin
   if (req.method === 'OPTIONS') {
@@ -265,6 +310,8 @@ function handleRequest(req, res) {
         : require('./capacityGuard').cached(store)),
       Promise.resolve(store.cacheStats ? store.cacheStats() : { enabled: false }),
       Promise.resolve(requestGate.stats()),
+      Promise.resolve(writeLock.stats()),
+      Promise.resolve(fundLock.stats()),
     ]).then(function (r) {
       const c = r[0] || {};
       const cap = r[1] || {};
@@ -308,6 +355,9 @@ function handleRequest(req, res) {
         snapshotCache: snapshotCache,
         requestGate: gate,
         uploadGate: uploadGate.stats(),
+        staticGate: staticGate.stats(),
+        writeLock: r[4] || {},
+        fundLock: r[5] || {},
         /*
          * 分片上传目录占用（问题：续传窗口 24h 后 .chunks 会累积半截文件）。
          * 挂进 /api/health 是为了让 ops_monitor 不用另开接口就能巡检到磁盘水位，
@@ -338,6 +388,11 @@ function handleRequest(req, res) {
       fail(res, 40400, '媒体文件不存在', 404);
       return;
     }
+    if (mediaSign.isPrivateMedia(url.pathname + url.search) &&
+        !mediaSign.verifyUrl(url.pathname + url.search)) {
+      fail(res, 40300, '媒体访问链接已失效，请重试', 403);
+      return;
+    }
     res.writeHead(302, {
       Location: oss.signedGetUrl(key, 6 * 3600),
       'Cache-Control': 'private, no-store',
@@ -352,9 +407,18 @@ function handleRequest(req, res) {
   }
   // 静态资源（运营端构建产物 admin/dist，可选）：非 /api/* 才有机会命中
   if (url.pathname.indexOf('/api/') !== 0) {
-    if (staticServer.serveAsset(req, res, url.pathname)) return;
-    if (staticServer.serveUpload(req, res, url.pathname)) return;
-    if (staticServer.serve(req, res, url.pathname)) return;
+    const releaseStatic = staticGate.tryAcquire();
+    if (!releaseStatic) {
+      fail(res, 50301, '静态资源繁忙，请稍后重试', 503);
+      return;
+    }
+    res.once('close', releaseStatic);
+    const handled = staticServer.serveAsset(req, res, url.pathname) ||
+      staticServer.serveUpload(req, res, url.pathname, url.searchParams) ||
+      staticServer.serve(req, res, url.pathname);
+    if (handled) return;
+    res.removeListener('close', releaseStatic);
+    releaseStatic();
   }
 
   const key = req.method + ' ' + url.pathname;
@@ -405,6 +469,8 @@ function handleRequest(req, res) {
   }
   return Promise.resolve(bodyPromise)
     .then(function (body) {
+      // 客户端回传的签名 URL 在进入业务前剥离签名，避免入库带过期参数
+      body = mediaSign.stripIn(body);
       // 流式产物必须在本次请求内一定清理（成功由业务转存后删除，失败由 finally 兜底）
       const stagedFile = body && body.path && body.cleanup ? body : null;
       const finishWithCleanup = function (fn) {
@@ -418,17 +484,20 @@ function handleRequest(req, res) {
           });
       };
       return finishWithCleanup(function () {
-      return requestGate.run(function () {
-        /*
-         * 两个 GET 会顺带写资金/佣金状态，必须一起上锁：
-         *   GET /api/mp/story/feed       —— 每日暖心/连签爱心值入账
-         *   GET /api/admin/commission/*  —— sweepFreeze 解冻佣金
-         */
-        const fundReadMutation = /^\/api\/(?:mp\/story\/feed|admin\/commission\/)/.test(url.pathname);
-        const needFundLock = fundReadMutation || (req.method !== 'GET' && FUND_LOCK_RE.test(url.pathname));
-        // 资金写操作在 readScope 之前拿锁：保证快照不是锁前的旧数据
-        return (needFundLock ? fundLock.acquire(fundLock.LOCK_NAME, 15) : Promise.resolve(null))
-          .then(function (releaseFundLock) {
+      /*
+       * 两个 GET 会顺带写资金/佣金状态，必须一起上锁：
+       *   GET /api/mp/story/feed       —— 每日暖心/连签爱心值入账
+       *   GET /api/admin/commission/*  —— sweepFreeze 解冻佣金
+       */
+      const fundReadMutation = /^\/api\/(?:mp\/story\/feed|admin\/commission\/)/.test(url.pathname);
+      const needFundLock = fundReadMutation || (req.method !== 'GET' && FUND_LOCK_RE.test(url.pathname));
+      const needWriteLock = req.method !== 'GET' || fundReadMutation;
+      /*
+       * 所有写请求先拿写锁、再拿资金锁，且都在 requestGate 之外等待：
+       * 等待者不占并发槽，也不会读到锁前的旧快照。
+       */
+      return acquireRequestLocks(needWriteLock, needFundLock).then(function (releaseRequestLocks) {
+        return requestGate.run(function () {
         // JSON 驱动整份文件提交无法承受请求交错（并发购买会互相覆盖库存），
         // 由驱动提供串行锁；MySQL 下是空实现，不牺牲并发。
         return store.acquireRequestLock().then(function (releaseRequestLock) {
@@ -599,9 +668,10 @@ function handleRequest(req, res) {
         });
         }).finally(function () {
           releaseRequestLock();
-          if (releaseFundLock) releaseFundLock();
         });
         });
+        }).finally(function () {
+          return releaseRequestLocks();
         });
       });
       });
@@ -631,8 +701,33 @@ server.headersTimeout = Number(process.env.XZ_HEADERS_TIMEOUT_MS || 15000);
 server.keepAliveTimeout = Number(process.env.XZ_KEEPALIVE_TIMEOUT_MS || 5000);
 server.timeout = Number(process.env.XZ_SOCKET_TIMEOUT_MS || (uploadLimits.REQUEST_TIMEOUT_MS + 60000));
 
+/** 仅对瞬时连接错误做有限重试；认证/结构错误仍 fail-fast */
+function isTransientDbInitError(e) {
+  const code = String((e && e.code) || '');
+  return ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EHOSTUNREACH',
+    'EAI_AGAIN', 'PROTOCOL_CONNECTION_LOST'].indexOf(code) > -1;
+}
+
+async function initStoreWithRetry() {
+  const attempts = Math.max(1, parseInt(process.env.XZ_DB_INIT_RETRIES, 10) || 3);
+  const delayMs = Math.max(0, parseInt(process.env.XZ_DB_INIT_DELAY_MS, 10) || 2000);
+  for (let i = 1; i <= attempts; i += 1) {
+    try {
+      return await store.init();
+    } catch (e) {
+      if (i >= attempts || !isTransientDbInitError(e)) throw e;
+      logger.warn('数据库初始化失败，准备重试', {
+        attempt: i, maxAttempts: attempts, delayMs: delayMs,
+        code: String((e && e.code) || ''), message: String((e && e.message) || e).slice(0, 300),
+      });
+      await new Promise(function (resolve) { setTimeout(resolve, delayMs); });
+    }
+  }
+  throw new Error('数据库初始化重试次数已耗尽');
+}
+
 /** 先初始化存储（MySQL 需要先建表并载入数据），再开始监听 */
-store.init().then(function () {
+initStoreWithRetry().then(function () {
   // v0.4 社区电商数据自检：门店缺失 / 商品未挂门店时，C 端结算页会直接下不了单
   // （提示「部分商品未关联门店，暂时无法下单」）。这里按 seed 的确定性规则补齐，
   // 只补不删、可重复执行；如需人工介入，置 XZ_AUTO_REPAIR_COMMUNITY=false 只告警不写库。
@@ -657,7 +752,7 @@ store.init().then(function () {
    * 故事视频状态迁移（2026-11-26，P3）：把历史「ready + enabled=true」
    * 归一为显式 status='published'。幂等，迁移条数写日志但不阻断启动。
    */
-  Promise.resolve(store.runInScope(function (d) {
+  Promise.resolve(runWriteScope(function (d) {
     const n = require('./storyVideos').migratePublishedStatus(d);
     if (n > 0) console.log('  故事视频状态迁移 : ' + n + ' 条 ready+enabled → published');
     return null;
@@ -670,7 +765,7 @@ store.init().then(function () {
      * rules.js / fulfill.js 是纯函数（只拿到 order，没有 d），靠这个同步让
      * C 端入口渲染与服务端判定同源；否则后台改 30 天、前端还按 env 的 7 天藏入口。
      */
-    Promise.resolve(store.runInScope(function (d) {
+    Promise.resolve(runWriteScope(function (d) {
       require('./settlementConfig').syncBizDays(d);
       return null;
     })).catch(function (e) {
@@ -746,7 +841,7 @@ store.init().then(function () {
       console.error('  原因：MySQL 库结构不完整（新装库，或代码升级后没同步结构）。');
       console.error('  做法：先在 server/ 下补齐结构，再启动服务 ——');
       console.error('        node tools/setup_mysql.js --schema-only   # 只补结构，不动已有数据');
-      console.error('        node tools/setup_mysql.js                 # 空库初始化（建表 + 灌种子）');
+      console.error('        node tools/setup_mysql.js --init           # 空库首次安装（建表 + 灌种子；已有数据会跳过）');
     }
   }
   process.exit(1);

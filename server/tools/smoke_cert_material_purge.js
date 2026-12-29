@@ -78,7 +78,7 @@ function waitHealthy(timeoutMs) {
 
 /** /uploads/xxx.jpg → 磁盘绝对路径 */
 function fileOf(url) {
-  const name = String(url || '').replace(/^\/uploads\//, '');
+  const name = String(url || '').split('?')[0].replace(/^\/uploads\//, '');
   return path.join(UPLOAD_DIR, name);
 }
 
@@ -191,6 +191,40 @@ function fileOf(url) {
     return null;
   });
   ok('24 小时保留期到期后，孤立证件文件也被删除', !fs.existsSync(fileOf(urlStale)), fileOf(urlStale));
+
+  /* ---- 9. 删除失败不能假装成功：保留记录并下一轮重试 ---- */
+  const blockedName = 'blocked-' + Date.now() + '.jpg';
+  const blockedPath = path.join(UPLOAD_DIR, blockedName);
+  fs.mkdirSync(blockedPath, { recursive: true });
+  const blockedUrl = '/uploads/' + blockedName;
+  try {
+    await store.runInScope(function (d) {
+      d.farmerMaterials.push({
+        farmerId: 9998,
+        materials: [{ type: 'id_card_front', url: blockedUrl }],
+        materialDeleted: false,
+        submitTime: Date.now() - 3 * 24 * 3600 * 1000,
+      });
+      return null;
+    });
+    await store.runInScope(async function (d) {
+      await sweep.sweep(d, Date.now());
+      return null;
+    });
+    let blockedMeta = null;
+    await store.runInScope(function (d) {
+      blockedMeta = d.farmerMaterials.filter(function (m) {
+        return Number(m.farmerId) === 9998;
+      })[0] || {};
+      return null;
+    });
+    ok('删除失败时保持 materialDeleted=false 且材料保留待重试',
+      blockedMeta.materialDeleted === false &&
+        Array.isArray(blockedMeta.materials) && blockedMeta.materials.length === 1,
+      JSON.stringify({ materialDeleted: blockedMeta.materialDeleted, materials: blockedMeta.materials }));
+  } finally {
+    fs.rmSync(blockedPath, { recursive: true, force: true });
+  }
 
   console.log('');
   console.log((process.exitCode ? 'FAILED' : 'OK') + '：' + passed + ' 项断言通过');

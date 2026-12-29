@@ -1,5 +1,7 @@
 /** HTTP 工具：统一响应体（与小程序端 / 运营端约定的 envelope 一致） */
 
+const mediaSign = require('./mediaSign');
+
 function traceId() {
   return 'req-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
 }
@@ -55,7 +57,7 @@ function securityHeaders() {
 }
 
 function send(res, statusCode, body, req) {
-  const payload = JSON.stringify(body);
+  const payload = JSON.stringify(mediaSign.signIn(body));
   const origin = req && req.headers ? req.headers.origin : '';
   res.writeHead(statusCode, Object.assign(
     { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(payload) },

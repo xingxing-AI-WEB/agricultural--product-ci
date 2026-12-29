@@ -629,6 +629,8 @@ module.exports = {
   'GET /api/mp/merchant/goods/options': {
     auth: 'mp',
     handle: function (ctx) {
+      // 违禁词库属于商家经营数据，普通买家账号不可读取
+      currentMerchant(ctx.d, ctx.user.userId);
       const cfg = settlementConfig.effective(ctx.d, {}).config;
       return {
         categories: productCatalog.CATEGORIES,

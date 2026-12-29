@@ -28,9 +28,7 @@ const path = require('path');
 const TARGET_URL = process.env.XZ_MONITOR_URL || 'http://127.0.0.1:8080/api/health/detail';
 const INTERVAL = Number(process.env.XZ_MONITOR_INTERVAL_MS || 30000);
 const MEM_WARN_MB = Number(process.env.XZ_MEM_WARN_MB || 512);
-const WEBHOOK = process.env.XZ_ALERT_WEBHOOK || '';
-const COOLDOWN = Number(process.env.XZ_ALERT_COOLDOWN_MS || 300000);
-const FORMAT = process.env.XZ_ALERT_FORMAT || 'wecom';
+const { sendAlert, WEBHOOK } = require('../src/alert');
 /*
  * .chunks（分片上传目录）容量告警阈值：
  * 用百分比而不是绝对值 —— 服务器磁盘大小差很多，百分比能跨环境复用。
@@ -41,16 +39,6 @@ const CHUNKS_WARN_PCT = Number(process.env.XZ_CHUNKS_WARN_PCT || 80);
 const CHUNKS_CRIT_PCT = Number(process.env.XZ_CHUNKS_CRIT_PCT || 95);
 const LOG_FILE = process.env.XZ_MONITOR_LOG || path.join(__dirname, '..', 'logs', 'monitor.jsonl');
 
-const lastAlertAt = {};
-
-/**
- * 级别 → 中文标签（给人看的告警文案用中文，机器可读的 `level` 字段仍是原值）。
- * 钉钉/企微里「CRITICAL」不如「严重」一眼可辨。
- */
-const LEVEL_ZH = { critical: '严重', warning: '预警', info: '提示' };
-function levelLabel(level) {
-  return LEVEL_ZH[String(level || '').toLowerCase()] || String(level || '').toUpperCase();
-}
 let lastUptime = null;
 
 function logLine(obj) {
@@ -58,66 +46,6 @@ function logLine(obj) {
     fs.mkdirSync(path.dirname(LOG_FILE), { recursive: true });
     fs.appendFileSync(LOG_FILE, JSON.stringify(obj) + '\n');
   } catch (e) {}
-}
-
-function post(url, payload) {
-  return new Promise(function (resolve) {
-    const u = new URL(url);
-    const mod = u.protocol === 'https:' ? https : http;
-    const body = JSON.stringify(payload);
-    const req = mod.request({
-      hostname: u.hostname, port: u.port || (u.protocol === 'https:' ? 443 : 80),
-      path: u.pathname + u.search, method: 'POST', family: 4, timeout: 5000,
-      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) },
-    }, function (res) {
-      res.on('data', function () {});
-      res.on('end', function () { resolve(res.statusCode >= 200 && res.statusCode < 300); });
-    });
-    req.on('error', function () { resolve(false); });
-    req.on('timeout', function () { req.destroy(); resolve(false); });
-    req.write(body);
-    req.end();
-  });
-}
-
-/** 导出给 ops_backup.js 复用：带冷却的告警发送 */
-function sendAlert(title, message, level) {
-  level = level || 'warning';
-  const now = Date.now();
-  const line = '[' + levelLabel(level) + '] ' + title + '：' + message;
-  console.log(line);
-  if (!WEBHOOK) return Promise.resolve(false);
-  if (lastAlertAt[title] && now - lastAlertAt[title] < COOLDOWN) {
-    console.log('  （冷却中，跳过发送）');
-    return Promise.resolve(false);
-  }
-  lastAlertAt[title] = now;
-  const text = '【乡助优选·' + levelLabel(level) + '】' + title + '\n' + message +
-    '\n时间：' + new Date().toLocaleString('zh-CN');
-  /*
-   * 三种格式：
-   *   wecom    企业微信群机器人（默认）—— msgtype:text
-   *   dingtalk 钉钉自定义机器人 —— msgtype:markdown（钉钉渲染更好看，标题进卡片标题）
-   *   generic  自建系统 / 其它 webhook —— 三个字段平铺
-   * 钉钉其实也吃 wecom 那种 text 结构（两者 text 载荷同形），
-   * 单独给 markdown 是为了让告警在钉钉里有标题加粗、换行不丢。
-   */
-  const payload = FORMAT === 'generic'
-    ? { title: title, text: text, level: level }
-    : FORMAT === 'dingtalk'
-      ? {
-          msgtype: 'markdown',
-          markdown: {
-            title: title,
-            text: '### 【乡助优选·' + levelLabel(level) + '】' + title + '\n\n' +
-              message + '\n\n> 时间：' + new Date().toLocaleString('zh-CN'),
-          },
-        }
-      : { msgtype: 'text', text: { content: text } };
-  return post(WEBHOOK, payload).then(function (okFlag) {
-    console.log('  告警' + (okFlag ? '已发送' : '发送失败（检查 webhook）'));
-    return okFlag;
-  });
 }
 
 function probe() {
@@ -227,6 +155,9 @@ async function checkOnce() {
 }
 
 async function main() {
+  if (TARGET_URL.indexOf('/api/health/detail') > -1 && !String(process.env.XZ_HEALTH_TOKEN || '').trim()) {
+    console.warn('[ops_monitor] 目标是 /api/health/detail，但未配置 XZ_HEALTH_TOKEN；服务端会返回 401');
+  }
   const once = process.argv.indexOf('--once') > -1;
   const daemon = process.argv.indexOf('--daemon') > -1;
   if (!once && !daemon) {
@@ -243,6 +174,8 @@ async function main() {
   }
   console.log('监控常驻启动：间隔 ' + INTERVAL + 'ms · 目标 ' + TARGET_URL +
     ' · 告警 ' + (WEBHOOK ? '已配置' : '未配置（只打印）'));
+  const daemonLock = require('./daemon_lock').acquire('ops_monitor.daemon');
+  process.on('exit', daemonLock.release);
   (async function loop() {
     while (true) {
       try { await checkOnce(); } catch (e) { console.error('[monitor] 检查异常：' + e.message); }

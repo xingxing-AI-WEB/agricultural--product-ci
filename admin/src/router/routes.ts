@@ -79,7 +79,7 @@ export const routes: RouteRecordRaw[] = [
         path: 'goods/edit/:id?',
         name: 'goods-edit',
         component: () => import('@/views/goods/edit.vue'),
-        meta: { title: '新增/编辑', permission: PERM.GOODS_SAVE, hidden: true },
+        meta: { title: '新增/编辑', permission: [PERM.GOODS_VIEW, PERM.GOODS_SAVE], hidden: true },
       },
       {
         path: 'goods/banned-words',

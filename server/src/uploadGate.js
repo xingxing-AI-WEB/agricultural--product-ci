@@ -19,6 +19,7 @@
 
 const os = require('os');
 const limits = require('./uploadLimits');
+const logger = require('./logger');
 
 function positiveInt(value, fallback) {
   const n = Number(value);
@@ -55,6 +56,9 @@ function createPool(name, maxActive, timeoutMs, busyText) {
         const error = new Error(busyText || '视频任务队列繁忙，请稍后重试');
         error.code = 50302;
         error.biz = true;
+        logger.warn('uploadGate 排队超时', {
+          pool: name, active: active, queued: queue.length, maxActive: maxActive, timeoutMs: timeoutMs,
+        });
         reject(error);
       }, timeoutMs);
       queue.push(waiter);

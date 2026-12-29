@@ -186,6 +186,11 @@ async function db() {
     if (crossItems) base = crossItems[0];
 
     console.log('① 下单：门店归属与金额构成');
+    const address = await call('POST', '/api/mp/address/save', {
+      name: '一致性测试收货人', phone: '13800138000',
+      region: '湖南省长沙市岳麓区', detail: '测试地址 1 号',
+    }, token);
+    const addressId = address.addressId;
     if (crossItems) {
       const cross = await api('POST', '/api/mp/order/create', {
         items: [
@@ -193,6 +198,7 @@ async function db() {
           { goodsId: crossItems[1].goodsId, skuId: crossItems[1].skuId, qty: 1 },
         ],
         fulfillType: 2, shopId: crossItems[0].shopId, idempotentKey: 'cross-shop-1',
+        addressId: addressId,
       }, token);
       assert.strictEqual(cross.code, 40008, '跨门店合并下单应被拦截，实际：' + cross.message);
       ok('跨门店合并下单被拦截（' + cross.message + '）');
@@ -203,6 +209,7 @@ async function db() {
     const created = await call('POST', '/api/mp/order/create', {
       items: [{ goodsId: base.goodsId, skuId: base.skuId, qty: 2 }],
       fulfillType: 2, shopId: base.shopId, idempotentKey: 'consistency-key-1',
+      addressId: addressId,
     }, token);
     const orderNo = created.orderNo;
     ok('下单成功：' + orderNo + '，实付 ' + (created.payAmount / 100).toFixed(2) + ' 元');
@@ -272,7 +279,7 @@ async function db() {
     console.log('========================================================');
     console.log('③ 商家发货 → 用户收货');
     await call('POST', '/api/admin/fulfill/accept', {
-      orderNo: orderNo, expressCompany: '顺丰速运', expressNo: 'SF' + Date.now(),
+      orderNo: orderNo, expressCompany: '中通快递', expressNo: 'ZT' + Date.now(),
     }, merchantToken);
     await call('POST', '/api/mp/order/confirm', { orderNo: orderNo }, token);
     if (conn) {
@@ -366,6 +373,7 @@ async function db() {
     const c2 = await call('POST', '/api/mp/order/create', {
       items: [{ goodsId: base.goodsId, skuId: base.skuId, qty: 3 }],
       fulfillType: 2, shopId: base.shopId, idempotentKey: 'consistency-key-2',
+      addressId: addressId,
     }, token);
     if (!conn) {
       skip('取消回滚库存 / 库存回滚流水 / 重复取消不二次回滚', 3);
@@ -394,6 +402,7 @@ async function db() {
     const c3 = await call('POST', '/api/mp/order/create', {
       items: [{ goodsId: base.goodsId, skuId: base.skuId, qty: 1 }],
       fulfillType: 2, shopId: base.shopId, idempotentKey: 'consistency-key-3',
+      addressId: addressId,
     }, token);
     await call('POST', '/api/mp/order/pay', { orderNo: c3.orderNo }, token);
     await call('POST', '/api/admin/fulfill/accept', {
@@ -423,6 +432,10 @@ async function db() {
     console.log('========================================================');
     if (skipped) {
       console.log('通过 ' + passed + ' 项 / [SKIP] n=' + skipped + '（JSON 驱动验不了落库层；MySQL 段必须为 0）');
+      if (USE_MYSQL) {
+        console.error('[FAIL] MySQL 一致性门禁不允许出现 [SKIP]');
+        failures.push(new Error('MySQL consistency 存在 ' + skipped + ' 条跳过断言'));
+      }
     } else {
       console.log('全部通过 ✅  共 ' + passed + ' 项断言（无跳过）');
     }

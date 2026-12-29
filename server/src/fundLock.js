@@ -22,6 +22,14 @@ const LOCK_NAME = 'xz_fund';
 const DEFAULT_TIMEOUT_SEC = 15;
 
 let localTail = Promise.resolve();
+let active = 0;
+let waiting = 0;
+let peakActive = 0;
+let peakWaiting = 0;
+let timeouts = 0;
+function stats() {
+  return { active: active, waiting: waiting, peakActive: peakActive, peakWaiting: peakWaiting, timeouts: timeouts };
+}
 
 /**
  * @returns {Promise<function>} release
@@ -35,10 +43,15 @@ async function acquire(name, timeoutSec) {
   const next = new Promise(function (resolve) { releaseLocal = resolve; });
   const prev = localTail;
   localTail = prev.then(function () { return next; });
+  waiting += 1;
+  peakWaiting = Math.max(peakWaiting, waiting);
   await prev;
+  waiting -= 1;
+  active += 1;
+  peakActive = Math.max(peakActive, active);
 
   if (store.driverName !== 'mysql' || typeof store.getPool !== 'function') {
-    return async function () { releaseLocal(); };
+    return async function () { active = Math.max(0, active - 1); releaseLocal(); };
   }
 
   let conn;
@@ -48,10 +61,12 @@ async function acquire(name, timeoutSec) {
     if (!rows || !rows.length || Number(rows[0].got) !== 1) {
       conn.release();
       conn = null;
+      timeouts += 1;
       throw bizError(50302, '资金操作繁忙，请稍后重试');
     }
   } catch (e) {
     if (conn) { try { conn.release(); } catch (e2) {} }
+    active = Math.max(0, active - 1);
     releaseLocal();
     throw e;
   }
@@ -59,8 +74,9 @@ async function acquire(name, timeoutSec) {
   return async function () {
     try { await conn.query('SELECT RELEASE_LOCK(?)', [lockName]); } catch (e) {}
     try { conn.release(); } catch (e) {}
+    active = Math.max(0, active - 1);
     releaseLocal();
   };
 }
 
-module.exports = { LOCK_NAME, acquire };
+module.exports = { LOCK_NAME, acquire, stats };

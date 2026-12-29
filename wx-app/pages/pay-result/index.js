@@ -72,10 +72,18 @@ Page({
 
   /** 页面隐藏（如跳去订单详情）时也停轮询，避免后台持续打接口 */
   onHide: function () {
+    this._wasHidden = true;
     if (this._pollTimer) {
       clearTimeout(this._pollTimer);
       this._pollTimer = null;
     }
+  },
+
+  /** 返回本页时恢复支付结果轮询 */
+  onShow: function () {
+    if (!this._wasHidden) return;
+    this._wasHidden = false;
+    if (this.data.paying) this.load();
   },
 
   load: function () {
@@ -122,7 +130,14 @@ Page({
         });
         return res;
       })
-      .catch(function () {
+      .catch(function (e) {
+        /*
+         * 登录态失效/凭证不存在时继续轮询没有意义；只有「通知还没到」才轮询。
+         */
+        if (e && (e.code === 40101 || e.code === 40102 || e.code === 40400)) {
+          self.setData({ loading: false, failed: true });
+          return null;
+        }
         /*
          * QA 严重项修复：paying 态下 receipt 拉不到是「通知还没到」，不是失败。
          * 轮询最多 30 秒（15 次 × 2s），到点仍拉不到才展示失败态，

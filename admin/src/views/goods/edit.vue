@@ -32,6 +32,7 @@ const goodsId = computed(() => {
 
 const loading = ref(false)
 const saving = ref(false)
+let detailSeq = 0
 const farmers = ref<FarmerListItem[]>([])
 const bannedWordItems = ref<BannedWordItem[]>([])
 const bannedWordsLoaded = ref(false)
@@ -279,10 +280,14 @@ async function loadOptions(): Promise<void> {
 }
 
 async function loadDetail(): Promise<void> {
-  if (!goodsId.value) return
+  const id = goodsId.value
+  if (!id) return
+  const seq = ++detailSeq
   loading.value = true
   try {
-    const d = await goodsApi.detail(goodsId.value)
+    const d = await goodsApi.detail(id)
+    // 路由切换后旧请求可能晚到：只允许当前路由的最新请求写表单
+    if (seq !== detailSeq || id !== goodsId.value) return
     form.id = d.id
     form.name = d.name
     form.categoryKey = d.categoryKey
@@ -312,15 +317,31 @@ async function loadDetail(): Promise<void> {
       priceFen: s.priceFen,
       stock: s.stock,
     }))
+  } catch (e) {
+    const err = e as { code?: number; status?: number; response?: { status?: number } }
+    if (seq === detailSeq && (err.code === 40302 || err.status === 403 || err.response?.status === 403)) {
+      ElMessage.error('无权查看该商品')
+      router.replace('/403')
+      return
+    }
+    throw e
   } finally {
-    loading.value = false
+    if (seq === detailSeq) loading.value = false
   }
 }
 
 async function loadBannedWords(): Promise<void> {
   try {
-    const res = await goodsApi.bannedWords({ enabled: 1, pageNum: 1, pageSize: BIZ.MAX_PAGE_SIZE })
-    bannedWordItems.value = res.list || []
+    const all: BannedWordItem[] = []
+    let pageNum = 1
+    while (pageNum <= 50) {
+      const res = await goodsApi.bannedWords({ enabled: 1, pageNum, pageSize: BIZ.MAX_PAGE_SIZE })
+      const rows = res.list || []
+      all.push(...rows)
+      if (!rows.length || all.length >= Number(res.total || 0)) break
+      pageNum += 1
+    }
+    bannedWordItems.value = all
     bannedWordsLoaded.value = true
   } catch {
     // 词库拉不到时仍用内置起步词库做预检，服务端仍是最终防线
@@ -330,8 +351,16 @@ async function loadBannedWords(): Promise<void> {
 
 async function loadFarmers(): Promise<void> {
   if (isMerchant.value) return
-  const res = await farmerApi.list({ certStatus: 1, pageNum: 1, pageSize: BIZ.MAX_PAGE_SIZE })
-  farmers.value = res.list
+  const all: FarmerListItem[] = []
+  let pageNum = 1
+  while (pageNum <= 50) {
+    const res = await farmerApi.list({ certStatus: 1, pageNum, pageSize: BIZ.MAX_PAGE_SIZE })
+    const rows = res.list || []
+    all.push(...rows)
+    if (!rows.length || all.length >= Number(res.total || 0)) break
+    pageNum += 1
+  }
+  farmers.value = all
 }
 
 async function loadQualificationContext(): Promise<void> {
@@ -373,7 +402,30 @@ watch(
   },
 )
 
+// 同一路由组件承载 /goods/edit/:id 的新增/编辑两种数据，切换 id 时必须重新装载并作废旧请求
+watch(goodsId, async (id) => {
+  detailSeq += 1
+  formRef.value?.resetFields?.()
+  form.id = 0
+  loading.value = false
+  if (id) await runLoad(() => loadDetail())
+})
+
 async function save(): Promise<void> {
+  if (saving.value) return
+  saving.value = true
+  try {
+    await saveInternal()
+  } finally {
+    saving.value = false
+  }
+}
+
+async function saveInternal(): Promise<void> {
+  if (Number(form.id || 0) !== Number(goodsId.value || 0)) {
+    ElMessage.warning('页面已切换商品，请确认当前内容后再保存')
+    return
+  }
   // 字段级校验：一次把所有必填/格式错误标在字段下方（不再逐项弹 toast）
   const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) {
@@ -586,7 +638,7 @@ onMounted(async () => {
       <div class="spacer" />
       <el-button @click="router.back()">返回</el-button>
       <el-button v-if="form.id" v-perm="PERM.GOODS_SAVE" class="btn-del" @click="removeGoods">删除</el-button>
-      <el-button type="primary" :loading="saving" :disabled="isFarmerGoods && !canOnBehalf" @click="save">保存</el-button>
+      <el-button type="primary" v-perm="PERM.GOODS_SAVE" :loading="saving" :disabled="isFarmerGoods && !canOnBehalf" @click="save">保存</el-button>
     </div>
 
     <!-- 平台下架警示条（原因 + 整改建议，只读回显） -->

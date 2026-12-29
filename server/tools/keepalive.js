@@ -26,8 +26,13 @@ const path = require('path');
 const http = require('http');
 const fs = require('fs');
 const { spawn } = require('child_process');
+const daemonLock = require('./daemon_lock').acquire('keepalive');
+process.on('exit', daemonLock.release);
+try { require('../src/config'); } catch (e) {} // 加载 server/.env（只读配置，不连库）
 
 const PORT = Number(process.env.PORT || 8080);
+const HEALTH_TOKEN = String(process.env.XZ_HEALTH_TOKEN || '').trim();
+const HEALTH_PATH = HEALTH_TOKEN ? '/api/health/detail' : '/api/health';
 const APP = path.join(__dirname, '..', 'src', 'app.js');
 const INTERVAL = Number(process.env.KA_INTERVAL_MS || 5000);
 const MAX_FAIL = Number(process.env.KA_MAX_RESTART || 3);
@@ -82,7 +87,10 @@ function start() {
 function probe() {
   return new Promise(function (resolve) {
     const req = http.request(
-      { host: '127.0.0.1', port: PORT, path: '/api/health', method: 'GET', timeout: 3000 },
+      {
+        host: '127.0.0.1', port: PORT, path: HEALTH_PATH, method: 'GET', timeout: 3000,
+        headers: HEALTH_TOKEN ? { 'x-health-token': HEALTH_TOKEN } : {},
+      },
       function (res) {
         let body = '';
         res.on('data', function (c) { body += c; });

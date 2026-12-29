@@ -1,17 +1,17 @@
 /**
- * 初始化 MySQL：建库 → 建表 → 导入种子数据（可选：创建专用账号）
+ * 初始化 MySQL：建库 → 建表 → 可选灌种子（默认只补结构，不清数据）
  *
  * 用法：
- *   node tools/setup_mysql.js                 # 用 server/.env 或环境变量里的连接信息
+ *   node tools/setup_mysql.js                 # 只补结构（等同 --schema-only），不灌种子、不清库
+ *   node tools/setup_mysql.js --init          # 首次安装：空库才建表+灌种子；已有数据则跳过（可重复执行）
+ *   node tools/setup_mysql.js --reset --force # 显式清库重灌种子（破坏性；非空库必须加 --force）
  *   node tools/setup_mysql.js --app-user      # 额外创建低权限应用账号 xz_app
- *   node tools/setup_mysql.js --schema-only   # 只补结构（建表 + 补列），不灌种子、不清库
+ *   node tools/setup_mysql.js --schema-only   # 兼容旧参数，等同于默认行为
  *
  * 说明：
  *   - 需要具备建库/建表权限的账号（一般是 root）
- *   - 幂等：库、表、种子数据都可重复执行（种子数据会覆盖同主键记录）
- *   - 只做「建库建表 + 灌种子」，不会 DROP 已有表，安全可重入
- *   - ⚠️ 默认会走 store.reset() **清空并重灌业务数据**；已有数据的库只想升级结构，
- *     必须加 --schema-only，否则数据会被种子覆盖
+ *   - 已存在的库只补结构和新增列；默认绝不 reset
+ *   - 只有 --reset 会清空并重灌业务数据；非空库必须 --force 才允许
  */
 
 const fs = require('fs');
@@ -49,8 +49,18 @@ function splitStatements(sql) {
 
 async function main() {
   const withAppUser = process.argv.indexOf('--app-user') > -1;
-  const schemaOnly = process.argv.indexOf('--schema-only') > -1;
-  console.log('MySQL 初始化' + (schemaOnly ? '（仅结构，不动数据）' : ''));
+  const schemaOnlyFlag = process.argv.indexOf('--schema-only') > -1;
+  const initMode = process.argv.indexOf('--init') > -1;
+  const resetMode = process.argv.indexOf('--reset') > -1;
+  const force = process.argv.indexOf('--force') > -1;
+  if (initMode && (resetMode || schemaOnlyFlag)) {
+    throw new Error('--init 不能与 --reset / --schema-only 同时使用');
+  }
+  if (resetMode && schemaOnlyFlag) {
+    throw new Error('--reset 不能与 --schema-only 同时使用');
+  }
+  const schemaOnly = schemaOnlyFlag || (!initMode && !resetMode);
+  console.log('MySQL 初始化' + (initMode ? '（--init 首次安装安全模式）' : schemaOnly ? '（仅结构，不动数据）' : '（--reset 显式清库重灌）'));
   console.log('  连接：' + config.mysql.user + '@' + config.mysql.host + ':' + config.mysql.port);
   console.log('  目标库：' + config.mysql.database);
 
@@ -107,11 +117,28 @@ async function main() {
   await store.init();
 
   if (schemaOnly) {
-    // 只补结构：绝不 reset，已有业务数据原样保留
+    // 默认/显式 --schema-only：只补结构，绝不 reset，已有业务数据原样保留
     await mysqlStore.close();
     await report(true);
-    console.log('完成（--schema-only）：结构已与代码对齐，业务数据未改动');
+    console.log('完成（仅结构）：结构已与代码对齐，业务数据未改动');
     return;
+  }
+
+  const current = await report(true);
+  if (initMode) {
+    if (current.goods || current.admins) {
+      await mysqlStore.close();
+      console.log('完成（--init）：检测到已有数据（商品 ' + current.goods + ' / 账号 ' + current.admins + '），跳过种子，不覆盖数据');
+      return;
+    }
+  } else if (resetMode) {
+    if ((current.goods || current.admins) && !force) {
+      await mysqlStore.close();
+      throw new Error(
+        '--reset 会清空并重灌业务数据；目标库已有数据（商品 ' + current.goods +
+        ' / 账号 ' + current.admins + '），确认请显式加 --force'
+      );
+    }
   }
 
   await store.reset();
@@ -128,7 +155,7 @@ async function main() {
   if (!stat.goods || !stat.admins) {
     throw new Error(
       '种子数据没有写进库（商品 ' + stat.goods + ' / 账号 ' + stat.admins + '）。' +
-        '请在命令前显式加 DB_DRIVER=mysql 后重试（例：DB_DRIVER=mysql DB_NAME=xxx node tools/setup_mysql.js）',
+        '请在命令前显式加 DB_DRIVER=mysql 后重试（例：DB_DRIVER=mysql DB_NAME=xxx node tools/setup_mysql.js --init）',
     );
   }
 

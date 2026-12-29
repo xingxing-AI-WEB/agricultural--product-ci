@@ -1,14 +1,13 @@
-# 后端质量门禁（GitHub Actions）
+# 全量质量门禁（GitHub Actions）
 #
-# 设计：只跑「不需要外部服务、确定性通过」的检查，保证 PR 红了一定是代码问题，
-#      而不是 Runner 上 MySQL 没起来之类的环境抖动。
-#  - smoke_api / smoke_consistency 默认走 JSON 驱动（临时目录），零外部依赖
-#  - MySQL 驱动的一致性冒烟在自托管 Runner 上单独跑，见 docs/运维手册.md
-#  - docker build 只验证镜像可构建，不推送（推送在发布流程里做）
+# - backend：server 语法 + JSON 冒烟 + 静态接口/导入检查
+# - admin：运营端类型检查 + 构建
+# - backend-mysql：MySQL 结构初始化 + MySQL 冒烟/一致性（SKIP 即失败）
+# - image：镜像可构建（不推送）
 #
 # Gitee 仓库：把本文件放到 .gitee/workflows/ 并按需调整触发器即可，步骤通用。
 
-name: CI · 后端质量门禁
+name: CI · 全量质量门禁
 
 on:
   push:
@@ -17,7 +16,7 @@ on:
 
 jobs:
   backend:
-    name: 语法 + 冒烟
+    name: 语法 + 冒烟 + 静态检查
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -39,10 +38,24 @@ jobs:
           set -e
           find src tools -name '*.js' -print0 | xargs -0 -n1 node --check
 
-      - name: 接口冒烟（81 项功能断言）
+      - name: 接口契约与导入检查
+        working-directory: .
+        run: |
+          node tools/check_api.js
+          node tools/check_imports.js
+          node server/tools/route_coverage.js --out docs/p2/route-coverage.json
+
+      - name: 上传路由覆盖报告
+        uses: actions/upload-artifact@v4
+        with:
+          name: route-coverage
+          path: docs/p2/route-coverage.json
+          if-no-files-found: error
+
+      - name: 接口冒烟
         run: npm run smoke
 
-      - name: 跨端一致性冒烟（22 项：状态机 / 台账 / 库存 / 幂等 / 并发）
+      - name: 跨端一致性冒烟
         run: npm run smoke:consistency
 
       - name: 关键产物存在性
@@ -52,6 +65,177 @@ jobs:
           test -f src/capacityGuard.js
           test -f tools/load_probe.js
 
+      - name: CORS / 材料清理回归
+        run: |
+          node tools/verify_cors_headers.js
+          node tools/smoke_cert_material_purge.js
+          node tools/verify_gate_observability.js
+          node tools/verify_driver_contract.js
+          node tools/smoke_payment_refund.js
+          node tools/smoke_logistics.js
+          node tools/verify_daemon_lock.js
+
+  admin:
+    name: 运营端构建
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: admin/package-lock.json
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 类型检查 + 构建
+        run: npm run build
+
+  backend-mysql:
+    name: MySQL 冒烟 + 一致性
+    runs-on: ubuntu-latest
+    env:
+      DB_DRIVER: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_USER: root
+      DB_PASSWORD: root
+      DB_NAME: xiangzhu_ci
+      SMOKE_DRIVER: mysql
+      XZ_JWT_SECRET: 'ci-jwt-secret-0123456789abcdef'
+      XZ_ALLOW_DEMO_LOGIN: 'true'
+      XZ_FORCE_MP_DEMO_LOGIN: '1'
+      XZ_TEST_BYPASS_OWN_SHOP_GUARD: 'true'
+      NODE_ENV: test
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: xiangzhu_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 初始化 MySQL 结构（首次安装安全模式）
+        run: node tools/setup_mysql.js --init
+
+      - name: MySQL 接口冒烟
+        run: npm run smoke
+
+      - name: MySQL 一致性冒烟（不允许 SKIP）
+        run: npm run smoke:consistency
+
+      - name: MySQL 专项冒烟
+        run: npm run smoke:mysql
+
+      - name: MySQL/JSON 行为契约
+        run: node tools/verify_driver_contract.js
+
+      - name: 备份恢复演练
+        run: |
+          node tools/backup_db.js --out "$RUNNER_TEMP/xz-backup" --keep 1
+          BACKUP=$(ls "$RUNNER_TEMP/xz-backup"/*.sql | head -1)
+          node tools/verify_backup_restore.js --file "$BACKUP"
+
+  admin-ui:
+    name: 运营端 Playwright 冒烟
+    runs-on: ubuntu-latest
+    env:
+      DB_DRIVER: json
+      NODE_ENV: test
+      XZ_JWT_SECRET: 'ui-smoke-secret-0123456789abcdef0123'
+      XZ_ALLOW_DEMO_LOGIN: 'true'
+      XZ_ALLOW_OPENID_CLAIM: 'true'
+      XZ_PAY_MODE: mock
+      XZ_DEMO_AUTO_SHIP: 'false'
+      XZ_DEMO_AUTO_CERT: 'false'
+      XZ_DATA_DIR: ${{ runner.temp }}/xz-ui
+      VITE_DEMO_PASSWORD: '123456'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            admin/package-lock.json
+            e2e/package-lock.json
+
+      - name: 安装 server / admin / e2e 依赖
+        run: |
+          (cd server && npm ci)
+          (cd admin && npm ci)
+          (cd e2e && npm ci)
+          (cd e2e && npx playwright install --with-deps chromium)
+
+      - name: 准备商家账号（JSON 临时库）
+        run: cd server && node tools/seed_merchants.js --apply
+
+      - name: 启动 JSON 后端
+        run: |
+          cd server
+          node src/app.js > "$RUNNER_TEMP/xz-ui-server.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/xz-ui-server.pid"
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8080/api/health >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/xz-ui-server.log"
+          exit 1
+
+      - name: 启动运营端开发服务器
+        run: |
+          cd admin
+          npm run dev -- --host 127.0.0.1 > "$RUNNER_TEMP/xz-ui-admin.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/xz-ui-admin.pid"
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:5173/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/xz-ui-admin.log"
+          exit 1
+
+      - name: 运行运营端 UI 冒烟
+        env:
+          ADMIN_SMOKE_BASE: http://127.0.0.1:5173
+        run: cd e2e && npm test
+
+      - name: 上传 UI 失败日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-ui-smoke-logs
+          path: |
+            ${{ runner.temp }}/xz-ui-server.log
+            ${{ runner.temp }}/xz-ui-admin.log
+          if-no-files-found: ignore
+
   image:
     name: 镜像可构建
     runs-on: ubuntu-latest
@@ -59,4 +243,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: 构建镜像（不推送）
-        run: docker build -t xiangzhu-server:ci ./server
+        run: docker build -f server/Dockerfile -t xiangzhu-server:ci .

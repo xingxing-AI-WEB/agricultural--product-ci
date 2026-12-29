@@ -9,7 +9,6 @@
 
 const api = require('../../api/mp');
 const auth = require('../../utils/auth');
-const config = require('../../config/index');
 const money = require('../../utils/money');
 const track = require('../../utils/track');
 // 统一支付入口：mode 由服务端 /payment/prepare 下发（QA 严重项修复，
@@ -56,6 +55,11 @@ Page({
     fulfillOptions: [],
     fulfillType: 0,
     fulfillTip: '',
+    // 运费是否已由服务端成功计算；失败/加载中不得用 0 元兜底成“包邮”
+    fulfillReady: false,
+    fulfillError: '',
+    // 金额是否可展示/提交（运费计算失败时为 false，禁止用 0 元伪装包邮）
+    amountReady: true,
     // 无法下单的原因（商品没有可发货店铺时使用）
     crossShopTip: '',
   },
@@ -241,6 +245,10 @@ Page({
   loadFulfillOptions: function () {
     const self = this;
     if (!this.data.isCommunity || !this.data.shopId) return Promise.resolve();
+    const seq = (this._fulfillSeq = (this._fulfillSeq || 0) + 1);
+    this.setData({ fulfillReady: false, fulfillError: '', amountReady: false }, function () {
+      self.calcAmount();
+    });
     return api
       .getFulfillOptions({
         shopId: this.data.shopId,
@@ -249,6 +257,7 @@ Page({
         addressId: this.data.address ? this.data.address.addressId : '',
       })
       .then(function (res) {
+        if (seq !== self._fulfillSeq) return;
         const options = res.options || [];
         // 默认推荐服务端给的方案；保持当前已选（若仍可用）
         let picked = self.data.fulfillType;
@@ -259,24 +268,19 @@ Page({
           fulfillOptions: options,
           fulfillType: picked,
           shopName: res.shopName || self.data.shopName,
+          fulfillReady: true,
         }, function () {
           self.calcAmount();
         });
       })
       .catch(function () {
-        // 网络异常时不阻塞下单：兜底「全国快递」可提交态（与跨店拆单失败口径一致），
-        // 运费按 0 展示并注明以服务端为准，服务端下单时仍会二次校验
+        if (seq !== self._fulfillSeq) return;
+        // 网络异常时仍给出可重试状态，但不能伪造 0 元运费让用户误以为包邮
         self.setData({
-          fulfillType: config.const.FULFILL.DELIVERY,
-          fulfillOptions: [
-            {
-              type: config.const.FULFILL.DELIVERY,
-              name: config.const.FULFILL_TEXT[config.const.FULFILL.DELIVERY],
-              available: true,
-              feeFen: 0,
-              desc: '运费暂时没算出来，下单时会重新核算',
-            },
-          ],
+          fulfillType: 0,
+          fulfillOptions: [],
+          fulfillReady: false,
+          fulfillError: '运费暂时无法计算，请重试',
         }, function () {
           self.calcAmount();
         });
@@ -288,20 +292,24 @@ Page({
     const total = this.data.items.reduce(function (s, i) { return s + i.price * i.qty; }, 0);
     const isCom = this.data.isCommunity;
     const ft = this.data.fulfillType;
+    const selectedOpt = (this.data.fulfillOptions || []).filter(function (o) {
+      return o.type === ft;
+    }, this)[0];
+    const hasSelected = !!(selectedOpt && selectedOpt.available);
+    const amountReady = !isCom || (this.data.fulfillReady && ft > 0 && hasSelected);
     let freight = 0;
     let feeNote = '';
     let fulfillTip = '';
 
-    if (isCom && ft > 0) {
-      const opt = (this.data.fulfillOptions || []).filter(function (o) {
-        return o.type === ft;
-      }, this)[0];
-      freight = opt && opt.available ? Number(opt.feeFen || 0) : 0;
+    if (isCom && !this.data.fulfillReady) {
+      feeNote = this.data.fulfillError || '运费暂时无法计算，请稍后重试';
+      fulfillTip = '';
+    } else if (isCom && hasSelected) {
+      freight = Number(selectedOpt.feeFen || 0);
       // 运费口径（含满额包邮）就写在所选配送方式下面，费用说明再抄一遍是重复
       fulfillTip = '商家接单后由产地发出，快递配送上门';
     } else if (isCom) {
-      // 单店但履约选项还没回来：此时别处说不出运费怎么算，这句才有价值
-      feeNote = '快递费按店铺标准收取';
+      feeNote = ft > 0 ? '该配送方式暂时不可用' : '请选择配送方式';
       fulfillTip = '';
     } else {
       // 没有店铺归属（数据未配全）：把原因写在这里，不留一块空白
@@ -314,11 +322,13 @@ Page({
     this.setData({
       totalFen: total,
       freightFen: freight,
-      payFen: pay,
+      payFen: amountReady ? pay : 0,
+      payAmountFen: amountReady ? pay : 0,
+      amountReady: amountReady,
       totalText: money.fen2yuan(total),
       loveDeductText: money.fen2yuan(loveDeduct),
-      freightText: freight === 0 ? '包邮' : money.fen2yuan(freight),
-      payText: money.fen2yuan(pay),
+      freightText: amountReady ? (freight === 0 ? '包邮' : money.fen2yuan(freight)) : '待计算',
+      payText: amountReady ? money.fen2yuan(pay) : '--',
       feeNote: feeNote,
       fulfillTip: fulfillTip,
       fulfillText: ft === 2 ? '快递配送' : (isCom ? '待选择' : '暂不可用'),
@@ -441,6 +451,12 @@ Page({
         confirmText: '知道了',
         confirmColor: '#2F5C46',
       });
+      return;
+    }
+
+    if (this.data.isCommunity && !this.data.fulfillReady) {
+      wx.showToast({ title: this.data.fulfillError || '运费暂时无法计算，请重试', icon: 'none' });
+      this.loadFulfillOptions();
       return;
     }
 

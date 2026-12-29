@@ -1272,7 +1272,7 @@ function waitHealthy(timeoutMs) {
       const up = await api('POST', '/api/mp/upload/image?scene=refund&ext=jpg', { data: pngB64 }, token);
       assert.strictEqual(up.code, 0, 'PNG 凭证上传应成功，实际：' + up.message);
       const url = String(up.data && up.data.url || '');
-      assert.ok(/\.png$/.test(url), 'PNG 字节应落盘为 .png（magic bytes 判型），实际：' + url);
+      assert.ok(/\.png(\?|$)/.test(url), 'PNG 字节应落盘为 .png（magic bytes 判型），实际：' + url);
       // 静态服务按扩展名给 mime：核对返回的是 image/png 而不是 image/jpeg
       const staticRes = await fetch(BASE + url);
       assert.strictEqual(staticRes.headers.get('content-type'), 'image/png', '静态服务应返回 image/png');

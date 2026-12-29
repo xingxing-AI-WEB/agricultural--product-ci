@@ -650,6 +650,8 @@ const ROLES = [
       'merchant:merchant:view', 'merchant:shop:save',
       'goods:goods:view', 'goods:goods:save', 'goods:goods:status',
       'order:order:view', 'order:order:urge', 'order:order:aftersale', 'order:fulfill:accept',
+      // 发货时按需查看本店订单完整收件信息；列表仍脱敏，该接口逐次写操作日志
+      'order:contact:view',
     ],
   },
 ];

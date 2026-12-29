@@ -17,6 +17,7 @@ const { bizError } = require('./http');
 const oss = require('./oss');
 const ossMultipart = require('./ossMultipart');
 const uploadLimits = require('./uploadLimits');
+const mediaSign = require('./mediaSign');
 
 const ROOT = process.env.XZ_UPLOAD_DIR || path.join(__dirname, '..', 'data', 'uploads');
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -252,17 +253,24 @@ function toUploadUrl(file) {
 
 /**
  * 删除此前落盘的上传物（换头像/换视频时清理旧文件，避免 data/uploads 无限增长）
- * 只处理本目录内的文件，外部地址（OSS / 空值）直接忽略。
+ * 只处理本目录内的文件与 OSS 对象；无法处理的外部地址返回 false。
  *
  * 2026-11-26：改异步（原来是 unlinkSync）。调用方多为「清理」语义，
  * 不 await 也不会阻塞事件循环；需要确定性时再 await 返回值。
- * @returns {Promise<boolean>} 是否删除了本地文件
+ * @returns {Promise<boolean>} 是否已删除/已不存在（本地文件或 OSS 对象）
  */
 async function removeByUrl(url) {
-  const s = String(url || '');
+  // 签名 URL 的 exp/sig 不应参与文件名解析或 OSS key 计算
+  const s = mediaSign.stripSignature(String(url || ''));
   if (oss.enabled()) {
     const remoteKey = oss.keyOfUrl(s);
-    if (remoteKey) oss.remove(remoteKey).catch(function () {});
+    if (remoteKey) {
+      try {
+        return await oss.remove(remoteKey);
+      } catch (e) {
+        return false;
+      }
+    }
   }
   if (s.indexOf('/uploads/') !== 0) return false;
   const name = s.slice('/uploads/'.length);
@@ -271,7 +279,8 @@ async function removeByUrl(url) {
     await fsp.unlink(path.join(ROOT, name));
     return true;
   } catch (e) {
-    return false;
+    // 文件已不存在也算清理完成；其它失败返回 false，让调用方保留重试
+    return !!(e && e.code === 'ENOENT');
   }
 }
 

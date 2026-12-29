@@ -446,7 +446,7 @@ echo ">>> [START] MySQL shop license schema (DB_NAME=$LICENSE_DB)" | tee -a "$LO
   cd "$ROOT/server"
   # 必须显式带 DB_DRIVER=mysql：首次建库时若依赖默认值，reset() 会静默写不进种子
   # （2026-11-20 实测踩到，setup_mysql 已加自检兜底）
-  DB_DRIVER=mysql DB_NAME="$LICENSE_DB" timeout 240 node tools/setup_mysql.js 2>&1
+  DB_DRIVER=mysql DB_NAME="$LICENSE_DB" timeout 240 node tools/setup_mysql.js --reset --force 2>&1
 ) | tee -a "$LOG"
 LICENSE_SETUP_RC=${PIPESTATUS[0]}
 if [ "$LICENSE_SETUP_RC" -eq 0 ]; then
@@ -530,7 +530,7 @@ if [ "$MYSQL_FULL" -eq 1 ] && [ "$MYSQL_READY" -eq 1 ]; then
   echo ">>> [START] MySQL wx e2e schema (DB_NAME=$WX_E2E_DB)" | tee -a "$LOG"
   (
     cd "$ROOT/server"
-    DB_DRIVER=mysql DB_NAME="$WX_E2E_DB" timeout 300 node tools/setup_mysql.js 2>&1
+    DB_DRIVER=mysql DB_NAME="$WX_E2E_DB" timeout 300 node tools/setup_mysql.js --reset --force 2>&1
   ) | tee -a "$LOG"
   WX_E2E_SCHEMA_RC=${PIPESTATUS[0]}
   if [ "$WX_E2E_SCHEMA_RC" -eq 0 ]; then

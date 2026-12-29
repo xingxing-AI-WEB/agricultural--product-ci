@@ -1,159 +1,290 @@
-# 乡善集 · 残疾人农副产品社区电商平台
+# 乡善集（agricultural--product）
 
-> 乡村振兴公益项目 · 助残增收 · 农货直供 —— **购物即公益**。
-> 帮残疾人农户把山货卖到全国，让愿意帮忙转发的人拿到「爱心值」。订单收益直达农户。
+## 目录
 
-本仓库是「乡善集」的完整工程实现，包含**微信小程序端、运营管理 Web 端、商家端**三端，以及配套的 **Node.js 后端 + MySQL 8**。
+- [文档元信息](#文档元信息)
+- [读者对象](#读者对象)
+- [项目简介与业务背景](#项目简介与业务背景)
+- [仓库整体架构](#仓库整体架构)
+- [子项目说明](#子项目说明)
+- [技术栈总览](#技术栈总览)
+- [根目录结构](#根目录结构)
+- [环境准备](#环境准备)
+- [快速开始](#快速开始)
+- [环境变量与配置总览](#环境变量与配置总览)
+- [构建与部署总览](#构建与部署总览)
+- [开发规范](#开发规范)
+- [权限与安全](#权限与安全)
+- [日志、监控与健康检查](#日志监控与健康检查)
+- [常见问题](#常见问题)
+- [贡献指南](#贡献指南)
+- [变更记录](#变更记录)
+- [待补充事项](#待补充事项)
 
-- 生产域名：`https://xsj.xingxingjob.com`
-- 品牌：2026-10-29 由旧名「乡助优选」更名为「乡善集」；内部技术标识（`xiangzhu_*`、库名 `xiangzhu_youxuan`、包名等）为历史遗留，**不是另一个产品**。
-- 产品规则的唯一口径：[`docx/乡善集-项目主文档.md`](docx/乡善集-项目主文档.md)。早期 PRD 见同目录需求文档。
+## 文档元信息
 
----
+| 项 | 内容 |
+| --- | --- |
+| 项目名称 | 乡善集（仓库目录 `agricultural--product`） |
+| 文档版本 | v1.0 |
+| 维护人 | 待补充/需结合仓库确认 |
+| 更新时间 | 2026-12-28 |
+| 适用分支 | 待补充/需结合仓库确认；`.github/workflows/ci.yml` 触发分支为 `main`、`master`、`develop` |
+| 许可证 | MIT，见根目录 [LICENSE](LICENSE) |
 
-## 一、系统组成
+## 读者对象
 
-| 端 | 目录 | 技术栈 | 面向 | 接口前缀 |
-| --- | --- | --- | --- | --- |
-| 微信小程序（消费者 / 农户 / 推广员 / 商家版） | [`wx-app/`](wx-app/) | 原生微信小程序，零 npm 依赖 | C 端买家、助残农户、推广员、商家 | `/api/mp/*` |
-| 运营管理 Web 端 | [`admin/`](admin/) | Vue 3 + Vite + TypeScript + Element Plus + Pinia + ECharts | 平台运营、审核、财务 | `/api/admin/*` |
-| 商家端 | `admin/`（`/merch` 门户）+ `wx-app/pages/merchant/*` | 同上 / 小程序原生 | 入驻商家（一店对应一助残农户直供点） | `/api/mp/*`、`/api/admin/*` |
-| 后端服务 | [`server/`](server/) | 原生 Node.js `http` 模块（无框架），MySQL 8，仅依赖 `mysql2` | 三端共用 | 全部 |
+全栈研发、测试、运维、DBA 及新成员入职导读。各子项目细节请分别阅读 `admin/`、`server/`、`wx-app/` 下独立 README。
 
-后端同时托管 `admin/dist`，浏览器访问 `http://127.0.0.1:8080/` 即为运营管理平台，API 与页面同源。
+## 项目简介与业务背景
 
----
+乡善集是面向残疾人农副产品销售的助残电商平台，代码事实显示由三端构成：
 
-## 二、技术栈与目录
+- **微信小程序（`wx-app/`）**：消费者故事流、商品浏览与购买、订单与售后、爱心值与公益捐赠、助残农户认证与经营、商家工作台（`server/package.json` 描述为「残疾人农副产品销售平台」，`wx-app/project.config.json` 描述为「小程序端（原生微信小程序，零 npm 依赖）」）。
+- **运营管理平台（`admin/`）**：Web 中后台，同一套代码按登录身份分流出运营端与商家端（`admin/package.json` 描述为「乡善集 · 运营管理平台（Web 中后台）」）。
+- **后端服务（`server/`）**：单进程 Node HTTP 服务，同时提供小程序 `/api/mp/*` 与运营端 `/api/admin/*` 接口，并可选托管运营端静态产物（`server/src/app.js`、`server/src/static.js`）。
 
+## 仓库整体架构
+
+以下 Mermaid 图展示三端与后端、存储及外部依赖的边界（依据 `server/src/app.js`、`server/src/config.js`、`server/src/static.js`、`server/docker-compose.yml`）：
+
+```mermaid
+graph TD
+    WX["微信小程序 wx-app<br/>原生 WXML/WXSS/JS"] -->|"HTTPS /api/mp/*<br/>Bearer JWT"| API["后端 server/src/app.js<br/>原生 Node HTTP 服务"]
+    AD["运营管理平台 admin<br/>Vue3 + Vite + Element Plus"] -->|"开发期 vite proxy /api<br/>生产同源或 HTTPS"| API
+    API --> R1["小程序路由 src/routes/mp.*.js<br/>共 20 个模块"]
+    API --> R2["运营端路由 src/routes/admin/*.js<br/>共 37 个模块"]
+    R1 --> DRV["存储抽象 src/store.js<br/>src/drivers/*"]
+    R2 --> DRV
+    DRV --> MYSQL[("MySQL 8.0<br/>sql/schema.sql + migrate_*.sql")]
+    DRV --> JSON[("单文件 JSON<br/>DB_DRIVER=json 演示/测试")]
+    API --> OSS["阿里云 OSS 或本地 uploads<br/>src/oss.js / src/static.js"]
+    API --> WXAPI["微信接口<br/>code2session / 支付 / 发货信息"]
+    API --> LOG["快递100 / OpenAI 兼容 LLM<br/>按配置启用"]
+    API --> STATIC["运营端静态产物<br/>admin/dist（XZ_STATIC_DIR）"]
+    NGINX["Nginx HTTPS 终结<br/>scripts/nginx.conf.example"] --> API
 ```
-.
-├── wx-app/     原生微信小程序：故事流购物、订单、爱心值、农户端、商家版、一级分销
-├── admin/      Vue3 运营 Web（/#/adm）+ 商家端门户（/#/merch）
-├── server/     原生 Node.js 服务 + MySQL 8（sql/schema.sql）+ 运维/自测脚本
-├── docs/       设计规格、QA 报告、上线/运维文档
-├── docx/       项目主文档、需求文档、开发落地说明、测试用例
-└── plans/      迭代计划与回归门禁
+
+## 子项目说明
+
+| 目录 | 定位 | 关键入口 |
+| --- | --- | --- |
+| `admin/` | 运营端 + 商家端 Web 中后台 | `admin/package.json`、`admin/vite.config.ts`、`admin/src/main.ts` |
+| `server/` | 后端 API、数据库结构与运维脚本 | `server/package.json`、`server/src/app.js`、`server/sql/schema.sql` |
+| `wx-app/` | 微信小程序（C 端与商家/农户端） | `wx-app/app.json`、`wx-app/app.js`、`wx-app/config/index.js` |
+| `scripts/` | 远程部署脚本 | `scripts/deploy-remote.sh` |
+| `tools/` | 根目录辅助校验脚本 | `tools/check_api.js`、`tools/check_imports.js` |
+| `e2e/` | Playwright 依赖声明（未见用例源码） | `e2e/package.json` |
+| `docs/` | 设计规格、运维手册、错误码表 | `docs/运维手册.md`、`docs/错误码表.md` |
+| `start-all.bat` | Windows 本地一键启动器 | 启动后端 keepalive 与运营端 Vite |
+| `run_regression.sh` | 本地全量回归门禁 | JSON 全量 + MySQL 专项/全量段 |
+
+`设计稿/`、`页面重构/`、`视频/` 目录的内容组成与用途：待补充/需结合仓库确认。
+
+## 技术栈总览
+
+| 层 | 技术 | 依据 |
+| --- | --- | --- |
+| 后端运行时 | Node.js `>=18`（推荐 22，与 CI、Docker 镜像一致） | `server/package.json` `engines`、`server/Dockerfile`、`.github/workflows/ci.yml` |
+| 后端框架与依赖 | 原生 `http` + `node:crypto` HS256 JWT；唯一运行依赖 `mysql2 ^3.24.5` | `server/package.json`、`server/src/auth.js` |
+| 数据库 | MySQL 8.0（`utf8mb4` / `utf8mb4_0900_ai_ci`，金额 BIGINT「分」）；JSON 备用驱动 | `server/sql/schema.sql`、`server/docker-compose.yml`、`server/src/config.js` |
+| 对象存储 | 阿里云 OSS（未配置时回退本地 `/uploads`） | `server/.env.example` |
+| 运营端 | Vue 3、TypeScript、Vite 5、Element Plus、Pinia、Vue Router、Axios、ECharts、Sass、TailwindCSS | `admin/package.json` |
+| 小程序 | 原生微信小程序，基础库 `3.17.3`，无 npm 运行依赖 | `wx-app/project.config.json` |
+| 测试/运维 | Bash 回归门禁、GitHub Actions、Docker Compose、PM2、Nginx、Playwright（声明） | `run_regression.sh`、`.github/workflows/ci.yml`、`scripts/deploy-remote.sh` |
+
+## 根目录结构
+
+```text
+agricultural--product/
+├── admin/                # 运营端（Vue 3 + Vite）
+├── server/               # 后端（Node HTTP + MySQL/JSON）
+├── wx-app/               # 微信小程序（原生）
+├── scripts/              # deploy-remote.sh 远程部署
+├── tools/                # check_api.js / check_imports.js
+├── e2e/                  # playwright 依赖声明
+├── docs/                 # 设计规格与运维文档
+├── start-all.bat         # Windows 本地一键启动
+├── run_regression.sh     # 全量回归门禁
+├── .github/workflows/ci.yml
+├── .gitee/               # Issue / PR 模板
+└── LICENSE               # MIT
 ```
 
-各端均有独立的详细 README，动手前先读它们：
+## 环境准备
 
-- [后端 server/README.md](server/README.md) —— 配置、环境变量、接口清单、存储模型、并发与上线运维
-- [运营端 admin/README.md](admin/README.md) —— 演示账号、功能路径、环境变量、界面核对
-- [小程序 wx-app/README.md](wx-app/README.md) —— 导入开发者工具、Mock/后端切换、自检脚本
+| 组件 | 版本要求 | 说明 |
+| --- | --- | --- |
+| Node.js / npm | `>=18`（推荐 22，与 CI、Docker 镜像一致） | `server/package.json` `engines`、`.github/workflows/ci.yml` |
+| MySQL | 8.0，`utf8mb4` / `utf8mb4_0900_ai_ci` | `server/docker-compose.yml` 固定 `mysql:8.0`；仅本地演示可改用 `DB_DRIVER=json` 免数据库 |
+| 微信开发者工具 | 基础库 `3.17.3`；隐私接口需 `2.32.3+` | `wx-app/project.config.json`、`wx-app/utils/privacy.js` |
+| Docker / Compose | 可选，用于单机容器编排 | `server/Dockerfile`、`server/docker-compose.yml` |
+| PM2 / Nginx | 可选，仅远程部署脚本使用 | `scripts/deploy-remote.sh` |
 
----
+## 快速开始
 
-## 三、快速开始
-
-环境要求：**Node.js ≥ 18**、**MySQL 8**（后端）。
-
-### 1. 启动后端
+### 1. 安装依赖
 
 ```bash
 cd server
-npm install                       # 首次安装 mysql2
-copy .env.example .env            # Windows；Linux/macOS 用 cp
-# 编辑 .env：至少填 DB_USER / DB_PASSWORD / XZ_JWT_SECRET
-node tools/setup_mysql.js         # 建库建表 + 灌种子（幂等；默认会清空重灌，老库升级用 --schema-only）
-node src/app.js                   # http://127.0.0.1:8080
+npm install
+
+cd ../admin
+npm install
 ```
 
-- 只想离线演示、不装 MySQL：`DB_DRIVER=json node src/app.js`（单文件 JSON 驱动）。
-- 老库升级务必先 `node tools/backup_db.js` 备份，再用 `node tools/setup_mysql.js --schema-only` 只补结构。
-- 启动后后端托管运营端构建产物；也可只跑纯 API（无 `admin/dist` 时）。
+### 2. 配置后端环境变量
 
-### 2. 运行运营 Web 端
+```bash
+cd ../server
+cp .env.example .env
+```
+
+按需修改 `server/.env` 中的 `<YOUR_DB_PASSWORD>`、`<YOUR_JWT_SECRET>`（生产至少 32 位）等；完整配置见各子项目 README。
+
+### 3. 初始化数据库（使用 MySQL 时）
+
+```bash
+cd server
+node tools/setup_mysql.js --init
+```
+
+- **首次空库**：执行 `--init`（空库才建库、建表并灌种子；已有数据会跳过，可重复执行）。
+- **已有数据的库只升级结构**：`node tools/setup_mysql.js`（默认即只补结构/补列，不灌种子、不清库）。
+- **测试/显式清库重灌**：`node tools/setup_mysql.js --reset --force`（破坏性，非空库必须加 `--force`）。
+- **不装 MySQL 的离线演示**：在 `server/.env` 设置 `DB_DRIVER=json`，跳过本步。
+
+### 4. 启动后端与运营端
+
+Windows 可直接双击根目录 `start-all.bat`；或分别打开两个终端：
+
+```bash
+cd server
+npm run keepalive
+```
 
 ```bash
 cd admin
-npm install
-npm run dev        # http://localhost:5173，vite 代理 /api → 127.0.0.1:8080
-npm run build      # 类型检查 + 生产构建，产物到 admin/dist
+npm run dev
 ```
 
-Windows 下若 `npm` 被执行策略拦截，改用 `npm.cmd`。构建后也可直接访问后端托管的 `http://127.0.0.1:8080/`。
+访问地址：
 
-### 3. 运行微信小程序
+- 后端健康检查：`http://127.0.0.1:8080/api/health`
+- 运营端开发服务：`http://localhost:5173/`（登录入口 `/#/adm`，商家入口 `/#/merch`）
 
-用**微信开发者工具**导入 `wx-app/` 目录 → AppID 选测试号或游客模式 → 详情/本地设置勾选「不校验合法域名…」→ 编译。
+### 5. 启动小程序并联调
 
-- `wx-app/config/index.js` 顶部 `ENV` 三选一：`mock`（离线 Mock，无需后端）/ `dev`（局域网联调）/ `prod`（生产，`https://xsj.xingxingjob.com`，当前默认）。
-- 非 `mock` 时自动 `wx.login → /api/mp/auth/login` 换取 token；生产需在微信公众平台配置 request 合法域名（HTTPS）。
+1. 用微信开发者工具「导入项目」选择 `wx-app/` 目录。
+2. 在 `wx-app/config/index.js` 中设置 `ENV`：
+   - `'mock'`：包内数据层，离线演示；
+   - `'dev'`：连接本机/局域网后端，需把 `DEV_LAN_HOST` 改为运行后端的电脑局域网 IP（占位符 `<YOUR_LAN_IP>`）；
+   - `'prod'`：连接已配置合法域名的 HTTPS 环境（占位符 `<YOUR_API_DOMAIN>`）。
+3. 模拟器与真机调试需在开发者工具「详情 → 本地设置」勾选「不校验合法域名、web-view、TLS 及 HTTPS 证书」。
 
-### 演示账号
+### 6. 联调方式
 
-| 账号 | 密码 | 角色 |
+- 运营端 `admin/vite.config.ts` 将 `/api`、`/assets`、`/uploads` 代理到 `http://localhost:8080`。
+- 小程序经 `wx-app/utils/request.js` 拼 `config.baseUrl` 请求 `/api/mp/*`，统一附带 `Authorization: Bearer <token>`。
+- 后端 `server/src/static.js` 在 `XZ_STATIC_DIR`（默认 `../admin/dist`）存在时于同一端口托管运营端静态产物，此时前后端同源、无跨域。
+
+## 环境变量与配置总览
+
+| 位置 | 配置/变量 | 用途 | 示例（占位符） |
+| --- | --- | --- | --- |
+| `server/.env` | `DB_DRIVER` | 存储驱动 `mysql` / `json` | `mysql` |
+| `server/.env` | `DB_HOST` / `DB_PORT` / `DB_USER` / `DB_PASSWORD` / `DB_NAME` | MySQL 连接 | `<DB_HOST>` / `3306` / `<DB_USER>` / `<YOUR_DB_PASSWORD>` / `<DB_NAME>` |
+| `server/.env` | `PORT` | 后端监听端口 | `8080` |
+| `server/.env` | `XZ_JWT_SECRET` | HS256 JWT 密钥，生产 ≥32 位 | `<YOUR_JWT_SECRET_32CHARS_PLUS>` |
+| `server/.env` | `XZ_PUBLIC_BASE_URL` | 后端 API 公网 HTTPS 根域名 | `https://<YOUR_API_DOMAIN>` |
+| `server/.env` | `ALIYUN_OSS_*` | OSS Bucket / Endpoint / AK / SK | `<YOUR_OSS_BUCKET>` 等 |
+| `server/.env` | `WX_APPID` / `WX_SECRET` | 微信登录 code2session | `<YOUR_WX_APPID>` / `<YOUR_WX_SECRET>` |
+| `server/.env` | `XZ_PAY_MODE`、`WX_PAY_*` | 微信支付 APIv3 直连收银 | `wechat`、`<YOUR_MCHID>` 等 |
+| `server/.env` | `XZ_CORS_ORIGINS` | 跨域来源白名单 | `https://<YOUR_ADMIN_DOMAIN>` |
+| `server/.env` | `XZ_HEALTH_TOKEN` | `/api/health/detail` 访问令牌 | `<YOUR_HEALTH_TOKEN>` |
+| `server/.env` | `XZ_STATIC_DIR` / `XZ_UPLOAD_DIR` | 静态产物与上传目录 | `<ADMIN_DIST_DIR>` / `<UPLOAD_DIR>` |
+| `admin/.env.development` | `VITE_USE_MOCK` / `VITE_API_BASE` | Mock 开关与接口基地址 | `false` / `/api` |
+| `admin/.env.production` | `VITE_USE_MOCK` / `VITE_API_BASE` | 生产接口基地址 | `false` / `https://<YOUR_API_DOMAIN>/api` |
+| `wx-app/config/index.js` | `ENV` / `DEV_LAN_HOST` / `EXPERIENCE_MODE` | 环境切换与体验开关 | `'dev'` / `<YOUR_LAN_IP>` / `false` |
+
+完整变量清单见 `server/.env.example`（215 行，含数据库、并发闸门、OSS、物流、支付、LLM、备份、监控、演示开关等分组）。
+
+## 构建与部署总览
+
+| 子项目 | 构建 | 部署 |
 | --- | --- | --- |
-| `superadmin` | `123456` | 超级管理员（一步登录，全部权限） |
-| `merchant9` | `123456` | 商家（赵大叔果园·社区直供点，数据域仅本店） |
+| `admin/` | `cd admin && npm run build` → `admin/dist`；校验 `node tools/deploy_manifest.mjs`、`node tools/verify_production_build.js` | 由后端 `XZ_STATIC_DIR` 托管，或按 `scripts/deploy-remote.sh` 原子切换 `admin/dist`；Docker Compose 挂载 `../admin/dist:/app/admin/dist:ro` |
+| `server/` | 在仓库根目录执行 `docker build -f server/Dockerfile -t xiangzhu-server:1.0.0 .`；生产前置检查 `npm run preflight:prod` | `server/docker-compose.yml`（`db`/`app`/`backup`/`monitor`/`init`）；`server/scripts/start-server.ps1`、`install-service.ps1`；`scripts/deploy-remote.sh`（PM2 + Nginx） |
+| `wx-app/` | 微信开发者工具编译/上传，`wx-app/project.config.json` 的 `packOptions.ignore` 排除 `preview`、`tools`、`node_modules` 等 | 微信公众平台体验版/审核发布，流程见小程序 README |
 
-> `operator` / `auditor` 为平台内部岗位，仅用于越权回归验证。**生产部署前必须改掉默认密码**——服务端启动自检发现弱口令会拒绝启动。
+CI：`.github/workflows/ci.yml` 在 `push`（`main`/`master`/`develop`）与 `pull_request` 上执行后端语法检查、`npm run smoke`、`npm run smoke:consistency`、关键产物存在性检查与 `docker build`。
 
----
+## 开发规范
 
-## 四、核心业务
+- **分支规范**：待补充/需结合仓库确认（CI 配置了 `main`/`master`/`develop`）。
+- **提交规范**：待补充/需结合仓库确认（仓库未见 commitlint / Husky 配置；模板见 `.gitee/ISSUE_TEMPLATE.zh-CN.md` 与 `.gitee/PULL_REQUEST_TEMPLATE.zh-CN.md`）。
+- **代码风格与口径**：
+  - 业务常量坚持单一数据源：后端 `server/src/config.js`、运营端 `admin/src/config/constants.ts`、小程序 `wx-app/config/index.js`；
+  - 金额一律用「分」（BIGINT），禁止浮点参与金额计算（`server/src/config.js`、`server/sql/schema.sql`）；
+  - 后端使用 CommonJS + 原生模块；运营端使用 TypeScript + `<script setup>`；小程序使用原生 CommonJS 模块。
+- **目录规范**：后端按 `src/routes/mp.*.js` 与 `src/routes/admin/*.js` 分域，并与 `admin/src/api/*.ts` 对应；领域逻辑沉在 `server/src/*.js`，数据访问经 `src/store.js` + `src/drivers/*`。
+- **接口规范**：统一响应体 `{ code, message, data, traceId }`；业务错误通常以 HTTP 200 + 业务 `code` 返回（`server/src/http.js`）；鉴权使用 `Authorization: Bearer <token>`。
 
-- **故事流购物**：首页即农户故事视频流（上下/左右切换、自动播放），「看故事 → 进她的店 → 立即购买 → 微信支付 → 收货 → 售后」。原型 v2 已下线购物车、分类、搜索、门店列表等入口，下单只走单品直购。
-- **订单与履约**：订单状态机 `0 待付款 / 1 待发货 / 2 待收货 / 3 已完成 / 4 已取消 / 5 售后中 / 6 已退款`；待付款 15 分钟自动取消并释放库存；履约仅**全国快递**（自提已下线）；默认满 **¥49** 包邮，偏远地区（新疆/西藏/内蒙古/青海/宁夏/海南）加收附加费且不参与包邮，运费模板可在运营端配置。
-- **农户端（助残农户）**：认证申请与状态（`0 待审核 / 1 已认证 / 2 已驳回`，未入驻 `-1`）、只读收益账单（T+1 人工结算，不支持自助提现）、材料访问记录；证件材料审核通过后 24h 内删除并留痕。
-- **爱心值**：平台标志性机制。现行口径为佣金折算入账（**1 元 = 10 爱心值**），出口为「换零钱 / 助残捐赠 / 下单抵扣」；公益时长确认收货后自动授予；退款回收。**红线：不碰资金池**。资产分层（公益余额 / 公益积分 / 暖心值）与风控见 [`docs/specs/爱心值体系重构-资产分层与风控闭环-v1.md`](docs/specs/爱心值体系重构-资产分层与风控闭环-v1.md)。
-- **结算与分账**：分账参数三层就近生效（全局/品类/单品），成交即定格（一单一快照），供货方/平台/推广员三方拆分，T+1 结算、佣金 T+7 解冻；结算对账、资金台账、欠款抵扣。**资金先入平台商户号再人工出款，二清合规需法务确认**。
-- **分销（一级）**：邀请码绑定、佣金冻结 7 天后折算爱心值（不发现金）；C 端文案禁用「佣金/返利/代理/上级/下级/团队/层级/提现」等词。
-- **内容运营**：短视频内容批量上传/绑定/转码/发布、视频加热订单（曝光位档位）、拍摄任务、助残项目、Banner/内容一级审核（提交人不可自审）。
+## 权限与安全
 
----
+- **登录态**：JWT（HS256，Node 内置 crypto 自签自验），小程序 token 7 天、运营端 12 小时；MFA 已于 2026-11-17 下线（`server/src/auth.js`）。
+- **角色与权限**：种子角色 `SUPER_ADMIN`、`OPERATOR`、`AUDITOR`、`AU`（`server/src/seed.js`）；运营端权限码集中在 `admin/src/config/constants.ts` 的 `PERM`；**服务端二次校验**由 `server/src/app.js` + `adminRules.hasPermission` 执行，前端隐藏按钮仅为体验。
+- **数据域隔离**：商家数据边界由 `server/src/merchantScope.js` 在接口层收窄；代管人访问由 `server/src/delegateGuard.js` 默认拒绝、白名单放行。
+- **生产红线**：`server/src/app.js` 启动自检与 `server/tools/production_preflight.js` 会在生产拒绝弱 JWT 密钥、演示登录、openid 认领、体验版模拟支付/登录、非 `wechat` 支付、物流回调不验签等配置；种子账号默认弱口令在生产禁止启动，必须通过 `node tools/reset_admin_password.js` 修改。
+- **密钥与敏感数据**：`server/.env`、`server/.env.production*`、`server/certs/`、`server/data/`、`server/backups/` 已加入 `.gitignore`；`server/src/logger.js` 对手机号、身份证、银行卡、姓名做递归脱敏；农户认证材料按 24 小时保留口径清理。
 
-## 五、合规与安全
+## 日志、监控与健康检查
 
-- 金额全链路以**分**（整数）传输计算，杜绝浮点误差。
-- 农户身份证号 / 残疾证号只落库、C 端不下发，列表详情一律脱敏；材料查看必然写审计日志（只增不删）。
-- 运营端为「账号 + 密码」一步登录（**MFA 已于 2026-11-17 下线**）；密码 scrypt 加盐哈希，连续 5 次失败锁定 15 分钟。
-- JWT HS256 自签自验；生产必须设置足够长的 `XZ_JWT_SECRET`。
-- 上线硬门槛：微信支付真实接入、HTTPS + 备案域名、生产 MySQL、清理演示数据、弱口令/密钥整改、食品/生鲜资质、二清法务确认。详见 [`docs/go-live-checklist-v1.md`](docs/go-live-checklist-v1.md)。
+- **应用日志**：`server/src/logger.js` 按天写入 `server/logs/app-YYYY-MM-DD.log`，默认保留 14 天（`XZ_LOG_KEEP_DAYS`），访问日志需 `XZ_ACCESS_LOG=true`。
+- **健康检查**：`GET /api/health` 公开，返回 `status/version/time`；`GET /api/health/detail` 需请求头 `x-health-token`（`XZ_HEALTH_TOKEN` 未配置则一律 401），返回表行数、容量守卫、内存、OSS、支付/物流配置、请求闸门与 `.chunks` 占用。
+- **守护与巡检**：`server/tools/keepalive.js`（退出事件 + HTTP 探活 + 指数退避）、`server/tools/ops_monitor.js --once|--daemon`（告警 webhook、指标 `server/logs/monitor.jsonl`）、`server/tools/ops_backup.js --once|--daemon`（定时备份 + SHA256 清单 + 异地同步）。
+- **定时任务**：`server/src/sweep.js`（订单超时取消与库存释放、认证材料到期删除等）、`paymentWatch.js`、`videoProcessor.js`、`goodsVideoProcessor.js`、`uploadCleanup.js`。
+- **容器健康检查**：`server/Dockerfile` 内置 `HEALTHCHECK`，以 Node 内置 `http` 访问 `/api/health`。
 
----
+## 常见问题
 
-## 六、自测与运维
+| 现象 | 排查方向 |
+| --- | --- |
+| 后端启动报 `ER_NO_SUCH_TABLE` | 新装库结构不完整，执行 `cd server && node tools/setup_mysql.js` 补结构；空库首次用 `node tools/setup_mysql.js --init` |
+| 生产环境后端拒绝启动 | 查看启动日志中的「生产环境配置不合规」，按 `server/.env.example` 与 `npm run preflight:prod` 修复密钥/支付/演示开关 |
+| 小程序图片视频白屏或 404 | 核对 `XZ_PUBLIC_BASE_URL` 必须是**后端 API 公网 HTTPS 根域名**，而非 OSS/CDN 域名；见 `server/.env.example` 注释 |
+| 运营端本地上传图片断链 | 确认 `admin/vite.config.ts` 包含 `/uploads` 代理并已启动后端 |
+| 接口返回 `40101` / `40102` | `40101` 为小程序登录失效，`40102` 为运营端会话失效或健康明细未授权，重新登录或核对 `XZ_HEALTH_TOKEN` |
+| 接口返回 `50301` | 并发闸门排队超时或支付/服务不可用，检查 `XZ_MAX_ACTIVE_REQUESTS` 与上游状态 |
 
-```bash
-# 后端（server/ 下）
-node tools/smoke_api.js          # 小程序端链路自测
-node tools/smoke_admin.js        # 运营端接口契约自测
-node tools/smoke_mysql.js        # MySQL 存储与并发自测
-node tools/backup_db.js          # 数据库备份（保留最近 14 份）
+## 贡献指南
 
-# 小程序（wx-app/ 下）
-python tools/verify.py           # 静态校验
-node tools/smoke_mock.js         # Mock 全链路自测
-node tools/e2e_backend.js        # 真实后端契约自测（需先起 server）
-python tools/render_preview.py   # 浏览器 HTML 预览
-```
+1. 从目标分支拉取，按子项目口径开发；新增接口时同步维护 `server/src/routes/`、`admin/src/api/` 与 `wx-app/api/mp.js`。
+2. 本地验证：
+   ```bash
+   cd server && npm run smoke && npm run smoke:consistency
+   cd .. && bash run_regression.sh
+   cd admin && npm run typecheck && npm run build
+   ```
+3. 提交 PR 时按 `.gitee/PULL_REQUEST_TEMPLATE.zh-CN.md` 填写「相关 Issue / 原因 / 变更描述 / 测试用例」。
+4. 禁止提交 `.env`、`server/certs/`、真实供货人名单、备份 SQL 与生产密钥（见 `.gitignore`）。
 
-生产上线采用裸机 + PM2 + nginx + MySQL，分阶段灰度发布；记录见 [`docs/发布-20261214-灰度方案.md`](docs/发布-20261214-灰度方案.md)。运维手册见 [`docs/运维手册.md`](docs/运维手册.md)。
+## 变更记录
 
----
+以下条目来自代码注释可确认的时间点，完整历史：待补充/需结合仓库确认。
 
-## 七、口径说明（避免误读）
+| 日期 | 变更 |
+| --- | --- |
+| 2026-11-11 | 代理概念下线，运营端页面/路由/API 与后端代理路由移除 |
+| 2026-11-17 | MFA 动态口令下线，运营端改为账号密码一步登录 |
+| 2026-11-26 | 故事视频大文件改为流式落盘，状态迁移为 `published` |
+| 2026-12-10 | 小程序协议同意状态/同意/撤回闭环落地，运营端新增协议同意记录 |
+| 2026-12-14 | 运行时日志脱敏、发布包完整性清单、远程部署脚本与日志/告警运维能力补齐 |
 
-以下为容易踩坑的点，以**代码/配置**为准，不要沿用旧文档里的过时数字：
+## 待补充事项
 
-- 包邮门槛是 **¥49（4900 分）**，不是 ¥99（`server/src/config.js`、`wx-app/config/index.js`）。
-- 表结构数量以 [`server/sql/schema.sql`](server/sql/schema.sql) 为准，旧文档中的「38/43 张」已过时。
-- 小程序页面数量以 `wx-app/app.json` 注册为准，旧 README 中「24/32 页」与实际不符。
-- `XZ_DEMO_AUTO_SHIP` / `XZ_DEMO_AUTO_CERT` 默认关闭，生产不应开启演示自动发货/自动过审。
-- 内部标识 `xiangzhu_*` 是历史命名，产品名以「乡善集」为准。
-
----
-
-## 八、文档索引
-
-- 产品/需求：[项目主文档](docx/乡善集-项目主文档.md)、[需求文档 v0.1](docx/残疾人农副产品销售小程序需求文档-v0.1.md)、[社区电商转型](docx/乡善集-社区电商转型产品修改文档.md)
-- 设计规格：[docs/specs/](docs/specs/)、[架构评审](docs/架构评审报告-2026-11-24.md)、[视频管线改造](docs/specs/架构方案-统一视频管线改造-v2.md)
-- 上线/运维：[go-live-checklist](docs/go-live-checklist-v1.md)、[运维手册](docs/运维手册.md)、[生产初始化 SOP](docs/乡善集-生产环境初始化与数据清理SOP-v1.md)
-- QA 报告：[docs/qa/](docs/qa/)、[上线前审计](docs/上线前审计报告-2026-11-20.md)
-
-## 九、贡献与许可
-
-Fork → 建 `Feat_xxx` 分支 → 提交 → PR。详见 [.github/workflows/ci.yml](.github/workflows/ci.yml) 与模板。
-许可见 [LICENSE](LICENSE)。
+- 维护人、适用分支、分支与提交信息规范、发布审批流程
+- 正式环境域名清单、合法域名与证书位置、线上环境变量基线（使用占位符管理）
+- 后端完整接口文档/错误码表与代码同步校验机制
+- `e2e/` 测试用例补齐与执行方式
+- 监控告警看板、日志采集与备份恢复演练责任人

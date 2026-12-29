@@ -1,5 +1,7 @@
 /** API 请求并发闸门：限制同时持有请求级快照的数量，防止突发流量把 RSS 推高。 */
 
+const logger = require('./logger');
+
 const MAX_ACTIVE = Math.max(1, Number(process.env.XZ_MAX_ACTIVE_REQUESTS || 24));
 const QUEUE_TIMEOUT_MS = Math.max(100, Number(process.env.XZ_REQUEST_QUEUE_TIMEOUT_MS || 5000));
 
@@ -21,6 +23,9 @@ function acquire() {
       const error = new Error('服务繁忙，请稍后重试');
       error.code = 50301;
       error.biz = true;
+      logger.warn('requestGate 排队超时', {
+        active: active, queued: queue.length, maxActive: MAX_ACTIVE, queueTimeoutMs: QUEUE_TIMEOUT_MS,
+      });
       reject(error);
     }, QUEUE_TIMEOUT_MS);
     queue.push(waiter);

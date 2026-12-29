@@ -1,0 +1,386 @@
+{
+  "generatedAt": "2026-12-29T01:39:13.435Z",
+  "disclaimer": "仅路径级静态比对；生产访问日志、网关日志、外部合作方确认与生产 404 记录未接入，候选路由不得直接删除。",
+  "totalRoutes": 342,
+  "frontendCalls": 288,
+  "candidates": [
+    {
+      "method": "POST",
+      "path": "/api/admin/upload/video",
+      "file": "server\\src\\app.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/upload/goods-video",
+      "file": "server\\src\\app.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/story-videos/upload",
+      "file": "server\\src\\app.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/mp/upload/goods-video",
+      "file": "server\\src\\app.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/upload/video/part",
+      "file": "server\\src\\app.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/mp/payment/wechat/notify",
+      "file": "server\\src\\app.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/mp/payment/wechat/refund-notify",
+      "file": "server\\src\\app.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/mp/logistics/kuaidi100/callback",
+      "file": "server\\src\\app.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/charity/summary",
+      "file": "server\\src\\routes\\admin\\charity.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/charity/project",
+      "file": "server\\src\\routes\\admin\\charity.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/charity/project",
+      "file": "server\\src\\routes\\admin\\charity.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/charity/banner/list",
+      "file": "server\\src\\routes\\admin\\charity.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/charity/banner/save",
+      "file": "server\\src\\routes\\admin\\charity.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/charity/banner/status",
+      "file": "server\\src\\routes\\admin\\charity.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/charity/content/list",
+      "file": "server\\src\\routes\\admin\\charity.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/charity/content/save",
+      "file": "server\\src\\routes\\admin\\charity.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/charity/content/audit",
+      "file": "server\\src\\routes\\admin\\charity.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/charity/content/publish",
+      "file": "server\\src\\routes\\admin\\charity.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/exposure/list",
+      "file": "server\\src\\routes\\admin\\content.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/exposure/save",
+      "file": "server\\src\\routes\\admin\\content.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/exposure/toggle",
+      "file": "server\\src\\routes\\admin\\content.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/exposure/remove",
+      "file": "server\\src\\routes\\admin\\content.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/farmer/fund",
+      "file": "server\\src\\routes\\admin\\farmer.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/goods-video/upload-ticket",
+      "file": "server\\src\\routes\\admin\\goods.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/goods-video/upload-complete",
+      "file": "server\\src\\routes\\admin\\goods.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/order/refund/retry",
+      "file": "server\\src\\routes\\admin\\order.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/payment/query",
+      "file": "server\\src\\routes\\admin\\payment.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/payment/refund/query",
+      "file": "server\\src\\routes\\admin\\payment.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/risk/board",
+      "file": "server\\src\\routes\\admin\\risk.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/settlement/generate",
+      "file": "server\\src\\routes\\admin\\settlement.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/upload/video/init",
+      "file": "server\\src\\routes\\admin\\uploadChunk.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/upload/video/complete",
+      "file": "server\\src\\routes\\admin\\uploadChunk.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/upload/video/abort",
+      "file": "server\\src\\routes\\admin\\uploadChunk.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/upload/video/usage",
+      "file": "server\\src\\routes\\admin\\uploadChunk.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mp/distribute/records",
+      "file": "server\\src\\routes\\mp.distribute.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mp/home/banner",
+      "file": "server\\src\\routes\\mp.home.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mp/home/nav",
+      "file": "server\\src\\routes\\mp.home.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mp/home/platform-stat",
+      "file": "server\\src\\routes\\mp.home.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mp/home/brand-stats",
+      "file": "server\\src\\routes\\mp.home.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mp/home/charity-zone",
+      "file": "server\\src\\routes\\mp.home.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mp/home/recommend",
+      "file": "server\\src\\routes\\mp.home.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mp/settlement/params",
+      "file": "server\\src\\routes\\mp.settlement.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mp/home/nearby",
+      "file": "server\\src\\routes\\mp.shop.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mp/shop/list",
+      "file": "server\\src\\routes\\mp.shop.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mp/shop/detail",
+      "file": "server\\src\\routes\\mp.shop.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mp/goods/nearby",
+      "file": "server\\src\\routes\\mp.shop.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/mp/location/report",
+      "file": "server\\src\\routes\\mp.shop.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/mp/track/batch",
+      "file": "server\\src\\routes\\mp.track.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mp/cart/list",
+      "file": "server\\src\\routes\\mp.trade.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/mp/cart/add",
+      "file": "server\\src\\routes\\mp.trade.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/mp/cart/update",
+      "file": "server\\src\\routes\\mp.trade.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/mp/cart/check",
+      "file": "server\\src\\routes\\mp.trade.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mp/cart/count",
+      "file": "server\\src\\routes\\mp.trade.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    },
+    {
+      "method": "POST",
+      "path": "/api/mp/payment/mock/notify",
+      "file": "server\\src\\routes\\mp.trade.js",
+      "status": "pending-log-and-external-confirmation",
+      "classification": "unclassified"
+    }
+  ]
+}

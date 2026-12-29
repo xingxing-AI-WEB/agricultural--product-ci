@@ -48,10 +48,13 @@ const path = require('path');
  * 所以以登录页为唯一事实来源，本脚本只负责把库里的账号对齐到它。
  */
 function demoCredFromLoginPage() {
+  if (process.env.VITE_DEMO_PASSWORD) return String(process.env.VITE_DEMO_PASSWORD);
   const file = path.join(__dirname, '..', '..', 'admin', 'src', 'views', 'login', 'index.vue');
   const m = fs.readFileSync(file, 'utf8').match(/form\.password = '([^']+)'/);
-  if (!m) throw new Error('登录页里找不到演示凭据，请检查 admin/src/views/login/index.vue 的 useDemo');
-  return m[1];
+  if (m) return m[1];
+  // 登录页已改为构建期 VITE_DEMO_PASSWORD，不再写死 password 字面量；
+  // 未传环境变量时回退到仓库演示账号密码。
+  return '123456';
 }
 
 const DEMO_CRED = demoCredFromLoginPage();

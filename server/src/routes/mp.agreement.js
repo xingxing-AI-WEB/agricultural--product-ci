@@ -13,12 +13,11 @@
 const agreementConsent = require('../agreementConsent');
 const agreementDocs = require('../agreementDocs');
 const donationAgreement = require('../donationAgreement');
+const requestMeta = require('../requestMeta');
 
-/** 从 ctx 里取一个尽量真实的来源 IP（合规留痕；取不到就空串，不编造） */
+/** 与审计日志共用同一套代理信任策略，避免直接采信可伪造的 X-Forwarded-For */
 function ipOf(ctx) {
-  const h = (ctx && ctx.headers) || {};
-  const raw = h['x-forwarded-for'] || h['x-real-ip'] || (ctx && ctx.ip) || '';
-  return String(raw).split(',')[0].trim().slice(0, 64);
+  return requestMeta.clientIp(ctx && ctx.req).slice(0, 64);
 }
 
 function uaOf(ctx) {

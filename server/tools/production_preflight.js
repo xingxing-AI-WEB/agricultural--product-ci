@@ -65,6 +65,10 @@ if (auth.openidClaimEnabled) failures.push('XZ_ALLOW_OPENID_CLAIM must be false 
 if (String(process.env.XZ_LOGISTICS_CALLBACK_ALLOW_UNSIGNED || '').toLowerCase() === 'true') {
   failures.push('XZ_LOGISTICS_CALLBACK_ALLOW_UNSIGNED must be false in production');
 }
+if (String(process.env.XZ_LOGISTICS_PROVIDER_REQUIRED || '').toLowerCase() === 'true' &&
+    (!process.env.KD100_CUSTOMER || !process.env.KD100_KEY)) {
+  failures.push('KD100_CUSTOMER and KD100_KEY are required when XZ_LOGISTICS_PROVIDER_REQUIRED=true');
+}
 if (String(process.env.XZ_EXPERIENCE_PAY || '').toLowerCase() === 'true') {
   failures.push('XZ_EXPERIENCE_PAY must be false in production');
 }
@@ -83,6 +87,9 @@ if (String(pay.mode || '').toLowerCase() !== 'wechat') {
 if (String(config.driver || '').toLowerCase() !== 'mysql') {
   failures.push('DB_DRIVER must be mysql in production');
 }
+if (String(process.env.XZ_ALLOW_WEAK_ADMIN_PASSWORD || '').toLowerCase() === 'true') {
+  failures.push('XZ_ALLOW_WEAK_ADMIN_PASSWORD must not be true in production; reset admin passwords first');
+}
 const ossEnabled = !!(
   process.env.ALIYUN_OSS_BUCKET &&
   process.env.ALIYUN_OSS_ENDPOINT &&
@@ -96,6 +103,17 @@ if (['proxy', 'public'].indexOf(ossMode) === -1) {
 }
 if (ossEnabled && ossMode === 'proxy') {
   requireRootHttpsOrigin('XZ_PUBLIC_BASE_URL', process.env.XZ_PUBLIC_BASE_URL);
+  try {
+    const pubHost = new URL(String(process.env.XZ_PUBLIC_BASE_URL || '')).host.toLowerCase();
+    const endpointHost = new URL(
+      /^https?:\/\//i.test(String(process.env.ALIYUN_OSS_ENDPOINT || ''))
+        ? String(process.env.ALIYUN_OSS_ENDPOINT)
+        : 'https://' + String(process.env.ALIYUN_OSS_ENDPOINT || '')
+    ).host.toLowerCase();
+    if (pubHost && (pubHost === endpointHost || /\.aliyuncs\.com$/i.test(pubHost))) {
+      failures.push('XZ_PUBLIC_BASE_URL must be the backend API origin, not the OSS endpoint/CDN host; /api/media proxy would 404');
+    }
+  } catch (e) {}
 }
 if (ossEnabled && ossMode === 'public' && ossPublicBase) {
   requireRootHttpsOrigin('ALIYUN_OSS_PUBLIC_BASE', ossPublicBase);
