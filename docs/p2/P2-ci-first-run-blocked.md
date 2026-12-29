@@ -7,7 +7,8 @@
 - `git remote -v`：`origin` 仅指向 `https://gitee.com/xing-web/agricultural--product.git`。
 - 仓库 CI 配置只有 `.github/workflows/ci.yml`，没有 GitHub remote、GitHub Actions 运行记录。
 - `.gitee/` 只有 Issue/PR 模板，没有 Gitee Go 流水线配置。
-- 当前工作区在 `master`，含大量既有未提交修改/删除；未创建 commit/PR。
+- 已创建本地 `fix/p2-closeout` 分支并提交 `32b2342`（仅本批 P2/P1 相关文件）；远端同名分支仍指向旧提交 `6c92697`。
+- 本地提交后尝试 `git -c http.sslBackend=openssl push origin HEAD:refs/heads/fix/p2-closeout` 失败：`could not read Username for 'https://gitee.com'`（`GIT_TERMINAL_PROMPT=0`，无凭据）。
 - `git -c http.sslBackend=openssl ls-remote` 可读取远端（说明网络/SSL 可通，但默认 schannel 失败）；远端 `master` 比本地 HEAD 前进 37 个提交（`HEAD...origin/master` = 37/0）。
 - `git -c http.sslBackend=openssl push --dry-run` 失败：`could not read Username for 'https://gitee.com'`，当前无推送凭据。
 - 远端仓库同样只有 `.github/workflows/ci.yml`，未发现 Gitee Go 流水线文件。
