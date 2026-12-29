@@ -24,6 +24,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
 let pass = 0
 let fail = 0
+let browser = null
 function check(label, ok, extra) {
   if (ok) {
     pass += 1
@@ -53,7 +54,7 @@ function fillNumbers(labelText, vals) {
 }
 
 async function main() {
-  const browser = await chromium.launch({
+  browser = await chromium.launch({
     headless: true,
     args: ['--no-sandbox', '--disable-gpu'],
   })
@@ -66,19 +67,11 @@ async function main() {
   })
   page.on('pageerror', (e) => bad.push('pageerror: ' + e.message))
 
-  /* ---------- 登录 ---------- */
-  await page.goto(BASE + '/#/login', { waitUntil: 'domcontentloaded' })
-  await wait(1200)
-  await page.waitForSelector('.demo-list .tag', { timeout: 15000 })
-  const filled = await page.evaluate((acc) => {
-    const el = Array.from(document.querySelectorAll('.demo-list .tag')).find((e) =>
-      (e.textContent || '').includes(acc),
-    )
-    if (!el) return false
-    el.click()
-    return true
-  }, ACCOUNT)
-  if (!filled) throw new Error('登录页没有 ' + ACCOUNT + ' 的演示标签')
+  /* ---------- 登录（商家入口 /#/merch，当前运营端已拆分运营/商家两个 portal） ---------- */
+  await page.goto(BASE + '/#/merch', { waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('.submit', { timeout: 15000 })
+  await page.getByPlaceholder('请输入登录账号').fill(ACCOUNT)
+  await page.getByPlaceholder('请输入密码').fill('123456')
   await page.click('.submit')
   await page.waitForFunction(() => location.hash.indexOf('/merchant/dashboard') > -1, undefined, { timeout: 20000 })
   console.log('\n【1】登录与数据域\n')
@@ -190,10 +183,13 @@ async function main() {
 
   console.log('\n' + (fail === 0 ? '✅ 全部通过（' + pass + ' 项）' : '❌ ' + fail + ' 项失败 / 共 ' + (pass + fail) + ' 项') + '\n')
   await browser.close()
+  browser = null
   if (fail > 0) process.exitCode = 1
 }
 
-main().catch((e) => {
+main().catch(async (e) => {
   console.error('[FAIL] ' + (e && e.message))
-  process.exitCode = 1
+  // 失败时必须关闭浏览器，否则 Playwright 连接会让进程挂住直到 CI 超时
+  try { if (browser) await browser.close() } catch (e2) {}
+  process.exit(1)
 })

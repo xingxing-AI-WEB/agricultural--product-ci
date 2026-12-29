@@ -1,0 +1,15 @@
+﻿{
+  "run_id": 52478757251,
+  "event": "pull_request",
+  "head_branch": "p2-ci",
+  "head_sha": "c9c2dbe4",
+  "result": "cancelled",
+  "reason": "admin-ui Playwright step hung after failing waitForSelector; run cancelled manually to flush logs",
+  "jobs": {
+    "backend": "success",
+    "admin": "success",
+    "image": "success",
+    "backend-mysql": "failure: MySQL 专项冒烟 -> smoke_mysql.js REFUSE because DB_NAME=xiangzhu_ci lacks _smoke",
+    "admin-ui": "cancelled: waitForSelector('.demo-list .tag') timeout 15000ms; process hung after error because browser not closed"
+  }
+}

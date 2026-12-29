@@ -166,6 +166,7 @@ jobs:
   admin-ui:
     name: 运营端 Playwright 冒烟
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       DB_DRIVER: json
       NODE_ENV: test
