@@ -7,24 +7,24 @@
 - `git remote -v`：`origin` 仅指向 `https://gitee.com/xing-web/agricultural--product.git`。
 - 仓库 CI 配置只有 `.github/workflows/ci.yml`，没有 GitHub remote、GitHub Actions 运行记录。
 - `.gitee/` 只有 Issue/PR 模板，没有 Gitee Go 流水线配置。
-- 已创建本地 `fix/p2-closeout` 分支并提交 `32b2342`（仅本批 P2/P1 相关文件）；远端同名分支仍指向旧提交 `6c92697`。
-- 本地提交后尝试 `git -c http.sslBackend=openssl push origin HEAD:refs/heads/fix/p2-closeout` 失败：`could not read Username for 'https://gitee.com'`（`GIT_TERMINAL_PROMPT=0`，无凭据）。
-- `git -c http.sslBackend=openssl ls-remote` 可读取远端（说明网络/SSL 可通，但默认 schannel 失败）；远端 `master` 比本地 HEAD 前进 37 个提交（`HEAD...origin/master` = 37/0）。
-- `git -c http.sslBackend=openssl push --dry-run` 失败：`could not read Username for 'https://gitee.com'`，当前无推送凭据。
-- 远端仓库同样只有 `.github/workflows/ci.yml`，未发现 Gitee Go 流水线文件。
-- 环境变量中无 Gitee/GitHub/CI Runner 凭据。
-- **平台决定：选择 Gitee Go（与现有 Gitee remote 一致）；GitHub Actions 当前不可触发。**
+- 远端 `fix/p2-closeout` 已更新到本地提交 `e3a88a1`（`git ls-remote` 核验）。
+- 已创建 MR #1：https://gitee.com/xing-web/agricultural--product/pulls/1（head `fix/p2-closeout` → base `master`）。
+- Gitee Go 页面（https://gitee.com/xing-web/agricultural--product/gitee_go/pipelines）显示“开通 Gitee Go”，并说明“Gitee Go 为增值服务，计费方式为预付费，按构建时长购买”；当前仓库未开通 Gitee Go，无法创建/触发流水线。
+- 远端仓库只有 `.github/workflows/ci.yml`，没有 Gitee Go 流水线文件。
+- 远端 `master` 比本地分支基点前进 37 个提交（`HEAD...origin/master` = 37/0）。
+- **平台决定：选择 Gitee Go（与现有 Gitee remote 一致）；但需仓库管理员开通该付费服务。GitHub Actions 当前无 remote 不可触发。**
 
 ## 结论
 
 - 现有 `.github/workflows/ci.yml` **不能**作为“已进入 CI”的证据。
 - 本机所有测试结果只能作为本地记录；P2-24/25、P2-37、P2-30、P2-04、P2-32 等仍为“进行中（待 CI 首跑）”。
-- 在无远程推送凭据/无可用 CI 平台前，无法创建 PR/MR 或触发 job，不能伪造首跑结果。
+- 远端分支与 MR #1 已创建，但仓库未开通 Gitee Go，无法创建/触发流水线，也不能伪造首跑结果。
 
 ## 所需人工输入（已选择 Gitee Go）
 
-1. **使用 Gitee Go（已决定）**：需要仓库管理员启用 Gitee Go，并提供一个可推送分支/创建 PR 的 Gitee 凭据（或由管理员代为推送 `fix/p2-closeout` 分支）；需确认 Gitee Go YAML 路径与语法后迁移 job。
-2. 备选：提供可写 GitHub remote/镜像仓库与 Actions 权限，或指定另一可用 CI 平台/自建 Runner。
+1. **开通 Gitee Go**：仓库管理员在 Gitee 仓库的“流水线 → 开通 Gitee Go”完成开通/付费；这是当前阻塞 CI 首跑的直接原因。
+2. 开通后按 Gitee Go YAML 规范迁移 backend/admin/backend-mysql/admin-ui/image job；需确认 Gitee Go YAML 路径与语法后配置并触发。
+3. 备选：提供可写 GitHub remote/镜像仓库与 Actions 权限，或指定另一可用 CI 平台/自建 Runner。
 
 ## 所需权限
 
