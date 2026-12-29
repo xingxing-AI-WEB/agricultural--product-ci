@@ -88,18 +88,34 @@ async function call(method, url, body, token) {
   const key = 'contract-' + Date.now();
   const payload = {
     items: [{ goodsId: 1, skuId: sku.skuId, qty: 1 }], fulfillType: 2, shopId: 1,
-    idempotentKey: key, addressId: addr.addressId,
+    idempotentKey: key, addressId: addr.addressId, remark: '契约原备注',
   };
   const order = await call('POST', '/api/mp/order/create', payload, token);
   const dup = await call('POST', '/api/mp/order/create', payload, token);
   assert.strictEqual(dup.orderNo, order.orderNo, '同 idempotentKey 必须返回同一订单');
+  assert.strictEqual(dup.idempotent, true, '同 idempotentKey 重放必须标记 idempotent');
+
+  // 冲突场景：同 idempotentKey + 不同 payload（数量/备注都变）
+  // 显式预期：幂等键优先于 payload 差异，返回原订单且不新建订单（防止重复扣库存）。
+  const beforeCount = await call('GET', '/api/mp/order/count', undefined, token);
+  const conflict = await call('POST', '/api/mp/order/create', Object.assign({}, payload, {
+    items: [{ goodsId: 1, skuId: sku.skuId, qty: 3 }],
+    remark: '契约冲突用例：同键不同参数',
+  }), token);
+  assert.strictEqual(conflict.orderNo, order.orderNo, '同 idempotentKey 不同 payload 必须仍返回原订单');
+  assert.strictEqual(conflict.idempotent, true, '同幂等键冲突必须标记 idempotent');
+  const afterCount = await call('GET', '/api/mp/order/count', undefined, token);
+  assert.strictEqual(afterCount.pay, beforeCount.pay, '同幂等键冲突不得新增待付款订单');
+  const conflictDetail = await call('GET', '/api/mp/order/detail?orderNo=' + order.orderNo, undefined, token);
+  assert.strictEqual(conflictDetail.remark, '契约原备注', '原订单内容不得被冲突请求覆盖');
+
   await call('POST', '/api/mp/order/pay', { orderNo: order.orderNo }, token);
   const dupPay = await call('POST', '/api/mp/order/pay', { orderNo: order.orderNo }, token);
   assert.strictEqual(dupPay.idempotent, true, '重复支付必须标记 idempotent');
   const rows = await call('GET', '/api/mp/order/list?pageNum=1&pageSize=20', undefined, token);
   assert.ok(rows.list.some(function (o) { return o.orderNo === order.orderNo; }), '订单应可在列表中读到');
 
-  // 驱动特有断言：同一订单必须真实落库/落盘
+  // 驱动特有断言：同一订单必须真实落库/落盘；MySQL 还要验证唯一约束语义
   if (USE_MYSQL) {
     const mysql = require('mysql2/promise');
     const config = require(path.join(process.cwd(), 'src', 'config')).mysql;
@@ -107,6 +123,13 @@ async function call(method, url, body, token) {
     try {
       const [r] = await conn.query('SELECT order_no, pay_amount FROM orders WHERE order_no = ?', [order.orderNo]);
       assert.strictEqual(r.length, 1, 'MySQL 中应有订单行');
+      const [idem] = await conn.query('SELECT idempotent_key, order_no FROM `idempotents` WHERE order_no = ?', [order.orderNo]);
+      assert.strictEqual(idem.length, 1, 'MySQL 幂等表应恰好一行');
+      assert.ok(String(idem[0].idempotent_key).indexOf(key) > -1, 'MySQL 幂等键应包含请求幂等键');
+      const [cols] = await conn.query(
+        "SELECT COUNT(*) AS n FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'idempotents' AND column_name = 'idempotent_key' AND non_unique = 0"
+      );
+      assert.ok(Number(cols[0].n) >= 1, 'MySQL 幂等键必须有唯一索引（并发下不产生第二张单）');
     } finally {
       await conn.end();
     }
@@ -114,7 +137,8 @@ async function call(method, url, body, token) {
     const text = fs.readFileSync(path.join(process.env.XZ_DATA_DIR, 'db.json'), 'utf8');
     assert.ok(text.indexOf(order.orderNo) > -1, 'JSON 落盘应包含订单号');
   }
-  console.log('PASS driver contract：' + (USE_MYSQL ? 'mysql' : 'json') + '（空值/空结果/排序/幂等/重复支付/持久化）');
+  console.log('PASS driver contract：' + (USE_MYSQL ? 'mysql' : 'json') +
+    '（空值/空结果/排序/幂等/同键冲突/重复支付/持久化' + (USE_MYSQL ? '/唯一索引' : '') + '）');
   process.exit(0);
 })().catch(function (e) {
   console.error('FAIL ' + e.message);
