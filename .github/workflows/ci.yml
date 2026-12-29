@@ -175,7 +175,6 @@ jobs:
       XZ_PAY_MODE: mock
       XZ_DEMO_AUTO_SHIP: 'false'
       XZ_DEMO_AUTO_CERT: 'false'
-      XZ_DATA_DIR: ${{ runner.temp }}/xz-ui
       VITE_DEMO_PASSWORD: '123456'
     steps:
       - uses: actions/checkout@v4
@@ -197,9 +196,13 @@ jobs:
           (cd e2e && npx playwright install --with-deps chromium)
 
       - name: 准备商家账号（JSON 临时库）
+        env:
+          XZ_DATA_DIR: ${{ runner.temp }}/xz-ui
         run: cd server && node tools/seed_merchants.js --apply
 
       - name: 启动 JSON 后端
+        env:
+          XZ_DATA_DIR: ${{ runner.temp }}/xz-ui
         run: |
           cd server
           node src/app.js > "$RUNNER_TEMP/xz-ui-server.log" 2>&1 &
