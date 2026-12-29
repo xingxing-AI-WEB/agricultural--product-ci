@@ -64,7 +64,10 @@ function dispatch(options) {
       header: payload.header,
       timeout: config.request.timeout,
       success: function (res) {
-        if (res.statusCode >= 200 && res.statusCode < 300 && res.data && typeof res.data === 'object') {
+        if (res.data && typeof res.data === 'object' && typeof res.data.code === 'number') {
+          // 非 2xx 也可能带统一 envelope（403/404/500）；保留业务码与提示
+          resolve(res.data);
+        } else if (res.statusCode >= 200 && res.statusCode < 300 && res.data && typeof res.data === 'object') {
           resolve(res.data);
         } else {
           reject({ code: res.statusCode || -1, message: '网络异常，请稍后重试' });
