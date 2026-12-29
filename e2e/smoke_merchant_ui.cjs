@@ -35,22 +35,20 @@ function check(label, ok, extra) {
   }
 }
 
-/** 向 el-input-number 的原生 input 写值：必须用原型 setter，否则 Vue 收不到 */
-function fillNumbers(labelText, vals) {
+/** 向 el-input 的原生 input 写值：必须用原型 setter，否则 Vue 收不到 */
+function setInputByLabel({ labelText, value }) {
   const item = Array.from(document.querySelectorAll('.el-form-item')).find(
     (e) => ((e.querySelector('.el-form-item__label') || {}).textContent || '').includes(labelText),
   )
   if (!item) return null
-  const inputs = item.querySelectorAll('.el-input-number input')
+  const input = item.querySelector('input')
+  if (!input) return null
   const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
-  vals.forEach(function (v, i) {
-    if (!inputs[i]) return
-    setter.call(inputs[i], String(v))
-    inputs[i].dispatchEvent(new Event('input', { bubbles: true }))
-    inputs[i].dispatchEvent(new Event('change', { bubbles: true }))
-    inputs[i].blur()
-  })
-  return Array.from(inputs).map((x) => x.value)
+  setter.call(input, String(value))
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  input.dispatchEvent(new Event('change', { bubbles: true }))
+  input.blur()
+  return input.value
 }
 
 async function main() {
@@ -80,8 +78,12 @@ async function main() {
   /* ---------- 新增商品 ---------- */
   await page.evaluate(() => { location.hash = '#/goods/edit' })
   await wait(1600)
-  const hasFarmerField = await page.evaluate(() => /关联农户|所属农户/.test(document.body.innerText))
-  check('新增页不出现「关联农户」（门店商品不该挂助农）', !hasFarmerField)
+  const hasFarmerField = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('.el-form-item__label')).some((e) =>
+      /关联农户|所属农户/.test(e.textContent || ''),
+    ),
+  )
+  check('新增页不出现「关联农户」表单项（门店商品不该挂助农）', !hasFarmerField)
   const hasProxyReason = await page.evaluate(() => document.body.innerText.includes('代改原因'))
   check('新增页不要求「代改原因」', !hasProxyReason)
 
@@ -96,10 +98,23 @@ async function main() {
     el.blur()
   }, GOODS_NAME)
 
-  const readback = await page.evaluate(fillNumbers, '售价', [8.8, 30])
-  // el-input-number 会把 8.80 规范成 8.8，按数值比而不是按字符串比
-  const readOk = Array.isArray(readback) && Number(readback[0]) === 8.8 && Number(readback[1]) === 30
-  check('售价 / 库存 能正确写入（8.80 / 30）', readOk, JSON.stringify(readback))
+  // 商品分类为必填（当前商品编辑页新增确认）；通过 Element Plus 下拉选择第一个可用分类
+  await page.evaluate(() => {
+    const item = Array.from(document.querySelectorAll('.el-form-item')).find(
+      (e) => ((e.querySelector('.el-form-item__label') || {}).textContent || '').includes('商品分类'),
+    )
+    const sel = item && (item.querySelector('.el-select__wrapper') || item.querySelector('.el-select'))
+    if (sel) sel.click()
+  })
+  await wait(500)
+  await page.locator('.el-select-dropdown__item:visible').first().click()
+  await wait(300)
+
+  const priceRead = await page.evaluate(setInputByLabel, { labelText: '售价', value: '8.8' })
+  const stockRead = await page.evaluate(setInputByLabel, { labelText: '库存', value: '30' })
+  // 输入框会把 8.80 规范成 8.8，按数值比而不是按字符串比
+  const readOk = Number(priceRead) === 8.8 && Number(stockRead) === 30
+  check('售价 / 库存 能正确写入（8.80 / 30）', readOk, JSON.stringify([priceRead, stockRead]))
 
   console.log('\n【2】保存与列表\n')
   await page.evaluate(() => {
@@ -117,17 +132,20 @@ async function main() {
   check('列表出现新商品', !!rowText, rowText)
   check('列表价格 / 库存与填写一致', rowText.includes('¥8.80') && /30/.test(rowText), rowText)
   check('新商品默认下架（需显式上架）', rowText.includes('下架'), rowText)
-  check('归属显示为「门店自营」', rowText.includes('门店自营'), rowText)
+  const hasOwnerCol = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('.el-table th')).some((e) => /归属农户/.test(e.textContent || '')),
+  )
+  check('商家列表不显示「归属农户」列', !hasOwnerCol)
 
   const clickRow = (text) =>
-    page.evaluate((n, t) => {
+    page.evaluate(({ n, t }) => {
       const tr = Array.from(document.querySelectorAll('.el-table__row')).find((e) => (e.textContent || '').includes(n))
       if (!tr) return 'no-row'
       const btn = Array.from(tr.querySelectorAll('button')).find((e) => (e.textContent || '').trim() === t)
       if (!btn) return 'no-btn'
       btn.click()
       return 'ok'
-    }, GOODS_NAME, text)
+    }, { n: GOODS_NAME, t: text })
 
   const confirmBox = async () => {
     await wait(700)

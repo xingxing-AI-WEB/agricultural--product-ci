@@ -19,8 +19,11 @@ function arg(name) {
   if (/-redacted\.sql$/i.test(file)) throw new Error('脱敏备份不能作为整库恢复演练来源');
   const abs = path.resolve(file);
   if (!fs.existsSync(abs)) throw new Error('备份文件不存在：' + abs);
-  const sql = fs.readFileSync(abs, 'utf8');
-  if (sql.indexOf('CREATE TABLE') === -1) throw new Error('备份不含建表语句');
+  const rawSql = fs.readFileSync(abs, 'utf8');
+  if (rawSql.indexOf('CREATE TABLE') === -1) throw new Error('备份不含建表语句');
+  // mysqldump --databases 自带 CREATE DATABASE/USE 指向源库；恢复演练必须导入临时库，
+  // 否则会写回源库且临时库表数为 0。剥离库级语句，保留全部表结构与数据。
+  const sql = rawSql.replace(/^\s*(?:CREATE\s+DATABASE|DROP\s+DATABASE|USE)\b[^\n]*;\s*$/gmi, '');
 
   const dbName = 'xz_restore_' + Date.now();
   const root = await mysql.createConnection(Object.assign({}, config.mysql, {

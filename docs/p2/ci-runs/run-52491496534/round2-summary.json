@@ -1,0 +1,14 @@
+﻿{
+  "run_id": 52491496534,
+  "event": "pull_request",
+  "head_branch": "p2-ci",
+  "head_sha": "ae97ebf",
+  "result": "failure",
+  "jobs": {
+    "backend": "success",
+    "admin": "success",
+    "image": "success",
+    "backend-mysql": "failure at 备份恢复演练: restore drill imported mysqldump --databases output with CREATE DATABASE/USE, landing in source DB while temp DB table count=0",
+    "admin-ui": "failure at 运行运营端 UI 冒烟: element-plus input changed to el-input; page.evaluate called with multiple args (Playwright only allows one); category required; merchant owner column removed"
+  }
+}
