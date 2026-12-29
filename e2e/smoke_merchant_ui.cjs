@@ -54,10 +54,10 @@ function fillNumbers(labelText, vals) {
 }
 
 async function main() {
-  browser = await chromium.launch({
+  browser = await chromium.launch(Object.assign({
     headless: true,
     args: ['--no-sandbox', '--disable-gpu'],
-  })
+  }, process.env.PLAYWRIGHT_CHROME_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROME_PATH } : {}))
   const context = await browser.newContext({ viewport: { width: 1440, height: 980 } })
   const page = await context.newPage()
 
