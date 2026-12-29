@@ -11,8 +11,10 @@ name: CI · 全量质量门禁
 
 on:
   push:
-    branches: [main, master, develop]
+    # 不在 main 上直接触发：main 只作为 PR 基线（承载 workflow 定义），代码一律经 PR 验证
+    branches: [develop, p2-ci]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   backend:
