@@ -107,7 +107,7 @@ jobs:
       DB_PORT: '3306'
       DB_USER: root
       DB_PASSWORD: root
-      DB_NAME: xiangzhu_ci
+      DB_NAME: xiangzhu_ci_smoke
       SMOKE_DRIVER: mysql
       XZ_JWT_SECRET: 'ci-jwt-secret-0123456789abcdef'
       XZ_ALLOW_DEMO_LOGIN: 'true'
@@ -119,7 +119,7 @@ jobs:
         image: mysql:8.0
         env:
           MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: xiangzhu_ci
+          MYSQL_DATABASE: xiangzhu_ci_smoke
         ports:
           - 3306:3306
         options: >-
