@@ -14,11 +14,13 @@
  */
 
 const { chromium } = require('playwright')
+const path = require('path')
 
 const BASE = process.env.ADMIN_SMOKE_BASE || 'http://localhost:5173'
 const ACCOUNT = 'merchant9'
 const TAG = '冒烟自测'
 const GOODS_NAME = TAG + '-有机胡萝卜 2斤'
+const IMAGE_FILE = path.join(__dirname, '..', 'wx-app', 'assets', 'images', 'goods-apple.jpg')
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -116,6 +118,11 @@ async function main() {
   const readOk = Number(priceRead) === 8.8 && Number(stockRead) === 30
   check('售价 / 库存 能正确写入（8.80 / 30）', readOk, JSON.stringify([priceRead, stockRead]))
 
+  // 当前商品编辑强制至少一张商品图；用仓库已有图片走真实上传，不用假数据
+  await page.locator('.media-editor input[type="file"][accept="image/*"]').first().setInputFiles(IMAGE_FILE)
+  await page.waitForSelector('.media-editor .card', { timeout: 20000 })
+  check('商品图片上传成功', true)
+
   console.log('\n【2】保存与列表\n')
   await page.evaluate(() => {
     const btn = Array.from(document.querySelectorAll('button')).find((e) => /保\s*存/.test(e.textContent || ''))
@@ -123,7 +130,7 @@ async function main() {
   })
   await wait(2400)
   const hashAfterSave = await page.evaluate(() => location.hash)
-  check('保存后跳回商品列表', hashAfterSave.indexOf('/goods') > -1, hashAfterSave)
+  check('保存后跳回商品列表', hashAfterSave.indexOf('/goods') > -1 && hashAfterSave.indexOf('/goods/edit') === -1, hashAfterSave)
 
   const rowText = await page.evaluate((n) => {
     const tr = Array.from(document.querySelectorAll('.el-table__row')).find((e) => (e.textContent || '').includes(n))
