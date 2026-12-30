@@ -51,15 +51,15 @@
 | P2-18 | **完成（生产 monitor）** | `xiangzhu-monitor` PM2 常驻，目标 `/api/health/detail`，日志含 RSS/容量/gates；webhook 已真实发送成功；证据 `docs/p2/production-release-20261230.md` |
 | P2-19 | **完成（CI）** | MySQL job `verify_backup_restore` 通过（剥离 mysqldump 库级语句后，表=72/管理员=6/商品=31） |
 | P2-20 | 进行中 | Nginx timeout 600s；无 nginx -t/真实上传记录 |
-| P2-21 | 进行中 | logger 脱敏本地实测通过；未单独入 CI 断言 |
+| P2-21 | **完成（本地专项回归）** | `smoke_logger_redaction` 5 项通过；证据 `docs/p2/security-regression-20261230.md` |
 | P2-22 | 进行中 | IP 维度限速已加；无多 IP 自动化记录 |
 | P2-23 | **完成（生产 preflight）** | 生产 `production_preflight.js` PASS，禁止生产 weak escape；证据 `docs/p2/production-release-20261230.md` |
 | P2-24 | **完成（CI）** | `verify_gate_observability` 通过并进入 CI（b56db24 run 52653204894）：staticGate/requestGate/uploadGate 的 active/queued/rejected/exceptions 可查询；`verify_gate_alerts` 验证排队/拒绝/异常可区分；以 ops_monitor 告警 + record.gates 替代图形看板 |
 | P2-25 | **完成（CI）** | writeLock/fundLock 的 waiting/timeouts/exceptions 与 requestGate/uploadGate 队列指标可查询；ops_monitor 接入闸门告警并验证可见（`verify_gate_alerts`，累计不重复刷屏）；以告警替代图形看板，按“看板/告警”口径满足 |
-| P2-26 | 进行中 | 脱敏字段扩展已加；无自动化字段扫描报告 |
-| P2-27 | 进行中 | `check_release_config.js` 本地通过；未接 CI/发布流程 |
+| P2-26 | **完成（本地专项回归）** | `smoke_backup_redact` 8 项 + `smoke_audit_redaction` 通过；证据 `docs/p2/security-regression-20261230.md` |
+| P2-27 | **完成（本地发布配置检查）** | `check_release_config.js` 通过：env=prod、experience=false、mock.pay=false、HTTPS baseUrl；证据 `docs/p2/security-regression-20261230.md` |
 | P2-28 | **完成（真实微信构建）** | 微信开发者工具真实 `preview`/`upload` 成功；包体报告 preview 1,951,158 bytes / upload 1,959,485 bytes；证据 `docs/p2/wechat-build-20261230.md` |
-| P2-29 | 进行中 | fulfill 列表脱敏 + contact 按需 + AU 权限；无专项 PII 回归 |
+| P2-29 | **完成（本地专项回归）** | `smoke_admin` 81 项（受控 contact/PII 脱敏）、`smoke_merchant_scope` 57 项（AU 权限）、`smoke_audit_redaction` 通过；证据 `docs/p2/security-regression-20261230.md` |
 | P2-30 | **完成（CI）** | CI artifact `route-coverage` 298/342（87.1%）；44 条未覆盖分类见 `docs/p2/P2-30-uncovered-routes.md` |
 | P2-31 | **完成（人工审批+手动回归）** | 2026-12-30 需求方批准手动 `run_regression.sh` 作为上线证据；`PASS 82 / FAIL 0`；CI required job 接入保留发布后债务 |
 | P2-32 | **完成（CI）** | `admin-ui` job 成功：Playwright 真实登录/新增商品/上传图片/上下架/删除 19 项通过；无 puppeteer 依赖；失败日志已归档 |
