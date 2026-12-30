@@ -107,10 +107,10 @@ jobs:
       DB_HOST: 127.0.0.1
       DB_PORT: '3306'
       DB_USER: root
-      DB_PASSWORD: root
+      DB_PASSWORD: ${{ secrets.CI_DB_PASSWORD }}
       DB_NAME: xiangzhu_ci_smoke
       SMOKE_DRIVER: mysql
-      XZ_JWT_SECRET: 'ci-jwt-secret-0123456789abcdef'
+      XZ_JWT_SECRET: ${{ secrets.CI_XZ_JWT_SECRET }}
       XZ_ALLOW_DEMO_LOGIN: 'true'
       XZ_FORCE_MP_DEMO_LOGIN: '1'
       XZ_TEST_BYPASS_OWN_SHOP_GUARD: 'true'
@@ -119,12 +119,12 @@ jobs:
       mysql:
         image: mysql:8.0
         env:
-          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_PASSWORD: ${{ secrets.CI_MYSQL_ROOT_PASSWORD }}
           MYSQL_DATABASE: xiangzhu_ci_smoke
         ports:
           - 3306:3306
         options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -p${{ secrets.CI_MYSQL_ROOT_PASSWORD }}"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=20
@@ -171,13 +171,13 @@ jobs:
     env:
       DB_DRIVER: json
       NODE_ENV: test
-      XZ_JWT_SECRET: 'ui-smoke-secret-0123456789abcdef0123'
+      XZ_JWT_SECRET: ${{ secrets.CI_UI_JWT_SECRET }}
       XZ_ALLOW_DEMO_LOGIN: 'true'
       XZ_ALLOW_OPENID_CLAIM: 'true'
       XZ_PAY_MODE: mock
       XZ_DEMO_AUTO_SHIP: 'false'
       XZ_DEMO_AUTO_CERT: 'false'
-      VITE_DEMO_PASSWORD: '123456'
+      VITE_DEMO_PASSWORD: ${{ secrets.CI_VITE_DEMO_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
 
