@@ -18,7 +18,7 @@
 ## 审计闭环记录（2026-12-30）
 
 - **文档-only 确认**：`git diff --stat b56db24..ec74fd3` 只包含 `docs/p2/**`；`git diff --name-only ... | grep -v '^docs/p2/'` 为空；无代码/workflow 变更，未因该提交重跑 CI。
-- **归档脱敏**：`docs/p2/ci-runs/**` 中 `XZ_JWT_SECRET`、`DB_PASSWORD`、`VITE_DEMO_PASSWORD`、`MYSQL_ROOT_PASSWORD`、`-proot` 等测试环境变量已替换为 `***`；原始 zip 已移除；当前约 2.8MB。所有发现值均为 CI 测试假值（`ui-smoke-secret-*`、`ci-jwt-secret-*`、`root`、`123456`），未发现真实 token/私钥/连接串/真实个人信息，未做真实凭据轮换。
+- **归档脱敏**：`docs/p2/ci-runs/**` 中测试环境变量（JWT 密钥、数据库密码、演示密码、MySQL root 密码、`-p***` 命令行）已替换为 `***`；原始 zip 已移除；当前约 2.8MB。所有发现值均为 CI 测试假值（测试 JWT、测试 DB 密码、演示密码、root 测试密码），未发现真实 token/私钥/连接串/真实个人信息，未做真实凭据轮换。
 - **旧提交可达性**：`git ls-remote` 在 Gitee/GitHub 的 branch/PR refs 中已无 `cdecf2d`；但 Gitee/GitHub commit API 仍可按 SHA 返回该对象（平台对象保留/缓存），故记录为“测试假值、ref 已不可达、平台对象保留”；未发现真实凭据。
 - **合并性**：fetch 后 `origin/master` = `8a1c188` 是 `fix/p2-closeout` 的祖先；`HEAD...origin/master` = 53/0；`git merge-tree --write-tree HEAD origin/master` 无冲突。若 fast-forward 合并，最终合并 SHA 为当前 `fix/p2-closeout` 分支头（docs-only 提交）；代码验证仍以 `b56db24`（增量）/`5e5ae82`（首轮）为准。
 - **P2-24/25 口径**：明确以 `ops_monitor` 告警 + `record.gates` 指标查询替代图形看板，满足“看板/告警”口径；若需求方不接受，可退回进行中并补最小图形看板。
