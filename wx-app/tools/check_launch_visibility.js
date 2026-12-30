@@ -27,8 +27,11 @@ assert.ok(!/opacity\s*:\s*0/.test(animated[1]), '动画元素不能以 opacity:0
 assert.ok(/opacity\s*:\s*1/.test(animated[1]), '启动页动画元素默认必须 opacity:1');
 assert.ok(/animation-fill-mode\s*:\s*both/.test(animated[1]), '动画开启时应保留延迟前与结束后的稳定状态');
 
-assert.ok(wxml.includes('一起做公益'), '启动页主文案丢失');
-assert.ok(wxml.includes('推开集市门'), '启动页入口按钮丢失');
+const launchJs = fs.readFileSync(path.join(root, 'pages', 'launch', 'index.js'), 'utf8');
+assert.ok(wxml.includes('{{content.heroTitle}}'), '启动页主文案绑定丢失');
+assert.ok(wxml.includes('{{content.goText}}'), '启动页入口按钮绑定丢失');
+assert.ok(launchJs.includes("heroTitle: '一起做公益'"), '启动页主文案兜底丢失');
+assert.ok(launchJs.includes("goText: '推开集市门'"), '启动页入口文案兜底丢失');
 
 const navWxml = fs.readFileSync(path.join(root, 'components', 'nav-bar', 'index.wxml'), 'utf8');
 const goodsWxml = fs.readFileSync(path.join(root, 'pages', 'goods-detail', 'index.wxml'), 'utf8');

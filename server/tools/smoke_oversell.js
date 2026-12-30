@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 并发「立即购买」库存超卖拦截（双驱动）
  *
  * 用法：
@@ -34,6 +34,8 @@ process.env.XZ_ORDER_TIMEOUT_MS = String(10 * 60 * 1000);
 process.env.WX_APPID = '';
 process.env.WX_SECRET = '';
 process.env.XZ_ALLOW_DEMO_LOGIN = 'true';
+// 本脚本自行创建登录用户并按 meUserId 充值；不继承 run_regression 的认领预置用户开关
+process.env.XZ_ALLOW_OPENID_CLAIM = 'false';
 process.env.NODE_ENV = 'test';
 
 require(path.join(__dirname, '..', 'src', 'app.js'));

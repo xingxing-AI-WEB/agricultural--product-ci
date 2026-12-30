@@ -15,6 +15,8 @@ OLD="$ROOT/.deploy-old-$TS"
 TGZ=/tmp/xz-deploy.tgz
 LOG=/root/xiangzhu-deploy-backups/$TS.log
 APP=xiangzhu-server
+# 由发布命令显式传入：DEPLOY_SHA=<git commit sha> bash scripts/deploy-remote.sh
+DEPLOY_SHA="${DEPLOY_SHA:-}"
 
 mkdir -p "$BAK"
 log() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$LOG"; }
@@ -78,6 +80,23 @@ log "== 2/7 解包新版本 =="
 [ -f "$TGZ" ] || { log "!! 找不到 $TGZ"; exit 3; }
 rm -rf "$NEW"; mkdir -p "$NEW"
 tar xzf "$TGZ" -C "$NEW" || { log "!! 解包失败"; exit 3; }
+# 部署版本必须可追溯到真实 commit SHA：优先 DEPLOY_SHA，其次包内 .deploy-commit/DEPLOY_COMMIT，最后才尝试 git。
+if [ -z "${DEPLOY_SHA:-}" ]; then
+  for f in "$NEW/.deploy-commit" "$NEW/DEPLOY_COMMIT"; do
+    if [ -f "$f" ]; then
+      DEPLOY_SHA=$(tr -d '\r\n' < "$f" | head -c 64)
+      break
+    fi
+  done
+fi
+if [ -z "${DEPLOY_SHA:-}" ] && command -v git >/dev/null 2>&1; then
+  DEPLOY_SHA=$(git -C "$NEW" rev-parse --verify HEAD 2>/dev/null || true)
+fi
+if ! printf '%s' "${DEPLOY_SHA:-}" | grep -Eq '^[0-9a-fA-F]{7,40}$'; then
+  log "!! 缺少有效 DEPLOY_SHA（需 7-40 位 commit SHA）；请用 DEPLOY_SHA=<sha> 传入，或在包内放置 .deploy-commit"
+  exit 3
+fi
+log "部署 commit SHA: $DEPLOY_SHA"
 # config.js 按 `src/../.env` 解析配置；新目录里没有 .env 会导致
 # 迁移脚本用空密码连库（Access denied ... using password: NO）。
 # 这里把线上 .env 复制进新目录（仅复制，不改动原文件）。
@@ -212,8 +231,8 @@ log "权限码体检"
 cd "$ROOT" && node tools/check_role_permissions.js 2>&1 | tail -8 | tee -a "$LOG"
 
 # ---------------------------------------------------------------- 收尾
-echo "locals-2026-12-14(qa-fixes, dist=$(ls admin/dist/assets | wc -l))" > "$ROOT/DEPLOYED_COMMIT"
-log "已写入 DEPLOYED_COMMIT"
+printf '%s (dist=%s)\n' "$DEPLOY_SHA" "$(ls admin/dist/assets 2>/dev/null | wc -l)" > "$ROOT/DEPLOYED_COMMIT"
+log "已写入 DEPLOYED_COMMIT: $DEPLOY_SHA"
 
 # 保留最近 5 份备份，其余清理
 ls -1dt /root/xiangzhu-deploy-backups/*/ 2>/dev/null | tail -n +6 | xargs -r rm -rf

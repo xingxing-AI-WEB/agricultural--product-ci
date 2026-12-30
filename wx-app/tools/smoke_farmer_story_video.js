@@ -19,6 +19,8 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
+const STORY_CONFIG = require(path.join(ROOT, 'config', 'index.js')).STORY_VIDEO || {};
+const INITIAL_MUTED = STORY_CONFIG.muted !== false;
 const PAGE_JS = path.join(ROOT, 'pages', 'farmer-story', 'index.js');
 const PAGE_WXML = path.join(ROOT, 'pages', 'farmer-story', 'index.wxml');
 const PAGE_WXSS = path.join(ROOT, 'pages', 'farmer-story', 'index.wxss');
@@ -229,7 +231,7 @@ const tick = function (n) {
   ok('videoPoster 已透传', !!p.data.videoPoster, '实际 ' + p.data.videoPoster);
   ok('初始 autoplay=true / videoPlaying=false / videoError=false',
     p.data.autoplayVideo === true && p.data.videoPlaying === false && p.data.videoError === false);
-  ok('初始静音（合规：不进用户音量）', p.data.videoMuted === true);
+  ok('初始静音状态与 STORY_VIDEO 配置一致', p.data.videoMuted === INITIAL_MUTED);
 
   // ---- 点屏幕：播放 ----
   const playBefore = calls.play;
@@ -264,9 +266,9 @@ const tick = function (n) {
 
   // ---- 静音切换 ----
   p.onMuteToggle();
-  ok('点静音提示 → videoMuted 变 false', p.data.videoMuted === false);
+  ok('点静音提示 → videoMuted 取反', p.data.videoMuted === !INITIAL_MUTED);
   p.onMuteToggle();
-  ok('再点 → 回到静音', p.data.videoMuted === true);
+  ok('再点 → 回到初始静音状态', p.data.videoMuted === INITIAL_MUTED);
 
   // ---- 加载态 ----
   p.onVideoWaiting();

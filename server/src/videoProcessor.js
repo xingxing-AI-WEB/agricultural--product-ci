@@ -302,6 +302,7 @@ function stop() {
 module.exports = {
   MAX_SECONDS,
   probe,
+  probeWithLimit,
   runOnce,
   runOnceUnlocked,
   drain,

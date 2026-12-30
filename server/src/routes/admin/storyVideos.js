@@ -166,7 +166,7 @@ module.exports = {
         : await upload.saveStorySource(id, sourceName, rawBody);
       body = null;
       try {
-        await videoProcessor.probe(sourcePath);
+        await videoProcessor.probeWithLimit(sourcePath);
       } catch (error) {
         await upload.removeStoryDir(id);
         throw bizError(40008, '视频校验失败：' + String(error.message || '').slice(0, 160));

@@ -47,6 +47,8 @@ function tempEnv(extra) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'xz-guard-'));
   const env = Object.assign({}, process.env, {
     XZ_DATA_DIR: dataDir,
+    /* 本脚本验证其它生产护栏；JSON 驱动护栏由 scenarioProdJsonGuard 单独覆盖 */
+    XZ_ALLOW_JSON_PROD: 'true',
     /* 支付模式显式给 mock：本机 .env 可能配了 wechat，不覆盖会去打真实微信 */
     XZ_PAY_MODE: 'mock',
   }, extra);
@@ -150,6 +152,19 @@ function runAndExit(env) {
   }));
   check('生产 + XZ_ALLOW_OPENID_CLAIM=true 拒绝启动',
     r.code === 1 && /XZ_ALLOW_OPENID_CLAIM/.test(r.out) && /拒绝启动/.test(r.out),
+    'exit=' + r.code);
+})();
+
+/* ---------------- 场景 8：生产 + JSON 驱动未显式放行 ---------------- */
+(function scenarioProdJsonGuard() {
+  const r = runAndExit(tempEnv({
+    NODE_ENV: 'production',
+    PORT: '18088',
+    XZ_JWT_SECRET: VALID_JWT,
+    XZ_ALLOW_JSON_PROD: '',
+  }));
+  check('生产 + JSON 驱动未显式放行拒绝启动',
+    r.code === 1 && /DB_DRIVER=json/.test(r.out) && /生产环境禁止/.test(r.out),
     'exit=' + r.code);
 })();
 

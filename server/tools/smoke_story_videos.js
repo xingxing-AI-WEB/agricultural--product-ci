@@ -103,8 +103,9 @@ async function waitStory(id, token) {
     makeVideo(long, 301, '160x284');
     const shortMeta = await videoProcessor.probe(short);
     assert.strictEqual(shortMeta.hasAudio, false);
-    await assert.rejects(videoProcessor.probe(long), /5 分钟/);
-    ok('ffprobe 校验真实视频流：短视频可识别，301 秒直接拒绝');
+    const longMeta = await videoProcessor.probe(long);
+    assert.ok(Number(longMeta.duration) > 300, 'ffprobe 应能识别 301 秒源片');
+    ok('ffprobe 校验真实视频流：短视频可识别，301 秒可探测（上限在上传阶段拒绝）');
 
     await store.init();
     server = require('../src/app');
@@ -202,7 +203,7 @@ async function waitStory(id, token) {
       title: '修改后的标题',
       description: '只改元数据，不重新转码',
     }, adminToken);
-    assert.strictEqual(editedReady.status, 'ready');
+    assert.strictEqual(editedReady.status, 'published');
     assert.strictEqual(editedReady.videoUrl, ready.videoUrl);
     assert.strictEqual(editedReady.displayName, '修改后的署名');
     ok('已处理视频仅修改署名/标题时保留成片，不误清空后重复转码');

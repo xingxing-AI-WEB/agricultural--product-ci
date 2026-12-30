@@ -4,6 +4,22 @@ set -u
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 export NODE_ENV=test
+# Hermetic：门禁不依赖本机 .env 的 OSS/CDN 配置；否则签名 URL 会让本地文件断言随机红。
+export ALIYUN_OSS_BUCKET=''
+export ALIYUN_OSS_ACCESS_KEY_ID=''
+export ALIYUN_OSS_ACCESS_KEY_SECRET=''
+export ALIYUN_OSS_PUBLIC_BASE=''
+export XZ_PUBLIC_BASE_URL=''
+# 微信登录也走确定性的测试 openid，避免本机 .env 的真实 WX 凭据让门禁请求微信接口。
+export WX_APPID=''
+export WX_SECRET=''
+export XZ_FORCE_MP_DEMO_LOGIN=1
+# Windows 下 esbuild 删除临时目录会受 ACL 影响；把门禁临时目录固定到仓库内。
+TMPROOT="$ROOT/.scratch/regression-tmp"
+mkdir -p "$TMPROOT"
+if command -v cygpath >/dev/null 2>&1; then
+  export TEMP="$(cygpath -w "$TMPROOT")" TMP="$(cygpath -w "$TMPROOT")"
+fi
 # 门禁必须是确定性的：server/.env 一旦配了 XZ_PAY_MODE=wechat，config.js 会优先取它，
 # 于是 mock 用例真去打微信退款接口（404 订单不存在）、演示下单被真实支付拦截，
 # 门禁红得莫名其妙。这里强制 mock，真实支付链路由 production_preflight 与线上验证负责。
