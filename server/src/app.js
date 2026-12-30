@@ -1028,6 +1028,8 @@ function seedDriftSelfCheck() {
   const warningsSeed = [];
   const expectRoles = (seed.ROLES || []).map(function (r) { return r.roleCode; });
   const expectAdmins = (seed.ADMIN_USERS || []).map(function (a) { return a.account; });
+  const ignoreAdmins = String(process.env.XZ_SEED_DRIFT_IGNORE || '')
+    .split(',').map(function (s) { return s.trim(); }).filter(Boolean);
   require('./store').runInScope(function (d) {
     const haveRole = {};
     (d.roles || []).forEach(function (r) {
@@ -1043,6 +1045,7 @@ function seedDriftSelfCheck() {
     const haveAdmin = {};
     (d.adminUsers || []).forEach(function (a) { haveAdmin[a.account] = a; });
     expectAdmins.forEach(function (acc) {
+      if (ignoreAdmins.indexOf(acc) !== -1) return;
       if (!haveAdmin[acc]) {
         warningsSeed.push('种子账号 ' + acc + ' 在库中不存在 → 请核对 admin_roles / admin_users');
       }
