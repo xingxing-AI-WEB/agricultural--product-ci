@@ -5,6 +5,7 @@
 ## CI 首轮成功证据
 
 - Gitee MR：https://gitee.com/xing-web/agricultural--product/pulls/1
+- Gitee MR 审计评论：https://gitee.com/xing-web/agricultural--product/pulls/1#note_53462005
 - GitHub Actions 镜像 PR：https://github.com/xingxing-AI-WEB/agricultural--product-ci/pull/1
 - **SHA 映射**：首轮 CI 代码验证 SHA=`5e5ae82`；`cdecf2d` 仅文档归档（`git diff 5e5ae82..cdecf2d` 仅 `docs/p2/**`，无代码/workflow）。脱敏重写后文档提交为 `b56db24` 的后续 docs-only 提交；增量代码 `b56db24`（requestGate/uploadGate 计数与告警）另有成功 run。
 - 成功 run（pull_request）：https://github.com/xingxing-AI-WEB/agricultural--product-ci/actions/runs/52493145546

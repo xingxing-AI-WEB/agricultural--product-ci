@@ -6,6 +6,7 @@
 - GitHub Actions 镜像：https://github.com/xingxing-AI-WEB/agricultural--product-ci
 - 分支：`fix/p2-closeout`（镜像分支 `p2-ci`）
 - GitHub PR：https://github.com/xingxing-AI-WEB/agricultural--product-ci/pull/1
+- Gitee MR 审计评论：https://gitee.com/xing-web/agricultural--product/pulls/1#note_53462005
 - **代码验证 SHA：`5e5ae82`**（GitHub Actions 成功 run 的对象）
 - **`cdecf2d` 仅文档归档**：`git diff 5e5ae82..cdecf2d` 只改 `docs/p2/**`（台账、路由分类、CI 日志/artifact 归档），不含代码或 workflow；后续因日志脱敏重写文档提交，分支头哈希会变化，但代码验证 SHA 仍以 `5e5ae82` 为准。
 - 成功 run：
@@ -44,4 +45,4 @@
 
 - P2-24/P2-25：b56db24 增加 requestGate/uploadGate 累计 rejected/exceptions 与 ops_monitor 闸门告警（排队/拒绝/异常可区分；累计不重复刷屏），`verify_gate_alerts` 通过并进入 CI；已满足“告警可见”口径。
 - P2-07 / P2-28 / P2-31 / P2-33：仍阻塞，原因分别见各自状态文件。
-- 日志脱敏：`docs/p2/ci-runs/**` 中环境变量明文已替换为 `***`，原始 zip 已移除（避免未脱敏副本）；总计约 3.3MB。
+- 日志脱敏：`docs/p2/ci-runs/**` 中环境变量明文已替换为 `***`，原始 zip 已移除（避免未脱敏副本）；总计约 2.8MB。
