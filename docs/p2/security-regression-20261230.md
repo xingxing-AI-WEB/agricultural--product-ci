@@ -19,6 +19,7 @@
 | `smoke_admin.js` | 81 项断言通过，exit=0 |
 | `wx-app/tools/check_release_config.js` | 发布配置检查通过（env=prod，experience=false，mock.pay=false，HTTPS baseUrl） |
 | `verify_xff.js` | 通过；已接入 CI（run 52718405523，五 job success） |
+| `verify_pagination.js` | 通过；已接入 CI（run 52723240683，五 job success） |
 
 证据日志：`.scratch/security-regression-20261230.log`
 

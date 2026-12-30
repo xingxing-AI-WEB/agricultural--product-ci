@@ -36,7 +36,7 @@
 | P2-03 | **完成（生产 preflight）** | 生产 `production_preflight.js` PASS（含 OSS/CDN 域名校验）；证据 `docs/p2/production-release-20261230.md` |
 | P2-04 | **完成（CI）** | JSON/MySQL `verify_driver_contract` 均通过（空值/空结果/排序/幂等/同键冲突/重复支付/MySQL 唯一索引）；MySQL job 同时跑并发确认收货与并发不超卖 |
 | P2-05 | 进行中 | 商家 options 归属校验已加；无专项权限回归记录 |
-| P2-06 | 进行中 | 分页上限统一 100；无专项分页契约记录 |
+| P2-06 | **完成（CI）** | 新增 `verify_pagination.js` 并接入 CI；pageSize<=100、默认 10、越界页、total 语义全部通过；run 52723240683 |
 | P2-07 | 阻塞 | **43/54 口径**：43 来自历史审计（未归档逐条清单/旧快照），54 来自本轮前端调用静态扫描（`docs/p2/P2-07-route-inventory.json`，含上传/回调等候选）；两者都不是删除白名单。2026-12-30 已接入约 11 天生产 Nginx 日志（47,011 行）：1 条命中（`POST /api/mp/track/batch` 130 次），53 条零命中；仍缺满 30 天日志与外部确认，未删除路由 |
 | P2-08 | 进行中 | admin/wx 非 2xx 解析已加；无专项前端回归记录 |
 | P2-09 | 进行中 | 保存重入保护已加；无双击 UI 回归记录 |
@@ -66,7 +66,7 @@
 | P2-33 | **完成（真实构建/预览/上传+核心页冒烟）** | 无 CI Runner 要求；真实构建/预览/上传成功；8 个核心页面 8/8 PASS；证据 `docs/p2/wechat-build-20261230.md` |
 | P2-34 | **完成（CI）** | 新增 `verify_xff.js` 并接入 CI；run 52718405523 五 job success；公网直连忽略伪造头/可信代理取最右公网/X-Real-IP/显式信任开关均通过 |
 | P2-35 | **完成（生产迁移）** | 生产部署执行迁移，部署后 dry-run 0；部署前备份恢复演练通过；证据 `docs/p2/production-release-20261230.md` |
-| P2-36 | 进行中 | package scripts 已加；无 CI 调用记录 |
+| P2-36 | **完成（CI 调用）** | CI 实际调用 `npm run smoke`、`npm run smoke:consistency`、`npm run smoke:mysql`、`npm run build`（run 52723240683 五 job success） |
 | P2-37 | **完成（CI）** | CI `verify_daemon_lock` 通过：同目录拒绝/不同目录独立/退出后可重启 |
 
 ## 未关闭项与下一步
