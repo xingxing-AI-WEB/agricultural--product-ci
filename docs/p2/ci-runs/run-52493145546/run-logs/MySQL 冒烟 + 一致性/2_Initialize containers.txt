@@ -1,0 +1,81 @@
+2026-12-29T09:40:00.1936480Z ##[group]Checking docker version
+2026-12-29T09:40:00.1950941Z ##[command]/usr/bin/docker version --format '{{.Server.APIVersion}}'
+2026-12-29T09:40:00.5207859Z '1.54'
+2026-12-29T09:40:00.5233733Z Docker daemon API version: '1.54'
+2026-12-29T09:40:00.5235309Z ##[command]/usr/bin/docker version --format '{{.Client.APIVersion}}'
+2026-12-29T09:40:00.5436257Z '1.54'
+2026-12-29T09:40:00.5456032Z Docker client API version: '1.54'
+2026-12-29T09:40:00.5462507Z ##[endgroup]
+2026-12-29T09:40:00.5465591Z ##[group]Clean up resources from previous jobs
+2026-12-29T09:40:00.5471459Z ##[command]/usr/bin/docker ps --all --quiet --no-trunc --filter "label=48a3d2"
+2026-12-29T09:40:00.5663627Z ##[command]/usr/bin/docker network prune --force --filter "label=48a3d2"
+2026-12-29T09:40:00.5858828Z ##[endgroup]
+2026-12-29T09:40:00.5859534Z ##[group]Create local container network
+2026-12-29T09:40:00.5871441Z ##[command]/usr/bin/docker network create --label 48a3d2 github_network_5ced020b76c74b62b596d84a54ef71de
+2026-12-29T09:40:00.6480954Z 55ae5725f0db8ec383fccaa3e49fc1953e81133284e4b4390f9cc1b6c41809c5
+2026-12-29T09:40:00.6509073Z ##[endgroup]
+2026-12-29T09:40:00.6538604Z ##[group]Starting mysql service container
+2026-12-29T09:40:00.6564989Z ##[command]/usr/bin/docker pull mysql:8.0
+2026-12-29T09:40:01.4539099Z 8.0: Pulling from library/mysql
+2026-12-29T09:40:01.6884018Z edf85873f64e: Pulling fs layer
+2026-12-29T09:40:01.6885344Z ab24264a27e9: Pulling fs layer
+2026-12-29T09:40:01.6886509Z 297d04cfe470: Pulling fs layer
+2026-12-29T09:40:01.6887573Z a63160a5eda1: Pulling fs layer
+2026-12-29T09:40:01.6888562Z e3e5d1ac74c1: Pulling fs layer
+2026-12-29T09:40:01.6889783Z 0d74d296605b: Pulling fs layer
+2026-12-29T09:40:01.6891160Z 4c8a3e0d4e4b: Pulling fs layer
+2026-12-29T09:40:01.6892009Z 49ec2dab01d9: Pulling fs layer
+2026-12-29T09:40:01.6892825Z 7534d1db9f8d: Pulling fs layer
+2026-12-29T09:40:01.6893906Z 96d30d9fbee8: Pulling fs layer
+2026-12-29T09:40:01.6894850Z 6ef6c7b50a93: Pulling fs layer
+2026-12-29T09:40:01.8760500Z 6ef6c7b50a93: Download complete
+2026-12-29T09:40:01.8764552Z 297d04cfe470: Download complete
+2026-12-29T09:40:01.9811553Z 96d30d9fbee8: Download complete
+2026-12-29T09:40:01.9817544Z ab24264a27e9: Download complete
+2026-12-29T09:40:01.9826361Z e3e5d1ac74c1: Download complete
+2026-12-29T09:40:01.9829414Z 4c8a3e0d4e4b: Download complete
+2026-12-29T09:40:01.9833536Z 7534d1db9f8d: Download complete
+2026-12-29T09:40:02.0786483Z 0d74d296605b: Download complete
+2026-12-29T09:40:02.1782519Z 796812c73292: Download complete
+2026-12-29T09:40:02.2777886Z edf85873f64e: Download complete
+2026-12-29T09:40:02.2782234Z af166387641d: Download complete
+2026-12-29T09:40:02.3775413Z a63160a5eda1: Download complete
+2026-12-29T09:40:02.7757605Z 49ec2dab01d9: Download complete
+2026-12-29T09:40:03.4761057Z 6ef6c7b50a93: Pull complete
+2026-12-29T09:40:03.4843035Z e3e5d1ac74c1: Pull complete
+2026-12-29T09:40:03.4884767Z edf85873f64e: Pull complete
+2026-12-29T09:40:03.5790744Z 297d04cfe470: Pull complete
+2026-12-29T09:40:03.5837071Z 4c8a3e0d4e4b: Pull complete
+2026-12-29T09:40:03.5873549Z 0d74d296605b: Pull complete
+2026-12-29T09:40:04.2807791Z 7534d1db9f8d: Pull complete
+2026-12-29T09:40:04.2833913Z a63160a5eda1: Pull complete
+2026-12-29T09:40:08.7761257Z 96d30d9fbee8: Pull complete
+2026-12-29T09:40:08.7773024Z ab24264a27e9: Pull complete
+2026-12-29T09:40:08.7813144Z 49ec2dab01d9: Pull complete
+2026-12-29T09:40:08.7905045Z Digest: sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
+2026-12-29T09:40:08.7906004Z Status: Downloaded newer image for mysql:8.0
+2026-12-29T09:40:08.7913851Z docker.io/library/mysql:8.0
+2026-12-29T09:40:08.8028534Z ##[command]/usr/bin/docker create --name a6019a92c6d74b31989b61f38da1d81e_mysql80_d1ad5f --label 48a3d2 --network github_network_5ced020b76c74b62b596d84a54ef71de --network-alias mysql -p 3306:3306 --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -p*** --health-interval=5s --health-timeout=5s --health-retries=20 -e "MYSQL_ROOT_PASSWORD=***" -e "MYSQL_DATABASE=xiangzhu_ci_smoke" -e GITHUB_ACTIONS=true -e CI=true mysql:8.0
+2026-12-29T09:40:11.3779264Z 6bf99cbd35ffa657449128c6dd48442f324ed7b5cdc070af150f8c1207099e36
+2026-12-29T09:40:11.3806957Z ##[command]/usr/bin/docker start 6bf99cbd35ffa657449128c6dd48442f324ed7b5cdc070af150f8c1207099e36
+2026-12-29T09:40:11.6267612Z 6bf99cbd35ffa657449128c6dd48442f324ed7b5cdc070af150f8c1207099e36
+2026-12-29T09:40:11.6295186Z ##[command]/usr/bin/docker ps --all --filter id=6bf99cbd35ffa657449128c6dd48442f324ed7b5cdc070af150f8c1207099e36 --filter status=running --no-trunc --format "{{.ID}} {{.Status}}"
+2026-12-29T09:40:11.6593342Z 6bf99cbd35ffa657449128c6dd48442f324ed7b5cdc070af150f8c1207099e36 Up Less than a second (health: starting)
+2026-12-29T09:40:11.6622550Z ##[command]/usr/bin/docker port 6bf99cbd35ffa657449128c6dd48442f324ed7b5cdc070af150f8c1207099e36
+2026-12-29T09:40:11.6790829Z 3306/tcp -> 0.0.0.0:3306
+2026-12-29T09:40:11.6796719Z 3306/tcp -> [::]:3306
+2026-12-29T09:40:11.6855157Z ##[endgroup]
+2026-12-29T09:40:11.6864607Z ##[group]Waiting for all services to be ready
+2026-12-29T09:40:11.6879101Z ##[command]/usr/bin/docker inspect --format="{{if .Config.Healthcheck}}{{print .State.Health.Status}}{{end}}" 6bf99cbd35ffa657449128c6dd48442f324ed7b5cdc070af150f8c1207099e36
+2026-12-29T09:40:11.7063573Z starting
+2026-12-29T09:40:11.7101350Z mysql service is starting, waiting 2 seconds before checking again.
+2026-12-29T09:40:13.7106488Z ##[command]/usr/bin/docker inspect --format="{{if .Config.Healthcheck}}{{print .State.Health.Status}}{{end}}" 6bf99cbd35ffa657449128c6dd48442f324ed7b5cdc070af150f8c1207099e36
+2026-12-29T09:40:13.7276466Z starting
+2026-12-29T09:40:13.7296357Z mysql service is starting, waiting 3 seconds before checking again.
+2026-12-29T09:40:17.3420332Z ##[command]/usr/bin/docker inspect --format="{{if .Config.Healthcheck}}{{print .State.Health.Status}}{{end}}" 6bf99cbd35ffa657449128c6dd48442f324ed7b5cdc070af150f8c1207099e36
+2026-12-29T09:40:17.3584590Z starting
+2026-12-29T09:40:17.3603379Z mysql service is starting, waiting 8 seconds before checking again.
+2026-12-29T09:40:25.4412313Z ##[command]/usr/bin/docker inspect --format="{{if .Config.Healthcheck}}{{print .State.Health.Status}}{{end}}" 6bf99cbd35ffa657449128c6dd48442f324ed7b5cdc070af150f8c1207099e36
+2026-12-29T09:40:25.4568398Z healthy
+2026-12-29T09:40:25.4590640Z mysql service is healthy.
+2026-12-29T09:40:25.4591401Z ##[endgroup]

@@ -1,0 +1,23 @@
+﻿2026-12-30T01:17:38.3273813Z ##[group]Run actions/upload-artifact@v4
+2026-12-30T01:17:38.3273992Z with:
+2026-12-30T01:17:38.3274104Z   name: route-coverage
+2026-12-30T01:17:38.3274245Z   path: docs/p2/route-coverage.json
+2026-12-30T01:17:38.3274394Z   if-no-files-found: error
+2026-12-30T01:17:38.3274529Z   compression-level: 6
+2026-12-30T01:17:38.3274652Z   overwrite: false
+2026-12-30T01:17:38.3274776Z   include-hidden-files: false
+2026-12-30T01:17:38.3274921Z ##[endgroup]
+2026-12-30T01:17:38.4279840Z (node:4600) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-30T01:17:38.4280360Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-30T01:17:38.4308872Z With the provided path, there will be 1 file uploaded
+2026-12-30T01:17:38.4312672Z Artifact name is valid!
+2026-12-30T01:17:38.4313095Z Root directory input is valid!
+2026-12-30T01:17:38.7144963Z Beginning upload of artifact content to blob storage
+2026-12-30T01:17:38.7255625Z (node:4600) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-30T01:17:38.8551018Z Uploaded bytes 745
+2026-12-30T01:17:38.8958052Z Finished uploading artifact content to blob storage!
+2026-12-30T01:17:38.8960129Z SHA256 digest of uploaded artifact zip is 3a7ad6563bf0c134607e758e79a7bf732645d4b700840ad64a520acc6ab03402
+2026-12-30T01:17:38.8960621Z Finalizing artifact upload
+2026-12-30T01:17:39.2831794Z Artifact route-coverage.zip successfully finalized. Artifact ID 18198859899
+2026-12-30T01:17:39.2832496Z Artifact route-coverage has been successfully uploaded! Final size is 745 bytes. Artifact ID is 18198859899
+2026-12-30T01:17:39.2836430Z Artifact download URL: https://github.com/xingxing-AI-WEB/agricultural--product-ci/actions/runs/52653204894/artifacts/18198859899

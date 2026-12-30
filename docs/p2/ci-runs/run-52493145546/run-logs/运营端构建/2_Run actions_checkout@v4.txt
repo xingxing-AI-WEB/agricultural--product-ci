@@ -1,0 +1,89 @@
+﻿2026-12-29T09:39:57.6906310Z ##[group]Run actions/checkout@v4
+2026-12-29T09:39:57.6906864Z with:
+2026-12-29T09:39:57.6907172Z   repository: xingxing-AI-WEB/agricultural--product-ci
+2026-12-29T09:39:57.6909511Z   token: ***
+2026-12-29T09:39:57.6909758Z   ssh-strict: true
+2026-12-29T09:39:57.6910009Z   ssh-user: git
+2026-12-29T09:39:57.6910267Z   persist-credentials: true
+2026-12-29T09:39:57.6910551Z   clean: true
+2026-12-29T09:39:57.6910810Z   sparse-checkout-cone-mode: true
+2026-12-29T09:39:57.6911111Z   fetch-depth: 1
+2026-12-29T09:39:57.6911355Z   fetch-tags: false
+2026-12-29T09:39:57.6911607Z   show-progress: true
+2026-12-29T09:39:57.6911867Z   lfs: false
+2026-12-29T09:39:57.6912102Z   submodules: false
+2026-12-29T09:39:57.6912361Z   set-safe-directory: true
+2026-12-29T09:39:57.6912649Z   allow-unsafe-pr-checkout: false
+2026-12-29T09:39:57.6913027Z ##[endgroup]
+2026-12-29T09:39:57.7608651Z Syncing repository: xingxing-AI-WEB/agricultural--product-ci
+2026-12-29T09:39:57.7609966Z ##[group]Getting Git version info
+2026-12-29T09:39:57.7610586Z Working directory is '/home/runner/work/agricultural--product-ci/agricultural--product-ci'
+2026-12-29T09:39:57.7611262Z [command]/usr/bin/git version
+2026-12-29T09:39:57.7630914Z git version 2.56.1
+2026-12-29T09:39:57.7644339Z ##[endgroup]
+2026-12-29T09:39:57.7655846Z Temporarily overriding HOME='/home/runner/work/_temp/9ab66391-fff4-4308-aa0c-059dd0deca03' before making global git config changes
+2026-12-29T09:39:57.7657149Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-29T09:39:57.7660546Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/agricultural--product-ci/agricultural--product-ci
+2026-12-29T09:39:57.7714414Z Deleting the contents of '/home/runner/work/agricultural--product-ci/agricultural--product-ci'
+2026-12-29T09:39:57.7716784Z ##[group]Initializing the repository
+2026-12-29T09:39:57.7721315Z [command]/usr/bin/git init /home/runner/work/agricultural--product-ci/agricultural--product-ci
+2026-12-29T09:39:57.7810866Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-29T09:39:57.7811912Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-29T09:39:57.7812725Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-29T09:39:57.7813190Z hint: call:
+2026-12-29T09:39:57.7813418Z hint:
+2026-12-29T09:39:57.7813826Z hint: 	git config --global init.defaultBranch <name>
+2026-12-29T09:39:57.7814184Z hint:
+2026-12-29T09:39:57.7814521Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-29T09:39:57.7815140Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-29T09:39:57.7815790Z hint:
+2026-12-29T09:39:57.7816151Z hint: 	git branch -m <name>
+2026-12-29T09:39:57.7816574Z hint:
+2026-12-29T09:39:57.7817120Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-29T09:39:57.7818330Z Initialized empty Git repository in /home/runner/work/agricultural--product-ci/agricultural--product-ci/.git/
+2026-12-29T09:39:57.7828630Z [command]/usr/bin/git remote add origin https://github.com/xingxing-AI-WEB/agricultural--product-ci
+2026-12-29T09:39:57.7889205Z ##[endgroup]
+2026-12-29T09:39:57.7890059Z ##[group]Disabling automatic garbage collection
+2026-12-29T09:39:57.7892825Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-29T09:39:57.7930056Z ##[endgroup]
+2026-12-29T09:39:57.7930582Z ##[group]Setting up auth
+2026-12-29T09:39:57.7943516Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-29T09:39:57.7970174Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-29T09:39:57.8348044Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-29T09:39:57.8377883Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-29T09:39:57.8599005Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-29T09:39:57.8626824Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-29T09:39:57.8847702Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-29T09:39:57.8883040Z ##[endgroup]
+2026-12-29T09:39:57.8889192Z ##[group]Fetching the repository
+2026-12-29T09:39:57.8890061Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +4b5e2f3719c0ec5118a3fdf81021c621d84cc6cd:refs/remotes/pull/1/merge
+2026-12-29T09:40:01.1933577Z From https://github.com/xingxing-AI-WEB/agricultural--product-ci
+2026-12-29T09:40:01.1935343Z  * [new ref]         4b5e2f3719c0ec5118a3fdf81021c621d84cc6cd -> pull/1/merge
+2026-12-29T09:40:01.1939094Z ##[endgroup]
+2026-12-29T09:40:01.1939858Z ##[group]Determining the checkout info
+2026-12-29T09:40:01.1940677Z ##[endgroup]
+2026-12-29T09:40:01.1945593Z [command]/usr/bin/git sparse-checkout disable
+2026-12-29T09:40:01.1991909Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-29T09:40:01.2019972Z ##[group]Checking out the ref
+2026-12-29T09:40:01.2021919Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/1/merge
+2026-12-29T09:40:01.4713452Z Note: switching to 'refs/remotes/pull/1/merge'.
+2026-12-29T09:40:01.4718895Z 
+2026-12-29T09:40:01.4719258Z You are in 'detached HEAD' state. You can look around, make experimental
+2026-12-29T09:40:01.4719820Z changes and commit them, and you can discard any commits you make in this
+2026-12-29T09:40:01.4720225Z state without impacting any branches by switching back to a branch.
+2026-12-29T09:40:01.4720451Z 
+2026-12-29T09:40:01.4720642Z If you want to create a new branch to retain commits you create, you may
+2026-12-29T09:40:01.4721275Z do so (now or later) by using -c with the switch command. Example:
+2026-12-29T09:40:01.4721472Z 
+2026-12-29T09:40:01.4721573Z   git switch -c <new-branch-name>
+2026-12-29T09:40:01.4721706Z 
+2026-12-29T09:40:01.4721818Z Or undo this operation with:
+2026-12-29T09:40:01.4721944Z 
+2026-12-29T09:40:01.4722026Z   git switch -
+2026-12-29T09:40:01.4722147Z 
+2026-12-29T09:40:01.4722351Z Turn off this advice by setting config variable advice.detachedHead to false
+2026-12-29T09:40:01.4722592Z 
+2026-12-29T09:40:01.4722833Z HEAD is now at 4b5e2f3 Merge 5e5ae82c243657c86379b207227270d7fc3df1dd into 6c9269730f0f60603ea025bf58509b369a669698
+2026-12-29T09:40:01.4759949Z ##[endgroup]
+2026-12-29T09:40:01.4801098Z [command]/usr/bin/git log -1 --format=%H
+2026-12-29T09:40:01.4821260Z 4b5e2f3719c0ec5118a3fdf81021c621d84cc6cd

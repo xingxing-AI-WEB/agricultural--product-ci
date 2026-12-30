@@ -1,0 +1,42 @@
+2026-12-30T01:17:42.3290826Z ##[group]Run actions/setup-node@v4
+2026-12-30T01:17:42.3291134Z with:
+2026-12-30T01:17:42.3291359Z   node-version: 22
+2026-12-30T01:17:42.3291588Z   cache: npm
+2026-12-30T01:17:42.3291956Z   cache-dependency-path: server/package-lock.json
+admin/package-lock.json
+e2e/package-lock.json
+
+2026-12-30T01:17:42.3292409Z   always-auth: false
+2026-12-30T01:17:42.3292650Z   check-latest: false
+2026-12-30T01:17:42.3294558Z   token: ***
+2026-12-30T01:17:42.3294787Z env:
+2026-12-30T01:17:42.3294994Z   DB_DRIVER: json
+2026-12-30T01:17:42.3295249Z   NODE_ENV: test
+2026-12-30T01:17:42.3295512Z   XZ_JWT_SECRET: ***
+2026-12-30T01:17:42.3295802Z   XZ_ALLOW_DEMO_LOGIN: true
+2026-12-30T01:17:42.3296054Z   XZ_ALLOW_OPENID_CLAIM: true
+2026-12-30T01:17:42.3296484Z   XZ_PAY_MODE: mock
+2026-12-30T01:17:42.3296745Z   XZ_DEMO_AUTO_SHIP: false
+2026-12-30T01:17:42.3296999Z   XZ_DEMO_AUTO_CERT: false
+2026-12-30T01:17:42.3297221Z   VITE_DEMO_PASSWORD: ***
+2026-12-30T01:17:42.3297468Z ##[endgroup]
+2026-12-30T01:17:42.6522688Z Found in cache @ /opt/hostedtoolcache/node/22.24.0/x64
+2026-12-30T01:17:42.6525886Z (node:2397) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-30T01:17:42.6526648Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-30T01:17:42.6528300Z ##[group]Environment details
+2026-12-30T01:17:44.5757072Z node: v22.24.0
+2026-12-30T01:17:44.5757590Z npm: 10.9.9
+2026-12-30T01:17:44.5757798Z yarn: 1.22.22
+2026-12-30T01:17:44.5758507Z ##[endgroup]
+2026-12-30T01:17:44.5768920Z [command]/opt/hostedtoolcache/node/22.24.0/x64/bin/npm config get cache
+2026-12-30T01:17:44.7755157Z /home/runner/.npm
+2026-12-30T01:17:45.0843875Z Cache hit for: node-cache-Linux-x64-npm-90be685286c3524c8603e3451d62668881b48df27400be31c135d689458aa167
+2026-12-30T01:17:45.0918414Z (node:2397) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-30T01:17:46.4282008Z Received 0 of 234414889 (0.0%), 0.0 MBs/sec
+2026-12-30T01:17:47.4317882Z Received 67108864 of 234414889 (28.6%), 32.0 MBs/sec
+2026-12-30T01:17:48.4296548Z Received 167772160 of 234414889 (71.6%), 53.3 MBs/sec
+2026-12-30T01:17:49.0881589Z Received 234414889 of 234414889 (100.0%), 61.1 MBs/sec
+2026-12-30T01:17:49.0882379Z Cache Size: ~224 MB (234414889 B)
+2026-12-30T01:17:49.0903986Z [command]/usr/bin/tar -xf /home/runner/work/_temp/e15ce981-1b83-484f-9150-04a5404e1e6b/cache.tzst -P -C /home/runner/work/agricultural--product-ci/agricultural--product-ci --use-compress-program unzstd
+2026-12-30T01:17:49.2346122Z Cache restored successfully
+2026-12-30T01:17:49.2418621Z Cache restored from key: node-cache-Linux-x64-npm-90be685286c3524c8603e3451d62668881b48df27400be31c135d689458aa167

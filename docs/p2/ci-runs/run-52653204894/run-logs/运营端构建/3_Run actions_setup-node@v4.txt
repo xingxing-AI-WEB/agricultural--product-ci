@@ -1,0 +1,28 @@
+﻿2026-12-30T01:17:27.7287422Z ##[group]Run actions/setup-node@v4
+2026-12-30T01:17:27.7287880Z with:
+2026-12-30T01:17:27.7288292Z   node-version: 22
+2026-12-30T01:17:27.7288649Z   cache: npm
+2026-12-30T01:17:27.7289049Z   cache-dependency-path: admin/package-lock.json
+2026-12-30T01:17:27.7289544Z   always-auth: false
+2026-12-30T01:17:27.7289922Z   check-latest: false
+2026-12-30T01:17:27.7292881Z   token: ***
+2026-12-30T01:17:27.7293250Z ##[endgroup]
+2026-12-30T01:17:27.8589767Z Found in cache @ /opt/hostedtoolcache/node/22.24.0/x64
+2026-12-30T01:17:27.8593744Z (node:2133) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-30T01:17:27.8595270Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-30T01:17:27.8596621Z ##[group]Environment details
+2026-12-30T01:17:28.2186778Z node: v22.24.0
+2026-12-30T01:17:28.2187475Z npm: 10.9.9
+2026-12-30T01:17:28.2187934Z yarn: 1.22.22
+2026-12-30T01:17:28.2189161Z ##[endgroup]
+2026-12-30T01:17:28.2205496Z [command]/opt/hostedtoolcache/node/22.24.0/x64/bin/npm config get cache
+2026-12-30T01:17:28.3253026Z /home/runner/.npm
+2026-12-30T01:17:28.4635002Z Cache hit for: node-cache-Linux-x64-npm-91fc7969b7b7884f1b246d59e5bb04c32a4743887ee8edb1414094ac9e82afa9
+2026-12-30T01:17:28.4703058Z (node:2133) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-30T01:17:29.6936206Z Received 79691776 of 229207028 (34.8%), 75.9 MBs/sec
+2026-12-30T01:17:30.6943743Z Received 218103808 of 229207028 (95.2%), 103.9 MBs/sec
+2026-12-30T01:17:30.8174011Z Received 229207028 of 229207028 (100.0%), 102.9 MBs/sec
+2026-12-30T01:17:30.8175078Z Cache Size: ~219 MB (229207028 B)
+2026-12-30T01:17:30.8209776Z [command]/usr/bin/tar -xf /home/runner/work/_temp/de5e0344-e319-495c-a703-0da3c66ab855/cache.tzst -P -C /home/runner/work/agricultural--product-ci/agricultural--product-ci --use-compress-program unzstd
+2026-12-30T01:17:31.0595980Z Cache restored successfully
+2026-12-30T01:17:31.0671364Z Cache restored from key: node-cache-Linux-x64-npm-91fc7969b7b7884f1b246d59e5bb04c32a4743887ee8edb1414094ac9e82afa9

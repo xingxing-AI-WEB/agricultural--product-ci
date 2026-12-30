@@ -1,0 +1,7 @@
+﻿2026-12-29T09:40:21.1255508Z ##[group]Run test -f Dockerfile
+2026-12-29T09:40:21.1255875Z [36;1mtest -f Dockerfile[0m
+2026-12-29T09:40:21.1256169Z [36;1mtest -f docker-compose.yml[0m
+2026-12-29T09:40:21.1256799Z [36;1mtest -f src/capacityGuard.js[0m
+2026-12-29T09:40:21.1257160Z [36;1mtest -f tools/load_probe.js[0m
+2026-12-29T09:40:21.1293781Z shell: /usr/bin/bash -e {0}
+2026-12-29T09:40:21.1294073Z ##[endgroup]

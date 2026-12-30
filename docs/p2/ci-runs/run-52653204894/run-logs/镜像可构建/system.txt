@@ -1,0 +1,8 @@
+2026-12-30T01:17:54.8430000Z Evaluating image.if
+2026-12-30T01:17:54.8430000Z Evaluating: success()
+2026-12-30T01:17:54.8430000Z Result: true
+2026-12-30T01:17:54.8450000Z Requested labels: ubuntu-latest
+2026-12-30T01:17:54.8450000Z Job defined at: xingxing-AI-WEB/agricultural--product-ci/.github/workflows/ci.yml@refs/pull/1/merge
+2026-12-30T01:17:54.8450000Z Waiting for a runner to pick up this job...
+2026-12-30T01:17:55.0340000Z Job is about to start running on the hosted runner: GitHub Actions 1000000050
+2026-12-30T01:17:55.0310000Z Job is waiting for a hosted runner to come online.

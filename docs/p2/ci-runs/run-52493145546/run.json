@@ -1,0 +1,14 @@
+{
+  "id": 52493145546,
+  "html_url": "https://github.com/xingxing-AI-WEB/agricultural--product-ci/actions/runs/52493145546",
+  "event": "pull_request",
+  "head_branch": "p2-ci",
+  "head_sha": "5e5ae82c243657c86379b207227270d7fc3df1dd",
+  "status": "completed",
+  "conclusion": "success",
+  "created_at": "2026-12-29T09:39:50Z",
+  "updated_at": "2026-12-29T09:41:57Z",
+  "jobs_url": "https://api.github.com/repos/xingxing-AI-WEB/agricultural--product-ci/actions/runs/52493145546/jobs",
+  "artifacts_url": "https://api.github.com/repos/xingxing-AI-WEB/agricultural--product-ci/actions/runs/52493145546/artifacts",
+  "logs_url": "https://github.com/xingxing-AI-WEB/agricultural--product-ci/actions/runs/52493145546/logs"
+}

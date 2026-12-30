@@ -1,0 +1,37 @@
+2026-12-30T01:18:52.0210329Z ##[group]Run actions/upload-artifact@v4
+2026-12-30T01:18:52.0210627Z with:
+2026-12-30T01:18:52.0210862Z   name: admin-ui-smoke-logs
+2026-12-30T01:18:52.0211243Z   path: /home/runner/work/_temp/xz-ui-server.log
+/home/runner/work/_temp/xz-ui-admin.log
+
+2026-12-30T01:18:52.0211665Z   if-no-files-found: ignore
+2026-12-30T01:18:52.0211923Z   compression-level: 6
+2026-12-30T01:18:52.0212155Z   overwrite: false
+2026-12-30T01:18:52.0212398Z   include-hidden-files: false
+2026-12-30T01:18:52.0212683Z env:
+2026-12-30T01:18:52.0212887Z   DB_DRIVER: json
+2026-12-30T01:18:52.0213109Z   NODE_ENV: test
+2026-12-30T01:18:52.0213367Z   XZ_JWT_SECRET: ***
+2026-12-30T01:18:52.0213716Z   XZ_ALLOW_DEMO_LOGIN: true
+2026-12-30T01:18:52.0213963Z   XZ_ALLOW_OPENID_CLAIM: true
+2026-12-30T01:18:52.0214206Z   XZ_PAY_MODE: mock
+2026-12-30T01:18:52.0214443Z   XZ_DEMO_AUTO_SHIP: false
+2026-12-30T01:18:52.0214701Z   XZ_DEMO_AUTO_CERT: false
+2026-12-30T01:18:52.0214996Z   VITE_DEMO_PASSWORD: ***
+2026-12-30T01:18:52.0215292Z ##[endgroup]
+2026-12-30T01:18:52.1435095Z (node:3143) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-30T01:18:52.1439019Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-30T01:18:52.1481616Z Multiple search paths detected. Calculating the least common ancestor of all paths
+2026-12-30T01:18:52.1484238Z The least common ancestor is /home/runner/work/_temp. This will be the root directory of the artifact
+2026-12-30T01:18:52.1485419Z With the provided path, there will be 2 files uploaded
+2026-12-30T01:18:52.1486793Z Artifact name is valid!
+2026-12-30T01:18:52.1487464Z Root directory input is valid!
+2026-12-30T01:18:52.5339840Z Beginning upload of artifact content to blob storage
+2026-12-30T01:18:52.5475486Z (node:3143) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-30T01:18:52.8732528Z Uploaded bytes 1364
+2026-12-30T01:18:52.9614625Z Finished uploading artifact content to blob storage!
+2026-12-30T01:18:52.9615728Z SHA256 digest of uploaded artifact zip is 9c6083cc174a6426f92cf9b5aa71f5a6f1043e6e5173845c396e1afdd23a0199
+2026-12-30T01:18:52.9616651Z Finalizing artifact upload
+2026-12-30T01:18:53.3685782Z Artifact admin-ui-smoke-logs.zip successfully finalized. Artifact ID 18200461651
+2026-12-30T01:18:53.3686752Z Artifact admin-ui-smoke-logs has been successfully uploaded! Final size is 1364 bytes. Artifact ID is 18200461651
+2026-12-30T01:18:53.3692376Z Artifact download URL: https://github.com/xingxing-AI-WEB/agricultural--product-ci/actions/runs/52653204894/artifacts/18200461651

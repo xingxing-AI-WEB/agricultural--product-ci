@@ -1,0 +1,16 @@
+﻿2026-12-29T09:40:01.3726676Z ##[group]Run npm ci
+2026-12-29T09:40:01.3727031Z [36;1mnpm ci[0m
+2026-12-29T09:40:01.3777258Z shell: /usr/bin/bash -e {0}
+2026-12-29T09:40:01.3777591Z ##[endgroup]
+2026-12-29T09:40:02.2678445Z 
+2026-12-29T09:40:02.2688588Z added 12 packages, and audited 13 packages in 829ms
+2026-12-29T09:40:02.2689133Z 
+2026-12-29T09:40:02.2689487Z 3 packages are looking for funding
+2026-12-29T09:40:02.2690054Z   run `npm fund` for details
+2026-12-29T09:40:02.2726930Z 
+2026-12-29T09:40:02.2727336Z 1 high severity vulnerability
+2026-12-29T09:40:02.2727731Z 
+2026-12-29T09:40:02.2728000Z To address all issues, run:
+2026-12-29T09:40:02.2728512Z   npm audit fix
+2026-12-29T09:40:02.2728791Z 
+2026-12-29T09:40:02.2729051Z Run `npm audit` for details.

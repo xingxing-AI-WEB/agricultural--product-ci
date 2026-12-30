@@ -1,0 +1,26 @@
+﻿2026-12-29T09:40:00.9763237Z ##[group]Run actions/setup-node@v4
+2026-12-29T09:40:00.9763648Z with:
+2026-12-29T09:40:00.9763908Z   node-version: 22
+2026-12-29T09:40:00.9764148Z   cache: npm
+2026-12-29T09:40:00.9764460Z   cache-dependency-path: server/package-lock.json
+2026-12-29T09:40:00.9764780Z   always-auth: false
+2026-12-29T09:40:00.9765063Z   check-latest: false
+2026-12-29T09:40:00.9767115Z   token: ***
+2026-12-29T09:40:00.9767347Z ##[endgroup]
+2026-12-29T09:40:01.0851084Z Found in cache @ /opt/hostedtoolcache/node/22.24.0/x64
+2026-12-29T09:40:01.0852520Z (node:2119) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-29T09:40:01.0853127Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-29T09:40:01.0855024Z ##[group]Environment details
+2026-12-29T09:40:01.4306070Z node: v22.24.0
+2026-12-29T09:40:01.4306806Z npm: 10.9.9
+2026-12-29T09:40:01.4307116Z yarn: 1.22.22
+2026-12-29T09:40:01.4307977Z ##[endgroup]
+2026-12-29T09:40:01.4324164Z [command]/opt/hostedtoolcache/node/22.24.0/x64/bin/npm config get cache
+2026-12-29T09:40:01.5166662Z /home/runner/.npm
+2026-12-29T09:40:01.6543019Z Cache hit for: node-cache-Linux-x64-npm-dbe8f5b6ca47e347bc2e80a916803cf4fc4d47057a22c84e76d28029072d861c
+2026-12-29T09:40:01.6631478Z (node:2119) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-29T09:40:02.0106813Z Received 1130410 of 1130410 (100.0%), 5.0 MBs/sec
+2026-12-29T09:40:02.0107417Z Cache Size: ~1 MB (1130410 B)
+2026-12-29T09:40:02.0127740Z [command]/usr/bin/tar -xf /home/runner/work/_temp/caccb33d-2c74-4e34-b9bb-4e482d696e5d/cache.tzst -P -C /home/runner/work/agricultural--product-ci/agricultural--product-ci --use-compress-program unzstd
+2026-12-29T09:40:02.0205998Z Cache restored successfully
+2026-12-29T09:40:02.0209612Z Cache restored from key: node-cache-Linux-x64-npm-dbe8f5b6ca47e347bc2e80a916803cf4fc4d47057a22c84e76d28029072d861c

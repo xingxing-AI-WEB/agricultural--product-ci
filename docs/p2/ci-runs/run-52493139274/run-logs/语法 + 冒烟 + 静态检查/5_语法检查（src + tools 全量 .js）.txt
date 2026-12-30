@@ -1,0 +1,5 @@
+﻿2026-12-29T09:40:02.3166969Z ##[group]Run set -e
+2026-12-29T09:40:02.3167351Z [36;1mset -e[0m
+2026-12-29T09:40:02.3167792Z [36;1mfind src tools -name '*.js' -print0 | xargs -0 -n1 node --check[0m
+2026-12-29T09:40:02.3207750Z shell: /usr/bin/bash -e {0}
+2026-12-29T09:40:02.3208121Z ##[endgroup]

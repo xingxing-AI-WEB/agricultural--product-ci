@@ -1,53 +1,65 @@
-# P2 收口台账（2026-12-29）
+# P2 收口台账（2026-12-29，GitHub Actions 首轮成功）
 
 > 口径：只有代码 + 可重复验证记录 + CI/发布/台账入口同时存在，才标记“可关闭”。未满足的明确标记“进行中/阻塞”，不以代码已写冒充关闭。
+
+## CI 首轮成功证据
+
+- Gitee MR：https://gitee.com/xing-web/agricultural--product/pulls/1
+- GitHub Actions 镜像 PR：https://github.com/xingxing-AI-WEB/agricultural--product-ci/pull/1
+- **SHA 映射**：首轮 CI 代码验证 SHA=`5e5ae82`；`cdecf2d` 仅文档归档（`git diff 5e5ae82..cdecf2d` 仅 `docs/p2/**`，无代码/workflow）。脱敏重写后文档提交为 `b56db24` 的后续 docs-only 提交；增量代码 `b56db24`（requestGate/uploadGate 计数与告警）另有成功 run。
+- 成功 run（pull_request）：https://github.com/xingxing-AI-WEB/agricultural--product-ci/actions/runs/52493145546
+- 成功 run（push）：https://github.com/xingxing-AI-WEB/agricultural--product-ci/actions/runs/52493139274
+- 增量代码成功 run（b56db24）：https://github.com/xingxing-AI-WEB/agricultural--product-ci/actions/runs/52653204894
+- 归档日志/artifact：`docs/p2/ci-runs/run-52493145546/`、`run-52493139274/`、`run-52653204894/`
+- 失败轮次与修复记录：`docs/p2/ci-runs/run-52478757251/`（round1）、`run-52491496534/`（round2）、`run-52492500285/`（round3）
 
 ## 总体状态
 
 | 项 | 状态 | 证据/说明 |
 |---|---|---|
 | P2-01 | 进行中 | writeLock/静态门/后台边界已落地；无独立 gate 压测报告 |
-| P2-02 | 进行中 | Docker 根上下文 + assets 复制；本机 docker build 被 `.docker/buildx/.lock` 权限阻塞，待 CI 首跑 |
+| P2-02 | **完成（CI）** | image job 成功（Dockerfile 根上下文/assets）；日志见 run 52493145546 |
 | P2-03 | 进行中 | preflight OSS/CDN 域名校验已加；无 preflight 运行记录 |
-| P2-04 | 可关闭（待 CI 首跑） | `verify_driver_contract.js` JSON/MySQL 均通过；已加入 CI；生产 JSON 禁止已加 |
+| P2-04 | **完成（CI）** | JSON/MySQL `verify_driver_contract` 均通过（空值/空结果/排序/幂等/同键冲突/重复支付/MySQL 唯一索引）；MySQL job 同时跑并发确认收货与并发不超卖 |
 | P2-05 | 进行中 | 商家 options 归属校验已加；无专项权限回归记录 |
 | P2-06 | 进行中 | 分页上限统一 100；无专项分页契约记录 |
-| P2-07 | 阻塞 | 路由候选清单已产出 54 条（与历史 43 不一致）；缺生产访问日志/外部合作方确认，未删除 |
+| P2-07 | 阻塞 | **43/54 口径**：43 来自历史审计（未归档逐条清单/旧快照），54 来自本轮前端调用静态扫描（`docs/p2/P2-07-route-inventory.json`，含上传/回调等候选）；两者都不是删除白名单，差额 11 条无法在无旧清单/生产日志下逐条对账。缺近 30 天生产日志/合作方确认，未删除路由 |
 | P2-08 | 进行中 | admin/wx 非 2xx 解析已加；无专项前端回归记录 |
-| P2-09 | 进行中 | 保存重入保护已加；无 UI 回归记录 |
+| P2-09 | 进行中 | 保存重入保护已加；无双击 UI 回归记录 |
 | P2-10 | 进行中 | 分页全量加载已加；无大数据列表回归记录 |
 | P2-11 | 进行中 | 编辑路由权限/403 处理已加；admin typecheck 通过 |
 | P2-12 | 进行中 | 履约请求序号保护已加；无小程序 UI 运行记录 |
 | P2-13 | 进行中 | pay-result 恢复轮询/401 处理已加；无小程序 UI 运行记录 |
-| P2-14 | 可关闭（待 CI 首跑） | `smoke_payment_refund.js` 21 项通过；已加入 backend CI |
-| P2-15 | 可关闭（待 CI 首跑） | `smoke_logistics.js` 6 项通过；preflight KD100 检查已加；已加入 CI |
+| P2-14 | **完成（CI）** | backend job 运行 `smoke_payment_refund`，21 项通过 |
+| P2-15 | **完成（CI）** | backend job 运行 `smoke_logistics`，6 项通过；preflight KD100 检查已加 |
 | P2-16 | 进行中 | deploy 迁移执行器 + npm ci 已加；未在真实/模拟部署执行 |
 | P2-17 | 进行中 | keepalive 读取 detail memoryMB；无 keepalive 实跑记录 |
 | P2-18 | 进行中 | monitor detail/token 告警 + Compose 更新；无 monitor 运行记录 |
-| P2-19 | 可关闭（待 CI 首跑） | 恢复演练脚本实测通过；verify 未登记 exit 1；已加入 MySQL CI |
+| P2-19 | **完成（CI）** | MySQL job `verify_backup_restore` 通过（剥离 mysqldump 库级语句后，表=72/管理员=6/商品=31） |
 | P2-20 | 进行中 | Nginx timeout 600s；无 nginx -t/真实上传记录 |
-| P2-21 | 进行中 | logger 脱敏实测通过；无 CI 断言入台账 |
+| P2-21 | 进行中 | logger 脱敏本地实测通过；未单独入 CI 断言 |
 | P2-22 | 进行中 | IP 维度限速已加；无多 IP 自动化记录 |
 | P2-23 | 进行中 | preflight 禁止 weak escape；无 preflight 运行记录 |
-| P2-24 | 可关闭（待 CI 首跑） | staticGate + 流式输出；`verify_gate_observability.js` 通过并进 CI |
-| P2-25 | 可关闭（待 CI 首跑） | staticGate/writeLock/fundLock 指标可查询；gate 超时日志；`verify_gate_observability` 通过并进 CI |
+| P2-24 | **完成（CI）** | `verify_gate_observability` 通过并进入 CI（b56db24 run 52653204894）：staticGate/requestGate/uploadGate 的 active/queued/rejected/exceptions 可查询；`verify_gate_alerts` 验证排队/拒绝/异常可区分 |
+| P2-25 | **完成（CI）** | writeLock/fundLock 的 waiting/timeouts/exceptions 与 requestGate/uploadGate 队列指标可查询；ops_monitor 接入闸门告警并验证可见（`verify_gate_alerts`，累计不重复刷屏）；无图形看板，按“看板或告警”以告警满足 |
 | P2-26 | 进行中 | 脱敏字段扩展已加；无自动化字段扫描报告 |
-| P2-27 | 进行中 | `check_release_config.js` 通过；未接 CI/发布流程 |
+| P2-27 | 进行中 | `check_release_config.js` 本地通过；未接 CI/发布流程 |
 | P2-28 | 阻塞 | 只产出采集方案；无真实微信开发者工具包体报告 |
 | P2-29 | 进行中 | fulfill 列表脱敏 + contact 按需 + AU 权限；无专项 PII 回归 |
-| P2-30 | 可关闭（待 CI 首跑） | 路由覆盖报告 298/342、CI artifact 已接；hermetic smoke 通过 |
-| P2-31 | 阻塞 | 审批申请已建 `docs/p2/P2-31-ci-regression-approval-request.md`；无人工审批记录，未接 CI |
-| P2-32 | 进行中 | Playwright 迁移 + CI admin-ui job 已建；本机浏览器安装超时/未运行 |
-| P2-37 | 进行中 | 单实例锁、双进程测试脚本已进 CI；本地 spawn EPERM |
-| P2-33 | 阻塞 | 策略已定 `docs/p2/P2-33-wx-ui-runner-policy.md`；无微信开发者工具 Runner/运行记录 |
+| P2-30 | **完成（CI）** | CI artifact `route-coverage` 298/342（87.1%）；44 条未覆盖分类见 `docs/p2/P2-30-uncovered-routes.md` |
+| P2-31 | 阻塞 | 审批申请已建；无人工审批记录，未接 CI |
+| P2-32 | **完成（CI）** | `admin-ui` job 成功：Playwright 真实登录/新增商品/上传图片/上下架/删除 19 项通过；无 puppeteer 依赖；失败日志已归档 |
+| P2-33 | 阻塞 | 策略已定；无微信开发者工具 Runner/运行记录 |
 | P2-34 | 进行中 | requestMeta IP 已接；无专项 XFF 回归记录 |
-| P2-35 | 进行中 | migrate_all 测试库 apply 通过、dry-run 0；无生产预发执行记录 |
-| P2-36 | 进行中 | package scripts 已加；无调用记录 |
+| P2-35 | 进行中 | migrate_all 测试库 apply 通过、dry-run 0；无预发执行记录 |
+| P2-36 | 进行中 | package scripts 已加；无 CI 调用记录 |
+| P2-37 | **完成（CI）** | CI `verify_daemon_lock` 通过：同目录拒绝/不同目录独立/退出后可重启 |
 
-## 建议关闭前的最小动作
+## 未关闭项与下一步
 
-- 等首次 CI 运行并下载 artifact：P2-14/15/19/30/32；
-- 补生产访问日志与外部确认：P2-07；
-- 人工审批：P2-31；
-- 真实微信开发者工具 Runner / 构建报告：P2-28、P2-33；
-- 其余进行中项按每项补充一次可重复测试/运行记录。
+- P2-24/25：已随 b56db24 关闭（闸门计数 + ops_monitor 告警 + `verify_gate_alerts` CI 验证）；无图形看板，按“看板或告警”口径以告警满足。
+- P2-07：需近 30 天生产网关/访问日志、合作方回调清单，完成 43/54 对账；未确认前不删路由。
+- P2-28：需真实微信开发者工具构建报告。
+- P2-31：需技术负责人/仓库管理员人工审批。
+- P2-33：需微信开发者工具 Runner 或首次手动运行归档。
+- 其余进行中项：按各自缺口补专项测试/运行记录后再评估关闭。

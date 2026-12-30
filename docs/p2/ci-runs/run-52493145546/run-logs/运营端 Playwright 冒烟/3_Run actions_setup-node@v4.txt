@@ -1,0 +1,33 @@
+2026-12-29T09:40:38.8192681Z ##[group]Run actions/setup-node@v4
+2026-12-29T09:40:38.8193378Z with:
+2026-12-29T09:40:38.8193922Z   node-version: 22
+2026-12-29T09:40:38.8194483Z   cache: npm
+2026-12-29T09:40:38.8195439Z   cache-dependency-path: server/package-lock.json
+admin/package-lock.json
+e2e/package-lock.json
+
+2026-12-29T09:40:38.8196583Z   always-auth: false
+2026-12-29T09:40:38.8197178Z   check-latest: false
+2026-12-29T09:40:38.8202288Z   token: ***
+2026-12-29T09:40:38.8202848Z env:
+2026-12-29T09:40:38.8203360Z   DB_DRIVER: json
+2026-12-29T09:40:38.8203921Z   NODE_ENV: test
+2026-12-29T09:40:38.8204566Z   XZ_JWT_SECRET: ***
+2026-12-29T09:40:38.8205325Z   XZ_ALLOW_DEMO_LOGIN: true
+2026-12-29T09:40:38.8205945Z   XZ_ALLOW_OPENID_CLAIM: true
+2026-12-29T09:40:38.8206551Z   XZ_PAY_MODE: mock
+2026-12-29T09:40:38.8207115Z   XZ_DEMO_AUTO_SHIP: false
+2026-12-29T09:40:38.8207855Z   XZ_DEMO_AUTO_CERT: false
+2026-12-29T09:40:38.8208478Z   VITE_DEMO_PASSWORD: ***
+2026-12-29T09:40:38.8209088Z ##[endgroup]
+2026-12-29T09:40:38.9146039Z Found in cache @ /opt/hostedtoolcache/node/22.24.0/x64
+2026-12-29T09:40:38.9149539Z (node:2608) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-29T09:40:38.9151914Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-29T09:40:38.9153979Z ##[group]Environment details
+2026-12-29T09:40:39.1827831Z node: v22.24.0
+2026-12-29T09:40:39.1828580Z npm: 10.9.9
+2026-12-29T09:40:39.1828808Z yarn: 1.22.22
+2026-12-29T09:40:39.1829643Z ##[endgroup]
+2026-12-29T09:40:39.1839764Z [command]/opt/hostedtoolcache/node/22.24.0/x64/bin/npm config get cache
+2026-12-29T09:40:39.2548769Z /home/runner/.npm
+2026-12-29T09:40:39.4909681Z npm cache is not found
