@@ -6,6 +6,7 @@
 
 - Gitee MR：https://gitee.com/xing-web/agricultural--product/pulls/1
 - Gitee MR 审计评论：https://gitee.com/xing-web/agricultural--product/pulls/1#note_53462005
+- Gitee MR 审计闭环评论：https://gitee.com/xing-web/agricultural--product/pulls/1#note_53463069
 - GitHub Actions 镜像 PR：https://github.com/xingxing-AI-WEB/agricultural--product-ci/pull/1
 - **SHA 映射**：首轮 CI 代码验证 SHA=`5e5ae82`；`cdecf2d` 仅文档归档（`git diff 5e5ae82..cdecf2d` 仅 `docs/p2/**`，无代码/workflow）。因归档日志含测试环境变量明文，已脱敏并重写文档历史；当前文档提交为 `40d7597`/`631eb4b`（docs-only，位于增量代码 `b56db24` 之后）。
 - 成功 run（pull_request）：https://github.com/xingxing-AI-WEB/agricultural--product-ci/actions/runs/52493145546
@@ -13,6 +14,16 @@
 - 增量代码成功 run（b56db24）：https://github.com/xingxing-AI-WEB/agricultural--product-ci/actions/runs/52653204894
 - 归档日志/artifact：`docs/p2/ci-runs/run-52493145546/`、`run-52493139274/`、`run-52653204894/`
 - 失败轮次与修复记录：`docs/p2/ci-runs/run-52478757251/`（round1）、`run-52491496534/`（round2）、`run-52492500285/`（round3）
+
+## 审计闭环记录（2026-12-30）
+
+- **文档-only 确认**：`git diff --stat b56db24..ec74fd3` 只包含 `docs/p2/**`；`git diff --name-only ... | grep -v '^docs/p2/'` 为空；无代码/workflow 变更，未因该提交重跑 CI。
+- **归档脱敏**：`docs/p2/ci-runs/**` 中 `XZ_JWT_SECRET`、`DB_PASSWORD`、`VITE_DEMO_PASSWORD`、`MYSQL_ROOT_PASSWORD`、`-proot` 等测试环境变量已替换为 `***`；原始 zip 已移除；当前约 2.8MB。所有发现值均为 CI 测试假值（`ui-smoke-secret-*`、`ci-jwt-secret-*`、`root`、`123456`），未发现真实 token/私钥/连接串/真实个人信息，未做真实凭据轮换。
+- **旧提交可达性**：`git ls-remote` 在 Gitee/GitHub 的 branch/PR refs 中已无 `cdecf2d`；但 Gitee/GitHub commit API 仍可按 SHA 返回该对象（平台对象保留/缓存），故记录为“测试假值、ref 已不可达、平台对象保留”；未发现真实凭据。
+- **合并性**：fetch 后 `origin/master` = `8a1c188` 是 `fix/p2-closeout` 的祖先；`HEAD...origin/master` = 53/0；`git merge-tree --write-tree HEAD origin/master` 无冲突。若 fast-forward 合并，最终合并 SHA 为当前 `fix/p2-closeout` 分支头（docs-only 提交）；代码验证仍以 `b56db24`（增量）/`5e5ae82`（首轮）为准。
+- **P2-24/25 口径**：明确以 `ops_monitor` 告警 + `record.gates` 指标查询替代图形看板，满足“看板/告警”口径；若需求方不接受，可退回进行中并补最小图形看板。
+- **P2-07 口径变更**：43 为无历史清单的旧口径，54 为当前静态扫描候选；新验收口径（生产日志 + 外部确认 + 54 候选对账）见 `docs/p2/P2-07-acceptance-change-request.md`，待需求方确认，未确认前继续阻塞。
+- **后续 CI 归档**：执行 `docs/p2/CI-ARCHIVE-POLICY.md`，只保留脱敏摘要、校验和、链接与关键 artifact JSON，避免仓库体积持续增长。
 
 ## 总体状态
 
@@ -24,7 +35,7 @@
 | P2-04 | **完成（CI）** | JSON/MySQL `verify_driver_contract` 均通过（空值/空结果/排序/幂等/同键冲突/重复支付/MySQL 唯一索引）；MySQL job 同时跑并发确认收货与并发不超卖 |
 | P2-05 | 进行中 | 商家 options 归属校验已加；无专项权限回归记录 |
 | P2-06 | 进行中 | 分页上限统一 100；无专项分页契约记录 |
-| P2-07 | 阻塞 | **43/54 口径**：43 来自历史审计（未归档逐条清单/旧快照），54 来自本轮前端调用静态扫描（`docs/p2/P2-07-route-inventory.json`，含上传/回调等候选）；两者都不是删除白名单，差额 11 条无法在无旧清单/生产日志下逐条对账。缺近 30 天生产日志/合作方确认，未删除路由 |
+| P2-07 | 阻塞 | **43/54 口径**：43 来自历史审计（未归档逐条清单/旧快照），54 来自本轮前端调用静态扫描（`docs/p2/P2-07-route-inventory.json`，含上传/回调等候选）；两者都不是删除白名单，差额 11 条无法在无旧清单/生产日志下逐条对账。新验收口径（生产日志 + 外部确认 + 54 候选对账）**待需求方确认**；缺近 30 天生产日志/合作方确认，未删除路由 |
 | P2-08 | 进行中 | admin/wx 非 2xx 解析已加；无专项前端回归记录 |
 | P2-09 | 进行中 | 保存重入保护已加；无双击 UI 回归记录 |
 | P2-10 | 进行中 | 分页全量加载已加；无大数据列表回归记录 |
@@ -41,8 +52,8 @@
 | P2-21 | 进行中 | logger 脱敏本地实测通过；未单独入 CI 断言 |
 | P2-22 | 进行中 | IP 维度限速已加；无多 IP 自动化记录 |
 | P2-23 | 进行中 | preflight 禁止 weak escape；无 preflight 运行记录 |
-| P2-24 | **完成（CI）** | `verify_gate_observability` 通过并进入 CI（b56db24 run 52653204894）：staticGate/requestGate/uploadGate 的 active/queued/rejected/exceptions 可查询；`verify_gate_alerts` 验证排队/拒绝/异常可区分 |
-| P2-25 | **完成（CI）** | writeLock/fundLock 的 waiting/timeouts/exceptions 与 requestGate/uploadGate 队列指标可查询；ops_monitor 接入闸门告警并验证可见（`verify_gate_alerts`，累计不重复刷屏）；无图形看板，按“看板或告警”以告警满足 |
+| P2-24 | **完成（CI）** | `verify_gate_observability` 通过并进入 CI（b56db24 run 52653204894）：staticGate/requestGate/uploadGate 的 active/queued/rejected/exceptions 可查询；`verify_gate_alerts` 验证排队/拒绝/异常可区分；以 ops_monitor 告警 + record.gates 替代图形看板 |
+| P2-25 | **完成（CI）** | writeLock/fundLock 的 waiting/timeouts/exceptions 与 requestGate/uploadGate 队列指标可查询；ops_monitor 接入闸门告警并验证可见（`verify_gate_alerts`，累计不重复刷屏）；以告警替代图形看板，按“看板/告警”口径满足 |
 | P2-26 | 进行中 | 脱敏字段扩展已加；无自动化字段扫描报告 |
 | P2-27 | 进行中 | `check_release_config.js` 本地通过；未接 CI/发布流程 |
 | P2-28 | 阻塞 | 只产出采集方案；无真实微信开发者工具包体报告 |
