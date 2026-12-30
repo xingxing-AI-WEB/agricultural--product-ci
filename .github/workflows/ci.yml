@@ -72,6 +72,7 @@ jobs:
         run: |
           node tools/verify_cors_headers.js
           node tools/verify_xff.js
+          node tools/verify_pagination.js
           node tools/smoke_cert_material_purge.js
           node tools/verify_gate_observability.js
           node tools/verify_gate_alerts.js
