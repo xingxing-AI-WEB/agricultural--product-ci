@@ -58,12 +58,12 @@
 | P2-25 | **完成（CI）** | writeLock/fundLock 的 waiting/timeouts/exceptions 与 requestGate/uploadGate 队列指标可查询；ops_monitor 接入闸门告警并验证可见（`verify_gate_alerts`，累计不重复刷屏）；以告警替代图形看板，按“看板/告警”口径满足 |
 | P2-26 | 进行中 | 脱敏字段扩展已加；无自动化字段扫描报告 |
 | P2-27 | 进行中 | `check_release_config.js` 本地通过；未接 CI/发布流程 |
-| P2-28 | 阻塞 | 只产出采集方案；无真实微信开发者工具包体报告 |
+| P2-28 | **完成（真实微信构建）** | 微信开发者工具真实 `preview`/`upload` 成功；包体报告 preview 1,951,158 bytes / upload 1,959,485 bytes；证据 `docs/p2/wechat-build-20261230.md` |
 | P2-29 | 进行中 | fulfill 列表脱敏 + contact 按需 + AU 权限；无专项 PII 回归 |
 | P2-30 | **完成（CI）** | CI artifact `route-coverage` 298/342（87.1%）；44 条未覆盖分类见 `docs/p2/P2-30-uncovered-routes.md` |
 | P2-31 | **完成（人工审批+手动回归）** | 2026-12-30 需求方批准手动 `run_regression.sh` 作为上线证据；`PASS 82 / FAIL 0`；CI required job 接入保留发布后债务 |
 | P2-32 | **完成（CI）** | `admin-ui` job 成功：Playwright 真实登录/新增商品/上传图片/上下架/删除 19 项通过；无 puppeteer 依赖；失败日志已归档 |
-| P2-33 | 阻塞 | 策略已定；无微信开发者工具 Runner/运行记录 |
+| P2-33 | **完成（真实构建/预览/上传+核心页冒烟）** | 无 CI Runner 要求；真实构建/预览/上传成功；8 个核心页面 8/8 PASS；证据 `docs/p2/wechat-build-20261230.md` |
 | P2-34 | 进行中 | requestMeta IP 已接；无专项 XFF 回归记录 |
 | P2-35 | 进行中 | migrate_all 测试库 apply 通过、dry-run 0；无预发执行记录 |
 | P2-36 | 进行中 | package scripts 已加；无 CI 调用记录 |
@@ -73,7 +73,6 @@
 
 - P2-24/25：已随 b56db24 关闭（闸门计数 + ops_monitor 告警 + `verify_gate_alerts` CI 验证）；无图形看板，按“看板或告警”口径以告警满足。
 - P2-07：需近 30 天生产网关/访问日志、合作方回调清单，完成 43/54 对账；未确认前不删路由。
-- P2-28：需真实微信开发者工具构建报告。
-- P2-33：需微信开发者工具 Runner 或首次手动运行归档。
 - P2-31 已按“人工审批 + 手动回归”完成；CI required job 接入转为发布后债务。
+- P2-28/P2-33 已按真实微信构建、预览/上传与核心页冒烟证据完成。
 - 其余进行中项：按各自缺口补专项测试/运行记录后再评估关闭。
