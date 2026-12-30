@@ -1,4 +1,4 @@
-# P2 收口台账（2026-12-29，GitHub Actions 首轮成功）
+# P2 收口台账（2026-12-30，GitHub Actions 首轮成功）
 
 > 口径：只有代码 + 可重复验证记录 + CI/发布/台账入口同时存在，才标记“可关闭”。未满足的明确标记“进行中/阻塞”，不以代码已写冒充关闭。
 
@@ -7,7 +7,7 @@
 - Gitee MR：https://gitee.com/xing-web/agricultural--product/pulls/1
 - Gitee MR 审计评论：https://gitee.com/xing-web/agricultural--product/pulls/1#note_53462005
 - GitHub Actions 镜像 PR：https://github.com/xingxing-AI-WEB/agricultural--product-ci/pull/1
-- **SHA 映射**：首轮 CI 代码验证 SHA=`5e5ae82`；`cdecf2d` 仅文档归档（`git diff 5e5ae82..cdecf2d` 仅 `docs/p2/**`，无代码/workflow）。脱敏重写后文档提交为 `b56db24` 的后续 docs-only 提交；增量代码 `b56db24`（requestGate/uploadGate 计数与告警）另有成功 run。
+- **SHA 映射**：首轮 CI 代码验证 SHA=`5e5ae82`；`cdecf2d` 仅文档归档（`git diff 5e5ae82..cdecf2d` 仅 `docs/p2/**`，无代码/workflow）。因归档日志含测试环境变量明文，已脱敏并重写文档历史；当前文档提交为 `40d7597`/`631eb4b`（docs-only，位于增量代码 `b56db24` 之后）。
 - 成功 run（pull_request）：https://github.com/xingxing-AI-WEB/agricultural--product-ci/actions/runs/52493145546
 - 成功 run（push）：https://github.com/xingxing-AI-WEB/agricultural--product-ci/actions/runs/52493139274
 - 增量代码成功 run（b56db24）：https://github.com/xingxing-AI-WEB/agricultural--product-ci/actions/runs/52653204894
