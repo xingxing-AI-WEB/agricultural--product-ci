@@ -13,6 +13,7 @@
   - pull_request：https://github.com/xingxing-AI-WEB/agricultural--product-ci/actions/runs/52493145546
   - push：https://github.com/xingxing-AI-WEB/agricultural--product-ci/actions/runs/52493139274
   - 闸门增量代码验证（b56db24）：https://github.com/xingxing-AI-WEB/agricultural--product-ci/actions/runs/52653204894
+  - secrets 化验证（af3dbd0）：https://github.com/xingxing-AI-WEB/agricultural--product-ci/actions/runs/52659502868
 
 ## 轮次记录（失败/修复/通过均保留）
 
@@ -23,6 +24,8 @@
 | 3 | f5f82ed | 52492500285 / 52492492327 | failure | backend/admin/backend-mysql/image 成功；admin-ui 保存失败：商品图必填但未上传，且 hash 检查把 `/goods/edit` 误判为成功。日志：`docs/p2/ci-runs/run-52492500285/` |
 | 4 | 5e5ae82 | 52493145546 / 52493139274 | **success** | backend / admin / backend-mysql / admin-ui / image 全部成功。日志与 artifact：`docs/p2/ci-runs/run-52493145546/`、`docs/p2/ci-runs/run-52493139274/` |
 | 5 | b56db24 | 52653204894 / 52653199052 | **success** | 新增 requestGate/uploadGate 累计 rejected/exceptions 与 ops_monitor 闸门告警；backend/admin/backend-mysql/admin-ui/image 全绿。日志/artifact：`docs/p2/ci-runs/run-52653204894/` |
+| 6 | 4a7adb8 | 52659385360 | failure（workflow 无效） | 将测试环境变量改为 `secrets` 后，`services.options` 中引用 secret 使 workflow 校验失败；已移除 health-cmd 的 secret 表达式 |
+| 7 | af3dbd0 | 52659502868 / 52659496432 | **success** | workflow 使用 GitHub Actions secrets；五个 job 全绿；日志中 `XZ_JWT_SECRET`/`VITE_DEMO_PASSWORD` 显示 `***`，无明文。按归档政策只保留摘要：`docs/p2/ci-runs/run-52659502868/summary.md` |
 
 ## 首次成功运行的关键证据
 
@@ -40,6 +43,8 @@
 - `docs/p2/ci-runs/run-52493145546/jobs.json`
 - 同样结构见 `run-52493139274/`
 - 失败轮次文本日志同样已脱敏：`run-52478757251/`、`run-52491496534/`、`run-52492500285/`
+- 增量 run 日志：`run-52653204894/`（已脱敏）
+- secrets 化 run 仅保留摘要：`run-52659502868/summary.md`（全量日志不入库；日志验证 `XZ_JWT_SECRET`/`VITE_DEMO_PASSWORD` 为 `***`）
 
 ## 未解决/未关闭项
 

@@ -8,19 +8,21 @@
 - Gitee MR 审计评论：https://gitee.com/xing-web/agricultural--product/pulls/1#note_53462005
 - Gitee MR 审计闭环评论：https://gitee.com/xing-web/agricultural--product/pulls/1#note_53463069
 - GitHub Actions 镜像 PR：https://github.com/xingxing-AI-WEB/agricultural--product-ci/pull/1
-- **SHA 映射**：首轮 CI 代码验证 SHA=`5e5ae82`；`cdecf2d` 仅文档归档（`git diff 5e5ae82..cdecf2d` 仅 `docs/p2/**`，无代码/workflow）。因归档日志含测试环境变量明文，已脱敏并重写文档历史；后续文档归档均为 docs-only 提交（自 `40d7597` 起）。
+- **SHA 映射**：首轮 CI 代码验证 SHA=`5e5ae82`；`cdecf2d` 仅文档归档（`git diff 5e5ae82..cdecf2d` 仅 `docs/p2/**`，无代码/workflow）。因归档日志含测试环境变量明文，已脱敏并重写文档历史；后续文档归档均为 docs-only 提交（自 `40d7597` 起）。增量代码 `b56db24`（闸门计数/告警）与 secrets 化 `af3dbd0` 均有成功 CI。
 - 成功 run（pull_request）：https://github.com/xingxing-AI-WEB/agricultural--product-ci/actions/runs/52493145546
 - 成功 run（push）：https://github.com/xingxing-AI-WEB/agricultural--product-ci/actions/runs/52493139274
 - 增量代码成功 run（b56db24）：https://github.com/xingxing-AI-WEB/agricultural--product-ci/actions/runs/52653204894
-- 归档日志/artifact：`docs/p2/ci-runs/run-52493145546/`、`run-52493139274/`、`run-52653204894/`
+- secrets 化验证成功 run（af3dbd0）：https://github.com/xingxing-AI-WEB/agricultural--product-ci/actions/runs/52659502868
+- 归档日志/artifact：`docs/p2/ci-runs/run-52493145546/`、`run-52493139274/`、`run-52653204894/`；后续按政策仅保留摘要（`run-52659502868/summary.md`）
 - 失败轮次与修复记录：`docs/p2/ci-runs/run-52478757251/`（round1）、`run-52491496534/`（round2）、`run-52492500285/`（round3）
 
 ## 审计闭环记录（2026-12-30）
 
 - **文档-only 确认**：`git diff --stat b56db24..ec74fd3` 只包含 `docs/p2/**`；`git diff --name-only ... | grep -v '^docs/p2/'` 为空；无代码/workflow 变更，未因该提交重跑 CI。
 - **归档脱敏**：`docs/p2/ci-runs/**` 中测试环境变量（JWT 密钥、数据库密码、演示密码、MySQL root 密码、`-p***` 命令行）已替换为 `***`；原始 zip 已移除；当前约 2.8MB。所有发现值均为 CI 测试假值（测试 JWT、测试 DB 密码、演示密码、root 测试密码），未发现真实 token/私钥/连接串/真实个人信息，未做真实凭据轮换。
+- **workflow secrets 化**：测试值已配置为 GitHub Actions secrets（`CI_XZ_JWT_SECRET`/`CI_UI_JWT_SECRET`/`CI_DB_PASSWORD`/`CI_MYSQL_ROOT_PASSWORD`/`CI_VITE_DEMO_PASSWORD`），workflow 改为 `${{ secrets.* }}` 引用；`af3dbd0` 成功 run 52659502868 日志中 `XZ_JWT_SECRET`/`VITE_DEMO_PASSWORD` 已显示为 `***`，未出现明文；后续按 `CI-ARCHIVE-POLICY.md` 不再入库全量日志。
 - **旧提交可达性**：`git ls-remote` 在 Gitee/GitHub 的 branch/PR refs 中已无 `cdecf2d`；但 Gitee/GitHub commit API 仍可按 SHA 返回该对象（平台对象保留/缓存），故记录为“测试假值、ref 已不可达、平台对象保留”；未发现真实凭据。
-- **合并性**：fetch 后 `origin/master` = `8a1c188` 是 `fix/p2-closeout` 的祖先；`HEAD...origin/master` = 53/0；`git merge-tree --write-tree HEAD origin/master` 无冲突。若 fast-forward 合并，最终合并 SHA 为当前 `fix/p2-closeout` 分支头（docs-only 提交）；代码验证仍以 `b56db24`（增量）/`5e5ae82`（首轮）为准。
+- **合并性**：fetch 后 `origin/master` = `8a1c188` 是 `fix/p2-closeout` 的祖先；`git merge-tree --write-tree HEAD origin/master` 无冲突；若 fast-forward 合并，最终合并 SHA 为当前 `fix/p2-closeout` 分支头（docs-only 提交）；代码验证仍以 `af3dbd0`（secrets 化）/`b56db24`（闸门增量）/`5e5ae82`（首轮）为准。
 - **P2-24/25 口径**：明确以 `ops_monitor` 告警 + `record.gates` 指标查询替代图形看板，满足“看板/告警”口径；若需求方不接受，可退回进行中并补最小图形看板。
 - **P2-07 口径变更**：43 为无历史清单的旧口径，54 为当前静态扫描候选；新验收口径（生产日志 + 外部确认 + 54 候选对账）见 `docs/p2/P2-07-acceptance-change-request.md`，待需求方确认，未确认前继续阻塞。
 - **后续 CI 归档**：执行 `docs/p2/CI-ARCHIVE-POLICY.md`，只保留脱敏摘要、校验和、链接与关键 artifact JSON，避免仓库体积持续增长。
