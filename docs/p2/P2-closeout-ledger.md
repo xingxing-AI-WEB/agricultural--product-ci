@@ -33,7 +33,7 @@
 |---|---|---|
 | P2-01 | 进行中 | writeLock/静态门/后台边界已落地；无独立 gate 压测报告 |
 | P2-02 | **完成（CI）** | image job 成功（Dockerfile 根上下文/assets）；日志见 run 52493145546 |
-| P2-03 | 进行中 | preflight OSS/CDN 域名校验已加；无 preflight 运行记录 |
+| P2-03 | **完成（生产 preflight）** | 生产 `production_preflight.js` PASS（含 OSS/CDN 域名校验）；证据 `docs/p2/production-release-20261230.md` |
 | P2-04 | **完成（CI）** | JSON/MySQL `verify_driver_contract` 均通过（空值/空结果/排序/幂等/同键冲突/重复支付/MySQL 唯一索引）；MySQL job 同时跑并发确认收货与并发不超卖 |
 | P2-05 | 进行中 | 商家 options 归属校验已加；无专项权限回归记录 |
 | P2-06 | 进行中 | 分页上限统一 100；无专项分页契约记录 |
@@ -46,14 +46,14 @@
 | P2-13 | 进行中 | pay-result 恢复轮询/401 处理已加；无小程序 UI 运行记录 |
 | P2-14 | **完成（CI）** | backend job 运行 `smoke_payment_refund`，21 项通过 |
 | P2-15 | **完成（CI）** | backend job 运行 `smoke_logistics`，6 项通过；preflight KD100 检查已加 |
-| P2-16 | 进行中 | deploy 迁移执行器 + npm ci 已加；未在真实/模拟部署执行 |
+| P2-16 | **完成（生产部署）** | 生产 `deploy-remote.sh` 实际执行成功（备份/迁移/npm ci/PM2/健康检查）；证据 `docs/p2/production-release-20261230.md` |
 | P2-17 | 进行中 | keepalive 读取 detail memoryMB；无 keepalive 实跑记录 |
-| P2-18 | 进行中 | monitor detail/token 告警 + Compose 更新；无 monitor 运行记录 |
+| P2-18 | **完成（生产 monitor）** | `xiangzhu-monitor` PM2 常驻，目标 `/api/health/detail`，日志含 RSS/容量/gates；webhook 已真实发送成功；证据 `docs/p2/production-release-20261230.md` |
 | P2-19 | **完成（CI）** | MySQL job `verify_backup_restore` 通过（剥离 mysqldump 库级语句后，表=72/管理员=6/商品=31） |
 | P2-20 | 进行中 | Nginx timeout 600s；无 nginx -t/真实上传记录 |
 | P2-21 | 进行中 | logger 脱敏本地实测通过；未单独入 CI 断言 |
 | P2-22 | 进行中 | IP 维度限速已加；无多 IP 自动化记录 |
-| P2-23 | 进行中 | preflight 禁止 weak escape；无 preflight 运行记录 |
+| P2-23 | **完成（生产 preflight）** | 生产 `production_preflight.js` PASS，禁止生产 weak escape；证据 `docs/p2/production-release-20261230.md` |
 | P2-24 | **完成（CI）** | `verify_gate_observability` 通过并进入 CI（b56db24 run 52653204894）：staticGate/requestGate/uploadGate 的 active/queued/rejected/exceptions 可查询；`verify_gate_alerts` 验证排队/拒绝/异常可区分；以 ops_monitor 告警 + record.gates 替代图形看板 |
 | P2-25 | **完成（CI）** | writeLock/fundLock 的 waiting/timeouts/exceptions 与 requestGate/uploadGate 队列指标可查询；ops_monitor 接入闸门告警并验证可见（`verify_gate_alerts`，累计不重复刷屏）；以告警替代图形看板，按“看板/告警”口径满足 |
 | P2-26 | 进行中 | 脱敏字段扩展已加；无自动化字段扫描报告 |
@@ -65,7 +65,7 @@
 | P2-32 | **完成（CI）** | `admin-ui` job 成功：Playwright 真实登录/新增商品/上传图片/上下架/删除 19 项通过；无 puppeteer 依赖；失败日志已归档 |
 | P2-33 | **完成（真实构建/预览/上传+核心页冒烟）** | 无 CI Runner 要求；真实构建/预览/上传成功；8 个核心页面 8/8 PASS；证据 `docs/p2/wechat-build-20261230.md` |
 | P2-34 | 进行中 | requestMeta IP 已接；无专项 XFF 回归记录 |
-| P2-35 | 进行中 | migrate_all 测试库 apply 通过、dry-run 0；无预发执行记录 |
+| P2-35 | **完成（生产迁移）** | 生产部署执行迁移，部署后 dry-run 0；部署前备份恢复演练通过；证据 `docs/p2/production-release-20261230.md` |
 | P2-36 | 进行中 | package scripts 已加；无 CI 调用记录 |
 | P2-37 | **完成（CI）** | CI `verify_daemon_lock` 通过：同目录拒绝/不同目录独立/退出后可重启 |
 
