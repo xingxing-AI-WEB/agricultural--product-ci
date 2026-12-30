@@ -40,6 +40,8 @@ const CHUNKS_CRIT_PCT = Number(process.env.XZ_CHUNKS_CRIT_PCT || 95);
 const LOG_FILE = process.env.XZ_MONITOR_LOG || path.join(__dirname, '..', 'logs', 'monitor.jsonl');
 
 let lastUptime = null;
+let lastGateRejected = 0;
+let lastGateExceptions = 0;
 
 function logLine(obj) {
   try {
@@ -79,6 +81,7 @@ async function checkOnce() {
   const issues = [];
   let level = 'ok';
   const data = (r.body && r.body.data) || {};
+  let gateObs = null;
 
   function raise(lv, title, msg) {
     issues.push({ level: lv, title: title, message: msg });
@@ -125,6 +128,49 @@ async function checkOnce() {
         raise('warning', '分片上传目录偏满', detail + '。建议清理过期会话或调大 XZ_CHUNKS_MAX_BYTES');
       }
     }
+    /*
+     * 请求/上传闸门与写锁/资金锁：区分排队、拒绝、异常。
+     * - queued/waiting 是当前深度；
+     * - rejected 是累计拒绝（requestGate/uploadGate 排队超时、staticGate 拒绝、锁超时）；
+     * - exceptions 是累计非业务异常（非 biz 异常/gate 内部错误）。
+     * 拒绝/异常只在新增长时告警，避免累计值每个周期重复刷屏；当前排队则实时告警。
+     */
+    const rg = data.requestGate || {};
+    const ug = data.uploadGate || {};
+    const ugUpload = ug.upload || {};
+    const ugTranscode = ug.transcode || {};
+    const sg = data.staticGate || {};
+    const wl = data.writeLock || {};
+    const fl = data.fundLock || {};
+    const gateQueued = [rg.queued, ugUpload.queued, ugTranscode.queued, wl.waiting, fl.waiting]
+      .reduce(function (a, b) { return a + Number(b || 0); }, 0);
+    const gateRejected = [rg.rejected, ugUpload.rejected, ugTranscode.rejected, sg.rejected, wl.timeouts, fl.timeouts]
+      .reduce(function (a, b) { return a + Number(b || 0); }, 0);
+    const gateExceptions = [rg.exceptions, ugUpload.exceptions, ugTranscode.exceptions, wl.exceptions, fl.exceptions]
+      .reduce(function (a, b) { return a + Number(b || 0); }, 0);
+    if (gateQueued > 0) {
+      raise('warning', '请求/上传闸门排队',
+        'queued=' + gateQueued + '（request=' + Number(rg.queued || 0) +
+        ' upload=' + Number(ugUpload.queued || 0) + ' transcode=' + Number(ugTranscode.queued || 0) +
+        ' writeLock=' + Number(wl.waiting || 0) + ' fundLock=' + Number(fl.waiting || 0) + '）');
+    }
+    if (gateRejected > lastGateRejected) {
+      raise('warning', '请求/上传闸门发生拒绝',
+        '累计 rejected=' + gateRejected + '（request=' + Number(rg.rejected || 0) +
+        ' upload=' + Number(ugUpload.rejected || 0) + ' transcode=' + Number(ugTranscode.rejected || 0) +
+        ' static=' + Number(sg.rejected || 0) + ' writeLockTimeout=' + Number(wl.timeouts || 0) +
+        ' fundLockTimeout=' + Number(fl.timeouts || 0) + '）');
+    }
+    if (gateExceptions > lastGateExceptions) {
+      raise('warning', '请求/上传闸门发生异常',
+        '累计 exceptions=' + gateExceptions + '（request=' + Number(rg.exceptions || 0) +
+        ' upload=' + Number(ugUpload.exceptions || 0) + ' transcode=' + Number(ugTranscode.exceptions || 0) +
+        ' writeLock=' + Number(wl.exceptions || 0) + ' fundLock=' + Number(fl.exceptions || 0) + '）');
+    }
+    lastGateRejected = gateRejected;
+    lastGateExceptions = gateExceptions;
+    gateObs = { queued: gateQueued, rejected: gateRejected, exceptions: gateExceptions };
+
     if (process.env.NODE_ENV === 'production' && data.wxLogin === 'demo-openid') {
       raise('critical', '生产仍在用演示登录', '微信 appid/secret 未配置，用户身份可伪造');
     }
@@ -139,6 +185,7 @@ async function checkOnce() {
     at: new Date().toISOString(), level: level, latencyMs: r.latencyMs,
     rssMB: data.memoryMB, heapMB: data.heapUsedMB,
     uploadChunks: data.uploadChunks,
+    gates: gateObs,
     capacityLevel: (data.capacity || {}).level,
     snapshotRows: (data.capacity || {}).snapshotRowsPerRequest,
     uptimeSec: data.uptimeSec, issues: issues.map(function (i) { return i.title; }),

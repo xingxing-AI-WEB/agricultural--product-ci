@@ -27,8 +27,9 @@ let waiting = 0;
 let peakActive = 0;
 let peakWaiting = 0;
 let timeouts = 0;
+let exceptions = 0;
 function stats() {
-  return { active: active, waiting: waiting, peakActive: peakActive, peakWaiting: peakWaiting, timeouts: timeouts };
+  return { active: active, waiting: waiting, peakActive: peakActive, peakWaiting: peakWaiting, timeouts: timeouts, exceptions: exceptions };
 }
 
 /**
@@ -65,6 +66,7 @@ async function acquire(name, timeoutSec) {
       throw bizError(50302, '资金操作繁忙，请稍后重试');
     }
   } catch (e) {
+    if (!(e && e.code === 50302)) exceptions += 1;
     if (conn) { try { conn.release(); } catch (e2) {} }
     active = Math.max(0, active - 1);
     releaseLocal();

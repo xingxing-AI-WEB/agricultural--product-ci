@@ -7,6 +7,8 @@ const QUEUE_TIMEOUT_MS = Math.max(100, Number(process.env.XZ_REQUEST_QUEUE_TIMEO
 
 let active = 0;
 let peak = 0;
+let rejected = 0;
+let exceptions = 0;
 const queue = [];
 
 function acquire() {
@@ -23,6 +25,7 @@ function acquire() {
       const error = new Error('服务繁忙，请稍后重试');
       error.code = 50301;
       error.biz = true;
+      rejected += 1;
       logger.warn('requestGate 排队超时', {
         active: active, queued: queue.length, maxActive: MAX_ACTIVE, queueTimeoutMs: QUEUE_TIMEOUT_MS,
       });
@@ -46,6 +49,9 @@ async function run(fn) {
   await acquire();
   try {
     return await fn();
+  } catch (e) {
+    if (!(e && e.biz)) exceptions += 1;
+    throw e;
   } finally {
     release();
   }
@@ -58,6 +64,8 @@ function stats() {
     peak: peak,
     maxActive: MAX_ACTIVE,
     queueTimeoutMs: QUEUE_TIMEOUT_MS,
+    rejected: rejected,
+    exceptions: exceptions,
   };
 }
 

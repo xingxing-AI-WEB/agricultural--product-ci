@@ -72,6 +72,7 @@ jobs:
           node tools/verify_cors_headers.js
           node tools/smoke_cert_material_purge.js
           node tools/verify_gate_observability.js
+          node tools/verify_gate_alerts.js
           node tools/verify_driver_contract.js
           node tools/smoke_payment_refund.js
           node tools/smoke_logistics.js

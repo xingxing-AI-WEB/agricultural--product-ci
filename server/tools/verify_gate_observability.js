@@ -69,7 +69,15 @@ function waitHealth() {
   assert.ok(d.staticGate.peak >= 1, '静态请求应被 staticGate 统计');
   assert.ok(d.writeLock.peakActive >= 1, '登录写入应被 writeLock 统计');
   assert.ok(Number(d.staticGate.rejected) >= 0, 'staticGate 拒绝计数可查询');
-  console.log('PASS gate 可观测性：requestGate/uploadGate/staticGate/writeLock/fundLock 均可查询');
+  assert.ok(typeof d.requestGate.rejected === 'number' && typeof d.requestGate.exceptions === 'number',
+    'requestGate 应提供 rejected/exceptions 计数');
+  assert.ok(d.uploadGate.upload && typeof d.uploadGate.upload.rejected === 'number' &&
+    typeof d.uploadGate.upload.exceptions === 'number', 'uploadGate.upload 应提供 rejected/exceptions 计数');
+  assert.ok(d.uploadGate.transcode && typeof d.uploadGate.transcode.rejected === 'number',
+    'uploadGate.transcode 应提供 rejected 计数');
+  assert.ok(typeof d.writeLock.exceptions === 'number' && typeof d.fundLock.exceptions === 'number',
+    '写锁/资金锁应提供 exceptions 计数');
+  console.log('PASS gate 可观测性：requestGate/uploadGate/staticGate/writeLock/fundLock 均可查询（含排队/拒绝/异常维度）');
   try { fs.rmSync(DATA, { recursive: true, force: true }); } catch (e) {}
   process.exit(0);
 })().catch(function (e) {
