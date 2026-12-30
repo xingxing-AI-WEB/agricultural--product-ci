@@ -64,7 +64,7 @@
 | P2-31 | **完成（人工审批+手动回归）** | 2026-12-30 需求方批准手动 `run_regression.sh` 作为上线证据；`PASS 82 / FAIL 0`；CI required job 接入保留发布后债务 |
 | P2-32 | **完成（CI）** | `admin-ui` job 成功：Playwright 真实登录/新增商品/上传图片/上下架/删除 19 项通过；无 puppeteer 依赖；失败日志已归档 |
 | P2-33 | **完成（真实构建/预览/上传+核心页冒烟）** | 无 CI Runner 要求；真实构建/预览/上传成功；8 个核心页面 8/8 PASS；证据 `docs/p2/wechat-build-20261230.md` |
-| P2-34 | 进行中 | requestMeta IP 已接；无专项 XFF 回归记录 |
+| P2-34 | **完成（CI）** | 新增 `verify_xff.js` 并接入 CI；run 52718405523 五 job success；公网直连忽略伪造头/可信代理取最右公网/X-Real-IP/显式信任开关均通过 |
 | P2-35 | **完成（生产迁移）** | 生产部署执行迁移，部署后 dry-run 0；部署前备份恢复演练通过；证据 `docs/p2/production-release-20261230.md` |
 | P2-36 | 进行中 | package scripts 已加；无 CI 调用记录 |
 | P2-37 | **完成（CI）** | CI `verify_daemon_lock` 通过：同目录拒绝/不同目录独立/退出后可重启 |
