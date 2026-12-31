@@ -24,6 +24,7 @@
 | `verify_ip_rate_limit.js` | 通过；同 IP 连续失败达阈值返回 40105，异 IP 独立计数；已接入 CI（run 52879150847，五 job success） |
 | `wx-app/tools/smoke_request_non2xx.js` | 通过；wx 2xx/403/500 envelope 解析与 silent 行为；已接入 CI（run 52882485712，五 job success） |
 | `wx-app/tools/smoke_pay_result.js` | 通过；非 401 继续轮询，40101/40400 停止并展示失败态；已接入 CI（run 52887390048，五 job success） |
+| `wx-app/tools/smoke_fulfill_seq.js` | 通过；履约请求迟到旧响应不覆盖新结果；已接入 CI（run 52887702670，五 job success） |
 
 证据日志：`.scratch/security-regression-20261230.log`
 

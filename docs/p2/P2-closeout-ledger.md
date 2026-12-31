@@ -42,7 +42,7 @@
 | P2-09 | 进行中 | 保存重入保护已加；无双击 UI 回归记录 |
 | P2-10 | 进行中 | 分页全量加载已加；无大数据列表回归记录 |
 | P2-11 | **完成（CI admin job）** | CI run 52879150847：admin `vue-tsc`+build 成功，Playwright 冒烟成功；证据 `docs/p2/admin-ui-ci-20261231.md` |
-| P2-12 | 进行中 | 履约请求序号保护已加；无小程序 UI 运行记录 |
+| P2-12 | **完成（CI）** | 新增 `smoke_fulfill_seq.js`：第二次请求先返回后，迟到旧请求不覆盖新结果；run 52887702670 五 job success |
 | P2-13 | **完成（CI）** | 新增 `smoke_pay_result.js`：非 401 继续轮询，40101/40400 停止并展示失败态；run 52887390048 五 job success |
 | P2-14 | **完成（CI）** | backend job 运行 `smoke_payment_refund`，21 项通过 |
 | P2-15 | **完成（CI）** | backend job 运行 `smoke_logistics`，6 项通过；preflight KD100 检查已加 |
