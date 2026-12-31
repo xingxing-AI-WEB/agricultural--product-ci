@@ -52,7 +52,7 @@
 | P2-19 | **完成（CI）** | MySQL job `verify_backup_restore` 通过（剥离 mysqldump 库级语句后，表=72/管理员=6/商品=31） |
 | P2-20 | 进行中 | Nginx timeout 600s；无 nginx -t/真实上传记录 |
 | P2-21 | **完成（本地专项回归）** | `smoke_logger_redaction` 5 项通过；证据 `docs/p2/security-regression-20261230.md` |
-| P2-22 | 进行中 | IP 维度限速已加；无多 IP 自动化记录 |
+| P2-22 | **完成（CI）** | 新增 `verify_ip_rate_limit.js` 并接入 CI；同 IP 连续失败达阈值返回 40105，异 IP 独立计数；run 52879150847 |
 | P2-23 | **完成（生产 preflight）** | 生产 `production_preflight.js` PASS，禁止生产 weak escape；证据 `docs/p2/production-release-20261230.md` |
 | P2-24 | **完成（CI）** | `verify_gate_observability` 通过并进入 CI（b56db24 run 52653204894）：staticGate/requestGate/uploadGate 的 active/queued/rejected/exceptions 可查询；`verify_gate_alerts` 验证排队/拒绝/异常可区分；以 ops_monitor 告警 + record.gates 替代图形看板 |
 | P2-25 | **完成（CI）** | writeLock/fundLock 的 waiting/timeouts/exceptions 与 requestGate/uploadGate 队列指标可查询；ops_monitor 接入闸门告警并验证可见（`verify_gate_alerts`，累计不重复刷屏）；以告警替代图形看板，按“看板/告警”口径满足 |
