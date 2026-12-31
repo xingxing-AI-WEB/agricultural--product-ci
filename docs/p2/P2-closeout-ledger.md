@@ -41,7 +41,7 @@
 | P2-08 | 进行中 | admin/wx 非 2xx 解析已加；无专项前端回归记录 |
 | P2-09 | 进行中 | 保存重入保护已加；无双击 UI 回归记录 |
 | P2-10 | 进行中 | 分页全量加载已加；无大数据列表回归记录 |
-| P2-11 | 进行中 | 编辑路由权限/403 处理已加；admin typecheck 通过 |
+| P2-11 | **完成（CI admin job）** | CI run 52879150847：admin `vue-tsc`+build 成功，Playwright 冒烟成功；证据 `docs/p2/admin-ui-ci-20261231.md` |
 | P2-12 | 进行中 | 履约请求序号保护已加；无小程序 UI 运行记录 |
 | P2-13 | 进行中 | pay-result 恢复轮询/401 处理已加；无小程序 UI 运行记录 |
 | P2-14 | **完成（CI）** | backend job 运行 `smoke_payment_refund`，21 项通过 |
