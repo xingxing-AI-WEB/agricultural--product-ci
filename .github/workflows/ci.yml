@@ -77,6 +77,7 @@ jobs:
           node tools/verify_ip_rate_limit.js
           node ../wx-app/tools/smoke_request_non2xx.js
           node ../wx-app/tools/smoke_pay_result.js
+          node ../wx-app/tools/smoke_fulfill_seq.js
           node tools/smoke_cert_material_purge.js
           node tools/verify_gate_observability.js
           node tools/verify_gate_stress.js
