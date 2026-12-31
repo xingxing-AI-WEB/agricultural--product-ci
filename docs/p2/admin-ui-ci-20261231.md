@@ -11,6 +11,7 @@
 - run 52879150847：五 job success
 - 运营端构建 job：`npm run build`（vue-tsc typecheck + vite build）成功
 - 运营端 Playwright 冒烟 job：登录/商品/媒体等 19 项成功
+- P2-09 保存双击回归（run 52888124254）：同一保存按钮连点两次，只发 1 次 `/api/admin/goods/save`；五 job success
 
 ## 说明
 
