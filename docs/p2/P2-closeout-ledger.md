@@ -43,7 +43,7 @@
 | P2-10 | 进行中 | 分页全量加载已加；无大数据列表回归记录 |
 | P2-11 | **完成（CI admin job）** | CI run 52879150847：admin `vue-tsc`+build 成功，Playwright 冒烟成功；证据 `docs/p2/admin-ui-ci-20261231.md` |
 | P2-12 | 进行中 | 履约请求序号保护已加；无小程序 UI 运行记录 |
-| P2-13 | 进行中 | pay-result 恢复轮询/401 处理已加；无小程序 UI 运行记录 |
+| P2-13 | **完成（CI）** | 新增 `smoke_pay_result.js`：非 401 继续轮询，40101/40400 停止并展示失败态；run 52887390048 五 job success |
 | P2-14 | **完成（CI）** | backend job 运行 `smoke_payment_refund`，21 项通过 |
 | P2-15 | **完成（CI）** | backend job 运行 `smoke_logistics`，6 项通过；preflight KD100 检查已加 |
 | P2-16 | **完成（生产部署）** | 生产 `deploy-remote.sh` 实际执行成功（备份/迁移/npm ci/PM2/健康检查）；证据 `docs/p2/production-release-20261230.md` |
