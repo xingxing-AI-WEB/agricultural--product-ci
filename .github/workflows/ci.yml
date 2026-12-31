@@ -242,6 +242,11 @@ jobs:
           ADMIN_SMOKE_BASE: http://127.0.0.1:5173
         run: cd e2e && npm test
 
+      - name: 运行运营端分页全量加载回归
+        env:
+          ADMIN_SMOKE_BASE: http://127.0.0.1:5173
+        run: cd e2e && npm run ui:admin-pagination
+
       - name: 上传 UI 失败日志
         if: always()
         uses: actions/upload-artifact@v4

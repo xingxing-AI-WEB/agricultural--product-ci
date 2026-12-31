@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "test": "node smoke_merchant_ui.cjs",
-    "ui:admin": "node smoke_merchant_ui.cjs"
+    "ui:admin": "node smoke_merchant_ui.cjs",
+    "ui:admin-pagination": "node smoke_admin_pagination.cjs"
   },
   "keywords": [],
   "author": "",
