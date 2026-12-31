@@ -77,6 +77,7 @@ jobs:
           node tools/verify_ip_rate_limit.js
           node tools/smoke_cert_material_purge.js
           node tools/verify_gate_observability.js
+          node tools/verify_gate_stress.js
           node tools/verify_gate_alerts.js
           node tools/verify_driver_contract.js
           node tools/smoke_payment_refund.js
