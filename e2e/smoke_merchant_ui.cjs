@@ -62,8 +62,12 @@ async function main() {
   const page = await context.newPage()
 
   const bad = []
+  let saveRequests = 0
   page.on('response', (r) => {
     if (r.status() >= 400) bad.push(r.status() + ' ' + r.url().replace(BASE, ''))
+  })
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().includes('/api/admin/goods/save')) saveRequests += 1
   })
   page.on('pageerror', (e) => bad.push('pageerror: ' + e.message))
 
@@ -126,9 +130,14 @@ async function main() {
   console.log('\n【2】保存与列表\n')
   await page.evaluate(() => {
     const btn = Array.from(document.querySelectorAll('button')).find((e) => /保\s*存/.test(e.textContent || ''))
-    btn && btn.click()
+    if (btn) {
+      // P2-09：同一按钮连点两次，保存重入保护应只发一次请求
+      btn.click()
+      btn.click()
+    }
   })
   await wait(2400)
+  check('保存双击只发一次请求', saveRequests === 1, 'actual=' + saveRequests)
   const hashAfterSave = await page.evaluate(() => location.hash)
   check('保存后跳回商品列表', hashAfterSave.indexOf('/goods') > -1 && hashAfterSave.indexOf('/goods/edit') === -1, hashAfterSave)
 
