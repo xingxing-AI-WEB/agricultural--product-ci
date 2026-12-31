@@ -50,7 +50,7 @@
 | P2-17 | **完成（本地 keepalive 实跑）** | 临时 JSON/端口 18081 实跑；`/api/health/detail` 200；日志触发 `RSS 过高 73MB / 1MB` 并重启恢复；证据 `docs/p2/keepalive-regression-20261231.md` |
 | P2-18 | **完成（生产 monitor）** | `xiangzhu-monitor` PM2 常驻，目标 `/api/health/detail`，日志含 RSS/容量/gates；webhook 已真实发送成功；证据 `docs/p2/production-release-20261230.md` |
 | P2-19 | **完成（CI）** | MySQL job `verify_backup_restore` 通过（剥离 mysqldump 库级语句后，表=72/管理员=6/商品=31） |
-| P2-20 | 进行中 | Nginx timeout 600s；无 nginx -t/真实上传记录 |
+| P2-20 | **完成（生产修正+真实上传）** | Nginx `proxy_read/send_timeout` 修正为 600s；`nginx -t` PASS；公网 HTTPS 真实上传 1×1 PNG 成功 HTTP 200；证据 `docs/p2/nginx-upload-smoke-20261231.md` |
 | P2-21 | **完成（本地专项回归）** | `smoke_logger_redaction` 5 项通过；证据 `docs/p2/security-regression-20261230.md` |
 | P2-22 | **完成（CI）** | 新增 `verify_ip_rate_limit.js` 并接入 CI；同 IP 连续失败达阈值返回 40105，异 IP 独立计数；run 52879150847 |
 | P2-23 | **完成（生产 preflight）** | 生产 `production_preflight.js` PASS，禁止生产 weak escape；证据 `docs/p2/production-release-20261230.md` |
