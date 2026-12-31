@@ -38,7 +38,7 @@
 | P2-05 | **完成（CI）** | 新增 `verify_merchant_options.js` 并接入 CI；买家被拒 code=40030；run 52876598222 五 job success |
 | P2-06 | **完成（CI）** | 新增 `verify_pagination.js` 并接入 CI；pageSize<=100、默认 10、越界页、total 语义全部通过；run 52723240683 |
 | P2-07 | 阻塞 | **43/54 口径**：43 来自历史审计（未归档逐条清单/旧快照），54 来自本轮前端调用静态扫描（`docs/p2/P2-07-route-inventory.json`，含上传/回调等候选）；两者都不是删除白名单。2026-12-30 已接入约 11 天生产 Nginx 日志（47,011 行）：1 条命中（`POST /api/mp/track/batch` 130 次），53 条零命中；仍缺满 30 天日志与外部确认，未删除路由 |
-| P2-08 | 进行中 | admin/wx 非 2xx 解析已加；无专项前端回归记录 |
+| P2-08 | **完成（CI）** | 新增 `wx-app/tools/smoke_request_non2xx.js` 并接入 CI：2xx/403/500 envelope 保留业务码与 message、silent 不弹 toast；admin 由 CI typecheck/build/Playwright 覆盖；run 52882485712 |
 | P2-09 | 进行中 | 保存重入保护已加；无双击 UI 回归记录 |
 | P2-10 | 进行中 | 分页全量加载已加；无大数据列表回归记录 |
 | P2-11 | **完成（CI admin job）** | CI run 52879150847：admin `vue-tsc`+build 成功，Playwright 冒烟成功；证据 `docs/p2/admin-ui-ci-20261231.md` |

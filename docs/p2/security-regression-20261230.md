@@ -22,6 +22,7 @@
 | `verify_pagination.js` | 通过；已接入 CI（run 52723240683，五 job success） |
 | `verify_merchant_options.js` | 通过；买家访问商家 options 被拒（40030）；已接入 CI（run 52876598222，五 job success） |
 | `verify_ip_rate_limit.js` | 通过；同 IP 连续失败达阈值返回 40105，异 IP 独立计数；已接入 CI（run 52879150847，五 job success） |
+| `wx-app/tools/smoke_request_non2xx.js` | 通过；wx 2xx/403/500 envelope 解析与 silent 行为；已接入 CI（run 52882485712，五 job success） |
 
 证据日志：`.scratch/security-regression-20261230.log`
 
