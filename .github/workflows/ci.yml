@@ -75,6 +75,7 @@ jobs:
           node tools/verify_pagination.js
           node tools/verify_merchant_options.js
           node tools/verify_ip_rate_limit.js
+          node ../wx-app/tools/smoke_request_non2xx.js
           node tools/smoke_cert_material_purge.js
           node tools/verify_gate_observability.js
           node tools/verify_gate_stress.js
