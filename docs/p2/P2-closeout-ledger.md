@@ -47,7 +47,7 @@
 | P2-14 | **完成（CI）** | backend job 运行 `smoke_payment_refund`，21 项通过 |
 | P2-15 | **完成（CI）** | backend job 运行 `smoke_logistics`，6 项通过；preflight KD100 检查已加 |
 | P2-16 | **完成（生产部署）** | 生产 `deploy-remote.sh` 实际执行成功（备份/迁移/npm ci/PM2/健康检查）；证据 `docs/p2/production-release-20261230.md` |
-| P2-17 | 进行中 | keepalive 读取 detail memoryMB；无 keepalive 实跑记录 |
+| P2-17 | **完成（本地 keepalive 实跑）** | 临时 JSON/端口 18081 实跑；`/api/health/detail` 200；日志触发 `RSS 过高 73MB / 1MB` 并重启恢复；证据 `docs/p2/keepalive-regression-20261231.md` |
 | P2-18 | **完成（生产 monitor）** | `xiangzhu-monitor` PM2 常驻，目标 `/api/health/detail`，日志含 RSS/容量/gates；webhook 已真实发送成功；证据 `docs/p2/production-release-20261230.md` |
 | P2-19 | **完成（CI）** | MySQL job `verify_backup_restore` 通过（剥离 mysqldump 库级语句后，表=72/管理员=6/商品=31） |
 | P2-20 | 进行中 | Nginx timeout 600s；无 nginx -t/真实上传记录 |
