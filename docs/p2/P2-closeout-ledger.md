@@ -31,7 +31,7 @@
 
 | 项 | 状态 | 证据/说明 |
 |---|---|---|
-| P2-01 | 进行中 | writeLock/静态门/后台边界已落地；无独立 gate 压测报告 |
+| P2-01 | **完成（CI）** | 新增 `verify_gate_stress.js`：requestGate 排队超时、staticGate 超限拒绝、writeLock JSON 串行 waiting 均通过；run 52881916766 五 job success；证据 `docs/p2/gate-stress-20261231.md` |
 | P2-02 | **完成（CI）** | image job 成功（Dockerfile 根上下文/assets）；日志见 run 52493145546 |
 | P2-03 | **完成（生产 preflight）** | 生产 `production_preflight.js` PASS（含 OSS/CDN 域名校验）；证据 `docs/p2/production-release-20261230.md` |
 | P2-04 | **完成（CI）** | JSON/MySQL `verify_driver_contract` 均通过（空值/空结果/排序/幂等/同键冲突/重复支付/MySQL 唯一索引）；MySQL job 同时跑并发确认收货与并发不超卖 |
