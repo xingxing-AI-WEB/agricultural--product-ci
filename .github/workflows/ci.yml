@@ -74,6 +74,7 @@ jobs:
           node tools/verify_xff.js
           node tools/verify_pagination.js
           node tools/verify_merchant_options.js
+          node tools/verify_ip_rate_limit.js
           node tools/smoke_cert_material_purge.js
           node tools/verify_gate_observability.js
           node tools/verify_gate_alerts.js
