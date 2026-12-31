@@ -1,0 +1,27 @@
+﻿2026-12-29T09:40:01.5015510Z ##[group]Run actions/setup-node@v4
+2026-12-29T09:40:01.5015748Z with:
+2026-12-29T09:40:01.5015941Z   node-version: 22
+2026-12-29T09:40:01.5016120Z   cache: npm
+2026-12-29T09:40:01.5016323Z   cache-dependency-path: admin/package-lock.json
+2026-12-29T09:40:01.5016564Z   always-auth: false
+2026-12-29T09:40:01.5016750Z   check-latest: false
+2026-12-29T09:40:01.5018744Z   token: ***
+2026-12-29T09:40:01.5018921Z ##[endgroup]
+2026-12-29T09:40:01.6000426Z Found in cache @ /opt/hostedtoolcache/node/22.24.0/x64
+2026-12-29T09:40:01.6003515Z (node:2113) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-29T09:40:01.6004142Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-29T09:40:01.6005174Z ##[group]Environment details
+2026-12-29T09:40:01.8856668Z node: v22.24.0
+2026-12-29T09:40:01.8857086Z npm: 10.9.9
+2026-12-29T09:40:01.8857240Z yarn: 1.22.22
+2026-12-29T09:40:01.8857822Z ##[endgroup]
+2026-12-29T09:40:01.8869752Z [command]/opt/hostedtoolcache/node/22.24.0/x64/bin/npm config get cache
+2026-12-29T09:40:01.9708408Z /home/runner/.npm
+2026-12-29T09:40:02.1421498Z Cache hit for: node-cache-Linux-x64-npm-91fc7969b7b7884f1b246d59e5bb04c32a4743887ee8edb1414094ac9e82afa9
+2026-12-29T09:40:02.1491682Z (node:2113) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-29T09:40:03.3090048Z Received 125829120 of 229207028 (54.9%), 119.9 MBs/sec
+2026-12-29T09:40:03.8328023Z Received 229207028 of 229207028 (100.0%), 143.1 MBs/sec
+2026-12-29T09:40:03.8328869Z Cache Size: ~219 MB (229207028 B)
+2026-12-29T09:40:03.8350490Z [command]/usr/bin/tar -xf /home/runner/work/_temp/effef6cd-89ea-41c4-92af-0406d1b2db90/cache.tzst -P -C /home/runner/work/agricultural--product-ci/agricultural--product-ci --use-compress-program unzstd
+2026-12-29T09:40:04.0949989Z Cache restored successfully
+2026-12-29T09:40:04.1046599Z Cache restored from key: node-cache-Linux-x64-npm-91fc7969b7b7884f1b246d59e5bb04c32a4743887ee8edb1414094ac9e82afa9

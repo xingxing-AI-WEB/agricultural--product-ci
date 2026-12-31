@@ -606,6 +606,7 @@ module.exports = {
       if (String(a.adminId) === String(adminId)) {
         a.password = passwordHash;
         a.passwordUpdatedAt = require('../util').formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+        a.tokenVersion = Number(a.tokenVersion || 0) + 1;
       }
     });
     writeFile();

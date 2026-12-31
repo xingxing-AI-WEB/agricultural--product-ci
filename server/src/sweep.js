@@ -23,6 +23,9 @@ const merchantAccount = require('./merchantAccount');
 const farmerQualifications = require('./farmerQualifications');
 const productCatalog = require('./productCatalog');
 const fundLock = require('./fundLock');
+const logger = require('./logger');
+const alert = require('./alert');
+const writeLock = require('./writeLock');
 
 const AUTO_SHIP_AFTER_MS = 60 * 1000;
 const AUTO_CERT_APPROVE_AFTER_MS = 20 * 1000;
@@ -48,6 +51,9 @@ const STARTED_AT = Date.now();
 
 /** 本轮超时取消需要释放的库存（提交前统一原子释放） */
 let pendingRelease = [];
+let sweepInFlight = false;
+let sweepInFlightSince = 0;
+let sweepStuckWarnedAt = 0;
 
 /**
  * 演示自动接单（与 admin/fulfill.js accept 同口径）：
@@ -262,28 +268,78 @@ function approveFarmerCert(d, auditorName, now) {
     'cert-auto:' + f.farmerId);
 }
 
+/** 材料文件删除失败后的进程内退避状态：key = farmerId:url */
+const materialDeleteRetry = new Map();
+const MATERIAL_RETRY_BASE_MS = 3000;
+const MATERIAL_RETRY_MAX_MS = 60 * 60 * 1000;
+
 /** ② 认证材料 24 小时保留期到期清理（合规 C-1） */
-function sweepMaterialRetention(d, now) {
+async function sweepMaterialRetention(d, now) {
   let changed = false;
-  d.farmerMaterials.forEach(function (m) {
+  const upload = require('./upload');
+  for (const m of d.farmerMaterials) {
     const base = m.auditTime || m.submitTime;
-    if (!m.materialDeleted && base && now - base >= rules.CONST.MATERIAL_RETENTION_MS) {
-      m.materialDeleted = true;
-      /*
-       * 24 小时保留期到期清理（审计 005）：同样必须删掉文件本身。
-       * 原来这里只过滤掉记录，身份证照片仍留在磁盘上且可被直连访问。
-       */
-      (m.materials || []).forEach(function (x) {
-        if (!x) return;
-        if (farmerProfile.KEEP_AFTER_APPROVE.indexOf(x.type) > -1) return;
-        if (x.url) require('./upload').removeByUrl(x.url);
-      });
-      m.materials = m.materials.filter(function (x) {
-        return farmerProfile.KEEP_AFTER_APPROVE.indexOf(x.type) > -1;
-      });
-      changed = true;
+    if (m.materialDeleted || !base || now - base < rules.CONST.MATERIAL_RETENTION_MS) continue;
+
+    const remaining = [];
+    let removed = false;
+    let failed = false;
+    for (const x of (m.materials || [])) {
+      if (!x) continue;
+      if (farmerProfile.KEEP_AFTER_APPROVE.indexOf(x.type) > -1) {
+        remaining.push(x);
+        continue;
+      }
+      if (!x.url) {
+        removed = true;
+        continue;
+      }
+      const key = String(m.farmerId || 0) + ':' + String(x.url);
+      const pending = materialDeleteRetry.get(key);
+      if (pending && now < pending.nextAt) {
+        failed = true;
+        remaining.push(x);
+        continue;
+      }
+      const ok = await upload.removeByUrl(x.url);
+      if (ok) {
+        materialDeleteRetry.delete(key);
+        removed = true;
+      } else {
+        failed = true;
+        remaining.push(x);
+        const attempts = (pending && pending.attempts ? pending.attempts : 0) + 1;
+        const retryInMs = Math.min(
+          MATERIAL_RETRY_MAX_MS,
+          MATERIAL_RETRY_BASE_MS * Math.pow(2, Math.min(attempts - 1, 10))
+        );
+        materialDeleteRetry.set(key, { attempts: attempts, nextAt: now + retryInMs });
+        logger.warn('认证材料文件删除失败，保留待重试', {
+          farmerId: Number(m.farmerId || 0),
+          url: String(x.url || ''),
+          attempts: attempts,
+          retryInMs: retryInMs,
+        });
+        try {
+          alert.sendAlert(
+            '认证材料文件删除失败',
+            '农户 ' + Number(m.farmerId || 0) + ' 的认证材料删除失败（第 ' + attempts +
+              ' 次），' + Math.round(retryInMs / 1000) + ' 秒后重试',
+            'warning'
+          ).catch(function () {});
+        } catch (e) {}
+      }
     }
-  });
+    if (removed) changed = true;
+    if (failed) {
+      // 至少一个文件没删掉：保留失败项，materialDeleted 不置 true，下一轮重试
+      if (removed) m.materials = remaining;
+      continue;
+    }
+    m.materialDeleted = true;
+    m.materials = remaining;
+    changed = true;
+  }
   return changed;
 }
 
@@ -419,23 +475,40 @@ function sweepGoodsQualification(d, now) {
   return changed;
 }
 
-async function sweep() {
-  const d = store.load();
-  const now = Date.now();
+/** 非资金任务：订单/认证、材料、物流、资质、邀请；不持有 fundLock */
+async function sweepNonFund(d, now) {
   pendingRelease = [];
-  const changed = sweepOrdersAndCert(d, now) || sweepMaterialRetention(d, now);
-  const cChanged = sweepCommissionFreeze(d, now);
-  const lChanged = sweepLoveValue(d, now);
-  const sChanged = sweepSettlement(d, now);
+  const ordersChanged = sweepOrdersAndCert(d, now);
+  const materialsChanged = await sweepMaterialRetention(d, now);
   const tChanged = sweepLogistics(d, now);
   const qChanged = sweepGoodsQualification(d, now);
   const iChanged = sweepExpiredInvites(d, now);
+  return {
+    changed: ordersChanged || materialsChanged || tChanged || qChanged || iChanged,
+    release: pendingRelease,
+  };
+}
+
+/** 资金任务：必须在 writeLock → fundLock 内执行 */
+async function sweepFund(d, now) {
+  const cChanged = sweepCommissionFreeze(d, now);
+  const lChanged = sweepLoveValue(d, now);
+  const sChanged = sweepSettlement(d, now);
   // 资金三层对账：每分钟扫描 + 凌晨 2 点落审计日志/推超管站内信
   const aChanged = await require('./fundAudit').sweep(d, now);
+  return cChanged || lChanged || sChanged || aChanged;
+}
+
+/** 兼容旧调用：一次取快照并跑完全部阶段（测试/脚本用） */
+async function sweep() {
+  const d = store.load();
+  const now = Date.now();
+  const nonFund = await sweepNonFund(d, now);
+  const fundChanged = await sweepFund(d, now);
   return {
     data: d,
-    changed: changed || cChanged || lChanged || sChanged || tChanged || qChanged || iChanged || aChanged,
-    release: pendingRelease,
+    changed: nonFund.changed || fundChanged,
+    release: nonFund.release,
   };
 }
 
@@ -444,42 +517,65 @@ async function sweep() {
  * - 两个驱动都通过 runInScope 取快照 → 执行 → 提交
  * - MySQL 下用命名锁（GET_LOCK）保证同一时刻只有一个实例在跑，避免多实例重复发货/重复过审
  */
-async function sweepOnce() {
-  // 与资金写请求共用同一把锁：sweep 的自动分账/爱心值入账不能与用户退款/兑换交错
-  const releaseFund = await fundLock.acquire(fundLock.LOCK_NAME, 15);
+async function runSweepNonFund() {
+  const releaseWrite = await writeLock.acquire(writeLock.LOCK_NAME, 30);
   try {
-    if (store.driverName === 'mysql') {
-      const mysqlStore = require('./drivers/mysqlStore');
-      const conn = await mysqlStore.getPool().getConnection();
-      try {
-        const [rows] = await conn.query('SELECT GET_LOCK(?, 0) AS got', ['xz_sweep']);
-        if (!rows.length || Number(rows[0].got) !== 1) return false; // 其它实例正在执行
-        try {
-          const result = await store.runInScope(function () { return sweep(); });
-          // 超时取消的订单：库存在事务提交后原子释放
-          if (result && result.release && result.release.length) {
-            for (let i = 0; i < result.release.length; i++) {
-              await store.releaseStock(result.release[i].items, result.release[i].meta);
-            }
-          }
-          return true;
-        } finally {
-          await conn.query('SELECT RELEASE_LOCK(?)', ['xz_sweep']);
-        }
-      } finally {
-        conn.release();
-      }
-    }
-    const result = await store.runInScope(function () { return sweep(); });
+    const result = await store.runInScope(function (d) {
+      return sweepNonFund(d, Date.now());
+    });
     if (result && result.release && result.release.length) {
       for (let i = 0; i < result.release.length; i++) {
         await store.releaseStock(result.release[i].items, result.release[i].meta);
       }
     }
-    return true;
   } finally {
-    await releaseFund();
+    await releaseWrite();
   }
+}
+
+async function runSweepFund() {
+  // 固定顺序：writeLock → fundLock；只让资金阶段占用 fundLock
+  const releaseWrite = await writeLock.acquire(writeLock.LOCK_NAME, 30);
+  let releaseFund = null;
+  try {
+    releaseFund = await fundLock.acquire(fundLock.LOCK_NAME, 15);
+    await store.runInScope(function (d) {
+      return sweepFund(d, Date.now());
+    });
+  } finally {
+    if (releaseFund) await releaseFund();
+    await releaseWrite();
+  }
+}
+
+async function runSplitSweep() {
+  await runSweepNonFund();
+  await runSweepFund();
+  return true;
+}
+
+/**
+ * 独立的定时任务：自带数据作用域 + 多实例互斥
+ * - 两个驱动都通过 runInScope 取快照 → 执行 → 提交
+ * - MySQL 下用命名锁（GET_LOCK）保证同一时刻只有一个实例在跑，避免多实例重复发货/重复过审
+ */
+async function sweepOnce() {
+  if (store.driverName === 'mysql') {
+    const mysqlStore = require('./drivers/mysqlStore');
+    const conn = await mysqlStore.getPool().getConnection();
+    try {
+      const [rows] = await conn.query('SELECT GET_LOCK(?, 0) AS got', ['xz_sweep']);
+      if (!rows.length || Number(rows[0].got) !== 1) return false; // 其它实例正在执行
+      try {
+        return await runSplitSweep();
+      } finally {
+        await conn.query('SELECT RELEASE_LOCK(?)', ['xz_sweep']);
+      }
+    } finally {
+      conn.release();
+    }
+  }
+  return runSplitSweep();
 }
 
 function start() {
@@ -492,9 +588,30 @@ function start() {
   // 门禁在 run_regression.sh 顶部显式设 XZ_SWEEP_DISABLED=true。
   if (/^(1|true|yes)$/i.test(process.env.XZ_SWEEP_DISABLED || '')) return null;
   const timer = setInterval(function () {
-    sweepOnce().catch(function (e) {
-      console.error('[sweep] 执行失败：', e.message);
-    });
+    if (sweepInFlight) {
+      const now = Date.now();
+      const stuckMs = now - sweepInFlightSince;
+      if (stuckMs > 60 * 1000 && now - sweepStuckWarnedAt > 5 * 60 * 1000) {
+        sweepStuckWarnedAt = now;
+        logger.warn('sweep 仍在执行，已跳过本轮定时触发', { stuckMs: stuckMs });
+        alert.sendAlert('定时任务 sweep 长时间未结束',
+          'sweep 已运行 ' + Math.round(stuckMs / 1000) + ' 秒，后续定时触发被跳过；请检查日志与锁',
+          'warning').catch(function () {});
+      }
+      return;
+    }
+    sweepInFlight = true;
+    sweepInFlightSince = Date.now();
+    sweepOnce()
+      .catch(function (e) {
+        console.error('[sweep] 执行失败：', e.message);
+        logger.error('sweep 执行失败', { message: String(e && e.message || e) });
+      })
+      .finally(function () {
+        sweepInFlight = false;
+        sweepInFlightSince = 0;
+        sweepStuckWarnedAt = 0;
+      });
   }, INTERVAL_MS);
   timer.unref && timer.unref();
   return timer;

@@ -64,22 +64,13 @@ module.exports = {
       list.sort(function (a, b) { return b.createTime - a.createTime; });
       const page = rules.paginate(list, q.pageNum, num(q.pageSize, adminRules.BIZ.PAGE_SIZE));
       /**
-       * 收件信息：发货方（商家 / 运营）必须看到真实收件人才能打面单，
-       * 列表页默认脱敏的「张*」打不出单。所以只在下发时判断「有发货权限」，
-       * 没这个权限的角色（如只读看板）仍然只看脱敏 buyerName。
+       * 列表只返回脱敏收件信息；完整姓名/电话/地址必须通过
+       * GET /api/admin/order/contact（order:contact:view，写操作日志）按需查看。
        */
-      const canShip = m.kind !== 'platform' &&
-        adminRules.hasPermission(ctx.d, ctx.admin, 'order:fulfill:accept');
       page.list = page.list.map(function (o) {
         const scoped = merchantOrders.scopedOrder(m, o);
         const row = adminRules.adminOrderRow(scoped, ctx.d);
         row.shopId = Number(o.shopId || 0);
-        if (canShip) {
-          row.receiverName = o.receiverName || '';
-          row.receiverPhone = o.receiverPhone || '';
-          row.receiverAddress = o.receiverAddress || '';
-          row.remark = o.remark || '';
-        }
         return row;
       });
       return page;

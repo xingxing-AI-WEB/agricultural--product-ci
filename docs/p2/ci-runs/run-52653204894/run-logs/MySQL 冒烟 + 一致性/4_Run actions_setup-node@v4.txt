@@ -1,0 +1,39 @@
+2026-12-30T01:18:30.0629303Z ##[group]Run actions/setup-node@v4
+2026-12-30T01:18:30.0629633Z with:
+2026-12-30T01:18:30.0630026Z   node-version: 22
+2026-12-30T01:18:30.0630241Z   cache: npm
+2026-12-30T01:18:30.0630501Z   cache-dependency-path: server/package-lock.json
+2026-12-30T01:18:30.0630834Z   always-auth: false
+2026-12-30T01:18:30.0631050Z   check-latest: false
+2026-12-30T01:18:30.0633597Z   token: ***
+2026-12-30T01:18:30.0633799Z env:
+2026-12-30T01:18:30.0633999Z   DB_DRIVER: mysql
+2026-12-30T01:18:30.0634204Z   DB_HOST: 127.0.0.1
+2026-12-30T01:18:30.0634416Z   DB_PORT: 3306
+2026-12-30T01:18:30.0634606Z   DB_USER: root
+2026-12-30T01:18:30.0634805Z   DB_PASSWORD: ***
+2026-12-30T01:18:30.0635013Z   DB_NAME: xiangzhu_ci_smoke
+2026-12-30T01:18:30.0635248Z   SMOKE_DRIVER: mysql
+2026-12-30T01:18:30.0635490Z   XZ_JWT_SECRET: ***
+2026-12-30T01:18:30.0635792Z   XZ_ALLOW_DEMO_LOGIN: true
+2026-12-30T01:18:30.0636025Z   XZ_FORCE_MP_DEMO_LOGIN: 1
+2026-12-30T01:18:30.0636270Z   XZ_TEST_BYPASS_OWN_SHOP_GUARD: true
+2026-12-30T01:18:30.0636579Z   NODE_ENV: test
+2026-12-30T01:18:30.0636796Z ##[endgroup]
+2026-12-30T01:18:30.2126909Z Found in cache @ /opt/hostedtoolcache/node/22.24.0/x64
+2026-12-30T01:18:30.2131659Z (node:3394) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-30T01:18:30.2132482Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-30T01:18:30.2135090Z ##[group]Environment details
+2026-12-30T01:18:30.6367155Z node: v22.24.0
+2026-12-30T01:18:30.6367519Z npm: 10.9.9
+2026-12-30T01:18:30.6367737Z yarn: 1.22.22
+2026-12-30T01:18:30.6368980Z ##[endgroup]
+2026-12-30T01:18:30.6392776Z [command]/opt/hostedtoolcache/node/22.24.0/x64/bin/npm config get cache
+2026-12-30T01:18:30.7469301Z /home/runner/.npm
+2026-12-30T01:18:30.9921040Z Cache hit for: node-cache-Linux-x64-npm-dbe8f5b6ca47e347bc2e80a916803cf4fc4d47057a22c84e76d28029072d861c
+2026-12-30T01:18:31.0042789Z (node:3394) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-30T01:18:31.9108983Z Received 1130410 of 1130410 (100.0%), 1.7 MBs/sec
+2026-12-30T01:18:31.9109773Z Cache Size: ~1 MB (1130410 B)
+2026-12-30T01:18:31.9137865Z [command]/usr/bin/tar -xf /home/runner/work/_temp/76960cd9-5936-4c88-b0a0-9aa816b46e20/cache.tzst -P -C /home/runner/work/agricultural--product-ci/agricultural--product-ci --use-compress-program unzstd
+2026-12-30T01:18:31.9245805Z Cache restored successfully
+2026-12-30T01:18:31.9251001Z Cache restored from key: node-cache-Linux-x64-npm-dbe8f5b6ca47e347bc2e80a916803cf4fc4d47057a22c84e76d28029072d861c

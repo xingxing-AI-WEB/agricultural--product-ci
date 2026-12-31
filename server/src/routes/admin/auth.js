@@ -43,7 +43,7 @@ module.exports = {
       if (!account || !password) throw bizError(40001, '请输入账号与密码');
       let result;
       try {
-        result = await auth.adminLogin(account, password);
+        result = await auth.adminLogin(account, password, ctx.req);
       } catch (e) {
         await recordLoginFailureAudit(account, e, ctx);
         if (e && typeof e.defer === 'function') {
@@ -82,6 +82,8 @@ module.exports = {
   'POST /api/admin/auth/logout': {
     auth: 'admin',
     handle: function (ctx) {
+      // 递增会话版本：让该账号已签发的旧 admin token 立即失效
+      ctx.admin.tokenVersion = Number(ctx.admin.tokenVersion || 0) + 1;
       adminRules.writeOperationLog(ctx.d, ctx.admin, '登录', '退出登录', ctx.admin.account, ctx.admin.name, {}, {});
       ctx.save();
       return true;

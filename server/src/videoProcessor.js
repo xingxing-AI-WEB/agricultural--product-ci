@@ -14,6 +14,16 @@ const uploadGate = require('./uploadGate');
 const storyVideos = require('./storyVideos');
 const notify = require('./notify');
 const { claim } = require('./claim');
+const writeLock = require('./writeLock');
+
+async function withWriteScope(fn) {
+  const release = await writeLock.acquire(writeLock.LOCK_NAME, 30);
+  try {
+    return await store.runInScope(fn);
+  } finally {
+    await release();
+  }
+}
 
 const TICK_MS = 2000;
 // 2026-11-26：租约由 uploadLimits 统一管理（原 15min 会在任务未完成时过期，
@@ -78,7 +88,7 @@ function transcode(source, output, poster, offsetSec, hasAudio) {
 }
 
 async function updateRow(id, patch) {
-  return store.runInScope(function (d) {
+  return withWriteScope(function (d) {
     const row = storyVideos.find(d, id);
     if (!row) return null;
     Object.assign(row, patch, { updateTime: nowText() });
@@ -109,7 +119,7 @@ async function updateRow(id, patch) {
 }
 
 async function claimNext() {
-  return store.runInScope(async function (d) {
+  return withWriteScope(async function (d) {
     const rows = storyVideos.rowsOf(d)
       .filter(function (r) { return r.status === storyVideos.STATUS.QUEUED; })
       .sort(function (a, b) { return Number(a.storyVideoId) - Number(b.storyVideoId); });
@@ -240,7 +250,7 @@ async function drain() {
 }
 
 async function recover() {
-  return store.runInScope(function (d) {
+  return withWriteScope(function (d) {
     let n = 0;
     const now = Date.now();
     storyVideos.rowsOf(d).forEach(function (row) {
@@ -292,6 +302,7 @@ function stop() {
 module.exports = {
   MAX_SECONDS,
   probe,
+  probeWithLimit,
   runOnce,
   runOnceUnlocked,
   drain,

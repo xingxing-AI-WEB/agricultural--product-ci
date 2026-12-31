@@ -1,383 +1,238 @@
 # 乡善集 · 后端服务（server）
 
-残疾人农副产品销售平台的服务端。同时为小程序端与运营端提供接口，**MySQL 8 存储**（也保留零依赖的单文件 JSON 驱动用于离线演示与自动化测试）。
+## 目录
 
-```bash
-npm install                 # 只需一次（安装 mysql2）
-# 1) 配置数据库连接：复制 .env.example → .env，填 DB_USER / DB_PASSWORD
-# 2) 建库建表 + 灌种子（幂等，可重复执行）
-node tools/setup_mysql.js
-# 3) 启动
-node src/app.js             # http://127.0.0.1:8080
+- [文档元信息与读者对象](#文档元信息与读者对象)
+- [服务定位、模块划分与上下游依赖](#服务定位模块划分与上下游依赖)
+- [技术栈与依赖版本](#技术栈与依赖版本)
+- [目录结构](#目录结构)
+- [环境准备](#环境准备)
+- [配置说明](#配置说明)
+- [数据库初始化与迁移](#数据库初始化与迁移)
+- [本地启动、调试、构建与打包](#本地启动调试构建与打包)
+- [API 文档入口与接口规范](#api-文档入口与接口规范)
+- [鉴权、权限、登录态、跨域与限流](#鉴权权限登录态跨域与限流)
+- [日志、监控、健康检查与错误码](#日志监控健康检查与错误码)
+- [部署方式](#部署方式)
+- [安全合规注意事项](#安全合规注意事项)
+- [常见问题与排障](#常见问题与排障)
+- [变更记录](#变更记录)
+- [待补充事项](#待补充事项)
 
-node tools/smoke_api.js     # 小程序端链路自测（78 项断言，文件驱动，自洽）
-node tools/smoke_admin.js   # 运营端接口契约自测（66 项断言，逐条对齐 admin/src/api/*.ts）
-node tools/smoke_mysql.js   # MySQL 存储自测（含「重启后数据仍在」+ 直连 SQL 校验）
-node tools/reset_db.js      # 数据重置为初始种子（按当前驱动）
-```
+## 文档元信息与读者对象
 
-启动后会同时**托管运营端构建产物**（`admin/dist`，若已构建）：浏览器打开 `http://127.0.0.1:8080/` 即是运营管理平台，
-API 与页面同源，不需要 vite proxy。端口 8080 也与运营端 `vite.config.ts` 的 proxy target 一致；
-小程序端 `config/index.js` 的 `dev` 环境同样指向它。
-
----
-
-## 〇、数据库（MySQL 8）
-
-### 0.1 配置与初始化
-
-```bash
-cd server
-cp .env.example .env      # Windows: copy .env.example .env
-# 编辑 .env：DB_USER / DB_PASSWORD 填你的 MySQL 账号（默认库名 xiangzhu_youxuan）
-npm install               # 安装 mysql2
-node tools/setup_mysql.js # 建库 + 建表（43 张）+ 灌种子数据；幂等可重复执行
-node tools/setup_mysql.js --app-user   # 可选：额外创建低权限应用账号 xz_app（仅业务表 CRUD）
-node tools/setup_mysql.js --schema-only # 已有数据的库升级：只补结构（建缺的表 + 补缺的列），不灌种子、不清库
-node src/app.js
-```
-
-> ⚠️ 不带参数会执行 `store.reset()` —— **清空并重灌**业务数据，这是给新库用的。
-> 老库升级（例如 v0.5 的 4 张分账/爱心值表、v0.6 的 `love_exchanges` 兑换单表 + `commission_records.share_role` 列 +
-> 故事流视频通道的 `farmers.video_url / video_poster / video_duration_sec`）请走
-> `--schema-only`，先 `node tools/backup_db.js` 备份。
-> 注意：`farmers` 那三列也已登记在 `src/drivers/mysqlStore.js` 的 `COLUMN_MIGRATIONS` 里，
-> 服务启动时会自愈补齐；即便如此也建议先备份 —— 迁移逻辑能补列，补不了被改写的数据。
-
-已有 JSON 演示数据想迁进来：`node tools/migrate_json_to_mysql.js`（默认读 `data/db.json`）。
-
-### 0.2 表结构（38 张，见 `sql/schema.sql`）
-
-| 分组 | 表 |
+| 项 | 内容 |
 | --- | --- |
-| 基础字典 | `categories`、`farmers`、`goods`、`skus` |
-| 用户与地址 | `mp_users`、`addresses`、`carts` |
-| 交易 | `orders`、`order_items`、`idempotents` |
-| 消息 | `messages`（C 端）、`admin_messages`（运营端） |
-| 专区内容 | `banners`、`contents` |
-| 农户侧 | `farmer_profiles`、`farmer_cert_records`、`farmer_income`、`material_logs` |
-| 结算 | `settlements`、`debts` |
-| 分账配置 | `settlement_configs`（三层就近生效、只增不删的版本记录） |
-| 结算快照 | `settlement_snapshots`（一单一快照：命中链 / 三科目金额 / T+N / 状态机） |
-| 运营端账号 | `roles`、`role_permissions`、`admin_users`、`admin_roles`、`operation_logs` |
-| 其它 | `track_events`、`sequences` |
+| 包名 / 版本 | `xiangzhu-youxuan-server@1.0.0`（private，入口 `src/app.js`） |
+| 文档版本 | v1.0 |
+| 维护人 | 待补充/需结合仓库确认 |
+| 更新时间 | 2026-12-28 |
+| 适用分支 | 待补充/需结合仓库确认 |
+| 读者对象 | 后端研发、运维、DBA、测试 |
 
-设计要点：
+## 服务定位、模块划分与上下游依赖
 
-- **金额一律 `BIGINT` 单位「分」**（与前后端一致，杜绝浮点误差）；
-- 毫秒时间戳用 `BIGINT`，展示用字符串用 `VARCHAR`（避免时区/格式来回转换）；
-- 结构化数据（轮播图、SKU 快照、物流轨迹、退款单、认证材料）用 `JSON` 列；
-- 角色权限、账号角色、订单明细用**关联表**（`role_permissions` / `admin_roles` / `order_items`），可 SQL 直接统计；
-- 敏感字段（`farmers.id_card_no` / `disability_card_no`）只落库，C 端接口不下发；
-- `material_logs` / `operation_logs` 为审计表：**只增不删**，即使内存缓冲裁剪过，库内保留完整历史（合规 C-3）。
+单进程 Node HTTP 服务（`server/src/app.js`），同时服务小程序与运营端：
 
-### 0.3 驱动与并发模型（**无内存镜像，可多实例**）
+- **路由层**：`src/routes/mp.*.js`（20 个文件，`/api/mp/*`）与 `src/routes/admin/*.js`（37 个文件，`/api/admin/*`），由 `src/routes/admin/index.js` 统一汇总；另处理 `/api/health`、`/api/health/detail`、`/api/media`，以及 `/admin/*` → `/api/admin/*` 路径重写。
+- **领域层**：`src/*.js` 覆盖鉴权、订单、履约、结算、爱心值、分红、农户认证、内容审核、支付、物流、OSS、媒体与上传、容量守卫、定时任务等。
+- **存储层**：`src/store.js` + `src/drivers/mysqlStore.js` / `src/drivers/jsonStore.js`；请求级数据快照由 `src/scope.js` 管理，写操作按作用域提交。
+- **上游**：微信小程序、运营管理平台、Nginx HTTPS 反代、微信支付/物流回调、快递100 回调、运维监控与备份调度。
+- **下游**：MySQL 8.0、阿里云 OSS 或本地 `data/uploads`、微信 code2session / 支付 APIv3 / 发货信息管理、快递100、OpenAI 兼容 `/chat/completions`（可选，缺密钥自动降级为本地模板文案）。
 
-`DB_DRIVER=mysql`（默认）| `DB_DRIVER=json`（离线演示 / 自动化测试）。
+## 技术栈与依赖版本
 
-**MySQL 驱动已去掉进程内长期内存镜像**，改为：
+- Node.js：`engines.node >= 18`；Docker 镜像 `node:22-alpine`；CI 使用 Node 22。
+- 运行依赖：仅 `mysql2 ^3.24.5`（`server/package.json`）；HTTP、JWT（HS256）、`.env` 解析、日志、文件日志均由 Node 内置模块实现。
+- 数据库：MySQL 8.0（`utf8mb4` / `utf8mb4_0900_ai_ci`）；离线演示/自动化测试可切 `DB_DRIVER=json`。
+- 容器与运维：Docker Compose、mysqldump（`mysql-client`）、PM2（远程部署脚本）、Nginx。
 
-1. 每个请求调用 `store.readScope()`：从库里读出业务集合，组成**请求级快照**并装上变更追踪代理
-   （`src/track.js`）；业务代码照旧用 `store.load().goods` 读，`routes/**`、`rules.js` 一行没改；
-2. 请求处理完成后 `commit()`：**只把脏实体写回**（`INSERT ... ON DUPLICATE KEY UPDATE` / `DELETE`），
-   只读请求直接跳过事务；子表（`order_items` / `skus` / `role_permissions` / `admin_roles`）随父实体重建；
-3. 快照通过 `AsyncLocalStorage` 传递（`src/scope.js`），并发请求互不干扰。
+## 目录结构
 
-因此**多实例共享同一数据库即可保持一致**，不再需要缓存失效机制。
-
-并发与一致性处理：
-
-| 场景 | 处理 |
-| --- | --- |
-| 库存扣减 / 释放 | 数据库**原子条件更新**（`stock >= qty` 才扣），并发下单不超卖；按 SKU 排序加锁避免交叉等待 |
-| 提交死锁 | InnoDB 死锁/锁等待属瞬态错误，写事务统一**自动重试 3 次**（指数退避） |
-| 定时任务 | 每个周期用 MySQL 命名锁 `GET_LOCK('xz_sweep')`，多实例下同一时刻只有一个实例执行（避免重复发货/重复过审） |
-| 审计表 | 只 INSERT，请求只写「本次新增行」，历史行不回读、不删除（合规 C-3） |
-| 大表查询 | 操作日志 / 材料访问记录走**驱动级 SQL 分页**，不进请求快照 |
-| 其余写冲突 | 末次写入生效（last-write-wins）：运营端低频写可接受；若要更强一致性，可对具体实体加乐观锁版本号 |
-
-> 代价：每个请求会多几条 SELECT（本项目约 20 条小查询，本地毫秒级）。
-> 若某接口成为热点，可给该接口单独写「按需查询」而不用整份快照——`readScope` 是唯一入口，改起来是局部的。
-
-### 0.4 备份与恢复
-
-```bash
-mysqldump -u root -p xiangzhu_youxuan > backup.sql          # 备份
-mysql -u root -p xiangzhu_youxuan < backup.sql              # 恢复
-node tools/reset_db.js                                      # 重置为种子数据（演示用）
-```
-
----
-
-## 一、接口覆盖
-
-统一响应体（两端共用）：
-
-```json
-{ "code": 0, "message": "ok", "data": {}, "traceId": "req-xxx" }
-```
-
-业务错误一律 **HTTP 200 + 业务 code**（小程序端 `request.js` 只认 2xx 取数据，再按 `code` 分流）：
-
-| code | 含义 | 前端行为 |
-| --- | --- | --- |
-| `0` | 成功 | 直接取 `data` |
-| `40101` | C 端登录态失效 | 小程序静默重登后**重放一次** |
-| `40102` / `40103` | B 端未登录 / 登录态失效 | 跳登录页 |
-| `40302` | 服务端权限校验不通过 | 提示无权限，同时落**告警日志** |
-| `4040x` | 资源不存在 | 展示空态 |
-| `400xx` | 业务规则不通过（库存/状态/校验） | Toast 文案 |
-
-### 1.1 小程序端 `/api/mp/*`（38 个，全部实现；pickup-code 已随自提下线）
-
-| 模块 | 接口 |
-| --- | --- |
-| 首页 | `home/banner`、`home/nav`、`home/platform-stat`、`home/charity-zone`、`home/recommend` |
-| 分类 / 商品 | `category/list`、`goods/list`、`goods/detail`、`goods/batch`、`search/hot` |
-| 购物车 | `cart/list`、`cart/add`、`cart/update`、`cart/check`、`cart/count` |
-| 用户 | `auth/login`、`user/profile`（GET/POST） |
-| 订单 | `order/list`、`order/detail`、`order/count`、`order/create`、`order/pay`、`order/cancel`、`order/confirm`、`order/refund` |
-| 地址 | `address/list`、`address/save`、`address/delete`、`address/setDefault` |
-| 消息 | `message/list`、`message/read` |
-| 助残专区 | `farmer/list`、`farmer/detail` |
-| 农户侧（M8） | `farmer/center`、`farmer/cert`、`farmer/cert/submit`、`farmer/income`、`farmer/material-log` |
-
-### 1.2 运营端 `/api/admin/*`（**全部实现**，与 `admin/src/api/*.ts` 一一对应）
-
-| 前端模块 | 已实现接口 |
-| --- | --- |
-| `api/auth.ts` | `auth/login`（账号密码直接返回 token）、`auth/activate`、`auth/logout`、`auth/profile` |
-| `api/dashboard.ts` | `dashboard/kpi`、`dashboard/trend`、`dashboard/category-pie`、`dashboard/todo`、`dashboard/latest-orders` |
-| `api/goods.ts` | `goods/list`、`goods/detail`、`goods/save`、`goods/status`、`goods/categories`、`goods/spec-templates`、`upload/image` |
-| `api/order.ts` | `order/list`、`order/detail`、`order/ship`、`order/urge`、`order/aftersale/handle`、`express/companies`、`express/trace` |
-| `api/farmer.ts` | `farmer/list`、`farmer/summary`、`farmer/detail`、`farmer/audit`、`farmer/material`、`farmer/export` |
-| `api/charity.ts` | `charity/summary`、`charity/banner/list\|save\|status`、`charity/content/list\|save\|audit\|publish` |
-| `api/stats.ts` | `stats/overview`、`stats/trend`、`stats/order-state`、`stats/category-pie`、`stats/farmer-top`、`stats/drill` |
-| `api/settlement.ts` | `settlement/list`、`settlement/detail`、`settlement/generate`、`settlement/confirm`、`settlement/debt/list`、`settlement/export` |
-| `api/message.ts` | `message/list`、`message/unread-count`、`message/read` |
-| `api/system.ts` | `system/permission/tree`、`system/role/list\|save\|assign`、`system/admin/list\|save`、`audit/operation/list`、`audit/material/list` |
-
-> 运营端 `VITE_USE_MOCK` 已默认置 `false`，两端（小程序 + 运营端）都可直接连本服务。
-
----
-
-## 二、目录结构
-
-```
+```text
 server/
-├─ src/
-│  ├─ app.js              HTTP 服务入口：路由分发、鉴权闸门、错误 envelope、CORS
-│  ├─ config.js           配置（极简 .env 读取；DB_DRIVER 切换存储）
-│  ├─ drivers/
-│  │  ├─ mysqlStore.js    MySQL 驱动（启动载入镜像 + 事务整表写回）
-│  │  └─ jsonStore.js     单文件 JSON 驱动（离线演示 / 自动化测试）
-│  ├─ store.js            存储门面（作用域 / 提交 / 驱动切换）
-│  ├─ scope.js            请求作用域（AsyncLocalStorage）
-│  ├─ track.js            快照变更追踪（脏实体标记）
-│  ├─ hydrate.js          快照补链（SKU 同时挂到 d.skus 与 goods[].skus）
-│  ├─ http.js             响应体 / 请求体 / 查询串 / 业务错误工具
-│  ├─ seed.js             初始数据（7 分类 / 8 农户 / 16 商品 / 订单 / 账单 / 后台账号）
-│  ├─ static.js           运营端构建产物托管（admin/dist，同源免 proxy）
-│  ├─ auth.js             JWT(HS256 自签自验) + 微信 code2session + 权限判定
-│  ├─ rules.js            业务规则唯一口径：订单状态机 / 运费 / 爱心值 / 助残增收 / 农户认证
-│  ├─ adminRules.js       运营端视图组装 + 权限推导 + 审计写入
-│  ├─ sweep.js            定时任务（命名锁互斥）：超时取消+原子释放库存、材料 24h 删除、演示自动发货/过审
-│  └─ routes/
-│     ├─ mp.home.js       首页 5 个
-│     ├─ mp.goods.js      分类商品搜索 5 个
-│     ├─ mp.trade.js      购物车 5 + 订单 8
-│     ├─ mp.account.js    登录/用户/地址/消息 9 个
-│     ├─ mp.farmer.js     助残专区 2 + 农户侧 5 个
-│     ├─ mp.track.js      埋点批量上报
-│     ├─ mp.settlement.js C 端分账展示参数 1 个（免登录，仅下发展示字段）
-│     └─ admin/           运营端（按 admin/src/api/*.ts 拆分 10 个模块）
-│        ├─ index.js     路由汇总      ├─ auth.js / dashboard.js
-│        ├─ goods.js     order.js      ├─ farmer.js / charity.js
-│        └─ stats.js     settlement.js ├─ message.js / system.js
-├─ tools/
-│  ├─ setup_mysql.js      建库建表 + 灌种子（--app-user 建低权限账号；--schema-only 老库只补结构不清数据）
-│  ├─ migrate_json_to_mysql.js  JSON → MySQL 数据迁移
-│  ├─ smoke_mysql.js      MySQL 存储自测（持久化 + 直连 SQL 校验）
-│  ├─ smoke_security.js   账号安全自测（scrypt / 口令策略 / 登录锁定）
-│  ├─ backup_db.js        数据库备份（mysqldump 优先，JS 导出兜底，自动保留 14 份）
-│  ├─ smoke_api.js        小程序端链路自测（真起服务 + 真发 HTTP）
-│  ├─ smoke_admin.js      运营端接口契约自测（逐一核对页面读取字段）
-│  ├─ smoke_settlement_config.js  分账配置自测（三层/校验/审计/回滚/试算）
-│  ├─ smoke_settlement_snapshot.js 结算快照自测（成交定格/挂起/命中链）
-│  ├─ smoke_mp_settlement_params.js C 端展示参数自测（免登录/字段最小集/未配置降级）
-│  ├─ smoke_commission_split.js    佣金池拆分自测（支付即推广员/A→B→C→D/自购抵扣/试算与下单一致）
-│  ├─ smoke_love_value.js         爱心值自测（10:1 换算/解冻计入/失效不计入/余额校验）
-│  ├─ smoke_love_exchange.js      换零钱自测（整数元/起兑额/上限/拒绝退回/状态机/权限分离）
-│  ├─ smoke_settlement_engine.js  自动分账自测（到期分账/补算/退款回冲/收款方恒 2）
-│  ├─ smoke_goods_l3_cleanup.js   单品覆盖与清理自测（L3 就近命中/售罄停分发/硬编码清零）
-│  ├─ ui_check.js         CDP 驱动无头 Chrome 的运营端 UI 冒烟（登录 + 逐页截图）
-│  ├─ check_wx_login.js   真机登录多用户校验（只读：真实 openid ≥2、userId 不重复）
-│  └─ reset_db.js         数据重置
-├─ scripts/               运维脚本：start/stop-server、install/uninstall-service、nginx.conf.example
-├─ sql/schema.sql         MySQL 表结构（38 张，含注释与合规说明）
-├─ .env.example           连接与开关配置模板
-└─ data/db.json           JSON 驱动的运行时数据（已 .gitignore）
+├── .env.example            # 完整配置模板（复制为 .env）
+├── package.json / package-lock.json
+├── Dockerfile              # 两阶段构建，非 root，HEALTHCHECK
+├── docker-compose.yml      # db/app/backup/monitor/init
+├── src/
+│   ├── app.js              # 服务入口、请求编排、启动安全自检
+│   ├── config.js           # .env 读取、MySQL/JSON/支付配置、BIZ 业务常量
+│   ├── auth.js / password.js / adminRules.js / merchantScope.js / delegateGuard.js
+│   ├── http.js / store.js / scope.js / requestGate.js / uploadGate.js / fundLock.js
+│   ├── drivers/            # mysqlStore.js、jsonStore.js
+│   ├── routes/             # mp.*.js 与 admin/*.js
+│   ├── logger.js / oss.js / upload*.js / video*.js / sweep.js / paymentWatch.js
+│   └── static.js           # 运营端 dist、共享 assets、uploads 静态托管
+├── sql/                    # schema.sql、migrate_*.sql、seed_*.sql、reconcile_daily.sql
+├── tools/                  # setup_mysql.js、keepalive.js、ops_backup.js、ops_monitor.js、
+│                           # production_preflight.js、smoke_*.js、reset_admin_password.js 等
+├── scripts/                # start/stop-server.*、install/uninstall-service.ps1、nginx*.conf
+├── backups/                # SQL 备份与 manifest.jsonl（.gitignore）
+├── data/                   # JSON 驱动数据与 uploads（.gitignore）
+└── logs/                   # app-YYYY-MM-DD.log、monitor.jsonl、PID 文件（.gitignore）
 ```
 
----
+## 环境准备
 
-## 三、环境变量
-
-| 变量 | 默认 | 说明 |
+| 组件 | 要求 | 备注 |
 | --- | --- | --- |
-| `DB_DRIVER` | `mysql` | 存储驱动：`mysql` / `json` |
-| `DB_HOST` / `DB_PORT` | `127.0.0.1` / `3306` | MySQL 地址 |
-| `DB_USER` / `DB_PASSWORD` | `root` / 空 | MySQL 账号（**必填**） |
-| `DB_NAME` | `xiangzhu_youxuan` | 库名 |
-| `DB_POOL_SIZE` | `10` | 连接池大小 |
-| `PORT` | `8080` | 监听端口 |
-| `XZ_DATA_DIR` | `server/data` | JSON 驱动的数据目录 |
-| `XZ_JWT_SECRET` | 开发默认值 | **生产必须设置**，否则 token 可被伪造 |
-| `WX_APPID` / `WX_SECRET` | 空 | 两个都配才走真实微信 `code2session`；只配 `WX_APPID` 或都不配 = 演示模式，使用固定 openid `demo_openid_devtools`（不要用一次性 code 推导，否则每次登录都会换人） |
-| `XZ_DEMO_AUTO_SHIP` | `true` | 演示用「支付满 60s 自动发货」。**生产置 `false`**，发货只能由所属商家触发，平台运营只做协调 |
-| `XZ_DEMO_AUTO_CERT` | `true` | 演示用「认证提交满 20s 自动过审」。**生产置 `false`**，只能由运营端一级审核 |
-| `XZ_ORDER_TIMEOUT_MS` | 15 分钟 | 待付款超时，自动化测试可调小 |
-| `XZ_STATIC_DIR` | `../admin/dist` | 运营端构建产物目录；不存在则纯 API 模式 |
-| `XZ_MFA_DEMO_CODE` | - | **已废弃**：MFA 已下线，配置后不再生效 |
-| `ALIYUN_OSS_BUCKET` / `ALIYUN_OSS_ENDPOINT` | 空 / `oss-cn-beijing.aliyuncs.com` | OSS Bucket 与地域 Endpoint；与 AccessKey 一起配置后启用 |
-| `ALIYUN_OSS_ACCESS_KEY_ID` / `ALIYUN_OSS_ACCESS_KEY_SECRET` | 空 | OSS 凭据；只放 `.env`，禁止提交 |
-| `ALIYUN_OSS_OBJECT_ACL` | `public-read` | 上传对象访问权限；私有桶应改用 CDN 或签名访问 |
-| `XZ_MAX_CONCURRENT_VIDEO_UPLOADS` | `1` | 同时读入内存的视频上传数；大文件禁止并发上传 |
+| Node.js | `>=18`（推荐 22） | `package.json` `engines` |
+| MySQL | 8.0，支持 `utf8mb4_0900_ai_ci` | 生产默认驱动；本地可 `DB_DRIVER=json` |
+| 阿里云 OSS | Bucket、Endpoint、AK/SK | 未配置时自动回退本地 `/uploads` |
+| 微信 | AppID/AppSecret、支付 APIv3 商户参数与证书 | 生产必须配置；仅 AppID 仍为演示登录 |
+| 物流 | 快递100 客户号与密钥（如接入） | 回调验签 fail-closed |
+| Docker / PM2 / Nginx | 可选 | 用于容器或裸机部署 |
+
+## 配置说明
+
+配置由 `server/src/config.js` 读取 `server/.env` 与进程环境变量，**环境变量优先于 .env 文件**。完整模板见 `server/.env.example`。下表为关键项（示例值均为占位符）：
+
+| 配置项 | 环境变量 | 默认值 | 是否必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| 存储驱动 | `DB_DRIVER` | `mysql` | 生产必填 | `mysql` 或 `json`（离线演示/测试） |
+| 数据库连接 | `DB_HOST` / `DB_PORT` / `DB_USER` / `DB_PASSWORD` / `DB_NAME` | `127.0.0.1` / `3306` / `root` / 空 / `xiangzhu_youxuan` | 生产必填 | 使用 `<YOUR_DB_PASSWORD>` 等占位符；容器编排中 `DB_HOST=db` |
+| 连接池 | `DB_POOL_SIZE` | `10` | 否 | MySQL 连接池大小 |
+| 监听端口 | `PORT` | `8080` | 否 | 与运营端 Vite proxy 一致 |
+| JWT 密钥 | `XZ_JWT_SECRET` | 开发兜底串；生产拒绝启动 | 生产必填 | 至少 32 位随机串 `<YOUR_JWT_SECRET_32CHARS_PLUS>` |
+| 后端公网域名 | `XZ_PUBLIC_BASE_URL` | 空 | 启用 OSS proxy 时必填 | 后端 API HTTPS 根域名，不是 OSS/CDN 域名 |
+| OSS | `ALIYUN_OSS_BUCKET` / `ALIYUN_OSS_ENDPOINT` / `ALIYUN_OSS_ACCESS_KEY_ID` / `ALIYUN_OSS_ACCESS_KEY_SECRET` | 空 | 否 | 填齐启用；`ALIYUN_OSS_URL_MODE` 默认 `proxy` |
+| 静态与上传目录 | `XZ_STATIC_DIR` / `XZ_UPLOAD_DIR` / `XZ_ASSET_DIR` | `../admin/dist` / `./data/uploads` / `../wx-app/assets` | 否 | 静态目录不存在则纯 API 模式 |
+| 微信登录 | `WX_APPID` / `WX_SECRET` | 空 | 生产必填 | 配置后走 `code2session`；否则演示 openid |
+| 支付模式 | `XZ_PAY_MODE` | 非生产 `mock`，生产 `wechat` | 生产必填 | `mock` / `wechat` |
+| 微信支付 | `WX_PAY_MODE`、`WX_PAY_MCHID`、`WX_PAY_APPID`、`WX_PAY_API_V3_KEY`、`WX_PAY_MERCHANT_SERIAL_NO`、`WX_PAY_MERCHANT_PRIVATE_KEY`、`WX_PAY_NOTIFY_URL`、`WX_PAY_REFUND_NOTIFY_URL` | 见 `.env.example` | 生产必填 | `WX_PAY_MODE=direct`；回调必须 HTTPS |
+| 物流 | `XZ_LOGISTICS_PROVIDER`、`KD100_CUSTOMER`、`KD100_KEY`、`XZ_LOGISTICS_CALLBACK_ALLOW_UNSIGNED` | `kuaidi100` / 空 / 空 / `false` | 按接入情况 | 未配 `KD100_KEY` 时回调 fail-closed 拒收 |
+| 大模型 | `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL` | 空 | 否 | 不配则 `POST /api/admin/ai/story` 降级本地模板（`resp.degraded=true`） |
+| 跨域 | `XZ_CORS_ORIGINS` | 空（非生产 `*`，生产不回显） | 生产建议 | 逗号分隔来源白名单 |
+| 健康明细令牌 | `XZ_HEALTH_TOKEN` | 空（`/api/health/detail` 恒 401 除非配置） | 监控必填 | 请求头 `x-health-token` |
+| 并发闸门 | `XZ_MAX_ACTIVE_REQUESTS` / `XZ_REQUEST_QUEUE_TIMEOUT_MS` | `24` / `5000` | 否 | 限制同时持有请求快照数 |
+| 演示开关 | `XZ_DEMO_AUTO_SHIP` / `XZ_DEMO_AUTO_CERT` / `XZ_ALLOW_DEMO_LOGIN` / `XZ_ALLOW_OPENID_CLAIM` | 默认关闭 | 生产禁止开启 | 生产开启将被启动自检拒绝 |
+| 体验开关 | `XZ_EXPERIENCE_PAY` / `XZ_EXPERIENCE_LOGIN` | 空 | 生产禁止开启 | 体验版模拟支付/登录，发布前必须关闭 |
+| 备份与告警 | `XZ_BACKUP_DIR` / `XZ_BACKUP_CRON` / `XZ_BACKUP_KEEP` / `XZ_ALERT_WEBHOOK` / `XZ_ALERT_FORMAT` | `./backups` / `0 3 * * *` / `14` / 空 / `wecom` | 否 | 支持企业微信/钉钉/generic webhook |
+| 监控阈值 | `XZ_MONITOR_URL` / `XZ_MONITOR_INTERVAL_MS` / `XZ_MEM_WARN_MB` / `XZ_CHUNKS_WARN_PCT` / `XZ_CHUNKS_CRIT_PCT` | 见 `.env.example` | 否 | `ops_monitor.js` 使用 |
+
+## 数据库初始化与迁移
+
+- 结构定义：`server/sql/schema.sql`（MySQL 8.0）；增量迁移脚本为 `server/sql/migrate_*.sql`。
+- 初始化命令（在 `server/` 下执行）：
+  ```bash
+  node tools/setup_mysql.js --init        # 首次安装：空库才建表 + 灌种子；已有数据则跳过（可重复执行）
+  node tools/setup_mysql.js               # 默认只补结构/补列（等同 --schema-only），不灌种子、不清库
+  node tools/setup_mysql.js --reset --force # 显式清库重灌种子（破坏性；非空库必须 --force）
+  node tools/setup_mysql.js --app-user    # 额外创建低权限应用账号（口令由 DB_APP_USER/DB_APP_PASSWORD 覆盖）
+  ```
+- `setup_mysql.js` 幂等可重入，会清理已废弃表（当前为 `pickup_records`），并执行 `store.init()` 补齐新增列。
+- 已有数据的库升级、以及 `scripts/deploy-remote.sh` 发布流程中只需默认/`--schema-only`（不会重置业务数据）；不要对线上执行 `--reset`。
+- Docker Compose 首次部署：`docker compose up -d db` → `docker compose --profile init run --rm init` → `docker compose up -d app backup`；后续重启/升级**不要**再跑 `init`。
+
+## 本地启动、调试、构建与打包
 
 ```bash
-# 生产化启动示例（PowerShell）
-$env:DB_USER="xz_app"; $env:DB_PASSWORD="<强口令>"; $env:XZ_JWT_SECRET="<随机长串>";
-$env:WX_APPID="wx..."; $env:WX_SECRET="..."; $env:XZ_DEMO_AUTO_SHIP="false"; $env:XZ_DEMO_AUTO_CERT="false";
-node src/app.js
-```
-
-> 所有变量都可以写在 `server/.env` 里（未设置的才从 .env 读取），避免每次敲命令行。
-
----
-
-## 四、端到端联调
-
-1. 启动服务：`node src/app.js`（默认 8080）。
-2. 小程序端：`wx-app/config/index.js` 的 `ENV = 'prod'`（`baseUrl` 指向 `https://xsj.xingxingjob.com`）；已配置微信合法域名后可直接真机联调。
-3. 运营端（二选一）：
-   - **免构建**：`npm.cmd run build --prefix admin` 后直接访问 `http://127.0.0.1:8080/`（后端托管 dist，同源无跨域）；
-   - **开发热更新**：`npm.cmd run dev --prefix admin` → `http://localhost:5173`（vite proxy `/api` → `8080`）。
-4. 演示账号：`superadmin / 123456`（超管，账号密码一步登录）、`merchant9 / 123456`（商家，赵大叔果园·社区直供点）。
-   `operator` / `auditor` 为平台内部岗位号，仅用于权限回归脚本验证越权拦截，演示时无需使用。
-
-跨端联动可验证：小程序提交农户认证 → 运营端（`auditor`）查看材料并审核 → 小程序端认证状态变「已认证」、证件材料删除、材料访问记录出现留痕。
-
----
-
-## 四之二、上线运维（工程化）
-
-### 4.2.1 常驻运行
-
-```powershell
 cd server
-.\scripts\start-server.cmd          # 后台静默启动 + 健康检查（日志落 logs\）
-.\scripts\stop-server.cmd           # 按 logs\server.pid 精确停止
-
-# 无需管理员：把启动脚本放进「启动」文件夹即可开机自启（本机已配置）
-#   %APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\XiangzhuServer.cmd
-
-# 企业部署（需管理员 PowerShell，开机自启 + 崩溃重试；有 nssm 时注册为 Windows 服务）
-.\scripts\install-service.ps1 -WithBackup        # 计划任务模式（默认）
-.\scripts\install-service.ps1 -Mode Service      # NSSM 服务模式
-.\scripts\uninstall-service.ps1                  # 卸载
+npm install
+cp .env.example .env      # 按需填写占位符对应的真实值
+node tools/setup_mysql.js --init # 使用 MySQL 首次安装；DB_DRIVER=json 可跳过
+npm run dev               # 等同 node src/app.js
 ```
 
-> 注意：Windows PowerShell 5.1 默认禁止运行脚本，命令行执行时加 `-ExecutionPolicy Bypass`（脚本已做 UTF-8 BOM，中文注释正常显示）。
-
-### 4.2.2 数据库备份
+守护与生产检查：
 
 ```bash
-node tools/backup_db.js                # 备份到 server/backups/，保留最近 14 份
-node tools/backup_db.js --keep 30 --out D:\bak
+npm run start             # node tools/keepalive.js（退出事件 + HTTP 探活）
+npm run start:direct      # node src/app.js
+npm run preflight:prod    # 生产密钥与配置前置门禁
+npm run check:pay         # 微信支付配置检查
+npm run check:media       # 媒体配置检查
 ```
 
-- 有 `mysqldump` 时导出**含建表语句的完整 SQL**，找不到则自动回退纯 JS 导出（`DELETE` + `INSERT`）；
-- 恢复：`mysql -u xz_app -p xiangzhu_youxuan < backups\xiangzhu_youxuan-YYYYMMDD-HHmmss.sql`；
-- 每日备份：`install-service.ps1 -WithBackup` 会注册 03:00 的计划任务。
+测试与回归：
 
-### 4.2.3 日志
+```bash
+npm run smoke             # 接口冒烟（默认 JSON 驱动零外部依赖）
+npm run smoke:consistency # 跨端一致性冒烟
+npm run smoke:mysql       # MySQL 驱动冒烟
+cd .. && bash run_regression.sh          # 全量回归门禁
+cd .. && bash run_regression.sh --mysql  # 追加 MySQL 全量段
+```
 
-- 运行日志：`server/logs/app-YYYY-MM-DD.log`（按天切分，默认保留 14 天，`XZ_LOG_KEEP_DAYS` 可调）；
-- 进程输出：`logs/server.out.log` / `logs/server.err.log`；
-- 访问日志默认关闭，需要时设 `XZ_ACCESS_LOG=true`。
+镜像构建：
 
-### 4.2.4 账号安全（已落地）
+```bash
+docker build -f server/Dockerfile -t xiangzhu-server:1.0.0 .
+```
 
-| 项 | 实现 |
+## API 文档入口与接口规范
+
+- 接口文档入口（Swagger/OpenAPI）：待补充/需结合仓库确认；当前接口以 `server/src/routes/mp.*.js` 与 `server/src/routes/admin/*.js` 的路由键为准。
+- 统一响应体（`server/src/http.js`）：
+  ```json
+  { "code": 0, "message": "ok", "data": {}, "traceId": "req-..." }
+  ```
+- 业务错误默认 HTTP 200 + 业务 `code`；HTTP 状态仅在鉴权失败、404、413、503 等场景显式指定。
+- 路由声明包含 `auth: 'mp' | 'mp-optional' | 'admin'` 与 `perm`（字符串或数组，任一命中即放行）。
+- 大文件：视频走 `application/octet-stream` 或 `multipart/form-data` 流式落盘（`src/streamUpload.js`、`src/streamMultipart.js`）；分片上传每片 8MB 上限（`POST /api/admin/upload/video/part`）。
+- 常见错误码（来自代码）：`40001` 参数缺失、`40002` 请求参数编码非法、`40007` JSON 非法、`40100` 微信登录失败、`40101` 小程序登录态失效、`40102` 运营端登录态失效或健康明细未授权、`40302` 无权限访问、`40305` 代管人越权、`41300` 请求体过大、`50000` 服务器内部错误、`50011` 快照集合访问越界（对外「服务繁忙」）、`50301` 服务繁忙/支付凭据缺失。完整错误码清单：待补充/需结合仓库确认。
+
+## 鉴权、权限、登录态、跨域与限流
+
+- **JWT**（`server/src/auth.js`）：HS256 自签自验，MP token 有效期 7 天，admin token 12 小时；请求头 `Authorization: Bearer <token>`。
+- **登录**：运营端 `POST /api/admin/auth/login`（账号密码 + 连续 5 次失败锁 15 分钟，可调 `XZ_LOGIN_MAX_FAILS` / `XZ_LOGIN_LOCK_MINUTES`）；商家账号激活 `POST /api/admin/auth/activate`；小程序 `POST /api/mp/auth/login`（`code2session`）。
+- **权限**：角色 `SUPER_ADMIN`（`*`）、`OPERATOR`、`AUDITOR`、`AU` 定义于 `server/src/seed.js`；`server/src/app.js` 在 handler 前调用 `adminRules.hasPermission` 二次校验，越权返回 `40302` 并写告警操作日志。
+- **数据域**：`merchantScope.js` 收窄商家可见数据；`delegateGuard.js` 默认拒绝代管人访问、仅白名单放行发货链路。
+- **跨域**：`server/src/http.js` 按 `XZ_CORS_ORIGINS` 白名单回显；生产未配置时不回显 `Access-Control-Allow-Origin`。
+- **限流与并发**：`requestGate.js` 限制同时持有请求快照数（默认 24，排队超时 5000ms 返回 `50301`）；`uploadGate.js` 限制并发视频上传数（默认 1）；`fundLock.js` 对资金写路径加全局锁；`src/capacityGuard.js` 做数据量守卫。
+
+## 日志、监控、健康检查与错误码
+
+- **日志**：`server/src/logger.js` 按天输出 `server/logs/app-YYYY-MM-DD.log`，默认保留 14 天，递归脱敏手机号/身份证/银行卡/姓名；`server/logs/server-<PORT>.pid` 记录进程 PID。
+- **健康检查**：`GET /api/health`（公开，返回 `status/version/time`，版本取 `XZ_BUILD_SHA` 或 git 短 hash）；`GET /api/health/detail`（需 `x-health-token`，支持 `?fresh=1` 跳过缓存）。
+- **监控告警**：`node tools/ops_monitor.js --once|--daemon` 轮询 `/api/health/detail`，指标写 `server/logs/monitor.jsonl`，按 `XZ_ALERT_WEBHOOK` 推送并去重冷却。
+- **备份**：`node tools/ops_backup.js --once|--daemon|--list|--verify <文件>`，调用 `backup_db.js` 导出并写 `backups/manifest.jsonl`；`XZ_BACKUP_REDACT=true` 同时生成完整件与脱敏副本（完整件留本地作为恢复源，脱敏件不可作为整库恢复的唯一来源）。
+- **守护与定时任务**：`keepalive.js` 指数退避重启；`sweep.js` 每 3 秒扫描订单超时与材料到期；`paymentWatch.js` 每 5 分钟主动查单；另有视频转码与上传临时文件清理。
+
+## 部署方式
+
+1. **Docker Compose（单机）**：按 `server/docker-compose.yml` 顶部注释顺序执行，复制 `.env.example` 为 `.env` 并填好 `DB_PASSWORD`/`XZ_JWT_SECRET`；`db` 不映射宿主端口；`backup` 常驻，`monitor` 使用 `--profile monitor`。
+2. **Windows 脚本**：`server/scripts/start-server.ps1`（后台启动并探活）、`stop-server.ps1`、`install-service.ps1`（默认计划任务，`-Mode Service` 用 NSSM，`-WithBackup` 注册备份任务）。
+3. **裸机 + PM2 + Nginx**：`scripts/deploy-remote.sh` 执行备份 → 解包 → `--schema-only` → 清失效权限码 → 原子切换 → `pm2 restart` → `/api/health` 探活 → 失败自动回滚。Nginx HTTPS 终结示例见 `server/scripts/nginx.conf.example`（`client_max_body_size 260m`）。
+4. **CI**：`.github/workflows/ci.yml` 做语法检查、冒烟与镜像可构建验证，不推送镜像。
+
+具体部署根路径与主机地址：待补充/需结合仓库确认（使用 `<DEPLOY_ROOT>`、`<YOUR_API_DOMAIN>` 等占位符）。
+
+## 安全合规注意事项
+
+- 生产启动自检（`src/app.js`）与 `npm run preflight:prod` 为硬性门禁：拒绝弱/缺失 `XZ_JWT_SECRET`、未配微信凭证、演示登录/openid 认领、体验版模拟支付/登录、非 `wechat` 支付、物流回调不验签、弱管理员密码。
+- 响应头统一加 `X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN`、`Referrer-Policy`、`HSTS`（`src/http.js`）。
+- 查询串非法百分号编码统一拒绝为 `40002`（`safeDecode`），避免代理与后端归一化不一致。
+- 生产 500 只返回固定文案 + traceId，不回显 SQL/路径/上游响应（`internalErrorText`）。
+- 农户认证材料按 24 小时删除/匿名化；审计日志只 INSERT；日志与备份脱敏后再外发。
+
+## 常见问题与排障
+
+| 现象 | 原因与处理 |
 | --- | --- |
-| 密码存储 | **scrypt 加盐哈希**（`src/password.js`），历史明文登录时自动升级；接口从不回传密码 |
-| 口令策略 | 新建/改密要求 ≥ 8 位且含字母+数字 |
-| 登录锁定 | 连续 5 次失败锁定 15 分钟（`XZ_LOGIN_MAX_FAILS` / `XZ_LOGIN_LOCK_MINUTES` 可调） |
-| MFA | **已下线**（2026-11-17）：运营端为「账号 + 密码」一步登录，不再要求验证器 / 动态码 / 恢复码；`/api/admin/auth/mfa*` 接口已移除 |
-| 数据库账号 | 应用使用最小权限账号 `xz_app`（仅业务表 CRUD，无 DDL），已写入 `.env` |
+| 启动报 `ER_NO_SUCH_TABLE` | 执行 `node tools/setup_mysql.js` 补结构；空库首次用 `node tools/setup_mysql.js --init` |
+| 生产拒绝启动 | 根据控制台「生产环境配置不合规」逐项修复 `.env`；账号弱口令用 `node tools/reset_admin_password.js --list` 查看并在核对后改密 |
+| 快递100 回调全部 `40110` | 未配置 `KD100_KEY` 时 fail-closed 拒收；接入前可设 `XZ_LOGISTICS_PROVIDER=format`，生产必须配密钥且 `XZ_LOGISTICS_CALLBACK_ALLOW_UNSIGNED=false` |
+| 小程序图片/视频加载失败 | 核对 `XZ_PUBLIC_BASE_URL` 为后端 API HTTPS 根域名、`ALIYUN_OSS_URL_MODE` 与 `ALIYUN_OSS_PUBLIC_BASE` 是否匹配 |
+| `41300` 请求体过大 | 视频走流式/分片上传路由；普通 JSON 默认 1MB，头像/图片上传路由为 4MB |
+| `50301` 服务繁忙 | 查 `/api/health/detail` 的 `requestGate`、`capacity` 与支付凭据配置 |
 
-> 建表/迁移需要 DDL 权限时临时用 root：`$env:DB_USER="root"; $env:DB_PASSWORD="…"; node tools/setup_mysql.js`
+## 变更记录
 
-### 4.2.5 HTTPS 反代
-
-见 `scripts/nginx.conf.example`：HTTPS 终结 + 转发到 `127.0.0.1:8080`，含强制跳转、安全响应头、上传体积与健康检查免日志配置。
-微信小程序要求 request 合法域名必须是 HTTPS，上线前需在微信公众平台配置。
-
----
-
-## 五、服务端承载的业务红线（不放在前端）
-
-| 规则 | 实现位置 |
+| 日期 | 变更 |
 | --- | --- |
-| 订单状态机（0–6）与流转校验 | `rules.ORDER_STATUS` + 各 `order/*` 路由（防重复支付/重复发货） |
-| 待付款 15 分钟超时取消并**释放库存** | `sweep.js` |
-| 满 ¥99 包邮、偏远未达门槛加收、**互斥不叠加** | `rules.calcFreight` |
-| 库存占用 / 释放 | `rules.changeStock` |
-| 助残增收累计、帮扶农户数、覆盖乡村数 | `rules.platformStat`（历史基线 + 库内累计） |
-| 爱心值口径（= 已完成订单数） | `rules.profilePayload` |
-| 农户认证状态机与材料 24h 删除 | `rules` + `sweep.js` + `routes/admin/farmer.js` |
-| C 端**不下发**身份证号 / 残疾证号 | `rules.farmerCertPayload` / `farmerBrief` |
-| 材料查看**必然留痕** | `routes/admin/farmer.js` 两个材料接口 + `adminRules.writeMaterialLog` |
-| 权限二次校验 + 越权告警 | `app.js` 鉴权闸门 + `admin.js` 审计写入 |
-| 角色-权限模型（角色并集推导权限码） | `adminRules.permissionsOf` |
-| 提交人不可自审（内容一级审核） | `routes/admin/charity.js` |
-| 结算生成时批量抵扣欠款（Q18/Q21） | `routes/admin/settlement.js` |
-| 发货 / 催付幂等与限次（48h 超时、催付 ≤2 次） | `routes/admin/order.js` |
-| 分账比例唯一来源（三科目 / 佣金池 / T+N / 汇率） | `settlementConfig.effective`（三层就近生效，**无硬编码比例**） |
-| 成交即定格：配置事后改动不影响已成交订单 | `settlementSnapshot.record`（一单一快照，行级留痕） |
-| 售罄商品停止推广分发（US29） | `rules.isSoldOut` + `goods/detail` 的 `promotion` 段（售罄不下发比例、不可下单） |
-| 单品比例覆盖（L3） | `GET /api/admin/settlement-config/goods`（只回显生效值 + 覆盖项，不预置默认值） |
-| 自动分账与退款回冲（借贷平衡） | `settlementEngine.runDue` / `reverse`（现金收款方恒 2：供货方 + 平台） |
+| 2026-11-17 | MFA 整体下线，账号安全改由密码策略、失败锁定与操作审计保障 |
+| 2026-11-20 | 启动安全自检分级，生产 fatal 项拒绝启动；500 文案策略收紧 |
+| 2026-11-26 | 大视频上传改为流式落盘，故事视频状态归一为 `published` |
+| 2026-12-10 | 协议同意状态/同意/撤回接口闭环 |
+| 2026-12-14 | 运行时日志脱敏、定时备份与告警运维能力补齐 |
 
----
+完整历史：待补充/需结合仓库确认。
 
-## 六、尚未接入的真实能力（接入点已标注）
+## 待补充事项
 
-| 能力 | 现状 | 接入位置 |
-| --- | --- | --- |
-| 微信支付 | 演示支付（直接置为已支付） | `routes/mp.trade.js` → `order/pay` 注释处：换 prepay_id + 签名 + 支付回调 |
-| 微信登录 | 未配 appid/secret 时用 demo openid | `auth.code2session`：配好环境变量即走真实接口 |
-| 短信 / 订阅消息 | 仅站内信（消息中心） | `sweep.pushMessage` 处扩展 |
-| 文件上传（商品图 / 认证材料 / 视频） | 已支持阿里云 OSS；未配置凭据时回退本地 `/uploads` | `src/oss.js` + `src/upload.js`；视频原始素材和转码产物均上传 OSS，本地只保留处理期临时文件 |
-| 数据库 | **已切 MySQL 8**（38 张表）；JSON 驱动保留作离线演示 | 表结构 `sql/schema.sql`；多实例部署需去掉内存镜像（见 0.3） |
-| 定时任务 | 进程内 `setInterval` | 多实例部署时换成独立调度（如 cron / 分布式锁） |
-
----
-
-## 七、存储层演进路线
-
-当前：**MySQL 8 直连查库 + 请求级快照**（无长期内存镜像，可水平扩容）。已完成：
-
-1. 表结构与业务口径对齐（金额存分、状态机、角色权限关联表、审计只增不删）；
-2. 请求级快照 + 脏数据回写，只读请求不开事务；子表随父实体重建；
-3. 库存原子扣减 / 释放，并发不超卖；写事务死锁自动重试；
-4. 定时任务命名锁互斥，多实例安全；
-5. `tools/smoke_mysql.js` 覆盖：写入 → 新作用域读取 → 关连接池重启 → SQL 直查 → **并发下单不超卖**。
-
-下一步（按需）：
-
-1. 热点接口从「整份快照」改为「按需查询」（`readScope` 是唯一入口，可逐接口替换）；
-2. `track_events` 写入数仓 / 消息队列，避免主库膨胀；
-3. 历史基线（`adminRules.platformStat` 的 `PLATFORM_BASE`）迁到 `platform_baseline` 表；
-4. 关键实体（结算单、商品）加乐观锁版本号，替代 last-write-wins；
-5. 读多写少的接口加 Redis 缓存（当前规模没有必要）。
+- 维护人、适用分支、完整 CHANGELOG
+- OpenAPI/Swagger 文档与完整错误码表同步
+- 线上环境变量基线、证书与备份异地同步目标（占位符管理）
+- 灰度发布与回滚演练记录

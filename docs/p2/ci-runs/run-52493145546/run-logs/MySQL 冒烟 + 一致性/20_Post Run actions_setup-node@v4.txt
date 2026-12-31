@@ -1,0 +1,4 @@
+﻿2026-12-29T09:40:54.2171964Z Post job cleanup.
+2026-12-29T09:40:54.3565449Z (node:3246) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-29T09:40:54.3566602Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-29T09:40:54.3570387Z Cache hit occurred on the primary key node-cache-Linux-x64-npm-dbe8f5b6ca47e347bc2e80a916803cf4fc4d47057a22c84e76d28029072d861c, not saving cache.

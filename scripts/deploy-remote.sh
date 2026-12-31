@@ -15,21 +15,36 @@ OLD="$ROOT/.deploy-old-$TS"
 TGZ=/tmp/xz-deploy.tgz
 LOG=/root/xiangzhu-deploy-backups/$TS.log
 APP=xiangzhu-server
+# 由发布命令显式传入：DEPLOY_SHA=<git commit sha> bash scripts/deploy-remote.sh
+DEPLOY_SHA="${DEPLOY_SHA:-}"
 
 mkdir -p "$BAK"
 log() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$LOG"; }
 
-SWAPPED=0
 rollback() {
   local why="$1"
   log "!! 失败：$why —— 开始回滚"
   cd "$ROOT" || exit 9
-  if [ "$SWAPPED" = "1" ]; then
-    rm -rf src sql tools admin/dist
-    for d in src sql tools; do
-      [ -e "$OLD/$d" ] && mv "$OLD/$d" "$d"
-    done
-    [ -e "$OLD/dist" ] && mv "$OLD/dist" admin/dist
+  local restored=0
+  for d in src sql tools; do
+    if [ -e "$OLD/$d" ]; then
+      rm -rf "$d"
+      mv "$OLD/$d" "$d" || { log "!! 恢复 $d 失败，需人工介入：$OLD/$d"; }
+      restored=1
+    fi
+  done
+  if [ -e "$OLD/dist" ]; then
+    rm -rf admin/dist
+    mv "$OLD/dist" admin/dist || { log "!! 恢复 admin/dist 失败，需人工介入：$OLD/dist"; }
+    restored=1
+  fi
+  if [ -e "$OLD/package.json" ]; then
+    cp -a "$OLD/package.json" package.json 2>/dev/null || true
+  fi
+  if [ -e "$OLD/package-lock.json" ]; then
+    cp -a "$OLD/package-lock.json" package-lock.json 2>/dev/null || true
+  fi
+  if [ "$restored" = "1" ]; then
     pm2 restart "$APP" >>"$LOG" 2>&1
     sleep 5
     local h
@@ -39,14 +54,17 @@ rollback() {
   else
     log "尚未切换代码，线上未受影响"
   fi
+  if [ -d "$BAK/db" ]; then
+    log "数据库恢复源（需人工导入）: $BAK/db"
+  fi
   exit 4
 }
 
 log "================ 部署开始 $TS ================"
 log "备份目录: $BAK"
 
-# 清理上次失败/中断留下的暂存目录（只清 .deploy-* 前缀，不碰业务目录）
-cd "$ROOT" && rm -rf .deploy-new-* .deploy-old-* 2>/dev/null
+# 只清理上次中断留下的解包目录；不要删除 .deploy-old-*，它可能是失败回滚的唯一副本
+cd "$ROOT" && rm -rf .deploy-new-* 2>/dev/null
 
 # ---------------------------------------------------------------- 1 备份
 log "== 1/7 备份当前版本 =="
@@ -62,11 +80,40 @@ log "== 2/7 解包新版本 =="
 [ -f "$TGZ" ] || { log "!! 找不到 $TGZ"; exit 3; }
 rm -rf "$NEW"; mkdir -p "$NEW"
 tar xzf "$TGZ" -C "$NEW" || { log "!! 解包失败"; exit 3; }
+# 部署版本必须可追溯到真实 commit SHA：优先 DEPLOY_SHA，其次包内 .deploy-commit/DEPLOY_COMMIT，最后才尝试 git。
+if [ -z "${DEPLOY_SHA:-}" ]; then
+  for f in "$NEW/.deploy-commit" "$NEW/DEPLOY_COMMIT"; do
+    if [ -f "$f" ]; then
+      DEPLOY_SHA=$(tr -d '\r\n' < "$f" | head -c 64)
+      break
+    fi
+  done
+fi
+if [ -z "${DEPLOY_SHA:-}" ] && command -v git >/dev/null 2>&1; then
+  DEPLOY_SHA=$(git -C "$NEW" rev-parse --verify HEAD 2>/dev/null || true)
+fi
+if ! printf '%s' "${DEPLOY_SHA:-}" | grep -Eq '^[0-9a-fA-F]{7,40}$'; then
+  log "!! 缺少有效 DEPLOY_SHA（需 7-40 位 commit SHA）；请用 DEPLOY_SHA=<sha> 传入，或在包内放置 .deploy-commit"
+  exit 3
+fi
+log "部署 commit SHA: $DEPLOY_SHA"
 # config.js 按 `src/../.env` 解析配置；新目录里没有 .env 会导致
 # 迁移脚本用空密码连库（Access denied ... using password: NO）。
 # 这里把线上 .env 复制进新目录（仅复制，不改动原文件）。
 cp -a "$ROOT/.env" "$NEW/.env" 2>/dev/null || { log "!! 复制 .env 失败"; exit 3; }
 log "新版本文件数: $(find "$NEW" -type f | wc -l)"
+
+# ---------------------------------------------------------------- 2.5 数据库备份
+log "== 2.5/7 数据库完整备份（任何 DB 变更之前）=="
+mkdir -p "$BAK/db"
+XZ_BACKUP_DIR="$BAK/db" XZ_BACKUP_REDACT=false node "$ROOT/tools/ops_backup.js" --once >>"$LOG" 2>&1
+RC=$?
+if [ $RC -ne 0 ]; then
+  log "!! 数据库备份失败 rc=$RC（未改动数据库/线上代码）"
+  tail -40 "$LOG"
+  exit 3
+fi
+log "数据库备份完成: $BAK/db"
 
 # ---------------------------------------------------------------- 3 结构补齐
 log "== 3/7 数据库结构补齐（--schema-only，绝不清库）=="
@@ -78,6 +125,17 @@ if [ $RC -ne 0 ]; then
   exit 3
 fi
 log "结构补齐 OK"
+
+# ---------------------------------------------------------------- 3.5 统一迁移
+log "== 3.5/7 执行未记录的数据库迁移 =="
+node "$NEW/tools/migrate_all.js" --apply >>"$LOG" 2>&1
+RC=$?
+if [ $RC -ne 0 ]; then
+  log "!! 数据库迁移失败 rc=$RC（未改动线上代码）"
+  tail -40 "$LOG"
+  exit 3
+fi
+log "数据库迁移 OK"
 
 # ---------------------------------------------------------------- 4 清失效权限码
 log "== 4/7 清理失效权限码 =="
@@ -115,18 +173,24 @@ log "== 5/7 切换代码与静态包 =="
 cd "$ROOT" || exit 9
 mkdir -p "$OLD"
 for d in src sql tools; do
-  [ -e "$d" ] && mv "$d" "$OLD/$d"
+  if [ -e "$d" ]; then mv "$d" "$OLD/$d" || rollback "备份 $d 失败"; fi
   mv "$NEW/$d" "$d" || rollback "移动 $d 失败"
 done
-[ -e admin/dist ] && mv admin/dist "$OLD/dist"
+if [ -e admin/dist ]; then mv admin/dist "$OLD/dist" || rollback "备份 admin/dist 失败"; fi
 mv "$NEW/admin/dist" admin/dist || rollback "移动 admin/dist 失败"
-cp -a "$NEW/package.json" package.json 2>/dev/null
-cp -a "$NEW/package-lock.json" package-lock.json 2>/dev/null
-SWAPPED=1
+[ -e package.json ] && cp -a package.json "$OLD/package.json" 2>/dev/null
+[ -e package-lock.json ] && cp -a package-lock.json "$OLD/package-lock.json" 2>/dev/null
+cp -a "$NEW/package.json" package.json 2>/dev/null || rollback "复制 package.json 失败"
+cp -a "$NEW/package-lock.json" package-lock.json 2>/dev/null || rollback "复制 package-lock.json 失败"
 log "切换完成"
 
 # ---------------------------------------------------------------- 6 重启
-log "== 6/7 重启 PM2 =="
+log "== 6/7 安装依赖并重启 PM2 =="
+npm ci --omit=dev >>"$LOG" 2>&1
+RC=$?
+if [ $RC -ne 0 ]; then
+  rollback "npm ci 失败"
+fi
 pm2 restart "$APP" --update-env >>"$LOG" 2>&1
 RC=$?
 if [ $RC -ne 0 ]; then
@@ -167,13 +231,14 @@ log "权限码体检"
 cd "$ROOT" && node tools/check_role_permissions.js 2>&1 | tail -8 | tee -a "$LOG"
 
 # ---------------------------------------------------------------- 收尾
-echo "locals-2026-12-14(qa-fixes, dist=$(ls admin/dist/assets | wc -l))" > "$ROOT/DEPLOYED_COMMIT"
-log "已写入 DEPLOYED_COMMIT"
+printf '%s (dist=%s)\n' "$DEPLOY_SHA" "$(ls admin/dist/assets 2>/dev/null | wc -l)" > "$ROOT/DEPLOYED_COMMIT"
+log "已写入 DEPLOYED_COMMIT: $DEPLOY_SHA"
 
 # 保留最近 5 份备份，其余清理
 ls -1dt /root/xiangzhu-deploy-backups/*/ 2>/dev/null | tail -n +6 | xargs -r rm -rf
 rm -f "$TGZ" /tmp/xz_purge.js
 rm -rf "$NEW"
+rm -rf "$ROOT"/.deploy-old-* 2>/dev/null
 
 log "================ 部署成功 $TS ================"
 log "回滚点: $BAK"

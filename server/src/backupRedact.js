@@ -110,7 +110,13 @@ const COLUMN_RULES = {
   orders: { receiver_name: 'name', receiver_phone: 'phone', receiver_address: 'address' },
   love_exchanges: { payee_name: 'name', payee_account: 'account', payee_phone: 'phone' },
   leads: { name: 'name', phone: 'phone' },
-  shops: { phone: 'phone', address: 'address' },
+  shops: {
+    phone: 'phone', address: 'address',
+    license_no: 'account', license_name: 'name', license_img: 'secret',
+  },
+  farmer_qualifications: { certificate_no: 'account', file_url: 'secret' },
+  messages: { title: 'secret', content: 'secret' },
+  admin_messages: { title: 'secret', content: 'secret' },
   mp_users: { openid: 'openid' },
   payment_transactions: { payer_openid: 'openid' },
   admin_users: { password: 'secret', mfa_secret: 'secret', activate_code: 'secret' },
@@ -159,7 +165,7 @@ function banner() {
   return [
     '-- ============================================================',
     '-- ⚠️ 本备份已脱敏（S0-3）：身份证/残疾证号、手机号、姓名、地址、',
-    '--    收款账号、openid、管理员口令与 MFA 密钥均已掩码。',
+    '--    收款账号、openid、证照编号、管理员口令与 MFA 密钥、站内信正文均已掩码。',
     '--    可用于审计 / 外包 / 异地留存；**不能**作为整库恢复的唯一来源',
     '--    （恢复后上述字段不可用）。完整备份请用不带 --redact 的导出。',
     '-- ============================================================',

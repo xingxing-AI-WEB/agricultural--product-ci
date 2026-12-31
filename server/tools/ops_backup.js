@@ -46,7 +46,7 @@ function log(msg) { console.log('[' + new Date().toLocaleString('zh-CN') + '] ' 
 function backupFiles() {
   try {
     return fs.readdirSync(DIR)
-      .filter(function (f) { return /^xiangzhu_youxuan-.*\.sql$/i.test(f); })
+      .filter(function (f) { return /^.+\-\d{8}-\d{6}(-redacted)?\.sql$/i.test(f); })
       .sort();
   } catch (e) { return []; }
 }
@@ -68,14 +68,13 @@ function manifestRows() {
   } catch (e) { return []; }
 }
 
-/** 真正跑一次：导出 → 校验 → 记清单 → 可选异地同步 */
-function runBackup() {
-  fs.mkdirSync(DIR, { recursive: true });
+/** 跑一次指定模式：完整/脱敏；返回 manifest 行 */
+function runOneBackup(redactMode) {
   const before = backupFiles();
   const script = path.join(__dirname, 'backup_db.js');
-  log('开始备份 → ' + DIR);
+  log('开始备份' + (redactMode ? '（脱敏副本）' : '（完整）') + ' → ' + DIR);
   const r = spawnSync(process.execPath,
-    [script, '--out', DIR, '--keep', String(KEEP)].concat(REDACT ? ['--redact'] : []),
+    [script, '--out', DIR, '--keep', String(KEEP)].concat(redactMode ? ['--redact'] : []),
     { cwd: path.join(__dirname, '..'), encoding: 'utf8', timeout: 15 * 60 * 1000 });
 
   if (r.error) throw new Error('备份进程启动失败：' + r.error.message);
@@ -86,7 +85,9 @@ function runBackup() {
   const created = backupFiles().filter(function (f) { return before.indexOf(f) < 0; });
   if (!created.length) throw new Error('未检测到新备份文件（可能导出被跳过）');
 
-  const name = created[created.length - 1];
+  const name = created.filter(function (f) {
+    return /-redacted\.sql$/i.test(f) === !!redactMode;
+  }).pop() || created[created.length - 1];
   const file = path.join(DIR, name);
   const size = fs.statSync(file).size;
   if (size < MIN_SIZE) {
@@ -96,10 +97,14 @@ function runBackup() {
   const row = {
     file: name, absPath: file, size: size, sha256: hash,
     at: new Date().toISOString(), remote: false,
-    redacted: REDACT,
+    redacted: !!redactMode,
   };
 
-  if (REMOTE_CMD) {
+  /*
+   * 异地同步默认只送脱敏件；完整件留在本地作为恢复源。
+   * 未开启脱敏时，完整件照旧是唯一产物，也照旧可以异地同步。
+   */
+  if (REMOTE_CMD && (redactMode || !REDACT)) {
     const cmd = REMOTE_CMD.replace(/\{file\}/g, JSON.stringify(file));
     try {
       log('异地同步：' + cmd);
@@ -114,6 +119,17 @@ function runBackup() {
   fs.appendFileSync(MANIFEST, JSON.stringify(row) + '\n');
   log('备份完成：' + name + ' · ' + (size / 1024).toFixed(1) + ' KB · sha256 ' + hash.slice(0, 16) + '…');
   return row;
+}
+
+/** 真正跑一次：完整备份必需；开启脱敏时额外生成脱敏副本 */
+function runBackup() {
+  fs.mkdirSync(DIR, { recursive: true });
+  const modes = REDACT ? [false, true] : [false];
+  const rows = [];
+  for (let i = 0; i < modes.length; i += 1) {
+    rows.push(runOneBackup(modes[i]));
+  }
+  return rows;
 }
 
 async function once() {
@@ -142,6 +158,8 @@ function nextDelayMs() {
 }
 
 function daemon() {
+  const daemonLock = require('./daemon_lock').acquire('ops_backup.daemon');
+  process.on('exit', daemonLock.release);
   log('备份调度常驻启动：cron=' + CRON + ' · 间隔=' +
     (INTERVAL_HOURS > 0 ? INTERVAL_HOURS + 'h' : '按 cron') +
     ' · 异地=' + (REMOTE_CMD ? '已配置' : '未配置'));
@@ -177,8 +195,9 @@ function verify(target) {
   const row = manifestRows().filter(function (r) { return r.file === name; }).pop();
   const actual = sha256(file);
   if (!row) {
-    console.log('清单里没有记录，但文件存在。sha256=' + actual);
-    console.log('建议：把这份备份纳入清单或重新备份。');
+    console.error('❌ 校验失败：清单里没有记录，不能证明这是一份受控备份。sha256=' + actual);
+    console.error('  请通过 ops_backup.js --once 重新生成，或先人工确认来源并补录清单。');
+    process.exitCode = 1;
     return;
   }
   const ok = row.sha256 === actual;
@@ -189,8 +208,10 @@ function verify(target) {
   process.exitCode = ok ? 0 : 1;
 }
 
-const argv = process.argv.slice(2);
-if (argv.indexOf('--list') > -1) list();
-else if (argv.indexOf('--verify') > -1) verify(argv[argv.indexOf('--verify') + 1] || '');
-else if (argv.indexOf('--daemon') > -1) daemon();
-else once();
+if (require.main === module) {
+  const argv = process.argv.slice(2);
+  if (argv.indexOf('--list') > -1) list();
+  else if (argv.indexOf('--verify') > -1) verify(argv[argv.indexOf('--verify') + 1] || '');
+  else if (argv.indexOf('--daemon') > -1) daemon();
+  else once();
+}

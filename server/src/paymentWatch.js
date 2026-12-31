@@ -21,6 +21,7 @@ const store = require('./store');
 const payment = require('./payment');
 const wechatPay = require('./wechatPay');
 const fundLock = require('./fundLock');
+const writeLock = require('./writeLock');
 
 const INTERVAL_MS = 5 * 60 * 1000;
 const MIN_AGE_MS = 10 * 60 * 1000;
@@ -201,11 +202,15 @@ async function runOnce() {
   if (!wechatPay.credentialsReady(config.payment.wechat)) {
     return { skipped: true, reason: 'wechat_credentials_missing' };
   }
-  const releaseFund = await fundLock.acquire(fundLock.LOCK_NAME, 10);
+  // 与 API 写请求保持同一锁顺序：writeLock → fundLock
+  const releaseWrite = await writeLock.acquire(writeLock.LOCK_NAME, 30);
+  let releaseFund = null;
   try {
+    releaseFund = await fundLock.acquire(fundLock.LOCK_NAME, 10);
     return await queryPendingOnce(Date.now());
   } finally {
-    await releaseFund();
+    if (releaseFund) await releaseFund();
+    await releaseWrite();
   }
 }
 

@@ -72,18 +72,25 @@ function maskBankCardText(text) {
   return text.replace(/(?<!\d)(\d{4})\d{8,11}(\d{4})(?!\d)/g, '$1****$2');
 }
 
-/** 字符串级脱敏：三种模式一次过 */
+/** 邮箱：保留首字符与域名 */
+function maskEmailText(text) {
+  return text.replace(/([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*(@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g, '$1***$2');
+}
+
+/** 字符串级脱敏：四种模式一次过 */
 function maskText(value) {
   let s = String(value == null ? '' : value);
   s = maskPhoneText(s);
   s = maskIdCardText(s);
   s = maskBankCardText(s);
+  s = maskEmailText(s);
   return s;
 }
 
 /** key 名命中即整值替换，不依赖值的格式（如 receiverPhone 传了带空格的号码） */
-const SENSITIVE_KEY = /(phone|mobile|tel|idcard|id_card|idno|id_no|bankcard|bank_card|accountno|account_no|licenseNo)/i;
-const NAME_KEY = /^(receiverName|buyerName|contactName|holderName|realName)$/i;
+const SENSITIVE_KEY = /(phone|mobile|tel|idcard|id_card|idno|id_no|bankcard|bank_card|accountno|account_no|licenseNo|license_no|openid|certificateNo|certificate_no|email)/i;
+const NAME_KEY = /(name|nickname)$/i;
+const ADDRESS_KEY = /(address|region|detail)$/i;
 
 function maskName(value) {
   const s = String(value == null ? '' : value);
@@ -91,6 +98,17 @@ function maskName(value) {
   if (s.length === 1) return s;
   if (s.length === 2) return s[0] + '*';
   return s[0] + '*'.repeat(Math.min(s.length - 2, 2)) + s[s.length - 1];
+}
+
+function maskByKey(key, value) {
+  const s = String(value == null ? '' : value);
+  if (ADDRESS_KEY.test(key)) return s.slice(0, 2) + '***';
+  if (/(licenseNo|license_no|certificateNo|certificate_no)/i.test(key)) {
+    return s ? s.slice(0, 6) + '***' + s.slice(-4) : s;
+  }
+  if (/openid/i.test(key)) return s ? s.slice(0, 4) + '***' : s;
+  if (/email/i.test(key)) return maskEmailText(s);
+  return maskText(s);
 }
 
 /**
@@ -114,7 +132,11 @@ function sanitize(value, depth) {
     let v;
     try { v = value[key]; } catch (e) { return; }   // getter 抛错时跳过该字段，不整体失败
     if (SENSITIVE_KEY.test(key)) {
-      out[key] = typeof v === 'string' ? maskText(v) : maskText(String(v == null ? '' : v));
+      out[key] = maskByKey(key, v);
+      return;
+    }
+    if (ADDRESS_KEY.test(key)) {
+      out[key] = maskByKey(key, v);
       return;
     }
     if (NAME_KEY.test(key)) {

@@ -257,12 +257,17 @@ async function main() {
   }
 
   const size = (fs.statSync(file).size / 1024).toFixed(1);
-  console.log('  方式：' + (mode === 'mysqldump' ? 'mysqldump（含建表语句，可直接恢复）' : 'JS 导出（结构 + 数据，可直接恢复）'));
+  console.log('  方式：' + (mode === 'mysqldump' ? 'mysqldump' : 'JS 导出') +
+    (REDACT ? '（脱敏副本，不可整库恢复）' : '（结构 + 数据，可直接恢复）'));
   if (REDACT) console.log('  ⚠️ 脱敏备份：不可作为整库恢复的唯一来源（掩码字段不可用）');
   console.log('  文件：' + file + '（' + size + ' KB）');
   prune();
   console.log('  保留最近 ' + KEEP + ' 份');
-  console.log('恢复：mysql -u <user> -p < "' + file + '"');
+  if (REDACT) {
+    console.log('  脱敏副本仅供审计/外发，不能用于整库恢复；恢复请使用完整备份');
+  } else {
+    console.log('恢复：mysql -u <user> -p < "' + file + '"');
+  }
 }
 
 if (require.main === module) {

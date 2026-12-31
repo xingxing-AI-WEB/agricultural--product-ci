@@ -19,6 +19,7 @@
 
 const os = require('os');
 const limits = require('./uploadLimits');
+const logger = require('./logger');
 
 function positiveInt(value, fallback) {
   const n = Number(value);
@@ -29,6 +30,8 @@ function positiveInt(value, fallback) {
 function createPool(name, maxActive, timeoutMs, busyText) {
   let active = 0;
   let peak = 0;
+  let rejected = 0;
+  let exceptions = 0;
   const queue = [];
 
   function release() {
@@ -55,6 +58,10 @@ function createPool(name, maxActive, timeoutMs, busyText) {
         const error = new Error(busyText || '视频任务队列繁忙，请稍后重试');
         error.code = 50302;
         error.biz = true;
+        rejected += 1;
+        logger.warn('uploadGate 排队超时', {
+          pool: name, active: active, queued: queue.length, maxActive: maxActive, timeoutMs: timeoutMs,
+        });
         reject(error);
       }, timeoutMs);
       queue.push(waiter);
@@ -65,6 +72,9 @@ function createPool(name, maxActive, timeoutMs, busyText) {
     const done = await acquire();
     try {
       return await fn();
+    } catch (e) {
+      if (!(e && e.biz)) exceptions += 1;
+      throw e;
     } finally {
       done();
     }
@@ -78,6 +88,8 @@ function createPool(name, maxActive, timeoutMs, busyText) {
       peak: peak,
       maxActive: maxActive,
       timeoutMs: timeoutMs,
+      rejected: rejected,
+      exceptions: exceptions,
     };
   }
 
@@ -133,6 +145,8 @@ function stats() {
     peak: uploadPool.stats().peak,
     maxActive: uploadPool.maxActive,
     timeoutMs: uploadPool.timeoutMs,
+    rejected: uploadPool.stats().rejected,
+    exceptions: uploadPool.stats().exceptions,
   };
 }
 

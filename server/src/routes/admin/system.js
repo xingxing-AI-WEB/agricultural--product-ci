@@ -120,6 +120,7 @@ function applyPassword(a, plain) {
   if (!policy.ok) throw bizError(40015, policy.message);
   a.password = passwordLib.hash(plain);
   a.passwordUpdatedAt = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+  a.tokenVersion = Number(a.tokenVersion || 0) + 1;
   a.failCount = 0;
   a.lockedUntil = 0;
   a.activateCode = '';
@@ -303,6 +304,7 @@ module.exports = {
       if (!policy.ok) throw bizError(40015, policy.message);
       target.password = await passwordLib.hashAsync(password);
       target.passwordUpdatedAt = util.formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+      target.tokenVersion = Number(target.tokenVersion || 0) + 1;
       target.failCount = 0;
       target.lockedUntil = 0;
       target.activateCode = '';

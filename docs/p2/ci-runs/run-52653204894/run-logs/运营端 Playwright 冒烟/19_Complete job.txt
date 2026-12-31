@@ -1,0 +1,7 @@
+﻿2026-12-30T01:18:53.6623823Z Cleaning up orphan processes
+2026-12-30T01:18:53.6864929Z Terminate orphan process: pid (2990) (node)
+2026-12-30T01:18:53.6887732Z Terminate orphan process: pid (3005) (npm run dev --host 127.0.0.1)
+2026-12-30T01:18:53.7036674Z Terminate orphan process: pid (3019) (sh)
+2026-12-30T01:18:53.7056500Z Terminate orphan process: pid (3020) (node)
+2026-12-30T01:18:53.7102589Z Terminate orphan process: pid (3028) (esbuild)
+2026-12-30T01:18:53.7152898Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

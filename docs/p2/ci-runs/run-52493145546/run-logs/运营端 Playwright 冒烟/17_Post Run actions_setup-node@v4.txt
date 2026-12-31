@@ -1,0 +1,8 @@
+﻿2026-12-29T09:41:51.9699085Z Post job cleanup.
+2026-12-29T09:41:52.0454508Z (node:4013) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-29T09:41:52.0454989Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-29T09:41:52.0590906Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/agricultural--product-ci/agricultural--product-ci --files-from manifest.txt --use-compress-program zstdmt
+2026-12-29T09:41:52.5153890Z (node:4013) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-29T09:41:53.5078676Z Sent 0 of 234414889 (0.0%), 0.0 MBs/sec
+2026-12-29T09:41:54.4471634Z Sent 234414889 of 234414889 (100.0%), 115.1 MBs/sec
+2026-12-29T09:41:54.7279367Z Cache saved with the key: node-cache-Linux-x64-npm-90be685286c3524c8603e3451d62668881b48df27400be31c135d689458aa167

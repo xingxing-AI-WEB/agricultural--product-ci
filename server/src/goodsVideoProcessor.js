@@ -18,6 +18,16 @@ const upload = require('./upload');
 const uploadGate = require('./uploadGate');
 const goodsMedia = require('./goodsMedia');
 const { claim } = require('./claim');
+const writeLock = require('./writeLock');
+
+async function withWriteScope(fn) {
+  const release = await writeLock.acquire(writeLock.LOCK_NAME, 30);
+  try {
+    return await store.runInScope(fn);
+  } finally {
+    await release();
+  }
+}
 
 const TICK_MS = 2000;
 // 2026-11-26：租约改由 uploadLimits 统一管理（原 15min 小于最坏链路耗时，
@@ -81,7 +91,7 @@ function transcode(source, output, poster, offsetSec, hasAudio) {
 }
 
 async function updateRow(id, patch) {
-  return store.runInScope(function (d) {
+  return withWriteScope(function (d) {
     const row = goodsMedia.find(d, id);
     if (!row) return null;
     Object.assign(row, patch, { updateTime: goodsMedia.nowText() });
@@ -90,7 +100,7 @@ async function updateRow(id, patch) {
 }
 
 async function claimNext() {
-  return store.runInScope(async function (d) {
+  return withWriteScope(async function (d) {
     const rows = goodsMedia.rowsOf(d)
       .filter(function (r) { return r.mediaType === 'video' && r.status === goodsMedia.STATUS.QUEUED; })
       .sort(function (a, b) { return Number(a.id) - Number(b.id); });
@@ -229,7 +239,7 @@ async function drain() {
 
 /** 重启恢复：processing 且租约已过期/不存在的行重新排队 */
 async function recover() {
-  return store.runInScope(function (d) {
+  return withWriteScope(function (d) {
     const now = Date.now();
     let n = 0;
     goodsMedia.rowsOf(d).forEach(function (row) {

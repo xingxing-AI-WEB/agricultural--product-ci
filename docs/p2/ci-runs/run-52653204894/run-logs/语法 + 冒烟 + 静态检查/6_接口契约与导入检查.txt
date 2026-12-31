@@ -1,0 +1,18 @@
+﻿2026-12-30T01:17:38.1290263Z ##[group]Run node tools/check_api.js
+2026-12-30T01:17:38.1290489Z [36;1mnode tools/check_api.js[0m
+2026-12-30T01:17:38.1290650Z [36;1mnode tools/check_imports.js[0m
+2026-12-30T01:17:38.1290874Z [36;1mnode server/tools/route_coverage.js --out docs/p2/route-coverage.json[0m
+2026-12-30T01:17:38.1320697Z shell: /usr/bin/bash -e {0}
+2026-12-30T01:17:38.1320847Z ##[endgroup]
+2026-12-30T01:17:38.1609704Z 服务端注册路由：342 条
+2026-12-30T01:17:38.1609880Z 
+2026-12-30T01:17:38.1629762Z admin api：31 个文件，142 个接口，未注册 0 个
+2026-12-30T01:17:38.1635265Z wx-app api：1 个文件，111 个接口，未注册 0 个
+2026-12-30T01:17:38.1635417Z 
+2026-12-30T01:17:38.1635583Z 全部前端调用都能在服务端找到对应路由 ✅
+2026-12-30T01:17:38.2012049Z admin: 139 个文件，613 条本地导入
+2026-12-30T01:17:38.2113263Z wx-app: 92 个 js，248 条 require
+2026-12-30T01:17:38.2153005Z 组件声明: 73 个 json，110 条 usingComponents
+2026-12-30T01:17:38.2153291Z 
+2026-12-30T01:17:38.2154941Z 全部导入与组件声明均可解析 ✅（构建不会因路径问题失败）
+2026-12-30T01:17:38.3175388Z 路由覆盖报告：/home/runner/work/agricultural--product-ci/agricultural--product-ci/docs/p2/route-coverage.json（298/342，87.1%）

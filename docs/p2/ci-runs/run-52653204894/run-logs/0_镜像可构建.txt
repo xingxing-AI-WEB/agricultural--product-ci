@@ -1,0 +1,263 @@
+﻿2026-12-30T01:18:00.4610476Z Current runner version: '2.338.2'
+2026-12-30T01:18:00.4629553Z ##[group]Runner Image Provisioner
+2026-12-30T01:18:00.4630198Z Hosted Compute Agent
+2026-12-30T01:18:00.4630581Z Version: 20261207.648
+2026-12-30T01:18:00.4630983Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-30T01:18:00.4631463Z Build Date: 2026-12-07T12:11:09Z
+2026-12-30T01:18:00.4631921Z Worker ID: {7969fcfe-2d55-4cd6-b0f2-e2a8ed8b8e96}
+2026-12-30T01:18:00.4632352Z Region: centralus
+2026-12-30T01:18:00.4632747Z Cloud: Azure
+2026-12-30T01:18:00.4633094Z ##[endgroup]
+2026-12-30T01:18:00.4633962Z ##[group]Operating System
+2026-12-30T01:18:00.4634375Z Ubuntu
+2026-12-30T01:18:00.4634698Z 26.04.1
+2026-12-30T01:18:00.4635067Z LTS
+2026-12-30T01:18:00.4635399Z ##[endgroup]
+2026-12-30T01:18:00.4636070Z ##[group]Runner Image
+2026-12-30T01:18:00.4636493Z Image: ubuntu-26.04
+2026-12-30T01:18:00.4636850Z Version: 20261214.36.1
+2026-12-30T01:18:00.4637686Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-30T01:18:00.4638593Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+2026-12-30T01:18:00.4639215Z ##[endgroup]
+2026-12-30T01:18:00.4640303Z ##[group]GITHUB_TOKEN Permissions
+2026-12-30T01:18:00.4641790Z Contents: read
+2026-12-30T01:18:00.4642167Z Metadata: read
+2026-12-30T01:18:00.4642637Z Packages: read
+2026-12-30T01:18:00.4642984Z ##[endgroup]
+2026-12-30T01:18:00.4644687Z Secret source: Actions
+2026-12-30T01:18:00.4645253Z Cache mode: write
+2026-12-30T01:18:00.4646079Z Prepare workflow directory
+2026-12-30T01:18:00.4894679Z Prepare all required actions
+2026-12-30T01:18:00.4947388Z Getting action download info
+2026-12-30T01:18:00.7816385Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-30T01:18:00.9650694Z Complete job name: 镜像可构建
+2026-12-30T01:18:01.0192090Z ##[group]Run actions/checkout@v4
+2026-12-30T01:18:01.0192656Z with:
+2026-12-30T01:18:01.0193000Z   repository: xingxing-AI-WEB/agricultural--product-ci
+2026-12-30T01:18:01.0195318Z   token: ***
+2026-12-30T01:18:01.0195863Z   ssh-strict: true
+2026-12-30T01:18:01.0196191Z   ssh-user: git
+2026-12-30T01:18:01.0196518Z   persist-credentials: true
+2026-12-30T01:18:01.0196804Z   clean: true
+2026-12-30T01:18:01.0197070Z   sparse-checkout-cone-mode: true
+2026-12-30T01:18:01.0197383Z   fetch-depth: 1
+2026-12-30T01:18:01.0197643Z   fetch-tags: false
+2026-12-30T01:18:01.0197904Z   show-progress: true
+2026-12-30T01:18:01.0198166Z   lfs: false
+2026-12-30T01:18:01.0198411Z   submodules: false
+2026-12-30T01:18:01.0198677Z   set-safe-directory: true
+2026-12-30T01:18:01.0198976Z   allow-unsafe-pr-checkout: false
+2026-12-30T01:18:01.0199437Z ##[endgroup]
+2026-12-30T01:18:01.0952245Z Syncing repository: xingxing-AI-WEB/agricultural--product-ci
+2026-12-30T01:18:01.0954100Z ##[group]Getting Git version info
+2026-12-30T01:18:01.0954911Z Working directory is '/home/runner/work/agricultural--product-ci/agricultural--product-ci'
+2026-12-30T01:18:01.0956213Z [command]/usr/bin/git version
+2026-12-30T01:18:01.0956673Z git version 2.56.1
+2026-12-30T01:18:01.0958606Z ##[endgroup]
+2026-12-30T01:18:01.0970501Z Temporarily overriding HOME='/home/runner/work/_temp/3dfa649a-8657-49c7-8b9a-7de1ceab88d4' before making global git config changes
+2026-12-30T01:18:01.0971845Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-30T01:18:01.0975529Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/agricultural--product-ci/agricultural--product-ci
+2026-12-30T01:18:01.1043443Z Deleting the contents of '/home/runner/work/agricultural--product-ci/agricultural--product-ci'
+2026-12-30T01:18:01.1046467Z ##[group]Initializing the repository
+2026-12-30T01:18:01.1050548Z [command]/usr/bin/git init /home/runner/work/agricultural--product-ci/agricultural--product-ci
+2026-12-30T01:18:01.1183762Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-30T01:18:01.1184970Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-30T01:18:01.1186299Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-30T01:18:01.1187318Z hint: call:
+2026-12-30T01:18:01.1187709Z hint:
+2026-12-30T01:18:01.1188389Z hint: 	git config --global init.defaultBranch <name>
+2026-12-30T01:18:01.1189094Z hint:
+2026-12-30T01:18:01.1189671Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-30T01:18:01.1190668Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-30T01:18:01.1191562Z hint:
+2026-12-30T01:18:01.1192093Z hint: 	git branch -m <name>
+2026-12-30T01:18:01.1192665Z hint:
+2026-12-30T01:18:01.1193244Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-30T01:18:01.1196303Z Initialized empty Git repository in /home/runner/work/agricultural--product-ci/agricultural--product-ci/.git/
+2026-12-30T01:18:01.1227921Z [command]/usr/bin/git remote add origin https://github.com/xingxing-AI-WEB/agricultural--product-ci
+2026-12-30T01:18:01.1302164Z ##[endgroup]
+2026-12-30T01:18:01.1303000Z ##[group]Disabling automatic garbage collection
+2026-12-30T01:18:01.1306253Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-30T01:18:01.1347233Z ##[endgroup]
+2026-12-30T01:18:01.1348080Z ##[group]Setting up auth
+2026-12-30T01:18:01.1354682Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-30T01:18:01.1405764Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-30T01:18:01.1811826Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-30T01:18:01.1841762Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-30T01:18:01.2077070Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-30T01:18:01.2106925Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-30T01:18:01.2343581Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-30T01:18:01.2382419Z ##[endgroup]
+2026-12-30T01:18:01.2383192Z ##[group]Fetching the repository
+2026-12-30T01:18:01.2390674Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +e9ac24e32e9cb751916a399a3a5cf51ca0dee7bc:refs/remotes/pull/1/merge
+2026-12-30T01:18:03.3143001Z From https://github.com/xingxing-AI-WEB/agricultural--product-ci
+2026-12-30T01:18:03.3144573Z  * [new ref]         e9ac24e32e9cb751916a399a3a5cf51ca0dee7bc -> pull/1/merge
+2026-12-30T01:18:03.3151372Z ##[endgroup]
+2026-12-30T01:18:03.3152411Z ##[group]Determining the checkout info
+2026-12-30T01:18:03.3153732Z ##[endgroup]
+2026-12-30T01:18:03.3157418Z [command]/usr/bin/git sparse-checkout disable
+2026-12-30T01:18:03.3233602Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-30T01:18:03.3260937Z ##[group]Checking out the ref
+2026-12-30T01:18:03.3262577Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/1/merge
+2026-12-30T01:18:03.6073374Z Note: switching to 'refs/remotes/pull/1/merge'.
+2026-12-30T01:18:03.6074635Z 
+2026-12-30T01:18:03.6074886Z You are in 'detached HEAD' state. You can look around, make experimental
+2026-12-30T01:18:03.6075410Z changes and commit them, and you can discard any commits you make in this
+2026-12-30T01:18:03.6076103Z state without impacting any branches by switching back to a branch.
+2026-12-30T01:18:03.6076462Z 
+2026-12-30T01:18:03.6076763Z If you want to create a new branch to retain commits you create, you may
+2026-12-30T01:18:03.6077261Z do so (now or later) by using -c with the switch command. Example:
+2026-12-30T01:18:03.6077844Z 
+2026-12-30T01:18:03.6077972Z   git switch -c <new-branch-name>
+2026-12-30T01:18:03.6078173Z 
+2026-12-30T01:18:03.6078315Z Or undo this operation with:
+2026-12-30T01:18:03.6078483Z 
+2026-12-30T01:18:03.6078575Z   git switch -
+2026-12-30T01:18:03.6078687Z 
+2026-12-30T01:18:03.6078886Z Turn off this advice by setting config variable advice.detachedHead to false
+2026-12-30T01:18:03.6079085Z 
+2026-12-30T01:18:03.6079330Z HEAD is now at e9ac24e Merge b56db245620bc8c51c3f3db5f3a87e2064d8eeb2 into 6c9269730f0f60603ea025bf58509b369a669698
+2026-12-30T01:18:03.6107552Z ##[endgroup]
+2026-12-30T01:18:03.6153889Z [command]/usr/bin/git log -1 --format=%H
+2026-12-30T01:18:03.6177963Z e9ac24e32e9cb751916a399a3a5cf51ca0dee7bc
+2026-12-30T01:18:03.6359052Z ##[group]Run docker build -f server/Dockerfile -t xiangzhu-server:ci .
+2026-12-30T01:18:03.6359437Z [36;1mdocker build -f server/Dockerfile -t xiangzhu-server:ci .[0m
+2026-12-30T01:18:03.6395180Z shell: /usr/bin/bash -e {0}
+2026-12-30T01:18:03.6395402Z ##[endgroup]
+2026-12-30T01:18:04.1337547Z #0 building with "default" instance using docker driver
+2026-12-30T01:18:04.1337862Z 
+2026-12-30T01:18:04.1338013Z #1 [internal] load build definition from Dockerfile
+2026-12-30T01:18:04.1339104Z #1 transferring dockerfile: 1.70kB done
+2026-12-30T01:18:04.1339443Z #1 DONE 0.0s
+2026-12-30T01:18:04.1340243Z 
+2026-12-30T01:18:04.1340723Z #2 [auth] library/node:pull token for registry-1.docker.io
+2026-12-30T01:18:04.2845325Z #2 DONE 0.0s
+2026-12-30T01:18:04.2845501Z 
+2026-12-30T01:18:04.2845860Z #3 [internal] load metadata for docker.io/library/node:22-alpine
+2026-12-30T01:18:04.6448432Z #3 DONE 0.6s
+2026-12-30T01:18:04.7495971Z 
+2026-12-30T01:18:04.7496870Z #4 [internal] load .dockerignore
+2026-12-30T01:18:04.7498577Z #4 transferring context: 154B done
+2026-12-30T01:18:04.7498911Z #4 DONE 0.0s
+2026-12-30T01:18:04.7499068Z 
+2026-12-30T01:18:04.7499130Z #5 [internal] load build context
+2026-12-30T01:18:04.7499573Z #5 transferring context: 5.10MB 0.0s done
+2026-12-30T01:18:04.7499765Z #5 DONE 0.1s
+2026-12-30T01:18:04.7499835Z 
+2026-12-30T01:18:04.7500112Z #6 [deps 1/4] FROM docker.io/library/node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+2026-12-30T01:18:04.7500709Z #6 resolve docker.io/library/node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 0.0s done
+2026-12-30T01:18:04.7501260Z #6 sha256:b010ad9adf5f04721b3d939e2f79006fb3dd308516cd46b158ea4a160e6b619b 443B / 443B 0.0s done
+2026-12-30T01:18:04.8653981Z #6 sha256:34f7e5454db8005f1bf9cb55b9ae2c677913e09b69ffe9ff96b079a45ccc01ec 1.26MB / 1.26MB 0.1s done
+2026-12-30T01:18:05.0199571Z #6 extracting sha256:da0a1c98e295b19bf90c5840431e659b00b7b814a34fb0f154b38040131cf2a1
+2026-12-30T01:18:05.0200323Z #6 extracting sha256:da0a1c98e295b19bf90c5840431e659b00b7b814a34fb0f154b38040131cf2a1 0.1s done
+2026-12-30T01:18:05.0200897Z #6 sha256:25ad975b7712601868a3a575df797d4f90fd9a626aae8f4696e85363030992ae 46.14MB / 56.41MB 0.3s
+2026-12-30T01:18:05.1707897Z #6 sha256:25ad975b7712601868a3a575df797d4f90fd9a626aae8f4696e85363030992ae 56.41MB / 56.41MB 0.5s
+2026-12-30T01:18:05.3152559Z #6 sha256:25ad975b7712601868a3a575df797d4f90fd9a626aae8f4696e85363030992ae 56.41MB / 56.41MB 0.6s done
+2026-12-30T01:18:05.4687577Z #6 extracting sha256:25ad975b7712601868a3a575df797d4f90fd9a626aae8f4696e85363030992ae
+2026-12-30T01:18:06.2846582Z #6 extracting sha256:25ad975b7712601868a3a575df797d4f90fd9a626aae8f4696e85363030992ae 1.0s done
+2026-12-30T01:18:06.2849445Z #6 DONE 1.6s
+2026-12-30T01:18:06.4349641Z 
+2026-12-30T01:18:06.4350394Z #6 [deps 1/4] FROM docker.io/library/node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+2026-12-30T01:18:06.4350952Z #6 extracting sha256:34f7e5454db8005f1bf9cb55b9ae2c677913e09b69ffe9ff96b079a45ccc01ec
+2026-12-30T01:18:06.5560320Z #6 extracting sha256:34f7e5454db8005f1bf9cb55b9ae2c677913e09b69ffe9ff96b079a45ccc01ec 0.3s done
+2026-12-30T01:18:06.5560852Z #6 DONE 1.9s
+2026-12-30T01:18:06.7268954Z 
+2026-12-30T01:18:06.7269440Z #6 [deps 1/4] FROM docker.io/library/node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+2026-12-30T01:18:06.7269968Z #6 extracting sha256:b010ad9adf5f04721b3d939e2f79006fb3dd308516cd46b158ea4a160e6b619b 0.0s done
+2026-12-30T01:18:06.7270225Z #6 DONE 1.9s
+2026-12-30T01:18:06.7270300Z 
+2026-12-30T01:18:06.7270356Z #7 [deps 2/4] WORKDIR /app
+2026-12-30T01:18:11.1547947Z #7 DONE 4.6s
+2026-12-30T01:18:11.3218500Z 
+2026-12-30T01:18:11.3219174Z #8 [deps 3/4] COPY server/package.json server/package-lock.json ./
+2026-12-30T01:18:11.3219575Z #8 DONE 0.0s
+2026-12-30T01:18:11.3219688Z 
+2026-12-30T01:18:11.3219817Z #9 [deps 4/4] RUN npm ci --omit=dev
+2026-12-30T01:18:12.2059892Z #9 0.864 
+2026-12-30T01:18:12.2060778Z #9 0.864 added 12 packages, and audited 13 packages in 643ms
+2026-12-30T01:18:12.2061499Z #9 0.864 
+2026-12-30T01:18:12.2061900Z #9 0.864 3 packages are looking for funding
+2026-12-30T01:18:12.2062197Z #9 0.864   run `npm fund` for details
+2026-12-30T01:18:12.2062435Z #9 0.868 
+2026-12-30T01:18:12.2062612Z #9 0.868 1 high severity vulnerability
+2026-12-30T01:18:12.2062807Z #9 0.868 
+2026-12-30T01:18:12.2062921Z #9 0.868 To address all issues, run:
+2026-12-30T01:18:12.2063076Z #9 0.868   npm audit fix
+2026-12-30T01:18:12.2063206Z #9 0.868 
+2026-12-30T01:18:12.2063327Z #9 0.868 Run `npm audit` for details.
+2026-12-30T01:18:12.2063476Z #9 0.869 npm notice
+2026-12-30T01:18:12.2063722Z #9 0.869 npm notice New major version of npm available! 10.9.9 -> 12.2.3
+2026-12-30T01:18:12.2064033Z #9 0.869 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+2026-12-30T01:18:12.2064296Z #9 0.869 npm notice To update run: npm install -g npm@12.2.3
+2026-12-30T01:18:12.2064476Z #9 0.869 npm notice
+2026-12-30T01:18:12.3777810Z #9 ...
+2026-12-30T01:18:12.3777970Z 
+2026-12-30T01:18:12.3778109Z #10 [stage-1  3/12] RUN apk add --no-cache mysql-client tzdata
+2026-12-30T01:18:12.3778595Z #10 0.602 (1/7) Installing mariadb-common (11.8.10-r0)
+2026-12-30T01:18:12.3778836Z #10 0.632 (2/7) Installing ncurses-terminfo-base (6.6_p20261114-r0)
+2026-12-30T01:18:12.3779135Z #10 0.650 (3/7) Installing libncursesw (6.6_p20261114-r0)
+2026-12-30T01:18:12.3779438Z #10 0.670 (4/7) Installing pcre2 (10.49-r0)
+2026-12-30T01:18:12.3779717Z #10 0.690 (5/7) Installing mariadb-client (11.8.10-r0)
+2026-12-30T01:18:12.3780012Z #10 0.825 (6/7) Installing mysql-client (11.8.10-r0)
+2026-12-30T01:18:12.3780289Z #10 0.825 (7/7) Installing tzdata (2026f-r0)
+2026-12-30T01:18:12.3780556Z #10 0.894 Executing busybox-1.38.0-r9.trigger
+2026-12-30T01:18:12.3780806Z #10 0.900 OK: 51.8 MiB in 26 packages
+2026-12-30T01:18:12.3781031Z #10 DONE 1.2s
+2026-12-30T01:18:12.4800453Z 
+2026-12-30T01:18:12.4801325Z #9 [deps 4/4] RUN npm ci --omit=dev
+2026-12-30T01:18:12.4801706Z #9 DONE 1.2s
+2026-12-30T01:18:12.4823135Z 
+2026-12-30T01:18:12.4823599Z #11 [stage-1  4/12] COPY --from=deps /app/node_modules ./node_modules
+2026-12-30T01:18:12.4823848Z #11 DONE 0.1s
+2026-12-30T01:18:12.4823922Z 
+2026-12-30T01:18:12.4824063Z #12 [stage-1  5/12] COPY server/package.json ./
+2026-12-30T01:18:12.4824443Z #12 DONE 0.0s
+2026-12-30T01:18:12.7283543Z 
+2026-12-30T01:18:12.7283947Z #13 [stage-1  6/12] COPY server/src ./src
+2026-12-30T01:18:12.7284283Z #13 DONE 0.0s
+2026-12-30T01:18:12.7286903Z 
+2026-12-30T01:18:12.7287132Z #14 [stage-1  7/12] COPY server/tools ./tools
+2026-12-30T01:18:12.7287329Z #14 DONE 0.0s
+2026-12-30T01:18:12.7287405Z 
+2026-12-30T01:18:12.7287466Z #15 [stage-1  8/12] COPY server/sql ./sql
+2026-12-30T01:18:12.7287617Z #15 DONE 0.0s
+2026-12-30T01:18:12.7287689Z 
+2026-12-30T01:18:12.7287768Z #16 [stage-1  9/12] COPY server/scripts ./scripts
+2026-12-30T01:18:12.7287934Z #16 DONE 0.0s
+2026-12-30T01:18:12.7287997Z 
+2026-12-30T01:18:12.7288121Z #17 [stage-1 10/12] COPY server/.env.example ./.env.example
+2026-12-30T01:18:12.7288297Z #17 DONE 0.0s
+2026-12-30T01:18:12.7288359Z 
+2026-12-30T01:18:12.7288439Z #18 [stage-1 11/12] COPY wx-app/assets ./wx-app/assets
+2026-12-30T01:18:12.7288605Z #18 DONE 0.0s
+2026-12-30T01:18:12.7288933Z 
+2026-12-30T01:18:12.7289149Z #19 [stage-1 12/12] RUN mkdir -p backups data logs admin/dist && chown -R node:node /app
+2026-12-30T01:18:13.0045209Z #19 DONE 0.4s
+2026-12-30T01:18:13.1570986Z 
+2026-12-30T01:18:13.1571785Z #20 exporting to image
+2026-12-30T01:18:13.1572093Z #20 exporting layers
+2026-12-30T01:18:13.9461657Z #20 exporting layers 0.9s done
+2026-12-30T01:18:14.1196194Z #20 exporting manifest sha256:b082829af6cac19baa1bfa8ffdf93ba0a0f463a9858affbb611a9033a84526c2 done
+2026-12-30T01:18:14.1196938Z #20 exporting config sha256:1e774add3573cc6ccc2cdbe0a7daa869f92ad3ade74c2df4814e4eb1be1d901a done
+2026-12-30T01:18:14.1197610Z #20 exporting attestation manifest sha256:c099c4853917787ed02eb9a430b584372684be78896bdf5817b0090cff04dc98 done
+2026-12-30T01:18:14.1198518Z #20 exporting manifest list sha256:6da4724576756643fae7c4118bdb466c7dcb402a2215b61b91e6e9a1273c6a0b done
+2026-12-30T01:18:14.1198975Z #20 naming to docker.io/library/xiangzhu-server:ci done
+2026-12-30T01:18:14.1199282Z #20 unpacking to docker.io/library/xiangzhu-server:ci
+2026-12-30T01:18:14.2999040Z #20 unpacking to docker.io/library/xiangzhu-server:ci 0.3s done
+2026-12-30T01:18:14.3567839Z #20 DONE 1.3s
+2026-12-30T01:18:14.3669796Z Post job cleanup.
+2026-12-30T01:18:14.4244073Z [command]/usr/bin/git version
+2026-12-30T01:18:14.4277631Z git version 2.56.1
+2026-12-30T01:18:14.4300853Z Temporarily overriding HOME='/home/runner/work/_temp/75a66cde-6ae0-443d-971a-c527581925fb' before making global git config changes
+2026-12-30T01:18:14.4301838Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-30T01:18:14.4304071Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/agricultural--product-ci/agricultural--product-ci
+2026-12-30T01:18:14.4336617Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-30T01:18:14.4365126Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-30T01:18:14.4643416Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-30T01:18:14.4667712Z http.https://github.com/.extraheader
+2026-12-30T01:18:14.4675563Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-30T01:18:14.4721452Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-30T01:18:14.4983325Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-30T01:18:14.5012763Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-30T01:18:14.5366288Z Cleaning up orphan processes
+2026-12-30T01:18:14.5682881Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

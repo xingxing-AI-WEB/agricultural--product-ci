@@ -784,6 +784,7 @@ CREATE TABLE IF NOT EXISTS `admin_users` (
   `fail_count`      INT NOT NULL DEFAULT 0 COMMENT '连续登录失败次数（≥5 锁定）',
   `locked_until`    BIGINT NOT NULL DEFAULT 0 COMMENT '锁定到期时间（毫秒时间戳）',
   `password_updated_at` VARCHAR(32) NOT NULL DEFAULT '' COMMENT '密码最近修改时间',
+  `token_version` INT NOT NULL DEFAULT 0 COMMENT 'JWT 会话版本；退出/改密递增后旧 admin token 失效',
   /*
    * 一次性激活码（2026-11-05）：审核通过自动开通的商家账号 **不落密码**，
    * 由商家自己拿码设密码 —— 早期靠线下口头发放 123456，等于任何人都能登进别人家的店。
@@ -1598,4 +1599,10 @@ CREATE TABLE IF NOT EXISTS `platform_settings` (
   `service_qr_url`         VARCHAR(512) NOT NULL DEFAULT '' COMMENT '客服二维码图片地址',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB COMMENT='平台设置（单行）';
+
+CREATE TABLE IF NOT EXISTS `schema_migrations` (
+  `version`      VARCHAR(128) NOT NULL,
+  `applied_at`   BIGINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (`version`)
+) ENGINE=InnoDB COMMENT='已执行数据库迁移记录（tools/migrate_all.js）';
 

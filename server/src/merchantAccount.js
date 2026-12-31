@@ -213,6 +213,7 @@ function activate(d, accountName, code, passwordHash) {
   account.failCount = 0;
   account.lockedUntil = 0;
   account.passwordUpdatedAt = require('./util').formatTime(Date.now(), 'YYYY-MM-DD HH:mm:ss');
+  account.tokenVersion = Number(account.tokenVersion || 0) + 1;
   return account;
 }
 

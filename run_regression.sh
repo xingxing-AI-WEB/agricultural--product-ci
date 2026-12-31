@@ -4,6 +4,22 @@ set -u
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 export NODE_ENV=test
+# Hermetic：门禁不依赖本机 .env 的 OSS/CDN 配置；否则签名 URL 会让本地文件断言随机红。
+export ALIYUN_OSS_BUCKET=''
+export ALIYUN_OSS_ACCESS_KEY_ID=''
+export ALIYUN_OSS_ACCESS_KEY_SECRET=''
+export ALIYUN_OSS_PUBLIC_BASE=''
+export XZ_PUBLIC_BASE_URL=''
+# 微信登录也走确定性的测试 openid，避免本机 .env 的真实 WX 凭据让门禁请求微信接口。
+export WX_APPID=''
+export WX_SECRET=''
+export XZ_FORCE_MP_DEMO_LOGIN=1
+# Windows 下 esbuild 删除临时目录会受 ACL 影响；把门禁临时目录固定到仓库内。
+TMPROOT="$ROOT/.scratch/regression-tmp"
+mkdir -p "$TMPROOT"
+if command -v cygpath >/dev/null 2>&1; then
+  export TEMP="$(cygpath -w "$TMPROOT")" TMP="$(cygpath -w "$TMPROOT")"
+fi
 # 门禁必须是确定性的：server/.env 一旦配了 XZ_PAY_MODE=wechat，config.js 会优先取它，
 # 于是 mock 用例真去打微信退款接口（404 订单不存在）、演示下单被真实支付拦截，
 # 门禁红得莫名其妙。这里强制 mock，真实支付链路由 production_preflight 与线上验证负责。
@@ -446,7 +462,7 @@ echo ">>> [START] MySQL shop license schema (DB_NAME=$LICENSE_DB)" | tee -a "$LO
   cd "$ROOT/server"
   # 必须显式带 DB_DRIVER=mysql：首次建库时若依赖默认值，reset() 会静默写不进种子
   # （2026-11-20 实测踩到，setup_mysql 已加自检兜底）
-  DB_DRIVER=mysql DB_NAME="$LICENSE_DB" timeout 240 node tools/setup_mysql.js 2>&1
+  DB_DRIVER=mysql DB_NAME="$LICENSE_DB" timeout 240 node tools/setup_mysql.js --reset --force 2>&1
 ) | tee -a "$LOG"
 LICENSE_SETUP_RC=${PIPESTATUS[0]}
 if [ "$LICENSE_SETUP_RC" -eq 0 ]; then
@@ -530,7 +546,7 @@ if [ "$MYSQL_FULL" -eq 1 ] && [ "$MYSQL_READY" -eq 1 ]; then
   echo ">>> [START] MySQL wx e2e schema (DB_NAME=$WX_E2E_DB)" | tee -a "$LOG"
   (
     cd "$ROOT/server"
-    DB_DRIVER=mysql DB_NAME="$WX_E2E_DB" timeout 300 node tools/setup_mysql.js 2>&1
+    DB_DRIVER=mysql DB_NAME="$WX_E2E_DB" timeout 300 node tools/setup_mysql.js --reset --force 2>&1
   ) | tee -a "$LOG"
   WX_E2E_SCHEMA_RC=${PIPESTATUS[0]}
   if [ "$WX_E2E_SCHEMA_RC" -eq 0 ]; then

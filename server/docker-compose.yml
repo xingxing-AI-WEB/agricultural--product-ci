@@ -35,7 +35,9 @@ services:
       retries: 20
 
   app:
-    build: .
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
     restart: unless-stopped
     env_file: .env
     environment:
@@ -62,7 +64,9 @@ services:
 
   # 定时备份：默认每天 03:00，可用 XZ_BACKUP_CRON / XZ_BACKUP_INTERVAL_HOURS 调整
   backup:
-    build: .
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
     restart: unless-stopped
     env_file: .env
     environment:
@@ -81,12 +85,14 @@ services:
 
   # 可选：监控告警常驻进程（不启动也能跑，只是没人盯着）
   monitor:
-    build: .
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
     restart: unless-stopped
     env_file: .env
     environment:
       # monitor 是独立容器，127.0.0.1 指向自己，必须走服务名 app
-      XZ_MONITOR_URL: http://app:8080/api/health
+      XZ_MONITOR_URL: http://app:8080/api/health/detail
       XZ_ALERT_WEBHOOK: ${XZ_ALERT_WEBHOOK:-}
     volumes:
       - ./logs:/app/logs
@@ -96,15 +102,17 @@ services:
       app:
         condition: service_started
 
-  # 首次部署专用：显式 --profile init 才会跑，默认 up 不会启动，避免误清库
+  # 首次部署专用：显式 --profile init 才会跑；--init 只给空库灌种子，重复执行不会清库
   init:
-    build: .
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
     profiles: ["init"]
     env_file: .env
     environment:
       DB_HOST: db
       DB_PORT: "3306"
-    command: ["node", "tools/setup_mysql.js"]
+    command: ["node", "tools/setup_mysql.js", "--init"]
     depends_on:
       db:
         condition: service_healthy

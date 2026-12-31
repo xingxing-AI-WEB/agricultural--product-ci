@@ -12,6 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const { securityHeaders } = require('./http');
+const mediaSign = require('./mediaSign');
 
 const ROOT = process.env.XZ_STATIC_DIR || path.join(__dirname, '..', '..', 'admin', 'dist');
 
@@ -153,8 +154,8 @@ function safeResolve(root, urlPath) {
  * Serve `/assets/*` from the shared asset root (mini program assets).
  * @returns {boolean} true when the response has been sent
  */
-function sendFile(req, res, target, maxAge) {
-  const body = fs.readFileSync(target);
+function sendFile(req, res, target, maxAge, cacheControl) {
+  const stat = fs.statSync(target);
   /*
    * 合并两边：
    *   - 类型判定用 D 的 mimeOf（扩展名缺失/不认识时按魔数嗅探，避免 mp4 被当成
@@ -163,14 +164,22 @@ function sendFile(req, res, target, maxAge) {
    *   - 但媒体还要额外的 CORS 头（MEDIA_HEADERS），否则微信开发者工具里
    *     `<video>` 以 XHR 取流会报 MEDIA_ELEMENT_ERROR: Format error（视频全黑）。
    * 两套头的 key 不重叠，合并即可，谁都不用牺牲。
+   *
+   * 大文件改为流式输出，避免静态资源请求把整个文件读进内存。
    */
   res.writeHead(200, Object.assign({
     'Content-Type': mimeOf(target),
-    'Content-Length': body.length,
+    'Content-Length': stat.size,
     'Accept-Ranges': 'bytes',
-    'Cache-Control': 'public, max-age=' + maxAge,
+    'Cache-Control': cacheControl || ('public, max-age=' + maxAge),
   }, MEDIA_HEADERS, securityHeaders()));
-  res.end(req.method === 'HEAD' ? undefined : body);
+  if (req.method === 'HEAD') {
+    res.end();
+    return true;
+  }
+  const stream = fs.createReadStream(target);
+  stream.on('error', function () { res.destroy(); });
+  stream.pipe(res);
   return true;
 }
 
@@ -179,8 +188,19 @@ function sendFile(req, res, target, maxAge) {
  * mp4 故事视频较大：支持 Range（206 分段），否则 video 组件拖动进度条会卡死。
  * @returns {boolean} true when the response has been sent
  */
-function serveUpload(req, res, urlPath) {
+function serveUpload(req, res, urlPath, searchParams) {
   if (urlPath.indexOf(UPLOAD_PREFIX) !== 0) return false;
+  const privateFile = mediaSign.isPrivateMedia(urlPath);
+  if (privateFile) {
+    const qs = searchParams && searchParams.toString ? searchParams.toString() : '';
+    const signed = urlPath + (qs ? '?' + qs : '');
+    if (!mediaSign.verifyUrl(signed)) {
+      logAccess(req, 403, 'invalid signature ' + urlPath);
+      res.writeHead(403, Object.assign({ 'Content-Type': 'text/plain; charset=utf-8' }, securityHeaders()));
+      res.end('媒体访问链接已失效，请重试');
+      return true;
+    }
+  }
 
   // 跨域预检：模拟器以 XHR 取流时会先发 OPTIONS，直接放行
   if (req.method === 'OPTIONS') {
@@ -217,7 +237,7 @@ function serveUpload(req, res, urlPath) {
       'Content-Range': 'bytes ' + start + '-' + end + '/' + stat.size,
       'Accept-Ranges': 'bytes',
       'Content-Length': end - start + 1,
-      'Cache-Control': 'public, max-age=86400',
+      'Cache-Control': privateFile ? 'private, no-store' : 'public, max-age=86400',
     }, MEDIA_HEADERS, securityHeaders()));
     if (req.method === 'HEAD') {
       res.end();
@@ -228,7 +248,7 @@ function serveUpload(req, res, urlPath) {
   }
 
   logAccess(req, 200, 'full');
-  return sendFile(req, res, target, 86400);
+  return sendFile(req, res, target, 86400, privateFile ? 'private, no-store' : null);
 }
 
 function serveAsset(req, res, urlPath) {

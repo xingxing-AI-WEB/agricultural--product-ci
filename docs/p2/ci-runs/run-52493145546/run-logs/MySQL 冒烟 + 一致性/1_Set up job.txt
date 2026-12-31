@@ -1,0 +1,34 @@
+﻿2026-12-29T09:39:59.2998032Z Current runner version: '2.338.2'
+2026-12-29T09:39:59.3025805Z ##[group]Runner Image Provisioner
+2026-12-29T09:39:59.3026811Z Hosted Compute Agent
+2026-12-29T09:39:59.3027479Z Version: 20261207.648
+2026-12-29T09:39:59.3028104Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-29T09:39:59.3028883Z Build Date: 2026-12-07T12:11:09Z
+2026-12-29T09:39:59.3029561Z Worker ID: {33353d6f-b79b-406e-8078-474f3078d86f}
+2026-12-29T09:39:59.3030610Z Region: westus
+2026-12-29T09:39:59.3031308Z Cloud: Azure
+2026-12-29T09:39:59.3031889Z ##[endgroup]
+2026-12-29T09:39:59.3033512Z ##[group]Operating System
+2026-12-29T09:39:59.3034176Z Ubuntu
+2026-12-29T09:39:59.3034684Z 26.04.1
+2026-12-29T09:39:59.3035307Z LTS
+2026-12-29T09:39:59.3035814Z ##[endgroup]
+2026-12-29T09:39:59.3036405Z ##[group]Runner Image
+2026-12-29T09:39:59.3037021Z Image: ubuntu-26.04
+2026-12-29T09:39:59.3037588Z Version: 20261214.36.1
+2026-12-29T09:39:59.3038759Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-29T09:39:59.3040713Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+2026-12-29T09:39:59.3041714Z ##[endgroup]
+2026-12-29T09:39:59.3042991Z ##[group]GITHUB_TOKEN Permissions
+2026-12-29T09:39:59.3045080Z Contents: read
+2026-12-29T09:39:59.3045747Z Metadata: read
+2026-12-29T09:39:59.3046461Z Packages: read
+2026-12-29T09:39:59.3047021Z ##[endgroup]
+2026-12-29T09:39:59.3049477Z Secret source: Actions
+2026-12-29T09:39:59.3050704Z Cache mode: write
+2026-12-29T09:39:59.3051612Z Prepare workflow directory
+2026-12-29T09:39:59.3546929Z Prepare all required actions
+2026-12-29T09:39:59.3620532Z Getting action download info
+2026-12-29T09:39:59.7881524Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-29T09:39:59.9046440Z Download action repository 'actions/setup-node@v4' (SHA:49933ea5288caeca8642d1e84afbd3f7d6820020)
+2026-12-29T09:40:00.1165731Z Complete job name: MySQL 冒烟 + 一致性

@@ -15,11 +15,9 @@ export const BIZ = {
   /** 列表分页 */
   PAGE_SIZE: 20,
   /**
-   * QA 严重项：与 server/src/rules.js 的 MAX_PAGE_SIZE(50) 对齐。
-   * 此前写 100，服务端 paginate 静默截到 50 —— 前端以为拿到 100 条、下拉以为能选 200 个，
-   * 实际都只有前 50。单一来源必须与服务端一致。
+   * 与 server/src/rules.js 的 MAX_PAGE_SIZE(100) 对齐；服务端分页上限是唯一真相。
    */
-  MAX_PAGE_SIZE: 50,
+  MAX_PAGE_SIZE: 100,
   /** 导出同步上限（超出走异步任务） */
   EXPORT_SYNC_LIMIT: 50000,
   /** Banner 规格（主文档 Q20 待设计确认，先按默认常量） */

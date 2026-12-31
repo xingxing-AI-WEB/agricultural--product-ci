@@ -1,0 +1,26 @@
+﻿2026-12-30T01:17:26.3460704Z ##[group]Run actions/setup-node@v4
+2026-12-30T01:17:26.3461268Z with:
+2026-12-30T01:17:26.3461745Z   node-version: 22
+2026-12-30T01:17:26.3462229Z   cache: npm
+2026-12-30T01:17:26.3462741Z   cache-dependency-path: server/package-lock.json
+2026-12-30T01:17:26.3463296Z   always-auth: false
+2026-12-30T01:17:26.3463784Z   check-latest: false
+2026-12-30T01:17:26.3465595Z   token: ***
+2026-12-30T01:17:26.3466271Z ##[endgroup]
+2026-12-30T01:17:26.4793935Z Found in cache @ /opt/hostedtoolcache/node/22.24.0/x64
+2026-12-30T01:17:26.4796171Z (node:2131) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-30T01:17:26.4798125Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-30T01:17:26.4799226Z ##[group]Environment details
+2026-12-30T01:17:30.1664811Z node: v22.24.0
+2026-12-30T01:17:30.1665262Z npm: 10.9.9
+2026-12-30T01:17:30.1665484Z yarn: 1.22.22
+2026-12-30T01:17:30.1666966Z ##[endgroup]
+2026-12-30T01:17:30.1679077Z [command]/opt/hostedtoolcache/node/22.24.0/x64/bin/npm config get cache
+2026-12-30T01:17:30.5683761Z /home/runner/.npm
+2026-12-30T01:17:30.7458983Z Cache hit for: node-cache-Linux-x64-npm-dbe8f5b6ca47e347bc2e80a916803cf4fc4d47057a22c84e76d28029072d861c
+2026-12-30T01:17:30.7519224Z (node:2131) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-30T01:17:31.1011268Z Received 1130410 of 1130410 (100.0%), 5.0 MBs/sec
+2026-12-30T01:17:31.1011769Z Cache Size: ~1 MB (1130410 B)
+2026-12-30T01:17:31.1027391Z [command]/usr/bin/tar -xf /home/runner/work/_temp/79fc9481-62d1-4b33-b5e4-bbd903ed088a/cache.tzst -P -C /home/runner/work/agricultural--product-ci/agricultural--product-ci --use-compress-program unzstd
+2026-12-30T01:17:31.1108749Z Cache restored successfully
+2026-12-30T01:17:31.1112270Z Cache restored from key: node-cache-Linux-x64-npm-dbe8f5b6ca47e347bc2e80a916803cf4fc4d47057a22c84e76d28029072d861c

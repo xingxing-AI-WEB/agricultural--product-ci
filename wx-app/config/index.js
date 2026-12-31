@@ -57,7 +57,7 @@ const config = {
   request: {
     timeout: 15000,
     pageSize: 10,
-    maxPageSize: 50,
+    maxPageSize: 100,
   },
 };
 

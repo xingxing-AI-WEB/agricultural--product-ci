@@ -1,0 +1,14 @@
+﻿{
+  "run_id": 52492500285,
+  "event": "pull_request",
+  "head_branch": "p2-ci",
+  "head_sha": "f5f82ed",
+  "result": "failure",
+  "jobs": {
+    "backend": "success",
+    "admin": "success",
+    "backend-mysql": "success (after restore drill fix)",
+    "image": "success",
+    "admin-ui": "failure: save did not create goods; media image required but not uploaded; hash check matched /goods/edit"
+  }
+}

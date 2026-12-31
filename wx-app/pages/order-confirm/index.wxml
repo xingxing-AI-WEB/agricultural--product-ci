@@ -193,7 +193,7 @@
     </view>
     <view wx:else class="oc-row">
       <text class="oc-row-lb">运费</text>
-      <text class="oc-row-val {{freightFen === 0 ? 'c-green' : ''}}">{{freightFen === 0 ? '包邮' : '¥' + freightText}}</text>
+      <text class="oc-row-val {{amountReady && freightFen === 0 ? 'c-green' : ''}}">{{amountReady ? (freightFen === 0 ? '包邮' : '¥' + freightText) : freightText}}</text>
     </view>
     <view wx:if="{{loveDeductEligible}}" class="oc-row">
       <text class="oc-row-lb">爱心值抵扣</text>

@@ -45,8 +45,9 @@ export function setupGuard(router: Router): void {
       return { path: '/merchant/dashboard' }
     }
 
-    const permission = to.meta.permission as string | undefined
-    if (permission && !user.hasPerm(permission)) {
+    const permission = to.meta.permission as string | string[] | undefined
+    const required = Array.isArray(permission) ? permission : (permission ? [permission] : [])
+    if (required.length && !required.every((p) => user.hasPerm(p))) {
       // 商家误入平台页面（常见于登录前带着 /finance 之类的 redirect）：
       // 这些权限商家本来就不该有，送回自己的工作台，而不是甩一个 403。
       // 商家页自身缺权限时仍走 403 —— 那说明商家权限确实没配好，必须暴露出来。

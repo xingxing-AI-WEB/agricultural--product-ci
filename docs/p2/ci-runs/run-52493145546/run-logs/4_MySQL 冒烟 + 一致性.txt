@@ -1,0 +1,821 @@
+2026-12-29T09:39:59.2998746Z Current runner version: '2.338.2'
+2026-12-29T09:39:59.3025833Z ##[group]Runner Image Provisioner
+2026-12-29T09:39:59.3026819Z Hosted Compute Agent
+2026-12-29T09:39:59.3027483Z Version: 20261207.648
+2026-12-29T09:39:59.3028108Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-29T09:39:59.3028886Z Build Date: 2026-12-07T12:11:09Z
+2026-12-29T09:39:59.3029565Z Worker ID: {33353d6f-b79b-406e-8078-474f3078d86f}
+2026-12-29T09:39:59.3030619Z Region: westus
+2026-12-29T09:39:59.3031347Z Cloud: Azure
+2026-12-29T09:39:59.3031892Z ##[endgroup]
+2026-12-29T09:39:59.3033527Z ##[group]Operating System
+2026-12-29T09:39:59.3034180Z Ubuntu
+2026-12-29T09:39:59.3034687Z 26.04.1
+2026-12-29T09:39:59.3035311Z LTS
+2026-12-29T09:39:59.3035817Z ##[endgroup]
+2026-12-29T09:39:59.3036408Z ##[group]Runner Image
+2026-12-29T09:39:59.3037025Z Image: ubuntu-26.04
+2026-12-29T09:39:59.3037591Z Version: 20261214.36.1
+2026-12-29T09:39:59.3038968Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-29T09:39:59.3040720Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+2026-12-29T09:39:59.3041718Z ##[endgroup]
+2026-12-29T09:39:59.3042995Z ##[group]GITHUB_TOKEN Permissions
+2026-12-29T09:39:59.3045099Z Contents: read
+2026-12-29T09:39:59.3045751Z Metadata: read
+2026-12-29T09:39:59.3046464Z Packages: read
+2026-12-29T09:39:59.3047025Z ##[endgroup]
+2026-12-29T09:39:59.3049495Z Secret source: Actions
+2026-12-29T09:39:59.3050710Z Cache mode: write
+2026-12-29T09:39:59.3051617Z Prepare workflow directory
+2026-12-29T09:39:59.3546975Z Prepare all required actions
+2026-12-29T09:39:59.3620626Z Getting action download info
+2026-12-29T09:39:59.7881564Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-29T09:39:59.9046485Z Download action repository 'actions/setup-node@v4' (SHA:49933ea5288caeca8642d1e84afbd3f7d6820020)
+2026-12-29T09:40:00.1165804Z Complete job name: MySQL 冒烟 + 一致性
+2026-12-29T09:40:00.1936519Z ##[group]Checking docker version
+2026-12-29T09:40:00.1950980Z ##[command]/usr/bin/docker version --format '{{.Server.APIVersion}}'
+2026-12-29T09:40:00.5207968Z '1.54'
+2026-12-29T09:40:00.5233785Z Docker daemon API version: '1.54'
+2026-12-29T09:40:00.5235335Z ##[command]/usr/bin/docker version --format '{{.Client.APIVersion}}'
+2026-12-29T09:40:00.5436362Z '1.54'
+2026-12-29T09:40:00.5456060Z Docker client API version: '1.54'
+2026-12-29T09:40:00.5462543Z ##[endgroup]
+2026-12-29T09:40:00.5465617Z ##[group]Clean up resources from previous jobs
+2026-12-29T09:40:00.5471485Z ##[command]/usr/bin/docker ps --all --quiet --no-trunc --filter "label=48a3d2"
+2026-12-29T09:40:00.5663696Z ##[command]/usr/bin/docker network prune --force --filter "label=48a3d2"
+2026-12-29T09:40:00.5858903Z ##[endgroup]
+2026-12-29T09:40:00.5859541Z ##[group]Create local container network
+2026-12-29T09:40:00.5871558Z ##[command]/usr/bin/docker network create --label 48a3d2 github_network_5ced020b76c74b62b596d84a54ef71de
+2026-12-29T09:40:00.6481065Z 55ae5725f0db8ec383fccaa3e49fc1953e81133284e4b4390f9cc1b6c41809c5
+2026-12-29T09:40:00.6509116Z ##[endgroup]
+2026-12-29T09:40:00.6538646Z ##[group]Starting mysql service container
+2026-12-29T09:40:00.6565042Z ##[command]/usr/bin/docker pull mysql:8.0
+2026-12-29T09:40:01.4539238Z 8.0: Pulling from library/mysql
+2026-12-29T09:40:01.6884116Z edf85873f64e: Pulling fs layer
+2026-12-29T09:40:01.6885359Z ab24264a27e9: Pulling fs layer
+2026-12-29T09:40:01.6886525Z 297d04cfe470: Pulling fs layer
+2026-12-29T09:40:01.6887596Z a63160a5eda1: Pulling fs layer
+2026-12-29T09:40:01.6888578Z e3e5d1ac74c1: Pulling fs layer
+2026-12-29T09:40:01.6889799Z 0d74d296605b: Pulling fs layer
+2026-12-29T09:40:01.6891198Z 4c8a3e0d4e4b: Pulling fs layer
+2026-12-29T09:40:01.6892014Z 49ec2dab01d9: Pulling fs layer
+2026-12-29T09:40:01.6892840Z 7534d1db9f8d: Pulling fs layer
+2026-12-29T09:40:01.6893920Z 96d30d9fbee8: Pulling fs layer
+2026-12-29T09:40:01.6894858Z 6ef6c7b50a93: Pulling fs layer
+2026-12-29T09:40:01.8760726Z 6ef6c7b50a93: Download complete
+2026-12-29T09:40:01.8764626Z 297d04cfe470: Download complete
+2026-12-29T09:40:01.9811652Z 96d30d9fbee8: Download complete
+2026-12-29T09:40:01.9817573Z ab24264a27e9: Download complete
+2026-12-29T09:40:01.9826390Z e3e5d1ac74c1: Download complete
+2026-12-29T09:40:01.9829434Z 4c8a3e0d4e4b: Download complete
+2026-12-29T09:40:01.9833554Z 7534d1db9f8d: Download complete
+2026-12-29T09:40:02.0786548Z 0d74d296605b: Download complete
+2026-12-29T09:40:02.1782616Z 796812c73292: Download complete
+2026-12-29T09:40:02.2777973Z edf85873f64e: Download complete
+2026-12-29T09:40:02.2782267Z af166387641d: Download complete
+2026-12-29T09:40:02.3775506Z a63160a5eda1: Download complete
+2026-12-29T09:40:02.7757671Z 49ec2dab01d9: Download complete
+2026-12-29T09:40:03.4761128Z 6ef6c7b50a93: Pull complete
+2026-12-29T09:40:03.4843105Z e3e5d1ac74c1: Pull complete
+2026-12-29T09:40:03.4884822Z edf85873f64e: Pull complete
+2026-12-29T09:40:03.5790813Z 297d04cfe470: Pull complete
+2026-12-29T09:40:03.5838550Z 4c8a3e0d4e4b: Pull complete
+2026-12-29T09:40:03.5873609Z 0d74d296605b: Pull complete
+2026-12-29T09:40:04.2807866Z 7534d1db9f8d: Pull complete
+2026-12-29T09:40:04.2833967Z a63160a5eda1: Pull complete
+2026-12-29T09:40:08.7761321Z 96d30d9fbee8: Pull complete
+2026-12-29T09:40:08.7773067Z ab24264a27e9: Pull complete
+2026-12-29T09:40:08.7813193Z 49ec2dab01d9: Pull complete
+2026-12-29T09:40:08.7905103Z Digest: sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
+2026-12-29T09:40:08.7906019Z Status: Downloaded newer image for mysql:8.0
+2026-12-29T09:40:08.7913888Z docker.io/library/mysql:8.0
+2026-12-29T09:40:08.8029142Z ##[command]/usr/bin/docker create --name a6019a92c6d74b31989b61f38da1d81e_mysql80_d1ad5f --label 48a3d2 --network github_network_5ced020b76c74b62b596d84a54ef71de --network-alias mysql -p 3306:3306 --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -p*** --health-interval=5s --health-timeout=5s --health-retries=20 -e "MYSQL_ROOT_PASSWORD=***" -e "MYSQL_DATABASE=xiangzhu_ci_smoke" -e GITHUB_ACTIONS=true -e CI=true mysql:8.0
+2026-12-29T09:40:11.3779306Z 6bf99cbd35ffa657449128c6dd48442f324ed7b5cdc070af150f8c1207099e36
+2026-12-29T09:40:11.3806979Z ##[command]/usr/bin/docker start 6bf99cbd35ffa657449128c6dd48442f324ed7b5cdc070af150f8c1207099e36
+2026-12-29T09:40:11.6267661Z 6bf99cbd35ffa657449128c6dd48442f324ed7b5cdc070af150f8c1207099e36
+2026-12-29T09:40:11.6295214Z ##[command]/usr/bin/docker ps --all --filter id=6bf99cbd35ffa657449128c6dd48442f324ed7b5cdc070af150f8c1207099e36 --filter status=running --no-trunc --format "{{.ID}} {{.Status}}"
+2026-12-29T09:40:11.6593405Z 6bf99cbd35ffa657449128c6dd48442f324ed7b5cdc070af150f8c1207099e36 Up Less than a second (health: starting)
+2026-12-29T09:40:11.6622578Z ##[command]/usr/bin/docker port 6bf99cbd35ffa657449128c6dd48442f324ed7b5cdc070af150f8c1207099e36
+2026-12-29T09:40:11.6790870Z 3306/tcp -> 0.0.0.0:3306
+2026-12-29T09:40:11.6796736Z 3306/tcp -> [::]:3306
+2026-12-29T09:40:11.6855180Z ##[endgroup]
+2026-12-29T09:40:11.6864655Z ##[group]Waiting for all services to be ready
+2026-12-29T09:40:11.6879116Z ##[command]/usr/bin/docker inspect --format="{{if .Config.Healthcheck}}{{print .State.Health.Status}}{{end}}" 6bf99cbd35ffa657449128c6dd48442f324ed7b5cdc070af150f8c1207099e36
+2026-12-29T09:40:11.7063623Z starting
+2026-12-29T09:40:11.7101372Z mysql service is starting, waiting 2 seconds before checking again.
+2026-12-29T09:40:13.7106529Z ##[command]/usr/bin/docker inspect --format="{{if .Config.Healthcheck}}{{print .State.Health.Status}}{{end}}" 6bf99cbd35ffa657449128c6dd48442f324ed7b5cdc070af150f8c1207099e36
+2026-12-29T09:40:13.7276530Z starting
+2026-12-29T09:40:13.7296381Z mysql service is starting, waiting 3 seconds before checking again.
+2026-12-29T09:40:17.3420375Z ##[command]/usr/bin/docker inspect --format="{{if .Config.Healthcheck}}{{print .State.Health.Status}}{{end}}" 6bf99cbd35ffa657449128c6dd48442f324ed7b5cdc070af150f8c1207099e36
+2026-12-29T09:40:17.3584636Z starting
+2026-12-29T09:40:17.3603417Z mysql service is starting, waiting 8 seconds before checking again.
+2026-12-29T09:40:25.4412361Z ##[command]/usr/bin/docker inspect --format="{{if .Config.Healthcheck}}{{print .State.Health.Status}}{{end}}" 6bf99cbd35ffa657449128c6dd48442f324ed7b5cdc070af150f8c1207099e36
+2026-12-29T09:40:25.4568441Z healthy
+2026-12-29T09:40:25.4590664Z mysql service is healthy.
+2026-12-29T09:40:25.4591406Z ##[endgroup]
+2026-12-29T09:40:25.4995782Z ##[group]Run actions/checkout@v4
+2026-12-29T09:40:25.4996403Z with:
+2026-12-29T09:40:25.4996714Z   repository: xingxing-AI-WEB/agricultural--product-ci
+2026-12-29T09:40:25.4999511Z   token: ***
+2026-12-29T09:40:25.4999728Z   ssh-strict: true
+2026-12-29T09:40:25.5000123Z   ssh-user: git
+2026-12-29T09:40:25.5000346Z   persist-credentials: true
+2026-12-29T09:40:25.5000600Z   clean: true
+2026-12-29T09:40:25.5000818Z   sparse-checkout-cone-mode: true
+2026-12-29T09:40:25.5001077Z   fetch-depth: 1
+2026-12-29T09:40:25.5001285Z   fetch-tags: false
+2026-12-29T09:40:25.5001496Z   show-progress: true
+2026-12-29T09:40:25.5001710Z   lfs: false
+2026-12-29T09:40:25.5001922Z   submodules: false
+2026-12-29T09:40:25.5002146Z   set-safe-directory: true
+2026-12-29T09:40:25.5002400Z   allow-unsafe-pr-checkout: false
+2026-12-29T09:40:25.5002924Z env:
+2026-12-29T09:40:25.5003118Z   DB_DRIVER: mysql
+2026-12-29T09:40:25.5003324Z   DB_HOST: 127.0.0.1
+2026-12-29T09:40:25.5003533Z   DB_PORT: 3306
+2026-12-29T09:40:25.5003786Z   DB_USER: root
+2026-12-29T09:40:25.5003982Z   DB_PASSWORD: ***
+2026-12-29T09:40:25.5004194Z   DB_NAME: xiangzhu_ci_smoke
+2026-12-29T09:40:25.5004430Z   SMOKE_DRIVER: mysql
+2026-12-29T09:40:25.5004677Z   XZ_JWT_SECRET: ***
+2026-12-29T09:40:25.5004976Z   XZ_ALLOW_DEMO_LOGIN: true
+2026-12-29T09:40:25.5005211Z   XZ_FORCE_MP_DEMO_LOGIN: 1
+2026-12-29T09:40:25.5005452Z   XZ_TEST_BYPASS_OWN_SHOP_GUARD: true
+2026-12-29T09:40:25.5005707Z   NODE_ENV: test
+2026-12-29T09:40:25.5006044Z ##[endgroup]
+2026-12-29T09:40:25.6167211Z Syncing repository: xingxing-AI-WEB/agricultural--product-ci
+2026-12-29T09:40:25.6168857Z ##[group]Getting Git version info
+2026-12-29T09:40:25.6169450Z Working directory is '/home/runner/work/agricultural--product-ci/agricultural--product-ci'
+2026-12-29T09:40:25.6170986Z [command]/usr/bin/git version
+2026-12-29T09:40:25.6200450Z git version 2.56.1
+2026-12-29T09:40:25.6223940Z ##[endgroup]
+2026-12-29T09:40:25.6242369Z Temporarily overriding HOME='/home/runner/work/_temp/49ba867f-b7eb-4cc0-be8a-d108f76b6981' before making global git config changes
+2026-12-29T09:40:25.6243836Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-29T09:40:25.6248806Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/agricultural--product-ci/agricultural--product-ci
+2026-12-29T09:40:25.6336153Z Deleting the contents of '/home/runner/work/agricultural--product-ci/agricultural--product-ci'
+2026-12-29T09:40:25.6340113Z ##[group]Initializing the repository
+2026-12-29T09:40:25.6345664Z [command]/usr/bin/git init /home/runner/work/agricultural--product-ci/agricultural--product-ci
+2026-12-29T09:40:25.6494331Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-29T09:40:25.6494925Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-29T09:40:25.6495598Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-29T09:40:25.6496031Z hint: call:
+2026-12-29T09:40:25.6496225Z hint:
+2026-12-29T09:40:25.6496523Z hint: 	git config --global init.defaultBranch <name>
+2026-12-29T09:40:25.6496866Z hint:
+2026-12-29T09:40:25.6497168Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-29T09:40:25.6497671Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-29T09:40:25.6498259Z hint:
+2026-12-29T09:40:25.6498621Z hint: 	git branch -m <name>
+2026-12-29T09:40:25.6499012Z hint:
+2026-12-29T09:40:25.6499743Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-29T09:40:25.6528370Z Initialized empty Git repository in /home/runner/work/agricultural--product-ci/agricultural--product-ci/.git/
+2026-12-29T09:40:25.6562651Z [command]/usr/bin/git remote add origin https://github.com/xingxing-AI-WEB/agricultural--product-ci
+2026-12-29T09:40:25.6607007Z ##[endgroup]
+2026-12-29T09:40:25.6607775Z ##[group]Disabling automatic garbage collection
+2026-12-29T09:40:25.6612365Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-29T09:40:25.6657018Z ##[endgroup]
+2026-12-29T09:40:25.6657781Z ##[group]Setting up auth
+2026-12-29T09:40:25.6666898Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-29T09:40:25.6722055Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-29T09:40:25.7283749Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-29T09:40:25.7325506Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-29T09:40:25.7630974Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-29T09:40:25.7672418Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-29T09:40:25.7972292Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-29T09:40:25.8021138Z ##[endgroup]
+2026-12-29T09:40:25.8021666Z ##[group]Fetching the repository
+2026-12-29T09:40:25.8032398Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +4b5e2f3719c0ec5118a3fdf81021c621d84cc6cd:refs/remotes/pull/1/merge
+2026-12-29T09:40:29.6758463Z From https://github.com/xingxing-AI-WEB/agricultural--product-ci
+2026-12-29T09:40:29.6759347Z  * [new ref]         4b5e2f3719c0ec5118a3fdf81021c621d84cc6cd -> pull/1/merge
+2026-12-29T09:40:29.6771423Z ##[endgroup]
+2026-12-29T09:40:29.6771936Z ##[group]Determining the checkout info
+2026-12-29T09:40:29.6774375Z ##[endgroup]
+2026-12-29T09:40:29.6780410Z [command]/usr/bin/git sparse-checkout disable
+2026-12-29T09:40:29.6845922Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-29T09:40:29.6880661Z ##[group]Checking out the ref
+2026-12-29T09:40:29.6884951Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/1/merge
+2026-12-29T09:40:30.0708261Z Note: switching to 'refs/remotes/pull/1/merge'.
+2026-12-29T09:40:30.0708725Z 
+2026-12-29T09:40:30.0709016Z You are in 'detached HEAD' state. You can look around, make experimental
+2026-12-29T09:40:30.0709539Z changes and commit them, and you can discard any commits you make in this
+2026-12-29T09:40:30.0710429Z state without impacting any branches by switching back to a branch.
+2026-12-29T09:40:30.0710726Z 
+2026-12-29T09:40:30.0711048Z If you want to create a new branch to retain commits you create, you may
+2026-12-29T09:40:30.0711522Z do so (now or later) by using -c with the switch command. Example:
+2026-12-29T09:40:30.0711786Z 
+2026-12-29T09:40:30.0711899Z   git switch -c <new-branch-name>
+2026-12-29T09:40:30.0712080Z 
+2026-12-29T09:40:30.0712207Z Or undo this operation with:
+2026-12-29T09:40:30.0712371Z 
+2026-12-29T09:40:30.0712467Z   git switch -
+2026-12-29T09:40:30.0712607Z 
+2026-12-29T09:40:30.0712834Z Turn off this advice by setting config variable advice.detachedHead to false
+2026-12-29T09:40:30.0713159Z 
+2026-12-29T09:40:30.0713501Z HEAD is now at 4b5e2f3 Merge 5e5ae82c243657c86379b207227270d7fc3df1dd into 6c9269730f0f60603ea025bf58509b369a669698
+2026-12-29T09:40:30.0755761Z ##[endgroup]
+2026-12-29T09:40:30.0813740Z [command]/usr/bin/git log -1 --format=%H
+2026-12-29T09:40:30.0844636Z 4b5e2f3719c0ec5118a3fdf81021c621d84cc6cd
+2026-12-29T09:40:30.1117127Z ##[group]Run actions/setup-node@v4
+2026-12-29T09:40:30.1117441Z with:
+2026-12-29T09:40:30.1117825Z   node-version: 22
+2026-12-29T09:40:30.1118038Z   cache: npm
+2026-12-29T09:40:30.1118291Z   cache-dependency-path: server/package-lock.json
+2026-12-29T09:40:30.1118610Z   always-auth: false
+2026-12-29T09:40:30.1118832Z   check-latest: false
+2026-12-29T09:40:30.1121710Z   token: ***
+2026-12-29T09:40:30.1121928Z env:
+2026-12-29T09:40:30.1122120Z   DB_DRIVER: mysql
+2026-12-29T09:40:30.1122344Z   DB_HOST: 127.0.0.1
+2026-12-29T09:40:30.1122556Z   DB_PORT: 3306
+2026-12-29T09:40:30.1122748Z   DB_USER: root
+2026-12-29T09:40:30.1122941Z   DB_PASSWORD: ***
+2026-12-29T09:40:30.1123157Z   DB_NAME: xiangzhu_ci_smoke
+2026-12-29T09:40:30.1123395Z   SMOKE_DRIVER: mysql
+2026-12-29T09:40:30.1123639Z   XZ_JWT_SECRET: ***
+2026-12-29T09:40:30.1123939Z   XZ_ALLOW_DEMO_LOGIN: true
+2026-12-29T09:40:30.1124172Z   XZ_FORCE_MP_DEMO_LOGIN: 1
+2026-12-29T09:40:30.1124468Z   XZ_TEST_BYPASS_OWN_SHOP_GUARD: true
+2026-12-29T09:40:30.1124731Z   NODE_ENV: test
+2026-12-29T09:40:30.1124938Z ##[endgroup]
+2026-12-29T09:40:30.2705183Z Found in cache @ /opt/hostedtoolcache/node/22.24.0/x64
+2026-12-29T09:40:30.2710564Z (node:2921) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-29T09:40:30.2711442Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-29T09:40:30.2713996Z ##[group]Environment details
+2026-12-29T09:40:30.7241807Z node: v22.24.0
+2026-12-29T09:40:30.7242447Z npm: 10.9.9
+2026-12-29T09:40:30.7242952Z yarn: 1.22.22
+2026-12-29T09:40:30.7244250Z ##[endgroup]
+2026-12-29T09:40:30.7271063Z [command]/opt/hostedtoolcache/node/22.24.0/x64/bin/npm config get cache
+2026-12-29T09:40:30.8661866Z /home/runner/.npm
+2026-12-29T09:40:31.1242464Z Cache hit for: node-cache-Linux-x64-npm-dbe8f5b6ca47e347bc2e80a916803cf4fc4d47057a22c84e76d28029072d861c
+2026-12-29T09:40:31.1356876Z (node:2921) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-29T09:40:32.0268239Z Received 1130410 of 1130410 (100.0%), 1.7 MBs/sec
+2026-12-29T09:40:32.0268698Z Cache Size: ~1 MB (1130410 B)
+2026-12-29T09:40:32.0294671Z [command]/usr/bin/tar -xf /home/runner/work/_temp/4b3f18d4-1b01-4585-b57d-1adcdc8d724d/cache.tzst -P -C /home/runner/work/agricultural--product-ci/agricultural--product-ci --use-compress-program unzstd
+2026-12-29T09:40:32.0408787Z Cache restored successfully
+2026-12-29T09:40:32.0413997Z Cache restored from key: node-cache-Linux-x64-npm-dbe8f5b6ca47e347bc2e80a916803cf4fc4d47057a22c84e76d28029072d861c
+2026-12-29T09:40:32.0586683Z ##[group]Run npm ci
+2026-12-29T09:40:32.0587000Z [36;1mnpm ci[0m
+2026-12-29T09:40:32.0646644Z shell: /usr/bin/bash -e {0}
+2026-12-29T09:40:32.0646958Z env:
+2026-12-29T09:40:32.0647186Z   DB_DRIVER: mysql
+2026-12-29T09:40:32.0647428Z   DB_HOST: 127.0.0.1
+2026-12-29T09:40:32.0647660Z   DB_PORT: 3306
+2026-12-29T09:40:32.0647876Z   DB_USER: root
+2026-12-29T09:40:32.0648118Z   DB_PASSWORD: ***
+2026-12-29T09:40:32.0648349Z   DB_NAME: xiangzhu_ci_smoke
+2026-12-29T09:40:32.0648609Z   SMOKE_DRIVER: mysql
+2026-12-29T09:40:32.0648879Z   XZ_JWT_SECRET: ***
+2026-12-29T09:40:32.0649222Z   XZ_ALLOW_DEMO_LOGIN: true
+2026-12-29T09:40:32.0649484Z   XZ_FORCE_MP_DEMO_LOGIN: 1
+2026-12-29T09:40:32.0649750Z   XZ_TEST_BYPASS_OWN_SHOP_GUARD: true
+2026-12-29T09:40:32.0650316Z   NODE_ENV: test
+2026-12-29T09:40:32.0650543Z ##[endgroup]
+2026-12-29T09:40:32.9588616Z 
+2026-12-29T09:40:32.9597073Z added 12 packages, and audited 13 packages in 828ms
+2026-12-29T09:40:32.9597503Z 
+2026-12-29T09:40:32.9597837Z 3 packages are looking for funding
+2026-12-29T09:40:32.9598231Z   run `npm fund` for details
+2026-12-29T09:40:32.9644917Z 
+2026-12-29T09:40:32.9645559Z 1 high severity vulnerability
+2026-12-29T09:40:32.9645854Z 
+2026-12-29T09:40:32.9646024Z To address all issues, run:
+2026-12-29T09:40:32.9646351Z   npm audit fix
+2026-12-29T09:40:32.9646948Z 
+2026-12-29T09:40:32.9647108Z Run `npm audit` for details.
+2026-12-29T09:40:33.0139130Z ##[group]Run node tools/setup_mysql.js --init
+2026-12-29T09:40:33.0139581Z [36;1mnode tools/setup_mysql.js --init[0m
+2026-12-29T09:40:33.0177723Z shell: /usr/bin/bash -e {0}
+2026-12-29T09:40:33.0178002Z env:
+2026-12-29T09:40:33.0178220Z   DB_DRIVER: mysql
+2026-12-29T09:40:33.0178445Z   DB_HOST: 127.0.0.1
+2026-12-29T09:40:33.0178672Z   DB_PORT: 3306
+2026-12-29T09:40:33.0178882Z   DB_USER: root
+2026-12-29T09:40:33.0179092Z   DB_PASSWORD: ***
+2026-12-29T09:40:33.0179321Z   DB_NAME: xiangzhu_ci_smoke
+2026-12-29T09:40:33.0179568Z   SMOKE_DRIVER: mysql
+2026-12-29T09:40:33.0179824Z   XZ_JWT_SECRET: ***
+2026-12-29T09:40:33.0180404Z   XZ_ALLOW_DEMO_LOGIN: true
+2026-12-29T09:40:33.0180661Z   XZ_FORCE_MP_DEMO_LOGIN: 1
+2026-12-29T09:40:33.0180911Z   XZ_TEST_BYPASS_OWN_SHOP_GUARD: true
+2026-12-29T09:40:33.0181178Z   NODE_ENV: test
+2026-12-29T09:40:33.0181386Z ##[endgroup]
+2026-12-29T09:40:33.1112848Z MySQL 初始化（--init 首次安装安全模式）
+2026-12-29T09:40:33.1114072Z   连接：root@127.0.0.1:3306
+2026-12-29T09:40:33.1114769Z   目标库：xiangzhu_ci_smoke
+2026-12-29T09:40:33.8364284Z   建表完成：共 72 张表
+2026-12-29T09:40:33.8375346Z   废弃表清理：pickup_records（幂等）
+2026-12-29T09:40:33.9272012Z [store:mysql] 数据修复：违禁词库为空 → 已写入默认词库
+2026-12-29T09:40:33.9780380Z [store:mysql] 数据修复：缺失商家(AU)角色 → 已补建
+2026-12-29T09:40:33.9903894Z [store:mysql] 数据修复：商家(AU)角色补基线权限 10 项
+2026-12-29T09:40:34.0194224Z   表：共 72 张（分账/爱心值 4 张新表 4/4）
+2026-12-29T09:40:34.0194911Z   现有数据（未改动）：商品 0 / 农户 0 / 订单 0 / 账号 0
+2026-12-29T09:40:34.3201330Z   表：共 72 张（分账/爱心值 4 张新表 4/4）
+2026-12-29T09:40:34.3202050Z   种子数据：商品 30 / 农户 18 / 订单 9 / 账号 5
+2026-12-29T09:40:34.3202603Z 完成：现在可以执行 node src/app.js（默认 DB_DRIVER=mysql）
+2026-12-29T09:40:34.3349131Z ##[group]Run npm run smoke
+2026-12-29T09:40:34.3349689Z [36;1mnpm run smoke[0m
+2026-12-29T09:40:34.3405576Z shell: /usr/bin/bash -e {0}
+2026-12-29T09:40:34.3406082Z env:
+2026-12-29T09:40:34.3406435Z   DB_DRIVER: mysql
+2026-12-29T09:40:34.3406883Z   DB_HOST: 127.0.0.1
+2026-12-29T09:40:34.3407278Z   DB_PORT: 3306
+2026-12-29T09:40:34.3407694Z   DB_USER: root
+2026-12-29T09:40:34.3408092Z   DB_PASSWORD: ***
+2026-12-29T09:40:34.3408572Z   DB_NAME: xiangzhu_ci_smoke
+2026-12-29T09:40:34.3409035Z   SMOKE_DRIVER: mysql
+2026-12-29T09:40:34.3409499Z   XZ_JWT_SECRET: ***
+2026-12-29T09:40:34.3410295Z   XZ_ALLOW_DEMO_LOGIN: true
+2026-12-29T09:40:34.3410737Z   XZ_FORCE_MP_DEMO_LOGIN: 1
+2026-12-29T09:40:34.3411180Z   XZ_TEST_BYPASS_OWN_SHOP_GUARD: true
+2026-12-29T09:40:34.3411672Z   NODE_ENV: test
+2026-12-29T09:40:34.3412037Z ##[endgroup]
+2026-12-29T09:40:34.4541201Z 
+2026-12-29T09:40:34.4541939Z > xiangzhu-youxuan-server@1.0.0 smoke
+2026-12-29T09:40:34.4542808Z > node tools/smoke_api.js
+2026-12-29T09:40:34.4543129Z 
+2026-12-29T09:40:35.0384907Z [payment-watch] 当前为演示支付模式，不启动微信主动查单
+2026-12-29T09:40:35.0406910Z ========================================================
+2026-12-29T09:40:35.0407804Z 乡善集 · 后端服务已启动
+2026-12-29T09:40:35.0408468Z   地址      : http://127.0.0.1:8788
+2026-12-29T09:40:35.0409244Z   健康检查  : http://127.0.0.1:8788/api/health
+2026-12-29T09:40:35.0410322Z   存储驱动  : mysql  →  root@127.0.0.1:3306/xiangzhu_ci_smoke
+2026-12-29T09:40:35.0411515Z   存储模式  : 直连查库（请求级快照 + 脏数据回写，无长期内存镜像）
+2026-12-29T09:40:35.0412068Z   路由数量  : 346
+2026-12-29T09:40:35.0412582Z   静态托管  : 未启用（未找到 admin/dist）
+2026-12-29T09:40:35.0413209Z   微信登录  : 未配置（使用确定性 demo openid）
+2026-12-29T09:40:35.0413721Z   演示自动接单/自动过审 : 接单已关闭 / 过审已关闭
+2026-12-29T09:40:35.0414350Z   社区数据自检 : 社区电商数据完整（门店 30/30 件商品有门店归属）
+2026-12-29T09:40:35.0414951Z   分片上传目录 : 0 个会话 / 0.0MB
+2026-12-29T09:40:35.0480105Z   数据概览  : 商品 30 / 农户 18 / 订单 9
+2026-12-29T09:40:35.0480967Z ========================================================
+2026-12-29T09:40:35.3641549Z 
+2026-12-29T09:40:35.3642487Z ⚠️  安全自检告警（上线前必须处理）
+2026-12-29T09:40:35.3643206Z    · 微信登录未配置（WX_APPID/WX_SECRET）→ 当前走演示 openid，用户身份可伪造
+2026-12-29T09:40:35.3644008Z    · XZ_JWT_SECRET 缺失或长度不足 32 位 → 兜底密钥是公开的，任何人都能伪造 admin token
+2026-12-29T09:40:35.3645141Z    · 支付模式不是 wechat（当前 mock）→ 生产环境无法收真实款项
+2026-12-29T09:40:35.3645628Z    · 账号 superadmin 仍使用弱密码（***）→ 必须修改
+2026-12-29T09:40:35.3646085Z    · 账号 operator 仍使用弱密码（***）→ 必须修改
+2026-12-29T09:40:35.3646513Z    · 账号 auditor 仍使用弱密码（***）→ 必须修改
+2026-12-29T09:40:35.3646964Z    · 账号 merchant1 仍使用弱密码（***）→ 必须修改
+2026-12-29T09:40:35.3647403Z    · 账号 merchant2 仍使用弱密码（***）→ 必须修改
+2026-12-29T09:40:35.3647822Z 
+2026-12-29T09:40:35.7312634Z 驱动：mysql → root@127.0.0.1:3306/xiangzhu_ci_smoke（已重灌种子）
+2026-12-29T09:40:35.7313570Z 后端接口链路自测（服务已在 :8788 启动）
+2026-12-29T09:40:35.7314176Z ========================================================
+2026-12-29T09:40:35.7314804Z ① 小程序端 · 商品与首页
+2026-12-29T09:40:35.7782044Z   [PASS] 健康检查通过：商品 30 / 订单 9，登录方式 demo-openid，支付 mock/direct
+2026-12-29T09:40:35.7783443Z   [PASS] 公开 health 不再泄露支付/存储/表行数明细
+2026-12-29T09:40:35.8161695Z   [PASS] 首页 Banner：2 条
+2026-12-29T09:40:35.8491256Z   [PASS] 金刚区 17 项（16 分类 + 更多）
+2026-12-29T09:40:35.8827520Z   [PASS] 平台数据（服务端统一口径）：增收 0.1 万 / 16 户 / 16 个村
+2026-12-29T09:40:35.9163004Z   [PASS] 助残专区：助残增收专区（2 图）
+2026-12-29T09:40:35.9524517Z   [PASS] 推荐商品分页 6/30
+2026-12-29T09:40:35.9849661Z   [PASS] 分类列表 16 个叶子分类（按商品性质联动）
+2026-12-29T09:40:36.0156681Z   [PASS] 分类筛选正确（veg 9 个商品）
+2026-12-29T09:40:36.0518070Z   [PASS] 排序生效（价格升序，首件 4.80 元）
+2026-12-29T09:40:36.0884539Z   [PASS] 商品详情：高山有机番茄 3斤装（2 规格，农户 李大哥家庭农场）
+2026-12-29T09:40:36.1209739Z   [PASS] 商品评价：4 条 / 好评率 100%
+2026-12-29T09:40:36.1491730Z   [PASS] 发货参数：长沙 岳麓区 / 商家接单后约 30 分钟内发出
+2026-12-29T09:40:36.1492188Z   [PASS] 批量取商品（购物车刷新用）正常
+2026-12-29T09:40:36.1901639Z   [PASS] 热搜词 7 个
+2026-12-29T09:40:36.1912535Z ========================================================
+2026-12-29T09:40:36.1934659Z ② 小程序端 · 登录 / 购物车 / 下单
+2026-12-29T09:40:36.2472541Z   [PASS] 微信登录成功（demo openid），爱心订单 8
+2026-12-29T09:40:36.2879547Z   [PASS] 未登录访问受保护接口 → 40101（前端会静默重登）
+2026-12-29T09:40:36.3492405Z   [PASS] 用户信息：爱心订单 8 / 爱心值 0（= 账户余额，旧计数不并入）
+2026-12-29T09:40:36.3788462Z   [PASS] 补全昵称成功（授权登录链路）
+2026-12-29T09:40:36.4098455Z   [PASS] 收货地址 2 条（默认地址置顶）
+2026-12-29T09:40:36.4432247Z   [PASS] 新增收货地址成功（addressId=101）
+2026-12-29T09:40:36.5053570Z   [PASS] 设为默认地址生效
+2026-12-29T09:40:36.5725179Z   [PASS] 删除地址成功
+2026-12-29T09:40:36.6014028Z   [PASS] 加入购物车：番茄 3斤装 ×2
+2026-12-29T09:40:36.6311066Z   [PASS] 购物车合并规则正确（2 + 3 = 5）
+2026-12-29T09:40:36.6855828Z   [PASS] 购物车列表/角标一致（角标 5）
+2026-12-29T09:40:36.7399496Z   [PASS] 修改购物车数量生效（改为 1）
+2026-12-29T09:40:36.8054176Z   [PASS] 快递下单成功：20261229094036607516，实付 28.60 元（含快递费 ¥3）
+2026-12-29T09:40:36.8363643Z   [PASS] 防重复提交生效（幂等键命中，未生成新订单）
+2026-12-29T09:40:36.8664108Z   [PASS] 下单占用库存：200 → 198
+2026-12-29T09:40:36.9018788Z   [PASS] 订单角标（待付款 2 / 待接单 2）
+2026-12-29T09:40:36.9300870Z   [PASS] 未支付订单查看助农凭证被拒：订单还未支付
+2026-12-29T09:40:36.9301962Z ========================================================
+2026-12-29T09:40:36.9302971Z ③ 交易闭环：支付 → 接单 → 到店核销 → 售后
+2026-12-29T09:40:37.0556499Z   [PASS] 商品销量随支付增加：本月 2 → 4 / 累计 2 → 4
+2026-12-29T09:40:37.0943238Z   [PASS] 支付成功 → 待接单
+2026-12-29T09:40:37.1269147Z   [PASS] 助农凭证（未配置态）：帮到「李大哥家庭农场」，金额留空不估算
+2026-12-29T09:40:37.1716097Z   [PASS] 运营端接口未登录访问 → 40102
+2026-12-29T09:40:37.3218056Z   [PASS] 运营端一步登录成功（MFA 已下线，权限 *）
+2026-12-29T09:40:37.3234097Z   [PASS] 动态码接口已移除（40400）
+2026-12-29T09:40:37.4553724Z   [PASS] 助农凭证（已配置态）：实付 15.80 元（货款 12.80 元）→ 农户实得 8.96 元（货款 70%，一分未少）
+2026-12-29T09:40:37.4846200Z   [PASS] 未登录查看助农凭证被拒：登录态失效，请重新登录
+2026-12-29T09:40:37.5113889Z   [PASS] 海报码降级：scene=XZ1A2B / 不下发假图
+2026-12-29T09:40:37.5385673Z   [PASS] 海报落地页白名单生效：不支持的海报落地页
+2026-12-29T09:40:37.5681996Z   [PASS] 故事流纯视频口径：无视频时返回空池，无图片卡兜底
+2026-12-29T09:40:37.5981410Z   [PASS] 工作台 KPI：今日订单 4 / 待接单 4 / 帮扶农户 16
+2026-12-29T09:40:37.6247582Z   [PASS] 发货缺运单号被拦截（40002）
+2026-12-29T09:40:37.6604284Z   [PASS] 商家发货 → 待收货（中通快递 ZT7531289900567）
+2026-12-29T09:40:37.7183551Z   [PASS] 微信发货同步：模拟支付订单 skipped，重试接口可用且不阻断发货
+2026-12-29T09:40:37.7466387Z   [PASS] 重复发货被拦截（状态机 CAS）：订单状态已变更，请刷新
+2026-12-29T09:40:37.7751143Z   [PASS] C 端详情已下发物流信息与确认收货动作（中通快递 ZT7531289900567）
+2026-12-29T09:40:37.7752108Z   [PASS] 待收货订单可发起“未收到货”仅退款（后续由商家审核）
+2026-12-29T09:40:37.8414375Z   [PASS] 用户确认收货 → 已完成
+2026-12-29T09:40:37.8674429Z   [PASS] 重复确认收货被拦截：仅待收货订单可确认收货
+2026-12-29T09:40:37.8699022Z   [PASS] 自提核销与核销台账接口均已下线
+2026-12-29T09:40:37.8959184Z   [PASS] 售后原因目录下发：9 条（坏果窗口 7 天）
+2026-12-29T09:40:37.9876373Z   [PASS] 售后原因校验：未知编码 / 需举证无图均被拒 40007，订单状态未变
+2026-12-29T09:40:38.0593691Z   [PASS] 退款单记录标准原因（damaged / quality）与举证图片
+2026-12-29T09:40:38.0964746Z   [PASS] 售后申请成功 → 售后中（RF20261229094038480537，退款金额全额 28.60 元）
+2026-12-29T09:40:38.2257204Z   [PASS] 订单列表支持 tab key 与状态码筛选（待付款 0 条 / 售后中命中）
+2026-12-29T09:40:38.3220187Z   [PASS] 商品月销随退款扣回：5 → 3
+2026-12-29T09:40:38.4065344Z   [PASS] 退款链路：佣金置失效 → 未解冻无爱心值可回收（余额 0）
+2026-12-29T09:40:38.4066134Z ========================================================
+2026-12-29T09:40:38.4066940Z ④ 业务规则：超时释放库存 / 履约校验
+2026-12-29T09:40:41.4745335Z   [PASS] 待付款超时（测试用 800ms）自动取消并释放库存：占用 239 → 释放后 242
+2026-12-29T09:40:41.5025812Z   [PASS] 缺 fulfillType 下单被拦截（40008）：请选择快递配送
+2026-12-29T09:40:41.5711108Z   [PASS] 内容归因：不存在的来源视频被丢弃（不会造假归因）
+2026-12-29T09:40:41.6116095Z   [PASS] 远地址（约 4.8km）下单成功：距离校验已删，全国快递不受范围限制
+2026-12-29T09:40:41.6492351Z   [PASS] 满额包邮：4 件货款 ¥51.20 → 运费 0
+2026-12-29T09:40:41.7499273Z   [PASS] 偏远地区（新疆）：满额仍收 ¥11（含附加费 ¥8）
+2026-12-29T09:40:41.8215653Z   [PASS] 快递单接单即发货 → 待收货（圆通速递 YT75543426495895）
+2026-12-29T09:40:41.9289404Z   [PASS] 快递单确认收货 → 已完成
+2026-12-29T09:40:41.9614423Z   [PASS] 确认收货写入农户账单：1 行 / 待结算
+2026-12-29T09:40:42.1928816Z   [PASS] 发货 15 天未确认 → 自动确认收货（售后截止时间已下发）
+2026-12-29T09:40:42.2560561Z   [PASS] 超过 7 天售后窗口被拒：已超过 7 天售后期限
+2026-12-29T09:40:42.2561909Z ========================================================
+2026-12-29T09:40:42.2563056Z ⑤ 农户侧（M8）与运营端审核联动
+2026-12-29T09:40:42.2865005Z   [PASS] 助残专区列表 16 户（脱敏：无证件号 / 无手机号）
+2026-12-29T09:40:42.3487294Z   [PASS] 残疾筛选：简称/全称一致，命中 8 户肢体类农户（含各等级）
+2026-12-29T09:40:42.3795056Z   [PASS] 农户故事详情含授权说明（先审后发）
+2026-12-29T09:40:42.4091932Z   [PASS] 农户认证初始状态 = 未入驻（certStatus = -1）
+2026-12-29T09:40:42.4386567Z   [PASS] 认证提交校验：请填写联系人姓名
+2026-12-29T09:40:42.4771772Z   [PASS] 未勾选授权被拦截：请先阅读并同意《认证信息采集与使用授权》
+2026-12-29T09:40:42.5130579Z   [PASS] 缺残疾人证被拦截：请上传残疾人证
+2026-12-29T09:40:42.6195800Z   [PASS] 认证材料提交成功 → 待审核（材料 4 份）
+2026-12-29T09:40:42.6522723Z   [PASS] 待审核期间收益账单关闭
+2026-12-29T09:40:42.7755542Z   [PASS] 审核员查看农户详情（含 4 份认证材料，权限内可见完整手机号）
+2026-12-29T09:40:42.8073174Z   [PASS] 材料访问留痕 2 条（每次查看都写日志）
+2026-12-29T09:40:42.9083316Z   [PASS] 运营端一级审核通过 → 已认证，证件材料已删除、食品资质保留存档并可查
+2026-12-29T09:40:43.0118498Z   [PASS] 商家上传的加工食品资质可由运营复核，通过后进入有效资质存档
+2026-12-29T09:40:43.0458495Z   [PASS] 收益账单开放：累计 1211.31 元 / 待结算 86.40 元
+2026-12-29T09:40:43.0837668Z   [PASS] 账单按「待结算」筛选正确（6 条）
+2026-12-29T09:40:43.1322008Z   [PASS] 农户可见材料访问记录 4 条（含查看人 / 用途）
+2026-12-29T09:40:43.1846021Z   [PASS] 农户工作台：已认证，累计增收 1211.31 元
+2026-12-29T09:40:43.1847478Z ========================================================
+2026-12-29T09:40:43.1848232Z ⑥ 权限边界与审计
+2026-12-29T09:40:43.2920948Z   [PASS] 越权审核被拦截 → 40302（服务端权限二次校验）
+2026-12-29T09:40:43.3253545Z   [PASS] 运营专员查看农户详情：手机号脱敏（138****2345）
+2026-12-29T09:40:43.3875593Z   [PASS] 运营专员读结算放行、确认结算被拦截 → 40302
+2026-12-29T09:40:43.4274249Z   [PASS] 越权行为已落告警日志（共 2 条操作日志）
+2026-12-29T09:40:43.4567050Z   [PASS] 运营端商品列表 30 个商品
+2026-12-29T09:40:43.4568225Z ========================================================
+2026-12-29T09:40:43.4569743Z ⑦ 结构往返：映射漏字段守卫（JSON 驱动看不出来，MySQL 下会静默丢）
+2026-12-29T09:40:43.4576932Z   [PASS] 代理路由已删除：/agent/list → 404（无恢复开关）
+2026-12-29T09:40:43.5951839Z   [PASS] 冲正链落库：adjust id=21 → 原分录 id=20，重复冲正拦截 40930
+2026-12-29T09:40:43.5962048Z ========================================================
+2026-12-29T09:40:43.5963212Z ⑧ 买家评价与商家回复
+2026-12-29T09:40:43.7261051Z   [PASS] 我的评价：待评价 6 单 / 7 件
+2026-12-29T09:40:43.7571480Z   [PASS] 买家提交评价成功：123
+2026-12-29T09:40:43.7943128Z   [PASS] 订单详情已回填评价状态（5 星）
+2026-12-29T09:40:43.8775905Z   [PASS] 我的评价：已评价 1 条，订单已移出待评价，角标 5 → 4
+2026-12-29T09:40:43.9065536Z   [PASS] 重复评价被拦截：这些商品已经评价过了
+2026-12-29T09:40:43.9360614Z   [PASS] 商品评价列表可见：助**手 / 5 星
+2026-12-29T09:40:43.9634968Z   [PASS] 商家评价列表可见（待回复 5 条）
+2026-12-29T09:40:43.9986365Z   [PASS] 商家回复成功：李大哥家庭农场
+2026-12-29T09:40:44.0253068Z   [PASS] C 端评价展示商家回复
+2026-12-29T09:40:44.1392561Z   [PASS] 商家回复归属隔离生效（40004）
+2026-12-29T09:40:44.1393212Z ========================================================
+2026-12-29T09:40:44.1393829Z ⑨ 运营端修复项：名称/违禁词/价格/库存/审计脱敏/地址
+2026-12-29T09:40:44.2254816Z   [PASS] 商品名长度/违禁词拦截：商品文案包含违禁词：第一、顶级、包治百病，请修改后再提交
+2026-12-29T09:40:44.3688252Z   [PASS] 违禁词库落表：默认词 34 个，新增词即时生效并已删除
+2026-12-29T09:40:44.4911588Z   [PASS] warn 级别违禁词只提示不阻断
+2026-12-29T09:40:44.5588953Z   [PASS] 售价校验：商品价格最多保留两位小数 / 商品价格不能超过 ¥999999.99
+2026-12-29T09:40:44.6444950Z   [PASS] SKU 独立定价：3斤装 ¥10.00 / 5斤装 ¥20.00，商品价取最低价
+2026-12-29T09:40:44.7295729Z   [PASS] 小程序商家版 SKU 独立定价：¥10.00 / ¥25.00
+2026-12-29T09:40:44.7570622Z   [PASS] 库存校验：库存必须为整数
+2026-12-29T09:40:44.8235345Z   [PASS] 审计日志脱敏：杨*满 / 138****1234
+2026-12-29T09:40:44.9404232Z   [PASS] 履约点地址清洗：重复省市/占位文案已处理，测试串被拦截
+2026-12-29T09:40:44.9829037Z   [PASS] 农户材料上传：1.5MB 请求体能进业务层（body 上限 ≥4MB）
+2026-12-29T09:40:45.0317796Z   [PASS] 凭证扩展名按 magic bytes 判型：PNG 字节落盘 .png 且静态服务返回 image/png
+2026-12-29T09:40:45.0318426Z ========================================================
+2026-12-29T09:40:45.0318910Z 全部通过 ✅  共 116 项断言
+2026-12-29T09:40:45.3652550Z ##[group]Run npm run smoke:consistency
+2026-12-29T09:40:45.3652960Z [36;1mnpm run smoke:consistency[0m
+2026-12-29T09:40:45.3688975Z shell: /usr/bin/bash -e {0}
+2026-12-29T09:40:45.3689247Z env:
+2026-12-29T09:40:45.3689466Z   DB_DRIVER: mysql
+2026-12-29T09:40:45.3689700Z   DB_HOST: 127.0.0.1
+2026-12-29T09:40:45.3690186Z   DB_PORT: 3306
+2026-12-29T09:40:45.3690454Z   DB_USER: root
+2026-12-29T09:40:45.3690671Z   DB_PASSWORD: ***
+2026-12-29T09:40:45.3690906Z   DB_NAME: xiangzhu_ci_smoke
+2026-12-29T09:40:45.3691156Z   SMOKE_DRIVER: mysql
+2026-12-29T09:40:45.3691418Z   XZ_JWT_SECRET: ***
+2026-12-29T09:40:45.3691732Z   XZ_ALLOW_DEMO_LOGIN: true
+2026-12-29T09:40:45.3691986Z   XZ_FORCE_MP_DEMO_LOGIN: 1
+2026-12-29T09:40:45.3692256Z   XZ_TEST_BYPASS_OWN_SHOP_GUARD: true
+2026-12-29T09:40:45.3692540Z   NODE_ENV: test
+2026-12-29T09:40:45.3692764Z ##[endgroup]
+2026-12-29T09:40:45.4760428Z 
+2026-12-29T09:40:45.4761324Z > xiangzhu-youxuan-server@1.0.0 smoke:consistency
+2026-12-29T09:40:45.4762095Z > node tools/smoke_consistency.js
+2026-12-29T09:40:45.4762442Z 
+2026-12-29T09:40:45.8342365Z [store:mysql] 数据迁移：messages.scope 回填商家消息 1 条
+2026-12-29T09:40:46.0706660Z [payment-watch] 当前为演示支付模式，不启动微信主动查单
+2026-12-29T09:40:46.0727422Z ========================================================
+2026-12-29T09:40:46.0728127Z 乡善集 · 后端服务已启动
+2026-12-29T09:40:46.0728628Z   地址      : http://127.0.0.1:8791
+2026-12-29T09:40:46.0729127Z   健康检查  : http://127.0.0.1:8791/api/health
+2026-12-29T09:40:46.0729837Z   存储驱动  : mysql  →  root@127.0.0.1:3306/xiangzhu_ci_smoke
+2026-12-29T09:40:46.0730865Z   存储模式  : 直连查库（请求级快照 + 脏数据回写，无长期内存镜像）
+2026-12-29T09:40:46.0731206Z   路由数量  : 346
+2026-12-29T09:40:46.0731480Z   静态托管  : 未启用（未找到 admin/dist）
+2026-12-29T09:40:46.0731821Z   微信登录  : 未配置（使用确定性 demo openid）
+2026-12-29T09:40:46.0732135Z   演示自动接单/自动过审 : 接单已关闭 / 过审已关闭
+2026-12-29T09:40:46.0732476Z   社区数据自检 : 社区电商数据完整（门店 33/33 件商品有门店归属）
+2026-12-29T09:40:46.0733803Z   分片上传目录 : 0 个会话 / 0.0MB
+2026-12-29T09:40:46.0792178Z   数据概览  : 商品 33 / 农户 18 / 订单 17
+2026-12-29T09:40:46.0792656Z ========================================================
+2026-12-29T09:40:46.3627466Z 
+2026-12-29T09:40:46.3628417Z ⚠️  安全自检告警（上线前必须处理）
+2026-12-29T09:40:46.3629309Z    · 微信登录未配置（WX_APPID/WX_SECRET）→ 当前走演示 openid，用户身份可伪造
+2026-12-29T09:40:46.3630610Z    · XZ_JWT_SECRET 缺失或长度不足 32 位 → 兜底密钥是公开的，任何人都能伪造 admin token
+2026-12-29T09:40:46.3631386Z    · 支付模式不是 wechat（当前 mock）→ 生产环境无法收真实款项
+2026-12-29T09:40:46.3632049Z    · 账号 superadmin 仍使用弱密码（***）→ 必须修改
+2026-12-29T09:40:46.3632650Z    · 账号 operator 仍使用弱密码（***）→ 必须修改
+2026-12-29T09:40:46.3633217Z    · 账号 auditor 仍使用弱密码（***）→ 必须修改
+2026-12-29T09:40:46.3633806Z    · 账号 merchant1 仍使用弱密码（***）→ 必须修改
+2026-12-29T09:40:46.3634404Z    · 账号 merchant2 仍使用弱密码（***）→ 必须修改
+2026-12-29T09:40:46.3634727Z 
+2026-12-29T09:40:46.7477340Z 驱动：mysql → xiangzhu_ci_smoke（已重灌种子）
+2026-12-29T09:40:46.7478249Z 跨端数据一致性回归（服务已在 :8791 启动）
+2026-12-29T09:40:46.7478977Z ========================================================
+2026-12-29T09:40:46.9561924Z   诊断：在售商品门店分布 #1:1件 #2:2件 #3:3件 #4:2件 #5:2件 #6:2件 #7:2件 #8:2件 #9:4件 #10:2件 #11:2件 #12:2件 #15:1件 #16:1件 #17:1件 #18:1件；base={"goodsId":1,"skuId":101,"shopId":1}
+2026-12-29T09:40:46.9562986Z ① 下单：门店归属与金额构成
+2026-12-29T09:40:47.0295366Z   [PASS] 跨门店合并下单被拦截（暂不支持跨门店合并下单，请按门店分开结算）
+2026-12-29T09:40:47.0820744Z   [PASS] 下单成功：20261229094047764505，实付 44.60 元
+2026-12-29T09:40:47.0833635Z   [PASS] 金额构成守恒（货款 4160 + 运费 300 − 优惠 0 − 抵扣 0 = 实付 4460）
+2026-12-29T09:40:47.0834634Z   [PASS] 乐观锁与退款前快照初始化正确（version=1，status_before_refund=-1）
+2026-12-29T09:40:47.0841559Z   [PASS] 下单写状态流水（-1 → 0，MP）
+2026-12-29T09:40:47.0848466Z   [PASS] 明细行落门店快照，与主单一致（shop_id=1）
+2026-12-29T09:40:47.0849089Z ========================================================
+2026-12-29T09:40:47.0849471Z ② 支付：状态迁移 + 资金入账
+2026-12-29T09:40:47.1273682Z   [PASS] 支付写状态流水（0 → 1，触发端 PAY_NOTIFY）
+2026-12-29T09:40:47.1280855Z   [PASS] 支付即入账（order_in +4460 分 = 实付）
+2026-12-29T09:40:47.1608952Z   [PASS] 重复支付幂等成功，不新增流水或入账
+2026-12-29T09:40:47.1610322Z ========================================================
+2026-12-29T09:40:47.1610923Z ③ 商家发货 → 用户收货
+2026-12-29T09:40:47.2502102Z   [PASS] 发货 / 收货流水带触发端（1→2 MERCHANT，2→3 MP）
+2026-12-29T09:40:47.2502799Z   [PASS] 状态流水链连续（-1→0 , 0→1 , 1→2 , 2→3）
+2026-12-29T09:40:47.2790432Z   [PASS] 非法流转被拦截（3 → 3 / 3 → 已终态不可再推进：仅待收货订单可确认收货）
+2026-12-29T09:40:47.2791043Z ========================================================
+2026-12-29T09:40:47.2791512Z ④ 售后：驳回回退快照 / 同意退款留痕
+2026-12-29T09:40:47.3175066Z   [PASS] 进入售后定格退款前状态（status=5，status_before_refund=3）
+2026-12-29T09:40:47.3553182Z   [PASS] 驳回回退到退款前状态 3，且落审核人 / 时间 / 原因
+2026-12-29T09:40:47.4431729Z   [PASS] 退款留痕完整（渠道单号 MOCKREF8 / 审核人 1）
+2026-12-29T09:40:47.4442611Z   [PASS] 退款出账（refund_out 4460 分）
+2026-12-29T09:40:47.4448958Z   [PASS] 台账进出净额为 0（收 + 退完全抵消）
+2026-12-29T09:40:47.4750917Z   [PASS] 终态订单重复审核被拦截（订单状态已变更，请刷新）
+2026-12-29T09:40:47.4751840Z ========================================================
+2026-12-29T09:40:47.4753254Z ⑤ 取消：库存回滚流水 + 幂等
+2026-12-29T09:40:47.5596445Z   [PASS] 取消回滚库存：151 → 154
+2026-12-29T09:40:47.5604049Z   [PASS] 取消写库存回滚流水（qty=3，reason=cancel）
+2026-12-29T09:40:47.5911996Z   [PASS] 重复取消不再回滚库存（库存仍为 154，防超卖）
+2026-12-29T09:40:47.5912849Z ========================================================
+2026-12-29T09:40:47.5913537Z ⑥ 并发：同一单被多端同时推进
+2026-12-29T09:40:47.8645816Z   [PASS] 并发确认收货：成功 1 / 乐观锁冲突 0 / 状态校验拦截 4，流水条数与成功次数一致，最终 status=3 version=4
+2026-12-29T09:40:47.8646352Z ========================================================
+2026-12-29T09:40:47.8646754Z 全部通过 ✅  共 22 项断言（无跳过）
+2026-12-29T09:40:47.8920373Z ##[group]Run npm run smoke:mysql
+2026-12-29T09:40:47.8920739Z [36;1mnpm run smoke:mysql[0m
+2026-12-29T09:40:47.8958756Z shell: /usr/bin/bash -e {0}
+2026-12-29T09:40:47.8959046Z env:
+2026-12-29T09:40:47.8959266Z   DB_DRIVER: mysql
+2026-12-29T09:40:47.8959483Z   DB_HOST: 127.0.0.1
+2026-12-29T09:40:47.8959698Z   DB_PORT: 3306
+2026-12-29T09:40:47.8960187Z   DB_USER: root
+2026-12-29T09:40:47.8960499Z   DB_PASSWORD: ***
+2026-12-29T09:40:47.8960730Z   DB_NAME: xiangzhu_ci_smoke
+2026-12-29T09:40:47.8960985Z   SMOKE_DRIVER: mysql
+2026-12-29T09:40:47.8961257Z   XZ_JWT_SECRET: ***
+2026-12-29T09:40:47.8961566Z   XZ_ALLOW_DEMO_LOGIN: true
+2026-12-29T09:40:47.8961819Z   XZ_FORCE_MP_DEMO_LOGIN: 1
+2026-12-29T09:40:47.8962069Z   XZ_TEST_BYPASS_OWN_SHOP_GUARD: true
+2026-12-29T09:40:47.8962340Z   NODE_ENV: test
+2026-12-29T09:40:47.8962548Z ##[endgroup]
+2026-12-29T09:40:48.0047606Z 
+2026-12-29T09:40:48.0048306Z > xiangzhu-youxuan-server@1.0.0 smoke:mysql
+2026-12-29T09:40:48.0049128Z > node tools/smoke_mysql.js
+2026-12-29T09:40:48.0049445Z 
+2026-12-29T09:40:48.8620469Z [payment-watch] 当前为演示支付模式，不启动微信主动查单
+2026-12-29T09:40:48.8639847Z ========================================================
+2026-12-29T09:40:48.8640737Z 乡善集 · 后端服务已启动
+2026-12-29T09:40:48.8641303Z   地址      : http://127.0.0.1:8790
+2026-12-29T09:40:48.8641955Z   健康检查  : http://127.0.0.1:8790/api/health
+2026-12-29T09:40:48.8642759Z   存储驱动  : mysql  →  root@127.0.0.1:3306/xiangzhu_ci_smoke
+2026-12-29T09:40:48.8643607Z   存储模式  : 直连查库（请求级快照 + 脏数据回写，无长期内存镜像）
+2026-12-29T09:40:48.8644104Z   路由数量  : 346
+2026-12-29T09:40:48.8644393Z   静态托管  : 未启用（未找到 admin/dist）
+2026-12-29T09:40:48.8644739Z   微信登录  : 未配置（使用确定性 demo openid）
+2026-12-29T09:40:48.8645078Z   演示自动接单/自动过审 : 接单已关闭 / 过审已关闭
+2026-12-29T09:40:48.8645433Z   社区数据自检 : 社区电商数据完整（门店 30/30 件商品有门店归属）
+2026-12-29T09:40:48.8645938Z   分片上传目录 : 0 个会话 / 0.0MB
+2026-12-29T09:40:48.8698760Z   数据概览  : 商品 30 / 农户 18 / 订单 9
+2026-12-29T09:40:48.8699317Z ========================================================
+2026-12-29T09:40:49.1314060Z 
+2026-12-29T09:40:49.1315114Z ⚠️  安全自检告警（上线前必须处理）
+2026-12-29T09:40:49.1315877Z    · 微信登录未配置（WX_APPID/WX_SECRET）→ 当前走演示 openid，用户身份可伪造
+2026-12-29T09:40:49.1316665Z    · XZ_JWT_SECRET 缺失或长度不足 32 位 → 兜底密钥是公开的，任何人都能伪造 admin token
+2026-12-29T09:40:49.1317330Z    · 支付模式不是 wechat（当前 mock）→ 生产环境无法收真实款项
+2026-12-29T09:40:49.1317869Z    · 账号 superadmin 仍使用弱密码（***）→ 必须修改
+2026-12-29T09:40:49.1318996Z    · 账号 operator 仍使用弱密码（***）→ 必须修改
+2026-12-29T09:40:49.1319618Z    · 账号 auditor 仍使用弱密码（***）→ 必须修改
+2026-12-29T09:40:49.1320669Z    · 账号 merchant1 仍使用弱密码（***）→ 必须修改
+2026-12-29T09:40:49.1321303Z    · 账号 merchant2 仍使用弱密码（***）→ 必须修改
+2026-12-29T09:40:49.1321592Z 
+2026-12-29T09:40:49.3937227Z MySQL 存储链路自测
+2026-12-29T09:40:49.3938076Z   库：root@127.0.0.1:3306/xiangzhu_ci_smoke
+2026-12-29T09:40:49.3938643Z ========================================================
+2026-12-29T09:40:49.3939119Z ① 初始化与读取
+2026-12-29T09:40:49.4294055Z   [PASS] MySQL 驱动启动成功（表已就绪，接口可用）
+2026-12-29T09:40:49.4849470Z   [PASS] 读取结构完整：商品 30 / SKU 61 / 角色权限 1,43,7,10 / 账号角色 SUPER_ADMIN
+2026-12-29T09:40:49.4885199Z   [PASS] 商家今日浏览与用户浏览足迹 SQL 聚合正常
+2026-12-29T09:40:49.5603117Z   [PASS] 短视频记录 MySQL 往返完整（含中文源文件名）
+2026-12-29T09:40:49.5603835Z ========================================================
+2026-12-29T09:40:49.5604519Z ② 小程序端链路（写回 MySQL）
+2026-12-29T09:40:49.6448122Z   [PASS] 登录埋点经 HTTP 接口提交并落库
+2026-12-29T09:40:49.6448935Z   [PASS] 微信登录（openid 写入 mp_users）
+2026-12-29T09:40:49.6820913Z   [PASS] 商品列表 9 个（来自 MySQL）
+2026-12-29T09:40:49.7956970Z   [PASS] 下单成功 20261229094049734701（orders + order_items 落库，幂等键入表）
+2026-12-29T09:40:49.8308459Z   [PASS] 库存扣减写回：200 → 198
+2026-12-29T09:40:49.9806480Z   [PASS] 并发评价由 MySQL 唯一键收敛为一条
+2026-12-29T09:40:49.9806945Z   [PASS] 支付成功（订单状态写回）
+2026-12-29T09:40:50.0168127Z   [PASS] 农户认证提交（farmers + farmer_cert_records 落库）
+2026-12-29T09:40:50.0168965Z ========================================================
+2026-12-29T09:40:50.0169622Z ③ 运营端审核（跨端 + 审计留痕落库）
+2026-12-29T09:40:50.1017836Z   [PASS] 运营端两步登录（last_login_time 写回）
+2026-12-29T09:40:50.2075146Z   [PASS] 一级审核通过（cert_status / 材料删除写回）：farmer#101
+2026-12-29T09:40:50.2456541Z   [PASS] 小程序端同步：已认证 + 证件材料已删除
+2026-12-29T09:40:50.3801005Z   [PASS] 商家新增商品写回 MySQL，SKU 使用全局唯一编号
+2026-12-29T09:40:50.3801838Z ========================================================
+2026-12-29T09:40:50.3802622Z ④ 无内存镜像验证（换一个作用域/另一实例读到的就是库里的数据）
+2026-12-29T09:40:50.4260623Z   [PASS] 新作用域读取一致：订单 20261229094049734701（状态 1）、认证状态、明细齐全
+2026-12-29T09:40:50.4921548Z [store:mysql] 数据迁移：messages.scope 回填商家消息 1 条
+2026-12-29T09:40:50.5199315Z   [PASS] 关闭连接池 → 重新初始化后数据仍在（无内存镜像，进程重启不丢数据）
+2026-12-29T09:40:50.5221243Z   [PASS] 操作日志 SQL 分页：共 8 条
+2026-12-29T09:40:50.5221937Z ========================================================
+2026-12-29T09:40:50.5222622Z ⑤ 直连 SQL 校验（证明数据真在 MySQL 里）
+2026-12-29T09:40:50.5304455Z   [PASS] SQL 校验：orders 11 行 / 本单明细 1 行 / 角色权限 61 行 / 账号角色 6 行 / 材料留痕 5 行
+2026-12-29T09:40:50.5315993Z   [PASS] 库中共 72 张表
+2026-12-29T09:40:50.5333810Z   [PASS] 分账与爱心值 5 张新表已随 schema.sql 建出（老库升级请用 setup_mysql.js --schema-only）
+2026-12-29T09:40:50.5345533Z   [PASS] 个体农户领域 5 张新表已建出，专属店铺回填 19 家
+2026-12-29T09:40:50.5468674Z   [PASS] 高风险列全部就位：87 列 / 16 张表（映射与表结构漏一处就红）
+2026-12-29T09:40:50.5483418Z   [PASS] 批次 4 落库口径：pickup_records 已删、orders.express 就位
+2026-12-29T09:40:50.6277257Z   [PASS] 删除地址落库：address_id 102 已从 addresses 表移除
+2026-12-29T09:40:50.6278125Z ========================================================
+2026-12-29T09:40:50.6279370Z ⑥ 并发安全（库存原子扣减，不超卖）
+2026-12-29T09:40:50.7076524Z   [PASS] 并发下单不超卖：2 个并发请求 → 成功 1 / 失败 1（「现摘菜心 2斤装」库存不足），剩余库存 0
+2026-12-29T09:40:50.7077943Z ========================================================
+2026-12-29T09:40:50.7079048Z 全部通过 ✅  共 27 项断言
+2026-12-29T09:40:50.7363033Z ##[group]Run node tools/verify_driver_contract.js
+2026-12-29T09:40:50.7363715Z [36;1mnode tools/verify_driver_contract.js[0m
+2026-12-29T09:40:50.7404749Z shell: /usr/bin/bash -e {0}
+2026-12-29T09:40:50.7405051Z env:
+2026-12-29T09:40:50.7405277Z   DB_DRIVER: mysql
+2026-12-29T09:40:50.7405500Z   DB_HOST: 127.0.0.1
+2026-12-29T09:40:50.7405781Z   DB_PORT: 3306
+2026-12-29T09:40:50.7406367Z   DB_USER: root
+2026-12-29T09:40:50.7406701Z   DB_PASSWORD: ***
+2026-12-29T09:40:50.7407012Z   DB_NAME: xiangzhu_ci_smoke
+2026-12-29T09:40:50.7407420Z   SMOKE_DRIVER: mysql
+2026-12-29T09:40:50.7407806Z   XZ_JWT_SECRET: ***
+2026-12-29T09:40:50.7408281Z   XZ_ALLOW_DEMO_LOGIN: true
+2026-12-29T09:40:50.7408655Z   XZ_FORCE_MP_DEMO_LOGIN: 1
+2026-12-29T09:40:50.7408982Z   XZ_TEST_BYPASS_OWN_SHOP_GUARD: true
+2026-12-29T09:40:50.7409394Z   NODE_ENV: test
+2026-12-29T09:40:50.7409851Z ##[endgroup]
+2026-12-29T09:40:51.2220183Z [payment-watch] 当前为演示支付模式，不启动微信主动查单
+2026-12-29T09:40:51.2240361Z ========================================================
+2026-12-29T09:40:51.2241770Z 乡善集 · 后端服务已启动
+2026-12-29T09:40:51.2242494Z   地址      : http://127.0.0.1:8802
+2026-12-29T09:40:51.2243569Z   健康检查  : http://127.0.0.1:8802/api/health
+2026-12-29T09:40:51.2244519Z   存储驱动  : mysql  →  root@127.0.0.1:3306/xiangzhu_ci_smoke
+2026-12-29T09:40:51.2245456Z   存储模式  : 直连查库（请求级快照 + 脏数据回写，无长期内存镜像）
+2026-12-29T09:40:51.2246125Z   路由数量  : 346
+2026-12-29T09:40:51.2246851Z   静态托管  : 未启用（未找到 admin/dist）
+2026-12-29T09:40:51.2247747Z   微信登录  : 未配置（使用确定性 demo openid）
+2026-12-29T09:40:51.2248421Z   演示自动接单/自动过审 : 接单已关闭 / 过审已关闭
+2026-12-29T09:40:51.2249262Z   社区数据自检 : 社区电商数据完整（门店 31/31 件商品有门店归属）
+2026-12-29T09:40:51.2250144Z   分片上传目录 : 0 个会话 / 0.0MB
+2026-12-29T09:40:51.2313196Z   数据概览  : 商品 31 / 农户 19 / 订单 12
+2026-12-29T09:40:51.2314159Z ========================================================
+2026-12-29T09:40:51.5110441Z 
+2026-12-29T09:40:51.5111457Z ⚠️  安全自检告警（上线前必须处理）
+2026-12-29T09:40:51.5112648Z    · 微信登录未配置（WX_APPID/WX_SECRET）→ 当前走演示 openid，用户身份可伪造
+2026-12-29T09:40:51.5113629Z    · 支付模式不是 wechat（当前 mock）→ 生产环境无法收真实款项
+2026-12-29T09:40:51.5114487Z    · 账号 superadmin 仍使用弱密码（***）→ 必须修改
+2026-12-29T09:40:51.5115456Z    · 账号 operator 仍使用弱密码（***）→ 必须修改
+2026-12-29T09:40:51.5116322Z    · 账号 auditor 仍使用弱密码（***）→ 必须修改
+2026-12-29T09:40:51.5117186Z    · 账号 merchant1 仍使用弱密码（***）→ 必须修改
+2026-12-29T09:40:51.5117926Z    · 账号 merchant2 仍使用弱密码（***）→ 必须修改
+2026-12-29T09:40:51.5118352Z 
+2026-12-29T09:40:52.1418286Z PASS driver contract：mysql（空值/空结果/排序/幂等/同键冲突/重复支付/持久化/唯一索引）
+2026-12-29T09:40:52.1586414Z ##[group]Run node tools/backup_db.js --out "$RUNNER_TEMP/xz-backup" --keep 1
+2026-12-29T09:40:52.1587545Z [36;1mnode tools/backup_db.js --out "$RUNNER_TEMP/xz-backup" --keep 1[0m
+2026-12-29T09:40:52.1588403Z [36;1mBACKUP=$(ls "$RUNNER_TEMP/xz-backup"/*.sql | head -1)[0m
+2026-12-29T09:40:52.1589092Z [36;1mnode tools/verify_backup_restore.js --file "$BACKUP"[0m
+2026-12-29T09:40:52.1625872Z shell: /usr/bin/bash -e {0}
+2026-12-29T09:40:52.1626410Z env:
+2026-12-29T09:40:52.1626749Z   DB_DRIVER: mysql
+2026-12-29T09:40:52.1627093Z   DB_HOST: 127.0.0.1
+2026-12-29T09:40:52.1627474Z   DB_PORT: 3306
+2026-12-29T09:40:52.1627774Z   DB_USER: root
+2026-12-29T09:40:52.1628193Z   DB_PASSWORD: ***
+2026-12-29T09:40:52.1628507Z   DB_NAME: xiangzhu_ci_smoke
+2026-12-29T09:40:52.1628882Z   SMOKE_DRIVER: mysql
+2026-12-29T09:40:52.1629249Z   XZ_JWT_SECRET: ***
+2026-12-29T09:40:52.1630094Z   XZ_ALLOW_DEMO_LOGIN: true
+2026-12-29T09:40:52.1631137Z   XZ_FORCE_MP_DEMO_LOGIN: 1
+2026-12-29T09:40:52.1631528Z   XZ_TEST_BYPASS_OWN_SHOP_GUARD: true
+2026-12-29T09:40:52.1631976Z   NODE_ENV: test
+2026-12-29T09:40:52.1632292Z ##[endgroup]
+2026-12-29T09:40:52.2488140Z 数据库备份
+2026-12-29T09:40:52.2489772Z   库：root@127.0.0.1:3306/xiangzhu_ci_smoke
+2026-12-29T09:40:52.9349295Z   方式：mysqldump（结构 + 数据，可直接恢复）
+2026-12-29T09:40:52.9350608Z   文件：/home/runner/work/_temp/xz-backup/xiangzhu_ci_smoke-20261229-094052.sql（225.2 KB）
+2026-12-29T09:40:52.9351812Z   保留最近 1 份
+2026-12-29T09:40:52.9353056Z 恢复：mysql -u <user> -p < "/home/runner/work/_temp/xz-backup/xiangzhu_ci_smoke-20261229-094052.sql"
+2026-12-29T09:40:53.9856276Z 恢复演练通过：xz_restore_1798537253025 表=72 管理员=6 商品=31
+2026-12-29T09:40:54.2171983Z Post job cleanup.
+2026-12-29T09:40:54.3565492Z (node:3246) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-29T09:40:54.3566606Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-29T09:40:54.3570408Z Cache hit occurred on the primary key node-cache-Linux-x64-npm-dbe8f5b6ca47e347bc2e80a916803cf4fc4d47057a22c84e76d28029072d861c, not saving cache.
+2026-12-29T09:40:54.3709483Z Post job cleanup.
+2026-12-29T09:40:54.4669814Z [command]/usr/bin/git version
+2026-12-29T09:40:54.4723978Z git version 2.56.1
+2026-12-29T09:40:54.4772196Z Temporarily overriding HOME='/home/runner/work/_temp/dc640589-e991-4cba-a6e6-b9582d9cf9ac' before making global git config changes
+2026-12-29T09:40:54.4773757Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-29T09:40:54.4778707Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/agricultural--product-ci/agricultural--product-ci
+2026-12-29T09:40:54.4830948Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-29T09:40:54.4877840Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-29T09:40:54.5310676Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-29T09:40:54.5349867Z http.https://github.com/.extraheader
+2026-12-29T09:40:54.5366218Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-29T09:40:54.5440365Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-29T09:40:54.5895803Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-29T09:40:54.5956736Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-29T09:40:54.6414559Z Print service container logs: a6019a92c6d74b31989b61f38da1d81e_mysql80_d1ad5f
+2026-12-29T09:40:54.6419139Z ##[command]/usr/bin/docker logs --details 6bf99cbd35ffa657449128c6dd48442f324ed7b5cdc070af150f8c1207099e36
+2026-12-29T09:40:54.6576300Z  2026-12-29 09:40:11+00:00 [Note] [Entrypoint]: Entrypoint script for MySQL Server 8.0.46-1.el9 started.
+2026-12-29T09:40:54.6579671Z  2026-12-29T09:40:11.973513Z 0 [Warning] [MY-011068] [Server] The syntax '--skip-host-cache' is deprecated and will be removed in a future release. Please use SET GLOBAL host_cache_size=0 instead.
+2026-12-29T09:40:54.6581223Z  2026-12-29T09:40:11.973614Z 0 [System] [MY-013169] [Server] /usr/sbin/mysqld (mysqld 8.0.46) initializing of server in progress as process 80
+2026-12-29T09:40:54.6582006Z  2026-12-29T09:40:11.978649Z 1 [System] [MY-013576] [InnoDB] InnoDB initialization has started.
+2026-12-29T09:40:54.6582584Z  2026-12-29T09:40:12.137361Z 1 [System] [MY-013577] [InnoDB] InnoDB initialization has ended.
+2026-12-29T09:40:54.6583491Z  2026-12-29T09:40:12.873483Z 6 [Warning] [MY-010453] [Server] root@localhost is created with an empty password ! Please consider switching off the --initialize-insecure option.
+2026-12-29T09:40:54.6584697Z  2026-12-29T09:40:15.177689Z 0 [Warning] [MY-011068] [Server] The syntax '--skip-host-cache' is deprecated and will be removed in a future release. Please use SET GLOBAL host_cache_size=0 instead.
+2026-12-29T09:40:54.6585690Z  2026-12-29T09:40:15.179184Z 0 [System] [MY-010116] [Server] /usr/sbin/mysqld (mysqld 8.0.46) starting as process 124
+2026-12-29T09:40:54.6586325Z  2026-12-29T09:40:15.196615Z 1 [System] [MY-013576] [InnoDB] InnoDB initialization has started.
+2026-12-29T09:40:54.6586882Z  2026-12-29T09:40:15.302774Z 1 [System] [MY-013577] [InnoDB] InnoDB initialization has ended.
+2026-12-29T09:40:54.6587463Z  2026-12-29T09:40:15.452743Z 0 [Warning] [MY-010068] [Server] CA certificate ca.pem is self signed.
+2026-12-29T09:40:54.6588294Z  2026-12-29T09:40:15.452780Z 0 [System] [MY-013602] [Server] Channel mysql_main configured to support TLS. Encrypted connections are now supported for this channel.
+2026-12-29T09:40:54.6589489Z  2026-12-29T09:40:15.454447Z 0 [Warning] [MY-011810] [Server] Insecure configuration for --pid-file: Location '/var/run/mysqld' in the path is accessible to all OS users. Consider choosing a different directory.
+2026-12-29T09:40:54.6590795Z  2026-12-29T09:40:15.468828Z 0 [System] [MY-011323] [Server] X Plugin ready for connections. Socket: /var/run/mysqld/mysqlx.sock
+2026-12-29T09:40:54.6591824Z  2026-12-29T09:40:15.468921Z 0 [System] [MY-010931] [Server] /usr/sbin/mysqld: ready for connections. Version: '8.0.46'  socket: '/var/run/mysqld/mysqld.sock'  port: 0  MySQL Community Server - GPL.
+2026-12-29T09:40:54.6592721Z  Warning: Unable to load '/usr/share/zoneinfo/iso3166.tab' as time zone. Skipping it.
+2026-12-29T09:40:54.6593299Z  Warning: Unable to load '/usr/share/zoneinfo/leap-seconds.list' as time zone. Skipping it.
+2026-12-29T09:40:54.6593872Z  Warning: Unable to load '/usr/share/zoneinfo/leapseconds' as time zone. Skipping it.
+2026-12-29T09:40:54.6594408Z  Warning: Unable to load '/usr/share/zoneinfo/tzdata.zi' as time zone. Skipping it.
+2026-12-29T09:40:54.6594938Z  Warning: Unable to load '/usr/share/zoneinfo/zone.tab' as time zone. Skipping it.
+2026-12-29T09:40:54.6595470Z  Warning: Unable to load '/usr/share/zoneinfo/zone1970.tab' as time zone. Skipping it.
+2026-12-29T09:40:54.6596188Z  2026-12-29T09:40:17.250161Z 11 [System] [MY-013172] [Server] Received SHUTDOWN from user root. Shutting down mysqld (Version: 8.0.46).
+2026-12-29T09:40:54.6597075Z  2026-12-29T09:40:17.960505Z 0 [System] [MY-010910] [Server] /usr/sbin/mysqld: Shutdown complete (mysqld 8.0.46)  MySQL Community Server - GPL.
+2026-12-29T09:40:54.6598171Z  2026-12-29T09:40:18.478966Z 0 [Warning] [MY-011068] [Server] The syntax '--skip-host-cache' is deprecated and will be removed in a future release. Please use SET GLOBAL host_cache_size=0 instead.
+2026-12-29T09:40:54.6599461Z  2026-12-29T09:40:18.480372Z 0 [System] [MY-010116] [Server] /usr/sbin/mysqld (mysqld 8.0.46) starting as process 1
+2026-12-29T09:40:54.6600602Z  2026-12-29T09:40:18.485532Z 1 [System] [MY-013576] [InnoDB] InnoDB initialization has started.
+2026-12-29T09:40:54.6601202Z  2026-12-29T09:40:18.581805Z 1 [System] [MY-013577] [InnoDB] InnoDB initialization has ended.
+2026-12-29T09:40:54.6601997Z  2026-12-29T09:40:18.700971Z 0 [Warning] [MY-010068] [Server] CA certificate ca.pem is self signed.
+2026-12-29T09:40:54.6602836Z  2026-12-29T09:40:18.701034Z 0 [System] [MY-013602] [Server] Channel mysql_main configured to support TLS. Encrypted connections are now supported for this channel.
+2026-12-29T09:40:54.6604035Z  2026-12-29T09:40:18.703102Z 0 [Warning] [MY-011810] [Server] Insecure configuration for --pid-file: Location '/var/run/mysqld' in the path is accessible to all OS users. Consider choosing a different directory.
+2026-12-29T09:40:54.6605203Z  2026-12-29T09:40:18.718579Z 0 [System] [MY-011323] [Server] X Plugin ready for connections. Bind-address: '::' port: 33060, socket: /var/run/mysqld/mysqlx.sock
+2026-12-29T09:40:54.6606335Z  2026-12-29T09:40:18.718660Z 0 [System] [MY-010931] [Server] /usr/sbin/mysqld: ready for connections. Version: '8.0.46'  socket: '/var/run/mysqld/mysqld.sock'  port: 3306  MySQL Community Server - GPL.
+2026-12-29T09:40:54.6607221Z  2026-12-29 09:40:11+00:00 [Note] [Entrypoint]: Switching to dedicated user 'mysql'
+2026-12-29T09:40:54.6607775Z  2026-12-29 09:40:11+00:00 [Note] [Entrypoint]: Entrypoint script for MySQL Server 8.0.46-1.el9 started.
+2026-12-29T09:40:54.6608307Z  2026-12-29 09:40:11+00:00 [Note] [Entrypoint]: Initializing database files
+2026-12-29T09:40:54.6608758Z  2026-12-29 09:40:14+00:00 [Note] [Entrypoint]: Database files initialized
+2026-12-29T09:40:54.6609189Z  2026-12-29 09:40:14+00:00 [Note] [Entrypoint]: Starting temporary server
+2026-12-29T09:40:54.6609613Z  2026-12-29 09:40:15+00:00 [Note] [Entrypoint]: Temporary server started.
+2026-12-29T09:40:54.6610354Z  '/var/lib/mysql/mysql.sock' -> '/var/run/mysqld/mysqld.sock'
+2026-12-29T09:40:54.6610810Z  2026-12-29 09:40:17+00:00 [Note] [Entrypoint]: Creating database xiangzhu_ci_smoke
+2026-12-29T09:40:54.6611261Z  
+2026-12-29T09:40:54.6611533Z  2026-12-29 09:40:17+00:00 [Note] [Entrypoint]: Stopping temporary server
+2026-12-29T09:40:54.6611958Z  2026-12-29 09:40:18+00:00 [Note] [Entrypoint]: Temporary server stopped
+2026-12-29T09:40:54.6612301Z  
+2026-12-29T09:40:54.6612635Z  2026-12-29 09:40:18+00:00 [Note] [Entrypoint]: MySQL init process done. Ready for start up.
+2026-12-29T09:40:54.6613035Z  
+2026-12-29T09:40:54.6625335Z Stop and remove container: a6019a92c6d74b31989b61f38da1d81e_mysql80_d1ad5f
+2026-12-29T09:40:54.6631528Z ##[command]/usr/bin/docker rm --force 6bf99cbd35ffa657449128c6dd48442f324ed7b5cdc070af150f8c1207099e36
+2026-12-29T09:40:54.8600638Z 6bf99cbd35ffa657449128c6dd48442f324ed7b5cdc070af150f8c1207099e36
+2026-12-29T09:40:54.8633696Z Remove container network: github_network_5ced020b76c74b62b596d84a54ef71de
+2026-12-29T09:40:54.8638295Z ##[command]/usr/bin/docker network rm github_network_5ced020b76c74b62b596d84a54ef71de
+2026-12-29T09:40:54.9285741Z github_network_5ced020b76c74b62b596d84a54ef71de
+2026-12-29T09:40:54.9364047Z Cleaning up orphan processes
+2026-12-29T09:40:54.9917862Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

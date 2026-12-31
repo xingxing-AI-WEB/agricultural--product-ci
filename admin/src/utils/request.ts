@@ -110,11 +110,21 @@ export async function request<T = unknown>(options: RequestOptions): Promise<T> 
   } catch (err) {
     // HTTP 层 401/403：axios 对非 2xx 直接 reject，走不到上面的业务码判断。
     // 若后端以标准 HTTP 状态表达会话失效，这里必须同样触发登出，否则会话卡死。
-    const ax = err as { response?: { status?: number }; code?: string }
+    const ax = err as {
+      response?: { status?: number; data?: ApiResponse<unknown> }
+      code?: string
+    }
     if (ax?.response?.status === 401) {
       handleUnauthorized()
       if (!silent && !isLoadContext()) ElMessage.error('登录已失效，请重新登录')
       throw new BizError(40101, 'unauthorized')
+    }
+    // 非 2xx 也可能是统一 envelope（403/404/500）；保留业务码与中文提示，不只报网络异常。
+    if (ax?.response?.data && typeof ax.response.data.code === 'number') {
+      const envelope = ax.response.data
+      if (envelope.code >= 40100 && envelope.code < 40200) handleUnauthorized()
+      if (!silent && !isLoadContext()) ElMessage.error(envelope.message || '操作失败')
+      throw new BizError(envelope.code, envelope.message || 'business error')
     }
     if (ax?.code === 'ERR_NETWORK') {
       if (!silent && !isLoadContext()) ElMessage.error('网络异常，请检查服务端是否可用')

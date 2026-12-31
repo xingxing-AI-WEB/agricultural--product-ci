@@ -15,3 +15,4 @@ smoke_snapshot_tier_mysql.js    # 由 run_regression.sh 的 MySQL 专项段直�
 smoke_snapshot_window_mysql.js  # 同上：窗口化只在 mysqlStore 生效，JSON 下测窗口是恒真假绿
 smoke_ledger_metrics.js         # 同上：SQL 版 vs 内存版对拍，JSON 下两边是同一实现，对拍恒真
 smoke_archive_mysql.js          # 同上：归档是纯 SQL 搬数 + DDL，JSON 驱动没有这个概念
+smoke_hermetic.js               # CI 专用 hermetic 包装器；行为由 smoke_api / smoke_consistency 覆盖，不重复跑

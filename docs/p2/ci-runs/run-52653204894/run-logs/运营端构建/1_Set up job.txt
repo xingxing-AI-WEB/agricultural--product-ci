@@ -1,0 +1,34 @@
+﻿2026-12-30T01:17:23.6586625Z Current runner version: '2.338.2'
+2026-12-30T01:17:23.6609347Z ##[group]Runner Image Provisioner
+2026-12-30T01:17:23.6610273Z Hosted Compute Agent
+2026-12-30T01:17:23.6610790Z Version: 20261207.648
+2026-12-30T01:17:23.6611410Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-30T01:17:23.6612392Z Build Date: 2026-12-07T12:11:09Z
+2026-12-30T01:17:23.6613081Z Worker ID: {add022d4-3624-46af-885f-6902ed623231}
+2026-12-30T01:17:23.6613742Z Region: centralus
+2026-12-30T01:17:23.6614304Z Cloud: Azure
+2026-12-30T01:17:23.6614829Z ##[endgroup]
+2026-12-30T01:17:23.6616105Z ##[group]Operating System
+2026-12-30T01:17:23.6616659Z Ubuntu
+2026-12-30T01:17:23.6617221Z 26.04.1
+2026-12-30T01:17:23.6617697Z LTS
+2026-12-30T01:17:23.6618192Z ##[endgroup]
+2026-12-30T01:17:23.6618689Z ##[group]Runner Image
+2026-12-30T01:17:23.6619238Z Image: ubuntu-26.04
+2026-12-30T01:17:23.6619788Z Version: 20261214.36.1
+2026-12-30T01:17:23.6620731Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-30T01:17:23.6622706Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+2026-12-30T01:17:23.6623595Z ##[endgroup]
+2026-12-30T01:17:23.6624727Z ##[group]GITHUB_TOKEN Permissions
+2026-12-30T01:17:23.6626606Z Contents: read
+2026-12-30T01:17:23.6627174Z Metadata: read
+2026-12-30T01:17:23.6627692Z Packages: read
+2026-12-30T01:17:23.6628231Z ##[endgroup]
+2026-12-30T01:17:23.6630040Z Secret source: Actions
+2026-12-30T01:17:23.6630884Z Cache mode: write
+2026-12-30T01:17:23.6631513Z Prepare workflow directory
+2026-12-30T01:17:23.7025700Z Prepare all required actions
+2026-12-30T01:17:23.7093382Z Getting action download info
+2026-12-30T01:17:24.0115066Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-30T01:17:24.1528165Z Download action repository 'actions/setup-node@v4' (SHA:49933ea5288caeca8642d1e84afbd3f7d6820020)
+2026-12-30T01:17:24.3273112Z Complete job name: 运营端构建
